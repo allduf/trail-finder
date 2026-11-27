@@ -1112,8 +1112,9 @@ async function appBuild(kind, desk = false) {
           let followed = 0;
           l._map = { containerPointToLayerPoint() { followed++; return window.L.point(0, 0); }, getSize: () => window.L.point(1, 1), getCenter: () => window.L.latLng(0, 0), getZoom: () => 1 };
           l._glMap = { jumpTo() { followed++; } };
+          const call = (f) => { try { f(); } catch { followed++; } };   // the real follow may stop on this stand-in map: it ran
           window.tfRestFlat(true, true);
-          try { l._throttledUpdate(); l._pinchZoom(); l._update(); } finally { window.tfRestFlat(false); }
+          try { call(() => l._throttledUpdate()); call(() => l._pinchZoom()); call(() => l._update()); } finally { window.tfRestFlat(false); }
           return followed ? `it followed the flat map ${followed} time(s) while resting${first ? " (the first layer made)" : ""}` : "";
         });
         if (r) throw new Error(r);
