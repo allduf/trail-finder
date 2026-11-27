@@ -50,13 +50,22 @@
   // ---------- the flat map's lines rest while the native map covers it ----------
   // Hidden under (or behind) the native map, the flat map kept redrawing its trail lines as if they were on screen: in
   // Skiing 4 screen-size line canvases, after every move, none of it seen (page test, 2026-11-27). They rest as under the
-  // web 3D map (map3d.js tfRestFlat; the map pictures keep loading, so the flat map is ready when the native map goes);
-  // the trail lines, pins and taps this file sends don't use the canvases. shown: the native map has opened and covers
-  // it; once it closes the lines are drawn once, where it was. Where native 3D opens over the page as its own screen (all
-  // but alex's "under"), the page shows at times (native-tools.js, tfNative.aside): the native screen steps aside for a
-  // sheet of the page's, or a tool's bars take some of the screen and the page shows there. The lines draw meanwhile.
-  let shown = false, aside = false, asideT = 0;
-  const rest = () => { try { if (window.tfRestFlat) window.tfRestFlat(open && shown && (under || !aside)); } catch {} };
+  // web 3D map (map3d.js tfRestFlat); the trail lines, pins and taps this file sends don't use the canvases. shown: the
+  // native map has opened and covers it; once it closes the lines are drawn once, where it was. Where native 3D opens
+  // over the page as its own screen (all but alex's "under"), the page shows at times (native-tools.js, tfNative.aside):
+  // the native screen steps aside for a sheet of the page's, or a tool's bars take some of the screen and the page shows
+  // there. The lines draw meanwhile.
+  // Its map pictures rest too while the native map moves (moving), and load once it has been still STILL_MS: following
+  // every move they downloaded pictures nobody saw (page test, 12 moves: MTB 2 MB, Skiing 2.7 MB, Moto 9 MB with ADV
+  // topo's heights), while loading them when it stops keeps the flat map ready for the native map's own Back.
+  const STILL_MS = 2000;
+  let shown = false, aside = false, asideT = 0, moving = false, stillT = 0;
+  const rest = () => { try { if (window.tfRestFlat) window.tfRestFlat(open && shown && (under || !aside), moving); } catch {} };
+  const moved = () => {
+    clearTimeout(stillT);
+    stillT = setTimeout(() => { moving = false; rest(); }, STILL_MS);
+    if (!moving) { moving = true; rest(); }
+  };
   // ---------- native 3D features, one file each (ios-app/.../NativeLayers.swift) ----------
   // A feature's page side (its own native-xxx.js) registers what it sends: window.tfNative.addLayer(key, get), where
   // get() returns its data as text (or null for nothing); it's sent with the 3D screen's opening, and again with
@@ -267,14 +276,14 @@
   // Moves this page asked for (a search, a card, Me: camAt) don't count.
   let movedAt = 0, camAt = 0;
   const justMoved = () => Date.now() - movedAt < 450;
-  TrailMap.addListener("moved", (e) => { if (Date.now() - camAt > 2500) movedAt = Date.now(); if (!open) return; if (under) map.closePopup(); follow(e); later(moveWait); });
+  TrailMap.addListener("moved", (e) => { if (Date.now() - camAt > 2500) movedAt = Date.now(); if (!open) return; moved(); if (under) map.closePopup(); follow(e); later(moveWait); });
   TrailMap.addListener("closed", (e) => {
     open = false; clearTimeout(pending); moveWait = 500; sent = "";
     try {
       leaveUnder();
       follow(e);
       if (map.setBearing) { map.setBearing(-(e.bearing || 0)); map.fire("rotateend"); }
-    } finally { shown = false; rest(); }   // drawn once, where the native map was (whatever a listener above did)
+    } finally { shown = false; moving = false; clearTimeout(stillT); rest(); }   // drawn once, where the native map was (whatever a listener above did)
     if (e.details) openDetails(e);
   });
   // Under the page (below): Details on a native card opens here while the native map stays; a trail tapped there opens
@@ -520,7 +529,7 @@
     if (close && !flat) close.click();
     const c = map.getCenter(), sel = (document.getElementById("basemap") || {}).value || "osm";
     open = true; open3d = threeD; nativeAt = { lat: c.lat, lon: c.lng, zoom: map.getZoom() - 1 };
-    shown = false; aside = false; clearTimeout(asideT);
+    shown = false; aside = false; clearTimeout(asideT); moving = false; clearTimeout(stillT);
     // winter: Skiing's own Winter map in native 3D (alex 2026-11-20), never in other sports. Older app builds ignore it.
     const winter = threeD && document.body.classList.contains("sport-ski");
     // Skiing's 3D is always Winter when the flat map shows photos or Winter (alex 2026-11-21: "it should be winter",

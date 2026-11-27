@@ -2887,15 +2887,16 @@
   // use either. Back on the flat map everything draws again where it is. Leaflet internals (1.9.4): any surprise
   // just draws as before.
   // The phone apps' native map (native-map.js) covers the flat map the same way, and rests its line canvases through
-  // window.tfRestFlat(on): in Skiing 4 screen-size line canvases kept repainting under native 3D (page test, 2026-11-27).
-  // Its map pictures keep loading there, so the flat map shows at once after the native map's own Back, as before (its
-  // screen fades out as the page learns it closed). While the lines rest, their new spot isn't worked out either at each
-  // move (all of them, again, at each zoom): waking works it out first, then draws them (as Leaflet does on a view reset).
-  let restFlat = false, restPics = false, restWeb = false, restNative = false;
+  // window.tfRestFlat(on, pics): in Skiing 4 screen-size line canvases kept repainting under native 3D (page test,
+  // 2026-11-27). Its map pictures rest only while the native map moves (pics), and load once it's still, so the flat map
+  // shows at once after the native map's own Back (its screen fades out as the page learns it closed). While the lines
+  // rest, their new spot isn't worked out either at each move (all of them, again, at each zoom): waking works it out
+  // first, then draws them (as Leaflet does on a view reset).
+  let restFlat = false, restPics = false, restWeb = false, restNative = false, restNativePics = false;
   function rest2d(on) { restWeb = !!on; restNow(); }
-  window.tfRestFlat = (on) => { restNative = !!on; restNow(); };
+  window.tfRestFlat = (on, pics) => { restNative = !!on; restNativePics = !!on && !!pics; restNow(); };
   function restNow() {
-    const lines = restWeb || restNative, pics = restWeb, wakeLines = restFlat && !lines, wakePics = restPics && !pics;
+    const lines = restWeb || restNative, pics = restWeb || restNativePics, wakeLines = restFlat && !lines, wakePics = restPics && !pics;
     try { if (lines && !restFlat) map.eachLayer((l) => { if (l instanceof L.Canvas && l._container) { l._container.width = l._container.height = 1; } }); } catch {}
     restFlat = lines; restPics = pics;
     if (!wakeLines && !wakePics) return;
@@ -2910,7 +2911,7 @@
   }
   (() => {
     // A line layer that first appears while 3D is on sets itself up once (its lines need the area it covers).
-    // resting: whether it rests now (line canvases, or map pictures: under the web 3D map only).
+    // resting: whether it rests now (line canvases, or map pictures: under the web 3D map, and while the native map moves).
     const pause = (P, name, also, resting = () => restFlat) => {
       const f = P && P[name];
       if (typeof f !== "function" || f.rests) return;
@@ -2927,9 +2928,16 @@
     pause(L.Canvas && L.Canvas.prototype, "_reset");
     pause(L.Canvas && L.Canvas.prototype, "_onZoomEnd");
     pause(L.GridLayer && L.GridLayer.prototype, "_update", null, () => restPics);
-    // The vector flat map loads its library later: pause it once it's there.
-    const vec = () => pause(L.MaplibreGL && L.MaplibreGL.prototype, "_update", null, () => restPics);
-    vec(); addEventListener("load", vec);
+    // The vector flat map (maplibre-gl-leaflet: ADV topo, Moto's roads, Fishing's depths) loads its library later: paused
+    // as soon as it's there, before its first layer is made (each layer keeps its own copy of _update for moves, made
+    // with it: the first one kept following every move, page test 2026-11-27), and its zoom follow (_pinchZoom, at every
+    // zoom step) with it. Waking (_update) puts it where the flat map is.
+    const vec = () => { const P = L.MaplibreGL && L.MaplibreGL.prototype; pause(P, "_update", null, () => restPics); pause(P, "_pinchZoom", null, () => restPics); };
+    try {
+      if (L.MaplibreGL) vec();
+      else { let v; Object.defineProperty(L, "MaplibreGL", { configurable: true, enumerable: true, get: () => v, set: (x) => { v = x; vec(); } }); }
+    } catch {}
+    addEventListener("load", vec);
     map.on("layeradd", (e) => { if (e.layer && e.layer._glMap !== undefined) vec(); });
   })();
 
