@@ -59,8 +59,9 @@
   // every move they downloaded pictures nobody saw (page test, 12 moves: MTB 2 MB, Skiing 2.7 MB, Moto 9 MB with ADV
   // topo's heights), while loading them when it stops keeps the flat map ready for the native map's own Back.
   const STILL_MS = 2000;
-  let shown = false, aside = false, asideT = 0, moving = false, stillT = 0;
-  const rest = () => { try { if (window.tfRestFlat) window.tfRestFlat(open && shown && (under || !aside), moving); } catch {} };
+  // around: the page shows around the native screen, as of aside()'s own timer (a move or a stop in between keeps it).
+  let shown = false, aside = false, around = false, asideT = 0, moving = false, stillT = 0;
+  const rest = () => { try { if (window.tfRestFlat) window.tfRestFlat(open && shown && (under || !around), moving); } catch {} };
   const moved = () => {
     clearTimeout(stillT);
     stillT = setTimeout(() => { moving = false; rest(); }, STILL_MS);
@@ -115,7 +116,7 @@
       if (aside === !!on) return;
       aside = !!on;
       clearTimeout(asideT);
-      asideT = setTimeout(rest, aside ? 0 : 400);
+      asideT = setTimeout(() => { around = aside; rest(); }, aside ? 0 : 400);
     },
     // For a feature that talks with its native side (native-ground.js): its events from the 3D screen, and data sent
     // without waiting for its get().
@@ -529,7 +530,7 @@
     if (close && !flat) close.click();
     const c = map.getCenter(), sel = (document.getElementById("basemap") || {}).value || "osm";
     open = true; open3d = threeD; nativeAt = { lat: c.lat, lon: c.lng, zoom: map.getZoom() - 1 };
-    shown = false; aside = false; clearTimeout(asideT); moving = false; clearTimeout(stillT);
+    shown = false; aside = around = false; clearTimeout(asideT); moving = false; clearTimeout(stillT);
     // winter: Skiing's own Winter map in native 3D (alex 2026-11-20), never in other sports. Older app builds ignore it.
     const winter = threeD && document.body.classList.contains("sport-ski");
     // Skiing's 3D is always Winter when the flat map shows photos or Winter (alex 2026-11-21: "it should be winter",

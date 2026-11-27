@@ -630,6 +630,37 @@ async function appBuild(kind, desk = false) {
         await noWeb3d("Skiing's own 3D at start");
         if (await opens()) throw new Error("native 3D opened by itself at start (Skiing starts on the flat map)");
       });
+      // The vector flat map (maplibre-gl-leaflet: ADV topo, Moto's roads, Fishing's depths) rests with the map pictures
+      // while native 3D moves (map3d.js tfRestFlat), from its very first layer: each layer follows moves with its own
+      // copy, made as it's added (rotate.js), and the first one kept following every move (page test 2026-11-27, Moto
+      // behind native 3D: 9 MB per 12 moves). Woken, it is where the flat map is. A real layer, added as the app does.
+      await check("the vector flat map rests with the map pictures, from its first layer", async () => {
+        const r = await ev(async () => {
+          const m = window.tfLeaflet, L = window.L, first = !L.MaplibreGL;
+          if (!window.tfLoadVectorLib || !window.tfRestFlat) return "the page has no vector map loader or no rest";
+          await window.tfLoadVectorLib();
+          const c0 = m.getCenter(), z0 = m.getZoom(), pause = (ms) => new Promise((ok) => setTimeout(ok, ms));
+          const l = L.maplibreGL({ style: { version: 8, sources: {}, layers: [] }, interactive: false }).addTo(m);
+          const gl = () => { const c = l._glMap.getCenter(); return [c.lat, c.lng, l._glMap.getZoom()]; };
+          const flat = () => { const c = m.getCenter(); return [c.lat, c.lng, m.getZoom() - 1]; };
+          const same = (a, b) => Math.abs(a[0] - b[0]) < 1e-5 && Math.abs(a[1] - b[1]) < 1e-5 && Math.abs(a[2] - b[2]) < 0.01;
+          const txt = (a) => `${a[0].toFixed(4)}, ${a[1].toFixed(4)} z${a[2].toFixed(1)}`;
+          const which = first ? "the first layer made" : "not the first layer made";
+          try {
+            await pause(150);
+            const before = gl();
+            window.tfRestFlat(true, true);
+            try {
+              m.panBy([120, 0], { animate: false }); m.setZoom(z0 + 1, { animate: false }); m.panBy([0, 80], { animate: false });
+              await pause(150);
+              if (!same(gl(), before)) return `it followed the flat map while resting, ${which} (${txt(before)} -> ${txt(gl())})`;
+            } finally { window.tfRestFlat(false); }
+            await pause(150);
+            return same(gl(), flat()) ? "" : `woken, it isn't where the flat map is (${txt(gl())}, the flat map ${txt(flat())})`;
+          } finally { m.removeLayer(l); m.setView(c0, z0, { animate: false }); }
+        });
+        if (r) throw new Error(r);
+      });
       await check("3D button opens native 3D on Winter", () => nativeOpen("the 3D button", tap3d, true));
       // Over the page too, the flat map's lines rest behind native 3D (native-map.js tfRestFlat), and draw while the page
       // shows: the native screen steps aside for a sheet of the page's (here its Layers), or a tool's bar takes some of the
@@ -644,8 +675,24 @@ async function appBuild(kind, desk = false) {
         try {
           await wait(1000);
           if (lines && !(await big())) throw new Error("with Layers open over native 3D (the native screen steps aside), the flat map around it isn't drawn");
+          // A move of the native map just as it comes back (its screen fades in over the page) doesn't rest the lines
+          // before it's back: they'd blink out under it. The move comes right as the page tells it the sheet is gone.
+          await ev(() => {
+            const N = window.tfNative, a = N.aside;
+            window.__fade = null;
+            N.aside = function (on) {
+              a.apply(this, arguments);
+              if (on || window.__fade !== null) return;
+              const m = window.tfLeaflet, c = m.getCenter();
+              window.__tm.fire("moved", { lat: c.lat, lon: c.lng, zoom: m.getZoom() - 1, bearing: 0, pitch: 60 });
+              window.__fade = [...m.getContainer().querySelectorAll("canvas.leaflet-zoom-animated")].filter((x) => !x.closest(".leaflet-tile-container") && x.width > 1).length;
+            };
+            N.aside.orig = a;
+          });
         } finally { await ev(() => { const c = document.getElementById("lmClose"); if (c) c.click(); }); }
         await wait(1000);
+        const fade = await ev(() => { const N = window.tfNative; if (N.aside.orig) N.aside = N.aside.orig; return window.__fade; });
+        if (lines && fade === 0) throw new Error("a native move as Layers closed rested the flat map's lines before the native screen was back");
         if (await big()) throw new Error("Layers closed: the flat map behind native 3D didn't rest again");
         const planning = () => ev(() => window.tfLeaflet.getContainer().classList.contains("sk-planning"));
         await ev(() => document.getElementById("skPlanBtn").click());
@@ -1100,25 +1147,6 @@ async function appBuild(kind, desk = false) {
         if (await ev(() => { const e = document.getElementById("fsSpot"); return !!e && !e.hidden; })) throw new Error("Back left the spot card open");
       });
     } else {
-      // The vector flat map (maplibre-gl-leaflet: ADV topo, Moto's roads, Fishing's depths) rests with the map pictures
-      // (map3d.js), from its very first layer: each layer keeps its own copy of the move follow, made with it, and the
-      // first one used to keep following every move (page test 2026-11-27, Moto behind native 3D), at every zoom step too.
-      await check("the vector flat map rests with the map pictures, from its first layer", async () => {
-        const r = await ev(async () => {
-          if (!window.tfLoadVectorLib || !window.tfRestFlat) return "the page has no vector map loader or no rest";
-          const first = !window.L.MaplibreGL;
-          await window.tfLoadVectorLib();
-          const l = window.L.maplibreGL({ style: { version: 8, sources: {}, layers: [] } });
-          let followed = 0;
-          l._map = { containerPointToLayerPoint() { followed++; return window.L.point(0, 0); }, getSize: () => window.L.point(1, 1), getCenter: () => window.L.latLng(0, 0), getZoom: () => 1 };
-          l._glMap = { jumpTo() { followed++; } };
-          const call = (f) => { try { f(); } catch { followed++; } };   // the real follow may stop on this stand-in map: it ran
-          window.tfRestFlat(true, true);
-          try { call(() => l._throttledUpdate()); call(() => l._pinchZoom()); call(() => l._update()); } finally { window.tfRestFlat(false); }
-          return followed ? `it followed the flat map ${followed} time(s) while resting${first ? " (the first layer made)" : ""}` : "";
-        });
-        if (r) throw new Error(r);
-      });
       await check("3D photos are Winter (Live picked there before)", async () => {
         await until(() => !!document.querySelector(".is3d"), null, 15_000).catch(() => {});
         if (!(await web3d())) await page.locator("#btn3d").first().click({ timeout: 8000 });

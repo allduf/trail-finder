@@ -375,7 +375,8 @@
       glPatch();
       if (L.MaplibreGL && layer instanceof L.MaplibreGL) {
         gls.add(layer); layer.options.padding = glPadding(map);
-        layer._throttledUpdate = L.Util.throttle(layer._update, layer.options.updateInterval, layer);   // made before the patch
+        // Made before the patch: follows with the layer's _update of the moment (map3d.js rests it, as of this add).
+        layer._throttledUpdate = L.Util.throttle(function (e) { this._update(e); }, layer.options.updateInterval, layer);
       }
       return addLayer.apply(this, arguments);
     };
