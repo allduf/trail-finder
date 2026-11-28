@@ -539,16 +539,18 @@
     return TrailMap.open({ lat: c.lat, lon: c.lng, zoom: map.getZoom() - 1, bearing: map.getBearing ? -map.getBearing() : 0, base, threeD, winter, layers: featureData(threeD), esri, lang, ...(und ? { under: und } : {}), ...(flat ? { flat: true } : {}), ...snap })
       .then((r) => {
         // An answer for a map closed since (it waited for its drawing, below) or replaced by a newer one: nothing opened.
-        if (seq !== openSeq) return false;
+        // null: no answer to give (no "didn't open" note: the close said what it had to, e.g. Low Power Mode's note).
+        if (seq !== openSeq) return null;
         note(r);
         flatOpening = false;
-        if (!open) { underAsk = false; tipOnOpen = false; return false; }
+        if (!open) { underAsk = false; tipOnOpen = false; return null; }
         // Under the page, the native map must have drawn the spot before the page's flat map hides (alex's iPhone on LTE,
         // 2026-11-28: a blank white map under the buttons while its tiles came). Builds from 2026-11-28 wait for that
         // drawing (up to 15 s) and say drawn: false if it didn't come; older builds answer after 2.5 s whatever it drew,
-        // so an answer that slow leaves the page's own flat map, which already shows the spot (a second try finds the
-        // tiles loaded: seen from above, by itself below; 3D, a tap with "Try again"). Never a blank map.
-        if (und && r && r.under && (r.drawn === false || (r.drawn === undefined && Date.now() - askedAt >= 2500))) {
+        // so seen from above (the one map) an answer that slow leaves the page's own flat map, which already shows the
+        // spot (a second try, below, finds the tiles loaded). Never a blank map. 3D asked for still opens after 2.5 s
+        // (the sky and the ground fill in as they come; Low power 3D test 2026-11-28: closing it there kept 3D shut).
+        if (und && r && r.under && (r.drawn === false || (r.drawn === undefined && flat && Date.now() - askedAt >= 2500))) {
           open = false; underAsk = false; tipOnOpen = false; if (flat) flatFails++;
           if (isAdmin() && window.tfUse) window.tfUse("view", "Native map not drawn in time · the 2D map stays", Date.now() - askedAt);
           TrailMap.close().catch(() => {});
@@ -570,7 +572,7 @@
         if (flat && open) { flatFails++; TrailMap.close().catch(() => {}); return false; }
         shown = true; rest();
         return true;
-      }, () => { if (seq !== openSeq) return false; note(false); open = false; shown = false; rest(); sent = ""; flatOpening = false; underAsk = false; tipOnOpen = false; if (flat) flatFails++; return false; });
+      }, () => { if (seq !== openSeq) return null; note(false); open = false; shown = false; rest(); sent = ""; flatOpening = false; underAsk = false; tipOnOpen = false; if (flat) flatFails++; return false; });
   }
   btn.addEventListener("click", () => openNative(false));
   btn3d.addEventListener("click", () => openNative(true));
@@ -641,7 +643,7 @@
   // Never the web 3D map on a full native build (alex 2026-11-21, after an update seemed to bring back an old version:
   // "I don't want that to happen again"), not even when the native screen can't open: the flat map stays, with a note.
   // The phone test fails if any way into 3D builds the web 3D map here (scripts/phone-test.mjs, "App builds").
-  const native3d = () => openNative(true).then((ok) => { if (!ok && window.tfToast) window.tfToast("3D didn't open. Try again in a moment."); return ok; });
+  const native3d = () => openNative(true).then((ok) => { if (ok === false && window.tfToast) window.tfToast("3D didn't open. Try again in a moment."); return ok; });
   window.tfNative3d = {
     claim(auto, retry) {
       // The one map: 3D tips it (also Skiing's own 3D at start, as the 3D it remembers), once it's open.
