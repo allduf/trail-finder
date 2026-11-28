@@ -91,7 +91,8 @@ public class TrailMapPlugin extends Plugin {
                 android.graphics.drawable.Drawable bg = web.getBackground();
                 webBg = bg instanceof android.graphics.drawable.ColorDrawable ? ((android.graphics.drawable.ColorDrawable) bg).getColor() : Color.parseColor("#f2efe7");
                 web.setBackgroundColor(Color.TRANSPARENT);
-                passTouches(web, s);
+                // Touches come to this map once the page has hidden its flat map (show, below): until then the flat map
+                // the person sees takes them.
                 if (underData != null) s.setLayer("under", underData);
             } else {
                 s.setAlpha(0);
@@ -103,24 +104,34 @@ public class TrailMapPlugin extends Plugin {
             if (!under) watchBack(a, true);
             // Seamless from the flat map (as on the iPhone): the screen stays unseen over the page's flat map (it takes the
             // touches all the same) until its own map has drawn the same spot, then shows in a quick fade and (3D) tilts
-            // up from flat. At most 2.5 s (no signal, slow tiles).
+            // up from flat. At most 2.5 s (no signal, slow tiles). Under the page it waits for that drawing, up to 15 s:
+            // the page hides its flat map once this answers, and on a slow connection (alex's iPhone on LTE, 2026-11-28)
+            // the 2.5 s answer left a blank white map under the page's buttons while the tiles came. drawn: false
+            // (nothing drawn in 15 s): the page closes it and keeps its own flat map. Same as the iPhone's.
             boolean[] shown = { false };
-            Runnable show = () -> {
+            java.util.function.Consumer<Boolean> show = (drawn) -> {
                 if (shown[0]) return;
                 shown[0] = true;
                 s.onReady = null;
+                if (answer == s) answer = null;
                 if (s.isLeft()) { call.resolve(); return; }
                 if (s.under) {   // the page hides its flat map once this answers (under: true), then the tilt
+                    if (drawn && web != null) passTouches(web, s);
                     JSObject r = new JSObject();
                     r.put("under", true);
+                    r.put("drawn", drawn);
                     call.resolve(r);
-                    s.postDelayed(s::tiltIn, 150);
+                    if (drawn) s.postDelayed(s::tiltIn, 150);
                     return;
                 }
                 s.animate().alpha(1).setDuration(180).withEndAction(() -> { s.tiltIn(); call.resolve(); }).start();
             };
-            s.onReady = show;
-            s.postDelayed(show, 2500);
+            s.onReady = () -> show.accept(true);
+            // Closed while it waited (the page's own close, "notDrawn"): answered at once, with nothing opened (fromScreen).
+            answer = s;
+            answerNow = () -> show.accept(false);
+            if (under) s.postDelayed(() -> show.accept(false), 15000);
+            else s.postDelayed(() -> show.accept(true), 2500);
             // Still not one frame drawn 8 s after opening: the page goes back to its own flat map with a note ("notDrawn",
             // as the iPhone's), instead of its buttons over a black screen.
             checkDrawn(a, s);
@@ -167,9 +178,13 @@ public class TrailMapPlugin extends Plugin {
     }
 
     // Events from the screen to the page; "closed" also lets the page have its Back button again.
+    // The screen whose open() is still waiting for its answer, and that answer with nothing opened.
+    private TrailMapScreen answer;
+    private Runnable answerNow;
     private void fromScreen(String name, JSObject data) {
         notifyListeners(name, data);
         if ("closed".equals(name)) {
+            if (answer != null && answer == screen && answerNow != null) { Runnable r = answerNow; answer = null; answerNow = null; r.run(); }
             if (screen != null && screen.under) unpass();
             closing = screen;
             screen = null;
