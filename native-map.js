@@ -511,7 +511,8 @@
   // switch, and a tap then tipped the map down or closed it (sport switch test 2026-11-22).
   if (b3) new MutationObserver(() => { if (under && open && b3Was && tipped !== /2D/.test(b3.textContent)) b3Label(); }).observe(b3, { childList: true, characterData: true, subtree: true });
 
-  let openSeq = 0;
+  let openSeq = 0, want3d = false;
+  TrailMap.addListener("closed", () => { if (!want3d) return; want3d = false; setTimeout(() => { if (!open && nativeOn() && !map.getContainer().classList.contains("is3d") && drawsAll() && !webOnly()) native3d(); }, 0); });
   function openNative(threeD, flat = false) {
     const close = document.getElementById("lmClose");
     if (close && !flat) close.click();
@@ -551,9 +552,12 @@
         // spot (a second try, below, finds the tiles loaded). Never a blank map. 3D asked for still opens after 2.5 s
         // (the sky and the ground fill in as they come; Low power 3D test 2026-11-28: closing it there kept 3D shut).
         if (und && r && r.under && (r.drawn === false || (r.drawn === undefined && flat && Date.now() - askedAt >= 2500))) {
+          // 3D tapped while the one map waited: native 3D opens once this one has closed (it answers after 2.5 s, the
+          // ground filling in as it comes), as a 3D tap on the page's flat map does (tough conditions test 2026-11-28).
+          want3d = flat && tipOnOpen;
           open = false; underAsk = false; tipOnOpen = false; if (flat) flatFails++;
           if (isAdmin() && window.tfUse) window.tfUse("view", "Native map not drawn in time · the 2D map stays", Date.now() - askedAt);
-          TrailMap.close().catch(() => {});
+          TrailMap.close().catch(() => { want3d = false; });
           return false;
         }
         if (und && open && r && r.under) {
