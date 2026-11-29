@@ -42,7 +42,9 @@ jobs:
         run: |
           sudo sed -i 's|http://azure.archive.ubuntu.com/ubuntu|http://archive.ubuntu.com/ubuntu|g' /etc/apt/sources.list.d/*.sources /etc/apt/sources.list 2>/dev/null || true
           printf 'Acquire::http::Timeout "15";\nAcquire::Retries "3";\n' | sudo tee /etc/apt/apt.conf.d/99tf-timeout >/dev/null
-          npm install --no-save --no-package-lock playwright@1.48.2
+          # A newer Chromium than the phone check's: with 1.48.2 (Chromium 130) the page stopped answering in the first
+          # round on every run since Nov 23 (before that the job ran until GitHub cancelled it), while 1.63 runs it.
+          npm install --no-save --no-package-lock playwright@1.63.0
           npx playwright install --with-deps chromium
       - name: Use the app for ${{ inputs.minutes || '30' }} minutes
         run: node scripts/soak-test.mjs
