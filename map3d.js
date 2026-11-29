@@ -1180,10 +1180,11 @@
   // Esri's photo couldn't come (weak or no signal): our own summer photo there, if there is one (index.html tfBackup),
   // enlarged past its deepest zoom as photoBytes does. Null where there's none: the tile stays empty as before.
   async function backupBytes(z, x, y, sig) {
-    const B = window.tfBackup, t = B && B.tile ? B.tile(await B.load(), z, x, y) : null;
-    if (!t) return null;
-    const r = await fetch(t.url, { signal: sig }).catch(() => null);
-    if (!r || !r.ok) return null;
+    const B = window.tfBackup, b = B && B.tile ? await B.load() : null;
+    let t = b ? B.tile(b, z, x, y) : null, r = null;
+    // Past the zooms an area saved (no signal): the tile above it, down to zoom 11.
+    while (t && !(r = await fetch(t.url, { signal: sig }).then((q) => (q.ok ? q : null), () => null)) && !sig.aborted) t = t.z > b.lo ? B.tile(b, t.z - 1, t.x >> 1, t.y >> 1) : null;
+    if (!t || !r) return null;
     const buf = await r.arrayBuffer();
     if (t.z === z) return buf;
     const k = z - t.z, n = 1 << k, big = await createImageBitmap(new Blob([buf]));
@@ -3615,7 +3616,9 @@
       gl.setPaintProperty("shade", "hillshade-shadow-color", liveShade ? "#4a5260" : "#3a4a66");
       gl.setPaintProperty("shade", "hillshade-highlight-color", liveShade ? "rgba(255,255,255,0)" : "#ffffff");
       gl.setPaintProperty("shade", "hillshade-accent-color", liveShade ? "rgba(0,0,0,0)" : "#5a6a80");
-      if (off) for (const id of ["satlo", "sat", "sumhi", "fill", "live", "topo", "osm"]) gl.setLayoutProperty(id, "visibility", "none");
+      // Summer with an area saved on Satellite: its saved summer photos (index.html tfBackup) over the saved map.
+      const keepSat = off && photos === "sharp" && !!(window.tfOfflinePhotos && window.tfOfflinePhotos());
+      if (off) for (const id of ["satlo", "sat", "sumhi", "fill", "live", "topo", "osm"]) if (!(keepSat && id === "sat")) gl.setLayoutProperty(id, "visibility", "none");
       // Topo: past its sharp pictures (and while one is still coming), the land drawn from OpenFreeMap with the hills
       // shaded, like the offline map (see the topo source).
       else if (photos === "topo") for (const id of ["off-bg", "off-land", "off-water"]) gl.setLayoutProperty(id, "visibility", "visible");

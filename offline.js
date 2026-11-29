@@ -93,11 +93,17 @@
   // base: the map style the area is saved on. On Satellite (not Skiing, whose photos are Winter's), our own summer
   // satellite photos too (index.html tfBackup; Esri's can't be kept), so Satellite still shows with no signal.
   const PHOTO_MAX = 12000;   // ~100 MB at most: past that, the photos stop a zoom earlier
-  async function extras(box, sport, d3, huntLayers, dz, base) {
+  // back: the deepest photo zoom an area saved (its entry's "back"), so its files are known again without asking the
+  // network (Delete with no signal); none given for a new save, which works it out (tfBackup.plan).
+  async function extras(box, sport, d3, huntLayers, dz, base, back) {
     const parts = [];
-    if (/^sat/.test(base || "") && sport !== "ski" && window.tfBackup && window.tfBackup.urls) {
-      const tiles = await window.tfBackup.urls(box, PHOTO_MAX).catch(() => []);
-      if (tiles.length) parts.push({ data: [], tiles, back: tiles.length });
+    const B = window.tfBackup;
+    if (back && B && B.urls) {
+      const tiles = await B.urls(box, back).catch(() => []);
+      if (tiles.length) parts.push({ data: [], tiles, back: tiles.length, hi: back });
+    } else if (back === undefined && /^sat/.test(base || "") && sport !== "ski" && B && B.plan) {
+      const p = await B.plan(box, PHOTO_MAX).catch(() => ({ hi: 0, urls: [] }));
+      if (p.urls.length) parts.push({ data: [], tiles: p.urls, back: p.urls.length, hi: p.hi });
     }
     // Hunting's and Fishing's files load with their sport (winter.js): an area saved there, deleted from MTB, needs them.
     if ((sport === "hunt" || sport === "fish" || sport === "hike") && window.tfLoadSport) await window.tfLoadSport(sport).catch(() => {});
@@ -108,7 +114,7 @@
     const d = d3 && window.tf3dOffline ? await window.tf3dOffline(box, sport, dz).catch(() => null) : null;
     if (d) parts.push(d);
     return { data: [...new Set(parts.flatMap((p) => p.data))], tiles: [...new Set(parts.flatMap((p) => p.tiles))],
-      hunt: parts.find((p) => p.layers) || null, d3: d, back: (parts.find((p) => p.back) || {}).back || 0 };
+      hunt: parts.find((p) => p.layers) || null, d3: d, back: (parts.find((p) => p.back) || {}).back || 0, backHi: (parts.find((p) => p.back) || {}).hi || 0 };
   }
   // Rough sizes for the estimate: one tile of each kind.
   const tileKB = (u) => (/mapterhorn\.com\/15\//.test(u) ? 80 : /mapterhorn/.test(u) ? 100 : /trailfinder-sharp/.test(u) ? 5 : /elevation-tiles/.test(u) ? 60 : /trail-finder-winter/.test(u) ? 7 : /photos\.trailfinderapp\.ca/.test(u) ? 8 : 30);
@@ -297,7 +303,7 @@
     est.textContent = `About ${mb(tiles * TILE_KB * 1e3 + data + more)}: ${tiles.toLocaleString()} map tiles` +
       (zones.length ? ` plus ${sport === "mtb" ? "trails and forest roads" : "trails, roads and tracks"} for ${zones.map((z) => z.name).join(", ")}.` : ". This area is outside the trail data region, so only the map is saved.") + kind +
       (d ? ` 3D: ${d.heights.toLocaleString()} terrain tiles${d.photos ? ` and ${d.photos.toLocaleString()} winter photos` : ""} (about ${mb(d.tiles.reduce((n, u) => n + tileKB(u), 0) * 1e3)}), ${dz >= 15 ? "full detail" : `bigger than recommended, so less detail: ${lessDetail(dz, sport)}`}.` : "") +
-      (x.back ? ` Satellite: ${x.back.toLocaleString()} of our own summer photos for no signal (about ${mb(x.back * 8e3)}).` : "") +
+      (x.back ? ` Satellite: ${x.back.toLocaleString()} of our own summer photos for no signal (${x.back * 8e3 < 1e6 ? "under 1 MB" : "about " + mb(x.back * 8e3)}).` : "") +
       (navigator.onLine ? "" : " You're offline: connect to save it.");
   }
   map.on("moveend", () => { if (!card.hidden && !busy) { estimate(); if (!$("[data-name]").dataset.typed) $("[data-name]").value = suggestName(); } });
@@ -756,7 +762,7 @@ ${a.missing && !(busy && a.name === savingName) ? `<button type="button" data-fi
     let sources = null, bytes = 0, failed = [];
     const old0 = id && load().find((x) => x.id === id), sport = old0 ? sportOf(old0) : sportNow(), d3 = old0 ? !!old0.d3 : home ? want3d() : $("[data-3d]").checked;
     const dz = wantDz || (old0 ? +old0.dz || 12 : detailFor(box, sport, d3));
-    const ext = await extras(box, sport, d3, old0 ? old0.huntLayers : undefined, dz, old0 && old0.base ? old0.base : baseNow()), huntLayers = ext.hunt ? ext.hunt.layers : undefined;
+    const ext = await extras(box, sport, d3, old0 ? old0.huntLayers : undefined, dz, old0 && old0.base ? old0.base : baseNow(), old0 && old0.back ? old0.back : undefined), huntLayers = ext.hunt ? ext.hunt.layers : undefined;
     // partial: while the save runs (alex 2026-11-21, "can the app continue to download an offline map if you quit the
     // app?"): the area is in the list from the start as not finished, so a save cut short by leaving or closing the
     // app is picked up by itself the next time it opens (autoFinish), instead of vanishing from the list.
@@ -769,7 +775,7 @@ ${a.missing && !(busy && a.name === savingName) ? `<button type="button" data-fi
       // files are all in; one cut short is just tapped again.
       if (wantDz && (partial || failed.length || busy.stop)) return;
       const areas = load(), old = areas.find((x) => x.id === id);
-      const entry = { id: id || Date.now().toString(36), name, box, sources, bytes: partial ? Math.max(bytes, runBytes) : bytes, at: wantDz && old && old.at ? old.at : Date.now(), sport, ski: sport === "ski", d3, ...(d3 ? { dz, dz0: old ? +old.dz0 || +old.dz || 12 : dz } : {}), ring: 1, base: old && old.base ? old.base : baseNow(), ...(huntLayers ? { huntLayers } : {}), ...(boxes ? { boxes } : {}), ...(home ? { home: 1 } : {}) };
+      const entry = { id: id || Date.now().toString(36), name, box, sources, bytes: partial ? Math.max(bytes, runBytes) : bytes, at: wantDz && old && old.at ? old.at : Date.now(), sport, ski: sport === "ski", d3, ...(d3 ? { dz, dz0: old ? +old.dz0 || +old.dz || 12 : dz } : {}), ring: 1, base: old && old.base ? old.base : baseNow(), ...(huntLayers ? { huntLayers } : {}), ...(boxes ? { boxes } : {}), ...(home ? { home: 1 } : {}), ...(ext.backHi ? { back: ext.backHi } : {}) };
       if (old) { delete old.missing; delete old.missingUrls; }
       if (failed.length || busy.stop || partial) { entry.missing = Math.max(1, failed.length + busy.left); if (failed.length) entry.missingUrls = failed.slice(0, 20); }
       if (old) Object.assign(old, entry); else areas.push(entry);
@@ -918,7 +924,7 @@ ${a.missing && !(busy && a.name === savingName) ? `<button type="button" data-fi
 
   // Every file an area saved, except the sports' data files (small and shared by every area).
   async function urlsOf(x) {
-    const k = await extras(x.box, sportOf(x), x.d3, x.huntLayers, +x.dz || 12, x.base);
+    const k = await extras(x.box, sportOf(x), x.d3, x.huntLayers, +x.dz || 12, x.base, +x.back || 0);
     return [...x.sources.flatMap((s) => [...tileUrls(s, x.box, x.boxes)]), ...dataUrls(x.box), ...k.tiles];
   }
   // hunting.js keeps these when it deletes one of its own saves.
@@ -1056,12 +1062,14 @@ ${a.missing && !(busy && a.name === savingName) ? `<button type="button" data-fi
   let wasBase = null, wasSport = null;   // the style on before the saved map took over, in that sport (back with the signal)
   // atStart: opened with no signal, when the sport's style may still be loading (the select can show an earlier one):
   // the sport's own style comes back then, not what the select said.
+  const hasPhotos = () => load().some((a) => a.back && sportOf(a) !== "ski");
+  window.tfOfflinePhotos = hasPhotos;   // map3d.js: Summer 3D keeps them with no signal
   function goOffline(atStart) {
     if (!load().length || !window.tfSetBasemap) return;
     const sel = document.getElementById("basemap");
     if (sel && sel.value === "topo") contourForce(true);
     // On Satellite with an area saved on it: Satellite stays, drawn from the saved summer photos (tfBackup).
-    if (sel && /^sat/.test(sel.value) && load().some((a) => /^sat/.test(a.base || "") && sportOf(a) !== "ski")) return;
+    if (sel && /^sat/.test(sel.value) && hasPhotos()) return;
     if (sel && sel.value !== "vector") { wasBase = sel.value; wasSport = atStart ? null : sportNow(); window.tfSetBasemap("vector", false); }
   }
   // Signal back (test 2026-11-27): the style that was on again, or after a change of sport that sport's own (Winter in

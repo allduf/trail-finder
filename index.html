@@ -2243,23 +2243,44 @@ body.sport-alt #rideMapBtn { display: none !important; }
       const k = (z >= 11 ? bx * 31 + by : x * 31 + y) % b.shards;
       return { z, x, y, url: b.tiles.replace("{k}", k).replace("{z}", z).replace("{x}", x).replace("{y}", y) };
     };
-    // Every tile of a box ([south, west, north, east]) from zoom 11 up to the deepest zoom that keeps it under max tiles.
+    // Every tile of a box ([south, west, north, east]) from zoom 11 to hi.
     const lon2x = (lon, z) => Math.floor(((lon + 180) / 360) * 2 ** z);
     const lat2y = (lat, z) => { const r = (lat * Math.PI) / 180; return Math.floor(((1 - Math.log(Math.tan(r) + 1 / Math.cos(r)) / Math.PI) / 2) * 2 ** z); };
-    async function urls(box, max) {
+    async function urls(box, hi) {
       const b = await load();
       if (!b) return [];
       const out = [];
-      for (let z = b.lo; z <= b.hi; z++) {
+      for (let z = b.lo; z <= Math.min(hi, b.hi); z++) {
         const x0 = lon2x(box[1], z), x1 = lon2x(box[3], z), y0 = lat2y(box[2], z), y1 = lat2y(box[0], z);
-        if (out.length + (x1 - x0 + 1) * (y1 - y0 + 1) > max) break;
         for (let x = x0; x <= x1; x++) for (let y = y0; y <= y1; y++) { const t = tile(b, z, x, y); if (t) out.push(t.url); }
       }
-      // One of them first: if the photos can't be read from this page (no signal, or their site doesn't allow it),
-      // none are listed, so a save isn't left "Not finished" over them.
-      return out.length && (await fetch(out[0], { cache: "no-store" }).then((r) => r.ok, () => false)) ? out : [];
+      return out;
     }
-    return { load, tile, urls, host: "photos.trailfinderapp.ca" };
+    // Can this page read the photos (their site allows it)? Asked once, again after a minute if not.
+    let readable = null, readAt = 0;
+    const canRead = (url) => {
+      if (!readable || (Date.now() - readAt > 60000 && readable.no)) {
+        readAt = Date.now();
+        readable = fetch(url, { cache: "no-store" }).then((r) => r.ok, () => false);
+        readable.then((ok) => { if (!ok) readable.no = true; });
+      }
+      return readable;
+    };
+    // For a new save: the tiles from zoom 11 to the deepest zoom that keeps them under max, and that zoom, or none
+    // ({ hi: 0 }) if the photos can't be read, so a save isn't left "Not finished" over them.
+    async function plan(box, max) {
+      const b = await load();
+      if (!b) return { hi: 0, urls: [] };
+      let hi = 0, n = 0;
+      for (let z = b.lo; z <= b.hi; z++) {
+        n += (lon2x(box[3], z) - lon2x(box[1], z) + 1) * (lat2y(box[0], z) - lat2y(box[2], z) + 1);
+        if (n > max) break;
+        hi = z;
+      }
+      const list = hi ? await urls(box, hi) : [];
+      return list.length && (await canRead(list[0])) ? { hi, urls: list } : { hi: 0, urls: [] };
+    }
+    return { load, tile, urls, plan };
   })();
   // Esri photos stop at a different zoom in each place (22 over Squamish, 21 in Whistler, 18 at Duffey Lake)
   // and show a grey "Map data not yet available" tile past that. Esri's tile map says which tiles exist, so
@@ -2285,17 +2306,31 @@ body.sport-alt #rideMapBtn { display: none !important; }
         img.src = url || L.Util.template(this._url, { z, x, y });
       };
       // Esri's photo couldn't come (weak or no signal): our own summer photo there, if Satellite has it (tfBackup above).
+      // A tile that can't come either (no signal, past the zooms an area saved) tries the one above it, down to zoom 11.
+      // Weak signal: an Esri photo still not there after 10 s counts as one that can't come.
+      let ended = false;
       const end = async (err) => {
-        const t = err && this.options.backup ? window.tfBackup.tile(await window.tfBackup.load(), c.z, c.x, c.y) : null;
+        if (ended) return;
+        const B = window.tfBackup, b = err && this.options.backup && B ? await B.load() : null;
+        if (ended) return;
+        let t = b ? B.tile(b, c.z, c.x, c.y) : null;
+        if (!t && err && err.slow) return;   // slow, but none of ours here: Esri's keeps coming
+        ended = true;
+        clearTimeout(slow);
         if (!t) { done(err, box); return; }
-        img.onload = () => done(null, box); img.onerror = () => done(err, box);
+        img.onload = () => done(null, box);
+        img.onerror = () => { t = t.z > b.lo ? B.tile(b, t.z - 1, t.x >> 1, t.y >> 1) : null; if (t) show(t.z, t.x, t.y, t.url); else done(err, box); };
         show(t.z, t.x, t.y, t.url);
       };
+      const slow = this.options.backup ? setTimeout(() => { if (!img.complete || !img.naturalWidth) end(Object.assign(new Error("slow"), { slow: 1 })); }, 10000) : 0;
       (async () => {
         let z = c.z, x = c.x, y = c.y;
         // A sharper provincial air photo here (tfLocalPhoto above)?
         const local = z >= LOCAL_Z ? await window.tfLocalPhoto(z, x, y).catch(() => null) : null;
+        if (ended) return;
         if (local) {
+          ended = true;
+          clearTimeout(slow);
           const url = URL.createObjectURL(new Blob([local], { type: "image/jpeg" }));
           Object.assign(img.style, { position: "absolute", width: size + "px", height: size + "px", maxWidth: "none", left: 0, top: 0 });
           img.onload = () => { URL.revokeObjectURL(url); done(null, box); }; img.onerror = (e) => { URL.revokeObjectURL(url); done(e, box); };
@@ -2308,6 +2343,7 @@ body.sport-alt #rideMapBtn { display: none !important; }
         show(z, x, y);
         if (await this.have(z, x, y)) { end(await got); return; }
         while (z > 0 && z > c.z - 6 && !(await this.have(z, x, y))) { z--; x >>= 1; y >>= 1; }
+        if (ended) return;   // our photo already took its place (slow above)
         img.onload = () => end(null); img.onerror = (e) => end(e);
         show(z, x, y);
       })();

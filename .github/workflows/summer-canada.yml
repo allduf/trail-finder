@@ -113,8 +113,10 @@ jobs:
                   for x in range(bx * n, bx * n + n):
                       for y in range(by * n, by * n + n): print(f'{z}/{x}/{y}')" > want.txt
           wc -l < want.txt
-          # A missing tile (no photo there, all transparent) is a 404: skipped.
-          xargs -P 32 -I{} sh -c 'mkdir -p "site/trail-finder-summer/$(dirname {})"; curl -sf --retry 3 "'"$base"'/{}.webp" -o "site/trail-finder-summer/{}.webp" || rm -f "site/trail-finder-summer/{}.webp"' < want.txt
+          # A missing tile (no photo there, all transparent) is a 404: skipped. Any other failure (after curl's own
+          # retries) stops the step, so a busy server never leaves holes that look like "no photo".
+          xargs -P 32 -I{} sh -c 'f="site/trail-finder-summer/{}.webp"; mkdir -p "$(dirname "$f")"; c=$(curl -s --retry 3 -w "%{http_code}" "'"$base"'/{}.webp" -o "$f"); [ "$c" = 200 ] && exit 0; rm -f "$f"; [ "$c" = 404 ] || echo "{} $c" >> failed.txt' < want.txt
+          if [ -s failed.txt ]; then wc -l < failed.txt; head failed.txt; exit 1; fi
           find site -name '*.webp' | wc -l
           echo "copied=1" >> $GITHUB_OUTPUT
       - name: Tools (CPU torch, SEN2SR)
