@@ -38,6 +38,7 @@ body { margin: 0; background: var(--bg); color: var(--fg); font-family: var(--fo
 h1 { font-family: var(--font-display); font-size: 1.5rem; letter-spacing: .02em; text-transform: uppercase; margin: 0; line-height: 1; }
 h1 span { color: var(--rec); }
 a.back { color: var(--accent); font-weight: 600; text-decoration: none; padding: 4px 0; }
+a.back .short { display: none; }
 .tabs { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; background: var(--chip); padding: 4px; margin: 10px max(16px, calc((100% - 788px) / 2)) 0; border-radius: 10px; }
 .tabs button { display: flex; align-items: center; justify-content: center; gap: 7px; font: inherit; font-weight: 600; border: 0; background: transparent; color: var(--muted); padding: 9px 8px; border-radius: 7px; cursor: pointer; }
 .tabs button[aria-selected="true"] { background: var(--panel); color: var(--accent); box-shadow: 0 1px 3px rgba(0,0,0,.14); }
@@ -142,6 +143,31 @@ label.btn:focus-within { outline: 2px solid var(--accent); outline-offset: 3px; 
   #saveStats div, #rStats div { padding: 5px 7px; }
   .stats .big dd { font-size: 2.2rem; }
   #recMap { min-height: 30vh; }
+  /* Phones: a phone app's own top bar (alex 2026-11-29, "that page looks like a website"): ‹ Map on the left, the
+     open page's name in the middle in plain text, the account as just its round letter; a slim segmented switch with
+     words only; no second heading repeating the title; the empty list as a centred message. */
+  .top { display: grid; grid-template-columns: 1fr auto 1fr; padding: 6px 12px; padding-top: max(6px, env(safe-area-inset-top)); min-height: 44px; }
+  .top .back { display: inline-flex; align-items: center; gap: 2px; font-size: 1.05rem; font-weight: 500; justify-self: start; }
+  .top .back .long { display: none; }
+  .top .back .short { display: inline-flex; align-items: center; }
+  .top h1 { font-size: 0; }
+  .top h1 > * { display: none; }
+  .top h1::after { content: attr(data-title); font-family: var(--font-body); font-size: 1.06rem; font-weight: 700; text-transform: none; letter-spacing: 0; white-space: nowrap; color: var(--fg); }
+  .top .acct-btn:not(:has(.acct-dot)) { border: 0; padding: 4px 0; font-size: 1.05rem; font-weight: 500; color: var(--accent); background: none; }
+  .top [data-account-slot] { justify-self: end; }
+  .top .acct-btn:has(.acct-dot) { font-size: 0; border: 0; padding: 0; margin: 0; }
+  .top .acct-btn .acct-dot { width: 30px; height: 30px; font-size: .85rem; }
+  .tabs { margin: 8px 16px 0; padding: 2px; border-radius: 9px; }
+  .tabs button { padding: 6px 8px; font-size: .9rem; border-radius: 7px; }
+  .tabs button > svg { display: none; }
+  #viewRides > .folder { display: none; }
+  #importBtn { width: 100%; justify-content: center; }
+  .rides .empty { padding: 48px 24px 36px; font-size: .95rem; }
+  .rides .empty::before { content: ""; display: block; width: 44px; height: 44px; margin: 0 auto 14px; background: var(--muted); opacity: .7;
+    -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.6' stroke-linejoin='round'%3E%3Cpath d='M3 6.5a2 2 0 0 1 2-2h4.2l2 2.2H19a2 2 0 0 1 2 2V17.5a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z'/%3E%3C/svg%3E") center / contain no-repeat;
+    mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.6' stroke-linejoin='round'%3E%3Cpath d='M3 6.5a2 2 0 0 1 2-2h4.2l2 2.2H19a2 2 0 0 1 2 2V17.5a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z'/%3E%3C/svg%3E") center / contain no-repeat; }
+  .rides .empty strong { color: var(--fg); }
+  #viewRides > .hint { font-size: .8rem; }
 }
 @media (prefers-reduced-motion: reduce) { * { animation: none !important; } }
 /* Opened from another sport (Skiing's My tours, alex 2026-11-27 "follow the sport"): Strava, the bike-only archive
@@ -163,8 +189,8 @@ body.sport-other .mtb-only, body.sport-other #stravaBox, body.sport-other #share
 </head>
 <body>
 <header class="top">
-  <a class="back" href="./">← Trail Finder</a>
-  <h1>Record <span id="h1Noun">ride</span></h1>
+  <a class="back" href="./"><span class="long">← Trail Finder</span><span class="short"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M15 5l-7 7 7 7" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>Map</span></a>
+  <h1 id="topH1">Record <span id="h1Noun">ride</span></h1>
   <span data-account-slot></span>
 </header>
 <nav class="tabs" role="tablist" aria-label="Ride pages">
@@ -1002,6 +1028,9 @@ ${hits.length ? `<p>${hits.length} ride${hits.length > 1 ? "s have" : " has"} st
     ["record", "save", "rides", "ride"].forEach((k) => { $("view" + k[0].toUpperCase() + k.slice(1)).hidden = k !== v; });
     $("tabRecord").setAttribute("aria-selected", String(v === "record" || v === "save"));
     $("tabRides").setAttribute("aria-selected", String(v === "rides" || v === "ride"));
+    // Phones' top bar names the open page (the tab's own words, without the count).
+    const tab = $(v === "rides" || v === "ride" ? "tabRides" : "tabRecord");
+    $("topH1").dataset.title = [...tab.childNodes].filter((n) => n.nodeType === 3).map((n) => n.textContent).join("").trim();
     if (v === "record") setTimeout(() => recMap.invalidateSize(), 0);
   }
   function route() {
