@@ -178,7 +178,7 @@ dialog.welc .welc-later { display: block; width: 100%; margin-top: 6px; font: in
       const bell = window.tfLine ? window.tfLine("🔔", 44) : "";
       dlg.innerHTML = `${top}<div class="welc-pin" aria-hidden="true">${bell && bell !== "🔔" ? bell : ""}</div><h2>Hear when it matters</h2><p class="welc-lead"></p>
         <button type="button" class="welc-go" data-push>Turn on notifications</button><button type="button" class="welc-later" data-done>Not now</button>
-        <p class="welc-note">Checked a few times a day. Notifications can be late or missed, so check the source before you go. Change it any time with the bell.</p>`;
+        <p class="welc-note">Checked a few times a day. Notifications can be late or missed, so check the source before you go. ${matchMedia("(max-width: 760px)").matches ? "Change it any time in You, Alerts and sharing." : "Change it any time with the bell."}</p>`;
       dlg.querySelector(".welc-lead").textContent = window.tfPushAsk.why(sport);
     }
     dlg.scrollTop = 0;
@@ -191,12 +191,12 @@ dialog.welc .welc-later { display: block; width: 100%; margin-top: 6px; font: in
     pushDone = r.ok;
     const w = WORDS[sport];
     dlg.querySelector("h2").textContent = r.ok ? "Notifications are on" : "Notifications aren't on";
-    dlg.querySelector(".welc-lead").textContent = !r.ok ? r.text : r.none ? (sport === "fish" ? "Your location didn't come through. Open the bell with the map on your area to pick where they watch." : "Pick the regions they watch, so they know where to look.") : r.text;
+    dlg.querySelector(".welc-lead").textContent = !r.ok ? r.text : r.none ? (sport === "fish" ? "Your location didn't come through. Open Alerts with the map on your area to pick where they watch." : "Pick the regions they watch, so they know where to look.") : r.text;
     const note = dlg.querySelector(".welc-note"); if (note) note.remove();
     b.remove();
     const later = dlg.querySelector(".welc-later");
     if (r.ok && r.none) {
-      later.insertAdjacentHTML("beforebegin", `<button type="button" class="welc-go" data-pick>${sport === "fish" ? "Open the bell" : "Pick regions"}</button>`);
+      later.insertAdjacentHTML("beforebegin", `<button type="button" class="welc-go" data-pick>${sport === "fish" ? "Open Alerts" : "Pick regions"}</button>`);
       later.textContent = "Later";
     } else { later.className = "welc-go"; later.textContent = w.go; }
     dlg.querySelectorAll("button").forEach((x) => { x.disabled = false; });
@@ -310,7 +310,7 @@ dialog.welc .welc-later { display: block; width: 100%; margin-top: 6px; font: in
       <label class="ai-ok-adult"><input type="checkbox" data-adult> <span>I'm 18 or older</span></label>
       <button type="button" class="ai-ok-go" data-yes disabled>Yes, use Google's AI</button>
       <button type="button" class="ai-ok-no" data-no>No thanks</button>
-      <p class="ai-ok-note"><span>${without}</span> <span>Change it any time in More, Google's AI.</span> <a href="privacy.html" target="_blank" rel="noopener">Privacy</a></p>`;
+      <p class="ai-ok-note"><span>${without}</span> <span>Change it any time in You, Google's AI (☰ Menu on a computer).</span> <a href="privacy.html" target="_blank" rel="noopener">Privacy</a></p>`;
     if (!dlg.open) dlg.showModal();
     dlg.focus({ preventScroll: true });
   }

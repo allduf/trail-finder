@@ -304,8 +304,9 @@ label.toggle.off { background: transparent; border: 1px dashed var(--line); box-
 .map-tools .layers-menu button { display: flex; align-items: center; gap: 6px; text-align: left; background: var(--chip, #fff); border: 1px solid var(--line); }
 .map-tools .layers-menu .lm-overlays button::after { content: "Off"; margin-left: auto; font-size: .72rem; font-weight: 700; padding: 2px 8px; border-radius: 999px; background: color-mix(in srgb, var(--fg) 10%, transparent); color: var(--muted); }
 .map-tools .layers-menu .lm-overlays button.on::after { content: "On"; background: rgba(255, 255, 255, .25); color: inherit; }
-/* Map style works in 3D too (alex 2026-11-17, map3d.js); only Tilt for 3D is for the flat map. */
-.mapwrap.is3d .layers-menu .lm-tilt { display: none; }
+/* Map style works in 3D too (alex 2026-11-17, map3d.js); only Tilt for 3D is for the flat map. Only its button hides:
+   Radar, Clouds and Smoke share its list (radar.js, clouds.js, smoke.js) and work in 3D too. */
+.mapwrap.is3d .layers-menu #tilt3dBtn { display: none; }
 /* Satellite's Names switch shows under the tiles while Satellite is picked, on the flat map only (3D has its own names). */
 .layers-menu .lm-satnames:not(.show), .mapwrap.is3d .layers-menu .lm-satnames { display: none; }
 .layers-menu .lm-style > .lm-satnames { order: 1; }
@@ -644,7 +645,8 @@ body.sport-ski .layers-menu .lm-tiles, body.sport-moto .layers-menu .lm-tiles { 
 .layers-menu .lm-nm { display: flex; flex-direction: column; min-width: 0; flex: 1 1 auto; }
 .layers-menu .lm-stat { display: block; white-space: normal; overflow-wrap: anywhere; margin-top: 2px; font-size: .78rem; font-weight: 500; line-height: 1.3; color: var(--muted); }
 .layers-menu .lm-stat:empty { display: none; }
-.layers-menu .lm-stat span { white-space: nowrap; }
+/* Each part stays together where it fits, and a long one wraps ("Turn on to see roads..." pushed the switches off phones). */
+.layers-menu .lm-stat span { display: inline-block; max-width: 100%; white-space: normal; }
 .layers-menu .lm-dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 4px; vertical-align: 1px; }
 /* Skiing's Today line: Avalanche Canada's ratings in their colours, as on the avalanche card (alex 2026-11-25) */
 html body :is(#skNow, .peek-today) .sk-nb-row { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; flex-basis: 100%; }
