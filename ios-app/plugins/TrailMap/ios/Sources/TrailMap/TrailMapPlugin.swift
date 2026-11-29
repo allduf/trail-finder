@@ -93,7 +93,8 @@ public class TrailMapPlugin: CAPPlugin, CAPBridgedPlugin {
                 wv.backgroundColor = .clear
                 wv.scrollView.backgroundColor = .clear
                 wv.insertSubview(s.view, belowSubview: wv.scrollView)
-                wv.setValue(s.view, forKey: "tfUnderlay")
+                // Touches come to this map once the page has hidden its flat map (show, below): until then the flat map
+                // the person sees takes them.
                 s.web = wv
                 if let u = underData { s.setLayer("under", u) }
             } else {
@@ -104,16 +105,25 @@ public class TrailMapPlugin: CAPPlugin, CAPBridgedPlugin {
             // Seamless from the flat map (alex 2026-11-21: "tilt from the 2d directly and it transition seamless to 3d"):
             // the screen stays invisible over the page's flat map until its own map has drawn the same spot, in the same
             // style, then shows in a quick fade and (3D) tilts up from flat. At most 2.5 s (no signal, slow tiles).
+            // Seen from above under the page (the one map, flat) it waits for that drawing, up to 15 s: the page hides
+            // its own flat map once this answers, and on a slow connection (alex's iPhone on LTE, 2026-11-28) the 2.5 s
+            // answer left a blank white map under the page's buttons while the tiles came. drawn: false (nothing drawn in
+            // 15 s): the page closes it and keeps its own flat map. 3D asked for (a tap) answers after 2.5 s as before
+            // (the sky and the ground fill in as they come), without drawn when it hasn't drawn yet.
             var shown = false
-            let show = { [weak s] in
+            let show = { [weak s] (drawn: Bool?) in
                 if shown { return }
                 shown = true
                 guard let s = s, !s.left else { call.resolve(); return }
                 s.onReady = nil
                 if s.under {
                     // The page hides its flat map as soon as this answers (under: true); the tilt starts once it has.
-                    call.resolve(["under": true])
-                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) { [weak s] in s?.tiltIn() }
+                    // Touches come to this map from then on (until then the flat map the person sees takes them).
+                    if drawn != false, let wv = s.web { wv.setValue(s.view, forKey: "tfUnderlay") }
+                    var r: [String: Any] = ["under": true]
+                    if let d = drawn { r["drawn"] = d }
+                    call.resolve(r)
+                    if drawn != false { DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) { [weak s] in s?.tiltIn() } }
                     return
                 }
                 UIView.animate(withDuration: 0.18, animations: { s.view.alpha = 1 }) { _ in
@@ -122,8 +132,15 @@ public class TrailMapPlugin: CAPPlugin, CAPBridgedPlugin {
                     call.resolve()
                 }
             }
-            s.onReady = show
-            DispatchQueue.main.asyncAfter(deadline: .now() + 2.5, execute: show)
+            s.onReady = { show(true) }
+            // Closed while it waited (the page's own close, "notDrawn"): answered at once, with nothing opened.
+            let onEvent = s.onEvent
+            s.onEvent = { name, data in
+                onEvent?(name, data)
+                if name == "closed" { show(false) }
+            }
+            if under && flat { DispatchQueue.main.asyncAfter(deadline: .now() + 15) { show(false) } }
+            else { DispatchQueue.main.asyncAfter(deadline: .now() + 2.5) { show(nil) } }
             // Still not one frame drawn 8 s after opening (slow tiles still draw the background and what's in): the page
             // is told ("notDrawn") and goes back to its own flat map with a note, instead of buttons over a black screen.
             // Counted only while the app is on screen: in the background or under Control Center nothing draws.
