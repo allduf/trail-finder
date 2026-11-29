@@ -137,15 +137,15 @@ Backcountry cabin ||| Refuge d'arrière-pays
 Note ||| Note
 allowed ||| permis
 Fee ||| Tarif
-No danger ratings yet ||| Pas encore de cotes de danger
-Full forecast on avalanche.ca ||| Bulletin complet sur avalanche.ca
+No danger ratings yet ||| Pas encore d'indices de danger
+Full forecast on avalanche.ca ||| Prévision complète sur avalanche.ca
 Weather ||| Météo
 Loading the forecast… ||| Chargement de la prévision…
 Snow stations nearby ||| Stations de neige à proximité
 last 24 h ||| dernières 24 h
 Couldn't reach the photo sources right now. ||| Impossible de joindre les sources de photos en ce moment.
 From ||| De
-No warning signs in the weather at 1,900 m (check the forecast anyway). ||| Aucun signe d'alerte dans la météo à 1 900 m (vérifiez quand même le bulletin).
+No warning signs in the weather at 1,900 m (check the forecast anyway). ||| Aucun signe d'alerte dans la météo à 1 900 m (vérifiez quand même la prévision).
 Wind from ||| Vent du
 Good ||| Bon
 Open ||| Ouvert

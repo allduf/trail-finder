@@ -103,7 +103,7 @@ mapped as allowed ||| indiqué comme permis sur la carte
 mapped as allowed (signed for it) ||| indiqué comme permis sur la carte (balisé pour ça)
 mapped as not allowed ||| indiqué comme interdit sur la carte
 mapped as private ||| indiqué comme privé sur la carte
-Avalanche Canada lists no problems for its bands ||| Avalanche Canada n'indique aucun problème pour ses étages
+Avalanche Canada lists no problems for its bands ||| Avalanche Canada n'indique aucun problème pour ses bandes d'altitude
 It needs signal and isn't an emergency service. ||| Il faut du signal, et ce n'est pas un service d'urgence.
 Trail Finder doesn't call for help itself: your friend does. ||| Trail Finder n'appelle pas les secours lui-même : c'est votre ami qui le fait.
 Public land bought for wildlife: usually open to hunting and walking in season, no vehicles off the trails. ||| Terres publiques achetées pour la faune : habituellement ouvertes à la chasse et à la marche en saison, pas de véhicules hors des sentiers.

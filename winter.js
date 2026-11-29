@@ -4418,7 +4418,7 @@ body:not(.sport-ski) details.legend.sk-key { display: none !important; }
     const problems = (r.problems || []).map((pr) => {
       const d = pr.data || pr;
       const size = d.expectedSize ? [d.expectedSize.min, d.expectedSize.max].filter((x) => x != null).join("-") : "";
-      return { type: acText(pr.type) || acText(pr.name), aspects: [...new Set((d.aspects || []).map(acAspect).filter(Boolean))],
+      return { type: acText(pr.type) || acText(pr.name), typeCode: acVal(pr.type), aspects: [...new Set((d.aspects || []).map(acAspect).filter(Boolean))],
         elevations: ((s) => ["alp", "tln", "btl"].filter((b) => s.has(b)))(new Set((d.elevations || []).map(acBand))), likelihood: acText(d.likelihood), size, comment: acText(pr.comment).slice(0, 1200) };
     });
     const summaries = Object.fromEntries((r.summaries || []).map((x) => [acVal(x.type).toLowerCase(), acText(x.content).slice(0, 1500)]));
@@ -4428,6 +4428,30 @@ body:not(.sport-ski) details.legend.sk-key { display: none !important; }
       advice: (r.terrainAndTravelAdvice || []).map(acText).filter(Boolean).slice(0, 8), days, problems, allDays: undefined, live: true,
       // Avalanche Canada's early season bulletin: its ratings say "earlyseason" (no danger level), so the card can say why.
       early: acEarly(p) };
+  }
+  // In French, Avalanche Canada's own French text (its French service, same bulletins and ids) replaces its English
+  // words: highlights, advice, notes, confidence and each problem's details, exactly as they wrote them (alex
+  // 2026-11-29: the French must be Avalanche Canada's wording). Problem names stay in English here (the plain-words
+  // notes and the alerts look them up) and show in Avalanche Canada's French through scripts/i18n. Ratings, days and
+  // aspects always come from the English read, so a French copy can never change a level.
+  const acFr = () => !!(window.tfLang && window.tfLang.lang === "fr");
+  function acFrench(f, q) {
+    const r = q && (q.report || q);
+    if (!r || !f) return f;
+    const put = (k, v) => { if (v) f[k] = v; };
+    put("highlights", acText(r.highlights).slice(0, 1500));
+    put("confidence", acText(r.confidence?.rating));
+    const adv = (r.terrainAndTravelAdvice || []).map(acText).filter(Boolean).slice(0, 8);
+    if (adv.length) f.advice = adv;
+    const sum = {};
+    for (const x of r.summaries || []) { const k = acVal(x.type).toLowerCase(), t = acText(x.content).slice(0, 1500); if (k && t && f.summaries && k in f.summaries) sum[k] = t; }
+    f.summaries = { ...(f.summaries || {}), ...sum };
+    const ps = r.problems || [];
+    (f.problems || []).forEach((p, i) => {
+      const q2 = ps[i];
+      if (q2 && acVal(q2.type).toLowerCase() === acVal(p.typeCode).toLowerCase()) { const c = acText(q2.comment).slice(0, 1200); if (c) p.comment = c; }
+    });
+    return f;
   }
   // Put Avalanche Canada's live bulletins into the areas (matched by area id; titled as the saved file does). A live
   // bulletin replaces the saved one unless the saved one was issued later. Areas with no live bulletin keep theirs.
@@ -4496,10 +4520,15 @@ body:not(.sport-ski) details.legend.sk-key { display: none !important; }
     return true;
   }
   async function avyLive(quiet) {
-    const r = await fetch(AVCAN, { cache: "no-store", signal: AbortSignal.timeout ? AbortSignal.timeout(10000) : undefined });   // never hold the map up long
+    const tmo = () => (AbortSignal.timeout ? AbortSignal.timeout(10000) : undefined);   // never hold the map up long
+    // The French copy, read at the same time; without it the English text stays (the words around it are still French).
+    const frRead = acFr() ? fetch(AVCAN.replace("/en/", "/fr/"), { cache: "no-store", signal: tmo() }).then((x) => (x.ok ? x.json() : null)).catch(() => null) : null;
+    const r = await fetch(AVCAN, { cache: "no-store", signal: tmo() });
     if (!r.ok) throw new Error(`HTTP ${r.status}`);
     const all = await r.json(), list = (Array.isArray(all) ? all : all.products || all.data || [])
       .filter((p) => p && (p.report || p.dangerRatings) && (!acVal(p.type) || /forecast/i.test(acVal(p.type))));
+    const frAll = frRead ? await frRead : null;
+    const frById = new Map((Array.isArray(frAll) ? frAll : []).filter((q) => q && q.id).map((q) => [String(q.id), q]));
     if (!avy) return;
     const before = quiet ? avySig() : "", wasStale = quiet && avy.areas.some((a) => a.forecast && avyStale(a.forecast)), now = Date.now();
     let n = 0;
@@ -4507,7 +4536,7 @@ body:not(.sport-ski) details.legend.sk-key { display: none !important; }
       for (const p of list) {
         const a = avy.areas.find((x) => x.id === String(p.area?.id ?? ""));
         if (!a || (a.forecast && a.forecast.liveAt === now)) continue;
-        const f = acForecast(p, a.forecast);
+        const f = acFrench(acForecast(p, a.forecast), frById.get(String(p.id || "")));
         if (a.forecast && a.forecast.issued && f.issued && Date.parse(f.issued) < Date.parse(a.forecast.issued)) { a.forecast.liveAt = now; continue; }   // the saved one is newer: still current
         // The bulletin's own title, read as the hourly file does: a saved title can be from another bulletin (an area
         // that had the early season bulletin and now has its own forecast).

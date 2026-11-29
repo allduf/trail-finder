@@ -18,10 +18,13 @@
   function tl(s) { return s.split(", ").map(function (p) { var n = /^(.+?) \+(\d+)(?: more)?$/.exec(p); return n ? tt(n[1]) + " +" + n[2] + (/ more$/.test(p) ? " autres" : "") : tt(p); }).join(", "); }
   // Avalanche words (winter.js, notify.js): ratings, trip planner lights, "in the alpine", band names, and a list of bands
   // with no rating in Avalanche Canada's words ("treeline: Early season, below treeline: No rating").
-  var AVR = { Low: "Faible", Moderate: "Modéré", Considerable: "Marqué", High: "Fort", Extreme: "Extrême" };
-  var AVL = { "Normal caution": "Prudence normale", "Extra caution": "Prudence accrue", "Not recommended": "Non recommandé" };
-  var AVIN = { "in the alpine": "en alpin", "in the treeline": "à la limite des arbres", "below treeline": "sous la limite des arbres" };
-  var AVB = { alpine: "alpin", treeline: "limite des arbres", "below treeline": "sous la limite des arbres" };
+  var AVR = { Low: "Faible", Moderate: "Modéré", Considerable: "Considérable", High: "Élevé", Extreme: "Extrême" };
+  var AVL = { "Normal caution": "Prudence", "Extra caution": "Prudence accrue", "Not recommended": "Non recommandé" };
+  var AVIN = { "in the alpine": "en alpin", "in the treeline": "à la limite forestière", "below treeline": "sous la limite forestière" };
+  var AVB = { alpine: "alpin", treeline: "limite forestière", "below treeline": "sous la limite forestière" };
+  var AVP = { unlikely: "peu probable", possible: "possible", likely: "probable", "very likely": "très probable", certain: "certain" };   // Avalanche Canada's likelihood words
+  var AVA = { north: "nord", northeast: "nord-est", east: "est", southeast: "sud-est", south: "sud", southwest: "sud-ouest", west: "ouest", northwest: "nord-ouest" };
+  var AVBC = { Alpine: "Alpin", Treeline: "Limite forestière", "Below treeline": "Sous la limite forestière" };
   function avNone(s) { return s.split(", ").map(function (p) { var n = /^(alpine|treeline|below treeline): (.+)$/.exec(p); return n ? AVB[n[1]] + " : " + tw(n[2]) : p; }).join(", "); }
   var R = [
     // Day ride (moto-day.js)
@@ -175,30 +178,37 @@
     [/^📂 Saved tours \((\d+)\)$/, "📂 Sorties enregistrées ($1)"],   // winter.js, the tour card
     [/^✓ Saved as (.+)$/, "✓ Enregistrée sous « $1 »"],
     // winter.js noFcWhy: why a Less exposed way has no avalanche forecast in it
-    [/^(Avalanche Canada|The Japan Avalanche Network) hasn't published a forecast for (.+) today\.(?: (.+))?$/, function (m, w, a, x) { return (w === "Avalanche Canada" ? "Avalanche Canada" : "Le Japan Avalanche Network") + " n'a pas publié de bulletin pour " + (a === "this area" ? "ce secteur" : a) + " aujourd'hui." + (x ? " " + tt(x) : ""); }],
-    [/^(Avalanche Canada|The Japan Avalanche Network)'s forecast(?: for (.+))? gives no danger rating today\.$/, function (m, w, a) { return "Le bulletin " + (w === "Avalanche Canada" ? "d'Avalanche Canada" : "du Japan Avalanche Network") + (a ? " pour " + a : "") + " ne donne aucun niveau de danger aujourd'hui."; }],
-    [/^(Avalanche Canada|The Japan Avalanche Network)'s forecast(?: for (.+?))? has no rating for (.+), the day shown on the map\.$/, function (m, w, a, d) { return "Le bulletin " + (w === "Avalanche Canada" ? "d'Avalanche Canada" : "du Japan Avalanche Network") + (a ? " pour " + a : "") + " n'a pas de cote pour " + (d === "that day" ? "ce jour-là" : d) + ", le jour affiché sur la carte."; }],
-    [/^This bulletin has no rating for (.+)\.$/, function (m, d) { return "Ce bulletin n'a pas de cote pour " + (d === "that day" ? "ce jour-là" : d) + "."; }],
+    [/^(Avalanche Canada|The Japan Avalanche Network) hasn't published a forecast for (.+) today\.(?: (.+))?$/, function (m, w, a, x) { return (w === "Avalanche Canada" ? "Avalanche Canada" : "Le Japan Avalanche Network") + " n'a pas publié de prévision pour " + (a === "this area" ? "ce secteur" : a) + " aujourd'hui." + (x ? " " + tt(x) : ""); }],
+    [/^(Avalanche Canada|The Japan Avalanche Network)'s forecast(?: for (.+))? gives no danger rating today\.$/, function (m, w, a) { return "La prévision " + (w === "Avalanche Canada" ? "d'Avalanche Canada" : "du Japan Avalanche Network") + (a ? " pour " + a : "") + " ne donne aucun indice de danger aujourd'hui."; }],
+    [/^(Avalanche Canada|The Japan Avalanche Network)'s forecast(?: for (.+?))? has no rating for (.+), the day shown on the map\.$/, function (m, w, a, d) { return "La prévision " + (w === "Avalanche Canada" ? "d'Avalanche Canada" : "du Japan Avalanche Network") + (a ? " pour " + a : "") + " n'a pas d'indice pour " + (d === "that day" ? "ce jour-là" : d) + ", le jour affiché sur la carte."; }],
+    [/^This bulletin has no rating for (.+)\.$/, function (m, d) { return "Cette prévision n'a pas d'indice pour " + (d === "that day" ? "ce jour-là" : d) + "."; }],
     // The same, as its first sentence on the line above the map (winter.js syncNow, no period), 2026-11-21
-    [/^This bulletin has no rating for ([^.]+)$/, function (m, d) { return "Ce bulletin n'a pas de cote pour " + (d === "that day" ? "ce jour-là" : d); }],
+    [/^This bulletin has no rating for ([^.]+)$/, function (m, d) { return "Cette prévision n'a pas d'indice pour " + (d === "that day" ? "ce jour-là" : d); }],
     [/^(alpine|treeline|below treeline) and (alpine|treeline|below treeline) meet at about (.+) here\. That height is an estimate, so this spot may be in either band\. The (alpine|treeline|below treeline) rating (?:today|on (.+)) is (\d) (.+)\.$/, function (m, a, b, h, c, dn, n, r) {
-      var B = { alpine: "l'alpin", treeline: "la limite des arbres", "below treeline": "le dessous de la limite des arbres" }, G = { alpine: "de l'alpin", treeline: "de la limite des arbres", "below treeline": "sous la limite des arbres" };
-      return B[a].charAt(0).toUpperCase() + B[a].slice(1) + " et " + B[b] + " se rejoignent vers " + h.replace(/,/g, " ") + " ici. Cette altitude est une estimation : cet endroit peut être dans l'un ou l'autre étage. La cote " + G[c] + (dn ? " pour " + tw(dn).toLowerCase() : " aujourd'hui") + " est " + n + " " + tw(r) + "."; }],
+      var B = { alpine: "l'alpin", treeline: "la limite forestière", "below treeline": "le dessous de la limite forestière" }, G = { alpine: "de l'alpin", treeline: "de la limite forestière", "below treeline": "sous la limite forestière" };
+      return B[a].charAt(0).toUpperCase() + B[a].slice(1) + " et " + B[b] + " se rejoignent vers " + h.replace(/,/g, " ") + " ici. Cette altitude est une estimation : cet endroit peut être dans l'une ou l'autre bande d'altitude. L'indice " + G[c] + (dn ? " pour " + tw(dn).toLowerCase() : " aujourd'hui") + " est " + n + " " + tw(r) + "."; }],
     // A band with no rating (Early season, No rating), 2026-11-27: the band edge with no rating next door, the spot card on
     // another day, the route check, and the bell's tour and region lines (winter.js, notify.js).
     [/^(alpine|treeline|below treeline) and (alpine|treeline|below treeline) meet at about (.+) here\. That height is an estimate, so this spot may be in either band\.$/, function (m, a, b, h) {
-      var B = { alpine: "l'alpin", treeline: "la limite des arbres", "below treeline": "le dessous de la limite des arbres" };
-      return B[a].charAt(0).toUpperCase() + B[a].slice(1) + " et " + B[b] + " se rejoignent vers " + h.replace(/,/g, " ") + " ici. Cette altitude est une estimation : cet endroit peut être dans l'un ou l'autre étage."; }],
-    [/^No danger rating (in the alpine|in the treeline|below treeline) on (.+)$/, function (m, b, d) { return "Aucune cote de danger " + AVIN[b] + " pour " + tt(d).toLowerCase(); }],
+      var B = { alpine: "l'alpin", treeline: "la limite forestière", "below treeline": "le dessous de la limite forestière" };
+      return B[a].charAt(0).toUpperCase() + B[a].slice(1) + " et " + B[b] + " se rejoignent vers " + h.replace(/,/g, " ") + " ici. Cette altitude est une estimation : cet endroit peut être dans l'une ou l'autre bande d'altitude."; }],
+    [/^No danger rating (in the alpine|in the treeline|below treeline) on (.+)$/, function (m, b, d) { return "Aucun indice de danger " + AVIN[b] + " pour " + tt(d).toLowerCase(); }],
     [/^(.+?): (?:(Low|Moderate|Considerable|High|Extreme) (in the alpine|in the treeline|below treeline), )?no danger rating (on part of this route|on this route) \((.+)\), so no trip planner light\. Check$/, function (m, d, r, b, w, g) {
-      return tt(d) + " : " + (r ? AVR[r] + " " + AVIN[b] + ", " : "") + "aucune cote de danger " + (w === "on this route" ? "sur ce trajet" : "sur une partie de ce trajet") + " (" + avNone(g) + "), donc aucun feu du planificateur. Consultez"; }],
-    [/^No danger rating (yet|here today), so no trip planner light\. Check$/, function (m, w) { return "Aucune cote de danger " + (w === "yet" ? "pour l'instant" : "ici aujourd'hui") + ", donc aucun feu du planificateur. Consultez"; }],
+      return tt(d) + " : " + (r ? AVR[r] + " " + AVIN[b] + ", " : "") + "aucun indice de danger " + (w === "on this route" ? "sur ce trajet" : "sur une partie de ce trajet") + " (" + avNone(g) + "), donc aucun feu du planificateur. Consultez"; }],
+    [/^No danger rating (yet|here today), so no trip planner light\. Check$/, function (m, w) { return "Aucun indice de danger " + (w === "yet" ? "pour l'instant" : "ici aujourd'hui") + ", donc aucun feu du planificateur. Consultez"; }],
     [/^Check (\S+) before you go\.$/, "Consultez $1 avant de partir."],
     [/^(Low|Moderate|Considerable|High|Extreme|Normal caution|Extra caution|Not recommended)(?: (in the alpine|in the treeline|below treeline))? (today|(?:Mon|Tues|Wednes|Thurs|Fri|Satur|Sun)day\b.*)$/, function (m, r, b, d) { return (AVR[r] || AVL[r]) + (b ? " " + AVIN[b] : "") + " " + (d === "today" ? "aujourd'hui" : tt(d).toLowerCase()); }],
     [/^(Low|Moderate|Considerable|High|Extreme) (in the alpine|in the treeline|below treeline)$/, function (m, r, b) { return AVR[r] + " " + AVIN[b]; }],
     [/^(?:[Aa]lpine|[Tt]reeline|[Bb]elow treeline): (?:Early season|No rating|No forecast|Spring|Off season)(?:, (?:alpine|treeline|below treeline): (?:Early season|No rating|No forecast|Spring|Off season))*$/, function (m) { var f = avNone(m.charAt(0).toLowerCase() + m.slice(1)); return /^[A-Z]/.test(m) ? f.charAt(0).toUpperCase() + f.slice(1) : f; }],
     [/^(Alpine|Treeline|Below treeline|All bands)(?: and (treeline|below treeline))?, in your regions$/, function (m, a, b) {
-      return { Alpine: "Alpin", Treeline: "Limite des arbres", "Below treeline": "Sous la limite des arbres", "All bands": "Tous les étages" }[a] + (b ? " et " + AVB[b] : "") + ", dans vos régions"; }],
+      return { Alpine: "Alpin", Treeline: "Limite forestière", "Below treeline": "Sous la limite forestière", "All bands": "Toutes les bandes d'altitude" }[a] + (b ? " et " + AVB[b] : "") + ", dans vos régions"; }],
+    // A problem's likelihood, size, aspects and bands in Avalanche Canada's own French (avalanche.ca/fr, 2026-11-29).
+    [/^Likelihood: ([A-Za-z ]+)$/, function (m, l) { var w = l.toLowerCase().split(" to ").map(function (x) { return AVP[x] || x; }).join(" à "); return "Probabilité : " + w.charAt(0).toUpperCase() + w.slice(1); }],
+    [/^([Ss])ize ([\d.]+(?:-[\d.]+)?)$/, function (m, s, z) { return (s === "S" ? "T" : "t") + "aille " + z.replace(/\.0\b/g, "").replace(/\./g, ","); }],
+    [/^(?:N|NE|E|SE|S|SW|W|NW)(?: (?:N|NE|E|SE|S|SW|W|NW))*$/, function (m) { return m.replace(/W/g, "O"); }],
+    [/^(?:Alpine|Treeline|Below treeline)(?:, (?:Alpine|Treeline|Below treeline))+$/, function (m) { return m.split(", ").map(function (b) { return AVBC[b]; }).join(", "); }],
+    [/^(north|northeast|east|southeast|south|southwest|west|northwest)-facing (in the alpine|in the treeline|below treeline)$/, function (m, a, b) { return "orientée " + AVA[a] + " " + AVIN[b]; }],
+    [/^On other aspects \(([NSEW ]+)\), not this (north|northeast|east|southeast|south|southwest|west|northwest)-facing slope$/, function (m, l, a) { return "Sur d'autres orientations (" + l.replace(/W/g, "O") + "), pas sur cette pente orientée " + AVA[a]; }],
     [/^📂 Or open a saved tour \((\d+)\)$/, "📂 Ou ouvrir une sortie enregistrée ($1)"],
     [/^Delete "(.+)"\?$/, "Supprimer « $1 »?"],
     [/^Leg (\d+) of (\d+) · (.+)$/, function (m, a, b, t) { return "Tronçon " + a + " sur " + b + " · " + tt(t); }],   // ski-route.js, a tour with stops
@@ -263,7 +273,7 @@
     [/^(\d+) new trails? from the last (.+), newest first\.(.*)$/, function (m, n, p, rest) { return n + " nouveaux sentiers des derniers " + p.replace(/months?/, "mois").replace(/years?/, "ans").replace(/weeks?/, "semaines") + ", les plus récents d'abord." + rest; }],
     [/^Freezing level now about ([\d,\s]+ m), up to ([\d,\s]+ m) in the next day\.$/, "Isotherme 0 °C vers $1 en ce moment, jusqu'à $2 d'ici demain."],
     [/^Avalanche weather at ([\d,\s]+ m)$/, "Météo avalanche à $1"],
-    [/^The weather model shows no warning signs at ([\d,\s]+ m)\. It can miss what's happening on the slope: check the avalanche forecast too\.?$/, "Le modèle météo ne montre aucun signe d'alerte à $1. Il peut manquer ce qui se passe sur la pente : vérifiez aussi le bulletin d'avalanches."],
+    [/^The weather model shows no warning signs at ([\d,\s]+ m)\. It can miss what's happening on the slope: check the avalanche forecast too\.?$/, "Le modèle météo ne montre aucun signe d'alerte à $1. Il peut manquer ce qui se passe sur la pente : vérifiez aussi la prévision d'avalanche."],
     [/^(\d+)°: gentle\. Most slab avalanches start on slopes of 30° or more, but one from steeper ground can still reach it\.?$/, "$1° : pente douce. La plupart des plaques partent sur des pentes de 30° ou plus, mais une avalanche venant d'un terrain plus raide peut quand même l'atteindre."],
     [/^(\d+)°: low-angle avalanche terrain\. It can slide when the snow is unstable\.?$/, "$1° : terrain avalancheux peu incliné. Il peut glisser quand la neige est instable."],
     [/^(\d+)°: prime avalanche angle \(30° to 45°, where most slab avalanches start\)\.?$/, "$1° : angle typique des avalanches (30° à 45°, où partent la plupart des plaques)."],
@@ -300,9 +310,9 @@
     [/^In the ski area \((\d+)\)$/, "Dans la station ($1)"],
     [/^Backcountry: no ski patrol \((\d+)\)$/, "Hors-piste : pas de patrouille ($1)"],
     [/^Issued (.+), for the middle of the map\.$/, "Publié le $1, pour le centre de la carte."],
-    [/^This forecast expired (.+): the slopes are no longer coloured\. Check (.+) for the latest\.$/, "Ce bulletin a expiré le $1 : les pentes ne sont plus colorées. Consultez $2 pour le plus récent."],
-    [/^This forecast expired (.+)$/, "Ce bulletin a expiré le $1"],   // its start, on the line above the map
-    [/^Saved copy from (.+): a newer forecast may be out\. Check ([\w.]+) before you go\.$/, "Copie enregistrée du $1 : un bulletin plus récent peut être paru. Consultez $2 avant de partir."],
+    [/^This forecast expired (.+): the slopes are no longer coloured\. Check (.+) for the latest\.$/, "Cette prévision a expiré le $1 : les pentes ne sont plus colorées. Consultez $2 pour la plus récente."],
+    [/^This forecast expired (.+)$/, "Cette prévision a expiré le $1"],   // its start, on the line above the map
+    [/^Saved copy from (.+): a newer forecast may be out\. Check ([\w.]+) before you go\.$/, "Copie enregistrée du $1 : une prévision plus récente peut être parue. Consultez $2 avant de partir."],
     [/^Avalanche: (.+)$/, function (m, a) { return "Avalanche : " + tw(a); }],
     [/^Seasons in (.+)$/, "Saisons en $1"],
     [/^Limited entry hunts in (.+): (\d+) · best odds (.+)$/, "Chasses à tirage en $1 : $2 · meilleures chances $3"],
@@ -326,8 +336,8 @@
     [/^Nothing stocked or with a river reading within (\d+ km)\. Move the map or zoom in\.$/, "Rien d'ensemencé ni de station de débit à moins de $1. Déplacez la carte ou zoomez."],
     [/^No new trails here in the last (.+)\. Try a longer time or another area\.$/, function (m, p) { return "Aucun nouveau sentier ici dans les derniers " + p.replace(/months?/, "mois").replace(/years?/, "ans").replace(/weeks?/, "semaines") + ". Essayez une période plus longue ou une autre zone."; }],
     [/^Your scent drifts ([NSEW]{1,3}) \(the orange cone\)\. Approach from the ([NSEW]{1,3}), into the wind\.$/, function (m, a, b) { return "Votre odeur dérive vers le " + a.replace(/W/g, "O") + " (le cône orange). Approchez par le " + b.replace(/W/g, "O") + ", face au vent."; }],
-    [/^Below treeline here \(below ~(.+)\)\.$/, "Sous la limite des arbres ici (sous ~$1)."],
-    [/^Treeline here \((.+)\)\.$/, "Limite des arbres ici ($1)."],
+    [/^Below treeline here \(below ~(.+)\)\.$/, "Sous la limite forestière ici (sous ~$1)."],
+    [/^Treeline here \((.+)\)\.$/, "Limite forestière ici ($1)."],
     [/^Alpine here \(above ~(.+)\)\.$/, "Alpin ici (au-dessus de ~$1)."],
     [/^(\d+) mm of rain in 24 h$/, "$1 mm de pluie en 24 h"],
     [/^Nearest gas ([\d.,]+ km) away\. A tank takes you about (\d+ km) with 20% left\.$/, "Essence la plus proche à $1. Un plein vous mène à environ $2 avec 20 % restant."],
@@ -389,7 +399,7 @@
     [/^Today's weather is in it too \(at (.+?)\): (.+)\.$/, function (m, at, rest) {
       return "La météo du jour compte aussi (à " + at + ") : " + rest
         .replace(/(\d+) cm of new snow in the last day, (\d+) cm in 3 days: every slope counts ([\d.]+)x/, "$1 cm de neige fraîche en 24 h, $2 cm en 3 jours : chaque pente compte $3x")
-        .replace(/wind up to (\d+) km\/h with snow to move: (.+?)-facing slopes in the alpine and at treeline count 1\.5x \(wind slabs\)/, function (m2, w, a) { return "vent jusqu'à " + w + " km/h avec de la neige à transporter : pentes orientées " + a.replace(/northeast/g, "nord-est").replace(/northwest/g, "nord-ouest").replace(/southeast/g, "sud-est").replace(/southwest/g, "sud-ouest").replace(/north/g, "nord").replace(/south/g, "sud").replace(/east/g, "est").replace(/west/g, "ouest") + " en alpin et à la limite des arbres : 1,5x (plaques à vent)"; })
+        .replace(/wind up to (\d+) km\/h with snow to move: (.+?)-facing slopes in the alpine and at treeline count 1\.5x \(wind slabs\)/, function (m2, w, a) { return "vent jusqu'à " + w + " km/h avec de la neige à transporter : pentes orientées " + a.replace(/northeast/g, "nord-est").replace(/northwest/g, "nord-ouest").replace(/southeast/g, "sud-est").replace(/southwest/g, "sud-ouest").replace(/north/g, "nord").replace(/south/g, "sud").replace(/east/g, "est").replace(/west/g, "ouest") + " en alpin et à la limite forestière : 1,5x (plaques à vent)"; })
         .replace(/rain on snow up to about (.+?): 1\.5x below that/, "pluie sur neige jusqu'à environ $1 : 1,5x en dessous")
         .replace(/warming to (-?\d+)°C at (.+?): sunny slopes count up to 1\.4x/, "réchauffement jusqu'à $1 °C à $2 : pentes ensoleillées jusqu'à 1,4x") + ".";
     }],
@@ -423,5 +433,5 @@
     [/^(\d+) km · (\d+)% dirt · season (.+)$/, function (m, k, d, se) { return k + " km · " + d + " % de terre · saison " + dt(se.replace("-", " - ")); }],
     [/^Bite estimate$/, "Activité estimée"],
     [/^Snow on the ground, about (\d+) cm$/, "Neige au sol, environ $1 cm"],
-    [/^([1-5]) (Low|Moderate|Considerable|High|Extreme)$/, function (m, n, w) { return n + " " + { Low: "Faible", Moderate: "Modéré", Considerable: "Marqué", High: "Fort", Extreme: "Extrême" }[w]; }],
+    [/^([1-5]) (Low|Moderate|Considerable|High|Extreme)$/, function (m, n, w) { return n + " " + { Low: "Faible", Moderate: "Modéré", Considerable: "Considérable", High: "Élevé", Extreme: "Extrême" }[w]; }],
   ];

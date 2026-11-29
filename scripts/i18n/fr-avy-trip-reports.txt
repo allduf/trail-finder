@@ -12,7 +12,7 @@ remote ||| à distance
 unsure ||| incertain
 aspect ||| orientation
 alpine ||| alpin
-treeline ||| limite des arbres
+treeline ||| limite forestière
 avalanche incident ||| incident d'avalanche
 avalanche observation ||| observation d'avalanche
 recent slab avalanches seen ||| avalanches de plaque récentes vues

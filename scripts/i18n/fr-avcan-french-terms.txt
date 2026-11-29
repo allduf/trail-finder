@@ -1,0 +1,30 @@
+# Avalanche Canada's own French words (avalanche.ca/fr and its French forecast service, read 2026-11-29): problem names
+# as its forecasts write them, and the problem card's words. Danger ratings, bands and the rest were changed in place.
+Storm Slab ||| Plaque de tempête
+Storm slab ||| Plaque de tempête
+Wind Slab ||| Plaque à vent
+Wind slab ||| Plaque à vent
+Persistent Slab ||| Plaque persistante
+Persistent slab ||| Plaque persistante
+Deep Persistent Slab ||| Plaque persistante profonde
+Deep persistent slab ||| Plaque persistante profonde
+Wet Slab ||| Plaque humide
+Wet slab ||| Plaque humide
+Loose Wet ||| Neige humide meuble
+Loose wet ||| Neige humide meuble
+Wet Loose ||| Neige humide meuble
+Wet loose ||| Neige humide meuble
+Loose Dry ||| Neige sèche meuble
+Loose dry ||| Neige sèche meuble
+Dry Loose ||| Neige sèche meuble
+Dry loose ||| Neige sèche meuble
+Cornice ||| Corniche
+Cornices ||| Corniches
+Glide Slab ||| Plaque de glissement
+Glide slab ||| Plaque de glissement
+Glide Slabs ||| Plaques de glissement
+Glide ||| Plaque de glissement
+On this slope ||| Sur cette pente
+Gentle ground here, but on the slopes around it ||| Terrain peu incliné ici, mais sur les pentes autour
+N at top ||| N en haut
+Avalanche forecast in French: danger ratings, elevation bands, problem names and the forecast's own text now use Avalanche Canada's French wording. ||| Prévision d'avalanche en français : les indices de danger, les bandes d'altitude, les noms des problèmes et le texte de la prévision reprennent maintenant les termes français d'Avalanche Canada.
