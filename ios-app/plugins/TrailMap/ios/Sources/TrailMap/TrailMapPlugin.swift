@@ -384,6 +384,7 @@ final class TrailMapScreen: UIViewController, MLNMapViewDelegate, UIGestureRecog
     override func viewDidLoad() {
         super.viewDidLoad()
         view.backgroundColor = threeD ? TrailMapScreen.sky : TrailMapScreen.paper
+        MapMemory.setUp()   // up to 500 MB of map kept after it's seen (MapMemory.swift)
         // Winter waits for its lists of photo squares (a moment, once a session): Satellite until then.
         map = MLNMapView(frame: view.bounds, styleURL: styleURL(base == "winter" && !WinterTiles.shared.ready ? "sat" : base))
         map.translatesAutoresizingMaskIntoConstraints = false

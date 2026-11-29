@@ -9,7 +9,8 @@ import org.json.JSONObject;
 // web 3D's osm-roads / osm-paths), then the trails (added by the screen just under the names) and the lake, peak and
 // town names (water-names / peaks / towns), sharp at any distance and drawn by the phone.
 //   sat:    Esri's photo (through the app's own key, handed over by the page), with the late-summer mountains over it in
-//           the Sea to Sky (the web's sumhi, through WinterTiles).
+//           the Sea to Sky (the web's sumhi, through WinterTiles), and our own photos under it where Esri's can't come
+//           (WinterTiles "back", once the site lists them).
 //   topo:   OpenTopoMap from zoom 13; further out the ground from OpenFreeMap's data, with the hills shaded.
 //   osm:    OpenStreetMap's map, toned down like the flat map's Map style.
 //   winter: Skiing only (WinterTiles.java).
@@ -99,11 +100,16 @@ final class BaseStyles {
                     sources.put("sat", o("type", "raster", "tileSize", 256, "maxzoom", 19, "attribution", ESRI_CREDIT, "tiles", a(photo)));
                     sources.put("sumhi", o("type", "raster", "tileSize", 256, "minzoom", 11, "maxzoom", 15, "bounds", WinterTiles.summerBounds(),
                         "tiles", a("https://" + WinterTiles.HOST + "/sum/{z}/{x}/{y}"), "attribution", "Mountains: Copernicus Sentinel-2 data 2025 (ESA)"));
-                    ground = a(
-                        o("id", "background", "type", "background", "paint", o("background-color", "#f2efe7")),
-                        o("id", "sat", "type", "raster", "source", "sat", "paint", o("raster-contrast", 0.08, "raster-saturation", 0.12, "raster-brightness-min", 0.02)),
-                        o("id", "sumhi", "type", "raster", "source", "sumhi", "paint", o("raster-fade-duration", 0))
-                    );
+                    ground = a(o("id", "background", "type", "background", "paint", o("background-color", "#f2efe7")));
+                    // Our own photos under Esri's, shown where Esri's can't come (weak or no signal): WinterTiles "back".
+                    WinterTiles.Backup back = WinterTiles.shared.backup();
+                    if (back != null) {
+                        sources.put("back", o("type", "raster", "tileSize", 256, "minzoom", back.minZ, "maxzoom", back.maxZ,
+                            "tiles", a("https://" + WinterTiles.HOST + "/back/{z}/{x}/{y}"), "attribution", back.credit));
+                        ground.put(o("id", "back", "type", "raster", "source", "back", "paint", o("raster-fade-duration", 0)));
+                    }
+                    ground.put(o("id", "sat", "type", "raster", "source", "sat", "paint", o("raster-contrast", 0.08, "raster-saturation", 0.12, "raster-brightness-min", 0.02)));
+                    ground.put(o("id", "sumhi", "type", "raster", "source", "sumhi", "paint", o("raster-fade-duration", 0)));
             }
         } catch (JSONException ignored) {}
         JSONArray layers = new JSONArray();
