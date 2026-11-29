@@ -440,6 +440,8 @@ body.sport-other .mtb-only, body.sport-other #stravaBox, body.sport-other #share
 
   // ---------- recording ----------
   let rec = null;          // { id: "current", start, points, resumedAt? }
+  // The iPhone app's swipe back from the left edge (native.js) goes back a page, never while a ride is recording.
+  window.tfBackSwipe = { only: true, can: () => !rec && history.length > 1, el: () => document.body, go: () => history.back() };
   let gps = null, wakeLock = null, ticker = null, lastFix = null, lastSave = 0;
 
   function showGps(text, warn) { const el = $("gpsMsg"); el.textContent = text; el.classList.toggle("warn", !!warn); }

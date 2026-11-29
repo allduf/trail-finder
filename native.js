@@ -72,7 +72,8 @@
     if (b.matches("button.rec, [data-haptic]")) window.tfHaptic("MEDIUM");
     else if (/^\s*(save|☆|★|✓ ridden|\+ ridden|enregistrer|✓ roulé|\+ roulé)/i.test(b.textContent || "")) window.tfHaptic("LIGHT");
     // A choice between a few (the tab bar, the sport, a segment or a mode): the iPhone's own light tick.
-    else if (b.matches("#tabbar [data-nav], [data-sport], .hub-seg button, .modes button, .periods button, [role=tab]")) window.tfHaptic("LIGHT");
+    else if (b.matches("#tabbar [data-nav], [data-sport], .hub-seg button, .modes button, .periods button, [role=tab]")
+      && !["aria-pressed", "aria-selected", "aria-current"].some((k) => { const v = b.getAttribute(k); return v && v !== "false"; })) window.tfHaptic("LIGHT");
   }, true);
   // A switch or tick box turned by a finger (a change from code fires no event).
   document.addEventListener("change", (e) => { if (e.target.matches && e.target.matches("input[type=checkbox], input[type=radio]")) window.tfHaptic("LIGHT"); }, true);
@@ -189,14 +190,18 @@
   if (C.getPlatform && C.getPlatform() === "ios") {
     // Swipe back from the left edge (alex 2026-11-29: "as intuitive as possible"). The page says what Back means there
     // (index.html window.tfBackSwipe: { can(), el(), go() }: a card, a page in the sheet, How it works); other pages go
-    // back to the page before. A finger that starts within 24 px of the edge, not on the map (a pan from the edge stays
-    // a pan), and goes right more than down. What's going away slides with the finger and a round arrow shows; past
+    // back to the page before (a page can say no: ride.html while recording). A finger that starts within 24 px of the
+    // edge, not on the map (a pan from the edge stays a pan) nor on a row that scrolls sideways, and goes right more
+    // than down. What Back means is only worked out once the finger has gone right, so a touch costs nothing. What's going away slides with the finger and a round arrow shows; past
     // 70 px it goes back on release, with a light tick. Listeners are passive: scrolling is never held up.
     const EDGE = 24, GO = 70;
     const page = () => {
       const P = window.tfBackSwipe;
-      if (P && P.can && P.can()) return P;
-      if (!P && history.length > 1 && !/\/(index\.html)?$/.test(location.pathname)) return { el: () => document.body, go: () => history.back() };
+      if (P && P.can) return P.can() ? P : P.only ? null : backCard();
+      if (history.length > 1 && !/\/(index\.html)?$/.test(location.pathname)) return { el: () => document.body, go: () => history.back() };
+      return backCard();
+    };
+    const backCard = () => {
       const x = backCloser();
       return x ? { el: () => x.closest("section, aside, article, .card, [role=dialog]") || null, go: () => x.click() } : null;
     };
@@ -213,37 +218,48 @@
       arrow.style.transform = `translateX(${Math.round(-44 + 56 * Math.min(1, p))}px) scale(${p >= 1 ? 1.1 : 1})`;
       arrow.style.opacity = String(Math.min(1, p * 1.4));
     };
+    // Always puts things back as they were (a second finger, a cancelled touch): no arrow or slid sheet left behind.
     const end = (go) => {
       const o = sw; sw = null;
       if (!o || !o.on) return;
       if (arrow) { arrow.remove(); arrow = null; }
       const el = o.el;
       if (el) {
-        el.style.transition = "translate .18s ease-out";
+        // The element's own transitions (the sheet's height) keep going, with the slide back added.
+        const back = (o.css && o.css !== "none" && !/^all 0s/.test(o.css) ? o.css + ", " : "") + "translate .18s ease-out";
+        el.style.transition = back;
         el.style.translate = "";
-        setTimeout(() => { el.style.transition = o.tr; }, 200);
+        setTimeout(() => { if (el.style.transition === back) el.style.transition = o.tr; }, 200);
       }
       if (go) { window.tfHaptic("LIGHT"); o.p.go(); }
     };
     // Read by index.html's sheet: a finger on its way back doesn't drag the sheet up or down.
-    window.tfEdgeSwipe = () => !!sw;
+    window.tfEdgeSwipe = () => !!(sw && sw.on);
+    const sideScroll = (t) => {
+      for (let n = t; n && n !== document.body && n.nodeType === 1; n = n.parentElement) {
+        if (n.scrollWidth > n.clientWidth + 1 && /auto|scroll/.test(getComputedStyle(n).overflowX)) return true;
+      }
+      return false;
+    };
     document.addEventListener("touchstart", (e) => {
-      sw = null;
+      end(false);
       if (e.touches.length !== 1 || e.touches[0].clientX > EDGE) return;
       const t = e.target;
-      if (t && t.closest && t.closest(".leaflet-container, .maplibregl-map, canvas, input[type=range]") && !t.closest("#panel, dialog, .tf-sheet")) return;
-      const p = page();
-      if (p) sw = { p, x: e.touches[0].clientX, y: e.touches[0].clientY, on: false, el: null, tr: "" };
+      if (t && t.closest && t.closest(".leaflet-container, .maplibregl-map, canvas, input[type=range]") && !t.closest("#panel, dialog")) return;
+      sw = { t, x: e.touches[0].clientX, y: e.touches[0].clientY, on: false, p: null, el: null, tr: "", css: "" };
     }, { passive: true, capture: true });
     document.addEventListener("touchmove", (e) => {
-      if (!sw || e.touches.length !== 1) return;
+      if (!sw) return;
+      if (e.touches.length !== 1) { end(false); return; }
       const dx = e.touches[0].clientX - sw.x, dy = e.touches[0].clientY - sw.y;
       if (!sw.on) {
         if (Math.abs(dy) > 12 && Math.abs(dy) > dx) { sw = null; return; }
         if (dx < 10) return;
-        sw.on = true;
-        sw.el = sw.p.el ? sw.p.el() : null;
-        if (sw.el) { sw.tr = sw.el.style.transition; sw.el.style.transition = "none"; }
+        const p = sideScroll(sw.t) ? null : page();
+        if (!p) { sw = null; return; }
+        sw.p = p; sw.on = true;
+        sw.el = p.el ? p.el() : null;
+        if (sw.el) { sw.tr = sw.el.style.transition; sw.css = getComputedStyle(sw.el).transition; sw.el.style.transition = "none"; }
       }
       const x = Math.max(0, dx);
       if (sw.el) sw.el.style.translate = `${Math.round(x * 0.5)}px 0`;

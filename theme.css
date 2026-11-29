@@ -204,9 +204,12 @@ label.toggle.off { background: transparent; border: 1px dashed var(--line); box-
 /* Touch screens: a tap shows at once, like a phone app's, and nothing stays lit after the finger lifts (hover is
    for a mouse only, above). Only while a finger is down, so it costs nothing the rest of the time. */
 @media (hover: none) {
-  .trail:active, .box-row:active, .hits .hit:active, .res-tab:active { background: var(--chip); }
-  button:not(:disabled):active, a.linkish:active, label.toggle:active { opacity: .65; }
+  .trail:active, .box-row:active, .hits .hit:active, .res-tab:active { animation: tfPressRow 0s .08s forwards; }
+  button:not(:disabled):active, a.linkish:active, label.toggle:active { animation: tfPress 0s .08s forwards; }
 }
+/* After 0.08 s, as a phone's own lists do: a finger that starts a scroll on a row or button doesn't flash it. */
+@keyframes tfPress { to { opacity: .65; } }
+@keyframes tfPressRow { to { background: var(--chip); } }
 
 /* Phone app shell: the map fills the screen and the panel is a bottom sheet you drag
    between a peek, half and full height (index.html sets --sheet-h and --sheet-vis). */
