@@ -1,0 +1,153 @@
+name: Real phones (Android)
+
+# Native 3D on real Android phones in Google's Firebase Test Lab (alex chose it 2026-11-29 for the first real-phone try;
+# until then Android's native 3D had only run on simulators with no graphics card). The test build of the app opens the
+# live website with alex's switch on and android-app/android/app/src/androidTest/.../RealPhoneTest.java opens native 3D
+# in every sport, with a real finger: is it on screen, is the map black, how many new pictures while the fingers move,
+# did Android say "isn't responding", memory, a screenshot; then Skiing again with Battery Saver on. Three real phones
+# with different graphics chips (a Pixel, a Samsung and one other maker), picked from Test Lab's list unless named.
+# Results: the run's summary, and the "real-phones" artifact (screenshots, logs, Test Lab's videos).
+#
+# Run workflow by hand (the free plan has 5 real-phone runs a day: one run here = 3). Pull requests touching the test
+# only build it (no phones). Not in auto-retry.yml's list on purpose: a re-run would use 3 more of the day's 5 real-phone
+# runs and fail on the limit. Repository secret (Settings > Secrets and variables > Actions):
+#   FIREBASE_TEST_LAB_KEY   the whole text of a Firebase project's service account key file (roles: Firebase Test Lab
+#                           Admin, Firebase Analytics Viewer, Storage Object Viewer; the project's Cloud Testing API and
+#                           Cloud Tool Results API turned on). Without it the job builds the test and says so.
+# Google plans to shut Test Lab down on 2027-09-30 (its successor: Developer Device Platform on Google Cloud).
+on:
+  workflow_dispatch:
+    inputs:
+      sports:
+        description: "Sports, comma separated"
+        type: string
+        default: "ski,mtb,hike,fish,hunt,moto"
+      devices:
+        description: "Phones as model:version, comma separated (empty: a Pixel, a Samsung and one other, newest Android each)"
+        type: string
+        default: ""
+  pull_request:
+    paths: ["android-app/android/app/src/androidTest/**", "android-app/test/real-phones*", ".github/workflows/real-phones.yml"]
+permissions:
+  contents: read
+
+env:
+  GRADLE_RETRY: -Dorg.gradle.internal.repository.max.retries=6 -Dorg.gradle.internal.repository.initial.backoff=2000
+
+concurrency:
+  group: real-phones-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  slot:
+    # At most 2 heavy test runs at once (scripts/ci/heavy-slot.sh, alex 2026-11-27): the job below waits here.
+    runs-on: ubuntu-latest
+    timeout-minutes: 65
+    permissions:
+      actions: read
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: scripts/ci
+      - name: Wait for a free heavy test slot
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: bash scripts/ci/heavy-slot.sh
+
+  real-phones:
+    needs: slot
+    runs-on: ubuntu-latest
+    timeout-minutes: 75
+    defaults:
+      run:
+        working-directory: android-app
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+          cache: gradle
+          cache-dependency-path: |
+            android-app/android/**/*.gradle*
+            android-app/android/gradle/wrapper/gradle-wrapper.properties
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Test build of the app and the real-phone test (opens the live website)
+        run: |
+          npm ci
+          npm uninstall --no-save @capacitor/push-notifications   # no phone notifications in this test build
+          npx cap sync android
+          cd android && ./gradlew assembleDebug :app:assembleDebugAndroidTest --no-daemon -q $GRADLE_RETRY   # the app's test only (not the plugins')
+      - name: Sign in to Test Lab
+        id: key
+        if: github.event_name == 'workflow_dispatch'
+        env:
+          KEY: ${{ secrets.FIREBASE_TEST_LAB_KEY }}
+        run: |
+          if [ -z "$KEY" ]; then
+            echo "::warning::No FIREBASE_TEST_LAB_KEY secret yet: the test was built, no phones were used."
+            echo "ok=no" >> "$GITHUB_OUTPUT"; exit 0
+          fi
+          command -v gcloud >/dev/null || {
+            curl -fsSL https://packages.cloud.google.com/apt/doc/apt-key.gpg | sudo gpg --dearmor -o /usr/share/keyrings/cloud.google.gpg
+            echo "deb [signed-by=/usr/share/keyrings/cloud.google.gpg] https://packages.cloud.google.com/apt cloud-sdk main" | sudo tee /etc/apt/sources.list.d/google-cloud-sdk.list >/dev/null
+            sudo apt-get update -q >/dev/null && sudo apt-get install -y -q google-cloud-cli >/dev/null; }
+          printf '%s' "$KEY" > "$RUNNER_TEMP/key.json"
+          gcloud auth activate-service-account --key-file "$RUNNER_TEMP/key.json" -q
+          gcloud config set project "$(node -p 'require(process.argv[1]).project_id' "$RUNNER_TEMP/key.json")" -q
+          echo "ok=yes" >> "$GITHUB_OUTPUT"
+      - name: Pick three real phones
+        id: phones
+        if: steps.key.outputs.ok == 'yes'
+        env:
+          DEVICES: ${{ inputs.devices }}
+        run: |
+          gcloud firebase test android models list --filter=form=PHYSICAL --format=json > "$RUNNER_TEMP/models.json"
+          node test/real-phones-pick.mjs "$RUNNER_TEMP/models.json" >> "$GITHUB_OUTPUT"
+      - name: Native 3D on the real phones (Test Lab)
+        id: run
+        if: steps.key.outputs.ok == 'yes'
+        env:
+          SPORTS: ${{ inputs.sports }}
+          DEVICE_ARGS: ${{ steps.phones.outputs.args }}
+        run: |
+          set +e
+          # Commas separate Test Lab's settings, so the sports go with colons.
+          gcloud firebase test android run --type instrumentation -q \
+            --app android/app/build/outputs/apk/debug/app-debug.apk \
+            --test android/app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk \
+            --test-targets "class com.allduf.trailfinder.RealPhoneTest" \
+            $DEVICE_ARGS \
+            --timeout 40m \
+            --environment-variables "sports=${SPORTS//,/:}" \
+            --directories-to-pull /sdcard/Download/tf \
+            --results-dir "tf-real-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}" \
+            --results-history-name "Trail Finder real phones" 2>&1 | tee "$RUNNER_TEMP/run.log"
+          code=${PIPESTATUS[0]}
+          echo "code=$code" >> "$GITHUB_OUTPUT"
+          bucket=$(grep -o 'storage/browser/[^/]*' "$RUNNER_TEMP/run.log" | head -1 | cut -d/ -f3)
+          echo "bucket=$bucket" >> "$GITHUB_OUTPUT"
+          exit 0
+      - name: Results
+        if: steps.key.outputs.ok == 'yes' && steps.run.outputs.bucket != ''
+        run: |
+          mkdir -p shots
+          gsutil -m -q cp -r "gs://${{ steps.run.outputs.bucket }}/tf-real-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}" shots/ || true
+          node test/real-phones-report.mjs shots
+      - uses: actions/upload-artifact@v4
+        if: always() && steps.key.outputs.ok == 'yes'
+        with:
+          name: real-phones
+          path: android-app/shots/
+          if-no-files-found: ignore
+      - name: Outcome
+        if: steps.key.outputs.ok == 'yes'
+        run: |
+          # Test Lab: 0 = passed, 10 = a phone found a problem (listed in the summary), anything else = Test Lab itself.
+          code=${{ steps.run.outputs.code }}
+          [ "$code" = 0 ] && exit 0
+          [ "$code" = 10 ] && { echo "::error::A real phone found a problem: see the summary."; exit 1; }
+          echo "::error::Test Lab didn't finish (code $code): see the log above."; exit 1
