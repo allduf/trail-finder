@@ -429,6 +429,7 @@
     if (under) return;
     under = true; gridKey = "";
     document.documentElement.classList.add("tf-under");
+    if (window.tfStopFollow) window.tfStopFollow();   // the native map follows you itself (My location), not the page's
     // See-through from the flat map up to the page: each holder's own background goes while the native map is under it.
     saved = [];
     for (let e = mapEl; e; e = e.parentElement) { saved.push([e, e.style.background]); e.style.background = "transparent"; }
