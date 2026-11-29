@@ -660,6 +660,8 @@ const AI_SIDE = 1024;       // the copy sent to the AI and saved with a confirme
     $("pfAi").hidden = !seen && !aiWhy;
     $("pfAi").textContent = seen && !seen.scene && pages.length ? "" : seen ? `The AI sees${seen.ms ? ` (${Math.round(seen.ms / 1000)} s)` : ""}: ` + seen.scene + (seen.landmarks.length ? ` Landmarks: ${seen.landmarks.join(", ")}.` : "") + (seen.viewpoint && seen.viewpoint.where ? ` Taken around: ${seen.viewpoint.where}.` : "")
       : aiWhy ? `AI check skipped (${aiWhy}): matching the words, your description and landmarks.` : "";
+    // Report this answer (feedback.js): the AI's own words about the picture.
+    if (seen && seen.scene && $("pfAi").textContent && window.tfFeedback && window.tfFeedback.aiReportBtn) $("pfAi").insertAdjacentHTML("beforeend", " " + window.tfFeedback.aiReportBtn("photo", seen.scene));
     // This person's AI photo searches for today are used up (the function's per-person limit; 3 a day once the app is
     // public, go-public checklist item 26): say it plainly, with when it comes back (alex, 2026-11-02).
     if (!seen && /daily limit is reached/i.test(aiWhy)) {

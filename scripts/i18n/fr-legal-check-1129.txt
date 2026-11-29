@@ -1,0 +1,13 @@
+Help make Trail Finder better? ||| Aider à améliorer Trail Finder?
+Share which screens and buttons you use, what you type in search and Ask, and errors, so we can fix bugs and make the app easier to use. ||| Partagez les écrans et les boutons que vous utilisez, ce que vous tapez dans les recherches et dans Demandez, et les erreurs, pour que nous puissions corriger les bogues et rendre l’application plus simple.
+No name, email, location or photo is sent. ||| Aucun nom, courriel, position ni photo n’est envoyé.
+Change it any time in You, How the app is used (☰ Menu on a computer). ||| Modifiable en tout temps dans Vous, Utilisation de l’appli (☰ Menu sur un ordinateur).
+Not chosen yet, so nothing is shared. ||| Pas encore choisi, donc rien n’est partagé.
+Report this answer ||| Signaler cette réponse
+Report an AI answer ||| Signaler une réponse de l’IA
+What's wrong: ||| Ce qui ne va pas :
+Ask in plain words ||| Demandez en mots simples
+Photo find ||| Recherche par photo
+Fish ID ||| Identification des poissons
+Google's AI ||| IA de Google
+Privacy: sharing how the app is used is now off until you say yes. Answers from Google's AI have a Report this answer button, the Terms now describe the Less exposed way without a forecast and name the Android app, and the Data credits list the software the app uses. ||| Confidentialité : le partage de l’utilisation de l’appli est maintenant désactivé jusqu’à ce que vous disiez oui. Les réponses de l’IA de Google ont un bouton Signaler cette réponse, les conditions décrivent maintenant le Chemin moins exposé sans prévision et nomment l’application Android, et les Sources des données listent les logiciels utilisés par l’application.

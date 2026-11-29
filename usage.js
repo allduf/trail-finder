@@ -1,6 +1,6 @@
 // How people use Trail Finder, so alex can see what people really do and make the app more practical.
-// The iPhone app, the Android app and the website (alex 2026-11-17: the website and Android too, the same way: on,
-// with Don't share in More; until then only the iPhone app sent it). Sends, in batches: page opens, the sport,
+// The iPhone app, the Android app and the website (alex 2026-11-17: the website and Android too, the same way), only
+// after this device says Share (alex 2026-11-29: off until a yes). Sends, in batches: page opens, the sport,
 // taps on buttons (their id, or a short button label), errors, how long each visit lasted, what is typed in the search
 // boxes and Ask (and how many results came back), how long the page, map and 3D take to load, restarts after a
 // crash, and the named area the map shows (a zone like "Whistler" or a province, never a point). Each phone is the
@@ -22,15 +22,53 @@
   const plat = native ? ((C.getPlatform && C.getPlatform()) || "ios") : "web";
   const lsGet = (k) => { try { return localStorage.getItem(k); } catch { return null; } };
   const lsSet = (k, v) => { try { localStorage.setItem(k, v); } catch {} };
-  // More → How the app is used: Don't share stops it at once and drops what wasn't sent yet (tf:useOff, this device).
-  let off = lsGet("tf:useOff") === "1";
+  // Off until this device says yes (alex 2026-11-29, legal check: Quebec's Law 25 wants the most private setting by
+  // default). tf:useOn "1" = Share, tf:useOff "1" = Don't share, neither = not asked yet, which sends nothing. Asked
+  // once (askLater below), and More → How the app is used changes it any time; Don't share drops what wasn't sent.
+  let off = lsGet("tf:useOn") !== "1";
   window.tfUsage = {
     on: () => !off,
+    chosen: () => lsGet("tf:useOn") === "1" || lsGet("tf:useOff") === "1",
     set(v) {
       off = !v;
-      try { if (off) { localStorage.setItem("tf:useOff", "1"); localStorage.removeItem("tf:useQueue"); queue = []; } else localStorage.removeItem("tf:useOff"); } catch {}
+      try {
+        if (off) { localStorage.setItem("tf:useOff", "1"); localStorage.removeItem("tf:useOn"); localStorage.removeItem("tf:useQueue"); queue = []; }
+        else { localStorage.setItem("tf:useOn", "1"); localStorage.removeItem("tf:useOff"); }
+      } catch {}
+      document.dispatchEvent(new CustomEvent("tf:usage", { detail: { on: !off } }));
     },
   };
+  // The question, once, on the map page: never on the very first open (the terms, sport and location come first
+  // there), and only when no other sheet is up. Share and Don't share look the same: neither is pushed.
+  const askLater = () => {
+    if (window.tfUsage.chosen() || !/(^|\/)(index\.html)?$/.test(location.pathname) || /[?&]nowelcome\b/.test(location.search)) return;
+    if (!window.tfTerms || window.tfTerms.pending) return;
+    let tries = 0;
+    const show = () => {
+      if (window.tfUsage.chosen()) return;
+      if (document.querySelector("dialog[open]") || document.visibilityState !== "visible") { if (++tries < 12) setTimeout(show, 5000); return; }
+      const d = document.createElement("dialog");
+      d.className = "use-ok"; d.tabIndex = -1; d.setAttribute("aria-labelledby", "useOkH");
+      d.innerHTML = `<h2 id="useOkH">Help make Trail Finder better?</h2>
+        <p>Share which screens and buttons you use, what you type in search and Ask, and errors, so we can fix bugs and make the app easier to use.</p>
+        <p class="use-ok-muted"><span>No name, email, location or photo is sent.</span> <span>Change it any time in You, How the app is used (☰ Menu on a computer).</span> <a href="privacy.html" target="_blank" rel="noopener">Privacy</a></p>
+        <div class="use-ok-btns"><button type="button" data-use-ok="false">Don't share</button><button type="button" data-use-ok="true">Share</button></div>`;
+      const st = document.createElement("style");
+      st.textContent = "dialog.use-ok{border:0;border-radius:20px;background:var(--panel,#fff);color:var(--fg,#1d2420);padding:18px 18px 14px;width:min(420px,calc(100vw - 24px));box-sizing:border-box;box-shadow:0 14px 50px rgba(0,0,0,.4);font:inherit;font-size:15px;line-height:1.45}" +
+        "dialog.use-ok::backdrop{background:rgba(6,16,10,.55)}dialog.use-ok:focus{outline:none}" +
+        "dialog.use-ok h2{margin:0 0 8px;font-family:var(--font-display,system-ui);font-size:1.3rem;line-height:1.2}dialog.use-ok p{margin:0 0 10px}" +
+        "dialog.use-ok .use-ok-muted{color:var(--muted,#5c6862);font-size:.88rem}dialog.use-ok .use-ok-muted a{color:inherit}" +
+        "dialog.use-ok .use-ok-btns{display:flex;gap:10px;margin-top:14px}dialog.use-ok button{flex:1;min-height:48px;border-radius:14px;font:inherit;font-weight:700;border:1px solid var(--line,#d9dfda);background:var(--chip,transparent);color:inherit;cursor:pointer}";
+      d.append(st);
+      // Escape or back closes it unanswered: nothing is sent, and it isn't asked again until the app opens again.
+      d.addEventListener("click", (e) => { const b = e.target.closest("[data-use-ok]"); if (!b) return; window.tfUsage.set(b.dataset.useOk === "true"); d.close(); d.remove(); });
+      d.addEventListener("close", () => d.remove());
+      document.body.append(d);
+      d.showModal(); d.focus({ preventScroll: true });
+    };
+    setTimeout(show, 6000);
+  };
+  if (document.readyState === "complete") askLater(); else addEventListener("load", askLater, { once: true });
   const rid = () => (crypto.randomUUID ? crypto.randomUUID() : String(Math.random()).slice(2) + Date.now());
 
   let device = lsGet("tf:device");
@@ -74,6 +112,9 @@
   const QKEY = "tf:useQueue", MAX_QUEUE = 400;
   let queue = [];
   try { queue = JSON.parse(lsGet(QKEY) || "[]"); } catch {}
+  // Not shared on this device (not chosen yet, or Don't share): events an older copy kept while sharing was on by
+  // default are dropped, so a later Share sends only what came after it.
+  if (off) { queue = []; try { localStorage.removeItem(QKEY); } catch {} }
   // Taps saved by an older copy of this script before it was sent (an Account tap kept the email): cleaned here too.
   const oldTap = (w) => String(w).replace(/^\S*@\S*/, "Account");
   // A web viewer too old for the map (no Object.hasOwn: Chrome before 93, Safari before 15.4) gets index.html's update

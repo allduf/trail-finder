@@ -251,7 +251,7 @@ ol.ask-plan small { color: var(--muted); font-size: .78rem; flex-basis: 100%; }`
     const p = ai.ok ? fromAi(ai, q, sp) : localParse(q, sp);
     if (planAsk) p.plan = true;
     head.innerHTML = `<p class="ask-said">${esc(p.summary || summaryOf(p, sp))}</p><ul class="ask-chips">${chipsOf(p, sp).map((c) => `<li>${esc(c)}</li>`).join("")}</ul>
-      ${aiNote(ai)}`;
+      ${aiNote(ai)}${ai.ok && window.tfFeedback && window.tfFeedback.aiReportBtn ? `<p class="ask-note">${window.tfFeedback.aiReportBtn("ask", (p.summary || "") + " [" + q + "]")}</p>` : ""}`;
     out.innerHTML = `<p class="ask-wait">Finding the place…</p>`;
     // A ski plan's own pieces ("finish in Lakeside Bowl") aren't the place to look around: they're found near the map.
     if (sp === "ski" && (planAsk || planLike(q)) && p.place && planSteps(q).some((x) => norm(x.name) === norm(p.place) || norm(p.place).includes(norm(x.name)))) p.place = "";

@@ -392,8 +392,9 @@ async function fullKeysCheck() {
 async function testPhonesCheck() {
   const vm = await import("node:vm");
   const src = await readFile(join(root, "usage.js"), "utf8");
-  const run = (url) => {
-    const u = new URL(url), store = new Map([["tf:useAlive", String(Date.now() - 2000)], ["tf:useCtx", "mtb · flat map · Map tab"]]);
+  // on: this device said Share (usage is off until then, alex 2026-11-29: Quebec Law 25, private by default).
+  const run = (url, on = true) => {
+    const u = new URL(url), store = new Map([["tf:useAlive", String(Date.now() - 2000)], ["tf:useCtx", "mtb · flat map · Map tab"], ...(on ? [["tf:useOn", "1"]] : [])]);
     const st = { getItem: (k) => (store.has(k) ? store.get(k) : null), setItem: (k, v) => store.set(k, String(v)), removeItem: (k) => store.delete(k) };
     const noop = () => {};
     const w = { localStorage: st, sessionStorage: { getItem: () => null, setItem: noop, removeItem: noop },
@@ -410,6 +411,7 @@ async function testPhonesCheck() {
   };
   const problems = [];
   if (!run("https://trailfinderapp.ca/")) problems.push("the app on trailfinderapp.ca no longer reports a crash restart");
+  if (run("https://trailfinderapp.ca/", false)) problems.push("a phone that hasn't said Share sends usage (it must be off until a yes)");
   for (const u of ["http://localhost:8080/", "http://127.0.0.1:8080/", "http://10.0.2.2:8080/"]) if (run(u)) problems.push(`a test phone on ${u} sends usage (its restarts read as crashes)`);
   results.push({ sport: "app", step: "Test phones send no usage", ok: !problems.length, note: problems.join(" · "), shot: "" });
   console.log(`${problems.length ? "✗" : "✓"} App builds: test phones send no usage${problems.length ? "\n    " + problems.join("\n    ") : ""}`);
@@ -420,7 +422,7 @@ async function testPhonesCheck() {
 async function usagePrivateCheck() {
   const vm = await import("node:vm");
   const src = await readFile(join(root, "usage.js"), "utf8");
-  const store = new Map(), clicks = [], noop = () => {};
+  const store = new Map([["tf:useOn", "1"]]), clicks = [], noop = () => {};   // a phone that said Share
   const st = { getItem: (k) => (store.has(k) ? store.get(k) : null), setItem: (k, v) => store.set(k, String(v)), removeItem: (k) => store.delete(k) };
   // A tiny element: tag, attributes, text, children, parent (enough for closest, dataset, title and the text of a tap).
   const el = (tag, { id = "", cls = "", title = "", aria = "", text = "", kids = [] } = {}) => {
