@@ -1177,13 +1177,30 @@
     };
     maplibregl.addProtocol.tfFreed = true;
   }
+  // Esri's photo couldn't come (weak or no signal): our own summer photo there, if there is one (index.html tfBackup),
+  // enlarged past its deepest zoom as photoBytes does. Null where there's none: the tile stays empty as before.
+  async function backupBytes(z, x, y, sig) {
+    const B = window.tfBackup, t = B && B.tile ? B.tile(await B.load(), z, x, y) : null;
+    if (!t) return null;
+    const r = await fetch(t.url, { signal: sig }).catch(() => null);
+    if (!r || !r.ok) return null;
+    const buf = await r.arrayBuffer();
+    if (t.z === z) return buf;
+    const k = z - t.z, n = 1 << k, big = await createImageBitmap(new Blob([buf]));
+    const size = big.width / n, cv = new OffscreenCanvas(256, 256), cx = cv.getContext("2d");
+    cx.imageSmoothingQuality = "high";
+    cx.drawImage(big, (x % n) * size, (y % n) * size, size, size, 0, 0, 256, 256);
+    big.close();
+    return (await cv.convertToBlob({ type: "image/jpeg", quality: 0.9 })).arrayBuffer();
+  }
   let satProtocol = false;
   function addSatProtocol() {
     if (satProtocol) return;
     satProtocol = true;
     photoProtocol("tfsat", async (params, abort) => {
       const [z, x, y] = params.url.replace("tfsat://", "").split("/").map(Number);
-      return { data: await photoBytes(z, x, y, abort.signal) };
+      try { return { data: await photoBytes(z, x, y, abort.signal) }; }
+      catch (e) { if (abort.signal.aborted) throw e; const b = await backupBytes(z, x, y, abort.signal); if (b) return { data: b }; throw e; }
     });
   }
   let winterProtocol = false;

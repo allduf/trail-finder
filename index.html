@@ -2096,8 +2096,8 @@ body.sport-alt #rideMapBtn { display: none !important; }
     // Free, no key. Esri World Imagery is the sharpest free source here: it already carries the local
     // 7.5 cm aerial photos (Squamish 2024, Pemberton 2023, Sunshine Coast 2024), qathet 20 cm (2022) and
     // 31-50 cm satellite elsewhere. Those go to zoom 20-22; EsriDeep (below) uses each spot's deepest level.
-    sat: [ESRI_SAT, { maxZoom: 22, attribution: SAT_ATTR }],
-    sathybrid: [ESRI_SAT, { maxZoom: 22, attribution: SAT_ATTR }],
+    sat: [ESRI_SAT, { maxZoom: 22, attribution: SAT_ATTR + ' | Summer: <a href="https://www.esa.int/Applications/Observing_the_Earth/Copernicus/Sentinel-2">Copernicus Sentinel-2</a>' }],
+    sathybrid: [ESRI_SAT, { maxZoom: 22, attribution: SAT_ATTR + ' | Summer: <a href="https://www.esa.int/Applications/Observing_the_Earth/Copernicus/Sentinel-2">Copernicus Sentinel-2</a>' }],
     // Skiing only: last winter's photos (map3d.js tfWinterTile) over the summer photo, which shows where there are none.
     winter: [ESRI_SAT, { maxZoom: 22, attribution: SAT_ATTR + ' | Winter: <a href="https://www.esa.int/Applications/Observing_the_Earth/Copernicus/Sentinel-2">Copernicus Sentinel-2</a>' }],
     // OpenMapTiles vector map hosted free by OpenFreeMap: drawn by the browser, so it's sharp at any zoom and on retina screens.
@@ -2156,7 +2156,7 @@ body.sport-alt #rideMapBtn { display: none !important; }
     // the OpenStreetMap style read as "a web map" next to AllTrails or onX); trails, zones and pins drawn on top keep
     // their full colour. Photos and the topo style are left as they are.
     if (/^osm/.test(key)) opt.className = "base-calm";
-    const layer = key === "sat" || key === "sathybrid" || key === "winter" ? new EsriDeep(url, opt) : L.tileLayer(url, opt);
+    const layer = key === "sat" || key === "sathybrid" || key === "winter" ? new EsriDeep(url, { ...opt, backup: key !== "winter" }) : L.tileLayer(url, opt);
     if (key === "winter") return L.layerGroup([layer, winterPhotos()]);
     if (key === "sat") return L.layerGroup([layer, summerPhotos()]);
     if (key !== "sathybrid") return layer;
@@ -2215,6 +2215,52 @@ body.sport-alt #rideMapBtn { display: none !important; }
     g.on("tileunload", (e) => e.tile._stop && e.tile._stop());
     return g;
   }
+  // Our own summer satellite photos (Copernicus Sentinel-2, data/photo-backup.json) as Satellite's backup (alex 2026-11-29:
+  // "loading our own image for weak signal but I still want to see the real satellite when we have signal"): a tile shows
+  // only where Esri's photo can't come (weak or no signal), so with signal nothing more is downloaded. Zooms 11 to 15,
+  // enlarged past that; the list says which zoom-11 squares have them, so nothing is asked for elsewhere. The 3D map
+  // (map3d.js) and Offline maps (offline.js, areas saved on Satellite) use the same. Native 3D reads the same file.
+  window.tfBackup = (() => {
+    let cfg = null, failedAt = 0;
+    const load = () => {
+      if (cfg) return cfg;
+      if (Date.now() - failedAt < 60000) return Promise.resolve(null);
+      return (cfg = fetch("data/photo-backup.json").then((r) => (r.ok ? r.json() : null)).then(async (b) => {
+        if (!b || typeof b.tiles !== "string" || !/^https:\/\//.test(b.tiles)) return null;
+        // The list's address is for the apps; the page reads its own copy (any site of ours, no cross-site ask).
+        const list = typeof b.list === "string" ? await fetch(b.list.replace(/^https:\/\/trailfinderapp\.ca\//, "")).then((r) => (r.ok ? r.json() : null)).catch(() => null) : null;
+        if (typeof b.list === "string" && !Array.isArray(list)) return null;   // asked again later: without it every tile would be asked for
+        return { tiles: b.tiles, shards: Math.max(1, b.shards | 0), lo: +b.minzoom || 11, hi: Math.min(18, +b.maxzoom || 15), credit: b.credit || "",
+          sq: list ? new Set(list.map((p) => p[0] * 4096 + p[1])) : null };
+      }).catch(() => null).then((b) => { if (!b) { cfg = null; failedAt = Date.now(); } return b; }));
+    };
+    // The tile to use for z/x/y (the zoom-15 one above it past zoom 15), or null where there is none.
+    const tile = (b, z, x, y) => {
+      if (!b || z < b.lo) return null;
+      if (z > b.hi) { const d = z - b.hi; x >>= d; y >>= d; z = b.hi; }
+      const s = Math.max(0, z - 11), bx = x >> s, by = y >> s;
+      if (z >= 11 && b.sq && !b.sq.has(bx * 4096 + by)) return null;
+      const k = (z >= 11 ? bx * 31 + by : x * 31 + y) % b.shards;
+      return { z, x, y, url: b.tiles.replace("{k}", k).replace("{z}", z).replace("{x}", x).replace("{y}", y) };
+    };
+    // Every tile of a box ([south, west, north, east]) from zoom 11 up to the deepest zoom that keeps it under max tiles.
+    const lon2x = (lon, z) => Math.floor(((lon + 180) / 360) * 2 ** z);
+    const lat2y = (lat, z) => { const r = (lat * Math.PI) / 180; return Math.floor(((1 - Math.log(Math.tan(r) + 1 / Math.cos(r)) / Math.PI) / 2) * 2 ** z); };
+    async function urls(box, max) {
+      const b = await load();
+      if (!b) return [];
+      const out = [];
+      for (let z = b.lo; z <= b.hi; z++) {
+        const x0 = lon2x(box[1], z), x1 = lon2x(box[3], z), y0 = lat2y(box[2], z), y1 = lat2y(box[0], z);
+        if (out.length + (x1 - x0 + 1) * (y1 - y0 + 1) > max) break;
+        for (let x = x0; x <= x1; x++) for (let y = y0; y <= y1; y++) { const t = tile(b, z, x, y); if (t) out.push(t.url); }
+      }
+      // One of them first: if the photos can't be read from this page (no signal, or their site doesn't allow it),
+      // none are listed, so a save isn't left "Not finished" over them.
+      return out.length && (await fetch(out[0], { cache: "no-store" }).then((r) => r.ok, () => false)) ? out : [];
+    }
+    return { load, tile, urls, host: "photos.trailfinderapp.ca" };
+  })();
   // Esri photos stop at a different zoom in each place (22 over Squamish, 21 in Whistler, 18 at Duffey Lake)
   // and show a grey "Map data not yet available" tile past that. Esri's tile map says which tiles exist, so
   // each tile uses the deepest real photo and enlarges it from there.
@@ -2232,11 +2278,18 @@ body.sport-alt #rideMapBtn { display: none !important; }
       box.style.overflow = "hidden"; img.alt = ""; img.setAttribute("role", "presentation");
       box.append(img);
       const size = this.getTileSize().x;
-      const show = (z, x, y) => {
+      const show = (z, x, y, url) => {
         const k = 2 ** (c.z - z), s = size * k;
         Object.assign(img.style, { position: "absolute", width: s + "px", height: s + "px", maxWidth: "none",
           left: -(c.x - x * k) * size + "px", top: -(c.y - y * k) * size + "px" });
-        img.src = L.Util.template(this._url, { z, x, y });
+        img.src = url || L.Util.template(this._url, { z, x, y });
+      };
+      // Esri's photo couldn't come (weak or no signal): our own summer photo there, if Satellite has it (tfBackup above).
+      const end = async (err) => {
+        const t = err && this.options.backup ? window.tfBackup.tile(await window.tfBackup.load(), c.z, c.x, c.y) : null;
+        if (!t) { done(err, box); return; }
+        img.onload = () => done(null, box); img.onerror = () => done(err, box);
+        show(t.z, t.x, t.y, t.url);
       };
       (async () => {
         let z = c.z, x = c.x, y = c.y;
@@ -2253,9 +2306,9 @@ body.sport-alt #rideMapBtn { display: none !important; }
         // two for every new block of the map (alex 2026-10-25, "as quick as" Outmap). It only shows once both say yes.
         const got = new Promise((ok) => { img.onload = () => ok(null); img.onerror = (e) => ok(e || new Error("tile")); });
         show(z, x, y);
-        if (await this.have(z, x, y)) { done(await got, box); return; }
+        if (await this.have(z, x, y)) { end(await got); return; }
         while (z > 0 && z > c.z - 6 && !(await this.have(z, x, y))) { z--; x >>= 1; y >>= 1; }
-        img.onload = () => done(null, box); img.onerror = (e) => done(e, box);
+        img.onload = () => end(null); img.onerror = (e) => end(e);
         show(z, x, y);
       })();
       return box;
