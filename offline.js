@@ -753,7 +753,7 @@ ${a.missing && !(busy && a.name === savingName) ? `<button type="button" data-fi
       // files are all in; one cut short is just tapped again.
       if (wantDz && (partial || failed.length || busy.stop)) return;
       const areas = load(), old = areas.find((x) => x.id === id);
-      const entry = { id: id || Date.now().toString(36), name, box, sources, bytes: partial ? Math.max(bytes, runBytes) : bytes, at: wantDz && old && old.at ? old.at : Date.now(), sport, ski: sport === "ski", d3, ...(d3 ? { dz, dz0: old ? +old.dz0 || +old.dz || 12 : dz } : {}), ring: 1, ...(huntLayers ? { huntLayers } : {}), ...(boxes ? { boxes } : {}) };
+      const entry = { id: id || Date.now().toString(36), name, box, sources, bytes: partial ? Math.max(bytes, runBytes) : bytes, at: wantDz && old && old.at ? old.at : Date.now(), sport, ski: sport === "ski", d3, ...(d3 ? { dz, dz0: old ? +old.dz0 || +old.dz || 12 : dz } : {}), ring: 1, base: old && old.base ? old.base : ((document.getElementById("basemap") || {}).value || ""), ...(huntLayers ? { huntLayers } : {}), ...(boxes ? { boxes } : {}) };
       if (old) { delete old.missing; delete old.missingUrls; }
       if (failed.length || busy.stop || partial) { entry.missing = Math.max(1, failed.length + busy.left); if (failed.length) entry.missingUrls = failed.slice(0, 20); }
       if (old) Object.assign(old, entry); else areas.push(entry);

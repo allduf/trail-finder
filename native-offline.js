@@ -38,7 +38,9 @@
   const sync = () => {
     if (!admin() || !TrailMap.offline) return;
     if (N() && N().draws && !N().draws("offline")) return;   // Android: no native offline copies yet
-    const areas = load().filter((a) => a.d3).map((a) => ({ id: a.id, box: a.box, ...(a.boxes ? { boxes: a.boxes } : {}), ski: (a.sport || (a.ski ? "ski" : "mtb")) === "ski", sharp: +(a.dz0 || a.dz) >= 15 }));   // dz0: the detail first saved: a later "Full detail" doesn't make the iPhone fetch its whole copy again
+    // photos: saved on Satellite: the phone also keeps our own satellite photos for it (Esri's can't be kept), once the
+    // site lists them (data/photo-backup.json, WinterTiles "back"); older app builds ignore it.
+    const areas = load().filter((a) => a.d3).map((a) => ({ id: a.id, box: a.box, ...(a.boxes ? { boxes: a.boxes } : {}), ski: (a.sport || (a.ski ? "ski" : "mtb")) === "ski", sharp: +(a.dz0 || a.dz) >= 15, ...(/^sat/.test(a.base || "") && (a.sport || "mtb") !== "ski" ? { photos: true } : {}) }));   // dz0: the detail first saved: a later "Full detail" doesn't make the iPhone fetch its whole copy again
     TrailMap.offline({ areas }).then((r) => { packs = (r && r.areas) || {}; paint(); }).catch(() => {});
   };
   const later = (ms) => { clearTimeout(timer); timer = setTimeout(sync, ms); };

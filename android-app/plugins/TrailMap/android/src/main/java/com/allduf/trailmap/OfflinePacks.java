@@ -44,8 +44,9 @@ final class OfflinePacks {
     private static final String STYLE_BASE = "https://offline.trailfinder.invalid/";
 
     private static final class Area {
-        final String id; final List<double[]> boxes; final boolean ski, sharp;
-        Area(String id, List<double[]> boxes, boolean ski, boolean sharp) { this.id = id; this.boxes = boxes; this.ski = ski; this.sharp = sharp; }
+        // photos: saved on Satellite (the page's flag): our own satellite photos come too (part "back"), once the site lists them.
+        final String id; final List<double[]> boxes; final boolean ski, sharp, photos;
+        Area(String id, List<double[]> boxes, boolean ski, boolean sharp, boolean photos) { this.id = id; this.boxes = boxes; this.ski = ski; this.sharp = sharp; this.photos = photos; }
     }
     static final class Ours {
         final OfflineRegion region; final JSONObject ctx;
@@ -122,7 +123,10 @@ final class OfflinePacks {
             if (a == null || a.optString("id", "").isEmpty()) continue;
             List<double[]> boxes = boxes(a.optJSONArray("boxes"));
             if (boxes.isEmpty()) { double[] b = box(a.optJSONArray("box")); if (b != null) boxes.add(b); }
-            if (!boxes.isEmpty()) want.add(new Area(a.optString("id"), boxes, a.optBoolean("ski", false), a.optBoolean("sharp", false)));
+            boolean photos = a.optBoolean("photos", false);
+            if (photos) WinterTiles.shared.install(c);   // its last copy of the site's photo list, and the address rewriter
+            photos = photos && WinterTiles.shared.backup() != null;
+            if (!boxes.isEmpty()) want.add(new Area(a.optString("id"), boxes, a.optBoolean("ski", false), a.optBoolean("sharp", false), photos));
         }
         withRegions(c, (all) -> {
             Map<String, Area> byId = new LinkedHashMap<>();
@@ -134,8 +138,9 @@ final class OfflinePacks {
                 Area a = byId.get(id);
                 boolean same = a != null && sameBoxes(boxes(o.ctx.optJSONArray("boxes")), a.boxes)
                     && o.ctx.optBoolean("ski", false) == a.ski && o.ctx.optBoolean("sharp", false) == a.sharp;
-                if (!same) { remove(o); continue; }
-                have.computeIfAbsent(id, k -> new HashSet<>()).add(o.ctx.optString("part", ""));
+                String part = o.ctx.optString("part", "");
+                if (!same || ("back".equals(part) && !a.photos)) { remove(o); continue; }
+                have.computeIfAbsent(id, k -> new HashSet<>()).add(part);
                 watch(o.region);
                 o.region.getStatus(new OfflineRegion.OfflineRegionStatusCallback() {
                     @Override public void onStatus(OfflineRegionStatus s) {
@@ -150,6 +155,7 @@ final class OfflinePacks {
                 List<String> parts = new ArrayList<>();
                 parts.add("main");
                 if (a.ski) for (int z = 6; z <= 10; z++) parts.add("r" + z);
+                if (a.photos) parts.add("back");
                 List<String> missing = new ArrayList<>();
                 Set<String> h = have.containsKey(a.id) ? have.get(a.id) : new HashSet<>();
                 for (String p : parts) if (!h.contains(p) && !creating.contains(a.id + "/" + p)) missing.add(p);
@@ -192,7 +198,7 @@ final class OfflinePacks {
         };
         // Winter photo addresses need WinterTiles' lists (it turns the made-up ones into real ones), fresh from their sites.
         if (o.ctx.optBoolean("ski", false)) WinterTiles.shared.load(ctx, (ok) -> { if (ok && WinterTiles.shared.fresh()) go.run(); });
-        else go.run();
+        else { if ("back".equals(o.ctx.optString("part", ""))) WinterTiles.shared.install(ctx); go.run(); }
     }
 
     private void create(Area a, List<String> parts) {
@@ -230,7 +236,7 @@ final class OfflinePacks {
                         }), 500);
                 }
             };
-            if (!a.ski) { go.run(); return; }
+            if (!a.ski) { if (a.photos) WinterTiles.shared.install(ctx); go.run(); return; }   // "back" addresses need its rewriter
             // Winter photo addresses need WinterTiles' lists, fresh from their sites (not the copy kept for no signal,
             // which may lack newer squares).
             WinterTiles.shared.load(ctx, (ok) -> { if (ok && WinterTiles.shared.fresh()) go.run(); else finish.run(); });
@@ -276,6 +282,11 @@ final class OfflinePacks {
                 // Saved at full detail on the page (dz 15): the sharpened Winter photos too, as native 3D shows them online.
                 if (ski && c.optBoolean("sharp", false))
                     sources.put("sharp", BaseStyles.o("type", "raster", "tileSize", 256, "minzoom", 11, "maxzoom", 15, "tiles", BaseStyles.a("https://" + WinterTiles.HOST + "/s/{z}/{x}/{y}")));
+            } else if ("back".equals(part)) {
+                // Our own satellite photos over the area (WinterTiles "back"), as native 3D's Satellite shows them with no signal.
+                WinterTiles.Backup b = WinterTiles.shared.backup();
+                if (b == null) return null;
+                sources.put("back", BaseStyles.o("type", "raster", "tileSize", 256, "minzoom", b.minZ, "maxzoom", b.maxZ, "tiles", BaseStyles.a("https://" + WinterTiles.HOST + "/back/{z}/{x}/{y}")));
             } else if (ski) sources.put("winter", winter);
             else return null;
         } catch (Exception e) { return null; }
@@ -284,13 +295,14 @@ final class OfflinePacks {
         if (sources.has("dem")) layers.put(BaseStyles.o("id", "shade", "type", "hillshade", "source", "dem"));
         if (sources.has("winter")) layers.put(BaseStyles.o("id", "winter", "type", "raster", "source", "winter"));
         if (sources.has("sharp")) layers.put(BaseStyles.o("id", "sharp", "type", "raster", "source", "sharp"));
+        if (sources.has("back")) layers.put(BaseStyles.o("id", "back", "type", "raster", "source", "back"));
         return BaseStyles.o("version", 8, "sources", sources, "layers", layers);
     }
 
     // MapLibre zooms count 512 px tiles: the 256 px Winter photos at photo zoom N are map zoom N - 1.
     private OfflineRegionDefinition region(Area a, String part, String url) {
         float ratio = ctx.getResources().getDisplayMetrics().density;
-        if ("main".equals(part)) {
+        if ("main".equals(part) || "back".equals(part)) {
             List<List<List<Point>>> polys = new ArrayList<>();
             for (double[] b : a.boxes) {
                 List<Point> ring = new ArrayList<>();
@@ -301,6 +313,8 @@ final class OfflinePacks {
                 poly.add(ring);
                 polys.add(poly);
             }
+            WinterTiles.Backup b = WinterTiles.shared.backup();
+            if ("back".equals(part)) return b == null ? null : new OfflineGeometryRegionDefinition(url, MultiPolygon.fromLngLats(polys), Math.max(0, b.minZ - 1), Math.max(0, b.maxZ - 1), ratio);
             return new OfflineGeometryRegionDefinition(url, MultiPolygon.fromLngLats(polys), 0, 14, ratio);
         }
         int z;

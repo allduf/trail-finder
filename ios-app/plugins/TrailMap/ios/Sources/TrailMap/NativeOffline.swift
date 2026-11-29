@@ -61,7 +61,8 @@ final class NativeOffline: NativeLayer {
 
         // The saved ground: under Winter's photos when they're there, else right under the trails.
         // From this same style: a layer from another one can't be inserted below (MapLibre stops the app).
-        let under = style.layer(withIdentifier: "wide") ?? style.layer(withIdentifier: "tf-line")
+        // Satellite: under our own photos (WinterTiles "back", kept visible with no signal), which show where they're saved.
+        let under = style.layer(withIdentifier: "back") ?? style.layer(withIdentifier: "wide") ?? style.layer(withIdentifier: "tf-line")
         let put = { (l: MLNStyleLayer) in if let u = under { style.insertLayer(l, below: u) } else { style.addLayer(l) } }
         let bg = MLNBackgroundStyleLayer(identifier: "tf-off-bg")
         bg.backgroundColor = NSExpression(forConstantValue: UIColor(red: 0xdf / 255.0, green: 0xe5 / 255.0, blue: 0xd2 / 255.0, alpha: 1))
@@ -194,7 +195,8 @@ final class OfflinePacks: NSObject {
     private var firstLook: Set<ObjectIdentifier> = []   // copies asked for their state (unknown until MapLibre reports)
 
     // sharp: saved at full detail on the page (dz 15): the sharpened Winter photos come too.
-    struct Area { let id: String; let boxes: [[Double]]; let ski: Bool; let sharp: Bool }
+    // photos: saved on Satellite (the page's flag): our own satellite photos come too (part "back"), once the site lists them.
+    struct Area { let id: String; let boxes: [[Double]]; let ski: Bool; let sharp: Bool; let photos: Bool }
 
     func withPacks(_ fn: @escaping ([MLNOfflinePack]) -> Void) {
         let st = MLNOfflineStorage.shared
@@ -234,7 +236,8 @@ final class OfflinePacks: NSObject {
             guard let id = a["id"] as? String, !id.isEmpty else { return nil }
             var boxes = OfflinePacks.boxes(a["boxes"])
             if boxes.isEmpty { let b = ((a["box"] as? [Any]) ?? []).compactMap(num); if b.count == 4 { boxes = [b] } }
-            return boxes.isEmpty ? nil : Area(id: id, boxes: boxes, ski: (a["ski"] as? Bool) ?? false, sharp: (a["sharp"] as? Bool) ?? false)
+            let photos = ((a["photos"] as? Bool) ?? false) && WinterTiles.shared.backup != nil
+            return boxes.isEmpty ? nil : Area(id: id, boxes: boxes, ski: (a["ski"] as? Bool) ?? false, sharp: (a["sharp"] as? Bool) ?? false, photos: photos)
         }
         withPacks { [weak self] _ in
             guard let self = self else { return }
@@ -244,8 +247,8 @@ final class OfflinePacks: NSObject {
             for (p, c) in self.ours {
                 let id = (c["id"] as? String) ?? "", a = byId[id]
                 let same = a != nil && OfflinePacks.sameBoxes(OfflinePacks.boxes(c["boxes"]), a!.boxes) && ((c["ski"] as? Bool) ?? false) == a!.ski && ((c["sharp"] as? Bool) ?? false) == a!.sharp
-                if !same { self.firstLook.remove(ObjectIdentifier(p)); MLNOfflineStorage.shared.removePack(p, withCompletionHandler: nil); continue }
                 let part = (c["part"] as? String) ?? ""
+                if !same || (part == "back" && !a!.photos) { self.firstLook.remove(ObjectIdentifier(p)); MLNOfflineStorage.shared.removePack(p, withCompletionHandler: nil); continue }
                 have[id, default: []].insert(part)
                 p.requestProgress()
                 // Unfinished copies carry on. One MapLibre hasn't reported on yet (every copy, just after the app starts)
@@ -262,7 +265,7 @@ final class OfflinePacks: NSObject {
                 } else if p.state == .inactive { self.resume(p, c) }
             }
             for a in want {
-                let parts = ["main"] + (a.ski ? (6...10).map { "r\($0)" } : [])
+                let parts = ["main"] + (a.ski ? (6...10).map { "r\($0)" } : []) + (a.photos ? ["back"] : [])
                 let missing = parts.filter { !(have[a.id] ?? []).contains($0) && !self.creating.contains(a.id + "/" + $0) }
                 if !missing.isEmpty { self.create(a, missing) }
             }
@@ -285,7 +288,8 @@ final class OfflinePacks: NSObject {
             self.putStyle(style, p.region.styleURL) { ok in if ok && p.state != .invalid { p.resume() } }
         }
         // Winter photo addresses need WinterTiles as MapLibre's URL rewriter (set by its load), fresh from their sites.
-        if (c["ski"] as? Bool) ?? false { WinterTiles.shared.load { ok in if ok && WinterTiles.shared.fresh { go() } } } else { go() }
+        if (c["ski"] as? Bool) ?? false { WinterTiles.shared.load { ok in if ok && WinterTiles.shared.fresh { go() } } }
+        else { if (c["part"] as? String) == "back" { WinterTiles.shared.install() }; go() }
     }
 
     private func create(_ a: Area, _ parts: [String]) {
@@ -311,7 +315,7 @@ final class OfflinePacks: NSObject {
                     }
                 }
             }
-            if !a.ski { go(); return }
+            if !a.ski { if a.photos { WinterTiles.shared.install() }; go(); return }   // "back" photo addresses need its rewriter
             // Winter photo addresses need WinterTiles' lists (it turns the made-up ones into real ones while saving),
             // fresh from their sites (not the copy kept for no signal, which may lack newer squares).
             WinterTiles.shared.load { ok in if ok && WinterTiles.shared.fresh { go() } else { finish() } }
@@ -355,26 +359,32 @@ final class OfflinePacks: NSObject {
                 // "sharp"): close up the saved ground looks as it does with signal (alex 2026-11-21: "same quality off line").
                 sources["sharp"] = ["type": "raster", "tileSize": 256, "minzoom": 11, "maxzoom": 15, "tiles": ["https://\(WinterTiles.host)/s/{z}/{x}/{y}"]]
             }
+        } else if part == "back" {
+            // Our own satellite photos over the area (WinterTiles "back"), as native 3D's Satellite shows them with no signal.
+            guard let b = WinterTiles.shared.backup else { return nil }
+            sources["back"] = ["type": "raster", "tileSize": 256, "minzoom": b.minZ, "maxzoom": b.maxZ, "tiles": ["https://\(WinterTiles.host)/back/{z}/{x}/{y}"]]
         } else if ski { sources["winter"] = winter } else { return nil }
         var layers: [[String: Any]] = [["id": "bg", "type": "background"]]
         if sources["ofm"] != nil { layers.append(["id": "water", "type": "fill", "source": "ofm", "source-layer": "water"]) }
         if sources["dem"] != nil { layers.append(["id": "shade", "type": "hillshade", "source": "dem"]) }
         if sources["winter"] != nil { layers.append(["id": "winter", "type": "raster", "source": "winter"]) }
         if sources["sharp"] != nil { layers.append(["id": "sharp", "type": "raster", "source": "sharp"]) }
+        if sources["back"] != nil { layers.append(["id": "back", "type": "raster", "source": "back"]) }
         return ["version": 8, "sources": sources, "layers": layers]
     }
 
     // MapLibre zooms count 512 px tiles: the 256 px Winter photos at photo zoom N are map zoom N - 1.
     private static func region(_ a: Area, _ part: String, styleBase: String) -> MLNOfflineRegion? {
         guard let url = URL(string: "\(styleBase)\(a.id)-\(part).json") else { return nil }
-        if part == "main" {
+        if part == "main" || part == "back" {
             let polys = a.boxes.map { b -> MLNPolygon in
                 var r = [CLLocationCoordinate2D(latitude: b[0], longitude: b[1]), CLLocationCoordinate2D(latitude: b[0], longitude: b[3]),
                          CLLocationCoordinate2D(latitude: b[2], longitude: b[3]), CLLocationCoordinate2D(latitude: b[2], longitude: b[1]),
                          CLLocationCoordinate2D(latitude: b[0], longitude: b[1])]
                 return MLNPolygon(coordinates: &r, count: UInt(r.count))
             }
-            return MLNShapeOfflineRegion(styleURL: url, shape: MLNMultiPolygon(polygons: polys), fromZoomLevel: 0, toZoomLevel: 14)
+            return MLNShapeOfflineRegion(styleURL: url, shape: MLNMultiPolygon(polygons: polys), fromZoomLevel: part == "back" ? Double(max(0, (WinterTiles.shared.backup?.minZ ?? 1) - 1)) : 0,
+                                         toZoomLevel: part == "back" ? Double(max(0, (WinterTiles.shared.backup?.maxZ ?? 15) - 1)) : 14)
         }
         guard let z = Int(part.dropFirst()), (6...10).contains(z) else { return nil }
         let s = a.boxes.map { $0[0] }.min()!, w = a.boxes.map { $0[1] }.min()!, n = a.boxes.map { $0[2] }.max()!, e = a.boxes.map { $0[3] }.max()!

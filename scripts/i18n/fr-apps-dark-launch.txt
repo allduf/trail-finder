@@ -1,0 +1,1 @@
+The phone apps open on a dark screen when your phone is in dark mode, and the iPhone keyboard has no extra bar over it. ||| Les applications s'ouvrent sur un écran sombre quand le téléphone est en mode sombre, et le clavier de l'iPhone n'a plus de barre en trop au-dessus.
