@@ -80,7 +80,7 @@ jobs:
           npm ci
           npm uninstall --no-save @capacitor/push-notifications   # no phone notifications in this test build
           npx cap sync android
-          cd android && ./gradlew assembleDebug assembleDebugAndroidTest --no-daemon -q $GRADLE_RETRY
+          cd android && ./gradlew assembleDebug :app:assembleDebugAndroidTest --no-daemon -q $GRADLE_RETRY   # the app's test only (not the plugins')
       - name: Sign in to Test Lab
         id: key
         if: github.event_name == 'workflow_dispatch'
