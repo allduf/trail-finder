@@ -9,7 +9,8 @@ name: Real phones (Android)
 # Results: the run's summary, and the "real-phones" artifact (screenshots, logs, Test Lab's videos).
 #
 # Run workflow by hand (the free plan has 5 real-phone runs a day: one run here = 3). Pull requests touching the test
-# only build it (no phones). Repository secret (Settings > Secrets and variables > Actions):
+# only build it (no phones). Not in auto-retry.yml's list on purpose: a re-run would use 3 more of the day's 5 real-phone
+# runs and fail on the limit. Repository secret (Settings > Secrets and variables > Actions):
 #   FIREBASE_TEST_LAB_KEY   the whole text of a Firebase project's service account key file (role: Firebase Test Lab
 #                           Admin + Storage Object Viewer). Without it the job builds the test and says so.
 on:
@@ -118,7 +119,7 @@ jobs:
             --test android/app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk \
             --test-targets "class com.allduf.trailfinder.RealPhoneTest" \
             $DEVICE_ARGS \
-            --timeout 30m \
+            --timeout 40m \
             --environment-variables "sports=${SPORTS//,/:}" \
             --directories-to-pull /sdcard/Download/tf \
             --results-dir "tf-real-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}" \

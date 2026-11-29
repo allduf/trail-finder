@@ -8,6 +8,8 @@ const named = (process.env.DEVICES || "").split(",").map((s) => s.trim()).filter
 let picks;
 if (named.length) {
   picks = named.map((s) => { const [model, version] = s.split(":"); return { id: model, v: version }; });
+  const bad = picks.filter((p) => !p.id || !/^\d+$/.test(p.v || ""));
+  if (bad.length) { console.error(`::error::Name each phone as model:version (for example oriole:33), not "${named.join(", ")}"`); process.exit(1); }
 } else {
   const models = JSON.parse(readFileSync(process.argv[2], "utf8"));
   const high = (m, v) => { const p = (m.perVersionInfo || []).find((x) => String(x.versionId) === String(v)); return p && /high/i.test(p.deviceCapacity || "") ? 1 : 0; };

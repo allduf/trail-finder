@@ -8,6 +8,8 @@ import android.app.UiAutomation;
 import android.os.Build;
 import android.os.Bundle;
 import android.os.ParcelFileDescriptor;
+import android.os.PowerManager;
+import android.content.Context;
 import android.util.Log;
 import android.webkit.WebView;
 import androidx.test.core.app.ActivityScenario;
@@ -68,11 +70,21 @@ public class RealPhoneTest {
             .put("kind", "phone").put("maker", Build.MANUFACTURER).put("model", Build.MODEL).put("android", Build.VERSION.RELEASE)
             .put("sdk", Build.VERSION.SDK_INT).put("gpu", firstMatch(sh("dumpsys SurfaceFlinger"), "GLES: ([^\\n]+)"));
         Log.i(TAG, phone.toString());
-        for (String sport : list.split("[,:]")) run(sport.trim(), false);
+        for (String sport : list.split("[,:]")) if (!sport.trim().isEmpty()) run(sport.trim(), false);
         if (!"false".equals(args.getString("lowpower", "true"))) {
             sh("cmd battery unplug");
             sh("settings put global low_power 1");
-            try { run("ski", true); } finally { sh("settings put global low_power 0"); sh("cmd battery reset"); }
+            sh("cmd power set-mode 1");
+            Thread.sleep(2000);
+            // What the app reads (PowerManager.isPowerSaveMode), not only the setting (as scripts/side-by-side/low-power.mjs).
+            PowerManager pm = (PowerManager) inst.getTargetContext().getSystemService(Context.POWER_SERVICE);
+            try {
+                if (pm != null && pm.isPowerSaveMode()) run("ski", true);
+                else {
+                    problems.add("Battery Saver didn't turn on on this phone: the Battery Saver pass didn't run");
+                    Log.i(TAG, new JSONObject().put("kind", "sport").put("sport", "ski").put("batterySaver", true).put("error", "Battery Saver didn't turn on").toString());
+                }
+            } finally { sh("cmd power set-mode 0"); sh("settings put global low_power 0"); sh("cmd battery reset"); }
         }
         Log.i(TAG, new JSONObject().put("kind", "done").put("problems", new JSONArray(problems)).toString());
         assertTrue("Problems: " + problems, problems.isEmpty());
@@ -81,18 +93,19 @@ public class RealPhoneTest {
     private void run(String sport, boolean lowPower) throws Exception {
         String name = sport + (lowPower ? "-battery-saver" : "");
         JSONObject r = new JSONObject().put("kind", "sport").put("sport", sport).put("batterySaver", lowPower);
-        int anrBefore = anrs();
+        String since = sh("date +%s").trim();   // seconds: logcat -T takes them (no spaces: these commands run without a shell)
         try (ActivityScenario<MainActivity> sc = ActivityScenario.launch(MainActivity.class)) {
             AtomicReference<BridgeActivity> act = new AtomicReference<>();
             sc.onActivity(act::set);
             Activity a = act.get();
-            waitFor(a, "!!(window.tfLeaflet && document.getElementById('btn3d'))", 90);
+            waitFor(a, "!!(window.tfLeaflet && document.getElementById('btn3d'))", 60);
             // A fresh page: the sport, alex's switch on, no welcome pop-ups.
             js(a, "(function(){localStorage.setItem('tf-admin','1');localStorage.setItem('tf:sport',JSON.stringify('" + sport + "'));"
                 + "localStorage.setItem('tf:todayAuto','false');localStorage.setItem('tf:appUpdateSeen','99999:'+Date.now());"
-                + "localStorage.removeItem('tfLagCheck');location.reload();return true})()");
+                + "localStorage.removeItem('tfLagCheck');window.__tfOld=1;location.reload();return true})()");
             Thread.sleep(3000);
-            waitFor(a, "!!(window.tfLeaflet && document.getElementById('btn3d'))", 90);
+            // The new page: the old one's mark is gone (the old page can still answer for a moment while it unloads).
+            waitFor(a, "!window.__tfOld && !!(window.tfLeaflet && document.getElementById('btn3d'))", 60);
             js(a, "(function(){var b=document.querySelector('dialog.tf-terms [data-terms=ok]');if(b)b.click();"
                 + "document.querySelectorAll('dialog[open]').forEach(function(d){d.close()});"
                 + "window.__tf={moves:0,notDrawn:null};var T=window.Capacitor&&Capacitor.Plugins&&Capacitor.Plugins.TrailMap;"
@@ -100,20 +113,18 @@ public class RealPhoneTest {
                 + "window.tfLeaflet.setView([50.09,-122.95],13);return true})()");
             Thread.sleep(5000);
             // Into 3D with a real tap (native 3D opens only for a finger); the trip sheet's OK when it shows.
-            boolean up = false;
-            for (int i = 0; i < 3 && !up; i++) {
-                up = in3d(a);
-                if (up) break;
+            // Up = native 3D and tipped. alex's one map (some sports) shows the native map seen from above first, and the
+            // 3D button tips it (its label then says 2D); a native map without the tip still counts as open.
+            for (int i = 0; i < 3 && !(nativeOpen(a) && tipped(a)); i++) {
                 tap(a, "#btn3d");
                 Thread.sleep(3000);
                 js(a, "(function(){var b=document.querySelector('#tfRisk [data-rk=ok], #tfRisk .rk-ok');if(b&&b.offsetParent){b.click();return true}return false})()");
                 Thread.sleep(4000);
-                up = in3d(a);
             }
             Thread.sleep(20000);   // the ground and photos come in; a map that draws nothing goes back to 2D after 8 s
             Object nd = js(a, "window.__tf.notDrawn");
-            boolean open = in3d(a);
-            r.put("opened", open ? "native 3D" : nd instanceof JSONObject ? "flat map with the note" : "not open");
+            boolean open = nativeOpen(a);
+            r.put("opened", open ? (tipped(a) ? "native 3D" : "native, seen from above") : nd instanceof JSONObject ? "flat map with the note" : "not open");
             if (nd instanceof JSONObject) r.put("notDrawn", nd);
             r.put("toast", js(a, "(document.getElementById('tfToast')||{}).textContent||null"));   // the note stays in it after it fades
             r.put("black", open ? blackShare() : -1);
@@ -139,15 +150,16 @@ public class RealPhoneTest {
             r.put("error", String.valueOf(e.getMessage()));
             sh("screencap -p " + SHOTS + "/" + name + "-error.png");
         }
-        boolean anr = anrs() > anrBefore;
+        boolean anr = anrSince(since);
         r.put("notResponding", anr);
         Log.i(TAG, r.toString());
         String opened = r.optString("opened", "");
         if (r.has("error")) problems.add(name + ": " + r.getString("error"));
         else if (anr) problems.add(name + ": Android said the app isn't responding");
         else if ("not open".equals(opened)) problems.add(name + ": native 3D didn't open and no note showed");
-        else if (!lowPower && !"native 3D".equals(opened)) problems.add(name + ": the native map drew nothing (the flat map and its note showed)");
+        else if (!lowPower && "flat map with the note".equals(opened)) problems.add(name + ": the native map drew nothing (the flat map and its note showed)");
         else if (r.optDouble("black", -1) > 0.9) problems.add(name + ": the map looks black");
+        else if (r.optDouble("black", 0) < 0 && opened.startsWith("native")) Log.i(TAG, "black share not measured on this phone (" + name + ")");
     }
 
     // ---------- the page ----------
@@ -170,9 +182,12 @@ public class RealPhoneTest {
         throw new Exception("the app's page never showed up");
     }
 
-    private boolean in3d(Activity a) throws Exception {
-        Object v = js(a, "!!(window.tfNative && window.tfNative.isOpen && window.tfNative.isOpen()) && /2D/.test((document.getElementById('btn3d')||{}).textContent||'')");
-        return Boolean.TRUE.equals(v);
+    private boolean nativeOpen(Activity a) throws Exception {
+        return Boolean.TRUE.equals(js(a, "!!(window.tfNative && window.tfNative.isOpen && window.tfNative.isOpen())"));
+    }
+
+    private boolean tipped(Activity a) throws Exception {
+        return Boolean.TRUE.equals(js(a, "/2D/.test((document.getElementById('btn3d')||{}).textContent||'')"));
     }
 
     // A real finger tap on an element of the page (where the web view sits on the screen, in its own pixels).
@@ -212,14 +227,18 @@ public class RealPhoneTest {
              InputStream in = new ParcelFileDescriptor.AutoCloseInputStream(pfd)) {
             byte[] raw = readAll(in);
             ByteBuffer bb = ByteBuffer.wrap(raw).order(ByteOrder.LITTLE_ENDIAN);
-            int w = bb.getInt(0), h = bb.getInt(4);
-            int head = raw.length - w * h * 4;
-            if (w <= 0 || h <= 0 || head < 12 || head > 64) return -1;
+            int w = bb.getInt(0), h = bb.getInt(4), fmt = bb.getInt(8);
+            // Pixel formats: 1 RGBA_8888, 2 RGBX_8888, 5 BGRA_8888 (4 bytes), 4 RGB_565 (2 bytes).
+            int bpp = fmt == 4 ? 2 : (fmt == 1 || fmt == 2 || fmt == 5) ? 4 : 0;
+            if (w <= 0 || h <= 0 || bpp == 0) return -1;
+            int head = raw.length - w * h * bpp;
+            if (head < 12 || head > 64) return -1;
             int dark = 0, all = 0;
             for (int y = (int) (h * 0.15); y < (int) (h * 0.55); y += 8) {
                 for (int x = 0; x < w; x += 8) {
-                    int i = head + (y * w + x) * 4;
-                    int r = raw[i] & 255, g = raw[i + 1] & 255, bl = raw[i + 2] & 255;
+                    int i = head + (y * w + x) * bpp, r, g, bl;
+                    if (bpp == 2) { int v = (raw[i] & 255) | (raw[i + 1] & 255) << 8; r = (v >> 11 & 31) << 3; g = (v >> 5 & 63) << 2; bl = (v & 31) << 3; }
+                    else { r = raw[i] & 255; g = raw[i + 1] & 255; bl = raw[i + 2] & 255; }
                     all++;
                     if (r < 20 && g < 20 && bl < 20) dark++;
                 }
@@ -260,12 +279,11 @@ public class RealPhoneTest {
         return m == null ? -1 : Math.round(Integer.parseInt(m) / 1024f);
     }
 
-    // How many times Android has said the app stopped answering ("isn't responding").
-    private int anrs() {
-        Matcher m = Pattern.compile("ANR in " + Pattern.quote(APP)).matcher(sh("logcat -d -s ActivityManager:E"));
-        int n = 0;
-        while (m.find()) n++;
-        return n;
+    // Whether Android said the app stopped answering ("isn't responding") since this sport started: the log lines from
+    // that time on (a count over the whole log could miss one once older lines scroll out).
+    private boolean anrSince(String since) {
+        String log = !since.matches("\\d+") ? sh("logcat -d -s ActivityManager:E") : sh("logcat -d -T " + since + ".000 -s ActivityManager:E");
+        return log.contains("ANR in " + APP);
     }
 
     private static String firstMatch(String s, String re) {
