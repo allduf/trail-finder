@@ -1,0 +1,1 @@
+Phone app 3D map: the 2D map hidden behind it now loads its map pictures only once 3D has been still for 2 seconds, so it uses less data. ||| Carte 3D de l'app mobile : la carte 2D cachée derrière ne charge plus ses images qu'une fois la 3D immobile depuis 2 secondes, pour utiliser moins de données.
