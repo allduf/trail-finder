@@ -29,6 +29,7 @@ public class MainActivity extends BridgeActivity {
 
     @Override
     public void onCreate(Bundle savedInstanceState) {
+        registerPlugin(TFFilesPlugin.class);
         super.onCreate(savedInstanceState);
         // Until the page has drawn, the web view shows tfLaunch: cream, or dark green in dark mode (values-night), not
         // the config's cream every time (alex 2026-11-29: no bright flash at night). TrailMap's under mode keeps it.

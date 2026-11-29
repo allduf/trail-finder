@@ -46,6 +46,40 @@ class TFBridgeViewController: CAPBridgeViewController {
         webView?.backgroundColor = bg
         webView?.scrollView.backgroundColor = bg
         TFWebView.hideKeyboardBar()
+        bridge?.registerPluginInstance(TFFilesPlugin())
+    }
+}
+
+// Files the page saves (a GPX, a CSV, a calendar file, a picture) do nothing in a web view: native.js sends them here
+// instead, as { name, mime, data (base64) }. The file is written to the app's temporary folder and the iPhone's share
+// sheet opens with it (Save to Files, AirDrop, Mail, another app).
+@objc(TFFilesPlugin)
+public class TFFilesPlugin: CAPPlugin, CAPBridgedPlugin {
+    public let identifier = "TFFilesPlugin"
+    public let jsName = "TFFiles"
+    public let pluginMethods: [CAPPluginMethod] = [CAPPluginMethod(name: "save", returnType: CAPPluginReturnPromise)]
+
+    @objc func save(_ call: CAPPluginCall) {
+        guard let b64 = call.getString("data"), let data = Data(base64Encoded: b64) else { call.reject("No file"); return }
+        var name = (call.getString("name") ?? "").components(separatedBy: CharacterSet(charactersIn: "/\\:")).joined(separator: "-")
+        name = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        if name.isEmpty || name.hasPrefix(".") { name = "trail-finder" + name }
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent("files", isDirectory: true)
+        let url = dir.appendingPathComponent(name)
+        do {
+            try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+            try data.write(to: url, options: .atomic)
+        } catch { call.reject("Couldn't save the file"); return }
+        DispatchQueue.main.async {
+            guard let vc = self.bridge?.viewController else { call.reject("No screen"); return }
+            let sheet = UIActivityViewController(activityItems: [url], applicationActivities: nil)
+            if let pop = sheet.popoverPresentationController {
+                pop.sourceView = vc.view
+                pop.sourceRect = CGRect(x: vc.view.bounds.midX, y: vc.view.bounds.maxY - 80, width: 1, height: 1)
+            }
+            vc.present(sheet, animated: true)
+            call.resolve()
+        }
     }
 }
 
