@@ -1368,9 +1368,10 @@ body.sport-alt #rideMapBtn { display: none !important; }
     border: 1px solid var(--accent, #2f7d4f); background: color-mix(in srgb, var(--accent, #2f7d4f) 12%, transparent); color: inherit; text-align: left; font: inherit; }
   body #layersMenu .lm-offline .ic { font-size: 1.3rem; line-height: 1; }
   /* Layers holds only what is drawn on the map (layout plan, alex 2026-11-29): saving offline sits last, under the layers
-     just picked; Tilt for 3D is a setting in You; Plan a route and Bike trips live in MTB's Ride page. */
+     just picked; Tilt for 3D is a setting in You (only its button hides: Radar,
+     Clouds and Smoke share its list); Plan a route and Bike trips live in MTB's Ride page. */
   body #layersMenu .lm-offline { order: 99; margin: 10px 0 0; }
-  body #layersMenu .lm-tilt, body #layersMenu #planBtn, body #layersMenu #bkTripBtn, body #layersMenu .lm-tools-head { display: none; }
+  body #layersMenu #tilt3dBtn, body #layersMenu #planBtn, body #layersMenu #bkTripBtn, body #layersMenu .lm-tools-head { display: none; }
   body #layersMenu .lm-offline b { display: block; font-size: .95rem; }
   body #layersMenu .lm-offline small { display: block; font-size: .78rem; opacity: .75; }
 }
@@ -1405,7 +1406,7 @@ body.sport-alt #rideMapBtn { display: none !important; }
   /* My location, the most tapped map button (51 testers, 2026-11-29), sits on the right just above the sheet, under the
      thumb, as a round button (layout plan "Where every feature goes", alex 2026-11-29). It rides up and down with the
      sheet like the Key, and hides while Layers is open. */
-  body .map-tools #locate { position: fixed; top: auto; right: 12px; bottom: calc(var(--sheet-vis) + 44px); margin: 0; width: 52px; min-width: 52px; border-radius: 50%;
+  body .map-tools #locate { position: fixed; top: auto; right: 12px; bottom: max(calc(var(--sheet-vis) + 44px), var(--locate-clear, 0px)); margin: 0; width: 52px; min-width: 52px; border-radius: 50%;
     box-shadow: 0 2px 8px rgba(0, 0, 0, .22); transition: bottom .28s cubic-bezier(.2, .8, .2, 1); }
   body .map-tools #locate::before { content: "◎"; font-size: 1.5rem; line-height: 1; }
   body .map-tools #locate::after { content: none !important; }   /* also over the French "Moi" (i18n engine.js) */
@@ -1492,7 +1493,7 @@ body.sport-alt #rideMapBtn { display: none !important; }
       <button id="satBtn" type="button" aria-pressed="false" title="Aerial and satellite photos, as sharp as they come for each area">🛰 Satellite</button>
       <div class="map-note" id="mapNote" hidden></div>
     </div>
-    <div class="first-tip" id="firstTip" role="note" hidden><strong>New here?</strong> <span class="tip-wide">Search a trail by name, or pick an area and how new.</span><span class="tip-phone">Tap <b>Find</b> below, or the search box, to find trails, new or old.</span> Tap any trail on the map for its details, weather and loam. <button type="button" class="linkish" id="firstTipOk">Got it</button></div>
+    <div class="first-tip" id="firstTip" role="note" hidden><strong>New here?</strong> <span class="tip-wide">Search a trail by name, or pick an area and how new.</span><span class="tip-phone">Tap <b>Trails</b> below, or the search box, to find trails, new or old.</span> Tap any trail on the map for its details, weather and loam. <button type="button" class="linkish" id="firstTipOk">Got it</button></div>
   </div>
   <aside class="panel" id="panel">
     <div class="sheet-nav" id="navBar" hidden><button type="button" class="nav-back" id="navBack" hidden>← <span>Back</span></button><h2 id="navTitle"></h2><button type="button" class="nav-bell" id="navBell" hidden aria-label="Notifications">🔔</button></div>
@@ -6139,6 +6140,33 @@ out body;`;
     };
     new MutationObserver(sync).observe(slot, { childList: true, subtree: true, characterData: true });
     sync();
+  })();
+  // My location rides above the 3D map's photo switch (Skiing's Winter) and the note over it, which sit on the right
+  // just above the sheet too (test of 2026-11-29: the round button covered them). --locate-clear is how far up from the
+  // bottom of the screen they reach; 0 on the flat map. Read only when the sheet moves or 3D turns on or off.
+  (() => {
+    const app = document.querySelector(".app");
+    if (!app) return;
+    let raf = 0, later = 0, last = "", watched = null;
+    const measure = () => {
+      raf = 0;
+      const br = phoneMQ.matches ? document.querySelector(".mapwrap.is3d #map3d .maplibregl-ctrl-bottom-right") : null;
+      let top = Infinity;
+      if (br && br !== watched && window.ResizeObserver) { watched = br; new ResizeObserver(fit2).observe(br); }   // a button added or taken away
+      if (br) for (const el of br.children) {
+        const r = el.getBoundingClientRect();
+        // the photo switch has a one-line note above it (map3d.js noWinter) that comes and goes as the map moves
+        if (r.width && r.height && r.right > innerWidth - 80) top = Math.min(top, r.top - (el.classList.contains("g3-styles") ? 28 : 0));
+      }
+      const v = top < innerHeight ? Math.round(innerHeight - top + 8) + "px" : "0px";
+      if (v !== last) { last = v; app.style.setProperty("--locate-clear", v); }
+    };
+    const fit = () => { if (!raf) raf = requestAnimationFrame(measure); clearTimeout(later); later = setTimeout(fit2, 350); };   // again once the sheet's slide (.28 s) is over
+    const fit2 = () => { if (!raf) raf = requestAnimationFrame(measure); };
+    new MutationObserver(fit).observe(app, { attributes: true, attributeFilter: ["style", "class"] });
+    window.addEventListener("tf:3d", () => setTimeout(fit, 600));
+    document.addEventListener("transitionend", (e) => { if (e.target.classList && e.target.classList.contains("maplibregl-ctrl-bottom-right")) fit2(); });   // the 3D buttons' own slide
+    window.addEventListener("resize", fit);
   })();
   function hubHtml(page) {
     const mtb = !isAlt();

@@ -591,7 +591,7 @@ const AI_SIDE = 1024;       // the copy sent to the AI and saved with a confirme
     const key = [$("pfCaption").value.trim(), $("pfArea").value].join("|");
     if (ai && aiKey === key) return ai;      // once per picture and description: the free AI allows only so many a day
     // Google's AI only after a yes (welcome.js tfAiConsent: Apple 5.1.2(i), Gemini is 18 or older).
-    if (window.tfAiConsent && !(await window.tfAiConsent.ask("photo"))) { aiWhy = "Google's AI is off (your choice): turn it on in More, Google's AI."; return null; }
+    if (window.tfAiConsent && !(await window.tfAiConsent.ask("photo"))) { aiWhy = "Google's AI is off (your choice): turn it on in You, Google's AI (☰ Menu on a computer)."; return null; }
     if (my !== job) return null;
     if (!quiet) say(`The AI is looking at the picture (mountains, rock, lakes, words)… up to ${AI_WAIT / 1000} s`, 0.9);
     aiBusy = true;
