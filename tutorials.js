@@ -15,6 +15,8 @@
   // empty, nothing shows: no More › Tutorials, no button in How it works, no Watch how in a feature.
   // cabin-trip: alex 2026-11-11 ("you can add that in the tutorial video for skiing mode").
   const LIST = [
+    // new-trails: alex 2026-11-28 ("i like it", "put it in the app"). Filmed in the iPhone app in Squamish, real loam that day.
+    { id: "new-trails", sport: "mtb", title: "New trails near you", sub: "Near me, a trail card with its grade, length and loam, what the Loam index means, and marking a trail Ridden, in Squamish", src: "videos/new-trails.mp4", poster: "videos/new-trails.jpg", secs: 78 },
     // loam-index: alex 2026-11-29 picked the short cut (option B). Filmed in the iPhone app at Squamish with that day's real readings.
     { id: "loam-index", sport: "mtb", title: "The Loam moisture index", sub: "What the map colours mean, a trail's reading and next days, where it comes from, and trails likely in prime loam (an estimate)", src: "videos/loam-index.mp4", poster: "videos/loam-index.jpg", secs: 42 },
     // avalanche-map: alex 2026-11-27 ("perfect add it to the app"). Filmed in the iPhone app with an example forecast.
