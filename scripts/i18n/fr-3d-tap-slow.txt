@@ -1,0 +1,1 @@
+Phone apps: 3D tapped on a slow connection opens again instead of saying it didn't open. ||| Applis mobiles : la 3D touchée avec une connexion lente s'ouvre de nouveau au lieu d'indiquer qu'elle ne s'est pas ouverte.
