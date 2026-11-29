@@ -27,4 +27,4 @@ Glide ||| Plaque de glissement
 On this slope ||| Sur cette pente
 Gentle ground here, but on the slopes around it ||| Terrain peu incliné ici, mais sur les pentes autour
 N at top ||| N en haut
-Avalanche forecast in French: danger ratings, elevation bands, problem names and the forecast's own text now use Avalanche Canada's French wording. ||| Prévision d'avalanche en français : les indices de danger, les bandes d'altitude, les noms des problèmes et le texte de la prévision reprennent maintenant les termes français d'Avalanche Canada.
+Avalanche forecast in French: danger ratings, elevation bands and problem names now use Avalanche Canada's French words, and the forecast's own text shows in their French when it loads live. ||| Prévision d'avalanche en français : les indices de danger, les bandes d'altitude et les noms des problèmes reprennent maintenant les termes français d'Avalanche Canada, et le texte de la prévision s'affiche dans leur français quand elle se charge en direct.

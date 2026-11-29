@@ -203,12 +203,12 @@
     [/^(Alpine|Treeline|Below treeline|All bands)(?: and (treeline|below treeline))?, in your regions$/, function (m, a, b) {
       return { Alpine: "Alpin", Treeline: "Limite forestière", "Below treeline": "Sous la limite forestière", "All bands": "Toutes les bandes d'altitude" }[a] + (b ? " et " + AVB[b] : "") + ", dans vos régions"; }],
     // A problem's likelihood, size, aspects and bands in Avalanche Canada's own French (avalanche.ca/fr, 2026-11-29).
-    [/^Likelihood: ([A-Za-z ]+)$/, function (m, l) { var w = l.toLowerCase().split(" to ").map(function (x) { return AVP[x] || x; }).join(" à "); return "Probabilité : " + w.charAt(0).toUpperCase() + w.slice(1); }],
+    [/^Likelihood: ([A-Za-z \-–]+)$/, function (m, l) { var w = l.toLowerCase().split(/ to | ?[-–] ?/).map(function (x) { return AVP[x.trim()] || x; }).join(" à "); return "Probabilité : " + w.charAt(0).toUpperCase() + w.slice(1); }],
     [/^([Ss])ize ([\d.]+(?:-[\d.]+)?)$/, function (m, s, z) { return (s === "S" ? "T" : "t") + "aille " + z.replace(/\.0\b/g, "").replace(/\./g, ","); }],
-    [/^(?:N|NE|E|SE|S|SW|W|NW)(?: (?:N|NE|E|SE|S|SW|W|NW))*$/, function (m) { return m.replace(/W/g, "O"); }],
+    [/^(Low|Moderate|Considerable|High|Extreme|Faible|Modéré|Considérable|Élevé|Extrême), (alpine|treeline|below treeline)$/, function (m, r, b) { return (AVR[r] || r) + ", " + AVB[b]; }],
     [/^(?:Alpine|Treeline|Below treeline)(?:, (?:Alpine|Treeline|Below treeline))+$/, function (m) { return m.split(", ").map(function (b) { return AVBC[b]; }).join(", "); }],
     [/^(north|northeast|east|southeast|south|southwest|west|northwest)-facing (in the alpine|in the treeline|below treeline)$/, function (m, a, b) { return "orientée " + AVA[a] + " " + AVIN[b]; }],
-    [/^On other aspects \(([NSEW ]+)\), not this (north|northeast|east|southeast|south|southwest|west|northwest)-facing slope$/, function (m, l, a) { return "Sur d'autres orientations (" + l.replace(/W/g, "O") + "), pas sur cette pente orientée " + AVA[a]; }],
+    [/^On other aspects \(([NSEWO ]+)\), not this (north|northeast|east|southeast|south|southwest|west|northwest)-facing slope$/, function (m, l, a) { return "Sur d'autres orientations (" + l.replace(/W/g, "O") + "), pas sur cette pente orientée " + AVA[a]; }],
     [/^📂 Or open a saved tour \((\d+)\)$/, "📂 Ou ouvrir une sortie enregistrée ($1)"],
     [/^Delete "(.+)"\?$/, "Supprimer « $1 »?"],
     [/^Leg (\d+) of (\d+) · (.+)$/, function (m, a, b, t) { return "Tronçon " + a + " sur " + b + " · " + tt(t); }],   // ski-route.js, a tour with stops
