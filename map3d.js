@@ -122,7 +122,7 @@
 /* Phones: above the sheet like the flat map's buttons; the zoom/compass box was half under it (alex's recording 2026-11-05). */
 /* Never higher than 330 px under the top of the map, so with the sheet up half way they don't climb into the top buttons.
    (A fixed 200 px cap hid Skiing's Winter switch under its taller peek, with Today's avalanche rating: test 2026-11-29.) */
-@media (max-width: 760px) { #map3d .maplibregl-ctrl-bottom-right { bottom: min(var(--sheet-vis, 0px), calc(100% - 330px)); transition: bottom .28s cubic-bezier(.2, .8, .2, 1); } }`;
+@media (max-width: 760px) { #map3d .maplibregl-ctrl-bottom-right { bottom: min(var(--sheet-vis, 0px), max(0px, calc(100% - 330px))); transition: bottom .28s cubic-bezier(.2, .8, .2, 1); } }`;
   document.head.append(css);
 
   function loadLib() {
@@ -3368,8 +3368,10 @@
     // opens them when the first credits come in (its compact mode), so they fold right then, once.
     if (PHONE) {
       const at = box.querySelector(".maplibregl-ctrl-attrib"), fold = () => { if (at) { at.classList.remove("maplibregl-compact-show"); at.removeAttribute("open"); } };
-      if (at) { const mo = new MutationObserver(() => { if (at.classList.contains("maplibregl-compact")) { mo.disconnect(); fold(); } }); mo.observe(at, { attributes: true, attributeFilter: ["class"] }); }
-      gl.once("load", fold);
+      let mo = null;
+      if (at && at.classList.contains("maplibregl-compact")) fold();
+      else if (at) { mo = new MutationObserver(() => { if (at.classList.contains("maplibregl-compact")) { mo.disconnect(); fold(); } }); mo.observe(at, { attributes: true, attributeFilter: ["class"] }); }
+      gl.once("load", () => { if (mo) mo.disconnect(); fold(); });
     }
     gl.once("load", () => { try { baseIds = new Set(gl.getLayersOrder()); } catch {} });
     // Until the ground first draws the 3D map is only sky (several seconds on a phone with weak signal), which
