@@ -272,6 +272,12 @@ label.toggle.off { background: transparent; border: 1px dashed var(--line); box-
   }
   .tabbar svg { width: 24px; height: 24px; padding: 3px 14px; border-radius: 999px; transition: background .15s; }
   .tabbar > [aria-current="true"] { color: var(--fg); }
+  /* unread alerts on the You tab (the bell's count, layout plan 2026-11-29) */
+  .tabbar > * { position: relative; }
+  .tabbar .tab-n { position: absolute; top: 2px; left: calc(50% + 8px); min-width: 18px; height: 18px; padding: 0 5px; box-sizing: border-box;
+    border-radius: 9px; background: #e5484d; color: #fff; font-size: .68rem; font-weight: 700; line-height: 18px; text-align: center; }
+  .tabbar .tab-n[hidden] { display: none; }
+  .hub-card .hub-n { display: inline-block; vertical-align: 1px; margin-left: 6px; min-width: 18px; height: 18px; padding: 0 5px; box-sizing: border-box; border-radius: 9px; background: #e5484d; color: #fff; font-size: .68rem; font-weight: 700; line-height: 18px; text-align: center; }
   .tabbar > [aria-current="true"] svg { background: color-mix(in srgb, var(--cta) 70%, transparent); color: var(--cta-fg, #10230f); }
   body.sport-alt .tabbar .mtb-only, body:not(.sport-ski) .tabbar .ski-only, body:not(.sport-hunt) .tabbar .hunt-only, body:not(.sport-fish) .tabbar .fish-only, body:not(.sport-moto) .tabbar .moto-only, body:not(.sport-hike) .tabbar .hike-only { display: none; }
   .app.fullmap .tabbar { display: none; }
@@ -373,6 +379,8 @@ body.sport-alt .first-tip { display: none; }
   .brand .sport-pick { order: 1; flex: none; width: auto; max-width: 128px; min-height: 38px; padding-top: 4px; padding-bottom: 4px; }
   .brand [data-notify-slot] { order: 2; }
   .brand .notify-btn { min-width: 40px; min-height: 40px; justify-content: center; }
+  /* the bell's count shows on the You tab (layout plan 2026-11-29): no bell next to the search on the map */
+  .brand [data-notify-slot] { display: none; }
   /* the main button sticks to the bottom of the sheet while the search form is in view */
   .panel:not(.sheet-peek) #findBtn { position: sticky; bottom: 0; z-index: 2; box-shadow: 0 -10px 18px 4px var(--panel), 0 4px 14px rgba(20, 33, 26, .22); }
   /* trail details: Back and Save stay at the top while you scroll */
@@ -407,6 +415,12 @@ body.sport-alt .first-tip { display: none; }
   /* map credit: one short line; tap it to read all of it */
   .leaflet-container .leaflet-control-attribution { font-size: 10px; line-height: 1.5; padding: 1px 6px; max-width: calc(100vw - 16px); box-sizing: border-box; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; cursor: pointer; }
   .leaflet-container .leaflet-control-attribution.open { white-space: normal; }
+  /* The map credits fold into a small round "i" until tapped (layout plan 2026-11-29: 10 of 51 testers opened a credit
+     link by mistake next to the Key). A tap shows the full line with its links; another tap folds it again. */
+  .leaflet-container .leaflet-control-attribution:not(.open) { width: 26px; height: 26px; max-width: 26px; padding: 0; margin: 0 10px 8px 0; border-radius: 50%;
+    font-size: 0; overflow: hidden; display: flex; align-items: center; justify-content: center; box-shadow: 0 1px 4px rgba(0, 0, 0, .18); }
+  .leaflet-container .leaflet-control-attribution:not(.open)::before { content: "i"; font: italic 700 14px/1 Georgia, serif; color: var(--fg); }
+  .leaflet-container .leaflet-control-attribution:not(.open) a { pointer-events: none; }
   /* Offline maps opens under the chip row, full width, above the sheet */
   .offline-card { z-index: 1120; left: 12px; right: 12px; width: auto; top: calc(env(safe-area-inset-top, 0px) + 60px); max-height: calc(100% - var(--sheet-vis, 190px) - 76px); }
   .offline-card h2 button { min-width: 40px; min-height: 40px; margin: -8px -8px -8px 0; }
