@@ -38,10 +38,20 @@ public class TrailMapPlugin: CAPPlugin, CAPBridgedPlugin {
         CAPPluginMethod(name: "layer", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "offline", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "close", returnType: CAPPluginReturnPromise),
-        CAPPluginMethod(name: "features", returnType: CAPPluginReturnPromise)
+        CAPPluginMethod(name: "features", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "network", returnType: CAPPluginReturnPromise)
     ]
 
     private var screen: TrailMapScreen?
+
+    // network(): { online, wifi } (NetworkKind.swift), for the home area that saves itself on Wi-Fi (offline.js).
+    @objc func network(_ call: CAPPluginCall) {
+        call.resolve(NetworkKind.now())
+    }
+
+    override public func load() {
+        NetworkKind.start()   // the first answer is ready by the time the page asks
+    }
 
     @objc func open(_ call: CAPPluginCall) {
         let center = CLLocationCoordinate2D(latitude: call.getDouble("lat") ?? 50.1, longitude: call.getDouble("lon") ?? -122.95)
