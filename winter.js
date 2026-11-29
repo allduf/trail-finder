@@ -4785,7 +4785,9 @@ body:not(.sport-ski) details.legend.sk-key { display: none !important; }
   $("avCard").addEventListener("toggle", (e) => { if (e.target.classList && e.target.classList.contains("av-wxd")) wxOpen = e.target.open; }, true);
   function renderForecast() {
     const card = $("avCard");
-    card.hidden = !(sport === "ski" && (avyOn || shown.has("tour")) && $("skDetail").hidden);   // a route's details have their own
+    // Shown in Skiing whatever the layers (alex 2026-11-29, Avalanche off in Layers: "We should see the avalanche
+    // forcast"): Layers only colours the slopes (the card's Shade slopes). A route's details have their own.
+    card.hidden = !(sport === "ski" && $("skDetail").hidden);
     if (card.hidden) return;
     const was = dayDate;
     if (syncDay() !== was) { refreshAvy(); return; }   // another day to show: the map too (refreshAvy draws this card)
