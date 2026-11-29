@@ -178,7 +178,7 @@ dialog.welc .welc-later { display: block; width: 100%; margin-top: 6px; font: in
       const bell = window.tfLine ? window.tfLine("🔔", 44) : "";
       dlg.innerHTML = `${top}<div class="welc-pin" aria-hidden="true">${bell && bell !== "🔔" ? bell : ""}</div><h2>Hear when it matters</h2><p class="welc-lead"></p>
         <button type="button" class="welc-go" data-push>Turn on notifications</button><button type="button" class="welc-later" data-done>Not now</button>
-        <p class="welc-note">Checked a few times a day. Notifications can be late or missed, so check the source before you go. ${matchMedia("(max-width: 760px)").matches ? "Change it any time in You, Alerts and sharing." : "Change it any time with the bell."}</p>`;
+        <p class="welc-note">Checked a few times a day. Notifications can be late or missed, so check the source before you go. ${matchMedia("(max-width: 760px)").matches ? "Change it any time in You, Alerts." : "Change it any time with the bell."}</p>`;
       dlg.querySelector(".welc-lead").textContent = window.tfPushAsk.why(sport);
     }
     dlg.scrollTop = 0;

@@ -6187,8 +6187,8 @@ out body;`;
       ${mtb ? card("routes", "📂", "Ride a saved route", "Routes you planned and saved") : ""}
       ${mtb ? card("biketrip", "🏕", "Bike trips", "Bikepacking or a base camp: camps, rides, loam each day") : ""}
       ${sportOf() === "moto" ? card("moto-plan", "✎", "Plan a moto route", "Most dirt, a mix, or curvy paved roads, for your bike") + card("moto-routes", "📂", "Ride a saved moto route", "Routes you planned and saved") : ""}
-      ${card("offline", "⤓", "Offline maps", w.offline)}
-      ${window.tfLive ? card("live", "📡", "Share my live location", window.tfLive.sharing() ? "On now: tap to send the link or stop" : "Friends and family see where you are") : ""}`;   // My rides and Add a trail live in Saved
+      ${window.tfLive ? card("live", "📡", "Share my live location", window.tfLive.sharing() ? "On now: tap to send the link or stop" : "Friends and family see where you are") : ""}`;   // My rides and Add a trail live in Saved; Offline maps in Saved
+    // (and at the bottom of Layers), Live location here only (one home each, test of 2026-11-29)
     // Saved in each sport is that sport's own (alex, 2026-10-26: "every mode should have its own feature"): no bike
     // folders or routes in Skiing, Hunting or Fishing, but their log and the points saved in them (ski-points.js #spBox).
     // Season goals and recap (season.js) at the top of every sport's Saved, in that sport's own words.
@@ -6218,9 +6218,8 @@ out body;`;
       return `<div class="hub-sec">Account</div>
       ${acct ? card("account", "👤", signedIn ? "Account" : "Sign in", signedIn ? "Your saves follow you to every device" : "Keep your saves on every device") : ""}
       ${window.tfFriends && window.tfFriends.admin() ? card("friends", "🤝", "Friends", "Who sees unofficial trails") : ""}
-      <div class="hub-sec">Alerts and sharing</div>
+      <div class="hub-sec">Alerts</div>
       ${document.querySelector(".brand .notify-btn") ? card("alerts", "🔔", w.alerts[0] + (nUnread ? `<span class="hub-n" aria-label="${nUnread} new">${nUnread > 99 ? "99+" : nUnread}</span>` : ""), w.alerts[1]) : ""}
-      ${window.tfLive ? card("live", "📡", "Live location", window.tfLive.sharing() ? "On now: tap to send the link or stop" : "Share where you are, or see friends who share") : ""}
       <div class="hub-sec">Settings</div>
       <div class="hub-seg" role="group" aria-label="Language" translate="no">${[["en", "English"], ["fr", "Français"]].map(([l, n]) => `<button type="button" data-lang="${l}" aria-pressed="${(window.tfLang ? window.tfLang.lang : "en") === l}">${n}</button>`).join("")}</div>
       ${card("full", "⤢", "Full map", "Hide everything but the map")}
