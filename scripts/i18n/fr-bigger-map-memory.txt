@@ -1,0 +1,1 @@
+Phone apps: the map now keeps more of the places you've seen, so it can show faster when the signal is weak. ||| Applis mobiles : la carte garde maintenant plus d'endroits déjà vus, pour s'afficher plus vite quand le signal est faible.

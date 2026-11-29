@@ -513,6 +513,7 @@
 
   let openSeq = 0, want3d = false;
   TrailMap.addListener("closed", () => { if (!want3d) return; want3d = false; setTimeout(() => { if (!open && nativeOn() && !map.getContainer().classList.contains("is3d") && drawsAll() && !webOnly()) native3d(); }, 0); });
+  let drawTimed = false;   // the native map's drawing time was sent this visit (usage.js Speed)
   function openNative(threeD, flat = false) {
     const close = document.getElementById("lmClose");
     if (close && !flat) close.click();
@@ -562,6 +563,9 @@
         }
         if (und && open && r && r.under) {
           enterUnder();
+          // How long the phone's own map took to draw the spot, once a visit (usage page's Speed card, alex 2026-11-29:
+          // weak signal plan, to see whether a bigger saved map helps). Builds from 2026-11-28 say drawn: true.
+          if (r.drawn === true && !drawTimed && window.tfUse) { drawTimed = true; window.tfUse("speed", "native", Date.now() - askedAt); }
           pageMoved();   // the page's map moved while the native one loaded
           shown = true; rest();
           if (flat) { flatFails = 0; if (tipOnOpen) tip(true); syncSoon(); }   // a sport or style picked while it opened
