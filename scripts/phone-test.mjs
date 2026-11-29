@@ -753,6 +753,35 @@ async function appBuild(kind, desk = false) {
         await ev((c) => window.__tm.fire("moved", { ...c, pitch: 0 }), c); await wait(200);
         if (/2D/.test(await b3Text())) throw new Error("flat again, the button still reads 2D map");
       });
+      // alex 2026-11-29 (iPhone build 244, "the following option is always on"): My location turned on on the page's flat
+      // map kept following once the native map opened under the page. Finger moves there never reach the flat map, so each
+      // move or location fix threw the native map back to the rider, and the round My location button stayed lit. Under
+      // the page, the native map follows the rider itself (its own My location), and the page's following stops.
+      await check("My location: the page stops following under the native map, which follows by itself", async () => {
+        await ev(() => { const s = document.getElementById("basemap"); s.value = "topo"; s.dispatchEvent(new Event("change")); });
+        await until(() => !document.documentElement.classList.contains("tf-under"), null, 5000).catch(() => {});
+        if (await isUnder()) throw new Error("Topo picked: the native map seen from above stayed");
+        await page.locator("#locate").first().click({ timeout: 8000 });
+        await until(() => document.getElementById("locate").getAttribute("aria-pressed") === "true", null, 8000).catch(() => {});
+        if ((await ev(() => document.getElementById("locate").getAttribute("aria-pressed"))) !== "true") throw new Error("My location didn't follow on the flat map");
+        await ev(() => { const s = document.getElementById("basemap"); s.value = "winter"; s.dispatchEvent(new Event("change")); });
+        await until(() => document.documentElement.classList.contains("tf-under") && window.__tm.opens[window.__tm.opens.length - 1].flat, null, 5000).catch(() => {});
+        if (!(await isUnder())) throw new Error("Winter again: the one map didn't come back");
+        if (await ev(() => document.getElementById("locate").classList.contains("on"))) throw new Error("My location stayed lit over the native map");
+        const cams = () => ev(() => (window.__tm.layers || []).filter((x) => x.key === "under" && /"cam"/.test(x.data)).length);
+        const c0 = await cams();
+        // A finger moving and zooming the native map far from the rider: the page must not send it back.
+        await ev(() => window.__tm.fire("moved", { lat: 50.3, lon: -122.6, zoom: 10, bearing: 0, pitch: 0 }));
+        await wait(600);
+        await ev(() => window.__tm.fire("moved", { lat: 50.31, lon: -122.62, zoom: 11, bearing: 0, pitch: 0 }));
+        await wait(1500);
+        if ((await cams()) !== c0) throw new Error("the page threw the native map back to the rider after a move there");
+        const me0 = await ev(() => (window.__tm.layers || []).filter((x) => x.key === "under" && /"me"/.test(x.data)).length);
+        await page.locator("#locate").first().click({ timeout: 8000 });
+        await wait(300);
+        if ((await ev(() => (window.__tm.layers || []).filter((x) => x.key === "under" && /"me"/.test(x.data)).length)) !== me0 + 1) throw new Error("My location didn't ask the native map to follow");
+        if (await ev(() => document.getElementById("locate").classList.contains("on"))) throw new Error("My location lit up again over the native map, where moves don't reach the page");
+      });
       await check("another style: the page's own flat map, its 3D native under the page", async () => {
         await ev(() => { const s = document.getElementById("basemap"); s.value = "topo"; s.dispatchEvent(new Event("change")); });
         await until(() => !document.documentElement.classList.contains("tf-under"), null, 5000).catch(() => {});

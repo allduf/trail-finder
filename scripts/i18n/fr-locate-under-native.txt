@@ -1,0 +1,1 @@
+In the iPhone and Android apps, My location no longer stays on over the map: moving the map stops following you, and a tap on My location follows you again. ||| Dans les applications iPhone et Android, Ma position ne reste plus allumée sur la carte : déplacer la carte arrête de vous suivre, et un toucher sur Ma position vous suit de nouveau.
