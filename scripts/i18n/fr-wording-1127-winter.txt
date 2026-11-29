@@ -10,7 +10,7 @@ Looking for a less exposed way in from a paved road… ||| Recherche d'un chemin
 No paved road or parking within 9 km of this spot that the map knows of. Use ✎ Plan a tour and tap where you start. ||| Aucune route asphaltée ni stationnement connu de la carte à moins de 9 km de cet endroit. Utilisez ✎ Planifier une sortie et touchez où vous partez.
 Tap where you start and where you want to go: the way between them keeps off steep slopes and today's avalanche problem aspects where it can. ||| Touchez où vous partez et où vous voulez aller : le chemin entre les deux évite les pentes raides et les orientations des problèmes d'avalanche du jour quand c'est possible.
 Keeps off 30°+ slopes where it can, however much longer that makes it. ||| Évite les pentes de 30°+ quand c'est possible, même si c'est beaucoup plus long.
-Band heights are an estimate. ||| Les hauteurs des étages d'altitude sont une estimation.
+Band heights are an estimate. ||| Les hauteurs des bandes d'altitude sont une estimation.
 Couldn't load the weather. Check your connection and try again. ||| Impossible de charger la météo. Vérifiez votre connexion et réessayez.
 Couldn't load the heights. Check your connection and try again. ||| Impossible de charger les altitudes. Vérifiez votre connexion et réessayez.
 Couldn't load the weather here. Check your connection and try again. ||| Impossible de charger la météo ici. Vérifiez votre connexion et réessayez.

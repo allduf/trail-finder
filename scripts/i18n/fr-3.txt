@@ -54,8 +54,8 @@ My tours ||| Mes sorties de ski
 Avalanche ||| Avalanche
 Touring ||| Randonnée
 Cabin trip ||| Séjour en refuge
-No danger ratings yet: it's early season ||| Pas encore de cotes de danger : c'est le début de saison
-No danger ratings yet: it's early season. ||| Pas encore de cotes de danger : c'est le début de saison.
+No danger ratings yet: it's early season ||| Pas encore d'indices de danger : c'est le début de saison
+No danger ratings yet: it's early season. ||| Pas encore d'indices de danger : c'est le début de saison.
 backcountry ||| hors-piste
 Nordic ||| Fond
 and snowshoe ||| et raquette
@@ -64,8 +64,8 @@ trails, clubs ||| sentiers, clubs
 runs, bowls ||| pistes, cuvettes
 Backcountry areas across Canada ||| Secteurs hors-piste partout au Canada
 Heli and cat skiing across Canada ||| Héliski et ski en chenillette partout au Canada
-Avalanche Canada early season bulletin (all of BC) ||| Bulletin de début de saison d'Avalanche Canada (toute la C.-B.)
-Read the bulletin ||| Lire le bulletin
+Avalanche Canada early season bulletin (all of BC) ||| Prévision de début de saison d'Avalanche Canada (toute la C.-B.)
+Read the bulletin ||| Lire la prévision
 Forecaster's notes ||| Notes du prévisionniste
 Reported by riders within 15 km, last 14 days ||| Signalées par des skieurs à moins de 15 km, 14 derniers jours
 None near here (few people post, so that doesn't mean no avalanches). ||| Aucune près d'ici (peu de gens publient, ça ne veut pas dire qu'il n'y a pas d'avalanches).
@@ -96,10 +96,10 @@ Toggle attribution ||| Afficher les crédits
 Trails that lead to the skiing, like the Elfin Lakes Trail ||| Sentiers qui mènent au ski, comme le sentier Elfin Lakes
 Where to leave the car for a ski tour. Village and ski resort lots aren't shown ||| Où laisser l'auto pour une sortie de ski. Les stationnements de village et de station ne sont pas montrés
 Colours the slopes by steepness: 27° and up, where avalanches start ||| Colore les pentes selon leur inclinaison : 27° et plus, là où les avalanches partent
-Colours the slopes of 25° and more by the way they face, to match the forecast's problem aspects ||| Colore les pentes de 25° et plus selon leur orientation, pour les comparer aux orientations à problème du bulletin
+Colours the slopes of 25° and more by the way they face, to match the forecast's problem aspects ||| Colore les pentes de 25° et plus selon leur orientation, pour les comparer aux orientations à problème de la prévision
 Where avalanches from steep slopes above can reach, and the gullies and creek beds where snow piles up deep ||| Où les avalanches des pentes raides au-dessus peuvent se rendre, et les ravins et lits de ruisseaux où la neige s'accumule
 Nearly flat ground (under 5°): where you'll have to skate, pole or skin out, and where a splitboard has to switch to walk mode ||| Terrain presque plat (moins de 5°) : où il faudra patiner, pousser ou remettre les peaux, et où une planche fractionnée doit passer en mode marche
-The three heights of the avalanche forecast: below treeline, treeline and alpine, at the heights used for that area ||| Les trois étages du bulletin d'avalanche : sous la limite des arbres, limite des arbres et alpin, aux altitudes utilisées pour ce secteur
+The three heights of the avalanche forecast: below treeline, treeline and alpine, at the heights used for that area ||| Les trois bandes d'altitude de la prévision d'avalanche : sous la limite forestière, limite forestière et alpin, aux altitudes utilisées pour ce secteur
 Snow stations (BC snow pillows, Environment Canada elsewhere): snow depth, new snow and temperature, every 2 hours ||| Stations de neige (coussins à neige de la C.-B., Environnement Canada ailleurs) : épaisseur, neige récente et température, aux 2 heures
 Snow that fell in the last 24 hours, in centimetres; where it rained instead, the rain in millimetres in greens (Open-Meteo weather model) ||| Neige tombée dans les 24 dernières heures, en centimètres; là où il a plu, la pluie en millimètres en verts (modèle météo Open-Meteo)
 Snow coming in the next 3 days, in centimetres; where rain comes instead, the rain in millimetres in greens (Open-Meteo weather model) ||| Neige prévue dans les 3 prochains jours, en centimètres; là où il pleuvra, la pluie en millimètres en verts (modèle météo Open-Meteo)
@@ -108,13 +108,13 @@ Every lift at the ski resorts, coloured by the resort's live lift status: green 
 Lines skied from the lifts through the backcountry gates (outside ski patrol): gate, way up, way back, avalanche terrain ||| Lignes skiées depuis les remontées par les barrières hors-piste (hors patrouille) : barrière, montée, retour, terrain avalancheux
 Heli-skiing and cat skiing operations across Canada, and their terrain in BC ||| Entreprises d'héliski et de ski en chenillette partout au Canada, et leur terrain en C.-B.
 Rogers Pass Winter Permit areas, open or closed today (Parks Canada), with parking, huts and official terrain classes ||| Secteurs à permis d'hiver du col Rogers, ouverts ou fermés aujourd'hui (Parcs Canada), avec stationnements, refuges et classes de terrain officielles
-Backcountry ski areas across Canada: access, huts, rules, avalanche forecast and terrain ratings ||| Secteurs de ski hors-piste partout au Canada : accès, refuges, règles, bulletin d'avalanche et cotes de terrain
+Backcountry ski areas across Canada: access, huts, rules, avalanche forecast and terrain ratings ||| Secteurs de ski hors-piste partout au Canada : accès, refuges, règles, prévision d'avalanche et classes de terrain
 Public OpenStreetMap GPS traces from December to April, roads and lifts left out ||| Traces GPS publiques d'OpenStreetMap de décembre à avril, sans les routes ni les remontées
 Your tours from My rides (import or record them there) ||| Vos sorties de Mes sorties (importez-les ou enregistrez-les là)
 Back to the flat map ||| Retour à la carte plate
 Your recorded and imported ski tours ||| Vos sorties de ski enregistrées et importées
 Plan a trip to a backcountry cabin: the way in, the forecast for each day, offline ||| Planifier un séjour dans un refuge : le chemin d'accès, la prévision de chaque jour, hors ligne
-Lowest avalanche risk first: the trip planner light, or the terrain class when there's no rating ||| Risque d'avalanche le plus bas d'abord : le feu du planificateur, ou la classe de terrain s'il n'y a pas de cote
+Lowest avalanche risk first: the trip planner light, or the terrain class when there's no rating ||| Risque d'avalanche le plus bas d'abord : le feu du planificateur, ou la classe de terrain s'il n'y a pas d'indice
 Avalanche terrain, estimated ||| Terrain avalancheux, estimé
 Record your track: the map follows you ||| Enregistrer votre trace : la carte vous suit
 Live webcam ||| Webcam en direct
@@ -127,17 +127,17 @@ Save an area for skiing with no signal ||| Enregistrer une zone pour skier sans 
 Ski tours you recorded or imported ||| Sorties de ski enregistrées ou importées
 Avalanche alerts and notifications ||| Alertes avalanche et notifications
 Avalanche danger in your regions and on tours you watch ||| Danger d'avalanche dans vos régions et sur les sorties que vous suivez
-Normal caution ||| Prudence normale
+Normal caution ||| Prudence
 Extra caution ||| Prudence accrue
 Not recommended ||| Non recommandé
-Below treeline ||| Sous la limite des arbres
-Treeline ||| Limite des arbres
+Below treeline ||| Sous la limite forestière
+Treeline ||| Limite forestière
 Alpine ||| Alpin
 Low ||| Faible
 Moderate ||| Modéré
-Considerable ||| Marqué
+Considerable ||| Considérable
 Extreme ||| Extrême
-No rating ||| Sans cote
+No rating ||| Aucun indice
 Avalanche weather at 1,900 m ||| Météo avalanche à 1 900 m
 # My rides (ride.html)
 Trail Finder ||| Trail Finder
@@ -248,13 +248,13 @@ Me ||| Moi
 Following you ||| On vous suit
 The map follows you as you move. Tap to stop following ||| La carte vous suit quand vous bougez. Touchez pour arrêter de suivre
 Click Find new trails to search this part of the map. ||| Appuyez sur Trouver de nouveaux sentiers pour chercher dans cette partie de la carte.
-No avalanche forecast covers this spot. Check avalanche.ca for the nearest one ||| Aucun bulletin d'avalanche ne couvre cet endroit. Consultez avalanche.ca pour le plus proche
-No avalanche forecast covers this spot. Check ||| Aucun bulletin d'avalanche ne couvre cet endroit. Consultez
+No avalanche forecast covers this spot. Check avalanche.ca for the nearest one ||| Aucune prévision d'avalanche ne couvre cet endroit. Consultez avalanche.ca pour le plus proche
+No avalanche forecast covers this spot. Check ||| Aucune prévision d'avalanche ne couvre cet endroit. Consultez
 for the nearest one. ||| pour le plus proche.
 Flat ground: no avalanche can start here. ||| Terrain plat : aucune avalanche ne peut partir d'ici.
 No steep slopes above that could slide onto this spot. ||| Aucune pente raide au-dessus qui pourrait glisser jusqu'ici.
 Gentle ground or open slopes with little avalanche terrain above or under the route. Terrain class is an estimate from the terrain map (ATES-style), not an official rating. ||| Terrain doux ou pentes ouvertes avec peu de terrain avalancheux au-dessus ou sous l'itinéraire. La classe de terrain est une estimation selon la carte du relief (style ATES), pas une cote officielle.
-No avalanche forecast here right now. Avalanche Canada's daily forecasts run from about late November to April. ||| Pas de bulletin d'avalanche ici en ce moment. Les bulletins quotidiens d'Avalanche Canada vont d'environ fin novembre à avril.
+No avalanche forecast here right now. Avalanche Canada's daily forecasts run from about late November to April. ||| Pas de prévision d'avalanche ici en ce moment. Les prévisions quotidiennes d'Avalanche Canada vont d'environ fin novembre à avril.
 Avalanche Canada map ||| Carte d'Avalanche Canada
 Loading snow and weather… ||| Chargement de la neige et de la météo…
 Avalanches reported by riders nearby ||| Avalanches signalées par des skieurs à proximité

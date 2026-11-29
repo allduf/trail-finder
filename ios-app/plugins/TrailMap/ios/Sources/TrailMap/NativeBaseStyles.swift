@@ -5,7 +5,8 @@ import Foundation
 // (OpenFreeMap, the web 3D's osm-roads / osm-paths), then the trails (added by the screen just under the names) and
 // the lake, peak and town names (water-names / peaks / towns), sharp at any distance and drawn by the phone.
 //   sat:    Esri's photo (through the app's own key, handed over by the page: the keyless address isn't licensed for
-//           apps), with the late-summer mountains over it in the Sea to Sky (the web's sumhi, through WinterTiles).
+//           apps), with the late-summer mountains over it in the Sea to Sky (the web's sumhi, through WinterTiles),
+//           and our own photos under it where Esri's can't come (WinterTiles "back", once the site lists them).
 //   topo:   OpenTopoMap from zoom 13 (blurry, blocky further out); further out the ground from OpenFreeMap's data,
 //           woods, open ground, rock, ice and water, with the hills shaded (the web's off-land / topo-shade).
 //   osm:    OpenStreetMap's map, toned down like the flat map's Map style.
@@ -59,8 +60,13 @@ extension TrailMapScreen {
             sources["sat"] = ["type": "raster", "tileSize": 256, "maxzoom": 19, "attribution": esriCredit, "tiles": [photo]]
             sources["sumhi"] = ["type": "raster", "tileSize": 256, "minzoom": 11, "maxzoom": 15, "bounds": WinterTiles.summerBounds,
                                 "tiles": ["https://\(WinterTiles.host)/sum/{z}/{x}/{y}"], "attribution": "Mountains: Copernicus Sentinel-2 data 2025 (ESA)"]
-            ground = [
-                ["id": "background", "type": "background", "paint": ["background-color": "#f2efe7"]],
+            ground = [["id": "background", "type": "background", "paint": ["background-color": "#f2efe7"]]]
+            // Our own photos under Esri's, shown where Esri's can't come (weak or no signal): WinterTiles "back".
+            if let b = WinterTiles.shared.backup {
+                sources["back"] = ["type": "raster", "tileSize": 256, "minzoom": b.minZ, "maxzoom": b.maxZ, "tiles": ["https://\(WinterTiles.host)/back/{z}/{x}/{y}"], "attribution": b.credit]
+                ground.append(["id": "back", "type": "raster", "source": "back", "paint": ["raster-fade-duration": 0]])
+            }
+            ground += [
                 ["id": "sat", "type": "raster", "source": "sat", "paint": ["raster-contrast": 0.08, "raster-saturation": 0.12, "raster-brightness-min": 0.02]],
                 ["id": "sumhi", "type": "raster", "source": "sumhi", "paint": ["raster-fade-duration": 0]]
             ]

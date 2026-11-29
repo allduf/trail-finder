@@ -7,18 +7,18 @@
         <item name="colorAccent">@color/colorAccent</item>
     </style>
 
-    <!-- The page draws edge to edge; the bars sit over the app's cream background (like the iPhone app). -->
+    <!-- The page draws edge to edge; the bars sit over the app's background, cream or dark green in dark mode (like the iPhone app). -->
     <style name="AppTheme.NoActionBar" parent="Theme.AppCompat.Light.NoActionBar">
         <item name="windowActionBar">false</item>
         <item name="windowNoTitle">true</item>
         <item name="android:background">@null</item>
-        <item name="android:windowBackground">@color/tfCream</item>
+        <item name="android:windowBackground">@color/tfLaunch</item>
     </style>
 
-    <!-- Launch screen: the app icon on the cream background, until the page has drawn (SplashScreen plugin). -->
+    <!-- Launch screen: the app icon on the cream background (dark green in dark mode), until the page has drawn (SplashScreen plugin). -->
     <style name="AppTheme.NoActionBarLaunch" parent="Theme.SplashScreen">
         <item name="android:background">@drawable/splash</item>
-        <item name="windowSplashScreenBackground">@color/tfCream</item>
+        <item name="windowSplashScreenBackground">@color/tfLaunch</item>
         <item name="windowSplashScreenAnimatedIcon">@mipmap/ic_launcher_foreground</item>
         <item name="windowSplashScreenIconBackgroundColor">@color/ic_launcher_background</item>
         <item name="postSplashScreenTheme">@style/AppTheme.NoActionBar</item>

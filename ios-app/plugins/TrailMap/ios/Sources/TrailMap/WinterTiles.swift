@@ -44,6 +44,64 @@ final class WinterTiles: NSObject {
         lock.unlock()
         if first { TileRewriter.add(host: Self.host) { [unowned self] in self.rewrite($0) } }
         loadSummer()
+        loadBackup()
+    }
+
+    // Our own satellite photos as Satellite's backup (alex 2026-11-29: "loading our own image for weak signal but I still
+    // want to see the real satellite when we have signal"): drawn UNDER Esri's photo, so with signal Esri's covers them, and
+    // where Esri's can't come (weak or no signal) ours show instead of an empty map. They're small (~7 KB), so the phone
+    // keeps them (MapMemory) and an area saved for no signal can keep them too (NativeOffline.swift, part "back").
+    // What and where comes from the site (BACKUP_URL), so photos built later need no new app build: until that file is
+    // there, nothing is drawn or asked for. Its last copy is kept for the next start (and for no signal).
+    //   { "tiles": "https://.../{k}/{z}/{x}/{y}.webp" ({k}: the site number, (x * 31 + y) % shards of the zoom-11 square,
+    //     or of the tile itself below zoom 11), "shards": 48, "minzoom": 11, "maxzoom": 15, "credit": "...",
+    //     "list": "https://.../squares.json" (optional: [[x, y], ...] zoom-11 squares that have photos) }
+    struct Backup { let tiles: String; let shards: Int; let minZ: Int; let maxZ: Int; let credit: String; let squares: Set<Int>? }
+    static let backupURL = URL(string: "https://trailfinderapp.ca/data/photo-backup.json")!
+    private static let backupKey = "tf-photo-backup", backupListKey = "tf-photo-backup-list"
+    private var backupCfg: Backup?
+    private var backupAsked = false
+    var backup: Backup? { lock.lock(); defer { lock.unlock() }; return backupCfg }
+
+    private static func parseBackup(_ data: Data?, list: Data?) -> Backup? {
+        guard let data = data, let o = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any],
+              let t = o["tiles"] as? String, t.hasPrefix("https://"), t.contains("{z}"), t.contains("{x}"), t.contains("{y}") else { return nil }
+        let n = (o["shards"] as? NSNumber)?.intValue ?? 1, lo = (o["minzoom"] as? NSNumber)?.intValue ?? 11, hi = (o["maxzoom"] as? NSNumber)?.intValue ?? 15
+        guard n >= 1, lo >= 0, hi <= 18, lo <= hi else { return nil }
+        var sq: Set<Int>?
+        if let list = list, let a = (try? JSONSerialization.jsonObject(with: list)) as? [[Int]] { sq = Set(a.filter { $0.count == 2 }.map { $0[0] * 4096 + $0[1] }) }
+        return Backup(tiles: t, shards: n, minZ: lo, maxZ: hi, credit: (o["credit"] as? String) ?? "Copernicus Sentinel-2 data (ESA)", squares: sq)
+    }
+
+    private func loadBackup() {
+        lock.lock()
+        if backupAsked { lock.unlock(); return }
+        backupAsked = true
+        if backupCfg == nil { backupCfg = Self.parseBackup(UserDefaults.standard.data(forKey: Self.backupKey), list: UserDefaults.standard.data(forKey: Self.backupListKey)) }
+        lock.unlock()
+        URLSession.shared.dataTask(with: Self.backupURL) { data, resp, _ in
+            let code = (resp as? HTTPURLResponse)?.statusCode ?? 0
+            if code == 404 {   // taken down on the site: none drawn from the next style on (areas already saved keep theirs)
+                self.lock.lock(); self.backupCfg = nil; self.lock.unlock()
+                return
+            }
+            guard code == 200, let data = data, Self.parseBackup(data, list: nil) != nil else {
+                self.lock.lock(); self.backupAsked = false; self.lock.unlock()   // asked again next time a 3D screen opens
+                return
+            }
+            let o = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any]
+            let save = { (list: Data?) in
+                UserDefaults.standard.set(data, forKey: Self.backupKey)
+                if let list = list { UserDefaults.standard.set(list, forKey: Self.backupListKey) } else { UserDefaults.standard.removeObject(forKey: Self.backupListKey) }
+                let b = Self.parseBackup(data, list: list)
+                self.lock.lock(); self.backupCfg = b; self.lock.unlock()
+            }
+            guard let l = o?["list"] as? String, let lu = URL(string: l), l.hasPrefix("https://") else { save(nil); return }
+            URLSession.shared.dataTask(with: lu) { ld, lr, _ in
+                if (lr as? HTTPURLResponse)?.statusCode == 200, let ld = ld, (try? JSONSerialization.jsonObject(with: ld)) is [[Int]] { save(ld) }
+                else { self.lock.lock(); self.backupAsked = false; self.lock.unlock() }
+            }.resume()
+        }.resume()
     }
 
     // summer.json, the late-summer squares (zoom 11), so tiles elsewhere in the box aren't asked for (as map3d.js).
@@ -198,6 +256,15 @@ final class WinterTiles: NSObject {
             else if sharpWest.contains(sq) { site = "trailfinder-sharp-\((bx * 31 + by) % 10)" }
             else { return nil }
             return URL(string: "https://\(site).pages.dev/trail-finder-winter2/\(z)/\(x)/\(y).webp\(Self.sharpRev)")
+        case "back":
+            lock.lock()
+            let cfg = backupCfg
+            lock.unlock()
+            guard let b = cfg, z >= b.minZ, z <= b.maxZ else { return nil }
+            if z >= 11, let sqs = b.squares, !sqs.contains(sq) { return nil }
+            let k = (z >= 11 ? bx * 31 + by : x * 31 + y) % b.shards
+            return URL(string: b.tiles.replacingOccurrences(of: "{k}", with: String(k)).replacingOccurrences(of: "{z}", with: String(z))
+                .replacingOccurrences(of: "{x}", with: String(x)).replacingOccurrences(of: "{y}", with: String(y)))
         case "sum":
             guard z >= 11 && z <= 15 else { return nil }
             lock.lock()

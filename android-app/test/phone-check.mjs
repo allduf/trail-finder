@@ -91,6 +91,20 @@ const front = () => /mResumedActivity|topResumedActivity/.test(adb("shell dumpsy
   ok(info.tfGps, "rides record with the app's own GPS (tfGps.native)");
   ok(info.haptic === "function" && info.share, "vibrations and share sheet hooked up");
 
+  // Saving a file (a GPX): the page's <a download> does nothing in a web view, so native.js hands the file to TFFiles,
+  // which writes it and opens Android's share sheet. Back closes the sheet and the app stays.
+  ok(info.plugins.includes("TFFiles"), "plugin TFFiles (saving files)");
+  const gpx = Buffer.from('<?xml version="1.0"?><gpx version="1.1" creator="Trail Finder"><trk><name>Test</name></trk></gpx>').toString("base64");
+  const saved = await js(`Capacitor.nativePromise("TFFiles", "save", ${JSON.stringify({ name: "Test ride.gpx", mime: "application/gpx+xml", data: gpx })}).then(() => true, (e) => String(e && e.message || e))`);
+  ok(saved === true, "a GPX file saves", saved === true ? "" : saved);
+  await sleep(2500);
+  const top = (adb("shell dumpsys activity activities").match(/(?:mResumedActivity|topResumedActivity)[^\n]*/) || [""])[0];
+  ok(/Chooser|ResolverActivity|intentresolver/i.test(top), "…and the share sheet opens with it", top.trim());
+  shot("1b-save-file");
+  adb("shell input keyevent KEYCODE_BACK");
+  await sleep(1500);
+  ok(front(), "…and Back comes back to the app");
+
   // Record a ride
   const st = await native("start");
   ok(st.running === true, "ride recording starts");

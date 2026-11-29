@@ -9,6 +9,7 @@ import android.webkit.WebChromeClient;
 import android.webkit.WebView;
 import androidx.activity.result.ActivityResultLauncher;
 import androidx.activity.result.contract.ActivityResultContracts;
+import androidx.core.content.ContextCompat;
 import androidx.core.content.FileProvider;
 import com.getcapacitor.BridgeActivity;
 import com.getcapacitor.BridgeWebChromeClient;
@@ -28,7 +29,11 @@ public class MainActivity extends BridgeActivity {
 
     @Override
     public void onCreate(Bundle savedInstanceState) {
+        registerPlugin(TFFilesPlugin.class);
         super.onCreate(savedInstanceState);
+        // Until the page has drawn, the web view shows tfLaunch: cream, or dark green in dark mode (values-night), not
+        // the config's cream every time (alex 2026-11-29: no bright flash at night). TrailMap's under mode keeps it.
+        bridge.getWebView().setBackgroundColor(ContextCompat.getColor(this, R.color.tfLaunch));
         picker = registerForActivityResult(new ActivityResultContracts.StartActivityForResult(), (res) -> {
             ValueCallback<Uri[]> cb = pending;
             pending = null;

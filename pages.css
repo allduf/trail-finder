@@ -1,0 +1,28 @@
+/* Help, Terms, Privacy, Credits and Join the test on phones: a phone app's own page (alex 2026-11-29, "that page looks
+   like it's a website"). A top bar stays at the top with ‹ Map on the left (‹ Carte in French) and the language switch
+   on the right; the page's title sits under it in plain bold letters, the way phone apps write a page's title. Only
+   layout: nothing runs, nothing is fetched. Computers keep the page as it was. */
+@media (max-width: 760px) {
+  main { padding-top: calc(env(safe-area-inset-top, 0px) + 58px) !important; }
+  .back {
+    position: fixed; top: 0; left: 0; right: 0; z-index: 20; box-sizing: border-box;
+    height: calc(44px + env(safe-area-inset-top, 0px)); padding: env(safe-area-inset-top, 0px) 12px 0 8px;
+    display: flex !important; align-items: center; gap: 2px;
+    background: var(--panel); border-bottom: 1px solid var(--line); font-size: 0; font-weight: 500;
+  }
+  .back::before {
+    content: ""; width: 22px; height: 22px; background: currentColor;
+    -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M15 5l-7 7 7 7'/%3E%3C/svg%3E") center / contain no-repeat;
+    mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M15 5l-7 7 7 7'/%3E%3C/svg%3E") center / contain no-repeat;
+  }
+  .back::after { content: "Map"; font-size: 1.05rem; }
+  :lang(fr) .back::after { content: "Carte"; }
+  .back > * { display: none !important; }
+  .lang {
+    position: fixed; z-index: 21; top: env(safe-area-inset-top, 0px); right: 14px; height: 44px; float: none !important;
+    display: flex; align-items: center; padding: 0 !important; font-size: 1rem; font-weight: 500; text-decoration: none;
+  }
+  .lang[hidden], [hidden] > .lang, [hidden] > .back { display: none !important; }
+  h1 { font-family: system-ui, -apple-system, "Segoe UI", sans-serif !important; text-transform: none !important; letter-spacing: -.01em !important;
+    font-size: 1.85rem !important; font-weight: 800; margin: 4px 0 6px !important; }
+}

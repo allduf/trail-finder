@@ -24,7 +24,7 @@
     },
     "SystemBars": {
       "insetsHandling": "css",
-      "style": "LIGHT"
+      "style": "DEFAULT"
     },
     "PushNotifications": {
       "presentationOptions": [

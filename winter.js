@@ -157,6 +157,11 @@ window.tfDragSort = (root, o) => {
     { label: "No rating", color: "#9aa3ad" }, { label: "1 Low", color: "#52ba4a" }, { label: "2 Moderate", color: "#fff300" },
     { label: "3 Considerable", color: "#f79218" }, { label: "4 High", color: "#ef1c29" }, { label: "5 Extreme", color: "#1a1a1a" },
   ];
+  // A rating's word on its own ("High"). In French, Avalanche Canada's own word, written here: the word alone would go
+  // through the general French list, where "High" is a river level ("Haut"), not "Élevé" (alex 2026-11-29).
+  const acFr = () => !!(window.tfLang && window.tfLang.lang === "fr");
+  const AC_FR = ["Aucun indice", "Faible", "Modéré", "Considérable", "Élevé", "Extrême"];
+  const dangerWord = (r) => (acFr() ? AC_FR[r] : DANGER[r].label.replace(/^\d /, ""));
   // The darker shade of each colour, for slopes that face a direction (and sit in a band) named in today's avalanche
   // problems (alex 2026-11-09: "if the alpine is in yellow and Avalanche Canada says to watch certain things (like
   // face orientation) make it a darker yellow"; was stripes). Same hue, darker, so the level still reads at a glance.
@@ -187,6 +192,7 @@ window.tfDragSort = (root, o) => {
     return w[0].toUpperCase() + w.slice(1);
   };
   const ASPECTS = ["n", "ne", "e", "se", "s", "sw", "w", "nw"];
+  const aspUp = (s) => (acFr() ? s.toUpperCase().replace(/W/g, "O") : s.toUpperCase());   // Avalanche Canada's French: O for west
   // Each avalanche problem and size in plain words, so the forecast reads easily (alex 2026-11-08: "help people to
   // understand better the forecast"). Sizes are Avalanche Canada's destructive size scale.
   const PROB_WHAT = {
@@ -2528,7 +2534,7 @@ body:not(.sport-ski) details.legend.sk-key { display: none !important; }
       const gaps = dg.gaps || [];
       // A band on the route without a rating (Early season, No rating): named with Avalanche Canada's word, and no
       // trip planner light, which needs the danger all the way.
-      avTile = tile("skAvy", DANGER[dg.r].color, "Avalanche", esc(DANGER[dg.r].label.replace(/^\d /, "")) + (example ? " (example)" : ""), [
+      avTile = tile("skAvy", DANGER[dg.r].color, "Avalanche", esc(dangerWord(dg.r)) + (example ? " (example)" : ""), [
         `${inBand(dg.band)} on this route`,
         ...gaps.map((b) => `<span>${esc(BANDS.find((x) => x[0] === b)[1])}</span>: <span>${esc(noWord(dg.d, b))}</span>`),
         L1 ? `<span class="sk-rc-word" style="--c:${L1.color}">● ${esc(L1.label)}</span> · ${esc(T.CLASSES[cls].label)} terrain` : `<span>${esc(T.CLASSES[cls].label)} terrain</span> · <span>no trip planner light</span>`,
@@ -2912,7 +2918,7 @@ body:not(.sport-ski) details.legend.sk-key { display: none !important; }
     // any day): said with the forecast's own words ("treeline: Early season"), never as a light.
     const gapDay = all.find((x) => isNow(x) && x.gaps && x.gaps.length) || (!days.length ? all.find((x) => x.gaps && x.gaps.length) : null);
     // The other days with a light, one line each.
-    const dayList = (xs) => (xs.length ? `<ul class="sk-checkdays">${xs.map((x) => `<li>${esc(dayName(x.d, x.j))}: ${lightPill(T.light(x.r, cls.c))} <span class="sk-note">${esc(DANGER[x.r].label.replace(/^\d /, ""))}, ${bandName(x.band)}</span></li>`).join("")}</ul>` : "");
+    const dayList = (xs) => (xs.length ? `<ul class="sk-checkdays">${xs.map((x) => `<li>${esc(dayName(x.d, x.j))}: ${lightPill(T.light(x.r, cls.c))} <span class="sk-note">${esc(dangerWord(x.r))}, ${bandName(x.band)}</span></li>`).join("")}</ul>` : "");
     let head;
     if (gapDay) {
       // The rated part's rating as given, then the bands with none in Avalanche Canada's words.
@@ -4030,7 +4036,7 @@ body:not(.sport-ski) details.legend.sk-key { display: none !important; }
     const asp = ASPECTS[g.asp], probs = (f.problems || []).filter((p) => (p.elevations || []).includes(band));
     if (probs.length) html += probs.map((p) => {
       const on = g.slope >= 20 && (p.aspects || []).includes(asp);
-      return `<div class="av-prob${on ? "" : " off"}">${rose(p)}<div><b>${esc(p.type)}</b><p>${on ? `<b>On this slope:</b> ${esc(ASPECT_NAME[g.asp])}-facing ${inBand(band)}` : g.slope < 20 ? "Gentle ground here, but on the slopes around it" : `On other aspects (${esc(p.aspects.map((s) => s.toUpperCase()).join(" "))}), not this ${esc(ASPECT_NAME[g.asp])}-facing slope`}</p><p>${p.likelihood ? "Likelihood: " + esc(likely(p.likelihood)) : ""}${p.size ? ` · size ${esc(p.size)}` : ""}</p>${on ? probNotes(p) : ""}</div></div>`;
+      return `<div class="av-prob${on ? "" : " off"}">${rose(p)}<div><b>${esc(p.type)}</b><p>${on ? `<b>On this slope:</b> ${esc(ASPECT_NAME[g.asp])}-facing ${inBand(band)}` : g.slope < 20 ? "Gentle ground here, but on the slopes around it" : `On other aspects (${esc(p.aspects.map(aspUp).join(" "))}), not this ${esc(ASPECT_NAME[g.asp])}-facing slope`}</p><p>${p.likelihood ? "Likelihood: " + esc(likely(p.likelihood)) : ""}${p.size ? ` · size ${esc(p.size)}` : ""}</p>${on ? probNotes(p) : ""}</div></div>`;
     }).join("");
     else if ((f.problems || []).length) html += `<p class="sk-note">None of today's avalanche problems are ${inBand(band)}.</p>`;
     if (f.highlights) html += `<p><strong>${esc(f.highlights)}</strong></p>`;
@@ -4421,7 +4427,7 @@ body:not(.sport-ski) details.legend.sk-key { display: none !important; }
     const problems = (r.problems || []).map((pr) => {
       const d = pr.data || pr;
       const size = d.expectedSize ? [d.expectedSize.min, d.expectedSize.max].filter((x) => x != null).join("-") : "";
-      return { type: acText(pr.type) || acText(pr.name), aspects: [...new Set((d.aspects || []).map(acAspect).filter(Boolean))],
+      return { type: acText(pr.type) || acText(pr.name), typeCode: acVal(pr.type), aspects: [...new Set((d.aspects || []).map(acAspect).filter(Boolean))],
         elevations: ((s) => ["alp", "tln", "btl"].filter((b) => s.has(b)))(new Set((d.elevations || []).map(acBand))), likelihood: acText(d.likelihood), size, comment: acText(pr.comment).slice(0, 1200) };
     });
     const summaries = Object.fromEntries((r.summaries || []).map((x) => [acVal(x.type).toLowerCase(), acText(x.content).slice(0, 1500)]));
@@ -4431,6 +4437,40 @@ body:not(.sport-ski) details.legend.sk-key { display: none !important; }
       advice: (r.terrainAndTravelAdvice || []).map(acText).filter(Boolean).slice(0, 8), days, problems, allDays: undefined, live: true,
       // Avalanche Canada's early season bulletin: its ratings say "earlyseason" (no danger level), so the card can say why.
       early: acEarly(p) };
+  }
+  // In French, Avalanche Canada's own French text (its French service, same bulletins and ids) replaces its English
+  // words: highlights, advice, notes, confidence and each problem's details, exactly as they wrote them (alex
+  // 2026-11-29: the French must be Avalanche Canada's wording). Problem names stay in English here (the plain-words
+  // notes and the alerts look them up) and show in Avalanche Canada's French through scripts/i18n. Ratings, days and
+  // aspects always come from the English read, so a French copy can never change a level.
+  function acFrench(f, q, old) {
+    const r = q && (q.report || q);
+    if (!f) return f;
+    if (!r) {
+      f.fr = false;
+      // No French copy this time: the French text of the same bulletin (same id, same issue time) stays.
+      if (old && old.fr && old.id === f.id && old.issued === f.issued) {
+        for (const k of ["highlights", "confidence", "advice", "summaries"]) f[k] = old[k];
+        (f.problems || []).forEach((p, i) => { const o = (old.problems || [])[i]; if (o && o.typeCode === p.typeCode) p.comment = o.comment; });
+        f.fr = true;
+      }
+      return f;
+    }
+    f.fr = true;
+    const put = (k, v) => { if (v) f[k] = v; };
+    put("highlights", acText(r.highlights).slice(0, 1500));
+    put("confidence", acText(r.confidence?.rating));
+    const adv = (r.terrainAndTravelAdvice || []).map(acText).filter(Boolean).slice(0, 8);
+    if (adv.length) f.advice = adv;
+    const sum = {};
+    for (const x of r.summaries || []) { const k = acVal(x.type).toLowerCase(), t = acText(x.content).slice(0, 1500); if (k && t && f.summaries && k in f.summaries) sum[k] = t; }
+    f.summaries = { ...(f.summaries || {}), ...sum };
+    const ps = r.problems || [];
+    (f.problems || []).forEach((p, i) => {
+      const q2 = ps[i];
+      if (q2 && acVal(q2.type).toLowerCase() === acVal(p.typeCode).toLowerCase()) { const c = acText(q2.comment).slice(0, 1200); if (c) p.comment = c; }
+    });
+    return f;
   }
   // Put Avalanche Canada's live bulletins into the areas (matched by area id; titled as the saved file does). A live
   // bulletin replaces the saved one unless the saved one was issued later. Areas with no live bulletin keep theirs.
@@ -4499,10 +4539,16 @@ body:not(.sport-ski) details.legend.sk-key { display: none !important; }
     return true;
   }
   async function avyLive(quiet) {
-    const r = await fetch(AVCAN, { cache: "no-store", signal: AbortSignal.timeout ? AbortSignal.timeout(10000) : undefined });   // never hold the map up long
+    const tmo = () => (AbortSignal.timeout ? AbortSignal.timeout(10000) : undefined);   // never hold the map up long
+    const r = await fetch(AVCAN, { cache: "no-store", signal: tmo() });
     if (!r.ok) throw new Error(`HTTP ${r.status}`);
+    // The French copy, read while the English one is read in; without it the English text stays (the words around it
+    // are still French), or the French already shown for the same bulletin.
+    const frRead = acFr() ? fetch(AVCAN.replace("/en/", "/fr/"), { cache: "no-store", signal: tmo() }).then((x) => (x.ok ? x.json() : null)).catch(() => null) : null;
     const all = await r.json(), list = (Array.isArray(all) ? all : all.products || all.data || [])
       .filter((p) => p && (p.report || p.dangerRatings) && (!acVal(p.type) || /forecast/i.test(acVal(p.type))));
+    const frAll = frRead ? await frRead : null;
+    const frById = new Map((Array.isArray(frAll) ? frAll : []).filter((q) => q && q.id).map((q) => [String(q.id), q]));
     if (!avy) return;
     const before = quiet ? avySig() : "", wasStale = quiet && avy.areas.some((a) => a.forecast && avyStale(a.forecast)), now = Date.now();
     let n = 0;
@@ -4510,7 +4556,7 @@ body:not(.sport-ski) details.legend.sk-key { display: none !important; }
       for (const p of list) {
         const a = avy.areas.find((x) => x.id === String(p.area?.id ?? ""));
         if (!a || (a.forecast && a.forecast.liveAt === now)) continue;
-        const f = acForecast(p, a.forecast);
+        const f = acFrench(acForecast(p, a.forecast), frById.get(String(p.id || "")), a.forecast);
         if (a.forecast && a.forecast.issued && f.issued && Date.parse(f.issued) < Date.parse(a.forecast.issued)) { a.forecast.liveAt = now; continue; }   // the saved one is newer: still current
         // The bulletin's own title, read as the hourly file does: a saved title can be from another bulletin (an area
         // that had the early season bulletin and now has its own forecast).
@@ -4790,7 +4836,7 @@ body:not(.sport-ski) details.legend.sk-key { display: none !important; }
       <div id="avWx">${cardWeather(c, area.bands.hi)}</div>
       <details id="avMore"${avMore ? " open" : ""}><summary>${moreIcon}<span class="av-mt">${rated ? "Problems, notes and riders' reports" : "Read the bulletin"}</span>${nProb ? `<span class="av-mn">${nProb} problem${nProb === 1 ? "" : "s"}</span>` : ""}</summary>
         ${f.highlights ? `<p><strong>${esc(f.highlights)}</strong></p>` : ""}
-        ${(f.problems || []).map((p) => `<div class="av-prob">${rose(p)}<div><b>${esc(p.type)}</b><p>${esc(p.aspects.map((s) => s.toUpperCase()).join(" "))} · ${esc(p.elevations.map((b) => BANDS.find((x) => x[0] === b)[1]).join(", "))}</p><p>${p.likelihood ? "Likelihood: " + esc(likely(p.likelihood)) : ""}${p.size ? " · Size " + esc(p.size) : ""}</p>${probNotes(p)}${p.comment ? `<details><summary>More</summary><p>${esc(p.comment)}</p></details>` : ""}</div></div>`).join("")}
+        ${(f.problems || []).map((p) => `<div class="av-prob">${rose(p)}<div><b>${esc(p.type)}</b><p>${esc(p.aspects.map(aspUp).join(" "))} · ${esc(p.elevations.map((b) => BANDS.find((x) => x[0] === b)[1]).join(", "))}</p><p>${p.likelihood ? "Likelihood: " + esc(likely(p.likelihood)) : ""}${p.size ? " · Size " + esc(p.size) : ""}</p>${probNotes(p)}${p.comment ? `<details><summary>More</summary><p>${esc(p.comment)}</p></details>` : ""}</div></div>`).join("")}
         ${(f.problems || []).length ? `<p class="sk-note">Each rose shows where a problem is: dark parts are the slopes facing that way (north at the top), the middle ring is the alpine, then treeline, then below treeline.</p>` : ""}
         ${adviceHtml(f)}
         ${notes.length ? `<h5>Forecaster's notes</h5>${notes.map((s) => `<p>${esc(s)}</p>`).join("")}` : ""}
@@ -5608,7 +5654,7 @@ body:not(.sport-ski) details.legend.sk-key { display: none !important; }
     const bar = (title, cells) => `<button type="button" class="sk-bar" title="Tap to change the layers"><span class="bt">${esc(title)}</span><span class="bc">${cells.map((c) => `<i style="background:${c[0]}"></i>`).join("")}</span><span class="bl">${cells.map((c) => `<span>${esc(c[1])}</span>`).join("")}</span></button>`;
     const out = [];
     if (sport === "ski") {
-      if (avyOn) out.push(bar("Avalanche danger, slopes 25°+", DANGER.slice(1).map((d, i) => [`linear-gradient(${d.color} 50%,transparent 50%),${STRIPES(i + 1, 2)}`, d.label.replace(/^\d /, "").replace("Considerable", "Consid.")])).replace("</button>", `<span class="bt">Stripes: today's problems</span></button>`));
+      if (avyOn) out.push(bar("Avalanche danger, slopes 25°+", DANGER.slice(1).map((d, i) => [`linear-gradient(${d.color} 50%,transparent 50%),${STRIPES(i + 1, 2)}`, dangerWord(i + 1).replace(/^Consid[ée]rable$/, "Consid.")])).replace("</button>", `<span class="bt">Stripes: today's problems</span></button>`));
       if (shown.has("slope")) out.push(bar(slopePal === "fatmap" ? "Slope angle (FATMAP)" : "Slope angle", SLOPE.map((s) => [s[2], s[3]])));
       if (shown.has("aspect")) out.push(bar("Slope direction, 25°+", ASPECTS.map((s, i) => [ASPECT_COLORS[i], s.toUpperCase()])));
       if (shown.has("flats")) out.push(bar(map.getZoom() < 11 ? "Flats: zoom in" : "Flats", [[`rgba(${FLAT_RGB.join(",")},.6)`, `under ${FLAT_DEG}°`]]));
