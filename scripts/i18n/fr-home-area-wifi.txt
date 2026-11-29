@@ -1,0 +1,10 @@
+Offline maps: your home area can now save by itself on Wi-Fi, so it can open with weak or no signal. ||| Cartes hors ligne : votre secteur peut maintenant s'enregistrer tout seul sur Wi-Fi, pour pouvoir s'ouvrir avec un signal faible ou sans signal.
+Keep my home area saved on Wi-Fi ||| Garder mon secteur enregistré sur Wi-Fi
+Off. When on, the app saves the area where you open the map most, by itself on Wi-Fi, so it can open with weak or no signal. ||| Désactivé. Une fois activé, l'appli enregistre toute seule sur Wi-Fi le secteur où vous ouvrez la carte le plus souvent, pour qu'il puisse s'ouvrir avec un signal faible ou sans signal.
+On: your home area is saved, and kept up to date on Wi-Fi. ||| Activé : votre secteur est enregistré et mis à jour sur Wi-Fi.
+On: your home area saves by itself next time you're on Wi-Fi. ||| Activé : votre secteur s'enregistrera tout seul la prochaine fois que vous serez sur Wi-Fi.
+On: the area where you open the map most saves by itself on Wi-Fi. It isn't known yet. ||| Activé : le secteur où vous ouvrez la carte le plus souvent s'enregistre tout seul sur Wi-Fi. Il n'est pas encore connu.
+Use this view instead ||| Utiliser plutôt cette vue
+Home area set to this view. It saves by itself on Wi-Fi. ||| Votre secteur est maintenant cette vue. Il s'enregistre tout seul sur Wi-Fi.
+Your home area is saved for weak or no signal (Offline maps). ||| Votre secteur est enregistré pour un signal faible ou sans signal (Cartes hors ligne).
+Home area ||| Mon secteur
