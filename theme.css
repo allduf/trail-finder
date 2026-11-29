@@ -65,7 +65,7 @@ h1, .detail h2, .about h2, .pop h3 { font-stretch: 112%; font-weight: 800; lette
   background: rgba(255, 255, 255, .1); border: 1px solid rgba(255, 255, 255, .16); margin-left: 0;
   transition: background .15s;
 }
-.brand .linkish:hover, .brand .acct-btn.acct-btn:hover { background: rgba(255, 255, 255, .18); }
+@media (hover: hover) { .brand .linkish:hover, .brand .acct-btn.acct-btn:hover { background: rgba(255, 255, 255, .18); } }
 .brand .rec-link .rec-dot { background: #ff4d5e; box-shadow: 0 0 0 3px rgba(255, 77, 94, .25); }
 .brand .acct-btn .acct-dot { background: var(--cta); color: var(--cta-fg); }
 .brand :focus-visible { outline-color: var(--cta); }
@@ -75,13 +75,13 @@ button.btn, select.zone, .search input, .tsearch input, .save-pick .newf input {
   border-radius: 12px; min-height: 44px; box-sizing: border-box; transition: background .15s, border-color .15s, box-shadow .15s, transform .1s;
 }
 button.btn { background: var(--panel); border: 1px solid var(--line); box-shadow: var(--shadow-sm); padding: 9px 14px; }
-button.btn:hover { border-color: color-mix(in srgb, var(--fg) 25%, var(--line)); }
+@media (hover: hover) { button.btn:hover { border-color: color-mix(in srgb, var(--fg) 25%, var(--line)); } }
 button.btn:active { transform: translateY(1px); }
 button.btn.primary { background: var(--cta); color: var(--cta-fg); border-color: transparent; box-shadow: 0 6px 18px rgba(130, 170, 40, .28), inset 0 -2px 0 rgba(0, 0, 0, .08); }
-button.btn.primary:hover { filter: brightness(1.04); }
+@media (hover: hover) { button.btn.primary:hover { filter: brightness(1.04); } }
 button.find { min-height: 52px; font-size: 1.05rem; font-weight: 700; border-radius: 14px; letter-spacing: .005em; }
 select.zone, .search input, .tsearch input, .save-pick .newf input { background: var(--chip); border: 1px solid transparent; color: var(--fg); }
-select.zone:hover, .search input:hover, .tsearch input:hover { border-color: var(--line); }
+@media (hover: hover) { select.zone:hover, .search input:hover, .tsearch input:hover { border-color: var(--line); } }
 .search input:focus, .tsearch input:focus, select.zone:focus { background: var(--panel); border-color: var(--accent); box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 18%, transparent); outline: none; }
 select.zone { padding: 8px 12px; }
 .near-row .btn { min-height: 44px; }
@@ -91,7 +91,7 @@ button:focus-visible, input:focus-visible, select:focus-visible, label.toggle:ha
 .modes, .periods { background: var(--chip); padding: 4px; border-radius: 16px; gap: 4px; }
 .modes button, .periods button { border-radius: 12px; min-height: 40px; transition: background .15s, color .15s; }
 .modes button { padding: 10px 10px; color: var(--muted); }
-.modes button:hover, .periods button:hover { color: var(--fg); }
+@media (hover: hover) { .modes button:hover, .periods button:hover { color: var(--fg); } }
 .modes button[aria-selected="true"] { background: var(--forest); color: #fff; box-shadow: 0 4px 12px rgba(18, 41, 29, .25); }
 .modes button[aria-selected="true"] svg { color: var(--cta); }
 .periods button[aria-pressed="true"] { background: var(--thumb); color: var(--fg); box-shadow: var(--shadow); }
@@ -119,12 +119,13 @@ label.toggle.off { background: transparent; border: 1px dashed var(--line); box-
 .list ol { padding: 8px 10px 16px; display: grid; gap: 4px; }
 .trail { padding: 12px 14px 12px 12px; border-bottom: 0; border-radius: 12px; transition: background .12s; }
 .trail .bar { border-radius: 3px; }
-.trail:hover { background: var(--chip); }
+@media (hover: hover) { .trail:hover { background: var(--chip); } }
 .trail.sel { background: color-mix(in srgb, var(--accent) 10%, var(--panel)); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 35%, transparent); }
 .trail .name { font-weight: 650; }
 .newtag { background: var(--cta); color: var(--cta-fg); padding: 1px 7px; }
 .box-row { padding: 10px 18px; }
-.box-row:hover, .box-row:focus-visible { background: var(--chip); }
+.box-row:focus-visible { background: var(--chip); }
+@media (hover: hover) { .box-row:hover { background: var(--chip); } }
 .box-head { padding: 12px 18px; }
 .empty { padding: 28px 18px; }
 
@@ -153,7 +154,7 @@ label.toggle.off { background: transparent; border: 1px dashed var(--line); box-
   background: var(--glass); -webkit-backdrop-filter: blur(10px) saturate(1.4); backdrop-filter: blur(10px) saturate(1.4);
   border: 1px solid color-mix(in srgb, var(--fg) 8%, transparent); box-shadow: var(--shadow); transition: background .15s, transform .1s;
 }
-.map-tools button:hover { background: var(--panel); }
+@media (hover: hover) { .map-tools button:hover { background: var(--panel); } }
 .map-tools button:active { transform: translateY(1px); }
 .map-tools #allBtn.on { background: var(--forest); border-color: var(--forest); color: #fff; }
 .map-note { border-radius: 12px; box-shadow: var(--shadow); }
@@ -162,7 +163,7 @@ label.toggle.off { background: transparent; border: 1px dashed var(--line); box-
 .map-actions .btn.primary { box-shadow: 0 8px 22px rgba(20, 33, 26, .3); }
 .leaflet-bar { border: 0 !important; border-radius: 12px !important; box-shadow: var(--shadow) !important; overflow: hidden; }
 .leaflet-bar a { background: var(--glass); -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px); width: 36px !important; height: 36px !important; line-height: 36px !important; }
-.leaflet-bar a:hover { background: var(--panel); }
+@media (hover: hover) { .leaflet-bar a:hover { background: var(--panel); } }
 .leaflet-touch .leaflet-bar a:first-child { border-top-left-radius: 12px; border-top-right-radius: 12px; }
 .leaflet-touch .leaflet-bar a:last-child { border-bottom-left-radius: 12px; border-bottom-right-radius: 12px; }
 .legend { background: var(--glass); -webkit-backdrop-filter: blur(10px) saturate(1.4); backdrop-filter: blur(10px) saturate(1.4); border-radius: 14px; box-shadow: var(--shadow); padding: 9px 12px; border: 1px solid color-mix(in srgb, var(--fg) 8%, transparent); }
@@ -200,6 +201,12 @@ label.toggle.off { background: transparent; border: 1px dashed var(--line); box-
   .list ol { padding: 6px 6px 14px; }
 }
 @media (prefers-reduced-motion: reduce) { button.btn:active, .map-tools button:active { transform: none; } }
+/* Touch screens: a tap shows at once, like a phone app's, and nothing stays lit after the finger lifts (hover is
+   for a mouse only, above). Only while a finger is down, so it costs nothing the rest of the time. */
+@media (hover: none) {
+  .trail:active, .box-row:active, .hits .hit:active, .res-tab:active { background: var(--chip); }
+  button:not(:disabled):active, a.linkish:active, label.toggle:active { opacity: .65; }
+}
 
 /* Phone app shell: the map fills the screen and the panel is a bottom sheet you drag
    between a peek, half and full height (index.html sets --sheet-h and --sheet-vis). */
@@ -437,11 +444,11 @@ body.sport-alt .layers-menu .lm-looks, body.sport-alt .layers-menu .lm-looks-hea
 .desk-menu .dm-head { flex: none; display: flex; align-items: center; justify-content: space-between; padding: 12px 12px 10px 18px; background: var(--forest); color: #fff; }
 .desk-menu .dm-head h2 { margin: 0; font-family: var(--font-display); font-size: 1.15rem; font-weight: 800; color: #fff; text-transform: none; letter-spacing: 0; }
 .desk-menu .dm-close { width: 36px; height: 36px; border: 0; border-radius: 10px; font: inherit; font-size: 1rem; color: #fff; background: rgba(255, 255, 255, .12); cursor: pointer; }
-.desk-menu .dm-close:hover { background: rgba(255, 255, 255, .22); }
+@media (hover: hover) { .desk-menu .dm-close:hover { background: rgba(255, 255, 255, .22); } }
 .desk-menu .dm-body { flex: 1 1 auto; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 10px; padding: 6px 14px 16px; }
 .desk-menu .dm-body > * { flex: none; }
 .desk-menu .hub-card { min-height: 56px; }
-.desk-menu .hub-card:hover, .desk-menu .hub-seg button:hover:not([aria-pressed="true"]) { background: var(--chip); }
+@media (hover: hover) { .desk-menu .hub-card:hover, .desk-menu .hub-seg button:hover:not([aria-pressed="true"]) { background: var(--chip); } }
 .desk-menu .hub-seg button { min-height: 38px; }
 .desk-menu .hub-start { min-height: 50px; font-size: 1.1rem; }
 .brand .desk-menu-btn { font-weight: 800; }
