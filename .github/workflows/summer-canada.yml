@@ -6,11 +6,13 @@ name: Build our own summer satellite photos, all trail areas of Canada
 # square with Winter photos (data/sharp-canada.json and the Sea to Sky / Revelstoke to Banff list), every area box in
 # index.html and every riding area (data/riding-areas.json, one square around it). Shown under Esri's photo, so only
 # where Esri's can't come (native 3D WinterTiles "back"; the site's data/photo-backup.json turns them on).
-# 80 jobs, each the squares of one site, k = (x * 31 + y) % 80, published to Cloudflare Pages project
-# trailfinder-summerca-k (zooms 11-15, under Pages' 20,000 files a site). The last job gathers the list of squares
-# built (artifact "squares", for data/photo-backup.json's list). Runs by hand only (Run workflow: some sites, e.g.
-# "6,20", or empty = all 80, a few hours), and once when this file is first pushed on its branch.
-# Needs the repository secret CLOUDFLARE_API_TOKEN (Cloudflare Pages: Edit), as pages.yml.
+# 80 jobs, each a part of the squares, k = (x * 31 + y) % 80, uploaded to the Cloudflare R2 bucket trailfinder-photos
+# (alex 2026-11-29 chose R2 after Cloudflare's limit of Pages sites stopped the first run), served at
+# https://photos.trailfinderapp.ca/trail-finder-summer/{z}/{x}/{y}.webp (zooms 11-15). The parts that the first run had
+# already put on Pages (trailfinder-summerca-k) are copied from there instead of built again. The last job gathers
+# the list of squares built (artifact "squares", for data/photo-backup.json's list). Runs by hand only (Run workflow:
+# some parts, e.g. "6,20", or empty = all 80, a few hours). Needs the R2 key of backup.yml (R2_ACCESS_KEY_ID,
+# R2_SECRET_ACCESS_KEY) allowed to write to trailfinder-photos.
 on:
   workflow_dispatch:
     inputs:
@@ -18,12 +20,16 @@ on:
         description: "Only these site numbers, e.g. 6,20,24 (0-79); empty = all"
         required: false
         default: ""
-  push:
-    branches: [claude/project-thread-rx7ase]
-    paths: [.github/workflows/summer-canada.yml]
 
 permissions:
   contents: read
+
+env:
+  R2_ENDPOINT: https://9ad76bdf11abb4440ad064451cf06d9a.r2.cloudflarestorage.com   # same Cloudflare account as backup.yml
+  BUCKET: trailfinder-photos
+  AWS_DEFAULT_REGION: auto
+  AWS_REQUEST_CHECKSUM_CALCULATION: when_required
+  AWS_RESPONSE_CHECKSUM_VALIDATION: when_required
 
 concurrency:
   group: summer-canada
@@ -93,43 +99,71 @@ jobs:
       - uses: actions/download-artifact@v4
         with:
           name: passes
+      - name: Built by the first run? (copied from its Pages site)
+        id: pages
+        run: |
+          mkdir -p site/trail-finder-summer
+          base=https://trailfinder-summerca-${{ matrix.site }}.pages.dev/trail-finder-summer
+          if ! curl -sf --retry 3 "$base/summer.json" -o site/trail-finder-summer/summer.json; then echo "copied=" >> $GITHUB_OUTPUT; exit 0; fi
+          python3 -c "
+          import json
+          for bx, by in json.load(open('site/trail-finder-summer/summer.json')):
+              for z in range(11, 16):
+                  n = 1 << (z - 11)
+                  for x in range(bx * n, bx * n + n):
+                      for y in range(by * n, by * n + n): print(f'{z}/{x}/{y}')" > want.txt
+          wc -l < want.txt
+          # A missing tile (no photo there, all transparent) is a 404: skipped. Any other failure (after curl's own
+          # retries) stops the step, so a busy server never leaves holes that look like "no photo".
+          xargs -P 32 -I{} sh -c 'f="site/trail-finder-summer/{}.webp"; mkdir -p "$(dirname "$f")"; c=$(curl -s --retry 3 -w "%{http_code}" "'"$base"'/{}.webp" -o "$f"); [ "$c" = 200 ] && exit 0; rm -f "$f"; [ "$c" = 404 ] || echo "{} $c" >> failed.txt' < want.txt
+          if [ -s failed.txt ]; then wc -l < failed.txt; head failed.txt; exit 1; fi
+          find site -name '*.webp' | wc -l
+          echo "copied=1" >> $GITHUB_OUTPUT
       - name: Tools (CPU torch, SEN2SR)
+        if: steps.pages.outputs.copied != '1'
         run: |
           pip install -q --index-url https://download.pytorch.org/whl/cpu torch
           pip install -q sen2sr mlstac rasterio matplotlib einops timm pillow numpy
       - name: The sharpening model, once
+        if: steps.pages.outputs.copied != '1'
         run: python3 -c "import mlstac; mlstac.download(file='https://huggingface.co/tacofoundation/sen2sr/resolve/main/SEN2SRLite/NonReference_RGBN_x4/mlm.json', output_dir='scripts/winter-photos/sr-model')"
       - name: This site's squares
+        if: steps.pages.outputs.copied != '1'
         run: |
           python3 -c "
           import json; k = ${{ matrix.site }}
           sq = [b for b in json.load(open('all.json')) if (b[0] * 31 + b[1]) % 80 == k]
           json.dump(sq, open('mine.json', 'w')); print(len(sq), 'squares')"
       - name: Sharpen (about 2 minutes a square)
+        if: steps.pages.outputs.copied != '1'
         run: |
           # No fade by height (FADE_LO/HI far below sea level): the whole square, valleys and towns too.
           SCENES=$PWD/summer-ca.json FADE_LO=-1000 FADE_HI=-900 WORKERS=4 SR_THREADS=1 python3 scripts/winter-photos/summer.py blocks mine.json 2>&1 | grep --line-buffered -v "it/s\]\|s/it\]\|^skip" || true
           ls blocks | grep -c png || { echo "::error::no square came out"; exit 1; }
       - name: Cut into tiles, zooms 11-15
+        if: steps.pages.outputs.copied != '1'
         run: |
           mkdir -p site/trail-finder-summer
           python3 scripts/winter-photos/summer.py --tiles blocks site/trail-finder-summer
-          echo "Not found" > site/404.html
-          du -sh site && find site -type f | wc -l
-          if [ "$(find site -type f | wc -l)" -gt 19900 ]; then echo "::error::more than Cloudflare Pages' 20,000 files"; exit 1; fi
+      - name: This part's list of squares
+        run: |
+          du -sh site && find site -name '*.webp' | wc -l
           cp site/trail-finder-summer/summer.json squares-${{ matrix.site }}.json
       - uses: actions/upload-artifact@v4
         with:
           name: squares-${{ matrix.site }}
           path: squares-${{ matrix.site }}.json
-      - name: Publish to Cloudflare Pages (trailfinder-summerca-${{ matrix.site }})
+      - name: Upload to R2 (trailfinder-photos)
         env:
-          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-          CLOUDFLARE_ACCOUNT_ID: 9ad76bdf11abb4440ad064451cf06d9a
+          AWS_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
         run: |
-          if [ -z "$CLOUDFLARE_API_TOKEN" ]; then echo "::error::Add the CLOUDFLARE_API_TOKEN repository secret (Settings > Secrets and variables > Actions)."; exit 1; fi
-          npx --yes wrangler@4.160.1 pages project create trailfinder-summerca-${{ matrix.site }} --production-branch main || true
-          for try in 1 2 3; do npx --yes wrangler@4.160.1 pages deploy site --project-name trailfinder-summerca-${{ matrix.site }} --branch main --commit-dirty=true && break; [ $try = 3 ] && exit 1; sleep 30; done
+          rm -f site/trail-finder-summer/summer.json   # each part's own list: the "squares" job makes the whole one
+          for try in 1 2 3; do
+            aws s3 sync site/trail-finder-summer "s3://$BUCKET/trail-finder-summer" --endpoint-url "$R2_ENDPOINT" --only-show-errors \
+              --content-type image/webp --cache-control "public, max-age=2592000" && break
+            [ $try = 3 ] && exit 1; sleep 30
+          done
 
   squares:
     needs: build
@@ -151,3 +185,12 @@ jobs:
         with:
           name: squares
           path: photo-backup-squares.json
+      - name: Let the website read the photos (CORS)
+        env:
+          AWS_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+        run: |
+          echo '{"CORSRules":[{"AllowedOrigins":["*"],"AllowedMethods":["GET","HEAD"],"AllowedHeaders":["*"],"MaxAgeSeconds":86400}]}' > cors.json
+          aws s3api put-bucket-cors --bucket "$BUCKET" --cors-configuration file://cors.json --endpoint-url "$R2_ENDPOINT" \
+            || echo "::warning::This key can't set the bucket's CORS rule: set it in the bucket's settings (GET and HEAD from any origin)."
+

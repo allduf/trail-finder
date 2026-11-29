@@ -1177,13 +1177,31 @@
     };
     maplibregl.addProtocol.tfFreed = true;
   }
+  // Esri's photo couldn't come (weak or no signal): our own summer photo there, if there is one (index.html tfBackup),
+  // enlarged past its deepest zoom as photoBytes does. Null where there's none: the tile stays empty as before.
+  async function backupBytes(z, x, y, sig) {
+    const B = window.tfBackup, b = B && B.tile ? await B.load() : null;
+    let t = b ? B.tile(b, z, x, y) : null, r = null;
+    // Past the zooms an area saved (no signal): the tile above it, down to zoom 11.
+    while (t && !(r = await fetch(t.url, { signal: sig }).then((q) => (q.ok ? q : null), () => null)) && !sig.aborted) t = t.z > b.lo ? B.tile(b, t.z - 1, t.x >> 1, t.y >> 1) : null;
+    if (!t || !r) return null;
+    const buf = await r.arrayBuffer();
+    if (t.z === z) return buf;
+    const k = z - t.z, n = 1 << k, big = await createImageBitmap(new Blob([buf]));
+    const size = big.width / n, cv = new OffscreenCanvas(256, 256), cx = cv.getContext("2d");
+    cx.imageSmoothingQuality = "high";
+    cx.drawImage(big, (x % n) * size, (y % n) * size, size, size, 0, 0, 256, 256);
+    big.close();
+    return (await cv.convertToBlob({ type: "image/jpeg", quality: 0.9 })).arrayBuffer();
+  }
   let satProtocol = false;
   function addSatProtocol() {
     if (satProtocol) return;
     satProtocol = true;
     photoProtocol("tfsat", async (params, abort) => {
       const [z, x, y] = params.url.replace("tfsat://", "").split("/").map(Number);
-      return { data: await photoBytes(z, x, y, abort.signal) };
+      try { return { data: await photoBytes(z, x, y, abort.signal) }; }
+      catch (e) { if (abort.signal.aborted) throw e; const b = await backupBytes(z, x, y, abort.signal); if (b) return { data: b }; throw e; }
     });
   }
   let winterProtocol = false;
@@ -3598,7 +3616,9 @@
       gl.setPaintProperty("shade", "hillshade-shadow-color", liveShade ? "#4a5260" : "#3a4a66");
       gl.setPaintProperty("shade", "hillshade-highlight-color", liveShade ? "rgba(255,255,255,0)" : "#ffffff");
       gl.setPaintProperty("shade", "hillshade-accent-color", liveShade ? "rgba(0,0,0,0)" : "#5a6a80");
-      if (off) for (const id of ["satlo", "sat", "sumhi", "fill", "live", "topo", "osm"]) gl.setLayoutProperty(id, "visibility", "none");
+      // Summer with an area saved on Satellite: its saved summer photos (index.html tfBackup) over the saved map.
+      const keepSat = off && photos === "sharp" && !!(window.tfOfflinePhotos && window.tfOfflinePhotos());
+      if (off) for (const id of ["satlo", "sat", "sumhi", "fill", "live", "topo", "osm"]) if (!(keepSat && id === "sat")) gl.setLayoutProperty(id, "visibility", "none");
       // Topo: past its sharp pictures (and while one is still coming), the land drawn from OpenFreeMap with the hills
       // shaded, like the offline map (see the topo source).
       else if (photos === "topo") for (const id of ["off-bg", "off-land", "off-water"]) gl.setLayoutProperty(id, "visibility", "visible");
