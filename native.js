@@ -6,12 +6,20 @@
 // - navigator.wakeLock -> KeepAwake plugin (WKWebView has no screen wake lock), used by ride.html and navigate.js
 // - small vibrations on record start/stop and on Save buttons (Haptics plugin); window.tfHaptic(style) for others
 // - the launch screen stays until the page has drawn (SplashScreen plugin)
+// - a light tick when a switch, tab, sport or segment button is tapped (alex 2026-11-29: feel like an app)
+// - the keyboard's Enter key says Search or Done, and Done (or a tap outside the box) closes the keyboard
 // - shared trailfinderapp.ca links (#pin=, #trail=, #route=, #trip=, #live=) tapped outside the app open in it (App plugin)
 // Android only:
 // - the phone's Back button (or back swipe) closes what's open (a popup, card, menu), then goes back a page, and on the
 //   map itself puts the app away like the Home button (a ride keeps recording), instead of closing it
 // - the status bar icons stay readable on the light and the dark theme (SystemBars)
+// iPhone only:
+// - a swipe from the left edge of the screen goes back, like the ← Back button and the iPhone's own apps (Android
+//   has its own back gesture, above)
 (function () {
+  // iPhones show a button's pressed look (theme.css :active) only on a page that listens for touches. Passive and
+  // empty: it costs nothing. On the website too.
+  document.addEventListener("touchstart", () => {}, { passive: true });
   const C = window.Capacitor;
   if (!C || !C.isNativePlatform || !C.isNativePlatform()) return;
   const plugin = (name) => (C.registerPlugin ? C.registerPlugin(name) : (C.Plugins || {})[name]);
@@ -57,13 +65,95 @@
   };
   try { Object.defineProperty(navigator, "wakeLock", { value: wakeLock, configurable: true }); } catch {}
 
+  // Files the page saves (GPX, CSV, a calendar file, a picture: an <a download> with a blob: or data: address) do nothing in
+  // the phone apps' web views. Builds with the TFFiles call (ios-app SceneDelegate.swift, android-app TFFilesPlugin.java)
+  // write the file and open the phone's share sheet (Save to Files, AirDrop, another app). Older builds keep the old way.
+  const Files = plugin("TFFiles");
+  const filesOk = () => !!((C.isPluginAvailable && C.isPluginAvailable("TFFiles")) || (C.PluginHeaders || []).some((h) => h.name === "TFFiles"));
+  const isFile = (a) => !!a && a.hasAttribute && a.hasAttribute("download") && /^(blob|data):/.test(a.href || "") && filesOk();
+  const saveFile = async (a) => {
+    const blob = await (await fetch(a.href)).blob();
+    const data = await new Promise((ok, no) => { const r = new FileReader(); r.onload = () => ok(String(r.result).split(",")[1] || ""); r.onerror = no; r.readAsDataURL(blob); });
+    await Files.save({ name: a.getAttribute("download") || "trail-finder", mime: blob.type || "application/octet-stream", data });
+  };
+  const aClick = HTMLAnchorElement.prototype.click;
+  HTMLAnchorElement.prototype.click = function () {
+    if (!isFile(this)) return aClick.call(this);
+    saveFile(this).catch(() => {});
+  };
+  document.addEventListener("click", (e) => {
+    const a = e.target.closest && e.target.closest("a[download]");
+    if (!isFile(a)) return;
+    e.preventDefault();
+    saveFile(a).catch(() => {});
+  }, true);
+
   window.tfHaptic = (style = "LIGHT") => { try { Haptics.impact({ style }); } catch {} };
   document.addEventListener("click", (e) => {
     const b = e.target.closest && e.target.closest("button");
     if (!b || b.disabled) return;
     if (b.matches("button.rec, [data-haptic]")) window.tfHaptic("MEDIUM");
     else if (/^\s*(save|☆|★|✓ ridden|\+ ridden|enregistrer|✓ roulé|\+ roulé)/i.test(b.textContent || "")) window.tfHaptic("LIGHT");
+    // A choice between a few (the tab bar, the sport, a segment or a mode): the iPhone's own light tick.
+    else if (b.matches("#tabbar [data-nav], [data-sport], .hub-seg button, .modes button, .periods button, [role=tab]")
+      && !["aria-pressed", "aria-selected", "aria-current"].some((k) => { const v = b.getAttribute(k); return v && v !== "false"; })) window.tfHaptic("LIGHT");
   }, true);
+  // A switch or tick box turned by a finger (a change from code fires no event).
+  document.addEventListener("change", (e) => { if (e.target.matches && e.target.matches("input[type=checkbox], input[type=radio]")) window.tfHaptic("LIGHT"); }, true);
+
+  // The keyboard's Enter key: Search in a search box, Done in other one-line boxes, and Done closes the keyboard
+  // (the iPhone app has no ^ v Done bar over it). Boxes that set their own enterkeyhint keep it.
+  const ONE_LINE = "input:not([type=checkbox]):not([type=radio]):not([type=range]):not([type=file]):not([type=button]):not([type=submit]):not([type=reset]):not([type=color]):not([type=image]):not([type=hidden])";
+  const SEARCHY = /search|find|look for|recherch|cherch|trouv/i;
+  document.addEventListener("focusin", (e) => {
+    const f = e.target;
+    if (!f.matches || !f.matches(ONE_LINE) || f.hasAttribute("enterkeyhint")) return;
+    const words = [f.type, f.getAttribute("placeholder"), f.getAttribute("aria-label"), f.id, f.name].join(" ");
+    f.setAttribute("enterkeyhint", f.type === "search" || SEARCHY.test(words) ? "search" : "done");
+    f.dataset.tfKey = "1";
+  }, true);
+  document.addEventListener("keydown", (e) => {
+    const f = e.target;
+    if (e.key !== "Enter" || e.isComposing || !f.dataset || !f.dataset.tfKey || f.getAttribute("enterkeyhint") !== "done") return;
+    setTimeout(() => { if (document.activeElement === f) f.blur(); }, 0);
+  });
+  // A tap outside the box being typed in closes the keyboard, as in the phone's own apps. Not a scroll or a drag
+  // (the finger moved), and not a tap on the box's own buttons (a clear ×, a list of matches under it).
+  let outTap = null;
+  document.addEventListener("touchstart", (e) => {
+    const a = document.activeElement;
+    outTap = null;
+    if (!a || !a.matches || !a.matches(ONE_LINE + ", textarea, [contenteditable=''], [contenteditable=true]") || e.touches.length !== 1) return;
+    const t = e.target;
+    if (!t || !t.closest || t === a || a.contains(t) || t.closest("input, textarea, select, label, [contenteditable]")) return;
+    const box = a.closest(".ps-box, .search, .tsearch, form, [role=search], [role=combobox]") || a.parentElement;
+    if (box && box.contains(t)) return;
+    outTap = { a, x: e.touches[0].clientX, y: e.touches[0].clientY };
+  }, { passive: true, capture: true });
+  document.addEventListener("touchmove", (e) => {
+    if (outTap && Math.hypot(e.touches[0].clientX - outTap.x, e.touches[0].clientY - outTap.y) > 10) outTap = null;
+  }, { passive: true, capture: true });
+  document.addEventListener("touchend", () => {
+    const o = outTap; outTap = null;
+    // After the tap's own click, so what was tapped stays where the finger was.
+    if (o) setTimeout(() => { if (document.activeElement === o.a) o.a.blur(); }, 80);
+  }, { passive: true, capture: true });
+
+  // A sport's card still showing in the sheet (a hike, a bike trip, Saved tours, a moto stop) has a close button marked
+  // data-back-close (never one that throws away a planned route): Back closes it. Only one that's on screen and on top
+  // where a finger would tap it, and not while a walk or route is being drawn (Hunting's Draw a walk: closing its trip
+  // card ends the drawing).
+  const backCloser = () => {
+    if (/(^|\s)[\w]+-drawing(\s|$)/.test(document.body.className)) return null;
+    const onTop = (b) => {
+      if (b.disabled || b.closest("[hidden], dialog, [inert], [aria-hidden='true']")) return false;
+      const r = b.getBoundingClientRect(), x = r.left + r.width / 2, y = r.top + r.height / 2;
+      if (!r.width || x < 0 || y < 0 || x > innerWidth || y > innerHeight) return false;
+      const el = document.elementFromPoint(x, y);
+      return !!el && (el === b || b.contains(el));
+    };
+    return [...document.querySelectorAll("[data-back-close]")].filter(onTop).pop() || null;
+  };
 
   if (C.getPlatform && C.getPlatform() === "android") {
     const App = plugin("App"), Bars = plugin("SystemBars");
@@ -97,18 +187,9 @@
       // Later closers (a timer, a frame) are looked for once more, without the noisy [hidden] count.
       setTimeout(() => {
         if (steady() !== steady0) return;
-        // A sport's card still showing in the sheet (a hike, a bike trip, Saved tours, a moto stop): Back closes it before
-        // the app goes away (alex 2026-11-22: "Close the card first"). Only buttons marked data-back-close (never one that
-        // throws away a planned route), and only one that's on screen and on top where a finger would tap it.
-        const onTop = (b) => {
-          if (b.disabled || b.closest("[hidden], dialog, [inert], [aria-hidden='true']")) return false;
-          const r = b.getBoundingClientRect(), x = r.left + r.width / 2, y = r.top + r.height / 2;
-          if (!r.width || x < 0 || y < 0 || x > innerWidth || y > innerHeight) return false;
-          const e = document.elementFromPoint(x, y);
-          return !!e && (e === b || b.contains(e));
-        };
-        // Not while a walk or route is being drawn (Hunting's Draw a walk: closing its trip card ends the drawing).
-        const x = /(^|\s)[\w]+-drawing(\s|$)/.test(document.body.className) ? null : [...document.querySelectorAll("[data-back-close]")].filter(onTop).pop();
+        // A sport's card still showing in the sheet: Back closes it before the app goes away (alex 2026-11-22: "Close the
+        // card first").
+        const x = backCloser();
         if (x) { x.click(); return; }
         // Native 3D under the page (native-map.js): with nothing else to close, Back goes to the flat map.
         if (window.tfNative && window.tfNative.backOut && window.tfNative.backOut()) return;
@@ -127,6 +208,92 @@
     if (document.body) later(); else addEventListener("DOMContentLoaded", later);
     new MutationObserver(later).observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme", "class"] });
     matchMedia("(prefers-color-scheme: dark)").addEventListener("change", later);
+  }
+
+  if (C.getPlatform && C.getPlatform() === "ios") {
+    // Swipe back from the left edge (alex 2026-11-29: "as intuitive as possible"). The page says what Back means there
+    // (index.html window.tfBackSwipe: { can(), el(), go() }: a card, a page in the sheet, How it works); other pages go
+    // back to the page before (a page can say no: ride.html while recording). A finger that starts within 24 px of the
+    // edge, not on the map (a pan from the edge stays a pan) nor on a row that scrolls sideways, and goes right more
+    // than down. What Back means is only worked out once the finger has gone right, so a touch costs nothing. What's going away slides with the finger and a round arrow shows; past
+    // 70 px it goes back on release, with a light tick. Listeners are passive: scrolling is never held up.
+    const EDGE = 24, GO = 70;
+    const page = () => {
+      const P = window.tfBackSwipe;
+      if (P && P.can) return P.can() ? P : P.only ? null : backCard();
+      if (history.length > 1 && !/\/(index\.html)?$/.test(location.pathname)) return { el: () => document.body, go: () => history.back() };
+      return backCard();
+    };
+    const backCard = () => {
+      const x = backCloser();
+      return x ? { el: () => x.closest("section, aside, article, .card, [role=dialog]") || null, go: () => x.click() } : null;
+    };
+    let sw = null, arrow = null;
+    const showArrow = (p) => {
+      if (!arrow) {
+        arrow = document.createElement("div");
+        arrow.setAttribute("aria-hidden", "true");
+        arrow.style.cssText = "position:fixed;left:0;top:50%;width:40px;height:40px;margin-top:-20px;border-radius:50%;z-index:100000;pointer-events:none;"
+          + "display:grid;place-items:center;background:var(--panel,#fff);color:var(--fg,#10230f);box-shadow:0 2px 10px rgba(0,0,0,.25)";
+        arrow.innerHTML = '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"/></svg>';
+        document.body.append(arrow);
+      }
+      arrow.style.transform = `translateX(${Math.round(-44 + 56 * Math.min(1, p))}px) scale(${p >= 1 ? 1.1 : 1})`;
+      arrow.style.opacity = String(Math.min(1, p * 1.4));
+    };
+    // Always puts things back as they were (a second finger, a cancelled touch): no arrow or slid sheet left behind.
+    const end = (go) => {
+      const o = sw; sw = null;
+      if (!o || !o.on) return;
+      if (arrow) { arrow.remove(); arrow = null; }
+      const el = o.el;
+      if (el) {
+        // The element's own transitions (the sheet's height) keep going, with the slide back added.
+        const back = (o.css && o.css !== "none" && !/^all 0s/.test(o.css) ? o.css + ", " : "") + "translate .18s ease-out";
+        el.style.transition = back;
+        el.style.translate = "";
+        setTimeout(() => { if (el.style.transition === back) el.style.transition = o.tr; }, 200);
+      }
+      if (go) { window.tfHaptic("LIGHT"); o.p.go(); }
+    };
+    // Read by index.html's sheet: a finger on its way back doesn't drag the sheet up or down.
+    window.tfEdgeSwipe = () => !!(sw && sw.on);
+    const sideScroll = (t) => {
+      for (let n = t; n && n !== document.body && n.nodeType === 1; n = n.parentElement) {
+        if (n.scrollWidth > n.clientWidth + 1 && /auto|scroll/.test(getComputedStyle(n).overflowX)) return true;
+      }
+      return false;
+    };
+    document.addEventListener("touchstart", (e) => {
+      end(false);
+      if (e.touches.length !== 1 || e.touches[0].clientX > EDGE) return;
+      const t = e.target;
+      if (t && t.closest && t.closest(".leaflet-container, .maplibregl-map, canvas, input[type=range]") && !t.closest("#panel, dialog")) return;
+      sw = { t, x: e.touches[0].clientX, y: e.touches[0].clientY, on: false, p: null, el: null, tr: "", css: "" };
+    }, { passive: true, capture: true });
+    document.addEventListener("touchmove", (e) => {
+      if (!sw) return;
+      if (e.touches.length !== 1) { end(false); return; }
+      const dx = e.touches[0].clientX - sw.x, dy = e.touches[0].clientY - sw.y;
+      if (!sw.on) {
+        if (Math.abs(dy) > 12 && Math.abs(dy) > dx) { sw = null; return; }
+        if (dx < 10) return;
+        const p = sideScroll(sw.t) ? null : page();
+        if (!p) { sw = null; return; }
+        sw.p = p; sw.on = true;
+        sw.el = p.el ? p.el() : null;
+        if (sw.el) { sw.tr = sw.el.style.transition; sw.css = getComputedStyle(sw.el).transition; sw.el.style.transition = "none"; }
+      }
+      const x = Math.max(0, dx);
+      if (sw.el) sw.el.style.translate = `${Math.round(x * 0.5)}px 0`;
+      showArrow(x / GO);
+    }, { passive: true, capture: true });
+    document.addEventListener("touchend", (e) => {
+      if (!sw) return;
+      const t = e.changedTouches && e.changedTouches[0];
+      end(!!t && sw.on && t.clientX - sw.x >= GO);
+    }, { passive: true, capture: true });
+    document.addEventListener("touchcancel", () => end(false), { passive: true, capture: true });
   }
 
   // Shared links (#pin=, #trail=, #route=, #trip=, #live=) tapped in Messages, mail or a browser open the app instead

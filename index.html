@@ -858,7 +858,8 @@ button.tsearch-where { border: 0; color: inherit; font: inherit; font-size: .9re
 .tsearch input { width: 100%; box-sizing: border-box; font: inherit; padding: 9px 10px 9px 34px; border: 1px solid var(--line); border-radius: 8px; background: var(--bg); color: var(--fg); }
 .hits { position: absolute; left: 0; right: 0; top: calc(100% + 4px); z-index: 700; margin: 0; padding: 4px 0; list-style: none; background: var(--panel); border: 1px solid var(--line); border-radius: 10px; box-shadow: 0 8px 24px rgba(0,0,0,.2); max-height: min(52vh, 420px); overflow-y: auto; }
 .hits .hit { display: grid; grid-template-columns: 4px 1fr; gap: 10px; padding: 8px 12px 8px 10px; cursor: pointer; }
-.hits .hit[aria-selected="true"], .hits .hit:hover { background: var(--chip); }
+.hits .hit[aria-selected="true"] { background: var(--chip); }
+@media (hover: hover) { .hits .hit:hover { background: var(--chip); } }
 .hits .hit .bar { border-radius: 2px; background: var(--line); }
 .hits .hit.mtb .bar { background: var(--mtb); } .hits .hit.looks .bar { background: var(--looks); }
 .hits .hit.place .bar { background: var(--accent); }
@@ -932,7 +933,8 @@ label.toggle.off .sw { background: var(--muted); }
 .name-pick { padding: 8px 16px; border-top: 1px solid var(--line); color: var(--muted); font-size: .9rem; }
 .name-pick b { color: var(--fg); }
 .box-row { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; width: 100%; text-align: left; font: inherit; color: var(--fg); background: none; border: 0; border-top: 1px solid var(--line); padding: 8px 16px; cursor: pointer; }
-.box-row:hover, .box-row:focus-visible { background: var(--line); }
+.box-row:focus-visible { background: var(--line); }
+@media (hover: hover) { .box-row:hover { background: var(--line); } }
 .box-row .box-name { font-weight: 600; }
 .diff-pick { margin: 10px 0 6px; }
 .diff-chips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 4px; }
@@ -980,7 +982,8 @@ body.box-on .leaflet-bottom.leaflet-left { visibility: hidden; }   /* the Key bu
 .list { flex: 1; overflow-y: auto; min-height: 0; }
 .list ol { list-style: none; margin: 0; padding: 0; }
 .trail { display: grid; grid-template-columns: 4px 1fr auto; gap: 10px; padding: 10px 16px 10px 12px; border-bottom: 1px solid var(--line); cursor: pointer; }
-.trail:hover, .trail.sel { background: var(--chip); }
+.trail.sel { background: var(--chip); }
+@media (hover: hover) { .trail:hover { background: var(--chip); } }
 .trail .bar { border-radius: 2px; }
 .trail.mtb .bar { background: var(--mtb); } .trail.looks .bar { background: var(--looks); } .trail.other .bar { background: var(--other); }
 .trail.ghost .bar, .d-head.ghost .bar { background: repeating-linear-gradient(180deg, var(--ghost) 0 5px, transparent 5px 8px); }
@@ -1245,7 +1248,7 @@ body.sport-alt #rideMapBtn { display: none !important; }
 @media (min-width: 1200px) {
   .panel.res-hide:not(.detail-open) > .results { display: none; }
   .res-tab:not([hidden]) { position: absolute; z-index: 650; left: 0; top: 50%; transform: translateY(-50%); display: flex; flex-direction: column; align-items: center; gap: 2px; width: 34px; padding: 12px 0 10px; border: 1px solid var(--line); border-left: 0; border-radius: 0 10px 10px 0; background: var(--panel); color: var(--fg); font: inherit; font-size: .72rem; font-weight: 600; cursor: pointer; box-shadow: 2px 1px 6px rgba(0,0,0,.2); }
-  .res-tab:hover { background: var(--chip); }
+@media (hover: hover) {   .res-tab:hover { background: var(--chip); } }
   .res-tab svg { width: 20px; height: 20px; }
   .app.fullmap .res-tab { display: none; }
 }
@@ -5990,6 +5993,8 @@ out body;`;
   }, { passive: true });
   panelEl.addEventListener("touchmove", (e) => {
     if (!drag) return;
+    // A swipe back from the screen's left edge (native.js, iPhone app) isn't a drag of the sheet.
+    if (window.tfEdgeSwipe && window.tfEdgeSwipe()) { drag.y0 = e.touches[0].clientY; return; }
     const y = e.touches[0].clientY, dy = y - drag.y0;
     if (!drag.mode) {
       if (Math.abs(dy) < 2) return;
@@ -6283,6 +6288,9 @@ out body;`;
   new MutationObserver(() => syncHistory()).observe(panelEl, { attributes: true, attributeFilter: ["class"] });
   new MutationObserver(() => syncHistory()).observe($("about"), { attributes: true, attributeFilter: ["hidden"] });
   $("navBack").addEventListener("click", (e) => { e.stopPropagation(); navBack(); });   // not the sheet's "grow when tapped"
+  // The iPhone app's swipe back from the left edge (native.js) does what ← Back does here, and slides the sheet with the
+  // finger. A sport's own card in the sheet with nothing under it goes to native.js's own rule (its close button).
+  window.tfBackSwipe = { can: () => canGoBack(), el: () => (!$("about").hidden ? $("about") : panelEl), go: () => navBack() };
   window.tfShowSaved = () => { if (!phoneMQ.matches) return false; if (panelEl.classList.contains("detail-open")) closeDetail(); navTo("saved", { root: true }); return true; };
   $("tabbar").addEventListener("click", (e) => {
     const b = e.target.closest("[data-nav]"); if (!b) return;

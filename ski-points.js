@@ -353,7 +353,7 @@ dialog.sp-dlg .sp-msg { min-height: 1.1em; font-size: .85rem; color: var(--muted
     const pre = pickPreset;
     stopPick(); edit(null, { lat: ll.lat, lon: ll.lng }, pre);
   }, true);
-  map.on("contextmenu", (e) => { if (isSki()) { stopPick(); setPins(true); edit(null, { lat: e.latlng.lat, lon: e.latlng.lng }); } });   // right-click, or a long press on a phone
+  map.on("contextmenu", (e) => { if (isSki()) { if (window.tfHaptic) window.tfHaptic("MEDIUM"); stopPick(); setPins(true); edit(null, { lat: e.latlng.lat, lon: e.latlng.lng }); } });   // right-click, or a long press on a phone
 
   // ---------- add / edit form ----------
   const form = document.createElement("dialog");
