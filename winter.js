@@ -754,6 +754,9 @@ body:not(.sport-ski) details.legend.sk-key { display: none !important; }
   background: rgba(18, 26, 34, .88); color: #fff; border-radius: 999px; padding: 6px 6px 6px 14px; font: 600 .85rem system-ui, sans-serif; box-shadow: 0 4px 14px #0006; max-width: calc(100% - 24px); box-sizing: border-box; }
 .sk-fly span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .sk-fly button { font: inherit; font-weight: 700; border: 0; border-radius: 999px; background: #fff; color: #15211a; padding: 7px 14px; cursor: pointer; white-space: nowrap; }
+/* One card at a time (layout plan, alex 2026-11-29): on phones, a tapped spot's card shows alone; the Ski page's
+   search, tiles, Today and cards come back when it is closed (the slope keys and the fine print stay). */
+@media (max-width: 760px) { #skiPane:has(> #skSpot:not([hidden])) > :not(#skSpot, #skSlopeKey, #skLayerKey, .sk-fine) { display: none; } }
 @media (max-width: 760px) { .sk-fly { bottom: auto; top: calc(env(safe-area-inset-top, 0px) + 74px); left: auto; right: 10px; transform: none; max-width: calc(100% - 130px); } }`;
   document.head.append(css);
 

@@ -1367,6 +1367,10 @@ body.sport-alt #rideMapBtn { display: none !important; }
   body #layersMenu .lm-offline { display: flex; align-items: center; gap: 10px; width: 100%; margin: 2px 0 8px; padding: 10px 12px; border-radius: 12px;
     border: 1px solid var(--accent, #2f7d4f); background: color-mix(in srgb, var(--accent, #2f7d4f) 12%, transparent); color: inherit; text-align: left; font: inherit; }
   body #layersMenu .lm-offline .ic { font-size: 1.3rem; line-height: 1; }
+  /* Layers holds only what is drawn on the map (layout plan, alex 2026-11-29): saving offline sits last, under the layers
+     just picked; Tilt for 3D is a setting in You; Plan a route and Bike trips live in MTB's Ride page. */
+  body #layersMenu .lm-offline { order: 99; margin: 10px 0 0; }
+  body #layersMenu .lm-tilt, body #layersMenu #planBtn, body #layersMenu #bkTripBtn, body #layersMenu .lm-tools-head { display: none; }
   body #layersMenu .lm-offline b { display: block; font-size: .95rem; }
   body #layersMenu .lm-offline small { display: block; font-size: .78rem; opacity: .75; }
 }
@@ -1398,9 +1402,15 @@ body.sport-alt #rideMapBtn { display: none !important; }
   body .map-tools #btn3d::after { content: "3D"; }
   body .map-tools #btn3d[aria-pressed="true"]::before { content: "▭"; width: auto; height: auto; background: none; -webkit-mask: none; mask: none; font-size: 1.25rem; line-height: 1; }
   body .map-tools #btn3d[aria-pressed="true"]::after { content: "2D map"; }
-  body .map-tools #locate { order: 10; margin-left: auto; }
-  body .map-tools #locate::before { content: "◎"; font-size: 1.35rem; line-height: 1; }
-  body .map-tools #locate::after { content: "Me"; }
+  /* My location, the most tapped map button (51 testers, 2026-11-29), sits on the right just above the sheet, under the
+     thumb, as a round button (layout plan "Where every feature goes", alex 2026-11-29). It rides up and down with the
+     sheet like the Key, and hides while Layers is open. */
+  body .map-tools #locate { position: fixed; top: auto; right: 12px; bottom: calc(var(--sheet-vis) + 44px); margin: 0; width: 52px; min-width: 52px; border-radius: 50%;
+    box-shadow: 0 2px 8px rgba(0, 0, 0, .22); transition: bottom .28s cubic-bezier(.2, .8, .2, 1); }
+  body .map-tools #locate::before { content: "◎"; font-size: 1.5rem; line-height: 1; }
+  body .map-tools #locate::after { content: none !important; }   /* also over the French "Moi" (i18n engine.js) */
+  /* hidden while Layers, the first tip, or the cloud or photo sliders (full-width bars at the same height) are open */
+  body .map-tools:has(#layersMenu:not([hidden])) #locate, body:has(#firstTip:not([hidden]), .cl-bar:not([hidden])) .map-tools #locate, .mapwrap.ps-on .map-tools #locate { display: none; }
 }
 </style>
 
@@ -1417,7 +1427,7 @@ body.sport-alt #rideMapBtn { display: none !important; }
       <button id="layersBtn" class="layers-btn" type="button" aria-expanded="false" aria-controls="layersMenu"><svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path d="M12 3 2.5 8 12 13l9.5-5z M2.5 12 12 17l9.5-5 M2.5 16 12 21l9.5-5" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg><span>Layers</span><span class="layers-n" id="layersN"></span></button>
       <div class="layers-menu" id="layersMenu" role="group" aria-label="Map layers" hidden>
         <div class="lm-top"><b>Layers</b><button type="button" id="lmClose" aria-label="Close layers">✕</button></div>
-        <button type="button" id="lmOffline" class="lm-offline" title="Save the map of an area on this phone for when there's no signal"><span class="ic" aria-hidden="true">⤓</span><span><b>Save this area offline</b><small>Use the map here with no signal</small></span></button>
+        <button type="button" id="lmOffline" class="lm-offline" title="Save the map of an area on this phone for when there's no signal"><span class="ic" aria-hidden="true">⤓</span><span><b>Save these layers offline</b><small>The map on screen, for no signal</small></span></button>
         <div class="lm-style"><div class="lm-head">Map style</div>
         <!-- 4 styles to pick (alex, 2026-10-24: "do we actually need 10?"). The select stays, hidden: the other styles are
              still the fallbacks when one doesn't load, and the vector map is what Offline maps shows with no signal. -->
@@ -1469,7 +1479,7 @@ body.sport-alt #rideMapBtn { display: none !important; }
         <button id="shadeBtn" type="button" aria-pressed="false">◐ Sun and shade</button>
         </div></details>
         </div>
-        <div class="lm-head">Tools</div>
+        <div class="lm-head lm-tools-head">Tools</div>
         <div class="lm-list">
         <button id="offlineBtn" type="button" aria-pressed="false" title="Save an area's map, trails and forest roads on this device for use with no signal">⤓ Offline maps</button>
         </div>
@@ -1492,7 +1502,7 @@ body.sport-alt #rideMapBtn { display: none !important; }
         <h1>Trail <span>Finder</span></h1>
         <button type="button" class="peek-search" id="peekSearch"><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5" fill="none" stroke="currentColor" stroke-width="2.4"/><path d="M15.5 15.5 21 21" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></svg><span>Search trails</span></button>
         <button type="button" class="peek-photo" id="peekPhoto" aria-label="Which trail is this? Find a trail from a photo" title="Which trail is this? Find a trail from a photo">📷</button>
-        <span class="brand-links"><button class="linkish desk-menu-btn" id="deskMenuBtn" type="button" aria-haspopup="dialog" aria-expanded="false" aria-controls="deskMenu" title="Everything in the phone's More menu: settings, saved, record and more">☰ Menu</button><button class="linkish" id="aboutBtn" type="button">How it works</button><a class="linkish" id="myRidesLink" href="ride.html#rides" title="Your recorded and imported rides (GPX, Strava archive) and stats">🚴 My rides</a><span data-notify-slot></span><span data-account-slot></span><select class="sport-pick" id="sport" aria-label="Sport"><option value="mtb">🚵 MTB</option><option value="ski">⛷ Skiing</option><option value="hunt">🦌 Hunting</option><option value="fish">🎣 Fishing</option><option value="moto" data-short="🏍 ADV">🏍 Adventure moto (ADV)</option><option value="hike">🥾 Hiking</option></select></span>
+        <span class="brand-links"><button class="linkish desk-menu-btn" id="deskMenuBtn" type="button" aria-haspopup="dialog" aria-expanded="false" aria-controls="deskMenu" title="Everything in the phone's You page: settings, saved, record and more">☰ Menu</button><button class="linkish" id="aboutBtn" type="button">How it works</button><a class="linkish" id="myRidesLink" href="ride.html#rides" title="Your recorded and imported rides (GPX, Strava archive) and stats">🚴 My rides</a><span data-notify-slot></span><span data-account-slot></span><select class="sport-pick" id="sport" aria-label="Sport"><option value="mtb">🚵 MTB</option><option value="ski">⛷ Skiing</option><option value="hunt">🦌 Hunting</option><option value="fish">🎣 Fishing</option><option value="moto" data-short="🏍 ADV">🏍 Adventure moto (ADV)</option><option value="hike">🥾 Hiking</option></select></span>
       </div>
       <div class="peek-quick" id="peekQuick" role="group" aria-label="Quick searches">
         <button type="button" data-q="new">✨ New trails</button><button type="button" data-q="near">◎ Near me</button><button type="button" data-q="prime"><span class="dot" aria-hidden="true"></span>Prime loam</button><button type="button" data-q="today">☀ Today</button>
@@ -1592,15 +1602,15 @@ body.sport-alt #rideMapBtn { display: none !important; }
   </aside>
   <nav class="tabbar" id="tabbar" aria-label="Sections">
     <button type="button" data-nav="map"><svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"><path d="M3 6.5 9 4l6 2.5L21 4v13.5L15 20l-6-2.5L3 20z M9 4v13.5 M15 6.5V20" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg><span>Map</span></button>
-    <button type="button" data-nav="new" class="mtb-only"><svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5" fill="none" stroke="currentColor" stroke-width="2.4"/><path d="M15.5 15.5 21 21" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></svg><span>Find</span></button>
-    <button type="button" data-nav="ski" class="ski-only"><svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"><path d="M3 20 21 8 M6 21l2-6 M12 4a2 2 0 1 0 0 .1 M9 12l4-3 3 3" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg><span>Routes</span></button>
+    <button type="button" data-nav="new" class="mtb-only"><svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5" fill="none" stroke="currentColor" stroke-width="2.4"/><path d="M15.5 15.5 21 21" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></svg><span>Trails</span></button>
+    <button type="button" data-nav="ski" class="ski-only"><svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"><path d="M3 20 21 8 M6 21l2-6 M12 4a2 2 0 1 0 0 .1 M9 12l4-3 3 3" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg><span>Ski</span></button>
     <button type="button" data-nav="hunt" class="hunt-only"><svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"><circle cx="12" cy="12" r="7" fill="none" stroke="currentColor" stroke-width="2"/><path d="M12 2v5M12 17v5M2 12h5M17 12h5" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg><span>Hunt</span></button>
     <button type="button" data-nav="fish" class="fish-only"><svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"><path d="M2.5 12c3-4.5 8.5-6 13-3.5L21 5v14l-5.5-3.5C11 18 5.5 16.5 2.5 12z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/><circle cx="7.5" cy="11" r="1.2" fill="currentColor"/></svg><span>Fish</span></button>
     <button type="button" data-nav="moto" class="moto-only"><svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="4.5" cy="17.5" r="3.5"/><circle cx="19.5" cy="17.5" r="3.5"/><path d="M19.5 17.5 16 6.5M14.5 6.5h3M17.5 11.5H21M2.5 10H10l1.5-1.5h3M4.5 17.5 9 15.5"/><rect x="9" y="12" width="5" height="4" rx="1"/></svg><span>Roads</span></button>
     <button type="button" data-nav="hike" class="hike-only"><svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M7 3h5v8l6 3c1.5.7 2 1.8 2 3v2H4V3z"/><path d="M4 19h16M7 7h3M7 11h4"/></svg><span>Hikes</span></button>
     <button type="button" data-nav="ride" title="Ride with the map: it follows you, shows the trail you're on and the next junction, and records the ride"><svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"><circle cx="12" cy="12" r="8.5" fill="none" stroke="currentColor" stroke-width="2"/><path d="M10 8v8l6-4z" fill="#ff4d5e"/></svg><span>Ride</span></button>
     <button type="button" data-nav="saved"><svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"><path d="M12 3.2l2.6 5.5 6 .7-4.4 4.1 1.1 5.9L12 16.5l-5.3 2.9 1.1-5.9-4.4-4.1 6-.7z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg><span>Saved</span></button>
-    <button type="button" data-nav="more"><svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"><circle cx="5" cy="12" r="2" fill="currentColor"/><circle cx="12" cy="12" r="2" fill="currentColor"/><circle cx="19" cy="12" r="2" fill="currentColor"/></svg><span>More</span></button>
+    <button type="button" data-nav="more"><svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"><circle cx="12" cy="8" r="4" fill="none" stroke="currentColor" stroke-width="2.2"/><path d="M4 21c1.5-4 4.5-6 8-6s6.5 2 8 6" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg><span>You</span><span class="tab-n" id="youN" hidden></span></button>
   </nav>
 </div>
 
@@ -6075,15 +6085,15 @@ out body;`;
   const navStack = [];                 // pages over the map, oldest first: "find", "ride", "saved", "more", "search", "results"
   const navTop = () => navStack[navStack.length - 1] || "map";
   const ROOTS = { find: "find", new: "find", ski: "find", hunt: "find", fish: "find", moto: "find", hike: "find", ride: "ride", saved: "saved", more: "more" };
-  const TITLES = { get find() { return words().find; }, get ride() { return words().tab; }, saved: "Saved", more: "More", search: "New trails", results: "Results", trip: "Bike trip" };
+  const TITLES = { get find() { return words().find; }, get ride() { return words().tab; }, saved: "Saved", more: "You", search: "New trails", results: "Results", trip: "Bike trip" };
   // Words for each sport (alex, 2026-10-24): riding words in MTB only. Skiing and Hunting record a track, save
   // offline maps for skiing or hunting, and their bell is about avalanches or plain notifications, not loam.
   // function declarations: setSheetH runs syncTabbar before this part of the script has run
   function sportOf() { return document.body.classList.contains("sport-ski") ? "ski" : document.body.classList.contains("sport-hunt") ? "hunt" : document.body.classList.contains("sport-fish") ? "fish" : document.body.classList.contains("sport-moto") ? "moto" : document.body.classList.contains("sport-hike") ? "hike" : "mtb"; }
   function words() { return {
-    mtb: { find: "Find", search: "Search or ask", tab: "Ride", start: "▶ Start riding", note: "Follows you, names the trail you're on and the next junction, records the ride.", offline: "Save an area for riding with no signal",
+    mtb: { find: "Trails", search: "Search or ask", tab: "Ride", start: "▶ Start riding", note: "Follows you, names the trail you're on and the next junction, records the ride.", offline: "Save an area for riding with no signal",
       alerts: ["Loam alerts and notifications", "Prime loam and new trails in your regions"] },
-    ski: { find: "Routes", search: "Search or ask", tab: "Record", start: "▶ Start recording", note: "Follows you on the map and records your track.", offline: "Save an area for skiing with no signal",
+    ski: { find: "Ski", search: "Search or ask", tab: "Record", start: "▶ Start recording", note: "Follows you on the map and records your track.", offline: "Save an area for skiing with no signal",
       alerts: ["Avalanche alerts and notifications", "Avalanche danger in your regions and on tours you watch"] },
     hunt: { find: "Hunt", search: "Search or ask", tab: "Record", start: "▶ Start recording", note: "Follows you on the map and records your track.", offline: "Save an area for hunting with no signal",
       alerts: ["Notifications", "Pick what the bell tells you about"] },
@@ -6113,6 +6123,18 @@ out body;`;
     const n = (() => { try { return JSON.parse(localStorage.getItem("tf-offline-areas") || "[]").length; } catch { return 0; } })();
     return card("offline", "⤓", "Offline maps", n ? `${n} saved area${n > 1 ? "s" : ""} · save another for no signal` : words().offline);
   };
+  // The bell's unread count (notify.js .nt-count), shown on the You tab and its Alerts card instead of a bell on the map.
+  function bellCount() { const c = document.querySelector(".brand .notify-btn .nt-count"); return c ? (/\+$/.test(c.textContent.trim()) ? 100 : parseInt(c.textContent, 10) || 0) : 0; }
+  (() => {
+    const slot = document.querySelector(".brand [data-notify-slot]"), badge = $("youN");
+    if (!slot || !badge) return;
+    const sync = () => {
+      const n = bellCount(); badge.hidden = !n; badge.textContent = n > 99 ? "99+" : n ? String(n) : "";
+      if (!hubEl.hidden && navTop() === "more") hubEl.innerHTML = hubHtml("more");   // the Alerts card's count too
+    };
+    new MutationObserver(sync).observe(slot, { childList: true, subtree: true, characterData: true });
+    sync();
+  })();
   function hubHtml(page) {
     const mtb = !isAlt();
     // The same order as every sport's own tab (alex picked "one home for every sport", 2026-10-27): search, Today,
@@ -6155,30 +6177,34 @@ out body;`;
     // 2026-11-02: "Your spots" and "Add a trail" sat above the list a rider had just asked for).
     if (page === "saved") return seasonCard() + offlineCard() + `<div class="hub-slot" data-slot="saved"></div><div class="hub-slot" data-slot="points"></div>`;
     if (page === "more") {
-      const sp = $("sport").value, acct = document.querySelector(".brand [data-account-slot] button");
+      const acct = document.querySelector(".brand [data-account-slot] button");
       const signedIn = acct && /(Account|Compte)$/.test(acct.textContent.trim());   // "Compte" in French (i18n-fr.js)
-      return `<div class="hub-sec">Sport</div>
-      <div class="hub-seg" role="group" aria-label="Sport">${[...$("sport").options].map((o) => `<button type="button" data-sport="${o.value}" aria-pressed="${o.value === sp}">${esc(o.dataset.short || o.textContent)}</button>`).join("")}</div>
-      <div class="hub-sec">Language</div>
+      // The You page (alex 2026-11-29, layout plan "Where every feature goes"): account first, then alerts, settings, help
+      // and about, in the same order in every sport. The sport is picked with the sport button on the map, not here.
+      const nUnread = bellCount();
+      return `<div class="hub-sec">Account</div>
+      ${acct ? card("account", "👤", signedIn ? "Account" : "Sign in", signedIn ? "Your saves follow you to every device" : "Keep your saves on every device") : ""}
+      ${window.tfFriends && window.tfFriends.admin() ? card("friends", "🤝", "Friends", "Who sees unofficial trails") : ""}
+      <div class="hub-sec">Alerts and sharing</div>
+      ${document.querySelector(".brand .notify-btn") ? card("alerts", "🔔", w.alerts[0] + (nUnread ? `<span class="hub-n" aria-label="${nUnread} new">${nUnread > 99 ? "99+" : nUnread}</span>` : ""), w.alerts[1]) : ""}
+      ${window.tfLive ? card("live", "📡", "Live location", window.tfLive.sharing() ? "On now: tap to send the link or stop" : "Share where you are, or see friends who share") : ""}
+      <div class="hub-sec">Settings</div>
       <div class="hub-seg" role="group" aria-label="Language" translate="no">${[["en", "English"], ["fr", "Français"]].map(([l, n]) => `<button type="button" data-lang="${l}" aria-pressed="${(window.tfLang ? window.tfLang.lang : "en") === l}">${n}</button>`).join("")}</div>
+      ${card("full", "⤢", "Full map", "Hide everything but the map")}
+      ${phoneMQ.matches && $("tilt3dBtn") ? card("tilt", "🏔", "Tilt for 3D", `<span>${$("tilt3dBtn").getAttribute("aria-pressed") === "false" ? "Turned off" : "Turned on"}</span> · <span>Slide two fingers up on the flat map to see it in 3D</span>`) : ""}
       ${window.tfAiConsent ? `<div class="hub-sec">Google's AI</div>
       <div class="hub-seg" role="group" aria-label="Google's AI">${[[true, "Use it"], [false, "Don't use it"]].map(([v, n]) => `<button type="button" data-ai="${v}" aria-pressed="${window.tfAiConsent.state() === v}">${n}</button>`).join("")}</div>
       <p class="hub-hint">${window.tfPhotoFindOn === false ? "Used by Ask in plain words and fish ID, for people 18 or older." : "Used by photo find, Ask in plain words and fish ID, for people 18 or older."}</p>${window.tfAiConsent.state() == null ? `<p class="hub-hint">Not chosen yet. You'll be asked the first time it's needed.</p>` : ""}` : ""}
       ${window.tfUsage ? `<div class="hub-sec">How the app is used</div>
       <div class="hub-seg" role="group" aria-label="How the app is used">${[[true, "Share"], [false, "Don't share"]].map(([v, n]) => `<button type="button" data-usage="${v}" aria-pressed="${window.tfUsage.on() === v}">${n}</button>`).join("")}</div>
       <p class="hub-hint">Screens, taps, searches and errors, with no name, email or location, to fix bugs. <a href="privacy.html" target="_blank" rel="noopener">Privacy</a></p>` : ""}
-      <div class="hub-sec">Tools</div>
-      ${document.querySelector(".brand .notify-btn") ? card("alerts", "🔔", w.alerts[0], w.alerts[1]) : ""}
-      ${card("full", "⤢", "Full map", "Hide everything but the map")}
-      ${window.tfLive ? card("live", "📡", "Live location", window.tfLive.sharing() ? "On now: tap to send the link or stop" : "Share where you are, or see friends who share") : ""}
-      <div class="hub-sec">You</div>
-      ${acct ? card("account", "👤", signedIn ? "Account" : "Sign in", signedIn ? "Your saves follow you to every device" : "Keep your saves on every device") : ""}
-      ${window.tfFriends && window.tfFriends.admin() ? card("friends", "🤝", "Friends", "Who sees unofficial trails") : ""}
+      <div class="hub-sec">Help</div>
       ${window.tfWhatsNew ? card("news", "🆕", "What's new", "The latest changes to the app") : ""}
       ${window.tfTutorials && (window.tfTutorials.hasFor ? window.tfTutorials.hasFor() : window.tfTutorials.list.length) ? card("tutorials", "▶", "Tutorials", "Short videos: how to use each feature") : ""}
       ${card("about", "?", "How it works", "")}
       ${window.tfFeedback ? card("feedback", "💬", "Send feedback", "Bugs, wrong trails, ideas: straight to us") : ""}
       ${card("support", "✉", "Help and support", "Questions, problems, ideas")}
+      <div class="hub-sec">About</div>
       ${card("privacy", "🔒", "Privacy", "What the app keeps and how to delete it")}
       ${card("terms", "📜", "Terms and safety", "Your own risk, the rules for posts")}`;
     }
@@ -6232,7 +6258,7 @@ out body;`;
     syncSportWait();
     const bar = phone && top !== "map";
     $("navBar").hidden = !bar;
-    $("navBell").hidden = !(bar && top === "find" && navStack.length === 1 && document.querySelector(".brand .notify-btn"));
+    $("navBell").hidden = true;   // the bell and its count live on the You tab now (layout plan, alex 2026-11-29)
     if (bar) {
       $("navTitle").textContent = TITLES[top] || "";
       const below = navStack[navStack.length - 2];
@@ -6454,6 +6480,7 @@ out body;`;
     else if (act === "live") { if (window.tfLive) window.tfLive.open(); }
     else if (act === "alerts") document.querySelector(".brand .notify-btn")?.click();
     else if (act === "full") $("fullBtn").click();
+    else if (act === "tilt") { $("tilt3dBtn")?.click(); if (navTop() === "more") hubEl.innerHTML = hubHtml("more"); }   // Tilt for 3D (map3d.js), a setting in You on phones
     else if (act === "account") document.querySelector(".brand [data-account-slot] button")?.click();
     else if (act === "about") $("aboutBtn").click();
     else if (act === "feedback") { if (window.tfFeedback) window.tfFeedback.open(); }   // feedback.js
