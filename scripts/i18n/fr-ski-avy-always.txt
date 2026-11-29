@@ -1,0 +1,1 @@
+Skiing: the avalanche forecast now always shows on the Ski page, even with its layers off. Layers only colours the slopes. ||| Ski : la prévision d'avalanche s'affiche maintenant toujours sur la page Ski, même quand ses couches sont désactivées. Les couches ne font que colorer les pentes.
