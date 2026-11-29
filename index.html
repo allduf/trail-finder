@@ -1408,8 +1408,9 @@ body.sport-alt #rideMapBtn { display: none !important; }
   body .map-tools #locate { position: fixed; top: auto; right: 12px; bottom: calc(var(--sheet-vis) + 44px); margin: 0; width: 52px; min-width: 52px; border-radius: 50%;
     box-shadow: 0 2px 8px rgba(0, 0, 0, .22); transition: bottom .28s cubic-bezier(.2, .8, .2, 1); }
   body .map-tools #locate::before { content: "◎"; font-size: 1.5rem; line-height: 1; }
-  body .map-tools #locate::after { content: none; }
-  body .map-tools:has(#layersMenu:not([hidden])) #locate { display: none; }
+  body .map-tools #locate::after { content: none !important; }   /* also over the French "Moi" (i18n engine.js) */
+  /* hidden while Layers, the first tip, or the cloud or photo sliders (full-width bars at the same height) are open */
+  body .map-tools:has(#layersMenu:not([hidden])) #locate, body:has(#firstTip:not([hidden]), .cl-bar:not([hidden])) .map-tools #locate, .mapwrap.ps-on .map-tools #locate { display: none; }
 }
 </style>
 
@@ -6123,11 +6124,14 @@ out body;`;
     return card("offline", "⤓", "Offline maps", n ? `${n} saved area${n > 1 ? "s" : ""} · save another for no signal` : words().offline);
   };
   // The bell's unread count (notify.js .nt-count), shown on the You tab and its Alerts card instead of a bell on the map.
-  function bellCount() { const c = document.querySelector(".brand .notify-btn .nt-count"); return c ? parseInt(c.textContent, 10) || 0 : 0; }
+  function bellCount() { const c = document.querySelector(".brand .notify-btn .nt-count"); return c ? (/\+$/.test(c.textContent.trim()) ? 100 : parseInt(c.textContent, 10) || 0) : 0; }
   (() => {
     const slot = document.querySelector(".brand [data-notify-slot]"), badge = $("youN");
     if (!slot || !badge) return;
-    const sync = () => { const n = bellCount(); badge.hidden = !n; badge.textContent = n > 99 ? "99+" : n ? String(n) : ""; };
+    const sync = () => {
+      const n = bellCount(); badge.hidden = !n; badge.textContent = n > 99 ? "99+" : n ? String(n) : "";
+      if (!hubEl.hidden && navTop() === "more") hubEl.innerHTML = hubHtml("more");   // the Alerts card's count too
+    };
     new MutationObserver(sync).observe(slot, { childList: true, subtree: true, characterData: true });
     sync();
   })();
@@ -6178,7 +6182,8 @@ out body;`;
       // The You page (alex 2026-11-29, layout plan "Where every feature goes"): account first, then alerts, settings, help
       // and about, in the same order in every sport. The sport is picked with the sport button on the map, not here.
       const nUnread = bellCount();
-      return `${acct ? card("account", "👤", signedIn ? "Account" : "Sign in", signedIn ? "Your saves follow you to every device" : "Keep your saves on every device") : ""}
+      return `<div class="hub-sec">Account</div>
+      ${acct ? card("account", "👤", signedIn ? "Account" : "Sign in", signedIn ? "Your saves follow you to every device" : "Keep your saves on every device") : ""}
       ${window.tfFriends && window.tfFriends.admin() ? card("friends", "🤝", "Friends", "Who sees unofficial trails") : ""}
       <div class="hub-sec">Alerts and sharing</div>
       ${document.querySelector(".brand .notify-btn") ? card("alerts", "🔔", w.alerts[0] + (nUnread ? `<span class="hub-n" aria-label="${nUnread} new">${nUnread > 99 ? "99+" : nUnread}</span>` : ""), w.alerts[1]) : ""}
@@ -6186,7 +6191,7 @@ out body;`;
       <div class="hub-sec">Settings</div>
       <div class="hub-seg" role="group" aria-label="Language" translate="no">${[["en", "English"], ["fr", "Français"]].map(([l, n]) => `<button type="button" data-lang="${l}" aria-pressed="${(window.tfLang ? window.tfLang.lang : "en") === l}">${n}</button>`).join("")}</div>
       ${card("full", "⤢", "Full map", "Hide everything but the map")}
-      ${$("tilt3dBtn") ? card("tilt", "⛰", "Tilt for 3D", `<span>${$("tilt3dBtn").getAttribute("aria-pressed") === "false" ? "Off" : "On"}</span> · <span>Slide two fingers up on the flat map to see it in 3D</span>`) : ""}
+      ${phoneMQ.matches && $("tilt3dBtn") ? card("tilt", "🏔", "Tilt for 3D", `<span>${$("tilt3dBtn").getAttribute("aria-pressed") === "false" ? "Turned off" : "Turned on"}</span> · <span>Slide two fingers up on the flat map to see it in 3D</span>`) : ""}
       ${window.tfAiConsent ? `<div class="hub-sec">Google's AI</div>
       <div class="hub-seg" role="group" aria-label="Google's AI">${[[true, "Use it"], [false, "Don't use it"]].map(([v, n]) => `<button type="button" data-ai="${v}" aria-pressed="${window.tfAiConsent.state() === v}">${n}</button>`).join("")}</div>
       <p class="hub-hint">${window.tfPhotoFindOn === false ? "Used by Ask in plain words and fish ID, for people 18 or older." : "Used by photo find, Ask in plain words and fish ID, for people 18 or older."}</p>${window.tfAiConsent.state() == null ? `<p class="hub-hint">Not chosen yet. You'll be asked the first time it's needed.</p>` : ""}` : ""}
