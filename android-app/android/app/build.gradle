@@ -54,6 +54,8 @@ dependencies {
     testImplementation "junit:junit:$junitVersion"
     androidTestImplementation "androidx.test.ext:junit:$androidxJunitVersion"
     androidTestImplementation "androidx.test.espresso:espresso-core:$androidxEspressoCoreVersion"
+    // The real-phone test (RealPhoneTest.java, Firebase Test Lab): finger taps and drags. Test build only, not in the app.
+    androidTestImplementation "androidx.test.uiautomator:uiautomator:$androidxUiAutomatorVersion"
     implementation project(':capacitor-cordova-android-plugins')
 }
 
