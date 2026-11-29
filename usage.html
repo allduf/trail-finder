@@ -250,7 +250,7 @@ section[data-panel] > h2:first-child { margin-top: 18px; }
     </div>
     <div id="fbBox" hidden>
       <h2>Feedback</h2>
-      <p class="muted">Sent from More → Send feedback in the app, in every sport.</p>
+      <p class="muted">Sent from You → Send feedback in the app (☰ Menu on a computer), in every sport.</p>
       <div class="card" id="fbs"></div>
     </div>
     <div id="flagsBox" hidden>
@@ -430,7 +430,7 @@ section[data-panel] > h2:first-child { margin-top: 18px; }
     // www.trailfinderapp.ca and trailfinderapp.ca both serve the app, and a browser keeps each one's saved things apart
     // (alex 2026-11-18: his map tab was on www, this page on the plain address, so it said nothing was ever sent).
     const h = location.hostname, other = /trailfinderapp\.ca$/.test(h) ? (h.startsWith("www.") ? h.slice(4) : "www." + h) : "";
-    $("thisBrowser").innerHTML = off ? "This browser: Share isn't on (More › How the app is used), so it sends nothing."
+    $("thisBrowser").innerHTML = off ? "This browser: Share isn't on (You › How the app is used), so it sends nothing."
       : !last ? `This browser hasn't sent anything from ${esc(location.host)} yet${waiting ? ` (${waiting} waiting)` : ""}.${other ? ` If you use Trail Finder at ${esc(other)}, the browser keeps that apart: <a href="https://${esc(other)}/usage">check this page there</a>.` : " Open Trail Finder here, use it, then come back."}`
       : last.ok ? `This browser last sent ${last.n} events ${agoShort(last.t)}${waiting ? `; ${waiting} waiting` : ""}.`
       : `<span class="tag bad">Not sending</span> This browser's last send failed ${agoShort(last.t)}: ${esc(last.why || "no answer")}${waiting ? ` (${waiting} waiting)` : ""}.`;

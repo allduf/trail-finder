@@ -78,6 +78,7 @@
   // Words the style sheets write (the map's Me button, layers' On/Off, the Today cards, ride folders).
   var css = document.createElement("style"), F = 'html[lang="fr-CA"] ';
   css.textContent = "@media (max-width: 760px) { " + F + "body .map-tools #locate::after { content: \"Moi\"; } " +
+    F + "body .map-tools #btn3d[aria-pressed=\"true\"]::after { content: \"Carte 2D\"; } " +
     F + "body :is(#skNow, #hnNow, #fsNow, #mtNow, .hub-now, .peek-today):not([hidden])::before { content: \"Aujourd'hui\"; } } " +
     F + ".map-tools .layers-menu .lm-overlays button::after { content: \"Non\"; } " + F + ".map-tools .layers-menu .lm-overlays button.on::after { content: \"Oui\"; } " +
     F + ".rfolder[open] > summary .tog::before { content: \"Fermer ▴\"; } " + F + ".rfolder:not([open]) > summary .tog::before { content: \"Ouvrir ▾\"; }";

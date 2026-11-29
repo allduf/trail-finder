@@ -51,7 +51,7 @@
       d.className = "use-ok"; d.tabIndex = -1; d.setAttribute("aria-labelledby", "useOkH");
       d.innerHTML = `<h2 id="useOkH">Help make Trail Finder better?</h2>
         <p>Share which screens and buttons you use, what you type in search and Ask, and errors, so we can fix bugs and make the app easier to use.</p>
-        <p class="use-ok-muted"><span>No name, email, location or photo is sent.</span> <span>Change it any time in More, How the app is used.</span> <a href="privacy.html" target="_blank" rel="noopener">Privacy</a></p>
+        <p class="use-ok-muted"><span>No name, email, location or photo is sent.</span> <span>Change it any time in You, How the app is used (☰ Menu on a computer).</span> <a href="privacy.html" target="_blank" rel="noopener">Privacy</a></p>
         <div class="use-ok-btns"><button type="button" data-use-ok="false">Don't share</button><button type="button" data-use-ok="true">Share</button></div>`;
       const st = document.createElement("style");
       st.textContent = "dialog.use-ok{border:0;border-radius:20px;background:var(--panel,#fff);color:var(--fg,#1d2420);padding:18px 18px 14px;width:min(420px,calc(100vw - 24px));box-sizing:border-box;box-shadow:0 14px 50px rgba(0,0,0,.4);font:inherit;font-size:15px;line-height:1.45}" +

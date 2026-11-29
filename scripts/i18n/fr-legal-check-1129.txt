@@ -1,7 +1,7 @@
 Help make Trail Finder better? ||| Aider à améliorer Trail Finder?
 Share which screens and buttons you use, what you type in search and Ask, and errors, so we can fix bugs and make the app easier to use. ||| Partagez les écrans et les boutons que vous utilisez, ce que vous tapez dans les recherches et dans Demandez, et les erreurs, pour que nous puissions corriger les bogues et rendre l’application plus simple.
 No name, email, location or photo is sent. ||| Aucun nom, courriel, position ni photo n’est envoyé.
-Change it any time in More, How the app is used. ||| Modifiable en tout temps dans Plus, Utilisation de l’appli.
+Change it any time in You, How the app is used (☰ Menu on a computer). ||| Modifiable en tout temps dans Vous, Utilisation de l’appli (☰ Menu sur un ordinateur).
 Not chosen yet, so nothing is shared. ||| Pas encore choisi, donc rien n’est partagé.
 Report this answer ||| Signaler cette réponse
 Report an AI answer ||| Signaler une réponse de l’IA
