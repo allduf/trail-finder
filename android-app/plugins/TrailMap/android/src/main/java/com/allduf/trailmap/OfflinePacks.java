@@ -123,9 +123,9 @@ final class OfflinePacks {
             if (a == null || a.optString("id", "").isEmpty()) continue;
             List<double[]> boxes = boxes(a.optJSONArray("boxes"));
             if (boxes.isEmpty()) { double[] b = box(a.optJSONArray("box")); if (b != null) boxes.add(b); }
+            // The page's flag only: a saved copy stays while the site's photo list is still loading (or briefly gone).
             boolean photos = a.optBoolean("photos", false);
             if (photos) WinterTiles.shared.install(c);   // its last copy of the site's photo list, and the address rewriter
-            photos = photos && WinterTiles.shared.backup() != null;
             if (!boxes.isEmpty()) want.add(new Area(a.optString("id"), boxes, a.optBoolean("ski", false), a.optBoolean("sharp", false), photos));
         }
         withRegions(c, (all) -> {
@@ -155,7 +155,7 @@ final class OfflinePacks {
                 List<String> parts = new ArrayList<>();
                 parts.add("main");
                 if (a.ski) for (int z = 6; z <= 10; z++) parts.add("r" + z);
-                if (a.photos) parts.add("back");
+                if (a.photos && WinterTiles.shared.backup() != null) parts.add("back");   // once the site lists our photos
                 List<String> missing = new ArrayList<>();
                 Set<String> h = have.containsKey(a.id) ? have.get(a.id) : new HashSet<>();
                 for (String p : parts) if (!h.contains(p) && !creating.contains(a.id + "/" + p)) missing.add(p);

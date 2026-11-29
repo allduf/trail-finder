@@ -127,6 +127,7 @@ final class WinterTiles {
     private void loadBackup() {
         synchronized (lock) { if (backupAsked) return; backupAsked = true; }
         File cf = backupFile("photo-backup.json"), lf = backupFile("photo-backup-list.json");
+        // The last copy, read now (a few KB, once per app start) so the first 3D screen already draws the photos.
         Backup kept = parseBackup(readFile(cf), readFile(lf));
         synchronized (lock) { if (backupCfg == null) backupCfg = kept; }
         pool.execute(() -> {
@@ -135,8 +136,7 @@ final class WinterTiles {
                 code = r.code();
                 if (code == 200 && r.body() != null) text = r.body().string();
             } catch (Exception ignored) {}
-            if (code == 404) {   // taken down on the site: none drawn from the next style on
-                writeFile(cf, null); writeFile(lf, null);
+            if (code == 404) {   // taken down on the site: none drawn from the next style on (areas already saved keep theirs)
                 synchronized (lock) { backupCfg = null; }
                 return;
             }
@@ -148,7 +148,7 @@ final class WinterTiles {
                     list = get(l);
                     if (list == null || pairs(list) == null) { synchronized (lock) { backupAsked = false; } return; }
                 }
-            } catch (Exception e) { return; }
+            } catch (Exception e) { synchronized (lock) { backupAsked = false; } return; }
             writeFile(cf, text); writeFile(lf, list);
             Backup b = parseBackup(text, list);
             synchronized (lock) { backupCfg = b; }

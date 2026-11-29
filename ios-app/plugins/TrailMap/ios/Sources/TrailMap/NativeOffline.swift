@@ -232,11 +232,13 @@ final class OfflinePacks: NSObject {
 
     func sync(_ list: [[String: Any]], done: @escaping ([String: Any]) -> Void) {
         startObserving()
+        if list.contains(where: { ($0["photos"] as? Bool) ?? false }) { WinterTiles.shared.install() }   // its kept photo list + rewriter
         let want: [Area] = list.compactMap { a in
             guard let id = a["id"] as? String, !id.isEmpty else { return nil }
             var boxes = OfflinePacks.boxes(a["boxes"])
             if boxes.isEmpty { let b = ((a["box"] as? [Any]) ?? []).compactMap(num); if b.count == 4 { boxes = [b] } }
-            let photos = ((a["photos"] as? Bool) ?? false) && WinterTiles.shared.backup != nil
+            // The page's flag only: a saved copy stays while the site's photo list is still loading (or briefly gone).
+            let photos = (a["photos"] as? Bool) ?? false
             return boxes.isEmpty ? nil : Area(id: id, boxes: boxes, ski: (a["ski"] as? Bool) ?? false, sharp: (a["sharp"] as? Bool) ?? false, photos: photos)
         }
         withPacks { [weak self] _ in
@@ -265,7 +267,8 @@ final class OfflinePacks: NSObject {
                 } else if p.state == .inactive { self.resume(p, c) }
             }
             for a in want {
-                let parts = ["main"] + (a.ski ? (6...10).map { "r\($0)" } : []) + (a.photos ? ["back"] : [])
+                // "back" only once the site lists our photos (nothing to save before that).
+                let parts = ["main"] + (a.ski ? (6...10).map { "r\($0)" } : []) + (a.photos && WinterTiles.shared.backup != nil ? ["back"] : [])
                 let missing = parts.filter { !(have[a.id] ?? []).contains($0) && !self.creating.contains(a.id + "/" + $0) }
                 if !missing.isEmpty { self.create(a, missing) }
             }
@@ -376,6 +379,8 @@ final class OfflinePacks: NSObject {
     // MapLibre zooms count 512 px tiles: the 256 px Winter photos at photo zoom N are map zoom N - 1.
     private static func region(_ a: Area, _ part: String, styleBase: String) -> MLNOfflineRegion? {
         guard let url = URL(string: "\(styleBase)\(a.id)-\(part).json") else { return nil }
+        let back = WinterTiles.shared.backup
+        if part == "back" && back == nil { return nil }
         if part == "main" || part == "back" {
             let polys = a.boxes.map { b -> MLNPolygon in
                 var r = [CLLocationCoordinate2D(latitude: b[0], longitude: b[1]), CLLocationCoordinate2D(latitude: b[0], longitude: b[3]),
@@ -383,8 +388,8 @@ final class OfflinePacks: NSObject {
                          CLLocationCoordinate2D(latitude: b[0], longitude: b[1])]
                 return MLNPolygon(coordinates: &r, count: UInt(r.count))
             }
-            return MLNShapeOfflineRegion(styleURL: url, shape: MLNMultiPolygon(polygons: polys), fromZoomLevel: part == "back" ? Double(max(0, (WinterTiles.shared.backup?.minZ ?? 1) - 1)) : 0,
-                                         toZoomLevel: part == "back" ? Double(max(0, (WinterTiles.shared.backup?.maxZ ?? 15) - 1)) : 14)
+            return MLNShapeOfflineRegion(styleURL: url, shape: MLNMultiPolygon(polygons: polys), fromZoomLevel: part == "back" ? Double(max(0, (back?.minZ ?? 1) - 1)) : 0,
+                                         toZoomLevel: part == "back" ? Double(max(0, (back?.maxZ ?? 15) - 1)) : 14)
         }
         guard let z = Int(part.dropFirst()), (6...10).contains(z) else { return nil }
         let s = a.boxes.map { $0[0] }.min()!, w = a.boxes.map { $0[1] }.min()!, n = a.boxes.map { $0[2] }.max()!, e = a.boxes.map { $0[3] }.max()!

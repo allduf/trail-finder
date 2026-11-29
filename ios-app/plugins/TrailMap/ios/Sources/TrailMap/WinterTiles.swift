@@ -81,8 +81,7 @@ final class WinterTiles: NSObject {
         lock.unlock()
         URLSession.shared.dataTask(with: Self.backupURL) { data, resp, _ in
             let code = (resp as? HTTPURLResponse)?.statusCode ?? 0
-            if code == 404 {   // taken down on the site: none drawn from the next style on
-                UserDefaults.standard.removeObject(forKey: Self.backupKey); UserDefaults.standard.removeObject(forKey: Self.backupListKey)
+            if code == 404 {   // taken down on the site: none drawn from the next style on (areas already saved keep theirs)
                 self.lock.lock(); self.backupCfg = nil; self.lock.unlock()
                 return
             }
