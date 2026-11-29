@@ -65,6 +65,29 @@
   };
   try { Object.defineProperty(navigator, "wakeLock", { value: wakeLock, configurable: true }); } catch {}
 
+  // Files the page saves (GPX, CSV, a calendar file, a picture: an <a download> with a blob: or data: address) do nothing in
+  // the phone apps' web views. Builds with the TFFiles call (ios-app SceneDelegate.swift, android-app TFFilesPlugin.java)
+  // write the file and open the phone's share sheet (Save to Files, AirDrop, another app). Older builds keep the old way.
+  const Files = plugin("TFFiles");
+  const filesOk = () => !!((C.isPluginAvailable && C.isPluginAvailable("TFFiles")) || (C.PluginHeaders || []).some((h) => h.name === "TFFiles"));
+  const isFile = (a) => !!a && a.hasAttribute && a.hasAttribute("download") && /^(blob|data):/.test(a.href || "") && filesOk();
+  const saveFile = async (a) => {
+    const blob = await (await fetch(a.href)).blob();
+    const data = await new Promise((ok, no) => { const r = new FileReader(); r.onload = () => ok(String(r.result).split(",")[1] || ""); r.onerror = no; r.readAsDataURL(blob); });
+    await Files.save({ name: a.getAttribute("download") || "trail-finder", mime: blob.type || "application/octet-stream", data });
+  };
+  const aClick = HTMLAnchorElement.prototype.click;
+  HTMLAnchorElement.prototype.click = function () {
+    if (!isFile(this)) return aClick.call(this);
+    saveFile(this).catch(() => {});
+  };
+  document.addEventListener("click", (e) => {
+    const a = e.target.closest && e.target.closest("a[download]");
+    if (!isFile(a)) return;
+    e.preventDefault();
+    saveFile(a).catch(() => {});
+  }, true);
+
   window.tfHaptic = (style = "LIGHT") => { try { Haptics.impact({ style }); } catch {} };
   document.addEventListener("click", (e) => {
     const b = e.target.closest && e.target.closest("button");
