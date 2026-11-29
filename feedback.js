@@ -141,9 +141,11 @@ dialog.tffb .hp { position: absolute; left: -9999px; width: 1px; height: 1px; ov
   function reportAi(kind, what) {
     open();
     const t = dlg.querySelector("#fbText");
-    t.value = `${T("Report an AI answer")} (${T(AI_KIND[kind] || "Google's AI")})${what ? `: "${String(what).slice(0, 300)}"` : ""}\n${T("What's wrong:")} `.slice(0, MAX);
+    const draft = t.value.trim();   // a note already being written is kept below the report
+    const head = `${T("Report an AI answer")} (${T(AI_KIND[kind] || "Google's AI")})${what ? `: "${String(what).slice(0, 300)}"` : ""}\n${T("What's wrong:")} `.slice(0, MAX);
+    t.value = (head + (draft ? `\n\n${draft}` : "")).slice(0, MAX);
     t.dispatchEvent(new Event("input", { bubbles: true }));
-    setTimeout(() => { t.focus(); t.setSelectionRange(t.value.length, t.value.length); }, 60);
+    setTimeout(() => { t.focus(); t.setSelectionRange(head.length, head.length); }, 60);
   }
   const aiReportBtn = (kind, what) => `<button type="button" class="ai-report" data-ai-report="${esc(kind)}" data-ai-what="${esc(String(what || "").slice(0, 300))}">${esc(T("Report this answer"))}</button>`;
   document.addEventListener("click", (e) => {

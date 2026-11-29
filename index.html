@@ -6460,6 +6460,8 @@ out body;`;
     quick(b.dataset.q);
   });
   hubEl.addEventListener("click", (e) => hubClick(e, hubEl));
+  // Share or Don't share picked in usage.js's own question while More (or the computer's Menu) is open: show it there too.
+  document.addEventListener("tf:usage", () => { if (!window.tfUsage) return; document.querySelectorAll("[data-usage-nc]").forEach((n) => n.remove()); document.querySelectorAll("[data-usage]").forEach((b) => b.setAttribute("aria-pressed", String(window.tfUsage.on() === (b.dataset.usage === "true")))); });
   // The buttons of a hub page: the phone's sheet (#hub) or the computer's ☰ Menu (#deskMenu)
   function hubClick(e, root) {
     if (e.target.closest("[data-sport], [data-hub], [data-lang], [data-ai], [data-usage]")) e.stopPropagation();   // the page decides the sheet's height

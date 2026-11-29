@@ -453,7 +453,7 @@ section[data-panel] > h2:first-child { margin-top: 18px; }
     lines.push(`app on this computer: ${navigator.serviceWorker && navigator.serviceWorker.controller ? "saved copy in use" : "no saved copy"}`);
     lines.push(`Storage ${Math.round(size * 2 / 1024)} KB${full ? " (FULL: the app can't save anything new here)" : ""}`);
     lines.push(`device code ${device ? device.slice(0, 8) + "… (" + device.length + " characters)" : "none"}`);
-    lines.push(`Don't share ${offOn ? "ON" : "off"}`);
+    lines.push(`Share ${offOn ? "off (not chosen, or Don't share)" : "on"}`);
     out.textContent = lines.join(" · ") + " · sending a test…";
     if (!device || !acct || !acct.enabled) { out.textContent = lines.join(" · ") + " · no test sent (no device code or no account set up)."; return; }
     try {

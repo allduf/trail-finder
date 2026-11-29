@@ -82,4 +82,5 @@ acorn 8.19.0 is a build tool, not part of the app: scripts/trim-site.mjs uses it
 
 `licenses/` holds the licence text of each library above and of the native apps' libraries (MapLibre Native, Capacitor,
 AndroidX/OkHttp/Firebase under Apache 2.0), copied from each package on 2026-11-29. `credits.html` (Software) links to
-them, as their licences ask. leaflet-rotate is GPL 3.0: its unchanged file in this folder is its source.
+them, as their licences ask. leaflet-rotate is GPL 3.0: the file here is its unchanged, minified
+release build, so `credits.html` links to its source code (github.com/Raruto/leaflet-rotate, tag v0.2.8).

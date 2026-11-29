@@ -112,6 +112,9 @@
   const QKEY = "tf:useQueue", MAX_QUEUE = 400;
   let queue = [];
   try { queue = JSON.parse(lsGet(QKEY) || "[]"); } catch {}
+  // Not shared on this device (not chosen yet, or Don't share): events an older copy kept while sharing was on by
+  // default are dropped, so a later Share sends only what came after it.
+  if (off) { queue = []; try { localStorage.removeItem(QKEY); } catch {} }
   // Taps saved by an older copy of this script before it was sent (an Account tap kept the email): cleaned here too.
   const oldTap = (w) => String(w).replace(/^\S*@\S*/, "Account");
   // A web viewer too old for the map (no Object.hasOwn: Chrome before 93, Safari before 15.4) gets index.html's update
