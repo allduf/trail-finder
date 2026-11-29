@@ -573,7 +573,7 @@ dialog.sp-dlg .sp-msg { min-height: 1.1em; font-size: .85rem; color: var(--muted
       const fish = (data && data.fish) || [];
       if (!fish.length) { say2("No fish the AI could name in this photo. A side view of the whole fish works best."); return; }
       el.innerHTML = fish.map((f, i) => `<button type="button" class="pick" data-i="${i}"><span>${esc(f.name)}<br><small>${esc(f.why)}</small></span><small>${Math.round(f.sure * 100)}% sure</small></button>`).join("") +
-        `<p class="sp-meta">${data.note ? esc(data.note) + " " : ""}Tap the right one. The AI can be wrong: check the regulations' fish ID guide before you keep a fish.</p>`;
+        `<p class="sp-meta">${data.note ? esc(data.note) + " " : ""}Tap the right one. The AI can be wrong: check the regulations' fish ID guide before you keep a fish.</p>` + (window.tfFeedback && window.tfFeedback.aiReportBtn ? window.tfFeedback.aiReportBtn("fish", fish.map((f) => f.name).join(", ")) : "");
       el.querySelectorAll(".pick").forEach((b) => b.addEventListener("click", () => {
         const f = fish[+b.dataset.i];
         $("spfFish").value = f.name;

@@ -24,6 +24,7 @@
   const css = document.createElement("style");
   css.textContent = `
 dialog.tffb { border: 0; border-radius: 20px; background: var(--panel, #fff); color: var(--fg, #1d2420); padding: 18px 16px 14px; width: min(440px, calc(100vw - 24px)); max-height: calc(100dvh - 48px); box-sizing: border-box; box-shadow: 0 14px 50px rgba(0,0,0,.4); font: inherit; overflow: auto; }
+.ai-report { display: inline-flex; align-items: center; min-height: 44px; padding: 0 2px; background: none; border: 0; color: var(--muted, #5c6862); font: inherit; font-size: .85rem; text-decoration: underline; text-underline-offset: 2px; cursor: pointer; }
 dialog.tffb::backdrop { background: rgba(0,0,0,.45); }
 dialog.tffb h2 { margin: 0 0 4px; font-size: 1.2rem; }
 dialog.tffb .fb-lead { margin: 0 0 10px; color: var(--muted, #5c6862); font-size: .92rem; line-height: 1.35; }
@@ -133,5 +134,23 @@ dialog.tffb .hp { position: absolute; left: -9999px; width: 1px; height: 1px; ov
     if (!dlg.open) dlg.showModal();
     setTimeout(() => { const t = dlg.querySelector("#fbText"); if (t && !t.value) t.focus(); }, 50);
   }
-  window.tfFeedback = { open };
+  // Report this answer (alex 2026-11-29, legal check: Google Play's AI-generated content policy wants a way to report an
+  // AI answer from inside the app). Every answer from Google's AI (Ask, photo find, fish ID) carries a small button made
+  // by aiReportBtn; it opens this form with the answer written in, and alex reads it with the other notes.
+  const AI_KIND = { ask: "Ask in plain words", photo: "Photo find", fish: "Fish ID" };
+  function reportAi(kind, what) {
+    open();
+    const t = dlg.querySelector("#fbText");
+    t.value = `${T("Report an AI answer")} (${T(AI_KIND[kind] || "Google's AI")})${what ? `: "${String(what).slice(0, 300)}"` : ""}\n${T("What's wrong:")} `.slice(0, MAX);
+    t.dispatchEvent(new Event("input", { bubbles: true }));
+    setTimeout(() => { t.focus(); t.setSelectionRange(t.value.length, t.value.length); }, 60);
+  }
+  const aiReportBtn = (kind, what) => `<button type="button" class="ai-report" data-ai-report="${esc(kind)}" data-ai-what="${esc(String(what || "").slice(0, 300))}">${esc(T("Report this answer"))}</button>`;
+  document.addEventListener("click", (e) => {
+    const b = e.target.closest && e.target.closest("[data-ai-report]");
+    if (!b) return;
+    e.preventDefault(); e.stopPropagation();
+    reportAi(b.dataset.aiReport, b.dataset.aiWhat);
+  }, true);   // capture: some answer panels stop clicks from bubbling
+  window.tfFeedback = { open, reportAi, aiReportBtn };
 })();

@@ -6201,8 +6201,8 @@ out body;`;
       <div class="hub-seg" role="group" aria-label="Google's AI">${[[true, "Use it"], [false, "Don't use it"]].map(([v, n]) => `<button type="button" data-ai="${v}" aria-pressed="${window.tfAiConsent.state() === v}">${n}</button>`).join("")}</div>
       <p class="hub-hint">${window.tfPhotoFindOn === false ? "Used by Ask in plain words and fish ID, for people 18 or older." : "Used by photo find, Ask in plain words and fish ID, for people 18 or older."}</p>${window.tfAiConsent.state() == null ? `<p class="hub-hint">Not chosen yet. You'll be asked the first time it's needed.</p>` : ""}` : ""}
       ${window.tfUsage ? `<div class="hub-sec">How the app is used</div>
-      <div class="hub-seg" role="group" aria-label="How the app is used">${[[true, "Share"], [false, "Don't share"]].map(([v, n]) => `<button type="button" data-usage="${v}" aria-pressed="${window.tfUsage.on() === v}">${n}</button>`).join("")}</div>
-      <p class="hub-hint">Screens, taps, searches and errors, with no name, email or location, to fix bugs. <a href="privacy.html" target="_blank" rel="noopener">Privacy</a></p>` : ""}
+      <div class="hub-seg" role="group" aria-label="How the app is used">${[[true, "Share"], [false, "Don't share"]].map(([v, n]) => `<button type="button" data-usage="${v}" aria-pressed="${(window.tfUsage.chosen ? window.tfUsage.chosen() : true) && window.tfUsage.on() === v}">${n}</button>`).join("")}</div>
+      <p class="hub-hint">Screens, taps, searches and errors, with no name, email or location, to fix bugs. <a href="privacy.html" target="_blank" rel="noopener">Privacy</a></p>${window.tfUsage.chosen && !window.tfUsage.chosen() ? `<p class="hub-hint" data-usage-nc>Not chosen yet, so nothing is shared.</p>` : ""}` : ""}
       <div class="hub-sec">Help</div>
       ${window.tfWhatsNew ? card("news", "🆕", "What's new", "The latest changes to the app") : ""}
       ${window.tfTutorials && (window.tfTutorials.hasFor ? window.tfTutorials.hasFor() : window.tfTutorials.list.length) ? card("tutorials", "▶", "Tutorials", "Short videos: how to use each feature") : ""}
@@ -6468,7 +6468,7 @@ out body;`;
     const ai = e.target.closest("[data-ai]");
     if (ai && window.tfAiConsent) { window.tfAiConsent.set(ai.dataset.ai === "true"); return; }   // welcome.js: On asks again (18 or older)
     const use = e.target.closest("[data-usage]");   // usage.js: app and website; Don't share stops at once
-    if (use && window.tfUsage) { window.tfUsage.set(use.dataset.usage === "true"); root.querySelectorAll("[data-usage]").forEach((b) => b.setAttribute("aria-pressed", String(window.tfUsage.on() === (b.dataset.usage === "true")))); return; }
+    if (use && window.tfUsage) { window.tfUsage.set(use.dataset.usage === "true"); const nc = root.querySelector("[data-usage-nc]"); if (nc) nc.remove(); root.querySelectorAll("[data-usage]").forEach((b) => b.setAttribute("aria-pressed", String(window.tfUsage.on() === (b.dataset.usage === "true")))); return; }
     const sp = e.target.closest("[data-sport]");
     if (sp) { if ($("sport").value !== sp.dataset.sport) { $("sport").value = sp.dataset.sport; $("sport").dispatchEvent(new Event("change", { bubbles: true })); } return; }
     const b = e.target.closest("[data-hub]"); if (!b) return;

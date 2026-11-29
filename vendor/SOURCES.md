@@ -77,3 +77,9 @@ official MapLibre release**; only the alex-only native map screens use it (since
 | android-sdk-opengl-2026.10.19-globe-terrain-ss.13.aar | org.maplibre.gl:android-sdk-opengl:2026.10.19-globe-terrain-ss.13 (raw.githubusercontent.com/WxByte/maplibre-native-maven, commit `ff565a677d6f3ba8e7e0af4b1ceb3c53d3e9025a`) | `bdcdfda7b646a2a96659ddb5de34fca53c741d3221fe79c980ed6908ab4bfce1` |
 
 acorn 8.19.0 is a build tool, not part of the app: scripts/trim-site.mjs uses its tokenizer to trim the site's scripts at publish (2026-11-26). The publish leaves it out of the website.
+
+## Licences
+
+`licenses/` holds the licence text of each library above and of the native apps' libraries (MapLibre Native, Capacitor,
+AndroidX/OkHttp/Firebase under Apache 2.0), copied from each package on 2026-11-29. `credits.html` (Software) links to
+them, as their licences ask. leaflet-rotate is GPL 3.0: its unchanged file in this folder is its source.
