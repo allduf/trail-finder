@@ -726,11 +726,14 @@ ${a.missing && !(busy && a.name === savingName) ? `<button type="button" data-fi
     // A new save needs an account (alex 2026-11-04). Finishing an area already saved never asks, and saved areas
     // always work with no signal, signed in or not.
     if (!auto && !id && !(await needAccount())) return;
+    // A home area saving by itself (homeCheck) gives way to any other save: it stops (it's finished later, on Wi-Fi).
+    if (busy && busy.home && !homeNext) { busy.stop = true; for (let i = 0; busy && i < 150; i++) await new Promise((r) => setTimeout(r, 200)); }
     if (busy) return;
     // home: the home area, saved by itself on Wi-Fi (homeCheck below): no screen kept on, no notification, no toast.
     const home = homeNext || !!(id && (load().find((x) => x.id === id) || {}).home);
-    busy = { stop: false, pct: 0, box, replace: replaceNext === name, home };
-    replaceNext = null; homeNext = false;
+    busy = { stop: false, pct: 0, box, replace: !home && replaceNext === name, home };
+    if (!home) replaceNext = null;
+    homeNext = false;
     savingName = name;
     $("[data-save]").disabled = true;
     const stop = `<button class="btn" type="button" data-stop>Stop</button>`;
@@ -923,7 +926,7 @@ ${a.missing && !(busy && a.name === savingName) ? `<button type="button" data-fi
   const lsGet = (k) => { try { return localStorage.getItem(k); } catch { return null; } };
   const lsSet = (k, v) => { try { if (v == null) localStorage.removeItem(k); else localStorage.setItem(k, v); } catch {} };
   const homeOn = () => lsGet(HOME_OFF) !== "1";
-  function homeSet(on) { lsSet(HOME_OFF, on ? null : "1"); homeText(); if (on) homeLater(5000); }
+  function homeSet(on) { lsSet(HOME_OFF, on ? null : "1"); if (!on && busy && busy.home) busy.stop = true; homeText(); if (on) homeLater(5000); }
   const CELL_LAT = 0.1, CELL_LON = 0.15, DAY = 864e5;
   const cellOf = (lat, lon) => Math.floor(lat / CELL_LAT) + "," + Math.floor(lon / CELL_LON);
   const opens = () => { try { return JSON.parse(lsGet(OPENS)) || {}; } catch { return {}; } };
@@ -936,14 +939,19 @@ ${a.missing && !(busy && a.name === savingName) ? `<button type="button" data-fi
     const keep = Object.entries(o).sort((a, b) => b[1][0] - a[1][0]).slice(0, 30);
     lsSet(OPENS, JSON.stringify(Object.fromEntries(keep)));
   }
-  // Where home is: picked by hand, or the place opened most (3 times at least), as [lat, lon].
+  // Where home is: picked by hand, or the place opened most (3 times at least), as [lat, lon]. n: its opens (pin: Infinity).
+  const pinned = () => { try { const p = JSON.parse(lsGet(HOME_PIN)); return Array.isArray(p) && p.length === 2 ? p : null; } catch { return null; } };
+  const mid = (k) => { const [i, j] = k.split(",").map(Number); return [(i + 0.5) * CELL_LAT, (j + 0.5) * CELL_LON]; };
   function homeAt() {
-    try { const p = JSON.parse(lsGet(HOME_PIN)); if (Array.isArray(p) && p.length === 2) return p; } catch {}
+    const p = pinned();
+    if (p) return Object.assign(p, { n: Infinity });
     const best = Object.entries(opens()).sort((a, b) => b[1][0] - a[1][0] || b[1][1] - a[1][1])[0];
     if (!best || best[1][0] < 3) return null;
-    const [i, j] = best[0].split(",").map(Number);
-    return [(i + 0.5) * CELL_LAT, (j + 0.5) * CELL_LON];
+    return Object.assign(mid(best[0]), { n: best[1][0] });
   }
+  // Opens inside a box (the home area saved now): home moves only when the new place leads it clearly, so two places
+  // opened about as often don't swap the saved square back and forth.
+  const opensIn = (box) => Object.entries(opens()).reduce((n, [k, v]) => n + (inBox(mid(k), box) ? v[0] : 0), 0);
   // About an 18 km square, smaller where it would pass half the recommended size of a save (150 MB) at full detail.
   function homeBox(at, sport, d3) {
     let h = 0.08;
@@ -959,24 +967,26 @@ ${a.missing && !(busy && a.name === savingName) ? `<button type="button" data-fi
   // 2026-11-29), else the browser's (Android). Not known (iPhone browser, older iPhone builds): no.
   const TM = CAP && CAP.isNativePlatform && CAP.isNativePlatform() && (!CAP.isPluginAvailable || CAP.isPluginAvailable("TrailMap"))
     ? (CAP.registerPlugin ? CAP.registerPlugin("TrailMap") : (CAP.Plugins || {}).TrailMap) : null;
+  let canTell = null;   // whether this device can tell Wi-Fi at all (null: not asked yet); no: the switch isn't shown
   async function onWifi() {
-    if (!navigator.onLine) return false;
-    if (TM && TM.network) { try { const r = await TM.network(); if (r && typeof r.wifi === "boolean") return r.wifi; } catch {} }
+    if (TM && TM.network) { try { const r = await TM.network(); if (r && typeof r.wifi === "boolean") { canTell = true; return navigator.onLine && r.wifi; } } catch {} }
     const c = navigator.connection;
-    return !!(c && !c.saveData && (c.type === "wifi" || c.type === "ethernet"));
+    canTell = !!(c && typeof c.type === "string");
+    return !!(navigator.onLine && c && !c.saveData && (c.type === "wifi" || c.type === "ethernet"));
   }
+  setTimeout(() => onWifi().then(() => { if (!card.hidden) homeText(); }), 3000);
   const signedIn = () => { const A = window.tfAccount; return !A || !A.require || !!(A.signedIn ? A.signedIn() : A.user || A.savedSession); };
   let homeTimer = 0, homeTried = 0;
   const homeLater = (ms) => { clearTimeout(homeTimer); homeTimer = setTimeout(homeCheck, ms); };
   async function homeCheck() {
-    if (busy || !homeOn() || document.hidden || !navigator.onLine || !signedIn()) return;
+    if (busy || !homeOn() || document.hidden || !navigator.onLine || !signedIn() || canTell === false) return;
     if (Date.now() - homeTried < 30 * 60e3) return;   // at most one try every half hour
     const at = homeAt();
     if (!at) return;
     const areas = load(), old = areas.find((a) => a.home);
     // Already saved by hand around it: nothing more to save.
     if (areas.some((a) => !a.home && !a.missing && !a.boxes && inBox([at[0] - 0.05, at[1] - 0.07], a.box) && inBox([at[0] + 0.05, at[1] + 0.07], a.box))) return;
-    const moved = old && !inBox(at, old.box), stale = old && Date.now() - old.at > 14 * DAY;
+    const moved = old && !inBox(at, old.box) && at.n >= opensIn(old.box) * 1.5 + 2, stale = old && Date.now() - old.at > 14 * DAY;
     if (old && !moved && !stale && !old.missing) return;
     if (!(await onWifi())) return;
     if (navigator.storage && navigator.storage.estimate) {
@@ -985,7 +995,13 @@ ${a.missing && !(busy && a.name === savingName) ? `<button type="button" data-fi
     }
     if (busy) return;
     homeTried = Date.now();
-    if (moved) { await remove(old, areas).catch(() => {}); tell(old.name); }
+    // Every two weeks: the trail, road and closure files again (a save skips files it already has; the map tiles are
+    // kept, as for any saved area).
+    if (stale && !moved) {
+      const cache = await store().catch(() => null);
+      if (cache) for (const u of dataUrls(old.box)) { if (busy) return; try { const r = await fetch(u, { cache: "no-store" }); if (r.ok) await cache.put(u, r); } catch {} }
+      if (busy) return;
+    }
     const sport = old && !moved ? sportOf(old) : sportNow(), d3 = old && !moved ? !!old.d3 : want3d();
     const box = old && !moved ? old.box : homeBox(at, sport, d3);
     if (!box) return;
@@ -994,10 +1010,13 @@ ${a.missing && !(busy && a.name === savingName) ? `<button type="button" data-fi
     homeNext = true;
     const ok = await saveArea(box, name, old && !moved ? old.id : undefined, undefined, true);
     homeNext = false;
+    // Moved: the old home area goes once the new one is in (the list read again: it may have changed meanwhile).
+    if (ok && moved) { const now = load(), o = now.find((a) => a.id === old.id); if (o && !busy) { await remove(o, now).catch(() => {}); tell(o.name); } }
     if (ok && !lsGet(HOME_SEEN) && window.tfToast) { lsSet(HOME_SEEN, "1"); window.tfToast(tr("Your home area is saved for weak or no signal (Offline maps).")); }
   }
   function homeText() {
     const box = $("[data-home]"), p = $("[data-home-text]"), on = homeOn(), old = load().find((a) => a.home), at = homeAt();
+    box.closest("label").hidden = p.hidden = canTell === false && !old;   // can't tell Wi-Fi here (iPhone browser, older iPhone builds)
     box.checked = on;
     p.innerHTML = !on ? esc(tr("Off. When on, the app saves the area where you open the map most, by itself on Wi-Fi, so it can open with weak or no signal."))
       : `${esc(old && !old.missing ? tr("On: your home area is saved, and kept up to date on Wi-Fi.") : at ? tr("On: your home area saves by itself next time you're on Wi-Fi.") : tr("On: the area where you open the map most saves by itself on Wi-Fi. It isn't known yet."))} <button type="button" class="linkish" data-home-here>${esc(tr("Use this view instead"))}</button>`;
