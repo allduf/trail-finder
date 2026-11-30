@@ -1196,7 +1196,8 @@ body:not(.sport-ski) details.legend.sk-key { display: none !important; }
   // route. Once the view leaves that box or zooms in 3 steps, routes are added and taken away (cullSki); the computer's
   // web 3D (it copies every line, not only the near ones) draws them all.
   let skiBox = null, skiBoxZ = 0;
-  const skiAll = () => !matchMedia("(max-width: 760px)").matches && !!document.querySelector(".is3d");
+  // The same "phone" as map3d.js, which copies only the near lines on phones.
+  const skiAll = () => !(matchMedia("(pointer: coarse)").matches && Math.min(screen.width, screen.height) < 600) && !!document.querySelector(".is3d");
   const skiNear = (box, r) => !box || r === selected || !r.bounds || box.intersects(r.bounds);
   function routeLayers(r) {
     const t = TYPES[r.type] || TYPES.other, sel = selected === r, out = [];
@@ -1269,6 +1270,7 @@ body:not(.sport-ski) details.legend.sk-key { display: none !important; }
   map.on("moveend", () => { if (sport === "ski") { drawHutNames(); drawHutPins(); } });
   const skiRedraw = () => { if (sport === "ski" && ski && (skiBox ? !skiBox.contains(map.getBounds().pad(2)) || map.getZoom() - skiBoxZ >= 3 : !skiAll())) cullSki(); };
   map.on("moveend", skiRedraw);
+  map.on("resize", skiRedraw);
   addEventListener("tf:3d", () => { if (sport === "ski" && ski && skiAll() && skiBox) cullSki(); else skiRedraw(); });
   // Zoomed in, each hut in view is also a brown house pin (a "Book" tag when it must be booked), on the 3D map too and
   // over the webcam pins: Kees and Claire Hut's small dot was hidden under the Russet Lake webcam (alex 2026-10-30,
