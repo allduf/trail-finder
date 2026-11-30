@@ -56,9 +56,13 @@
     if (!box) return null;
     const cs = getComputedStyle(box), w = box.offsetWidth, h = box.offsetHeight, br = parseFloat(cs.borderTopLeftRadius) || 0;
     const svg = box.querySelector("svg"), text = svg ? "" : box.textContent.replace(/\s+/g, "");
-    if (!svg && !/^[A-Za-z0-9]{1,3}$/.test(text)) return null;   // an emoji or longer words: the app's own picture, as before
+    // A slackcountry gate's chip ("GATE", "NO GATE") is drawn as it is, so it reads as a gate and not as one more dark square
+    // (alex 2026-11-30, "There is too many point").
+    const chip = !svg && box.classList.contains("sc-gate") && /^[A-Za-z ]{1,10}$/.test(box.textContent.trim());
+    if (!svg && !chip && !/^[A-Za-z0-9]{1,3}$/.test(text)) return null;   // an emoji or longer words: the app's own picture, as before
     const o = { bg: cs.backgroundColor, w, h, round: /%/.test(cs.borderTopLeftRadius) ? parseFloat(cs.borderTopLeftRadius) >= 50 : br >= Math.min(w, h) / 2 - 0.5, br,
-      bw: parseFloat(cs.borderTopWidth) || 0, bc: cs.borderTopColor, fg: cs.color, font: cs.font, text,
+      bw: parseFloat(cs.borderTopWidth) || 0, bc: cs.borderTopColor, fg: cs.color, font: cs.font,
+      text: chip ? (cs.textTransform === "uppercase" ? box.textContent.trim().toUpperCase() : box.textContent.trim()) : text,
       svg: svg ? svg.outerHTML : "", sw: svg ? svg.getBoundingClientRect().width || 16 : 0, sh: svg ? svg.getBoundingClientRect().height || 16 : 0 };
     o.key = "tfpic:" + hash(JSON.stringify(o));
     return o;
@@ -110,6 +114,9 @@
       if (o.opacity === 0 || o.pane === "moto" || hiddenPane(o)) return;
       const at = l.getLatLng();
       if (!near.contains(at)) return;
+      // A pin the flat map hides because it would sit on another (slackcountry.js declutter: names around the Spearhead)
+      // stays off here too: the phone map showed them all, as dark squares (alex 2026-11-30, "There is too many point").
+      if (l._icon && l._icon.querySelector(".sc-crowd")) return;
       const io = o.icon.options || {}, h = io.html, html = (io.className || "") + " " + (h && h.outerHTML != null ? h.outerHTML : String(h || ""));
       const kind = KINDS.find((x) => x.re.test(html));
       let name = String(o.title || "").trim(), sub = kind ? t(kind.s) : "";
@@ -123,7 +130,21 @@
       const props = { i: hits.length, n: name, s: sub, k, c, nd: k === "search" ? 1 : 0, img: `tfpin:${k}:${c.toLowerCase()}`, r: -(kind ? kind.r : 10 + Math.min(9, (o.zIndexOffset || 0) / 100)) };
       // Its own picture (above), or a name only.
       const el = l._icon;
-      if (el && k !== "search") {
+      const line = el && el.querySelector(".sc-pin");
+      if (line) {
+        // A slackcountry line's name (a coloured chip on the flat map) goes as its words in the chip's colour, as the
+        // riding areas' names do, not as one more dark square with a map pin (alex 2026-11-30, "There is too many
+        // point"). The line picked (a light yellow chip) keeps dark words, readable on snow.
+        const html = el.className + el.innerHTML, seen = looks.get(el);
+        let w = seen && seen.html === html ? seen.w : null;
+        if (!w) {
+          const cs = getComputedStyle(line), m = /rgba?\((\d+),\s*(\d+),\s*(\d+)/.exec(cs.backgroundColor);
+          const light = !m || 0.299 * m[1] + 0.587 * m[2] + 0.114 * m[3] > 160;
+          w = { lb: textOf(line.innerHTML), tc: light ? "#1c1c1e" : `#${[m[1], m[2], m[3]].map((v) => (+v).toString(16).padStart(2, "0")).join("")}` };
+          looks.set(el, { html, w });
+        }
+        if (w.lb) { props.t = 1; props.lb = w.lb; props.tc = w.tc; props.ts = 11; }
+      } else if (el && k !== "search") {
         let lk = null;
         const seen = looks.get(el), html = el.className + el.innerHTML;
         if (seen && seen.html === html) lk = seen.lk;
