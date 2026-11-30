@@ -33,11 +33,8 @@ jobs:
       max-parallel: 2
       matrix:
         include:
-          - { part: app, loc: "49.7016,-123.1558", env: "WALK=app ME=49.7016,-123.1558 NG=80" }
-          - { part: mtb, loc: "49.7375,-123.0815", env: "WALK=mtb ME=49.7375,-123.0815" }
-          - { part: ski, loc: "50.1163,-122.9574", env: "WALK=ski ME=50.1163,-122.9574" }
-          - { part: hike, loc: "49.6820,-123.1440", env: "WALK=hike ME=49.6820,-123.1440" }
-          - { part: hunt, loc: "49.7900,-123.1600", env: "WALK=hunt ME=49.7900,-123.1600" }
+          - { part: mtb, loc: "49.7330,-123.0780", env: "WALK=mtb ME=49.7330,-123.0780" }
+          - { part: ski, loc: "50.0790,-122.8800", env: "WALK=ski ME=50.0790,-122.8800" }
     runs-on: macos-15
     timeout-minutes: 120
     steps:

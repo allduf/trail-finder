@@ -397,7 +397,7 @@ async function layersPeek(tag, list, n = 6) {
 // ---------- WALK=mtb: Squamish, Satellite (alex 2026-11-30: satellite for every MTB video) ----------
 async function walkMtb() {
   await start("mtb"); await setBase("sat");
-  const C0 = { ...P("49.700,-123.130"), zoom: 12.0, bearing: 0 }, CD = { ...P("49.731,-123.072"), zoom: 14.3, bearing: 35 };
+  const C0 = { ...P("49.700,-123.130"), zoom: 12.0, bearing: 0 }, CD = { ...P("49.7355,-123.0745"), zoom: 14.3, bearing: 35 };
   await nativeOpen(C0); await setBase("sat");
   log("native base: " + (await jsq(`Capacitor.Plugins.TrailMap.layer({ key: "base", data: "sat" }).then(() => true, (e) => String(e))`, "no answer")));
   await hook(C0, CD);
@@ -412,7 +412,7 @@ async function walkMtb() {
   await hold(8, 900); mark("find");
   // Where to ride today: new to you and likely prime, each riding area with its loops.
   await tag("#hub .hub-card", "Where to ride today", "__wrt"); await ptap("#__wrt", 3000, "wrt");
-  for (let i = 0; i < 15 && !/RIDING AREAS|Riding areas/.test(await text("dialog.today")); i++) await sleep(2000);
+  for (let i = 0; i < 30 && (!/RIDING AREAS|Riding areas/.test(await text("dialog.today")) || /Checking the loam/.test(await text("dialog.today"))); i++) await sleep(2000);
   await hold(2, 900);
   await rings("wrt", [["go", "dialog.today", "GO RIDE"], ["areas", "dialog.today", "RIDING AREAS"], ["loops", "dialog.today button", "Loops"]]);
   await hold(8, 1000); mark("wrt");
@@ -430,7 +430,10 @@ async function walkMtb() {
   await ptap("#detailBack", 3000, "back"); await closeAll("card");
   // Ride and Saved.
   await ptap("#tabbar [data-nav=map]", 2500, "maptab2"); await hold(2, 900); mark("tabs");
-  await rings("tabs", [["ride", "#tabbar [data-nav=ride]", null], ["saved", "#tabbar [data-nav=saved]", null]]); await hold(8, 900);
+  for (let i = 0; i < 15 && !/Loam here/.test(await text("#peekToday")); i++) await sleep(2000);
+  await hold(1, 700);
+  await rings("tabs", [["loam", "#peekToday", "Loam here"], ["ride", "#tabbar [data-nav=ride]", null], ["saved", "#tabbar [data-nav=saved]", null]]); await hold(9, 900);
+  await dump("peek", "#peekToday");
   mark("END");
 }
 
