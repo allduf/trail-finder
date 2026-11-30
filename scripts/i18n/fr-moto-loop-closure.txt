@@ -1,0 +1,1 @@
+Adventure moto: a typed loop that has to go around a closure and comes out far longer than asked is picked again, and the loop is named after the place you typed. ||| Moto d'aventure : une boucle écrite qui doit contourner une fermeture et devient beaucoup plus longue que demandé est choisie de nouveau, et la boucle porte le nom de l'endroit écrit.
