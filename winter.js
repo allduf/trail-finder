@@ -1190,28 +1190,54 @@ body:not(.sport-ski) details.legend.sk-key { display: none !important; }
     if (plan.on && it.lines && !it.area && it.lat == null && nameOf(it)) { planOffer({ name: nameOf(it), kind: (TYPES[it.type] || TYPES.other).label, at: e.latlng, lines: it.lines, add: () => planRouteLine(it) }); return; }
     if (plan.on) planAdd(e.latlng); else { select(it); cardInView($("skDetail"), it.lat, it.lon); }
   };
+  // Only the routes around the view are drawn (2.5 screens each way, more than the 3D maps copy: 2 screens): the home
+  // region is ~10,000 routes, each line drawn twice, ~5,000 map layers at Whistler that the phone worked through on
+  // every move and zoom (2 s target, alex 2026-11-30). The data stays whole, so the list, search and details see every
+  // route. Once the view leaves that box or zooms in 3 steps, routes are added and taken away (cullSki); the computer's
+  // web 3D (it copies every line, not only the near ones) draws them all.
+  let skiBox = null, skiBoxZ = 0;
+  // The same "phone" as map3d.js, which copies only the near lines on phones.
+  const skiAll = () => !(matchMedia("(pointer: coarse)").matches && Math.min(screen.width, screen.height) < 600) && !!document.querySelector(".is3d");
+  const skiNear = (box, r) => !box || r === selected || !r.bounds || box.intersects(r.bounds);
+  function routeLayers(r) {
+    const t = TYPES[r.type] || TYPES.other, sel = selected === r, out = [];
+    for (const line of r.lines) {
+      // An area (a bowl or zone mapped as a closed ring): a light fill with a thin outline, not a route to follow.
+      if (r.area) {
+        const a = L.polygon(line, { renderer: skiRenderer, color: sel ? "#ffe14d" : t.color, weight: sel ? 3 : 1.5, opacity: 0.9, dashArray: sel ? null : "5 4", fillColor: t.color, fillOpacity: sel ? 0.25 : 0.12 });
+        a.bindTooltip(esc(nameOf(r) || t.label), { sticky: true });
+        a.on("click", (e) => tap(e, r));
+        out.push(a);
+        continue;
+      }
+      out.push(L.polyline(line, { renderer: skiRenderer, color: sel ? "#ffe14d" : "#fff", weight: t.weight + (sel ? 6 : 3), opacity: sel ? 1 : 0.8, interactive: false }));
+      const l = L.polyline(line, { renderer: skiRenderer, color: t.color, weight: t.weight + (sel ? 1.5 : 0), opacity: 1, dashArray: t.dashArray, label: r.name || "", planOffer: !!r.name });   // map3d.js: a tap while drawing reaches it
+      l.bindTooltip(esc(nameOf(r) || t.label), { sticky: true });
+      l.on("click", (e) => tap(e, r));
+      out.push(l);
+    }
+    return out;
+  }
+  function cullSki() {
+    if (sport !== "ski" || !ski) return;
+    const box = skiAll() ? null : map.getBounds().pad(2.5);
+    skiBox = box; skiBoxZ = map.getZoom();
+    for (const r of ski.routes || []) {
+      const want = typeOn(r.type) && skiNear(box, r);
+      if (want && !r.layers) { r.layers = routeLayers(r); r.layers.forEach((l) => skiLayer.addLayer(l)); }
+      else if (!want && r.layers) { r.layers.forEach((l) => skiLayer.removeLayer(l)); r.layers = null; }
+    }
+  }
   function drawSki() {
     skiLayer.clearLayers(); hutLayer.clearLayers();
     if (!ski) return;
+    const box = skiAll() ? null : map.getBounds().pad(2.5);
+    skiBox = box; skiBoxZ = map.getZoom();
     for (const r of ski.routes || []) {
-      if (!typeOn(r.type)) continue;
-      const t = TYPES[r.type] || TYPES.other, sel = selected === r;
-      r.layers = [];
-      for (const line of r.lines) {
-        // An area (a bowl or zone mapped as a closed ring): a light fill with a thin outline, not a route to follow.
-        if (r.area) {
-          const a = L.polygon(line, { renderer: skiRenderer, color: sel ? "#ffe14d" : t.color, weight: sel ? 3 : 1.5, opacity: 0.9, dashArray: sel ? null : "5 4", fillColor: t.color, fillOpacity: sel ? 0.25 : 0.12 });
-          a.bindTooltip(esc(nameOf(r) || t.label), { sticky: true });
-          a.on("click", (e) => tap(e, r));
-          skiLayer.addLayer(a);
-          continue;
-        }
-        skiLayer.addLayer(L.polyline(line, { renderer: skiRenderer, color: sel ? "#ffe14d" : "#fff", weight: t.weight + (sel ? 6 : 3), opacity: sel ? 1 : 0.8, interactive: false }));
-        const l = L.polyline(line, { renderer: skiRenderer, color: t.color, weight: t.weight + (sel ? 1.5 : 0), opacity: 1, dashArray: t.dashArray, label: r.name || "", planOffer: !!r.name });   // map3d.js: a tap while drawing reaches it
-        l.bindTooltip(esc(nameOf(r) || t.label), { sticky: true });
-        l.on("click", (e) => tap(e, r));
-        skiLayer.addLayer(l);
-      }
+      r.layers = null;
+      if (!typeOn(r.type) || !skiNear(box, r)) continue;
+      r.layers = routeLayers(r);
+      r.layers.forEach((l) => skiLayer.addLayer(l));
     }
     if (shown.has("hut")) for (const h of ski.huts || []) {
       const m = L.circleMarker([h.lat, h.lon], { renderer: skiRenderer, radius: selected === h ? 9 : 6, color: "#fff", weight: 2, fillColor: HUT.color, fillOpacity: 1, label: h.name || "", labelZoom: 12.5 });
@@ -1242,6 +1268,10 @@ body:not(.sport-ski) details.legend.sk-key { display: none !important; }
     }
   }
   map.on("moveend", () => { if (sport === "ski") { drawHutNames(); drawHutPins(); } });
+  const skiRedraw = () => { if (sport === "ski" && ski && (skiBox ? !skiBox.contains(map.getBounds().pad(2)) || map.getZoom() - skiBoxZ >= 3 : !skiAll())) cullSki(); };
+  map.on("moveend", skiRedraw);
+  map.on("resize", skiRedraw);
+  addEventListener("tf:3d", () => { if (sport === "ski" && ski && skiAll() && skiBox) cullSki(); else skiRedraw(); });
   // Zoomed in, each hut in view is also a brown house pin (a "Book" tag when it must be booked), on the 3D map too and
   // over the webcam pins: Kees and Claire Hut's small dot was hidden under the Russet Lake webcam (alex 2026-10-30,
   // "There is huts missing!"). The dots stay under them (3D names and taps, and zoomed out).
@@ -6309,7 +6339,7 @@ body:not(.sport-ski) details.legend.sk-key { display: none !important; }
     else mtb.forEach((l) => map.removeLayer(l));
     if (sport === "ski") {
       skiLayer.addTo(map); hutLayer.addTo(map); hutNames.addTo(map); hutPins.addTo(map); pinLayer.addTo(map); parkLayer.addTo(map); mineLayer.addTo(map); clubLayer.addTo(map); snowLayer.addTo(map);
-      loadSki(); loadMine(); loadClubs(); if (shown.has("snow")) loadSnow(); renderSwitches(); renderList(); drawPlan(); renderPlan();
+      loadSki(); cullSki(); loadMine(); loadClubs(); if (shown.has("snow")) loadSnow(); renderSwitches(); renderList(); drawPlan(); renderPlan();
       if (plan.safe && plan.pts.length > 1 && !safePath() && !plan.wait && !plan.fail) planChanged();   // a way from another day (or the old demo forecast): today's
     } else {
       setPlanning(false);

@@ -1,0 +1,1 @@
+Skiing: the map draws only the routes around where you are looking, so it opens and moves faster. ||| Ski : la carte n'affiche que les itinéraires autour de l'endroit que vous regardez, donc elle s'ouvre et se déplace plus vite.
