@@ -102,7 +102,8 @@
   };
   const logOf = (t) => t.log || [];
   const tagsOf = (t) => t.tags || [];
-  const hm = (d) => (d ? new Date(d).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" }) : "–");
+  // A time on the camp's own clock when its UTC offset (ms, from the forecast) is known, else on this device's clock.
+  const hm = (d, off) => (d ? new Date(Number.isFinite(off) ? d.valueOf() + off : d).toLocaleTimeString([], { hour: "numeric", minute: "2-digit", ...(Number.isFinite(off) ? { timeZone: "UTC" } : {}) }) : "–");
   const clock = (s) => { const m = /^(\d{1,2}):(\d{2})$/.exec(s || ""); return m ? hm(new Date(2000, 0, 1, +m[1], +m[2])) : s || ""; };
 
   const api = window.tfTripEngine((e) => { E = e; ({ $, esc, toast, when, dayWord, addDays, localDate } = e); return kit(); });
@@ -225,24 +226,26 @@
       return { date, code: dd.weather_code[i], hi: dd.temperature_2m_max[i], lo: dd.temperature_2m_min[i], rain: dd.precipitation_sum[i] || 0, snow: dd.snowfall_sum[i] || 0,
         wind: dd.wind_speed_10m_max[i], gust: dd.wind_gusts_10m_max[i], dir: dd.wind_direction_10m_dominant[i] };
     });
-    return { snap: { at: Date.now(), rows, end: dd.time.at(-1), ll: c } };
+    return { snap: { at: Date.now(), rows, end: dd.time.at(-1), ll: c, off: Number.isFinite(w.utc_offset_seconds) ? w.utc_offset_seconds * 1000 : undefined } };
   }
   const deg = (v) => (v == null ? "–" : `${Math.round(v) === 0 ? 0 : Math.round(v)}°`);
-  function lightOf(t, date) {
+  function lightOf(t, date, off) {
     const c = centre(t);
     if (!c) return null;
-    const s = H.skyOn(c[0], c[1], date);
+    const s = H.skyOn(c[0], c[1], date, off);
     return { ...s, a: s.rise && new Date(s.rise - 30 * 60000), b: s.set && new Date(s.set.valueOf() + 30 * 60000) };
   }
   function daysHtml(t, v) {
+    // The camp's clock, from the saved forecast while it is for this camp (a moved camp waits for its new forecast).
+    const c0 = centre(t), off = c0 && v.ll && Math.abs(v.ll[0] - c0[0]) < 0.01 && Math.abs(v.ll[1] - c0[1]) < 0.01 ? v.off : undefined;
     const byDate = Object.fromEntries((v.rows || []).map((r) => [r.date, r]));
     const rows = E.tripDates(t).map((date, j) => {
-      const r = byDate[date] || { date }, l = lightOf(t, date), has = r.code != null;
+      const r = byDate[date] || { date }, l = lightOf(t, date, off), has = r.code != null;
       const c = !has ? "var(--line)" : r.rain >= 5 || r.snow >= 2 || r.code >= 95 ? "#1c7ed6" : r.lo != null && r.lo <= -10 ? "#74c0fc" : COL;
       const wx = has ? `<span class="tp-wx"><big>${deg(r.hi)}</big><br>low ${deg(r.lo)}</span>` : `<span class="tp-wx sk-note">${v.end && date > v.end ? "Too far<br>ahead" : "–"}</span>`;
       const wind = has ? (r.wind < 5 ? "Wind light" : `Wind mostly from <b>${H.compass(r.dir)}</b> ${Math.round(r.wind)} km/h${r.gust >= 40 ? `, gusts ${Math.round(r.gust)}` : ""}: your scent drifts ${H.compass(r.dir + 180)}`) : "";
       const bits = has ? [r.snow >= 0.5 ? `${Math.round(r.snow)} cm of snow` : r.rain >= 1 ? `${Math.round(r.rain)} mm of rain` : "Little or no rain", wxWord(r.code)] : [];
-      const light = l ? `Legal light ${l.a ? hm(l.a) : "–"} to ${l.b ? hm(l.b) : "–"} · moon ${esc(l.moon.name.toLowerCase())}, ${l.moon.pct}%` : "";
+      const light = l ? `Legal light ${l.a ? hm(l.a, off) : "–"} to ${l.b ? hm(l.b, off) : "–"} · moon ${esc(l.moon.name.toLowerCase())}, ${l.moon.pct}%` : "";
       return `<li style="--c:${c}"><b>${esc(dayWord(date))}${j === 0 ? " · first day" : j === t.nights ? " · last day" : ""}</b>${wx}<span>${wind || (has ? "" : "Weather: not in the forecast yet")}</span><small>${[...bits].filter(Boolean).map(esc).join(" · ")}${bits.length ? "<br>" : ""}<span class="ht-light">${light}</span></small></li>`;
     }).join("");
     return `<ul class="tp-days ht-days">${rows}</ul>

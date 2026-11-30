@@ -906,9 +906,12 @@ body.sport-hunt .leaflet-container .leaflet-control-attribution:not(.open) { max
   let spot = null;   // { lat, lon, how: "you" | "tap" | "centre" }
   const spotMarker = L.marker([0, 0], { pane: "huntLabels", interactive: false, keyboard: false, icon: L.divIcon({ className: "", html: '<div class="hn-spot"></div>', iconSize: [0, 0] }) });
   let skyAt = null;   // where the light times were last worked out
-  function setSpot(lat, lon, how, moving) {
-    spot = { lat, lon, how };
-    if (how === "centre") windLayer.removeLayer(spotMarker); else { spotMarker.setLatLng([lat, lon]); windLayer.addLayer(spotMarker); }
+  // auto: the spot was put on you (the blue dot) by itself, not picked: no spot pin over the dot, and it gives way to the
+  // map's centre when you're off the map.
+  function setSpot(lat, lon, how, moving, auto) {
+    spot = { lat, lon, how, auto: !!auto };
+    if (how !== "centre" && !auto) centreChosen = false;
+    if (how === "centre" || auto) windLayer.removeLayer(spotMarker); else { spotMarker.setLatLng([lat, lon]); windLayer.addLayer(spotMarker); }
     loadWeather(); drawRings(); sync3d();
     // Walking with the map following you: the light times barely change, so they're redone every 2 km, not every step.
     if (!moving || !skyAt || map.distance(skyAt, [lat, lon]) > 2000) { skyAt = [lat, lon]; renderSky(); }
@@ -917,14 +920,27 @@ body.sport-hunt .leaflet-container .leaflet-control-attribution:not(.open) { max
   // cone and the range rings move with you, on the 2D and 3D maps. A tapped spot stays put when you aren't followed.
   window.addEventListener("tf:you", (e) => {
     const { lat, lon, follow } = e.detail;
-    if (!follow || !isHunt()) return;
-    if (spot && spot.how === "you" && map.distance([spot.lat, spot.lon], [lat, lon]) < 8) return;   // GPS jitter
-    const fresh = !spot || spot.how !== "you";
+    if (!isHunt()) return;
+    // Not followed: the scent cone and rings start on you (the blue dot) when it's on the map, rather than the map's
+    // centre, until a spot is picked (alex 2026-11-30: "scent cone not even on you"). The spot card waits for a tap.
+    if (!follow) { youAt = [lat, lon]; autoSpot(); return; }
+    if (spot && spot.how === "you" && !spot.auto && map.distance([spot.lat, spot.lon], [lat, lon]) < 8) return;   // GPS jitter
+    const fresh = !spot || spot.how !== "you" || spot.auto;
     setSpot(lat, lon, "you", true);
     // The spot card (zone, seasons, land) follows too: at once, then every 500 m, since it asks the map services.
     if (fresh || !cardAt || map.distance(cardAt, [lat, lon]) > 500) { cardAt = [lat, lon]; showSpot(lat, lon); }
   });
   let cardAt = null;
+  let youAt = null;   // the blue dot, when the phone has a fix
+  let centreChosen = false;   // "Map centre" tapped or the spot card closed: the spot stays on the map's centre
+  // No picked spot: the spot goes on you when you're on the map, else on the map's centre.
+  function autoSpot() {
+    if (spot && spot.how !== "centre" && !spot.auto) return;
+    if (window.tfYouNow) { const y = window.tfYouNow(); youAt = y ? [y.lat, y.lon] : null; }   // location turned off: no dot
+    if (!centreChosen && youAt && map.getBounds().contains(youAt)) {
+      if (!spot || !spot.auto || map.distance([spot.lat, spot.lon], youAt) >= 8) setSpot(youAt[0], youAt[1], "you", true, true);
+    } else if (!spot || spot.how !== "centre" || map.distance([spot.lat, spot.lon], map.getCenter()) >= 1) { const c = map.getCenter(); setSpot(c.lat, c.lng, "centre"); }
+  }
   // Range rings around the spot, for judging shot distances (tap the map where you'll stand).
   function drawRings() {
     ringLayer.clearLayers();
@@ -1219,7 +1235,7 @@ body.sport-hunt .leaflet-container .leaflet-control-attribution:not(.open) { max
     el.innerHTML = `<header style="margin-bottom:8px">${svg(IC.wind)}<h3>Conditions <small class="hn-note">${where}</small></h3>${spot.how !== "centre" ? `<button type="button" class="hn-pill" id="hnCentre">Map centre</button>` : ""}</header>${body}`;
     if (wx) fillWind();
     const hr = $("hnHour"); if (hr) hr.addEventListener("input", () => { windHour = +hr.value; fillWind(); drawWind(); });
-    const cb = $("hnCentre"); if (cb) cb.addEventListener("click", () => { const c = map.getCenter(); setSpot(c.lat, c.lng, "centre"); $("hnSpot").hidden = true; spotOpen = null; renderNow(); });
+    const cb = $("hnCentre"); if (cb) cb.addEventListener("click", () => { const c = map.getCenter(); centreChosen = true; setSpot(c.lat, c.lng, "centre"); $("hnSpot").hidden = true; spotOpen = null; renderNow(); });
     renderNow();
   }
   // ---------- hunt forecast: a 1 to 5 score for today and the next two days ----------
@@ -1505,7 +1521,7 @@ body.sport-hunt .leaflet-container .leaflet-control-attribution:not(.open) { max
       if (box && sum) { box.hidden = false; box.querySelector("summary").textContent = `Fire: ${sum.toLowerCase()}`; if (/ban|wildfire/.test(sum) && !/^No/.test(sum)) box.open = true; }
     });
     $("hnGlass").addEventListener("click", (e) => { const b = e.target.closest("[data-glass]"); if (b) glassDo(b.dataset.glass, lat, lon, b); });
-    el.querySelector(".hn-x").addEventListener("click", () => { el.hidden = true; spotOpen = null; const c = map.getCenter(); setSpot(c.lat, c.lng, "centre"); });
+    el.querySelector(".hn-x").addEventListener("click", () => { el.hidden = true; spotOpen = null; const c = map.getCenter(); centreChosen = true; setSpot(c.lat, c.lng, "centre"); });
     window.dispatchEvent(new CustomEvent("tf:hunt-spot", { detail: { el, lat, lon, zone: z.map((u) => (u.p === "bc" ? `MU ${u.id}` : u.p === "ab" ? `WMU ${u.id}` : zoneName(u, true))).join(" / ") } }));   // the Hunting trip adds its button (hunting-trip.js)
     renderNow();
     if (shown.has("lots")) liveLot(lat, lon, z.find((u) => window.tfCrown && window.tfCrown.has(u.p))?.p || pvHere.find((k) => window.tfCrown && window.tfCrown.has(k)), seq);
@@ -1987,7 +2003,7 @@ body.sport-hunt .leaflet-container .leaflet-control-attribution:not(.open) { max
     return JSON.stringify({
       fills: fc(fills), labels: fc(labels), rings: fc(rings),
       cone: fc(cp.length ? [{ type: "Feature", properties: {}, geometry: { type: "Polygon", coordinates: [cp.concat([cp[0]])] } }] : []),
-      spot: fc(spot && spot.how !== "centre" ? [{ type: "Feature", properties: {}, geometry: { type: "Point", coordinates: [r5(spot.lon), r5(spot.lat)] } }] : []),
+      spot: fc(spot && spot.how !== "centre" && !spot.auto ? [{ type: "Feature", properties: {}, geometry: { type: "Point", coordinates: [r5(spot.lon), r5(spot.lat)] } }] : []),
       glass: g ? { at: g.at, box: g.box, ...(glassSent === g.at ? {} : { png: g.png }) } : null,
       pics: nativePics(),
     });
@@ -2146,7 +2162,7 @@ body.sport-hunt .leaflet-container .leaflet-control-attribution:not(.open) { max
         gl.addLayer({ id: "hn-cone", type: "fill", source: "hn-cone", paint: { "fill-color": ORANGE, "fill-opacity": 0.25 } }, gl.getLayer("lines") ? "lines" : undefined);
       } else gl.getSource("hn-cone").setData(coneData);
       // The spot pin.
-      if (isHunt() && spot && spot.how !== "centre") {
+      if (isHunt() && spot && spot.how !== "centre" && !spot.auto) {
         if (!spot3) { const el = document.createElement("div"); el.className = "hn-spot"; el.style.margin = "0"; spot3 = new maplibregl.Marker({ element: el }); }
         spot3.setLngLat([spot.lon, spot.lat]).addTo(gl);
       } else if (spot3) spot3.remove();
@@ -2216,11 +2232,13 @@ body.sport-hunt .leaflet-container .leaflet-control-attribution:not(.open) { max
     // The Hunting trip (hunting-trip.js, on trip-core.js): the light, moon, seasons and rules it builds each day from.
     trip: {
       ORANGE, svg, IC, compass: (d) => DIRS[Math.round((((d % 360) + 360) % 360) / 45) % 8], openNow, PHASES,
-      // Sunrise, sunset and the moon on a date (YYYY-MM-DD) at a place, on this device's clock.
-      skyOn(lat, lon, date) {
-        const today = new Date().toLocaleDateString("en-CA");
-        const ahead = Math.round((new Date(date + "T12:00") - new Date(today + "T12:00")) / dayMs);
-        const off = -new Date().getTimezoneOffset() * 60000, start = new Date(Math.floor((Date.now() + off) / dayMs) * dayMs - off + ahead * dayMs);
+      // Sunrise, sunset and the moon on a date (YYYY-MM-DD) at a place: on the place's own clock when its UTC offset (ms,
+      // from the weather) is given, else on this device's clock (a phone set to another time zone counted the wrong day).
+      skyOn(lat, lon, date, placeOff) {
+        const off = Number.isFinite(placeOff) ? placeOff : -new Date().getTimezoneOffset() * 60000;
+        const today = new Date(Date.now() + off).toISOString().slice(0, 10);
+        const ahead = Math.round((Date.parse(date + "T12:00Z") - Date.parse(today + "T12:00Z")) / dayMs);
+        const start = new Date(Math.floor((Date.now() + off) / dayMs) * dayMs - off + ahead * dayMs);
         // skyDay counts from the spot's clock when the weather has loaded; the trip uses this device's clock, so the
         // day is found again here from its own midnight (same 5-minute sampling).
         const step = 5 * 60000, out = { rise: null, set: null };
@@ -2232,7 +2250,7 @@ body.sport-hunt .leaflet-container .leaflet-control-attribution:not(.open) { max
           if (t > start.valueOf() + dayMs && !out.rise) break;
           ps = s;
         }
-        const ph = moonPhase(new Date(date + "T22:00")), p = PHASES.find((x) => ph.phase < x[0]) || PHASES[0];
+        const ph = moonPhase(new Date(Date.parse(date + "T22:00Z") - off)), p = PHASES.find((x) => ph.phase < x[0]) || PHASES[0];
         return { ...out, moon: { name: p[1], pct: Math.round(ph.fraction * 100) } };
       },
       // The hunting zones at a place and the seasons read for each one ([species, who/what, weapon, dates, part-only]),
@@ -2256,7 +2274,7 @@ body.sport-hunt .leaflet-container .leaflet-control-attribution:not(.open) { max
         });
       },
       openAt: (lat, lon) => { setSpot(lat, lon, "tap"); showSpot(lat, lon); scrollPanel($("hnSpot")); },
-      spot: () => (spot ? { lat: spot.lat, lon: spot.lon, how: spot.how } : null),
+      spot: () => (spot ? { lat: spot.lat, lon: spot.lon, how: spot.how, auto: spot.auto } : null),
       wx: (url) => (window.tfWx ? window.tfWx.getChecked(url) : fetch(url).then((r) => { if (!r.ok) throw new Error(`HTTP ${r.status}`); return r.json(); })),
     },
   };
@@ -2275,7 +2293,7 @@ body.sport-hunt .leaflet-container .leaflet-control-attribution:not(.open) { max
     if (!isHunt()) return;
     drawLabels(); syncTiles(); renderLayers(); nativeSend();
     clearTimeout(moveTimer);
-    moveTimer = setTimeout(() => { if (!spot || spot.how === "centre") { const c = map.getCenter(); setSpot(c.lat, c.lng, "centre"); } if (!offBusy) renderOffline(); }, 600);
+    moveTimer = setTimeout(() => { autoSpot(); if (!offBusy) renderOffline(); }, 600);
   });
   map.on("zoomend", () => { if (isHunt()) { drawLabels(); renderLayers(); drawRings(); } });
   let started = false;
@@ -2291,7 +2309,7 @@ body.sport-hunt .leaflet-container .leaflet-control-attribution:not(.open) { max
     if (!started) { started = true; renderLayers(); drawZones(); drawLeh(); drawRules(); }
     viewPv();
     drawLabels();
-    if (!spot) { const c = map.getCenter(); setSpot(c.lat, c.lng, "centre"); } else loadWeather();
+    if (!spot) autoSpot(); else loadWeather();
     renderWx(); renderSky(); renderOffline();
   }
   window.addEventListener("tf:sport", sync);
