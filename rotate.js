@@ -1,5 +1,5 @@
-// Turning the map (alex, 2026-10-17: "make it so we can rotate the map"). The turning itself is leaflet-rotate
-// (loaded just before this file); this adds what the app needs on top:
+// Turning the map (alex, 2026-10-17: "make it so we can rotate the map"). The turning itself is map-turn.js
+// (our own, loaded just before this file); this adds what the app needs on top:
 // - a twist with two fingers on a phone, only once it's clearly a twist (a pinch to zoom never turns the map a bit, even
 //   when the fingers drift round as they spread);
 // - right-drag, or Ctrl+drag, with a mouse: the map turns with the pointer around the middle of the map;
@@ -66,7 +66,7 @@
 
 (() => {
   "use strict";
-  if (!window.L || !L.Map.prototype.setBearing) return;   // leaflet-rotate didn't load: the map just doesn't turn
+  if (!window.L || !L.Map.prototype.setBearing) return;   // map-turn.js didn't load: the map just doesn't turn
   const TWIST_DEG = 12;   // two fingers must turn this far before the map starts turning with them
   const PINCH_LOCK = 1.25;   // ...and before the pinch has zoomed by this much (in or out), or it's a zoom and never turns
   const PINCH_START = Math.log(1.05);   // fingers must spread or close 5% before the map starts to zoom
@@ -427,9 +427,8 @@
   L.Map.addInitHook(function () {
     if (!this.options.rotate) return;
     const map = this;
-    // leaflet-rotate swaps in its own pinch handler (TouchGestures, above) but Leaflet's own pinch zoom was added to
-    // the map before that and stays on: every pinch was zoomed twice over, by two handlers fighting over where the
-    // middle of the map is (Leaflet's doesn't know the map is turned), and every trail line redone twice when it ended.
+    // Any other pinch handler still on the map (map-turn.js already swaps out Leaflet's own) would zoom each pinch
+    // twice over, two handlers fighting over where the middle of the map is, and redo every trail line twice at the end.
     map._handlers.filter((h) => h !== map.touchGestures && h !== map.touchZoom && h._onTouchStart && h._onTouchEnd && h._onTouchMove).forEach((h) => {
       h.disable();
       map._handlers.splice(map._handlers.indexOf(h), 1);

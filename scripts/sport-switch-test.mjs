@@ -3,8 +3,8 @@
 // and on the 3D map. After each switch the page must look the way it does when the app is opened in that sport: the
 // same map style, the same layers and pins on the map (flat and 3D), the same panels and buttons, and nothing from the
 // sport before (Skiing's Winter, its pins, the old sport's panel...). Then each map style picked in a sport is switched
-// to every other sport: Skiing always gets Winter, Adventure moto its own style, the others the style picked last in
-// them (Map for MTB, Satellite for Hiking, Fishing and Hunting at first).
+// to every other sport: Skiing always gets Winter, Hunting and Fishing always Satellite (alex 2026-11-30), Adventure moto
+// its own style, MTB and Hiking the style picked last in them (Map for MTB, Satellite for Hiking at first).
 //
 // The page is served from this checkout, like the phone test (scripts/phone-test.mjs), with the same cut-off outside.
 // Run: node scripts/sport-switch-test.mjs   (needs the playwright package and its WebKit, or BROWSER=chromium)
@@ -225,10 +225,11 @@ if (MODES.includes("styles")) {
   const STYLES = { mtb: ["osm", "topo", "sathybrid"], hike: ["osm", "topo", "sathybrid"], fish: ["osm", "topo", "sat"], hunt: ["osm", "topo", "sathybrid"], ski: ["osm", "topo", "sathybrid", "winter"], moto: ["advtopo", "osm", "topo", "sathybrid"] };
   const p = await phone({ ...BASE, "tf:sport": JSON.stringify("mtb"), "tf:map3dBy": JSON.stringify(Object.fromEntries(SPORTS.map((s) => [s, false]))) });
   await open(p, "mtb", false);
-  // What each sport should open on: Skiing Winter; Adventure moto its own pick (ADV topo at first); the other four share
-  // one pick, Map for MTB and Satellite for the rest until something is picked (index.html savedBase).
+  // What each sport should open on: Skiing Winter; Hunting and Fishing Satellite with names (the Names switch is never
+  // touched here); Adventure moto its own pick (ADV topo at first); MTB and Hiking share one pick, Map for MTB and
+  // Satellite for Hiking until something is picked (index.html savedBase).
   const kept = { shared: null, moto: null };
-  const expect = (s) => s === "ski" ? "winter" : s === "moto" ? kept.moto || "advtopo" : kept.shared || (s === "mtb" ? "osm" : "sathybrid");
+  const expect = (s) => s === "ski" ? "winter" : s === "hunt" || s === "fish" ? "sathybrid" : s === "moto" ? kept.moto || "advtopo" : kept.shared || (s === "mtb" ? "osm" : "sathybrid");
   let cur = "mtb";
   for (const from of SPORTS) {
     for (const style of STYLES[from]) {
@@ -239,7 +240,7 @@ if (MODES.includes("styles")) {
           if (cur !== from) { await pick(p, from, false, 1500); cur = from; }
           await p.page.evaluate((k) => { const s = document.getElementById("basemap"); s.value = k; s.dispatchEvent(new Event("change")); }, style);
           await wait(600);
-          if (from !== "ski") { if (from === "moto") kept.moto = style; else kept.shared = style; }
+          if (from === "moto") kept.moto = style; else if (from === "mtb" || from === "hike") kept.shared = style;
           await pick(p, to, false, 1500); cur = to;
           const got = await p.page.evaluate(() => document.getElementById("basemap").value);
           if (got !== expect(to)) problems.push(`opens on "${got}", should be "${expect(to)}"`);

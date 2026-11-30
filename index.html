@@ -1709,7 +1709,7 @@ body.sport-alt #rideMapBtn { display: none !important; }
 </div>
 
 <script src="vendor/leaflet-1.9.4.js"></script>
-<script src="vendor/leaflet-rotate-0.2.8.js"></script>
+<script src="map-turn.js?v=__V__"></script>
 <!-- Our scripts carry one version tag, written ?v=__V__ here and in sw.js SHELL. Never put a number: the website
      publish (scripts/stamp.mjs) sets one new number on every change to main, so a browser never runs a new index.html
      with an older copy of a script it kept from before, and pull requests never clash on it. -->
@@ -5850,12 +5850,13 @@ out body;`;
     else map.panTo(c, { animate: false });
   }
   // Mid-pinch, mid-twist or mid-drag a pan would make the map jump when the fingers lift: wait for the next fix.
-  // (Not touchGestures._moved: leaflet-rotate leaves it true after a pinch ends, which would stop following for good.)
+  // (Not touchGestures._moved: it stays true after a pinch ends, which would stop following for good.)
   function busy() {
     const g = map.touchGestures || map.touchZoom || {};
     return !!(map._animatingZoom || g._zooming || g._rotating || L.Draggable._dragging || map._tfHeld3d);
   }
   // Other parts (Hunting: the spot, scent cone and range rings) can move with you while the map follows you.
+  window.tfYouNow = () => (you.ll ? { lat: you.ll.lat, lon: you.ll.lng, follow: you.follow } : null);   // for parts that load after the last fix
   const tellYou = () => { if (you.ll) window.dispatchEvent(new CustomEvent("tf:you", { detail: { lat: you.ll.lat, lon: you.ll.lng, follow: you.follow, acc: you.ring ? Math.round(you.ring.getRadius()) : 0 } })); };
   // While it follows you, a pinch, a double tap or the mouse wheel zooms on the middle of the map (you), as in
   // Apple and Google Maps. Zooming round the fingers moved the map off you, and the next fix threw it back.
