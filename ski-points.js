@@ -353,7 +353,7 @@ dialog.sp-dlg .sp-msg { min-height: 1.1em; font-size: .85rem; color: var(--muted
     const pre = pickPreset;
     stopPick(); edit(null, { lat: ll.lat, lon: ll.lng }, pre);
   }, true);
-  map.on("contextmenu", (e) => { if (isSki()) { stopPick(); setPins(true); edit(null, { lat: e.latlng.lat, lon: e.latlng.lng }); } });   // right-click, or a long press on a phone
+  map.on("contextmenu", (e) => { if (isSki()) { if (window.tfHaptic) window.tfHaptic("MEDIUM"); stopPick(); setPins(true); edit(null, { lat: e.latlng.lat, lon: e.latlng.lng }); } });   // right-click, or a long press on a phone
 
   // ---------- add / edit form ----------
   const form = document.createElement("dialog");
@@ -554,7 +554,7 @@ dialog.sp-dlg .sp-msg { min-height: 1.1em; font-size: .85rem; color: var(--muted
     const acct = window.tfAccount;
     if (!acct || !acct.enabled) { say2("Fish ID needs the app's photo AI, which isn't on here."); return; }
     // Google's AI only after a yes (welcome.js tfAiConsent).
-    if (window.tfAiConsent && !(await window.tfAiConsent.ask("fish"))) { say2("Google's AI is off (your choice), so pick the fish yourself. Turn it on in More, Google's AI."); idFor = null; return; }
+    if (window.tfAiConsent && !(await window.tfAiConsent.ask("fish"))) { say2("Google's AI is off (your choice), so pick the fish yourself. Turn it on in You, Google's AI (☰ Menu on a computer)."); idFor = null; return; }
     if (idFor !== ph) return;
     say2("Looking at the fish… up to 30 s");
     try {
@@ -573,7 +573,7 @@ dialog.sp-dlg .sp-msg { min-height: 1.1em; font-size: .85rem; color: var(--muted
       const fish = (data && data.fish) || [];
       if (!fish.length) { say2("No fish the AI could name in this photo. A side view of the whole fish works best."); return; }
       el.innerHTML = fish.map((f, i) => `<button type="button" class="pick" data-i="${i}"><span>${esc(f.name)}<br><small>${esc(f.why)}</small></span><small>${Math.round(f.sure * 100)}% sure</small></button>`).join("") +
-        `<p class="sp-meta">${data.note ? esc(data.note) + " " : ""}Tap the right one. The AI can be wrong: check the regulations' fish ID guide before you keep a fish.</p>`;
+        `<p class="sp-meta">${data.note ? esc(data.note) + " " : ""}Tap the right one. The AI can be wrong: check the regulations' fish ID guide before you keep a fish.</p>` + (window.tfFeedback && window.tfFeedback.aiReportBtn ? window.tfFeedback.aiReportBtn("fish", fish.map((f) => f.name).join(", ")) : "");
       el.querySelectorAll(".pick").forEach((b) => b.addEventListener("click", () => {
         const f = fish[+b.dataset.i];
         $("spfFish").value = f.name;

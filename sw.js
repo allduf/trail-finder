@@ -14,7 +14,7 @@ const F = self.tfFiles || null;
 const offMatch = async (url) => (F ? F.offline.match(url) : (await caches.open(OFFLINE)).match(url, { ignoreVary: true }));
 const SHELL = [
   "./", "index.html", "ride.html", "theme.css?v=__V__", "account.js?v=__V__", "friends.js?v=__V__", "moderation.js?v=__V__", "reports.js?v=__V__", "grades.js?v=__V__", "trail-photos.js?v=__V__", "status.js?v=__V__", "today.js?v=__V__", "ask.js?v=__V__", "visitors.js?v=__V__", "usage.js?v=__V__", "map3d.js?v=__V__", "ski-terrain.js?v=__V__", "winter.js?v=__V__", "place-search.js?v=__V__", "clouds.js?v=__V__", "wxcheck.js?v=__V__", "point-info.js?v=__V__", "smoke.js?v=__V__", "radar.js?v=__V__", "live.js?v=__V__", "ski-points.js?v=__V__", "hunts.js?v=__V__", "webcams.js?v=__V__", "lifts.js?v=__V__", "ski-areas.js?v=__V__", "helicat.js?v=__V__", "trip-core.js?v=__V__", "cabin-trip.js?v=__V__", "camper.js?v=__V__", "japanese.js?v=__V__", "japan-snow.js?v=__V__", "jp-resorts.js?v=__V__", "rogers.js?v=__V__", "slackcountry.js?v=__V__", "freeride.js?v=__V__", "crownland.js?v=__V__", "hunting.js?v=__V__", "fish-bait.js?v=__V__", "fish-route.js?v=__V__", "ski-route.js?v=__V__", "fishing.js?v=__V__", "moto.js?v=__V__", "moto-roads.js?v=__V__", "hike.js?v=__V__", "hike-trip.js?v=__V__", "bike-trip.js?v=__V__", "moto-trip.js?v=__V__", "moto-day.js?v=__V__", "hunting-trip.js?v=__V__", "fishing-trip.js?v=__V__", "compass.js?v=__V__", "offline.js?v=__V__", "native-gps.js?v=__V__", "native.js?v=__V__", "native-map.js?v=__V__", "native-ground.js?v=__V__", "native-fishing.js?v=__V__", "native-flyover.js?v=__V__", "native-moto.js?v=__V__", "native-offline.js?v=__V__", "native-pins.js?v=__V__", "native-search.js?v=__V__", "native-tools.js?v=__V__", "native-fingers.js?v=__V__", "keyboard.js?v=__V__", "navigate.js?v=__V__", "go-there.js?v=__V__", "ride-stats.js?v=__V__", "ride-finds.js?v=__V__", "rides.js?v=__V__", "planner.js?v=__V__", "rotate.js?v=__V__", "skyline.js?v=__V__", "photo-find.js?v=__V__", "ebike.js?v=__V__", "closures.js?v=__V__", "loops.js?v=__V__", "strava.js?v=__V__", "share.js?v=__V__", "community.js?v=__V__", "ride-files.js?v=__V__", "rider-trails.js?v=__V__", "alpine.js?v=__V__", "areas.js?v=__V__", "bikeparks.js?v=__V__", "contours.js?v=__V__", "shade.js?v=__V__", "finger-measure.js?v=__V__", "directions.js?v=__V__", "notify.js?v=__V__", "official.js?v=__V__", "photo-slider.js?v=__V__", "ratings.js?v=__V__", "whats-new.js?v=__V__", "season.js?v=__V__", "tutorials.js?v=__V__", "app-update.js?v=__V__", "rate.js?v=__V__", "hidden-places.js?v=__V__", "clean-names.js?v=__V__", "noback.js?v=__V__", "risk.js?v=__V__", "welcome.js?v=__V__", "feedback.js?v=__V__", "i18n.js?v=__V__", "line-icons.js?v=__V__", "offline-store.js?v=__V__", "i18n-fr.js?v=__V__", "adv-map.js?v=__V__", "manifest.webmanifest",
-  "privacy.html", "support.html", "join.html", "terms.html", "credits.html",
+  "privacy.html", "support.html", "join.html", "terms.html", "credits.html", "pages.css?v=__V__",
   "icons/icon-180.png", "icons/icon-192.png", "icons/icon-512.png", "icons/favicon.svg",
   "vendor/leaflet-1.9.4.js",
   "vendor/leaflet-1.9.4.css",
@@ -194,17 +194,19 @@ async function savedIfNoNet(req) {
 
 // Map pictures kept on the phone after they're seen, so the map is there at once when the app opens again and the 3D
 // ground isn't blank or blurry for 1-3 s while tiles just seen come again (alex 2026-10-30). Each kind has its own
-// cache with a size limit, kept across new versions of the site; the oldest go first. Esri's photos aren't kept
+// cache with a size limit, kept across new versions of the site; the oldest go first. Limits doubled or so on
+// 2026-11-29 (alex: "make the app a bit bigger so it lag less on the phone when the signal is weak"): about 100 MB more
+// at most, so a place seen in the last weeks shows at once on weak signal. Esri's photos aren't kept
 // (their terms), nor anything the app saves for no signal (offline.js, OFFLINE above, used first).
-//  - photos: last winter's photos (our own trail-finder-winter sites; rebuilt only now and then), ~7 KB each
+//  - photos: last winter's photos and our own summer ones (trail-finder-winter sites, photos.trailfinderapp.ca), ~7 KB each
 //  - heights: Mapterhorn's (it says keep 7 days), ~200 KB each
 //  - osm: OpenStreetMap's map; shown from here at once and fetched again in the background when over a day old,
 //    as OpenStreetMap asks apps to keep its tiles rather than download them on every open
 const TILES = [
-  { name: "tf-tiles-photos", max: 4000, days: 30, test: (u) => (u.origin === self.location.origin || /^(allduf\.github\.io|trailfinder-winter2?\.netlify\.app|trailfinder-w[12]-\d+\.pages\.dev|trailfinder-summer(-15)?\.pages\.dev|trailfinder-sharpmid\.pages\.dev|trailfinder-sharp-\d+\.pages\.dev|trailfinder-sharpca-\d+\.pages\.dev|trailfinder-wide-\d+\.pages\.dev)$/.test(u.hostname)) && /\/trail-finder-(winter2?|summer|wide)\/\d+\/\d+\/\d+\.webp$/.test(u.pathname) },
-  { name: "tf-tiles-heights", max: 200, days: 7, test: (u) => u.hostname === "tiles.mapterhorn.com" },
-  { name: "tf-tiles-dirt", max: 1500, days: 7, test: (u) => /^trailfinder-dirt-\d\.pages\.dev$/.test(u.hostname) },   // ADV topo's far dirt roads (adv-map.js)
-  { name: "tf-tiles-osm", max: 2000, days: 7, fresh: 1, test: (u) => u.hostname === "tile.openstreetmap.org" },
+  { name: "tf-tiles-photos", max: 8000, days: 30, test: (u) => (u.origin === self.location.origin || /^(allduf\.github\.io|trailfinder-winter2?\.netlify\.app|trailfinder-w[12]-\d+\.pages\.dev|trailfinder-summer(-15)?\.pages\.dev|trailfinder-sharpmid\.pages\.dev|trailfinder-sharp-\d+\.pages\.dev|trailfinder-sharpca-\d+\.pages\.dev|trailfinder-wide-\d+\.pages\.dev|photos\.trailfinderapp\.ca)$/.test(u.hostname)) && /\/trail-finder-(winter2?|summer|wide)\/\d+\/\d+\/\d+\.webp$/.test(u.pathname) },
+  { name: "tf-tiles-heights", max: 300, days: 7, test: (u) => u.hostname === "tiles.mapterhorn.com" },
+  { name: "tf-tiles-dirt", max: 3000, days: 7, test: (u) => /^trailfinder-dirt-\d\.pages\.dev$/.test(u.hostname) },   // ADV topo's far dirt roads (adv-map.js)
+  { name: "tf-tiles-osm", max: 4000, days: 7, fresh: 1, test: (u) => u.hostname === "tile.openstreetmap.org" },
 ];
 const DAY_MS = 864e5;
 const puts = {};
@@ -251,8 +253,8 @@ self.addEventListener("fetch", (e) => {
   const tile = TILES.find((t) => t.test(url));
   if (tile) e.respondWith(tileFirst(req, tile, e).catch(() => fetch(req)));
   else if (url.origin === self.location.origin && (url.searchParams.has("v") || url.pathname.includes("/vendor/"))) e.respondWith(cacheFirst(req));
-  else if ((url.origin === self.location.origin || /^(allduf\.github\.io|trailfinder-winter2?\.netlify\.app|trailfinder-w[12]-\d+\.pages\.dev|trailfinder-summer(-15)?\.pages\.dev|trailfinder-sharpmid\.pages\.dev|trailfinder-sharp-\d+\.pages\.dev|trailfinder-sharpca-\d+\.pages\.dev|trailfinder-wide-\d+\.pages\.dev)$/.test(url.hostname)) && /\/trail-finder-(winter2?|summer|wide)\//.test(url.pathname) && !url.pathname.endsWith(".json")) e.respondWith(savedFirst(req));
-  else if (url.origin !== self.location.origin && /^(allduf\.github\.io|trailfinder-winter2?\.netlify\.app|trailfinder-w[12]-\d+\.pages\.dev|trailfinder-summer(-15)?\.pages\.dev|trailfinder-sharpmid\.pages\.dev|trailfinder-sharp-\d+\.pages\.dev|trailfinder-sharpca-\d+\.pages\.dev|trailfinder-wide-\d+\.pages\.dev)$/.test(url.hostname) && /\/trail-finder-(winter2?|summer|wide)\/[^/]+\.json$/.test(url.pathname)) e.respondWith(savedIfNoNet(req));
+  else if ((url.origin === self.location.origin || /^(allduf\.github\.io|trailfinder-winter2?\.netlify\.app|trailfinder-w[12]-\d+\.pages\.dev|trailfinder-summer(-15)?\.pages\.dev|trailfinder-sharpmid\.pages\.dev|trailfinder-sharp-\d+\.pages\.dev|trailfinder-sharpca-\d+\.pages\.dev|trailfinder-wide-\d+\.pages\.dev|photos\.trailfinderapp\.ca)$/.test(url.hostname)) && /\/trail-finder-(winter2?|summer|wide)\//.test(url.pathname) && !url.pathname.endsWith(".json")) e.respondWith(savedFirst(req));
+  else if (url.origin !== self.location.origin && /^(allduf\.github\.io|trailfinder-winter2?\.netlify\.app|trailfinder-w[12]-\d+\.pages\.dev|trailfinder-summer(-15)?\.pages\.dev|trailfinder-sharpmid\.pages\.dev|trailfinder-sharp-\d+\.pages\.dev|trailfinder-sharpca-\d+\.pages\.dev|trailfinder-wide-\d+\.pages\.dev|photos\.trailfinderapp\.ca)$/.test(url.hostname) && /\/trail-finder-(winter2?|summer|wide)\/[^/]+\.json$/.test(url.pathname)) e.respondWith(savedIfNoNet(req));
   else if (url.origin === self.location.origin) e.respondWith(networkFirst(req, e));
   else if (STATIC_HOSTS.includes(url.hostname)) e.respondWith(cacheFirst(req));
   else if (url.hostname === "tiles.openfreemap.org") e.respondWith(openFreeMap(req));

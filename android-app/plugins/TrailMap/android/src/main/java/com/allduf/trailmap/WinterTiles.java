@@ -74,6 +74,85 @@ final class WinterTiles {
             if (!installed) { installed = true; TileRewriter.add(HOST, this::rewrite); }
         }
         loadSummer();
+        loadBackup();
+    }
+
+    // Our own satellite photos as Satellite's backup (alex 2026-11-29: "loading our own image for weak signal but I still
+    // want to see the real satellite when we have signal"): drawn UNDER Esri's photo, so with signal Esri's covers them, and
+    // where Esri's can't come (weak or no signal) ours show instead of an empty map. Small (~7 KB), so the phone keeps them
+    // (MapMemory) and an area saved for no signal can keep them too (OfflinePacks part "back"). What and where comes from
+    // the site (BACKUP_URL), so photos built later need no new app build: until that file is there, nothing is drawn or
+    // asked for. Its last copy is kept for the next start (and no signal). The same as WinterTiles.swift's.
+    //   { "tiles": "https://.../{k}/{z}/{x}/{y}.webp" ({k}: the site number, (x * 31 + y) % shards of the zoom-11 square,
+    //     or of the tile itself below zoom 11), "shards": 48, "minzoom": 11, "maxzoom": 15, "credit": "...",
+    //     "list": "https://.../squares.json" (optional: [[x, y], ...] zoom-11 squares that have photos) }
+    static final class Backup {
+        final String tiles, credit; final int shards, minZ, maxZ; final Set<Integer> squares;
+        Backup(String tiles, int shards, int minZ, int maxZ, String credit, Set<Integer> squares) {
+            this.tiles = tiles; this.shards = shards; this.minZ = minZ; this.maxZ = maxZ; this.credit = credit; this.squares = squares;
+        }
+    }
+    static final String BACKUP_URL = "https://trailfinderapp.ca/data/photo-backup.json";
+    private Backup backupCfg;
+    private boolean backupAsked = false;
+    Backup backup() { synchronized (lock) { return backupCfg; } }
+
+    private static Backup parseBackup(String text, String list) {
+        if (text == null) return null;
+        try {
+            JSONObject o = new JSONObject(text);
+            String t = o.optString("tiles", "");
+            if (!t.startsWith("https://") || !t.contains("{z}") || !t.contains("{x}") || !t.contains("{y}")) return null;
+            int n = o.optInt("shards", 1), lo = o.optInt("minzoom", 11), hi = o.optInt("maxzoom", 15);
+            if (n < 1 || lo < 0 || hi > 18 || lo > hi) return null;
+            Set<Integer> sq = null;
+            List<int[]> l = list == null ? null : pairs(list);
+            if (l != null) { sq = new HashSet<>(); for (int[] p : l) sq.add(p[0] * 4096 + p[1]); }
+            return new Backup(t, n, lo, hi, o.optString("credit", "Copernicus Sentinel-2 data (ESA)"), sq);
+        } catch (Exception e) { return null; }
+    }
+    private File backupFile(String name) { synchronized (lock) { return dir == null ? null : new File(dir, name); } }
+    private static String readFile(File f) {
+        if (f == null || !f.exists()) return null;
+        try { return new String(java.nio.file.Files.readAllBytes(f.toPath()), java.nio.charset.StandardCharsets.UTF_8); } catch (Exception e) { return null; }
+    }
+    private static void writeFile(File f, String text) {
+        if (f == null) return;
+        try {
+            if (text == null) { f.delete(); return; }
+            java.nio.file.Files.write(f.toPath(), text.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+        } catch (Exception ignored) {}
+    }
+
+    private void loadBackup() {
+        synchronized (lock) { if (backupAsked) return; backupAsked = true; }
+        File cf = backupFile("photo-backup.json"), lf = backupFile("photo-backup-list.json");
+        // The last copy, read now (a few KB, once per app start) so the first 3D screen already draws the photos.
+        Backup kept = parseBackup(readFile(cf), readFile(lf));
+        synchronized (lock) { if (backupCfg == null) backupCfg = kept; }
+        pool.execute(() -> {
+            int code = 0; String text = null;
+            try (Response r = http.newCall(new Request.Builder().url(BACKUP_URL).build()).execute()) {
+                code = r.code();
+                if (code == 200 && r.body() != null) text = r.body().string();
+            } catch (Exception ignored) {}
+            if (code == 404) {   // taken down on the site: none drawn from the next style on (areas already saved keep theirs)
+                synchronized (lock) { backupCfg = null; }
+                return;
+            }
+            if (parseBackup(text, null) == null) { synchronized (lock) { backupAsked = false; } return; }   // again next 3D open
+            String list = null;
+            try {
+                String l = new JSONObject(text).optString("list", "");
+                if (l.startsWith("https://")) {
+                    list = get(l);
+                    if (list == null || pairs(list) == null) { synchronized (lock) { backupAsked = false; } return; }
+                }
+            } catch (Exception e) { synchronized (lock) { backupAsked = false; } return; }
+            writeFile(cf, text); writeFile(lf, list);
+            Backup b = parseBackup(text, list);
+            synchronized (lock) { backupCfg = b; }
+        });
     }
 
     static JSONArray summerBounds() { return BaseStyles.a(-123.58, 49.6, -122.17, 50.74); }
@@ -248,6 +327,14 @@ final class WinterTiles {
                     else return null;
                 }
                 return "https://" + site + ".pages.dev/trail-finder-winter2/" + z + "/" + x + "/" + y + ".webp" + SHARP_REV;
+            }
+            case "back": {
+                Backup b;
+                synchronized (lock) { b = backupCfg; }
+                if (b == null || z < b.minZ || z > b.maxZ) return null;
+                if (z >= 11 && b.squares != null && !b.squares.contains(sq)) return null;
+                int k = (z >= 11 ? bx * 31 + by : x * 31 + y) % b.shards;
+                return b.tiles.replace("{k}", String.valueOf(k)).replace("{z}", String.valueOf(z)).replace("{x}", String.valueOf(x)).replace("{y}", String.valueOf(y));
             }
             case "sum": {
                 if (z < 11 || z > 15) return null;

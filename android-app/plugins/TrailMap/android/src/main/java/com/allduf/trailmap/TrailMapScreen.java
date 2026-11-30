@@ -161,6 +161,7 @@ final class TrailMapScreen extends FrameLayout {
 
         // MapLibre first: its download client reads the app's name from it the first time it's touched (TileRewriter).
         MapLibre.getInstance(activity);
+        MapMemory.setUp(activity);   // up to 500 MB of map kept after it's seen (MapMemory.java)
         if (threeD) WinterTiles.shared.install(activity);           // the photo address rewriter (Winter, late-summer mountains)
         if (this.winter) WinterTiles.shared.load(activity, (ok) -> {}); // the lists of photo squares, ready by the time Winter is picked
 

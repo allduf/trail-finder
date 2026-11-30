@@ -4,4 +4,6 @@
     <color name="colorPrimaryDark">#10230F</color>
     <color name="colorAccent">#C5EF63</color>
     <color name="tfCream">#F2EFE7</color>
+    <!-- Behind the page until it has drawn, and the launch screen: cream, dark green in dark mode (values-night). -->
+    <color name="tfLaunch">#F2EFE7</color>
 </resources>

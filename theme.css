@@ -65,7 +65,7 @@ h1, .detail h2, .about h2, .pop h3 { font-stretch: 112%; font-weight: 800; lette
   background: rgba(255, 255, 255, .1); border: 1px solid rgba(255, 255, 255, .16); margin-left: 0;
   transition: background .15s;
 }
-.brand .linkish:hover, .brand .acct-btn.acct-btn:hover { background: rgba(255, 255, 255, .18); }
+@media (hover: hover) { .brand .linkish:hover, .brand .acct-btn.acct-btn:hover { background: rgba(255, 255, 255, .18); } }
 .brand .rec-link .rec-dot { background: #ff4d5e; box-shadow: 0 0 0 3px rgba(255, 77, 94, .25); }
 .brand .acct-btn .acct-dot { background: var(--cta); color: var(--cta-fg); }
 .brand :focus-visible { outline-color: var(--cta); }
@@ -75,13 +75,13 @@ button.btn, select.zone, .search input, .tsearch input, .save-pick .newf input {
   border-radius: 12px; min-height: 44px; box-sizing: border-box; transition: background .15s, border-color .15s, box-shadow .15s, transform .1s;
 }
 button.btn { background: var(--panel); border: 1px solid var(--line); box-shadow: var(--shadow-sm); padding: 9px 14px; }
-button.btn:hover { border-color: color-mix(in srgb, var(--fg) 25%, var(--line)); }
+@media (hover: hover) { button.btn:hover { border-color: color-mix(in srgb, var(--fg) 25%, var(--line)); } }
 button.btn:active { transform: translateY(1px); }
 button.btn.primary { background: var(--cta); color: var(--cta-fg); border-color: transparent; box-shadow: 0 6px 18px rgba(130, 170, 40, .28), inset 0 -2px 0 rgba(0, 0, 0, .08); }
-button.btn.primary:hover { filter: brightness(1.04); }
+@media (hover: hover) { button.btn.primary:hover { filter: brightness(1.04); } }
 button.find { min-height: 52px; font-size: 1.05rem; font-weight: 700; border-radius: 14px; letter-spacing: .005em; }
 select.zone, .search input, .tsearch input, .save-pick .newf input { background: var(--chip); border: 1px solid transparent; color: var(--fg); }
-select.zone:hover, .search input:hover, .tsearch input:hover { border-color: var(--line); }
+@media (hover: hover) { select.zone:hover, .search input:hover, .tsearch input:hover { border-color: var(--line); } }
 .search input:focus, .tsearch input:focus, select.zone:focus { background: var(--panel); border-color: var(--accent); box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 18%, transparent); outline: none; }
 select.zone { padding: 8px 12px; }
 .near-row .btn { min-height: 44px; }
@@ -91,7 +91,7 @@ button:focus-visible, input:focus-visible, select:focus-visible, label.toggle:ha
 .modes, .periods { background: var(--chip); padding: 4px; border-radius: 16px; gap: 4px; }
 .modes button, .periods button { border-radius: 12px; min-height: 40px; transition: background .15s, color .15s; }
 .modes button { padding: 10px 10px; color: var(--muted); }
-.modes button:hover, .periods button:hover { color: var(--fg); }
+@media (hover: hover) { .modes button:hover, .periods button:hover { color: var(--fg); } }
 .modes button[aria-selected="true"] { background: var(--forest); color: #fff; box-shadow: 0 4px 12px rgba(18, 41, 29, .25); }
 .modes button[aria-selected="true"] svg { color: var(--cta); }
 .periods button[aria-pressed="true"] { background: var(--thumb); color: var(--fg); box-shadow: var(--shadow); }
@@ -119,12 +119,13 @@ label.toggle.off { background: transparent; border: 1px dashed var(--line); box-
 .list ol { padding: 8px 10px 16px; display: grid; gap: 4px; }
 .trail { padding: 12px 14px 12px 12px; border-bottom: 0; border-radius: 12px; transition: background .12s; }
 .trail .bar { border-radius: 3px; }
-.trail:hover { background: var(--chip); }
+@media (hover: hover) { .trail:hover { background: var(--chip); } }
 .trail.sel { background: color-mix(in srgb, var(--accent) 10%, var(--panel)); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 35%, transparent); }
 .trail .name { font-weight: 650; }
 .newtag { background: var(--cta); color: var(--cta-fg); padding: 1px 7px; }
 .box-row { padding: 10px 18px; }
-.box-row:hover, .box-row:focus-visible { background: var(--chip); }
+.box-row:focus-visible { background: var(--chip); }
+@media (hover: hover) { .box-row:hover { background: var(--chip); } }
 .box-head { padding: 12px 18px; }
 .empty { padding: 28px 18px; }
 
@@ -153,7 +154,7 @@ label.toggle.off { background: transparent; border: 1px dashed var(--line); box-
   background: var(--glass); -webkit-backdrop-filter: blur(10px) saturate(1.4); backdrop-filter: blur(10px) saturate(1.4);
   border: 1px solid color-mix(in srgb, var(--fg) 8%, transparent); box-shadow: var(--shadow); transition: background .15s, transform .1s;
 }
-.map-tools button:hover { background: var(--panel); }
+@media (hover: hover) { .map-tools button:hover { background: var(--panel); } }
 .map-tools button:active { transform: translateY(1px); }
 .map-tools #allBtn.on { background: var(--forest); border-color: var(--forest); color: #fff; }
 .map-note { border-radius: 12px; box-shadow: var(--shadow); }
@@ -162,7 +163,7 @@ label.toggle.off { background: transparent; border: 1px dashed var(--line); box-
 .map-actions .btn.primary { box-shadow: 0 8px 22px rgba(20, 33, 26, .3); }
 .leaflet-bar { border: 0 !important; border-radius: 12px !important; box-shadow: var(--shadow) !important; overflow: hidden; }
 .leaflet-bar a { background: var(--glass); -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px); width: 36px !important; height: 36px !important; line-height: 36px !important; }
-.leaflet-bar a:hover { background: var(--panel); }
+@media (hover: hover) { .leaflet-bar a:hover { background: var(--panel); } }
 .leaflet-touch .leaflet-bar a:first-child { border-top-left-radius: 12px; border-top-right-radius: 12px; }
 .leaflet-touch .leaflet-bar a:last-child { border-bottom-left-radius: 12px; border-bottom-right-radius: 12px; }
 .legend { background: var(--glass); -webkit-backdrop-filter: blur(10px) saturate(1.4); backdrop-filter: blur(10px) saturate(1.4); border-radius: 14px; box-shadow: var(--shadow); padding: 9px 12px; border: 1px solid color-mix(in srgb, var(--fg) 8%, transparent); }
@@ -200,6 +201,15 @@ label.toggle.off { background: transparent; border: 1px dashed var(--line); box-
   .list ol { padding: 6px 6px 14px; }
 }
 @media (prefers-reduced-motion: reduce) { button.btn:active, .map-tools button:active { transform: none; } }
+/* Touch screens: a tap shows at once, like a phone app's, and nothing stays lit after the finger lifts (hover is
+   for a mouse only, above). Only while a finger is down, so it costs nothing the rest of the time. */
+@media (hover: none) {
+  .trail:active, .box-row:active, .hits .hit:active, .res-tab:active { animation: tfPressRow 0s .08s forwards; }
+  button:not(:disabled):active, a.linkish:active, label.toggle:active { animation: tfPress 0s .08s forwards; }
+}
+/* After 0.08 s, as a phone's own lists do: a finger that starts a scroll on a row or button doesn't flash it. */
+@keyframes tfPress { to { opacity: .65; } }
+@keyframes tfPressRow { to { background: var(--chip); } }
 
 /* Phone app shell: the map fills the screen and the panel is a bottom sheet you drag
    between a peek, half and full height (index.html sets --sheet-h and --sheet-vis). */
@@ -262,6 +272,12 @@ label.toggle.off { background: transparent; border: 1px dashed var(--line); box-
   }
   .tabbar svg { width: 24px; height: 24px; padding: 3px 14px; border-radius: 999px; transition: background .15s; }
   .tabbar > [aria-current="true"] { color: var(--fg); }
+  /* unread alerts on the You tab (the bell's count, layout plan 2026-11-29) */
+  .tabbar > * { position: relative; }
+  .tabbar .tab-n { position: absolute; top: 2px; left: calc(50% + 8px); min-width: 18px; height: 18px; padding: 0 5px; box-sizing: border-box;
+    border-radius: 9px; background: #e5484d; color: #fff; font-size: .68rem; font-weight: 700; line-height: 18px; text-align: center; }
+  .tabbar .tab-n[hidden] { display: none; }
+  .hub-card .hub-n { display: inline-block; vertical-align: 1px; margin-left: 6px; min-width: 18px; height: 18px; padding: 0 5px; box-sizing: border-box; border-radius: 9px; background: #e5484d; color: #fff; font-size: .68rem; font-weight: 700; line-height: 18px; text-align: center; }
   .tabbar > [aria-current="true"] svg { background: color-mix(in srgb, var(--cta) 70%, transparent); color: var(--cta-fg, #10230f); }
   body.sport-alt .tabbar .mtb-only, body:not(.sport-ski) .tabbar .ski-only, body:not(.sport-hunt) .tabbar .hunt-only, body:not(.sport-fish) .tabbar .fish-only, body:not(.sport-moto) .tabbar .moto-only, body:not(.sport-hike) .tabbar .hike-only { display: none; }
   .app.fullmap .tabbar { display: none; }
@@ -288,8 +304,9 @@ label.toggle.off { background: transparent; border: 1px dashed var(--line); box-
 .map-tools .layers-menu button { display: flex; align-items: center; gap: 6px; text-align: left; background: var(--chip, #fff); border: 1px solid var(--line); }
 .map-tools .layers-menu .lm-overlays button::after { content: "Off"; margin-left: auto; font-size: .72rem; font-weight: 700; padding: 2px 8px; border-radius: 999px; background: color-mix(in srgb, var(--fg) 10%, transparent); color: var(--muted); }
 .map-tools .layers-menu .lm-overlays button.on::after { content: "On"; background: rgba(255, 255, 255, .25); color: inherit; }
-/* Map style works in 3D too (alex 2026-11-17, map3d.js); only Tilt for 3D is for the flat map. */
-.mapwrap.is3d .layers-menu .lm-tilt { display: none; }
+/* Map style works in 3D too (alex 2026-11-17, map3d.js); only Tilt for 3D is for the flat map. Only its button hides:
+   Radar, Clouds and Smoke share its list (radar.js, clouds.js, smoke.js) and work in 3D too. */
+.mapwrap.is3d .layers-menu #tilt3dBtn { display: none; }
 /* Satellite's Names switch shows under the tiles while Satellite is picked, on the flat map only (3D has its own names). */
 .layers-menu .lm-satnames:not(.show), .mapwrap.is3d .layers-menu .lm-satnames { display: none; }
 .layers-menu .lm-style > .lm-satnames { order: 1; }
@@ -363,6 +380,8 @@ body.sport-alt .first-tip { display: none; }
   .brand .sport-pick { order: 1; flex: none; width: auto; max-width: 128px; min-height: 38px; padding-top: 4px; padding-bottom: 4px; }
   .brand [data-notify-slot] { order: 2; }
   .brand .notify-btn { min-width: 40px; min-height: 40px; justify-content: center; }
+  /* the bell's count shows on the You tab (layout plan 2026-11-29): no bell next to the search on the map */
+  .brand [data-notify-slot] { display: none; }
   /* the main button sticks to the bottom of the sheet while the search form is in view */
   .panel:not(.sheet-peek) #findBtn { position: sticky; bottom: 0; z-index: 2; box-shadow: 0 -10px 18px 4px var(--panel), 0 4px 14px rgba(20, 33, 26, .22); }
   /* trail details: Back and Save stay at the top while you scroll */
@@ -397,6 +416,12 @@ body.sport-alt .first-tip { display: none; }
   /* map credit: one short line; tap it to read all of it */
   .leaflet-container .leaflet-control-attribution { font-size: 10px; line-height: 1.5; padding: 1px 6px; max-width: calc(100vw - 16px); box-sizing: border-box; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; cursor: pointer; }
   .leaflet-container .leaflet-control-attribution.open { white-space: normal; }
+  /* The map credits fold into a small round "i" until tapped (layout plan 2026-11-29: 10 of 51 testers opened a credit
+     link by mistake next to the Key). A tap shows the full line with its links; another tap folds it again. */
+  .leaflet-container .leaflet-control-attribution:not(.open) { width: 26px; height: 26px; max-width: 26px; padding: 0; margin: 0 10px 8px 0; border-radius: 50%;
+    font-size: 0; overflow: hidden; display: flex; align-items: center; justify-content: center; box-shadow: 0 1px 4px rgba(0, 0, 0, .18); }
+  .leaflet-container .leaflet-control-attribution:not(.open)::before { content: "i"; font: italic 700 14px/1 Georgia, serif; color: var(--fg); }
+  .leaflet-container .leaflet-control-attribution:not(.open) a { pointer-events: none; }
   /* Offline maps opens under the chip row, full width, above the sheet */
   .offline-card { z-index: 1120; left: 12px; right: 12px; width: auto; top: calc(env(safe-area-inset-top, 0px) + 60px); max-height: calc(100% - var(--sheet-vis, 190px) - 76px); }
   .offline-card h2 button { min-width: 40px; min-height: 40px; margin: -8px -8px -8px 0; }
@@ -437,11 +462,11 @@ body.sport-alt .layers-menu .lm-looks, body.sport-alt .layers-menu .lm-looks-hea
 .desk-menu .dm-head { flex: none; display: flex; align-items: center; justify-content: space-between; padding: 12px 12px 10px 18px; background: var(--forest); color: #fff; }
 .desk-menu .dm-head h2 { margin: 0; font-family: var(--font-display); font-size: 1.15rem; font-weight: 800; color: #fff; text-transform: none; letter-spacing: 0; }
 .desk-menu .dm-close { width: 36px; height: 36px; border: 0; border-radius: 10px; font: inherit; font-size: 1rem; color: #fff; background: rgba(255, 255, 255, .12); cursor: pointer; }
-.desk-menu .dm-close:hover { background: rgba(255, 255, 255, .22); }
+@media (hover: hover) { .desk-menu .dm-close:hover { background: rgba(255, 255, 255, .22); } }
 .desk-menu .dm-body { flex: 1 1 auto; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 10px; padding: 6px 14px 16px; }
 .desk-menu .dm-body > * { flex: none; }
 .desk-menu .hub-card { min-height: 56px; }
-.desk-menu .hub-card:hover, .desk-menu .hub-seg button:hover:not([aria-pressed="true"]) { background: var(--chip); }
+@media (hover: hover) { .desk-menu .hub-card:hover, .desk-menu .hub-seg button:hover:not([aria-pressed="true"]) { background: var(--chip); } }
 .desk-menu .hub-seg button { min-height: 38px; }
 .desk-menu .hub-start { min-height: 50px; font-size: 1.1rem; }
 .brand .desk-menu-btn { font-weight: 800; }
@@ -620,7 +645,8 @@ body.sport-ski .layers-menu .lm-tiles, body.sport-moto .layers-menu .lm-tiles { 
 .layers-menu .lm-nm { display: flex; flex-direction: column; min-width: 0; flex: 1 1 auto; }
 .layers-menu .lm-stat { display: block; white-space: normal; overflow-wrap: anywhere; margin-top: 2px; font-size: .78rem; font-weight: 500; line-height: 1.3; color: var(--muted); }
 .layers-menu .lm-stat:empty { display: none; }
-.layers-menu .lm-stat span { white-space: nowrap; }
+/* Each part stays together where it fits, and a long one wraps ("Turn on to see roads..." pushed the switches off phones). */
+.layers-menu .lm-stat span { display: inline-block; max-width: 100%; white-space: normal; }
 .layers-menu .lm-dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 4px; vertical-align: 1px; }
 /* Skiing's Today line: Avalanche Canada's ratings in their colours, as on the avalanche card (alex 2026-11-25) */
 html body :is(#skNow, .peek-today) .sk-nb-row { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; flex-basis: 100%; }

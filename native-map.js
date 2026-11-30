@@ -50,13 +50,23 @@
   // ---------- the flat map's lines rest while the native map covers it ----------
   // Hidden under (or behind) the native map, the flat map kept redrawing its trail lines as if they were on screen: in
   // Skiing 4 screen-size line canvases, after every move, none of it seen (page test, 2026-11-27). They rest as under the
-  // web 3D map (map3d.js tfRestFlat; the map pictures keep loading, so the flat map is ready when the native map goes);
-  // the trail lines, pins and taps this file sends don't use the canvases. shown: the native map has opened and covers
-  // it; once it closes the lines are drawn once, where it was. Where native 3D opens over the page as its own screen (all
-  // but alex's "under"), the page shows at times (native-tools.js, tfNative.aside): the native screen steps aside for a
-  // sheet of the page's, or a tool's bars take some of the screen and the page shows there. The lines draw meanwhile.
-  let shown = false, aside = false, asideT = 0;
-  const rest = () => { try { if (window.tfRestFlat) window.tfRestFlat(open && shown && (under || !aside)); } catch {} };
+  // web 3D map (map3d.js tfRestFlat); the trail lines, pins and taps this file sends don't use the canvases. shown: the
+  // native map has opened and covers it; once it closes the lines are drawn once, where it was. Where native 3D opens
+  // over the page as its own screen (all but alex's "under"), the page shows at times (native-tools.js, tfNative.aside):
+  // the native screen steps aside for a sheet of the page's, or a tool's bars take some of the screen and the page shows
+  // there. The lines draw meanwhile.
+  // Its map pictures rest too while the native map moves (moving), and load once it has been still STILL_MS: following
+  // every move they downloaded pictures nobody saw (page test, 12 moves: MTB 2 MB, Skiing 2.7 MB, Moto 9 MB with ADV
+  // topo's heights), while loading them when it stops keeps the flat map ready for the native map's own Back.
+  const STILL_MS = 2000;
+  // around: the page shows around the native screen, as of aside()'s own timer (a move or a stop in between keeps it).
+  let shown = false, aside = false, around = false, asideT = 0, moving = false, stillT = 0;
+  const rest = () => { try { if (window.tfRestFlat) window.tfRestFlat(open && shown && (under || !around), moving); } catch {} };
+  const moved = () => {
+    clearTimeout(stillT);
+    stillT = setTimeout(() => { moving = false; rest(); }, STILL_MS);
+    if (!moving) { moving = true; rest(); }
+  };
   // ---------- native 3D features, one file each (ios-app/.../NativeLayers.swift) ----------
   // A feature's page side (its own native-xxx.js) registers what it sends: window.tfNative.addLayer(key, get), where
   // get() returns its data as text (or null for nothing); it's sent with the 3D screen's opening, and again with
@@ -106,7 +116,7 @@
       if (aside === !!on) return;
       aside = !!on;
       clearTimeout(asideT);
-      asideT = setTimeout(rest, aside ? 0 : 400);
+      asideT = setTimeout(() => { around = aside; rest(); }, aside ? 0 : 400);
     },
     // For a feature that talks with its native side (native-ground.js): its events from the 3D screen, and data sent
     // without waiting for its get().
@@ -267,14 +277,14 @@
   // Moves this page asked for (a search, a card, Me: camAt) don't count.
   let movedAt = 0, camAt = 0;
   const justMoved = () => Date.now() - movedAt < 450;
-  TrailMap.addListener("moved", (e) => { if (Date.now() - camAt > 2500) movedAt = Date.now(); if (!open) return; if (under) map.closePopup(); follow(e); later(moveWait); });
+  TrailMap.addListener("moved", (e) => { if (Date.now() - camAt > 2500) movedAt = Date.now(); if (!open) return; moved(); if (under) map.closePopup(); follow(e); later(moveWait); });
   TrailMap.addListener("closed", (e) => {
     open = false; clearTimeout(pending); moveWait = 500; sent = "";
     try {
       leaveUnder();
       follow(e);
       if (map.setBearing) { map.setBearing(-(e.bearing || 0)); map.fire("rotateend"); }
-    } finally { shown = false; rest(); }   // drawn once, where the native map was (whatever a listener above did)
+    } finally { shown = false; moving = false; clearTimeout(stillT); rest(); }   // drawn once, where the native map was (whatever a listener above did)
     if (e.details) openDetails(e);
   });
   // Under the page (below): Details on a native card opens here while the native map stays; a trail tapped there opens
@@ -429,6 +439,7 @@
     if (under) return;
     under = true; gridKey = "";
     document.documentElement.classList.add("tf-under");
+    if (window.tfStopFollow) window.tfStopFollow();   // the native map follows you itself (My location), not the page's
     // See-through from the flat map up to the page: each holder's own background goes while the native map is under it.
     saved = [];
     for (let e = mapEl; e; e = e.parentElement) { saved.push([e, e.style.background]); e.style.background = "transparent"; }
@@ -511,14 +522,15 @@
   // switch, and a tap then tipped the map down or closed it (sport switch test 2026-11-22).
   if (b3) new MutationObserver(() => { if (under && open && b3Was && tipped !== /2D/.test(b3.textContent)) b3Label(); }).observe(b3, { childList: true, characterData: true, subtree: true });
 
-  let openSeq = 0, want3d = false;
+  let openSeq = 0, want3d = false, openWinter = false;   // openWinter: the open native map was opened in Skiing (has Winter)
   TrailMap.addListener("closed", () => { if (!want3d) return; want3d = false; setTimeout(() => { if (!open && nativeOn() && !map.getContainer().classList.contains("is3d") && drawsAll() && !webOnly()) native3d(); }, 0); });
+  let drawTimed = false;   // the native map's drawing time was sent this visit (usage.js Speed)
   function openNative(threeD, flat = false) {
     const close = document.getElementById("lmClose");
     if (close && !flat) close.click();
     const c = map.getCenter(), sel = (document.getElementById("basemap") || {}).value || "osm";
-    open = true; open3d = threeD; nativeAt = { lat: c.lat, lon: c.lng, zoom: map.getZoom() - 1 };
-    shown = false; aside = false; clearTimeout(asideT);
+    open = true; open3d = threeD; openWinter = threeD && document.body.classList.contains("sport-ski"); nativeAt = { lat: c.lat, lon: c.lng, zoom: map.getZoom() - 1 };
+    shown = false; aside = around = false; clearTimeout(asideT); moving = false; clearTimeout(stillT);
     // winter: Skiing's own Winter map in native 3D (alex 2026-11-20), never in other sports. Older app builds ignore it.
     const winter = threeD && document.body.classList.contains("sport-ski");
     // Skiing's 3D is always Winter when the flat map shows photos or Winter (alex 2026-11-21: "it should be winter",
@@ -562,6 +574,9 @@
         }
         if (und && open && r && r.under) {
           enterUnder();
+          // How long the phone's own map took to draw the spot, once a visit (usage page's Speed card, alex 2026-11-29:
+          // weak signal plan, to see whether a bigger saved map helps). Builds from 2026-11-28 say drawn: true.
+          if (r.drawn === true && !drawTimed && window.tfUse) { drawTimed = true; window.tfUse("speed", "native", Date.now() - askedAt); }
           pageMoved();   // the page's map moved while the native one loaded
           shown = true; rest();
           if (flat) { flatFails = 0; if (tipOnOpen) tip(true); syncSoon(); }   // a sport or style picked while it opened
@@ -773,6 +788,14 @@
   function oneMapSync() {
     syncT = 0;
     if (open) {
+      // Into or out of Skiing with the native map open under the page: the app only has Skiing's Winter map when it was
+      // opened in Skiing (alex 2026-11-30, from Hunting's Satellite to Skiing: 3D stayed on Satellite). It closes and
+      // opens again in the new sport, tipped up as it was (want3d: native 3D once closed) or seen from above (below).
+      if (under && open3d && !flatOpening && openWinter !== document.body.classList.contains("sport-ski")) {
+        want3d = tipped && !mapEl.classList.contains("is3d");
+        TrailMap.close().catch(() => { want3d = false; });
+        return;
+      }
       // Seen from above on a style or sport without the one map now: the page's own flat map, as before.
       if (under && canFlat() && !tipped && !oneMap()) TrailMap.close().catch(() => {});
       return;

@@ -25,6 +25,7 @@ import java.util.Map;
 //   update({ lines, dots, dashes }): the trails again, as the page's map follows.
 //   layer({ key, data }): one feature's data (NativeLayers.java; "base" is the map style picked on the page).
 //   close(): leaves it, as Back does.
+//   network(): { online, wifi }: on Wi-Fi or wired with no data limits (NetworkKind.java), for offline.js's home area.
 //   features(): { keys } the native 3D features this build draws (the page opens the web 3D map for the others).
 //   offline({ areas: [{ id, box, boxes, ski, sharp }] }): the saved areas this phone keeps its own copy of for native 3D
 //     (OfflinePacks.java); answers { areas: { id: { pct, saved, active, bytes } } }, and "offlinePacks" with the same as
@@ -249,6 +250,12 @@ public class TrailMapPlugin extends Plugin {
             OfflinePacks.shared.onChange = (st) -> notifyListeners("offlinePacks", st);
             OfflinePacks.shared.sync(a, list, call::resolve);
         });
+    }
+
+    // network(): { online, wifi } (NetworkKind.java), for the home area that saves itself on Wi-Fi (offline.js).
+    @PluginMethod
+    public void network(PluginCall call) {
+        call.resolve(NetworkKind.now(getContext()));
     }
 
     @PluginMethod

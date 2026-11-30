@@ -120,8 +120,9 @@
 #map3d .g3-styles.none-on:not(.open) > button:last-of-type { display: block !important; }
 #map3d .g3-styles:not(.open) > button[data-on]::after { content: ""; display: inline-block; margin-left: 6px; vertical-align: middle; border: 4px solid transparent; border-top-color: currentColor; border-bottom-width: 0; }
 /* Phones: above the sheet like the flat map's buttons; the zoom/compass box was half under it (alex's recording 2026-11-05). */
-/* At most the sheet's peek height, so with the sheet up half way they don't climb into the top buttons. */
-@media (max-width: 760px) { #map3d .maplibregl-ctrl-bottom-right { bottom: min(var(--sheet-vis, 0px), 200px); transition: bottom .28s cubic-bezier(.2, .8, .2, 1); } }`;
+/* Never higher than 330 px under the top of the map, so with the sheet up half way they don't climb into the top buttons.
+   (A fixed 200 px cap hid Skiing's Winter switch under its taller peek, with Today's avalanche rating: test 2026-11-29.) */
+@media (max-width: 760px) { #map3d .maplibregl-ctrl-bottom-right { bottom: min(var(--sheet-vis, 0px), max(0px, calc(100% - 330px))); transition: bottom .28s cubic-bezier(.2, .8, .2, 1); } }`;
   document.head.append(css);
 
   function loadLib() {
@@ -1176,13 +1177,31 @@
     };
     maplibregl.addProtocol.tfFreed = true;
   }
+  // Esri's photo couldn't come (weak or no signal): our own summer photo there, if there is one (index.html tfBackup),
+  // enlarged past its deepest zoom as photoBytes does. Null where there's none: the tile stays empty as before.
+  async function backupBytes(z, x, y, sig) {
+    const B = window.tfBackup, b = B && B.tile ? await B.load() : null;
+    let t = b ? B.tile(b, z, x, y) : null, r = null;
+    // Past the zooms an area saved (no signal): the tile above it, down to zoom 11.
+    while (t && !(r = await fetch(t.url, { signal: sig }).then((q) => (q.ok ? q : null), () => null)) && !sig.aborted) t = t.z > b.lo ? B.tile(b, t.z - 1, t.x >> 1, t.y >> 1) : null;
+    if (!t || !r) return null;
+    const buf = await r.arrayBuffer();
+    if (t.z === z) return buf;
+    const k = z - t.z, n = 1 << k, big = await createImageBitmap(new Blob([buf]));
+    const size = big.width / n, cv = new OffscreenCanvas(256, 256), cx = cv.getContext("2d");
+    cx.imageSmoothingQuality = "high";
+    cx.drawImage(big, (x % n) * size, (y % n) * size, size, size, 0, 0, 256, 256);
+    big.close();
+    return (await cv.convertToBlob({ type: "image/jpeg", quality: 0.9 })).arrayBuffer();
+  }
   let satProtocol = false;
   function addSatProtocol() {
     if (satProtocol) return;
     satProtocol = true;
     photoProtocol("tfsat", async (params, abort) => {
       const [z, x, y] = params.url.replace("tfsat://", "").split("/").map(Number);
-      return { data: await photoBytes(z, x, y, abort.signal) };
+      try { return { data: await photoBytes(z, x, y, abort.signal) }; }
+      catch (e) { if (abort.signal.aborted) throw e; const b = await backupBytes(z, x, y, abort.signal); if (b) return { data: b }; throw e; }
     });
   }
   let winterProtocol = false;
@@ -2887,15 +2906,16 @@
   // use either. Back on the flat map everything draws again where it is. Leaflet internals (1.9.4): any surprise
   // just draws as before.
   // The phone apps' native map (native-map.js) covers the flat map the same way, and rests its line canvases through
-  // window.tfRestFlat(on): in Skiing 4 screen-size line canvases kept repainting under native 3D (page test, 2026-11-27).
-  // Its map pictures keep loading there, so the flat map shows at once after the native map's own Back, as before (its
-  // screen fades out as the page learns it closed). While the lines rest, their new spot isn't worked out either at each
-  // move (all of them, again, at each zoom): waking works it out first, then draws them (as Leaflet does on a view reset).
-  let restFlat = false, restPics = false, restWeb = false, restNative = false;
+  // window.tfRestFlat(on, pics): in Skiing 4 screen-size line canvases kept repainting under native 3D (page test,
+  // 2026-11-27). Its map pictures rest only while the native map moves (pics), and load once it's still, so the flat map
+  // shows at once after the native map's own Back (its screen fades out as the page learns it closed). While the lines
+  // rest, their new spot isn't worked out either at each move (all of them, again, at each zoom): waking works it out
+  // first, then draws them (as Leaflet does on a view reset).
+  let restFlat = false, restPics = false, restWeb = false, restNative = false, restNativePics = false;
   function rest2d(on) { restWeb = !!on; restNow(); }
-  window.tfRestFlat = (on) => { restNative = !!on; restNow(); };
+  window.tfRestFlat = (on, pics) => { restNative = !!on; restNativePics = !!on && !!pics; restNow(); };
   function restNow() {
-    const lines = restWeb || restNative, pics = restWeb, wakeLines = restFlat && !lines, wakePics = restPics && !pics;
+    const lines = restWeb || restNative, pics = restWeb || restNativePics, wakeLines = restFlat && !lines, wakePics = restPics && !pics;
     try { if (lines && !restFlat) map.eachLayer((l) => { if (l instanceof L.Canvas && l._container) { l._container.width = l._container.height = 1; } }); } catch {}
     restFlat = lines; restPics = pics;
     if (!wakeLines && !wakePics) return;
@@ -2910,7 +2930,7 @@
   }
   (() => {
     // A line layer that first appears while 3D is on sets itself up once (its lines need the area it covers).
-    // resting: whether it rests now (line canvases, or map pictures: under the web 3D map only).
+    // resting: whether it rests now (line canvases, or map pictures: under the web 3D map, and while the native map moves).
     const pause = (P, name, also, resting = () => restFlat) => {
       const f = P && P[name];
       if (typeof f !== "function" || f.rests) return;
@@ -2927,9 +2947,16 @@
     pause(L.Canvas && L.Canvas.prototype, "_reset");
     pause(L.Canvas && L.Canvas.prototype, "_onZoomEnd");
     pause(L.GridLayer && L.GridLayer.prototype, "_update", null, () => restPics);
-    // The vector flat map loads its library later: pause it once it's there.
-    const vec = () => pause(L.MaplibreGL && L.MaplibreGL.prototype, "_update", null, () => restPics);
-    vec(); addEventListener("load", vec);
+    // The vector flat map (maplibre-gl-leaflet: ADV topo, Moto's roads, Fishing's depths) loads its library later: paused
+    // as soon as it's there, before its first layer is made (each layer keeps its own copy of _update for moves, made
+    // with it: the first one kept following every move, page test 2026-11-27), and its zoom follow (_pinchZoom, at every
+    // zoom step) with it. Waking (_update) puts it where the flat map is.
+    const vec = () => { const P = L.MaplibreGL && L.MaplibreGL.prototype; pause(P, "_update", null, () => restPics); pause(P, "_pinchZoom", null, () => restPics); };
+    try {
+      if (L.MaplibreGL) vec();
+      else { let v; Object.defineProperty(L, "MaplibreGL", { configurable: true, enumerable: true, get: () => v, set: (x) => { v = x; vec(); } }); }
+    } catch {}
+    addEventListener("load", vec);
     map.on("layeradd", (e) => { if (e.layer && e.layer._glMap !== undefined) vec(); });
   })();
 
@@ -3363,7 +3390,15 @@
     gl.on("render", demIn);
     gl.once("load", tiltNow);
     // The map credits start folded to their (i) on phones: lifted above the sheet, the open box covered the map.
-    if (PHONE) gl.once("load", () => { const at = box.querySelector(".maplibregl-ctrl-attrib"); if (at) { at.classList.remove("maplibregl-compact-show"); at.removeAttribute("open"); } });
+    // Folded from the start: "load" waits for every first tile, and the open credits sat over the Key until then. MapLibre
+    // opens them when the first credits come in (its compact mode), so they fold right then, once.
+    if (PHONE) {
+      const at = box.querySelector(".maplibregl-ctrl-attrib"), fold = () => { if (at) { at.classList.remove("maplibregl-compact-show"); at.removeAttribute("open"); } };
+      let mo = null;
+      if (at && at.classList.contains("maplibregl-compact")) fold();
+      else if (at) { mo = new MutationObserver(() => { if (at.classList.contains("maplibregl-compact")) { mo.disconnect(); fold(); } }); mo.observe(at, { attributes: true, attributeFilter: ["class"] }); }
+      gl.once("load", () => { if (mo) mo.disconnect(); fold(); });
+    }
     gl.once("load", () => { try { baseIds = new Set(gl.getLayersOrder()); } catch {} });
     // Until the ground first draws the 3D map is only sky (several seconds on a phone with weak signal), which
     // looked broken: say it's coming. Gone once the tilted view has its heights and its photos (not every source:
@@ -3581,7 +3616,9 @@
       gl.setPaintProperty("shade", "hillshade-shadow-color", liveShade ? "#4a5260" : "#3a4a66");
       gl.setPaintProperty("shade", "hillshade-highlight-color", liveShade ? "rgba(255,255,255,0)" : "#ffffff");
       gl.setPaintProperty("shade", "hillshade-accent-color", liveShade ? "rgba(0,0,0,0)" : "#5a6a80");
-      if (off) for (const id of ["satlo", "sat", "sumhi", "fill", "live", "topo", "osm"]) gl.setLayoutProperty(id, "visibility", "none");
+      // Summer with an area saved on Satellite: its saved summer photos (index.html tfBackup) over the saved map.
+      const keepSat = off && photos === "sharp" && !!(window.tfOfflinePhotos && window.tfOfflinePhotos());
+      if (off) for (const id of ["satlo", "sat", "sumhi", "fill", "live", "topo", "osm"]) if (!(keepSat && id === "sat")) gl.setLayoutProperty(id, "visibility", "none");
       // Topo: past its sharp pictures (and while one is still coming), the land drawn from OpenFreeMap with the hills
       // shaded, like the offline map (see the topo source).
       else if (photos === "topo") for (const id of ["off-bg", "off-land", "off-water"]) gl.setLayoutProperty(id, "visibility", "visible");

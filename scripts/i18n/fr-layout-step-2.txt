@@ -1,0 +1,9 @@
+Ski ||| Ski
+Help ||| Aide
+Alerts and sharing ||| Alertes et partage
+Save these layers offline ||| Enregistrer ces couches hors ligne
+The map on screen, for no signal ||| La carte à l'écran, pour quand il n'y a pas de réseau
+Everything in the phone's You page: settings, saved, record and more ||| Tout ce que la page Vous du téléphone contient : réglages, enregistrés, enregistrer et plus
+A tidier layout: More is now You, with your account first. My location sits just above the bottom card, new alerts show as a number on the You tab and Tilt for 3D is now in You, Settings. ||| Une mise en page plus claire : Plus devient Vous, avec votre compte en premier. Ma position est juste au-dessus de la carte du bas, les nouvelles alertes s'affichent en chiffre sur l'onglet Vous, et Incliner pour la 3D est maintenant dans Vous, Réglages.
+Turned on ||| Activé
+Turned off ||| Désactivé

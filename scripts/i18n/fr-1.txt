@@ -138,7 +138,7 @@ Routes in view ||| Itinéraires visibles
 Open maps can be wrong and no route is avalanche-safe. Trail Finder helps you plan; it doesn't replace avalanche training ( ||| Les cartes ouvertes peuvent se tromper et aucun itinéraire n'est à l'abri des avalanches. Trail Finder vous aide à planifier; il ne remplace pas une formation en avalanche (
 free online course ||| cours gratuit en ligne
 , then an AST 1), a beacon, probe and shovel, ||| , puis un AST 1), un DVA, une sonde et une pelle,
-Avalanche Canada's forecast ||| le bulletin d'Avalanche Canada
+Avalanche Canada's forecast ||| la prévision d'Avalanche Canada
 or what you see on the day. ||| ni ce que vous voyez sur place.
 Any trail, old or new. Typos are OK. ||| N'importe quel sentier, ancien ou nouveau. Les fautes de frappe sont OK.
 Where is it? ||| Où est-ce?
@@ -214,12 +214,12 @@ Colours ||| Couleurs
 Touring, Nordic, Snowmobile, Resorts ||| Randonnée, Fond, Motoneige, Stations
 : the four buttons pick what's on the map. ||| : les quatre boutons choisissent ce qui est sur la carte.
 Avalanche card ||| Carte avalanche
-: today's forecast where you're looking. ||| : le bulletin du jour là où vous regardez.
+: today's forecast where you're looking. ||| : la prévision du jour là où vous regardez.
 and ||| et
 Slope angle ||| Angle de pente
 (Layers) colour the steep ground. ||| (Couches) colorent le terrain raide.
 Tap a route ||| Touchez un itinéraire
-for its profile, steepness, weather and avalanche light: Normal caution, Extra caution or Not recommended. 🔔 Watch it to hear when that changes. ||| pour son profil, sa pente, la météo et le feu avalanche : Prudence normale, Prudence accrue ou Non recommandé. 🔔 Suivez-le pour savoir quand ça change.
+for its profile, steepness, weather and avalanche light: Normal caution, Extra caution or Not recommended. 🔔 Watch it to hear when that changes. ||| pour son profil, sa pente, la météo et le feu avalanche : Prudence, Prudence accrue ou Non recommandé. 🔔 Suivez-le pour savoir quand ça change.
 Tap anywhere ||| Touchez n'importe où
 for “This spot”: snow that fell, snow coming and the week's weather. ||| pour « Cet endroit » : la neige tombée, la neige à venir et la météo de la semaine.
 or ||| ou
@@ -230,7 +230,7 @@ from a route. ||| depuis un itinéraire.
 Heli and cat skiing ||| Héliski et ski en chenillette
 Backcountry areas ||| Secteurs hors-piste
 cover all of Canada. ||| couvrent tout le Canada.
-It helps you plan; it doesn't replace avalanche training, the full forecast on avalanche.ca, or what you see on the day. ||| Il vous aide à planifier; il ne remplace pas une formation en avalanche, le bulletin complet sur avalanche.ca, ni ce que vous voyez sur place.
+It helps you plan; it doesn't replace avalanche training, the full forecast on avalanche.ca, or what you see on the day. ||| Il vous aide à planifier; il ne remplace pas une formation en avalanche, la prévision complète sur avalanche.ca, ni ce que vous voyez sur place.
 Tap the map ||| Touchez la carte
 for the zone, what's open today, draws, and whether it's Crown land, private, a park or a no-shooting town. ||| pour la zone, ce qui est ouvert aujourd'hui, les tirages au sort, et si c'est une terre publique, privée, un parc ou une ville où il est interdit de tirer.
 Wind and light ||| Vent et lumière
@@ -399,7 +399,7 @@ Welcome to Trail Finder ||| Bienvenue dans Trail Finder
 What are you out for? You can switch any time with the sport button on the map. ||| Vous sortez pour quoi? Vous pouvez changer n'importe quand avec le bouton Sport sur la carte.
 Mountain biking ||| Vélo de montagne
 Trails new to you, and where the dirt is best today ||| Des sentiers nouveaux pour vous, et où la terre est la meilleure aujourd'hui
-Ski tours, avalanche forecast, huts and resorts ||| Ski de randonnée, bulletin d'avalanche, refuges et stations
+Ski tours, avalanche forecast, huts and resorts ||| Ski de randonnée, prévision d'avalanche, refuges et stations
 Zones, open seasons, no-shooting areas and wind ||| Zones, saisons ouvertes, secteurs où il est interdit de tirer et vent
 Stocked lakes, fishing rules and river flow ||| Lacs ensemencés, règles de pêche et débit des rivières
 Gravel and back roads graded for your bike ||| Routes de gravier et chemins de campagne cotés pour votre moto
@@ -413,7 +413,7 @@ Colour the trails by ||| Colorer les sentiers selon
 A JavaScript library for interactive maps ||| Une bibliothèque JavaScript pour cartes interactives
 Map layers ||| Couches de la carte
 Close layers ||| Fermer les couches
-Shade the slopes by the avalanche forecast (Avalanche Canada) ||| Ombrer les pentes selon le bulletin d'avalanche (Avalanche Canada)
+Shade the slopes by the avalanche forecast (Avalanche Canada) ||| Ombrer les pentes selon la prévision d'avalanche (Avalanche Canada)
 Quick looks: turn on the layers for ||| Coups d'œil : activer les couches pour
 Riding today: all trails, trailheads and parking, bike parks ||| Rouler aujourd'hui : tous les sentiers, départs et stationnements, parcs de vélo
 Planning a trip: all trails, forest roads, elevation lines, trailheads ||| Planifier une sortie : tous les sentiers, chemins forestiers, courbes de niveau, départs de sentier
@@ -490,7 +490,7 @@ Go to a town, place or GPS point (like 49.70, -123.15) ||| Aller à une ville, u
 Every trail, old or new ||| Tous les sentiers, anciens ou nouveaux
 New trails that aren't part of the official bike network: plain paths with no bike tags, and MTB trails mappers flagged as unofficial ||| Nouveaux sentiers hors du réseau officiel : chemins simples sans étiquette vélo, et sentiers de vélo marqués non officiels par les cartographes
 Only new trails e-bikes may ride: Class 1 (pedal-assist) where the land manager allows it, from the map tags, the park and the province's rules ||| Seulement les nouveaux sentiers permis aux vélos électriques : classe 1 (assistance au pédalage) là où le gestionnaire le permet, selon les étiquettes de la carte, le parc et les règles de la province
-Alpine paths above the tree line that look doable on a mountain bike, any age (alpine.js, weekly data) ||| Chemins alpins au-dessus de la limite des arbres qui semblent faisables en vélo de montagne, de tout âge (données hebdomadaires)
+Alpine paths above the tree line that look doable on a mountain bike, any age (alpine.js, weekly data) ||| Chemins alpins au-dessus de la limite forestière qui semblent faisables en vélo de montagne, de tout âge (données hebdomadaires)
 Show these trails ||| Afficher ces sentiers
 Lines that several GPS traces follow at bike speed, where OpenStreetMap has no trail yet. Unverified. ||| Lignes suivies par plusieurs traces GPS à vitesse de vélo, là où OpenStreetMap n'a pas encore de sentier. Non vérifié.
 Show only trails tagged as informal, closed or no bikes: of the types ticked, or of every type when none is ticked ||| Afficher seulement les sentiers marqués informels, fermés ou interdits aux vélos : des types cochés, ou de tous les types si aucun n'est coché

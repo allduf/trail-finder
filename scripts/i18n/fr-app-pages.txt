@@ -1,0 +1,1 @@
+On phones, Record, My rides, Help, Terms, Privacy and Credits now look like app pages: a top bar with Map to go back, and plain page titles. ||| Sur téléphone, Enregistrer, Mes sorties, Aide, Conditions, Confidentialité et Sources des données ressemblent maintenant à des pages d'application : une barre en haut avec Carte pour revenir, et des titres simples.

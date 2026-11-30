@@ -1,0 +1,196 @@
+name: Build our own summer satellite photos, all trail areas of Canada
+
+# Satellite's backup photos (alex 2026-11-29: "loading our own image for weak signal but I still want to see the real
+# satellite when we have signal"): late-summer Sentinel-2 passes, 4x sharpened to 2.5 m (scripts/winter-photos/summer.py,
+# the same as the Sea to Sky alpine late-summer photos but with no fade: valleys and towns too), for every zoom-11
+# square with Winter photos (data/sharp-canada.json and the Sea to Sky / Revelstoke to Banff list), every area box in
+# index.html and every riding area (data/riding-areas.json, one square around it). Shown under Esri's photo, so only
+# where Esri's can't come (native 3D WinterTiles "back"; the site's data/photo-backup.json turns them on).
+# 80 jobs, each a part of the squares, k = (x * 31 + y) % 80, uploaded to the Cloudflare R2 bucket trailfinder-photos
+# (alex 2026-11-29 chose R2 after Cloudflare's limit of Pages sites stopped the first run), served at
+# https://photos.trailfinderapp.ca/trail-finder-summer/{z}/{x}/{y}.webp (zooms 11-15). The parts that the first run had
+# already put on Pages (trailfinder-summerca-k) are copied from there instead of built again. The last job gathers
+# the list of squares built (artifact "squares", for data/photo-backup.json's list). Runs by hand only (Run workflow:
+# some parts, e.g. "6,20", or empty = all 80, a few hours). Needs the R2 key of backup.yml (R2_ACCESS_KEY_ID,
+# R2_SECRET_ACCESS_KEY) allowed to write to trailfinder-photos.
+on:
+  workflow_dispatch:
+    inputs:
+      only:
+        description: "Only these site numbers, e.g. 6,20,24 (0-79); empty = all"
+        required: false
+        default: ""
+
+permissions:
+  contents: read
+
+env:
+  R2_ENDPOINT: https://9ad76bdf11abb4440ad064451cf06d9a.r2.cloudflarestorage.com   # same Cloudflare account as backup.yml
+  BUCKET: trailfinder-photos
+  AWS_DEFAULT_REGION: auto
+  AWS_REQUEST_CHECKSUM_CALCULATION: when_required
+  AWS_RESPONSE_CHECKSUM_VALIDATION: when_required
+
+concurrency:
+  group: summer-canada
+  cancel-in-progress: false
+
+jobs:
+  passes:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    outputs:
+      sites: ${{ steps.sites.outputs.sites }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Squares to build
+        run: |
+          curl -sf --retry 4 https://trailfinder-sharp-0.pages.dev/trail-finder-winter2/sharp.json -o west-sharp.json
+          python3 - <<'EOF'
+          import json, math, re
+          def sq(lat, lon):
+              n = 2 ** 11
+              return int((lon + 180) / 360 * n), int((1 - math.asinh(math.tan(math.radians(lat))) / math.pi) / 2 * n)
+          out = set(map(tuple, json.load(open("data/sharp-canada.json")))) | set(map(tuple, json.load(open("west-sharp.json"))))
+          for b in re.findall(r'box: \[([-\d., ]+)\]', open("index.html").read()):
+              s, w, n, e = map(float, b.split(","))
+              if not (41 < s < 84 and -142 < w < -52): continue
+              (x0, y0), (x1, y1) = sq(n, w), sq(s, e)
+              if (x1 - x0 + 1) * (y1 - y0 + 1) > 200: continue   # a whole-province view, not a place
+              out |= {(x, y) for x in range(x0, x1 + 1) for y in range(y0, y1 + 1)}
+          for a in json.load(open("data/riding-areas.json"))["areas"]:
+              x, y = sq(*a["c"])
+              out |= {(x + i, y + j) for i in (-1, 0, 1) for j in (-1, 0, 1)}
+          out = sorted([list(p) for p in out])
+          json.dump(out, open("all.json", "w"))
+          west = [b for b in out if b[0] / 2048 * 360 - 180 < -110]
+          east = [b for b in out if b[0] / 2048 * 360 - 180 >= -110]
+          json.dump(west, open("west.json", "w")); json.dump(east, open("east.json", "w"))
+          print(len(out), "squares,", len(west), "west,", len(east), "east")
+          EOF
+      - name: Satellite passes for every square (Earth Search, free)
+        run: |
+          # Late summer, snow gone except glaciers: mid-August to late September 2025 (east: from late July, leaves still green).
+          OUT=$PWD/summer-ca.json WHEN=2025-08-10T00:00:00Z/2025-09-25T23:59:59Z MAXCLOUD=60 KEEP=12 python3 scripts/winter-photos/scenes.py west.json | tail -2
+          OUT=$PWD/summer-ca.json WHEN=2025-07-25T00:00:00Z/2025-09-15T23:59:59Z MAXCLOUD=60 KEEP=12 python3 scripts/winter-photos/scenes.py east.json | tail -2
+      - uses: actions/upload-artifact@v4
+        with:
+          name: passes
+          path: |
+            summer-ca.json
+            all.json
+      - id: sites
+        run: |
+          only="${{ github.event.inputs.only }}"
+          if [ -n "$only" ]; then echo "sites=[$only]" >> $GITHUB_OUTPUT
+          else echo "sites=$(python3 -c 'print(list(range(80)))')" >> $GITHUB_OUTPUT; fi
+
+  build:
+    needs: passes
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+    strategy:
+      fail-fast: false
+      max-parallel: 20
+      matrix:
+        site: ${{ fromJSON(needs.passes.outputs.sites) }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: passes
+      - name: Built by the first run? (copied from its Pages site)
+        id: pages
+        run: |
+          mkdir -p site/trail-finder-summer
+          base=https://trailfinder-summerca-${{ matrix.site }}.pages.dev/trail-finder-summer
+          if ! curl -sf --retry 3 "$base/summer.json" -o site/trail-finder-summer/summer.json; then echo "copied=" >> $GITHUB_OUTPUT; exit 0; fi
+          python3 -c "
+          import json
+          for bx, by in json.load(open('site/trail-finder-summer/summer.json')):
+              for z in range(11, 16):
+                  n = 1 << (z - 11)
+                  for x in range(bx * n, bx * n + n):
+                      for y in range(by * n, by * n + n): print(f'{z}/{x}/{y}')" > want.txt
+          wc -l < want.txt
+          # A missing tile (no photo there, all transparent) is a 404: skipped. Any other failure (after curl's own
+          # retries) stops the step, so a busy server never leaves holes that look like "no photo".
+          xargs -P 32 -I{} sh -c 'f="site/trail-finder-summer/{}.webp"; mkdir -p "$(dirname "$f")"; c=$(curl -s --retry 3 -w "%{http_code}" "'"$base"'/{}.webp" -o "$f"); [ "$c" = 200 ] && exit 0; rm -f "$f"; [ "$c" = 404 ] || echo "{} $c" >> failed.txt' < want.txt
+          if [ -s failed.txt ]; then wc -l < failed.txt; head failed.txt; exit 1; fi
+          find site -name '*.webp' | wc -l
+          echo "copied=1" >> $GITHUB_OUTPUT
+      - name: Tools (CPU torch, SEN2SR)
+        if: steps.pages.outputs.copied != '1'
+        run: |
+          pip install -q --index-url https://download.pytorch.org/whl/cpu torch
+          pip install -q sen2sr mlstac rasterio matplotlib einops timm pillow numpy
+      - name: The sharpening model, once
+        if: steps.pages.outputs.copied != '1'
+        run: python3 -c "import mlstac; mlstac.download(file='https://huggingface.co/tacofoundation/sen2sr/resolve/main/SEN2SRLite/NonReference_RGBN_x4/mlm.json', output_dir='scripts/winter-photos/sr-model')"
+      - name: This site's squares
+        if: steps.pages.outputs.copied != '1'
+        run: |
+          python3 -c "
+          import json; k = ${{ matrix.site }}
+          sq = [b for b in json.load(open('all.json')) if (b[0] * 31 + b[1]) % 80 == k]
+          json.dump(sq, open('mine.json', 'w')); print(len(sq), 'squares')"
+      - name: Sharpen (about 2 minutes a square)
+        if: steps.pages.outputs.copied != '1'
+        run: |
+          # No fade by height (FADE_LO/HI far below sea level): the whole square, valleys and towns too.
+          SCENES=$PWD/summer-ca.json FADE_LO=-1000 FADE_HI=-900 WORKERS=4 SR_THREADS=1 python3 scripts/winter-photos/summer.py blocks mine.json 2>&1 | grep --line-buffered -v "it/s\]\|s/it\]\|^skip" || true
+          ls blocks | grep -c png || { echo "::error::no square came out"; exit 1; }
+      - name: Cut into tiles, zooms 11-15
+        if: steps.pages.outputs.copied != '1'
+        run: |
+          mkdir -p site/trail-finder-summer
+          python3 scripts/winter-photos/summer.py --tiles blocks site/trail-finder-summer
+      - name: This part's list of squares
+        run: |
+          du -sh site && find site -name '*.webp' | wc -l
+          cp site/trail-finder-summer/summer.json squares-${{ matrix.site }}.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: squares-${{ matrix.site }}
+          path: squares-${{ matrix.site }}.json
+      - name: Upload to R2 (trailfinder-photos)
+        env:
+          AWS_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+        run: |
+          rm -f site/trail-finder-summer/summer.json   # each part's own list: the "squares" job makes the whole one
+          for try in 1 2 3; do
+            aws s3 sync site/trail-finder-summer "s3://$BUCKET/trail-finder-summer" --endpoint-url "$R2_ENDPOINT" --only-show-errors \
+              --content-type image/webp --cache-control "public, max-age=2592000" && break
+            [ $try = 3 ] && exit 1; sleep 30
+          done
+
+  squares:
+    needs: build
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: squares-*
+          merge-multiple: true
+      - name: Every square built, one list (data/photo-backup.json's "list")
+        run: |
+          python3 -c "
+          import json, glob
+          out = sorted({tuple(p) for f in glob.glob('squares-*.json') for p in json.load(open(f))})
+          json.dump([list(p) for p in out], open('photo-backup-squares.json', 'w'), separators=(',', ':'))
+          print(len(out), 'squares built')"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: squares
+          path: photo-backup-squares.json
+      - name: Let the website read the photos (CORS)
+        env:
+          AWS_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+        run: |
+          echo '{"CORSRules":[{"AllowedOrigins":["*"],"AllowedMethods":["GET","HEAD"],"AllowedHeaders":["*"],"MaxAgeSeconds":86400}]}' > cors.json
+          aws s3api put-bucket-cors --bucket "$BUCKET" --cors-configuration file://cors.json --endpoint-url "$R2_ENDPOINT" \
+            || echo "::warning::This key can't set the bucket's CORS rule: set it in the bucket's settings (GET and HEAD from any origin)."
+

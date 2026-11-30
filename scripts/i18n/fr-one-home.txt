@@ -1,0 +1,3 @@
+Alerts ||| Alertes
+Checked a few times a day. Notifications can be late or missed, so check the source before you go. Change it any time in You, Alerts. ||| Vérifié quelques fois par jour. Les notifications peuvent arriver en retard ou être manquées : vérifiez la source avant de partir. Modifiez-les en tout temps dans Vous, Alertes.
+Offline maps and Live location each have one place now: Offline maps in Saved (and at the bottom of Layers), Live location on the Ride or Record page. ||| Les cartes hors ligne et la position en direct ont maintenant chacune une seule place : les cartes hors ligne dans Enregistrés (et en bas de Couches), la position en direct dans la page Rouler ou Enregistrer.

@@ -591,7 +591,7 @@ const AI_SIDE = 1024;       // the copy sent to the AI and saved with a confirme
     const key = [$("pfCaption").value.trim(), $("pfArea").value].join("|");
     if (ai && aiKey === key) return ai;      // once per picture and description: the free AI allows only so many a day
     // Google's AI only after a yes (welcome.js tfAiConsent: Apple 5.1.2(i), Gemini is 18 or older).
-    if (window.tfAiConsent && !(await window.tfAiConsent.ask("photo"))) { aiWhy = "Google's AI is off (your choice): turn it on in More, Google's AI."; return null; }
+    if (window.tfAiConsent && !(await window.tfAiConsent.ask("photo"))) { aiWhy = "Google's AI is off (your choice): turn it on in You, Google's AI (☰ Menu on a computer)."; return null; }
     if (my !== job) return null;
     if (!quiet) say(`The AI is looking at the picture (mountains, rock, lakes, words)… up to ${AI_WAIT / 1000} s`, 0.9);
     aiBusy = true;
@@ -660,6 +660,8 @@ const AI_SIDE = 1024;       // the copy sent to the AI and saved with a confirme
     $("pfAi").hidden = !seen && !aiWhy;
     $("pfAi").textContent = seen && !seen.scene && pages.length ? "" : seen ? `The AI sees${seen.ms ? ` (${Math.round(seen.ms / 1000)} s)` : ""}: ` + seen.scene + (seen.landmarks.length ? ` Landmarks: ${seen.landmarks.join(", ")}.` : "") + (seen.viewpoint && seen.viewpoint.where ? ` Taken around: ${seen.viewpoint.where}.` : "")
       : aiWhy ? `AI check skipped (${aiWhy}): matching the words, your description and landmarks.` : "";
+    // Report this answer (feedback.js): the AI's own words about the picture.
+    if (seen && seen.scene && $("pfAi").textContent && window.tfFeedback && window.tfFeedback.aiReportBtn) $("pfAi").insertAdjacentHTML("beforeend", " " + window.tfFeedback.aiReportBtn("photo", seen.scene));
     // This person's AI photo searches for today are used up (the function's per-person limit; 3 a day once the app is
     // public, go-public checklist item 26): say it plainly, with when it comes back (alex, 2026-11-02).
     if (!seen && /daily limit is reached/i.test(aiWhy)) {

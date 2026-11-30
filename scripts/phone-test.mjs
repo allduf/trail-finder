@@ -392,8 +392,9 @@ async function fullKeysCheck() {
 async function testPhonesCheck() {
   const vm = await import("node:vm");
   const src = await readFile(join(root, "usage.js"), "utf8");
-  const run = (url) => {
-    const u = new URL(url), store = new Map([["tf:useAlive", String(Date.now() - 2000)], ["tf:useCtx", "mtb · flat map · Map tab"]]);
+  // on: this device said Share (usage is off until then, alex 2026-11-29: Quebec Law 25, private by default).
+  const run = (url, on = true) => {
+    const u = new URL(url), store = new Map([["tf:useAlive", String(Date.now() - 2000)], ["tf:useCtx", "mtb · flat map · Map tab"], ...(on ? [["tf:useOn", "1"]] : [])]);
     const st = { getItem: (k) => (store.has(k) ? store.get(k) : null), setItem: (k, v) => store.set(k, String(v)), removeItem: (k) => store.delete(k) };
     const noop = () => {};
     const w = { localStorage: st, sessionStorage: { getItem: () => null, setItem: noop, removeItem: noop },
@@ -410,6 +411,7 @@ async function testPhonesCheck() {
   };
   const problems = [];
   if (!run("https://trailfinderapp.ca/")) problems.push("the app on trailfinderapp.ca no longer reports a crash restart");
+  if (run("https://trailfinderapp.ca/", false)) problems.push("a phone that hasn't said Share sends usage (it must be off until a yes)");
   for (const u of ["http://localhost:8080/", "http://127.0.0.1:8080/", "http://10.0.2.2:8080/"]) if (run(u)) problems.push(`a test phone on ${u} sends usage (its restarts read as crashes)`);
   results.push({ sport: "app", step: "Test phones send no usage", ok: !problems.length, note: problems.join(" · "), shot: "" });
   console.log(`${problems.length ? "✗" : "✓"} App builds: test phones send no usage${problems.length ? "\n    " + problems.join("\n    ") : ""}`);
@@ -420,7 +422,7 @@ async function testPhonesCheck() {
 async function usagePrivateCheck() {
   const vm = await import("node:vm");
   const src = await readFile(join(root, "usage.js"), "utf8");
-  const store = new Map(), clicks = [], noop = () => {};
+  const store = new Map([["tf:useOn", "1"]]), clicks = [], noop = () => {};   // a phone that said Share
   const st = { getItem: (k) => (store.has(k) ? store.get(k) : null), setItem: (k, v) => store.set(k, String(v)), removeItem: (k) => store.delete(k) };
   // A tiny element: tag, attributes, text, children, parent (enough for closest, dataset, title and the text of a tap).
   const el = (tag, { id = "", cls = "", title = "", aria = "", text = "", kids = [] } = {}) => {
@@ -630,6 +632,37 @@ async function appBuild(kind, desk = false) {
         await noWeb3d("Skiing's own 3D at start");
         if (await opens()) throw new Error("native 3D opened by itself at start (Skiing starts on the flat map)");
       });
+      // The vector flat map (maplibre-gl-leaflet: ADV topo, Moto's roads, Fishing's depths) rests with the map pictures
+      // while native 3D moves (map3d.js tfRestFlat), from its very first layer: each layer follows moves with its own
+      // copy, made as it's added (rotate.js), and the first one kept following every move (page test 2026-11-27, Moto
+      // behind native 3D: 9 MB per 12 moves). Woken, it is where the flat map is. A real layer, added as the app does.
+      await check("the vector flat map rests with the map pictures, from its first layer", async () => {
+        const r = await ev(async () => {
+          const m = window.tfLeaflet, L = window.L, first = !L.MaplibreGL;
+          if (!window.tfLoadVectorLib || !window.tfRestFlat) return "the page has no vector map loader or no rest";
+          await window.tfLoadVectorLib();
+          const c0 = m.getCenter(), z0 = m.getZoom(), pause = (ms) => new Promise((ok) => setTimeout(ok, ms));
+          const l = L.maplibreGL({ style: { version: 8, sources: {}, layers: [] }, interactive: false }).addTo(m);
+          const gl = () => { const c = l._glMap.getCenter(); return [c.lat, c.lng, l._glMap.getZoom()]; };
+          const flat = () => { const c = m.getCenter(); return [c.lat, c.lng, m.getZoom() - 1]; };
+          const same = (a, b) => Math.abs(a[0] - b[0]) < 1e-5 && Math.abs(a[1] - b[1]) < 1e-5 && Math.abs(a[2] - b[2]) < 0.01;
+          const txt = (a) => `${a[0].toFixed(4)}, ${a[1].toFixed(4)} z${a[2].toFixed(1)}`;
+          const which = first ? "the first layer made" : "not the first layer made";
+          try {
+            await pause(150);
+            const before = gl();
+            window.tfRestFlat(true, true);
+            try {
+              m.panBy([120, 0], { animate: false }); m.setZoom(z0 + 1, { animate: false }); m.panBy([0, 80], { animate: false });
+              await pause(150);
+              if (!same(gl(), before)) return `it followed the flat map while resting, ${which} (${txt(before)} -> ${txt(gl())})`;
+            } finally { window.tfRestFlat(false); }
+            await pause(150);
+            return same(gl(), flat()) ? "" : `woken, it isn't where the flat map is (${txt(gl())}, the flat map ${txt(flat())})`;
+          } finally { m.removeLayer(l); m.setView(c0, z0, { animate: false }); }
+        });
+        if (r) throw new Error(r);
+      });
       await check("3D button opens native 3D on Winter", () => nativeOpen("the 3D button", tap3d, true));
       // Over the page too, the flat map's lines rest behind native 3D (native-map.js tfRestFlat), and draw while the page
       // shows: the native screen steps aside for a sheet of the page's (here its Layers), or a tool's bar takes some of the
@@ -644,8 +677,24 @@ async function appBuild(kind, desk = false) {
         try {
           await wait(1000);
           if (lines && !(await big())) throw new Error("with Layers open over native 3D (the native screen steps aside), the flat map around it isn't drawn");
+          // A move of the native map just as it comes back (its screen fades in over the page) doesn't rest the lines
+          // before it's back: they'd blink out under it. The move comes right as the page tells it the sheet is gone.
+          await ev(() => {
+            const N = window.tfNative, a = N.aside;
+            window.__fade = null;
+            N.aside = function (on) {
+              a.apply(this, arguments);
+              if (on || window.__fade !== null) return;
+              const m = window.tfLeaflet, c = m.getCenter();
+              window.__tm.fire("moved", { lat: c.lat, lon: c.lng, zoom: m.getZoom() - 1, bearing: 0, pitch: 60 });
+              window.__fade = [...m.getContainer().querySelectorAll("canvas.leaflet-zoom-animated")].filter((x) => !x.closest(".leaflet-tile-container") && x.width > 1).length;
+            };
+            N.aside.orig = a;
+          });
         } finally { await ev(() => { const c = document.getElementById("lmClose"); if (c) c.click(); }); }
         await wait(1000);
+        const fade = await ev(() => { const N = window.tfNative; if (N.aside.orig) N.aside = N.aside.orig; return window.__fade; });
+        if (lines && fade === 0) throw new Error("a native move as Layers closed rested the flat map's lines before the native screen was back");
         if (await big()) throw new Error("Layers closed: the flat map behind native 3D didn't rest again");
         const planning = () => ev(() => window.tfLeaflet.getContainer().classList.contains("sk-planning"));
         await ev(() => document.getElementById("skPlanBtn").click());
@@ -753,6 +802,35 @@ async function appBuild(kind, desk = false) {
         await ev((c) => window.__tm.fire("moved", { ...c, pitch: 0 }), c); await wait(200);
         if (/2D/.test(await b3Text())) throw new Error("flat again, the button still reads 2D map");
       });
+      // alex 2026-11-29 (iPhone build 244, "the following option is always on"): My location turned on on the page's flat
+      // map kept following once the native map opened under the page. Finger moves there never reach the flat map, so each
+      // move or location fix threw the native map back to the rider, and the round My location button stayed lit. Under
+      // the page, the native map follows the rider itself (its own My location), and the page's following stops.
+      await check("My location: the page stops following under the native map, which follows by itself", async () => {
+        await ev(() => { const s = document.getElementById("basemap"); s.value = "topo"; s.dispatchEvent(new Event("change")); });
+        await until(() => !document.documentElement.classList.contains("tf-under"), null, 5000).catch(() => {});
+        if (await isUnder()) throw new Error("Topo picked: the native map seen from above stayed");
+        await page.locator("#locate").first().click({ timeout: 8000 });
+        await until(() => document.getElementById("locate").getAttribute("aria-pressed") === "true", null, 8000).catch(() => {});
+        if ((await ev(() => document.getElementById("locate").getAttribute("aria-pressed"))) !== "true") throw new Error("My location didn't follow on the flat map");
+        await ev(() => { const s = document.getElementById("basemap"); s.value = "winter"; s.dispatchEvent(new Event("change")); });
+        await until(() => document.documentElement.classList.contains("tf-under") && window.__tm.opens[window.__tm.opens.length - 1].flat, null, 5000).catch(() => {});
+        if (!(await isUnder())) throw new Error("Winter again: the one map didn't come back");
+        if (await ev(() => document.getElementById("locate").classList.contains("on"))) throw new Error("My location stayed lit over the native map");
+        const cams = () => ev(() => (window.__tm.layers || []).filter((x) => x.key === "under" && /"cam"/.test(x.data)).length);
+        const c0 = await cams();
+        // A finger moving and zooming the native map far from the rider: the page must not send it back.
+        await ev(() => window.__tm.fire("moved", { lat: 50.3, lon: -122.6, zoom: 10, bearing: 0, pitch: 0 }));
+        await wait(600);
+        await ev(() => window.__tm.fire("moved", { lat: 50.31, lon: -122.62, zoom: 11, bearing: 0, pitch: 0 }));
+        await wait(1500);
+        if ((await cams()) !== c0) throw new Error("the page threw the native map back to the rider after a move there");
+        const me0 = await ev(() => (window.__tm.layers || []).filter((x) => x.key === "under" && /"me"/.test(x.data)).length);
+        await page.locator("#locate").first().click({ timeout: 8000 });
+        await wait(300);
+        if ((await ev(() => (window.__tm.layers || []).filter((x) => x.key === "under" && /"me"/.test(x.data)).length)) !== me0 + 1) throw new Error("My location didn't ask the native map to follow");
+        if (await ev(() => document.getElementById("locate").classList.contains("on"))) throw new Error("My location lit up again over the native map, where moves don't reach the page");
+      });
       await check("another style: the page's own flat map, its 3D native under the page", async () => {
         await ev(() => { const s = document.getElementById("basemap"); s.value = "topo"; s.dispatchEvent(new Event("change")); });
         await until(() => !document.documentElement.classList.contains("tf-under"), null, 5000).catch(() => {});
@@ -773,9 +851,10 @@ async function appBuild(kind, desk = false) {
       });
       // The flat map's lines rest while the native map covers it (native-map.js, map3d.js tfRestFlat): under native 3D it
       // kept redrawing its screen-size line canvases nobody saw (page test 2026-11-27: 4 in Skiing, after every move). Its
-      // map pictures keep loading, so it's ready when the native map goes; the page's own sheets still reach the touch
-      // grid; and lines rested through a zoom come back in place (worked out again before they're drawn).
-      await check("the flat map's lines rest under native 3D, and draw again in place after", async () => {
+      // map pictures wait while the native map moves and load once it's still (alex 2026-11-27: "Load only when 3D is
+      // still"), so it's ready when the native map goes; the page's own sheets still reach the touch grid; and lines
+      // rested through a zoom come back in place (worked out again before they're drawn).
+      await check("the flat map's lines rest under native 3D, its pictures load once 3D is still, and the lines draw again in place after", async () => {
         const gridAt = (sel) => ev((sel) => {
           const l = (window.__tm.layers || []).filter((x) => x.key === "under" && /"m"/.test(x.data)).pop(), el = document.querySelector(sel);
           if (!l || !el) return null;
@@ -784,6 +863,7 @@ async function appBuild(kind, desk = false) {
         }, sel);
         const watchTiles = () => ev(() => { const t = (window.__tiles = { n: 0, ls: [] }), f = () => t.n++; window.tfLeaflet.eachLayer((l) => { if (l instanceof L.GridLayer) { l.on("tileloadstart", f); t.ls.push([l, f]); } }); });
         const tilesSeen = () => ev(() => { const t = window.__tiles; t.ls.forEach(([l, f]) => l.off("tileloadstart", f)); return t.n; });
+        const tilesSoFar = () => ev(() => window.__tiles.n);
         const bigCanvases = () => ev(() => [...window.tfLeaflet.getContainer().querySelectorAll("canvas.leaflet-zoom-animated")].filter((c) => !c.closest(".leaflet-tile-container") && c.width > 1).length);
         await ev(() => { const s = document.getElementById("basemap"); s.value = "topo"; s.dispatchEvent(new Event("change")); });
         await until(() => !document.documentElement.classList.contains("tf-under"), null, 5000).catch(() => {});
@@ -813,8 +893,10 @@ async function appBuild(kind, desk = false) {
             if (await bigCanvases()) throw new Error(`${await bigCanvases()} of the flat map's line canvases stay full size under native 3D`);
             await watchTiles();
             await ev(() => { const m = window.tfLeaflet, c = m.getCenter(); window.__tm.fire("moved", { lat: c.lat + 0.05, lon: c.lng + 0.08, zoom: m.getZoom() - 1, bearing: 0, pitch: 60 }); });
-            await wait(1500);
-            if (!(await tilesSeen())) throw new Error("the hidden flat map's pictures didn't follow native 3D (they would be missing once it closes)");
+            await wait(900);
+            if (await tilesSoFar()) throw new Error("the hidden flat map loaded its pictures while native 3D was moving");
+            await wait(2100);
+            if (!(await tilesSeen())) throw new Error("native 3D still for 2 s: the hidden flat map's pictures didn't load (they would be missing once it closes)");
             if (await bigCanvases()) throw new Error("native 3D moved: the flat map's line canvases came back full size under it");
             // The page's Layers over native 3D: its spot goes to the page, and back to the map once it closes.
             if ((await gridAt("#layersBtn")) !== "0") throw new Error("the grid gives the Layers button's touches to the native map");
@@ -898,13 +980,26 @@ async function appBuild(kind, desk = false) {
           if (wantUnder === true && !u) throw new Error(`${what}: the one map didn't open`);
           if (u && b === "winter" && what !== "back in Skiing") throw new Error(`${what}: the native map is still on Skiing's Winter`);
         };
+        // alex 2026-11-30 (Hunting's Satellite to Skiing, 3D stayed on Satellite): the app has Skiing's Winter only in a
+        // native map opened in Skiing, so a one map opened in another sport opens again, with Winter, seen from above or tipped.
+        const lastOpen = () => ev(() => { const o = window.__tm.opens[window.__tm.opens.length - 1]; return o ? { winter: !!o.winter, flat: !!o.flat, base: o.base } : null; });
+        // flat: as it was (null: Skiing may tip into 3D by itself). n: the opens before the switch (a native map opened in another sport, then Skiing: a new open with Winter).
+        const skiOpen = async (what, flat, n) => {
+          await until((n) => { const o = window.__tm.opens[window.__tm.opens.length - 1]; return window.__tm.opens.length > n && o && o.winter; }, n, 6000).catch(() => {});
+          const o = (await opens()) > n ? await lastOpen() : null;
+          if (!o || !o.winter) throw new Error(`${what}: the native map stayed without Skiing's Winter${o ? ` (on ${o.base})` : ""}`);
+          if (flat != null && o.flat !== flat) throw new Error(`${what}: the native map opened ${o.flat ? "seen from above" : "tipped up"}, not as it was`);
+        };
+        await sport("hike"); await check1("Hiking", true);
+        let n0 = await opens(); await sport("ski"); await skiOpen("Hiking's photos to Skiing", null, n0); await check1("back in Skiing", true);
+        if (/2D/.test(await b3Text())) { await tap3d(); await wait(400); }   // Skiing's own 3D (map3dBy) tipped it: seen from above again
         await sport("hike"); await check1("Hiking", true);
         await sport("mtb"); await check1("MTB", false);
         await sport("ski"); await check1("back in Skiing", true);
         if ((await nativeBase()) !== "winter") throw new Error(`back in Skiing the native map is on ${await nativeBase()}, not Winter`);
         await tap3d(); await wait(400);
         await sport("hike"); await check1("Hiking from Skiing's 3D", null);
-        await sport("ski"); await wait(1500);
+        n0 = await opens(); await sport("ski"); await skiOpen("Hiking's 3D to Skiing", false, n0); await wait(1500);
         if (await isUnder() && /2D/.test(await b3Text())) { await tap3d(); await wait(400); }
       });
       // alex's iPhone on LTE (2026-11-28): the page hid its flat map before the native map had drawn anything, and the map

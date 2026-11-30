@@ -157,6 +157,11 @@ window.tfDragSort = (root, o) => {
     { label: "No rating", color: "#9aa3ad" }, { label: "1 Low", color: "#52ba4a" }, { label: "2 Moderate", color: "#fff300" },
     { label: "3 Considerable", color: "#f79218" }, { label: "4 High", color: "#ef1c29" }, { label: "5 Extreme", color: "#1a1a1a" },
   ];
+  // A rating's word on its own ("High"). In French, Avalanche Canada's own word, written here: the word alone would go
+  // through the general French list, where "High" is a river level ("Haut"), not "Élevé" (alex 2026-11-29).
+  const acFr = () => !!(window.tfLang && window.tfLang.lang === "fr");
+  const AC_FR = ["Aucun indice", "Faible", "Modéré", "Considérable", "Élevé", "Extrême"];
+  const dangerWord = (r) => (acFr() ? AC_FR[r] : DANGER[r].label.replace(/^\d /, ""));
   // The darker shade of each colour, for slopes that face a direction (and sit in a band) named in today's avalanche
   // problems (alex 2026-11-09: "if the alpine is in yellow and Avalanche Canada says to watch certain things (like
   // face orientation) make it a darker yellow"; was stripes). Same hue, darker, so the level still reads at a glance.
@@ -187,6 +192,7 @@ window.tfDragSort = (root, o) => {
     return w[0].toUpperCase() + w.slice(1);
   };
   const ASPECTS = ["n", "ne", "e", "se", "s", "sw", "w", "nw"];
+  const aspUp = (s) => (acFr() ? s.toUpperCase().replace(/W/g, "O") : s.toUpperCase());   // Avalanche Canada's French: O for west
   // Each avalanche problem and size in plain words, so the forecast reads easily (alex 2026-11-08: "help people to
   // understand better the forecast"). Sizes are Avalanche Canada's destructive size scale.
   const PROB_WHAT = {
@@ -700,13 +706,14 @@ body:not(.sport-ski) details.legend.sk-key { display: none !important; }
 /* The colour key of the shaded layers, top left of the map, on the flat and the 3D map (FATMAP's key bar) */
 .leaflet-control.sk-bars { display: flex; flex-direction: column; gap: 4px; margin-top: 6px; pointer-events: auto; }
 .leaflet-control.sk-bars[hidden] { display: none; }
-.sk-bar { all: unset; box-sizing: border-box; display: block; width: 188px; max-width: calc(100vw - 150px); cursor: pointer; border-radius: 8px; overflow: hidden; background: rgba(18, 26, 34, .82);
+.sk-bar { all: unset; box-sizing: border-box; display: block; min-width: 188px; max-width: calc(100vw - 130px); cursor: pointer; border-radius: 8px; overflow: hidden; background: rgba(18, 26, 34, .82);
   box-shadow: 0 1px 4px #0005; color: #fff; font: 700 10px/1 system-ui, sans-serif; }
-.sk-bar .bt { display: block; padding: 3px 6px 2px; font-size: 9.5px; letter-spacing: .04em; text-transform: uppercase; opacity: .85; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.sk-bar .bc { display: flex; height: 8px; }
-.sk-bar .bc i { flex: 1; }
-.sk-bar .bl { display: flex; padding: 2px 0 3px; }
-.sk-bar .bl span { flex: 1; text-align: center; white-space: nowrap; font-size: 9.5px; }
+/* As wide as its words need (each label its own room, the title never cut), the keys under each other all one width */
+.sk-bar .bt { display: block; padding: 3px 6px 2px; font-size: 9.5px; line-height: 1.2; letter-spacing: .04em; text-transform: uppercase; opacity: .85; }
+.sk-bar .bc, .sk-bar .bl { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); }
+.sk-bar .bc { height: 8px; }
+.sk-bar .bl { padding: 2px 0 3px; }
+.sk-bar .bl span { padding: 0 2px; text-align: center; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: 9.5px; }
 .sk-bar:focus-visible { outline: 2px solid #ffe14d; }
 /* A route's short card at the top of its details (FATMAP's route card) */
 #skiPane .sk-rc { display: flex; flex-direction: column; gap: 8px; }
@@ -748,6 +755,9 @@ body:not(.sport-ski) details.legend.sk-key { display: none !important; }
   background: rgba(18, 26, 34, .88); color: #fff; border-radius: 999px; padding: 6px 6px 6px 14px; font: 600 .85rem system-ui, sans-serif; box-shadow: 0 4px 14px #0006; max-width: calc(100% - 24px); box-sizing: border-box; }
 .sk-fly span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .sk-fly button { font: inherit; font-weight: 700; border: 0; border-radius: 999px; background: #fff; color: #15211a; padding: 7px 14px; cursor: pointer; white-space: nowrap; }
+/* One card at a time (layout plan, alex 2026-11-29): on phones, a tapped spot's card shows alone; the Ski page's
+   search, tiles, Today and cards come back when it is closed (the slope keys and the fine print stay). */
+@media (max-width: 760px) { #skiPane:has(> #skSpot:not([hidden])) > :not(#skSpot, #skSlopeKey, #skLayerKey, .sk-fine) { display: none; } }
 @media (max-width: 760px) { .sk-fly { bottom: auto; top: calc(env(safe-area-inset-top, 0px) + 74px); left: auto; right: 10px; transform: none; max-width: calc(100% - 130px); } }`;
   document.head.append(css);
 
@@ -2525,7 +2535,7 @@ body:not(.sport-ski) details.legend.sk-key { display: none !important; }
       const gaps = dg.gaps || [];
       // A band on the route without a rating (Early season, No rating): named with Avalanche Canada's word, and no
       // trip planner light, which needs the danger all the way.
-      avTile = tile("skAvy", DANGER[dg.r].color, "Avalanche", esc(DANGER[dg.r].label.replace(/^\d /, "")) + (example ? " (example)" : ""), [
+      avTile = tile("skAvy", DANGER[dg.r].color, "Avalanche", esc(dangerWord(dg.r)) + (example ? " (example)" : ""), [
         `${inBand(dg.band)} on this route`,
         ...gaps.map((b) => `<span>${esc(BANDS.find((x) => x[0] === b)[1])}</span>: <span>${esc(noWord(dg.d, b))}</span>`),
         L1 ? `<span class="sk-rc-word" style="--c:${L1.color}">● ${esc(L1.label)}</span> · ${esc(T.CLASSES[cls].label)} terrain` : `<span>${esc(T.CLASSES[cls].label)} terrain</span> · <span>no trip planner light</span>`,
@@ -2909,7 +2919,7 @@ body:not(.sport-ski) details.legend.sk-key { display: none !important; }
     // any day): said with the forecast's own words ("treeline: Early season"), never as a light.
     const gapDay = all.find((x) => isNow(x) && x.gaps && x.gaps.length) || (!days.length ? all.find((x) => x.gaps && x.gaps.length) : null);
     // The other days with a light, one line each.
-    const dayList = (xs) => (xs.length ? `<ul class="sk-checkdays">${xs.map((x) => `<li>${esc(dayName(x.d, x.j))}: ${lightPill(T.light(x.r, cls.c))} <span class="sk-note">${esc(DANGER[x.r].label.replace(/^\d /, ""))}, ${bandName(x.band)}</span></li>`).join("")}</ul>` : "");
+    const dayList = (xs) => (xs.length ? `<ul class="sk-checkdays">${xs.map((x) => `<li>${esc(dayName(x.d, x.j))}: ${lightPill(T.light(x.r, cls.c))} <span class="sk-note">${esc(dangerWord(x.r))}, ${bandName(x.band)}</span></li>`).join("")}</ul>` : "");
     let head;
     if (gapDay) {
       // The rated part's rating as given, then the bands with none in Avalanche Canada's words.
@@ -4027,7 +4037,7 @@ body:not(.sport-ski) details.legend.sk-key { display: none !important; }
     const asp = ASPECTS[g.asp], probs = (f.problems || []).filter((p) => (p.elevations || []).includes(band));
     if (probs.length) html += probs.map((p) => {
       const on = g.slope >= 20 && (p.aspects || []).includes(asp);
-      return `<div class="av-prob${on ? "" : " off"}">${rose(p)}<div><b>${esc(p.type)}</b><p>${on ? `<b>On this slope:</b> ${esc(ASPECT_NAME[g.asp])}-facing ${inBand(band)}` : g.slope < 20 ? "Gentle ground here, but on the slopes around it" : `On other aspects (${esc(p.aspects.map((s) => s.toUpperCase()).join(" "))}), not this ${esc(ASPECT_NAME[g.asp])}-facing slope`}</p><p>${p.likelihood ? "Likelihood: " + esc(likely(p.likelihood)) : ""}${p.size ? ` · size ${esc(p.size)}` : ""}</p>${on ? probNotes(p) : ""}</div></div>`;
+      return `<div class="av-prob${on ? "" : " off"}">${rose(p)}<div><b>${esc(p.type)}</b><p>${on ? `<b>On this slope:</b> ${esc(ASPECT_NAME[g.asp])}-facing ${inBand(band)}` : g.slope < 20 ? "Gentle ground here, but on the slopes around it" : `On other aspects (${esc(p.aspects.map(aspUp).join(" "))}), not this ${esc(ASPECT_NAME[g.asp])}-facing slope`}</p><p>${p.likelihood ? "Likelihood: " + esc(likely(p.likelihood)) : ""}${p.size ? ` · size ${esc(p.size)}` : ""}</p>${on ? probNotes(p) : ""}</div></div>`;
     }).join("");
     else if ((f.problems || []).length) html += `<p class="sk-note">None of today's avalanche problems are ${inBand(band)}.</p>`;
     if (f.highlights) html += `<p><strong>${esc(f.highlights)}</strong></p>`;
@@ -4418,7 +4428,7 @@ body:not(.sport-ski) details.legend.sk-key { display: none !important; }
     const problems = (r.problems || []).map((pr) => {
       const d = pr.data || pr;
       const size = d.expectedSize ? [d.expectedSize.min, d.expectedSize.max].filter((x) => x != null).join("-") : "";
-      return { type: acText(pr.type) || acText(pr.name), aspects: [...new Set((d.aspects || []).map(acAspect).filter(Boolean))],
+      return { type: acText(pr.type) || acText(pr.name), typeCode: acVal(pr.type), aspects: [...new Set((d.aspects || []).map(acAspect).filter(Boolean))],
         elevations: ((s) => ["alp", "tln", "btl"].filter((b) => s.has(b)))(new Set((d.elevations || []).map(acBand))), likelihood: acText(d.likelihood), size, comment: acText(pr.comment).slice(0, 1200) };
     });
     const summaries = Object.fromEntries((r.summaries || []).map((x) => [acVal(x.type).toLowerCase(), acText(x.content).slice(0, 1500)]));
@@ -4428,6 +4438,40 @@ body:not(.sport-ski) details.legend.sk-key { display: none !important; }
       advice: (r.terrainAndTravelAdvice || []).map(acText).filter(Boolean).slice(0, 8), days, problems, allDays: undefined, live: true,
       // Avalanche Canada's early season bulletin: its ratings say "earlyseason" (no danger level), so the card can say why.
       early: acEarly(p) };
+  }
+  // In French, Avalanche Canada's own French text (its French service, same bulletins and ids) replaces its English
+  // words: highlights, advice, notes, confidence and each problem's details, exactly as they wrote them (alex
+  // 2026-11-29: the French must be Avalanche Canada's wording). Problem names stay in English here (the plain-words
+  // notes and the alerts look them up) and show in Avalanche Canada's French through scripts/i18n. Ratings, days and
+  // aspects always come from the English read, so a French copy can never change a level.
+  function acFrench(f, q, old) {
+    const r = q && (q.report || q);
+    if (!f) return f;
+    if (!r) {
+      f.fr = false;
+      // No French copy this time: the French text of the same bulletin (same id, same issue time) stays.
+      if (old && old.fr && old.id === f.id && old.issued === f.issued) {
+        for (const k of ["highlights", "confidence", "advice", "summaries"]) f[k] = old[k];
+        (f.problems || []).forEach((p, i) => { const o = (old.problems || [])[i]; if (o && o.typeCode === p.typeCode) p.comment = o.comment; });
+        f.fr = true;
+      }
+      return f;
+    }
+    f.fr = true;
+    const put = (k, v) => { if (v) f[k] = v; };
+    put("highlights", acText(r.highlights).slice(0, 1500));
+    put("confidence", acText(r.confidence?.rating));
+    const adv = (r.terrainAndTravelAdvice || []).map(acText).filter(Boolean).slice(0, 8);
+    if (adv.length) f.advice = adv;
+    const sum = {};
+    for (const x of r.summaries || []) { const k = acVal(x.type).toLowerCase(), t = acText(x.content).slice(0, 1500); if (k && t && f.summaries && k in f.summaries) sum[k] = t; }
+    f.summaries = { ...(f.summaries || {}), ...sum };
+    const ps = r.problems || [];
+    (f.problems || []).forEach((p, i) => {
+      const q2 = ps[i];
+      if (q2 && acVal(q2.type).toLowerCase() === acVal(p.typeCode).toLowerCase()) { const c = acText(q2.comment).slice(0, 1200); if (c) p.comment = c; }
+    });
+    return f;
   }
   // Put Avalanche Canada's live bulletins into the areas (matched by area id; titled as the saved file does). A live
   // bulletin replaces the saved one unless the saved one was issued later. Areas with no live bulletin keep theirs.
@@ -4496,10 +4540,16 @@ body:not(.sport-ski) details.legend.sk-key { display: none !important; }
     return true;
   }
   async function avyLive(quiet) {
-    const r = await fetch(AVCAN, { cache: "no-store", signal: AbortSignal.timeout ? AbortSignal.timeout(10000) : undefined });   // never hold the map up long
+    const tmo = () => (AbortSignal.timeout ? AbortSignal.timeout(10000) : undefined);   // never hold the map up long
+    const r = await fetch(AVCAN, { cache: "no-store", signal: tmo() });
     if (!r.ok) throw new Error(`HTTP ${r.status}`);
+    // The French copy, read while the English one is read in; without it the English text stays (the words around it
+    // are still French), or the French already shown for the same bulletin.
+    const frRead = acFr() ? fetch(AVCAN.replace("/en/", "/fr/"), { cache: "no-store", signal: tmo() }).then((x) => (x.ok ? x.json() : null)).catch(() => null) : null;
     const all = await r.json(), list = (Array.isArray(all) ? all : all.products || all.data || [])
       .filter((p) => p && (p.report || p.dangerRatings) && (!acVal(p.type) || /forecast/i.test(acVal(p.type))));
+    const frAll = frRead ? await frRead : null;
+    const frById = new Map((Array.isArray(frAll) ? frAll : []).filter((q) => q && q.id).map((q) => [String(q.id), q]));
     if (!avy) return;
     const before = quiet ? avySig() : "", wasStale = quiet && avy.areas.some((a) => a.forecast && avyStale(a.forecast)), now = Date.now();
     let n = 0;
@@ -4507,7 +4557,7 @@ body:not(.sport-ski) details.legend.sk-key { display: none !important; }
       for (const p of list) {
         const a = avy.areas.find((x) => x.id === String(p.area?.id ?? ""));
         if (!a || (a.forecast && a.forecast.liveAt === now)) continue;
-        const f = acForecast(p, a.forecast);
+        const f = acFrench(acForecast(p, a.forecast), frById.get(String(p.id || "")), a.forecast);
         if (a.forecast && a.forecast.issued && f.issued && Date.parse(f.issued) < Date.parse(a.forecast.issued)) { a.forecast.liveAt = now; continue; }   // the saved one is newer: still current
         // The bulletin's own title, read as the hourly file does: a saved title can be from another bulletin (an area
         // that had the early season bulletin and now has its own forecast).
@@ -4736,7 +4786,9 @@ body:not(.sport-ski) details.legend.sk-key { display: none !important; }
   $("avCard").addEventListener("toggle", (e) => { if (e.target.classList && e.target.classList.contains("av-wxd")) wxOpen = e.target.open; }, true);
   function renderForecast() {
     const card = $("avCard");
-    card.hidden = !(sport === "ski" && (avyOn || shown.has("tour")) && $("skDetail").hidden);   // a route's details have their own
+    // Shown in Skiing whatever the layers (alex 2026-11-29, Avalanche off in Layers: "We should see the avalanche
+    // forcast"): Layers only colours the slopes (the card's Shade slopes). A route's details have their own.
+    card.hidden = !(sport === "ski" && $("skDetail").hidden);
     if (card.hidden) return;
     const was = dayDate;
     if (syncDay() !== was) { refreshAvy(); return; }   // another day to show: the map too (refreshAvy draws this card)
@@ -4787,7 +4839,7 @@ body:not(.sport-ski) details.legend.sk-key { display: none !important; }
       <div id="avWx">${cardWeather(c, area.bands.hi)}</div>
       <details id="avMore"${avMore ? " open" : ""}><summary>${moreIcon}<span class="av-mt">${rated ? "Problems, notes and riders' reports" : "Read the bulletin"}</span>${nProb ? `<span class="av-mn">${nProb} problem${nProb === 1 ? "" : "s"}</span>` : ""}</summary>
         ${f.highlights ? `<p><strong>${esc(f.highlights)}</strong></p>` : ""}
-        ${(f.problems || []).map((p) => `<div class="av-prob">${rose(p)}<div><b>${esc(p.type)}</b><p>${esc(p.aspects.map((s) => s.toUpperCase()).join(" "))} · ${esc(p.elevations.map((b) => BANDS.find((x) => x[0] === b)[1]).join(", "))}</p><p>${p.likelihood ? "Likelihood: " + esc(likely(p.likelihood)) : ""}${p.size ? " · Size " + esc(p.size) : ""}</p>${probNotes(p)}${p.comment ? `<details><summary>More</summary><p>${esc(p.comment)}</p></details>` : ""}</div></div>`).join("")}
+        ${(f.problems || []).map((p) => `<div class="av-prob">${rose(p)}<div><b>${esc(p.type)}</b><p>${esc(p.aspects.map(aspUp).join(" "))} · ${esc(p.elevations.map((b) => BANDS.find((x) => x[0] === b)[1]).join(", "))}</p><p>${p.likelihood ? "Likelihood: " + esc(likely(p.likelihood)) : ""}${p.size ? " · Size " + esc(p.size) : ""}</p>${probNotes(p)}${p.comment ? `<details><summary>More</summary><p>${esc(p.comment)}</p></details>` : ""}</div></div>`).join("")}
         ${(f.problems || []).length ? `<p class="sk-note">Each rose shows where a problem is: dark parts are the slopes facing that way (north at the top), the middle ring is the alpine, then treeline, then below treeline.</p>` : ""}
         ${adviceHtml(f)}
         ${notes.length ? `<h5>Forecaster's notes</h5>${notes.map((s) => `<p>${esc(s)}</p>`).join("")}` : ""}
@@ -4892,13 +4944,31 @@ body:not(.sport-ski) details.legend.sk-key { display: none !important; }
   // bring back an earlier day's picture.
   const LOAD = Date.now().toString(36);
   const groundChanged = () => window.dispatchEvent(new Event("tf:ground"));
+  // Under the phone's own map (native-map.js: html.tf-under) the flat map's layers are hidden: its painted layers wait
+  // (an empty tile) instead of painting the same slopes a second time beside native 3D's own pictures, and are painted
+  // as soon as the flat map shows again. done() a moment later: Leaflet only takes a tile once createTile has returned.
+  const underNative = () => document.documentElement.classList.contains("tf-under");
+  const flatWaiting = new Set();
+  function flatTile(grid, fn, c, done) {
+    const cv = document.createElement("canvas");
+    cv.width = cv.height = 256;
+    if (underNative()) { flatWaiting.add(grid); setTimeout(() => done(null, cv), 0); return cv; }
+    fn(c.z, c.x, c.y).then((img) => { cv.getContext("2d").putImageData(img, 0, 0); done(null, cv); }, (e) => done(e, cv));
+    return cv;
+  }
+  new MutationObserver(() => {
+    if (!flatWaiting.size || underNative()) return;
+    for (const g of flatWaiting) if (g._map) g.redraw();
+    flatWaiting.clear();
+  }).observe(document.documentElement, { attributes: true, attributeFilter: ["class"] });
   // wide: the 3D maps' stripes (web 3D and the phones' own 3D), wider and further apart than on the flat map, so a
   // slope seen at an angle still shows even stripes instead of thin wavy lines (alex 2026-11-26).
-  async function paint(z, x, y, wide) {
+  // signal: native 3D no longer needs this picture (it moved on, or asked for a newer version): stops before the pixels.
+  async function paint(z, x, y, wide, signal) {
     const P = wide ? STRIPE_3D : STRIPE, W = wide ? STRIPE_3D_W : STRIPE_W;
     const data = example ? exampleData() : avy;
     const out = new ImageData(256, 256);
-    if (!data) return out;
+    if (!data || (signal && signal.aborted)) return out;
     // The forecast areas reaching into the tile, in the order areaAt() reads them (the first one holding a point is
     // its area), each with the day shown (none once its bulletin has expired, alex 2026-11-21) and, for the point
     // tests, only its outline's edges level with the tile (the others can't change inPoly's answer here).
@@ -4964,7 +5034,9 @@ body:not(.sport-ski) details.legend.sk-key { display: none !important; }
     if (!any) return out;
     // Painted down to zoom 16 from the terrain's zoom 15 heights, smoothed, so close up the stripes stay thin and the
     // edges smooth instead of a zoom 14 picture blown up (alex 2026-11-26: stripes looked thick and blocky up close).
+    if (signal && signal.aborted) return out;
     const E = await dem(z, x, y, Math.max(0, z - DEM_MAX)), o = out.data, thr = minSlope(E.z), k = 25 / thr;
+    if (signal && signal.aborted) return out;
     for (let py = 0; py < 256; py++) {
       const lat = lats[py], m = (40075016.686 * Math.cos((lat * Math.PI) / 180)) / (256 * 2 ** z);
       const y0 = py > 0 ? py - 1 : py, y1 = py < 255 ? py + 1 : py;
@@ -5010,20 +5082,17 @@ body:not(.sport-ski) details.legend.sk-key { display: none !important; }
   // of code (avalanche-rules). Only once this phone's app build draws the avalanche card beside it ("tf-native-avy", set
   // when the native map shows it): an older build would get the colours without the card and its warnings.
   const nativeAvyOk = () => { try { return localStorage.getItem("tf-native-avy") === "1"; } catch { return false; } };
-  groundAdd("avy", { paint: (z, x, y) => paint(z, x, y, true), on: () => sport === "ski" && avyOn && nativeAvyOk() && !$("avCard").hidden, ver: () => LOAD + "." + ver, min: 8, max: AVY_MAX, opacity: 1, z: 360,
+  groundAdd("avy", { paint: (z, x, y, signal) => paint(z, x, y, true, signal), on: () => sport === "ski" && avyOn && nativeAvyOk() && !$("avCard").hidden, ver: () => LOAD + "." + ver, min: 8, max: AVY_MAX, opacity: 1, z: 360,
     credit: "Avalanche forecast: Avalanche Canada · Terrain: Mapzen Terrain Tiles", keep: false });
 
   // 2D map layer
   map.createPane("avy").style.zIndex = 360;
   const AvyGrid = L.GridLayer.extend({
-    createTile(c, done) {
-      const cv = document.createElement("canvas");
-      cv.width = cv.height = 256;
-      paint(c.z, c.x, c.y).then((img) => { cv.getContext("2d").putImageData(img, 0, 0); done(null, cv); }, (e) => done(e, cv));
-      return cv;
-    },
+    createTile(c, done) { return flatTile(this, paint, c, done); },
   });
   const avyGrid = new AvyGrid({ pane: "avy", minZoom: 8, maxNativeZoom: AVY_MAX, maxZoom: 20, attribution: 'Avalanche forecast: <a href="https://avalanche.ca">Avalanche Canada</a> · Terrain: <a href="https://registry.opendata.aws/terrain-tiles/">Mapzen Terrain Tiles</a>' });
+  let avyGridErr = false;
+  avyGrid.on("tileerror", () => { avyGridErr = true; });
 
   // Adds a layer to the 3D map now, or once it's free. isStyleLoaded() is false for as long as any tile is still
   // loading, and "styledata" only comes on a style change, so waiting on those (as before) could wait forever on a
@@ -5038,7 +5107,7 @@ body:not(.sport-ski) details.legend.sk-key { display: none !important; }
     }
   }
   // 3D map layer, through a tile protocol that paints the same tiles as PNGs.
-  let ver = 0, protocol = false;
+  let ver = 0, protocol = false, paintWas = "";   // paintWas: paintKey() of the version painted (refreshAvy)
   function sync3d() {
     const gl = window.trailMap3d;
     if (!gl || !window.maplibregl) return;
@@ -5056,7 +5125,8 @@ body:not(.sport-ski) details.legend.sk-key { display: none !important; }
       const has = !!gl.getLayer("avy");
       if (!want) { if (has) gl.removeLayer("avy"); if (gl.getSource("avy")) gl.removeSource("avy"); return; }
       const tiles = [`tfavy://{z}/{x}/{y}?v=${ver}`];
-      if (gl.getSource("avy")) gl.getSource("avy").setTiles(tiles);
+      const src = gl.getSource("avy");
+      if (src) { if (!src.tiles || src.tiles[0] !== tiles[0]) src.setTiles(tiles); }   // the same address: nothing to paint again
       else gl.addSource("avy", { type: "raster", tiles, tileSize: 256, minzoom: 8, maxzoom: AVY_MAX, attribution: "Avalanche forecast: <a href=\"https://avalanche.ca\">Avalanche Canada</a>" });
       if (!has) gl.addLayer({ id: "avy", type: "raster", source: "avy", paint: { "raster-fade-duration": 0 } }, gl.getLayer("osm-roads") ? "osm-roads" : undefined);
     };
@@ -5105,12 +5175,7 @@ body:not(.sport-ski) details.legend.sk-key { display: none !important; }
   }
   map.createPane("skislope").style.zIndex = 355;
   const SlopeGrid = L.GridLayer.extend({
-    createTile(c, done) {
-      const cv = document.createElement("canvas");
-      cv.width = cv.height = 256;
-      paintSlope(c.z, c.x, c.y).then((img) => { cv.getContext("2d").putImageData(img, 0, 0); done(null, cv); }, (e) => done(e, cv));
-      return cv;
-    },
+    createTile(c, done) { return flatTile(this, paintSlope, c, done); },
   });
   const slopeGrid = new SlopeGrid({ pane: "skislope", minZoom: 9, maxNativeZoom: 14, maxZoom: 20, attribution: 'Slope angle: <a href="https://registry.opendata.aws/terrain-tiles/">Mapzen Terrain Tiles</a>' });
   let slopeProtocol = false;
@@ -5153,12 +5218,7 @@ body:not(.sport-ski) details.legend.sk-key { display: none !important; }
   function paintedLayer(id, paintFn, o) {
     map.createPane(id).style.zIndex = o.z;
     const Grid = L.GridLayer.extend({
-      createTile(c, done) {
-        const cv = document.createElement("canvas");
-        cv.width = cv.height = 256;
-        paintFn(c.z, c.x, c.y).then((img) => { cv.getContext("2d").putImageData(img, 0, 0); done(null, cv); }, (e) => done(e, cv));
-        return cv;
-      },
+      createTile(c, done) { return flatTile(this, paintFn, c, done); },
     });
     const grid = new Grid({ pane: id, minZoom: o.minZoom, maxNativeZoom: o.maxNative || 14, maxZoom: 20, opacity: o.opacity || 1, attribution: o.attribution });
     let proto = false, want = false;
@@ -5605,7 +5665,7 @@ body:not(.sport-ski) details.legend.sk-key { display: none !important; }
     const bar = (title, cells) => `<button type="button" class="sk-bar" title="Tap to change the layers"><span class="bt">${esc(title)}</span><span class="bc">${cells.map((c) => `<i style="background:${c[0]}"></i>`).join("")}</span><span class="bl">${cells.map((c) => `<span>${esc(c[1])}</span>`).join("")}</span></button>`;
     const out = [];
     if (sport === "ski") {
-      if (avyOn) out.push(bar("Avalanche danger, slopes 25°+", DANGER.slice(1).map((d, i) => [`linear-gradient(${d.color} 50%,transparent 50%),${STRIPES(i + 1, 2)}`, d.label.replace(/^\d /, "").replace("Considerable", "Consid.")])).replace("</button>", `<span class="bt">Stripes: today's problems</span></button>`));
+      if (avyOn) out.push(bar("Avalanche danger, slopes 25°+", DANGER.slice(1).map((d, i) => [`linear-gradient(${d.color} 50%,transparent 50%),${STRIPES(i + 1, 2)}`, dangerWord(i + 1).replace(/^Consid[ée]rable$/, "Consid.")])).replace("</button>", `<span class="bt">Stripes: today's problems</span></button>`));
       if (shown.has("slope")) out.push(bar(slopePal === "fatmap" ? "Slope angle (FATMAP)" : "Slope angle", SLOPE.map((s) => [s[2], s[3]])));
       if (shown.has("aspect")) out.push(bar("Slope direction, 25°+", ASPECTS.map((s, i) => [ASPECT_COLORS[i], s.toUpperCase()])));
       if (shown.has("flats")) out.push(bar(map.getZoom() < 11 ? "Flats: zoom in" : "Flats", [[`rgba(${FLAT_RGB.join(",")},.6)`, `under ${FLAT_DEG}°`]]));
@@ -5680,16 +5740,34 @@ body:not(.sport-ski) details.legend.sk-key { display: none !important; }
   }
   document.getElementById("layersBtn")?.addEventListener("click", () => { if (sport === "ski") makeThumbs(); });
 
+  // What the slope colours are painted from (paint()): each area in order, its outline, band heights, problem
+  // directions and the day shown there (none once expired), and the example. The pictures get a new version, so every
+  // map paints them again, only when this changes: the same bulletin read again live (as the app opens) left the
+  // colours as they were but had native 3D drop and paint every tile again, two or three times (alex 2026-11-29: the
+  // colours took a long while to come in on the iPhone's 3D map).
+  function paintKey() {
+    const data = example ? exampleData() : avy;
+    if (!data) return "";
+    return (example ? "ex|" : "") + (data.areas || []).map((a) => {
+      let n = 0, s = 0;   // every outline point in order, hashed (a regrouped area may keep its points in another order)
+      for (const p of a.polys || []) { for (const q of p) { n++; s = (Math.imul(s, 31) + Math.round(q[0] * 1e6)) | 0; s = (Math.imul(s, 31) + Math.round(q[1] * 1e6)) | 0; } s = (Math.imul(s, 31) + 7) | 0; }
+      const d = fcExpired(a.forecast) ? null : dayOf(a.forecast), b = a.bands || {}, m = a.mask || {};
+      return [a.id, n, s, b.lo, b.hi, m.alp, m.tln, m.btl, d ? `${d.alp}.${d.tln}.${d.btl}` : "-"].join(":");
+    }).join(";");
+  }
   function refreshAvy() {
     syncDay();   // the day to show (the map may have moved to a forecast starting on another day)
     clockWas = avyClock();
     // A less exposed way on the map found for another day than the one now shown (a day picked): found again for it.
     if (sport === "ski" && (plan.show || plan.on) && plan.safe && plan.path && plan.path.key === planKey() && plan.path.av && plan.path.av.date != null && plan.path.av.date !== dayDate && !plan.wait && !plan.fail) { plan.path = null; planChanged(); }
-    ver++;
+    const key = paintKey(), fresh = key !== paintWas;
+    if (fresh) { paintWas = key; ver++; }
     const want = sport === "ski" && avyOn;
     if (want && !avy && !example) loadAvy();
-    if (want) { if (!map.hasLayer(avyGrid)) avyGrid.addTo(map); else avyGrid.redraw(); }
+    // The flat map's tiles again also when some couldn't be painted (no signal then): the same forecast read again.
+    if (want) { if (!map.hasLayer(avyGrid)) avyGrid.addTo(map); else if (fresh || avyGridErr) avyGrid.redraw(); }
     else if (map.hasLayer(avyGrid)) map.removeLayer(avyGrid);
+    avyGridErr = false;
     sync3d();
     groundChanged();   // native 3D asks for the new pictures (a new day, example on or off, the forecast in)
     renderForecast();
