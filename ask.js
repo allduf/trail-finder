@@ -361,7 +361,7 @@ ol.ask-plan small { color: var(--muted); font-size: .78rem; flex-basis: 100%; }`
     return p;
   }
   const LV = { green: ["●", "#2f9e44", "Green"], blue: ["■", "#1c6fe0", "Blue"], black: ["◆", "#1b1b1b", "Black"], dbl: ["◆◆", "#d6202a", "Double black"], pro: ["▲", "#e8590c", "Pro line"] };
-  const hrs = (h) => (h % 1 ? `${Math.floor(h)} h ${Math.round((h % 1) * 60)}` : `${h} h`);
+  const hrs = (h) => { const m = Math.round(h * 60); return m % 60 ? (m < 60 ? `${m} min` : `${Math.floor(m / 60)} h ${String(m % 60).padStart(2, "0")}`) : `${m / 60} h`; };
   function chipsOf(p, sp) {
     const out = [];
     out.push(p.near_me || !p.place ? "📍 Near you" : `📍 ${p.place}`);
@@ -1217,17 +1217,20 @@ ol.ask-plan small { color: var(--muted); font-size: .78rem; flex-basis: 100%; }`
     }
     let loop = st.loop;
     if (end && kmTo(end.ll, start.ll) < 3) { loop = true; end = null; }
-    let km = p.km || (p.hours ? Math.round(p.hours * ({ dirt: 40, mix: 50, paved: 60 }[style] || 50)) : 0), guess = false;
-    if (!end && !vias.length && km) loop = true;
-    if (loop && !end && !vias.length && !km) { km = 150; guess = true; }
+    // A riding time is kept as a time: the loop is sized by the router's time, not by a guessed speed (alex 2026-11-30:
+    // a 4 h loop came out at 12 h).
+    const h = !p.km && p.hours ? p.hours : 0;
+    let km = p.km || 0, guess = false;
+    if (!end && !vias.length && (km || h)) loop = true;
+    if (loop && !end && !vias.length && !km && !h) { km = 150; guess = true; }
     const pts = [start, ...vias, ...(end ? [end] : [])];
     const SL = { dirt: "Most dirt", mix: "Mix", paved: "Paved back roads" };
     const hd = dlg.querySelector(".ask-head .ask-said"), ch = dlg.querySelector(".ask-head .ask-chips");
     if (hd) hd.textContent = loop && pts.length === 1 ? `A loop from ${start.name}` : `A ride from ${start.name}${vias.map((v) => `, via ${v.name}`).join("")}${end ? ` to ${end.name}` : ""}${loop ? ", and back" : ""}`;
-    if (ch) ch.innerHTML = `<li>Plan a route</li><li>${esc(SL[style] || "Most dirt")}</li>${loop ? "<li>Loop</li>" : ""}${km && loop && pts.length === 1 ? `<li>About ${km} km</li>` : ""}`;
+    if (ch) ch.innerHTML = `<li>Plan a route</li><li>${esc(SL[style] || "Most dirt")}</li>${loop ? "<li>Loop</li>" : ""}${loop && pts.length === 1 ? h ? `<li>About ${esc(hrs(h))}</li>` : km ? `<li>About ${km} km</li>` : "" : ""}`;
     const rows = [`<li><b>Start</b> at ${esc(start.name)}</li>`, ...vias.map((v) => `<li><b>Through</b> ${esc(v.name)}</li>`)];
     if (end) rows.push(loop ? `<li><b>Out to</b> ${esc(end.name)}</li>` : `<li><b>Finish</b> at ${esc(end.name)}</li>`);
-    if (loop && pts.length === 1) rows.push(`<li><b>A loop</b> of about ${km} km${guess ? " (you didn't say how long: type it, like “250 km loop”)" : ""}. The app picks two points on the way to make it that long: gas stations${style === "dirt" ? ", campsites or BC rec sites" : ""}.</li>`);
+    if (loop && pts.length === 1) rows.push(`<li><b>A loop</b> of about ${h ? `${esc(hrs(h))} of riding (estimate)` : `${km} km`}${guess ? " (you didn't say how long: type it, like “250 km loop”)" : ""}. The app picks two points on the way to make it that long, checked with the route planner: gas stations${style === "dirt" ? ", campsites or BC rec sites" : ""}.</li>`);
     else if (loop) rows.push(`<li><b>Back</b> to ${esc(start.name)}</li>`);
     const one = pts.length === 1 && !loop;
     out.innerHTML = `<h3>Your ride</h3><ol class="ask-plan">${rows.join("")}</ol>
@@ -1236,7 +1239,8 @@ ol.ask-plan small { color: var(--muted); font-size: .78rem; flex-basis: 100%; }`
       <p class="ask-note">${esc(SL[style] || "Most dirt")}, for your bike, on OpenStreetMap roads (Valhalla). Its card shows the surfaces, closures and gas on the way. Roads and conditions change: check before you go and decide on the ground.</p>`;
     out.querySelector("[data-mplan]").addEventListener("click", () => {
       logUse("pick", "Ask moto plan"); close();
-      M.planAsk({ pts, style, loop, km: loop && pts.length === 1 ? km : 0 });
+      // km too, for a cached moto.js that only reads km (it ignores h; a new one sizes by h first).
+      M.planAsk({ pts, style, loop, km: loop && pts.length === 1 ? km || Math.round(h * 40) : 0, h: loop && pts.length === 1 ? h : 0 });
     });
     return true;
   }
