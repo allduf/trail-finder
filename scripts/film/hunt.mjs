@@ -377,6 +377,7 @@ const sheet = () => jsq(`(() => { const h = document.getElementById("hub"); retu
   // The weather (wind, so the scent cone) first: the cone waits for it.
   for (let i = 0; i < 30 && !/Wind/.test(await jsq(`(document.querySelector("#peekToday, .peek-today, #hnNow") || {}).innerText || ""`, "")); i++) await sleep(2000);
   await sleep(4000);
+  log("conditions: " + (await jsq(`((document.getElementById("hnWx") || {}).innerText || "").slice(0, 200)`, "")));
   log("today: " + (await jsq(`(document.querySelector("#peekToday, .peek-today, #hnNow") || {}).innerText`, "")));
   log("spot at start: " + JSON.stringify(await jsq(`window.tfHunt && window.tfHunt.trip && window.tfHunt.trip.spot ? window.tfHunt.trip.spot() : null`, null)));
   mark("map"); await hold(5, 900);

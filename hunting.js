@@ -1158,7 +1158,7 @@ body.sport-hunt .leaflet-container .leaflet-control-attribution:not(.open) { max
     75: "Heavy snow", 77: "Snow grains", 80: "Showers", 81: "Showers", 82: "Heavy showers", 85: "Snow showers", 86: "Heavy snow showers", 95: "Thunderstorm", 96: "Thunderstorm, hail", 99: "Thunderstorm, hail" };
   const compass = (deg) => DIRS[Math.round((((deg % 360) + 360) % 360) / 45) % 8];
   const arrow = (to, size = 34) => `<svg viewBox="0 0 24 24" width="${size}" height="${size}" style="transform:rotate(${to}deg)" aria-hidden="true"><path d="M12 2 18 14h-4v8h-4v-8H6z" fill="${ORANGE}" stroke="#7a2a00" stroke-width="1"/></svg>`;
-  let wx = null, wxKey = "", wxBusy = false, wxErr = "";
+  let wx = null, wxKey = "", wxBusy = false, wxErr = "", wxRetry = "";
   // Wind through the day (alex: "add it all"): 0 is now, 1 to 12 the hours ahead; the cone and arrow follow the slider.
   let windHour = 0;
   function windAt() {
@@ -1188,6 +1188,7 @@ body.sport-hunt .leaflet-container .leaflet-control-attribution:not(.open) { max
     if (hit && Date.now() - hit.at < 15 * 60000) { wx = hit.d; wxKey = key; renderWx(); drawWind(); loadCast(); return; }
     if (wxBusy) return;
     wxBusy = true; wxErr = "";
+    const tried = key;
     renderWx();
     try {
       const u = `https://api.open-meteo.com/v1/forecast?latitude=${spot.lat.toFixed(3)}&longitude=${spot.lon.toFixed(3)}`
@@ -1206,8 +1207,11 @@ body.sport-hunt .leaflet-container .leaflet-control-attribution:not(.open) { max
     } catch (e) { wxErr = e.message || "no connection"; }
     wxBusy = false;
     renderWx(); renderSky(); drawWind(); loadCast();
-    // the spot may have moved while this one loaded
-    if (spot && `${spot.lat.toFixed(2)},${spot.lon.toFixed(2)}` !== wxKey && !wxErr) loadWeather();
+    // The spot may have moved while this one loaded (a tap, or the spot going on you as the first fix came in): that
+    // spot's weather next, even when this one failed. A failed one is tried once more after 20 s.
+    const now = spot ? `${spot.lat.toFixed(2)},${spot.lon.toFixed(2)}` : "";
+    if (spot && now !== tried) loadWeather();
+    else if (wxErr && wxRetry !== tried) { wxRetry = tried; setTimeout(() => { if (spot && `${spot.lat.toFixed(2)},${spot.lon.toFixed(2)}` === tried && wxKey !== tried) loadWeather(); }, 20000); }
   }
   function renderWx() {
     const el = $("hnWx");
