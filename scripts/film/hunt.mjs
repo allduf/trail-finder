@@ -289,11 +289,14 @@ async function scrollBy(dy, k) {
   const y0 = await jsq(scroller, null); if (y0 == null) { log("no scroller"); return; }
   for (let i = 1; i <= k; i++) { await jsq(`(window.__sc.scrollTop = ${Math.round(y0 + dy * ease(i / k))}, 1)`); await sleep(150); await snap(); }
 }
+// The one map (alex's phone: the native map under the page) tipped up into 3D: each move keeps it tipped ("tilt").
+const cam3 = (c) => jsq(`Capacitor.Plugins.TrailMap.layer({ key: "under", data: ${JSON.stringify(JSON.stringify({ tilt: true, cam: c }))} }).then(() => true, (e) => String(e))`, "no answer");
+let camFn = cam;
 async function camSeq(name, n, at, settle = SET, from = 0, to = n) {
   mark(name);
-  await cam(at(from / (n - 1))); await sleep(5000);
+  await camFn(at(from / (n - 1))); await sleep(5000);
   const t0 = T();
-  for (let i = from; i < to; i++) { await cam(at(i / (n - 1))); await sleep(settle); await snap(); }
+  for (let i = from; i < to; i++) { await camFn(at(i / (n - 1))); await sleep(settle); await snap(); }
   log(`${name}: ${n} frames in ${Math.round((T() - t0) / 1000)} s`);
 }
 
@@ -361,14 +364,16 @@ const sheet = () => jsq(`(() => { const h = document.getElementById("hub"); retu
 
   // The 3D map (alex 2026-11-30: "use a 3d map"): native 3D, moved with the film camera; page taps as a person's.
   await jsq(`window.tfLeaflet.setView([${SPOT[0]}, ${SPOT[1]}], 13, { animate: false })`); await sleep(6000);
-  await click("#btn3d"); await sleep(2500);
-  if (await agree()) { await sleep(1500); if (!(await jsq(`window.tfNative && window.tfNative.isOpen()`, false))) await click("#btn3d"); }
-  await sleep(10000);
-  log("native open: " + (await jsq(`!!(window.tfNative && window.tfNative.isOpen())`, false)) + ", web 3D: " + (await jsq(`!!document.querySelector("#map.is3d")`, false)));
+  await sleep(15000);
+  camFn = cam3;
+  log("one map view: " + (await jsq(`window.tfNative && window.tfNative.view ? window.tfNative.view({ lat: ${SPOT[0] - 0.03}, lon: ${SPOT[1] - 0.01}, zoom: 11.8 }) : "no view"`, "no answer")));
+  await sleep(3000); if (await agree()) await sleep(1500);
+  await sleep(6000);
+  log("native open: " + (await jsq(`!!(window.tfNative && window.tfNative.isOpen())`, false)) + ", btn: " + (await jsq(`(document.getElementById("btn3d") || {}).innerText`, "")) + ", tabbar shown: " + (await jsq(`!!document.querySelector("#tabbar") && document.querySelector("#tabbar").getClientRects().length > 0`, false)));
   const B = Number(process.env.BRG || 20);
   const C0 = { lat: SPOT[0] - 0.03, lon: SPOT[1] - 0.01, zoom: 11.8, bearing: B }, C1 = { lat: SPOT[0] - 0.004, lon: SPOT[1] - 0.002, zoom: 14.0, bearing: B };
   const lerp = (a, b, u) => ({ lat: a.lat + (b.lat - a.lat) * u, lon: a.lon + (b.lon - a.lon) * u, zoom: a.zoom + (b.zoom - a.zoom) * u, bearing: a.bearing + (b.bearing - a.bearing) * u });
-  await cam(C0); await sleep(12000);
+  await cam3(C0); await sleep(12000);
   log("today: " + (await jsq(`(document.querySelector("#peekToday, .peek-today, #hnNow") || {}).innerText`, "")));
   log("spot at start: " + JSON.stringify(await jsq(`window.tfHunt && window.tfHunt.trip && window.tfHunt.trip.spot ? window.tfHunt.trip.spot() : null`, null)));
   mark("map"); await hold(5, 900);
