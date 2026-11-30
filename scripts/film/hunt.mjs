@@ -371,9 +371,12 @@ const sheet = () => jsq(`(() => { const h = document.getElementById("hub"); retu
   await sleep(6000);
   log("native open: " + (await jsq(`!!(window.tfNative && window.tfNative.isOpen())`, false)) + ", btn: " + (await jsq(`(document.getElementById("btn3d") || {}).innerText`, "")) + ", tabbar shown: " + (await jsq(`!!document.querySelector("#tabbar") && document.querySelector("#tabbar").getClientRects().length > 0`, false)));
   const B = Number(process.env.BRG || 20);
-  const C0 = { lat: SPOT[0] - 0.03, lon: SPOT[1] - 0.01, zoom: 11.8, bearing: B }, C1 = { lat: SPOT[0] - 0.004, lon: SPOT[1] - 0.002, zoom: 14.0, bearing: B };
+  const C0 = { lat: SPOT[0] - 0.03, lon: SPOT[1] - 0.01, zoom: 11.8, bearing: B }, C1 = { lat: (SPOT[0] + ME[0]) / 2 - 0.006, lon: (SPOT[1] + ME[1]) / 2, zoom: 13.6, bearing: B };
   const lerp = (a, b, u) => ({ lat: a.lat + (b.lat - a.lat) * u, lon: a.lon + (b.lon - a.lon) * u, zoom: a.zoom + (b.zoom - a.zoom) * u, bearing: a.bearing + (b.bearing - a.bearing) * u });
   await cam3(C0); await sleep(12000);
+  // The weather (wind, so the scent cone) first: the cone waits for it.
+  for (let i = 0; i < 30 && !/Wind/.test(await jsq(`(document.querySelector("#peekToday, .peek-today, #hnNow") || {}).innerText || ""`, "")); i++) await sleep(2000);
+  await sleep(4000);
   log("today: " + (await jsq(`(document.querySelector("#peekToday, .peek-today, #hnNow") || {}).innerText`, "")));
   log("spot at start: " + JSON.stringify(await jsq(`window.tfHunt && window.tfHunt.trip && window.tfHunt.trip.spot ? window.tfHunt.trip.spot() : null`, null)));
   mark("map"); await hold(5, 900);
