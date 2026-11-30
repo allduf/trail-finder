@@ -2016,7 +2016,8 @@
     });
   }
   {
-    hdTile = (z, x, y, abort, site, fine = null) => new Promise((ok, no) => {
+    // native: for the phone's own 3D map (below), which has its own terrain and movement: no waiting on the web 3D map's.
+    hdTile = (z, x, y, abort, site, fine = null, native = false) => new Promise((ok, no) => {
       startHdWorkers();   // (let go while the 3D map was put away, stopPhotoWorkers)
       const id = ++hdId;
       const w = hdWorkers[hdNext++ % hdWorkers.length];
@@ -2030,9 +2031,10 @@
       // already showing. On phones they also wait for the map to
       // stop moving: the ones scrolled past meanwhile are dropped without being drawn.
       const send = () => { if (hdWaiting.has(id)) w.postMessage({ id, z, x, y, base: location.href, site, fine }); };
-      if (!PHONE) return terrainReady(z, x, y).then(send);
+      if (native) { if (!PHONE) return send(); }
+      else if (!PHONE) return terrainReady(z, x, y).then(send);
       if (hdQueue.length > 64) hdQueue.splice(0, hdQueue.length, ...hdQueue.filter((j) => hdWaiting.has(j.id)));
-      hdQueue.push({ id, go: () => terrainReady(z, x, y).then(mapStill).then(() => hdWaiting.has(id) ? (send(), true) : false) });
+      hdQueue.push({ id, go: () => (native ? Promise.resolve() : terrainReady(z, x, y).then(mapStill)).then(() => hdWaiting.has(id) ? (send(), true) : false) });
       hdPump();
     });
     // Phones: start the newest waiting close-ups (the view now) while fewer than PHONE_HD_SLOTS are being drawn.
@@ -2065,7 +2067,7 @@
     drop(wide); drop(own);
     return createImageBitmap(cv);
   };
-  const winterOwnTile = async (z, x, y, signal) => {
+  const winterOwnTile = async (z, x, y, signal, native = false) => {
     if (z < 6) return null;
     const have = await loadWinterBlocks();
     if (!anyWinter(have, z, x, y)) return null;
@@ -2079,7 +2081,7 @@
       const k = z - uz, n = 1 << k;
       const [under, hd] = await Promise.all([
         fillTile(uz, x >> k, y >> k, covered(have, 14, x >> (z - 14), y >> (z - 14)), abort, fine || site).then((m) => m.data).catch((e) => { if (signal.aborted) throw e; return null; }),
-        hdTile(z, x, y, abort, site, fine).then((m) => m.data).catch((e) => { if (signal.aborted) throw e; return null; }),
+        hdTile(z, x, y, abort, site, fine, native).then((m) => m.data).catch((e) => { if (signal.aborted) throw e; return null; }),
       ]);
       if (!under) return hd;
       const cv = new OffscreenCanvas(256, 256), cx = cv.getContext("2d"), size = under.width / n;
@@ -2096,14 +2098,26 @@
   // close it only enlarged them. It asks this page for zooms 15-16 as a ground layer (native-ground.js, the same way as
   // the slope layers, so app builds already on phones get it with no new build), drawn by the same workers, at most
   // PHONE_HD_SLOTS at once. Under every other ground layer (z), kept a day on the phone (the photos don't change).
-  // Skiing on Winter only: native-map.js baseFor shows Winter there for Satellite and Winter.
-  const nativeWinter = () => document.body.classList.contains("sport-ski") && /^(sat|sathybrid|winter)$/.test((document.getElementById("basemap") || {}).value || "");
+  // Skiing on Winter only: the style native-map.js last sent it (Satellite tapped in Layers there shows Satellite).
+  let nativeHd = false, hdClosedHook = false;   // painted some for native 3D since the workers were last let go; told when it closes
+  const nativeWinter = () => document.body.classList.contains("sport-ski") && (window.tfNative && window.tfNative.base ? window.tfNative.base() === "winter"
+    : /^(sat|sathybrid|winter)$/.test((document.getElementById("basemap") || {}).value || ""));
   (window.tfGround = window.tfGround || {}).winterhd = {
-    paint: (z, x, y, signal) => (z >= 15 ? window.tfWinterTile(z, x, y, signal) : null),
+    paint: (z, x, y, signal) => {
+      if (z < 15) return null;
+      nativeHd = true;
+      if (!hdClosedHook && window.tfNative && window.tfNative.on) { hdClosedHook = true; window.tfNative.on("closed", () => window.dispatchEvent(new Event("tf:ground"))); }
+      return winterOwnTile(z, x, y, signal, true);
+    },
     on: nativeWinter, ver: () => "1" + SHARP_REV.replace(/\W/g, ""), min: 15, max: 16, opacity: 1, z: 100, keep: true,
     credit: "Winter close-ups: Copernicus Sentinel-2 (ESA), Mapterhorn heights, Esri photo detail",
   };
-  for (const ev of ["tf:sport", "tf:basemap"]) window.addEventListener(ev, () => window.dispatchEvent(new Event("tf:ground")));
+  for (const ev of ["tf:sport", "tf:basemap"]) window.addEventListener(ev, () => window.dispatchEvent(new CustomEvent("tf:ground", { detail: { fast: true } })));
+  // Its workers (and the photos they keep) let go once native 3D is off Skiing's Winter or closed: on app builds that
+  // never show the web 3D map, nothing else would.
+  window.addEventListener("tf:ground", () => setTimeout(() => {
+    if (nativeHd && !gl && !(window.tfNative && window.tfNative.isOpen && window.tfNative.isOpen() && nativeWinter())) { nativeHd = false; stopPhotoWorkers(); }
+  }, 5000));
 
   // ---------- phone memory ----------
   // MapLibre paints the photos and lines for each piece of ground in view into a 2048 px buffer (about 32 MB with

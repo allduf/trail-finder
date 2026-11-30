@@ -129,6 +129,8 @@
     has: (key) => !!nativeKeys && nativeKeys.has(String(key)),
     // pageKeys(): the page's own map keys show over the native map (it's under the page), so it needs none of its own.
     pageKeys: () => underAsk,
+    // base(): the style the native map was last sent ("winter", "sat", "vector"...).
+    base: () => nativeBase,
     // draws(key): whether to send this feature's data at all (see draws above); a feature's page side checks it before
     // work done only for the native screen.
     draws,
@@ -508,7 +510,10 @@
   // The new sport's style can come a moment after the sport (ADV topo loads its map first): sent again when it does,
   // or native 3D kept the sport before's style (sport switch test 2026-11-22: MTB's Map stayed in Adventure moto).
   let sportBase = false;   // a sport was picked and its style hasn't come yet
-  const sendBase = () => { if (under && open && !(canFlat() && !tipped && !oneMap())) TrailMap.layer({ key: "base", data: baseFor((document.getElementById("basemap") || {}).value || "osm") }).catch(() => {}); };
+  // nativeBase: the style the native map was last sent (tfNative.base(): map3d.js draws Winter close-ups only on Winter).
+  let nativeBase = "";
+  const setBase = (b) => { if (b === nativeBase) return; nativeBase = b; window.dispatchEvent(new CustomEvent("tf:ground", { detail: { fast: true } })); };
+  const sendBase = () => { if (under && open && !(canFlat() && !tipped && !oneMap())) { const b = baseFor((document.getElementById("basemap") || {}).value || "osm"); setBase(b); TrailMap.layer({ key: "base", data: b }).catch(() => {}); } };
   window.addEventListener("tf:basemap", () => { if (sportBase) { sportBase = false; setTimeout(sendBase, 0); } });
   window.addEventListener("tf:sport", () => {
     sportBase = true;
@@ -537,6 +542,7 @@
     // "winter should always be by default in skiing"), as on the web 3D map, whatever was picked on an earlier visit;
     // Map and Topo picked in Skiing stay those maps. The native map has no ADV topo: its closest is "vector".
     const base = baseFor(sel);
+    setBase(base);
     // The photo address with the app's own Esri key (map3d.js), and the page's language for place names (native 3D).
     const esri = window.tfEsriPhoto ? window.tfEsriPhoto() : null, lang = window.tfLang && window.tfLang.lang === "fr" ? "fr" : "en";
     const snap = snapshot();
@@ -734,7 +740,7 @@
       if (webOnly()) { toWeb = true; TrailMap.close().catch(() => { toWeb = false; }); return; }
       const base = (document.getElementById("basemap") || {}).value;
       if (under && canFlat() && !tipped && !oneMap()) return;   // the one map seen from above, off Winter: closes (below)
-      if (base && (picked || base !== base0)) TrailMap.layer({ key: "base", data: base }).catch(() => {});
+      if (base && (picked || base !== base0)) { setBase(base); TrailMap.layer({ key: "base", data: base }).catch(() => {}); }
     });
     layersWatch.observe(lmenu, { attributes: true, attributeFilter: ["hidden"] });
   }
