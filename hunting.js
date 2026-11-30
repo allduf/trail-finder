@@ -1202,7 +1202,7 @@ body.sport-hunt .leaflet-container .leaflet-control-attribution:not(.open) { max
         if (!r.ok) throw new Error(r.status === 429 ? "the free weather service is busy, try again in a minute" : `HTTP ${r.status}`);
         wx = await r.json();
       }
-      wxKey = key;
+      wxKey = key; wxRetry = "";
       wxCache.set(key, { at: Date.now(), d: wx });
     } catch (e) { wxErr = e.message || "no connection"; }
     wxBusy = false;
