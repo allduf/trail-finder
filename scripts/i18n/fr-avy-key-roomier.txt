@@ -1,0 +1,3 @@
+Avalanche danger, slopes 25°+ ||| Danger d'avalanche, pentes de 25° et plus
+Slope direction, 25°+ ||| Orientation des pentes de 25° et plus
+The avalanche colours on the 3D map come in faster as the app opens, and the colour key no longer runs its words together. ||| Les couleurs d'avalanche de la carte 3D s'affichent plus vite à l'ouverture de l'appli, et les mots de la légende ne se chevauchent plus.

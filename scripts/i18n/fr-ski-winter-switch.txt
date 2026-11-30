@@ -1,0 +1,2 @@
+# English ||| French (Quebec). One line each.
+Skiing: switching from another sport now shows the Winter map in 3D too. ||| Ski : en passant d'un autre sport, la carte Hiver s'affiche maintenant aussi en 3D.
