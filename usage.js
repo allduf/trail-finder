@@ -259,7 +259,26 @@
   const ALIVE = "tf:useAlive", CTX = "tf:useCtx";
   let afterOut = 0;
   try { if (sessionStorage.getItem("tf:signedOut")) afterOut = Date.now(); } catch {}
-  { const t = Number(lsGet(ALIVE) || 0); if (t && Date.now() - t < 60e3 && document.visibilityState === "visible") { const c = lsGet(CTX); add("crash", c ? `app · ${c}` : "app"); } }
+  // With an app build that has TrailMap.health() (AppHealth.swift / .java), the line also says whether only the page's own
+  // process ended (iOS or Android reloaded the page, the app kept running) or the whole app was closed, and whether the
+  // phone warned of low memory in the minute before, with the memory then (alex 2026-11-29: restarts in Skiing's 3D map
+  // with nothing to say why). An older build answers nothing: the line as before.
+  {
+    const t = Number(lsGet(ALIVE) || 0);
+    if (t && Date.now() - t < 60e3 && document.visibilityState === "visible") {
+      const c = lsGet(CTX), line = c ? `app · ${c}` : "app";
+      let tm = null;
+      try { const C = window.Capacitor; tm = C && C.isNativePlatform && C.isNativePlatform() && C.registerPlugin ? C.registerPlugin("TrailMap") : null; } catch {}
+      const ask = tm && typeof tm.health === "function" ? Promise.race([Promise.resolve(tm.health()), new Promise((ok) => setTimeout(() => ok(null), 1500))]).catch(() => null) : Promise.resolve(null);
+      ask.then((h) => {
+        if (!h || !(h.started > 0)) { add("crash", line); return; }
+        const parts = [h.started < t ? "page only" : "whole app"];
+        if (h.lastWarning > 0 && h.lastWarning > t - 60e3) parts.push(`low memory ${Math.max(0, Math.round((t - h.lastWarning) / 1000))} s before${h.freeAtWarning > 0 ? `, ${h.freeAtWarning} MB free` : ""}`);
+        else if (h.warnings > 0) parts.push(`${h.warnings} low memory`);
+        add("crash", `${line} · ${parts.join(" · ")}`);
+      });
+    }
+  }
   // The flat map within 15 s of leaving 3D says so, and the place is saved at once when 3D goes on or off: it was
   // saved every 5 s only, so a crash just after leaving 3D read "Not in 3D · 3D map" (alex 2026-11-16).
   const where = () => {

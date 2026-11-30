@@ -39,7 +39,8 @@ public class TrailMapPlugin: CAPPlugin, CAPBridgedPlugin {
         CAPPluginMethod(name: "offline", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "close", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "features", returnType: CAPPluginReturnPromise),
-        CAPPluginMethod(name: "network", returnType: CAPPluginReturnPromise)
+        CAPPluginMethod(name: "network", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "health", returnType: CAPPluginReturnPromise)
     ]
 
     private var screen: TrailMapScreen?
@@ -49,8 +50,14 @@ public class TrailMapPlugin: CAPPlugin, CAPBridgedPlugin {
         call.resolve(NetworkKind.now())
     }
 
+    // health(): whether this app process outlived the page, and iOS's memory warnings (AppHealth.swift), for usage.js's crash line.
+    @objc func health(_ call: CAPPluginCall) {
+        call.resolve(AppHealth.now())
+    }
+
     override public func load() {
         NetworkKind.start()   // the first answer is ready by the time the page asks
+        AppHealth.start()
     }
 
     @objc func open(_ call: CAPPluginCall) {
