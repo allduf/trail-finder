@@ -60,6 +60,24 @@ export function middle(file) {
   return { mean: Math.round(mean), sd: Math.round(sd), dark: Math.round((dark / n) * 100), black: dark / n >= 0.6 };
 }
 
+// ---------- memory ----------
+// The app's memory now, in MB (2026-11-30: a real Samsung kept a little more after each sport, most after Adventure
+// moto; this shows whether the iPhone does too). iPhone simulator: the app's footprint (what iOS counts toward closing
+// an app, graphics included); Android: total PSS. null when it can't be read.
+export function memNow(ios, tryp) {
+  try {
+    if (ios) {
+      const pid = tryp(`xcrun simctl spawn booted launchctl list | grep UIKitApplication:com.allduf.trailfinder`).trim().split(/\s+/)[0];
+      if (!/^\d+$/.test(pid || "")) return null;
+      const out = tryp(`footprint -p ${pid} 2>/dev/null || footprint ${pid}`);
+      const m = out.match(/(?:phys_footprint|Footprint):\s*([\d.]+)\s*([KMG])B/i);
+      return m ? Math.round(Number(m[1]) * { K: 1 / 1024, M: 1, G: 1024 }[m[2].toUpperCase()]) : null;
+    }
+    const m = tryp("adb shell dumpsys meminfo com.allduf.trailfinder").match(/TOTAL PSS:\s*(\d+)|TOTAL\s+(\d+)/);
+    return m ? Math.round(Number(m[1] || m[2]) / 1024) : null;
+  } catch { return null; }
+}
+
 // ---------- the walk ----------
 export async function lowPowerWalk(h) {
   const { PLATFORM, SPORTS, NAMES, OUT, js, jsq, phone, pageUp, click, tap, agree, closeAll, closeNative, sleep, tryp, setSport } = h;
@@ -115,7 +133,7 @@ export async function lowPowerWalk(h) {
         let firstTry = null;
         for (let attempt = 0; attempt < 2; attempt++) {
         const problems = [], notes = [];
-        let a = {}, b = {}, sawNative = false;
+        let a = {}, b = {}, sawNative = false, memOpen = null, memClosed = null;
         if (firstTry) notes.push(`passed on a second try (first: ${firstTry.join(" · ")})`);
         try {
           if (await jsq(`window.tfNative && window.tfNative.isOpen && window.tfNative.isOpen()`, false)) { await closeNative(); await sleep(2000); }
@@ -161,6 +179,7 @@ export async function lowPowerWalk(h) {
             const t = Date.now() - t0;
             if (t >= 30000 || (t >= 15000 && (!run.noDraw || !(await jsq(STATE, {})).native))) break;
           }
+          if (!run.noDraw) memOpen = memNow(ios, tryp);
           b = shot(`${run.id}-${sp}-2-after`);
           const sb = await jsq(STATE, {});
           const crash = phone.crashed();
@@ -182,8 +201,9 @@ export async function lowPowerWalk(h) {
         if (await jsq(`!!document.querySelector("#map.is3d")`, false)) await click("#btn3d");
         await sleep(2000);
         await closeAll("after 3d");
+        if (!run.noDraw) { await sleep(3000); memClosed = memNow(ios, tryp); }
         if (problems.length && !attempt) { firstTry = problems; console.log(`  (${run.name} › ${NAMES[sp] || sp}: ${problems.join(" · ")}; trying once more)`); continue; }
-        record(run, sp, problems, { open: a, after: b, notes });
+        record(run, sp, problems, { open: a, after: b, notes, memOpen, memClosed });
         break;
         }
       }
@@ -197,7 +217,7 @@ export async function lowPowerWalk(h) {
 
   const bad = results.filter((r) => !r.ok);
   const md = `## Low power 3D, ${ios ? "iPhone" : "Android"}: ${bad.length ? `${bad.length} problem(s)` : "all good"} in ${results.length} checks\n\n`
-    + results.map((r) => `- ${r.ok ? "✓" : "✗"} ${r.run} › ${r.sport}${r.ok ? "" : ": " + r.problems.join(" · ")}${r.notes && r.notes.length ? ` (note: ${r.notes.join(" · ")})` : ""}`).join("\n")
+    + results.map((r) => `- ${r.ok ? "✓" : "✗"} ${r.run} › ${r.sport}${r.ok ? "" : ": " + r.problems.join(" · ")}${r.notes && r.notes.length ? ` (note: ${r.notes.join(" · ")})` : ""}${r.memOpen != null || r.memClosed != null ? ` · memory ${r.memOpen ?? "-"} MB open, ${r.memClosed ?? "-"} MB once closed` : ""}`).join("\n")
     + `\n\n${ios ? "The iPhone simulator has no Low Power Mode: the app took its own Low Power Mode path (30 frames a second, the note's wording) through a simulator-only switch; iOS's own slowdown of the phone is not simulated." : "Android's real Battery Saver was on for both runs."} "Map draws nothing" is the test build's stand-in (black over the map, no frame counted).\n`;
   try { writeFileSync(join(OUT, "low-power.json"), JSON.stringify({ platform: PLATFORM, results }, null, 1)); writeFileSync(join(OUT, "summary-lowpower.md"), md); } catch {}
   if (process.env.GITHUB_STEP_SUMMARY) appendFileSync(process.env.GITHUB_STEP_SUMMARY, md);
