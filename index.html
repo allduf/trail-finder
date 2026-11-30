@@ -2386,8 +2386,8 @@ body.sport-alt #rideMapBtn { display: none !important; }
     window.dispatchEvent(new CustomEvent("tf:basemap", { detail: use }));   // map3d.js: the 3D map takes the same style
     satSync(use);
     syncTiles(use);
-    // Skiing's pick isn't kept: it always opens on Winter (savedBase below).
-    if (remember && !skiing()) store.set(moto() ? "basemapMoto" : "basemap4", key);
+    // Skiing's pick isn't kept: it always opens on Winter; Hunting's and Fishing's neither: Satellite (savedBase below).
+    if (remember && !skiing() && !satSport()) store.set(moto() ? "basemapMoto" : "basemap4", key);
     const note = $("mapNote");
     note.hidden = use === key;
     if (use !== key) note.textContent = key === "osm" && FROM_FILE
@@ -2411,7 +2411,11 @@ body.sport-alt #rideMapBtn { display: none !important; }
   // moto gets ADV topo. The phone test checks Skiing's Winter (scripts/phone-test.mjs, "App builds").
   // Hiking, Fishing and Hunting open on Satellite with names (summer photos, as 3D's Summer) until another style is
   // picked (alex 2026-11-22: "it should be by default a satelite map like skiing ... in summer", "but not mtb, leave mtb
-  // like it is now"): MTB opens on Map. A style picked before stays (basemap4, shared by these four sports).
+  // like it is now"): MTB opens on Map. A style picked before stays (basemap4, shared by MTB and Hiking).
+  // Hunting and Fishing always open on Satellite (alex 2026-11-30: "hunting should open on satellite layer", "same
+  // thing for fishing"), with or without names as the Names switch has it, whatever was picked in another sport. As in
+  // Skiing, a style picked there lasts until another sport is picked or the app is closed.
+  const satSport = () => { const b = document.body.classList; return b.contains("sport-hunt") || b.contains("sport-fish"); };
   const firstBase = () => {
     const b = document.body.classList;
     const mtb = b.contains("sport-mtb") || (!b.contains("sport-alt") && !b.contains("sport-ski") && store.get("sport", window.tfFirstSport || "mtb") === "mtb");
@@ -2422,17 +2426,20 @@ body.sport-alt #rideMapBtn { display: none !important; }
   const ownOnly = (k) => (k === "winter" && !skiing()) || (k === "advtopo" && !moto());
   const savedBase = () => {
     if (skiing()) return "winter";
+    if (satSport()) return satPick();
     if (moto()) { const k = store.get("basemapMoto", "advtopo"); return PICKS.includes(k) && !ownOnly(k) ? k : "advtopo"; }
     const k = store.get("basemap4", firstBase());
     return PICKS.includes(k) && !ownOnly(k) ? k : firstBase();
   };
-  { const saved = store.get("basemap4", firstBase()); setBasemap(PICKS.includes(saved) && saved !== "winter" && saved !== "advtopo" ? saved : firstBase(), !PICKS.includes(saved)); }
+  { const saved = store.get("basemap4", firstBase()), sp = store.get("sport", window.tfFirstSport || "mtb");
+    const sat = (sp === "hunt" || sp === "fish") && !document.body.classList.contains("sport-ski");
+    setBasemap(sat ? satPick() : PICKS.includes(saved) && saved !== "winter" && saved !== "advtopo" ? saved : firstBase(), !sat && !PICKS.includes(saved)); }
   let baseSport = null;
   window.addEventListener("tf:sport", (e) => {
     const again = e.detail === baseSport;
     baseSport = e.detail;
     if (!navigator.onLine && $("basemap").value === "vector") return;   // no signal: the saved offline map stays (offline.js)
-    if (again && skiing()) return;   // Skiing sent again (a link, a settings sync): the style picked there stays
+    if (again && (skiing() || satSport())) return;   // the same sport sent again (a link, a settings sync): the style picked there stays
     const want = savedBase();
     if ($("basemap").value !== want) setBasemap(want, false);
   });
