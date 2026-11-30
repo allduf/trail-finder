@@ -21,7 +21,7 @@
 // but what climbs here climbs there.
 //
 // Run: node scripts/soak-test.mjs   (needs the playwright package and its Chromium)
-// Optional: MINUTES (30), WARM (5), SLOW_S (10), MAX_MB (3000), HEAP_MB (512), GROW_MB (250), HEAP_GROW_MB (60), GROW_PCT (25),
+// Optional: MINUTES (30), WARM (5), TARGET_S (2), SLOW_S (10, 3D waits on this computer), MAX_MB (3000), HEAP_MB (512), GROW_MB (250), HEAP_GROW_MB (60), GROW_PCT (25),
 //           OUT (soak-test-out), CHROMIUM (a Chromium to use).
 
 import { createServer } from "node:http";
@@ -275,9 +275,11 @@ if (after.length >= 6) {
   }
 } else if (!crashed && !problem) problem = `too few rounds after warm-up (${after.length}) to tell`;
 // Speed: the app's own timings (first open) and, every round, how long a sport switch and a new place take to show
-// their 3D ground. alex 2026-11-13: every load under 10 s, the slow one in ten too, so it fails when any wait's
-// "slow" (1 in 10) is over SLOW_S (10) seconds (first 3D opens excepted, see below).
-const SLOW_S = num("SLOW_S", 10);
+// their 3D ground. alex 2026-11-30: nothing takes more than 2 s (was 10 s since 2026-11-13), the slow one in ten too,
+// so it fails when any wait's "slow" (1 in 10) is over TARGET_S (2) seconds. The 3D waits are the exception on this
+// computer: it draws 3D with no graphics chip (see below), so they are shown against the 2 s target but fail only over
+// SLOW_S (10) seconds here; a phone's real 3D times are the usage page's Speed rows, held to the same 2 s target.
+const TARGET_S = num("TARGET_S", 2), SLOW_S = num("SLOW_S", 10);
 const app = await Promise.resolve(appSpeed);
 const q = (a, p) => { const b = a.filter((x) => x != null).sort((x, y) => x - y); return b.length ? b[Math.min(b.length - 1, Math.floor(p * b.length))] : null; };
 // The first 3D open of each sport is reported but not held to the limit: this computer draws 3D with no graphics chip,
@@ -287,14 +289,17 @@ const firsts = new Set(), first = [], again = [];
 for (const x of samples) (firsts.has(x.sport) ? again : first).push(x), firsts.add(x.sport);
 const speedRows = [
   ...[["page", "App ready"], ["map", "Map pictures"], ["list", "New trails list"], ["3dshape", "3D mountains shown (first open)", true], ["3d", "3D sharp photos all in (first open)", true]].map(([k, l, free]) => {
-    const v = app.filter((x) => x[0] === k).map((x) => x[1]); return [l, q(v, 0.5), q(v, 0.9), v.length, free];
+    const v = app.filter((x) => x[0] === k).map((x) => x[1]); return [l, q(v, 0.5), q(v, 0.9), v.length, free, !free];
   }),
   ["Sport switch to 3D ground (again)", q(again.map((s) => s.sw), 0.5), q(again.map((s) => s.sw), 0.9), again.filter((s) => s.sw != null).length],
   ["First 3D open of each sport (not held to the limit here)", q(first.map((s) => s.sw), 0.5), q(first.map((s) => s.sw), 0.9), first.filter((s) => s.sw != null).length, true],
   ["New place: 3D ground in", q(samples.map((s) => s.ground), 0.5), q(samples.map((s) => s.ground), 0.9), samples.filter((s) => s.ground != null).length],
 ];
-const tooSlow = speedRows.filter(([, , slow, , free]) => !free && slow != null && slow > SLOW_S * 1000);
-if (!problem && tooSlow.length) problem = tooSlow.map(([l, , slow]) => `${l}: 1 in 10 takes ${(slow / 1000).toFixed(1)} s`).join("; ") + ` (limit ${SLOW_S} s)`;
+// [label, usual, slow, times, free (not held), flat (held to the 2 s target; the rest are 3D, held to SLOW_S here)]
+const limitOf = (flat) => (flat ? TARGET_S : SLOW_S);
+const tooSlow = speedRows.filter(([, , slow, , free, flat]) => !free && slow != null && slow > limitOf(flat) * 1000);
+if (!problem && tooSlow.length) problem = tooSlow.map(([l, , slow, , , flat]) => `${l}: 1 in 10 takes ${(slow / 1000).toFixed(1)} s (limit ${limitOf(flat)} s)`).join("; ");
+const overTarget = (ms) => (ms != null && ms > TARGET_S * 1000 ? " ⚠" : "");
 const secs = (ms) => (ms == null ? "–" : `${(ms / 1000).toFixed(1)} s`);
 const fail = crashed || problem;
 
@@ -303,7 +308,8 @@ await writeFile(join(OUT, "memory.csv"), "minute,round,sport,place,js_heap_mb,to
 const md = [`## Soak test (${MINUTES} min, iPhone ${PHONE.viewport.width}×${PHONE.viewport.height}, JS heap cap ${HEAP_MB} MB)`, "",
   fail ? `**✗ ${fail}**` : `**✓ Memory levels off**: ${samples.length} rounds of 3D in ${SPORTS.map((s) => NAMES[s]).join(", ")}, with trips to the background.`, "",
   ...climb.map((l) => `- ${l}`), "",
-  "| Wait | Usual | Slow (1 in 10) | Times |", "|---|---|---|---|", ...speedRows.map(([l, a, b, n]) => `| ${l} | ${secs(a)} | ${secs(b)} | ${n} |`), "",
+  `Target: every wait under ${TARGET_S} s, the slow one in ten too (⚠ = over it).`, "",
+  "| Wait | Usual | Slow (1 in 10) | Times |", "|---|---|---|---|", ...speedRows.map(([l, a, b, n]) => `| ${l} | ${secs(a)}${overTarget(a)} | ${secs(b)}${overTarget(b)} | ${n} |`), "",
   "| Minute | Sport | Place | JS heap MB | Total MB | Switch | New place | Last downloads in | |", "|---|---|---|---|---|---|---|---|---|",
   ...samples.map((s) => `| ${s.min.toFixed(1)} | ${NAMES[s.sport]} | ${s.place} | ${s.heap} | ${s.total ?? "?"} | ${secs(s.sw)} | ${secs(s.ground)} | ${s.net} | ${s.note} |`), "",
   "Every round in the **soak-test** download (memory.csv) with the last screen."].join("\n");
