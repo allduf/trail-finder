@@ -47,6 +47,10 @@ import org.junit.runner.RunWith;
 //     statistics), and how often the map said it moved;
 //   - "isn't responding": whether Android said the app stopped answering; memory; a screenshot.
 // Then once more in Skiing with Battery Saver on: native 3D draws, or the flat map shows with the Battery Saver note.
+// Memory, to tell a leak from a cache that fills up (polish plan, 2026-11-30): a sport may be listed more than once
+// (the workflow's sports, e.g. two rounds then Skiing again), each listing is its own round, and memory is read twice
+// per sport: with native 3D open (with the map style and the Layers switches that were on) and again once the app's
+// screen has closed. A leak keeps climbing from round to round; a cache levels off.
 // Each result is one "TFREAL {json}" log line (the workflow reads them from Test Lab's log). The test fails on a black
 // map, native 3D that didn't open or drew nothing (outside Battery Saver), or "isn't responding"; never on slowness alone.
 @RunWith(AndroidJUnit4.class)
@@ -59,6 +63,7 @@ public class RealPhoneTest {
     private final UiAutomation ua = inst.getUiAutomation();
     private final UiDevice dev = UiDevice.getInstance(inst);
     private final List<String> problems = new ArrayList<>();
+    private final java.util.Map<String, Integer> rounds = new java.util.HashMap<>();
 
     @Test
     public void native3dInEverySport() throws Exception {
@@ -73,6 +78,9 @@ public class RealPhoneTest {
         JSONObject phone = new JSONObject()
             .put("kind", "phone").put("maker", Build.MANUFACTURER).put("model", Build.MODEL).put("android", Build.VERSION.RELEASE)
             .put("sdk", Build.VERSION.SDK_INT).put("gpu", gpu());
+        JSONObject start = new JSONObject();
+        mem(start);
+        phone.put("memStartMB", start.opt("memMB"));
         Log.i(TAG, phone.toString());
         for (String sport : list.split("[,:]")) if (!sport.trim().isEmpty()) run(sport.trim(), false);
         if (!"false".equals(args.getString("lowpower", "true"))) {
@@ -96,8 +104,9 @@ public class RealPhoneTest {
     }
 
     private void run(String sport, boolean lowPower) throws Exception {
-        String name = sport + (lowPower ? "-battery-saver" : "");
-        JSONObject r = new JSONObject().put("kind", "sport").put("sport", sport).put("batterySaver", lowPower);
+        int round = rounds.merge(sport + lowPower, 1, Integer::sum);
+        String name = sport + (lowPower ? "-battery-saver" : "") + (round > 1 ? "-" + round : "");
+        JSONObject r = new JSONObject().put("kind", "sport").put("sport", sport).put("batterySaver", lowPower).put("round", round);
         String since = sh("date +%s").trim();   // seconds: logcat -T takes them (no spaces: these commands run without a shell)
         Activity a = null;
         try {
@@ -157,12 +166,23 @@ public class RealPhoneTest {
                 r.put("moves", js(a, "window.__tf.moves"));
             }
             mem(r);
+            // What was on: the map style and the Layers switches (the menu's pressed buttons, by their names).
+            r.put("style", js(a, "(document.getElementById('basemap')||{}).value||null"));
+            r.put("layers", js(a, "(function(){var n=[];document.querySelectorAll('#layersMenu button[aria-pressed=true]').forEach(function(b){"
+                + "var e=b.querySelector('.lm-nm');var t=e&&e.firstChild?e.firstChild.textContent:(b.id||'');t=String(t).trim();if(t)n.push(t.slice(0,40))});return n})()"));
             sh("screencap -p " + SHOTS + "/" + name + ".png");
         } catch (Throwable e) {
             r.put("error", String.valueOf(e.getMessage()));
             sh("screencap -p " + SHOTS + "/" + name + "-error.png");
         } finally {
             close(a);
+        }
+        // Once the screen has closed: what the native map gave back (a leak stays here, a cache may too, but levels off).
+        if (a != null) {
+            Thread.sleep(3000);
+            JSONObject after = new JSONObject();
+            mem(after);
+            r.put("memAfterMB", after.opt("memMB")).put("gfxAfterMB", after.opt("gfxMB")).put("glAfterMB", after.opt("glMB"));
         }
         boolean anr = anrSince(since);
         r.put("notResponding", anr);
@@ -325,6 +345,10 @@ public class RealPhoneTest {
         r.put("memMB", m == null ? -1 : Math.round(Integer.parseInt(m) / 1024f));
         String g = firstMatch(d, "Graphics:\\s*(\\d+)");
         if (g != null) r.put("gfxMB", Math.round(Integer.parseInt(g) / 1024f));
+        // The graphics chip's own share (the GL and EGL rows of the table: textures and buffers the driver holds).
+        int gl = 0;
+        for (String row : new String[] { "GL mtrack", "EGL mtrack" }) { String v = firstMatch(d, "(?m)^\\s*" + row + "\\s+(\\d+)"); if (v != null) gl += Integer.parseInt(v); }
+        if (gl > 0) r.put("glMB", Math.round(gl / 1024f));
     }
 
     // The graphics chip: SurfaceFlinger's GLES line, or the chip's name (Pixels' SurfaceFlinger has no GLES line).
