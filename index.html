@@ -2404,7 +2404,26 @@ body.sport-alt #rideMapBtn { display: none !important; }
     $("satNamesBtn").classList.toggle("on", k === "sathybrid");
     document.querySelectorAll("#lmTiles [data-base]").forEach((b) => b.setAttribute("aria-checked", String(b.dataset.base === cur)));
   }
-  $("lmTiles").addEventListener("click", (e) => { const b = e.target.closest("[data-base]"); if (b) setBasemap(b.dataset.base === "sat" ? satPick() : b.dataset.base, true); });
+  // A style picked in Layers closes Layers, so the map shows it right away (alex 2026-11-30: "When I click on a map layer
+  // I want to close the tab and make the selected layer appears", in every sport). It closes once the flat map has the
+  // style, so native 3D (native-map.js watchLayers, on close) gets the new one; the switches below stay open for several.
+  $("lmTiles").addEventListener("click", (e) => {
+    const b = e.target.closest("[data-base]");
+    if (!b) return;
+    // Only this tap's own style, and only if Layers stayed open since: a slow style (ADV topo's first load) doesn't
+    // close a Layers opened again meanwhile, nor one whose style another pick replaced.
+    const menu = $("layersMenu"), done = setBasemap(b.dataset.base === "sat" ? satPick() : b.dataset.base, true), req = basemapReq;
+    let shut = false;
+    const mo = new MutationObserver(() => { if (menu.hidden) shut = true; });
+    mo.observe(menu, { attributes: true, attributeFilter: ["hidden"] });
+    Promise.resolve(done).catch(() => {}).then(() => {
+      mo.disconnect();
+      if (shut || menu.hidden || req !== basemapReq) return;
+      const back = menu.contains(document.activeElement);
+      $("lmClose").click();
+      if (back) $("layersBtn").focus({ preventScroll: true });   // keyboard: on Layers again, not on a hidden tile
+    });
+  });
   // Skiing always opens on Winter (alex 2026-11-21: "winter should always be by default in skiing"), whatever style was
   // picked there before: a summer Satellite kept from an earlier visit made leaving 3D look like an old version of the
   // app. A style picked in Skiing lasts until another sport is picked or the app is closed. The other sports share
