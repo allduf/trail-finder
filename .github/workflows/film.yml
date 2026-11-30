@@ -33,7 +33,7 @@ jobs:
       max-parallel: 2
       matrix:
         include:
-          - { part: fly, env: "PART=fly FLY=50.194,-120.633 FZ=13.2" }
+          - { part: ui, env: "PART=ui" }
     runs-on: macos-15
     timeout-minutes: 120
     steps:
