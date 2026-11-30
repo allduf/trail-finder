@@ -1,0 +1,7 @@
+{
+ "v": 1,
+ "about": "Ground-truth Loam index points from riders we know, entered by hand. reading: the Loam index the app showed there (before the zone tuning); felt: how the dirt was (dry, tacky, prime-dry, prime, prime-wet, muddy). scripts/build-loam-tune.mjs keeps each point's zone inside the felt band.",
+ "points": [
+  { "date": "2026-11-29", "lat": 49.75, "lon": -123.08, "reading": 62, "felt": "prime-wet", "note": "Diamond Head area, Squamish: ridden, prime loam on the wet side" }
+ ]
+}

@@ -8,9 +8,14 @@ on:
   schedule:
     - cron: "41 10 * * *"   # daily 10:41 UTC (3:41 am Pacific in summer time)
   workflow_dispatch:        # "Run workflow" button on the Actions tab
+  push:                     # a hand-entered ride report (data/loam-calibration.json) counts the same day
+    branches: [main]
+    paths:
+      - data/loam-calibration.json
   pull_request:
     paths:
       - scripts/build-loam-tune.mjs
+      - data/loam-calibration.json
       - .github/workflows/loam-tune.yml
 
 permissions:

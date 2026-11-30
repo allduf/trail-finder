@@ -27,6 +27,15 @@
   var AVBC = { Alpine: "Alpin", Treeline: "Limite forestière", "Below treeline": "Sous la limite forestière" };
   function avNone(s) { return s.split(", ").map(function (p) { var n = /^(alpine|treeline|below treeline): (.+)$/.exec(p); return n ? AVB[n[1]] + " : " + tw(n[2]) : p; }).join(", "); }
   var R = [
+    // Plan a route's loop from Ask (moto.js askedHtml): asked vs planned, by length or riding time
+    [/^You asked for a loop of about (.+?)(?: from (.+?))?: this one is (.+)\.$/, function (m, a, f, g) {
+      var fr = function (x) { return x.replace(/^about /, "environ ").replace(/ of riding/, " de route").replace(/\(estimate\)/, "(estimation)"); };
+      return "Vous avez demandé une boucle d'environ " + fr(a) + (f ? " à partir de " + f : "") + " : celle-ci fait " + fr(g) + "."; }],
+    [/^About (\d+(?: h(?: \d\d)?)?|\d+ min|\d+ km)$/, function (m, x) { return "Environ " + x; }],
+    [/^of about (.+?)( of riding \(estimate\))?\.( \(you didn't say how long: type it, like “250 km loop”\))? The app picks two points on the way to make it that long, checked with the route planner: (gas stations|gas stations, campsites or BC rec sites)\.$/, function (m, x, r, g, k) {
+      return "d'environ " + x + (r ? " de route (estimation)" : "") + "." + (g ? " (vous n'avez pas dit quelle longueur : tapez-la, comme « boucle de 250 km »)" : "") + " L'app choisit deux points en chemin pour lui donner cette longueur, vérifiés avec le planificateur d'itinéraire : " + (k === "gas stations" ? "des stations-service" : "des stations-service, des terrains de camping ou des sites récréatifs de la C.-B.") + "."; }],
+    [/^No gas stations( or campsites)? mapped in the right places for a loop of about (.+) from here: tap the map where you want to go\.$/, function (m, c, x) {
+      return "Aucune station-service" + (c ? " ni aucun terrain de camping" : "") + " cartographié aux bons endroits pour une boucle d'environ " + x + " à partir d'ici : touchez la carte là où vous voulez aller."; }],
     // Day ride (moto-day.js)
     // The Avalanche card's problems button (winter.js)
     [/^(\d+) problems?$/, function (m, n) { return n + (n === "1" ? " problème" : " problèmes"); }],
@@ -415,6 +424,14 @@
     [/^Freeze line: the height where the soil reaches 0°C, the middle of 3 weather models \((.+)\)\. An estimate: shade, sun and snow change it on the ground\.$/, function (m, l) { return "Limite de gel : la hauteur où le sol atteint 0 °C, la valeur du milieu de 3 modèles météo (" + l.replace(/(\d),(\d)/g, "$1 $2").replace(/over /g, "plus de ") + "). Une estimation : l'ombre, le soleil et la neige la changent sur le terrain."; }],
     [/^(All|\d+ of \d+) trails?: ground likely frozen now \(soil temperature estimate\)$/, function (m, n) { return (n === "All" ? "Tous les sentiers" : n.replace(" of ", " sentiers sur ")) + " : sol probablement gelé maintenant (estimation de la température du sol)"; }],
     // Second soil model on the trail card (index.html renderWeather), 2026-11-21
+    [/^Local ground holds (less|more) water than the weather model's soil \(SoilGrids soil map\), so the number is moved (\d+) (up|down)\. An estimate\.$/, function (m, lm, k, ud) {
+      return "Le sol local retient " + (lm === "less" ? "moins" : "plus") + " d'eau que le sol du modèle météo (carte des sols SoilGrids), alors le chiffre est " + (ud === "up" ? "relevé" : "abaissé") + " de " + k + ". Une estimation.";
+    }],
+    [/^Tuned by (\d+) rider reports? of how the dirt felt(?: around (.+?))?(?:: the soil model reads too (high|low) here, so the number is moved (\d+) (up|down)|: they match the soil model, so no change)\.$/, function (m, n, z, hl, k, ud) {
+      return "Ajusté par " + n + " rapport" + (n > 1 ? "s" : "") + " de cyclistes sur l'état de la terre" + (z ? " autour de " + z : "") +
+        (hl ? " : le modèle de sol indique trop " + (hl === "high" ? "haut" : "bas") + " ici, alors le chiffre est " + (ud === "up" ? "relevé" : "abaissé") + " de " + k : " : ils concordent avec le modèle de sol, donc aucun changement") + ".";
+    }],
+    [/^Moved (\d+) (up|down) from rider reports in this region\.$/, function (m, k, ud) { return (ud === "up" ? "Relevé" : "Abaissé") + " de " + k + " selon les rapports des cyclistes de cette région."; }],
     [/^Check: Environment Canada's GEM model reads (.+) here \((\d+), top 10 cm of soil, not tuned by rider reports\)\. An estimate\.$/, function (m, l, n) { return "Vérification : le modèle GEM d'Environnement Canada indique " + tt(l).toLowerCase() + " ici (" + n + ", 10 premiers cm du sol, non ajusté par les rapports des cyclistes). Une estimation."; }],
     // Snow checked against Environment Canada, and trails that may be icy (status.js), 2026-11-20
     [/^(All|\d+ of \d+) trails? likely under snow \(up to about (\d+) cm, (Environment Canada snow analysis|Open-Meteo snow depth), an estimate\)$/, function (m, n, c, f) { return (n === "All" ? "Tous les sentiers" : n.replace(" of ", " sentiers sur ")) + " probablement sous la neige (jusqu'à environ " + c + " cm, " + (f === "Open-Meteo snow depth" ? "épaisseur de neige Open-Meteo" : "analyse de neige d'Environnement Canada") + ", une estimation)"; }],
