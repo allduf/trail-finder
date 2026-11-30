@@ -805,6 +805,7 @@ body:not(.sport-moto) .mt-flybar { display: none !important; }
 
   // ---------- fuel range ----------
   let you = null;   // { lat, lon } from the map's location dot
+  { const y = window.tfYouNow ? window.tfYouNow() : null; if (y) you = { lat: y.lat, lon: y.lon }; }   // a dot found before Moto loaded
   window.addEventListener("tf:you", (e) => { you = { lat: e.detail.lat, lon: e.detail.lon }; if (isMoto()) { drawRange(); if (!spot || spot.how === "centre") renderNear(); } });
   function drawRange() {
     rangeLayer.clearLayers();
@@ -1182,6 +1183,9 @@ body:not(.sport-moto) .mt-flybar { display: none !important; }
   }
   // Words that read like a ride, not one place: "to", "via", "loop", a length, dirt or paved.
   const rideLike = (q) => /\s(?:to|via|through|then|and back)\s|\bloop\b|\bround trip\b|\d\s*(?:km|h\b|hours?)|\b(?:dirt|gravel|paved|pavement|twisties|mix|mixed)\b/i.test(" " + q + " ");
+  const repaintGL = () => requestAnimationFrame(() => map.eachLayer((l) => { const g = l.getMaplibreMap && l.getMaplibreMap(); if (g && g.triggerRepaint) { if (g.resize) g.resize(); g.triggerRepaint(); } }));   // resize first: a repaint alone left a stale band on Moto's own roads map
+  // A dialog closing over the map (Ask) leaves the same strip: drawn again then too.
+  document.addEventListener("close", (e) => { if (isMoto() && e.target && e.target.tagName === "DIALOG") { repaintGL(); setTimeout(repaintGL, 400); } }, true);
   function setPlanning(on) {
     planning = on;
     planBar.hidden = !on;
@@ -1189,6 +1193,9 @@ body:not(.sport-moto) .mt-flybar { display: none !important; }
     pane.querySelector('[data-act="plan"]').classList.toggle("on", on || !!route);
     if (on) { if (phone() && window.tfSnapTo) window.tfSnapTo("peek"); tip(); prefetchLive(); }
     renderRoute(); drawWaypoints();
+    // The plan bar sits over the map's own drawing (the vector base map and Moto's roads): once it hides, those are
+    // drawn again, or a pale strip stayed where it was (video filming 2026-11-30, iPhone and Chrome).
+    repaintGL(); setTimeout(repaintGL, 800);   // shown or hidden: the band showed with the plan bar up too
   }
   // The road events load in the background as soon as you plan (alex: "it can run in the background"), and every 10
   // minutes the open route is checked again: a new closure on it re-plans around it (not while you ride it: then it
@@ -1398,6 +1405,7 @@ body:not(.sport-moto) .mt-flybar { display: none !important; }
     routeErr = "";
     if (locs.length < 2) { route = null; drawRoute(); renderRoute(); return; }
     if (window.tfRiskOk && !(await window.tfRiskOk("route"))) { if (my === routeSeq) { route = null; drawRoute(); renderRoute(); } return; }
+    repaintGL(); setTimeout(repaintGL, 400);   // the terms card closed over the map: drawn again (see setPlanning)
     $("mtRoute").hidden = false;
     renderRoute(true);
     let excl = avoidMine.map((a) => [a[0], a[1]]), r, best = null, lastAdd = [], cx = null, win = null;
@@ -1830,8 +1838,10 @@ body:not(.sport-moto) .mt-flybar { display: none !important; }
   // A name from the towns at both ends (OpenStreetMap's Nominatim, one ask each).
   async function nameRoute(r, my) {
     if (r.name) return;
-    const town = (p) => getJ(`https://nominatim.openstreetmap.org/reverse?format=jsonv2&zoom=10&lat=${p[0]}&lon=${p[1]}`, 8000).then((j) => (j.address && (j.address.town || j.address.city || j.address.village || j.address.hamlet || j.address.county)) || "").catch(() => "");
-    const a = await town(r.pts[0]), b = planLoop ? "" : await town(r.pts[r.pts.length - 1]);
+    const town = (p) => getJ(`https://nominatim.openstreetmap.org/reverse?format=jsonv2&zoom=12&lat=${p[0]}&lon=${p[1]}`, 8000).then((j) => { const d = j.address || {}; return d.town || d.city || d.village || d.hamlet || (/^(Area|Electoral)\b|Regional District/.test(d.county || "") ? "" : d.county) || ""; }).catch(() => "");
+    // An asked loop is named after the place typed ("4 hour loop from Squamish"), not the regional area there.
+    const asked = askLoop && askLoop.name && !/^(Where you are|Your start)$/.test(askLoop.name) && kmBetween(askLoop.at, r.pts[0]) < 0.1 ? askLoop.name : "";
+    const a = asked || await town(r.pts[0]), b = planLoop ? "" : await town(r.pts[r.pts.length - 1]);
     if (my !== routeSeq || route !== r || r.name) return;
     r.name = a && b && a !== b ? `${a} to ${b}` : a ? `${planLoop ? "Loop from " : "Around "}${a}` : "My adventure route";
     renderRoute();
@@ -1961,6 +1971,8 @@ body:not(.sport-moto) .mt-flybar { display: none !important; }
         <p class="mt-note">${[1, 2, 3, 4, 5].filter((g) => st.byG[g] >= 0.1).map((g) => `${esc(GRADES[g][0])} ${fmtKm(st.byG[g])}`).join(" · ")}</p>` : `<p class="mt-note">Reading the surfaces…</p>`;
       const hard = st.hard.length ? st.hard.slice(0, 4).map((h) => `<div class="mt-warn ${h.f === "no" ? "" : "hard"}"><b>${esc(FIT[h.f][0])}:</b> ${fmtKm(h.km)} of ${esc(GRADES[h.g][0].toLowerCase())}${h.name ? ` on ${esc(h.name)}` : ""}. <button type="button" data-show="${h.a},${h.b}">Show</button></div>`).join("")
         : r.edges ? `<div class="mt-warn info">Every road on it is within your ${esc(b.name || TYPES[b.type].label)}'s grade, from the map's surface data.</div>` : "";
+      // Most dirt picked, little dirt found (Squamish to Whistler: the highway is the only road between them).
+      const fewDirt = planStyle === "dirt" && dirtPct != null && dirtPct < 15 && r.km > 15 ? `<div class="mt-warn info">Little dirt on this route: the route planner found few dirt roads for your bike between these points. Add a point on a dirt road to go that way.</div>` : "";
       let fuel = "";
       if (!fp) fuel = `<p class="mt-note">Gas stations are still loading.</p>`;
       else {
@@ -1972,7 +1984,7 @@ body:not(.sport-moto) .mt-flybar { display: none !important; }
       body = `<p><b>${esc(r.name || "Your route")}</b></p>
         <div class="mt-stats"><div><b>${fmtKm(r.km)}</b><span>distance</span></div><div><b>${fmtH(r.time + (tr ? tr.delay : 0))}</b><span>riding, estimate</span></div><div><b>${dirtPct == null ? "…" : dirtPct + "%"}</b><span>dirt</span></div><div><b>${r.edges ? fmtKm(st.longest) : "…"}</b><span>longest dirt</span></div></div>
         ${r.offline ? `<div class="mt-warn info">${svg(IC.cell, 14)} Planned with no signal, from the roads in your saved offline maps. Closures and road reports from today weren't checked: plan again when you have signal.</div>` : ""}
-        ${askedHtml(r)}${bar}${hard}${trafficHtml(r)}${closuresHtml(r)}${fuel}${highHtml(r)}${ferryHtml(r)}${roadsHtml(r)}${cellHtml(r)}
+        ${askedHtml(r)}${bar}${fewDirt}${hard}${trafficHtml(r)}${closuresHtml(r)}${fuel}${highHtml(r)}${ferryHtml(r)}${roadsHtml(r)}${cellHtml(r)}
         ${camps.length ? `<details class="mt-fold"><summary>${svg(IC.camp, 14)} Camping near the end (${camps.length})</summary><ul class="mt-list">${camps.map(([d, p]) => `<li style="--c:${PT.camp.c}"><b>${esc(p[2] || "Campsite")}</b><small>${p[3] ? esc(p[3]) + " · " : ""}${fmtKm(d)} from the end</small></li>`).join("")}</ul></details>` : ""}
         <details class="mt-fold"><summary>Turns (${r.parts.length})</summary><ol class="mt-note" style="margin:0;padding-left:18px">${r.parts.map((x) => `<li>${esc(x.text)}${x.km >= 0.1 ? ` <i>${fmtKm(x.km)}</i>` : ""}</li>`).join("")}</ol></details>
         <div class="mt-row"><button type="button" class="mt-pill go" data-r="ride">${svg(IC.ride, 16)}Ride it</button><button type="button" class="mt-pill" data-r="save">${svg(IC.save, 16)}Save</button><button type="button" class="mt-pill" data-r="gpx">${svg(IC.dl, 16)}GPX</button><button type="button" class="mt-pill" data-r="offline">${svg(IC.dl, 16)}Save offline</button><button type="button" class="mt-pill" data-r="fly">${svg(IC.fly, 16)}Fly it in 3D</button></div>`;
@@ -2816,46 +2828,111 @@ ${route.line.map((p) => `<trkpt lat="${p[0].toFixed(6)}" lon="${p[1].toFixed(6)}
     const inBox = (p) => Math.abs(p[0] - S[0]) < box && Math.abs(p[1] - S[1]) < box / Math.cos((S[0] * Math.PI) / 180);
     const brg = (p) => (Math.atan2((p[1] - S[1]) * Math.cos((S[0] * Math.PI) / 180), p[0] - S[0]) * 180 / Math.PI + 360) % 360;
     const ang = (x, y) => Math.abs(((x - y + 540) % 360) - 180);
-    let cs = [...listOf("fuel").filter(inBox).map((p) => ({ p, k: "gas" })), ...(planStyle === "dirt" ? campsAll().filter(inBox).map((p) => ({ p, k: "camp" })) : [])]
+    // Most dirt: campsites and BC rec sites only (they sit on forest roads; gas stations are in towns and pulled a 4 h
+    // dirt loop from Squamish through Vancouver, video filming 2026-11-30). Mix: both. Paved: gas stations. RV parks
+    // are in towns too.
+    const camps = planStyle === "paved" ? [] : campsAll().filter((p) => !/^rv\b/.test(String(p[3] || ""))).filter(inBox);
+    // Few campsites in reach (outside BC, or rec sites not loaded yet): gas stations too, so a loop can still be made.
+    let cs = [...(planStyle === "dirt" && camps.length >= 12 ? [] : listOf("fuel").filter(inBox).map((p) => ({ p, k: "gas" }))), ...camps.map((p) => ({ p, k: "camp" }))]
       .map((c) => { const ll = [c.p[0], c.p[1]]; return { ...c, ll, r: kmBetween(S, ll), b: brg(ll) }; })   // Leaflet takes [lat, lon] only
       .filter((c) => c.r > 3);
-    if (cs.length > 160) { const st = Math.ceil(cs.length / 160); cs = cs.filter((_, i) => i % st === 0); }
-    // Pairs of points that make a loop (not both the same way from the start), with the length of their straight lines.
+    if (cs.length > 150) { const st = Math.ceil(cs.length / 150); cs = cs.filter((_, i) => i % st === 0); }
+    // The router's own time (or length) from the start to each point, 25 at a time. A point whose nearest road is more
+    // than 400 m away, or that it finds no road to, is left out (many campsites are reached on foot: Garibaldi Lake,
+    // Elfin Lakes, Russet Lake). With no answer at all, the points stay, guessed from their distance. One call at a
+    // time (the public route server asks for about one a second), and only points within its 150 km limit: points
+    // further out (long loops) stay, guessed from their distance.
+    const mv = (x) => (H ? x.time / 3600 : x.distance);
+    const near = cs.filter((c) => c.r < 140), kept = cs.filter((c) => c.r >= 140);
+    for (let i = 0; i < near.length; i += 25) {
+      const part = near.slice(i, i + 25);
+      const r = await postJ(`${VALHALLA}/sources_to_targets`, { sources: [{ lat: S[0], lon: S[1] }], targets: part.map((c) => ({ lat: c.ll[0], lon: c.ll[1] })), costing: "motorcycle", costing_options: { motorcycle: costing() } }, 20000).catch(() => null);
+      const row = r && r.sources_to_targets && r.sources_to_targets[0];
+      kept.push(...part.filter((c, j) => {
+        const x = row && row[j]; if (!row) return true;
+        if (!x || x.time == null) return false;
+        if (Number.isFinite(x.end_lat) && Number.isFinite(x.end_lon) && kmBetween(c.ll, [x.end_lat, x.end_lon]) > 0.4) return false;
+        c.t = mv(x); return true;
+      }));
+    }
+    cs = kept;
+    // Pairs of points that make a loop (not both the same way from the start). Their loop, estimated: the router's way
+    // out to each, and between them at the pace of those two (time or length per km of straight line). A point with no
+    // answer gets the pace the router gave elsewhere.
+    let k = 1.3 / (H ? { dirt: 30, mix: 45, paved: 60 }[planStyle] || 45 : 1), corr = 1;
+    const est = (a, b) => {
+      const pa = a.t != null ? a.t / Math.max(1, a.r) : k, pb = b.t != null ? b.t / Math.max(1, b.r) : k;
+      return (a.t != null ? a.t : k * a.r) + (b.t != null ? b.t : k * b.r) + ((pa + pb) / 2) * kmBetween(a.ll, b.ll);
+    };
+    // Free and rec sites sit on forest roads more often than campgrounds with a fee (BC rec sites: "12 sites").
+    const wild = (c) => (/\bfree\b|\bbasic\b|\d+ sites?$/.test(String(c.p[3] || "")) ? 1 : 0);
     const pairs = [];
     for (let i = 0; i < cs.length; i++) for (let j = i + 1; j < cs.length; j++) {
       const a = cs[i], b = cs[j], g = ang(a.b, b.b);
-      if (g < 20 || g > 150) continue;
-      pairs.push({ a, b, per: a.r + b.r + kmBetween(a.ll, b.ll), mid: (a.b + ((((b.b - a.b) + 540) % 360) - 180) / 2 + 360) % 360 });
+      if (g < 25 || g > 150 || Math.min(a.r, b.r) < 0.35 * Math.max(a.r, b.r)) continue;   // not one point next to the start (an out and back)
+      pairs.push({ a, b, guess: (a.t == null) + (b.t == null), wild: planStyle === "dirt" ? wild(a) + wild(b) : 0, mid: (a.b + ((((b.b - a.b) + 540) % 360) - 180) / 2 + 360) % 360 });
     }
     if (!pairs.length) return null;
-    // What the router gives per km of straight line: a first guess (roads wind about 30% more), then what it answered.
-    const ks = [];
-    let k = 1.3 / (H ? { dirt: 30, mix: 45, paved: 60 }[planStyle] || 45 : 1);
-    const score = (p, th) => off(k * p.per) + (th == null ? 0 : ang(p.mid, th) / 240);
+    const score = (p, th) => off(corr * est(p.a, p.b)) + p.guess * 0.08 - p.wild * 0.12 + (th == null ? 0 : ang(p.mid, th) / 240);
     // First pairs facing different ways, so Another loop gives another loop.
     const seeds = [];
-    for (const p of pairs.slice().sort((x, y) => score(x) - score(y))) { if (seeds.length >= 6) break; if (!seeds.some((q) => ang(q.mid, p.mid) < 75)) seeds.push(p); }
-    let w = seeds[o.turn % seeds.length], best = null;
-    const th = w.mid, tried = [];
-    for (let n = 0; n < 5 && w; n++) {
+    for (const p of pairs.slice().sort((x, y) => score(x) - score(y))) { if (o.skip && o.skip.some((q) => kmBetween(q, p.a.ll) < 0.2 || kmBetween(q, p.b.ll) < 0.2)) continue; if (seeds.length >= 6) break; if (!seeds.some((q) => ang(q.mid, p.mid) < 60)) seeds.push(p); }
+    // How good a loop is: how far from the time or length asked, and for Most dirt, a share of dirt under a third counts
+    // against it (the surfaces from the router's own map, the same as the route's card).
+    const dirtOf = async (r) => {
+      if (planStyle !== "dirt") return null;
+      // In pieces of about 100 km (the route server matches shorter lines only), asked together.
+      const parts = [];
+      let from = 0, run = 0;
+      for (let i = 1; i < r.line.length; i++) { run += kmBetween(r.line[i - 1], r.line[i]); if (run >= 100 || i === r.line.length - 1) { parts.push(r.line.slice(from, i + 1)); from = i; run = 0; } }
+      const got = await Promise.all(parts.map((pts) => postJ(`${VALHALLA}/trace_attributes`, { encoded_polyline: encode6(pts), shape_match: "walk_or_snap", costing: "motorcycle",
+        filters: { attributes: ["edge.length", "edge.unpaved", "edge.use"], action: "include" } }, 30000).catch(() => null)));
+      let d = 0, t = 0;
+      for (const at of got) for (const e of (at && at.edges) || []) { t += e.length || 0; if (e.unpaved || e.use === "track") d += e.length || 0; }
+      return t ? d / t : null;
+    };
+    // Dirt unknown (the router couldn't read the surfaces): counted as little, so it never wins on that alone.
+    const fit = (x) => off(val(x.r)) + (planStyle === "dirt" ? Math.max(0, 0.33 - (x.dirt != null ? x.dirt : 0.1)) * 2 : 0);
+    if (!seeds.length) return null;
+    let w = seeds[o.turn % seeds.length], best = null, answered = false, busy = 0;
+    const tried = [], bad = new Set(cs.filter((c) => o.skip && o.skip.some((q) => kmBetween(q, c.ll) < 0.2))), fixes = [];
+    let th = w.mid;
+    for (let n = 0; n < 7 && w; n++) {
       tried.push(w);
       try {
-        const r = await routeOnce([S, w.a.ll, w.b.ll, S], [], null), v = val(r);
-        if (!best || off(v) < off(val(best.r))) best = { w, r };
-        if (off(v) < 0.17) break;   // within about 15%
-        ks.push(Math.log(v / w.per)); k = Math.exp(ks.reduce((x, y) => x + y, 0) / ks.length);
-      } catch (e) { if (!/HTTP 400/.test(String(e && e.message))) break; }   // no road to a point (400): the next pair; slow or down: stop
-      // The next pair: the closest to what's asked by what the router said, the same way, not one already tried.
+        const e = est(w.a, w.b), r = await routeOnce([S, w.a.ll, w.b.ll, S], o.excl || [], null);
+        answered = true;
+        // A point the route passes more than 1 km from (no road to it), or a loop that takes a ferry: not used again.
+        const far = [w.a, w.b].filter((c) => { let m = Infinity; for (let i = 0; i < r.line.length; i += 3) m = Math.min(m, kmBetween(c.ll, r.line[i])); return m > 1; });
+        far.forEach((c) => bad.add(c));
+        if (r.ferry) { bad.add(w.a); bad.add(w.b); }
+        if (!far.length && !r.ferry) {
+          const x = { w, r, dirt: await dirtOf(r) };
+          if (!best || fit(x) < fit(best)) best = x;
+          if (fit(x) < 0.17) break;   // within about 15%, and dirt enough
+          fixes.push(Math.log(val(r) / e)); corr = Math.exp(fixes.reduce((p, q) => p + q, 0) / fixes.length);   // the estimates, corrected by what the router said
+        }
+      } catch (err) {
+        const m = String(err && err.message);
+        if (/HTTP 429/.test(m) && busy++ < 2) { await new Promise((ok) => setTimeout(ok, 1500)); n--; tried.pop(); continue; }   // busy: the same pair again
+        if (!/HTTP 400/.test(m)) break;   // no road to a point (400): the next pair; slow or down: stop
+        answered = true;
+      }
+      // The next pair: the closest to what's asked, the same way, not one already tried. Three tries with no good
+      // loop that way: any way.
+      if (n === 2 && (!best || fit(best) > 0.3)) th = null;
       let nx = null, bs = Infinity;
       for (const p of pairs) {
-        if (tried.some((t) => kmBetween(t.a.ll, p.a.ll) + kmBetween(t.b.ll, p.b.ll) < 0.06 * t.per)) continue;
+        if (bad.has(p.a) || bad.has(p.b)) continue;
+        if (tried.some((t) => kmBetween(t.a.ll, p.a.ll) + kmBetween(t.b.ll, p.b.ll) < Math.max(3, 0.06 * (t.a.r + t.b.r + kmBetween(t.a.ll, t.b.ll))))) continue;
         const sc = score(p, th); if (sc < bs) { bs = sc; nx = p; }
       }
       w = nx;
     }
-    const pick = best ? best.w : seeds[o.turn % seeds.length];   // no answer from the router: buildRoute says why
-    return { pts: [pick.a, pick.b] };
+    if (!best) return answered ? null : { down: true };   // every loop tried missed a point or took a ferry, or no answer at all
+    return { pts: [best.w.a, best.w.b] };
   }
+
   async function planAsk(o) {
     toPanel();
     if (o.style && STYLES[o.style]) { planStyle = o.style; store.set("motoStyle", planStyle); }
@@ -2867,10 +2944,11 @@ ${route.line.map((p) => `<trkpt lat="${p[0].toFixed(6)}" lon="${p[1].toFixed(6)}
     const seq = ++askSeq;   // a newer ask or Clear while the loop is being picked wins
     if (planLoop && pts.length === 1 && (o.km || o.h)) {
       planPts = pts; drawWaypoints(); routeErr = ""; $("mtRoute").hidden = false; offProg = "Picking points on the way for your loop…"; renderRoute(true); showCard($("mtRoute"));
-      const v = await loopVias({ at: pts[0], km: o.km || 0, h: o.h || 0, turn: o.turn || 0 });
+      const v = await loopVias({ at: pts[0], km: o.km || 0, h: o.h || 0, turn: o.turn || 0, excl: o.excl, skip: o.skip });
       if (seq !== askSeq) return;
       offProg = "";
-      if (!v) { routeErr = `No gas stations${planStyle === "dirt" ? " or campsites" : ""} mapped in the right places for a loop of about ${o.h ? hLabel(o.h) : `${Math.round(o.km)} km`} from here: tap the map where you want to go.`; setPlanning(true); renderRoute(); return; }
+      if (v && v.down) { routeErr = "The route server didn't answer. Check your signal and try again."; setPlanning(true); renderRoute(); return; }
+      if (!v) { routeErr = `No ${planStyle === "dirt" ? "campsites or rec sites" : planStyle === "mix" ? "gas stations or campsites" : "gas stations"} reached by road in the right places for a loop of about ${o.h ? hLabel(o.h) : `${Math.round(o.km)} km`} from here: tap the map where you want to go.`; setPlanning(true); renderRoute(); return; }
       v.pts.forEach((x) => { const q = [+x.p[0].toFixed(5), +x.p[1].toFixed(5)]; wpNames.set(wpKey(q), realName(x.p[2]) || (x.k === "gas" ? "Gas station" : "Campsite")); pts.push(q); });
       askLoop = { at: pts[0], name: o.pts[0].name || "", km: o.km || 0, h: o.h || 0, turn: o.turn || 0, kinds: [...new Set(v.pts.map((x) => x.k))] };
     }
@@ -2882,6 +2960,13 @@ ${route.line.map((p) => `<trkpt lat="${p[0].toFixed(6)}" lon="${p[1].toFixed(6)}
     map.fitBounds(L.latLngBounds(pts).pad(0.15));
     showCard($("mtRoute"));
     await buildRoute();
+    // A picked loop that had to go around a closure (a fire perimeter, a closed forest road) can come out far longer
+    // than asked (video filming 2026-11-30: 21 h for 4 h). Once: pick again, around those closures, without those points.
+    const want = o.h || o.km, got = route && (o.h ? route.time / 3600 : route.km);
+    if (askLoop && seq === askSeq && !o.excl && route && route.avoided && route.avoided.length && want && got && Math.abs(Math.log(got / want)) > Math.log(1.4)) {
+      const excl = route.avoided.map((x) => x.p).filter(Boolean);
+      return planAsk({ ...o, excl, skip: planPts.slice(1) });
+    }
   }
   // On the route's card: what Ask did with the words, or the stops of a Day ride loop (moto-day.js).
   let dayStops = null;   // { at, title, list: [{ name, kind, ll, src, from }] }
@@ -2899,7 +2984,7 @@ ${route.line.map((p) => `<trkpt lat="${p[0].toFixed(6)}" lon="${p[1].toFixed(6)}
     const asked = askLoop.h ? `${hLabel(askLoop.h)} of riding` : `${Math.round(askLoop.km)} km`, got = askLoop.h ? `about ${fmtH(sec)} of riding (estimate), ${fmtKm(r.km)}` : fmtKm(r.km);
     const ratio = askLoop.h ? sec / 3600 / askLoop.h : r.km / Math.max(1, askLoop.km), far = ratio < 0.75 || ratio > 1.33;
     return `<div class="mt-asked"><span>You asked for a loop of about ${asked}${askLoop.name ? ` from ${esc(askLoop.name)}` : ""}: this one is ${got}.</span> <span>${far
-      ? `No loop closer to that was found through ${what === "a gas station" ? "mapped gas stations" : "mapped gas stations and campsites"} here: this is the closest. Drag points 1 and 2, try another, or tap the map to plan your own.`
+      ? `No loop closer to that was found through ${planStyle === "dirt" ? "mapped campsites and rec sites" : what === "a gas station" ? "mapped gas stations" : "mapped gas stations and campsites"} here: this is the closest. Drag points 1 and 2, try another, or tap the map to plan your own.`
       : `Points 1 and 2 are each ${what} the app picked to make the loop that long. Drag them, or try another.`}</span>
       <div class="mt-row"><button type="button" class="mt-pill" data-r="reloop">${svg(IC.loop, 16)}Another loop</button></div></div>`;
   }
@@ -2964,7 +3049,8 @@ ${route.line.map((p) => `<trkpt lat="${p[0].toFixed(6)}" lon="${p[1].toFixed(6)}
       return { pct: st ? Math.round((100 * st.dirt) / Math.max(0.1, r.km)) : null, longest: st ? st.longest : null, closures: c };
     },
     heightsOf: async (line, km) => { const step = Math.max(250, Math.round((km * 1000) / 1500)); const h = await postJ(`${VALHALLA}/height`, { encoded_polyline: encode6(line), resample_distance: step }, 30000); const sh = h.shape ? h.shape.map((p) => [p.lat, p.lon]) : h.encoded_polyline ? decode6(h.encoded_polyline) : []; return sh.map((p, i) => ({ p, m: (h.height || [])[i], km: (i * step) / 1000 })).filter((x) => x.m != null); },
-    you: () => (you ? [you.lat, you.lon] : null),
+    // A blue dot found before Moto loaded sent its last "tf:you" too early: ask the map (index.html tfYouNow).
+    you: () => { if (!you && window.tfYouNow) { const y = window.tfYouNow(); if (y) you = { lat: y.lat, lon: y.lon }; } return you ? [you.lat, you.lon] : null; },
     fmtH, VALHALLA,
     planNow: () => ({ pts: planPts.map((p) => ({ ll: p, name: wpNames.get(wpKey(p)) || "" })), style: planStyle, loop: planLoop, planning }),
     STYLES,

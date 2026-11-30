@@ -829,7 +829,7 @@ body.sport-hunt .leaflet-container .leaflet-control-attribution:not(.open) { max
     rules: () => [`<li>${sw(C.no, "hatch")}No hunting</li>`, `<li>${sw(C.vary, "soft")}Park: rules vary</li>`, `<li>${sw(C.open, "edge")}Hunting often allowed in season (ZEC: register)</li>`,
       `<li>${sw(C.reserve, "edge")}Reserve: ask first</li>`, `<li>${sw(C.town, "soft")}Town: no shooting</li>`, `<li>${sw(C.closure, "dot")}Vehicle closure</li>`],
     land: () => [`<li>${sw(C.open)}Crown land: public</li>`, `<li>${sw(C.private)}Private land: ask</li>`, `<li>${sw(GRAZE_COLOR)}Grazing lease: ask</li>`, `<li class="wide">${sw(C.green, "dash")}Alberta Green Area: public forest</li>`,
-      `<li class="wide hn-tip">BC and Newfoundland: private land shaded, the rest is mostly Crown. Manitoba: provincial forests only. PEI and the territories: not mapped.</li>`],
+      `<li class="wide hn-tip">BC: private parcels shaded, land with no titled parcel is Crown land (ParcelMap BC). Newfoundland: granted land shaded. Manitoba: provincial forests only. PEI and the territories: not mapped.</li>`],
     lots: () => [`<li class="wide">${lotSw}Property line (lot edge)</li>`,
       `<li class="wide hn-tip">Quebec (cadastre), BC, New Brunswick and Nova Scotia: every lot. Ontario: original survey lots and concessions. Alberta: section grid. Lines are approximate: signs and fences on the ground rule. Tap a spot for the lot number.</li>`,
       `<li class="wide hn-tip">Not mapped yet: Saskatchewan, Manitoba, PEI, Newfoundland and Labrador, the territories.</li>`],
@@ -1547,7 +1547,7 @@ body.sport-hunt .leaflet-container .leaflet-control-attribution:not(.open) { max
     el.innerHTML = `${lotSw}<span><b>${esc(x.t)}</b> ${esc(x.d)}</span>`;
     el.hidden = false;
   }
-  const LAND_CHIP = { crown: "Crown land", private: "Private land: ask", lease: "Lease: ask first", public: "Government land" };
+  const LAND_CHIP = { crown: "Crown land", private: "Private land: ask", lease: "Lease: ask first", public: "Government land", titled: "Titled land: ask", fn: "First Nations land: ask", np: "National park" };
   async function liveCrown(lat, lon, pv, seq) {
     const x = pv && window.tfCrown ? await window.tfCrown.at(lat, lon, pv).catch(() => null) : null;
     if (x) liveOut(seq, [`<li style="border-color:${x.c}"><b>Land: ${esc(x.t)}</b>${esc(x.d)}</li>`], LAND_CHIP[x.k] ? [LAND_CHIP[x.k], x.c] : ["Land owner not mapped", x.c]);
@@ -1568,15 +1568,13 @@ body.sport-hunt .leaflet-container .leaflet-control-attribution:not(.open) { max
       if (sortBy) p.set("sortBy", sortBy);
       return fetch(`${WFS}?${p}`, { signal: AbortSignal.timeout(8000) }).then((r) => (r.ok ? r.json() : undefined)).then((j) => (j ? j.features?.[0]?.properties || null : undefined)).catch(() => undefined);   // null: nothing there, undefined: no answer
     };
-    const [parcel, stand, burn] = await Promise.all([
-      q(PMBC, "SHAPE", "OWNER_TYPE,PARCEL_CLASS,MUNICIPALITY,PID_FORMATTED"),
+    // The land: crownland.js asks ParcelMap BC (every titled parcel; none = Crown land), BC's Crown tenures and the
+    // reserve and national park lines. It can take longer, so the forest and burn show first and the land joins them.
+    const landAsk = window.tfCrown && window.tfCrown.has("bc") ? window.tfCrown.at(lat, lon, "bc").catch(() => null) : Promise.resolve(null);
+    const [stand, burn] = await Promise.all([
       q(VRI, "GEOMETRY", "SPECIES_CD_1,SPECIES_PCT_1,SPECIES_CD_2,SPECIES_PCT_2,PROJ_AGE_1,PROJ_HEIGHT_1,BCLCS_LEVEL_4,CROWN_CLOSURE,HARVEST_DATE"),
       q(FIRES, "SHAPE", "FIRE_YEAR,FIRE_LABEL,FIRE_SIZE_HECTARES", "FIRE_YEAR D"),
     ]);
-    if (parcel) {
-      const own = String(parcel.OWNER_TYPE || "");
-      out.push(`<li style="border-color:${/private/i.test(own) ? C.private : C.open}"><b>Land: ${esc(own || "parcel")}</b>${/private/i.test(own) ? "Private land: you need the owner's permission to hunt here." : /crown/i.test(own) ? "Crown land on ParcelMap BC: hunting is often allowed in season, but parks, leases and closures have their own rules. Check the regulations." : ""}${parcel.PID_FORMATTED ? ` <span class="hn-note">PID ${esc(parcel.PID_FORMATTED)}</span>` : ""}</li>`);
-    } else if (parcel === null) out.push(`<li style="border-color:#2f9e44"><b>Land: no titled parcel mapped</b>Most likely Crown land: hunting is often allowed in season, but parks, reserves, leases and closures (see above) have their own rules. Check the regulations.</li>`);
     const fc = stand && FOREST_BY[standClass(stand)];
     if (fc || (stand && stand.SPECIES_CD_1)) {
       const sp = (c, p) => (c ? `${esc(SPECIES[c] || c)}${p ? ` ${p}%` : ""}` : "");
@@ -1588,8 +1586,11 @@ body.sport-hunt .leaflet-container .leaflet-control-attribution:not(.open) { max
       out.push(`<li style="border-color:${fc ? fc[1] : "#868e96"}"><b>${fc ? esc(fc[2]) : "Forest"}</b>${fc ? esc(fc[3]) : ""}${facts.length ? ` <span class="hn-note">${facts.join(", ")}.</span>` : ""}</li>`);
     }
     if (burn && burn.FIRE_YEAR) out.push(burnItem(burn.FIRE_YEAR, burn.FIRE_LABEL, burn.FIRE_SIZE_HECTARES));
-    const own = parcel && String(parcel.OWNER_TYPE || "");
-    liveOut(seq, out, parcel === null || /crown/i.test(own || "") ? ["Crown land", C.open] : own && /private/i.test(own) ? ["Private land: ask", C.private] : null);
+    liveOut(seq, out, null);
+    const land = await landAsk;
+    if (!land) return;
+    out.unshift(`<li style="border-color:${land.c}"><b>Land: ${esc(land.t)}</b>${esc(land.d0 || land.d)}${land.tenure && land.d0 ? ` <span>${esc(window.tfCrown.TEN_SAY[0])}</span> <span>${esc(land.tenure)}.</span> <span>${esc(window.tfCrown.TEN_SAY[1])}</span>` : ""}${land.pid ? ` <span class="hn-note">PID ${esc(land.pid)}</span>` : ""}${land.src ? ` <span class="hn-note">Source: ${esc(land.src)}, asked live.</span>` : ""}</li>`);
+    liveOut(seq, out, LAND_CHIP[land.k] ? [LAND_CHIP[land.k], land.k === "fn" ? C.reserve : land.k === "np" ? C.no : land.c] : ["Land owner not mapped", land.c]);
   }
   const burnItem = (year, label, ha) => {
     const ago = YEAR - year;

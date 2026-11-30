@@ -1,0 +1,1 @@
+Picking a map style in Layers now closes Layers and shows the new map right away. ||| Choisir un style de carte dans Couches ferme maintenant Couches et affiche la nouvelle carte tout de suite.

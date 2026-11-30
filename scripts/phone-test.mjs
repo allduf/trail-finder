@@ -285,6 +285,14 @@ async function sportRun(sport, dev) {
     await step(p, sport, "Layers", () => tap(page, "#layersBtn"));
     await tap(page, "#layersBtn").catch(() => page.keyboard.press("Escape"));
     await wait(500);
+    // A style tapped in Layers closes Layers and shows on the map (alex 2026-11-30), in every sport; the picked one keeps the map as it is.
+    await step(p, sport, "Layers → a map style closes Layers", async () => {
+      await tap(page, "#layersBtn");
+      await tap(page, "#lmTiles [aria-checked=true]");
+      await page.waitForSelector("#layersMenu", { state: "hidden", timeout: 3000 });
+    });
+    if (!(await page.locator("#layersMenu").isHidden().catch(() => true))) await tap(page, "#lmClose").catch(() => page.keyboard.press("Escape"));
+    await wait(500);
     // Offline maps without a route (alex, 2026-10-31): the first row of Layers opens the Offline maps card. Phones only:
     // a computer's Layers has no such row (Offline maps is in ☰ Menu there, tried above).
     if (!desk) await step(p, sport, "Layers → Save this area offline", async () => {
@@ -705,6 +713,31 @@ async function appBuild(kind, desk = false) {
         } finally { if (await planning()) await ev(() => document.getElementById("skPlanBtn").click()); }
         await wait(1000);
         if (await big()) throw new Error("planning done: the flat map behind native 3D didn't rest again");
+      });
+      // alex 2026-11-30: "When I click on a map layer I want to close the tab and make the selected layer appears. Now it
+      // just appears when you click on the X", "make sure it does the same for every sports". A style tapped in Layers over
+      // native 3D closes Layers by itself and goes to the native map (Satellite there shows Satellite), then Winter again.
+      await check("a map style tapped in Layers over native 3D closes Layers and shows on the native map", async () => {
+        if (!(await ev(() => window.__tm.screen))) throw new Error("native 3D isn't open");
+        const pickStyle = async (k) => {
+          // As the app: native 3D's own Layers button (native-map.js "layers").
+          await ev(() => window.__tm.fire("layers", {}));
+          if (!(await until(() => !document.getElementById("layersMenu").hidden, null, 3000).then(() => true, () => false)))
+            throw new Error("native 3D's Layers button didn't open Layers");
+          await wait(600);
+          const n = await ev(() => (window.__tm.layers || []).length);
+          await ev((k) => document.querySelector(`#lmTiles [data-base=${k}]`).click(), k);
+          if (!(await until(() => document.getElementById("layersMenu").hidden, null, 2000).then(() => true, () => false)))
+            throw new Error(`${k} tapped in Layers: Layers stayed open`);
+          const want = k === "sat" ? /^sat/ : new RegExp("^" + k + "$");
+          if (!(await until((a) => (window.__tm.layers || []).slice(a[0]).some((x) => x.key === "base" && new RegExp(a[1]).test(x.data)), [n, want.source], 2000).then(() => true, () => false)))
+            throw new Error(`${k} tapped in Layers: the native map didn't get it`);
+        };
+        let first = null;
+        try { await pickStyle("sat"); } catch (e) { first = e; }
+        try { await pickStyle("winter"); } catch (e) { if (!first) first = e; }   // Winter again for the next checks
+        if (first) throw first;
+        await wait(800);
       });
       await check("Back keeps Winter, nothing reopens by itself", async () => {
         const n0 = await opens();

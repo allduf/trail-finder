@@ -96,7 +96,7 @@ dialog.frd .frd-close { width: 100%; }`;
       dlg.setAttribute("aria-label", "Friends");
       dlg.innerHTML = `<h2>Friends</h2>
         <p class="frd-lead">They see unofficial trails like you do. Everyone else never sees your unofficial list, closed or no-bikes trails, Likely MTB paths or possible unmapped lines.</p>
-        <form><input class="frd-name" type="text" autocomplete="off" maxlength="80" placeholder="Name (only you see it)" aria-label="Friend's name"><input class="frd-mail" type="email" required autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="friend@email.com" aria-label="Friend's email"><button type="submit" class="frd-add">Add</button></form>
+        <form><input class="frd-name" type="text" autocomplete="off" maxlength="80" placeholder="Name (only you see it)" aria-label="Friend's name"><input class="frd-mail" type="email" pattern="[^@ ]+@[^@ ]+[.][^@ ]{2,}" title="Enter a full email, like you@example.com" required autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="friend@email.com" aria-label="Friend's email"><button type="submit" class="frd-add">Add</button></form>
         <p class="frd-msg" role="status"></p><ul></ul>
         <button type="button" class="frd-close">Done</button>`;
       dlg.querySelector("form").addEventListener("submit", async (e) => {

@@ -255,6 +255,7 @@
         try { r = await H.routeStyled(locs, st); } catch (e) { r = null; if (!/^HTTP 4/.test(e && e.message)) fails++; }   // a 4xx is "no road there", not "no answer"
         if (my !== seq) return;
         if (!r || !r.line || r.line.length < 2 || !r.time) continue;
+        if (r.ferry) continue;   // a day loop that takes a ferry (Squamish to the Sunshine Coast, video filming 2026-11-30): not offered
         speeds.push(r.km / (r.time / 3600));
         const f = r.time / 3600 / hours;
         if (f < 0.6 || f > 1.45) continue;

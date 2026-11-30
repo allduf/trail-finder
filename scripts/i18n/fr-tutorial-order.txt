@@ -1,0 +1,1 @@
+Tutorials now list every sport: the whole app first, then each sport, most used features first. ||| Les tutoriels présentent maintenant tous les sports : l’application au complet d’abord, puis chaque sport, en commençant par les fonctions les plus utilisées.

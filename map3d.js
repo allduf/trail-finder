@@ -144,9 +144,25 @@
   // The 3D library (about 1 MB) is downloaded, not run, once the app has settled, so the first ⛰ 3D tap doesn't wait
   // on the network (alex 2026-10-25: "I want the app go as quick as this", Outmap's 3D comes up at once). The
   // service worker and the browser keep it; running it waits for the tap.
-  const prefetch = () => { if (window.maplibregl || libLoading) return; [".js", ".css"].forEach((x) => fetch(LIB + x, { mode: "no-cors" }).catch(() => null)); };
+  // On the website, the heights under the view come with it (the tilt waits for the one under the middle, then the ground; 2 s target,
+  // alex 2026-11-30): the 3 by 3 Mapterhorn tiles around the middle, at the zoom the 3D map opens at (512 px tiles,
+  // one zoom under the flat map's). The browser keeps them for the 3D map's own download of the same address.
+  // Not in the iPhone and Android apps (their 3D map is the phone's own, with its own heights) nor with Data Saver on.
+  const demAhead = () => {
+    const m = window.tfLeaflet, C = window.Capacitor;
+    if (!m || !m.getCenter || (C && C.isNativePlatform && C.isNativePlatform()) || (navigator.connection && navigator.connection.saveData)) return;
+    const c = m.getCenter(), z = Math.max(5, Math.min(16, Math.floor(m.getZoom() - 1))), n = 2 ** z;
+    const x0 = Math.floor(((c.lng + 180) / 360) * n), r = (c.lat * Math.PI) / 180;
+    const y0 = Math.floor(((1 - Math.log(Math.tan(r) + 1 / Math.cos(r)) / Math.PI) / 2) * n);
+    for (let dx = -1; dx <= 1; dx++) for (let dy = -1; dy <= 1; dy++) {
+      const x = (x0 + dx + n) % n, y = y0 + dy;
+      if (y >= 0 && y < n) fetch(MAPTERHORN(z, x, y)).catch(() => null);
+    }
+  };
+  const prefetch = () => { if (window.maplibregl || libLoading) return; [".js", ".css"].forEach((x) => fetch(LIB + x, { mode: "no-cors" }).catch(() => null)); if (navigator.onLine !== false) demAhead(); };
   // A first open: not behind the welcome screens, where it raced the picked sport's own files (Skiing's 3D loads it then anyway).
-  const idlePrefetch = () => setTimeout(() => (window.requestIdleCallback || setTimeout)(prefetch), 8000);
+  // 3 s after the page loaded and the phone is idle (8 s before 2026-11-30: a 3D tap in the first seconds waited for it).
+  const idlePrefetch = () => setTimeout(() => (window.requestIdleCallback || setTimeout)(prefetch), 3000);
   addEventListener("load", () => (window.tfWelcome && window.tfWelcome.pending ? document.addEventListener("tf:welcomed", idlePrefetch, { once: true }) : idlePrefetch()), { once: true });
 
   // ---------- copy what the 2D map shows ----------
