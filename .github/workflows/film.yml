@@ -33,7 +33,11 @@ jobs:
       max-parallel: 2
       matrix:
         include:
-          - { part: app, env: "WALK=app ME=49.7016,-123.1558 NG=84" }
+          - { part: app, loc: "49.7016,-123.1558", env: "WALK=app ME=49.7016,-123.1558 NG=80" }
+          - { part: mtb, loc: "49.7375,-123.0815", env: "WALK=mtb ME=49.7375,-123.0815" }
+          - { part: ski, loc: "50.1163,-122.9574", env: "WALK=ski ME=50.1163,-122.9574" }
+          - { part: hike, loc: "49.6820,-123.1440", env: "WALK=hike ME=49.6820,-123.1440" }
+          - { part: hunt, loc: "49.7900,-123.1600", env: "WALK=hunt ME=49.7900,-123.1600" }
     runs-on: macos-15
     timeout-minutes: 120
     steps:
@@ -74,7 +78,7 @@ jobs:
           xcrun simctl bootstatus "$DEV" -b
           xcrun simctl install booted "$RUNNER_TEMP/dd/Build/Products/Debug-iphonesimulator/App.app"
           xcrun simctl privacy booted grant location-always com.allduf.trailfinder || true
-          xcrun simctl location booted set 49.7016,-123.1558 || true
+          xcrun simctl location booted set ${{ matrix.loc }} || true
           xcrun simctl status_bar booted override --time 9:41 --batteryState charged --batteryLevel 100 --cellularBars 4 --wifiBars 3 || true
           system_profiler SPDisplaysDataType | head -20 || true
       - name: Film

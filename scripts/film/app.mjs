@@ -357,6 +357,7 @@ async function start(sport) {
 }
 const clean = (on) => jsq(on ? `(() => { const s = document.createElement("style"); s.id = "__clean"; s.textContent = "body > *:not(#map) { visibility: hidden !important; } #map .leaflet-control-container { visibility: hidden !important; }"; document.head.append(s); return 1; })()` : `(() => { document.getElementById("__clean")?.remove(); return 1; })()`);
 async function nativeOpen(c) {
+  if (web) return;
   log("one map view: " + (await jsq(`window.tfNative && window.tfNative.view ? window.tfNative.view({ lat: ${c.lat}, lon: ${c.lon}, zoom: ${c.zoom} }) : "no view"`, "no answer")));
   await sleep(3000); if (await agree()) await sleep(1500);
   await sleep(6000);
@@ -365,6 +366,150 @@ async function nativeOpen(c) {
 const dump = async (n, sel) => log(`${n}: ` + (await text(sel)));
 const WALK = process.env.WALK || "app";
 const P = (s) => { const [lat, lon] = s.split(",").map(Number); return { lat, lon }; };
+
+
+// A hook fly-over (map alone), then the map with you on it.
+async function hook(c0, c1, n = 60) {
+  if (web) { await jsq(`window.tfLeaflet.setView([${c1.lat}, ${c1.lon}], ${Math.round(c1.zoom)}, { animate: false })`); await sleep(8000); await snap(); mark("hook"); await snap(); }
+  else {
+  await cam3(c0); await sleep(12000);
+  await clean(true); await sleep(2500);
+  await camSeq("hook", Number(process.env.NH || n), (u) => lerp(c0, c1, ease(u)), 1000);
+  await clean(false); await sleep(3000); }
+  await snap(); mark("map");
+  const me = await jsq(`(() => { const m = window.tfLeaflet, p = m.latLngToContainerPoint([${ME[0]}, ${ME[1]}]), r = m.getContainer().getBoundingClientRect(); return { x: r.left + p.x, y: r.top + p.y }; })()`, null);
+  if (me) L.rects["map.me"] = { f: fi, x: me.x - 30, y: me.y - 30, w: 60, h: 60 };
+  await rings("map", [["sport", "#sportMapBtn", null], ["layers", "#layersBtn", null], ["tabs", "#tabbar", null]]);
+  await hold(6, 900);
+}
+const mapTap = async (lat, lon, name) => {
+  const pt = await jsq(`(() => { const m = window.tfLeaflet, p = m.latLngToContainerPoint([${lat}, ${lon}]), r = m.getContainer().getBoundingClientRect(); return { x: r.left + p.x, y: r.top + p.y }; })()`, null);
+  L.taps.push({ f: fi, x: pt && pt.x, y: pt && pt.y, name }); await snap();
+  log(`map tap ${name}: ` + (await jsq(`(window.tfLeaflet.fire("click", { latlng: L.latLng(${lat}, ${lon}), containerPoint: window.tfLeaflet.latLngToContainerPoint([${lat}, ${lon}]) }), 1)`, "no")));
+};
+async function layersPeek(tag, list, n = 6) {
+  await ptap("#layersBtn", 2500, "layers"); await hold(1, 700);
+  await rings(tag, list); await hold(n, 900); mark(tag);
+  log(tag + ": " + (await text("#layersMenu")).slice(0, 600));
+  await ptap("#lmClose", 2000, "lmclose"); await hold(1, 700);
+}
+
+// ---------- WALK=mtb: Squamish, Satellite (alex 2026-11-30: satellite for every MTB video) ----------
+async function walkMtb() {
+  await start("mtb"); await setBase("sat");
+  const C0 = { ...P("49.700,-123.130"), zoom: 12.0, bearing: 0 }, CD = { ...P("49.731,-123.072"), zoom: 14.3, bearing: 35 };
+  await nativeOpen(C0); await setBase("sat");
+  log("native base: " + (await jsq(`Capacitor.Plugins.TrailMap.layer({ key: "base", data: "sat" }).then(() => true, (e) => String(e))`, "no answer")));
+  await hook(C0, CD);
+  // Trails: today, the quick finds, Where to ride today, On the map.
+  await ptap("#tabbar [data-nav=new]", 3000, "trailstab"); await hold(3, 900);
+  await rings("trails", [["today", "#mtbNow", null], ["loam", "#mtbNow", "Loam here"], ["frozen", "#mtbNow", "frozen"],
+    ["new", "#hub .hub-tile", "New trails"], ["near", "#hub .hub-tile", "Near me"], ["prime", "#hub .hub-tile", "Prime loam"]]);
+  await hold(8, 900); mark("trails");
+  await dump("trails", "#hub");
+  await scrollTo("#hub .hub-card", 16, 60); await hold(1);
+  await rings("find", [["today", "#hub .hub-card", "Where to ride today"], ["parks", "#hub button", "Bike parks"], ["closures", "#hub button", "Closures and warnings"], ["heads", "#hub button", "Trailheads, parking"], ["roads", "#hub button", "Forest roads"]]);
+  await hold(8, 900); mark("find");
+  // Where to ride today: new to you and likely prime, each riding area with its loops.
+  await tag("#hub .hub-card", "Where to ride today", "__wrt"); await ptap("#__wrt", 3000, "wrt");
+  for (let i = 0; i < 15 && !/RIDING AREAS|Riding areas/.test(await text("dialog.today")); i++) await sleep(2000);
+  await hold(2, 900);
+  await rings("wrt", [["go", "dialog.today", "GO RIDE"], ["areas", "dialog.today", "RIDING AREAS"], ["loops", "dialog.today button", "Loops"]]);
+  await hold(8, 1000); mark("wrt");
+  await dump("wrt", "dialog.today");
+  await closeAll("wrt");
+  // A trail on the map: Ditch Pig, Diamond Head.
+  await ptap("#tabbar [data-nav=map]", 3000, "maptab"); await hold(2, 900);
+  const DP = [49.73994, -123.05972];
+  await jsq(`window.tfLeaflet.setView([${DP[0]}, ${DP[1]}], 15.5, { animate: false })`); await sleep(9000); await hold(3, 900); mark("at_dp");
+  await mapTap(DP[0], DP[1], "pick"); await sleep(4000); await snap();
+  await hold(10, 1000); mark("card");
+  await rings("card", [["name", "#detail h2, #detail .d-name", null], ["facts", "#detail .d-facts", null], ["loam", "#detail .d-facts button[data-to=wx]", null]]);
+  await hold(4, 900); mark("card2");
+  await dump("card", "#detail");
+  await ptap("#detailBack", 3000, "back"); await closeAll("card");
+  // Ride and Saved.
+  await ptap("#tabbar [data-nav=map]", 2500, "maptab2"); await hold(2, 900); mark("tabs");
+  await rings("tabs", [["ride", "#tabbar [data-nav=ride]", null], ["saved", "#tabbar [data-nav=saved]", null]]); await hold(8, 900);
+  mark("END");
+}
+
+// ---------- WALK=ski: Whistler, Winter map, today's real Avalanche Canada forecast ----------
+async function walkSki() {
+  await start("ski");
+  const C0 = { ...P("50.135,-122.990"), zoom: 11.6, bearing: 0 }, CD = { ...P("50.075,-122.880"), zoom: 12.9, bearing: 40 };
+  await nativeOpen(C0);
+  await hook(C0, CD, 70);
+  await ptap("#tabbar [data-nav=ski]", 3000, "skitab"); await hold(3, 900);
+  for (let i = 0; i < 15 && !/Alpine/.test(await text("#skNow")); i++) await sleep(2000);
+  await rings("ski", [["now", "#skNow", null], ["views", "#skViews", null], ["plan", "#skPlanBtn", null], ["trip", "#skTripBtn", null]]);
+  await hold(10, 900); mark("ski");
+  await dump("now", "#skNow");
+  await scrollTo("#skExplore", 18, 20); await hold(1);
+  await rings("explore", [["box", "#skExplore", null], ["slack", "#skExplore", "Slackcountry"], ["back", "#skExplore", "Backcountry areas"], ["heli", "#skExplore", "Heli"]]);
+  await hold(6, 900); mark("explore");
+  await scrollTo("#avCard", 20, 10); await hold(1);
+  await rings("avy", [["card", "#avCard", null], ["more", "#avMore", null]]); await hold(8, 1000); mark("avy");
+  await dump("avy", "#avCard");
+  await closeAll("ski");
+  await ptap("#tabbar [data-nav=map]", 2500, "maptab"); await hold(2, 900);
+  await layersPeek("layers", [["snow", "#layersMenu label, #layersMenu button", "Snow"], ["slope", "#layersMenu label, #layersMenu button", "Slope angle"], ["tour", "#layersMenu label, #layersMenu button", "Ski touring"], ["huts", "#layersMenu label, #layersMenu button", "Huts and cabins"], ["avy", "#layersMenu label, #layersMenu button", "Avalanche risk"]], 10);
+  mark("tabs");
+  await rings("tabs", [["rec", "#tabbar [data-nav=ride]", null], ["saved", "#tabbar [data-nav=saved]", null]]); await hold(8, 900);
+  mark("END");
+}
+
+// ---------- WALK=hike: Squamish, the Stawamus Chief ----------
+async function walkHike() {
+  await start("hike");
+  const C0 = { ...P("49.660,-123.165"), zoom: 12.2, bearing: 0 }, CD = { ...P("49.678,-123.145"), zoom: 14.2, bearing: 45 };
+  await nativeOpen(C0);
+  await hook(C0, CD);
+  await ptap("#tabbar [data-nav=hike]", 3000, "hiketab"); await hold(3, 900);
+  await rings("hike", [["now", "#hkNow", null], ["snow", "#hkNow", "snow above"], ["tabs", "#hikePane", "Snow line"]]);
+  await hold(8, 900); mark("hike");
+  await dump("hike", "#hikePane");
+  await scrollTo("#hkListCard", 18, 10); await hold(1);
+  await rings("list", [["card", "#hkListCard", null], ["grades", "#hkGrades", null]]); await hold(8, 900); mark("list");
+  await tag("#hkList [data-hike]", "Sea to Summit", "__sts"); await ptap("#__sts", 4000, "sts");
+  for (let i = 0; i < 15 && /loading/i.test(await text("#hkHike")); i++) await sleep(2000);
+  await sleep(3000); await snap(); await hold(2, 900);
+  await rings("card", [["top", "#hkHike", "Sea to Summit"], ["from", "#hkHike", "From 39 m"], ["snow", "#hkHike", "snow at the top"], ["start", "#hkHike", "Start at"]]);
+  await hold(10, 1000); mark("card");
+  await dump("card", "#hkHike");
+  await scrollTo("#hkHike [data-hk=start]", 18, 160); await hold(1);
+  await rings("card2", [["along", "#hkHike", "ALONG THE WAY"], ["closures", "#hkHike", "CLOSURES AND WARNINGS"], ["start", "#hkHike [data-hk=start]", null]]); await hold(8, 1000); mark("card2");
+  await closeAll("hike");
+  await ptap("#tabbar [data-nav=map]", 2500, "maptab"); await hold(2, 900);
+  await layersPeek("layers", [["heads", "#layersMenu label, #layersMenu button", "Trailheads"], ["huts", "#layersMenu label, #layersMenu button", "Huts"], ["water", "#layersMenu label, #layersMenu button", "Drinking water"], ["views", "#layersMenu label, #layersMenu button", "Viewpoints"]], 10);
+  mark("END");
+}
+
+// ---------- WALK=hunt: north of Squamish, Satellite ----------
+async function walkHunt() {
+  await start("hunt");
+  const C0 = { ...P("49.760,-123.170"), zoom: 11.8, bearing: 0 }, CD = { ...P("49.800,-123.175"), zoom: 13.4, bearing: 30 };
+  await nativeOpen(C0);
+  await hook(C0, CD);
+  await ptap("#tabbar [data-nav=hunt]", 3000, "hunttab"); await hold(3, 900);
+  await rings("hunt", [["now", "#hnNow", null], ["pins", "#hnPins", null], ["spot", "#huntPane button", "My spot"], ["truck", "#huntPane button", "Truck"]]);
+  await hold(8, 900); mark("hunt");
+  await dump("hunt", "#huntPane");
+  await scrollTo("#hnLayers", 18, 10); await hold(1);
+  await rings("views", [["box", "#hnLayers", null], ["rules", "#hnLayers .hn-view", "Rules"], ["scout", "#hnLayers .hn-view", "Scouting"], ["hunt", "#hnLayers .hn-view", "On the hunt"]]);
+  await hold(8, 900); mark("views");
+  await scrollTo("#hnCond", 18, 10); await hold(1);
+  for (let i = 0; i < 10 && /Couldn't load/.test(await text("#hnWx")); i++) { await click("#hnCentre"); await sleep(4000); }
+  await hold(2, 900);
+  await rings("cond", [["box", "#hnCond", null], ["wind", "#hnWindTxt, #hnWindBig", null], ["sky", "#hnSky", null]]); await hold(8, 1000); mark("cond");
+  await dump("cond", "#hnCond");
+  await scrollTo("#hnAlarms", 18, 40); await hold(1);
+  await rings("tools", [["alarms", "#hnAlarms", null], ["off", "#hnOffBox", null]]); await hold(6, 900); mark("tools");
+  await click("#hnAll"); await sleep(3000); await hold(2, 900);
+  await rings("layers", [["zones", "#layersMenu label, #layersMenu button, #layersMenu li", "Hunting zones"], ["land", "#layersMenu label, #layersMenu button, #layersMenu li", "Private and public land"], ["forest", "#layersMenu label, #layersMenu button, #layersMenu li", "Forest types"], ["cut", "#layersMenu label, #layersMenu button, #layersMenu li", "Cut blocks"], ["scent", "#layersMenu label, #layersMenu button, #layersMenu li", "Scent cone"]]);
+  await hold(10, 900); mark("layers");
+  mark("END");
+}
 
 // ---------- WALK=app: the whole app in 30-45 s ----------
 async function walkApp() {
@@ -411,7 +556,8 @@ async function walkApp() {
   mark("END");
 }
 (async () => {
-  if (WALK === "app") await walkApp();
+  const W = { app: walkApp, mtb: walkMtb, ski: walkSki, hike: walkHike, hunt: walkHunt };
+  await W[WALK]();
   log("done, frames " + fi);
   process.exit(0);
 })().catch((e) => { log("stopped: " + (e.stack || e)); process.exit(0); });
