@@ -1,0 +1,38 @@
+Crown land (BC) ||| Terre publique (C.-B.)
+Crown land with a lease ||| Terre publique avec un bail
+First Nations land ||| Terre d'une Première Nation
+Federal land ||| Terre fédérale
+Crown agency land ||| Terre d'une société d'État
+Titled land, owner type not given ||| Terre titrée, type de propriétaire non indiqué
+Titled land: ask ||| Terre titrée : demandez
+Reserve: ask first ||| Réserve : demandez d'abord
+First Nation reserve ||| Réserve d'une Première Nation
+National park ||| Parc national
+Not Crown land on Ontario's map ||| Pas une terre publique sur la carte de l'Ontario
+Not Quebec public land ||| Pas une terre publique du Québec
+Not Crown land on New Brunswick's map ||| Pas une terre publique sur la carte du Nouveau-Brunswick
+Not Crown land on Nova Scotia's map ||| Pas une terre publique sur la carte de la Nouvelle-Écosse
+Crown land on the province's map ||| Terre publique sur la carte de la province
+Land owner not mapped (PEI) ||| Propriétaire non cartographié (Î.-P.-É.)
+No titled parcel here on ParcelMap BC, the province's complete map of titled land, so this is Crown land. Parks, reserves and closures have their own rules: check the regulations. ||| Aucune parcelle titrée ici sur ParcelMap BC, la carte complète des terres titrées de la province : c'est donc une terre publique. Les parcs, les réserves et les fermetures ont leurs propres règles : vérifiez la réglementation.
+Provincial Crown parcel on ParcelMap BC (crown provincial). Parks, reserves and closures have their own rules: check the regulations. ||| Parcelle publique provinciale sur ParcelMap BC (Crown Provincial). Les parcs, les réserves et les fermetures ont leurs propres règles : vérifiez la réglementation.
+Provincial Crown parcel on ParcelMap BC (untitled provincial). Parks, reserves and closures have their own rules: check the regulations. ||| Parcelle publique provinciale sur ParcelMap BC (Untitled Provincial). Les parcs, les réserves et les fermetures ont leurs propres règles : vérifiez la réglementation.
+Private parcel on ParcelMap BC. Ask the owner before you hunt, camp or ride off the road here. ||| Parcelle privée sur ParcelMap BC. Demandez au propriétaire avant de chasser, camper ou rouler hors de la route ici.
+Owned by a First Nation on ParcelMap BC: ask the Nation before you hunt, camp or ride here. ||| Appartient à une Première Nation selon ParcelMap BC : demandez à la Nation avant de chasser, camper ou rouler ici.
+Owned by the Government of Canada on ParcelMap BC: its own rules apply. ||| Appartient au gouvernement du Canada selon ParcelMap BC : ses propres règles s'appliquent.
+Owned by a provincial Crown agency (such as BC Hydro) on ParcelMap BC: its own rules apply. ||| Appartient à une société d'État provinciale (comme BC Hydro) selon ParcelMap BC : ses propres règles s'appliquent.
+ParcelMap BC shows a titled parcel here without an owner type. Ask the owner before you hunt, camp or ride off the road here. ||| ParcelMap BC montre ici une parcelle titrée sans type de propriétaire. Demandez au propriétaire avant de chasser, camper ou rouler hors de la route ici.
+Crown tenure here (Crown land registry, TANTALIS): ||| Droit foncier sur une terre publique ici (registre des terres publiques, TANTALIS) :
+Its holder has rights to use this land. ||| Son titulaire a des droits d'usage sur cette terre.
+Source: ParcelMap BC, via DataBC, asked live. ||| Source : ParcelMap BC, par DataBC, consulté en direct.
+Source: ParcelMap BC and TANTALIS, via DataBC, asked live. ||| Source : ParcelMap BC et TANTALIS, par DataBC, consultés en direct.
+Reserve land: ask the First Nation before you hunt here. ||| Terre de réserve : demandez à la Première Nation avant de chasser ici.
+Federal Crown land: no hunting in national parks. ||| Terre publique fédérale : aucune chasse dans les parcs nationaux.
+Land Information Ontario shows no Crown land and no Crown lease here: private land, a park or a town. Ask before you go off the road. ||| Land Information Ontario n'indique ici aucune terre publique ni aucun bail : terre privée, parc ou municipalité. Demandez avant de quitter la route.
+Outside the province's public land plan (PATP, MERN), which maps all public land: private, municipal or federal land. Ask the owner before you hunt, camp or ride off the road here. ||| Hors du plan d'affectation du territoire public (PATP, MERN), qui couvre toutes les terres publiques : terre privée, municipale ou fédérale. Demandez au propriétaire avant de chasser, camper ou rouler hors de la route ici.
+Outside NB Natural Resources' Crown lands: private or other government land. Ask the owner before you hunt, camp or ride off the road here. ||| Hors des terres publiques de Ressources naturelles N.-B. : terre privée ou d'un autre gouvernement. Demandez au propriétaire avant de chasser, camper ou rouler hors de la route ici.
+Outside Nova Scotia Natural Resources' Crown lands: private or other government land. Ask the owner before you hunt, camp or ride off the road here. ||| Hors des terres publiques de Ressources naturelles de la Nouvelle-Écosse : terre privée ou d'un autre gouvernement. Demandez au propriétaire avant de chasser, camper ou rouler hors de la route ici.
+The NL Land Use Atlas shows no Crown title (grant or lease) here. Grants older than the Atlas can be missing near towns: watch for fences and posted signs. ||| Le Land Use Atlas de T.-N.-L. n'indique ici aucun titre de la Couronne (concession ou bail). Les concessions plus anciennes que l'Atlas peuvent manquer près des villes : surveillez les clôtures et les affiches.
+PEI's land ownership map isn't open data. About 90% of the island is private, so ask the owner first. Provincial forests and wildlife management areas are public. ||| La carte des propriétaires de l'Î.-P.-É. n'est pas en données ouvertes. Environ 90 % de l'île est privée : demandez d'abord au propriétaire. Les forêts provinciales et les aires de gestion de la faune sont publiques.
+BC: private parcels shaded, land with no titled parcel is Crown land (ParcelMap BC). Newfoundland: granted land shaded. Manitoba: provincial forests only. PEI and the territories: not mapped. ||| C.-B. : parcelles privées ombrées, une terre sans parcelle titrée est une terre publique (ParcelMap BC). Terre-Neuve : terres concédées ombrées. Manitoba : forêts provinciales seulement. Î.-P.-É. et territoires : non cartographiés.
+Land in BC: the Hunting spot card now says whether a spot is Crown land, private or another owner from ParcelMap BC (no titled parcel means Crown land), and shows Crown leases and licences from BC's Crown land registry. ||| Terres en C.-B. : la fiche d'un endroit en Chasse indique maintenant si c'est une terre publique, privée ou d'un autre propriétaire selon ParcelMap BC (aucune parcelle titrée signifie terre publique), et montre les baux et permis du registre des terres publiques de la C.-B.
