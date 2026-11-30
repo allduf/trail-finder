@@ -269,8 +269,9 @@
       const c = lsGet(CTX), line = c ? `app · ${c}` : "app";
       let tm = null;
       try { const C = window.Capacitor; tm = C && C.isNativePlatform && C.isNativePlatform() && C.registerPlugin ? C.registerPlugin("TrailMap") : null; } catch {}
-      const ask = tm && typeof tm.health === "function" ? Promise.race([Promise.resolve(tm.health()), new Promise((ok) => setTimeout(() => ok(null), 1500))]).catch(() => null) : Promise.resolve(null);
-      ask.then((h) => {
+      // No app to ask (the website, a test): the line at once, as before.
+      if (!tm || typeof tm.health !== "function") add("crash", line);
+      else Promise.race([Promise.resolve(tm.health()), new Promise((ok) => setTimeout(() => ok(null), 1500))]).catch(() => null).then((h) => {
         if (!h || !(h.started > 0)) { add("crash", line); return; }
         const parts = [h.started < t ? "page only" : "whole app"];
         if (h.lastWarning > 0 && h.lastWarning > t - 60e3) parts.push(`low memory ${Math.max(0, Math.round((t - h.lastWarning) / 1000))} s before${h.freeAtWarning > 0 ? `, ${h.freeAtWarning} MB free` : ""}`);
