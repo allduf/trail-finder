@@ -39,7 +39,7 @@ const siteFiles = readdirSync(root).filter((f) => /\.(html|js)$/.test(f));
 const problems = [];
 for (const f of siteFiles) {
   const s = read(f);
-  for (const m of s.matchAll(/["'(]([\w./-]+\.(?:js|css|json))\?v=(\d+)/g)) {
+  for (const m of s.matchAll(/["'(]([\w./-]+\.(?:js|css|json))\?v=(\d+|h[0-9a-f]{9})\b/g)) {
     if (f === "map3d.js" && /^winter-hd\.js$/.test(m[1])) continue;   // the Winter photos' own tag, not the site's
     if (["index.html", "ride.html", "usage.html", "sw.js"].includes(f)) problems.push(`${f}: ${m[1]}?v=${m[2]} (write ?v=${TOKEN})`);
   }
@@ -77,8 +77,11 @@ execFileSync("node", ["--check", "i18n-fr.js"], { cwd: root });
 const REF = /([\w./-]+?)\?v=__V__/g;
 const tagged = new Map();   // file -> its own tag
 const has = (f) => existsSync(join(root, f)) && !f.split("/").includes("..");
+// The publish trims the scripts after this (scripts/trim-site.mjs): its own text goes into every tag, so a change to the
+// trimming (new bytes on the same contents) still gives every file a new tag.
+const TRIM = existsSync(join(root, "scripts/trim-site.mjs")) ? readFileSync(join(root, "scripts/trim-site.mjs")) : "";
 const tagOf = (f) => {
-  if (!tagged.has(f)) tagged.set(f, "h" + createHash("sha256").update(readFileSync(join(root, f))).digest("hex").slice(0, 9));
+  if (!tagged.has(f)) tagged.set(f, "h" + createHash("sha256").update(TRIM).update(readFileSync(join(root, f))).digest("hex").slice(0, 9));
   return tagged.get(f);
 };
 // A file's tag is taken once its own tags are written (hike.js names data files), so files are done in that order.
@@ -93,7 +96,9 @@ for (let round = 0; pending.length && round < 10; round++) {
   pending = pending.filter((f) => !ready.includes(f));
 }
 if (pending.length) fail(`these files name each other's ?v= tags, so none can be done first: ${pending.join(", ")}`);
-const verMap = JSON.stringify(Object.fromEntries(siteFiles.filter((f) => f.endsWith(".js") && f !== "sw.js").sort().map((f) => [f, tagOf(f)])));
+// Any other ?v=__V__ (not right after a file name, e.g. built in a script) gets the site's number, as before.
+for (const f of siteFiles) { const s = read(f); if (s.includes(`?v=${TOKEN}`)) writeFileSync(join(root, f), s.replaceAll(`?v=${TOKEN}`, `?v=${version}`)); }
+const verMap = JSON.stringify(Object.fromEntries(readdirSync(root).filter((f) => /\.js$/.test(f)).filter((f) => f.endsWith(".js") && f !== "sw.js").sort().map((f) => [f, tagOf(f)])));
 for (const f of siteFiles) {
   const s = read(f), t = s.replaceAll(`"tf-${TOKEN}"`, `"tf-${version}"`).replaceAll(`"__APP_V__"`, `"${version}"`).replaceAll("{/*__VER_MAP__*/}", verMap);
   if (t !== s) writeFileSync(join(root, f), t);
