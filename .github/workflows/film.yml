@@ -33,7 +33,7 @@ jobs:
       max-parallel: 2
       matrix:
         include:
-          - { part: app, env: "WALK=app ME=49.7016,-123.1558 NG=60" }
+          - { part: app, env: "WALK=app ME=49.7016,-123.1558 NG=84" }
     runs-on: macos-15
     timeout-minutes: 120
     steps:
