@@ -51,6 +51,11 @@ import org.junit.runner.RunWith;
 // (the workflow's sports, e.g. two rounds then Skiing again), each listing is its own round, and memory is read twice
 // per sport: with native 3D open (with the map style and the Layers switches that were on) and again once the app's
 // screen has closed. A leak keeps climbing from round to round; a cache levels off.
+// What stays behind (2026-11-30, the Samsung kept a little more after each sport): before each screen closes, the test
+// keeps weak references to the app's screen, its web view, the native map's screen and its MapLibre view; once closed
+// (and after a clean-up), it counts how many of every sport so far are still in memory ("alive"). Java holding on to
+// old screens shows there; graphics memory that grows with nothing alive is MapLibre's or the graphics driver's own.
+// The graphics memory is split: surfaces (EGL: the screens' picture buffers) and textures (GL: map pictures, letters).
 // Each result is one "TFREAL {json}" log line (the workflow reads them from Test Lab's log). The test fails on a black
 // map, native 3D that didn't open or drew nothing (outside Battery Saver), or "isn't responding"; never on slowness alone.
 @RunWith(AndroidJUnit4.class)
@@ -64,6 +69,7 @@ public class RealPhoneTest {
     private final UiDevice dev = UiDevice.getInstance(inst);
     private final List<String> problems = new ArrayList<>();
     private final java.util.Map<String, Integer> rounds = new java.util.HashMap<>();
+    private final java.util.Map<String, List<java.lang.ref.WeakReference<Object>>> watched = new java.util.LinkedHashMap<>();
 
     @Test
     public void native3dInEverySport() throws Exception {
@@ -171,6 +177,7 @@ public class RealPhoneTest {
             r.put("layers", js(a, "(function(){var n=[];document.querySelectorAll('#layersMenu button[aria-pressed=true]').forEach(function(b){"
                 + "var e=b.querySelector('.lm-nm');var t=e&&e.firstChild?e.firstChild.textContent:(b.id||'');t=String(t).trim();if(t)n.push(t.slice(0,40))});return n})()"));
             sh("screencap -p " + SHOTS + "/" + name + ".png");
+            watch(a);
         } catch (Throwable e) {
             r.put("error", String.valueOf(e.getMessage()));
             sh("screencap -p " + SHOTS + "/" + name + "-error.png");
@@ -182,7 +189,14 @@ public class RealPhoneTest {
             Thread.sleep(3000);
             JSONObject after = new JSONObject();
             mem(after);
-            r.put("memAfterMB", after.opt("memMB")).put("gfxAfterMB", after.opt("gfxMB")).put("glAfterMB", after.opt("glMB"));
+            r.put("memAfterMB", after.opt("memMB")).put("gfxAfterMB", after.opt("gfxMB")).put("glAfterMB", after.opt("glMB"))
+                .put("eglAfterMB", after.opt("eglMB")).put("texAfterMB", after.opt("texMB"));
+            a = null;
+            r.put("alive", alive());
+            Thread.sleep(12000);   // and 15 s after closing: memory the driver gives back late
+            JSONObject later = new JSONObject();
+            mem(later);
+            r.put("memLaterMB", later.opt("memMB")).put("gfxLaterMB", later.opt("gfxMB"));
         }
         boolean anr = anrSince(since);
         r.put("notResponding", anr);
@@ -223,6 +237,46 @@ public class RealPhoneTest {
             for (int i = 0; i < 20 && !a.isDestroyed(); i++) Thread.sleep(500);
             Thread.sleep(1000);
         } catch (Exception ignored) {}
+    }
+
+    // ---------- what stays behind ----------
+    // Weak references to this sport's screens (read from the app's own objects; a missing one is left out).
+    private void watch(Activity a) {
+        add("activities", a);
+        try { add("webViews", web(a)); } catch (Exception ignored) {}
+        try {
+            Object plugin = ((BridgeActivity) a).getBridge().getPlugin("TrailMap").getInstance();
+            Object screen = field(plugin, "screen");
+            add("screens", screen);
+            if (screen != null) add("mapViews", field(screen, "mapView"));
+        } catch (Throwable ignored) {}
+    }
+    private void add(String kind, Object o) {
+        if (o == null) return;
+        watched.computeIfAbsent(kind, k -> new ArrayList<>()).add(new java.lang.ref.WeakReference<>(o));
+    }
+    private static Object field(Object o, String name) throws Exception {
+        for (Class<?> c = o.getClass(); c != null; c = c.getSuperclass()) {
+            try { java.lang.reflect.Field f = c.getDeclaredField(name); f.setAccessible(true); return f.get(o); } catch (NoSuchFieldException ignored) {}
+        }
+        return null;
+    }
+    // How many of every sport so far are still in memory, after a clean-up (the main thread's queue first, so nothing
+    // waiting to run there holds one).
+    private JSONObject alive() throws Exception {
+        for (int i = 0; i < 3; i++) {
+            inst.waitForIdleSync();
+            Runtime.getRuntime().gc();
+            System.runFinalization();
+            Thread.sleep(500);
+        }
+        JSONObject o = new JSONObject();
+        for (java.util.Map.Entry<String, List<java.lang.ref.WeakReference<Object>>> e : watched.entrySet()) {
+            int n = 0;
+            for (java.lang.ref.WeakReference<Object> w : e.getValue()) if (w.get() != null) n++;
+            o.put(e.getKey(), n + " of " + e.getValue().size());
+        }
+        return o;
     }
 
     // ---------- the page ----------
@@ -347,7 +401,12 @@ public class RealPhoneTest {
         if (g != null) r.put("gfxMB", Math.round(Integer.parseInt(g) / 1024f));
         // The graphics chip's own share (the GL and EGL rows of the table: textures and buffers the driver holds).
         int gl = 0;
-        for (String row : new String[] { "GL mtrack", "EGL mtrack" }) { String v = firstMatch(d, "(?m)^\\s*" + row + "\\s+(\\d+)"); if (v != null) gl += Integer.parseInt(v); }
+        for (String row : new String[] { "GL mtrack", "EGL mtrack" }) {
+            String v = firstMatch(d, "(?m)^\\s*" + row + "\\s+(\\d+)");
+            if (v == null) continue;
+            gl += Integer.parseInt(v);
+            r.put(row.startsWith("EGL") ? "eglMB" : "texMB", Math.round(Integer.parseInt(v) / 1024f));
+        }
         if (gl > 0) r.put("glMB", Math.round(gl / 1024f));
     }
 

@@ -32,6 +32,11 @@ for (const p of phones) {
   if (seq.length) md.push("", `Memory over the session, MB open/closed (start ${ph.memStartMB > 0 ? ph.memStartMB : "?"}): ${seq.join(", ")}`);
   const lay = p.sports.filter((s) => s.layers || s.style).map((s) => `${NAMES[s.sport] || s.sport}${s.round > 1 ? " " + s.round : ""}: ${[s.style, ...(s.layers || [])].filter(Boolean).join(", ")}`);
   if (lay.length) md.push("", "Style and layers on: " + cell(lay.join("; ")));
+  // What stayed behind once each screen closed (weak references, after a clean-up): "n of m" of every sport so far.
+  const left = p.sports.filter((s) => s.alive).map((s) => `${NAMES[s.sport] || s.sport}${s.round > 1 ? " " + s.round : ""}: ${Object.entries(s.alive).map(([k, v]) => `${k} ${v}`).join(", ")}`);
+  if (left.length) md.push("", "Still in memory after closing: " + cell(left.join("; ")));
+  const split = p.sports.filter((s) => s.eglAfterMB != null || s.texAfterMB != null || s.gfxLaterMB != null).map((s) => `${NAMES[s.sport] || s.sport}${s.round > 1 ? " " + s.round : ""} surfaces ${s.eglAfterMB ?? "-"}, textures ${s.texAfterMB ?? "-"}, 15 s later ${s.memLaterMB ?? "-"} (pictures ${s.gfxLaterMB ?? "-"})`);
+  if (split.length) md.push("", "Graphics once closed, MB: " + cell(split.join("; ")));
   md.push("", p.done ? (p.done.problems.length ? "Problems: " + cell(p.done.problems.join("; ")) : "No problems.") : "The test didn't finish on this phone.", "");
 }
 writeFileSync(join(dir, "real-phones.md"), md.join("\n") + "\n");
