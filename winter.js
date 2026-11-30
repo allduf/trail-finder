@@ -706,13 +706,14 @@ body:not(.sport-ski) details.legend.sk-key { display: none !important; }
 /* The colour key of the shaded layers, top left of the map, on the flat and the 3D map (FATMAP's key bar) */
 .leaflet-control.sk-bars { display: flex; flex-direction: column; gap: 4px; margin-top: 6px; pointer-events: auto; }
 .leaflet-control.sk-bars[hidden] { display: none; }
-.sk-bar { all: unset; box-sizing: border-box; display: block; width: 188px; max-width: calc(100vw - 150px); cursor: pointer; border-radius: 8px; overflow: hidden; background: rgba(18, 26, 34, .82);
+.sk-bar { all: unset; box-sizing: border-box; display: block; min-width: 188px; max-width: calc(100vw - 130px); cursor: pointer; border-radius: 8px; overflow: hidden; background: rgba(18, 26, 34, .82);
   box-shadow: 0 1px 4px #0005; color: #fff; font: 700 10px/1 system-ui, sans-serif; }
-.sk-bar .bt { display: block; padding: 3px 6px 2px; font-size: 9.5px; letter-spacing: .04em; text-transform: uppercase; opacity: .85; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.sk-bar .bc { display: flex; height: 8px; }
-.sk-bar .bc i { flex: 1; }
-.sk-bar .bl { display: flex; padding: 2px 0 3px; }
-.sk-bar .bl span { flex: 1; text-align: center; white-space: nowrap; font-size: 9.5px; }
+/* As wide as its words need (each label its own room, the title never cut), the keys under each other all one width */
+.sk-bar .bt { display: block; padding: 3px 6px 2px; font-size: 9.5px; line-height: 1.2; letter-spacing: .04em; text-transform: uppercase; opacity: .85; }
+.sk-bar .bc, .sk-bar .bl { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); }
+.sk-bar .bc { height: 8px; }
+.sk-bar .bl { padding: 2px 0 3px; }
+.sk-bar .bl span { padding: 0 2px; text-align: center; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: 9.5px; }
 .sk-bar:focus-visible { outline: 2px solid #ffe14d; }
 /* A route's short card at the top of its details (FATMAP's route card) */
 #skiPane .sk-rc { display: flex; flex-direction: column; gap: 8px; }
@@ -4943,9 +4944,27 @@ body:not(.sport-ski) details.legend.sk-key { display: none !important; }
   // bring back an earlier day's picture.
   const LOAD = Date.now().toString(36);
   const groundChanged = () => window.dispatchEvent(new Event("tf:ground"));
+  // Under the phone's own map (native-map.js: html.tf-under) the flat map's layers are hidden: its painted layers wait
+  // (an empty tile) instead of painting the same slopes a second time beside native 3D's own pictures, and are painted
+  // as soon as the flat map shows again. done() a moment later: Leaflet only takes a tile once createTile has returned.
+  const underNative = () => document.documentElement.classList.contains("tf-under");
+  const flatWaiting = new Set();
+  function flatTile(grid, fn, c, done) {
+    const cv = document.createElement("canvas");
+    cv.width = cv.height = 256;
+    if (underNative()) { flatWaiting.add(grid); setTimeout(() => done(null, cv), 0); return cv; }
+    fn(c.z, c.x, c.y).then((img) => { cv.getContext("2d").putImageData(img, 0, 0); done(null, cv); }, (e) => done(e, cv));
+    return cv;
+  }
+  new MutationObserver(() => {
+    if (!flatWaiting.size || underNative()) return;
+    for (const g of flatWaiting) if (g._map) g.redraw();
+    flatWaiting.clear();
+  }).observe(document.documentElement, { attributes: true, attributeFilter: ["class"] });
   // wide: the 3D maps' stripes (web 3D and the phones' own 3D), wider and further apart than on the flat map, so a
   // slope seen at an angle still shows even stripes instead of thin wavy lines (alex 2026-11-26).
-  async function paint(z, x, y, wide) {
+  // signal: native 3D no longer needs this picture (it moved on, or asked for a newer version): stops before the pixels.
+  async function paint(z, x, y, wide, signal) {
     const P = wide ? STRIPE_3D : STRIPE, W = wide ? STRIPE_3D_W : STRIPE_W;
     const data = example ? exampleData() : avy;
     const out = new ImageData(256, 256);
@@ -5015,7 +5034,9 @@ body:not(.sport-ski) details.legend.sk-key { display: none !important; }
     if (!any) return out;
     // Painted down to zoom 16 from the terrain's zoom 15 heights, smoothed, so close up the stripes stay thin and the
     // edges smooth instead of a zoom 14 picture blown up (alex 2026-11-26: stripes looked thick and blocky up close).
+    if (signal && signal.aborted) return out;
     const E = await dem(z, x, y, Math.max(0, z - DEM_MAX)), o = out.data, thr = minSlope(E.z), k = 25 / thr;
+    if (signal && signal.aborted) return out;
     for (let py = 0; py < 256; py++) {
       const lat = lats[py], m = (40075016.686 * Math.cos((lat * Math.PI) / 180)) / (256 * 2 ** z);
       const y0 = py > 0 ? py - 1 : py, y1 = py < 255 ? py + 1 : py;
@@ -5061,18 +5082,13 @@ body:not(.sport-ski) details.legend.sk-key { display: none !important; }
   // of code (avalanche-rules). Only once this phone's app build draws the avalanche card beside it ("tf-native-avy", set
   // when the native map shows it): an older build would get the colours without the card and its warnings.
   const nativeAvyOk = () => { try { return localStorage.getItem("tf-native-avy") === "1"; } catch { return false; } };
-  groundAdd("avy", { paint: (z, x, y) => paint(z, x, y, true), on: () => sport === "ski" && avyOn && nativeAvyOk() && !$("avCard").hidden, ver: () => LOAD + "." + ver, min: 8, max: AVY_MAX, opacity: 1, z: 360,
+  groundAdd("avy", { paint: (z, x, y, signal) => paint(z, x, y, true, signal), on: () => sport === "ski" && avyOn && nativeAvyOk() && !$("avCard").hidden, ver: () => LOAD + "." + ver, min: 8, max: AVY_MAX, opacity: 1, z: 360,
     credit: "Avalanche forecast: Avalanche Canada · Terrain: Mapzen Terrain Tiles", keep: false });
 
   // 2D map layer
   map.createPane("avy").style.zIndex = 360;
   const AvyGrid = L.GridLayer.extend({
-    createTile(c, done) {
-      const cv = document.createElement("canvas");
-      cv.width = cv.height = 256;
-      paint(c.z, c.x, c.y).then((img) => { cv.getContext("2d").putImageData(img, 0, 0); done(null, cv); }, (e) => done(e, cv));
-      return cv;
-    },
+    createTile(c, done) { return flatTile(this, paint, c, done); },
   });
   const avyGrid = new AvyGrid({ pane: "avy", minZoom: 8, maxNativeZoom: AVY_MAX, maxZoom: 20, attribution: 'Avalanche forecast: <a href="https://avalanche.ca">Avalanche Canada</a> · Terrain: <a href="https://registry.opendata.aws/terrain-tiles/">Mapzen Terrain Tiles</a>' });
 
@@ -5089,7 +5105,7 @@ body:not(.sport-ski) details.legend.sk-key { display: none !important; }
     }
   }
   // 3D map layer, through a tile protocol that paints the same tiles as PNGs.
-  let ver = 0, protocol = false;
+  let ver = 0, protocol = false, paintWas = "";   // paintWas: paintKey() of the version painted (refreshAvy)
   function sync3d() {
     const gl = window.trailMap3d;
     if (!gl || !window.maplibregl) return;
@@ -5156,12 +5172,7 @@ body:not(.sport-ski) details.legend.sk-key { display: none !important; }
   }
   map.createPane("skislope").style.zIndex = 355;
   const SlopeGrid = L.GridLayer.extend({
-    createTile(c, done) {
-      const cv = document.createElement("canvas");
-      cv.width = cv.height = 256;
-      paintSlope(c.z, c.x, c.y).then((img) => { cv.getContext("2d").putImageData(img, 0, 0); done(null, cv); }, (e) => done(e, cv));
-      return cv;
-    },
+    createTile(c, done) { return flatTile(this, paintSlope, c, done); },
   });
   const slopeGrid = new SlopeGrid({ pane: "skislope", minZoom: 9, maxNativeZoom: 14, maxZoom: 20, attribution: 'Slope angle: <a href="https://registry.opendata.aws/terrain-tiles/">Mapzen Terrain Tiles</a>' });
   let slopeProtocol = false;
@@ -5204,12 +5215,7 @@ body:not(.sport-ski) details.legend.sk-key { display: none !important; }
   function paintedLayer(id, paintFn, o) {
     map.createPane(id).style.zIndex = o.z;
     const Grid = L.GridLayer.extend({
-      createTile(c, done) {
-        const cv = document.createElement("canvas");
-        cv.width = cv.height = 256;
-        paintFn(c.z, c.x, c.y).then((img) => { cv.getContext("2d").putImageData(img, 0, 0); done(null, cv); }, (e) => done(e, cv));
-        return cv;
-      },
+      createTile(c, done) { return flatTile(this, paintFn, c, done); },
     });
     const grid = new Grid({ pane: id, minZoom: o.minZoom, maxNativeZoom: o.maxNative || 14, maxZoom: 20, opacity: o.opacity || 1, attribution: o.attribution });
     let proto = false, want = false;
@@ -5731,15 +5737,31 @@ body:not(.sport-ski) details.legend.sk-key { display: none !important; }
   }
   document.getElementById("layersBtn")?.addEventListener("click", () => { if (sport === "ski") makeThumbs(); });
 
+  // What the slope colours are painted from (paint()): each area in order, its outline, band heights, problem
+  // directions and the day shown there (none once expired), and the example. The pictures get a new version, so every
+  // map paints them again, only when this changes: the same bulletin read again live (as the app opens) left the
+  // colours as they were but had native 3D drop and paint every tile again, two or three times (alex 2026-11-29: the
+  // colours took a long while to come in on the iPhone's 3D map).
+  function paintKey() {
+    const data = example ? exampleData() : avy;
+    if (!data) return "";
+    return (example ? "ex|" : "") + (data.areas || []).map((a) => {
+      let n = 0, s = 0;
+      for (const p of a.polys || []) for (const q of p) { n++; s += q[0] * 3.1 + q[1]; }
+      const d = fcExpired(a.forecast) ? null : dayOf(a.forecast), b = a.bands || {}, m = a.mask || {};
+      return [a.id, n, s.toFixed(6), b.lo, b.hi, m.alp, m.tln, m.btl, d ? `${d.alp}.${d.tln}.${d.btl}` : "-"].join(":");
+    }).join(";");
+  }
   function refreshAvy() {
     syncDay();   // the day to show (the map may have moved to a forecast starting on another day)
     clockWas = avyClock();
     // A less exposed way on the map found for another day than the one now shown (a day picked): found again for it.
     if (sport === "ski" && (plan.show || plan.on) && plan.safe && plan.path && plan.path.key === planKey() && plan.path.av && plan.path.av.date != null && plan.path.av.date !== dayDate && !plan.wait && !plan.fail) { plan.path = null; planChanged(); }
-    ver++;
+    const key = paintKey(), fresh = key !== paintWas;
+    if (fresh) { paintWas = key; ver++; }
     const want = sport === "ski" && avyOn;
     if (want && !avy && !example) loadAvy();
-    if (want) { if (!map.hasLayer(avyGrid)) avyGrid.addTo(map); else avyGrid.redraw(); }
+    if (want) { if (!map.hasLayer(avyGrid)) avyGrid.addTo(map); else if (fresh) avyGrid.redraw(); }
     else if (map.hasLayer(avyGrid)) map.removeLayer(avyGrid);
     sync3d();
     groundChanged();   // native 3D asks for the new pictures (a new day, example on or off, the forecast in)
