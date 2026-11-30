@@ -205,7 +205,16 @@ final class GroundTiles: NSObject, MLNNetworkConfigurationDelegate {
             guard let send = self.screen?.onEvent else { self.finish(r, .failed); return }
             send("groundTile", ["r": r, "id": id, "z": z, "x": x, "y": y])
         }
-        DispatchQueue.global().asyncAfter(deadline: .now() + 30) { self.finish(r, .failed) }
+        // No answer in 30 s: the page is told to stop painting it (as Android's NativeGround.java does), so it doesn't keep
+        // painting pictures nobody waits for while MapLibre asks again.
+        DispatchQueue.global().asyncAfter(deadline: .now() + 30) {
+            self.lock.lock()
+            let had = self.waiting[r] != nil
+            self.lock.unlock()
+            guard had else { return }
+            self.finish(r, .failed)
+            DispatchQueue.main.async { self.screen?.onEvent?("groundStop", ["r": r]) }
+        }
         return r
     }
     // MapLibre no longer needs it (it scrolled away, or the map closed).
