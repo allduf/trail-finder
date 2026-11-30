@@ -25,7 +25,7 @@ for (const p of phones) {
   const ph = p.phone;
   md.push(`### ${ph.maker || "?"} ${ph.model || p.folder} · Android ${ph.android || "?"} · ${ph.gpu || "graphics chip not read"}`, "",
     "| Sport | Opened | Black share of the map | New pictures while moving | Map moves | Memory | Isn't responding |", "|---|---|---|---|---|---|---|");
-  for (const s of p.sports) md.push(`| ${NAMES[s.sport] || s.sport}${s.batterySaver ? " (Battery Saver on)" : ""} | ${cell(s.error ? "✗ " + s.error : s.opened + (s.toast ? ` · note: "${s.toast}"` : ""))} | ${s.black >= 0 ? Math.round(s.black * 100) + "%" : "-"} | ${fr(s.frames)} | ${s.moves ?? "-"} | ${s.memMB > 0 ? s.memMB + " MB" : "-"} | ${s.notResponding ? "yes" : "no"} |`);
+  for (const s of p.sports) md.push(`| ${NAMES[s.sport] || s.sport}${s.batterySaver ? " (Battery Saver on)" : ""} | ${cell(s.error ? "✗ " + s.error : s.opened + (s.toast ? ` · note: "${s.toast}"` : "") + (s.popups ? ` · closed first: ${s.popups.join(", ")}` : ""))} | ${s.black >= 0 ? Math.round(s.black * 100) + "%" : "-"} | ${fr(s.frames)} | ${s.moves ?? "-"} | ${s.memMB > 0 ? s.memMB + " MB" + (s.gfxMB > 0 ? ` (pictures ${s.gfxMB} MB)` : "") : "-"} | ${s.notResponding ? "yes" : "no"} |`);
   md.push("", p.done ? (p.done.problems.length ? "Problems: " + cell(p.done.problems.join("; ")) : "No problems.") : "The test didn't finish on this phone.", "");
 }
 writeFileSync(join(dir, "real-phones.md"), md.join("\n") + "\n");

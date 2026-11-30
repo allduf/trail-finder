@@ -12,8 +12,9 @@ name: Real phones (Android)
 # only build it (no phones). Not in auto-retry.yml's list on purpose: a re-run would use 3 more of the day's 5 real-phone
 # runs and fail on the limit. Repository secret (Settings > Secrets and variables > Actions):
 #   FIREBASE_TEST_LAB_KEY   the whole text of a Firebase project's service account key file (roles: Firebase Test Lab
-#                           Admin, Firebase Analytics Viewer, Storage Object Viewer; the project's Cloud Testing API and
-#                           Cloud Tool Results API turned on). Without it the job builds the test and says so.
+#                           Admin, Firebase Analytics Viewer, Storage Object Viewer, and Editor, which Test Lab's own
+#                           results storage needs to take the app; the project's Cloud Testing API and Cloud Tool Results
+#                           API turned on). Without it the job builds the test and says so.
 # Google plans to shut Test Lab down on 2027-09-30 (its successor: Developer Device Platform on Google Cloud).
 on:
   workflow_dispatch:
