@@ -2091,6 +2091,19 @@
     }
     return (await fillTile(z, x, y, covered(have, z, x, y), abort, site, sharpMid(await loadSharp(), z, x, y))).data || null;
   };
+  // The same close-ups in the phones' own 3D map (alex 2026-11-30, a tester asked for a sharper Winter map; alex picked
+  // "match the website's close-up on phones"): native 3D's Winter style stops at the zoom-15 sharpened photos, so up
+  // close it only enlarged them. It asks this page for zooms 15-16 as a ground layer (native-ground.js, the same way as
+  // the slope layers, so app builds already on phones get it with no new build), drawn by the same workers, at most
+  // PHONE_HD_SLOTS at once. Under every other ground layer (z), kept a day on the phone (the photos don't change).
+  // Skiing on Winter only: native-map.js baseFor shows Winter there for Satellite and Winter.
+  const nativeWinter = () => document.body.classList.contains("sport-ski") && /^(sat|sathybrid|winter)$/.test((document.getElementById("basemap") || {}).value || "");
+  (window.tfGround = window.tfGround || {}).winterhd = {
+    paint: (z, x, y, signal) => (z >= 15 ? window.tfWinterTile(z, x, y, signal) : null),
+    on: nativeWinter, ver: () => "1" + SHARP_REV.replace(/\W/g, ""), min: 15, max: 16, opacity: 1, z: 100, keep: true,
+    credit: "Winter close-ups: Copernicus Sentinel-2 (ESA), Mapterhorn heights, Esri photo detail",
+  };
+  for (const ev of ["tf:sport", "tf:basemap"]) window.addEventListener(ev, () => window.dispatchEvent(new Event("tf:ground")));
 
   // ---------- phone memory ----------
   // MapLibre paints the photos and lines for each piece of ground in view into a 2048 px buffer (about 32 MB with
