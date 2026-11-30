@@ -1183,7 +1183,7 @@ body:not(.sport-moto) .mt-flybar { display: none !important; }
   }
   // Words that read like a ride, not one place: "to", "via", "loop", a length, dirt or paved.
   const rideLike = (q) => /\s(?:to|via|through|then|and back)\s|\bloop\b|\bround trip\b|\d\s*(?:km|h\b|hours?)|\b(?:dirt|gravel|paved|pavement|twisties|mix|mixed)\b/i.test(" " + q + " ");
-  const repaintGL = () => requestAnimationFrame(() => map.eachLayer((l) => { const g = l.getMaplibreMap && l.getMaplibreMap(); if (g && g.triggerRepaint) g.triggerRepaint(); }));
+  const repaintGL = () => requestAnimationFrame(() => map.eachLayer((l) => { const g = l.getMaplibreMap && l.getMaplibreMap(); if (g && g.triggerRepaint) { if (g.resize) g.resize(); g.triggerRepaint(); } }));   // resize first: a repaint alone left a stale band on Moto's own roads map
   // A dialog closing over the map (Ask) leaves the same strip: drawn again then too.
   document.addEventListener("close", (e) => { if (isMoto() && e.target && e.target.tagName === "DIALOG") { repaintGL(); setTimeout(repaintGL, 400); } }, true);
   function setPlanning(on) {
@@ -1195,7 +1195,7 @@ body:not(.sport-moto) .mt-flybar { display: none !important; }
     renderRoute(); drawWaypoints();
     // The plan bar sits over the map's own drawing (the vector base map and Moto's roads): once it hides, those are
     // drawn again, or a pale strip stayed where it was (video filming 2026-11-30, iPhone and Chrome).
-    if (!on) { repaintGL(); setTimeout(repaintGL, 800); }
+    repaintGL(); setTimeout(repaintGL, 800);   // shown or hidden: the band showed with the plan bar up too
   }
   // The road events load in the background as soon as you plan (alex: "it can run in the background"), and every 10
   // minutes the open route is checked again: a new closure on it re-plans around it (not while you ride it: then it
