@@ -21,6 +21,9 @@ const DAYS = 730;          // reports from the last two years
 const LEAN = 8;            // a zone with 8 reports counts half its own fit, half its region's
 const MAX = 25;            // never move the number more than this
 const BAND = { dry: [0, 19], tacky: [20, 59], muddy: [60, 100] };
+// Hand-entered points from riders we know (data/loam-calibration.json) can say more than the three report words.
+// They are trusted: after the fit, each zone's shift is kept inside the range that puts its trusted points in their band.
+const HAND_BAND = { ...BAND, "prime-dry": [40, 44], prime: [40, 59], "prime-wet": [55, 59] };
 
 const ZONES = [...html.matchAll(/\{ id: "(\w+)", name: "([^"]+)", box: \[([^\]]+)\] \}/g)].map((m) => ({ id: m[1], name: m[2], box: m[3].split(",").map(Number) }));
 const alberta = JSON.parse(html.match(/const ALBERTA_ZONES = (\[[^\]]+\])/)[1]);
@@ -49,6 +52,15 @@ for (const r of await res.json()) {
   reports.push({ cell, hour, c: r.condition, zone: z && z.id, region: z && regionOf(z.id) && regionOf(z.id).id });
 }
 console.log(`${reports.length} dry, tacky or muddy report(s) to compare.`);
+// The reading the app showed is in the point, so no forecast archive is needed for it.
+const hand = (() => { try { return JSON.parse(readFileSync(new URL("data/loam-calibration.json", root), "utf8")); } catch { return null; } })();
+const trusted = [];
+for (const p of (hand && hand.v === 1 && hand.points) || []) {
+  if (!HAND_BAND[p.felt] || !Number.isFinite(p.reading) || !Number.isFinite(p.lat) || !Number.isFinite(p.lon)) { console.log(`Skipped a hand point: ${JSON.stringify(p)}`); continue; }
+  const z = zoneAt(p.lat, p.lon);
+  trusted.push({ cell: cellOf(p.lat, p.lon), hour: p.date, c: p.felt, v: p.reading, trusted: true, zone: z && z.id, region: z && regionOf(z.id) && regionOf(z.id).id });
+}
+console.log(`${trusted.length} hand-entered point(s).`);
 
 // ---------- the Loam index at each report's spot and hour (lmiAt in index.html, before tuning) ----------
 // Each soil's own scale (soilScale and soilAt in index.html; data/loam-soil.json from scripts/build-loam-soil.py).
@@ -63,11 +75,19 @@ const soilAt = (key) => {
   const [lat, lon] = key.split(",").map(Number), row = loamSoil.rows[Math.round((lat - loamSoil.lat0) / loamSoil.step)];
   return (row && +row[Math.round((lon - loamSoil.lon0) / loamSoil.step)]) || 4;
 };
+// The local ground (data/loam-ground.json from scripts/build-loam-soilgrids.py), as groundAt in index.html.
+const loamGround = (() => { try { const j = JSON.parse(readFileSync(new URL("data/loam-ground.json", root), "utf8")); return j.v === 1 ? j : null; } catch { return null; } })();
+const groundAt = (key) => {
+  if (!loamGround || !key) return 0;
+  const [lat, lon] = key.split(",").map(Number), row = loamGround.rows[Math.round((lat - loamGround.lat0) / loamGround.step)];
+  const c = row && row[Math.round((lon - loamGround.lon0) / loamGround.step)];
+  return c && c !== "." ? c.charCodeAt(0) - 75 : 0;
+};
 function lmiAt(h, i, key) {
   const a = h.soil_moisture_0_to_1cm[i], b = h.soil_moisture_1_to_3cm[i], c = h.soil_moisture_3_to_9cm[i];
   if (a == null || b == null || c == null) return null;
   const v = 0.5 * a + 0.3 * b + 0.2 * c;
-  return Math.round(Math.max(0, Math.min(100, soilScale(v, soilAt(key)))));
+  return Math.round(Math.max(0, Math.min(100, soilScale(v, soilAt(key)) + groundAt(key))));
 }
 const SOIL = "&hourly=soil_moisture_0_to_1cm,soil_moisture_1_to_3cm,soil_moisture_3_to_9cm&timezone=GMT";
 const byCell = new Map();
@@ -90,13 +110,13 @@ for (const [cell, list] of byCell) {
     await new Promise((ok) => setTimeout(ok, 400));
   }
 }
-const read = reports.filter((r) => r.v != null);
+const read = reports.filter((r) => r.v != null).concat(trusted);
 read.forEach((r) => console.log(`  ${r.hour} ${r.cell} ${r.zone || "-"}: rider said ${r.c}, Loam index ${r.v}`));
-console.log(`Loam index read for ${read.length} of ${reports.length}.`);
+console.log(`Loam index read for ${read.length - trusted.length} of ${reports.length}, plus ${trusted.length} hand-entered.`);
 
 // ---------- the shift per zone ----------
 // How far each report is from its band after a shift; the best shift has the least in total, the smallest move on a tie.
-const miss = (list, s) => list.reduce((a, r) => { const v = Math.max(0, Math.min(100, r.v + s)), [lo, hi] = BAND[r.c]; return a + Math.max(0, lo - v, v - hi); }, 0);
+const miss = (list, s) => list.reduce((a, r) => { const v = Math.max(0, Math.min(100, r.v + s)), [lo, hi] = HAND_BAND[r.c]; return a + Math.max(0, lo - v, v - hi); }, 0);
 function fit(list, lean) {
   const n = list.length;
   if (!n) return { shift: lean, n: 0 };
@@ -105,13 +125,24 @@ function fit(list, lean) {
   const inBand = (s) => list.filter((r) => miss([r], s) === 0).length;
   const shift = Math.round((n * best + LEAN * lean) / (n + LEAN));
   const count = (c) => list.filter((r) => r.c === c).length;
-  return { shift, n, own: best, inBandBefore: inBand(0), inBandAfter: inBand(shift), dry: count("dry"), tacky: count("tacky"), muddy: count("muddy") };
+  const prime = list.filter((r) => r.c.startsWith("prime")).length;
+  return { shift, n, ...(prime ? { prime } : {}), own: best, inBandBefore: inBand(0), inBandAfter: inBand(shift), dry: count("dry"), tacky: count("tacky"), muddy: count("muddy") };
 }
-const all = fit(read, 0), regions = {}, zones = {};
-REGIONS.forEach((g) => { regions[g.id] = fit(read.filter((r) => r.region === g.id), all.shift); });
+// Hand-entered points count only in their own zone, so one point can't move the whole region or country.
+const crowd = read.filter((r) => !r.trusted);
+const all = fit(crowd, 0), regions = {}, zones = {};
+REGIONS.forEach((g) => { regions[g.id] = fit(crowd.filter((r) => r.region === g.id), all.shift); });
 ZONES.forEach((z) => {
   const g = regionOf(z.id);
   zones[z.id] = fit(read.filter((r) => r.zone === z.id), g ? regions[g.id].shift : all.shift);
+  // Trusted points: the shifts that put every one of them in its band (lo..hi). If they agree, keep the shift in there.
+  const tr = read.filter((r) => r.trusted && r.zone === z.id);
+  if (!tr.length) return;
+  const lo = Math.max(...tr.map((r) => HAND_BAND[r.c][0] - r.v)), hi = Math.min(...tr.map((r) => HAND_BAND[r.c][1] - r.v));
+  if (lo > hi) { console.log(`  ${z.id}: hand-entered points disagree, not forced`); return; }
+  const s = Math.max(-MAX, Math.min(MAX, Math.max(lo, Math.min(hi, zones[z.id].shift))));
+  if (s !== zones[z.id].shift) zones[z.id] = { ...zones[z.id], shift: s, inBandAfter: zones[z.id].n - read.filter((r) => r.zone === z.id && miss([r], s) > 0).length };
+  zones[z.id].hand = tr.length;
 });
 Object.entries(zones).filter(([, z]) => z.n || z.shift).forEach(([id, z]) => console.log(`  ${id}: shift ${z.shift > 0 ? "+" : ""}${z.shift} from ${z.n} report(s)` +
   (z.n ? ` (own fit ${z.own}, in band ${z.inBandBefore} before, ${z.inBandAfter} after)` : " (from its region)")));
