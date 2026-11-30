@@ -159,7 +159,14 @@
     const steepKm = aspects.reduce((s, x) => s + x, 0);
     const faces = steepKm ? ASPECTS.filter((_, i) => aspects[i] >= steepKm * 0.15).sort((a, b) => aspects[ASPECTS.indexOf(b)] - aspects[ASPECTS.indexOf(a)]) : [];
     const oh = await overhead(pts, total, dem).catch(() => null);
-    return { pts, sl, total, up, down, top, min: Math.min(...es), max: top.e, maxSlope: Math.max(...sl), km30, km35, km45, faces,
+    // For ski runs (winter.js run card), the steepest pitch and the average, as runs are usually given: each point's slope
+    // is already measured across about 25 m of ground (the heights either side of it, zoom 13), so pitch is the steepest
+    // single point. maxSlope, the km on 30°+ and the terrain class keep the middle of three, which needs about 50 m of steep
+    // ground and read short chutes 5° or more gentler (Stephan's Chute on Whistler 38° for 44°, tester 2026-11-29).
+    let slSum = 0;
+    pts.forEach((p, i) => { if (i) slSum += ((p.slope + pts[i - 1].slope) / 2) * (p.d - pts[i - 1].d); });
+    const avgSlope = total > 0 ? slSum / total : pts.length ? pts[0].slope : 0;
+    return { pts, sl, total, up, down, top, min: Math.min(...es), max: top.e, maxSlope: Math.max(...sl), pitch: Math.max(...pts.map((p) => p.slope)), avgSlope, km30, km35, km45, faces,
       above: oh ? oh.km : null, traps: oh ? oh.trapKm : null };
   }
 

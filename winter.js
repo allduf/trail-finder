@@ -1824,13 +1824,15 @@ body:not(.sport-ski) details.legend.sk-key { display: none !important; }
   // so the table and the problems agree with them. An older cached ski-terrain.js: 50 m or more in the band.
   const bandsOnRoute = (info, b, km) => { const on = T.dangerIn(null, b, info.min, info.max).on; return on || BANDS.map(([k]) => k).filter((k) => km[k] >= 0.05); };
   // Height profile: distance across, height up; steep ground (30° and more) in orange, treeline and alpine heights dashed.
-  function profileSvg(info, bands) {
+  // raw (a run's card): each reading itself, as its Steepest, not the middle of three.
+  function profileSvg(info, bands, raw) {
     const W = 320, H = 130, L0 = 38, R0 = 6, T0 = 8, B0 = 18, pts = info.pts;
     const lo = Math.floor(info.min / 100) * 100, hi = Math.max(lo + 100, Math.ceil(info.max / 100) * 100);
     const X = (d) => L0 + (d / (info.total || 1)) * (W - L0 - R0), Y = (e) => T0 + (1 - (e - lo) / (hi - lo)) * (H - T0 - B0);
     const line = pts.map((p) => `${X(p.d).toFixed(1)},${Y(p.e).toFixed(1)}`).join(" ");
     let steep = "";
-    pts.forEach((p, i) => { if (i && info.sl[i] >= 30) steep += `M${X(pts[i - 1].d).toFixed(1)} ${Y(pts[i - 1].e).toFixed(1)}L${X(p.d).toFixed(1)} ${Y(p.e).toFixed(1)}`; });
+    const sl = raw ? pts.map((p) => p.slope) : info.sl;
+    pts.forEach((p, i) => { if (i && sl[i] >= 30) steep += `M${X(pts[i - 1].d).toFixed(1)} ${Y(pts[i - 1].e).toFixed(1)}L${X(p.d).toFixed(1)} ${Y(p.e).toFixed(1)}`; });
     const bandLines = [[bands.lo, "treeline"], [bands.hi, "alpine"]].filter(([e]) => e > lo && e < hi)
       .map(([e, n]) => `<line x1="${L0}" x2="${W - R0}" y1="${Y(e).toFixed(1)}" y2="${Y(e).toFixed(1)}" class="pf-band"/><text x="${W - R0 - 2}" y="${(Y(e) - 3).toFixed(1)}" text-anchor="end" class="pf-lbl">${n} ~${e} m</text>`).join("");
     const kmMax = info.total / 1000, tick = kmMax > 20 ? 5 : kmMax > 8 ? 2 : kmMax > 3 ? 1 : 0.5;
@@ -1846,7 +1848,7 @@ body:not(.sport-ski) details.legend.sk-key { display: none !important; }
       <div class="pf-read" aria-live="polite">Move along the profile to see the spot on the map.</div>`;
   }
   const hoverLayer = L.layerGroup();
-  function bindProfile(el, info) {
+  function bindProfile(el, info, raw) {
     const svg = el.querySelector(".sk-prof"), cur = svg && svg.querySelector(".pf-cur"), read = el.querySelector(".pf-read");
     if (!svg) return;
     const W = 320, L0 = 38, R0 = 6;
@@ -1857,7 +1859,7 @@ body:not(.sport-ski) details.legend.sk-key { display: none !important; }
       while (i < info.pts.length - 1 && info.pts[i].d < d) i++;
       const p = info.pts[i];
       cur.setAttribute("x1", x.toFixed(1)); cur.setAttribute("x2", x.toFixed(1)); cur.setAttribute("visibility", "visible");
-      read.textContent = `${fmtM(p.e)} · ${(p.d / 1000).toFixed(1)} km · ground ${Math.round(info.sl[i])}° facing ${ASPECTS[p.asp].toUpperCase()}`;
+      read.textContent = `${fmtM(p.e)} · ${(p.d / 1000).toFixed(1)} km · ground ${Math.round(raw ? p.slope : info.sl[i])}° facing ${ASPECTS[p.asp].toUpperCase()}`;
       hoverLayer.clearLayers();
       hoverLayer.addLayer(L.circleMarker([p.lat, p.lon], { radius: 7, color: "#fff", weight: 3, fillColor: "#e8590c", fillOpacity: 1, interactive: false }));
       if (!map.hasLayer(hoverLayer)) hoverLayer.addTo(map);
@@ -1866,16 +1868,24 @@ body:not(.sport-ski) details.legend.sk-key { display: none !important; }
     svg.addEventListener("pointerdown", move);
     svg.addEventListener("pointerleave", () => { cur.setAttribute("visibility", "hidden"); read.textContent = "Move along the profile to see the spot on the map."; hoverLayer.clearLayers(); });
   }
-  function elevHtml(info, bands, area, onCard) {
+  // Where the slope angles come from (a tester 2026-11-29 found run angles a little gentle): heights about 20 m apart
+  // can't see a short roll or a cliff band, so a few metres of a run can be steeper than the number.
+  const SLOPE_SRC = "Slope angles are estimates from elevation data (Mapzen Terrain Tiles, from Natural Resources Canada's model in Canada, heights about 20 to 30 m apart). Short pitches can be steeper.";
+  // A run ridden down from a lift: not a resort traverse or boot-pack (walk), not a skin track (uphill).
+  const isRun = (r) => !!r && (r.type === "resort" || r.type === "offpiste") && !r.walk && !isUphill(r);
+  // A run's steepest: its steepest single reading (ski-terrain.js pitch; an older cached copy: maxSlope).
+  const runPitch = (info) => (info.pitch != null ? info.pitch : info.maxSlope);
+  function elevHtml(info, bands, area, onCard, run) {
     const bk = bandKm(info, bands), asp = info.faces.map((s) => s.toUpperCase()).join(", ");
     return `<h4>${onCard ? "Slopes" : "Elevation"}</h4>
       ${onCard ? "" : `<div class="sk-stats"><div><b>${fmtM(info.max)}</b><span>top</span></div><div><b>${fmtM(info.min)}</b><span>bottom</span></div>
         <div><b>↑ ${fmtM(info.up)}</b><span>climb</span></div><div><b>↓ ${fmtM(info.down)}</b><span>descent</span></div></div>
       ${profileSvg(info, bands)}`}
-      <dl><dt>Ground</dt><dd>steepest about ${Math.round(info.maxSlope)}°${info.km30 >= 0.05 ? `; ${info.km30.toFixed(1)} km on slopes of 30° or more${info.km35 >= 0.05 ? ` (${info.km35.toFixed(1)} km of 35°+)` : ""}` : "; no slopes of 30° or more under the route, as far as the terrain map can see"}</dd>
+      <dl><dt>Ground</dt><dd>steepest about ${Math.round(run ? runPitch(info) : info.maxSlope)}°${run && info.avgSlope != null ? `, average about ${Math.round(info.avgSlope)}°` : ""}${info.km30 >= 0.05 ? `; ${info.km30.toFixed(1)} km on slopes of 30° or more${info.km35 >= 0.05 ? ` (${info.km35.toFixed(1)} km of 35°+)` : ""}` : (run ? runPitch(info) : info.maxSlope) >= 30 ? "; only short stretches of 30° or more" : "; no slopes of 30° or more under the route, as far as the terrain map can see"}</dd>
       ${asp ? `<dt>Steep parts face</dt><dd>${asp}</dd>` : ""}
       <dt>Bands</dt><dd>${BANDS.filter(([b]) => bk[b] >= 0.05).map(([b, n]) => `${n} ${bk[b].toFixed(1)} km`).join(" · ")}</dd></dl>
-      ${onCard ? "" : `<p class="sk-note">Orange on the profile is 30° and steeper.</p>`}`;
+      ${onCard ? "" : `<p class="sk-note">Orange on the profile is 30° and steeper.</p>`}
+      <p class="sk-note">${SLOPE_SRC}</p>`;
   }
 
   // Avalanche Canada forecast for the route, and riders' reports of avalanches near it (data/avalanche-reports.json).
@@ -2460,13 +2470,19 @@ body:not(.sport-ski) details.legend.sk-key { display: none !important; }
   // alex 2026-11-03: "the same kind of info elevation table in the trail info, a bit like mtb trail": six boxes
   // (length, climb, descent, time, top, bottom) and the height profile right on the card, not only under More details.
   const rcGrid = (cells) => `<div class="sk-stats sk-stats3">${cells.map(([v, n, tip]) => `<div${tip ? ` title="${tip}"` : ""}><b>${v}</b><span>${n}</span></div>`).join("")}</div>`;
-  function fillCard(info, bands) {
+  // A ski run (resort run or resort off-piste) shows how steep it is in place of the climb and the touring time, which
+  // say nothing about a run ridden from a lift.
+  // ski-terrain.js reads a line from its lower end (a tour climbs), so a run's descent is the larger of the two.
+  const RUN_TIP = "Estimate from elevation data: the steepest 25 m of ground under the run, and the average along it";
+  function fillCard(info, bands, run) {
     const el = $("skRcStats");
     if (!el) return;
-    el.innerHTML = rcGrid([[(info.total / 1000).toFixed(1) + " km", "Length"], ["↑ " + fmtM(info.up), "Climb"], ["↓ " + fmtM(info.down), "Descent"],
+    el.innerHTML = rcGrid(run ? [[(info.total / 1000).toFixed(1) + " km", "Length"], ["↓ " + fmtM(Math.max(info.up, info.down)), "Descent"], [`${Math.round(runPitch(info))}°`, "Steepest", RUN_TIP],
+      [info.avgSlope != null ? `${Math.round(info.avgSlope)}°` : "—", "Average slope", RUN_TIP], [fmtM(info.max), "Top"], [fmtM(info.min), "Bottom"]]
+      : [[(info.total / 1000).toFixed(1) + " km", "Length"], ["↑ " + fmtM(info.up), "Climb"], ["↓ " + fmtM(info.down), "Descent"],
       [fmtHours(tourHours(info)), "Est. time", "Munter estimate: 4 km or 400 m of climb an hour up, 10 km or 1000 m an hour down"], [fmtM(info.max), "Top"], [fmtM(info.min), "Bottom"]])
-      + profileSvg(info, bands || DEFAULT_BANDS) + `<p class="sk-note">Orange on the profile is 30° and steeper.</p>`;
-    bindProfile(el, info);
+      + profileSvg(info, bands || DEFAULT_BANDS, run) + `<p class="sk-note">Orange on the profile is 30° and steeper.</p>`;
+    bindProfile(el, info, run);
   }
   // ---------- conditions on the route card ----------
   // alex 2026-10-27: "when i click on a ski route i would like to see all the weather information necessary for
@@ -2772,7 +2788,7 @@ body:not(.sport-ski) details.legend.sk-key { display: none !important; }
         <div class="sk-rc-tag" id="skRcTag">${[esc(kindLabel(r, t)), diffPill(r.diff)].filter(Boolean).join(" · ")}</div>
         ${r.wb ? `<p class="sk-wbst" id="skWbSt"><span>Whistler Blackcomb's status today</span> <b>…</b></p>` : ""}
         ${isUphill(r) ? `<p class="sk-hint sk-up">⬆ ${esc(UP_ABOUT)}</p>` : r.walk ? `<p class="sk-hint">${esc(WALK_ABOUT)}</p>` : ""}
-        <div class="sk-rc-elev" id="skRcStats">${rcGrid([[len.toFixed(1) + " km", "Length"], ["…", "Climb"], ["…", "Descent"], ["…", "Est. time"], ["…", "Top"], ["…", "Bottom"]])}<p class="sk-note">Loading heights…</p></div>
+        <div class="sk-rc-elev" id="skRcStats"${isRun(r) ? " data-run" : ""}>${rcGrid(isRun(r) ? [[len.toFixed(1) + " km", "Length"], ["…", "Descent"], ["…", "Steepest"], ["…", "Average slope"], ["…", "Top"], ["…", "Bottom"]] : [[len.toFixed(1) + " km", "Length"], ["…", "Climb"], ["…", "Descent"], ["…", "Est. time"], ["…", "Top"], ["…", "Bottom"]])}<p class="sk-note">Loading heights…</p></div>
         <div class="sk-cond" id="skCond">${condHtml()}</div>
         <div class="sk-rc-btns">
           <button type="button" id="skFly" title="Fly along the route on the 3D map"><span class="ic" aria-hidden="true">✈</span>Flyover</button>
@@ -2869,8 +2885,8 @@ body:not(.sport-ski) details.legend.sk-key { display: none !important; }
       el.innerHTML = avyHtml(area, info, p);
       const elev = $("skElev");
       const bands = area ? area.bands : DEFAULT_BANDS;
-      if (info && elev) { elev.innerHTML = elevHtml(info, bands, area, isRoute); bindProfile(elev, info); }
-      if (info && isRoute) fillCard(info, bands);   // the card's profile shows the treeline and alpine of this forecast area
+      if (info && elev) { elev.innerHTML = elevHtml(info, bands, area, isRoute, isRun(r)); bindProfile(elev, info); }
+      if (info && isRoute) fillCard(info, bands, isRun(r));   // the card's profile shows the treeline and alpine of this forecast area
       showCheck();
     };
     // Under the weather: clouds by height against the route's top and bottom (clouds.js).
