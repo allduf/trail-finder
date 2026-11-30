@@ -75,11 +75,19 @@ const soilAt = (key) => {
   const [lat, lon] = key.split(",").map(Number), row = loamSoil.rows[Math.round((lat - loamSoil.lat0) / loamSoil.step)];
   return (row && +row[Math.round((lon - loamSoil.lon0) / loamSoil.step)]) || 4;
 };
+// The local ground (data/loam-ground.json from scripts/build-loam-soilgrids.py), as groundAt in index.html.
+const loamGround = (() => { try { const j = JSON.parse(readFileSync(new URL("data/loam-ground.json", root), "utf8")); return j.v === 1 ? j : null; } catch { return null; } })();
+const groundAt = (key) => {
+  if (!loamGround || !key) return 0;
+  const [lat, lon] = key.split(",").map(Number), row = loamGround.rows[Math.round((lat - loamGround.lat0) / loamGround.step)];
+  const c = row && row[Math.round((lon - loamGround.lon0) / loamGround.step)];
+  return c && c !== "." ? c.charCodeAt(0) - 75 : 0;
+};
 function lmiAt(h, i, key) {
   const a = h.soil_moisture_0_to_1cm[i], b = h.soil_moisture_1_to_3cm[i], c = h.soil_moisture_3_to_9cm[i];
   if (a == null || b == null || c == null) return null;
   const v = 0.5 * a + 0.3 * b + 0.2 * c;
-  return Math.round(Math.max(0, Math.min(100, soilScale(v, soilAt(key)))));
+  return Math.round(Math.max(0, Math.min(100, soilScale(v, soilAt(key)) + groundAt(key))));
 }
 const SOIL = "&hourly=soil_moisture_0_to_1cm,soil_moisture_1_to_3cm,soil_moisture_3_to_9cm&timezone=GMT";
 const byCell = new Map();

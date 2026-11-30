@@ -415,6 +415,9 @@
     [/^Freeze line: the height where the soil reaches 0°C, the middle of 3 weather models \((.+)\)\. An estimate: shade, sun and snow change it on the ground\.$/, function (m, l) { return "Limite de gel : la hauteur où le sol atteint 0 °C, la valeur du milieu de 3 modèles météo (" + l.replace(/(\d),(\d)/g, "$1 $2").replace(/over /g, "plus de ") + "). Une estimation : l'ombre, le soleil et la neige la changent sur le terrain."; }],
     [/^(All|\d+ of \d+) trails?: ground likely frozen now \(soil temperature estimate\)$/, function (m, n) { return (n === "All" ? "Tous les sentiers" : n.replace(" of ", " sentiers sur ")) + " : sol probablement gelé maintenant (estimation de la température du sol)"; }],
     // Second soil model on the trail card (index.html renderWeather), 2026-11-21
+    [/^Local ground holds (less|more) water than the weather model's soil \(SoilGrids soil map\), so the number is moved (\d+) (up|down)\. An estimate\.$/, function (m, lm, k, ud) {
+      return "Le sol local retient " + (lm === "less" ? "moins" : "plus") + " d'eau que le sol du modèle météo (carte des sols SoilGrids), alors le chiffre est " + (ud === "up" ? "relevé" : "abaissé") + " de " + k + ". Une estimation.";
+    }],
     [/^Tuned by (\d+) rider reports? of how the dirt felt(?: around (.+?))?(?:: the soil model reads too (high|low) here, so the number is moved (\d+) (up|down)|: they match the soil model, so no change)\.$/, function (m, n, z, hl, k, ud) {
       return "Ajusté par " + n + " rapport" + (n > 1 ? "s" : "") + " de cyclistes sur l'état de la terre" + (z ? " autour de " + z : "") +
         (hl ? " : le modèle de sol indique trop " + (hl === "high" ? "haut" : "bas") + " ici, alors le chiffre est " + (ud === "up" ? "relevé" : "abaissé") + " de " + k : " : ils concordent avec le modèle de sol, donc aucun changement") + ".";
