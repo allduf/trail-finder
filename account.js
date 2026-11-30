@@ -552,7 +552,7 @@ dialog.acct .acct-out-row { justify-content: space-between; align-items: center;
   });
   q("acctSetEmail").addEventListener("click", async () => {
     const email = q("acctNewEmail").value.trim();
-    if (!q("acctNewEmail").reportValidity() || !email || email === api.user.email) return;
+    if (!email || email === api.user.email || !q("acctNewEmail").reportValidity()) return;
     const { error } = await api.client.auth.updateUser({ email }, { emailRedirectTo: redirect() });
     if (error) answer("acctSetEmail", "Couldn't change the email: " + (window.tfErrText ? window.tfErrText(error.message) : error.message) + ".", true);
     else answer("acctSetEmail", `Almost done: check ${email} (and your old address) and tap the confirm links. The change happens after that.`);
