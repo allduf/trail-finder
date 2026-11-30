@@ -34,7 +34,9 @@
   const fmtKm = (d) => (d < 1 ? "under 1 km" : `${Math.round(d)} km`);
   const DIRS = ["N", "NE", "E", "SE", "S", "SW", "W", "NW"];
   const compass = (d) => DIRS[Math.round((((d % 360) + 360) % 360) / 45) % 8];
-  const hm = (d) => (d ? new Date(d).toLocaleTimeString(window.tfLang && window.tfLang.lang === "fr" ? "fr-CA" : "en-CA", { hour: "numeric", minute: "2-digit" }) : "–");
+  // A time on the place's own clock when its UTC offset (ms, from the weather) is known, else on this device's clock: a
+  // phone set to another time zone showed legal light at 3:09 p.m. to 12:34 a.m. for a spot in BC.
+  const hm = (d, off) => (d ? new Date(Number.isFinite(off) ? d.valueOf() + off : d).toLocaleTimeString(window.tfLang && window.tfLang.lang === "fr" ? "fr-CA" : "en-CA", { hour: "numeric", minute: "2-digit", ...(Number.isFinite(off) ? { timeZone: "UTC" } : {}) }) : "–");
   const localDay = () => new Date().toLocaleDateString("en-CA");
   const wait = (ms) => new Promise((r) => setTimeout(r, ms));
   // fn's answer, asked again every half second until it gives one (a sport's data loads after its file), up to ms. A
@@ -168,7 +170,7 @@
     const sm = ["soil_moisture_0_to_1cm", "soil_moisture_1_to_3cm", "soil_moisture_3_to_9cm"].map(hv);
     const lows = h.temperature_2m ? h.time.map((t, k) => (Math.abs(at(t) - now) <= 864e5 ? h.temperature_2m[k] : null)).filter((v) => v != null) : [];
     const ground = { snow: hv("snow_depth"), rain2: add("precipitation", now - 2 * 864e5, now), lo24: lows.length ? Math.min(...lows) : null, soil: sm.every((v) => v != null) ? 0.5 * sm[0] + 0.3 * sm[1] + 0.2 * sm[2] : null };
-    return { w, today, ground, snowPast: add("snowfall", now - 864e5, now), snowNext: add("snowfall", now, now + 864e5), wetPast2: add("precipitation", now - 2 * 864e5, now), wetNext: add("precipitation", now, now + 864e5),
+    return { w, today, off, ground, snowPast: add("snowfall", now - 864e5, now), snowNext: add("snowfall", now, now + 864e5), wetPast2: add("precipitation", now - 2 * 864e5, now), wetNext: add("precipitation", now, now + 864e5),
       hi: day("temperature_2m_max"), lo: day("temperature_2m_min"), pop: day("precipitation_probability_max"), wet: day("precipitation_sum"), wind: day("wind_speed_10m_max"), gust: day("wind_gusts_10m_max"),
       dir: day("wind_direction_10m_dominant"), rise: day("sunrise") ? at(day("sunrise")) : null, set: day("sunset") ? at(day("sunset")) : null };
   }
@@ -248,7 +250,7 @@
     return {
       near, saved, fish: true,
       brief: (s) => { const b = bite(s); return [["Bite estimate", b ? `${b.s}/5` : null], ["Rain or snow today", mm(s.wet)]]; },
-      here: (s) => { const b = bite(s); hereBite = biteWord(b); return s ? (b ? kv("Bite estimate", `${b.s}/5`) + (b.why.length ? `<small>${esc(b.why.join(", "))}</small>` : "") : "") + kv("Sunrise and sunset", `${hm(s.rise)} · ${hm(s.set)}`) + kv("Wind", windWord(s).replace(/^Wind /, "")) + kv("Rain or snow today", mm(s.wet)) : ""; },
+      here: (s) => { const b = bite(s); hereBite = biteWord(b); return s ? (b ? kv("Bite estimate", `${b.s}/5`) + (b.why.length ? `<small>${esc(b.why.join(", "))}</small>` : "") : "") + kv("Sunrise and sunset", `${hm(s.rise, s.off)} · ${hm(s.set, s.off)}`) + kv("Wind", windWord(s).replace(/^Wind /, "")) + kv("Rain or snow today", mm(s.wet)) : ""; },
       why: (x, s) => [x.why0, ((w) => (w === hereBite ? "" : w))(biteWord(bite(s)))],   // the same as at the top: said once
       extra: () => "",
       note: [top && top.sea, `Waters: ranked by how fresh the stocking is and the river flow, from the province's stocking reports and the river gauges. Bite estimate: a 1 to 5 guide from the weather (pressure, wind, cloud, rain) and the moon, not a promise of fish.`],
@@ -269,13 +271,22 @@
       const open = [...new Set(z.rows.filter((r) => H.openNow && H.openNow(r[3])).map((r) => r[0]))];
       return { ll: null, name: z.label, why0: open.length ? `In season today (from ${z.src}): ${open.slice(0, 6).join(", ")}${open.length > 6 ? ` +${open.length - 6} more` : ""}` : `Nothing in season today (from ${z.src})`, open: () => { if (H.openAt) H.openAt(from.ll[0], from.ll[1]); } };
     });
-    const sky = H && H.skyOn ? H.skyOn(from.ll[0], from.ll[1], localDay()) : null;
+    // Light and moon on the place's own day and clock (its offset comes with the weather; without it, this device's).
+    const skies = new Map();
+    const skyOf = (s) => {
+      if (!H || !H.skyOn) return null;
+      const k = s && Number.isFinite(s.off) ? s.today + "|" + s.off : "device";
+      if (!skies.has(k)) skies.set(k, k === "device" ? H.skyOn(from.ll[0], from.ll[1], localDay()) : H.skyOn(from.ll[0], from.ll[1], s.today, s.off));
+      return skies.get(k);
+    };
+    const offOf = (s) => (s && Number.isFinite(s.off) ? s.off : undefined);
+    const legal = (s) => { const sky = skyOf(s), o = offOf(s); return sky ? `${sky.rise ? hm(sky.rise - 30 * 60000, o) : "–"} – ${sky.set ? hm(sky.set.valueOf() + 30 * 60000, o) : "–"}` : null; };
     const scent = (s) => (s && s.wind != null && s.wind >= 5 ? `${windWord(s)}: your scent drifts ${compass(s.dir + 180)}` : s ? windWord(s) : "");
     return {
       near, saved, fish: false, noDist: true,
-      brief: (s) => [["Legal light", sky ? `${sky.rise ? hm(sky.rise - 30 * 60000) : "–"} – ${sky.set ? hm(sky.set.valueOf() + 30 * 60000) : "–"}` : null], ["Wind", scent(s).replace(/^Wind /, "")]],
-      here: (s) => (sky ? kv("Legal light", `${sky.rise ? hm(sky.rise - 30 * 60000) : "–"} – ${sky.set ? hm(sky.set.valueOf() + 30 * 60000) : "–"}`) + kv("Moon", [sky.moon.name, `, ${sky.moon.pct}%`]) : "")
-        + (s ? kv("Wind", scent(s).replace(/^Wind /, "")) + kv("High and low", `${deg(s.hi)} / ${deg(s.lo)}`) + kv("Rain or snow today", mm(s.wet)) : ""),
+      brief: (s) => [["Legal light", legal(s)], ["Wind", scent(s).replace(/^Wind /, "")]],
+      here: (s) => { const sky = skyOf(s); return (sky ? kv("Legal light", legal(s)) + kv("Moon", [sky.moon.name, `, ${sky.moon.pct}%`]) : "")
+        + (s ? kv("Wind", scent(s).replace(/^Wind /, "")) + kv("High and low", `${deg(s.hi)} / ${deg(s.lo)}`) + kv("Rain or snow today", mm(s.wet)) : ""); },
       why: (x, s) => x.why0 || [scent(s), s && s.wet >= 1 ? `${mm(s.wet)} of rain or snow` : ""],
       extra: () => "",
       note: "Seasons: read from the regulations files; the regulations decide, so check them before you go. Legal light: the usual hours, 30 min before sunrise to 30 min after sunset; some provinces and hunts differ. Wind: a weather model's estimate, it turns with the hills and the hour.",
@@ -294,8 +305,8 @@
     return {
       near, saved, fish: false,
       brief: (s) => [["High and low", `${deg(s.hi)} / ${deg(s.lo)}`], ["Chance of rain or snow", s.pop == null ? null : `${Math.round(s.pop)}%`]],
-      here: (s) => (s ? kv("High and low", `${deg(s.hi)} / ${deg(s.lo)}`) + kv("Chance of rain or snow", s.pop == null ? "–" : `${Math.round(s.pop)}%`) + kv("New snow, next 24 h", cm(s.snowNext)) + kv("Sunset", hm(s.set)) : ""),
-      why: (x, s) => x.why0 || (s ? [window.tfHike && window.tfHike.trailCond ? window.tfHike.trailCond(s.ground) : "", [`${deg(s.hi)} / ${deg(s.lo)}`, s.pop != null ? `rain or snow ${Math.round(s.pop)}%` : "", s.snowNext >= 1 ? `${cm(s.snowNext)} new snow` : "", `sunset ${hm(s.set)}`].filter(Boolean).join(" · ")] : ""),
+      here: (s) => (s ? kv("High and low", `${deg(s.hi)} / ${deg(s.lo)}`) + kv("Chance of rain or snow", s.pop == null ? "–" : `${Math.round(s.pop)}%`) + kv("New snow, next 24 h", cm(s.snowNext)) + kv("Sunset", hm(s.set, s.off)) : ""),
+      why: (x, s) => x.why0 || (s ? [window.tfHike && window.tfHike.trailCond ? window.tfHike.trailCond(s.ground) : "", [`${deg(s.hi)} / ${deg(s.lo)}`, s.pop != null ? `rain or snow ${Math.round(s.pop)}%` : "", s.snowNext >= 1 ? `${cm(s.snowNext)} new snow` : "", `sunset ${hm(s.set, s.off)}`].filter(Boolean).join(" · ")] : ""),
       extra: () => "",
       note: "Hikes near you: nearest first, ones with a closure, warning or fire near them last. Trail condition (snow, ice, mud, damp or firm, at the top of nearby hikes and the middle of saved ones): an estimate from snow depth, temperature, the last 2 days of rain and soil moisture, the middle of 3 weather models. Closures, warnings and fires from the feeds the app reads. Not a trail report.",
       nearEmpty: "Zoom the map in to a valley or a town to see hikes near you.",

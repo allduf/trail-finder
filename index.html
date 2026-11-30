@@ -5856,6 +5856,7 @@ out body;`;
     return !!(map._animatingZoom || g._zooming || g._rotating || L.Draggable._dragging || map._tfHeld3d);
   }
   // Other parts (Hunting: the spot, scent cone and range rings) can move with you while the map follows you.
+  window.tfYouNow = () => (you.ll ? { lat: you.ll.lat, lon: you.ll.lng, follow: you.follow } : null);   // for parts that load after the last fix
   const tellYou = () => { if (you.ll) window.dispatchEvent(new CustomEvent("tf:you", { detail: { lat: you.ll.lat, lon: you.ll.lng, follow: you.follow, acc: you.ring ? Math.round(you.ring.getRadius()) : 0 } })); };
   // While it follows you, a pinch, a double tap or the mouse wheel zooms on the middle of the map (you), as in
   // Apple and Google Maps. Zooming round the fingers moved the map off you, and the next fix threw it back.
