@@ -160,6 +160,7 @@
   function sum(w) {
     if (!w || !w.hourly || !w.daily) return null;
     const off = (w.utc_offset_seconds || 0) * 1000, now = Date.now(), h = w.hourly, d = w.daily;
+    const placeOff = Number.isFinite(w.utc_offset_seconds) ? off : undefined;   // for clock times: unknown = this device's clock
     const at = (t) => Date.parse(t + ":00Z") - off;
     const add = (key, from, to) => h.time.reduce((s, t, i) => { const x = at(t); return x > from && x <= to ? s + (h[key][i] || 0) : s; }, 0);
     const today = new Date(now + off).toISOString().slice(0, 10), i = d.time.indexOf(today);
@@ -170,7 +171,7 @@
     const sm = ["soil_moisture_0_to_1cm", "soil_moisture_1_to_3cm", "soil_moisture_3_to_9cm"].map(hv);
     const lows = h.temperature_2m ? h.time.map((t, k) => (Math.abs(at(t) - now) <= 864e5 ? h.temperature_2m[k] : null)).filter((v) => v != null) : [];
     const ground = { snow: hv("snow_depth"), rain2: add("precipitation", now - 2 * 864e5, now), lo24: lows.length ? Math.min(...lows) : null, soil: sm.every((v) => v != null) ? 0.5 * sm[0] + 0.3 * sm[1] + 0.2 * sm[2] : null };
-    return { w, today, off, ground, snowPast: add("snowfall", now - 864e5, now), snowNext: add("snowfall", now, now + 864e5), wetPast2: add("precipitation", now - 2 * 864e5, now), wetNext: add("precipitation", now, now + 864e5),
+    return { w, today, off: placeOff, ground, snowPast: add("snowfall", now - 864e5, now), snowNext: add("snowfall", now, now + 864e5), wetPast2: add("precipitation", now - 2 * 864e5, now), wetNext: add("precipitation", now, now + 864e5),
       hi: day("temperature_2m_max"), lo: day("temperature_2m_min"), pop: day("precipitation_probability_max"), wet: day("precipitation_sum"), wind: day("wind_speed_10m_max"), gust: day("wind_gusts_10m_max"),
       dir: day("wind_direction_10m_dominant"), rise: day("sunrise") ? at(day("sunrise")) : null, set: day("sunset") ? at(day("sunset")) : null };
   }
