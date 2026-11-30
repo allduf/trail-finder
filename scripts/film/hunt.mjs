@@ -395,22 +395,19 @@ const sheet = () => jsq(`(() => { const h = document.getElementById("hub"); retu
   log("conditions: " + wxText);
   log("today: " + (await jsq(`(document.querySelector("#peekToday, .peek-today, #hnNow") || {}).innerText`, "")));
   log("spot at start: " + JSON.stringify(await jsq(`window.tfHunt && window.tfHunt.trip && window.tfHunt.trip.spot ? window.tfHunt.trip.spot() : null`, null)));
-  // Camera heading from the wind: the cone (downwind) and the spot both ahead of you, or the spot left and the cone right.
+  // The tipped one map keeps its heading (north up: the "under" camera with tilt sets only the centre and zoom), so the
+  // framing is by offsets: the centre a little south of what should show, as the near ground sits low on screen.
   const DIR = { N: 0, NE: 45, E: 90, SE: 135, S: 180, SW: 225, W: 270, NW: 315 };
   const wm = wxText.match(/From the (N|NE|E|SE|S|SW|W|NW)\b/);
-  const wTo = wm ? (DIR[wm[1]] + 180) % 360 : 225;
-  const k = Math.cos(ME[0] * Math.PI / 180), dS = (Math.atan2((SPOT[1] - ME[1]) * k, SPOT[0] - ME[0]) * 180 / Math.PI + 360) % 360;
-  let diff = ((wTo - dS + 540) % 360) - 180;
-  let B = Math.abs(diff) <= 120 ? dS + diff / 2 : dS + 90;
-  if (process.env.BRG3) B = Number(process.env.BRG3);
-  B = Math.round(((B % 360) + 360) % 360); const unwrap = (b) => (b - B0 > 180 ? b - 360 : b - B0 < -180 ? b + 360 : b);
-  B = unwrap(B);
-  log(`wind to ${wTo}, spot at ${Math.round(dS)}, camera bearing ${B}`);
-  // A step back from you along the camera heading, close enough that the blue dot and the cone are big.
-  const back = (lat, lon, m) => ({ lat: lat - (m * Math.cos(B * Math.PI / 180)) / 111320, lon: lon - (m * Math.sin(B * Math.PI / 180)) / (111320 * k) });
-  const CD = { ...back(ME[0], ME[1], 250), zoom: 15.4, bearing: B };
+  const wTo = wm ? (DIR[wm[1]] + 180) % 360 : 225, k = Math.cos(ME[0] * Math.PI / 180);
+  const go = (lat, lon, m, deg) => ({ lat: lat + (m * Math.cos(deg * Math.PI / 180)) / 111320, lon: lon + (m * Math.sin(deg * Math.PI / 180)) / (111320 * k) });
+  const B = B0;
+  const tip = go(ME[0], ME[1], 650, wTo), cm = { lat: (ME[0] + tip.lat) / 2, lon: (ME[1] + tip.lon) / 2 };
+  const CD = { ...go(cm.lat, cm.lon, Number(process.env.SOUTH_D || 330), 180), zoom: Number(process.env.ZD || 14.6), bearing: B };
   const mid = { lat: (SPOT[0] + ME[0]) / 2, lon: (SPOT[1] + ME[1]) / 2 };
-  const C1 = { ...back(mid.lat, mid.lon, 500), zoom: 14.3, bearing: B };
+  const C1 = { ...go(mid.lat, mid.lon, 420, 180), zoom: 13.9, bearing: B };
+  const back = (lat, lon, m) => go(lat, lon, m, 180);
+  log(`wind to ${wTo}; dot camera ${JSON.stringify(CD)}`);
   // 1. The map: satellite, reserves in purple, the Today line.
   await boxes("map", [["legal", "#peekToday, .peek-today, #hnNow", "Legal light"], ["wind", "#peekToday, .peek-today, #hnNow", "Wind from"], ["rating", "#peekToday, .peek-today, #hnNow", "Today:"], ["today", "#peekToday", null]]);
   mark("map"); await hold(5, 900);
@@ -452,7 +449,7 @@ const sheet = () => jsq(`(() => { const h = document.getElementById("hub"); retu
   await tag("#hnSpot button", "What can I see", "__glass"); await scrollTo("#__glass", 16, 200);
   await ptap("#__glass", 3000, "glass"); await hold(6, 1200); mark("glass_wait");
   await ptap("#tabbar [data-nav=map]", 3000, "maptab_glass"); await hold(2, 1000);
-  const G = { ...back(SPOT[0], SPOT[1], 2600), zoom: 12.6, bearing: B };
+  const G = { ...back(SPOT[0], SPOT[1], 1300), zoom: 12.8, bearing: B };
   await camSeq("glass_out", 36, (u) => lerp(C1, G, ease(u)), 1000); await hold(3, 1000);
   await keyOpen(true);
   await boxes("gkey", [["dark", ".hn-keybox", "Hidden from the spot"], ["trees", ".hn-keybox", "trees not counted"], ["km", ".hn-keybox", "km around the spot"]]);
@@ -466,7 +463,7 @@ const sheet = () => jsq(`(() => { const h = document.getElementById("hub"); retu
   await hold(4); mark("views");
   await ptap("#huntPane [data-view=scout]", 2000, "scout"); await hold(1);
   await ptap("#tabbar [data-nav=map]", 3000, "maptab_scout");
-  const S1 = { ...back(SPOT[0], SPOT[1], 1800), zoom: 13.0, bearing: B + 15 };
+  const S1 = { ...back(SPOT[0], SPOT[1], 800), zoom: 13.5, bearing: B };
   await camSeq("scout_in", 30, (u) => lerp(G, S1, ease(u)), 1100); await hold(3, 1200);
   await keyOpen(true);
   await boxes("skey", [["burns", ".hn-keybox", "Old burns"], ["cut", ".hn-keybox", "Cut blocks by age"], ["reach", ".hn-keybox", "Far from roads"]]);
@@ -476,7 +473,7 @@ const sheet = () => jsq(`(() => { const h = document.getElementById("hub"); retu
   await boxes("views2", [["hunt", "#huntPane [data-view=hunt]", null]]); await hold(2); mark("views2");
   await ptap("#huntPane [data-view=hunt]", 2000, "onhunt"); await hold(1);
   await ptap("#tabbar [data-nav=map]", 3000, "maptab_hunt"); await hold(2, 1000);
-  const H1 = { ...back(SPOT[0], SPOT[1], 380), zoom: 15.6, bearing: B + 20 };
+  const H1 = { ...back(SPOT[0], SPOT[1], 260), zoom: 15.3, bearing: B };
   await camSeq("hunt_in", 36, (u) => lerp(S1, H1, ease(u)), 1000); await hold(3, 1000);
   await keyOpen(true);
   await boxes("hkey", [["cone", ".hn-keybox", "Scent cone"], ["rings", ".hn-keybox", "Range rings"]]);
