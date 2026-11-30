@@ -980,13 +980,26 @@ async function appBuild(kind, desk = false) {
           if (wantUnder === true && !u) throw new Error(`${what}: the one map didn't open`);
           if (u && b === "winter" && what !== "back in Skiing") throw new Error(`${what}: the native map is still on Skiing's Winter`);
         };
+        // alex 2026-11-30 (Hunting's Satellite to Skiing, 3D stayed on Satellite): the app has Skiing's Winter only in a
+        // native map opened in Skiing, so a one map opened in another sport opens again, with Winter, seen from above or tipped.
+        const lastOpen = () => ev(() => { const o = window.__tm.opens[window.__tm.opens.length - 1]; return o ? { winter: !!o.winter, flat: !!o.flat, base: o.base } : null; });
+        // flat: as it was (null: Skiing may tip into 3D by itself). n: the opens before the switch (a native map opened in another sport, then Skiing: a new open with Winter).
+        const skiOpen = async (what, flat, n) => {
+          await until((n) => { const o = window.__tm.opens[window.__tm.opens.length - 1]; return window.__tm.opens.length > n && o && o.winter; }, n, 6000).catch(() => {});
+          const o = (await opens()) > n ? await lastOpen() : null;
+          if (!o || !o.winter) throw new Error(`${what}: the native map stayed without Skiing's Winter${o ? ` (on ${o.base})` : ""}`);
+          if (flat != null && o.flat !== flat) throw new Error(`${what}: the native map opened ${o.flat ? "seen from above" : "tipped up"}, not as it was`);
+        };
+        await sport("hike"); await check1("Hiking", true);
+        let n0 = await opens(); await sport("ski"); await skiOpen("Hiking's photos to Skiing", null, n0); await check1("back in Skiing", true);
+        if (/2D/.test(await b3Text())) { await tap3d(); await wait(400); }   // Skiing's own 3D (map3dBy) tipped it: seen from above again
         await sport("hike"); await check1("Hiking", true);
         await sport("mtb"); await check1("MTB", false);
         await sport("ski"); await check1("back in Skiing", true);
         if ((await nativeBase()) !== "winter") throw new Error(`back in Skiing the native map is on ${await nativeBase()}, not Winter`);
         await tap3d(); await wait(400);
         await sport("hike"); await check1("Hiking from Skiing's 3D", null);
-        await sport("ski"); await wait(1500);
+        n0 = await opens(); await sport("ski"); await skiOpen("Hiking's 3D to Skiing", false, n0); await wait(1500);
         if (await isUnder() && /2D/.test(await b3Text())) { await tap3d(); await wait(400); }
       });
       // alex's iPhone on LTE (2026-11-28): the page hid its flat map before the native map had drawn anything, and the map
