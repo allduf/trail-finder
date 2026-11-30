@@ -84,6 +84,8 @@ jobs:
           node-version: 22
       - name: French words (i18n-fr.js)
         run: node scripts/i18n/build.mjs
+      - name: The data jobs' files (loam-tune.json, loam-ground.json and the rest)
+        run: bash scripts/site-data.sh get
       - name: Test build for the simulator (opens this runner's site)
         working-directory: ios-app
         run: |
