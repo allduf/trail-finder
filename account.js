@@ -134,7 +134,7 @@ dialog.acct .acct-out-row { justify-content: space-between; align-items: center;
     <input type="text" id="acctName" autocomplete="name" maxlength="40" placeholder="What friends see, e.g. on live location">
     <div class="acct-row" style="margin-bottom:12px"><button type="button" id="acctSetName">Save name</button></div>
     <label for="acctNewEmail">Email</label>
-    <input type="email" id="acctNewEmail" autocomplete="email">
+    <input type="email" id="acctNewEmail" pattern="[^@ ]+@[^@ ]+[.][^@ ]{2,}" title="Enter a full email, like you@example.com" autocomplete="email">
     <div class="acct-row" style="margin-bottom:12px"><button type="button" id="acctSetEmail">Change email</button></div>
     <label for="acctNewPass">New password</label>
     <span class="acct-pw"><input type="password" id="acctNewPass" autocomplete="new-password" minlength="8" placeholder="At least 8 characters"><button type="button" class="acct-eye" aria-label="Show password" aria-pressed="false"></button></span>
@@ -242,6 +242,8 @@ dialog.acct .acct-out-row { justify-content: space-between; align-items: center;
     mode = m; modeSeq++; hidePasses();
     q("acctIn").classList.remove("acct-wait");
     const nu = m === "new";
+    // A new account needs a full email (with a dot after the @); signing in still takes any email an older account has.
+    const em = q("acctEmail"); if (nu) { em.pattern = "[^@ ]+@[^@ ]+[.][^@ ]{2,}"; em.title = "Enter a full email, like you@example.com"; } else { em.removeAttribute("pattern"); em.removeAttribute("title"); }
     q("acctHead").textContent = nu ? (need ? "Create a free account" : "Create an account") : (need ? "Sign in to save maps offline" : "Sign in");
     q("acctNeed").hidden = !need; q("acctNeed").textContent = need;
     q("acctWhy").hidden = !!need;
@@ -550,7 +552,7 @@ dialog.acct .acct-out-row { justify-content: space-between; align-items: center;
   });
   q("acctSetEmail").addEventListener("click", async () => {
     const email = q("acctNewEmail").value.trim();
-    if (!q("acctNewEmail").reportValidity() || !email || email === api.user.email) return;
+    if (!email || email === api.user.email || !q("acctNewEmail").reportValidity()) return;
     const { error } = await api.client.auth.updateUser({ email }, { emailRedirectTo: redirect() });
     if (error) answer("acctSetEmail", "Couldn't change the email: " + (window.tfErrText ? window.tfErrText(error.message) : error.message) + ".", true);
     else answer("acctSetEmail", `Almost done: check ${email} (and your old address) and tap the confirm links. The change happens after that.`);

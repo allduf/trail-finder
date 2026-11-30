@@ -568,7 +568,7 @@ section[data-panel] > h2:first-child { margin-top: 18px; }
       return;
     }
     const joined = data.filter((f) => f.signed_up).length;
-    box.innerHTML = `<form id="friendAdd" class="addf"><input type="email" id="friendEmail" required placeholder="friend@email.com" aria-label="Friend's email"><button class="btn go" type="submit">Add friend</button></form>
+    box.innerHTML = `<form id="friendAdd" class="addf"><input type="email" id="friendEmail" pattern="[^@ ]+@[^@ ]+[.][^@ ]{2,}" title="Enter a full email, like you@example.com" required placeholder="friend@email.com" aria-label="Friend's email"><button class="btn go" type="submit">Add friend</button></form>
       ${data.length ? `<p class="muted" style="margin:10px 0 0">${data.length} friend${data.length === 1 ? "" : "s"}, ${joined} signed in so far.</p>` : `<p class="muted">No friends added yet.</p>`}
       ${data.map((f, i) => `<div class="friend"><div class="who2"><span class="em">${esc(f.email)}</span><span class="muted" style="font-size:.85rem">Added ${esc(new Date(f.added_at).toLocaleDateString())}</span></div>
       ${f.signed_up ? `<span class="tag good">Signed in</span>` : `<span class="tag">Not signed in yet</span>`}<button class="btn" type="button" data-friend="${i}" aria-label="Remove ${esc(f.email)}">Remove</button></div>`).join("")}`;
