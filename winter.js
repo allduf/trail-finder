@@ -6260,7 +6260,9 @@ body:not(.sport-ski) details.legend.sk-key { display: none !important; }
   const jsLoads = {}, preloads = {}, jsFails = {};
   // A script's address; after a failed download, a new one each try: Safari keeps the failure of an address and gives
   // it again at once, even with the signal back (2026-11-27 tough conditions test, the iPhone's engine).
-  const jsSrc = (n) => `${n}.js${jsVer}${jsFails[n] ? `${jsVer ? "&" : "?"}r=${jsFails[n]}` : ""}`;
+  // Each script's own tag from the page's list (scripts/stamp.mjs, since 2026-11-30), else this script's.
+  const verOf = (f) => (window.tfVer && window.tfVer[f] ? `?v=${window.tfVer[f]}` : jsVer);
+  const jsSrc = (n) => { const v = verOf(`${n}.js`); return `${n}.js${v}${jsFails[n] ? `${v ? "&" : "?"}r=${jsFails[n]}` : ""}`; };
   const pageReady = new Promise((ok) => (document.readyState === "loading" ? document.addEventListener("DOMContentLoaded", ok, { once: true }) : ok()));
   function loadJs(n) {
     if (jsLoads[n]) return jsLoads[n];

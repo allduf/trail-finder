@@ -2,13 +2,19 @@
 // "Most merge clashes today came from version numbers. A small script could set them at merge time").
 // Run by pages.yml on the copy it publishes, and by phone-test.yml (--test) on the pull request. Never commit what it
 // writes: it changes files in place.
-//   1. Version: every "?v=__V__" in the site's own pages and scripts, and sw.js's "tf-__V__", become one number.
-//      The number is 10000 + the number of changes merged into main (git rev-list --count --first-parent HEAD), so it
-//      goes up by one with every merge, stays the same when only the data jobs publish again (their files aren't in
-//      main), and is above the old hand-set numbers (last one ?v=5460 / tf-5260). usage.js and notify.js log it.
+//   1. Version: the site has one number, 10000 + the number of changes merged into main (git rev-list --count
+//      --first-parent HEAD), so it goes up by one with every merge, stays the same when only the data jobs publish
+//      again (their files aren't in main), and is above the old hand-set numbers (last one ?v=5460 / tf-5260). It
+//      becomes sw.js's "tf-__V__" and index.html / ride.html's window.tfAppV ("__APP_V__"), which usage.js, notify.js
+//      and feedback.js log. Each "file?v=__V__" of the site's own files gets that file's own tag instead: "h" + the start
+//      of the sha256 of its contents (alex 2026-11-30: "only changed files"), so after a publish phones download only
+//      the scripts that changed and keep the others (sw.js finds them in the last version's saved copy). A tag pointing
+//      to a file that isn't in this copy (data files from the site-data branch) gets the site's number, as before.
+//      window.tfVer (index.html, ride.html: "/*__VER_MAP__*/") lists every script's tag for the scripts loaded later
+//      (winter.js's sport scripts, moto-roads.js).
 //   2. What's new: each data/changelog.d/*.json ({ "date": "YYYY-MM-DD", "text": "..." }, or a list of them) is put
 //      into data/changelog.json, newest date first; on the same date the most recently added file goes first.
-//   3. French: i18n-fr.js is made from scripts/i18n/ (node scripts/i18n/build.mjs). It is no longer kept in git.
+//   3. French: i18n-fr.js is made from scripts/i18n/ (node scripts/i18n/build.mjs), before step 1. It is no longer kept in git.
 // Before any of that it checks that nobody put a number back by hand (?v=5470 in index.html...): that fails.
 // Usage: node scripts/stamp.mjs            publish (needs main's history: checkout with fetch-depth 0)
 //        node scripts/stamp.mjs --test     pull request test: number 1
@@ -17,6 +23,7 @@
 import { execFileSync } from "node:child_process";
 import { readFileSync, writeFileSync, readdirSync, existsSync } from "node:fs";
 import { join } from "node:path";
+import { createHash } from "node:crypto";
 
 const root = new URL("../", import.meta.url).pathname;
 const args = process.argv.slice(2);
@@ -64,12 +71,34 @@ else {
   version = BASE + parseInt(git("rev-list", "--count", "--first-parent", "HEAD"), 10);
 }
 if (!Number.isInteger(version) || version < 1) fail(`bad version: ${version}`);
-let stamped = 0;
-for (const f of siteFiles) {
-  const s = read(f), t = s.replaceAll(`?v=${TOKEN}`, `?v=${version}`).replaceAll(`"tf-${TOKEN}"`, `"tf-${version}"`);
-  if (t !== s) { writeFileSync(join(root, f), t); stamped++; }
+// French first: i18n-fr.js is one of the site's files and gets its own tag from its contents.
+execFileSync("node", ["scripts/i18n/build.mjs"], { cwd: root, stdio: "inherit" });
+execFileSync("node", ["--check", "i18n-fr.js"], { cwd: root });
+const REF = /([\w./-]+?)\?v=__V__/g;
+const tagged = new Map();   // file -> its own tag
+const has = (f) => existsSync(join(root, f)) && !f.split("/").includes("..");
+const tagOf = (f) => {
+  if (!tagged.has(f)) tagged.set(f, "h" + createHash("sha256").update(readFileSync(join(root, f))).digest("hex").slice(0, 9));
+  return tagged.get(f);
+};
+// A file's tag is taken once its own tags are written (hike.js names data files), so files are done in that order.
+const holds = (f) => has(f) && read(f).includes(`?v=${TOKEN}`);
+let pending = siteFiles.filter(holds), stamped = 0;
+for (let round = 0; pending.length && round < 10; round++) {
+  const ready = pending.filter((f) => [...read(f).matchAll(REF)].every(([, t]) => t === f || !siteFiles.includes(t) || !holds(t)));
+  for (const f of ready) {
+    writeFileSync(join(root, f), read(f).replace(REF, (_, t) => `${t}?v=${t !== f && has(t) ? tagOf(t) : version}`));
+    stamped++;
+  }
+  pending = pending.filter((f) => !ready.includes(f));
 }
-if (!read("index.html").includes(`?v=${version}`) || !read("sw.js").includes(`"tf-${version}"`)) fail("index.html / sw.js weren't stamped");
+if (pending.length) fail(`these files name each other's ?v= tags, so none can be done first: ${pending.join(", ")}`);
+const verMap = JSON.stringify(Object.fromEntries(siteFiles.filter((f) => f.endsWith(".js") && f !== "sw.js").sort().map((f) => [f, tagOf(f)])));
+for (const f of siteFiles) {
+  const s = read(f), t = s.replaceAll(`"tf-${TOKEN}"`, `"tf-${version}"`).replaceAll(`"__APP_V__"`, `"${version}"`).replaceAll("{/*__VER_MAP__*/}", verMap);
+  if (t !== s) writeFileSync(join(root, f), t);
+}
+if (!/\?v=h[0-9a-f]{9}/.test(read("index.html")) || !read("sw.js").includes(`"tf-${version}"`) || !read("index.html").includes(`window.tfAppV = "${version}"`)) fail("index.html / sw.js weren't stamped");
 
 // ---- 2. What's new ----
 let added = 0;
@@ -97,8 +126,4 @@ if (logFiles.length) {
   JSON.parse(read("data/changelog.json"));
 }
 
-// ---- 3. French ----
-execFileSync("node", ["scripts/i18n/build.mjs"], { cwd: root, stdio: "inherit" });
-execFileSync("node", ["--check", "i18n-fr.js"], { cwd: root });
-
-console.log(`stamped ?v=${version} / tf-${version} in ${stamped} files; What's new: ${added} line(s) from ${LOG_DIR}/`);
+console.log(`stamped tf-${version}, each file's own ?v= tag in ${stamped} files; What's new: ${added} line(s) from ${LOG_DIR}/`);
