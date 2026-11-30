@@ -1,0 +1,1 @@
+The app does less work while it opens, so the map is ready sooner on phones. ||| L'application travaille moins à l'ouverture, donc la carte est prête plus vite sur les téléphones.
