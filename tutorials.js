@@ -15,7 +15,7 @@
   // empty, nothing shows: no More › Tutorials, no button in How it works, no Watch how in a feature.
   // cabin-trip: alex 2026-11-11 ("you can add that in the tutorial video for skiing mode").
   const LIST = [
-    // loam-index: alex 2026-11-29 picked the short cut (option B). Filmed in the iPhone app at Diamond Head (Squamish) with that day's real readings (alex 2026-11-30: "use diamond head area").
+    // loam-index: alex 2026-11-29 picked the short cut (option B). Filmed in the iPhone app at Diamond Head (Squamish) with that day's real readings (alex 2026-11-30: "use diamond head area", "we should use satellite layer too"), on Satellite.
     { id: "loam-index", sport: "mtb", title: "The Loam moisture index", sub: "What the map colours mean, a trail's reading and next days, where it comes from, and trails likely in prime loam (an estimate)", src: "videos/loam-index.mp4", poster: "videos/loam-index.jpg", secs: 42 },
     // avalanche-map: alex 2026-11-27 ("perfect add it to the app"). Filmed in the iPhone app with an example forecast.
     { id: "avalanche-map", sport: "ski", title: "The avalanche map", sub: "Avalanche Canada's ratings on the slopes, stripes for today's problems, why a slope is striped, and hiding the card (an example forecast)", src: "videos/avalanche-map.mp4", poster: "videos/avalanche-map.jpg", secs: 83 },
