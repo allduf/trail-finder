@@ -182,6 +182,7 @@ body.sport-fish #spBox .sp-filt button[aria-pressed="true"] { background: ${FISH
 .sp-picking .leaflet-container { cursor: crosshair !important; }
 .sp-banner { position: absolute; z-index: 650; left: 50%; top: 12px; transform: translateX(-50%); width: max-content; max-width: calc(100% - 24px); box-sizing: border-box;
   display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 6px 10px; padding: 8px 12px; border-radius: 12px; background: var(--panel); color: var(--fg); box-shadow: 0 4px 16px #0004; font-size: .88rem; font-weight: 600; }
+@media (max-width: 760px) { .sp-banner { top: calc(env(safe-area-inset-top, 0px) + 84px); } }   /* under the map buttons, clear of the iPhone's top bar */
 .sp-banner button { font: inherit; font-size: .82rem; font-weight: 600; padding: 5px 10px; border-radius: 999px; border: 1px solid var(--line); background: var(--chip); color: var(--fg); cursor: pointer; }
 dialog.sp-dlg, dialog.sp-dlg * { box-sizing: border-box; }
 dialog.sp-dlg { border: 1px solid var(--line); border-radius: 14px; background: var(--panel); color: var(--fg); padding: 16px; width: min(420px, calc(100vw - 32px)); max-height: calc(100dvh - 32px); overflow: auto; box-shadow: 0 10px 40px rgba(0,0,0,.3); font: inherit; }
