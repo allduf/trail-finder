@@ -11,7 +11,6 @@ Each file is copied byte for byte from the official npm release named here (chec
 | images/marker-icon.png | leaflet@1.9.4 | dist/images/marker-icon.png | `574c3a5cca85f4114085b6841596d62f00d7c892c7b03f28cbfa301deb1dc437` |
 | images/marker-icon-2x.png | leaflet@1.9.4 | dist/images/marker-icon-2x.png | `00179c4c1ee830d3a108412ae0d294f55776cfeb085c60129a39aa6fc4ae2528` |
 | images/marker-shadow.png | leaflet@1.9.4 | dist/images/marker-shadow.png | `264f5c640339f042dd729062cfc04c17f8ea0f29882b538e3848ed8f10edb4da` |
-| leaflet-rotate-0.2.8.js | leaflet-rotate@0.2.8 | dist/leaflet-rotate.js | `4dae04e684466dc24346a99fa7aa9bccaeee0ef690c91d320ce18fe818b5360f` |
 | maplibre-gl-5.24.0.js | maplibre-gl@5.24.0 | dist/maplibre-gl.js | `45a9b07a9189ce56054c620a947ccf41e291e58c95e9b61533b740aaa65ee5cb` |
 | maplibre-gl-5.24.0.css | maplibre-gl@5.24.0 | dist/maplibre-gl.css | `ab1e70d59ec40465bae7e7030da2f3ccf28133fd502e62bd598eefbadfd7a732` |
 | maplibre-gl-leaflet-0.1.3.js | @maplibre/maplibre-gl-leaflet@0.1.3 | leaflet-maplibre-gl.js | `1c33367962e7755c1a16d1f85658fdc96b5baa36f81adfca9493174cd1b526ce` |
@@ -82,5 +81,5 @@ acorn 8.19.0 is a build tool, not part of the app: scripts/trim-site.mjs uses it
 
 `licenses/` holds the licence text of each library above and of the native apps' libraries (MapLibre Native, Capacitor,
 AndroidX/OkHttp/Firebase under Apache 2.0), copied from each package on 2026-11-29. `credits.html` (Software) links to
-them, as their licences ask. leaflet-rotate is GPL 3.0: the file here is its unchanged, minified
-release build, so `credits.html` links to its source code (github.com/Raruto/leaflet-rotate, tag v0.2.8).
+them, as their licences ask.
+Turning the flat map is our own code (`map-turn.js`, 2026-11-30), so no GPL library is left in the app.
