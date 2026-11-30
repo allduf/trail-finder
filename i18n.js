@@ -39,6 +39,7 @@ window.tfErrText = window.tfErrText || function (e) {
   };
   if (lang !== "fr") return;
   document.documentElement.lang = "fr-CA";
-  var v = ((document.currentScript && document.currentScript.src) || "").match(/\?v=\d+/);
+  // Its own tag from the page's list (scripts/stamp.mjs, since 2026-11-30), else this script's number.
+  var t = window.tfVer && window.tfVer["i18n-fr.js"], v = t ? ["?v=" + t] : ((document.currentScript && document.currentScript.src) || "").match(/\?v=\d+/);
   document.write('<script src="i18n-fr.js' + (v ? v[0] : "") + '"><\/script>');
 })();

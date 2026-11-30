@@ -6,7 +6,7 @@
 (() => {
   "use strict";
   if (window.tfFeedback) return;
-  const APP_V = ((document.currentScript && document.currentScript.src.match(/[?&]v=(\d+)/)) || [])[1] || "";
+  const APP_V = (Number(window.tfAppV) ? String(window.tfAppV) : "") || ((document.currentScript && document.currentScript.src.match(/[?&]v=(\d+)(?:&|$)/)) || [])[1] || "";
   const MAX = 1000;
   const T = (s) => (window.tfLang && window.tfLang.t ? window.tfLang.t(s) : s);
   const esc = (v) => String(v == null ? "" : v).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));

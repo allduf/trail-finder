@@ -36,6 +36,9 @@
       return "d'environ " + x + (r ? " de route (estimation)" : "") + "." + (g ? " (vous n'avez pas dit quelle longueur : tapez-la, comme « boucle de 250 km »)" : "") + " L'app choisit deux points en chemin pour lui donner cette longueur, vérifiés avec le planificateur d'itinéraire : " + (k === "gas stations" ? "des stations-service" : "des stations-service, des terrains de camping ou des sites récréatifs de la C.-B.") + "."; }],
     [/^No gas stations( or campsites)? mapped in the right places for a loop of about (.+) from here: tap the map where you want to go\.$/, function (m, c, x) {
       return "Aucune station-service" + (c ? " ni aucun terrain de camping" : "") + " cartographié aux bons endroits pour une boucle d'environ " + x + " à partir d'ici : touchez la carte là où vous voulez aller."; }],
+    // A route's ground line under Slopes (winter.js elevHtml): steepest, average, km on 30°+ and 35°+
+    [/^steepest about (\d+)°(?:, average about (\d+)°)?(?:; ([\d.]+) km on slopes of 30° or more(?: \(([\d.]+) km of 35°\+\))?|; (only short stretches of 30° or more)|; (no slopes of 30° or more under the route, as far as the terrain map can see))?$/, function (m, mx, av, k30, k35, sh, no) {
+      return "la plus raide environ " + mx + "°" + (av ? ", moyenne environ " + av + "°" : "") + (k30 ? " ; " + k30.replace(".", ",") + " km sur des pentes de 30° ou plus" + (k35 ? " (" + k35.replace(".", ",") + " km de 35°+)" : "") : sh ? " ; seulement de courts passages de 30° ou plus" : no ? " ; aucune pente de 30° ou plus sous le trajet, d'après la carte du terrain" : ""); }],
     // Day ride (moto-day.js)
     // The Avalanche card's problems button (winter.js)
     [/^(\d+) problems?$/, function (m, n) { return n + (n === "1" ? " problème" : " problèmes"); }],

@@ -131,8 +131,10 @@ These are alex's standing rules. Follow them in every session, every sport, ever
 
 ## Every user-facing change
 1. Never set a version number by hand. Script tags in `index.html`, `ride.html`, `usage.html` and `sw.js` say
-   `?v=__V__` and `VERSION = "tf-__V__"`; the website publish (`scripts/stamp.mjs`) fills in one number. The phone
-   test fails on a hand-set number. Leave separate tags (such as `winter-hd.js?v=` inside `map3d.js`) alone.
+   `?v=__V__` and `VERSION = "tf-__V__"`; the website publish (`scripts/stamp.mjs`) fills in each file's own tag from
+   its contents (so phones download only changed files, alex 2026-11-30) and the site's number. A script loaded later
+   by another script takes its tag from `window.tfVer`. The phone test fails on a hand-set number. Leave separate
+   tags (such as `winter-hd.js?v=` inside `map3d.js`) alone.
 2. What's new: add a new file `data/changelog.d/<short-name>.json` with `{"date": "YYYY-MM-DD", "text": "..."}`
    (one short, plain line). Do not edit `data/changelog.json`: the publish builds it.
 3. French for every new text, including the What's new line: add a new `scripts/i18n/fr-<short-name>.txt`

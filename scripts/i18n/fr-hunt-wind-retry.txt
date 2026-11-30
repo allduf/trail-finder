@@ -1,0 +1,1 @@
+Hunting: the wind and scent cone now load again on their own when the first try fails. ||| Chasse : le vent et le cône d'odeur se rechargent maintenant d'eux-mêmes quand le premier essai échoue.

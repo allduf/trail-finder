@@ -61,7 +61,7 @@ ul.how li { margin: 4px 0; }
 <form id="join" novalidate>
   <fieldset>
     <label class="lbl" for="email" data-t="email">Your email</label>
-    <input type="email" id="email" name="email" autocomplete="email" inputmode="email" required maxlength="120" placeholder="you@example.com">
+    <input type="email" id="email" pattern="[^@ ]+@[^@ ]+[.][^@ ]{2,}" title="Enter a full email, like you@example.com" name="email" autocomplete="email" inputmode="email" required maxlength="120" placeholder="you@example.com">
     <p class="hint" data-t="emailHint">Use the email of your Apple ID (iPhone) or Google account (Android): the test invite is sent there.</p>
   </fieldset>
   <fieldset>

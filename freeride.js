@@ -200,7 +200,8 @@ dialog.fr-dlg .fr-small { font-size: .78rem; color: var(--muted); }
       if (!sec.isConnected || !d) return;
       const faces = (d.faces || []).slice(0, 2).map((f) => FACE[f] || f);
       const facts = [
-        d.maxSlope ? ["Steepest", `about ${Math.round(d.maxSlope)}°`] : null,
+        // A run's card shows its Steepest already (winter.js, #skRcStats[data-run]): not twice. Same reading as there.
+        d.maxSlope && !document.querySelector("#skRcStats[data-run]") ? ["Steepest", `about ${Math.round(d.pitch != null ? d.pitch : d.maxSlope)}°`] : null,
         d.max ? ["Drop", `${Math.round(d.max - d.min).toLocaleString()} m`] : null,
         faces.length ? ["Faces", faces.join(", ")] : null,
         d.max ? ["Top", `${Math.round(d.max).toLocaleString()} m`] : null,

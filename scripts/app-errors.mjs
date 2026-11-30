@@ -43,7 +43,7 @@ const inList = (xs) => `(${xs.map((x) => `"${String(x).replace(/["\\]/g, "")}"`)
 // Cancelled downloads aren't faults (usage.html leaves them out too).
 const real = (e) => !/aborted|AbortError/i.test(e.what || "");
 // The same error after a change moves its line number and script version (?v=): compare without them.
-const key = (w) => String(w || "error").replace(/\?v=\d+/g, "").replace(/:\d+(:\d+)?\b/g, "").replace(/\s+/g, " ").trim();
+const key = (w) => String(w || "error").replace(/\?v=(?:\d+|h[0-9a-f]+)/g, "").replace(/:\d+(:\d+)?\b/g, "").replace(/\s+/g, " ").trim();
 
 // Test and review devices are left out as usage.html leaves them out (scripts/test-devices.mjs).
 const testDev = new Map();

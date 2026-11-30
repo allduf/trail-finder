@@ -4,7 +4,7 @@
 // are not touched; map tiles only as TILES says (OpenStreetMap, heights, Winter photos), and the OpenFreeMap map and data files saved in
 // Offline maps (offline.js), which are served from the OFFLINE cache when there's no connection, and the Hunting
 // picture layers and terrain tiles saved by hunting.js ("Hunting maps offline"), which are served from it first.
-const VERSION = "tf-__V__";   // set at publish by scripts/stamp.mjs (one number for the whole site, ?v= too): never edit
+const VERSION = "tf-__V__";   // set at publish by scripts/stamp.mjs (the site's number; each file's ?v= is its own tag): never edit
 const OFFLINE = "tf-offline-1";   // before 2026-11-21: Offline maps' files; now moved to IndexedDB (offline-store.js)
 // Offline maps' saved files and the map pictures kept after they're seen live in IndexedDB (offline-store.js): any
 // file in the browser's caches slowed the iPhone app's start (2026-11-21, scripts/start-speed.mjs).
@@ -26,8 +26,23 @@ const SHELL = [
 // Versioned libraries: they never change at the same URL, so the cached copy is served first.
 const STATIC_HOSTS = ["cdnjs.cloudflare.com", "unpkg.com"];
 
+// Each script's ?v= is its own tag, from its contents (scripts/stamp.mjs, alex 2026-11-30: "only changed files"): one
+// that didn't change has the same address as in the last version, so its saved copy is copied over instead of being
+// downloaded again, as are the libraries (vendor/: their version is in their name). Only the pages, icons and the files
+// that changed come from the network.
 self.addEventListener("install", (e) => {
-  e.waitUntil(caches.open(VERSION).then((c) => Promise.all(SHELL.map((u) => c.add(u).catch(() => null)))).then(() => self.skipWaiting()));
+  e.waitUntil((async () => {
+    const c = await caches.open(VERSION);
+    const older = (await caches.keys()).filter((k) => /^tf-\d+$/.test(k) && k !== VERSION).sort((a, b) => +b.slice(3) - +a.slice(3)).slice(0, 2);
+    const olds = await Promise.all(older.map((k) => caches.open(k)));
+    await Promise.all(SHELL.map(async (u) => {
+      try {
+        if (/[?&]v=h[0-9a-f]+|^vendor\//.test(u)) for (const o of olds) { const h = await o.match(u); if (h && h.ok) { await c.put(u, h); return; } }
+        await c.add(u);
+      } catch {}
+    }));
+    await self.skipWaiting();
+  })());
 });
 
 self.addEventListener("activate", (e) => {

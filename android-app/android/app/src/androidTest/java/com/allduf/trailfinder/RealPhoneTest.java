@@ -12,9 +12,10 @@ import android.os.PowerManager;
 import android.content.Context;
 import android.util.Log;
 import android.webkit.WebView;
-import androidx.test.core.app.ActivityScenario;
 import androidx.test.ext.junit.runners.AndroidJUnit4;
 import androidx.test.platform.app.InstrumentationRegistry;
+import androidx.test.runner.lifecycle.ActivityLifecycleMonitorRegistry;
+import androidx.test.runner.lifecycle.Stage;
 import androidx.test.uiautomator.UiDevice;
 import com.getcapacitor.BridgeActivity;
 import java.io.ByteArrayOutputStream;
@@ -46,6 +47,15 @@ import org.junit.runner.RunWith;
 //     statistics), and how often the map said it moved;
 //   - "isn't responding": whether Android said the app stopped answering; memory; a screenshot.
 // Then once more in Skiing with Battery Saver on: native 3D draws, or the flat map shows with the Battery Saver note.
+// Memory, to tell a leak from a cache that fills up (polish plan, 2026-11-30): a sport may be listed more than once
+// (the workflow's sports, e.g. two rounds then Skiing again), each listing is its own round, and memory is read twice
+// per sport: with native 3D open (with the map style and the Layers switches that were on) and again once the app's
+// screen has closed. A leak keeps climbing from round to round; a cache levels off.
+// What stays behind (2026-11-30, the Samsung kept a little more after each sport): before each screen closes, the test
+// keeps weak references to the app's screen, its web view, the native map's screen and its MapLibre view; once closed
+// (and after a clean-up), it counts how many of every sport so far are still in memory ("alive"). Java holding on to
+// old screens shows there; graphics memory that grows with nothing alive is MapLibre's or the graphics driver's own.
+// The graphics memory is split: surfaces (EGL: the screens' picture buffers) and textures (GL: map pictures, letters).
 // Each result is one "TFREAL {json}" log line (the workflow reads them from Test Lab's log). The test fails on a black
 // map, native 3D that didn't open or drew nothing (outside Battery Saver), or "isn't responding"; never on slowness alone.
 @RunWith(AndroidJUnit4.class)
@@ -58,6 +68,8 @@ public class RealPhoneTest {
     private final UiAutomation ua = inst.getUiAutomation();
     private final UiDevice dev = UiDevice.getInstance(inst);
     private final List<String> problems = new ArrayList<>();
+    private final java.util.Map<String, Integer> rounds = new java.util.HashMap<>();
+    private final java.util.Map<String, List<java.lang.ref.WeakReference<Object>>> watched = new java.util.LinkedHashMap<>();
 
     @Test
     public void native3dInEverySport() throws Exception {
@@ -65,10 +77,16 @@ public class RealPhoneTest {
         String list = args.getString("sports", "ski,mtb,hike,fish,hunt,moto");
         sh("mkdir -p " + SHOTS);
         sh("settings put global hide_error_dialogs 1");   // an "isn't responding" box never blocks the next sport
+        // The screen stays on: the first run's Battery Saver pass ran with the screen gone dark after 30 s of no touch.
+        sh("svc power stayon true");
+        sh("settings put system screen_off_timeout 1800000");
         for (String p : new String[] { "ACCESS_FINE_LOCATION", "ACCESS_COARSE_LOCATION", "POST_NOTIFICATIONS" }) sh("pm grant " + APP + " android.permission." + p);
         JSONObject phone = new JSONObject()
             .put("kind", "phone").put("maker", Build.MANUFACTURER).put("model", Build.MODEL).put("android", Build.VERSION.RELEASE)
-            .put("sdk", Build.VERSION.SDK_INT).put("gpu", firstMatch(sh("dumpsys SurfaceFlinger"), "GLES: ([^\\n]+)"));
+            .put("sdk", Build.VERSION.SDK_INT).put("gpu", gpu());
+        JSONObject start = new JSONObject();
+        mem(start);
+        phone.put("memStartMB", start.opt("memMB"));
         Log.i(TAG, phone.toString());
         for (String sport : list.split("[,:]")) if (!sport.trim().isEmpty()) run(sport.trim(), false);
         if (!"false".equals(args.getString("lowpower", "true"))) {
@@ -86,22 +104,24 @@ public class RealPhoneTest {
                 }
             } finally { sh("cmd power set-mode 0"); sh("settings put global low_power 0"); sh("cmd battery reset"); }
         }
+        sh("svc power stayon false");
         Log.i(TAG, new JSONObject().put("kind", "done").put("problems", new JSONArray(problems)).toString());
         assertTrue("Problems: " + problems, problems.isEmpty());
     }
 
     private void run(String sport, boolean lowPower) throws Exception {
-        String name = sport + (lowPower ? "-battery-saver" : "");
-        JSONObject r = new JSONObject().put("kind", "sport").put("sport", sport).put("batterySaver", lowPower);
+        int round = rounds.merge(sport + lowPower, 1, Integer::sum);
+        String name = sport + (lowPower ? "-battery-saver" : "") + (round > 1 ? "-" + round : "");
+        JSONObject r = new JSONObject().put("kind", "sport").put("sport", sport).put("batterySaver", lowPower).put("round", round);
         String since = sh("date +%s").trim();   // seconds: logcat -T takes them (no spaces: these commands run without a shell)
-        try (ActivityScenario<MainActivity> sc = ActivityScenario.launch(MainActivity.class)) {
-            AtomicReference<BridgeActivity> act = new AtomicReference<>();
-            sc.onActivity(act::set);
-            Activity a = act.get();
+        Activity a = null;
+        try {
+            a = launch();
             waitFor(a, "!!(window.tfLeaflet && document.getElementById('btn3d'))", 60);
             // A fresh page: the sport, alex's switch on, no welcome pop-ups.
             js(a, "(function(){localStorage.setItem('tf-admin','1');localStorage.setItem('tf:sport',JSON.stringify('" + sport + "'));"
                 + "localStorage.setItem('tf:todayAuto','false');localStorage.setItem('tf:appUpdateSeen','99999:'+Date.now());"
+                + "localStorage.setItem('tf:useOff','1');"   // the "Help make Trail Finder better?" question (usage.js) answered
                 + "localStorage.removeItem('tfLagCheck');window.__tfOld=1;location.reload();return true})()");
             Thread.sleep(3000);
             // The new page: the old one's mark is gone (the old page can still answer for a moment while it unloads).
@@ -115,12 +135,19 @@ public class RealPhoneTest {
             // Into 3D with a real tap (native 3D opens only for a finger); the trip sheet's OK when it shows.
             // Up = native 3D and tipped. alex's one map (some sports) shows the native map seen from above first, and the
             // 3D button tips it (its label then says 2D); a native map without the tip still counts as open.
+            // Any pop-up still over the page is closed first and named in the results (the first run's usage question
+            // covered the 3D button in five sports).
+            JSONArray pops = new JSONArray();
             for (int i = 0; i < 3 && !(nativeOpen(a) && tipped(a)); i++) {
+                Object closed = js(a, "(function(){var n=[];document.querySelectorAll('dialog[open]').forEach(function(d){"
+                    + "var h=d.querySelector('h1,h2,h3');n.push(((h&&h.textContent)||d.id||d.className||'pop-up').trim().slice(0,60));d.close()});return n})()");
+                if (closed instanceof JSONArray) for (int k = 0; k < ((JSONArray) closed).length(); k++) pops.put(((JSONArray) closed).get(k));
                 tap(a, "#btn3d");
                 Thread.sleep(3000);
                 js(a, "(function(){var b=document.querySelector('#tfRisk [data-rk=ok], #tfRisk .rk-ok');if(b&&b.offsetParent){b.click();return true}return false})()");
                 Thread.sleep(4000);
             }
+            if (pops.length() > 0) r.put("popups", pops);
             Thread.sleep(20000);   // the ground and photos come in; a map that draws nothing goes back to 2D after 8 s
             Object nd = js(a, "window.__tf.notDrawn");
             boolean open = nativeOpen(a);
@@ -144,11 +171,32 @@ public class RealPhoneTest {
                 sh("dumpsys SurfaceFlinger --timestats -disable");
                 r.put("moves", js(a, "window.__tf.moves"));
             }
-            r.put("memMB", memMB());
+            mem(r);
+            // What was on: the map style and the Layers switches (the menu's pressed buttons, by their names).
+            r.put("style", js(a, "(document.getElementById('basemap')||{}).value||null"));
+            r.put("layers", js(a, "(function(){var n=[];document.querySelectorAll('#layersMenu button[aria-pressed=true]').forEach(function(b){"
+                + "var e=b.querySelector('.lm-nm');var t=e&&e.firstChild?e.firstChild.textContent:(b.id||'');t=String(t).trim();if(t)n.push(t.slice(0,40))});return n})()"));
             sh("screencap -p " + SHOTS + "/" + name + ".png");
+            watch(a);
         } catch (Throwable e) {
             r.put("error", String.valueOf(e.getMessage()));
             sh("screencap -p " + SHOTS + "/" + name + "-error.png");
+        } finally {
+            close(a);
+        }
+        // Once the screen has closed: what the native map gave back (a leak stays here, a cache may too, but levels off).
+        if (a != null) {
+            Thread.sleep(3000);
+            JSONObject after = new JSONObject();
+            mem(after);
+            r.put("memAfterMB", after.opt("memMB")).put("gfxAfterMB", after.opt("gfxMB")).put("glAfterMB", after.opt("glMB"))
+                .put("eglAfterMB", after.opt("eglMB")).put("texAfterMB", after.opt("texMB"));
+            a = null;
+            r.put("alive", alive());
+            Thread.sleep(12000);   // and 15 s after closing: memory the driver gives back late
+            JSONObject later = new JSONObject();
+            mem(later);
+            r.put("memLaterMB", later.opt("memMB")).put("gfxLaterMB", later.opt("gfxMB"));
         }
         boolean anr = anrSince(since);
         r.put("notResponding", anr);
@@ -160,6 +208,75 @@ public class RealPhoneTest {
         else if (!lowPower && "flat map with the note".equals(opened)) problems.add(name + ": the native map drew nothing (the flat map and its note showed)");
         else if (r.optDouble("black", -1) > 0.9) problems.add(name + ": the map looks black");
         else if (r.optDouble("black", 0) < 0 && opened.startsWith("native")) Log.i(TAG, "black share not measured on this phone (" + name + ")");
+    }
+
+    // ---------- the app ----------
+    // Opened from the shell like a tap on its icon. Some makers' Android (Xiaomi's, in the first run) stop an app from
+    // opening its own screen while it is in the background, which is how a test's own launch looks to them.
+    private Activity launch() throws Exception {
+        sh("input keyevent KEYCODE_WAKEUP");
+        sh("wm dismiss-keyguard");
+        sh("am start -W -n " + APP + "/.MainActivity");
+        for (int i = 0; i < 60; i++) {
+            AtomicReference<Activity> found = new AtomicReference<>();
+            inst.runOnMainSync(() -> {
+                for (Activity x : ActivityLifecycleMonitorRegistry.getInstance().getActivitiesInStage(Stage.RESUMED))
+                    if (x instanceof BridgeActivity) found.set(x);
+            });
+            if (found.get() != null) return found.get();
+            Thread.sleep(500);
+        }
+        throw new Exception("the app didn't open");
+    }
+
+    // Each sport starts from a closed screen, as before.
+    private void close(Activity a) {
+        if (a == null) return;
+        try {
+            inst.runOnMainSync(a::finish);
+            for (int i = 0; i < 20 && !a.isDestroyed(); i++) Thread.sleep(500);
+            Thread.sleep(1000);
+        } catch (Exception ignored) {}
+    }
+
+    // ---------- what stays behind ----------
+    // Weak references to this sport's screens (read from the app's own objects; a missing one is left out).
+    private void watch(Activity a) {
+        add("activities", a);
+        try { add("webViews", web(a)); } catch (Exception ignored) {}
+        try {
+            Object plugin = ((BridgeActivity) a).getBridge().getPlugin("TrailMap").getInstance();
+            Object screen = field(plugin, "screen");
+            add("screens", screen);
+            if (screen != null) add("mapViews", field(screen, "mapView"));
+        } catch (Throwable ignored) {}
+    }
+    private void add(String kind, Object o) {
+        if (o == null) return;
+        watched.computeIfAbsent(kind, k -> new ArrayList<>()).add(new java.lang.ref.WeakReference<>(o));
+    }
+    private static Object field(Object o, String name) throws Exception {
+        for (Class<?> c = o.getClass(); c != null; c = c.getSuperclass()) {
+            try { java.lang.reflect.Field f = c.getDeclaredField(name); f.setAccessible(true); return f.get(o); } catch (NoSuchFieldException ignored) {}
+        }
+        return null;
+    }
+    // How many of every sport so far are still in memory, after a clean-up (the main thread's queue first, so nothing
+    // waiting to run there holds one).
+    private JSONObject alive() throws Exception {
+        for (int i = 0; i < 3; i++) {
+            inst.waitForIdleSync();
+            Runtime.getRuntime().gc();
+            System.runFinalization();
+            Thread.sleep(500);
+        }
+        JSONObject o = new JSONObject();
+        for (java.util.Map.Entry<String, List<java.lang.ref.WeakReference<Object>>> e : watched.entrySet()) {
+            int n = 0;
+            for (java.lang.ref.WeakReference<Object> w : e.getValue()) if (w.get() != null) n++;
+            o.put(e.getKey(), n + " of " + e.getValue().size());
+        }
+        return o;
     }
 
     // ---------- the page ----------
@@ -273,10 +390,31 @@ public class RealPhoneTest {
         return s.put("median", gaps.get(n / 2)).put("p95", gaps.get(Math.min(n - 1, (int) (n * 0.95)))).put("worst", gaps.get(n - 1)).put("over50", over);
     }
 
-    private int memMB() {
-        String m = firstMatch(sh("dumpsys meminfo " + APP), "TOTAL PSS:\\s*(\\d+)");
-        if (m == null) m = firstMatch(sh("dumpsys meminfo " + APP), "TOTAL\\s+(\\d+)");
-        return m == null ? -1 : Math.round(Integer.parseInt(m) / 1024f);
+    // The app's whole memory, and the part of it that is pictures for the screen (Graphics: the map's textures on a real
+    // graphics chip, counted in the total on real phones).
+    private void mem(JSONObject r) throws Exception {
+        String d = sh("dumpsys meminfo " + APP);
+        String m = firstMatch(d, "TOTAL PSS:\\s*(\\d+)");
+        if (m == null) m = firstMatch(d, "TOTAL\\s+(\\d+)");
+        r.put("memMB", m == null ? -1 : Math.round(Integer.parseInt(m) / 1024f));
+        String g = firstMatch(d, "Graphics:\\s*(\\d+)");
+        if (g != null) r.put("gfxMB", Math.round(Integer.parseInt(g) / 1024f));
+        // The graphics chip's own share (the GL and EGL rows of the table: textures and buffers the driver holds).
+        int gl = 0;
+        for (String row : new String[] { "GL mtrack", "EGL mtrack" }) {
+            String v = firstMatch(d, "(?m)^\\s*" + row + "\\s+(\\d+)");
+            if (v == null) continue;
+            gl += Integer.parseInt(v);
+            r.put(row.startsWith("EGL") ? "eglMB" : "texMB", Math.round(Integer.parseInt(v) / 1024f));
+        }
+        if (gl > 0) r.put("glMB", Math.round(gl / 1024f));
+    }
+
+    // The graphics chip: SurfaceFlinger's GLES line, or the chip's name (Pixels' SurfaceFlinger has no GLES line).
+    private String gpu() {
+        String g = firstMatch(sh("dumpsys SurfaceFlinger"), "GLES: ([^\\n]+)");
+        if (g == null || g.isEmpty()) g = sh("getprop ro.soc.model").trim();
+        return g == null || g.isEmpty() ? null : g;
     }
 
     // Whether Android said the app stopped answering ("isn't responding") since this sport started: the log lines from

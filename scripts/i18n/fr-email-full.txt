@@ -1,0 +1,2 @@
+Enter a full email, like you@example.com ||| Entrez un courriel complet, par exemple vous@exemple.com
+New accounts now need a full email address, so a typo like a missing .ca is caught at sign-up. ||| Les nouveaux comptes demandent maintenant un courriel complet : une faute comme un .ca oublié est repérée à l’inscription.

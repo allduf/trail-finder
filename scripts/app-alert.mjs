@@ -46,7 +46,7 @@ const inList = (xs) => `(${xs.map((x) => `"${String(x).replace(/["\\]/g, "")}"`)
 // The same rules as app-errors.mjs: cancelled downloads aren't faults; an error is the same after a change moves its
 // line number or script version.
 const real = (e) => e.kind !== "error" || !/aborted|AbortError/i.test(e.what || "");
-const key = (w) => String(w || "error").replace(/\?v=\d+/g, "").replace(/:\d+(:\d+)?\b/g, "").replace(/\s+/g, " ").trim();
+const key = (w) => String(w || "error").replace(/\?v=(?:\d+|h[0-9a-f]+)/g, "").replace(/:\d+(:\d+)?\b/g, "").replace(/\s+/g, " ").trim();
 const cell = (s) => String(s).replace(/https?:\/\/[^\s?#]+[?#]\S*/g, (u) => u.replace(/[?#].*/, "")).replace(/[|`<>@#]/g, " ").replace(/[\r\n]+/g, " ").trim();
 
 // ---------- where the last check stopped ----------
