@@ -1,2 +1,2 @@
 # English ||| French (Quebec). One line each.
-Hunting and Fishing now always open on the Satellite map. A style you pick there stays until you change sport. ||| La chasse et la pêche s'ouvrent maintenant toujours sur la carte Satellite. Le style choisi y reste jusqu'au changement de sport.
+Hunting and Fishing now start on the Satellite map each time. A style you pick there stays until you change sport. ||| La chasse et la pêche démarrent maintenant chaque fois sur la carte Satellite. Le style choisi y reste jusqu'au changement de sport.
