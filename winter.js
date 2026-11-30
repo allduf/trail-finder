@@ -4968,7 +4968,7 @@ body:not(.sport-ski) details.legend.sk-key { display: none !important; }
     const P = wide ? STRIPE_3D : STRIPE, W = wide ? STRIPE_3D_W : STRIPE_W;
     const data = example ? exampleData() : avy;
     const out = new ImageData(256, 256);
-    if (!data) return out;
+    if (!data || (signal && signal.aborted)) return out;
     // The forecast areas reaching into the tile, in the order areaAt() reads them (the first one holding a point is
     // its area), each with the day shown (none once its bulletin has expired, alex 2026-11-21) and, for the point
     // tests, only its outline's edges level with the tile (the others can't change inPoly's answer here).
@@ -5091,6 +5091,8 @@ body:not(.sport-ski) details.legend.sk-key { display: none !important; }
     createTile(c, done) { return flatTile(this, paint, c, done); },
   });
   const avyGrid = new AvyGrid({ pane: "avy", minZoom: 8, maxNativeZoom: AVY_MAX, maxZoom: 20, attribution: 'Avalanche forecast: <a href="https://avalanche.ca">Avalanche Canada</a> · Terrain: <a href="https://registry.opendata.aws/terrain-tiles/">Mapzen Terrain Tiles</a>' });
+  let avyGridErr = false;
+  avyGrid.on("tileerror", () => { avyGridErr = true; });
 
   // Adds a layer to the 3D map now, or once it's free. isStyleLoaded() is false for as long as any tile is still
   // loading, and "styledata" only comes on a style change, so waiting on those (as before) could wait forever on a
@@ -5123,7 +5125,8 @@ body:not(.sport-ski) details.legend.sk-key { display: none !important; }
       const has = !!gl.getLayer("avy");
       if (!want) { if (has) gl.removeLayer("avy"); if (gl.getSource("avy")) gl.removeSource("avy"); return; }
       const tiles = [`tfavy://{z}/{x}/{y}?v=${ver}`];
-      if (gl.getSource("avy")) gl.getSource("avy").setTiles(tiles);
+      const src = gl.getSource("avy");
+      if (src) { if (!src.tiles || src.tiles[0] !== tiles[0]) src.setTiles(tiles); }   // the same address: nothing to paint again
       else gl.addSource("avy", { type: "raster", tiles, tileSize: 256, minzoom: 8, maxzoom: AVY_MAX, attribution: "Avalanche forecast: <a href=\"https://avalanche.ca\">Avalanche Canada</a>" });
       if (!has) gl.addLayer({ id: "avy", type: "raster", source: "avy", paint: { "raster-fade-duration": 0 } }, gl.getLayer("osm-roads") ? "osm-roads" : undefined);
     };
@@ -5746,10 +5749,10 @@ body:not(.sport-ski) details.legend.sk-key { display: none !important; }
     const data = example ? exampleData() : avy;
     if (!data) return "";
     return (example ? "ex|" : "") + (data.areas || []).map((a) => {
-      let n = 0, s = 0;
-      for (const p of a.polys || []) for (const q of p) { n++; s += q[0] * 3.1 + q[1]; }
+      let n = 0, s = 0;   // every outline point in order, hashed (a regrouped area may keep its points in another order)
+      for (const p of a.polys || []) { for (const q of p) { n++; s = (Math.imul(s, 31) + Math.round(q[0] * 1e6)) | 0; s = (Math.imul(s, 31) + Math.round(q[1] * 1e6)) | 0; } s = (Math.imul(s, 31) + 7) | 0; }
       const d = fcExpired(a.forecast) ? null : dayOf(a.forecast), b = a.bands || {}, m = a.mask || {};
-      return [a.id, n, s.toFixed(6), b.lo, b.hi, m.alp, m.tln, m.btl, d ? `${d.alp}.${d.tln}.${d.btl}` : "-"].join(":");
+      return [a.id, n, s, b.lo, b.hi, m.alp, m.tln, m.btl, d ? `${d.alp}.${d.tln}.${d.btl}` : "-"].join(":");
     }).join(";");
   }
   function refreshAvy() {
@@ -5761,8 +5764,10 @@ body:not(.sport-ski) details.legend.sk-key { display: none !important; }
     if (fresh) { paintWas = key; ver++; }
     const want = sport === "ski" && avyOn;
     if (want && !avy && !example) loadAvy();
-    if (want) { if (!map.hasLayer(avyGrid)) avyGrid.addTo(map); else if (fresh) avyGrid.redraw(); }
+    // The flat map's tiles again also when some couldn't be painted (no signal then): the same forecast read again.
+    if (want) { if (!map.hasLayer(avyGrid)) avyGrid.addTo(map); else if (fresh || avyGridErr) avyGrid.redraw(); }
     else if (map.hasLayer(avyGrid)) map.removeLayer(avyGrid);
+    avyGridErr = false;
     sync3d();
     groundChanged();   // native 3D asks for the new pictures (a new day, example on or off, the forecast in)
     renderForecast();
