@@ -1530,7 +1530,7 @@ body.sport-hunt .leaflet-container .leaflet-control-attribution:not(.open) { max
     renderNow();
     if (shown.has("lots")) liveLot(lat, lon, z.find((u) => window.tfCrown && window.tfCrown.has(u.p))?.p || pvHere.find((k) => window.tfCrown && window.tfCrown.has(k)), seq);
     if (z.some((u) => u.p === "ab") || (!z.length && inAlberta(lat, lon))) liveAlberta(lat, lon, seq);
-    else if (z.some((u) => u.p === "bc") || (!z.length && inBC(lat, lon))) liveBC(lat, lon, seq, a);
+    else if (z.some((u) => u.p === "bc") || (!z.length && inBC(lat, lon))) liveBC(lat, lon, seq);
     // Elsewhere: the province's own Crown land map (crownland.js), never a guess of Crown land on farmland.
     else {
       // ZECs, wildlife reserves and wildlife management areas are public land (Crown land), whatever the province.
@@ -1547,7 +1547,7 @@ body.sport-hunt .leaflet-container .leaflet-control-attribution:not(.open) { max
     el.innerHTML = `${lotSw}<span><b>${esc(x.t)}</b> ${esc(x.d)}</span>`;
     el.hidden = false;
   }
-  const LAND_CHIP = { crown: "Crown land", private: "Private land: ask", lease: "Lease: ask first", public: "Government land", titled: "Titled land: ask" };
+  const LAND_CHIP = { crown: "Crown land", private: "Private land: ask", lease: "Lease: ask first", public: "Government land", titled: "Titled land: ask", fn: "First Nations land: ask", np: "National park" };
   async function liveCrown(lat, lon, pv, seq) {
     const x = pv && window.tfCrown ? await window.tfCrown.at(lat, lon, pv).catch(() => null) : null;
     if (x) liveOut(seq, [`<li style="border-color:${x.c}"><b>Land: ${esc(x.t)}</b>${esc(x.d)}</li>`], LAND_CHIP[x.k] ? [LAND_CHIP[x.k], x.c] : ["Land owner not mapped", x.c]);
@@ -1560,7 +1560,7 @@ body.sport-hunt .leaflet-container .leaflet-control-attribution:not(.open) { max
     if (land) $("hnLand").outerHTML = `<span class="hn-chip" style="--c:${land[1]}">${esc(land[0])}</span>`;
   };
   // Land owner type, forest stand and burns from DataBC (best effort: answers only when DataBC allows this site to ask).
-  async function liveBC(lat, lon, seq, areasHere = []) {
+  async function liveBC(lat, lon, seq) {
     const out = [];
     const q = (layer, geom, props, sortBy) => {   // (each layer names its shape column differently)
       const p = new URLSearchParams({ service: "WFS", version: "2.0.0", request: "GetFeature", typeName: layer, outputFormat: "application/json", count: "1",
@@ -1568,23 +1568,13 @@ body.sport-hunt .leaflet-container .leaflet-control-attribution:not(.open) { max
       if (sortBy) p.set("sortBy", sortBy);
       return fetch(`${WFS}?${p}`, { signal: AbortSignal.timeout(8000) }).then((r) => (r.ok ? r.json() : undefined)).then((j) => (j ? j.features?.[0]?.properties || null : undefined)).catch(() => undefined);   // null: nothing there, undefined: no answer
     };
-    // The land: crownland.js asks ParcelMap BC (every titled parcel; none = Crown land) and BC's Crown tenures.
-    const [land, stand, burn] = await Promise.all([
-      window.tfCrown && window.tfCrown.has("bc") ? window.tfCrown.at(lat, lon, "bc").catch(() => null) : null,
+    // The land: crownland.js asks ParcelMap BC (every titled parcel; none = Crown land), BC's Crown tenures and the
+    // reserve and national park lines. It can take longer, so the forest and burn show first and the land joins them.
+    const landAsk = window.tfCrown && window.tfCrown.has("bc") ? window.tfCrown.at(lat, lon, "bc").catch(() => null) : Promise.resolve(null);
+    const [stand, burn] = await Promise.all([
       q(VRI, "GEOMETRY", "SPECIES_CD_1,SPECIES_PCT_1,SPECIES_CD_2,SPECIES_PCT_2,PROJ_AGE_1,PROJ_HEIGHT_1,BCLCS_LEVEL_4,CROWN_CLOSURE,HARVEST_DATE"),
       q(FIRES, "SHAPE", "FIRE_YEAR,FIRE_LABEL,FIRE_SIZE_HECTARES", "FIRE_YEAR D"),
     ]);
-    // A reserve or national park on the map (federal land, mostly not on ParcelMap BC) says what the land is first.
-    const fed = !(land && land.k === "private") && areasHere.find((x) => x.k === "reserve" || x.k === "national");
-    let chip = null;
-    if (fed) {
-      const res = fed.k === "reserve";
-      out.push(`<li style="border-color:${res ? C.reserve : C.no}"><b>Land: ${res ? "First Nation reserve" : "National park"}</b>${res ? "Reserve land: ask the First Nation before you hunt here." : "Federal Crown land: no hunting in national parks."}</li>`);
-      chip = res ? ["Reserve: ask first", C.reserve] : ["National park", C.no];
-    } else if (land) {
-      out.push(`<li style="border-color:${land.c}"><b>Land: ${esc(land.t)}</b>${esc(land.d0 || land.d)}${land.tenure && land.d0 ? ` <span>${esc(window.tfCrown.TEN_SAY[0])}</span> <span>${esc(land.tenure)}.</span> <span>${esc(window.tfCrown.TEN_SAY[1])}</span>` : ""}${land.pid ? ` <span class="hn-note">PID ${esc(land.pid)}</span>` : ""}${land.src ? ` <span class="hn-note">Source: ${esc(land.src)}, asked live.</span>` : ""}</li>`);
-      chip = LAND_CHIP[land.k] ? [LAND_CHIP[land.k], land.c] : ["Land owner not mapped", land.c];
-    }
     const fc = stand && FOREST_BY[standClass(stand)];
     if (fc || (stand && stand.SPECIES_CD_1)) {
       const sp = (c, p) => (c ? `${esc(SPECIES[c] || c)}${p ? ` ${p}%` : ""}` : "");
@@ -1596,7 +1586,11 @@ body.sport-hunt .leaflet-container .leaflet-control-attribution:not(.open) { max
       out.push(`<li style="border-color:${fc ? fc[1] : "#868e96"}"><b>${fc ? esc(fc[2]) : "Forest"}</b>${fc ? esc(fc[3]) : ""}${facts.length ? ` <span class="hn-note">${facts.join(", ")}.</span>` : ""}</li>`);
     }
     if (burn && burn.FIRE_YEAR) out.push(burnItem(burn.FIRE_YEAR, burn.FIRE_LABEL, burn.FIRE_SIZE_HECTARES));
-    liveOut(seq, out, chip);
+    liveOut(seq, out, null);
+    const land = await landAsk;
+    if (!land) return;
+    out.unshift(`<li style="border-color:${land.c}"><b>Land: ${esc(land.t)}</b>${esc(land.d0 || land.d)}${land.tenure && land.d0 ? ` <span>${esc(window.tfCrown.TEN_SAY[0])}</span> <span>${esc(land.tenure)}.</span> <span>${esc(window.tfCrown.TEN_SAY[1])}</span>` : ""}${land.pid ? ` <span class="hn-note">PID ${esc(land.pid)}</span>` : ""}${land.src ? ` <span class="hn-note">Source: ${esc(land.src)}, asked live.</span>` : ""}</li>`);
+    liveOut(seq, out, LAND_CHIP[land.k] ? [LAND_CHIP[land.k], land.k === "fn" ? C.reserve : land.k === "np" ? C.no : land.c] : ["Land owner not mapped", land.c]);
   }
   const burnItem = (year, label, ha) => {
     const ago = YEAR - year;

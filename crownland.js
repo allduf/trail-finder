@@ -28,7 +28,8 @@
   const MB_PF = "https://services.arcgis.com/mMUesHYPkXjaFGfS/arcgis/rest/services/Manitoba_Provincial_Forests___Version_6/FeatureServer/1";
   const NL = "https://www.gov.nl.ca/landuseatlasmaps/rest/services/LandUseDetails/MapServer";
   const ABG = "https://geospatial.alberta.ca/mimas/rest/services/boundaries/land_green_white_area_public/MapServer";
-  const BCW = "https://openmaps.gov.bc.ca/geo/pub", PMBC = "pub:WHSE_CADASTRE.PMBC_PARCEL_FABRIC_POLY_SVW", TEN = "pub:WHSE_TANTALIS.TA_CROWN_TENURES_SVW";
+  const BCW = "https://openmaps.gov.bc.ca/geo/pub", PMBC = "pub:WHSE_CADASTRE.PMBC_PARCEL_FABRIC_POLY_SVW", TEN = "pub:WHSE_TANTALIS.TA_CROWN_TENURES_SVW",
+    IR = "pub:WHSE_ADMIN_BOUNDARIES.CLAB_INDIAN_RESERVES", NP = "pub:WHSE_ADMIN_BOUNDARIES.CLAB_NATIONAL_PARKS";
   const TEN_SAY = ["Crown tenure here (Crown land registry, TANTALIS):", "Its holder has rights to use this land."];
   const TEN_ORDER = ["LEASE", "LICENCE", "DEVELOPMENT AGREEMENT", "OPERATING AGREEMENT", "PERMISSION", "RIGHT-OF-WAY"];
   // [s, w, n, e], rough (neighbours overlap; each server only has its own province)
@@ -106,27 +107,34 @@
     // is Crown land (Land Act: land the Crown never granted). Crown tenures (leases, licences, rights of way) come from
     // the Crown land registry (TANTALIS). Both asked live from DataBC. No holder names (that view has none).
     async bc(lat, lon) {
-      const wfs = (typeName, propertyName, cql) => get(`${BCW}/wfs?${new URLSearchParams({ service: "WFS", version: "2.0.0", request: "GetFeature", typeName, outputFormat: "application/json", count: "6",
-        propertyName, CQL_FILTER: `${cql ? `${cql} AND ` : ""}INTERSECTS(SHAPE, SRID=4326;POINT(${lon} ${lat}))` })}`).then((j) => (j ? (j.features || []).map((f) => f.properties || {}) : undefined));
-      const [parcels, tens] = await Promise.all([wfs(PMBC, "OWNER_TYPE,PID_FORMATTED"),
-        wfs(TEN, "TENURE_TYPE,TENURE_SUBTYPE,TENURE_PURPOSE", `TENURE_STAGE='TENURE' AND TENURE_TYPE IN ('LEASE','LICENCE','PERMISSION','RIGHT-OF-WAY','DEVELOPMENT AGREEMENT','OPERATING AGREEMENT')`)]);
+      const wfs = (typeName, propertyName, cql, geom = "SHAPE") => get(`${BCW}/wfs?${new URLSearchParams({ service: "WFS", version: "2.0.0", request: "GetFeature", typeName, outputFormat: "application/json", count: "6",
+        propertyName, CQL_FILTER: `${cql ? `${cql} AND ` : ""}INTERSECTS(${geom}, SRID=4326;POINT(${lon} ${lat}))` })}`).then((j) => (j ? (j.features || []).map((f) => f.properties || {}) : undefined));
+      // Reserves and national parks (federal land, Canada Lands Survey boundaries via DataBC) aren't titled parcels
+      const [parcels, tens, ir, np] = await Promise.all([wfs(PMBC, "OWNER_TYPE,PID_FORMATTED"),
+        wfs(TEN, "TENURE_TYPE,TENURE_SUBTYPE,TENURE_PURPOSE", `TENURE_STAGE='TENURE' AND TENURE_TYPE IN ('LEASE','LICENCE','PERMISSION','RIGHT-OF-WAY','DEVELOPMENT AGREEMENT','OPERATING AGREEMENT')`),
+        wfs(IR, "ENGLISH_NAME", "", "GEOMETRY"), wfs(NP, "ENGLISH_NAME", "", "GEOMETRY")]);
       if (!parcels) return null;
-      const p = parcels.find((x) => /private/i.test(x.OWNER_TYPE || "")) || parcels[0];
+      if (ir && ir.length) return { k: "fn", t: "First Nation reserve", d: "Reserve land on Canada Lands Survey records: ask the First Nation before you hunt, camp or ride here.", src: "Canada Lands Survey, via DataBC" };
+      if (np && np.length) return { k: "np", t: "National park", d: "Federal land run by Parks Canada: the park's own rules apply.", src: "Canada Lands Survey, via DataBC" };
+      // Where a point touches more than one parcel (a road, a lot line): the most restrictive owner
+      const rank = (o) => { const i = [/private/i, /first nation/i, /federal/i, /crown agency/i, /municipal/i].findIndex((r) => r.test(o || "")); return i >= 0 ? i : /provincial/i.test(o || "") ? 6 : 5; };
+      const p = parcels.sort((x, y) => rank(x.OWNER_TYPE) - rank(y.OWNER_TYPE))[0];
       const own = String((p && p.OWNER_TYPE) || ""), pid = (p && p.PID_FORMATTED) || "";
       const ts = (tens || []).sort((x, y) => TEN_ORDER.indexOf(x.TENURE_TYPE) - TEN_ORDER.indexOf(y.TENURE_TYPE)).slice(0, 3);
       const uniq = (l) => l.filter((t, i) => t && l.indexOf(t) === i);
       const ten = uniq(ts.map((x) => String(x.TENURE_SUBTYPE || x.TENURE_TYPE).toLowerCase())), why = uniq(ts.map((x) => String(x.TENURE_PURPOSE || "").toLowerCase().replace(/,? & recr$/, " and recreation").replace(/ or dev /, " or development ")));
       const lease = ts.some((x) => x.TENURE_TYPE === "LEASE");
       // tenure: what the registry says (its own words), kept apart so the fixed sentences around it can be translated
-      const tenure = ten.length ? `${ten.join(" and ")}${why.length ? `, for ${why.join(" and ")}` : ""}` : "";
+      const tenure = ten.length ? `${ten.join(" and ")}${why.length ? ` (purpose: ${why.join(", ")})` : ""}` : "";
       const tenSay = tenure ? ` ${TEN_SAY[0]} ${tenure}. ${TEN_SAY[1]}` : "";
       // d: the whole answer (moto.js, fishing.js); d0 + tenure: the same in parts (hunting.js)
       const out = (a) => ({ ...a, pid, tenure, src: `ParcelMap BC${tenure ? " and TANTALIS" : ""}, via DataBC` });
       if (/private/i.test(own)) return out(priv("Private land", `Private parcel on ParcelMap BC. ${ASK}`));
-      if (/first nation/i.test(own)) return out({ k: "public", t: "First Nations land", d: "Owned by a First Nation on ParcelMap BC: ask the Nation before you hunt, camp or ride here." });
-      if (/federal/i.test(own)) return out({ k: "public", t: "Federal land", d: `Owned by the Government of Canada on ParcelMap BC: its own rules apply.${tenSay}`, d0: "Owned by the Government of Canada on ParcelMap BC: its own rules apply." });
-      if (/crown agency/i.test(own)) return out({ k: "public", t: "Crown agency land", d: `Owned by a provincial Crown agency (such as BC Hydro) on ParcelMap BC: its own rules apply.${tenSay}`, d0: "Owned by a provincial Crown agency (such as BC Hydro) on ParcelMap BC: its own rules apply." });
-      if (p && !/provincial/i.test(own)) return out({ k: "titled", t: "Titled land, owner type not given", d: `ParcelMap BC shows a titled parcel here without an owner type. ${ASK}` });
+      if (/first nation/i.test(own)) return out({ k: "fn", t: "First Nations land", d: "Owned by a First Nation on ParcelMap BC: ask the Nation before you hunt, camp or ride here." });
+      if (/federal/i.test(own)) return out({ k: "public", t: "Federal land", d: "Owned by the Government of Canada on ParcelMap BC: its own rules apply." });
+      if (/crown agency/i.test(own)) return out({ k: "public", t: "Crown agency land", d: "Owned by a provincial Crown agency (such as BC Hydro) on ParcelMap BC: its own rules apply." });
+      if (/municipal/i.test(own)) return out({ k: "public", t: "Municipal land", d: "Owned by a town on ParcelMap BC: its own rules and bylaws apply." });
+      if (p && !/provincial/i.test(own)) return out({ k: "titled", t: "Titled land", d: `ParcelMap BC lists this titled parcel's owner as ${own ? own.toLowerCase() : "not given"}. ${ASK}` });
       const d0 = p ? `Provincial Crown parcel on ParcelMap BC (${own.toLowerCase()}). Parks, reserves and closures have their own rules: check the regulations.`
         : "No titled parcel here on ParcelMap BC, the province's complete map of titled land, so this is Crown land. Parks, reserves and closures have their own rules: check the regulations.";
       return out({ ...(lease ? { k: "lease", t: "Crown land with a lease" } : crown("Crown land (BC)")), d: `${d0}${tenSay}`, d0 });
@@ -149,7 +157,7 @@
       const a = await q(`${PATP}/1`, lat, lon, "NOM_ZONE,NOM_SZONE,VOCATION");
       if (a === undefined) return null;
       if (a) return crown("Public land (terres du domaine de l'État)", `${OPEN}${a.NOM_SZONE || a.NOM_ZONE ? ` Planning zone: ${a.NOM_SZONE || a.NOM_ZONE}.` : ""}`);
-      return priv("Not Quebec public land", "Outside the province's public land plan (PATP, MERN), which maps all public land: private, municipal or federal land. " + ASK);
+      return priv("Not Quebec public land", "Outside the province's public land plan (PATP, MERN): private, municipal or federal land. " + ASK);
     },
     async nb(lat, lon) {
       const a = await q(`${NB}/0`, lat, lon, "HOLDER");
