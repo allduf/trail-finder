@@ -355,6 +355,7 @@ dialog.mt-dlg .mt-xb { font: inherit; border: 0; background: var(--chip); color:
 .mt-planbar .mt-ask[hidden] { display: none; }
 .mt-planbar .mt-ask input { flex: 1; min-width: 0; font: inherit; font-size: 16px; font-weight: 400; padding: 7px 12px; border: 1px solid var(--line); border-radius: 999px; background: var(--bg); color: var(--fg); }
 .mt-planbar .mt-ask button { background: ${ACC}; border-color: ${ACC}; color: #fff; font-weight: 700; }
+.mt-has-route .mt-stop { opacity: .45; }
 #motoPane .mt-asked { font-size: .8rem; border-left: 4px solid ${ACC}; padding: 4px 0 4px 9px; display: flex; flex-direction: column; gap: 6px; }
 body.sport-moto .nav-strip button { min-height: 48px; }
 #motoPane .mt-saferow .mt-pill { flex: 1; justify-content: center; }
@@ -752,7 +753,7 @@ body:not(.sport-moto) .mt-flybar { display: none !important; }
   const lineRenderer = L.canvas({ pane: "motoLines", padding: 0.3, tolerance: L.Browser.touch ? 10 : 5 });
   const rulesRenderer = L.canvas({ pane: "motoRules", padding: 0.3 });
   const allMoto = [ptLayer, rangeLayer, routeLayer, wpLayer, rulesLayer, spotLayer];
-  const pinIcon = (k) => L.divIcon({ className: "", html: `<div class="mt-pin" style="background:${PT[k].c}">${PT[k].t}</div>`, iconSize: [0, 0] });
+  const pinIcon = (k) => L.divIcon({ className: "mt-stop", html: `<div class="mt-pin" style="background:${PT[k].c}">${PT[k].t}</div>`, iconSize: [0, 0] });
   const ICONS = Object.fromEntries(Object.keys(PT).map((k) => [k, pinIcon(k)]));
   let pts3d = [], sentPts = [], nativeWait = 0;
   // The iPhone's native 3D map (native-moto.js) gets the stops again whenever they change while it's open.
@@ -1876,20 +1877,40 @@ body:not(.sport-moto) .mt-flybar { display: none !important; }
     for (let i = 1; i < marks.length; i++) gaps.push({ from: marks[i - 1], to: marks[i], km: marks[i].km - marks[i - 1].km });
     return { stops, gaps, longest: gaps.reduce((m, g) => Math.max(m, g.km), 0), total };
   }
+  function keepIdx(line, pts) {
+    // The first point is where the line starts and the last where it ends (a loop's start and end are the same place).
+    const n = (pts || []).length, out = [];
+    let from = 0;
+    for (let k = 0; k < n; k++) {
+      const p = pts[k];
+      if (k === 0 || k === n - 1) { out.push(k ? line.length - 1 : 0); continue; }
+      const c = Math.cos((p[0] * Math.PI) / 180);
+      let bi = from, bd = Infinity;
+      for (let i = from; i < line.length - 1; i++) { const q = line[i], d = (q[0] - p[0]) ** 2 + ((q[1] - p[1]) * c) ** 2; if (d < bd) { bd = d; bi = i; } }
+      out.push(bi); from = bi;
+    }
+    return out;
+  }
   function drawRoute() {
     routeLayer.clearLayers();
+    map.getContainer().classList.toggle("mt-has-route", !!(isMoto() && route && route.line && route.line.length > 1));
     if (!isMoto() || !route) { sync3d(); return; }
     const cap = capOf(cur());
     // No doubling back (noback.js, alex 2026-11-05 "everywhere"): what still turns round on itself goes to the error list.
-    if (window.tfNoBack) window.tfNoBack.check("Moto route", route.line, { stops: route.pts });
-    routeLayer.addLayer(L.polyline(route.line, { renderer: lineRenderer, color: "#fff", weight: 9, opacity: 0.9, interactive: false }));
+    // The points put in are kept by where the line passes nearest each one, in order: a gas station or campsite off the
+    // road is often more than 50 m from it, and a loop then read as one long stretch back on itself (alex 2026-11-30).
+    if (window.tfNoBack) window.tfNoBack.check("Moto route", route.line, { keep: keepIdx(route.line, route.pts) });
+    // Easy to see on any map (alex 2026-11-30, "hard to see the route": a green route among green roads and campsite pins):
+    // a dark edge, a white band, then the colours for your bike, a bit wider, and the stops dimmed while a route shows.
+    routeLayer.addLayer(L.polyline(route.line, { renderer: lineRenderer, color: "#14213d", weight: 14, opacity: 0.55, interactive: false }));
+    routeLayer.addLayer(L.polyline(route.line, { renderer: lineRenderer, color: "#fff", weight: 10, opacity: 1, interactive: false }));
     if (route.edges) {
       for (const e of route.edges) {
         const g = gradeOfEdge(e), seg = route.line.slice(e.begin_shape_index, e.end_shape_index + 1);
         if (seg.length < 2) continue;
-        routeLayer.addLayer(L.polyline(seg, { renderer: lineRenderer, color: g === 1 ? "#495057" : FIT[fitOf(g, cap)][1], weight: 5.5, opacity: 1, interactive: false }));
+        routeLayer.addLayer(L.polyline(seg, { renderer: lineRenderer, color: g === 1 ? "#495057" : FIT[fitOf(g, cap)][1], weight: 6.5, opacity: 1, interactive: false }));
       }
-    } else routeLayer.addLayer(L.polyline(route.line, { renderer: lineRenderer, color: ACC, weight: 5.5, opacity: 1, interactive: false }));
+    } else routeLayer.addLayer(L.polyline(route.line, { renderer: lineRenderer, color: ACC, weight: 6.5, opacity: 1, interactive: false }));
     const fp = fuelPlan(route);
     if (fp) fp.stops.forEach((s) => routeLayer.addLayer(L.circleMarker([s.p[0], s.p[1]], { renderer: lineRenderer, radius: 7, color: "#fff", weight: 2.5, fillColor: PT.fuel.c, fillOpacity: 1, interactive: false })));
     sync3d();
@@ -1985,9 +2006,9 @@ body:not(.sport-moto) .mt-flybar { display: none !important; }
   function routeAct(a, btn) {
     if (a === "loop") { planLoop = !planLoop; store.set("motoLoop", planLoop); drawWaypoints(); buildRoute(); renderRoute(); }
     else if (a === "edit") setPlanning(true);
-    else if (a === "reloop" && askLoop) { btn.disabled = true; planAsk({ pts: [{ ll: askLoop.at, name: askLoop.name }], loop: true, km: askLoop.km, turn: askLoop.turn + 1 }); }
+    else if (a === "reloop" && askLoop) { btn.disabled = true; planAsk({ pts: [{ ll: askLoop.at, name: askLoop.name }], loop: true, km: askLoop.km, h: askLoop.h, turn: askLoop.turn + 1 }); }
     else if (a === "unavoid") { avoidMine = []; store.set("motoAvoid", avoidMine); buildRoute(); }
-    else if (a === "clear") { askLoop = null; dayStops = null; planPts = []; avoidMine = []; store.set("motoAvoid", avoidMine); route = null; routeErr = ""; store.set("motoPlan", planPts); drawWaypoints(); drawRoute(); drawRange(); if (!planning) setPlanning(true); else { tip(); renderRoute(); } }
+    else if (a === "clear") { askSeq++; askLoop = null; dayStops = null; planPts = []; avoidMine = []; store.set("motoAvoid", avoidMine); route = null; routeErr = ""; store.set("motoPlan", planPts); drawWaypoints(); drawRoute(); drawRange(); if (!planning) setPlanning(true); else { tip(); renderRoute(); } }
     else if (a === "me") {
       if (!you) { hint("Turn on your location (◎ on the map) first."); return; }
       planPts.unshift([+you.lat.toFixed(5), +you.lon.toFixed(5)]);
@@ -2274,8 +2295,9 @@ ${route.line.map((p) => `<trkpt lat="${p[0].toFixed(6)}" lon="${p[1].toFixed(6)}
       const rdata = { type: "FeatureCollection", features: on && route ? [{ type: "Feature", properties: {}, geometry: { type: "LineString", coordinates: route.line.map((p) => [p[1], p[0]]) } }] : [] };
       if (!g.getSource("mt-route")) {
         g.addSource("mt-route", { type: "geojson", data: rdata });
-        g.addLayer({ id: "mt-route-case", type: "line", source: "mt-route", layout: { "line-cap": "round", "line-join": "round" }, paint: { "line-color": "#fff", "line-width": 9 } });
-        g.addLayer({ id: "mt-route", type: "line", source: "mt-route", layout: { "line-cap": "round", "line-join": "round" }, paint: { "line-color": ACC, "line-width": 5 } });
+        g.addLayer({ id: "mt-route-case", type: "line", source: "mt-route", layout: { "line-cap": "round", "line-join": "round" }, paint: { "line-color": "#fff", "line-width": 10 } });
+        g.addLayer({ id: "mt-route-edge", type: "line", source: "mt-route", layout: { "line-cap": "round", "line-join": "round" }, paint: { "line-color": "#14213d", "line-width": 14, "line-opacity": 0.55 } }, "mt-route-case");
+        g.addLayer({ id: "mt-route", type: "line", source: "mt-route", layout: { "line-cap": "round", "line-join": "round" }, paint: { "line-color": ACC, "line-width": 6 } });
       } else g.getSource("mt-route").setData(rdata);
       const pdata = pts3dData(g, on);
       if (!g.getSource("mt-pts")) {
@@ -2780,42 +2802,59 @@ ${route.line.map((p) => `<trkpt lat="${p[0].toFixed(6)}" lon="${p[1].toFixed(6)}
   // ("200 km dirt loop from Kamloops") gets two points on the way: mapped gas stations (and, for Most dirt, campsites
   // and BC rec sites, which sit on forest roads), picked so the loop comes out about that long. Another loop picks other
   // ones. The router then plans it the same as tapped points: the rider checks it and decides.
-  let askLoop = null;   // { at, name, km, turn, got (km planned), kinds }
-  const destOf = (p, deg, km) => { const b = (deg * Math.PI) / 180; return [p[0] + (km / 111.2) * Math.cos(b), p[1] + (km / (111.2 * Math.cos((p[0] * Math.PI) / 180))) * Math.sin(b)]; };
+  // alex 2026-11-30: a 4 h loop came out at 12 h. Straight-line triangles don't fit mountain roads, so each pair of
+  // points is now checked with the router, up to 5 times, and the closest to the length or the riding time asked is kept.
+  let askLoop = null, askSeq = 0;   // { at, name, km, h, turn, kinds }
+  const hLabel = (h) => (h % 1 ? fmtH(h * 3600) : `${h} h`);
   async function loopVias(o) {
     await Promise.all([loadPts("fuel"), loadPts("camp")].map((x) => Promise.resolve(x).catch(() => {})));
-    const S = o.at, box = o.km / 2 / 111.2 + 0.1;
+    const S = o.at, H = o.h || 0, want = H || o.km;
+    if (!want) return null;
+    const val = (r) => (H ? r.time / 3600 : r.km), off = (v) => Math.abs(Math.log(Math.max(0.01, v) / want));
+    // About how far out the points can be: the length asked, or the time at a fast pace for the style.
+    const reach = (H ? H * ({ dirt: 45, mix: 60, paved: 80 }[planStyle] || 60) : o.km) / 2, box = reach / 111.2 + 0.05;
     const inBox = (p) => Math.abs(p[0] - S[0]) < box && Math.abs(p[1] - S[1]) < box / Math.cos((S[0] * Math.PI) / 180);
-    const cands = [...listOf("fuel").filter(inBox).map((p) => ({ p, k: "gas" })), ...(planStyle === "dirt" ? campsAll().filter(inBox).map((p) => ({ p, k: "camp" })) : [])]
-      .map((c) => ({ ...c, ll: [c.p[0], c.p[1]] }));   // Leaflet takes [lat, lon] only, not the point's name and extras
-    const near = (q, max) => { let best = null, bd = max; for (const c of cands) { const d = kmBetween(q, c.ll); if (d < bd) { bd = d; best = c; } } return best ? { ...best, d: bd } : null; };
-    // A triangle from the start: two points d km out, 60° apart (3 sides of d, and roads wind about 20% more).
-    const pick = (d) => {
-      const opts = [];
-      for (let k = 0; k < 12; k++) {
-        const th = k * 30, A = destOf(S, th - 30, d), B = destOf(S, th + 30, d), a = near(A, d * 0.35), b = near(B, d * 0.35);
-        if (!a || !b || a.p === b.p || kmBetween(a.ll, b.ll) < d * 0.4 || kmBetween(S, a.ll) < d * 0.5 || kmBetween(S, b.ll) < d * 0.5) continue;
-        opts.push({ th, a, b, s: a.d + b.d });
+    const brg = (p) => (Math.atan2((p[1] - S[1]) * Math.cos((S[0] * Math.PI) / 180), p[0] - S[0]) * 180 / Math.PI + 360) % 360;
+    const ang = (x, y) => Math.abs(((x - y + 540) % 360) - 180);
+    let cs = [...listOf("fuel").filter(inBox).map((p) => ({ p, k: "gas" })), ...(planStyle === "dirt" ? campsAll().filter(inBox).map((p) => ({ p, k: "camp" })) : [])]
+      .map((c) => { const ll = [c.p[0], c.p[1]]; return { ...c, ll, r: kmBetween(S, ll), b: brg(ll) }; })   // Leaflet takes [lat, lon] only
+      .filter((c) => c.r > 3);
+    if (cs.length > 160) { const st = Math.ceil(cs.length / 160); cs = cs.filter((_, i) => i % st === 0); }
+    // Pairs of points that make a loop (not both the same way from the start), with the length of their straight lines.
+    const pairs = [];
+    for (let i = 0; i < cs.length; i++) for (let j = i + 1; j < cs.length; j++) {
+      const a = cs[i], b = cs[j], g = ang(a.b, b.b);
+      if (g < 20 || g > 150) continue;
+      pairs.push({ a, b, per: a.r + b.r + kmBetween(a.ll, b.ll), mid: (a.b + ((((b.b - a.b) + 540) % 360) - 180) / 2 + 360) % 360 });
+    }
+    if (!pairs.length) return null;
+    // What the router gives per km of straight line: a first guess (roads wind about 30% more), then what it answered.
+    const ks = [];
+    let k = 1.3 / (H ? { dirt: 30, mix: 45, paved: 60 }[planStyle] || 45 : 1);
+    const score = (p, th) => off(k * p.per) + (th == null ? 0 : ang(p.mid, th) / 240);
+    // First pairs facing different ways, so Another loop gives another loop.
+    const seeds = [];
+    for (const p of pairs.slice().sort((x, y) => score(x) - score(y))) { if (seeds.length >= 6) break; if (!seeds.some((q) => ang(q.mid, p.mid) < 75)) seeds.push(p); }
+    let w = seeds[o.turn % seeds.length], best = null;
+    const th = w.mid, tried = [];
+    for (let n = 0; n < 5 && w; n++) {
+      tried.push(w);
+      try {
+        const r = await routeOnce([S, w.a.ll, w.b.ll, S], [], null), v = val(r);
+        if (!best || off(v) < off(val(best.r))) best = { w, r };
+        if (off(v) < 0.17) break;   // within about 15%
+        ks.push(Math.log(v / w.per)); k = Math.exp(ks.reduce((x, y) => x + y, 0) / ks.length);
+      } catch (e) { if (!/HTTP 400/.test(String(e && e.message))) break; }   // no road to a point (400): the next pair; slow or down: stop
+      // The next pair: the closest to what's asked by what the router said, the same way, not one already tried.
+      let nx = null, bs = Infinity;
+      for (const p of pairs) {
+        if (tried.some((t) => kmBetween(t.a.ll, p.a.ll) + kmBetween(t.b.ll, p.b.ll) < 0.06 * t.per)) continue;
+        const sc = score(p, th); if (sc < bs) { bs = sc; nx = p; }
       }
-      opts.sort((x, y) => x.s - y.s);
-      const out = [];   // ways that face different directions first, so Another loop gives another loop
-      for (const x of opts) if (!out.some((y) => Math.abs(((x.th - y.th + 540) % 360) - 180) < 75)) out.push(x);
-      return out.length ? out : opts;
-    };
-    let d = o.km / 3.6, opts = pick(d);
-    if (!opts.length) return null;
-    let w = opts[o.turn % opts.length];
-    // The length on the roads, once: too short or too long by a third, the points move in or out.
-    try {
-      const r = await routeOnce([S, w.a.ll, w.b.ll, S], [], null);
-      const f = o.km / Math.max(1, r.km);
-      if (f < 0.75 || f > 1.33) {
-        d *= Math.max(0.4, Math.min(2.5, f));
-        const again = pick(d).sort((x, y) => Math.abs(((x.th - w.th + 540) % 360) - 180) - Math.abs(((y.th - w.th + 540) % 360) - 180));
-        if (again.length) w = again[0];
-      }
-    } catch { /* no answer from the router: buildRoute says why */ }
-    return { pts: [w.a, w.b] };
+      w = nx;
+    }
+    const pick = best ? best.w : seeds[o.turn % seeds.length];   // no answer from the router: buildRoute says why
+    return { pts: [pick.a, pick.b] };
   }
   async function planAsk(o) {
     toPanel();
@@ -2825,13 +2864,15 @@ ${route.line.map((p) => `<trkpt lat="${p[0].toFixed(6)}" lon="${p[1].toFixed(6)}
     if (!pts.length) return;
     askLoop = null; route = null; routeErr = ""; avoidMine = []; store.set("motoAvoid", avoidMine);
     dayStops = o.stops && o.stops.length ? { at: pts[0], list: o.stops, title: o.title || "" } : null;
-    if (planLoop && pts.length === 1 && o.km) {
+    const seq = ++askSeq;   // a newer ask or Clear while the loop is being picked wins
+    if (planLoop && pts.length === 1 && (o.km || o.h)) {
       planPts = pts; drawWaypoints(); routeErr = ""; $("mtRoute").hidden = false; offProg = "Picking points on the way for your loop…"; renderRoute(true); showCard($("mtRoute"));
-      const v = await loopVias({ at: pts[0], km: o.km, turn: o.turn || 0 });
+      const v = await loopVias({ at: pts[0], km: o.km || 0, h: o.h || 0, turn: o.turn || 0 });
+      if (seq !== askSeq) return;
       offProg = "";
-      if (!v) { routeErr = `No gas stations${planStyle === "dirt" ? " or campsites" : ""} mapped in the right places for a loop of about ${Math.round(o.km)} km from here: tap the map where you want to go.`; setPlanning(true); renderRoute(); return; }
+      if (!v) { routeErr = `No gas stations${planStyle === "dirt" ? " or campsites" : ""} mapped in the right places for a loop of about ${o.h ? hLabel(o.h) : `${Math.round(o.km)} km`} from here: tap the map where you want to go.`; setPlanning(true); renderRoute(); return; }
       v.pts.forEach((x) => { const q = [+x.p[0].toFixed(5), +x.p[1].toFixed(5)]; wpNames.set(wpKey(q), realName(x.p[2]) || (x.k === "gas" ? "Gas station" : "Campsite")); pts.push(q); });
-      askLoop = { at: pts[0], name: o.pts[0].name || "", km: o.km, turn: o.turn || 0, kinds: [...new Set(v.pts.map((x) => x.k))] };
+      askLoop = { at: pts[0], name: o.pts[0].name || "", km: o.km || 0, h: o.h || 0, turn: o.turn || 0, kinds: [...new Set(v.pts.map((x) => x.k))] };
     }
     planPts = pts;
     store.set("motoPlan", planPts);
@@ -2853,7 +2894,13 @@ ${route.line.map((p) => `<trkpt lat="${p[0].toFixed(6)}" lon="${p[1].toFixed(6)}
     if (dayStops) return stopsHtml();
     if (!askLoop || !planLoop || !planPts.length || wpKey(planPts[0]) !== wpKey(askLoop.at)) return "";
     const what = askLoop.kinds.length > 1 ? "a gas station or a campsite" : askLoop.kinds[0] === "camp" ? "a campsite" : "a gas station";
-    return `<div class="mt-asked"><span>You asked for a loop of about ${Math.round(askLoop.km)} km${askLoop.name ? ` from ${esc(askLoop.name)}` : ""}: this one is ${fmtKm(r.km)}. Points 1 and 2 are each ${what} the app picked to make the loop that long. Drag them, or try another.</span>
+    // Riding time asked: compared with the router's time (an estimate). Far off: say so, it's the closest found.
+    const tr = r.edges && trafficOf(r), sec = r.time + (tr ? tr.delay : 0);   // the same estimate as the card's riding time
+    const asked = askLoop.h ? `${hLabel(askLoop.h)} of riding` : `${Math.round(askLoop.km)} km`, got = askLoop.h ? `about ${fmtH(sec)} of riding (estimate), ${fmtKm(r.km)}` : fmtKm(r.km);
+    const ratio = askLoop.h ? sec / 3600 / askLoop.h : r.km / Math.max(1, askLoop.km), far = ratio < 0.75 || ratio > 1.33;
+    return `<div class="mt-asked"><span>You asked for a loop of about ${asked}${askLoop.name ? ` from ${esc(askLoop.name)}` : ""}: this one is ${got}.</span> <span>${far
+      ? `No loop closer to that was found through ${what === "a gas station" ? "mapped gas stations" : "mapped gas stations and campsites"} here: this is the closest. Drag points 1 and 2, try another, or tap the map to plan your own.`
+      : `Points 1 and 2 are each ${what} the app picked to make the loop that long. Drag them, or try another.`}</span>
       <div class="mt-row"><button type="button" class="mt-pill" data-r="reloop">${svg(IC.loop, 16)}Another loop</button></div></div>`;
   }
 
