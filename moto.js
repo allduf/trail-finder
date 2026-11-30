@@ -50,7 +50,7 @@
   const ACC = "#d9480f";   // the Moto accent (burnt orange)
   const VALHALLA = "https://valhalla1.openstreetmap.de";
   // Routes with no signal (moto-roads.js) from the roads in the saved offline maps, loaded the first time they're needed.
-  const ROADS_SRC = "moto-roads.js" + ((document.currentScript && new URL(document.currentScript.src).search) || "");
+  const ROADS_SRC = "moto-roads.js" + (window.tfVer && window.tfVer["moto-roads.js"] ? `?v=${window.tfVer["moto-roads.js"]}` : (document.currentScript && new URL(document.currentScript.src).search) || "");
   let roadsLoad = null;
   const loadRoads = () => window.tfMotoRoads ? Promise.resolve(window.tfMotoRoads) : roadsLoad || (roadsLoad = new Promise((ok, no) => {
     const el = document.createElement("script"); el.src = ROADS_SRC; el.onload = () => ok(window.tfMotoRoads); el.onerror = () => { roadsLoad = null; no(new Error("moto-roads.js")); };

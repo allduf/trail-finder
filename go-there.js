@@ -157,7 +157,7 @@ body.go-picking .leaflet-container { cursor: crosshair; }
   // No signal: the roads of the saved Offline maps (moto-roads.js), for driving and moto.
   const loadRoads = () => window.tfMotoRoads ? Promise.resolve(window.tfMotoRoads) : new Promise((ok, no) => {
     const v = (document.querySelector('script[src*="go-there.js"]') || {}).src || "";
-    const el = document.createElement("script"); el.src = "moto-roads.js" + (v.includes("?") ? v.slice(v.indexOf("?")) : ""); el.onload = () => ok(window.tfMotoRoads); el.onerror = () => no(new Error("roads"));
+    const el = document.createElement("script"); el.src = "moto-roads.js" + (window.tfVer && window.tfVer["moto-roads.js"] ? `?v=${window.tfVer["moto-roads.js"]}` : v.includes("?") ? v.slice(v.indexOf("?")) : ""); el.onload = () => ok(window.tfMotoRoads); el.onerror = () => no(new Error("roads"));
     document.head.append(el);
   });
   async function viaSaved(locs, names) {

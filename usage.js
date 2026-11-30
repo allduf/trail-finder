@@ -105,7 +105,9 @@
   // The app version (the shared ?v= tag), sent in the ms field of crashes and errors so the usage page can tell the
   // problems an update already fixed from the ones still happening (alex's Problems list, 2026-11-13). A crash is
   // seen when the app opens again, so it carries the version that was running before (tf:useVer), not the new one.
-  const VER = Number(((document.currentScript && document.currentScript.src) || "").match(/[?&]v=(\d+)/)?.[1]) || null;
+  // The page's window.tfAppV (scripts/stamp.mjs) since each file got its own ?v= tag (2026-11-30); the number in this
+  // script's ?v= on older copies.
+  const VER = Number(window.tfAppV) || Number(((document.currentScript && document.currentScript.src) || "").match(/[?&]v=(\d+)(?:&|$)/)?.[1]) || null;
   const PREV_VER = Number(lsGet("tf:useVer")) || VER;
   if (VER) lsSet("tf:useVer", String(VER));
 

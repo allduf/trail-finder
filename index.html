@@ -2,6 +2,7 @@
 <html lang="en" data-account-reload="settings">
 <head>
 <meta charset="utf-8">
+<script>window.tfAppV = "__APP_V__"; window.tfVer = {/*__VER_MAP__*/};   /* set at publish (scripts/stamp.mjs): the site's number, each script's own tag */</script>
 <meta name="robots" content="noindex, nofollow, noarchive">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <link rel="manifest" href="manifest.webmanifest">
@@ -1710,9 +1711,9 @@ body.sport-alt #rideMapBtn { display: none !important; }
 
 <script src="vendor/leaflet-1.9.4.js"></script>
 <script src="map-turn.js?v=__V__"></script>
-<!-- Our scripts carry one version tag, written ?v=__V__ here and in sw.js SHELL. Never put a number: the website
-     publish (scripts/stamp.mjs) sets one new number on every change to main, so a browser never runs a new index.html
-     with an older copy of a script it kept from before, and pull requests never clash on it. -->
+<!-- Our scripts carry a version tag, written ?v=__V__ here and in sw.js SHELL. Never put a number: the website
+     publish (scripts/stamp.mjs) gives each file its own tag from its contents, so a browser never runs a new index.html
+     with an older copy of a script, keeps the scripts that didn't change, and pull requests never clash on it. -->
 <script src="hidden-places.js?v=__V__"></script>
 <script src="noback.js?v=__V__"></script>
 <script src="risk.js?v=__V__"></script>

@@ -19,7 +19,7 @@
 // Fresh stocking (Fishing): tf:fishAlert = { c: [lat, lon], since } on, the lakes and rivers within FISH_KM of that spot
 // (where the map was when it was saved) stocked in the last FISH_DAYS days, from data/fishing/stocked.json (nightly).
 (() => {
-  const APP_V = ((document.currentScript && document.currentScript.src.match(/[?&]v=(\d+)/)) || [])[1] || "?";   // the job logs it per phone
+  const APP_V = (Number(window.tfAppV) ? String(window.tfAppV) : "") || ((document.currentScript && document.currentScript.src.match(/[?&]v=(\d+)(?:&|$)/)) || [])[1] || "?";   // the job logs it per phone
   const ZONES = window.tfZones, slot = document.querySelector("[data-notify-slot]");
   if (!ZONES || !slot || !window.tfClassify || !window.tfShowFound) return;
 
