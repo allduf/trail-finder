@@ -186,6 +186,7 @@ dialog.sc-dlg .sc-list button small { display: block; color: var(--muted); font-
       p.s.classList.toggle("sc-crowd", hit);
       if (!hit) kept.push(p);
     }
+    window.dispatchEvent(new Event("tf:sc-declutter"));   // native 3D sends its pins again (native-pins.js)
   }
   map.on("zoomend moveend", () => { if (shown()) requestAnimationFrame(declutter); });
   // Skiing's files load when Skiing is picked (winter.js), often after the 3D map was built: draw on that one too.
