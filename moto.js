@@ -1838,8 +1838,10 @@ body:not(.sport-moto) .mt-flybar { display: none !important; }
   // A name from the towns at both ends (OpenStreetMap's Nominatim, one ask each).
   async function nameRoute(r, my) {
     if (r.name) return;
-    const town = (p) => getJ(`https://nominatim.openstreetmap.org/reverse?format=jsonv2&zoom=10&lat=${p[0]}&lon=${p[1]}`, 8000).then((j) => (j.address && (j.address.town || j.address.city || j.address.village || j.address.hamlet || j.address.county)) || "").catch(() => "");
-    const a = await town(r.pts[0]), b = planLoop ? "" : await town(r.pts[r.pts.length - 1]);
+    const town = (p) => getJ(`https://nominatim.openstreetmap.org/reverse?format=jsonv2&zoom=12&lat=${p[0]}&lon=${p[1]}`, 8000).then((j) => { const d = j.address || {}; return d.town || d.city || d.village || d.hamlet || (/^(Area|Electoral)\b|Regional District/.test(d.county || "") ? "" : d.county) || ""; }).catch(() => "");
+    // An asked loop is named after the place typed ("4 hour loop from Squamish"), not the regional area there.
+    const asked = askLoop && askLoop.name && !/^(Where you are|Your start)$/.test(askLoop.name) && kmBetween(askLoop.at, r.pts[0]) < 0.1 ? askLoop.name : "";
+    const a = asked || await town(r.pts[0]), b = planLoop ? "" : await town(r.pts[r.pts.length - 1]);
     if (my !== routeSeq || route !== r || r.name) return;
     r.name = a && b && a !== b ? `${a} to ${b}` : a ? `${planLoop ? "Loop from " : "Around "}${a}` : "My adventure route";
     renderRoute();
@@ -2874,7 +2876,7 @@ ${route.line.map((p) => `<trkpt lat="${p[0].toFixed(6)}" lon="${p[1].toFixed(6)}
     const score = (p, th) => off(corr * est(p.a, p.b)) + p.guess * 0.08 - p.wild * 0.12 + (th == null ? 0 : ang(p.mid, th) / 240);
     // First pairs facing different ways, so Another loop gives another loop.
     const seeds = [];
-    for (const p of pairs.slice().sort((x, y) => score(x) - score(y))) { if (seeds.length >= 6) break; if (!seeds.some((q) => ang(q.mid, p.mid) < 60)) seeds.push(p); }
+    for (const p of pairs.slice().sort((x, y) => score(x) - score(y))) { if (o.skip && o.skip.some((q) => kmBetween(q, p.a.ll) < 0.2 || kmBetween(q, p.b.ll) < 0.2)) continue; if (seeds.length >= 6) break; if (!seeds.some((q) => ang(q.mid, p.mid) < 60)) seeds.push(p); }
     // How good a loop is: how far from the time or length asked, and for Most dirt, a share of dirt under a third counts
     // against it (the surfaces from the router's own map, the same as the route's card).
     const dirtOf = async (r) => {
@@ -2891,13 +2893,14 @@ ${route.line.map((p) => `<trkpt lat="${p[0].toFixed(6)}" lon="${p[1].toFixed(6)}
     };
     // Dirt unknown (the router couldn't read the surfaces): counted as little, so it never wins on that alone.
     const fit = (x) => off(val(x.r)) + (planStyle === "dirt" ? Math.max(0, 0.33 - (x.dirt != null ? x.dirt : 0.1)) * 2 : 0);
+    if (!seeds.length) return null;
     let w = seeds[o.turn % seeds.length], best = null, answered = false, busy = 0;
-    const tried = [], bad = new Set(), fixes = [];
+    const tried = [], bad = new Set(cs.filter((c) => o.skip && o.skip.some((q) => kmBetween(q, c.ll) < 0.2))), fixes = [];
     let th = w.mid;
     for (let n = 0; n < 7 && w; n++) {
       tried.push(w);
       try {
-        const e = est(w.a, w.b), r = await routeOnce([S, w.a.ll, w.b.ll, S], [], null);
+        const e = est(w.a, w.b), r = await routeOnce([S, w.a.ll, w.b.ll, S], o.excl || [], null);
         answered = true;
         // A point the route passes more than 1 km from (no road to it), or a loop that takes a ferry: not used again.
         const far = [w.a, w.b].filter((c) => { let m = Infinity; for (let i = 0; i < r.line.length; i += 3) m = Math.min(m, kmBetween(c.ll, r.line[i])); return m > 1; });
@@ -2941,7 +2944,7 @@ ${route.line.map((p) => `<trkpt lat="${p[0].toFixed(6)}" lon="${p[1].toFixed(6)}
     const seq = ++askSeq;   // a newer ask or Clear while the loop is being picked wins
     if (planLoop && pts.length === 1 && (o.km || o.h)) {
       planPts = pts; drawWaypoints(); routeErr = ""; $("mtRoute").hidden = false; offProg = "Picking points on the way for your loop…"; renderRoute(true); showCard($("mtRoute"));
-      const v = await loopVias({ at: pts[0], km: o.km || 0, h: o.h || 0, turn: o.turn || 0 });
+      const v = await loopVias({ at: pts[0], km: o.km || 0, h: o.h || 0, turn: o.turn || 0, excl: o.excl, skip: o.skip });
       if (seq !== askSeq) return;
       offProg = "";
       if (v && v.down) { routeErr = "The route server didn't answer. Check your signal and try again."; setPlanning(true); renderRoute(); return; }
@@ -2957,6 +2960,13 @@ ${route.line.map((p) => `<trkpt lat="${p[0].toFixed(6)}" lon="${p[1].toFixed(6)}
     map.fitBounds(L.latLngBounds(pts).pad(0.15));
     showCard($("mtRoute"));
     await buildRoute();
+    // A picked loop that had to go around a closure (a fire perimeter, a closed forest road) can come out far longer
+    // than asked (video filming 2026-11-30: 21 h for 4 h). Once: pick again, around those closures, without those points.
+    const want = o.h || o.km, got = route && (o.h ? route.time / 3600 : route.km);
+    if (askLoop && seq === askSeq && !o.excl && route && route.avoided && route.avoided.length && want && got && Math.abs(Math.log(got / want)) > Math.log(1.4)) {
+      const excl = route.avoided.map((x) => x.p).filter(Boolean);
+      return planAsk({ ...o, excl, skip: planPts.slice(1) });
+    }
   }
   // On the route's card: what Ask did with the words, or the stops of a Day ride loop (moto-day.js).
   let dayStops = null;   // { at, title, list: [{ name, kind, ll, src, from }] }
