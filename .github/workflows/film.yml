@@ -34,7 +34,8 @@ jobs:
       matrix:
         include:
           - { part: mtb, loc: "49.7330,-123.0780", env: "WALK=mtb ME=49.7330,-123.0780" }
-          - { part: ski, loc: "50.0790,-122.8800", env: "WALK=ski ME=50.0790,-122.8800" }
+          - { part: hunt, loc: "49.9300,-123.2980", env: "WALK=hunt ME=49.9300,-123.2980" }
+          - { part: app2, loc: "49.7016,-123.1558", env: "WALK=app FROM=hunt ME=49.7016,-123.1558 NG=80" }
     runs-on: macos-15
     timeout-minutes: 120
     steps:

@@ -333,9 +333,9 @@ const tag = (sel, t, id) => jsq(`(() => { const e = [...document.querySelectorAl
 const lerp = (a, b, u) => ({ lat: a.lat + (b.lat - a.lat) * u, lon: a.lon + (b.lon - a.lon) * u, zoom: a.zoom + (b.zoom - a.zoom) * u, bearing: a.bearing + (b.bearing - a.bearing) * u });
 const sportNow = () => jsq(`(document.getElementById("sport") || {}).value`, "");
 // Pick a sport the way a person does: the sport button on the map, then the sport in its menu.
-async function pickSport(id, wait = 9000) {
+async function pickSport(id, wait = 9000, tg = "menu_" + id) {
   await ptap("#sportMapBtn", 1500, "sportbtn"); await hold(1, 600);
-  await rings("menu_" + id, [["list", "#sportMenu", null], ["it", `#sportMenu [data-sport=${id}]`, null]]);
+  await rings(tg, [["list", "#sportMenu", null], ["it", `#sportMenu [data-sport=${id}]`, null]]);
   await ptap(`#sportMenu [data-sport=${id}]`, wait, "sport_" + id);
   if (await agree()) await sleep(1500);
   await closeAll("sport " + id);
@@ -491,7 +491,7 @@ async function walkHike() {
 // ---------- WALK=hunt: north of Squamish, Satellite ----------
 async function walkHunt() {
   await start("hunt");
-  const C0 = { ...P("49.760,-123.170"), zoom: 11.8, bearing: 0 }, CD = { ...P("49.800,-123.175"), zoom: 13.4, bearing: 30 };
+  const C0 = { ...P("49.860,-123.230"), zoom: 11.8, bearing: 0 }, CD = { ...P("49.928,-123.296"), zoom: 13.4, bearing: 30 };
   await nativeOpen(C0);
   await hook(C0, CD);
   await ptap("#tabbar [data-nav=hunt]", 3000, "hunttab"); await hold(3, 900);
@@ -516,6 +516,8 @@ async function walkHunt() {
 
 // ---------- WALK=app: the whole app in 30-45 s ----------
 async function walkApp() {
+  const FROM = process.env.FROM || "";
+  if (FROM) return walkAppFrom(FROM);
   await start("mtb");
   await setBase("sat");
   const H0 = { ...P("49.640,-123.175"), zoom: 11.2, bearing: 10 }, H1 = { ...P("49.715,-123.135"), zoom: 12.4, bearing: 25 };
@@ -533,9 +535,28 @@ async function walkApp() {
     ["ski", { ...P("50.060,-122.905"), zoom: 12.6, bearing: 30 }],
     ["hike", { ...P("49.676,-123.150"), zoom: 13.9, bearing: 40 }],
     ["fish", { ...P("49.750,-123.165"), zoom: 13.9, bearing: 15 }],
-    ["hunt", { ...P("49.810,-123.190"), zoom: 12.6, bearing: 20 }],
+    ["hunt", { ...P("49.930,-123.300"), zoom: 12.6, bearing: 20 }],
     ["moto", { ...P("49.880,-123.270"), zoom: 12.3, bearing: 30 }],
   ];
+  await appSports(SP);
+}
+const SP_ALL = () => [
+    ["mtb", { ...P("49.738,-123.085"), zoom: 13.9, bearing: 20 }],
+    ["ski", { ...P("50.060,-122.905"), zoom: 12.6, bearing: 30 }],
+    ["hike", { ...P("49.676,-123.150"), zoom: 13.9, bearing: 40 }],
+    ["fish", { ...P("49.750,-123.165"), zoom: 13.9, bearing: 15 }],
+    ["hunt", { ...P("49.930,-123.300"), zoom: 12.6, bearing: 20 }],
+    ["moto", { ...P("49.880,-123.270"), zoom: 12.3, bearing: 30 }],
+];
+async function walkAppFrom(from) {
+  const SP = SP_ALL(), i = SP.findIndex(([id]) => id === from), [pid, pc] = SP[i - 1];
+  await start(pid);
+  await nativeOpen(pc); await cam3({ ...pc, bearing: pc.bearing + 22, zoom: pc.zoom + 0.25 }); await sleep(14000);
+  mark("start"); await hold(2, 800);
+  await appSports(SP.slice(i));
+}
+async function appSports(SP) {
+  const H1 = { ...P("49.715,-123.135"), zoom: 12.4, bearing: 25 };
   for (const [id, c] of SP) {
     mark("pre_" + id);
     if (id === "mtb") { await ptap("#sportMapBtn", 1500, "sportbtn"); await hold(1, 600); await rings("menu_mtb", [["list", "#sportMenu", null], ["it", "#sportMenu [data-sport=mtb]", null]]); await hold(3, 700); mark("menu"); await ptap("#sportMenu [data-sport=mtb]", 3000, "sport_mtb"); await closeAll("mtb"); }
@@ -550,7 +571,7 @@ async function walkApp() {
     log(`${id} base: ${await jsq(`(document.getElementById("basemap") || {}).value`, "")}`);
   }
   // 3. In every sport: Record, Saved, maps for no signal.
-  await pickSport("mtb"); await setBase("sat");
+  await pickSport("mtb", 9000, "menu_end"); await setBase("sat");
   await cam3(H1); await sleep(12000); await hold(2, 800); mark("every");
   await rings("every", [["record", "#tabbar [data-nav=ride]", null], ["saved", "#tabbar [data-nav=saved]", null]]); await hold(4, 800);
   await ptap("#tabbar [data-nav=saved]", 3000, "savedtab"); await hold(1, 700);
