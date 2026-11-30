@@ -522,14 +522,14 @@
   // switch, and a tap then tipped the map down or closed it (sport switch test 2026-11-22).
   if (b3) new MutationObserver(() => { if (under && open && b3Was && tipped !== /2D/.test(b3.textContent)) b3Label(); }).observe(b3, { childList: true, characterData: true, subtree: true });
 
-  let openSeq = 0, want3d = false;
+  let openSeq = 0, want3d = false, openWinter = false;   // openWinter: the open native map was opened in Skiing (has Winter)
   TrailMap.addListener("closed", () => { if (!want3d) return; want3d = false; setTimeout(() => { if (!open && nativeOn() && !map.getContainer().classList.contains("is3d") && drawsAll() && !webOnly()) native3d(); }, 0); });
   let drawTimed = false;   // the native map's drawing time was sent this visit (usage.js Speed)
   function openNative(threeD, flat = false) {
     const close = document.getElementById("lmClose");
     if (close && !flat) close.click();
     const c = map.getCenter(), sel = (document.getElementById("basemap") || {}).value || "osm";
-    open = true; open3d = threeD; nativeAt = { lat: c.lat, lon: c.lng, zoom: map.getZoom() - 1 };
+    open = true; open3d = threeD; openWinter = threeD && document.body.classList.contains("sport-ski"); nativeAt = { lat: c.lat, lon: c.lng, zoom: map.getZoom() - 1 };
     shown = false; aside = around = false; clearTimeout(asideT); moving = false; clearTimeout(stillT);
     // winter: Skiing's own Winter map in native 3D (alex 2026-11-20), never in other sports. Older app builds ignore it.
     const winter = threeD && document.body.classList.contains("sport-ski");
@@ -788,6 +788,14 @@
   function oneMapSync() {
     syncT = 0;
     if (open) {
+      // Into or out of Skiing with the native map open under the page: the app only has Skiing's Winter map when it was
+      // opened in Skiing (alex 2026-11-30, from Hunting's Satellite to Skiing: 3D stayed on Satellite). It closes and
+      // opens again in the new sport, tipped up as it was (want3d: native 3D once closed) or seen from above (below).
+      if (under && open3d && !flatOpening && openWinter !== document.body.classList.contains("sport-ski")) {
+        want3d = tipped && !mapEl.classList.contains("is3d");
+        TrailMap.close().catch(() => { want3d = false; });
+        return;
+      }
       // Seen from above on a style or sport without the one map now: the page's own flat map, as before.
       if (under && canFlat() && !tipped && !oneMap()) TrailMap.close().catch(() => {});
       return;
