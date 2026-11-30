@@ -1,0 +1,4 @@
+[
+  { "os": "ios", "name": "ui", "env": "BASE=sathybrid PART=ui TRAIL=auto SPOT=49.7494,-123.0743 GEO=49.748,-123.085 Z=14" },
+  { "os": "ios", "name": "fly", "env": "BASE=sathybrid PART=fly SPOT=49.7494,-123.0743 Z=13.7 GEO=49.748,-123.085 FC=49.7494,-123.0743 FZ=14.3 NF=300 B0=-20 B1=60 FSET=1000" }
+]
