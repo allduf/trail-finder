@@ -228,6 +228,20 @@ async function sportRun(sport, dev) {
     await wait(300);
   }
 
+  // One parking switch in Skiing Layers (Skiing feature review, alex chose "Parking switch only" 2026-12-01): Skiing's
+  // own "Trailhead parking", not also the shared "Trailheads, parking, water, toilets". MTB keeps the shared one.
+  if (sport === "ski" || sport === "mtb") {
+    await wait(100);
+    const hid = await page.evaluate(() => { const b = document.getElementById("accessBtn"); return b ? b.hidden : null; });
+    note(p, sport, sport === "ski" ? "One parking switch in Skiing Layers" : "Trailheads switch in Layers", hid === (sport === "ski"), `the shared Trailheads switch is ${hid ? "hidden" : "shown"}`);
+    if (sport === "ski") {
+      // With the shared switch left on from another sport, Skiing still draws none of it: no key section.
+      const sec = await page.evaluate(() => { const b = document.getElementById("accessBtn"); if (!b) return null; b.click();
+        const on = b.getAttribute("aria-pressed") === "true", k = !!document.querySelector('.legend details[data-k^="Trailheads, parking"]'); b.click(); return on ? k : null; });
+      note(p, sport, "Skiing draws nothing from the shared Trailheads switch", sec === false, sec === null ? "couldn't turn the shared switch on" : "its key section shows in Skiing");
+    }
+  }
+
   // Today, in this sport's own words (today.js: a card in the sport's panel; MTB: status.js's Where to ride today).
   // The weather is cut off here, so the card says so; it must open and fill its lists.
   await step(p, sport, "Today card", async () => {

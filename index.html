@@ -7897,12 +7897,23 @@ out body;`;
   }
   // Pins on the map, from zoom 13, only the ones in view. Pins are kept while in view, so an open popup that pans the map stays open.
   const accessLayer = L.layerGroup().addTo(map), accessPins = new Map();   // id -> marker
+  // Skiing has its own "Trailhead parking" switch (winter.js), so the shared switch is left out there (Skiing feature
+  // review, alex chose "Parking switch only" 2026-12-01): one parking switch in Skiing Layers. The rider's choice is
+  // kept for the other sports.
+  // Hiking has its own trailheads and parking too (hike.js), its switch hidden there: nothing shared drawn either.
+  const accessOut = () => /^(ski|hike)$/.test(($("sport") || {}).value || "");
+  const accessOn = () => state.access && !accessOut();
+  function syncAccessShown() {
+    const b = $("accessBtn"), h = accessOut();
+    if (b && b.hidden !== h) { b.hidden = h; drawAccess(); renderKey(); }
+  }
+  window.addEventListener("tf:sport", () => setTimeout(syncAccessShown, 0));
   function drawAccess() {
-    if (!state.access || map.getZoom() < FEAT_MIN_ZOOM) { accessLayer.clearLayers(); accessPins.clear(); return; }
+    if (!accessOn() || map.getZoom() < FEAT_MIN_ZOOM) { accessLayer.clearLayers(); accessPins.clear(); return; }
     const view = map.getBounds().pad(0.2);
     accessPins.forEach((m, id) => { if (!view.contains(m.getLatLng())) { accessLayer.removeLayer(m); if (m.dot) accessLayer.removeLayer(m.dot); accessPins.delete(id); } });
     accessZonesIn(view).then((zs) => zs.forEach((z) => accessZone(z).then((pts) => {
-      if (!state.access || map.getZoom() < FEAT_MIN_ZOOM) return;
+      if (!accessOn() || map.getZoom() < FEAT_MIN_ZOOM) return;
       const now = map.getBounds().pad(0.2);
       pts.forEach((x) => {
         const ll = L.latLng(x.lat, x.lon), k = ACCESS[x.k];
@@ -7970,7 +7981,7 @@ out body;`;
     syncAccessBtn(); drawAccess(); renderKey();
     if (state.access && map.getZoom() < FEAT_MIN_ZOOM) setStatus("Zoom in to see trailheads, parking, water and toilets.");
   });
-  syncAccessBtn();
+  syncAccessBtn(); setTimeout(syncAccessShown, 0);   // Skiing: the shared parking switch hidden from the start
   drawAccess();
 
   // The map key: what the colours mean, and a switch between difficulty and trail-type colours.
@@ -7995,7 +8006,8 @@ out body;`;
   const keyWas = {}, keySeen = new Set(store.get("keySeen", []));
   function popFirstKey() {
     let popped = false;
-    [["Forest roads", state.roads], ["Logging areas", state.areas], ["Wildfires", firesOn()], ["Trailheads and parking (zoom in)", state.access]].forEach(([k, on]) => {
+    [["Forest roads", state.roads], ["Logging areas", state.areas], ["Wildfires", firesOn()], ["Trailheads and parking (zoom in)", accessOut() ? null : accessOn()]].forEach(([k, on]) => {
+      if (on === null) return;   // a switch this sport leaves out: back in another sport it isn't "just turned on"
       if (on && keyWas[k] === false && !keySeen.has(k)) { keySeen.add(k); keyOpen.add(k); popped = k; }
       keyWas[k] = !!on;
     });
@@ -8036,7 +8048,7 @@ out body;`;
         .filter((k) => !["m3", "ban", "frestr", "ohv"].includes(k) || has(k)).map((k) => areaSw(FIRE_STYLE[k])).join(""));
     }
     if (window.tfBikeParks && window.tfBikeParks.on()) html += section("Bike parks", window.tfBikeParks.keyItems());
-    if (state.access) html += section("Trailheads, parking, water (zoom in)", Object.values(ACCESS).map((k) => `<li>${pinHtml(k, "lg-ico")}${k.label}</li>`).join(""));
+    if (accessOn()) html += section("Trailheads, parking, water (zoom in)", Object.values(ACCESS).map((k) => `<li>${pinHtml(k, "lg-ico")}${k.label}</li>`).join(""));
     $("keyList").innerHTML = html;
     if (popped) {
       const lg = document.querySelector("details.legend");
@@ -8097,7 +8109,7 @@ out body;`;
     safety: { on: ["allBtn", "firesBtn", "smokeBtn", "closeBtn", "roadsBtn", "areasBtn"], off: ["contourBtn"] },
   };
   const layerOn = (b) => b.getAttribute("aria-pressed") === "true";
-  const lookIs = (l) => l.on.every((id) => !$(id) || layerOn($(id))) && l.off.every((id) => !$(id) || !layerOn($(id)));
+  const lookIs = (l) => l.on.every((id) => !$(id) || $(id).hidden || layerOn($(id))) && l.off.every((id) => !$(id) || $(id).hidden || !layerOn($(id)));   // hidden: left out of this sport
   function syncLooks() { $("lmLooks").querySelectorAll("button").forEach((b) => b.setAttribute("aria-pressed", String(lookIs(LOOKS[b.dataset.look])))); }
   $("lmLooks").addEventListener("click", (e) => {
     const b = e.target.closest("[data-look]");
