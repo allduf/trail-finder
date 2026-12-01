@@ -6137,6 +6137,13 @@ body:not(.sport-ski) details.legend.sk-key { display: none !important; }
       }
       return avy && !example && avy.liveAt && Date.now() - avy.liveAt < 15 * 60000 ? avy.areas : null;
     },
+    // today.js (Skiing today up high): the height where the forecast area's alpine starts (an estimate), or null.
+    alpineAt: async (lat, lon) => {
+      if (example) return null;   // never a height from the simulated example (as avyToday)
+      if (!avy) { try { await loadAvy(); } catch {} }
+      const a = avy ? areaAt(lat, lon) : null;
+      return a && a.bands && a.bands.hi ? a.bands.hi : null;
+    },
     // The Today card (today.js): Avalanche Canada's ratings for today at a point, each band exactly as given, or
     // { none } with the reason. Never the simulated example, never an old bulletin, never a day other than today.
     avyToday: async (lat, lon) => {
