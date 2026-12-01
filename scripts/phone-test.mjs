@@ -202,6 +202,17 @@ async function sportRun(sport, dev) {
     });
     note(p, sport, "Normal caution and Simple terrain aren't green", !greens.length, greens.join(", "));
   }
+  // Wildfires stay out of Skiing in winter, Nov 15 to Apr 30 (Skiing feature review, alex chose 2026-12-01: "1 under
+  // control, within 100 km" showed in December), and stay in every other sport.
+  {
+    // Both seasons, on a pinned day (the runner's clock is UTC, the page's Vancouver: never today's date here).
+    for (const [day, want] of [["2026-12-10", sport === "ski"], ["2026-07-10", false]]) {
+      const hid = await page.evaluate(async (day) => { window.tfSeasonDate = day; window.tfFiresSync && window.tfFiresSync(); await new Promise((ok) => setTimeout(ok, 50));
+        const b = document.getElementById("firesBtn"); return b ? b.hidden : null; }, day);
+      note(p, sport, want ? "Wildfires hidden in Skiing in winter" : `Wildfires in Layers (${day.slice(5, 7) === "07" ? "summer" : "winter"})`, hid === want, `the Wildfires switch is ${hid ? "hidden" : "shown"} on ${day}`);
+    }
+    await page.evaluate(() => { delete window.tfSeasonDate; window.tfFiresSync && window.tfFiresSync(); });
+  }
 
   // Today, in this sport's own words (today.js: a card in the sport's panel; MTB: status.js's Where to ride today).
   // The weather is cut off here, so the card says so; it must open and fill its lists.
