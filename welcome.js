@@ -80,7 +80,7 @@
     hike: {
       here: "The map opens where you are, with the hiking trails around you coloured by grade.",
       lines: [
-        ["Colours", "road", "<b style=\"color:#2f9e44\">Green</b> easy, <b style=\"color:#1c7ed6\">blue</b> moderate, <b style=\"color:#e8590c\">orange</b> hard, <b style=\"color:#c92a2a\">red</b> expert."],
+        ["Colours", "road", "The mountain bike colours: <b style=\"color:#2f9e44\">green</b> easy, <b style=\"color:#1c6fe0\">blue</b> moderate, <b>black</b> hard, <b style=\"color:#d6202a\">red</b> expert."],
         ["Tap", "tap", "Tap a hike for its time, the likely snow at the top today, the park pass and closures."],
         ["Snow", "new", "Snow line: a forecast of how low the snow comes in the next 3 days."],
       ],
