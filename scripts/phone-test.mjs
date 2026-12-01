@@ -273,6 +273,34 @@ async function sportRun(sport, dev) {
         if (!r.html.includes(w)) throw new Error(`the avalanche line lacks "${w}"`);
       if (r.out || r.ex) throw new Error("an avalanche line shows outside Avalanche Canada's areas or with the example forecast on");
     }, 200);
+    // Upgrade 1 of the Hiking review (2026-12-01): a hike with side branches (Garibaldi Lake Trail: 13 pieces, some ending
+    // 20 m short of the next) got no climb or time. A 6 km main line in three pieces, one gap of 30 m, and a 0.5 km spur:
+    // the main trail runs the whole 6 km, end to end.
+    await step(p, sport, "Hike with side branches gets its main trail", async () => {
+      const r = await page.evaluate(() => {
+        const f = window.tfHike && window.tfHike.mainLine;
+        if (!f) return null;
+        const pt = (km, side = 0) => [50 + km / 111, -123 + side / 71.6];
+        const line = (a, b, s0 = 0, s1 = 0) => Array.from({ length: 11 }, (_, i) => pt(a + ((b - a) * i) / 10, s0 + ((s1 - s0) * i) / 10));
+        const ways = [line(0, 2), line(2.03, 4), line(4, 6), line(3, 3, 0, 0.5)].map((g, i) => ({ id: i, g, t: {} }));
+        ways[3].g = Array.from({ length: 11 }, (_, i) => pt(3, i * 0.05));   // the spur leaves the middle piece partway along
+        ways[1].g.splice(5, 1, pt(3, 0));
+        const m = f({ name: "Test", ways, km: 6.5 });
+        return m && { km: m.km, a: m.line[0], b: m.line[m.line.length - 1] };
+      });
+      if (!r) throw new Error("tfHike.mainLine found no main trail");
+      if (Math.abs(r.km - 6) > 0.2) throw new Error(`the main trail is ${r.km.toFixed(2)} km, want about 6 km`);
+    }, 200);
+    // Upgrade 6 of the Hiking review (2026-12-01): Ask in plain words was switched off in Hiking. A hiking question in
+    // Hiking's search box goes to Ask, and Hiking answers it from its own list of hikes.
+    await step(p, sport, "Ask in plain words works in Hiking", async () => {
+      const r = await page.evaluate(() => ({ looks: !!(window.tfAsk && window.tfAsk.looks("Easy hike to a waterfall near Squamish")), name: !!(window.tfAsk && window.tfAsk.looks("Joffre Lakes Trail")),
+        near: !!(window.tfHike && window.tfHike.near && Array.isArray(window.tfHike.near([50.1, -122.95], 10))), p: window.tfAsk && window.tfAsk.parse("Easy 2-hour hike to a waterfall near Squamish", "hike") }));
+      if (!r.looks) throw new Error("a hiking question in Hiking's search box doesn't go to Ask");
+      if (r.name) throw new Error("a hike's name in Hiking's search box goes to Ask instead of the search");
+      if (!r.near) throw new Error("tfHike.near is missing");
+      if (!r.p || r.p.what !== "hikes" || r.p.hours !== 2 || !r.p.levels.includes("green") || !/squamish/i.test(r.p.place)) throw new Error(`the question reads as ${JSON.stringify(r.p && { what: r.p.what, hours: r.p.hours, levels: r.p.levels, place: r.p.place })}`);
+    }, 200);
     // Code review 2026-12-01: ticking a Hiking layer left the Layers count as it was (only a property changes).
     await step(p, sport, "Layers count follows Hiking's switches", async () => {
       const r = await page.evaluate(async () => {
