@@ -116,6 +116,10 @@ These are alex's standing rules. Follow them in every session, every sport, ever
   map or a missing fallback. It runs on pull requests touching the apps or `native-map.js`, on main, and weekly: wait
   for it to pass before merging those (it is not a required check: turn on auto-merge for them only once it is green).
   Its test switches (`TF_TEST_LOW_POWER`, `TF_TEST_NO_DRAW`, `tf_test_nodraw`) stay in simulator and debug builds only.
+- The "Signal test" workflow (`.github/workflows/signal.yml`, `scripts/side-by-side/signal.mjs`, alex 2026-12-01) opens the
+  app cold in Skiing on every kind of connection a tester can be on (Wi-Fi, 5G, LTE, roaming, 3G, weak, very slow,
+  dropping, Wi-Fi to cell, Wi-Fi with no internet, no service), with and without power saving, on both simulators, and
+  fails on a black map, a blank map shown as the phone's map, a crash or the web 3D map. Same rules as "Low power 3D".
 - Native 3D must never be slower than the build before (`/check-lag`), draws nothing while switched off, and shows
   avalanche only exactly as Avalanche Canada gives it.
 - Never leave a feature on one device only without telling alex and writing down the plan to bring it to the others.
