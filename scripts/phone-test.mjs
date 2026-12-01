@@ -200,6 +200,16 @@ async function sportRun(sport, dev) {
   await page.keyboard.press("Escape").catch(() => {});
   await wait(300);
 
+  // The ADV map keeps its day colours after sunset (alex 2026-11-30: "I don't like the dark map"; 2026-12-01 picked
+  // "Day map at all hours"). Asked at 10 PM in Whistler in December: night colours there fail.
+  if (sport === "moto") {
+    await step(p, sport, "ADV map stays light after sunset", async () => {
+      await page.waitForFunction(() => window.tfAdvMap, null, { timeout: 15000 });
+      const dark = await page.evaluate(() => window.tfAdvMap.night(50.1163, -122.9574, Date.UTC(2026, 11, 2, 6)) || document.body.classList.contains("base-night"));
+      if (dark) throw new Error("the ADV map turns to night colours after sunset");
+    });
+  }
+
   // Adventure moto's Day ride (moto-day.js): the card opens, and Find loops answers with the route server cut off.
   if (sport === "moto") {
     await step(p, sport, "Day ride", async () => {

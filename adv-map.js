@@ -133,5 +133,7 @@
     return alt / RAD <= -0.83;
   }
 
-  window.tfAdvMap = { style, night };
+  // Day colours at all hours (alex 2026-12-01 picked "Day map at all hours" after "I don't like the dark map"; it had
+  // turned dark after sunset since 2026-11-17). The night colours and the sun check stay here, unused, in case.
+  window.tfAdvMap = { style, night: () => false, sunDown: night };
 })();
