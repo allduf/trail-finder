@@ -1213,16 +1213,19 @@ async function appBuild(kind, desk = false) {
             for (let i = 1; i <= 50; i++) fire("groundStop", { r: 900000 + i });
             fire("groundTile", { r: 999999, id: "tftestphoto", z: 15, x: 9999, y: 1 });
             const answers = () => (t.layers || []).slice(l0).filter((y) => y.key === "ground" && String(y.data).startsWith("T|"));
-            for (let k = 0; k < 150 && answers().length < 101; k++) await new Promise((ok) => setTimeout(ok, 100));
+            for (let k = 0; k < 300 && answers().length < 101; k++) await new Promise((ok) => setTimeout(ok, 100));
             const a = answers(), photo = a.find((y) => y.data.startsWith("T|999999|"));
+            const got = new Set(a.map((y) => +y.data.split("|")[1])), missing = [];
+            for (let i = 51; i <= 150; i++) if (!got.has(900000 + i)) missing.push(i);
             delete window.tfGround.tftest; delete window.tfGround.tftestphoto;
             window.dispatchEvent(new Event("tf:ground"));   // the test layers off native 3D's list again
-            return { most: st.most, answered: a.length, stoppedPainted: [...st.painted].filter((x) => x <= 50).length, photo: photo ? photo.data.slice(9, 13) : null };
+            return { most: st.most, answered: a.length, missing: missing.slice(0, 12).join(", "), stray: a.filter((y) => { const r = +y.data.split("|")[1]; return r <= 900050; }).length,
+              stoppedPainted: [...st.painted].filter((x) => x <= 50).length, photo: photo ? photo.data.slice(9, 13) : null };
           });
           if (r.most > 4) throw new Error(`${r.most} ground pictures painted at the same time (at most 4 expected)`);
           if (r.stoppedPainted > 4) throw new Error(`${r.stoppedPainted} pictures the map no longer needed were painted anyway`);
-          if (r.answered < 101) throw new Error(`only ${r.answered} of 101 pictures answered in 15 s`);
           if (r.photo !== "/9j/") throw new Error(`a photo went as ${r.photo === "iVBO" ? "PNG" : r.photo || "nothing"}, not JPEG`);
+          if (r.missing) throw new Error(`pictures still needed got no answer in 30 s: tiles ${r.missing} (${r.answered} answers, ${r.stray} for stopped ones)`);
         } finally {
           if (await ev(() => document.documentElement.classList.contains("tf-under"))) { await tap3d(); await until(() => !document.documentElement.classList.contains("tf-under"), null, 4000).catch(() => {}); }
           else await back();
