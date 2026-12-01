@@ -2584,6 +2584,101 @@
       };
     }
   }
+  // The ground under a point of the screen, worked out on the processor (alex 2026-12-01, MTB 3D recording on a
+  // computer: "it's been a few weeks that the rotation problem occurs on the computer"). MapLibre found it by drawing
+  // every terrain piece again into a hidden picture of positions and reading one pixel of it back from the graphics
+  // card, which makes the page wait until the card has finished everything it was given. That happened at the start of
+  // every turn (the spot to turn around, see pivotOnPointer), at its end (MapLibre sets the camera's height again from
+  // the ground in the middle) and for every lookup of a point (a click, the trail-name tip): ~0.1 s each in the test
+  // browser, and the turn jumped as it began. Now the ray from the camera through the point is followed down until it
+  // meets the heights MapLibre already holds (the same heights the mountains are drawn with): nothing is drawn or
+  // read back. In the sky, or with no heights there yet, MapLibre's own answer is used. MapLibre internals (pinned 5.24.0).
+  // Computers only (alex 2026-11-25: computer recordings get computer fixes; phones draw 3D natively).
+  const GROUND_STEP_M = 40;   // metres across the ground between two looks along the ray (a ridge is wider), then halved 14 times
+  function cpuGround() {
+    const T = gl && gl.terrain;
+    if (PHONE || !T || T.tfCpu || typeof T.pointCoordinate !== "function" || typeof T.getElevationForLngLatZoom !== "function") return;
+    if (!maplibregl.MercatorCoordinate || typeof T._getOverscaledTileIDFromLngLatZoom !== "function" || !T.tileManager || typeof T.tileManager.getSourceTile !== "function") return;
+    const own = T.pointCoordinate;
+    T.tfCpu = true;
+    T.tfGpuPoint = own;                          // (for tests)
+    T.tfCpuPoint = (p) => groundAt(T, p);        // (for tests)
+    T.pointCoordinate = function (p) {
+      let g = null;
+      try { g = groundAt(this, p); } catch { g = null; }
+      return g || own.apply(this, arguments);
+    };
+  }
+  // The lowest and highest ground in view, from the height pieces on screen (kept while the view stays put).
+  let groundSpan = null, groundSpanKey = "";
+  function groundRange(T, tr) {
+    const c = tr.center, k = `${c.lng},${c.lat},${tr.zoom},${tr.pitch},${tr.bearing},${tr.width},${tr.height},${T.exaggeration}`;
+    if (k === groundSpanKey && groundSpan) return groundSpan;
+    let lo = Infinity, hi = -Infinity;
+    for (const t of T.tileManager.getRenderableTiles()) {
+      if (!t || !t.tileID) continue;
+      const r = T.getMinMaxElevation(t.tileID);
+      if (r && isFinite(r.minElevation) && isFinite(r.maxElevation)) { lo = Math.min(lo, r.minElevation); hi = Math.max(hi, r.maxElevation); }
+    }
+    groundSpanKey = k;
+    groundSpan = lo <= hi ? [lo, hi] : null;
+    return groundSpan;
+  }
+  function groundAt(T, p) {
+    const tr = gl.transform, M = maplibregl.MercatorCoordinate;
+    if (!tr || typeof tr.screenPointToMercatorCoordinateAtZ !== "function" || typeof tr.getCameraAltitude !== "function" || typeof tr.getCameraLngLat !== "function") return null;
+    if (!(p.x >= 0 && p.y >= 0 && p.x <= tr.width && p.y <= tr.height)) return null;
+    const span = groundRange(T, tr);
+    if (!span) return null;
+    const E = tr.elevation || 0, z = tr.tileZoom != null ? tr.tileZoom : Math.floor(tr.zoom);
+    const camAlt = tr.getCameraAltitude(), camLL = tr.getCameraLngLat(), cam = M.fromLngLat(camLL);
+    if (!isFinite(camAlt) || !isFinite(cam.x) || !isFinite(cam.y)) return null;
+    // Which way the camera looks, across the ground (straight down, every ray goes down: no check needed).
+    const b = ((tr.bearing || 0) * Math.PI) / 180, fx = Math.sin(b), fy = -Math.cos(b), tilted = (tr.pitch || 0) > 1;
+    const top = Math.min(camAlt, span[1] + 20), low = span[0] - 20;
+    if (!(top > low)) return null;   // the camera is down among the mountains: MapLibre's own answer
+    // The ground's height under a point, or NaN where no heights have arrived yet (then MapLibre's own answer).
+    const height = (ll) => {
+      const r = T._getOverscaledTileIDFromLngLatZoom(ll, z), src = r && T.tileManager.getSourceTile(r.tileID, true);
+      return src && src.dem ? T.getElevationForLngLatZoom(ll, z) : NaN;
+    };
+    const ray = (h) => {   // the ray's point at height h (metres), or null behind the camera (the ray goes up, into the sky)
+      const a = tr.screenPointToMercatorCoordinateAtZ(p, h - E);
+      if (!a || !isFinite(a.x) || !isFinite(a.y)) return null;
+      if (tilted && (a.x - cam.x) * fx + (a.y - cam.y) * fy <= 0) return null;
+      return a;
+    };
+    const A = ray(top), B = ray(low);
+    if (!A || !B) return null;
+    const perM = 1 / (40075016.686 * Math.cos((camLL.lat * Math.PI) / 180));   // mercator units per metre here
+    const across = Math.hypot(B.x - A.x, B.y - A.y) / perM;
+    const n = Math.max(24, Math.min(800, Math.ceil(across / GROUND_STEP_M)));
+    const at = (h) => {
+      const a = ray(h);
+      if (!a) return null;
+      const ll = a.toLngLat();
+      if (!(ll.lat > -85 && ll.lat < 85)) return null;
+      return { a, g: height(ll) };
+    };
+    let hiH = top, hi = at(top);
+    if (!hi || hi.g !== hi.g || hi.g >= top) return null;
+    for (let i = 1; i <= n; i++) {
+      const h = top - ((top - low) * i) / n, s = at(h);
+      if (!s || s.g !== s.g) return null;   // the sky, or ground with no heights yet
+      if (s.g >= h) {
+        // Between the last look above the ground and this one: halve the gap.
+        let loH = h, lo = s;
+        for (let k = 0; k < 14; k++) {
+          const mh = (hiH + loH) / 2, m = at(mh);
+          if (!m || m.g !== m.g) break;
+          if (m.g >= mh) { loH = mh; lo = m; } else { hiH = mh; hi = m; }
+        }
+        return new M(lo.a.x, lo.a.y, lo.g);
+      }
+      hiH = h; hi = s;
+    }
+    return null;   // never met the ground
+  }
   // And a piece of ground is only painted again when what arrived can change its picture. MapLibre did it for every
   // tile of every source, also the ones only written over the ground (the trail names, ~37 tiles a frame while
   // turning, as the names are placed again after each move) and the ones of a hidden layer: they are not in the
@@ -3521,7 +3616,7 @@
     }
     const demFix = () => { fixDemLeak(); fixReloadLeak(); fastElevation(); if (demFixed && reloadFixed && elevFixed) gl.off("render", demFix); };
     gl.on("render", demFix);
-    gl.on("render", () => { spreadPaints(); quietSources(); skipEmpty(); try { quickPieces(); } catch {} });   // once its paint buffers exist (and again if the terrain is set up anew)
+    gl.on("render", () => { spreadPaints(); quietSources(); skipEmpty(); try { quickPieces(); } catch {} try { cpuGround(); } catch {} });   // once its paint buffers exist (and again if the terrain is set up anew)
     lagCheck();   // only with ?lagcheck in the address
     gl.on("moveend", keepView);
     gl.on("idle", groundCenter);   // also after opening and tilting up: aim at the ground once its heights are in (a camera under the mountains drew nothing)

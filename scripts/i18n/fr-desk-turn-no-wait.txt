@@ -1,0 +1,1 @@
+Computer: turning the 3D map no longer pauses as each turn starts and ends. ||| Ordinateur : faire pivoter la carte 3D ne marque plus de pause au début et à la fin de chaque rotation.
