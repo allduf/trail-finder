@@ -1194,8 +1194,8 @@ body:not(.sport-moto) .mt-flybar { display: none !important; }
   const rideLike = (q) => /\s(?:to|via|through|then|and back)\s|\bloop\b|\bround trip\b|\d\s*(?:km|h\b|hours?)|\b(?:dirt|gravel|paved|pavement|twisties|mix|mixed)\b/i.test(" " + q + " ");
   const repaintGL = () => requestAnimationFrame(() => map.eachLayer((l) => { const g = l.getMaplibreMap && l.getMaplibreMap(); if (g && g.triggerRepaint) { if (g.resize) g.resize(); g.triggerRepaint(); } }));   // resize first: a repaint alone left a stale band on Moto's own roads map
   // Moto's own road map kept a stale band under the top buttons after a route was planned straight from Ask (moto loop
-  // check, 2026-12-01): resized and drawn again after each move while a route shows (one frame, only then).
-  map.on("moveend", () => { if (route && gl && map.hasLayer(gl)) requestAnimationFrame(() => { const g = gl && gl.getMaplibreMap && gl.getMaplibreMap(); if (g) { g.resize(); g.triggerRepaint(); } }); });
+  // check, 2026-12-01): resized and drawn again after each move in Moto (one frame).
+  map.on("moveend", () => { if (isMoto() && gl && map.hasLayer(gl)) requestAnimationFrame(() => { const g = gl && gl.getMaplibreMap && gl.getMaplibreMap(); if (g) { g.resize(); g.triggerRepaint(); } }); });
   // A dialog closing over the map (Ask) leaves the same strip: drawn again then too.
   document.addEventListener("close", (e) => { if (isMoto() && e.target && e.target.tagName === "DIALOG") { repaintGL(); setTimeout(repaintGL, 400); } }, true);
   function setPlanning(on) {
@@ -2878,7 +2878,7 @@ ${route.line.map((p) => `<trkpt lat="${p[0].toFixed(6)}" lon="${p[1].toFixed(6)}
       const row = r && r.sources_to_targets && r.sources_to_targets[0];
       kept.push(...part.filter((c, j) => {
         const x = row && row[j]; if (!row) return true;
-        if (!x || x.time == null) return false;
+        if (!x || x.time == null) return c.r > 70;   // no answer: no road to it, or past the server's 150 km by road (kept, guessed, for long loops)
         if (Number.isFinite(x.end_lat) && Number.isFinite(x.end_lon) && kmBetween(c.ll, [x.end_lat, x.end_lon]) > 0.4) return false;
         c.t = mv(x); return true;
       }));

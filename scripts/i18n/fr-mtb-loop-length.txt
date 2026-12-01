@@ -1,0 +1,3 @@
+shorter than you asked: no more trails of this level close by ||| plus courte que demandé : pas d'autres sentiers de ce niveau à proximité
+longer than you asked: no closer loop of this level here ||| plus longue que demandé : aucune boucle plus proche de ce niveau ici
+MTB loops: with a ride time or distance picked, the loop closest to it now shows first, and a loop longer than asked says so. ||| Boucles de vélo de montagne : avec une durée ou une distance choisie, la boucle la plus proche s'affiche maintenant en premier, et une boucle plus longue que demandé l'indique.

@@ -1,0 +1,44 @@
+name: Loop check
+
+# Adventure moto loops are as long as asked (alex 2026-12-01, after a 4 h loop came out at 12 h on 2026-11-30): asks the
+# route server for 2 h and 4 h loops from Whistler, Kamloops and Kelowna the way Ask and Day ride do, and fails when a
+# loop's riding time is far from the time asked (scripts/moto-loop-check.mjs). MTB's loops are checked in the phone test
+# ("Loops"). The route server is a free public one, so this runs on pull requests that change how moto loops are
+# picked, every Monday, and from Actions > Loop check > Run workflow; it is not a required check.
+on:
+  pull_request:
+    paths: ["moto.js", "moto-day.js", "ask.js"]
+  schedule:
+    - cron: "23 14 * * 1"   # Mondays 6:23 AM Pacific, before the weekly report
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: loop-check-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  moto:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - name: Install the test browser
+        run: |
+          npm install --no-save --no-package-lock playwright@1.48.2
+          npx playwright install --with-deps chromium
+      - name: Moto loops are about as long as asked
+        run: node scripts/moto-loop-check.mjs
+        env:
+          OUT: moto-loop-check
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: moto-loop-check
+          path: moto-loop-check
+          retention-days: 14

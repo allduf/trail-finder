@@ -39,7 +39,7 @@ const PHONE_PART = PART !== "computer", COMPUTER_PART = PART !== "phone";
 const SPORTS = (process.env.SPORTS || "mtb,ski,hunt,fish,moto,hike").split(",").map((s) => s.trim()).filter(Boolean);
 // The devices this run goes through: "phone" (iPhone size, touch) and "desk" (a computer: 1440 x 900, mouse).
 const DEVICES = [PHONE_PART && "phone", COMPUTER_PART && "desk"].filter(Boolean);
-const NAMES = { cards: "Card rules", mtb: "MTB", ski: "Skiing", hunt: "Hunting", fish: "Fishing", moto: "Adventure moto", hike: "Hiking", app: "App builds", signin: "Sign-in check", desk: "Computer", site: "Website" };
+const NAMES = { cards: "Card rules", loops: "Loops", mtb: "MTB", ski: "Skiing", hunt: "Hunting", fish: "Fishing", moto: "Adventure moto", hike: "Hiking", app: "App builds", signin: "Sign-in check", desk: "Computer", site: "Website" };
 // Code libraries (the 3D map's MapLibre) and the map pictures and heights: everything else outside is cut off.
 const ALLOWED = new Set(["unpkg.com", "cdn.jsdelivr.net", "cdnjs.cloudflare.com",
   "tile.openstreetmap.org", "tiles.openfreemap.org", "tiles.mapterhorn.com", "ibasemaps-api.arcgis.com", "server.arcgisonline.com", "allduf.github.io"]);   // the last: Winter 3D photos
@@ -95,7 +95,10 @@ async function phone(opts = PHONE) {
     // On a phone, the site's own pages, styles and scripts get the iPhone's safe area (status bar, home bar) filled in,
     // as on alex's iPhone: the layout check below then sees what sits under them (scripts/layout-check.mjs).
     if (!desk && (u.hostname === "127.0.0.1" || u.hostname === "localhost") && /(\.(html|css|js)|\/)$/.test(u.pathname))
-      return route.fetch().then(async (r) => route.fulfill({ response: r, body: safeAreaCss(await r.text()) }), () => route.continue());
+      return (async () => {
+        try { const r = await route.fetch(); await route.fulfill({ response: r, body: safeAreaCss(await r.text()) }); }
+        catch { await route.continue().catch(() => {}); }   // the page or the test closed meanwhile
+      })();
     if (u.hostname === "127.0.0.1" || u.hostname === "localhost" || ALLOWED.has(u.hostname) || u.protocol === "data:" || u.protocol === "blob:") return route.continue();
     blocked.add(u.hostname);
     return route.abort();
@@ -133,7 +136,7 @@ async function step(p, sport, name, fn, settle = 1500) {
     return w > v + 2 ? w - v : 0;
   }).catch(() => 0);
   // On a phone: nothing under the status bar or on the home bar, no button covered by a bar or cut off (alex 2026-12-01).
-  const layout = p.desk || p.noLayout ? [] : await p.page.evaluate(layoutProblems, LAYOUT_ARGS).catch(() => []);
+  const layout = p.desk ? [] : await p.page.evaluate(layoutProblems, LAYOUT_ARGS).catch((e) => /closed|navigat|destroyed/i.test(String(e)) ? [] : [`the check couldn't run: ${String(e.message || e).split("\n")[0].slice(0, 120)}`]);
   const shot = `${sport}-${String(results.filter((r) => r.sport === sport).length + 1).padStart(2, "0")}-${name.toLowerCase().replace(/[^a-z0-9]+/g, "-").slice(0, 80)}.png`;
   await p.page.screenshot({ path: join(OUT, shot) }).catch(() => {});
   const errs = p.errors.slice(before);
@@ -143,7 +146,11 @@ async function step(p, sport, name, fn, settle = 1500) {
 }
 
 // A result without a step of its own (a check read from the page), named like step()'s.
-const note = (p, sport, name, ok, why) => results.push({ sport, step: p.desk && PART === "all" && sport !== "desk" ? "Computer: " + name : name, ok, note: ok ? "" : why, shot: "" });
+const note = (p, sport, name, ok, why) => {
+  const step = p.desk && PART === "all" && sport !== "desk" ? "Computer: " + name : name;
+  results.push({ sport, step, ok, note: ok ? "" : why, shot: "" });
+  if (!ok) console.log(`✗ ${NAMES[sport] || sport}: ${step}\n    ${why}`);
+};
 const tap = (page, sel) => page.locator(sel).first().click({ timeout: 8000 });
 const visible = (page, sel) => page.locator(sel).first().isVisible().catch(() => false);
 // Closes whatever sheet or card a step opened: the app's own Back / close button, else Escape.
@@ -289,13 +296,18 @@ async function sportRun(sport, dev) {
 
   // Adding a point or a catch (ski-points.js): the "Tap the map where..." bar must sit clear of the iPhone's time and
   // battery and of the map buttons (alex found it under both, fixed in #1070; the layout check reads it here). After
-  // the tabs: picking lowers the sport's sheet, as it should.
+  // the tabs: picking lowers the sport's sheet, as it should. Its own bar: Hunting's measure bars and Guide me here
+  // use the same look.
+  const PICK_BAR = ".sp-banner:not(.hn-meas):not(.sp-guide)";
   if (!desk && await page.evaluate(() => !!(window.tfPoints && window.tfPoints.add))) {
     await step(p, sport, "Add a point: the tap-the-map bar", async () => {
       await page.evaluate(() => window.tfPoints.addCatch && document.body.classList.contains("sport-fish") ? window.tfPoints.addCatch() : window.tfPoints.add());
-      await page.locator(".sp-banner").last().waitFor({ state: "visible", timeout: 12_000 });
+      await page.locator(PICK_BAR).waitFor({ state: "visible", timeout: 12_000 });
     }, 800);
-    await page.locator(".sp-banner [data-a=x]").click({ timeout: 3000 }).catch(() => page.keyboard.press("Escape"));
+    // Cancel ends the picking (Escape doesn't): if the bar stays, the next steps would fail for the wrong reason.
+    await page.locator(`${PICK_BAR} [data-a=x]`).click({ timeout: 3000, force: true }).catch(() => {});
+    if (!(await page.locator(PICK_BAR).waitFor({ state: "detached", timeout: 3000 }).then(() => true, () => false)))
+      note(p, sport, "Add a point: Cancel closes the tap-the-map bar", false, "the bar stayed after Cancel");
     await wait(300);
   }
 
@@ -1607,14 +1619,19 @@ const CLOSED = {
 async function closedCards() {
   for (const sport of Object.keys(CLOSED).filter((s) => SPORTS.includes(s))) {
     const c = CLOSED[sport], p = await phone(), { page } = p;
-    await page.goto(SITE + "index.html", { waitUntil: "domcontentloaded", timeout: 60_000 });
-    await page.waitForSelector("#sportMapBtn", { timeout: 30_000 });
-    await page.locator("dialog.tf-terms [data-terms=ok]").click({ timeout: 6000 }).catch(() => {});
-    await wait(500);
-    await page.keyboard.press("Escape").catch(() => {});
-    await tap(page, "#sportMapBtn");
-    await tap(page, `#sportMenu [data-sport=${sport}]`);
-    await page.waitForFunction((k) => window[k] && window[k].spot, c.api, { timeout: 15_000 });
+    let ready = false;
+    await step(p, "cards", `${NAMES[sport]}: open`, async () => {
+      await page.goto(SITE + "index.html", { waitUntil: "domcontentloaded", timeout: 60_000 });
+      await page.waitForSelector("#sportMapBtn", { timeout: 30_000 });
+      await page.locator("dialog.tf-terms [data-terms=ok]").click({ timeout: 6000 }).catch(() => {});
+      await wait(500);
+      await page.keyboard.press("Escape").catch(() => {});
+      await tap(page, "#sportMapBtn");
+      await tap(page, `#sportMenu [data-sport=${sport}]`);
+      await page.waitForFunction((k) => window[k] && window[k].spot, c.api, { timeout: 15_000 });
+      ready = true;
+    }, 300);
+    if (!ready) { await p.ctx.close(); continue; }
     const read = ([c]) => {
       const card = document.querySelector(c.card), on = (e) => e && e.offsetParent !== null;
       const stop = card && [...card.querySelectorAll(c.stop)].find(on);
@@ -1629,7 +1646,9 @@ async function closedCards() {
     const open = async ([lat, lon]) => {
       await page.evaluate(([k, a, o]) => window[k].spot(a, o), [c.api, lat, lon]);
       await page.waitForFunction(([c]) => { const s = document.querySelector(c.card); return s && s.offsetParent !== null && s.textContent.trim().length > 40; }, [c], { timeout: 15_000 });
-      await wait(4000);   // the land and the rules fill in after the card opens
+      // The land and the rules fill in after the card opens: wait for the rule note or the trip button, then a moment.
+      await page.waitForFunction(([c]) => { const s = document.querySelector(c.card); return !!s && !!s.querySelector([c.stop, c.invite].filter(Boolean).join(", ")); }, [c], { timeout: 15_000 }).catch(() => {});
+      await wait(2000);
       return page.evaluate(read, [c]);
     };
     await step(p, "cards", `${NAMES[sport]}: a spot in ${c.inside[2]} leads with the rule, nothing invites`, async () => {
@@ -1648,12 +1667,82 @@ async function closedCards() {
   }
 }
 
+// ---------- Loops: as long as asked, from a parking lot, no bike park trails (alex 2026-12-01) ----------
+// alex asked Adventure moto for a 4 h loop and got 12 h (fixed 2026-11-30), and loops must start and end at a public
+// parking lot and never use lift-access trails (alex 2026-10-26). MTB's ready-made loops (loops.js) are built on the
+// phone from the map's trails: for 1, 2 and 3 h asked, in riding areas around Whistler, Squamish, Pemberton and Kamloops,
+// every loop shown must be the closest to the time asked among that level's loops ("Different loop" goes through the
+// others), never more than LOOP_LONG or less than LOOP_SHORT times it (the app's own estimate, counting the ride from
+// the parking lot), start at a parking lot, and use no bike park trail; Whistler Bike Park gets no loop. (On main before
+// this check, a 1 h Technical loop at Westside was 2.9 h while a 1.1 h one was further down the list.) Loops the app
+// labels "longer/shorter than you asked" pass inside those limits: a small area may have nothing closer.
+// Adventure moto's loops need the route server, cut off here: see scripts/moto-loop-check.mjs.
+const LOOP_AREAS = ["Lost Lake", "Westside", "Alice Lake", "Diamond Head", "Mackenzie Basin", "Kenna Cartwright"];
+const LOOP_LONG = 2, LOOP_SHORT = 0.5;
+async function loopCheck() {
+  if (!SPORTS.includes("mtb")) return;
+  const p = await phone(), { page } = p;
+  let ready = false;
+  await step(p, "loops", "MTB: open", async () => {
+    await page.goto(SITE + "index.html", { waitUntil: "domcontentloaded", timeout: 60_000 });
+    await page.waitForSelector("#sportMapBtn", { timeout: 30_000 });
+    await page.locator("dialog.tf-terms [data-terms=ok]").click({ timeout: 6000 }).catch(() => {});
+    await page.waitForFunction(() => window.tfLoops && window.tfLoops.build && window.tfZoneTrails, null, { timeout: 20_000 });
+    ready = true;
+  }, 300);
+  // The loops shown for h hours asked, each with the times of its level's other choices ("Different loop").
+  const build = (name, h) => page.evaluate(async ([name, h]) => {
+    const all = await (await fetch("data/riding-areas.json")).json(), a = (all.areas || all).find((x) => x.name === name);
+    if (!a) return null;
+    window.tfLoops.setWant({ h });
+    const out = await window.tfLoops.build(a), loops = [];
+    for (const l of out) {
+      const others = [];
+      for (let i = 1; i < l.alt; i++) { const o = (await window.tfLoops.build(a, { [l.k]: i })).find((x) => x.k === l.k); if (o && o.est && o.est.h != null) others.push(o.est.h); }
+      loops.push({ name: l.name, h: l.est && l.est.h, others, lot: !!l.lot, park: l.trails.filter((t) => t.lift).map((t) => t.name) });
+    }
+    return { lift: !!out.lift, loops };
+  }, [name, h]);
+  if (ready) {
+    await step(p, "loops", "MTB: Whistler Bike Park gets no pedal loop", async () => {
+      const r = await build("Whistler Bike Park", 2);
+      if (!r) throw new Error("Whistler Bike Park isn't in data/riding-areas.json any more");
+      if (!r.lift || r.loops.length) throw new Error(`it gets ${r.loops.length} loop(s)`);
+    }, 0);
+    for (const h of [1, 2, 3]) await step(p, "loops", `MTB: ${h} h loops are the closest to ${h} h, from a parking lot, no bike park trails`, async () => {
+      const bad = [];
+      for (const name of LOOP_AREAS) {
+        const r = await build(name, h);
+        if (!r) { bad.push(`${name} isn't in data/riding-areas.json any more`); continue; }
+        if (!r.loops.length) bad.push(`${name}: no loop`);
+        for (const l of r.loops) {
+          if (l.h == null) bad.push(`${name} ${l.name}: no time estimate`);
+          else if (l.h > h * LOOP_LONG || l.h < h * LOOP_SHORT) bad.push(`${name} ${l.name}: ${l.h.toFixed(1)} h for ${h} h asked`);
+          else {
+            const off = (x) => Math.abs(Math.log(x / h)), best = Math.min(off(l.h), ...l.others.map(off));
+            if (off(l.h) > best + 0.05) bad.push(`${name} ${l.name}: ${l.h.toFixed(1)} h shown for ${h} h asked, while a ${l.others.find((x) => off(x) === best).toFixed(1)} h one is under Different loop`);
+          }
+          if (!l.lot) bad.push(`${name} ${l.name}: no parking lot`);
+          if (l.park.length) bad.push(`${name} ${l.name}: bike park trail ${l.park.join(", ")}`);
+        }
+      }
+      if (bad.length) throw new Error(bad.slice(0, 6).join("; ") + (bad.length > 6 ? `; and ${bad.length - 6} more` : ""));
+    }, 0);
+    await page.evaluate(() => window.tfLoops.setWant({}));
+  }
+  await p.ctx.close();
+}
+
 // The run: the phone, then the computer, each in the same order (every sport, the website's own checks, My rides, the
 // sign-in check); the phone adds the phone apps' checks, the computer turning the 3D map with the mouse.
 for (const dev of DEVICES) {
   for (const sport of SPORTS) await sportRun(sport, dev);
-  if (dev === "phone") await appBuilds();
-  if (dev === "phone") await closedCards();
+  if (dev === "phone") {
+    await appBuilds();
+    // A failure outside their steps (the browser closing...) is a result, not the end of the run.
+    await closedCards().catch((e) => results.push({ sport: "cards", step: "Card rules", ok: false, note: String(e.message || e).split("\n")[0].slice(0, 160), shot: "" }));
+    await loopCheck().catch((e) => results.push({ sport: "loops", step: "Loops", ok: false, note: String(e.message || e).split("\n")[0].slice(0, 160), shot: "" }));
+  }
   else await appBuild("web", true);
   if (dev === "desk") await deskTurn();   // in Skiing, whatever SPORTS has
   await ridePage(dev);
@@ -1666,7 +1755,7 @@ server.close();
 const bad = results.filter((r) => !r.ok);
 const engine = BROWSER === "webkit" ? "Safari engine" : BROWSER;
 const passed = PART === "computer" ? `${SPORTS.length} sports, the website opening Skiing on Winter, the 3D turn with the mouse, My rides and the sign-in check`
-  : `${SPORTS.length} sports, App builds, ${PART === "all" ? "the same at computer size with a 3D turn, " : ""}My rides and the sign-in check`;
+  : `${SPORTS.length} sports with the screen layout check, App builds, the card rules, MTB loop lengths, ${PART === "all" ? "the same at computer size with a 3D turn, " : ""}My rides and the sign-in check`;
 const md = [PART === "computer" ? `## 🖥 Computer test (${engine}, 1440×900)` : `## 📱 Phone test (${engine}, iPhone ${PHONE.viewport.width}×${PHONE.viewport.height}${PART === "all" ? ", then a computer at 1440×900" : ""})`, "",
   bad.length ? `**${bad.length} problem${bad.length > 1 ? "s" : ""}** in ${results.length} steps.` : `**All ${results.length} steps passed**: ${passed}.`, "",
   "| Sport | Step | Result |", "|---|---|---|",
