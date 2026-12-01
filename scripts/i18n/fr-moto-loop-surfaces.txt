@@ -1,0 +1,1 @@
+Adventure moto: loops over 200 km now show their dirt share, and a slow route server no longer holds a typed loop for minutes. ||| Moto d'aventure : les boucles de plus de 200 km affichent maintenant leur part de terre, et un serveur de trajets lent ne retient plus une boucle écrite pendant des minutes.

@@ -1193,6 +1193,9 @@ body:not(.sport-moto) .mt-flybar { display: none !important; }
   // Words that read like a ride, not one place: "to", "via", "loop", a length, dirt or paved.
   const rideLike = (q) => /\s(?:to|via|through|then|and back)\s|\bloop\b|\bround trip\b|\d\s*(?:km|h\b|hours?)|\b(?:dirt|gravel|paved|pavement|twisties|mix|mixed)\b/i.test(" " + q + " ");
   const repaintGL = () => requestAnimationFrame(() => map.eachLayer((l) => { const g = l.getMaplibreMap && l.getMaplibreMap(); if (g && g.triggerRepaint) { if (g.resize) g.resize(); g.triggerRepaint(); } }));   // resize first: a repaint alone left a stale band on Moto's own roads map
+  // Moto's own road map kept a stale band under the top buttons after a route was planned straight from Ask (moto loop
+  // check, 2026-12-01): resized and drawn again after each move while a route shows (one frame, only then).
+  map.on("moveend", () => { if (route && gl && map.hasLayer(gl)) requestAnimationFrame(() => { const g = gl && gl.getMaplibreMap && gl.getMaplibreMap(); if (g) { g.resize(); g.triggerRepaint(); } }); });
   // A dialog closing over the map (Ask) leaves the same strip: drawn again then too.
   document.addEventListener("close", (e) => { if (isMoto() && e.target && e.target.tagName === "DIALOG") { repaintGL(); setTimeout(repaintGL, 400); } }, true);
   function setPlanning(on) {
@@ -1392,8 +1395,22 @@ body:not(.sport-moto) .mt-flybar { display: none !important; }
     const legs = await Promise.all(legAt.map(async ([base, n]) => {
       const pts = line.slice(base, base + n);
       try { const at = await trace(pts, "edge_walk"); if (at && at.edges) return { pts, edges: at.edges }; } catch (e) { /* matched below */ }
-      try { const at = await trace(pts, "map_snap"); if (at && at.edges && at.shape) return { pts: decode6(at.shape), edges: at.edges }; } catch (e) { /* no surfaces for this leg */ }
-      return { pts, edges: [] };
+      // Map matching takes at most 200 km at a time (a 229 km loop from Whistler had no surfaces, 2026-12-01): in pieces
+      // of about 150 km, joined.
+      const pieces = [];
+      for (let i = 1, from = 0, run = 0; i < pts.length; i++) { run += kmBetween(pts[i - 1], pts[i]); if (run >= 150 || i === pts.length - 1) { pieces.push(pts.slice(from, i + 1)); from = i; run = 0; } }
+      const got = await Promise.all(pieces.map((q) => trace(q, "map_snap").catch(() => null)));
+      if (pieces.length && got.every((at) => at && at.edges && at.shape)) {
+        const all = [], eds = [];
+        for (const at of got) {
+          const base = all.length ? all.length - 1 : 0;
+          if (all.length) all.pop();
+          all.push(...decode6(at.shape));
+          at.edges.forEach((e) => eds.push({ ...e, begin_shape_index: e.begin_shape_index + base, end_shape_index: e.end_shape_index + base }));
+        }
+        return { pts: all, edges: eds };
+      }
+      return { pts, edges: [] };   // no surfaces for this leg
     }));
     if (!legs.some((l) => l.edges.length)) return { edges: null, line };
     const out = [], edges = [];
@@ -2829,6 +2846,7 @@ ${route.line.map((p) => `<trkpt lat="${p[0].toFixed(6)}" lon="${p[1].toFixed(6)}
   const hLabel = (h) => (h % 1 ? fmtH(h * 3600) : `${h} h`);
   async function loopVias(o) {
     await Promise.all([loadPts("fuel"), loadPts("camp")].map((x) => Promise.resolve(x).catch(() => {})));
+    const t0 = Date.now();
     const S = o.at, H = o.h || 0, want = H || o.km;
     if (!want) return null;
     const val = (r) => (H ? r.time / 3600 : r.km), off = (v) => Math.abs(Math.log(Math.max(0.01, v) / want));
@@ -2853,7 +2871,8 @@ ${route.line.map((p) => `<trkpt lat="${p[0].toFixed(6)}" lon="${p[1].toFixed(6)}
     // further out (long loops) stay, guessed from their distance.
     const mv = (x) => (H ? x.time / 3600 : x.distance);
     const near = cs.filter((c) => c.r < 140), kept = cs.filter((c) => c.r >= 140);
-    for (let i = 0; i < near.length; i += 25) {
+    let i = 0;
+    for (; i < near.length && Date.now() - t0 < 30000; i += 25) {
       const part = near.slice(i, i + 25);
       const r = await postJ(`${VALHALLA}/sources_to_targets`, { sources: [{ lat: S[0], lon: S[1] }], targets: part.map((c) => ({ lat: c.ll[0], lon: c.ll[1] })), costing: "motorcycle", costing_options: { motorcycle: costing() } }, 20000).catch(() => null);
       const row = r && r.sources_to_targets && r.sources_to_targets[0];
@@ -2864,6 +2883,7 @@ ${route.line.map((p) => `<trkpt lat="${p[0].toFixed(6)}" lon="${p[1].toFixed(6)}
         c.t = mv(x); return true;
       }));
     }
+    kept.push(...near.slice(i));   // not asked in time: guessed from their distance
     cs = kept;
     // Pairs of points that make a loop (not both the same way from the start). Their loop, estimated: the router's way
     // out to each, and between them at the pace of those two (time or length per km of straight line). A point with no
@@ -2906,7 +2926,10 @@ ${route.line.map((p) => `<trkpt lat="${p[0].toFixed(6)}" lon="${p[1].toFixed(6)}
     let w = seeds[o.turn % seeds.length], best = null, answered = false, busy = 0;
     const tried = [], bad = new Set(cs.filter((c) => o.skip && o.skip.some((q) => kmBetween(q, c.ll) < 0.2))), fixes = [];
     let th = w.mid;
-    for (let n = 0; n < 7 && w; n++) {
+    // A time limit (moto loop check 2026-12-01: a slow route server held a 4 h loop from Whistler for minutes): after
+    // 40 s the best loop so far is kept, and after 75 s the search stops.
+    const late = () => Date.now() - t0 > (best ? 40000 : 75000);
+    for (let n = 0; n < 7 && w && !late(); n++) {
       tried.push(w);
       try {
         const e = est(w.a, w.b), r = await routeOnce([S, w.a.ll, w.b.ll, S], o.excl || [], null);
