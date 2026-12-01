@@ -667,6 +667,18 @@ async function androidKeys() {
   }
   return [...keys];
 }
+// Back on screen, the iPhone's map draws again (alex's iPhone 2026-12-01 4:25 PM: after Control Center opened for a
+// screen recording, Skiing's map under the page stayed white until another style was picked; only a real phone shows
+// it, so this reads the next build's code): an observer of the app becoming active that asks for a frame, loads the
+// style again when none comes, and then sends "notDrawn" (the page's own flat map with a note, never a blank map).
+async function backOnScreenCheck() {
+  const t = await readFile(join(root, APP_DIRS.ios, "TrailMapPlugin.swift"), "utf8"), problems = [];
+  if (!/addObserver\(self, selector: #selector\(backOnScreen\), name: UIApplication\.didBecomeActiveNotification/.test(t)) problems.push("the native map doesn't listen for the app coming back on screen");
+  const f = (t.match(/@objc private func backOnScreen\(\)[\s\S]*?\n    \}\n/) || [""])[0];
+  if (!/framesDrawn/.test(f) || !/showStyle\(\)/.test(f) || !/"notDrawn"/.test(f)) problems.push("backOnScreen() must check for a new frame, load the style again, then send notDrawn");
+  results.push({ sport: "app", step: "iPhone map draws again back on screen", ok: !problems.length, note: problems.join(" · "), shot: "" });
+  console.log(`${problems.length ? "✗" : "✓"} App builds: iPhone map draws again back on screen${problems.length ? "\n    " + problems.join("\n    ") : ""}`);
+}
 async function fullKeysCheck() {
   const m = (await readFile(join(root, "native-map.js"), "utf8")).match(/const\s*FULL\s*=\s*(\[[^\]]*\]);/);   // spaces optional: the tests run on the trimmed copy (scripts/trim-site.mjs)
   const full = m ? JSON.parse(m[1]) : null, next = await iosKeys(), problems = [];
@@ -1648,6 +1660,7 @@ async function appBuilds() {
 await seasonCheck().catch((e) => results.push({ sport: "app", step: "Season sport", ok: false, note: String(e.message || e).slice(0, 200), shot: "" }));
 await fontsCheck().catch((e) => results.push({ sport: "app", step: "Fonts come from the site", ok: false, note: String(e.message || e).slice(0, 200), shot: "" }));
 await namesCheck().catch((e) => results.push({ sport: "app", step: "Names show without emoji", ok: false, note: String(e.message || e).slice(0, 200), shot: "" }));
+await backOnScreenCheck().catch((e) => results.push({ sport: "app", step: "iPhone map draws again back on screen", ok: false, note: String(e.message || e).slice(0, 200), shot: "" }));
 await fullKeysCheck().catch((e) => results.push({ sport: "app", step: `iPhone builds ${FIRST_FULL.build}+ keep native 3D only`, ok: false, note: String(e.message || e).slice(0, 200), shot: "" }));
 await testPhonesCheck().catch((e) => results.push({ sport: "app", step: "Test phones send no usage", ok: false, note: String(e.message || e).slice(0, 200), shot: "" }));
 await usagePrivateCheck().catch((e) => results.push({ sport: "app", step: "Usage holds nothing personal", ok: false, note: String(e.message || e).slice(0, 200), shot: "" }));

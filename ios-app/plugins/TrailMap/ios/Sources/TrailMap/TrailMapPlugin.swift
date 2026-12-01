@@ -419,6 +419,7 @@ final class TrailMapScreen: UIViewController, MLNMapViewDelegate, UIGestureRecog
         // frame at all; the page's flat map comes back with a note when that still happens, "notDrawn" above).
         lowPowerFrames()
         NotificationCenter.default.addObserver(self, selector: #selector(powerChanged), name: .NSProcessInfoPowerStateDidChange, object: nil)
+        NotificationCenter.default.addObserver(self, selector: #selector(backOnScreen), name: UIApplication.didBecomeActiveNotification, object: nil)
         map.setCenter(start, zoomLevel: startZoom, direction: startBearing, animated: false)
         map.showsUserLocation = true
         view.addSubview(map)
@@ -873,6 +874,27 @@ final class TrailMapScreen: UIViewController, MLNMapViewDelegate, UIGestureRecog
     private func lowPowerFrames() {
         map.preferredFramesPerSecond = TrailMapScreen.lowPower ? .lowPower : .default
     }
+    // Back on screen (Control Center, a call, another app): the map draws again at once. alex's iPhone, 2026-12-01 4:25 PM:
+    // after Control Center opened to start a screen recording, Skiing's map under the page stayed white (the screen's
+    // own paper colour, nothing drawn) until another style was picked. If no frame comes within 3 s, the style is loaded
+    // again; if still none 5 s later, the page is told ("notDrawn") and shows its own flat map with a note: never a blank map.
+    @objc private func backOnScreen() {
+        DispatchQueue.main.async { [weak self] in
+            guard let s = self, s.isViewLoaded, !s.left else { return }
+            let drawn = s.framesDrawn
+            s.map.triggerRepaint()   // one new frame, even when nothing moves
+            DispatchQueue.main.asyncAfter(deadline: .now() + 3) { [weak s] in
+                guard let s = s, !s.left, s.framesDrawn == drawn, s.onScreen else { return }
+                s.showStyle()
+                let again = s.framesDrawn
+                DispatchQueue.main.asyncAfter(deadline: .now() + 5) { [weak s] in
+                    guard let s = s, !s.left, s.framesDrawn == again, s.onScreen else { return }
+                    s.onEvent?("notDrawn", ["lowPower": TrailMapScreen.lowPower])
+                }
+            }
+        }
+    }
+    private var onScreen: Bool { UIApplication.shared.applicationState == .active && view.window != nil }
     @objc private func powerChanged() { DispatchQueue.main.async { [weak self] in if let s = self, s.isViewLoaded, !s.left { s.lowPowerFrames() } } }
     func mapViewDidFinishRenderingFrame(_ mapView: MLNMapView, fullyRendered: Bool) {
         if !TrailMapScreen.testNoDraw { framesDrawn += 1 }
