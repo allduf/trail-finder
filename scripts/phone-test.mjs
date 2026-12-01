@@ -1189,9 +1189,10 @@ async function appBuild(kind, desk = false) {
               return photo ? cv.transferToImageBitmap() : cx.getImageData(0, 0, 256, 256);
             };
             const layer = (photo) => ({ on: () => true, photo, min: 0, max: 20, ver: () => "1", paint: async (z, x) => {
-              st.now++; st.most = Math.max(st.most, st.now); st.painted.add(x);
+              if (!photo) { st.now++; st.most = Math.max(st.most, st.now); st.painted.add(x); }
               await new Promise((ok) => setTimeout(ok, 30));
-              st.now--; return pic(photo);
+              if (!photo) st.now--;
+              return pic(photo);
             } });
             window.tfGround.tftest = layer(false); window.tfGround.tftestphoto = layer(true);
             const fire = (n, e) => (t.on[n] || []).forEach((f) => f(e));
