@@ -215,6 +215,7 @@ body:not(.sport-hike) .lm-hike, body:not(.sport-hike) .hk-mapkey, body.sport-hik
 .hk-mapkey .hk-keybox i.box { height: 10px; vertical-align: -1px; }
 .hk-mapkey .hk-keybox p { margin: 6px 0 0; color: #666; }
 .mapwrap.is3d .hk-mapkey { margin-bottom: 46px; }
+body.sport-hike .leaflet-bottom.leaflet-right { max-width: calc(100% - 120px); }   /* the map credits stop short of the Key button (computer size) */
 #hikePane ul.hk-list li.hk-wait { display: grid; gap: 6px; padding: 11px 2px; border-bottom: 1px solid var(--line); }
 #hikePane ul.hk-list li.hk-wait span { display: block; height: 11px; width: 62%; border-radius: 6px; background: linear-gradient(90deg, var(--chip) 0 40%, var(--line) 50%, var(--chip) 60% 100%) 0 0 / 300% 100%; animation: hkWait 1.4s linear infinite; }
 #hikePane ul.hk-list li.hk-wait span + span { width: 38%; height: 9px; }
@@ -260,7 +261,7 @@ body:not(.sport-hike) .lm-hike, body:not(.sport-hike) .hk-mapkey, body.sport-hik
       <div class="hk-key">${GRADES.map((g) => `<span><span class="hk-dot" style="--c:${g.c}"></span>${esc(g.label)}</span>`).join("")}</div>
       <div class="hk-row"><button type="button" class="hk-pill" id="hkPassBtn">${svg(IC.pass, 16)}Parks and passes</button></div></div>
     <details class="hk-safe"><summary>A guide, not a guarantee</summary>Trails, grades and heights come from OpenStreetMap and Open-Meteo and can be wrong or out of date. Snow amounts are a weather model's guess. Parks change their passes and closures often: check the park's own page, tell someone your plan, and carry the ten essentials and bear spray.</details>`;
-  if (window.tfPlaceSearch) pane.querySelector(".hk-actions").after(window.tfPlaceSearch.box({ placeholder: "Go to a town, park or mountain", local: (q) => localHits(q),
+  if (window.tfPlaceSearch) pane.querySelector(".hk-actions").after(window.tfPlaceSearch.box({ placeholder: "Town, park or mountain", local: (q) => localHits(q),
     onPick: (p) => { if (p.hike && hikes.has(p.hike)) openHike(p.hike, true); else window.tfPlaceSearch.go(p); } }));
   const head = document.querySelector(".panel-head");
   const after = $("motoPane") || $("fishPane") || $("huntPane") || $("skiPane"), modes = head && head.querySelector(".modes");
@@ -772,7 +773,10 @@ out center tags qt;`;
     cx.drawImage(bmp, 0, 0, 256, 256);
     const px = cx.getImageData(0, 0, 256, 256).data, E = new Float32Array(65536);
     for (let i = 0; i < 65536; i++) E[i] = px[i * 4] * 256 + px[i * 4 + 1] + px[i * 4 + 2] / 256 - 32768;
-    const out = new ImageData(256, 256), o = out.data, k = z >= 12 ? 1 : z === 11 ? 1.15 : z === 10 ? 1.4 : 1.8;
+    // Pixels at low zoom are hundreds of metres wide, which flattens slopes: scale them up a little there.
+    // Measured 2026-12-01 at Whistler, Pemberton, Squamish and Banff: these keep each colour's share of the ground the same as
+    // at zoom 12 (the old 1.15, 1.4 and 1.8 showed 37% of the ground as over 45 degrees at zoom 9, against 5% zoomed in).
+    const out = new ImageData(256, 256), o = out.data, k = z >= 12 ? 1 : z === 11 ? 1.03 : z === 10 ? 1.1 : z === 9 ? 1.25 : 1.5;
     for (let py = 0; py < 256; py++) {
       const lat = tileLat(y + (py + 0.5) / 256, z), m = (40075016.686 * Math.cos((lat * Math.PI) / 180)) / (256 * 2 ** z);
       const y0 = py > 0 ? py - 1 : py, y1 = py < 255 ? py + 1 : py;
@@ -803,7 +807,7 @@ out center tags qt;`;
   // (alex 2026-11-22: what works on the website must work on the phone too). The colours stay this file's own.
   (window.tfGround = window.tfGround || {})["hike-slope"] = {
     paint: (z, x, y) => paintSlope(z, x, y), on: () => isHike() && shown.has("slope"),
-    ver: () => "1", min: 9, max: 14, opacity: 1, z: 355, credit: "Terrain: Mapzen Terrain Tiles", keep: true,
+    ver: () => "2", min: 9, max: 14, opacity: 1, z: 355, credit: "Terrain: Mapzen Terrain Tiles", keep: true,
     key: () => { const t = (x) => (window.tfLang && window.tfLang.t ? window.tfLang.t(x) : x);
       return { t: t("Slope angle"), c: SLOPE_RGB.map((c) => "#" + c.map((v) => v.toString(16).padStart(2, "0")).join("")), l: ["25-35°", "35-45°", t("Over 45°")] }; },
   };
@@ -1070,6 +1074,17 @@ out center tags qt;`;
   let tInfo = null;
   const loadTInfo = () => (tInfo = tInfo || fetch("data/trail-info.json?v=__V__").then((r) => r.json()).catch(() => { tInfo = null; return null; }));
   const fold = (x) => String(x || "").toLowerCase().replace(/[’']/g, "").replace(/[^a-z0-9]+/g, " ").trim();
+  // A closed season in a trail's own facts (data/trail-info.json "closed": from and to as month-day, the source's words
+  // for it, who lists it, and "part" when it covers only a stretch): during it, the closure leads the card and Start
+  // hike is left out (alex 2026-12-01: a closure leads its card, with no invite to do the activity). Feature review
+  // 2026-12-01: Rainbow Lake's text said closed November to May while the card said "No closures reported".
+  function seasonClosed(e, now = new Date()) {
+    const c = e && e.closed;
+    if (!c || !c.from || !c.to) return null;
+    const md = String(now.getMonth() + 1).padStart(2, "0") + "-" + String(now.getDate()).padStart(2, "0");
+    const inside = c.from <= c.to ? md >= c.from && md <= c.to : md >= c.from || md <= c.to;
+    return inside ? { by: c.by || (e.src && e.src.name) || "The trail's manager", what: c.what || "this trail", say: c.say || "at this time of year", part: !!c.part, src: e.src } : null;
+  }
   function operatorFacts(h) {
     const j = tInfo && tInfo.then ? null : tInfo;
     if (!j || !j.hikes) return [];
@@ -1240,11 +1255,13 @@ out center tags qt;`;
     else if (pk === null) parkHtml = `<p class="hk-note">Not in a park on the map: no pass needed that we know of. Watch for private land and posted signs.</p>`;
     // This hike's own trail listed as closed (Alberta Parks' report names it) leads the card (alex 2026-11-30).
     const own = Array.isArray(i.warn) ? i.warn.filter((w) => w.own && w.bad) : [];
-    const leadHtml = own.map((w) => `<div class="hk-warn bad" role="note"><b>${esc(w.text)}</b><small>${[w.sub, w.src].filter(Boolean).map(esc).join(" · ")}${w.url ? ` · <a href="${esc(w.url)}" target="_blank" rel="noopener">More</a>` : ""}</small></div>`).join("");
+    const season = operatorFacts(h).map((e) => seasonClosed(e)).find(Boolean) || null;
+    const seasonHtml = season ? `<div class="hk-warn bad" role="note"><b>${esc(season.by)} lists ${esc(season.what)} as closed ${esc(season.say)}</b><small>A yearly closure, in the source's words. Dates can change: check its page for today's status.${season.src && season.src.url ? ` <a href="${esc(season.src.url)}" target="_blank" rel="noopener">${esc(season.src.name)}</a>` : ""}</small></div>` : "";
+    const leadHtml = seasonHtml + own.map((w) => `<div class="hk-warn bad" role="note"><b>${esc(w.text)}</b><small>${[w.sub, w.src].filter(Boolean).map(esc).join(" · ")}${w.url ? ` · <a href="${esc(w.url)}" target="_blank" rel="noopener">More</a>` : ""}</small></div>`).join("");
     let warnHtml = "";
     if (i.warn === "loading") warnHtml = `<p class="hk-note">Checking closures and wildfires nearby…</p>`;
     else if (i.warn && i.warn.length) warnHtml = i.warn.filter((w) => !(w.own && w.bad)).map((w) => `<div class="hk-warn ${w.bad ? "bad" : ""}"><b>${esc(w.text)}</b><small>${[w.sub, w.src].filter(Boolean).map(esc).join(" · ")}${w.url ? ` · <a href="${esc(w.url)}" target="_blank" rel="noopener">More</a>` : ""}</small></div>`).join("");
-    else if (i.warn) warnHtml = `<p class="hk-note">No closures or wildfires reported near it in the parks' and wildfire services' lists. They post new ones often: check before you go.</p>`;
+    else if (i.warn) warnHtml = `<p class="hk-note">${season ? "No other closures or wildfires reported near it" : "No closures or wildfires reported near it"} in the parks' and wildfire services' lists. They post new ones often: check before you go.</p>`;
     const start0 = ht && ht.start ? ht.start : ht && ht.loAt ? ht.loAt : h.ways[0].g[0];
     const st = startPlace(h, start0), start = st ? st.ll : start0;
     const along = alongHike(h);
@@ -1261,7 +1278,7 @@ out center tags qt;`;
       <h4>Park and pass</h4>${parkHtml}
       <h4>Closures and warnings</h4>${warnHtml}
       <div class="hk-row">
-        <button type="button" class="hk-pill go" data-hk="start">${svg(IC.play, 16)}Start hike</button>
+        ${season && !season.part ? "" : `<button type="button" class="hk-pill go" data-hk="start">${svg(IC.play, 16)}Start hike</button>`}
         <a class="hk-pill" href="${dirUrl(start)}" target="_blank" rel="noopener">${svg(IC.car, 16)}Drive to the start</a>
         <button type="button" class="hk-pill" data-hk="zoom">${svg(IC.zoom, 16)}Show all of it</button>
         ${web ? `<a class="hk-pill" href="${esc(web)}" target="_blank" rel="noopener">Website</a>` : ""}
@@ -1871,7 +1888,7 @@ out center tags qt;`;
       if (phone() && t && t.getAttribute("aria-current") !== "true") t.click();
       if (what === "log") openLog(); else if (what === "saved") renderSaved(); else if (what === "today") openToday(); else if (what === "plan") setPlanning(true);
     },
-    todayPicks, trailCond, climbOf,
+    todayPicks, trailCond, climbOf, seasonClosed,
     // The Today card (today.js): a saved hike on the map with its card open (or just the map there, if its trails aren't loaded).
     openSaved: (id, c) => { toPanel(); if (!hikes.has(id)) { map.setView(c, 14); return; } openHike(id, true); },
   };

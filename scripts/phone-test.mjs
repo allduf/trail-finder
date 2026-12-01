@@ -255,6 +255,24 @@ async function sportRun(sport, dev) {
     }, 600);
     await page.evaluate(() => { const x = document.querySelector("#hkPlan [data-close]"); if (x) x.click(); const d = document.querySelector("#hkPlanBar [data-pb=done]"); if (d) d.click(); });
     await wait(300);
+    // Slope angle painted far too much red zoomed out (feature review 2026-12-01: around Whistler 37% of the ground
+    // showed "over 45 degrees" at zoom 9, against 5% at zoom 12; Hunting's slope angle shares the numbers). One zoom 10
+    // square south of Whistler, the same ground in the zoom 9 square over it, and its sixteen zoom 12 squares.
+    await step(p, sport, "Slope angle: the same steep ground zoomed out", async () => {
+      // The height tiles come from outside: let them through for this step only (18 small pictures).
+      await page.route("https://s3.amazonaws.com/elevation-tiles-prod/**", (r) => r.continue());
+      const r = await page.evaluate(async () => {
+        const g = window.tfGround && window.tfGround["hike-slope"];
+        if (!g) return null;
+        const red = (img, x0 = 0, y0 = 0, n = 256) => { let c = 0; for (let y = y0; y < y0 + n; y++) for (let x = x0; x < x0 + n; x++) { const i = (y * 256 + x) * 4; if (img.data[i + 3] && img.data[i + 1] < 100) c++; } return (100 * c) / (n * n); };
+        const X = 162, Y = 346;   // zoom 10, Whistler to Garibaldi
+        let far = 0;
+        for (let dx = 0; dx < 4; dx++) for (let dy = 0; dy < 4; dy++) far += red(await g.paint(12, X * 4 + dx, Y * 4 + dy)) / 16;
+        return { z12: far, z10: red(await g.paint(10, X, Y)), z9: red(await g.paint(9, X >> 1, Y >> 1), (X & 1) * 128, (Y & 1) * 128, 128) };
+      }).finally(() => page.unroute("https://s3.amazonaws.com/elevation-tiles-prod/**").catch(() => {}));
+      if (!r) throw new Error("Hiking's slope angle (tfGround) is missing");
+      for (const z of ["z10", "z9"]) if (Math.abs(r[z] - r.z12) > Math.max(3, r.z12)) throw new Error(`"over 45°" covers ${r[z].toFixed(1)}% of the ground at ${z.replace("z", "zoom ")}, ${r.z12.toFixed(1)}% at zoom 12`);
+    }, 200);
   }
 
   // Adventure moto's Day ride (moto-day.js): the card opens, and Find loops answers with the route server cut off.

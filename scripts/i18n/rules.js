@@ -457,6 +457,13 @@
     [/^(\d+) km · (\d+)% dirt · season (.+)$/, function (m, k, d, se) { return k + " km · " + d + " % de terre · saison " + dt(se.replace("-", " - ")); }],
     [/^Bite estimate$/, "Activité estimée"],
     [/^Snow on the ground, about (\d+) cm$/, "Neige au sol, environ $1 cm"],
+    // Hiking: a trail's closed season, in its source's words (hike.js seasonClosed)
+    [/^(The Resort Municipality of Whistler|Alberta Parks|.+?) lists (this trail|its alpine trails, this one included,|.+?) as closed (from (\w+) to (\w+)|from (\w+ \d+) to (\w+ \d+)|at this time of year)$/, function (m, by, what, say, m1, m2, d1, d2) {
+      var who = by === "The Resort Municipality of Whistler" ? "La Municipalité de villégiature de Whistler" : by === "The trail's manager" ? "Le gestionnaire du sentier" : by;
+      var w = what === "this trail" ? "ce sentier" : what === "its alpine trails, this one included," ? "ses sentiers alpins, dont celui-ci," : what === "the part from Jewell Bay Campground south to Lorette Creek" ? "le tronçon du camping Jewell Bay vers le sud jusqu'au ruisseau Lorette" : what;
+      var when = m1 ? "de " + (MON[m1] || m1) + " à " + (MON[m2] || m2) : d1 ? "du " + dt(d1) + " au " + dt(d2) : "à cette période de l'année";
+      return who + " indique une fermeture pour " + w + " " + when; }],
+    [/^([\d.]+) mm rain or snow \(as water\)$/, "$1 mm de pluie ou de neige (en eau)"],
     // Hiking's Along the way: places with no name on the map, counted on one line (hike.js alongHike)
     [/^(\d+) (huts or shelters|campsites|summits|viewpoints|waterfalls|drinking water points)$/, function (m, n, w) { return n + " " + { "huts or shelters": "refuges ou abris", campsites: "campings", summits: "sommets", viewpoints: "belvédères", waterfalls: "chutes", "drinking water points": "points d'eau potable" }[w]; }],
     [/^([1-5]) (Low|Moderate|Considerable|High|Extreme)$/, function (m, n, w) { return n + " " + { Low: "Faible", Moderate: "Modéré", Considerable: "Considérable", High: "Élevé", Extreme: "Extrême" }[w]; }],
