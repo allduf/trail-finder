@@ -23,12 +23,14 @@ description: Use when making any user-facing change to the Trail Finder app and 
    (`English ||| French`, one per line). Try it with `node scripts/i18n/build.mjs` (`i18n-fr.js` is not in git).
 7. Guard calls into other scripts' new functions (`window.x && window.x.fn ? ... : null`).
 8. New libraries go in `vendor/` with package, version and sha256 in `vendor/SOURCES.md`. Never a CDN (one exception: Cloudflare Turnstile, see `vendor/SOURCES.md`).
-9. Run `node scripts/wording-check.mjs` and `node scripts/stamp.mjs --check`. Take before and after screenshots
+9. A bug fix for something alex or a tester found adds a test that would have caught it, checked to fail without
+   the fix (CLAUDE.md "Every bug alex finds gets a test"). If no automatic test can, say why in the pull request.
+10. Run `node scripts/wording-check.mjs` and `node scripts/stamp.mjs --check`. Take before and after screenshots
    (`phone-screenshots`).
-10. Open the pull request. The required check is "phone". It merges on its own once ready and checks pass, one
+11. Open the pull request. The required check is "phone". It merges on its own once ready and checks pass, one
     auto-merge at a time, after an independent code review (`/code-review`) with its findings fixed; tell alex
     after it goes live. Pull before pushing (the "Fix PR conflicts" workflow merges
     main into open pull requests). Pull requests that only touch `data/`, `supabase/` or `.md` skip "phone": run
     "Phone test" on the branch (`ios-app/` ones run it since 2026-11-21). Changes under `ios-app/` or `android-app/`: tell alex before opening the
     pull request, start the iPhone and Android builds together after merging, and tell alex both build numbers.
-11. Never do anything that makes the app officially public (store submit, public TestFlight, removing `noindex`).
+12. Never do anything that makes the app officially public (store submit, public TestFlight, removing `noindex`).
