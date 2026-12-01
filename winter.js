@@ -1533,7 +1533,7 @@ body:not(.sport-ski) details.legend.sk-key { display: none !important; }
   const lightPill = (l) => { const x = T.LIGHTS[l]; return `<span class="sk-light" style="--c:${x.color}"><i aria-hidden="true"></i>${x.label}</span>`; };
   // An estimated class says so on the pill itself, not only in a tooltip phones never show (Skiing review 2026-12-01).
   const classPill = (c, title) => { const x = T.CLASSES[c]; return `<span class="sk-ates" style="--c:${x.color}" title="${esc(title || "Avalanche terrain, estimated")}">${x.label}${title ? "" : ` <small class="sk-est">estimate</small>`}</span>`; };
-  const riskPill = (k) => (!k ? "" : k.l >= 0 ? lightPill(k.l) : classPill(k.c));
+  const riskPill = (k) => (!k ? "" : k.l >= 0 ? lightPill(k.l) : classPill(k.c, k.official ? "Official ATES rating" : ""));
   // Lowest risk first: by the light when there's a rating, else by the terrain class; routes not rated yet last.
   let sortSafe = store.get("skiSort", "near") === "safe";
   const riskRank = (x) => (!x.k ? 5 : x.k.l >= 0 ? x.k.l : x.k.c - 1);
@@ -1723,7 +1723,7 @@ body:not(.sport-ski) details.legend.sk-key { display: none !important; }
   }
   function renderPlaces() {
     const P = window.tfPlaceSearch, ul = $("skPlaces"), msg = $("skPlaceMsg"), q = findText.trim(), pq = plain(q);
-    if (!P || pq.length < 2) { ul.innerHTML = ""; msg.textContent = ""; placeRows = []; return; }
+    if (!P || pq.length < 2) { ul.innerHTML = ""; msg.textContent = ""; placeRows = []; placeLocal = 0; return; }
     const areas = [...(window.tfSkiAreas && window.tfSkiAreas.match ? window.tfSkiAreas.match(q) : []),
       ...(window.tfHeliCat && window.tfHeliCat.match ? window.tfHeliCat.match(q) : [])];
     const asked = placeQ === q.toLowerCase();
@@ -1756,11 +1756,11 @@ body:not(.sport-ski) details.legend.sk-key { display: none !important; }
       // in the duffeys" said "No place named …": "Not clear where to ask").
       if (!found.length && window.tfAsk && q.split(/\s+/).length >= 3) { msg.textContent = ""; $("skFind").blur(); window.tfAsk.open(q); return; }
       // A place by the very name typed: straight there, no list to tap.
-      // Not when the app has its own lines, huts or areas by that name and the place is far away or outside Canada
+      // Not when the app has its own lines, huts or areas by that name and the place is outside Canada
       // (Skiing review 2026-12-01: "decker" at Whistler flew to Decker, Indiana, with Decker Glacier 8 km away): then
       // the list, the app's own first.
       const same = P.sameName ? P.sameName(found, q) : null, go = same || (found.length === 1 ? found[0] : null);
-      const far = (x) => x.ca === false || map.distance(map.getCenter(), [x.lat, x.lon]) > 300e3;
+      const far = (x) => x.ca === false;   // a Canadian region ("Chic-Chocs") still jumps there (alex 2026-10-26)
       if (go && !(placeLocal && far(go))) { $("skFind").blur(); pickPlace(go); return; }
       msg.textContent = found.length ? "Tap a place to go there." : `No place named “${q}”.`;
       $("skFind").blur();   // the phone keyboard out of the way of the list
@@ -4202,17 +4202,20 @@ body:not(.sport-ski) details.legend.sk-key { display: none !important; }
     if (st) out.push(`<dt>Snow station</dt><dd><a href="#" class="sk-go" data-st="${esc(st.st.id)}">${esc(st.st.name)}</a> <span class="sk-note">${st.km.toFixed(0)} km, ${st.st.ele.toLocaleString()} m</span>${st.st.sd != null ? `<br>Snow <b>${cm(st.st.sd)}</b> · 24 h ${plus(st.st.sd24)} · 3 days ${plus(st.st.sd72)}` : ""}</dd>`);
     return out.length ? `<h4>Nearby</h4><dl>${out.join("")}</dl>` : "";
   }
-  // Phones: the sheet up to half. The camera stays where it is (alex 2026-10-27: a tap that zoomed the 3D map out was
-  // unwelcome); only on the flat map, a spot the sheet now covers slides up above it, at the same zoom.
   // Skiing's cards (This spot, a route's card, Avalanche) as line drawings too, like the map's sheet (index.html): an
   // emoji at the start of a line ("❄ 12 cm of snow up high", "💨 Windy") becomes its drawing (line-icons.js; Skiing
   // review 2026-12-01). Run again when a card changes.
   setTimeout(() => {
     if (!window.tfLineify) return;
     const roots = ["skSpot", "skDetail", "avCard"].map($).filter(Boolean);
-    const mo = new MutationObserver(() => { mo.disconnect(); roots.forEach((r) => window.tfLineify(r)); roots.forEach((r) => mo.observe(r, { childList: true, subtree: true, characterData: true })); });
-    roots.forEach((r) => { window.tfLineify(r); mo.observe(r, { childList: true, subtree: true, characterData: true }); });
+    const watch = () => roots.forEach((r) => mo.observe(r, { childList: true, subtree: true, characterData: true }));
+    // Only the cards that changed, and the observer off while they're redrawn as drawings (no loop).
+    const mo = new MutationObserver((recs) => { const ch = new Set(); for (const m of recs) { const r = roots.find((x) => x.contains(m.target)); if (r) ch.add(r); }
+      mo.disconnect(); ch.forEach((r) => window.tfLineify(r)); watch(); });
+    roots.forEach((r) => window.tfLineify(r)); watch();
   }, 0);
+  // Phones: the sheet up to half. The camera stays where it is (alex 2026-10-27: a tap that zoomed the 3D map out was
+  // unwelcome); only on the flat map, a spot the sheet now covers slides up above it, at the same zoom.
   const spotInView = (lat, lon) => cardInView($("skSpot"), lat, lon);
   // Phones: the sheet up to half with the card at its top, and the tapped point slid clear of the sheet (flat map only).
   function cardInView(el, lat, lon) {

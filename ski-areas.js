@@ -183,7 +183,7 @@ dialog.sa-dlg .sa-list button small { display: block; color: var(--muted); font-
       <h2>${jp ? "Backcountry areas in Japan" : "Backcountry areas across Canada"}</h2>
       <p class="sa-sub">${shown.length} touring areas, traverses and expeditions. Tap one for access, huts, rules and avalanche info.</p>
       <input type="search" class="sa-find" placeholder="Search an area, park, hut or region" aria-label="Search the areas" value="${esc(query)}">
-      <p class="sa-small sa-from">Nearest the middle of the map first. Distances are in a straight line from there.</p>
+      <p class="sa-small sa-from">In each province, nearest the middle of the map first. Distances are in a straight line from there.</p>
       <div class="sa-list"></div>`;
     dlg.querySelector(".sa-x").onclick = () => dlg.close();
     const box = dlg.querySelector(".sa-find"), list = dlg.querySelector(".sa-list");
