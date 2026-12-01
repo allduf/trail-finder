@@ -151,6 +151,8 @@
     [/^avalanche seen(, someone caught)?$/, function (m, c) { return "avalanche vue" + (c ? ", une personne prise" : ""); }],
     [/^(\d+) reports? of avalanches$/, function (m, n) { return n + " rapport" + (n === "1" ? "" : "s") + " d'avalanches"; }],
     // The rest of a riders' report line (winter.js minHtml): ", 3 km away: Metal Dome", ", 3 reports in all.", "…and 4 more on".
+    // Heli and cat list (helicat.js): "12 km to its terrain", "0 km to its base".
+    [/^([\d,]+) km to its (terrain|base)$/, function (m, n, w) { return "à " + n.replace(/,/g, "\u00a0") + " km " + (w === "terrain" ? "de son territoire" : "de sa base"); }],
     [/^(\d+) km away(?:: (.+))?$/, function (m, n, t) { return "à " + n + " km" + (t ? " : " + t : ""); }],
     [/^(\d+) reports? in all$/, function (m, n) { return n + " rapport" + (n === "1" ? "" : "s") + " en tout"; }],
     [/^and (\d+) more on$/, "et $1 de plus sur"],
