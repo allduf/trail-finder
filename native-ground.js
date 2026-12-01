@@ -100,7 +100,8 @@
       if (!photo && typeof CompressionStream !== "undefined") return b64(await pngOf(img));
     }
     const w = img.width || 256, h = img.height || 256;
-    const cv = typeof OffscreenCanvas !== "undefined" ? new OffscreenCanvas(w, h) : Object.assign(document.createElement("canvas"), { width: w, height: h });
+    // A photo on a page canvas: Safari's OffscreenCanvas gave a PNG when asked for a JPEG (the phone test, on WebKit).
+    const cv = !photo && typeof OffscreenCanvas !== "undefined" ? new OffscreenCanvas(w, h) : Object.assign(document.createElement("canvas"), { width: w, height: h });
     const cx = cv.getContext("2d", photo ? { willReadFrequently: true } : undefined);
     if (img instanceof ImageData) cx.putImageData(img, 0, 0);
     else { cx.drawImage(img, 0, 0); if (img.close) img.close(); }
