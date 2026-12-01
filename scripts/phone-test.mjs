@@ -1593,6 +1593,20 @@ async function deskTurn() {
     if (!t.frames) throw new Error("the mouse didn't turn the map");
     if (per > DESK_HEIGHT_LOOKUPS) throw new Error(`turning looked up ground heights ${per} times a frame (at most ${DESK_HEIGHT_LOOKUPS}: once per map piece)`);
   }, 0);
+  // alex 2026-12-01, the website on his computer in 3D: "we dont see my location point on the map" (the phones showed
+  // theirs). The 3D map copied only the dot's faint accuracy ring, not the blue dot itself (index.html placeYou3d).
+  await step(p, "desk", "Your location dot shows on the 3D map", async () => {
+    await page.evaluate(() => window.tf3dGl().jumpTo({ center: [-122.9574, 50.1163], zoom: 13, pitch: 50, bearing: 0 }));
+    await wait(1500);
+    const seen = await page.evaluate(() => {
+      const g = window.tf3dGl(), box = g.getCanvas().getBoundingClientRect();
+      return [...g.getContainer().querySelectorAll(".tf-you")].some((el) => {
+        const r = el.getBoundingClientRect(), x = r.left + r.width / 2, y = r.top + r.height / 2;
+        return r.width > 10 && !el.classList.contains("tf-off") && getComputedStyle(el).visibility !== "hidden" && x > box.left && x < box.right && y > box.top && y < box.bottom;
+      });
+    });
+    if (!seen) throw new Error("no blue location dot on the 3D map (location is shared in this test)");
+  }, 0);
   await p.ctx.close();
 }
 

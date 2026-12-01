@@ -5929,8 +5929,27 @@ out body;`;
   // or pinch zoom (round the pointer, off you) does as well. "◎ Recenter" lights up to follow again.
   map.on("dragstart", pauseFollow);
   window.tfOnMapTap(map.getContainer(), pauseFollow);
+  // The dot on the website's 3D map. The 3D map copies the flat map's lines and round dots, not its markers, so since
+  // the dot became a marker (2026-11-22) only its faint accuracy ring reached 3D (alex 2026-12-01, computer: "we dont
+  // see my location point on the map"; the phones' native 3D draws its own). Same look, same glide, as a 3D pin.
+  let gl3 = null, you3 = null;
+  function placeYou3d() {
+    if (!gl3 || !window.maplibregl || !maplibregl.Marker) return;
+    if (!you.shown) { if (you3) you3.remove(); return; }
+    if (!you3) {
+      const el = document.createElement("div");
+      el.className = "tf-you"; el.innerHTML = "<i></i>"; el.style.pointerEvents = "none"; el.title = "You are here";
+      you3 = new maplibregl.Marker({ element: el, opacityWhenCovered: 1 });
+    }
+    you3.setLngLat([you.shown.lng, you.shown.lat]);
+    if (you3._map !== gl3) you3.addTo(gl3);
+  }
   window.addEventListener("tf:map3d", (e) => {
     const g = e.detail;
+    if (g !== gl3) { if (you3) you3.remove(); gl3 = g; }
+    placeYou3d();
+    if (g.tfYouSet) return;   // "tf:map3d" comes again for the same 3D map after a pause: its handlers stay
+    g.tfYouSet = true;
     g.on("dragstart", (ev) => { if (ev.originalEvent) pauseFollow(); });
     window.tfOnMapTap(g.getCanvasContainer(), pauseFollow);
     g.on("zoomstart", (ev) => { if (window.tfByHand3d(ev)) pauseFollow(); });
@@ -5943,13 +5962,13 @@ out body;`;
     cancelAnimationFrame(you.anim);
     const from = you.shown || ll, t0 = performance.now(), far = from.distanceTo(ll) > 300;   // a big jump (first good fix): no glide
     you.ring.setRadius(acc);
-    if (far || document.hidden) { you.shown = ll; you.dot.setLatLng(ll); you.ring.setLatLng(ll); return; }
+    if (far || document.hidden) { you.shown = ll; you.dot.setLatLng(ll); you.ring.setLatLng(ll); placeYou3d(); return; }
     const step = (now) => {
       // Mid-zoom the map is a stretched picture: the dot waits for it to settle (moving it then put it off your spot).
       if (map._animatingZoom) { you.anim = requestAnimationFrame(step); return; }
       const k = Math.min(1, (now - t0) / GLIDE_MS);
       const p = L.latLng(from.lat + (ll.lat - from.lat) * k, from.lng + (ll.lng - from.lng) * k);
-      you.shown = p; you.dot.setLatLng(p); you.ring.setLatLng(p);
+      you.shown = p; you.dot.setLatLng(p); you.ring.setLatLng(p); placeYou3d();
       if (k < 1) you.anim = requestAnimationFrame(step);
     };
     you.anim = requestAnimationFrame(step);
@@ -5969,7 +5988,7 @@ out body;`;
       // shrank and slid off your spot while zooming in and out (alex 2026-11-22: "My localization is moving when I zoom").
       you.dot = L.marker(ll, { icon: L.divIcon({ className: "tf-you", html: "<i></i>", iconSize: [22, 22], iconAnchor: [11, 11] }), keyboard: false, zIndexOffset: 900, tfYou: true })
         .bindTooltip("You are here", { direction: "top", offset: [0, -10] }).addTo(youLayer);
-      you.shown = ll;
+      you.shown = ll; placeYou3d();
     } else moveDot(ll, acc);
     if (you.onFirst) { const f = you.onFirst; you.onFirst = null; f(ll); }
     else if (!first) keepOnYou(ll, !document.hidden);
@@ -6004,7 +6023,7 @@ out body;`;
     if (you.watch != null) navigator.geolocation.clearWatch(you.watch);
     cancelAnimationFrame(you.anim);
     Object.assign(you, { watch: null, ll: null, dot: null, ring: null, onFirst: null, follow: false, lost: false, shown: null, t: 0 });
-    youLayer.clearLayers(); zoomOnYou(false);
+    youLayer.clearLayers(); zoomOnYou(false); placeYou3d();
     syncLocate();
   }
   // Back from another app or the lock screen: the phone may have paused the GPS, so jump straight to the newest fix.
