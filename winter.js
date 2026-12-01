@@ -2202,10 +2202,10 @@ body:not(.sport-ski) details.legend.sk-key { display: none !important; }
   // day Avalanche Canada expected up to 20 cm), each sentence its own piece for the French.
   function signsHtml(a, ele) {
     if (!a) return "";
-    const r = Math.round, fz = fmtM(a.fzNow), fzMax = fmtM(a.fzMax);
+    const r = Math.round, fzOk = Number.isFinite(a.fzNow) && Number.isFinite(a.fzMax), fz = fzOk ? fmtM(a.fzNow) : "", fzMax = fzOk ? fmtM(a.fzMax) : "";
     return `${a.signs.length ? `<ul class="sk-signs">${a.signs.map(([c, t]) => `<li class="${c}">${esc(t)}</li>`).join("")}</ul>` : ""}
-      <p class="sk-note"><span>Weather models at ${fmtM(ele)}: ${r(a.snow24)} cm of new snow in the last day, ${r(a.snow72)} cm in 3 days, about ${r(a.next24)} cm in the next day, wind up to ${r(a.maxW)} km/h.</span>
-      <span>${fz === fzMax ? `Freezing level about ${fz} now and in the next day.` : `Freezing level now about ${fz}, up to ${fzMax} in the next day.`}</span>
+      <p class="sk-note"><span>Weather models at ${fmtM(ele)}: ${r(a.snow24)} cm of new snow in the last day, ${r(a.snow72)} cm in 3 days, about ${r(a.next24)} cm in the next day, wind up to ${r(a.maxW)} km/h in the last day and the next 12 hours.</span>
+      ${!fzOk ? "" : `<span>${fz === fzMax ? `Freezing level about ${fz} now and in the next day.` : `Freezing level now about ${fz}, up to ${fzMax} in the next day.`}</span>`}
       <span>Estimates: the models can miss what's happening on the slope, so check the avalanche forecast too.</span></p>`;
   }
   function wxHtml(w, ele) {

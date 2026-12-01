@@ -177,10 +177,10 @@
   //    under steep slopes above.
   //  - Challenging: any real stretch (0.1 km) on 30°+, under steep slopes above, or in a terrain trap.
   //  - Simple: none of that.
-  // Simple and Normal caution are grey, never green (alex 2026-12-01, Skiing review): green is Avalanche Canada's colour
+  // Simple and Normal caution are slate grey (not the app's lighter "no data" grey), never green (alex 2026-12-01, Skiing review): green is Avalanche Canada's colour
   // for Low, and a green box read as an all-clear. Extra caution and Not recommended keep the Avaluator's yellow and red.
   const CLASSES = [null,
-    { key: "simple", label: "Simple", color: "#868e96", what: "Mostly gentle ground or open slopes, with little avalanche terrain." },
+    { key: "simple", label: "Simple", color: "#64748b", what: "Mostly gentle ground or open slopes, with little avalanche terrain." },
     { key: "challenging", label: "Challenging", color: "#1971c2", what: "Some avalanche paths or steep slopes along the way." },
     { key: "complex", label: "Complex", color: "#1a1a1a", what: "Long stretches on or near steep slopes, with few ways around them." }];
   function terrainClass(i) {
@@ -201,7 +201,7 @@
   // Avaluator trip planner chart: rows = danger rating 1 Low to 5 Extreme, columns = Simple, Challenging, Complex.
   const CHART = [null, [0, 0, 1], [0, 0, 1], [0, 1, 2], [1, 2, 2], [2, 2, 2]];
   const LIGHTS = [
-    { key: "go", label: "Normal caution", color: "#868e96", what: "On Avalanche Canada's Avaluator chart, fewer accidents happen in this mix of danger and terrain. It doesn't mean the slope is safe." },
+    { key: "go", label: "Normal caution", color: "#64748b", what: "On Avalanche Canada's Avaluator chart, fewer accidents happen in this mix of danger and terrain. It doesn't mean the slope is safe." },
     { key: "care", label: "Extra caution", color: "#f2b705", what: "On Avalanche Canada's Avaluator chart, most accidents happen in this mix of danger and terrain, and it calls for avalanche training." },
     { key: "no", label: "Not recommended", color: "#e03131", what: "On Avalanche Canada's Avaluator chart, this terrain at this danger rating is not recommended." }];
   const light = (danger, cls) => (danger >= 1 && danger <= 5 && cls >= 1 && cls <= 3 ? CHART[danger][cls - 1] : -1);

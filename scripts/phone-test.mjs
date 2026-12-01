@@ -336,8 +336,10 @@ async function sportRun(sport, dev) {
   // Skiing feature review 2026-12-01); the layout check reads its hint here.
   if (!desk && sport === "ski") {
     await step(p, sport, "Plan a tour: the plan bar", async () => {
+      // Escape first: a route left selected would start a plan from it (no typed-plan box to read).
+      await page.keyboard.press("Escape").catch(() => {});
       await page.evaluate(() => document.getElementById("skPlanBtn").click());
-      await page.locator(".pb-ask input").first().waitFor({ state: "visible", timeout: 8000 });
+      await page.locator(".sk-planbar").first().waitFor({ state: "visible", timeout: 8000 });
     }, 800);
     await page.evaluate(() => { const b = document.getElementById("skPlanBtn"); if (b && b.getAttribute("aria-pressed") === "true") b.click(); }).catch(() => {});
     await wait(500);
