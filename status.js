@@ -54,7 +54,7 @@ button.btn.today-btn { width: 100%; margin: 4px 0 8px; }`;
 
   const dlg = document.createElement("dialog");
   dlg.className = "today";
-  dlg.innerHTML = `<h2>Where to ride today <button type="button" data-x aria-label="Close">✕</button></h2><p class="td-from" id="tdFrom"></p>
+  dlg.innerHTML = `<h2>Where to ride today <button type="button" data-x aria-label="Close">✕</button></h2><p class="td-from" id="tdFrom"></p><div data-tut-ids="ridden-today"></div>
     <h3>Go ride: new to you, likely in prime loam</h3><ol class="td-go" id="tdGo"><li class="td-wait">Checking the loam…</li></ol>
     <h3>Riding areas near you</h3><ul id="tdAreas"><li class="td-wait">Loading…</li></ul>`;
   document.body.append(dlg);

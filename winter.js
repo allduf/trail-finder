@@ -143,8 +143,9 @@ window.tfDragSort = (root, o) => {
   const GROUPS = [
     { g: "Backcountry", keys: ["tour", "park", "other", "hut"], routes: true },
     // Picture tiles, 3 to a row, like FATMAP's terrain layers: what each one looks like on the mountains.
-    { g: "Avalanche and terrain", slot: "avy", keys: ["slope", "aspect", "flats", "elev"], tiles: true },
-    { g: "Snow and weather", keys: ["snow", "fresh", "snowfc1", "snowfc2", "snowfc"], slot: "wx", slotAfter: true },
+    // tut: the short videos for the group, a ▶ by its heading (tutorials.js fills it once one of them is in the app).
+    { g: "Avalanche and terrain", slot: "avy", keys: ["slope", "aspect", "flats", "elev"], tiles: true, tut: "terrain-layers,terrain-slopes,terrain-bands" },
+    { g: "Snow and weather", keys: ["snow", "fresh", "snowfc1", "snowfc2", "snowfc"], slot: "wx", slotAfter: true, tut: "snow-rain" },
     { g: "Nordic and snowmobile", keys: ["nordic", "snowshoe", "snowmobile", "club"], routes: true },
     { g: "Resorts", keys: ["resort", "offpiste"], routes: true, slot: "resort", slotAfter: true },
     { g: "Places and tracks", slot: "places", keys: ["heat", "mine"] },
@@ -471,7 +472,7 @@ body.sk-route-focus :is(.wc-gl, .hc-pin, .sk-pin.park) { transform: scale(.75); 
 body:not(.sport-ski) .lm-ski { display: none !important; }
 /* Skiing layers in the Layers menu: grouped rows with a colour icon and a switch, the same as Hunting's */
 .layers-menu .lm-ski { display: flex; flex-direction: column; }
-.lm-ski .sk-group { margin: 0; font-size: .66rem; font-weight: 800; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); padding-top: 8px; }
+.lm-ski .sk-group { display: flex; align-items: center; gap: 6px; margin: 0; font-size: .66rem; font-weight: 800; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); padding-top: 8px; }
 .lm-ski .sk-note { color: var(--muted); font-size: .74rem; margin: 4px 0 2px; }
 .lm-ski .sk-layer, .map-tools .layers-menu .lm-ski .sk-slot button { display: grid; grid-template-columns: 22px 1fr auto; gap: 10px; align-items: center; padding: 6px 0; cursor: pointer;
   font: inherit; color: var(--fg); background: none; border: 0; border-radius: 0; min-height: 0; width: 100%; text-align: left; box-shadow: none; }
@@ -1332,8 +1333,9 @@ body:not(.sport-ski) details.legend.sk-key { display: none !important; }
   lm.innerHTML = `<div class="lm-head">Skiing layers</div>` + GROUPS.map((x, i) => {
     const slot = x.slot ? `<div class="sk-slot" id="lmSkiSlot-${x.slot}"></div>` : "";
     const rows = `<div class="sk-rows${x.routes ? " sk-routes" : ""}${x.tiles ? " sk-tiles" : ""}" data-g="${i}"></div>`;
-    if (x.tiles) return `<h4 class="sk-group">${esc(x.g)}</h4><div class="sk-tilegrid">${slot}${rows}</div><div class="sk-palrow" id="skPalRow" hidden></div>`;
-    return `<h4 class="sk-group">${esc(x.g)}</h4>${x.slotAfter ? "" : slot}${rows}${x.slotAfter ? slot : ""}`;
+    const h = `<h4 class="sk-group"><span>${esc(x.g)}</span>${x.tut ? `<span data-tut-ids="${x.tut}" data-tut-small></span>` : ""}</h4>`;
+    if (x.tiles) return `${h}<div class="sk-tilegrid">${slot}${rows}</div><div class="sk-palrow" id="skPalRow" hidden></div>`;
+    return `${h}${x.slotAfter ? "" : slot}${rows}${x.slotAfter ? slot : ""}`;
   }).join("") + `<p class="sk-note">What the lines and dots mean: tap Key on the map.</p>`;
   const lmStyle = document.querySelector("#layersMenu .lm-style");
   if (lmStyle) lmStyle.after(lm); else if (avyBtn) avyBtn.before(lm);
@@ -1925,7 +1927,7 @@ body:not(.sport-ski) details.legend.sk-key { display: none !important; }
     // Every day of the bulletin is in its table (the day shown on the map may not be one of them).
     const f = area && area.forecast, d = f && f.days && f.days.length;
     const rated = f && f.days?.some((x) => x.alp || x.tln || x.btl);
-    let html = `<h4>Avalanche${f ? `: ${esc(f.title || area.name)}` : ""}</h4>`;
+    let html = `<h4 class="tut-h"><span>Avalanche${f ? `: ${esc(f.title || area.name)}` : ""}</span>${window.tfTutorials && window.tfTutorials.has ? window.tfTutorials.button(["avalanche-map", "avalanche-why"], "Watch how it works", { small: true }) : ""}</h4>`;
     if (example) html += `<div class="av-warn">EXAMPLE, not a real forecast.</div>`;
     else html += staleWarn(f, site);
     if (!f || (!d && !isEarly(f))) html += `<p>No avalanche forecast here right now. ${site.season} ${link}</p>`;

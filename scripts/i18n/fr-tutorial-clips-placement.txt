@@ -1,0 +1,2 @@
+# Tutorial clips next to their feature (tutorials.js, 2026-12-01)
+Tutorial videos now show next to the feature they explain: tap the play button by a trail's Loam, the avalanche forecast or a Layers group. ||| Les vidéos tutoriels s’affichent maintenant à côté de la fonction qu’elles expliquent : touchez le bouton de lecture près du loam d’un sentier, de la prévision d’avalanche ou d’un groupe de couches.
