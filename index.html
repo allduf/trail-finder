@@ -5250,7 +5250,7 @@ out body;`;
         <p class="muted">A guess from the map tags and terrain heights, not a bike rating. Expect rock, hike-a-bike and late snow, and check the area's rules: bikes may still be closed there.</p></div>` : ""}
       ${tf.park ? `<p class="park-note">In <a href="${parkUrl(tf.park)}" target="_blank" rel="noopener">${esc(tf.park)}</a>${PARK_RULES[tf.park] ? `: ${esc(PARK_RULES[tf.park])}` : ""}.</p>` : ""}
       ${real && window.tfClosures ? `<div id="closures"></div>` : ""}
-      <h3>Weather and Loam moisture index</h3><div id="wx" class="muted">Loading weather…</div>
+      <h3 class="tut-h"><span>Weather and Loam moisture index</span>${window.tfTutorials && window.tfTutorials.has ? window.tfTutorials.button("loam-index", "Watch how it works", { small: true }) : ""}</h3><div id="wx" class="muted">Loading weather…</div>
       ${real && window.tfReports ? `<h3>Trail conditions from riders</h3><div id="reports" class="muted">Loading reports…</div>` : ""}
       ${real && window.tfGrades ? `<h3>How hard riders say it is</h3><div class="rg-box" id="riderGrade"></div>` : ""}
       ${real && window.tfTrailPhotos ? `<h3>Rider photos</h3><div id="trailPhotos" class="muted">Loading photos…</div>` : ""}
@@ -6304,6 +6304,7 @@ out body;`;
     if (page === "find") return `<div class="hub-slot" data-slot="find"></div>${window.tfAsk ? window.tfAsk.html("mtb") : ""}
       <button type="button" class="hub-now" id="mtbNow" data-no-line${mtbNowHtml ? "" : " hidden"}>${mtbNowHtml}</button>
       <div class="hub-tiles">${tile("search", "✨", "New trails", "how new you pick")}${tile("near", "◎", "Near me", `within ${$("nearKm").value} km`)}${tile("prime", '<span class="dot"></span>', "Prime loam", "damp dirt now")}${tile("photo", "📷", "Which trail?", "from a photo")}</div>
+      ${window.tfTutorials && window.tfTutorials.has ? window.tfTutorials.button("new-trails") : ""}
       <div class="hub-sec">What are you looking for?</div>
       ${card("today", "☀", "Where to ride today", "The best areas for today's weather and dirt")}
       ${card("screen", "▭", "Every trail on screen", "Zoomed far out, you get a square to frame them")}

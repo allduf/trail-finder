@@ -247,7 +247,7 @@
     btn.setAttribute("aria-pressed", on);
     if (on) {
       const A = window.tfAccount; $("[data-needacct]").hidden = !A || !A.require || !!(A.signedIn ? A.signedIn() : A.user || A.savedSession);
-      $("[data-tut-slot]").innerHTML = window.tfTutorials && window.tfTutorials.button ? window.tfTutorials.button("offline-maps") : "";
+      $("[data-tut-slot]").innerHTML = window.tfTutorials && window.tfTutorials.button ? window.tfTutorials.button(["offline-maps", "offline-use"]) : "";
       drawnLayer.addTo(map); $("[data-name]").value = suggestName(); sportText(); renderList(); estimate(); homeText();
       if (!busy) $("[data-state]").hidden = true;
       setTimeout(autoFinish, 1500);

@@ -6,7 +6,17 @@
 //  - sw.js leaves videos/ alone (no saved copy): iPhones ask for a video in pieces (Range), which a saved copy can't answer.
 //  - To add a video: put the .mp4 (and a .jpg of one frame for its picture) in videos/, add one line to LIST below, and
 //    its title and sub in French to scripts/i18n/fr-N.txt. A feature's own "Watch how" button: tfTutorials.button(id).
-//  - window.tfTutorials = { list, open(id), button(id, label) }: open() shows the list, open(id) plays that video.
+//  - window.tfTutorials = { list, open(id), button(id, label, { small }), has(id), fill() }: open() shows the list,
+//    open(id) plays that video, open([ids]) lists just those.
+//  - Short clips next to each feature (alex 2026-12-01: one 30 to 50 s overview per sport, then 20 to 30 s clips, each
+//    shown next to the feature it explains). A feature's ▶ lists its clips by id, and stays hidden until one is in
+//    LIST, so adding a clip is only its LIST line. Where each one is (ids):
+//      MTB Find page: new-trails · Where to ride today: ridden-today · trail card's Weather and Loam: loam-index
+//      Skiing avalanche section: avalanche-map, avalanche-why · Layers "Avalanche and terrain": terrain-layers,
+//      terrain-slopes, terrain-bands · Layers "Snow and weather": snow-rain · Cabin trips: cabin-trip, cabin-crew,
+//      cabin-pack · Offline maps: offline-maps, offline-use · Hunting Conditions: hunt-scent · This spot: hunt-spot ·
+//      glassing row: hunt-glassing · Moto Plan a route:
+//      moto-plan-route · ADV routes: moto-adv-routes
 (() => {
   "use strict";
   if (window.tfTutorials) return;
@@ -64,7 +74,12 @@ dialog.tut .tut-note { color: var(--muted); font-size: .82rem; line-height: 1.35
 dialog.tut video { display: block; width: 100%; max-height: calc(100dvh - 150px); aspect-ratio: 9 / 16; object-fit: contain; background: #000; border-radius: 12px; margin: 0 auto; }
 dialog.tut .tut-sub { color: var(--muted); font-size: .88rem; line-height: 1.3; margin: 8px 0 0; }
 .tut-watch { display: inline-flex; align-items: center; gap: 6px; font: inherit; font-weight: 700; font-size: .92rem; color: var(--accent); background: none; border: 0; padding: 8px 0; cursor: pointer; }
-.tut-watch small { color: var(--muted); font-weight: 400; }`;
+.tut-watch small { color: var(--muted); font-weight: 400; }
+.tut-watch.tut-small { font-size: .8rem; gap: 3px; padding: 4px 8px; margin: -4px 0 -4px auto; min-height: 32px; border-radius: 999px; text-transform: none; letter-spacing: 0; }
+.tut-watch.tut-small small { font-size: .76rem; }
+.tut-h { display: flex; align-items: center; gap: 6px; }
+[data-tut-ids]:empty { display: none; }
+dialog.tut .tut-all { display: block; font: inherit; font-weight: 700; color: var(--accent); background: none; border: 0; padding: 12px 0 4px; cursor: pointer; }`;
   document.head.append(css);
 
   let dlg = null;
@@ -80,7 +95,8 @@ dialog.tut .tut-sub { color: var(--muted); font-size: .88rem; line-height: 1.3; 
     dlg.addEventListener("click", (e) => {
       if (e.target === dlg) { dlg.close(); return; }   // a tap outside the card
       if (e.target.closest(".tut-x")) { dlg.close(); return; }
-      if (e.target.closest(".tut-back")) { stop(); showList(); return; }
+      if (e.target.closest(".tut-back")) { stop(); showList(only); return; }
+      if (e.target.closest("[data-tut-all]")) { showList(); return; }
       const r = e.target.closest("[data-tut]");
       if (r) play(r.dataset.tut);
     });
@@ -88,17 +104,21 @@ dialog.tut .tut-sub { color: var(--muted); font-size: .88rem; line-height: 1.3; 
     document.body.append(dlg);
     return dlg;
   }
-  const head = (title, back) => `<div class="tut-top">${back ? `<button type="button" class="tut-back" aria-label="All tutorials"><span aria-hidden="true">‹</span><span>Tutorials</span></button>` : ""}<h2 id="tutTitle">${esc(title)}</h2><button type="button" class="tut-x" aria-label="Close">✕</button></div>`;
+  const head = (title, back) => `<div class="tut-top">${back ? `<button type="button" class="tut-back" aria-label="${only ? "Back" : "All tutorials"}"><span aria-hidden="true">‹</span><span>${only ? "Back" : "Tutorials"}</span></button>` : ""}<h2 id="tutTitle">${esc(title)}</h2><button type="button" class="tut-x" aria-label="Close">✕</button></div>`;
   // Every sport is listed, each under its own heading (alex 2026-11-30), so every sport has the list once there's a video.
   const hasFor = () => LIST.length > 0;
   const sorted = (sp) => LIST.filter((t) => t.sport === sp).sort((a, b) => (b.overview ? 1 : 0) - (a.overview ? 1 : 0));
-  function showList() {
+  // ids: a feature's own clips (a "Watch how" button with several, alex 2026-12-01: short clips next to each feature);
+  // without ids, every video. A video opened from either list goes back to that same list.
+  let only = null;
+  function showList(ids) {
+    only = ids && ids.length ? ids : null;
     // the whole app first, then each sport by popularity (ORDER); in a sport, its overview first, then features by use
-    const groups = ORDER.map((s) => [s, sorted(s)]).filter(([, l]) => l.length);
-    dlg.innerHTML = head("Tutorials") + groups.map(([s, l]) => `<h3>${line(SPORTS[s][1], 14)}${esc(SPORTS[s][0])}</h3><ul>${l.map((t) => `<li><button type="button" class="tut-row" data-tut="${esc(t.id)}">
+    const groups = ORDER.map((s) => [s, sorted(s).filter((t) => !only || only.includes(t.id))]).filter(([, l]) => l.length);
+    dlg.innerHTML = head(only ? "How it works" : "Tutorials", false) + groups.map(([s, l]) => `${only ? "" : `<h3>${line(SPORTS[s][1], 14)}${esc(SPORTS[s][0])}</h3>`}<ul>${l.map((t) => `<li><button type="button" class="tut-row" data-tut="${esc(t.id)}">
       <span class="tut-pic">${t.poster ? `<img src="${esc(t.poster)}" alt="" loading="lazy" decoding="async">` : ""}<span class="tut-play">${line("▶", 26)}</span></span>
       <span class="tut-tx"><b>${esc(t.title)}</b><small>${esc(t.sub)}</small><span class="tut-len">${len(t.secs)}</span></span></button></li>`).join("")}</ul>`).join("")
-      + `<p class="tut-note">Short videos showing how the app works, with example trips. The app may look a little different from the video.</p>`;
+      + (only ? `<button type="button" class="tut-all" data-tut-all>All tutorials</button>` : `<p class="tut-note">Short videos showing how the app works, with example trips. The app may look a little different from the video.</p>`);
     dlg.scrollTop = 0;
   }
   function play(id) {
@@ -106,22 +126,33 @@ dialog.tut .tut-sub { color: var(--muted); font-size: .88rem; line-height: 1.3; 
     if (!t) { showList(); return; }
     // preload="auto" only now that it was tapped; playsinline keeps it in the card on iPhones (the ⤢ in its controls
     // still goes full screen).
-    dlg.innerHTML = head(t.title, LIST.some((x) => x.id !== t.id)) + `<video controls playsinline preload="auto" ${t.poster ? `poster="${esc(t.poster)}" ` : ""}src="${esc(t.src)}"></video><p class="tut-sub">${esc(t.sub)}</p>`;
+    dlg.innerHTML = head(t.title, (only || LIST.map((x) => x.id)).some((x) => x !== t.id && have(x))) + `<video controls playsinline preload="auto" ${t.poster ? `poster="${esc(t.poster)}" ` : ""}src="${esc(t.src)}"></video><p class="tut-sub">${esc(t.sub)}</p>`;
     dlg.scrollTop = 0;
     const v = dlg.querySelector("video");
     const p = v.play();   // a tap started this, so phones let it play with sound
     if (p && p.catch) p.catch(() => {});
     v.addEventListener("error", () => { if (window.tfToast) window.tfToast("Couldn't load the video. Try again with signal."); }, { once: true });
   }
+  const have = (id) => LIST.some((x) => x.id === id);
+  // open(): every video. open(id): plays it. open([ids]) or open("a,b"): a feature's clips that exist (one plays).
   function open(id) {
     ensure();
-    if (id) play(id); else showList();
+    const many = Array.isArray(id) || String(id || "").includes(",");
+    const ids = (Array.isArray(id) ? id : String(id || "").split(",")).filter(have);
+    if (ids.length === 1) { only = many ? ids : null; play(ids[0]); }
+    else if (ids.length) showList(ids);
+    else showList();
     if (!dlg.open) dlg.showModal();
   }
-  // A feature's own "Watch how" button (empty when that feature has no video yet). Clicks are caught below.
-  function button(id, label = "Watch how it works") {
-    const t = LIST.find((x) => x.id === id);
-    return t ? `<button type="button" class="tut-watch" data-tut-open="${esc(id)}">${line("▶", 18)}<span>${esc(label)}</span><small>${len(t.secs)}</small></button>` : "";
+  // A feature's own "Watch how" button, next to the feature (empty until one of its videos is in LIST). id: one clip, or
+  // a list of the feature's clips: one shows its length, several open a short list of just those. o.small: an icon
+  // and the length only, for a heading (Layers groups, card headings). Clicks are caught below.
+  function button(id, label = "Watch how it works", o = {}) {
+    const ids = (Array.isArray(id) ? id : [id]).filter(have);
+    if (!ids.length) return "";
+    const n = ids.length > 1 ? `${ids.length} videos` : len(LIST.find((t) => t.id === ids[0]).secs);
+    if (o.small) return `<button type="button" class="tut-watch tut-small" data-tut-open="${esc(ids.join(","))}" aria-label="${esc(label)}" title="${esc(label)}">${line("▶", 14)}<small>${esc(n)}</small></button>`;
+    return `<button type="button" class="tut-watch" data-tut-open="${esc(ids.join(","))}">${line("▶", 18)}<span>${esc(label)}</span><small>${esc(n)}</small></button>`;
   }
   document.addEventListener("click", (e) => {
     const b = e.target.closest("[data-tut-open]");
@@ -139,5 +170,8 @@ dialog.tut .tut-sub { color: var(--muted); font-size: .88rem; line-height: 1.3; 
     const sync = () => { ab.hidden = !hasFor(); };
     sync(); window.addEventListener("tf:sport", () => setTimeout(sync));
   }
-  window.tfTutorials = { list: LIST, open, button, hasFor };
+  // Slots in a page built before this file loads (Skiing's Layers groups): <span data-tut-ids="a,b" data-tut-small>.
+  const fill = (root = document) => root.querySelectorAll("[data-tut-ids]").forEach((el) => { el.innerHTML = button(el.dataset.tutIds.split(","), undefined, { small: el.hasAttribute("data-tut-small") }); });
+  fill();
+  window.tfTutorials = { list: LIST, open, button, hasFor, has: have, fill };
 })();
