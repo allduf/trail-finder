@@ -144,6 +144,13 @@ These are alex's standing rules. Follow them in every session, every sport, ever
    script cannot break the page.
 5. Run `node scripts/wording-check.mjs` before pushing.
 
+## Every bug alex finds gets a test (alex 2026-12-01)
+- A bug that reached alex (or a tester) means a test was missing. The pull request that fixes it also adds a test that
+  would have caught it: a step or check in the test that fits (`phone-test.mjs`, `sport-switch-test.mjs`,
+  `conditions-test.mjs`, `soak-test.mjs`, a workflow), with a comment saying what alex saw and when.
+- Check that the new test fails without the fix and passes with it, and say so in the pull request text.
+- If no automatic test can catch it (a real phone only, a taste call), say why in the pull request text instead.
+
 ## Pull requests and merging
 - The required check on main is "phone" (`.github/workflows/phone-test.yml`: wording check, then every sport
   at iPhone size).
