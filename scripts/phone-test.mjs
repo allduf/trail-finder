@@ -1220,11 +1220,15 @@ async function appBuild(kind, desk = false) {
             delete window.tfGround.tftest; delete window.tfGround.tftestphoto;
             window.dispatchEvent(new Event("tf:ground"));   // the test layers off native 3D's list again
             return { most: st.most, answered: a.length, missing: missing.slice(0, 12).join(", "), stray: a.filter((y) => { const r = +y.data.split("|")[1]; return r <= 900050; }).length,
-              stoppedPainted: [...st.painted].filter((x) => x <= 50).length, photo: photo ? photo.data.slice(9, 13) : null };
+              stoppedPainted: [...st.painted].filter((x) => x <= 50).length, photo: photo ? photo.data.slice(9, 13) : null,
+              // Whether this browser can write a JPEG at all (iPhone Safari can; a test browser on Linux may not).
+              jpeg: (() => { const c = document.createElement("canvas"); c.width = c.height = 8; c.getContext("2d").fillRect(0, 0, 8, 8); return c.toDataURL("image/jpeg").startsWith("data:image/jpeg"); })() };
           });
           if (r.most > 4) throw new Error(`${r.most} ground pictures painted at the same time (at most 4 expected)`);
           if (r.stoppedPainted > 4) throw new Error(`${r.stoppedPainted} pictures the map no longer needed were painted anyway`);
-          if (r.photo !== "/9j/") throw new Error(`a photo went as ${r.photo === "iVBO" ? "PNG" : r.photo || "nothing"}, not JPEG`);
+          if (!r.photo) throw new Error("the photo got no answer");
+          if (r.jpeg && r.photo !== "/9j/") throw new Error(`a photo went as ${r.photo === "iVBO" ? "PNG" : r.photo}, not JPEG`);
+          if (!r.jpeg) console.log("    (this browser can't write JPEG: the photo went as PNG, as it would there)");
           if (r.missing) throw new Error(`pictures still needed got no answer in 30 s: tiles ${r.missing} (${r.answered} answers, ${r.stray} for stopped ones)`);
         } finally {
           if (await ev(() => document.documentElement.classList.contains("tf-under"))) { await tap3d(); await until(() => !document.documentElement.classList.contains("tf-under"), null, 4000).catch(() => {}); }
