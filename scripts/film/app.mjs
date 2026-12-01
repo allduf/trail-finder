@@ -488,29 +488,86 @@ async function walkHike() {
   mark("END");
 }
 
-// ---------- WALK=hunt: north of Squamish, Satellite ----------
+// ---------- WALK=hunt: the upper Squamish valley, Satellite (v2, alex 2026-12-01) ----------
+// Away from any no-hunting area (nearest: a motor vehicle closure line ~4 km off). The opening fly-over comes down to you
+// while you walk, the scent cone following the blue dot; then each map view (Rules, Scouting, On the hunt) is tapped and
+// shown on the map with its key.
 async function walkHunt() {
+  const W0 = (process.env.WALK0 || "49.9815,-123.3448").split(",").map(Number);
+  const NF = Number(process.env.NFLY || 60), NW = Number(process.env.NWALK || 30), STEP = Number(process.env.STEP || 9);
+  const k = Math.cos(W0[0] * Math.PI / 180);
+  const mv = (p, m, deg) => [p[0] + (m * Math.cos(deg * Math.PI / 180)) / 111320, p[1] + (m * Math.sin(deg * Math.PI / 180)) / (111320 * k)];
+  // East for the fly-over, then north (both inside one 0.01 degree weather cell: the wind stays the same).
+  const path = []; let q = W0;
+  for (let i = 0; i < NF; i++) { path.push(q); q = mv(q, STEP, 90); }
+  for (let i = 0; i <= NW; i++) { path.push(q); q = mv(q, STEP, 0); }
+  const loc = (p) => tryp(`xcrun simctl location booted set ${p[0].toFixed(6)},${p[1].toFixed(6)}`);
+  if (!web) loc(path[0]);
   await start("hunt");
-  const C0 = { ...P("49.860,-123.230"), zoom: 11.8, bearing: 0 }, CD = { ...P("49.928,-123.296"), zoom: 13.4, bearing: 30 };
-  await nativeOpen(C0);
-  await hook(C0, CD);
+  await jsq(`(() => { localStorage.removeItem("huntLayers2"); return 1; })()`);
+  const far0 = { lat: W0[0] - 0.035, lon: W0[1] - 0.004, zoom: 11.6, bearing: 0 };
+  await nativeOpen(far0);
+  await cam3(far0); await sleep(12000);
+  // The wind (for framing: the tipped one map keeps north up, so the cone's way decides where the camera sits).
+  for (let i = 0; i < 30 && !/From the/.test(await text("#hnWx")); i++) { await click("#hnCentre"); await sleep(3000); }
+  const wx = await text("#hnWx"); log("conditions: " + wx.slice(0, 200));
+  const DIR = { N: 0, NE: 45, E: 90, SE: 135, S: 180, SW: 225, W: 270, NW: 315 };
+  const wm = wx.match(/From the (N|NE|E|SE|S|SW|W|NW)\b/);
+  const wTo = wm ? (DIR[wm[1]] + 180) % 360 : 225;
+  const ZN = Number(process.env.ZN || 14.7), SD = Number(process.env.SOUTH_D || 330);
+  const near = (p) => { const tip = mv(p, 600, wTo), c = mv([(p[0] + tip[0]) / 2, (p[1] + tip[1]) / 2], SD, 180); return { lat: c[0], lon: c[1], zoom: ZN, bearing: 0 }; };
+  const farOf = (p) => { const c = mv(p, 3800, 180); return { lat: c[0], lon: c[1], zoom: 11.6, bearing: 0 }; };
+  log(`wind to ${wTo}`);
+  const spotNow = () => jsq(`window.tfHunt && window.tfHunt.trip && window.tfHunt.trip.spot ? JSON.stringify(window.tfHunt.trip.spot()) : JSON.stringify(window.tfYouNow ? window.tfYouNow() : null)`, "");
+  // 1. The fly-over: the map alone, down to you as you walk, the scent cone coming along.
+  await clean(true); await cam3(farOf(path[0])); await sleep(6000);
+  mark("hook");
+  for (let i = 0; i < NF; i++) {
+    loc(path[i]); await cam3(lerp(farOf(path[i]), near(path[i]), ease(i / (NF - 1)))); await sleep(SET + 300); await snap();
+    if (i % 15 === 0) log(`fly ${i}: you ${path[i].map((x) => x.toFixed(5))}, spot ${await spotNow()}`);
+  }
+  // 2. The map with its buttons: still walking north, the cone still on you.
+  await clean(false); await sleep(1500); await snap(); mark("map");
+  for (let i = NF; i < path.length; i++) {
+    loc(path[i]); await cam3(near(path[i])); await sleep(SET + 300); await snap();
+    if (i === NF + 8) await rings("map", [["sport", "#sportMapBtn", null], ["tabs", "#tabbar", null]]);
+  }
+  mark("walked"); await hold(3, 900);
+  const ME1 = path[path.length - 1], CN = near(ME1);
+  log("you at " + ME1.map((x) => x.toFixed(5)) + ", spot " + (await spotNow()));
+  // 3. Hunt: Today, your spot, truck.
   await ptap("#tabbar [data-nav=hunt]", 3000, "hunttab"); await hold(3, 900);
   await rings("hunt", [["now", "#hnNow", null], ["pins", "#hnPins", null], ["spot", "#huntPane button", "My spot"], ["truck", "#huntPane button", "Truck"]]);
   await hold(8, 900); mark("hunt");
   await dump("hunt", "#huntPane");
-  await scrollTo("#hnLayers", 18, 10); await hold(1);
-  await rings("views", [["box", "#hnLayers", null], ["rules", "#hnLayers .hn-view", "Rules"], ["scout", "#hnLayers .hn-view", "Scouting"], ["hunt", "#hnLayers .hn-view", "On the hunt"]]);
-  await hold(8, 900); mark("views");
+  // 4. The three map views, each tapped and shown on the map with its key.
+  const keyOpen = async (on) => { await jsq(`(() => { const b = document.querySelector(".hn-mapkey .hn-keybtn"), x = document.querySelector(".hn-mapkey .hn-keybox"); if (b && x && x.hidden === ${on}) b.click(); return 1; })()`); await sleep(1500); };
+  const view = async (id, c, from, keys, n = 7) => {
+    await ptap("#tabbar [data-nav=hunt]", 2500, "hunttab_" + id); await scrollTo("#hnLayers", 12, 20); await hold(1, 700);
+    mark("v_" + id);
+    await rings("vb_" + id, [["btn", `#huntPane [data-view=${id}]`, null]]);
+    await ptap(`#huntPane [data-view=${id}]`, 1800, "view_" + id); await hold(1, 700);
+    await ptap("#tabbar [data-nav=map]", 2500, "maptab_" + id);
+    await camSeq("cam_" + id, 26, (u) => lerp(from, c, ease(u)), 1000); await sleep(4000); await hold(2, 900);
+    await keyOpen(true);
+    log(`key ${id}: ` + (await text(".hn-keybox")).slice(0, 400));
+    await rings("vk_" + id, keys); await hold(n, 1000); mark("ve_" + id);
+    await keyOpen(false);
+  };
+  const CR = { ...P("49.955,-123.322"), zoom: 11.4, bearing: 0 };
+  const cs = mv(ME1, 900, 180), CS = { lat: cs[0], lon: cs[1], zoom: 13.0, bearing: 0 };
+  const CH = { ...near(ME1), zoom: 15.2 };
+  await view("rules", CR, CN, [["zones", ".hn-keybox", "Hunting zones"], ["parks", ".hn-keybox", "park"], ["reserve", ".hn-keybox", "reserve"], ["private", ".hn-keybox", "Private"]]);
+  await view("scout", CS, CR, [["burns", ".hn-keybox", "Old burns"], ["cut", ".hn-keybox", "Cut blocks"], ["reach", ".hn-keybox", "Far from roads"]]);
+  await view("hunt", CH, CS, [["cone", ".hn-keybox", "Scent cone"], ["rings", ".hn-keybox", "Range rings"]]);
+  // 5. Conditions, alarms and offline maps.
+  await ptap("#tabbar [data-nav=hunt]", 2500, "hunttab_c");
   await scrollTo("#hnCond", 18, 10); await hold(1);
-  for (let i = 0; i < 10 && /Couldn't load/.test(await text("#hnWx")); i++) { await click("#hnCentre"); await sleep(4000); }
   await hold(2, 900);
   await rings("cond", [["box", "#hnCond", null], ["wind", "#hnWindTxt, #hnWindBig", null], ["sky", "#hnSky", null]]); await hold(8, 1000); mark("cond");
   await dump("cond", "#hnCond");
   await scrollTo("#hnAlarms", 18, 40); await hold(1);
   await rings("tools", [["alarms", "#hnAlarms", null], ["off", "#hnOffBox", null]]); await hold(6, 900); mark("tools");
-  await click("#hnAll"); await sleep(3000); await hold(2, 900);
-  await rings("layers", [["zones", "#layersMenu label, #layersMenu button, #layersMenu li", "Hunting zones"], ["land", "#layersMenu label, #layersMenu button, #layersMenu li", "Private and public land"], ["forest", "#layersMenu label, #layersMenu button, #layersMenu li", "Forest types"], ["cut", "#layersMenu label, #layersMenu button, #layersMenu li", "Cut blocks"], ["scent", "#layersMenu label, #layersMenu button, #layersMenu li", "Scent cone"]]);
-  await hold(10, 900); mark("layers");
   mark("END");
 }
 

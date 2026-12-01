@@ -4,7 +4,7 @@ name: Film test (iPhone simulator)
 # results in the "film-*" artifacts.
 on:
   push:
-    branches: [claude/project-thread-862zg6]
+    branches: [claude/project-thread-uyj0kr]
     paths: ["scripts/film/**", ".github/workflows/film.yml"]
   workflow_dispatch:
 
@@ -33,9 +33,7 @@ jobs:
       max-parallel: 2
       matrix:
         include:
-          - { part: mtb, loc: "49.7330,-123.0780", env: "WALK=mtb ME=49.7330,-123.0780" }
-          - { part: hunt, loc: "49.9300,-123.2980", env: "WALK=hunt ME=49.9300,-123.2980" }
-          - { part: app2, loc: "49.7016,-123.1558", env: "WALK=app FROM=hunt ME=49.7016,-123.1558 NG=80" }
+          - { part: hunt, loc: "49.9815,-123.3448", env: "WALK=hunt ME=49.9815,-123.3448" }
     runs-on: macos-15
     timeout-minutes: 120
     steps:
