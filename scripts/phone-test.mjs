@@ -136,7 +136,7 @@ async function step(p, sport, name, fn, settle = 1500) {
     return w > v + 2 ? w - v : 0;
   }).catch(() => 0);
   // On a phone: nothing under the status bar or on the home bar, no button covered by a bar or cut off (alex 2026-12-01).
-  const layout = p.desk || p.noLayout ? [] : await p.page.evaluate(layoutProblems, LAYOUT_ARGS).catch(() => []);
+  const layout = p.desk ? [] : await p.page.evaluate(layoutProblems, LAYOUT_ARGS).catch((e) => /closed|navigat|destroyed/i.test(String(e)) ? [] : [`the check couldn't run: ${String(e.message || e).split("\n")[0].slice(0, 120)}`]);
   const shot = `${sport}-${String(results.filter((r) => r.sport === sport).length + 1).padStart(2, "0")}-${name.toLowerCase().replace(/[^a-z0-9]+/g, "-").slice(0, 80)}.png`;
   await p.page.screenshot({ path: join(OUT, shot) }).catch(() => {});
   const errs = p.errors.slice(before);
@@ -296,15 +296,17 @@ async function sportRun(sport, dev) {
 
   // Adding a point or a catch (ski-points.js): the "Tap the map where..." bar must sit clear of the iPhone's time and
   // battery and of the map buttons (alex found it under both, fixed in #1070; the layout check reads it here). After
-  // the tabs: picking lowers the sport's sheet, as it should.
+  // the tabs: picking lowers the sport's sheet, as it should. Its own bar: Hunting's measure bars and Guide me here
+  // use the same look.
+  const PICK_BAR = ".sp-banner:not(.hn-meas):not(.sp-guide)";
   if (!desk && await page.evaluate(() => !!(window.tfPoints && window.tfPoints.add))) {
     await step(p, sport, "Add a point: the tap-the-map bar", async () => {
       await page.evaluate(() => window.tfPoints.addCatch && document.body.classList.contains("sport-fish") ? window.tfPoints.addCatch() : window.tfPoints.add());
-      await page.locator(".sp-banner").last().waitFor({ state: "visible", timeout: 12_000 });
+      await page.locator(PICK_BAR).waitFor({ state: "visible", timeout: 12_000 });
     }, 800);
     // Cancel ends the picking (Escape doesn't): if the bar stays, the next steps would fail for the wrong reason.
-    await page.locator(".sp-banner [data-a=x]").last().click({ timeout: 3000, force: true }).catch(() => {});
-    if (!(await page.locator(".sp-banner").waitFor({ state: "detached", timeout: 3000 }).then(() => true, () => false)))
+    await page.locator(`${PICK_BAR} [data-a=x]`).click({ timeout: 3000, force: true }).catch(() => {});
+    if (!(await page.locator(PICK_BAR).waitFor({ state: "detached", timeout: 3000 }).then(() => true, () => false)))
       note(p, sport, "Add a point: Cancel closes the tap-the-map bar", false, "the bar stayed after Cancel");
     await wait(300);
   }
@@ -1597,7 +1599,9 @@ async function closedCards() {
     const open = async ([lat, lon]) => {
       await page.evaluate(([k, a, o]) => window[k].spot(a, o), [c.api, lat, lon]);
       await page.waitForFunction(([c]) => { const s = document.querySelector(c.card); return s && s.offsetParent !== null && s.textContent.trim().length > 40; }, [c], { timeout: 15_000 });
-      await wait(4000);   // the land and the rules fill in after the card opens
+      // The land and the rules fill in after the card opens: wait for the rule note or the trip button, then a moment.
+      await page.waitForFunction(([c]) => { const s = document.querySelector(c.card); return !!s && !!s.querySelector([c.stop, c.invite].filter(Boolean).join(", ")); }, [c], { timeout: 15_000 }).catch(() => {});
+      await wait(2000);
       return page.evaluate(read, [c]);
     };
     await step(p, "cards", `${NAMES[sport]}: a spot in ${c.inside[2]} leads with the rule, nothing invites`, async () => {
@@ -1673,7 +1677,12 @@ async function loopCheck() {
 // sign-in check); the phone adds the phone apps' checks, the computer turning the 3D map with the mouse.
 for (const dev of DEVICES) {
   for (const sport of SPORTS) await sportRun(sport, dev);
-  if (dev === "phone") { await appBuilds(); await closedCards(); await loopCheck(); }
+  if (dev === "phone") {
+    await appBuilds();
+    // A failure outside their steps (the browser closing...) is a result, not the end of the run.
+    await closedCards().catch((e) => results.push({ sport: "cards", step: "Card rules", ok: false, note: String(e.message || e).split("\n")[0].slice(0, 160), shot: "" }));
+    await loopCheck().catch((e) => results.push({ sport: "loops", step: "Loops", ok: false, note: String(e.message || e).split("\n")[0].slice(0, 160), shot: "" }));
+  }
   else await appBuild("web", true);
   if (dev === "desk") await deskTurn();   // in Skiing, whatever SPORTS has
   await ridePage(dev);

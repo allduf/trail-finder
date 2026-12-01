@@ -155,7 +155,8 @@ These are alex's standing rules. Follow them in every session, every sport, ever
 - The required check on main is "phone" (`.github/workflows/phone-test.yml`: wording check, then every sport
   at iPhone size).
 - Next to it, "computer" (same workflow, `PART=computer`) tests the website at computer size: turning Skiing's 3D map
-  with the mouse. Keep it passing too.
+  with the mouse, then speed and memory against main (`scripts/speed-check.mjs`: opening, 3D turning, Skiing 3D
+  memory; alex 2026-12-01). Keep it passing too.
 - Every pull request merges on its own once it is ready and its checks pass (alex, 2026-11-20: "i want all of them
   merge when they are ready"). Turn on auto-merge for one pull request at a time, and tell alex after it goes live.
   This never covers going public (see "Do not go public").

@@ -47,7 +47,8 @@ export function layoutProblems({ top, bottom, overlayMax }) {
   // The part of el the person can see: its box cut by every ancestor that clips (scrolling lists, sheets) and the screen.
   const seen = (el) => {
     let r = el.getBoundingClientRect(), x1 = r.left, y1 = r.top, x2 = r.right, y2 = r.bottom;
-    for (let e = el.parentElement; e && e !== document.documentElement; e = e.parentElement) {
+    // The page itself (html, body: overflow hidden on the app) is the screen, checked below: only boxes inside it clip.
+    for (let e = el.parentElement; e && e !== document.body && e !== document.documentElement; e = e.parentElement) {
       const s = getComputedStyle(e);
       if (s.overflowX !== "visible" || s.overflowY !== "visible") {
         const c = e.getBoundingClientRect();
