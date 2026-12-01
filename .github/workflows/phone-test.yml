@@ -123,15 +123,16 @@ jobs:
       # and this change one after the other (scripts/speed-check.mjs). Fails when this change is clearly slower or heavier.
       # Chromium: the browser that lets a test read memory and time the page's work. About 5 min.
       - name: Get main to compare with
-        if: always() && github.ref != 'refs/heads/main'
+        if: "!cancelled() && github.ref != 'refs/heads/main'"
         uses: actions/checkout@v4
         with:
           ref: main
           path: speed-base
       - name: Not slower or heavier than main
-        if: always() && github.ref != 'refs/heads/main'
+        if: "!cancelled() && github.ref != 'refs/heads/main'"
         run: |
-          node scripts/trim-site.mjs speed-base --strict   # main as the website gets it, like this change above
+          # main as the website gets it, like this change above (version tags, French, What's new, trimmed)
+          (cd speed-base && node scripts/stamp.mjs --test && node scripts/trim-site.mjs . --strict)
           npx playwright install --with-deps chromium
           node scripts/speed-check.mjs
         env:

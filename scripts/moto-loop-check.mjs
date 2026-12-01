@@ -53,26 +53,32 @@ await ctx.route("**/*", (route) => {
   return route.abort();
 });
 await ctx.addInitScript(() => { try { localStorage.setItem("tf:todayAuto", "false"); localStorage.setItem("motoStyle", JSON.stringify("mix")); } catch {} });
-const page = await ctx.newPage();
-page.on("response", (r) => { if (/valhalla/.test(r.url()) && r.status() >= 500) routerDown++; });
-page.on("requestfailed", (r) => { if (/valhalla/.test(r.url())) routerDown++; });
 const wait = (ms) => new Promise((ok) => setTimeout(ok, ms));
 const results = [];
-
-await page.goto(SITE + "index.html", { waitUntil: "domcontentloaded", timeout: 60_000 });
-await page.waitForSelector("#sportMapBtn", { timeout: 30_000 });
-await page.locator("dialog.tf-terms [data-terms=ok]").click({ timeout: 6000 }).catch(() => {});
-await wait(500);
-await page.keyboard.press("Escape").catch(() => {});
-await page.click("#sportMapBtn");
-await page.click("#sportMenu [data-sport=moto]");
-await page.waitForFunction(() => window.tfMoto && window.tfMoto.trip && window.tfMoto.trip.planAsk, null, { timeout: 30_000 });
-// The gas stations and campsites a loop goes through, loaded before asking (as the map does once it shows them).
-const have = await page.evaluate(async () => { const t = window.tfMoto.trip; return { gas: (await t.ptsOf("fuel")).length, camp: (await t.ptsOf("camp")).length }; });
-if (!have.gas) results.push({ what: "Gas stations and campsites", ok: false, note: "none loaded (ca/moto/fuel.json)" });
+// Each ask on a fresh page, as a rider opening the app: nothing left from the ask before (a late answer, a route).
+async function fresh() {
+  const page = await ctx.newPage();
+  page.on("response", (r) => { if (/valhalla/.test(r.url()) && r.status() >= 500) routerDown++; });
+  page.on("requestfailed", (r) => { if (/valhalla/.test(r.url())) routerDown++; });
+  await page.goto(SITE + "index.html", { waitUntil: "domcontentloaded", timeout: 60_000 });
+  await page.waitForSelector("#sportMapBtn", { timeout: 30_000 });
+  await page.locator("dialog.tf-terms [data-terms=ok]").click({ timeout: 6000 }).catch(() => {});
+  await wait(500);
+  await page.keyboard.press("Escape").catch(() => {});
+  await page.click("#sportMapBtn");
+  await page.click("#sportMenu [data-sport=moto]");
+  await page.waitForFunction(() => window.tfMoto && window.tfMoto.trip && window.tfMoto.trip.planAsk, null, { timeout: 30_000 });
+  // The gas stations and campsites a loop goes through, loaded before asking (as the map does once it shows them).
+  const have = await page.evaluate(async () => { const t = window.tfMoto.trip; return { gas: (await t.ptsOf("fuel")).length, camp: (await t.ptsOf("camp")).length }; });
+  return { page, have };
+}
 
 for (const town of PLACES) for (const h of HOURS) {
-  const what = `${h} h loop from ${town}`, [lat, lon] = TOWNS[town], down0 = routerDown, t0 = Date.now();
+  const what = `${h} h loop from ${town}`, [lat, lon] = TOWNS[town];
+  let page, have;
+  try { ({ page, have } = await fresh()); } catch (e) { results.push({ what, ok: false, note: `the app didn't open: ${String(e.message || e).split("\n")[0].slice(0, 120)}` }); continue; }
+  if (!have.gas) { results.push({ what, ok: false, note: "no gas stations loaded (ca/moto/fuel.json)" }); await page.close(); continue; }
+  const down0 = routerDown, t0 = Date.now();
   const ask = page.evaluate(([n, a, o, h]) => window.tfMoto.trip.planAsk({ pts: [{ ll: [a, o], name: n }], loop: true, h, style: "mix" }).then(() => true), [town, lat, lon, h]);
   // The route note (risk.js) asks once before the first route: agreed to like a rider would.
   page.locator("#tfRisk [data-rk=ok]").click({ timeout: 5000 }).catch(() => {});
@@ -93,8 +99,7 @@ for (const town of PLACES) for (const h of HOURS) {
   }
   results.push({ what, ok, note });
   console.log(`${ok ? "✓" : "✗"} ${what}: ${note}`);
-  await page.evaluate(() => { const b = document.querySelector('#mtRoute [data-r="clear"]'); if (b) b.click(); }).catch(() => {});
-  await wait(1000);
+  await page.close();
 }
 await browser.close();
 server.close();

@@ -79,7 +79,7 @@ function gpuCount() {
     // texImage2D(target, level, internalformat, width, height, ...) or (target, level, internalformat, format, type, source)
     const w = typeof a[3] === "number" && a.length >= 8 ? a[3] : a[5] && (a[5].width || a[5].videoWidth) || 0;
     const h = typeof a[4] === "number" && a.length >= 8 ? a[4] : a[5] && (a[5].height || a[5].videoHeight) || 0;
-    return w * h * 4 * (a[1] ? 0.33 : 1);
+    return w * h * 4;
   };
   for (const C of [window.WebGLRenderingContext, window.WebGL2RenderingContext].filter(Boolean)) {
     const P = C.prototype, bound = new WeakMap();
@@ -87,7 +87,8 @@ function gpuCount() {
     P.createTexture = function () { const t = mk.apply(this, arguments); if (t) s.tex.set(t, 0); return t; };
     P.deleteTexture = function (t) { s.tex.delete(t); return del.apply(this, arguments); };
     P.bindTexture = function (target, t) { bound.set(this, t); return bind.apply(this, arguments); };
-    P.texImage2D = function () { const t = bound.get(this); if (t && s.tex.has(t)) s.tex.set(t, (s.tex.get(t) || 0) + size(this, arguments)); return img.apply(this, arguments); };
+    // The size the picture has now (its full-size level), not every upload added up.
+    P.texImage2D = function () { const t = bound.get(this); if (t && s.tex.has(t) && !arguments[1]) s.tex.set(t, size(this, arguments)); return img.apply(this, arguments); };
     P.readPixels = function () { s.reads++; if (s.moving) s.movingReads++; return rp.apply(this, arguments); };
   }
 }
@@ -220,10 +221,10 @@ const head = M[M.length - 1], base = BASE ? M[0] : null;
 const problems = [];
 const worse = (k, pct, abs) => base && head[k] != null && base[k] != null && head[k] > base[k] * (1 + pct / 100) + abs;
 if (worse("open", OPEN_PCT, OPEN_MS)) problems.push(`opening takes ${head.open} ms, main ${base.open} ms`);
-if (base && head.open > 2000 && head.open > base.open + 100 * LOOSE) problems.push(`opening takes ${head.open} ms, over the 2-second rule and slower than main (${base.open} ms)`);
+if (base && head.open != null && base.open != null && head.open > 2000 && head.open > base.open + 100 * LOOSE) problems.push(`opening takes ${head.open} ms, over the 2-second rule and slower than main (${base.open} ms)`);
 if (worse("worst", FRAME_PCT, FRAME_MS)) problems.push(`the worst frame while turning and moving the 3D map is ${head.worst} ms, main ${base.worst} ms`);
 if (worse("p95", FRAME_PCT, FRAME_MS / 3)) problems.push(`most frames while turning and moving the 3D map take up to ${head.p95} ms, main ${base.p95} ms`);
-if (base && head.reads > 0 && !base.reads) problems.push(`the page waits on the graphics card ${head.reads} time(s) while the 3D map moves (main: never)`);
+if (base && head.reads > 0 && base.reads === 0) problems.push(`the page waits on the graphics card ${head.reads} time(s) while the 3D map moves (main: never)`);
 if (worse("heap", MEM_PCT, MEM_MB)) problems.push(`Skiing 3D holds ${head.heap} MB of JS heap, main ${base.heap} MB`);
 if (worse("gpu", MEM_PCT, MEM_MB)) problems.push(`Skiing 3D holds ${head.gpu} MB of pictures on the graphics card, main ${base.gpu} MB`);
 if (worse("layers", MEM_PCT, 20)) problems.push(`Skiing 3D has ${head.layers} map layers, main ${base.layers}`);

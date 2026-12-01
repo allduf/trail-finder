@@ -1624,11 +1624,14 @@ async function closedCards() {
 // alex asked Adventure moto for a 4 h loop and got 12 h (fixed 2026-11-30), and loops must start and end at a public
 // parking lot and never use lift-access trails (alex 2026-10-26). MTB's ready-made loops (loops.js) are built on the
 // phone from the map's trails: for 1, 2 and 3 h asked, in riding areas around Whistler, Squamish, Pemberton and Kamloops,
-// every loop shown must be within LOOP_LONG / LOOP_SHORT of the time asked (the app's own estimate), start at a parking
-// lot, and use no bike park trail; Whistler Bike Park gets no loop. (On main before this check, a 1 h Technical loop at
-// Westside was 2.9 h.) Adventure moto's loops need the route server, cut off here: see scripts/moto-loop-check.mjs.
+// every loop shown must be the closest to the time asked among that level's loops ("Different loop" goes through the
+// others), never more than LOOP_LONG or less than LOOP_SHORT times it (the app's own estimate, counting the ride from
+// the parking lot), start at a parking lot, and use no bike park trail; Whistler Bike Park gets no loop. (On main before
+// this check, a 1 h Technical loop at Westside was 2.9 h while a 1.1 h one was further down the list.) Loops the app
+// labels "longer/shorter than you asked" pass inside those limits: a small area may have nothing closer.
+// Adventure moto's loops need the route server, cut off here: see scripts/moto-loop-check.mjs.
 const LOOP_AREAS = ["Lost Lake", "Westside", "Alice Lake", "Diamond Head", "Mackenzie Basin", "Kenna Cartwright"];
-const LOOP_LONG = 1.35, LOOP_SHORT = 0.65;
+const LOOP_LONG = 2, LOOP_SHORT = 0.5;
 async function loopCheck() {
   if (!SPORTS.includes("mtb")) return;
   const p = await phone(), { page } = p;
@@ -1640,12 +1643,18 @@ async function loopCheck() {
     await page.waitForFunction(() => window.tfLoops && window.tfLoops.build && window.tfZoneTrails, null, { timeout: 20_000 });
     ready = true;
   }, 300);
+  // The loops shown for h hours asked, each with the times of its level's other choices ("Different loop").
   const build = (name, h) => page.evaluate(async ([name, h]) => {
     const all = await (await fetch("data/riding-areas.json")).json(), a = (all.areas || all).find((x) => x.name === name);
     if (!a) return null;
     window.tfLoops.setWant({ h });
-    const out = await window.tfLoops.build(a);
-    return { lift: !!out.lift, loops: out.map((l) => ({ name: l.name, h: l.est && l.est.h, lot: !!l.lot, park: l.trails.filter((t) => t.lift).map((t) => t.name) })) };
+    const out = await window.tfLoops.build(a), loops = [];
+    for (const l of out) {
+      const others = [];
+      for (let i = 1; i < l.alt; i++) { const o = (await window.tfLoops.build(a, { [l.k]: i })).find((x) => x.k === l.k); if (o && o.est && o.est.h != null) others.push(o.est.h); }
+      loops.push({ name: l.name, h: l.est && l.est.h, others, lot: !!l.lot, park: l.trails.filter((t) => t.lift).map((t) => t.name) });
+    }
+    return { lift: !!out.lift, loops };
   }, [name, h]);
   if (ready) {
     await step(p, "loops", "MTB: Whistler Bike Park gets no pedal loop", async () => {
@@ -1653,7 +1662,7 @@ async function loopCheck() {
       if (!r) throw new Error("Whistler Bike Park isn't in data/riding-areas.json any more");
       if (!r.lift || r.loops.length) throw new Error(`it gets ${r.loops.length} loop(s)`);
     }, 0);
-    for (const h of [1, 2, 3]) await step(p, "loops", `MTB: ${h} h loops are about ${h} h, from a parking lot, no bike park trails`, async () => {
+    for (const h of [1, 2, 3]) await step(p, "loops", `MTB: ${h} h loops are the closest to ${h} h, from a parking lot, no bike park trails`, async () => {
       const bad = [];
       for (const name of LOOP_AREAS) {
         const r = await build(name, h);
@@ -1662,6 +1671,10 @@ async function loopCheck() {
         for (const l of r.loops) {
           if (l.h == null) bad.push(`${name} ${l.name}: no time estimate`);
           else if (l.h > h * LOOP_LONG || l.h < h * LOOP_SHORT) bad.push(`${name} ${l.name}: ${l.h.toFixed(1)} h for ${h} h asked`);
+          else {
+            const off = (x) => Math.abs(Math.log(x / h)), best = Math.min(off(l.h), ...l.others.map(off));
+            if (off(l.h) > best + 0.05) bad.push(`${name} ${l.name}: ${l.h.toFixed(1)} h shown for ${h} h asked, while a ${l.others.find((x) => off(x) === best).toFixed(1)} h one is under Different loop`);
+          }
           if (!l.lot) bad.push(`${name} ${l.name}: no parking lot`);
           if (l.park.length) bad.push(`${name} ${l.name}: bike park trail ${l.park.join(", ")}`);
         }

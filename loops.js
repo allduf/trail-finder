@@ -125,9 +125,6 @@
       if (!seen.has(sig)) { seen.add(sig); out.push(set); }
       if (out.length >= 6) break;
     }
-    // With a length asked, the closest first (alex 2026-12-01: a 1 h Technical loop at Westside came out near 3 h while
-    // a closer one was further down the list).
-    if (hasWant()) { const off = (set) => Math.abs(Math.log(Math.max(0.01, fill(estOf(set))))); out.sort((a, b) => off(a) - off(b)); }
     return out;
   }
   const KINDS = [
@@ -165,8 +162,15 @@
     await withDrops(cand);
     const seen = new Set(), out = [];
     for (const K of KINDS) {
-      const opts = options(cand, K).filter((s) => !seen.has(sigOf(s)));
+      let opts = options(cand, K).filter((s) => !seen.has(sigOf(s)));
       if (!opts.length) continue;
+      // With a length asked, the closest first, counting the ride from the parking lot and back (alex 2026-12-01: a 1 h
+      // Technical loop at Westside came out near 3 h while a closer one was further down the list).
+      if (hasWant()) {
+        const lotsK = await Promise.all(opts.map(lotFor));
+        const off = opts.map((set, j) => Math.abs(Math.log(Math.max(0.01, fill(estOf(set, lotsK[j]))))));
+        opts = opts.map((set, j) => [set, off[j]]).sort((a, b) => a[1] - b[1]).map((x) => x[0]);
+      }
       const i = (shift[K.k] || 0) % opts.length, set = opts[i];
       seen.add(sigOf(set));
       out.push({ ...K, name: K.k === "big" && hasWant() ? "Mixed loop" : K.name, trails: set, alt: opts.length, at: i });
@@ -217,7 +221,7 @@
       box.innerHTML = `<ol class="lp-list">${loops.map((l, i) => {
         const e = l.est, short = hasWant() && fill(e) < 0.8, long = hasWant() && fill(e) > 1.25;
         return `<li><button type="button" class="lp-open" data-l="${i}"><b>🔁 ${esc(l.name)}</b>
-        <small class="lp-est">${e.known ? "About" : "Roughly"} ${e.km.toFixed(e.km < 10 ? 1 : 0)} km · ↑ ${e.up} m${e.time ? ` · ${e.time}` : ""}${short ? ` · <span class="lp-short">shorter than you asked: no more trails of this level close by</span>` : long ? ` · <span class="lp-short">longer than you asked: the shortest loop of this level here</span>` : ""}</small></button>
+        <small class="lp-est">${e.known ? "About" : "Roughly"} ${e.km.toFixed(e.km < 10 ? 1 : 0)} km · ↑ ${e.up} m${e.time ? ` · ${e.time}` : ""}${short ? ` · <span class="lp-short">shorter than you asked: no more trails of this level close by</span>` : long ? ` · <span class="lp-short">longer than you asked: no closer loop of this level here</span>` : ""}</small></button>
         <p class="lp-lot">${l.lot ? `🅿 Start and finish: <b>${esc(l.lot.name)}</b>${l.lot.d > 150 ? ` · ${fmtM(l.lot.d)} from the trails` : ""}` : "🅿 No parking lot mapped near these trails: starts at their lowest end"}</p>
         <div class="lp-trails">${l.trails.map((t) => `<span class="lp-t">${lvl(t.lvl)}${esc(t.name)}<button type="button" data-skip="${esc(t.name)}" aria-label="Leave out ${esc(t.name)}" title="Leave this trail out: the loops are rebuilt without it">✕</button></span>`).join("")}</div>
         <div class="lp-row"><button type="button" class="lp-other" data-other="${l.k}"${l.alt < 2 ? ` disabled title="No other ${esc(l.name.toLowerCase())} here"` : ""}>↻ Different loop${l.alt > 1 ? ` <small>${l.at + 1} of ${l.alt}</small>` : ""}</button></div></li>`;
