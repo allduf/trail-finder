@@ -1192,9 +1192,11 @@ async function appBuild(kind, desk = false) {
         await until(() => document.body.classList.contains("sport-ski"), null, 15_000).catch(() => {});
         if (!(await ev(() => window.tfNative.isOpen()))) { await tap3d(); await until(() => window.tfNative.isOpen(), null, 20_000).catch(() => {}); }
         if (!(await ev(() => window.tfNative.isOpen()))) throw new Error("native 3D didn't open in Skiing");
+        // Settled first: no new open of the native map for 2 s (an answer sent while it is opening again isn't kept).
+        for (let k = 0, n = -1; k < 20; k++) { const c = await opens(); if (c === n) break; n = c; await wait(2000); }
         try {
           const r = await ev(async () => {
-            const t = window.__tm, l0 = (t.layers || []).length, st = { now: 0, most: 0, painted: new Set() };
+            const t = window.__tm, l0 = (t.layers || []).length, o0 = t.opens.length, st = { now: 0, most: 0, painted: new Set() };
             const pic = (photo) => {
               const cv = new OffscreenCanvas(256, 256), cx = cv.getContext("2d");
               for (let i = 0; i < 64; i++) { cx.fillStyle = `hsl(${i * 37},60%,${30 + (i % 5) * 10}%)`; cx.fillRect((i % 8) * 32, (i >> 3) * 32, 32, 32); }
@@ -1213,13 +1215,14 @@ async function appBuild(kind, desk = false) {
             for (let i = 1; i <= 50; i++) fire("groundStop", { r: 900000 + i });
             fire("groundTile", { r: 999999, id: "tftestphoto", z: 15, x: 9999, y: 1 });
             const answers = () => (t.layers || []).slice(l0).filter((y) => y.key === "ground" && String(y.data).startsWith("T|"));
-            for (let k = 0; k < 300 && answers().length < 101; k++) await new Promise((ok) => setTimeout(ok, 100));
+            let shut = 0;
+            for (let k = 0; k < 300 && answers().length < 101; k++) { if (!window.tfNative.isOpen()) shut++; await new Promise((ok) => setTimeout(ok, 100)); }
             const a = answers(), photo = a.find((y) => y.data.startsWith("T|999999|"));
             const got = new Set(a.map((y) => +y.data.split("|")[1])), missing = [];
             for (let i = 51; i <= 150; i++) if (!got.has(900000 + i)) missing.push(i);
             delete window.tfGround.tftest; delete window.tfGround.tftestphoto;
             window.dispatchEvent(new Event("tf:ground"));   // the test layers off native 3D's list again
-            return { most: st.most, answered: a.length, missing: missing.slice(0, 12).join(", "), stray: a.filter((y) => { const r = +y.data.split("|")[1]; return r <= 900050; }).length,
+            return { most: st.most, answered: a.length, shut, opened: t.opens.length - o0, missing: missing.slice(0, 12).join(", "), stray: a.filter((y) => { const r = +y.data.split("|")[1]; return r <= 900050; }).length,
               stoppedPainted: [...st.painted].filter((x) => x <= 50).length, photo: photo ? photo.data.slice(9, 13) : null,
               // Whether this browser can write a JPEG at all (iPhone Safari can; a test browser on Linux may not).
               jpeg: (() => { const c = document.createElement("canvas"); c.width = c.height = 8; c.getContext("2d").fillRect(0, 0, 8, 8); return c.toDataURL("image/jpeg").startsWith("data:image/jpeg"); })() };
@@ -1229,7 +1232,7 @@ async function appBuild(kind, desk = false) {
           if (!r.photo) throw new Error("the photo got no answer");
           if (r.jpeg && r.photo !== "/9j/") throw new Error(`a photo went as ${r.photo === "iVBO" ? "PNG" : r.photo}, not JPEG`);
           if (!r.jpeg) console.log("    (this browser can't write JPEG: the photo went as PNG, as it would there)");
-          if (r.missing) throw new Error(`pictures still needed got no answer in 30 s: tiles ${r.missing} (${r.answered} answers, ${r.stray} for stopped ones)`);
+          if (r.missing) throw new Error(`pictures still needed got no answer in 30 s: tiles ${r.missing} (${r.answered} answers, ${r.stray} for stopped ones, map not open at ${r.shut} of the checks, ${r.opened} new opens)`);
         } finally {
           if (await ev(() => document.documentElement.classList.contains("tf-under"))) { await tap3d(); await until(() => !document.documentElement.classList.contains("tf-under"), null, 4000).catch(() => {}); }
           else await back();
