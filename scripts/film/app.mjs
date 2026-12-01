@@ -519,9 +519,11 @@ async function walkHunt() {
   // Which way the cone points (for framing: the tipped one map keeps north up).
   const cb = await jsq(`(() => { const c = Object.values(window.tfLeaflet._layers).find((l) => l instanceof L.Polygon && l.options.color === "#d9480f"); if (!c) return null; const p = c.getLatLngs()[0]; let a = 0, o = 0; for (const q of p) { a += q.lat; o += q.lng; } a /= p.length; o /= p.length; return { a, o, lat: p[0].lat, lon: p[0].lng }; })()`, null);
   const wTo = cb ? (Math.atan2((cb.o - cb.lon) * k, cb.a - cb.lat) * 180 / Math.PI + 360) % 360 : 135;
-  const ZN = Number(process.env.ZN || 14.9), SD = Number(process.env.SOUTH_D || 300);
-  const near = (p) => { const tip = mv(p, 500, wTo), c = mv([(p[0] + tip[0]) / 2, (p[1] + tip[1]) / 2], SD, 180); return { lat: c[0], lon: c[1], zoom: ZN, bearing: 0 }; };
-  const farOf = (p) => { const c = mv(p, 3800, 180); return { lat: c[0], lon: c[1], zoom: 11.6, bearing: 0 }; };
+  // Closer than ~14.3 the ridge south of the valley floor hides the dot (take 3): the camera looks at you, a little
+  // toward the cone, from there.
+  const ZN = Number(process.env.ZN || 14.1), TOW = Number(process.env.TOW || 120);
+  const near = (p) => { const c = mv(p, TOW, wTo); return { lat: c[0], lon: c[1], zoom: ZN, bearing: 0 }; };
+  const farOf = (p) => { const c = mv(p, 2500, 180); return { lat: c[0], lon: c[1], zoom: 11.8, bearing: 0 }; };
   log(`wind to ${wTo}`);
   // 1. The fly-over: the map alone, down to you as you walk, the scent cone coming along.
   await clean(true); await cam3(farOf(path[0])); await sleep(6000);
@@ -562,7 +564,7 @@ async function walkHunt() {
   const CR = { ...P(process.env.CR || "49.915,-123.325"), zoom: Number(process.env.ZR || 11.5), bearing: 0 };
   log("spot after walk: " + (await spotNow()));
   const cs = mv(ME1, 900, 180), CS = { lat: cs[0], lon: cs[1], zoom: 13.0, bearing: 0 };
-  const CH = { ...near(ME1), zoom: 15.2 };
+  const CH = { ...near(ME1), zoom: Number(process.env.ZH || 14.5) };
   await view("rules", CR, CN, [], 8);
   await view("scout", CS, CR, [["burns", ".hn-keybox", "Old burns"], ["cut", ".hn-keybox", "Cut blocks"], ["reach", ".hn-keybox", "Far from roads"]]);
   await view("hunt", CH, CS, [["cone", ".hn-keybox", "Scent cone"], ["rings", ".hn-keybox", "Range rings"]]);
