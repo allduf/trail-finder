@@ -86,12 +86,14 @@ dialog.hc-dlg .hc-near button { font: inherit; font-size: .84rem; font-weight: 7
     return d;
   }).catch(() => { areasLoading = null; return null; }));
   const areaOf = (file) => areas.find((a) => a.file === file);
-  // km from a point to an area: 0 inside one of its rings, else to the nearest edge (flat earth, fine at these sizes).
+  // km from a point to an area: 0 inside one of its polygons, else to the nearest edge (flat earth: close by it's
+  // within a few percent, far away it's rough, which is enough to sort a list).
   function kmToArea(a, ll) {
     const kx = 111.32 * Math.cos((ll.lat * Math.PI) / 180), ky = 110.57;
-    let inside = false, best = Infinity;
-    for (const poly of a.rings || []) for (const r of [].concat(Array.isArray(poly[0][0]) ? poly : [poly])) {
-      for (let i = 0, j = r.length - 1; i < r.length; j = i++) {
+    let best = Infinity;
+    for (const poly of a.rings || []) {
+      let inside = false;   // even-odd over all of a polygon's rings: a point in a hole is outside
+      for (const r of Array.isArray(poly[0][0]) ? poly : [poly]) for (let i = 0, j = r.length - 1; i < r.length; j = i++) {
         const [ay, ax] = r[i], [by, bx] = r[j];
         if ((ay > ll.lat) !== (by > ll.lat) && ll.lng < ((bx - ax) * (ll.lat - ay)) / (by - ay) + ax) inside = !inside;
         const x1 = (ax - ll.lng) * kx, y1 = (ay - ll.lat) * ky, x2 = (bx - ll.lng) * kx, y2 = (by - ll.lat) * ky, dx = x2 - x1, dy = y2 - y1;
@@ -329,6 +331,7 @@ dialog.hc-dlg .hc-near button { font: inherit; font-size: .84rem; font-weight: 7
       <p class="hc-small">No heli-skiing is allowed in Alberta, and Castle Mountain's cat skiing ended in 2025. From HeliCat Canada, catskiing.ca and each operator's website, checked October 2026.</p>`;
     dlg.querySelector(".hc-x").onclick = () => dlg.close();
     const box = dlg.querySelector(".hc-find"), list = dlg.querySelector(".hc-list");
+    let asked = false, dist = null;
     const fill = () => {
       const q = query.trim().toLowerCase();
       const hit = (o) => (filter === "all" || o.type === filter || o.type === "both") && (!q || [o.name, o.region, o.base, PROV[o.prov], o.access].join(" ").toLowerCase().includes(q));
@@ -336,15 +339,17 @@ dialog.hc-dlg .hc-near button { font: inherit; font-size: .84rem; font-weight: 7
       // Heli and cat distances to the terrain (Skiing feature review, alex chose 2026-12-01: Powder Mountain read
       // "0 km away" from Whistler, its pin at the village office): to the nearest edge of the operation's tenure areas
       // (0 inside), else to its base. Areas not loaded yet: bases now, the list fills again when they come.
-      if (!areas.length) loadAreas().then(() => { if (areas.length && dlg.open && list.isConnected) fill(); });
+      // Areas asked for once per opening of the list; distances worked out once per opening and again when they come.
+      if (!areas.length && !asked) { asked = true; loadAreas().then(() => { if (areas.length && dlg.open && list.isConnected) { dist = null; fill(); } }); }
       const kmTo = (o) => {
         const as = (o.areas || []).map(areaOf).filter(Boolean);
         if (!as.length) return [map.distance([o.lat, o.lon], c) / 1000, false];
         return [Math.min(...as.map((a) => kmToArea(a, c))), true];
       };
-      const dist = new Map(ops.map((o) => [o.id, kmTo(o)]));
+      if (!dist) dist = new Map(ops.map((o) => [o.id, kmTo(o)]));
       const away = (o) => Math.round(dist.get(o.id)[0]);
-      const awayText = (o) => `${away(o).toLocaleString()} km ${dist.get(o.id)[1] ? "to its terrain" : "to its base"}`;
+      // Digits with commas whatever the phone's language: the French rule (rules.js) puts in its own spaces.
+      const awayText = (o) => `${away(o).toLocaleString("en-CA")} km ${dist.get(o.id)[1] ? "to its terrain" : "to its base"}`;
       let html = "";
       for (const p of Object.keys(PROV)) {
         const rows = ops.filter((o) => o.prov === p && hit(o)).sort((x, y) => away(x) - away(y));
