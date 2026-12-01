@@ -45,6 +45,9 @@ const BAD = [
   [/\b(one at a time|don't stop|regroup (here|at|point)|spread out|(move|cross|go|ski|travel) (quickly|fast)|avoid stopping|don't linger)\b/i, "travel advice on a route (no-route-advice rule)"],
   [/\b(always|definitely|certainly) (open|safe|dry|passable|rideable|allowed|legal)\b/i, "promises access or conditions"],
   [/\b(terrain traps?|run-?out zones?|bad run-?outs?|above you|slopes? above (the|this|your) (route|spot|line|trail))\b/i, "terrain traps, runouts or what is above you (CLAUDE.md: never shown; Avalanche Canada's own wording may be quoted: mark it // wording-ok)"],
+  // alex's rule names "what is above you": hand-written cards said "Avalanche paths cross the Singing Pass trail on the way
+  // out" and "the trail out does pass under avalanche paths" (Skiing feature review, 2026-12-01).
+  [/\b(avalanche (paths?|slopes?) (cross|crosses|above|over)\b|(pass|passes|goes|go|runs?) under (\w+ ){0,2}avalanche (paths?|slopes?)|\b(cross|crosses|crossed|crossing|threaded by) (\w+ ){0,2}avalanche paths?)/i, "avalanche paths over or across a route (what is above you: never shown)"],
   [/\btrailforks\b/i, "never mention Trailforks in the app"],
 ];
 const NEG = /(\bnot\b|n't\b|\bno\b|\bnever\b|\bnor\b|\bwithout\b|\bpromise|\bguess)[^.]{0,40}$/i;   // "not a guarantee", "doesn't mean the slope is safe"

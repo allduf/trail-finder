@@ -289,7 +289,7 @@
    "region": "Sea to Sky",
    "lat": 50.0217,
    "lon": -122.8928,
-   "about": "From Whistler Peak over Piccolo, Flute and Oboe to Russet Lake, with tours to Fissile, Castle Towers and the Overlord Glacier. The Singing Pass valley is threaded by avalanche paths.",
+   "about": "From Whistler Peak over Piccolo, Flute and Oboe to Russet Lake, with tours to Fissile, Castle Towers and the Overlord Glacier.",
    "access": "Whistler Mountain lifts (backcountry/uphill ticket) to Whistler Peak, or skin the Singing Pass trail from Whistler Village (long).",
    "huts": [
     {
@@ -991,7 +991,7 @@
    "region": "Rogers Pass",
    "lat": 51.3021,
    "lon": -117.5205,
-   "about": "Canada's most famous touring centre: the Asulkan, Illecillewaet, Connaught and Bostock areas right off Highway 1. Huge avalanche paths over the highway.",
+   "about": "Canada's most famous touring centre: the Asulkan, Illecillewaet, Connaught and Bostock areas right off Highway 1.",
    "access": "Highway 1 pull-outs and the Illecillewaet / Asulkan lot near the Rogers Pass Discovery Centre.",
    "huts": [
     {
@@ -1827,7 +1827,7 @@
    "region": "Lake Louise",
    "lat": 51.38,
    "lon": -116.2,
-   "about": "Tours from Lake Louise: the Moraine Lake road (closed to cars in winter), Paradise Valley, Mount Fairview and the Plain of Six Glaciers, whose trail crosses big avalanche paths.",
+   "about": "Tours from Lake Louise: the Moraine Lake road (closed to cars in winter), Paradise Valley, Mount Fairview and the Plain of Six Glaciers.",
    "access": "Lake Louise lakeshore and the Moraine Lake road gate.",
    "ates": [
     [

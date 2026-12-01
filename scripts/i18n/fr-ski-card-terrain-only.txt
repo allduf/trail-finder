@@ -1,0 +1,1 @@
+Skiing: slackcountry and backcountry area cards now describe each line's own terrain only. ||| Ski : les fiches slackcountry et des secteurs hors-piste décrivent maintenant seulement le terrain de chaque ligne.
