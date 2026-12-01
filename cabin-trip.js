@@ -51,7 +51,7 @@
 
   function kit() {
     return {
-      id: "ski", key: "skiTrips", packKey: "tripPack", color: COL, lineColor: LCOL, pane: "ski", cardId: "skTrip", tutorial: "cabin-trip",
+      id: "ski", key: "skiTrips", packKey: "tripPack", color: COL, lineColor: LCOL, pane: "ski", cardId: "skTrip", tutorial: ["cabin-trip", "cabin-crew", "cabin-pack"],
       shared: ["way"],
       w: {
         icon: "🏕", trip: "cabin trip", Trips: "Cabin trips", btn: "🏕 Cabin trip", btnTitle: "Plan a trip to a backcountry cabin: the way in, the forecast for each day, offline",
