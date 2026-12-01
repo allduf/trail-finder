@@ -100,7 +100,7 @@ createServer(async (req, res) => {
     const rel = relative(root, file);
     if (!file.startsWith(root) || /^(\.git|\.github|scripts|supabase|ios-app|android-app|out|node_modules)(\/|$)/.test(rel)) throw new Error("not served");
     let data = await readFile(file);
-    if (extname(file) === ".html") data = Buffer.from(String(data).replace(/<head([^>]*)>/i, `<head$1><script src="/__sbs.js"></script><script>(() => { const at = { coords: { latitude: ${ME0[0]}, longitude: ${ME0[1]}, accuracy: 10, altitude: 10, heading: null, speed: null, altitudeAccuracy: null }, timestamp: Date.now() }; const g = navigator.geolocation; if (g) { g.getCurrentPosition = (ok) => setTimeout(() => ok({ ...at, timestamp: Date.now() }), 50); g.watchPosition = (ok) => { setTimeout(() => ok({ ...at, timestamp: Date.now() }), 50); return 1; }; g.clearWatch = () => {}; } })();</script>`));
+    if (extname(file) === ".html") data = Buffer.from(String(data).replace(/<head([^>]*)>/i, `<head$1><script src="/__sbs.js"></script><script>(() => { const at = { coords: { latitude: ${ME0[0]}, longitude: ${ME0[1]}, accuracy: 10, altitude: 10, heading: null, speed: null, altitudeAccuracy: null }, timestamp: Date.now() }; const g = navigator.geolocation; if (g) { g.getCurrentPosition = (ok) => setTimeout(() => ok({ ...at, timestamp: Date.now() }), 50); const cbs = window.__geoCbs = []; window.__setMe = (lat, lon) => { at.coords = { ...at.coords, latitude: lat, longitude: lon }; cbs.forEach((f) => f({ ...at, timestamp: Date.now() })); return cbs.length; }; g.watchPosition = (ok) => { cbs.push(ok); setTimeout(() => ok({ ...at, timestamp: Date.now() }), 50); return cbs.length; }; g.clearWatch = (i) => { cbs[i - 1] = () => {}; }; } })();</script>`));
     // The service worker would keep old copies between runs: not in this test.
     if (path === "sw.js") data = Buffer.from("self.addEventListener('install', () => self.skipWaiting()); self.addEventListener('activate', (e) => e.waitUntil(self.registration.unregister()));");
     res.writeHead(200, { "content-type": TYPES[extname(file)] || "application/octet-stream", "cache-control": "no-store" }).end(data);
@@ -501,15 +501,16 @@ async function walkHunt() {
   const path = []; let q = W0;
   for (let i = 0; i < NF; i++) { path.push(q); q = mv(q, STEP, 90); }
   for (let i = 0; i <= NW; i++) { path.push(q); q = mv(q, STEP, 0); }
-  const loc = (p) => tryp(`xcrun simctl location booted set ${p[0].toFixed(6)},${p[1].toFixed(6)}`);
-  if (!web) loc(path[0]);
+  const loc = async (p) => { if (!web) tryp(`xcrun simctl location booted set ${p[0].toFixed(6)},${p[1].toFixed(6)}`); return jsq(`window.__setMe ? window.__setMe(${p[0]}, ${p[1]}) : -1`, -2); };
+  if (!web) tryp(`xcrun simctl location booted set ${path[0][0]},${path[0][1]}`);
   await start("hunt");
   await jsq(`(() => { localStorage.removeItem("huntLayers2"); return 1; })()`);
   const far0 = { lat: W0[0] - 0.035, lon: W0[1] - 0.004, zoom: 11.6, bearing: 0 };
   await nativeOpen(far0);
   await cam3(far0); await sleep(12000);
   // The wind (for framing: the tipped one map keeps north up, so the cone's way decides where the camera sits).
-  for (let i = 0; i < 30 && !/From the/.test(await text("#hnWx")); i++) { await click("#hnCentre"); await sleep(3000); }
+  log("watchers: " + (await loc(path[0]))); await sleep(4000);
+  for (let i = 0; i < 20 && !/Wind now|From the/.test(await text("#hnWx")); i++) await sleep(3000);
   const wx = await text("#hnWx"); log("conditions: " + wx.slice(0, 200));
   const DIR = { N: 0, NE: 45, E: 90, SE: 135, S: 180, SW: 225, W: 270, NW: 315 };
   const wm = wx.match(/From the (N|NE|E|SE|S|SW|W|NW)\b/);
@@ -518,18 +519,19 @@ async function walkHunt() {
   const near = (p) => { const tip = mv(p, 600, wTo), c = mv([(p[0] + tip[0]) / 2, (p[1] + tip[1]) / 2], SD, 180); return { lat: c[0], lon: c[1], zoom: ZN, bearing: 0 }; };
   const farOf = (p) => { const c = mv(p, 3800, 180); return { lat: c[0], lon: c[1], zoom: 11.6, bearing: 0 }; };
   log(`wind to ${wTo}`);
+  const mini = () => jsq(`(() => { if (window.tfSnapTo) window.tfSnapTo("mini"); return 1; })()`).then(() => sleep(1200));
   const spotNow = () => jsq(`window.tfHunt && window.tfHunt.trip && window.tfHunt.trip.spot ? JSON.stringify(window.tfHunt.trip.spot()) : JSON.stringify(window.tfYouNow ? window.tfYouNow() : null)`, "");
   // 1. The fly-over: the map alone, down to you as you walk, the scent cone coming along.
   await clean(true); await cam3(farOf(path[0])); await sleep(6000);
   mark("hook");
   for (let i = 0; i < NF; i++) {
-    loc(path[i]); await cam3(lerp(farOf(path[i]), near(path[i]), ease(i / (NF - 1)))); await sleep(SET + 300); await snap();
+    await loc(path[i]); await cam3(lerp(farOf(path[i]), near(path[i]), ease(i / (NF - 1)))); await sleep(Number(process.env.FSET || 2200)); await snap();
     if (i % 15 === 0) log(`fly ${i}: you ${path[i].map((x) => x.toFixed(5))}, spot ${await spotNow()}`);
   }
   // 2. The map with its buttons: still walking north, the cone still on you.
-  await clean(false); await sleep(1500); await snap(); mark("map");
+  await clean(false); await mini(); await sleep(1500); await snap(); mark("map");
   for (let i = NF; i < path.length; i++) {
-    loc(path[i]); await cam3(near(path[i])); await sleep(SET + 300); await snap();
+    await loc(path[i]); await cam3(near(path[i])); await sleep(SET + 500); await snap();
     if (i === NF + 8) await rings("map", [["sport", "#sportMapBtn", null], ["tabs", "#tabbar", null]]);
   }
   mark("walked"); await hold(3, 900);
@@ -547,17 +549,18 @@ async function walkHunt() {
     mark("v_" + id);
     await rings("vb_" + id, [["btn", `#huntPane [data-view=${id}]`, null]]);
     await ptap(`#huntPane [data-view=${id}]`, 1800, "view_" + id); await hold(1, 700);
-    await ptap("#tabbar [data-nav=map]", 2500, "maptab_" + id);
+    await ptap("#tabbar [data-nav=map]", 2500, "maptab_" + id); await mini();
     await camSeq("cam_" + id, 26, (u) => lerp(from, c, ease(u)), 1000); await sleep(4000); await hold(2, 900);
-    await keyOpen(true);
-    log(`key ${id}: ` + (await text(".hn-keybox")).slice(0, 400));
-    await rings("vk_" + id, keys); await hold(n, 1000); mark("ve_" + id);
-    await keyOpen(false);
+    mark("vm_" + id);
+    if (keys.length) { await keyOpen(true); log(`key ${id}: ` + (await text(".hn-keybox")).slice(0, 400)); await rings("vk_" + id, keys); }
+    await hold(n, 1000); mark("ve_" + id);
+    if (keys.length) await keyOpen(false);
   };
-  const CR = { ...P("49.955,-123.322"), zoom: 11.4, bearing: 0 };
+  const CR = { ...P(process.env.CR || "49.915,-123.325"), zoom: Number(process.env.ZR || 11.5), bearing: 0 };
+  log("spot after walk: " + (await spotNow()));
   const cs = mv(ME1, 900, 180), CS = { lat: cs[0], lon: cs[1], zoom: 13.0, bearing: 0 };
   const CH = { ...near(ME1), zoom: 15.2 };
-  await view("rules", CR, CN, [["zones", ".hn-keybox", "Hunting zones"], ["parks", ".hn-keybox", "park"], ["reserve", ".hn-keybox", "reserve"], ["private", ".hn-keybox", "Private"]]);
+  await view("rules", CR, CN, [], 8);
   await view("scout", CS, CR, [["burns", ".hn-keybox", "Old burns"], ["cut", ".hn-keybox", "Cut blocks"], ["reach", ".hn-keybox", "Far from roads"]]);
   await view("hunt", CH, CS, [["cone", ".hn-keybox", "Scent cone"], ["rings", ".hn-keybox", "Range rings"]]);
   // 5. Conditions, alarms and offline maps.
