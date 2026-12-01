@@ -345,6 +345,23 @@ async function sportRun(sport, dev) {
     await wait(500);
   }
 
+  // A closed resort's lift card shows the opening day the resort announced (data/ski-opening.json; Skiing feature
+  // review, alex chose 2026-12-01): Fernie's card only said "Closed for the season: the resort's last lift report was
+  // Apr 12". The resort's lift report and the opening days are stand-ins here: closed 10 days ago, opening in 5 days.
+  if (sport === "ski") {
+    const day = new Date(Date.now() + 5 * 864e5).toLocaleDateString("sv-SE", { timeZone: "America/Vancouver" });
+    await page.route("**/data/ski-opening.json", (r) => r.fulfill({ contentType: "application/json", body: JSON.stringify({ resorts: { revelstoke: { date: day, src: "https://www.revelstokemountainresort.com/" } } }) }));
+    await page.route(/\/functions\/v1\/super-service\?r=/, (r) => r.fulfill({ contentType: "application/json", headers: { "access-control-allow-origin": "*" },
+      body: JSON.stringify({ resorts: { revelstoke: { t: new Date(Date.now() - 10 * 864e5).toISOString(), lifts: [{ n: "Revelation Gondola", s: "closed" }] } } }) }));
+    await step(p, sport, "Lift card: a closed resort's opening day", async () => {
+      await page.evaluate(() => window.tfLifts && window.tfLifts.open("Little Bit"));
+      await page.waitForFunction(() => /Opening day planned by the resort/.test((document.querySelector("dialog[open]") || {}).textContent || ""), null, { timeout: 15000 });
+    }, 500);
+    await page.keyboard.press("Escape").catch(() => {});
+    await page.unroute("**/data/ski-opening.json"); await page.unroute(/\/functions\/v1\/super-service\?r=/);
+    await wait(300);
+  }
+
   // Map buttons: Layers, then 3D (on and off).
   if (await visible(page, "#layersBtn")) {
     await step(p, sport, "Layers", () => tap(page, "#layersBtn"));
