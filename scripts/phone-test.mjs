@@ -347,6 +347,30 @@ async function sportRun(sport, dev) {
       if (r.out !== 0 || r.outPass !== null) throw new Error("a trail saved outside every park doesn't read as in none");
       if (r.live !== null) throw new Error("a trail with no saved parks doesn't fall back to asking live");
     }, 200);
+    // Call B of the Hiking review (alex 2026-12-01): bike trails stay off the hiking map unless "Mountain bike trails" is
+    // on in Layers. alex on the before and after screenshots (Whistler): two trails still shown "are not hiking trail";
+    // they were bike trails kept only for the map's hiking grade (sac_scale), which no longer keeps one.
+    await step(p, sport, "Bike trails stay off the hiking map", async () => {
+      const r = await page.evaluate(() => {
+        const H = window.tfHike;
+        if (!H || !H.bikeOf) return null;
+        const hk = (ways, x = {}) => { const h = { ways: ways.map((t, i) => ({ id: i, g: [[50, -123], [50.01, -123]], ...t })), ...x }; H.bikeOf(h); return h.bike; };
+        return {
+          marked: hk([{ bk: 1, t: { name: "A" } }]),
+          graded: hk([{ t: { name: "B", sac_scale: "demanding_mountain_hiking", "mtb:scale:imba": "4", informal: "yes" } }]),
+          route: hk([{ bk: 1, t: { name: "C" } }], { rel: { id: 1 } }),
+          park: hk([{ bk: 1, t: { name: "D" } }], { gFrom: { own: true } }),
+          foot: hk([{ bk: 1, t: { name: "E", foot: "designated" } }]),
+          plain: hk([{ t: { name: "F Trail", sac_scale: "hiking" } }]),
+          easyShared: hk([{ t: { name: "G", "mtb:scale": "0" } }]),
+          sw: (() => { const i = document.querySelector('[data-layer="bikes"]'); return i ? i.checked : null; })(),
+        };
+      });
+      if (!r) throw new Error("tfHike.bikeOf is missing");
+      if (!r.marked || !r.graded) throw new Error(`a bike trail stays on the hiking map (${JSON.stringify(r)})`);
+      if (r.route || r.park || r.foot || r.plain || r.easyShared) throw new Error(`a hiking trail is taken off the hiking map (${JSON.stringify(r)})`);
+      if (r.sw !== false) throw new Error(`the Mountain bike trails switch is ${r.sw === null ? "missing from Layers" : "on by default"}`);
+    }, 200);
     // Code review 2026-12-01: ticking a Hiking layer left the Layers count as it was (only a property changes).
     await step(p, sport, "Layers count follows Hiking's switches", async () => {
       const r = await page.evaluate(async () => {

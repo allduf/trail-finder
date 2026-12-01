@@ -127,6 +127,7 @@
     sleep: { g: "Places", label: "Huts, shelters and campsites", sub: "Backcountry huts too, with booking from the clubs", on: true, icon: ["#b5651d", "dot"] },
     see: { g: "Places", label: "Viewpoints and waterfalls", sub: "", on: true, icon: ["#f08c00", "dot"] },
     need: { g: "Places", label: "Drinking water and toilets", sub: "Near the trails", on: false, icon: ["#0284c7", "dot"] },
+    bikes: { g: "Trails", label: "Mountain bike trails", sub: "Trails built mainly for bikes, left off the hiking map", on: false, icon: ["#6b7280", "line"] },
     slope: { g: "Terrain", label: "Slope angle", sub: "Steep ground: 25-35° yellow, 35-45° orange, over 45° red", on: false, icon: ["#e8590c", "box"] },
   };
   const LAYER_GROUPS = ["Trails", "Places", "Terrain"];
@@ -532,6 +533,7 @@ out center tags qt;`;
       h.gFrom = null;
       if (!h.g) gradeFromGuide(h);
       officialGrade(h);
+      bikeOf(h);
       const old = hikes.get(h.id);
       if (old && old.info) h.info = old.info;   // heights, snow and park already looked up
     }
@@ -576,10 +578,22 @@ out center tags qt;`;
     const sr = j.src[e.s] || {};
     h.g = levelOf(e.level); h.gFrom = { by: sr.name || "", url: sr.url || "", word: e.level, own: true };
   }
+  // Call B of the Hiking review (alex 2026-12-01): trails built mainly for bikes stay off the hiking map unless "Mountain bike
+  // trails" is on in Layers (in Whistler, 36 of the hikes in view were bike trails). A trail is a bike trail when the weekly
+  // job found it in the MTB map's own data as one (bk: in a bike network or lift-served, or not named like a hiking trail;
+  // scripts/build-hike.mjs), or its own tags say so (a bike difficulty of 2 or more, a bike type, "bike" in its name or
+  // description). Kept on the hiking map whatever the tags: a signed hiking route, a trail marked for walkers, and a trail
+  // with the park's own hiking grade. alex's comment on the screenshots: two trails kept for their map hiking grade
+  // (sac_scale) "are not hiking trail", so that grade no longer keeps a bike trail.
+  const bikeTag = (t) => +t["mtb:scale"] >= 2 || +t["mtb:scale:imba"] >= 2 || t["mtb:type"] != null || /mountain bik|\bbike\b|\bmtb\b/i.test(`${t.name || ""} ${t.description || ""}`);   // wording-ok
+  function bikeOf(h) {
+    h.bike = !h.rel && !(h.gFrom && h.gFrom.own) && !h.ways.some((w) => w.t.foot === "designated") && h.ways.length > 0 && h.ways.every((w) => w.bk || bikeTag(w.t));
+  }
+  const hid = (h) => h.bike && !shown.has("bikes");
   function officialAll() {
     let any = false;
-    for (const h of hikes.values()) { const g = h.g; officialGrade(h); if (h.g !== g) { any = true; const pl = lines.get(h.id); if (pl) pl.setStyle(styleOf(h, cur && cur.id === h.id, !!cur && cur.id !== h.id)); } }
-    if (any) { renderList(); if (cur) renderHike(); }
+    for (const h of hikes.values()) { const g = h.g, b = h.bike; officialGrade(h); bikeOf(h); if (h.bike !== b) any = true; if (h.g !== g) { any = true; const pl = lines.get(h.id); if (pl) pl.setStyle(styleOf(h, cur && cur.id === h.id, !!cur && cur.id !== h.id)); } }
+    if (any) { draw(); renderList(); if (cur) renderHike(); }
   }
   getJ("data/hike-grades.json?v=__V__").then((d) => {
     if (!d || d.v !== 1) return;
@@ -611,6 +625,7 @@ out center tags qt;`;
     if (!isHike()) return;
     const seen = new Set();
     for (const h of hikes.values()) {
+      if (hid(h)) continue;
       seen.add(h.id);
       if (lines.has(h.id)) continue;
       const edge = L.polyline(h.ways.map((w) => w.g), { renderer: caseRend, pane: "hikeCase", interactive: false, ...caseOf(false, !!cur) });
@@ -856,7 +871,7 @@ out center tags qt;`;
     const z = map.getZoom();
     $("hkLayerList").innerHTML = LAYER_GROUPS.map((g) => `<p class="hk-group">${esc(g)}</p>` + Object.entries(LAYERS).filter(([, l]) => l.g === g).map(([k, l]) => {
       const ic = l.icon[1] === "dot" ? `border-radius:50%;background:${l.icon[0]};width:14px;height:14px;margin:4px;border:2px solid #fff;box-shadow:0 0 0 1px #0002` : l.icon[1] === "line" ? `background:linear-gradient(90deg,#2f9e44 0 25%,#1c6fe0 25% 50%,#1b1b1b 50% 75%,#d6202a 75%);height:6px;margin:8px 0;border-radius:3px` : `background:linear-gradient(135deg,#facc15,#f08c00,#e03131)`;
-      const minZ = k === "trails" ? MIN_ZOOM : k === "slope" ? 9 : PLACE_ZOOM;
+      const minZ = k === "trails" || k === "bikes" ? MIN_ZOOM : k === "slope" ? 9 : PLACE_ZOOM;
       return `<label class="hk-layer"><i class="hk-ic" style="${ic}"></i><span><b>${esc(l.label)}</b><small>${esc(l.sub)}${z < minZ ? `${l.sub ? " · " : ""}zoom in` : ""}</small></span><input type="checkbox" class="hk-sw" data-layer="${k}"${shown.has(k) ? " checked" : ""} aria-label="${esc(l.label)}"></label>`;
     }).join("")).join("");
   }
@@ -864,6 +879,7 @@ out center tags qt;`;
     const k = e.target.dataset.layer; if (!k) return;
     if (e.target.checked) shown.add(k); else shown.delete(k);
     store.set("hikeLayers", [...shown]);
+    if (k === "bikes") { if (cur && hid(cur)) { $("hkHike").hidden = true; select(null); } draw(); renderList(); }
     applyLayers();
   });
   let groundOn = false;
@@ -922,7 +938,7 @@ out center tags qt;`;
   const tierOf = (h) => (h.km < 1 ? 3 : !(h.g > 0 || h.rel) ? 2 : h.shared ? 1 : 0);
   const inView = () => {
     const v = map.getBounds(), c = [map.getCenter().lat, map.getCenter().lng];
-    return [...hikes.values()].filter((h) => h.km >= 0.3 && v.intersects(L.latLngBounds([h.bb[0], h.bb[1]], [h.bb[2], h.bb[3]])))
+    return [...hikes.values()].filter((h) => h.km >= 0.3 && !hid(h) && v.intersects(L.latLngBounds([h.bb[0], h.bb[1]], [h.bb[2], h.bb[3]])))
       .map((h) => ({ h, d: kmTo(h.c, c), t: tierOf(h) })).sort((a, b) => a.t - b.t || a.d - b.d).map((x) => x.h);
   };
   const subOf = (h) => [GRADES[h.g].label, fmtKm(h.km) + " of trail", h.rel ? "hiking route" : "", h.shared ? "shared with bikes" : ""].filter(Boolean).join(" · ");
@@ -949,7 +965,7 @@ out center tags qt;`;
     if (k.length < 2) return [];
     // The name has the letters typed, or is one slip off ("garibaldy"): place-search.js slips.
     const P = window.tfPlaceSearch, slip = (n) => k.length >= 4 && P && P.slips && P.slips(k, n) >= 0;
-    const all = [...hikes.values()], exact = all.filter((h) => nameKey(h.name).includes(k));
+    const all = [...hikes.values()].filter((h) => !hid(h)), exact = all.filter((h) => nameKey(h.name).includes(k));
     return (exact.length ? exact : all.filter((h) => slip(nameKey(h.name)))).slice(0, 4)
       .map((h) => ({ name: h.name, sub: `Hike · ${GRADES[h.g].label} · ${fmtKm(h.km)}`, ic: "🥾", lat: h.c[0], lon: h.c[1], bb: null, zoom: 14, hike: h.id }));
   }
@@ -1892,7 +1908,7 @@ out center tags qt;`;
   // The nearest hikes to c (1 to 40 km long, within 25 km): Where to hike today, and the Today card (today.js).
   // Real hikes first (graded or a signed hiking route, not a bike trail), nearest first within each (Hiking review
   // 2026-12-01, upgrade 3: Today near Whistler was mostly bike trails and valley paths).
-  const todayList = (c) => [...hikes.values()].filter((h) => h.km >= 1 && h.km <= 40).map((h) => ({ h, d: kmTo(h.c, c), t: tierOf(h) })).filter((x) => x.d <= 25)
+  const todayList = (c) => [...hikes.values()].filter((h) => !hid(h) && h.km >= 1 && h.km <= 40).map((h) => ({ h, d: kmTo(h.c, c), t: tierOf(h) })).filter((x) => x.d <= 25)
     .sort((a, b) => a.t - b.t || a.d - b.d).slice(0, 24).map((x) => x.h);
   // The snow and weather at the top of each hike, kept 30 minutes. Throws when the weather can't be read.
   async function fillToday(list) {
@@ -2033,11 +2049,11 @@ out center tags qt;`;
       if (phone() && t && t.getAttribute("aria-current") !== "true") t.click();
       if (what === "log") openLog(); else if (what === "saved") renderSaved(); else if (what === "today") openToday(); else if (what === "plan") setPlanning(true);
     },
-    todayPicks, trailCond, climbOf, seasonClosed, levelOf, avyLineOf, mainLine: (h) => mainLine(h, shapeOf(h)), zoneParks, savedParks, passFor,
+    bikeOf, todayPicks, trailCond, climbOf, seasonClosed, levelOf, avyLineOf, mainLine: (h) => mainLine(h, shapeOf(h)), zoneParks, savedParks, passFor,
     // The Today card (today.js): a saved hike on the map with its card open (or just the map there, if its trails aren't loaded).
     // Ask in plain words (ask.js, Hiking review upgrade 6): the hikes within r km of c that are loaded, real hikes only
     // (1 km or more, not a bike trail), with what is along each; busy while trails are still loading there.
-    near: (c, r, withKinds) => [...hikes.values()].filter((h) => h.name && h.km >= 1 && tierOf(h) < 2 && kmTo(h.c, c) <= r).map((h) => ({
+    near: (c, r, withKinds) => [...hikes.values()].filter((h) => !hid(h) && h.name && h.km >= 1 && tierOf(h) < 2 && kmTo(h.c, c) <= r).map((h) => ({
       id: h.id, name: h.name, t: tierOf(h), g: h.g, grade: GRADES[h.g].label, km: h.km, shape: shapeOf(h).kind, d: kmTo(h.c, c), c: h.c, from: h.gFrom ? h.gFrom.by : "",
       kinds: withKinds ? [...new Set(alongHike(h).map((p) => p.k))] : [] })),   // what's along: only when the question names one (it reads every place)
     named: (q) => { const k = fold(q); return !!k && [...hikes.values()].some((h) => h.name && fold(h.name) === k); },
