@@ -1,0 +1,10 @@
+Hiking: trail grades now use the mountain bike colours and marks: green easy, blue moderate, black hard, red expert, grey not graded. ||| Randonnée : les niveaux des sentiers utilisent maintenant les couleurs et les symboles du vélo de montagne : vert facile, bleu modéré, noir difficile, rouge expert, gris non classé.
+to a valley or town: its hiking trails show, coloured by grade with the mountain bike colours (green easy, blue moderate, black hard, red expert). ||| sur une vallée ou une ville : ses sentiers de randonnée s'affichent, colorés selon le niveau avec les couleurs du vélo de montagne (vert facile, bleu modéré, noir difficile, rouge expert).
+The mountain bike colours: ||| Les couleurs du vélo de montagne :
+green ||| vert
+blue ||| bleu
+black ||| noir
+red ||| rouge
+easy, ||| facile,
+moderate, ||| modéré,
+hard, ||| difficile,

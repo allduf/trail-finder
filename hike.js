@@ -10,7 +10,7 @@
 //    and time (Open-Meteo elevation), the snow at its highest point today, the park it's in and the pass it needs, and
 //    the closures, warnings and wildfires near it (the nightly closures.json and fires files the app already has).
 //  - Hikes in view: every named hiking trail and hiking route in view, nearest first, by grade.
-// Map: hiking trails coloured by grade (green easy, blue moderate, orange hard, red dashed expert, brown not graded),
+// Map: hiking trails coloured by grade as MTB trails are (green easy, blue moderate, black hard, red dashed expert, grey not graded),
 // fetched from OpenStreetMap (Overpass) for the squares in view at zoom 11 and up, kept on the phone for a week. They
 // are ordinary Leaflet lines, so the 3D map copies them (with their names and taps) by itself (map3d.js).
 // Recording a hike: the Hike tab (navigate.js) saves the track with sport "hike"; My hikes lists them.
@@ -54,14 +54,17 @@
   const MIN_ZOOM = 11;
 
   // ---------- grades ----------
-  // OpenStreetMap's sac_scale (the Swiss Alpine Club hiking scale), in the words Canadian parks use.
+  // OpenStreetMap's sac_scale (the Swiss Alpine Club hiking scale), in the words Canadian parks use, with the mountain
+  // bike colours and marks (alex 2026-12-01: "the same color grading as the mtb"): easy green, moderate blue, hard black,
+  // expert double black (red, dashed on the map: alpine routes), not graded grey, as index.html's DIFF and UNRATED.
   const GRADES = [
-    { k: "none", label: "Not graded", sub: "No grade on the map yet", c: "#8d6e46" },
-    { k: "easy", label: "Easy", sub: "A clear path, little climbing", c: "#2f9e44" },
-    { k: "moderate", label: "Moderate", sub: "Mountain trail: steep or rough in parts", c: "#1c7ed6" },
-    { k: "hard", label: "Hard", sub: "Demanding: exposed bits, sure footing needed", c: "#e8590c" },
-    { k: "expert", label: "Expert", sub: "Alpine route or scramble: hands needed, route finding", c: "#c92a2a" },
+    { k: "none", label: "Not graded", sub: "No grade on the map yet", c: "#8a8f98", sym: "" },
+    { k: "easy", label: "Easy", sub: "A clear path, little climbing", c: "#2f9e44", sym: "●" },
+    { k: "moderate", label: "Moderate", sub: "Mountain trail: steep or rough in parts", c: "#1c6fe0", sym: "■" },
+    { k: "hard", label: "Hard", sub: "Demanding: exposed bits, sure footing needed", c: "#1b1b1b", sym: "◆" },
+    { k: "expert", label: "Expert", sub: "Alpine route or scramble: hands needed, route finding", c: "#d6202a", sym: "◆◆" },
   ];
+  const gLabel = (g) => (g.sym ? g.sym + " " : "") + g.label;   // "◆ Hard", as the MTB chips write "◆ Black"
   const SAC = { hiking: 1, mountain_hiking: 2, demanding_mountain_hiking: 3, alpine_hiking: 4, demanding_alpine_hiking: 4, difficult_alpine_hiking: 4 };
   const gradeOf = (t) => {
     const s = String(t.sac_scale || "").trim();
@@ -119,7 +122,7 @@
   }
   // ---------- Hiking's own layers (in Layers, like Moto's and Fishing's) ----------
   const LAYERS = {
-    trails: { g: "Trails", label: "Hiking trails", sub: "Coloured by grade (zoom in)", on: true, icon: ["#1c7ed6", "line"] },
+    trails: { g: "Trails", label: "Hiking trails", sub: "Coloured by grade (zoom in)", on: true, icon: ["#1c6fe0", "line"] },
     start: { g: "Places", label: "Trailheads and parking", sub: "Where hikes start", on: true, icon: ["#7c3aed", "dot"] },
     sleep: { g: "Places", label: "Huts, shelters and campsites", sub: "Backcountry huts too, with booking from the clubs", on: true, icon: ["#b5651d", "dot"] },
     see: { g: "Places", label: "Viewpoints and waterfalls", sub: "", on: true, icon: ["#f08c00", "dot"] },
@@ -157,9 +160,9 @@ body:not(.sport-hike) #hikePane, body:not(.sport-hike) .leaflet-hike-pane { disp
 #hikePane .hk-pill svg { color: ${ACC}; }
 #hikePane .hk-pill.on, #hikePane .hk-pill.go { background: ${ACC}; border-color: ${ACC}; color: #fff; }
 #hikePane .hk-pill.on svg, #hikePane .hk-pill.go svg { color: #fff; }
-#hikePane .hk-badge { display: inline-flex; align-items: center; gap: 6px; font-weight: 800; font-size: .8rem; padding: 3px 10px; border-radius: 999px; color: #fff; background: var(--c); }
+#hikePane .hk-badge { display: inline-flex; align-items: center; gap: 6px; font-weight: 800; font-size: .8rem; padding: 3px 10px; border-radius: 999px; color: #fff; background: var(--c); box-shadow: inset 0 0 0 1px rgba(255,255,255,.3); }
 #hikePane .hk-fact { display: inline-flex; align-items: center; font-weight: 700; font-size: .8rem; padding: 3px 10px; border-radius: 999px; background: var(--chip); }
-#hikePane .hk-dot { display: inline-block; width: 10px; height: 10px; border-radius: 50%; background: var(--c); flex: none; }
+#hikePane .hk-dot { display: inline-block; width: 10px; height: 10px; border-radius: 50%; background: var(--c); flex: none; box-shadow: inset 0 0 0 1px rgba(255,255,255,.3); }
 #hikePane .hk-warn { border-left: 4px solid #e8590c; padding: 4px 0 4px 9px; font-size: .82rem; }
 #hikePane .hk-warn.bad { border-color: #c92a2a; }
 #hikePane .hk-warn.ok { border-color: #8a929b; }
@@ -809,7 +812,7 @@ out center tags qt;`;
   function renderLayers() {
     const z = map.getZoom();
     $("hkLayerList").innerHTML = LAYER_GROUPS.map((g) => `<p class="hk-group">${esc(g)}</p>` + Object.entries(LAYERS).filter(([, l]) => l.g === g).map(([k, l]) => {
-      const ic = l.icon[1] === "dot" ? `border-radius:50%;background:${l.icon[0]};width:14px;height:14px;margin:4px;border:2px solid #fff;box-shadow:0 0 0 1px #0002` : l.icon[1] === "line" ? `background:linear-gradient(90deg,#2f9e44 0 33%,#1c7ed6 33% 66%,#e8590c 66%);height:6px;margin:8px 0;border-radius:3px` : `background:linear-gradient(135deg,#facc15,#f08c00,#e03131)`;
+      const ic = l.icon[1] === "dot" ? `border-radius:50%;background:${l.icon[0]};width:14px;height:14px;margin:4px;border:2px solid #fff;box-shadow:0 0 0 1px #0002` : l.icon[1] === "line" ? `background:linear-gradient(90deg,#2f9e44 0 25%,#1c6fe0 25% 50%,#1b1b1b 50% 75%,#d6202a 75%);height:6px;margin:8px 0;border-radius:3px` : `background:linear-gradient(135deg,#facc15,#f08c00,#e03131)`;
       const minZ = k === "trails" ? MIN_ZOOM : k === "slope" ? 9 : PLACE_ZOOM;
       return `<label class="hk-layer"><i class="hk-ic" style="${ic}"></i><span><b>${esc(l.label)}</b><small>${esc(l.sub)}${z < minZ ? `${l.sub ? " · " : ""}zoom in` : ""}</small></span><input type="checkbox" class="hk-sw" data-layer="${k}"${shown.has(k) ? " checked" : ""} aria-label="${esc(l.label)}"></label>`;
     }).join("")).join("");
@@ -850,7 +853,7 @@ out center tags qt;`;
     if (!box || box.hidden) return;
     const line = (c, dash) => `<i class="${dash ? "dash" : ""}" style="--c:${c};background:${c}"></i>`, dot = (c) => `<i class="d" style="background:${c}"></i>`;
     const places = Object.values(PLACES).filter((p) => p.layer && shown.has(p.layer));
-    box.innerHTML = (shown.has("trails") ? `<b>Hiking trails, by grade</b>${GRADES.slice(1).map((g, i) => `<div>${line(g.c, i === 3)}${esc(g.label)}</div>`).join("")}<div>${line(GRADES[0].c)}${esc(GRADES[0].label)}</div><div>${line("#8d6e46", true)}Other paths</div>` : "")
+    box.innerHTML = (shown.has("trails") ? `<b>Hiking trails, by grade</b>${GRADES.slice(1).map((g, i) => `<div>${line(g.c, i === 3)}<span style="color:${g.c}">${g.sym}</span> ${esc(g.label)}</div>`).join("")}<div>${line(GRADES[0].c)}${esc(GRADES[0].label)}</div><div>${line("#8d6e46", true)}Other paths</div>` : "")
       + (places.length ? `<b>Places</b>${places.map((p) => `<div>${dot(p.c)}${esc(p.label)}</div>`).join("")}` : "")
       + (shown.has("slope") ? `<b>Slope angle</b><div><i class="box" style="background:#facc15"></i>25-35°</div><div><i class="box" style="background:#f08c00"></i>35-45°</div><div><i class="box" style="background:#e03131"></i>Over 45°</div>` : "")
       + (plan.route || plan.pts.length ? `<b>Your plan</b><div>${line("#d6336c")}Planned hike</div>` : "")
@@ -1227,7 +1230,7 @@ out center tags qt;`;
     const along = alongHike(h);
     const web = first("website");
     el.innerHTML = `<header>${svg(IC.boot)}<h3>${esc(h.name)}</h3><button type="button" class="hk-x" data-save="${esc(h.id)}" aria-label="${isSaved ? "Remove from Saved" : "Save this hike"}" title="${isSaved ? "Saved: tap to remove" : "Save this hike"}" style="${isSaved ? `color:#f59f00` : ""}">${svg(IC.star, 16)}</button>${closeX("hkHike")}</header>
-      <div class="hk-row"><span class="hk-badge" style="--c:${g.c}">${esc(g.label)}</span><span class="hk-fact">${fmtKm(h.km)}</span><span class="hk-fact">${esc(shapeWord)}</span>${h.shared ? `<span class="hk-fact">Shared with bikes</span>` : ""}</div>
+      <div class="hk-row"><span class="hk-badge" style="--c:${g.c}">${esc(gLabel(g))}</span><span class="hk-fact">${fmtKm(h.km)}</span><span class="hk-fact">${esc(shapeWord)}</span>${h.shared ? `<span class="hk-fact">Shared with bikes</span>` : ""}</div>
       <p class="hk-note">${esc(g.sub)}${h.gFrom ? ` · <span>Grade for the whole hike from</span> ${h.gFrom.url ? `<a href="${esc(h.gFrom.url)}" target="_blank" rel="noopener">${esc(h.gFrom.by)}</a>` : esc(h.gFrom.by)}` : h.g ? " (the hardest part)" : ""}${surf ? ` · ${esc(surf)}` : ""}${tags.some((t) => /^(bad|horrible|no)$/.test(t.trail_visibility || "")) ? " · path hard to see in places" : ""}</p>
       ${Array.isArray(h.photos) ? hikePhHtml(h.photos) : ""}
       ${first("description") ? `<p>${esc(String(first("description")).slice(0, 300))}</p>` : ""}
