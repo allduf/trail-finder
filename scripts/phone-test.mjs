@@ -200,6 +200,14 @@ async function sportRun(sport, dev) {
     });
     note(p, sport, "Normal caution and Simple terrain aren't green", !greens.length, greens.join(", "));
   }
+  // Wildfires stay out of Skiing in winter, Nov 15 to Apr 30 (Skiing feature review, alex chose 2026-12-01: "1 under
+  // control, within 100 km" showed in December), and stay in every other sport.
+  {
+    const d = new Date(), md = (d.getMonth() + 1) * 100 + d.getDate(), want = sport === "ski" && (md >= 1115 || md <= 430);
+    await wait(100);
+    const hid = await page.evaluate(() => { const b = document.getElementById("firesBtn"); return b ? b.hidden : null; });
+    note(p, sport, want ? "Wildfires hidden in Skiing in winter" : "Wildfires in Layers", hid === want, `the Wildfires switch is ${hid ? "hidden" : "shown"}`);
+  }
 
   // Today, in this sport's own words (today.js: a card in the sport's panel; MTB: status.js's Where to ride today).
   // The weather is cut off here, so the card says so; it must open and fill its lists.
