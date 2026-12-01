@@ -191,8 +191,10 @@ const TITLES = {
 async function nightAt(hour, when) {
   let avy = null;
   try { avy = JSON.parse(await readFile(join(root, "data/avalanche.json"), "utf8")); } catch {}
+  const asked = [];   // the weather calls (cut off here), for the "up high" check
   const p = await phone({ net: async (route, u, local, map) => {
     if (local && /\/data\/avalanche\.json$/.test(u.pathname) && avy) return route.fulfill({ contentType: "application/json", body: JSON.stringify(avy) });
+    if (u.hostname === "api.open-meteo.com") asked.push(u);
     return local || map ? route.continue().catch(() => {}) : route.abort().catch(() => {});
   } });
   if (!avy) { await step(p, `${when}: Avalanche test file`, () => "data/avalanche.json missing (bash scripts/site-data.sh get)"); await p.ctx.close(); return; }
@@ -219,6 +221,14 @@ async function nightAt(hour, when) {
     await pick(p, "ski"); await wait(6000); await today(p, "ski"); await stillWaiting(p, "ski", 30_000);
     const t = await text(p, `${todaySel("ski")} .tdy-avy`);
     return found && /Considerable/.test(t) ? "" : `the test's bulletin didn't show (${found} area(s) set): "${t.slice(0, 100)}"`;
+  });
+  // Skiing today up high (Skiing feature review, alex chose 2026-12-01): in the village the card said 0 cm while it
+  // snowed on the mountain. The card also asks the weather at the height where the forecast area's alpine starts.
+  await step(p, `${when}: Skiing: Today asks the weather up high`, async () => {
+    const hi = await p.page.evaluate(() => (window.tfSki && window.tfSki.alpineAt ? window.tfSki.alpineAt(50.1163, -122.9574) : null));
+    if (!(hi > 0)) return `no alpine height for Whistler (${hi})`;
+    const up = asked.some((u) => u.searchParams.get("past_days") === "2" && (u.searchParams.get("elevation") || "").split(",").includes(String(Math.round(hi))));
+    return up ? "" : `the Today card didn't ask the weather at ${Math.round(hi)} m`;
   });
   await closeToday(p);
   await away(p);

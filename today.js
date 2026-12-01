@@ -81,6 +81,7 @@
 .tdy .tdy-body { padding: 0 12px 12px; }
 .tdy h3 { margin: 14px 0 6px; font-size: .78rem; font-weight: 800; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); }
 .tdy .tdy-from { margin: 0 0 6px; color: var(--muted); font-size: .85rem; }
+.tdy .tdy-up { margin: 10px 0 4px; font-weight: 700; font-size: .85rem; } .tdy .tdy-up span + span { font-weight: 400; color: var(--muted); }
 .tdy ul { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
 .tdy .tdy-here { border: 1px solid var(--line); border-radius: 12px; padding: 10px 12px; display: flex; flex-direction: column; gap: 4px; font-size: .9rem; }
 .tdy .tdy-kv { display: flex; justify-content: space-between; gap: 10px; }
@@ -144,13 +145,15 @@
   }
 
   // ---------- weather for every place on the card: one call, the middle of three models ----------
-  async function weather(pts, fish, hike) {
+  // ele: one height for every place (metres), for the weather up high instead of at the ground under each place.
+  async function weather(pts, fish, hike, ele) {
     if (!pts.length) return [];
     const q = new URLSearchParams({ latitude: pts.map((p) => p[0].toFixed(3)).join(","), longitude: pts.map((p) => p[1].toFixed(3)).join(","),
       daily: "temperature_2m_max,temperature_2m_min,precipitation_sum,snowfall_sum,precipitation_probability_max,wind_speed_10m_max,wind_gusts_10m_max,wind_direction_10m_dominant,sunrise,sunset",
       hourly: "snowfall,precipitation" + (fish ? ",temperature_2m,pressure_msl,wind_speed_10m,wind_gusts_10m,cloud_cover" : "")
         + (hike ? ",temperature_2m,snow_depth,soil_moisture_0_to_1cm,soil_moisture_1_to_3cm,soil_moisture_3_to_9cm" : ""),
       past_days: "2", forecast_days: "2", timezone: "auto", wind_speed_unit: "kmh" });
+    if (ele != null) q.set("elevation", pts.map(() => Math.round(ele)).join(","));
     const url = `https://api.open-meteo.com/v1/forecast?${q}`;
     let j = await (window.tfWx ? window.tfWx.getChecked(url, 15000) : fetch(url).then((r) => { if (!r.ok) throw new Error(`HTTP ${r.status}`); return r.json(); }));
     if (!Array.isArray(j)) j = [j];
@@ -213,13 +216,23 @@
       .map(({ t, ll, d }) => ({ ll, name: t.n || "Tour", d, open: () => { if (t.bb) map.fitBounds([[t.bb[0], t.bb[1]], [t.bb[2], t.bb[3]]]); else map.setView(ll, 13); if (window.tfSki && window.tfSki.tours) window.tfSki.tours(); } }));
     const all = [from.ll, ...near.map((x) => x.ll), ...saved.map((x) => x.ll)];
     const avys = lite ? [] : await Promise.all(all.map(avyAt));   // the short line has no ratings: read them when the card opens
+    // Up high (alex chose 2026-12-01, Skiing review): where you are can be the village (0 cm and 5°C) while it snows
+    // on the mountain. The same place's weather at the height where the forecast area's alpine starts (an estimate).
+    const hiM = window.tfSki && window.tfSki.alpineAt ? await window.tfSki.alpineAt(from.ll[0], from.ll[1]).catch(() => null) : null;
+    let up = null;
+    if (hiM) { try { up = (await weather([from.ll], false, false, hiM))[0] || null; } catch {} }
+    const at = hiM ? `${Math.round(hiM).toLocaleString("en-CA")} m` : "";
     const snow = (s) => (s ? `New snow ${cm(s.snowPast)} in the last 24 h, ${cm(s.snowNext)} forecast in the next 24 h` : "");
     return {
       near, saved, fish: false,
       // The first bulletin on the card to run out: its ratings come off then (refreshIfOld).
       until: Math.min(Infinity, ...avys.filter((a) => a && a.bands && a.until).map((a) => a.until)),
-      brief: (s) => [["New snow, last 24 h", cm(s.snowPast)], ["Snow forecast, next 24 h", cm(s.snowNext)], ["High and low", `${deg(s.hi)} / ${deg(s.lo)}`]],
-      here: (s) => `${s ? kv("New snow, last 24 h", cm(s.snowPast)) + kv("Snow forecast, next 24 h", cm(s.snowNext)) + kv("High and low", `${deg(s.hi)} / ${deg(s.lo)}`) : ""}${avyLine(avys[0])}`,
+      brief: (s) => (up ? [["New snow up high, last 24 h", cm(up.snowPast)], ["Next 24 h", cm(up.snowNext)], ["High and low up high", `${deg(up.hi)} / ${deg(up.lo)}`]]
+        : [["New snow, last 24 h", cm(s.snowPast)], ["Snow forecast, next 24 h", cm(s.snowNext)], ["High and low", `${deg(s.hi)} / ${deg(s.lo)}`]]),
+      here: (s) => `${s ? kv("New snow, last 24 h", cm(s.snowPast)) + kv("Snow forecast, next 24 h", cm(s.snowNext)) + kv("High and low", `${deg(s.hi)} / ${deg(s.lo)}`) : ""}`
+        + (up ? `<p class="tdy-up"><span>Up high, at ${esc(at)}</span> <span>(where the alpine starts in this avalanche forecast area, an estimate)</span></p>`
+          + kv("New snow, last 24 h", cm(up.snowPast)) + kv("Snow forecast, next 24 h", cm(up.snowNext)) + kv("High and low", `${deg(up.hi)} / ${deg(up.lo)}`) : "")
+        + avyLine(avys[0]),
       why: (x, s, k) => snow(s),
       // A place with the same "no rating" reason as where you are: said once, at the top.
       // Or in the same forecast area as where you are: one short line, the ratings are the ones at the top.
@@ -229,7 +242,7 @@
         if (a && h && a.bands && h.bands && a.area === h.area && a.url === h.url) return `<small>Avalanche ratings: the same Avalanche Canada forecast area as at the top.</small>`;
         return avyLine(a);
       },
-      note: "New snow: a weather model's estimate at the area or the tour's start, not a snow report. Avalanche ratings: Avalanche Canada, exactly as given for today, by elevation band.",
+      note: "New snow: a weather model's estimate where you are, up high and at the area or the tour's start, not a snow report. Avalanche ratings: Avalanche Canada, exactly as given for today, by elevation band.",
     };
   }
 
