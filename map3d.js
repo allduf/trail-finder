@@ -2543,41 +2543,160 @@
   // skipped unless something listens for "sourcedataloading" (nothing in the app does).
   // MapLibre internals (pinned 5.24.0): any surprise leaves MapLibre as it is.
   // Computers only (alex 2026-11-25: computer recordings get computer fixes; phones draw 3D natively).
+  let paintCoords = null;   // each source's drawable pieces, sorted once for the frame being painted (quickPieces, 6)
+  let pieceBoxes = null;   // each candidate piece's box, kept while MapLibre picks the pieces of every source (quickPieces)
+  // MapLibre's own formula for how detailed a piece should be (5.24.0, covering tiles: Te(a, b)), operation for
+  // operation, with its two sums kept while the camera stays where it is (quickPieces, 5). One function per (a, b).
+  const pieceZooms = {};
+  const pieceZoom = (a, b) => pieceZooms[a + "/" + b] || (pieceZooms[a + "/" + b] = (() => {
+    const MAX_PITCH = 89.25, rad = (x) => x * Math.PI / 180, log2 = (x) => Math.log(x) / Math.LN2;
+    const sum = (e, t, i) => { let o = 0; const w = (i - t) / 10; for (let r = 0; r < 10; r++) o += w * Math.pow(Math.cos(t + (r + .5) / 10 * (i - t)), e); return o; };
+    let kr, ks, kn, l = 0, half = 1, far = 0;
+    return (zoom, dist, r, s, fov) => {
+      if (r !== kr || s !== ks || fov !== kn) {
+        kr = r; ks = s; kn = fov;
+        l = 2 * ((a - 1) / log2(Math.cos(rad(MAX_PITCH - fov)) / Math.cos(rad(MAX_PITCH))) - 1);
+        const c = Math.acos(r / s), h = 2 * sum(l - 1, 0, rad(fov / 2)), u = Math.min(rad(MAX_PITCH), c + rad(fov / 2)), d = sum(l - 1, Math.min(u, c - rad(fov / 2)), u);
+        half = Math.max(.5, Math.cos(rad(fov / 2)));
+        far = log2(Math.max(1, d / h / b)) / 2;
+      }
+      const tilt = Math.atan(dist / r), p = Math.hypot(dist, r);
+      let m = zoom;
+      m += log2(s / p / half); m += l * log2(Math.cos(tilt)) / 2; m -= far;
+      return m;
+    };
+  })());
+  window.tf3dPieceZoom = pieceZoom;   // for tests (compared with MapLibre's own)
+  const sameMath = () => !PHONE && !!(window.maplibregl && typeof maplibregl.getVersion === "function" && maplibregl.getVersion() === "5.24.0");
   function quickPieces() {
     if (PHONE || !gl) return;
     const T = gl.terrain, st = gl.style;
-    // The memo lives only while MapLibre picks each source's pieces (style._updateSources), a fresh one each time: the
-    // camera's own height reads after it, and lookups between frames (a tap's search), read the heights as they are.
+    // (3) Skiing's Winter map is four stacks of small pictures, ~1,200 of them in view at Whistler, and every stack
+    // walks the same tree of candidate pieces (alex's recording 2026-12-01: a steady 15 to 22 frames a second while
+    // turning, no stops; ~55 ms of MapLibre's frame step on the processor in Skiing against ~15 ms in MTB). Each
+    // candidate's box (its place and its ground heights: nothing in it depends on the source) is now worked out once
+    // and reused by every stack. Only while MapLibre picks each source's pieces (style._updateSources): the camera's
+    // own height reads after it, and lookups between frames (a tap's search), read the heights as they are.
+    const prov = gl.transform && typeof gl.transform.getCoveringTilesDetailsProvider === "function" ? gl.transform.getCoveringTilesDetailsProvider() : null;
+    const PP = prov && Object.getPrototypeOf(prov);
+    if (PP && !PP.tfBoxes && typeof PP.getTileBoundingVolume === "function") {
+      PP.tfBoxes = true;
+      const box = PP.getTileBoundingVolume;
+      PP.getTileBoundingVolume = function (id, wrap, elev, opts) {
+        const m = pieceBoxes;
+        if (!m || !m.on || !id || !opts || opts.terrain !== m.terrain || !(id.z >= 0 && id.z <= 22)) return box.apply(this, arguments);
+        let w = m.by.get(wrap);
+        if (!w) m.by.set(wrap, w = new Map());
+        const k = (id.x * (1 << id.z) + id.y) * 32 + id.z;
+        let r = w.get(k);
+        if (!r) {
+          m.flat = false;
+          r = box.apply(this, arguments);
+          if (!m.flat) w.set(k, r);   // (with no heights loaded there yet, the box depends on the camera: not kept)
+        }
+        return r;
+      };
+    }
+    // The boxes are kept from frame to frame, since a turn tries nearly the same ~1,500 candidates each frame:
+    // forgotten when a height tile arrives (quiet events, below), and after 2 s.
     if (T && st && typeof st._updateSources === "function" && st.tfQuick !== T) {
-      const prev = st.tfQuickWrap ? st.tfQuickOrig : st._updateSources, upd = prev, mm = Object.getPrototypeOf(T).getMinMaxElevation;
-      if (typeof mm === "function") {
-        st.tfQuick = T; st.tfQuickOrig = prev; st.tfQuickWrap = true;
-        st._updateSources = function () {
-          const memo = new Map(), own = Object.prototype.hasOwnProperty.call(T, "getMinMaxElevation"), was = T.getMinMaxElevation;
-          T.getMinMaxElevation = function (id) {
-            const k = id && id.key;
-            if (k === undefined) return was.apply(this, arguments);
-            let r = memo.get(k);
-            if (!r) { r = was.apply(this, arguments); memo.set(k, r); }
-            return { minElevation: r.minElevation, maxElevation: r.maxElevation };
-          };
-          try { return upd.apply(this, arguments); } finally { if (own) T.getMinMaxElevation = was; else delete T.getMinMaxElevation; }
+      const upd = st.tfQuickWrap ? st.tfQuickOrig : st._updateSources, mm = Object.getPrototypeOf(T).getMinMaxElevation;
+      st.tfQuick = T; st.tfQuickOrig = upd; st.tfQuickWrap = true;
+      const m = { terrain: T, on: false, flat: false, by: new Map(), since: 0 };
+      st._updateSources = function () {
+        const own = Object.prototype.hasOwnProperty.call(T, "getMinMaxElevation"), was = T.getMinMaxElevation, now = performance.now();
+        if (now - m.since > 2000) { m.by = new Map(); m.since = now; }
+        if (typeof mm === "function") T.getMinMaxElevation = function () {
+          const r = was.apply(this, arguments);
+          if (!r || r.minElevation == null || r.maxElevation == null) m.flat = true;
+          return r;
         };
-      }
+        pieceBoxes = m; m.on = true;
+        try { return upd.apply(this, arguments); } finally {
+          m.on = false;
+          if (typeof mm === "function") { if (own) T.getMinMaxElevation = was; else delete T.getMinMaxElevation; }
+        }
+      };
+    }
+    // (4) Before painting, MapLibre worked out for each of those ~1,200 pictures which pieces of ground it lies on, by
+    // trying it against every piece of ground and making a new position for each try: ~15,000 a frame, a third of the
+    // frame step. The answer for a picture only changes when the pieces of ground do, so it is kept until then.
+    const ttm = T && T.tileManager;
+    if (ttm && !ttm.tfCoords && typeof ttm._getTerrainCoordsForRegularTile === "function") {
+      ttm.tfCoords = true;
+      const own = ttm._getTerrainCoordsForRegularTile;
+      let keys = null, sig = "", memo = new Map();
+      ttm._getTerrainCoordsForRegularTile = function (id) {
+        const k = id && id.key;
+        if (k === undefined || !this._renderableTilesKeys) return own.apply(this, arguments);
+        if (this._renderableTilesKeys !== keys) {
+          keys = this._renderableTilesKeys;
+          const now = keys.join();
+          if (now !== sig || memo.size > 6000) { sig = now; memo = new Map(); }
+        }
+        let r = memo.get(k);
+        if (!r) { r = own.apply(this, arguments); memo.set(k, r); }
+        return r;
+      };
     }
     const tms = gl && gl.style && gl.style.tileManagers;
     if (!tms) return;
+    const pa = gl.painter;
+    if (pa && !pa.tfCoords && typeof pa.render === "function") {
+      pa.tfCoords = true;
+      const paint = pa.render;
+      pa.render = function () { paintCoords = new Map(); try { return paint.apply(this, arguments); } finally { paintCoords = null; } };
+    }
+    // (7) Under last winter's photos, Winter's snowy stand-in photos ("fill") are empty pictures that are never painted
+    // (skipEmpty), yet they were the biggest stack at Whistler: ~470 of the ~1,200 pictures sorted every frame. Where
+    // the Winter photos cover the ground, the stand-in has no pieces at all now.
+    const fill = tms.fill && tms.fill._source;
+    if (fill && !fill.tfCovered && typeof fill.hasTile === "function") {
+      fill.tfCovered = true;
+      const has = fill.hasTile;
+      loadWinterBlocks().then((have) => {
+        if (!have || typeof have.has !== "function") return;
+        fill.hasTile = function (id) {
+          const c = id && id.canonical;
+          return !(c && covered(have, c.z, c.x, c.y)) && has.apply(this, arguments);
+        };
+        try { if (gl) gl.triggerRepaint(); } catch {}
+      }).catch(() => {});
+    }
+    // (5) How detailed a candidate piece should be, for how far it is from the camera: MapLibre's formula adds up two
+    // curves in 20 steps for every candidate of every source, and both sums are the same for a whole frame (they depend
+    // on the camera only). Here is the same formula, operation for operation (MapLibre 5.24.0, covering tiles), with
+    // those sums worked out once per camera position (pieceZoom). Only on that exact version.
+    // (The sources with their own detail setting get theirs where it is set: "lod" below.)
+    const same = sameMath();
     for (const id in tms) {
       const tm = tms[id];
+      if (same && tm && tm._source && tm._source.calculateTileZoom === undefined) tm._source.calculateTileZoom = pieceZoom(9.314, 3);
       if (!tm || tm.tfQuietEv || typeof tm.fire !== "function") continue;
       tm.tfQuietEv = true;
+      // (6) The pieces of a source that can be drawn, in drawing order: MapLibre sorted them three times a frame, once
+      // in the order names are drawn in, which a source of pictures never uses (and that sort makes two new points for
+      // every comparison). A source of pictures gets no names order, and the plain order is sorted once per frame.
+      const vis = tm.getVisibleCoordinates, pictures = !!tm._source && (tm._source.type === "raster" || tm._source.type === "raster-dem");
+      if (typeof vis === "function") tm.getVisibleCoordinates = function (names) {
+        if (names) return pictures ? [] : vis.apply(this, arguments);
+        const f = paintCoords;
+        if (!f) return vis.apply(this, arguments);
+        let r = f.get(this);
+        if (!r) f.set(this, r = vis.apply(this, arguments));
+        return r;
+      };
       const fire = tm.fire;
       tm.fire = function (ev) {
         const ty = ev && ev.type, d = this._eventedParentData;
+        // A height tile arrived: the heights kept for the candidate pieces are looked up again.
+        if (ty === "data" && pieceBoxes && gl.terrain && gl.terrain.tileManager && gl.terrain.tileManager.tileManager === this) pieceBoxes.by = new Map();
         // A piece starting to load: its source isn't loaded, so "false" is the right answer without checking every piece.
-        if (ty === "dataloading" && typeof d === "function" && !gl.listens("sourcedataloading")) {
-          const self = this;
-          this._eventedParentData = () => ({ isSourceLoaded: false, source: self.serialize(), sourceId: self.id });
+        // A piece dropped before it arrived (dozens a frame while turning Skiing's Winter map): nothing in the app
+        // listens for that, so nothing is checked.
+        if (typeof d === "function" && ((ty === "dataloading" && !gl.listens("sourcedataloading")) || (ty === "dataabort" && !gl.listens("sourcedataabort")))) {
+          const self = this, loading = ty === "dataloading";
+          this._eventedParentData = () => (loading ? { isSourceLoaded: false, source: self.serialize(), sourceId: self.id } : { sourceId: self.id });
           try { return fire.apply(this, arguments); } finally { this._eventedParentData = d; }
         }
         return fire.apply(this, arguments);
@@ -3466,7 +3585,7 @@
     // (as before) reloaded every photo after each move, up to 900 tiles each time, and showed blurry ones while
     // moving. Now about 150 to 380 tiles in a tilted view, against 500 to 900.
     // Phones the same since 2026-10-23 (they had 4 levels and fewer far tiles, which made the distance blurry).
-    const lod = () => ["sat", "sumhi", "fill", "winter", "winsharp", "winterhd", "live", "topo", "osm"].forEach((id) => { try { if (gl.getSource(id)) gl.setSourceTileLodParams(6, 3, id); } catch {} });
+    const lod = () => ["sat", "sumhi", "fill", "winter", "winsharp", "winterhd", "live", "topo", "osm"].forEach((id) => { try { if (gl.getSource(id)) { gl.setSourceTileLodParams(6, 3, id); if (sameMath()) gl.getSource(id).calculateTileZoom = pieceZoom(6, 3); } } catch {} });
     // Set as soon as the style is in, so the very first tiles already come at that setting.
     gl.once("style.load", lod); gl.once("load", lod);
     // The blurry photos under the sharp ones (winterlo, satlo) keep more tiles after they leave the view than the
