@@ -1169,6 +1169,52 @@ async function appBuild(kind, desk = false) {
           else await back();
         }
       });
+      // A tester's iPhone 15 Pro restarted the page 3 times in 3 minutes in Skiing at Whistler with native 3D on
+      // (2026-12-01, 9:54-9:57 PM Pacific; 3 more the night before). Every ground picture native 3D asked for started
+      // painting at once in the page (hundreds for a tilted view, a zoom out and back, or the map asking again after the
+      // page reloaded), and the Winter close-ups went back as lossless PNGs, about 195 KB of text each (57 MB for one view).
+      // Now at most 4 paint at once (photos 4 more, in their own line), a stopped one is never painted, and a photo with no
+      // see-through part goes as JPEG.
+      await check("native 3D's ground pictures paint a few at a time, photos as JPEG", async () => {
+        await sport("ski");
+        await until(() => document.body.classList.contains("sport-ski"), null, 15_000).catch(() => {});
+        if (!(await ev(() => window.tfNative.isOpen()))) { await tap3d(); await until(() => window.tfNative.isOpen(), null, 20_000).catch(() => {}); }
+        if (!(await ev(() => window.tfNative.isOpen()))) throw new Error("native 3D didn't open in Skiing");
+        try {
+          const r = await ev(async () => {
+            const t = window.__tm, l0 = (t.layers || []).length, st = { now: 0, most: 0, painted: new Set() };
+            const pic = (photo) => {
+              const cv = new OffscreenCanvas(256, 256), cx = cv.getContext("2d");
+              for (let i = 0; i < 64; i++) { cx.fillStyle = `hsl(${i * 37},60%,${30 + (i % 5) * 10}%)`; cx.fillRect((i % 8) * 32, (i >> 3) * 32, 32, 32); }
+              return photo ? cv.transferToImageBitmap() : cx.getImageData(0, 0, 256, 256);
+            };
+            const layer = (photo) => ({ on: () => true, photo, min: 0, max: 20, ver: () => "1", paint: async (z, x) => {
+              st.now++; st.most = Math.max(st.most, st.now); st.painted.add(x);
+              await new Promise((ok) => setTimeout(ok, 30));
+              st.now--; return pic(photo);
+            } });
+            window.tfGround.tftest = layer(false); window.tfGround.tftestphoto = layer(true);
+            const fire = (n, e) => (t.on[n] || []).forEach((f) => f(e));
+            // 150 asked at once; the first 50 no longer needed right away (scrolled away).
+            for (let i = 1; i <= 150; i++) fire("groundTile", { r: 900000 + i, id: "tftest", z: 14, x: i, y: 1 });
+            for (let i = 1; i <= 50; i++) fire("groundStop", { r: 900000 + i });
+            fire("groundTile", { r: 999999, id: "tftestphoto", z: 15, x: 9999, y: 1 });
+            const answers = () => (t.layers || []).slice(l0).filter((y) => y.key === "ground" && String(y.data).startsWith("T|"));
+            for (let k = 0; k < 150 && answers().length < 101; k++) await new Promise((ok) => setTimeout(ok, 100));
+            const a = answers(), photo = a.find((y) => y.data.startsWith("T|999999|"));
+            delete window.tfGround.tftest; delete window.tfGround.tftestphoto;
+            window.dispatchEvent(new Event("tf:ground"));   // the test layers off native 3D's list again
+            return { most: st.most, answered: a.length, stoppedPainted: [...st.painted].filter((x) => x <= 50).length, photo: photo ? photo.data.slice(9, 13) : null };
+          });
+          if (r.most > 4) throw new Error(`${r.most} ground pictures painted at the same time (at most 4 expected)`);
+          if (r.stoppedPainted > 4) throw new Error(`${r.stoppedPainted} pictures the map no longer needed were painted anyway`);
+          if (r.answered < 101) throw new Error(`only ${r.answered} of 101 pictures answered in 15 s`);
+          if (r.photo !== "/9j/") throw new Error(`a photo went as ${r.photo === "iVBO" ? "PNG" : r.photo || "nothing"}, not JPEG`);
+        } finally {
+          if (await ev(() => document.documentElement.classList.contains("tf-under"))) { await tap3d(); await until(() => !document.documentElement.classList.contains("tf-under"), null, 4000).catch(() => {}); }
+          else await back();
+        }
+      });
       await check("the one map draws nothing (Low Power Mode): flat map back with a note", () => notDrawn(["ski", "hike"]));
     } else if (kind === "android") {
       // Testers: the web 3D map (Android's native 3D is alex's only for now). friends.js keeps "tf-admin" for alex's

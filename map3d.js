@@ -2125,7 +2125,7 @@
       if (!hdClosedHook && window.tfNative && window.tfNative.on) { hdClosedHook = true; window.tfNative.on("closed", () => window.dispatchEvent(new Event("tf:ground"))); }
       return winterOwnTile(z, x, y, signal, true);
     },
-    on: nativeWinter, ver: () => "1" + SHARP_REV.replace(/\W/g, ""), min: 15, max: 16, opacity: 1, z: 100, keep: true,
+    on: nativeWinter, ver: () => "1" + SHARP_REV.replace(/\W/g, ""), min: 15, max: 16, opacity: 1, z: 100, keep: true, photo: true,
     credit: "Winter close-ups: Copernicus Sentinel-2 (ESA), Mapterhorn heights, Esri photo detail",
   };
   for (const ev of ["tf:sport", "tf:basemap"]) window.addEventListener(ev, () => window.dispatchEvent(new CustomEvent("tf:ground", { detail: { fast: true } })));
