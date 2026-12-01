@@ -211,7 +211,8 @@ async function nightAt(hour, when) {
   for (const a of avy.areas || []) {
     if (!a.forecast || !(a.rings || []).some((r) => inside(r, 50.1163, -122.9574))) continue;
     const d0 = { date: day, label: dayName, alp: 3, tln: 3, btl: 2 };
-    Object.assign(a.forecast, { issued: new Date(now - 3600e3).toISOString(), validUntil: new Date(now + 3 * 3600e3).toISOString(), days: [d0], early: false });
+    const t1 = now + 864e5, d1 = { date: new Date(t1).toLocaleDateString("en-CA", tz), label: new Date(t1).toLocaleDateString("en-US", { ...tz, weekday: "long" }), alp: 2, tln: 2, btl: 1 };
+    Object.assign(a.forecast, { issued: new Date(now - 3600e3).toISOString(), validUntil: new Date(now + 3 * 3600e3).toISOString(), days: [d0, d1], early: false });
     found++;
   }
   avy.builtAt = new Date(now).toISOString();
@@ -224,6 +225,16 @@ async function nightAt(hour, when) {
   });
   // Skiing today up high (Skiing feature review, alex chose 2026-12-01): in the village the card said 0 cm while it
   // snowed on the mountain. The card also asks the weather at the height where the forecast area's alpine starts.
+  // The ratings box at the top of the Ski panel was headed "Today" over another day's ratings once that day was picked
+  // on the avalanche card ("TODAY / Avalanche · Wednesday", Skiing review 2026-12-01).
+  await step(p, `${when}: Skiing: the box over another day's ratings isn't headed Today`, async () => {
+    await p.page.evaluate(() => { const b = document.querySelector('#avCard .av-days button[data-d="1"]'); if (b) b.click(); });
+    await p.page.waitForFunction(() => /·/.test((document.getElementById("skNow") || {}).textContent || ""), null, { timeout: 10000 }).catch(() => {});
+    const r = await p.page.evaluate(() => { const b = document.getElementById("skNow"); return b ? { t: b.textContent, before: getComputedStyle(b, "::before").content } : null; });
+    await p.page.evaluate(() => { const b = document.querySelector('#avCard .av-days button[data-d="0"]'); if (b) b.click(); });
+    if (!r || !/·/.test(r.t)) return `the second day didn't show in the box: "${r && r.t}"`;
+    return /Today/i.test(r.before) ? `headed Today over "${r.t.trim()}"` : "";
+  });
   await step(p, `${when}: Skiing: Today asks the weather up high`, async () => {
     const hi = await p.page.evaluate(() => (window.tfSki && window.tfSki.alpineAt ? window.tfSki.alpineAt(50.1163, -122.9574) : null));
     if (!(hi > 0)) return `no alpine height for Whistler (${hi})`;

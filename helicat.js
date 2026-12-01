@@ -327,6 +327,7 @@ dialog.hc-dlg .hc-near button { font: inherit; font-size: .84rem; font-weight: 7
       <p class="hc-sub">${ops.length} operations: ${nH} heli-skiing, ${nC} cat skiing${nB ? ` (${nB} do both)` : ""}. Tap one for terrain, season, trips, price and booking.</p>
       <input type="search" class="hc-find" placeholder="Search a name, town or mountain range" aria-label="Search the operations" value="${esc(query)}">
       <div class="hc-chips" role="group" aria-label="Show">${[["all", "All"], ["heli", "Heli"], ["cat", "Cat"]].map(([k, t]) => `<button type="button" data-f="${k}" aria-pressed="${filter === k}">${t}</button>`).join("")}</div>
+      <p class="hc-small hc-from">In each province, nearest the middle of the map first. Distances are in a straight line from there.</p>
       <div class="hc-list"></div>
       <p class="hc-small">No heli-skiing is allowed in Alberta, and Castle Mountain's cat skiing ended in 2025. From HeliCat Canada, catskiing.ca and each operator's website, checked October 2026.</p>`;
     dlg.querySelector(".hc-x").onclick = () => dlg.close();
