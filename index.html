@@ -1504,7 +1504,7 @@ body.sport-alt #rideMapBtn { display: none !important; }
         <h1>Trail <span>Finder</span></h1>
         <button type="button" class="peek-search" id="peekSearch"><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5" fill="none" stroke="currentColor" stroke-width="2.4"/><path d="M15.5 15.5 21 21" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></svg><span>Search trails</span></button>
         <button type="button" class="peek-photo" id="peekPhoto" aria-label="Which trail is this? Find a trail from a photo" title="Which trail is this? Find a trail from a photo">📷</button>
-        <span class="brand-links"><button class="linkish desk-menu-btn" id="deskMenuBtn" type="button" aria-haspopup="dialog" aria-expanded="false" aria-controls="deskMenu" title="Everything in the phone's You page: settings, saved, record and more">☰ Menu</button><button class="linkish" id="aboutBtn" type="button">How it works</button><a class="linkish" id="myRidesLink" href="ride.html#rides" title="Your recorded and imported rides (GPX, Strava archive) and stats">🚴 My rides</a><span data-notify-slot></span><span data-account-slot></span><select class="sport-pick" id="sport" aria-label="Sport"><option value="mtb">🚵 MTB</option><option value="ski">⛷ Skiing</option><option value="hunt">🦌 Hunting</option><option value="fish">🎣 Fishing</option><option value="moto" data-short="🏍 ADV">🏍 Adventure moto (ADV)</option><option value="hike">🥾 Hiking</option></select></span>
+        <span class="brand-links"><button class="linkish desk-menu-btn" id="deskMenuBtn" type="button" aria-haspopup="dialog" aria-expanded="false" aria-controls="deskMenu" title="Everything in the phone's You page: settings, saved, record and more">☰ Menu</button><button class="linkish" id="aboutBtn" type="button">How it works</button><a class="linkish" id="myRidesLink" href="ride.html#rides" title="Your recorded and imported rides (GPX, Strava archive) and stats">🚴 My rides</a><span data-notify-slot></span><span data-account-slot></span><select class="sport-pick" id="sport" aria-label="Sport"><option value="mtb">MTB</option><option value="ski">Skiing</option><option value="hunt">Hunting</option><option value="fish">Fishing</option><option value="moto" data-short="ADV">Adventure moto (ADV)</option><option value="hike">Hiking</option></select></span>
       </div>
       <div class="peek-quick" id="peekQuick" role="group" aria-label="Quick searches">
         <button type="button" data-q="new">✨ New trails</button><button type="button" data-q="near">◎ Near me</button><button type="button" data-q="prime"><span class="dot" aria-hidden="true"></span>Prime loam</button><button type="button" data-q="today">☀ Today</button>
@@ -5929,8 +5929,27 @@ out body;`;
   // or pinch zoom (round the pointer, off you) does as well. "◎ Recenter" lights up to follow again.
   map.on("dragstart", pauseFollow);
   window.tfOnMapTap(map.getContainer(), pauseFollow);
+  // The dot on the website's 3D map. The 3D map copies the flat map's lines and round dots, not its markers, so since
+  // the dot became a marker (2026-11-22) only its faint accuracy ring reached 3D (alex 2026-12-01, computer: "we dont
+  // see my location point on the map"; the phones' native 3D draws its own). Same look, same glide, as a 3D pin.
+  let gl3 = null, you3 = null;
+  function placeYou3d() {
+    if (!gl3 || !window.maplibregl || !maplibregl.Marker) return;
+    if (!you.shown) { if (you3) you3.remove(); return; }
+    if (!you3) {
+      const el = document.createElement("div");
+      el.className = "tf-you"; el.innerHTML = "<i></i>"; el.style.pointerEvents = "none"; el.title = "You are here";
+      you3 = new maplibregl.Marker({ element: el, opacityWhenCovered: 1 });
+    }
+    you3.setLngLat([you.shown.lng, you.shown.lat]);
+    if (you3._map !== gl3) you3.addTo(gl3);
+  }
   window.addEventListener("tf:map3d", (e) => {
     const g = e.detail;
+    if (g !== gl3) { if (you3) you3.remove(); gl3 = g; }
+    placeYou3d();
+    if (g.tfYouSet) return;   // "tf:map3d" comes again for the same 3D map after a pause: its handlers stay
+    g.tfYouSet = true;
     g.on("dragstart", (ev) => { if (ev.originalEvent) pauseFollow(); });
     window.tfOnMapTap(g.getCanvasContainer(), pauseFollow);
     g.on("zoomstart", (ev) => { if (window.tfByHand3d(ev)) pauseFollow(); });
@@ -5943,13 +5962,13 @@ out body;`;
     cancelAnimationFrame(you.anim);
     const from = you.shown || ll, t0 = performance.now(), far = from.distanceTo(ll) > 300;   // a big jump (first good fix): no glide
     you.ring.setRadius(acc);
-    if (far || document.hidden) { you.shown = ll; you.dot.setLatLng(ll); you.ring.setLatLng(ll); return; }
+    if (far || document.hidden) { you.shown = ll; you.dot.setLatLng(ll); you.ring.setLatLng(ll); placeYou3d(); return; }
     const step = (now) => {
       // Mid-zoom the map is a stretched picture: the dot waits for it to settle (moving it then put it off your spot).
       if (map._animatingZoom) { you.anim = requestAnimationFrame(step); return; }
       const k = Math.min(1, (now - t0) / GLIDE_MS);
       const p = L.latLng(from.lat + (ll.lat - from.lat) * k, from.lng + (ll.lng - from.lng) * k);
-      you.shown = p; you.dot.setLatLng(p); you.ring.setLatLng(p);
+      you.shown = p; you.dot.setLatLng(p); you.ring.setLatLng(p); placeYou3d();
       if (k < 1) you.anim = requestAnimationFrame(step);
     };
     you.anim = requestAnimationFrame(step);
@@ -5969,7 +5988,7 @@ out body;`;
       // shrank and slid off your spot while zooming in and out (alex 2026-11-22: "My localization is moving when I zoom").
       you.dot = L.marker(ll, { icon: L.divIcon({ className: "tf-you", html: "<i></i>", iconSize: [22, 22], iconAnchor: [11, 11] }), keyboard: false, zIndexOffset: 900, tfYou: true })
         .bindTooltip("You are here", { direction: "top", offset: [0, -10] }).addTo(youLayer);
-      you.shown = ll;
+      you.shown = ll; placeYou3d();
     } else moveDot(ll, acc);
     if (you.onFirst) { const f = you.onFirst; you.onFirst = null; f(ll); }
     else if (!first) keepOnYou(ll, !document.hidden);
@@ -6004,7 +6023,7 @@ out body;`;
     if (you.watch != null) navigator.geolocation.clearWatch(you.watch);
     cancelAnimationFrame(you.anim);
     Object.assign(you, { watch: null, ll: null, dot: null, ring: null, onFirst: null, follow: false, lost: false, shown: null, t: 0 });
-    youLayer.clearLayers(); zoomOnYou(false);
+    youLayer.clearLayers(); zoomOnYou(false); placeYou3d();
     syncLocate();
   }
   // Back from another app or the lock screen: the phone may have paused the GPS, so jump straight to the newest fix.
@@ -7432,7 +7451,7 @@ out body;`;
   const fireLayer = L.layerGroup().addTo(map);
   const withRings = (list) => (list || []).map((a) => ({ ...a, rings: rings(a.g) }));
   function loadFires(forStatus) {
-    if (fires || (!state.fires && !forStatus)) return;
+    if (fires || (!firesOn() && !forStatus)) return;
     fires = { fires: [], perims: [], restr: [], evac: [] };
     // BC (fires.json) and the rest of Canada (fires-ca.json), each drawn as soon as it arrives.
     const add = (f, src) => {
@@ -7445,9 +7464,26 @@ out body;`;
     nightly("fires.json").then((f) => add(f, "bc")).then(renderKey);
     nightly("fires-ca.json").then((f) => add(f, "ca")).then(renderKey);
   }
+  // Wildfires stay out of Skiing in winter (Skiing feature review, alex chose 2026-12-01: "1 under control, within
+  // 100 km" in December isn't useful to a skier): Nov 15 to Apr 30, the season sport's window (welcome.js), on the
+  // phone's calendar (window.tfSeasonDate pins the day for the phone test). The switch hides and nothing draws; the
+  // rider's choice is kept for the other sports and for Skiing in spring.
+  function firesHidden() {
+    if ((($("sport") || {}).value || "") !== "ski") return false;
+    const d = window.tfSeasonDate ? new Date(window.tfSeasonDate + "T12:00") : new Date(), md = (d.getMonth() + 1) * 100 + d.getDate();
+    return md >= 1115 || md <= 430;
+  }
+  const firesOn = () => state.fires && !firesHidden();
+  function syncFiresShown() {
+    const b = $("firesBtn"), h = firesHidden();
+    if (b && b.hidden !== h) { b.hidden = h; if (!h) loadFires(); drawFires(); renderKey(); layerStats(); }
+  }
+  window.addEventListener("tf:sport", () => setTimeout(syncFiresShown, 0));
+  document.addEventListener("visibilitychange", () => { if (!document.hidden) syncFiresShown(); });   // left open past Nov 15 or Apr 30
+  window.tfFiresSync = syncFiresShown;   // the phone test, on a pinned day
   function drawFires() {
     fireLayer.clearLayers();
-    if (!state.fires || !fires) return;
+    if (!firesOn() || !fires) return;
     const poly = (rs, st) => fireLayer.addLayer(L.polygon(rs, { renderer: fireRenderer, interactive: false, weight: 2, fillColor: st.color, ...st }));
     // Mildest first, so evacuations and fires sit on top.
     ["frestr", "ohv", "ban"].forEach((kind) => fires.restr.filter((a) => a.kind === kind).forEach((a) => poly(a.rings, { ...FIRE_STYLE[kind], weight: 1.5 })));
@@ -7522,7 +7558,8 @@ out body;`;
     if (rs.dataset.h !== road) { rs.dataset.h = road; rs.innerHTML = road; }
     // Wildfires near the map: how many at each stage.
     let fire = "";
-    if (!fires) { loadFires(true); fire = statLine([[null, "Checking for fires…"]]); }
+    if (firesHidden()) fire = "";
+    else if (!fires) { loadFires(true); fire = statLine([[null, "Checking for fires…"]]); }
     else {
       const c = map.getCenter(), n = { oc: 0, bh: 0, uc: 0, fire: 0 };
       fires.fires.forEach((x) => { if (c.distanceTo([x.lat, x.lon]) <= FIRE_NEAR_KM * 1000) n[fireStage(x.st)]++; });
@@ -7617,7 +7654,7 @@ out body;`;
   }
   function areasAt(ll) {
     const out = [];
-    if (state.fires && fires) {
+    if (firesOn() && fires) {
       const safeUrl = (u) => (/^https:\/\//.test(u || "") ? u : "");
       fires.evac.forEach((a) => { if (inRings(ll, a.rings)) out.push(`<p><span class="st">${esc(FIRE_STYLE[a.kind === "alert" ? "alert" : "order"].label)}</span>${a.n ? " · " + esc(a.n) : a.src === "ab" && a.st ? " · " + esc(a.st) : ""}<br><span class="src">${esc([a.who, a.d && "updated " + a.d].filter(Boolean).join(" · "))} · ${a.src === "ab"
         ? (safeUrl(a.url) ? lnk(esc(a.url), "the alert") + " · " : "") + lnk("https://www.emergencyalert.alberta.ca/", "Alberta Emergency Alert")
@@ -7722,7 +7759,7 @@ out body;`;
   });
   syncAreasBtn();
   loadRoads();
-  syncFiresBtn();
+  syncFiresBtn(); setTimeout(syncFiresShown, 0);   // Skiing in winter: Wildfires hidden from the start
   loadFires();
 
   // ---------- Getting there: trailheads, parking and the road that reaches them ----------
@@ -7958,7 +7995,7 @@ out body;`;
   const keyWas = {}, keySeen = new Set(store.get("keySeen", []));
   function popFirstKey() {
     let popped = false;
-    [["Forest roads", state.roads], ["Logging areas", state.areas], ["Wildfires", state.fires], ["Trailheads and parking (zoom in)", state.access]].forEach(([k, on]) => {
+    [["Forest roads", state.roads], ["Logging areas", state.areas], ["Wildfires", firesOn()], ["Trailheads and parking (zoom in)", state.access]].forEach(([k, on]) => {
       if (on && keyWas[k] === false && !keySeen.has(k)) { keySeen.add(k); keyOpen.add(k); popped = k; }
       keyWas[k] = !!on;
     });
@@ -7992,7 +8029,7 @@ out body;`;
       + (onAreas.some((a) => a.k === "plan") ? sw("background: #f2c94c; border: 2px solid #b8860b", "Ontario: logging planned this year (April to March)") : "")
       + (onAreas.some((a) => a.k === "done") ? sw("background: #ffd6ec; border: 2px solid #f0509c", "Ontario: logged in the newest reported year") : "")
       + (map.hasLayer(lossLayer) && lossSkip(map.getCenter().lat, map.getCenter().lng) === false ? sw("background: #f050a0", "Forest cut or burned 2020 and later (from space)") + sw("background: #7b2cbf", "Forest cut or burned 2010 to 2019") : ""));
-    if (state.fires) {
+    if (firesOn()) {
       // The satellite fire areas and Alberta's fire orders only get a key line when some are on the map.
       const has = (k) => fires && (k === "m3" ? fires.perims.some((p) => p.src === "m3") : fires.restr.some((a) => a.kind === k));
       html += section("Wildfires", ["oc", "bh", "uc"].map((g) => `<li>${pinHtml(FIRE_STYLE[g], "lg-ico")}${FIRE_STYLE[g].label}</li>`).join("") + ["perim", "m3", "restr", "order", "alert", "ban", "frestr", "ohv"]
@@ -8037,8 +8074,10 @@ out body;`;
   function countLayers() {   // "Layers · 3" says how many overlays are on without opening the menu
     // Skiing's switches count too, but not its route layers (the panel's four buttons show those)
     const ski = document.body.classList.contains("sport-ski");
-    const on = [...layersMenu.querySelectorAll(".lm-overlays button, .lm-ski button, .lm-ski input")].filter((b) => (b.checked || b.getAttribute("aria-pressed") === "true") && !b.hidden
-      && !b.closest(".sk-routes") && (ski || !b.closest(".lm-ski")) && getComputedStyle(b).display !== "none").length;
+    // Hiking's own switches count in Hiking (feature review 2026-12-01: the count said 1 with four Hiking layers on).
+    const hike = document.body.classList.contains("sport-hike");
+    const on = [...layersMenu.querySelectorAll(".lm-overlays button, .lm-ski button, .lm-ski input, .lm-hike input")].filter((b) => (b.checked || b.getAttribute("aria-pressed") === "true") && !b.hidden
+      && !b.closest(".sk-routes") && (ski || !b.closest(".lm-ski")) && (hike || !b.closest(".lm-hike")) && getComputedStyle(b).display !== "none").length;
     $("layersN").textContent = on ? String(on) : "";
   }
   // Counted once changes settle (150 ms): it reads the page's styles, and each change while the app opened made the phone
@@ -8047,6 +8086,7 @@ out body;`;
   const countSoon = () => { clearTimeout(countQ); countQ = setTimeout(countLayers, 150); };
   new MutationObserver(countSoon).observe(layersMenu, { subtree: true, childList: true, attributes: true, attributeFilter: ["aria-pressed", "hidden", "class"] });
   new MutationObserver(countSoon).observe(document.body, { attributes: true, attributeFilter: ["class"] });   // ski mode hides some layers
+  layersMenu.addEventListener("change", countSoon);   // a switch ticked changes .checked only, which no observer sees (code review 2026-12-01)
   countSoon();
 
   // ---------- Quick looks (alex, from onX's map modes): one tap turns on the layers for riding, planning or safety ----------

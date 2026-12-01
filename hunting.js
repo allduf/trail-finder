@@ -780,7 +780,9 @@ body.sport-hunt .leaflet-container .leaflet-control-attribution:not(.open) { max
   async function paintTerrain(mode, z, x, y) {
     const out = new ImageData(256, 256), E = await dem(z, x, y), o = out.data;
     // Pixels at low zoom are hundreds of metres wide, which flattens slopes: scale them up a little there.
-    const k = z >= 12 ? 1 : z === 11 ? 1.15 : z === 10 ? 1.4 : 1.8;
+    // Measured 2026-12-01 at Whistler, Pemberton, Squamish and Banff: these keep each colour's share of the ground the same as
+    // at zoom 12 (the old 1.15, 1.4 and 1.8 showed 37% of the ground as over 45 degrees at zoom 9, against 5% zoomed in).
+    const k = z >= 12 ? 1 : z === 11 ? 1.03 : z === 10 ? 1.1 : z === 9 ? 1.25 : 1.5;
     for (let py = 0; py < 256; py++) {
       const lat = tileLat(y + (py + 0.5) / 256, z), m = (40075016.686 * Math.cos((lat * Math.PI) / 180)) / (256 * 2 ** z);
       const y0 = py > 0 ? py - 1 : py, y1 = py < 255 ? py + 1 : py;
@@ -2106,7 +2108,7 @@ body.sport-hunt .leaflet-container .leaflet-control-attribution:not(.open) { max
   }
   for (const mode of ["slope", "aspect"]) {
     (window.tfGround = window.tfGround || {})["hn-" + mode] = { paint: (z, x, y) => paintTerrain(mode, z, x, y), on: () => isHunt() && shown.has(mode),
-      ver: () => "1", min: 8, max: 14, opacity: 1, z: 355, credit: "Terrain: Mapzen Terrain Tiles", keep: true,
+      ver: () => "2", min: 8, max: 14, opacity: 1, z: 355, credit: "Terrain: Mapzen Terrain Tiles", keep: true,
       key: () => { const t = (x) => (window.tfLang && window.tfLang.t ? window.tfLang.t(x) : x);
         return mode === "slope" ? { t: t("Slope angle"), c: SLOPES.map((q) => q[2]), l: SLOPES.map((q) => t(q[1])) } : { t: t("Slope direction"), c: ASPECT_COLORS, l: DIRS }; } };
   }

@@ -146,6 +146,8 @@ async function step(p, sport, name, fn, settle = 1500) {
 }
 
 // A result without a step of its own (a check read from the page), named like step()'s.
+// Cheakamus Lake Trail's heights along its 7.2 km, as the terrain model gave them on 2026-12-01 (the Hiking steps below).
+const CHEAKAMUS_HEIGHTS = [878,906,922,922,932,932,931,900,900,910,887,880,884,919,919,905,894,894,887,887,884,884,881,861,881,867,882,894,875,890,888,913,867,867,873,852,867,866,866,877,877,864,874,880,860,868,877,888,867,867,875,872,872,894,894,894,891,898,899,899,903,897,891,898,859,877,869,871,841,869,843,843,863,880,851,885,885,870,870,874,874,882,844,838,838,839,874,853,880,831,870,880,880,882,850,850,831,831,831,831];
 const note = (p, sport, name, ok, why) => {
   const step = p.desk && PART === "all" && sport !== "desk" ? "Computer: " + name : name;
   results.push({ sport, step, ok, note: ok ? "" : why, shot: "" });
@@ -200,6 +202,17 @@ async function sportRun(sport, dev) {
     });
     note(p, sport, "Normal caution and Simple terrain aren't green", !greens.length, greens.join(", "));
   }
+  // Wildfires stay out of Skiing in winter, Nov 15 to Apr 30 (Skiing feature review, alex chose 2026-12-01: "1 under
+  // control, within 100 km" showed in December), and stay in every other sport.
+  {
+    // Both seasons, on a pinned day (the runner's clock is UTC, the page's Vancouver: never today's date here).
+    for (const [day, want] of [["2026-12-10", sport === "ski"], ["2026-07-10", false]]) {
+      const hid = await page.evaluate(async (day) => { window.tfSeasonDate = day; window.tfFiresSync && window.tfFiresSync(); await new Promise((ok) => setTimeout(ok, 50));
+        const b = document.getElementById("firesBtn"); return b ? b.hidden : null; }, day);
+      note(p, sport, want ? "Wildfires hidden in Skiing in winter" : `Wildfires in Layers (${day.slice(5, 7) === "07" ? "summer" : "winter"})`, hid === want, `the Wildfires switch is ${hid ? "hidden" : "shown"} on ${day}`);
+    }
+    await page.evaluate(() => { delete window.tfSeasonDate; window.tfFiresSync && window.tfFiresSync(); });
+  }
 
   // Today, in this sport's own words (today.js: a card in the sport's panel; MTB: status.js's Where to ride today).
   // The weather is cut off here, so the card says so; it must open and fill its lists.
@@ -219,6 +232,98 @@ async function sportRun(sport, dev) {
       const dark = await page.evaluate(() => window.tfAdvMap.night(50.1163, -122.9574, Date.UTC(2026, 11, 2, 6)) || document.body.classList.contains("base-night"));
       if (dark) throw new Error("the ADV map turns to night colours after sunset");
     });
+  }
+
+  // Hiking's numbers and its planner (feature review 2026-12-01, before alex or a tester met them):
+  //  - the climb on a hike card was 2 to 4 times too high (Cheakamus Lake Trail: "up 562 m" and "about 3 h one way" for
+  //    a flat 7 km; BC Parks gives 140 m). These are that trail's own 100 heights from the terrain model;
+  //  - Plan a hike opened without the route agreement every other sport's planner asks for (risk.js), and its card had
+  //    no risk line.
+  if (sport === "hike") {
+    await step(p, sport, "Hike climb is close to the park's figure", async () => {
+      const r = await page.evaluate((el) => {
+        const f = window.tfHike && window.tfHike.climbOf;
+        if (!f) return null;
+        const ramp = Array.from({ length: 100 }, (_, i) => 1000 + i * 4);
+        return { lake: f(el, 7.2), ramp: f(ramp, 4), flat: f(el.map(() => 850), 7.2) };
+      }, CHEAKAMUS_HEIGHTS);
+      if (!r) throw new Error("tfHike.climbOf is missing");
+      const worst = Math.max(r.lake.up, r.lake.down);
+      if (worst > 220) throw new Error(`Cheakamus Lake Trail's climb comes out at ${Math.round(worst)} m (BC Parks: 140 m)`);
+      if (worst < 47) throw new Error(`Cheakamus Lake Trail's climb comes out at ${Math.round(worst)} m, less than its two ends are apart`);
+      if (Math.abs(r.ramp.up - 396) > 12 || r.ramp.down > 1) throw new Error(`a steady 396 m climb comes out as up ${Math.round(r.ramp.up)} m, down ${Math.round(r.ramp.down)} m`);
+      if (r.flat.up || r.flat.down) throw new Error("a level trail has a climb");
+    }, 200);
+    // alex's calls of 2026-12-01 (Hiking review): A, the park's or resort's own grade wins over the map's (Garibaldi Lake
+    // Trail showed "Easy" while BC Parks calls it strenuous); C, a snowy hike card shows Avalanche Canada's ratings exactly
+    // as given (never raised or lowered), and nothing outside their forecast areas.
+    await step(p, sport, "Hike grades from the parks, avalanche line as given", async () => {
+      const r = await page.evaluate(() => {
+        const H = window.tfHike;
+        if (!H || !H.levelOf || !H.avyLineOf) return null;
+        const lv = ["Strenuous", "Most difficult (black)", "Easy to moderate", "Low difficulty", "More difficult", "Moderate to difficult", "Expert", "Easiest (green)"].map(H.levelOf);
+        const bands = [{ b: "alp", name: "Alpine", label: "3 Considerable", color: "#f79218" }, { b: "tln", name: "Treeline", label: "2 Moderate", color: "#fff300" }, { b: "btl", name: "Below treeline", label: "1 Low", color: "#52ba4a" }];
+        const html = H.avyLineOf({ area: "Sea To Sky", owner: "Avalanche Canada", url: "https://avalanche.ca/forecasts/x", bands }, { hi: 1537 });
+        return { lv, html, out: H.avyLineOf({ none: "area" }, { hi: 1537 }), ex: H.avyLineOf({ none: "example" }, null) };
+      });
+      if (!r) throw new Error("tfHike.levelOf or avyLineOf is missing");
+      const want = [3, 3, 2, 1, 2, 3, 4, 1];
+      if (r.lv.join() !== want.join()) throw new Error(`park grade words map to ${r.lv.join(", ")}, want ${want.join(", ")}`);
+      for (const w of ["Alpine:</span> <b>3 Considerable", "Treeline:</span> <b>2 Moderate", "Below treeline:</span> <b>1 Low", "https://avalanche.ca/forecasts/x", "an estimate"])
+        if (!r.html.includes(w)) throw new Error(`the avalanche line lacks "${w}"`);
+      if (r.out || r.ex) throw new Error("an avalanche line shows outside Avalanche Canada's areas or with the example forecast on");
+    }, 200);
+    // Code review 2026-12-01: ticking a Hiking layer left the Layers count as it was (only a property changes).
+    await step(p, sport, "Layers count follows Hiking's switches", async () => {
+      const r = await page.evaluate(async () => {
+        const box = document.querySelector(".lm-hike input[type=checkbox]:not(:checked)"), n = () => document.getElementById("layersN").textContent;
+        if (!box) return null;
+        const was = n();
+        box.checked = true; box.dispatchEvent(new Event("change", { bubbles: true }));
+        await new Promise((ok) => setTimeout(ok, 400));
+        const now = n();
+        box.checked = false; box.dispatchEvent(new Event("change", { bubbles: true }));
+        return { was, now };
+      });
+      if (!r) return;   // every Hiking layer on already
+      if (+(r.now || 0) !== +(r.was || 0) + 1) throw new Error(`Layers count went from "${r.was}" to "${r.now}" with one more Hiking layer on`);
+    }, 400);
+    await step(p, sport, "Plan a hike asks the route agreement first", async () => {
+      await page.evaluate(() => { try { const k = "tf:riskOk", s = JSON.parse(localStorage.getItem(k) || "{}"); delete s.route; localStorage.setItem(k, JSON.stringify(s)); } catch {} window.tfHike.hub("plan"); });
+      await page.waitForSelector("#tfRisk [data-rk=no]", { state: "visible", timeout: 5000 });
+      await page.locator("#tfRisk [data-rk=no]").click();
+      await page.waitForFunction(() => !document.body.classList.contains("hk-planning") && document.getElementById("hkPlan").hidden, null, { timeout: 3000 })
+        .catch(() => { throw new Error("Cancel on the route agreement left Plan a hike open"); });
+      await page.evaluate(() => window.tfHike.hub("plan"));
+      await page.locator("#tfRisk [data-rk=ok]").click({ timeout: 5000 });
+      if (!(await page.evaluate(() => document.body.classList.contains("hk-planning")))) throw new Error("Plan a hike didn't open after I understand and accept");
+    }, 600);
+    await page.evaluate(() => { const x = document.querySelector("#hkPlan [data-close]"); if (x) x.click(); const d = document.querySelector("#hkPlanBar [data-pb=done]"); if (d) d.click(); });
+    await wait(300);
+    // Slope angle painted far too much red zoomed out (feature review 2026-12-01: around Whistler 37% of the ground
+    // showed "over 45 degrees" at zoom 9, against 5% at zoom 12; Hunting's slope angle shares the numbers). One zoom 10
+    // square south of Whistler, the same ground in the zoom 9 square over it, and its sixteen zoom 12 squares.
+    await step(p, sport, "Slope angle: the same steep ground zoomed out", async () => {
+      // The 18 height tiles are kept in scripts/fixtures/terrarium (copied 2026-12-01), so the check never waits on the
+      // outside server and its numbers never move when the tiles change there (code review 2026-12-01).
+      const fx = fileURLToPath(new URL("./fixtures/terrarium/", import.meta.url));
+      await page.route("https://s3.amazonaws.com/elevation-tiles-prod/**", async (r) => {
+        const m = r.request().url().match(/terrarium\/(\d+)\/(\d+)\/(\d+)\.png/);
+        try { r.fulfill({ status: 200, contentType: "image/png", headers: { "access-control-allow-origin": "*" }, body: await readFile(join(fx, m[1], m[2], m[3] + ".png")) }); }
+        catch { r.fulfill({ status: 404, body: "" }); }
+      });
+      const r = await page.evaluate(async () => {
+        const g = window.tfGround && window.tfGround["hike-slope"];
+        if (!g) return null;
+        const red = (img, x0 = 0, y0 = 0, n = 256) => { let c = 0; for (let y = y0; y < y0 + n; y++) for (let x = x0; x < x0 + n; x++) { const i = (y * 256 + x) * 4; if (img.data[i + 3] && img.data[i + 1] < 100) c++; } return (100 * c) / (n * n); };
+        const X = 162, Y = 346;   // zoom 10, Whistler to Garibaldi
+        let far = 0;
+        for (let dx = 0; dx < 4; dx++) for (let dy = 0; dy < 4; dy++) far += red(await g.paint(12, X * 4 + dx, Y * 4 + dy)) / 16;
+        return { z12: far, z10: red(await g.paint(10, X, Y)), z9: red(await g.paint(9, X >> 1, Y >> 1), (X & 1) * 128, (Y & 1) * 128, 128) };
+      }).finally(() => page.unroute("https://s3.amazonaws.com/elevation-tiles-prod/**").catch(() => {}));
+      if (!r) throw new Error("Hiking's slope angle (tfGround) is missing");
+      for (const z of ["z10", "z9"]) if (Math.abs(r[z] - r.z12) > Math.max(3, r.z12)) throw new Error(`"over 45°" covers ${r[z].toFixed(1)}% of the ground at ${z.replace("z", "zoom ")}, ${r.z12.toFixed(1)}% at zoom 12`);
+    }, 200);
   }
 
   // Adventure moto's Day ride (moto-day.js): the card opens, and Find loops answers with the route server cut off.
@@ -343,6 +448,25 @@ async function sportRun(sport, dev) {
     }, 800);
     await page.evaluate(() => { const b = document.getElementById("skPlanBtn"); if (b && b.getAttribute("aria-pressed") === "true") b.click(); }).catch(() => {});
     await wait(500);
+  }
+
+  // A closed resort's lift card shows the opening day the resort announced (data/ski-opening.json; Skiing feature
+  // review, alex chose 2026-12-01): Fernie's card only said "Closed for the season: the resort's last lift report was
+  // Apr 12". The resort's lift report and the opening days are stand-ins here: closed 10 days ago, opening in 5 days.
+  if (sport === "ski") {
+    const day = new Date(Date.now() + 5 * 864e5).toLocaleDateString("sv-SE", { timeZone: "America/Vancouver" });
+    await page.route("**/data/ski-opening.json", (r) => r.fulfill({ contentType: "application/json", body: JSON.stringify({ resorts: { revelstoke: { date: day, src: "https://www.revelstokemountainresort.com/" } } }) }));
+    await page.route(/\/functions\/v1\/super-service\?r=/, (r) => r.fulfill({ contentType: "application/json", headers: { "access-control-allow-origin": "*" },
+      body: JSON.stringify({ resorts: { revelstoke: { t: new Date(Date.now() - 10 * 864e5).toISOString(), lifts: [{ n: "Revelation Gondola", s: "closed" }] } } }) }));
+    await step(p, sport, "Lift card: a closed resort's opening day", async () => {
+      // The stand-in report, whatever was read for Revelstoke before.
+      await page.evaluate(() => window.tfLifts && window.tfLifts.refresh && window.tfLifts.refresh("revelstoke"));
+      await page.evaluate(() => window.tfLifts && window.tfLifts.open("Little Bit"));
+      await page.waitForFunction(() => /Opening day planned by the resort/.test((document.querySelector("dialog[open]") || {}).textContent || ""), null, { timeout: 15000 });
+    }, 500);
+    await page.keyboard.press("Escape").catch(() => {});
+    await page.unroute("**/data/ski-opening.json"); await page.unroute(/\/functions\/v1\/super-service\?r=/);
+    await wait(300);
   }
 
   // Map buttons: Layers, then 3D (on and off).
@@ -1662,6 +1786,20 @@ async function deskTurn() {
     if (t.per > DESK_POWERS_A_PIECE) throw new Error(`the detail formula took ${t.per} powers for each piece (at most ${DESK_POWERS_A_PIECE}: its sums once per camera position)`);
     if (t.math == null || !t.same) throw new Error("the detail formula couldn't be compared with MapLibre's own");
     if (t.math) throw new Error(`the detail formula differs from MapLibre's own for ${t.math} of 4000 tries`);
+  }, 0);
+  // alex 2026-12-01, the website on his computer in 3D: "we dont see my location point on the map" (the phones showed
+  // theirs). The 3D map copied only the dot's faint accuracy ring, not the blue dot itself (index.html placeYou3d).
+  await step(p, "desk", "Your location dot shows on the 3D map", async () => {
+    await page.evaluate(() => window.tf3dGl().jumpTo({ center: [-122.9574, 50.1163], zoom: 13, pitch: 50, bearing: 0 }));
+    await wait(1500);
+    const seen = await page.evaluate(() => {
+      const g = window.tf3dGl(), box = g.getCanvas().getBoundingClientRect();
+      return [...g.getContainer().querySelectorAll(".tf-you")].some((el) => {
+        const r = el.getBoundingClientRect(), x = r.left + r.width / 2, y = r.top + r.height / 2;
+        return r.width > 10 && !el.classList.contains("tf-off") && getComputedStyle(el).visibility !== "hidden" && x > box.left && x < box.right && y > box.top && y < box.bottom;
+      });
+    });
+    if (!seen) throw new Error("no blue location dot on the 3D map (location is shared in this test)");
   }, 0);
   await p.ctx.close();
   // The stand-in photos under last winter's photos (same recording): where the Winter photos cover the ground, the
