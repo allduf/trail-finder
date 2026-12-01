@@ -88,31 +88,64 @@
     return out;
   }
   const b64 = (b) => { let s = ""; for (let i = 0; i < b.length; i += 0x8000) s += String.fromCharCode.apply(null, b.subarray(i, i + 0x8000)); return btoa(s); };
-  async function png(img) {
+  // photo: a photo layer (the Winter close-ups): sent as JPEG when it has no see-through part. A lossless PNG of a photo
+  // is about 195 KB of text per picture through the app's bridge (57 MB for one tilted view at Whistler), a JPEG about
+  // a fifth of that; MapLibre on iPhone and Android reads the picture's own bytes, whatever the address says (.png).
+  async function png(img, photo = false) {
     if (!img) return "";
     if (img instanceof ImageData) {
       let any = false;
       for (let i = 3; i < img.data.length; i += 4) if (img.data[i]) { any = true; break; }
       if (!any) return "";
-      if (typeof CompressionStream !== "undefined") return b64(await pngOf(img));
+      if (!photo && typeof CompressionStream !== "undefined") return b64(await pngOf(img));
     }
     const w = img.width || 256, h = img.height || 256;
-    const cv = typeof OffscreenCanvas !== "undefined" ? new OffscreenCanvas(w, h) : Object.assign(document.createElement("canvas"), { width: w, height: h });
-    const cx = cv.getContext("2d");
+    // A photo on a page canvas: Safari's OffscreenCanvas gave a PNG when asked for a JPEG (the phone test, on WebKit).
+    const cv = !photo && typeof OffscreenCanvas !== "undefined" ? new OffscreenCanvas(w, h) : Object.assign(document.createElement("canvas"), { width: w, height: h });
+    const cx = cv.getContext("2d", photo ? { willReadFrequently: true } : undefined);
     if (img instanceof ImageData) cx.putImageData(img, 0, 0);
     else { cx.drawImage(img, 0, 0); if (img.close) img.close(); }
-    const blob = cv.convertToBlob ? await cv.convertToBlob({ type: "image/png" }) : await new Promise((ok) => cv.toBlob(ok, "image/png"));
+    let type = "image/png";
+    if (photo) {
+      const a = cx.getImageData(0, 0, w, h).data;
+      let solid = true;
+      for (let i = 3; i < a.length; i += 4) if (a[i] < 255) { solid = false; break; }
+      if (solid) type = "image/jpeg";
+    }
+    const q = type === "image/jpeg" ? 0.9 : undefined;
+    const blob = cv.convertToBlob ? await cv.convertToBlob({ type, quality: q }) : await new Promise((ok) => cv.toBlob(ok, type, q));
     if (!blob) return "";
     return b64(new Uint8Array(await blob.arrayBuffer()));
   }
+  // A few pictures painted at once, the newest asked first (the view now); the rest wait in line, and one the map no
+  // longer needs ("groundStop") leaves the line unpainted. Before, every picture asked for started at once: a tilted
+  // view, a zoom out and back, or the map asking again for everything after the page reloaded, had hundreds painting
+  // together in the page, with their photos, canvases and PNGs all held at the same time (a tester's iPhone 15 Pro, page
+  // restarts in Skiing at Whistler, 3 in 3 minutes, 2026-12-01). Photos (they download) have their own line, so the
+  // painted layers (avalanche, slopes, lines) never wait behind them.
+  const lines = { paint: { slots: 4, busy: 0, line: [] }, photo: { slots: 4, busy: 0, line: [] } };
   const jobs = new Map();
-  N.on("groundTile", async (e) => {
-    const g = reg()[e.id], ac = new AbortController();
-    jobs.set(e.r, ac);
+  async function paintOne(e, g, ac) {
     let data = "";
-    try { if (g && isOn(g)) data = await png(await g.paint(+e.z, +e.x, +e.y, ac.signal)); } catch { data = "!"; }   // failed (no signal...): asked again later
+    try { if (g && isOn(g)) data = await png(await g.paint(+e.z, +e.x, +e.y, ac.signal), !!g.photo); } catch { data = "!"; }   // failed (no signal...): asked again later
     jobs.delete(e.r);
     if (!ac.signal.aborted) N.post("ground", `T|${e.r}|${data}`);
+  }
+  function pump(q) {
+    while (q.busy < q.slots && q.line.length) {
+      const [e, g] = q.line.pop(), ac = jobs.get(e.r);
+      if (!ac || ac.signal.aborted) continue;   // stopped while it waited
+      q.busy++;
+      paintOne(e, g, ac).finally(() => { q.busy--; pump(q); });
+    }
+  }
+  N.on("groundTile", (e) => {
+    if (jobs.has(e.r)) return;   // asked twice: once is enough
+    const g = reg()[e.id], q = g && g.photo ? lines.photo : lines.paint;
+    jobs.set(e.r, new AbortController());
+    q.line.push([e, g]);
+    if (q.line.length > 100) q.line = q.line.filter(([o]) => jobs.has(o.r));   // the stopped ones out
+    pump(q);
   });
   N.on("groundStop", (e) => { const j = jobs.get(e.r); if (j) { jobs.delete(e.r); j.abort(); } });
   // The first time a native 3D map with ground layers opens on this phone, its layers stop sending to the web 3D map.
