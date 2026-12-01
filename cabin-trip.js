@@ -236,7 +236,7 @@
       const dg = S.dangerOn(t.hut.lat, t.hut.lon, lo, hi, date), gaps = (dg && dg.gaps) || [];
       // A band on the way with no rating that day (Early season, No rating): named with Avalanche Canada's word for it,
       // [band, word], and no Avaluator light (it needs the danger all the way).
-      if (dg && dg.r) { row.r = dg.r; row.band = dg.band; if (gaps.length) row.gaps = gaps.map((b) => [b, S.noWord ? S.noWord(dg.d, b) : "No rating"]); else if (cls) row.l = T.light(dg.r, cls); }
+      if (dg && dg.r) { row.r = dg.r; row.band = dg.band; if (gaps.length) row.gaps = gaps.map((b) => [b, S.noWord ? S.noWord(dg.d, b) : "No rating"]); else if (cls) { const cd = T.chartDanger ? T.chartDanger(dg, cls) : dg; row.l = T.light(cd.r, cls); if (cd.lifted) { row.lr = cd.r; row.lband = cd.band; } } }
       else row.avNone = dg ? dg.none || (gaps.length && S.noWords ? S.noWords(dg.d, gaps).toLowerCase() : "no rating") : "no forecast here today";
       return row;
     });
@@ -256,7 +256,7 @@
       const DG = r.r ? S.DANGER[r.r] : null, L1 = r.l != null ? T.LIGHTS[r.l] : null;
       const bandN = (k) => (S.BANDS.find((b) => b[0] === k) || ["", ""])[1], band = r.band === "btl" ? "below treeline" : r.band ? `in the ${bandN(r.band).toLowerCase()}` : "";
       const gap = (r.gaps || []).filter(Array.isArray).map(([k, w]) => ` · <span>${esc(bandN(k))}</span>: <span>${esc(w)}</span>`).join("");
-      const av = DG ? `<span><b style="color:${DG.color === "#fff300" ? "#b08800" : DG.color}">⚠ ${esc(window.tfLang && window.tfLang.lang === "fr" ? ["Aucun indice", "Faible", "Modéré", "Considérable", "Élevé", "Extrême"][r.r] : DG.label.replace(/^\d /, ""))}</b> <span>${band}</span>${gap}${L1 ? ` · <span class="sk-rc-word" style="--c:${L1.color}">● ${esc(L1.label)}</span>` : ""}</span>`
+      const av = DG ? `<span><b style="color:${DG.color === "#fff300" ? "#b08800" : DG.color}">⚠ ${esc(window.tfLang && window.tfLang.lang === "fr" ? ["Aucun indice", "Faible", "Modéré", "Considérable", "Élevé", "Extrême"][r.r] : DG.label.replace(/^\d /, ""))}</b> <span>${band}</span>${gap}${L1 ? ` · <span class="sk-rc-word" style="--c:${L1.color}">● ${esc(L1.label)}</span>${r.lr && S.DANGER[r.lr] ? `<br><small class="sk-note"><span>The trip planner light uses the day's highest rating, as Avalanche Canada's trip planner does on challenging and complex terrain:</span> <span>${esc(S.DANGER[r.lr].label.replace(/^\d /, ""))} ${r.lband === "btl" ? "below treeline" : `in the ${esc(bandN(r.lband).toLowerCase())}`}</span></small>` : ""}` : ""}</span>`
         : `<span class="sk-note">Avalanche: ${r.date < today ? "past" : r.avNone === "not forecast yet" ? "not forecast yet (about 3 days ahead)" : esc(r.avNone)}</span>`;
       const wx = r.code != null ? `<span class="tp-wx"><big>${S.WICON[r.code] || ""} ${deg(r.hi)}</big><br>low ${deg(r.lo)}</span>` : `<span class="tp-wx sk-note">${r.date > v.end ? "Too far<br>ahead" : "–"}</span>`;
       const bits = r.code != null ? [r.snow >= 0.5 ? `❄ ${Math.round(r.snow)} cm` : r.rain >= 1 ? `🌧 ${Math.round(r.rain)} mm rain` : "Little or no rain or snow",

@@ -323,7 +323,7 @@ for (const s of subs) {
       let best = null;
       // A band of the tour with no rating that day (Early season, No rating) can't lower its light: the rated bands'
       // light still rings, shown as their rating with the band that has none named, as the bell (notify.js).
-      for (const x of avySoon(a.forecast)) { const dg = TT.dangerIn(x, TT.bandsFor(a.name), t.lo, t.hi), l = TT.light(dg.r, t.cls); if (l >= 0 && (!best || l > best.l)) best = { l, x, dg }; }
+      for (const x of avySoon(a.forecast)) { const dg0 = TT.dangerIn(x, TT.bandsFor(a.name), t.lo, t.hi), dg = TT.chartDanger ? TT.chartDanger(dg0, t.cls) : dg0, l = TT.light(dg.r, t.cls); if (l >= 0 && (!best || l > best.l)) best = { l, x, dg }; }
       if (!best || best.l < 1) continue;
       const key = "t:" + t.k, dg = best.dg, gaps = dg.gaps || [];
       now[key] = best.l;
