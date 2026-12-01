@@ -122,10 +122,10 @@
     if (!box()) return;
     const ll = llOf(t), name = nameOf(t), tags = t.tags || {};
     const parts = [];
-    mapped(tags).forEach((x) => parts.push({ cls: x.bad ? "bad" : x.warn ? "warn" : "", html: `<h4>🚧 On the map</h4>${esc(x.text)}` }));
+    mapped(tags).forEach((x) => parts.push({ lead: x.bad, cls: x.bad ? "bad" : x.warn ? "warn" : "", html: `<h4>🚧 On the map</h4>${esc(x.text)}` }));
     if (whAlpine(name, ll)) {
       const m = new Date().getMonth(), closed = m >= 10 || m <= 4;
-      parts.push({ cls: closed ? "bad" : "", html: `<h4>🏔 Whistler alpine trail network</h4>${closed ? "<b>Closed for the winter now.</b> " : ""}The alpine network closes for hiking and biking from November to May, and opens once the snow is gone: check <a href="https://www.whistlerblackcomb.com/" target="_blank" rel="noopener">Whistler Blackcomb</a> for the opening. <span class="muted">Source: <a href="https://www.whistler.ca/culture-recreation/trails/alpine-trail-program/alpine-trail-network" target="_blank" rel="noopener">RMOW</a>.</span>` });
+      parts.push({ lead: closed, cls: closed ? "bad" : "", html: `<h4>🏔 Whistler alpine trail network</h4>${closed ? "<b>Closed for the winter now.</b> " : ""}The alpine network closes for hiking and biking from November to May, and opens once the snow is gone: check <a href="https://www.whistlerblackcomb.com/" target="_blank" rel="noopener">Whistler Blackcomb</a> for the opening. <span class="muted">Source: <a href="https://www.whistler.ca/culture-recreation/trails/alpine-trail-program/alpine-trail-network" target="_blank" rel="noopener">RMOW</a>.</span>` });
     }
     await load();
     if (!box()) return;
@@ -134,7 +134,7 @@
       if (hit) {
         const { area, row } = hit, c = stClass(row.st), mine = (area.closures || []).filter((x) => nameIn(row.n, x));
         const acts = row.act || [], bikes = acts.includes("bike") || acts.includes("fatbike");
-        parts.push({ cls: c === "ok" ? "" : c, html: `<h4>Alberta Parks trail report: <span class="cl-st ${c}">${esc(row.st || "status not given")}</span></h4>
+        parts.push({ lead: c === "bad", cls: c === "ok" ? "" : c, html: `<h4>Alberta Parks trail report: <span class="cl-st ${c}">${esc(row.st || "status not given")}</span></h4>
           ${row.warn ? `<p>${esc(row.warn)}</p>` : ""}${mine.length ? `<ul>${mine.map((x) => `<li>${esc(x)}</li>`).join("")}</ul>` : ""}
           <p class="muted">${esc(area.name)}${area.updated ? `, updated ${esc(area.updated)}` : ""}. ${bikes ? `Listed for bikes${acts.includes("ebike") ? " and e-bikes" : " (not e-bikes)"}.` : "Not listed for bikes."}
           <a href="${esc(row.url || area.url)}" target="_blank" rel="noopener">Alberta Parks</a></p>
@@ -149,7 +149,7 @@
         if (bul.length) {
           const named = bul.filter((b) => nameIn(name, b.title)), rest = bul.filter((b) => !named.includes(b));
           const li = (b) => `<li><a href="${esc(b.url)}" target="_blank" rel="noopener">${esc(b.title)}</a></li>`;
-          parts.push({ cls: named.length ? "bad" : "", html: `<h4>Parks Canada: ${esc(park)}</h4>${named.length ? `<ul>${named.map(li).join("")}</ul>` : ""}
+          parts.push({ lead: named.length > 0, cls: named.length ? "bad" : "", html: `<h4>Parks Canada: ${esc(park)}</h4>${named.length ? `<ul>${named.map(li).join("")}</ul>` : ""}
             <details${named.length ? "" : " open"}><summary>${rest.length} closure${rest.length === 1 ? "" : "s"} and warning${rest.length === 1 ? "" : "s"} in the park</summary><ul>${rest.map(li).join("")}</ul></details>` });
         }
       }
@@ -159,13 +159,19 @@
       const on = [...onParks()].filter(([, p]) => kmTo(p.c, ll) <= 8).flatMap(([, p]) => p.list);
       if (on.length) {
         const named = on.filter((a) => nameIn(name, a.title + " " + a.desc)), list = named.length ? named : on;
-        parts.push({ cls: named.length && named.some((a) => a.closed) ? "bad" : "warn", html: `<h4>Ontario Parks alerts: ${esc(on[0].park)}</h4><ul>${list.slice(0, 5).map((a) =>
+        parts.push({ lead: named.some((a) => a.closed), cls: named.length && named.some((a) => a.closed) ? "bad" : "warn", html: `<h4>Ontario Parks alerts: ${esc(on[0].park)}</h4><ul>${list.slice(0, 5).map((a) =>
           `<li>${esc(a.title)}${a.desc ? `<br><span class="muted">${esc(a.desc.slice(0, 200))}</span>` : ""}</li>`).join("")}</ul><p class="src"><a href="https://www.ontarioparks.ca/alerts" target="_blank" rel="noopener">Ontario Parks alerts</a></p>` });
       }
     }
     const el = box();
     if (!el) return;
-    el.innerHTML = parts.map((p) => `<div class="cl-box ${p.cls}">${p.html}</div>`).join("");
+    // A closure of this trail itself (mapped on it, its own park report, a notice naming it) leads the details, under
+    // the trail's name and grade (alex 2026-11-30: "check for all zone and restriction"); nearby notices stay here.
+    const lead = parts.filter((p) => p.lead), head = el.parentElement && el.parentElement.querySelector(".d-head");
+    const old = el.parentElement && el.parentElement.querySelector(".cl-lead");
+    if (old) old.remove();
+    if (lead.length && head) head.insertAdjacentHTML("afterend", `<div class="cl-lead" role="note">${lead.map((p) => `<div class="cl-box ${p.cls}">${p.html}</div>`).join("")}</div>`);
+    el.innerHTML = parts.filter((p) => !(p.lead && head)).map((p) => `<div class="cl-box ${p.cls}">${p.html}</div>`).join("");
   }
 
   // ---------- Where to ride today (status.js): notices within km of a spot ----------

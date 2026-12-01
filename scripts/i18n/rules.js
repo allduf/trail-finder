@@ -41,6 +41,7 @@
       return "la plus raide environ " + mx + "°" + (av ? ", moyenne environ " + av + "°" : "") + (k30 ? " ; " + k30.replace(".", ",") + " km sur des pentes de 30° ou plus" + (k35 ? " (" + k35.replace(".", ",") + " km de 35°+)" : "") : sh ? " ; seulement de courts passages de 30° ou plus" : no ? " ; aucune pente de 30° ou plus sous le trajet, d'après la carte du terrain" : ""); }],
     // Day ride (moto-day.js)
     // The Avalanche card's problems button (winter.js)
+    [/^(\d+) videos$/, "$1 vidéos"],
     [/^(\d+) problems?$/, function (m, n) { return n + (n === "1" ? " problème" : " problèmes"); }],
     [/^Checking loop ideas on the roads \((\d+)\)…$/, "Vérification des idées de boucles sur les routes ($1)…"],
     [/^No hot springs, viewpoints or scenic roads mapped in the right places for a (\d+) h loop from here\. Try another riding time, or plan your own in Plan a route\.$/, "Aucune source chaude, aucun point de vue ni aucune route panoramique cartographiés aux bons endroits pour une boucle de $1 h à partir d'ici. Essayez un autre temps de route, ou planifiez la vôtre dans Planifier un itinéraire."],

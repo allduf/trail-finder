@@ -104,6 +104,15 @@
     national: "No hunting in national parks (land claim beneficiaries may harvest in some northern parks).",
   };
   const ruleOf = (x, k) => (x.p && x.p !== "ab" && x.p !== "bc" && RULE_PV[x.k]) || k.rule;
+  // A spot inside one of these leads its card with it, its rule and its source (alex 2026-11-30: "is it supposed to tell
+  // you the reason why"). The highest rank wins: no hunting, then closed or limited, then ask first, then no shooting.
+  const STOP_RANK = { national: 6, eco: 6, wilderness: 6, military: 6, qcpark: 6, preserve: 6, refuge: 5, qcclosed: 5, closed: 5, reserve: 4, metis: 4, town: 1 };
+  const STOP_HEAD = { 6: "No hunting here", 5: "Hunting closed or limited here", 4: "Ask first", 1: "Shooting is often banned here" };
+  const stopSrc = (x) => (x.p === "ab" ? "Alberta's open data (parks, reserves, Metis settlements, towns, military land)"
+    : !x.p || x.p === "bc" ? (["reserve", "national"].includes(x.k) ? "Canada Lands Survey, via DataBC" : "DataBC (BC's parks, protected areas and town boundaries)")
+    : x.k === "reserve" ? "Canada Lands Survey" : x.k === "national" ? "the Canadian Protected and Conserved Areas Database or the province's data" : "the province's open data");
+  const stopHtml = ({ rank, x, k, link, src }) => `<div class="hn-stop" role="note" data-rank="${rank}" style="--c:${k.color}"><b>${STOP_HEAD[rank]}</b><span>${esc(k.label)}</span>${x.n && x.n !== k.label ? `<span>${esc(x.n)}</span>` : ""}
+    <p>${esc(ruleOf(x, k))}</p><small><span>Source:</span> <span>${esc(src || stopSrc(x))}</span></small><small>The outline may be off by a few metres; the regulations and signs on site decide.</small>${link ? `<p>${link.trim()}</p>` : ""}</div>`;
   const BC_REGION_PDF = {
     "1": "region-1-vancouver-island", "2": "region-2-lower-mainland", "3": "region-3-thompson", "4": "region-4-kootenay", "5": "region-5-cariboo",
     "6": "region-6-skeena", "7A": "region-7a-omineca", "7B": "region-7b-peace", "8": "region-8-okanagan",
@@ -329,6 +338,12 @@ body:not(.sport-hunt) #huntPane, body:not(.sport-hunt) .lm-hunt { display: none 
 #huntPane .hn-fold { border-top: 1px solid var(--line); padding-top: 6px; }
 #huntPane .hn-zone { font-size: 1rem; font-weight: 800; margin: 0; }
 #huntPane .hn-chips { display: flex; flex-wrap: wrap; gap: 5px; }
+#huntPane .hn-stop { margin: 4px 0 8px; padding: 10px 12px; border-radius: 12px; border-left: 4px solid var(--c); background: color-mix(in srgb, var(--c) 10%, var(--panel)); font-size: .84rem; line-height: 1.4; }
+#huntPane .hn-stop > b { display: block; font-size: .95rem; color: color-mix(in srgb, var(--c) 75%, var(--fg)); }
+#huntPane .hn-stop > span { display: block; font-weight: 700; }
+#huntPane .hn-stop > span + span { font-weight: 400; }
+#huntPane .hn-stop p { margin: 4px 0 0; }
+#huntPane .hn-stop small { display: block; margin-top: 4px; color: var(--muted); }
 #huntPane .hn-chip { font-size: .74rem; font-weight: 700; padding: 3px 9px; border-radius: 999px; border: 1.5px solid var(--c, var(--line)); background: color-mix(in srgb, var(--c, transparent) 12%, var(--panel)); color: var(--fg); }
 #huntPane .hn-sub { display: flex; align-items: center; gap: 6px; margin: 4px 0 0; font-size: .84rem; font-weight: 800; }
 #huntPane .hn-sub svg { color: ${ORANGE}; }
@@ -829,7 +844,7 @@ body.sport-hunt .leaflet-container .leaflet-control-attribution:not(.open) { max
     rules: () => [`<li>${sw(C.no, "hatch")}No hunting</li>`, `<li>${sw(C.vary, "soft")}Park: rules vary</li>`, `<li>${sw(C.open, "edge")}Hunting often allowed in season (ZEC: register)</li>`,
       `<li>${sw(C.reserve, "edge")}Reserve: ask first</li>`, `<li>${sw(C.town, "soft")}Town: no shooting</li>`, `<li>${sw(C.closure, "dot")}Vehicle closure</li>`],
     land: () => [`<li>${sw(C.open)}Crown land: public</li>`, `<li>${sw(C.private)}Private land: ask</li>`, `<li>${sw(GRAZE_COLOR)}Grazing lease: ask</li>`, `<li class="wide">${sw(C.green, "dash")}Alberta Green Area: public forest</li>`,
-      `<li class="wide hn-tip">BC and Newfoundland: private land shaded, the rest is mostly Crown. Manitoba: provincial forests only. PEI and the territories: not mapped.</li>`],
+      `<li class="wide hn-tip">BC: private parcels shaded, land with no titled parcel is Crown land (ParcelMap BC). Newfoundland: granted land shaded. Manitoba: provincial forests only. PEI and the territories: not mapped.</li>`],
     lots: () => [`<li class="wide">${lotSw}Property line (lot edge)</li>`,
       `<li class="wide hn-tip">Quebec (cadastre), BC, New Brunswick and Nova Scotia: every lot. Ontario: original survey lots and concessions. Alberta: section grid. Lines are approximate: signs and fences on the ground rule. Tap a spot for the lot number.</li>`,
       `<li class="wide hn-tip">Not mapped yet: Saskatchewan, Manitoba, PEI, Newfoundland and Labrador, the territories.</li>`],
@@ -1236,7 +1251,7 @@ body.sport-hunt .leaflet-container .leaflet-control-attribution:not(.open) { max
         <p class="hn-note">${esc(WX[c.weather_code] || "")} · weather from <a href="https://open-meteo.com/" target="_blank" rel="noopener">Open-Meteo</a> · ${fmtLL(spot.lat, spot.lon)}</p>${window.tfWx ? window.tfWx.noteHtml(wx, { cls: "hn-note" }) : ""}
         <details><summary>Next 12 hours</summary><div class="hn-hours">${hourHtml}</div><p class="hn-note">Hour, wind from (km/h), temperature, chance of rain or snow.</p></details>`;
     }
-    el.innerHTML = `<header style="margin-bottom:8px">${svg(IC.wind)}<h3>Conditions <small class="hn-note">${where}</small></h3>${spot.how !== "centre" ? `<button type="button" class="hn-pill" id="hnCentre">Map centre</button>` : ""}</header>${body}`;
+    el.innerHTML = `<header style="margin-bottom:8px">${svg(IC.wind)}<h3>Conditions <small class="hn-note">${where}</small></h3>${window.tfTutorials && window.tfTutorials.has ? window.tfTutorials.button("hunt-scent", "Watch how it works", { small: true }) : ""}${spot.how !== "centre" ? `<button type="button" class="hn-pill" id="hnCentre">Map centre</button>` : ""}</header>${body}`;
     if (wx) fillWind();
     const hr = $("hnHour"); if (hr) hr.addEventListener("input", () => { windHour = +hr.value; fillWind(); drawWind(); });
     const cb = $("hnCentre"); if (cb) cb.addEventListener("click", () => { const c = map.getCenter(); centreChosen = true; setSpot(c.lat, c.lng, "centre"); $("hnSpot").hidden = true; spotOpen = null; renderNow(); });
@@ -1489,6 +1504,7 @@ body.sport-hunt .leaflet-container .leaflet-control-attribution:not(.open) { max
     for (const k of pvHere) if (!PV[k].zones && !z.length) rules.push(`<li style="border-color:${C.zone}"><b>${esc(PV[k].name)}</b>No hunting zone outlines on the map here: seasons, licences and areas are in the <a href="${PV[k].regs}" target="_blank" rel="noopener">${esc(PV[k].regsName)}</a>.</li>`);
     for (const x of l) rules.push(`<li style="border-color:${C.leh}"><b>Limited entry zone: ${esc(x.s)}</b>${esc(x.l || x.id)}${x.mu ? ` (MU ${esc(x.mu)})` : ""}. Hunting it needs an LEH draw: see the shaded hunts in Limited entry.</li>`);
     if (l.length) warn.push(`<span class="hn-chip" style="--c:${C.leh}">Draw only: ${esc([...new Set(l.map((x) => x.s))].join(", "))}</span>`);
+    let stop = null;   // the place that leads the card: no hunting, ask first, or no shooting (alex 2026-11-30)
     for (const x of a) {
       const k = AREA_KINDS[x.k]; if (!k) continue;
       const link = x.u ? ` <a href="${esc(x.u)}" target="_blank" rel="noopener">More</a>`
@@ -1501,6 +1517,8 @@ body.sport-hunt .leaflet-container .leaflet-control-attribution:not(.open) { max
       const extra = x.k === "mvpr" ? `${x.t ? esc(x.t) + ": " : ""}${esc(x.d || "")}${x.x ? ` Exempt: ${esc(x.x)}.` : ""}${x.mu ? ` (MU ${esc(x.mu)})` : ""}`
         : x.k === "closed" || (x.k === "refuge" && x.d) ? esc(x.d || "") : x.k === "zec" && x.t ? `Rights: ${esc(/chasse et pêche/i.test(x.t) ? "hunting and fishing" : /^chasse/i.test(x.t) ? "hunting" : x.t)}.` : "";
       rules.push(`<li style="border-color:${k.color}"><b>${esc(k.label)}: ${esc(x.n || "")}</b>${extra ? extra + " " : ""}${esc(ruleOf(x, k))}${link}</li>`);
+      const rank = STOP_RANK[x.k] || 0;
+      if (rank && (!stop || rank > stop.rank)) stop = { rank, x, k, link };
       if (x.k === "green" || x.k === "provforest") continue;
       const say = k.no ? `${x.k === "reserve" || x.k === "metis" ? "Ask first" : "No hunting"}: ${k.label}` : x.k === "town" ? `No shooting: ${x.n || "town"}` : x.k === "mvpr" ? "No motor vehicles"
         : x.k === "zec" ? `ZEC ${x.n.replace(/^Zec\s+/i, "")}: register` : x.k === "outfit" ? "Outfitter only" : k.label;
@@ -1508,9 +1526,9 @@ body.sport-hunt .leaflet-container .leaflet-control-attribution:not(.open) { max
     }
     spotOpen = known ? [...open] : null;
     const name = z.map((u) => `${esc(zoneName(u, true))}${u.p !== "qc" && zoneSub(u) ? ` · ${esc(zoneSub(u))}` : ""}${u.cwd ? " · CWD surveillance zone" : ""}`).join(" / ");
-    el.innerHTML = `<header>${svg(IC.pin)}<h3>This spot</h3>${window.tfShareBtn ? window.tfShareBtn(lat, lon, { sport: "hunt" }) : ""}<button type="button" class="hn-x" data-back-close aria-label="Close">${svg(IC.x, 14)}</button></header>
-      <p class="hn-zone">${name || (pvHere.length ? `${esc(PV[pvHere[0]].name)}: no hunting zone here on the map` : "Outside the hunting zones on the map")}</p>
-      <div class="hn-chips">${known ? `<span class="hn-chip" style="--c:${open.size ? "#2f9e44" : "var(--line)"}">${open.size ? `In season today: ${esc([...open].slice(0, 3).join(", "))}${open.size > 3 ? ` +${open.size - 3} more` : ""}` : "No general season today"}</span>` : ""}<span id="hnLand"></span>${warn.join("")}</div>
+    el.innerHTML = `<header>${svg(IC.pin)}<h3>This spot</h3>${window.tfTutorials && window.tfTutorials.has ? window.tfTutorials.button("hunt-spot", "Watch how it works", { small: true }) : ""}${window.tfShareBtn ? window.tfShareBtn(lat, lon, { sport: "hunt" }) : ""}<button type="button" class="hn-x" data-back-close aria-label="Close">${svg(IC.x, 14)}</button></header>
+      ${stop ? stopHtml(stop) : ""}<p class="hn-zone">${name || (pvHere.length ? `${esc(PV[pvHere[0]].name)}: no hunting zone here on the map` : "Outside the hunting zones on the map")}</p>
+      <div class="hn-chips">${known && !(stop && stop.rank > 2) ? `<span class="hn-chip hn-season" style="--c:${open.size ? "#2f9e44" : "var(--line)"}">${open.size ? `In season today: ${esc([...open].slice(0, 3).join(", "))}${open.size > 3 ? ` +${open.size - 3} more` : ""}` : "No general season today"}</span>` : ""}<span id="hnLand"></span>${warn.join("")}</div>
       <p class="hn-lot" id="hnLot" hidden></p>
       ${folds.join("")}
       <details${z.length ? "" : " open"}><summary>Rules here</summary><ul class="hn-list">${rules.join("") || "<li>No hunting zone found here: check the province's or territory's regulations.</li>"}</ul></details>
@@ -1527,6 +1545,7 @@ body.sport-hunt .leaflet-container .leaflet-control-attribution:not(.open) { max
     $("hnGlass").addEventListener("click", (e) => { const b = e.target.closest("[data-glass]"); if (b) glassDo(b.dataset.glass, lat, lon, b); });
     el.querySelector(".hn-x").addEventListener("click", () => { el.hidden = true; spotOpen = null; const c = map.getCenter(); centreChosen = true; setSpot(c.lat, c.lng, "centre"); });
     window.dispatchEvent(new CustomEvent("tf:hunt-spot", { detail: { el, lat, lon, zone: z.map((u) => (u.p === "bc" ? `MU ${u.id}` : u.p === "ab" ? `WMU ${u.id}` : zoneName(u, true))).join(" / ") } }));   // the Hunting trip adds its button (hunting-trip.js)
+    if (stop && stop.rank >= 4) el.querySelectorAll(".tp-addto").forEach((x) => x.remove());   // no trip or camp button where hunting isn't allowed
     renderNow();
     if (shown.has("lots")) liveLot(lat, lon, z.find((u) => window.tfCrown && window.tfCrown.has(u.p))?.p || pvHere.find((k) => window.tfCrown && window.tfCrown.has(k)), seq);
     if (z.some((u) => u.p === "ab") || (!z.length && inAlberta(lat, lon))) liveAlberta(lat, lon, seq);
@@ -1547,7 +1566,7 @@ body.sport-hunt .leaflet-container .leaflet-control-attribution:not(.open) { max
     el.innerHTML = `${lotSw}<span><b>${esc(x.t)}</b> ${esc(x.d)}</span>`;
     el.hidden = false;
   }
-  const LAND_CHIP = { crown: "Crown land", private: "Private land: ask", lease: "Lease: ask first", public: "Government land" };
+  const LAND_CHIP = { crown: "Crown land", private: "Private land: ask", lease: "Lease: ask first", public: "Government land", titled: "Titled land: ask", fn: "First Nations land: ask", np: "National park" };
   async function liveCrown(lat, lon, pv, seq) {
     const x = pv && window.tfCrown ? await window.tfCrown.at(lat, lon, pv).catch(() => null) : null;
     if (x) liveOut(seq, [`<li style="border-color:${x.c}"><b>Land: ${esc(x.t)}</b>${esc(x.d)}</li>`], LAND_CHIP[x.k] ? [LAND_CHIP[x.k], x.c] : ["Land owner not mapped", x.c]);
@@ -1568,15 +1587,13 @@ body.sport-hunt .leaflet-container .leaflet-control-attribution:not(.open) { max
       if (sortBy) p.set("sortBy", sortBy);
       return fetch(`${WFS}?${p}`, { signal: AbortSignal.timeout(8000) }).then((r) => (r.ok ? r.json() : undefined)).then((j) => (j ? j.features?.[0]?.properties || null : undefined)).catch(() => undefined);   // null: nothing there, undefined: no answer
     };
-    const [parcel, stand, burn] = await Promise.all([
-      q(PMBC, "SHAPE", "OWNER_TYPE,PARCEL_CLASS,MUNICIPALITY,PID_FORMATTED"),
+    // The land: crownland.js asks ParcelMap BC (every titled parcel; none = Crown land), BC's Crown tenures and the
+    // reserve and national park lines. It can take longer, so the forest and burn show first and the land joins them.
+    const landAsk = window.tfCrown && window.tfCrown.has("bc") ? window.tfCrown.at(lat, lon, "bc").catch(() => null) : Promise.resolve(null);
+    const [stand, burn] = await Promise.all([
       q(VRI, "GEOMETRY", "SPECIES_CD_1,SPECIES_PCT_1,SPECIES_CD_2,SPECIES_PCT_2,PROJ_AGE_1,PROJ_HEIGHT_1,BCLCS_LEVEL_4,CROWN_CLOSURE,HARVEST_DATE"),
       q(FIRES, "SHAPE", "FIRE_YEAR,FIRE_LABEL,FIRE_SIZE_HECTARES", "FIRE_YEAR D"),
     ]);
-    if (parcel) {
-      const own = String(parcel.OWNER_TYPE || "");
-      out.push(`<li style="border-color:${/private/i.test(own) ? C.private : C.open}"><b>Land: ${esc(own || "parcel")}</b>${/private/i.test(own) ? "Private land: you need the owner's permission to hunt here." : /crown/i.test(own) ? "Crown land on ParcelMap BC: hunting is often allowed in season, but parks, leases and closures have their own rules. Check the regulations." : ""}${parcel.PID_FORMATTED ? ` <span class="hn-note">PID ${esc(parcel.PID_FORMATTED)}</span>` : ""}</li>`);
-    } else if (parcel === null) out.push(`<li style="border-color:#2f9e44"><b>Land: no titled parcel mapped</b>Most likely Crown land: hunting is often allowed in season, but parks, reserves, leases and closures (see above) have their own rules. Check the regulations.</li>`);
     const fc = stand && FOREST_BY[standClass(stand)];
     if (fc || (stand && stand.SPECIES_CD_1)) {
       const sp = (c, p) => (c ? `${esc(SPECIES[c] || c)}${p ? ` ${p}%` : ""}` : "");
@@ -1588,8 +1605,20 @@ body.sport-hunt .leaflet-container .leaflet-control-attribution:not(.open) { max
       out.push(`<li style="border-color:${fc ? fc[1] : "#868e96"}"><b>${fc ? esc(fc[2]) : "Forest"}</b>${fc ? esc(fc[3]) : ""}${facts.length ? ` <span class="hn-note">${facts.join(", ")}.</span>` : ""}</li>`);
     }
     if (burn && burn.FIRE_YEAR) out.push(burnItem(burn.FIRE_YEAR, burn.FIRE_LABEL, burn.FIRE_SIZE_HECTARES));
-    const own = parcel && String(parcel.OWNER_TYPE || "");
-    liveOut(seq, out, parcel === null || /crown/i.test(own || "") ? ["Crown land", C.open] : own && /private/i.test(own) ? ["Private land: ask", C.private] : null);
+    liveOut(seq, out, null);
+    const land = await landAsk;
+    if (!land) return;
+    out.unshift(`<li style="border-color:${land.c}"><b>Land: ${esc(land.t)}</b>${esc(land.d0 || land.d)}${land.tenure && land.d0 ? ` <span>${esc(window.tfCrown.TEN_SAY[0])}</span> <span>${esc(land.tenure)}.</span> <span>${esc(window.tfCrown.TEN_SAY[1])}</span>` : ""}${land.pid ? ` <span class="hn-note">PID ${esc(land.pid)}</span>` : ""}${land.src ? ` <span class="hn-note">Source: ${esc(land.src)}, asked live.</span>` : ""}</li>`);
+    liveOut(seq, out, LAND_CHIP[land.k] ? [LAND_CHIP[land.k], land.k === "fn" ? C.reserve : land.k === "np" ? C.no : land.c] : ["Land owner not mapped", land.c]);
+    // First Nation land the reserve outlines miss (ParcelMap BC): the card leads with it too.
+    const sp = seq === spotSeq && $("hnSpot"), zl = sp && sp.querySelector(".hn-zone");
+    const had = sp && sp.querySelector(".hn-stop");
+    if (land.k === "fn" && zl && (!had || +had.dataset.rank < 4)) {
+      if (had) had.remove();
+      sp.querySelectorAll(".hn-chip.hn-season").forEach((x) => x.remove());
+      zl.insertAdjacentHTML("beforebegin", stopHtml({ rank: 4, x: { n: "" }, k: { color: C.reserve, label: land.t, rule: land.d0 || land.d }, link: "", src: land.src || "ParcelMap BC, via DataBC" }));
+      sp.querySelectorAll(".tp-addto").forEach((x) => x.remove());
+    }
   }
   const burnItem = (year, label, ha) => {
     const ago = YEAR - year;
@@ -1621,7 +1650,7 @@ body.sport-hunt .leaflet-container .leaflet-control-attribution:not(.open) { max
   // ---------- glassing: what you can see from a spot ----------
   // Worked out from the terrain tiles (zoom 12, about 25 m a pixel): from eyes 2 m off the ground to an animal 1 m
   // tall, along rays round the spot every half pixel, with the earth's curve (less a little for the air bending light).
-  const glassRow = (at) => `${glass && glass.at === at ? "" : `<button type="button" class="hn-pill" data-glass="show">${svg(IC.eye, 16)}What can I see from here?</button>`}${glass ? `<button type="button" class="hn-pill" data-glass="hide">${svg(IC.x, 14)}Hide the view</button>` : ""}`;
+  const glassRow = (at) => `${glass && glass.at === at ? "" : `<button type="button" class="hn-pill" data-glass="show">${svg(IC.eye, 16)}What can I see from here?</button>`}${glass ? `<button type="button" class="hn-pill" data-glass="hide">${svg(IC.x, 14)}Hide the view</button>` : ""}${window.tfTutorials && window.tfTutorials.has ? window.tfTutorials.button("hunt-glassing", "Watch how it works", { small: true }) : ""}`;
   let glassBusy = false;
   async function glassDo(what, lat, lon, b) {
     if (what === "hide") glassClear();

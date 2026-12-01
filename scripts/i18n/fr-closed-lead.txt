@@ -1,0 +1,58 @@
+No fishing here ||| Pêche interdite ici
+This spot is inside an ecological reserve on BC's map of protected areas. BC's Ecological Reserve Regulation bans fishing in ecological reserves unless you hold a permit. ||| Cet endroit est dans une réserve écologique sur la carte des aires protégées de la C.-B. Le règlement sur les réserves écologiques de la C.-B. interdit la pêche dans les réserves écologiques sans permis.
+This spot is inside an ecological reserve on Quebec's map of protected areas. Quebec's Natural Heritage Conservation Act bans fishing in ecological reserves, and going in needs the ministry's permission. ||| Cet endroit est dans une réserve écologique sur la carte des aires protégées du Québec. La Loi sur la conservation du patrimoine naturel interdit la pêche dans les réserves écologiques, et y entrer demande l'autorisation du ministère.
+(DataBC protected areas) ||| (aires protégées de DataBC)
+(Ministère de l'Environnement) ||| (ministère de l'Environnement)
+Quebec ecological reserves ||| Réserves écologiques du Québec
+The outline is from the province's map and may be off by a few metres. ||| Le contour vient de la carte de la province et peut être décalé de quelques mètres.
+Ask first ||| Demandez d'abord
+This spot is on reserve land, which the First Nation manages: ask the First Nation before you fish here or cross it. ||| Cet endroit est sur une terre de réserve, gérée par la Première Nation : demandez à la Première Nation avant d'y pêcher ou de la traverser.
+First Nation land: ask the First Nation before you fish here or cross it. ||| Terre d'une Première Nation : demandez à la Première Nation avant d'y pêcher ou de la traverser.
+Canada Lands Survey, via DataBC ||| Arpentage des terres du Canada, par DataBC
+ParcelMap BC, via DataBC ||| ParcelMap BC, par DataBC
+ParcelMap BC and TANTALIS, via DataBC ||| ParcelMap BC et TANTALIS, par DataBC
+Alberta's open data (parks, reserves, Metis settlements, towns, military land) ||| Données ouvertes de l'Alberta (parcs, réserves, établissements métis, municipalités, terres militaires)
+DataBC (BC's parks, protected areas and town boundaries) ||| DataBC (parcs, aires protégées et limites municipales de la C.-B.)
+the province's open data ||| les données ouvertes de la province
+DataBC (BC's parks and protected areas) ||| DataBC (parcs et aires protégées de la C.-B.)
+BC Motor Vehicle Prohibition Regulation, via DataBC ||| Règlement de la C.-B. sur l'interdiction des véhicules à moteur, par DataBC
+Canada Lands Survey ||| Arpentage des terres du Canada
+Alberta's open data ||| Données ouvertes de l'Alberta
+No hunting here ||| Chasse interdite ici
+Hunting closed or limited here ||| Chasse fermée ou limitée ici
+Shooting is often banned here ||| Le tir est souvent interdit ici
+The outline may be off by a few metres; the regulations and signs on site decide. ||| Le contour peut être décalé de quelques mètres; la réglementation et les panneaux sur place font foi.
+National park ||| Parc national
+Ecological reserve ||| Réserve écologique
+Wilderness area (Alberta) ||| Zone de nature sauvage (Alberta)
+Military land (Alberta) ||| Terres militaires (Alberta)
+First Nation reserve ||| Réserve d'une Première Nation
+Metis settlement ||| Établissement métis
+Town or city ||| Ville ou municipalité
+Quebec national park ||| Parc national du Québec
+Hunting not allowed ||| Chasse non permise
+Wildlife refuge or preserve ||| Refuge ou réserve faunique
+Crown game preserve (Ontario) ||| Réserve de chasse de la Couronne (Ontario)
+Closed to hunting (Manitoba) ||| Fermé à la chasse (Manitoba)
+No hunting in national parks. ||| Chasse interdite dans les parcs nationaux.
+No hunting in ecological reserves. ||| Chasse interdite dans les réserves écologiques.
+No hunting in Alberta's wilderness areas. ||| Chasse interdite dans les zones de nature sauvage de l'Alberta.
+Reserve land: no hunting without the First Nation's permission. ||| Terre de réserve : pas de chasse sans la permission de la Première Nation.
+Metis settlement land: no hunting without the settlement's permission. ||| Terre d'un établissement métis : pas de chasse sans la permission de l'établissement.
+No hunting in Quebec's national parks (Sépaq). ||| Chasse interdite dans les parcs nationaux du Québec (Sépaq).
+No hunting or trapping in Ontario's Crown game preserves, except where the regulations allow it. ||| Chasse et piégeage interdits dans les réserves de chasse de la Couronne de l'Ontario, sauf là où la réglementation le permet.
+No hunting in national parks (land claim beneficiaries may harvest in some northern parks). ||| Chasse interdite dans les parcs nationaux (les bénéficiaires d'ententes sur les revendications territoriales peuvent récolter dans certains parcs du Nord).
+Riding restricted here ||| Conduite restreinte ici
+Ecological reserve: no motor vehicles. ||| Réserve écologique : aucun véhicule à moteur.
+Closure on the map ||| Fermeture sur la carte
+Mapped as closed to skiing ||| Indiqué comme fermé au ski sur la carte
+Source: OpenStreetMap. ||| Source : OpenStreetMap.
+Check posted signs. ||| Vérifiez les panneaux affichés.
+A spot or trail inside a no-fishing, no-hunting or closed area now says so first on its card, with the reason and the source. ||| Un endroit ou un sentier dans une zone où la pêche ou la chasse est interdite, ou dans une zone fermée, l'indique maintenant en premier sur sa fiche, avec la raison et la source.
+Military bases and air weapons ranges are closed to the public, except the special draw hunts at CFB Wainwright and CFB Suffield in the Alberta guide. ||| Les bases militaires et les polygones de tir aérien sont fermés au public, sauf pour les chasses spéciales par tirage à la BFC Wainwright et à la BFC Suffield du guide de l'Alberta.
+Quebec's wildlife ministry lists this as territory where hunting isn't allowed (or only some hunting is). ||| Le ministère de la Faune du Québec indique ce territoire comme un endroit où la chasse n'est pas permise (ou seulement en partie).
+Wildlife refuges, sanctuaries and game preserves: hunting isn't allowed, or only for some species or seasons. Check the province's rules for this one. ||| Refuges fauniques, sanctuaires et réserves de chasse : la chasse n'est pas permise, ou seulement pour certaines espèces ou saisons. Vérifiez les règles de la province pour celui-ci.
+Manitoba closes this land to hunting, or to some hunting, under the Wildlife Act. ||| Le Manitoba ferme ce territoire à la chasse, ou à certaines chasses, en vertu de la Loi sur la conservation de la faune.
+Shooting is banned inside most cities, towns and villages by bylaw, often with a no-shooting buffer around them (BC also has no-shooting areas in the regional synopses). Check the local firearm discharge bylaw before you hunt here. ||| Le tir est interdit par règlement municipal dans la plupart des villes et villages, souvent avec une zone tampon autour (la C.-B. a aussi des zones sans tir dans les résumés régionaux). Vérifiez le règlement local sur le tir d'armes à feu avant de chasser ici.
+ParcelMap BC lists a First Nation as the owner of this land: ask the First Nation before you fish here or cross it. ||| ParcelMap BC indique une Première Nation comme propriétaire de cette terre : demandez à la Première Nation avant d'y pêcher ou de la traverser.
+the Canadian Protected and Conserved Areas Database or the province's data ||| la Base de données canadienne sur les aires protégées et de conservation ou les données de la province

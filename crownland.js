@@ -11,8 +11,8 @@
 //    (Open Government Licence - Saskatchewan).
 //  - Manitoba: provincial forests (Manitoba Open Data Licence); the rest of Manitoba's Crown land isn't open data.
 //  - Newfoundland and Labrador: Crown titles (land the Crown granted away, so private), from the Land Use Atlas.
-//  - British Columbia: private parcels from ParcelMap BC (DataBC); about 94% of BC is Crown land, mostly not parcelled,
-//    so only private land is shaded (Hunting draws BC's parcels itself, hunting.js PICS).
+//  - British Columbia: private parcels from ParcelMap BC (DataBC), the complete map of titled land: no titled parcel means
+//    Crown land (tap answer, with Crown tenures from TANTALIS); only private land is shaded (Hunting draws BC's parcels itself, hunting.js PICS).
 //  - Alberta: the Green Area (public forest land, Alberta Environment and Protected Areas); the White Area is mostly
 //    private farmland (Hunting draws the Green Area as a line from its own data).
 // No open data for PEI (about 90% private) or the territories: the tap answer says what's usual there.
@@ -28,7 +28,10 @@
   const MB_PF = "https://services.arcgis.com/mMUesHYPkXjaFGfS/arcgis/rest/services/Manitoba_Provincial_Forests___Version_6/FeatureServer/1";
   const NL = "https://www.gov.nl.ca/landuseatlasmaps/rest/services/LandUseDetails/MapServer";
   const ABG = "https://geospatial.alberta.ca/mimas/rest/services/boundaries/land_green_white_area_public/MapServer";
-  const BCW = "https://openmaps.gov.bc.ca/geo/pub", PMBC = "pub:WHSE_CADASTRE.PMBC_PARCEL_FABRIC_POLY_SVW";
+  const BCW = "https://openmaps.gov.bc.ca/geo/pub", PMBC = "pub:WHSE_CADASTRE.PMBC_PARCEL_FABRIC_POLY_SVW", TEN = "pub:WHSE_TANTALIS.TA_CROWN_TENURES_SVW",
+    IR = "pub:WHSE_ADMIN_BOUNDARIES.CLAB_INDIAN_RESERVES", NP = "pub:WHSE_ADMIN_BOUNDARIES.CLAB_NATIONAL_PARKS";
+  const TEN_SAY = ["Crown tenure here (Crown land registry, TANTALIS):", "Its holder has rights to use this land."];
+  const TEN_ORDER = ["LEASE", "LICENCE", "DEVELOPMENT AGREEMENT", "OPERATING AGREEMENT", "PERMISSION", "RIGHT-OF-WAY"];
   // [s, w, n, e], rough (neighbours overlap; each server only has its own province)
   const BOX = { bc: [48.2, -139.1, 60.01, -114.0], ab: [48.99, -120.01, 60.01, -109.99], on: [41.6, -95.2, 56.9, -74.3], qc: [44.9, -79.8, 62.7, -57.1], nb: [44.5, -69.1, 48.1, -63.7], ns: [43.3, -66.5, 47.1, -59.6],
     sk: [48.9, -110.1, 60.1, -101.3], mb: [48.9, -102.1, 60.1, -88.9], nl: [46.6, -67.9, 60.5, -52.5], pe: [45.9, -64.5, 47.1, -61.9] };
@@ -100,15 +103,41 @@
   const priv = (t, d = ASK) => ({ k: "private", t, d });
   const unknown = (t, d) => ({ k: "unknown", t, d });
   const AT = {
+    // ParcelMap BC is DataBC's "current, complete" map of BC's titled and Crown land parcels: land with no titled parcel
+    // is Crown land (Land Act: land the Crown never granted). Crown tenures (leases, licences, rights of way) come from
+    // the Crown land registry (TANTALIS). Both asked live from DataBC. No holder names (that view has none).
     async bc(lat, lon) {
-      const p = new URLSearchParams({ service: "WFS", version: "2.0.0", request: "GetFeature", typeName: PMBC, outputFormat: "application/json", count: "1",
-        propertyName: "OWNER_TYPE", CQL_FILTER: `INTERSECTS(SHAPE, SRID=4326;POINT(${lon} ${lat}))` });
-      const j = await get(`${BCW}/wfs?${p}`);
-      if (!j) return null;
-      const own = j.features?.[0]?.properties?.OWNER_TYPE || "";
-      if (/private/i.test(own)) return priv("Private land");
-      if (/municipal|federal|first nation/i.test(own)) return { k: "public", t: `${own} land`, d: "Owned by a town, Canada or a First Nation, not general Crown land: its own rules apply (reserves need permission)." };
-      return crown(own ? "Crown land (BC)" : "Most likely Crown land", own ? OPEN : "No private parcel here, and about 94% of BC is Crown land. Parks, reserves and leases still have their own rules: watch for signs.");
+      const wfs = (typeName, propertyName, cql, geom = "SHAPE") => get(`${BCW}/wfs?${new URLSearchParams({ service: "WFS", version: "2.0.0", request: "GetFeature", typeName, outputFormat: "application/json", count: "6",
+        propertyName, CQL_FILTER: `${cql ? `${cql} AND ` : ""}INTERSECTS(${geom}, SRID=4326;POINT(${lon} ${lat}))` })}`).then((j) => (j ? (j.features || []).map((f) => f.properties || {}) : undefined));
+      // Reserves and national parks (federal land, Canada Lands Survey boundaries via DataBC) aren't titled parcels
+      const [parcels, tens, ir, np] = await Promise.all([wfs(PMBC, "OWNER_TYPE,PID_FORMATTED"),
+        wfs(TEN, "TENURE_TYPE,TENURE_SUBTYPE,TENURE_PURPOSE", `TENURE_STAGE='TENURE' AND TENURE_TYPE IN ('LEASE','LICENCE','PERMISSION','RIGHT-OF-WAY','DEVELOPMENT AGREEMENT','OPERATING AGREEMENT')`),
+        wfs(IR, "ENGLISH_NAME", "", "GEOMETRY"), wfs(NP, "ENGLISH_NAME", "", "GEOMETRY")]);
+      if (!parcels) return null;
+      if (ir && ir.length) return { k: "fn", t: "First Nation reserve", d: "Reserve land on Canada Lands Survey records: ask the First Nation before you hunt, camp or ride here.", src: "Canada Lands Survey, via DataBC" };
+      if (np && np.length) return { k: "np", t: "National park", d: "Federal land run by Parks Canada: the park's own rules apply.", src: "Canada Lands Survey, via DataBC" };
+      // Where a point touches more than one parcel (a road, a lot line): the most restrictive owner
+      const rank = (o) => { const i = [/private/i, /first nation/i, /federal/i, /crown agency/i, /municipal/i].findIndex((r) => r.test(o || "")); return i >= 0 ? i : /provincial/i.test(o || "") ? 6 : 5; };
+      const p = parcels.sort((x, y) => rank(x.OWNER_TYPE) - rank(y.OWNER_TYPE))[0];
+      const own = String((p && p.OWNER_TYPE) || ""), pid = (p && p.PID_FORMATTED) || "";
+      const ts = (tens || []).sort((x, y) => TEN_ORDER.indexOf(x.TENURE_TYPE) - TEN_ORDER.indexOf(y.TENURE_TYPE)).slice(0, 3);
+      const uniq = (l) => l.filter((t, i) => t && l.indexOf(t) === i);
+      const ten = uniq(ts.map((x) => String(x.TENURE_SUBTYPE || x.TENURE_TYPE).toLowerCase())), why = uniq(ts.map((x) => String(x.TENURE_PURPOSE || "").toLowerCase().replace(/,? & recr$/, " and recreation").replace(/ or dev /, " or development ")));
+      const lease = ts.some((x) => x.TENURE_TYPE === "LEASE");
+      // tenure: what the registry says (its own words), kept apart so the fixed sentences around it can be translated
+      const tenure = ten.length ? `${ten.join(" and ")}${why.length ? ` (purpose: ${why.join(", ")})` : ""}` : "";
+      const tenSay = tenure ? ` ${TEN_SAY[0]} ${tenure}. ${TEN_SAY[1]}` : "";
+      // d: the whole answer (moto.js, fishing.js); d0 + tenure: the same in parts (hunting.js)
+      const out = (a) => ({ ...a, pid, tenure, src: `ParcelMap BC${tenure ? " and TANTALIS" : ""}, via DataBC` });
+      if (/private/i.test(own)) return out(priv("Private land", `Private parcel on ParcelMap BC. ${ASK}`));
+      if (/first nation/i.test(own)) return out({ k: "fn", t: "First Nations land", d: "Owned by a First Nation on ParcelMap BC: ask the Nation before you hunt, camp or ride here." });
+      if (/federal/i.test(own)) return out({ k: "public", t: "Federal land", d: "Owned by the Government of Canada on ParcelMap BC: its own rules apply." });
+      if (/crown agency/i.test(own)) return out({ k: "public", t: "Crown agency land", d: "Owned by a provincial Crown agency (such as BC Hydro) on ParcelMap BC: its own rules apply." });
+      if (/municipal/i.test(own)) return out({ k: "public", t: "Municipal land", d: "Owned by a town on ParcelMap BC: its own rules and bylaws apply." });
+      if (p && !/provincial/i.test(own)) return out({ k: "titled", t: "Titled land", d: `ParcelMap BC lists this titled parcel's owner as ${own ? own.toLowerCase() : "not given"}. ${ASK}` });
+      const d0 = p ? `Provincial Crown parcel on ParcelMap BC (${own.toLowerCase()}). Parks, reserves and closures have their own rules: check the regulations.`
+        : "No titled parcel here on ParcelMap BC, the province's complete map of titled land, so this is Crown land. Parks, reserves and closures have their own rules: check the regulations.";
+      return out({ ...(lease ? { k: "lease", t: "Crown land with a lease" } : crown("Crown land (BC)")), d: `${d0}${tenSay}`, d0 });
     },
     async ab(lat, lon) {
       const a = await q(`${ABG}/0`, lat, lon, "GWA_CODE");
@@ -122,25 +151,25 @@
       if (c) return crown("Crown land (Ontario)");
       if (p) return /private/i.test(p.TITLE_HOLDER_TYPE || "") ? priv("Private land") : { k: "public", t: `${p.TITLE_HOLDER_TYPE || "Government"} land`, d: "Owned by a government or agency, not general Crown land: its own rules apply, ask the owner first." };
       if (c === undefined && p === undefined) return null;
-      return unknown("Land owner not mapped here", "Not Crown land on Ontario's map: most likely private land, a park or a town. Ask before you go off the road.");
+      return unknown("Not Crown land on Ontario's map", "Land Information Ontario shows no Crown land and no Crown lease here: private land, a park or a town. Ask before you go off the road.");
     },
     async qc(lat, lon) {
       const a = await q(`${PATP}/1`, lat, lon, "NOM_ZONE,NOM_SZONE,VOCATION");
       if (a === undefined) return null;
       if (a) return crown("Public land (terres du domaine de l'État)", `${OPEN}${a.NOM_SZONE || a.NOM_ZONE ? ` Planning zone: ${a.NOM_SZONE || a.NOM_ZONE}.` : ""}`);
-      return priv("Not public land: most likely private", "Outside Quebec's public land: most land in southern Quebec is private. " + ASK);
+      return priv("Not Quebec public land", "Outside the province's public land plan (PATP, MERN): private, municipal or federal land. " + ASK);
     },
     async nb(lat, lon) {
       const a = await q(`${NB}/0`, lat, lon, "HOLDER");
       if (a === undefined) return null;
       if (a) return +a.HOLDER <= 10 ? crown("Crown land (New Brunswick)") : { k: "public", t: "Public land (government)", d: "Government land outside the Crown forest (often a federal or provincial park or site): check its own rules." };
-      return priv("No Crown land here: most likely private", "About half of New Brunswick is private land. " + ASK);
+      return priv("Not Crown land on New Brunswick's map", "Outside NB Natural Resources' Crown lands: private or other government land. " + ASK);
     },
     async ns(lat, lon) {
       const a = await q(`${NS}/0`, lat, lon, "OBJECTID");
       if (a === undefined) return null;
       if (a) return crown("Crown land (Nova Scotia)");
-      return priv("No Crown land here: most likely private", "About two thirds of Nova Scotia is private land. " + ASK);
+      return priv("Not Crown land on Nova Scotia's map", "Outside Nova Scotia Natural Resources' Crown lands: private or other government land. " + ASK);
     },
     async sk(lat, lon) {
       const [pf, fw, ag] = await Promise.all([q(`${SK}/Forestry/MapServer/0`, lat, lon, "*"), q(`${SK}/Planning/MapServer/7`, lat, lon, "*"), q(`${SK}/Agriculture/CrownLand_AG/MapServer/2`, lat, lon, "LLD")]);
@@ -159,9 +188,9 @@
       const a = await q(`${NL}/3`, lat, lon, "TITLETYPE");
       if (a === undefined) return null;
       if (a) return priv(`Granted land (Crown title${a.TITLETYPE ? `: ${a.TITLETYPE.toLowerCase()}` : ""})`, "The Crown granted this land away, so it's private (or leased). " + ASK);
-      return crown("Most likely Crown land", "No Crown title mapped here, and about 95% of Newfoundland and Labrador is Crown land. Old grants near towns can be missing from the map: watch for fences and posted signs.");
+      return crown("Crown land on the province's map", "The NL Land Use Atlas shows no Crown title (grant or lease) here. Grants older than the Atlas can be missing near towns: watch for fences and posted signs.");
     },
-    pe: async () => unknown("Most likely private land", "About 90% of Prince Edward Island is private: ask the owner first. Provincial forests and wildlife management areas are public."),
+    pe: async () => unknown("Land owner not mapped (PEI)", "PEI's land ownership map isn't open data. About 90% of the island is private, so ask the owner first. Provincial forests and wildlife management areas are public."),
   };
   const cap = (s) => String(s).toLowerCase().replace(/^./, (c) => c.toUpperCase());
   const inBox = (b, lat, lon) => lat >= b[0] && lat <= b[2] && lon >= b[1] && lon <= b[3];
@@ -236,5 +265,5 @@
     const x = a && s.say(a);
     return x ? { ...x, p: pv, grid: !!s.grid } : null;
   }
-  window.tfCrown = { SRC, COL, BOX, url, tint, bounds, leaflet, at, has, LOTS, LOT, lotUrl, lotAt };
+  window.tfCrown = { SRC, COL, BOX, url, tint, bounds, leaflet, at, has, LOTS, LOT, lotUrl, lotAt, TEN_SAY };
 })();

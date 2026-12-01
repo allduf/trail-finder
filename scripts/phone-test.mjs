@@ -1396,11 +1396,38 @@ async function deskTurn() {
     const r = await page.evaluate(() => { const b = window.tf3dGl().getCanvas().getBoundingClientRect(); return [b.left + b.width / 2, b.top + b.height / 2]; });
     for (let i = 0; i < 25; i++) { await page.mouse.move(r[0] - 200 + i * 8, r[1] + 40 + Math.sin(i / 3) * 20); await wait(16); }
     await page.mouse.move(r[0], r[1]);
+    const atDown = await page.evaluate(() => window.tfReads.n);
     await page.mouse.down({ button: "right" });
     for (let i = 1; i <= 8; i++) { await page.mouse.move(r[0] + i * 12, r[1]); await wait(40); }
     await page.mouse.up({ button: "right" });
     await page.waitForFunction(() => !window.tf3dGl().isMoving(), null, { timeout: 20_000 }).catch(() => {});
     const before = await page.evaluate(() => window.tfReads.n), ev0 = await page.evaluate(() => window.tfReads.ev);
+    // The turn itself (alex's MTB recording 2026-12-01: the map jumped as each turn began): the spot to turn around
+    // and the camera's height at the end were read back from the graphics card, ~0.1 s of waiting each. Now the
+    // ground under a point is worked out on the processor (map3d.js cpuGround): no read at all from button down to stop.
+    if (before - atDown > 0) throw new Error(`a turn with the mouse read the ground back from the graphics card ${before - atDown} times (none expected)`);
+    // And it finds the same ground as MapLibre's own read (a few metres apart: the two blend heights a little
+    // differently), for nearly every point of the lower screen (the rest fall back to MapLibre's own read).
+    const off = await page.evaluate(() => {
+      const g = window.tf3dGl(), T = g.terrain, W = g.transform.width, H = g.transform.height, d = [];
+      if (!T.tfCpuPoint) return null;
+      let none = 0, n = 0;
+      for (let y = 0.35; y < 0.95; y += 0.15) for (let x = 0.15; x < 0.9; x += 0.15) {
+        const p = new maplibregl.Point(x * W, y * H), b = T.tfGpuPoint(p);
+        if (!b) continue;
+        n++;
+        const a = T.tfCpuPoint(p);
+        if (!a) { none++; continue; }
+        d.push(Math.hypot(a.x - b.x, a.y - b.y) * 40075016 * Math.cos((b.toLngLat().lat * Math.PI) / 180));
+      }
+      d.sort((u, v) => u - v);
+      return { n, none, mid: d.length ? Math.round(d[d.length >> 1]) : 0, p90: d.length ? Math.round(d[Math.floor(d.length * 0.9)]) : 0 };
+    });
+    if (off == null) throw new Error("the ground under a point is still read back from the graphics card (map3d.js cpuGround didn't start)");
+    console.log(`    (ground found on the processor vs MapLibre's own read: ${off.mid} m apart in the middle, ${off.p90} m at 90%, ${off.none} of ${off.n} points left to MapLibre)`);
+    if (!off.n) throw new Error("no point of the lower screen had ground under it to compare");
+    if (off.none > off.n / 5) throw new Error(`the processor found no ground for ${off.none} of ${off.n} points (MapLibre's own read was used for them)`);
+    if (off.mid > 40 || off.p90 > 150) throw new Error(`the ground found on the processor is ${off.mid} m (90%: ${off.p90} m) from MapLibre's own (at most 40 m, 150 m expected)`);
     await page.mouse.move(r[0] - 40, r[1] - 30);
     // (A slow test browser can take a few seconds per frame here: wait for the lookup rather than a fixed time.)
     await page.waitForFunction((n) => window.tfReads.ev > n, ev0, { timeout: 10_000 }).catch(() => {});
