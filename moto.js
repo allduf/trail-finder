@@ -256,6 +256,10 @@ body.sport-moto .leaflet-ridesPane-pane { display: none; }
 #motoPane .mt-stats span { font-size: .64rem; color: var(--muted); font-weight: 600; text-transform: uppercase; letter-spacing: .04em; }
 #motoPane .mt-bar { display: flex; height: 10px; border-radius: 5px; overflow: hidden; background: var(--line); }
 #motoPane .mt-bar i { display: block; height: 100%; }
+#motoPane .mt-stop { margin: 4px 0 8px; }
+#motoPane .mt-stop > b { display: block; color: #c92a2a; font-size: .92rem; }
+#motoPane .mt-stop > span { display: block; font-weight: 700; margin-top: 4px; }
+#motoPane .mt-stop > small { display: block; }
 #motoPane .mt-warn { border-left: 4px solid #e03131; background: color-mix(in srgb, #e03131 8%, var(--panel)); padding: 6px 9px; border-radius: 0 8px 8px 0; font-size: .82rem; }
 #motoPane .mt-warn.hard { border-left-color: #f08c00; background: color-mix(in srgb, #f08c00 9%, var(--panel)); }
 #motoPane .mt-warn.ok { border-left-color: #2f9e44; background: color-mix(in srgb, #2f9e44 8%, var(--panel)); }
@@ -869,6 +873,7 @@ body:not(.sport-moto) .mt-flybar { display: none !important; }
   // ---------- where you can't ride ----------
   // The Hunting rules outlines (hunting.js: parks, reserves, BC motor vehicle closures, Quebec zecs and wildlife
   // reserves, First Nation land, Alberta's Green Area), read for a motorcycle.
+  const a0src = (a) => (a.k === "mvpr" ? "BC Motor Vehicle Prohibition Regulation, via DataBC" : !a.p || a.p === "bc" ? (a.k === "national" ? "Canada Lands Survey, via DataBC" : "DataBC (BC's parks and protected areas)") : a.k === "national" ? "the Canadian Protected and Conserved Areas Database or the province's data" : a.p === "ab" ? "Alberta's open data" : "the province's open data");
   const RULES = {
     no: { color: "#e03131", label: "No riding off public roads", kinds: {
       national: "National park: ride only the public roads. No off-road riding, and park passes apply.",
@@ -1065,7 +1070,7 @@ body:not(.sport-moto) .mt-flybar { display: none !important; }
       const g = gradeOfTile(s.road), f = fitOf(g, cap);
       gradeHtml = `<p><span class="mt-badge" style="--c:${FIT[f][1]}">${esc(FIT[f][0])}</span></p><p><b>Grade ${g}: ${esc(GRADES[g][0])}</b> · ${esc(GRADES[g][1])}</p><p class="mt-note" data-osm>Looking up this road's details…</p>`;
     }
-    el.innerHTML = head + pinLine + gradeHtml + (s.pin ? `<div data-here></div>` : "") + `<div data-can><p class="mt-note">Checking where you can ride…</p></div><div data-near></div>`;
+    el.innerHTML = head + `<div data-stop></div>` + pinLine + gradeHtml + (s.pin ? `<div data-here></div>` : "") + `<div data-can><p class="mt-note">Checking where you can ride…</p></div><div data-near></div>`;
     el.querySelector(".mt-x").onclick = () => { el.hidden = true; spot = null; spotLayer.removeLayer(spotMarker); spotSeq++; renderNear(); };
     const ap = el.querySelector("[data-addpt]");
     if (ap) ap.onclick = () => addPoint([s.lat, s.lon]);
@@ -1098,6 +1103,10 @@ body:not(.sport-moto) .mt-flybar { display: none !important; }
     if (my !== spotSeq) return;
     const rs = areas.map((a) => ({ a, r: ruleOf(a.k) })).filter((x) => x.r).sort((x, y) => Object.keys(RULES).indexOf(x.r.g) - Object.keys(RULES).indexOf(y.r.g));
     const P = PROV[pv];
+    // A spot in a place closed to riding off public roads leads the card with it, its rule and its source (alex 2026-11-30).
+    const no = rs.filter((x) => x.r.g === "no");
+    const stop = el.querySelector("[data-stop]");
+    if (stop && no.length) stop.innerHTML = `<div class="mt-warn mt-stop" role="note"><b>Riding restricted here</b>${no.map(({ a, r }) => `<span>${esc(a.n || r.label)}</span><small>${esc(r.text)}</small>`).join("")}<small class="mt-note"><span>Source:</span> <span>${esc([...new Set(no.map((x) => a0src(x.a)))].join("; "))}</span></small><small class="mt-note">The outline may be off by a few metres; the regulations and signs on site decide.</small></div>`;
     const can = el.querySelector("[data-can]");
     can.innerHTML = `<h4>Riding access</h4>
       ${rs.length ? rs.map(({ a, r }) => `<div class="mt-warn ${r.g === "no" ? "" : r.g === "open" ? "info" : "hard"}"><b>${esc(a.n || r.label)}</b><br>${esc(r.text)}</div>`).join("") : `<div class="mt-warn info">No park, reserve or closure mapped here.</div>`}

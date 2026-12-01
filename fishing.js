@@ -207,6 +207,11 @@ body.sport-fish .leaflet-ridesPane-pane { display: none; }
 #fishPane ul.fs-list li small { color: var(--muted); }
 #fishPane .fs-st { font-style: normal; font-size: .7rem; font-weight: 700; padding: 1px 7px; margin-left: 4px; border-radius: 999px; background: color-mix(in srgb, var(--c) 16%, var(--panel)); color: color-mix(in srgb, var(--c) 70%, var(--fg)); white-space: nowrap; }
 #fishPane .fs-sea-p { display: block; }
+#fishPane .fs-stop { margin: 4px 0 10px; padding: 10px 12px; border-radius: 12px; border-left: 4px solid var(--c); background: color-mix(in srgb, var(--c) 10%, var(--panel)); font-size: .84rem; line-height: 1.4; }
+#fishPane .fs-stop > b { display: block; font-size: .95rem; color: color-mix(in srgb, var(--c) 75%, var(--fg)); }
+#fishPane .fs-stop > span { display: block; font-weight: 700; }
+#fishPane .fs-stop p { margin: 4px 0 0; }
+#fishPane .fs-stop small { display: block; margin-top: 4px; color: var(--muted); }
 #fishPane .fs-short { margin: 0 0 10px; padding: 10px 12px; border-radius: 12px; background: color-mix(in srgb, ${ACC} 9%, var(--panel)); }
 #fishPane .fs-short h4 { margin: 0 0 4px; }
 #fishPane .fs-short ul { margin: 0; padding-left: 18px; }
@@ -789,11 +794,24 @@ body.sport-fish .leaflet-ridesPane-pane { display: none; }
     crown: "Public land: walking in to the shore is often possible; check local rules and closures.",
     private: "Private land: ask the owner before you cross it to the water, or use a public access or a boat.",
     lease: "Leased Crown land: keep clear of camps and ask the leaseholder before you cross it.",
+    fn: "First Nation land: ask the First Nation before you fish here or cross it.",
   };
-  async function landHtml(lat, lon, prov) {
-    const x = window.tfCrown && window.tfCrown.has(prov) ? await window.tfCrown.at(lat, lon, prov).catch(() => null) : null;
-    return x ? `<p class="fs-note fs-land" style="border-left:4px solid ${x.c};padding-left:8px"><b>Land: ${esc(x.t)}</b><br>${esc(CROWN_SAY[x.k] || x.d)}</p>` : "";
+  const landAt = (lat, lon, prov) => (window.tfCrown && window.tfCrown.has(prov) ? window.tfCrown.at(lat, lon, prov).catch(() => null) : Promise.resolve(null));
+  const landHtml = (x) => (x ? `<p class="fs-note fs-land" style="border-left:4px solid ${x.c};padding-left:8px"><b>Land: ${esc(x.t)}</b><br>${esc(CROWN_SAY[x.k] || x.d)}</p>` : "");
+  // The top of a spot card in a place with no fishing: what it is, the rule and where it comes from. Names sit in their
+  // own line so the fixed words around them can be translated.
+  function stopHtml(here) {
+    const z = here.find((x) => x.k === "noer");
+    if (!z) return "";
+    const bc = z.p === "bc";
+    return `<div class="fs-stop" role="note" style="--c:${C.nofish}"><b>No fishing here</b><span>${esc(z.n)}</span>
+      <p>${bc ? "This spot is inside an ecological reserve on BC's map of protected areas. BC's Ecological Reserve Regulation bans fishing in ecological reserves unless you hold a permit."
+        : "This spot is inside an ecological reserve on Quebec's map of protected areas. Quebec's Natural Heritage Conservation Act bans fishing in ecological reserves, and going in needs the ministry's permission."}</p>
+      <small><span>Source:</span> ${bc ? `<a href="https://bcparks.ca/about/types-parks-protected-areas/" target="_blank" rel="noopener">BC Parks</a> <span>(DataBC protected areas)</span>` : `<a href="https://www.environnement.gouv.qc.ca/biodiversite/reserves/" target="_blank" rel="noopener">Quebec ecological reserves</a> <span>(Ministère de l'Environnement)</span>`}</small><small>The outline is from the province's map and may be off by a few metres.</small></div>`;
   }
+  const reserveHtml = (x) => `<div class="fs-stop" role="note" style="--c:#7048e8"><b>Ask first</b><span>${esc(x.t)}</span>
+    <p>${/reserve/i.test(x.t || "") ? "This spot is on reserve land, which the First Nation manages: ask the First Nation before you fish here or cross it." : "ParcelMap BC lists a First Nation as the owner of this land: ask the First Nation before you fish here or cross it."}</p>
+    <small><span>Source:</span> <span>${esc(x.src || "ParcelMap BC, via DataBC")}</span></small></div>`;
 
   // ---------- lake depth lines outside BC ----------
   // alex 2026-10-27 "add lake depths across Canada". BC draws from its own map server (depthTiles above). Ontario and
@@ -1138,7 +1156,7 @@ body.sport-fish .leaflet-ridesPane-pane { display: none; }
     if (!body) return "";
     return `<details class="fs-sec" data-sec="${key}"${open ? " open" : ""}><summary>${svg(icon, 16)}<b>${esc(title)}</b><span>${sum || ""}</span></summary><div class="fs-secb">${body}</div></details>`;
   }
-  const secRules = (h) => { const b = (String(h).match(/<b>([\s\S]*?)<\/b>/) || [])[1]; return fold("rules", IC.rules, "Rules", esc(textOf(b)).replace(/^(Quebec fishing |Ontario Fisheries Management |Alberta Fish Management )/, ""), unhead(h)); };
+  const secRules = (h) => { const b = (String(h).match(/<b>([\s\S]*?)<\/b>/) || [])[1]; return fold("rules", IC.rules, "Rules", esc(textOf(b)).replace(/^(Quebec fishing |Ontario Fisheries Management |Alberta Fish Management )/, "").replace(/^No fishing: .*/, "No fishing"), unhead(h)); };
   // Game fish lead the one-line summary, so a lake reads "Walleye, Yellow Perch +60" not "American Eel…".
   const GAME = ["walleye", "brook trout", "rainbow trout", "lake trout", "brown trout", "smallmouth bass", "largemouth bass", "northern pike", "muskellunge", "yellow perch", "atlantic salmon", "chinook salmon", "coho salmon", "steelhead", "bull trout", "cutthroat trout", "lake whitefish", "black crappie"];
   const gameRank = (n) => { const i = GAME.findIndex((g) => n.toLowerCase().includes(g)); return i < 0 ? 99 : i; };
@@ -1155,7 +1173,8 @@ body.sport-fish .leaflet-ridesPane-pane { display: none; }
   async function showSpot(lat, lon, title) {
     const el = $("fsSpot"), seq = ++spotSeq;
     el.hidden = false;
-    el.innerHTML = `<header>${svg(IC.pin)}<h3 id="fsSpotName">${esc(title || "This spot")}</h3>${routeBtn(lat, lon)}${window.tfShareBtn ? window.tfShareBtn(lat, lon, { sport: "fish", name: title }) : ""}<button type="button" class="fs-x" data-back-close aria-label="Close">${svg(IC.x, 16)}</button></header><div id="fsRoute"></div>
+    el.classList.remove("fs-closed");
+    el.innerHTML = `<header>${svg(IC.pin)}<h3 id="fsSpotName">${esc(title || "This spot")}</h3>${routeBtn(lat, lon)}${window.tfShareBtn ? window.tfShareBtn(lat, lon, { sport: "fish", name: title }) : ""}<button type="button" class="fs-x" data-back-close aria-label="Close">${svg(IC.x, 16)}</button></header><div id="fsRoute"></div><div id="fsStop"></div>
       <div id="fsHidden"></div><div id="fsWater"><p class="fs-note fs-look">Looking up this spot…</p></div><div id="fsDepth"></div><div id="fsBait"></div>
       <div id="fsSea"></div><div id="fsSeason"></div><div id="fsRules"></div><div id="fsLic"></div><div id="fsBoat"></div><div id="fsStock"></div><div id="fsEat"></div><div id="fsFlow"></div><div id="fsTide"></div><div id="fsLand"></div><div id="fsAcc"></div><div id="fsFire"></div>`;
     el.querySelector(".fs-x").addEventListener("click", () => { el.hidden = true; spotSeq++; });
@@ -1167,6 +1186,11 @@ body.sport-fish .leaflet-ridesPane-pane { display: none; }
     if (seq !== spotSeq) return;
     const here = zonesAt(zs, lat, lon), prov = provinceAt(lat, lon, here);
     const fill = (id, html) => { if (seq === spotSeq && $(id)) $(id).innerHTML = html; };
+    // In a no-fishing place (alex 2026-11-30: "is it supposed to tell you the reason why you can't fish there"): the card
+    // leads with it, why and from where, and leaves out what invites fishing (trip button, Fish here, What to use).
+    const shut = stopHtml(here);
+    const closed = (html, ban = true) => { if (seq !== spotSeq || !html) return; fill("fsStop", html); el.querySelectorAll(".tp-place-go").forEach((x) => x.remove()); if (ban) { el.classList.add("fs-closed"); fill("fsBait", ""); fill("fsWater", ""); } };
+    closed(shut);
     fill("fsRules", secRules(rulesHtml(lat, lon, here, prov)));
     fill("fsLic", licHtml(lat, lon, here, prov));
     seaHtml(lat, lon, zs, here, prov).then((h) => fill("fsSea", h));
@@ -1189,12 +1213,12 @@ body.sport-fish .leaflet-ridesPane-pane { display: none; }
         if (sum) fill("fsFire", fold("fire", FIRE_IC, "Fire", esc(sum), box.innerHTML.replace(/^/, '<div class="pi">') + "</div>", /ban|wildfire/i.test(sum) && !/^No/.test(sum)));
       });
     }
-    landHtml(lat, lon, prov).then((h) => fill("fsLand", h));
+    landAt(lat, lon, prov).then((x) => { fill("fsLand", landHtml(x)); if (!shut && x && x.k === "fn") closed(reserveHtml(x), false); });
     // What to use: the fish the province lists here, plus what's stocked close by and what the eating guide lists.
     const baitSp = new Set();
     if (stocked) for (const [sw] of near(stocked.waters, lat, lon, 3, (x) => x.c).slice(0, 2)) for (const r of sw.r) if (stocked.sp[r[1]]) baitSp.add(stocked.sp[r[1]]);
     let baitWater = "";
-    const bait = () => { if (seq === spotSeq && window.tfFishBait) window.tfFishBait.render($("fsBait"), { lat, lon, month: new Date().getMonth() + 1, region: hatchRegion(lat, lon), water: baitWater, species: [...baitSp], hatch: hatchNow(lat, lon) }, fold, IC.bug); };
+    const bait = () => { if (seq === spotSeq && window.tfFishBait && !el.classList.contains("fs-closed")) window.tfFishBait.render($("fsBait"), { lat, lon, month: new Date().getMonth() + 1, region: hatchRegion(lat, lon), water: baitWater, species: [...baitSp], hatch: hatchNow(lat, lon) }, fold, IC.bug); };
     waterAt(lat, lon, prov).then((w) => {
       if (seq !== spotSeq) return;
       if (w && w.sp) w.sp.forEach((x) => baitSp.add(x));
@@ -1202,7 +1226,7 @@ body.sport-fish .leaflet-ridesPane-pane { display: none; }
       bait();
       if (w && w.name && !title) $("fsSpotName").textContent = w.name;
       if (w && w.name) boat.name = w.name;
-      fill("fsWater", w && w.html ? secFish(w.html) : "");
+      if (!el.classList.contains("fs-closed")) fill("fsWater", w && w.html ? secFish(w.html) : "");
       depthHtml(lat, lon, w, prov).then((h) => fill("fsDepth", h)).catch(() => {});
       if (!w) $("fsSpot").classList.add("fs-nowater");
       if (w && w.rules) fill("fsRules", fold("rules", IC.rules, "Rules", "This water has its own rules", unhead(w.rules) + unhead(rulesHtml(lat, lon, here, prov)), true));
