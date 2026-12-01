@@ -2033,7 +2033,7 @@ out center tags qt;`;
       if (phone() && t && t.getAttribute("aria-current") !== "true") t.click();
       if (what === "log") openLog(); else if (what === "saved") renderSaved(); else if (what === "today") openToday(); else if (what === "plan") setPlanning(true);
     },
-    todayPicks, trailCond, climbOf, seasonClosed, levelOf, avyLineOf, mainLine: (h) => mainLine(h, shapeOf(h)),
+    todayPicks, trailCond, climbOf, seasonClosed, levelOf, avyLineOf, mainLine: (h) => mainLine(h, shapeOf(h)), zoneParks, savedParks, passFor,
     // The Today card (today.js): a saved hike on the map with its card open (or just the map there, if its trails aren't loaded).
     // Ask in plain words (ask.js, Hiking review upgrade 6): the hikes within r km of c that are loaded, real hikes only
     // (1 km or more, not a bike trail), with what is along each; busy while trails are still loading there.
@@ -2064,7 +2064,6 @@ out center tags qt;`;
     plan: (from) => { plan.pts = from ? [[+from[0].toFixed(5), +from[1].toFixed(5)]] : []; plan.route = null; plan.id = null; plan.name = ""; plan.err = ""; setPlanning(true); },
     openPlan: (id) => { const r = plans().find((x) => x.id === id); if (!r) return false; toPanel(); loadPlan(r); return true; },
     parks: (ll) => parksAt(ll).then((ps) => passFor(ps, ll)),
-    zoneParks, savedParks, passFor,   // the phone test
     warnings: (c, names) => warningsNear({ c, name: "", ways: (names || []).map((n) => ({ t: { name: n } })) }),
     wx: (url) => wxGet(url),
     showCard, toPanel,
