@@ -679,6 +679,23 @@ async function backOnScreenCheck() {
   results.push({ sport: "app", step: "iPhone map draws again back on screen", ok: !problems.length, note: problems.join(" · "), shot: "" });
   console.log(`${problems.length ? "✗" : "✓"} App builds: iPhone map draws again back on screen${problems.length ? "\n    " + problems.join("\n    ") : ""}`);
 }
+// alex's iPhone on LTE, 2026-12-01 4:24 and 4:36 PM: Skiing opened on a white map (the Winter style's pale background).
+// The native map said it had drawn in 1.6 s because MapLibre counts a photo whose download failed as done, so the page
+// hid its own flat map over a map with no photo. Both apps must watch the photo downloads, not call the map drawn while
+// none came and some failed, and load the style again (twice at most). Fails without the fix (no tile watcher).
+async function photoFailCheck() {
+  const problems = [];
+  const t = await readFile(join(root, APP_DIRS.ios, "TrailMapPlugin.swift"), "utf8");
+  if (!/func mapView\(_ mapView: MLNMapView, tileDidTriggerAction operation: MLNTileOperation/.test(t)) problems.push("iPhone: the native map doesn't watch its photo downloads (tileDidTriggerAction)");
+  const r = (t.match(/func mapViewDidFinishRenderingMap[\s\S]*?\n    \}\n/) || [""])[0];
+  if (!/noPhoto/.test(r) || !/showStyle\(\)/.test(r) || !/photoRetries < 2/.test(r) || r.indexOf("noPhoto") > r.indexOf("ready()")) problems.push("iPhone: fully drawn with no photo must load the style again (twice at most) before saying drawn");
+  const a = await readFile(join(root, APP_DIRS.android, "TrailMapScreen.java"), "utf8");
+  if (!/addOnTileActionListener/.test(a)) problems.push("Android: the native map doesn't watch its photo downloads (addOnTileActionListener)");
+  const ar = (a.match(/addOnDidFinishRenderingMapListener[\s\S]*?\n        \}\);\n/) || [""])[0];
+  if (!/noPhoto\(\)/.test(ar) || ar.indexOf("noPhoto()") > ar.indexOf("r.run()") || !/showStyle\(\)/.test(ar) || !/photoRetries < 2/.test(ar)) problems.push("Android: fully drawn with no photo must load the style again (twice at most) before saying drawn");
+  results.push({ sport: "app", step: "Native map isn't called drawn with no photo", ok: !problems.length, note: problems.join(" · "), shot: "" });
+  console.log(`${problems.length ? "✗" : "✓"} App builds: native map isn't called drawn with no photo${problems.length ? "\n    " + problems.join("\n    ") : ""}`);
+}
 async function fullKeysCheck() {
   const m = (await readFile(join(root, "native-map.js"), "utf8")).match(/const\s*FULL\s*=\s*(\[[^\]]*\]);/);   // spaces optional: the tests run on the trimmed copy (scripts/trim-site.mjs)
   const full = m ? JSON.parse(m[1]) : null, next = await iosKeys(), problems = [];
@@ -1661,6 +1678,7 @@ await seasonCheck().catch((e) => results.push({ sport: "app", step: "Season spor
 await fontsCheck().catch((e) => results.push({ sport: "app", step: "Fonts come from the site", ok: false, note: String(e.message || e).slice(0, 200), shot: "" }));
 await namesCheck().catch((e) => results.push({ sport: "app", step: "Names show without emoji", ok: false, note: String(e.message || e).slice(0, 200), shot: "" }));
 await backOnScreenCheck().catch((e) => results.push({ sport: "app", step: "iPhone map draws again back on screen", ok: false, note: String(e.message || e).slice(0, 200), shot: "" }));
+await photoFailCheck().catch((e) => results.push({ sport: "app", step: "Native map isn't called drawn with no photo", ok: false, note: String(e.message || e).slice(0, 200), shot: "" }));
 await fullKeysCheck().catch((e) => results.push({ sport: "app", step: `iPhone builds ${FIRST_FULL.build}+ keep native 3D only`, ok: false, note: String(e.message || e).slice(0, 200), shot: "" }));
 await testPhonesCheck().catch((e) => results.push({ sport: "app", step: "Test phones send no usage", ok: false, note: String(e.message || e).slice(0, 200), shot: "" }));
 await usagePrivateCheck().catch((e) => results.push({ sport: "app", step: "Usage holds nothing personal", ok: false, note: String(e.message || e).slice(0, 200), shot: "" }));

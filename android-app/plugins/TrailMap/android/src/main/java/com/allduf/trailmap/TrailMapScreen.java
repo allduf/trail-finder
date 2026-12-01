@@ -36,6 +36,7 @@ import androidx.core.graphics.Insets;
 import androidx.core.view.ViewCompat;
 import androidx.core.view.WindowInsetsCompat;
 import com.getcapacitor.JSObject;
+import org.maplibre.android.tile.TileOperation;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.LinkedHashSet;
@@ -341,12 +342,41 @@ final class TrailMapScreen extends FrameLayout {
         if (left) return;
         map = m;
         mapView.addOnDidFinishRenderingFrameListener((fully, frameEncodingTime, frameRenderingTime) -> { if (!testNoDraw) framesDrawn++; });
+        // The photos' last news, by tile (as TrailMapPlugin.swift, alex's iPhone on LTE 2026-12-01: a white Winter map that
+        // said it had drawn): while the open waits for its first drawing, a map fully drawn with photos failed and none
+        // come loads its style again after 2 s, twice at most, and the page keeps its own flat map meanwhile.
+        mapView.addOnTileActionListener((op, x, y, z, wrap, oz, sourceId) -> {
+            if (!PHOTO_SOURCES.contains(sourceId)) return;
+            final boolean came;
+            if (op == TileOperation.Error) came = false;
+            else if (op == TileOperation.LoadFromNetwork || op == TileOperation.LoadFromCache || op == TileOperation.EndParse) came = true;
+            else return;
+            String k = sourceId + "/" + oz + "/" + x + "/" + y + "/" + wrap;
+            if (android.os.Looper.myLooper() == android.os.Looper.getMainLooper()) photos.put(k, came);   // the last news wins
+            else MAIN.post(() -> photos.put(k, came));
+        });
         mapView.addOnDidFinishRenderingMapListener((fully) -> {
-            Style st = map.getStyle();
-            if (!fully || onReady == null || st == null || !st.isFullyLoaded()) return;
-            Runnable r = onReady;
-            onReady = null;
-            r.run();
+            if (!fully || onReady == null) return;
+            // One turn of the main thread first: tile news posted from another thread is in by then.
+            MAIN.post(() -> {
+                Style st = map.getStyle();
+                if (left || onReady == null || st == null || !st.isFullyLoaded()) return;
+                if (noPhoto() && photoRetries < 2) {
+                    if (photoRetrying) return;
+                    photoRetries++;
+                    photoRetrying = true;
+                    MAIN.postDelayed(() -> {
+                        photoRetrying = false;
+                        Style now = map.getStyle();
+                        if (!left && onReady != null && noPhoto() && now != null && now.isFullyLoaded()) showStyle();
+                    }, 2000);
+                    return;
+                }
+                if (noPhoto()) return;   // still none after two tries: not called drawn (the page keeps its flat map)
+                Runnable r = onReady;
+                onReady = null;
+                r.run();
+            });
         });
         placeMapMarks();
         if (threeD) {
@@ -377,6 +407,13 @@ final class TrailMapScreen extends FrameLayout {
         map.setStyle(b, this::styleLoaded);
     }
 
+    private static final java.util.Set<String> PHOTO_SOURCES = new java.util.HashSet<>(Arrays.asList("esri", "wide", "winter", "sharp", "sat", "osm", "topo", "sumhi", "back"));
+    private static final android.os.Handler MAIN = new android.os.Handler(android.os.Looper.getMainLooper());
+    private final Map<String, Boolean> photos = new java.util.HashMap<>();
+    private boolean noPhoto() { return photos.containsValue(false) && !photos.containsValue(true); }
+    private int photoRetries = 0;
+    private boolean photoRetrying = false;
+
     private void showStyle() {
         if (!"winter".equals(base) || WinterTiles.shared.ready()) { setStyle(base); return; }
         WinterTiles.shared.load(activity, (ok) -> {
@@ -392,6 +429,7 @@ final class TrailMapScreen extends FrameLayout {
     // A new style has no trails: they're added again on top of it.
     private void styleLoaded(Style style) {
         if (left) return;
+        photos.clear();   // the photos' news from here on are this style's
         dashLayers.clear();
         style.addSource(new GeoJsonSource("tf-lines", lines));
         style.addSource(new GeoJsonSource("tf-dots", dots));
