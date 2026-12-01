@@ -7476,9 +7476,11 @@ out body;`;
   const firesOn = () => state.fires && !firesHidden();
   function syncFiresShown() {
     const b = $("firesBtn"), h = firesHidden();
-    if (b && b.hidden !== h) { b.hidden = h; if (!h) loadFires(); drawFires(); renderKey(); }
+    if (b && b.hidden !== h) { b.hidden = h; if (!h) loadFires(); drawFires(); renderKey(); layerStats(); }
   }
   window.addEventListener("tf:sport", () => setTimeout(syncFiresShown, 0));
+  document.addEventListener("visibilitychange", () => { if (!document.hidden) syncFiresShown(); });   // left open past Nov 15 or Apr 30
+  window.tfFiresSync = syncFiresShown;   // the phone test, on a pinned day
   function drawFires() {
     fireLayer.clearLayers();
     if (!firesOn() || !fires) return;
