@@ -493,8 +493,8 @@ async function walkHike() {
 // while you walk, the scent cone following the blue dot; then each map view (Rules, Scouting, On the hunt) is tapped and
 // shown on the map with its key.
 async function walkHunt() {
-  const W0 = (process.env.WALK0 || "49.9815,-123.3448").split(",").map(Number);
-  const NF = Number(process.env.NFLY || 60), NW = Number(process.env.NWALK || 30), STEP = Number(process.env.STEP || 9);
+  const W0 = (process.env.WALK0 || "49.9790,-123.3315").split(",").map(Number);
+  const NF = Number(process.env.NFLY || 50), NW = Number(process.env.NWALK || 20), STEP = Number(process.env.STEP || 8.6);
   const k = Math.cos(W0[0] * Math.PI / 180);
   const mv = (p, m, deg) => [p[0] + (m * Math.cos(deg * Math.PI / 180)) / 111320, p[1] + (m * Math.sin(deg * Math.PI / 180)) / (111320 * k)];
   // East for the fly-over, then north (both inside one 0.01 degree weather cell: the wind stays the same).
@@ -509,29 +509,32 @@ async function walkHunt() {
   await nativeOpen(far0);
   await cam3(far0); await sleep(12000);
   // The wind (for framing: the tipped one map keeps north up, so the cone's way decides where the camera sits).
+  const mini = () => jsq(`(() => { if (window.tfSnapTo) window.tfSnapTo("mini"); return 1; })()`).then(() => sleep(1200));
+  const coneNow = () => jsq(`(() => { const c = Object.values(window.tfLeaflet._layers).find((l) => l instanceof L.Polygon && l.options.color === "#d9480f"); return c ? JSON.stringify(c.getLatLngs()[0][0]) : "none"; })()`, "?");
+  const spotNow = () => jsq(`window.tfHunt && window.tfHunt.trip && window.tfHunt.trip.spot ? JSON.stringify(window.tfHunt.trip.spot()) : JSON.stringify(window.tfYouNow ? window.tfYouNow() : null)`, "");
   log("watchers: " + (await loc(path[0]))); await sleep(4000);
-  for (let i = 0; i < 20 && !/Wind now|From the/.test(await text("#hnWx")); i++) await sleep(3000);
-  const wx = await text("#hnWx"); log("conditions: " + wx.slice(0, 200));
-  const DIR = { N: 0, NE: 45, E: 90, SE: 135, S: 180, SW: 225, W: 270, NW: 315 };
-  const wm = wx.match(/From the (N|NE|E|SE|S|SW|W|NW)\b/);
-  const wTo = wm ? (DIR[wm[1]] + 180) % 360 : 225;
-  const ZN = Number(process.env.ZN || 14.7), SD = Number(process.env.SOUTH_D || 330);
-  const near = (p) => { const tip = mv(p, 600, wTo), c = mv([(p[0] + tip[0]) / 2, (p[1] + tip[1]) / 2], SD, 180); return { lat: c[0], lon: c[1], zoom: ZN, bearing: 0 }; };
+  // The scent cone needs the weather: until it's drawn, nudge your location a step so the spot asks again.
+  for (let i = 0; i < 24 && (await coneNow()) === "none"; i++) { await sleep(5000); if (i % 4 === 3) { await loc(mv(path[0], 9, 0)); await sleep(1500); await loc(path[0]); } }
+  log("conditions: " + (await text("#hnWx")).slice(0, 200));
+  // Which way the cone points (for framing: the tipped one map keeps north up).
+  const cb = await jsq(`(() => { const c = Object.values(window.tfLeaflet._layers).find((l) => l instanceof L.Polygon && l.options.color === "#d9480f"); if (!c) return null; const p = c.getLatLngs()[0]; let a = 0, o = 0; for (const q of p) { a += q.lat; o += q.lng; } a /= p.length; o /= p.length; return { a, o, lat: p[0].lat, lon: p[0].lng }; })()`, null);
+  const wTo = cb ? (Math.atan2((cb.o - cb.lon) * k, cb.a - cb.lat) * 180 / Math.PI + 360) % 360 : 135;
+  const ZN = Number(process.env.ZN || 14.9), SD = Number(process.env.SOUTH_D || 300);
+  const near = (p) => { const tip = mv(p, 500, wTo), c = mv([(p[0] + tip[0]) / 2, (p[1] + tip[1]) / 2], SD, 180); return { lat: c[0], lon: c[1], zoom: ZN, bearing: 0 }; };
   const farOf = (p) => { const c = mv(p, 3800, 180); return { lat: c[0], lon: c[1], zoom: 11.6, bearing: 0 }; };
   log(`wind to ${wTo}`);
-  const mini = () => jsq(`(() => { if (window.tfSnapTo) window.tfSnapTo("mini"); return 1; })()`).then(() => sleep(1200));
-  const spotNow = () => jsq(`window.tfHunt && window.tfHunt.trip && window.tfHunt.trip.spot ? JSON.stringify(window.tfHunt.trip.spot()) : JSON.stringify(window.tfYouNow ? window.tfYouNow() : null)`, "");
   // 1. The fly-over: the map alone, down to you as you walk, the scent cone coming along.
   await clean(true); await cam3(farOf(path[0])); await sleep(6000);
   mark("hook");
   for (let i = 0; i < NF; i++) {
-    await loc(path[i]); await cam3(lerp(farOf(path[i]), near(path[i]), ease(i / (NF - 1)))); await sleep(Number(process.env.FSET || 2200)); await snap();
-    if (i % 15 === 0) log(`fly ${i}: you ${path[i].map((x) => x.toFixed(5))}, spot ${await spotNow()}`);
+    await loc(path[i]); await cam3(lerp(farOf(path[i]), near(path[i]), ease(i / (NF - 1)))); await sleep(Number(process.env.FSET || 3200)); await snap();
+    if (i % 10 === 0) log(`fly ${i}: you ${path[i].map((x) => x.toFixed(5))}, spot ${await spotNow()}, cone ${await coneNow()}`);
   }
   // 2. The map with its buttons: still walking north, the cone still on you.
   await clean(false); await mini(); await sleep(1500); await snap(); mark("map");
   for (let i = NF; i < path.length; i++) {
     await loc(path[i]); await cam3(near(path[i])); await sleep(SET + 500); await snap();
+    if (i % 5 === 0) log(`walk ${i}: cone ${await coneNow()}`);
     if (i === NF + 8) await rings("map", [["sport", "#sportMapBtn", null], ["tabs", "#tabbar", null]]);
   }
   mark("walked"); await hold(3, 900);

@@ -33,7 +33,7 @@ jobs:
       max-parallel: 2
       matrix:
         include:
-          - { part: hunt, loc: "49.9815,-123.3448", env: "WALK=hunt ME=49.9815,-123.3448" }
+          - { part: hunt, loc: "49.9790,-123.3315", env: "WALK=hunt ME=49.9790,-123.3315" }
     runs-on: macos-15
     timeout-minutes: 120
     steps:
