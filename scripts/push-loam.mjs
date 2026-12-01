@@ -323,13 +323,13 @@ for (const s of subs) {
       let best = null;
       // A band of the tour with no rating that day (Early season, No rating) can't lower its light: the rated bands'
       // light still rings, shown as their rating with the band that has none named, as the bell (notify.js).
-      for (const x of avySoon(a.forecast)) { const dg0 = TT.dangerIn(x, TT.bandsFor(a.name), t.lo, t.hi), dg = TT.chartDanger ? TT.chartDanger(dg0, t.cls) : dg0, l = TT.light(dg.r, t.cls); if (l >= 0 && (!best || l > best.l)) best = { l, x, dg }; }
+      for (const x of avySoon(a.forecast)) { const dg0 = TT.dangerIn(x, TT.bandsFor(a.name), t.lo, t.hi), dg = TT.chartDanger ? TT.chartDanger(dg0, t.cls) : dg0, l = TT.light(dg.r, t.cls); if (l >= 0 && (!best || l > best.l)) best = { l, x, dg, dg0 }; }
       if (!best || best.l < 1) continue;
       const key = "t:" + t.k, dg = best.dg, gaps = dg.gaps || [];
       now[key] = best.l;
       if (best.l > (was[key] || 0)) {
         names.unshift(t.n);
-        lines.unshift(gaps.length ? `${t.n}: ${DANGER[dg.r]} ${inBands([dg.band])} ${avyDay(best.x)} (${gaps.map((b) => `${BAND[b]}: ${TT.noWord(best.x, b)}`).join(", ")})`
+        lines.unshift(gaps.length ? `${t.n}: ${DANGER[(best.dg0 || dg).r]} ${inBands([(best.dg0 || dg).band])} ${avyDay(best.x)} (${gaps.map((b) => `${BAND[b]}: ${TT.noWord(best.x, b)}`).join(", ")})`
           : `${t.n}: ${TT.LIGHTS[best.l].label} ${avyDay(best.x)} (${DANGER[dg.r]} ${inBands([dg.band])})`);
         keys.push(key);
       }

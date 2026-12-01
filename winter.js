@@ -2999,7 +2999,7 @@ body:not(.sport-ski) details.legend.sk-key { display: none !important; }
     // any day): said with the forecast's own words ("treeline: Early season"), never as a light.
     const gapDay = all.find((x) => isNow(x) && x.gaps && x.gaps.length) || (!days.length ? all.find((x) => x.gaps && x.gaps.length) : null);
     // The other days with a light, one line each.
-    const dayList = (xs) => (xs.length ? `<ul class="sk-checkdays">${xs.map((x) => `<li>${esc(dayName(x.d, x.j))}: ${lightPill(T.light(x.r, cls.c))} <span class="sk-note">${esc(dangerWord(x.r))}, ${bandName(x.band)}</span></li>`).join("")}</ul>` : "");
+    const dayList = (xs) => (xs.length ? `<ul class="sk-checkdays">${xs.map((x) => `<li>${esc(dayName(x.d, x.j))}: ${lightPill(T.light(x.r, cls.c))} <span class="sk-note">${esc(dangerWord(x.r))}, ${bandName(x.band)}${x.lifted ? `, <span>the day's highest</span>` : ""}</span></li>`).join("")}</ul>` : "");
     let head;
     if (gapDay) {
       // The rated part's rating as given, then the bands with none in Avalanche Canada's words.
