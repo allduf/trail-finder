@@ -1,5 +1,6 @@
 New snow up high, last 24 h ||| Neige fraîche en altitude, dernières 24 h
-Next 24 h ||| Prochaines 24 h
+Snow forecast up high, next 24 h ||| Neige prévue en altitude, prochaines 24 h
+Up high: ||| En altitude :
 High and low up high ||| Max. et min. en altitude
 (where the alpine starts in this avalanche forecast area, an estimate) ||| (là où commence l'alpin dans cette région de prévision d'avalanche, une estimation)
 New snow: a weather model's estimate where you are, up high and at the area or the tour's start, not a snow report. Avalanche ratings: Avalanche Canada, exactly as given for today, by elevation band. ||| Neige fraîche : une estimation d'un modèle météo là où vous êtes, en altitude et au secteur ou au départ de la sortie, pas un rapport de neige. Cotes d'avalanche : Avalanche Canada, exactement comme données pour aujourd'hui, par bande d'altitude.

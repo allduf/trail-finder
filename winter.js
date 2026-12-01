@@ -6139,6 +6139,7 @@ body:not(.sport-ski) details.legend.sk-key { display: none !important; }
     },
     // today.js (Skiing today up high): the height where the forecast area's alpine starts (an estimate), or null.
     alpineAt: async (lat, lon) => {
+      if (example) return null;   // never a height from the simulated example (as avyToday)
       if (!avy) { try { await loadAvy(); } catch {} }
       const a = avy ? areaAt(lat, lon) : null;
       return a && a.bands && a.bands.hi ? a.bands.hi : null;
