@@ -15,6 +15,10 @@
 //  toilets (Hiking's own layers, alex 2026-11-02: "i want hiking to be as good as all the other sports"). Parking,
 //  water, toilets and unnamed campsites only within 400 m of a hiking trail (not every lot in town); extra keeps a few
 //  tags (ele, fee, capacity, operator, website, shelter type...).
+//  The parks each trail is in (Hiking review upgrade 5, 2026-12-01): pk, the zone's parks ([name, operator] from
+//  OpenStreetMap's park outlines, the same ones hike.js asks Overpass about live), and on each trail k, the indexes of the
+//  parks its middle point is in ([] = in none). So a hike card's "Park and pass" needs no live map-server question, and
+//  works with no signal. A zone whose parks couldn't be fetched has no pk: the card asks live, as before.
 // Zones refreshed in the last FRESH_HOURS are skipped; a zone that fails keeps its last good file.
 //
 // Run: node scripts/build-hike.mjs   (Node 18 or newer, no packages; FORCE=1 refreshes every zone, ZONES=wh,sqm some)
@@ -38,7 +42,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const log = (...a) => console.log(...a);
 const readJson = (name) => { try { return JSON.parse(readFileSync(new URL(name, DATA), "utf8")); } catch { return null; } };
 
-const RULES = 3;   // files built with older rules are rebuilt, however fresh (3: named tracks called a trail, as Quebec maps many hiking trails)
+const RULES = 4;   // files built with older rules are rebuilt, however fresh (3: named tracks called a trail, as Quebec maps many hiking trails; 4: parks)
 const KEEP = ["name", "highway", "sac_scale", "surface", "trail_visibility", "foot", "access", "bicycle", "mtb:scale", "mtb:scale:imba", "mtb:type", "footway", "lit", "operator", "website", "description", "incline", "ref", "seasonal", "informal", "wikimedia_commons", "image", "wikidata"];
 const FOOT_OK = /^(yes|designated|permissive)$/;
 // The same as keepWay in hike.js: what isn't a hike.
@@ -103,6 +107,71 @@ async function fetchBox(box, depth = 0) {
     for (const q of quarters(box)) out.push(...(await fetchBox(q, depth + 1)));
     return out;
   }
+}
+
+// ---------- parks ----------
+// The same parks hike.js's live question finds (is_in on national parks, protected areas, nature reserves, and parks with
+// an operator), with their outlines, to find which ones each trail's middle point is in.
+function parkQuery([s, w, n, e]) {
+  const bb = [s, w, n, e].map((x) => x.toFixed(5)).join(",");
+  return `[out:json][timeout:180];
+(
+  wr["boundary"~"^(national_park|protected_area)$"]["name"](${bb});
+  wr["leisure"="nature_reserve"]["name"](${bb});
+  wr["leisure"="park"]["operator"]["name"](${bb});
+);
+out tags geom qt;`;
+}
+// Each park as its border's segments (outer and inner rings alike) and a box. A point is inside when a line from it
+// crosses the border an odd number of times: that holds for parks drawn in several pieces and for holes, without
+// joining the pieces into rings first.
+function parkShapes(els) {
+  const out = [];
+  for (const e of els) {
+    const t = e.tags || {};
+    if (!t.name) continue;
+    const lines = e.type === "way" ? [e.geometry || []] : (e.members || []).filter((m) => m.type === "way" && m.geometry).map((m) => m.geometry);
+    if (e.type === "way") { const g = lines[0]; if (g.length < 4 || g[0].lat !== g[g.length - 1].lat || g[0].lon !== g[g.length - 1].lon) continue; }
+    const seg = [];
+    let s = 90, w = 180, n = -90, ea = -180;
+    for (const g of lines) for (let i = 1; i < g.length; i++) {
+      const a = g[i - 1], b = g[i]; if (!a || !b) continue;
+      seg.push(a.lat, a.lon, b.lat, b.lon);
+      s = Math.min(s, a.lat, b.lat); n = Math.max(n, a.lat, b.lat); w = Math.min(w, a.lon, b.lon); ea = Math.max(ea, a.lon, b.lon);
+    }
+    if (seg.length >= 12) out.push({ name: t.name, op: t.operator || "", box: [s, w, n, ea], seg });
+  }
+  return out;
+}
+function inPark(p, lat, lon) {
+  if (lat < p.box[0] || lat > p.box[2] || lon < p.box[1] || lon > p.box[3]) return false;
+  let inside = false;
+  const g = p.seg;
+  for (let i = 0; i < g.length; i += 4) {
+    const y1 = g[i], x1 = g[i + 1], y2 = g[i + 2], x2 = g[i + 3];
+    if ((y1 > lat) !== (y2 > lat) && lon < x1 + ((lat - y1) * (x2 - x1)) / (y2 - y1)) inside = !inside;
+  }
+  return inside;
+}
+// Adds pk to a zone's file and k to each trail. Returns false when the parks couldn't be fetched (the file keeps none).
+async function addParks(f, box) {
+  let els;
+  try { els = (await overpass(parkQuery(box))).elements || []; }
+  catch (e) { log(`  parks: failed (${e.message}); the card asks live`); return false; }
+  const parks = parkShapes(els), seen = new Map(), pk = [];
+  for (const w of f.w) {
+    const m = w.g[Math.floor(w.g.length / 2)];
+    w.k = [];
+    parks.forEach((p) => {
+      if (!inPark(p, m[0], m[1])) return;
+      const key = p.name + "|" + p.op;
+      if (!seen.has(key)) { seen.set(key, pk.length); pk.push([p.name, p.op]); }
+      if (!w.k.includes(seen.get(key))) w.k.push(seen.get(key));
+    });
+  }
+  f.pk = pk;
+  log(`  parks: ${pk.length}, ${f.w.filter((w) => w.k.length).length} of ${f.w.length} trails in one`);
+  return true;
 }
 
 // ---------- places ----------
@@ -200,6 +269,7 @@ for (const { z, old, oldP } of todo) {
     if (stale(old) || old.rules !== RULES) {
       const f = build(await fetchBox(z.box), z.box);
       if (!f.w.length) throw new Error("no trails at all (OpenStreetMap answered empty)");
+      await addParks(f, z.box);
       writeFileSync(new URL(`hike-${z.id}.json`, DATA), JSON.stringify(f));
       log(`  ${f.w.length} trails, ${f.r.length} hiking routes, ${Math.round(JSON.stringify(f).length / 1024)} KB`);
       trails = f;

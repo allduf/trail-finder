@@ -202,14 +202,14 @@ async function sportRun(sport, dev) {
     });
     note(p, sport, "Normal caution and Simple terrain aren't green", !greens.length, greens.join(", "));
   }
-  // Wildfires stay out of Skiing in winter, Nov 15 to Apr 30 (Skiing feature review, alex chose 2026-12-01: "1 under
-  // control, within 100 km" showed in December), and stay in every other sport.
+  // Wildfires stay out of Skiing and Hiking in winter, Nov 15 to Apr 30 (Skiing feature review, alex chose 2026-12-01: "1
+  // under control, within 100 km" showed in December; Hiking review upgrade 7, same day), and stay in every other sport.
   {
     // Both seasons, on a pinned day (the runner's clock is UTC, the page's Vancouver: never today's date here).
-    for (const [day, want] of [["2026-12-10", sport === "ski"], ["2026-07-10", false]]) {
+    for (const [day, want] of [["2026-12-10", sport === "ski" || sport === "hike"], ["2026-07-10", false]]) {
       const hid = await page.evaluate(async (day) => { window.tfSeasonDate = day; window.tfFiresSync && window.tfFiresSync(); await new Promise((ok) => setTimeout(ok, 50));
         const b = document.getElementById("firesBtn"); return b ? b.hidden : null; }, day);
-      note(p, sport, want ? "Wildfires hidden in Skiing in winter" : `Wildfires in Layers (${day.slice(5, 7) === "07" ? "summer" : "winter"})`, hid === want, `the Wildfires switch is ${hid ? "hidden" : "shown"} on ${day}`);
+      note(p, sport, want ? `Wildfires hidden in ${sport === "ski" ? "Skiing" : "Hiking"} in winter` : `Wildfires in Layers (${day.slice(5, 7) === "07" ? "summer" : "winter"})`, hid === want, `the Wildfires switch is ${hid ? "hidden" : "shown"} on ${day}`);
     }
     await page.evaluate(() => { delete window.tfSeasonDate; window.tfFiresSync && window.tfFiresSync(); });
   }
@@ -314,6 +314,24 @@ async function sportRun(sport, dev) {
       if (r.name) throw new Error("a hike's name in Hiking's search box goes to Ask instead of the search");
       if (!r.near) throw new Error("tfHike.near is missing");
       if (!r.p || r.p.what !== "hikes" || r.p.hours !== 2 || !r.p.levels.includes("green") || !/squamish/i.test(r.p.place)) throw new Error(`the question reads as ${JSON.stringify(r.p && { what: r.p.what, hours: r.p.hours, levels: r.p.levels, place: r.p.place })}`);
+    }, 200);
+    // Upgrade 5 of the Hiking review (2026-12-01): "Park and pass" asked OpenStreetMap's map server live for every card
+    // (and showed its failed state with no signal). The weekly hiking job now saves the parks with the trails; a card
+    // reads them from there, and asks live only where none were saved.
+    await step(p, sport, "Park and pass from the saved trails", async () => {
+      const r = await page.evaluate(() => {
+        const H = window.tfHike;
+        if (!H || !H.zoneParks || !H.savedParks || !H.passFor) return null;
+        const g = (lat) => [[lat, -123.04], [lat + 0.01, -123.03], [lat + 0.02, -123.02]];
+        const j = H.zoneParks({ pk: [["Garibaldi Provincial Park", "BC Parks"]], w: [{ id: 1, g: g(49.95), k: [0] }, { id: 2, g: g(49.8), k: [] }, { id: 3, g: g(49.7) }] });
+        const at = (w) => ({ c: w.g[1], ways: [w] }), inP = H.savedParks(at(j.w[0])), out = H.savedParks(at(j.w[1])), live = H.savedParks(at(j.w[2]));
+        const pass = inP && H.passFor(inP, j.w[0].g[1]);
+        return { pass: pass && { park: pass.park, name: pass.p.name }, out: out && out.length, outPass: out && H.passFor(out, j.w[1].g[1]), live };
+      });
+      if (!r) throw new Error("tfHike.zoneParks, savedParks or passFor is missing");
+      if (!r.pass || r.pass.park !== "Garibaldi Provincial Park" || r.pass.name !== "BC Parks day-use pass") throw new Error(`a trail saved inside Garibaldi reads as ${JSON.stringify(r.pass)}`);
+      if (r.out !== 0 || r.outPass !== null) throw new Error("a trail saved outside every park doesn't read as in none");
+      if (r.live !== null) throw new Error("a trail with no saved parks doesn't fall back to asking live");
     }, 200);
     // Code review 2026-12-01: ticking a Hiking layer left the Layers count as it was (only a property changes).
     await step(p, sport, "Layers count follows Hiking's switches", async () => {
