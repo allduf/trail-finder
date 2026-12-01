@@ -2585,14 +2585,16 @@
       PP.getTileBoundingVolume = function (id, wrap, elev, opts) {
         const m = pieceBoxes;
         if (!m || !m.on || !id || !opts || opts.terrain !== m.terrain || !(id.z >= 0 && id.z <= 22)) return box.apply(this, arguments);
-        let w = m.by.get(wrap);
+        let w = m.by.get(wrap), f = m.frame.get(wrap);
         if (!w) m.by.set(wrap, w = new Map());
         const k = (id.x * (1 << id.z) + id.y) * 32 + id.z;
-        let r = w.get(k);
+        let r = w.get(k) || (f && f.get(k));
         if (!r) {
           m.flat = false;
           r = box.apply(this, arguments);
-          if (!m.flat) w.set(k, r);   // (with no heights loaded there yet, the box depends on the camera: not kept)
+          // (With no heights loaded there yet, the box depends on the camera: kept for this frame's sources only.)
+          if (!m.flat) w.set(k, r);
+          else { if (!f) m.frame.set(wrap, f = new Map()); f.set(k, r); }
         }
         return r;
       };
@@ -2602,10 +2604,11 @@
     if (T && st && typeof st._updateSources === "function" && st.tfQuick !== T) {
       const upd = st.tfQuickWrap ? st.tfQuickOrig : st._updateSources, mm = Object.getPrototypeOf(T).getMinMaxElevation;
       st.tfQuick = T; st.tfQuickOrig = upd; st.tfQuickWrap = true;
-      const m = { terrain: T, on: false, flat: false, by: new Map(), since: 0 };
+      const m = { terrain: T, on: false, flat: false, by: new Map(), frame: new Map(), since: 0 };
       st._updateSources = function () {
         const own = Object.prototype.hasOwnProperty.call(T, "getMinMaxElevation"), was = T.getMinMaxElevation, now = performance.now();
         if (now - m.since > 2000) { m.by = new Map(); m.since = now; }
+        m.frame = new Map();
         if (typeof mm === "function") T.getMinMaxElevation = function () {
           const r = was.apply(this, arguments);
           if (!r || r.minElevation == null || r.maxElevation == null) m.flat = true;
@@ -2650,18 +2653,24 @@
     // (7) Under last winter's photos, Winter's snowy stand-in photos ("fill") are empty pictures that are never painted
     // (skipEmpty), yet they were the biggest stack at Whistler: ~470 of the ~1,200 pictures sorted every frame. Where
     // the Winter photos cover the ground, the stand-in has no pieces at all now.
-    const fill = tms.fill && tms.fill._source;
+    // (Asked for once Winter is on: the list of squares with Winter photos is only loaded for Winter.)
+    const fill = tms.fill && tms.fill.used && tms.fill._source;
     if (fill && !fill.tfCovered && typeof fill.hasTile === "function") {
       fill.tfCovered = true;
       const has = fill.hasTile;
       loadWinterBlocks().then((have) => {
-        if (!have || typeof have.has !== "function") return;
+        if (!have || typeof have.has !== "function") { fill.tfCovered = false; return; }   // the list didn't load: tried again
+        let known = new Map();
         fill.hasTile = function (id) {
           const c = id && id.canonical;
-          return !(c && covered(have, c.z, c.x, c.y)) && has.apply(this, arguments);
+          if (!c) return has.apply(this, arguments);
+          const k = (c.x * (1 << c.z) + c.y) * 32 + c.z;
+          let under = known.get(k);
+          if (under === undefined) { if (known.size > 20000) known = new Map(); known.set(k, under = covered(have, c.z, c.x, c.y)); }
+          return !under && has.apply(this, arguments);
         };
         try { if (gl) gl.triggerRepaint(); } catch {}
-      }).catch(() => {});
+      }).catch(() => { fill.tfCovered = false; });
     }
     // (5) How detailed a candidate piece should be, for how far it is from the camera: MapLibre's formula adds up two
     // curves in 20 steps for every candidate of every source, and both sums are the same for a whole frame (they depend
