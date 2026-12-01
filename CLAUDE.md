@@ -155,7 +155,8 @@ These are alex's standing rules. Follow them in every session, every sport, ever
 - The required check on main is "phone" (`.github/workflows/phone-test.yml`: wording check, then every sport
   at iPhone size).
 - Next to it, "computer" (same workflow, `PART=computer`) tests the website at computer size: turning Skiing's 3D map
-  with the mouse. Keep it passing too.
+  with the mouse, then speed and memory against main (`scripts/speed-check.mjs`: opening, 3D turning, Skiing 3D
+  memory; alex 2026-12-01). Keep it passing too.
 - Every pull request merges on its own once it is ready and its checks pass (alex, 2026-11-20: "i want all of them
   merge when they are ready"). Turn on auto-merge for one pull request at a time, and tell alex after it goes live.
   This never covers going public (see "Do not go public").
@@ -187,7 +188,9 @@ These are alex's standing rules. Follow them in every session, every sport, ever
   `bash scripts/site-data.sh get` puts them into `data/`.
 - The publish trims comments and spaces from the site's own scripts (`scripts/trim-site.mjs`, alex 2026-11-26); line
   numbers stay the same, and the phone test runs on the trimmed copy. Never rely on comments or spacing at run time.
-- Phone test: `node scripts/phone-test.mjs`. Wording check: `node scripts/wording-check.mjs`.
+- Phone test: `node scripts/phone-test.mjs` (with the screen layout check `scripts/layout-check.mjs`, Card rules and
+  MTB Loops). Moto loops against the real route server: `node scripts/moto-loop-check.mjs` ("Loop check", weekly).
+  Wording check: `node scripts/wording-check.mjs`.
   French build: `node scripts/i18n/build.mjs`.
 - Claude Code setup in `.claude/` (see `.claude/README.md`): commands `/ship`, `/add-trail-info`, `/status`,
   `/check-lag`, `/screens`; rule skills; read-only helper agents; a hook that runs the wording and version checks

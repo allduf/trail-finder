@@ -118,6 +118,27 @@ jobs:
           # 2026-11-26: the test program itself ran out of memory at Node's default 2 GB during Skiing 3D at 1440 x 900
           # (PR #953). The runner has 16 GB; 4 GB gives the 3D steps room.
           NODE_OPTIONS: --max-old-space-size=4096
+      # Speed and memory against main (alex 2026-12-01, after the computer's 3D turning lag went unnoticed for weeks and
+      # Skiing 3D crashed iPhones for memory): opening, turning and moving Skiing's 3D map, and Skiing 3D's memory, main
+      # and this change one after the other (scripts/speed-check.mjs). Fails when this change is clearly slower or heavier.
+      # Chromium: the browser that lets a test read memory and time the page's work. About 5 min.
+      - name: Get main to compare with
+        if: "!cancelled() && github.ref != 'refs/heads/main'"
+        uses: actions/checkout@v4
+        with:
+          ref: main
+          path: speed-base
+      - name: Not slower or heavier than main
+        if: "!cancelled() && github.ref != 'refs/heads/main'"
+        run: |
+          # main as the website gets it, like this change above (version tags, French, What's new, trimmed)
+          (cd speed-base && node scripts/stamp.mjs --test && node scripts/trim-site.mjs . --strict)
+          npx playwright install --with-deps chromium
+          node scripts/speed-check.mjs
+        env:
+          BASE: speed-base
+          ROUNDS: "1"
+          OUT: computer-test-shots/speed
       - uses: actions/upload-artifact@v4
         if: always()
         with:

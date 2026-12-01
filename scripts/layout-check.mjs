@@ -30,7 +30,7 @@ export function layoutProblems({ top, bottom, overlayMax }) {
   const TAP = "button, a[href], input:not([type=hidden]), select, textarea, summary, [role=button], [role=switch], [role=tab]";
   const label = (el) => {
     const t = (el.getAttribute("aria-label") || el.textContent || el.getAttribute("title") || el.value || "").replace(/\s+/g, " ").trim();
-    return `"${(t || el.id || el.className || el.tagName).toString().slice(0, 40)}"`;
+    return `"${(t || el.id || el.getAttribute("class") || el.tagName).toString().slice(0, 40)}"`;
   };
   const shown = (el) => {
     if (el.checkVisibility && !el.checkVisibility({ opacityProperty: true, visibilityProperty: true })) return false;
@@ -47,7 +47,8 @@ export function layoutProblems({ top, bottom, overlayMax }) {
   // The part of el the person can see: its box cut by every ancestor that clips (scrolling lists, sheets) and the screen.
   const seen = (el) => {
     let r = el.getBoundingClientRect(), x1 = r.left, y1 = r.top, x2 = r.right, y2 = r.bottom;
-    for (let e = el.parentElement; e && e !== document.documentElement; e = e.parentElement) {
+    // The page itself (html, body: overflow hidden on the app) is the screen, checked below: only boxes inside it clip.
+    for (let e = el.parentElement; e && e !== document.body && e !== document.documentElement; e = e.parentElement) {
       const s = getComputedStyle(e);
       if (s.overflowX !== "visible" || s.overflowY !== "visible") {
         const c = e.getBoundingClientRect();
@@ -65,6 +66,8 @@ export function layoutProblems({ top, bottom, overlayMax }) {
     const text = !tap && [...el.childNodes].some((n) => n.nodeType === 3 && n.textContent.trim());
     if (!tap && !text) continue;
     if (tap && el.parentElement && el.parentElement.closest(TAP)) continue;   // a button inside a button: the outer one counts
+    const b = el.getBoundingClientRect();
+    if (b.width < 2 || b.height < 2 || b.bottom <= 0 || b.top >= vh || b.right <= 0 || b.left >= vw) continue;   // quick: nothing on screen
     const v = seen(el);
     if (v.x2 - v.x1 < 2 || v.y2 - v.y1 < 2 || v.y2 <= 0 || v.y1 >= vh || v.x2 <= 0 || v.x1 >= vw) continue;
     if (!shown(el)) continue;
@@ -85,7 +88,14 @@ export function layoutProblems({ top, bottom, overlayMax }) {
     let layer = hit, share = 0, scrolls = false;
     const area = (r) => (Math.max(0, Math.min(r.right, vw) - Math.max(r.left, 0)) * Math.max(0, Math.min(r.bottom, vh) - Math.max(r.top, 0))) / (vw * vh);
     for (let e = hit; e && e !== document.body; e = e.parentElement) {
-      if (e.contains(el)) { const s = getComputedStyle(e); scrolls = /auto|scroll/.test(s.overflowY + s.overflowX); break; }
+      if (e.contains(el)) {   // the box holding both: inside a scrolling list (the nearest one up from here)?
+        for (let a = e; a && a !== document.body; a = a.parentElement) {
+          const s = getComputedStyle(a);
+          if (/auto|scroll/.test(s.overflowY + s.overflowX)) { scrolls = true; break; }
+          if (s.position === "fixed") break;
+        }
+        break;
+      }
       const p = getComputedStyle(e).position;
       if (p === "fixed" || p === "absolute" || p === "sticky" || e.tagName === "DIALOG") { layer = e; share = Math.max(share, area(e.getBoundingClientRect())); }
     }
