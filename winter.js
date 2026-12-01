@@ -329,7 +329,7 @@ body.sk-route-focus :is(.wc-gl, .hc-pin, .sk-pin.park) { transform: scale(.75); 
 .sk-planbar .pb-ask { flex: 1 1 100%; display: flex; gap: 6px; margin: 0; }
 .sk-planbar .pb-ask input { flex: 1; min-width: 0; font: inherit; font-size: 16px; padding: 7px 12px; border: 1px solid var(--line); border-radius: 999px; background: var(--panel); color: var(--fg); }
 .sk-planbar button.go { background: #1f5fe0; border-color: #1f5fe0; color: #fff; }
-@media (max-width: 999px) { .sk-planbar { top: 70px; width: calc(100% - 24px); } .sk-planbar .pb-msg { flex-basis: 100%; } }
+@media (max-width: 999px) { .sk-planbar { top: calc(env(safe-area-inset-top, 0px) + 70px); width: calc(100% - 24px); } .sk-planbar .pb-msg { flex-basis: 100%; } }
 #skiPane .sk-row { display: flex; flex-wrap: wrap; gap: 6px; }
 #skiPane .sk-lowhint { margin: 2px 0 6px; }
 #skiPane .sk-lowlink { background: none; border: 0; padding: 4px 0; min-height: 32px; font: inherit; font-size: .9rem; color: var(--accent, #1d5fbf); text-decoration: underline; text-underline-offset: 2px; cursor: pointer; }
@@ -914,6 +914,7 @@ body:not(.sport-ski) details.legend.sk-key { display: none !important; }
     store.set("skiQuietWas", quiet.was);
     keys.forEach((x) => shown.delete(x));
     btns.forEach((b) => b.click());
+    const qn = $("skQuietNote"); if (qn) qn.hidden = false;
   }
   function bringBack() {
     if (!quiet.was || groundOn()) return;
@@ -921,6 +922,7 @@ body:not(.sport-ski) details.legend.sk-key { display: none !important; }
     quiet.was = null; store.set("skiQuietWas", null);
     w.keys.forEach((x) => shown.add(x));
     w.btns.forEach((id) => { const b = $(id); if (b && b.getAttribute("aria-pressed") !== "true") b.click(); });
+    const qn = $("skQuietNote"); if (qn) qn.hidden = true;
     if (w.keys.includes("club")) loadClubs();
   }
   let selected = null;   // route or hut object
@@ -1334,7 +1336,7 @@ body:not(.sport-ski) details.legend.sk-key { display: none !important; }
     const slot = x.slot ? `<div class="sk-slot" id="lmSkiSlot-${x.slot}"></div>` : "";
     const rows = `<div class="sk-rows${x.routes ? " sk-routes" : ""}${x.tiles ? " sk-tiles" : ""}" data-g="${i}"></div>`;
     const h = `<h4 class="sk-group"><span>${esc(x.g)}</span>${x.tut ? `<span data-tut-ids="${x.tut}" data-tut-small></span>` : ""}</h4>`;
-    if (x.tiles) return `${h}<div class="sk-tilegrid">${slot}${rows}</div><div class="sk-palrow" id="skPalRow" hidden></div>`;
+    if (x.tiles) return `${h}<div class="sk-tilegrid">${slot}${rows}</div><div class="sk-palrow" id="skPalRow" hidden></div><p class="sk-note" id="skQuietNote" hidden>While a ground colour such as Avalanche risk is on, the other Skiing layers are off so the map stays fast. They come back when you turn it off.</p>`;
     return `${h}${x.slotAfter ? "" : slot}${rows}${x.slotAfter ? slot : ""}`;
   }).join("") + `<p class="sk-note">What the lines and dots mean: tap Key on the map.</p>`;
   const lmStyle = document.querySelector("#layersMenu .lm-style");
@@ -1402,6 +1404,8 @@ body:not(.sport-ski) details.legend.sk-key { display: none !important; }
     };
     lm.querySelectorAll(".sk-rows").forEach((el) => { const g = GROUPS[el.dataset.g]; el.innerHTML = g.keys.map(g.tiles ? tile : row).join(""); });
     renderPalRow();
+    // The other layers turned off by a ground colour (quietOthers) say so (alex 2026-12-01, Skiing review).
+    const qn = $("skQuietNote"); if (qn) qn.hidden = !quiet.was;
   }
   function applySwitches() {
     store.set("skiLayers2", [...shown]);
@@ -2194,11 +2198,15 @@ body:not(.sport-ski) details.legend.sk-key { display: none !important; }
     if (warm >= 3) signs.push([warm >= 6 ? "hi" : "", `☀ Warming: up to ${Math.round(warm)}°C at ${at} in the next day. Wet avalanches and falling cornices get more likely, most on sunny steep slopes as the day warms.`]);
     return { signs, fzNow, fzMax, snow24, snow72, next24, lee, maxW, rain, warm };
   }
+  // The numbers are always shown (alex 2026-12-01, Skiing review: "no warning signs" read close to an all-clear on a
+  // day Avalanche Canada expected up to 20 cm), each sentence its own piece for the French.
   function signsHtml(a, ele) {
     if (!a) return "";
-    return `<ul class="sk-signs">${a.signs.length ? a.signs.map(([c, t]) => `<li class="${c}">${esc(t)}</li>`).join("")
-      : `<li class="info">The weather model shows no warning signs at ${fmtM(ele)}. It can miss what's happening on the slope: check the avalanche forecast too.</li>`}</ul>
-      <p class="sk-note">Freezing level now about ${fmtM(a.fzNow)}, up to ${fmtM(a.fzMax)} in the next day.</p>`;
+    const r = Math.round, fzOk = Number.isFinite(a.fzNow) && Number.isFinite(a.fzMax), fz = fzOk ? fmtM(a.fzNow) : "", fzMax = fzOk ? fmtM(a.fzMax) : "";
+    return `${a.signs.length ? `<ul class="sk-signs">${a.signs.map(([c, t]) => `<li class="${c}">${esc(t)}</li>`).join("")}</ul>` : ""}
+      <p class="sk-note"><span>Weather models at ${fmtM(ele)}: ${r(a.snow24)} cm of new snow in the last day, ${r(a.snow72)} cm in 3 days, about ${r(a.next24)} cm in the next day, wind up to ${r(a.maxW)} km/h in the last day and the next 12 hours.</span>
+      ${!fzOk ? "" : `<span>${fz === fzMax ? `Freezing level about ${fz} now and in the next day.` : `Freezing level now about ${fz}, up to ${fzMax} in the next day.`}</span>`}
+      <span>Estimates: the models can miss what's happening on the slope, so check the avalanche forecast too.</span></p>`;
   }
   function wxHtml(w, ele) {
     const dd = w.daily, today = dd.time.indexOf(new Date().toLocaleDateString("en-CA", { timeZone: w.timezone }));
@@ -3196,7 +3204,7 @@ body:not(.sport-ski) details.legend.sk-key { display: none !important; }
         : `<b>${plan.wait ? esc(plan.wait) : info ? `${(info.total / 1000).toFixed(1)} km · ↑ ${fmtM(info.up)} · steepest ${Math.round(info.maxSlope)}°` : "Working it out…"}</b><small>Tap to add a point · drag a point to move it</small>`;
       // Or typed in plain words (alex 2026-11-07: "When I click plan a route I want to be able to ask what I want to plan"):
       // Ask (ask.js) reads the plan of the day and makes the tour from it.
-      const askRow = !o && n === 0 && window.tfAsk ? `<form class="pb-ask" role="search"><input type="search" enterkeyhint="go" autocomplete="off" aria-label="Type your plan" placeholder="Or type your plan: start at…, ski…, finish…"><button type="submit">Plan it</button></form>` : "";
+      const askRow = !o && n === 0 && window.tfAsk ? `<form class="pb-ask" role="search"><input type="search" enterkeyhint="go" autocomplete="off" aria-label="Type your plan" placeholder="Type it: start at…, ski…"><button type="submit">Plan it</button></form>` : "";
       const was = planBar.querySelector(".pb-ask input"), wasQ = was ? was.value : "", wasF = was && document.activeElement === was;   // typing survives a redraw
       planBar.innerHTML = `<div class="pb-msg"><i class="pb-dot${o ? " line" : ""}${plan.wait && !o ? " busy" : ""}" aria-hidden="true"></i><span>${msg}</span></div>
         <div class="pb-btns">${o ? `<button type="button" data-p="line" class="go">＋ Add line</button><button type="button" data-p="point">Just a point</button><button type="button" data-p="nope" aria-label="Neither">✕</button>`
@@ -4836,7 +4844,7 @@ body:not(.sport-ski) details.legend.sk-key { display: none !important; }
     // Folded under its title (alex 2026-11-11: keep the panel simple at first); the orange number says how many warning
     // signs are inside. The danger ratings above stay in view.
     weather(lat, lon, ele).then((w) => { const a = avyWeather(w, ele), n = a && a.signs ? a.signs.length : 0;
-      put(`<details class="av-wxd"><summary>Avalanche weather at ${fmtM(ele)}${n ? `<span class="av-wxn">${n}</span>` : ""}</summary>${signsHtml(a, ele)}</details>`); }, () => put(""));
+      put(`<details class="av-wxd"><summary>Avalanche weather at ${fmtM(ele)}${n ? `<span class="av-wxn">${n}</span>` : ""}</summary>${signsHtml(a, ele)}${wxNote(w)}</details>`); }, () => put(""));
     return cardWx.html;
   }
   $("avCard").addEventListener("toggle", (e) => { if (e.target.classList && e.target.classList.contains("av-wxd")) wxOpen = e.target.open; }, true);

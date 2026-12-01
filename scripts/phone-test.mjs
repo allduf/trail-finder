@@ -189,6 +189,17 @@ async function sportRun(sport, dev) {
     const want = { ski: "tfWebcams", hunt: "tfHunt", fish: "tfFish", moto: "tfMoto", hike: "tfHike" }[sport];
     if (want) { const ok = await page.evaluate((k) => !!window[k], want); note(p, sport, "Its own scripts loaded", ok, `${want} missing after picking it`); }
   }
+  // Normal caution and Simple terrain were green, Avalanche Canada's colour for Low, and read as an all-clear (Skiing
+  // feature review, alex chose grey 2026-12-01): no green for them anywhere the terrain estimate and the light are drawn.
+  if (sport === "ski") {
+    const greens = await page.evaluate(() => {
+      const T = window.tfTerrain; if (!T) return ["tfTerrain missing"];
+      const green = (hex) => { const n = parseInt(String(hex).slice(1), 16), r = (n >> 16) / 255, g = ((n >> 8) & 255) / 255, b = (n & 255) / 255;
+        const mx = Math.max(r, g, b), mn = Math.min(r, g, b); return mx === g && mx - mn > 0.25; };
+      return [["Normal caution", T.LIGHTS[0].color], ["Simple terrain", T.CLASSES[1].color]].filter(([, c]) => green(c)).map(([k, c]) => `${k} is ${c}`);
+    });
+    note(p, sport, "Normal caution and Simple terrain aren't green", !greens.length, greens.join(", "));
+  }
 
   // Today, in this sport's own words (today.js: a card in the sport's panel; MTB: status.js's Where to ride today).
   // The weather is cut off here, so the card says so; it must open and fill its lists.
@@ -319,6 +330,19 @@ async function sportRun(sport, dev) {
     if (!(await page.locator(PICK_BAR).waitFor({ state: "detached", timeout: 3000 }).then(() => true, () => false)))
       note(p, sport, "Add a point: Cancel closes the tap-the-map bar", false, "the bar stayed after Cancel");
     await wait(300);
+  }
+
+  // Plan a tour's bar (Skiing): its typed-plan box was cut off on a phone ("Or type your plan: start at…, ski…, fi",
+  // Skiing feature review 2026-12-01); the layout check reads its hint here.
+  if (!desk && sport === "ski") {
+    await step(p, sport, "Plan a tour: the plan bar", async () => {
+      // Escape first: a route left selected would start a plan from it (no typed-plan box to read).
+      await page.keyboard.press("Escape").catch(() => {});
+      await page.evaluate(() => document.getElementById("skPlanBtn").click());
+      await page.locator(".sk-planbar").first().waitFor({ state: "visible", timeout: 8000 });
+    }, 800);
+    await page.evaluate(() => { const b = document.getElementById("skPlanBtn"); if (b && b.getAttribute("aria-pressed") === "true") b.click(); }).catch(() => {});
+    await wait(500);
   }
 
   // Map buttons: Layers, then 3D (on and off).

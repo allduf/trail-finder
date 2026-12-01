@@ -303,10 +303,10 @@ dialog.hc-dlg .hc-near button { font: inherit; font-size: .84rem; font-weight: 7
   let query = "", filter = "all";
   function openList() {
     selOp = null;
-    const nH = ops.filter((o) => o.type !== "cat").length, nC = ops.filter((o) => o.type !== "heli").length;
+    const nH = ops.filter((o) => o.type !== "cat").length, nC = ops.filter((o) => o.type !== "heli").length, nB = ops.filter((o) => o.type === "both").length;
     dlg.innerHTML = `<button type="button" class="hc-x" aria-label="Close">✕</button>
       <h2>Heli and cat skiing across Canada</h2>
-      <p class="hc-sub">${ops.length} operations: ${nH} heli-skiing, ${nC} cat skiing. Tap one for terrain, season, trips, price and booking.</p>
+      <p class="hc-sub">${ops.length} operations: ${nH} heli-skiing, ${nC} cat skiing${nB ? ` (${nB} do both)` : ""}. Tap one for terrain, season, trips, price and booking.</p>
       <input type="search" class="hc-find" placeholder="Search a name, town or mountain range" aria-label="Search the operations" value="${esc(query)}">
       <div class="hc-chips" role="group" aria-label="Show">${[["all", "All"], ["heli", "Heli"], ["cat", "Cat"]].map(([k, t]) => `<button type="button" data-f="${k}" aria-pressed="${filter === k}">${t}</button>`).join("")}</div>
       <div class="hc-list"></div>
