@@ -1604,7 +1604,7 @@ async function deskTurn() {
   };
   const p = await phone(DESK);
   const { page } = p;
-  await step(p, "desk", "Open Skiing 3D on a computer", async () => {
+  const openSki3d = async (page) => {
     await page.goto(SITE + "index.html", { waitUntil: "domcontentloaded", timeout: 60_000 });
     await page.waitForSelector("#sportMapBtn", { timeout: 30_000 });
     await page.locator("dialog.tf-terms [data-terms=ok]").click({ timeout: 6000 }).catch(() => {});
@@ -1617,6 +1617,9 @@ async function deskTurn() {
     await page.evaluate(() => window.tf3dGl().jumpTo({ center: [-122.93, 50.08], zoom: 12.6, pitch: 62, bearing: 150 }));
     await page.waitForFunction(() => { const g = window.tf3dGl(); return g.loaded() && !g.isMoving() && g.areTilesLoaded(); }, null, { timeout: 60_000 }).catch(() => {});
     await wait(3000);
+  };
+  await step(p, "desk", "Open Skiing 3D on a computer", async () => {
+    await openSki3d(page);
     const still = await page.waitForFunction(sharpDone, null, { timeout: 30_000 })
       .then(() => 0, () => page.evaluate(() => window.tf3dGl().painter.renderToTexture.pool._tileSize));
     if (still) throw new Error(`the still ground is painted at ${still} px (sharper expected)`);
@@ -1745,6 +1748,73 @@ async function deskTurn() {
     if (!t.frames) throw new Error("the mouse didn't turn the map");
     if (per > DESK_HEIGHT_LOOKUPS) throw new Error(`turning looked up ground heights ${per} times a frame (at most ${DESK_HEIGHT_LOOKUPS}: once per map piece)`);
   }, 0);
+  // Skiing's Winter map while turning (alex's recording 2026-12-01, 1:22 PM, after #1075 was live: "it still does it":
+  // no more stops, but a steady 15 to 22 frames a second in Skiing 3D at Whistler, the mouse ahead of the map). Winter
+  // is four stacks of small pictures, ~1,200 in view there, and MapLibre went through all of them several times a
+  // frame: ~50 ms of processor work a frame against ~13 ms in MTB. Now (map3d.js quickPieces 3 to 7) a picture's place
+  // on the ground is kept until the ground's pieces change, the sums of the detail formula are worked out once per
+  // camera position, a source of pictures is never sorted in names order, and (next step) the snowy stand-in photos
+  // have no pieces where last winter's photos cover the ground. Each part is checked by count (a test computer's
+  // times say little; scripts/speed-check.mjs times the frame step against main): before the fix all of them fail.
+  await step(p, "desk", "Turning Skiing's 3D map goes through each picture once", async () => {
+    const DESK_POWERS_A_PIECE = 2;
+    await page.waitForFunction(() => !window.tf3dGl().isMoving(), null, { timeout: 20_000 }).catch(() => {});
+    await page.evaluate(() => {
+      const g = window.tf3dGl(), st = g.style, s = window.tfWork = { frames: 0, pow: 0, calls: 0, pieces: 0, pow0: Math.pow, was: [] };
+      let inside = false;
+      Math.pow = function () { if (inside) s.pow++; return s.pow0.apply(this, arguments); };
+      // The detail formula of every source that has one of its own (the picture sources: set in map3d.js "lod").
+      for (const id in st.tileManagers) {
+        const src = st.tileManagers[id]._source, f = src && src.calculateTileZoom;
+        if (typeof f !== "function") continue;
+        s.was.push([src, f]);
+        src.calculateTileZoom = function () { if (g.isMoving()) s.calls++; inside = g.isMoving(); try { return f.apply(this, arguments); } finally { inside = false; } };
+      }
+      g.on("render", () => {
+        if (!g.isMoving()) return;
+        s.frames++;
+        s.pieces = Math.max(s.pieces, st.tileManagers.winter ? Object.keys(st.tileManagers.winter._inViewTiles._tiles).length : 0);
+      });
+    });
+    const r = await page.evaluate(() => { const b = window.tf3dGl().getCanvas().getBoundingClientRect(); return [b.left + b.width / 2, b.top + b.height / 2]; });
+    await page.mouse.move(r[0], r[1]);
+    await page.mouse.down({ button: "right" });
+    for (let i = 1; i <= 30; i++) { await page.mouse.move(r[0] + i * 12, r[1] + Math.sin(i / 5) * 15); await wait(40); }
+    await page.mouse.up({ button: "right" });
+    await page.waitForFunction(() => !window.tf3dGl().isMoving(), null, { timeout: 20_000 }).catch(() => {});
+    const t = await page.evaluate(() => {
+      const g = window.tf3dGl(), st = g.style, s = window.tfWork, T = g.terrain;
+      Math.pow = s.pow0;
+      for (const [src, f] of s.was) src.calculateTileZoom = f;
+      const out = { frames: s.frames, calls: s.calls, per: s.calls ? Math.round((s.pow / s.calls) * 10) / 10 : null, pieces: s.pieces };
+      // A picture's place on the ground: the same answer object while the ground's pieces stay the same.
+      const win = st.tileManagers.winter, ids = win ? win.getVisibleCoordinates() : [];
+      out.kept = ids.length ? T.tileManager.getTerrainCoords(ids[0]) === T.tileManager.getTerrainCoords(ids[0]) : null;
+      out.names = win ? win.getVisibleCoordinates(true).length : -1;
+      // The detail formula against MapLibre's own (a hidden source is given MapLibre's, then ours back), over the
+      // distances, heights and angles of a turn: the same number, to the last digit.
+      const src = g.getSource("osm"), ours = window.tf3dPieceZoom && window.tf3dPieceZoom(6, 3);
+      if (src && ours) {
+        g.setSourceTileLodParams(6, 3, "osm");
+        const theirs = src.calculateTileZoom;
+        src.calculateTileZoom = ours;
+        out.math = 0; out.same = theirs !== ours;
+        for (let i = 0; i < 4000; i++) {
+          const up = 0.00002 + (i % 40) * 0.00001, far = up * (1 + (i % 7)), a = [12 + (i % 9) * 0.37, (i * 0.0000013) % 0.002, up, Math.hypot(up, far), 36.87];
+          if (theirs(...a) !== ours(...a)) out.math++;
+        }
+      }
+      return out;
+    });
+    console.log(`    (while turning: ${t.pieces} Winter pictures in view, the detail formula ${Math.round(t.calls / Math.max(1, t.frames))} times a frame with ${t.per} powers each, over ${t.frames} frames)`);
+    if (!t.frames) throw new Error("the mouse didn't turn the map");
+    if (!t.pieces || !t.calls) throw new Error("Skiing's 3D map isn't on Winter here (nothing to check)");
+    if (t.kept !== true) throw new Error("a picture's place on the ground is worked out again every time (kept until the ground's pieces change expected)");
+    if (t.names !== 0) throw new Error(`a source of pictures is sorted in names order (${t.names} pieces; none expected)`);
+    if (t.per > DESK_POWERS_A_PIECE) throw new Error(`the detail formula took ${t.per} powers for each piece (at most ${DESK_POWERS_A_PIECE}: its sums once per camera position)`);
+    if (t.math == null || !t.same) throw new Error("the detail formula couldn't be compared with MapLibre's own");
+    if (t.math) throw new Error(`the detail formula differs from MapLibre's own for ${t.math} of 4000 tries`);
+  }, 0);
   // alex 2026-12-01, the website on his computer in 3D: "we dont see my location point on the map" (the phones showed
   // theirs). The 3D map copied only the dot's faint accuracy ring, not the blue dot itself (index.html placeYou3d).
   await step(p, "desk", "Your location dot shows on the 3D map", async () => {
@@ -1760,6 +1830,29 @@ async function deskTurn() {
     if (!seen) throw new Error("no blue location dot on the 3D map (location is shared in this test)");
   }, 0);
   await p.ctx.close();
+  // The stand-in photos under last winter's photos (same recording): where the Winter photos cover the ground, the
+  // snowy stand-in under them is an empty picture that is never painted, yet ~470 of them were kept in view at
+  // Whistler, the biggest stack MapLibre went through each frame. They have no pieces there now. The list of squares
+  // with Winter photos comes from the photo sites, which the test cuts off: here it says "everything around Whistler".
+  const q = await phone(DESK);
+  await q.page.route("**/blocks.json", (route) => {
+    const sq = [], n = 2048, X = (lon) => Math.floor(((lon + 180) / 360) * n), Y = (lat) => Math.floor(((1 - Math.asinh(Math.tan((lat * Math.PI) / 180)) / Math.PI) / 2) * n);
+    if (/winter2\//.test(route.request().url())) return route.fulfill({ contentType: "application/json", body: "[]" });
+    for (let x = X(-126); x <= X(-120); x++) for (let y = Y(52); y <= Y(48); y++) sq.push([x, y]);
+    return route.fulfill({ contentType: "application/json", body: JSON.stringify(sq) });
+  });
+  await step(q, "desk", "Skiing's 3D map keeps no stand-in photos under the Winter photos", async () => {
+    const DESK_FILL_PIECES = 20;
+    await openSki3d(q.page);
+    const t = await q.page.evaluate(() => {
+      const st = window.tf3dGl().style, n = (id) => (st.tileManagers[id] ? Object.keys(st.tileManagers[id]._inViewTiles._tiles).length : -1);
+      return { fill: n("fill"), winter: n("winter"), on: window.tf3dGl().getLayoutProperty("fill", "visibility") !== "none" };
+    });
+    console.log(`    (${t.winter} Winter pictures in view, ${t.fill} stand-in pictures under them)`);
+    if (!t.on || t.winter < 1) throw new Error("Skiing's 3D map isn't on Winter here (nothing to check)");
+    if (t.fill > DESK_FILL_PIECES) throw new Error(`${t.fill} stand-in pictures are kept under last winter's photos (at most ${DESK_FILL_PIECES}: they are empty there)`);
+  }, 0);
+  await q.ctx.close();
 }
 
 // The ride page (My rides, recording) on its own.

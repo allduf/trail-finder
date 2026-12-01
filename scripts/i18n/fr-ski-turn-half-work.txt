@@ -1,0 +1,1 @@
+Skiing on a computer: the 3D map follows the mouse more closely when you turn it, with about half the work for each frame. ||| Ski sur un ordinateur : la carte 3D suit la souris de plus près quand vous la faites pivoter, avec environ la moitié du travail pour chaque image.
