@@ -457,5 +457,7 @@
     [/^(\d+) km · (\d+)% dirt · season (.+)$/, function (m, k, d, se) { return k + " km · " + d + " % de terre · saison " + dt(se.replace("-", " - ")); }],
     [/^Bite estimate$/, "Activité estimée"],
     [/^Snow on the ground, about (\d+) cm$/, "Neige au sol, environ $1 cm"],
+    // Hiking's Along the way: places with no name on the map, counted on one line (hike.js alongHike)
+    [/^(\d+) (huts or shelters|campsites|summits|viewpoints|waterfalls|drinking water points)$/, function (m, n, w) { return n + " " + { "huts or shelters": "refuges ou abris", campsites: "campings", summits: "sommets", viewpoints: "belvédères", waterfalls: "chutes", "drinking water points": "points d'eau potable" }[w]; }],
     [/^([1-5]) (Low|Moderate|Considerable|High|Extreme)$/, function (m, n, w) { return n + " " + { Low: "Faible", Moderate: "Modéré", Considerable: "Considérable", High: "Élevé", Extreme: "Extrême" }[w]; }],
   ];

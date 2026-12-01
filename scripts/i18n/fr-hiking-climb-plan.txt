@@ -1,0 +1,4 @@
+Hiking: climb and time estimates on hike cards no longer count the terrain map's small errors as climbing (they were often 2 to 4 times too high), and Plan a hike starts with the same route agreement as the other sports. ||| Randonnée : les estimations de dénivelé et de durée des fiches de randonnée ne comptent plus les petites erreurs de la carte du relief comme de la montée (elles étaient souvent 2 à 4 fois trop élevées), et Planifier une rando commence par la même entente sur les trajets que les autres sports.
+Couldn't check which park this is in right now (the map service didn't answer). ||| Impossible de vérifier dans quel parc se trouve ce sentier pour l'instant (le service de carte n'a pas répondu).
+No signal: the park couldn't be checked. ||| Pas de réseau : le parc n'a pas pu être vérifié.
+fee charged ||| frais exigés

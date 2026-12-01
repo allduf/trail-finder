@@ -146,6 +146,8 @@ async function step(p, sport, name, fn, settle = 1500) {
 }
 
 // A result without a step of its own (a check read from the page), named like step()'s.
+// Cheakamus Lake Trail's heights along its 7.2 km, as the terrain model gave them on 2026-12-01 (the Hiking steps below).
+const CHEAKAMUS_HEIGHTS = [878,906,922,922,932,932,931,900,900,910,887,880,884,919,919,905,894,894,887,887,884,884,881,861,881,867,882,894,875,890,888,913,867,867,873,852,867,866,866,877,877,864,874,880,860,868,877,888,867,867,875,872,872,894,894,894,891,898,899,899,903,897,891,898,859,877,869,871,841,869,843,843,863,880,851,885,885,870,870,874,874,882,844,838,838,839,874,853,880,831,870,880,880,882,850,850,831,831,831,831];
 const note = (p, sport, name, ok, why) => {
   const step = p.desk && PART === "all" && sport !== "desk" ? "Computer: " + name : name;
   results.push({ sport, step, ok, note: ok ? "" : why, shot: "" });
@@ -219,6 +221,40 @@ async function sportRun(sport, dev) {
       const dark = await page.evaluate(() => window.tfAdvMap.night(50.1163, -122.9574, Date.UTC(2026, 11, 2, 6)) || document.body.classList.contains("base-night"));
       if (dark) throw new Error("the ADV map turns to night colours after sunset");
     });
+  }
+
+  // Hiking's numbers and its planner (feature review 2026-12-01, before alex or a tester met them):
+  //  - the climb on a hike card was 2 to 4 times too high (Cheakamus Lake Trail: "up 562 m" and "about 3 h one way" for
+  //    a flat 7 km; BC Parks gives 140 m). These are that trail's own 100 heights from the terrain model;
+  //  - Plan a hike opened without the route agreement every other sport's planner asks for (risk.js), and its card had
+  //    no risk line.
+  if (sport === "hike") {
+    await step(p, sport, "Hike climb is close to the park's figure", async () => {
+      const r = await page.evaluate((el) => {
+        const f = window.tfHike && window.tfHike.climbOf;
+        if (!f) return null;
+        const ramp = Array.from({ length: 100 }, (_, i) => 1000 + i * 4);
+        return { lake: f(el, 7.2), ramp: f(ramp, 4), flat: f(el.map(() => 850), 7.2) };
+      }, CHEAKAMUS_HEIGHTS);
+      if (!r) throw new Error("tfHike.climbOf is missing");
+      const worst = Math.max(r.lake.up, r.lake.down);
+      if (worst > 220) throw new Error(`Cheakamus Lake Trail's climb comes out at ${Math.round(worst)} m (BC Parks: 140 m)`);
+      if (worst < 47) throw new Error(`Cheakamus Lake Trail's climb comes out at ${Math.round(worst)} m, less than its two ends are apart`);
+      if (Math.abs(r.ramp.up - 396) > 12 || r.ramp.down > 1) throw new Error(`a steady 396 m climb comes out as up ${Math.round(r.ramp.up)} m, down ${Math.round(r.ramp.down)} m`);
+      if (r.flat.up || r.flat.down) throw new Error("a level trail has a climb");
+    }, 200);
+    await step(p, sport, "Plan a hike asks the route agreement first", async () => {
+      await page.evaluate(() => { try { const k = "tf:riskOk", s = JSON.parse(localStorage.getItem(k) || "{}"); delete s.route; localStorage.setItem(k, JSON.stringify(s)); } catch {} window.tfHike.hub("plan"); });
+      await page.waitForSelector("#tfRisk [data-rk=no]", { state: "visible", timeout: 5000 });
+      await page.locator("#tfRisk [data-rk=no]").click();
+      await page.waitForFunction(() => !document.body.classList.contains("hk-planning") && document.getElementById("hkPlan").hidden, null, { timeout: 3000 })
+        .catch(() => { throw new Error("Cancel on the route agreement left Plan a hike open"); });
+      await page.evaluate(() => window.tfHike.hub("plan"));
+      await page.locator("#tfRisk [data-rk=ok]").click({ timeout: 5000 });
+      if (!(await page.evaluate(() => document.body.classList.contains("hk-planning")))) throw new Error("Plan a hike didn't open after I understand and accept");
+    }, 600);
+    await page.evaluate(() => { const x = document.querySelector("#hkPlan [data-close]"); if (x) x.click(); const d = document.querySelector("#hkPlanBar [data-pb=done]"); if (d) d.click(); });
+    await wait(300);
   }
 
   // Adventure moto's Day ride (moto-day.js): the card opens, and Find loops answers with the route server cut off.

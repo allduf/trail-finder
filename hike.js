@@ -719,7 +719,7 @@ out center tags qt;`;
     if (x.height && p.k === "fall") out.push(`${x.height} m drop`);
     if (x.shelter_type) out.push(x.shelter_type.replace(/_/g, " "));
     if (x.capacity) out.push(`${x.capacity} ${p.k === "park" ? "spots" : "beds"}`);
-    if (x.fee === "no") out.push("free"); else if (x.fee === "yes" || x.charge) out.push(x.charge ? x.charge : "fee");
+    if (x.fee === "no") out.push("free"); else if (x.fee === "yes" || x.charge) out.push(x.charge ? x.charge : "fee charged");
     if (x.reservation === "required") out.push("must be booked");
     if (x.backcountry === "yes") out.push("backcountry");
     if (x.drinking_water === "no" && p.k !== "water") out.push("no drinking water");
@@ -947,6 +947,21 @@ out center tags qt;`;
     }
     return out;
   }
+  // The climb and the way down along a line of heights, evenly spaced over km kilometres. The heights are a coarse terrain
+  // model's (about 90 m squares): on a trail cut across a steep hillside each sample lands a little up or down the slope,
+  // and adding those up as climbing gave 2 to 4 times the real figure (feature review 2026-12-01: Cheakamus Lake Trail
+  // "up 562 m", BC Parks 140 m). So the line is smoothed over about 200 m each way first, and a rise counts once it
+  // passes 10 m. The smoothing can't take the climb below what the ends and the high and low points need.
+  function climbOf(el, km) {
+    if (!el || el.length < 2) return { up: 0, down: 0, sm: el ? el.slice() : [] };
+    const step = (km * 1000) / (el.length - 1), w = Math.max(1, Math.min(6, Math.round(200 / Math.max(1, step))));
+    const sm = el.map((_, i) => { let t = 0, n = 0; for (let j = Math.max(0, i - w); j <= Math.min(el.length - 1, i + w); j++) { t += el[j]; n++; } return t / n; });
+    let up = 0, down = 0, last = sm[0];
+    for (let i = 1; i < sm.length; i++) { const d = sm[i] - last; if (Math.abs(d) >= 10) { if (d > 0) up += d; else down -= d; last = sm[i]; } }
+    const a = el[0], b = el[el.length - 1], hi = Math.max(...el), lo = Math.min(...el), iHi = el.indexOf(hi), iLo = el.indexOf(lo);
+    up = Math.max(up, b - a, iLo < iHi ? hi - lo : 0); down = Math.max(down, a - b, iHi < iLo ? hi - lo : 0);
+    return { up, down, sm };
+  }
   async function heights(h) {
     const sh = shapeOf(h), ordered = sh.kind !== "network" && h.ways.length <= 60 ? chain(h, sh) : null;
     let pts;
@@ -961,13 +976,14 @@ out center tags qt;`;
     el.forEach((m, i) => { if (m < lo) { lo = m; loAt = pts[i]; } if (m > hi) { hi = m; hiAt = pts[i]; } });
     const out = { lo, hi, hiAt, loAt, kind: sh.kind, ends: sh.ends };
     if (ordered) {
-      let up = 0, down = 0, last = el[0];
-      for (let i = 1; i < el.length; i++) { const dd = el[i] - last; if (Math.abs(dd) >= 8) { if (dd > 0) up += dd; else down -= dd; last = el[i]; } }
+      let { up, down, sm } = climbOf(el, h.km);
       // One way: walked from the low end. A loop: walked as drawn.
       if (sh.kind === "line" && el[0] > el[el.length - 1]) [up, down] = [down, up];
       out.up = up; out.down = down;
       // The height profile, walked from the start (the low end of a one-way hike).
-      out.prof = sh.kind === "line" && el[0] > el[el.length - 1] ? el.slice().reverse() : el.slice();
+      // The profile is the smoothed line, stretched back to the lowest and highest heights the card names above it.
+      const sLo = Math.min(...sm), sHi = Math.max(...sm), prof = sHi - sLo > 1 ? sm.map((m) => lo + ((m - sLo) * (hi - lo)) / (sHi - sLo)) : sm;
+      out.prof = sh.kind === "line" && el[0] > el[el.length - 1] ? prof.slice().reverse() : prof;
       out.start = sh.kind === "line" ? (el[0] <= el[el.length - 1] ? ordered[0] : ordered[ordered.length - 1]) : ordered[0];
     }
     return out;
@@ -1204,7 +1220,7 @@ out center tags qt;`;
     else if (ht) {
       const time = ht.up != null ? h.km / 4 + ht.up / 500 : null;
       heightHtml = `<p>${svg(IC.peak, 14)} From <b>${fmtM(ht.lo)}</b> to <b>${fmtM(ht.hi)}</b>${ht.up != null ? ` · up ${fmtM(ht.up)}${sh === "line" ? " from the low end" : ""}` : ""}</p>
-        ${time != null ? `<p>About <b>${fmtH(time)}</b> ${sh === "loop" ? "for the loop" : "one way"} <span class="hk-note">(4 km/h plus 1 h for every 500 m up; add breaks)</span></p>` : `<p class="hk-note">Several branches: pick your way on the map for a time.</p>`}
+        ${time != null ? `<p><b>About ${fmtH(time)}</b> ${sh === "loop" ? "for the loop" : "one way"} <span class="hk-note">(4 km/h plus 1 h for every 500 m up; add breaks)</span></p>` : `<p class="hk-note">Several branches: pick your way on the map for a time.</p>`}
         ${ht.prof && ht.prof.length > 3 ? profileSvg(ht.prof, h.km) : ""}`;
     }
     let topHtml = "";
@@ -1220,6 +1236,7 @@ out center tags qt;`;
     const pk = i.park;
     if (pk === "loading") parkHtml = `<p class="hk-note">Checking which park it's in…</p>`;
     else if (pk && pk !== "error") parkHtml = `<div class="hk-warn">${svg(IC.pass, 14)} <b>${esc(pk.park)}</b><small><b>${esc(pk.p.name)}:</b> ${esc(pk.p.what)}${pk.p.url ? ` <a href="${esc(pk.p.url)}" target="_blank" rel="noopener">Check</a>` : ""}</small></div>`;
+    else if (pk === "error") parkHtml = `<p class="hk-note">${navigator.onLine ? "Couldn't check which park this is in right now (the map service didn't answer)." : "No signal: the park couldn't be checked."}</p><div class="hk-row"><button type="button" class="hk-pill" data-hk="passes">${svg(IC.pass, 16)}Parks and passes in Canada</button></div>`;
     else if (pk === null) parkHtml = `<p class="hk-note">Not in a park on the map: no pass needed that we know of. Watch for private land and posted signs.</p>`;
     // This hike's own trail listed as closed (Alberta Parks' report names it) leads the card (alex 2026-11-30).
     const own = Array.isArray(i.warn) ? i.warn.filter((w) => w.own && w.bad) : [];
@@ -1240,7 +1257,7 @@ out center tags qt;`;
       ${operatorFacts(h).slice(0, 1).map((e) => `<div class="hk-warn">${svg(IC.boot, 14)} <b>${esc([e.level, e.km && `${e.km} km`].filter(Boolean).join(" · ") || "About this trail")}</b><small>${esc(e.text)} <a href="${esc(e.src.url)}" target="_blank" rel="noopener">${esc(e.src.name)}</a></small></div>`).join("")}
       ${heightHtml}${topHtml}
       ${st ? `<p>${svg(IC.pin, 14)} Start at <b>${esc(st.n || PLACES[st.k].label)}</b>${st.n ? ` <span class="hk-note">(${esc(PLACES[st.k].label.toLowerCase())})</span>` : ""}</p>` : ""}
-      ${along.length ? `<h4>Along the way</h4><ul class="hk-along">${along.map((p) => `<li><span class="hk-dot" style="--c:${PLACES[p.k].c}"></span><span><b>${esc(p.n || PLACES[p.k].label)}</b> <small>${esc([p.n ? PLACES[p.k].label : "", p.x && p.x.ele ? fmtM(+p.x.ele) : ""].filter(Boolean).join(" · "))}</small></span></li>`).join("")}</ul>` : ""}
+      ${along.length ? `<h4>Along the way</h4><ul class="hk-along">${along.map((p) => `<li><span class="hk-dot" style="--c:${PLACES[p.k].c}"></span><span><b>${esc(p.n || (p.count > 1 ? `${p.count} ${MANY[p.k] || PLACES[p.k].label}` : PLACES[p.k].label))}</b> <small>${esc([p.n && !SAYS[p.k].test(p.n) ? PLACES[p.k].label : "", p.x && p.x.ele ? fmtM(+p.x.ele) : ""].filter(Boolean).join(" · "))}</small></span></li>`).join("")}</ul>` : ""}
       <h4>Park and pass</h4>${parkHtml}
       <h4>Closures and warnings</h4>${warnHtml}
       <div class="hk-row">
@@ -1275,6 +1292,9 @@ out center tags qt;`;
     }
     return best;
   }
+  // A name that already says what the place is ("Piccolo Summit", "Barrier Viewpoint") isn't followed by the word again.
+  const SAYS = { hut: /\b(hut|cabin|shelter|refuge)\b/i, camp: /\b(camp\w*)\b/i, peak: /\b(summit|peak|mount|mountain|mt\.?|mont)\b/i, view: /\b(view\w*|lookout|belv[ée]d[èe]re)\b/i, fall: /\b(falls?|waterfall|chutes?)\b/i, water: /\bwater\b/i };
+  const MANY = { hut: "huts or shelters", camp: "campsites", peak: "summits", view: "viewpoints", fall: "waterfalls", water: "drinking water points" };
   // Huts, campsites, viewpoints, waterfalls, summits and water within about 250 m of the hike.
   function alongHike(h) {
     const pad = 0.004, out = [];
@@ -1286,13 +1306,18 @@ out center tags qt;`;
       if (d < 0.25 && !out.some((o) => o.k === p.k && o.n && o.n === p.n)) out.push(p);
     }
     const rank = { hut: 0, camp: 1, peak: 2, view: 3, fall: 4, water: 5 };
-    return out.sort((a, b) => rank[a.k] - rank[b.k]).slice(0, 10);
+    // Places with no name on the map are counted on one line ("7 viewpoints"), not listed one by one (feature review
+    // 2026-12-01: Joffre Lakes showed "Viewpoint" seven times).
+    const named = out.filter((p) => p.n), bare = new Map();
+    out.filter((p) => !p.n).forEach((p) => { const g = bare.get(p.k); if (g) g.count++; else bare.set(p.k, { ...p, count: 1 }); });
+    return [...named, ...bare.values()].sort((a, b) => rank[a.k] - rank[b.k] || (a.n ? 0 : 1) - (b.n ? 0 : 1)).slice(0, 10);
   }
   $("hkHike").addEventListener("click", (e) => {
     const s = e.target.closest("[data-save]");
     if (s) { toggleSave(cur); renderHike(); renderList(); return; }
     const b = e.target.closest("[data-hk]"); if (!b || !cur) return;
-    if (b.dataset.hk === "zoom") map.fitBounds(L.latLngBounds([cur.bb[0], cur.bb[1]], [cur.bb[2], cur.bb[3]]), { padding: [30, 30], maxZoom: 15 });
+    if (b.dataset.hk === "passes") { renderPasses(); showCard($("hkPasses")); }
+    else if (b.dataset.hk === "zoom") map.fitBounds(L.latLngBounds([cur.bb[0], cur.bb[1]], [cur.bb[2], cur.bb[3]]), { padding: [30, 30], maxZoom: 15 });
     else if (b.dataset.hk === "start" && window.tfRide) { if (window.tfRide.follow) window.tfRide.follow(cur.ways.map((w) => w.g), cur.name); else window.tfRide.start(); }
   });
 
@@ -1428,6 +1453,9 @@ out center tags qt;`;
   };
   function setPlanning(on) {
     plan.on = on;
+    // Opening Plan a hike: the person accepts once that the route and its risks are theirs (risk.js), as in Plan a route
+    // (MTB, Moto) and Plan a tour (feature review 2026-12-01: Hiking's planner had no such step); Cancel closes it.
+    if (on && window.tfRiskOk) window.tfRiskOk("route").then((ok) => { if (!ok && plan.on) { setPlanning(false); renderPlan(); } });
     document.body.classList.toggle("hk-planning", on);
     if (on) { toPanel(); renderPlan(); showCard($("hkPlan")); if (map.getZoom() < 12) map.setZoom(13); }
     else { $("hkPlan").hidden = true; }
@@ -1574,8 +1602,7 @@ out center tags qt;`;
       if (!r.ok || !j.trip) throw new Error((j && j.error) || `HTTP ${r.status}`);
       const line = [], el = [];
       j.trip.legs.forEach((leg) => { const g = decode6(leg.shape); line.push(...(line.length ? g.slice(1) : g)); (leg.elevation || []).forEach((m) => el.push(m)); });
-      let up = 0, down = 0, last = el[0];
-      for (let i = 1; i < el.length; i++) { const d = el[i] - last; if (Math.abs(d) >= 8) { if (d > 0) up += d; else down -= d; last = el[i]; } }
+      const { up, down } = climbOf(el, j.trip.summary.length);
       let hi = -Infinity, hiAt = line[0];
       if (el.length) { const k = el.indexOf(Math.max(...el)); hi = el[k]; hiAt = line[Math.min(line.length - 1, Math.round((k / Math.max(1, el.length - 1)) * (line.length - 1)))]; }
       plan.route = { line, el, km: j.trip.summary.length, up, down, hi, hiAt, top: "loading" };
@@ -1590,8 +1617,7 @@ out center tags qt;`;
         let el = [];
         try { el = await heightsOf(line, km); } catch {}
         if (seq !== plan.seq) return;
-        let up = 0, down = 0, last = el[0];
-        for (let i = 1; i < el.length; i++) { const d = el[i] - last; if (Math.abs(d) >= 8) { if (d > 0) up += d; else down -= d; last = el[i]; } }
+        const { up, down } = climbOf(el, km);
         let hi = -Infinity, hiAt = line[0];
         if (el.length) { const k = el.indexOf(Math.max(...el)); hi = el[k]; hiAt = line[Math.min(line.length - 1, Math.round((k / Math.max(1, el.length - 1)) * (line.length - 1)))]; }
         plan.route = { line, el, km, up, down, hi, hiAt, top: el.length ? "loading" : null, local: true };
@@ -1640,6 +1666,7 @@ out center tags qt;`;
       ${r ? `<button type="button" class="hk-pill go" data-pl="save">${svg(IC.star, 16)}${plan.id ? "Saved" : "Save"}</button><button type="button" class="hk-pill go" data-pl="follow">${svg(IC.play, 16)}Follow it</button><button type="button" class="hk-pill" data-pl="gpx">GPX file</button>` : ""}
       ${plan.on ? "" : `<button type="button" class="hk-pill" data-pl="edit">Add points</button>`}${plan.id ? `<button type="button" class="hk-pill" data-pl="del">Delete</button>` : ""}</div>`;
     el.innerHTML = head + chips + body + btns + `<p class="hk-note">${r && r.local ? "<span>Found on your phone along the trails on the map (the route server didn't answer).</span> <span>Check the route on the map: a path on the map isn't always a trail on the ground.</span>" : "Routing: Valhalla on OpenStreetMap. Check the route on the map: a path on the map isn't always a trail on the ground."}</p>`;
+    if (r && window.tfRiskLine) el.insertAdjacentHTML("beforeend", window.tfRiskLine());
     cardDrawn("plan", el, plan);
   }
   $("hkPlan").addEventListener("input", (e) => { if (e.target.id === "hkPlanName") plan.name = e.target.value; });
@@ -1844,7 +1871,7 @@ out center tags qt;`;
       if (phone() && t && t.getAttribute("aria-current") !== "true") t.click();
       if (what === "log") openLog(); else if (what === "saved") renderSaved(); else if (what === "today") openToday(); else if (what === "plan") setPlanning(true);
     },
-    todayPicks, trailCond,
+    todayPicks, trailCond, climbOf,
     // The Today card (today.js): a saved hike on the map with its card open (or just the map there, if its trails aren't loaded).
     openSaved: (id, c) => { toPanel(); if (!hikes.has(id)) { map.setView(c, 14); return; } openHike(id, true); },
   };
