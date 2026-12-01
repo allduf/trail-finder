@@ -219,7 +219,7 @@ async function sportRun(sport, dev) {
   // at the village office).
   if (sport === "ski") {
     await step(p, sport, "Heli and cat list: distance to the terrain", async () => {
-      await page.evaluate(() => window.tfHeliCat && window.tfHeliCat.list());
+      await page.evaluate(async () => { if (window.tfLoadSport) await window.tfLoadSport("ski"); return window.tfHeliCat && window.tfHeliCat.list(); });
       await page.waitForFunction(() => /km to its terrain/.test((document.querySelector("dialog[open] .hc-list") || {}).textContent || ""), null, { timeout: 15000 });
       const bad = await page.evaluate(() => [...document.querySelectorAll("dialog[open] .hc-list [data-id] small")].map((x) => x.textContent).filter((t) => !/ km to its (terrain|base)$/.test(t)).slice(0, 2));
       if (bad.length) throw new Error(`a distance doesn't say what it's to: ${bad.join(" / ")}`);
