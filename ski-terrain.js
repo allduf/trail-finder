@@ -254,13 +254,23 @@
       if (!day[b]) gaps.push(b);
       else if (day[b] > r) { r = day[b]; band = b; }
     }
-    return { r, band, gaps, on };
+    // all: the day's highest rating in any band, rated or not on the route (chartDanger).
+    let ar = 0, ab = "";
+    if (day) for (const b of BAND_IDS) if ((day[b] || 0) > ar) { ar = day[b]; ab = b; }
+    return { r, band, gaps, on, all: { r: ar, band: ab } };
   }
+  // The danger rating Avalanche Canada's online trip planner puts on the Avaluator chart (avalanche.ca/planning/
+  // trip-planner, checked 2026-12-01): on Simple terrain the rating of the band you're in, on Challenging or Complex
+  // terrain the day's highest rating in any band (a slide from above can reach you lower down). Here Simple keeps the
+  // highest rating on the route's own bands (dangerIn), and Challenging or Complex take the day's highest when it's
+  // higher: { ...dg, r, band, lifted } (lifted: the rating is another band's than the route's own). Only when the route
+  // has a rating at all (dg.r), so a route in unrated bands still gets no light.
+  const chartDanger = (dg, cls) => (dg && dg.r && cls >= 2 && dg.all && dg.all.r > dg.r ? { ...dg, r: dg.all.r, band: dg.all.band, lifted: true } : dg);
   // Avalanche Canada's word for a band with no danger level that day: forecast days keep its kind in day.no
   // ({ tln: "early" }, winter.js acForecast and scripts/build-winter.mjs), and any other is "No rating".
   const NO_WORDS = { early: "Early season", nofc: "No forecast", spring: "Spring", off: "Off season" };
   const noWord = (day, b) => { const w = day && day.no && NO_WORDS[day.no[b]]; return typeof w === "string" ? w : "No rating"; };
 
   root.tfTerrain = { dist, chain, sampleLine, heights, overhead, info, terrainClass, light, minSlope, CLASSES, LIGHTS, ASPECTS, SAMPLE_M, ABOVE_M, ABOVE_DEG, TRAP_M,
-    bandsFor, inRing, areaAt, dangerIn, noWord };
+    bandsFor, inRing, areaAt, dangerIn, chartDanger, noWord };
 })(typeof window !== "undefined" ? window : globalThis);
