@@ -7464,12 +7464,12 @@ out body;`;
     nightly("fires.json").then((f) => add(f, "bc")).then(renderKey);
     nightly("fires-ca.json").then((f) => add(f, "ca")).then(renderKey);
   }
-  // Wildfires stay out of Skiing in winter (Skiing feature review, alex chose 2026-12-01: "1 under control, within
-  // 100 km" in December isn't useful to a skier): Nov 15 to Apr 30, the season sport's window (welcome.js), on the
+  // Wildfires stay out of Skiing and Hiking in winter (Skiing feature review, alex chose 2026-12-01: "1 under control,
+  // within 100 km" in December isn't useful to a skier; Hiking review upgrade 7, same day): Nov 15 to Apr 30, the season sport's window (welcome.js), on the
   // phone's calendar (window.tfSeasonDate pins the day for the phone test). The switch hides and nothing draws; the
   // rider's choice is kept for the other sports and for Skiing in spring.
   function firesHidden() {
-    if ((($("sport") || {}).value || "") !== "ski") return false;
+    if (!["ski", "hike"].includes((($("sport") || {}).value || ""))) return false;
     const d = window.tfSeasonDate ? new Date(window.tfSeasonDate + "T12:00") : new Date(), md = (d.getMonth() + 1) * 100 + d.getDate();
     return md >= 1115 || md <= 430;
   }

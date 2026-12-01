@@ -381,8 +381,14 @@ out center tags qt;`;
   // Places taken off by hand (hidden-places.js: Tom's Hut) never come in.
   const gonePlace = (p) => !!window.tfHiddenPlace && window.tfHiddenPlace({ id: p[0], n: p[4], lat: p[2], lon: p[3] });
   function absorbPlaces(list) { (list || []).forEach((p) => { if (PLACES[p[1]] && !places.has(p[0]) && !gonePlace(p)) places.set(p[0], { id: p[0], k: p[1], ll: [p[2], p[3]], n: p[4], x: p[5] || {} }); }); }
+  function zoneParks(j) {
+    if (Array.isArray(j.pk)) j.w.forEach((w) => { if (Array.isArray(w.k)) w.pk = w.k.map((i) => j.pk[i]).filter(Boolean).map(([name, operator]) => ({ name, operator })); });
+    return j;
+  }
   function absorb(j) {
     absorbPlaces(j.p);
+    // The parks each trail is in, saved by the weekly job (pk on the file, k on each trail): no live question needed.
+    zoneParks(j);
     j.w.forEach((w) => ways.set(w.id, w));
     j.r.forEach((r) => {
       if (rels.has(r.id)) { const o = rels.get(r.id); o.m = [...new Set([...o.m, ...r.m])]; return; }
@@ -1145,6 +1151,17 @@ out center tags qt;`;
     const j = await ask(q);
     return (j.elements || []).map((e) => e.tags || {}).filter((t) => t.name);
   }
+  // The parks saved with the trails (Hiking review upgrade 5, 2026-12-01): those of the hike's trail nearest its middle,
+  // when the weekly job saved them; else null and the card asks live.
+  function savedParks(h) {
+    let best = null, bd = Infinity;
+    for (const w of h.ways) {
+      if (!Array.isArray(w.pk) || !w.g || !w.g.length) continue;
+      const m = w.g[Math.floor(w.g.length / 2)], d = kmTo(m, h.c);
+      if (d < bd) { bd = d; best = w; }
+    }
+    return best ? best.pk : null;
+  }
   const PASSES = {
     pc: { name: "Parks Canada pass", what: "A daily admission per person or family, or a yearly Discovery Pass.", url: "https://parks.canada.ca/voyage-travel/admission" },
     bcday: { name: "BC Parks day-use pass", what: "Free, but booked online for some busy parks in summer (Joffre Lakes, Garibaldi, Golden Ears and a few others), from 7 am the day before.", url: "https://bcparks.ca/reservations/day-use-passes/" },
@@ -1349,7 +1366,9 @@ out center tags qt;`;
       h.info = { at: Date.now(), ht: "loading", top: "loading", park: "loading", warn: "loading" };
       heights(h).then((ht) => { h.info.ht = ht; renderHike(h); if (ht) return snowTop(ht).then((s) => { h.info.top = s; avyFor(h); }); h.info.top = null; })
         .catch(() => { if (h.info.ht === "loading") h.info.ht = null; h.info.top = null; }).finally(() => renderHike(h));
-      parksAt(h.c).then((ps) => { h.info.park = passFor(ps, h.c); }).catch(() => { h.info.park = "error"; }).finally(() => renderHike(h));
+      const saved = savedParks(h);
+      if (saved) h.info.park = passFor(saved, h.c);
+      else parksAt(h.c).then((ps) => { h.info.park = passFor(ps, h.c); }).catch(() => { h.info.park = "error"; }).finally(() => renderHike(h));
       warningsNear(h).then((w) => { h.info.warn = w; }).catch(() => { h.info.warn = []; }).finally(() => renderHike(h));
     }
     if (!h.photos) { h.photos = "loading"; Promise.resolve(loadTInfo()).then((j) => { tInfo = j; return hikePhotos(h); }).catch(() => []).then((l) => { h.photos = l; renderHike(h); }); }
@@ -2065,7 +2084,7 @@ out center tags qt;`;
       if (phone() && t && t.getAttribute("aria-current") !== "true") t.click();
       if (what === "log") openLog(); else if (what === "saved") renderSaved(); else if (what === "today") openToday(); else if (what === "plan") setPlanning(true);
     },
-    todayPicks, trailCond, climbOf, seasonClosed, levelOf, avyLineOf, mainLine: (h) => mainLine(h, shapeOf(h)),
+    todayPicks, trailCond, climbOf, seasonClosed, levelOf, avyLineOf, mainLine: (h) => mainLine(h, shapeOf(h)), zoneParks, savedParks, passFor,
     placeKind, climbFacts,   // the phone test reads them (climbing crags, 2026-12-01)
     // The Today card (today.js): a saved hike on the map with its card open (or just the map there, if its trails aren't loaded).
     // Ask in plain words (ask.js, Hiking review upgrade 6): the hikes within r km of c that are loaded, real hikes only
