@@ -243,6 +243,40 @@ async function sportRun(sport, dev) {
       if (Math.abs(r.ramp.up - 396) > 12 || r.ramp.down > 1) throw new Error(`a steady 396 m climb comes out as up ${Math.round(r.ramp.up)} m, down ${Math.round(r.ramp.down)} m`);
       if (r.flat.up || r.flat.down) throw new Error("a level trail has a climb");
     }, 200);
+    // alex's calls of 2026-12-01 (Hiking review): A, the park's or resort's own grade wins over the map's (Garibaldi Lake
+    // Trail showed "Easy" while BC Parks calls it strenuous); C, a snowy hike card shows Avalanche Canada's ratings exactly
+    // as given (never raised or lowered), and nothing outside their forecast areas.
+    await step(p, sport, "Hike grades from the parks, avalanche line as given", async () => {
+      const r = await page.evaluate(() => {
+        const H = window.tfHike;
+        if (!H || !H.levelOf || !H.avyLineOf) return null;
+        const lv = ["Strenuous", "Most difficult (black)", "Easy to moderate", "Low difficulty", "More difficult", "Moderate to difficult", "Expert", "Easiest (green)"].map(H.levelOf);
+        const bands = [{ b: "alp", name: "Alpine", label: "3 Considerable", color: "#f79218" }, { b: "tln", name: "Treeline", label: "2 Moderate", color: "#fff300" }, { b: "btl", name: "Below treeline", label: "1 Low", color: "#52ba4a" }];
+        const html = H.avyLineOf({ area: "Sea To Sky", owner: "Avalanche Canada", url: "https://avalanche.ca/forecasts/x", bands }, { hi: 1537 });
+        return { lv, html, out: H.avyLineOf({ none: "area" }, { hi: 1537 }), ex: H.avyLineOf({ none: "example" }, null) };
+      });
+      if (!r) throw new Error("tfHike.levelOf or avyLineOf is missing");
+      const want = [3, 3, 2, 1, 2, 3, 4, 1];
+      if (r.lv.join() !== want.join()) throw new Error(`park grade words map to ${r.lv.join(", ")}, want ${want.join(", ")}`);
+      for (const w of ["Alpine:</span> <b>3 Considerable", "Treeline:</span> <b>2 Moderate", "Below treeline:</span> <b>1 Low", "https://avalanche.ca/forecasts/x", "an estimate"])
+        if (!r.html.includes(w)) throw new Error(`the avalanche line lacks "${w}"`);
+      if (r.out || r.ex) throw new Error("an avalanche line shows outside Avalanche Canada's areas or with the example forecast on");
+    }, 200);
+    // Code review 2026-12-01: ticking a Hiking layer left the Layers count as it was (only a property changes).
+    await step(p, sport, "Layers count follows Hiking's switches", async () => {
+      const r = await page.evaluate(async () => {
+        const box = document.querySelector(".lm-hike input[type=checkbox]:not(:checked)"), n = () => document.getElementById("layersN").textContent;
+        if (!box) return null;
+        const was = n();
+        box.checked = true; box.dispatchEvent(new Event("change", { bubbles: true }));
+        await new Promise((ok) => setTimeout(ok, 400));
+        const now = n();
+        box.checked = false; box.dispatchEvent(new Event("change", { bubbles: true }));
+        return { was, now };
+      });
+      if (!r) return;   // every Hiking layer on already
+      if (+(r.now || 0) !== +(r.was || 0) + 1) throw new Error(`Layers count went from "${r.was}" to "${r.now}" with one more Hiking layer on`);
+    }, 400);
     await step(p, sport, "Plan a hike asks the route agreement first", async () => {
       await page.evaluate(() => { try { const k = "tf:riskOk", s = JSON.parse(localStorage.getItem(k) || "{}"); delete s.route; localStorage.setItem(k, JSON.stringify(s)); } catch {} window.tfHike.hub("plan"); });
       await page.waitForSelector("#tfRisk [data-rk=no]", { state: "visible", timeout: 5000 });
@@ -259,8 +293,14 @@ async function sportRun(sport, dev) {
     // showed "over 45 degrees" at zoom 9, against 5% at zoom 12; Hunting's slope angle shares the numbers). One zoom 10
     // square south of Whistler, the same ground in the zoom 9 square over it, and its sixteen zoom 12 squares.
     await step(p, sport, "Slope angle: the same steep ground zoomed out", async () => {
-      // The height tiles come from outside: let them through for this step only (18 small pictures).
-      await page.route("https://s3.amazonaws.com/elevation-tiles-prod/**", (r) => r.continue());
+      // The 18 height tiles are kept in scripts/fixtures/terrarium (copied 2026-12-01), so the check never waits on the
+      // outside server and its numbers never move when the tiles change there (code review 2026-12-01).
+      const fx = fileURLToPath(new URL("./fixtures/terrarium/", import.meta.url));
+      await page.route("https://s3.amazonaws.com/elevation-tiles-prod/**", async (r) => {
+        const m = r.request().url().match(/terrarium\/(\d+)\/(\d+)\/(\d+)\.png/);
+        try { r.fulfill({ status: 200, contentType: "image/png", headers: { "access-control-allow-origin": "*" }, body: await readFile(join(fx, m[1], m[2], m[3] + ".png")) }); }
+        catch { r.fulfill({ status: 404, body: "" }); }
+      });
       const r = await page.evaluate(async () => {
         const g = window.tfGround && window.tfGround["hike-slope"];
         if (!g) return null;

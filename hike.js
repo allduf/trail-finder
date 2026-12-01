@@ -59,7 +59,7 @@
   // expert double black (red, dashed on the map: alpine routes), not graded grey, as index.html's DIFF and UNRATED.
   const GRADES = [
     { k: "none", label: "Not graded", sub: "No grade on the map yet", c: "#8a8f98", sym: "" },
-    { k: "easy", label: "Easy", sub: "A clear path, little climbing", c: "#2f9e44", sym: "●" },
+    { k: "easy", label: "Easy", sub: "A clear path, easy footing", c: "#2f9e44", sym: "●" },
     { k: "moderate", label: "Moderate", sub: "Mountain trail: steep or rough in parts", c: "#1c6fe0", sym: "■" },
     { k: "hard", label: "Hard", sub: "Demanding: exposed bits, sure footing needed", c: "#1b1b1b", sym: "◆" },
     { k: "expert", label: "Expert", sub: "Alpine route or scramble: hands needed, route finding", c: "#d6202a", sym: "◆◆" },
@@ -212,6 +212,9 @@ body:not(.sport-hike) .lm-hike, body:not(.sport-hike) .hk-mapkey, body.sport-hik
 .hk-mapkey .hk-keybox i { display: inline-block; width: 14px; height: 4px; border-radius: 2px; margin-right: 6px; vertical-align: 2px; }
 .hk-mapkey .hk-keybox i.dash { background: repeating-linear-gradient(90deg, var(--c) 0 5px, transparent 5px 8px) !important; }
 .hk-mapkey .hk-keybox i.d { width: 10px; height: 10px; border-radius: 50%; vertical-align: -1px; border: 1.5px solid #fff; box-shadow: 0 0 0 1px #0002; }
+.hk-avy { display: flex; flex-wrap: wrap; gap: 2px 10px; margin: 3px 0 2px; font-size: .8rem; }
+.hk-avy .hk-avb { display: inline-flex; align-items: center; gap: 4px; }
+.hk-avy .hk-avb i { width: 10px; height: 10px; border-radius: 3px; display: inline-block; box-shadow: inset 0 0 0 1px #0003; }
 .hk-mapkey .hk-keybox i.box { height: 10px; vertical-align: -1px; }
 .hk-mapkey .hk-keybox p { margin: 6px 0 0; color: #666; }
 .mapwrap.is3d .hk-mapkey { margin-bottom: 46px; }
@@ -260,7 +263,7 @@ body.sport-hike .leaflet-bottom.leaflet-right { max-width: calc(100% - 120px); }
       <ul class="hk-list" id="hkList"></ul>
       <div class="hk-key">${GRADES.map((g) => `<span><span class="hk-dot" style="--c:${g.c}"></span>${esc(g.label)}</span>`).join("")}</div>
       <div class="hk-row"><button type="button" class="hk-pill" id="hkPassBtn">${svg(IC.pass, 16)}Parks and passes</button></div></div>
-    <details class="hk-safe"><summary>A guide, not a guarantee</summary>Trails, grades and heights come from OpenStreetMap and Open-Meteo and can be wrong or out of date. Snow amounts are a weather model's guess. Parks change their passes and closures often: check the park's own page, tell someone your plan, and carry the ten essentials and bear spray.</details>`;
+    <details class="hk-safe"><summary>A guide, not a guarantee</summary>Trails, grades and heights come from OpenStreetMap and Open-Meteo and can be wrong or out of date. Snow amounts are a weather model's guess. Parks change their passes and closures often: check the park's own page. AdventureSmart lists what to bring and how to leave a trip plan: <a href="https://www.adventuresmart.ca/the-essentials/" target="_blank" rel="noopener">The essentials (AdventureSmart)</a></details>`;
   if (window.tfPlaceSearch) pane.querySelector(".hk-actions").after(window.tfPlaceSearch.box({ placeholder: "Town, park or mountain", local: (q) => localHits(q),
     onPick: (p) => { if (p.hike && hikes.has(p.hike)) openHike(p.hike, true); else window.tfPlaceSearch.go(p); } }));
   const head = document.querySelector(".panel-head");
@@ -522,11 +525,13 @@ out center tags qt;`;
       h.c = [(h.bb[0] + h.bb[2]) / 2, (h.bb[1] + h.bb[3]) / 2];
       h.gFrom = null;
       if (!h.g) gradeFromGuide(h);
+      officialGrade(h);
       const old = hikes.get(h.id);
       if (old && old.info) h.info = old.info;   // heights, snow and park already looked up
     }
     hikes = next; loose = lo;
     draw(); renderList();
+    if (!tInfo) setTimeout(() => { if (isHike()) Promise.resolve(loadTInfo()).then((j) => { tInfo = j; officialAll(); }); }, 1200);
     if (cur && hikes.has(cur.id)) { cur = hikes.get(cur.id); select(cur.id, true); }
     if (wantOpen && hikes.has(wantOpen)) { const id = wantOpen; wantOpen = null; openHike(id); }
   }
@@ -541,6 +546,34 @@ out center tags qt;`;
     const e = guide.get(guideKey(h.name));
     const best = e && e.filter((x) => kmTo([x[1], x[2]], h.c) < 20).sort((a, b) => kmTo([a[1], a[2]], h.c) - kmTo([b[1], b[2]], h.c))[0];
     if (best) { h.g = best[3]; h.gFrom = { by: guide.src[best[4]] || best[4], url: best[5] || "" }; }
+  }
+  // Trail facts by hand (data/trail-info.json), loaded once: for grades here and for the hike card.
+  let tInfo = null;
+  const loadTInfo = () => (tInfo = tInfo || fetch("data/trail-info.json?v=__V__").then((r) => r.json()).catch(() => { tInfo = null; return null; }));
+  const fold = (x) => String(x || "").toLowerCase().replace(/[’']/g, "").replace(/[^a-z0-9]+/g, " ").trim();
+  // The park's or resort's own grade wins over the map's (alex 2026-12-01, call A of the Hiking review: Garibaldi Lake
+  // Trail showed "Easy" while BC Parks calls it strenuous with 900 m of climbing). From data/trail-info.json, only an entry
+  // that names this hike itself, near it. Their words map to the four colours; a range ("Moderate to difficult") takes
+  // its harder end. The card names the source and its own word.
+  const levelOf = (w) => {   // wording-ok (grade words from the parks' pages)
+    const s = String(w || "").toLowerCase(), parts = s.split(/\s*(?:\bto\b|\/|-|–)\s*/);
+    const one = (x) => (/low difficulty/.test(x) ? 1 : /expert|extreme|double black/.test(x) ? 4 : /more difficult/.test(x) ? 2 : /most difficult|very difficult|difficult|strenuous|challenging|advanced|hard|black/.test(x) ? 3
+      : /moderate|intermediate|more difficult|blue/.test(x) ? 2 : /easiest|easy|beginner|low difficulty|kids|green/.test(x) ? 1 : 0);
+    return Math.max(...parts.map(one), 0);
+  };
+  function officialGrade(h) {
+    const j = tInfo && !tInfo.then ? tInfo : null;
+    if (!j || !j.hikes || !h.name) return;
+    const own = fold(h.name), mid = h.c || [(h.bb[0] + h.bb[2]) / 2, (h.bb[1] + h.bb[3]) / 2];
+    const e = j.hikes.find((e) => e.level && levelOf(e.level) && e.n.some((n) => fold(n) === own) && kmTo(e.c || (j.src[e.s] || {}).c, mid) * 1000 <= (e.r || (j.src[e.s] || {}).r || 3000));
+    if (!e) return;
+    const sr = j.src[e.s] || {};
+    h.g = levelOf(e.level); h.gFrom = { by: sr.name || "", url: sr.url || "", word: e.level, own: true };
+  }
+  function officialAll() {
+    let any = false;
+    for (const h of hikes.values()) { const g = h.g; officialGrade(h); if (h.g !== g) { any = true; const pl = lines.get(h.id); if (pl) pl.setStyle(styleOf(h, cur && cur.id === h.id, !!cur && cur.id !== h.id)); } }
+    if (any) { renderList(); if (cur) renderHike(); }
   }
   getJ("data/hike-grades.json?v=__V__").then((d) => {
     if (!d || d.v !== 1) return;
@@ -1071,9 +1104,6 @@ out center tags qt;`;
   // ---------- what the trail's operator says (data/trail-info.json "hikes") ----------
   // alex 2026-11-03: anything found about a trail beyond OpenStreetMap goes on the trail (the Sea to Sky Gondola's
   // trails: difficulty, length, time, what it's like). An entry fits a hike with one of its names within r metres.
-  let tInfo = null;
-  const loadTInfo = () => (tInfo = tInfo || fetch("data/trail-info.json?v=__V__").then((r) => r.json()).catch(() => { tInfo = null; return null; }));
-  const fold = (x) => String(x || "").toLowerCase().replace(/[’']/g, "").replace(/[^a-z0-9]+/g, " ").trim();
   // A closed season in a trail's own facts (data/trail-info.json "closed": from and to as month-day, the source's words
   // for it, who lists it, and "part" when it covers only a stretch): during it, the closure leads the card and Start
   // hike is left out (alex 2026-12-01: a closure leads its card, with no invite to do the activity). Feature review
@@ -1215,7 +1245,7 @@ out center tags qt;`;
     if (!tInfo || tInfo.then) Promise.resolve(loadTInfo()).then((j) => { tInfo = j; renderHike(h); });
     if (!h.info || (h.info.ht === null && Date.now() - h.info.at > 20000)) {
       h.info = { at: Date.now(), ht: "loading", top: "loading", park: "loading", warn: "loading" };
-      heights(h).then((ht) => { h.info.ht = ht; renderHike(h); if (ht) return snowTop(ht).then((s) => { h.info.top = s; }); h.info.top = null; })
+      heights(h).then((ht) => { h.info.ht = ht; renderHike(h); if (ht) return snowTop(ht).then((s) => { h.info.top = s; avyFor(h); }); h.info.top = null; })
         .catch(() => { if (h.info.ht === "loading") h.info.ht = null; h.info.top = null; }).finally(() => renderHike(h));
       parksAt(h.c).then((ps) => { h.info.park = passFor(ps, h.c); }).catch(() => { h.info.park = "error"; }).finally(() => renderHike(h));
       warningsNear(h).then((w) => { h.info.warn = w; }).catch(() => { h.info.warn = []; }).finally(() => renderHike(h));
@@ -1247,6 +1277,7 @@ out center tags qt;`;
       const say = cm >= 1 ? `About ${cm} cm of snow at the top (${fmtM(ht.hi)}) now` : top.fall >= 1 ? `${Math.round(top.fall)} cm of snow coming at the top in the next day` : `Little or no snow at the top (${fmtM(ht.hi)})`;
       topHtml = `<div class="hk-warn ${cls}">${svg(IC.snow, 14)} <b>${esc(say)}</b><small>${top.low != null ? `Next 24 h up there: ${Math.round(top.low)} to ${Math.round(top.high)}°C${cold ? ", ice likely in the shade" : ""}` : ""}${top.sunset ? ` · sunset ${hm(top.sunset)}` : ""} · weather model, not a trail report</small></div>`;
     }
+    const avyHtml = avyLineOf(i.avy, ht);
     let parkHtml = "";
     const pk = i.park;
     if (pk === "loading") parkHtml = `<p class="hk-note">Checking which park it's in…</p>`;
@@ -1255,7 +1286,10 @@ out center tags qt;`;
     else if (pk === null) parkHtml = `<p class="hk-note">Not in a park on the map: no pass needed that we know of. Watch for private land and posted signs.</p>`;
     // This hike's own trail listed as closed (Alberta Parks' report names it) leads the card (alex 2026-11-30).
     const own = Array.isArray(i.warn) ? i.warn.filter((w) => w.own && w.bad) : [];
-    const season = operatorFacts(h).map((e) => seasonClosed(e)).find(Boolean) || null;
+    // A closed season counts as this hike's own only when the entry names the hike itself. A hike that only shares ways
+    // with a listed trail names that trail in the lead and keeps Start hike (code review 2026-12-01).
+    const season = operatorFacts(h).map((e) => { const s = seasonClosed(e); if (!s || e.n.some((n) => fold(n) === fold(h.name))) return s;
+      return { ...s, what: e.n[0], part: true }; }).find(Boolean) || null;
     const seasonHtml = season ? `<div class="hk-warn bad" role="note"><b>${esc(season.by)} lists ${esc(season.what)} as closed ${esc(season.say)}</b><small>A yearly closure, in the source's words. Dates can change: check its page for today's status.${season.src && season.src.url ? ` <a href="${esc(season.src.url)}" target="_blank" rel="noopener">${esc(season.src.name)}</a>` : ""}</small></div>` : "";
     const leadHtml = seasonHtml + own.map((w) => `<div class="hk-warn bad" role="note"><b>${esc(w.text)}</b><small>${[w.sub, w.src].filter(Boolean).map(esc).join(" · ")}${w.url ? ` · <a href="${esc(w.url)}" target="_blank" rel="noopener">More</a>` : ""}</small></div>`).join("");
     let warnHtml = "";
@@ -1267,14 +1301,14 @@ out center tags qt;`;
     const along = alongHike(h);
     const web = first("website");
     el.innerHTML = `<header>${svg(IC.boot)}<h3>${esc(h.name)}</h3><button type="button" class="hk-x" data-save="${esc(h.id)}" aria-label="${isSaved ? "Remove from Saved" : "Save this hike"}" title="${isSaved ? "Saved: tap to remove" : "Save this hike"}" style="${isSaved ? `color:#f59f00` : ""}">${svg(IC.star, 16)}</button>${closeX("hkHike")}</header>
-      <div class="hk-row"><span class="hk-badge" style="--c:${g.c}">${esc(gLabel(g))}</span><span class="hk-fact">${fmtKm(h.km)}</span><span class="hk-fact">${esc(shapeWord)}</span>${h.shared ? `<span class="hk-fact">Shared with bikes</span>` : ""}</div>${leadHtml}
-      <p class="hk-note">${esc(g.sub)}${h.gFrom ? ` · <span>Grade for the whole hike from</span> ${h.gFrom.url ? `<a href="${esc(h.gFrom.url)}" target="_blank" rel="noopener">${esc(h.gFrom.by)}</a>` : esc(h.gFrom.by)}` : h.g ? " (the hardest part)" : ""}${surf ? ` · ${esc(surf)}` : ""}${tags.some((t) => /^(bad|horrible|no)$/.test(t.trail_visibility || "")) ? " · path hard to see in places" : ""}</p>
+      <div class="hk-row"><span class="hk-badge" style="--c:${g.c}">${esc(gLabel(g))}</span><span class="hk-fact">${fmtKm(h.km)}</span><span class="hk-fact">${esc(shapeWord)}</span>${ht && ht.up != null ? `<span class="hk-fact">up ${fmtM(ht.up)}</span>` : ""}${h.shared ? `<span class="hk-fact">Shared with bikes</span>` : ""}</div>${leadHtml}
+      <p class="hk-note">${h.gFrom && h.gFrom.own ? `<span>Grade from the trail's manager:</span> "${esc(h.gFrom.word)}" · ${h.gFrom.url ? `<a href="${esc(h.gFrom.url)}" target="_blank" rel="noopener">${esc(h.gFrom.by)}</a>` : esc(h.gFrom.by)}` : esc(g.sub)}${h.gFrom && h.gFrom.own ? "" : h.gFrom ? ` · <span>Grade for the whole hike from</span> ${h.gFrom.url ? `<a href="${esc(h.gFrom.url)}" target="_blank" rel="noopener">${esc(h.gFrom.by)}</a>` : esc(h.gFrom.by)}` : h.g ? " (the hardest part)" : ""}${surf ? ` · ${esc(surf)}` : ""}${tags.some((t) => /^(bad|horrible|no)$/.test(t.trail_visibility || "")) ? " · path hard to see in places" : ""}</p>
       ${Array.isArray(h.photos) ? hikePhHtml(h.photos) : ""}
       ${first("description") ? `<p>${esc(String(first("description")).slice(0, 300))}</p>` : ""}
       ${operatorFacts(h).slice(0, 1).map((e) => `<div class="hk-warn">${svg(IC.boot, 14)} <b>${esc([e.level, e.km && `${e.km} km`].filter(Boolean).join(" · ") || "About this trail")}</b><small>${esc(e.text)} <a href="${esc(e.src.url)}" target="_blank" rel="noopener">${esc(e.src.name)}</a></small></div>`).join("")}
-      ${heightHtml}${topHtml}
+      ${heightHtml}${topHtml}${avyHtml}
       ${st ? `<p>${svg(IC.pin, 14)} Start at <b>${esc(st.n || PLACES[st.k].label)}</b>${st.n ? ` <span class="hk-note">(${esc(PLACES[st.k].label.toLowerCase())})</span>` : ""}</p>` : ""}
-      ${along.length ? `<h4>Along the way</h4><ul class="hk-along">${along.map((p) => `<li><span class="hk-dot" style="--c:${PLACES[p.k].c}"></span><span><b>${esc(p.n || (p.count > 1 ? `${p.count} ${MANY[p.k] || PLACES[p.k].label}` : PLACES[p.k].label))}</b> <small>${esc([p.n && !SAYS[p.k].test(p.n) ? PLACES[p.k].label : "", p.x && p.x.ele ? fmtM(+p.x.ele) : ""].filter(Boolean).join(" · "))}</small></span></li>`).join("")}</ul>` : ""}
+      ${along.length ? `<h4>Along the way</h4><ul class="hk-along">${along.map((p) => `<li><span class="hk-dot" style="--c:${PLACES[p.k].c}"></span><span><b>${esc(p.n || (p.count > 1 ? `${p.count} ${MANY[p.k] || PLACES[p.k].label}` : PLACES[p.k].label))}</b> <small>${esc([p.n && !SAYS[p.k].test(p.n) ? PLACES[p.k].label : "", p.x && p.x.ele && !(p.count > 1) ? fmtM(+p.x.ele) : ""].filter(Boolean).join(" · "))}</small></span></li>`).join("")}</ul>` : ""}
       <h4>Park and pass</h4>${parkHtml}
       <h4>Closures and warnings</h4>${warnHtml}
       <div class="hk-row">
@@ -1309,6 +1343,34 @@ out center tags qt;`;
     }
     return best;
   }
+  // Avalanche Canada on a snowy hike (alex 2026-12-01, call C of the Hiking review: in winter mountain hike cards said
+  // "About 89 cm of snow at the top" and never named avalanches). Only when there is snow at the top (or coming) and
+  // the top is inside one of their forecast areas: today's rating for each elevation band, exactly as they give it
+  // (winter.js tfSki.avyToday, the same read Skiing and Today use), with a link to the full forecast. No slope colours,
+  // no advice. Which band the top is in is our estimate of where treeline is there (ski-terrain.js), and says so.
+  function avyFor(h) {
+    const t = h.info && h.info.top, ht = h.info && h.info.ht;
+    if (!t || !(t.snow >= 0.01 || t.fall >= 1) || !ht || !ht.hiAt || !(window.tfSki && window.tfSki.avyToday)) return;
+    h.info.avy = "loading";
+    window.tfSki.avyToday(ht.hiAt[0], ht.hiAt[1]).catch(() => ({ none: "load" })).then((a) => { h.info.avy = a; if (cur && cur.id === h.id) renderHike(h); });
+  }
+  const AVY_NONE = {
+    forecast: "Avalanche Canada has no rating for today here, so none is shown.",
+    old: "The last avalanche forecast here has run out, so no rating is shown.",
+    early: "Avalanche Canada's early season bulletin here gives no danger rating.",
+    load: "The avalanche forecast didn't load, so no rating is shown.",
+  };
+  function avyLineOf(a, ht) {
+    if (!a || a === "loading" || (a.none && !AVY_NONE[a.none])) return "";   // outside their areas (or the example forecast on): nothing
+    const link = `<a href="${esc((a && a.url) || "https://avalanche.ca/map")}" target="_blank" rel="noopener">${a.none ? "avalanche.ca" : "Full forecast"}</a>`;
+    if (a.none) return `<div class="hk-warn">${svg(IC.snow, 14)} <b>Avalanche forecast</b><small>${esc(AVY_NONE[a.none])} ${link}</small></div>`;
+    const TT = window.tfTerrain, bb = TT && TT.bandsFor ? TT.bandsFor(a.area) : null, top = ht && ht.hi;
+    const at = bb && top != null ? (top >= bb.hi ? "alp" : top >= bb.lo ? "tln" : "btl") : "";
+    const bands = a.bands.map((b) => `<span class="hk-avb"><i style="background:${b.color}"></i><span>${esc(b.name)}:</span> <b>${esc(b.label)}</b></span>`).join("");
+    const where = at ? `<span>The top (${fmtM(top)}) is likely ${at === "btl" ? "below treeline" : at === "tln" ? "at treeline" : "in the alpine"}: an estimate of where treeline is here.</span> ` : "";
+    return `<div class="hk-warn">${svg(IC.snow, 14)} <b>Avalanche danger today (Avalanche Canada)</b><div class="hk-avy">${bands}</div>`
+      + `<small>${where}<span>${esc(a.owner)}</span>, <span>${esc(a.area)}</span>. ${link}${a.stale ? " · Saved copy: a newer forecast may be out." : ""}</small></div>`;
+  }
   // A name that already says what the place is ("Piccolo Summit", "Barrier Viewpoint") isn't followed by the word again.
   const SAYS = { hut: /\b(hut|cabin|shelter|refuge)\b/i, camp: /\b(camp\w*)\b/i, peak: /\b(summit|peak|mount|mountain|mt\.?|mont)\b/i, view: /\b(view\w*|lookout|belv[ée]d[èe]re)\b/i, fall: /\b(falls?|waterfall|chutes?)\b/i, water: /\bwater\b/i };
   const MANY = { hut: "huts or shelters", camp: "campsites", peak: "summits", view: "viewpoints", fall: "waterfalls", water: "drinking water points" };
@@ -1332,9 +1394,10 @@ out center tags qt;`;
   $("hkHike").addEventListener("click", (e) => {
     const s = e.target.closest("[data-save]");
     if (s) { toggleSave(cur); renderHike(); renderList(); return; }
-    const b = e.target.closest("[data-hk]"); if (!b || !cur) return;
-    if (b.dataset.hk === "passes") { renderPasses(); showCard($("hkPasses")); }
-    else if (b.dataset.hk === "zoom") map.fitBounds(L.latLngBounds([cur.bb[0], cur.bb[1]], [cur.bb[2], cur.bb[3]]), { padding: [30, 30], maxZoom: 15 });
+    const b = e.target.closest("[data-hk]"); if (!b) return;
+    if (b.dataset.hk === "passes") { renderPasses(); showCard($("hkPasses")); return; }
+    if (!cur) return;
+    if (b.dataset.hk === "zoom") map.fitBounds(L.latLngBounds([cur.bb[0], cur.bb[1]], [cur.bb[2], cur.bb[3]]), { padding: [30, 30], maxZoom: 15 });
     else if (b.dataset.hk === "start" && window.tfRide) { if (window.tfRide.follow) window.tfRide.follow(cur.ways.map((w) => w.g), cur.name); else window.tfRide.start(); }
   });
 
@@ -1441,7 +1504,7 @@ out center tags qt;`;
     const day = (s, i) => (i === 0 ? "Today" : new Date(s + "T12:00:00").toLocaleDateString(undefined, { weekday: "short" }));
     el.innerHTML = `<header>${svg(IC.snow)}<h3>Snow line, next 3 days</h3>${closeX("hkSnow")}</header>
       <div class="hk-days">${wx.days.map((d, i) => `<div><b>${esc(day(d.d, i))}</b><span>${d.line == null ? "–" : d.line < 200 ? "Valley" : `${d.line.toLocaleString()} m`}</span><small>${Math.round(d.min)} to ${Math.round(d.max)}°C</small><small>${d.snow >= 0.5 ? `${Math.round(d.snow)} cm snow` : d.pop != null ? `rain ${d.pop}%` : ""}</small></div>`).join("")}</div>
-      <p class="hk-note">Around the middle of the map (the valley here is about ${fmtM(wx.elev || 0)}). The snow line is a model estimate: above it, snow on the trail is likely and microspikes may help. Snow already on the ground can stay well below it into early summer: tap a hike for the snow at its top. Weather: Open-Meteo.</p>${window.tfWx ? window.tfWx.noteHtml(wx, { cls: "hk-note" }) : ""}`;
+      <p class="hk-note">Around the middle of the map (the valley here is about ${fmtM(wx.elev || 0)}). The snow line is a model estimate: above it, snow on the trail is likely. Snow already on the ground can stay well below it into early summer: tap a hike for the snow at its top. Weather: Open-Meteo.</p>${window.tfWx ? window.tfWx.noteHtml(wx, { cls: "hk-note" }) : ""}`;
   }
 
   // ---------- plan a hike ----------
@@ -1888,7 +1951,7 @@ out center tags qt;`;
       if (phone() && t && t.getAttribute("aria-current") !== "true") t.click();
       if (what === "log") openLog(); else if (what === "saved") renderSaved(); else if (what === "today") openToday(); else if (what === "plan") setPlanning(true);
     },
-    todayPicks, trailCond, climbOf, seasonClosed,
+    todayPicks, trailCond, climbOf, seasonClosed, levelOf, avyLineOf,
     // The Today card (today.js): a saved hike on the map with its card open (or just the map there, if its trails aren't loaded).
     openSaved: (id, c) => { toPanel(); if (!hikes.has(id)) { map.setView(c, 14); return; } openHike(id, true); },
   };

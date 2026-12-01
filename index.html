@@ -8049,6 +8049,7 @@ out body;`;
   const countSoon = () => { clearTimeout(countQ); countQ = setTimeout(countLayers, 150); };
   new MutationObserver(countSoon).observe(layersMenu, { subtree: true, childList: true, attributes: true, attributeFilter: ["aria-pressed", "hidden", "class"] });
   new MutationObserver(countSoon).observe(document.body, { attributes: true, attributeFilter: ["class"] });   // ski mode hides some layers
+  layersMenu.addEventListener("change", countSoon);   // a switch ticked changes .checked only, which no observer sees (code review 2026-12-01)
   countSoon();
 
   // ---------- Quick looks (alex, from onX's map modes): one tap turns on the layers for riding, planning or safety ----------
