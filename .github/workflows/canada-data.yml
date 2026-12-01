@@ -68,10 +68,10 @@ jobs:
               nwr/shop=motorcycle,motorcycle_repair,tyres nwr/waterway=waterfall nwr/man_made=lighthouse
             osmium export --overwrite -a type,id -f geojsonseq -o /tmp/osm/m.geojsonseq /tmp/osm/m.pbf
             node scripts/build-moto.mjs ingest "$p" /tmp/osm/m.geojsonseq || echo "::warning::Moto points failed for $p"
-            # Hiking places: trailheads, parking, huts, campsites, viewpoints, peaks, waterfalls, water, toilets (scripts/build-canada-hike.mjs).
+            # Hiking places: trailheads, parking, huts, campsites, viewpoints, peaks, waterfalls, water, toilets, climbing crags (scripts/build-canada-hike.mjs).
             osmium tags-filter --overwrite -o /tmp/osm/hp.pbf /tmp/osm/p.pbf \
               nwr/highway=trailhead nwr/tourism=alpine_hut,wilderness_hut,viewpoint,camp_site nwr/amenity=shelter,parking,drinking_water,toilets \
-              n/natural=peak,volcano n/waterway=waterfall
+              n/natural=peak,volcano n/waterway=waterfall nwr/sport=climbing nwr/climbing=crag,area,boulder,sector
             osmium export --overwrite -a type,id -f geojsonseq -o /tmp/osm/hp.geojsonseq /tmp/osm/hp.pbf
             rm /tmp/osm/p.pbf
             osmium export --overwrite -c /tmp/export.json -n --geometry-types=linestring -f geojsonseq -o /tmp/osm/s.geojsonseq /tmp/osm/s.pbf

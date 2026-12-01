@@ -12,7 +12,7 @@
 //  - r: the hiking routes, with their trail ids (m).
 //  And data/hike-places-<zone>.json: { v: 1, builtAt, p: [[id, kind, lat, lon, name, extra]] }, the places a hiker
 //  looks for: trailheads, parking, huts and shelters, campsites, viewpoints, peaks, waterfalls, drinking water and
-//  toilets (Hiking's own layers, alex 2026-11-02: "i want hiking to be as good as all the other sports"). Parking,
+//  toilets, and climbing crags (Hiking's own layers, alex 2026-11-02: "i want hiking to be as good as all the other sports"). Parking,
 //  water, toilets and unnamed campsites only within 400 m of a hiking trail (not every lot in town); extra keeps a few
 //  tags (ele, fee, capacity, operator, website, shelter type...).
 // Zones refreshed in the last FRESH_HOURS are skipped; a zone that fails keeps its last good file.
@@ -117,6 +117,8 @@ function placeQuery([s, w, n, e]) {
   node["waterway"="waterfall"](${bb});
   nwr["amenity"="parking"]["access"!~"^(private|no|customers|permit|delivery)$"](${bb});
   node["amenity"~"^(drinking_water|toilets)$"](${bb});
+  nwr["sport"="climbing"]["climbing"!~"^route"](${bb});
+  nwr["climbing"~"^(crag|area|boulder|sector)$"](${bb});
 );
 out center tags qt;`;
 }
@@ -129,8 +131,13 @@ async function fetchPlaces(box, depth = 0) {
     return out;
   }
 }
-const PLACE_EXTRA = ["ele", "fee", "charge", "capacity", "operator", "website", "reservation", "shelter_type", "backcountry", "drinking_water", "opening_hours", "seasonal", "description", "height"];
+const PLACE_EXTRA = ["ele", "fee", "charge", "capacity", "operator", "website", "reservation", "shelter_type", "backcountry", "drinking_water", "opening_hours", "seasonal", "description", "height",
+  "climbing", "climbing:sport", "climbing:trad", "climbing:toprope", "climbing:boulder", "climbing:ice", "climbing:multipitch", "climbing:routes", "climbing:rock", "climbing:orientation"];
 // One place kind per element (the same as hike.js placeKind).
+// A crag or bouldering area outdoors (not a climbing gym, not a single route), as hike.js isClimb (alex 2026-12-01).
+const isClimb = (t) => (t.sport === "climbing" || /^(crag|area|boulder|sector)$/.test(t.climbing || ""))
+  && !/^(route|route_bottom|route_top)$/.test(t.climbing || "") && t.indoor !== "yes" && !t.building && !t.shop && !t.club && !t.office && !t.amenity
+  && !/^(sports_centre|fitness_centre|sports_hall|pitch)$/.test(t.leisure || "");
 function placeKind(t) {
   if (t.highway === "trailhead") return "th";
   if (t.amenity === "parking") return "park";
@@ -139,6 +146,7 @@ function placeKind(t) {
   if (t.tourism === "viewpoint") return "view";
   if (/^(peak|volcano)$/.test(t.natural)) return "peak";
   if (t.waterway === "waterfall") return "fall";
+  if (isClimb(t)) return "climb";
   if (t.amenity === "drinking_water") return "water";
   if (t.amenity === "toilets") return "wc";
   return null;

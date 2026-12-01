@@ -56,6 +56,10 @@ const wanted = (t, inRel) => inRel
   || (/^(path|footway|bridleway)$/.test(t.highway || "") && t.name)
   || (/^(path|footway|bridleway|track)$/.test(t.highway || "") && t.sac_scale)
   || (t.highway === "track" && t.name && TRAIL_TRACK.test(t.name));
+// A crag or bouldering area outdoors (not a climbing gym, not a single route), as hike.js isClimb (alex 2026-12-01).
+const isClimb = (t) => (t.sport === "climbing" || /^(crag|area|boulder|sector)$/.test(t.climbing || ""))
+  && !/^(route|route_bottom|route_top)$/.test(t.climbing || "") && t.indoor !== "yes" && !t.building && !t.shop && !t.club && !t.office && !t.amenity
+  && !/^(sports_centre|fitness_centre|sports_hall|pitch)$/.test(t.leisure || "");
 function placeKind(t) {
   if (t.highway === "trailhead") return "th";
   if (t.amenity === "parking") return /^(private|no|customers|permit|delivery)$/.test(t.access || "") ? null : "park";
@@ -65,11 +69,13 @@ function placeKind(t) {
   if (t.tourism === "viewpoint") return "view";
   if (/^(peak|volcano)$/.test(t.natural)) return t.name ? "peak" : null;
   if (t.waterway === "waterfall") return "fall";
+  if (isClimb(t)) return "climb";
   if (t.amenity === "drinking_water") return "water";
   if (t.amenity === "toilets") return "wc";
   return null;
 }
-const PLACE_EXTRA = ["ele", "fee", "charge", "capacity", "operator", "website", "reservation", "shelter_type", "backcountry", "drinking_water", "opening_hours", "seasonal", "description", "height"];
+const PLACE_EXTRA = ["ele", "fee", "charge", "capacity", "operator", "website", "reservation", "shelter_type", "backcountry", "drinking_water", "opening_hours", "seasonal", "description", "height",
+  "climbing", "climbing:sport", "climbing:trad", "climbing:toprope", "climbing:boulder", "climbing:ice", "climbing:multipitch", "climbing:routes", "climbing:rock", "climbing:orientation"];
 const NEAR_TRAIL = new Set(["park", "water", "wc"]);
 const REL_TAGS = ["network", "operator", "website", "description", "distance", "roundtrip", "wikimedia_commons", "image", "wikidata"];
 

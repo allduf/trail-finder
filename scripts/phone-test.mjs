@@ -268,6 +268,27 @@ async function sportRun(sport, dev) {
       if (Math.abs(r.ramp.up - 396) > 12 || r.ramp.down > 1) throw new Error(`a steady 396 m climb comes out as up ${Math.round(r.ramp.up)} m, down ${Math.round(r.ramp.down)} m`);
       if (r.flat.up || r.flat.down) throw new Error("a level trail has a climb");
     }, 200);
+    // Climbing crags in Hiking (alex 2026-12-01, "start adding it"): an outdoor crag or bouldering area is a crag, a
+    // climbing gym or a single route is not, and the card's facts are the mapped ones, in words.
+    await step(p, sport, "Hike climbing crags: crags only, facts in words", async () => {
+      const r = await page.evaluate(() => {
+        const H = window.tfHike;
+        if (!H || !H.placeKind || !H.climbFacts) return null;
+        return {
+          crag: H.placeKind({ sport: "climbing", natural: "cliff", name: "Smoke Bluffs" }), boulder: H.placeKind({ climbing: "boulder" }),
+          gym: H.placeKind({ sport: "climbing", leisure: "sports_centre", name: "Gym" }), indoor: H.placeKind({ sport: "climbing", indoor: "yes" }),
+          route: H.placeKind({ climbing: "route_bottom", sport: "climbing" }),
+          facts: H.climbFacts({ "climbing:sport": "yes", "climbing:trad": "yes", "climbing:routes": "24", "climbing:rock": "granite", "climbing:orientation": "SW" }),
+          none: H.climbFacts({ "climbing:routes": "lots", "climbing:orientation": "up" }),
+        };
+      });
+      if (!r) throw new Error("tfHike.placeKind or climbFacts is missing");
+      if (r.crag !== "climb" || r.boulder !== "climb") throw new Error(`a crag or boulder isn't a climbing area (${r.crag}, ${r.boulder})`);
+      if (r.gym || r.indoor || r.route) throw new Error(`a climbing gym or a single route shows as a crag (${r.gym}, ${r.indoor}, ${r.route})`);
+      const want = "Sport climbing|Trad climbing|24 climbing routes|Rock: granite|Wall faces south-west";
+      if (r.facts.join("|") !== want) throw new Error(`a crag's facts read "${r.facts.join(" · ")}"`);
+      if (r.none.length) throw new Error(`unreadable tags became facts: ${r.none.join(", ")}`);
+    }, 200);
     // alex's calls of 2026-12-01 (Hiking review): A, the park's or resort's own grade wins over the map's (Garibaldi Lake
     // Trail showed "Easy" while BC Parks calls it strenuous); C, a snowy hike card shows Avalanche Canada's ratings exactly
     // as given (never raised or lowered), and nothing outside their forecast areas.
