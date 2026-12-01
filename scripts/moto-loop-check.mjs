@@ -80,9 +80,12 @@ for (const town of PLACES) for (const h of HOURS) {
   if (!have.gas) { results.push({ what, ok: false, note: "no gas stations loaded (ca/moto/fuel.json)" }); await page.close(); continue; }
   const down0 = routerDown, t0 = Date.now();
   const ask = page.evaluate(([n, a, o, h]) => window.tfMoto.trip.planAsk({ pts: [{ ll: [a, o], name: n }], loop: true, h, style: "mix" }).then(() => true), [town, lat, lon, h]);
-  // The route note (risk.js) asks once before the first route: agreed to like a rider would.
-  page.locator("#tfRisk [data-rk=ok]").click({ timeout: 5000 }).catch(() => {});
+  // The route note (risk.js) asks once before the first route, after the loop's points are picked: agreed to like a
+  // rider would, whenever it shows while the ask runs.
+  let asking = true;
+  (async () => { while (asking) { await page.locator("#tfRisk [data-rk=ok]").click({ timeout: 1000 }).catch(() => {}); await wait(500); } })();
   const done = await Promise.race([ask.catch((e) => String(e.message || e).slice(0, 120)), wait(ASK_S * 1000).then(() => "timeout")]);
+  asking = false;
   const s = Math.round((Date.now() - t0) / 1000);
   const r = await page.evaluate(() => window.tfMoto.trip.routeItem()).catch(() => null);
   const said = await page.evaluate(() => ((document.querySelector("#mtRoute .mt-asked") || document.querySelector("#mtRoute .mt-warn") || {}).textContent || "").replace(/\s+/g, " ").trim().slice(0, 160)).catch(() => "");
