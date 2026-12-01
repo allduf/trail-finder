@@ -587,7 +587,7 @@ out center tags qt;`;
   // (sac_scale) "are not hiking trail", so that grade no longer keeps a bike trail.
   const bikeTag = (t) => +t["mtb:scale"] >= 2 || +t["mtb:scale:imba"] >= 2 || t["mtb:type"] != null || /mountain bik|\bbike\b|\bmtb\b/i.test(`${t.name || ""} ${t.description || ""}`);   // wording-ok
   function bikeOf(h) {
-    h.bike = !h.rel && !(h.gFrom && h.gFrom.own) && !h.ways.some((w) => w.t.foot === "designated") && h.ways.every((w) => w.bk || bikeTag(w.t));
+    h.bike = !h.rel && !(h.gFrom && h.gFrom.own) && !h.ways.some((w) => w.t.foot === "designated") && h.ways.length > 0 && h.ways.every((w) => w.bk || bikeTag(w.t));
   }
   const hid = (h) => h.bike && !shown.has("bikes");
   function officialAll() {
@@ -879,7 +879,7 @@ out center tags qt;`;
     const k = e.target.dataset.layer; if (!k) return;
     if (e.target.checked) shown.add(k); else shown.delete(k);
     store.set("hikeLayers", [...shown]);
-    if (k === "bikes") { draw(); renderList(); }
+    if (k === "bikes") { if (cur && hid(cur)) { $("hkHike").hidden = true; select(null); } draw(); renderList(); }
     applyLayers();
   });
   let groundOn = false;
