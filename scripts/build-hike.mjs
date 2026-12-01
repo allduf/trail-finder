@@ -10,6 +10,7 @@
 //    paths of hiking routes (route=hiking or foot). Paved, lit and sidewalk paths, foot=no and bike-park lines are left
 //    out here already (the same rules as hike.js keepWay), t keeps a few tags, g the shape ([lat, lon], 5 decimals).
 //  - r: the hiking routes, with their trail ids (m).
+//  - bk: 1 on a trail the MTB map's data for the zone has as a bike trail (Call B, see markBikes below).
 //  And data/hike-places-<zone>.json: { v: 1, builtAt, p: [[id, kind, lat, lon, name, extra]] }, the places a hiker
 //  looks for: trailheads, parking, huts and shelters, campsites, viewpoints, peaks, waterfalls, drinking water and
 //  toilets, and climbing crags (Hiking's own layers, alex 2026-11-02: "i want hiking to be as good as all the other sports"). Parking,
@@ -42,7 +43,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const log = (...a) => console.log(...a);
 const readJson = (name) => { try { return JSON.parse(readFileSync(new URL(name, DATA), "utf8")); } catch { return null; } };
 
-const RULES = 4;   // files built with older rules are rebuilt, however fresh (3: named tracks called a trail, as Quebec maps many hiking trails; 4: parks)
+const RULES = 5;   // files built with older rules are rebuilt, however fresh (3: named tracks called a trail, as Quebec maps many hiking trails; 4: parks; 5: bike trails)
 const KEEP = ["name", "highway", "sac_scale", "surface", "trail_visibility", "foot", "access", "bicycle", "mtb:scale", "mtb:scale:imba", "mtb:type", "footway", "lit", "operator", "website", "description", "incline", "ref", "seasonal", "informal", "wikimedia_commons", "image", "wikidata"];
 const FOOT_OK = /^(yes|designated|permissive)$/;
 // The same as keepWay in hike.js: what isn't a hike.
@@ -107,6 +108,26 @@ async function fetchBox(box, depth = 0) {
     for (const q of quarters(box)) out.push(...(await fetchBox(q, depth + 1)));
     return out;
   }
+}
+
+// ---------- bike trails ----------
+// Call B of the Hiking review (alex 2026-12-01): trails built mainly for bikes stay off the hiking map (hike.js bikeOf).
+// The MTB map's own data for the zone (data/mtb-<zone>.json, built by the trail job) knows them: a trail in it is marked
+// bk when it belongs to a bike network or a lift-served bike park, has a bike difficulty or type, or isn't named like a
+// hiking trail. A trail in it with a hiking name ("... Trail", a lake, falls, a loop) and nothing bike-only stays a hike.
+const HIKE_NAME = /\b(trail|sentier|lake|lac|loop|boucle|falls|walk|riverside|pond|forest|lookout|viewpoint|meadows?|cedars)\b/i;
+const bikeTags = (t) => +t["mtb:scale"] >= 2 || +t["mtb:scale:imba"] >= 2 || t["mtb:type"] != null || /mountain bik|\bbike\b|\bmtb\b/i.test(`${t.name || ""} ${t.description || ""}`);   // wording-ok
+function markBikes(f, zoneId) {
+  const mtb = readJson(`mtb-${zoneId}.json`), ways = mtb && mtb.ways;
+  if (!ways) { log("  bike trails: no MTB data for this zone"); return; }
+  let n = 0;
+  for (const w of f.w) {
+    const m = ways[w.id];
+    if (!m) continue;
+    const t = m.tags || {};
+    if (t["tf:lift"] != null || t["tf:net"] != null || bikeTags(t) || !HIKE_NAME.test(w.t.name || "")) { w.bk = 1; n++; }
+  }
+  log(`  bike trails: ${n} of ${f.w.length} trails`);
 }
 
 // ---------- parks ----------
@@ -277,6 +298,7 @@ for (const { z, old, oldP } of todo) {
     if (stale(old) || old.rules !== RULES) {
       const f = build(await fetchBox(z.box), z.box);
       if (!f.w.length) throw new Error("no trails at all (OpenStreetMap answered empty)");
+      markBikes(f, z.id);
       await addParks(f, z.box);
       writeFileSync(new URL(`hike-${z.id}.json`, DATA), JSON.stringify(f));
       log(`  ${f.w.length} trails, ${f.r.length} hiking routes, ${Math.round(JSON.stringify(f).length / 1024)} KB`);
