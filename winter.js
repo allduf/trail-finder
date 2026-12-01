@@ -2271,9 +2271,16 @@ body:not(.sport-ski) details.legend.sk-key { display: none !important; }
     "Pédestre sur neige": "winter walking", VPS: "fat biking", "Ski classique": "classic skiing", "Pas de patin": "skate skiing", "Ski Hok": "Hok skis" };
   const linksHtml = (r) => (r.links || []).map((l) => `<a href="${esc(l.u)}" target="_blank" rel="noopener">${esc(l.t)}</a>`).join(", ");
   const val2 = (v) => (/^https?:\/\//.test(v) ? `<a href="${esc(v)}" target="_blank" rel="noopener">${esc(v.replace(/^https?:\/\/(www\.)?/, "").replace(/\/$/, ""))}</a>` : esc(v));
+  // A closure mapped on the route itself leads its card (alex 2026-11-30: "check for all zone and restriction").
+  function closeLead(r) {
+    const g = r.tags || {}, c = g["winter:closure"], no = (g.ski || g.access) === "no";
+    if (!c && !no) return "";
+    return `<p class="sk-wbst closed" role="note"><span>${c ? "Closure on the map" : "Mapped as closed to skiing"}</span>${c ? ` <b>${esc(c)}</b>` : ""}<small class="sk-note"> <span>Source: OpenStreetMap.</span> <span>Check posted signs.</span>${/^https?:\/\//.test(g["winter:closure:website"] || "") ? ` <a href="${esc(g["winter:closure:website"])}" target="_blank" rel="noopener">Closure notices</a>` : ""}</small></p>`;
+  }
   function tagsHtml(r) {
     const plain = [];
     for (const [k, v] of Object.entries(r.tags || {})) {
+      if (/^winter:closure/.test(k) && r.lat == null && !r.area) continue;   // a route's card shows it at the top (closeLead)
       const f = PLAIN[k];
       if (f === null) continue;
       const out = f ? f(v, r.tags) : r.src === "c2c" ? [k[0].toUpperCase() + k.slice(1), v] : null;
@@ -2789,6 +2796,7 @@ body:not(.sport-ski) details.legend.sk-key { display: none !important; }
         <div><button type="button" class="sk-x" data-back-close aria-label="Close">✕</button><h3>${esc(title)}</h3></div>
         <div class="sk-rc-tag" id="skRcTag">${[esc(kindLabel(r, t)), diffPill(r.diff)].filter(Boolean).join(" · ")}</div>
         ${r.wb ? `<p class="sk-wbst" id="skWbSt"><span>Whistler Blackcomb's status today</span> <b>…</b></p>` : ""}
+        ${closeLead(r)}
         ${isUphill(r) ? `<p class="sk-hint sk-up">⬆ ${esc(UP_ABOUT)}</p>` : r.walk ? `<p class="sk-hint">${esc(WALK_ABOUT)}</p>` : ""}
         <div class="sk-rc-elev" id="skRcStats"${isRun(r) ? " data-run" : ""}>${rcGrid(isRun(r) ? [[len.toFixed(1) + " km", "Length"], ["…", "Descent"], ["…", "Steepest"], ["…", "Average slope"], ["…", "Top"], ["…", "Bottom"]] : [[len.toFixed(1) + " km", "Length"], ["…", "Climb"], ["…", "Descent"], ["…", "Est. time"], ["…", "Top"], ["…", "Bottom"]])}<p class="sk-note">Loading heights…</p></div>
         <div class="sk-cond" id="skCond">${condHtml()}</div>
