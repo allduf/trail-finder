@@ -1,0 +1,1 @@
+Adventure moto: the ADV map keeps its day colours at all hours, no longer turning dark after sunset. ||| Moto d'aventure : la carte ADV garde ses couleurs de jour à toute heure et ne s'assombrit plus après le coucher du soleil.
