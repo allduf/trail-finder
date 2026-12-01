@@ -356,12 +356,14 @@ dialog.notify .nt-row { position: sticky; bottom: -18px; z-index: 1; margin: 10p
         // A band of the tour with no rating that day (Early season, No rating) can't lower its light, so the rated bands'
         // light still rings (alex 2026-11-27). The tour's card shows no light then: the alert shows the rating instead,
         // and names the band with none.
-        for (const x of soon(f)) { const dg0 = TT.dangerIn(x, TT.bandsFor(a.name), t.lo, t.hi), dg = TT.chartDanger ? TT.chartDanger(dg0, t.cls) : dg0, l = TT.light(dg.r, t.cls); if (l >= 0 && (!best || l > best.l)) best = { l, x, dg }; }
+        for (const x of soon(f)) { const dg0 = TT.dangerIn(x, TT.bandsFor(a.name), t.lo, t.hi), dg = TT.chartDanger ? TT.chartDanger(dg0, t.cls) : dg0, l = TT.light(dg.r, t.cls); if (l >= 0 && (!best || l > best.l)) best = { l, x, dg, dg0 }; }
         if (!best || best.l < 1) { if (avyState[key]) { avyState[key] = { lv: best ? best.l : 0, r: 1 }; seen.add(key); } continue; }
         mark(key, best.l);
         const L = TT.LIGHTS[best.l], dg = best.dg, gaps = dg.gaps || [];
         const none = gaps.map((b) => `${bandN(b)}: ${TT.noWord ? TT.noWord(best.x, b) : "No rating"}`).join(", ").replace(/^./, (c) => c.toUpperCase());
-        now.push(gaps.length ? { key, name: t.n, k: t.k, lv: best.l, color: DANGER_C[dg.r], label: `${DANGER[dg.r]} ${inBand(dg.band)} ${dayWord(best.x)}`, why: `Tour you watch · ${none}`, c: t.c }
+        // With a band unrated, the tour's own rating (dg0), never another band's.
+        const own = best.dg0 || dg;
+        now.push(gaps.length ? { key, name: t.n, k: t.k, lv: best.l, color: DANGER_C[own.r], label: `${DANGER[own.r]} ${inBand(own.band)} ${dayWord(best.x)}`, why: `Tour you watch · ${none}`, c: t.c }
           : { key, name: t.n, k: t.k, lv: best.l, color: L.color, label: `${L.label} ${dayWord(best.x)}`, why: `Tour you watch · ${DANGER[dg.r]} ${inBand(dg.band)}`, c: t.c });
       }
       Object.keys(avyState).forEach((k) => { if (!seen.has(k)) delete avyState[k]; });
