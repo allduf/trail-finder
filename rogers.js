@@ -25,7 +25,7 @@
   let on = false;
   try { on = localStorage.getItem("tf:skiRogers") === "true"; } catch {}   // off until turned on (alex 2026-11-05: Skiing opens with a short set)
 
-  const C = { open: "#2f9e44", closed: "#e03131", wait: "#f08c00", U: "#1f5fe0", P: "#862e9c", cls: { 1: "#2f9e44", 2: "#1971c2", 3: "#1c1c1e" } };
+  const C = { open: "#2f9e44", closed: "#e03131", wait: "#f08c00", U: "#1f5fe0", P: "#862e9c", cls: { 1: "#868e96", 2: "#1971c2", 3: "#1c1c1e" } };
   const CLS = { 1: "Simple", 2: "Challenging", 3: "Complex" };
   const GROUP = {
     R: "Winter Restricted Area: opens or stays closed each day for artillery fire. Enter only when posted open, with a Winter Permit, photo ID and a park pass.",

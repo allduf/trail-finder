@@ -6,7 +6,9 @@
 //    SAFE.bottom points), with the page's safe area set as on alex's iPhone (see safeAreaCss below);
 //  - a button covered by a small bar, card or another button on top of it (a sheet or a full card over the map is not
 //    a problem: only something smaller than OVERLAY_MAX of the screen counts);
-//  - a button cut off by the side of the screen.
+//  - a button cut off by the side of the screen;
+//  - a search or text box whose grey hint doesn't fit in it (Plan a tour's "Or type your plan: start at…, ski…, fi",
+//    Skiing feature review 2026-12-01).
 // The map's own drawing (trail names, markers, popups on the map) is left out: the map moves under the bars on purpose.
 
 // alex's iPhone (15/16 Pro Max, 430 x 932 points): the status bar with the Dynamic Island is 59 points, the home bar 34.
@@ -59,7 +61,8 @@ export function layoutProblems({ top, bottom, overlayMax }) {
     }
     return { x1, y1, x2, y2, full: r };
   };
-  const out = { top: [], home: [], covered: [], cut: [] };
+  const out = { top: [], home: [], covered: [], cut: [], hint: [] };
+  const ctx = document.createElement("canvas").getContext("2d");
   const els = [...document.body.querySelectorAll("*")].filter((el) => !el.closest(MAP) && !el.closest("[aria-hidden=true]"));
   for (const el of els) {
     const tap = el.matches(TAP);
@@ -74,6 +77,12 @@ export function layoutProblems({ top, bottom, overlayMax }) {
     // Under the status bar: more than 4 points of it in the top band.
     if (v.y1 < top - 4 && v.y2 > 4) out.top.push(`${tap ? "button" : "text"} ${label(el)} at ${Math.round(v.y1)} pt from the top`);
     if (!tap) continue;
+    // A grey hint cut off: the empty box's placeholder wider than the room inside it.
+    if (el.matches("input[placeholder]") && !el.value && el.placeholder) {
+      const s = getComputedStyle(el), room = el.clientWidth - parseFloat(s.paddingLeft) - parseFloat(s.paddingRight) - (el.type === "search" ? 4 : 0);
+      ctx.font = `${s.fontStyle} ${s.fontWeight} ${s.fontSize} ${s.fontFamily}`;
+      if (room > 20 && ctx.measureText(el.placeholder).width > room + 2) out.hint.push(`the hint "${el.placeholder.slice(0, 40)}" doesn't fit in its box`);
+    }
     if (v.y2 > vh - bottom + 4 && v.y1 < vh - 4) out.home.push(`button ${label(el)} on the home bar (${Math.round(vh - v.y2)} pt from the bottom)`);
     // Cut off: past the side of the screen and not in a list that scrolls sideways (whose clipped part is on purpose).
     if ((v.full.left < -1 || v.full.right > vw + 1) && v.x1 === v.full.left && v.x2 === v.full.right)
@@ -106,7 +115,7 @@ export function layoutProblems({ top, bottom, overlayMax }) {
   }
   const uniq = (a) => [...new Set(a)];
   const say = (a, max = 3) => { a = uniq(a); return a.length > max ? [...a.slice(0, max), `and ${a.length - max} more`] : a; };
-  return [...say(out.top), ...say(out.home), ...say(out.covered), ...say(out.cut)];
+  return [...say(out.top), ...say(out.home), ...say(out.covered), ...say(out.cut), ...say(out.hint)];
 }
 
 export const LAYOUT_ARGS = { top: SAFE.top, bottom: SAFE.bottom, overlayMax: OVERLAY_MAX };

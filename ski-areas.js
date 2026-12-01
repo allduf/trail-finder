@@ -18,7 +18,7 @@
   let on = false;
   try { on = localStorage.getItem("tf:skiAreas") === "true"; } catch {}   // off until turned on (alex 2026-11-05: Skiing opens with a short set)
 
-  const ATES = { 1: { label: "Simple", color: "#2f9e44" }, 2: { label: "Challenging", color: "#1f5fe0" }, 3: { label: "Complex", color: "#1a1a1a" } };
+  const ATES = { 1: { label: "Simple", color: "#868e96" }, 2: { label: "Challenging", color: "#1f5fe0" }, 3: { label: "Complex", color: "#1a1a1a" } };
   const PROV = { BC: "British Columbia", AB: "Alberta", YT: "Yukon", QC: "Quebec", NL: "Newfoundland and Labrador", NB: "New Brunswick", NS: "Nova Scotia", NU: "Nunavut", JP: "Japan" };
   // Japan's areas are listed and searched only while the map is in Japan (alex 2026-10-30: Japan things only there).
   const inJapanNow = () => { const c = map.getCenter(); return c.lat > 24 && c.lat < 46.5 && c.lng > 122 && c.lng < 146.5; };
