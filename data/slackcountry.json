@@ -81,7 +81,7 @@
      "about": "The classic first slackcountry run from Whistler: over Flute and Oboe, then down Oboe's north side, open slopes then trees, to the Singing Pass trail in the Fitzsimmons valley.",
      "access": "Through the Flute gate, then east along the Musical Bumps ridge to Oboe Summit (1956 m), on skins or with a short bootpack.",
      "exit": "The Singing Pass trail, down the south side of Fitzsimmons Creek to Whistler Village (about 7 km). It can be icy and hard to follow when there's little snow.",
-     "hazards": ["Open avalanche slopes above the trees.", "Hard to find the way on the ridge in a whiteout."],
+     "hazards": ["Open avalanche terrain at the top of the line.", "Hard to find the way on the ridge in a whiteout."],
      "src": [
       {
        "t": "Whistler Blackcomb: backcountry access",
@@ -123,7 +123,7 @@
      "about": "Lots of tree lines on the east side of Oboe, the better side of the peak: gentle at first, then steeper and more continuous through the openings at treeline, down to the Singing Pass trail. So popular you often don't need to break trail.",
      "access": "Through the Flute gate and east along the Musical Bumps to Oboe Summit (1956 m).",
      "exit": "The Singing Pass trail, down the south side of Fitzsimmons Creek to Whistler Village.",
-     "hazards": ["Busy: other groups ski the same slopes.", "Avalanche paths cross the Singing Pass trail on the way out."],
+     "hazards": ["Busy: other groups ski the same slopes."],
      "src": [
       {
        "t": "Spearhead Backcountry: 8 popular Whistler backcountry zones",
@@ -235,7 +235,7 @@
       "why": ["1.5 km on slopes of 35° or more"]
      },
      "cls": 2,
-     "clsWhy": "Mostly a gentle ridge with ways around the steep slopes; the trail out does pass under avalanche paths."
+     "clsWhy": "Mostly a gentle ridge with ways around the steep slopes."
     },
     {
      "id": "cowboy",
@@ -333,7 +333,7 @@
      "about": "Off Whistler Peak, skier's left of Upper Peak to Creek: steep trees, gullies and cliffs off Khyber Ridge, down toward the Microwave Tower road. It has no gate and no control.",
      "access": "Peak Express, then Upper Peak to Creek past Bagel Bowl. Right after an S bend, the trees on skier's left run past the boundary (the tiny Stu Inn shelter sits there).",
      "exit": "The Microwave Tower Access Road back to Creekside: about 3 km past the microwave tower, keep right (north-north-east), or you end up at the bottom of Cheakamus Lake Road.",
-     "hazards": ["About 200 m skier's left (south) the slopes drop into the Cheakamus Lake drainage: very large avalanche paths, cliff bands and a long, bushy way out.", "Very easy to get lost: the terrain confuses even experienced navigators.", "Cliffs and creek gullies."],
+     "hazards": ["About 200 m skier's left (south) the slopes drop into the Cheakamus Lake drainage: cliff bands and a long, bushy way out.", "Very easy to get lost: the terrain confuses even experienced navigators.", "Cliffs and creek gullies."],
      "src": [
       {
        "t": "UBC VOC: Stu Inn and Khyber Ridge",
@@ -1041,7 +1041,7 @@
      "about": "Spaced trees below Montana Bowl, cut by an old cat skiing operation. Steady fall line down to about 1,750 m.",
      "access": "Through the gate below Sub Peak, east along the ridge skin track, then down into the top of the trees below Montana Bowl.",
      "exit": "Put skins on at the bottom and skin back up north-west (about 170 m up) to the resort side, near the bottom of Jalapeno.",
-     "hazards": ["Big avalanche paths cross the trees.", "You must skin out; the resort asks skiers to be back by 3:45 pm.", "Tree wells in deep snow."],
+     "hazards": ["You must skin out; the resort asks skiers to be back by 3:45 pm.", "Tree wells in deep snow."],
      "src": [
       {
        "t": "Revelstoke Mountain Resort: boundary and backcountry safety",
@@ -1183,7 +1183,7 @@
      "about": "One drainage east of the resort: from the ridge above Half Dome, north-west facing slopes and trees down into Five Mile Basin, then skin back out.",
      "access": "Through the Silver King gate, then the skin track east up the ridge toward Half Dome (about 300 m up).",
      "exit": "Skin back up the zig-zag track to the ridge and return west to the Silver King gate. Don't follow the creek down: it goes away from the resort.",
-     "hazards": ["Slopes up to about 35°, open at the top.", "You have to skin out.", "Avalanche paths on Half Dome and Ymir, on the far side."],
+     "hazards": ["Slopes up to about 35°, open at the top.", "You have to skin out."],
      "src": [
       {
        "t": "Whitewater: backcountry, waiver and check-in",
@@ -1847,7 +1847,7 @@
      "osm": ["w40172259", "w362010258"],
      "about": "The BC Parks up-track along the west side of the ski area to the saddle between First and Second Pump (Pump Peak, 1,407 m), then back down the same way.",
      "access": "From the kiosk at lot P4, skin up the marked trail (about 370 m up).",
-     "exit": "Come back down the same trail. Stay on the marked route: don't drop into the gullies on either side.",
+     "exit": "Come back down the same trail.",
      "hazards": ["Past Pump Peak toward Tim Jones and Mount Seymour the ridge gets steep and corniced.", "The gullies off the sides lead into the Seymour River or Indian Arm drainages, far from the road.", "Fog is common: the poles can be hard to see."],
      "src": [
       {
