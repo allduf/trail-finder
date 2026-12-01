@@ -294,7 +294,7 @@ dialog.sc-dlg .sc-list button small { display: block; color: var(--muted); font-
   }
   const rowHtml = (l) => {
     const c = l.calc || {};
-    const bits = [DIFF[l.diff], c.drop ? `${c.drop.toLocaleString()} m down` : "", c.maxSlope ? `up to ${c.maxSlope}°` : "", (c.faces || [])[0] ? `faces ${FACE[c.faces[0]]}` : "", CLS[l.cls].label].filter(Boolean);
+    const bits = [DIFF[l.diff], c.drop ? `${c.drop.toLocaleString()} m down` : "", c.maxSlope ? `up to ${c.maxSlope}°` : "", (c.faces || [])[0] ? `faces ${FACE[c.faces[0]]}` : "", `${CLS[l.cls].label} (estimate)`].filter(Boolean);   // estimated terrain class, said on the row (Skiing review 2026-12-01)
     return `<button type="button" data-line="${esc(l.id)}">${esc(l.name)}<small>${esc(bits.join(" · "))}</small></button>`;
   };
   const wireRows = (rs) => dlg.querySelectorAll("[data-line]").forEach((b) => (b.onclick = () => open(rs.lines.find((l) => l.id === b.dataset.line))));

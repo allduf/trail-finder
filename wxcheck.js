@@ -168,7 +168,7 @@
   // 09 UTC to 09 UTC (2 am in BC on UTC-7, 1 or 2 am on Mountain time), a couple of hours off the card's midnight:
   // fine for a daily estimate. No file, an old file or a place outside: the card is as before.
   const BLEND = "data/wx/blend/";
-  const BLEND_NAMES = { gem: "Environment Canada (HRDPS 2.5 km and GDPS)", ecmwf: "ECMWF (9 km)", gfs: "NOAA (GFS)", icon: "DWD (ICON)" };
+  const BLEND_NAMES = { gem: "Environment Canada GEM (HRDPS 2.5 km, GDPS where it doesn't reach)", ecmwf: "ECMWF (9 km)", gfs: "NOAA (GFS)", icon: "DWD (ICON)" };
   const BOX = [48, -139, 60, -114], LAPSE = 0.0065;
   const blendTiles = new Map();   // key -> { at, p }
   const TILE_KEEP_MS = 3 * 3600000, RUN_MAX_AGE_MS = 48 * 3600000;

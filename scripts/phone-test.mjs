@@ -242,6 +242,85 @@ async function sportRun(sport, dev) {
     }
   }
 
+  // Skiing review, second look (2026-12-01). The weather and place services are stand-ins here (cut off otherwise).
+  if (sport === "ski") {
+    // 1. The This spot card's 7-day tables showed colour emoji weather pictures: line drawings only.
+    const wxFix = () => {
+      const d0 = new Date(Date.now() - 7 * 864e5), days = [], hrs = [];
+      for (let i = 0; i < 15; i++) days.push(new Date(d0.getTime() + i * 864e5).toISOString().slice(0, 10));
+      for (const d of days) for (let h = 0; h < 24; h++) hrs.push(`${d}T${String(h).padStart(2, "0")}:00`);
+      const n = (k, v) => Array(k).fill(v);
+      return { latitude: 50.06, longitude: -122.86, elevation: 1950, utc_offset_seconds: -28800, timezone: "America/Vancouver",
+        current: { time: hrs[24 * 7 + 12], temperature_2m: -3, weather_code: 73 },
+        daily: { time: days, weather_code: days.map((_, i) => [0, 2, 3, 71, 73, 75, 61][i % 7]), temperature_2m_max: n(15, -2), temperature_2m_min: n(15, -8), snowfall_sum: n(15, 3),
+          precipitation_sum: n(15, 2), wind_speed_10m_max: n(15, 10), wind_gusts_10m_max: n(15, 20), wind_direction_10m_dominant: n(15, 200) },
+        hourly: { time: hrs, freezing_level_height: n(hrs.length, 1200), temperature_2m: n(hrs.length, -4), precipitation: n(hrs.length, 0.1), snowfall: n(hrs.length, 0.12),
+          wind_speed_10m: n(hrs.length, 8), wind_direction_10m: n(hrs.length, 200) } };
+    };
+    const WX = /api\.open-meteo\.com\/v1\/forecast/;
+    await page.route(WX, (r) => r.fulfill({ contentType: "application/json", headers: { "access-control-allow-origin": "*" }, body: JSON.stringify(wxFix()) }));
+    // The terrain tiles are cut off too: flat ground at 1,950 m (Terrarium colour 135, 158, 0), made by the page itself.
+    const DEMT = /elevation-tiles-prod\/terrarium/;
+    const flat = Buffer.from(await page.evaluate(() => { const c = document.createElement("canvas"); c.width = c.height = 1; const x = c.getContext("2d"); x.fillStyle = "rgb(135,158,0)"; x.fillRect(0, 0, 1, 1); return c.toDataURL("image/png").split(",")[1]; }), "base64");
+    await page.route(DEMT, (r) => r.fulfill({ contentType: "image/png", headers: { "access-control-allow-origin": "*" }, body: flat }));
+    await step(p, sport, "This spot card: weather pictures are line drawings", async () => {
+      await page.evaluate(() => window.tfSkiSpot && window.tfSkiSpot(50.06, -122.86));
+      await page.waitForFunction(() => document.querySelector("#skSpot .sk-days"), null, { timeout: 20000 });
+      await wait(500);
+      const emo = await page.evaluate(() => [...new Set(document.getElementById("skSpot").innerText.match(/\p{Extended_Pictographic}/gu) || [])].join(" "));
+      if (emo) throw new Error(`colour emoji on the card: ${emo}`);
+      // 5. Its weather credit said "Weather model" (one) above "the middle value of 4 weather models".
+      const one = await page.evaluate(() => /Weather model from/.test(document.getElementById("skSpot").innerText));
+      if (one) throw new Error(`the weather credit still says "Weather model from" (one model) next to the models' list`);
+    }, 500);
+    await page.unroute(WX); await page.unroute(DEMT);
+    await page.evaluate(() => { const x = document.querySelector("#skSpot .sk-x"); if (x) x.click(); });
+    // 2. "decker" at Whistler, then Search: flew to Decker, Indiana, with Decker Glacier 8 km away in the app's own
+    // lines. The app's own come first: the list stays, nothing flies off.
+    const NOM = /nominatim\.openstreetmap\.org\/search/, PHO = /photon\.komoot\.io\/api/;
+    await page.route(NOM, (r) => r.fulfill({ contentType: "application/json", headers: { "access-control-allow-origin": "*" }, body: JSON.stringify([{ name: "Decker", lat: "38.5181", lon: "-87.5237",
+      type: "village", addresstype: "village", category: "place", address: { village: "Decker", state: "Indiana", country_code: "us" }, boundingbox: ["38.50", "38.53", "-87.54", "-87.51"] }]) }));
+    await page.route(PHO, (r) => r.fulfill({ contentType: "application/json", headers: { "access-control-allow-origin": "*" }, body: JSON.stringify({ features: [] }) }));
+    await step(p, sport, "Ski search: the app's own lines before a far place", async () => {
+      await page.evaluate(() => window.tfSlack && window.tfSlack.load());
+      await page.evaluate(() => { const i = document.getElementById("skFind"); i.value = "decker"; i.dispatchEvent(new Event("input", { bubbles: true })); });
+      await wait(600);
+      await page.evaluate(() => document.getElementById("skFindForm").requestSubmit());
+      await page.waitForFunction(() => !/Finding/.test((document.getElementById("skPlaceMsg") || {}).textContent || ""), null, { timeout: 15000 });
+      await wait(500);
+      const st = await page.evaluate(() => ({ list: (document.getElementById("skPlaces") || {}).innerText || "", input: document.getElementById("skFind").value, lon: window.tfLeaflet ? window.tfLeaflet.getCenter().lng : -122 }));
+      if (st.lon > -100) throw new Error(`the map flew to the far place (longitude ${st.lon.toFixed(2)})`);
+      if (!/Decker (Glacier|Mountain)/.test(st.list)) throw new Error(`the list lost the app's own Decker lines (input "${st.input}"): ${st.list.slice(0, 120)}`);
+    }, 500);
+    await page.unroute(NOM); await page.unroute(PHO);
+    // 4. List distances are from the middle of the map, not from you: the lists say so.
+    await step(p, sport, "Backcountry areas and heli lists say where distances are from", async () => {
+      await page.evaluate(() => window.tfLoadSport && window.tfLoadSport("ski"));
+      const said = [];
+      for (const [api, sel] of [["tfSkiAreas", ".sa-from"], ["tfHeliCat", ".hc-from"]]) {
+        const r = await page.evaluate((k) => (window[k] ? window[k].list().then(() => "", (e) => String(e)) : "not loaded"), api);
+        const said1 = (q) => page.waitForFunction((q) => /middle of the map/.test((document.querySelector(`dialog[open] ${q}`) || {}).textContent || ""), sel, { timeout: 8000 }).then(() => "middle of the map", () => "");
+        let t = await said1(sel);
+        if (!t) { await page.evaluate((k) => window[k] && window[k].list(), api); t = await said1(sel); }   // a dialog still closing from the step before
+        if (!/middle of the map/.test(t)) said.push(`${api} list doesn't say${r ? ` (${r})` : ""}: ${await page.evaluate(() => [...document.querySelectorAll("dialog[open]")].map((d) => d.className).join(", "))}`);
+        await page.keyboard.press("Escape").catch(() => {}); await wait(300);
+      }
+      if (said.length) throw new Error(said.join(", "));
+    }, 300);
+    // 6. An estimated terrain class (Complex, Challenging...) said "estimate" only in a tooltip, which phones don't show.
+    await step(p, sport, "Slackcountry rows say the terrain class is an estimate", async () => {
+      await page.evaluate(() => window.tfSlack && window.tfSlack.load().then(() => window.tfSlack.list("wb")));
+      await page.waitForSelector("dialog.sc-dlg[open] [data-line]", { timeout: 10000 });
+      const bad = await page.evaluate(() => [...document.querySelectorAll("dialog.sc-dlg[open] [data-line] small")].map((x) => x.textContent).filter((t) => /(Simple|Challenging|Complex)/.test(t) && !/estimate/.test(t)).slice(0, 2));
+      await page.keyboard.press("Escape").catch(() => {});
+      if (bad.length) throw new Error(`no "estimate" on: ${bad.join(" / ")}`);
+      const pills = await page.evaluate(() => [...document.querySelectorAll("#skiPane .sk-ates")].filter((x) => !x.querySelector(".sk-est") && !/Official/.test(x.title)).length);
+      if (pills) throw new Error(`${pills} terrain class pill(s) in the Ski panel without "estimate"`);
+    }, 300);
+    await page.evaluate(() => { const i = document.getElementById("skFind"); i.value = ""; i.dispatchEvent(new Event("input", { bubbles: true })); });
+    await wait(300);
+  }
+
   // Today, in this sport's own words (today.js: a card in the sport's panel; MTB: status.js's Where to ride today).
   // The weather is cut off here, so the card says so; it must open and fill its lists.
   await step(p, sport, "Today card", async () => {
