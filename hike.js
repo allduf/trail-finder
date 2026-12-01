@@ -973,6 +973,50 @@ out center tags qt;`;
     }
     return line;
   }
+  // A hike with side branches (a spur to a campsite, a hut or a lake) has no single line to add heights along. Its main
+  // trail: from the end nearest a trailhead or parking (else the first loose end), the farthest loose end along the
+  // trails, by the shortest way there (Hiking review 2026-12-01, upgrade 1: Garibaldi Lake, Wedgemount Lake and Rainbow
+  // Lake showed "Several branches: pick your way on the map for a time"). Pieces join where one ends on another, at its
+  // end or partway along it, or within about 60 m. Returns { line, km } or null.
+  function mainLine(h, sh) {
+    if (h.ways.length > 250 || !sh.ends.length) return null;
+    const ends = new Set(h.ways.flatMap((w) => [ptKey(w.g[0]), ptKey(w.g[w.g.length - 1])]));
+    // Split each piece where another piece ends on it, so every join is a node.
+    const segs = [];
+    for (const w of h.ways) {
+      let cur = [w.g[0]];
+      for (let i = 1; i < w.g.length; i++) { cur.push(w.g[i]); if (i < w.g.length - 1 && ends.has(ptKey(w.g[i]))) { segs.push(cur); cur = [w.g[i]]; } }
+      segs.push(cur);
+    }
+    // Pieces of one hike often stop a few metres short of each other where another trail joins: ends within 60 m are one node.
+    const nodes = new Map(), nodeOf = (p) => {
+      const k = ptKey(p);
+      if (nodes.has(k)) return k;
+      for (const [k2, n] of nodes) if (Math.abs(n.p[0] - p[0]) < 0.0006 && Math.abs(n.p[1] - p[1]) < 0.0009 && kmTo(n.p, p) <= 0.06) return k2;
+      nodes.set(k, { p, e: [] }); return k;
+    };
+    segs.forEach((g, i) => { const a = nodeOf(g[0]), b = nodeOf(g[g.length - 1]); if (a === b) return; const km = lenKm(g); nodes.get(a).e.push([b, km, i, false]); nodes.get(b).e.push([a, km, i, true]); });
+    const keys = [...nodes.keys()];
+    const loose = keys.filter((k) => nodes.get(k).e.length === 1);
+    if (loose.length < 2) return null;
+    let start = loose[0], bd = Infinity;
+    for (const k of loose) { const pl = startPlace(h, nodes.get(k).p); if (pl) { const d = kmTo(pl.ll, nodes.get(k).p); if (d < bd) { bd = d; start = k; } } }
+    // Shortest ways from the start (few nodes: a plain search is enough).
+    const dist = new Map([[start, 0]]), prev = new Map(), todo = new Set([start]);
+    while (todo.size) {
+      let u = null; for (const k of todo) if (u == null || dist.get(k) < dist.get(u)) u = k;
+      todo.delete(u);
+      for (const [v, km, i, back] of nodes.get(u).e) { const d = dist.get(u) + km; if (!dist.has(v) || d < dist.get(v) - 1e-9) { dist.set(v, d); prev.set(v, [u, i, back]); todo.add(v); } }
+    }
+    let far = null; for (const k of loose) if (k !== start && dist.has(k) && (far == null || dist.get(k) > dist.get(far))) far = k;
+    if (!far || dist.get(far) < 0.3) return null;
+    const parts = [];
+    for (let k = far; k !== start; ) { const [u, i, back] = prev.get(k); if (i >= 0) parts.unshift(back ? segs[i].slice().reverse() : segs[i]); k = u; }
+    // Each part was stored from its own first point: walked from the start, a part entered at its far end is reversed.
+    const line = [];
+    for (const g0 of parts) { let g = g0; if (line.length && kmTo(line[line.length - 1], g[0]) > kmTo(line[line.length - 1], g[g.length - 1])) g = g.slice().reverse(); line.push(...(line.length ? g.slice(1) : g)); }
+    return line.length > 1 ? { line, km: dist.get(far), placed: bd < Infinity } : null;
+  }
   function sample(line, n) {
     const d = [0];
     for (let i = 1; i < line.length; i++) d.push(d[i - 1] + kmTo(line[i - 1], line[i]));
@@ -1000,10 +1044,16 @@ out center tags qt;`;
     return { up, down, sm };
   }
   async function heights(h) {
-    const sh = shapeOf(h), ordered = sh.kind !== "network" && h.ways.length <= 60 ? chain(h, sh) : null;
-    let pts;
-    if (ordered && ordered.length > 1) pts = sample(ordered, Math.min(100, Math.max(2, ordered.length)));
-    else { const all = h.ways.flatMap((w) => w.g); pts = sample(all, Math.min(100, Math.max(2, all.length))); }
+    const sh = shapeOf(h), main = sh.kind === "network" ? mainLine(h, sh) : null;
+    const ordered = main ? main.line : sh.kind !== "network" && h.ways.length <= 60 ? chain(h, sh) : null;
+    const all = h.ways.flatMap((w) => w.g);
+    let pts, n;
+    if (ordered && ordered.length > 1) {
+      pts = sample(ordered, Math.min(main ? 80 : 100, Math.max(2, ordered.length))); n = pts.length;
+      // A hike with branches: its high and low points can be on a branch (a spur up to a lookout), so a few more
+      // heights from all its pieces go in the same ask. Only the main trail's own heights count for the climb.
+      if (main) pts = pts.concat(sample(all, Math.min(20, Math.max(2, all.length))));
+    } else { pts = sample(all, Math.min(100, Math.max(2, all.length))); n = pts.length; }
     const q = `latitude=${pts.map((p) => p[0].toFixed(4)).join(",")}&longitude=${pts.map((p) => p[1].toFixed(4)).join(",")}`;
     let el;
     try { el = (await getJ(`https://api.open-meteo.com/v1/elevation?${q}`)).elevation || []; }
@@ -1012,16 +1062,20 @@ out center tags qt;`;
     let lo = Infinity, hi = -Infinity, hiAt = pts[0], loAt = pts[0];
     el.forEach((m, i) => { if (m < lo) { lo = m; loAt = pts[i]; } if (m > hi) { hi = m; hiAt = pts[i]; } });
     const out = { lo, hi, hiAt, loAt, kind: sh.kind, ends: sh.ends };
-    if (ordered) {
-      let { up, down, sm } = climbOf(el, h.km);
-      // One way: walked from the low end. A loop: walked as drawn.
-      if (sh.kind === "line" && el[0] > el[el.length - 1]) [up, down] = [down, up];
+    const elL = el.slice(0, n);
+    if (ordered && elL.length > 1) {
+      let { up, down, sm } = climbOf(elL, main ? main.km : h.km);
+      // One way: walked from the low end. A loop: walked as drawn. The main trail of a hike with branches: from the end
+      // nearest a trailhead, or from its low end when no trailhead is known.
+      const flip = (sh.kind === "line" || (main && !main.placed)) && elL[0] > elL[elL.length - 1];
+      if (flip) [up, down] = [down, up];
       out.up = up; out.down = down;
-      // The height profile, walked from the start (the low end of a one-way hike).
-      // The profile is the smoothed line, stretched back to the lowest and highest heights the card names above it.
-      const sLo = Math.min(...sm), sHi = Math.max(...sm), prof = sHi - sLo > 1 ? sm.map((m) => lo + ((m - sLo) * (hi - lo)) / (sHi - sLo)) : sm;
-      out.prof = sh.kind === "line" && el[0] > el[el.length - 1] ? prof.slice().reverse() : prof;
-      out.start = sh.kind === "line" ? (el[0] <= el[el.length - 1] ? ordered[0] : ordered[ordered.length - 1]) : ordered[0];
+      if (main) out.main = main.km;
+      // The height profile, walked from the start, stretched back to the line's own lowest and highest heights.
+      const lLo = Math.min(...elL), lHi = Math.max(...elL);
+      const sLo = Math.min(...sm), sHi = Math.max(...sm), prof = sHi - sLo > 1 ? sm.map((m) => lLo + ((m - sLo) * (lHi - lLo)) / (sHi - sLo)) : sm;
+      out.prof = flip ? prof.slice().reverse() : prof;
+      out.start = flip ? ordered[ordered.length - 1] : ordered[0];
     }
     return out;
   }
@@ -1263,10 +1317,14 @@ out center tags qt;`;
     if (ht === "loading") heightHtml = `<p class="hk-note">Working out the heights…</p>`;
     else if (ht === null && i.ht !== undefined) heightHtml = `<p class="hk-note">Heights and the snow at the top aren't available right now${navigator.onLine ? " (the weather service is busy): close and open the hike again in a minute" : " (no signal)"}.</p>`;
     else if (ht) {
-      const time = ht.up != null ? h.km / 4 + ht.up / 500 : null;
-      heightHtml = `<p>${svg(IC.peak, 14)} From <b>${fmtM(ht.lo)}</b> to <b>${fmtM(ht.hi)}</b>${ht.up != null ? ` · up ${fmtM(ht.up)}${sh === "line" ? " from the low end" : ""}` : ""}</p>
+      // A one-way hike (or the main trail of one with branches) also gets there and back: most hikers walk back the same
+      // way (Hiking review 2026-12-01, upgrade 2). Same rule: 4 km/h plus 1 h for every 500 m up.
+      const km = ht.main || h.km, time = ht.up != null ? km / 4 + ht.up / 500 : null, back = time != null && sh !== "loop" ? (2 * km) / 4 + (ht.up + (ht.down || 0)) / 500 : null;
+      heightHtml = `<p>${svg(IC.peak, 14)} From <b>${fmtM(ht.lo)}</b> to <b>${fmtM(ht.hi)}</b>${ht.up != null ? ` · up ${fmtM(ht.up)}${sh === "line" ? " from the low end" : ht.main ? " from the start" : ""}` : ""}</p>
+        ${ht.main ? `<p class="hk-note">Along the main trail, ${fmtKm(ht.main)} from the start to the far end; side branches not counted.</p>` : ""}
         ${time != null ? `<p><b>About ${fmtH(time)}</b> ${sh === "loop" ? "for the loop" : "one way"} <span class="hk-note">(4 km/h plus 1 h for every 500 m up; add breaks)</span></p>` : `<p class="hk-note">Several branches: pick your way on the map for a time.</p>`}
-        ${ht.prof && ht.prof.length > 3 ? profileSvg(ht.prof, h.km) : ""}`;
+        ${back != null ? `<p><b>About ${fmtH(back)}</b> there and back <span class="hk-note">(${fmtKm(2 * km)}, up ${fmtM(ht.up + (ht.down || 0))} in all)</span></p>` : ""}
+        ${ht.prof && ht.prof.length > 3 ? profileSvg(ht.prof, km) : ""}`;
     }
     let topHtml = "";
     const top = i.top;
@@ -1813,8 +1871,10 @@ out center tags qt;`;
   let todaySeq = 0;
   const todayCache = new Map();   // hike id -> { at, hi, snow, t, pop, warn }
   // The nearest hikes to c (1 to 40 km long, within 25 km): Where to hike today, and the Today card (today.js).
-  const todayList = (c) => [...hikes.values()].filter((h) => h.km >= 1 && h.km <= 40).map((h) => ({ h, d: kmTo(h.c, c) })).filter((x) => x.d <= 25)
-    .sort((a, b) => a.d - b.d).slice(0, 24).map((x) => x.h);
+  // Real hikes first (graded or a signed hiking route, not a bike trail), nearest first within each (Hiking review
+  // 2026-12-01, upgrade 3: Today near Whistler was mostly bike trails and valley paths).
+  const todayList = (c) => [...hikes.values()].filter((h) => h.km >= 1 && h.km <= 40).map((h) => ({ h, d: kmTo(h.c, c), t: tierOf(h) })).filter((x) => x.d <= 25)
+    .sort((a, b) => a.t - b.t || a.d - b.d).slice(0, 24).map((x) => x.h);
   // The snow and weather at the top of each hike, kept 30 minutes. Throws when the weather can't be read.
   async function fillToday(list) {
     const todo = list.filter((h) => { const t = todayCache.get(h.id); return !t || Date.now() - t.at > 30 * 60000; });
@@ -1867,6 +1927,7 @@ out center tags qt;`;
   // Each hike's group: a closure, warning or fire near it first ("check"), then snow up top, else neither found.
   // Snow from 1 cm, the same as the trail's own line (trailCond): 2 cm of snow listed under "No snow" said two things
   // at once (deep phone test 2026-11-21).
+  const snowCm = (t) => (t.snow != null ? Math.round(t.snow * 100) : 0);
   const todayState = (t) => (t.warn.some((w) => w.bad) ? "check" : t.snow != null && Math.round(t.snow * 100) >= 1 ? "snow" : "good");
   // The ground up top today, an estimate (alex 2026-11-19: "you can go hike when there is snow ... make sure the user
   // knows and maybe add the trail condition"): snow on the ground (snow depth), ice likely (wet in the last 2 days and
@@ -1894,9 +1955,9 @@ out center tags qt;`;
     const c = [map.getCenter().lat, map.getCenter().lng], list = todayList(c);
     if (!list.length) return [];
     try { await fillToday(list); } catch {}
-    const order = { good: 0, snow: 0, check: 1 };
+    const order = { good: 0, snow: 1, check: 2 };
     return list.map((h) => ({ h, t: todayCache.get(h.id) })).filter((x) => x.t)
-      .sort((a, b) => order[todayState(a.t)] - order[todayState(b.t)] || kmTo(a.h.c, c) - kmTo(b.h.c, c)).slice(0, n)
+      .sort((a, b) => order[todayState(a.t)] - order[todayState(b.t)] || snowCm(a.t) - snowCm(b.t) || kmTo(a.h.c, c) - kmTo(b.h.c, c)).slice(0, n)
       .map(({ h, t }) => ({ name: h.name, lat: h.c[0], lon: h.c[1], d: kmTo(h.c, c), why: [trailCond(t), todayBits(h, t).join(" · ")], open: () => { toPanel(); openHike(h.id, true); } }));
   }
   function renderToday(list, head) {
@@ -1906,6 +1967,8 @@ out center tags qt;`;
     rows.forEach((r) => groups[state(r)].push(r));
     const c = [map.getCenter().lat, map.getCenter().lng];
     Object.values(groups).forEach((g) => g.sort((a, b) => kmTo(a.h.c, c) - kmTo(b.h.c, c)));
+    // Winter (upgrade 3): least snow first, so the hikes with a few centimetres come before the deep ones.
+    groups.snow.sort((a, b) => snowCm(a.t) - snowCm(b.t) || kmTo(a.h.c, c) - kmTo(b.h.c, c));
     const row = ({ h, t }) => {
       const bits = todayBits(h, t);
       return `<li><button type="button" data-hike="${esc(h.id)}"><span class="hk-dot" style="--c:${GRADES[h.g].c}"></span><b>${esc(h.name)}</b><small>${((cd) => (cd ? `<span>${esc(cd)}</span> · ` : ""))(trailCond(t))}<span>${esc(bits.join(" · "))}</span></small><em>${fmtKm(kmTo(h.c, c))}</em></button></li>`;
@@ -1915,7 +1978,7 @@ out center tags qt;`;
     $("hkToday").innerHTML = head
       + (d ? `<p class="hk-note">Here today: ${Math.round(d.min)} to ${Math.round(d.max)}°C${d.pop != null ? `, rain ${d.pop}%` : ""}${d.line != null ? `, ${esc(lineWord(d.line))}` : ""}${d.sunset ? `, sunset ${hm(d.sunset)}` : ""}</p>` : "")
       + sec("good", "No snow or closures found today", "#495057", "Snow and trail condition: estimates from weather models; closures, warnings and fires from the feeds the app reads. Not a trail report.")
-      + sec("snow", "Snow up high", "#1c7ed6", "Snow from a weather model, not a trail report.")
+      + sec("snow", "Snow on the trail", "#1c7ed6", "Least snow first. Snow from a weather model, not a trail report.")
       + sec("check", "Check first", "#c92a2a", "A closure, warning or wildfire is reported near these: tap one for the details.")
       + `<p class="hk-note">Nearest ${list.length} hikes within 25 km of the middle of the map. Move the map and tap Today again for another area.</p>`;
   }
@@ -1951,8 +2014,16 @@ out center tags qt;`;
       if (phone() && t && t.getAttribute("aria-current") !== "true") t.click();
       if (what === "log") openLog(); else if (what === "saved") renderSaved(); else if (what === "today") openToday(); else if (what === "plan") setPlanning(true);
     },
-    todayPicks, trailCond, climbOf, seasonClosed, levelOf, avyLineOf,
+    todayPicks, trailCond, climbOf, seasonClosed, levelOf, avyLineOf, mainLine: (h) => mainLine(h, shapeOf(h)),
     // The Today card (today.js): a saved hike on the map with its card open (or just the map there, if its trails aren't loaded).
+    // Ask in plain words (ask.js, Hiking review upgrade 6): the hikes within r km of c that are loaded, real hikes only
+    // (1 km or more, not a bike trail), with what is along each; busy while trails are still loading there.
+    near: (c, r, withKinds) => [...hikes.values()].filter((h) => h.name && h.km >= 1 && tierOf(h) < 2 && kmTo(h.c, c) <= r).map((h) => ({
+      id: h.id, name: h.name, t: tierOf(h), g: h.g, grade: GRADES[h.g].label, km: h.km, shape: shapeOf(h).kind, d: kmTo(h.c, c), c: h.c, from: h.gFrom ? h.gFrom.by : "",
+      kinds: withKinds ? [...new Set(alongHike(h).map((p) => p.k))] : [] })),   // what's along: only when the question names one (it reads every place)
+    named: (q) => { const k = fold(q); return !!k && [...hikes.values()].some((h) => h.name && fold(h.name) === k); },
+    busy: () => pending() > 0,
+    open: (id) => { if (!hikes.has(id)) return false; toPanel(); openHike(id, true); return true; },
     openSaved: (id, c) => { toPanel(); if (!hikes.has(id)) { map.setView(c, 14); return; } openHike(id, true); },
   };
 

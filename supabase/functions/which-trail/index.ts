@@ -238,11 +238,12 @@ const ASK_WHAT: Record<string, string> = {
   hunt: "spot (what can be hunted at a place, its zone, seasons and rules)",
   fish: "waters (lakes and rivers stocked with fish), spot (fishing rules, conditions and what's at a place)",
   moto: "routes (adventure motorcycle routes), spot (what's at a place: gas, camping, can I ride here)",
+  hike: "hikes (hiking trails; levels: green easy, blue moderate, black hard, dbl expert)",
 };
 const ASK = {
   type: "OBJECT",
   properties: {
-    what: { type: "STRING", format: "enum", enum: ["loop", "trails", "areas", "tours", "huts", "avalanche", "spot", "waters", "routes"], description: "What the person wants, one of the kinds this sport has" },
+    what: { type: "STRING", format: "enum", enum: ["loop", "trails", "areas", "tours", "huts", "avalanche", "spot", "waters", "routes", "hikes"], description: "What the person wants, one of the kinds this sport has" },
     place: { type: "STRING", description: "The town, area, mountain, lake or region named, as written (fix the spelling); empty when none is named" },
     place_lat: { type: "NUMBER", description: "Your best latitude for that place; 0 when none is named or you don't know it" },
     place_lon: { type: "NUMBER", description: "Your best longitude for that place; 0 when none is named or you don't know it" },
@@ -277,7 +278,7 @@ async function ask(req: Request, ip: string, body: { q?: string; sport?: string;
   if (!(await takePerson(person, "ask"))) return reply(429, { error: "your daily limit of questions is reached, try again tomorrow" });
   if (!(await take("ask"))) return reply(429, { error: "the app's questions for today are used up, try again tomorrow" });
   const day = new Date(today + "T12:00:00Z").toLocaleDateString("en-CA", { weekday: "long", timeZone: "UTC" });
-  const SPORT = { mtb: "mountain biking", ski: "skiing (backcountry touring, nordic, resorts)", hunt: "hunting", fish: "fishing", moto: "adventure motorcycling" }[sport];
+  const SPORT = { mtb: "mountain biking", ski: "skiing (backcountry touring, nordic, resorts)", hunt: "hunting", fish: "fishing", moto: "adventure motorcycling", hike: "hiking" }[sport];
   const prompt = `A person using a Canadian outdoor app, in its ${SPORT} mode, typed this question:\n"""${q}"""\n` +
     `Today is ${day} ${today}. Say what they are looking for, so the app can answer from its own maps and data. ` +
     `The kinds of answers this mode has: ${ASK_WHAT[sport]}. Pick the closest one. ` +
