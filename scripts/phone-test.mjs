@@ -354,6 +354,8 @@ async function sportRun(sport, dev) {
     await page.route(/\/functions\/v1\/super-service\?r=/, (r) => r.fulfill({ contentType: "application/json", headers: { "access-control-allow-origin": "*" },
       body: JSON.stringify({ resorts: { revelstoke: { t: new Date(Date.now() - 10 * 864e5).toISOString(), lifts: [{ n: "Revelation Gondola", s: "closed" }] } } }) }));
     await step(p, sport, "Lift card: a closed resort's opening day", async () => {
+      // The stand-in report, whatever was read for Revelstoke before.
+      await page.evaluate(() => window.tfLifts && window.tfLifts.refresh && window.tfLifts.refresh("revelstoke"));
       await page.evaluate(() => window.tfLifts && window.tfLifts.open("Little Bit"));
       await page.waitForFunction(() => /Opening day planned by the resort/.test((document.querySelector("dialog[open]") || {}).textContent || ""), null, { timeout: 15000 });
     }, 500);
