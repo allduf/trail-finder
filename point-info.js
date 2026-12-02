@@ -197,7 +197,9 @@
       jobs.push(weather(lat, lon, opts.ele).then((w) => { if (ok()) part("wx").innerHTML = weatherHtml(w, { ele: opts.ele != null ? opts.ele : w.elevation }) || ""; })
         .catch((e) => { if (ok()) part("wx").innerHTML = `<h4>Weather here</h4><p class="pi-note">Couldn't get the forecast right now (no signal or the weather service is busy).</p>`; }));
     }
-    if (opts.fire !== false && inBC(lat, lon)) {
+    // Skiing in winter leaves fire out (alex 2026-12-01: "Yes", with the Wildfires layer, Nov 15 to Apr 30; index.html).
+    const noFire = opts.fire === false || !!(window.tfFiresHidden && window.tfFiresHidden());
+    if (!noFire && inBC(lat, lon)) {
       jobs.push(fire(lat, lon).then((x) => { if (ok()) part("fire").innerHTML = fireHtml(x); })
         .catch(() => { if (ok()) part("fire").innerHTML = `<h4>Fire</h4><p class="pi-note">Couldn't check BC Wildfire Service right now. Their <a href="${BANS_URL}" target="_blank" rel="noopener">bans page</a> has the current rules.</p>`; }));
     }
