@@ -714,11 +714,15 @@ async function sportRun(sport, dev) {
       await page.evaluate(() => { window.tfLeaflet.setView([50.09, -122.93], 13, { animate: false }); return window.tfUphill.poll(); });
       await page.waitForFunction(() => window.tfUphill.items("wb").length === 2, null, { timeout: 15000 });
       for (const [n, want] of [["Test Route", /Open/], ["Test Closure", /permanently closed/]]) {
+        // Closed in the page, then the next box waited for by its name: Escape's close can land after the next open in
+        // WebKit (CI 2026-12-02: the second box read empty).
+        await page.evaluate(() => { const d = document.querySelector("dialog.uh-dlg[open]"); if (d) d.close(); });
         await page.evaluate((n) => window.tfUphill.open(n), n);
+        await page.waitForFunction((n) => ((document.querySelector("dialog.uh-dlg[open] h2") || {}).textContent || "") === n, n, { timeout: 5000 }).catch(() => {});
         const t = await page.evaluate(() => (document.querySelector("dialog.uh-dlg[open]") || {}).textContent || "");
         if (!want.test(t) || !/Whistler Blackcomb/.test(t) || /\b(undefined|NaN|null)\b/.test(t)) throw new Error(`the box of ${n} reads: ${t.replace(/\s+/g, " ").slice(0, 200)}`);
-        await page.keyboard.press("Escape").catch(() => {});
       }
+      await page.evaluate(() => { const d = document.querySelector("dialog.uh-dlg[open]"); if (d) d.close(); });
     }, 500);
     await page.unroute(/services3\.arcgis\.com\/.+\/query\?/);
     // A resort with its uphill status on its own page (Bromont, read by the lift status function's ?up=): a dot with
@@ -730,9 +734,10 @@ async function sportRun(sport, dev) {
       await page.evaluate(() => { window.tfLeaflet.setView([45.302, -72.6385], 13, { animate: false }); return window.tfUphill.poll(); });
       await page.waitForFunction(() => window.tfUphill.items("bromont").length === 1, null, { timeout: 15000 });
       await page.evaluate(() => window.tfUphill.open("Bromont"));
+      await page.waitForFunction(() => /Bromont/.test((document.querySelector("dialog.uh-dlg[open] h2") || {}).textContent || ""), null, { timeout: 5000 }).catch(() => {});
       const t = await page.evaluate(() => (document.querySelector("dialog.uh-dlg[open]") || {}).textContent || "");
       if (!/1 of 2 open/.test(t) || !/Corridor d'ascension Brome/.test(t) || /\b(undefined|NaN|null)\b/.test(t)) throw new Error(`Bromont's box reads: ${t.replace(/\s+/g, " ").slice(0, 200)}`);
-      await page.keyboard.press("Escape").catch(() => {});
+      await page.evaluate(() => { const d = document.querySelector("dialog.uh-dlg[open]"); if (d) d.close(); });
     }, 500);
     await page.unroute(/super-service\?up=bromont/);
     await wait(300);
