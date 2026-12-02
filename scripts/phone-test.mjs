@@ -475,7 +475,8 @@ async function sportRun(sport, dev) {
       });
       if (!r) throw new Error("tfHike.zoneParks, savedParks or passFor is missing");
       if (!r.pass || r.pass.park !== "Garibaldi Provincial Park" || r.pass.name !== "BC Parks day-use pass") throw new Error(`a trail saved inside Garibaldi reads as ${JSON.stringify(r.pass)}`);
-      if (r.out !== 0 || r.outPass !== null) throw new Error("a trail saved outside every park doesn't read as in none");
+      // A trail saved in no park asks live (the job's first run saved "in no park" all over Banff, 2026-12-02).
+      if (r.out !== null) throw new Error("a trail saved in no park reads as outside every park instead of asking live");
       if (r.live !== null) throw new Error("a trail with no saved parks doesn't fall back to asking live");
     }, 200);
     // Call B of the Hiking review (alex 2026-12-01): bike trails stay off the hiking map unless "Mountain bike trails" is
