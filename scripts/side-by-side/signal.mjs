@@ -22,6 +22,10 @@ import { middle, memNow } from "./low-power.mjs";
 // kbit/s down, delay in ms each way, packet loss 0-1; android: emulator speed and delay names.
 const NETS = [
   { id: "wifi", name: "Wi-Fi", ios: null, android: { speed: "full", delay: "none" } },
+  // alex's iPhone, 2026-12-02 11:44 AM (video): Skiing opened fine, the app was closed 5 s later and opened again within
+  // 2 s, and the second open showed plain white over the phone's map until another sport was picked.
+  { id: "reopen", name: "Closed and opened again quickly (Wi-Fi)", ios: null, android: { speed: "full", delay: "none" }, reopen: true },
+  { id: "reopen-lte", name: "Closed and opened again quickly (LTE)", ios: { bw: 10000, delay: 50 }, android: { speed: "hsdpa", delay: "umts" }, reopen: true },
   { id: "5g", name: "5G", ios: { bw: 100000, delay: 15 }, android: { speed: "lte", delay: "none" } },
   { id: "lte", name: "LTE", ios: { bw: 10000, delay: 50 }, android: { speed: "hsdpa", delay: "umts" } },
   { id: "roaming", name: "Roaming (LTE, far network)", ios: { bw: 5000, delay: 250 }, android: { speed: "hsdpa", delay: "gprs" } },
@@ -129,6 +133,12 @@ export async function signalWalk(h) {
       for (const n of nets) {
         const label = `${n.name}${power ? (ios ? ", Low Power Mode" : ", Battery Saver") : ""}`, tag = `${n.id}${power ? "-power" : ""}`;
         const problems = [], notes = [], seen = [];
+        // Without GitHub's addresses kept out, cutting the Mac's connection cuts the runner's own link and the whole job
+        // is cancelled (2026-12-02, twice): those two are left out then, and said so.
+        if (ios && n.ios && (n.ios.block || n.ios.hang) && !GH) {
+          results.push({ net: n.id, label, ok: true, problems, notes: ["not run here: the Mac's own link to GitHub can't be kept open"], seen });
+          console.log(`- ${label}: not run (GitHub addresses not read)`); continue;
+        }
         let mem = null, speed = null;
         try {
           if (await jsq(`window.tfNative && window.tfNative.isOpen && window.tfNative.isOpen()`, false)) await closeNative();
@@ -136,6 +146,7 @@ export async function signalWalk(h) {
           setNet(n);
           // A cold open in Skiing (the sport the app was left in), as alex's phone opened it.
           phone.test = { lowPower: ios && power };
+          if (n.reopen) { phone.launch(); await pageUp(60000); await sleep(5000); phone.kill(); await sleep(1000); }
           phone.launch();
           // The app's own page is saved on a real phone (it opens with no signal); here it comes from this runner, and a
           // drop while it loads leaves the simulator's browser on its error page. So changes start once the page is up.

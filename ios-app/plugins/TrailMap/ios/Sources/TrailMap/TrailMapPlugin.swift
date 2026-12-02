@@ -136,7 +136,7 @@ public class TrailMapPlugin: CAPPlugin, CAPBridgedPlugin {
                 if s.under {
                     // The page hides its flat map as soon as this answers (under: true); the tilt starts once it has.
                     // Touches come to this map from then on (until then the flat map the person sees takes them).
-                    if drawn != false, let wv = s.web { wv.setValue(s.view, forKey: "tfUnderlay") }
+                    if drawn != false, let wv = s.web { wv.setValue(s.view, forKey: "tfUnderlay"); s.seeThrough(force: true) }
                     var r: [String: Any] = ["under": true]
                     if let d = drawn { r["drawn"] = d }
                     call.resolve(r)
@@ -883,9 +883,32 @@ final class TrailMapScreen: UIViewController, MLNMapViewDelegate, UIGestureRecog
     // One check at a time (memory warnings can come a second apart), and the style loaded again once a visit at most
     // (a reload takes memory too).
     private var redrawing = false, redrawReloaded = false
+    // The web view see-through over this map. alex's iPhone, 2026-12-02 11:44 AM (video, Skiing, the app closed and
+    // opened again within 2 s): this map said it had drawn in 1 s, the page hid its flat map, and the screen showed plain
+    // white (the web view's own white: drawn as if not see-through) until another sport was picked, which opens the map
+    // again and sets the web view see-through again. So: set again when the page hides its flat map (force: off and on,
+    // so the web view's drawing is told again even when it already says see-through), checked 1 s and 3 s later and when
+    // the app comes back on screen; the page is told when it had to be fixed (alex's usage log).
+    func seeThrough(force: Bool = false) {
+        guard under, !left, let wv = web else { return }
+        let solid = { (c: UIColor?) in (c?.cgColor.alpha ?? 0) > 0.01 }
+        let wrong = wv.isOpaque || solid(wv.backgroundColor) || solid(wv.scrollView.backgroundColor)
+        if force || wrong {
+            if !wv.isOpaque { wv.isOpaque = true }
+            wv.isOpaque = false
+            wv.backgroundColor = .clear
+            wv.scrollView.backgroundColor = .clear
+        }
+        if wrong { onEvent?("seeThrough", ["force": force]) }
+        if force {
+            for t in [1.0, 3.0] { DispatchQueue.main.asyncAfter(deadline: .now() + t) { [weak self] in self?.seeThrough() } }
+        }
+    }
     @objc private func backOnScreen() {
         DispatchQueue.main.async { [weak self] in
-            guard let s = self, s.isViewLoaded, !s.left, !s.redrawing else { return }
+            guard let s = self, s.isViewLoaded, !s.left else { return }
+            s.seeThrough()
+            guard !s.redrawing else { return }
             s.redrawing = true
             let drawn = s.framesDrawn
             s.map.triggerRepaint()   // one new frame, even when nothing moves

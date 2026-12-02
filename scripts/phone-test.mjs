@@ -835,6 +835,27 @@ async function photoFailCheck() {
   results.push({ sport: "app", step: "Native map never stays blank (photos failed, memory warning)", ok: !problems.length, note: problems.join(" · "), shot: "" });
   console.log(`${problems.length ? "✗" : "✓"} App builds: native map never stays blank (photos failed, memory warning)${problems.length ? "\n    " + problems.join("\n    ") : ""}`);
 }
+// alex's iPhone, 2026-12-02 11:44 AM (video): Skiing, the app closed and opened again within 2 s. The native map said it
+// had drawn in 1 s, the page hid its flat map, and the screen showed plain white (the web view drawn as if not
+// see-through) until another sport was picked (which opens the map again and sets the web view see-through again).
+// Both apps set the web view see-through again when the page hides its flat map, check it 1 s and 3 s later (and the
+// iPhone back on screen), and tell the page when it had to. Fails without the fix (no seeThrough).
+async function seeThroughCheck() {
+  const problems = [];
+  const t = await readFile(join(root, APP_DIRS.ios, "TrailMapPlugin.swift"), "utf8");
+  const show = (t.match(/let show = \{ \[weak s\] \(drawn: Bool\?\) in[\s\S]*?\n            \}\n/) || [""])[0];
+  const st = (t.match(/func seeThrough\(force: Bool = false\) \{[\s\S]*?\n    \}\n/) || [""])[0];
+  if (!/seeThrough\(force: true\)/.test(show) || show.indexOf("seeThrough(force: true)") > show.indexOf("call.resolve(r)")) problems.push("iPhone: the web view must be set see-through again before the page hides its flat map");
+  if (!/isOpaque = true/.test(st) || !/isOpaque = false/.test(st) || !/"seeThrough"/.test(st) || !/1\.0, 3\.0/.test(st)) problems.push("iPhone: seeThrough() must turn the web view's see-through off and on, check again 1 s and 3 s later and tell the page");
+  const bo = (t.match(/@objc private func backOnScreen\(\)[\s\S]*?\n    \}\n/) || [""])[0];
+  if (!/seeThrough\(\)/.test(bo)) problems.push("iPhone: back on screen must check the web view is see-through");
+  const a = await readFile(join(root, APP_DIRS.android, "TrailMapPlugin.java"), "utf8");
+  const ast = (a.match(/private void seeThrough\(WebView web, TrailMapScreen s, boolean force\) \{[\s\S]*?\n    \}\n/) || [""])[0];
+  if (!/passTouches\(web, s\); seeThrough\(web, s, true\);/.test(a) || a.indexOf("seeThrough(web, s, true)") > a.indexOf("call.resolve(r)")) problems.push("Android: the web view must be set see-through again before the page hides its flat map");
+  if (!/Color\.TRANSPARENT/.test(ast) || !/"seeThrough"/.test(ast) || !/1000, 3000/.test(ast)) problems.push("Android: seeThrough() must set the web view see-through, check again 1 s and 3 s later and tell the page");
+  results.push({ sport: "app", step: "Page stays see-through over the phone's map (quick reopen)", ok: !problems.length, note: problems.join(" · "), shot: "" });
+  console.log(`${problems.length ? "✗" : "✓"} App builds: page stays see-through over the phone's map (quick reopen)${problems.length ? "\n    " + problems.join("\n    ") : ""}`);
+}
 async function fullKeysCheck() {
   const m = (await readFile(join(root, "native-map.js"), "utf8")).match(/const\s*FULL\s*=\s*(\[[^\]]*\]);/);   // spaces optional: the tests run on the trimmed copy (scripts/trim-site.mjs)
   const full = m ? JSON.parse(m[1]) : null, next = await iosKeys(), problems = [];
@@ -1818,6 +1839,7 @@ await fontsCheck().catch((e) => results.push({ sport: "app", step: "Fonts come f
 await namesCheck().catch((e) => results.push({ sport: "app", step: "Names show without emoji", ok: false, note: String(e.message || e).slice(0, 200), shot: "" }));
 await backOnScreenCheck().catch((e) => results.push({ sport: "app", step: "iPhone map draws again back on screen", ok: false, note: String(e.message || e).slice(0, 200), shot: "" }));
 await photoFailCheck().catch((e) => results.push({ sport: "app", step: "Native map never stays blank (photos failed, memory warning)", ok: false, note: String(e.message || e).slice(0, 200), shot: "" }));
+await seeThroughCheck().catch((e) => results.push({ sport: "app", step: "Page stays see-through over the phone's map (quick reopen)", ok: false, note: String(e.message || e).slice(0, 200), shot: "" }));
 await fullKeysCheck().catch((e) => results.push({ sport: "app", step: `iPhone builds ${FIRST_FULL.build}+ keep native 3D only`, ok: false, note: String(e.message || e).slice(0, 200), shot: "" }));
 await testPhonesCheck().catch((e) => results.push({ sport: "app", step: "Test phones send no usage", ok: false, note: String(e.message || e).slice(0, 200), shot: "" }));
 await usagePrivateCheck().catch((e) => results.push({ sport: "app", step: "Usage holds nothing personal", ok: false, note: String(e.message || e).slice(0, 200), shot: "" }));

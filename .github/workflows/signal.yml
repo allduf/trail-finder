@@ -16,7 +16,7 @@ on:
   workflow_dispatch:
     inputs:
       nets:
-        description: "Connections, comma separated (wifi,5g,lte,roaming,3g,edge,veryslow,dropping,switch,cabin,offline); empty = all"
+        description: "Connections, comma separated (reopen,reopen-lte,wifi,5g,lte,roaming,3g,edge,veryslow,dropping,switch,cabin,offline); empty = all"
         default: ""
         type: string
 

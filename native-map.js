@@ -838,6 +838,11 @@
   TrailMap.addListener("memoryLow", (e) => {
     if (isAdmin() && window.tfUse) window.tfUse("view", `Native map memory warning${e && e.free > 0 ? ` · ${e.free} MB free` : ""}`, 0);
   });
+  // The page wasn't see-through over the phone's map and the app set it again (builds from 2026-12-02; alex's iPhone
+  // 2026-12-02 11:44 AM: plain white in Skiing after a quick reopen): in alex's own usage log.
+  TrailMap.addListener("seeThrough", (e) => {
+    if (isAdmin() && window.tfUse) window.tfUse("view", `Native map: page set see-through again${e && e.force ? " · on opening" : ""}`, 0);
+  });
   TrailMap.addListener("card", (e) => { cardUp = !!(e && e.up); });   // Android's own card on the map (Back closes it first)
   ["tf:sport", "tf:basemap", "tf:admin", "tf:map3d"].forEach((n) => window.addEventListener(n, syncSoon));
   // The sport itself (the page's body class), however it changed: leaving Skiing never leaves its Winter map behind
