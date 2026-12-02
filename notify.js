@@ -363,8 +363,8 @@ dialog.notify .nt-row { position: sticky; bottom: -18px; z-index: 1; margin: 10p
         const none = gaps.map((b) => `${bandN(b)}: ${TT.noWord ? TT.noWord(best.x, b) : "No rating"}`).join(", ").replace(/^./, (c) => c.toUpperCase());
         // With a band unrated, the tour's own rating (dg0), never another band's.
         const own = best.dg0 || dg;
-        now.push(gaps.length ? { key, name: t.n, k: t.k, lv: best.l, color: DANGER_C[own.r], label: `${DANGER[own.r]} ${inBand(own.band)} ${dayWord(best.x)}`, why: `Tour you watch · ${none}`, c: t.c }
-          : { key, name: t.n, k: t.k, lv: best.l, color: L.color, label: `${L.label} ${dayWord(best.x)}`, why: `Tour you watch · ${DANGER[dg.r]} ${inBand(dg.band)}`, c: t.c });
+        now.push(gaps.length ? { key, name: t.n, k: t.k, lv: best.l, color: DANGER_C[own.r], label: `${DANGER[own.r]} ${inBand(own.band)} ${dayWord(best.x)}`, why: `Tour you watch · ${none}${dg.lifted ? ` · Light from the day's highest: ${DANGER[dg.r]} ${inBand(dg.band)}` : ""}`, c: t.c }
+          : { key, name: t.n, k: t.k, lv: best.l, color: L.color, label: `${L.label} ${dayWord(best.x)}`, why: `Tour you watch · ${dg.lifted ? `Light from the day's highest: ${DANGER[dg.r]} ${inBand(dg.band)} (this tour: ${DANGER[best.dg0.r]} ${inBand(best.dg0.band)})` : `${DANGER[dg.r]} ${inBand(dg.band)}`}`, c: t.c });
       }
       Object.keys(avyState).forEach((k) => { if (!seen.has(k)) delete avyState[k]; });
       putAvy();

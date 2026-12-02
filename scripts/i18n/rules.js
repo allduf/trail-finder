@@ -215,6 +215,9 @@
     [/^Check (\S+) before you go\.$/, "Consultez $1 avant de partir."],
     [/^(Low|Moderate|Considerable|High|Extreme|Normal caution|Extra caution|Not recommended)(?: (in the alpine|in the treeline|below treeline))? (today|(?:Mon|Tues|Wednes|Thurs|Fri|Satur|Sun)day\b.*)$/, function (m, r, b, d) { return (AVR[r] || AVL[r]) + (b ? " " + AVIN[b] : "") + " " + (d === "today" ? "aujourd'hui" : tt(d).toLowerCase()); }],
     [/^(Low|Moderate|Considerable|High|Extreme) (in the alpine|in the treeline|below treeline)$/, function (m, r, b) { return AVR[r] + " " + AVIN[b]; }],
+    // A watched tour's alert when its light reads the day's highest rating (notify.js, Challenging and Complex terrain).
+    [/^Light from the day's highest: (Low|Moderate|Considerable|High|Extreme) (in the alpine|in the treeline|below treeline)(?: \(this tour: (Low|Moderate|Considerable|High|Extreme) (in the alpine|in the treeline|below treeline)\))?$/, function (m, r, b, r2, b2) {
+      return "Feu selon l'indice le plus élevé du jour : " + AVR[r] + " " + AVIN[b] + (r2 ? " (cette sortie : " + AVR[r2] + " " + AVIN[b2] + ")" : ""); }],
     [/^(?:[Aa]lpine|[Tt]reeline|[Bb]elow treeline): (?:Early season|No rating|No forecast|Spring|Off season)(?:, (?:alpine|treeline|below treeline): (?:Early season|No rating|No forecast|Spring|Off season))*$/, function (m) { var f = avNone(m.charAt(0).toLowerCase() + m.slice(1)); return /^[A-Z]/.test(m) ? f.charAt(0).toUpperCase() + f.slice(1) : f; }],
     [/^(Alpine|Treeline|Below treeline|All bands)(?: and (treeline|below treeline))?, in your regions$/, function (m, a, b) {
       return { Alpine: "Alpin", Treeline: "Limite forestière", "Below treeline": "Sous la limite forestière", "All bands": "Toutes les bandes d'altitude" }[a] + (b ? " et " + AVB[b] : "") + ", dans vos régions"; }],

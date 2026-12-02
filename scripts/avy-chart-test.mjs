@@ -20,7 +20,7 @@ const bands = { lo: 1300, hi: 1900 };
 const day = { alp: 3, tln: 2, btl: 2 };
 const dg = T.dangerIn(day, bands, 600, 1200);   // a tour below treeline only
 ok(dg.r === 2 && dg.band === "btl", "the route's own rating stays below treeline's (2)");
-ok(T.light(T.chartDanger(dg, 1).r, 1) === 0, "simple terrain: below treeline's Moderate, Caution");
+ok(!T.chartDanger(dg, 1).lifted && T.chartDanger(dg, 1).r === 2, "simple terrain: below treeline's own Moderate, never the day's highest");
 const ch = T.chartDanger(dg, 2);
 ok(ch.r === 3 && ch.band === "alp" && ch.lifted, "challenging terrain: the alpine's Considerable, named as the alpine's");
 ok(T.light(ch.r, 2) === 1, "challenging terrain on that day: Extra caution, as Avalanche Canada shows");

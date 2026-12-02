@@ -329,8 +329,8 @@ for (const s of subs) {
       now[key] = best.l;
       if (best.l > (was[key] || 0)) {
         names.unshift(t.n);
-        lines.unshift(gaps.length ? `${t.n}: ${DANGER[(best.dg0 || dg).r]} ${inBands([(best.dg0 || dg).band])} ${avyDay(best.x)} (${gaps.map((b) => `${BAND[b]}: ${TT.noWord(best.x, b)}`).join(", ")})`
-          : `${t.n}: ${TT.LIGHTS[best.l].label} ${avyDay(best.x)} (${DANGER[dg.r]} ${inBands([dg.band])})`);
+        lines.unshift(gaps.length ? `${t.n}: ${DANGER[(best.dg0 || dg).r]} ${inBands([(best.dg0 || dg).band])} ${avyDay(best.x)} (${gaps.map((b) => `${BAND[b]}: ${TT.noWord(best.x, b)}`).join(", ")}${dg.lifted ? `; light from the day's highest: ${DANGER[dg.r]} ${inBands([dg.band])}` : ""})`
+          : `${t.n}: ${TT.LIGHTS[best.l].label} ${avyDay(best.x)} (${dg.lifted ? `day's highest: ${DANGER[dg.r]} ${inBands([dg.band])}; this tour: ${DANGER[best.dg0.r]} ${inBands([best.dg0.band])}` : `${DANGER[dg.r]} ${inBands([dg.band])}`})`);
         keys.push(key);
       }
     }
