@@ -339,14 +339,15 @@ final class TrailMapScreen extends FrameLayout {
 
     // ---------- the map ----------
     private void ready(MapLibreMap m) {
-        if (left) return;
+        if (left || destroyed) return;
         map = m;
         mapView.addOnDidFinishRenderingFrameListener((fully, frameEncodingTime, frameRenderingTime) -> { if (!testNoDraw) framesDrawn++; });
         // The photos' last news, by tile (as TrailMapPlugin.swift, alex's iPhone on LTE 2026-12-01: a white Winter map that
         // said it had drawn): while the open waits for its first drawing, a map fully drawn with photos failed and none
         // come loads its style again after 2 s, twice at most, and the page keeps its own flat map meanwhile.
         // Memory short (as TrailMapPlugin.swift, alex's iPhone 2026-12-01 5:44 PM: the map went black a moment after drawing):
-        // the page is told (alex's usage log) and the map is drawn again. Let go of in destroy().
+        // the page is told (alex's usage log) and the map is drawn again (redraw()). Let go of in destroy(). Android 14 and
+        // later send no such warning to an app on screen: redraw() also runs on resume.
         memory = new android.content.ComponentCallbacks2() {
             @Override public void onTrimMemory(int level) { if (level >= TRIM_MEMORY_RUNNING_LOW && level < TRIM_MEMORY_UI_HIDDEN) memoryLow(); }
             @Override public void onLowMemory() { memoryLow(); }
@@ -922,7 +923,7 @@ final class TrailMapScreen extends FrameLayout {
 
     // ---------- the app's comings and goings (TrailMapPlugin passes them on) ----------
     void onStart() { if (!destroyed) mapView.onStart(); }
-    void onResume() { if (!destroyed) mapView.onResume(); }
+    void onResume() { if (!destroyed) { mapView.onResume(); MAIN.postDelayed(this::redraw, 500); } }
     void onPause() { if (!destroyed) mapView.onPause(); }
     void onStop() { if (!destroyed) mapView.onStop(); }
     private boolean destroyed = false;
@@ -933,8 +934,32 @@ final class TrailMapScreen extends FrameLayout {
             JSObject e = new JSObject();
             e.put("free", AppHealth.freeMB(activity));
             events.send("memoryLow", e);
-            MAIN.postDelayed(() -> { if (!left && !destroyed && map != null) map.triggerRepaint(); }, 500);
+            MAIN.postDelayed(this::redraw, 500);
         });
+    }
+    // As the iPhone's backOnScreen(): one new frame asked for; none in 3 s, the style is loaded again (once a visit);
+    // still none 5 s later, the page shows its own flat map with a note ("notDrawn"). One check at a time. Also on
+    // resume: Android 14 and later no longer tell an app on screen that memory is short.
+    private boolean redrawing = false, redrawReloaded = false;
+    void redraw() {
+        if (left || destroyed || map == null || redrawing) return;
+        redrawing = true;
+        final int drawn = framesDrawn;
+        map.triggerRepaint();
+        MAIN.postDelayed(() -> {
+            if (left || destroyed || framesDrawn != drawn || !isShown() || redrawReloaded) { redrawing = false; return; }
+            redrawReloaded = true;
+            showStyle();
+            final int again = framesDrawn;
+            MAIN.postDelayed(() -> {
+                redrawing = false;
+                if (left || destroyed || framesDrawn != again || !isShown()) return;
+                android.os.PowerManager pm = (android.os.PowerManager) activity.getSystemService(android.content.Context.POWER_SERVICE);
+                JSObject d = new JSObject();
+                d.put("lowPower", pm != null && pm.isPowerSaveMode());
+                events.send("notDrawn", d);
+            }, 5000);
+        }, 3000);
     }
     void destroy() {
         if (destroyed) return;

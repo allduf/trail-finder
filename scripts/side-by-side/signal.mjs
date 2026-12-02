@@ -13,6 +13,8 @@
 // - Android simulator: its own phone network settings (adb emu network speed / delay), airplane mode, Wi-Fi off and on,
 //   and a proxy that never answers for "Wi-Fi with no internet". Battery Saver: the real one.
 // What the app itself measured (a small download timed in the page) is written next to each result.
+// The iPhone runner's own link to GitHub goes through the same interface: cut for up to ~45 s per "no service" open,
+// which the runner rides out (it reconnects); a lost runner shows as a cancelled job, not a failed test.
 import { writeFileSync, appendFileSync } from "node:fs";
 import { join } from "node:path";
 import { middle, memNow } from "./low-power.mjs";
@@ -106,7 +108,8 @@ export async function signalWalk(h) {
   const save = () => { try { writeFileSync(join(OUT, "signal.json"), JSON.stringify({ platform: PLATFORM, results }, null, 1)); } catch {} };
   try {
     for (const power of [false, true]) {
-      if (!ios) { adb(`shell settings put global low_power ${power ? 1 : 0}`); adb(`shell cmd power set-mode ${power ? 1 : 0}`); if (power) adb("shell dumpsys battery unplug"); else adb("shell dumpsys battery reset"); }
+      // Unplugged first: Android turns Battery Saver off while charging (as low-power.mjs).
+      if (!ios) { if (power) adb("shell dumpsys battery unplug"); adb(`shell settings put global low_power ${power ? 1 : 0}`); adb(`shell cmd power set-mode ${power ? 1 : 0}`); if (!power) adb("shell dumpsys battery reset"); }
       for (const n of nets) {
         const label = `${n.name}${power ? (ios ? ", Low Power Mode" : ", Battery Saver") : ""}`, tag = `${n.id}${power ? "-power" : ""}`;
         const problems = [], notes = [], seen = [];
@@ -139,6 +142,7 @@ export async function signalWalk(h) {
             if (c) { problems.push(`${c} (${Math.round((Date.now() - t0) / 1000)} s after opening)`); phone.launch(); await pageUp(60000); }
           }
           stopChanges();
+          if (n.flap || n.switch) setNet(n);   // the test download on the connection itself, not where the last change left it
           speed = await jsq(SPEED, null);
           mem = memNow(ios, tryp);
           if (last.sport && last.sport !== "ski") problems.push(`opened in ${NAMES[last.sport] || last.sport}, not Skiing`);

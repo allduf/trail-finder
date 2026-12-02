@@ -99,7 +99,7 @@ createServer(async (req, res) => {
   // data/app-build.json said build 32 and showed "New version of the app" on the iPhone simulator).
   if (/^data\//.test(path)) {
     try {
-      const r = await fetch(LIVE + path + (u.search || ""), { signal: AbortSignal.timeout(20000) });
+      const r = await fetch(LIVE + path + (u.search || ""), process.env.WALK === "signal" ? { signal: AbortSignal.timeout(20000) } : undefined);
       if (r.ok) {
         const type = r.headers.get("content-type") || "application/octet-stream", b = Buffer.from(await r.arrayBuffer());
         if (process.env.WALK === "signal") dataKept.set(path, { type, b });

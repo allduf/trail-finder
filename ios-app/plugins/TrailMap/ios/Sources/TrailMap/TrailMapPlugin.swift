@@ -880,17 +880,25 @@ final class TrailMapScreen: UIViewController, MLNMapViewDelegate, UIGestureRecog
     // after Control Center opened to start a screen recording, Skiing's map under the page stayed white (the screen's
     // own paper colour, nothing drawn) until another style was picked. If no frame comes within 3 s, the style is loaded
     // again; if still none 5 s later, the page is told ("notDrawn") and shows its own flat map with a note: never a blank map.
+    // One check at a time (memory warnings can come a second apart), and the style loaded again once a visit at most
+    // (a reload takes memory too).
+    private var redrawing = false, redrawReloaded = false
     @objc private func backOnScreen() {
         DispatchQueue.main.async { [weak self] in
-            guard let s = self, s.isViewLoaded, !s.left else { return }
+            guard let s = self, s.isViewLoaded, !s.left, !s.redrawing else { return }
+            s.redrawing = true
             let drawn = s.framesDrawn
             s.map.triggerRepaint()   // one new frame, even when nothing moves
             DispatchQueue.main.asyncAfter(deadline: .now() + 3) { [weak s] in
-                guard let s = s, !s.left, s.framesDrawn == drawn, s.onScreen else { return }
+                guard let s = s else { return }
+                guard !s.left, s.framesDrawn == drawn, s.onScreen, !s.redrawReloaded else { s.redrawing = false; return }
+                s.redrawReloaded = true
                 s.showStyle()
                 let again = s.framesDrawn
                 DispatchQueue.main.asyncAfter(deadline: .now() + 5) { [weak s] in
-                    guard let s = s, !s.left, s.framesDrawn == again, s.onScreen else { return }
+                    guard let s = s else { return }
+                    s.redrawing = false
+                    guard !s.left, s.framesDrawn == again, s.onScreen else { return }
                     s.onEvent?("notDrawn", ["lowPower": TrailMapScreen.lowPower])
                 }
             }

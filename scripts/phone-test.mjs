@@ -697,7 +697,9 @@ async function photoFailCheck() {
   // memory warning and a still map isn't drawn again). Both apps draw again on a memory warning and tell the page.
   const mf = (t.match(/@objc private func memoryLow\(\)[\s\S]*?\n    \}\n/) || [""])[0];
   if (!/selector: #selector\(memoryLow\), name: UIApplication\.didReceiveMemoryWarningNotification/.test(t) || !/backOnScreen\(\)/.test(mf) || !/"memoryLow"/.test(mf)) problems.push("iPhone: a memory warning must draw the map again (backOnScreen) and tell the page");
-  if (!/registerComponentCallbacks\(memory\)/.test(a) || !/void memoryLow\(\)[\s\S]*?triggerRepaint\(\)/.test(a) || !/unregisterComponentCallbacks\(memory\)/.test(a)) problems.push("Android: a memory warning must draw the map again and the listener must go in destroy()");
+  const am = (a.match(/private void memoryLow\(\) \{[\s\S]*?\n    \}\n/) || [""])[0], ar2 = (a.match(/void redraw\(\) \{[\s\S]*?\n    \}\n/) || [""])[0];
+  if (!/registerComponentCallbacks\(memory\)/.test(a) || !/redraw/.test(am) || !/"memoryLow"/.test(am) || !/unregisterComponentCallbacks\(memory\)/.test(a)) problems.push("Android: a memory warning must tell the page and draw the map again (redraw), and its listener must go in destroy()");
+  if (!/triggerRepaint\(\)/.test(ar2) || !/showStyle\(\)/.test(ar2) || !/"notDrawn"/.test(ar2)) problems.push("Android: redraw() must ask for a frame, load the style again, then send notDrawn (as the iPhone's backOnScreen)");
   results.push({ sport: "app", step: "Native map never stays blank (photos failed, memory warning)", ok: !problems.length, note: problems.join(" · "), shot: "" });
   console.log(`${problems.length ? "✗" : "✓"} App builds: native map never stays blank (photos failed, memory warning)${problems.length ? "\n    " + problems.join("\n    ") : ""}`);
 }

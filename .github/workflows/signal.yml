@@ -7,7 +7,7 @@ name: Signal test
 # a black map, a blank map shown as the phone's map, a crash, or the web 3D map. See scripts/side-by-side/signal.mjs.
 on:
   pull_request:
-    paths: ["ios-app/**", "android-app/**", "native-map.js", "scripts/side-by-side/signal.mjs", ".github/workflows/signal.yml"]
+    paths: ["ios-app/**", "android-app/**", "native-map.js", "scripts/side-by-side/signal.mjs", "scripts/side-by-side/run.mjs", "scripts/side-by-side/low-power.mjs", "scripts/side-by-side/android.sh", ".github/workflows/signal.yml"]
   push:
     branches: [main]
     paths: ["ios-app/**", "android-app/**", "native-map.js"]
