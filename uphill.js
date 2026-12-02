@@ -69,7 +69,7 @@
   // The resort's words: a route's middle status is "Use caution" on its legend, a zone's is "Experts only".
   const WORD = { open: "Open", caution: "Use caution", closed: "Closed", perm: "Permanently closed" };
   const wordOf = (x) => (x.kind === "zone" && x.s === "closed" ? "Closed today" : x.kind !== "route" && x.s === "caution" ? "Experts only" : WORD[x.s] || "Status not given");
-  const keyOf = (x) => `${x.src}|${x.kind}|${x.early ? 1 : 0}|${x.n}`;
+  const keyOf = (x) => `${x.src}|${x.kind}|${x.early ? 1 : 0}|${x.m || ""}|${x.n}`;   // (same name on both mountains: two areas)
   const KIND = { route: "Uphill route", early: "Early season uphill route", zone: "Zone", perm: "Permanently closed area", list: "Uphill routes" };
 
   const css = document.createElement("style");
@@ -98,6 +98,13 @@ dialog.uh-dlg ul.uh-list li { display: flex; align-items: center; gap: 8px; padd
 dialog.uh-dlg ul.uh-list li i { width: 10px; height: 10px; border-radius: 50%; background: var(--c); flex: none; }
 dialog.uh-dlg ul.uh-list li span:last-child { margin-left: auto; color: var(--muted); font-size: .84rem; text-align: right; }
 dialog.uh-dlg h3.uh-g { margin: 12px 0 0; font-size: .86rem; color: var(--muted); }
+.uh-slot .uh-sh { margin: 12px 0 4px; font-size: .9rem; font-weight: 700; }
+.uh-slot .uh-zones { display: flex; flex-wrap: wrap; gap: 6px; }
+.uh-slot .uh-zones button { display: inline-flex; align-items: center; gap: 6px; min-height: 34px; padding: 5px 10px; border-radius: 999px; border: 1px solid color-mix(in srgb, var(--c) 45%, transparent); background: color-mix(in srgb, var(--c) 10%, transparent); color: var(--fg); font: inherit; font-size: .84rem; cursor: pointer; }
+.uh-slot .uh-zones button i { width: 10px; height: 10px; border-radius: 3px; background: var(--c); flex: none; }
+.uh-slot .uh-zones button small { color: var(--muted); font-size: .76rem; }
+.uh-slot .uh-none { margin: 4px 0 0; font-size: .8rem; color: var(--muted); }
+#skiPane .uh-run { margin: 6px 0 0; }
 .sk-key .uh-karea { display: inline-block; width: 18px; height: 12px; border-radius: 3px; vertical-align: middle; }
 `;
   document.head.appendChild(css);
@@ -153,9 +160,9 @@ dialog.uh-dlg h3.uh-g { margin: 12px 0 0; font-size: .86rem; color: var(--muted)
     const want = near().filter((s) => force || !live[s.id] || Date.now() - live[s.id].at > EVERY);
     if (!want.length) return;
     polling = Promise.all(want.map((s) => readSource(s)
-      .then((items) => { live[s.id] = { items, at: Date.now() }; })
-      .catch((e) => { live[s.id] = { items: (live[s.id] && live[s.id].items) || [], at: Date.now(), err: 1, why: window.tfErrText ? window.tfErrText(e) : "" }; })))
-      .finally(() => { polling = null; draw(); if (dlg.open && selected) { const x = near().flatMap((s) => (live[s.id] ? live[s.id].items : [])).find((y) => keyOf(y) === selected); if (x) openBox(x); } });
+      .then((items) => { live[s.id] = { items, at: Date.now(), okAt: Date.now() }; })
+      .catch((e) => { live[s.id] = { items: (live[s.id] && live[s.id].items) || [], at: Date.now(), okAt: live[s.id] && live[s.id].okAt, err: 1, why: window.tfErrText ? window.tfErrText(e) : "" }; })))
+      .finally(() => { polling = null; draw(); fillSlots(); if (dlg.open && selected) { const x = near().flatMap((s) => (live[s.id] ? live[s.id].items : [])).find((y) => keyOf(y) === selected); if (x) openBox(x); } });
     return polling;
   }
   function schedule() {
@@ -232,8 +239,11 @@ dialog.uh-dlg h3.uh-g { margin: 12px 0 0; font-size: .86rem; color: var(--muted)
   function draw() {
     layer.clearLayers();
     setNote(); keyRender();
-    if (!shown()) return;
-    const items = near().flatMap((s) => (live[s.id] ? live[s.id].items : []));
+    // With the switch off, an area picked from a lift's or run's list is still drawn while its box is open.
+    const pick = !shown() && selected && isSki() ? Object.values(live).flatMap((v) => v.items).filter((x) => keyOf(x) === selected) : [];
+    if (pick.length && !map.hasLayer(layer)) layer.addTo(map);
+    if (!shown() && !pick.length) { if (map.hasLayer(layer)) map.removeLayer(layer); return; }
+    const items = pick.length ? pick : near().flatMap((s) => (live[s.id] ? live[s.id].items : []));
     for (const x of items) {
       const sel = selected === keyOf(x), tap = (e) => { if (planning()) return; L.DomEvent.stopPropagation(e); openBox(x); };   // planning a tour: a point there
       if (x.kind === "list") {   // a resort with its uphill status on its own page: a dot at the resort
@@ -272,6 +282,7 @@ dialog.uh-dlg h3.uh-g { margin: 12px 0 0; font-size: .86rem; color: var(--muted)
   const shown = () => on && isSki();
   function sync() {
     placeBtn(); setBtn();
+    if (!isSki() && dlg.open) dlg.close();   // a box opened from a lift's list doesn't stay over another sport
     const want = shown();
     if (want && !map.hasLayer(layer)) layer.addTo(map);
     if (!want && map.hasLayer(layer)) map.removeLayer(layer);
@@ -342,9 +353,66 @@ dialog.uh-dlg h3.uh-g { margin: 12px 0 0; font-size: .86rem; color: var(--muted)
   dlg.addEventListener("click", (e) => { if (e.target === dlg) dlg.close(); });
   dlg.addEventListener("close", () => { selected = null; draw(); });
 
+  // ---------- a resort's closed areas, on its lift and run cards (alex 2026-12-02: "when a click on resort in skiing.
+  // i want to see the zone close and permenatly close in the resort") ----------
+  // closedSlot(lat, lon): a place for the list, filled here once the resort's map has been read (read now if it
+  // hasn't been, even with the Uphill routes switch off). Tapping a name shows that area on the map with its box.
+  const srcAt = (lat, lon) => SOURCES.find((s) => !s.list && lat > s.box[0] && lat < s.box[2] && lon > s.box[1] && lon < s.box[3]);
+  const closedOf = (s) => (live[s.id] ? live[s.id].items : []).filter((x) => x.kind !== "route" && (x.s === "closed" || x.s === "perm"))
+    .sort((a, b) => (a.s === b.s ? a.n.localeCompare(b.n) : a.s === "closed" ? -1 : 1));
+  function fillSlots() {
+    document.querySelectorAll(".uh-slot[data-src]").forEach((el) => {
+      const s = SOURCES.find((y) => y.id === el.dataset.src), v = s && live[s.id];
+      if (!v) return;
+      const seen = new Set(), rows = closedOf(s).filter((x) => { const k = keyOf(x); if (seen.has(k)) return false; seen.add(k); return true; });
+      const head = `<p class="uh-sh"><span>Closed areas at ${esc(s.name)}</span></p>`;
+      // A failed read says so; a list kept from an earlier read shows when that read was.
+      const foot = v.err ? `<p class="uh-none"><span>The resort's terrain status map didn't answer just now.</span>${rows.length && v.okAt ? ` <span>This is what it showed ${esc(ago(v.okAt))}.</span>` : ""}</p>`
+        : `<p class="uh-none"><span>From the resort's terrain status map</span> <span>(read ${esc(ago(v.okAt || v.at))})</span>.</p>`;
+      el.innerHTML = head + (rows.length ? `<div class="uh-zones">${rows.map((x) => `<button type="button" data-uh-key="${esc(keyOf(x))}" style="--c:${x.s === "perm" ? C.perm : C.closed}"><i></i><span>${esc(x.n || KIND[x.kind])}</span><small>${esc(x.s === "perm" ? "Permanently closed" : "Closed today")}</small></button>`).join("")}</div>` : v.err ? "" : `<p class="uh-none">None marked closed on the resort's map.</p>`) + foot;
+    });
+  }
+  // Each resort's own read for the cards, apart from the map's poll (which only reads resorts in view), again
+  // once the last read is over EVERY old.
+  const slotReads = {};
+  function closedSlot(lat, lon) {
+    const s = srcAt(lat, lon);
+    if (!s) return "";
+    const v = live[s.id];
+    if ((!v || Date.now() - v.at > EVERY) && !slotReads[s.id]) {
+      slotReads[s.id] = readSource(s)
+        .then((items) => { live[s.id] = { items, at: Date.now(), okAt: Date.now() }; },
+          () => { live[s.id] = { items: (live[s.id] && live[s.id].items) || [], at: Date.now(), okAt: live[s.id] && live[s.id].okAt, err: 1 }; })
+        .finally(() => { delete slotReads[s.id]; draw(); fillSlots(); });
+    }
+    setTimeout(fillSlots, 0);
+    return `<div class="uh-slot" data-src="${esc(s.id)}"></div>`;
+  }
+  // A tap on a name: the lift's box closes, the map goes to the area, and the area's own box opens.
+  document.addEventListener("click", (e) => {
+    const b = e.target && e.target.closest && e.target.closest("[data-uh-key]");
+    if (!b) return;
+    const x = Object.values(live).flatMap((v) => v.items).find((y) => keyOf(y) === b.dataset.uhKey);
+    if (!x) return;
+    const d = b.closest("dialog"); if (d && d !== dlg && d.open) d.close();
+    try { map.fitBounds(L.latLngBounds(polys(x.g).flat(2)), { padding: [40, 40], maxZoom: 15 }); } catch {}
+    openBox(x);
+  });
+  // A ski run's details (winter.js "tf:ski-select"): the list under the resort's run status (lifts.js #lfRunSt).
+  window.addEventListener("tf:ski-select", (e) => {
+    const r = e.detail && e.detail.item;
+    const old = $("uhRunClosed"); if (old) old.remove();
+    if (!r || (r.type !== "resort" && r.type !== "offpiste") || !r.lines || !r.lines[0]) return;
+    const p = r.lines[0][Math.floor(r.lines[0].length / 2)], html = closedSlot(p[0], p[1]);
+    const tag = $("skRcTag"), detail = $("skDetail");
+    if (!html || !tag || !detail || !detail.contains(tag)) return;
+    const el = document.createElement("div"); el.id = "uhRunClosed"; el.className = "uh-run"; el.innerHTML = html;
+    ($("lfRunSt") || tag).after(el);   // (lifts.js puts its line right after the tag when it comes later: still above this)
+  });
+
   let lastSki = isSki();
   new MutationObserver(() => { if (isSki() !== lastSki) { lastSki = isSki(); sync(); } }).observe(document.body, { attributes: true, attributeFilter: ["class"] });
   new MutationObserver(() => { if (!btn.isConnected) placeBtn(); }).observe($("layersMenu") || document.body, { childList: true, subtree: true });
-  window.tfUphill = { sources: () => SOURCES.map((s) => ({ id: s.id, name: s.name })), poll: () => poll(true), items: (id) => (live[id] ? live[id].items : []), open: (n) => { for (const v of Object.values(live)) { const x = v.items.find((y) => y.n === n); if (x) { openBox(x); return true; } } return false; } };
+  window.tfUphill = { closedSlot, sources: () => SOURCES.map((s) => ({ id: s.id, name: s.name })), poll: () => poll(true), items: (id) => (live[id] ? live[id].items : []), open: (n) => { for (const v of Object.values(live)) { const x = v.items.find((y) => y.n === n); if (x) { openBox(x); return true; } } return false; } };
   sync();
 })();
