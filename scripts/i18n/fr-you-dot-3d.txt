@@ -1,0 +1,2 @@
+Your location dot now shows on the website's 3D map too, not only on the flat map. ||| Le point de votre position s'affiche maintenant aussi sur la carte 3D du site Web, pas seulement sur la carte à plat.
+You are here ||| Vous êtes ici

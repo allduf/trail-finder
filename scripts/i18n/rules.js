@@ -88,6 +88,7 @@
     [/^at (?!the |least |most |any |all |first |last |night |dawn |dusk )(.+)$/, "à $1"],
     [/^wind (\d+) km\/h(?:, gusts (\d+))?$/, function (m, w, g) { return "vent " + w + " km/h" + (g ? ", rafales " + g : ""); }],
     [/^snow above about ([\d,]+) m$/, function (m, n) { return "neige au-dessus d'environ " + n.replace(",", " ") + " m"; }],
+    [/^sunset (\d+):(\d\d) ([AaPp])\.? ?[Mm]\.?$/, function (m, h, mi, ap) { return "coucher du soleil " + ((+h % 12) + (/p/i.test(ap) ? 12 : 0)) + " h " + mi; }],   // French times read 17 h 13
     [/^sunset (.+)$/, "coucher du soleil $1"],
     [/^(\d+) cm of snow$/, "$1 cm de neige"],
     [/^(\d+) mm of rain$/, "$1 mm de pluie"],
@@ -150,6 +151,8 @@
     [/^avalanche seen(, someone caught)?$/, function (m, c) { return "avalanche vue" + (c ? ", une personne prise" : ""); }],
     [/^(\d+) reports? of avalanches$/, function (m, n) { return n + " rapport" + (n === "1" ? "" : "s") + " d'avalanches"; }],
     // The rest of a riders' report line (winter.js minHtml): ", 3 km away: Metal Dome", ", 3 reports in all.", "…and 4 more on".
+    // Heli and cat list (helicat.js): "12 km to its terrain", "0 km to its base".
+    [/^([\d,]+) km to its (terrain|base)$/, function (m, n, w) { return "à " + n.replace(/,/g, "\u00a0") + " km " + (w === "terrain" ? "de son territoire" : "de sa base"); }],
     [/^(\d+) km away(?:: (.+))?$/, function (m, n, t) { return "à " + n + " km" + (t ? " : " + t : ""); }],
     [/^(\d+) reports? in all$/, function (m, n) { return n + " rapport" + (n === "1" ? "" : "s") + " en tout"; }],
     [/^and (\d+) more on$/, "et $1 de plus sur"],
@@ -212,6 +215,9 @@
     [/^Check (\S+) before you go\.$/, "Consultez $1 avant de partir."],
     [/^(Low|Moderate|Considerable|High|Extreme|Normal caution|Extra caution|Not recommended)(?: (in the alpine|in the treeline|below treeline))? (today|(?:Mon|Tues|Wednes|Thurs|Fri|Satur|Sun)day\b.*)$/, function (m, r, b, d) { return (AVR[r] || AVL[r]) + (b ? " " + AVIN[b] : "") + " " + (d === "today" ? "aujourd'hui" : tt(d).toLowerCase()); }],
     [/^(Low|Moderate|Considerable|High|Extreme) (in the alpine|in the treeline|below treeline)$/, function (m, r, b) { return AVR[r] + " " + AVIN[b]; }],
+    // A watched tour's alert when its light reads the day's highest rating (notify.js, Challenging and Complex terrain).
+    [/^Light from the day's highest: (Low|Moderate|Considerable|High|Extreme) (in the alpine|in the treeline|below treeline)(?: \(this tour: (Low|Moderate|Considerable|High|Extreme) (in the alpine|in the treeline|below treeline)\))?$/, function (m, r, b, r2, b2) {
+      return "Feu selon l'indice le plus élevé du jour : " + AVR[r] + " " + AVIN[b] + (r2 ? " (cette sortie : " + AVR[r2] + " " + AVIN[b2] + ")" : ""); }],
     [/^(?:[Aa]lpine|[Tt]reeline|[Bb]elow treeline): (?:Early season|No rating|No forecast|Spring|Off season)(?:, (?:alpine|treeline|below treeline): (?:Early season|No rating|No forecast|Spring|Off season))*$/, function (m) { var f = avNone(m.charAt(0).toLowerCase() + m.slice(1)); return /^[A-Z]/.test(m) ? f.charAt(0).toUpperCase() + f.slice(1) : f; }],
     [/^(Alpine|Treeline|Below treeline|All bands)(?: and (treeline|below treeline))?, in your regions$/, function (m, a, b) {
       return { Alpine: "Alpin", Treeline: "Limite forestière", "Below treeline": "Sous la limite forestière", "All bands": "Toutes les bandes d'altitude" }[a] + (b ? " et " + AVB[b] : "") + ", dans vos régions"; }],
@@ -286,6 +292,7 @@
     [/^(\d+) new trails? from the last (.+), newest first\.(.*)$/, function (m, n, p, rest) { return n + " nouveaux sentiers des derniers " + p.replace(/months?/, "mois").replace(/years?/, "ans").replace(/weeks?/, "semaines") + ", les plus récents d'abord." + rest; }],
     [/^Freezing level now about ([\d,\s]+ m), up to ([\d,\s]+ m) in the next day\.$/, "Isotherme 0 °C vers $1 en ce moment, jusqu'à $2 d'ici demain."],
     [/^Avalanche weather at ([\d,\s]+ m)$/, "Météo avalanche à $1"],
+    [/^Up high, at ([\d,\s]+) m$/, function (m, e) { return "En altitude, à " + e.replace(/,/g, " ") + " m"; }],
     [/^Weather models at ([\d,\s]+) m: (\d+) cm of new snow in the last day, (\d+) cm in 3 days, about (\d+) cm in the next day, wind up to (\d+) km\/h in the last day and the next 12 hours\.$/, function (m, e, a, b, c, w) { return "Modèles météo à " + e.replace(/,/g, " ") + " m : " + a + " cm de neige fraîche le dernier jour, " + b + " cm en 3 jours, environ " + c + " cm d'ici demain, vent jusqu'à " + w + " km/h le dernier jour et les 12 prochaines heures."; }],
     [/^Freezing level about ([\d,\s]+) m now and in the next day\.$/, function (m, e) { return "Isotherme 0 °C vers " + e.replace(/,/g, " ") + " m en ce moment et d'ici demain."; }],
     [/^(\d+) operations: (\d+) heli-skiing, (\d+) cat skiing(?: \((\d+) do both\))?\. Tap one for terrain, season, trips, price and booking\.$/, function (m, n, h, c, b) { return n + " entreprises : " + h + " d'héliski, " + c + " de ski en chenillette" + (b ? " (" + b + " font les deux)" : "") + ". Touchez-en une pour le terrain, la saison, les séjours, le prix et la réservation."; }],
@@ -457,5 +464,47 @@
     [/^(\d+) km · (\d+)% dirt · season (.+)$/, function (m, k, d, se) { return k + " km · " + d + " % de terre · saison " + dt(se.replace("-", " - ")); }],
     [/^Bite estimate$/, "Activité estimée"],
     [/^Snow on the ground, about (\d+) cm$/, "Neige au sol, environ $1 cm"],
+    // Hiking: a trail's closed season, in its source's words (hike.js seasonClosed)
+    [/^(The Resort Municipality of Whistler|Alberta Parks|.+?) lists (this trail|its alpine trails, this one included,|.+?) as closed (from (\w+) to (\w+)|from (\w+ \d+) to (\w+ \d+)|at this time of year)$/, function (m, by, what, say, m1, m2, d1, d2) {
+      var who = by === "The Resort Municipality of Whistler" ? "La Municipalité de villégiature de Whistler" : by === "The trail's manager" ? "Le gestionnaire du sentier" : by;
+      var w = what === "this trail" ? "ce sentier" : what === "its alpine trails, this one included," ? "ses sentiers alpins, dont celui-ci," : what === "the part from Jewell Bay Campground south to Lorette Creek" ? "le tronçon du camping Jewell Bay vers le sud jusqu'au ruisseau Lorette" : what;
+      var when = m1 ? "de " + (MON[m1] || m1) + " à " + (MON[m2] || m2) : d1 ? "du " + dt(d1) + " au " + dt(d2) : "à cette période de l'année";
+      return who + " indique une fermeture pour " + w + " " + when; }],
+    [/^([\d.]+) mm rain or snow \(as water\)$/, "$1 mm de pluie ou de neige (en eau)"],
+    // Hiking's Along the way: places with no name on the map, counted on one line (hike.js alongHike)
+    [/^(\d+) (huts or shelters|campsites|summits|viewpoints|waterfalls|drinking water points)$/, function (m, n, w) { return n + " " + { "huts or shelters": "refuges ou abris", campsites: "campings", summits: "sommets", viewpoints: "belvédères", waterfalls: "chutes", "drinking water points": "points d'eau potable" }[w]; }],
+    // Hiking's Avalanche Canada line (hike.js avyLineOf): which band the top is likely in, an estimate
+    [/^The top \(([\d,]+ m)\) is likely (below treeline|at treeline|in the alpine): an estimate of where treeline is here\.$/, function (m, h, b) {
+      return "Le sommet (" + h.replace(",", " ") + ") est probablement " + { "below treeline": "sous la limite forestière", "at treeline": "à la limite forestière", "in the alpine": "dans l'alpin" }[b] + " : une estimation de la limite forestière ici."; }],
+    // Hiking in French (Hiking review upgrade 8, 2026-12-01): the hike card, Today and the Snow line card (hike.js)
+    [/^· up ([\d,]+) m( from the low end| from the start)?$/, function (m, u, f) { return "· montée " + u.replace(",", " ") + " m" + (f === " from the low end" ? " depuis le bas" : f ? " depuis le départ" : ""); }],
+    [/^\(4 km\/h plus 1 h for every 500 m up; add breaks\)$/, "(4 km/h plus 1 h par 500 m de montée; ajoutez les pauses)"],
+    [/^About (\d+) cm of snow at the top \(([\d,]+) m\) now$/, function (m, c, h) { return "Environ " + c + " cm de neige au sommet (" + h.replace(",", " ") + " m) en ce moment"; }],
+    [/^Little or no snow at the top \(([\d,]+) m\)$/, function (m, h) { return "Peu ou pas de neige au sommet (" + h.replace(",", " ") + " m)"; }],
+    [/^(\d+) cm of snow coming at the top in the next day$/, "$1 cm de neige prévus au sommet d'ici un jour"],
+    [/^Next 24 h up there: (-?\d+) to (-?\d+)°C(, ice likely in the shade)?$/, function (m, a, b, i) { return "Prochaines 24 h là-haut : " + a + " à " + b + " °C" + (i ? ", glace probable à l'ombre" : ""); }],
+    [/^(No snow or closures found today|Snow on the trail|Check first) \((\d+)\)$/, function (m, w, n) { return { "No snow or closures found today": "Pas de neige ni de fermeture trouvée aujourd'hui", "Snow on the trail": "Neige sur le sentier", "Check first": "À vérifier d'abord" }[w] + " (" + n + ")"; }],
+    [/^top ([\d,]+) m$/, function (m, h) { return "sommet " + h.replace(",", " ") + " m"; }],
+    [/^(-?\d+)°C up top$/, "$1 °C au sommet"],
+    [/^rain (\d+)%$/, "pluie $1 %"],
+    [/^(\d+) cm snow$/, "$1 cm de neige"],
+    [/^Here today: (-?\d+) to (-?\d+)°C(.*)$/, function (m, a, b, rest) {
+      rest = rest.replace(/, rain (\d+)%/, ", pluie $1 %").replace(/, snow above about ([\d,]+) m/, function (x, h) { return ", neige au-dessus d'environ " + h.replace(",", " ") + " m"; })
+        .replace(/, sunset (\d+):(\d\d) ([AaPp])\.? ?[Mm]\.?/, function (x, h, mi, ap) { return ", coucher du soleil " + ((+h % 12) + (/p/i.test(ap) ? 12 : 0)) + " h " + mi; });
+      return "Ici aujourd'hui : " + a + " à " + b + " °C" + rest; }],
+    [/^Nearest (\d+) hikes within (\d+) km of the middle of the map\. Move the map and tap Today again for another area\.$/, "Les $1 randonnées les plus proches, à moins de $2 km du centre de la carte. Déplacez la carte et touchez Aujourd'hui de nouveau pour un autre secteur."],
+    [/^Around the middle of the map \(the valley here is about ([\d,]+) m\)\. The snow line is a model estimate: above it, snow on the trail is likely\. Snow already on the ground can stay well below it into early summer: tap a hike for the snow at its top\. Weather: Open-Meteo\.$/, function (m, h) {
+      return "Autour du centre de la carte (la vallée ici est à environ " + h.replace(",", " ") + " m). La limite de neige est une estimation d'un modèle : au-dessus, de la neige sur le sentier est probable. La neige déjà au sol peut rester bien plus bas jusqu'au début de l'été : touchez une randonnée pour la neige à son sommet. Météo : Open-Meteo."; }],
+    [/^(No|No other) closures or wildfires reported near it in the parks' and wildfire services' lists\. They post new ones often: check before you go\.$/, function (m, w) { return (w === "No" ? "Aucune fermeture ni aucun feu signalé" : "Aucune autre fermeture ni aucun feu signalé") + " près d'ici dans les listes des parcs et des services des feux de forêt. Ils en publient souvent de nouveaux : vérifiez avant de partir."; }],
+    [/^· ((?:dirt|wood|gravel|rock|ground|grass|paved|asphalt|compacted|fine gravel|sand|roots|boardwalk|unpaved|concrete|earth|mud|pebblestone|stone)(?:, (?:dirt|wood|gravel|rock|ground|grass|paved|asphalt|compacted|fine gravel|sand|roots|boardwalk|unpaved|concrete|earth|mud|pebblestone|stone))*)$/, function (m, l) {
+      var F = { dirt: "terre", wood: "bois", gravel: "gravier", rock: "roc", ground: "sol naturel", grass: "herbe", paved: "revêtu", asphalt: "asphalte", compacted: "compacté", "fine gravel": "gravier fin", sand: "sable", roots: "racines", boardwalk: "trottoir de bois", unpaved: "non revêtu", concrete: "béton", earth: "terre", mud: "boue", pebblestone: "galets", stone: "pierre" };
+      return "· " + l.split(", ").map(function (x) { return F[x] || x; }).join(", "); }],
+    // Ask in Hiking (ask.js): the list's heading and the empty answer
+    [/^((?:Easy|Moderate|Hard|Expert)(?: or (?:easy|moderate|hard|expert))*)? ?hikes near (.+)$/i, function (m, g, w) { var G = { easy: "faciles", moderate: "modérées", hard: "difficiles", expert: "expertes", or: "ou" }; return "Randonnées " + (g ? g.toLowerCase().split(" ").map(function (x) { return G[x] || x; }).join(" ") + " " : "") + "près de " + (w === "you" ? "vous" : w); }],
+    [/^No (.*?)hikes( with that along the way)? found within (\d+) km of (.+) on the map\. Try fewer words, or move the map and ask again\.$/, function (m, g, a, r, w) { var G = { easy: "facile", moderate: "modérée", hard: "difficile", expert: "experte", or: "ou" }; return "Aucune randonnée " + (g ? g.trim().split(" ").map(function (x) { return G[x] || x; }).join(" ") + " " : "") + (a ? "avec cela en chemin " : "") + "trouvée à moins de " + r + " km de " + w + " sur la carte. Essayez avec moins de mots, ou déplacez la carte et redemandez."; }],
+    // Hiking's main trail and there and back (hike.js renderHike)
+    [/^Along the main trail, ([\d.,]+ k?m) from the start to the far end; side branches not counted\.$/, function (m, d) { return "Sur le sentier principal, " + d.replace(".", ",").replace(/(\d),(\d{3})/, "$1 $2") + " du départ jusqu'au bout ; les embranchements ne sont pas comptés."; }],
+    [/^\(([\d.,]+ k?m), up ([\d,]+) m in all\)$/, function (m, d, u) { return "(" + d.replace(".", ",") + ", montée " + u.replace(",", " ") + " m en tout)"; }],
+    [/^up ([\d,]+) m$/, function (m, h) { return "montée " + h.replace(",", " ") + " m"; }],
     [/^([1-5]) (Low|Moderate|Considerable|High|Extreme)$/, function (m, n, w) { return n + " " + { Low: "Faible", Moderate: "Modéré", Considerable: "Considérable", High: "Élevé", Extreme: "Extrême" }[w]; }],
   ];

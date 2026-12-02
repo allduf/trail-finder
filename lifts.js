@@ -96,6 +96,22 @@ dialog.lf-dlg .lf-today dd { font-weight: 400; overflow-wrap: anywhere; }
   }).catch(() => { notes = null; return {}; }));
   let noteMap = {};
   loadNotes().then((m) => { noteMap = m; if (dlg.open && selected) open(selected); });
+  // Opening day the resort announced (data/ski-opening.json, hand-edited; Skiing feature review, alex chose 2026-12-01):
+  // shown while the resort is closed for the season or hasn't posted its lift report yet. Only before that day.
+  let opening = null;   // read the first time a card needs it
+  function openingHtml(rid) {
+    if (!opening) {
+      opening = {};
+      fetch("data/ski-opening.json", { cache: "no-cache" }).then((r) => (r.ok ? r.json() : {})).then((d) => { opening = d.resorts || {}; if (dlg.open && selected && opening[selected.r]) open(selected); }).catch(() => { opening = null; });
+      return "";
+    }
+    const o = opening[rid];
+    // The phone's own calendar (it is likely near the resort), so an eastern resort's day doesn't outlast it.
+    if (!o || !/^\d{4}-\d\d-\d\d$/.test(o.date || "") || o.date < new Date().toLocaleDateString("sv-SE")) return "";
+    const fr = window.tfLang && window.tfLang.lang === "fr";
+    const day = new Date(o.date + "T12:00:00").toLocaleDateString(fr ? "fr-CA" : "en-CA", { weekday: "short", month: "short", day: "numeric" });
+    return `<p class="lf-sub" style="margin:8px 0 0"><span>Opening day planned by the resort:</span> <b>${esc(day)}</b> <span>(snow permitting, it can change).</span>${o.src ? ` <a href="${esc(o.src)}" target="_blank" rel="noopener">Source ↗</a>` : ""}</p>`;
+  }
   const noteOf = (l) => noteMap[String(l.id).replace(/^\D+/, "")] || null;
   function noteHtml(l) {
     const n = noteOf(l);
@@ -275,7 +291,10 @@ dialog.lf-dlg .lf-today dd { font-weight: 400; overflow-wrap: anywhere; }
     const wait = st.w != null && st.s === "open" ? (st.w > 0 ? `<span><strong>${st.w} min</strong>wait</span>` : `<span><strong>No wait</strong>walk on</span>`) : "";
     const hours = st.o || st.c ? `${st.o ? fmtT(st.o) : "?"} – ${st.c ? fmtT(st.c) : "?"}` : "";
     const why = st.some ? `${esc(r.name || "The resort")} says ${st.some[0]} of its ${st.some[1]} lifts run today but not which ones.` : st.byCount ? `${esc(r.name || "The resort")} says ${st.byCount[0]} of its ${st.byCount[1]} lifts run today.` : st.s !== "none" ? "" : !r.live || (v && v.missing) ? `${esc(r.name || "This resort")} doesn't publish a lift status the app can read yet.` : liveErr ? esc(liveErr) + "." : waiting ? "Getting the live status…" : st.empty ? `${esc(r.name || "The resort")} hasn't posted its lift status yet (it starts when the season opens).` : "This lift isn't in the resort's lift report.";
-    const seasonNote = season(l.r) ? `<p class="lf-sub" style="margin:8px 0 0">Closed for the season: the resort's last lift report was ${esc(new Date(v.t).toLocaleDateString(undefined, { month: "short", day: "numeric" }))}.</p>` : "";
+    const seasonNote = (season(l.r) ? `<p class="lf-sub" style="margin:8px 0 0">Closed for the season: the resort's last lift report was ${esc(new Date(v.t).toLocaleDateString(undefined, { month: "short", day: "numeric" }))}.</p>` : "")
+      // Every lift closed in the resort's report (any age), no report yet, or no live status: never over a report of
+      // lifts running (a resort can open early).
+      + (!r.live || st.empty || (v && v.lifts && v.lifts.length && v.lifts.every((x) => x.s === "closed")) ? openingHtml(l.r) : "");
     const runs = (l.runs || []).map(([n, d]) => { const x = DIFF[d]; return `<li>${x ? `<i style="--d:${x[1]}" aria-label="${esc(d)}">${x[0]}</i>` : ""}${esc(n)}</li>`; }).join("");
     const rows = [
       ["Lift", kindText(l)],
@@ -427,6 +446,6 @@ dialog.lf-dlg .lf-today dd { font-weight: 400; overflow-wrap: anywhere; }
     sync();
     window.dispatchEvent(new CustomEvent("tf:jp-lifts"));   // jp-resorts.js names the resorts on the map
   });
-  window.tfLifts = { add, all: () => ({ lifts, resorts }), open: (name) => load().then(() => { const l = lifts.find((x) => x.n === name); if (l) open(l); }), poll: () => poll(true), _l: (name) => lifts.find((x) => x.n === name) };
+  window.tfLifts = { add, all: () => ({ lifts, resorts }), open: (name) => load().then(() => { const l = lifts.find((x) => x.n === name); if (l) open(l); }), poll: () => poll(true), refresh: (id) => poll(true, [id]), _l: (name) => lifts.find((x) => x.n === name) };
   sync();
 })();

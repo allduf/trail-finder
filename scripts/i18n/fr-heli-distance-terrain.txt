@@ -1,0 +1,1 @@
+The heli and cat list measures to each operation's terrain where its tenure areas are known, and says when it is the base instead. ||| La liste héliski et cat-ski mesure la distance jusqu'au territoire de chaque entreprise quand ses zones de tenure sont connues, et précise quand c'est plutôt sa base.

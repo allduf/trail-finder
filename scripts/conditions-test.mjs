@@ -191,8 +191,10 @@ const TITLES = {
 async function nightAt(hour, when) {
   let avy = null;
   try { avy = JSON.parse(await readFile(join(root, "data/avalanche.json"), "utf8")); } catch {}
+  const asked = [];   // the weather calls (cut off here), for the "up high" check
   const p = await phone({ net: async (route, u, local, map) => {
     if (local && /\/data\/avalanche\.json$/.test(u.pathname) && avy) return route.fulfill({ contentType: "application/json", body: JSON.stringify(avy) });
+    if (u.hostname === "api.open-meteo.com") asked.push(u);
     return local || map ? route.continue().catch(() => {}) : route.abort().catch(() => {});
   } });
   if (!avy) { await step(p, `${when}: Avalanche test file`, () => "data/avalanche.json missing (bash scripts/site-data.sh get)"); await p.ctx.close(); return; }
@@ -209,7 +211,8 @@ async function nightAt(hour, when) {
   for (const a of avy.areas || []) {
     if (!a.forecast || !(a.rings || []).some((r) => inside(r, 50.1163, -122.9574))) continue;
     const d0 = { date: day, label: dayName, alp: 3, tln: 3, btl: 2 };
-    Object.assign(a.forecast, { issued: new Date(now - 3600e3).toISOString(), validUntil: new Date(now + 3 * 3600e3).toISOString(), days: [d0], early: false });
+    const t1 = now + 864e5, d1 = { date: new Date(t1).toLocaleDateString("en-CA", tz), label: new Date(t1).toLocaleDateString("en-US", { ...tz, weekday: "long" }), alp: 2, tln: 2, btl: 1 };
+    Object.assign(a.forecast, { issued: new Date(now - 3600e3).toISOString(), validUntil: new Date(now + 3 * 3600e3).toISOString(), days: [d0, d1], early: false });
     found++;
   }
   avy.builtAt = new Date(now).toISOString();
@@ -219,6 +222,24 @@ async function nightAt(hour, when) {
     await pick(p, "ski"); await wait(6000); await today(p, "ski"); await stillWaiting(p, "ski", 30_000);
     const t = await text(p, `${todaySel("ski")} .tdy-avy`);
     return found && /Considerable/.test(t) ? "" : `the test's bulletin didn't show (${found} area(s) set): "${t.slice(0, 100)}"`;
+  });
+  // Skiing today up high (Skiing feature review, alex chose 2026-12-01): in the village the card said 0 cm while it
+  // snowed on the mountain. The card also asks the weather at the height where the forecast area's alpine starts.
+  // The ratings box at the top of the Ski panel was headed "Today" over another day's ratings once that day was picked
+  // on the avalanche card ("TODAY / Avalanche · Wednesday", Skiing review 2026-12-01).
+  await step(p, `${when}: Skiing: the box over another day's ratings isn't headed Today`, async () => {
+    await p.page.evaluate(() => { const b = document.querySelector('#avCard .av-days button[data-d="1"]'); if (b) b.click(); });
+    await p.page.waitForFunction(() => /·/.test((document.getElementById("skNow") || {}).textContent || ""), null, { timeout: 10000 }).catch(() => {});
+    const r = await p.page.evaluate(() => { const b = document.getElementById("skNow"); return b ? { t: b.textContent, before: getComputedStyle(b, "::before").content } : null; });
+    await p.page.evaluate(() => { const b = document.querySelector('#avCard .av-days button[data-d="0"]'); if (b) b.click(); });
+    if (!r || !/·/.test(r.t)) return `the second day didn't show in the box: "${r && r.t}"`;
+    return /Today/i.test(r.before) ? `headed Today over "${r.t.trim()}"` : "";
+  });
+  await step(p, `${when}: Skiing: Today asks the weather up high`, async () => {
+    const hi = await p.page.evaluate(() => (window.tfSki && window.tfSki.alpineAt ? window.tfSki.alpineAt(50.1163, -122.9574) : null));
+    if (!(hi > 0)) return `no alpine height for Whistler (${hi})`;
+    const up = asked.some((u) => u.searchParams.get("past_days") === "2" && (u.searchParams.get("elevation") || "").split(",").includes(String(Math.round(hi))));
+    return up ? "" : `the Today card didn't ask the weather at ${Math.round(hi)} m`;
   });
   await closeToday(p);
   await away(p);

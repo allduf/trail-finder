@@ -1,0 +1,3 @@
+Hiking: trails built mainly for mountain bikes are left off the hiking map. Turn on Mountain bike trails in Layers to see them. ||| Randonnée : les sentiers faits surtout pour le vélo de montagne ne sont plus sur la carte de randonnée. Activez Sentiers de vélo de montagne dans Couches pour les voir.
+Mountain bike trails ||| Sentiers de vélo de montagne
+Trails built mainly for bikes, left off the hiking map ||| Sentiers faits surtout pour le vélo, retirés de la carte de randonnée

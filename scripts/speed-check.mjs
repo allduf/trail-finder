@@ -9,7 +9,8 @@
 //  - Turning and moving Skiing's 3D map at Whistler (the heaviest map): with the mouse at computer size (a turn, then a
 //    drag), every frame timed. Fails when the worst frame or the 95th-percentile frame is more than FRAME_PCT % and
 //    FRAME_MS slower than main's, or when the page waits on the graphics card (readPixels) during a move and main
-//    doesn't.
+//    doesn't. MapLibre's own frame step on the processor is timed too (the middle of the moving frames): fails when it
+//    is more than WORK_PCT % and WORK_MS slower than main's.
 //  - Memory in Skiing 3D at iPhone size after the turn: the page's JS heap after a clean-up, the 3D map's pictures held
 //    on the graphics card (textures, counted as the page makes and frees them) and the map's layers. Fails when one is
 //    more than MEM_PCT % and MEM_MB higher than main's.
@@ -35,7 +36,7 @@ const ROUNDS = +(process.env.ROUNDS || 3), OUT = process.env.OUT || "speed-check
 // With fewer than 3 rounds (the computer check runs 1, to stay quick) times are noisier: only a clearly bigger slow-down
 // fails. The counts (waits on the graphics card, memory, layers) are steady from one round.
 const LOOSE = ROUNDS < 3 ? 2 : 1;
-const OPEN_PCT = 25 * LOOSE, OPEN_MS = 300 * LOOSE, FRAME_PCT = 50 * LOOSE, FRAME_MS = 60 * LOOSE, MEM_PCT = 15, MEM_MB = 20;
+const OPEN_PCT = 25 * LOOSE, OPEN_MS = 300 * LOOSE, FRAME_PCT = 50 * LOOSE, FRAME_MS = 60 * LOOSE, WORK_PCT = 25 * LOOSE, WORK_MS = 3 * LOOSE, MEM_PCT = 15, MEM_MB = 20;
 const ALLOWED = new Set(["unpkg.com", "cdn.jsdelivr.net", "tile.openstreetmap.org", "tiles.openfreemap.org", "tiles.mapterhorn.com",
   "ibasemaps-api.arcgis.com", "server.arcgisonline.com", "allduf.github.io"]);
 const TYPES = { ".html": "text/html", ".js": "text/javascript", ".mjs": "text/javascript", ".css": "text/css", ".json": "application/json", ".png": "image/png", ".jpg": "image/jpeg",
@@ -145,6 +146,10 @@ async function turning(site, label, round) {
       g.on("moveend", () => { window.__gpu.moving = false; });
       const tick = (t) => { if (window.__gpu.moving && last) f.push(t - last); last = t; requestAnimationFrame(tick); };
       requestAnimationFrame(tick);
+      // MapLibre's own frame step on the processor, each moving frame (alex 2026-12-01: 15 to 22 frames a second while
+      // turning Skiing 3D, all of it processor work that the frame times of a test computer hide behind its slow drawing).
+      const w = (window.__work = []), render = g._render;
+      g._render = function () { const t0 = performance.now(); try { return render.apply(this, arguments); } finally { if (window.__gpu.moving) w.push(performance.now() - t0); } };
     });
     const c = await page.evaluate(() => { const b = window.tf3dGl().getCanvas().getBoundingClientRect(); return [b.left + b.width / 2, b.top + b.height / 2]; });
     await page.mouse.move(c[0], c[1]);
@@ -162,7 +167,9 @@ async function turning(site, label, round) {
     if (round === 0) await page.screenshot({ path: join(OUT, `turn-${label}.png`) }).catch(() => {});
     const r = await page.evaluate(() => {
       const f = window.__frames.slice().sort((a, b) => a - b);
-      return { n: f.length, worst: Math.round(f[f.length - 1] || 0), p95: Math.round(f[Math.floor(f.length * 0.95)] || 0), reads: window.__gpu.movingReads };
+      const w = window.__work.slice().sort((a, b) => a - b);
+      return { n: f.length, worst: Math.round(f[f.length - 1] || 0), p95: Math.round(f[Math.floor(f.length * 0.95)] || 0), reads: window.__gpu.movingReads,
+        work: w.length ? Math.round(w[w.length >> 1] * 10) / 10 : null };
     });
     return r;
   } finally { await ctx.close(); }
@@ -193,7 +200,7 @@ async function memory(site) {
 const copies = [["main", BASE], ["this change", HERE]].filter(([, d]) => d);
 const servers = await Promise.all(copies.map(([, d]) => serve(d)));
 const sites = servers.map((s) => `http://127.0.0.1:${s.address().port}/`);
-const got = copies.map(() => ({ open: [], worst: [], p95: [], reads: [], heap: [], gpu: [], textures: [], layers: [] }));
+const got = copies.map(() => ({ open: [], worst: [], p95: [], reads: [], work: [], heap: [], gpu: [], textures: [], layers: [] }));
 const errors = [];
 for (let round = 0; round < ROUNDS; round++) {
   // main and this change take turns, starting with the other one each round, so a slower moment hits both alike.
@@ -205,7 +212,7 @@ for (let round = 0; round < ROUNDS; round++) {
       try {
         const r = await fn();
         if (what === "opening") g.open.push(r);
-        else if (what === "turning") { g.worst.push(r.worst); g.p95.push(r.p95); g.reads.push(r.reads); }
+        else if (what === "turning") { g.worst.push(r.worst); g.p95.push(r.p95); g.reads.push(r.reads); g.work.push(r.work); }
         else { g.heap.push(r.heap); g.gpu.push(r.gpu); g.textures.push(r.textures); g.layers.push(r.layers); }
         console.log(`  round ${round + 1}, ${label}, ${what}: ${JSON.stringify(r)}`);
       } catch (e) { errors.push(`${label}, ${what}: ${String(e.message || e).split("\n")[0].slice(0, 160)}`); console.log(`  round ${round + 1}, ${label}, ${what}: failed: ${e.message}`); }
@@ -224,6 +231,7 @@ if (worse("open", OPEN_PCT, OPEN_MS)) problems.push(`opening takes ${head.open} 
 if (base && head.open != null && base.open != null && head.open > 2000 && head.open > base.open + 100 * LOOSE) problems.push(`opening takes ${head.open} ms, over the 2-second rule and slower than main (${base.open} ms)`);
 if (worse("worst", FRAME_PCT, FRAME_MS)) problems.push(`the worst frame while turning and moving the 3D map is ${head.worst} ms, main ${base.worst} ms`);
 if (worse("p95", FRAME_PCT, FRAME_MS / 3)) problems.push(`most frames while turning and moving the 3D map take up to ${head.p95} ms, main ${base.p95} ms`);
+if (worse("work", WORK_PCT, WORK_MS)) problems.push(`the map's own processor work for a frame of the turn is ${head.work} ms, main ${base.work} ms`);
 if (base && head.reads > 0 && base.reads === 0) problems.push(`the page waits on the graphics card ${head.reads} time(s) while the 3D map moves (main: never)`);
 if (worse("heap", MEM_PCT, MEM_MB)) problems.push(`Skiing 3D holds ${head.heap} MB of JS heap, main ${base.heap} MB`);
 if (worse("gpu", MEM_PCT, MEM_MB)) problems.push(`Skiing 3D holds ${head.gpu} MB of pictures on the graphics card, main ${base.gpu} MB`);
@@ -236,7 +244,7 @@ const md = ["## Speed and memory (Chromium, main against this change)", "",
   problems.length ? `**${problems.length} problem${problems.length > 1 ? "s" : ""}:** ${problems.join("; ")}.` : BASE ? "**Not slower or heavier than main.**" : "Measured this copy only (no BASE).", "",
   `| Middle of ${ROUNDS} rounds | ${copies.map(([l]) => l).join(" | ")} |`, `|---|${copies.map(() => "---").join("|")}|`,
   row("Opening to the Sport button (iPhone size)", "open", " ms"), row("Worst frame turning and moving Skiing 3D (computer)", "worst", " ms"),
-  row("95% of frames under (computer)", "p95", " ms"), row("Waits on the graphics card while moving", "reads", ""),
+  row("95% of frames under (computer)", "p95", " ms"), row("Processor work for a turning frame, middle (computer)", "work", " ms"), row("Waits on the graphics card while moving", "reads", ""),
   row("JS heap in Skiing 3D (iPhone size)", "heap", " MB"), row("Pictures on the graphics card", "gpu", " MB"), row("Map layers", "layers", ""), "",
   "Times are from a test computer drawing 3D in software (much slower than a phone): only main against this change counts.",
   errors.length ? `\nSteps that failed: ${errors.slice(0, 6).join("; ")}` : ""].join("\n");

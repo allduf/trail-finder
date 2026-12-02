@@ -89,7 +89,12 @@
     const days = d.time.slice(0, 3).map((t, i) => {
       const name = i === 0 ? "Today" : i === 1 ? "Tomorrow" : DAY[new Date(t + "T12:00:00Z").getUTCDay()];
       const rain = d.precipitation_sum && d.precipitation_sum[i], snow = d.snowfall_sum && d.snowfall_sum[i];
-      const wet = snow >= 0.5 ? `${Math.round(snow)} cm snow` : rain >= 0.2 ? `${rain < 10 ? Math.round(rain * 10) / 10 : Math.round(rain)} mm rain` : "Little or no rain";
+      // The day's word comes from one model and the amounts from the middle of several, so "Snow" could sit over
+      // "2.8 mm rain" (feature review 2026-12-01): on a snow day with under 0.5 cm in the middle value, the water amount
+      // is named as rain or snow.
+      const code = d.weather_code && d.weather_code[i], snowDay = (code >= 71 && code <= 77) || code === 85 || code === 86;
+      const mm = rain >= 0.2 ? (rain < 10 ? Math.round(rain * 10) / 10 : Math.round(rain)) : 0;
+      const wet = snow >= 0.5 ? `${Math.round(snow)} cm snow` : mm ? (snowDay ? `${mm} mm rain or snow (as water)` : `${mm} mm rain`) : snowDay ? "Little or no snow" : "Little or no rain";
       const wind = d.wind_speed_10m_max && d.wind_speed_10m_max[i], gust = d.wind_gusts_10m_max && d.wind_gusts_10m_max[i];
       return `<li><b>${name}</b><span class="t">${r(d.temperature_2m_max[i])}° / ${r(d.temperature_2m_min[i])}°</span><small>${esc(WX[d.weather_code && d.weather_code[i]] || "")}</small><small>${esc(wet)}</small>${wind != null ? `<small>Wind ${r(wind)}${gust != null && gust > wind + 10 ? `, gusts ${r(gust)}` : ""} km/h</small>` : ""}</li>`;
     }).join("");
@@ -192,7 +197,10 @@
       jobs.push(weather(lat, lon, opts.ele).then((w) => { if (ok()) part("wx").innerHTML = weatherHtml(w, { ele: opts.ele != null ? opts.ele : w.elevation }) || ""; })
         .catch((e) => { if (ok()) part("wx").innerHTML = `<h4>Weather here</h4><p class="pi-note">Couldn't get the forecast right now (no signal or the weather service is busy).</p>`; }));
     }
-    if (opts.fire !== false && inBC(lat, lon)) {
+    // Skiing in winter leaves fire out (alex 2026-12-01: "Yes", with the Wildfires layer, Nov 15 to Apr 30; index.html
+    // tfFiresHidden). Every other sport keeps it.
+    const noFire = opts.fire === false || !!(window.tfFiresHidden && window.tfFiresHidden());
+    if (!noFire && inBC(lat, lon)) {
       jobs.push(fire(lat, lon).then((x) => { if (ok()) part("fire").innerHTML = fireHtml(x); })
         .catch(() => { if (ok()) part("fire").innerHTML = `<h4>Fire</h4><p class="pi-note">Couldn't check BC Wildfire Service right now. Their <a href="${BANS_URL}" target="_blank" rel="noopener">bans page</a> has the current rules.</p>`; }));
     }

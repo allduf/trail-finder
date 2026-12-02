@@ -1,0 +1,11 @@
+{
+  "about": "Opening days the resorts themselves announced for the season (hand-edited), shown on a lift's card while the resort is closed for the season (lifts.js). Only a resort's own page counts, never a projection from another site. Each date: yyyy-mm-dd, the resort's page, and the day it was checked. A date that has passed is not shown. Resort ids as in ski-lifts.json.",
+  "resorts": {
+    "revelstoke": { "date": "2026-12-05", "src": "https://www.revelstokemountainresort.com/whats-happening/events/opening-day/", "checked": "2026-12-01" },
+    "khmr": { "date": "2026-12-11", "src": "https://kickinghorseresort.com/winter-hours/", "checked": "2026-12-01" },
+    "kimberley": { "date": "2026-12-11", "src": "https://skikimberley.com/eventara/2026-27-opening-day/", "checked": "2026-12-01" },
+    "red": { "date": "2026-12-12", "src": "https://www.redresort.com/opening-day-2026/", "checked": "2026-12-01" },
+    "massif": { "date": "2026-12-05", "src": "https://www.lemassif.com/en/tickets-passes/winter/4-season-passes", "checked": "2026-12-01" },
+    "bluemtn": { "date": "2026-12-10", "src": "https://www.bluemountain.ca/mountain/opening-day", "checked": "2026-12-01" }
+  }
+}
