@@ -224,9 +224,11 @@ dialog.sc-dlg .sc-list button small { display: block; color: var(--muted); font-
     const link = `<a href="${forecastUrl(top)}" target="_blank" rel="noopener">Today's avalanche forecast here ↗</a>`;
     if (T && dg && dg.gaps && dg.gaps.length) return `<p><span>${dg.r ? "No danger rating today for part of this line, so no trip planner light." : "No danger rating today for this line, so no trip planner light."}</span> ${link}</p>`;
     if (!T || !dg || !dg.r) return `<p>${link}</p>`;
-    const k = T.light(dg.r, l.cls), x = T.LIGHTS[k];
-    const word = ["", "1 Low", "2 Moderate", "3 Considerable", "4 High", "5 Extreme"][dg.r] || "";
-    return `<div class="sc-light" style="--c:${x.color}"><i aria-hidden="true"></i><div><b>${esc(x.label)}</b> today: danger ${esc(word)} on ${CLS[l.cls].label.toLowerCase()} terrain. ${esc(x.what)}<br><a href="${forecastUrl(top)}" target="_blank" rel="noopener">The full forecast ↗</a></div></div>`;
+    // On Challenging or Complex terrain, the day's highest band rating, as Avalanche Canada's trip planner reads it.
+    const cd = T.chartDanger ? T.chartDanger(dg, l.cls) : dg, k = T.light(cd.r, l.cls), x = T.LIGHTS[k];
+    const word = ["", "1 Low", "2 Moderate", "3 Considerable", "4 High", "5 Extreme"][cd.r] || "";
+    const inB = cd.band === "btl" ? "below treeline" : cd.band === "tln" ? "in the treeline" : cd.band === "alp" ? "in the alpine" : "";
+    return `<div class="sc-light" style="--c:${x.color}"><i aria-hidden="true"></i><div><b>${esc(x.label)}</b> today: danger ${esc(word)} on ${CLS[l.cls].label.toLowerCase()} terrain. ${esc(x.what)}${cd.lifted && inB ? `<br><span>The trip planner light uses the day's highest rating, as Avalanche Canada's trip planner does on challenging and complex terrain:</span> <span>${esc(word.replace(/^\d /, ""))} ${inB}</span>` : ""}<br><a href="${forecastUrl(top)}" target="_blank" rel="noopener">The full forecast ↗</a></div></div>`;
   }
   // The whole route in Plan a tour: from the gate up, the descent, then the way back, followed as drawn.
   function addTour(l) {

@@ -1523,7 +1523,11 @@ body:not(.sport-ski) details.legend.sk-key { display: none !important; }
   }
   // The Avaluator light for a route's danger (dangerAt) and terrain class, or -1: none without a rating in every band
   // the route goes through (a band with "Early season" or "No rating" leaves its danger unknown there).
-  const lightOf = (dg, c) => (dg && dg.r && !(dg.gaps && dg.gaps.length) ? T.light(dg.r, c) : -1);
+  // On Challenging or Complex terrain the light reads the day's highest band rating, as Avalanche Canada's trip planner
+  // does (T.chartDanger); the rating stays the one Avalanche Canada gave that band, named with its band (liftNote).
+  const chartOf = (dg, c) => (T.chartDanger ? T.chartDanger(dg, c) : dg);
+  const lightOf = (dg, c) => (dg && dg.r && !(dg.gaps && dg.gaps.length) ? T.light(chartOf(dg, c).r, c) : -1);
+  const liftNote = (cd, short) => (cd && cd.lifted ? short ? `<span>The trip planner light uses the day's highest rating, as Avalanche Canada's trip planner does on challenging and complex terrain.</span>` : `<span>The trip planner light uses the day's highest rating, as Avalanche Canada's trip planner does on challenging and complex terrain:</span> <span>${esc(DANGER[cd.r].label.replace(/^\d /, ""))} ${inBand(cd.band)}</span>` : "");
   function riskOf(g) {
     const t = groupTerrain(g);
     if (!t) return null;
@@ -2603,7 +2607,7 @@ body:not(.sport-ski) details.legend.sk-key { display: none !important; }
       const g = selGroup || [cond.r], pre = cond.r.src === "plan" || cond.r.src === "trip" ? null : groupTerrain(g);
       const official = g.find((x) => x.ates && x.ates.cls >= 1 && x.ates.cls <= 3)?.ates;
       const cls = official ? official.cls : Math.max(T.terrainClass(info).c, pre ? pre.c : 0);
-      const li = lightOf(dg, cls), L1 = li >= 0 ? T.LIGHTS[li] : null;
+      const li = lightOf(dg, cls), L1 = li >= 0 ? T.LIGHTS[li] : null, cd = li >= 0 ? chartOf(dg, cls) : null;
       const bandsOn = bandsOnRoute(info, dg.area.bands, bandKm(info, dg.area.bands));
       const probs = (dg.area.forecast.problems || []).filter((p) => p.elevations.some((e) => bandsOn.includes(e))).map((p) => p.type);
       const gaps = dg.gaps || [];
@@ -2613,6 +2617,7 @@ body:not(.sport-ski) details.legend.sk-key { display: none !important; }
         `${inBand(dg.band)} on this route`,
         ...gaps.map((b) => `<span>${esc(BANDS.find((x) => x[0] === b)[1])}</span>: <span>${esc(noWord(dg.d, b))}</span>`),
         L1 ? `<span class="sk-rc-word" style="--c:${L1.color}">● ${esc(L1.label)}</span> · <span>${esc(T.CLASSES[cls].label)} terrain</span>${official ? "" : " <span>(estimate)</span>"}` : `<span>${esc(T.CLASSES[cls].label)} terrain</span>${official ? "" : " <span>(estimate)</span>"} · <span>no trip planner light</span>`,
+        ...(cd && cd.lifted ? [{ m: `<span>Light from the day's highest:</span> <span>${esc(DANGER[cd.r].label.replace(/^\d /, ""))} ${inBand(cd.band)}</span>` }] : []),
         probs.length ? `⚠ ${esc([...new Set(probs)].slice(0, 3).join(", "))}` : { m: "Avalanche Canada lists no problems for its bands" },
       ]);
     }
@@ -2986,7 +2991,7 @@ body:not(.sport-ski) details.legend.sk-key { display: none !important; }
     const expired = f && !example && f.validUntil && new Date(f.validUntil) < new Date();
     // A light only for a day with a rating in every band the route goes through (gaps: "Early season", "No rating").
     const all = f && !expired && f.days ? f.days.map((d, j) => ({ d, j, ...dangerAt(top.lat, top.lon, lo, hi, j) })) : [];
-    const days = all.filter((x) => lightOf(x, cls.c) >= 0);
+    const days = all.filter((x) => lightOf(x, cls.c) >= 0).map((x) => chartOf(x, cls.c));
     const dayName = (d) => (d.date && d.date === localDay() ? "Today" : d.label || d.date);
     // The day shown on the map first (by its date), else this bulletin's first rated day, named.
     const isNow = (x) => (dayDate && x.d.date ? x.d.date === dayDate : x.j === Math.min(day, f.days.length - 1));
@@ -2994,7 +2999,7 @@ body:not(.sport-ski) details.legend.sk-key { display: none !important; }
     // any day): said with the forecast's own words ("treeline: Early season"), never as a light.
     const gapDay = all.find((x) => isNow(x) && x.gaps && x.gaps.length) || (!days.length ? all.find((x) => x.gaps && x.gaps.length) : null);
     // The other days with a light, one line each.
-    const dayList = (xs) => (xs.length ? `<ul class="sk-checkdays">${xs.map((x) => `<li>${esc(dayName(x.d, x.j))}: ${lightPill(T.light(x.r, cls.c))} <span class="sk-note">${esc(dangerWord(x.r))}, ${bandName(x.band)}</span></li>`).join("")}</ul>` : "");
+    const dayList = (xs) => (xs.length ? `<ul class="sk-checkdays">${xs.map((x) => `<li>${esc(dayName(x.d, x.j))}: ${lightPill(T.light(x.r, cls.c))} <span class="sk-note">${esc(dangerWord(x.r))}, ${bandName(x.band)}${x.lifted ? `, <span>the day's highest</span>` : ""}</span></li>`).join("")}</ul>` : "");
     let head;
     if (gapDay) {
       // The rated part's rating as given, then the bands with none in Avalanche Canada's words.
@@ -3005,7 +3010,7 @@ body:not(.sport-ski) details.legend.sk-key { display: none !important; }
     } else if (days.length) {
       const now = days.find(isNow) || days[0], l = T.light(now.r, cls.c), L0 = T.LIGHTS[l];
       head = `<div class="sk-check" style="--c:${L0.color}"><b>${L0.label}</b><span>${esc(dayName(now.d, now.j))}: ${esc(DANGER[now.r].label.replace(/^\d /, ""))} ${inBand(now.band)} × ${cls.label} terrain</span></div>
-        <p class="sk-note">${esc(L0.what)}</p>
+        <p class="sk-note">${esc(L0.what)}${now.lifted ? ` ${liftNote(now, true)}` : ""}</p>
         ${dayList(days.filter((x) => x !== now))}`;
     } else {
       head = `<div class="sk-check" style="--c:${cls.color}"><b>${cls.label} terrain</b><span>No danger rating ${f && !expired ? "yet" : "here today"}, so no trip planner light. Check ${siteLink(avySite(top.lat, top.lon))} before you go.</span></div>`;
@@ -4083,7 +4088,9 @@ body:not(.sport-ski) details.legend.sk-key { display: none !important; }
     else html += staleWarn(f, site);
     const expired = fcExpired(f);
     if (!f || !f.days || !f.days.length || expired) return html + `<p class="sk-note"><span>${where}.</span> <span>Band heights are an estimate.</span></p><p>No avalanche forecast here right now${expired ? " (the last one has expired)" : ""}. ${site.season} ${link}</p>`;
-    const d = dayOf(f), r = (d && d[band]) || 0, li = r ? T.light(r, cls.c) : -1;
+    const d = dayOf(f), r = (d && d[band]) || 0;
+    // The light: this band's rating, or on Challenging or Complex ground the day's highest (chartOf).
+    const cd = r ? chartOf({ r, band, all: T.dangerIn(d, bands, g.e, g.e).all }, cls.c) : null, li = cd ? T.light(cd.r, cls.c) : -1;
     // A bulletin without the day shown on the map (it starts on another day): said, never another day's rating.
     if (!d) html += `<p>This bulletin has no rating for ${esc(weekday(dayDate))}.</p>`;
     const when = d && d.date && d.date !== localDay() ? `on ${d.label || d.date}` : "today";   // the day shown may be tomorrow
@@ -4105,7 +4112,7 @@ body:not(.sport-ski) details.legend.sk-key { display: none !important; }
     }
     if (li >= 0) {
       const L0 = T.LIGHTS[li];
-      html += `<div class="sk-check" style="--c:${L0.color}"><b>${L0.label}</b><span>${esc(d.label || d.date || "")}: ${esc(DANGER[r].label.replace(/^\d /, ""))} ${inBand(band)} × ${cls.label} terrain (estimate)</span></div>`;
+      html += `<div class="sk-check" style="--c:${L0.color}"><b>${L0.label}</b><span>${esc(d.label || d.date || "")}: ${esc(DANGER[cd.r].label.replace(/^\d /, ""))} ${inBand(cd.band)} × ${cls.label} terrain (estimate)</span></div>${cd.lifted ? `<p class="sk-note">${liftNote(cd)}</p>` : ""}`;
     }
     html += `<p class="sk-note"><span>${where}.</span> <span>Band heights are an estimate.</span></p>
       <div class="sk-spotdays">${f.days.map((x) => { const v = x[band] || 0; return `<div><span>${esc((x.label || x.date || "").slice(0, 3))}</span><span class="av-chip" style="background:${DANGER[v].color};color:${v >= 4 ? "#fff" : "#1a1a1a"}">${esc(bandLabel(x, band))}</span></div>`; }).join("")}</div>`;
