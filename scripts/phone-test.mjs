@@ -211,6 +211,19 @@ async function sportRun(sport, dev) {
         const b = document.getElementById("firesBtn"); return b ? b.hidden : null; }, day);
       note(p, sport, want ? `Wildfires hidden in ${sport === "ski" ? "Skiing" : "Hiking"} in winter` : `Wildfires in Layers (${day.slice(5, 7) === "07" ? "summer" : "winter"})`, hid === want, `the Wildfires switch is ${hid ? "hidden" : "shown"} on ${day}`);
     }
+    // The spot card's fire part (BC bans and wildfires near the point) follows the same rule (alex 2026-12-01: "Yes").
+    if (sport === "ski") for (const [day, want] of [["2026-12-10", true], ["2026-07-10", false]]) {
+      const empty = await page.evaluate(async (day) => { window.tfSeasonDate = day; const P = window.tfPointInfo; if (!P) return null;
+        const box = document.createElement("div"); document.body.appendChild(box);
+        await Promise.race([P.fill(box, 50.12, -122.95, { weather: false }), new Promise((ok) => setTimeout(ok, 8000))]).catch(() => {});
+        const t = (box.querySelector("[data-pi-fire]") || {}).textContent || ""; box.remove(); return !t.trim(); }, day);
+      note(p, sport, want ? "No fire part on a Skiing spot card in winter" : "Fire part on a Skiing spot card in summer", empty === want, empty === null ? "tfPointInfo missing" : `the fire part is ${empty ? "empty" : "shown"} on ${day}`);
+    }
+    // Hiking keeps it in winter (only Skiing was asked for).
+    if (sport === "hike") {
+      const kept = await page.evaluate(() => { window.tfSeasonDate = "2026-12-10"; return !(window.tfFiresHidden && window.tfFiresHidden()); });
+      note(p, sport, "Hiking spot cards keep their fire part in winter", kept, "the fire part is left out in Hiking");
+    }
     await page.evaluate(() => { delete window.tfSeasonDate; window.tfFiresSync && window.tfFiresSync(); });
   }
 
