@@ -506,5 +506,10 @@
     [/^Along the main trail, ([\d.,]+ k?m) from the start to the far end; side branches not counted\.$/, function (m, d) { return "Sur le sentier principal, " + d.replace(".", ",").replace(/(\d),(\d{3})/, "$1 $2") + " du départ jusqu'au bout ; les embranchements ne sont pas comptés."; }],
     [/^\(([\d.,]+ k?m), up ([\d,]+) m in all\)$/, function (m, d, u) { return "(" + d.replace(".", ",") + ", montée " + u.replace(",", " ") + " m en tout)"; }],
     [/^up ([\d,]+) m$/, function (m, h) { return "montée " + h.replace(",", " ") + " m"; }],
+    // A climbing crag's facts (hike.js climbFacts) and Plan approach's name
+    [/^(\d+) climbing routes$/, "$1 voies d'escalade"],
+    [/^Rock: (.+)$/, function (m, r) { var F = { granite: "granite", limestone: "calcaire", sandstone: "grès", gneiss: "gneiss", quartzite: "quartzite", basalt: "basalte", conglomerate: "conglomérat", dolomite: "dolomie", schist: "schiste", diorite: "diorite", andesite: "andésite", rhyolite: "rhyolite", volcanic: "volcanique", slate: "ardoise", marble: "marbre" }; return "Roche : " + (F[r] || r); }],
+    [/^Wall faces (north|north-east|east|south-east|south|south-west|west|north-west)$/, function (m, d) { return "Paroi orientée " + { north: "au nord", "north-east": "au nord-est", east: "à l'est", "south-east": "au sud-est", south: "au sud", "south-west": "au sud-ouest", west: "à l'ouest", "north-west": "au nord-ouest" }[d]; }],
+    [/^Approach: (.+)$/, function (m, n) { return "Approche : " + (n === "Climbing area" ? "Site d'escalade" : n); }],
     [/^([1-5]) (Low|Moderate|Considerable|High|Extreme)$/, function (m, n, w) { return n + " " + { Low: "Faible", Moderate: "Modéré", Considerable: "Considérable", High: "Élevé", Extreme: "Extrême" }[w]; }],
   ];

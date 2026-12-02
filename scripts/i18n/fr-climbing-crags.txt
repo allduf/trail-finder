@@ -1,0 +1,15 @@
+Climbing area ||| Site d'escalade
+Climbing crags ||| Parois d'escalade
+Crags and bouldering areas from OpenStreetMap ||| Parois et sites de bloc d'OpenStreetMap
+Plan approach ||| Planifier l'approche
+Trails nearby ||| Sentiers à proximité
+Sport climbing ||| Escalade sportive
+Trad climbing ||| Escalade traditionnelle
+Top rope ||| Moulinette
+Multi-pitch ||| Grandes voies
+Ice climbing ||| Escalade de glace
+Bouldering ||| Bloc
+1 climbing route ||| 1 voie d'escalade
+Tap the map where you start: the route ends at the crag ||| Touchez la carte où vous partez : l'itinéraire se termine à la paroi
+Hiking: climbing crags and bouldering areas on the map (turn them on in Layers), with Plan approach from the nearest parking lot or trailhead. ||| Randonnée : les parois d'escalade et les sites de bloc sur la carte (à activer dans Couches), avec Planifier l'approche depuis le stationnement ou le départ de sentier le plus proche.
+Tap the map where you start: the route ends at the crag. It follows the footpaths and hiking trails. ||| Touchez la carte où vous partez : l'itinéraire se termine à la paroi. Il suit les sentiers pédestres et de randonnée.

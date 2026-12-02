@@ -107,7 +107,13 @@
     peak: { label: "Summit", c: "#495057", layer: null },   // the base map names the summits already: on the hike card only
     water: { label: "Drinking water", c: "#0284c7", layer: "need" },
     wc: { label: "Toilets", c: "#0284c7", layer: "need" },
+    // Climbing crags and bouldering areas (alex 2026-12-01, after a tester said the approaches were easy to follow here).
+    climb: { label: "Climbing area", c: "#0f766e", layer: "climb" },
   };
+  // A crag or bouldering area outdoors (not a climbing gym, not a single route): OpenStreetMap's climbing tags.
+  const isClimb = (t) => (t.sport === "climbing" || /^(crag|area|boulder|sector)$/.test(t.climbing || ""))
+    && !/^(route|route_bottom|route_top)$/.test(t.climbing || "") && t.indoor !== "yes" && !t.building && !t.shop && !t.club && !t.office && !t.amenity
+    && !/^(sports_centre|fitness_centre|sports_hall|pitch)$/.test(t.leisure || "");
   function placeKind(t) {
     if (t.highway === "trailhead") return "th";
     if (t.amenity === "parking") return "park";
@@ -116,6 +122,7 @@
     if (t.tourism === "viewpoint") return "view";
     if (/^(peak|volcano)$/.test(t.natural || "")) return "peak";
     if (t.waterway === "waterfall") return "fall";
+    if (isClimb(t)) return "climb";
     if (t.amenity === "drinking_water") return "water";
     if (t.amenity === "toilets") return "wc";
     return null;
@@ -127,6 +134,7 @@
     sleep: { g: "Places", label: "Huts, shelters and campsites", sub: "Backcountry huts too, with booking from the clubs", on: true, icon: ["#b5651d", "dot"] },
     see: { g: "Places", label: "Viewpoints and waterfalls", sub: "", on: true, icon: ["#f08c00", "dot"] },
     need: { g: "Places", label: "Drinking water and toilets", sub: "Near the trails", on: false, icon: ["#0284c7", "dot"] },
+    climb: { g: "Places", label: "Climbing crags", sub: "Crags and bouldering areas from OpenStreetMap", on: false, icon: ["#0f766e", "dot"] },
     bikes: { g: "Trails", label: "Mountain bike trails", sub: "Trails built mainly for bikes, left off the hiking map", on: false, icon: ["#6b7280", "line"] },
     slope: { g: "Terrain", label: "Slope angle", sub: "Steep ground: 25-35° yellow, 35-45° orange, over 45° red", on: false, icon: ["#e8590c", "box"] },
   };
@@ -320,6 +328,8 @@ out tags geom qt;
   node["waterway"="waterfall"](${bb});
   nwr["amenity"="parking"]["access"!~"^(private|no|customers|permit|delivery)$"](${bb});
   node["amenity"~"^(drinking_water|toilets)$"](${bb});
+  nwr["sport"="climbing"]["climbing"!~"^route"](${bb});
+  nwr["climbing"~"^(crag|area|boulder|sector)$"](${bb});
 );
 out center tags qt;`;
   }
@@ -334,12 +344,13 @@ out center tags qt;`;
       return j;
     } catch (e) { mirror++; throw e; }   // the other server next time
   }
-  const CACHE = "tf-hikes-v2", cacheUrl = (k) => `https://trail-finder.local/hikes/${k}`;
+  const CACHE = "tf-hikes-v3", cacheUrl = (k) => `https://trail-finder.local/hikes/${k}`;
   async function cacheGet(k) {
     try { const c = await caches.open(CACHE), r = await c.match(cacheUrl(k)); if (!r) return null; const j = await r.json(); return Date.now() - j.at < WEEK ? j : null; } catch { return null; }
   }
   async function cachePut(k, j) { try { const c = await caches.open(CACHE); await c.put(cacheUrl(k), new Response(JSON.stringify(j), { headers: { "Content-Type": "application/json" } })); } catch {} }
-  const PLACE_EXTRA = ["ele", "fee", "charge", "capacity", "operator", "website", "reservation", "shelter_type", "backcountry", "drinking_water", "opening_hours", "seasonal", "description", "height"];
+  const PLACE_EXTRA = ["ele", "fee", "charge", "capacity", "operator", "website", "reservation", "shelter_type", "backcountry", "drinking_water", "opening_hours", "seasonal", "description", "height",
+    "climbing", "climbing:sport", "climbing:trad", "climbing:toprope", "climbing:boulder", "climbing:ice", "climbing:multipitch", "climbing:routes", "climbing:rock", "climbing:orientation"];
   // Parking, water, toilets and unnamed campsites only near a hiking trail (about 400 m), as the weekly job does.
   function nearTrails(list, wayList) {
     const C = 0.004, cells = new Set(), cell = (a, b) => `${Math.floor(a / C)},${Math.floor(b / C)}`;
@@ -695,7 +706,7 @@ out center tags qt;`;
     if (!isHike() || map.getZoom() < PLACE_ZOOM) return;
     const v = map.getBounds().pad(0.25), z = map.getZoom();
     let n = 0;
-    const order = ["need", "start", "see", "sleep"];   // huts drawn last, on top
+    const order = ["need", "climb", "start", "see", "sleep"];   // huts drawn last, on top
     const list = [...places.values()].filter((p) => { const L1 = PLACES[p.k].layer; return L1 && shown.has(L1) && (L1 !== "need" || z >= 13) && v.contains(p.ll); })
       .sort((a, b) => order.indexOf(PLACES[a.k].layer) - order.indexOf(PLACES[b.k].layer));
     // Huts the clubs list (data/huts.json) that OpenStreetMap doesn't have: shown as huts of their own.
@@ -710,7 +721,7 @@ out center tags qt;`;
     // Dots that would sit on each other are left out until zoomed in (alex 2026-11-05, "see if anything else is too
     // crowded": the parking lots and trailheads were a purple pile over Whistler village). Huts first, then trailheads,
     // campsites, viewpoints, parking, water and toilets; the open place always stays.
-    const RANK = ["hut", "th", "camp", "view", "fall", "park", "water", "wc"], room = [], keep = new Set(), GAP = 14;
+    const RANK = ["hut", "th", "climb", "camp", "view", "fall", "park", "water", "wc"], room = [], keep = new Set(), GAP = 14;
     for (const p of [...list].sort((a, b) => RANK.indexOf(a.k) - RANK.indexOf(b.k))) {
       const q = map.latLngToContainerPoint(p.ll);
       if (p !== curPlace && room.some((o) => Math.abs(o.x - q.x) < GAP && Math.abs(o.y - q.y) < GAP)) continue;
@@ -721,7 +732,7 @@ out center tags qt;`;
       if (++n > 700) break;
       const k = PLACES[p.k], big = p.k === "hut" || p.k === "th";
       const m = L.circleMarker(p.ll, { renderer: placeRend, pane: "hikePlaces", radius: big ? 7 : 5.5, color: "#fff", weight: 2, fillColor: k.c, fillOpacity: 1,
-        label: p.n && p.k !== "park" && p.k !== "wc" && p.k !== "water" ? p.n : undefined, labelZoom: p.k === "hut" ? 12 : 14 });
+        label: p.n && p.k !== "park" && p.k !== "wc" && p.k !== "water" ? p.n : undefined, labelZoom: p.k === "hut" ? 12 : p.k === "climb" ? 13 : 14 });
       m.on("click", (e) => { if (e.originalEvent) L.DomEvent.stop(e); if (plan.on) { planAdd(L.latLng(p.ll)); return; } openPlace(p.id); toPanel(); });
       if (!L.Browser.touch) m.bindTooltip(esc(p.n || k.label), { direction: "top", opacity: 0.9 });
       placeLayer.addLayer(m);
@@ -768,8 +779,23 @@ out center tags qt;`;
     }
     return out.sort((a, b) => a.d - b.d).map((x) => x.h);
   }
+  // A crag's facts, each its own words (French by phrase): bouldering or the kinds of climbing, the number of routes, the
+  // rock and the way the wall faces, all as mapped on OpenStreetMap (no grades, no topos: those are the guidebooks').
+  const STYLES = [["climbing:sport", "Sport climbing"], ["climbing:trad", "Trad climbing"], ["climbing:toprope", "Top rope"], ["climbing:multipitch", "Multi-pitch"], ["climbing:ice", "Ice climbing"], ["climbing:boulder", "Bouldering"]];
+  const FACES = { N: "north", NE: "north-east", E: "east", SE: "south-east", S: "south", SW: "south-west", W: "west", NW: "north-west" };
+  function climbFacts(x) {
+    const out = [];
+    if (x.climbing === "boulder") out.push("Bouldering");
+    STYLES.forEach(([k, w]) => { if (/^(yes|limited)$/.test(x[k] || "") && !out.includes(w)) out.push(w); });
+    const n = /^\d+$/.test(x["climbing:routes"] || "") ? +x["climbing:routes"] : 0;   // a range ("20-30") isn't shown as one number
+    if (n > 0) out.push(n === 1 ? "1 climbing route" : `${n} climbing routes`);
+    if (x["climbing:rock"] && !/;/.test(x["climbing:rock"])) out.push(`Rock: ${String(x["climbing:rock"]).replace(/_/g, " ").toLowerCase()}`);
+    const f = FACES[String(x["climbing:orientation"] || "").toUpperCase()];
+    if (f) out.push(`Wall faces ${f}`);
+    return out;
+  }
   function placeFacts(p) {
-    const x = p.x || {}, out = [];
+    const x = p.x || {}, out = p.k === "climb" ? climbFacts(x) : [];
     if (x.ele) out.push(`${fmtM(+x.ele)} high`);
     if (x.height && p.k === "fall") out.push(`${x.height} m drop`);
     if (x.shelter_type) out.push(x.shelter_type.replace(/_/g, " "));
@@ -790,16 +816,17 @@ out center tags qt;`;
     const el = $("hkPlace"), k = PLACES[p.k];
     const render = (club) => {
       const facts = placeFacts(p), t = club ? club.tags || {} : {};
-      const near = hikesNear(p.ll, p.k === "park" || p.k === "th" ? 600 : 300).slice(0, 6);
+      const near = hikesNear(p.ll, p.k === "park" || p.k === "th" ? 600 : p.k === "climb" ? 500 : 300).slice(0, 6);
       const book = t["reservation:website"] || (club && t.website) || p.x.website;
       el.innerHTML = `<header>${svg(p.k === "hut" ? IC.hut : IC.pin)}<h3>${esc(p.n || k.label)}</h3>${closeX("hkPlace")}</header>
         <div class="hk-row"><span class="hk-badge" style="--c:${k.c}">${esc(k.label)}</span></div>
-        ${facts.length ? `<p class="hk-note">${facts.map(esc).join(" · ")}</p>` : ""}
+        ${facts.length ? `<p class="hk-note">${facts.map((f) => `<span>${esc(f)}</span>`).join(" · ")}</p>` : ""}
         ${club ? `<div class="hk-warn ${t.reservation === "required" ? "bad" : ""}"><b>${t.reservation === "required" ? "Book before you go" : "Hut facts from the club"}</b><small>${[t.charge, t.capacity && `${t.capacity} beds`, t.heating && `heat: ${t.heating}`, t["drinking_water:note"] || (t.drinking_water === "no" ? "no drinking water" : ""), t["booking:note"], t.season].filter(Boolean).map(esc).join(" · ")}${club.src ? ` · <a href="${esc(club.src)}" target="_blank" rel="noopener">Source</a>` : ""}</small></div>` : ""}
         ${p.x.description ? `<p>${esc(p.x.description.slice(0, 260))}</p>` : ""}
-        ${near.length ? `<h4>${p.k === "park" || p.k === "th" ? "Hikes from here" : "On these hikes"}</h4><ul class="hk-list">${near.map((h) => `<li><button type="button" data-hike="${esc(h.id)}"><span class="hk-dot" style="--c:${GRADES[h.g].c}"></span><b>${esc(h.name)}</b><small>${esc(subOf(h))}</small><em>›</em></button></li>`).join("")}</ul>` : ""}
+        ${near.length ? `<h4>${p.k === "park" || p.k === "th" ? "Hikes from here" : p.k === "climb" ? "Trails nearby" : "On these hikes"}</h4><ul class="hk-list">${near.map((h) => `<li><button type="button" data-hike="${esc(h.id)}"><span class="hk-dot" style="--c:${GRADES[h.g].c}"></span><b>${esc(h.name)}</b><small>${esc(subOf(h))}</small><em>›</em></button></li>`).join("")}</ul>` : ""}
         <div class="hk-row">
-          <a class="hk-pill go" href="${dirUrl(p.ll)}" target="_blank" rel="noopener">${svg(IC.car, 16)}Directions</a>
+          ${p.k === "climb" ? `<button type="button" class="hk-pill go" data-approach="${esc(p.id)}">${svg(IC.plan, 16)}Plan approach</button>` : ""}
+          <a class="hk-pill${p.k === "climb" ? "" : " go"}" href="${dirUrl(p.ll)}" target="_blank" rel="noopener">${svg(IC.car, 16)}Directions</a>
           ${book ? `<a class="hk-pill" href="${esc(book)}" target="_blank" rel="noopener">${t["reservation:website"] ? "Book" : "Website"}</a>` : ""}
         </div>
         <div data-here></div>
@@ -814,7 +841,28 @@ out center tags qt;`;
     showCard(el);
     if (p.k === "hut" && !p.club) { const list = await loadHuts(); const c = hutFor(p, list); if (c && curPlace === p) { p.club = c; render(c); } }
   }
-  $("hkPlace").addEventListener("click", (e) => { const b = e.target.closest("[data-hike]"); if (b) openHike(b.dataset.hike, true); });
+  $("hkPlace").addEventListener("click", (e) => {
+    const b = e.target.closest("[data-hike]"); if (b) openHike(b.dataset.hike, true);
+    const a = e.target.closest("[data-approach]"); if (a) planApproach(a.dataset.approach);
+  });
+  // Plan approach (a crag's card): Plan a hike from the nearest trailhead or parking lot within 3 km (OpenStreetMap's, as
+  // loaded for the map) to the crag. With none near, the crag waits as the end and the first tap on the map is the start.
+  function planApproach(id) {
+    const p = places.get(id);
+    if (!p) return;
+    let start = null, best = 3;
+    places.forEach((q) => { if (q.k !== "park" && q.k !== "th") return; const d = kmTo(p.ll, q.ll); if (d < best) { best = d; start = q; } });
+    const end = [+p.ll[0].toFixed(5), +p.ll[1].toFixed(5)];
+    plan.pts = start ? [[+start.ll[0].toFixed(5), +start.ll[1].toFixed(5)], end] : [];
+    plan.end = start ? null : end;
+    const tr = (x) => (window.tfLang && window.tfLang.t ? window.tfLang.t(x) : x);
+    plan.route = null; plan.id = null; plan.err = ""; plan.busy = false; plan.seq++; plan.name = tr(`Approach: ${p.n || PLACES.climb.label}`);
+    setPlanning(true);
+    drawPlan();
+    // The route is asked for only once the risk line is accepted (risk.js), as in Plan a hike.
+    const pts = plan.pts;
+    if (start) (window.tfRiskOk ? window.tfRiskOk("route") : Promise.resolve(true)).then((ok) => { if (ok && plan.on && plan.pts === pts) routePlan(); });
+  }
 
   // ---------- slope angle (the same terrain tiles as Hunting's) ----------
   const DEM = "https://s3.amazonaws.com/elevation-tiles-prod/terrarium/";
@@ -1605,7 +1653,7 @@ out center tags qt;`;
   // max_hiking_difficulty from the grade picked: OpenStreetMap's sac_scale 1-6), with heights every 30 m along it.
   const VALHALLA = "https://valhalla1.openstreetmap.de";
   const UPTO = [{ k: 2, label: "Moderate" }, { k: 3, label: "Hard" }, { k: 6, label: "Expert" }];
-  const plan = { on: false, pts: [], route: null, busy: false, err: "", seq: 0, name: "", id: null };
+  const plan = { on: false, pts: [], route: null, busy: false, err: "", seq: 0, name: "", id: null, end: null };
   const plans = () => store.get("hikePlans", []);
   map.createPane("hikePlan").style.zIndex = 460;
   const planRend = L.canvas({ pane: "hikePlan", padding: 0.3 });
@@ -1631,7 +1679,7 @@ out center tags qt;`;
     if (on && window.tfRiskOk) window.tfRiskOk("route").then((ok) => { if (!ok && plan.on) { setPlanning(false); renderPlan(); } });
     document.body.classList.toggle("hk-planning", on);
     if (on) { toPanel(); renderPlan(); showCard($("hkPlan")); if (map.getZoom() < 12) map.setZoom(13); }
-    else { $("hkPlan").hidden = true; }
+    else { $("hkPlan").hidden = true; plan.end = null; }
     pane.querySelectorAll('[data-act="plan"]').forEach((b) => b.classList.toggle("on", on));
     drawPlan();
   }
@@ -1647,11 +1695,13 @@ out center tags qt;`;
   });
   function renderBar() {
     const r = plan.route;
-    planBar.innerHTML = `<span>${plan.busy ? "Finding the way…" : plan.err ? esc(plan.err) : r ? `<b>${fmtKm(r.km)}</b> · up ${fmtM(r.up)} · about ${fmtH(r.km / 4 + r.up / 500)}` : plan.pts.length ? "Now tap where you want to go" : "Tap the map where you start"}</span>
+    planBar.innerHTML = `<span>${plan.busy ? "Finding the way…" : plan.err ? esc(plan.err) : r ? `<b>${fmtKm(r.km)}</b> · up ${fmtM(r.up)} · about ${fmtH(r.km / 4 + r.up / 500)}` : plan.pts.length ? "Now tap where you want to go" : plan.end ? "Tap the map where you start: the route ends at the crag" : "Tap the map where you start"}</span>
       ${plan.pts.length ? `<button type="button" data-pb="undo">Undo</button>` : ""}<button type="button" class="go" data-pb="done">Done</button>`;
   }
   function planAdd(ll) {
     plan.pts.push([+ll.lat.toFixed(5), +ll.lng.toFixed(5)]);
+    if (plan.end && plan.pts.length === 1) plan.pts.push(plan.end);   // Plan approach with no parking near: start, then the crag
+    plan.end = null;
     plan.id = null;
     drawPlan(); routePlan();
   }
@@ -1814,6 +1864,7 @@ out center tags qt;`;
       planLayer.addLayer(L.polyline(plan.route.line, { renderer: planRend, pane: "hikePlan", color: "#fff", weight: 9, opacity: 0.9, interactive: false }));
       planLayer.addLayer(L.polyline(plan.route.line, { renderer: planRend, pane: "hikePlan", color: "#d6336c", weight: 5, opacity: 1, interactive: false, lineCap: "round" }));
     }
+    if (plan.on && plan.end && !plan.pts.length) planLayer.addLayer(L.circleMarker(plan.end, { renderer: planRend, pane: "hikePlan", radius: 6, color: "#fff", weight: 2, fillColor: "#d6336c", fillOpacity: 1, interactive: false }));
     if (plan.on || plan.route) plan.pts.forEach((p, i) => planLayer.addLayer(L.circleMarker(p, { renderer: planRend, pane: "hikePlan", radius: i === 0 ? 8 : 6, color: "#fff", weight: 2, fillColor: i === 0 ? "#2f9e44" : "#d6336c", fillOpacity: 1, interactive: false })));
   }
   function renderPlan() {
@@ -1822,7 +1873,7 @@ out center tags qt;`;
     const head = `<header>${svg(IC.plan)}<h3>Plan a hike</h3>${closeX("hkPlan")}</header>`;
     const chips = `<div class="hk-row" role="group" aria-label="Trails up to">${UPTO.map((u) => `<button type="button" class="hk-pill${u.k === upto ? " on" : ""}" data-upto="${u.k}">Up to ${esc(u.label.toLowerCase())}</button>`).join("")}</div>`;
     let body = "";
-    if (!plan.pts.length) body = `<p class="hk-note">${plan.on ? "Tap the map where you start, then where you want to go. The route follows the footpaths and hiking trails." : "Tap Plan to start."}</p>`;
+    if (!plan.pts.length) body = `<p class="hk-note">${plan.on ? plan.end ? "Tap the map where you start: the route ends at the crag. It follows the footpaths and hiking trails." : "Tap the map where you start, then where you want to go. The route follows the footpaths and hiking trails." : "Tap Plan to start."}</p>`;
     else if (plan.pts.length === 1) body = `<p class="hk-note">Start set. Now tap where you want to go (a summit, a lake, a hut).</p>`;
     if (plan.busy) body += `<p class="hk-note">Finding the way along the trails…</p>`;
     if (plan.err) body += `<div class="hk-warn bad"><b>${esc(plan.err)}</b></div>`;
@@ -1849,7 +1900,7 @@ out center tags qt;`;
     const b = e.target.closest("[data-pl]"); if (!b) return;
     const a = b.dataset.pl;
     if (a === "undo") { plan.pts.pop(); plan.id = null; routePlan(); drawPlan(); }
-    else if (a === "clear") { plan.pts = []; plan.route = null; plan.id = null; plan.name = ""; plan.seq++; plan.busy = false; plan.err = ""; renderPlan(); drawPlan(); }
+    else if (a === "clear") { plan.pts = []; plan.end = null; plan.route = null; plan.id = null; plan.name = ""; plan.seq++; plan.busy = false; plan.err = ""; renderPlan(); drawPlan(); }
     else if (a === "loop" && plan.pts.length > 1) planAdd(L.latLng(plan.pts[0]));
     else if (a === "edit") setPlanning(true);
     else if (a === "save") savePlan();
@@ -1858,7 +1909,7 @@ out center tags qt;`;
     else if (a === "del" && plan.id) {
       if (window.tfAccount && window.tfAccount.gone) window.tfAccount.gone("hikePlans", plan.id);
       store.set("hikePlans", plans().filter((x) => x.id !== plan.id));
-      plan.pts = []; plan.route = null; plan.id = null; plan.name = ""; renderPlan(); drawPlan();
+      plan.pts = []; plan.end = null; plan.route = null; plan.id = null; plan.name = ""; renderPlan(); drawPlan();
       if (!$("hkSaved").hidden) renderSaved();
     }
   });
@@ -2050,6 +2101,7 @@ out center tags qt;`;
       if (what === "log") openLog(); else if (what === "saved") renderSaved(); else if (what === "today") openToday(); else if (what === "plan") setPlanning(true);
     },
     bikeOf, todayPicks, trailCond, climbOf, seasonClosed, levelOf, avyLineOf, mainLine: (h) => mainLine(h, shapeOf(h)), zoneParks, savedParks, passFor,
+    placeKind, climbFacts,   // the phone test reads them (climbing crags, 2026-12-01)
     // The Today card (today.js): a saved hike on the map with its card open (or just the map there, if its trails aren't loaded).
     // Ask in plain words (ask.js, Hiking review upgrade 6): the hikes within r km of c that are loaded, real hikes only
     // (1 km or more, not a bike trail), with what is along each; busy while trails are still loading there.
@@ -2077,7 +2129,7 @@ out center tags qt;`;
     // The hike being planned as a line for the trip (saved to Saved first, so the trip keeps its id).
     planItem: () => { const r = plan.route; if (!r || !r.line || r.line.length < 2) return null; if (!plan.id) savePlan(); return { tour: plan.id, name: plan.name || "My hike", ls: [r.line] }; },
     planOn: () => plan.on,
-    plan: (from) => { plan.pts = from ? [[+from[0].toFixed(5), +from[1].toFixed(5)]] : []; plan.route = null; plan.id = null; plan.name = ""; plan.err = ""; setPlanning(true); },
+    plan: (from) => { plan.pts = from ? [[+from[0].toFixed(5), +from[1].toFixed(5)]] : []; plan.end = null; plan.route = null; plan.id = null; plan.name = ""; plan.err = ""; setPlanning(true); },
     openPlan: (id) => { const r = plans().find((x) => x.id === id); if (!r) return false; toPanel(); loadPlan(r); return true; },
     parks: (ll) => parksAt(ll).then((ps) => passFor(ps, ll)),
     warnings: (c, names) => warningsNear({ c, name: "", ways: (names || []).map((n) => ({ t: { name: n } })) }),
