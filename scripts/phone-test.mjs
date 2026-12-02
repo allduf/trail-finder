@@ -693,8 +693,13 @@ async function photoFailCheck() {
   if (!/addOnTileActionListener/.test(a)) problems.push("Android: the native map doesn't watch its photo downloads (addOnTileActionListener)");
   const ar = (a.match(/addOnDidFinishRenderingMapListener[\s\S]*?\n        \}\);\n/) || [""])[0];
   if (!/noPhoto\(\)/.test(ar) || ar.indexOf("noPhoto()") > ar.indexOf("r.run()") || !/showStyle\(\)/.test(ar) || !/photoRetries < 2/.test(ar)) problems.push("Android: fully drawn with no photo must load the style again (twice at most) before saying drawn");
-  results.push({ sport: "app", step: "Native map isn't called drawn with no photo", ok: !problems.length, note: problems.join(" · "), shot: "" });
-  console.log(`${problems.length ? "✗" : "✓"} App builds: native map isn't called drawn with no photo${problems.length ? "\n    " + problems.join("\n    ") : ""}`);
+  // alex's iPhone, 2026-12-01 5:44 PM: the map drew, then went black and stayed black (MapLibre lets go of its pictures on a
+  // memory warning and a still map isn't drawn again). Both apps draw again on a memory warning and tell the page.
+  const mf = (t.match(/@objc private func memoryLow\(\)[\s\S]*?\n    \}\n/) || [""])[0];
+  if (!/selector: #selector\(memoryLow\), name: UIApplication\.didReceiveMemoryWarningNotification/.test(t) || !/backOnScreen\(\)/.test(mf) || !/"memoryLow"/.test(mf)) problems.push("iPhone: a memory warning must draw the map again (backOnScreen) and tell the page");
+  if (!/registerComponentCallbacks\(memory\)/.test(a) || !/void memoryLow\(\)[\s\S]*?triggerRepaint\(\)/.test(a) || !/unregisterComponentCallbacks\(memory\)/.test(a)) problems.push("Android: a memory warning must draw the map again and the listener must go in destroy()");
+  results.push({ sport: "app", step: "Native map never stays blank (photos failed, memory warning)", ok: !problems.length, note: problems.join(" · "), shot: "" });
+  console.log(`${problems.length ? "✗" : "✓"} App builds: native map never stays blank (photos failed, memory warning)${problems.length ? "\n    " + problems.join("\n    ") : ""}`);
 }
 async function fullKeysCheck() {
   const m = (await readFile(join(root, "native-map.js"), "utf8")).match(/const\s*FULL\s*=\s*(\[[^\]]*\]);/);   // spaces optional: the tests run on the trimmed copy (scripts/trim-site.mjs)
@@ -1678,7 +1683,7 @@ await seasonCheck().catch((e) => results.push({ sport: "app", step: "Season spor
 await fontsCheck().catch((e) => results.push({ sport: "app", step: "Fonts come from the site", ok: false, note: String(e.message || e).slice(0, 200), shot: "" }));
 await namesCheck().catch((e) => results.push({ sport: "app", step: "Names show without emoji", ok: false, note: String(e.message || e).slice(0, 200), shot: "" }));
 await backOnScreenCheck().catch((e) => results.push({ sport: "app", step: "iPhone map draws again back on screen", ok: false, note: String(e.message || e).slice(0, 200), shot: "" }));
-await photoFailCheck().catch((e) => results.push({ sport: "app", step: "Native map isn't called drawn with no photo", ok: false, note: String(e.message || e).slice(0, 200), shot: "" }));
+await photoFailCheck().catch((e) => results.push({ sport: "app", step: "Native map never stays blank (photos failed, memory warning)", ok: false, note: String(e.message || e).slice(0, 200), shot: "" }));
 await fullKeysCheck().catch((e) => results.push({ sport: "app", step: `iPhone builds ${FIRST_FULL.build}+ keep native 3D only`, ok: false, note: String(e.message || e).slice(0, 200), shot: "" }));
 await testPhonesCheck().catch((e) => results.push({ sport: "app", step: "Test phones send no usage", ok: false, note: String(e.message || e).slice(0, 200), shot: "" }));
 await usagePrivateCheck().catch((e) => results.push({ sport: "app", step: "Usage holds nothing personal", ok: false, note: String(e.message || e).slice(0, 200), shot: "" }));

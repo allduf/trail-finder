@@ -420,6 +420,7 @@ final class TrailMapScreen: UIViewController, MLNMapViewDelegate, UIGestureRecog
         lowPowerFrames()
         NotificationCenter.default.addObserver(self, selector: #selector(powerChanged), name: .NSProcessInfoPowerStateDidChange, object: nil)
         NotificationCenter.default.addObserver(self, selector: #selector(backOnScreen), name: UIApplication.didBecomeActiveNotification, object: nil)
+        NotificationCenter.default.addObserver(self, selector: #selector(memoryLow), name: UIApplication.didReceiveMemoryWarningNotification, object: nil)
         map.setCenter(start, zoomLevel: startZoom, direction: startBearing, animated: false)
         map.showsUserLocation = true
         view.addSubview(map)
@@ -893,6 +894,17 @@ final class TrailMapScreen: UIViewController, MLNMapViewDelegate, UIGestureRecog
                     s.onEvent?("notDrawn", ["lowPower": TrailMapScreen.lowPower])
                 }
             }
+        }
+    }
+    // iOS warned that memory is short. alex's iPhone, 2026-12-01 5:44 PM (LTE, Skiing at Whistler): the map drew, then went
+    // black ~2 s later and stayed black until another sport was picked. MapLibre lets go of its pictures on a memory
+    // warning, and a map that isn't moving isn't drawn again by itself. So: the page is told (alex's usage log), and the
+    // map is drawn again as when the app comes back on screen (style loaded again if no frame comes, then notDrawn).
+    @objc private func memoryLow() {
+        DispatchQueue.main.async { [weak self] in
+            guard let s = self, s.isViewLoaded, !s.left else { return }
+            s.onEvent?("memoryLow", ["free": AppHealth.freeMB()])
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { [weak s] in s?.backOnScreen() }
         }
     }
     private var onScreen: Bool { UIApplication.shared.applicationState == .active && view.window != nil }

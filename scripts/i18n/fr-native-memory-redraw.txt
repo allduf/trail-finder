@@ -1,0 +1,1 @@
+iPhone and Android: when the phone runs short of memory, the map draws itself again instead of going black. ||| iPhone et Android : quand le téléphone manque de mémoire, la carte se redessine au lieu de devenir noire.

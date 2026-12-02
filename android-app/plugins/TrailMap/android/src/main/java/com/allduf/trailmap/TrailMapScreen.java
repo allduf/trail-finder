@@ -345,6 +345,14 @@ final class TrailMapScreen extends FrameLayout {
         // The photos' last news, by tile (as TrailMapPlugin.swift, alex's iPhone on LTE 2026-12-01: a white Winter map that
         // said it had drawn): while the open waits for its first drawing, a map fully drawn with photos failed and none
         // come loads its style again after 2 s, twice at most, and the page keeps its own flat map meanwhile.
+        // Memory short (as TrailMapPlugin.swift, alex's iPhone 2026-12-01 5:44 PM: the map went black a moment after drawing):
+        // the page is told (alex's usage log) and the map is drawn again. Let go of in destroy().
+        memory = new android.content.ComponentCallbacks2() {
+            @Override public void onTrimMemory(int level) { if (level >= TRIM_MEMORY_RUNNING_LOW && level < TRIM_MEMORY_UI_HIDDEN) memoryLow(); }
+            @Override public void onLowMemory() { memoryLow(); }
+            @Override public void onConfigurationChanged(android.content.res.Configuration c) {}
+        };
+        activity.getApplicationContext().registerComponentCallbacks(memory);
         mapView.addOnTileActionListener((op, x, y, z, wrap, oz, sourceId) -> {
             if (!PHOTO_SOURCES.contains(sourceId)) return;
             final boolean came;
@@ -918,9 +926,20 @@ final class TrailMapScreen extends FrameLayout {
     void onPause() { if (!destroyed) mapView.onPause(); }
     void onStop() { if (!destroyed) mapView.onStop(); }
     private boolean destroyed = false;
+    private android.content.ComponentCallbacks2 memory;
+    private void memoryLow() {
+        MAIN.post(() -> {
+            if (left || destroyed || map == null) return;
+            JSObject e = new JSObject();
+            e.put("free", AppHealth.freeMB(activity));
+            events.send("memoryLow", e);
+            MAIN.postDelayed(() -> { if (!left && !destroyed && map != null) map.triggerRepaint(); }, 500);
+        });
+    }
     void destroy() {
         if (destroyed) return;
         destroyed = true;
+        if (memory != null) { try { activity.getApplicationContext().unregisterComponentCallbacks(memory); } catch (Exception ignored) {} memory = null; }
         try {
             if (located && map != null) map.getLocationComponent().setLocationComponentEnabled(false);
         } catch (Exception ignored) {}
