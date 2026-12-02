@@ -892,7 +892,8 @@ final class TrailMapScreen: UIViewController, MLNMapViewDelegate, UIGestureRecog
     func seeThrough(force: Bool = false) {
         guard under, !left, let wv = web else { return }
         let solid = { (c: UIColor?) in (c?.cgColor.alpha ?? 0) > 0.01 }
-        let wrong = wv.isOpaque || solid(wv.backgroundColor) || solid(wv.scrollView.backgroundColor)
+        // The scroll view's colour isn't counted: WebKit may set it itself from the page's colours.
+        let wrong = wv.isOpaque || solid(wv.backgroundColor)
         if force || wrong {
             if !wv.isOpaque { wv.isOpaque = true }
             wv.isOpaque = false

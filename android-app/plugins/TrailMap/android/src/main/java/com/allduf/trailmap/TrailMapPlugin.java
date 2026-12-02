@@ -291,7 +291,13 @@ public class TrailMapPlugin extends Plugin {
 
     // The map follows the app's own comings and goings.
     @Override protected void handleOnStart() { if (screen != null) screen.onStart(); }
-    @Override protected void handleOnResume() { if (screen != null) screen.onResume(); }
+    @Override protected void handleOnResume() {
+        if (screen == null) return;
+        screen.onResume();
+        // Back on screen: the web view still see-through over the map under it (as the iPhone's backOnScreen).
+        WebView web = getBridge() != null ? getBridge().getWebView() : null;
+        if (screen.under && web != null) seeThrough(web, screen, false);
+    }
     @Override protected void handleOnPause() { if (screen != null) screen.onPause(); }
     @Override protected void handleOnStop() { if (screen != null) screen.onStop(); }
     @Override protected void handleOnDestroy() {
