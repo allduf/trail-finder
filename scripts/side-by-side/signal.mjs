@@ -43,7 +43,20 @@ export async function signalWalk(h) {
 
   // ---------- the connection ----------
   const IF = ios ? (tryp("route -n get default | awk '/interface:/{print $2}'").trim() || "en0") : "";
-  const pf = (rules) => tryp(`printf '%s\\n' ${rules.map((r) => JSON.stringify(r)).join(" ")} | sudo pfctl -q -f - 2>&1; sudo pfctl -q -E 2>&1 || true`);
+  // The runner's own link to GitHub goes through the same interface: blocking it got the job cancelled twice
+  // (2026-12-02, during "no service"). GitHub's own addresses (api.github.com/meta) and name lookups always pass.
+  let GH = "";
+  if (ios) {
+    try {
+      const meta = JSON.parse(tryp("curl -s --max-time 20 https://api.github.com/meta") || "{}");
+      const nets = [...new Set(Object.values(meta).filter(Array.isArray).flat().filter((x) => typeof x === "string" && /^\d+\.\d+\.\d+\.\d+\/\d+$/.test(x)))];
+      if (nets.length) { writeFileSync(join(OUT, "gh-nets.txt"), nets.join("\n") + "\n"); GH = join(OUT, "gh-nets.txt"); }
+      console.log(`GitHub addresses kept out of the slowed connection: ${nets.length}`);
+    } catch (e) { console.log(`GitHub addresses not read: ${e.message}`); }
+  }
+  const keep = () => [...(GH ? [`table <gh> persist file "${GH}"`, `pass quick on ${IF} from any to <gh>`, `pass quick on ${IF} from <gh> to any`] : []),
+    `pass quick on ${IF} proto { tcp, udp } from any to any port 53`, `pass quick on ${IF} proto { tcp, udp } from any port 53 to any`];
+  const pf = (rules) => tryp(`printf '%s\\n' ${[...keep(), ...rules].map((r) => JSON.stringify(r)).join(" ")} | sudo pfctl -q -f - 2>&1; sudo pfctl -q -E 2>&1 || true`);
   const iosNet = (c) => {
     tryp("sudo dnctl -q flush 2>/dev/null || true");
     if (!c) { tryp("sudo pfctl -q -f /etc/pf.conf 2>&1 || true"); return; }
