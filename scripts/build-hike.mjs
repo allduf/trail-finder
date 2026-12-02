@@ -43,7 +43,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const log = (...a) => console.log(...a);
 const readJson = (name) => { try { return JSON.parse(readFileSync(new URL(name, DATA), "utf8")); } catch { return null; } };
 
-const RULES = 6;   // files built with older rules are rebuilt, however fresh (3: named tracks called a trail, as Quebec maps many hiking trails; 4: parks; 5: bike trails; 6: parks a whole zone lies in)
+const RULES = 7;   // files built with older rules are rebuilt, however fresh (3: named tracks called a trail, as Quebec maps many hiking trails; 4: parks; 5: bike trails; 6: parks a whole zone lies in; 7: parks drawn as relations)
 const KEEP = ["name", "highway", "sac_scale", "surface", "trail_visibility", "foot", "access", "bicycle", "mtb:scale", "mtb:scale:imba", "mtb:type", "footway", "lit", "operator", "website", "description", "incline", "ref", "seasonal", "informal", "wikimedia_commons", "image", "wikidata"];
 const FOOT_OK = /^(yes|designated|permissive)$/;
 // The same as keepWay in hike.js: what isn't a hike.
@@ -156,7 +156,7 @@ function parkQuery([s, w, n, e]) {
   way.c["leisure"="park"]["operator"]["name"];
   rel.c["leisure"="park"]["operator"]["name"];
 );
-out tags geom qt;`;
+out body geom qt;`;   // body, not tags: "tags" leaves out a relation's members, so big parks drawn as relations (Garibaldi, Banff) came with no outline
 }
 // Each park as its border's segments (outer and inner rings alike) and a box. A point is inside when a line from it
 // crosses the border an odd number of times: that holds for parks drawn in several pieces and for holes, without
