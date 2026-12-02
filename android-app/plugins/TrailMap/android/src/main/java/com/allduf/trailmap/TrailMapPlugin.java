@@ -121,7 +121,7 @@ public class TrailMapPlugin extends Plugin {
                 if (s.under) {   // the page hides its flat map once this answers (under: true), then the tilt
                     // Touches come to this map from then on (until then the flat map the person sees takes them).
                     boolean ok = !Boolean.FALSE.equals(drawn);
-                    if (ok && web != null) passTouches(web, s);
+                    if (ok && web != null) { passTouches(web, s); seeThrough(web, s, true); }
                     JSObject r = new JSObject();
                     r.put("under", true);
                     if (drawn != null) r.put("drawn", drawn.booleanValue());
@@ -172,6 +172,18 @@ public class TrailMapPlugin extends Plugin {
             if (act == MotionEvent.ACTION_UP || act == MotionEvent.ACTION_CANCEL) routing = false;
             return true;
         });
+    }
+    // The web view see-through over the map under it (as the iPhone's TrailMapScreen.seeThrough). alex's iPhone,
+    // 2026-12-02 11:44 AM: the map under the page said it had drawn, the page hid its flat map, and the screen showed
+    // plain white until another sport was picked. Set again when the page hides its flat map, checked 1 s and 3 s later;
+    // the page is told when it had to be fixed (alex's usage log).
+    private void seeThrough(WebView web, TrailMapScreen s, boolean force) {
+        if (s.isLeft() || screen != s) return;
+        android.graphics.drawable.Drawable bg = web.getBackground();
+        boolean wrong = bg instanceof android.graphics.drawable.ColorDrawable && Color.alpha(((android.graphics.drawable.ColorDrawable) bg).getColor()) > 2;
+        if (force || wrong) { web.setBackgroundColor(Color.TRANSPARENT); web.invalidate(); }
+        if (wrong) { JSObject d = new JSObject(); d.put("force", force); notifyListeners("seeThrough", d); }
+        if (force) for (int t : new int[] { 1000, 3000 }) s.postDelayed(() -> seeThrough(web, s, false), t);
     }
     // The web view as it was, once the map under it goes.
     private void unpass() {
@@ -279,7 +291,13 @@ public class TrailMapPlugin extends Plugin {
 
     // The map follows the app's own comings and goings.
     @Override protected void handleOnStart() { if (screen != null) screen.onStart(); }
-    @Override protected void handleOnResume() { if (screen != null) screen.onResume(); }
+    @Override protected void handleOnResume() {
+        if (screen == null) return;
+        screen.onResume();
+        // Back on screen: the web view still see-through over the map under it (as the iPhone's backOnScreen).
+        WebView web = getBridge() != null ? getBridge().getWebView() : null;
+        if (screen.under && web != null) seeThrough(web, screen, false);
+    }
     @Override protected void handleOnPause() { if (screen != null) screen.onPause(); }
     @Override protected void handleOnStop() { if (screen != null) screen.onStop(); }
     @Override protected void handleOnDestroy() {

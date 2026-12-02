@@ -22,6 +22,10 @@ import { middle, memNow } from "./low-power.mjs";
 // kbit/s down, delay in ms each way, packet loss 0-1; android: emulator speed and delay names.
 const NETS = [
   { id: "wifi", name: "Wi-Fi", ios: null, android: { speed: "full", delay: "none" } },
+  // alex's iPhone, 2026-12-02 11:44 AM (video): Skiing opened fine, the app was closed 5 s later and opened again within
+  // 2 s, and the second open showed plain white over the phone's map until another sport was picked.
+  { id: "reopen", name: "Closed and opened again quickly (Wi-Fi)", ios: null, android: { speed: "full", delay: "none" }, reopen: true },
+  { id: "reopen-lte", name: "Closed and opened again quickly (LTE)", ios: { bw: 10000, delay: 50 }, android: { speed: "hsdpa", delay: "umts" }, reopen: true },
   { id: "5g", name: "5G", ios: { bw: 100000, delay: 15 }, android: { speed: "lte", delay: "none" } },
   { id: "lte", name: "LTE", ios: { bw: 10000, delay: 50 }, android: { speed: "hsdpa", delay: "umts" } },
   { id: "roaming", name: "Roaming (LTE, far network)", ios: { bw: 5000, delay: 250 }, android: { speed: "hsdpa", delay: "gprs" } },
@@ -129,6 +133,12 @@ export async function signalWalk(h) {
       for (const n of nets) {
         const label = `${n.name}${power ? (ios ? ", Low Power Mode" : ", Battery Saver") : ""}`, tag = `${n.id}${power ? "-power" : ""}`;
         const problems = [], notes = [], seen = [];
+        // Without GitHub's addresses kept out, cutting the Mac's connection cuts the runner's own link and the whole job
+        // is cancelled (2026-12-02, twice): those two are left out then, and said so.
+        if (ios && n.ios && (n.ios.block || n.ios.hang) && !GH) {
+          results.push({ net: n.id, label, ok: true, skipped: true, problems, notes: ["not run here: the Mac's own link to GitHub can't be kept open"], seen });
+          console.log(`- ${label}: not run (GitHub addresses not read)`); continue;
+        }
         let mem = null, speed = null;
         try {
           if (await jsq(`window.tfNative && window.tfNative.isOpen && window.tfNative.isOpen()`, false)) await closeNative();
@@ -136,6 +146,11 @@ export async function signalWalk(h) {
           setNet(n);
           // A cold open in Skiing (the sport the app was left in), as alex's phone opened it.
           phone.test = { lowPower: ios && power };
+          if (n.reopen) {   // closed once the phone's map is under the page (as in alex's video), opened again 1 s later
+            phone.launch(); await pageUp(60000);
+            for (let w = 0; w < 30 && !(await jsq(STATE, {})).under; w++) await sleep(500);
+            await sleep(3000); phone.kill(); await sleep(1000);
+          }
           phone.launch();
           // The app's own page is saved on a real phone (it opens with no signal); here it comes from this runner, and a
           // drop while it loads leaves the simulator's browser on its error page. So changes start once the page is up.
@@ -188,9 +203,9 @@ export async function signalWalk(h) {
   }
 
   const bad = results.filter((r) => !r.ok);
-  const md = `## Signal test, ${ios ? "iPhone" : "Android"}: ${bad.length ? `${bad.length} problem(s)` : "all good"} in ${results.length} opens\n\n`
+  const md = `## Signal test, ${ios ? "iPhone" : "Android"}: ${bad.length ? `${bad.length} problem(s)` : "all good"} in ${results.filter((r) => !r.skipped).length} opens${results.some((r) => r.skipped) ? ` (${results.filter((r) => r.skipped).length} not run)` : ""}\n\n`
     + "Each line: the app opened cold in Skiing on that connection, watched for 30 s (what showed every 2.5 s: map, blank or black; \"phone's map\" = the phone's own map under the page).\n\n"
-    + results.map((r) => `- ${r.ok ? "✓" : "✗"} **${r.label}**${r.ok ? "" : ": " + r.problems.join(" · ")}${r.notes.length ? ` (note: ${r.notes.join(" · ")})` : ""}<br>${r.seen.join(", ")}${r.speedMs != null ? ` · test download ${r.speedMs < 0 ? "failed" : r.speedMs + " ms"}` : ""}${r.memMB ? ` · ${r.memMB} MB` : ""}`).join("\n")
+    + results.map((r) => `- ${r.skipped ? "–" : r.ok ? "✓" : "✗"} **${r.label}**${r.ok ? "" : ": " + r.problems.join(" · ")}${r.notes.length ? ` (note: ${r.notes.join(" · ")})` : ""}<br>${r.seen.join(", ")}${r.speedMs != null ? ` · test download ${r.speedMs < 0 ? "failed" : r.speedMs + " ms"}` : ""}${r.memMB ? ` · ${r.memMB} MB` : ""}`).join("\n")
     + `\n\n${ios ? "iPhone simulator: the connections are made by the Mac's packet shaper (the app's page itself comes from the runner and isn't slowed). Low Power Mode is the app's own stand-in; iOS's own slowdown is not simulated." : "Android simulator: its own phone network settings, airplane mode, Wi-Fi off and on, and a proxy that never answers for Wi-Fi with no internet. Battery Saver is the real one."}\n`;
   try { writeFileSync(join(OUT, "summary-signal.md"), md); } catch {}
   if (process.env.GITHUB_STEP_SUMMARY) appendFileSync(process.env.GITHUB_STEP_SUMMARY, md);

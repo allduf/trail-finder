@@ -1,0 +1,1 @@
+iPhone and Android apps (next app update): a fix for a plain white map that could show in Skiing when the app was closed and opened again quickly. ||| Applications iPhone et Android (prochaine mise à jour) : correction d’une carte toute blanche qui pouvait s’afficher en ski quand l’application était fermée puis rouverte rapidement.
