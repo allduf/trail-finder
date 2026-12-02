@@ -1,0 +1,272 @@
+// Uphill routes and closed areas in Skiing (alex 2026-12-02: "can you look on whistler blackcomb web site if they have
+// somewhere the information of the open area ... so we can know when we can hik up", then "add the permanently closed
+// area too" and "add that feature to all resort that have that information too").
+// What a resort's own terrain status map says, read live from it and drawn on the flat map, the 3D map and native 3D
+// (map3d.js and native-map.js copy these lines and their taps from the flat map):
+//  - its uphill routes, coloured by the status the resort gives each one (open, experts only / caution, closed),
+//  - its zones the resort marks closed today, and its permanently closed areas.
+// Tapping one opens a box: the resort's status word and its map key's meaning, when the resort last set it, length or
+// top height, and links to the resort's map and uphill rules. Nothing is estimated here: shapes and status are the
+// resort's own, read from its map's public data service (ArcGIS, open to browsers), every 5 minutes while shown.
+// A resort is added in SOURCES below (its layers, which field holds the name, the status and the time, and what each
+// status number means in the resort's own legend). Each one needs the resort's written permission before launch.
+// A "Uphill routes" switch in the Resorts group of the Skiing layers turns it on and off (on by default).
+(() => {
+  "use strict";
+  const map = window.tfLeaflet;
+  if (!map || !window.L) return;
+  const $ = (id) => document.getElementById(id);
+  const esc = (s) => String(s == null ? "" : s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
+  const isSki = () => document.body.classList.contains("sport-ski");
+  const EVERY = 5 * 60e3;
+  let on = true;
+  try { on = localStorage.getItem("tf:skiUphill") !== "false"; } catch {}
+
+  // ---------- the resorts that publish it ----------
+  // st: the status numbers in the resort's own data, as our words (open / caution / closed). key: the resort's own legend
+  // line for that colour, quoted on the box. kind: route (a line), zone (an area shown only while closed), perm (an area
+  // closed for good). early: a route the resort lists as early-season access.
+  const WB = "https://services3.arcgis.com/XthfLqjm6BwtGUpE/arcgis/rest/services/";
+  const SOURCES = [
+    {
+      id: "wb", name: "Whistler Blackcomb", box: [49.98, -123.03, 50.16, -122.82],
+      map: "https://whistlerblackcombterrainmap.com/", rules: "https://www.whistlerblackcomb.com/mountain-info/backcountry",
+      rule: "Whistler Blackcomb's rule: inside its ski area boundary, uphill travel only on its designated routes marked with signs.",
+      key: {
+        route: { open: "Open", caution: "Use caution, access only through uphill travel routes", closed: "Closed" },
+        zone: { open: "Open", caution: "Experts only, or a temporary boundary early and late in the season", closed: "Closed" },
+      },
+      // What the resort's backcountry page says about a single route (its own words, shortened).
+      notes: {
+        "South Route": "Whistler Blackcomb's page: an interim, time-restricted route, open only from 5 am to 9:30 am, and you must be clear to the bottom of Seventh Heaven by 9:30 am.",
+        "East Col": "Whistler Blackcomb's page: requires a lift ticket and high alpine clearance.",
+      },
+      layers: [
+        { kind: "route", url: WB + "Backcountry_Access/FeatureServer/0", name: "Name", m: "mountain", status: "status", time: "Timestamp", st: { 1: "open", 2: "caution", 3: "closed" } },
+        { kind: "route", early: true, url: WB + "Early_Season_Uphill_Access/FeatureServer/0", name: "Name", m: "Mountain", status: "Status", time: "timestamp", st: { 1: "open", 2: "caution", 3: "closed" } },
+        { kind: "zone", url: WB + "WB_Zones/FeatureServer/0", name: "Name", m: "mountain", status: "status", time: "Timestamp", top: "max_elev", st: { 1: "open", 2: "caution", 3: "closed" } },
+        { kind: "zone", url: WB + "Lakeside_Zone/FeatureServer/0", name: "Name", m: "mountain", status: "status", time: "timestamp", top: "max_elev", st: { 1: "open", 2: "closed" } },
+        { kind: "zone", url: WB + "Rockfall_Public_Restricted_Access_Zone/FeatureServer/0", name: "Name", m: "Mountain", status: "status", time: "EditDate", st: { 1: "open", 2: "caution", 3: "closed" } },
+        { kind: "perm", url: WB + "Permanent_Closures/FeatureServer/0", name: "NAME", m: "MOUNTAIN" },
+      ],
+    },
+  ];
+
+  const C = { open: "#2f9e44", caution: "#f08c00", closed: "#e03131", perm: "#5c0b0b" };
+  const WORD = { open: "Open", caution: "Experts only", closed: "Closed", perm: "Permanently closed" };
+  const KIND = { route: "Uphill route", early: "Early season uphill route", zone: "Zone", perm: "Permanently closed area" };
+
+  const css = document.createElement("style");
+  css.textContent = `
+.lm-ski .sk-slot button .uh-upd { display: block; color: var(--muted); font-size: .74rem; line-height: 1.25; font-weight: 400; }
+dialog.uh-dlg { border: 1px solid var(--line); border-radius: 14px; background: var(--panel); color: var(--fg); padding: 14px 14px 12px; width: min(440px, calc(100vw - 24px)); max-height: calc(100dvh - 24px); overflow: auto; box-shadow: 0 10px 40px rgba(0,0,0,.3); font: inherit; }
+dialog.uh-dlg::backdrop { background: rgba(0,0,0,.45); }
+dialog.uh-dlg h2 { margin: 0 40px 2px 0; font-family: var(--font-display); font-size: 1.25rem; overflow-wrap: anywhere; }
+dialog.uh-dlg .uh-sub { margin: 0 0 10px; color: var(--muted); font-size: .86rem; }
+dialog.uh-dlg .uh-x { position: absolute; top: 10px; right: 10px; width: 36px; height: 36px; border-radius: 50%; border: 1px solid var(--line); background: var(--bg); color: var(--fg); font-size: 18px; cursor: pointer; }
+dialog.uh-dlg .uh-state { display: flex; align-items: flex-start; gap: 10px; padding: 10px 12px; border-radius: 12px; background: color-mix(in srgb, var(--c) 14%, transparent); border: 1px solid color-mix(in srgb, var(--c) 45%, transparent); }
+dialog.uh-dlg .uh-state i { width: 14px; height: 14px; margin-top: 3px; border-radius: 50%; background: var(--c); flex: none; }
+dialog.uh-dlg .uh-state b { font-size: 1.05rem; }
+dialog.uh-dlg .uh-state small { display: block; margin-top: 2px; color: var(--muted); font-size: .84rem; line-height: 1.35; }
+dialog.uh-dlg dl { display: grid; grid-template-columns: auto 1fr; gap: 6px 14px; margin: 12px 0 0; font-size: .9rem; }
+dialog.uh-dlg dt { color: var(--muted); }
+dialog.uh-dlg dd { margin: 0; font-weight: 600; }
+dialog.uh-dlg .uh-rule { margin: 10px 0 0; font-size: .88rem; line-height: 1.4; }
+dialog.uh-dlg .uh-foot { margin: 12px 0 0; font-size: .8rem; color: var(--muted); line-height: 1.45; }
+dialog.uh-dlg .uh-foot a { color: var(--accent); font-weight: 600; }
+.sk-key .uh-kline { display: inline-block; width: 22px; height: 0; border-top: 4px dashed; vertical-align: middle; }
+.sk-key .uh-karea { display: inline-block; width: 18px; height: 12px; border-radius: 3px; vertical-align: middle; }
+`;
+  document.head.appendChild(css);
+
+  // ---------- reading the resorts' maps ----------
+  const live = {};   // source id -> { items: [...], at, err }
+  let polling = null, timer = 0;
+  const near = () => {
+    if (map.getZoom() < 9) return [];
+    const b = map.getBounds().pad(0.5);
+    return SOURCES.filter((s) => b.intersects(L.latLngBounds([s.box[0], s.box[1]], [s.box[2], s.box[3]])));
+  };
+  // Only the fields used, the shapes in lat/lon to 5 decimals (about 1 m).
+  const queryUrl = (ly) => `${ly.url}/query?where=1%3D1&outFields=${encodeURIComponent([ly.name, ly.m, ly.status, ly.time, ly.top].filter(Boolean).join(","))}&returnGeometry=true&outSR=4326&geometryPrecision=5&f=geojson`;
+  async function readSource(s) {
+    const lists = await Promise.all(s.layers.map((ly) => fetch(queryUrl(ly), { signal: AbortSignal.timeout ? AbortSignal.timeout(15000) : undefined })
+      .then((r) => { if (!r.ok) throw new Error("HTTP " + r.status); return r.json(); })
+      .then((d) => {
+        if (!d || d.error || !Array.isArray(d.features)) throw new Error("no answer from the server");
+        return d.features.filter((f) => f.geometry && f.properties).map((f) => {
+          const p = f.properties, raw = ly.status ? String(p[ly.status] == null ? "" : p[ly.status]).trim() : "";
+          const s2 = ly.kind === "perm" ? "perm" : ly.st[raw] || "";
+          const t = ly.time ? +p[ly.time] : 0;
+          return { kind: ly.kind, early: !!ly.early, src: s.id, n: String(p[ly.name] || "").trim(), m: String(p[ly.m] || "").trim().replace(/^Whs?it?ler$/i, "Whistler"),
+            s: s2, t: t > 0 ? t : 0, top: ly.top && +p[ly.top] > 0 ? +p[ly.top] : 0, g: f.geometry };
+        });
+      })));
+    return lists.flat();
+  }
+  async function poll(force) {
+    if (polling) return polling;
+    const want = near().filter((s) => force || !live[s.id] || Date.now() - live[s.id].at > EVERY);
+    if (!want.length) return;
+    polling = Promise.all(want.map((s) => readSource(s)
+      .then((items) => { live[s.id] = { items, at: Date.now() }; })
+      .catch((e) => { live[s.id] = { items: (live[s.id] && live[s.id].items) || [], at: Date.now(), err: 1, why: window.tfErrText ? window.tfErrText(e) : "" }; })))
+      .finally(() => { polling = null; draw(); });
+    return polling;
+  }
+  function schedule() {
+    clearTimeout(timer);
+    if (shown()) timer = setTimeout(() => poll().then(schedule, schedule), EVERY);
+  }
+  document.addEventListener("visibilitychange", () => { if (!document.hidden && shown()) poll(); });
+
+  // ---------- the switch ----------
+  const btn = document.createElement("button");
+  btn.type = "button"; btn.id = "uphillBtn";
+  btn.title = "Uphill routes and closed areas from the resort's own terrain status map, where a resort publishes one (Whistler Blackcomb)";
+  btn.textContent = "Uphill routes";
+  function placeBtn() {
+    if (btn.isConnected) return true;
+    return !!window.tfSkiSlot && window.tfSkiSlot("resort", btn, { label: "Uphill routes", sym: "➚", bg: `linear-gradient(135deg, ${C.open} 33%, ${C.caution} 33% 66%, ${C.closed} 66%)` }) && (setNote(), true);
+  }
+  const ago = (t) => { const m = Math.round((Date.now() - t) / 60e3); return m < 1 ? "just now" : m < 60 ? `${m} min ago` : m < 1440 ? `${Math.round(m / 60)} h ago` : Math.round(m / 1440) === 1 ? "1 day ago" : `${Math.round(m / 1440)} days ago`; };
+  const lastAt = () => Math.max(0, ...Object.values(live).filter((v) => !v.err).map((v) => v.at));
+  const anyErr = () => near().some((s) => live[s.id] && live[s.id].err);
+  function noteText() {
+    if (!on) return "";
+    if (!near().length) return "Live at Whistler Blackcomb";
+    if (anyErr()) return "Couldn't reach the resort's map";
+    const t = lastAt();
+    return t ? `Updated ${ago(t)}` : "Getting the live status…";
+  }
+  function setNote() {
+    const b = btn.querySelector("b"); if (!b) return;
+    let s = b.querySelector(".uh-upd");
+    if (!s) { s = document.createElement("small"); s.className = "uh-upd"; b.append(s); }
+    s.textContent = noteText();
+  }
+  function setBtn() { btn.setAttribute("aria-pressed", String(on)); btn.classList.toggle("on", on); setNote(); }
+  btn.addEventListener("click", () => {
+    on = !on;
+    try { localStorage.setItem("tf:skiUphill", String(on)); } catch {}
+    sync();
+  });
+  setInterval(() => { if (shown()) { setNote(); keyRender(); } }, 60e3);   // keeps "updated X min ago" right
+
+  // ---------- the map key ----------
+  const drawnKinds = () => { const k = new Set(); for (const v of Object.values(live)) for (const x of v.items) if (x.kind === "route" || x.s === "closed" || x.s === "perm") k.add(x.kind === "route" ? "route" : x.s); return k; };
+  (window.tfSkiKeyExtra = window.tfSkiKeyExtra || []).push(() => {
+    if (!shown() || !near().length) return "";
+    const k = drawnKinds();
+    if (!k.size) return "";
+    const line = (c, t) => `<li><span class="sk-kic"><i class="uh-kline" style="color:${c}"></i></span>${t}</li>`;
+    const area = (c, a, t) => `<li><span class="sk-kic"><i class="uh-karea" style="background:color-mix(in srgb, ${c} ${a}%, transparent);border:2px solid ${c}"></i></span>${t}</li>`;
+    return (k.has("route") ? line(C.open, "Uphill route open") + line(C.caution, "Uphill route, experts only") + line(C.closed, "Uphill route closed") : "")
+      + (k.has("closed") ? area(C.closed, 18, "Zone closed today") : "") + (k.has("perm") ? area(C.perm, 40, "Permanently closed area") : "")
+      + `<li class="lg-note" style="list-style:none">Uphill routes and closed areas from the resort's own terrain status map</li>`;
+  });
+  const keyRender = () => { if (window.tfSkiKeyRender) window.tfSkiKeyRender(); };
+
+  // ---------- drawing ----------
+  // Areas under the ski runs (a run inside a closed zone keeps its own tap), routes over them and under the lifts.
+  map.createPane("uphillAreas").style.zIndex = 415;
+  map.createPane("uphill").style.zIndex = 425;
+  const areaR = L.canvas({ pane: "uphillAreas", padding: 0.3, tolerance: 0 });
+  const lineR = L.canvas({ pane: "uphill", padding: 0.3, tolerance: 12 });   // wide enough to tap a route with a finger
+  if (window.tfSkiTapThrough) { window.tfSkiTapThrough(areaR); window.tfSkiTapThrough(lineR); }
+  const layer = L.layerGroup();
+  let selected = null;
+  // GeoJSON [lon, lat] to Leaflet [lat, lon]: a line's parts, or an area's polygons (rings).
+  const flip = (c) => [c[1], c[0]];
+  const lineParts = (g) => (g.type === "LineString" ? [g.coordinates] : g.type === "MultiLineString" ? g.coordinates : []).map((p) => p.map(flip)).filter((p) => p.length > 1);
+  const polys = (g) => (g.type === "Polygon" ? [g.coordinates] : g.type === "MultiPolygon" ? g.coordinates : []).map((rs) => rs.map((r) => r.map(flip)));
+  const label = (x) => `${x.n || KIND[x.kind]}: ${x.kind === "zone" && x.s === "closed" ? "Closed today" : WORD[x.s] || "Status not given"}`;
+  function draw() {
+    layer.clearLayers();
+    setNote(); keyRender();
+    if (!shown()) return;
+    const items = near().flatMap((s) => (live[s.id] ? live[s.id].items : []));
+    for (const x of items) {
+      const sel = selected === x, tap = (e) => { if (document.querySelector(".sk-planbar:not([hidden])")) return; L.DomEvent.stopPropagation(e); openBox(x); };   // planning a tour: a point there
+      if (x.kind === "route") {
+        const c = C[x.s] || "#868e96";
+        for (const p of lineParts(x.g)) {
+          layer.addLayer(L.polyline(p, { renderer: lineR, color: "#fff", weight: sel ? 9 : 6.5, opacity: 0.95, interactive: false }));
+          const ln = L.polyline(p, { renderer: lineR, color: sel ? "#ffe14d" : c, weight: sel ? 5 : 3.5, opacity: 1, dashArray: "7 5" });
+          ln.bindTooltip(esc(label(x)), { sticky: true });
+          ln.on("click", tap);
+          layer.addLayer(ln);
+        }
+        continue;
+      }
+      if (x.s !== "perm" && x.s !== "closed") continue;   // zones show only while the resort marks them closed
+      const perm = x.s === "perm", c = perm ? C.perm : C.closed;
+      const pg = L.polygon(polys(x.g), { renderer: areaR, color: sel ? "#ffe14d" : c, weight: sel ? 3 : 2, opacity: 0.9, dashArray: perm ? null : "6 4",
+        fillColor: c, fillOpacity: perm ? 0.4 : 0.18 });
+      pg.bindTooltip(esc(label(x)), { sticky: true });
+      pg.on("click", tap);
+      layer.addLayer(pg);
+    }
+  }
+  let lastNear = "";
+  map.on("moveend", () => {
+    if (!shown()) return;
+    const k = near().map((s) => s.id).join();
+    if (k !== lastNear) { lastNear = k; draw(); setNote(); if (k) poll(); }
+  });
+  const shown = () => on && isSki();
+  function sync() {
+    placeBtn(); setBtn();
+    const want = shown();
+    if (want && !map.hasLayer(layer)) layer.addTo(map);
+    if (!want && map.hasLayer(layer)) map.removeLayer(layer);
+    lastNear = want ? near().map((s) => s.id).join() : "";
+    draw();
+    if (want) { poll(); schedule(); } else clearTimeout(timer);
+  }
+
+  // ---------- the box ----------
+  const dlg = document.createElement("dialog");
+  dlg.className = "uh-dlg";
+  dlg.setAttribute("aria-label", "Uphill route details");
+  document.body.appendChild(dlg);
+  const km = (a, b) => { const r = Math.PI / 180, dLa = (b[0] - a[0]) * r, dLo = (b[1] - a[1]) * r; const h = Math.sin(dLa / 2) ** 2 + Math.cos(a[0] * r) * Math.cos(b[0] * r) * Math.sin(dLo / 2) ** 2; return 12742 * Math.asin(Math.sqrt(h)); };
+  const lengthKm = (x) => lineParts(x.g).reduce((t, p) => t + p.slice(1).reduce((s, q, i) => s + km(p[i], q), 0), 0);
+  const fmtLen = (k) => (k >= 1 ? `${k.toFixed(1)} km` : `${Math.round(k * 100) * 10} m`);
+  const fmtDay = (t) => new Date(t).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" });
+  const linkA = (u, t) => `<a href="${esc(u)}" target="_blank" rel="noopener"><span>${esc(t)}</span> ↗</a>`;
+  function openBox(x) {
+    selected = x;
+    const s = SOURCES.find((y) => y.id === x.src) || SOURCES[0], v = live[s.id] || {};
+    const kind = x.kind === "route" && x.early ? KIND.early : KIND[x.kind];
+    const st = x.s || "", c = C[st] || "#868e96";
+    const word = x.kind === "zone" && st === "closed" ? "Closed today" : WORD[st] || "Status not given";
+    const legend = x.kind === "perm" ? "" : (s.key[x.kind === "route" ? "route" : "zone"] || {})[st];
+    const rows = [
+      x.m && ["Mountain", x.m],
+      x.kind === "route" && ["Length", fmtLen(lengthKm(x))],
+      x.top && ["Top of zone", `${x.top.toLocaleString("en-US")} m`],
+      x.t && ["Status set", fmtDay(x.t)],
+    ].filter(Boolean);
+    const lead = x.kind === "perm" ? `${s.name} marks this area as permanently closed.` : "";
+    dlg.innerHTML = `<button type="button" class="uh-x" aria-label="Close">✕</button>
+      <h2>${esc(x.n || kind)}</h2>
+      <p class="uh-sub"><span>${esc(kind)}</span> · <span>${esc(s.name)}</span></p>
+      <div class="uh-state" style="--c:${c}"><i></i><div><b>${esc(word)}</b>${lead ? `<small>${esc(lead)}</small>` : ""}${legend && legend !== WORD[st] ? `<small><span>On the resort's map key:</span> <span>${esc(legend)}</span></small>` : ""}</div></div>
+      ${rows.length ? `<dl>${rows.map(([a, b]) => `<dt>${esc(a)}</dt><dd>${esc(b)}</dd>`).join("")}</dl>` : ""}
+      ${x.kind === "route" && s.notes && s.notes[x.n] ? `<p class="uh-rule">${esc(s.notes[x.n])}</p>` : ""}
+      ${x.kind === "route" ? `<p class="uh-rule">${esc(s.rule)}</p>` : ""}
+      <p class="uh-foot"><span>From ${esc(s.name)}'s terrain status map, set by the resort.</span> ${v.at ? `<span>Read ${esc(ago(v.at))}.</span> ` : ""}<span>Status can change at any time: the resort's map and the signs on the mountain are the reference.</span><br>${linkA(s.map, "Terrain status map")} · ${linkA(s.rules, "Uphill rules")}</p>`;
+    dlg.querySelector(".uh-x").onclick = () => dlg.close();
+    if (!dlg.open) dlg.showModal();
+    draw();
+  }
+  dlg.addEventListener("click", (e) => { if (e.target === dlg) dlg.close(); });
+  dlg.addEventListener("close", () => { selected = null; draw(); });
+
+  let lastSki = isSki();
+  new MutationObserver(() => { if (isSki() !== lastSki) { lastSki = isSki(); sync(); } }).observe(document.body, { attributes: true, attributeFilter: ["class"] });
+  new MutationObserver(() => { if (!btn.isConnected) placeBtn(); }).observe($("layersMenu") || document.body, { childList: true, subtree: true });
+  window.tfUphill = { sources: () => SOURCES.map((s) => ({ id: s.id, name: s.name })), poll: () => poll(true), items: (id) => (live[id] ? live[id].items : []), open: (n) => { for (const v of Object.values(live)) { const x = v.items.find((y) => y.n === n); if (x) { openBox(x); return true; } } return false; } };
+  sync();
+})();
