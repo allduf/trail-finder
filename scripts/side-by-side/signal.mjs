@@ -126,7 +126,9 @@ export async function signalWalk(h) {
           phone.launch();
           // The app's own page is saved on a real phone (it opens with no signal); here it comes from this runner, and a
           // drop while it loads leaves the simulator's browser on its error page. So changes start once the page is up.
-          if (!(await pageUp(60000))) problems.push("the app's page didn't open in 60 s");
+          // Slow to say "ready" (its data files come through the slowed connection here) is noted; a page that never
+          // shows a map fails below.
+          const up = await pageUp(60000);
           startChanges(n);
           await jsq(RECORD);
           const t0 = Date.now();
@@ -150,6 +152,7 @@ export async function signalWalk(h) {
           if (n.flap || n.switch) setNet(n);   // the test download on the connection itself, not where the last change left it
           speed = await jsq(SPEED, null);
           mem = memNow(ios, tryp);
+          if (!up) (seen.some((x) => / map/.test(x)) ? notes : problems).push("the app's page took over 60 s to say it was ready");
           if (last.sport && last.sport !== "ski") problems.push(`opened in ${NAMES[last.sport] || last.sport}, not Skiing`);
           // A connection that works must show a map after 30 s. With no data (or one that never answers) the app may
           // only have what it saved: noted, not failed, unless it's shown as the phone's map (above).
