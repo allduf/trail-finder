@@ -400,7 +400,21 @@ export async function read(id: string): Promise<Record<string, unknown>> {
 // ("open" | "hold" | "closed" | "scheduled" | "unknown"), g: the resort's group (side of the mountain, kind of trail).
 type Route = { n: string; s: string; g?: string };
 type UpSource = { name: string; page: string; url: string; parse: (html: string) => { routes: Route[]; t?: string } };
-const ent = (s: string) => text(s).replace(/&eacute;/gi, "é").replace(/&egrave;/gi, "è").replace(/&Eacute;/g, "É").replace(/&#0?(\d+);/g, (_, n) => String.fromCharCode(+n));
+// Accented letters as French pages write them (&eacute;, &Ocirc;, &#233;, &#xE9;).
+const NAMED: Record<string, string> = { aacute: "á", agrave: "à", acirc: "â", auml: "ä", ccedil: "ç", eacute: "é", egrave: "è", ecirc: "ê", euml: "ë", iacute: "í", icirc: "î", iuml: "ï",
+  oacute: "ó", ocirc: "ô", ouml: "ö", uacute: "ú", ugrave: "ù", ucirc: "û", uuml: "ü", oelig: "œ", quot: '"', apos: "'", rsquo: "'", lsquo: "'", ndash: "–", mdash: "—" };
+const ent = (s: string) => text(s.replace(/&#x([0-9a-f]+);/gi, (_, h) => String.fromCodePoint(parseInt(h, 16))).replace(/&#(\d+);/g, (_, n) => String.fromCodePoint(+n))
+  .replace(/&([A-Za-z]+);/g, (m, k) => { const l = NAMED[k.toLowerCase()]; return l == null ? m : k[0] === k[0].toUpperCase() && k[0] !== k[0].toLowerCase() ? l.toUpperCase() : l; }));
+// An uphill route's status in the resort's words. Not the lift words (wind, stopped...: a lift on hold): only the
+// resort's own word for a partial opening is "hold", a closed word is closed, an open word with no "not" is open.
+export function upState(x: string): string {
+  const v = String(x || "").toLowerCase().trim();
+  if (/progress/.test(v)) return "hold";
+  if (/clos|ferm/.test(v)) return "closed";
+  if (/\b(not|non|pas)\b/.test(v)) return "unknown";
+  if (/^(open|ouvert)e?s?$/.test(v)) return "open";
+  return "unknown";
+}
 // Bromont: the "Randonnée alpine" block (id="recap-alpine") lists each route as <span class="nom">Name | Side</span>
 // then <span class="jour">Ouvert|Fermé</span>.
 export function upBromont(html: string) {
@@ -408,7 +422,7 @@ export function upBromont(html: string) {
   const part = i < 0 ? "" : html.slice(i, j < 0 ? i + 60000 : j), routes: Route[] = [];
   for (const m of part.matchAll(/<span class="nom">([^<]+)<\/span>[\s\S]{0,600}?<span class="jour">([\s\S]*?)<\/span>/g)) {
     const [n, g] = ent(m[1]).split(/\s*\|\s*/);
-    if (n) routes.push({ n, s: stateOf(text(m[2])), ...(g ? { g } : {}) });
+    if (n) routes.push({ n, s: upState(text(m[2])), ...(g ? { g } : {}) });
   }
   return { routes };
 }
@@ -419,7 +433,7 @@ export function upOrford(html: string) {
   for (const sec of html.matchAll(/<section class="section conditions-tracks -uphill">([\s\S]*?)<\/section>/g)) {
     const g = ent((/<h2 class="title">([^<]*)/.exec(sec[1]) || [])[1] || "");
     for (const m of sec[1].matchAll(/data-tippy="([^"]*)" data-target="pages--conditions--tooltip\.status"[\s\S]*?<span class="name">([^<]*)<\/span>/g)) {
-      const st = /progress/i.test(m[1]) ? "hold" : stateOf(m[1]), n = ent(m[2]);
+      const st = upState(m[1]), n = ent(m[2]);
       if (n) routes.push({ n, s: st, ...(g ? { g } : {}) });
     }
   }
@@ -428,11 +442,11 @@ export function upOrford(html: string) {
 // Mont-Sainte-Anne (the conditions page's refresh script): 'trails-day-element-msa-rf' holds its alpine touring routes,
 // <div class="trailnameRF">Name</div><div class="trailstatusRF"><img title="FERMÉ|OUVERT">.
 export function upMsa(html: string) {
-  const i = html.indexOf("'trails-day-element-msa-rf').innerHTML"), part = i < 0 ? "" : html.slice(i, html.indexOf("\n", i));
-  const routes: Route[] = [];
+  const i = html.indexOf("'trails-day-element-msa-rf').innerHTML"), e = i < 0 ? -1 : html.indexOf("\n", i);
+  const part = i < 0 ? "" : html.slice(i, e < 0 ? undefined : e), routes: Route[] = [];
   for (const m of part.matchAll(/trailnameRF">([^<]+)<\/div><div class="trailstatusRF"><img title="([^"]*)"/g)) {
     const n = ent(m[1].replace(/\\'/g, "'"));
-    if (n) routes.push({ n, s: stateOf(ent(m[2]).toLowerCase()) });
+    if (n) routes.push({ n, s: upState(ent(m[2])) });
   }
   const d = /'applicationDate'\)\.innerHTML= '(\d{4}-\d\d-\d\d \d\d:\d\d)/.exec(html);
   return { routes, t: d ? zoned(d[1], "America/Toronto") : undefined };
@@ -440,12 +454,13 @@ export function upMsa(html: string) {
 // Mont Sutton's conditions page: one line for all uphill travel, "Randonnée alpine" with its tag (-open / -closed).
 export function upSutton(html: string) {
   const m = /status_item_label">\s*Randonn[ée]e alpine\s*<\/span>\s*<span class="[^"]*_tag ([^"]*)">([^<]*)</.exec(html);
-  return { routes: m ? [{ n: "Randonnée alpine", s: stateOf(m[2] || m[1]) }] : [] };
+  return { routes: m ? [{ n: "Randonnée alpine", s: upState(m[2]) }] : [] };
 }
 // Panorama's mountain safety page: one line for the winter, "Uphill Travel for the winter is now: OPEN".
 export function upPanorama(html: string) {
-  const m = /Uphill Travel for the winter is now:\s*(?:<[^>]*>\s*)*([A-Za-z ]+)/i.exec(html);
-  return { routes: m ? [{ n: "Uphill travel", s: stateOf(m[1]) }] : [] };
+  const m = /Uphill Travel for the winter is now:\s*(?:<[^>]*>\s*)*([^<]*)</i.exec(html);
+  const w = m ? m[1].trim().toUpperCase() : "";
+  return { routes: m ? [{ n: "Uphill travel", s: w === "OPEN" ? "open" : w === "CLOSED" ? "closed" : "unknown" }] : [] };
 }
 export const UP: Record<string, UpSource> = {
   bromont: { name: "Bromont, montagne d'expériences", page: "https://www.bromontmontagne.com/conditions-detaillees/", url: "https://www.bromontmontagne.com/conditions-detaillees/", parse: upBromont },
@@ -454,6 +469,8 @@ export const UP: Record<string, UpSource> = {
   sutton: { name: "Mont Sutton", page: "https://montsutton.com/conditions/", url: "https://montsutton.com/conditions/", parse: upSutton },
   panorama: { name: "Panorama", page: "https://www.panoramaresort.com/while-you-are-here/mountain-safety", url: "https://www.panoramaresort.com/while-you-are-here/mountain-safety", parse: upPanorama },
 };
+// A resort's last good answer is kept for 30 minutes after its page stops answering, and sent marked old with its time.
+const UP_OLD_MS = 30 * 60e3;
 async function readUp(id: string): Promise<Record<string, unknown>> {
   const src = UP[id], key = "up:" + id, hit = cache.get(key);
   if (hit && Date.now() - hit.at < FRESH_MS) return hit.v;
@@ -463,9 +480,11 @@ async function readUp(id: string): Promise<Record<string, unknown>> {
     if (!r.ok) throw new Error(`the resort's site answered ${r.status}`);
     const res = src.parse(await r.text());
     if (!res.routes.length) throw new Error("no uphill status on the resort's page");
-    v = { name: src.name, page: src.page, t: res.t || new Date().toISOString(), ...(res.t ? {} : { noDate: true }), routes: res.routes };
+    v = { name: src.name, page: src.page, t: res.t || new Date().toISOString(), ...(res.t ? {} : { noDate: true }), routes: res.routes, readAt: new Date().toISOString() };
   } catch (e) {
-    v = { name: src.name, page: src.page, routes: [], err: String((e as Error)?.message || e).slice(0, 120), ...(hit ? { old: hit.v } : {}) };
+    const prev = hit ? (hit.v.err ? hit.v.old : hit.v) as Record<string, unknown> | undefined : undefined;
+    const fresh = prev && Date.now() - Date.parse(String(prev.readAt)) < UP_OLD_MS;
+    v = { name: src.name, page: src.page, routes: [], err: String((e as Error)?.message || e).slice(0, 120), ...(fresh ? { old: prev } : {}) };
   }
   cache.set(key, { at: Date.now(), v });
   return v;

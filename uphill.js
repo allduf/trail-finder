@@ -52,8 +52,8 @@
     },
     // Resorts that give their uphill status only on their own web page (no shapes): read by the lift status function
     // (supabase/functions/lift-status, ?up=), shown as one dot at the resort with the list of its routes on its box.
-    // lift: the resort is also in that function's lift list (an older copy of the function, without ?up=, answers
     // at: just off the bottom of the resort's lowest lift (data/ski-lifts.json).
+    // lift: the resort is also in that function's lift list (an older copy of the function, without ?up=, answers
     // ?r= with that resort's lifts only, and nothing is drawn until the new one is deployed).
     { id: "bromont", name: "Bromont", at: [45.3020, -72.6385], lift: true, page: "https://www.bromontmontagne.com/conditions-detaillees/", rules: "https://www.bromontmontagne.com/randonnee-alpine/" },
     { id: "orford", name: "Mont Orford", at: [45.3112, -72.2112], lift: true, page: "https://montorford.com/en-ca/winter/uphill-condition" },
@@ -63,7 +63,7 @@
       rule: "Panorama's page: the designated uphill route is Stringer to all of Founder's Ridge terrain, 9 am to 4 pm in core winter. Taynton Trail, Deck's Cross, Messerli's Mile and Campbell's Canyon are closed to uphill traffic, and uphill travel is closed during the snowmaking season (first snowfall to January 21) and after the ski season." },
   ].map((s) => (s.at ? { ...s, list: true, box: [s.at[0] - 0.05, s.at[1] - 0.07, s.at[0] + 0.05, s.at[1] + 0.07] } : s));
   const FN = "super-service";   // the lift status function's name on the live project (lifts.js)
-  const LWORD = { open: "Open", hold: "Partly open", closed: "Closed", scheduled: "Opens later", unknown: "Status not given" };
+  const LWORD = { open: "Open", hold: "Opening in stages", closed: "Closed", scheduled: "Opens later", unknown: "Status not given" };
 
   const C = { open: "#2f9e44", caution: "#f08c00", closed: "#e03131", perm: "#5c0b0b" };
   // The resort's words: a route's middle status is "Use caution" on its legend, a zone's is "Experts only".
@@ -121,12 +121,13 @@ dialog.uh-dlg h3.uh-g { margin: 12px 0 0; font-size: .86rem; color: var(--muted)
     if (!r.ok) throw new Error("HTTP " + r.status);
     const d = await r.json(), v = d && d.up && d.up[s.id];
     if (!v) return [];   // the function doesn't read uphill status yet
-    const v2 = v.err && v.old ? v.old : v;
+    // The resort's page didn't answer: its last answer (up to 30 min old, the function's), marked as such.
+    const v2 = v.err && v.old ? v.old : v, stale = v2 !== v ? Date.parse(v2.readAt) || 0 : 0;
     const routes = (v2.routes || []).filter((x) => x && x.n).map((x) => ({ n: String(x.n), s: LWORD[x.s] ? x.s : "unknown", g: x.g ? String(x.g) : "" }));
     if (!routes.length) { if (v.err) throw new Error("no answer from the server"); return []; }
     const open = routes.filter((x) => x.s === "open").length, part = routes.some((x) => x.s === "hold");
     const sum = open ? "open" : part ? "caution" : routes.every((x) => x.s === "closed") ? "closed" : "";
-    return [{ kind: "list", src: s.id, n: s.name, s: sum, routes, open, t: v2.noDate ? 0 : Date.parse(v2.t) || 0, g: { type: "Point", coordinates: [s.at[1], s.at[0]] } }];
+    return [{ kind: "list", src: s.id, n: s.name, s: sum, routes, open, stale, t: v2.noDate ? 0 : Date.parse(v2.t) || 0, g: { type: "Point", coordinates: [s.at[1], s.at[0]] } }];
   }
   async function readSource(s) {
     if (s.list) return readList(s);
@@ -178,7 +179,7 @@ dialog.uh-dlg h3.uh-g { margin: 12px 0 0; font-size: .86rem; color: var(--muted)
   function noteText() {
     if (!on) return "";
     if (!near().length) return "";
-    if (anyErr()) return "Couldn't reach the resort's status";
+    if (anyErr() || near().some((s) => live[s.id] && live[s.id].items.some((x) => x.stale))) return "Couldn't reach the resort's status";
     const t = lastAt();
     return t ? `Updated ${ago(t)}` : "Getting the live status…";
   }
@@ -205,7 +206,7 @@ dialog.uh-dlg h3.uh-g { margin: 12px 0 0; font-size: .86rem; color: var(--muted)
     const line = (c, t) => `<li><span class="sk-kic"><i class="uh-kline" style="color:${c}"></i></span>${t}</li>`;
     const area = (c, a, t) => `<li><span class="sk-kic"><i class="uh-karea" style="background:color-mix(in srgb, ${c} ${a}%, transparent);border:2px solid ${c}"></i></span>${t}</li>`;
     return (k.has("route") ? line(C.open, "Uphill route open") + line(C.caution, "Uphill route, use caution") + line(C.closed, "Uphill route closed") : "")
-      + (k.has("list") ? `<li><span class="sk-kic"><i class="uh-kdot"></i></span>Resort's uphill status: green some open, red all closed</li>` : "")
+      + (k.has("list") ? `<li><span class="sk-kic"><i class="uh-kdot"></i></span>Resort's uphill status: green some open, orange opening in stages, red all closed, grey not given</li>` : "")
       + (k.has("closed") ? area(C.closed, 18, "Zone closed today") : "") + (k.has("perm") ? area(C.perm, 40, "Permanently closed area") : "")
       + `<li class="lg-note" style="list-style:none">Uphill routes and closed areas: the status each resort gives on its own map or conditions page</li>`;
   });
@@ -303,7 +304,7 @@ dialog.uh-dlg h3.uh-g { margin: 12px 0 0; font-size: .86rem; color: var(--muted)
       <div class="uh-state" style="--c:${C[x.s] || "#868e96"}"><i></i><div><small class="uh-who">${esc(s.name)}'s status</small><b>${esc(one ? `${x.routes[0].n}: ${LWORD[x.routes[0].s]}` : sumText(x))}</b></div></div>
       ${one ? "" : list}
       ${s.rule ? `<p class="uh-rule">${esc(s.rule)}</p>` : ""}
-      <p class="uh-foot"><span>From the resort's own conditions page.</span> ${x.t ? `<span>Resort's report updated ${esc(ago(x.t))}.</span> ` : ""}${v.at ? `<span>Read ${esc(ago(v.at))}.</span> ` : ""}<span>Status can change at any time: the resort's page and the signs on the mountain are the reference.</span><br>${linkA(s.page, "Resort's page")}${s.rules ? ` · ${linkA(s.rules, "Uphill rules")}` : ""}</p>`;
+      <p class="uh-foot"><span>From the resort's own conditions page.</span> ${x.stale ? `<span>The page didn't answer just now: this is what it said ${esc(ago(x.stale))}.</span> ` : ""}${x.t ? `<span>Resort's report updated ${esc(ago(x.t))}.</span> ` : ""}${v.at && !x.stale ? `<span>Read ${esc(ago(v.at))}.</span> ` : ""}<span>Status can change at any time: the resort's page and the signs on the mountain are the reference.</span><br>${linkA(s.page, "Resort's page")}${s.rules ? ` · ${linkA(s.rules, "Uphill rules")}` : ""}</p>`;
   }
   function openBox(x) {
     selected = keyOf(x);
