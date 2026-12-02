@@ -338,9 +338,11 @@ async function sportRun(sport, dev) {
   // Chutes, Expert, under 1 km" read Normal caution on a Considerable day, its class estimated Simple).
   if (sport === "ski") {
     await step(p, sport, "Lines under 1 km: no terrain class, no trip planner light", async () => {
-      const r = await page.evaluate(async () => { const n = window.tfSki && window.tfSki.near ? await window.tfSki.near([50.11, -122.95], 40, null) : null; if (!n) return null;
+      // The terrain file comes in after the routes: asked again until longer lines have their class (up to 20 s).
+      const r = await page.evaluate(async () => { if (!window.tfSki || !window.tfSki.near) return null; let n;
+        for (let i = 0; i < 20; i++) { n = await window.tfSki.near([50.11, -122.95], 40, null); if (n.routes.some((x) => x.km >= 1.2 && x.cls >= 1)) break; await new Promise((ok) => setTimeout(ok, 1000)); }
         const short = n.routes.filter((x) => x.km > 0 && x.km < 1), long = n.routes.filter((x) => x.km >= 1.2);
-        return { short: short.length, bad: short.filter((x) => x.cls || /sk-light/.test(x.pill)).slice(0, 3).map((x) => `${x.name} (${x.km.toFixed(2)} km, class ${x.cls})`),
+        return { short: short.length, bad: short.filter((x) => !x.hand && (x.cls || /sk-light/.test(x.pill))).slice(0, 3).map((x) => `${x.name} (${x.km.toFixed(2)} km, class ${x.cls})`),
           longRated: long.filter((x) => x.cls >= 1).length };
       });
       if (!r) throw new Error("tfSki.near missing");

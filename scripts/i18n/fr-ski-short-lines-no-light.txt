@@ -4,3 +4,4 @@ Terrain class not estimated (under 1 km) ||| Classe de terrain non estimée (moi
 No trip planner light ||| Aucun feu du planificateur
 under 1 km ||| moins de 1 km
 Ski tours: lines under 1 km show no terrain class and no trip planner light, since the terrain map is too coarse to estimate them. ||| Ski de randonnée : les lignes de moins de 1 km n'affichent ni classe de terrain ni feu du planificateur, car la carte du terrain est trop grossière pour les estimer.
+Check ||| Consultez

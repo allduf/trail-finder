@@ -1511,7 +1511,8 @@ body:not(.sport-ski) details.legend.sk-key { display: none !important; }
     const off = g.find((r) => r.ates && r.ates.cls >= 1 && r.ates.cls <= 3);
     // Under 1 km the terrain map can't tell a class (a short expert couloir read Simple, so Normal caution: Skiing review,
     // alex chose 2026-12-01): class 0, "not estimated", and no trip planner light. An official rating still counts.
-    if (!off && isShort(g.reduce((s, r) => s + km(r), 0))) return { c: 0, short: true, official: null, lo, hi, top, ...sum };
+    // A guidebook's class (data/ski-hand "hand:cls") is a sourced fact too: kept.
+    if (!off && !g.some((r) => r.tags && r.tags["hand:cls"]) && isShort(g.reduce((s, r) => s + km(r), 0))) return { c: 0, short: true, official: null, lo, hi, top, ...sum };
     return { c: off ? off.ates.cls : Math.max(c, T.terrainClass(sum).c), official: off ? off.ates : null, lo, hi, top, ...sum };
   }
   // A line too short for the terrain class (km): under 1 km.
@@ -1543,7 +1544,7 @@ body:not(.sport-ski) details.legend.sk-key { display: none !important; }
   const lightPill = (l) => { const x = T.LIGHTS[l]; return `<span class="sk-light" style="--c:${x.color}"><i aria-hidden="true"></i>${x.label}</span>`; };
   // An estimated class says so on the pill itself, not only in a tooltip phones never show (Skiing review 2026-12-01).
   const classPill = (c, title) => { const x = T.CLASSES[c];
-    if (!x) return `<span class="sk-ates" style="--c:#64748b" title="${esc(SHORT_WHY)}">Not estimated</span>`;   // a short line (class 0)
+    if (!x) return `<span class="sk-ates" style="--c:#868e96" title="${esc(SHORT_WHY)}">Not estimated</span>`;   // a short line (class 0)
     return `<span class="sk-ates" style="--c:${x.color}" title="${esc(title || "Avalanche terrain, estimated")}">${x.label}${title ? "" : ` <small class="sk-est">estimate</small>`}</span>`; };
   const riskPill = (k) => (!k ? "" : k.l >= 0 ? lightPill(k.l) : classPill(k.c, k.official ? "Official ATES rating" : ""));
   // Lowest risk first: by the light when there's a rating, else by the terrain class; routes not rated yet last.
@@ -2614,7 +2615,8 @@ body:not(.sport-ski) details.legend.sk-key { display: none !important; }
     } else {
       const g = selGroup || [cond.r], pre = cond.r.src === "plan" || cond.r.src === "trip" ? null : groupTerrain(g);
       const official = g.find((x) => x.ates && x.ates.cls >= 1 && x.ates.cls <= 3)?.ates;
-      const cls = official ? official.cls : isShort(info.total / 1000) ? 0 : Math.max(T.terrainClass(info).c, pre ? pre.c : 0);
+      // Short as the list says (the group's pieces added up); a planned tour by its own length.
+      const cls = official ? official.cls : (pre ? pre.short : isShort(info.total / 1000)) ? 0 : Math.max(T.terrainClass(info).c, pre ? pre.c : 0);
       const li = lightOf(dg, cls), L1 = li >= 0 ? T.LIGHTS[li] : null, cd = li >= 0 ? chartOf(dg, cls) : null;
       const bandsOn = bandsOnRoute(info, dg.area.bands, bandKm(info, dg.area.bands));
       const probs = (dg.area.forecast.problems || []).filter((p) => p.elevations.some((e) => bandsOn.includes(e))).map((p) => p.type);
@@ -2993,8 +2995,8 @@ body:not(.sport-ski) details.legend.sk-key { display: none !important; }
     const preCls = pre ? { ...T.terrainClass(pre), ...T.CLASSES[pre.c], c: pre.c } : null;   // pre.c: the pieces' hardest, or their sum
     const official = g.find((x) => x.ates && x.ates.cls >= 1 && x.ates.cls <= 3)?.ates || null;
     // A short line (under 1 km, no official rating): no class and no light (see groupTerrain).
-    const short = !official && (info ? isShort(info.total / 1000) : !!(pre && pre.short));
-    const cls = short ? { c: 0, label: "Not estimated", color: "#64748b", why: [] }
+    const short = !official && (pre ? !!pre.short : !!(info && isShort(info.total / 1000)));   // as the list decides
+    const cls = short ? { c: 0, label: "Not estimated", color: "#868e96", why: [], what: "Too short to estimate from the terrain map." }
       : official ? { ...(live || preCls || { why: [] }), ...T.CLASSES[official.cls], c: official.cls } : live && (!preCls || live.c >= preCls.c) ? live : preCls;
     if (!cls || (!info && !pre)) { el.innerHTML = `<h4>Avalanche check</h4><p class="sk-note">Working out the terrain…</p>`; return; }
     const lo = info ? info.min : pre.lo, hi = info ? info.max : pre.hi, top = info ? info.top : { lat: pre.top[0], lon: pre.top[1] };
@@ -3013,7 +3015,7 @@ body:not(.sport-ski) details.legend.sk-key { display: none !important; }
     const dayList = (xs) => (xs.length ? `<ul class="sk-checkdays">${xs.map((x) => `<li>${esc(dayName(x.d, x.j))}: ${lightPill(T.light(x.r, cls.c))} <span class="sk-note">${esc(dangerWord(x.r))}, ${bandName(x.band)}${x.lifted ? `, <span>the day's highest</span>` : ""}</span></li>`).join("")}</ul>` : "");
     let head;
     if (short) {
-      head = `<div class="sk-check" style="--c:#64748b"><b>No trip planner light</b><span>${esc(SHORT_WHY)} Check ${siteLink(avySite(top.lat, top.lon))} before you go.</span></div>`;
+      head = `<div class="sk-check" style="--c:#868e96"><b>No trip planner light</b><span><span>${esc(SHORT_WHY)}</span> <span>Check ${siteLink(avySite(top.lat, top.lon))} before you go.</span></span></div>`;
     } else if (gapDay) {
       // The rated part's rating as given, then the bands with none in Avalanche Canada's words.
       const gw = gapDay.gaps.map((b) => `${bandName(b)}: ${noWord(gapDay.d, b)}`).join(", ");
@@ -3029,10 +3031,12 @@ body:not(.sport-ski) details.legend.sk-key { display: none !important; }
       head = `<div class="sk-check" style="--c:${cls.color}"><b>${cls.label} terrain</b><span>No danger rating ${f && !expired ? "yet" : "here today"}, so no trip planner light. Check ${siteLink(avySite(top.lat, top.lon))} before you go.</span></div>`;
     }
     const k = watchKeyOf(r, top), on = watchList().some((w) => w.k === k);
+    // A short line watched before (with a class then): no light now, so its alerts stop; it can still be unwatched.
+    if (short && on && watchList().some((w) => w.k === k && w.cls)) store.set("skiWatch", watchList().map((w) => (w.k === k ? { ...w, cls: 0 } : w)));
     el.innerHTML = `<h4>Avalanche check${example ? " (example forecast)" : ""}</h4>${head}
       <dl><dt>Terrain</dt><dd>${classPill(cls.c, official ? "Official ATES rating" : "")} <span class="sk-note">${official ? `official ATES rating${official.src ? ` from ${official.url ? `<a href="${esc(official.url)}" target="_blank" rel="noopener">${esc(official.src)}</a>` : esc(official.src)}` : ""}` : short ? "under 1 km" : "estimate"}</span><br>${esc(cls.what)}</dd>
         ${cls.why.length ? `<dt>${official ? "Terrain seen" : "Because"}</dt><dd><ul class="sk-why">${cls.why.map((w) => `<li>${esc(w)}</li>`).join("")}</ul></dd>` : ""}</dl>
-      <div class="sk-row"${short ? " hidden" : ""}><button type="button" class="btn sk-watch" id="skWatch" aria-pressed="${on}">${on ? "🔔 Watching this tour" : "🔔 Watch this tour"}</button></div>
+      <div class="sk-row"${short && !on ? " hidden" : ""}><button type="button" class="btn sk-watch" id="skWatch" aria-pressed="${on}">${on ? "🔔 Watching this tour" : "🔔 Watch this tour"}</button></div>
       <p class="sk-note">${on ? "The bell tells you when this tour turns to Extra caution or Not recommended (and your phone too, if “Also send them to this phone” is on). " : ""}The terrain class is worked out from the shape of the ground, like ATES (simple, challenging, complex): forest, cornices, glaciers and small features aren't seen. Where an area has an official rating, it's on <a href="https://avalanche.ca/planning/trip-planner" target="_blank" rel="noopener">Avalanche Canada's trip planner</a>. The light follows Avalanche Canada's Avaluator chart: it's for planning, not a decision on the day.</p>`;
     $("skWatch").addEventListener("click", () => {
       const list = watchList().filter((w) => w.k !== k);
@@ -3054,7 +3058,7 @@ body:not(.sport-ski) details.legend.sk-key { display: none !important; }
     }
     renderCond();
     const cw = $("skRcWatch");
-    if (cw) { cw.disabled = short; cw.setAttribute("aria-pressed", String(on)); cw.innerHTML = `<span class="ic" aria-hidden="true">🔔</span>${on ? "Watching" : "Watch"}`; }
+    if (cw) { cw.disabled = short && !on; cw.setAttribute("aria-pressed", String(on)); cw.innerHTML = `<span class="ic" aria-hidden="true">🔔</span>${on ? "Watching" : "Watch"}`; }
   }
 
   // The closest snow stations, under a route's or a hut's details.
@@ -6158,7 +6162,7 @@ body:not(.sport-ski) details.legend.sk-key { display: none !important; }
         // cls: hand-kept routes not in the nightly terrain file yet have their class read from the guidebooks (data/ski-hand/ "hand:cls")
         const r = g[0], risk = riskOf(g);
         return { id: r.id, name: nameOf(r), type: r.type, label: (TYPES[r.type] || TYPES.other).label, km: g.reduce((s, y) => s + km(y), 0), d: awayM(c[0], c[1], g),
-          cls: risk ? risk.c : +(g.find((y) => y.tags && y.tags["hand:cls"]) || { tags: {} }).tags["hand:cls"] || 0, diff: r.diff || "", classic: g.some((y) => y.tags && y.tags["hand:classic"]), pill: [riskPill(risk), diffPill(r.diff)].filter(Boolean).join(" "), c: [r.lines[0][0][0], r.lines[0][0][1]] };
+          cls: risk ? risk.c : +(g.find((y) => y.tags && y.tags["hand:cls"]) || { tags: {} }).tags["hand:cls"] || 0, diff: r.diff || "", hand: g.some((y) => y.tags && y.tags["hand:cls"]), classic: g.some((y) => y.tags && y.tags["hand:classic"]), pill: [riskPill(risk), diffPill(r.diff)].filter(Boolean).join(" "), c: [r.lines[0][0][0], r.lines[0][0][1]] };
       }).filter((x) => x.d <= lim).sort((x, y) => x.d - y.d);
       const huts = (ski.huts || []).map((h) => ({ name: h.name || "Hut", kind: KIND[h.kind] || "Hut", lat: h.lat, lon: h.lon, d: ptAway(c[0], c[1], h) }))
         .filter((h) => h.d <= lim).sort((x, y) => x.d - y.d);
