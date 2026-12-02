@@ -65,6 +65,9 @@ export async function signalWalk(h) {
       return;
     }
     adb(`emu network speed ${c.speed}`); adb(`emu network delay ${c.delay}`);
+    // The simulator's speed settings act on its phone network only: Wi-Fi off, so the app goes through it (first
+    // Signal test run, 2026-12-02: with Wi-Fi on, "GPRS" downloaded as fast as Wi-Fi).
+    if (c.speed !== "full") adb("shell svc wifi disable");
   };
   const setNet = (n) => (ios ? iosNet(n.ios) : androidNet(n.android));
   const clearNet = () => (ios ? iosNet(null) : androidNet({ speed: "full", delay: "none" }));
@@ -121,8 +124,10 @@ export async function signalWalk(h) {
           // A cold open in Skiing (the sport the app was left in), as alex's phone opened it.
           phone.test = { lowPower: ios && power };
           phone.launch();
-          startChanges(n);
+          // The app's own page is saved on a real phone (it opens with no signal); here it comes from this runner, and a
+          // drop while it loads leaves the simulator's browser on its error page. So changes start once the page is up.
           if (!(await pageUp(60000))) problems.push("the app's page didn't open in 60 s");
+          startChanges(n);
           await jsq(RECORD);
           const t0 = Date.now();
           let blankUnder = 0, black = 0, last = {};
