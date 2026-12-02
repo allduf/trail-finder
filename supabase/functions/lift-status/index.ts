@@ -393,6 +393,103 @@ export async function read(id: string): Promise<Record<string, unknown>> {
   return v;
 }
 
+// Uphill routes (alex 2026-12-02: "add that feature to all resort that have that information"): resorts that give each
+// uphill (alpine touring) route's status, or one status for uphill travel, only on their own web page. uphill.js in the
+// app shows it; Whistler Blackcomb's comes from its own map service, read by the app directly.
+// GET ?up=bromont,orford → { t, up: { <id>: { name, page, t, routes: [{ n, s, g? }], err? } } }; s as for lifts
+// ("open" | "hold" | "closed" | "scheduled" | "unknown"), g: the resort's group (side of the mountain, kind of trail).
+type Route = { n: string; s: string; g?: string };
+type UpSource = { name: string; page: string; url: string; parse: (html: string) => { routes: Route[]; t?: string } };
+// Accented letters as French pages write them (&eacute;, &Ocirc;, &#233;, &#xE9;).
+const NAMED: Record<string, string> = { aacute: "á", agrave: "à", acirc: "â", auml: "ä", ccedil: "ç", eacute: "é", egrave: "è", ecirc: "ê", euml: "ë", iacute: "í", icirc: "î", iuml: "ï",
+  oacute: "ó", ocirc: "ô", ouml: "ö", uacute: "ú", ugrave: "ù", ucirc: "û", uuml: "ü", oelig: "œ", quot: '"', apos: "'", rsquo: "'", lsquo: "'", ndash: "–", mdash: "—" };
+const ent = (s: string) => text(s.replace(/&#x([0-9a-f]+);/gi, (_, h) => String.fromCodePoint(parseInt(h, 16))).replace(/&#(\d+);/g, (_, n) => String.fromCodePoint(+n))
+  .replace(/&([A-Za-z]+);/g, (m, k) => { const l = NAMED[k.toLowerCase()]; return l == null ? m : k[0] === k[0].toUpperCase() && k[0] !== k[0].toLowerCase() ? l.toUpperCase() : l; }));
+// An uphill route's status in the resort's words. Not the lift words (wind, stopped...: a lift on hold): only the
+// resort's own word for a partial opening is "hold", a closed word is closed, an open word with no "not" is open.
+export function upState(x: string): string {
+  const v = String(x || "").toLowerCase().trim();
+  if (/progress/.test(v)) return "hold";
+  if (/clos|ferm/.test(v)) return "closed";
+  if (/\b(not|non|pas)\b/.test(v)) return "unknown";
+  if (/^(open|ouvert)e?s?$/.test(v)) return "open";
+  return "unknown";
+}
+// Bromont: the "Randonnée alpine" block (id="recap-alpine") lists each route as <span class="nom">Name | Side</span>
+// then <span class="jour">Ouvert|Fermé</span>.
+export function upBromont(html: string) {
+  const i = html.indexOf('id="recap-alpine"'), j = i < 0 ? -1 : html.indexOf('class="mb-bloc', i + 20);
+  const part = i < 0 ? "" : html.slice(i, j < 0 ? i + 60000 : j), routes: Route[] = [];
+  for (const m of part.matchAll(/<span class="nom">([^<]+)<\/span>[\s\S]{0,600}?<span class="jour">([\s\S]*?)<\/span>/g)) {
+    const [n, g] = ent(m[1]).split(/\s*\|\s*/);
+    if (n) routes.push({ n, s: upState(text(m[2])), ...(g ? { g } : {}) });
+  }
+  return { routes };
+}
+// Mont Orford's uphill page: <section class="section conditions-tracks -uphill"> per group (<h2 class="title">), each
+// route a status icon with data-tippy="Open|Progressive opening|Closed" and <span class="name">Name - 1.5 km</span>.
+export function upOrford(html: string) {
+  const routes: Route[] = [];
+  for (const sec of html.matchAll(/<section class="section conditions-tracks -uphill">([\s\S]*?)<\/section>/g)) {
+    const g = ent((/<h2 class="title">([^<]*)/.exec(sec[1]) || [])[1] || "");
+    for (const m of sec[1].matchAll(/data-tippy="([^"]*)" data-target="pages--conditions--tooltip\.status"[\s\S]*?<span class="name">([^<]*)<\/span>/g)) {
+      const st = upState(m[1]), n = ent(m[2]);
+      if (n) routes.push({ n, s: st, ...(g ? { g } : {}) });
+    }
+  }
+  return { routes };
+}
+// Mont-Sainte-Anne (the conditions page's refresh script): 'trails-day-element-msa-rf' holds its alpine touring routes,
+// <div class="trailnameRF">Name</div><div class="trailstatusRF"><img title="FERMÉ|OUVERT">.
+export function upMsa(html: string) {
+  const i = html.indexOf("'trails-day-element-msa-rf').innerHTML"), e = i < 0 ? -1 : html.indexOf("\n", i);
+  const part = i < 0 ? "" : html.slice(i, e < 0 ? undefined : e), routes: Route[] = [];
+  for (const m of part.matchAll(/trailnameRF">([^<]+)<\/div><div class="trailstatusRF"><img title="([^"]*)"/g)) {
+    const n = ent(m[1].replace(/\\'/g, "'"));
+    if (n) routes.push({ n, s: upState(ent(m[2])) });
+  }
+  const d = /'applicationDate'\)\.innerHTML= '(\d{4}-\d\d-\d\d \d\d:\d\d)/.exec(html);
+  return { routes, t: d ? zoned(d[1], "America/Toronto") : undefined };
+}
+// Mont Sutton's conditions page: one line for all uphill travel, "Randonnée alpine" with its tag (-open / -closed).
+export function upSutton(html: string) {
+  const m = /status_item_label">\s*Randonn[ée]e alpine\s*<\/span>\s*<span class="[^"]*_tag ([^"]*)">([^<]*)</.exec(html);
+  return { routes: m ? [{ n: "Randonnée alpine", s: upState(m[2]) }] : [] };
+}
+// Panorama's mountain safety page: one line for the winter, "Uphill Travel for the winter is now: OPEN".
+export function upPanorama(html: string) {
+  const m = /Uphill Travel for the winter is now:\s*(?:<[^>]*>\s*)*([^<]*)</i.exec(html);
+  const w = m ? m[1].trim().toUpperCase() : "";
+  return { routes: m ? [{ n: "Uphill travel", s: w === "OPEN" ? "open" : w === "CLOSED" ? "closed" : "unknown" }] : [] };
+}
+export const UP: Record<string, UpSource> = {
+  bromont: { name: "Bromont, montagne d'expériences", page: "https://www.bromontmontagne.com/conditions-detaillees/", url: "https://www.bromontmontagne.com/conditions-detaillees/", parse: upBromont },
+  orford: { name: "Mont Orford", page: "https://montorford.com/en-ca/winter/uphill-condition", url: "https://montorford.com/en-ca/winter/uphill-condition", parse: upOrford },
+  msa: { name: "Mont-Sainte-Anne", page: "https://mont-sainte-anne.com/conditions-de-neige-ski-alpin/", url: "https://mont-sainte-anne.com/refresh/refresh.php?lang=fr", parse: upMsa },
+  sutton: { name: "Mont Sutton", page: "https://montsutton.com/conditions/", url: "https://montsutton.com/conditions/", parse: upSutton },
+  panorama: { name: "Panorama", page: "https://www.panoramaresort.com/while-you-are-here/mountain-safety", url: "https://www.panoramaresort.com/while-you-are-here/mountain-safety", parse: upPanorama },
+};
+// A resort's last good answer is kept for 30 minutes after its page stops answering, and sent marked old with its time.
+const UP_OLD_MS = 30 * 60e3;
+async function readUp(id: string): Promise<Record<string, unknown>> {
+  const src = UP[id], key = "up:" + id, hit = cache.get(key);
+  if (hit && Date.now() - hit.at < FRESH_MS) return hit.v;
+  let v: Record<string, unknown>;
+  try {
+    const r = await fetch(src.url, { headers: { "User-Agent": UA, Accept: "text/html" }, signal: AbortSignal.timeout(12000) });
+    if (!r.ok) throw new Error(`the resort's site answered ${r.status}`);
+    const res = src.parse(await r.text());
+    if (!res.routes.length) throw new Error("no uphill status on the resort's page");
+    v = { name: src.name, page: src.page, t: res.t || new Date().toISOString(), ...(res.t ? {} : { noDate: true }), routes: res.routes, readAt: new Date().toISOString() };
+  } catch (e) {
+    const prev = hit ? (hit.v.err ? hit.v.old : hit.v) as Record<string, unknown> | undefined : undefined;
+    const fresh = prev && Date.now() - Date.parse(String(prev.readAt)) < UP_OLD_MS;
+    v = { name: src.name, page: src.page, routes: [], err: String((e as Error)?.message || e).slice(0, 120), ...(fresh ? { old: prev } : {}) };
+  }
+  cache.set(key, { at: Date.now(), v });
+  return v;
+}
+
 // Webcam pictures whose file names change (alex 2026-10-31): Big White numbers each new picture (gemlake_124.jpg), so the
 // app asks here for the current names: ?cams=bigwhite → { cams: { bigwhite: { gemlake: "https://…/gemlake_124.jpg" } } }.
 // Only the names are read off the resort's own webcam page; the pictures still load from their site.
@@ -432,6 +529,11 @@ if (typeof Deno !== "undefined") Deno.serve(async (req) => {
   if (camIds.length) {
     const got = await Promise.all(camIds.map(readCams));
     return new Response(JSON.stringify({ t: new Date().toISOString(), cams: Object.fromEntries(camIds.map((id, i) => [id, got[i]])) }), { headers: h });
+  }
+  const upIds = (new URL(req.url).searchParams.get("up") || "").split(",").filter((x) => UP[x]);
+  if (upIds.length) {
+    const got = await Promise.all(upIds.map(readUp));
+    return new Response(JSON.stringify({ t: new Date().toISOString(), up: Object.fromEntries(upIds.map((id, i) => [id, got[i]])) }), { headers: h });
   }
   // ?r=wb,fernie reads only those resorts (the ones near the map); no r reads them all.
   const want = (new URL(req.url).searchParams.get("r") || "").split(",").filter((x) => SOURCES[x]);

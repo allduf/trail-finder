@@ -1,0 +1,16 @@
+Skiing: uphill status from Bromont, Mont Orford, Mont-Sainte-Anne, Mont Sutton and Panorama's own pages, as a dot at each resort with its list of routes. ||| Ski : l'état de la montée selon les pages de Bromont, du mont Orford, du Mont-Sainte-Anne, du mont Sutton et de Panorama, en un point sur chaque station avec la liste de ses itinéraires.
+Uphill routes and closed areas, with the status each resort gives on its own map or conditions page, where it publishes one ||| Itinéraires de montée et secteurs fermés, avec l'état que chaque station donne sur sa propre carte ou page de conditions, là où elle en publie une
+Couldn't reach the resort's status ||| Impossible de joindre l'état de la station
+Resort's uphill status: green some open, orange opening in stages, red all closed, grey not given ||| État de la montée selon la station : vert, certains ouverts; orange, ouverture progressive; rouge, tous fermés; gris, non indiqué
+Uphill routes and closed areas: the status each resort gives on its own map or conditions page ||| Itinéraires de montée et secteurs fermés : l'état que chaque station donne sur sa propre carte ou page de conditions
+Opening in stages ||| Ouverture progressive
+Opens later ||| Ouvre plus tard
+From the resort's own conditions page. ||| Selon la page de conditions de la station.
+Status can change at any time: the resort's page and the signs on the mountain are the reference. ||| L'état peut changer à tout moment : la page de la station et la signalisation sur la montagne font foi.
+Resort's page ||| Page de la station
+Bromont's status ||| État selon Bromont
+Mont Orford's status ||| État selon le mont Orford
+Mont-Sainte-Anne's status ||| État selon le Mont-Sainte-Anne
+Mont Sutton's status ||| État selon le mont Sutton
+Panorama's status ||| État selon Panorama
+Panorama's page: the designated uphill route is Stringer to all of Founder's Ridge terrain, 9 am to 4 pm in core winter. Taynton Trail, Deck's Cross, Messerli's Mile and Campbell's Canyon are closed to uphill traffic, and uphill travel is closed during the snowmaking season (first snowfall to January 21) and after the ski season. ||| Page de Panorama : l'itinéraire de montée désigné va de Stringer à tout le secteur Founder's Ridge, de 9 h à 16 h au cœur de l'hiver. Taynton Trail, Deck's Cross, Messerli's Mile et Campbell's Canyon sont fermés à la montée, et la montée est fermée pendant la saison de fabrication de neige (de la première neige au 21 janvier) et après la saison de ski.
