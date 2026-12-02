@@ -197,7 +197,8 @@
       jobs.push(weather(lat, lon, opts.ele).then((w) => { if (ok()) part("wx").innerHTML = weatherHtml(w, { ele: opts.ele != null ? opts.ele : w.elevation }) || ""; })
         .catch((e) => { if (ok()) part("wx").innerHTML = `<h4>Weather here</h4><p class="pi-note">Couldn't get the forecast right now (no signal or the weather service is busy).</p>`; }));
     }
-    // Skiing in winter leaves fire out (alex 2026-12-01: "Yes", with the Wildfires layer, Nov 15 to Apr 30; index.html).
+    // Skiing in winter leaves fire out (alex 2026-12-01: "Yes", with the Wildfires layer, Nov 15 to Apr 30; index.html
+    // tfFiresHidden). Every other sport keeps it.
     const noFire = opts.fire === false || !!(window.tfFiresHidden && window.tfFiresHidden());
     if (!noFire && inBC(lat, lon)) {
       jobs.push(fire(lat, lon).then((x) => { if (ok()) part("fire").innerHTML = fireHtml(x); })

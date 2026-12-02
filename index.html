@@ -7481,7 +7481,8 @@ out body;`;
   window.addEventListener("tf:sport", () => setTimeout(syncFiresShown, 0));
   document.addEventListener("visibilitychange", () => { if (!document.hidden) syncFiresShown(); });   // left open past Nov 15 or Apr 30
   window.tfFiresSync = syncFiresShown;   // the phone test, on a pinned day
-  window.tfFiresHidden = firesHidden;   // point-info.js: no fire part on a spot card in Skiing in winter
+  // point-info.js: no fire part on a spot card in Skiing in winter (alex 2026-12-01 "Yes"; Skiing only, Hiking keeps it).
+  window.tfFiresHidden = () => firesHidden() && (($("sport") || {}).value || "") === "ski";
   function drawFires() {
     fireLayer.clearLayers();
     if (!firesOn() || !fires) return;
