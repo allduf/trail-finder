@@ -1,0 +1,1 @@
+Hiking: a hike card's Park and pass now comes from the saved trail data around Vancouver, Whistler and the Rockies, so it shows faster and with no signal. ||| Randonnée : la section Parc et laissez-passer d'une fiche de randonnée vient maintenant des données de sentiers enregistrées autour de Vancouver, de Whistler et des Rocheuses : elle s'affiche plus vite, même sans réseau.

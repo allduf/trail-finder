@@ -127,6 +127,7 @@
     sleep: { g: "Places", label: "Huts, shelters and campsites", sub: "Backcountry huts too, with booking from the clubs", on: true, icon: ["#b5651d", "dot"] },
     see: { g: "Places", label: "Viewpoints and waterfalls", sub: "", on: true, icon: ["#f08c00", "dot"] },
     need: { g: "Places", label: "Drinking water and toilets", sub: "Near the trails", on: false, icon: ["#0284c7", "dot"] },
+    bikes: { g: "Trails", label: "Mountain bike trails", sub: "Trails built mainly for bikes, left off the hiking map", on: false, icon: ["#6b7280", "line"] },
     slope: { g: "Terrain", label: "Slope angle", sub: "Steep ground: 25-35° yellow, 35-45° orange, over 45° red", on: false, icon: ["#e8590c", "box"] },
   };
   const LAYER_GROUPS = ["Trails", "Places", "Terrain"];
@@ -370,8 +371,14 @@ out center tags qt;`;
   // Places taken off by hand (hidden-places.js: Tom's Hut) never come in.
   const gonePlace = (p) => !!window.tfHiddenPlace && window.tfHiddenPlace({ id: p[0], n: p[4], lat: p[2], lon: p[3] });
   function absorbPlaces(list) { (list || []).forEach((p) => { if (PLACES[p[1]] && !places.has(p[0]) && !gonePlace(p)) places.set(p[0], { id: p[0], k: p[1], ll: [p[2], p[3]], n: p[4], x: p[5] || {} }); }); }
+  function zoneParks(j) {
+    if (Array.isArray(j.pk)) j.w.forEach((w) => { if (Array.isArray(w.k)) w.pk = w.k.map((i) => j.pk[i]).filter(Boolean).map(([name, operator]) => ({ name, operator })); });
+    return j;
+  }
   function absorb(j) {
     absorbPlaces(j.p);
+    // The parks each trail is in, saved by the weekly job (pk on the file, k on each trail): no live question needed.
+    zoneParks(j);
     j.w.forEach((w) => ways.set(w.id, w));
     j.r.forEach((r) => {
       if (rels.has(r.id)) { const o = rels.get(r.id); o.m = [...new Set([...o.m, ...r.m])]; return; }
@@ -526,6 +533,7 @@ out center tags qt;`;
       h.gFrom = null;
       if (!h.g) gradeFromGuide(h);
       officialGrade(h);
+      bikeOf(h);
       const old = hikes.get(h.id);
       if (old && old.info) h.info = old.info;   // heights, snow and park already looked up
     }
@@ -570,10 +578,22 @@ out center tags qt;`;
     const sr = j.src[e.s] || {};
     h.g = levelOf(e.level); h.gFrom = { by: sr.name || "", url: sr.url || "", word: e.level, own: true };
   }
+  // Call B of the Hiking review (alex 2026-12-01): trails built mainly for bikes stay off the hiking map unless "Mountain bike
+  // trails" is on in Layers (in Whistler, 36 of the hikes in view were bike trails). A trail is a bike trail when the weekly
+  // job found it in the MTB map's own data as one (bk: in a bike network or lift-served, or not named like a hiking trail;
+  // scripts/build-hike.mjs), or its own tags say so (a bike difficulty of 2 or more, a bike type, "bike" in its name or
+  // description). Kept on the hiking map whatever the tags: a signed hiking route, a trail marked for walkers, and a trail
+  // with the park's own hiking grade. alex's comment on the screenshots: two trails kept for their map hiking grade
+  // (sac_scale) "are not hiking trail", so that grade no longer keeps a bike trail.
+  const bikeTag = (t) => +t["mtb:scale"] >= 2 || +t["mtb:scale:imba"] >= 2 || t["mtb:type"] != null || /mountain bik|\bbike\b|\bmtb\b/i.test(`${t.name || ""} ${t.description || ""}`);   // wording-ok
+  function bikeOf(h) {
+    h.bike = !h.rel && !(h.gFrom && h.gFrom.own) && !h.ways.some((w) => w.t.foot === "designated") && h.ways.length > 0 && h.ways.every((w) => w.bk || bikeTag(w.t));
+  }
+  const hid = (h) => h.bike && !shown.has("bikes");
   function officialAll() {
     let any = false;
-    for (const h of hikes.values()) { const g = h.g; officialGrade(h); if (h.g !== g) { any = true; const pl = lines.get(h.id); if (pl) pl.setStyle(styleOf(h, cur && cur.id === h.id, !!cur && cur.id !== h.id)); } }
-    if (any) { renderList(); if (cur) renderHike(); }
+    for (const h of hikes.values()) { const g = h.g, b = h.bike; officialGrade(h); bikeOf(h); if (h.bike !== b) any = true; if (h.g !== g) { any = true; const pl = lines.get(h.id); if (pl) pl.setStyle(styleOf(h, cur && cur.id === h.id, !!cur && cur.id !== h.id)); } }
+    if (any) { draw(); renderList(); if (cur) renderHike(); }
   }
   getJ("data/hike-grades.json?v=__V__").then((d) => {
     if (!d || d.v !== 1) return;
@@ -605,6 +625,7 @@ out center tags qt;`;
     if (!isHike()) return;
     const seen = new Set();
     for (const h of hikes.values()) {
+      if (hid(h)) continue;
       seen.add(h.id);
       if (lines.has(h.id)) continue;
       const edge = L.polyline(h.ways.map((w) => w.g), { renderer: caseRend, pane: "hikeCase", interactive: false, ...caseOf(false, !!cur) });
@@ -850,7 +871,7 @@ out center tags qt;`;
     const z = map.getZoom();
     $("hkLayerList").innerHTML = LAYER_GROUPS.map((g) => `<p class="hk-group">${esc(g)}</p>` + Object.entries(LAYERS).filter(([, l]) => l.g === g).map(([k, l]) => {
       const ic = l.icon[1] === "dot" ? `border-radius:50%;background:${l.icon[0]};width:14px;height:14px;margin:4px;border:2px solid #fff;box-shadow:0 0 0 1px #0002` : l.icon[1] === "line" ? `background:linear-gradient(90deg,#2f9e44 0 25%,#1c6fe0 25% 50%,#1b1b1b 50% 75%,#d6202a 75%);height:6px;margin:8px 0;border-radius:3px` : `background:linear-gradient(135deg,#facc15,#f08c00,#e03131)`;
-      const minZ = k === "trails" ? MIN_ZOOM : k === "slope" ? 9 : PLACE_ZOOM;
+      const minZ = k === "trails" || k === "bikes" ? MIN_ZOOM : k === "slope" ? 9 : PLACE_ZOOM;
       return `<label class="hk-layer"><i class="hk-ic" style="${ic}"></i><span><b>${esc(l.label)}</b><small>${esc(l.sub)}${z < minZ ? `${l.sub ? " · " : ""}zoom in` : ""}</small></span><input type="checkbox" class="hk-sw" data-layer="${k}"${shown.has(k) ? " checked" : ""} aria-label="${esc(l.label)}"></label>`;
     }).join("")).join("");
   }
@@ -858,6 +879,7 @@ out center tags qt;`;
     const k = e.target.dataset.layer; if (!k) return;
     if (e.target.checked) shown.add(k); else shown.delete(k);
     store.set("hikeLayers", [...shown]);
+    if (k === "bikes") { if (cur && hid(cur)) { $("hkHike").hidden = true; select(null); } draw(); renderList(); }
     applyLayers();
   });
   let groundOn = false;
@@ -916,7 +938,7 @@ out center tags qt;`;
   const tierOf = (h) => (h.km < 1 ? 3 : !(h.g > 0 || h.rel) ? 2 : h.shared ? 1 : 0);
   const inView = () => {
     const v = map.getBounds(), c = [map.getCenter().lat, map.getCenter().lng];
-    return [...hikes.values()].filter((h) => h.km >= 0.3 && v.intersects(L.latLngBounds([h.bb[0], h.bb[1]], [h.bb[2], h.bb[3]])))
+    return [...hikes.values()].filter((h) => h.km >= 0.3 && !hid(h) && v.intersects(L.latLngBounds([h.bb[0], h.bb[1]], [h.bb[2], h.bb[3]])))
       .map((h) => ({ h, d: kmTo(h.c, c), t: tierOf(h) })).sort((a, b) => a.t - b.t || a.d - b.d).map((x) => x.h);
   };
   const subOf = (h) => [GRADES[h.g].label, fmtKm(h.km) + " of trail", h.rel ? "hiking route" : "", h.shared ? "shared with bikes" : ""].filter(Boolean).join(" · ");
@@ -943,7 +965,7 @@ out center tags qt;`;
     if (k.length < 2) return [];
     // The name has the letters typed, or is one slip off ("garibaldy"): place-search.js slips.
     const P = window.tfPlaceSearch, slip = (n) => k.length >= 4 && P && P.slips && P.slips(k, n) >= 0;
-    const all = [...hikes.values()], exact = all.filter((h) => nameKey(h.name).includes(k));
+    const all = [...hikes.values()].filter((h) => !hid(h)), exact = all.filter((h) => nameKey(h.name).includes(k));
     return (exact.length ? exact : all.filter((h) => slip(nameKey(h.name)))).slice(0, 4)
       .map((h) => ({ name: h.name, sub: `Hike · ${GRADES[h.g].label} · ${fmtKm(h.km)}`, ic: "🥾", lat: h.c[0], lon: h.c[1], bb: null, zoom: 14, hike: h.id }));
   }
@@ -973,6 +995,50 @@ out center tags qt;`;
     }
     return line;
   }
+  // A hike with side branches (a spur to a campsite, a hut or a lake) has no single line to add heights along. Its main
+  // trail: from the end nearest a trailhead or parking (else the first loose end), the farthest loose end along the
+  // trails, by the shortest way there (Hiking review 2026-12-01, upgrade 1: Garibaldi Lake, Wedgemount Lake and Rainbow
+  // Lake showed "Several branches: pick your way on the map for a time"). Pieces join where one ends on another, at its
+  // end or partway along it, or within about 60 m. Returns { line, km } or null.
+  function mainLine(h, sh) {
+    if (h.ways.length > 250 || !sh.ends.length) return null;
+    const ends = new Set(h.ways.flatMap((w) => [ptKey(w.g[0]), ptKey(w.g[w.g.length - 1])]));
+    // Split each piece where another piece ends on it, so every join is a node.
+    const segs = [];
+    for (const w of h.ways) {
+      let cur = [w.g[0]];
+      for (let i = 1; i < w.g.length; i++) { cur.push(w.g[i]); if (i < w.g.length - 1 && ends.has(ptKey(w.g[i]))) { segs.push(cur); cur = [w.g[i]]; } }
+      segs.push(cur);
+    }
+    // Pieces of one hike often stop a few metres short of each other where another trail joins: ends within 60 m are one node.
+    const nodes = new Map(), nodeOf = (p) => {
+      const k = ptKey(p);
+      if (nodes.has(k)) return k;
+      for (const [k2, n] of nodes) if (Math.abs(n.p[0] - p[0]) < 0.0006 && Math.abs(n.p[1] - p[1]) < 0.0009 && kmTo(n.p, p) <= 0.06) return k2;
+      nodes.set(k, { p, e: [] }); return k;
+    };
+    segs.forEach((g, i) => { const a = nodeOf(g[0]), b = nodeOf(g[g.length - 1]); if (a === b) return; const km = lenKm(g); nodes.get(a).e.push([b, km, i, false]); nodes.get(b).e.push([a, km, i, true]); });
+    const keys = [...nodes.keys()];
+    const loose = keys.filter((k) => nodes.get(k).e.length === 1);
+    if (loose.length < 2) return null;
+    let start = loose[0], bd = Infinity;
+    for (const k of loose) { const pl = startPlace(h, nodes.get(k).p); if (pl) { const d = kmTo(pl.ll, nodes.get(k).p); if (d < bd) { bd = d; start = k; } } }
+    // Shortest ways from the start (few nodes: a plain search is enough).
+    const dist = new Map([[start, 0]]), prev = new Map(), todo = new Set([start]);
+    while (todo.size) {
+      let u = null; for (const k of todo) if (u == null || dist.get(k) < dist.get(u)) u = k;
+      todo.delete(u);
+      for (const [v, km, i, back] of nodes.get(u).e) { const d = dist.get(u) + km; if (!dist.has(v) || d < dist.get(v) - 1e-9) { dist.set(v, d); prev.set(v, [u, i, back]); todo.add(v); } }
+    }
+    let far = null; for (const k of loose) if (k !== start && dist.has(k) && (far == null || dist.get(k) > dist.get(far))) far = k;
+    if (!far || dist.get(far) < 0.3) return null;
+    const parts = [];
+    for (let k = far; k !== start; ) { const [u, i, back] = prev.get(k); if (i >= 0) parts.unshift(back ? segs[i].slice().reverse() : segs[i]); k = u; }
+    // Each part was stored from its own first point: walked from the start, a part entered at its far end is reversed.
+    const line = [];
+    for (const g0 of parts) { let g = g0; if (line.length && kmTo(line[line.length - 1], g[0]) > kmTo(line[line.length - 1], g[g.length - 1])) g = g.slice().reverse(); line.push(...(line.length ? g.slice(1) : g)); }
+    return line.length > 1 ? { line, km: dist.get(far), placed: bd < Infinity } : null;
+  }
   function sample(line, n) {
     const d = [0];
     for (let i = 1; i < line.length; i++) d.push(d[i - 1] + kmTo(line[i - 1], line[i]));
@@ -1000,10 +1066,16 @@ out center tags qt;`;
     return { up, down, sm };
   }
   async function heights(h) {
-    const sh = shapeOf(h), ordered = sh.kind !== "network" && h.ways.length <= 60 ? chain(h, sh) : null;
-    let pts;
-    if (ordered && ordered.length > 1) pts = sample(ordered, Math.min(100, Math.max(2, ordered.length)));
-    else { const all = h.ways.flatMap((w) => w.g); pts = sample(all, Math.min(100, Math.max(2, all.length))); }
+    const sh = shapeOf(h), main = sh.kind === "network" ? mainLine(h, sh) : null;
+    const ordered = main ? main.line : sh.kind !== "network" && h.ways.length <= 60 ? chain(h, sh) : null;
+    const all = h.ways.flatMap((w) => w.g);
+    let pts, n;
+    if (ordered && ordered.length > 1) {
+      pts = sample(ordered, Math.min(main ? 80 : 100, Math.max(2, ordered.length))); n = pts.length;
+      // A hike with branches: its high and low points can be on a branch (a spur up to a lookout), so a few more
+      // heights from all its pieces go in the same ask. Only the main trail's own heights count for the climb.
+      if (main) pts = pts.concat(sample(all, Math.min(20, Math.max(2, all.length))));
+    } else { pts = sample(all, Math.min(100, Math.max(2, all.length))); n = pts.length; }
     const q = `latitude=${pts.map((p) => p[0].toFixed(4)).join(",")}&longitude=${pts.map((p) => p[1].toFixed(4)).join(",")}`;
     let el;
     try { el = (await getJ(`https://api.open-meteo.com/v1/elevation?${q}`)).elevation || []; }
@@ -1012,16 +1084,20 @@ out center tags qt;`;
     let lo = Infinity, hi = -Infinity, hiAt = pts[0], loAt = pts[0];
     el.forEach((m, i) => { if (m < lo) { lo = m; loAt = pts[i]; } if (m > hi) { hi = m; hiAt = pts[i]; } });
     const out = { lo, hi, hiAt, loAt, kind: sh.kind, ends: sh.ends };
-    if (ordered) {
-      let { up, down, sm } = climbOf(el, h.km);
-      // One way: walked from the low end. A loop: walked as drawn.
-      if (sh.kind === "line" && el[0] > el[el.length - 1]) [up, down] = [down, up];
+    const elL = el.slice(0, n);
+    if (ordered && elL.length > 1) {
+      let { up, down, sm } = climbOf(elL, main ? main.km : h.km);
+      // One way: walked from the low end. A loop: walked as drawn. The main trail of a hike with branches: from the end
+      // nearest a trailhead, or from its low end when no trailhead is known.
+      const flip = (sh.kind === "line" || (main && !main.placed)) && elL[0] > elL[elL.length - 1];
+      if (flip) [up, down] = [down, up];
       out.up = up; out.down = down;
-      // The height profile, walked from the start (the low end of a one-way hike).
-      // The profile is the smoothed line, stretched back to the lowest and highest heights the card names above it.
-      const sLo = Math.min(...sm), sHi = Math.max(...sm), prof = sHi - sLo > 1 ? sm.map((m) => lo + ((m - sLo) * (hi - lo)) / (sHi - sLo)) : sm;
-      out.prof = sh.kind === "line" && el[0] > el[el.length - 1] ? prof.slice().reverse() : prof;
-      out.start = sh.kind === "line" ? (el[0] <= el[el.length - 1] ? ordered[0] : ordered[ordered.length - 1]) : ordered[0];
+      if (main) out.main = main.km;
+      // The height profile, walked from the start, stretched back to the line's own lowest and highest heights.
+      const lLo = Math.min(...elL), lHi = Math.max(...elL);
+      const sLo = Math.min(...sm), sHi = Math.max(...sm), prof = sHi - sLo > 1 ? sm.map((m) => lLo + ((m - sLo) * (lHi - lLo)) / (sHi - sLo)) : sm;
+      out.prof = flip ? prof.slice().reverse() : prof;
+      out.start = flip ? ordered[ordered.length - 1] : ordered[0];
     }
     return out;
   }
@@ -1042,6 +1118,17 @@ out center tags qt;`;
     const q = `[out:json][timeout:20];is_in(${ll[0].toFixed(5)},${ll[1].toFixed(5)})->.a;(area.a["boundary"~"^(national_park|protected_area)$"];area.a["leisure"="nature_reserve"];area.a["leisure"="park"]["operator"];);out tags;`;
     const j = await ask(q);
     return (j.elements || []).map((e) => e.tags || {}).filter((t) => t.name);
+  }
+  // The parks saved with the trails (Hiking review upgrade 5, 2026-12-01): those of the hike's trail nearest its middle,
+  // when the weekly job saved them; else null and the card asks live.
+  function savedParks(h) {
+    let best = null, bd = Infinity;
+    for (const w of h.ways) {
+      if (!Array.isArray(w.pk) || !w.g || !w.g.length) continue;
+      const m = w.g[Math.floor(w.g.length / 2)], d = kmTo(m, h.c);
+      if (d < bd) { bd = d; best = w; }
+    }
+    return best ? best.pk : null;
   }
   const PASSES = {
     pc: { name: "Parks Canada pass", what: "A daily admission per person or family, or a yearly Discovery Pass.", url: "https://parks.canada.ca/voyage-travel/admission" },
@@ -1247,7 +1334,9 @@ out center tags qt;`;
       h.info = { at: Date.now(), ht: "loading", top: "loading", park: "loading", warn: "loading" };
       heights(h).then((ht) => { h.info.ht = ht; renderHike(h); if (ht) return snowTop(ht).then((s) => { h.info.top = s; avyFor(h); }); h.info.top = null; })
         .catch(() => { if (h.info.ht === "loading") h.info.ht = null; h.info.top = null; }).finally(() => renderHike(h));
-      parksAt(h.c).then((ps) => { h.info.park = passFor(ps, h.c); }).catch(() => { h.info.park = "error"; }).finally(() => renderHike(h));
+      const saved = savedParks(h);
+      if (saved) h.info.park = passFor(saved, h.c);
+      else parksAt(h.c).then((ps) => { h.info.park = passFor(ps, h.c); }).catch(() => { h.info.park = "error"; }).finally(() => renderHike(h));
       warningsNear(h).then((w) => { h.info.warn = w; }).catch(() => { h.info.warn = []; }).finally(() => renderHike(h));
     }
     if (!h.photos) { h.photos = "loading"; Promise.resolve(loadTInfo()).then((j) => { tInfo = j; return hikePhotos(h); }).catch(() => []).then((l) => { h.photos = l; renderHike(h); }); }
@@ -1263,10 +1352,14 @@ out center tags qt;`;
     if (ht === "loading") heightHtml = `<p class="hk-note">Working out the heights…</p>`;
     else if (ht === null && i.ht !== undefined) heightHtml = `<p class="hk-note">Heights and the snow at the top aren't available right now${navigator.onLine ? " (the weather service is busy): close and open the hike again in a minute" : " (no signal)"}.</p>`;
     else if (ht) {
-      const time = ht.up != null ? h.km / 4 + ht.up / 500 : null;
-      heightHtml = `<p>${svg(IC.peak, 14)} From <b>${fmtM(ht.lo)}</b> to <b>${fmtM(ht.hi)}</b>${ht.up != null ? ` · up ${fmtM(ht.up)}${sh === "line" ? " from the low end" : ""}` : ""}</p>
+      // A one-way hike (or the main trail of one with branches) also gets there and back: most hikers walk back the same
+      // way (Hiking review 2026-12-01, upgrade 2). Same rule: 4 km/h plus 1 h for every 500 m up.
+      const km = ht.main || h.km, time = ht.up != null ? km / 4 + ht.up / 500 : null, back = time != null && sh !== "loop" ? (2 * km) / 4 + (ht.up + (ht.down || 0)) / 500 : null;
+      heightHtml = `<p>${svg(IC.peak, 14)} From <b>${fmtM(ht.lo)}</b> to <b>${fmtM(ht.hi)}</b>${ht.up != null ? ` · up ${fmtM(ht.up)}${sh === "line" ? " from the low end" : ht.main ? " from the start" : ""}` : ""}</p>
+        ${ht.main ? `<p class="hk-note">Along the main trail, ${fmtKm(ht.main)} from the start to the far end; side branches not counted.</p>` : ""}
         ${time != null ? `<p><b>About ${fmtH(time)}</b> ${sh === "loop" ? "for the loop" : "one way"} <span class="hk-note">(4 km/h plus 1 h for every 500 m up; add breaks)</span></p>` : `<p class="hk-note">Several branches: pick your way on the map for a time.</p>`}
-        ${ht.prof && ht.prof.length > 3 ? profileSvg(ht.prof, h.km) : ""}`;
+        ${back != null ? `<p><b>About ${fmtH(back)}</b> there and back <span class="hk-note">(${fmtKm(2 * km)}, up ${fmtM(ht.up + (ht.down || 0))} in all)</span></p>` : ""}
+        ${ht.prof && ht.prof.length > 3 ? profileSvg(ht.prof, km) : ""}`;
     }
     let topHtml = "";
     const top = i.top;
@@ -1813,8 +1906,10 @@ out center tags qt;`;
   let todaySeq = 0;
   const todayCache = new Map();   // hike id -> { at, hi, snow, t, pop, warn }
   // The nearest hikes to c (1 to 40 km long, within 25 km): Where to hike today, and the Today card (today.js).
-  const todayList = (c) => [...hikes.values()].filter((h) => h.km >= 1 && h.km <= 40).map((h) => ({ h, d: kmTo(h.c, c) })).filter((x) => x.d <= 25)
-    .sort((a, b) => a.d - b.d).slice(0, 24).map((x) => x.h);
+  // Real hikes first (graded or a signed hiking route, not a bike trail), nearest first within each (Hiking review
+  // 2026-12-01, upgrade 3: Today near Whistler was mostly bike trails and valley paths).
+  const todayList = (c) => [...hikes.values()].filter((h) => !hid(h) && h.km >= 1 && h.km <= 40).map((h) => ({ h, d: kmTo(h.c, c), t: tierOf(h) })).filter((x) => x.d <= 25)
+    .sort((a, b) => a.t - b.t || a.d - b.d).slice(0, 24).map((x) => x.h);
   // The snow and weather at the top of each hike, kept 30 minutes. Throws when the weather can't be read.
   async function fillToday(list) {
     const todo = list.filter((h) => { const t = todayCache.get(h.id); return !t || Date.now() - t.at > 30 * 60000; });
@@ -1867,6 +1962,7 @@ out center tags qt;`;
   // Each hike's group: a closure, warning or fire near it first ("check"), then snow up top, else neither found.
   // Snow from 1 cm, the same as the trail's own line (trailCond): 2 cm of snow listed under "No snow" said two things
   // at once (deep phone test 2026-11-21).
+  const snowCm = (t) => (t.snow != null ? Math.round(t.snow * 100) : 0);
   const todayState = (t) => (t.warn.some((w) => w.bad) ? "check" : t.snow != null && Math.round(t.snow * 100) >= 1 ? "snow" : "good");
   // The ground up top today, an estimate (alex 2026-11-19: "you can go hike when there is snow ... make sure the user
   // knows and maybe add the trail condition"): snow on the ground (snow depth), ice likely (wet in the last 2 days and
@@ -1894,9 +1990,9 @@ out center tags qt;`;
     const c = [map.getCenter().lat, map.getCenter().lng], list = todayList(c);
     if (!list.length) return [];
     try { await fillToday(list); } catch {}
-    const order = { good: 0, snow: 0, check: 1 };
+    const order = { good: 0, snow: 1, check: 2 };
     return list.map((h) => ({ h, t: todayCache.get(h.id) })).filter((x) => x.t)
-      .sort((a, b) => order[todayState(a.t)] - order[todayState(b.t)] || kmTo(a.h.c, c) - kmTo(b.h.c, c)).slice(0, n)
+      .sort((a, b) => order[todayState(a.t)] - order[todayState(b.t)] || snowCm(a.t) - snowCm(b.t) || kmTo(a.h.c, c) - kmTo(b.h.c, c)).slice(0, n)
       .map(({ h, t }) => ({ name: h.name, lat: h.c[0], lon: h.c[1], d: kmTo(h.c, c), why: [trailCond(t), todayBits(h, t).join(" · ")], open: () => { toPanel(); openHike(h.id, true); } }));
   }
   function renderToday(list, head) {
@@ -1906,6 +2002,8 @@ out center tags qt;`;
     rows.forEach((r) => groups[state(r)].push(r));
     const c = [map.getCenter().lat, map.getCenter().lng];
     Object.values(groups).forEach((g) => g.sort((a, b) => kmTo(a.h.c, c) - kmTo(b.h.c, c)));
+    // Winter (upgrade 3): least snow first, so the hikes with a few centimetres come before the deep ones.
+    groups.snow.sort((a, b) => snowCm(a.t) - snowCm(b.t) || kmTo(a.h.c, c) - kmTo(b.h.c, c));
     const row = ({ h, t }) => {
       const bits = todayBits(h, t);
       return `<li><button type="button" data-hike="${esc(h.id)}"><span class="hk-dot" style="--c:${GRADES[h.g].c}"></span><b>${esc(h.name)}</b><small>${((cd) => (cd ? `<span>${esc(cd)}</span> · ` : ""))(trailCond(t))}<span>${esc(bits.join(" · "))}</span></small><em>${fmtKm(kmTo(h.c, c))}</em></button></li>`;
@@ -1915,7 +2013,7 @@ out center tags qt;`;
     $("hkToday").innerHTML = head
       + (d ? `<p class="hk-note">Here today: ${Math.round(d.min)} to ${Math.round(d.max)}°C${d.pop != null ? `, rain ${d.pop}%` : ""}${d.line != null ? `, ${esc(lineWord(d.line))}` : ""}${d.sunset ? `, sunset ${hm(d.sunset)}` : ""}</p>` : "")
       + sec("good", "No snow or closures found today", "#495057", "Snow and trail condition: estimates from weather models; closures, warnings and fires from the feeds the app reads. Not a trail report.")
-      + sec("snow", "Snow up high", "#1c7ed6", "Snow from a weather model, not a trail report.")
+      + sec("snow", "Snow on the trail", "#1c7ed6", "Least snow first. Snow from a weather model, not a trail report.")
       + sec("check", "Check first", "#c92a2a", "A closure, warning or wildfire is reported near these: tap one for the details.")
       + `<p class="hk-note">Nearest ${list.length} hikes within 25 km of the middle of the map. Move the map and tap Today again for another area.</p>`;
   }
@@ -1951,8 +2049,16 @@ out center tags qt;`;
       if (phone() && t && t.getAttribute("aria-current") !== "true") t.click();
       if (what === "log") openLog(); else if (what === "saved") renderSaved(); else if (what === "today") openToday(); else if (what === "plan") setPlanning(true);
     },
-    todayPicks, trailCond, climbOf, seasonClosed, levelOf, avyLineOf,
+    bikeOf, todayPicks, trailCond, climbOf, seasonClosed, levelOf, avyLineOf, mainLine: (h) => mainLine(h, shapeOf(h)), zoneParks, savedParks, passFor,
     // The Today card (today.js): a saved hike on the map with its card open (or just the map there, if its trails aren't loaded).
+    // Ask in plain words (ask.js, Hiking review upgrade 6): the hikes within r km of c that are loaded, real hikes only
+    // (1 km or more, not a bike trail), with what is along each; busy while trails are still loading there.
+    near: (c, r, withKinds) => [...hikes.values()].filter((h) => !hid(h) && h.name && h.km >= 1 && tierOf(h) < 2 && kmTo(h.c, c) <= r).map((h) => ({
+      id: h.id, name: h.name, t: tierOf(h), g: h.g, grade: GRADES[h.g].label, km: h.km, shape: shapeOf(h).kind, d: kmTo(h.c, c), c: h.c, from: h.gFrom ? h.gFrom.by : "",
+      kinds: withKinds ? [...new Set(alongHike(h).map((p) => p.k))] : [] })),   // what's along: only when the question names one (it reads every place)
+    named: (q) => { const k = fold(q); return !!k && [...hikes.values()].some((h) => h.name && fold(h.name) === k); },
+    busy: () => pending() > 0,
+    open: (id) => { if (!hikes.has(id)) return false; toPanel(); openHike(id, true); return true; },
     openSaved: (id, c) => { toPanel(); if (!hikes.has(id)) { map.setView(c, 14); return; } openHike(id, true); },
   };
 

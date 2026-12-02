@@ -7451,7 +7451,7 @@ out body;`;
   const fireLayer = L.layerGroup().addTo(map);
   const withRings = (list) => (list || []).map((a) => ({ ...a, rings: rings(a.g) }));
   function loadFires(forStatus) {
-    if (fires || (!state.fires && !forStatus)) return;
+    if (fires || (!firesOn() && !forStatus)) return;
     fires = { fires: [], perims: [], restr: [], evac: [] };
     // BC (fires.json) and the rest of Canada (fires-ca.json), each drawn as soon as it arrives.
     const add = (f, src) => {
@@ -7464,9 +7464,26 @@ out body;`;
     nightly("fires.json").then((f) => add(f, "bc")).then(renderKey);
     nightly("fires-ca.json").then((f) => add(f, "ca")).then(renderKey);
   }
+  // Wildfires stay out of Skiing and Hiking in winter (Skiing feature review, alex chose 2026-12-01: "1 under control,
+  // within 100 km" in December isn't useful to a skier; Hiking review upgrade 7, same day): Nov 15 to Apr 30, the season sport's window (welcome.js), on the
+  // phone's calendar (window.tfSeasonDate pins the day for the phone test). The switch hides and nothing draws; the
+  // rider's choice is kept for the other sports and for Skiing in spring.
+  function firesHidden() {
+    if (!["ski", "hike"].includes((($("sport") || {}).value || ""))) return false;
+    const d = window.tfSeasonDate ? new Date(window.tfSeasonDate + "T12:00") : new Date(), md = (d.getMonth() + 1) * 100 + d.getDate();
+    return md >= 1115 || md <= 430;
+  }
+  const firesOn = () => state.fires && !firesHidden();
+  function syncFiresShown() {
+    const b = $("firesBtn"), h = firesHidden();
+    if (b && b.hidden !== h) { b.hidden = h; if (!h) loadFires(); drawFires(); renderKey(); layerStats(); }
+  }
+  window.addEventListener("tf:sport", () => setTimeout(syncFiresShown, 0));
+  document.addEventListener("visibilitychange", () => { if (!document.hidden) syncFiresShown(); });   // left open past Nov 15 or Apr 30
+  window.tfFiresSync = syncFiresShown;   // the phone test, on a pinned day
   function drawFires() {
     fireLayer.clearLayers();
-    if (!state.fires || !fires) return;
+    if (!firesOn() || !fires) return;
     const poly = (rs, st) => fireLayer.addLayer(L.polygon(rs, { renderer: fireRenderer, interactive: false, weight: 2, fillColor: st.color, ...st }));
     // Mildest first, so evacuations and fires sit on top.
     ["frestr", "ohv", "ban"].forEach((kind) => fires.restr.filter((a) => a.kind === kind).forEach((a) => poly(a.rings, { ...FIRE_STYLE[kind], weight: 1.5 })));
@@ -7541,7 +7558,8 @@ out body;`;
     if (rs.dataset.h !== road) { rs.dataset.h = road; rs.innerHTML = road; }
     // Wildfires near the map: how many at each stage.
     let fire = "";
-    if (!fires) { loadFires(true); fire = statLine([[null, "Checking for fires…"]]); }
+    if (firesHidden()) fire = "";
+    else if (!fires) { loadFires(true); fire = statLine([[null, "Checking for fires…"]]); }
     else {
       const c = map.getCenter(), n = { oc: 0, bh: 0, uc: 0, fire: 0 };
       fires.fires.forEach((x) => { if (c.distanceTo([x.lat, x.lon]) <= FIRE_NEAR_KM * 1000) n[fireStage(x.st)]++; });
@@ -7636,7 +7654,7 @@ out body;`;
   }
   function areasAt(ll) {
     const out = [];
-    if (state.fires && fires) {
+    if (firesOn() && fires) {
       const safeUrl = (u) => (/^https:\/\//.test(u || "") ? u : "");
       fires.evac.forEach((a) => { if (inRings(ll, a.rings)) out.push(`<p><span class="st">${esc(FIRE_STYLE[a.kind === "alert" ? "alert" : "order"].label)}</span>${a.n ? " · " + esc(a.n) : a.src === "ab" && a.st ? " · " + esc(a.st) : ""}<br><span class="src">${esc([a.who, a.d && "updated " + a.d].filter(Boolean).join(" · "))} · ${a.src === "ab"
         ? (safeUrl(a.url) ? lnk(esc(a.url), "the alert") + " · " : "") + lnk("https://www.emergencyalert.alberta.ca/", "Alberta Emergency Alert")
@@ -7741,7 +7759,7 @@ out body;`;
   });
   syncAreasBtn();
   loadRoads();
-  syncFiresBtn();
+  syncFiresBtn(); setTimeout(syncFiresShown, 0);   // Skiing in winter: Wildfires hidden from the start
   loadFires();
 
   // ---------- Getting there: trailheads, parking and the road that reaches them ----------
@@ -7879,12 +7897,23 @@ out body;`;
   }
   // Pins on the map, from zoom 13, only the ones in view. Pins are kept while in view, so an open popup that pans the map stays open.
   const accessLayer = L.layerGroup().addTo(map), accessPins = new Map();   // id -> marker
+  // Skiing has its own "Trailhead parking" switch (winter.js), so the shared switch is left out there (Skiing feature
+  // review, alex chose "Parking switch only" 2026-12-01): one parking switch in Skiing Layers. The rider's choice is
+  // kept for the other sports.
+  // Hiking has its own trailheads and parking too (hike.js), its switch hidden there: nothing shared drawn either.
+  const accessOut = () => /^(ski|hike)$/.test(($("sport") || {}).value || "");
+  const accessOn = () => state.access && !accessOut();
+  function syncAccessShown() {
+    const b = $("accessBtn"), h = accessOut();
+    if (b && b.hidden !== h) { b.hidden = h; drawAccess(); renderKey(); }
+  }
+  window.addEventListener("tf:sport", () => setTimeout(syncAccessShown, 0));
   function drawAccess() {
-    if (!state.access || map.getZoom() < FEAT_MIN_ZOOM) { accessLayer.clearLayers(); accessPins.clear(); return; }
+    if (!accessOn() || map.getZoom() < FEAT_MIN_ZOOM) { accessLayer.clearLayers(); accessPins.clear(); return; }
     const view = map.getBounds().pad(0.2);
     accessPins.forEach((m, id) => { if (!view.contains(m.getLatLng())) { accessLayer.removeLayer(m); if (m.dot) accessLayer.removeLayer(m.dot); accessPins.delete(id); } });
     accessZonesIn(view).then((zs) => zs.forEach((z) => accessZone(z).then((pts) => {
-      if (!state.access || map.getZoom() < FEAT_MIN_ZOOM) return;
+      if (!accessOn() || map.getZoom() < FEAT_MIN_ZOOM) return;
       const now = map.getBounds().pad(0.2);
       pts.forEach((x) => {
         const ll = L.latLng(x.lat, x.lon), k = ACCESS[x.k];
@@ -7952,7 +7981,7 @@ out body;`;
     syncAccessBtn(); drawAccess(); renderKey();
     if (state.access && map.getZoom() < FEAT_MIN_ZOOM) setStatus("Zoom in to see trailheads, parking, water and toilets.");
   });
-  syncAccessBtn();
+  syncAccessBtn(); setTimeout(syncAccessShown, 0);   // Skiing: the shared parking switch hidden from the start
   drawAccess();
 
   // The map key: what the colours mean, and a switch between difficulty and trail-type colours.
@@ -7977,7 +8006,8 @@ out body;`;
   const keyWas = {}, keySeen = new Set(store.get("keySeen", []));
   function popFirstKey() {
     let popped = false;
-    [["Forest roads", state.roads], ["Logging areas", state.areas], ["Wildfires", state.fires], ["Trailheads and parking (zoom in)", state.access]].forEach(([k, on]) => {
+    [["Forest roads", state.roads], ["Logging areas", state.areas], ["Wildfires", firesOn()], ["Trailheads and parking (zoom in)", accessOut() ? null : accessOn()]].forEach(([k, on]) => {
+      if (on === null) return;   // a switch this sport leaves out: back in another sport it isn't "just turned on"
       if (on && keyWas[k] === false && !keySeen.has(k)) { keySeen.add(k); keyOpen.add(k); popped = k; }
       keyWas[k] = !!on;
     });
@@ -8011,14 +8041,14 @@ out body;`;
       + (onAreas.some((a) => a.k === "plan") ? sw("background: #f2c94c; border: 2px solid #b8860b", "Ontario: logging planned this year (April to March)") : "")
       + (onAreas.some((a) => a.k === "done") ? sw("background: #ffd6ec; border: 2px solid #f0509c", "Ontario: logged in the newest reported year") : "")
       + (map.hasLayer(lossLayer) && lossSkip(map.getCenter().lat, map.getCenter().lng) === false ? sw("background: #f050a0", "Forest cut or burned 2020 and later (from space)") + sw("background: #7b2cbf", "Forest cut or burned 2010 to 2019") : ""));
-    if (state.fires) {
+    if (firesOn()) {
       // The satellite fire areas and Alberta's fire orders only get a key line when some are on the map.
       const has = (k) => fires && (k === "m3" ? fires.perims.some((p) => p.src === "m3") : fires.restr.some((a) => a.kind === k));
       html += section("Wildfires", ["oc", "bh", "uc"].map((g) => `<li>${pinHtml(FIRE_STYLE[g], "lg-ico")}${FIRE_STYLE[g].label}</li>`).join("") + ["perim", "m3", "restr", "order", "alert", "ban", "frestr", "ohv"]
         .filter((k) => !["m3", "ban", "frestr", "ohv"].includes(k) || has(k)).map((k) => areaSw(FIRE_STYLE[k])).join(""));
     }
     if (window.tfBikeParks && window.tfBikeParks.on()) html += section("Bike parks", window.tfBikeParks.keyItems());
-    if (state.access) html += section("Trailheads, parking, water (zoom in)", Object.values(ACCESS).map((k) => `<li>${pinHtml(k, "lg-ico")}${k.label}</li>`).join(""));
+    if (accessOn()) html += section("Trailheads, parking, water (zoom in)", Object.values(ACCESS).map((k) => `<li>${pinHtml(k, "lg-ico")}${k.label}</li>`).join(""));
     $("keyList").innerHTML = html;
     if (popped) {
       const lg = document.querySelector("details.legend");
@@ -8079,7 +8109,7 @@ out body;`;
     safety: { on: ["allBtn", "firesBtn", "smokeBtn", "closeBtn", "roadsBtn", "areasBtn"], off: ["contourBtn"] },
   };
   const layerOn = (b) => b.getAttribute("aria-pressed") === "true";
-  const lookIs = (l) => l.on.every((id) => !$(id) || layerOn($(id))) && l.off.every((id) => !$(id) || !layerOn($(id)));
+  const lookIs = (l) => l.on.every((id) => !$(id) || $(id).hidden || layerOn($(id))) && l.off.every((id) => !$(id) || $(id).hidden || !layerOn($(id)));   // hidden: left out of this sport
   function syncLooks() { $("lmLooks").querySelectorAll("button").forEach((b) => b.setAttribute("aria-pressed", String(lookIs(LOOKS[b.dataset.look])))); }
   $("lmLooks").addEventListener("click", (e) => {
     const b = e.target.closest("[data-look]");

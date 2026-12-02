@@ -202,6 +202,124 @@ async function sportRun(sport, dev) {
     });
     note(p, sport, "Normal caution and Simple terrain aren't green", !greens.length, greens.join(", "));
   }
+  // Wildfires stay out of Skiing and Hiking in winter, Nov 15 to Apr 30 (Skiing feature review, alex chose 2026-12-01: "1
+  // under control, within 100 km" showed in December; Hiking review upgrade 7, same day), and stay in every other sport.
+  {
+    // Both seasons, on a pinned day (the runner's clock is UTC, the page's Vancouver: never today's date here).
+    for (const [day, want] of [["2026-12-10", sport === "ski" || sport === "hike"], ["2026-07-10", false]]) {
+      const hid = await page.evaluate(async (day) => { window.tfSeasonDate = day; window.tfFiresSync && window.tfFiresSync(); await new Promise((ok) => setTimeout(ok, 50));
+        const b = document.getElementById("firesBtn"); return b ? b.hidden : null; }, day);
+      note(p, sport, want ? `Wildfires hidden in ${sport === "ski" ? "Skiing" : "Hiking"} in winter` : `Wildfires in Layers (${day.slice(5, 7) === "07" ? "summer" : "winter"})`, hid === want, `the Wildfires switch is ${hid ? "hidden" : "shown"} on ${day}`);
+    }
+    await page.evaluate(() => { delete window.tfSeasonDate; window.tfFiresSync && window.tfFiresSync(); });
+  }
+
+  // Heli and cat list: distances to each operation's terrain where its tenure areas are known, else to its base, and
+  // said which (Skiing feature review, alex chose 2026-12-01: Powder Mountain read "0 km away" from Whistler, its pin
+  // at the village office).
+  if (sport === "ski") {
+    await step(p, sport, "Heli and cat list: distance to the terrain", async () => {
+      await page.evaluate(async () => { if (window.tfLoadSport) await window.tfLoadSport("ski"); return window.tfHeliCat && window.tfHeliCat.list(); });
+      await page.waitForFunction(() => /km to its terrain/.test((document.querySelector("dialog[open] .hc-list") || {}).textContent || ""), null, { timeout: 15000 });
+      const bad = await page.evaluate(() => [...document.querySelectorAll("dialog[open] .hc-list [data-id] small")].map((x) => x.textContent).filter((t) => !/ km to its (terrain|base)$/.test(t)).slice(0, 2));
+      if (bad.length) throw new Error(`a distance doesn't say what it's to: ${bad.join(" / ")}`);
+    }, 500);
+    await page.keyboard.press("Escape").catch(() => {});
+    await wait(300);
+  }
+
+  // One parking switch in Skiing Layers (Skiing feature review, alex chose "Parking switch only" 2026-12-01): Skiing's
+  // own "Trailhead parking", not also the shared "Trailheads, parking, water, toilets". MTB keeps the shared one.
+  if (sport === "ski" || sport === "mtb") {
+    await wait(100);
+    const hid = await page.evaluate(() => { const b = document.getElementById("accessBtn"); return b ? b.hidden : null; });
+    note(p, sport, sport === "ski" ? "One parking switch in Skiing Layers" : "Trailheads switch in Layers", hid === (sport === "ski"), `the shared Trailheads switch is ${hid ? "hidden" : "shown"}`);
+    if (sport === "ski") {
+      // With the shared switch left on from another sport, Skiing still draws none of it: no key section.
+      const sec = await page.evaluate(() => { const b = document.getElementById("accessBtn"); if (!b) return null; b.click();
+        const on = b.getAttribute("aria-pressed") === "true", k = !!document.querySelector('.legend details[data-k^="Trailheads, parking"]'); b.click(); return on ? k : null; });
+      note(p, sport, "Skiing draws nothing from the shared Trailheads switch", sec === false, sec === null ? "couldn't turn the shared switch on" : "its key section shows in Skiing");
+    }
+  }
+
+  // Skiing review, second look (2026-12-01). The weather and place services are stand-ins here (cut off otherwise).
+  if (sport === "ski") {
+    // 1. The This spot card's 7-day tables showed colour emoji weather pictures: line drawings only.
+    const wxFix = () => {
+      const d0 = new Date(Date.now() - 7 * 864e5), days = [], hrs = [];
+      for (let i = 0; i < 15; i++) days.push(new Date(d0.getTime() + i * 864e5).toISOString().slice(0, 10));
+      for (const d of days) for (let h = 0; h < 24; h++) hrs.push(`${d}T${String(h).padStart(2, "0")}:00`);
+      const n = (k, v) => Array(k).fill(v);
+      return { latitude: 50.06, longitude: -122.86, elevation: 1950, utc_offset_seconds: -28800, timezone: "America/Vancouver",
+        current: { time: hrs[24 * 7 + 12], temperature_2m: -3, weather_code: 73 },
+        daily: { time: days, weather_code: days.map((_, i) => [0, 2, 3, 71, 73, 75, 61][i % 7]), temperature_2m_max: n(15, -2), temperature_2m_min: n(15, -8), snowfall_sum: n(15, 3),
+          precipitation_sum: n(15, 2), wind_speed_10m_max: n(15, 10), wind_gusts_10m_max: n(15, 20), wind_direction_10m_dominant: n(15, 200) },
+        hourly: { time: hrs, freezing_level_height: n(hrs.length, 1200), temperature_2m: n(hrs.length, -4), precipitation: n(hrs.length, 0.1), snowfall: n(hrs.length, 0.12),
+          wind_speed_10m: n(hrs.length, 8), wind_direction_10m: n(hrs.length, 200) } };
+    };
+    const WX = /api\.open-meteo\.com\/v1\/forecast/;
+    await page.route(WX, (r) => r.fulfill({ contentType: "application/json", headers: { "access-control-allow-origin": "*" }, body: JSON.stringify(wxFix()) }));
+    // The terrain tiles are cut off too: flat ground at 1,950 m (Terrarium colour 135, 158, 0), made by the page itself.
+    const DEMT = /elevation-tiles-prod\/terrarium/;
+    const flat = Buffer.from(await page.evaluate(() => { const c = document.createElement("canvas"); c.width = c.height = 1; const x = c.getContext("2d"); x.fillStyle = "rgb(135,158,0)"; x.fillRect(0, 0, 1, 1); return c.toDataURL("image/png").split(",")[1]; }), "base64");
+    await page.route(DEMT, (r) => r.fulfill({ contentType: "image/png", headers: { "access-control-allow-origin": "*" }, body: flat }));
+    await step(p, sport, "This spot card: weather pictures are line drawings", async () => {
+      await page.evaluate(() => window.tfSkiSpot && window.tfSkiSpot(50.06, -122.86));
+      await page.waitForFunction(() => document.querySelector("#skSpot .sk-days"), null, { timeout: 20000 });
+      await wait(500);
+      const emo = await page.evaluate(() => [...new Set(document.getElementById("skSpot").innerText.match(/\p{Extended_Pictographic}/gu) || [])].join(" "));
+      if (emo) throw new Error(`colour emoji on the card: ${emo}`);
+      // 5. Its weather credit said "Weather model" (one) above "the middle value of 4 weather models".
+      const one = await page.evaluate(() => /Weather model from/.test(document.getElementById("skSpot").innerText));
+      if (one) throw new Error(`the weather credit still says "Weather model from" (one model) next to the models' list`);
+    }, 500);
+    await page.unroute(WX); await page.unroute(DEMT);
+    await page.evaluate(() => { const x = document.querySelector("#skSpot .sk-x"); if (x) x.click(); });
+    // 2. "decker" at Whistler, then Search: flew to Decker, Indiana, with Decker Glacier 8 km away in the app's own
+    // lines. The app's own come first: the list stays, nothing flies off.
+    const NOM = /nominatim\.openstreetmap\.org\/search/, PHO = /photon\.komoot\.io\/api/;
+    await page.route(NOM, (r) => r.fulfill({ contentType: "application/json", headers: { "access-control-allow-origin": "*" }, body: JSON.stringify([{ name: "Decker", lat: "38.5181", lon: "-87.5237",
+      type: "village", addresstype: "village", category: "place", address: { village: "Decker", state: "Indiana", country_code: "us" }, boundingbox: ["38.50", "38.53", "-87.54", "-87.51"] }]) }));
+    await page.route(PHO, (r) => r.fulfill({ contentType: "application/json", headers: { "access-control-allow-origin": "*" }, body: JSON.stringify({ features: [] }) }));
+    await step(p, sport, "Ski search: the app's own lines before a far place", async () => {
+      await page.evaluate(() => window.tfSlack && window.tfSlack.load());
+      await page.evaluate(() => { const i = document.getElementById("skFind"); i.value = "decker"; i.dispatchEvent(new Event("input", { bubbles: true })); });
+      await wait(600);
+      await page.evaluate(() => document.getElementById("skFindForm").requestSubmit());
+      await page.waitForFunction(() => !/Finding/.test((document.getElementById("skPlaceMsg") || {}).textContent || ""), null, { timeout: 15000 });
+      await wait(500);
+      const st = await page.evaluate(() => ({ list: (document.getElementById("skPlaces") || {}).innerText || "", input: document.getElementById("skFind").value, lon: window.tfLeaflet ? window.tfLeaflet.getCenter().lng : -122 }));
+      if (st.lon > -100) throw new Error(`the map flew to the far place (longitude ${st.lon.toFixed(2)})`);
+      if (!/Decker (Glacier|Mountain)/.test(st.list)) throw new Error(`the list lost the app's own Decker lines (input "${st.input}"): ${st.list.slice(0, 120)}`);
+    }, 500);
+    await page.unroute(NOM); await page.unroute(PHO);
+    // 4. List distances are from the middle of the map, not from you: the lists say so.
+    await step(p, sport, "Backcountry areas and heli lists say where distances are from", async () => {
+      await page.evaluate(() => window.tfLoadSport && window.tfLoadSport("ski"));
+      const said = [];
+      for (const [api, sel] of [["tfSkiAreas", ".sa-from"], ["tfHeliCat", ".hc-from"]]) {
+        const r = await page.evaluate((k) => (window[k] ? window[k].list().then(() => "", (e) => String(e)) : "not loaded"), api);
+        const said1 = (q) => page.waitForFunction((q) => /middle of the map/.test((document.querySelector(`dialog[open] ${q}`) || {}).textContent || ""), sel, { timeout: 8000 }).then(() => "middle of the map", () => "");
+        let t = await said1(sel);
+        if (!t) { await page.evaluate((k) => window[k] && window[k].list(), api); t = await said1(sel); }   // a dialog still closing from the step before
+        if (!/middle of the map/.test(t)) said.push(`${api} list doesn't say${r ? ` (${r})` : ""}: ${await page.evaluate(() => [...document.querySelectorAll("dialog[open]")].map((d) => d.className).join(", "))}`);
+        await page.keyboard.press("Escape").catch(() => {}); await wait(300);
+      }
+      if (said.length) throw new Error(said.join(", "));
+    }, 300);
+    // 6. An estimated terrain class (Complex, Challenging...) said "estimate" only in a tooltip, which phones don't show.
+    await step(p, sport, "Slackcountry rows say the terrain class is an estimate", async () => {
+      await page.evaluate(() => window.tfSlack && window.tfSlack.load().then(() => window.tfSlack.list("wb")));
+      await page.waitForSelector("dialog.sc-dlg[open] [data-line]", { timeout: 10000 });
+      const bad = await page.evaluate(() => [...document.querySelectorAll("dialog.sc-dlg[open] [data-line] small")].map((x) => x.textContent).filter((t) => /(Simple|Challenging|Complex)/.test(t) && !/estimate/.test(t)).slice(0, 2));
+      await page.keyboard.press("Escape").catch(() => {});
+      if (bad.length) throw new Error(`no "estimate" on: ${bad.join(" / ")}`);
+      const pills = await page.evaluate(() => [...document.querySelectorAll("#skiPane .sk-ates")].filter((x) => !x.querySelector(".sk-est") && !/Official/.test(x.title)).length);
+      if (pills) throw new Error(`${pills} terrain class pill(s) in the Ski panel without "estimate"`);
+    }, 300);
+    await page.evaluate(() => { const i = document.getElementById("skFind"); i.value = ""; i.dispatchEvent(new Event("input", { bubbles: true })); });
+    await wait(300);
+  }
 
   // Today, in this sport's own words (today.js: a card in the sport's panel; MTB: status.js's Where to ride today).
   // The weather is cut off here, so the card says so; it must open and fill its lists.
@@ -261,6 +379,76 @@ async function sportRun(sport, dev) {
       for (const w of ["Alpine:</span> <b>3 Considerable", "Treeline:</span> <b>2 Moderate", "Below treeline:</span> <b>1 Low", "https://avalanche.ca/forecasts/x", "an estimate"])
         if (!r.html.includes(w)) throw new Error(`the avalanche line lacks "${w}"`);
       if (r.out || r.ex) throw new Error("an avalanche line shows outside Avalanche Canada's areas or with the example forecast on");
+    }, 200);
+    // Upgrade 1 of the Hiking review (2026-12-01): a hike with side branches (Garibaldi Lake Trail: 13 pieces, some ending
+    // 20 m short of the next) got no climb or time. A 6 km main line in three pieces, one gap of 30 m, and a 0.5 km spur:
+    // the main trail runs the whole 6 km, end to end.
+    await step(p, sport, "Hike with side branches gets its main trail", async () => {
+      const r = await page.evaluate(() => {
+        const f = window.tfHike && window.tfHike.mainLine;
+        if (!f) return null;
+        const pt = (km, side = 0) => [50 + km / 111, -123 + side / 71.6];
+        const line = (a, b, s0 = 0, s1 = 0) => Array.from({ length: 11 }, (_, i) => pt(a + ((b - a) * i) / 10, s0 + ((s1 - s0) * i) / 10));
+        const ways = [line(0, 2), line(2.03, 4), line(4, 6), line(3, 3, 0, 0.5)].map((g, i) => ({ id: i, g, t: {} }));
+        ways[3].g = Array.from({ length: 11 }, (_, i) => pt(3, i * 0.05));   // the spur leaves the middle piece partway along
+        ways[1].g.splice(5, 1, pt(3, 0));
+        const m = f({ name: "Test", ways, km: 6.5 });
+        return m && { km: m.km, a: m.line[0], b: m.line[m.line.length - 1] };
+      });
+      if (!r) throw new Error("tfHike.mainLine found no main trail");
+      if (Math.abs(r.km - 6) > 0.2) throw new Error(`the main trail is ${r.km.toFixed(2)} km, want about 6 km`);
+    }, 200);
+    // Upgrade 6 of the Hiking review (2026-12-01): Ask in plain words was switched off in Hiking. A hiking question in
+    // Hiking's search box goes to Ask, and Hiking answers it from its own list of hikes.
+    await step(p, sport, "Ask in plain words works in Hiking", async () => {
+      const r = await page.evaluate(() => ({ looks: !!(window.tfAsk && window.tfAsk.looks("Easy hike to a waterfall near Squamish")), name: !!(window.tfAsk && window.tfAsk.looks("Joffre Lakes Trail")),
+        near: !!(window.tfHike && window.tfHike.near && Array.isArray(window.tfHike.near([50.1, -122.95], 10))), p: window.tfAsk && window.tfAsk.parse("Easy 2-hour hike to a waterfall near Squamish", "hike") }));
+      if (!r.looks) throw new Error("a hiking question in Hiking's search box doesn't go to Ask");
+      if (r.name) throw new Error("a hike's name in Hiking's search box goes to Ask instead of the search");
+      if (!r.near) throw new Error("tfHike.near is missing");
+      if (!r.p || r.p.what !== "hikes" || r.p.hours !== 2 || !r.p.levels.includes("green") || !/squamish/i.test(r.p.place)) throw new Error(`the question reads as ${JSON.stringify(r.p && { what: r.p.what, hours: r.p.hours, levels: r.p.levels, place: r.p.place })}`);
+    }, 200);
+    // Upgrade 5 of the Hiking review (2026-12-01): "Park and pass" asked OpenStreetMap's map server live for every card
+    // (and showed its failed state with no signal). The weekly hiking job now saves the parks with the trails; a card
+    // reads them from there, and asks live only where none were saved.
+    await step(p, sport, "Park and pass from the saved trails", async () => {
+      const r = await page.evaluate(() => {
+        const H = window.tfHike;
+        if (!H || !H.zoneParks || !H.savedParks || !H.passFor) return null;
+        const g = (lat) => [[lat, -123.04], [lat + 0.01, -123.03], [lat + 0.02, -123.02]];
+        const j = H.zoneParks({ pk: [["Garibaldi Provincial Park", "BC Parks"]], w: [{ id: 1, g: g(49.95), k: [0] }, { id: 2, g: g(49.8), k: [] }, { id: 3, g: g(49.7) }] });
+        const at = (w) => ({ c: w.g[1], ways: [w] }), inP = H.savedParks(at(j.w[0])), out = H.savedParks(at(j.w[1])), live = H.savedParks(at(j.w[2]));
+        const pass = inP && H.passFor(inP, j.w[0].g[1]);
+        return { pass: pass && { park: pass.park, name: pass.p.name }, out: out && out.length, outPass: out && H.passFor(out, j.w[1].g[1]), live };
+      });
+      if (!r) throw new Error("tfHike.zoneParks, savedParks or passFor is missing");
+      if (!r.pass || r.pass.park !== "Garibaldi Provincial Park" || r.pass.name !== "BC Parks day-use pass") throw new Error(`a trail saved inside Garibaldi reads as ${JSON.stringify(r.pass)}`);
+      if (r.out !== 0 || r.outPass !== null) throw new Error("a trail saved outside every park doesn't read as in none");
+      if (r.live !== null) throw new Error("a trail with no saved parks doesn't fall back to asking live");
+    }, 200);
+    // Call B of the Hiking review (alex 2026-12-01): bike trails stay off the hiking map unless "Mountain bike trails" is
+    // on in Layers. alex on the before and after screenshots (Whistler): two trails still shown "are not hiking trail";
+    // they were bike trails kept only for the map's hiking grade (sac_scale), which no longer keeps one.
+    await step(p, sport, "Bike trails stay off the hiking map", async () => {
+      const r = await page.evaluate(() => {
+        const H = window.tfHike;
+        if (!H || !H.bikeOf) return null;
+        const hk = (ways, x = {}) => { const h = { ways: ways.map((t, i) => ({ id: i, g: [[50, -123], [50.01, -123]], ...t })), ...x }; H.bikeOf(h); return h.bike; };
+        return {
+          marked: hk([{ bk: 1, t: { name: "A" } }]),
+          graded: hk([{ t: { name: "B", sac_scale: "demanding_mountain_hiking", "mtb:scale:imba": "4", informal: "yes" } }]),
+          route: hk([{ bk: 1, t: { name: "C" } }], { rel: { id: 1 } }),
+          park: hk([{ bk: 1, t: { name: "D" } }], { gFrom: { own: true } }),
+          foot: hk([{ bk: 1, t: { name: "E", foot: "designated" } }]),
+          plain: hk([{ t: { name: "F Trail", sac_scale: "hiking" } }]),
+          easyShared: hk([{ t: { name: "G", "mtb:scale": "0" } }]),
+          sw: (() => { const i = document.querySelector('[data-layer="bikes"]'); return i ? i.checked : null; })(),
+        };
+      });
+      if (!r) throw new Error("tfHike.bikeOf is missing");
+      if (!r.marked || !r.graded) throw new Error(`a bike trail stays on the hiking map (${JSON.stringify(r)})`);
+      if (r.route || r.park || r.foot || r.plain || r.easyShared) throw new Error(`a hiking trail is taken off the hiking map (${JSON.stringify(r)})`);
+      if (r.sw !== false) throw new Error(`the Mountain bike trails switch is ${r.sw === null ? "missing from Layers" : "on by default"}`);
     }, 200);
     // Code review 2026-12-01: ticking a Hiking layer left the Layers count as it was (only a property changes).
     await step(p, sport, "Layers count follows Hiking's switches", async () => {
@@ -1565,7 +1753,7 @@ async function deskTurn() {
   };
   const p = await phone(DESK);
   const { page } = p;
-  await step(p, "desk", "Open Skiing 3D on a computer", async () => {
+  const openSki3d = async (page) => {
     await page.goto(SITE + "index.html", { waitUntil: "domcontentloaded", timeout: 60_000 });
     await page.waitForSelector("#sportMapBtn", { timeout: 30_000 });
     await page.locator("dialog.tf-terms [data-terms=ok]").click({ timeout: 6000 }).catch(() => {});
@@ -1578,6 +1766,9 @@ async function deskTurn() {
     await page.evaluate(() => window.tf3dGl().jumpTo({ center: [-122.93, 50.08], zoom: 12.6, pitch: 62, bearing: 150 }));
     await page.waitForFunction(() => { const g = window.tf3dGl(); return g.loaded() && !g.isMoving() && g.areTilesLoaded(); }, null, { timeout: 60_000 }).catch(() => {});
     await wait(3000);
+  };
+  await step(p, "desk", "Open Skiing 3D on a computer", async () => {
+    await openSki3d(page);
     const still = await page.waitForFunction(sharpDone, null, { timeout: 30_000 })
       .then(() => 0, () => page.evaluate(() => window.tf3dGl().painter.renderToTexture.pool._tileSize));
     if (still) throw new Error(`the still ground is painted at ${still} px (sharper expected)`);
@@ -1706,6 +1897,73 @@ async function deskTurn() {
     if (!t.frames) throw new Error("the mouse didn't turn the map");
     if (per > DESK_HEIGHT_LOOKUPS) throw new Error(`turning looked up ground heights ${per} times a frame (at most ${DESK_HEIGHT_LOOKUPS}: once per map piece)`);
   }, 0);
+  // Skiing's Winter map while turning (alex's recording 2026-12-01, 1:22 PM, after #1075 was live: "it still does it":
+  // no more stops, but a steady 15 to 22 frames a second in Skiing 3D at Whistler, the mouse ahead of the map). Winter
+  // is four stacks of small pictures, ~1,200 in view there, and MapLibre went through all of them several times a
+  // frame: ~50 ms of processor work a frame against ~13 ms in MTB. Now (map3d.js quickPieces 3 to 7) a picture's place
+  // on the ground is kept until the ground's pieces change, the sums of the detail formula are worked out once per
+  // camera position, a source of pictures is never sorted in names order, and (next step) the snowy stand-in photos
+  // have no pieces where last winter's photos cover the ground. Each part is checked by count (a test computer's
+  // times say little; scripts/speed-check.mjs times the frame step against main): before the fix all of them fail.
+  await step(p, "desk", "Turning Skiing's 3D map goes through each picture once", async () => {
+    const DESK_POWERS_A_PIECE = 2;
+    await page.waitForFunction(() => !window.tf3dGl().isMoving(), null, { timeout: 20_000 }).catch(() => {});
+    await page.evaluate(() => {
+      const g = window.tf3dGl(), st = g.style, s = window.tfWork = { frames: 0, pow: 0, calls: 0, pieces: 0, pow0: Math.pow, was: [] };
+      let inside = false;
+      Math.pow = function () { if (inside) s.pow++; return s.pow0.apply(this, arguments); };
+      // The detail formula of every source that has one of its own (the picture sources: set in map3d.js "lod").
+      for (const id in st.tileManagers) {
+        const src = st.tileManagers[id]._source, f = src && src.calculateTileZoom;
+        if (typeof f !== "function") continue;
+        s.was.push([src, f]);
+        src.calculateTileZoom = function () { if (g.isMoving()) s.calls++; inside = g.isMoving(); try { return f.apply(this, arguments); } finally { inside = false; } };
+      }
+      g.on("render", () => {
+        if (!g.isMoving()) return;
+        s.frames++;
+        s.pieces = Math.max(s.pieces, st.tileManagers.winter ? Object.keys(st.tileManagers.winter._inViewTiles._tiles).length : 0);
+      });
+    });
+    const r = await page.evaluate(() => { const b = window.tf3dGl().getCanvas().getBoundingClientRect(); return [b.left + b.width / 2, b.top + b.height / 2]; });
+    await page.mouse.move(r[0], r[1]);
+    await page.mouse.down({ button: "right" });
+    for (let i = 1; i <= 30; i++) { await page.mouse.move(r[0] + i * 12, r[1] + Math.sin(i / 5) * 15); await wait(40); }
+    await page.mouse.up({ button: "right" });
+    await page.waitForFunction(() => !window.tf3dGl().isMoving(), null, { timeout: 20_000 }).catch(() => {});
+    const t = await page.evaluate(() => {
+      const g = window.tf3dGl(), st = g.style, s = window.tfWork, T = g.terrain;
+      Math.pow = s.pow0;
+      for (const [src, f] of s.was) src.calculateTileZoom = f;
+      const out = { frames: s.frames, calls: s.calls, per: s.calls ? Math.round((s.pow / s.calls) * 10) / 10 : null, pieces: s.pieces };
+      // A picture's place on the ground: the same answer object while the ground's pieces stay the same.
+      const win = st.tileManagers.winter, ids = win ? win.getVisibleCoordinates() : [];
+      out.kept = ids.length ? T.tileManager.getTerrainCoords(ids[0]) === T.tileManager.getTerrainCoords(ids[0]) : null;
+      out.names = win ? win.getVisibleCoordinates(true).length : -1;
+      // The detail formula against MapLibre's own (a hidden source is given MapLibre's, then ours back), over the
+      // distances, heights and angles of a turn: the same number, to the last digit.
+      const src = g.getSource("osm"), ours = window.tf3dPieceZoom && window.tf3dPieceZoom(6, 3);
+      if (src && ours) {
+        g.setSourceTileLodParams(6, 3, "osm");
+        const theirs = src.calculateTileZoom;
+        src.calculateTileZoom = ours;
+        out.math = 0; out.same = theirs !== ours;
+        for (let i = 0; i < 4000; i++) {
+          const up = 0.00002 + (i % 40) * 0.00001, far = up * (1 + (i % 7)), a = [12 + (i % 9) * 0.37, (i * 0.0000013) % 0.002, up, Math.hypot(up, far), 36.87];
+          if (theirs(...a) !== ours(...a)) out.math++;
+        }
+      }
+      return out;
+    });
+    console.log(`    (while turning: ${t.pieces} Winter pictures in view, the detail formula ${Math.round(t.calls / Math.max(1, t.frames))} times a frame with ${t.per} powers each, over ${t.frames} frames)`);
+    if (!t.frames) throw new Error("the mouse didn't turn the map");
+    if (!t.pieces || !t.calls) throw new Error("Skiing's 3D map isn't on Winter here (nothing to check)");
+    if (t.kept !== true) throw new Error("a picture's place on the ground is worked out again every time (kept until the ground's pieces change expected)");
+    if (t.names !== 0) throw new Error(`a source of pictures is sorted in names order (${t.names} pieces; none expected)`);
+    if (t.per > DESK_POWERS_A_PIECE) throw new Error(`the detail formula took ${t.per} powers for each piece (at most ${DESK_POWERS_A_PIECE}: its sums once per camera position)`);
+    if (t.math == null || !t.same) throw new Error("the detail formula couldn't be compared with MapLibre's own");
+    if (t.math) throw new Error(`the detail formula differs from MapLibre's own for ${t.math} of 4000 tries`);
+  }, 0);
   // alex 2026-12-01, the website on his computer in 3D: "we dont see my location point on the map" (the phones showed
   // theirs). The 3D map copied only the dot's faint accuracy ring, not the blue dot itself (index.html placeYou3d).
   await step(p, "desk", "Your location dot shows on the 3D map", async () => {
@@ -1721,6 +1979,29 @@ async function deskTurn() {
     if (!seen) throw new Error("no blue location dot on the 3D map (location is shared in this test)");
   }, 0);
   await p.ctx.close();
+  // The stand-in photos under last winter's photos (same recording): where the Winter photos cover the ground, the
+  // snowy stand-in under them is an empty picture that is never painted, yet ~470 of them were kept in view at
+  // Whistler, the biggest stack MapLibre went through each frame. They have no pieces there now. The list of squares
+  // with Winter photos comes from the photo sites, which the test cuts off: here it says "everything around Whistler".
+  const q = await phone(DESK);
+  await q.page.route("**/blocks.json", (route) => {
+    const sq = [], n = 2048, X = (lon) => Math.floor(((lon + 180) / 360) * n), Y = (lat) => Math.floor(((1 - Math.asinh(Math.tan((lat * Math.PI) / 180)) / Math.PI) / 2) * n);
+    if (/winter2\//.test(route.request().url())) return route.fulfill({ contentType: "application/json", body: "[]" });
+    for (let x = X(-126); x <= X(-120); x++) for (let y = Y(52); y <= Y(48); y++) sq.push([x, y]);
+    return route.fulfill({ contentType: "application/json", body: JSON.stringify(sq) });
+  });
+  await step(q, "desk", "Skiing's 3D map keeps no stand-in photos under the Winter photos", async () => {
+    const DESK_FILL_PIECES = 20;
+    await openSki3d(q.page);
+    const t = await q.page.evaluate(() => {
+      const st = window.tf3dGl().style, n = (id) => (st.tileManagers[id] ? Object.keys(st.tileManagers[id]._inViewTiles._tiles).length : -1);
+      return { fill: n("fill"), winter: n("winter"), on: window.tf3dGl().getLayoutProperty("fill", "visibility") !== "none" };
+    });
+    console.log(`    (${t.winter} Winter pictures in view, ${t.fill} stand-in pictures under them)`);
+    if (!t.on || t.winter < 1) throw new Error("Skiing's 3D map isn't on Winter here (nothing to check)");
+    if (t.fill > DESK_FILL_PIECES) throw new Error(`${t.fill} stand-in pictures are kept under last winter's photos (at most ${DESK_FILL_PIECES}: they are empty there)`);
+  }, 0);
+  await q.ctx.close();
 }
 
 // The ride page (My rides, recording) on its own.

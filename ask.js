@@ -22,7 +22,7 @@
   const esc = (s) => String(s == null ? "" : s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
   const kmTo = (a, b) => Math.hypot((a[1] - b[1]) * 111.32 * Math.cos(a[0] * Math.PI / 180), (a[0] - b[0]) * 110.57);
   const norm = (s) => String(s || "").toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "").replace(/[^a-z0-9]+/g, " ").trim();
-  const sportOf = () => ["ski", "hunt", "fish", "moto"].find((s) => document.body.classList.contains("sport-" + s)) || "mtb";
+  const sportOf = () => ["ski", "hunt", "fish", "moto", "hike"].find((s) => document.body.classList.contains("sport-" + s)) || "mtb";
   const localDay = (d = new Date()) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
   const addDays = (iso, n) => { const d = new Date(iso + "T12:00"); d.setDate(d.getDate() + n); return localDay(d); };
   const dayName = (d) => {
@@ -37,6 +37,7 @@
     ski: { ph: "Simple ski tour near Whistler", ex: ["Simple ski tour near Whistler", "Huts near Rogers Pass", "Avalanche danger near Revelstoke tomorrow"] },
     hunt: { ph: "What can I hunt near Pemberton", ex: ["What can I hunt near Pemberton", "Elk near Canmore", "Deer season near Kamloops"] },
     fish: { ph: "Lakes stocked with rainbow trout near Kamloops", ex: ["Lakes stocked with rainbow trout near Kamloops", "Where to fish near Squamish", "Fishing rules near Banff"] },
+    hike: { ph: "Easy 2-hour hike to a waterfall near Squamish", ex: ["Easy 2-hour hike to a waterfall near Squamish", "Hike to a lake near Whistler", "Moderate hike with a view near Canmore"] },
     moto: { ph: "Dirt route under 300 km near Kamloops", ex: ["Dirt route under 300 km near Kamloops", "3-day dirt trip from Kamloops", "ADV routes near Revelstoke", "Gas and camping near Lillooet"] },
   };
 
@@ -107,14 +108,17 @@ ol.ask-plan small { color: var(--muted); font-size: .78rem; flex-basis: 100%; }`
   const QWORD = /\b(near|nearby|around|loop|loops|where|what|which|how|when|best|today|tomorrow|tonight|weekend|stocked|danger|hours?|km|under|i|me)\b/i;
   // (not in MTB, where trail names like "Walk in the Park" are searched by name)
   const QMORE = /\b(in the|plan|touring|simple|easy|beginner|intermediate|advanced|challenging|want|find|show)\b/i;
-  const asks = (q) => !document.body.classList.contains("sport-hike") && !!SP[sportOf()] && q.trim().split(/\s+/).length >= 3 && (QWORD.test(q) || (sportOf() !== "mtb" && QMORE.test(q)) || (sportOf() === "ski" && planLike(q)) || (sportOf() === "moto" && motoRide(q)));
+  // Hiking: a hike's own name ("Lost Lake Loop") stays with the search, and "loop" alone doesn't make a question there.
+  const HQ = /\b(near|nearby|around|where|what|which|how|when|best|today|tomorrow|weekend|hours?|km|under|i|me|hike|hikes|hiking|walk|waterfall|lake|view)\b/i;
+  const hikeName = (q) => !!(window.tfHike && window.tfHike.named && window.tfHike.named(q));
+  const asks = (q) => sportOf() === "hike" ? q.trim().split(/\s+/).length >= 3 && !hikeName(q) && (HQ.test(q) || QMORE.test(q)) : !!SP[sportOf()] && q.trim().split(/\s+/).length >= 3 && (QWORD.test(q) || (sportOf() !== "mtb" && QMORE.test(q)) || (sportOf() === "ski" && planLike(q)) || (sportOf() === "moto" && motoRide(q)));
   // (Skiing: a plan of the day typed without "I want…", like "start at the top of Showcase, ski DOA, finish in Lakeside
   // Bowl", goes to Ask too, which makes it a tour; the video thread found it running a place search, 2026-11-05.)
   document.addEventListener("submit", (e) => {
     // Only each sport's own search under its buttons (and Skiing's find box), not a box like Plan a route's "Add a place".
     const f = e.target.closest && e.target.closest("form.ps-box, form#skFindForm");
     const inp = f && f.querySelector("input"), q = inp ? inp.value.trim() : "";
-    const own = f && (f.id === "skFindForm" || (f.previousElementSibling && f.previousElementSibling.matches(".hn-actions, .fs-actions, .mt-actions")));
+    const own = f && (f.id === "skFindForm" || (f.previousElementSibling && f.previousElementSibling.matches(".hn-actions, .fs-actions, .mt-actions, .hk-actions")));
     if (!own || f.closest("dialog") || !asks(q)) return;
     e.preventDefault(); e.stopImmediatePropagation();
     inp.blur(); open(q);
@@ -125,7 +129,7 @@ ol.ask-plan small { color: var(--muted); font-size: .78rem; flex-basis: 100%; }`
     if (el.id === "trailQ") return { inp: el, btn: $("trailGo"), row: null };   // its list under the box says it (index.html)
     const f = el.closest("form.ps-box, form#skFindForm");
     if (!f || f.closest("dialog")) return null;
-    const own = f.id === "skFindForm" || (f.previousElementSibling && f.previousElementSibling.matches(".hn-actions, .fs-actions, .mt-actions"));
+    const own = f.id === "skFindForm" || (f.previousElementSibling && f.previousElementSibling.matches(".hn-actions, .fs-actions, .mt-actions, .hk-actions"));
     return own ? { inp: el, btn: f.querySelector(".ps-go"), row: f.querySelector(".ps-row") } : null;
   };
   const askCue = (b) => {
@@ -298,7 +302,7 @@ ol.ask-plan small { color: var(--muted); font-size: .78rem; flex-basis: 100%; }`
     } catch { return { ok: false, why: "The AI didn't answer (no signal?)." }; }
   }
   const blank = (sp) => ({ what: "", place: "", ll: null, near_me: false, date: localDay(), hours: 0, km: 0, km_away: 0, levels: [], loam: false, new_only: false, not_ridden: false, species: "", words: [], summary: "", sport: sp });
-  const WHAT = { mtb: ["loop", "trails", "areas"], ski: ["tours", "huts", "avalanche"], hunt: ["spot"], fish: ["waters", "spot"], moto: ["routes", "spot"] };
+  const WHAT = { mtb: ["loop", "trails", "areas"], ski: ["tours", "huts", "avalanche"], hunt: ["spot"], fish: ["waters", "spot"], moto: ["routes", "spot"], hike: ["hikes"] };
   function fromAi(a, q, sp) {
     const p = { ...blank(sp), ...a, sport: sp, q };
     if (!WHAT[sp].includes(p.what)) p.what = localParse(q, sp).what;
@@ -343,9 +347,10 @@ ol.ask-plan small { color: var(--muted); font-size: .78rem; flex-basis: 100%; }`
     if (sp === "mtb") p.what = /\bloop\b|\bride of\b|\bhour\b|\bhours\b|\d\s*h\b|\bkm\b|\bmin/.test(s) ? "loop" : /\bwhere (to|should|can|do) (i |we )?ride\b|\bwhich area|\bareas?\b|\bride today\b/.test(s) ? "areas" : "trails";
     else if (sp === "ski") p.what = /\bhut|\bcabin/.test(s) ? "huts" : /\bavalanche|\bavy\b|\bdanger\b/.test(s) ? "avalanche" : "tours";
     else if (sp === "hunt") p.what = "spot";
+    else if (sp === "hike") p.what = "hikes";
     else if (sp === "fish") p.what = /\brule|\bregulation|\blimit\b|\bseason\b|\bopen\b|\bclosed?\b|\blicen/.test(s) ? "spot" : "waters";
     else p.what = /\bgas\b|\bfuel\b|\bcamp|\bride here\b|\bhot spring/.test(s) ? "spot" : "routes";
-    p.words = ["views", "flowy", "jumps", "lake", "quiet", "dirt", "paved", "gravel", "nordic", "snowshoe", "snowmobile", "classic", "skate"].filter((w) => s.includes(w));
+    p.words = ["views", "flowy", "jumps", "lake", "quiet", "dirt", "paved", "gravel", "nordic", "snowshoe", "snowmobile", "classic", "skate", "waterfall", "falls", "view", "summit", "peak", "hut", "camp"].filter((w) => s.includes(w));
     // The place: after near, around, close to, at, by or in (in only before a capital: "in prime loam" isn't a place).
     p.near_me = /\b(near|around|close to) (me|here|us)\b|\bnearby\b|\bclose by\b/.test(s);
     if (!p.near_me) {
@@ -369,6 +374,7 @@ ol.ask-plan small { color: var(--muted); font-size: .78rem; flex-basis: 100%; }`
     if (p.hours) out.push(`⏱ ${hrs(p.hours)}`);
     if (p.km) out.push(`↔ ${p.km} km`);
     if (p.km_away) out.push(`within ${p.km_away} km`);
+    if (sp === "hike") p.levels.forEach((l) => out.push(["Easy", "Moderate", "Hard", "Expert"][["green", "blue", "black", "dbl"].indexOf(l)]));
     if (sp === "mtb" || sp === "ski") p.levels.forEach((l) => out.push(sp === "ski" ? ["Simple", "Challenging", "Complex", "Complex"][["green", "blue", "black", "dbl"].indexOf(l)] : LV[l][2]));
     if (p.loam && sp === "mtb") out.push("🤎 Prime loam");
     if (p.new_only) out.push("✨ New");
@@ -377,7 +383,7 @@ ol.ask-plan small { color: var(--muted); font-size: .78rem; flex-basis: 100%; }`
     return out;
   }
   function summaryOf(p, sp) {
-    const what = { loop: "Loops", trails: "Trails", areas: "Where to ride", tours: "Tours", huts: "Huts", avalanche: "The avalanche forecast", spot: sp === "hunt" ? "Hunting seasons and rules" : sp === "fish" ? "Fishing rules and conditions" : "What's there", waters: "Waters to fish", routes: "ADV routes" }[p.what] || "What there is";
+    const what = { loop: "Loops", trails: "Trails", areas: "Where to ride", tours: "Tours", huts: "Huts", avalanche: "The avalanche forecast", spot: sp === "hunt" ? "Hunting seasons and rules" : sp === "fish" ? "Fishing rules and conditions" : "What's there", waters: "Waters to fish", hikes: "Hikes", routes: "ADV routes" }[p.what] || "What there is";
     return `${what} ${p.near_me || !p.place ? "near you" : "near " + p.place}`;
   }
 
@@ -1074,6 +1080,38 @@ ol.ask-plan small { color: var(--muted); font-size: .78rem; flex-basis: 100%; }`
         + `<p class="ask-note">From the provinces' stocking reports. Check the rules for each water before you fish.</p>`;
       wire(out, rows);
       out.querySelector("[data-go]").addEventListener("click", spot);
+    },
+
+    // Hiking (Hiking review upgrade 6, alex 2026-12-01): the hikes the map has near the place, by the grade, the time or
+    // length and what's along them (a waterfall, a lake, a view, a summit, a hut or campsite) the question names. The
+    // grade is the park's own where it gives one, else the map's; the time is the hike card's simple rule, one way.
+    async hike(p, at, out, stale) {
+      const H = window.tfHike;
+      if (!H || !H.near) { out.innerHTML = `<p class="ask-note">Hiking isn't loaded yet. Try again in a moment.</p>`; return; }
+      map.setView(at.c, 13);
+      const R = p.km_away || 15, t0 = Date.now();
+      // Trails load around the map: wait for them (up to 12 s, then answer with what is there).
+      await new Promise((ok) => { const tick = () => (stale() || (Date.now() - t0 > 1500 && !H.busy()) || Date.now() - t0 > 12000 ? ok() : setTimeout(tick, 300)); setTimeout(tick, 600); });
+      if (stale()) return;
+      const KIND = [["fall", /\bwaterfalls?\b|\bfalls\b/], ["view", /\bviews?\b|\bviewpoint|\blookout/], ["peak", /\bsummit|\bpeak\b|\bmountain top/], ["hut", /\bhut\b|\bcabin|\bshelter/], ["camp", /\bcamp/]];
+      const s = (p.q || "").toLowerCase(), kinds = KIND.filter(([, re]) => re.test(s)).map(([k]) => k), lake = /\blakes?\b/.test(s);
+      let hs = H.near(at.c, R, kinds.length > 0);
+      const G = { green: 1, blue: 2, black: 3, dbl: 4 }, want = p.levels.map((l) => G[l]).filter(Boolean);
+      if (want.length) hs = hs.filter((h) => want.includes(h.g));
+      // A time or a length: one way within about a quarter of it (4 km/h, as the hike card).
+      const target = p.km || (p.hours ? p.hours * 4 : 0), back = /\b(return|round[- ]?trip|there and back|out and back)\b/.test(s);
+      if (target) hs = hs.filter((h) => { const k = h.shape === "loop" || !back ? h.km : h.km * 2; return k <= target * 1.25 && k >= target * 0.4; });
+      if (kinds.length) hs = hs.filter((h) => kinds.every((k) => h.kinds.includes(k)));
+      if (lake) hs = hs.filter((h) => /\blakes?\b|\blac\b/i.test(h.name));
+      hs.sort((a, b) => (a.t || 0) - (b.t || 0) || a.d - b.d);   // real hikes before trails shared with bikes
+      const SAY = { fall: "a waterfall", view: "a viewpoint", peak: "a summit", hut: "a hut", camp: "a campsite" };
+      const rows = hs.slice(0, 10).map((h) => ({ title: esc(h.name), sub: [h.grade, `${fmtKm(h.km)} ${h.shape === "loop" ? "loop" : "of trail"}`, ...kinds.map((k) => SAY[k]), `${fmtKm(h.d)} away`].map(esc).join(" · "),
+        go: () => { if (!H.open(h.id)) map.setView(h.c, 14); } }));
+      const what = [want.length ? p.levels.slice().sort((a, b) => G[a] - G[b]).map((l) => ["easy", "moderate", "hard", "expert"][G[l] - 1]).join(" or ") : "", "hikes"].filter(Boolean).join(" ");
+      out.innerHTML = rows.length ? `<h3>${esc(what[0].toUpperCase() + what.slice(1))} near ${esc(nearName(at))}</h3>${listHtml(rows)}`
+        : `<p class="ask-note">No ${esc(what)}${kinds.length || lake ? " with that along the way" : ""} found within ${R} km of ${esc(nearName(at))} on the map. Try fewer words, or move the map and ask again.</p>`;
+      out.innerHTML += `<p class="ask-note">From OpenStreetMap's trails, with the parks' own grades where they give one. A time asked for is read as about 4 km an hour, one way. Tap a hike for its climb and time.</p>`;
+      wire(out, rows);
     },
 
     // Adventure moto: ADV routes near the place (data/moto-routes.json), or the spot card.

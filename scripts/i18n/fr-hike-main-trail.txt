@@ -1,0 +1,17 @@
+there and back ||| aller-retour
+from the start ||| depuis le départ
+Hiking: hikes with side branches now get a climb and a time along their main trail, one-way hikes show the there-and-back numbers, Today lists real hikes first (least snow first in winter), and Ask works in Hiking. ||| Randonnée : les randonnées avec embranchements ont maintenant une montée et une durée le long du sentier principal, les randonnées aller simple montrent les chiffres de l'aller-retour, Aujourd'hui montre d'abord les vraies randonnées (les moins enneigées en premier en hiver), et Demander fonctionne en randonnée.
+Snow on the trail ||| Neige sur le sentier
+Least snow first. Snow from a weather model, not a trail report. ||| Le moins de neige d'abord. Neige estimée par un modèle météo, pas un rapport sur l'état du sentier.
+Easy 2-hour hike to a waterfall near Squamish ||| Randonnée facile de 2 heures vers une chute près de Squamish
+Hike to a lake near Whistler ||| Randonnée vers un lac près de Whistler
+Moderate hike with a view near Canmore ||| Randonnée modérée avec une vue près de Canmore
+From OpenStreetMap's trails, with the parks' own grades where they give one. A time asked for is read as about 4 km an hour, one way. Tap a hike for its climb and time. ||| Selon les sentiers d'OpenStreetMap, avec la cote du parc quand il en donne une. Une durée demandée est lue à environ 4 km à l'heure, aller simple. Touchez une randonnée pour sa montée et sa durée.
+Hiking isn't loaded yet. Try again in a moment. ||| La randonnée n'est pas encore chargée. Réessayez dans un instant.
+one way ||| aller simple
+for the loop ||| pour la boucle
+weather model, not a trail report ||| modèle météo, pas un rapport de sentier
+Several branches: pick your way on the map for a time. ||| Plusieurs branches : choisissez votre chemin sur la carte pour avoir une durée.
+Trail on ||| Sentier sur
+. Wrong or missing? You can fix it there. ||| . Faux ou manquant? Vous pouvez le corriger là-bas.
+to ||| à
