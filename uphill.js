@@ -53,7 +53,10 @@
   ];
 
   const C = { open: "#2f9e44", caution: "#f08c00", closed: "#e03131", perm: "#5c0b0b" };
-  const WORD = { open: "Open", caution: "Experts only", closed: "Closed", perm: "Permanently closed" };
+  // The resort's words: a route's middle status is "Use caution" on its legend, a zone's is "Experts only".
+  const WORD = { open: "Open", caution: "Use caution", closed: "Closed", perm: "Permanently closed" };
+  const wordOf = (x) => (x.kind === "zone" && x.s === "closed" ? "Closed today" : x.kind !== "route" && x.s === "caution" ? "Experts only" : WORD[x.s] || "Status not given");
+  const keyOf = (x) => `${x.src}|${x.kind}|${x.early ? 1 : 0}|${x.n}`;
   const KIND = { route: "Uphill route", early: "Early season uphill route", zone: "Zone", perm: "Permanently closed area" };
 
   const css = document.createElement("style");
@@ -68,6 +71,7 @@ dialog.uh-dlg .uh-state { display: flex; align-items: flex-start; gap: 10px; pad
 dialog.uh-dlg .uh-state i { width: 14px; height: 14px; margin-top: 3px; border-radius: 50%; background: var(--c); flex: none; }
 dialog.uh-dlg .uh-state b { font-size: 1.05rem; }
 dialog.uh-dlg .uh-state small { display: block; margin-top: 2px; color: var(--muted); font-size: .84rem; line-height: 1.35; }
+dialog.uh-dlg .uh-state .uh-who { margin: 0 0 1px; font-size: .76rem; font-weight: 600; text-transform: uppercase; letter-spacing: .03em; }
 dialog.uh-dlg dl { display: grid; grid-template-columns: auto 1fr; gap: 6px 14px; margin: 12px 0 0; font-size: .9rem; }
 dialog.uh-dlg dt { color: var(--muted); }
 dialog.uh-dlg dd { margin: 0; font-weight: 600; }
@@ -90,7 +94,8 @@ dialog.uh-dlg .uh-foot a { color: var(--accent); font-weight: 600; }
   // Only the fields used, the shapes in lat/lon to 5 decimals (about 1 m).
   const queryUrl = (ly) => `${ly.url}/query?where=1%3D1&outFields=${encodeURIComponent([ly.name, ly.m, ly.status, ly.time, ly.top].filter(Boolean).join(","))}&returnGeometry=true&outSR=4326&geometryPrecision=5&f=geojson`;
   async function readSource(s) {
-    const lists = await Promise.all(s.layers.map((ly) => fetch(queryUrl(ly), { signal: AbortSignal.timeout ? AbortSignal.timeout(15000) : undefined })
+    // Each layer on its own: one the resort takes down (a season's layer) leaves the others drawn.
+    const got = await Promise.allSettled(s.layers.map((ly) => fetch(queryUrl(ly), { signal: AbortSignal.timeout ? AbortSignal.timeout(15000) : undefined })
       .then((r) => { if (!r.ok) throw new Error("HTTP " + r.status); return r.json(); })
       .then((d) => {
         if (!d || d.error || !Array.isArray(d.features)) throw new Error("no answer from the server");
@@ -102,21 +107,23 @@ dialog.uh-dlg .uh-foot a { color: var(--accent); font-weight: 600; }
             s: s2, t: t > 0 ? t : 0, top: ly.top && +p[ly.top] > 0 ? +p[ly.top] : 0, g: f.geometry };
         });
       })));
-    return lists.flat();
+    const ok = got.filter((r) => r.status === "fulfilled");
+    if (!ok.length) throw got[0].reason;
+    return ok.flatMap((r) => r.value);
   }
   async function poll(force) {
-    if (polling) return polling;
+    if (polling) return force ? polling.then(() => poll(true)) : polling;
     const want = near().filter((s) => force || !live[s.id] || Date.now() - live[s.id].at > EVERY);
     if (!want.length) return;
     polling = Promise.all(want.map((s) => readSource(s)
       .then((items) => { live[s.id] = { items, at: Date.now() }; })
       .catch((e) => { live[s.id] = { items: (live[s.id] && live[s.id].items) || [], at: Date.now(), err: 1, why: window.tfErrText ? window.tfErrText(e) : "" }; })))
-      .finally(() => { polling = null; draw(); });
+      .finally(() => { polling = null; draw(); if (dlg.open && selected) { const x = near().flatMap((s) => (live[s.id] ? live[s.id].items : [])).find((y) => keyOf(y) === selected); if (x) openBox(x); } });
     return polling;
   }
   function schedule() {
     clearTimeout(timer);
-    if (shown()) timer = setTimeout(() => poll().then(schedule, schedule), EVERY);
+    if (shown()) timer = setTimeout(() => poll(true).then(schedule, schedule), EVERY);
   }
   document.addEventListener("visibilitychange", () => { if (!document.hidden && shown()) poll(); });
 
@@ -161,9 +168,9 @@ dialog.uh-dlg .uh-foot a { color: var(--accent); font-weight: 600; }
     if (!k.size) return "";
     const line = (c, t) => `<li><span class="sk-kic"><i class="uh-kline" style="color:${c}"></i></span>${t}</li>`;
     const area = (c, a, t) => `<li><span class="sk-kic"><i class="uh-karea" style="background:color-mix(in srgb, ${c} ${a}%, transparent);border:2px solid ${c}"></i></span>${t}</li>`;
-    return (k.has("route") ? line(C.open, "Uphill route open") + line(C.caution, "Uphill route, experts only") + line(C.closed, "Uphill route closed") : "")
+    return (k.has("route") ? line(C.open, "Uphill route open") + line(C.caution, "Uphill route, use caution") + line(C.closed, "Uphill route closed") : "")
       + (k.has("closed") ? area(C.closed, 18, "Zone closed today") : "") + (k.has("perm") ? area(C.perm, 40, "Permanently closed area") : "")
-      + `<li class="lg-note" style="list-style:none">Uphill routes and closed areas from the resort's own terrain status map</li>`;
+      + `<li class="lg-note" style="list-style:none">Uphill routes and closed areas: the status each resort gives on its own terrain status map</li>`;
   });
   const keyRender = () => { if (window.tfSkiKeyRender) window.tfSkiKeyRender(); };
 
@@ -173,21 +180,23 @@ dialog.uh-dlg .uh-foot a { color: var(--accent); font-weight: 600; }
   map.createPane("uphill").style.zIndex = 425;
   const areaR = L.canvas({ pane: "uphillAreas", padding: 0.3, tolerance: 0 });
   const lineR = L.canvas({ pane: "uphill", padding: 0.3, tolerance: 12 });   // wide enough to tap a route with a finger
-  if (window.tfSkiTapThrough) { window.tfSkiTapThrough(areaR); window.tfSkiTapThrough(lineR); }
+  // While a tour is being planned, a tap there is a point of the plan (winter.js), not this box.
+  const planning = () => !!document.querySelector(".sk-planbar:not([hidden])");
+  if (window.tfSkiTapThrough) { window.tfSkiTapThrough(areaR, { under: true, skip: planning }); window.tfSkiTapThrough(lineR, { skip: planning }); }
   const layer = L.layerGroup();
   let selected = null;
   // GeoJSON [lon, lat] to Leaflet [lat, lon]: a line's parts, or an area's polygons (rings).
   const flip = (c) => [c[1], c[0]];
   const lineParts = (g) => (g.type === "LineString" ? [g.coordinates] : g.type === "MultiLineString" ? g.coordinates : []).map((p) => p.map(flip)).filter((p) => p.length > 1);
   const polys = (g) => (g.type === "Polygon" ? [g.coordinates] : g.type === "MultiPolygon" ? g.coordinates : []).map((rs) => rs.map((r) => r.map(flip)));
-  const label = (x) => `${x.n || KIND[x.kind]}: ${x.kind === "zone" && x.s === "closed" ? "Closed today" : WORD[x.s] || "Status not given"}`;
+  const label = (x) => `${x.n || KIND[x.kind]}: ${wordOf(x)}`;
   function draw() {
     layer.clearLayers();
     setNote(); keyRender();
     if (!shown()) return;
     const items = near().flatMap((s) => (live[s.id] ? live[s.id].items : []));
     for (const x of items) {
-      const sel = selected === x, tap = (e) => { if (document.querySelector(".sk-planbar:not([hidden])")) return; L.DomEvent.stopPropagation(e); openBox(x); };   // planning a tour: a point there
+      const sel = selected === keyOf(x), tap = (e) => { if (planning()) return; L.DomEvent.stopPropagation(e); openBox(x); };   // planning a tour: a point there
       if (x.kind === "route") {
         const c = C[x.s] || "#868e96";
         for (const p of lineParts(x.g)) {
@@ -236,11 +245,11 @@ dialog.uh-dlg .uh-foot a { color: var(--accent); font-weight: 600; }
   const fmtDay = (t) => new Date(t).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" });
   const linkA = (u, t) => `<a href="${esc(u)}" target="_blank" rel="noopener"><span>${esc(t)}</span> ↗</a>`;
   function openBox(x) {
-    selected = x;
+    selected = keyOf(x);
     const s = SOURCES.find((y) => y.id === x.src) || SOURCES[0], v = live[s.id] || {};
     const kind = x.kind === "route" && x.early ? KIND.early : KIND[x.kind];
     const st = x.s || "", c = C[st] || "#868e96";
-    const word = x.kind === "zone" && st === "closed" ? "Closed today" : WORD[st] || "Status not given";
+    const word = wordOf(x);
     const legend = x.kind === "perm" ? "" : (s.key[x.kind === "route" ? "route" : "zone"] || {})[st];
     const rows = [
       x.m && ["Mountain", x.m],
@@ -252,7 +261,7 @@ dialog.uh-dlg .uh-foot a { color: var(--accent); font-weight: 600; }
     dlg.innerHTML = `<button type="button" class="uh-x" aria-label="Close">✕</button>
       <h2>${esc(x.n || kind)}</h2>
       <p class="uh-sub"><span>${esc(kind)}</span> · <span>${esc(s.name)}</span></p>
-      <div class="uh-state" style="--c:${c}"><i></i><div><b>${esc(word)}</b>${lead ? `<small>${esc(lead)}</small>` : ""}${legend && legend !== WORD[st] ? `<small><span>On the resort's map key:</span> <span>${esc(legend)}</span></small>` : ""}</div></div>
+      <div class="uh-state" style="--c:${c}"><i></i><div><small class="uh-who">${esc(s.name)}'s status</small><b>${esc(word)}</b>${lead ? `<small>${esc(lead)}</small>` : ""}${legend && legend !== word ? `<small><span>On the resort's map key:</span> <span>${esc(legend)}</span></small>` : ""}</div></div>
       ${rows.length ? `<dl>${rows.map(([a, b]) => `<dt>${esc(a)}</dt><dd>${esc(b)}</dd>`).join("")}</dl>` : ""}
       ${x.kind === "route" && s.notes && s.notes[x.n] ? `<p class="uh-rule">${esc(s.notes[x.n])}</p>` : ""}
       ${x.kind === "route" ? `<p class="uh-rule">${esc(s.rule)}</p>` : ""}

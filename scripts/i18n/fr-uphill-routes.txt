@@ -5,11 +5,13 @@ Live at Whistler Blackcomb ||| En direct à Whistler Blackcomb
 Couldn't reach the resort's map ||| Impossible de joindre la carte de la station
 Getting the live status… ||| Lecture de l'état en direct…
 Uphill route open ||| Itinéraire de montée ouvert
-Uphill route, experts only ||| Itinéraire de montée, experts seulement
+Uphill route, use caution ||| Itinéraire de montée, prudence
+Use caution ||| Prudence
+Whistler Blackcomb's status ||| État selon Whistler Blackcomb
 Uphill route closed ||| Itinéraire de montée fermé
 Zone closed today ||| Zone fermée aujourd'hui
 Permanently closed area ||| Secteur fermé en permanence
-Uphill routes and closed areas from the resort's own terrain status map ||| Itinéraires de montée et secteurs fermés selon la carte de l'état du terrain de la station
+Uphill routes and closed areas: the status each resort gives on its own terrain status map ||| Itinéraires de montée et secteurs fermés : l'état que chaque station indique sur sa propre carte de l'état du terrain
 Uphill route ||| Itinéraire de montée
 Early season uphill route ||| Itinéraire de montée de début de saison
 Permanently closed ||| Fermé en permanence

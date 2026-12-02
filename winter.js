@@ -806,7 +806,10 @@ body:not(.sport-ski) details.legend.sk-key { display: none !important; }
   // through (pointer-events: none), and a tap that lands on one of their own tappable lines is caught here first (the
   // highest pane wins) and sent to that line as a click, as Leaflet would have.
   const through = [];
-  window.tfSkiTapThrough = (renderer) => {
+  // opt.skip(): true while this renderer's shapes must not take a tap (uphill.js: planning a tour, the tap is the map's).
+  // opt.under: big areas drawn under the ski runs (uphill.js closed areas): a ski run or tour line there keeps its tap.
+  window.tfSkiTapThrough = (renderer, opt) => {
+    renderer._tfThrough = opt || {};
     through.push(renderer);
     const pane = renderer.options.pane;
     document.head.insertAdjacentHTML("beforeend", `<style>.leaflet-${pane}-pane > canvas { pointer-events: none !important; }</style>`);
@@ -826,8 +829,11 @@ body:not(.sport-ski) details.legend.sk-key { display: none !important; }
     const cp = map.mouseEventToContainerPoint(e), lp = map.containerPointToLayerPoint(cp);
     const rs = through.filter((r) => r._map && r._container).sort((a, b) => (+map.getPane(b.options.pane).style.zIndex || 0) - (+map.getPane(a.options.pane).style.zIndex || 0));
     for (const r of rs) {
+      const o = r._tfThrough || {};
+      if (o.skip && o.skip()) continue;
       const l = hitOn(r, lp);
       if (!l) continue;
+      if (o.under && skiRenderer._map && hitOn(skiRenderer, lp)) return;   // the run's own canvas takes it
       e.stopPropagation(); e.preventDefault();
       l.fire("click", { latlng: map.containerPointToLatLng(cp), layerPoint: lp, containerPoint: cp, originalEvent: e }, true);
       return;
