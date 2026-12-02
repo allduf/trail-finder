@@ -1168,7 +1168,9 @@ out center tags qt;`;
     return (j.elements || []).map((e) => e.tags || {}).filter((t) => t.name);
   }
   // The parks saved with the trails (Hiking review upgrade 5, 2026-12-01): those of the hike's trail nearest its middle,
-  // when the weekly job saved them; else null and the card asks live.
+  // when the weekly job saved them; else null and the card asks live. "In no park" is never taken from the saved data:
+  // its first run missed parks a whole zone lies in (Banff, 2026-12-02), and a card saying no pass is needed there would
+  // be wrong. So an empty answer asks live too.
   function savedParks(h) {
     let best = null, bd = Infinity;
     for (const w of h.ways) {
@@ -1176,7 +1178,7 @@ out center tags qt;`;
       const m = w.g[Math.floor(w.g.length / 2)], d = kmTo(m, h.c);
       if (d < bd) { bd = d; best = w; }
     }
-    return best ? best.pk : null;
+    return best && best.pk.length ? best.pk : null;
   }
   const PASSES = {
     pc: { name: "Parks Canada pass", what: "A daily admission per person or family, or a yearly Discovery Pass.", url: "https://parks.canada.ca/voyage-travel/admission" },

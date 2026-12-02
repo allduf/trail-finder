@@ -43,7 +43,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const log = (...a) => console.log(...a);
 const readJson = (name) => { try { return JSON.parse(readFileSync(new URL(name, DATA), "utf8")); } catch { return null; } };
 
-const RULES = 5;   // files built with older rules are rebuilt, however fresh (3: named tracks called a trail, as Quebec maps many hiking trails; 4: parks; 5: bike trails)
+const RULES = 6;   // files built with older rules are rebuilt, however fresh (3: named tracks called a trail, as Quebec maps many hiking trails; 4: parks; 5: bike trails; 6: parks a whole zone lies in)
 const KEEP = ["name", "highway", "sac_scale", "surface", "trail_visibility", "foot", "access", "bicycle", "mtb:scale", "mtb:scale:imba", "mtb:type", "footway", "lit", "operator", "website", "description", "incline", "ref", "seasonal", "informal", "wikimedia_commons", "image", "wikidata"];
 const FOOT_OK = /^(yes|designated|permissive)$/;
 // The same as keepWay in hike.js: what isn't a hike.
@@ -135,11 +135,26 @@ function markBikes(f, zoneId) {
 // an operator), with their outlines, to find which ones each trail's middle point is in.
 function parkQuery([s, w, n, e]) {
   const bb = [s, w, n, e].map((x) => x.toFixed(5)).join(",");
+  // The box alone finds parks whose border crosses it, not a park the whole zone lies in (Banff, Fernie, Revelstoke:
+  // the first run of 2026-12-02 saved "in no park" for every trail there). The parks the zone's middle and corners are
+  // in are added.
+  const pts = [[(s + n) / 2, (w + e) / 2], [s, w], [s, e], [n, w], [n, e]].map(([a, b]) => `is_in(${a.toFixed(5)},${b.toFixed(5)});`).join(" ");
   return `[out:json][timeout:180];
+(${pts})->.i;
 (
   wr["boundary"~"^(national_park|protected_area)$"]["name"](${bb});
   wr["leisure"="nature_reserve"]["name"](${bb});
   wr["leisure"="park"]["operator"]["name"](${bb});
+  way(pivot.i);
+  rel(pivot.i);
+)->.c;
+(
+  way.c["boundary"~"^(national_park|protected_area)$"]["name"];
+  rel.c["boundary"~"^(national_park|protected_area)$"]["name"];
+  way.c["leisure"="nature_reserve"]["name"];
+  rel.c["leisure"="nature_reserve"]["name"];
+  way.c["leisure"="park"]["operator"]["name"];
+  rel.c["leisure"="park"]["operator"]["name"];
 );
 out tags geom qt;`;
 }
