@@ -50,14 +50,27 @@
         { kind: "perm", url: WB + "Permanent_Closures/FeatureServer/0", name: "NAME", m: "MOUNTAIN" },
       ],
     },
-  ];
+    // Resorts that give their uphill status only on their own web page (no shapes): read by the lift status function
+    // (supabase/functions/lift-status, ?up=), shown as one dot at the resort with the list of its routes on its box.
+    // lift: the resort is also in that function's lift list (an older copy of the function, without ?up=, answers
+    // at: just off the bottom of the resort's lowest lift (data/ski-lifts.json).
+    // ?r= with that resort's lifts only, and nothing is drawn until the new one is deployed).
+    { id: "bromont", name: "Bromont", at: [45.3020, -72.6385], lift: true, page: "https://www.bromontmontagne.com/conditions-detaillees/", rules: "https://www.bromontmontagne.com/randonnee-alpine/" },
+    { id: "orford", name: "Mont Orford", at: [45.3112, -72.2112], lift: true, page: "https://montorford.com/en-ca/winter/uphill-condition" },
+    { id: "msa", name: "Mont-Sainte-Anne", at: [47.0750, -70.9085], lift: true, page: "https://mont-sainte-anne.com/conditions-de-neige-ski-alpin/" },
+    { id: "sutton", name: "Mont Sutton", at: [45.1040, -72.5640], lift: true, page: "https://montsutton.com/conditions/" },
+    { id: "panorama", name: "Panorama", at: [50.4580, -116.2410], page: "https://www.panoramaresort.com/while-you-are-here/mountain-safety",
+      rule: "Panorama's page: the designated uphill route is Stringer to all of Founder's Ridge terrain, 9 am to 4 pm in core winter. Taynton Trail, Deck's Cross, Messerli's Mile and Campbell's Canyon are closed to uphill traffic, and uphill travel is closed during the snowmaking season (first snowfall to January 21) and after the ski season." },
+  ].map((s) => (s.at ? { ...s, list: true, box: [s.at[0] - 0.05, s.at[1] - 0.07, s.at[0] + 0.05, s.at[1] + 0.07] } : s));
+  const FN = "super-service";   // the lift status function's name on the live project (lifts.js)
+  const LWORD = { open: "Open", hold: "Partly open", closed: "Closed", scheduled: "Opens later", unknown: "Status not given" };
 
   const C = { open: "#2f9e44", caution: "#f08c00", closed: "#e03131", perm: "#5c0b0b" };
   // The resort's words: a route's middle status is "Use caution" on its legend, a zone's is "Experts only".
   const WORD = { open: "Open", caution: "Use caution", closed: "Closed", perm: "Permanently closed" };
   const wordOf = (x) => (x.kind === "zone" && x.s === "closed" ? "Closed today" : x.kind !== "route" && x.s === "caution" ? "Experts only" : WORD[x.s] || "Status not given");
   const keyOf = (x) => `${x.src}|${x.kind}|${x.early ? 1 : 0}|${x.n}`;
-  const KIND = { route: "Uphill route", early: "Early season uphill route", zone: "Zone", perm: "Permanently closed area" };
+  const KIND = { route: "Uphill route", early: "Early season uphill route", zone: "Zone", perm: "Permanently closed area", list: "Uphill routes" };
 
   const css = document.createElement("style");
   css.textContent = `
@@ -79,6 +92,12 @@ dialog.uh-dlg .uh-rule { margin: 10px 0 0; font-size: .88rem; line-height: 1.4; 
 dialog.uh-dlg .uh-foot { margin: 12px 0 0; font-size: .8rem; color: var(--muted); line-height: 1.45; }
 dialog.uh-dlg .uh-foot a { color: var(--accent); font-weight: 600; }
 .sk-key .uh-kline { display: inline-block; width: 22px; height: 0; border-top: 4px dashed; vertical-align: middle; }
+.sk-key .uh-kdot { display: inline-block; width: 12px; height: 12px; border-radius: 50%; border: 2px solid #fff; background: linear-gradient(90deg, #2f9e44 50%, #e03131 50%); box-shadow: 0 0 0 1px #0005; vertical-align: middle; }
+dialog.uh-dlg ul.uh-list { margin: 10px 0 0; padding: 0; list-style: none; font-size: .9rem; }
+dialog.uh-dlg ul.uh-list li { display: flex; align-items: center; gap: 8px; padding: 5px 0; border-bottom: 1px solid var(--line); }
+dialog.uh-dlg ul.uh-list li i { width: 10px; height: 10px; border-radius: 50%; background: var(--c); flex: none; }
+dialog.uh-dlg ul.uh-list li span:last-child { margin-left: auto; color: var(--muted); font-size: .84rem; text-align: right; }
+dialog.uh-dlg h3.uh-g { margin: 12px 0 0; font-size: .86rem; color: var(--muted); }
 .sk-key .uh-karea { display: inline-block; width: 18px; height: 12px; border-radius: 3px; vertical-align: middle; }
 `;
   document.head.appendChild(css);
@@ -93,7 +112,24 @@ dialog.uh-dlg .uh-foot a { color: var(--accent); font-weight: 600; }
   };
   // Only the fields used, the shapes in lat/lon to 5 decimals (about 1 m).
   const queryUrl = (ly) => `${ly.url}/query?where=1%3D1&outFields=${encodeURIComponent([ly.name, ly.m, ly.status, ly.time, ly.top].filter(Boolean).join(","))}&returnGeometry=true&outSR=4326&geometryPrecision=5&f=geojson`;
+  // A resort's uphill list from the lift status function: one item, the dot at the resort.
+  async function readList(s) {
+    const acct = window.tfAccount;
+    if (!acct || !acct.url) throw new Error("no answer from the server");
+    // r: see "lift" above (an older function without ?up= then reads one resort's lifts, not every resort).
+    const r = await fetch(`${acct.url}/functions/v1/${FN}?up=${s.id}&r=${s.lift ? s.id : "sutton"}`, { cache: "no-store" });
+    if (!r.ok) throw new Error("HTTP " + r.status);
+    const d = await r.json(), v = d && d.up && d.up[s.id];
+    if (!v) return [];   // the function doesn't read uphill status yet
+    const v2 = v.err && v.old ? v.old : v;
+    const routes = (v2.routes || []).filter((x) => x && x.n).map((x) => ({ n: String(x.n), s: LWORD[x.s] ? x.s : "unknown", g: x.g ? String(x.g) : "" }));
+    if (!routes.length) { if (v.err) throw new Error("no answer from the server"); return []; }
+    const open = routes.filter((x) => x.s === "open").length, part = routes.some((x) => x.s === "hold");
+    const sum = open ? "open" : part ? "caution" : routes.every((x) => x.s === "closed") ? "closed" : "";
+    return [{ kind: "list", src: s.id, n: s.name, s: sum, routes, open, t: v2.noDate ? 0 : Date.parse(v2.t) || 0, g: { type: "Point", coordinates: [s.at[1], s.at[0]] } }];
+  }
   async function readSource(s) {
+    if (s.list) return readList(s);
     // Each layer on its own: one the resort takes down (a season's layer) leaves the others drawn.
     const got = await Promise.allSettled(s.layers.map((ly) => fetch(queryUrl(ly), { signal: AbortSignal.timeout ? AbortSignal.timeout(15000) : undefined })
       .then((r) => { if (!r.ok) throw new Error("HTTP " + r.status); return r.json(); })
@@ -130,7 +166,7 @@ dialog.uh-dlg .uh-foot a { color: var(--accent); font-weight: 600; }
   // ---------- the switch ----------
   const btn = document.createElement("button");
   btn.type = "button"; btn.id = "uphillBtn";
-  btn.title = "Uphill routes and closed areas from the resort's own terrain status map, where a resort publishes one (Whistler Blackcomb)";
+  btn.title = "Uphill routes and closed areas, with the status each resort gives on its own map or conditions page, where it publishes one";
   btn.textContent = "Uphill routes";
   function placeBtn() {
     if (btn.isConnected) return true;
@@ -141,8 +177,8 @@ dialog.uh-dlg .uh-foot a { color: var(--accent); font-weight: 600; }
   const anyErr = () => near().some((s) => live[s.id] && live[s.id].err);
   function noteText() {
     if (!on) return "";
-    if (!near().length) return "Live at Whistler Blackcomb";
-    if (anyErr()) return "Couldn't reach the resort's map";
+    if (!near().length) return "";
+    if (anyErr()) return "Couldn't reach the resort's status";
     const t = lastAt();
     return t ? `Updated ${ago(t)}` : "Getting the live status…";
   }
@@ -161,7 +197,7 @@ dialog.uh-dlg .uh-foot a { color: var(--accent); font-weight: 600; }
   setInterval(() => { if (shown()) { setNote(); keyRender(); } }, 60e3);   // keeps "updated X min ago" right
 
   // ---------- the map key ----------
-  const drawnKinds = () => { const k = new Set(); for (const v of Object.values(live)) for (const x of v.items) if (x.kind === "route" || x.s === "closed" || x.s === "perm") k.add(x.kind === "route" ? "route" : x.s); return k; };
+  const drawnKinds = () => { const k = new Set(); for (const v of Object.values(live)) for (const x of v.items) if (x.kind === "route" || x.kind === "list" || x.s === "closed" || x.s === "perm") k.add(x.kind === "route" || x.kind === "list" ? x.kind : x.s); return k; };
   (window.tfSkiKeyExtra = window.tfSkiKeyExtra || []).push(() => {
     if (!shown() || !near().length) return "";
     const k = drawnKinds();
@@ -169,8 +205,9 @@ dialog.uh-dlg .uh-foot a { color: var(--accent); font-weight: 600; }
     const line = (c, t) => `<li><span class="sk-kic"><i class="uh-kline" style="color:${c}"></i></span>${t}</li>`;
     const area = (c, a, t) => `<li><span class="sk-kic"><i class="uh-karea" style="background:color-mix(in srgb, ${c} ${a}%, transparent);border:2px solid ${c}"></i></span>${t}</li>`;
     return (k.has("route") ? line(C.open, "Uphill route open") + line(C.caution, "Uphill route, use caution") + line(C.closed, "Uphill route closed") : "")
+      + (k.has("list") ? `<li><span class="sk-kic"><i class="uh-kdot"></i></span>Resort's uphill status: green some open, red all closed</li>` : "")
       + (k.has("closed") ? area(C.closed, 18, "Zone closed today") : "") + (k.has("perm") ? area(C.perm, 40, "Permanently closed area") : "")
-      + `<li class="lg-note" style="list-style:none">Uphill routes and closed areas: the status each resort gives on its own terrain status map</li>`;
+      + `<li class="lg-note" style="list-style:none">Uphill routes and closed areas: the status each resort gives on its own map or conditions page</li>`;
   });
   const keyRender = () => { if (window.tfSkiKeyRender) window.tfSkiKeyRender(); };
 
@@ -189,7 +226,8 @@ dialog.uh-dlg .uh-foot a { color: var(--accent); font-weight: 600; }
   const flip = (c) => [c[1], c[0]];
   const lineParts = (g) => (g.type === "LineString" ? [g.coordinates] : g.type === "MultiLineString" ? g.coordinates : []).map((p) => p.map(flip)).filter((p) => p.length > 1);
   const polys = (g) => (g.type === "Polygon" ? [g.coordinates] : g.type === "MultiPolygon" ? g.coordinates : []).map((rs) => rs.map((r) => r.map(flip)));
-  const label = (x) => `${x.n || KIND[x.kind]}: ${wordOf(x)}`;
+  const sumText = (x) => (x.routes.length === 1 ? LWORD[x.routes[0].s] : `${x.open} of ${x.routes.length} open`);
+  const label = (x) => (x.kind === "list" ? `${x.n} uphill: ${sumText(x)}` : `${x.n || KIND[x.kind]}: ${wordOf(x)}`);
   function draw() {
     layer.clearLayers();
     setNote(); keyRender();
@@ -197,6 +235,13 @@ dialog.uh-dlg .uh-foot a { color: var(--accent); font-weight: 600; }
     const items = near().flatMap((s) => (live[s.id] ? live[s.id].items : []));
     for (const x of items) {
       const sel = selected === keyOf(x), tap = (e) => { if (planning()) return; L.DomEvent.stopPropagation(e); openBox(x); };   // planning a tour: a point there
+      if (x.kind === "list") {   // a resort with its uphill status on its own page: a dot at the resort
+        const dot = L.circleMarker(flip(x.g.coordinates), { renderer: lineR, radius: sel ? 11 : 9, color: sel ? "#ffe14d" : "#fff", weight: 3, fillColor: C[x.s] || "#868e96", fillOpacity: 1 });
+        dot.bindTooltip(esc(label(x)), { sticky: true });
+        dot.on("click", tap);
+        layer.addLayer(dot);
+        continue;
+      }
       if (x.kind === "route") {
         const c = C[x.s] || "#868e96";
         for (const p of lineParts(x.g)) {
@@ -244,9 +289,32 @@ dialog.uh-dlg .uh-foot a { color: var(--accent); font-weight: 600; }
   const fmtLen = (k) => (k >= 1 ? `${k.toFixed(1)} km` : `${Math.round(k * 100) * 10} m`);
   const fmtDay = (t) => new Date(t).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" });
   const linkA = (u, t) => `<a href="${esc(u)}" target="_blank" rel="noopener"><span>${esc(t)}</span> ↗</a>`;
+  // A resort with its uphill status on its own page: its routes, grouped as the resort groups them.
+  function openList(x, s, v) {
+    const groups = new Map();
+    // By the resort's group, its case aside (Bromont writes "Versant du Midi" and "Versant du midi").
+    const gk = (g) => g.toLowerCase(), names = new Map();
+    for (const r of x.routes) { const k = gk(r.g); if (!groups.has(k)) { groups.set(k, []); names.set(k, r.g); } groups.get(k).push(r); }
+    const list = [...groups].map(([k, rs]) => `${k && groups.size > 1 ? `<h3 class="uh-g">${esc(names.get(k))}</h3>` : ""}<ul class="uh-list">${rs.map((r) => `<li style="--c:${C[r.s === "hold" ? "caution" : r.s] || "#868e96"}"><i></i><span>${esc(r.n)}</span><span>${esc(LWORD[r.s])}</span></li>`).join("")}</ul>`).join("");
+    const one = x.routes.length === 1;
+    dlg.innerHTML = `<button type="button" class="uh-x" aria-label="Close">✕</button>
+      <h2>${esc(s.name)}</h2>
+      <p class="uh-sub">${esc(KIND.list)}</p>
+      <div class="uh-state" style="--c:${C[x.s] || "#868e96"}"><i></i><div><small class="uh-who">${esc(s.name)}'s status</small><b>${esc(one ? `${x.routes[0].n}: ${LWORD[x.routes[0].s]}` : sumText(x))}</b></div></div>
+      ${one ? "" : list}
+      ${s.rule ? `<p class="uh-rule">${esc(s.rule)}</p>` : ""}
+      <p class="uh-foot"><span>From the resort's own conditions page.</span> ${x.t ? `<span>Resort's report updated ${esc(ago(x.t))}.</span> ` : ""}${v.at ? `<span>Read ${esc(ago(v.at))}.</span> ` : ""}<span>Status can change at any time: the resort's page and the signs on the mountain are the reference.</span><br>${linkA(s.page, "Resort's page")}${s.rules ? ` · ${linkA(s.rules, "Uphill rules")}` : ""}</p>`;
+  }
   function openBox(x) {
     selected = keyOf(x);
     const s = SOURCES.find((y) => y.id === x.src) || SOURCES[0], v = live[s.id] || {};
+    if (x.kind === "list") {
+      openList(x, s, v);
+      dlg.querySelector(".uh-x").onclick = () => dlg.close();
+      if (!dlg.open) dlg.showModal();
+      draw();
+      return;
+    }
     const kind = x.kind === "route" && x.early ? KIND.early : KIND[x.kind];
     const st = x.s || "", c = C[st] || "#868e96";
     const word = wordOf(x);

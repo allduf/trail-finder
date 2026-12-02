@@ -721,6 +721,20 @@ async function sportRun(sport, dev) {
       }
     }, 500);
     await page.unroute(/services3\.arcgis\.com\/.+\/query\?/);
+    // A resort with its uphill status on its own page (Bromont, read by the lift status function's ?up=): a dot with
+    // the list of its routes.
+    await page.route(/super-service\?up=bromont/, (r) => r.fulfill({ contentType: "application/json", headers: { "access-control-allow-origin": "*" },
+      body: JSON.stringify({ up: { bromont: { name: "Bromont", page: "https://www.bromontmontagne.com/conditions-detaillees/", t: new Date().toISOString(),
+        routes: [{ n: "Corridor d'ascension Brome", s: "open", g: "Versant du Village" }, { n: "Mielleuse", s: "closed", g: "Versant de la Côte Ouest" }] } } }) }));
+    await step(p, sport, "Uphill routes: a resort's list from its own page", async () => {
+      await page.evaluate(() => { window.tfLeaflet.setView([45.302, -72.6385], 13, { animate: false }); return window.tfUphill.poll(); });
+      await page.waitForFunction(() => window.tfUphill.items("bromont").length === 1, null, { timeout: 15000 });
+      await page.evaluate(() => window.tfUphill.open("Bromont"));
+      const t = await page.evaluate(() => (document.querySelector("dialog.uh-dlg[open]") || {}).textContent || "");
+      if (!/1 of 2 open/.test(t) || !/Corridor d'ascension Brome/.test(t) || /\b(undefined|NaN|null)\b/.test(t)) throw new Error(`Bromont's box reads: ${t.replace(/\s+/g, " ").slice(0, 200)}`);
+      await page.keyboard.press("Escape").catch(() => {});
+    }, 500);
+    await page.unroute(/super-service\?up=bromont/);
     await wait(300);
   }
 

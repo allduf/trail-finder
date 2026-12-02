@@ -308,6 +308,10 @@
     [/^([\d,\s]+) m above sea level$/, "$1 m d'altitude"],
     // Uphill routes (uphill.js): "Read 5 min ago." on a route's box, a single date ("Nov 21, 2026"), "Updated 3 h ago".
     [/^Read (just now|(\d+) min ago|(\d+) h ago|1 day ago|(\d+) days ago)\.$/, function (m, t, a, h, d) { return "Lu " + (t === "just now" ? "à l'instant" : a ? "il y a " + a + " min" : h ? "il y a " + h + " h" : t === "1 day ago" ? "il y a 1 jour" : "il y a " + d + " jours") + "."; }],
+    [/^Resort's report updated (just now|(\d+) min ago|(\d+) h ago|1 day ago|(\d+) days ago)\.$/, function (m, t, a, h, d) { return "Rapport de la station mis à jour " + (t === "just now" ? "à l'instant" : a ? "il y a " + a + " min" : h ? "il y a " + h + " h" : t === "1 day ago" ? "il y a 1 jour" : "il y a " + d + " jours") + "."; }],
+    [/^(\d+) of (\d+) open$/, "$1 sur $2 ouverts"],
+    [/^(.+) uphill: (\d+) of (\d+) open$/, "$1, montée : $2 sur $3 ouverts"],
+    [/^(Randonnée alpine|Uphill travel): (Open|Closed|Partly open|Opens later|Status not given)$/, function (m, n, w) { return (n === "Uphill travel" ? "Montée" : n) + " : " + ({ Open: "ouvert", Closed: "fermé", "Partly open": "ouvert en partie", "Opens later": "ouvre plus tard", "Status not given": "état non indiqué" })[w]; }],
     [/^Updated (just now|(\d+) min ago|(\d+) h ago)$/, function (m, t, a, h) { return "Mis à jour " + (t === "just now" ? "à l'instant" : a ? "il y a " + a + " min" : "il y a " + h + " h"); }],
     [new RegExp("^" + MONRE + " \\d{1,2}, \\d{4}$"), function (m) { return dt(m); }],
     [/^Updated (\d+) (minute|minutes|hour|hours) ago$/, function (m, n, u) { return "Mis à jour il y a " + n + " " + UNIT[u]; }],
