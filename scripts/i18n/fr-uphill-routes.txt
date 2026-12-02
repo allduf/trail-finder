@@ -1,0 +1,32 @@
+Skiing: Whistler Blackcomb's uphill routes, closed zones and permanently closed areas, with each route's live status from the resort's own map (Layers, Resorts). ||| Ski : les itinéraires de montée de Whistler Blackcomb, les zones fermées et les secteurs fermés en permanence, avec l'état en direct de chaque itinéraire selon la carte de la station (Couches, Stations).
+Uphill routes ||| Itinéraires de montée
+Uphill routes and closed areas from the resort's own terrain status map, where a resort publishes one (Whistler Blackcomb) ||| Itinéraires de montée et secteurs fermés selon la carte de l'état du terrain de la station, là où une station en publie une (Whistler Blackcomb)
+Live at Whistler Blackcomb ||| En direct à Whistler Blackcomb
+Couldn't reach the resort's map ||| Impossible de joindre la carte de la station
+Getting the live status… ||| Lecture de l'état en direct…
+Uphill route open ||| Itinéraire de montée ouvert
+Uphill route, use caution ||| Itinéraire de montée, prudence
+Use caution ||| Prudence
+Whistler Blackcomb's status ||| État selon Whistler Blackcomb
+Uphill route closed ||| Itinéraire de montée fermé
+Zone closed today ||| Zone fermée aujourd'hui
+Permanently closed area ||| Secteur fermé en permanence
+Uphill routes and closed areas: the status each resort gives on its own terrain status map ||| Itinéraires de montée et secteurs fermés : l'état que chaque station indique sur sa propre carte de l'état du terrain
+Uphill route ||| Itinéraire de montée
+Early season uphill route ||| Itinéraire de montée de début de saison
+Permanently closed ||| Fermé en permanence
+Use caution, access only through uphill travel routes ||| Prudence, accès seulement par les itinéraires de montée
+Experts only, or a temporary boundary early and late in the season ||| Experts seulement, ou limite temporaire en début et en fin de saison
+Whistler Blackcomb's rule: inside its ski area boundary, uphill travel only on its designated routes marked with signs. ||| Règle de Whistler Blackcomb : à l'intérieur des limites du domaine skiable, la montée se fait seulement sur ses itinéraires désignés et balisés.
+Whistler Blackcomb marks this area as permanently closed. ||| Whistler Blackcomb indique ce secteur comme fermé en permanence.
+On the resort's map key: ||| Selon la légende de la carte de la station :
+Mountain ||| Montagne
+Top of zone ||| Haut de la zone
+Status set ||| État fixé le
+From Whistler Blackcomb's terrain status map, set by the resort. ||| Selon la carte de l'état du terrain de Whistler Blackcomb, fixé par la station.
+Status can change at any time: the resort's map and the signs on the mountain are the reference. ||| L'état peut changer à tout moment : la carte de la station et la signalisation sur la montagne font foi.
+Terrain status map ||| Carte de l'état du terrain
+Uphill rules ||| Règles de montée
+Uphill route details ||| Détails de l'itinéraire de montée
+Whistler Blackcomb's page: an interim, time-restricted route, open only from 5 am to 9:30 am, and you must be clear to the bottom of Seventh Heaven by 9:30 am. ||| Page de Whistler Blackcomb : itinéraire provisoire à horaire restreint, ouvert seulement de 5 h à 9 h 30, et il faut avoir dégagé le bas de Seventh Heaven avant 9 h 30.
+Whistler Blackcomb's page: requires a lift ticket and high alpine clearance. ||| Page de Whistler Blackcomb : exige un billet de remontée et une autorisation pour la haute montagne.

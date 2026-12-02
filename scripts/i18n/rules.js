@@ -306,6 +306,10 @@
     [/^Warming: up to (-?\d+)°C at (.+?) in the next day\. Wet avalanches and falling cornices get more likely, most on sunny steep slopes as the day warms\.?$/, "Réchauffement : jusqu'à $1 °C à $2 d'ici demain. Les avalanches humides et les chutes de corniches deviennent plus probables, surtout sur les pentes raides ensoleillées quand la journée se réchauffe."],
     [/^([\d,\s]+ m), ([\d.,]+ km) away$/, "$1, à $2"],
     [/^([\d,\s]+) m above sea level$/, "$1 m d'altitude"],
+    // Uphill routes (uphill.js): "Read 5 min ago." on a route's box, a single date ("Nov 21, 2026"), "Updated 3 h ago".
+    [/^Read (just now|(\d+) min ago|(\d+) h ago|1 day ago|(\d+) days ago)\.$/, function (m, t, a, h, d) { return "Lu " + (t === "just now" ? "à l'instant" : a ? "il y a " + a + " min" : h ? "il y a " + h + " h" : t === "1 day ago" ? "il y a 1 jour" : "il y a " + d + " jours") + "."; }],
+    [/^Updated (just now|(\d+) min ago|(\d+) h ago)$/, function (m, t, a, h) { return "Mis à jour " + (t === "just now" ? "à l'instant" : a ? "il y a " + a + " min" : "il y a " + h + " h"); }],
+    [new RegExp("^" + MONRE + " \\d{1,2}, \\d{4}$"), function (m) { return dt(m); }],
     [/^Updated (\d+) (minute|minutes|hour|hours) ago$/, function (m, n, u) { return "Mis à jour il y a " + n + " " + UNIT[u]; }],
     [/^Signed in as (.+)$/, "Connecté en tant que $1"],
     [/^All of (.+)$/, "Tout : $1"],

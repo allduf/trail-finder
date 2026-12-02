@@ -699,6 +699,31 @@ async function sportRun(sport, dev) {
     await wait(300);
   }
 
+  // Uphill routes and closed areas (uphill.js, alex 2026-12-02): read live from Whistler Blackcomb's terrain status map
+  // (its public ArcGIS layers); stand-in answers here, one route and one permanently closed area, so the box is checked
+  // for its status, the resort's name and no raw values (undefined, NaN, null).
+  if (sport === "ski") {
+    const fake = (u) => /Permanent_Closures/.test(u)
+      ? { type: "FeatureCollection", features: [{ type: "Feature", geometry: { type: "Polygon", coordinates: [[[-122.89, 50.10], [-122.88, 50.10], [-122.88, 50.11], [-122.89, 50.10]]] }, properties: { NAME: "Test Closure", MOUNTAIN: "Blackcomb" } }] }
+      : /Backcountry_Access/.test(u)
+        ? { type: "FeatureCollection", features: [{ type: "Feature", geometry: { type: "LineString", coordinates: [[-122.95, 50.09], [-122.94, 50.08]] }, properties: { Name: "Test Route", mountain: "Whistler", status: "1", Timestamp: Date.now() - 864e5 } }] }
+        : { type: "FeatureCollection", features: [] };
+    await page.route(/services3\.arcgis\.com\/.+\/query\?/, (r) => r.fulfill({ contentType: "application/json", headers: { "access-control-allow-origin": "*" }, body: JSON.stringify(fake(r.request().url())) }));
+    await step(p, sport, "Uphill routes: a route's box and a permanently closed area", async () => {
+      await page.waitForFunction(() => !!window.tfUphill, null, { timeout: 15000 });
+      await page.evaluate(() => { window.tfLeaflet.setView([50.09, -122.93], 13, { animate: false }); return window.tfUphill.poll(); });
+      await page.waitForFunction(() => window.tfUphill.items("wb").length === 2, null, { timeout: 15000 });
+      for (const [n, want] of [["Test Route", /Open/], ["Test Closure", /permanently closed/]]) {
+        await page.evaluate((n) => window.tfUphill.open(n), n);
+        const t = await page.evaluate(() => (document.querySelector("dialog.uh-dlg[open]") || {}).textContent || "");
+        if (!want.test(t) || !/Whistler Blackcomb/.test(t) || /\b(undefined|NaN|null)\b/.test(t)) throw new Error(`the box of ${n} reads: ${t.replace(/\s+/g, " ").slice(0, 200)}`);
+        await page.keyboard.press("Escape").catch(() => {});
+      }
+    }, 500);
+    await page.unroute(/services3\.arcgis\.com\/.+\/query\?/);
+    await wait(300);
+  }
+
   // Map buttons: Layers, then 3D (on and off).
   if (await visible(page, "#layersBtn")) {
     await step(p, sport, "Layers", () => tap(page, "#layersBtn"));
