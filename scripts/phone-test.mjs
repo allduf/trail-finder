@@ -334,6 +334,24 @@ async function sportRun(sport, dev) {
     await wait(300);
   }
 
+  // A line under 1 km gets no terrain class and no trip planner light (Skiing review, alex chose 2026-12-01: "Chamonix
+  // Chutes, Expert, under 1 km" read Normal caution on a Considerable day, its class estimated Simple).
+  if (sport === "ski") {
+    await step(p, sport, "Lines under 1 km: no terrain class, no trip planner light", async () => {
+      // The terrain file comes in after the routes: asked again until longer lines have their class (up to 20 s).
+      const r = await page.evaluate(async () => { if (!window.tfSki || !window.tfSki.near) return null; let n;
+        for (let i = 0; i < 20; i++) { n = await window.tfSki.near([50.11, -122.95], 40, null); if (n.routes.some((x) => x.km >= 1.2 && x.cls >= 1)) break; await new Promise((ok) => setTimeout(ok, 1000)); }
+        const short = n.routes.filter((x) => x.km > 0 && x.km < 1), long = n.routes.filter((x) => x.km >= 1.2);
+        return { short: short.length, bad: short.filter((x) => !x.hand && (x.cls || /sk-light/.test(x.pill))).slice(0, 3).map((x) => `${x.name} (${x.km.toFixed(2)} km, class ${x.cls})`),
+          longRated: long.filter((x) => x.cls >= 1).length };
+      });
+      if (!r) throw new Error("tfSki.near missing");
+      if (!r.short) throw new Error("no line under 1 km near Whistler to check");
+      if (r.bad.length) throw new Error(`short lines with a class or light: ${r.bad.join(", ")}`);
+      if (!r.longRated) throw new Error("no longer line kept its terrain class");
+    }, 300);
+  }
+
   // Today, in this sport's own words (today.js: a card in the sport's panel; MTB: status.js's Where to ride today).
   // The weather is cut off here, so the card says so; it must open and fill its lists.
   await step(p, sport, "Today card", async () => {

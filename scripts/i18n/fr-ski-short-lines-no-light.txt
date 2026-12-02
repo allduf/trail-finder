@@ -1,0 +1,7 @@
+Not estimated ||| Non estimée
+Under 1 km: too short to estimate a terrain class from the terrain map, so no trip planner light. ||| Moins de 1 km : trop court pour estimer une classe de terrain à partir de la carte du terrain, donc aucun feu du planificateur.
+Terrain class not estimated (under 1 km) ||| Classe de terrain non estimée (moins de 1 km)
+No trip planner light ||| Aucun feu du planificateur
+under 1 km ||| moins de 1 km
+Ski tours: lines under 1 km show no terrain class and no trip planner light, since the terrain map is too coarse to estimate them. ||| Ski de randonnée : les lignes de moins de 1 km n'affichent ni classe de terrain ni feu du planificateur, car la carte du terrain est trop grossière pour les estimer.
+Check ||| Consultez
