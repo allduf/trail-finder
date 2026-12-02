@@ -724,6 +724,18 @@ async function sportRun(sport, dev) {
       }
       await page.evaluate(() => { const d = document.querySelector("dialog.uh-dlg[open]"); if (d) d.close(); });
     }, 500);
+    // A lift's or run's details at the resort list its closed areas; a tap opens the area's box (alex 2026-12-02: "when a
+    // click on resort in skiing. i want to see the zone close and permenatly close in the resort").
+    await step(p, sport, "Uphill routes: closed areas on a lift's details", async () => {
+      await page.evaluate(() => { const el = document.createElement("div"); el.id = "uhTestSlot"; el.innerHTML = window.tfUphill.closedSlot(50.09, -122.93); document.body.appendChild(el); });
+      await page.waitForFunction(() => document.querySelector("#uhTestSlot .uh-zones button"), null, { timeout: 5000 }).catch(() => {});
+      const t = await page.evaluate(() => (document.getElementById("uhTestSlot") || {}).textContent || "");
+      if (!/Closed areas at Whistler Blackcomb/.test(t) || !/Test Closure\s*Permanently closed/.test(t) || /Test Route/.test(t) || /\b(undefined|NaN|null)\b/.test(t)) throw new Error(`the list reads: ${t.replace(/\s+/g, " ").slice(0, 200)}`);
+      await page.evaluate(() => document.querySelector("#uhTestSlot .uh-zones button").click());
+      await page.waitForFunction(() => ((document.querySelector("dialog.uh-dlg[open] h2") || {}).textContent || "") === "Test Closure", null, { timeout: 5000 })
+        .catch(() => { throw new Error("tapping Test Closure didn't open its box"); });
+      await page.evaluate(() => { const d = document.querySelector("dialog.uh-dlg[open]"); if (d) d.close(); document.getElementById("uhTestSlot").remove(); });
+    }, 500);
     await page.unroute(/services3\.arcgis\.com\/.+\/query\?/);
     // A resort with its uphill status on its own page (Bromont, read by the lift status function's ?up=): a dot with
     // the list of its routes.

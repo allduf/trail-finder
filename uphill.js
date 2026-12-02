@@ -69,7 +69,7 @@
   // The resort's words: a route's middle status is "Use caution" on its legend, a zone's is "Experts only".
   const WORD = { open: "Open", caution: "Use caution", closed: "Closed", perm: "Permanently closed" };
   const wordOf = (x) => (x.kind === "zone" && x.s === "closed" ? "Closed today" : x.kind !== "route" && x.s === "caution" ? "Experts only" : WORD[x.s] || "Status not given");
-  const keyOf = (x) => `${x.src}|${x.kind}|${x.early ? 1 : 0}|${x.n}`;
+  const keyOf = (x) => `${x.src}|${x.kind}|${x.early ? 1 : 0}|${x.m || ""}|${x.n}`;   // (same name on both mountains: two areas)
   const KIND = { route: "Uphill route", early: "Early season uphill route", zone: "Zone", perm: "Permanently closed area", list: "Uphill routes" };
 
   const css = document.createElement("style");
@@ -160,8 +160,8 @@ dialog.uh-dlg h3.uh-g { margin: 12px 0 0; font-size: .86rem; color: var(--muted)
     const want = near().filter((s) => force || !live[s.id] || Date.now() - live[s.id].at > EVERY);
     if (!want.length) return;
     polling = Promise.all(want.map((s) => readSource(s)
-      .then((items) => { live[s.id] = { items, at: Date.now() }; })
-      .catch((e) => { live[s.id] = { items: (live[s.id] && live[s.id].items) || [], at: Date.now(), err: 1, why: window.tfErrText ? window.tfErrText(e) : "" }; })))
+      .then((items) => { live[s.id] = { items, at: Date.now(), okAt: Date.now() }; })
+      .catch((e) => { live[s.id] = { items: (live[s.id] && live[s.id].items) || [], at: Date.now(), okAt: live[s.id] && live[s.id].okAt, err: 1, why: window.tfErrText ? window.tfErrText(e) : "" }; })))
       .finally(() => { polling = null; draw(); fillSlots(); if (dlg.open && selected) { const x = near().flatMap((s) => (live[s.id] ? live[s.id].items : [])).find((y) => keyOf(y) === selected); if (x) openBox(x); } });
     return polling;
   }
@@ -282,6 +282,7 @@ dialog.uh-dlg h3.uh-g { margin: 12px 0 0; font-size: .86rem; color: var(--muted)
   const shown = () => on && isSki();
   function sync() {
     placeBtn(); setBtn();
+    if (!isSki() && dlg.open) dlg.close();   // a box opened from a lift's list doesn't stay over another sport
     const want = shown();
     if (want && !map.hasLayer(layer)) layer.addTo(map);
     if (!want && map.hasLayer(layer)) map.removeLayer(layer);
@@ -363,17 +364,26 @@ dialog.uh-dlg h3.uh-g { margin: 12px 0 0; font-size: .86rem; color: var(--muted)
     document.querySelectorAll(".uh-slot[data-src]").forEach((el) => {
       const s = SOURCES.find((y) => y.id === el.dataset.src), v = s && live[s.id];
       if (!v) return;
-      const xs = closedOf(s), seen = new Set(), rows = xs.filter((x) => { const k = keyOf(x); if (seen.has(k)) return false; seen.add(k); return true; });
-      el.innerHTML = !rows.length ? (v.err ? "" : `<p class="uh-sh"><span>Closed areas at ${esc(s.name)}</span></p><p class="uh-none">None marked closed on the resort's map just now.</p>`)
-        : `<p class="uh-sh"><span>Closed areas at ${esc(s.name)}</span></p><div class="uh-zones">${rows.map((x) => `<button type="button" data-uh-key="${esc(keyOf(x))}" style="--c:${x.s === "perm" ? C.perm : C.closed}"><i></i><span>${esc(x.n || KIND[x.kind])}</span><small>${esc(x.s === "perm" ? "Permanently closed" : "Closed today")}</small></button>`).join("")}</div>`
-          + `<p class="uh-none"><span>From the resort's terrain status map</span>${v.at ? ` <span>(read ${esc(ago(v.at))})</span>` : ""}.</p>`;
+      const seen = new Set(), rows = closedOf(s).filter((x) => { const k = keyOf(x); if (seen.has(k)) return false; seen.add(k); return true; });
+      const head = `<p class="uh-sh"><span>Closed areas at ${esc(s.name)}</span></p>`;
+      // A failed read says so; a list kept from an earlier read shows when that read was.
+      const foot = v.err ? `<p class="uh-none"><span>The resort's terrain status map didn't answer just now.</span>${rows.length && v.okAt ? ` <span>This is what it showed ${esc(ago(v.okAt))}.</span>` : ""}</p>`
+        : `<p class="uh-none"><span>From the resort's terrain status map</span> <span>(read ${esc(ago(v.okAt || v.at))})</span>.</p>`;
+      el.innerHTML = head + (rows.length ? `<div class="uh-zones">${rows.map((x) => `<button type="button" data-uh-key="${esc(keyOf(x))}" style="--c:${x.s === "perm" ? C.perm : C.closed}"><i></i><span>${esc(x.n || KIND[x.kind])}</span><small>${esc(x.s === "perm" ? "Permanently closed" : "Closed today")}</small></button>`).join("")}</div>` : v.err ? "" : `<p class="uh-none">None marked closed on the resort's map.</p>`) + foot;
     });
   }
+  // Each resort's own read for the cards, apart from the map's poll (which only reads resorts in view), again
+  // once the last read is over EVERY old.
+  const slotReads = {};
   function closedSlot(lat, lon) {
     const s = srcAt(lat, lon);
     if (!s) return "";
-    if (!live[s.id] && !polling) {
-      polling = readSource(s).then((items) => { live[s.id] = { items, at: Date.now() }; }, () => {}).finally(() => { polling = null; draw(); fillSlots(); });
+    const v = live[s.id];
+    if ((!v || Date.now() - v.at > EVERY) && !slotReads[s.id]) {
+      slotReads[s.id] = readSource(s)
+        .then((items) => { live[s.id] = { items, at: Date.now(), okAt: Date.now() }; },
+          () => { live[s.id] = { items: (live[s.id] && live[s.id].items) || [], at: Date.now(), okAt: live[s.id] && live[s.id].okAt, err: 1 }; })
+        .finally(() => { delete slotReads[s.id]; draw(); fillSlots(); });
     }
     setTimeout(fillSlots, 0);
     return `<div class="uh-slot" data-src="${esc(s.id)}"></div>`;
@@ -397,8 +407,7 @@ dialog.uh-dlg h3.uh-g { margin: 12px 0 0; font-size: .86rem; color: var(--muted)
     const tag = $("skRcTag"), detail = $("skDetail");
     if (!html || !tag || !detail || !detail.contains(tag)) return;
     const el = document.createElement("div"); el.id = "uhRunClosed"; el.className = "uh-run"; el.innerHTML = html;
-    ($("lfRunSt") || tag).after(el);
-    setTimeout(() => { const st = $("lfRunSt"); if (st && st.nextElementSibling !== el && el.isConnected) st.after(el); }, 1500);   // lifts.js adds its line a moment later
+    ($("lfRunSt") || tag).after(el);   // (lifts.js puts its line right after the tag when it comes later: still above this)
   });
 
   let lastSki = isSki();
