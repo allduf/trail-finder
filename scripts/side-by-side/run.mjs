@@ -99,9 +99,16 @@ createServer(async (req, res) => {
   // data/app-build.json said build 32 and showed "New version of the app" on the iPhone simulator).
   if (/^data\//.test(path)) {
     try {
-      const r = await fetch(LIVE + path + (u.search || ""));
-      if (r.ok) { res.writeHead(200, { "content-type": r.headers.get("content-type") || "application/octet-stream" }).end(Buffer.from(await r.arrayBuffer())); return; }
+      const r = await fetch(LIVE + path + (u.search || ""), process.env.WALK === "signal" ? { signal: AbortSignal.timeout(20000) } : undefined);
+      if (r.ok) {
+        const type = r.headers.get("content-type") || "application/octet-stream", b = Buffer.from(await r.arrayBuffer());
+        if (process.env.WALK === "signal") dataKept.set(path, { type, b });
+        res.writeHead(200, { "content-type": type }).end(b); return;
+      }
     } catch {}
+    // The Signal test: a data file the page had before, when the connection fails now (as the phone's saved copy).
+    const k = process.env.WALK === "signal" && dataKept.get(path);
+    if (k) { res.writeHead(200, { "content-type": k.type }).end(k.b); return; }
   }
   try {
     const rel = relative(root, file);
@@ -118,6 +125,7 @@ createServer(async (req, res) => {
     } catch { res.writeHead(502).end(); }
   }
 }).listen(8080, "127.0.0.1");   // the iPhone simulator and adb reverse both come in on the runner's own loopback
+const dataKept = new Map();
 const NETWORK = /Failed to fetch|NetworkError|network error|aborted|AbortError|ERR_|Load failed|status of [45]\d\d|AJAXError|Failed to load resource|tile|WebGL|GL_|Unrecognized feature|Access-Control|CORS|Error injecting safe area CSS|cancelled|The network connection was lost|could not connect/i;
 
 // What this script asks the page: an expression (a promise is waited for).
@@ -317,6 +325,12 @@ const closeNative = () => jsq(`(() => { const C = window.Capacitor, T = C && (C.
     await closeAll("start");
   }
 
+  // The Signal test (signal.yml): the app opened in Skiing on every kind of connection; fails on a problem.
+  if (process.env.WALK === "signal") {
+    const { signalWalk } = await import("./signal.mjs");
+    const bad = await signalWalk({ PLATFORM, NAMES, OUT, jsq, phone, pageUp, click, closeAll, closeNative, sleep, tryp });
+    process.exit(bad ? 1 : 0);
+  }
   // The Low power 3D test (low-power.yml): its own steps instead of the side-by-side walk, and it fails on a problem.
   if (process.env.WALK === "lowpower") {
     const { lowPowerWalk } = await import("./low-power.mjs");
@@ -472,5 +486,5 @@ const closeNative = () => jsq(`(() => { const C = window.Capacitor, T = C && (C.
 })().catch((e) => {
   console.log("✗ stopped: " + (e.stack || e));
   save({ stopped: String(e.message || e) });
-  process.exit(process.env.WALK === "lowpower" ? 1 : 0);   // the Low power 3D test never passes on a walk that didn't run
+  process.exit(/^(lowpower|signal)$/.test(process.env.WALK || "") ? 1 : 0);   // the Low power 3D test never passes on a walk that didn't run
 });

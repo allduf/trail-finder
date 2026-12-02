@@ -833,6 +833,11 @@
       : "The map may not draw while Battery Saver is on. Turn it off in Settings to see 3D.";
     if (window.tfToast) window.tfToast(window.tfLang && window.tfLang.t ? window.tfLang.t(m) : m);
   });
+  // The phone warned that memory is short while its map was open (builds from 2026-12-02; alex's iPhone 2026-12-01 5:44 PM:
+  // the map went black a moment after drawing): in alex's own usage log, with the memory the app could still use.
+  TrailMap.addListener("memoryLow", (e) => {
+    if (isAdmin() && window.tfUse) window.tfUse("view", `Native map memory warning${e && e.free > 0 ? ` · ${e.free} MB free` : ""}`, 0);
+  });
   TrailMap.addListener("card", (e) => { cardUp = !!(e && e.up); });   // Android's own card on the map (Back closes it first)
   ["tf:sport", "tf:basemap", "tf:admin", "tf:map3d"].forEach((n) => window.addEventListener(n, syncSoon));
   // The sport itself (the page's body class), however it changed: leaving Skiing never leaves its Winter map behind

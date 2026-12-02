@@ -419,6 +419,8 @@ final class TrailMapScreen: UIViewController, MLNMapViewDelegate, UIGestureRecog
         // frame at all; the page's flat map comes back with a note when that still happens, "notDrawn" above).
         lowPowerFrames()
         NotificationCenter.default.addObserver(self, selector: #selector(powerChanged), name: .NSProcessInfoPowerStateDidChange, object: nil)
+        NotificationCenter.default.addObserver(self, selector: #selector(backOnScreen), name: UIApplication.didBecomeActiveNotification, object: nil)
+        NotificationCenter.default.addObserver(self, selector: #selector(memoryLow), name: UIApplication.didReceiveMemoryWarningNotification, object: nil)
         map.setCenter(start, zoomLevel: startZoom, direction: startBearing, animated: false)
         map.showsUserLocation = true
         view.addSubview(map)
@@ -752,6 +754,7 @@ final class TrailMapScreen: UIViewController, MLNMapViewDelegate, UIGestureRecog
     // A new style has no trails: they're added again on top of it.
     func mapView(_ mapView: MLNMapView, didFinishLoading style: MLNStyle) {
         styleReady = true
+        photos = [:]   // the photos' news from here on are this style's
         dashLayers = []
         let lines = MLNShapeSource(identifier: "tf-lines", shape: lineShape, options: nil)
         let dots = MLNShapeSource(identifier: "tf-dots", shape: dotShape, options: nil)
@@ -873,14 +876,96 @@ final class TrailMapScreen: UIViewController, MLNMapViewDelegate, UIGestureRecog
     private func lowPowerFrames() {
         map.preferredFramesPerSecond = TrailMapScreen.lowPower ? .lowPower : .default
     }
+    // Back on screen (Control Center, a call, another app): the map draws again at once. alex's iPhone, 2026-12-01 4:25 PM:
+    // after Control Center opened to start a screen recording, Skiing's map under the page stayed white (the screen's
+    // own paper colour, nothing drawn) until another style was picked. If no frame comes within 3 s, the style is loaded
+    // again; if still none 5 s later, the page is told ("notDrawn") and shows its own flat map with a note: never a blank map.
+    // One check at a time (memory warnings can come a second apart), and the style loaded again once a visit at most
+    // (a reload takes memory too).
+    private var redrawing = false, redrawReloaded = false
+    @objc private func backOnScreen() {
+        DispatchQueue.main.async { [weak self] in
+            guard let s = self, s.isViewLoaded, !s.left, !s.redrawing else { return }
+            s.redrawing = true
+            let drawn = s.framesDrawn
+            s.map.triggerRepaint()   // one new frame, even when nothing moves
+            DispatchQueue.main.asyncAfter(deadline: .now() + 3) { [weak s] in
+                guard let s = s else { return }
+                guard !s.left, s.framesDrawn == drawn, s.onScreen, !s.redrawReloaded else { s.redrawing = false; return }
+                s.redrawReloaded = true
+                s.showStyle()
+                let again = s.framesDrawn
+                DispatchQueue.main.asyncAfter(deadline: .now() + 5) { [weak s] in
+                    guard let s = s else { return }
+                    s.redrawing = false
+                    guard !s.left, s.framesDrawn == again, s.onScreen else { return }
+                    s.onEvent?("notDrawn", ["lowPower": TrailMapScreen.lowPower])
+                }
+            }
+        }
+    }
+    // iOS warned that memory is short. alex's iPhone, 2026-12-01 5:44 PM (LTE, Skiing at Whistler): the map drew, then went
+    // black ~2 s later and stayed black until another sport was picked. MapLibre lets go of its pictures on a memory
+    // warning, and a map that isn't moving isn't drawn again by itself. So: the page is told (alex's usage log), and the
+    // map is drawn again as when the app comes back on screen (style loaded again if no frame comes, then notDrawn).
+    @objc private func memoryLow() {
+        DispatchQueue.main.async { [weak self] in
+            guard let s = self, s.isViewLoaded, !s.left else { return }
+            s.onEvent?("memoryLow", ["free": AppHealth.freeMB()])
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { [weak s] in s?.backOnScreen() }
+        }
+    }
+    private var onScreen: Bool { UIApplication.shared.applicationState == .active && view.window != nil }
     @objc private func powerChanged() { DispatchQueue.main.async { [weak self] in if let s = self, s.isViewLoaded, !s.left { s.lowPowerFrames() } } }
     func mapViewDidFinishRenderingFrame(_ mapView: MLNMapView, fullyRendered: Bool) {
         if !TrailMapScreen.testNoDraw { framesDrawn += 1 }
     }
+    // The map's own photos (the base styles' picture sources): each one's last news, by "source/z/x/y" (true: its picture
+    // came, false: its download failed), since the style last loaded. alex's iPhone on LTE, 2026-12-01 4:24 and 4:36 PM:
+    // Skiing opened on a white map (the Winter style's pale background) although it said it had drawn in 1.6 s. MapLibre
+    // counts a picture whose download failed as done, so "fully drawn" came with no photo on screen and the page hid its
+    // own flat map. Now, while the open waits for its first drawing, a map fully drawn with photos failed and none come
+    // loads its style again (asking for them again) after 2 s, twice at most; meanwhile the page keeps its flat map (up
+    // to its 15 s, then it stays on it).
+    private static let photoSources: Set<String> = ["esri", "wide", "winter", "sharp", "sat", "osm", "topo", "sumhi", "back"]
+    private var photos: [String: Bool] = [:]
+    private var photoRetries = 0, photoRetrying = false
+    @objc(mapView:tileDidTriggerAction:x:y:z:wrap:overscaledZ:sourceID:)
+    func mapView(_ mapView: MLNMapView, tileDidTriggerAction operation: MLNTileOperation, x: Int, y: Int, z: Int, wrap: Int, overscaledZ: Int, sourceID: String) {
+        let came: Bool
+        switch operation {
+        case .error: came = false
+        case .loadFromNetwork, .loadFromCache, .endParse: came = true
+        default: return
+        }
+        guard Self.photoSources.contains(sourceID) else { return }
+        let k = "\(sourceID)/\(overscaledZ)/\(x)/\(y)/\(wrap)"
+        if Thread.isMainThread { photos[k] = came; return }   // the last news wins (a cache miss, then its download failing)
+        DispatchQueue.main.async { [weak self] in self?.photos[k] = came }
+    }
+    // Failed ones and none come: a blank map, whatever MapLibre says.
+    private var noPhoto: Bool { photos.values.contains(false) && !photos.values.contains(true) }
     func mapViewDidFinishRenderingMap(_ mapView: MLNMapView, fullyRendered: Bool) {
-        guard fullyRendered, styleReady, !(waitWinter && base == "winter"), let ready = onReady else { return }
-        onReady = nil
-        ready()
+        guard fullyRendered, styleReady, !(waitWinter && base == "winter"), onReady != nil else { return }
+        // One turn of the main queue first: the tile news sent from another thread is in by then.
+        DispatchQueue.main.async { [weak self] in
+            guard let s = self, !s.left, s.styleReady, let ready = s.onReady else { return }
+            if s.noPhoto && s.photoRetries < 2 {
+                if s.photoRetrying { return }
+                s.photoRetries += 1
+                s.photoRetrying = true
+                DispatchQueue.main.asyncAfter(deadline: .now() + 2) { [weak s] in
+                    guard let s = s else { return }
+                    s.photoRetrying = false
+                    if !s.left && s.onReady != nil && s.noPhoto && s.styleReady { s.showStyle() }
+                }
+                return
+            }
+            // Still none after two tries: not called drawn (the page keeps its flat map, as when nothing drew in 15 s).
+            if s.noPhoto { return }
+            s.onReady = nil
+            ready()
+        }
     }
 
     private func lineLayer(id: String, source: MLNSource, dash: String) -> MLNLineStyleLayer {
