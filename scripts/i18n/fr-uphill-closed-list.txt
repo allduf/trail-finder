@@ -1,0 +1,4 @@
+Skiing: a lift's or run's details at Whistler Blackcomb list the zones the resort marks closed today and its permanently closed areas; tap one to see it on the map. ||| Ski : les détails d'une remontée ou d'une piste à Whistler Blackcomb listent les zones que la station indique fermées aujourd'hui et ses secteurs fermés en permanence; touchez-en un pour le voir sur la carte.
+Closed areas at Whistler Blackcomb ||| Secteurs fermés à Whistler Blackcomb
+None marked closed on the resort's map just now. ||| Aucun secteur indiqué fermé sur la carte de la station en ce moment.
+From the resort's terrain status map ||| Selon la carte de l'état du terrain de la station
