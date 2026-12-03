@@ -105,6 +105,8 @@
     ".tf-risk-line{font-size:.72rem;color:var(--muted,#5c6862);margin:8px 0 0;line-height:1.4}.tf-risk-line a{color:inherit}";
   var open = null;
   // Resolves true once the person has accepted this kind (now or before), false if they cancel.
+  // Already agreed (no sheet): a feature can work it out straight away, or offer a button that asks first.
+  window.tfRiskAccepted = function (kind) { return accepted(KIND[kind] ? kind : "any"); };
   window.tfRiskOk = function (kind) {
     if (!KIND[kind]) kind = "any";
     if (accepted(kind)) return Promise.resolve(true);

@@ -554,6 +554,65 @@ async function sportRun(sport, dev) {
       if (!r) throw new Error("Hiking's slope angle (tfGround) is missing");
       for (const z of ["z10", "z9"]) if (Math.abs(r[z] - r.z12) > Math.max(3, r.z12)) throw new Error(`"over 45°" covers ${r[z].toFixed(1)}% of the ground at ${z.replace("z", "zoom ")}, ${r.z12.toFixed(1)}% at zoom 12`);
     }, 200);
+    // alex 2026-12-02 (Moaning Tree Wall): Plan approach stopped on the Sea to Sky Trail and never reached the crag, which
+    // sits in the forest with no trail to it. The last stretch, from where the trails end to the point, is now worked out
+    // over the ground (fish-route.js) and drawn dashed. The route server is answered here with a line that stops about
+    // 200 m short of the last point (Brandywine), so only the off-trail part is under test; the ground comes from OpenFreeMap.
+    await step(p, sport, "Plan a hike: off-trail last stretch to a point no trail reaches", async () => {
+      const A = [50.04511, -123.11844], E = [50.04405, -123.11905], B = [50.0435, -123.1215];
+      const enc = (pts) => { let out = "", la = 0, lo = 0; const one = (v) => { v = v < 0 ? ~(v << 1) : v << 1; while (v >= 0x20) { out += String.fromCharCode((0x20 | (v & 0x1f)) + 63); v >>= 5; } out += String.fromCharCode(v + 63); };
+        for (const [a, b] of pts) { const A1 = Math.round(a * 1e6), B1 = Math.round(b * 1e6); one(A1 - la); one(B1 - lo); la = A1; lo = B1; } return out; };
+      await page.route("https://valhalla1.openstreetmap.de/**", (r) => r.fulfill({ contentType: "application/json", headers: { "access-control-allow-origin": "*" },
+        body: JSON.stringify({ trip: { legs: [{ shape: enc([A, [50.0447, -123.1187], E]), elevation: [500, 498, 497, 495] }], summary: { length: 0.14 } } }) }));
+      try {
+        await page.evaluate(([a, b]) => { window.tfLeaflet.setView(a, 16); window.tfHike.hub("plan"); }, [A, B]);
+        await wait(600);
+        await page.evaluate(([a, b]) => { const m = window.tfLeaflet; m.fire("click", { latlng: L.latLng(a) }); m.fire("click", { latlng: L.latLng(b) }); }, [A, B]);
+        // Before the off-trail note is agreed to, a button asks for the estimate (no sheet popping up by itself).
+        await page.waitForSelector("#hkPlan [data-pl=off]", { state: "attached", timeout: 30_000 }).then(() => page.evaluate(() => document.querySelector("#hkPlan [data-pl=off]").click())).catch(() => {});
+        await page.locator("#tfRisk [data-rk=ok]").click({ timeout: 5000 }).catch(() => {});   // the off-trail risk note (risk.js), once
+        await page.waitForFunction(() => /off trail|trails on the map end/i.test(document.getElementById("hkPlan").textContent) && !/estimating/i.test(document.getElementById("hkPlan").textContent), null, { timeout: 60_000 })
+          .catch(() => { throw new Error("the planned route stopped where the trails end, with nothing to the last point"); });
+        const r = await page.evaluate(() => {
+          const lines = []; (window.tfToolLayers.hikePlan || []).forEach((g) => g.eachLayer((l) => { if (l.options && l.options.dashArray) lines.push(l.getLatLngs().length); }));
+          return { text: document.getElementById("hkPlan").textContent, dashed: lines.length };
+        });
+        if (/The terrain didn't load/.test(r.text)) throw new Error("network error: OpenFreeMap's ground tiles didn't load");
+        if (!/off trail/.test(r.text)) throw new Error(`no off-trail stretch: "${(r.text.match(/The trails on the map end[^.]*\.[^.]*/) || [""])[0]}"`);
+        if (!r.dashed) throw new Error("the off-trail stretch isn't drawn dashed (native 3D draws dashes from the same lines)");
+        if (!/estimate/.test(r.text) || !/not a known way/.test(r.text)) throw new Error("the off-trail stretch isn't called an estimate");
+      } finally {
+        await page.unroute("https://valhalla1.openstreetmap.de/**").catch(() => {});
+        await page.evaluate(() => { const x = document.querySelector("#hkPlan [data-pl=clear]"); if (x) x.click(); const d = document.querySelector("#hkPlanBar [data-pb=done]"); if (d) d.click(); const c = document.querySelector("#hkPlan [data-close]"); if (c) c.click(); });
+        await page.evaluate(() => window.tfSnapTo && window.tfSnapTo("peek"));
+      }
+    }, 600);
+    // alex 2026-12-02 (Old Office Space Approach, near Cal-Cheak): the card said "Start at Lower Chek Parking" while the trail
+    // on the map is 165 m in the forest, about 700 m from it, so the hike looked not fully laid out. The card now says how
+    // far apart they are and estimates the way between them. Real OpenStreetMap data: skipped (not failed) if the trail
+    // or the parking is ever mapped differently.
+    await step(p, sport, "Hike card: a trail that starts away from its parking says so", async () => {
+      const at = [49.9097, -123.169];
+      // In braces: setView returns the map, which WebKit can't send back ("Execution context was destroyed").
+      await page.evaluate((a) => { window.tfLeaflet.setView(a, 16); }, at);
+      await page.waitForFunction(() => window.tfHike && !window.tfHike.busy(), null, { timeout: 30_000 }).catch(() => {});
+      await wait(1500);
+      // Opened as the Today card opens a hike (tfHike.open), by its OpenStreetMap way (way 1559191416).
+      const name = await page.evaluate(() => { const H = window.tfHike; if (!H || !H.open || !H.open("w1559191416")) return ""; const h = document.querySelector("#hkHike:not([hidden]) h3"); return h ? h.textContent : ""; });
+      if (name !== "Old Office Space Approach") { note(p, sport, "Hike card start gap: Old Office Space Approach not on the map here (skipped)", true, ""); await page.evaluate(() => window.tfSnapTo && window.tfSnapTo("peek")); return; }
+      const t = await page.evaluate(() => document.getElementById("hkHike").textContent);
+      if (!/Start at Lower Chek Parking/.test(t)) { note(p, sport, "Hike card start gap: its start isn't Lower Chek Parking any more (skipped)", true, ""); await page.evaluate(() => window.tfSnapTo && window.tfSnapTo("peek")); return; }
+      if (!/The trail on the map starts [\d.,]+ k?m from Lower Chek Parking/.test(t)) throw new Error("the card says \"Start at Lower Chek Parking\" with nothing about the trail on the map starting far from it");
+      await page.evaluate(() => document.querySelector("#hkHike [data-hk=link]").click());
+      await page.locator("#tfRisk [data-rk=ok]").click({ timeout: 5000 }).catch(() => {});
+      await page.waitForFunction(() => !/estimating the way/.test(document.getElementById("hkHike").textContent), null, { timeout: 60_000 });
+      const r = await page.evaluate(() => { let n = 0; (window.tfToolLayers.hikeLink || []).forEach((g) => g.eachLayer(() => n++)); return { n, text: document.getElementById("hkHike").textContent }; });
+      if (/The terrain didn't load/.test(r.text)) throw new Error("network error: OpenFreeMap's ground tiles didn't load");
+      if (!/from Lower Chek Parking to the trail/.test(r.text) || !r.n) throw new Error("the way from the parking to the trail isn't shown");
+      if (!/estimate/.test(r.text)) throw new Error("the way from the parking isn't called an estimate");
+      await page.evaluate(() => { const c = document.querySelector("#hkHike [data-close]"); if (c) c.click(); });
+      await page.evaluate(() => window.tfSnapTo && window.tfSnapTo("peek"));
+    }, 600);
   }
 
   // Adventure moto's Day ride (moto-day.js): the card opens, and Find loops answers with the route server cut off.

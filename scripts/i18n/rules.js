@@ -26,6 +26,8 @@
   var AVA = { north: "nord", northeast: "nord-est", east: "est", southeast: "sud-est", south: "sud", southwest: "sud-ouest", west: "ouest", northwest: "nord-ouest" };
   var AVBC = { Alpine: "Alpin", Treeline: "Limite forestière", "Below treeline": "Sous la limite forestière" };
   function avNone(s) { return s.split(", ").map(function (p) { var n = /^(alpine|treeline|below treeline): (.+)$/.exec(p); return n ? AVB[n[1]] + " : " + tw(n[2]) : p; }).join(", "); }
+  // "de" before a place: "du stationnement", not "de le stationnement".
+  function deOf(n) { var x = tw(n); return /^le /.test(x) ? "du " + x.slice(3) : /^les /.test(x) ? "des " + x.slice(4) : "de " + x; }
   var R = [
     // Plan a route's loop from Ask (moto.js askedHtml): asked vs planned, by length or riding time
     [/^You asked for a loop of about (.+?)(?: from (.+?))?: this one is (.+)\.$/, function (m, a, f, g) {
@@ -523,5 +525,16 @@
     [/^Rock: (.+)$/, function (m, r) { var F = { granite: "granite", limestone: "calcaire", sandstone: "grès", gneiss: "gneiss", quartzite: "quartzite", basalt: "basalte", conglomerate: "conglomérat", dolomite: "dolomie", schist: "schiste", diorite: "diorite", andesite: "andésite", rhyolite: "rhyolite", volcanic: "volcanique", slate: "ardoise", marble: "marbre" }; return "Roche : " + (F[r] || r); }],
     [/^Wall faces (north|north-east|east|south-east|south|south-west|west|north-west)$/, function (m, d) { return "Paroi orientée " + { north: "au nord", "north-east": "au nord-est", east: "à l'est", "south-east": "au sud-est", south: "au sud", "south-west": "au sud-ouest", west: "à l'ouest", "north-west": "au nord-ouest" }[d]; }],
     [/^Approach: (.+)$/, function (m, n) { return "Approche : " + (n === "Climbing area" ? "Site d'escalade" : n); }],
+    // Plan a hike's off-trail last stretch and a hike card's way from its start place (hike.js offHtml, linkHtml)
+    [/^([\d.,]+ k?m) off trail$/, function (m, d) { return d.replace(".", ",") + " hors sentier"; }],
+    [/^Last ([\d.,]+ k?m) off trail(?: \((.+)\))?$/, function (m, d, g) { return "Fin du trajet : " + d.replace(".", ",") + " hors sentier" + (g ? " (" + g.split(", ").map(tw).join(", ") + ")" : ""); }],
+    [/^Last ([\d.,]+ k?m): about ([\d.,]+ k?m) off trail(?: \((.+)\))?$/, function (m, d, o, g) { return "Fin du trajet, " + d.replace(".", ",") + " : environ " + o.replace(".", ",") + " hors sentier" + (g ? " (" + g.split(", ").map(tw).join(", ") + ")" : ""); }],
+    [/^Last ([\d.,]+ k?m) on paths the route server doesn't use$/, function (m, d) { return "Fin du trajet : " + d.replace(".", ",") + " sur des sentiers que le serveur d'itinéraires n'utilise pas"; }],
+    [/^The trails on the map end ([\d.,]+ k?m) from your last point(: estimating the last stretch over the ground…)?$/, function (m, d, e) { return "Les sentiers de la carte s'arrêtent à " + d.replace(".", ",") + " de votre dernier point" + (e ? " : estimation du dernier bout sur le terrain…" : ""); }],
+    [/^The trail on the map starts ([\d.,]+ k?m) from (.+?)(: estimating the way between them over the ground…)?$/, function (m, d, n, e) { return "Le sentier de la carte commence à " + d.replace(".", ",") + " " + deOf(n) + (e ? " : estimation du passage entre les deux sur le terrain…" : ""); }],
+    [/^About ([\d.,]+ k?m) from (.+) to the trail, (?:all|about ([\d.,]+ k?m)) off trail(?: \((.+)\))?$/, function (m, d, n, o, g) { return "Environ " + d.replace(".", ",") + " " + deOf(n) + " jusqu'au sentier, " + (o ? "environ " + o.replace(".", ",") : "entièrement") + " hors sentier" + (g ? " (" + g.split(", ").map(tw).join(", ") + ")" : ""); }],
+    [/^About ([\d.,]+ k?m) from (.+) to the trail, on paths and roads on the map$/, function (m, d, n) { return "Environ " + d.replace(".", ",") + " " + deOf(n) + " jusqu'au sentier, sur des sentiers et chemins de la carte"; }],
+    [/^Steepest ground on it about (\d+)°\.$/, "Pente la plus forte sur ce bout : environ $1°."],
+    [/^(\d+) creeks on it\.$/, "$1 ruisseaux sur ce bout."],
     [/^([1-5]) (Low|Moderate|Considerable|High|Extreme)$/, function (m, n, w) { return n + " " + { Low: "Faible", Moderate: "Modéré", Considerable: "Considérable", High: "Élevé", Extreme: "Extrême" }[w]; }],
   ];
