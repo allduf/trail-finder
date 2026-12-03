@@ -262,6 +262,7 @@ body.sport-fish .leaflet-ridesPane-pane { display: none; }
 .fs-mapkey .fs-keybox { margin-top: 6px; background: #fff; color: #212529; border-radius: 12px; padding: 8px 10px; box-shadow: 0 2px 10px #0004; width: min(240px, calc(100vw - 40px)); max-height: 45vh; overflow: auto; font: 500 11px/1.35 var(--font-body, system-ui); }
 .fs-mapkey .fs-keybox b { display: block; margin: 4px 0 2px; font-size: 11px; }
 .fs-mapkey .fs-keybox i { display: inline-grid; place-items: center; width: 13px; height: 13px; border-radius: 50%; margin-right: 6px; vertical-align: -2px; }
+.fs-mapkey .fs-keybox i.p { box-sizing: border-box; width: 17px; height: 17px; border-radius: 5px; border: 1.5px solid #fff; box-shadow: 0 0 0 1px #0003; vertical-align: -4px; }
 .mapwrap.is3d .fs-mapkey { margin-bottom: 46px; }
 .fs-spot { width: 24px; height: 24px; margin: -12px 0 0 -12px; border-radius: 50%; border: 3px solid ${ACC}; background: #fff6; box-shadow: 0 0 0 2px #fff; }
 .fs-spot::after { content: ""; position: absolute; left: 50%; top: 50%; width: 8px; height: 8px; margin: -4px; border-radius: 50%; background: ${ACC}; box-shadow: 0 0 0 1.5px #fff; }
@@ -650,13 +651,18 @@ body.sport-fish .leaflet-ridesPane-pane { display: none; }
   const pinHtml = (color, g) => (window.tfPin ? window.tfPin(glyphSvg(g), { c: color, size: "sm" }) : undefined);
   const side = (r) => r * 2 + 4;   // the square's side for a dot of radius r (r 10: 24 px, as Skiing's small pins)
   const GlyphDot = L.CircleMarker.extend({
+    // A tap anywhere on the square (its corners too), with the canvas's tap tolerance.
+    _containsPoint(q) {
+      const h = side(this._radius) / 2 + this._clickTolerance();
+      return Math.abs(q.x - this._point.x) <= h && Math.abs(q.y - this._point.y) <= h;
+    },
     _updateBounds() {
       const h = side(this._radius) / 2 + 3, p = [h, h];   // the square's corners and its shadow, past the round dot's edge
       this._pxBounds = new L.Bounds(this._point.subtract(p), this._point.add(p));
     },
     _updatePath() {
       const g = this.options.glyph, ctx = this._renderer._ctx, p = this._point, o = this.options;
-      if (!ctx || !p || this._empty()) return;
+      if (!ctx || !p || !this._renderer._drawing || this._empty()) return;   // only inside the canvas's own redraw, as Leaflet's dots
       const s = side(this._radius), x = p.x - s / 2, y = p.y - s / 2, rad = Math.min(7, s * 0.3);
       const box = (dx, dy, grow) => { ctx.beginPath(); if (ctx.roundRect) ctx.roundRect(x + dx - grow, y + dy - grow, s + grow * 2, s + grow * 2, rad + grow); else ctx.rect(x + dx - grow, y + dy - grow, s + grow * 2, s + grow * 2); };
       ctx.save();
@@ -1122,13 +1128,14 @@ body.sport-fish .leaflet-ridesPane-pane { display: none; }
     const box = document.querySelector(".fs-mapkey .fs-keybox");
     if (!box || box.hidden) return;
     const i = (c, g) => `<i style="background:${c}">${g ? badge(g, 9) : ""}</i>`;
-    box.innerHTML = (shown.has("gauges") ? `<b>River gauges: flow for the month</b>${["vlow", "low", "ok", "high", "blown", "none"].map((k) => `<div>${i(LIGHTS[k][1])}${LIGHTS[k][0]}</div>`).join("")}` : "")
+    const ip = (c, g) => `<i class="p" style="background:${c}">${g ? badge(g, 9) : ""}</i>`;   // a map point: its rounded-square pin
+    box.innerHTML = (shown.has("gauges") ? `<b>River gauges: flow for the month</b>${["vlow", "low", "ok", "high", "blown", "none"].map((k) => `<div>${ip(LIGHTS[k][1], "gauges")}${LIGHTS[k][0]}</div>`).join("")}` : "")
       + (HL.some((k) => shown.has(k)) ? `<b>Water</b>${shown.has("rivers") ? `<div>${i("#15d1ff")}River</div>` : ""}${shown.has("creeks") ? `<div>${i("#8cf0ff")}Creek or stream</div>` : ""}${shown.has("lakes") ? `<div>${i("#12d6b4")}Lake or pond</div>` : ""}${shown.has("ocean") ? `<div>${i("#2f7bff")}Ocean: tidal licence</div>` : ""}` : "")
-      + (shown.has("stocked") ? `<b>Stocked waters</b><div>${i(C.fresh)}Stocked in the last 30 days</div><div>${i(C.stocked)}Stocked in the last 3 years</div>` : "")
-      + (shown.has("hidden") ? `<b>Hidden spots</b><div>${i(C.hidden, "hidden")}Walk-in or hike-in water</div>` : "")
-      + (shown.has("access") || shown.has("launch") ? `<b>Access</b>${shown.has("access") ? `<div>${i(C.access, "access")}Fishing spot, pier or dock</div>` : ""}${shown.has("launch") ? `<div>${i(C.launch, "launch")}Boat launch</div>` : ""}` : "")
+      + (shown.has("stocked") ? `<b>Stocked waters</b><div>${ip(C.fresh, "stocked")}Stocked in the last 30 days</div><div>${ip(C.stocked, "stocked")}Stocked in the last 3 years</div>` : "")
+      + (shown.has("hidden") ? `<b>Hidden spots</b><div>${ip(C.hidden, "hidden")}Walk-in or hike-in water</div>` : "")
+      + (shown.has("access") || shown.has("launch") ? `<b>Access</b>${shown.has("access") ? `<div>${ip(C.access, "access")}Fishing spot, pier or dock</div>` : ""}${shown.has("launch") ? `<div>${ip(C.launch, "launch")}Boat launch</div>` : ""}` : "")
       + (shown.has("crown") && window.tfCrown ? `<b>Crown land</b><div>${i(window.tfCrown.COL.crown)}Crown land: public</div><div>${i(window.tfCrown.COL.private)}Private land</div>` : "")
-      + (shown.has("tides") ? `<b>Ocean</b><div>${i(C.tide, "tides")}Tide station</div>` : "")
+      + (shown.has("tides") ? `<b>Ocean</b><div>${ip(C.tide, "tides")}Tide station</div>` : "")
       + (shown.has("zones") ? `<b>Rules</b><div><i style="border:2px dashed ${C.zone};border-radius:2px"></i>Fishing zone or region</div><div><i style="border:2px dashed ${C.tide};border-radius:2px"></i>Pacific tidal area</div>` : "")
       + (shown.has("areas") ? `<b>Parks and reserves</b><div>${i(C.nofish)}Ecological reserve: no fishing</div><div>${i(C.park, "areas")}National park: Parks Canada permit</div><div>${i(C.zec)}Quebec zec: daily fee</div><div>${i(C.fee)}Wildlife reserve or Quebec park: access fee</div>` : "")
       || "<p>No layers on: turn some on in Layers.</p>";

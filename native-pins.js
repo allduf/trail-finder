@@ -100,7 +100,7 @@
   let hits = [];   // the pins sent last, by number
   const paneHidden = new Map();
   const hiddenPane = (o) => {
-    const name = o.pane || "markerPane";
+    const name = (o.renderer && o.renderer.options.pane) || o.pane || "markerPane";   // a canvas point: its canvas's pane
     if (!paneHidden.has(name)) { const el = map.getPane(name); paneHidden.set(name, !el || getComputedStyle(el).display === "none"); }
     return paneHidden.get(name);
   };

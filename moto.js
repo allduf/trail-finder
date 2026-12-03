@@ -2367,7 +2367,7 @@ ${route.line.map((p) => `<trkpt lat="${p[0].toFixed(6)}" lon="${p[1].toFixed(6)}
   // The stops on the 3D map, one dot per spot of the screen: tilted, the far ground holds many dots in little room (alex
   // 2026-11-05, "see if anything else is too crowded": green campsite dots all over the mountains past Squamish).
   function pts3dData(g, on) {
-    const room = [], GAP = 18, feats = [];
+    const room = [], GAP = 28, feats = [];   // 28: room for the pins (24 px) that replaced the 18 px dots
     if (on) pts3d.forEach((x, n) => {
       const q = g.project([x.p[1], x.p[0]]);
       if (room.some((o) => Math.abs(o.x - q.x) < GAP && Math.abs(o.y - q.y) < GAP)) return;
@@ -3061,8 +3061,9 @@ ${route.line.map((p) => `<trkpt lat="${p[0].toFixed(6)}" lon="${p[1].toFixed(6)}
       return { roads: on, road: FIT[fitOf(2, cap)][1], track: FIT[fitOf(3, cap)][1], ften: on ? ftenTiles(ftenSld()) : "",
         pts: (sentPts = pts3d.slice()).map((x) => [x.p[0], x.p[1], x.k, PT[x.k].c, x.p[2] || PT[x.k].name]) };
     },
-    // Each kind's pin picture (2x PNG, base64) for native 3D, as the flat map draws it; app builds from 2026-12-03 draw
-    // them in place of their own dots (NativeMoto pics), older ones ignore them.
+    // Each kind's pin picture (2x PNG, base64) for native 3D, as the flat map draws it. The app builds of the next shared
+    // build round draw them in place of their own dots (NativeMoto reading pics); builds
+    // without it ignore them and keep their dots.
     pinPics: () => {
       const out = {};
       for (const k of Object.keys(PT)) { const cv = pinPic(k); if (cv) out[k] = cv.toDataURL("image/png").replace(/^data:image\/png;base64,/, ""); }

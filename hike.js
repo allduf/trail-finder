@@ -712,7 +712,7 @@ out center tags qt;`;
   // pins: it gets its own copies of the nearest ones (glPins), and the names it writes beside them come from a dot with
   // no colour (label below).
   const placePins = new Map();   // id -> { m, html }
-  let glPins = [];
+  const glPins = new Map();      // id -> { m, html }: the web 3D map's copies, kept between moves too
   const PIN_GAP = 24, GL_MAX = 150;
   // Parking pins only once zoomed in close (alex 2026-12-02 picked "fewer parking pins": as pins they crowded Whistler
   // village at zoom 14); trailheads show from PLACE_ZOOM as before.
@@ -723,13 +723,14 @@ out center tags qt;`;
       : `<span style="display:block;width:14px;height:14px;border-radius:50%;background:${k.c};border:2px solid #fff;box-sizing:border-box"></span>`;
   };
   const tapPlace = (p) => (e) => { if (e && e.originalEvent) L.DomEvent.stop(e); if (plan.on) { planAdd(L.latLng(p.ll)); return; } openPlace(p.id); toPanel(); };
-  window.addEventListener("tf:map3d", () => drawPlaces());
+  const clearGl = () => { glPins.forEach((x) => x.m.remove()); glPins.clear(); };
+  window.addEventListener("tf:map3d", () => { clearGl(); drawPlaces(); });   // a new 3D map: new copies
+  window.addEventListener("tf:3d", () => drawPlaces());   // 3D opened or closed
   const PLACE_ZOOM = 12;
   let curPlace = null;
   function drawPlaces() {
     placeLayer.eachLayer((l) => { if (l instanceof L.CircleMarker) placeLayer.removeLayer(l); });
-    glPins.forEach((m) => m.remove()); glPins = [];
-    if (!isHike() || map.getZoom() < PLACE_ZOOM) { placeLayer.clearLayers(); placePins.clear(); return; }
+    if (!isHike() || map.getZoom() < PLACE_ZOOM) { placeLayer.clearLayers(); placePins.clear(); clearGl(); return; }
     const v = map.getBounds().pad(0.25), z = map.getZoom();
     let n = 0;
     const order = ["need", "climb", "start", "see", "sleep"];   // huts drawn last, on top
@@ -753,7 +754,8 @@ out center tags qt;`;
       if (p !== curPlace && room.some((o) => Math.abs(o.x - q.x) < GAP && Math.abs(o.y - q.y) < GAP)) continue;
       room.push(q); keep.add(p);
     }
-    const gl = window.trailMap3d && window.maplibregl ? window.trailMap3d : null, c = map.getCenter(), want = new Set(), near3d = [];
+    // Only while the web 3D map shows (it stays made after going back to 2D).
+    const gl = window.trailMap3d && window.maplibregl && map.getContainer().classList.contains("is3d") ? window.trailMap3d : null, c = map.getCenter(), want = new Set(), near3d = [];
     for (const p of list) {
       if (!keep.has(p)) continue;
       if (++n > 400) break;
@@ -771,17 +773,23 @@ out center tags qt;`;
       }
       // The 3D map: the name beside the pin once zoomed in (an uncoloured dot carries it, as the hut dots did).
       if (gl) {
-        if (label) placeLayer.addLayer(L.circleMarker(p.ll, { renderer: placeRend, pane: "hikePlaces", radius: 0.1, stroke: false, fillOpacity: 0, interactive: false, label, labelZoom: p.k === "hut" ? 12 : p.k === "climb" ? 13 : 14 }));
+        if (label) placeLayer.addLayer(L.circleMarker(p.ll, { renderer: placeRend, pane: "hikePlaces", radius: 0.1, stroke: false, color: k.c, fillColor: k.c, fillOpacity: 0, interactive: false, label, labelZoom: p.k === "hut" ? 12 : p.k === "climb" ? 13 : 14 }));
         near3d.push({ p, html, d: map.distance(c, p.ll) });
       }
     }
     placePins.forEach((x, id) => { if (!want.has(id)) { placeLayer.removeLayer(x.m); placePins.delete(id); } });
+    const want3d = new Set();
     if (gl) for (const { p, html } of near3d.sort((a, b) => a.d - b.d).slice(0, GL_MAX)) {
+      want3d.add(p.id);
+      const had3d = glPins.get(p.id);
+      if (had3d && had3d.html === html) continue;
+      if (had3d) had3d.m.remove();
       const el = document.createElement("div");
       el.className = "hk-gl"; el.title = p.n || PLACES[p.k].label; el.innerHTML = html;
       el.addEventListener("click", (e) => { e.stopPropagation(); tapPlace(p)(); });
-      glPins.push(new maplibregl.Marker({ element: el, anchor: "center", opacityWhenCovered: 1 }).setLngLat([p.ll[1], p.ll[0]]).addTo(gl));
+      glPins.set(p.id, { m: new maplibregl.Marker({ element: el, anchor: "center", opacityWhenCovered: 1 }).setLngLat([p.ll[1], p.ll[0]]).addTo(gl), html });
     }
+    glPins.forEach((x, id) => { if (!want3d.has(id)) { x.m.remove(); glPins.delete(id); } });
   }
 
   // ---------- hut facts (data/huts.json, the same file Skiing reads) ----------
