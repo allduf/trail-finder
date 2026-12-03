@@ -788,13 +788,17 @@ async function sportRun(sport, dev) {
       ? { type: "FeatureCollection", features: [{ type: "Feature", geometry: { type: "Polygon", coordinates: [[[-122.89, 50.10], [-122.88, 50.10], [-122.88, 50.11], [-122.89, 50.10]]] }, properties: { NAME: "Test Closure", MOUNTAIN: "Blackcomb" } }] }
       : /Backcountry_Access/.test(u)
         ? { type: "FeatureCollection", features: [{ type: "Feature", geometry: { type: "LineString", coordinates: [[-122.95, 50.09], [-122.94, 50.08]] }, properties: { Name: "Test Route", mountain: "Whistler", status: "1", Timestamp: Date.now() - 864e5 } }] }
-        : { type: "FeatureCollection", features: [] };
+        : /WB_Zones/.test(u)
+          ? { type: "FeatureCollection", features: [{ type: "Feature", geometry: { type: "Polygon", coordinates: [[[-122.90, 50.10], [-122.89, 50.10], [-122.89, 50.11], [-122.90, 50.10]]] }, properties: { Name: "Test Zone", mountain: "Blackcomb", status: "3", Timestamp: Date.now() - 864e5 } }] }
+          : { type: "FeatureCollection", features: [] };
     await page.route(/services3\.arcgis\.com\/.+\/query\?/, (r) => r.fulfill({ contentType: "application/json", headers: { "access-control-allow-origin": "*" }, body: JSON.stringify(fake(r.request().url())) }));
     await step(p, sport, "Uphill routes: a route's box and a permanently closed area", async () => {
       await page.waitForFunction(() => !!window.tfUphill, null, { timeout: 15000 });
       await page.evaluate(() => { window.tfLeaflet.setView([50.09, -122.93], 13, { animate: false }); return window.tfUphill.poll(); });
-      await page.waitForFunction(() => window.tfUphill.items("wb").length === 2, null, { timeout: 15000 });
-      for (const [n, want] of [["Test Route", /Open/], ["Test Closure", /permanently closed/]]) {
+      await page.waitForFunction(() => window.tfUphill.items("wb").length === 3, null, { timeout: 15000 });
+      // A closed area's box says it's closed and what the resort gives as reasons (alex 2026-12-03: "when we click on the zone
+      // it should tell that that zone it close and why").
+      for (const [n, want] of [["Test Route", /Open/], ["Test Closure", /permanently closed[\s\S]*Why it's closed[\s\S]*Mountain safety/], ["Test Zone", /Closed today[\s\S]*Why it's closed[\s\S]*avalanche danger/]]) {
         // Closed in the page, then the next box waited for by its name: Escape's close can land after the next open in
         // WebKit (CI 2026-12-02: the second box read empty).
         await page.evaluate(() => { const d = document.querySelector("dialog.uh-dlg[open]"); if (d) d.close(); });
@@ -812,10 +816,13 @@ async function sportRun(sport, dev) {
       await page.waitForFunction(() => document.querySelector("#uhTestSlot .uh-zones button"), null, { timeout: 5000 }).catch(() => {});
       const t = await page.evaluate(() => (document.getElementById("uhTestSlot") || {}).textContent || "");
       if (!/Closed areas at Whistler Blackcomb/.test(t) || !/Test Closure\s*Permanently closed/.test(t) || /Test Route/.test(t) || /\b(undefined|NaN|null)\b/.test(t)) throw new Error(`the list reads: ${t.replace(/\s+/g, " ").slice(0, 200)}`);
-      await page.evaluate(() => document.querySelector("#uhTestSlot .uh-zones button").click());
-      await page.waitForFunction(() => ((document.querySelector("dialog.uh-dlg[open] h2") || {}).textContent || "") === "Test Closure", null, { timeout: 5000 })
-        .catch(() => { throw new Error("tapping Test Closure didn't open its box"); });
-      await page.evaluate(() => { const d = document.querySelector("dialog.uh-dlg[open]"); if (d) d.close(); document.getElementById("uhTestSlot").remove(); });
+      // (the slot is taken out whatever happens: left on the page, it broke every later step's layout check)
+      const clean = () => page.evaluate(() => { const d = document.querySelector("dialog.uh-dlg[open]"); if (d) d.close(); const el = document.getElementById("uhTestSlot"); if (el) el.remove(); });
+      try {
+        await page.evaluate(() => [...document.querySelectorAll("#uhTestSlot .uh-zones button")].find((b) => /Test Closure/.test(b.dataset.uhKey)).click());
+        await page.waitForFunction(() => ((document.querySelector("dialog.uh-dlg[open] h2") || {}).textContent || "") === "Test Closure", null, { timeout: 5000 })
+          .catch(() => { throw new Error("tapping Test Closure didn't open its box"); });
+      } finally { await clean(); }
     }, 500);
     await page.unroute(/services3\.arcgis\.com\/.+\/query\?/);
     // A resort with its uphill status on its own page (Bromont, read by the lift status function's ?up=): a dot with

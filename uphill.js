@@ -32,6 +32,14 @@
       id: "wb", name: "Whistler Blackcomb", box: [49.98, -123.03, 50.16, -122.82],
       map: "https://whistlerblackcombterrainmap.com/", rules: "https://www.whistlerblackcomb.com/mountain-info/backcountry",
       rule: "Whistler Blackcomb's rule: inside its ski area boundary, uphill travel only on its designated routes marked with signs.",
+      // A closed or permanently closed area's box (alex 2026-12-03: "when we click on the zone it should tell that that
+      // zone it close and why"). The map gives no reason per area: the resort's safety page, in its own words.
+      safety: "https://www.whistlerblackcomb.com/mountain-info/mountain-safety",
+      why: {
+        closed: "The resort's map gives no reason for each zone. Its safety page says areas can be closed for avalanche danger, debris or control work; cliffs, fallen trees, ditches or holes; a race or event; or machinery operating.",
+        perm: "The resort's map gives no reason for each permanently closed area. Its safety page lists permanent closures among its closed areas.",
+      },
+      closedRule: "Whistler Blackcomb's safety page: skiing and snowboarding in closed areas is strictly prohibited, and passes will be revoked for violation.",
       key: {
         route: { open: "Open", caution: "Use caution, access only through uphill travel routes", closed: "Closed" },
         zone: { open: "Open", caution: "Experts only, or a temporary boundary early and late in the season", closed: "Closed" },
@@ -98,6 +106,8 @@ dialog.uh-dlg ul.uh-list li { display: flex; align-items: center; gap: 8px; padd
 dialog.uh-dlg ul.uh-list li i { width: 10px; height: 10px; border-radius: 50%; background: var(--c); flex: none; }
 dialog.uh-dlg ul.uh-list li span:last-child { margin-left: auto; color: var(--muted); font-size: .84rem; text-align: right; }
 dialog.uh-dlg h3.uh-g { margin: 12px 0 0; font-size: .86rem; color: var(--muted); }
+dialog.uh-dlg h3.uh-why { margin: 12px 0 2px; font-size: .9rem; }
+dialog.uh-dlg .uh-none { margin: 6px 0 0; font-size: .8rem; color: var(--muted); }
 .uh-slot .uh-sh { margin: 12px 0 4px; font-size: .9rem; font-weight: 700; }
 .uh-slot .uh-zones { display: flex; flex-wrap: wrap; gap: 6px; }
 .uh-slot .uh-zones button { display: inline-flex; align-items: center; gap: 6px; min-height: 34px; padding: 5px 10px; border-radius: 999px; border: 1px solid color-mix(in srgb, var(--c) 45%, transparent); background: color-mix(in srgb, var(--c) 10%, transparent); color: var(--fg); font: inherit; font-size: .84rem; cursor: pointer; }
@@ -214,7 +224,7 @@ dialog.uh-dlg h3.uh-g { margin: 12px 0 0; font-size: .86rem; color: var(--muted)
     const area = (c, a, t) => `<li><span class="sk-kic"><i class="uh-karea" style="background:color-mix(in srgb, ${c} ${a}%, transparent);border:2px solid ${c}"></i></span>${t}</li>`;
     return (k.has("route") ? line(C.open, "Uphill route open") + line(C.caution, "Uphill route, use caution") + line(C.closed, "Uphill route closed") : "")
       + (k.has("list") ? `<li><span class="sk-kic"><i class="uh-kdot"></i></span>Resort's uphill status: green some open, orange opening in stages, red all closed, grey not given</li>` : "")
-      + (k.has("closed") ? area(C.closed, 18, "Zone closed today") : "") + (k.has("perm") ? area(C.perm, 40, "Permanently closed area") : "")
+      + (k.has("closed") ? area(C.closed, 30, "Zone closed today") : "") + (k.has("perm") ? area(C.perm, 42, "Permanently closed area") : "")
       + `<li class="lg-note" style="list-style:none">Uphill routes and closed areas: the status each resort gives on its own map or conditions page</li>`;
   });
   const keyRender = () => { if (window.tfSkiKeyRender) window.tfSkiKeyRender(); };
@@ -266,8 +276,11 @@ dialog.uh-dlg h3.uh-g { margin: 12px 0 0; font-size: .86rem; color: var(--muted)
       }
       if (x.s !== "perm" && x.s !== "closed") continue;   // zones show only while the resort marks them closed
       const perm = x.s === "perm", c = perm ? C.perm : C.closed;
-      const pg = L.polygon(polys(x.g), { renderer: areaR, color: sel ? "#ffe14d" : c, weight: sel ? 3 : 2, opacity: 0.9, dashArray: perm ? null : "6 4",
-        fillColor: c, fillOpacity: perm ? 0.4 : 0.18 });
+      // Filled, so an area reads as closed at a glance in 3D too (alex 2026-12-03: "its hard to tell what zone is close and
+      // what is permanently close should we fill it with red?"): closed today = bright red, dashed edge; permanently
+      // closed = dark red, solid edge, a stronger fill.
+      const pg = L.polygon(polys(x.g), { renderer: areaR, color: sel ? "#ffe14d" : c, weight: sel ? 3 : 2.5, opacity: 0.95, dashArray: perm ? null : "6 4",
+        fillColor: c, fillOpacity: perm ? 0.42 : 0.3, fill3d: true });
       pg.bindTooltip(esc(label(x)), { sticky: true });
       pg.on("click", tap);
       layer.addLayer(pg);
@@ -337,7 +350,8 @@ dialog.uh-dlg h3.uh-g { margin: 12px 0 0; font-size: .86rem; color: var(--muted)
       x.top && ["Top of zone", `${x.top.toLocaleString("en-US")} m`],
       x.t && ["Status set", fmtDay(x.t)],
     ].filter(Boolean);
-    const lead = x.kind === "perm" ? `${s.name} marks this area as permanently closed.` : "";
+    const shut = x.kind !== "route" && (st === "closed" || st === "perm");
+    const lead = x.kind === "perm" ? `${s.name} marks this area as permanently closed.` : shut ? `${s.name} marks this zone as closed.` : "";
     dlg.innerHTML = `<button type="button" class="uh-x" aria-label="Close">✕</button>
       <h2>${esc(x.n || kind)}</h2>
       <p class="uh-sub"><span>${esc(kind)}</span> · <span>${esc(s.name)}</span></p>
@@ -345,7 +359,8 @@ dialog.uh-dlg h3.uh-g { margin: 12px 0 0; font-size: .86rem; color: var(--muted)
       ${rows.length ? `<dl>${rows.map(([a, b]) => `<dt>${esc(a)}</dt><dd>${esc(b)}</dd>`).join("")}</dl>` : ""}
       ${x.kind === "route" && s.notes && s.notes[x.n] ? `<p class="uh-rule">${esc(s.notes[x.n])}</p>` : ""}
       ${x.kind === "route" ? `<p class="uh-rule">${esc(s.rule)}</p>` : ""}
-      <p class="uh-foot"><span>From ${esc(s.name)}'s terrain status map, set by the resort.</span> ${v.at ? `<span>Read ${esc(ago(v.at))}.</span> ` : ""}<span>Status can change at any time: the resort's map and the signs on the mountain are the reference.</span><br>${linkA(s.map, "Terrain status map")} · ${linkA(s.rules, "Uphill rules")}</p>`;
+      ${shut && s.why && s.why[st] ? `<h3 class="uh-why">Why it's closed</h3><p class="uh-rule">${esc(s.why[st])}</p>${s.closedRule ? `<p class="uh-rule">${esc(s.closedRule)}</p>` : ""}<p class="uh-none">Outline exactly as on the resort's map. It is drawn roughly and can take in the edge of runs next to it: the signs and ropes on the mountain mark the closure.</p>` : ""}
+      <p class="uh-foot"><span>From ${esc(s.name)}'s terrain status map, set by the resort.</span> ${v.at ? `<span>Read ${esc(ago(v.at))}.</span> ` : ""}<span>Status can change at any time: the resort's map and the signs on the mountain are the reference.</span><br>${linkA(s.map, "Terrain status map")} · ${shut && s.safety ? `${linkA(s.safety, "Mountain safety")} · ` : ""}${linkA(s.rules, "Uphill rules")}</p>`;
     dlg.querySelector(".uh-x").onclick = () => dlg.close();
     if (!dlg.open) dlg.showModal();
     draw();
