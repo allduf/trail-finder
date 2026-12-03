@@ -917,8 +917,9 @@ async function seeThroughCheck() {
 // with nothing handling it yet. The download must be handled before any wait. Fails without the fix.
 async function photoWaitCheck() {
   const t = await readFile(join(root, "map3d.js"), "utf8");
-  const f = (t.match(/async function photoBytes\(z, x, y, sig\) \{[\s\S]*?\n  \}\n/) || [""])[0];
-  const i = f.indexOf("const own = tileBytes("), c = f.indexOf("own.catch(", i), w = f.indexOf("await", i);
+  // Spaces optional: the tests run on the trimmed copy (scripts/trim-site.mjs).
+  const s0 = t.search(/async function photoBytes\(/), f = s0 < 0 ? "" : t.slice(s0, s0 + 2500);
+  const i = f.search(/const\s*own\s*=\s*tileBytes\(/), c = f.indexOf("own.catch(", i), w = f.indexOf("await", i);
   const ok = i >= 0 && c > i && (w < 0 || c < w);
   results.push({ sport: "app", step: "3D photo downloads never left unhandled", ok, note: ok ? "" : "map3d.js photoBytes(): own.catch() must come before the first await after tileBytes()", shot: "" });
   console.log(`${ok ? "✓" : "✗"} 3D photo downloads never left unhandled`);
@@ -941,7 +942,7 @@ async function hikeBackCheck() {
   if (nb.find(line, { stops: [at(0), tap, line[line.length - 1]], keep: ends }).length) problems.push("an out and back to a leg's end is still flagged with keep");
   if (!nb.find(line, { keep: [0, line.length - 1] }).length) problems.push("a turn in the middle of a leg is no longer flagged");
   const h = await readFile(join(root, "hike.js"), "utf8");
-  if (!/tfNoBack\.check\("Plan a hike", plan\.route\.line, \{[^}]*keep: plan\.route\.ends/.test(h) || !/ends\.push\(line\.length - 1\)/.test(h)) problems.push("hike.js: Plan a hike must pass each leg's end (keep) to the noback check");
+  if (!/tfNoBack\.check\("Plan a hike",\s*plan\.route\.line,\s*\{[^}]*keep:\s*plan\.route\.ends/.test(h) || !/ends\.push\(line\.length\s*-\s*1\)/.test(h)) problems.push("hike.js: Plan a hike must pass each leg's end (keep) to the noback check");
   results.push({ sport: "app", step: "Plan a hike: out and back to a point put in isn't an error", ok: !problems.length, note: problems.join(" · "), shot: "" });
   console.log(`${problems.length ? "✗" : "✓"} Plan a hike: out and back to a point put in isn't an error${problems.length ? "\n    " + problems.join("\n    ") : ""}`);
 }
