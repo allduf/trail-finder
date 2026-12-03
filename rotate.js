@@ -356,8 +356,28 @@
     P.onAdd = function (map) {
       const r = onAdd.call(this, map);
       if (this._container && this._map) place(this);
+      rest(this._glMap);
       return r;
     };
+    // While the phone's own map covers the page (html.tf-under, native-map.js), nobody sees this one: it draws nothing,
+    // and draws once when the page's map shows again. In the Android Battery Saver test (2026-12-03) its drawing kept the
+    // page busy, so the page took up to 4 s to put its flat map back over a native map that drew nothing.
+    const root = document.documentElement, under = () => root.classList.contains("tf-under");
+    const resting = new Set();
+    function rest(gl) {
+      if (!gl || gl._tfRest) return;
+      gl._tfRest = true;
+      const repaint = gl.triggerRepaint, redraw = gl.redraw;
+      gl.triggerRepaint = function () { if (under()) { resting.add(this); return; } return repaint.apply(this, arguments); };
+      gl.redraw = function () { if (under()) { resting.add(this); return this; } return redraw.apply(this, arguments); };
+      gl._tfWake = function () { try { if (this.style) repaint.call(this); } catch {} };
+    }
+    if (window.MutationObserver) new MutationObserver(() => {
+      if (under() || !resting.size) return;
+      const all = [...resting];
+      resting.clear();
+      all.forEach((gl) => gl._tfWake());
+    }).observe(root, { attributes: true, attributeFilter: ["class"] });
     P._update = function () {
       if (!this._map) return;
       this._offset = this._map.containerPointToLayerPoint([0, 0]);
