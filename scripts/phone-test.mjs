@@ -593,15 +593,10 @@ async function sportRun(sport, dev) {
     // or the parking is ever mapped differently.
     await step(p, sport, "Hike card: a trail that starts away from its parking says so", async () => {
       const at = [49.9097, -123.169];
-      const navLog = (f) => { if (f === page.mainFrame()) console.log("    [nav] " + f.url()); };   // DIAG
-      page.on("framenavigated", navLog); page.once("crash", () => console.log("    [nav] page crashed"));   // DIAG
-      setTimeout(() => page.off("framenavigated", navLog), 60_000);   // DIAG
-      console.log("    [nav] step start " + page.url());   // DIAG
-      await page.evaluate((a) => window.tfLeaflet.setView(a, 16), at);
-      console.log("    [nav] setView done");   // DIAG
-      await page.waitForFunction(() => window.tfHike && !window.tfHike.busy(), null, { timeout: 30_000 }).catch((e) => console.log("    [nav] busy wait: " + e.message.split("\n")[0]));
+      // In braces: setView returns the map, which WebKit can't send back ("Execution context was destroyed").
+      await page.evaluate((a) => { window.tfLeaflet.setView(a, 16); }, at);
+      await page.waitForFunction(() => window.tfHike && !window.tfHike.busy(), null, { timeout: 30_000 }).catch(() => {});
       await wait(1500);
-      console.log("    [nav] before open");   // DIAG
       // Opened as the Today card opens a hike (tfHike.open), by its OpenStreetMap way (way 1559191416).
       const name = await page.evaluate(() => { const H = window.tfHike; if (!H || !H.open || !H.open("w1559191416")) return ""; const h = document.querySelector("#hkHike:not([hidden]) h3"); return h ? h.textContent : ""; });
       if (name !== "Old Office Space Approach") { note(p, sport, "Hike card start gap: Old Office Space Approach not on the map here (skipped)", true, ""); await page.evaluate(() => window.tfSnapTo && window.tfSnapTo("peek")); return; }
