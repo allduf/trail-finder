@@ -370,10 +370,14 @@ async function sportRun(sport, dev) {
       const dark = await page.evaluate(() => window.tfAdvMap.night(50.1163, -122.9574, Date.UTC(2026, 11, 2, 6)) || document.body.classList.contains("base-night"));
       if (dark) throw new Error("the ADV map turns to night colours after sunset");
     });
-    // Names on a turned map read the right way up (alex 2026-12-03, screenshot near Daisy Lake: road names upside down
-    // on a map turned about 135 degrees). The ADV map is drawn live by MapLibre: with the map turned 150 degrees its
-    // canvas must face the screen and MapLibre turn the map itself (its own bearing), so its names stay level.
-    await step(p, sport, "ADV map names stay upright on a turned map", async () => {
+  }
+
+  // Names on a turned map read the right way up (alex 2026-12-03, screenshot near Daisy Lake: road names upside down
+  // on a map turned about 135 degrees, printed in the Map style's OpenStreetMap pictures). Map, Topo, Satellite + names
+  // and ADV topo are drawn live by MapLibre: with the map turned 150 degrees the canvas must face the screen and MapLibre
+  // turn the map itself (its own bearing), so its names stay level. MTB opens on Map, Hiking on Satellite + names.
+  if (sport === "moto" || sport === "mtb" || sport === "hike") {
+    await step(p, sport, "Map names stay upright on a turned map", async () => {
       await page.waitForFunction(() => { let g = null; window.tfLeaflet.eachLayer((l) => { if (l._glMap && l.options.pane === "tilePane") g = l; }); return g; }, null, { timeout: 20000 });
       await page.waitForFunction(() => { const m = window.tfLeaflet; let z = false; m.eachLayer((l) => { if (l._glMap && l._zooming) z = true; }); return !m._animatingZoom && !z; }, null, { timeout: 10000 }).catch(() => {});
       const r = await page.evaluate(() => new Promise((ok, fail) => {
@@ -382,15 +386,18 @@ async function sportRun(sport, dev) {
         setTimeout(() => {
           try {
             let g = null; map.eachLayer((l) => { if (l._glMap && l.options.pane === "tilePane") g = l; });
-            if (!g) throw new Error("the ADV map went away while the map turned");
+            if (!g) throw new Error("the drawn map went away while the map turned");
             const m = new DOMMatrix(getComputedStyle(g._container).transform), pane = new DOMMatrix(getComputedStyle(g._container.closest(".leaflet-rotate-pane")).transform);
             const both = pane.multiply(m), turned = Math.round(Math.atan2(both.b, both.a) * 180 / Math.PI);
-            ok({ gl: Math.round(g._glMap.getBearing()), turned });
+            ok({ gl: Math.round(g._glMap.getBearing()), turned, base: document.getElementById("basemap").value });
           } catch (e) { fail(e); } finally { map.setBearing(0); map.fire("rotateend"); }
         }, 400);
       }));
-      if (r.gl !== -150) throw new Error(`the ADV map's own bearing is ${r.gl} on a map turned 150 degrees (-150 expected): its names turn with the map`);
-      if (r.turned) throw new Error(`the ADV map's canvas is turned ${r.turned} degrees on the screen (0 expected): its names turn upside down`);
+      if (r.gl !== -150) throw new Error(`the ${r.base} map's own bearing is ${r.gl} on a map turned 150 degrees (-150 expected): its names turn with the map`);
+      if (r.turned) throw new Error(`the ${r.base} map's canvas is turned ${r.turned} degrees on the screen (0 expected): its names turn upside down`);
+      // Map, Topo and Satellite + names have no map pictures with printed names left (those turned upside down).
+      const printed = await page.evaluate(() => { let n = 0; window.tfLeaflet.eachLayer((l) => { if (l._url && /openstreetmap\.org|opentopomap|World_Boundaries_and_Places/.test(l._url)) n++; }); return n; });
+      if (printed) throw new Error("the map still shows map pictures with printed names (they turn upside down with the map)");
     });
   }
 
@@ -1541,17 +1548,25 @@ async function appBuild(kind, desk = false) {
           const g = JSON.parse(l.data), q = el.getBoundingClientRect(), x = q.left + q.width / 2, y = q.top + q.height / 2;
           return g.m[Math.floor(y / g.s) * g.c + Math.floor(x / g.s)];
         }, sel);
-        const watchTiles = () => ev(() => { const t = (window.__tiles = { n: 0, ls: [] }), f = () => t.n++; window.tfLeaflet.eachLayer((l) => { if (l instanceof L.GridLayer) { l.on("tileloadstart", f); t.ls.push([l, f]); } }); });
-        const tilesSeen = () => ev(() => { const t = window.__tiles; t.ls.forEach(([l, f]) => l.off("tileloadstart", f)); return t.n; });
+        // Map pictures, and the maps MapLibre draws (Map, Topo: their view following the flat map's) count alike.
+        const watchTiles = () => ev(() => {
+          const t = (window.__tiles = { n: 0, ls: [], gs: [] }), f = () => t.n++;
+          window.tfLeaflet.eachLayer((l) => {
+            if (l instanceof L.GridLayer) { l.on("tileloadstart", f); t.ls.push([l, f]); }
+            else if (l._glMap) { l._glMap.on("move", f); t.gs.push([l._glMap, f]); }
+          });
+        });
+        const tilesSeen = () => ev(() => { const t = window.__tiles; t.ls.forEach(([l, f]) => l.off("tileloadstart", f)); t.gs.forEach(([g, f]) => g.off("move", f)); return t.n; });
         const tilesSoFar = () => ev(() => window.__tiles.n);
-        const bigCanvases = () => ev(() => [...window.tfLeaflet.getContainer().querySelectorAll("canvas.leaflet-zoom-animated")].filter((c) => !c.closest(".leaflet-tile-container") && c.width > 1).length);
+        // (Map and Topo drawn by MapLibre, .leaflet-gl-layer, are the map itself, not line canvases: they rest with the pictures.)
+        const bigCanvases = () => ev(() => [...window.tfLeaflet.getContainer().querySelectorAll("canvas.leaflet-zoom-animated")].filter((c) => !c.closest(".leaflet-tile-container, .leaflet-gl-layer") && c.width > 1).length);
         await ev(() => { const s = document.getElementById("basemap"); s.value = "topo"; s.dispatchEvent(new Event("change")); });
         await until(() => !document.documentElement.classList.contains("tf-under"), null, 5000).catch(() => {});
         try {
           const lines = await bigCanvases();
           // Rested through an animated zoom (no view reset: Leaflet's own order isn't there to help), then woken.
           const drift = await ev(async () => {
-            const m = window.tfLeaflet, cs = [...m.getContainer().querySelectorAll("canvas.leaflet-zoom-animated")].filter((c) => !c.closest(".leaflet-tile-container"));
+            const m = window.tfLeaflet, cs = [...m.getContainer().querySelectorAll("canvas.leaflet-zoom-animated")].filter((c) => !c.closest(".leaflet-tile-container, .leaflet-gl-layer"));
             if (!cs.length || !window.tfRestFlat) return 0;
             const z = m.getZoom();
             window.tfRestFlat(true);
