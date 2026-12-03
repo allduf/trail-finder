@@ -1825,12 +1825,14 @@ out center tags qt;`;
       const j = await r.json();
       if (seq !== plan.seq) return;
       if (!r.ok || !j.trip) throw new Error((j && j.error) || `HTTP ${r.status}`);
-      const line = [], el = [];
-      j.trip.legs.forEach((leg) => { const g = decode6(leg.shape); line.push(...(line.length ? g.slice(1) : g)); (leg.elevation || []).forEach((m) => el.push(m)); });
+      // ends: where each leg ends on the line, the route server's own place for each point put in (up to 60 m from the
+      // tap, so the noback check below can't find it from the tap alone).
+      const line = [], el = [], ends = [0];
+      j.trip.legs.forEach((leg) => { const g = decode6(leg.shape); line.push(...(line.length ? g.slice(1) : g)); ends.push(line.length - 1); (leg.elevation || []).forEach((m) => el.push(m)); });
       const { up, down } = climbOf(el, j.trip.summary.length);
       let hi = -Infinity, hiAt = line[0];
       if (el.length) { const k = el.indexOf(Math.max(...el)); hi = el[k]; hiAt = line[Math.min(line.length - 1, Math.round((k / Math.max(1, el.length - 1)) * (line.length - 1)))]; }
-      plan.route = { line, el, km: j.trip.summary.length, up, down, hi, hiAt, top: "loading" };
+      plan.route = { line, el, ends, km: j.trip.summary.length, up, down, hi, hiAt, top: "loading" };
       if (el.length) snowTop({ hi, hiAt }).then((t) => { if (plan.route && plan.route.line === line) { plan.route.top = t; renderPlan(); } }).catch(() => { if (plan.route) plan.route.top = null; renderPlan(); });
     } catch (e) {
       if (seq !== plan.seq) return;
@@ -1862,7 +1864,9 @@ out center tags qt;`;
     if (!isHike()) return;
     if (plan.route) {
       // No doubling back (noback.js, alex 2026-11-05 "everywhere"): what still turns round on itself goes to the error list.
-      if (window.tfNoBack) window.tfNoBack.check("Plan a hike", plan.route.line, { stops: plan.pts });
+      // Out and back to a point the person put in is their own route: kept at the route server's place for it (alex's
+      // computer, 2026-12-02 5:46 PM: an 822 m out and back to a point put in off the trail was sent as an error).
+      if (window.tfNoBack) window.tfNoBack.check("Plan a hike", plan.route.line, { stops: plan.pts, keep: plan.route.ends || [] });
       planLayer.addLayer(L.polyline(plan.route.line, { renderer: planRend, pane: "hikePlan", color: "#fff", weight: 9, opacity: 0.9, interactive: false }));
       planLayer.addLayer(L.polyline(plan.route.line, { renderer: planRend, pane: "hikePlan", color: "#d6336c", weight: 5, opacity: 1, interactive: false, lineCap: "round" }));
     }
