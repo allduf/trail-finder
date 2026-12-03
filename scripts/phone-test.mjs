@@ -596,15 +596,8 @@ async function sportRun(sport, dev) {
       await page.evaluate((a) => window.tfLeaflet.setView(a, 16), at);
       await page.waitForFunction(() => window.tfHike && !window.tfHike.busy(), null, { timeout: 30_000 }).catch(() => {});
       await wait(1500);
-      const name = await page.evaluate((a) => {
-        // Only Hiking's own line of that name is tapped (tapping every line nearby reached other layers' links on CI).
-        const m = window.tfLeaflet; let hit = null;
-        m.eachLayer((l) => { if (!hit && l instanceof L.Polyline && l.options.pane === "hike" && l.options.label === "Old Office Space Approach") hit = l; });
-        if (!hit) return "";
-        hit.fire("click", { latlng: L.latLng(a) });
-        const h = document.querySelector("#hkHike:not([hidden]) h3");
-        return h ? h.textContent : "";
-      }, at);
+      // Opened as the Today card opens a hike (tfHike.open), by its OpenStreetMap way (way 1559191416).
+      const name = await page.evaluate(() => { const H = window.tfHike; if (!H || !H.open || !H.open("w1559191416")) return ""; const h = document.querySelector("#hkHike:not([hidden]) h3"); return h ? h.textContent : ""; });
       if (name !== "Old Office Space Approach") { note(p, sport, "Hike card start gap: Old Office Space Approach not on the map here (skipped)", true, ""); await back(page); return; }
       const t = await page.evaluate(() => document.getElementById("hkHike").textContent);
       if (!/Start at Lower Chek Parking/.test(t)) { note(p, sport, "Hike card start gap: its start isn't Lower Chek Parking any more (skipped)", true, ""); await back(page); return; }
