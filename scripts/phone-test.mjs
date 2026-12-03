@@ -912,6 +912,17 @@ async function seeThroughCheck() {
   results.push({ sport: "app", step: "Page stays see-through over the phone's map (quick reopen)", ok: !problems.length, note: problems.join(" · "), shot: "" });
   console.log(`${problems.length ? "✗" : "✓"} App builds: page stays see-through over the phone's map (quick reopen)${problems.length ? "\n    " + problems.join("\n    ") : ""}`);
 }
+// alex's computer, 2026-12-02 5:51 PM (Hiking 3D near Squamish): 7 "promise: HTTP 404 @map3d.js" errors reached his crash
+// alerts. photoBytes() started a photo download, then waited for Esri's tile map; a missing photo failed in the meantime
+// with nothing handling it yet. The download must be handled before any wait. Fails without the fix.
+async function photoWaitCheck() {
+  const t = await readFile(join(root, "map3d.js"), "utf8");
+  const f = (t.match(/async function photoBytes\(z, x, y, sig\) \{[\s\S]*?\n  \}\n/) || [""])[0];
+  const i = f.indexOf("const own = tileBytes("), c = f.indexOf("own.catch(", i), w = f.indexOf("await", i);
+  const ok = i >= 0 && c > i && (w < 0 || c < w);
+  results.push({ sport: "app", step: "3D photo downloads never left unhandled", ok, note: ok ? "" : "map3d.js photoBytes(): own.catch() must come before the first await after tileBytes()", shot: "" });
+  console.log(`${ok ? "✓" : "✗"} 3D photo downloads never left unhandled`);
+}
 async function fullKeysCheck() {
   const m = (await readFile(join(root, "native-map.js"), "utf8")).match(/const\s*FULL\s*=\s*(\[[^\]]*\]);/);   // spaces optional: the tests run on the trimmed copy (scripts/trim-site.mjs)
   const full = m ? JSON.parse(m[1]) : null, next = await iosKeys(), problems = [];
@@ -1895,6 +1906,7 @@ await fontsCheck().catch((e) => results.push({ sport: "app", step: "Fonts come f
 await namesCheck().catch((e) => results.push({ sport: "app", step: "Names show without emoji", ok: false, note: String(e.message || e).slice(0, 200), shot: "" }));
 await backOnScreenCheck().catch((e) => results.push({ sport: "app", step: "iPhone map draws again back on screen", ok: false, note: String(e.message || e).slice(0, 200), shot: "" }));
 await photoFailCheck().catch((e) => results.push({ sport: "app", step: "Native map never stays blank (photos failed, memory warning)", ok: false, note: String(e.message || e).slice(0, 200), shot: "" }));
+await photoWaitCheck().catch((e) => results.push({ sport: "app", step: "3D photo downloads never left unhandled", ok: false, note: String(e.message || e).slice(0, 200), shot: "" }));
 await seeThroughCheck().catch((e) => results.push({ sport: "app", step: "Page stays see-through over the phone's map (quick reopen)", ok: false, note: String(e.message || e).slice(0, 200), shot: "" }));
 await fullKeysCheck().catch((e) => results.push({ sport: "app", step: `iPhone builds ${FIRST_FULL.build}+ keep native 3D only`, ok: false, note: String(e.message || e).slice(0, 200), shot: "" }));
 await testPhonesCheck().catch((e) => results.push({ sport: "app", step: "Test phones send no usage", ok: false, note: String(e.message || e).slice(0, 200), shot: "" }));

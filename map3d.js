@@ -1140,9 +1140,12 @@
   async function photoBytes(z, x, y, sig) {
     // Quebec's and New Brunswick's own air photos where Esri has only satellite (index.html, tfLocalPhoto).
     if (z >= 15 && window.tfLocalPhoto) { const local = await window.tfLocalPhoto(z, x, y, sig).catch((e) => { if (sig.aborted) throw e; return null; }); if (local) return local; }
+    // Handled at once: Esri answers "not found" for a missing tile while its tile map is still asked, and that waiting
+    // promise was reported as an error (alex's computer 2026-12-02 5:51 PM, Hiking 3D near Squamish: 7 "HTTP 404"). The
+    // caller still gets the failure when this tile is the one returned.
     const own = tileBytes(z, x, y, sig);
-    if (z <= 12 || await esriHas(z, x, y)) return own;
     own.catch(() => null);
+    if (z <= 12 || await esriHas(z, x, y)) return own;
     let d = z - 1;
     while (d > 0 && d > z - 6 && !(await esriHas(d, x >> (z - d), y >> (z - d)))) d--;
     const k = z - d, n = 1 << k, buf = await tileBytes(d, x >> k, y >> k, sig);
