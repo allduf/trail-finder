@@ -816,10 +816,13 @@ async function sportRun(sport, dev) {
       await page.waitForFunction(() => document.querySelector("#uhTestSlot .uh-zones button"), null, { timeout: 5000 }).catch(() => {});
       const t = await page.evaluate(() => (document.getElementById("uhTestSlot") || {}).textContent || "");
       if (!/Closed areas at Whistler Blackcomb/.test(t) || !/Test Closure\s*Permanently closed/.test(t) || /Test Route/.test(t) || /\b(undefined|NaN|null)\b/.test(t)) throw new Error(`the list reads: ${t.replace(/\s+/g, " ").slice(0, 200)}`);
-      await page.evaluate(() => document.querySelector("#uhTestSlot .uh-zones button").click());
-      await page.waitForFunction(() => ((document.querySelector("dialog.uh-dlg[open] h2") || {}).textContent || "") === "Test Closure", null, { timeout: 5000 })
-        .catch(() => { throw new Error("tapping Test Closure didn't open its box"); });
-      await page.evaluate(() => { const d = document.querySelector("dialog.uh-dlg[open]"); if (d) d.close(); document.getElementById("uhTestSlot").remove(); });
+      // (the slot is taken out whatever happens: left on the page, it broke every later step's layout check)
+      const clean = () => page.evaluate(() => { const d = document.querySelector("dialog.uh-dlg[open]"); if (d) d.close(); const el = document.getElementById("uhTestSlot"); if (el) el.remove(); });
+      try {
+        await page.evaluate(() => [...document.querySelectorAll("#uhTestSlot .uh-zones button")].find((b) => /Test Closure/.test(b.dataset.uhKey)).click());
+        await page.waitForFunction(() => ((document.querySelector("dialog.uh-dlg[open] h2") || {}).textContent || "") === "Test Closure", null, { timeout: 5000 })
+          .catch(() => { throw new Error("tapping Test Closure didn't open its box"); });
+      } finally { await clean(); }
     }, 500);
     await page.unroute(/services3\.arcgis\.com\/.+\/query\?/);
     // A resort with its uphill status on its own page (Bromont, read by the lift status function's ?up=): a dot with
