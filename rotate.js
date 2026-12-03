@@ -326,47 +326,73 @@
     },
   });
 
-  // ---------- the "Sharp outdoor (vector)" map style (leaflet-maplibre-gl, loaded on first use) ----------
-  // Its MapLibre canvas sits in the turning tile pane, so it turns with the map, but the add-on places the canvas from
-  // the screen's top-left corner and the map's north-up box, which are off once the map is turned. Place it around
-  // the middle of the screen instead, and make it big enough to fill the corners of a turned screen.
+  // ---------- maps drawn by MapLibre on the flat map (leaflet-maplibre-gl: ADV topo, Moto's roads, Fishing's water) ----------
+  // Its canvas sits in the turning tile pane. Turned with the rest of the pane, the names MapLibre draws turned too and
+  // read upside down past sideways (alex 2026-12-03, screenshot near Daisy Lake). So the canvas is turned back to face
+  // the screen, and MapLibre turns the map itself (its own bearing): names stay level and line names read the right
+  // way up at any turn, as in 3D. The add-on placed the canvas from the screen's top-left corner and the north-up box;
+  // it's placed round the middle of the screen instead.
+  const glDeg = (map) => (map && map._rotate ? map._turnDeg || 0 : 0);
   function glPatch() {
     const P = L.MaplibreGL && L.MaplibreGL.prototype;
     if (!P || P._tfTurn) return;
     P._tfTurn = true;
     const topLeft = (g) => g._map.containerPointToLayerPoint(g._map.getSize().divideBy(2)).subtract(g.getSize().divideBy(2))._round();
+    // At tl (layer point), turned back by the map's turn round its own middle, so it faces the screen.
+    const place = (g) => {
+      const tl = (g._tl = topLeft(g)), st = g._container.style, d = glDeg(g._map);
+      g._container._leaflet_pos = tl;
+      st.transformOrigin = "50% 50%";
+      st.transform = `translate3d(${tl.x}px,${tl.y}px,0)` + (d ? ` rotate(${-d}deg)` : "");
+    };
+    P._tfPlace = function () { place(this); };
     P._initContainer = function () {
       this._container = L.DomUtil.create("div", "leaflet-gl-layer");
       this._resizeContainer();
-      L.DomUtil.setPosition(this._container, (this._tl = topLeft(this)));
+      place(this);
+    };
+    // Added again (a style or sport switch) after the map turned: placed for the turn of now.
+    const onAdd = P.onAdd;
+    P.onAdd = function (map) {
+      const r = onAdd.call(this, map);
+      if (this._container && this._map) place(this);
+      return r;
     };
     P._update = function () {
       if (!this._map) return;
       this._offset = this._map.containerPointToLayerPoint([0, 0]);
       if (this._zooming) return;
-      L.DomUtil.setPosition(this._container, (this._tl = topLeft(this)));
+      place(this);
       this._transformGL(this._glMap);
     };
+    const transformGL = P._transformGL;
+    P._transformGL = function (gl) {
+      const tr = gl._getTransformForUpdate && gl._getTransformForUpdate();
+      if (!tr || !tr.setCenter || !tr.setBearing) return transformGL.call(this, gl);
+      const c = this._map.getCenter();
+      tr.setCenter(maplibregl.LngLat.convert([c.lng, c.lat]));
+      tr.setZoom(this._map.getZoom() - 1);
+      tr.setBearing(-glDeg(this._map));
+      gl.transform.apply(tr);
+      gl._fireMoveEvents();
+    };
+    // The canvas faces the screen, so a zoom's slide and scale are worked out on the screen: the spot zoomed on (e.center)
+    // ends up in the middle of the screen.
     P._animateZoom = function (e) {
-      const map = this._map, tl = this._tl || topLeft(this);
-      const at = map._latLngToNewLayerPoint(map.layerPointToLatLng(tl), e.zoom, e.center).subtract(tl);
-      L.DomUtil.setTransform(this._glMap._actualCanvas, at, map.getZoomScale(e.zoom));
+      const map = this._map, s = map.getZoomScale(e.zoom), mid = map.getSize()._divideBy(2), half = this.getSize()._divideBy(2);
+      const tl = mid.subtract(half), at = tl.subtract(map.latLngToContainerPoint(e.center))._multiplyBy(s)._add(half);
+      L.DomUtil.setTransform(this._glMap._actualCanvas, at, s);
     };
     P._transitionEnd = function () {
       L.Util.requestAnimFrame(function () {
         if (!this._map || !this._glMap) return;
         this._resizeContainer();
+        place(this);   // a new size turns round a new middle
         L.DomUtil.setTransform(this._glMap._actualCanvas, L.point(0, 0), 1);
         this._glMap.once("moveend", L.Util.bind(this._zoomEnd, this));
-        this._glMap.jumpTo({ center: this._map.getCenter(), zoom: this._map.getZoom() - 1 });
+        this._glMap.jumpTo({ center: this._map.getCenter(), zoom: this._map.getZoom() - 1, bearing: -glDeg(this._map) });
       }, this);
     };
-  }
-  // Extra canvas around the screen (as a share of its size) so a screen turned by the map's bearing stays covered.
-  function glPadding(map) {
-    const b = map.getBearing() * Math.PI / 180, s = map.getSize(), c = Math.abs(Math.cos(b)), n = Math.abs(Math.sin(b));
-    const need = Math.max(((s.x * c + s.y * n) / s.x - 1) / 2, ((s.x * n + s.y * c) / s.y - 1) / 2);
-    return Math.max(0.1, Math.ceil((need + 0.04) * 20) / 20);
   }
   function glTrack(map) {
     const gls = new Set();
@@ -374,20 +400,29 @@
     map.addLayer = function (layer) {
       glPatch();
       if (L.MaplibreGL && layer instanceof L.MaplibreGL) {
-        gls.add(layer); layer.options.padding = glPadding(map);
+        gls.add(layer);
         // Made before the patch: follows with the layer's _update of the moment (map3d.js rests it, as of this add).
         layer._throttledUpdate = L.Util.throttle(function (e) { this._update(e); }, layer.options.updateInterval, layer);
       }
       return addLayer.apply(this, arguments);
     };
     map.on("layerremove", (e) => gls.delete(e.layer));
-    const fit = (shrink) => gls.forEach((g) => {
-      if (!g._map || !g._glMap) return;
-      const want = glPadding(map), cur = g.options.padding;
-      if (want > cur || (shrink && want < cur)) { g.options.padding = want; g._resize(); }
+    // A turn: MapLibre turns its own map, once per frame at most, and draws it in that same frame, so the map never
+    // shows a frame turned back but not yet drawn at the new bearing. During a pinch that also twists (_zooming, when
+    // _update waits) the canvas is still turned back and MapLibre's bearing set, or the corners would show empty.
+    let turnReq = 0;
+    map.on("rotate", () => {
+      if (turnReq || !gls.size) return;
+      turnReq = L.Util.requestAnimFrame(() => {
+        turnReq = 0;
+        gls.forEach((g) => {
+          if (!g._map || !g._glMap) return;
+          if (!g._zooming) g._update();
+          else if (!map._animatingZoom) { g._tfPlace(); g._transformGL(g._glMap); }
+          try { if (g._glMap.redraw && g._glMap.style) g._glMap.redraw(); } catch {}
+        });
+      });
     });
-    const grow = L.Util.throttle(() => fit(false), 250);
-    map.on("rotate", grow).on("rotateend resize", () => fit(true));
   }
 
   // ---------- compass button ----------

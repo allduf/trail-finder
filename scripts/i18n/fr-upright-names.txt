@@ -1,0 +1,1 @@
+On the ADV map, road and place names now stay the right way up when you turn the flat map. ||| Sur la carte ADV, les noms des routes et des lieux restent maintenant à l'endroit quand vous tournez la carte à plat.
