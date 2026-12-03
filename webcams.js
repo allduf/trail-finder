@@ -83,7 +83,11 @@ dialog.wc-dlg .wc-foot a { color: var(--accent); font-weight: 600; }
   // ---------- pins ----------
   const layer = L.layerGroup();
   let glMarkers = [], selected = null;
-  const pinHtml = (c, n) => `<div class="wc-pin${c.kind === "backcountry" ? " bc" : c.kind === "road" ? " road" : ""}${selected && groupOf(selected) === groupOf(c) && (n > 1 || selected === c) ? " on" : ""}" style="position:relative">📷${n > 1 ? `<b>${n}</b>` : ""}</div>`;
+  const pinHtml = (c, n) => {
+    const cls = `wc-pin${c.kind === "backcountry" ? " bc" : c.kind === "road" ? " road" : ""}`, on = !!selected && groupOf(selected) === groupOf(c) && (n > 1 || selected === c);
+    // The app's one pin look (line-icons.js tfPin); the old html if a stale line-icons.js has none.
+    return window.tfPin ? window.tfPin("camera", { cls, n, on }) : `<div class="${cls}${on ? " on" : ""}" style="position:relative">📷${n > 1 ? `<b>${n}</b>` : ""}</div>`;
+  };
   // Far out, one pin per resort (the first cam in the list, the one that matters most); zoomed in, every cam.
   // In between (zoom 9 to 12), a resort's cams within 1 km of each other share one pin with a count: Whistler village
   // had four pins on top of the town's name (app review 2026-11-02), while the peak cams keep their own.

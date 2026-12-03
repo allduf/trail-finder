@@ -16,13 +16,16 @@
   // Outside Moto nothing is drawn: once something was sent, an empty layer clears it from a native map left open under
   // the page (another sport picked there, sport switch test 2026-11-22), then nothing more.
   let had = false;
-  if (N.on) N.on("closed", () => { had = false; });   // a new native screen starts with nothing to clear
+  let picsSent = false;
+  if (N.on) N.on("closed", () => { had = false; picsSent = false; });   // a new native screen starts with nothing to clear
   N.addLayer("moto", () => {
     if (ios && !(N.has && N.has("moto-safe"))) return null;
     const d = window.tfMoto && window.tfMoto.native3d ? window.tfMoto.native3d() : null;
     if (!d) { if (!had) return null; had = false; return JSON.stringify({ roads: false, ften: "", pts: [] }); }
     had = true;
     d.pts = d.pts.map((p) => [p[0], p[1], p[2], p[3], t(p[4])]);
+    // The stops' pin pictures (alex 2026-12-02: one pin look in every sport), once per native screen.
+    if (!picsSent && window.tfMoto.pinPics) { const pics = window.tfMoto.pinPics(); if (Object.keys(pics).length) { d.pics = pics; picsSent = true; } }
     return JSON.stringify(d);
   });
   // moto.js sends the stops again (tfNative.send) whenever they change while the native map is open: the page's map

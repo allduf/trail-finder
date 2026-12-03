@@ -314,8 +314,11 @@ dialog.mt-dlg .mt-xb { font: inherit; border: 0; background: var(--chip); color:
 .mt-mapkey .mt-keybox b { display: block; margin: 4px 0 2px; font-size: 11px; }
 .mt-mapkey .mt-keybox i { display: inline-block; width: 14px; height: 10px; border-radius: 3px; margin-right: 6px; vertical-align: -1px; }
 .mt-mapkey .mt-keybox i.d { width: 10px; border-radius: 50%; }
+.mt-mapkey .mt-keybox .tf-pin.mt-kpin { display: inline-grid; width: 18px; height: 18px; border-radius: 5px; border-width: 1.5px; margin-right: 6px; vertical-align: -4px; box-shadow: 0 0 0 1px #0002; cursor: inherit; }
+.mt-mapkey .mt-keybox .tf-pin.mt-kpin > svg { width: 11px; height: 11px; }
 .mapwrap.is3d .mt-mapkey { margin-bottom: 46px; }
-.mt-pin { position: relative; width: 22px; height: 22px; margin: -11px 0 0 -11px; border-radius: 50%; display: grid; place-items: center; color: #fff; font: 800 11px/1 system-ui, sans-serif; box-shadow: 0 0 0 2px #fff, 0 1px 4px #0006; }
+/* The stops in the app's one pin look (line-icons.js tfPin, alex 2026-12-02): a rounded square, white edge, white line icon. */
+.mt-pin { position: relative; box-sizing: border-box; width: 26px; height: 26px; margin: -13px 0 0 -13px; border-radius: 8px; border: 2px solid #fff; display: grid; place-items: center; color: #fff; font: 800 13px/1 system-ui, sans-serif; box-shadow: 0 1px 4px #0008; cursor: pointer; }
 .mt-pin::before { content: ""; position: absolute; inset: -9px; border-radius: 50%; }
 #motoPane .mt-facts { list-style: none; margin: 6px 0; padding: 0; display: flex; flex-wrap: wrap; gap: 5px; }
 #motoPane .mt-facts li { font-size: .78rem; font-weight: 700; padding: 3px 8px; border-radius: 999px; background: color-mix(in srgb, var(--c, #2b8a3e) 12%, var(--panel)); color: var(--ink, inherit); }
@@ -946,7 +949,7 @@ body:not(.sport-moto) .mt-flybar { display: none !important; }
 
   // ---------- the spot: a road, a pin or a point on the map ----------
   let spot = null, spotSeq = 0;   // { lat, lon, how: "tap" | "pin" | "centre", pin, road }
-  const spotMarker = L.marker([0, 0], { pane: "moto", interactive: false, keyboard: false, icon: L.divIcon({ className: "", html: `<div class="mt-pin" style="background:${ACC};width:16px;height:16px;margin:-8px 0 0 -8px"></div>`, iconSize: [0, 0] }) });
+  const spotMarker = L.marker([0, 0], { pane: "moto", interactive: false, keyboard: false, icon: L.divIcon({ className: "", html: `<div class="mt-pin" style="background:${ACC};width:16px;height:16px;margin:-8px 0 0 -8px;border-radius:50%"></div>`, iconSize: [0, 0] }) });
   function setSpot(lat, lon, how, pin) {
     spot = { lat, lon, how, pin, road: how === "tap" ? tileRoadAt(lat, lon) : null };
     if (how === "centre") spotLayer.removeLayer(spotMarker); else { spotMarker.setLatLng([lat, lon]); spotLayer.addLayer(spotMarker); }
@@ -2299,7 +2302,7 @@ ${route.line.map((p) => `<trkpt lat="${p[0].toFixed(6)}" lon="${p[1].toFixed(6)}
     box.innerHTML = (shown.has("roads") ? `<b>Dirt roads for your ${esc(cur().name || TYPES[cur().type].label)}</b>${Object.entries(FIT).map(([, [l, c]]) => `<div>${i(c)}${esc(l)}</div>`).join("")}<div style="color:#666">Dashed: a track (two-track). Solid: a gravel road. Your bike rides grade ${cap} well.</div>` : "")
       + (shown.has("rules") ? `<b>Land</b>${["no", "roads", "fee", "ask"].map((k) => `<div>${i(RULES[k].color)}${esc(RULES[k].label)}</div>`).join("")}` : "")
       + (shown.has("crown") && window.tfCrown ? `<b>Crown land</b><div>${i(window.tfCrown.COL.crown)}Crown land: public</div><div>${i(window.tfCrown.COL.private)}Private land</div><div>${i(window.tfCrown.COL.lease)}Crown lease (SK farm land)</div>` : "")
-      + (["fuel", "camp", "hot", "shop", "ferry"].some((k) => shown.has(k)) ? `<b>Stops</b>${["fuel", "camp", "hot", "shop", "ferry"].filter((k) => shown.has(k)).map((k) => `<div>${i(PT[k].c, 1)}${esc(PT[k].name)}</div>`).join("")}` : "")
+      + (["fuel", "camp", "hot", "shop", "ferry"].some((k) => shown.has(k)) ? `<b>Stops</b>${["fuel", "camp", "hot", "shop", "ferry"].filter((k) => shown.has(k)).map((k) => `<div>${window.tfPin && window.tfLine ? window.tfPin(window.tfLine(PT[k].t, 11), { c: PT[k].c, size: "sm", cls: "mt-kpin" }) : i(PT[k].c, 1)}${esc(PT[k].name)}</div>`).join("")}` : "")
       + (route ? `<b>Your route</b><div>${i("#495057")}Paved</div><div>Dirt in the colours above</div>` : "")
       || "<p>No layers on: turn some on in Layers.</p>";
   }
@@ -2340,21 +2343,36 @@ ${route.line.map((p) => `<trkpt lat="${p[0].toFixed(6)}" lon="${p[1].toFixed(6)}
       const pdata = pts3dData(g, on);
       if (!g.getSource("mt-pts")) {
         g.addSource("mt-pts", { type: "geojson", data: pdata });
-        g.addLayer({ id: "mt-pts", type: "circle", source: "mt-pts", paint: { "circle-color": ["get", "c"], "circle-radius": 7, "circle-stroke-color": "#fff", "circle-stroke-width": 2, "circle-pitch-alignment": "viewport" } });
+        // Each stop as its pin (line-icons.js tfPinCanvas, the flat map's look: alex 2026-12-02), or a dot as before.
+        if (pinPics(g)) g.addLayer({ id: "mt-pts", type: "symbol", source: "mt-pts", layout: { "icon-image": ["concat", "mt-pin-", ["get", "k"]], "icon-allow-overlap": true, "icon-pitch-alignment": "viewport" } });
+        else g.addLayer({ id: "mt-pts", type: "circle", source: "mt-pts", paint: { "circle-color": ["get", "c"], "circle-radius": 7, "circle-stroke-color": "#fff", "circle-stroke-width": 2, "circle-pitch-alignment": "viewport" } });
       } else g.getSource("mt-pts").setData(pdata);
     };
     if (g.style && (g.style._loaded || g.isStyleLoaded())) apply();
     else if (!wait3d) { wait3d = true; const go = () => { if (!wait3d) return; wait3d = false; apply(); }; g.once("style.load", go); g.once("load", go); g.once("idle", go); }
   }
+  // The stops' pin pictures on a 3D map (once per map): true when every kind has one.
+  const pinPic = (k) => (window.tfPinCanvas && window.tfLine ? window.tfPinCanvas(window.tfLine(PT[k].t, 16), PT[k].c, 24) : null);
+  function pinPics(g) {
+    try {
+      for (const k of Object.keys(PT)) {
+        if (g.hasImage("mt-pin-" + k)) continue;
+        const cv = pinPic(k);
+        if (!cv) return false;
+        g.addImage("mt-pin-" + k, cv.getContext("2d").getImageData(0, 0, cv.width, cv.height), { pixelRatio: 2 });
+      }
+      return true;
+    } catch { return false; }
+  }
   // The stops on the 3D map, one dot per spot of the screen: tilted, the far ground holds many dots in little room (alex
   // 2026-11-05, "see if anything else is too crowded": green campsite dots all over the mountains past Squamish).
   function pts3dData(g, on) {
-    const room = [], GAP = 18, feats = [];
+    const room = [], GAP = 28, feats = [];   // 28: room for the pins (24 px) that replaced the 18 px dots
     if (on) pts3d.forEach((x, n) => {
       const q = g.project([x.p[1], x.p[0]]);
       if (room.some((o) => Math.abs(o.x - q.x) < GAP && Math.abs(o.y - q.y) < GAP)) return;
       room.push(q);
-      feats.push({ type: "Feature", properties: { n, c: PT[x.k].c }, geometry: { type: "Point", coordinates: [x.p[1], x.p[0]] } });
+      feats.push({ type: "Feature", properties: { n, c: PT[x.k].c, k: x.k }, geometry: { type: "Point", coordinates: [x.p[1], x.p[0]] } });
     });
     return { type: "FeatureCollection", features: feats };
   }
@@ -3042,6 +3060,14 @@ ${route.line.map((p) => `<trkpt lat="${p[0].toFixed(6)}" lon="${p[1].toFixed(6)}
       const cap = capOf(cur()), on = shown.has("roads");
       return { roads: on, road: FIT[fitOf(2, cap)][1], track: FIT[fitOf(3, cap)][1], ften: on ? ftenTiles(ftenSld()) : "",
         pts: (sentPts = pts3d.slice()).map((x) => [x.p[0], x.p[1], x.k, PT[x.k].c, x.p[2] || PT[x.k].name]) };
+    },
+    // Each kind's pin picture (2x PNG, base64) for native 3D, as the flat map draws it. The app builds of the next shared
+    // build round draw them in place of their own dots (NativeMoto reading pics); builds
+    // without it ignore them and keep their dots.
+    pinPics: () => {
+      const out = {};
+      for (const k of Object.keys(PT)) { const cv = pinPic(k); if (cv) out[k] = cv.toDataURL("image/png").replace(/^data:image\/png;base64,/, ""); }
+      return out;
     },
     // "Details" on a stop's card there: that stop's card here (true when one is at that spot).
     openPointAt: (lat, lon) => {

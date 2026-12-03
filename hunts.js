@@ -227,7 +227,7 @@ body.sport-hunt dialog.sp-log .sp-bars i { background: ${COLOR}; }
 .hh-bar small { color: var(--muted); }
 .hh-bar button { flex: none; width: 34px; height: 34px; border-radius: 50%; border: 1px solid var(--line); background: var(--chip, #eee); color: var(--fg); font-size: 1rem; cursor: pointer; }
 @media (max-width: 760px) { .hh-bar { top: calc(env(safe-area-inset-top, 0px) + 84px); left: 12px; right: 12px; transform: none; max-width: none; } .hh-bar span { flex: 1; } }   /* under the map buttons */
-.hh-pin { display: grid; place-items: center; font-size: 15px; background: #fff; color: ${COLOR}; border-radius: 50%; border: 2px solid ${COLOR}; box-shadow: 0 1px 4px rgba(0,0,0,.3); }`;
+.hh-pin { box-sizing: border-box; display: grid; place-items: center; font-size: 13px; background: ${COLOR}; color: #fff; border-radius: 8px; border: 2px solid #fff; box-shadow: 0 1px 4px #0008; }`;
   document.head.append(css);
 
   // ---------- the header link follows the sport ----------

@@ -26,7 +26,7 @@
 
   const css = document.createElement("style");
   css.textContent = `
-.sa-pin { box-sizing: border-box; width: 26px; height: 26px; border-radius: 50%; display: grid; place-items: center; background: #5f3dc4; color: #fff; border: 2px solid #fff; box-shadow: 0 1px 4px #0008; font-size: 13px; cursor: pointer; }
+.sa-pin { box-sizing: border-box; width: 28px; height: 28px; border-radius: 8px; display: grid; place-items: center; background: #5f3dc4; color: #fff; border: 2px solid #fff; box-shadow: 0 1px 4px #0008; font-size: 13px; cursor: pointer; }
 .sa-pin.traverse { background: #9c36b5; }
 .sa-pin.expedition { background: #343a40; }
 .sa-pin.on { border-color: #ffe14d; box-shadow: 0 0 0 3px #ffe14d, 0 1px 4px #0008; }
@@ -103,7 +103,7 @@ dialog.sa-dlg .sa-list button small { display: block; color: var(--muted); font-
     if (!shown()) return;
     const gl = window.trailMap3d;
     for (const a of areas) {
-      const m = L.marker([a.lat, a.lon], { icon: L.divIcon({ className: "", html: pinHtml(a), iconSize: [26, 26], iconAnchor: [13, 13] }), keyboard: true, title: a.name, zIndexOffset: 300 });
+      const m = L.marker([a.lat, a.lon], { icon: L.divIcon({ className: "", html: pinHtml(a), iconSize: [28, 28], iconAnchor: [14, 14] }), keyboard: true, title: a.name, zIndexOffset: 300 });
       m.bindTooltip(esc(a.name), { direction: "top", offset: [0, -13] });
       m.on("click", (e) => { L.DomEvent.stopPropagation(e); open(a); });
       layer.addLayer(m);
