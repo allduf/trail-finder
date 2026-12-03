@@ -351,7 +351,7 @@ dialog.uh-dlg .uh-none { margin: 6px 0 0; font-size: .8rem; color: var(--muted);
       x.t && ["Status set", fmtDay(x.t)],
     ].filter(Boolean);
     const shut = x.kind !== "route" && (st === "closed" || st === "perm");
-    const lead = x.kind === "perm" ? `${s.name} marks this area as permanently closed.` : shut ? `${s.name} marks this zone as closed today.` : "";
+    const lead = x.kind === "perm" ? `${s.name} marks this area as permanently closed.` : shut ? `${s.name} marks this zone as closed.` : "";
     dlg.innerHTML = `<button type="button" class="uh-x" aria-label="Close">✕</button>
       <h2>${esc(x.n || kind)}</h2>
       <p class="uh-sub"><span>${esc(kind)}</span> · <span>${esc(s.name)}</span></p>
@@ -359,7 +359,7 @@ dialog.uh-dlg .uh-none { margin: 6px 0 0; font-size: .8rem; color: var(--muted);
       ${rows.length ? `<dl>${rows.map(([a, b]) => `<dt>${esc(a)}</dt><dd>${esc(b)}</dd>`).join("")}</dl>` : ""}
       ${x.kind === "route" && s.notes && s.notes[x.n] ? `<p class="uh-rule">${esc(s.notes[x.n])}</p>` : ""}
       ${x.kind === "route" ? `<p class="uh-rule">${esc(s.rule)}</p>` : ""}
-      ${shut && s.why ? `<h3 class="uh-why">Why it's closed</h3><p class="uh-rule">${esc(s.why[st])}</p>${s.closedRule ? `<p class="uh-rule">${esc(s.closedRule)}</p>` : ""}<p class="uh-none">Outline exactly as on the resort's map. It is drawn roughly and can take in the edge of runs next to it: the signs and ropes on the mountain mark the closure.</p>` : ""}
+      ${shut && s.why && s.why[st] ? `<h3 class="uh-why">Why it's closed</h3><p class="uh-rule">${esc(s.why[st])}</p>${s.closedRule ? `<p class="uh-rule">${esc(s.closedRule)}</p>` : ""}<p class="uh-none">Outline exactly as on the resort's map. It is drawn roughly and can take in the edge of runs next to it: the signs and ropes on the mountain mark the closure.</p>` : ""}
       <p class="uh-foot"><span>From ${esc(s.name)}'s terrain status map, set by the resort.</span> ${v.at ? `<span>Read ${esc(ago(v.at))}.</span> ` : ""}<span>Status can change at any time: the resort's map and the signs on the mountain are the reference.</span><br>${linkA(s.map, "Terrain status map")} · ${shut && s.safety ? `${linkA(s.safety, "Mountain safety")} · ` : ""}${linkA(s.rules, "Uphill rules")}</p>`;
     dlg.querySelector(".uh-x").onclick = () => dlg.close();
     if (!dlg.open) dlg.showModal();

@@ -3,7 +3,7 @@ Closed areas at Whistler Blackcomb ||| Secteurs fermés à Whistler Blackcomb
 None marked closed on the resort's map. ||| Aucun secteur indiqué fermé sur la carte de la station.
 From the resort's terrain status map ||| Selon la carte de l'état du terrain de la station
 The resort's terrain status map didn't answer just now. ||| La carte de l'état du terrain de la station n'a pas répondu à l'instant.
-Whistler Blackcomb marks this zone as closed today. ||| Whistler Blackcomb indique cette zone comme fermée aujourd'hui.
+Whistler Blackcomb marks this zone as closed. ||| Whistler Blackcomb indique cette zone comme fermée.
 Why it's closed ||| Pourquoi c'est fermé
 The resort's map gives no reason for each zone. Its safety page says areas can be closed for avalanche danger, debris or control work; cliffs, fallen trees, ditches or holes; a race or event; or machinery operating. ||| La carte de la station ne donne pas de raison pour chaque zone. Sa page sur la sécurité indique que des secteurs peuvent être fermés en raison du danger d'avalanche, de débris ou de travaux de contrôle; de falaises, d'arbres tombés, de fossés ou de trous; d'une course ou d'un événement; ou de machinerie en marche.
 The resort's map gives no reason for each permanently closed area. Its safety page lists permanent closures among its closed areas. ||| La carte de la station ne donne pas de raison pour chaque secteur fermé en permanence. Sa page sur la sécurité compte les fermetures permanentes parmi ses secteurs fermés.

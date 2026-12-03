@@ -788,15 +788,17 @@ async function sportRun(sport, dev) {
       ? { type: "FeatureCollection", features: [{ type: "Feature", geometry: { type: "Polygon", coordinates: [[[-122.89, 50.10], [-122.88, 50.10], [-122.88, 50.11], [-122.89, 50.10]]] }, properties: { NAME: "Test Closure", MOUNTAIN: "Blackcomb" } }] }
       : /Backcountry_Access/.test(u)
         ? { type: "FeatureCollection", features: [{ type: "Feature", geometry: { type: "LineString", coordinates: [[-122.95, 50.09], [-122.94, 50.08]] }, properties: { Name: "Test Route", mountain: "Whistler", status: "1", Timestamp: Date.now() - 864e5 } }] }
-        : { type: "FeatureCollection", features: [] };
+        : /WB_Zones/.test(u)
+          ? { type: "FeatureCollection", features: [{ type: "Feature", geometry: { type: "Polygon", coordinates: [[[-122.90, 50.10], [-122.89, 50.10], [-122.89, 50.11], [-122.90, 50.10]]] }, properties: { Name: "Test Zone", mountain: "Blackcomb", status: "3", Timestamp: Date.now() - 864e5 } }] }
+          : { type: "FeatureCollection", features: [] };
     await page.route(/services3\.arcgis\.com\/.+\/query\?/, (r) => r.fulfill({ contentType: "application/json", headers: { "access-control-allow-origin": "*" }, body: JSON.stringify(fake(r.request().url())) }));
     await step(p, sport, "Uphill routes: a route's box and a permanently closed area", async () => {
       await page.waitForFunction(() => !!window.tfUphill, null, { timeout: 15000 });
       await page.evaluate(() => { window.tfLeaflet.setView([50.09, -122.93], 13, { animate: false }); return window.tfUphill.poll(); });
-      await page.waitForFunction(() => window.tfUphill.items("wb").length === 2, null, { timeout: 15000 });
+      await page.waitForFunction(() => window.tfUphill.items("wb").length === 3, null, { timeout: 15000 });
       // A closed area's box says it's closed and what the resort gives as reasons (alex 2026-12-03: "when we click on the zone
       // it should tell that that zone it close and why").
-      for (const [n, want] of [["Test Route", /Open/], ["Test Closure", /permanently closed[\s\S]*Why it's closed[\s\S]*Mountain safety/]]) {
+      for (const [n, want] of [["Test Route", /Open/], ["Test Closure", /permanently closed[\s\S]*Why it's closed[\s\S]*Mountain safety/], ["Test Zone", /Closed today[\s\S]*Why it's closed[\s\S]*avalanche danger/]]) {
         // Closed in the page, then the next box waited for by its name: Escape's close can land after the next open in
         // WebKit (CI 2026-12-02: the second box read empty).
         await page.evaluate(() => { const d = document.querySelector("dialog.uh-dlg[open]"); if (d) d.close(); });

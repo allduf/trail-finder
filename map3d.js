@@ -94,6 +94,7 @@
   const tiltUp = () => { if (!gl) return; tiltEnd = Date.now() + TILT_MS + 100; let p = searchTilt ? Math.min(tilt, 55) : tilt; if (gl.getZoom() < WIDE_Z) p = Math.min(p, WIDE_TILT); searchTilt = false; gl.easeTo({ pitch: p, duration: TILT_MS, easing: (t) => 1 - (1 - t) ** 3 }); };
   let hits = [];              // Leaflet layers that react to clicks, by index (the "id" of the 3D hit lines)
   let hitParts = [];          // their lines as [lng, lat] points, same index (nearestHit)
+  let hitAreas = [];          // filled areas (fill3d) that react to clicks: { l, polys } ([lng, lat] rings), tapped anywhere inside
   let hitDots = [];           // round markers that react to clicks (huts in Skiing...): { l, c: [lng, lat], r }
   let dashLayers = new Set(); // dashed line layers made so far, one per dash pattern
   let drawn = false;          // trails copied at least once
@@ -181,7 +182,7 @@
 
   function snapshot() {
     const lines = [], dots = [], hitLines = [], names = [], fills = [];
-    hits = []; hitParts = []; hitDots = [];
+    hits = []; hitParts = []; hitDots = []; hitAreas = [];
     let k = 0;
     // A trail's details are open: the other trail lines fade, as in 2D.
     const focus = map.getContainer().classList.contains("trail-focus");
@@ -223,8 +224,13 @@
         // its fill in 3D, draped on the ground under the lines, as on the flat map and native 3D.
         if (o.fill3d && l instanceof L.Polygon && o.fill !== false && o.fillOpacity > 0) {
           const raw = l.getLatLngs(), polys = Array.isArray(raw[0]) && Array.isArray(raw[0][0]) ? raw : [raw];
-          const coordinates = polys.map((pg) => pg.map((ring) => { const q = ring.map(ll); if (q.length) q.push(q[0]); return q; }).filter((q) => q.length > 3)).filter((pg) => pg.length);
-          if (coordinates.length) fills.push({ type: "Feature", geometry: { type: "MultiPolygon", coordinates }, properties: { f: o.fillColor || o.color, fo: Math.min(1, +o.fillOpacity) } });
+          // (an area whose outer ring is too short is left out whole: a hole must never become the filled part)
+          const coordinates = polys.map((pg) => pg.map((ring) => { const q = ring.map(ll); if (q.length) q.push(q[0]); return q; }))
+            .filter((pg) => pg.length && pg[0].length > 3).map((pg) => pg.filter((q) => q.length > 3));
+          if (coordinates.length) {
+            fills.push({ type: "Feature", geometry: { type: "MultiPolygon", coordinates }, properties: { f: o.fillColor || o.color, fo: Math.min(1, +o.fillOpacity) * (faded(o) ? 0.6 : 1) } });
+            if (o.interactive !== false && l.listens("click")) hitAreas.push({ l, polys: coordinates });
+          }
         }
       }
       parts = parts.filter((p) => p.length > 1);
@@ -4081,6 +4087,12 @@
       }
       return best;
     }
+    // The last-drawn filled area with the tapped ground spot inside it (outer ring in, not in a hole).
+    function areaAt(p) {
+      const inRing = (ring) => { let c = false; for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) { const [x1, y1] = ring[i], [x2, y2] = ring[j]; if ((y1 > p.lat) !== (y2 > p.lat) && p.lng < ((x2 - x1) * (p.lat - y1)) / (y2 - y1) + x1) c = !c; } return c; };
+      for (let k = hitAreas.length - 1; k >= 0; k--) if (hitAreas[k].polys.some((pg) => inRing(pg[0]) && !pg.slice(1).some(inRing))) return hitAreas[k].l;
+      return null;
+    }
     const toLL = (lngLat) => L.latLng(lngLat.lat, lngLat.lng);
     const skiPlanning = () => map.getContainer().classList.contains("sk-planning");
     gl.on("click", (e) => {
@@ -4104,7 +4116,9 @@
       if (dot) { dot.l.fire("click", { latlng: dot.l.getLatLng(), originalEvent: e.originalEvent }); return; }
       const f = near(e.point, TAP)[0], latlng = toLL(e.lngLat);
       const layer = f ? hits[f.properties.i] : hits[nearestHit(e.point, TAP + 4)];
+      const area = !layer && areaAt(e.lngLat);
       if (layer) layer.fire("click", { latlng, originalEvent: e.originalEvent });
+      else if (area) area.fire("click", { latlng, originalEvent: e.originalEvent });   // a tap inside a filled area (a closed zone), as on the flat map
       else {
         to2d();
         map.fire("click", { latlng, layerPoint: map.latLngToLayerPoint(latlng), containerPoint: map.latLngToContainerPoint(latlng), originalEvent: e.originalEvent });
