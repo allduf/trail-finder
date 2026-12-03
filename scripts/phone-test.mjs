@@ -584,7 +584,7 @@ async function sportRun(sport, dev) {
       } finally {
         await page.unroute("https://valhalla1.openstreetmap.de/**").catch(() => {});
         await page.evaluate(() => { const x = document.querySelector("#hkPlan [data-pl=clear]"); if (x) x.click(); const d = document.querySelector("#hkPlanBar [data-pb=done]"); if (d) d.click(); const c = document.querySelector("#hkPlan [data-close]"); if (c) c.click(); });
-        await back(page);
+        await page.evaluate(() => window.tfSnapTo && window.tfSnapTo("peek"));
       }
     }, 600);
     // alex 2026-12-02 (Old Office Space Approach, near Cal-Cheak): the card said "Start at Lower Chek Parking" while the trail
@@ -598,9 +598,9 @@ async function sportRun(sport, dev) {
       await wait(1500);
       // Opened as the Today card opens a hike (tfHike.open), by its OpenStreetMap way (way 1559191416).
       const name = await page.evaluate(() => { const H = window.tfHike; if (!H || !H.open || !H.open("w1559191416")) return ""; const h = document.querySelector("#hkHike:not([hidden]) h3"); return h ? h.textContent : ""; });
-      if (name !== "Old Office Space Approach") { note(p, sport, "Hike card start gap: Old Office Space Approach not on the map here (skipped)", true, ""); await back(page); return; }
+      if (name !== "Old Office Space Approach") { note(p, sport, "Hike card start gap: Old Office Space Approach not on the map here (skipped)", true, ""); await page.evaluate(() => window.tfSnapTo && window.tfSnapTo("peek")); return; }
       const t = await page.evaluate(() => document.getElementById("hkHike").textContent);
-      if (!/Start at Lower Chek Parking/.test(t)) { note(p, sport, "Hike card start gap: its start isn't Lower Chek Parking any more (skipped)", true, ""); await back(page); return; }
+      if (!/Start at Lower Chek Parking/.test(t)) { note(p, sport, "Hike card start gap: its start isn't Lower Chek Parking any more (skipped)", true, ""); await page.evaluate(() => window.tfSnapTo && window.tfSnapTo("peek")); return; }
       if (!/The trail on the map starts [\d.,]+ k?m from Lower Chek Parking/.test(t)) throw new Error("the card says \"Start at Lower Chek Parking\" with nothing about the trail on the map starting far from it");
       await page.evaluate(() => document.querySelector("#hkHike [data-hk=link]").click());
       await page.locator("#tfRisk [data-rk=ok]").click({ timeout: 5000 }).catch(() => {});
@@ -610,7 +610,7 @@ async function sportRun(sport, dev) {
       if (!/from Lower Chek Parking to the trail/.test(r.text) || !r.n) throw new Error("the way from the parking to the trail isn't shown");
       if (!/estimate/.test(r.text)) throw new Error("the way from the parking isn't called an estimate");
       await page.evaluate(() => { const c = document.querySelector("#hkHike [data-close]"); if (c) c.click(); });
-      await back(page);
+      await page.evaluate(() => window.tfSnapTo && window.tfSnapTo("peek"));
     }, 600);
   }
 
