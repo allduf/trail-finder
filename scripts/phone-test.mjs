@@ -970,6 +970,40 @@ async function seeThroughCheck() {
   results.push({ sport: "app", step: "Page stays see-through over the phone's map (quick reopen)", ok: !problems.length, note: problems.join(" · "), shot: "" });
   console.log(`${problems.length ? "✗" : "✓"} App builds: page stays see-through over the phone's map (quick reopen)${problems.length ? "\n    " + problems.join("\n    ") : ""}`);
 }
+// alex's computer, 2026-12-02 5:51 PM (Hiking 3D near Squamish): 7 "promise: HTTP 404 @map3d.js" errors reached his crash
+// alerts. photoBytes() started a photo download, then waited for Esri's tile map; a missing photo failed in the meantime
+// with nothing handling it yet. The download must be handled before any wait. Fails without the fix.
+async function photoWaitCheck() {
+  const t = await readFile(join(root, "map3d.js"), "utf8");
+  // Spaces optional: the tests run on the trimmed copy (scripts/trim-site.mjs).
+  const s0 = t.search(/async function photoBytes\(/), f = s0 < 0 ? "" : t.slice(s0, s0 + 2500);
+  const i = f.search(/const\s*own\s*=\s*tileBytes\(/), c = f.indexOf("own.catch(", i), w = f.indexOf("await", i);
+  const ok = i >= 0 && c > i && (w < 0 || c < w);
+  results.push({ sport: "app", step: "3D photo downloads never left unhandled", ok, note: ok ? "" : "map3d.js photoBytes(): own.catch() must come before the first await after tileBytes()", shot: "" });
+  console.log(`${ok ? "✓" : "✗"} 3D photo downloads never left unhandled`);
+}
+// alex's computer, 2026-12-02 5:46 PM: "Route doubles back (Plan a hike, back, 822 m)" reached his crash alerts. An out and
+// back to a point the person put in is their route, but the route server places that point up to 60 m from the tap, out
+// of the 50 m the check looked from the tap. hike.js now keeps each leg's end (the server's own place for the point).
+// A spur walked out and back to a point tapped 55 m beside its end: flagged from the tap alone, not with the leg ends,
+// and a turn in the middle of a leg is still flagged. Fails without the fix (hike.js passes no leg ends).
+async function hikeBackCheck() {
+  const problems = [];
+  const nb = (await import("node:module")).createRequire(import.meta.url)("../noback.js");
+  const at = (m, e = 0) => [50 + m / 111195, -123.1 + e / (111195 * Math.cos(50 * Math.PI / 180))];
+  const line = [];
+  for (let m = 0; m <= 400; m += 20) line.push(at(m));     // along a trail to the spur's end
+  for (let m = 380; m >= 0; m -= 20) line.push(at(m, 1)); // and back
+  for (let m = 20; m <= 300; m += 20) line.push(at(0, m)); // on along another trail
+  const turn = 20, ends = [0, turn, line.length - 1], tap = at(400, 55);
+  if (!nb.find(line, { stops: [at(0), tap, line[line.length - 1]] }).length) problems.push("test line not flagged from the taps (test is wrong)");
+  if (nb.find(line, { stops: [at(0), tap, line[line.length - 1]], keep: ends }).length) problems.push("an out and back to a leg's end is still flagged with keep");
+  if (!nb.find(line, { keep: [0, line.length - 1] }).length) problems.push("a turn in the middle of a leg is no longer flagged");
+  const h = await readFile(join(root, "hike.js"), "utf8");
+  if (!/tfNoBack\.check\("Plan a hike",\s*plan\.route\.line,\s*\{[^}]*keep:\s*plan\.route\.ends/.test(h) || !/ends\.push\(line\.length\s*-\s*1\)/.test(h)) problems.push("hike.js: Plan a hike must pass each leg's end (keep) to the noback check");
+  results.push({ sport: "app", step: "Plan a hike: out and back to a point put in isn't an error", ok: !problems.length, note: problems.join(" · "), shot: "" });
+  console.log(`${problems.length ? "✗" : "✓"} Plan a hike: out and back to a point put in isn't an error${problems.length ? "\n    " + problems.join("\n    ") : ""}`);
+}
 async function fullKeysCheck() {
   const m = (await readFile(join(root, "native-map.js"), "utf8")).match(/const\s*FULL\s*=\s*(\[[^\]]*\]);/);   // spaces optional: the tests run on the trimmed copy (scripts/trim-site.mjs)
   const full = m ? JSON.parse(m[1]) : null, next = await iosKeys(), problems = [];
@@ -1953,6 +1987,8 @@ await fontsCheck().catch((e) => results.push({ sport: "app", step: "Fonts come f
 await namesCheck().catch((e) => results.push({ sport: "app", step: "Names show without emoji", ok: false, note: String(e.message || e).slice(0, 200), shot: "" }));
 await backOnScreenCheck().catch((e) => results.push({ sport: "app", step: "iPhone map draws again back on screen", ok: false, note: String(e.message || e).slice(0, 200), shot: "" }));
 await photoFailCheck().catch((e) => results.push({ sport: "app", step: "Native map never stays blank (photos failed, memory warning)", ok: false, note: String(e.message || e).slice(0, 200), shot: "" }));
+await photoWaitCheck().catch((e) => results.push({ sport: "app", step: "3D photo downloads never left unhandled", ok: false, note: String(e.message || e).slice(0, 200), shot: "" }));
+await hikeBackCheck().catch((e) => results.push({ sport: "app", step: "Plan a hike: out and back to a point put in isn't an error", ok: false, note: String(e.message || e).slice(0, 200), shot: "" }));
 await seeThroughCheck().catch((e) => results.push({ sport: "app", step: "Page stays see-through over the phone's map (quick reopen)", ok: false, note: String(e.message || e).slice(0, 200), shot: "" }));
 await fullKeysCheck().catch((e) => results.push({ sport: "app", step: `iPhone builds ${FIRST_FULL.build}+ keep native 3D only`, ok: false, note: String(e.message || e).slice(0, 200), shot: "" }));
 await testPhonesCheck().catch((e) => results.push({ sport: "app", step: "Test phones send no usage", ok: false, note: String(e.message || e).slice(0, 200), shot: "" }));

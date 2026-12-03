@@ -1,0 +1,3 @@
+# English ||| French (Quebec). One line each.
+Tap any line or pin on the map to see what it is. ||| Touchez une ligne ou une épingle sur la carte pour voir ce que c'est.
+Map pins in every sport now share Skiing's look: a rounded square in the kind's colour with a white line icon. Hiking's trailheads, huts, viewpoints, water and crags are pins now instead of plain dots. ||| Les épingles de la carte ont maintenant la même allure dans tous les sports, comme en ski : un carré arrondi de la couleur du type, avec une icône blanche. En randonnée, les départs de sentier, refuges, points de vue, points d'eau et parois d'escalade sont maintenant des épingles plutôt que de simples points.

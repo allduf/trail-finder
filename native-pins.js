@@ -22,7 +22,7 @@
     { re: /\bwc-pin bc\b/, k: "cam", s: "Webcam", r: 20, c: "#0b7285" },
     { re: /\bwc-pin road\b/, k: "cam", s: "Highway camera", r: 20, c: "#5c677d" },
     { re: /\bwc-pin\b/, k: "cam", s: "Webcam", r: 20, c: "#1c1c1e" },
-    { re: /\bsk-pin\b[^>]*>\s*⛷/, k: "ski", s: "", r: 40, c: "#d9480f" },   // a ski tour start (winter.js)
+    { re: /\bsk-pin tour\b|\bsk-pin\b[^>]*>\s*⛷/, k: "ski", s: "", r: 40, c: "#d9480f" },   // a ski tour start (winter.js)
   ];
   const textOf = (h) => { const d = document.createElement("div"); d.innerHTML = String(h || ""); return d.textContent.replace(/\s+/g, " ").trim(); };
   const savedColour = () => { const b = document.body.classList; return b.contains("sport-hunt") ? "#a34f00" : b.contains("sport-fish") ? "#0c8599" : "#0a7d6e"; };
@@ -100,15 +100,31 @@
   let hits = [];   // the pins sent last, by number
   const paneHidden = new Map();
   const hiddenPane = (o) => {
-    const name = o.pane || "markerPane";
+    const name = (o.renderer && o.renderer.options.pane) || o.pane || "markerPane";   // a canvas point: its canvas's pane
     if (!paneHidden.has(name)) { const el = map.getPane(name); paneHidden.set(name, !el || getComputedStyle(el).display === "none"); }
     return paneHidden.get(name);
   };
+  // A point the flat map draws on its canvas (Fishing's points) with its pin's html (tfPin): sent as a pin with that
+  // picture, not as a dot (the dot is left out of the trails, below). Its picture is read off a copy of the html in a
+  // box out of sight, kept per html (alex 2026-12-02: the same pins on the phones as on the website).
+  let host = null;
+  const copies = new Map();   // html -> element
+  const copyOf = (html) => {
+    let el = copies.get(html);
+    if (el) return el;
+    if (!host) { host = document.createElement("div"); host.setAttribute("aria-hidden", "true"); host.style.cssText = "position:absolute;left:-9999px;top:0;pointer-events:none"; document.body.append(host); }
+    if (copies.size > 60) { copies.clear(); host.textContent = ""; }
+    el = document.createElement("div"); el.innerHTML = html; host.append(el); copies.set(html, el);
+    return el;
+  };
+  const canvasPin = (l) => l instanceof L.CircleMarker && typeof l.options.tfPin === "string" && l.options.interactive !== false && l.listens("click");
+  if (N.skip) N.skip((l) => canvasPin(l), "pins");
   function pins() {
     const out = [], near = map.getBounds().pad(2), given = new Set();
     hits = []; paneHidden.clear();
     map.eachLayer((l) => {
-      if (!tappable(l)) return;
+      const circ = canvasPin(l);
+      if (!circ && !tappable(l)) return;
       const o = l.options;
       // Moto's stops are drawn by their own native layer (NativeMoto.swift, native-moto.js).
       if (o.opacity === 0 || o.pane === "moto" || hiddenPane(o)) return;
@@ -117,11 +133,11 @@
       // A pin the flat map hides because it would sit on another (slackcountry.js declutter: names around the Spearhead)
       // stays off here too: the phone map showed them all, as dark squares (alex 2026-11-30, "There is too many point").
       if (l._icon && l._icon.querySelector(".sc-crowd")) return;
-      const io = o.icon.options || {}, h = io.html, html = (io.className || "") + " " + (h && h.outerHTML != null ? h.outerHTML : String(h || ""));
+      const io = circ ? { html: o.tfPin } : o.icon.options || {}, h = io.html, html = (io.className || "") + " " + (h && h.outerHTML != null ? h.outerHTML : String(h || ""));
       const kind = KINDS.find((x) => x.re.test(html));
       let name = String(o.title || "").trim(), sub = kind ? t(kind.s) : "";
       if (kind && kind.k === "search") name = textOf((/class="ps-pin-tx">([^<]*)</.exec(html) || [])[1]) || name.replace(/\s*\(.*\)$/, "");
-      if (!name) { const tip = l.getTooltip && l.getTooltip(); name = tip ? textOf(tip.getContent()) : ""; }
+      if (!name) { const tip = l.getTooltip && l.getTooltip(); name = tip ? textOf(typeof tip.getContent() === "function" ? "" : tip.getContent()) : ""; }
       // The rest keep their whole title as the name ("Trailhead: Lost Lake", "Oboe, north side: slackcountry, outside
       // ski patrol"): which side of the colon is the name differs from pin to pin.
       if (!name) name = textOf(h && h.outerHTML != null ? h.outerHTML : h).slice(0, 40) || t(kind && kind.s ? kind.s : "Pin");
@@ -129,7 +145,7 @@
       const k = kind ? kind.k : "pin";
       const props = { i: hits.length, n: name, s: sub, k, c, nd: k === "search" ? 1 : 0, img: `tfpin:${k}:${c.toLowerCase()}`, r: -(kind ? kind.r : 10 + Math.min(9, (o.zIndexOffset || 0) / 100)) };
       // Its own picture (above), or a name only.
-      const el = l._icon;
+      const el = circ ? copyOf(o.tfPin) : l._icon;
       const line = el && el.querySelector(".sc-pin");
       if (line) {
         // A slackcountry line's name (a coloured chip on the flat map) goes as its words in the chip's colour, as the
@@ -183,9 +199,9 @@
   N.addLayer("pins", () => { const d = nextPins != null ? nextPins : pins(); nextPins = null; sentPins = d; return d; }, (n, latlng) => setTimeout(() => {
     let best = null, bd = 3e-5;
     map.eachLayer((l) => {
-      if (!tappable(l)) return;
+      if (!tappable(l) && !canvasPin(l)) return;
       const p = l.getLatLng(), d = Math.abs(p.lat - latlng.lat) + Math.abs(p.lng - latlng.lng);
-      const io = l.options.icon.options || {}, h = io.html;
+      const io = canvasPin(l) ? {} : l.options.icon.options || {}, h = io.html;
       if (d < bd && !/\bps-pin\b/.test(h && h.outerHTML != null ? h.outerHTML : String(h || ""))) { best = l; bd = d; }
     });
     if (best) best.fire("click", { latlng: best.getLatLng() });
@@ -203,7 +219,7 @@
       nextPins = d; N.send("pins"); nextPins = null;
     }, ms);
   };
-  map.on("layeradd layerremove", (e) => { if (e.layer instanceof L.Marker) resend(400); });
+  map.on("layeradd layerremove", (e) => { if (e.layer instanceof L.Marker || (e.layer instanceof L.CircleMarker && e.layer.options.tfPin)) resend(400); });
   map.on("moveend", () => resend(600));
   // The flat map hid or showed slackcountry names that would overlap (slackcountry.js): the same here.
   window.addEventListener("tf:sc-declutter", () => resend(150));

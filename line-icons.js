@@ -112,6 +112,14 @@
     spring: '<path d="M4 17.5c0 1.9 3.6 3.5 8 3.5s8-1.6 8-3.5S16.4 14 12 14s-8 1.6-8 3.5z"/><path d="M8 11c-1-1.5 1-2.5 0-4.5M12 11c-1-1.5 1-2.5 0-4.5M16 11c-1-1.5 1-2.5 0-4.5"/>',
     sat: '<path d="m9.5 9.5 5 5M8 14l2-2M14 8l2-2"/><path d="m4.5 9.5 5-5 3 3-5 5zM14.5 19.5l5-5-3-3-5 5z"/><path d="M15 21a6 6 0 0 0 6-6"/>',
     // A saved hunting or fishing point's kinds, on its map pin and in its lists (alex 2026-11-21: line icons on pins too).
+    // Map pins (tfPin below, alex 2026-12-02 "standardize the icon style on the map in every sport"): a P that fits
+    // inside a pin's own box, a trailhead's signpost, toilets, a waterfall, a viewpoint's binoculars, a climbing carabiner.
+    pletter: '<path d="M8.5 20V4.5H13a4.5 4.5 0 0 1 0 9H8.5"/>',
+    signpost: '<path d="M12 3v18M12 5h6.5l2 2.5-2 2.5H12M12 12.5H5.5l-2 2.5 2 2.5H12M8.5 21h7"/>',
+    toilet: '<circle cx="7" cy="4.5" r="1.5"/><circle cx="17" cy="4.5" r="1.5"/><path d="M5 9h4l.5 5h-1v6h-3v-6h-1zM12 3v18M15 9h4l2 6h-2v5h-3v-5h-2z"/>',
+    waterfall: '<path d="M3 4h18M7 4v10M12 4v13M17 4v10"/><path d="M3 20c2-1.5 4-1.5 6 0s4 1.5 6 0 4-1.5 6 0"/>',
+    binoculars: '<circle cx="6.5" cy="15.5" r="3.5"/><circle cx="17.5" cy="15.5" r="3.5"/><path d="M3.5 13.5 6 6h3l1 8M20.5 13.5 18 6h-3l-1 8M10 12h4"/>',
+    carabiner: '<path d="M16 10.5 17.3 6.6A2.8 2.8 0 0 0 14.6 3H9.4a2.9 2.9 0 0 0-2.9 2.9v12.2A2.9 2.9 0 0 0 9.4 21h1.7a3 3 0 0 0 2.9-2.2l.6-2.3"/><path d="M17.3 6.6 13.2 17"/>',
     ladder: '<path d="M7 3v18M17 3v18M7 7h10M7 12h10M7 17h10"/>',
     eye: '<path d="M2 12s3.6-6.5 10-6.5S22 12 22 12s-3.6 6.5-10 6.5S2 12 2 12z"/><circle cx="12" cy="12" r="3"/>',
     leaf: '<path d="M5 19c0-8 5-14 15-15-1 10-7 15-15 15z"/><path d="M5 19 13 11"/>',
@@ -153,6 +161,65 @@
   const keyOfPin = (s) => { const k = keyOf(s); return k && PIN_E[k[0]] ? [k[0], PIN_E[k[0]], k[2]] : k; };
   window.tfLine = (s, size = 18) => { const k = keyOf(s); return k && !k[2].trim() ? draw(k[1], size) : String(s == null ? "" : s); };
   window.tfLineName = (name, size = 18) => (P[name] ? draw(name, size) : "");
+  // ---------- one look for every map pin, in every sport (alex 2026-12-02: "can we standardize the icon style on the
+  // map in every sport? i like the style in skiing") ----------
+  // Skiing's webcam pin: a rounded square in the kind's own colour, a white edge, a soft shadow and a white line icon,
+  // with a small red count when one pin stands for several. tfPin(icon, { c, n, cls, size, on, tag }) gives its html:
+  // icon is a drawing's name above, a whole <svg> (a sport's own drawing) or up to 3 letters; c the box colour (the
+  // colour the sport's Layers and Key already give that kind, so they still match); n a count (2 or more shows);
+  // cls more classes (each sport's own pin classes stay, for its taps, 3D ranks and native pins); size "sm" or "big";
+  // on the yellow ring of the pin that's open; tag a short word on the corner ("Book"). Native 3D (native-pins.js)
+  // draws its picture from this box as it is, so the phones show the same pins with no new build.
+  const escP = (s) => String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
+  window.tfPin = (icon, o = {}) => {
+    const k = String(icon == null ? "" : icon);
+    const inner = P[k] ? draw(k, 16) : /^<svg\b/.test(k) ? k : escP(k.slice(0, 3));
+    const cls = ["tf-pin", o.size === "sm" || o.size === "big" ? o.size : "", /^<svg|^$/.test(k) || P[k] ? "" : "tx", o.on ? "on" : "", o.cls || ""].filter(Boolean).join(" ");
+    const bg = o.c ? ` style="background:${escP(o.c)}"` : "";
+    const corner = o.n > 1 ? `<b>${o.n > 99 ? "99+" : o.n}</b>` : o.tag ? `<b class="tag">${escP(o.tag)}</b>` : "";
+    return `<div class="${cls}"${bg}>${inner}${corner}</div>`;
+  };
+  // The same pin as a picture, drawn at once on a canvas (no waiting for an image to load): for map layers that draw
+  // pictures, not html (the web 3D map's Moto and Fishing points, native 3D's Moto stops). tfPinCanvas(icon, c, side,
+  // scale) gives a canvas of side x side points (at scale, 2 by default) with the pin in it, or null if it can't.
+  // icon: a drawing's name above or a whole <svg> made of path, circle and rect parts (as all the line icons are).
+  const attr = (t, n) => { const m = new RegExp(`\\s${n}="([^"]*)"`).exec(t); return m ? m[1] : null; };
+  const pathsOf = (inner) => {
+    const p = new Path2D();
+    for (const m of String(inner).matchAll(/<(path|circle|rect)\b([^>]*)>/g)) {
+      const t = " " + m[2];
+      if (m[1] === "path") { const d = attr(t, "d"); if (d) p.addPath(new Path2D(d)); continue; }
+      if (m[1] === "circle") { const cx = +attr(t, "cx"), cy = +attr(t, "cy"), r = +attr(t, "r"); p.moveTo(cx + r, cy); p.arc(cx, cy, r, 0, Math.PI * 2); continue; }
+      const x = +attr(t, "x") || 0, y = +attr(t, "y") || 0, w = +attr(t, "width"), h = +attr(t, "height"), rx = +attr(t, "rx") || 0;
+      if (rx && p.roundRect) p.roundRect(x, y, w, h, rx); else p.rect(x, y, w, h);
+    }
+    return p;
+  };
+  const pathCache = new Map();
+  window.tfPinCanvas = (icon, c, side = 26, scale = 2) => {
+    try {
+      const k = String(icon || "");
+      const inner = P[k] || (/^<svg\b/.test(k) ? k.replace(/^<svg\b[^>]*>/, "").replace(/<\/svg>\s*$/, "") : "");
+      const sw = /^<svg\b/.test(k) ? +(attr(" " + k.slice(4, k.indexOf(">")), "stroke-width") || 2) : 2;
+      if (!pathCache.has(inner)) { if (pathCache.size > 60) pathCache.clear(); pathCache.set(inner, inner ? pathsOf(inner) : null); }
+      const path = pathCache.get(inner), pad = 3, full = side + pad * 2;
+      const cv = document.createElement("canvas");
+      cv.width = cv.height = Math.round(full * scale);
+      const g = cv.getContext("2d");
+      g.scale(scale, scale);
+      const rad = Math.min(8, side * 0.3);
+      const box = (dy, grow) => { g.beginPath(); if (g.roundRect) g.roundRect(pad - grow, pad - grow + dy, side + grow * 2, side + grow * 2, rad + grow); else g.rect(pad - grow, pad - grow + dy, side + grow * 2, side + grow * 2); };
+      box(1, 1); g.fillStyle = "rgba(0,0,0,.3)"; g.fill();   // a soft shadow under it
+      box(0, 0); g.fillStyle = c || "#1c1c1e"; g.fill();
+      box(0, -1); g.lineWidth = 2; g.strokeStyle = "#fff"; g.stroke();   // the white edge, inside the box as in CSS
+      if (path) {
+        const ic = side * 0.6, k2 = ic / 24;
+        g.translate(pad + (side - ic) / 2, pad + (side - ic) / 2); g.scale(k2, k2);
+        g.strokeStyle = "#fff"; g.lineWidth = sw; g.lineCap = g.lineJoin = "round"; g.stroke(path);
+      }
+      return cv;
+    } catch { return null; }
+  };
   const SKIP = /^(SCRIPT|STYLE|TEXTAREA|INPUT|SELECT|OPTION|svg)$/i;
   // One text node: the drawing goes in front of it and the emoji leaves the text. In two passes over all the text nodes
   // found (plan, then do): every parent's style is read before anything changes, so the browser works out the page's
@@ -284,6 +351,15 @@
   css.textContent = `svg.tf-line { flex: none; vertical-align: -3px; }
 svg.tf-line.tf-pin-line { vertical-align: -.2em; }
 .spb-i > svg.tf-line, .sport-menu button > span > svg.tf-line { display: block; margin: 0 auto; }
-.hub-card .ic svg.tf-line, .hub-tile .ic svg.tf-line { color: var(--accent, #2f9e5b); }`;
+.hub-card .ic svg.tf-line, .hub-tile .ic svg.tf-line { color: var(--accent, #2f9e5b); }
+.tf-pin { position: relative; box-sizing: border-box; width: 28px; height: 28px; border-radius: 8px; display: grid; place-items: center; background: #1c1c1e;
+  color: #fff; border: 2px solid #fff; box-shadow: 0 1px 4px #0008; cursor: pointer; line-height: 1; font: 800 12px/1 system-ui, sans-serif; }
+.tf-pin > svg { display: block; width: 16px; height: 16px; }
+.tf-pin.sm { width: 24px; height: 24px; border-radius: 7px; font-size: 11px; } .tf-pin.sm > svg { width: 14px; height: 14px; }
+.tf-pin.big { width: 32px; height: 32px; border-radius: 9px; font-size: 13px; } .tf-pin.big > svg { width: 19px; height: 19px; }
+.tf-pin.on { border-color: #ffe14d; box-shadow: 0 0 0 3px #ffe14d, 0 1px 4px #0008; }
+.tf-pin > b { position: absolute; top: -7px; right: -9px; min-width: 16px; height: 16px; padding: 0 3px; box-sizing: border-box; border-radius: 8px; background: #e03131;
+  color: #fff; font: 700 10px/16px system-ui, sans-serif; text-align: center; }
+.tf-pin > b.tag { background: #0b7a3e; border: 1.5px solid #fff; font: 800 9px/13px system-ui, sans-serif; height: auto; right: -12px; }`;
   document.head.appendChild(css);
 })();

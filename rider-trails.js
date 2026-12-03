@@ -64,7 +64,7 @@
   // ---------- styles ----------
   const css = document.createElement("style");
   css.textContent = `
-.rt-badge { width: 22px; height: 22px; border-radius: 50%; background: ${EDGE}; color: #14211a; font-weight: 900; font-size: 15px; line-height: 20px; text-align: center; border: 2px solid #fff; box-shadow: 0 1px 4px rgba(0,0,0,.35); }
+.rt-badge { width: 22px; height: 22px; border-radius: 7px; background: ${EDGE}; color: #14211a; font-weight: 900; font-size: 15px; line-height: 20px; text-align: center; border: 2px solid #fff; box-shadow: 0 1px 4px rgba(0,0,0,.35); }
 .rt-arrow { color: #14211a; font-size: 18px; font-weight: 900; text-shadow: 0 0 3px ${EDGE}, 0 0 3px ${EDGE}, 0 0 2px #fff; line-height: 1; }
 .rt-tag { display: inline-block; font-size: .72rem; font-weight: 700; padding: 1px 7px; border-radius: 999px; background: ${EDGE}; color: #14211a; vertical-align: 1px; white-space: nowrap; }
 .rt-pop { font-size: .92rem; }

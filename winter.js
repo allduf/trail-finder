@@ -571,10 +571,12 @@ body:not(.sport-ski) .lm-ski { display: none !important; }
 #skiPane .av-legend i { display: inline-block; width: 14px; height: 10px; border-radius: 2px; margin-right: 6px; vertical-align: -1px; border: 1px solid #0002; }
 #skiPane details summary { cursor: pointer; font-weight: 600; font-size: .85rem; }
 #skiPane details p { white-space: pre-line; }
-.sk-pin { display: grid; place-items: center; width: 22px; height: 22px; border-radius: 50%; border: 2px solid #fff; box-shadow: 0 1px 3px #0006; color: #fff; font-size: 12px; line-height: 1; }
-.sk-pin.on { outline: 3px solid #ffe14d; }
+/* Skiing's pins in the app's one pin look (line-icons.js tfPin, alex 2026-12-02): a rounded square, white edge, white line icon. */
+.sk-pin { box-sizing: border-box; display: grid; place-items: center; width: 26px; height: 26px; border-radius: 8px; border: 2px solid #fff; box-shadow: 0 1px 4px #0008; color: #fff; font-size: 13px; line-height: 1; cursor: pointer; }
+.sk-pin > svg { width: 15px; height: 15px; }
+.sk-pin.on { border-color: #ffe14d; box-shadow: 0 0 0 3px #ffe14d, 0 1px 4px #0008; }
 /* Hut pins (zoomed in): a brown house above the spot, drawn over webcams so a hut with a camera beside it still shows. */
-.sk-hutpin { position: relative; display: grid; place-items: center; width: 26px; height: 26px; border-radius: 7px; background: #7a2e10; border: 2px solid #fff; box-shadow: 0 1px 4px #0008; cursor: pointer; box-sizing: border-box; }
+.sk-hutpin { position: relative; display: grid; place-items: center; width: 28px; height: 28px; border-radius: 8px; background: #7a2e10; border: 2px solid #fff; box-shadow: 0 1px 4px #0008; cursor: pointer; box-sizing: border-box; }
 .sk-hutpin:after { content: ""; position: absolute; left: 50%; bottom: -7px; margin-left: -5px; border: 5px solid transparent; border-top: 6px solid #fff; border-bottom: 0; }
 .sk-hutpin svg { width: 16px; height: 16px; fill: #fff; }
 .sk-hutpin.book b { position: absolute; top: -8px; right: -10px; padding: 0 4px; border-radius: 7px; background: #0b7a3e; color: #fff; font: 800 9px/14px system-ui, sans-serif; border: 1.5px solid #fff; }
@@ -602,13 +604,13 @@ body:not(.sport-ski) .lm-ski { display: none !important; }
 .sk-book .sk-bookbtn { justify-self: start; margin-top: 2px; padding: 8px 16px; border-radius: 999px; background: #0b7a3e; color: #fff; font-weight: 700; text-decoration: none; }
 .leaflet-tooltip.sk-hutname { background: none; border: 0; box-shadow: none; padding: 0; color: #7a2e10; font: 700 12px/1.2 system-ui, sans-serif; text-shadow: 0 0 2px #fff, 0 0 2px #fff, 0 0 3px #fff; }
 .leaflet-tooltip.sk-hutname:before { display: none; }
-.sk-pin.park { border-radius: 6px; font-weight: 800; font-family: system-ui, sans-serif; }
+.sk-pin.park { font-weight: 800; font-family: system-ui, sans-serif; }
 body.sport-ski details.legend.sk-key { display: block !important; }
 body:not(.sport-ski) details.legend.sk-key { display: none !important; }
 .legend.sk-key .sk-kic { width: 34px; flex: none; display: flex; justify-content: center; }
 .legend.sk-key .sk-kic i { width: 30px; }
 .legend.sk-key .sk-kdot { width: 12px; height: 12px; border-radius: 50%; border: 2px solid #fff; box-shadow: 0 0 0 1px #0005; }
-.legend.sk-key .sk-pin { width: 18px; height: 18px; font-size: 10px; }
+.legend.sk-key .sk-pin { width: 20px; height: 20px; border-radius: 6px; font-size: 10px; box-shadow: none; } .legend.sk-key .sk-pin > svg { width: 12px; height: 12px; }
 .legend.sk-key .sk-snow { transform: none; font-size: 9px; padding: 2px 4px; }
 #skiPane .sk-safe { font-size: .78rem; color: var(--muted); margin: 0; }
 #skiPane .sb-club { border-top: 1px solid var(--line); padding-top: 8px; margin-top: 8px; display: flex; flex-direction: column; gap: 3px; font-size: .82rem; }
@@ -1260,7 +1262,7 @@ body:not(.sport-ski) details.legend.sk-key { display: none !important; }
     drawHutPins();
     drawParking();
     if (shown.has("tour")) for (const h of ski.starts || []) {
-      const m = L.marker([h.lat, h.lon], { icon: L.divIcon({ className: "", html: `<span class="sk-pin${selected === h ? " on" : ""}" style="background:${START.color}">⛷</span>`, iconSize: [24, 24], iconAnchor: [12, 12] }) });
+      const m = L.marker([h.lat, h.lon], { icon: L.divIcon({ className: "", html: `<span class="sk-pin tour${selected === h ? " on" : ""}" style="background:${START.color}">⛷</span>`, iconSize: [26, 26], iconAnchor: [13, 13] }) });
       m.bindTooltip(esc(h.name || "camptocamp route"));
       m.on("click", (e) => tap(e, h));
       hutLayer.addLayer(m);
@@ -1316,7 +1318,8 @@ body:not(.sport-ski) details.legend.sk-key { display: none !important; }
   // Trailhead parking pins, on the 3D map too (it doesn't show Leaflet markers).
   const parkLayer = L.layerGroup();
   let parkGl = [];
-  const parkPin = (h) => `<span class="sk-pin park${selected === h ? " on" : ""}" style="background:${PARK.color}">P</span>`;
+  const pLetter = () => (window.tfLineName && window.tfLineName("pletter", 15)) || "P";
+  const parkPin = (h) => `<span class="sk-pin park${selected === h ? " on" : ""}" style="background:${PARK.color}">${pLetter()}</span>`;
   function drawParking() {
     parkLayer.clearLayers();
     parkGl.forEach((m) => m.remove()); parkGl = [];
@@ -1324,7 +1327,7 @@ body:not(.sport-ski) details.legend.sk-key { display: none !important; }
     const gl = window.trailMap3d;
     for (const h of ski.parking || []) {
       const label = h.name || PARK.label;
-      const m = L.marker([h.lat, h.lon], { icon: L.divIcon({ className: "", html: parkPin(h), iconSize: [22, 22], iconAnchor: [11, 11] }), title: label });
+      const m = L.marker([h.lat, h.lon], { icon: L.divIcon({ className: "", html: parkPin(h), iconSize: [26, 26], iconAnchor: [13, 13] }), title: label });
       m.bindTooltip(esc(label));
       m.on("click", (e) => tap(e, h));
       parkLayer.addLayer(m);
@@ -1437,7 +1440,7 @@ body:not(.sport-ski) details.legend.sk-key { display: none !important; }
     const pin = (c, ic, label) => `<li><span class="sk-kic"><span class="sk-pin" style="background:${c}">${ic}</span></span>${esc(label)}</li>`;
     ul.innerHTML = Object.keys(TYPES).filter((k) => typeOn(k)).map((k) => line(TYPES[k])).join("")
       + (shown.has("hut") ? `<li><span class="sk-kic"><span class="sk-kdot" style="background:${HUT.color}"></span></span>Huts, cabins and shelters (brown dots; brown house pins when zoomed in, “Book” when they must be booked ahead)</li>` : "")
-      + (shown.has("park") ? `<li><span class="sk-kic"><span class="sk-pin park" style="background:${PARK.color}">P</span></span>Trailhead parking</li>` : "")
+      + (shown.has("park") ? `<li><span class="sk-kic"><span class="sk-pin park" style="background:${PARK.color}">${pLetter()}</span></span>Trailhead parking</li>` : "")
       + (shown.has("tour") ? pin(START.color, "⛷", "Start of a camptocamp ski route") : "")
       + (shown.has("club") ? pin(CLUB.color, "❄", CLUB.label) : "")
       + (shown.has("snow") ? `<li><span class="sk-kic"><span class="sk-snow">❄</span></span>${esc(SNOW.label)}: snow depth</li>` : "")
@@ -4401,7 +4404,7 @@ body:not(.sport-ski) details.legend.sk-key { display: none !important; }
     if (!shown.has("club")) return;
     for (const c of clubs || []) for (const a of c.areas || []) {
       if (a.lat == null) continue;
-      const m = L.marker([a.lat, a.lon], { icon: L.divIcon({ className: "", html: `<span class="sk-pin${clubOn === c ? " on" : ""}" style="background:${CLUB.color}">❄</span>`, iconSize: [24, 24], iconAnchor: [12, 12] }) });
+      const m = L.marker([a.lat, a.lon], { icon: L.divIcon({ className: "", html: `<span class="sk-pin${clubOn === c ? " on" : ""}" style="background:${CLUB.color}">❄</span>`, iconSize: [26, 26], iconAnchor: [13, 13] }) });
       m.bindTooltip(`${esc(a.name)} · ${esc(c.name)}`);
       m.on("click", (e) => { L.DomEvent.stopPropagation(e); if (plan.on) planAdd(e.latlng); else showClub(c); });
       clubLayer.addLayer(m);

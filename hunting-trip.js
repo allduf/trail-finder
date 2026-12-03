@@ -194,13 +194,13 @@
   });
 
   // ---------- the map: camp, walks and the log's spots ----------
-  const KINDS = [["seen", "Seen", "#1971c2"], ["sign", "Sign", "#8d6e3f"], ["heard", "Heard", "#7048e8"], ["shot", "Shot at", "#e8590c"], ["harvest", "Harvest", "#c92a2a"], ["note", "Note", "#495057"]];
-  const kindOf = (k) => { const x = KINDS.find((y) => y[0] === k) || KINDS[5]; return { k: x[0], label: x[1], c: x[2] }; };
+  const KINDS = [["seen", "Seen", "#1971c2", "eye"], ["sign", "Sign", "#8d6e3f", "paw"], ["heard", "Heard", "#7048e8", "sound"], ["shot", "Shot at", "#e8590c", "target"], ["harvest", "Harvest", "#c92a2a", "antler"], ["note", "Note", "#495057", "pencil"]];
+  const kindOf = (k) => { const x = KINDS.find((y) => y[0] === k) || KINDS[5]; return { k: x[0], label: x[1], c: x[2], ic: x[3] }; };
   function drawExtra(t, layer) {
     for (const x of logOf(t)) {
       if (x.lat == null) continue;
       const k = kindOf(x.k);
-      L.marker([x.lat, x.lon], { pane: "huntLabels", interactive: false, keyboard: false, icon: L.divIcon({ className: "", html: `<div class="ht-mk" style="--k:${k.c}" title="${esc(k.label)}"><i></i></div>`, iconSize: [0, 0] }) }).addTo(layer);
+      L.marker([x.lat, x.lon], { pane: "huntLabels", interactive: false, keyboard: false, icon: L.divIcon({ className: "", html: window.tfPin ? window.tfPin(k.ic, { c: k.c, size: "sm", cls: "ht-pin" }) : `<div class="ht-mk" style="--k:${k.c}" title="${esc(k.label)}"><i></i></div>`, iconSize: window.tfPin ? [24, 24] : [0, 0] }) }).addTo(layer);
     }
   }
   function extraPts(t) { return logOf(t).filter((x) => x.lat != null).map((x) => [x.lat, x.lon]); }

@@ -203,7 +203,7 @@
     if (!(t.way && t.way.line.length > 1)) return;
     L.polyline(t.way.line, { pane: "ski", color: "#fff", weight: 8, opacity: 0.9, interactive: false }).addTo(layer);
     L.polyline(t.way.line, { pane: "ski", color: COL, weight: 4.5, opacity: 1, interactive: false }).addTo(layer);
-    L.marker(t.way.line[0], { pane: "ski", interactive: false, keyboard: false, icon: L.divIcon({ className: "", html: `<span class="sk-pin park" style="background:#1f5fe0">P</span>`, iconSize: [22, 22], iconAnchor: [11, 11] }) }).addTo(layer);
+    L.marker(t.way.line[0], { pane: "ski", interactive: false, keyboard: false, icon: L.divIcon({ className: "", html: `<span class="sk-pin park" style="background:#1f5fe0">${(window.tfLineName && window.tfLineName("pletter", 15)) || "P"}</span>`, iconSize: [26, 26], iconAnchor: [13, 13] }) }).addTo(layer);
   }
   // Your own way in, drawn with Plan a tour: points from where you park to the cabin.
   let drawing = null;
