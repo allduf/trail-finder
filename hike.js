@@ -690,8 +690,9 @@ out center tags qt;`;
       if (edge) edge.setStyle(caseOf(k === id, !!id && k !== id));
       if (k === id) { if (edge) edge.bringToFront(); pl.bringToFront(); }
     }
-    if (!id) { cur = null; return; }
+    if (!id) { cur = null; drawLink(); return; }
     if (!keep) cur = hikes.get(id) || null;
+    drawLink();
   }
 
   // ---------- places on the map ----------
@@ -935,7 +936,7 @@ out center tags qt;`;
     const on = isHike();
     const want = (l, yes) => { if (yes && !map.hasLayer(l)) l.addTo(map); else if (!yes && map.hasLayer(l)) map.removeLayer(l); };
     want(layer, on && shown.has("trails")); want(looseLayer, on && shown.has("trails"));
-    want(placeLayer, on); want(nameLayer, on); want(slopeLayer, on && shown.has("slope")); want(planLayer, on);
+    want(placeLayer, on); want(nameLayer, on); want(slopeLayer, on && shown.has("slope")); want(planLayer, on); want(linkLayer, on);
     const ground = on && shown.has("slope");
     if (ground !== groundOn) { groundOn = ground; window.dispatchEvent(new Event("tf:ground")); }   // native 3D: on or off
     if (!on && plan.on) setPlanning(false);
@@ -964,6 +965,7 @@ out center tags qt;`;
       + (places.length ? `<b>Places</b>${places.map((p) => `<div>${dot(p.c)}${esc(p.label)}</div>`).join("")}` : "")
       + (shown.has("slope") ? `<b>Slope angle</b><div><i class="box" style="background:#facc15"></i>25-35°</div><div><i class="box" style="background:#f08c00"></i>35-45°</div><div><i class="box" style="background:#e03131"></i>Over 45°</div>` : "")
       + (plan.route || plan.pts.length ? `<b>Your plan</b><div>${line("#d6336c")}Planned hike</div>` : "")
+      + ((plan.route && plan.route.off && plan.route.off.runs && plan.route.off.offM >= 10) || (cur && cur.link && cur.link.runs) ? `${plan.route || plan.pts.length ? "" : "<b>Your plan</b>"}<div>${line("#e8590c", true)}Off trail (estimate)</div>` : "")
       + (map.getZoom() < MIN_ZOOM ? `<p>Zoom in to see the trails.</p>` : "") + `<p>Tap any line or dot on the map to see what it is.</p>`;
   }
 
@@ -1451,6 +1453,7 @@ out center tags qt;`;
       ${operatorFacts(h).slice(0, 1).map((e) => `<div class="hk-warn">${svg(IC.boot, 14)} <b>${esc([e.level, e.km && `${e.km} km`].filter(Boolean).join(" · ") || "About this trail")}</b><small>${esc(e.text)} <a href="${esc(e.src.url)}" target="_blank" rel="noopener">${esc(e.src.name)}</a></small></div>`).join("")}
       ${heightHtml}${topHtml}${avyHtml}
       ${st ? `<p>${svg(IC.pin, 14)} Start at <b>${esc(st.n || PLACES[st.k].label)}</b>${st.n ? ` <span class="hk-note">(${esc(PLACES[st.k].label.toLowerCase())})</span>` : ""}</p>` : ""}
+      ${linkHtml(h, st, start0)}
       ${along.length ? `<h4>Along the way</h4><ul class="hk-along">${along.map((p) => `<li><span class="hk-dot" style="--c:${PLACES[p.k].c}"></span><span><b>${esc(p.n || (p.count > 1 ? `${p.count} ${MANY[p.k] || PLACES[p.k].label}` : PLACES[p.k].label))}</b> <small>${esc([p.n && !SAYS[p.k].test(p.n) ? PLACES[p.k].label : "", p.x && p.x.ele && !(p.count > 1) ? fmtM(+p.x.ele) : ""].filter(Boolean).join(" · "))}</small></span></li>`).join("")}</ul>` : ""}
       <h4>Park and pass</h4>${parkHtml}
       <h4>Closures and warnings</h4>${warnHtml}
@@ -1540,8 +1543,10 @@ out center tags qt;`;
     const b = e.target.closest("[data-hk]"); if (!b) return;
     if (b.dataset.hk === "passes") { renderPasses(); showCard($("hkPasses")); return; }
     if (!cur) return;
-    if (b.dataset.hk === "zoom") map.fitBounds(L.latLngBounds([cur.bb[0], cur.bb[1]], [cur.bb[2], cur.bb[3]]), { padding: [30, 30], maxZoom: 15 });
-    else if (b.dataset.hk === "start" && window.tfRide) { if (window.tfRide.follow) window.tfRide.follow(cur.ways.map((w) => w.g), cur.name); else window.tfRide.start(); }
+    const lk = linkOf(cur), lkLines = lk ? lk.runs.map((x) => x.pts) : [];
+    if (b.dataset.hk === "zoom") { const bb = L.latLngBounds([cur.bb[0], cur.bb[1]], [cur.bb[2], cur.bb[3]]); lkLines.forEach((l) => bb.extend(l)); map.fitBounds(bb, { padding: [30, 30], maxZoom: 15 }); }
+    else if (b.dataset.hk === "link") linkStart(cur);
+    else if (b.dataset.hk === "start" && window.tfRide) { if (window.tfRide.follow) window.tfRide.follow([...lkLines, ...cur.ways.map((w) => w.g)], cur.name); else window.tfRide.start(); }
   });
 
   // ---------- saved hikes ----------
@@ -1661,6 +1666,8 @@ out center tags qt;`;
   const planRend = L.canvas({ pane: "hikePlan", padding: 0.3 });
   const planLayer = L.layerGroup();
   (window.tfToolLayers = window.tfToolLayers || {}).hikePlan = [planLayer];   // native 3D draws it itself (native-tools.js)
+  const linkLayer = L.layerGroup();   // a hike card's way from its start place to where its trail starts (linkHtml)
+  window.tfToolLayers.hikeLink = [linkLayer];
   const decode6 = (str) => {
     let i = 0, lat = 0, lon = 0; const out = [];
     while (i < str.length) {
@@ -1697,7 +1704,7 @@ out center tags qt;`;
   });
   function renderBar() {
     const r = plan.route;
-    planBar.innerHTML = `<span>${plan.busy ? "Finding the way…" : plan.err ? esc(plan.err) : r ? `<b>${fmtKm(r.km)}</b> · up ${fmtM(r.up)} · about ${fmtH(r.km / 4 + r.up / 500)}` : plan.pts.length ? "Now tap where you want to go" : plan.end ? "Tap the map where you start: the route ends at the crag" : "Tap the map where you start"}</span>
+    planBar.innerHTML = `<span>${plan.busy ? "Finding the way…" : plan.err ? esc(plan.err) : r ? (() => { const t = planTotals(r), o = offOf(r); return `<b>${fmtKm(t.km)}</b> · up ${fmtM(t.up)} · about ${fmtH(t.h)}${o && o.offM >= 10 ? ` · <span>${fmt10(o.offM)} off trail</span>` : ""}`; })() : plan.pts.length ? "Now tap where you want to go" : plan.end ? "Tap the map where you start: the route ends at the crag" : "Tap the map where you start"}</span>
       ${plan.pts.length ? `<button type="button" data-pb="undo">Undo</button>` : ""}<button type="button" class="go" data-pb="done">Done</button>`;
   }
   function planAdd(ll) {
@@ -1856,15 +1863,142 @@ out center tags qt;`;
     } finally {
       if (seq === plan.seq) { plan.busy = false; renderPlan(); drawPlan(); }
     }
+    if (seq === plan.seq && plan.route) offStretch(seq);
+  }
+
+  // ---------- the off-trail last stretch ----------
+  // When no trail on the map reaches the last point (alex 2026-12-02, Moaning Tree Wall: Plan approach stopped on the Sea
+  // to Sky Trail and never reached the crag), the last stretch, from where the trails end to the point, is worked out over
+  // the ground with Fishing's walk-in finder (fish-route.js: terrain heights, OpenStreetMap's ground cover, trails it
+  // finds on the way; open water and cliffs left out) and drawn dashed. Only once the off-trail risk line is accepted
+  // (risk.js), and only up to OFF_MAX_M in a straight line; the trail route stays as it is (alex's pick: last stretch only).
+  const OFF_MIN_M = 50, OFF_MAX_M = 3000, OFF_C = "#e8590c", PLAN_C = "#d6336c";
+  async function offStretch(seq, ask) {
+    const r = plan.route, to = plan.pts[plan.pts.length - 1];
+    if (!r || !r.line.length || plan.pts.length < 2) return;
+    const from = r.line[r.line.length - 1], gap = kmTo(from, to) * 1000;
+    if (gap < OFF_MIN_M) return;
+    const live = () => seq === plan.seq && plan.route === r;
+    const done = (off) => { if (!live()) return; r.off = off; renderPlan(); drawPlan(); };
+    if (gap > OFF_MAX_M) return done({ gap, fail: "far" });
+    // Worked out straight away once the off-trail note was agreed to; else a button asks for it (code review: the sheet
+    // popped up by itself after every point added).
+    const agreed = !window.tfRiskOk || (window.tfRiskAccepted && window.tfRiskAccepted("offtrail"));
+    if (!agreed && !ask) return done({ gap, ask: true });
+    done({ gap, busy: true });
+    const ok = agreed || (await window.tfRiskOk("offtrail"));
+    if (!live()) return;
+    if (!ok) return done({ gap, ask: true });
+    done({ gap, ...(await offWay(from, to)) });
+    if (live() && plan.id && offOf(r)) savePlan();   // saved while it was being worked out: saved again with it
+  }
+  // The way over the ground between two points (fish-route.js, loaded the first time): its pieces (off trail, or a path
+  // or road it found on the way), lengths, climb, time and ground. { fail } when it can't be worked out.
+  async function offWay(from, to) {
+    try {
+      const T = window.tfSki && window.tfSki.trip;
+      if (!window.tfFishRoute && T && T.loadJs) await T.loadJs("fish-route");
+      const FR = window.tfFishRoute;
+      if (!FR || !FR._build || !FR._describe) return { fail: "net" };
+      const out = await FR._build(to, { you: from, pads: (d) => [Math.max(300, d * 0.5), Math.max(1200, d * 1.2)] });
+      if (out.fail) return { fail: out.fail === "water" ? "water" : "noway" };
+      const d = FR._describe(out.g, out.res), g = out.g, every = Math.max(1, Math.round(30 / g.cellM)), el = [];
+      out.res.cells.forEach((c, i) => { if ((i % every === 0 || i === out.res.cells.length - 1) && g.h[c] === g.h[c]) el.push(g.h[c]); });
+      // Ground names, most first; "the bush" (ground the map doesn't describe) only when it's all there is.
+      const by = [...d.offBy].sort((a, b) => b[1] - a[1]).filter(([, m]) => m >= 30), known = by.filter(([k]) => k !== 0);
+      const what = (known.length ? known : by).slice(0, 2).map(([k]) => FR.groundName(k));
+      // The search stops within 30 m of the start: the first piece starts at it, so the two lines meet.
+      const runs = d.runs.map((x) => ({ kind: x.kind, pts: x.pts }));
+      if (runs.length && runs[0].pts.length) runs[0].pts = [from, ...runs[0].pts];
+      return { runs, m: d.total, offM: d.offM, up: d.up, down: d.down, h: d.time / 3600, steep: d.steep, creeks: d.creeks, what, el };
+    } catch {
+      return { fail: "net" };
+    }
+  }
+  const fmt10 = (m) => (m < 1000 ? `${Math.max(10, Math.round(m / 10) * 10)} m` : fmtKm(m / 1000));
+  // An off-trail piece's facts, for a card: steepest ground, creeks (terrain facts only, no advice).
+  const offFacts = (o) => `${o.steep >= 25 ? ` <span>Steepest ground on it about ${o.steep}°.</span>` : ""}${o.creeks ? ` <span>${o.creeks === 1 ? "One creek" : `${o.creeks} creeks`} on it.</span>` : ""}`;
+  // What the dashed part is: o.offM against o.m says whether the way also found paths or roads on the map (drawn solid).
+  const offWhy = (o, solid) => `${o.offM < o.m * 0.9 ? `${solid}: paths and roads on the map. Dashed: no trail on the map` : "Dashed on the map: no trail on the map there"}, an estimate from terrain heights and OpenStreetMap's ground cover, not a known way. It can cross private land, cliffs, high water or closed areas the map doesn't show.`;
+  const offFail = (f) => (f === "far" ? "Too far from the trails for an off-trail estimate." : f === "no" ? "No trail on the map reaches it." : f === "water" ? "It's on open water on the map." : f === "noway" ? "No way over the ground found on the map (open water or cliffs)." : "The terrain didn't load: try again with signal.");
+  // ---------- a hike whose trail on the map starts away from its start place ----------
+  // alex 2026-12-02 (Old Office Space Approach): the card said "Start at Lower Chek Parking" while the trail on the map is
+  // 165 m in the forest, nowhere near the parking, so the hike looked not fully laid out. When the trail starts more
+  // than LINK_M from the start place, the card says how far, and "Estimate the way between them" (after the off-trail
+  // agreement, risk.js) works out the way over the ground (offWay) and draws it dashed, as Plan a hike's last stretch.
+  const LINK_M = 150;
+  const linkOf = (h) => (h && h.link && h.link.runs ? h.link : null);
+  function linkHtml(h, st, start0) {
+    h.linkAt = null;
+    if (!st) return "";
+    const gap = kmTo(st.ll, start0) * 1000;
+    if (gap < LINK_M) return "";
+    h.linkAt = { id: st.id, from: st.ll, to: start0, gap };
+    const k = h.link && h.link.id === st.id ? h.link : null, nm = esc(st.n || `the ${PLACES[st.k].label.toLowerCase()}`);
+    if (!k) return `<div class="hk-warn"><b>The trail on the map starts ${fmt10(gap)} from ${nm}</b><small>This hike's own trail on the map doesn't reach it.</small></div>
+      <div class="hk-row"><button type="button" class="hk-pill" data-hk="link">${svg(IC.plan, 16)}Estimate the way between them</button></div>`;
+    if (k.busy) return `<p class="hk-note">The trail on the map starts ${fmt10(gap)} from ${nm}: estimating the way between them over the ground…</p>`;
+    if (k.fail) return `<div class="hk-warn"><b>The trail on the map starts ${fmt10(gap)} from ${nm}</b><small>${offFail(k.fail)}</small></div>`;
+    const ground = k.what.length ? ` (${k.what.join(", ")})` : "";
+    return `<div class="hk-warn"><b>${esc(k.offM >= 10 ? `About ${fmt10(k.m)} from ${st.n || `the ${PLACES[st.k].label.toLowerCase()}`} to the trail, ${k.offM >= k.m * 0.9 ? "all" : `about ${fmt10(k.offM)}`} off trail${ground}` : `About ${fmt10(k.m)} from ${st.n || `the ${PLACES[st.k].label.toLowerCase()}`} to the trail, on paths and roads on the map`)}</b><small><span>${k.offM >= 10 ? offWhy(k, "Grey") : "Shown on the map: paths and roads OpenStreetMap has between them, an estimate."}</span>${offFacts(k)}</small></div>`;
+  }
+  async function linkStart(h) {
+    const a = h && h.linkAt;
+    if (!a) return;
+    const id = a.id, live = () => h.link && h.link.id === id && h.link.busy;
+    const done = (k) => { if (!live()) return; h.link = { id, ...k }; renderHike(h); drawLink(); };
+    if (a.gap > OFF_MAX_M) { h.link = { id, fail: "far" }; renderHike(h); return; }
+    h.link = { id, busy: true }; renderHike(h);
+    const ok = window.tfRiskOk ? await window.tfRiskOk("offtrail") : true;
+    if (!ok) { if (live()) { h.link = null; renderHike(h); } return; }
+    done(await offWay(a.from, a.to));
+  }
+  function drawLink() {
+    linkLayer.clearLayers();
+    const k = isHike() ? linkOf(cur) : null;
+    renderKey();
+    if (!k) return;
+    k.runs.forEach((x) => linkLayer.addLayer(L.polyline(x.pts, { renderer: planRend, pane: "hikePlan", color: "#fff", weight: 8, opacity: 0.9, interactive: false })));
+    k.runs.forEach((x) => linkLayer.addLayer(L.polyline(x.pts, x.kind === "off" ? { renderer: planRend, pane: "hikePlan", color: OFF_C, weight: 4, opacity: 1, interactive: false, dashArray: "8 7", lineCap: "butt" }
+      : { renderer: planRend, pane: "hikePlan", color: "#495057", weight: 4, opacity: 1, interactive: false, lineCap: "round" })));
+  }
+  // The whole route's numbers: the trails (4 km/h plus 1 h for every 500 m up) and the off-trail stretch (its own time,
+  // from the ground and the slope).
+  const offOf = (r) => (r && r.off && r.off.runs ? r.off : null);
+  function planTotals(r) {
+    const o = offOf(r);
+    return { km: r.km + (o ? o.m / 1000 : 0), up: r.up + (o ? o.up : 0), down: r.down + (o ? o.down : 0), h: r.km / 4 + r.up / 500 + (o ? o.h : 0),
+      // The off-trail heights (terrain tiles) shifted to meet the route's own (the route server's), so the profile has no step.
+      el: o && r.el.length && o.el.length ? r.el.concat(o.el.map((x) => x - o.el[0] + r.el[r.el.length - 1])) : r.el };
+  }
+  const planLines = (r) => { const o = offOf(r); return o ? [r.line, ...o.runs.map((x) => x.pts)] : [r.line]; };
+  function offHtml(r) {
+    const o = r.off;
+    if (!o) return "";
+    const end = `The trails on the map end ${fmt10(o.gap)} from your last point`;
+    if (o.busy) return `<p class="hk-note">${end}: estimating the last stretch over the ground…</p>`;
+    if (o.ask) return `<div class="hk-warn"><b>${end}</b><small>No trail on the map reaches it.</small></div><div class="hk-row"><button type="button" class="hk-pill" data-pl="off">${svg(IC.plan, 16)}Estimate the last stretch</button></div>`;
+    if (o.fail) return `<div class="hk-warn"><b>${end}</b><small>${offFail(o.fail)}</small></div>`;
+    const ground = o.what.length ? ` (${o.what.join(", ")})` : "";
+    const head = o.offM < 10 ? `Last ${fmt10(o.m)} on paths the route server doesn't use` : o.offM >= o.m * 0.9 ? `Last ${fmt10(o.m)} off trail${ground}` : `Last ${fmt10(o.m)}: about ${fmt10(o.offM)} off trail${ground}`;
+    return `<div class="hk-warn"><b>${esc(head)}</b><small><span>${o.offM >= 10 ? offWhy(o, "Solid") : "From OpenStreetMap's paths and the terrain heights: an estimate."}</span>${offFacts(o)}</small></div>`;
   }
   function drawPlan() {
     planLayer.clearLayers();
+    renderKey();
     if (!isHike()) return;
     if (plan.route) {
       // No doubling back (noback.js, alex 2026-11-05 "everywhere"): what still turns round on itself goes to the error list.
       if (window.tfNoBack) window.tfNoBack.check("Plan a hike", plan.route.line, { stops: plan.pts });
       planLayer.addLayer(L.polyline(plan.route.line, { renderer: planRend, pane: "hikePlan", color: "#fff", weight: 9, opacity: 0.9, interactive: false }));
-      planLayer.addLayer(L.polyline(plan.route.line, { renderer: planRend, pane: "hikePlan", color: "#d6336c", weight: 5, opacity: 1, interactive: false, lineCap: "round" }));
+      planLayer.addLayer(L.polyline(plan.route.line, { renderer: planRend, pane: "hikePlan", color: PLAN_C, weight: 5, opacity: 1, interactive: false, lineCap: "round" }));
+      // The last stretch: off trail dashed orange (as Fishing's walk in), trails it found solid. Native 3D draws dashes too.
+      const o = offOf(plan.route);
+      if (o) {
+        o.runs.forEach((x) => planLayer.addLayer(L.polyline(x.pts, { renderer: planRend, pane: "hikePlan", color: "#fff", weight: 9, opacity: 0.9, interactive: false })));
+        o.runs.forEach((x) => planLayer.addLayer(L.polyline(x.pts, x.kind === "off" ? { renderer: planRend, pane: "hikePlan", color: OFF_C, weight: 5, opacity: 1, interactive: false, dashArray: "8 7", lineCap: "butt" }
+          : { renderer: planRend, pane: "hikePlan", color: PLAN_C, weight: 5, opacity: 1, interactive: false, lineCap: "round" })));
+      }
     }
     if (plan.on && plan.end && !plan.pts.length) planLayer.addLayer(L.circleMarker(plan.end, { renderer: planRend, pane: "hikePlan", radius: 6, color: "#fff", weight: 2, fillColor: "#d6336c", fillOpacity: 1, interactive: false }));
     if (plan.on || plan.route) plan.pts.forEach((p, i) => planLayer.addLayer(L.circleMarker(p, { renderer: planRend, pane: "hikePlan", radius: i === 0 ? 8 : 6, color: "#fff", weight: 2, fillColor: i === 0 ? "#2f9e44" : "#d6336c", fillOpacity: 1, interactive: false })));
@@ -1880,10 +2014,11 @@ out center tags qt;`;
     if (plan.busy) body += `<p class="hk-note">Finding the way along the trails…</p>`;
     if (plan.err) body += `<div class="hk-warn bad"><b>${esc(plan.err)}</b></div>`;
     if (r) {
-      const time = r.km / 4 + r.up / 500, t = r.top;
-      body += `<div class="hk-row"><span class="hk-fact">${fmtKm(r.km)}</span><span class="hk-fact">up ${fmtM(r.up)}</span><span class="hk-fact">down ${fmtM(r.down)}</span><span class="hk-fact">about ${fmtH(time)}</span></div>
-        ${r.el.length > 3 ? profileSvg(r.el, r.km) : ""}
-        ${r.hi > -Infinity ? `<p class="hk-note">Highest point ${fmtM(r.hi)}. Time: 4 km/h plus 1 h for every 500 m up; add breaks.</p>` : ""}
+      const tot = planTotals(r), o = offOf(r), t = r.top;
+      body += `<div class="hk-row"><span class="hk-fact">${fmtKm(tot.km)}</span><span class="hk-fact">up ${fmtM(tot.up)}</span><span class="hk-fact">down ${fmtM(tot.down)}</span><span class="hk-fact">about ${fmtH(tot.h)}</span>${o && o.offM >= 10 ? `<span class="hk-fact" style="color:${OFF_C}">${fmt10(o.offM)} off trail</span>` : ""}</div>
+        ${tot.el.length > 3 ? profileSvg(tot.el, tot.km) : ""}
+        ${r.hi > -Infinity ? `<p class="hk-note">Highest point ${fmtM(o && tot.el.length ? Math.max(r.hi, ...tot.el) : r.hi)}. Time: 4 km/h plus 1 h for every 500 m up; add breaks.${o ? " <span>Off trail: slower, by the ground and slope.</span>" : ""}</p>` : ""}
+        ${offHtml(r)}
         ${t === "loading" ? `<p class="hk-note">Checking the snow at the top…</p>` : t ? `<div class="hk-warn ${t.snow >= 0.1 ? "bad" : t.snow > 0 || t.fall >= 1 ? "" : "ok"}">${svg(IC.snow, 14)} <b>${t.snow >= 0.01 ? `About ${Math.round(t.snow * 100)} cm of snow at the top now` : t.fall >= 1 ? `${Math.round(t.fall)} cm of snow coming at the top` : "Little or no snow at the top"}</b><small>Weather model, not a trail report${t.sunset ? ` · sunset ${hm(t.sunset)}` : ""}</small></div>` : ""}
         <label class="hk-note" style="display:flex;gap:6px;align-items:center">Name <input id="hkPlanName" maxlength="60" value="${esc(plan.name)}" placeholder="My hike" style="flex:1;font:inherit;padding:6px 8px;border-radius:8px;border:1px solid var(--line);background:var(--panel);color:var(--fg)"></label>`;
     }
@@ -1891,7 +2026,7 @@ out center tags qt;`;
       ${plan.pts.length ? `<button type="button" class="hk-pill" data-pl="undo">Undo</button><button type="button" class="hk-pill" data-pl="loop">Back to the start</button><button type="button" class="hk-pill" data-pl="clear">Clear</button>` : ""}
       ${r ? `<button type="button" class="hk-pill go" data-pl="save">${svg(IC.star, 16)}${plan.id ? "Saved" : "Save"}</button><button type="button" class="hk-pill go" data-pl="follow">${svg(IC.play, 16)}Follow it</button><button type="button" class="hk-pill" data-pl="gpx">GPX file</button>` : ""}
       ${plan.on ? "" : `<button type="button" class="hk-pill" data-pl="edit">Add points</button>`}${plan.id ? `<button type="button" class="hk-pill" data-pl="del">Delete</button>` : ""}</div>`;
-    el.innerHTML = head + chips + body + btns + `<p class="hk-note">${r && r.local ? "<span>Found on your phone along the trails on the map (the route server didn't answer).</span> <span>Check the route on the map: a path on the map isn't always a trail on the ground.</span>" : "Routing: Valhalla on OpenStreetMap. Check the route on the map: a path on the map isn't always a trail on the ground."}</p>`;
+    el.innerHTML = head + chips + body + btns + `<p class="hk-note">${r && r.local ? "<span>Found on your phone along the trails on the map (the route server didn't answer).</span> <span>Check the route on the map: a path on the map isn't always a trail on the ground.</span>" : "Routing: Valhalla on OpenStreetMap. Check the route on the map: a path on the map isn't always a trail on the ground."}${offOf(r) ? " <span>Off-trail part: Trail Finder's estimate from AWS Terrain Tiles heights and OpenStreetMap's ground cover (OpenFreeMap).</span>" : ""}</p>`;
     if (r && window.tfRiskLine) el.insertAdjacentHTML("beforeend", window.tfRiskLine());
     cardDrawn("plan", el, plan);
   }
@@ -1905,8 +2040,11 @@ out center tags qt;`;
     else if (a === "clear") { plan.pts = []; plan.end = null; plan.route = null; plan.id = null; plan.name = ""; plan.seq++; plan.busy = false; plan.err = ""; renderPlan(); drawPlan(); }
     else if (a === "loop" && plan.pts.length > 1) planAdd(L.latLng(plan.pts[0]));
     else if (a === "edit") setPlanning(true);
+    else if (a === "off" && plan.route) offStretch(plan.seq, true);
     else if (a === "save") savePlan();
-    else if (a === "follow" && plan.route && window.tfRide && window.tfRide.follow) { setPlanning(false); window.tfRide.follow([plan.route.line], plan.name || "your hike"); }
+    else if (a === "follow" && plan.route && window.tfRide && window.tfRide.follow) { setPlanning(false); const o = offOf(plan.route);
+      window.tfRide.follow(planLines(plan.route), plan.name || "your hike", o ? [{ name: plan.name || "Trails", color: PLAN_C, lvl: "", kind: "pick", pts: plan.route.line },
+        ...o.runs.map((x) => ({ name: x.kind === "off" ? "Off trail" : "Trail", color: x.kind === "off" ? OFF_C : PLAN_C, lvl: "", kind: x.kind === "off" ? "gap" : "pick", pts: x.pts }))] : undefined); }
     else if (a === "gpx") gpxOut();
     else if (a === "del" && plan.id) {
       if (window.tfAccount && window.tfAccount.gone) window.tfAccount.gone("hikePlans", plan.id);
@@ -1918,9 +2056,11 @@ out center tags qt;`;
   function savePlan() {
     const r = plan.route; if (!r) return;
     const id = plan.id || "p" + Date.now().toString(36);
-    const n = (plan.name || "").trim() || `Hike of ${fmtKm(r.km)}`;
-    const keep = r.line.filter((p, i) => i % 2 === 0 || i === r.line.length - 1).map((p) => [+p[0].toFixed(5), +p[1].toFixed(5)]);
-    const item = { id, n, pts: plan.pts, line: keep, km: +r.km.toFixed(2), up: Math.round(r.up), at: Date.now() };
+    const n = (plan.name || "").trim() || `Hike of ${fmtKm(planTotals(r).km)}`;
+    const tot = planTotals(r), all = planLines(r).flat();
+    const keep = all.filter((p, i) => i % 2 === 0 || i === all.length - 1).map((p) => [+p[0].toFixed(5), +p[1].toFixed(5)]);
+    const trailN = offOf(r) ? Math.ceil(r.line.length / 2) : 0;   // the trail part's points in keep (every other point)
+    const item = { id, n, pts: plan.pts, line: keep, km: +tot.km.toFixed(2), up: Math.round(tot.up), at: Date.now(), ...(trailN ? { trailN } : {}) };
     store.set("hikePlans", [item, ...plans().filter((x) => x.id !== id)].slice(0, 100));
     plan.id = id; plan.name = n;
     renderPlan();
@@ -1929,7 +2069,8 @@ out center tags qt;`;
   }
   function loadPlan(r) {
     plan.pts = r.pts.slice(); plan.name = r.n; plan.err = "";
-    plan.route = { line: r.line, el: [], km: r.km, up: r.up || 0, down: 0, hi: -Infinity, hiAt: r.line[0], top: null };
+    // A saved off-trail stretch (after trailN points) is drawn again once the route comes back, not as a trail meanwhile.
+    plan.route = { line: r.trailN ? r.line.slice(0, r.trailN) : r.line, el: [], km: r.km, up: r.up || 0, down: 0, hi: -Infinity, hiAt: r.line[0], top: null };
     plan.id = r.id;
     plan.on = false; document.body.classList.remove("hk-planning");
     map.fitBounds(L.latLngBounds(r.line), { padding: [30, 30], maxZoom: 15 });
@@ -1940,7 +2081,7 @@ out center tags qt;`;
     const r = plan.route; if (!r) return;
     const n = plan.name || "Hike";
     const x = (s) => esc(s);
-    const gpx = `<?xml version="1.0" encoding="UTF-8"?>\n<gpx version="1.1" creator="Trail Finder" xmlns="http://www.topografix.com/GPX/1/1"><metadata><name>${x(n)}</name></metadata><trk><name>${x(n)}</name><trkseg>${r.line.map((p) => `<trkpt lat="${p[0]}" lon="${p[1]}"/>`).join("")}</trkseg></trk></gpx>`;
+    const gpx = `<?xml version="1.0" encoding="UTF-8"?>\n<gpx version="1.1" creator="Trail Finder" xmlns="http://www.topografix.com/GPX/1/1"><metadata><name>${x(n)}</name></metadata><trk><name>${x(n)}</name><trkseg>${planLines(r).flat().map((p) => `<trkpt lat="${p[0]}" lon="${p[1]}"/>`).join("")}</trkseg></trk></gpx>`;
     const file = `${n.replace(/[^\w\- ]+/g, "").trim() || "hike"}.gpx`;
     const blob = new Blob([gpx], { type: "application/gpx+xml" });
     try {
@@ -2129,7 +2270,7 @@ out center tags qt;`;
     openHike: (id) => { if (!hikes.has(id)) return false; toPanel(); openHike(id, true); return true; },
     hikeItem: (h) => ({ rid: h.id, name: h.name, label: GRADES[h.g].label, ls: h.ways.map((w) => w.g), c: h.c }),
     // The hike being planned as a line for the trip (saved to Saved first, so the trip keeps its id).
-    planItem: () => { const r = plan.route; if (!r || !r.line || r.line.length < 2) return null; if (!plan.id) savePlan(); return { tour: plan.id, name: plan.name || "My hike", ls: [r.line] }; },
+    planItem: () => { const r = plan.route; if (!r || !r.line || r.line.length < 2) return null; if (!plan.id) savePlan(); return { tour: plan.id, name: plan.name || "My hike", ls: planLines(r) }; },
     planOn: () => plan.on,
     plan: (from) => { plan.pts = from ? [[+from[0].toFixed(5), +from[1].toFixed(5)]] : []; plan.end = null; plan.route = null; plan.id = null; plan.name = ""; plan.err = ""; setPlanning(true); },
     openPlan: (id) => { const r = plans().find((x) => x.id === id); if (!r) return false; toPanel(); loadPlan(r); return true; },

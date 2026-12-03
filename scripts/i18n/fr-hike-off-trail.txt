@@ -1,0 +1,31 @@
+Plan a hike and Plan approach now draw the last stretch to a point no trail on the map reaches, dashed, as an estimate over the ground. Hike cards say when the mapped trail starts away from its parking. ||| Planifier une randonnée et Planifier l'approche tracent maintenant, en pointillé, le dernier bout jusqu'à un point qu'aucun sentier de la carte n'atteint : une estimation sur le terrain. Les fiches de randonnée indiquent quand le sentier cartographié commence loin de son stationnement.
+Off trail (estimate) ||| Hors sentier (estimation)
+Off trail: slower, by the ground and slope. ||| Hors sentier : plus lent, selon le terrain et la pente.
+Solid: paths and roads on the map. Dashed: no trail on the map, an estimate from terrain heights and OpenStreetMap's ground cover, not a known way. It can cross private land, cliffs, high water or closed areas the map doesn't show. ||| Trait plein : sentiers et chemins de la carte. Pointillé : aucun sentier sur la carte, une estimation tirée des altitudes du terrain et de la couverture du sol d'OpenStreetMap, pas un passage connu. Il peut traverser des terrains privés, des falaises, des eaux hautes ou des zones fermées que la carte ne montre pas.
+Grey: paths and roads on the map. Dashed: no trail on the map, an estimate from terrain heights and OpenStreetMap's ground cover, not a known way. It can cross private land, cliffs, high water or closed areas the map doesn't show. ||| Gris : sentiers et chemins de la carte. Pointillé : aucun sentier sur la carte, une estimation tirée des altitudes du terrain et de la couverture du sol d'OpenStreetMap, pas un passage connu. Il peut traverser des terrains privés, des falaises, des eaux hautes ou des zones fermées que la carte ne montre pas.
+Dashed on the map: no trail on the map there, an estimate from terrain heights and OpenStreetMap's ground cover, not a known way. It can cross private land, cliffs, high water or closed areas the map doesn't show. ||| En pointillé sur la carte : aucun sentier sur la carte à cet endroit, une estimation tirée des altitudes du terrain et de la couverture du sol d'OpenStreetMap, pas un passage connu. Il peut traverser des terrains privés, des falaises, des eaux hautes ou des zones fermées que la carte ne montre pas.
+From OpenStreetMap's paths and the terrain heights: an estimate. ||| D'après les sentiers d'OpenStreetMap et les altitudes du terrain : une estimation.
+Shown on the map: paths and roads OpenStreetMap has between them, an estimate. ||| Affiché sur la carte : les sentiers et chemins qu'OpenStreetMap a entre les deux, une estimation.
+Too far from the trails for an off-trail estimate. ||| Trop loin des sentiers pour une estimation hors sentier.
+No trail on the map reaches it. ||| Aucun sentier de la carte ne s'y rend.
+It's on open water on the map. ||| Il est en eau libre sur la carte.
+No way over the ground found on the map (open water or cliffs). ||| Aucun passage sur le terrain trouvé sur la carte (eau libre ou falaises).
+The terrain didn't load: try again with signal. ||| Le terrain n'a pas chargé : réessayez avec du signal.
+This hike's own trail on the map doesn't reach it. ||| Le sentier de cette randonnée sur la carte ne s'y rend pas.
+Estimate the way between them ||| Estimer le passage entre les deux
+Off-trail part: Trail Finder's estimate from AWS Terrain Tiles heights and OpenStreetMap's ground cover (OpenFreeMap). ||| Partie hors sentier : estimation de Trail Finder à partir des altitudes d'AWS Terrain Tiles et de la couverture du sol d'OpenStreetMap (OpenFreeMap).
+One creek on it. ||| Un ruisseau sur ce bout.
+the bush ||| la forêt dense
+forest ||| forêt
+open grass ||| herbe rase
+brush ||| broussailles
+wetland ||| milieu humide
+rock ||| roc
+scree ||| éboulis
+snow and ice ||| neige et glace
+sand ||| sable
+fields ||| champs
+a built-up area ||| zone bâtie
+the parking ||| le stationnement
+the trailhead ||| le départ de sentier
+Estimate the last stretch ||| Estimer le dernier bout
