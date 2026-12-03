@@ -714,6 +714,9 @@ out center tags qt;`;
   const placePins = new Map();   // id -> { m, html }
   let glPins = [];
   const PIN_GAP = 24, GL_MAX = 150;
+  // Parking pins only once zoomed in close (alex 2026-12-02 picked "fewer parking pins": as pins they crowded Whistler
+  // village at zoom 14); trailheads show from PLACE_ZOOM as before.
+  const PARK_ZOOM = 15;
   const pinOf = (p) => {
     const k = PLACES[p.k], big = p.k === "hut" || p.k === "th";
     return window.tfPin ? window.tfPin(k.ic, { c: k.c, size: big ? "" : "sm", on: p === curPlace, cls: "hk-pin" })
@@ -730,7 +733,7 @@ out center tags qt;`;
     const v = map.getBounds().pad(0.25), z = map.getZoom();
     let n = 0;
     const order = ["need", "climb", "start", "see", "sleep"];   // huts drawn last, on top
-    const list = [...places.values()].filter((p) => { const L1 = PLACES[p.k].layer; return L1 && shown.has(L1) && (L1 !== "need" || z >= 13) && v.contains(p.ll); })
+    const list = [...places.values()].filter((p) => { const L1 = PLACES[p.k].layer; return L1 && shown.has(L1) && (L1 !== "need" || z >= 13) && (p.k !== "park" || z >= PARK_ZOOM || p === curPlace) && v.contains(p.ll); })
       .sort((a, b) => order.indexOf(PLACES[a.k].layer) - order.indexOf(PLACES[b.k].layer));
     // Huts the clubs list (data/huts.json) that OpenStreetMap doesn't have: shown as huts of their own.
     if (shown.has("sleep")) {
