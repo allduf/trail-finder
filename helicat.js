@@ -30,7 +30,7 @@
 
   const css = document.createElement("style");
   css.textContent = `
-.hc-pin { box-sizing: border-box; width: 28px; height: 28px; border-radius: 50%; display: grid; place-items: center; background: ${C.heli}; color: #fff; border: 2px solid #fff; box-shadow: 0 1px 4px #0008; font-size: 14px; line-height: 1; cursor: pointer; }
+.hc-pin { box-sizing: border-box; width: 28px; height: 28px; border-radius: 8px; display: grid; place-items: center; background: ${C.heli}; color: #fff; border: 2px solid #fff; box-shadow: 0 1px 4px #0008; font-size: 14px; line-height: 1; cursor: pointer; }
 .hc-pin.cat { background: ${C.cat}; }
 .hc-pin.both { background: linear-gradient(135deg, ${C.heli} 50%, ${C.cat} 50%); }
 .hc-pin.on { border-color: #ffe14d; box-shadow: 0 0 0 3px #ffe14d, 0 1px 4px #0008; }

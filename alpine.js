@@ -65,7 +65,9 @@ body.sport-alt .leaflet-alpine-pane { display: none; }`;
       if (at && view.contains(w.top) && !placed.some((q) => q.distanceTo(at) < ICON_GAP)) {
         placed.push(at);
         layer.addLayer(L.marker(w.top, { pane: "alpine", title: `${name}: alpine, may be rideable (up to ${w.hi} m)`, keyboard: false,
-          icon: L.divIcon({ className: "alpine-top", html: `<span>${peak(20)}</span>`, iconSize: [0, 0] }) }).on("click", open));
+          // The app's one pin look (line-icons.js tfPin, alex 2026-12-02), or the round peak if line-icons.js is an old copy.
+          icon: window.tfPin ? L.divIcon({ className: "", html: window.tfPin("peak", { c: COLOR, size: "sm" }), iconSize: [24, 24] })
+            : L.divIcon({ className: "alpine-top", html: `<span>${peak(20)}</span>`, iconSize: [0, 0] }) }).on("click", open));
       }
     }
   }

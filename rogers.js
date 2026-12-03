@@ -52,10 +52,10 @@
 #rpCard .rp-links a { font-size: .76rem; font-weight: 700; padding: 5px 10px; border-radius: 999px; border: 1px solid var(--line); background: var(--chip); color: var(--fg); text-decoration: none; }
 #rpCard .rp-key { display: grid; grid-template-columns: 1fr 1fr; gap: 3px 10px; font-size: .78rem; list-style: none; padding: 0; }
 #rpCard .rp-key i { display: inline-block; width: 14px; height: 10px; border-radius: 2px; margin-right: 6px; vertical-align: -1px; border: 2px solid var(--c); background: color-mix(in srgb, var(--c) 30%, transparent); }
-.rp-pin { box-sizing: border-box; display: grid; place-items: center; min-width: 22px; height: 22px; padding: 0 4px; border-radius: 6px; border: 2px solid #fff; box-shadow: 0 1px 3px #0007; color: #fff; font: 700 11px/1 system-ui, sans-serif; cursor: pointer; white-space: nowrap; }
-.rp-pin.p { background: var(--c); }
-.rp-pin.run { border-radius: 11px; background: var(--c); }
-.rp-pin.on { outline: 3px solid #ffe14d; }
+.rp-pin { box-sizing: border-box; display: grid; place-items: center; min-width: 24px; height: 24px; padding: 0 4px; border-radius: 7px; border: 2px solid #fff; box-shadow: 0 1px 4px #0008; color: #fff; font: 700 11px/1 system-ui, sans-serif; cursor: pointer; white-space: nowrap; }
+.rp-pin.p { background: var(--c); } .rp-pin > svg { width: 14px; height: 14px; }
+.rp-pin.run { background: var(--c); }
+.rp-pin.on { border-color: #ffe14d; box-shadow: 0 0 0 3px #ffe14d, 0 1px 4px #0008; }
 .sk-fly.rp-ask span { white-space: normal; line-height: 1.25; }
 .sk-fly.rp-ask span { white-space: normal; line-height: 1.25; }
 .sk-fly.rp-ask button[data-n] { background: none; color: #fff; padding: 7px 8px; }
@@ -174,7 +174,7 @@
     const z = map.getZoom();
     for (const l of status?.parking || []) {
       const c = isOpenLot(l) ? C.open : C.closed;
-      add(l.lat, l.lon, `<span class="rp-pin p${sel && sel.lot === l ? " on" : ""}" style="--c:${c}">P</span>`, `${l.name}: ${isOpenLot(l) ? "open" : "closed"} today`, { lot: l });
+      add(l.lat, l.lon, `<span class="rp-pin p${sel && sel.lot === l ? " on" : ""}" style="--c:${c}">${(window.tfLineName && window.tfLineName("pletter", 14)) || "P"}</span>`, `${l.name}: ${isOpenLot(l) ? "open" : "closed"} today`, { lot: l });
     }
     if (z >= 13) for (const r of info?.ates.runs || []) {
       if (r.lat == null) continue;

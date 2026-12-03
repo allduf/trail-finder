@@ -2867,7 +2867,11 @@
   // with it on shows what to fix. Off unless asked for; nothing is sent anywhere.
   function lagCheck() {
     let want = false;
-    try { want = /[?&]lagcheck\b/.test(location.search) || localStorage.getItem("tfLagCheck") === "1"; if (want) localStorage.setItem("tfLagCheck", "1"); } catch {}
+    // ?lagcheck=off takes it away again (it stays on once asked for: alex's computer showed it on 2026-12-02).
+    try {
+      if (/[?&]lagcheck=(off|0)\b/.test(location.search)) localStorage.removeItem("tfLagCheck");
+      else { want = /[?&]lagcheck\b/.test(location.search) || localStorage.getItem("tfLagCheck") === "1"; if (want) localStorage.setItem("tfLagCheck", "1"); }
+    } catch {}
     if (!want || !gl || gl.tfLagCheck) return;
     gl.tfLagCheck = true;
     const el = document.createElement("div");

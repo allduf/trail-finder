@@ -46,11 +46,12 @@
   const css = document.createElement("style");
   css.textContent = `
 .map-tools #parkBtn.on { background: #c2255c; border-color: #c2255c; color: #fff; }
-.bp-pin span { display: grid; place-items: center; width: 28px; height: 28px; border-radius: 50%; border: 2.5px solid #fff; box-sizing: border-box;
-  box-shadow: 0 0 0 1.5px rgba(0,0,0,.6), 0 2px 6px rgba(0,0,0,.45); cursor: pointer; }
-.bp-pin span svg { width: 17px; height: 17px; }
-.bp-pin.big span { width: 34px; height: 34px; } .bp-pin.big span svg { width: 21px; height: 21px; }
-.legend .lg-ico.bp { border-radius: 50%; }
+/* The app's one pin look (line-icons.js tfPin, alex 2026-12-02 "i like the style in skiing"): a rounded square. */
+.bp-pin span { display: grid; place-items: center; width: 28px; height: 28px; border-radius: 8px; border: 2px solid #fff; box-sizing: border-box;
+  box-shadow: 0 1px 4px #0008; cursor: pointer; }
+.bp-pin span svg { width: 16px; height: 16px; }
+.bp-pin.big span { width: 32px; height: 32px; border-radius: 9px; } .bp-pin.big span svg { width: 19px; height: 19px; }
+.legend .lg-ico.bp { border-radius: 5px; }
 .bp-pop .tag { display: inline-block; font-size: .72rem; font-weight: 700; padding: 1px 6px; border-radius: 9px; margin: 2px 4px 0 0; background: #eef0f2; color: #333; }
 .bp-pop .tag.lift { background: #d9480f; color: #fff; }
 body.sport-alt #parkBtn, body.sport-alt .leaflet-bikeParks-pane, body.sport-alt .leaflet-bikeParksPins-pane { display: none !important; }`;
@@ -118,7 +119,7 @@ body.sport-alt #parkBtn, body.sport-alt .leaflet-bikeParks-pane, body.sport-alt 
       if (!pins.has(x.id)) {
         const k = KIND[x.kind], big = x.kind === "lift";
         const m = L.marker(x.c, { pane: "bikeParks", keyboard: false, title: `${what(x)}: ${nameOf(x)}`,
-          icon: L.divIcon({ className: `bp-pin${big ? " big" : ""}`, html: pin(k), iconSize: big ? [34, 34] : [28, 28] }) })
+          icon: L.divIcon({ className: `bp-pin${big ? " big" : ""}`, html: pin(k), iconSize: big ? [32, 32] : [28, 28] }) })
           .bindPopup(() => popup(x), { maxWidth: 290 });
         pins.set(x.id, m); layer.addLayer(m);
       }

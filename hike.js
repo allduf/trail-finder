@@ -98,17 +98,17 @@
   // Kinds of place (the weekly job's placeKind, scripts/build-hike.mjs), their dot colours and the layer they're in.
   // One colour per layer, the same on the map, in Layers and on the place card (alex 2026-11-04: "why not the same color?").
   const PLACES = {
-    th: { label: "Trailhead", c: "#7c3aed", layer: "start" },
-    park: { label: "Parking", c: "#7c3aed", layer: "start" },
-    hut: { label: "Hut or shelter", c: "#b5651d", layer: "sleep" },
-    camp: { label: "Campsite", c: "#b5651d", layer: "sleep" },
-    view: { label: "Viewpoint", c: "#f08c00", layer: "see" },
-    fall: { label: "Waterfall", c: "#f08c00", layer: "see" },
-    peak: { label: "Summit", c: "#495057", layer: null },   // the base map names the summits already: on the hike card only
-    water: { label: "Drinking water", c: "#0284c7", layer: "need" },
-    wc: { label: "Toilets", c: "#0284c7", layer: "need" },
+    th: { label: "Trailhead", c: "#7c3aed", ic: "signpost", layer: "start" },
+    park: { label: "Parking", c: "#7c3aed", ic: "pletter", layer: "start" },
+    hut: { label: "Hut or shelter", c: "#b5651d", ic: "hut", layer: "sleep" },
+    camp: { label: "Campsite", c: "#b5651d", ic: "tent", layer: "sleep" },
+    view: { label: "Viewpoint", c: "#f08c00", ic: "binoculars", layer: "see" },
+    fall: { label: "Waterfall", c: "#f08c00", ic: "waterfall", layer: "see" },
+    peak: { label: "Summit", c: "#495057", ic: "peak", layer: null },   // the base map names the summits already: on the hike card only
+    water: { label: "Drinking water", c: "#0284c7", ic: "drop", layer: "need" },
+    wc: { label: "Toilets", c: "#0284c7", ic: "toilet", layer: "need" },
     // Climbing crags and bouldering areas (alex 2026-12-01, after a tester said the approaches were easy to follow here).
-    climb: { label: "Climbing area", c: "#0f766e", layer: "climb" },
+    climb: { label: "Climbing area", c: "#0f766e", ic: "carabiner", layer: "climb" },
   };
   // A crag or bouldering area outdoors (not a climbing gym, not a single route): OpenStreetMap's climbing tags.
   const isClimb = (t) => (t.sport === "climbing" || /^(crag|area|boulder|sector)$/.test(t.climbing || ""))
@@ -130,11 +130,11 @@
   // ---------- Hiking's own layers (in Layers, like Moto's and Fishing's) ----------
   const LAYERS = {
     trails: { g: "Trails", label: "Hiking trails", sub: "Coloured by grade (zoom in)", on: true, icon: ["#1c6fe0", "line"] },
-    start: { g: "Places", label: "Trailheads and parking", sub: "Where hikes start", on: true, icon: ["#7c3aed", "dot"] },
-    sleep: { g: "Places", label: "Huts, shelters and campsites", sub: "Backcountry huts too, with booking from the clubs", on: true, icon: ["#b5651d", "dot"] },
-    see: { g: "Places", label: "Viewpoints and waterfalls", sub: "", on: true, icon: ["#f08c00", "dot"] },
-    need: { g: "Places", label: "Drinking water and toilets", sub: "Near the trails", on: false, icon: ["#0284c7", "dot"] },
-    climb: { g: "Places", label: "Climbing crags", sub: "Crags and bouldering areas from OpenStreetMap", on: false, icon: ["#0f766e", "dot"] },
+    start: { g: "Places", label: "Trailheads and parking", sub: "Where hikes start", on: true, icon: ["#7c3aed", "dot", "signpost"] },
+    sleep: { g: "Places", label: "Huts, shelters and campsites", sub: "Backcountry huts too, with booking from the clubs", on: true, icon: ["#b5651d", "dot", "hut"] },
+    see: { g: "Places", label: "Viewpoints and waterfalls", sub: "", on: true, icon: ["#f08c00", "dot", "binoculars"] },
+    need: { g: "Places", label: "Drinking water and toilets", sub: "Near the trails", on: false, icon: ["#0284c7", "dot", "drop"] },
+    climb: { g: "Places", label: "Climbing crags", sub: "Crags and bouldering areas from OpenStreetMap", on: false, icon: ["#0f766e", "dot", "carabiner"] },
     bikes: { g: "Trails", label: "Mountain bike trails", sub: "Trails built mainly for bikes, left off the hiking map", on: false, icon: ["#6b7280", "line"] },
     slope: { g: "Terrain", label: "Slope angle", sub: "Steep ground: 25-35° yellow, 35-45° orange, over 45° red", on: false, icon: ["#e8590c", "box"] },
   };
@@ -239,6 +239,12 @@ body.sport-hike .leaflet-bottom.leaflet-right { max-width: calc(100% - 120px); }
 .lm-hike .hk-layer b { display: block; font-size: .86rem; }
 .lm-hike .hk-layer small { display: block; color: var(--muted); font-size: .74rem; line-height: 1.25; }
 .lm-hike .hk-ic { width: 22px; height: 22px; border-radius: 6px; display: block; box-sizing: border-box; }
+/* A kind of place in Layers and the Key: a small copy of its map pin (line-icons.js tfPin). */
+.tf-pin.hk-kpin { flex: none; width: 22px; height: 22px; border-radius: 6px; box-shadow: 0 0 0 1px #0002; cursor: inherit; }
+.tf-pin.hk-kpin > svg { width: 13px; height: 13px; }
+.hk-mapkey .hk-keybox .tf-pin.hk-kpin { display: inline-grid; width: 18px; height: 18px; border-radius: 5px; border-width: 1.5px; margin-right: 6px; vertical-align: -4px; }
+.hk-mapkey .hk-keybox .tf-pin.hk-kpin > svg { width: 11px; height: 11px; }
+.hk-gl { z-index: 2; }
 .lm-hike .hk-sw { appearance: none; -webkit-appearance: none; width: 40px; height: 24px; border-radius: 999px; background: var(--line); position: relative; cursor: pointer; margin: 0; flex: none; transition: background .15s; }
 .lm-hike .hk-sw::after { content: ""; position: absolute; top: 3px; left: 3px; width: 18px; height: 18px; border-radius: 50%; background: #fff; box-shadow: 0 1px 2px #0004; transition: left .15s; }
 .lm-hike .hk-sw:checked { background: #2f8a3e; }   /* every Layers switch is the same green in every sport (alex 2026-11-26) */
@@ -699,11 +705,28 @@ out center tags qt;`;
   map.createPane("hikePlaces").style.zIndex = 450;
   const placeRend = L.canvas({ pane: "hikePlaces", padding: 0.3, tolerance: L.Browser.touch ? 12 : 6 });
   const placeLayer = L.layerGroup();
+  // Each place is a pin in the app's one pin look (line-icons.js tfPin; alex 2026-12-02, "can we standardize the icon
+  // style on the map in every sport? i like the style in skiing"): a rounded square in the kind's colour with its line
+  // icon, where it was a plain coloured dot. The pins are kept between moves (only new ones are made), and native 3D
+  // reads them as it reads every pin (native-pins.js), so the phones show them too. The web 3D map doesn't show Leaflet
+  // pins: it gets its own copies of the nearest ones (glPins), and the names it writes beside them come from a dot with
+  // no colour (label below).
+  const placePins = new Map();   // id -> { m, html }
+  let glPins = [];
+  const PIN_GAP = 24, GL_MAX = 150;
+  const pinOf = (p) => {
+    const k = PLACES[p.k], big = p.k === "hut" || p.k === "th";
+    return window.tfPin ? window.tfPin(k.ic, { c: k.c, size: big ? "" : "sm", on: p === curPlace, cls: "hk-pin" })
+      : `<span style="display:block;width:14px;height:14px;border-radius:50%;background:${k.c};border:2px solid #fff;box-sizing:border-box"></span>`;
+  };
+  const tapPlace = (p) => (e) => { if (e && e.originalEvent) L.DomEvent.stop(e); if (plan.on) { planAdd(L.latLng(p.ll)); return; } openPlace(p.id); toPanel(); };
+  window.addEventListener("tf:map3d", () => drawPlaces());
   const PLACE_ZOOM = 12;
   let curPlace = null;
   function drawPlaces() {
-    placeLayer.clearLayers();
-    if (!isHike() || map.getZoom() < PLACE_ZOOM) return;
+    placeLayer.eachLayer((l) => { if (l instanceof L.CircleMarker) placeLayer.removeLayer(l); });
+    glPins.forEach((m) => m.remove()); glPins = [];
+    if (!isHike() || map.getZoom() < PLACE_ZOOM) { placeLayer.clearLayers(); placePins.clear(); return; }
     const v = map.getBounds().pad(0.25), z = map.getZoom();
     let n = 0;
     const order = ["need", "climb", "start", "see", "sleep"];   // huts drawn last, on top
@@ -721,23 +744,41 @@ out center tags qt;`;
     // Dots that would sit on each other are left out until zoomed in (alex 2026-11-05, "see if anything else is too
     // crowded": the parking lots and trailheads were a purple pile over Whistler village). Huts first, then trailheads,
     // campsites, viewpoints, parking, water and toilets; the open place always stays.
-    const RANK = ["hut", "th", "climb", "camp", "view", "fall", "park", "water", "wc"], room = [], keep = new Set(), GAP = 14;
+    const RANK = ["hut", "th", "climb", "camp", "view", "fall", "park", "water", "wc"], room = [], keep = new Set(), GAP = window.tfPin ? PIN_GAP : 14;
     for (const p of [...list].sort((a, b) => RANK.indexOf(a.k) - RANK.indexOf(b.k))) {
       const q = map.latLngToContainerPoint(p.ll);
       if (p !== curPlace && room.some((o) => Math.abs(o.x - q.x) < GAP && Math.abs(o.y - q.y) < GAP)) continue;
       room.push(q); keep.add(p);
     }
+    const gl = window.trailMap3d && window.maplibregl ? window.trailMap3d : null, c = map.getCenter(), want = new Set(), near3d = [];
     for (const p of list) {
       if (!keep.has(p)) continue;
-      if (++n > 700) break;
-      const k = PLACES[p.k], big = p.k === "hut" || p.k === "th";
-      const m = L.circleMarker(p.ll, { renderer: placeRend, pane: "hikePlaces", radius: big ? 7 : 5.5, color: "#fff", weight: 2, fillColor: k.c, fillOpacity: 1,
-        label: p.n && p.k !== "park" && p.k !== "wc" && p.k !== "water" ? p.n : undefined, labelZoom: p.k === "hut" ? 12 : p.k === "climb" ? 13 : 14 });
-      m.on("click", (e) => { if (e.originalEvent) L.DomEvent.stop(e); if (plan.on) { planAdd(L.latLng(p.ll)); return; } openPlace(p.id); toPanel(); });
-      if (!L.Browser.touch) m.bindTooltip(esc(p.n || k.label), { direction: "top", opacity: 0.9 });
-      placeLayer.addLayer(m);
+      if (++n > 400) break;
+      const k = PLACES[p.k], html = pinOf(p), big = p.k === "hut" || p.k === "th", sz = window.tfPin ? (big ? 28 : 24) : 14;
+      const label = p.n && p.k !== "park" && p.k !== "wc" && p.k !== "water" ? p.n : undefined;
+      want.add(p.id);
+      const had = placePins.get(p.id);
+      if (!had || had.html !== html) {
+        if (had) placeLayer.removeLayer(had.m);
+        const m = L.marker(p.ll, { pane: "hikePlaces", keyboard: false, title: p.n || k.label, zIndexOffset: p === curPlace ? 1000 : big ? 100 : 0,
+          icon: L.divIcon({ className: "", html, iconSize: [sz, sz], iconAnchor: [sz / 2, sz / 2] }) });
+        m.on("click", tapPlace(p));
+        placeLayer.addLayer(m);
+        placePins.set(p.id, { m, html });
+      }
+      // The 3D map: the name beside the pin once zoomed in (an uncoloured dot carries it, as the hut dots did).
+      if (gl) {
+        if (label) placeLayer.addLayer(L.circleMarker(p.ll, { renderer: placeRend, pane: "hikePlaces", radius: 0.1, stroke: false, fillOpacity: 0, interactive: false, label, labelZoom: p.k === "hut" ? 12 : p.k === "climb" ? 13 : 14 }));
+        near3d.push({ p, html, d: map.distance(c, p.ll) });
+      }
     }
-    if (curPlace && v.contains(curPlace.ll)) placeLayer.addLayer(L.circleMarker(curPlace.ll, { renderer: placeRend, pane: "hikePlaces", radius: 11, color: PLACES[curPlace.k].c, weight: 3, fill: false, interactive: false }));
+    placePins.forEach((x, id) => { if (!want.has(id)) { placeLayer.removeLayer(x.m); placePins.delete(id); } });
+    if (gl) for (const { p, html } of near3d.sort((a, b) => a.d - b.d).slice(0, GL_MAX)) {
+      const el = document.createElement("div");
+      el.className = "hk-gl"; el.title = p.n || PLACES[p.k].label; el.innerHTML = html;
+      el.addEventListener("click", (e) => { e.stopPropagation(); tapPlace(p)(); });
+      glPins.push(new maplibregl.Marker({ element: el, anchor: "center", opacityWhenCovered: 1 }).setLngLat([p.ll[1], p.ll[0]]).addTo(gl));
+    }
   }
 
   // ---------- hut facts (data/huts.json, the same file Skiing reads) ----------
@@ -918,10 +959,15 @@ out center tags qt;`;
   function renderLayers() {
     const z = map.getZoom();
     $("hkLayerList").innerHTML = LAYER_GROUPS.map((g) => `<p class="hk-group">${esc(g)}</p>` + Object.entries(LAYERS).filter(([, l]) => l.g === g).map(([k, l]) => {
+      // A kind of place: a small copy of its map pin (the app's one pin look, alex 2026-12-02), or the old dot.
+      if (l.icon[1] === "dot" && window.tfPin) return row(k, l, window.tfPin(l.icon[2], { c: l.icon[0], size: "sm", cls: "hk-kpin" }), z);
       const ic = l.icon[1] === "dot" ? `border-radius:50%;background:${l.icon[0]};width:14px;height:14px;margin:4px;border:2px solid #fff;box-shadow:0 0 0 1px #0002` : l.icon[1] === "line" ? `background:linear-gradient(90deg,#2f9e44 0 25%,#1c6fe0 25% 50%,#1b1b1b 50% 75%,#d6202a 75%);height:6px;margin:8px 0;border-radius:3px` : `background:linear-gradient(135deg,#facc15,#f08c00,#e03131)`;
-      const minZ = k === "trails" || k === "bikes" ? MIN_ZOOM : k === "slope" ? 9 : PLACE_ZOOM;
-      return `<label class="hk-layer"><i class="hk-ic" style="${ic}"></i><span><b>${esc(l.label)}</b><small>${esc(l.sub)}${z < minZ ? `${l.sub ? " · " : ""}zoom in` : ""}</small></span><input type="checkbox" class="hk-sw" data-layer="${k}"${shown.has(k) ? " checked" : ""} aria-label="${esc(l.label)}"></label>`;
+      return row(k, l, `<i class="hk-ic" style="${ic}"></i>`, z);
     }).join("")).join("");
+  }
+  function row(k, l, ic, z) {
+      const minZ = k === "trails" || k === "bikes" ? MIN_ZOOM : k === "slope" ? 9 : PLACE_ZOOM;
+      return `<label class="hk-layer">${ic}<span><b>${esc(l.label)}</b><small>${esc(l.sub)}${z < minZ ? `${l.sub ? " · " : ""}zoom in` : ""}</small></span><input type="checkbox" class="hk-sw" data-layer="${k}"${shown.has(k) ? " checked" : ""} aria-label="${esc(l.label)}"></label>`;
   }
   $("hkLayerList").addEventListener("change", (e) => {
     const k = e.target.dataset.layer; if (!k) return;
@@ -958,13 +1004,13 @@ out center tags qt;`;
   function renderKey() {
     const box = document.querySelector(".hk-mapkey .hk-keybox");
     if (!box || box.hidden) return;
-    const line = (c, dash) => `<i class="${dash ? "dash" : ""}" style="--c:${c};background:${c}"></i>`, dot = (c) => `<i class="d" style="background:${c}"></i>`;
+    const line = (c, dash) => `<i class="${dash ? "dash" : ""}" style="--c:${c};background:${c}"></i>`, dot = (c, ic) => (window.tfPin ? window.tfPin(ic, { c, size: "sm", cls: "hk-kpin" }) : `<i class="d" style="background:${c}"></i>`);
     const places = Object.values(PLACES).filter((p) => p.layer && shown.has(p.layer));
     box.innerHTML = (shown.has("trails") ? `<b>Hiking trails, by grade</b>${GRADES.slice(1).map((g, i) => `<div>${line(g.c, i === 3)}<span style="color:${g.c}">${g.sym}</span> ${esc(g.label)}</div>`).join("")}<div>${line(GRADES[0].c)}${esc(GRADES[0].label)}</div><div>${line("#8d6e46", true)}Other paths</div>` : "")
-      + (places.length ? `<b>Places</b>${places.map((p) => `<div>${dot(p.c)}${esc(p.label)}</div>`).join("")}` : "")
+      + (places.length ? `<b>Places</b>${places.map((p) => `<div>${dot(p.c, p.ic)}${esc(p.label)}</div>`).join("")}` : "")
       + (shown.has("slope") ? `<b>Slope angle</b><div><i class="box" style="background:#facc15"></i>25-35°</div><div><i class="box" style="background:#f08c00"></i>35-45°</div><div><i class="box" style="background:#e03131"></i>Over 45°</div>` : "")
       + (plan.route || plan.pts.length ? `<b>Your plan</b><div>${line("#d6336c")}Planned hike</div>` : "")
-      + (map.getZoom() < MIN_ZOOM ? `<p>Zoom in to see the trails.</p>` : "") + `<p>Tap any line or dot on the map to see what it is.</p>`;
+      + (map.getZoom() < MIN_ZOOM ? `<p>Zoom in to see the trails.</p>` : "") + `<p>Tap any line or pin on the map to see what it is.</p>`;
   }
 
   // ---------- hikes in view ----------

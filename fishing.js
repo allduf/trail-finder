@@ -640,17 +640,35 @@ body.sport-fish .leaflet-ridesPane-pane { display: none; }
     pane: "fishTiles", minZoom: 12, maxZoom: 19, opacity: 0.85, bounds: L.latLngBounds([48.2, -139.1], [60, -114]), attribution: "Lake depth: DataBC (OGL-BC)" });
   const allFish = [ptLayer, zoneLayer, spotLayer];
   const pts3d = [];   // the same points for the 3D map
-  // A dot with its layer's picture inside (once it's big enough to read), drawn on the same canvas as the plain dots.
+  // Each point is a pin in the app's one pin look (line-icons.js tfPin; alex 2026-12-02, "can we standardize the icon
+  // style on the map in every sport? i like the style in skiing"): a rounded square in its layer's colour, a white edge
+  // and its layer's line picture (once it's big enough to read), drawn on the canvas as the dots were, so hundreds of
+  // them cost no more than before. Its pin html (tfPin) goes with it for native 3D, which draws it as a pin
+  // (native-pins.js) instead of a dot.
   const glyphPaths = {};
+  const glyphSvg = (g) => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${GLYPH[g]}"/></svg>`;
+  const pinHtml = (color, g) => (window.tfPin ? window.tfPin(glyphSvg(g), { c: color, size: "sm" }) : undefined);
+  const side = (r) => r * 2 + 4;   // the square's side for a dot of radius r (r 10: 24 px, as Skiing's small pins)
   const GlyphDot = L.CircleMarker.extend({
+    _updateBounds() {
+      const h = side(this._radius) / 2 + 3, p = [h, h];   // the square's corners and its shadow, past the round dot's edge
+      this._pxBounds = new L.Bounds(this._point.subtract(p), this._point.add(p));
+    },
     _updatePath() {
-      L.CircleMarker.prototype._updatePath.call(this);
-      const g = this.options.glyph, ctx = this._renderer._ctx, p = this._point;
-      if (!g || !ctx || !p || this._radius < 7 || this._empty()) return;
-      const s = (this._radius * 1.25) / 24;
-      ctx.save(); ctx.translate(p.x - 12 * s, p.y - 12 * s); ctx.scale(s, s);
-      ctx.strokeStyle = "#fff"; ctx.lineWidth = 2.6; ctx.lineCap = ctx.lineJoin = "round";
-      ctx.stroke(glyphPaths[g] || (glyphPaths[g] = new Path2D(GLYPH[g])));
+      const g = this.options.glyph, ctx = this._renderer._ctx, p = this._point, o = this.options;
+      if (!ctx || !p || this._empty()) return;
+      const s = side(this._radius), x = p.x - s / 2, y = p.y - s / 2, rad = Math.min(7, s * 0.3);
+      const box = (dx, dy, grow) => { ctx.beginPath(); if (ctx.roundRect) ctx.roundRect(x + dx - grow, y + dy - grow, s + grow * 2, s + grow * 2, rad + grow); else ctx.rect(x + dx - grow, y + dy - grow, s + grow * 2, s + grow * 2); };
+      ctx.save();
+      box(0, 1, 1); ctx.fillStyle = "rgba(0,0,0,.3)"; ctx.fill();   // a soft shadow under it, cheaper than a blur
+      box(0, 0, 0); ctx.fillStyle = o.fillColor; ctx.fill();
+      ctx.lineWidth = 2; ctx.strokeStyle = "#fff"; ctx.stroke();
+      if (g && s >= 18) {
+        const k = (s * 0.62) / 24;
+        ctx.translate(p.x - 12 * k, p.y - 12 * k); ctx.scale(k, k);
+        ctx.strokeStyle = "#fff"; ctx.lineWidth = 2.6; ctx.lineCap = ctx.lineJoin = "round";
+        ctx.stroke(glyphPaths[g] || (glyphPaths[g] = new Path2D(GLYPH[g])));
+      }
       ctx.restore();
     },
   });
@@ -660,18 +678,18 @@ body.sport-fish .leaflet-ridesPane-pane { display: none; }
     if (!isFish()) { sync3d(); return; }   // empty the 3D dots too, or they stay on the 3D map in other sports
     const z = map.getZoom(), b = map.getBounds().pad(0.4);
     const dot = (lat, lon, color, r, open, label, kind, glyph) => {
-      // A soft shadow under each dot lifts it off busy satellite pictures.
-      ptLayer.addLayer(L.circleMarker([lat, lon], { renderer, radius: r + 2.5, stroke: false, fillColor: "#0b1220", fillOpacity: 0.28, interactive: false }));
-      const m = new GlyphDot([lat, lon], { renderer, radius: r, color: "#fff", weight: 2, fillColor: color, fillOpacity: 1, bubblingMouseEvents: false, glyph }).on("click", (e) => { L.DomEvent.stop(e); open(); });
+      const g = glyph || (kind === "gauge" ? "gauges" : kind);   // native 3D's pin always shows its picture
+      const m = new GlyphDot([lat, lon], { renderer, radius: r, color: "#fff", weight: 2, fillColor: color, fillOpacity: 1, bubblingMouseEvents: false, glyph: glyph || (kind === "gauge" && "gauges"),
+        tfPin: GLYPH[g] ? pinHtml(color, g) : undefined }).on("click", (e) => { L.DomEvent.stop(e); open(); });
       if (label) m.bindTooltip(label, { direction: "top", offset: [0, -r], opacity: 0.95 });
       ptLayer.addLayer(m);
-      pts3d.push({ lat, lon, color, r, open, label, kind });
+      pts3d.push({ lat, lon, color, r, open, label, kind, g: GLYPH[g] ? g : "" });
     };
     if (shown.has("stocked") && stocked && z >= LAYERS.stocked.minZoom) {
       for (const w of stocked.waters) {
         if (!b.contains([w.c[0], w.c[1]])) continue;
         const d = freshDays(w);
-        dot(w.c[0], w.c[1], d != null && d <= 30 ? C.fresh : C.stocked, z >= 11 ? 7 : 5, () => openWater(w), `${w.n}${d != null ? ` · stocked ${d <= 0 ? "today" : d === 1 ? "yesterday" : `${d} days ago`}` : ""}`, "stocked", z >= 11 && "stocked");
+        dot(w.c[0], w.c[1], d != null && d <= 30 ? C.fresh : C.stocked, z >= 11 ? 10 : 5, () => openWater(w), `${w.n}${d != null ? ` · stocked ${d <= 0 ? "today" : d === 1 ? "yesterday" : `${d} days ago`}` : ""}`, "stocked", z >= 11 && "stocked");
       }
     }
     if (shown.has("hidden") && z >= LAYERS.hidden.minZoom) {
@@ -681,14 +699,14 @@ body.sport-fish .leaflet-ridesPane-pane { display: none; }
       for (const g of gauges) {
         if (!b.contains([g[2], g[3]])) continue;
         const r = readings.get(g[0]), l = lightOf(g, r);
-        dot(g[2], g[3], LIGHTS[l][1], z >= 10 ? 8 : 6, () => openGauge(g), `${g[1]} · ${LIGHTS[l][0]}`, "gauge");
+        dot(g[2], g[3], LIGHTS[l][1], z >= 10 ? 10 : 6, () => openGauge(g), `${g[1]} · ${LIGHTS[l][0]}`, "gauge");
       }
     }
     if (shown.has("tides") && tides && z >= LAYERS.tides.minZoom) {
-      for (const t of tides) if (b.contains([t[2], t[3]])) dot(t[2], t[3], C.tide, z >= 10 ? 9 : 7.5, () => openTide(t), `Tides: ${t[1]}`, "tide", "tides");
+      for (const t of tides) if (b.contains([t[2], t[3]])) dot(t[2], t[3], C.tide, z >= 10 ? 10 : 7.5, () => openTide(t), `Tides: ${t[1]}`, "tide", "tides");
     }
     if ((shown.has("access") || shown.has("launch")) && z >= LAYERS.access.minZoom) {
-      for (const a of access.values()) if (shown.has(a.kind === "launch" ? "launch" : "access") && b.contains([a.lat, a.lon])) dot(a.lat, a.lon, a.kind === "launch" ? C.launch : C.access, z >= 11 ? 9 : 7.5, () => openAccess(a), accessName(a), "access", a.kind === "launch" ? "launch" : "access");
+      for (const a of access.values()) if (shown.has(a.kind === "launch" ? "launch" : "access") && b.contains([a.lat, a.lon])) dot(a.lat, a.lon, a.kind === "launch" ? C.launch : C.access, z >= 11 ? 10 : 7.5, () => openAccess(a), accessName(a), "access", a.kind === "launch" ? "launch" : "access");
     }
     sync3d();
   }
@@ -2529,6 +2547,21 @@ body.sport-fish .leaflet-ridesPane-pane { display: none; }
     }
     return { fills, names };
   }
+  // Each point's pin picture on the 3D map (its glyph and colour), made once per map; im names it.
+  const imOf = (p) => `fs-pin-${p.g}-${String(p.color).replace(/[^0-9a-z]/gi, "")}`;
+  function pinPics3d(gl) {
+    if (!window.tfPinCanvas) return false;
+    try {
+      for (const p of pts3d) {
+        const im = imOf(p);
+        if (gl.hasImage(im)) continue;
+        const cv = window.tfPinCanvas(p.g ? glyphSvg(p.g) : "", p.color, 24);
+        if (!cv) return false;
+        gl.addImage(im, cv.getContext("2d").getImageData(0, 0, cv.width, cv.height), { pixelRatio: 2 });
+      }
+      return true;
+    } catch { return false; }
+  }
   function sync3d() {
     // The iPhone's native 3D (native-fishing.js) sends its copy again once things settle, when it's open.
     window.dispatchEvent(new Event("tf:fishnative"));
@@ -2536,11 +2569,13 @@ body.sport-fish .leaflet-ridesPane-pane { display: none; }
     if (!gl || !window.maplibregl) return;
     const apply = () => {
       if (!gl.getStyle()) return;
-      const data = { type: "FeatureCollection", features: isFish() ? pts3d.map((p, i) => ({ type: "Feature", properties: { i, c: p.color, r: p.r, n: p.label || "" }, geometry: { type: "Point", coordinates: [p.lon, p.lat] } })) : [] };
+      const data = { type: "FeatureCollection", features: isFish() ? pts3d.map((p, i) => ({ type: "Feature", properties: { i, c: p.color, r: p.r, n: p.label || "", im: imOf(p) }, geometry: { type: "Point", coordinates: [p.lon, p.lat] } })) : [] };
       if (!gl.getSource("fs-pts")) {
         gl.addSource("fs-pts", { type: "geojson", data });
-        gl.addLayer({ id: "fs-pts", type: "circle", source: "fs-pts", paint: { "circle-color": ["get", "c"], "circle-radius": ["get", "r"], "circle-stroke-color": "#fff", "circle-stroke-width": 2, "circle-pitch-alignment": "viewport" } });
-      } else gl.getSource("fs-pts").setData(data);
+        // Each point as its pin (line-icons.js tfPinCanvas, the flat map's look: alex 2026-12-02), or a dot as before.
+        if (pinPics3d(gl)) gl.addLayer({ id: "fs-pts", type: "symbol", source: "fs-pts", layout: { "icon-image": ["get", "im"], "icon-size": ["/", ["get", "r"], 10], "icon-allow-overlap": true, "icon-pitch-alignment": "viewport" } });
+        else gl.addLayer({ id: "fs-pts", type: "circle", source: "fs-pts", paint: { "circle-color": ["get", "c"], "circle-radius": ["get", "r"], "circle-stroke-color": "#fff", "circle-stroke-width": 2, "circle-pitch-alignment": "viewport" } });
+      } else { pinPics3d(gl); gl.getSource("fs-pts").setData(data); }
       const { fills, names } = fillsAndNames();
       const under = gl.getLayer("osm-roads") ? "osm-roads" : undefined;
       if (!gl.getSource("fs-fill")) {
