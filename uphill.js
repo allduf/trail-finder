@@ -221,10 +221,10 @@ dialog.uh-dlg .uh-none { margin: 6px 0 0; font-size: .8rem; color: var(--muted);
     const k = drawnKinds();
     if (!k.size) return "";
     const line = (c, t) => `<li><span class="sk-kic"><i class="uh-kline" style="color:${c}"></i></span>${t}</li>`;
-    const area = (c, a, t) => `<li><span class="sk-kic"><i class="uh-karea" style="background:color-mix(in srgb, ${c} ${a}%, transparent);border:2px solid ${c}"></i></span>${t}</li>`;
+    const area = (c, a, t, x) => `<li><span class="sk-kic"><i class="uh-karea" style="background:${x ? `repeating-linear-gradient(45deg, ${c} 0 1px, transparent 1px 5px), repeating-linear-gradient(-45deg, ${c} 0 1px, transparent 1px 5px), ` : ""}color-mix(in srgb, ${c} ${a}%, transparent);border:2px solid ${c}"></i></span>${t}</li>`;   // x: crosshatched
     return (k.has("route") ? line(C.open, "Uphill route open") + line(C.caution, "Uphill route, use caution") + line(C.closed, "Uphill route closed") : "")
       + (k.has("list") ? `<li><span class="sk-kic"><i class="uh-kdot"></i></span>Resort's uphill status: green some open, orange opening in stages, red all closed, grey not given</li>` : "")
-      + (k.has("closed") ? area(C.closed, 30, "Zone closed today") : "") + (k.has("perm") ? area(C.perm, 42, "Permanently closed area") : "")
+      + (k.has("closed") ? area(C.closed, 30, "Zone closed today") : "") + (k.has("perm") ? area(C.perm, 42, "Permanently closed area", 1) : "")
       + `<li class="lg-note" style="list-style:none">Uphill routes and closed areas: the status each resort gives on its own map or conditions page</li>`;
   });
   const keyRender = () => { if (window.tfSkiKeyRender) window.tfSkiKeyRender(); };
@@ -284,7 +284,40 @@ dialog.uh-dlg .uh-none { margin: 6px 0 0; font-size: .8rem; color: var(--muted);
       pg.bindTooltip(esc(label(x)), { sticky: true });
       pg.on("click", tap);
       layer.addLayer(pg);
+      // Permanently closed: a dark red crosshatch over the fill (alex 2026-12-03: "can you add strips line in the permanently
+      // close area"). Both ways, never one-way diagonal stripes: those mean an avalanche problem aspect in Skiing. Drawn as
+      // plain lines, so web 3D and native 3D copy them as they are.
+      if (perm) for (const seg of x._hatch || (x._hatch = hatch(polys(x.g), HATCH_M)))
+        layer.addLayer(L.polyline(seg, { renderer: areaR, color: c, weight: 1.6, opacity: 0.85, interactive: false }));
     }
+  }
+  // Crosshatch inside an area: lines every m metres at +45° and -45°, cut to the area (holes left out). polysLL: Leaflet
+  // rings ([lat, lon]), one polygon or several. Worked out in local metres, turned, cut along each line, turned back.
+  const HATCH_M = 70;
+  function hatch(polysLL, m) {
+    const rings = [];
+    (function walk(a) { if (typeof a[0][0] === "number") rings.push(a); else a.forEach(walk); })(polysLL);
+    if (!rings.length || !rings[0].length) return [];
+    const lat0 = rings[0][0][0], lon0 = rings[0][0][1], kx = 111320 * Math.cos((lat0 * Math.PI) / 180), ky = 110540;
+    const out = [];
+    for (const ang of [Math.PI / 4, -Math.PI / 4]) {
+      const cs = Math.cos(ang), sn = Math.sin(ang);
+      const rot = rings.map((rg) => rg.map(([la, lo]) => { const x = (lo - lon0) * kx, y = (la - lat0) * ky; return [x * cs + y * sn, -x * sn + y * cs]; }));
+      let lo = Infinity, hi = -Infinity;
+      for (const rg of rot) for (const p of rg) { lo = Math.min(lo, p[1]); hi = Math.max(hi, p[1]); }
+      for (let v = Math.ceil(lo / m) * m; v <= hi; v += m) {
+        const xs = [];
+        for (const rg of rot) for (let i = 0, j = rg.length - 1; i < rg.length; j = i++) {
+          const [x1, y1] = rg[i], [x2, y2] = rg[j];
+          if ((y1 > v) !== (y2 > v)) xs.push(x1 + ((v - y1) * (x2 - x1)) / (y2 - y1));
+        }
+        xs.sort((a, b) => a - b);
+        for (let k = 0; k + 1 < xs.length; k += 2) {
+          out.push([xs[k], xs[k + 1]].map((u) => { const x = u * cs - v * sn, y = u * sn + v * cs; return [lat0 + y / ky, lon0 + x / kx]; }));
+        }
+      }
+    }
+    return out;
   }
   let lastNear = "";
   map.on("moveend", () => {
