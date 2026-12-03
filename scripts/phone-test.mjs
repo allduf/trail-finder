@@ -597,13 +597,15 @@ async function sportRun(sport, dev) {
       await page.waitForFunction(() => window.tfHike && !window.tfHike.busy(), null, { timeout: 30_000 }).catch(() => {});
       await wait(1500);
       const name = await page.evaluate((a) => {
-        const m = window.tfLeaflet, near = [];
-        m.eachLayer((l) => { if (l instanceof L.Polyline && !(l instanceof L.Polygon)) { let d = 1e9; l.getLatLngs().flat(2).forEach((q) => { d = Math.min(d, m.distance(q, a)); }); if (d < 150) near.push([d, l]); } });
-        near.sort((x, y) => x[0] - y[0]);
-        for (const [, l] of near) { l.fire("click", { latlng: L.latLng(a) }); const h = document.querySelector("#hkHike:not([hidden]) h3"); if (h && h.textContent === "Old Office Space Approach") return h.textContent; }
-        return "";
+        // Only Hiking's own line of that name is tapped (tapping every line nearby reached other layers' links on CI).
+        const m = window.tfLeaflet; let hit = null;
+        m.eachLayer((l) => { if (!hit && l instanceof L.Polyline && l.options.pane === "hike" && l.options.label === "Old Office Space Approach") hit = l; });
+        if (!hit) return "";
+        hit.fire("click", { latlng: L.latLng(a) });
+        const h = document.querySelector("#hkHike:not([hidden]) h3");
+        return h ? h.textContent : "";
       }, at);
-      if (!name) { note(p, sport, "Hike card start gap: Old Office Space Approach not on the map here (skipped)", true, ""); await back(page); return; }
+      if (name !== "Old Office Space Approach") { note(p, sport, "Hike card start gap: Old Office Space Approach not on the map here (skipped)", true, ""); await back(page); return; }
       const t = await page.evaluate(() => document.getElementById("hkHike").textContent);
       if (!/Start at Lower Chek Parking/.test(t)) { note(p, sport, "Hike card start gap: its start isn't Lower Chek Parking any more (skipped)", true, ""); await back(page); return; }
       if (!/The trail on the map starts [\d.,]+ k?m from Lower Chek Parking/.test(t)) throw new Error("the card says \"Start at Lower Chek Parking\" with nothing about the trail on the map starting far from it");
