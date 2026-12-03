@@ -370,6 +370,28 @@ async function sportRun(sport, dev) {
       const dark = await page.evaluate(() => window.tfAdvMap.night(50.1163, -122.9574, Date.UTC(2026, 11, 2, 6)) || document.body.classList.contains("base-night"));
       if (dark) throw new Error("the ADV map turns to night colours after sunset");
     });
+    // Names on a turned map read the right way up (alex 2026-12-03, screenshot near Daisy Lake: road names upside down
+    // on a map turned about 135 degrees). The ADV map is drawn live by MapLibre: with the map turned 150 degrees its
+    // canvas must face the screen and MapLibre turn the map itself (its own bearing), so its names stay level.
+    await step(p, sport, "ADV map names stay upright on a turned map", async () => {
+      await page.waitForFunction(() => { let g = null; window.tfLeaflet.eachLayer((l) => { if (l._glMap && l.options.pane === "tilePane") g = l; }); return g; }, null, { timeout: 20000 });
+      await page.waitForFunction(() => { const m = window.tfLeaflet; let z = false; m.eachLayer((l) => { if (l._glMap && l._zooming) z = true; }); return !m._animatingZoom && !z; }, null, { timeout: 10000 }).catch(() => {});
+      const r = await page.evaluate(() => new Promise((ok, fail) => {
+        const map = window.tfLeaflet;
+        map.setBearing(150); map.fire("rotateend");
+        setTimeout(() => {
+          try {
+            let g = null; map.eachLayer((l) => { if (l._glMap && l.options.pane === "tilePane") g = l; });
+            if (!g) throw new Error("the ADV map went away while the map turned");
+            const m = new DOMMatrix(getComputedStyle(g._container).transform), pane = new DOMMatrix(getComputedStyle(g._container.closest(".leaflet-rotate-pane")).transform);
+            const both = pane.multiply(m), turned = Math.round(Math.atan2(both.b, both.a) * 180 / Math.PI);
+            ok({ gl: Math.round(g._glMap.getBearing()), turned });
+          } catch (e) { fail(e); } finally { map.setBearing(0); map.fire("rotateend"); }
+        }, 400);
+      }));
+      if (r.gl !== -150) throw new Error(`the ADV map's own bearing is ${r.gl} on a map turned 150 degrees (-150 expected): its names turn with the map`);
+      if (r.turned) throw new Error(`the ADV map's canvas is turned ${r.turned} degrees on the screen (0 expected): its names turn upside down`);
+    });
   }
 
   // Hiking's numbers and its planner (feature review 2026-12-01, before alex or a tester met them):
