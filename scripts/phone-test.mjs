@@ -794,7 +794,9 @@ async function sportRun(sport, dev) {
       await page.waitForFunction(() => !!window.tfUphill, null, { timeout: 15000 });
       await page.evaluate(() => { window.tfLeaflet.setView([50.09, -122.93], 13, { animate: false }); return window.tfUphill.poll(); });
       await page.waitForFunction(() => window.tfUphill.items("wb").length === 2, null, { timeout: 15000 });
-      for (const [n, want] of [["Test Route", /Open/], ["Test Closure", /permanently closed/]]) {
+      // A closed area's box says it's closed and what the resort gives as reasons (alex 2026-12-03: "when we click on the zone
+      // it should tell that that zone it close and why").
+      for (const [n, want] of [["Test Route", /Open/], ["Test Closure", /permanently closed[\s\S]*Why it's closed[\s\S]*Mountain safety/]]) {
         // Closed in the page, then the next box waited for by its name: Escape's close can land after the next open in
         // WebKit (CI 2026-12-02: the second box read empty).
         await page.evaluate(() => { const d = document.querySelector("dialog.uh-dlg[open]"); if (d) d.close(); });

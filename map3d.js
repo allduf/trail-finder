@@ -180,7 +180,7 @@
   const dotKey = (d, w) => { const n = String(d).trim().split(/[\s,]+/).map(Number); return n.length === 2 && n[0] <= 1 ? "dot:" + (n[0] + n[1]) + ":" + w : ""; };
 
   function snapshot() {
-    const lines = [], dots = [], hitLines = [], names = [];
+    const lines = [], dots = [], hitLines = [], names = [], fills = [];
     hits = []; hitParts = []; hitDots = [];
     let k = 0;
     // A trail's details are open: the other trail lines fade, as in 2D.
@@ -219,6 +219,13 @@
         else if (Array.isArray(lls[0][0])) lls = lls.flat();   // multi-polygons
         parts = lls.map((p) => p.map(ll));
         if (l instanceof L.Polygon) parts.forEach((p) => p.length && p.push(p[0]));
+        // An area that asks for it (fill3d: uphill.js closed areas, alex 2026-12-03 "should we fill it with red?") keeps
+        // its fill in 3D, draped on the ground under the lines, as on the flat map and native 3D.
+        if (o.fill3d && l instanceof L.Polygon && o.fill !== false && o.fillOpacity > 0) {
+          const raw = l.getLatLngs(), polys = Array.isArray(raw[0]) && Array.isArray(raw[0][0]) ? raw : [raw];
+          const coordinates = polys.map((pg) => pg.map((ring) => { const q = ring.map(ll); if (q.length) q.push(q[0]); return q; }).filter((q) => q.length > 3)).filter((pg) => pg.length);
+          if (coordinates.length) fills.push({ type: "Feature", geometry: { type: "MultiPolygon", coordinates }, properties: { f: o.fillColor || o.color, fo: Math.min(1, +o.fillOpacity) } });
+        }
       }
       parts = parts.filter((p) => p.length > 1);
       if (!parts.length) return;
@@ -235,7 +242,7 @@
       if (o.label && !(altSport && o.renderer && /^(allTrails|boxTrails|newTrails)$/.test(o.renderer.options.pane)))
         nameSpots(o.label, parts, o.color, faded(o) ? o.opacity * 0.6 : o.opacity, names);
     });
-    return { lines, dots, hitLines, names };
+    return { lines, dots, hitLines, names, fills };
   }
 
   // Trail names (layer "trail-names"), each name once on the screen, as on the flat map (alex 2026-10-26: "I want
@@ -750,6 +757,7 @@
     const s = snapshot();
     new Set(s.lines.map((f) => f.properties.d).filter(Boolean)).forEach(ensureDashLayer);
     gl.getSource("lines").setData({ type: "FeatureCollection", features: s.lines });
+    if (gl.getSource("fills")) gl.getSource("fills").setData({ type: "FeatureCollection", features: s.fills });
     crispFeats = crispPrep(s.lines);
     if (crispOn) { if (!crispShown) crispDraped(false, true); crispSoon(0); } else crispStart();
     gl.getSource("dots").setData({ type: "FeatureCollection", features: s.dots });
@@ -3427,6 +3435,7 @@
           // smoothed 10 m slopes. Only a few MB more on phones (measured), so phones get them too.
           dem: { type: "raster-dem", encoding: "terrarium", tileSize: 512, maxzoom: 16, tiles: ["tfdem://{z}/{x}/{y}"],
             attribution: "Terrain: <a href=\"https://mapterhorn.com/attribution\">© Mapterhorn</a>, <a href=\"https://registry.opendata.aws/terrain-tiles/\">Mapzen Terrain Tiles</a>" },
+          fills: { type: "geojson", data: { type: "FeatureCollection", features: [] } },
           lines: { type: "geojson", data: { type: "FeatureCollection", features: [] }, attribution: "Trails © <a href=\"https://www.openstreetmap.org/copyright\">OpenStreetMap</a> contributors" },
           dots: { type: "geojson", data: { type: "FeatureCollection", features: [] } },
           hits: { type: "geojson", data: { type: "FeatureCollection", features: [] } },
@@ -3476,6 +3485,7 @@
             filter: ["==", ["get", "class"], "path"],
             paint: { "line-color": "#fff6e0", "line-opacity": 0.75, "line-dasharray": [2, 1.5],
               "line-width": ["interpolate", ["linear"], ["zoom"], 12, 0.6, 16, 1.6] } },
+          { id: "fills", type: "fill", source: "fills", paint: { "fill-color": ["get", "f"], "fill-opacity": ["get", "fo"], "fill-antialias": false } },
           { id: "lines", type: "line", source: "lines", filter: ["==", ["get", "d"], ""],
             layout: { "line-cap": "round", "line-join": "round", "line-sort-key": ["get", "k"] },
             paint: { "line-color": ["get", "c"], "line-width": ["get", "w"], "line-opacity": ["get", "o"] } },
