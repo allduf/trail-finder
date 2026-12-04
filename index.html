@@ -4624,14 +4624,17 @@ out body;`;
   let loamFileP = null;
   const loamFile = () => loamFileP || (loamFileP = Promise.race([fetch("data/loam-now.json", { cache: "no-cache" }).then((r) => (r.ok ? r.json() : null)).catch(() => null),
     new Promise((ok) => setTimeout(() => ok(null), 2500))]).then((j) => {
-    if (!j) loamFileP = null;   // not there or slow: ask again next time
-    return j && j.v === 1 && j.cells && Date.now() - Date.parse(j.at) < LOAM_FILE_MAX ? j : null;
+    if (!j || j.v !== 1 || !j.cells) { loamFileP = null; return null; }   // not there or slow: ask again next time
+    return j;
   }));
   async function loamCellsFromFile(need) {
-    const todo = need.filter((k) => !loamFromFile.has(k));
+    // Not over a live reading already here (only a failed one, lmi null), and each cell once.
+    const todo = need.filter((k) => !loamFromFile.has(k) && !(loamCells.get(k) && loamCells.get(k).lmi != null));
     if (!todo.length) return need;
     const f = await loamFile();
     if (!f) return need;
+    // Too old (a page left open for hours): asked again next time, live readings meanwhile.
+    if (!(Date.now() - Date.parse(f.at) < LOAM_FILE_MAX)) { loamFileP = null; return need; }
     await Promise.race([Promise.all([loamTuneReady, loadEcSnow(todo).catch(() => {})]), new Promise((ok) => setTimeout(ok, 1500))]);
     const done = new Set();
     todo.forEach((k) => {
