@@ -183,6 +183,7 @@ body:not(.sport-hike) #hikePane, body:not(.sport-hike) .leaflet-hike-pane { disp
 #hikePane .hk-ph-row { display: flex; gap: 6px; margin-top: 6px; overflow-x: auto; scrollbar-width: none; }
 #hikePane .hk-ph-row button { flex: 0 0 auto; padding: 0; border: 0; border-radius: 8px; overflow: hidden; background: var(--chip, #eee); cursor: zoom-in; }
 #hikePane .hk-ph-row img { display: block; width: 72px; height: 54px; object-fit: cover; }
+#hikePane .hk-ph-near { margin: 4px 0 0; font-size: 12px; font-weight: 600; }
 #hikePane .hk-ph-credit { margin: 4px 0 0; font-size: 11px; overflow: hidden; text-overflow: ellipsis; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
 #hikePane ul.hk-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 2px; }
 #hikePane ul.hk-list button { font: inherit; text-align: left; width: 100%; border: 0; border-bottom: 1px solid var(--line); background: none; color: inherit; padding: 9px 2px; cursor: pointer;
@@ -356,6 +357,7 @@ out center tags qt;`;
   }
   async function cachePut(k, j) { try { const c = await caches.open(CACHE); await c.put(cacheUrl(k), new Response(JSON.stringify(j), { headers: { "Content-Type": "application/json" } })); } catch {} }
   const PLACE_EXTRA = ["ele", "fee", "charge", "capacity", "operator", "website", "reservation", "shelter_type", "backcountry", "drinking_water", "opening_hours", "seasonal", "description", "height",
+    "image", "wikimedia_commons", "wikidata", "official_name", "loc_name", "alt_name",
     "climbing", "climbing:sport", "climbing:trad", "climbing:toprope", "climbing:boulder", "climbing:ice", "climbing:multipitch", "climbing:routes", "climbing:rock", "climbing:orientation"];
   // Parking, water, toilets and unnamed campsites only near a hiking trail (about 400 m), as the weekly job does.
   function nearTrails(list, wayList) {
@@ -871,8 +873,9 @@ out center tags qt;`;
       const facts = placeFacts(p), t = club ? club.tags || {} : {};
       const near = hikesNear(p.ll, p.k === "park" || p.k === "th" ? 600 : p.k === "climb" ? 500 : 300).slice(0, 6);
       const book = t["reservation:website"] || (club && t.website) || p.x.website;
-      el.innerHTML = `<header>${svg(p.k === "hut" ? IC.hut : IC.pin)}<h3>${esc(p.n || k.label)}</h3>${closeX("hkPlace")}</header>
+      el.innerHTML = `<header>${svg(p.k === "hut" ? IC.hut : IC.pin)}<h3>${esc(placeName(p) || k.label)}</h3>${closeX("hkPlace")}</header>
         <div class="hk-row"><span class="hk-badge" style="--c:${k.c}">${esc(k.label)}</span></div>
+        <div data-ph-slot>${Array.isArray(p.photos) ? hikePhHtml(p.photos, k.label) : ""}</div>
         ${facts.length ? `<p class="hk-note">${facts.map((f) => `<span>${esc(f)}</span>`).join(" · ")}</p>` : ""}
         ${club ? `<div class="hk-warn ${t.reservation === "required" ? "bad" : ""}"><b>${t.reservation === "required" ? "Book before you go" : "Hut facts from the club"}</b><small>${[t.charge, t.capacity && `${t.capacity} beds`, t.heating && `heat: ${t.heating}`, t["drinking_water:note"] || (t.drinking_water === "no" ? "no drinking water" : ""), t["booking:note"], t.season].filter(Boolean).map(esc).join(" · ")}${club.src ? ` · <a href="${esc(club.src)}" target="_blank" rel="noopener">Source</a>` : ""}</small></div>` : ""}
         ${p.x.description ? `<p>${esc(p.x.description.slice(0, 260))}</p>` : ""}
@@ -884,6 +887,7 @@ out center tags qt;`;
         </div>
         <div data-here></div>
         ${p.id[0] !== "j" ? `<p class="hk-note">On <a href="https://www.openstreetmap.org/${{ n: "node", w: "way", r: "relation" }[p.id[0]]}/${p.id.slice(1)}" target="_blank" rel="noopener">OpenStreetMap</a>.</p>` : ""}`;
+      if (Array.isArray(p.photos)) bindHikePh(el, p.photos);
       cardDrawn("place", el, p);
       // At this spot (point-info.js): weather there for 3 days (3 models checked), sunrise and sunset, BC fire bans and
       // wildfires, and a BC rec site's record when OpenStreetMap links the place to one.
@@ -892,6 +896,18 @@ out center tags qt;`;
     };
     render(p.club || null);
     showCard(el);
+    // The card is up at once; the photo (and a name from Wikidata) fills in when it comes.
+    if (PL_NEAR[p.k] && !p.photos) {
+      p.photos = "loading";
+      placePhotos(p).catch(() => []).then((l) => {
+        p.photos = l;
+        if (curPlace !== p) return;
+        // Only the photo and the title change, so the weather below isn't asked for again.
+        const slot = el.querySelector("[data-ph-slot]"), h3 = el.querySelector("header h3");
+        if (h3) h3.textContent = placeName(p) || k.label;
+        if (slot && l.length) { slot.innerHTML = hikePhHtml(l, k.label); bindHikePh(el, l); }
+      });
+    }
     if (p.k === "hut" && !p.club) { const list = await loadHuts(); const c = hutFor(p, list); if (c && curPlace === p) { p.club = c; render(c); } }
   }
   $("hkPlace").addEventListener("click", (e) => {
@@ -1412,14 +1428,16 @@ out center tags qt;`;
     lists.forEach((l) => l.forEach((p) => { if (!seen.has(p.full)) { seen.add(p.full); out.push({ ...p, dist: p.at ? metresToHike(h, p.at) : null }); } }));
     return out.slice(0, 12);
   }
-  function hikePhHtml(list) {
+  function hikePhHtml(list, what) {
     const p = list && list[0];
     if (!p) return "";
     const credit = [p.author && `© ${p.author}`, p.licence, p.src].filter(Boolean).join(" · ");
-    return `<div class="hk-ph"><button type="button" class="hk-ph-big" data-ph="0" aria-label="Open the hike's photos"><img src="${esc(p.big || p.thumb)}" alt="${esc(p.title)}" referrerpolicy="no-referrer">
+    // A place's photo that isn't tagged on the map or named after it was only taken nearby: the card says so.
+    const near = what && !p.of ? `<p class="hk-note hk-ph-near">Taken near this point: it may not show the ${esc(what.toLowerCase())} itself.</p>` : "";
+    return `<div class="hk-ph"><button type="button" class="hk-ph-big" data-ph="0" aria-label="${what ? "Open the photos" : "Open the hike's photos"}"><img src="${esc(p.big || p.thumb)}" alt="${esc(p.title)}" referrerpolicy="no-referrer">
         ${list.length > 1 ? `<span class="hk-ph-n">${list.length} photos</span>` : ""}</button>
       ${list.length > 1 ? `<div class="hk-ph-row">${list.slice(1, 8).map((x, i) => `<button type="button" data-ph="${i + 1}" aria-label="Photo ${i + 2}"><img src="${esc(x.thumb)}" alt="${esc(x.title)}" loading="lazy" referrerpolicy="no-referrer"></button>`).join("")}</div>` : ""}
-      <p class="hk-note hk-ph-credit">${esc(p.title)}${credit ? ` · ${esc(credit)}` : ""}</p></div>`;
+      ${near}<p class="hk-note hk-ph-credit">${esc(p.title)}${credit ? ` · ${esc(credit)}` : ""}</p></div>`;
   }
   function bindHikePh(el, list) {
     const box = el.querySelector(".hk-ph");
@@ -1429,6 +1447,53 @@ out center tags qt;`;
     const big = box.querySelector(".hk-ph-big img");
     big.addEventListener("error", () => { const p = list[0]; if (p.full && big.src !== p.full) big.src = p.full; else box.remove(); });
   }
+  // ---------- photos and names of viewpoints, waterfalls and crags (alex 2026-12-04: "when i click a view point i would like
+  // to see picture of it. and if there is a name of the view point i want to see it too", then "same for waterfalls", "same for crag") ----------
+  // Same open sources as the hike photos, credited and linked, nothing copied to the site. First the map's own
+  // wikimedia_commons / image / wikidata tags on the place (a photo of it), then Wikimedia Commons by the place's name
+  // (title or caption has every telling word, taken within 1 km), then pictures taken near the point (labelled as such).
+  const PL_NEAR = { view: 150, fall: 250, climb: 300 };
+  const placeName = (p) => p.n || p.x.official_name || p.x.loc_name || (p.x.alt_name || "").split(";")[0] || p.wdName || "";
+  async function wikidataFacts(id) {
+    const q = new URLSearchParams({ action: "wbgetentities", format: "json", origin: "*", props: "claims|labels", languages: "en|fr", ids: id });
+    const j = await (await fetch(`https://www.wikidata.org/w/api.php?${q}`)).json(), e = (j.entities || {})[id] || {};
+    const lb = e.labels || {}, f = ((e.claims && e.claims.P18) || []).map((c) => c.mainsnak && c.mainsnak.datavalue && c.mainsnak.datavalue.value).filter(Boolean);
+    return { name: (lb.en || lb.fr || {}).value || "", files: f.map((x) => "File:" + x) };
+  }
+  async function placePhotos(p) {
+    const P = window.tfPhotos;
+    if (!P) return [];
+    const x = p.x || {}, files = [];
+    const wc = x.wikimedia_commons || "";
+    if (/^File:/i.test(wc)) files.push(wc);
+    const img = /commons\.wikimedia\.org\/wiki\/(File:[^?#]+)/i.exec(x.image || "");
+    if (img) files.push(decodeURIComponent(img[1]).replace(/_/g, " ")); else if (/^File:/i.test(x.image || "")) files.push(x.image);
+    if (/^Q\d+$/.test(x.wikidata || "")) {
+      const wd = await wikidataFacts(x.wikidata).catch(() => null);
+      if (wd) { files.push(...wd.files); if (wd.name && !p.wdName) p.wdName = wd.name; }
+    }
+    const there = (q) => (q.at ? kmTo(p.ll, q.at) * 1000 : null);
+    const uniq = [...new Set(files.map((f) => f.replace(/_/g, " ")))].slice(0, 10);
+    const jobs = [
+      uniq.length ? P.commons({ titles: uniq.join("|") }).then((l) => l.map((q) => ({ ...q, of: true }))).catch(() => []) : Promise.resolve([]),
+      /^Category:/i.test(wc) ? P.commons({ generator: "categorymembers", gcmtitle: wc, gcmtype: "file", gcmlimit: "12" }).then((l) => l.map((q) => ({ ...q, of: true }))).catch(() => []) : Promise.resolve([]),
+    ];
+    const core = phCore(placeName(p));
+    if (core) jobs.push(P.commons({ generator: "search", gsrsearch: `${core.join(" ")} filetype:bitmap`, gsrnamespace: "6", gsrlimit: "30", colimit: "max" }).then((l) => l.filter((q) => {
+      const text = phFold(`${q.title} ${q.about}`), words = new Set(text.split(" ").map(phStem));
+      if (PH_NOT.test(text) || !core.every((w) => words.has(phStem(w)))) return false;
+      // No place on the photo: only when the caption says it's in Canada (as for the hike photos).
+      return q.at ? there(q) <= 1000 : PH_PLACE.test(phFold(`${q.title} ${q.about} ${q.cats}`));
+    }).map((q) => ({ ...q, of: true }))).catch(() => []));
+    jobs.push(P.commons({ generator: "geosearch", ggscoord: `${p.ll[0]}|${p.ll[1]}`, ggsradius: String(PL_NEAR[p.k]), ggsnamespace: "6", ggslimit: "30", colimit: "max" })
+      .then((l) => l.filter((q) => !PH_NOT.test(phFold(`${q.title} ${q.about}`)))).catch(() => []));
+    const lists = await Promise.all(jobs), seen = new Map(), out = [];
+    // The same photo found by name and nearby counts as a photo of the place.
+    lists.forEach((l) => l.forEach((q) => { const had = seen.get(q.full); if (had) { had.of = had.of || q.of; return; } const e = { ...q, dist: there(q), from: PLACES[p.k].label.toLowerCase() }; seen.set(q.full, e); out.push(e); }));
+    // Photos of the place first, then the nearest.
+    return out.sort((a, b) => !!b.of - !!a.of || (a.dist == null ? 1e9 : a.dist) - (b.dist == null ? 1e9 : b.dist)).slice(0, 12);
+  }
+
   // ---------- the hike card ----------
   function openHike(id, fly) {
     const h = hikes.get(id);
