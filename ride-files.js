@@ -1,4 +1,4 @@
-// Reads ride files from other apps (Strava, Garmin, Wahoo, Trailforks…) for "Import rides" in ride.html.
+// Reads ride files from other apps (Strava, Garmin, Wahoo and others) for "Import rides" in ride.html.
 // GPX, TCX and FIT, plain or gzipped (.gpx.gz, .fit.gz, .tcx.gz, as in Strava's "Download your data" export).
 // tfRideFiles.read(file) -> { name, sport, points } with points as [lat, lon, altitude or null, time ms or null, null],
 // the same shape Record ride uses. Throws an Error with a plain message when the file can't be read.

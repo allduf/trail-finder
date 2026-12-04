@@ -1,4 +1,4 @@
-// Where to ride today (alex, from Trailforks' region status and "discover"): one card that answers "where do I go?".
+// Where to ride today (alex, from other apps' region status and "discover"): one card that answers "where do I go?".
 //  - Go ride: up to 5 trails near you that aren't in your Ridden list and are in prime loam now or in the next 3 days,
 //    new trails first (first mapped in the last 6 months), then nearest. It ranks; it never hides anything else.
 //  - Riding areas near you: loam now (how many trails are prime, or the day they turn prime), rider reports from the

@@ -200,7 +200,7 @@
   // the map's tags say official). Unnamed trails are listed by OpenStreetMap way id (ids) instead of name;
   // named: the trail the rider says they're part of, so lists, search and details show and group them under that name.
   // Entries with src instead of who come from the weekly data audit's research (scripts/audit.mjs): src names the
-  // resort, club or tourism page that gives the level or calls it a bike trail, url is that page. Never Trailforks.
+  // resort, club or tourism page that gives the level or calls it a bike trail, url is that page. Never a trail map site whose terms forbid copying.
   const HAND = [
     // Lift-served bike parks: levels from the resort's own trail list or map (checked 2026-10-22), where OpenStreetMap has none
     // or a different one. Fernie's list marks black and double black the same, so its blacks may include double blacks.
