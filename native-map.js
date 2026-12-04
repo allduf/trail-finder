@@ -502,6 +502,32 @@
     TrailMap.layer({ key: "under", data: JSON.stringify({ cam: { lat: c.lat, lon: c.lng, zoom: map.getZoom() - 1 } }) }).catch(() => {});
   }
   map.on("moveend", pageMoved);
+  // Map and Topo drawn by the phone (map-style.js, alex 2026-12-03: names read the right way up at any turn): the page
+  // hands its style to the native map (builds that know "drawn"; older ones keep the map pictures). Its elevation lines
+  // come from a library that only runs in the page, so they're left out; OpenFreeMap is the native map's "names".
+  const drawnStyles = () => {
+    const S = window.tfMapStyle;
+    if (!S || !S.style) return null;
+    const one = (kind) => {
+      const st = S.style(kind), src = (k) => (k === "omt" ? "names" : k);
+      const sources = {};
+      // (Heights to zoom 12 on the phones: deeper ones are missing in places, and a missing one leaves a hole there.)
+      for (const [k, v] of Object.entries(st.sources)) if (k !== "contours") sources[src(k)] = k === "dem" ? { ...v, maxzoom: 12 } : v;
+      // (The little trees over the woods need their pattern drawn by the phone: not yet in the apps.)
+      const layers = st.layers.filter((l) => l.source !== "contours" && l.id !== "trees").map((l) => (l.source ? { ...l, source: src(l.source) } : l));
+      return { sources, layers };
+    };
+    try { return JSON.stringify({ map: one("map"), topo: one("topo") }); } catch { return null; }
+  };
+  // Only loaded for Map or Topo: Skiing's Winter (and the photos) never need the drawing library in the page.
+  let drawnWait = null, drawnSent = false;
+  const whenDrawn = () => {
+    if (drawnSent || drawnWait || !window.tfLoadMapStyle) return;
+    drawnWait = window.tfLoadMapStyle().then(() => {
+      const d = drawnStyles();
+      if (d && open && TrailMap.layer) { drawnSent = true; TrailMap.layer({ key: "drawn", data: d }).catch(() => {}); }
+    }).catch(() => {}).finally(() => { drawnWait = null; });
+  };
   // The map style: Layers' pick, or a new sport's own (Skiing's Winter), goes to the native map.
   const baseFor = (sel) => {
     const winter = document.body.classList.contains("sport-ski");
@@ -512,7 +538,7 @@
   let sportBase = false;   // a sport was picked and its style hasn't come yet
   // nativeBase: the style the native map was last sent (tfNative.base(): map3d.js draws Winter close-ups only on Winter).
   let nativeBase = "";
-  const setBase = (b) => { if (b === nativeBase) return; nativeBase = b; window.dispatchEvent(new CustomEvent("tf:ground", { detail: { fast: true } })); };
+  const setBase = (b) => { if ((b === "osm" || b === "topo") && open) whenDrawn(); if (b === nativeBase) return; nativeBase = b; window.dispatchEvent(new CustomEvent("tf:ground", { detail: { fast: true } })); };
   const sendBase = () => { if (under && open && !(canFlat() && !tipped && !oneMap())) { const b = baseFor((document.getElementById("basemap") || {}).value || "osm"); setBase(b); TrailMap.layer({ key: "base", data: b }).catch(() => {}); } };
   window.addEventListener("tf:basemap", () => { if (sportBase) { sportBase = false; setTimeout(sendBase, 0); } });
   window.addEventListener("tf:sport", () => {
@@ -555,7 +581,10 @@
     // How the native map opened, in alex's own usage log only (isAdmin: the admin phone; 2026-11-27 a fully black native
     // 3D map on that iPhone that no simulator shows): an answer before 2.5 s means it had drawn the spot.
     const note = (r) => { if (isAdmin() && window.tfUse) window.tfUse("view", `Native map ${threeD ? "3D" : "2D"}${flat ? " from above" : ""} · ${base} · ${r && r.under ? "under the page" : r === false ? "not opened" : "over the page"} · ${navigator.onLine ? "online" : "offline"}`, Date.now() - askedAt); };
-    return TrailMap.open({ lat: c.lat, lon: c.lng, zoom: map.getZoom() - 1, bearing: map.getBearing ? -map.getBearing() : 0, base, threeD, winter, layers: featureData(threeD), esri, lang, ...(und ? { under: und } : {}), ...(flat ? { flat: true } : {}), ...snap })
+    const drawn = drawnStyles();
+    drawnSent = !!drawn;
+    if (!drawn && (base === "osm" || base === "topo")) whenDrawn();   // map-style.js not loaded yet: sent once it is
+    return TrailMap.open({ lat: c.lat, lon: c.lng, zoom: map.getZoom() - 1, bearing: map.getBearing ? -map.getBearing() : 0, base, threeD, winter, layers: featureData(threeD), esri, lang, ...(drawn ? { drawn } : {}), ...(und ? { under: und } : {}), ...(flat ? { flat: true } : {}), ...snap })
       .then((r) => {
         // An answer for a map closed since (it waited for its drawing, below) or replaced by a newer one: nothing opened.
         // null: no answer to give (no "didn't open" note: the close said what it had to, e.g. Low Power Mode's note).

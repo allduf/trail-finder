@@ -152,7 +152,11 @@
       const el = document.elementFromPoint(x, y);
       return !!el && (el === b || b.contains(el));
     };
-    return [...document.querySelectorAll("[data-back-close]")].filter(onTop).pop() || null;
+    // Else one in a card that's showing but scrolled out of view in the sheet (Side by side run 2026-12-04, Android: Back
+    // pressed 3 to 5 times on the Bike trips list put the app away with the card still open).
+    const shown = (b) => !b.disabled && !b.closest("[hidden], dialog, [inert], [aria-hidden='true']") && b.getBoundingClientRect().width > 0;
+    const all = [...document.querySelectorAll("[data-back-close]")];
+    return all.filter(onTop).pop() || all.filter(shown).pop() || null;
   };
 
   if (C.getPlatform && C.getPlatform() === "android") {

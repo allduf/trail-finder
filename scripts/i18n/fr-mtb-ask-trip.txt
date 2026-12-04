@@ -1,0 +1,6 @@
+camping fee (as mapped) ||| frais de camping (selon la carte)
+Mountain biking: Ask reads riding area names and the level asked, offers Ask at once for a longer search with no match, and Bike trips no longer offer Garibaldi Park's hike-in camps. ||| Vélo de montagne : Demander lit les noms des secteurs et le niveau demandé, propose Demander tout de suite pour une recherche plus longue sans résultat, et les voyages à vélo ne proposent plus les campings accessibles à pied du parc Garibaldi.
+Rider report: Closed ||| Rapport de cycliste : Fermé
+Rider report: Snow ||| Rapport de cycliste : Neige
+Rider report: Trees down ||| Rapport de cycliste : Arbres tombés
+a town road, likely paved ||| une route municipale, probablement asphaltée

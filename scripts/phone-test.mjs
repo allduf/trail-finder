@@ -352,6 +352,45 @@ async function sportRun(sport, dev) {
     }, 300);
   }
 
+  // Go on a run asks where you start (alex 2026-12-04, at home the night before skiing Flute: "I click on go but it just
+  // created that route. But how do I say where I start?"). Go shows Where I am, Tap the map and a search box; a lift top
+  // picked there goes in Plan a tour with the run after it, and the tour follows the run as drawn, not straight from its
+  // top to its bottom (it was straight with Less exposed off).
+  if (sport === "ski") {
+    await step(p, sport, "Go asks where you start", async () => {
+      const id = await page.evaluate(async () => {
+        const n = await window.tfSki.near([50.06, -122.94], 6, ["resort"]), r = n.routes.find((x) => x.km >= 0.5 && x.km <= 3);
+        if (r) await window.tfSki.show(r.id, [50.06, -122.94]);
+        return r ? r.id : null;
+      });
+      if (!id) throw new Error("no ski run near Whistler to open");
+      await page.waitForSelector("#skFollow", { timeout: 15000 });
+      await page.evaluate(() => document.getElementById("skFollow").click());
+      await page.waitForSelector("#skFrom:not([hidden]) [data-from=me]", { timeout: 5000 });
+      if (!(await page.$("#skFrom [data-from=tap]")) || !(await page.$("#skFrom .ps-in"))) throw new Error("Go shows no Tap the map or search box");
+      if (await page.evaluate(() => !!document.getElementById("navRoute") && !document.getElementById("navRoute").hidden)) throw new Error("Go started following before a start was picked");
+      await page.evaluate(() => { const i = document.querySelector("#skFrom .ps-in"); i.value = "Peak Express"; i.dispatchEvent(new Event("input", { bubbles: true })); });
+      await page.waitForFunction(() => [...document.querySelectorAll("#skFrom .ps-hits button")].some((b) => /Lift top/.test(b.textContent) && /Peak Express/.test(b.textContent)), null, { timeout: 15000 });
+      // A tour left on the map by the steps before is replaced: its "isn't saved" question is answered yes.
+      const yes = (d) => d.accept().catch(() => {});
+      page.on("dialog", yes);
+      // The run goes in from its top, read from the terrain tiles (cut off here): flat ground at 1,950 m, as This spot's step.
+      const DEMT = /elevation-tiles-prod\/terrarium/;
+      const flat = Buffer.from(await page.evaluate(() => { const c = document.createElement("canvas"); c.width = c.height = 1; const x = c.getContext("2d"); x.fillStyle = "rgb(135,158,0)"; x.fillRect(0, 0, 1, 1); return c.toDataURL("image/png").split(",")[1]; }), "base64");
+      await page.route(DEMT, (r) => r.fulfill({ contentType: "image/png", headers: { "access-control-allow-origin": "*" }, body: flat }));
+      await page.evaluate(() => { const t = window.tfToast; window.__goToasts = []; window.tfToast = (m, ...a) => { window.__goToasts.push(m); return t && t(m, ...a); }; });
+      await page.evaluate(() => [...document.querySelectorAll("#skFrom .ps-hits button")].find((b) => /Lift top/.test(b.textContent) && /Peak Express/.test(b.textContent)).click());
+      const done = await page.waitForFunction(() => { const s = window.tfSki.trip && window.tfSki.trip.selected(); return s && s.src === "plan"; }, null, { timeout: 30000 }).then(() => true, () => false);
+      page.off("dialog", yes); await page.unroute(DEMT);
+      if (!done) throw new Error(`no tour after picking the start: ${await page.evaluate(() => `${(JSON.parse(localStorage.getItem("tf:skiPlan") || "[]")).length} point(s), ${(window.__goToasts || []).join(" / ") || "no message"}`)}`);
+      const r = await page.evaluate(() => { const pts = JSON.parse(localStorage.getItem("tf:skiPlan") || "[]"), s = window.tfSki.trip.selected(); return { n: pts.length, via: !!(pts[pts.length - 1] && pts[pts.length - 1][2] && pts[pts.length - 1][2].via), line: s.lines[0].length, start: pts[0] }; });
+      if (r.n < 2 || !r.via) throw new Error(`the tour has ${r.n} point(s) and ${r.via ? "the run" : "no run"} in it`);
+      if (Math.abs(r.start[0] - 50.05924) > 0.0005 || Math.abs(r.start[1] + 122.95745) > 0.0005) throw new Error(`the tour starts at ${r.start.join(", ")}, not at the top of Peak Express`);
+      if (r.line <= r.n) throw new Error("the tour goes straight from the run's top to its bottom instead of along it");
+    }, 300);
+    await page.keyboard.press("Escape").catch(() => {});
+  }
+
   // Today, in this sport's own words (today.js: a card in the sport's panel; MTB: status.js's Where to ride today).
   // The weather is cut off here, so the card says so; it must open and fill its lists.
   await step(p, sport, "Today card", async () => {
@@ -362,6 +401,39 @@ async function sportRun(sport, dev) {
   await page.keyboard.press("Escape").catch(() => {});
   await wait(300);
 
+  // An area all under snow doesn't read "Prime · Loam 56" (Fable MTB review 2026-12-04: the headline said Prime above
+  // "126 of 132 trails likely under snow"). The readings are stand-ins: soil 56 (prime) and 60 cm of snow everywhere.
+  if (sport === "mtb") {
+    await step(p, sport, "Where to ride today: no prime headline under snow", async () => {
+      await page.evaluate(() => {
+        window.__tfKeep = [window.tfLoamAt, window.tfLoamSoon, window.tfSnowAt, window.tfFrostAt];
+        window.tfLoamAt = async (pts) => pts.map(() => 56); window.tfLoamSoon = async (pts) => pts.map(() => null);
+        window.tfSnowAt = async (pts) => pts.map(() => 60); window.tfFrostAt = async (pts) => pts.map(() => 0);
+        window.tfTodayOpen && window.tfTodayOpen();
+      });
+      try {
+        await page.waitForFunction(() => { const el = document.querySelector("dialog.today[open] .td-area .td-loam"); return el && !/Checking/.test(el.textContent); }, null, { timeout: 20000 });
+        const head = await page.$$eval("dialog.today[open] .td-area .td-loam", (els) => els.map((e) => e.textContent));
+        const bad = head.filter((t) => /prime|Loam \d/i.test(t));
+        if (bad.length) throw new Error(`headline under snow: ${bad[0]}`);
+      } finally {
+        await page.evaluate(() => { [window.tfLoamAt, window.tfLoamSoon, window.tfSnowAt, window.tfFrostAt] = window.__tfKeep; });
+        await page.keyboard.press("Escape").catch(() => {});
+        await wait(300);
+      }
+    });
+  }
+
+  // Ask reads a riding area typed in lower case as the place (Fable MTB review 2026-12-04: "easy loop under 10 km at
+  // lost lake" became "near you", its Easy loop starting at Rainbow).
+  if (sport === "mtb") {
+    await step(p, sport, "Ask: a riding area's name is the place", async () => {
+      await page.waitForFunction(() => window.tfAsk && window.tfAsk.parse && window.tfAsk.parse("loop at lost lake", "mtb").place, null, { timeout: 15000 }).catch(() => {});
+      const place = await page.evaluate(() => window.tfAsk.parse("easy loop under 10 km at lost lake", "mtb").place);
+      if (place !== "Lost Lake") throw new Error(`read as “${place || "near you"}”`);
+    }, 0);
+  }
+
   // The ADV map keeps its day colours after sunset (alex 2026-11-30: "I don't like the dark map"; 2026-12-01 picked
   // "Day map at all hours"). Asked at 10 PM in Whistler in December: night colours there fail.
   if (sport === "moto") {
@@ -370,10 +442,14 @@ async function sportRun(sport, dev) {
       const dark = await page.evaluate(() => window.tfAdvMap.night(50.1163, -122.9574, Date.UTC(2026, 11, 2, 6)) || document.body.classList.contains("base-night"));
       if (dark) throw new Error("the ADV map turns to night colours after sunset");
     });
-    // Names on a turned map read the right way up (alex 2026-12-03, screenshot near Daisy Lake: road names upside down
-    // on a map turned about 135 degrees). The ADV map is drawn live by MapLibre: with the map turned 150 degrees its
-    // canvas must face the screen and MapLibre turn the map itself (its own bearing), so its names stay level.
-    await step(p, sport, "ADV map names stay upright on a turned map", async () => {
+  }
+
+  // Names on a turned map read the right way up (alex 2026-12-03, screenshot near Daisy Lake: road names upside down
+  // on a map turned about 135 degrees, printed in the Map style's OpenStreetMap pictures). Map, Topo, Satellite + names
+  // and ADV topo are drawn live by MapLibre: with the map turned 150 degrees the canvas must face the screen and MapLibre
+  // turn the map itself (its own bearing), so its names stay level. MTB opens on Map, Hiking on Satellite + names.
+  if (sport === "moto" || sport === "mtb" || sport === "hike") {
+    await step(p, sport, "Map names stay upright on a turned map", async () => {
       await page.waitForFunction(() => { let g = null; window.tfLeaflet.eachLayer((l) => { if (l._glMap && l.options.pane === "tilePane") g = l; }); return g; }, null, { timeout: 20000 });
       await page.waitForFunction(() => { const m = window.tfLeaflet; let z = false; m.eachLayer((l) => { if (l._glMap && l._zooming) z = true; }); return !m._animatingZoom && !z; }, null, { timeout: 10000 }).catch(() => {});
       const r = await page.evaluate(() => new Promise((ok, fail) => {
@@ -382,15 +458,18 @@ async function sportRun(sport, dev) {
         setTimeout(() => {
           try {
             let g = null; map.eachLayer((l) => { if (l._glMap && l.options.pane === "tilePane") g = l; });
-            if (!g) throw new Error("the ADV map went away while the map turned");
+            if (!g) throw new Error("the drawn map went away while the map turned");
             const m = new DOMMatrix(getComputedStyle(g._container).transform), pane = new DOMMatrix(getComputedStyle(g._container.closest(".leaflet-rotate-pane")).transform);
             const both = pane.multiply(m), turned = Math.round(Math.atan2(both.b, both.a) * 180 / Math.PI);
-            ok({ gl: Math.round(g._glMap.getBearing()), turned });
+            ok({ gl: Math.round(g._glMap.getBearing()), turned, base: document.getElementById("basemap").value });
           } catch (e) { fail(e); } finally { map.setBearing(0); map.fire("rotateend"); }
         }, 400);
       }));
-      if (r.gl !== -150) throw new Error(`the ADV map's own bearing is ${r.gl} on a map turned 150 degrees (-150 expected): its names turn with the map`);
-      if (r.turned) throw new Error(`the ADV map's canvas is turned ${r.turned} degrees on the screen (0 expected): its names turn upside down`);
+      if (r.gl !== -150) throw new Error(`the ${r.base} map's own bearing is ${r.gl} on a map turned 150 degrees (-150 expected): its names turn with the map`);
+      if (r.turned) throw new Error(`the ${r.base} map's canvas is turned ${r.turned} degrees on the screen (0 expected): its names turn upside down`);
+      // Map, Topo and Satellite + names have no map pictures with printed names left (those turned upside down).
+      const printed = await page.evaluate(() => { let n = 0; window.tfLeaflet.eachLayer((l) => { if (l._url && /openstreetmap\.org|opentopomap|World_Boundaries_and_Places/.test(l._url)) n++; }); return n; });
+      if (printed) throw new Error("the map still shows map pictures with printed names (they turn upside down with the map)");
     });
   }
 
@@ -1587,17 +1666,25 @@ async function appBuild(kind, desk = false) {
           const g = JSON.parse(l.data), q = el.getBoundingClientRect(), x = q.left + q.width / 2, y = q.top + q.height / 2;
           return g.m[Math.floor(y / g.s) * g.c + Math.floor(x / g.s)];
         }, sel);
-        const watchTiles = () => ev(() => { const t = (window.__tiles = { n: 0, ls: [] }), f = () => t.n++; window.tfLeaflet.eachLayer((l) => { if (l instanceof L.GridLayer) { l.on("tileloadstart", f); t.ls.push([l, f]); } }); });
-        const tilesSeen = () => ev(() => { const t = window.__tiles; t.ls.forEach(([l, f]) => l.off("tileloadstart", f)); return t.n; });
+        // Map pictures, and the maps MapLibre draws (Map, Topo: their view following the flat map's) count alike.
+        const watchTiles = () => ev(() => {
+          const t = (window.__tiles = { n: 0, ls: [], gs: [] }), f = () => t.n++;
+          window.tfLeaflet.eachLayer((l) => {
+            if (l instanceof L.GridLayer) { l.on("tileloadstart", f); t.ls.push([l, f]); }
+            else if (l._glMap) { l._glMap.on("move", f); t.gs.push([l._glMap, f]); }
+          });
+        });
+        const tilesSeen = () => ev(() => { const t = window.__tiles; t.ls.forEach(([l, f]) => l.off("tileloadstart", f)); t.gs.forEach(([g, f]) => g.off("move", f)); return t.n; });
         const tilesSoFar = () => ev(() => window.__tiles.n);
-        const bigCanvases = () => ev(() => [...window.tfLeaflet.getContainer().querySelectorAll("canvas.leaflet-zoom-animated")].filter((c) => !c.closest(".leaflet-tile-container") && c.width > 1).length);
+        // (Map and Topo drawn by MapLibre, .leaflet-gl-layer, are the map itself, not line canvases: they rest with the pictures.)
+        const bigCanvases = () => ev(() => [...window.tfLeaflet.getContainer().querySelectorAll("canvas.leaflet-zoom-animated")].filter((c) => !c.closest(".leaflet-tile-container, .leaflet-gl-layer") && c.width > 1).length);
         await ev(() => { const s = document.getElementById("basemap"); s.value = "topo"; s.dispatchEvent(new Event("change")); });
         await until(() => !document.documentElement.classList.contains("tf-under"), null, 5000).catch(() => {});
         try {
           const lines = await bigCanvases();
           // Rested through an animated zoom (no view reset: Leaflet's own order isn't there to help), then woken.
           const drift = await ev(async () => {
-            const m = window.tfLeaflet, cs = [...m.getContainer().querySelectorAll("canvas.leaflet-zoom-animated")].filter((c) => !c.closest(".leaflet-tile-container"));
+            const m = window.tfLeaflet, cs = [...m.getContainer().querySelectorAll("canvas.leaflet-zoom-animated")].filter((c) => !c.closest(".leaflet-tile-container, .leaflet-gl-layer"));
             if (!cs.length || !window.tfRestFlat) return 0;
             const z = m.getZoom();
             window.tfRestFlat(true);
@@ -2462,7 +2549,7 @@ async function closedCards() {
 // this check, a 1 h Technical loop at Westside was 2.9 h while a 1.1 h one was further down the list.) Loops the app
 // labels "longer/shorter than you asked" pass inside those limits: a small area may have nothing closer.
 // Adventure moto's loops need the route server, cut off here: see scripts/moto-loop-check.mjs.
-const LOOP_AREAS = ["Lost Lake", "Westside", "Alice Lake", "Diamond Head", "Mackenzie Basin", "Kenna Cartwright"];
+const LOOP_AREAS = ["Lost Lake", "Westside", "Alice Lake", "Diamond Head", "Smoke Bluffs & Crumpit Woods", "Mackenzie Basin", "Kenna Cartwright"];
 const LOOP_LONG = 2, LOOP_SHORT = 0.5;
 async function loopCheck() {
   if (!SPORTS.includes("mtb")) return;
@@ -2484,7 +2571,14 @@ async function loopCheck() {
     for (const l of out) {
       const others = [];
       for (let i = 1; i < l.alt; i++) { const o = (await window.tfLoops.build(a, { [l.k]: i })).find((x) => x.k === l.k); if (o && o.est && o.est.h != null) others.push(o.est.h); }
-      loops.push({ name: l.name, h: l.est && l.est.h, others, lot: !!l.lot, park: l.trails.filter((t) => t.lift).map((t) => t.name) });
+      // Read from the trail's own map tags, not from the app's tfLiftOnly, so a gap there shows here (review 2026-12-04).
+      const parkTags = (t) => t.lift || !!(t.tags && (t.tags["tf:lift"] || t.tags.bicycle === "customers" || /\bbike park\b/i.test(t.tags.network || "")));
+      // A trail nearer another riding area's middle is that area's (Fable MTB review 2026-12-04: Lost Lake's Classic was
+      // Rainbow-side trails, Smoke Bluffs' loops Diamond Head's).
+      const km = (x, y) => Math.hypot((x[1] - y[1]) * 111.32 * Math.cos(x[0] * Math.PI / 180), (x[0] - y[0]) * 110.57);
+      const oth = (all.areas || all).filter((o) => o.name !== a.name && o.zone === a.zone && Array.isArray(o.c));
+      const foreign = l.trails.filter((t) => oth.some((o) => km(t.c, o.c) < km(t.c, a.c))).map((t) => t.name);
+      loops.push({ name: l.name, h: l.est && l.est.h, others, lot: !!l.lot, park: l.trails.filter(parkTags).map((t) => t.name), foreign });
     }
     return { lift: !!out.lift, loops };
   }, [name, h]);
@@ -2510,6 +2604,28 @@ async function loopCheck() {
           if (!l.lot) bad.push(`${name} ${l.name}: no parking lot`);
           if (l.park.length) bad.push(`${name} ${l.name}: bike park trail ${l.park.join(", ")}`);
         }
+      }
+      if (bad.length) throw new Error(bad.slice(0, 6).join("; ") + (bad.length > 6 ? `; and ${bad.length - 6} more` : ""));
+    }, 0);
+    // Resort areas: no pedal loop uses a lift-served bike park trail. The Fable MTB review (2026-12-04) found Sun Peaks
+    // Bike Park trails (network tag only), Silver Star's Rockstar and Fernie's Megasaurus (own MTB tags) in pedal loops.
+    await step(p, "loops", "MTB: no bike park trail in loops at resorts", async () => {
+      const bad = [];
+      for (const name of ["Sun Peaks", "Silver Star", "Big White", "Panorama", "Kicking Horse", "Fernie", "Revelstoke"]) {
+        const r = await build(name, 2);
+        if (!r) continue;
+        for (const l of r.loops) if (l.park.length) bad.push(`${name} ${l.name}: ${l.park.slice(0, 3).join(", ")}`);
+      }
+      if (bad.length) throw new Error(bad.slice(0, 6).join("; ") + (bad.length > 6 ? `; and ${bad.length - 6} more` : ""));
+    }, 0);
+    // With no length asked, an area's loops use its own trails (Fable MTB review 2026-12-04: Lost Lake's Classic was
+    // Rainbow-side trails, Smoke Bluffs' loops Diamond Head's). A length its own trails can't reach may borrow nearby ones.
+    await step(p, "loops", "MTB: loops use the area's own trails", async () => {
+      const bad = [];
+      for (const name of ["Lost Lake", "Rainbow", "Smoke Bluffs & Crumpit Woods", "Garibaldi Highlands", "Westside", "Alice Lake"]) {
+        const r = await build(name, null);
+        if (!r) continue;
+        for (const l of r.loops) if (l.foreign.length) bad.push(`${name} ${l.name}: ${l.foreign.slice(0, 3).join(", ")}`);
       }
       if (bad.length) throw new Error(bad.slice(0, 6).join("; ") + (bad.length > 6 ? `; and ${bad.length - 6} more` : ""));
     }, 0);

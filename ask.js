@@ -282,7 +282,7 @@ ol.ask-plan small { color: var(--muted); font-size: .78rem; flex-basis: 100%; }`
   async function aiParse(q, sport) {
     if (aiOff) return { ok: false, why: aiOff };
     // Google's AI only after a yes (welcome.js tfAiConsent); without it the words are read on the phone.
-    if (window.tfAiConsent && !(await window.tfAiConsent.ask("ask"))) return { ok: false, off: true, why: "Google's AI is off (your choice), so your words were read on the phone." };
+    if (window.tfAiConsent && !(await window.tfAiConsent.ask("ask"))) return { ok: false, off: true, why: "Google's AI is off, so your words were read on the phone." };
     const acct = window.tfAccount;
     try {
       if (!acct || !acct.enabled) return { ok: false, why: "The AI isn't available here." };
@@ -313,6 +313,10 @@ ol.ask-plan small { color: var(--muted); font-size: .78rem; flex-basis: 100%; }`
   }
   const DAYS = ["sunday", "monday", "tuesday", "wednesday", "thursday", "friday", "saturday"];
   const SPECIES = /\b(elk|moose|deer|mule deer|white-?tailed deer|whitetail|black bear|bear|cougar|wolf|coyote|bighorn|sheep|mountain goat|goat|caribou|grouse|ptarmigan|duck|goose|turkey|pheasant|rabbit|hare|rainbow trout|cutthroat|bull trout|brook trout|lake trout|brown trout|trout|kokanee|char|salmon|chinook|coho|steelhead|walleye|pike|bass|perch|whitefish|sturgeon|halibut|lingcod|rockfish|crab|prawn)s?\b/;
+  // The riding areas' names (data/riding-areas.json), longest first, loaded once in the background.
+  let AREA_NAMES = [];
+  fetch("data/riding-areas.json").then((r) => r.json()).then((f) => { AREA_NAMES = (f.areas || f || []).map((a) => a.name).filter((n) => n && n.length >= 4).sort((a, b) => b.length - a.length); }).catch(() => {});
+  const areaNames = () => AREA_NAMES;
   // A simpler read of the words, here: used when the AI isn't there.
   function localParse(q, sp) {
     const p = blank(sp), s = q.toLowerCase().replace(/[’']/g, "'");
@@ -362,6 +366,9 @@ ol.ask-plan small { color: var(--muted); font-size: .78rem; flex-basis: 100%; }`
       // saturday" isn't a place).
       const on = sp === "ski" && s.match(new RegExp(`\\b(?:ski|skiing|tour|touring|tours|skin|go|lap|laps) on (?:the )?((?!(?:${STOP})\\b)[a-zà-ÿ][a-zà-ÿ'.-]*(?:\\s+(?!(?:${STOP})\\b)[a-zà-ÿ][a-zà-ÿ'.-]*){0,3})`));
       p.place = ((cap && cap[1]) || (low && low[1]) || (on && on[1].replace(/\b\w/g, (c) => c.toUpperCase())) || "").replace(/\s+(?:de|du|des|la|le|of)$/i, "").trim();
+      // A riding area's name typed in lower case ("easy loop at lost lake"): read as the place, not "near you" (Fable MTB
+      // review 2026-12-04). Longest name first, so "Lost Lake" wins over "Lake".
+      if (!p.place && sp === "mtb") { const n = areaNames().find((n) => new RegExp(`\\b${n.toLowerCase().replace(/[’']/g, "'").replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\b`).test(s)); if (n) p.place = n; }
     }
     return p;
   }
@@ -923,7 +930,7 @@ ol.ask-plan small { color: var(--muted); font-size: .78rem; flex-basis: 100%; }`
         const byLoam = p.loam || p.what === "areas";
         scored.sort((x, y) => (x.park - y.park) || (byLoam ? (y.share > 0) - (x.share > 0) || y.share - x.share : 0) || x.a.km - y.a.km);
         if (!scored.length) { out.innerHTML = `${farNote}<p class="ask-note">No riding areas within ${R} km of ${esc(nearName(at))}.</p>`; return; }
-        const areaLine = (s) => s.rd ? (s.pr ? `${s.pr} of ${s.rd} trails in prime loam ${esc(dn)}` : `No trail in prime loam ${esc(dn)}`) : `Loam ${esc(dn)} not known`;
+        const areaLine = (s) => s.rd ? (s.pr ? `${s.pr} of ${s.rd} trails likely in prime loam ${esc(dn)}` : `No trail likely in prime loam ${esc(dn)}`) : `Loam ${esc(dn)} not known`;
         if (p.what === "areas") {
           const rows = scored.slice(0, 8).map((s) => ({ title: esc(s.a.name), sub: `${loamDot(s.pr ? 50 : null)}${areaLine(s)} · ${fmtKm(s.a.km)} away · ${s.a.trails.length} trails`,
             go: () => { map.flyTo(s.a.c, 13); if (window.tfSnapTo) window.tfSnapTo("peek"); } }));
@@ -945,7 +952,8 @@ ol.ask-plan small { color: var(--muted); font-size: .78rem; flex-basis: 100%; }`
           const s = top[i];
           out.querySelectorAll(".ask-areas button").forEach((b) => b.setAttribute("aria-pressed", String(+b.dataset.a === i)));
           line.innerHTML = `${loamDot(s.pr ? 50 : null)}${areaLine(s)} · ${fmtKm(s.a.km)} away`;
-          window.tfLoops.show(box, s.a, close);
+          const K = { green: ["easy"], blue: ["easy", "classic"], black: ["classic", "tech"], dbl: ["tech"], pro: ["tech"] };
+          window.tfLoops.show(box, s.a, close, p.levels.length ? [...new Set(p.levels.flatMap((l) => K[l] || []))] : null);
         };
         out.querySelectorAll(".ask-areas button").forEach((b) => b.addEventListener("click", () => pick(+b.dataset.a)));
         pick(0);
@@ -964,7 +972,7 @@ ol.ask-plan small { color: var(--muted); font-size: .78rem; flex-basis: 100%; }`
         go: () => window.tfShowFound({ type: "w", items: t.ids.map((id) => ({ id })), name: t.name, kind: t.kind, center: L.latLng(t.c[0], t.c[1]) }),
       }));
       const primeN = pool.filter((t) => t.prime).length;
-      out.innerHTML = farNote + (rows.length ? `<h3>${pool.length} trail${pool.length === 1 ? "" : "s"}${want ? `, ${primeN} in prime loam ${esc(dn)}` : ""}</h3>${listHtml(rows)}
+      out.innerHTML = farNote + (rows.length ? `<h3>${pool.length} trail${pool.length === 1 ? "" : "s"}${want ? `, ${primeN} likely in prime loam ${esc(dn)}` : ""}</h3>${listHtml(rows)}
         ${want && !primeN ? `<p class="ask-note">None of them is in prime loam ${esc(dn)}: the nearest are first.</p>` : ""}${pool.length > rows.length ? `<p class="ask-note">The best ${rows.length} of ${pool.length}. Ask for a level, new trails or an area to narrow it down.</p>` : ""}${LOAM_SRC}`
         : `<p class="ask-note">No trail like that within ${R} km of ${esc(nearName(at))}.${p.new_only ? " Nothing new was mapped there in the last 6 months." : ""}</p>`);
       wire(out, rows);

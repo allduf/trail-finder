@@ -193,6 +193,12 @@
     // winter.js: the tour picked on its card is the start of Plan a tour (2026-11-10)
     [/^(.+) is in your tour\. Tap the map to go on from its end\.$/, "$1 est dans votre sortie. Touchez la carte pour continuer depuis sa fin."],
     [/^Putting (.+) in your tour…$/, "Ajout de $1 à votre sortie…"],
+    // winter.js: Go asks where you start (2026-12-04)
+    [/^(.+) is in your tour after your start\. Tap Go on your tour to follow it\.$/, "$1 est dans votre sortie après votre départ. Touchez Go sur votre sortie pour la suivre."],
+    [/^(.+) goes in your tour after it\.$/, "$1 s'ajoute à votre sortie après ce point."],
+    [/^Lift top, (.+)$/, "Haut de la remontée, $1"],
+    [/^(.+) is more than (\d+) km from (.+)\. Pick a start closer to it\.$/, "$1 est à plus de $2 km de $3. Choisissez un départ plus proche."],
+    [/^A start you tap or search goes in Plan a tour with (.+) after it, joined by a straight line between the points\. Less exposed there draws a way over the terrain instead \(an estimate\)\.$/, "Un départ touché ou cherché s'ajoute à Planifier une sortie, suivi de $1, reliés par une ligne droite entre les points. Moins exposé y trace plutôt un chemin selon le terrain (une estimation)."],
     [/^📂 Saved tours \((\d+)\)$/, "📂 Sorties enregistrées ($1)"],   // winter.js, the tour card
     [/^✓ Saved as (.+)$/, "✓ Enregistrée sous « $1 »"],
     // winter.js noFcWhy: why a Less exposed way has no avalanche forecast in it

@@ -1,0 +1,2 @@
+The Map, Topo and Satellite + names styles are now drawn by your device, so road and place names stay the right way up when you turn the map. ||| Les styles Carte, Topo et Satellite + noms sont maintenant dessinés par votre appareil : les noms des routes et des lieux restent à l'endroit quand vous tournez la carte.
+Topographic map: elevation lines, roads, paths and names over the mountains ||| Carte topographique : courbes de niveau, routes, sentiers et noms sur les montagnes

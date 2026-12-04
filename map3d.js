@@ -3804,9 +3804,11 @@
     const isMap = (m) => m === "map" || m === "adv" || m === "topo";
     // ADV topo (adv-map.js, loaded by the flat map): its land, shading, elevation lines and roads, drawn over the
     // mountains with the 3D map's own heights; its names are left out (the 3D map has its own, standing up). Day or night
-    // colours from the sun where the map is, like the flat map.
-    let advNight = null;
+    // colours from the sun where the map is, like the flat map. Map and Topo (map-style.js, alex 2026-12-03: drawn live,
+    // so names read the right way up at any turn) go the same way, with their road, river and elevation names.
+    let advNight = null;   // what's drawn: "adv-day", "adv-night", "map" or "topo"; null for nothing
     const advIds = () => gl.getLayersOrder().filter((id) => id.startsWith("adv-"));
+    const live = () => !!(window.tfMapStyle && window.tfMapStyle.style);
     // While the 3D map sleeps (no style) both wait: the style MapLibre brings back still has the ADV layers it had, and
     // the restore hook (pick) then adds or drops them for the sport of the moment.
     const dropAdv = () => {
@@ -3815,26 +3817,39 @@
       if (gl.getSource("adv-contours")) gl.removeSource("adv-contours");
       advNight = null;
     };
+    const KEEP_NAMES = ["road-lbl", "river-lbl", "shield", "park-lbl", "contour-lbl"];
     const addAdv = () => {
-      const A = window.tfAdvMap;
-      if (!A || photos !== "adv" || !gl.style) return;
-      const c = gl.getCenter(), n = A.night(c.lat, c.lng);
-      if (n === advNight) return;
+      if (!isMap(photos) || !gl.style) return;
+      let st, key;
+      if (photos === "adv") {
+        const A = window.tfAdvMap;
+        if (!A) return;
+        const c = gl.getCenter(), n = A.night(c.lat, c.lng);
+        key = n ? "adv-night" : "adv-day"; if (key === advNight) return;
+        st = A.style(n);
+      } else {
+        if (!live()) return;
+        key = photos; if (key === advNight) return;
+        st = window.tfMapStyle.style(photos === "topo" ? "topo" : "map");
+        if (window.tfMapStyle.addImages) window.tfMapStyle.addImages(gl);
+      }
       dropAdv();
-      const st = A.style(n), src = (k) => (k === "omt" ? "names" : k === "dem" ? "shade" : "adv-" + k);
+      const src = (k) => (k === "omt" ? "names" : k === "dem" ? "shade" : "adv-" + k);
       for (const [k, v] of Object.entries(st.sources)) if (src(k).startsWith("adv-") && !gl.getSource(src(k))) gl.addSource(src(k), v);
       const before = gl.getLayer("shade") ? "shade" : "osm-roads";
       for (const l of st.layers) {
-        if (l.type === "symbol") continue;
+        if (l.type === "symbol" && (photos === "adv" || !KEEP_NAMES.includes(l.id))) continue;
         const o = { ...l, id: "adv-" + l.id };
         if (l.source) o.source = src(l.source);
         try { gl.addLayer(o, before); } catch {}
       }
-      advNight = n;
+      advNight = key;
     };
     const whenAdv = () => new Promise((ok) => {
-      if (window.tfAdvMap) return ok();
-      const t = setInterval(() => { if (window.tfAdvMap) { clearInterval(t); ok(); } }, 250);
+      const have = () => (photos === "adv" ? !!window.tfAdvMap : live());
+      if (have()) return ok();
+      if (photos !== "adv" && window.tfLoadMapStyle) window.tfLoadMapStyle().catch(() => {});
+      const t = setInterval(() => { if (have()) { clearInterval(t); ok(); } }, 250);
       setTimeout(() => { clearInterval(t); ok(); }, 15000);
     });
     gl.on("moveend", () => { if (photos === "adv") addAdv(); });
@@ -3876,12 +3891,18 @@
       for (const id of ["winwide", "winterlo", "winter", "winsharp", "winterhd"]) if (gl.getLayer(id)) gl.setLayoutProperty(id, "visibility", photos === "winter" ? "visible" : "none");
       gl.setLayoutProperty("live", "visibility", photos === "live" ? "visible" : "none");
       const topo = photos === "topo", drawn = isMap(photos);
-      gl.setLayoutProperty("topo", "visibility", topo ? "visible" : "none");
-      gl.setLayoutProperty("osm", "visibility", photos === "map" ? "visible" : "none");
-      if (photos === "adv") { if (window.tfAdvMap) addAdv(); else whenAdv().then(addAdv); } else dropAdv();
+      // Map and Topo drawn live once map-style.js is there; their old map pictures only stand in until then (or if it can't load).
+      gl.setLayoutProperty("topo", "visibility", topo && !live() ? "visible" : "none");
+      gl.setLayoutProperty("osm", "visibility", photos === "map" && !live() ? "visible" : "none");
+      if (drawn) {
+        if (advNight && advNight.replace(/-(day|night)$/, "") !== photos) dropAdv();   // another map was drawn: gone now
+        // map-style.js came after the pick: the pick again, so the old map pictures it stood in with go.
+        const wasLive = live();
+        whenAdv().then(() => { if (!isMap(photos)) return; if (!wasLive && live() && photos !== "adv") setPhotos(photos); else { addAdv(); offGround(); } });
+      } else dropAdv();
       // The maps draw their own roads and paths: the photos' road lines on top would draw each one twice.
       for (const id of ["osm-roads", "osm-paths"]) gl.setLayoutProperty(id, "visibility", drawn ? "none" : "visible");
-      topoBtn.title = "Topographic map (OpenTopoMap): elevation lines, roads, paths and names over the mountains";
+      topoBtn.title = live() ? "Topographic map: elevation lines, roads, paths and names over the mountains" : "Topographic map (OpenTopoMap): elevation lines, roads, paths and names over the mountains";
       sumBtn.title = "Sharp photos, taken in summer where Esri has one";
       winBtn.title = "Real satellite photos from February and March 2026 (Sentinel-2, 10 m, so softer)";
       liveBtn.title = "The newest clear satellite photo (NASA Landsat and Sentinel-2, a few days to weeks old)";
@@ -3910,8 +3931,8 @@
       if (off) for (const id of ["satlo", "sat", "sumhi", "fill", "live", "topo", "osm"]) if (!(keepSat && id === "sat")) gl.setLayoutProperty(id, "visibility", "none");
       // Topo: past its sharp pictures (and while one is still coming), the land drawn from OpenFreeMap with the hills
       // shaded, like the offline map (see the topo source).
-      else if (photos === "topo") for (const id of ["off-bg", "off-land", "off-water"]) gl.setLayoutProperty(id, "visibility", "visible");
-      gl.setLayoutProperty("topo-shade", "visibility", !off && photos === "topo" ? "visible" : "none");
+      else if (photos === "topo" && !live()) for (const id of ["off-bg", "off-land", "off-water"]) gl.setLayoutProperty(id, "visibility", "visible");
+      gl.setLayoutProperty("topo-shade", "visibility", !off && photos === "topo" && !live() ? "visible" : "none");
       // Topo with no signal: elevation lines from the saved heights over the saved map (contours.js), our own Topo
       // look, since OpenTopoMap's pictures can't be saved (alex 2026-11-21: "Topo is not working off line").
       if (window.tfContourForce) window.tfContourForce("offline-3d", off && photos === "topo");   // contours.js clears it with signal back
