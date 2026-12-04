@@ -352,6 +352,35 @@ async function sportRun(sport, dev) {
     }, 300);
   }
 
+  // Go on a run asks where you start (alex 2026-12-04, at home the night before skiing Flute: "I click on go but it just
+  // created that route. But how do I say where I start?"). Go shows Where I am, Tap the map and a search box; a lift top
+  // picked there goes in Plan a tour with the run after it, and the tour follows the run as drawn, not straight from its
+  // top to its bottom (it was straight with Less exposed off).
+  if (sport === "ski") {
+    await step(p, sport, "Go asks where you start", async () => {
+      const id = await page.evaluate(async () => {
+        const n = await window.tfSki.near([50.06, -122.94], 6, ["resort"]), r = n.routes.find((x) => x.km >= 0.5 && x.km <= 3);
+        if (r) await window.tfSki.show(r.id, [50.06, -122.94]);
+        return r ? r.id : null;
+      });
+      if (!id) throw new Error("no ski run near Whistler to open");
+      await page.waitForSelector("#skFollow", { timeout: 15000 });
+      await page.evaluate(() => document.getElementById("skFollow").click());
+      await page.waitForSelector("#skFrom:not([hidden]) [data-from=me]", { timeout: 5000 });
+      if (!(await page.$("#skFrom [data-from=tap]")) || !(await page.$("#skFrom .ps-in"))) throw new Error("Go shows no Tap the map or search box");
+      if (await page.evaluate(() => !!document.getElementById("navRoute") && !document.getElementById("navRoute").hidden)) throw new Error("Go started following before a start was picked");
+      await page.evaluate(() => { const i = document.querySelector("#skFrom .ps-in"); i.value = "Top of Peak Express"; i.dispatchEvent(new Event("input", { bubbles: true })); });
+      await page.waitForFunction(() => [...document.querySelectorAll("#skFrom .ps-hits b")].some((b) => b.textContent === "Top of Peak Express"), null, { timeout: 15000 });
+      await page.evaluate(() => [...document.querySelectorAll("#skFrom .ps-hits button")].find((b) => /Top of Peak Express/.test(b.textContent)).click());
+      await page.waitForFunction(() => { const s = window.tfSki.selected && window.tfSki.selected(); return s && s.src === "plan"; }, null, { timeout: 20000 });
+      const r = await page.evaluate(() => { const pts = JSON.parse(localStorage.getItem("tf:skiPlan") || "[]"), s = window.tfSki.selected(); return { n: pts.length, via: !!(pts[pts.length - 1] && pts[pts.length - 1][2] && pts[pts.length - 1][2].via), line: s.lines[0].length, start: pts[0] }; });
+      if (r.n < 2 || !r.via) throw new Error(`the tour has ${r.n} point(s) and ${r.via ? "the run" : "no run"} in it`);
+      if (Math.abs(r.start[0] - 50.05924) > 0.0005 || Math.abs(r.start[1] + 122.95745) > 0.0005) throw new Error(`the tour starts at ${r.start.join(", ")}, not at the top of Peak Express`);
+      if (r.line <= r.n) throw new Error("the tour goes straight from the run's top to its bottom instead of along it");
+    }, 300);
+    await page.keyboard.press("Escape").catch(() => {});
+  }
+
   // Today, in this sport's own words (today.js: a card in the sport's panel; MTB: status.js's Where to ride today).
   // The weather is cut off here, so the card says so; it must open and fill its lists.
   await step(p, sport, "Today card", async () => {
