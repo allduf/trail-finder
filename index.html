@@ -4271,7 +4271,7 @@ out body;`;
   }
   // Loam for whole lists and alert regions (hundreds of places) is spread out so it never takes the whole minute's
   // allowance (600 places; a trail's own weather and elevation then still load), and it stops for a while after a 429.
-  // 450: Where to ride today near Whistler asks about 315 (90 loam cells, 15 freeze-line squares x 5 heights x 3 models)
+  // 450: Where to ride today near Whistler asks about 165 (90 loam cells, 15 freeze-line squares x 5 heights)
   // and fits in one minute, so it doesn't wait a minute for the last few (alex 2026-11-20: "really long to load").
   const LOAM_PER_MIN = 450;
   let meteoPause = 0, loamSent = [];   // [time, places] of loam requests in the last minute
@@ -4481,7 +4481,9 @@ out body;`;
     for (let i = 0; i < need.length; i += 10) {
       const chunk = need.slice(i, i + 10), lat = [], lon = [], ele = [];
       chunk.forEach((k) => { const [a, b] = k.split(","); FZ_H.forEach((e) => { lat.push(a); lon.push(b); ele.push(e); }); });
-      if (!(await loamTurn(lat.length * FZ_MODELS.length))) return;
+      // Open-Meteo counts a place once whatever the number of models (5 places x 3 models cost 5.0, measured 2026-12-04):
+      // counting each model made Prime loam for Sea to Sky wait minutes before its first loam call (Fable MTB review).
+      if (!(await loamTurn(lat.length))) return;
       try {
         const res = await fetch(`${WX_API}?latitude=${lat.join(",")}&longitude=${lon.join(",")}&elevation=${ele.join(",")}&models=${FZ_MODELS.map((m) => m[0]).join(",")}` +
           "&hourly=soil_temperature_0cm,soil_temperature_0_to_10cm&timezone=auto&past_days=1&forecast_days=4");
