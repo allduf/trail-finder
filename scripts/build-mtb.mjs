@@ -375,7 +375,10 @@ function inPark([lat, lon], park) {
 // summer bike park whose lifts aren't tagged yet. Every path inside one is a bike park trail (tf:lift=<resort>), unless it's
 // closed to bikes, graded beyond easy hiking (Terminator Ridge, The Blood) or open to motors. Bike park lines are often
 // left unnamed and untagged (Kicking Horse: 5 of 54 paths had bike tags).
-const LIFT_PARKS = { "Fernie Alpine Resort": "runs a lift-served bike park in summer", "Panorama Mountain Resort": "runs a lift-served bike park in summer" };
+const LIFT_PARKS = { "Fernie Alpine Resort": "runs a lift-served bike park in summer", "Panorama Mountain Resort": "runs a lift-served bike park in summer",
+  // Resorts that run a summer bike park, whose lifts aren't tagged for bikes on the map (review 2026-12-04).
+  "Revelstoke Mountain Resort": "runs a lift-served bike park in summer", "Big White Ski Resort": "runs a lift-served bike park in summer",
+  "Big White": "runs a lift-served bike park in summer" };
 const BIKE_LIFT = /\b(yes|summer|designated|permissive)\b/;
 // A resort's own hiking trails are not bike park trails, even with bikes on the lifts: the Whistler Blackcomb summer 2026
 // trail map (cdn.whistler.com/s3/pdf/maps/whistler-blackcomb-hiking-trail-map-2026.pdf) lists these as hiking trails and
@@ -531,6 +534,12 @@ for (const z of order) {
         if (t.use) tags["tf:rec-use"] = t.use;
         if (t.about) tags["tf:rec-about"] = t.about;
         if (t.closed) tags["tf:rec-closed"] = t.closed;
+      }
+      // A path with its own MTB tags inside a lift park is a bike park trail too (the 2026-12-04 review found Silver Star's
+      // Rockstar, Panorama's Let It Ride and Fernie's Megasaurus in pedal loops): the lifts serve it whatever its tags say.
+      if (!tags["tf:lift"] && !hand && bikeWay && !motor(tags) && /^(hiking)?$/.test(tags.sac_scale || "") && !NOT_BIKE_NAME.test(tags.name || "")) {
+        const lp2 = parks.find((p) => inPark([mid.lat, mid.lon], p) && !liftHiking(p, tags));
+        if (lp2) { tags["tf:lift"] = lp2.name; tags["tf:lift-why"] = lp2.why; fromLift++; }
       }
       if (park) tags["tf:park"] = park.name;
       if (OFFICIAL_ZONES[z.id] && !tags["tf:official"] && !/\b(road|rd)\b/i.test(tags.name || "")) tags["tf:official"] = OFFICIAL_ZONES[z.id];

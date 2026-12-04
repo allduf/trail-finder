@@ -6859,7 +6859,7 @@ out body;`;
   // A bike park trail: inside a lift-served bike park (tf:lift, scripts/build-mtb.mjs) or for the park's paying riders
   // (bicycle=customers, like Whistler's and Grouse's). alex (2026-10-26): "bikepark trails are only accessible by the
   // lifts", so loops (loops.js) and the climbs and links of Plan a route (planner.js) never use them.
-  window.tfLiftOnly = (tags) => !!(tags && (tags["tf:lift"] || tags.bicycle === "customers"));
+  window.tfLiftOnly = (tags) => !!(tags && (tags["tf:lift"] || tags.bicycle === "customers" || /\bbike park\b/i.test(tags.network || "")));
   // The same-name pieces of a trail from the all-trails lists, for a tap when the area's name list isn't loaded:
   // pieces whose ends meet (within 100 m) or whose middles are within 3 km, as the name search groups them.
   function allGroupOf(way, ll, geom) {

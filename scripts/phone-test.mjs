@@ -2538,7 +2538,9 @@ async function loopCheck() {
     for (const l of out) {
       const others = [];
       for (let i = 1; i < l.alt; i++) { const o = (await window.tfLoops.build(a, { [l.k]: i })).find((x) => x.k === l.k); if (o && o.est && o.est.h != null) others.push(o.est.h); }
-      loops.push({ name: l.name, h: l.est && l.est.h, others, lot: !!l.lot, park: l.trails.filter((t) => t.lift).map((t) => t.name) });
+      // Read from the trail's own map tags, not from the app's tfLiftOnly, so a gap there shows here (review 2026-12-04).
+      const parkTags = (t) => t.lift || !!(t.tags && (t.tags["tf:lift"] || t.tags.bicycle === "customers" || /\bbike park\b/i.test(t.tags.network || "")));
+      loops.push({ name: l.name, h: l.est && l.est.h, others, lot: !!l.lot, park: l.trails.filter(parkTags).map((t) => t.name) });
     }
     return { lift: !!out.lift, loops };
   }, [name, h]);
@@ -2564,6 +2566,17 @@ async function loopCheck() {
           if (!l.lot) bad.push(`${name} ${l.name}: no parking lot`);
           if (l.park.length) bad.push(`${name} ${l.name}: bike park trail ${l.park.join(", ")}`);
         }
+      }
+      if (bad.length) throw new Error(bad.slice(0, 6).join("; ") + (bad.length > 6 ? `; and ${bad.length - 6} more` : ""));
+    }, 0);
+    // Resort areas: no pedal loop uses a lift-served bike park trail. The Fable MTB review (2026-12-04) found Sun Peaks
+    // Bike Park trails (network tag only), Silver Star's Rockstar and Fernie's Megasaurus (own MTB tags) in pedal loops.
+    await step(p, "loops", "MTB: no bike park trail in loops at resorts", async () => {
+      const bad = [];
+      for (const name of ["Sun Peaks", "Silver Star", "Big White", "Panorama", "Kicking Horse", "Fernie", "Revelstoke"]) {
+        const r = await build(name, 2);
+        if (!r) continue;
+        for (const l of r.loops) if (l.park.length) bad.push(`${name} ${l.name}: ${l.park.slice(0, 3).join(", ")}`);
       }
       if (bad.length) throw new Error(bad.slice(0, 6).join("; ") + (bad.length > 6 ? `; and ${bad.length - 6} more` : ""));
     }, 0);

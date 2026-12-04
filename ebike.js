@@ -104,7 +104,7 @@
     if (area === "Kootenay National Park") return r("no", "No e-bikes", "Kootenay National Park: e-bikes only on paved roads and highways.", "kootenay");
     if (area === "South Chilcotin Mountains Park") return r("no", "No e-bikes", "South Chilcotin Mountains Park: bikes stay on the designated trails, and no e-bikes in the park.", "scmp");
     if (area) return r("no", "No e-bikes (unless signed)", `${area} (Metro Vancouver): e-bikes only on roads and parking lots, or where a posted sign allows them.`, "mv");
-    if (tags.bicycle === "customers" || tags["tf:lift"])
+    if (tags.bicycle === "customers" || tags["tf:lift"] || /\bbike park\b/i.test(tags.network || ""))
       return r("check", "Ask the bike park", "A bike park trail: each resort sets its own e-bike rules (and whether its lifts carry them).");
     if (prov === "bc")
       return r("class1", "Class 1 likely OK", `BC: Class 1 e-bikes may ride where bikes may (BC Parks, Recreation Sites and Trails BC, towns like Whistler), unless a sign says no. ${CLASS1} Class 2 and 3 count as motor vehicles.`, opts.zone === "wh" ? ["bc", "rmow"] : "bc");
