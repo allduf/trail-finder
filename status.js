@@ -253,7 +253,7 @@ button.btn.today-btn { width: 100%; margin: 4px 0 8px; }`;
       const trees = mine.filter((r) => r.condition === "trees_down").length, last = mine[0];
       // A rider's Closed report stands out, like trees down (Fable MTB review 2026-12-04: Today ignored it).
       const closed = mine.filter((r) => r.condition === "closed");
-      say(a, `${mine.length} report${mine.length > 1 ? "s" : ""} this week · latest: ${esc((REPORT[last.condition] || last.condition).replace(/^\S+\s/, ""))}${last.trail_name ? ` on ${esc(last.trail_name)}` : ""} (${ago(Date.parse(last.created_at))})${trees ? ` · <span class="td-warn">🌲 ${trees} tree${trees > 1 ? "s" : ""} down</span>` : ""}${closed.length ? ` · <span class="td-warn">Reported closed: ${esc([...new Set(closed.map((r) => r.trail_name).filter(Boolean))].slice(0, 2).join(", ") || "a trail"} (rider report)</span>` : ""}`);
+      say(a, `${mine.length} report${mine.length > 1 ? "s" : ""} this week · latest: ${esc((REPORT[last.condition] || last.condition).replace(/^\S+\s/, ""))}${last.trail_name ? ` on ${esc(last.trail_name)}` : ""} (${ago(Date.parse(last.created_at))})${trees ? ` · <span class="td-warn">🌲 ${trees} tree${trees > 1 ? "s" : ""} down</span>` : ""}${closed.length ? ` · <span class="td-warn">Reported closed: ${esc([...new Set(closed.map((r) => r.trail_name).filter(Boolean))].slice(0, 2).join(", ") || "a trail")} (rider report)</span>` : ""}`);
     });
   }
 
