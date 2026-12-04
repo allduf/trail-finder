@@ -186,7 +186,7 @@ for (let i = 0; i < cellList.length; i += 50) {
 console.log(`Loam read at ${lmi.size} of ${cellList.length} spots.`);
 
 // ---------- new trails: the 🔔's list, classified with the site's own classify() ----------
-const a = html.indexOf("// ---------- classification ----------"), b = html.indexOf("// Difficulty as Trailforks colours it");
+const a = html.indexOf("// ---------- classification ----------"), b = html.indexOf("// Difficulty colours: from");
 if (a < 0 || b < a) throw new Error("Couldn't find classify() in index.html");
 const { classify } = new Function("state", "esc", html.slice(a, b) + "\nreturn { classify };")({}, (s) => s);
 const allNew = [...((readJson("data/new-trails.json") || {}).items || []), ...((readJson("ca/new-trails.json") || {}).items || [])];

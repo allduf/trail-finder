@@ -451,6 +451,51 @@ async function sportRun(sport, dev) {
     }, 0);
   }
 
+  // A trail's snow is read at its lowest and highest points too (Fable MTB review 2026-12-04, live pass: Dark Crystal,
+  // 743 to 1,281 m, read "78 Slippery" with no snow line while the bike park above it had up to 93 cm). Environment
+  // Canada's grid is faked here: no snow below 56.2°N, 40 cm above it (a square in northern BC no earlier step reads).
+  if (sport === "mtb") {
+    await step(p, sport, "Trail card: snow read at the trail's top and bottom", async () => {
+      const EC = /geo\.weather\.gc\.ca\/geomet.*CaLDAS/;
+      await page.route(EC, (r) => {
+        const u = decodeURIComponent(r.request().url()), la = +/SUBSET=lat\(([-\d.]+)/.exec(u)[1], lo = +/SUBSET=long\(([-\d.]+)/.exec(u)[1], n = 20, c = 0.5 / n;
+        const rows = Array.from({ length: n }, (_, k) => Array(n).fill(la + 0.5 - (k + 0.5) * c >= 56.2 ? "0.40" : "0").join(" "));
+        r.fulfill({ contentType: "text/plain", headers: { "access-control-allow-origin": "*" }, body: [`ncols ${n}`, `nrows ${n}`, `xllcorner ${lo}`, `yllcorner ${la}`, `cellsize ${c}`, "NODATA_value -9999", ...rows].join("\n") });
+      });
+      try {
+        await page.waitForFunction(() => window.tfLoam && window.tfLoam.snowReady, null, { timeout: 15000 });
+        const got = await page.evaluate(async () => {
+          await window.tfLoam.snowReady(["56.11,-127.95"]);
+          return window.tfLoam.ends ? window.tfLoam.ends([{ lat: 56.11, lon: -127.95, e: 743 }, { lat: 56.15, lon: -127.95, e: 1000 }, { lat: 56.31, lon: -127.95, e: 1281 }]) : "none";
+        });
+        if (!got || got === "none") throw new Error("the trail's top and bottom snow wasn't read");
+        if (got.a !== 0 || got.b !== 40 || got.lo !== 743 || got.hi !== 1281) throw new Error(`read ${JSON.stringify(got)}, not 0 cm at 743 m and 40 cm at 1,281 m`);
+      } finally { await page.unroute(EC); }
+    }, 0);
+  }
+
+  // Plan a route's road fallback asks OpenStreetMap's map call in quarters when it refuses a 0.05° square as too big
+  // (Fable MTB review 2026-12-04: HTTP 400 "too many nodes" for the square west of Whistler village, so no roads there).
+  // Overpass is held off here; the map call answers 400 for the whole square and one way per quarter (one shared).
+  if (sport === "mtb") {
+    await step(p, sport, "Plan a route: roads load when OpenStreetMap says the square is too big", async () => {
+      await page.route(/overpass/, (r) => r.abort());
+      await page.route(/api\.openstreetmap\.org\/api\/0\.6\/map\.json/, (r) => {
+        const [w, s, e, n] = new URL(r.request().url()).searchParams.get("bbox").split(",").map(Number);
+        if (e - w > 0.03) return r.fulfill({ status: 400, headers: { "access-control-allow-origin": "*" }, body: "You requested too many nodes (limit is 50000)." });
+        const id = Math.round(s * 1000) * 100000 + Math.round(-w * 1000), way = (wid, a) => ({ type: "way", id: wid, nodes: [a, a + 1], tags: { highway: "primary" } });
+        const node = (nid, la, lo) => ({ type: "node", id: nid, lat: la, lon: lo });
+        r.fulfill({ contentType: "application/json", headers: { "access-control-allow-origin": "*" }, body: JSON.stringify({ elements: [
+          node(id * 10, s + 0.001, w + 0.001), node(id * 10 + 1, s + 0.002, w + 0.002), node(7, 50.12, -122.97), node(8, 50.13, -122.97), way(id, id * 10), way(99, 7)] }) });
+      });
+      try {
+        await page.waitForFunction(() => window.tfPlan && window.tfPlan.square, null, { timeout: 15000 });
+        const got = await page.evaluate(() => window.tfPlan.square("m1002:-2460").then((l) => (l ? l.length : null)));
+        if (got !== 5) throw new Error(got == null ? "no roads: the refused square was not asked again in quarters" : `${got} roads, not 5 (4 quarters + 1 shared)`);
+      } finally { await page.unroute(/overpass/); await page.unroute(/api\.openstreetmap\.org\/api\/0\.6\/map\.json/); }
+    }, 0);
+  }
+
   // The ADV map keeps its day colours after sunset (alex 2026-11-30: "I don't like the dark map"; 2026-12-01 picked
   // "Day map at all hours"). Asked at 10 PM in Whistler in December: night colours there fail.
   if (sport === "moto") {

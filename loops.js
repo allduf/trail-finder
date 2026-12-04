@@ -1,5 +1,5 @@
 // Ready-made loops for each riding area (alex, 2026-10-24: "ready-made loops for each area, with distance, climb and ride
-// time", like Trailforks' ride plans). For a riding area (data/riding-areas.json), up to four loops built from its rated
+// time", like other apps' ride plans). For a riding area (data/riding-areas.json), up to four loops built from its rated
 // trails: an easy one (green and blue), a classic (blue and black, the longest and official trails first), a technical
 // one (black and double black) and a big day (five trails). Each is a Pick trails plan (planner.js): opening it builds
 // the real ride (the climbs on roads and climbing trails, each trail ridden its way, back to the start) with its exact

@@ -94,7 +94,7 @@
     if (signIn) signIn.addEventListener("click", () => { const b = document.querySelector(".acct-btn"); if (b) b.click(); });
     if (me) wireForm(box, t, type);
   }
-  // One tap posts (alex, from Trailforks): type a note first if you want one. With no signal it waits on the
+  // One tap posts (alex, from other trail apps): type a note first if you want one. With no signal it waits on the
   // phone and posts when you're back online.
   function formHtml(t, type) {
     const waiting = queue().filter((q) => q.osm_type === type && q.osm_id === t.id);
