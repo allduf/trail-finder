@@ -55,7 +55,7 @@
 
   const WHISTLER = [49.96, -123.25, 50.25, -122.80];
   // Above the Flank Trail on Sproatt and Rainbow (RMOW lists these): no e-bikes, for the alpine and its grizzlies.
-  const WH_ALPINE = /^(lord of the squirrels|happy hour|into the mystic|with a twist|on the rocks|pot of gold|less|don'?t look back)\b/i;
+  const WH_ALPINE = /^(lord of the squirrels|happy hour|into the mystic|with a twist|on the rocks|pot of gold|less|don'?t look back|rush hour|last call)\b/i;   // Rush Hour, Last Call: RMOW's Sproatt alpine page (Fable MTB review 2026-12-04)
   const WH_EMERALD = /^emerald forest\b/i;
   // Banff: the trails Parks Canada lists for pedal-assist e-bikes (all other trails: none).
   const BANFF_OK = /\b(legacy trail|sundance|fenland|tunnel campground|cascade ponds|bankhead|banff avenue|brewster creek|redearth|hoodoos?|tunnel bench|tunnel technical|the toe|topp notch|bow river|great divide|tramline)\b/i;
