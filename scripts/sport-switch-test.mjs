@@ -311,7 +311,9 @@ function nativeLook() {
   const some = (v) => v == null ? false : Array.isArray(v) ? v.some(some) : typeof v === "object" ? (v.type === "FeatureCollection" ? v.features.length > 0 : Object.values(v).some(some)) : typeof v === "string" ? v.length > 0 : v === true;
   const layers = {};
   for (const [k, d] of Object.entries(n.layers)) {
-    if (/^(fingers|search|flyover|offline|under|tools)$/.test(k)) continue;   // words, answers and tools of the screen itself, not the sport's
+    // words, answers and tools of the screen itself, not the sport's; "drawn" is the page's Map and Topo style
+    // (map-style.js), the same in every sport and sent once it has loaded, so it stays on whatever sport comes next
+    if (/^(fingers|search|flyover|offline|under|tools|drawn)$/.test(k)) continue;
     const j = parse(d);
     layers[k] = j && typeof j === "object" ? (some(j) ? "something" : "nothing") : d && String(d).length ? "something" : "nothing";
   }

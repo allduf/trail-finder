@@ -44,6 +44,9 @@ public class TrailMapPlugin extends Plugin {
         String base = call.getString("base", "osm"), esri = call.getString("esri");
         boolean threeD = Boolean.TRUE.equals(call.getBoolean("threeD", false)), winter = Boolean.TRUE.equals(call.getBoolean("winter", false));
         boolean fr = "fr".equals(call.getString("lang"));
+        // drawn: the page's Map and Topo, drawn by the phone (map-style.js), so names read the right way up at any turn.
+        String drawnJson = call.getString("drawn");
+        final boolean drawnNew = drawnJson != null && BaseStyles.setDrawn(drawnJson);
         String lines = call.getString("lines", ""), dots = call.getString("dots", ""), dashes = call.getString("dashes", "");
         // under: the page's buttons, menus and cards stay on top, this map behind the web view (TrailMapScreen under).
         String underData = call.getString("under");
@@ -63,6 +66,7 @@ public class TrailMapPlugin extends Plugin {
             if (screen != null && !screen.isLeft()) {
                 screen.setData(lines, dots, dashes);
                 for (Map.Entry<String, String> e : extra.entrySet()) screen.setLayer(e.getKey(), e.getValue());
+                if (drawnNew) screen.setLayer("drawn", "");
                 call.resolve();
                 return;
             }

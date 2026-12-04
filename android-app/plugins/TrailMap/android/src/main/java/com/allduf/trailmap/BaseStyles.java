@@ -41,8 +41,40 @@ final class BaseStyles {
         return j;
     }
 
+    // ---------- Map and Topo drawn by the phone (alex 2026-12-03) ----------
+    // The page hands over map-style.js's Map and Topo (sources and layers, with OpenFreeMap as "names" and the heights as
+    // "dem"), so a change of their look needs no new app build. Until it has come (older pages), the map pictures stay.
+    // Same as the iPhone's (NativeBaseStyles.swift).
+    private static JSONObject drawn = null;
+    private static String drawnJson = "";
+    // Its lake, peak and town names: 3D has its own (nameLayers), standing up and sharp at any distance.
+    private static final java.util.Set<String> OWN_3D_NAMES = new java.util.HashSet<>(java.util.Arrays.asList("water-lbl", "peak", "place", "place-sm"));
+    // true when it changed.
+    static synchronized boolean setDrawn(String json) {
+        if (json == null || json.equals(drawnJson)) return false;
+        try {
+            JSONObject in = new JSONObject(json), out = new JSONObject();
+            for (java.util.Iterator<String> it = in.keys(); it.hasNext(); ) {
+                String k = it.next();
+                JSONObject v = in.optJSONObject(k);
+                if (v == null || v.optJSONObject("sources") == null || v.optJSONArray("layers") == null || v.optJSONArray("layers").length() == 0) continue;
+                out.put(k, v);
+            }
+            if (out.length() == 0) return false;
+            drawn = out; drawnJson = json;
+            return true;
+        } catch (JSONException e) { return false; }
+    }
+    private static synchronized JSONObject drawnFor(String key) {
+        String k = "topo".equals(key) ? "topo" : "osm".equals(key) ? "map" : null;
+        return k == null || drawn == null ? null : drawn.optJSONObject(k);
+    }
+
     // The flat map's styles (Native map (test), MTB): the web map's own pictures; "vector" is OpenFreeMap's outdoor map.
     static String flat(String key, String esri) {
+        JSONObject d = drawnFor(key);
+        if (d != null) return o("version", 8, "glyphs", "https://tiles.openfreemap.org/fonts/{fontstack}/{range}.pbf",
+            "sources", d.optJSONObject("sources"), "layers", d.optJSONArray("layers")).toString();
         String[] tiles; int maxzoom = 19; String credit;
         switch (key) {
             case "topo": tiles = OPENTOPO; maxzoom = 17; credit = OSM_CREDIT + ", SRTM | © OpenTopoMap"; break;
@@ -65,6 +97,17 @@ final class BaseStyles {
             "names", o("type", "vector", "url", "https://tiles.openfreemap.org/planet", "attribution", "OpenFreeMap " + OSM_CREDIT)
         );
         JSONArray ground = new JSONArray();
+        // Map and Topo drawn by the phone from the page's own style: no OpenStreetMap or OpenTopoMap pictures, whose
+        // printed names turned upside down with the map. Their own roads, so none of ours on top.
+        JSONObject d = drawnFor(key);
+        if (d != null) {
+            JSONObject ds = d.optJSONObject("sources");
+            try { for (java.util.Iterator<String> it = ds.keys(); it.hasNext(); ) { String k = it.next(); if (!sources.has(k)) sources.put(k, ds.get(k)); } } catch (JSONException ignored) {}
+            JSONArray layers = new JSONArray(), dl = d.optJSONArray("layers"), names = nameLayers(fr);
+            for (int i = 0; i < dl.length(); i++) { JSONObject l = dl.optJSONObject(i); if (l != null && !OWN_3D_NAMES.contains(l.optString("id"))) layers.put(l); }
+            for (int i = 0; i < names.length(); i++) layers.put(names.opt(i));
+            return o("version", 8, "glyphs", "https://tiles.openfreemap.org/fonts/{fontstack}/{range}.pbf", "sources", sources, "layers", layers).toString();
+        }
         try {
             switch (key) {
                 case "winter": {

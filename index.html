@@ -2153,6 +2153,9 @@ body.sport-alt #rideMapBtn { display: none !important; }
     const opt = { ...base, ...FAST_TILES };
     if (key === "vector") { await loadVectorLib(); return L.maplibreGL({ style: url, attributionControl: { customAttribution: opt.attribution } }); }
     if (key === "advtopo") return advBase(opt);
+    // Map and Topo are drawn live (map-style.js), so their names read the right way up on a turned map (alex 2026-12-03);
+    // the old map pictures stay as a stand-in if the drawing library can't load.
+    if (key === "osm" || key === "topo") { const live = await liveBase(key === "topo" ? "topo" : "map"); if (live) return live; }
     // The plain street map is toned down a little (alex 2026-11-02, interface review: the bright pink towns and greens of
     // the OpenStreetMap style read as "a web map" next to AllTrails or onX); trails, zones and pins drawn on top keep
     // their full colour. Photos and the topo style are left as they are.
@@ -2161,7 +2164,8 @@ body.sport-alt #rideMapBtn { display: none !important; }
     if (key === "winter") return L.layerGroup([layer, winterPhotos()]);
     if (key === "sat") return L.layerGroup([layer, summerPhotos()]);
     if (key !== "sathybrid") return layer;
-    return L.layerGroup([layer, summerPhotos(), L.tileLayer(SAT_NAMES, { maxNativeZoom: 19, maxZoom: 22, ...FAST_TILES })]);
+    const names = await liveBase("names");
+    return L.layerGroup([layer, summerPhotos(), names || L.tileLayer(SAT_NAMES, { maxNativeZoom: 19, maxZoom: 22, ...FAST_TILES })]);
   }
   // ADV topo (adv-map.js, with maplibre-contour for its elevation lines), loaded on first use. Day or night colours from
   // the sun where the map is, checked every minute while it shows.
@@ -2189,6 +2193,27 @@ body.sport-alt #rideMapBtn { display: none !important; }
     advLayer.on("add", () => { advSync(); if (!advTimer) advTimer = setInterval(advSync, 60000); });
     advLayer.on("remove", () => setTimeout(advSync, 0));
     return advLayer;
+  }
+  // Map, Topo and the names over Satellite, drawn live (map-style.js): names placed again at every turn. null if the
+  // drawing library can't load (the old map pictures are used then).
+  let msLoading = null;
+  const LIVE_ATTR = '<a href="https://openfreemap.org">OpenFreeMap</a> <a href="https://www.openmaptiles.org/">&copy; OpenMapTiles</a> ' + OSM_ATTR;
+  function loadMapStyle() {
+    if (!msLoading) msLoading = loadVectorLib()
+      .then(() => window.mlcontour || loadScript("vendor/maplibre-contour-0.1.1.js").catch(() => null))
+      .then(() => window.tfMapStyle || loadScript("map-style.js?v=__V__"))
+      .catch((e) => { msLoading = null; throw e; });
+    return msLoading;
+  }
+  window.tfLoadMapStyle = loadMapStyle;   // map3d.js: the 3D map draws the same Map and Topo
+  async function liveBase(kind) {
+    try { await loadMapStyle(); } catch { return null; }
+    if (!window.tfMapStyle || !L.maplibreGL) return null;
+    const attr = kind === "topo" ? LIVE_ATTR + ' | Heights: <a href="https://mapterhorn.com/attribution">&copy; Mapterhorn</a>' : LIVE_ATTR;
+    const l = L.maplibreGL({ style: window.tfMapStyle.style(kind), attributionControl: { customAttribution: attr } });
+    // Over the photos (their tile layers sit at z-index 1 in the same pane).
+    if (kind === "names") l.on("add", () => { const c = l.getContainer && l.getContainer(); if (c) c.style.zIndex = 5; });
+    return l;
   }
   window.tfAdvNight = () => !!(advLayer && map.hasLayer(advLayer) && advNight);
   // Skiing's Winter map style: last winter's photos drawn by the 3D map's workers (map3d.js tfWinterTile), zooms 6 to
@@ -2382,7 +2407,7 @@ body.sport-alt #rideMapBtn { display: none !important; }
     if (req !== basemapReq) return;
     if (baseLayer) map.removeLayer(baseLayer);
     baseLayer = next.addTo(map);
-    if (!mapTimed) { mapTimed = true; const tl = next.getLayers ? next.getLayers()[0] : next; if (tl.once) tl.once("load", () => logUse("speed", "map", performance.now())); }
+    if (!mapTimed) { mapTimed = true; const tl = next.getLayers ? next.getLayers()[0] : next; const g = tl.getMaplibreMap && tl.getMaplibreMap(); if (g) g.once("idle", () => logUse("speed", "map", performance.now())); else if (tl.once) tl.once("load", () => logUse("speed", "map", performance.now())); }
     $("basemap").value = use;
     window.dispatchEvent(new CustomEvent("tf:basemap", { detail: use }));   // map3d.js: the 3D map takes the same style
     satSync(use);

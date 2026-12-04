@@ -30,6 +30,13 @@ extension TrailMapScreen {
             "names": ["type": "vector", "url": "https://tiles.openfreemap.org/planet", "attribution": "OpenFreeMap " + osmCredit]
         ]
         var ground: [[String: Any]] = []
+        // Map and Topo drawn by the phone from the page's own style (map-style.js): no OpenStreetMap or OpenTopoMap
+        // pictures, whose printed names turned upside down with the map. Their own roads, so none of ours on top.
+        if let d = drawn?[key == "topo" ? "topo" : key == "osm" ? "map" : ""] {
+            sources.merge(d.sources) { a, _ in a }
+            return ["version": 8, "glyphs": "https://tiles.openfreemap.org/fonts/{fontstack}/{range}.pbf", "sources": sources,
+                    "layers": d.layers.filter { !own3DNames.contains($0["id"] as? String ?? "") } + nameLayers(fr: fr)]
+        }
         switch key {
         case "winter":
             let w = WinterTiles.style(esri: photo, credit: esriCredit)
@@ -77,6 +84,33 @@ extension TrailMapScreen {
             "sources": sources,
             "layers": ground + roadLayers() + nameLayers(fr: fr)
         ]
+    }
+
+    // ---------- Map and Topo drawn by the phone (alex 2026-12-03) ----------
+    // The page hands over map-style.js's Map and Topo (sources and layers, with OpenFreeMap as "names" and the heights as
+    // "dem"), so a change of their look needs no new app build. Until it has come (older pages), the map pictures stay.
+    struct Drawn { let sources: [String: Any]; let layers: [[String: Any]] }
+    private(set) static var drawn: [String: Drawn]? = nil
+    // Its lake, peak and town names: 3D has its own (nameLayers), standing up and sharp at any distance.
+    private static let own3DNames: Set<String> = ["water-lbl", "peak", "place", "place-sm"]
+    private static var drawnJSON = ""
+    // true when it changed.
+    @discardableResult static func setDrawn(_ json: String) -> Bool {
+        guard json != drawnJSON, let data = json.data(using: .utf8), let obj = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else { return false }
+        var out: [String: Drawn] = [:]
+        for (k, v) in obj {
+            guard let o = v as? [String: Any], let src = o["sources"] as? [String: Any], let lay = o["layers"] as? [[String: Any]], !lay.isEmpty else { continue }
+            out[k] = Drawn(sources: src, layers: lay)
+        }
+        guard !out.isEmpty else { return false }
+        drawnJSON = json
+        drawn = out
+        return true
+    }
+    // The flat map's Map or Topo drawn by the phone, or nil (then the map pictures).
+    static func drawnStyle(_ key: String) -> [String: Any]? {
+        guard let d = drawn?[key == "topo" ? "topo" : key == "osm" ? "map" : ""] else { return nil }
+        return ["version": 8, "glyphs": "https://tiles.openfreemap.org/fonts/{fontstack}/{range}.pbf", "sources": d.sources, "layers": d.layers]
     }
 
     // The first name layer: the screen puts the trails just under it, so names stay readable over the lines.

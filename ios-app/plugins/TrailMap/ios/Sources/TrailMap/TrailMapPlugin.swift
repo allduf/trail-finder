@@ -65,6 +65,8 @@ public class TrailMapPlugin: CAPPlugin, CAPBridgedPlugin {
         let zoom = call.getDouble("zoom") ?? 12, bearing = call.getDouble("bearing") ?? 0
         let base = call.getString("base") ?? "osm", threeD = call.getBool("threeD") ?? false, winter = call.getBool("winter") ?? false
         let esri = call.getString("esri"), fr = call.getString("lang") == "fr"
+        // drawn: the page's Map and Topo, drawn by the phone (map-style.js), so names read the right way up at any turn.
+        let drawnNew = call.getString("drawn").map { TrailMapScreen.setDrawn($0) } ?? false
         let lines = call.getString("lines") ?? "", dots = call.getString("dots") ?? "", dashes = call.getString("dashes") ?? ""
         // under: the page's buttons, menus and cards stay on top, this map under them (see TrailMapScreen.under). Only
         // with an app whose web view lets touches through to it (App/TFBridge.swift); otherwise the screen goes on top.
@@ -76,7 +78,7 @@ public class TrailMapPlugin: CAPPlugin, CAPBridgedPlugin {
         var extra: [String: String] = [:]
         for (k, v) in call.getObject("layers") ?? [:] { if let t = v as? String { extra[k] = t } }
         DispatchQueue.main.async {
-            if let s = self.screen { s.setData(lines: lines, dots: dots, dashes: dashes); extra.forEach { s.setLayer($0.key, $0.value) }; call.resolve(); return }
+            if let s = self.screen { s.setData(lines: lines, dots: dots, dashes: dashes); extra.forEach { s.setLayer($0.key, $0.value) }; if drawnNew { s.setLayer("drawn", "") }; call.resolve(); return }
             guard let host = self.bridge?.viewController else { call.reject("No screen to show the map on"); return }
             let web = self.bridge?.webView
             let under = underData != nil && threeD && web?.responds(to: NSSelectorFromString("setTfUnderlay:")) == true
@@ -728,6 +730,7 @@ final class TrailMapScreen: UIViewController, MLNMapViewDelegate, UIGestureRecog
     private func styleURL(_ key: String) -> URL? {
         if key == "vector" { return URL(string: "https://tiles.openfreemap.org/styles/liberty") }
         if threeD { return save(TrailMapScreen.style3D(key, esri: esri, fr: fr), key + "-3d") }
+        if let d = TrailMapScreen.drawnStyle(key) { return save(d, key + "-drawn") }
         let osm = "© OpenStreetMap contributors"
         let (tiles, maxzoom, credit): ([String], Int, String) = {
             switch key {
@@ -1037,6 +1040,9 @@ final class TrailMapScreen: UIViewController, MLNMapViewDelegate, UIGestureRecog
     // ---------- the native 3D features (NativeLayers.swift) ----------
     func setLayer(_ key: String, _ data: String) {
         if key == "base" { setBase(data); return }
+        // The page's drawn Map and Topo came (map-style.js loaded after the screen opened): shown at once if on.
+        // ("" : it came with a new open() while this screen showed.)
+        if key == "drawn" { if data.isEmpty || TrailMapScreen.setDrawn(data), base == "osm" || base == "topo" { styleReady = false; map.styleURL = styleURL(base) }; return }
         if key == "layers" { layersAsked = false; return }   // the page opens its Layers over this screen (layersTapped)
         if key == "under" { applyUnder(data); return }
         guard let f = features.first(where: { $0.key == key }) else { return }

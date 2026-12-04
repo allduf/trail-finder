@@ -571,6 +571,9 @@ final class TrailMapScreen extends FrameLayout {
     // ---------- the native 3D features (NativeLayers.java) ----------
     void setLayer(String key, String data) {
         if ("base".equals(key)) { setBase(data); return; }
+        // The page's drawn Map and Topo came (map-style.js loaded after the screen opened): shown at once if on.
+        // ("" : it came with a new open() while this screen showed.)
+        if ("drawn".equals(key)) { if ((data.isEmpty() || BaseStyles.setDrawn(data)) && ("osm".equals(base) || "topo".equals(base))) setStyle(base); return; }
         if ("under".equals(key)) { applyUnder(data); return; }
         for (NativeLayer f : features) {
             if (!f.key().equals(key)) continue;
