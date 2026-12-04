@@ -14,7 +14,7 @@
   "use strict";
   const T = window.tfToday, map = window.tfLeaflet;
   if (!T || !map || !window.L || !window.tfZoneTrails) return;
-  const NEAR_KM = 40, AUTO_KM = 12, AREA_KM = 10, FIRE_KM = 25, NEW_DAYS = 183, REPORT_DAYS = 7, GO_MAX = 5;
+  const CLOSE_KM = 5, NEAR_KM = 40, AUTO_KM = 12, AREA_KM = 10, FIRE_KM = 25, NEW_DAYS = 183, REPORT_DAYS = 7, GO_MAX = 5;
   const esc = (s) => String(s == null ? "" : s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
   const kmTo = (a, b) => Math.hypot((a[1] - b[1]) * 111.32 * Math.cos(a[0] * Math.PI / 180), (a[0] - b[0]) * 110.57);
   const isPrime = (v) => v != null && v >= 40 && v < 60;
@@ -116,7 +116,7 @@ button.btn.today-btn { width: 100%; margin: 4px 0 8px; }`;
     const [lists, areasAll, born] = await Promise.all([Promise.all(zs.map((z) => window.tfZoneTrails(z.id).catch(() => []))), ridingAreas(), T.firstMappedIn(zs).catch(() => null)]);
     if (my !== token) return;
     const trails = lists.flat().filter((t) => t.c && kmTo(t.c, from.c) <= km).map((t) => ({ ...t, km: kmTo(t.c, from.c) }));
-    const areas = areasAll.filter((a) => zs.some((z) => z.id === a.zone) && kmTo(a.c, from.c) <= km + AREA_KM)
+    const areas = areasAll.filter((a) => zs.some((z) => z.id === a.zone) && kmTo(a.c, from.c) <= km)   // "within 40 km" means it (Fable MTB review)
       .map((a) => ({ ...a, km: kmTo(a.c, from.c), trails: [] })).sort((a, b) => a.km - b.km);
     trails.forEach((t) => {
       let best = null, d = AREA_KM;
@@ -149,8 +149,13 @@ button.btn.today-btn { width: 100%; margin: 4px 0 8px; }`;
 
   function renderGo(trails) {
     const ridden = T.ridden();
-    const pick = trails.filter((t) => !ridden.has(T.nameKey(t.name)) && (t.prime || t.soon))
+    // No lift-only bike park trails, and one slot per trail: "Cut Yer Bars" and "Cut Yer Bars Middle", "Emerald Forest"
+    // and "Emerald Forest 2" took two each (Fable MTB review 2026-12-04).
+    const base = (n) => T.nameKey(n).replace(/\s+(\d+|upper|middle|lower|north|south|east|west|part \d+|extension|ext)$/i, "");
+    const seen = new Set();
+    const pick = trails.filter((t) => !t.lift && !ridden.has(T.nameKey(t.name)) && (t.prime || t.soon))
       .sort((a, b) => (b.prime - a.prime) || (b.isNew - a.isNew) || (a.soon && b.soon ? a.soon.d.localeCompare(b.soon.d) : 0) || a.km - b.km)
+      .filter((t) => { const k = base(t.name); if (seen.has(k)) return false; seen.add(k); return true; })
       .slice(0, GO_MAX);
     const el = $("tdGo");
     if (!pick.length) {
@@ -240,12 +245,15 @@ button.btn.today-btn { width: 100%; margin: 4px 0 8px; }`;
       }
     } catch {}
     if (my !== token) return;
-    if (!rows) { shown.forEach((a) => say(a, `<small>${navigator.onLine ? "Rider reports aren't available right now." : "No signal: rider reports need a connection."}</small>`)); return; }
+    // Said once, on the first area, not repeated on every card (Fable MTB review 2026-12-04).
+    if (!rows) { shown.forEach((a, i) => say(a, i ? "" : `<small>${navigator.onLine ? "Rider reports aren't available right now." : "No signal: rider reports need a connection."}</small>`)); return; }
     shown.forEach((a) => {
       const mine = rows.filter((r) => { let best = null, d = AREA_KM; shown.forEach((b) => { const k = kmTo([r.lat, r.lon], b.c); if (k < d) { d = k; best = b; } }); return best === a; });
       if (!mine.length) { say(a, `<small>No rider reports this week.</small>`); return; }
       const trees = mine.filter((r) => r.condition === "trees_down").length, last = mine[0];
-      say(a, `${mine.length} report${mine.length > 1 ? "s" : ""} this week · latest: ${esc((REPORT[last.condition] || last.condition).replace(/^\S+\s/, ""))}${last.trail_name ? ` on ${esc(last.trail_name)}` : ""} (${ago(Date.parse(last.created_at))})${trees ? ` · <span class="td-warn">🌲 ${trees} tree${trees > 1 ? "s" : ""} down</span>` : ""}`);
+      // A rider's Closed report stands out, like trees down (Fable MTB review 2026-12-04: Today ignored it).
+      const closed = mine.filter((r) => r.condition === "closed");
+      say(a, `${mine.length} report${mine.length > 1 ? "s" : ""} this week · latest: ${esc((REPORT[last.condition] || last.condition).replace(/^\S+\s/, ""))}${last.trail_name ? ` on ${esc(last.trail_name)}` : ""} (${ago(Date.parse(last.created_at))})${trees ? ` · <span class="td-warn">🌲 ${trees} tree${trees > 1 ? "s" : ""} down</span>` : ""}${closed.length ? ` · <span class="td-warn">Reported closed: ${esc([...new Set(closed.map((r) => r.trail_name).filter(Boolean))].slice(0, 2).join(", ") || "a trail"} (rider report)</span>` : ""}`);
     });
   }
 
@@ -254,7 +262,7 @@ button.btn.today-btn { width: 100%; margin: 4px 0 8px; }`;
   async function addClosures(areas, my) {
     if (!window.tfClosures) return;
     for (const a of areas.filter((x) => x.el)) {
-      const list = await window.tfClosures.near(a.c, AREA_KM).catch(() => []);
+      const list = await window.tfClosures.near(a.c, CLOSE_KM).catch(() => []);
       if (my !== token) return;
       const p = a.el.querySelector(".td-close");
       if (!p || !list.length) continue;

@@ -187,7 +187,10 @@
       (a.trails || []).filter((r) => /closed/i.test(r.st || "") && (r.act || []).some((x) => x === "bike" || x === "ebike"))
         .forEach((r) => out.push({ bad: true, text: `${r.n}: ${r.st}${r.warn ? ` (${r.warn.split("\n")[0].slice(0, 80)})` : ""}`, url: r.url || a.url, src: "Alberta Parks" }));
     });
-    (data.bc || []).forEach((a) => { if (a.parks.some((p) => kmTo(p.c, c) <= km) && /trail|bridge|wildlife|hazard|flood|wildfire|closure|access/i.test(a.type)) out.push({ bad: a.closed || /closure/i.test(a.type), text: `${a.title} (${a.parks[0].name})`, url: a.parks[0].url, src: "BC Parks" }); });
+    // Not a park's standing rules or general wildlife notes ("Dogs must always remain on leash", bear and bat notices):
+    // those aren't closures or warnings for a ride (Fable MTB review 2026-12-04).
+    const general = (a) => !a.closed && /\b(dogs?|leash(ed)?|bats?|bears? (in|aware|activity|sighting)|wildlife (in the area|aware)|be bear aware)\b/i.test(a.title || "");
+    (data.bc || []).forEach((a) => { if (a.parks.some((p) => kmTo(p.c, c) <= km) && /trail|bridge|wildlife|hazard|flood|wildfire|closure|access/i.test(a.type) && !general(a)) out.push({ bad: a.closed || /closure/i.test(a.type), text: `${a.title} (${a.parks[0].name})`, url: a.parks[0].url, src: "BC Parks" }); });
     pcPins().forEach(([park, p]) => { if (kmTo(p, c) <= km + 15) (data.pc || []).filter((b) => b.park === park && /closure|closed|warning/i.test(b.title)).forEach((b) => out.push({ text: b.title, url: b.url, src: "Parks Canada" })); });
     onParks().forEach((p, park) => { if (kmTo(p.c, c) <= km + 8) p.list.forEach((a) => out.push({ bad: a.closed, text: `${a.title} (${park})`, url: a.url, src: "Ontario Parks" })); });
     return out;

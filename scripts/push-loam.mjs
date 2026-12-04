@@ -276,7 +276,7 @@ for (const s of subs) {
     const lines = freshRide.map((t) => `${t.n} (To ride, Loam ${t.v})`).concat(freshAreas.map((p) => `${p.name}: ${p.vs.length} trail${p.vs.length > 1 ? "s" : ""}, ${range(p.vs)}`));
     if (lines.length) {
       const names = freshRide.map((t) => t.n).concat(freshAreas.map((p) => p.name));
-      msgs.push({ title: `Prime loam: ${list(names, 2)}`, body: lines.slice(0, 5).join("\n") + (lines.length > 5 ? `\nand ${lines.length - 5} more` : ""), keys: freshRide.map((t) => "r:" + t.k).concat([...prime.keys()].filter((k) => !was[k])) });
+      msgs.push({ title: `Likely prime loam: ${list(names, 2)}`, body: lines.slice(0, 5).join("\n") + (lines.length > 5 ? `\nand ${lines.length - 5} more` : ""), keys: freshRide.map((t) => "r:" + t.k).concat([...prime.keys()].filter((k) => !was[k])) });
     }
     if (freshSoon.length) {
       freshSoon.sort((x, y) => x.d.localeCompare(y.d) || (y.ride ? 1 : 0) - (x.ride ? 1 : 0) || y.vs.length - x.vs.length);

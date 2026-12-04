@@ -282,7 +282,7 @@ ol.ask-plan small { color: var(--muted); font-size: .78rem; flex-basis: 100%; }`
   async function aiParse(q, sport) {
     if (aiOff) return { ok: false, why: aiOff };
     // Google's AI only after a yes (welcome.js tfAiConsent); without it the words are read on the phone.
-    if (window.tfAiConsent && !(await window.tfAiConsent.ask("ask"))) return { ok: false, off: true, why: "Google's AI is off (your choice), so your words were read on the phone." };
+    if (window.tfAiConsent && !(await window.tfAiConsent.ask("ask"))) return { ok: false, off: true, why: "Google's AI is off, so your words were read on the phone." };
     const acct = window.tfAccount;
     try {
       if (!acct || !acct.enabled) return { ok: false, why: "The AI isn't available here." };
@@ -923,7 +923,7 @@ ol.ask-plan small { color: var(--muted); font-size: .78rem; flex-basis: 100%; }`
         const byLoam = p.loam || p.what === "areas";
         scored.sort((x, y) => (x.park - y.park) || (byLoam ? (y.share > 0) - (x.share > 0) || y.share - x.share : 0) || x.a.km - y.a.km);
         if (!scored.length) { out.innerHTML = `${farNote}<p class="ask-note">No riding areas within ${R} km of ${esc(nearName(at))}.</p>`; return; }
-        const areaLine = (s) => s.rd ? (s.pr ? `${s.pr} of ${s.rd} trails in prime loam ${esc(dn)}` : `No trail in prime loam ${esc(dn)}`) : `Loam ${esc(dn)} not known`;
+        const areaLine = (s) => s.rd ? (s.pr ? `${s.pr} of ${s.rd} trails likely in prime loam ${esc(dn)}` : `No trail likely in prime loam ${esc(dn)}`) : `Loam ${esc(dn)} not known`;
         if (p.what === "areas") {
           const rows = scored.slice(0, 8).map((s) => ({ title: esc(s.a.name), sub: `${loamDot(s.pr ? 50 : null)}${areaLine(s)} · ${fmtKm(s.a.km)} away · ${s.a.trails.length} trails`,
             go: () => { map.flyTo(s.a.c, 13); if (window.tfSnapTo) window.tfSnapTo("peek"); } }));
@@ -964,7 +964,7 @@ ol.ask-plan small { color: var(--muted); font-size: .78rem; flex-basis: 100%; }`
         go: () => window.tfShowFound({ type: "w", items: t.ids.map((id) => ({ id })), name: t.name, kind: t.kind, center: L.latLng(t.c[0], t.c[1]) }),
       }));
       const primeN = pool.filter((t) => t.prime).length;
-      out.innerHTML = farNote + (rows.length ? `<h3>${pool.length} trail${pool.length === 1 ? "" : "s"}${want ? `, ${primeN} in prime loam ${esc(dn)}` : ""}</h3>${listHtml(rows)}
+      out.innerHTML = farNote + (rows.length ? `<h3>${pool.length} trail${pool.length === 1 ? "" : "s"}${want ? `, ${primeN} likely in prime loam ${esc(dn)}` : ""}</h3>${listHtml(rows)}
         ${want && !primeN ? `<p class="ask-note">None of them is in prime loam ${esc(dn)}: the nearest are first.</p>` : ""}${pool.length > rows.length ? `<p class="ask-note">The best ${rows.length} of ${pool.length}. Ask for a level, new trails or an area to narrow it down.</p>` : ""}${LOAM_SRC}`
         : `<p class="ask-note">No trail like that within ${R} km of ${esc(nearName(at))}.${p.new_only ? " Nothing new was mapped there in the last 6 months." : ""}</p>`);
       wire(out, rows);
