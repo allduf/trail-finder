@@ -4800,12 +4800,12 @@ out body;`;
     el.classList.remove("muted");
     el.innerHTML = `
       <div class="wx-now">
-        <div><span>Loam moisture index</span>${lmi == null ? `<strong>–</strong><em>Not available here</em>` : `<strong>${lmi}</strong><em>${frozen ? "Frozen" : esc(lvl[1])}</em>`}</div>
+        <div><span>Loam moisture index</span>${lmi == null ? `<strong>–</strong><em>Not available here</em>` : `<strong>${lmi}</strong><em>${isSnowy(snow) ? "Likely under snow" : frozen ? "Frozen" : esc(lvl[1])}</em>`}</div>
         <div><span>Now</span><strong>${icon} ${Math.round(c.temperature_2m)}°C</strong><em>${esc(sky)}${Math.round(c.apparent_temperature) !== Math.round(c.temperature_2m) ? ` · feels ${Math.round(c.apparent_temperature)}°` : ""}</em></div>
       </div>
       ${lmi == null ? "" : `<div class="lmi-scale" role="img" aria-label="Loam moisture index ${lmi} out of 100"><i style="left:${lmi}%"></i></div>
       <div class="lmi-ends">${["Low", "Tacky", "Damp", "Wet", "Saturated"].map((x, k) => `<span style="left:${10 + 20 * k}%">${x}</span>`).join("")}</div>
-      ${lmiKey(frozen ? null : lvl)}
+      ${lmiKey(frozen || isSnowy(snow) ? null : lvl)}
       ${ground ? `<p class="muted lmi-tune">Local ground holds ${ground < 0 ? "less" : "more"} water than the weather model's soil (SoilGrids soil map), so the number is moved ${Math.abs(ground)} ${ground < 0 ? "down" : "up"}. An estimate.</p>` : ""}
       ${tune.n ? `<p class="muted lmi-tune">Tuned by ${tune.n} rider report${tune.n > 1 ? "s" : ""} of how the dirt felt${tune.zone ? ` around ${esc(tune.zone)}` : ""}${tune.shift ? `: the soil model reads ${tune.shift > 0 ? "too low" : "too high"} here, so the number is moved ${Math.abs(tune.shift)} ${tune.shift > 0 ? "up" : "down"}` : ": they match the soil model, so no change"}.</p>`
         : tune.shift ? `<p class="muted lmi-tune">Moved ${Math.abs(tune.shift)} ${tune.shift > 0 ? "up" : "down"} from rider reports in this region.</p>` : ""}`}

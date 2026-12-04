@@ -196,13 +196,18 @@ button.btn.today-btn { width: 100%; margin: 4px 0 8px; }`;
 
   // An area's loam, snow and frozen ground, once the readings are in.
   function fillLoam(a) {
-    const read = a.trails.filter((t) => t.v != null), prime = read.filter((t) => t.prime), snowed = a.trails.filter((t) => t.snow), frozen = a.trails.filter((t) => t.frozen);
+    const snowed = a.trails.filter((t) => t.snow), frozen = a.trails.filter((t) => t.frozen);
+    // The headline reads only trails not under snow or frozen: an area all under snow said "Prime · Loam 56" above
+    // "126 of 132 trails likely under snow" (Fable MTB review, 2026-12-04).
+    const all = a.trails.filter((t) => t.v != null), read = all.filter((t) => !t.snow && !t.frozen), prime = read.filter((t) => t.prime);
     const vs = read.map((t) => t.v).sort((x, y) => x - y), mid = vs.length ? vs[Math.floor(vs.length / 2)] : null;
     const soonDay = !prime.length && a.trails.map((t) => t.soon).filter(Boolean).sort((x, y) => x.d.localeCompare(y.d))[0];
-    const loam = mid == null ? "Loam not available" : prime.length ? `<b>${prime.length} of ${read.length} trails likely in prime loam</b> · middle ${mid}`
+    const blocked = mid == null && all.length ? (snowed.length >= frozen.length ? "Likely under snow" : "Ground likely frozen") : null;
+    const loam = blocked ? `${blocked}${soonDay ? ` · <b>likely prime ${esc(soonDay.day)}</b>` : ""}` : mid == null ? "Loam not available" : prime.length ? `<b>${prime.length} of ${all.length} trails likely in prime loam</b> · middle ${mid}`
       : `${level(mid)[1]} · Loam ${mid}${soonDay ? ` · <b>likely prime ${esc(soonDay.day)}</b>` : ""}`;
     const n = a.trails.length, s = n > 1 ? "s" : "";
     a.el.querySelector(".td-loam").innerHTML = `${dot(prime.length ? prime[0].v : mid)}${loam}`;
+    a.el.dataset.loam = blocked ? "blocked" : mid == null ? "" : String(mid);
     const sn = a.el.querySelector(".td-snow"), fr = a.el.querySelector(".td-frozen"), icy = a.el.querySelector(".td-icy"), icyN = a.trails.filter((t) => t.icy).length;
     sn.hidden = !snowed.length;
     // The snowflake as a line drawing (line-icons.js), and where the number comes from.

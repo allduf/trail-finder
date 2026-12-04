@@ -401,6 +401,29 @@ async function sportRun(sport, dev) {
   await page.keyboard.press("Escape").catch(() => {});
   await wait(300);
 
+  // An area all under snow doesn't read "Prime · Loam 56" (Fable MTB review 2026-12-04: the headline said Prime above
+  // "126 of 132 trails likely under snow"). The readings are stand-ins: soil 56 (prime) and 60 cm of snow everywhere.
+  if (sport === "mtb") {
+    await step(p, sport, "Where to ride today: no prime headline under snow", async () => {
+      await page.evaluate(() => {
+        window.__tfKeep = [window.tfLoamAt, window.tfLoamSoon, window.tfSnowAt, window.tfFrostAt];
+        window.tfLoamAt = async (pts) => pts.map(() => 56); window.tfLoamSoon = async (pts) => pts.map(() => null);
+        window.tfSnowAt = async (pts) => pts.map(() => 60); window.tfFrostAt = async (pts) => pts.map(() => 0);
+        window.tfTodayOpen && window.tfTodayOpen();
+      });
+      try {
+        await page.waitForFunction(() => { const el = document.querySelector("dialog.today[open] .td-area .td-loam"); return el && !/Checking/.test(el.textContent); }, null, { timeout: 20000 });
+        const head = await page.$$eval("dialog.today[open] .td-area .td-loam", (els) => els.map((e) => e.textContent));
+        const bad = head.filter((t) => /prime|Loam \d/i.test(t));
+        if (bad.length) throw new Error(`headline under snow: ${bad[0]}`);
+      } finally {
+        await page.evaluate(() => { [window.tfLoamAt, window.tfLoamSoon, window.tfSnowAt, window.tfFrostAt] = window.__tfKeep; });
+        await page.keyboard.press("Escape").catch(() => {});
+        await wait(300);
+      }
+    });
+  }
+
   // The ADV map keeps its day colours after sunset (alex 2026-11-30: "I don't like the dark map"; 2026-12-01 picked
   // "Day map at all hours"). Asked at 10 PM in Whistler in December: night colours there fail.
   if (sport === "moto") {
