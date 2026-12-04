@@ -508,16 +508,18 @@
   const drawnStyles = () => {
     const S = window.tfMapStyle;
     if (!S || !S.style) return null;
+    const pats = !!(nativeKeys && nativeKeys.has("contours") && S.images);
     const one = (kind) => {
       const st = S.style(kind), src = (k) => (k === "omt" ? "names" : k);
       const sources = {};
       // (Heights to zoom 12 on the phones: deeper ones are missing in places, and a missing one leaves a hole there.)
       for (const [k, v] of Object.entries(st.sources)) if (k !== "contours") sources[src(k)] = k === "dem" ? { ...v, maxzoom: 12 } : v;
-      // (The little trees over the woods need their pattern drawn by the phone: not yet in the apps.)
-      const layers = st.layers.filter((l) => l.source !== "contours" && l.id !== "trees").map((l) => (l.source ? { ...l, source: src(l.source) } : l));
+      // The little trees over the woods: builds that draw the elevation lines (NativeContours, "contours") also take
+      // their pattern (images below); older ones leave the layer out.
+      const layers = st.layers.filter((l) => l.source !== "contours" && (l.id !== "trees" || pats)).map((l) => (l.source ? { ...l, source: src(l.source) } : l));
       return { sources, layers };
     };
-    try { return JSON.stringify({ map: one("map"), topo: one("topo") }); } catch { return null; }
+    try { return JSON.stringify({ map: one("map"), topo: one("topo"), ...(pats ? { images: S.images() } : {}) }); } catch { return null; }
   };
   // Only loaded for Map or Topo: Skiing's Winter (and the photos) never need the drawing library in the page.
   let drawnWait = null, drawnSent = false;
