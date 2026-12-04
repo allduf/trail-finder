@@ -265,20 +265,36 @@
   // process ended (iOS or Android reloaded the page, the app kept running) or the whole app was closed, and whether the
   // phone warned of low memory in the minute before, with the memory then (alex 2026-11-29: restarts in Skiing's 3D map
   // with nothing to say why). An older build answers nothing: the line as before.
+  // An app build that also keeps "on screen" itself (h.lastCrash, alex 2026-12-03: the app stopped as Skiing's 3D map
+  // opened and was reopened 2 minutes later, past the one-minute rule, so no alert came) tells a crash whenever it
+  // reopens: the line then says how long after. Given once by the app, so a later page reload doesn't repeat it.
   {
     const t = Number(lsGet(ALIVE) || 0);
-    if (t && Date.now() - t < 60e3 && document.visibilityState === "visible") {
-      const c = lsGet(CTX), line = c ? `app · ${c}` : "app";
-      let tm = null;
-      try { const C = window.Capacitor; tm = C && C.isNativePlatform && C.isNativePlatform() && C.registerPlugin ? C.registerPlugin("TrailMap") : null; } catch {}
-      // No app to ask (the website, a test): the line at once, as before.
-      if (!tm || typeof tm.health !== "function") add("crash", line);
-      else Promise.race([Promise.resolve(tm.health()), new Promise((ok) => setTimeout(() => ok(null), 1500))]).catch(() => null).then((h) => {
-        if (!h || !(h.started > 0)) { add("crash", line); return; }
+    const quick = t && Date.now() - t < 60e3 && document.visibilityState === "visible";
+    const c = lsGet(CTX), line = c ? `app · ${c}` : "app";
+    let tm = null;
+    try { const C = window.Capacitor; tm = C && C.isNativePlatform && C.isNativePlatform() && C.registerPlugin ? C.registerPlugin("TrailMap") : null; } catch {}
+    // No app to ask (the website, a test): the line at once, as before.
+    if (!tm || typeof tm.health !== "function") { if (quick) add("crash", line); }
+    else {
+      // The app gives lastCrash once: a slow answer (a busy start) is still waited for, the quick line only 1.5 s.
+      const asked = Promise.resolve().then(() => tm.health()).catch(() => null);
+      (quick ? Promise.race([asked, new Promise((ok) => setTimeout(() => ok(null), 1500))]) : asked).then((h) => {
+      if (quick && (!h || !(h.started > 0))) { add("crash", line); return; }
+      if (!h) return;
+      if (quick) {
         const parts = [h.started < t ? "page only" : "whole app"];
         if (h.lastWarning > 0 && h.lastWarning > t - 60e3) parts.push(`low memory ${Math.max(0, Math.round((t - h.lastWarning) / 1000))} s before${h.freeAtWarning > 0 ? `, ${h.freeAtWarning} MB free` : ""}`);
         else if (h.warnings > 0) parts.push(`${h.warnings} low memory`);
         add("crash", `${line} · ${parts.join(" · ")}`);
+        return;
+      }
+      if (!(h.lastCrash > 0)) return;
+      // The page's last "alive" (every 5 s on screen) is the closer time; the app's own is when it came to the screen.
+      const end = t > h.lastCrash ? t : h.lastCrash, mins = Math.max(1, Math.round((Date.now() - end) / 60e3));
+      const parts = ["whole app", mins < 120 ? `reopened ${mins} min later` : `reopened ${Math.round(mins / 60)} h later`];
+      if (h.lastCrashWarning > 0) parts.push(`low memory ${Math.max(0, Math.round((end - h.lastCrashWarning) / 1000))} s before${h.lastCrashFree > 0 ? `, ${h.lastCrashFree} MB free` : ""}`);
+      add("crash", `${t > h.lastCrash ? line : "app"} · ${parts.join(" · ")}`);
       });
     }
   }

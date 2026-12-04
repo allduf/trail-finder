@@ -1078,6 +1078,45 @@ async function testPhonesCheck() {
   results.push({ sport: "app", step: "Test phones send no usage", ok: !problems.length, note: problems.join(" · "), shot: "" });
   console.log(`${problems.length ? "✗" : "✓"} App builds: test phones send no usage${problems.length ? "\n    " + problems.join("\n    ") : ""}`);
 }
+// A crash reopened late (alex 2026-12-03, 3:11 PM: the iPhone app stopped as Skiing's 3D map opened and was reopened
+// 2 minutes later; usage.js only counted a reopen within a minute, so no crash was logged and no alert came). With an
+// app build whose TrailMap.health() gives lastCrash (AppHealth.swift / .java keep "on screen" on the phone), usage.js
+// must report it however late, with the place from before; and nothing when the app ended normally. Both apps must give it.
+async function lateCrashCheck() {
+  const vm = await import("node:vm");
+  const src = await readFile(join(root, "usage.js"), "utf8");
+  const run = async (aliveAgo, health) => {
+    const store = new Map([["tf:useAlive", String(Date.now() - aliveAgo)], ["tf:useCtx", "ski · native 3D · Map tab"], ["tf:useOn", "1"]]);
+    const st = { getItem: (k) => (store.has(k) ? store.get(k) : null), setItem: (k, v) => store.set(k, String(v)), removeItem: (k) => store.delete(k) };
+    const noop = () => {};
+    const w = { localStorage: st, sessionStorage: { getItem: () => null, setItem: noop, removeItem: noop },
+      navigator: { webdriver: false, userAgent: "Mozilla/5.0 (iPhone; CPU iPhone OS 18_5 like Mac OS X)", onLine: false, maxTouchPoints: 5 },
+      location: { protocol: "https:", hostname: "trailfinderapp.ca", pathname: "/", href: "https://trailfinderapp.ca/", search: "" },
+      document: { currentScript: null, visibilityState: "visible", readyState: "loading", addEventListener: noop, getElementById: () => null, querySelector: () => null, body: { classList: { contains: () => false } } },
+      addEventListener: noop, setInterval: noop, setTimeout: noop, clearTimeout: noop, screen: { width: 440, height: 956 },
+      crypto: { randomUUID: () => "00000000-0000-0000-0000-000000000000" }, performance: { now: () => 0, getEntriesByType: () => [] },
+      fetch: () => Promise.resolve({ ok: true }), tfAccount: { enabled: true, url: "https://x", key: "k" },
+      Capacitor: { isNativePlatform: () => true, getPlatform: () => "ios", Plugins: {}, registerPlugin: () => ({ health: () => Promise.resolve(health) }) } };
+    w.window = w;
+    vm.runInNewContext(src, w);
+    for (let i = 0; i < 5; i++) await new Promise((r) => setImmediate(r));
+    const q = String(store.get("tf:useQueue") || "");
+    const m = q.match(/"k":"crash","w":"([^"]*)"/) || q.match(/"crash"[^}]*?"([^"]*(?:app)[^"]*)"/);
+    return q.includes('"k":"crash"') ? (m ? m[1] : "crash") : "";
+  };
+  const now = Date.now(), problems = [];
+  const late = await run(120e3, { started: now - 1000, warnings: 0, lastWarning: 0, freeAtWarning: 0, lastCrash: now - 125e3, lastCrashWarning: 0, lastCrashFree: 0 });
+  if (!late) problems.push("a crash reopened 2 minutes later isn't reported");
+  else if (!/ski/.test(late) || !/min later/.test(late)) problems.push(`the late crash line lacks the place or the time: "${late}"`);
+  if (await run(120e3, { started: now - 1000, warnings: 0, lastWarning: 0, freeAtWarning: 0, lastCrash: 0 })) problems.push("an app that ended normally reads as a crash");
+  if (!(await run(2000, { started: now - 1000, warnings: 0, lastWarning: 0, freeAtWarning: 0, lastCrash: now - 5000 }))) problems.push("a quick restart is no longer reported");
+  const ios = await readFile(join(root, "ios-app/plugins/TrailMap/ios/Sources/TrailMap/AppHealth.swift"), "utf8").catch(() => "");
+  const and = await readFile(join(root, "android-app/plugins/TrailMap/android/src/main/java/com/allduf/trailmap/AppHealth.java"), "utf8").catch(() => "");
+  if (!/"lastCrash"/.test(ios)) problems.push("the iPhone app (AppHealth.swift) no longer gives lastCrash");
+  if (!/"lastCrash"/.test(and)) problems.push("the Android app (AppHealth.java) no longer gives lastCrash");
+  results.push({ sport: "app", step: "A crash reopened late is still reported", ok: !problems.length, note: problems.join(" · "), shot: "" });
+  console.log(`${problems.length ? "✗" : "✓"} App builds: a crash reopened late is still reported${problems.length ? "\n    " + problems.join("\n    ") : ""}`);
+}
 // Usage never holds anything personal (2026-11-27: tapping the Account button stored the signed-in person's email,
 // its tooltip). usage.js runs with a stand-in page; taps on the Account button, a cabin trip's names, a menu of names
 // and a plain button, and an email, phone number and map point passed to tfUse, must reach the queue without them.
@@ -2022,6 +2061,7 @@ await hikeBackCheck().catch((e) => results.push({ sport: "app", step: "Plan a hi
 await seeThroughCheck().catch((e) => results.push({ sport: "app", step: "Page stays see-through over the phone's map (quick reopen)", ok: false, note: String(e.message || e).slice(0, 200), shot: "" }));
 await fullKeysCheck().catch((e) => results.push({ sport: "app", step: `iPhone builds ${FIRST_FULL.build}+ keep native 3D only`, ok: false, note: String(e.message || e).slice(0, 200), shot: "" }));
 await testPhonesCheck().catch((e) => results.push({ sport: "app", step: "Test phones send no usage", ok: false, note: String(e.message || e).slice(0, 200), shot: "" }));
+await lateCrashCheck().catch((e) => results.push({ sport: "app", step: "A crash reopened late is still reported", ok: false, note: String(e.message || e).slice(0, 200), shot: "" }));
 await usagePrivateCheck().catch((e) => results.push({ sport: "app", step: "Usage holds nothing personal", ok: false, note: String(e.message || e).slice(0, 200), shot: "" }));
 for (const kind of ["ios", "iosu", "android", "web"]) await appBuild(kind);
 }

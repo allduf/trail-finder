@@ -1,28 +1,72 @@
 package com.allduf.trailmap;
 
+import android.app.Activity;
 import android.app.ActivityManager;
+import android.app.Application;
 import android.content.ComponentCallbacks2;
 import android.content.Context;
+import android.content.SharedPreferences;
 import android.content.res.Configuration;
+import android.os.Bundle;
+import android.os.SystemClock;
+import android.provider.Settings;
 import com.getcapacitor.JSObject;
 
 // What the app knows when the page reports a crash, the same answer as the iPhone's AppHealth.swift (alex 2026-11-29:
 // restarts in Skiing's 3D map with nothing to say why): whether this app process outlived the page (the page's own
 // process can end and be reloaded while the app keeps running), and whether Android said memory was short just before.
 //   { started: when this app process started (ms since 1970), warnings: low-memory calls since then, lastWarning: the
-//     last one's time (ms, 0 = none), freeAtWarning / freeNow: MB the phone had free then / now (0 = unknown) }
+//     last one's time (ms, 0 = none), freeAtWarning / freeNow: MB the phone had free then / now (0 = unknown),
+//     lastCrash: the time (ms) the app before this one came to the screen, when it ended while still on screen (0 = it
+//     ended normally), with lastCrashWarning / lastCrashFree: its last low-memory call (ms, 0 = none) and MB free then }
+// lastCrash (alex 2026-12-03, 3:11 PM: the app stopped while Skiing's 3D map opened and was reopened 2 minutes later,
+// so the page's one-minute rule didn't count it and no alert came): "on screen" is kept on the phone from coming to
+// the screen until leaving it, so an app that died on screen leaves it set, however late it reopens. Swiping it away
+// from recent apps comes after leaving the screen, so it isn't a crash. Nor is a phone that switched off (flat battery,
+// cold): the phone's start count is kept with the mark, and a phone started since doesn't count. Given once, then
+// cleared. Same as AppHealth.swift.
 // Nothing is sent anywhere from here: the page adds it to its own crash line (usage.js). TrailMap.health() returns it.
 final class AppHealth {
     private AppHealth() {}
     private static double started = 0, lastWarning = 0;
     private static int warnings = 0, freeAtWarning = 0;
     private static boolean watching = false;
+    private static double lastCrash = 0, lastCrashWarning = 0;
+    private static int lastCrashFree = 0;
+    private static SharedPreferences prefs;
+    private static final String FG = "onScreen", BOOT = "boot", WARN = "warning", WARN_FREE = "warningFree";
+    private static Context appCtx;
+
+    // Which start of the phone this is: Android's own count (7.0+), else the start time to the nearest 10 s.
+    private static long bootId() {
+        try { int n = Settings.Global.getInt(appCtx.getContentResolver(), Settings.Global.BOOT_COUNT); if (n > 0) return n; } catch (Exception e) {}
+        return -((System.currentTimeMillis() - SystemClock.elapsedRealtime()) / 10000);
+    }
 
     static synchronized void start(Context ctx) {
         if (watching || ctx == null) return;
         watching = true;
         started = System.currentTimeMillis();
         final Context app = ctx.getApplicationContext();
+        appCtx = app;
+        prefs = app.getSharedPreferences("tfHealth", Context.MODE_PRIVATE);
+        double fg = Double.longBitsToDouble(prefs.getLong(FG, 0));
+        if (fg > 0 && prefs.getLong(BOOT, 0) == bootId()) {
+            lastCrash = fg;
+            double w = Double.longBitsToDouble(prefs.getLong(WARN, 0));
+            if (w >= fg) { lastCrashWarning = w; lastCrashFree = prefs.getInt(WARN_FREE, 0); }
+        }
+        prefs.edit().clear().apply();
+        if (app instanceof Application) ((Application) app).registerActivityLifecycleCallbacks(new Application.ActivityLifecycleCallbacks() {
+            @Override public void onActivityResumed(Activity a) { onScreen(true); }
+            @Override public void onActivityPaused(Activity a) { onScreen(false); }
+            @Override public void onActivityCreated(Activity a, Bundle b) {}
+            @Override public void onActivityStarted(Activity a) {}
+            @Override public void onActivityStopped(Activity a) {}
+            @Override public void onActivitySaveInstanceState(Activity a, Bundle b) {}
+            @Override public void onActivityDestroyed(Activity a) {}
+        });
+        if (ctx instanceof Activity && ((Activity) ctx).hasWindowFocus()) onScreen(true);
         app.registerComponentCallbacks(new ComponentCallbacks2() {
             @Override public void onTrimMemory(int level) { if (level >= TRIM_MEMORY_RUNNING_LOW && level < TRIM_MEMORY_UI_HIDDEN) warned(app); }
             @Override public void onLowMemory() { warned(app); }
@@ -33,6 +77,13 @@ final class AppHealth {
         warnings++;
         lastWarning = System.currentTimeMillis();
         freeAtWarning = freeMB(ctx);
+        if (prefs != null) prefs.edit().putLong(WARN, Double.doubleToLongBits(lastWarning)).putInt(WARN_FREE, freeAtWarning).apply();
+    }
+    // commit(), not apply(): a crash just after coming to the screen must still find the mark (a few bytes, once a visit).
+    private static synchronized void onScreen(boolean on) {
+        if (prefs == null) return;
+        if (on) prefs.edit().putLong(BOOT, bootId()).putLong(FG, Double.doubleToLongBits((double) System.currentTimeMillis())).commit();
+        else prefs.edit().clear().apply();
     }
     static int freeMB(Context ctx) {
         try {
@@ -49,6 +100,10 @@ final class AppHealth {
         r.put("lastWarning", lastWarning);
         r.put("freeAtWarning", freeAtWarning);
         r.put("freeNow", freeMB(ctx));
+        r.put("lastCrash", lastCrash);
+        r.put("lastCrashWarning", lastCrashWarning);
+        r.put("lastCrashFree", lastCrashFree);
+        lastCrash = 0; lastCrashWarning = 0; lastCrashFree = 0;
         return r;
     }
 }
