@@ -118,9 +118,13 @@ body.sport-alt #bkTripBtn { display: none; }`;
     }
     await Promise.all(jobs);
   }
-  const placesNear = (c, km, kinds) => [...places.values()].filter((p) => kinds.includes(p.k)).map((p) => ({ p, d: kmTo(c, p.ll) })).filter((x) => x.d <= km).sort((a, b) => a.d - b.d);
+  // Garibaldi Park's hike-in camps and huts: BC Parks permits bikes only on the Cheakamus Lake trail and the Diamond Head
+  // trail to Elfin Lakes, so a bike trip can't reach these (Fable MTB review 2026-12-04; bc parks garibaldi page).
+  const NO_BIKES = /^(garibaldi lake|taylor meadows|helm creek|singing creek|kees and claire|wedgemount|russet lake|sphinx|burton|mamquam lake|rampart ponds)\b/i;
+  const bikeable = (p) => !(p.n && NO_BIKES.test(p.n) && p.ll[0] > 49.6 && p.ll[0] < 50.3 && p.ll[1] > -123.4 && p.ll[1] < -122.5);
+  const placesNear = (c, km, kinds) => [...places.values()].filter((p) => kinds.includes(p.k) && bikeable(p)).map((p) => ({ p, d: kmTo(c, p.ll) })).filter((x) => x.d <= km).sort((a, b) => a.d - b.d);
   const placeOf = (p) => ({ id: p.id, name: p.n || KIND[p.k], kind: p.k, lat: p.ll[0], lon: p.ll[1], tags: { ...(p.x || {}) } });
-  const facts = (g) => [g.fee === "yes" || g.charge ? `fee${g.charge ? ": " + g.charge : ""}` : g.fee === "no" ? "no fee (as mapped)" : "", g.reservation === "required" ? "booking needed (as mapped)" : "",
+  const facts = (g) => [g.fee === "yes" || g.charge ? `camping fee (as mapped)${g.charge ? ": " + g.charge : ""}` : g.fee === "no" ? "no fee (as mapped)" : "", g.reservation === "required" ? "booking needed (as mapped)" : "",
     g.drinking_water === "yes" ? "water (as mapped)" : "", g.toilets === "yes" ? "toilets" : "", g.operator || ""].filter(Boolean);
 
   const api = window.tfTripEngine((e) => { E = e; ({ $, esc, toast, when, dayWord } = e); return kit(); });

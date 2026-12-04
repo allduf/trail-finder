@@ -401,6 +401,39 @@ async function sportRun(sport, dev) {
   await page.keyboard.press("Escape").catch(() => {});
   await wait(300);
 
+  // An area all under snow doesn't read "Prime · Loam 56" (Fable MTB review 2026-12-04: the headline said Prime above
+  // "126 of 132 trails likely under snow"). The readings are stand-ins: soil 56 (prime) and 60 cm of snow everywhere.
+  if (sport === "mtb") {
+    await step(p, sport, "Where to ride today: no prime headline under snow", async () => {
+      await page.evaluate(() => {
+        window.__tfKeep = [window.tfLoamAt, window.tfLoamSoon, window.tfSnowAt, window.tfFrostAt];
+        window.tfLoamAt = async (pts) => pts.map(() => 56); window.tfLoamSoon = async (pts) => pts.map(() => null);
+        window.tfSnowAt = async (pts) => pts.map(() => 60); window.tfFrostAt = async (pts) => pts.map(() => 0);
+        window.tfTodayOpen && window.tfTodayOpen();
+      });
+      try {
+        await page.waitForFunction(() => { const el = document.querySelector("dialog.today[open] .td-area .td-loam"); return el && !/Checking/.test(el.textContent); }, null, { timeout: 20000 });
+        const head = await page.$$eval("dialog.today[open] .td-area .td-loam", (els) => els.map((e) => e.textContent));
+        const bad = head.filter((t) => /prime|Loam \d/i.test(t));
+        if (bad.length) throw new Error(`headline under snow: ${bad[0]}`);
+      } finally {
+        await page.evaluate(() => { [window.tfLoamAt, window.tfLoamSoon, window.tfSnowAt, window.tfFrostAt] = window.__tfKeep; });
+        await page.keyboard.press("Escape").catch(() => {});
+        await wait(300);
+      }
+    });
+  }
+
+  // Ask reads a riding area typed in lower case as the place (Fable MTB review 2026-12-04: "easy loop under 10 km at
+  // lost lake" became "near you", its Easy loop starting at Rainbow).
+  if (sport === "mtb") {
+    await step(p, sport, "Ask: a riding area's name is the place", async () => {
+      await page.waitForFunction(() => window.tfAsk && window.tfAsk.parse && window.tfAsk.parse("loop at lost lake", "mtb").place, null, { timeout: 15000 }).catch(() => {});
+      const place = await page.evaluate(() => window.tfAsk.parse("easy loop under 10 km at lost lake", "mtb").place);
+      if (place !== "Lost Lake") throw new Error(`read as “${place || "near you"}”`);
+    }, 0);
+  }
+
   // The ADV map keeps its day colours after sunset (alex 2026-11-30: "I don't like the dark map"; 2026-12-01 picked
   // "Day map at all hours"). Asked at 10 PM in Whistler in December: night colours there fail.
   if (sport === "moto") {
@@ -2516,7 +2549,7 @@ async function closedCards() {
 // this check, a 1 h Technical loop at Westside was 2.9 h while a 1.1 h one was further down the list.) Loops the app
 // labels "longer/shorter than you asked" pass inside those limits: a small area may have nothing closer.
 // Adventure moto's loops need the route server, cut off here: see scripts/moto-loop-check.mjs.
-const LOOP_AREAS = ["Lost Lake", "Westside", "Alice Lake", "Diamond Head", "Mackenzie Basin", "Kenna Cartwright"];
+const LOOP_AREAS = ["Lost Lake", "Westside", "Alice Lake", "Diamond Head", "Smoke Bluffs & Crumpit Woods", "Mackenzie Basin", "Kenna Cartwright"];
 const LOOP_LONG = 2, LOOP_SHORT = 0.5;
 async function loopCheck() {
   if (!SPORTS.includes("mtb")) return;
@@ -2538,7 +2571,14 @@ async function loopCheck() {
     for (const l of out) {
       const others = [];
       for (let i = 1; i < l.alt; i++) { const o = (await window.tfLoops.build(a, { [l.k]: i })).find((x) => x.k === l.k); if (o && o.est && o.est.h != null) others.push(o.est.h); }
-      loops.push({ name: l.name, h: l.est && l.est.h, others, lot: !!l.lot, park: l.trails.filter((t) => t.lift).map((t) => t.name) });
+      // Read from the trail's own map tags, not from the app's tfLiftOnly, so a gap there shows here (review 2026-12-04).
+      const parkTags = (t) => t.lift || !!(t.tags && (t.tags["tf:lift"] || t.tags.bicycle === "customers" || /\bbike park\b/i.test(t.tags.network || "")));
+      // A trail nearer another riding area's middle is that area's (Fable MTB review 2026-12-04: Lost Lake's Classic was
+      // Rainbow-side trails, Smoke Bluffs' loops Diamond Head's).
+      const km = (x, y) => Math.hypot((x[1] - y[1]) * 111.32 * Math.cos(x[0] * Math.PI / 180), (x[0] - y[0]) * 110.57);
+      const oth = (all.areas || all).filter((o) => o.name !== a.name && o.zone === a.zone && Array.isArray(o.c));
+      const foreign = l.trails.filter((t) => oth.some((o) => km(t.c, o.c) < km(t.c, a.c))).map((t) => t.name);
+      loops.push({ name: l.name, h: l.est && l.est.h, others, lot: !!l.lot, park: l.trails.filter(parkTags).map((t) => t.name), foreign });
     }
     return { lift: !!out.lift, loops };
   }, [name, h]);
@@ -2564,6 +2604,28 @@ async function loopCheck() {
           if (!l.lot) bad.push(`${name} ${l.name}: no parking lot`);
           if (l.park.length) bad.push(`${name} ${l.name}: bike park trail ${l.park.join(", ")}`);
         }
+      }
+      if (bad.length) throw new Error(bad.slice(0, 6).join("; ") + (bad.length > 6 ? `; and ${bad.length - 6} more` : ""));
+    }, 0);
+    // Resort areas: no pedal loop uses a lift-served bike park trail. The Fable MTB review (2026-12-04) found Sun Peaks
+    // Bike Park trails (network tag only), Silver Star's Rockstar and Fernie's Megasaurus (own MTB tags) in pedal loops.
+    await step(p, "loops", "MTB: no bike park trail in loops at resorts", async () => {
+      const bad = [];
+      for (const name of ["Sun Peaks", "Silver Star", "Big White", "Panorama", "Kicking Horse", "Fernie", "Revelstoke"]) {
+        const r = await build(name, 2);
+        if (!r) continue;
+        for (const l of r.loops) if (l.park.length) bad.push(`${name} ${l.name}: ${l.park.slice(0, 3).join(", ")}`);
+      }
+      if (bad.length) throw new Error(bad.slice(0, 6).join("; ") + (bad.length > 6 ? `; and ${bad.length - 6} more` : ""));
+    }, 0);
+    // With no length asked, an area's loops use its own trails (Fable MTB review 2026-12-04: Lost Lake's Classic was
+    // Rainbow-side trails, Smoke Bluffs' loops Diamond Head's). A length its own trails can't reach may borrow nearby ones.
+    await step(p, "loops", "MTB: loops use the area's own trails", async () => {
+      const bad = [];
+      for (const name of ["Lost Lake", "Rainbow", "Smoke Bluffs & Crumpit Woods", "Garibaldi Highlands", "Westside", "Alice Lake"]) {
+        const r = await build(name, null);
+        if (!r) continue;
+        for (const l of r.loops) if (l.foreign.length) bad.push(`${name} ${l.name}: ${l.foreign.slice(0, 3).join(", ")}`);
       }
       if (bad.length) throw new Error(bad.slice(0, 6).join("; ") + (bad.length > 6 ? `; and ${bad.length - 6} more` : ""));
     }, 0);
