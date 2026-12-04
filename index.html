@@ -7879,6 +7879,9 @@ out body;`;
   function roadLine(hit, none) {
     if (!hit) return `<span class="muted">${none}</span>`;
     const { r, d } = hit, what = r.name || (r.src === "ften" ? r.r.t || (r.r.src ? "forest road" : "Forest Service road") : "an unnamed dirt road");
+    // A town street with no condition mapped: not "unknown" (Fable MTB review 2026-12-04, Lost Lake Road in Whistler).
+    const town = r.st === "unknown" && r.tags && /^(residential|tertiary|secondary|primary|living_street|service)$/.test(r.tags.highway || "");
+    if (town) return `${d > 40 ? `${fmtM(d)} from ` : "On "}<strong>${esc(what)}</strong>: a town road, likely paved`;
     return `${roadSwatch(r.st)}${d > 40 ? `${fmtM(d)} from ` : "On "}<strong>${esc(what)}</strong>: ${esc(ROAD_STATUS[r.st].label.toLowerCase())}${r.why && !/=/.test(r.why) ? ` <span class="muted">(${esc(r.why)})</span>` : ""}`;
   }
   function accessInfo(x) {
