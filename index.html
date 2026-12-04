@@ -8750,7 +8750,9 @@ out tags center qt;`;
     else if (loading) note = (zsel ? `Loading trail names in ${esc(shortZone(zsel))}…` : `Loading trail names: ${want.filter((z) => names.fresh.has(z.id)).length} of ${want.length} areas…`) + (busyFor() ? " OpenStreetMap is busy, so this can take a minute." : "");
     else if (failed.length) note = `Names for ${esc(failed.map(shortZone).join(", "))} didn't load. <button class="linkish" type="button" data-retry>Try again</button>`;
     // One bar for search and Ask (alex 2026-11-07): words that read like a question say so instead of "No trail named …".
-    const asking = !!(window.tfAsk && window.tfAsk.looks(raw));
+    // Three words or more with nothing matched: offer Ask at once, not a 40 s wait for "No trail named" (Fable MTB review
+    // 2026-12-04: "black trails in the whistler bike park").
+    const asking = !!(window.tfAsk && (window.tfAsk.looks(raw) || raw.trim().split(/\s+/).length >= 3));
     if (asking && !hits.length) note = `<button type="button" class="ask-will" data-ask-now><span aria-hidden="true">💬 </span><span>Ask</span> <b>“${esc(raw)}”</b></button>`;
     else if (!hits.length && !loading) note = `No trail or town named “${esc(raw)}” found${zsel ? (/^Near /.test(shortZone(zsel)) ? " near " + esc(shortZone(zsel).slice(5)) : " in " + esc(shortZone(zsel))) : ""}${wide ? " or the other areas around" : ""}. Check the spelling or type part of the name.${wide || zsel ? ` Or <button class="linkish" type="button" data-where>look in another place</button>.` : ""}` + (note ? "<br>" + note : "")
       + (window.tfRiderTrails ? `<br>Not on the map yet? <button class="linkish" type="button" data-addtrail>➕ Add it</button> and every rider will find it.` : "");

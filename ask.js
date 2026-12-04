@@ -313,6 +313,10 @@ ol.ask-plan small { color: var(--muted); font-size: .78rem; flex-basis: 100%; }`
   }
   const DAYS = ["sunday", "monday", "tuesday", "wednesday", "thursday", "friday", "saturday"];
   const SPECIES = /\b(elk|moose|deer|mule deer|white-?tailed deer|whitetail|black bear|bear|cougar|wolf|coyote|bighorn|sheep|mountain goat|goat|caribou|grouse|ptarmigan|duck|goose|turkey|pheasant|rabbit|hare|rainbow trout|cutthroat|bull trout|brook trout|lake trout|brown trout|trout|kokanee|char|salmon|chinook|coho|steelhead|walleye|pike|bass|perch|whitefish|sturgeon|halibut|lingcod|rockfish|crab|prawn)s?\b/;
+  // The riding areas' names (data/riding-areas.json), longest first, loaded once in the background.
+  let AREA_NAMES = [];
+  fetch("data/riding-areas.json").then((r) => r.json()).then((f) => { AREA_NAMES = (f.areas || f || []).map((a) => a.name).filter((n) => n && n.length >= 4).sort((a, b) => b.length - a.length); }).catch(() => {});
+  const areaNames = () => AREA_NAMES;
   // A simpler read of the words, here: used when the AI isn't there.
   function localParse(q, sp) {
     const p = blank(sp), s = q.toLowerCase().replace(/[’']/g, "'");
@@ -362,6 +366,9 @@ ol.ask-plan small { color: var(--muted); font-size: .78rem; flex-basis: 100%; }`
       // saturday" isn't a place).
       const on = sp === "ski" && s.match(new RegExp(`\\b(?:ski|skiing|tour|touring|tours|skin|go|lap|laps) on (?:the )?((?!(?:${STOP})\\b)[a-zà-ÿ][a-zà-ÿ'.-]*(?:\\s+(?!(?:${STOP})\\b)[a-zà-ÿ][a-zà-ÿ'.-]*){0,3})`));
       p.place = ((cap && cap[1]) || (low && low[1]) || (on && on[1].replace(/\b\w/g, (c) => c.toUpperCase())) || "").replace(/\s+(?:de|du|des|la|le|of)$/i, "").trim();
+      // A riding area's name typed in lower case ("easy loop at lost lake"): read as the place, not "near you" (Fable MTB
+      // review 2026-12-04). Longest name first, so "Lost Lake" wins over "Lake".
+      if (!p.place && sp === "mtb") { const n = areaNames().find((n) => new RegExp(`\\b${n.toLowerCase().replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\b`).test(s)); if (n) p.place = n; }
     }
     return p;
   }
@@ -945,7 +952,8 @@ ol.ask-plan small { color: var(--muted); font-size: .78rem; flex-basis: 100%; }`
           const s = top[i];
           out.querySelectorAll(".ask-areas button").forEach((b) => b.setAttribute("aria-pressed", String(+b.dataset.a === i)));
           line.innerHTML = `${loamDot(s.pr ? 50 : null)}${areaLine(s)} · ${fmtKm(s.a.km)} away`;
-          window.tfLoops.show(box, s.a, close);
+          const K = { green: ["easy"], blue: ["easy", "classic"], black: ["classic", "tech"], dbl: ["tech"], pro: ["tech"] };
+          window.tfLoops.show(box, s.a, close, p.levels.length ? [...new Set(p.levels.flatMap((l) => K[l] || []))] : null);
         };
         out.querySelectorAll(".ask-areas button").forEach((b) => b.addEventListener("click", () => pick(+b.dataset.a)));
         pick(0);

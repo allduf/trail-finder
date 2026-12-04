@@ -424,6 +424,16 @@ async function sportRun(sport, dev) {
     });
   }
 
+  // Ask reads a riding area typed in lower case as the place (Fable MTB review 2026-12-04: "easy loop under 10 km at
+  // lost lake" became "near you", its Easy loop starting at Rainbow).
+  if (sport === "mtb") {
+    await step(p, sport, "Ask: a riding area's name is the place", async () => {
+      await page.waitForFunction(() => window.tfAsk && window.tfAsk.parse && window.tfAsk.parse("loop at lost lake", "mtb").place, null, { timeout: 15000 }).catch(() => {});
+      const place = await page.evaluate(() => window.tfAsk.parse("easy loop under 10 km at lost lake", "mtb").place);
+      if (place !== "Lost Lake") throw new Error(`read as “${place || "near you"}”`);
+    }, 0);
+  }
+
   // The ADV map keeps its day colours after sunset (alex 2026-11-30: "I don't like the dark map"; 2026-12-01 picked
   // "Day map at all hours"). Asked at 10 PM in Whistler in December: night colours there fail.
   if (sport === "moto") {

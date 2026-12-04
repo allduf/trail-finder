@@ -241,15 +241,18 @@
     };
   }
   // Fills el with the area's loops. onOpen runs before the planner opens (status.js closes its dialog).
-  async function show(el, area, onOpen) {
+  // kinds: only these loops ("easy", "classic", "tech", "big"), as Ask passes for a level asked (Fable MTB review
+  // 2026-12-04: under a Green chip it listed Technical loops too).
+  async function show(el, area, onOpen, kinds) {
     const shift = {};
     let gen = 0;
     const draw = async () => {
       const my = ++gen;
       const box = el.querySelector(".lp-loops") || el;
       box.innerHTML = `<p class="lp-note">Building loops…</p>`;
-      const loops = await build(area, shift);
+      const all = await build(area, shift);
       if (my !== gen) return;
+      const loops = Array.isArray(kinds) && kinds.length ? Object.assign(all.filter((l) => kinds.includes(l.k)), { lift: all.lift }) : all;
       const skip = skipOf(area), wantEl = el.querySelector(".lp-want");
       if (wantEl) wantEl.hidden = !!loops.lift;   // no length to pick in a bike park
       const skipped = skip.size ? `<p class="lp-skip">Left out: ${[...skip].map((n) => `<button type="button" data-back="${esc(n)}" title="Put it back in the loops">${esc(n)} ↺</button>`).join(" ")}</p>` : "";
