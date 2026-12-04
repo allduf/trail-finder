@@ -40,6 +40,7 @@
 
   const css = document.createElement("style");
   css.textContent = `
+.cl-closed .go, .cl-closed #rideBtn, .cl-closed #addRideBtn { display: none !important; }
 .cl-box { margin: 10px 0 0; padding: 9px 11px; border-radius: 10px; border: 1px solid var(--line); font-size: .9rem; }
 .cl-box.bad { border-color: #e5484d; background: color-mix(in srgb, #e5484d 9%, transparent); }
 .cl-box.warn { border-color: #f5a524; background: color-mix(in srgb, #f5a524 10%, transparent); }
@@ -170,6 +171,8 @@
     const lead = parts.filter((p) => p.lead), head = el.parentElement && el.parentElement.querySelector(".d-head");
     const old = el.parentElement && el.parentElement.querySelector(".cl-lead");
     if (old) old.remove();
+    // A trail closed now offers no Ride it, Go to trail or To ride (closed-lead rule, #1076; Fable MTB review 2026-12-04).
+    if (el.parentElement) el.parentElement.classList.toggle("cl-closed", !!head && lead.some((p) => p.cls === "bad"));
     if (lead.length && head) head.insertAdjacentHTML("afterend", `<div class="cl-lead" role="note">${lead.map((p) => `<div class="cl-box ${p.cls}">${p.html}</div>`).join("")}</div>`);
     el.innerHTML = parts.filter((p) => !(p.lead && head)).map((p) => `<div class="cl-box ${p.cls}">${p.html}</div>`).join("");
   }

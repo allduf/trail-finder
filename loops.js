@@ -19,6 +19,7 @@
   const lineM = (g) => { let s = 0; for (let i = 1; i < g.length; i++) s += kmTo(g[i - 1], g[i]) * 1000; return s; };
   const LV = { green: ["●", "#2f9e44", "Green"], blue: ["■", "#1c6fe0", "Blue"], black: ["◆", "#1b1b1b", "Black"], dbl: ["◆◆", "#d6202a", "Double black"], pro: ["▲", "#e8590c", "Pro line"] };
   const ROADISH = /\b(road|fsr|rd|highway|hwy|service|pipeline|powerline|power line|connector|access|climb|uphill|valley trail|greenway|rail trail)\b/i;
+  const SAMPLES = 8;     // heights read along each trail
   const GRADE = 0.07;   // the climbs back up: about 7 % on average (forest roads and climbing trails)
 
   const css = document.createElement("style");
@@ -74,18 +75,40 @@
   async function withDrops(cand) {
     const need = cand.filter((t) => !dropsOf.has(t.ids[0]));
     if (need.length) {
-      const ends = need.flatMap((t) => [t.geom[0], t.geom[t.geom.length - 1]]);
-      const hs = window.tfPlan.heights ? await window.tfPlan.heights(ends).catch(() => ends.map(() => null)) : ends.map(() => null);
-      need.forEach((t, i) => { const a = hs[2 * i], b = hs[2 * i + 1]; dropsOf.set(t.ids[0], a != null && b != null ? Math.abs(a - b) : null); });
+      // SAMPLES points along each trail, not only its ends: a rolling trail climbs and drops on the way, which its two ends
+      // alone counted as almost nothing (Fable MTB review 2026-12-04: a Lost Lake loop listed 40 m up, rode 199 m).
+      const along = (g) => { const n = Math.min(SAMPLES, g.length); return Array.from({ length: n }, (_, k) => g[Math.round(k * (g.length - 1) / Math.max(1, n - 1))]); };
+      const pts = need.map((t) => along(t.geom)), flat = pts.flat();
+      const hs = window.tfPlan.heights ? await window.tfPlan.heights(flat).catch(() => flat.map(() => null)) : flat.map(() => null);
+      let at = 0;
+      need.forEach((t, i) => {
+        const h = hs.slice(at, at += pts[i].length);
+        if (h.some((x) => x == null)) { dropsOf.set(t.ids[0], null); return; }
+        let up = 0, down = 0;
+        for (let k = 1; k < h.length; k++) { const d = h[k] - h[k - 1]; if (d > 0) up += d; else down -= d; }
+        dropsOf.set(t.ids[0], Math.max(up, down));
+      });
     }
     cand.forEach((t) => { t.drop = dropsOf.get(t.ids[0]); });
   }
   // Distance, climb and time, estimated: each trail's drop, climbed back at GRADE (about 8 % of a trail's length when
   // the tiles didn't answer).
   // lot: the parking lot, ridden to the trails and back.
+  // The rides between the trails: from each trail to the nearest end of one before it, as the crow flies x 1.4 (roads
+  // and connectors wind).
+  const endsOf = (t) => [t.geom[0], t.geom[t.geom.length - 1]];
+  function linksM(set) {
+    let m = 0;
+    for (let i = 1; i < set.length; i++) {
+      let d = Infinity;
+      for (let j = 0; j < i; j++) for (const a of endsOf(set[i])) for (const b of endsOf(set[j])) d = Math.min(d, kmTo(a, b));
+      m += d * 1400;
+    }
+    return m;
+  }
   function estOf(set, lot) {
     const up = Math.round(set.reduce((s, t) => s + Math.max(20, t.drop != null ? t.drop : t.len * 0.08), 0) / 10) * 10;
-    const m = set.reduce((s, t) => s + t.len, 0) + up / GRADE + (lot ? 2 * lot.d : 0);
+    const m = set.reduce((s, t) => s + t.len, 0) + up / GRADE + linksM(set) + (lot ? 2 * lot.d : 0);
     const rs = window.tfRideStats, h = rs && rs.timeFor ? rs.timeFor(m, up).h : null;
     return { km: m / 1000, up, h, time: h != null && rs.fmtHours ? rs.fmtHours(h) : null, known: set.some((t) => t.drop != null) };
   }
@@ -151,18 +174,31 @@
   }
   // The area's loops: one per level (the Big day becomes a Mixed loop once you set a length). shift[k] is how many
   // times you asked for a different one at that level.
+  let areasP = null;
+  const areasList = () => areasP || (areasP = fetch("data/riding-areas.json").then((r) => r.json()).then((f) => f.areas || f || []).catch(() => { areasP = null; return []; }));
   async function build(area, shift = {}) {
     const trails = await window.tfZoneTrails(area.zone).catch(() => []);
     const skip = skipOf(area);
     // A riding area that is mostly a bike park (Whistler Bike Park) gets no loop: its trails are lift access only.
     // (named one, or most rated trails within 2 km of its middle are bike park trails).
-    const all = candidates(area, trails, true), core = all.filter((t) => kmTo(t.c, area.c) <= 2);
+    // Only the area's own trails: those nearer its middle than any other riding area's, as Where to ride today counts
+    // them (status.js). Lost Lake's Classic was Rainbow-side trails and Smoke Bluffs got Diamond Head's (Fable MTB review
+    // 2026-12-04). An area left with too few keeps the trails around it.
+    const others = (await areasList()).filter((a) => a.name !== area.name && a.zone === area.zone && Array.isArray(a.c));
+    const near = candidates(area, trails, true), mine = near.filter((t) => !others.some((a) => kmTo(t.c, a.c) < kmTo(t.c, area.c)));
+    const all = mine.filter((t) => !t.lift).length >= 6 ? mine : near, core = near.filter((t) => kmTo(t.c, area.c) <= 2);
     const park = /\bbike ?park\b/i.test(area.name) || (core.length > 0 && core.filter((t) => t.lift).length * 2 > core.length);
-    const cand = park ? [] : all.filter((t) => !t.lift && !skip.has(t.name)).slice(0, 80);
-    await withDrops(cand);
+    const pick = (list) => (park ? [] : list.filter((t) => !t.lift && !skip.has(t.name)).slice(0, 80));
+    const cand = pick(all), wide = all === near ? cand : pick(near);
+    await withDrops(wide === cand ? cand : [...new Set([...cand, ...wide])]);
     const seen = new Set(), out = [];
     for (const K of KINDS) {
       let opts = options(cand, K).filter((s) => !seen.has(sigOf(s)));
+      // A length asked that the area's own trails can't reach (all well short): the trails around it too.
+      if (hasWant() && wide !== cand) {
+        const lotsO = await Promise.all(opts.map(lotFor));
+        if (!opts.length || opts.every((set, j) => fill(estOf(set, lotsO[j])) < 0.6)) opts = options(wide, K).filter((s) => !seen.has(sigOf(s)));
+      }
       if (!opts.length) continue;
       // With a length asked, the closest first, counting the ride from the parking lot and back (alex 2026-12-01: a 1 h
       // Technical loop at Westside came out near 3 h while a closer one was further down the list).
@@ -226,7 +262,7 @@
         <div class="lp-trails">${l.trails.map((t) => `<span class="lp-t">${lvl(t.lvl)}${esc(t.name)}<button type="button" data-skip="${esc(t.name)}" aria-label="Leave out ${esc(t.name)}" title="Leave this trail out: the loops are rebuilt without it">✕</button></span>`).join("")}</div>
         <div class="lp-row"><button type="button" class="lp-other" data-other="${l.k}"${l.alt < 2 ? ` disabled title="No other ${esc(l.name.toLowerCase())} here"` : ""}>↻ Different loop${l.alt > 1 ? ` <small>${l.at + 1} of ${l.alt}</small>` : ""}</button></div></li>`;
       }).join("")}</ol>${skipped}
-      <p class="lp-note">Estimates. Each loop starts and ends at the parking lot nearest its trails and leaves out bike park trails (lift access only). ✕ leaves a trail out and rebuilds the loop around your length. Tap a loop for the real ride: the climbs, the order, the exact distance and climb, GPX and ▶ Ride it; ← Loops on it brings you back here.</p>`;
+      <p class="lp-note">Estimates. Each loop starts and ends at the public parking lot (or trailhead) nearest its trails on the map, so check the signs there, and leaves out bike park trails (lift access only). ✕ leaves a trail out and rebuilds the loop around your length. Tap a loop to plan it: the climbs, the order, its distance and climb (also estimates), GPX and ▶ Ride it; ← Loops on it brings you back here.</p>`;
       wire(box, loops);
     };
     const wire = (box, loops) => {
