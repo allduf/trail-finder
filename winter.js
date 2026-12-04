@@ -2809,7 +2809,7 @@ body:not(.sport-ski) details.legend.sk-key { display: none !important; }
     }
     const token = ++selToken, live = () => token === selToken && selected === r;
     // Picked from a list while planning with no points yet: that tour is the start of the plan.
-    if (fly && plan.on && !plan.pts.length && !plan.seeding && r.lat == null && r.src !== "plan") setTimeout(() => { if (selected === r) planFromSelected(); }, 0);
+    if (fly && plan.on && !plan.pts.length && !plan.seeding && !plan.startFor && r.lat == null && r.src !== "plan") setTimeout(() => { if (selected === r) planFromSelected(); }, 0);
     const d = $("skDetail");
     const isHut = r.lat != null, isStart = isHut && r.src === "c2c", t = isStart ? TYPES[r.type] || TYPES.tour : isHut ? HUT : TYPES[r.type] || TYPES.other;
     const osmType = { w: "way", r: "relation", n: "node" }[r.id[0]];
@@ -3112,7 +3112,16 @@ body:not(.sport-ski) details.legend.sk-key { display: none !important; }
   // The tour's line with the Less exposed way off: straight between the points, except along a line put in the tour
   // (Add to tour, Go's "Where do you start?"), which is followed as drawn. It was straight from its top to its bottom
   // (alex 2026-12-04, Flute North Bowl).
-  const planLine = () => plan.pts.flatMap((p, i) => (i && p[2] && p[2].via && p[2].via.length > 1 ? p[2].via.map((q) => [q[0], q[1]]) : [[p[0], p[1]]]));
+  // As ski-route.js viaOf: only while the leg still runs from one end of the line to the other (60 m), either way round;
+  // a point moved up or down the list, or a reversed tour, goes straight again.
+  const planLine = () => plan.pts.flatMap((p, i) => {
+    const v = i && p[2] && p[2].via && p[2].via.length > 1 ? p[2].via : null;
+    if (!v) return [[p[0], p[1]]];
+    const a = plan.pts[i - 1], z = v[v.length - 1], near = (x, y) => map.distance([x[0], x[1]], [y[0], y[1]]) <= 60;
+    if (near(v[0], a) && near(z, p)) return v.map((q) => [q[0], q[1]]);
+    if (near(z, a) && near(v[0], p)) return v.map((q) => [q[0], q[1]]).reverse();
+    return [[p[0], p[1]]];
+  });
   // A found way is only good on the day it was found: its danger ratings are that day's forecast, shown as "today".
   const sameDay = (t) => !!t && new Date(t).toDateString() === new Date().toDateString();
   const safePath = () => (plan.safe && plan.path && plan.path.key === planKey() && sameDay(plan.path.at) && plan.path.line && plan.path.line.length > 1 ? plan.path : null);
@@ -4000,7 +4009,7 @@ body:not(.sport-ski) details.legend.sk-key { display: none !important; }
     if (!plan.on) setPlanning(true);
     planChanged();
     const n = plan.pts.length;
-    window.tfToast && window.tfToast(plan.fromStart ? `${name} is in your tour after your start. Tap Go on your tour to follow it.` : plan.seeding ? `${name} is in your tour. Tap the map to go on from its end.` : `${name} is in your tour, from ${ptName(n - 2, n)} to ${ptName(n - 1, n)}.`);
+    if (!plan.fromStart) window.tfToast && window.tfToast(plan.seeding ? `${name} is in your tour. Tap the map to go on from its end.` : `${name} is in your tour, from ${ptName(n - 2, n)} to ${ptName(n - 1, n)}.`);
   }
   function planAdd(ll) {
     if (plan.dragAt && Date.now() - plan.dragAt < 400) return;   // the end of dragging a point, not a tap
@@ -4047,35 +4056,45 @@ body:not(.sport-ski) details.legend.sk-key { display: none !important; }
       <div class="sk-from-find"></div>
       <p class="sk-note">A start you tap or search goes in Plan a tour with ${esc(title)} after it, joined by a straight line between the points. Less exposed there draws a way over the terrain instead (an estimate).</p>`;
     el.querySelector("[data-from=me]").addEventListener("click", () => { el.hidden = true; goNow(); });
-    el.querySelector("[data-from=tap]").addEventListener("click", () => { el.hidden = true; startPick(s); });
+    el.querySelector("[data-from=tap]").addEventListener("click", () => { if (!okToReplace()) return; el.hidden = true; startPick(s); });
     const slot = el.querySelector(".sk-from-find");
     if (!window.tfPlaceSearch) { slot.remove(); return; }
     const c = r.bounds ? r.bounds.getCenter() : L.latLng(r.lat, r.lon);
-    loadStarts();
     const box = window.tfPlaceSearch.box({ placeholder: "Or search a place or lift", label: "Search where you start: a place, a lift or a parking lot", button: "Use",
-      local: (q) => startHits(q, c), onPick: (p) => { el.hidden = true; startFrom(s, [p.lat, p.lon]); } });
+      local: (q) => startHits(q, c), onPick: (p) => {
+        // A town or place far away would be joined to the line by one long straight line: the same 30 km as the lift tops.
+        if (map.distance(c, [p.lat, p.lon]) > START_KM * 1000) { window.tfToast && window.tfToast(`${p.name} is more than ${START_KM} km from ${title}. Pick a start closer to it.`); return; }
+        if (!okToReplace()) return;
+        el.hidden = true; startFrom(s, [p.lat, p.lon]);
+      } });
     slot.replaceWith(box);
+    // The lift tops come in after the box: what's typed by then is looked up again with them.
+    loadStarts().then(() => { const i = box.tfInput; if (i && i.value.trim() && el.contains(i)) i.dispatchEvent(new Event("input", { bubbles: true })); });
   }
+  // The tour on the map is replaced by the new one: asked first when it isn't saved, as Plan a new tour does.
+  const okToReplace = () => !(plan.pts.length > 1 && !tourSame(tourOf()) && !confirm("This tour isn't saved. Start a new one anyway?"));
+  const START_KM = 30;
   // Starts the search box knows itself: the top of each lift (data/ski-lifts.json draws every lift from its bottom to
   // its top) and the Skiing layer's parking lots, within 30 km of the line.
   let liftTops = [], liftTopsLoad = null;
   const loadStarts = () => (liftTopsLoad = liftTopsLoad || fetch("data/ski-lifts.json?v=4230").then((x) => (x.ok ? x.json() : null)).then((d) => {
     const rs = (d && d.resorts) || {};
     liftTops = ((d && d.lifts) || []).filter((l) => l.n && l.g && l.g.length > 1 && l.k !== "magic_carpet")
-      .map((l) => { const z = l.g[l.g.length - 1], rn = rs[l.r] && rs[l.r].name; return { name: `Top of ${l.n}`, sub: rn ? `Lift, ${rn}` : "Lift", lat: z[0], lon: z[1], ic: "🚡" }; });
+      .map((l) => { const z = l.g[l.g.length - 1], rn = rs[l.r] && rs[l.r].name; return { name: l.n, sub: rn ? `Lift top, ${rn}` : "Lift top", lat: z[0], lon: z[1], ic: "🚡" }; });
   }).catch(() => { liftTopsLoad = null; }));
   function startHits(q, c) {
     const w = plain(q);
     if (!w) return [];
     const park = ((ski && ski.parking) || []).filter((h) => h.name).map((h) => ({ name: h.name, sub: "Parking", lat: h.lat, lon: h.lon }));
     return [...liftTops, ...park].filter((h) => plain(h.name).includes(w))
-      .map((h) => ({ ...h, d: map.distance(c, [h.lat, h.lon]) })).filter((h) => h.d <= 30000)
+      .map((h) => ({ ...h, d: map.distance(c, [h.lat, h.lon]) })).filter((h) => h.d <= START_KM * 1000)
       .sort((a, b) => a.d - b.d).slice(0, 5);
   }
   // Tap the map where you start: Plan a tour opens empty and the next tap is the start.
   function startPick(s) {
-    if (plan.on) setPlanning(false);
+    if (plan.on) setPlanning(false);   // the tour that was being planned is kept first (✓ Done)
     snap();
+    s.prev = planKey();
     plan.pts = []; plan.path = null; plan.fail = ""; plan.safe = false; store.set("skiSafe", false); setTour(null);
     planChanged();
     plan.startFor = s;
@@ -4085,17 +4104,24 @@ body:not(.sport-ski) details.legend.sk-key { display: none !important; }
   // The start ll, then the line from where it's skied (as Add to tour puts it in). The tour is kept and its card shows,
   // with its own Go.
   function startFrom(s, ll) {
+    if (plan.on && plan.pts.length > 1) setPlanning(false);   // the tour that was being planned is kept first (✓ Done)
     plan.startFor = null;
     snap();
+    const was = plan.hist.length;
     plan.pts = [[+ll[0].toFixed(6), +ll[1].toFixed(6)]]; plan.path = null; plan.fail = ""; plan.show = true;
     plan.safe = false; store.set("skiSafe", false); setTour(null);
     plan.seeding = s.title; plan.fromStart = true;
     if (!plan.on) setPlanning(true);
     renderPlan();
-    return planRouteLine(s.r, s.group, s.title).finally(() => {
+    const up = s.r.type === "tour" && !s.r.area;   // a tour goes in from its start, as on its card (planFromSelected)
+    return planRouteLine(s.r, s.group, s.title, up).finally(() => {
       plan.seeding = ""; plan.fromStart = false;
+      // The line couldn't go in (its heights didn't load): the tour from before comes back, not a lone start.
+      const ok = plan.pts.length > 1;
+      if (!ok && plan.hist.length === was) { const own = plan.hist.pop(); plan.pts = JSON.parse(s.prev || own); planChanged(); }
       if (plan.on) setPlanning(false);
       renderPlan();
+      if (ok) window.tfToast && window.tfToast(`${s.title} is in your tour after your start. Tap Go on your tour to follow it.`);
     });
   }
   // The tour picked on its card (from Ask's list, Touring or the map) is where a plan starts (alex 2026-11-10: "when i

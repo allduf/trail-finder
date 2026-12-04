@@ -3,6 +3,6 @@ Where I am ||| Où je suis
 Tap the map ||| Touchez la carte
 Or search a place or lift ||| Ou cherchez un lieu ou une remontée
 Search where you start: a place, a lift or a parking lot ||| Cherchez d'où vous partez : un lieu, une remontée ou un stationnement
-Lift ||| Remontée
+Lift top ||| Haut de la remontée
 After the start you picked. ||| Après le départ choisi.
 Go on a ski run or route now asks where you start: where you are, a point you tap on the map, or a place or lift you search. ||| Go sur une piste ou un itinéraire de ski demande maintenant d'où vous partez : où vous êtes, un point touché sur la carte, ou un lieu ou une remontée cherché.

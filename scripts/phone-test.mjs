@@ -369,11 +369,11 @@ async function sportRun(sport, dev) {
       await page.waitForSelector("#skFrom:not([hidden]) [data-from=me]", { timeout: 5000 });
       if (!(await page.$("#skFrom [data-from=tap]")) || !(await page.$("#skFrom .ps-in"))) throw new Error("Go shows no Tap the map or search box");
       if (await page.evaluate(() => !!document.getElementById("navRoute") && !document.getElementById("navRoute").hidden)) throw new Error("Go started following before a start was picked");
-      await page.evaluate(() => { const i = document.querySelector("#skFrom .ps-in"); i.value = "Top of Peak Express"; i.dispatchEvent(new Event("input", { bubbles: true })); });
-      await page.waitForFunction(() => [...document.querySelectorAll("#skFrom .ps-hits b")].some((b) => b.textContent === "Top of Peak Express"), null, { timeout: 15000 });
-      await page.evaluate(() => [...document.querySelectorAll("#skFrom .ps-hits button")].find((b) => /Top of Peak Express/.test(b.textContent)).click());
-      await page.waitForFunction(() => { const s = window.tfSki.selected && window.tfSki.selected(); return s && s.src === "plan"; }, null, { timeout: 20000 });
-      const r = await page.evaluate(() => { const pts = JSON.parse(localStorage.getItem("tf:skiPlan") || "[]"), s = window.tfSki.selected(); return { n: pts.length, via: !!(pts[pts.length - 1] && pts[pts.length - 1][2] && pts[pts.length - 1][2].via), line: s.lines[0].length, start: pts[0] }; });
+      await page.evaluate(() => { const i = document.querySelector("#skFrom .ps-in"); i.value = "Peak Express"; i.dispatchEvent(new Event("input", { bubbles: true })); });
+      await page.waitForFunction(() => [...document.querySelectorAll("#skFrom .ps-hits button")].some((b) => /Lift top/.test(b.textContent) && /Peak Express/.test(b.textContent)), null, { timeout: 15000 });
+      await page.evaluate(() => [...document.querySelectorAll("#skFrom .ps-hits button")].find((b) => /Lift top/.test(b.textContent) && /Peak Express/.test(b.textContent)).click());
+      await page.waitForFunction(() => { const s = window.tfSki.trip && window.tfSki.trip.selected(); return s && s.src === "plan"; }, null, { timeout: 20000 });
+      const r = await page.evaluate(() => { const pts = JSON.parse(localStorage.getItem("tf:skiPlan") || "[]"), s = window.tfSki.trip.selected(); return { n: pts.length, via: !!(pts[pts.length - 1] && pts[pts.length - 1][2] && pts[pts.length - 1][2].via), line: s.lines[0].length, start: pts[0] }; });
       if (r.n < 2 || !r.via) throw new Error(`the tour has ${r.n} point(s) and ${r.via ? "the run" : "no run"} in it`);
       if (Math.abs(r.start[0] - 50.05924) > 0.0005 || Math.abs(r.start[1] + 122.95745) > 0.0005) throw new Error(`the tour starts at ${r.start.join(", ")}, not at the top of Peak Express`);
       if (r.line <= r.n) throw new Error("the tour goes straight from the run's top to its bottom instead of along it");
