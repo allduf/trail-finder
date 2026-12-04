@@ -1,0 +1,11 @@
+{
+  "v": 1,
+  "about": "Lift-served bike parks the resort's own site confirms but OpenStreetMap doesn't show as one (no lift tagged for bikes). One list for the trail data build (scripts/build-mtb.mjs: every path inside the resort area is a bike park trail, left out of loops and Plan a route) and the Bike parks layer (bikeparks.js). Remove one once OpenStreetMap shows it. osm: the resort area's name on the map (landuse=winter_sports), when it differs from name.",
+  "parks": [
+    { "name": "Fernie Alpine Resort", "c": [49.4627, -115.0876], "web": "https://skifernie.com/", "src": "Fernie Alpine Resort's 2026 bike park trail list" },
+    { "name": "Panorama Mountain Resort", "c": [50.4585, -116.2387], "web": "https://www.panoramaresort.com/explore/dh-mountain-biking", "src": "Panorama's 2024 DH trail map" },
+    { "name": "Revelstoke Mountain Resort", "c": [50.9607, -118.1637], "web": "https://www.revelstokemountainresort.com/mountain/conditions/trail-report/", "src": "Revelstoke Mountain Resort's bike trail report" },
+    { "name": "Big White Ski Resort", "osm": ["Big White Ski Resort", "Big White"], "c": [49.7255, -118.9433], "web": "https://www.bigwhite.com/summer/bike-park-hours-operation", "src": "Big White's bike park page (Bullet Express carries bikes)" },
+    { "name": "WinSport Bike Park", "c": [51.0794, -114.2161], "web": "https://www.winsport.ca/explore-winsport/current-activities/mountain-biking/", "src": "WinSport's 2026 summer trail map" }
+  ]
+}

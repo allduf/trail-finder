@@ -26,12 +26,15 @@
   // Lift-served bike parks the resort's own site confirms (checked 2026-10-22) but OpenStreetMap doesn't show as one: no lift
   // tagged for bikes and too few bike tags on the hill (Fernie, Panorama, Revelstoke), or a hill with no name (WinSport).
   // A place within 3 km becomes lift-served; with none, the park is added. Remove one once OpenStreetMap shows it.
-  const KNOWN = [
+  // One list with the trail data build: data/lift-parks.json (Fable MTB review upgrade, 2026-12-04); these few stand in
+  // when it can't load.
+  let KNOWN = [
     { name: "Fernie Alpine Resort", c: [49.4627, -115.0876], web: "https://skifernie.com/", src: "Fernie Alpine Resort's 2026 bike park trail list" },
     { name: "Panorama Mountain Resort", c: [50.4585, -116.2387], web: "https://www.panoramaresort.com/explore/dh-mountain-biking", src: "Panorama's 2024 DH trail map" },
     { name: "Revelstoke Mountain Resort", c: [50.9607, -118.1637], web: "https://www.revelstokemountainresort.com/mountain/conditions/trail-report/", src: "Revelstoke Mountain Resort's bike trail report" },
     { name: "WinSport Bike Park", c: [51.0794, -114.2161], web: "https://www.winsport.ca/explore-winsport/current-activities/mountain-biking/", src: "WinSport's 2026 summer trail map" },
   ];
+  const knownP = fetch("data/lift-parks.json").then((r) => (r.ok ? r.json() : null)).then((f) => { if (f && Array.isArray(f.parks) && f.parks.length) KNOWN = f.parks; }).catch(() => {});
   const metres = (a, b) => Math.hypot((b[0] - a[0]) * 110540, (b[1] - a[1]) * 111320 * Math.cos((a[0] * Math.PI) / 180));
   function addKnown(list) {
     KNOWN.forEach((h, i) => {
@@ -64,7 +67,8 @@ body.sport-alt #parkBtn, body.sport-alt .leaflet-bikeParks-pane, body.sport-alt 
 
   function load() {
     if (!loading) loading = (/^https?:$/.test(location.protocol) ? fetch("ca/bike-parks.json", { cache: "no-cache" }).then((r) => (r.ok ? r.json() : null)) : Promise.resolve(null))
-      .catch(() => null).then((f) => {
+      .catch(() => null).then(async (f) => {
+        await knownP;
         places = f && f.v === 1 ? addKnown(f.places).map((x) => ({ ...x, kind: kindOf(x) })).sort((a, b) => ORDER.indexOf(a.kind) - ORDER.indexOf(b.kind) || (b.pay || 0) - (a.pay || 0)) : [];
         draw();
       });

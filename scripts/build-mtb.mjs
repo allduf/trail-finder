@@ -375,10 +375,9 @@ function inPark([lat, lon], park) {
 // summer bike park whose lifts aren't tagged yet. Every path inside one is a bike park trail (tf:lift=<resort>), unless it's
 // closed to bikes, graded beyond easy hiking (Terminator Ridge, The Blood) or open to motors. Bike park lines are often
 // left unnamed and untagged (Kicking Horse: 5 of 54 paths had bike tags).
-const LIFT_PARKS = { "Fernie Alpine Resort": "runs a lift-served bike park in summer", "Panorama Mountain Resort": "runs a lift-served bike park in summer",
-  // Resorts that run a summer bike park, whose lifts aren't tagged for bikes on the map (review 2026-12-04).
-  "Revelstoke Mountain Resort": "runs a lift-served bike park in summer", "Big White Ski Resort": "runs a lift-served bike park in summer",
-  "Big White": "runs a lift-served bike park in summer" };
+// One list with the Bike parks layer (bikeparks.js): data/lift-parks.json (Fable MTB review upgrade, 2026-12-04).
+const LIFT_PARKS = Object.fromEntries((JSON.parse(readFileSync(new URL("../data/lift-parks.json", import.meta.url), "utf8")).parks || [])
+  .flatMap((p) => (p.osm || [p.name]).map((n) => [n, "runs a lift-served bike park in summer"])));
 const BIKE_LIFT = /\b(yes|summer|designated|permissive)\b/;
 // A resort's own hiking trails are not bike park trails, even with bikes on the lifts: the Whistler Blackcomb summer 2026
 // trail map (cdn.whistler.com/s3/pdf/maps/whistler-blackcomb-hiking-trail-map-2026.pdf) lists these as hiking trails and
