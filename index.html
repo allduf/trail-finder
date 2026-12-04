@@ -4616,7 +4616,43 @@ out body;`;
     render();
   }
   const loamFlight = new Map();
-  function fetchLoamCells(need) { return inFlight(loamFlight, [...new Set(need)], fetchLoamCellsNow); }
+  // Ready-made readings (data/loam-now.json, scripts/build-loam-now.mjs, every 6 hours): a cell asked for the first time
+  // is filled from the file at once, turned into the Loam index here (soil scale, local ground, rider tuning, Environment
+  // Canada snow) like a live reading, and read live once it goes stale 10 minutes later. Prime loam for Sea to Sky waited
+  // minutes for hundreds of live readings before (Fable MTB review 2026-12-04, bug 9 and its upgrade idea).
+  const LOAM_FILE_MAX = 7 * 3600e3, loamFromFile = new Set();
+  let loamFileP = null;
+  const loamFile = () => loamFileP || (loamFileP = Promise.race([fetch("data/loam-now.json", { cache: "no-cache" }).then((r) => (r.ok ? r.json() : null)).catch(() => null),
+    new Promise((ok) => setTimeout(() => ok(null), 2500))]).then((j) => {
+    if (!j) loamFileP = null;   // not there or slow: ask again next time
+    return j && j.v === 1 && j.cells && Date.now() - Date.parse(j.at) < LOAM_FILE_MAX ? j : null;
+  }));
+  async function loamCellsFromFile(need) {
+    const todo = need.filter((k) => !loamFromFile.has(k));
+    if (!todo.length) return need;
+    const f = await loamFile();
+    if (!f) return need;
+    await Promise.race([Promise.all([loamTuneReady, loadEcSnow(todo).catch(() => {})]), new Promise((ok) => setTimeout(ok, 1500))]);
+    const done = new Set();
+    todo.forEach((k) => {
+      const c = f.cells[k];
+      if (!Array.isArray(c) || !Array.isArray(c[2])) return;
+      const [today, hour, [m, sd, st, stMin], days] = c;
+      // An hourly series the app's own readers take: the lowest soil temperature of the 12 hours before (for "froze
+      // overnight"), now, then each coming day at 1 pm.
+      const rows = [...(stMin == null ? [] : [["", m, sd, stMin]]), [hour, m, sd, st], ...(days || []).map(([d, dm, dsd, dst]) => [`${d}${LOAM_HOUR}`, dm, dsd, dst])];
+      const col = (n) => rows.map((r) => r[n]), mm = col(1);
+      const h = { time: col(0), soil_moisture_0_to_1cm: mm, soil_moisture_1_to_3cm: mm, soil_moisture_3_to_9cm: mm, snow_depth: col(2), soil_temperature_0cm: col(3) };
+      const j = stMin == null ? 0 : 1;
+      loamCells.set(k, { at: Date.now() - WX_FRESH_MS + 10 * 60000, lmi: lmiAt(h, j, k), today, days: lmiDays(h, today, k, null, NaN, j), snow: snowAt(h, j, k), frost: frostAt(h, j, null, NaN), fzNow: null });
+      loamFromFile.add(k); done.add(k);
+    });
+    return need.filter((k) => !done.has(k));
+  }
+  function fetchLoamCells(need) {
+    const keys = [...new Set(need)];
+    return loamCellsFromFile(keys).catch(() => keys).then((rest) => (rest.length ? inFlight(loamFlight, rest, fetchLoamCellsNow) : undefined));
+  }
   async function fetchLoamCellsNow(need) {
     await loamTuneReady;
     await Promise.all([loadFreeze(need).catch(() => {}), loadEcSnow(need).catch(() => {})]);
