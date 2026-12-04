@@ -424,6 +424,23 @@ async function sportRun(sport, dev) {
     });
   }
 
+  // Ready-made loam readings (data/loam-now.json, every 6 hours): with Open-Meteo cut off, as here, Prime loam and Where
+  // to ride today still get a Loam index at once (Fable MTB review 2026-12-04: Prime loam "Checking..." after 90 s).
+  // A stand-in file: soil moisture at field capacity (about 53) around Kamloops, away from the cells the Today card above
+  // already tried live.
+  if (sport === "mtb") {
+    await step(p, sport, "Loam from the ready-made file in 3 s", async () => {
+      const day = (n) => new Date(Date.now() + n * 864e5).toISOString().slice(0, 10), cells = {};
+      for (let la = 50.6; la <= 50.8; la += 0.02) for (let lo = -120.5; lo <= -120.2; lo += 0.02)
+        cells[`${(Math.round(la * 50) / 50).toFixed(2)},${(Math.round(lo * 50) / 50).toFixed(2)}`] = [day(0), `${day(0)}T08:00`, [0.26, 0, 6.5, 2.1], [[day(1), 0.27, 0, 7]]];
+      await page.route("**/data/loam-now.json", (r) => r.fulfill({ contentType: "application/json", body: JSON.stringify({ v: 1, at: new Date().toISOString(), cells }) }));
+      try {
+        const v = await page.evaluate(() => Promise.race([window.tfLoamAt([[50.68, -120.36]]), new Promise((ok) => setTimeout(() => ok("waited 3 s"), 3000))]));
+        if (!Array.isArray(v) || typeof v[0] !== "number") throw new Error(`no Loam index from the file: ${JSON.stringify(v)}`);
+      } finally { await page.unroute("**/data/loam-now.json"); }
+    }, 0);
+  }
+
   // Ask reads a riding area typed in lower case as the place (Fable MTB review 2026-12-04: "easy loop under 10 km at
   // lost lake" became "near you", its Easy loop starting at Rainbow).
   if (sport === "mtb") {
