@@ -8,6 +8,8 @@ import android.content.Context;
 import android.content.SharedPreferences;
 import android.content.res.Configuration;
 import android.os.Bundle;
+import android.os.SystemClock;
+import android.provider.Settings;
 import com.getcapacitor.JSObject;
 
 // What the app knows when the page reports a crash, the same answer as the iPhone's AppHealth.swift (alex 2026-11-29:
@@ -20,7 +22,9 @@ import com.getcapacitor.JSObject;
 // lastCrash (alex 2026-12-03, 3:11 PM: the app stopped while Skiing's 3D map opened and was reopened 2 minutes later,
 // so the page's one-minute rule didn't count it and no alert came): "on screen" is kept on the phone from coming to
 // the screen until leaving it, so an app that died on screen leaves it set, however late it reopens. Swiping it away
-// from recent apps comes after leaving the screen, so it isn't a crash. Given once, then cleared. Same as AppHealth.swift.
+// from recent apps comes after leaving the screen, so it isn't a crash. Nor is a phone that switched off (flat battery,
+// cold): the phone's start count is kept with the mark, and a phone started since doesn't count. Given once, then
+// cleared. Same as AppHealth.swift.
 // Nothing is sent anywhere from here: the page adds it to its own crash line (usage.js). TrailMap.health() returns it.
 final class AppHealth {
     private AppHealth() {}
@@ -30,16 +34,24 @@ final class AppHealth {
     private static double lastCrash = 0, lastCrashWarning = 0;
     private static int lastCrashFree = 0;
     private static SharedPreferences prefs;
-    private static final String FG = "onScreen", WARN = "warning", WARN_FREE = "warningFree";
+    private static final String FG = "onScreen", BOOT = "boot", WARN = "warning", WARN_FREE = "warningFree";
+    private static Context appCtx;
+
+    // Which start of the phone this is: Android's own count (7.0+), else the start time to the nearest 10 s.
+    private static long bootId() {
+        try { int n = Settings.Global.getInt(appCtx.getContentResolver(), Settings.Global.BOOT_COUNT); if (n > 0) return n; } catch (Exception e) {}
+        return -((System.currentTimeMillis() - SystemClock.elapsedRealtime()) / 10000);
+    }
 
     static synchronized void start(Context ctx) {
         if (watching || ctx == null) return;
         watching = true;
         started = System.currentTimeMillis();
         final Context app = ctx.getApplicationContext();
+        appCtx = app;
         prefs = app.getSharedPreferences("tfHealth", Context.MODE_PRIVATE);
         double fg = Double.longBitsToDouble(prefs.getLong(FG, 0));
-        if (fg > 0) {
+        if (fg > 0 && prefs.getLong(BOOT, 0) == bootId()) {
             lastCrash = fg;
             double w = Double.longBitsToDouble(prefs.getLong(WARN, 0));
             if (w >= fg) { lastCrashWarning = w; lastCrashFree = prefs.getInt(WARN_FREE, 0); }
@@ -70,7 +82,7 @@ final class AppHealth {
     // commit(), not apply(): a crash just after coming to the screen must still find the mark (a few bytes, once a visit).
     private static synchronized void onScreen(boolean on) {
         if (prefs == null) return;
-        if (on) prefs.edit().putLong(FG, Double.doubleToLongBits((double) System.currentTimeMillis())).commit();
+        if (on) prefs.edit().putLong(BOOT, bootId()).putLong(FG, Double.doubleToLongBits((double) System.currentTimeMillis())).commit();
         else prefs.edit().clear().apply();
     }
     static int freeMB(Context ctx) {

@@ -276,7 +276,10 @@
     try { const C = window.Capacitor; tm = C && C.isNativePlatform && C.isNativePlatform() && C.registerPlugin ? C.registerPlugin("TrailMap") : null; } catch {}
     // No app to ask (the website, a test): the line at once, as before.
     if (!tm || typeof tm.health !== "function") { if (quick) add("crash", line); }
-    else Promise.race([Promise.resolve(tm.health()), new Promise((ok) => setTimeout(() => ok(null), 1500))]).catch(() => null).then((h) => {
+    else {
+      // The app gives lastCrash once: a slow answer (a busy start) is still waited for, the quick line only 1.5 s.
+      const asked = Promise.resolve().then(() => tm.health()).catch(() => null);
+      (quick ? Promise.race([asked, new Promise((ok) => setTimeout(() => ok(null), 1500))]) : asked).then((h) => {
       if (quick && (!h || !(h.started > 0))) { add("crash", line); return; }
       if (!h) return;
       if (quick) {
@@ -292,7 +295,8 @@
       const parts = ["whole app", mins < 120 ? `reopened ${mins} min later` : `reopened ${Math.round(mins / 60)} h later`];
       if (h.lastCrashWarning > 0) parts.push(`low memory ${Math.max(0, Math.round((end - h.lastCrashWarning) / 1000))} s before${h.lastCrashFree > 0 ? `, ${h.lastCrashFree} MB free` : ""}`);
       add("crash", `${t > h.lastCrash ? line : "app"} · ${parts.join(" · ")}`);
-    });
+      });
+    }
   }
   // The flat map within 15 s of leaving 3D says so, and the place is saved at once when 3D goes on or off: it was
   // saved every 5 s only, so a crash just after leaving 3D read "Not in 3D · 3D map" (alex 2026-11-16).

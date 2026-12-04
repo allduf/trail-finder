@@ -13,14 +13,23 @@ import os
 // lastCrash (alex 2026-12-03, 3:11 PM: the app stopped while Skiing's 3D map opened and was reopened 2 minutes later,
 // so the page's one-minute rule didn't count it and no alert came): "on screen" is kept on the phone from coming to
 // the screen until going to the background, so an app that died on screen leaves it set, however late it reopens. A
-// swipe-away from the app switcher comes after the background, so it isn't a crash. Given once, then cleared.
+// swipe-away from the app switcher comes after the background, so it isn't a crash. Nor is a phone that switched off
+// (flat battery, cold): the phone's start time is kept with the mark, and a phone started since doesn't count. Given
+// once, then cleared.
 // Nothing is sent anywhere from here: the page adds it to its own crash line (usage.js).
 enum AppHealth {
     private static let lock = NSLock()
     private static var started = 0.0, warnings = 0, lastWarning = 0.0, freeAtWarning = 0
     private static var lastCrash = 0.0, lastCrashWarning = 0.0, lastCrashFree = 0
     private static var watching = false
-    private static let FG = "tfHealthOnScreen", WARN = "tfHealthWarning", WARN_FREE = "tfHealthWarningFree"
+    private static let FG = "tfHealthOnScreen", BOOT = "tfHealthBoot", WARN = "tfHealthWarning", WARN_FREE = "tfHealthWarningFree"
+
+    // When the phone itself started (ms since 1970, 0 = unknown).
+    private static func bootMs() -> Double {
+        var tv = timeval(), size = MemoryLayout<timeval>.stride, mib: [Int32] = [CTL_KERN, KERN_BOOTTIME]
+        guard sysctl(&mib, 2, &tv, &size, nil, 0) == 0, tv.tv_sec > 0 else { return 0 }
+        return Double(tv.tv_sec) * 1000 + Double(tv.tv_usec) / 1000
+    }
 
     private static func nowMs() -> Double { Date().timeIntervalSince1970 * 1000 }
 
@@ -32,12 +41,14 @@ enum AppHealth {
         started = nowMs()
         let d = UserDefaults.standard
         let fg = d.double(forKey: FG)
-        if fg > 0 {
+        let boot = d.double(forKey: BOOT), bootNow = bootMs()
+        let sameStart = boot > 0 && bootNow > 0 && abs(boot - bootNow) < 10_000
+        if fg > 0 && sameStart {
             lastCrash = fg
             let w = d.double(forKey: WARN)
             if w >= fg { lastCrashWarning = w; lastCrashFree = d.integer(forKey: WARN_FREE) }
         }
-        d.removeObject(forKey: FG); d.removeObject(forKey: WARN); d.removeObject(forKey: WARN_FREE)
+        d.removeObject(forKey: FG); d.removeObject(forKey: BOOT); d.removeObject(forKey: WARN); d.removeObject(forKey: WARN_FREE)
         let nc = NotificationCenter.default
         nc.addObserver(forName: UIApplication.didReceiveMemoryWarningNotification, object: nil, queue: nil) { _ in
             lock.lock()
@@ -56,7 +67,7 @@ enum AppHealth {
     }
     private static func onScreen(_ on: Bool) {
         let d = UserDefaults.standard
-        if on { d.set(nowMs(), forKey: FG) } else { d.removeObject(forKey: FG); d.removeObject(forKey: WARN); d.removeObject(forKey: WARN_FREE) }
+        if on { d.set(bootMs(), forKey: BOOT); d.set(nowMs(), forKey: FG) } else { d.removeObject(forKey: FG); d.removeObject(forKey: BOOT); d.removeObject(forKey: WARN); d.removeObject(forKey: WARN_FREE) }
     }
     static func freeMB() -> Int {
         if #available(iOS 13.0, *) { return Int(os_proc_available_memory() / (1024 * 1024)) }
