@@ -148,13 +148,15 @@ ol.ask-plan small { color: var(--muted); font-size: .78rem; flex-basis: 100%; }`
     will.innerHTML = on ? `<span aria-hidden="true">💬 </span><span>Ask</span> <b>“${esc(b.inp.value.trim())}”</b>` : "";
     b.row.closest("form").classList.toggle("tf-asking", on);
   };
-  document.addEventListener("click", (e) => { if (e.target.closest && e.target.closest("[data-ask-now]")) trailAsk(e); }, true);
+  // The Ask button under the search box asks whatever was typed, question words or not (the box offers it when 3 words
+  // or more matched nothing: "is Lord of the Squirrels open", Fable MTB review 2026-12-04).
+  document.addEventListener("click", (e) => { if (e.target.closest && e.target.closest("[data-ask-now]")) trailAsk(e, true); }, true);
   document.addEventListener("input", (e) => askCue(ownBox(e.target)));
   document.addEventListener("search", (e) => askCue(ownBox(e.target)), true);   // the ✕ in the box
   document.addEventListener("focusout", (e) => { const b = ownBox(e.target); if (b) setTimeout(() => askCue(b), 0); });
-  const trailAsk = (e) => {
+  const trailAsk = (e, any) => {
     const inp = $("trailQ"), q = inp ? inp.value.trim() : "";
-    if (!asks(q)) return;
+    if (!(any ? q : asks(q))) return;
     e.preventDefault(); e.stopImmediatePropagation();
     inp.blur(); open(q);
   };
@@ -909,16 +911,21 @@ ol.ask-plan small { color: var(--muted); font-size: .78rem; flex-basis: 100%; }`
       const areas = areasAll.filter((a) => zs.some((z) => z.id === a.zone) && kmTo(a.c, at.c) <= R + 5).map((a) => ({ ...a, km: kmTo(a.c, at.c), trails: [] }));
       trails.forEach((t) => { let best = null, d = 10; areas.forEach((a) => { const k = kmTo(t.c, a.c); if (k < d) { d = k; best = a; } }); t.area = best; if (best) best.trails.push(t); });
       // The loam that day, the same reading as everywhere in the app (snow on the ground is never prime).
-      const day = p.date, read = window.tfLoamDay ? await window.tfLoamDay(trails.map((t) => t.c), day).catch(() => null) : null;
+      // The loam waits 8 s at most; then the trails show without it (Fable MTB review 2026-12-04, live pass: "easy loop
+      // under 10 km at lost lake" stayed on "Reading the trails and the loam…" over 45 s).
+      let slow = false;
+      const day = p.date, read = window.tfLoamDay ? await Promise.race([window.tfLoamDay(trails.map((t) => t.c), day).catch(() => null),
+        new Promise((ok) => setTimeout(() => { slow = true; ok(null); }, 8000))]) : null;
       if (stale()) return;
-      const fdays = read ? Math.max(0, ...read.map((x) => x.days)) : 0, far = day > addDays(localDay(), fdays);
+      const fdays = read ? Math.max(0, ...read.map((x) => x.days)) : 0, far = !slow && day > addDays(localDay(), fdays);
       trails.forEach((t, i) => { const x = read && read[i]; t.v = x ? x.v : null; t.snow = x && x.snow >= (window.tfSnowCm || 5); t.frozen = !!(x && x.frozen); t.prime = isPrime(t.v) && !t.snow && !t.frozen; });
       const newSince = Date.now() - 183 * 864e5;
       trails.forEach((t) => { const ts = born ? t.ids.map((id) => born.get(id)).filter(Boolean) : []; t.isNew = ts.length === t.ids.length && ts.length > 0 && Math.min(...ts) >= newSince; });
       const ridden = T.ridden();
       const dn = dayName(day), loamWord = (t) => (t.snow ? "Snow likely (estimate)" : t.frozen ? "Ground likely frozen" : t.v == null ? "Loam not known" : `${loamLv(t.v)[1]} · Loam ${t.v}`);
       const LOAM_SRC = `<p class="ask-note">Loam is an estimate from Open-Meteo soil moisture: the ground can differ.</p>`;
-      const farNote = far && p.loam ? `<p class="ask-note ask-warn">The loam forecast only goes ${fdays} day${fdays === 1 ? "" : "s"} ahead: ${esc(dn)} isn't known yet.</p>` : "";
+      const farNote = (far && p.loam ? `<p class="ask-note ask-warn">The loam forecast only goes ${fdays} day${fdays === 1 ? "" : "s"} ahead: ${esc(dn)} isn't known yet.</p>` : "")
+        + (slow ? `<p class="ask-note ask-warn">The loam didn't load in time, so it isn't included. Ask again in a minute to include it.</p>` : "");
       const lvOk = (t) => !p.levels.length || p.levels.includes(t.lvl) || (p.levels.includes("dbl") && t.lvl === "pro");
 
       if (p.what === "areas" || p.what === "loop") {
@@ -964,8 +971,11 @@ ol.ask-plan small { color: var(--muted); font-size: .78rem; flex-basis: 100%; }`
       let pool = trails.filter(lvOk);
       if (p.new_only) pool = pool.filter((t) => t.isNew);
       if (p.not_ridden) pool = pool.filter((t) => !ridden.has(T.nameKey(t.name)));
-      const want = p.loam && !far;
-      pool.sort((a, b) => (want ? b.prime - a.prime : 0) || (b.isNew - a.isNew) || (b.off - a.off) || a.km - b.km);
+      const want = p.loam && !far && !slow;
+      // Trails likely under snow, and lift-access bike park trails unless a bike park was asked for, go last (Fable MTB
+      // review 2026-12-04: "best trail for a beginner in Whistler" led with snowy bike park trails in December).
+      const parkAsked = /\bbike ?park|\blift/i.test(p.q || "");
+      pool.sort((a, b) => (want ? b.prime - a.prime : 0) || (a.snow - b.snow) || (parkAsked ? 0 : !!a.lift - !!b.lift) || (b.isNew - a.isNew) || (b.off - a.off) || a.km - b.km);
       const rows = pool.slice(0, 10).map((t) => ({
         title: `${lvGlyph(t.lvl)}${esc(t.name)}${t.isNew ? `<span class="ask-new">New</span>` : ""}`,
         sub: `${loamDot(t.snow ? null : t.v)}${esc(loamWord(t))} ${esc(dn)}${t.area ? ` · ${esc(t.area.name)}` : ""}${t.lift ? " · lift access" : ""} · ${fmtKm(t.km)} away${ridden.has(T.nameKey(t.name)) ? " · ✓ ridden" : ""}`,

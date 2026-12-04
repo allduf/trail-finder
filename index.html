@@ -4097,11 +4097,11 @@ out body;`;
         : slow.length ? `Still loading the trail list for ${slow.map(shortZone).join(", ")} from OpenStreetMap${wait ? ` (busy, asking again in ${wait} s)` : ""}…` : "";
       const retry = { label: "Try again", fn: () => loadPrime(true) };
       if (failed.length && !n && !busy) { setStatus(`Couldn't load the trail list for ${failed.map(shortZone).join(", ")}.`, true, retry); return; }
-      if (failed.length && n && !busy) { setStatus(`${n} trail${n === 1 ? "" : "s"} in ${where} ${n === 1 ? "is" : "are"} in prime loam right now (Loam index estimate). Couldn't load the trail list for ${failed.map(shortZone).join(", ")}.`, true, retry); return; }
+      if (failed.length && n && !busy) { setStatus(`${n} trail${n === 1 ? "" : "s"} in ${where} ${n === 1 ? "is" : "are"} likely in prime loam right now (Loam index estimate). Couldn't load the trail list for ${failed.map(shortZone).join(", ")}.`, true, retry); return; }
       const what = only + "trail";
-      setStatus(n ? `${n} ${what}${n === 1 ? "" : "s"} in ${where} ${n === 1 ? "is" : "are"} in prime loam right now (Loam index estimate).${busy ? " " + busy : ""}`
-        : busy || (noType ? "Tick a trail type above to see the trails." : only ? `No ${only}trails in ${where} are in prime loam right now. Turn off ${onlyOff} to see the others.`
-          : `No trails in ${where} are in prime loam right now (Loam index estimate, 40 to 59).${loamNow()}${state.primeSoon
+      setStatus(n ? `${n} ${what}${n === 1 ? "" : "s"} in ${where} ${n === 1 ? "is" : "are"} likely in prime loam right now (Loam index estimate).${busy ? " " + busy : ""}`
+        : busy || (noType ? "Tick a trail type above to see the trails." : only ? `No ${only}trails in ${where} are likely in prime loam right now. Turn off ${onlyOff} to see the others.`
+          : `No trails in ${where} are likely in prime loam right now (Loam index estimate, 40 to 59).${loamNow()}${state.primeSoon
             ? ` Forecast: ${state.primeSoon.n} trail${state.primeSoon.n === 1 ? "" : "s"} here turn${state.primeSoon.n === 1 ? "s" : ""} prime ${state.primeSoon.day === "tomorrow" ? "tomorrow" : "on " + state.primeSoon.day}. The bell can tell you when.`
             : " None look prime in the next few days either."}${state.primeClose ? ` Below: the ${state.primeClose} trail${state.primeClose === 1 ? "" : "s"} closest to prime right now.` : " Pick Month, Year… to see new trails instead."}`));
       return;
@@ -4422,18 +4422,20 @@ out body;`;
     const a = ecSnowLL(lo.lat, lo.lon), b = ecSnowLL(hi.lat, hi.lon);
     return a == null || b == null ? null : { a, b, lo: Math.round(lo.e), hi: Math.round(hi.e) };
   }
+  const ecAsking = new Map();   // tile -> its request still on its way, so a second caller waits for the same answer
   async function loadEcSnow(keys) {
-    const need = [...new Set(keys.map(ecTileOf))].filter((k) => { const t = ecTiles.get(k); return !t || Date.now() - t.at > 60 * 60000; });
-    await Promise.all(need.map(async (k) => {
+    const tiles = [...new Set(keys.map(ecTileOf))], busy = tiles.filter((k) => ecAsking.has(k)).map((k) => ecAsking.get(k));
+    const need = tiles.filter((k) => { const t = ecTiles.get(k); return !ecAsking.has(k) && (!t || Date.now() - t.at > 60 * 60000); });
+    await Promise.all(busy.concat(need.map((k) => { const p = (async () => {
       const [a, b] = k.split(",").map(Number);
       ecTiles.set(k, { at: Date.now() - 50 * 60000, g: (ecTiles.get(k) || {}).g || null });   // one try at a time; again in 10 minutes if it fails
       try {
-        const res = await fetch(`${EC_SNOW}&SUBSET=lat(${a},${a + 0.5})&SUBSET=long(${b},${b + 0.5})`);
+        const res = await fetch(`${EC_SNOW}&SUBSET=lat(${a},${a + 0.5})&SUBSET=long(${b},${b + 0.5})`, window.AbortSignal && AbortSignal.timeout ? { signal: AbortSignal.timeout(20000) } : {});   // the analysis can take 10 s to answer
         if (!res.ok) throw new Error(`HTTP ${res.status}`);
         const g = ecGrid(await res.text());
         if (g) ecTiles.set(k, { at: Date.now(), g });
       } catch (e) { log(`Environment Canada snow analysis: ${e.message}.`); }
-    }));
+    })().finally(() => ecAsking.delete(k)); ecAsking.set(k, p); return p; })));
   }
   const ecSnowOn = (key) => ecSnowAt(key) != null;
   // Where a snow number comes from, for the notes ("Environment Canada snow analysis" or the model).
@@ -4806,14 +4808,23 @@ out body;`;
             if (v != null) json.gemLmi = Math.round(Math.max(0, Math.min(100, soilScale(v, soilAt(cellOf(t))))));
           }
           await loamTuneReady;
-          await Promise.all([loadFreeze([cellOf(t)]).catch(() => {}), loadEcSnow([cellOf(t)]).catch(() => {})]);
+          // The freeze line and Environment Canada's snow wait 2 s at most: then the card shows the weather, and draws
+          // again when they come (Fable MTB review 2026-12-04, live pass: Last Call and Rush Hour stayed on "Loading
+          // weather…" over 15 s while the other cards had filled in).
+          const extras = Promise.all([loadFreeze([cellOf(t)]).catch(() => {}), loadEcSnow([cellOf(t)]).catch(() => {})]);
+          const all = await Promise.race([extras.then(() => true), new Promise((ok) => setTimeout(() => ok(false), 2000))]);
           t.wx = { at: Date.now(), json };
-          const h = json.hourly;
-          let i = h.time.findIndex((x) => x > json.current.time) - 1;
-          if (i < 0) i = h.time.length - 1;
-          const key = cellOf(t), was = loamCells.get(key), lmi = lmiAt(h, i, key), today = json.current.time.slice(0, 10), snow = snowAt(h, i, key), frost = frostAt(h, i, fzOf(key), json.elevation);
-          loamCells.set(key, { at: Date.now(), lmi, today, days: lmiDays(h, today, key, fzOf(key), json.elevation, i), snow, frost });   // a fresher reading: the list shows it too
-          if (!was || was.lmi !== lmi || was.snow !== snow || was.frost !== frost) render();
+          json.snowPending = !all;   // the card says it's still checking for snow, and lists keep their reading until then
+          const keep = () => {
+            const h = json.hourly;
+            let i = h.time.findIndex((x) => x > json.current.time) - 1;
+            if (i < 0) i = h.time.length - 1;
+            const key = cellOf(t), was = loamCells.get(key), lmi = lmiAt(h, i, key), today = json.current.time.slice(0, 10), snow = snowAt(h, i, key), frost = frostAt(h, i, fzOf(key), json.elevation);
+            loamCells.set(key, { at: Date.now(), lmi, today, days: lmiDays(h, today, key, fzOf(key), json.elevation, i), snow, frost });   // a fresher reading: the list shows it too
+            if (!was || was.lmi !== lmi || was.snow !== snow || was.frost !== frost) render();
+          };
+          if (all) keep();
+          else extras.then(() => { if (!t.wx || t.wx.json !== json) return; json.snowPending = false; keep(); const el = box(); if (el) renderWeather(el, json, cellOf(t), t); paintFacts(t); });
         }
       }
       const el = box(); if (el) renderWeather(el, t.wx.json, cellOf(t), t);
@@ -4877,12 +4888,12 @@ out body;`;
     el.classList.remove("muted");
     el.innerHTML = `
       <div class="wx-now">
-        <div><span>Loam moisture index</span>${lmi == null ? `<strong>–</strong><em>Not available here</em>` : `<strong>${lmi}</strong><em>${snowAll ? "Likely under snow" : snowy ? "Snow likely on part" : frozen ? "Frozen" : esc(lvl[1])}</em>`}</div>
+        <div><span>Loam moisture index</span>${lmi == null ? `<strong>–</strong><em>Not available here</em>` : `<strong>${lmi}</strong><em>${snowAll ? "Likely under snow" : snowy ? "Snow likely on part" : frozen ? "Frozen" : w.snowPending ? "Checking for snow…" : esc(lvl[1])}</em>`}</div>
         <div><span>Now</span><strong>${icon} ${Math.round(c.temperature_2m)}°C</strong><em>${esc(sky)}${Math.round(c.apparent_temperature) !== Math.round(c.temperature_2m) ? ` · feels ${Math.round(c.apparent_temperature)}°` : ""}</em></div>
       </div>
       ${lmi == null ? "" : `<div class="lmi-scale" role="img" aria-label="Loam moisture index ${lmi} out of 100"><i style="left:${lmi}%"></i></div>
       <div class="lmi-ends">${["Low", "Tacky", "Damp", "Wet", "Saturated"].map((x, k) => `<span style="left:${10 + 20 * k}%">${x}</span>`).join("")}</div>
-      ${lmiKey(frozen || snowy ? null : lvl)}
+      ${lmiKey(frozen || snowy || w.snowPending ? null : lvl)}
       ${ground ? `<p class="muted lmi-tune">Local ground holds ${ground < 0 ? "less" : "more"} water than the weather model's soil (SoilGrids soil map), so the number is moved ${Math.abs(ground)} ${ground < 0 ? "down" : "up"}. An estimate.</p>` : ""}
       ${tune.n ? `<p class="muted lmi-tune">Tuned by ${tune.n} rider report${tune.n > 1 ? "s" : ""} of how the dirt felt${tune.zone ? ` around ${esc(tune.zone)}` : ""}${tune.shift ? `: the soil model reads ${tune.shift > 0 ? "too low" : "too high"} here, so the number is moved ${Math.abs(tune.shift)} ${tune.shift > 0 ? "up" : "down"}` : ": they match the soil model, so no change"}.</p>`
         : tune.shift ? `<p class="muted lmi-tune">Moved ${Math.abs(tune.shift)} ${tune.shift > 0 ? "up" : "down"} from rider reports in this region.</p>` : ""}`}
@@ -8869,7 +8880,11 @@ out tags center qt;`;
     } else if (e.key === "Enter") {
       e.preventDefault();
       clearTimeout(hitTimer); refreshHits();
-      if ($("trailQ").value.trim()) searchPick(); else if (hits[hitSel]) pickHit(hits[hitSel]);
+      // Only Ask offered (no trail or town matched): Enter asks (Fable MTB review 2026-12-04: "is Lord of the Squirrels
+      // open" did nothing on Enter).
+      const askBtn = !hits.length && $("trailHits").querySelector("[data-ask-now]");
+      if (askBtn) askBtn.click();
+      else if ($("trailQ").value.trim()) searchPick(); else if (hits[hitSel]) pickHit(hits[hitSel]);
     } else if (e.key === "Escape") {
       e.stopPropagation();
       if (!$("trailHits").hidden) { $("trailHits").hidden = true; } else { $("trailQ").value = ""; clearNamePick(); }

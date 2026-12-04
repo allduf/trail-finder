@@ -451,6 +451,41 @@ async function sportRun(sport, dev) {
     }, 0);
   }
 
+  // A trail card shows its weather in 2 s even when Environment Canada's snow analysis is slow (Fable MTB review
+  // 2026-12-04, live pass: Last Call and Rush Hour stayed on "Loading weather…" over 15 s; the card waited for the
+  // analysis, which can take 10 s or more). Here the analysis answers after 8 s; the trail and the weather are faked.
+  if (sport === "mtb") {
+    await step(p, sport, "Trail card: weather shows before a slow snow analysis", async () => {
+      const EC = /geo\.weather\.gc\.ca\/geomet.*CaLDAS/, OM = /api\.open-meteo\.com\/v1\/forecast/, WAY = /api\.openstreetmap\.org\/api\/0\.6\/way\/\d+\/full\.json/;
+      const json = (r, body) => r.fulfill({ contentType: "application/json", headers: { "access-control-allow-origin": "*" }, body: JSON.stringify(body) });
+      await page.route(EC, async (r) => { await wait(8000); r.fulfill({ status: 503, headers: { "access-control-allow-origin": "*" }, body: "" }).catch(() => {}); });
+      await page.route(OM, (r) => {
+        if (!/latitude=57\./.test(r.request().url())) return r.continue();
+        const d0 = Date.now() - 2 * 864e5, days = Array.from({ length: 7 }, (_, i) => new Date(d0 + i * 864e5).toISOString().slice(0, 10)), hrs = days.flatMap((d) => Array.from({ length: 24 }, (_, h) => `${d}T${String(h).padStart(2, "0")}:00`));
+        const n = (k, v) => Array(k).fill(v), H = hrs.length, k = (new URL(r.request().url()).searchParams.get("latitude") || "").split(",").length;
+        const one = { latitude: 57.12, longitude: -126.95, elevation: 900, utc_offset_seconds: -28800, timezone: "America/Vancouver",
+          current: { time: hrs[24 * 2 + 10], temperature_2m: 1, apparent_temperature: -1, precipitation: 0, weather_code: 3, wind_speed_10m: 5, wind_gusts_10m: 10, is_day: 1 },
+          daily: { time: days, weather_code: n(7, 3), temperature_2m_max: n(7, 3), temperature_2m_min: n(7, -2), precipitation_sum: n(7, 1), precipitation_probability_max: n(7, 40) },
+          hourly: { time: hrs, precipitation: n(H, 0), soil_moisture_0_to_1cm: n(H, 0.3), soil_moisture_1_to_3cm: n(H, 0.3), soil_moisture_3_to_9cm: n(H, 0.3), soil_moisture_0_to_10cm: n(H, 0.3), snow_depth: n(H, 0), soil_temperature_0cm: n(H, 2), soil_temperature_0_to_10cm: n(H, 2) } };
+        json(r, k > 1 ? Array(k).fill(one) : one);
+      });
+      await page.route(WAY, (r) => json(r, { elements: [{ type: "node", id: 1, lat: 57.12, lon: -126.95 }, { type: "node", id: 2, lat: 57.125, lon: -126.94 },
+        { type: "way", id: 990000001, nodes: [1, 2], tags: { highway: "path", name: "Test Climb", mtb: "designated" } }] }));
+      try {
+        await page.waitForFunction(() => window.tfOpenWay, null, { timeout: 15000 });
+        const t0 = Date.now();
+        await page.evaluate(() => window.tfOpenWay(990000001, window.L.latLng(57.12, -126.95)));
+        await page.waitForFunction(() => { const w = document.getElementById("wx"); return w && !/Loading weather/.test(w.textContent); }, null, { timeout: 15000 });
+        const s = (Date.now() - t0) / 1000, err = await page.evaluate(() => /Couldn't load the weather/.test(document.getElementById("wx").textContent));
+        if (err) throw new Error("the card says it couldn't load the weather");
+        if (s > 5) throw new Error(`the weather showed after ${s.toFixed(1)} s (it waited for the snow analysis)`);
+      } finally {
+        await page.unroute(EC); await page.unroute(OM); await page.unroute(WAY);
+        await page.evaluate(() => { const b = document.getElementById("detailBack"); if (b) b.click(); });
+      }
+    }, 0);
+  }
+
   // A trail's snow is read at its lowest and highest points too (Fable MTB review 2026-12-04, live pass: Dark Crystal,
   // 743 to 1,281 m, read "78 Slippery" with no snow line while the bike park above it had up to 93 cm). Environment
   // Canada's grid is faked here: no snow below 56.2°N, 40 cm above it (a square in northern BC no earlier step reads).
@@ -493,6 +528,23 @@ async function sportRun(sport, dev) {
         const got = await page.evaluate(() => window.tfPlan.square("m1002:-2460").then((l) => (l ? l.length : null)));
         if (got !== 5) throw new Error(got == null ? "no roads: the refused square was not asked again in quarters" : `${got} roads, not 5 (4 quarters + 1 shared)`);
       } finally { await page.unroute(/overpass/); await page.unroute(/api\.openstreetmap\.org\/api\/0\.6\/map\.json/); }
+    }, 0);
+  }
+
+  // Enter asks when the search box offers only Ask (Fable MTB review 2026-12-04, live pass: "is Lord of the Squirrels
+  // open" did nothing on Enter, and the Ask button itself did nothing for words without a question word).
+  if (sport === "mtb") {
+    await step(p, sport, "Search box: Enter asks when only Ask is offered", async () => {
+      const q = "is Lord of the Squirrels open";
+      await page.evaluate((q) => { const i = document.getElementById("trailQ"); i.closest("[hidden]") && (document.querySelector('#tabbar [data-nav="new"]') || {}).click && document.querySelector('#tabbar [data-nav="new"]').click(); i.focus(); i.value = q; i.dispatchEvent(new Event("input", { bubbles: true })); }, q);
+      await page.waitForFunction(() => document.querySelector("#trailHits [data-ask-now]"), null, { timeout: 30000 });
+      await page.evaluate(() => document.getElementById("trailQ").focus());
+      await page.keyboard.press("Enter");
+      await page.waitForFunction((q) => { const d = document.querySelector("dialog.ask-dlg"); const i = d && d.querySelector(".ask-in"); return d && d.open && i && i.value === q; }, q, { timeout: 5000 })
+        .catch(() => { throw new Error("Enter didn't open Ask with the words typed"); });
+      // Ask may first ask about Google's AI: "No thanks", then close Ask.
+      await page.getByRole("button", { name: "No thanks" }).click({ timeout: 3000 }).catch(() => {});
+      await page.evaluate(() => { document.querySelectorAll("dialog[open]").forEach((d) => d.close()); const i = document.getElementById("trailQ"); i.value = ""; i.dispatchEvent(new Event("input", { bubbles: true })); i.blur(); });
     }, 0);
   }
 
