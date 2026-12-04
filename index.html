@@ -2213,6 +2213,7 @@ body.sport-alt #rideMapBtn { display: none !important; }
     const l = L.maplibreGL({ style: window.tfMapStyle.style(kind), attributionControl: { customAttribution: attr } });
     // Over the photos (their tile layers sit at z-index 1 in the same pane).
     if (kind === "names") l.on("add", () => { const c = l.getContainer && l.getContainer(); if (c) c.style.zIndex = 5; });
+    l.on("add", () => { const S = window.tfMapStyle, g = l.getMaplibreMap && l.getMaplibreMap(); if (S && S.addImages) S.addImages(g); });
     return l;
   }
   window.tfAdvNight = () => !!(advLayer && map.hasLayer(advLayer) && advNight);
