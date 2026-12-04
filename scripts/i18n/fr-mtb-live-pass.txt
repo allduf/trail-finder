@@ -1,0 +1,3 @@
+Mountain biking: trail cards show the weather within 2 seconds, Enter asks when only Ask is offered, and Ask lists trails likely under snow and lift-access trails last. ||| Vélo de montagne : les fiches de sentier affichent la météo en moins de 2 secondes, Entrée pose la question quand seul Demander est proposé, et Demander place en dernier les sentiers probablement enneigés et ceux accessibles par remontée.
+The loam didn't load in time, so it isn't included. Ask again in a minute to include it. ||| Le loam n'a pas chargé à temps, il n'est donc pas inclus. Redemandez dans une minute pour l'inclure.
+Checking for snow… ||| Vérification de la neige…
