@@ -252,7 +252,8 @@
       box.innerHTML = `<p class="lp-note">Building loops…</p>`;
       const all = await build(area, shift);
       if (my !== gen) return;
-      const loops = Array.isArray(kinds) && kinds.length ? Object.assign(all.filter((l) => kinds.includes(l.k)), { lift: all.lift }) : all;
+      const only = Array.isArray(kinds) && kinds.length && !all.lift ? all.filter((l) => kinds.includes(l.k)) : [];
+      const loops = only.length ? Object.assign(only, { lift: all.lift }) : all;
       const skip = skipOf(area), wantEl = el.querySelector(".lp-want");
       if (wantEl) wantEl.hidden = !!loops.lift;   // no length to pick in a bike park
       const skipped = skip.size ? `<p class="lp-skip">Left out: ${[...skip].map((n) => `<button type="button" data-back="${esc(n)}" title="Put it back in the loops">${esc(n)} ↺</button>`).join(" ")}</p>` : "";

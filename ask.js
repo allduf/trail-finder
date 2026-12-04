@@ -368,7 +368,7 @@ ol.ask-plan small { color: var(--muted); font-size: .78rem; flex-basis: 100%; }`
       p.place = ((cap && cap[1]) || (low && low[1]) || (on && on[1].replace(/\b\w/g, (c) => c.toUpperCase())) || "").replace(/\s+(?:de|du|des|la|le|of)$/i, "").trim();
       // A riding area's name typed in lower case ("easy loop at lost lake"): read as the place, not "near you" (Fable MTB
       // review 2026-12-04). Longest name first, so "Lost Lake" wins over "Lake".
-      if (!p.place && sp === "mtb") { const n = areaNames().find((n) => new RegExp(`\\b${n.toLowerCase().replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\b`).test(s)); if (n) p.place = n; }
+      if (!p.place && sp === "mtb") { const n = areaNames().find((n) => new RegExp(`\\b${n.toLowerCase().replace(/[’']/g, "'").replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\b`).test(s)); if (n) p.place = n; }
     }
     return p;
   }
