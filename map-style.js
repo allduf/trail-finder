@@ -39,6 +39,39 @@
     return contourUrl;
   }
 
+  // The tree pattern (drawn here, our own): two small trees, offset, on a see-through 32 x 32 tile, at twice the pixels
+  // for sharp screens. Given to each map that asks for it (styleimagemissing), and to the phones with the style.
+  const TREES = "tf-trees";
+  let treeImg = null;
+  function trees() {
+    if (treeImg) return treeImg;
+    const r = 2, n = 32 * r, c = document.createElement("canvas");
+    c.width = c.height = n;
+    const x = c.getContext("2d");
+    if (!x) return null;
+    const tree = (cx, cy) => {
+      x.fillStyle = "#86a77c";
+      x.fillRect((cx - 0.6) * r, (cy + 1.2) * r, 1.2 * r, 2.4 * r);   // trunk
+      x.beginPath(); x.arc(cx * r, cy * r, 2.6 * r, 0, Math.PI * 2); x.fill();   // crown
+    };
+    tree(8, 8); tree(24, 24);
+    treeImg = { width: n, height: n, data: new Uint8Array(x.getImageData(0, 0, n, n).data.buffer), ratio: r, png: c.toDataURL("image/png") };
+    return treeImg;
+  }
+  // Lets a MapLibre map draw the patterns this style uses.
+  function addImages(gl) {
+    if (!gl || gl._tfImages) return;
+    gl._tfImages = true;
+    const add = (id) => {
+      if (id !== TREES || (gl.hasImage && gl.hasImage(id))) return;
+      const t = trees();
+      if (t) try { gl.addImage(id, { width: t.width, height: t.height, data: t.data }, { pixelRatio: t.ratio }); } catch {}
+    };
+    gl.on("styleimagemissing", (e) => add(e && e.id));
+  }
+  // For the phones: the pattern as a PNG (base64) with its pixel ratio.
+  function images() { const t = trees(); return t ? { [TREES]: { png: t.png.replace(/^data:image\/png;base64,/, ""), ratio: t.ratio } } : {}; }
+
   function style(kind = "map") {
     const sat = kind === "names", topo = kind === "topo";
     const C = topo ? TOPO : MAP;
@@ -59,6 +92,9 @@
         fill("grass", "landcover", cls("grass"), C.grass),
         fill("scrub", "landcover", ["all", cls("grass"), ["==", ["get", "subclass"], "scrub"]], C.scrub),
         fill("wood", "landcover", cls("wood", "forest"), C.wood),
+        // Little trees over the woods, as the old Map pictures had (alex 2026-12-04): from zoom 13, faded in.
+        ...(topo ? [] : [{ id: "trees", type: "fill", source: "omt", "source-layer": "landcover", filter: cls("wood", "forest"), minzoom: 13,
+          paint: { "fill-pattern": TREES, "fill-antialias": false, "fill-opacity": ["interpolate", ["linear"], ["zoom"], 13, 0, 14, 1] } }]),
         fill("wetland", "landcover", cls("wetland"), C.wetland),
         fill("rock", "landcover", cls("rock"), C.rock),
         fill("sand", "landcover", cls("sand"), C.sand),
@@ -139,5 +175,5 @@
     return { version: 8, glyphs: "https://tiles.openfreemap.org/fonts/{fontstack}/{range}.pbf", sources, layers };
   }
 
-  window.tfMapStyle = { style };
+  window.tfMapStyle = { style, addImages, images };
 })();

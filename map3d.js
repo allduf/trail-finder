@@ -3831,6 +3831,7 @@
         if (!live()) return;
         key = photos; if (key === advNight) return;
         st = window.tfMapStyle.style(photos === "topo" ? "topo" : "map");
+        if (window.tfMapStyle.addImages) window.tfMapStyle.addImages(gl);
       }
       dropAdv();
       const src = (k) => (k === "omt" ? "names" : k === "dem" ? "shade" : "adv-" + k);
