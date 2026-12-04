@@ -1,0 +1,4 @@
+Filled in along the trails and dashed on the map. ||| Complétés le long des sentiers et en pointillé sur la carte.
+The map joins the two ends with a straight dashed line, and the distance counts that straight line. ||| La carte relie les deux bouts par une ligne droite pointillée, et la distance compte cette ligne droite.
+Next time, use Pocket in Ride mode instead of locking the phone. ||| La prochaine fois, utilisez Poche dans le mode Rouler plutôt que de verrouiller le téléphone.
+My tours: a stretch with no GPS (the straight dashed line) is now explained right under the map. ||| Mes sorties de ski : un passage sans GPS (la ligne droite pointillée) est maintenant expliqué juste sous la carte.

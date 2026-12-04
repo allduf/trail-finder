@@ -7,6 +7,8 @@
   const CLIMB_STEP_M = 4;      // count climbing only in steps of 4 m (GPS height is noisy)
   const MOVING_MS = 0.6;       // slower than ~2 km/h counts as stopped
   const MAX_SPEED_MS = 33;     // 120 km/h: faster than this is a GPS glitch
+  const WEAK_ACC_M = 75;       // a weak fix (30 to 75 m) still counts, at most one each WEAK_EVERY_S, so a stretch of
+  const WEAK_EVERY_S = 20;     // weak GPS (no cell signal, cloud, steep ground) is drawn instead of a straight line (alex 2026-12-04)
   const GAP_S = 45;            // no fix for this long: the GPS was stopped (locked phone, page closed)
 
   function metres(a, b) {
@@ -43,7 +45,7 @@
     for (let i = 1, j = 0; i < pts.length; i++) {
       while (j < i - 1 && pts[i][3] - pts[j + 1][3] >= 5000) j++;
       const dt = (pts[i][3] - pts[j][3]) / 1000;
-      if (dt < 5 || dt > 30 || pts[i][5] || pts[j][5]) continue;
+      if (dt < 5 || dt > 30 || pts[i][5] || pts[j][5] || pts[i][4] > 30 || pts[j][4] > 30) continue;   // not over a weak fix
       let cross = false;
       for (let k = j + 1; k <= i; k++) if (brk.has(k)) { cross = true; break; }
       if (!cross) max = Math.max(max, (cum[i] - cum[j]) / dt);
@@ -52,6 +54,10 @@
     const ud = real.length > 1 && withAlt >= real.length / 2 ? upDown(real.map((p) => p[2])) : null;
     return { dist, moving, elapsed: Math.max(0, (end - start) / 1000), max: Math.min(max, MAX_SPEED_MS), climb: ud ? ud.up : null, descent: ud ? ud.down : null };
   }
+
+  // A fix less accurate than 30 m is kept only when the last point is WEAK_EVERY_S old: a rough line where the GPS is
+  // weak (offline phones have no help from the cell network), without a weak fix's jitter when good ones keep coming.
+  const weakOk = (acc, t, last) => acc <= WEAK_ACC_M && !!last && (t - last[3]) / 1000 >= WEAK_EVERY_S;
 
   // Gaps: stretches with no GPS fix for GAP_S or more (not Pause). filled: drawn along trails.
   function gapsOf(pts, breaks) {
@@ -129,5 +135,5 @@
     return mins < 60 ? `${mins} min` : `${Math.floor(mins / 60)} h${mins % 60 ? ` ${String(mins % 60).padStart(2, "0")}` : ""}`;
   };
 
-  window.tfRideStats = { metres, climbOf, upDown, statsOf, gapsOf, profileOf, MOVING_MS, GAP_S, MAX_SPEED_MS, loadPace, timeFor, fmtHours };
+  window.tfRideStats = { weakOk, metres, climbOf, upDown, statsOf, gapsOf, profileOf, MOVING_MS, GAP_S, MAX_SPEED_MS, loadPace, timeFor, fmtHours };
 })();

@@ -2251,6 +2251,46 @@ async function namesCheck() {
   console.log(`${note ? "✗" : "✓"} App builds: names show without emoji${note ? "\n    " + note : ""}`);
 }
 
+// A ski tour with a stretch of no GPS (alex 2026-12-04, Flute tour on his iPhone: "Why I see a straight line?"). The note
+// that explains the straight dashed line sat below the height chart, out of sight, and the MTB-only "possible new trails"
+// box showed under the ski tour. Now the note is right under the map and the box is only under bike rides.
+async function gpsGapCheck() {
+  const p = await phone(), { page } = p;
+  let note = "";
+  try {
+    await page.goto(SITE + "ride.html", { waitUntil: "domcontentloaded", timeout: 60_000 });
+    await page.evaluate(() => new Promise((ok, no) => {
+      localStorage.setItem("tf:sport", JSON.stringify("ski"));
+      const t0 = Date.parse("2026-12-04T19:36:00Z"), pts = [];
+      for (let i = 0; i < 40; i++) pts.push([50.03 + i * 0.0004, -122.93, 1800 + i * 5, t0 + i * 20000, 5]);   // skinning, a fix every 20 s
+      for (let i = 0; i < 40; i++) pts.push([50.05 + i * 0.0004, -122.93, 2000 - i * 5, t0 + 1800000 + i * 20000, 5]);   // 17 min later, 1.5 km on
+      const r = indexedDB.open("trail-finder-rides", 1);
+      r.onupgradeneeded = () => { const db = r.result; db.createObjectStore("rides", { keyPath: "id" }); db.createObjectStore("photos", { keyPath: "id" }).createIndex("rideId", "rideId"); db.createObjectStore("current", { keyPath: "id" }); };
+      r.onsuccess = () => { const tx = r.result.transaction("rides", "readwrite"); tx.objectStore("rides").put({ id: "ride-gaptest", start: t0, end: pts.at(-1)[3], points: pts, sport: "ski", title: "Morning ski tour", saved: Date.now(), stats: window.tfRideStats.statsOf(pts, t0, pts.at(-1)[3]) }); tx.oncomplete = () => { r.result.close(); ok(); }; tx.onerror = () => no(tx.error); };
+      r.onerror = () => no(r.error);
+    }));
+    await page.goto(SITE + "ride.html#ride/ride-gaptest", { waitUntil: "domcontentloaded", timeout: 60_000 });
+    await page.waitForFunction(() => (document.getElementById("rGaps") || {}).textContent, null, { timeout: 15_000 });
+    const got = await page.evaluate(() => {
+      const g = document.getElementById("rGaps"), map = document.getElementById("rideMap"), f = document.getElementById("rFinds");
+      const mr = map.getBoundingClientRect(), gr = g.getBoundingClientRect();
+      return { text: g.textContent, next: map.nextElementSibling === g, gap: Math.round(gr.top - mr.bottom), finds: f.textContent.trim() };
+    });
+    const bad = [];
+    // Weak GPS (±30-75 m, as on a phone with no cell signal) still records a point every 20 s instead of nothing.
+    const weak = await page.evaluate(() => { const S = window.tfRideStats, last = [50, -122, 2000, 0, 8]; return !!(S.weakOk && S.weakOk(60, 25000, last) && !S.weakOk(60, 5000, last) && !S.weakOk(150, 25000, last)); });
+    if (!weak) bad.push("a weak GPS fix (±60 m) after 25 s without one isn't recorded");
+    if (!/straight dashed line/.test(got.text)) bad.push(`the note doesn't explain the straight line: "${got.text.slice(0, 120)}"`);
+    if (!got.next || got.gap > 40) bad.push("the note isn't right under the map");
+    if (got.finds) bad.push(`"${got.finds.slice(0, 60)}" shows under a ski tour`);
+    if (bad.length) throw new Error(bad.join("; "));
+  } catch (e) { note = String(e.message || e).split("\n")[0].slice(0, 200); }
+  note = [note, ...p.errors].filter(Boolean).join(" · ");
+  await p.ctx.close().catch(() => {});
+  results.push({ sport: "app", step: "A GPS gap on a ski tour is explained under the map", ok: !note, note, shot: "" });
+  console.log(`${note ? "✗" : "✓"} App builds: a GPS gap on a ski tour is explained under the map${note ? "\n    " + note : ""}`);
+}
+
 async function appBuilds() {
 await seasonCheck().catch((e) => results.push({ sport: "app", step: "Season sport", ok: false, note: String(e.message || e).slice(0, 200), shot: "" }));
 await fontsCheck().catch((e) => results.push({ sport: "app", step: "Fonts come from the site", ok: false, note: String(e.message || e).slice(0, 200), shot: "" }));
@@ -2263,6 +2303,7 @@ await seeThroughCheck().catch((e) => results.push({ sport: "app", step: "Page st
 await fullKeysCheck().catch((e) => results.push({ sport: "app", step: `iPhone builds ${FIRST_FULL.build}+ keep native 3D only`, ok: false, note: String(e.message || e).slice(0, 200), shot: "" }));
 await testPhonesCheck().catch((e) => results.push({ sport: "app", step: "Test phones send no usage", ok: false, note: String(e.message || e).slice(0, 200), shot: "" }));
 await lateCrashCheck().catch((e) => results.push({ sport: "app", step: "A crash reopened late is still reported", ok: false, note: String(e.message || e).slice(0, 200), shot: "" }));
+await gpsGapCheck().catch((e) => results.push({ sport: "app", step: "A GPS gap on a ski tour is explained under the map", ok: false, note: String(e.message || e).slice(0, 200), shot: "" }));
 await usagePrivateCheck().catch((e) => results.push({ sport: "app", step: "Usage holds nothing personal", ok: false, note: String(e.message || e).slice(0, 200), shot: "" }));
 for (const kind of ["ios", "iosu", "android", "web"]) await appBuild(kind);
 }
