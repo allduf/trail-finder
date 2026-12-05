@@ -625,6 +625,21 @@
    "date": "2026-12-05",
    "who": "Claude (weekly audit)",
    "note": "QRCA (qathet cycling club), BC Parks (Duck Lake Protected Area), Mountain Biking BC and bikepacking.com describe the network as mostly blue cross-country trails but name no single trail; only Trailforks lists which paths are bike trails. The Sunshine Coast Trail and McFall Creek Loop are hiking trails (sunshinecoasttrail.com, 10Adventures). Only the mapped MTB trails stay listed. Checked 2026-12-05."
+  },
+  "area-plain:Kimberley Nature Park": {
+   "date": "2026-12-05",
+   "who": "Claude (weekly audit)",
+   "note": "The Kimberley Nature Park Society's 2023 trail guide marks every park trail hike-bike: Landsem, Snowbird, Spruce, Trapline, Musser's, Moose Hill, Richardson's, Apache, Edge, Suicide and Ponderosa were added to ratings.js HAND. Left out on purpose: Talus (marked no bikes), the Eimer's Lake loop and Eimer's Road (the guide's hikers' loop), and the town paths inside the 4 km circle (Nurse's Trail, Mark Creek Trail, Deer Run) that no source calls bike trails. Checked 2026-12-05."
+  },
+  "network:fv:DT100": {
+   "date": "2026-12-05",
+   "who": "Claude (weekly audit)",
+   "note": "A numbered gravel road on Red Mountain in Mission's Municipal Forest (Tree Farm Licence 26), next to the Mastadon trails; its neighbours are numbered the same way (RW100, RE100). No open source names it or says riders use it. Checked 2026-12-05."
+  },
+  "network:fv:DT120": {
+   "date": "2026-12-05",
+   "who": "Claude (weekly audit)",
+   "note": "A numbered gravel road on Red Mountain in Mission's Municipal Forest (Tree Farm Licence 26), next to the Mastadon trails; its neighbours are numbered the same way (RW100, RE100). No open source names it or says riders use it. Checked 2026-12-05."
   }
  }
 }
