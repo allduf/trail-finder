@@ -166,6 +166,15 @@ async function sportRun(sport, dev) {
   const desk = dev === "desk";
   const p = await phone(desk ? DESK : PHONE);
   const { page } = p;
+  // The stand-in ready-made loam file (see "Loam from the ready-made file" below) is served from the start: the page
+  // keeps the first file it reads, and once the real data/loam-now.json was fresh (2026-12-05, built every 6 hours) the
+  // step read the real one, which has no reading for its Kamloops cell, and failed on every pull request.
+  if (sport === "mtb") {
+    const day = (n) => new Date(Date.now() + n * 864e5).toISOString().slice(0, 10), cells = {};
+    for (let la = 50.6; la <= 50.8; la += 0.02) for (let lo = -120.5; lo <= -120.2; lo += 0.02)
+      cells[`${(Math.round(la * 50) / 50).toFixed(2)},${(Math.round(lo * 50) / 50).toFixed(2)}`] = [day(0), `${day(0)}T08:00`, [0.26, 0, 6.5, 2.1], [[day(1), 0.27, 0, 7]]];
+    await page.route("**/data/loam-now.json", (r) => r.fulfill({ contentType: "application/json", body: JSON.stringify({ v: 1, at: new Date().toISOString(), cells }) }));
+  }
   await step(p, sport, "Open the app", async () => {
     await page.goto(SITE + "index.html", { waitUntil: "domcontentloaded", timeout: 60_000 });
     await page.waitForSelector("#sportMapBtn", { timeout: 30_000 });
@@ -430,10 +439,6 @@ async function sportRun(sport, dev) {
   // already tried live.
   if (sport === "mtb") {
     await step(p, sport, "Loam from the ready-made file in 3 s", async () => {
-      const day = (n) => new Date(Date.now() + n * 864e5).toISOString().slice(0, 10), cells = {};
-      for (let la = 50.6; la <= 50.8; la += 0.02) for (let lo = -120.5; lo <= -120.2; lo += 0.02)
-        cells[`${(Math.round(la * 50) / 50).toFixed(2)},${(Math.round(lo * 50) / 50).toFixed(2)}`] = [day(0), `${day(0)}T08:00`, [0.26, 0, 6.5, 2.1], [[day(1), 0.27, 0, 7]]];
-      await page.route("**/data/loam-now.json", (r) => r.fulfill({ contentType: "application/json", body: JSON.stringify({ v: 1, at: new Date().toISOString(), cells }) }));
       try {
         const v = await page.evaluate(() => Promise.race([window.tfLoamAt([[50.68, -120.36]]), new Promise((ok) => setTimeout(() => ok("waited 3 s"), 3000))]));
         if (!Array.isArray(v) || typeof v[0] !== "number") throw new Error(`no Loam index from the file: ${JSON.stringify(v)}`);
