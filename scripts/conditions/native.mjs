@@ -217,14 +217,26 @@ async function tap(sel) {
   tryp(`adb shell input tap ${Math.round(r.x * r.dpr)} ${Math.round(r.y * r.dpr + topPx)}`);
   return "";
 }
+// What the page did while 3D was asked for, said when it didn't open: whether the tap reached the 3D button, the notes
+// shown, and the native map's own lines (usage log). "native 3D didn't open" alone, on Android in Skiing now and then
+// since 2026-11-30 (and on 12-02 and 12-04 on main), couldn't be traced.
+const WATCH = `(() => { if (window.__w3d) return; const w = window.__w3d = { taps: 0, toasts: [], uses: [], t0: Date.now() };
+  const b = document.getElementById("btn3d"); if (b) b.addEventListener("click", () => w.taps++, true);
+  if (window.tfToast) { const t = window.tfToast; window.tfToast = function (m, ...a) { w.toasts.push(String(m).slice(0, 90)); return t.call(this, m, ...a); }; }
+  if (window.tfUse) { const u = window.tfUse; window.tfUse = function (k, x, ...a) { w.uses.push(Math.round((Date.now() - w.t0) / 100) / 10 + "s " + k + " " + String(x).slice(0, 90)); return u.call(this, k, x, ...a); }; } })()`;
+const WHY = `(() => { const w = window.__w3d || {}; return "tap reached 3D: " + (w.taps || 0) + "x · under: " + document.documentElement.classList.contains("tf-under")
+  + " · button: " + ((document.getElementById("btn3d") || {}).textContent || "").trim() + (w.toasts && w.toasts.length ? " · notes: " + w.toasts.join(" | ") : "")
+  + (w.uses && w.uses.length ? " · log: " + w.uses.filter((x) => /native|3D/i.test(x)).slice(-6).join(" | ") : ""); })()`;
 // Native 3D in the sport picked: open, and it must draw (not black, no "couldn't draw" note).
 async function open3d() {
   if (await isNative()) return "";
+  await jsq(WATCH);
   const r = await tap("#btn3d"); if (r) return r;
   await sleep(2500);
   if (await jsq(`(() => { const b = document.querySelector("#tfRisk [data-rk=ok]"); if (b && b.getClientRects().length) { b.click(); return true; } return false; })()`, false)) { await sleep(1500); if (!(await isNative())) await tap("#btn3d"); }
   await sleep(12000);
-  return (await isNative()) ? "" : "native 3D didn't open";
+  if (await isNative()) return "";
+  return `native 3D didn't open (${await jsq(WHY, "")})`;
 }
 const close3d = async () => { await jsq(`(() => { const T = window.Capacitor && window.Capacitor.Plugins.TrailMap; return T && T.close ? T.close().then(() => true, () => false) : false; })()`); await sleep(2500); };
 // The screen now: black where the map is? The page's own note that 3D couldn't draw?
