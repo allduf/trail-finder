@@ -47,6 +47,15 @@ const BRIDGE = `(() => {
   addEventListener("error", (e) => { if (e.message) post("/__log", { msg: String(e.message).slice(0, 200) + " @" + String(e.filename || "").split("/").pop().split("?")[0] + ":" + e.lineno }); });
   addEventListener("unhandledrejection", (e) => post("/__log", { msg: "promise: " + String(e.reason && (e.reason.message || e.reason) || "").split("\\n")[0].slice(0, 200) }));
   window.alert = () => {}; window.confirm = () => true;
+  // iPhone simulator only: WebKit asks "localhost would like to use your current location" on top of the app's own
+  // permission (this test's site is localhost), and the page stops until it's answered: "sport is null" in Hunting,
+  // 2026-12-05. The phone's location is given here instead (Whistler, as the simulator's own).
+  if (/iPhone|iPad/.test(navigator.userAgent) && navigator.geolocation) {
+    const at = () => ({ coords: { latitude: 50.1163, longitude: -122.9574, accuracy: 10, altitude: 670, altitudeAccuracy: 10, heading: null, speed: null }, timestamp: Date.now() });
+    let n = 0;
+    const g = { getCurrentPosition: (ok) => setTimeout(() => ok(at()), 50), watchPosition: (ok) => { const id = ++n; setTimeout(() => ok(at()), 50); return id; }, clearWatch: () => {} };
+    try { Object.defineProperty(navigator, "geolocation", { value: g, configurable: true }); } catch {}
+  }
   (async () => {
     for (;;) {
       let c;
