@@ -88,8 +88,12 @@ public class RideService extends Service {
             stopSelf();
             return START_NOT_STICKY;
         }
-        if (!GpsEngine.get(this).running) { stopSelf(); return START_NOT_STICKY; }
-        return START_NOT_STICKY;
+        GpsEngine gps = GpsEngine.get(this);
+        // Started again by Android after it closed the app mid-ride (intent null): carry on recording into the same file.
+        if (intent == null) gps.resumeIfRecording();
+        if (!gps.running) { stopSelf(); return START_NOT_STICKY; }
+        // Sticky while a ride records, so Android starts it again if it has to close the app (alex 2026-12-05).
+        return gps.recording ? START_STICKY : START_NOT_STICKY;
     }
 
     @Override

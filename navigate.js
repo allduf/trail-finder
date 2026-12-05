@@ -1480,10 +1480,17 @@ body.nav-night:not(.base-adv) .leaflet-tile-pane { filter: invert(1) hue-rotate(
 
   async function offerResume() {
     const cur = await getCurrent();
-    if (!cur || rec) return;
-    if (cur.drive) { await delCurrent(); return; }   // directions to a place (go-there.js): not a ride to save
+    // Nothing to carry on: if the app's GPS still records by itself (it carries on after the app was closed mid-ride,
+    // alex's ski day 2026-12-05), stop it (native-gps.js).
+    const freeGps = () => { if (!rec && window.tfGps && tfGps.release) tfGps.release(); };
+    if (rec) return;
+    if (!cur) { freeGps(); return; }
+    if (cur.drive) { await delCurrent(); freeGps(); return; }   // directions to a place (go-there.js): not a ride to save
+    // What the app's GPS kept after the page closed (the app closed mid-ride): part of this ride, also if it's saved now.
+    if (window.tfGps && tfGps.leftover && !cur.end && await tfGps.leftover(cur.points)) await putCurrent(cur);
+    if (rec) return;
     const lastT = cur.points.length ? cur.points[cur.points.length - 1][3] : cur.start;
-    if (!cur.points.length && !cur.end && Date.now() - lastT > RESUME_MS) { await delCurrent(); return; }   // nothing recorded, long ago
+    if (!cur.points.length && !cur.end && Date.now() - lastT > RESUME_MS) { await delCurrent(); freeGps(); return; }   // nothing recorded, long ago
     const over = !!cur.end || Date.now() - lastT > RESUME_MS;
     const st = STATS.statsOf(cur.points, cur.start, cur.end || lastT, cur.breaks);
     const at = new Date(cur.start).toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" });
@@ -1492,8 +1499,8 @@ body.nav-night:not(.base-adv) .leaflet-tile-pane { filter: invert(1) hue-rotate(
       : `<b>You were recording a ride</b> (started ${esc(day + at)}, ${(st.dist / 1000).toFixed(2)} km so far) when the page closed.`;
     $("navResumeGo").hidden = over;
     resumeBox.hidden = false;
-    $("navResumeSave").onclick = async () => { if (!cur.end) cur.end = lastT; if (await saveOrSay(cur)) resumeBox.hidden = true; };
-    $("navResumeDrop").onclick = async () => { if (!confirm("Drop this ride? It won't be saved.")) return; await delCurrent(); resumeBox.hidden = true; };
+    $("navResumeSave").onclick = async () => { if (!cur.end) cur.end = lastT; if (await saveOrSay(cur)) { resumeBox.hidden = true; freeGps(); } };
+    $("navResumeDrop").onclick = async () => { if (!confirm("Drop this ride? It won't be saved.")) return; await delCurrent(); resumeBox.hidden = true; freeGps(); };
     $("navResumeGo").onclick = () => start();
   }
   offerResume();

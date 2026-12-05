@@ -131,13 +131,39 @@ final class GpsEngine {
     // ---------- the calls from the page ----------
 
     void startRecording() {
+        boolean was = running;
         recording = true;
+        resumedAt = 0;
+        markRecording(true);
+        begin();
+        tune();
+        if (was) RideService.start(ctx);   // already on for live location: start it again, so it turns sticky
+    }
+
+    // A ride still recording when Android closed the app (out of memory, a crash: alex's ski day 2026-12-05 lost
+    // 101 min on the iPhone that way). RideService is sticky while a ride records, so Android starts it again, and the
+    // GPS goes on into the same file; the page picks the fixes up when it opens (Keep recording).
+    private static final String PREFS = "trail-gps", KEY_REC = "recording";
+    private double resumedAt = 0;   // when Android started the ride service again by itself, or 0
+    private void markRecording(boolean on) {
+        try { ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putBoolean(KEY_REC, on).apply(); } catch (Exception ignored) {}
+    }
+    boolean wasRecording() {
+        try { return ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getBoolean(KEY_REC, false); } catch (Exception e) { return false; }
+    }
+    void resumeIfRecording() {
+        if (running || !wasRecording()) return;
+        // No fix for 12 h (or none at all): a ride left behind, so don't start the GPS for it.
+        if (saved.isEmpty() || fileOf().lastModified() < now() - KEEP_MS) { markRecording(false); return; }
+        recording = true;
+        resumedAt = now();
         begin();
         tune();
     }
 
     void stopRecording() {
         recording = false;
+        markRecording(false);
         turnList.clear();
         actTurn = ""; actTurnM = -1; actArrow = ""; actLeftKm = 0; actEta = 0;
         actOn = false;
@@ -305,6 +331,12 @@ final class GpsEngine {
             if (l.hasBearing()) fix.put("heading", (double) l.getBearing());
         } catch (Exception ignored) {}
         if (recording) { keep(fix); countActivity(l); }
+        // Carried on by itself and nobody came back to the ride in 12 h: it was left behind, so stop the GPS (the fixes
+        // stay in the file for the page).
+        if (recording && resumedAt > 0 && now() - resumedAt > KEEP_MS) {
+            recording = false; resumedAt = 0; markRecording(false);
+            if (liveCfg == null) { halt(); return; } else tune();
+        }
         if (listener != null) listener.onFix(fix);
         cueAt(l);
         if (l.getAccuracy() < 100) sendLive(l);

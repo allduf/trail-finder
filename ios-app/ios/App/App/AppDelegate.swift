@@ -1,5 +1,6 @@
 import UIKit
 import Capacitor
+import TrailGps
 
 @UIApplicationMain
 class AppDelegate: UIResponder, UIApplicationDelegate {
@@ -7,7 +8,9 @@ class AppDelegate: UIResponder, UIApplicationDelegate {
     var window: UIWindow?
 
     func application(_ application: UIApplication, didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]?) -> Bool {
-        // Override point for customization after application launch.
+        // A ride still recording when the app was closed (a crash, or iOS needing the memory): iOS opens the app again in
+        // the background for it, and recording carries on (TrailGps RideRescue.swift, alex's ski day 2026-12-05).
+        RideRescue.appLaunched()
         return true
     }
 
