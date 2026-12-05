@@ -20,7 +20,7 @@
   if (N.on) N.on("closed", () => { had = false; picsSent = false; });   // a new native screen starts with nothing to clear
   N.addLayer("moto", () => {
     if (ios && !(N.has && N.has("moto-safe"))) return null;
-    const d = window.tfMoto && window.tfMoto.native3d ? window.tfMoto.native3d() : null;
+    const d = window.tfMoto && window.tfMoto.native3d ? window.tfMoto.native3d(true) : null;   // true: it draws them, the flat map's roads can go
     if (!d) { if (!had) return null; had = false; return JSON.stringify({ roads: false, ften: "", pts: [] }); }
     had = true;
     d.pts = d.pts.map((p) => [p[0], p[1], p[2], p[3], t(p[4])]);

@@ -1997,6 +1997,12 @@ async function appBuild(kind, desk = false) {
         await until(() => document.querySelectorAll(".mt-pin").length > 0, null, 30_000).catch(() => {});
         const pins = await ev(() => document.querySelectorAll(".mt-pin").length);
         if (!(await ev(() => !!(window.tfMoto && typeof window.tfMoto.native3d === "function")))) throw new Error("tfMoto.native3d is missing: native 3D gets nothing for Moto");
+        // Moto's own roads map (a second graphics context) stayed on the flat map under native 3D and moved with every move
+        // there (native 3D lag review, 2026-11-29); it goes while the phone draws the roads, and comes back after.
+        const glOn = () => ev(() => !!document.querySelector(".leaflet-motoGL-pane canvas"));
+        await until(() => !!document.querySelector(".leaflet-motoGL-pane canvas"), null, 15_000).catch(() => {});
+        const glBefore = await glOn();
+        if (!glBefore) throw new Error("Moto's dirt roads (on by default) weren't drawn on the flat map");
         try {
           // Filled areas (Where you can't ride, red at 12 %) go filled too, as on the flat map (builds from 2026-11-22 draw
           // tf-fill): one such area is put on the flat map here, so the check doesn't wait on the parks data.
@@ -2011,6 +2017,10 @@ async function appBuild(kind, desk = false) {
           const safe = await ev(() => window.tfNative.has("moto-safe"));
           if (!safe && o.moto) throw new Error("Moto's layer went to an iPhone build without moto-safe (it closes the app)");
           if (safe && !o.moto) throw new Error("native 3D opened with no Moto layer (no stops, no roads)");
+          if (safe && glBefore) {
+            await until(() => !document.querySelector(".leaflet-motoGL-pane canvas"), null, 3000).catch(() => {});
+            if (await glOn()) throw new Error("Moto's roads stayed drawn on the hidden flat map under native 3D");
+          }
           const d = safe ? JSON.parse(o.moto) : await ev(() => window.tfMoto.native3d());
           if (pins && !(d.pts && d.pts.length)) throw new Error(`the page shows ${pins} stops, native 3D got none`);
           if (!Array.isArray(d.pts)) throw new Error("native 3D got Moto with no list of stops");
@@ -2020,6 +2030,7 @@ async function appBuild(kind, desk = false) {
           if (await ev(() => document.documentElement.classList.contains("tf-under"))) { await tap3d(); await until(() => !document.documentElement.classList.contains("tf-under"), null, 4000).catch(() => {}); }
           else await back();
         }
+        if (glBefore && !(await until(() => !!document.querySelector(".leaflet-motoGL-pane canvas"), null, 15_000).then(() => true, () => false))) throw new Error("Moto's roads didn't come back on the flat map after native 3D");
       });
       // Layers the website's 3D map draws must reach native 3D too (alex 2026-11-22: "we lost a lot of things that work
       // on the web version"): Hiking's slope angle and Skiing's heatmap go as native-ground.js pictures.
