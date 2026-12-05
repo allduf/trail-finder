@@ -1377,8 +1377,9 @@ body.nav-night:not(.base-adv) .leaflet-tile-pane { filter: invert(1) hue-rotate(
   map.on("dragstart", unfollow);
   window.tfOnMapTap(map.getContainer(), unfollow);
   // A pinch or a wheel zoom too: the next fix zoomed the map back in to the ride's zoom, so you couldn't look further.
-  map.getContainer().addEventListener("touchstart", (e) => { if (e.touches.length > 1) unfollow(); }, { passive: true });
-  map.getContainer().addEventListener("wheel", unfollow, { passive: true });
+  const onMap = (e) => !(e.target && e.target.closest && e.target.closest(".leaflet-control, .leaflet-popup"));
+  map.getContainer().addEventListener("touchstart", (e) => { if (e.touches.length > 1 && onMap(e)) unfollow(); }, { passive: true });
+  map.getContainer().addEventListener("wheel", (e) => { if (onMap(e)) unfollow(); }, { passive: true });
   // The phone's own map under the page (native-map.js): moved or tapped by hand there (alex 2026-12-05, recording a ski
   // tour on the iPhone: "When I record I still want to be able to look on the map. It keeps bringing me back to my location").
   window.addEventListener("tf:handmove", unfollow);

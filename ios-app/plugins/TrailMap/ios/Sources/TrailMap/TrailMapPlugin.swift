@@ -24,8 +24,8 @@ import WebKit
 // 2026-11-20).
 // layer({ key, data }): one feature's data (NativeLayers.swift; open may carry them too as layers: { key: data }).
 // offline({ areas }): the iPhone's own copies of the saved offline areas (NativeOffline.swift).
-// Events back to the page: "moved" { lat, lon, zoom, bearing } after each move (the page loads the trails there and
-// sends them with update), and "closed" { lat, lon, zoom, bearing, details, open, tapLat, tapLon } when it's left:
+// Events back to the page: "moved" { lat, lon, zoom, bearing, hand } after each move (hand: by finger; the page loads the trails there and
+// sends them with update), "fingers" as a finger starts moving the map, and "closed" { lat, lon, zoom, bearing, details, open, tapLat, tapLon } when it's left:
 // details is true when "Details" was pressed on a trail's card, open is that trail's i (-1 when it has none) and
 // tapLat/tapLon where it was tapped (the page opens the trail there). Zoom is MapLibre's (the web map's minus 1).
 @objc(TrailMapPlugin)
@@ -386,7 +386,7 @@ final class TrailMapScreen: UIViewController, MLNMapViewDelegate, UIGestureRecog
                 map.userTrackingMode = .none
             }
             pitchTo(t ? TrailMapScreen.tilt : 0, at: at)
-        } else if isViewLoaded, !fingerMoving, let cam = o["cam"] as? [String: Any], let lat = (cam["lat"] as? NSNumber)?.doubleValue,
+        } else if isViewLoaded, let cam = o["cam"] as? [String: Any], let lat = (cam["lat"] as? NSNumber)?.doubleValue,
            let lon = (cam["lon"] as? NSNumber)?.doubleValue, let z = (cam["zoom"] as? NSNumber)?.doubleValue {
             endTilt()
             map.userTrackingMode = .none
@@ -829,7 +829,7 @@ final class TrailMapScreen: UIViewController, MLNMapViewDelegate, UIGestureRecog
         endTilt(quiet: true)
         if let a = at { map.setCenter(a.0, zoomLevel: a.1, animated: false) }
         let from = map.camera.pitch, length = max(0.35, 1.2 * Double(abs(to - from)) / Double(TrailMapScreen.tilt))
-        if abs(to - from) < 0.5 { onEvent?("moved", camera()); return }
+        if abs(to - from) < 0.5 { var c = camera(); c["hand"] = false; onEvent?("moved", c); return }
         // Following you (Record, Compass): the middle is yours, so only the tilt is eased, as before.
         if map.userTrackingMode != .none {
             let now = map.camera
@@ -850,13 +850,13 @@ final class TrailMapScreen: UIViewController, MLNMapViewDelegate, UIGestureRecog
     func endTilt(quiet: Bool = false) {
         guard tiltLink != nil else { return }
         tiltLink?.invalidate(); tiltLink = nil; tiltFrom = nil
-        if !left && !quiet { onEvent?("moved", camera()) }   // the page's flat map follows once, where the tilt ended
+        if !left && !quiet { var c = camera(); c["hand"] = false; onEvent?("moved", c) }   // the page's flat map follows once, where the tilt ended
     }
     func mapView(_ mapView: MLNMapView, regionWillChangeWith reason: MLNCameraChangeReason, animated: Bool) {
         let finger = !reason.isDisjoint(with: TrailMapScreen.byFinger)
         // "fingers": a finger starts moving the map. The page stops following the rider right away (Ride mode, alex
-        // 2026-12-05: "When I record I still want to be able to look on the map"), and a move the page asks for (cam)
-        // waits until the fingers are done, so the map is never pulled back from under them.
+        // 2026-12-05: "When I record I still want to be able to look on the map"), so its next fix doesn't pull the map
+        // back from under the fingers.
         if finger && !fingerMoving && !left { onEvent?("fingers", [:]) }
         if finger { fingerMoving = true; fingerMovedAt = CACurrentMediaTime() }
         if tiltLink != nil && !stepping && finger { endTilt() }

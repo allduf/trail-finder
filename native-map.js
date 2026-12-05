@@ -290,13 +290,15 @@
     if (Math.abs(e.zoom - nativeAt.zoom) >= 0.75) return true;
     return map.latLngToContainerPoint([nativeAt.lat, nativeAt.lon]).distanceTo(map.latLngToContainerPoint([e.lat, e.lon])) > 60;
   };
-  TrailMap.addListener("fingers", () => { if (open) handMove(); });
+  let fingersSaid = false;   // "fingers" told the page already: the move's "moved" (hand) doesn't again
+  TrailMap.addListener("fingers", () => { if (open) { fingersSaid = true; handMove(); } });
   TrailMap.addListener("moved", (e) => {
     if (Date.now() - camAt > 2500) movedAt = Date.now();
     if (!open) return;
     const hand = byHand(e || {});
     moved(); if (under) map.closePopup(); follow(e); later(moveWait);
-    if (hand) handMove();
+    if (hand && !fingersSaid) handMove();
+    fingersSaid = false;
   });
   TrailMap.addListener("closed", (e) => {
     open = false; clearTimeout(pending); moveWait = 500; sent = "";
