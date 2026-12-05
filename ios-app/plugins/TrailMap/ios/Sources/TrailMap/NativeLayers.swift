@@ -47,6 +47,7 @@ enum NativeLayers {
     // One line per feature (keep in alphabetical order: parallel pull requests then add different lines).
     static let all: [() -> NativeLayer] = [
         { NativeAvalanche() },                     // NativeAvalanche.swift: the avalanche card (its colours come through NativeGround)
+        { NativeContours() },       // NativeContours.swift: Topo's elevation lines, Map's little trees
         { NativeFingers() },        // NativeFingers.swift: two-finger measure
         { NativeFishing() },        // NativeFishing.swift: Fishing fills, names, spot, water colours, Crown land, depth pictures
         { NativeFishCreeks() },     // NativeFishing.swift: creeks from further away

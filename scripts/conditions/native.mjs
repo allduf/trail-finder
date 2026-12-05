@@ -91,7 +91,9 @@ createServer(async (req, res) => {
   let path, file;
   try { path = decodeURIComponent(u.pathname).replace(/^\/+/, "") || "index.html"; file = normalize(join(root, path)); } catch { res.writeHead(400).end(); return; }
   if (/^data\//.test(path)) {
-    try { const r = await fetch(LIVE + path + (u.search || "")); if (r.ok) { res.writeHead(200, { "content-type": r.headers.get("content-type") || "application/octet-stream" }).end(Buffer.from(await r.arrayBuffer())); return; } } catch {}
+    // (The body is read before the answer starts: a download cut off half way, then answered again below, stopped this
+    // server with "Cannot write headers after they are sent" and the app lost its page, 2026-12-04.)
+    try { const r = await fetch(LIVE + path + (u.search || "")); if (r.ok) { const b = Buffer.from(await r.arrayBuffer()); res.writeHead(200, { "content-type": r.headers.get("content-type") || "application/octet-stream" }).end(b); return; } } catch {}
   }
   try {
     const rel = relative(root, file);
@@ -101,8 +103,8 @@ createServer(async (req, res) => {
     if (path === "sw.js") data = Buffer.from("self.addEventListener('install', () => self.skipWaiting()); self.addEventListener('activate', (e) => e.waitUntil(self.registration.unregister()));");
     res.writeHead(200, { "content-type": TYPES[extname(file)] || "application/octet-stream", "cache-control": "no-store" }).end(data);
   } catch {
-    try { const r = await fetch(LIVE + path + (u.search || "")); res.writeHead(r.status, { "content-type": r.headers.get("content-type") || "application/octet-stream" }).end(Buffer.from(await r.arrayBuffer())); }
-    catch { res.writeHead(502).end(); }
+    try { const r = await fetch(LIVE + path + (u.search || "")); const b = Buffer.from(await r.arrayBuffer()); res.writeHead(r.status, { "content-type": r.headers.get("content-type") || "application/octet-stream" }).end(b); }
+    catch { if (!res.headersSent) res.writeHead(502).end(); }
   }
 }).listen(8080, "127.0.0.1");
 

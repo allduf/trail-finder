@@ -50,6 +50,8 @@ final class BaseStyles {
     // Its lake, peak and town names: 3D has its own (nameLayers), standing up and sharp at any distance.
     private static final java.util.Set<String> OWN_3D_NAMES = new java.util.HashSet<>(java.util.Arrays.asList("water-lbl", "peak", "place", "place-sm"));
     // true when it changed.
+    private static java.util.Map<String, android.graphics.Bitmap> drawnImages = new java.util.HashMap<>();
+    static synchronized java.util.Map<String, android.graphics.Bitmap> drawnImages() { return new java.util.HashMap<>(drawnImages); }
     static synchronized boolean setDrawn(String json) {
         if (json == null || json.equals(drawnJson)) return false;
         try {
@@ -61,6 +63,24 @@ final class BaseStyles {
                 out.put(k, v);
             }
             if (out.length() == 0) return false;
+            // The patterns its layers use (the little trees over the woods), as PNGs: NativeContours puts them in each style.
+            JSONObject imgs = in.optJSONObject("images");
+            if (imgs != null) {
+                java.util.Map<String, android.graphics.Bitmap> got = new java.util.HashMap<>();
+                for (java.util.Iterator<String> it = imgs.keys(); it.hasNext(); ) {
+                    String name = it.next();
+                    JSONObject o = imgs.optJSONObject(name);
+                    if (o == null) continue;
+                    try {
+                        byte[] b = android.util.Base64.decode(o.optString("png", ""), android.util.Base64.DEFAULT);
+                        android.graphics.Bitmap bmp = android.graphics.BitmapFactory.decodeByteArray(b, 0, b.length);
+                        if (bmp == null) continue;
+                        bmp.setDensity((int) Math.round(android.util.DisplayMetrics.DENSITY_DEFAULT * Math.max(1, o.optDouble("ratio", 1))));
+                        got.put(name, bmp);
+                    } catch (IllegalArgumentException e) { /* not a picture: left out */ }
+                }
+                drawnImages = got;
+            }
             drawn = out; drawnJson = json;
             return true;
         } catch (JSONException e) { return false; }

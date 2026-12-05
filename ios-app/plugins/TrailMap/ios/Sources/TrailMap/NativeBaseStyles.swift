@@ -1,4 +1,5 @@
 import Foundation
+import UIKit
 
 // The native 3D map's base maps, built like the web 3D map's (map3d.js, its style in build()): step 1 of making native 3D
 // the main 3D on phones (alex 2026-11-20). Every 3D style has, bottom to top: its ground pictures, the roads and paths
@@ -94,6 +95,7 @@ extension TrailMapScreen {
     // Its lake, peak and town names: 3D has its own (nameLayers), standing up and sharp at any distance.
     private static let own3DNames: Set<String> = ["water-lbl", "peak", "place", "place-sm"]
     private static var drawnJSON = ""
+    private(set) static var drawnImages: [String: UIImage] = [:]
     // true when it changed.
     @discardableResult static func setDrawn(_ json: String) -> Bool {
         guard json != drawnJSON, let data = json.data(using: .utf8), let obj = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else { return false }
@@ -103,6 +105,16 @@ extension TrailMapScreen {
             out[k] = Drawn(sources: src, layers: lay)
         }
         guard !out.isEmpty else { return false }
+        // The patterns its layers use (the little trees over the woods), as PNGs: NativeContours puts them in each style.
+        if let imgs = obj["images"] as? [String: Any] {
+            var got: [String: UIImage] = [:]
+            for (name, v) in imgs {
+                guard let o = v as? [String: Any], let b = o["png"] as? String, let d = Data(base64Encoded: b) else { continue }
+                let ratio = (o["ratio"] as? NSNumber)?.doubleValue ?? 1
+                if let img = UIImage(data: d, scale: CGFloat(max(1, ratio))) { got[name] = img }
+            }
+            drawnImages = got
+        }
         drawnJSON = json
         drawn = out
         return true

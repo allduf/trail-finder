@@ -11,6 +11,7 @@ import java.util.function.Supplier;
 final class NativeLayers {
     static final List<Supplier<NativeLayer>> ALL = List.of(
         NativeAvalanche::new,                  // NativeAvalanche.java: the avalanche card (its colours come through NativeGround)
+        NativeContours::new,                   // NativeContours.java: Topo's elevation lines, Map's little trees
         NativeFingers::new,                    // NativeFingers.java: two-finger measure
         NativeFishing::new,                    // NativeFishing.java: Fishing fills, names, spot, water, Crown land, depth pictures
         NativeFishing.Creeks::new,             // NativeFishing.java: Fishing creeks from further away
