@@ -1330,6 +1330,59 @@ async function lateCrashCheck() {
   results.push({ sport: "app", step: "A crash reopened late is still reported", ok: !problems.length, note: problems.join(" · "), shot: "" });
   console.log(`${problems.length ? "✗" : "✓"} App builds: a crash reopened late is still reported${problems.length ? "\n    " + problems.join("\n    ") : ""}`);
 }
+// alex's ski day at Whistler, 2026-12-05: the ride lost 101 min. The iPhone app (build 274) stopped in his pocket at about
+// 11:25 AM when the phone lost signal: the native map's "no signal" ground gave the hill shading one colour where this
+// MapLibre wants a list (NativeOffline.swift), and with the app closed nothing recorded until he opened it at 1:06 PM.
+// 1. Shadow and highlight colours of hill shading are lists, on the iPhone and Android.
+// 2. A ride carries on when the app is closed mid-ride: the iPhone joins its background location session again at launch
+//    (RideRescue.swift, from AppDelegate), Android starts its sticky ride service again; and the page stops that GPS
+//    (tfGps.release) once the ride is saved or dropped, but never while it records one.
+// Fails without the fix (a single colour, no RideRescue, no sticky service, no release).
+async function rideSurvivesCheck() {
+  const problems = [];
+  const swiftDir = join(root, APP_DIRS.ios), javaDir = join(root, APP_DIRS.android);
+  for (const f of (await readdir(swiftDir)).filter((f) => f.endsWith(".swift"))) {
+    const t = await readFile(join(swiftDir, f), "utf8");
+    for (const m of t.matchAll(/hillshade(Shadow|Highlight)Color\s*=\s*NSExpression\(forConstantValue:\s*(\S)/g))
+      if (m[2] !== "[") problems.push(`iPhone ${f}: hillshade ${m[1].toLowerCase()} colour must be a list ([colour]), a single one stops the app`);
+  }
+  for (const f of (await readdir(javaDir)).filter((f) => f.endsWith(".java"))) {
+    const t = await readFile(join(javaDir, f), "utf8");
+    for (const m of t.matchAll(/hillshade(Shadow|Highlight)Color\(\s*(new String\[\])?/g))
+      if (!m[2]) problems.push(`Android ${f}: hillshade ${m[1].toLowerCase()} colour must be a list (new String[] { ... })`);
+  }
+  const gpsIos = "ios-app/plugins/TrailGps/ios/Sources/TrailGps";
+  const rescue = await readFile(join(root, gpsIos, "RideRescue.swift"), "utf8").catch(() => "");
+  const plugin = await readFile(join(root, gpsIos, "TrailGpsPlugin.swift"), "utf8");
+  const delegate = await readFile(join(root, "ios-app/ios/App/App/AppDelegate.swift"), "utf8");
+  if (!/CLBackgroundActivitySession\(\)/.test(rescue) || !/CLLocationUpdate\.liveUpdates/.test(rescue)) problems.push("iPhone: RideRescue.swift must hold a background activity session and live updates while a ride records");
+  if (!/didFinishLaunchingWithOptions[\s\S]*?RideRescue\.appLaunched\(\)[\s\S]*?return true/.test(delegate)) problems.push("iPhone: AppDelegate must call RideRescue.appLaunched() at launch (iOS opens the app again mid-ride)");
+  if ((plugin.match(/RideRescue\.shared\.began\(\)/g) || []).length < 2 || !/RideRescue\.shared\.ended\(\)/.test(plugin) || !/RideRescue\.shared\.attach/.test(plugin)) problems.push("iPhone: TrailGps start must call began(), stop ended(), and load attach()");
+  const gpsAnd = "android-app/plugins/TrailGps/android/src/main/java/com/allduf/trailgps";
+  const svc = await readFile(join(root, gpsAnd, "RideService.java"), "utf8"), eng = await readFile(join(root, gpsAnd, "GpsEngine.java"), "utf8");
+  if (!/START_STICKY\b/.test(svc.replace(/START_NOT_STICKY/g, "")) || !/intent == null\) gps\.resumeIfRecording\(\)/.test(svc)) problems.push("Android: RideService must be sticky while a ride records and carry on recording when Android starts it again");
+  if (!/void startRecording\(\) \{[\s\S]*?markRecording\(true\)/.test(eng) || !/void stopRecording\(\) \{[\s\S]*?markRecording\(false\)/.test(eng)) problems.push("Android: GpsEngine must remember a ride is recording (markRecording)");
+  // native-gps.js: release() stops the app's GPS only when it still runs and no ride is recording on the page.
+  const vm = await import("node:vm");
+  const src = await readFile(join(root, "native-gps.js"), "utf8");
+  const run = async (watchFirst) => {
+    const calls = [];
+    const C = { isNativePlatform: () => true, PluginHeaders: [{ name: "TrailGps" }], addListener: () => ({ remove() {} }),
+      nativePromise: async (p, m) => { calls.push(m); return m === "fixes" ? { fixes: [], running: true } : { running: true }; } };
+    const w = { Capacitor: C, navigator: {} };
+    vm.runInNewContext(src, Object.assign(w, { window: w }));
+    if (watchFirst) w.tfGps.watch(() => {}, () => {});
+    await w.tfGps.release();
+    await new Promise((r) => setTimeout(r, 0));
+    return calls;
+  };
+  if (!(await run(false)).includes("stop")) problems.push("native-gps.js: release() must stop the app's GPS left recording after the ride is saved or dropped");
+  if ((await run(true)).includes("stop")) problems.push("native-gps.js: release() must never stop the GPS while a ride records");
+  for (const [f, re] of [["navigate.js", /navResumeDrop[\s\S]{0,200}freeGps\(\)/], ["ride.html", /freeGps\(\);/]])
+    if (!re.test(await readFile(join(root, f), "utf8"))) problems.push(`${f}: a ride saved or dropped from the carry-on box must release the app's GPS`);
+  results.push({ sport: "app", step: "A ride keeps recording if the app closes (no-signal map crash)", ok: !problems.length, note: problems.join(" · "), shot: "" });
+  console.log(`${problems.length ? "✗" : "✓"} App builds: a ride keeps recording if the app closes (no-signal map crash)${problems.length ? "\n    " + problems.join("\n    ") : ""}`);
+}
 // Usage never holds anything personal (2026-11-27: tapping the Account button stored the signed-in person's email,
 // its tooltip). usage.js runs with a stand-in page; taps on the Account button, a cabin trip's names, a menu of names
 // and a plain button, and an email, phone number and map point passed to tfUse, must reach the queue without them.
@@ -2335,6 +2388,7 @@ await fullKeysCheck().catch((e) => results.push({ sport: "app", step: `iPhone bu
 await testPhonesCheck().catch((e) => results.push({ sport: "app", step: "Test phones send no usage", ok: false, note: String(e.message || e).slice(0, 200), shot: "" }));
 await lateCrashCheck().catch((e) => results.push({ sport: "app", step: "A crash reopened late is still reported", ok: false, note: String(e.message || e).slice(0, 200), shot: "" }));
 await gpsGapCheck().catch((e) => results.push({ sport: "app", step: "A GPS gap on a ski tour is explained under the map", ok: false, note: String(e.message || e).slice(0, 200), shot: "" }));
+await rideSurvivesCheck().catch((e) => results.push({ sport: "app", step: "A ride keeps recording if the app closes (no-signal map crash)", ok: false, note: String(e.message || e).slice(0, 200), shot: "" }));
 await usagePrivateCheck().catch((e) => results.push({ sport: "app", step: "Usage holds nothing personal", ok: false, note: String(e.message || e).slice(0, 200), shot: "" }));
 for (const kind of ["ios", "iosu", "android", "web"]) await appBuild(kind);
 }

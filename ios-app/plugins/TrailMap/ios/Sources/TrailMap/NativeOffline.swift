@@ -88,8 +88,10 @@ final class NativeOffline: NativeLayer {
         style.addSource(dem)
         let shade = MLNHillshadeStyleLayer(identifier: "tf-off-shade", source: dem)
         shade.hillshadeExaggeration = NSExpression(forConstantValue: 0.35)
-        shade.hillshadeShadowColor = NSExpression(forConstantValue: UIColor(red: 0x3a / 255.0, green: 0x4a / 255.0, blue: 0x66 / 255.0, alpha: 1))
-        shade.hillshadeHighlightColor = NSExpression(forConstantValue: UIColor.white)
+        // Shadow and highlight are lists of colours in this MapLibre (one per light direction, as on Android): a single
+        // colour stopped the app the moment the phone lost signal (alex's ski day 2026-12-05, iPhone build 274).
+        shade.hillshadeShadowColor = NSExpression(forConstantValue: [UIColor(red: 0x3a / 255.0, green: 0x4a / 255.0, blue: 0x66 / 255.0, alpha: 1)])
+        shade.hillshadeHighlightColor = NSExpression(forConstantValue: [UIColor.white])
         shade.hillshadeAccentColor = NSExpression(forConstantValue: UIColor(red: 0x5a / 255.0, green: 0x6a / 255.0, blue: 0x80 / 255.0, alpha: 1))
         put(shade)
 

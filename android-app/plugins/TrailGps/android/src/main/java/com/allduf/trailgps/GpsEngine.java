@@ -132,12 +132,33 @@ final class GpsEngine {
 
     void startRecording() {
         recording = true;
+        markRecording(true);
+        begin();
+        tune();
+    }
+
+    // A ride still recording when Android closed the app (out of memory, a crash: alex's ski day 2026-12-05 lost
+    // 101 min on the iPhone that way). RideService is sticky while a ride records, so Android starts it again, and the
+    // GPS goes on into the same file; the page picks the fixes up when it opens (Keep recording).
+    private static final String PREFS = "trail-gps", KEY_REC = "recording";
+    private void markRecording(boolean on) {
+        try { ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putBoolean(KEY_REC, on).apply(); } catch (Exception ignored) {}
+    }
+    boolean wasRecording() {
+        try { return ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getBoolean(KEY_REC, false); } catch (Exception e) { return false; }
+    }
+    void resumeIfRecording() {
+        if (running || !wasRecording()) return;
+        // No fix for 12 h (or none at all): a ride left behind, so don't start the GPS for it.
+        if (saved.isEmpty() || fileOf().lastModified() < now() - KEEP_MS) { markRecording(false); return; }
+        recording = true;
         begin();
         tune();
     }
 
     void stopRecording() {
         recording = false;
+        markRecording(false);
         turnList.clear();
         actTurn = ""; actTurnM = -1; actArrow = ""; actLeftKm = 0; actEta = 0;
         actOn = false;

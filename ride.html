@@ -474,6 +474,9 @@ body.sport-other .mtb-only, body.sport-other #stravaBox, body.sport-other #share
   // The iPhone app's swipe back from the left edge (native.js) goes back a page, never while a ride is recording.
   window.tfBackSwipe = { only: true, can: () => !rec && history.length > 1, el: () => document.body, go: () => history.back() };
   let gps = null, wakeLock = null, ticker = null, lastFix = null, lastSave = 0;
+  // No ride left on this page (saved or discarded): if the app's GPS still records one by itself (it carries on after
+  // the app was closed mid-ride, alex's ski day 2026-12-05), stop it (native-gps.js).
+  const freeGps = () => { if (!gps && window.tfGps && tfGps.release) tfGps.release(); };
 
   function showGps(text, warn) { const el = $("gpsMsg"); el.textContent = text; el.classList.toggle("warn", !!warn); }
   function onFix(pos) {
@@ -690,7 +693,7 @@ body.sport-other .mtb-only, body.sport-other #stravaBox, body.sport-other #share
       await dbPut("rides", ride);
       uploadSoon(ride.id);
       if (window.tfShare) window.tfShare.kick();
-      if (!editing) { await dbDel("current", "current"); rec = null; recLine.setLatLngs([]); renderLive(); showGps(SP === "mtb" ? "Ride saved. Press Start for the next one." : `${PAGE[0][0].toUpperCase() + PAGE[0].slice(1)} saved. Press Start for the next one.`); window.tfHappy && window.tfHappy("ride saved"); }
+      if (!editing) { await dbDel("current", "current"); rec = null; freeGps(); recLine.setLatLngs([]); renderLive(); showGps(SP === "mtb" ? "Ride saved. Press Start for the next one." : `${PAGE[0][0].toUpperCase() + PAGE[0].slice(1)} saved. Press Start for the next one.`); window.tfHappy && window.tfHappy("ride saved"); }
       try { navigator.storage && navigator.storage.persist && navigator.storage.persist(); } catch {}
       await countRides();
       if (!editing && ride.sport === "hunt") { location.href = "index.html#myhunts"; return; }   // straight to My hunts on the map
@@ -708,7 +711,7 @@ body.sport-other .mtb-only, body.sport-other #stravaBox, body.sport-other #share
   $("discardBtn").addEventListener("click", async () => {
     if (!confirm(`Discard this ${SP === "mtb" ? "ride" : PAGE[0]}? It won't be saved.`)) return;
     await dbDel("current", "current");
-    rec = null; recLine.setLatLngs([]); renderLive(); showGps(SP === "mtb" ? "Ride discarded. Press Start when you're ready." : `${PAGE[0][0].toUpperCase() + PAGE[0].slice(1)} discarded. Press Start when you're ready.`);
+    rec = null; freeGps(); recLine.setLatLngs([]); renderLive(); showGps(SP === "mtb" ? "Ride discarded. Press Start when you're ready." : `${PAGE[0][0].toUpperCase() + PAGE[0].slice(1)} discarded. Press Start when you're ready.`);
     show("record");
   });
 

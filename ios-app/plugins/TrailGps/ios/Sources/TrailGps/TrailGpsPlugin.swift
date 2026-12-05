@@ -11,7 +11,8 @@ import UIKit
 // Unlike the web page's GPS it keeps going with the phone locked or the app in the background
 // (UIBackgroundModes "location" in the app's Info.plist; iOS shows the blue location pill meanwhile).
 // Every fix is also written to a file, so the page can fetch the ones it missed while iOS held it
-// asleep, reloaded it, or the app was closed mid-ride.
+// asleep, reloaded it, or the app was closed mid-ride. If iOS closes the app mid-ride, RideRescue.swift (iOS 17+) has
+// iOS open it again in the background and goes on writing fixes to that file.
 // Spoken directions (navigate.js): speak(text) says it over the music (which dips meanwhile), and
 // cues(list) hands over a planned ride's turns ([lat, lon, metres, text]) so they are still spoken
 // with the phone locked, when the page itself is asleep: each one once, when a fix comes that close.
@@ -101,22 +102,26 @@ public class TrailGpsPlugin: CAPPlugin, CAPBridgedPlugin, CLLocationManagerDeleg
     private var turnTotal: Double = 0
     private var turnMps: Double = 13
 
-    private var fileURL: URL {
-        let dir = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
-        try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
-        return dir.appendingPathComponent("ride-fixes.jsonl")
-    }
+    private var fileURL: URL { RideRescue.fileURL }
 
     override public func load() {
         DispatchQueue.main.async {
-            guard let text = try? String(contentsOf: self.fileURL, encoding: .utf8) else { return }
-            let since = Date().timeIntervalSince1970 * 1000 - TrailGpsPlugin.keepMs
-            self.saved = text.split(separator: "\n").compactMap { line in
-                guard let fix = try? JSONSerialization.jsonObject(with: Data(line.utf8)) as? [String: Any],
-                      (fix["time"] as? Double ?? 0) > since else { return nil }
-                return fix
+            if let text = try? String(contentsOf: self.fileURL, encoding: .utf8) {
+                let since = Date().timeIntervalSince1970 * 1000 - TrailGpsPlugin.keepMs
+                self.saved = text.split(separator: "\n").compactMap { line in
+                    guard let fix = try? JSONSerialization.jsonObject(with: Data(line.utf8)) as? [String: Any],
+                          (fix["time"] as? Double ?? 0) > since else { return nil }
+                    return fix
+                }
+                if self.saved.isEmpty { try? FileManager.default.removeItem(at: self.fileURL) }
             }
-            if self.saved.isEmpty { try? FileManager.default.removeItem(at: self.fileURL) }
+            // The app was closed mid-ride and iOS opened it again (RideRescue.swift): its fixes come here now, kept and
+            // passed to the page like the plugin's own, until the page carries on with the ride (start).
+            RideRescue.shared.attach { [weak self] fix in
+                guard let self = self else { return }
+                self.keep(fix)
+                self.notifyListeners("fix", data: fix)
+            }
         }
     }
 
@@ -131,6 +136,7 @@ public class TrailGpsPlugin: CAPPlugin, CAPBridgedPlugin, CLLocationManagerDeleg
                 call.reject("Location is turned off for Trail Finder", "DENIED")
             default:
                 self.recording = true
+                RideRescue.shared.began()
                 self.begin()
                 self.tune()
                 call.resolve(["running": true])
@@ -160,6 +166,7 @@ public class TrailGpsPlugin: CAPPlugin, CAPBridgedPlugin, CLLocationManagerDeleg
     @objc func stop(_ call: CAPPluginCall) {
         DispatchQueue.main.async {
             self.recording = false
+            RideRescue.shared.ended()
             self.turnList = []
             self.actTurn = ""; self.actTurnM = -1; self.actArrow = ""; self.actLeftKm = 0; self.actEta = 0
             self.endActivity()
@@ -178,7 +185,7 @@ public class TrailGpsPlugin: CAPPlugin, CAPBridgedPlugin, CLLocationManagerDeleg
         DispatchQueue.main.async {
             call.resolve([
                 "fixes": self.saved.filter { ($0["time"] as? Double ?? 0) > after },
-                "running": self.running
+                "running": self.running || RideRescue.shared.rescuing
             ])
         }
     }
@@ -518,6 +525,7 @@ public class TrailGpsPlugin: CAPPlugin, CAPBridgedPlugin, CLLocationManagerDeleg
             return
         }
         recording = true
+        RideRescue.shared.began()
         begin()
         tune()
         calls.forEach { $0.resolve(["running": true]) }
@@ -525,15 +533,7 @@ public class TrailGpsPlugin: CAPPlugin, CAPBridgedPlugin, CLLocationManagerDeleg
 
     public func locationManager(_ m: CLLocationManager, didUpdateLocations locations: [CLLocation]) {
         for l in locations where l.horizontalAccuracy >= 0 {
-            var fix: [String: Any] = [
-                "lat": l.coordinate.latitude,
-                "lon": l.coordinate.longitude,
-                "acc": l.horizontalAccuracy,
-                "time": (l.timestamp.timeIntervalSince1970 * 1000).rounded()
-            ]
-            if l.verticalAccuracy >= 0 { fix["alt"] = l.altitude }
-            if l.speed >= 0 { fix["speed"] = l.speed }
-            if l.course >= 0 { fix["heading"] = l.course }
+            let fix = RideRescue.fixOf(l)
             if recording { keep(fix); countActivity(l) }
             notifyListeners("fix", data: fix)
             cueAt(l)

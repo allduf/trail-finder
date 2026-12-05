@@ -1,0 +1,1 @@
+In the iPhone and Android apps, a trip you record keeps recording if the app closes in the middle of it, and the 3D map no longer closes the app when the phone loses signal. ||| Dans les applis iPhone et Android, une sortie que vous enregistrez continue de s'enregistrer si l'appli se ferme en cours de route, et la carte 3D ne ferme plus l'appli quand le téléphone perd le signal.

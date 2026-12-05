@@ -1492,8 +1492,11 @@ body.nav-night:not(.base-adv) .leaflet-tile-pane { filter: invert(1) hue-rotate(
       : `<b>You were recording a ride</b> (started ${esc(day + at)}, ${(st.dist / 1000).toFixed(2)} km so far) when the page closed.`;
     $("navResumeGo").hidden = over;
     resumeBox.hidden = false;
-    $("navResumeSave").onclick = async () => { if (!cur.end) cur.end = lastT; if (await saveOrSay(cur)) resumeBox.hidden = true; };
-    $("navResumeDrop").onclick = async () => { if (!confirm("Drop this ride? It won't be saved.")) return; await delCurrent(); resumeBox.hidden = true; };
+    // Saved or dropped here: if the app's GPS still records this ride by itself (it carries on after the app was closed
+    // mid-ride, alex's ski day 2026-12-05), stop it (native-gps.js).
+    const freeGps = () => { if (!rec && window.tfGps && tfGps.release) tfGps.release(); };
+    $("navResumeSave").onclick = async () => { if (!cur.end) cur.end = lastT; if (await saveOrSay(cur)) { resumeBox.hidden = true; freeGps(); } };
+    $("navResumeDrop").onclick = async () => { if (!confirm("Drop this ride? It won't be saved.")) return; await delCurrent(); resumeBox.hidden = true; freeGps(); };
     $("navResumeGo").onclick = () => start();
   }
   offerResume();
