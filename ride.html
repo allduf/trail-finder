@@ -276,11 +276,11 @@ body.sport-other .mtb-only, body.sport-other #stravaBox, body.sport-other #share
     <h2 id="rTitle"></h2>
     <p class="when" id="rWhen"></p>
     <div class="map" id="rideMap" role="application" aria-label="Map of this ride"></div>
+    <p class="hint warn" id="rGaps"></p>
     <div class="finds" id="rFinds" aria-live="polite"></div>
     <div id="rShare"></div>
     <dl class="stats" id="rStats"></dl>
     <div class="profile" id="rProfile"></div>
-    <p class="hint warn" id="rGaps"></p>
     <p class="desc" id="rDesc"></p>
     <div class="photos" id="rPhotos"></div>
     <div class="actions">
@@ -441,16 +441,19 @@ body.sport-other .mtb-only, body.sport-other #stravaBox, body.sport-other #share
       <path d="${line}L${W} ${H - bot}L0 ${H - bot}Z" class="fill"/><path d="${line}" class="line" vector-effect="non-scaling-stroke"/></svg>
       <div class="prof-k"><span>${Math.round(Math.max(...pr.map((p) => p.a)))} m high · ${Math.round(Math.min(...pr.map((p) => p.a)))} m low</span><span>${km(total)} km</span></div>`;
   }
+  // A stretch with no GPS fix is drawn as a straight dashed line (or along the trails when filled in), and its straight
+  // line counts in the distance. Shown right under the map, so the dashed line is explained where it is seen
+  // (alex 2026-12-04, Flute tour: "Why I see a straight line?"). Each sentence its own span for the French.
   function gapsNote(pts, breaks) {
     const g = pts && pts.length > 1 ? gapsOf(pts, breaks) : [];
     if (!g.length) return "";
-    const filled = g.filter((x) => x.filled).length, mins = Math.round(g.reduce((a, x) => a + x.s, 0) / 60);
+    const filled = g.filter((x) => x.filled).length, mins = Math.max(1, Math.round(g.reduce((a, x) => a + x.s, 0) / 60));
     const inApp = !!(window.tfGps && tfGps.native);   // the iPhone app records with the phone locked
-    return `The GPS stopped ${g.length === 1 ? "once" : g.length + " times"} (${mins} min in all), most likely ${inApp ? "with no GPS signal or while the app was closed" : "while the phone was locked"}. ` +
-      (filled === g.length ? `${g.length === 1 ? "It's" : "They're"} filled in along the trails and dashed on the map.`
-        : !filled ? `${g.length === 1 ? "That stretch is a straight line" : "Those stretches are straight lines"}, dashed on the map.`
-        : `${filled} filled in along the trails, the rest straight lines, all dashed on the map.`) +
-      (inApp ? "" : " Next time, use Pocket in Ride mode instead of locking the phone.");
+    const why = `No GPS position for ${mins} min${g.length > 1 ? ` (${g.length} stretches)` : ""}, likely ${inApp ? "with no GPS signal or while the app was closed" : "while the phone was locked"}.`;
+    const how = filled === g.length ? "Filled in along the trails and dashed on the map."
+      : !filled ? "The map joins the two ends with a straight dashed line, and the distance counts that straight line."
+      : `${filled} filled in along the trails, the rest straight dashed lines. The distance counts them as drawn.`;
+    return `<span>${why}</span> <span>${how}</span>` + (inApp ? "" : " <span>Next time, use Pocket in Ride mode instead of locking the phone.</span>");
   }
 
   // ---------- maps ----------
@@ -480,9 +483,10 @@ body.sport-other .mtb-only, body.sport-other #stravaBox, body.sport-other #share
     if (!youMarker) { youMarker = L.marker(ll, { icon: youIcon, interactive: false }).addTo(recMap); recMap.setView(ll, 16); }
     else youMarker.setLatLng(ll);
     if (followYou) recMap.panTo(ll, { animate: false });
-    if (c.accuracy > MAX_ACC_M) { showGps(`Weak GPS signal (±${Math.round(c.accuracy)} m). Waiting for a better fix…`, true); return; }
-    showGps(rec ? `Recording · GPS ±${Math.round(c.accuracy)} m` : `GPS ready (±${Math.round(c.accuracy)} m)`);
-    if (!rec) return;
+    const weak = c.accuracy > MAX_ACC_M;
+    if (weak) showGps(`Weak GPS signal (±${Math.round(c.accuracy)} m). Waiting for a better fix…`, true);
+    else showGps(rec ? `Recording · GPS ±${Math.round(c.accuracy)} m` : `GPS ready (±${Math.round(c.accuracy)} m)`);
+    if (!rec || (weak && !(window.tfRideStats.weakOk && window.tfRideStats.weakOk(c.accuracy, t, rec.points[rec.points.length - 1])))) return;
     const p = [+c.latitude.toFixed(6), +c.longitude.toFixed(6), c.altitude == null ? null : +c.altitude.toFixed(1), t, Math.round(c.accuracy)];
     const last = rec.points[rec.points.length - 1];
     if (last) {
@@ -797,7 +801,9 @@ body.sport-other .mtb-only, body.sport-other #stravaBox, body.sport-other #share
       rideMap.fitBounds(line.getBounds(), { padding: [20, 20], maxZoom: 17 });
     }
     // Stretches with no trail on the map: offered as possible new trails (ride-finds.js).
-    if (window.tfRideFinds) window.tfRideFinds.mount($("rFinds"), r, rideMap); else $("rFinds").innerHTML = "";
+    // Possible new trails is a riding feature: not under a ski tour, hunt or other sport's track (every sport its own).
+    if (window.tfRideFinds && kindOf(r) === "mtb") window.tfRideFinds.mount($("rFinds"), r, rideMap);
+    else { $("rFinds").innerHTML = ""; if (rideMap._findsLayer) rideMap._findsLayer.clearLayers(); }
     if (window.tfShare) window.tfShare.mountRide($("rShare"), r);   // "Help improve Trail Finder" (share.js)
   }
   $("backToRides").addEventListener("click", () => { location.hash = "#rides"; });

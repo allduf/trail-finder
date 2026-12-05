@@ -29,6 +29,9 @@
   // "de" before a place: "du stationnement", not "de le stationnement".
   function deOf(n) { var x = tw(n); return /^le /.test(x) ? "du " + x.slice(3) : /^les /.test(x) ? "des " + x.slice(4) : "de " + x; }
   var R = [
+    // ride.html gapsNote: "No GPS position for 12 min (2 stretches), likely while the phone was locked."
+    [/^No GPS position for (\d+) min(?: \((\d+) stretches\))?, likely (with no GPS signal or while the app was closed|while the phone was locked)\.$/, function (m, n, k, w) { return "Aucune position GPS pendant " + n + " min" + (k ? " (" + k + " passages)" : "") + ", probablement " + (/^with/.test(w) ? "sans signal GPS ou pendant que l'app était fermée" : "pendant que le téléphone était verrouillé") + "."; }],
+    [/^(\d+) filled in along the trails, the rest straight dashed lines\. The distance counts them as drawn\.$/, "$1 complétés le long des sentiers, les autres en lignes droites pointillées. La distance les compte comme tracés."],
     // Plan a route's loop from Ask (moto.js askedHtml): asked vs planned, by length or riding time
     [/^You asked for a loop of about (.+?)(?: from (.+?))?: this one is (.+)\.$/, function (m, a, f, g) {
       var fr = function (x) { return x.replace(/^about /, "environ ").replace(/ of riding/, " de route").replace(/\(estimate\)/, "(estimation)"); };

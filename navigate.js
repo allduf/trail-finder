@@ -466,7 +466,7 @@ body.sport-hunt #navRideBtn, body.sport-fish #navRideBtn { display: none; }
     nav.load();
     updateTrail(p, c.accuracy);
     updateRoute(p, c.accuracy);
-    if (!rec || rec.paused || c.accuracy > MAX_ACC_M) return;
+    if (!rec || rec.paused || (c.accuracy > MAX_ACC_M && !(STATS.weakOk && STATS.weakOk(c.accuracy, t, rec.points[rec.points.length - 1])))) return;
     const q = [+c.latitude.toFixed(6), +c.longitude.toFixed(6), c.altitude == null ? null : +c.altitude.toFixed(1), t, Math.round(c.accuracy)];
     const last = rec.points[rec.points.length - 1], fresh = (rec.breaks || []).includes(rec.points.length);
     if (last) {
