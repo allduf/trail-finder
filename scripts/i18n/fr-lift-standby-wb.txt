@@ -1,0 +1,3 @@
+Past its opening time and not running yet: the resort lists it as scheduled. ||| Passé son heure d'ouverture et pas encore en marche : la station l'indique comme prévue.
+Closed for today: past its closing time. ||| Fermée pour aujourd'hui : passé son heure de fermeture.
+Whistler Blackcomb lifts that are past their opening time and not running yet now show orange (standby) instead of red. ||| Les remontées de Whistler Blackcomb passé leur heure d'ouverture et pas encore en marche s'affichent maintenant en orange (en attente) plutôt qu'en rouge.

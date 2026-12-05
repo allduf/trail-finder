@@ -154,6 +154,16 @@ dialog.lf-dlg .lf-today dd { font-weight: 400; overflow-wrap: anywhere; }
   document.addEventListener("visibilitychange", () => { if (!document.hidden && shown() && Date.now() - gotAt > EVERY) poll(); });
   map.on("moveend", () => { if (shown() && near().some((id) => !live[id])) poll(); });
 
+  // Whistler Blackcomb (Vail's feed) keeps a lift that hasn't started at its opening time as "scheduled", while its own
+  // page says standby: Harmony showed red here on 2026-12-04 while WB listed it on standby (alex). Past the lift's
+  // opening time (resort time) it is shown on standby; past its closing time, closed for the day; before, scheduled.
+  const TZ = { vail: "America/Vancouver" };
+  function late(x, src) {
+    if (x.s !== "scheduled" || !TZ[src] || !/^\d\d?:\d\d$/.test(x.o || "") || !/^\d\d?:\d\d$/.test(x.c || "")) return x;
+    const hm = (s) => { const [h, m] = s.split(":"); return +h * 60 + +m; };
+    const now = hm(new Date().toLocaleTimeString("en-GB", { timeZone: TZ[src], hour: "2-digit", minute: "2-digit", hour12: false }));
+    return now >= hm(x.c) ? { ...x, s: "closed", day: 1 } : now >= hm(x.o) ? { ...x, s: "hold", late: 1 } : x;
+  }
   const norm = (s) => String(s || "").toLowerCase().replace(/['’]/g, "").replace(/[^a-z0-9]+/g, " ").trim();
   // The resort's status for one lift: by the name the build matched (st), else by the same name.
   function statusOf(l) {
@@ -161,7 +171,7 @@ dialog.lf-dlg .lf-today dd { font-weight: 400; overflow-wrap: anywhere; }
     if (!resorts[l.r] || !resorts[l.r].live) return { s: "none" };
     if (!v || !v.lifts) return { s: "none", wait: true };
     const st = norm(l.st || l.n), x = v.lifts.find((y) => norm(y.n) === st);
-    if (x) return { ...x, t: v.t };
+    if (x) return late({ ...x, t: v.t }, v.src);
     // A resort that only says how many lifts run (Ski Garceau: "0/2 Remontées mécaniques"): none running = this one is
     // closed, all running = open; some = we can't tell which (never guessed).
     const cnt = v.sum && (/^(magic_carpet|rope_tow)$/.test(l.k) ? v.sum.carpets || v.sum.lifts : v.sum.lifts);
@@ -290,7 +300,7 @@ dialog.lf-dlg .lf-today dd { font-weight: 400; overflow-wrap: anywhere; }
     const c = C[st.s] || C.none, waiting = st.s === "none" && st.wait && !liveErr;
     const wait = st.w != null && st.s === "open" ? (st.w > 0 ? `<span><strong>${st.w} min</strong>wait</span>` : `<span><strong>No wait</strong>walk on</span>`) : "";
     const hours = st.o || st.c ? `${st.o ? fmtT(st.o) : "?"} – ${st.c ? fmtT(st.c) : "?"}` : "";
-    const why = st.some ? `${esc(r.name || "The resort")} says ${st.some[0]} of its ${st.some[1]} lifts run today but not which ones.` : st.byCount ? `${esc(r.name || "The resort")} says ${st.byCount[0]} of its ${st.byCount[1]} lifts run today.` : st.s !== "none" ? "" : !r.live || (v && v.missing) ? `${esc(r.name || "This resort")} doesn't publish a lift status the app can read yet.` : liveErr ? esc(liveErr) + "." : waiting ? "Getting the live status…" : st.empty ? `${esc(r.name || "The resort")} hasn't posted its lift status yet (it starts when the season opens).` : "This lift isn't in the resort's lift report.";
+    const why = st.late ? "Past its opening time and not running yet: the resort lists it as scheduled." : st.day ? "Closed for today: past its closing time." : st.some ? `${esc(r.name || "The resort")} says ${st.some[0]} of its ${st.some[1]} lifts run today but not which ones.` : st.byCount ? `${esc(r.name || "The resort")} says ${st.byCount[0]} of its ${st.byCount[1]} lifts run today.` : st.s !== "none" ? "" : !r.live || (v && v.missing) ? `${esc(r.name || "This resort")} doesn't publish a lift status the app can read yet.` : liveErr ? esc(liveErr) + "." : waiting ? "Getting the live status…" : st.empty ? `${esc(r.name || "The resort")} hasn't posted its lift status yet (it starts when the season opens).` : "This lift isn't in the resort's lift report.";
     const seasonNote = (season(l.r) ? `<p class="lf-sub" style="margin:8px 0 0">Closed for the season: the resort's last lift report was ${esc(new Date(v.t).toLocaleDateString(undefined, { month: "short", day: "numeric" }))}.</p>` : "")
       // Every lift closed in the resort's report (any age), no report yet, or no live status: never over a report of
       // lifts running (a resort can open early).
