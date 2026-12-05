@@ -1105,7 +1105,7 @@ async function buildEat() {
 
 // ---------- public fishing spots ----------
 const INDEX_HTML = readFileSync(new URL("../index.html", import.meta.url), "utf8");
-const OVERPASS = process.env.OVERPASS_URLS ? process.env.OVERPASS_URLS.split(",") : JSON.parse(INDEX_HTML.match(/const OVERPASS = (\[[^\]]+\]);/)[1]);
+const OVERPASS = process.env.OVERPASS_URLS ? process.env.OVERPASS_URLS.split(",") : JSON.parse(readFileSync(new URL("./overpass-servers.json", import.meta.url), "utf8")); // the data jobs' own list (the app's backup server had no data, 2026-12-05)
 async function overpass(q) {
   let last;
   for (let round = 0; round < 2; round++) for (const url of OVERPASS) {

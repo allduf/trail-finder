@@ -14,7 +14,7 @@ import { readFileSync, writeFileSync, readdirSync } from "node:fs";
 const SUPABASE_URL = "https://fohdmserpbkurcvcrbbb.supabase.co";
 const KEY = process.env.SUPABASE_SECRET_KEY;
 const html = readFileSync(new URL("../index.html", import.meta.url), "utf8");
-const OVERPASS = JSON.parse(html.match(/const OVERPASS = (\[[^\]]+\]);/)[1]);
+const OVERPASS = process.env.OVERPASS_URLS ? process.env.OVERPASS_URLS.split(",") : JSON.parse(readFileSync(new URL("./overpass-servers.json", import.meta.url), "utf8")); // the data jobs' own list (the app's backup server had no data, 2026-12-05)
 const MIN_RIDERS = 3;          // alex: results only when 3 or more riders back them up
 const STEP = 8;                // m between samples along lines
 const ON_TRAIL = 20;           // m: a sample this close to a trail is on it
