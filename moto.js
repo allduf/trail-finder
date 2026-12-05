@@ -600,7 +600,21 @@ body:not(.sport-moto) .mt-flybar { display: none !important; }
   // under the 3D map, they were a second map's worth of phone memory, and drawn again all at once when going back to
   // the flat map. The usage page showed the iPhone app dying twice there, on the Roads tab just after the 3D map
   // (alex 2026-11-16). Back on the flat map they come again (map3d.js sends "tf:3d" once its memory is let go).
-  const flat3d = () => map.getContainer().classList.contains("is3d");
+  // The same under the phone's own map once it draws Moto's roads itself (native-moto.js tells native3d(true)): a second
+  // graphics context and road tiles nobody sees, moved with every move of the native map (native 3D lag review,
+  // 2026-11-29). The road under a tap or under you on a ride then comes from OpenFreeMap's own tile there (ofmRoadAt).
+  let natRoads = false, natHooked = false, natT = 0;
+  const underNative = () => natRoads && !!(window.tfNative && window.tfNative.isOpen && window.tfNative.isOpen());
+  // Back on the flat map: its roads come again (right away on the native map's "closed"; within 2 s when it didn't open
+  // after all, which sends no "closed").
+  function natCheck() {
+    clearTimeout(natT);
+    if (!natRoads) return;
+    if (underNative()) { natT = setTimeout(natCheck, 2000); return; }
+    natRoads = false;
+    showRoads(isMoto() && shown.has("roads"));
+  }
+  const flat3d = () => map.getContainer().classList.contains("is3d") || underNative();
   async function showRoads(on) {
     if (on && flat3d()) on = false;
     if (!on) { if (gl) { map.removeLayer(gl); gl = null; } return; }
@@ -643,6 +657,37 @@ body:not(.sport-moto) .mt-flybar { display: none !important; }
       const hits = m.queryRenderedFeatures([[p.x - px, p.y - px], [p.x + px, p.y + px]], { layers: ["mt-road", "mt-track"] });
       return hits.length ? { ...hits[0].properties } : null;
     } catch { return null; }
+  }
+  // The same from OpenFreeMap's zoom 14 tile at the point (read with moto-roads.js), with the roads layer's own filter,
+  // for when the flat map's roads are let go under the phone's own map. Below zoom 13 the drawn roads are the far tiles,
+  // which have no details: null there, as tileRoadAt. The last tile read is kept (a ride asks every 4 s).
+  let ofmTmpl = null, ofmLast = null, ofmFail = 0;
+  const segPx = (x, y, a, b) => { const dx = b[0] - a[0], dy = b[1] - a[1], l = dx * dx + dy * dy, t = l ? Math.max(0, Math.min(1, ((x - a[0]) * dx + (y - a[1]) * dy) / l)) : 0; return Math.hypot(x - a[0] - t * dx, y - a[1] - t * dy); };
+  async function ofmRoadAt(lat, lon, px = 12) {
+    const z = map.getZoom();
+    // Tracks are drawn from zoom 14 (OpenFreeMap's zoom 13 tiles have none). After a failure (no signal and not saved:
+    // the service worker answers saved maps), a rest of 30 s.
+    if (z < 13 || !shown.has("roads") || Date.now() - ofmFail < 30000) return null;
+    try {
+      const R = await loadRoads(), dec = R && (R.decode || R._decode);
+      if (!dec) return null;
+      if (!ofmTmpl) ofmTmpl = fetch(OFM.url).then((r) => r.json()).then((j) => j.tiles[0]).catch((e) => { ofmTmpl = null; throw e; });
+      const tmpl = await ofmTmpl, n = 2 ** 14, sn = Math.sin((lat * Math.PI) / 180);
+      const x = ((lon + 180) / 360) * n, y = (0.5 - Math.log((1 + sn) / (1 - sn)) / (4 * Math.PI)) * n, tx = Math.floor(x), ty = Math.floor(y), key = tx + "/" + ty;
+      if (!ofmLast || ofmLast.key !== key) {
+        const r = await fetch(tmpl.replace("{z}", 14).replace("{x}", tx).replace("{y}", ty));
+        if (!r.ok) { ofmFail = Date.now(); return null; }
+        ofmLast = { key, t: dec(new Uint8Array(await r.arrayBuffer())) };
+      }
+      const t = ofmLast.t, e = t.extent, x0 = (x - tx) * e, y0 = (y - ty) * e;
+      let best = null, bd = (px * 2 ** (14 - z) * e) / 256;   // screen pixels to tile units (256 px tiles)
+      for (const f of t.transportation) {
+        const g = f.tags;
+        if (!ROAD_CLASSES.includes(g.class) || (g.class === "track" && z < 14) || !(g.class === "track" || g.surface === "unpaved") || g.brunnel === "tunnel") continue;
+        for (const ln of f.lines) for (let i = 1; i < ln.length; i++) { const d = segPx(x0, y0, ln[i - 1], ln[i]); if (d < bd) { bd = d; best = g; } }
+      }
+      return best ? { ...best } : null;
+    } catch { ofmFail = Date.now(); return null; }
   }
 
   // ---------- points: gas, camping, hot springs, shops, ferries ----------
@@ -952,6 +997,7 @@ body:not(.sport-moto) .mt-flybar { display: none !important; }
   const spotMarker = L.marker([0, 0], { pane: "moto", interactive: false, keyboard: false, icon: L.divIcon({ className: "", html: `<div class="mt-pin" style="background:${ACC};width:16px;height:16px;margin:-8px 0 0 -8px;border-radius:50%"></div>`, iconSize: [0, 0] }) });
   function setSpot(lat, lon, how, pin) {
     spot = { lat, lon, how, pin, road: how === "tap" ? tileRoadAt(lat, lon) : null };
+    if (how === "tap" && !spot.road && !gl && underNative()) { const s = spot; ofmRoadAt(lat, lon).then((r) => { if (r && spot === s) { s.road = r; renderSpot(); } }); }
     if (how === "centre") spotLayer.removeLayer(spotMarker); else { spotMarker.setLatLng([lat, lon]); spotLayer.addLayer(spotMarker); }
     if (how !== "centre") { renderSpot(); showCard($("mtSpot")); }
     renderNow(); renderNear();
@@ -2185,8 +2231,9 @@ ${route.line.map((p) => `<trkpt lat="${p[0].toFixed(6)}" lon="${p[1].toFixed(6)}
     lastP = p;
     if (fill && Date.now() - (rideInfo.saved || 0) > 30000) { store.set("motoFill", fill); rideInfo.saved = Date.now(); }
     if (Date.now() - rideRoad.at > 4000) {
-      const t = tileRoadAt(p[0], p[1], 16);
-      rideRoad = { at: Date.now(), name: t ? t.name || (t.class === "track" ? "Track" : "Gravel road") : "", g: t ? gradeOfTile(t) : 1 };
+      const t = tileRoadAt(p[0], p[1], 16), at = Date.now(), set = (t) => { rideRoad = { at, name: t ? t.name || (t.class === "track" ? "Track" : "Gravel road") : "", g: t ? gradeOfTile(t) : 1 }; };
+      set(t);
+      if (!t && !gl && underNative()) ofmRoadAt(p[0], p[1], 16).then((r) => { if (r && rideRoad.at === at) set(r); });
     }
     let next = null;
     if (route && window.tfRide && window.tfRide.riding()) {
@@ -3055,8 +3102,14 @@ ${route.line.map((p) => `<trkpt lat="${p[0].toFixed(6)}" lon="${p[1].toFixed(6)}
     // The iPhone's native 3D map (native-moto.js): what web 3D draws for Moto (sync3d), as plain data. roads: the dirt
     // roads layer is on; road and track: their colours for your bike (the far tiles use the same two); ften: BC's forest
     // roads as a map image address; pts: the stops around the view, [lat, lon, kind, colour, name]. null outside Moto.
-    native3d: () => {
+    // sent: native-moto.js sends it to a native map that draws Moto (its roads), so the flat map's roads are let go.
+    native3d: (sent) => {
       if (!isMoto()) return null;
+      if (sent && window.tfNative && window.tfNative.isOpen && window.tfNative.isOpen()) {
+        if (!natHooked && window.tfNative.on) { natHooked = true; window.tfNative.on("closed", natCheck); }
+        if (!natRoads) { natRoads = true; natCheck(); }
+        if (gl || glLoading) setTimeout(() => showRoads(isMoto() && shown.has("roads")), 0);
+      }
       const cap = capOf(cur()), on = shown.has("roads");
       return { roads: on, road: FIT[fitOf(2, cap)][1], track: FIT[fitOf(3, cap)][1], ften: on ? ftenTiles(ftenSld()) : "",
         pts: (sentPts = pts3d.slice()).map((x) => [x.p[0], x.p[1], x.k, PT[x.k].c, x.p[2] || PT[x.k].name]) };

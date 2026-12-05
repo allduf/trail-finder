@@ -418,6 +418,7 @@
     // How many saved areas there are (for the card's note).
     count: () => areas().filter((a) => tmplOf(a)).length,
     forget() { last = null; },
+    decode,   // a tile's road layers (moto.js: the road under a tap under the phone's own map)
     _decode: decode, _build: build,   // for the tests
   };
 })();
