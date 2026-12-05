@@ -40,6 +40,7 @@ const LIVE = "https://trailfinderapp.ca/";
 const root = fileURLToPath(new URL("../../", import.meta.url));
 const TYPES = { ".html": "text/html; charset=utf-8", ".js": "text/javascript", ".css": "text/css", ".json": "application/json", ".png": "image/png",
   ".jpg": "image/jpeg", ".webp": "image/webp", ".svg": "image/svg+xml", ".webmanifest": "application/manifest+json", ".pbf": "application/x-protobuf", ".txt": "text/plain" };
+let noLoc = false;   // the iPhone page's stand-in location answers "denied" (Location off)
 const BRIDGE = `(() => {
   if (window.__tc) return; window.__tc = 1;
   const pid = Math.random().toString(36).slice(2), f = window.fetch.bind(window);
@@ -53,7 +54,10 @@ const BRIDGE = `(() => {
   if (/iPhone|iPad/.test(navigator.userAgent) && navigator.geolocation) {
     const at = () => ({ coords: { latitude: 50.1163, longitude: -122.9574, accuracy: 10, altitude: 670, altitudeAccuracy: 10, heading: null, speed: null }, timestamp: Date.now() });
     let n = 0;
-    const g = { getCurrentPosition: (ok) => setTimeout(() => ok(at()), 50), watchPosition: (ok) => { const id = ++n; setTimeout(() => ok(at()), 50); return id; }, clearWatch: () => {} };
+    // Location turned off for the app ("Location off" below): answered as the phone does then.
+    const off = __NOLOC__, no = (bad) => bad && setTimeout(() => bad({ code: 1, PERMISSION_DENIED: 1, message: "User denied Geolocation" }), 50);
+    const g = { getCurrentPosition: (ok, bad) => (off ? no(bad) : setTimeout(() => ok(at()), 50)),
+      watchPosition: (ok, bad) => { const id = ++n; if (off) no(bad); else setTimeout(() => ok(at()), 50); return id; }, clearWatch: () => {} };
     try { Object.defineProperty(navigator, "geolocation", { value: g, configurable: true }); } catch {}
   }
   (async () => {
@@ -86,7 +90,7 @@ createServer(async (req, res) => {
   // "Down": the runner's site doesn't answer at all (a phone with no connection opening the app for the first time).
   if (down) { req.socket.destroy(); return; }
   const u = new URL(req.url, "http://x");
-  if (u.pathname === "/__tc.js") { res.writeHead(200, { "content-type": "text/javascript", "cache-control": "no-store" }).end(BRIDGE); return; }
+  if (u.pathname === "/__tc.js") { res.writeHead(200, { "content-type": "text/javascript", "cache-control": "no-store" }).end(BRIDGE.replace("__NOLOC__", String(noLoc))); return; }
   if (u.pathname === "/__cmd") {
     const pid = u.searchParams.get("pid");
     if (pid !== current) { current = pid; for (const [, w] of inflight) w.done({ error: "page reloaded" }); inflight.clear(); }
@@ -422,6 +426,7 @@ async function restart() {
   // Location off.
   cond = "Location off";
   // Android: "Don't allow" kept (user-fixed), as after a person said no twice: no system question over the app.
+  noLoc = true;
   ios ? tryp(`xcrun simctl privacy booted revoke location ${APP}`) : ["ACCESS_FINE_LOCATION", "ACCESS_COARSE_LOCATION"].forEach((p) => { tryp(`adb shell pm revoke ${APP} android.permission.${p}`); tryp(`adb shell pm set-permission-flags ${APP} android.permission.${p} user-fixed`); });
   await restart();
   await step("My location says so", async () => {
@@ -431,6 +436,7 @@ async function restart() {
     const t = await jsq("document.body.innerText", "");
     return /Location wasn't shared|Allow location|location is off|Couldn't get your location/i.test(t) ? "" : "no words saying location is off";
   });
+  noLoc = false;
   ios ? tryp(`xcrun simctl privacy booted grant location-always ${APP}`) : ["ACCESS_FINE_LOCATION", "ACCESS_COARSE_LOCATION"].forEach((p) => { tryp(`adb shell pm clear-permission-flags ${APP} android.permission.${p} user-fixed`); tryp(`adb shell pm grant ${APP} android.permission.${p}`); });
 
   // First open with no connection: the app's own page, then the app by itself once the connection is back.
