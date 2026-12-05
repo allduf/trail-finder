@@ -1,4 +1,4 @@
-// Plan a route, two ways (like Komoot or Trailforks' route planner):
+// Plan a route, two ways (like other apps' route planners):
 // - Tap points: tap where you start, then each next point, and the route between them takes the trails and forest
 //   roads that make the most sense on a bike: one-way trails only their way, climbs on roads and climbing trails,
 //   descents on the downhill trails.
@@ -145,7 +145,7 @@
       .then((r) => (r.ok ? r.json() : Promise.reject(r.status)))
       .then((j) => j.elements.filter((x) => x.type === "way" && x.geometry && keep(x.tags))
         .map((x) => make(x.id, x.tags, x.geometry.map((g) => [+g.lat.toFixed(5), +g.lon.toFixed(5)]))));
-    const osmApi = () => fetch(`https://api.openstreetmap.org/api/0.6/map.json?bbox=${w},${s},${e},${n}`, { signal: AbortSignal.timeout(20000) })
+    const osmBox = (s, w, n, e) => fetch(`https://api.openstreetmap.org/api/0.6/map.json?bbox=${w},${s},${e},${n}`, { signal: AbortSignal.timeout(20000) })
       .then((r) => (r.ok ? r.json() : Promise.reject(r.status)))
       .then((j) => {
         const nodes = new Map();
@@ -153,6 +153,19 @@
         return j.elements.filter((x) => x.type === "way" && keep(x.tags)).map((x) => make(x.id, x.tags, x.nodes.map((id) => nodes.get(id)).filter(Boolean)))
           .filter((x) => x.geom.length > 1);
       });
+    // The OpenStreetMap map call refuses a box with more than 50,000 points (HTTP 400): a 0.05° square at Whistler has
+    // more (Fable MTB review 2026-12-04: the square west of the village), so then it is asked as four quarters (a quarter
+    // still too big as four again), each way kept once.
+    const part = (a, b, sz, deep) => osmBox(a, b, a + sz, b + sz).catch((st) => {
+      if (st !== 400 || deep > 1) return Promise.reject(st);
+      const h = sz / 2;
+      return Promise.all([[a, b], [a, b + h], [a + h, b], [a + h, b + h]].map(([c, d]) => part(c, d, h, deep + 1))).then((l) => {
+        const by = new Map();
+        l.flat().forEach((x) => { const was = by.get(x.id); if (!was || x.geom.length > was.geom.length) by.set(x.id, x); });
+        return [...by.values()];
+      });
+    });
+    const osmApi = () => part(s, w, size, 0);
     // Overpass first; if it hasn't answered in 2.5 s (busy), the other Overpass and the OpenStreetMap map call race
     // it, and the first answer wins. (They used to be tried one after the other: up to a minute when Overpass hung.)
     const wait = (f) => new Promise((ok) => setTimeout(ok, 2500)).then(f);
@@ -1746,6 +1759,7 @@ body.sport-alt #planBtn, body.sport-alt #planMapBtn, .app.riding #planMapBtn, .a
   if ($("planMapBtn")) $("planMapBtn").addEventListener("click", () => setPlanning(true));   // on the map, under ▶ Ride (desktop)
 
   window.tfPlan = { open: () => setPlanning(true), planning: () => planning, saved: () => { setPlanning(true); showSaved(true); },
+    square: (sq) => fetchSquare(sq),   // the phone test's check of the OpenStreetMap road fallback
     // For trail details or the To ride list later: open Pick trails with these way ids added.
     pick: (ids, name) => {
       allWays();

@@ -55,7 +55,7 @@
 
   const WHISTLER = [49.96, -123.25, 50.25, -122.80];
   // Above the Flank Trail on Sproatt and Rainbow (RMOW lists these): no e-bikes, for the alpine and its grizzlies.
-  const WH_ALPINE = /^(lord of the squirrels|happy hour|into the mystic|with a twist|on the rocks|pot of gold|less|don'?t look back)\b/i;
+  const WH_ALPINE = /^(lord of the squirrels|happy hour|into the mystic|with a twist|on the rocks|pot of gold|less|don'?t look back|rush hour|last call)\b/i;   // Rush Hour, Last Call: RMOW's Sproatt alpine page (Fable MTB review 2026-12-04)
   const WH_EMERALD = /^emerald forest\b/i;
   // Banff: the trails Parks Canada lists for pedal-assist e-bikes (all other trails: none).
   const BANFF_OK = /\b(legacy trail|sundance|fenland|tunnel campground|cascade ponds|bankhead|banff avenue|brewster creek|redearth|hoodoos?|tunnel bench|tunnel technical|the toe|topp notch|bow river|great divide|tramline)\b/i;
@@ -104,7 +104,7 @@
     if (area === "Kootenay National Park") return r("no", "No e-bikes", "Kootenay National Park: e-bikes only on paved roads and highways.", "kootenay");
     if (area === "South Chilcotin Mountains Park") return r("no", "No e-bikes", "South Chilcotin Mountains Park: bikes stay on the designated trails, and no e-bikes in the park.", "scmp");
     if (area) return r("no", "No e-bikes (unless signed)", `${area} (Metro Vancouver): e-bikes only on roads and parking lots, or where a posted sign allows them.`, "mv");
-    if (tags.bicycle === "customers" || tags["tf:lift"])
+    if (tags.bicycle === "customers" || tags["tf:lift"] || /\bbike park\b/i.test(tags.network || ""))
       return r("check", "Ask the bike park", "A bike park trail: each resort sets its own e-bike rules (and whether its lifts carry them).");
     if (prov === "bc")
       return r("class1", "Class 1 likely OK", `BC: Class 1 e-bikes may ride where bikes may (BC Parks, Recreation Sites and Trails BC, towns like Whistler), unless a sign says no. ${CLASS1} Class 2 and 3 count as motor vehicles.`, opts.zone === "wh" ? ["bc", "rmow"] : "bc");

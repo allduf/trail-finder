@@ -60,7 +60,7 @@ const old = CA ? lastNight("new-trails.json") : readJson(FEED);
 // hiking-only), with the site's own classify() as scripts/push-loam.mjs does, so the feed stays small for phones.
 const keep = (() => {
   if (!CA) return () => true;
-  const a = html.indexOf("// ---------- classification ----------"), b = html.indexOf("// Difficulty as Trailforks colours it");
+  const a = html.indexOf("// ---------- classification ----------"), b = html.indexOf("// Difficulty colours: from");
   if (a < 0 || b < a) throw new Error("Couldn't find classify() in index.html");
   const { classify } = new Function("state", "esc", html.slice(a, b) + "\nreturn { classify };")({}, (s) => s);
   return (tags, routes) => { const c = classify(tags || {}, routes, routes.length ? ["mtb"] : []); return c && (c.cat === "mtb" || c.cat === "looks") && c.use !== "hike"; };

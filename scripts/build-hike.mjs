@@ -33,7 +33,7 @@ const root = new URL("../", import.meta.url);
 const html = readFileSync(new URL("index.html", root), "utf8");
 const DATA = new URL("data/", root);
 const UA = "trail-finder hiking data (https://github.com/allduf/trail-finder)";
-const OVERPASS = process.env.OVERPASS_URLS ? process.env.OVERPASS_URLS.split(",") : JSON.parse(html.match(/const OVERPASS = (\[[^\]]+\]);/)[1]);
+const OVERPASS = process.env.OVERPASS_URLS ? process.env.OVERPASS_URLS.split(",") : JSON.parse(readFileSync(new URL("./overpass-servers.json", import.meta.url), "utf8")); // the data jobs' own list (the app's backup server had no data, 2026-12-05)
 const ZONES = [...html.matchAll(/\{ id: "(\w+)", name: "([^"]+)", box: \[([^\]]+)\] \}/g)].map((m) => ({ id: m[1], name: m[2], box: m[3].split(",").map(Number) }));
 if (ZONES.length < 2) throw new Error("Couldn't read the zones from index.html");
 const FRESH_HOURS = process.env.FORCE ? 0 : 6 * 24, MINUTES = +process.env.HIKE_MINUTES || 80;
@@ -237,6 +237,7 @@ async function fetchPlaces(box, depth = 0) {
   }
 }
 const PLACE_EXTRA = ["ele", "fee", "charge", "capacity", "operator", "website", "reservation", "shelter_type", "backcountry", "drinking_water", "opening_hours", "seasonal", "description", "height",
+  "image", "wikimedia_commons", "wikidata", "official_name", "loc_name", "alt_name",
   "climbing", "climbing:sport", "climbing:trad", "climbing:toprope", "climbing:boulder", "climbing:ice", "climbing:multipitch", "climbing:routes", "climbing:rock", "climbing:orientation"];
 // One place kind per element (the same as hike.js placeKind).
 // A crag or bouldering area outdoors (not a climbing gym, not a single route), as hike.js isClimb (alex 2026-12-01).

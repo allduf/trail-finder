@@ -17,7 +17,7 @@
 (function (root) {
   // Trails whose direction a rider or a local source gives, for trails OpenStreetMap doesn't tag. Matched by name
   // (any piece, case and accents aside) within r metres of c. Remove one once OpenStreetMap has it.
-  // No Trailforks: its terms don't allow copying.
+  // No other trail map site: their terms don't allow copying.
   const HAND = [
     { name: "Into The Mystic", c: [50.111, -123.045], r: 4000, dir: "climb", who: "alex, who rides it", note: "a climbing trail (Whistler)" },
     // Tagged one-way on OpenStreetMap but drawn bottom to top, so the tag reads as a climb: wrongWay drops the tag's way and

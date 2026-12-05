@@ -1,4 +1,4 @@
-// Rider photos on a trail (alex, from Trailforks' trail photos): friends add a photo to a trail and everyone sees it
+// Rider photos on a trail (alex, from other trail apps' photos): friends add a photo to a trail and everyone sees it
 // in the trail's details. Anyone can look; adding needs the optional sign-in (account.js), to keep spam out.
 // Photos are shrunk on the phone (1600 px, JPEG) before they go up, as Supabase's free storage is 1 GB.
 // Stored in the Supabase table trail_photos and the public bucket "trail-photos" (see supabase/trail-photos.sql).

@@ -25,14 +25,21 @@ async function asc(path) {
 }
 const app = (await asc(`/v1/apps?filter[bundleId]=${encodeURIComponent(BUNDLE)}&limit=1`)).data[0];
 if (!app) throw new Error(`No app with bundle id ${BUNDLE}`);
-const subs = (await asc(`/v1/apps/${app.id}/betaFeedbackCrashSubmissions?limit=${LIMIT}&sort=-createdDate`)).data || [];
+// The build number ("iPhone app" run) comes with it, so a crash can be matched to the change that went in.
+const got = await asc(`/v1/apps/${app.id}/betaFeedbackCrashSubmissions?limit=${LIMIT}&sort=-createdDate&include=build&fields[builds]=version`);
+const subs = got.data || [], buildNo = new Map((got.included || []).filter((x) => x.type === "builds").map((x) => [x.id, (x.attributes || {}).version]));
 const out = [];
 const clean = (s) => String(s).replace(/[\w.+-]+@[\w-]+\.[\w.-]+/g, "[email]");
 for (const s of subs) {
   const a = s.attributes || {};
-  out.push(`### ${a.createdDate} · build ${a.buildBundleId || ""} ${a.appUptimeInMilliseconds != null ? `· up ${Math.round(a.appUptimeInMilliseconds / 1000)} s` : ""} · ${a.deviceModel || ""} ${a.osVersion || ""} · ${a.connectionType || ""}`);
+  const b = (((s.relationships || {}).build || {}).data || {}).id;
+  out.push(`### ${a.createdDate} · build ${buildNo.get(b) || "?"} ${a.appUptimeInMilliseconds != null ? `· up ${Math.round(a.appUptimeInMilliseconds / 1000)} s` : ""} · ${a.deviceModel || ""} ${a.osVersion || ""} · ${a.connectionType || ""}`);
   let log = "";
-  try { log = ((await asc(`/v1/betaFeedbackCrashSubmissions/${s.id}/crashLog`)).data.attributes.logText) || ""; } catch (e) { out.push(String(e.message)); continue; }
+  try { log = ((await asc(`/v1/betaFeedbackCrashSubmissions/${s.id}/crashLog`)).data.attributes.logText) || ""; } catch (e) {
+    // Apple adds the log a while after the report itself (2026-12-04: a report from 01:55 UTC had no log at 17:00).
+    out.push(/: 404 /.test(e.message) ? "No crash log from Apple yet (it can come later): run this again." : String(e.message));
+    continue;
+  }
   const lines = log.split("\n");
   // .ips JSON (first line a header) or the classic text report
   let text = [];

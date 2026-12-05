@@ -29,6 +29,7 @@
 
   const css = document.createElement("style");
   css.textContent = `
+.rep-lead { margin: 8px 0 0; padding: 8px 11px; border-radius: 10px; border: 1px solid #f5a524; background: color-mix(in srgb, #f5a524 10%, transparent); font-size: .9rem; }
 .rep-list { list-style: none; margin: 0 0 10px; padding: 0; display: flex; flex-direction: column; gap: 6px; }
 .rep-list li { display: flex; gap: 8px; align-items: flex-start; padding: 7px 9px; border: 1px solid var(--line); border-radius: 9px; }
 .rep-list .rep-ico { font-size: 1.1rem; line-height: 1.3; }
@@ -73,6 +74,15 @@
     const form = me ? formHtml(t, type)
       : `<p><button type="button" class="linkish rep-signin">Sign in to post a report</button> <span class="muted">(reading reports needs no account)</span></p>`;
     box.innerHTML = (window.tfMod ? window.tfMod.hiddenLine(kept.n) : "") + list + form;
+    // A fresh report of Closed, Snow or Trees down (last 3 days) shows under the trail's name too, not only down here
+    // (Fable MTB review 2026-12-04: the card still opened with "Prime loam" and Ride it).
+    const card = box.parentElement, head = card && card.querySelector(".d-head");
+    if (card) card.querySelectorAll(".rep-lead").forEach((x) => x.remove());
+    const hot = !error && data.find((r) => /^(closed|snow|trees_down)$/.test(r.condition) && Date.now() - Date.parse(r.created_at) < 3 * DAY);
+    if (hot && head) {
+      const n = data.filter((r) => r.condition === hot.condition && Date.now() - Date.parse(r.created_at) < 3 * DAY).length;
+      head.insertAdjacentHTML("afterend", `<p class="rep-lead" role="note"><b>Rider report: ${esc(kind(hot.condition).label)}</b>, ${esc(when(hot.created_at).split(" · ")[0])} (${n === 1 ? "one rider" : `${n} riders`}, not checked)</p>`);
+    }
 
     box.querySelectorAll(".rep-del").forEach((b) => b.addEventListener("click", async () => {
       b.disabled = true;
@@ -84,7 +94,7 @@
     if (signIn) signIn.addEventListener("click", () => { const b = document.querySelector(".acct-btn"); if (b) b.click(); });
     if (me) wireForm(box, t, type);
   }
-  // One tap posts (alex, from Trailforks): type a note first if you want one. With no signal it waits on the
+  // One tap posts (alex, from other trail apps): type a note first if you want one. With no signal it waits on the
   // phone and posts when you're back online.
   function formHtml(t, type) {
     const waiting = queue().filter((q) => q.osm_type === type && q.osm_id === t.id);

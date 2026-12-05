@@ -148,13 +148,15 @@ ol.ask-plan small { color: var(--muted); font-size: .78rem; flex-basis: 100%; }`
     will.innerHTML = on ? `<span aria-hidden="true">💬 </span><span>Ask</span> <b>“${esc(b.inp.value.trim())}”</b>` : "";
     b.row.closest("form").classList.toggle("tf-asking", on);
   };
-  document.addEventListener("click", (e) => { if (e.target.closest && e.target.closest("[data-ask-now]")) trailAsk(e); }, true);
+  // The Ask button under the search box asks whatever was typed, question words or not (the box offers it when 3 words
+  // or more matched nothing: "is Lord of the Squirrels open", Fable MTB review 2026-12-04).
+  document.addEventListener("click", (e) => { if (e.target.closest && e.target.closest("[data-ask-now]")) trailAsk(e, true); }, true);
   document.addEventListener("input", (e) => askCue(ownBox(e.target)));
   document.addEventListener("search", (e) => askCue(ownBox(e.target)), true);   // the ✕ in the box
   document.addEventListener("focusout", (e) => { const b = ownBox(e.target); if (b) setTimeout(() => askCue(b), 0); });
-  const trailAsk = (e) => {
+  const trailAsk = (e, any) => {
     const inp = $("trailQ"), q = inp ? inp.value.trim() : "";
-    if (!asks(q)) return;
+    if (!(any ? q : asks(q))) return;
     e.preventDefault(); e.stopImmediatePropagation();
     inp.blur(); open(q);
   };
@@ -282,7 +284,7 @@ ol.ask-plan small { color: var(--muted); font-size: .78rem; flex-basis: 100%; }`
   async function aiParse(q, sport) {
     if (aiOff) return { ok: false, why: aiOff };
     // Google's AI only after a yes (welcome.js tfAiConsent); without it the words are read on the phone.
-    if (window.tfAiConsent && !(await window.tfAiConsent.ask("ask"))) return { ok: false, off: true, why: "Google's AI is off (your choice), so your words were read on the phone." };
+    if (window.tfAiConsent && !(await window.tfAiConsent.ask("ask"))) return { ok: false, off: true, why: "Google's AI is off, so your words were read on the phone." };
     const acct = window.tfAccount;
     try {
       if (!acct || !acct.enabled) return { ok: false, why: "The AI isn't available here." };
@@ -313,6 +315,10 @@ ol.ask-plan small { color: var(--muted); font-size: .78rem; flex-basis: 100%; }`
   }
   const DAYS = ["sunday", "monday", "tuesday", "wednesday", "thursday", "friday", "saturday"];
   const SPECIES = /\b(elk|moose|deer|mule deer|white-?tailed deer|whitetail|black bear|bear|cougar|wolf|coyote|bighorn|sheep|mountain goat|goat|caribou|grouse|ptarmigan|duck|goose|turkey|pheasant|rabbit|hare|rainbow trout|cutthroat|bull trout|brook trout|lake trout|brown trout|trout|kokanee|char|salmon|chinook|coho|steelhead|walleye|pike|bass|perch|whitefish|sturgeon|halibut|lingcod|rockfish|crab|prawn)s?\b/;
+  // The riding areas' names (data/riding-areas.json), longest first, loaded once in the background.
+  let AREA_NAMES = [];
+  fetch("data/riding-areas.json").then((r) => r.json()).then((f) => { AREA_NAMES = (f.areas || f || []).map((a) => a.name).filter((n) => n && n.length >= 4).sort((a, b) => b.length - a.length); }).catch(() => {});
+  const areaNames = () => AREA_NAMES;
   // A simpler read of the words, here: used when the AI isn't there.
   function localParse(q, sp) {
     const p = blank(sp), s = q.toLowerCase().replace(/[’']/g, "'");
@@ -362,6 +368,9 @@ ol.ask-plan small { color: var(--muted); font-size: .78rem; flex-basis: 100%; }`
       // saturday" isn't a place).
       const on = sp === "ski" && s.match(new RegExp(`\\b(?:ski|skiing|tour|touring|tours|skin|go|lap|laps) on (?:the )?((?!(?:${STOP})\\b)[a-zà-ÿ][a-zà-ÿ'.-]*(?:\\s+(?!(?:${STOP})\\b)[a-zà-ÿ][a-zà-ÿ'.-]*){0,3})`));
       p.place = ((cap && cap[1]) || (low && low[1]) || (on && on[1].replace(/\b\w/g, (c) => c.toUpperCase())) || "").replace(/\s+(?:de|du|des|la|le|of)$/i, "").trim();
+      // A riding area's name typed in lower case ("easy loop at lost lake"): read as the place, not "near you" (Fable MTB
+      // review 2026-12-04). Longest name first, so "Lost Lake" wins over "Lake".
+      if (!p.place && sp === "mtb") { const n = areaNames().find((n) => new RegExp(`\\b${n.toLowerCase().replace(/[’']/g, "'").replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\b`).test(s)); if (n) p.place = n; }
     }
     return p;
   }
@@ -902,16 +911,21 @@ ol.ask-plan small { color: var(--muted); font-size: .78rem; flex-basis: 100%; }`
       const areas = areasAll.filter((a) => zs.some((z) => z.id === a.zone) && kmTo(a.c, at.c) <= R + 5).map((a) => ({ ...a, km: kmTo(a.c, at.c), trails: [] }));
       trails.forEach((t) => { let best = null, d = 10; areas.forEach((a) => { const k = kmTo(t.c, a.c); if (k < d) { d = k; best = a; } }); t.area = best; if (best) best.trails.push(t); });
       // The loam that day, the same reading as everywhere in the app (snow on the ground is never prime).
-      const day = p.date, read = window.tfLoamDay ? await window.tfLoamDay(trails.map((t) => t.c), day).catch(() => null) : null;
+      // The loam waits 8 s at most; then the trails show without it (Fable MTB review 2026-12-04, live pass: "easy loop
+      // under 10 km at lost lake" stayed on "Reading the trails and the loam…" over 45 s).
+      let slow = false;
+      const day = p.date, read = window.tfLoamDay ? await Promise.race([window.tfLoamDay(trails.map((t) => t.c), day).catch(() => null),
+        new Promise((ok) => setTimeout(() => { slow = true; ok(null); }, 8000))]) : null;
       if (stale()) return;
-      const fdays = read ? Math.max(0, ...read.map((x) => x.days)) : 0, far = day > addDays(localDay(), fdays);
+      const fdays = read ? Math.max(0, ...read.map((x) => x.days)) : 0, far = !slow && day > addDays(localDay(), fdays);
       trails.forEach((t, i) => { const x = read && read[i]; t.v = x ? x.v : null; t.snow = x && x.snow >= (window.tfSnowCm || 5); t.frozen = !!(x && x.frozen); t.prime = isPrime(t.v) && !t.snow && !t.frozen; });
       const newSince = Date.now() - 183 * 864e5;
       trails.forEach((t) => { const ts = born ? t.ids.map((id) => born.get(id)).filter(Boolean) : []; t.isNew = ts.length === t.ids.length && ts.length > 0 && Math.min(...ts) >= newSince; });
       const ridden = T.ridden();
       const dn = dayName(day), loamWord = (t) => (t.snow ? "Snow likely (estimate)" : t.frozen ? "Ground likely frozen" : t.v == null ? "Loam not known" : `${loamLv(t.v)[1]} · Loam ${t.v}`);
       const LOAM_SRC = `<p class="ask-note">Loam is an estimate from Open-Meteo soil moisture: the ground can differ.</p>`;
-      const farNote = far && p.loam ? `<p class="ask-note ask-warn">The loam forecast only goes ${fdays} day${fdays === 1 ? "" : "s"} ahead: ${esc(dn)} isn't known yet.</p>` : "";
+      const farNote = (far && p.loam ? `<p class="ask-note ask-warn">The loam forecast only goes ${fdays} day${fdays === 1 ? "" : "s"} ahead: ${esc(dn)} isn't known yet.</p>` : "")
+        + (slow ? `<p class="ask-note ask-warn">The loam didn't load in time, so it isn't included. Ask again in a minute to include it.</p>` : "");
       const lvOk = (t) => !p.levels.length || p.levels.includes(t.lvl) || (p.levels.includes("dbl") && t.lvl === "pro");
 
       if (p.what === "areas" || p.what === "loop") {
@@ -923,7 +937,7 @@ ol.ask-plan small { color: var(--muted); font-size: .78rem; flex-basis: 100%; }`
         const byLoam = p.loam || p.what === "areas";
         scored.sort((x, y) => (x.park - y.park) || (byLoam ? (y.share > 0) - (x.share > 0) || y.share - x.share : 0) || x.a.km - y.a.km);
         if (!scored.length) { out.innerHTML = `${farNote}<p class="ask-note">No riding areas within ${R} km of ${esc(nearName(at))}.</p>`; return; }
-        const areaLine = (s) => s.rd ? (s.pr ? `${s.pr} of ${s.rd} trails in prime loam ${esc(dn)}` : `No trail in prime loam ${esc(dn)}`) : `Loam ${esc(dn)} not known`;
+        const areaLine = (s) => s.rd ? (s.pr ? `${s.pr} of ${s.rd} trails likely in prime loam ${esc(dn)}` : `No trail likely in prime loam ${esc(dn)}`) : `Loam ${esc(dn)} not known`;
         if (p.what === "areas") {
           const rows = scored.slice(0, 8).map((s) => ({ title: esc(s.a.name), sub: `${loamDot(s.pr ? 50 : null)}${areaLine(s)} · ${fmtKm(s.a.km)} away · ${s.a.trails.length} trails`,
             go: () => { map.flyTo(s.a.c, 13); if (window.tfSnapTo) window.tfSnapTo("peek"); } }));
@@ -945,7 +959,8 @@ ol.ask-plan small { color: var(--muted); font-size: .78rem; flex-basis: 100%; }`
           const s = top[i];
           out.querySelectorAll(".ask-areas button").forEach((b) => b.setAttribute("aria-pressed", String(+b.dataset.a === i)));
           line.innerHTML = `${loamDot(s.pr ? 50 : null)}${areaLine(s)} · ${fmtKm(s.a.km)} away`;
-          window.tfLoops.show(box, s.a, close);
+          const K = { green: ["easy"], blue: ["easy", "classic"], black: ["classic", "tech"], dbl: ["tech"], pro: ["tech"] };
+          window.tfLoops.show(box, s.a, close, p.levels.length ? [...new Set(p.levels.flatMap((l) => K[l] || []))] : null);
         };
         out.querySelectorAll(".ask-areas button").forEach((b) => b.addEventListener("click", () => pick(+b.dataset.a)));
         pick(0);
@@ -956,15 +971,18 @@ ol.ask-plan small { color: var(--muted); font-size: .78rem; flex-basis: 100%; }`
       let pool = trails.filter(lvOk);
       if (p.new_only) pool = pool.filter((t) => t.isNew);
       if (p.not_ridden) pool = pool.filter((t) => !ridden.has(T.nameKey(t.name)));
-      const want = p.loam && !far;
-      pool.sort((a, b) => (want ? b.prime - a.prime : 0) || (b.isNew - a.isNew) || (b.off - a.off) || a.km - b.km);
+      const want = p.loam && !far && !slow;
+      // Trails likely under snow, and lift-access bike park trails unless a bike park was asked for, go last (Fable MTB
+      // review 2026-12-04: "best trail for a beginner in Whistler" led with snowy bike park trails in December).
+      const parkAsked = /\bbike ?park|\blift/i.test(p.q || "");
+      pool.sort((a, b) => (want ? b.prime - a.prime : 0) || (a.snow - b.snow) || (parkAsked ? 0 : !!a.lift - !!b.lift) || (b.isNew - a.isNew) || (b.off - a.off) || a.km - b.km);
       const rows = pool.slice(0, 10).map((t) => ({
         title: `${lvGlyph(t.lvl)}${esc(t.name)}${t.isNew ? `<span class="ask-new">New</span>` : ""}`,
         sub: `${loamDot(t.snow ? null : t.v)}${esc(loamWord(t))} ${esc(dn)}${t.area ? ` · ${esc(t.area.name)}` : ""}${t.lift ? " · lift access" : ""} · ${fmtKm(t.km)} away${ridden.has(T.nameKey(t.name)) ? " · ✓ ridden" : ""}`,
         go: () => window.tfShowFound({ type: "w", items: t.ids.map((id) => ({ id })), name: t.name, kind: t.kind, center: L.latLng(t.c[0], t.c[1]) }),
       }));
       const primeN = pool.filter((t) => t.prime).length;
-      out.innerHTML = farNote + (rows.length ? `<h3>${pool.length} trail${pool.length === 1 ? "" : "s"}${want ? `, ${primeN} in prime loam ${esc(dn)}` : ""}</h3>${listHtml(rows)}
+      out.innerHTML = farNote + (rows.length ? `<h3>${pool.length} trail${pool.length === 1 ? "" : "s"}${want ? `, ${primeN} likely in prime loam ${esc(dn)}` : ""}</h3>${listHtml(rows)}
         ${want && !primeN ? `<p class="ask-note">None of them is in prime loam ${esc(dn)}: the nearest are first.</p>` : ""}${pool.length > rows.length ? `<p class="ask-note">The best ${rows.length} of ${pool.length}. Ask for a level, new trails or an area to narrow it down.</p>` : ""}${LOAM_SRC}`
         : `<p class="ask-note">No trail like that within ${R} km of ${esc(nearName(at))}.${p.new_only ? " Nothing new was mapped there in the last 6 months." : ""}</p>`);
       wire(out, rows);

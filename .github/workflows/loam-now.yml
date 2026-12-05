@@ -1,0 +1,45 @@
+name: Loam readings ready made
+
+# Every 6 hours, read Open-Meteo's soil moisture, snow depth and soil temperature at every home-zone trail's loam cell
+# and save them to data/loam-now.json (scripts/build-loam-now.mjs), so Prime loam, Where to ride today and the Loam
+# colours show at once instead of asking for hundreds of spots on the phone (Fable MTB review upgrade, 2026-12-04).
+# About 1,400 cells a run, 4 runs a day: well inside Open-Meteo's free daily limit. On a pull request that changes the
+# script it only does a test run, without saving anything.
+on:
+  schedule:
+    - cron: "17 */6 * * *"   # 00:17, 06:17, 12:17, 18:17 UTC
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - scripts/build-loam-now.mjs
+      - .github/workflows/loam-now.yml
+
+permissions:
+  contents: write   # save the data file (site-data branch)
+  actions: write    # start "Publish website" afterwards
+
+concurrency:
+  group: loam-now-${{ github.event_name }}
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - name: Get the data files (from the site-data branch, see scripts/site-data.sh)
+        run: bash scripts/site-data.sh get
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - name: Read the loam values
+        run: node scripts/build-loam-now.mjs
+      - name: Save the new data
+        if: github.event_name != 'pull_request' && github.ref_name == 'main'
+        run: bash scripts/site-data.sh save "Loam readings ready made" data/loam-now.json
+      - name: Publish the website
+        if: github.event_name != 'pull_request' && github.ref_name == 'main'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh workflow run pages.yml --ref main || echo "The website will publish with the next data job."

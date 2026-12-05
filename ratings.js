@@ -200,7 +200,7 @@
   // the map's tags say official). Unnamed trails are listed by OpenStreetMap way id (ids) instead of name;
   // named: the trail the rider says they're part of, so lists, search and details show and group them under that name.
   // Entries with src instead of who come from the weekly data audit's research (scripts/audit.mjs): src names the
-  // resort, club or tourism page that gives the level or calls it a bike trail, url is that page. Never Trailforks.
+  // resort, club or tourism page that gives the level or calls it a bike trail, url is that page. Never a trail map site whose terms forbid copying.
   const HAND = [
     // Lift-served bike parks: levels from the resort's own trail list or map (checked 2026-10-22), where OpenStreetMap has none
     // or a different one. Fernie's list marks black and double black the same, so its blacks may include double blacks.
@@ -725,6 +725,23 @@
     { name: "Blind Skier", c: [49.3633, -123.2], r: 2000, src: "NSMB.com forum, Cypress trail conditions", url: "https://nsmb.com/forum/forum/trail-conditions-6/topic/2018-cypress-trail-conditions-thread-130008/" },
     { name: "Richard Juryn Trail", c: [49.3382, -123.0054], r: 2000, d: "blue", src: "Georgia Straight, Juryn bike trail (LSCR)", url: "https://www.straight.com/article-321062/vancouver/juryn-bike-trail-gets-gear" },
     { name: "Decapitator", c: [49.3177, -122.826], r: 2000, src: "stevensong.com, Eagle Mountain trip report", url: "https://stevensong.com/eagle-mountain-buntzen" },
+    // Kimberley Nature Park, weekly audit 2026-12-05: the Society's guide marks every trail hike-bike (only Talus says no bikes,
+    // and the Eimer's Lake loop is for hikers); the Nordic Club trails are open to riders in summer (City of Kimberley map).
+    { name: "Landsem", c: [49.667, -116.008], r: 1500, src: "the Kimberley Nature Park Society's 2023 trail guide", url: "https://www.kimberleynaturepark.ca/_files/ugd/2e36a1_78ef225128c1448fb64ba71ff26ffc3e.pdf" },
+    { name: "Snowbird", c: [49.666, -116.005], r: 1500, src: "the Kimberley Nature Park Society's 2023 trail guide", url: "https://www.kimberleynaturepark.ca/_files/ugd/2e36a1_78ef225128c1448fb64ba71ff26ffc3e.pdf" },
+    { name: "Snowbird By Pass", c: [49.663, -116.004], r: 600, src: "the Kimberley Nature Park Society's 2023 trail guide", url: "https://www.kimberleynaturepark.ca/_files/ugd/2e36a1_78ef225128c1448fb64ba71ff26ffc3e.pdf" },
+    { name: "Musser's", c: [49.662, -116.007], r: 1000, src: "the Kimberley Nature Park Society's 2023 trail guide", url: "https://www.kimberleynaturepark.ca/_files/ugd/2e36a1_78ef225128c1448fb64ba71ff26ffc3e.pdf" },
+    { name: "Mussers Plateua", c: [49.6695, -116.0228], r: 800, src: "the Kimberley Nature Park Society's 2023 trail guide", url: "https://www.kimberleynaturepark.ca/_files/ugd/2e36a1_78ef225128c1448fb64ba71ff26ffc3e.pdf" },
+    { name: "Moose Hill", c: [49.666, -116.009], r: 800, src: "the Kimberley Nature Park Society's 2023 trail guide", url: "https://www.kimberleynaturepark.ca/_files/ugd/2e36a1_78ef225128c1448fb64ba71ff26ffc3e.pdf" },
+    { name: "Trapline", c: [49.668, -116.007], r: 1000, src: "the Kimberley Nature Park Society's 2023 trail guide", url: "https://www.kimberleynaturepark.ca/_files/ugd/2e36a1_78ef225128c1448fb64ba71ff26ffc3e.pdf" },
+    { name: "Spruce", c: [49.676, -116.008], r: 1200, src: "the Kimberley Nature Park Society's 2023 trail guide", url: "https://www.kimberleynaturepark.ca/_files/ugd/2e36a1_78ef225128c1448fb64ba71ff26ffc3e.pdf" },
+    { name: "Richardson's", c: [49.663, -116.001], r: 800, src: "the Kimberley Nature Park Society's 2023 trail guide", url: "https://www.kimberleynaturepark.ca/_files/ugd/2e36a1_78ef225128c1448fb64ba71ff26ffc3e.pdf" },
+    { name: "Richardson's Sidecut", c: [49.662, -116.004], r: 800, src: "the Kimberley Nature Park Society's 2023 trail guide", url: "https://www.kimberleynaturepark.ca/_files/ugd/2e36a1_78ef225128c1448fb64ba71ff26ffc3e.pdf" },
+    { name: "Apache", c: [49.652, -115.993], r: 800, src: "the Kimberley Nature Park Society's 2023 trail guide", url: "https://www.kimberleynaturepark.ca/_files/ugd/2e36a1_78ef225128c1448fb64ba71ff26ffc3e.pdf" },
+    { name: "Edge Trail", c: [49.66, -115.99], r: 800, src: "the Kimberley Nature Park Society's 2023 trail guide", url: "https://www.kimberleynaturepark.ca/_files/ugd/2e36a1_78ef225128c1448fb64ba71ff26ffc3e.pdf" },
+    { name: "Suicide", c: [49.667, -115.99], r: 800, src: "the Kimberley Nature Park Society's 2023 trail guide", url: "https://www.kimberleynaturepark.ca/_files/ugd/2e36a1_78ef225128c1448fb64ba71ff26ffc3e.pdf" },
+    { name: "Ponderosa", c: [49.669, -115.988], r: 800, src: "the Kimberley Nature Park Society's 2023 trail guide", url: "https://www.kimberleynaturepark.ca/_files/ugd/2e36a1_78ef225128c1448fb64ba71ff26ffc3e.pdf" },
+    { name: "Ponderosa Trail", c: [49.672, -115.986], r: 800, src: "the Kimberley Nature Park Society's 2023 trail guide", url: "https://www.kimberleynaturepark.ca/_files/ugd/2e36a1_78ef225128c1448fb64ba71ff26ffc3e.pdf" },
     // weekly audit, 2026-10-24: bike trails left out for a hiking grade or a gravel surface
     { name: "Easy Beaver", c: [49.482, -115.059], r: 2000, src: "Tourism Fernie", url: "https://elk.tourismfernie.com/activities/hiking-trails/easybeavertrail" },
     { name: "Marlu", c: [49.487, -115.055], r: 2000, src: "Tourism Fernie", url: "https://tourismfernie.com/activities/mountain-biking/trails" },

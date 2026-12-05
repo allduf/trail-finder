@@ -36,7 +36,7 @@ const root = new URL("../", import.meta.url);
 const html = readFileSync(new URL("index.html", root), "utf8");
 const DATA = new URL("data/", root);
 const UA = "trail-finder all-trails data (https://github.com/allduf/trail-finder)";
-const OVERPASS = process.env.OVERPASS_URLS ? process.env.OVERPASS_URLS.split(",") : JSON.parse(html.match(/const OVERPASS = (\[[^\]]+\]);/)[1]);
+const OVERPASS = process.env.OVERPASS_URLS ? process.env.OVERPASS_URLS.split(",") : JSON.parse(readFileSync(new URL("./overpass-servers.json", import.meta.url), "utf8")); // the data jobs' own list (the app's backup server had no data, 2026-12-05)
 const ZONES = [...html.matchAll(/\{ id: "(\w+)", name: "([^"]+)", box: \[([^\]]+)\] \}/g)].map((m) => ({ id: m[1], name: m[2], box: m[3].split(",").map(Number) }));
 if (ZONES.length < 2) throw new Error("Couldn't read the zones from index.html");
 const FRESH_HOURS = process.env.FORCE ? 0 : 20, MINUTES = +process.env.MTB_MINUTES || 25;
@@ -375,7 +375,9 @@ function inPark([lat, lon], park) {
 // summer bike park whose lifts aren't tagged yet. Every path inside one is a bike park trail (tf:lift=<resort>), unless it's
 // closed to bikes, graded beyond easy hiking (Terminator Ridge, The Blood) or open to motors. Bike park lines are often
 // left unnamed and untagged (Kicking Horse: 5 of 54 paths had bike tags).
-const LIFT_PARKS = { "Fernie Alpine Resort": "runs a lift-served bike park in summer", "Panorama Mountain Resort": "runs a lift-served bike park in summer" };
+// One list with the Bike parks layer (bikeparks.js): data/lift-parks.json (Fable MTB review upgrade, 2026-12-04).
+const LIFT_PARKS = Object.fromEntries((JSON.parse(readFileSync(new URL("../data/lift-parks.json", import.meta.url), "utf8")).parks || [])
+  .flatMap((p) => (p.osm || [p.name]).map((n) => [n, "runs a lift-served bike park in summer"])));
 const BIKE_LIFT = /\b(yes|summer|designated|permissive)\b/;
 // A resort's own hiking trails are not bike park trails, even with bikes on the lifts: the Whistler Blackcomb summer 2026
 // trail map (cdn.whistler.com/s3/pdf/maps/whistler-blackcomb-hiking-trail-map-2026.pdf) lists these as hiking trails and
@@ -531,6 +533,12 @@ for (const z of order) {
         if (t.use) tags["tf:rec-use"] = t.use;
         if (t.about) tags["tf:rec-about"] = t.about;
         if (t.closed) tags["tf:rec-closed"] = t.closed;
+      }
+      // A path with its own MTB tags inside a lift park is a bike park trail too (the 2026-12-04 review found Silver Star's
+      // Rockstar, Panorama's Let It Ride and Fernie's Megasaurus in pedal loops): the lifts serve it whatever its tags say.
+      if (!tags["tf:lift"] && !hand && bikeWay && !motor(tags) && /^(hiking)?$/.test(tags.sac_scale || "") && !NOT_BIKE_NAME.test(tags.name || "")) {
+        const lp2 = parks.find((p) => inPark([mid.lat, mid.lon], p) && !liftHiking(p, tags));
+        if (lp2) { tags["tf:lift"] = lp2.name; tags["tf:lift-why"] = lp2.why; fromLift++; }
       }
       if (park) tags["tf:park"] = park.name;
       if (OFFICIAL_ZONES[z.id] && !tags["tf:official"] && !/\b(road|rd)\b/i.test(tags.name || "")) tags["tf:official"] = OFFICIAL_ZONES[z.id];

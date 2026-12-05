@@ -1,0 +1,6 @@
+# Photos and names of viewpoints, waterfalls and crags (hike.js placePhotos, 2026-12-04)
+Taken near this point: it may not show the viewpoint itself. ||| Prise près de ce point : elle pourrait ne pas montrer le belvédère lui-même.
+Taken near this point: it may not show the waterfall itself. ||| Prise près de ce point : elle pourrait ne pas montrer la chute elle-même.
+Taken near this point: it may not show the climbing area itself. ||| Prise près de ce point : elle pourrait ne pas montrer le site d'escalade lui-même.
+Open the photos ||| Ouvrir les photos
+Viewpoints, waterfalls and climbing areas on the Hiking map now show their name when one is mapped, and an open-licence photo with its credit. ||| Les belvédères, chutes et sites d'escalade de la carte Randonnée affichent maintenant leur nom quand il est cartographié, et une photo sous licence libre avec son crédit.
