@@ -973,6 +973,21 @@ async function sportRun(sport, dev) {
     await wait(300);
   }
 
+  // A Whistler Blackcomb lift past its opening time that hasn't started is "scheduled" in Vail's feed, while WB's page
+  // says standby: alex saw Harmony red on 2026-12-04 while WB listed it on standby. It must show as standby (orange).
+  if (sport === "ski") {
+    await page.route(/\/functions\/v1\/super-service\?r=/, (r) => r.fulfill({ contentType: "application/json", headers: { "access-control-allow-origin": "*" },
+      body: JSON.stringify({ resorts: { wb: { src: "vail", t: new Date().toISOString(), lifts: [{ n: "Harmony 6 Express", s: "scheduled", o: "00:00", c: "23:59" }] } } }) }));
+    await step(p, sport, "Lift card: a late Whistler lift shows standby", async () => {
+      await page.evaluate(() => window.tfLifts && window.tfLifts.refresh && window.tfLifts.refresh("wb"));
+      await page.evaluate(() => window.tfLifts && window.tfLifts.open("Harmony 6 Express Chairlift"));
+      await page.waitForFunction(() => /Standby \/ on hold/.test((document.querySelector("dialog[open]") || {}).textContent || ""), null, { timeout: 15000 });
+    }, 500);
+    await page.keyboard.press("Escape").catch(() => {});
+    await page.unroute(/\/functions\/v1\/super-service\?r=/);
+    await wait(300);
+  }
+
   // Uphill routes and closed areas (uphill.js, alex 2026-12-02): read live from Whistler Blackcomb's terrain status map
   // (its public ArcGIS layers); stand-in answers here, one route and one permanently closed area, so the box is checked
   // for its status, the resort's name and no raw values (undefined, NaN, null).
