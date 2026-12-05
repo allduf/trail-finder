@@ -279,7 +279,27 @@
   // Moves this page asked for (a search, a card, Me: camAt) don't count.
   let movedAt = 0, camAt = 0;
   const justMoved = () => Date.now() - movedAt < 450;
-  TrailMap.addListener("moved", (e) => { if (Date.now() - camAt > 2500) movedAt = Date.now(); if (!open) return; moved(); if (under) map.closePopup(); follow(e); later(moveWait); });
+  // A move by hand on the native map (alex 2026-12-05, recording a ski tour: "When I record I still want to be able to
+  // look on the map. It keeps bringing me back to my location"): those never reach the flat map as a drag, so the page
+  // hears them as "tf:handmove" (Ride mode stops following you, navigate.js). Builds from 2026-12-05 say so (hand, and
+  // "fingers" as a finger starts moving it); older ones: the native map ended up somewhere else than the page sent it.
+  const handMove = (tap) => { try { window.dispatchEvent(new CustomEvent("tf:handmove", { detail: { tap: !!tap } })); } catch {} };
+  const byHand = (e) => {
+    if (typeof e.hand === "boolean") return e.hand;
+    if (!nativeAt || !isFinite(e.lat) || !isFinite(e.lon) || !isFinite(e.zoom)) return false;
+    if (Math.abs(e.zoom - nativeAt.zoom) >= 0.75) return true;
+    return map.latLngToContainerPoint([nativeAt.lat, nativeAt.lon]).distanceTo(map.latLngToContainerPoint([e.lat, e.lon])) > 60;
+  };
+  let fingersSaid = false;   // "fingers" told the page already: the move's "moved" (hand) doesn't again
+  TrailMap.addListener("fingers", () => { if (open) { fingersSaid = true; handMove(); } });
+  TrailMap.addListener("moved", (e) => {
+    if (Date.now() - camAt > 2500) movedAt = Date.now();
+    if (!open) return;
+    const hand = byHand(e || {});
+    moved(); if (under) map.closePopup(); follow(e); later(moveWait);
+    if (hand && !fingersSaid) handMove();
+    fingersSaid = false;
+  });
   TrailMap.addListener("closed", (e) => {
     open = false; clearTimeout(pending); moveWait = 500; sent = "";
     try {
@@ -295,6 +315,7 @@
   let quietUntil = 0;
   TrailMap.addListener("tap", (e) => {
     if (!open || !e || justMoved()) return;
+    handMove(true);   // as a tap on the flat map: Ride mode stops following you (alex 2026-10-30)
     const latlng = L.latLng(e.tapLat, e.tapLon), l = e.open >= 0 && hits[e.open];
     // A popup opens where the finger is: the flat map (hidden) is moved so that spot is under it, and its own moves
     // for the next moment (a popup making room for itself) aren't sent back to the native map.

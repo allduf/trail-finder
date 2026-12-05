@@ -80,8 +80,8 @@ import org.maplibre.geojson.Point;
 // same trails, names, roads and peaks as the iPhone's native 3D (BaseStyles.java); winter adds Skiing's Winter map.
 // "Layers" closes it with layers: true in "closed": the page opens its own 3D map there with its Layers open, for what
 // this Android build doesn't draw yet (native for viewing, web for tools, alex 2026-11-20).
-// Events back to the page: "moved" { lat, lon, zoom, bearing } after each move (the page loads the trails there and
-// sends them with update), and "closed" { lat, lon, zoom, bearing, details, layers, open, tapLat, tapLon, feature? }.
+// Events back to the page: "moved" { lat, lon, zoom, bearing, hand } after each move (hand: by finger; the page loads the trails there and
+// sends them with update), "fingers" as a finger starts moving the map, and "closed" { lat, lon, zoom, bearing, details, layers, open, tapLat, tapLon, feature? }.
 @SuppressLint("ViewConstructor")
 final class TrailMapScreen extends FrameLayout {
     interface Events { void send(String name, JSObject data); }
@@ -396,12 +396,20 @@ final class TrailMapScreen extends FrameLayout {
         } else {
             map.getUiSettings().setTiltGesturesEnabled(false);
         }
+        // hand: the move was made with the fingers (the page stops following the rider then, alex 2026-12-05).
         map.addOnCameraIdleListener(() -> {
+            boolean hand = fingerMoving;
             if (fingerMoving) { fingerMoving = false; fingerMovedAt = android.os.SystemClock.uptimeMillis(); }
-            if (!left) events.send("moved", camera());
+            if (!left) { JSObject c = camera(); c.put("hand", hand); events.send("moved", c); }
         });
+        // "fingers": a finger starts moving the map. The page stops following the rider right away (Ride mode, alex
+        // 2026-12-05: "When I record I still want to be able to look on the map"), so its next fix doesn't pull the map
+        // back from under the fingers.
         map.addOnCameraMoveStartedListener((reason) -> {
-            if (reason == MapLibreMap.OnCameraMoveStartedListener.REASON_API_GESTURE) { fingerMoving = true; fingerMovedAt = android.os.SystemClock.uptimeMillis(); }
+            if (reason == MapLibreMap.OnCameraMoveStartedListener.REASON_API_GESTURE) {
+                if (!fingerMoving && !left) events.send("fingers", new JSObject());
+                fingerMoving = true; fingerMovedAt = android.os.SystemClock.uptimeMillis();
+            }
         });
         map.addOnMapClickListener(this::tapped);
         // Winter waits for its lists of photo squares (a moment, once a session): Satellite until then.
@@ -492,7 +500,7 @@ final class TrailMapScreen extends FrameLayout {
         tilted = true;
         double from = map.getCameraPosition().tilt;
         int ms = (int) Math.max(350, 1200 * Math.abs(to - from) / TILT);
-        if (Math.abs(to - from) < 0.5) { events.send("moved", camera()); return; }
+        if (Math.abs(to - from) < 0.5) { JSObject c = camera(); c.put("hand", false); events.send("moved", c); return; }
         map.animateCamera(CameraUpdateFactory.tiltTo(to), ms);
     }
     // The first frame of the same spot as the page's flat map, in the loaded style (open() then shows this screen).

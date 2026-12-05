@@ -1808,6 +1808,57 @@ async function appBuild(kind, desk = false) {
         await ev((c) => window.__tm.fire("moved", { ...c, pitch: 0 }), c); await wait(200);
         if (/2D/.test(await b3Text())) throw new Error("flat again, the button still reads 2D map");
       });
+      // alex 2026-12-05 (iPhone, recording a ski tour on the Winter map seen from above: "When I record I still want to be
+      // able to look on the map. It keeps bringing me back to my location"): finger moves on the native map under the
+      // page never reached Ride mode (navigate.js listened for drags on the flat map only), so every location fix sent the
+      // native map back to the rider. A move there by hand (a build that says so, and an older one that doesn't) must stop
+      // following: "Follow" shows and the next fix doesn't move the native map. Follow brings it back.
+      await check("recording: the map moved by hand under the page stays where it was put, Follow brings it back", async () => {
+        if (!(await isUnder())) throw new Error("not on the native map seen from above");
+        await until(() => window.tfRide && window.tfRide.start, null, 8000).catch(() => {});
+        if (!(await ev(() => !!(window.tfRide && window.tfRide.start)))) throw new Error("Ride mode isn't on the page");
+        const cams = () => ev(() => (window.__tm.layers || []).filter((x) => x.key === "under" && /"cam"/.test(x.data)).length);
+        const shown = () => ev(() => { const b = document.getElementById("navFollow"); return !!b && !b.hidden; });
+        let lat = 50.1163;
+        const fix = async () => { lat += 0.002; await p.ctx.setGeolocation({ latitude: lat, longitude: -122.9574, accuracy: 5 }); await wait(1200); };
+        const out = [];
+        try {
+          await ev(() => window.tfRide.start());
+          await until(() => document.querySelector(".app.riding"), null, 5000).catch(() => {});
+          await fix();
+          if (await shown()) out.push("Follow showed before any move");
+          const c0 = await cams(); await fix();
+          if ((await cams()) === c0) out.push("while following, a new fix didn't move the native map");
+          for (const hand of [true, undefined]) {   // a build from 2026-12-05 (hand), an older one (none)
+            await ev(() => { if (!document.getElementById("navFollow").hidden) document.getElementById("navFollow").click(); });
+            await wait(800);
+            await ev((hand) => window.__tm.fire("moved", { lat: 50.2, lon: -122.8, zoom: 12, bearing: 0, pitch: 0, ...(hand === undefined ? {} : { hand }) }), hand);
+            await wait(300);
+            if (!(await shown())) out.push(`${hand ? "a hand move" : "a move (older build)"}: Follow didn't show`);
+            const c1 = await cams(); await fix(); await fix();
+            if ((await cams()) !== c1) out.push(`${hand ? "a hand move" : "a move (older build)"}: the next fix sent the native map back to the rider`);
+          }
+          // A new build tells the page as a finger starts moving the map.
+          await ev(() => document.getElementById("navFollow").click()); await wait(800);
+          await ev(() => window.__tm.fire("fingers", {})); await wait(200);
+          if (!(await shown())) out.push("a finger starting to move the map: Follow didn't show");
+          // Follow: back to the rider, and the next fix follows again.
+          const c2 = await cams();
+          await ev(() => document.getElementById("navFollow").click()); await wait(800);
+          if (await shown()) out.push("Follow stayed after tapping it");
+          await fix();
+          if ((await cams()) === c2) out.push("Follow didn't bring the native map back to the rider");
+          // The map's own follow moves (hand false, where the page sent it) don't stop following.
+          const c = await ev(() => { const c = window.tfLeaflet.getCenter(); return { lat: c.lat, lon: c.lng, zoom: window.tfLeaflet.getZoom() - 1, bearing: 0, pitch: 0 }; });
+          await ev((c) => window.__tm.fire("moved", { ...c, hand: false }), c); await wait(300);
+          if (await shown()) out.push("the native map's own move (not by hand) stopped following");
+        } finally {
+          await ev(() => { window.confirm = () => true; const s = document.getElementById("navStop"); if (s && !document.getElementById("navBtns").hidden) s.click(); const d = document.getElementById("navDrop"); if (d) d.click(); });
+          await wait(500);
+          await p.ctx.setGeolocation({ latitude: 50.1163, longitude: -122.9574 });
+        }
+        if (out.length) throw new Error(out.join(" · "));
+      });
       // alex 2026-11-29 (iPhone build 244, "the following option is always on"): My location turned on on the page's flat
       // map kept following once the native map opened under the page. Finger moves there never reach the flat map, so each
       // move or location fix threw the native map back to the rider, and the round My location button stayed lit. Under
