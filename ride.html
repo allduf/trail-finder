@@ -1191,8 +1191,11 @@ ${hits.length ? `<p>${hits.length} ride${hits.length > 1 ? "s have" : " has"} st
   (async () => {
     try {
       const cur = await dbGet("current", "current");
+      if (!cur) freeGps();
       if (cur) {
         rec = cur;
+        // What the app's GPS kept after the page closed (the app closed mid-ride, native-gps.js): part of this ride.
+        if (!rec.end && location.hash !== "#save" && window.tfGps && tfGps.leftover && await tfGps.leftover(rec.points)) saveCurrent(true);
         // Ride mode (navigate.js) only sends a ride here to save it: never show it as still recording
         if (location.hash === "#save" && !rec.end) { rec.end = rec.points.length ? rec.points[rec.points.length - 1][3] : Date.now(); saveCurrent(true); }
         recLine.setLatLngs(rec.points.map((p) => [p[0], p[1]]));

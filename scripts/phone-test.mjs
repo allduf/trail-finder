@@ -1378,6 +1378,20 @@ async function rideSurvivesCheck() {
   };
   if (!(await run(false)).includes("stop")) problems.push("native-gps.js: release() must stop the app's GPS left recording after the ride is saved or dropped");
   if ((await run(true)).includes("stop")) problems.push("native-gps.js: release() must never stop the GPS while a ride records");
+  // leftover(): the fixes the app kept after the page's last point join the ride (good ones, 5 m steps), so "Save it"
+  // in the carry-on box keeps the part recorded while the app was closed.
+  {
+    const stats = await readFile(join(root, "ride-stats.js"), "utf8");
+    const fixes = [{ lat: 49.001, lon: -123, acc: 5, time: 61000 }, { lat: 49.00101, lon: -123, acc: 5, time: 62000 },
+      { lat: 49.01, lon: -123, acc: 200, time: 63000 }, { lat: 49.002, lon: -123, acc: 8, time: 90000, alt: 1500 }];
+    const C = { isNativePlatform: () => true, PluginHeaders: [{ name: "TrailGps" }], addListener: () => ({ remove() {} }),
+      nativePromise: async (p, m, o) => (m === "fixes" ? { fixes: fixes.filter((f) => f.time > o.after), running: true } : {}) };
+    const w = { Capacitor: C, navigator: {} };
+    vm.runInNewContext(stats + "\n" + src, Object.assign(w, { window: w }));
+    const pts = [[49, -123, null, 1000, 5]];
+    const n = w.tfGps.leftover ? await w.tfGps.leftover(pts) : 0;
+    if (n !== 2 || pts.length !== 3 || pts[2][2] !== 1500) problems.push(`native-gps.js: leftover() must add the app's kept fixes to the ride (added ${n}, expected 2)`);
+  }
   for (const [f, re] of [["navigate.js", /navResumeDrop[\s\S]{0,200}freeGps\(\)/], ["ride.html", /freeGps\(\);/]])
     if (!re.test(await readFile(join(root, f), "utf8"))) problems.push(`${f}: a ride saved or dropped from the carry-on box must release the app's GPS`);
   results.push({ sport: "app", step: "A ride keeps recording if the app closes (no-signal map crash)", ok: !problems.length, note: problems.join(" · "), shot: "" });

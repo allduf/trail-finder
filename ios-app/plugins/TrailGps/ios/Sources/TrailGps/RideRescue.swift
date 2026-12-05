@@ -44,7 +44,8 @@ public final class RideRescue {
     /// From AppDelegate's didFinishLaunching: every launch, in the background or not. Does nothing unless a ride was
     /// still recording when the app was closed.
     public static func appLaunched() {
-        DispatchQueue.main.async { shared.rescueIfRecording() }
+        // Right away (didFinishLaunching is on the main thread), so it's rescuing before the plugin loads and attaches.
+        if Thread.isMainThread { shared.rescueIfRecording() } else { DispatchQueue.main.sync { shared.rescueIfRecording() } }
     }
 
     private func rescueIfRecording() {

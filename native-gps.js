@@ -5,8 +5,10 @@
 //   const w = tfGps.watch(onFix, onError, { after })   // onFix gets a browser-style position; after = ms, older fixes skipped
 //   w.catchUp()   // the fixes missed since the last one passed on (call when the page shows again)
 //   w.stop()      // stop the GPS (the app also forgets the kept fixes)
-//   tfGps.release()   // no ride on this page any more (saved or dropped from the "carry on" box): if the app's GPS is
-//                     // still recording one (it carries on by itself after the app was closed mid-ride), stop it
+//   await tfGps.leftover(points)   // a ride from before the page opened (the "carry on" box): the fixes the app's GPS
+//                                  // kept after its last point (it carries on by itself when the app was closed
+//                                  // mid-ride), added to points as [lat, lon, alt, time, acc]; gives how many
+//   tfGps.release()   // no ride on this page any more (saved, dropped, or none): if the app's GPS still records one, stop it
 (() => {
   const C = window.Capacitor;
   const native = !!(C && C.isNativePlatform && C.isNativePlatform() && C.nativePromise && C.addListener &&
@@ -19,6 +21,28 @@
   }
 
   let watching = 0;
+  async function leftover(points) {
+    if (!native || !points) return 0;
+    const S = window.tfRideStats || {}, last0 = points[points.length - 1];
+    let n = 0;
+    try {
+      const r = await C.nativePromise("TrailGps", "fixes", { after: last0 ? last0[3] : 0 });
+      for (const f of (r && r.fixes) || []) {
+        const last = points[points.length - 1];
+        // The same as Ride mode keeps (navigate.js onFix): a good fix, or a weak one now and then; 5 m steps; no jumps.
+        if (!(f.acc <= 30 || (S.weakOk && S.weakOk(f.acc, f.time, last)))) continue;
+        if (last) {
+          if (!(f.time > last[3])) continue;
+          const d = S.metres ? S.metres(last, [f.lat, f.lon]) : 99, dt = (f.time - last[3]) / 1000;
+          if (d < 5 || (dt < 10 && d / dt > 33)) continue;
+        }
+        points.push([+f.lat.toFixed(6), +f.lon.toFixed(6), f.alt == null ? null : +f.alt.toFixed(1), f.time, Math.round(f.acc)]);
+        n++;
+      }
+    } catch {}
+    return n;
+  }
+
   async function release() {
     if (!native || watching) return;
     try {
@@ -65,5 +89,5 @@
     return w;
   }
 
-  window.tfGps = { native, watch, release };
+  window.tfGps = { native, watch, leftover, release };
 })();
