@@ -464,6 +464,8 @@ body.cp-ranging { user-select: none; -webkit-user-select: none; }
 
   // ---------- the person moving the maps ----------
   map.on("dragstart", () => { if (S.on && !S.free) { S.free = true; render(); } });
+  // Moved by hand on the phone's own map under the page (native-map.js), which never reaches this map as a drag.
+  window.addEventListener("tf:handmove", (e) => { if (S.on && !S.free && !(e.detail && e.detail.tap)) { S.free = true; render(); } });
   map.on("rotate", () => { if (S.on && S.manual) soon(); });
   map.on("zoomend", () => { if (S.on && !is3d()) draw(true); });
   map.on("moveend", () => { if (S.on && !is3d() && S.free) draw(); });

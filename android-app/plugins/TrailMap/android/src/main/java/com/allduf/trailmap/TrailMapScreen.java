@@ -396,12 +396,20 @@ final class TrailMapScreen extends FrameLayout {
         } else {
             map.getUiSettings().setTiltGesturesEnabled(false);
         }
+        // hand: the move was made with the fingers (the page stops following the rider then, alex 2026-12-05).
         map.addOnCameraIdleListener(() -> {
+            boolean hand = fingerMoving;
             if (fingerMoving) { fingerMoving = false; fingerMovedAt = android.os.SystemClock.uptimeMillis(); }
-            if (!left) events.send("moved", camera());
+            if (!left) { JSObject c = camera(); c.put("hand", hand); events.send("moved", c); }
         });
+        // "fingers": a finger starts moving the map. The page stops following the rider right away (Ride mode, alex
+        // 2026-12-05: "When I record I still want to be able to look on the map"), and a move the page asks for (cam)
+        // waits until the fingers are done, so the map is never pulled back from under them.
         map.addOnCameraMoveStartedListener((reason) -> {
-            if (reason == MapLibreMap.OnCameraMoveStartedListener.REASON_API_GESTURE) { fingerMoving = true; fingerMovedAt = android.os.SystemClock.uptimeMillis(); }
+            if (reason == MapLibreMap.OnCameraMoveStartedListener.REASON_API_GESTURE) {
+                if (!fingerMoving && !left) events.send("fingers", new JSObject());
+                fingerMoving = true; fingerMovedAt = android.os.SystemClock.uptimeMillis();
+            }
         });
         map.addOnMapClickListener(this::tapped);
         // Winter waits for its lists of photo squares (a moment, once a session): Satellite until then.
@@ -888,7 +896,7 @@ final class TrailMapScreen extends FrameLayout {
                 }
                 cam = null;
             }
-            if (cam != null && map != null && !left) {
+            if (cam != null && map != null && !left && !fingerMoving) {
                 stopFollowingMe();
                 CameraPosition now = map.getCameraPosition();
                 CameraPosition.Builder c = new CameraPosition.Builder(now)

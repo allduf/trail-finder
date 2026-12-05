@@ -386,7 +386,7 @@ final class TrailMapScreen: UIViewController, MLNMapViewDelegate, UIGestureRecog
                 map.userTrackingMode = .none
             }
             pitchTo(t ? TrailMapScreen.tilt : 0, at: at)
-        } else if isViewLoaded, let cam = o["cam"] as? [String: Any], let lat = (cam["lat"] as? NSNumber)?.doubleValue,
+        } else if isViewLoaded, !fingerMoving, let cam = o["cam"] as? [String: Any], let lat = (cam["lat"] as? NSNumber)?.doubleValue,
            let lon = (cam["lon"] as? NSNumber)?.doubleValue, let z = (cam["zoom"] as? NSNumber)?.doubleValue {
             endTilt()
             map.userTrackingMode = .none
@@ -854,6 +854,10 @@ final class TrailMapScreen: UIViewController, MLNMapViewDelegate, UIGestureRecog
     }
     func mapView(_ mapView: MLNMapView, regionWillChangeWith reason: MLNCameraChangeReason, animated: Bool) {
         let finger = !reason.isDisjoint(with: TrailMapScreen.byFinger)
+        // "fingers": a finger starts moving the map. The page stops following the rider right away (Ride mode, alex
+        // 2026-12-05: "When I record I still want to be able to look on the map"), and a move the page asks for (cam)
+        // waits until the fingers are done, so the map is never pulled back from under them.
+        if finger && !fingerMoving && !left { onEvent?("fingers", [:]) }
         if finger { fingerMoving = true; fingerMovedAt = CACurrentMediaTime() }
         if tiltLink != nil && !stepping && finger { endTilt() }
     }
@@ -1120,9 +1124,11 @@ final class TrailMapScreen: UIViewController, MLNMapViewDelegate, UIGestureRecog
         return try? MLNShape(data: data, encoding: String.Encoding.utf8.rawValue)
     }
 
+    // hand: the move was made with the fingers (the page stops following the rider then, alex 2026-12-05).
     func mapView(_ mapView: MLNMapView, regionDidChangeAnimated animated: Bool) {
+        let hand = fingerMoving
         if fingerMoving { fingerMoving = false; fingerMovedAt = CACurrentMediaTime() }
-        if !left && tiltLink == nil { onEvent?("moved", camera()) }   // mid-tilt: once at its end (endTilt)
+        if !left && tiltLink == nil { var c = camera(); c["hand"] = hand; onEvent?("moved", c) }   // mid-tilt: once at its end (endTilt)
     }
 
     // A tap on a trail or a dot shows its card; a tap anywhere else closes it. Dots win: they sit on the trails.

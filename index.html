@@ -6043,6 +6043,7 @@ out body;`;
   // or pinch zoom (round the pointer, off you) does as well. "◎ Recenter" lights up to follow again.
   map.on("dragstart", pauseFollow);
   window.tfOnMapTap(map.getContainer(), pauseFollow);
+  window.addEventListener("tf:handmove", pauseFollow);   // moved or tapped on the phone's own map under the page (native-map.js)
   // The dot on the website's 3D map. The 3D map copies the flat map's lines and round dots, not its markers, so since
   // the dot became a marker (2026-11-22) only its faint accuracy ring reached 3D (alex 2026-12-01, computer: "we dont
   // see my location point on the map"; the phones' native 3D draws its own). Same look, same glide, as a 3D pin.
