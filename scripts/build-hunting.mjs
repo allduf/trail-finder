@@ -369,7 +369,7 @@ if (ONLY !== "draws" && ONLY !== "canada") try { seasons = await bcSeasons(); lo
 if (seasons) writeFileSync(new URL("seasons-bc.json", OUT), JSON.stringify({ updated: now, src: "BC Hunting and Trapping Regulations Synopsis", mu: seasons }));
 
 // ---------- Alberta seasons, BC limited entry odds, Alberta draw results ----------
-const { abSeasons, bcLeh, abDrawPage } = await import("./hunting-parse.mjs");
+const { abSeasons, bcLeh, abDrawPage, abDrawRepair } = await import("./hunting-parse.mjs");
 const { execFileSync } = await import("node:child_process");
 const { mkdtempSync } = await import("node:fs");
 const { tmpdir } = await import("node:os");
@@ -429,9 +429,9 @@ try {
   if (badName.length) throw new Error(`${badName.length} hunts kept dates in their name, e.g. ${badName[0].n}`);
   log(`  Alberta draw results: ${abDraws.length} hunts`);
 } catch (e) { abDraws = null; log(`  Alberta draw results failed: ${e.message}`); }
-if (bcDraws || abDraws) writeFileSync(new URL("draws.json", OUT), JSON.stringify({ updated: now,
+if (bcDraws || abDraws || (oldDraws.ab || []).length) writeFileSync(new URL("draws.json", OUT), JSON.stringify({ updated: bcDraws || abDraws ? now : oldDraws.updated || now,
   bc: bcDraws || oldDraws.bc || {}, bcSrc: "BC Limited Entry Hunting Regulations Synopsis (last year's first-choice odds)",
-  ab: abDraws || oldDraws.ab || [], abSrc: "AlbertaRELM draw summaries" }));
+  ab: abDraws || (oldDraws.ab || []).map(abDrawRepair), abSrc: "AlbertaRELM draw summaries" }));
 
 // harvest.json: hunters, days and kills per BC unit (last 5 years) and Alberta's estimated resident harvest and hunter
 // success per WMU (latest Hunter harvest reports), for "Harvest here" in the spot card.
