@@ -1036,8 +1036,9 @@ body.sport-hunt .leaflet-container .leaflet-control-attribution:not(.open) { max
   }
   const hm = (d) => {
     if (!d) return "none";
-    const x = new Date(d.valueOf() + tzOff()), h = x.getUTCHours();
-    return `${h % 12 || 12}:${String(x.getUTCMinutes()).padStart(2, "0")} ${h < 12 ? "AM" : "PM"}`;
+    // The app's one way of writing a time (today.js, the trip planners): "5:40 p.m.", and "17 h 40" in French. This
+    // card wrote "5:40 PM" under a Today line saying "5:41 p.m." (Hunting review 2026-12-06).
+    return new Date(d.valueOf() + tzOff()).toLocaleTimeString(window.tfLang && window.tfLang.lang === "fr" ? "fr-CA" : "en-CA", { hour: "numeric", minute: "2-digit", timeZone: "UTC" });
   };
   const span = (d, mins) => (d ? `${hm(new Date(d - mins * 60000))} to ${hm(new Date(d.valueOf() + mins * 60000))}` : "");
   // Legal light: half an hour before sunrise to half an hour after sunset (the usual hunting hours in most provinces).
@@ -1184,7 +1185,8 @@ body.sport-hunt .leaflet-container .leaflet-control-attribution:not(.open) { max
     if (windHour && h.time && h.time[windHour] != null) return { dir: h.wind_direction_10m[windHour] ?? 0, sp: h.wind_speed_10m[windHour] ?? 0, g: h.wind_gusts_10m?.[windHour], t: h.time[windHour] };
     return { dir: c.wind_direction_10m ?? 0, sp: c.wind_speed_10m ?? 0, g: c.wind_gusts_10m, t: null };
   }
-  const hourLabel = (t) => { const h = +t.slice(11, 13); return `${h % 12 || 12} ${h < 12 ? "AM" : "PM"}`; };
+  // An hour of the forecast (the spot's own clock, "2026-12-06T17:00"): "5 p.m.", "17 h" in French, as hm() writes times.
+  const hourLabel = (t) => new Date(Date.UTC(2000, 0, 1, +t.slice(11, 13))).toLocaleTimeString(window.tfLang && window.tfLang.lang === "fr" ? "fr-CA" : "en-CA", { hour: "numeric", timeZone: "UTC" });
   // Thermals: on calm days air sinks downhill while it's cool (night, dawn, dusk) and rises once the sun warms the slopes,
   // from about 2 hours after sunrise to an hour before sunset. Hours here are the spot's own clock.
   function thermals(t) {
@@ -1375,6 +1377,14 @@ body.sport-hunt .leaflet-container .leaflet-control-attribution:not(.open) { max
     }
     return any;
   }
+  // The species in season today, by name. A species open today only through a draw, lottery or permit says so: an
+  // Alberta "special licence (draw)" antlerless elk season read as "In season today: Elk" (Hunting review 2026-12-06).
+  const byDraw = (r) => /\b(draw|lottery|special licence|limited entry)\b/i.test(`${r[1] || ""} ${r[2] || ""}`);
+  function openNames(rows, now = new Date()) {
+    const by = new Map();
+    for (const r of rows || []) if (openNow(r[3], now)) (by.get(r[0]) || by.set(r[0], []).get(r[0])).push(r);
+    return [...by.entries()].map(([sp, rs]) => (rs.every(byDraw) ? `${sp} (draw)` : sp));
+  }
   // foot: where the seasons were read from (the note under the list).
   function seasonsHtml(label, rows, foot) {
     if (!rows || !rows.length) return "";
@@ -1490,7 +1500,7 @@ body.sport-hunt .leaflet-container .leaflet-control-attribution:not(.open) { max
       else if (u.p === "qc" && sqc) rows = [...qcKeys(u).flatMap((k) => sqc.zone[k] || []), ...a.filter((x) => x.k === "zec").flatMap((x) => (zecRows(x) || []).map((r) => [r[0], `ZEC ${x.n.replace(/^Zec\s+/i, "")}: ${r[1]}`, r[2], r[3], r[4]]))];
       else if (u.p === "on" && son) rows = son.wmu[u.id] || son.wmu[String(u.id).replace(/-\d$/, "")];
       else if (sx[u.p]) rows = sx[u.p].wmu[u.id];
-      for (const r of rows || []) if (openNow(r[3])) open.add(r[0]);
+      for (const n of openNames(rows)) open.add(n);
       if (rows && rows.length) known = true;
       if (u.p === "ab" || u.p === "bc") folds.push(seasonsHtml(`${u.p === "ab" ? "WMU" : "MU"} ${u.id}`, rows, seasonFoot(u, u.p === "ab" ? AB_REGS : regionPdf(u))), drawsHtml(u, draws, l), harvestHtml(u, harvest));
       else if (u.p === "qc" || u.p === "on") folds.push(seasonsHtml(zoneName(u), rows, seasonFoot(u, u.p === "qc" ? (sqc && sqc.url) || QC_REGS : PV.on.regs)));
@@ -1504,8 +1514,8 @@ body.sport-hunt .leaflet-container .leaflet-control-attribution:not(.open) { max
     }
     // A province with no zones on the map (PEI, the NWT, Nunavut): its rules link.
     for (const k of pvHere) if (!PV[k].zones && !z.length) rules.push(`<li style="border-color:${C.zone}"><b>${esc(PV[k].name)}</b>No hunting zone outlines on the map here: seasons, licences and areas are in the <a href="${PV[k].regs}" target="_blank" rel="noopener">${esc(PV[k].regsName)}</a>.</li>`);
-    for (const x of l) rules.push(`<li style="border-color:${C.leh}"><b>Limited entry zone: ${esc(x.s)}</b>${esc(x.l || x.id)}${x.mu ? ` (MU ${esc(x.mu)})` : ""}. Hunting it needs an LEH draw: see the shaded hunts in Limited entry.</li>`);
-    if (l.length) warn.push(`<span class="hn-chip" style="--c:${C.leh}">Draw only: ${esc([...new Set(l.map((x) => x.s))].join(", "))}</span>`);
+    for (const x of l) rules.push(`<li style="border-color:${C.leh}"><b>Limited entry zone: ${esc(x.s)}</b>${esc(x.l || x.id)}${x.mu ? ` (MU ${esc(x.mu)})` : ""}. <span>Some hunts for this species here need an LEH draw (the shaded hunts in Limited entry); its general open seasons, if any, are in Seasons.</span></li>`);
+    if (l.length) warn.push(`<span class="hn-chip" style="--c:${C.leh}">LEH zone: ${esc([...new Set(l.map((x) => x.s))].join(", "))}</span>`);
     let stop = null;   // the place that leads the card: no hunting, ask first, or no shooting (alex 2026-11-30)
     for (const x of a) {
       const k = AREA_KINDS[x.k]; if (!k) continue;
@@ -1526,6 +1536,7 @@ body.sport-hunt .leaflet-container .leaflet-control-attribution:not(.open) { max
         : x.k === "zec" ? `ZEC ${x.n.replace(/^Zec\s+/i, "")}: register` : x.k === "outfit" ? "Outfitter only" : k.label;
       warn.push(`<span class="hn-chip" style="--c:${k.color}">${esc(say)}</span>`);
     }
+    for (const n of [...open]) if (open.has(n.replace(/ \(draw\)$/, "")) && n.endsWith(" (draw)")) open.delete(n);   // one unit general, the next by draw: the general one
     spotOpen = known ? [...open] : null;
     const name = z.map((u) => `${esc(zoneName(u, true))}${u.p !== "qc" && zoneSub(u) ? ` · ${esc(zoneSub(u))}` : ""}${u.cwd ? " · CWD surveillance zone" : ""}`).join(" / ");
     el.innerHTML = `<header>${svg(IC.pin)}<h3>This spot</h3>${window.tfTutorials && window.tfTutorials.has ? window.tfTutorials.button("hunt-spot", "Watch how it works", { small: true }) : ""}${window.tfShareBtn ? window.tfShareBtn(lat, lon, { sport: "hunt" }) : ""}<button type="button" class="hn-x" data-back-close aria-label="Close">${svg(IC.x, 14)}</button></header>
@@ -1572,7 +1583,7 @@ body.sport-hunt .leaflet-container .leaflet-control-attribution:not(.open) { max
   async function liveCrown(lat, lon, pv, seq) {
     const x = pv && window.tfCrown ? await window.tfCrown.at(lat, lon, pv).catch(() => null) : null;
     if (x) liveOut(seq, [`<li style="border-color:${x.c}"><b>Land: ${esc(x.t)}</b>${esc(x.d)}</li>`], LAND_CHIP[x.k] ? [LAND_CHIP[x.k], x.c] : ["Land owner not mapped", x.c]);
-    else liveOut(seq, [`<li style="border-color:#868e96"><b>Land: owner not known here</b>${pv ? "The province's land map didn't answer: try again with signal. " : ""}Where most land is farmland, most of it is private: ask the owner before you hunt.</li>`], ["Land owner not known", "#868e96"]);
+    else liveOut(seq, [`<li style="border-color:#868e96"><b>Land: owner not known here</b>${pv ? "The province's land map didn't answer (no signal, or their map server is down): try again later. " : "The app has no land owner map here. "}Land can be private, Crown, First Nations or settlement land: check before you hunt.</li>`], ["Land owner not known", "#868e96"]);
   }
   // land: a chip for the summary line (Crown, private, lease).
   const liveOut = (seq, out, land) => {
@@ -1851,7 +1862,7 @@ body.sport-hunt .leaflet-container .leaflet-control-attribution:not(.open) { max
   function renderOffline() {
     const el = $("hnOff"), saved = store.get(OFF_KEY, []), layers = offLayers();
     const n = offUrls(offSquare || viewBox(), layers, OFF_MAX).length;
-    el.innerHTML = `<p class="hn-note" style="margin-top:6px">Zones, seasons, draws${layers.length ? ` and ${esc(layers.map((k) => LAYERS[k].label.toLowerCase()).join(", "))}` : ""} for ${offSquare ? "the square you drew" : "the area on screen, or a square you draw"}, for no signal. Offline maps (${matchMedia("(max-width: 760px)").matches ? "Record tab" : "Layers menu"}) saves them with the base map and the 3D map in one go.</p>
+    el.innerHTML = `<p class="hn-note" style="margin-top:6px">Zones, seasons, draws${layers.length ? ` and ${esc(layers.map((k) => LAYERS[k].label.toLowerCase()).join(", "))}` : ""} for ${offSquare ? "the square you drew" : "the area on screen, or a square you draw"}, for no signal. Offline maps (${matchMedia("(max-width: 760px)").matches ? "Saved tab" : "Layers menu"}) saves them with the base map and the 3D map in one go.</p>
       ${offBusy ? `<div class="hn-bar"><i style="width:${Math.round(offBusy.pct)}%"></i></div><p class="hn-note">${esc(offBusy.msg)}</p><div class="hn-row"><button type="button" class="hn-btn ghost" id="hnOffStop">Stop</button></div>`
         : `<div class="hn-row"><button type="button" class="hn-btn" id="hnOffSave"${n > OFF_MAX ? " disabled" : ""}>${offSquare ? "Save this square" : "Save this area"}</button>${offSquare
           ? `<button type="button" class="hn-pill" id="hnOffClear">${svg(IC.x, 14)}Clear the square</button>` : `<button type="button" class="hn-pill" id="hnOffDraw">${svg(IC.square, 16)}Draw a square</button>`}<span class="hn-note">${n > OFF_MAX ? (offSquare ? "Too big: draw a smaller square" : "Too big: zoom in or draw a square") : offSize(n)}</span></div>`}
@@ -2266,7 +2277,7 @@ body.sport-hunt .leaflet-container .leaflet-control-attribution:not(.open) { max
     },
     // The Hunting trip (hunting-trip.js, on trip-core.js): the light, moon, seasons and rules it builds each day from.
     trip: {
-      ORANGE, svg, IC, compass: (d) => DIRS[Math.round((((d % 360) + 360) % 360) / 45) % 8], openNow, PHASES,
+      ORANGE, svg, IC, compass: (d) => DIRS[Math.round((((d % 360) + 360) % 360) / 45) % 8], openNow, openNames, PHASES,
       // Sunrise, sunset and the moon on a date (YYYY-MM-DD) at a place: on the place's own clock when its UTC offset (ms,
       // from the weather) is given, else on this device's clock (a phone set to another time zone counted the wrong day).
       skyOn(lat, lon, date, placeOff) {
