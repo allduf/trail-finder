@@ -287,7 +287,7 @@
       .map(({ p, d }) => ({ ll: [p.lat, p.lon], name: p.name || "Hunting spot", d, open: () => { map.setView([p.lat, p.lon], 15); if (window.tfHunt && window.tfHunt.spot) window.tfHunt.spot(p.lat, p.lon); } }));
     // The zone's seasons open today, by species (the same reading as the spot card).
     const near = zones.filter((z) => z.rows).map((z) => {
-      const open = [...new Set(z.rows.filter((r) => H.openNow && H.openNow(r[3])).map((r) => r[0]))];
+      const open = H.openNames ? H.openNames(z.rows) : [...new Set(z.rows.filter((r) => H.openNow && H.openNow(r[3])).map((r) => r[0]))];
       return { ll: null, name: z.label, why0: open.length ? `In season today (from ${z.src}): ${open.slice(0, 6).join(", ")}${open.length > 6 ? ` +${open.length - 6} more` : ""}` : `Nothing in season today (from ${z.src})`, open: () => { if (H.openAt) H.openAt(from.ll[0], from.ll[1]); } };
     });
     // Light and moon on the place's own day and clock (its offset comes with the weather; without it, this device's).

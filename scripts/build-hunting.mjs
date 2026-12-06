@@ -424,6 +424,9 @@ try {
     abDraws.push(...got);
   }
   if (abDraws.length < 100) throw new Error(`only ${abDraws.length} hunts read`);
+  // A year left in a hunt's name means its dates weren't all read (2026: "2026" became WMU 202 for 317 hunts).
+  const badName = abDraws.filter((h) => /\b20\d\d\b/.test(h.n));
+  if (badName.length) throw new Error(`${badName.length} hunts kept dates in their name, e.g. ${badName[0].n}`);
   log(`  Alberta draw results: ${abDraws.length} hunts`);
 } catch (e) { abDraws = null; log(`  Alberta draw results failed: ${e.message}`); }
 if (bcDraws || abDraws) writeFileSync(new URL("draws.json", OUT), JSON.stringify({ updated: now,

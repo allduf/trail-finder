@@ -204,6 +204,30 @@ export function bcLeh(text) {
 // AlbertaRELM's draw summary page for each species lists every hunt: "110 - WMU 110 Nov 01 2026-Nov 30 2026", its quota,
 // and, for each priority level, how many were drawn and how many weren't. Kept per hunt: quota, applicants, the lowest
 // priority anyone was drawn at and the share drawn at that level.
+// A hunt with more than one season lists them all after its WMUs: "WMU 104 Archery Only: Sep 01 2026-Nov 03 2026; Rifle:
+// Nov 04 2026-Nov 07 2026; ...". The page's row pattern takes the last date range as the season, which left the others
+// (and their years: "2026" read as WMU 202) in the name: 317 of 976 Alberta draws showed in WMU 202 with one of their
+// dates (Hunting review 2026-12-06). Here the name stops at the first date or "Rifle:"-style label, and every date range
+// goes in the season, in the page's order, without years: "Archery only: Sep 1 - Nov 3; Rifle: Nov 4 - Nov 7, Nov 11 - Nov 14".
+const RELM_MON = "(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)";
+export function abDrawSplit(name, season) {
+  const all = `${name} ${season}`.replace(/\s+/g, " ").trim();
+  const cut = all.search(new RegExp(`\\b${RELM_MON} \\d{2} \\d{4}|\\b[A-Z][A-Za-z]*(?: [A-Za-z]+)*:`));
+  const head = (cut > 0 ? all.slice(0, cut) : all).trim();
+  const rest = cut > 0 ? all.slice(cut) : "";
+  const parts = [];
+  let label = "";
+  for (const m of rest.matchAll(new RegExp(`([A-Z][A-Za-z]*(?: [A-Za-z]+)*):|(${RELM_MON}) (\\d{2}) \\d{4}\\s*-\\s*(${RELM_MON}) (\\d{2}) \\d{4}`, "g"))) {
+    if (m[1]) { label = m[1].replace(/ Only$/, " only"); continue; }
+    const range = `${m[2]} ${+m[3]} - ${m[4]} ${+m[5]}`;
+    const last = parts[parts.length - 1];
+    if (last && last.label === label) last.ranges.push(range); else parts.push({ label, ranges: [range] });
+  }
+  const M3 = "JanFebMarAprMayJunJulAugSepOctNovDec", at = (r) => { const m = M3.indexOf(r.slice(0, 3)) / 3; return (m < 6 ? m + 12 : m) * 40 + parseInt(r.slice(4), 10); };   // a season runs fall into winter: Jan after Dec
+  const said = parts.map((p) => `${p.label ? p.label + ": " : ""}${p.ranges.sort((a, b) => at(a) - at(b)).join(", ")}`).join("; ");
+  return { name: head.replace(/[;,]\s*$/, ""), season: said || season.replace(/(\w{3}) (\d{2}) \d{4}\s*-\s*(\w{3}) (\d{2}) \d{4}/, (x, a, b, c, d) => `${a} ${+b} - ${c} ${+d}`) };
+}
+
 export function abDrawPage(html, species) {
   const t = html.replace(/<(?!\/?(tr|h3)\b)[^>]*>/g, " ").replace(/&nbsp;/g, " ");
   const hunts = [];
@@ -226,8 +250,9 @@ export function abDrawPage(html, species) {
   for (const h of hunts) {
     const apps = h.levels.reduce((s, [, d, u]) => s + d + u, 0), drawn = h.levels.reduce((s, [, d]) => s + d, 0);
     const got = h.levels.filter(([, d]) => d > 0).sort((a, b) => a[0] - b[0])[0];
-    const wmus = wmusOf(h.name.replace(/\b\d{3}[A-Z]\b/g, (x) => x.slice(0, 3))).list;
-    out.push({ s: species, d: h.draw, c: h.code, n: h.name, t: h.season.replace(/(\w{3}) (\d{2}) \d{4}\s*-\s*(\w{3}) (\d{2}) \d{4}/, (x, a, b, c, d) => `${a} ${+b} - ${c} ${+d}`),
+    const { name, season } = abDrawSplit(h.name, h.season);
+    const wmus = wmusOf(name.replace(/\b\d{3}[A-Z]\b/g, (x) => x.slice(0, 3))).list;
+    out.push({ s: species, d: h.draw, c: h.code, n: name, t: season,
       q: h.quota, a: apps, k: drawn, p: got ? got[0] : null, pp: got ? Math.round((got[1] / (got[1] + got[2])) * 100) : null, w: wmus });
   }
   return out;

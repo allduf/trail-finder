@@ -835,6 +835,64 @@ async function sportRun(sport, dev) {
     }, 600);
   }
 
+  // Hunting review 2026-12-06: what the review found, each checked so it can't come back.
+  if (sport === "hunt") {
+    // Layers said "1" with three Hunting layers on: Hunting's own switches weren't counted.
+    await step(p, sport, "Layers count follows Hunting's switches", async () => {
+      const r = await page.evaluate(async () => {
+        const box = document.querySelector(".lm-hunt input[type=checkbox]:not(:checked)"), n = () => document.getElementById("layersN").textContent;
+        if (!box) return null;
+        const was = n();
+        box.click();
+        await new Promise((ok) => setTimeout(ok, 400));
+        const now = n();
+        box.click();
+        return { was, now };
+      });
+      if (!r) return;   // every Hunting layer on already
+      if (+(r.now || 0) !== +(r.was || 0) + 1) throw new Error(`Layers count went from "${r.was}" to "${r.now}" with one more Hunting layer on`);
+    }, 400);
+    // Alberta's antlerless elk "special licence (draw)" season read as "In season today: Elk".
+    await step(p, sport, "A species open only by draw says (draw)", async () => {
+      const r = await page.evaluate(() => {
+        const H = window.tfHunt && window.tfHunt.trip;
+        if (!H || !H.openNames) return null;
+        return H.openNames([["Elk", "General, special licence (draw)", "Antlerless", "Nov 1 - Dec 31", 0], ["Elk", "General", "Antlered", "Nov 1 - Nov 30", 0],
+          ["Wolf", "", "", "Sept 1 - Mar 31", 0], ["Moose", "Permit by lottery (PHA)", "males, 1", "Aug 1 - Oct 31", 0]], new Date(2026, 11, 6, 12));
+      });
+      if (!r) throw new Error("tfHunt.trip.openNames is missing");
+      if (r.join("|") !== "Elk (draw)|Wolf") throw new Error(`in season on Dec 6 reads as ${JSON.stringify(r)}, not ["Elk (draw)", "Wolf"]`);
+    }, 200);
+    // 317 of 976 Alberta draws had their other dates (and "2026", read as WMU 202) in the name: they showed in WMU 202.
+    await step(p, sport, "Alberta draws: every date in the season, none read as a WMU", async () => {
+      const { abDrawSplit } = await import("./hunting-parse.mjs");
+      const a = abDrawSplit("WMU 104 Archery Only: Sep 01 2026-Nov 03 2026; Rifle: Nov 04 2026-Nov 07 2026; Nov 11 2026-Nov 14 2026;", "Nov 25 2026-Nov 28 2026");
+      const b = abDrawSplit("WMU 104, 106, 112", "Sep 01 2026-Sep 26 2026");
+      if (a.name !== "WMU 104" || a.season !== "Archery only: Sep 1 - Nov 3; Rifle: Nov 4 - Nov 7, Nov 11 - Nov 14, Nov 25 - Nov 28") throw new Error(`a hunt with three seasons reads as ${JSON.stringify(a)}`);
+      if (b.name !== "WMU 104, 106, 112" || b.season !== "Sep 1 - Sep 26") throw new Error(`a one-season hunt reads as ${JSON.stringify(b)}`);
+    }, 100);
+    // "Light and moon" wrote "5:40 PM" under a Today line saying "5:41 p.m.", and "PM" in French too.
+    await step(p, sport, "Hunting times are written the app's one way", async () => {
+      const r = await page.evaluate(() => { const t = (document.getElementById("huntPane") || {}).innerText || ""; const m = t.match(/\d (AM|PM)\b/); return m ? t.slice(Math.max(0, m.index - 40), m.index + 10) : ""; });
+      if (r) throw new Error(`a time in "AM/PM" (the rest of the app says "a.m./p.m."): …${r}`);
+    }, 200);
+    // The pin banner said "Tap the map where the [camera emoji] trail camera goes": an emoji in the middle of a line.
+    await step(p, sport, "Drop a pin: no emoji in the banner", async () => {
+      const r = await page.evaluate(async () => {
+        const b = [...document.querySelectorAll("#hnPins button")].find((x) => /Trail cam/.test(x.textContent));
+        if (!b) return null;
+        b.click();
+        await new Promise((ok) => setTimeout(ok, 500));
+        const ban = [...document.querySelectorAll(".sp-banner")].find((x) => x.getClientRects().length && /Tap the map/.test(x.textContent)), t = ban ? ban.textContent : "";
+        const x = ban && ban.querySelector('[data-a="x"]'); if (x) x.click();
+        return t;
+      });
+      if (r === null) throw new Error("the Trail cam pin button is missing");
+      if (!r) throw new Error("Trail cam showed no tap-the-map banner");
+      if (/\p{Extended_Pictographic}/u.test(r)) throw new Error(`the pin banner shows an emoji: "${r}"`);
+    }, 300);
+  }
+
   // Adventure moto's Day ride (moto-day.js): the card opens, and Find loops answers with the route server cut off.
   if (sport === "moto") {
     await step(p, sport, "Day ride", async () => {

@@ -8216,8 +8216,11 @@ out body;`;
     const ski = document.body.classList.contains("sport-ski");
     // Hiking's own switches count in Hiking (feature review 2026-12-01: the count said 1 with four Hiking layers on).
     const hike = document.body.classList.contains("sport-hike");
-    const on = [...layersMenu.querySelectorAll(".lm-overlays button, .lm-ski button, .lm-ski input, .lm-hike input")].filter((b) => (b.checked || b.getAttribute("aria-pressed") === "true") && !b.hidden
-      && !b.closest(".sk-routes") && (ski || !b.closest(".lm-ski")) && (hike || !b.closest(".lm-hike")) && getComputedStyle(b).display !== "none").length;
+    // Hunting, Fishing and Moto's own switches too (Hunting review 2026-12-06: "1" with three Hunting layers on). Fishing's
+    // map pictures (its tiles) are styles, not layers.
+    const own = ["hunt", "fish", "moto"].find((k) => document.body.classList.contains("sport-" + k));
+    const on = [...layersMenu.querySelectorAll(`.lm-overlays button, .lm-ski button, .lm-ski input, .lm-hike input${own ? `, .lm-${own} input[type=checkbox]` : ""}`)].filter((b) => (b.checked || b.getAttribute("aria-pressed") === "true") && !b.hidden
+      && !b.closest(".sk-routes, .fs-tile") && (ski || !b.closest(".lm-ski")) && (hike || !b.closest(".lm-hike")) && getComputedStyle(b).display !== "none").length;
     $("layersN").textContent = on ? String(on) : "";
   }
   // Counted once changes settle (150 ms): it reads the page's styles, and each change while the app opened made the phone
