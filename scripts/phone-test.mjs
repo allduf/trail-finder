@@ -869,6 +869,10 @@ async function sportRun(sport, dev) {
       const a = abDrawSplit("WMU 104 Archery Only: Sep 01 2026-Nov 03 2026; Rifle: Nov 04 2026-Nov 07 2026; Nov 11 2026-Nov 14 2026;", "Nov 25 2026-Nov 28 2026");
       const b = abDrawSplit("WMU 104, 106, 112", "Sep 01 2026-Sep 26 2026 (Archery Only)");
       if (a.name !== "WMU 104" || a.season !== "Archery only: Sep 1 - Nov 3; Rifle: Nov 4 - Nov 7, Nov 11 - Nov 14, Nov 25 - Nov 28") throw new Error(`a hunt with three seasons reads as ${JSON.stringify(a)}`);
+      // A hunt kept from before the fix (the job keeps the last list when AlbertaRELM can't be reached) is split again.
+      const { abDrawRepair } = await import("./hunting-parse.mjs");
+      const c = abDrawRepair({ n: "WMU 320 Rifle: Nov 01 2026-Nov 30 2026; Archery Only:", t: "Sep 1 - Oct 31", w: ["320", "202", "202"] });
+      if (c.n !== "WMU 320" || c.t !== "Rifle: Nov 1 - Nov 30; Archery only: Sep 1 - Oct 31" || c.w.join() !== "320") throw new Error(`a kept hunt reads as ${JSON.stringify(c)}`);
       if (b.name !== "WMU 104, 106, 112" || b.season !== "Sep 1 - Sep 26 (Archery Only)") throw new Error(`a one-season hunt reads as ${JSON.stringify(b)}`);
     }, 100);
     // "Light and moon" wrote "5:40 PM" under a Today line saying "5:41 p.m.", and "PM" in French too.

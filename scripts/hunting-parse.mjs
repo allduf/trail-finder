@@ -233,6 +233,15 @@ export function abDrawSplit(name, season) {
   return { name: head.replace(/[;,]\s*$/, ""), season: said ? `${said}${note ? " " + note : ""}` : season.replace(/(\w{3}) (\d{2}) \d{4}\s*-\s*(\w{3}) (\d{2}) \d{4}/, (x, a, b, c, d) => `${a} ${+b} - ${c} ${+d}`) };
 }
 
+// A hunt kept from an earlier run, read before abDrawSplit (its other dates still in the name): split again, so the
+// fix reaches the app on a day AlbertaRELM can't be reached (its waiting room turned the job away on 2026-12-06).
+export function abDrawRepair(r) {
+  if (!/\b20\d\d\b/.test(r.n || "")) return r;
+  const season = String(r.t || "").replace(/(\w{3}) (\d{1,2}) - (\w{3}) (\d{1,2})/g, (x, a, b, c, d) => `${a} ${b.padStart(2, "0")} 2000-${c} ${d.padStart(2, "0")} 2000`);
+  const { name, season: t } = abDrawSplit(r.n, season);
+  return { ...r, n: name, t, w: wmusOf(name.replace(/\b\d{3}[A-Z]\b/g, (x) => x.slice(0, 3))).list };
+}
+
 export function abDrawPage(html, species) {
   const t = html.replace(/<(?!\/?(tr|h3)\b)[^>]*>/g, " ").replace(/&nbsp;/g, " ");
   const hunts = [];
