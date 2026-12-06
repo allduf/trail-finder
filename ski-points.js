@@ -315,7 +315,7 @@ dialog.sp-dlg .sp-msg { min-height: 1.1em; font-size: .85rem; color: var(--muted
     banner = document.createElement("div");
     banner.className = "sp-banner";
     const pk = pickPreset && kindOf({ kind: pickPreset.kind }, sportNow());
-    banner.innerHTML = `<span>${pickPreset && pickPreset.kind === "catch" ? "Tap the map where you caught it" : pk ? `Tap the map to place the ${esc(pk[1].replace(/ \(.*\)$/, "").toLowerCase())}` : "Tap the map where the point goes"}</span><button type="button" data-a="me">◎ Use my location</button><button type="button" data-a="x">Cancel</button>`;
+    banner.innerHTML = `<span>${pickPreset && pickPreset.kind === "catch" ? "Tap the map where you caught it" : pk ? `Tap the map to place it: ${esc(pk[1])}` : "Tap the map where the point goes"}</span><button type="button" data-a="me">◎ Use my location</button><button type="button" data-a="x">Cancel</button>`;
     L.DomEvent.disableClickPropagation(banner);
     map.getContainer().append(banner);
     banner.querySelector('[data-a="x"]').addEventListener("click", stopPick);

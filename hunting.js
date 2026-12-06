@@ -1379,7 +1379,7 @@ body.sport-hunt .leaflet-container .leaflet-control-attribution:not(.open) { max
   }
   // The species in season today, by name. A species open today only through a draw, lottery or permit says so: an
   // Alberta "special licence (draw)" antlerless elk season read as "In season today: Elk" (Hunting review 2026-12-06).
-  const byDraw = (r) => /\bdraw\b|\blottery\b|\bpermit\b/i.test(`${r[1] || ""} ${r[2] || ""}`);
+  const byDraw = (r) => /\b(draw|lottery|special licence|limited entry)\b/i.test(`${r[1] || ""} ${r[2] || ""}`);
   function openNames(rows, now = new Date()) {
     const by = new Map();
     for (const r of rows || []) if (openNow(r[3], now)) (by.get(r[0]) || by.set(r[0], []).get(r[0])).push(r);
@@ -1514,7 +1514,7 @@ body.sport-hunt .leaflet-container .leaflet-control-attribution:not(.open) { max
     }
     // A province with no zones on the map (PEI, the NWT, Nunavut): its rules link.
     for (const k of pvHere) if (!PV[k].zones && !z.length) rules.push(`<li style="border-color:${C.zone}"><b>${esc(PV[k].name)}</b>No hunting zone outlines on the map here: seasons, licences and areas are in the <a href="${PV[k].regs}" target="_blank" rel="noopener">${esc(PV[k].regsName)}</a>.</li>`);
-    for (const x of l) rules.push(`<li style="border-color:${C.leh}"><b>Limited entry zone: ${esc(x.s)}</b>${esc(x.l || x.id)}${x.mu ? ` (MU ${esc(x.mu)})` : ""}. Some hunts for this species here need an LEH draw (the shaded hunts in Limited entry); its general open seasons, if any, are in Seasons.</li>`);
+    for (const x of l) rules.push(`<li style="border-color:${C.leh}"><b>Limited entry zone: ${esc(x.s)}</b>${esc(x.l || x.id)}${x.mu ? ` (MU ${esc(x.mu)})` : ""}. <span>Some hunts for this species here need an LEH draw (the shaded hunts in Limited entry); its general open seasons, if any, are in Seasons.</span></li>`);
     if (l.length) warn.push(`<span class="hn-chip" style="--c:${C.leh}">LEH zone: ${esc([...new Set(l.map((x) => x.s))].join(", "))}</span>`);
     let stop = null;   // the place that leads the card: no hunting, ask first, or no shooting (alex 2026-11-30)
     for (const x of a) {
@@ -1536,6 +1536,7 @@ body.sport-hunt .leaflet-container .leaflet-control-attribution:not(.open) { max
         : x.k === "zec" ? `ZEC ${x.n.replace(/^Zec\s+/i, "")}: register` : x.k === "outfit" ? "Outfitter only" : k.label;
       warn.push(`<span class="hn-chip" style="--c:${k.color}">${esc(say)}</span>`);
     }
+    for (const n of [...open]) if (open.has(n.replace(/ \(draw\)$/, "")) && n.endsWith(" (draw)")) open.delete(n);   // one unit general, the next by draw: the general one
     spotOpen = known ? [...open] : null;
     const name = z.map((u) => `${esc(zoneName(u, true))}${u.p !== "qc" && zoneSub(u) ? ` · ${esc(zoneSub(u))}` : ""}${u.cwd ? " · CWD surveillance zone" : ""}`).join(" / ");
     el.innerHTML = `<header>${svg(IC.pin)}<h3>This spot</h3>${window.tfTutorials && window.tfTutorials.has ? window.tfTutorials.button("hunt-spot", "Watch how it works", { small: true }) : ""}${window.tfShareBtn ? window.tfShareBtn(lat, lon, { sport: "hunt" }) : ""}<button type="button" class="hn-x" data-back-close aria-label="Close">${svg(IC.x, 14)}</button></header>

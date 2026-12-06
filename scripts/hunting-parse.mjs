@@ -213,8 +213,8 @@ const RELM_MON = "(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)";
 export function abDrawSplit(name, season) {
   const all = `${name} ${season}`.replace(/\s+/g, " ").trim();
   const cut = all.search(new RegExp(`\\b${RELM_MON} \\d{2} \\d{4}|\\b[A-Z][A-Za-z]*(?: [A-Za-z]+)*:`));
-  const head = (cut > 0 ? all.slice(0, cut) : all).trim();
-  const rest = cut > 0 ? all.slice(cut) : "";
+  const head = (cut >= 0 ? all.slice(0, cut) : all).trim();
+  const rest = cut >= 0 ? all.slice(cut) : "";
   const parts = [];
   let label = "";
   for (const m of rest.matchAll(new RegExp(`([A-Z][A-Za-z]*(?: [A-Za-z]+)*):|(${RELM_MON}) (\\d{2}) \\d{4}\\s*-\\s*(${RELM_MON}) (\\d{2}) \\d{4}`, "g"))) {
@@ -223,9 +223,14 @@ export function abDrawSplit(name, season) {
     const last = parts[parts.length - 1];
     if (last && last.label === label) last.ranges.push(range); else parts.push({ label, ranges: [range] });
   }
-  const M3 = "JanFebMarAprMayJunJulAugSepOctNovDec", at = (r) => { const m = M3.indexOf(r.slice(0, 3)) / 3; return (m < 6 ? m + 12 : m) * 40 + parseInt(r.slice(4), 10); };   // a season runs fall into winter: Jan after Dec
-  const said = parts.map((p) => `${p.label ? p.label + ": " : ""}${p.ranges.sort((a, b) => at(a) - at(b)).join(", ")}`).join("; ");
-  return { name: head.replace(/[;,]\s*$/, ""), season: said || season.replace(/(\w{3}) (\d{2}) \d{4}\s*-\s*(\w{3}) (\d{2}) \d{4}/, (x, a, b, c, d) => `${a} ${+b} - ${c} ${+d}`) };
+  // Each label's ranges in date order from its first one (a fall season runs into winter: Jan after Dec).
+  const M3 = "JanFebMarAprMayJunJulAugSepOctNovDec", mo = (r) => M3.indexOf(r.slice(0, 3)) / 3;
+  const said = parts.map((p) => { const m0 = mo(p.ranges[0]), at = (r) => ((mo(r) - m0 + 12) % 12) * 40 + parseInt(r.slice(4), 10);
+    return `${p.label ? p.label + ": " : ""}${p.ranges.sort((a, b) => at(a) - at(b)).join(", ")}`; }).join("; ");
+  // Words after the dates that aren't a label (the page's "(Archery Only)") stay at the end.
+  const note = rest.replace(new RegExp(`([A-Z][A-Za-z]*(?: [A-Za-z]+)*):|${RELM_MON} \\d{2} \\d{4}\\s*-\\s*${RELM_MON} \\d{2} \\d{4}`, "g"), " ").replace(/[\s;,]+/g, " ").trim();
+  if (!head && note) return { name: note, season: said };   // a label first ("Archery Only: WMU 212 ..."): the words left are the name
+  return { name: head.replace(/[;,]\s*$/, ""), season: said ? `${said}${note ? " " + note : ""}` : season.replace(/(\w{3}) (\d{2}) \d{4}\s*-\s*(\w{3}) (\d{2}) \d{4}/, (x, a, b, c, d) => `${a} ${+b} - ${c} ${+d}`) };
 }
 
 export function abDrawPage(html, species) {

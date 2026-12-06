@@ -2,9 +2,6 @@ Hunting: Alberta draws show all their dates in the right units, a species open o
 Zones, seasons, draws for the area on screen, or a square you draw, for no signal. Offline maps (Saved tab) saves them with the base map and the 3D map in one go. ||| Zones, saisons et tirages pour la zone à l'écran, ou un carré que vous tracez, pour quand il n'y a pas de réseau. Cartes hors ligne (onglet Enregistrés) les enregistre avec la carte de base et la carte 3D d'un coup.
 The province's land map didn't answer (no signal, or their map server is down): try again later. Land can be private, Crown, First Nations or settlement land: check before you hunt. ||| La carte des terres de la province n'a pas répondu (pas de réseau, ou leur serveur est en panne) : réessayez plus tard. Une terre peut être privée, publique, des Premières Nations ou d'un établissement : vérifiez avant de chasser.
 The app has no land owner map here. Land can be private, Crown, First Nations or settlement land: check before you hunt. ||| L'application n'a pas de carte des propriétaires ici. Une terre peut être privée, publique, des Premières Nations ou d'un établissement : vérifiez avant de chasser.
-Tap the map to place the trail camera ||| Touchez la carte pour placer la caméra de chasse
-Tap the map to place the tracks ||| Touchez la carte pour placer les traces
-Tap the map to place the saline ||| Touchez la carte pour placer la saline
-Tap the map to place the cache ||| Touchez la carte pour placer la cache
 Tap the map where you caught it ||| Touchez la carte là où vous l'avez pris
 Tap the map where the point goes ||| Touchez la carte là où va le point
+Some hunts for this species here need an LEH draw (the shaded hunts in Limited entry); its general open seasons, if any, are in Seasons. ||| Certaines chasses de cette espèce ici demandent un tirage LEH (les chasses ombrées dans Accès limité); ses saisons générales, s'il y en a, sont dans Saisons.

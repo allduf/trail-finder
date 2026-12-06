@@ -867,13 +867,15 @@ async function sportRun(sport, dev) {
     await step(p, sport, "Alberta draws: every date in the season, none read as a WMU", async () => {
       const { abDrawSplit } = await import("./hunting-parse.mjs");
       const a = abDrawSplit("WMU 104 Archery Only: Sep 01 2026-Nov 03 2026; Rifle: Nov 04 2026-Nov 07 2026; Nov 11 2026-Nov 14 2026;", "Nov 25 2026-Nov 28 2026");
-      const b = abDrawSplit("WMU 104, 106, 112", "Sep 01 2026-Sep 26 2026");
+      const b = abDrawSplit("WMU 104, 106, 112", "Sep 01 2026-Sep 26 2026 (Archery Only)");
       if (a.name !== "WMU 104" || a.season !== "Archery only: Sep 1 - Nov 3; Rifle: Nov 4 - Nov 7, Nov 11 - Nov 14, Nov 25 - Nov 28") throw new Error(`a hunt with three seasons reads as ${JSON.stringify(a)}`);
-      if (b.name !== "WMU 104, 106, 112" || b.season !== "Sep 1 - Sep 26") throw new Error(`a one-season hunt reads as ${JSON.stringify(b)}`);
+      if (b.name !== "WMU 104, 106, 112" || b.season !== "Sep 1 - Sep 26 (Archery Only)") throw new Error(`a one-season hunt reads as ${JSON.stringify(b)}`);
     }, 100);
     // "Light and moon" wrote "5:40 PM" under a Today line saying "5:41 p.m.", and "PM" in French too.
     await step(p, sport, "Hunting times are written the app's one way", async () => {
-      const r = await page.evaluate(() => { const t = (document.getElementById("huntPane") || {}).innerText || ""; const m = t.match(/\d (AM|PM)\b/); return m ? t.slice(Math.max(0, m.index - 40), m.index + 10) : ""; });
+      await page.waitForFunction(() => /Sunrise/.test((document.getElementById("hnSky") || {}).textContent || ""), null, { timeout: 8000 })
+        .catch(() => { throw new Error("Light and moon didn't show"); });
+      const r = await page.evaluate(() => { const t = (document.getElementById("huntPane") || {}).textContent || ""; const m = t.match(/\d[\s\u202f](AM|PM)\b/); return m ? t.slice(Math.max(0, m.index - 40), m.index + 10) : ""; });
       if (r) throw new Error(`a time in "AM/PM" (the rest of the app says "a.m./p.m."): …${r}`);
     }, 200);
     // The pin banner said "Tap the map where the [camera emoji] trail camera goes": an emoji in the middle of a line.
