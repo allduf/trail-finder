@@ -429,7 +429,7 @@ try {
   if (badName.length) throw new Error(`${badName.length} hunts kept dates in their name, e.g. ${badName[0].n}`);
   log(`  Alberta draw results: ${abDraws.length} hunts`);
 } catch (e) { abDraws = null; log(`  Alberta draw results failed: ${e.message}`); }
-if (bcDraws || abDraws || (oldDraws.ab || []).length) writeFileSync(new URL("draws.json", OUT), JSON.stringify({ updated: now,
+if (bcDraws || abDraws || (oldDraws.ab || []).length) writeFileSync(new URL("draws.json", OUT), JSON.stringify({ updated: bcDraws || abDraws ? now : oldDraws.updated || now,
   bc: bcDraws || oldDraws.bc || {}, bcSrc: "BC Limited Entry Hunting Regulations Synopsis (last year's first-choice odds)",
   ab: abDraws || (oldDraws.ab || []).map(abDrawRepair), abSrc: "AlbertaRELM draw summaries" }));
 
