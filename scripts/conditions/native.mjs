@@ -40,6 +40,7 @@ const LIVE = "https://trailfinderapp.ca/";
 const root = fileURLToPath(new URL("../../", import.meta.url));
 const TYPES = { ".html": "text/html; charset=utf-8", ".js": "text/javascript", ".css": "text/css", ".json": "application/json", ".png": "image/png",
   ".jpg": "image/jpeg", ".webp": "image/webp", ".svg": "image/svg+xml", ".webmanifest": "application/manifest+json", ".pbf": "application/x-protobuf", ".txt": "text/plain" };
+let noLoc = false;   // the iPhone page's stand-in location answers "denied" (Location off)
 const BRIDGE = `(() => {
   if (window.__tc) return; window.__tc = 1;
   const pid = Math.random().toString(36).slice(2), f = window.fetch.bind(window);
@@ -47,6 +48,18 @@ const BRIDGE = `(() => {
   addEventListener("error", (e) => { if (e.message) post("/__log", { msg: String(e.message).slice(0, 200) + " @" + String(e.filename || "").split("/").pop().split("?")[0] + ":" + e.lineno }); });
   addEventListener("unhandledrejection", (e) => post("/__log", { msg: "promise: " + String(e.reason && (e.reason.message || e.reason) || "").split("\\n")[0].slice(0, 200) }));
   window.alert = () => {}; window.confirm = () => true;
+  // iPhone simulator only: WebKit asks "localhost would like to use your current location" on top of the app's own
+  // permission (this test's site is localhost), and the page stops until it's answered: "sport is null" in Hunting,
+  // 2026-12-05. The phone's location is given here instead (Whistler, as the simulator's own).
+  if (/iPhone|iPad/.test(navigator.userAgent) && navigator.geolocation) {
+    const at = () => ({ coords: { latitude: 50.1163, longitude: -122.9574, accuracy: 10, altitude: 670, altitudeAccuracy: 10, heading: null, speed: null }, timestamp: Date.now() });
+    let n = 0;
+    // Location turned off for the app ("Location off" below): answered as the phone does then.
+    const off = __NOLOC__, no = (bad) => bad && setTimeout(() => bad({ code: 1, PERMISSION_DENIED: 1, message: "User denied Geolocation" }), 50);
+    const g = { getCurrentPosition: (ok, bad) => (off ? no(bad) : setTimeout(() => ok(at()), 50)),
+      watchPosition: (ok, bad) => { const id = ++n; if (off) no(bad); else setTimeout(() => ok(at()), 50); return id; }, clearWatch: () => {} };
+    try { Object.defineProperty(navigator, "geolocation", { value: g, configurable: true }); } catch {}
+  }
   (async () => {
     for (;;) {
       let c;
@@ -77,7 +90,7 @@ createServer(async (req, res) => {
   // "Down": the runner's site doesn't answer at all (a phone with no connection opening the app for the first time).
   if (down) { req.socket.destroy(); return; }
   const u = new URL(req.url, "http://x");
-  if (u.pathname === "/__tc.js") { res.writeHead(200, { "content-type": "text/javascript", "cache-control": "no-store" }).end(BRIDGE); return; }
+  if (u.pathname === "/__tc.js") { res.writeHead(200, { "content-type": "text/javascript", "cache-control": "no-store" }).end(BRIDGE.replace("__NOLOC__", String(noLoc))); return; }
   if (u.pathname === "/__cmd") {
     const pid = u.searchParams.get("pid");
     if (pid !== current) { current = pid; for (const [, w] of inflight) w.done({ error: "page reloaded" }); inflight.clear(); }
@@ -219,14 +232,26 @@ async function tap(sel) {
   tryp(`adb shell input tap ${Math.round(r.x * r.dpr)} ${Math.round(r.y * r.dpr + topPx)}`);
   return "";
 }
+// What the page did while 3D was asked for, said when it didn't open: whether the tap reached the 3D button, the notes
+// shown, and the native map's own lines (usage log). "native 3D didn't open" alone, on Android in Skiing now and then
+// since 2026-11-30 (and on 12-02 and 12-04 on main), couldn't be traced.
+const WATCH = `(() => { if (window.__w3d) return; const w = window.__w3d = { taps: 0, toasts: [], uses: [], t0: Date.now() };
+  const b = document.getElementById("btn3d"); if (b) b.addEventListener("click", () => w.taps++, true);
+  if (window.tfToast) { const t = window.tfToast; window.tfToast = function (m, ...a) { w.toasts.push(String(m).slice(0, 90)); return t.call(this, m, ...a); }; }
+  if (window.tfUse) { const u = window.tfUse; window.tfUse = function (k, x, ...a) { w.uses.push(Math.round((Date.now() - w.t0) / 100) / 10 + "s " + k + " " + String(x).slice(0, 90)); return u.call(this, k, x, ...a); }; } })()`;
+const WHY = `(() => { const w = window.__w3d || {}; return "tap reached 3D: " + (w.taps || 0) + "x · under: " + document.documentElement.classList.contains("tf-under")
+  + " · button: " + ((document.getElementById("btn3d") || {}).textContent || "").trim() + (w.toasts && w.toasts.length ? " · notes: " + w.toasts.join(" | ") : "")
+  + (w.uses && w.uses.length ? " · log: " + w.uses.filter((x) => /native|3D/i.test(x)).slice(-6).join(" | ") : ""); })()`;
 // Native 3D in the sport picked: open, and it must draw (not black, no "couldn't draw" note).
 async function open3d() {
   if (await isNative()) return "";
+  await jsq(WATCH);
   const r = await tap("#btn3d"); if (r) return r;
   await sleep(2500);
   if (await jsq(`(() => { const b = document.querySelector("#tfRisk [data-rk=ok]"); if (b && b.getClientRects().length) { b.click(); return true; } return false; })()`, false)) { await sleep(1500); if (!(await isNative())) await tap("#btn3d"); }
   await sleep(12000);
-  return (await isNative()) ? "" : "native 3D didn't open";
+  if (await isNative()) return "";
+  return `native 3D didn't open (${await jsq(WHY, "")})`;
 }
 const close3d = async () => { await jsq(`(() => { const T = window.Capacitor && window.Capacitor.Plugins.TrailMap; return T && T.close ? T.close().then(() => true, () => false) : false; })()`); await sleep(2500); };
 // The screen now: black where the map is? The page's own note that 3D couldn't draw?
@@ -403,6 +428,7 @@ async function restart() {
   // Location off.
   cond = "Location off";
   // Android: "Don't allow" kept (user-fixed), as after a person said no twice: no system question over the app.
+  noLoc = true;
   ios ? tryp(`xcrun simctl privacy booted revoke location ${APP}`) : ["ACCESS_FINE_LOCATION", "ACCESS_COARSE_LOCATION"].forEach((p) => { tryp(`adb shell pm revoke ${APP} android.permission.${p}`); tryp(`adb shell pm set-permission-flags ${APP} android.permission.${p} user-fixed`); });
   await restart();
   await step("My location says so", async () => {
@@ -412,6 +438,7 @@ async function restart() {
     const t = await jsq("document.body.innerText", "");
     return /Location wasn't shared|Allow location|location is off|Couldn't get your location/i.test(t) ? "" : "no words saying location is off";
   });
+  noLoc = false;
   ios ? tryp(`xcrun simctl privacy booted grant location-always ${APP}`) : ["ACCESS_FINE_LOCATION", "ACCESS_COARSE_LOCATION"].forEach((p) => { tryp(`adb shell pm clear-permission-flags ${APP} android.permission.${p} user-fixed`); tryp(`adb shell pm grant ${APP} android.permission.${p}`); });
 
   // First open with no connection: the app's own page, then the app by itself once the connection is back.
