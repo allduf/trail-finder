@@ -402,7 +402,7 @@ async function sportRun(sport, dev) {
         try {
           await pg.goto(SITE + "index.html", { waitUntil: "domcontentloaded", timeout: 60_000 });
           await pg.waitForFunction(() => window.tfSki && window.tfSki.near, null, { timeout: 30_000 });
-          await pg.evaluate(async () => { const n = await window.tfSki.near([50.06, -122.94], 6, ["resort"]), r = n.routes.find((x) => x.km >= 0.5 && x.km <= 3); if (r) await window.tfSki.show(r.id, [50.06, -122.94]); });
+          await pg.evaluate(async () => { const n = await window.tfSki.near([50.06, -122.94], 6, ["resort"]), r = n.routes.find((x) => x.km >= 0.5 && x.km <= 3); if (!r) throw new Error("no ski run near Whistler to open"); await window.tfSki.show(r.id, [50.06, -122.94]); });
           await pg.waitForFunction(() => /Length[\d.]+ (mi|km)/.test((document.getElementById("skDetail") || {}).textContent || ""), null, { timeout: 30_000 });
           return await pg.evaluate(() => document.getElementById("skDetail").textContent.replace(/\s+/g, " "));
         } finally { await pg.close().catch(() => {}); await page.evaluate(() => { try { localStorage.removeItem("tf:units"); localStorage.removeItem("tf-admin"); localStorage.setItem("tf:sport", JSON.stringify("ski")); } catch {} }); }
@@ -410,7 +410,7 @@ async function sportRun(sport, dev) {
       const a = (await card(true)).split("Avalanche check")[0];   // the card's own figures, not riders' report text
       if (!/Length[\d.]+ mi/.test(a)) throw new Error(`imperial on alex's device: no miles on the card: "${a.slice(0, 160)}"`);
       if (/\d km\b/.test(a)) throw new Error(`imperial on alex's device: still a km on the card: "${(a.match(/.{0,40}\d km\b.{0,20}/) || [""])[0]}"`);
-      const t = await card(false);
+      const t = (await card(false)).split("Avalanche check")[0];
       if (!/Length[\d.]+ km/.test(t) || /\d (mi|ft)\b/.test(t)) throw new Error(`a tester with imperial stored doesn't see km and m: "${t.slice(0, 160)}"`);
     }, 300);
   }

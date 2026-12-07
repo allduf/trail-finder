@@ -81,7 +81,8 @@ window.tfDragSort = (root, o) => {
   const esc = (s) => String(s == null ? "" : s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
   // Units (units.js, alex 2026-12-07): the same metric text as before unless imperial is picked (alex's devices only for now).
   const IMP = () => !!(window.tfUnits && window.tfUnits.imp());
-  const uKm = (k, d = 1) => (IMP() ? `${(k / 1.609344).toFixed(d)} mi` : `${k.toFixed(d)} km`);
+  // Imperial: feet under 0.2 mi (units.js), else at least one decimal under 10 mi, so nothing reads "0.0 mi" or "0 mi".
+  const uKm = (k, d = 1) => { if (!IMP()) return `${k.toFixed(d)} km`; const mi = k / 1.609344; return mi < 0.2 ? window.tfUnits.dist(k * 1000) : `${mi.toFixed(mi < 10 ? Math.max(d, 1) : d)} mi`; };
   const uKmN = (k) => uKm(k, k < 10 ? 1 : 0);
   const uCm = (cm) => (IMP() ? window.tfUnits.snow(cm) : `${Math.round(cm)} cm`);
   const uMm = (mm) => (IMP() ? window.tfUnits.rain(mm) : `${Math.round(mm)} mm`);
@@ -1611,7 +1612,7 @@ body:not(.sport-ski) details.legend.sk-key { display: none !important; }
   }
   // A line too short for the terrain class (km): under 1 km.
   const SHORT_KM = 1, isShort = (k) => k > 0 && k < SHORT_KM;
-  const SHORT_WHY = (IMP() ? "Under 0.6 mi" : "Under 1 km") + ": too short to estimate a terrain class from the terrain map, so no trip planner light.";
+  const SHORT_WHY = (IMP() ? "Under 0.62 mi" : "Under 1 km") + ": too short to estimate a terrain class from the terrain map, so no trip planner light.";
   // The forecast for a spot on a day: { r: the highest rating from lo to hi m (0 = none), band, area, d: the day },
   // or null when there's no forecast there (or it has expired). The day: the one shown on the map (dayOf, the same
   // date everywhere), or dayIdx, a day by its place in this area's own list.
@@ -2324,9 +2325,9 @@ body:not(.sport-ski) details.legend.sk-key { display: none !important; }
   // day Avalanche Canada expected up to 20 cm), each sentence its own piece for the French.
   function signsHtml(a, ele) {
     if (!a) return "";
-    const r = Math.round, fzOk = Number.isFinite(a.fzNow) && Number.isFinite(a.fzMax), fz = fzOk ? fmtM(a.fzNow) : "", fzMax = fzOk ? fmtM(a.fzMax) : "";
+    const c = (v) => (Number.isFinite(v) ? uCm(v) : "–"), fzOk = Number.isFinite(a.fzNow) && Number.isFinite(a.fzMax), fz = fzOk ? fmtM(a.fzNow) : "", fzMax = fzOk ? fmtM(a.fzMax) : "";
     return `${a.signs.length ? `<ul class="sk-signs">${a.signs.map(([c, t]) => `<li class="${c}">${esc(t)}</li>`).join("")}</ul>` : ""}
-      <p class="sk-note"><span>Weather models at ${fmtM(ele)}: ${uCm(a.snow24 || 0)} of new snow in the last day, ${uCm(a.snow72 || 0)} in 3 days, about ${uCm(a.next24 || 0)} in the next day, wind up to ${uKmh(a.maxW || 0)} in the last day and the next 12 hours.</span>
+      <p class="sk-note"><span>Weather models at ${fmtM(ele)}: ${c(a.snow24)} of new snow in the last day, ${c(a.snow72)} in 3 days, about ${c(a.next24)} in the next day, wind up to ${Number.isFinite(a.maxW) ? uKmh(a.maxW) : "–"} in the last day and the next 12 hours.</span>
       ${!fzOk ? "" : `<span>${fz === fzMax ? `Freezing level about ${fz} now and in the next day.` : `Freezing level now about ${fz}, up to ${fzMax} in the next day.`}</span>`}
       <span>Estimates: the models can miss what's happening on the slope, so check the avalanche forecast too.</span></p>`;
   }
@@ -2450,7 +2451,7 @@ body:not(.sport-ski) details.legend.sk-key { display: none !important; }
     }
     if (!out.length) return "";
     out.sort((a, b) => a.km - b.km);
-    return `<dt>Nearby</dt><dd>${out.slice(0, 6).map(({ h, km }) => `<a href="#" class="sk-go" data-id="${esc(h.id)}">${esc(h.name || (h.src === "c2c" ? "camptocamp route" : KIND[h.kind] || "Hut"))}</a> <span class="sk-note">${h.src === "c2c" ? "camptocamp route, " : h.kind === "parking" && h.name ? "parking, " : ""}${km < 0.1 ? "on the route" : km.toFixed(1) + " km"}</span>`).join("<br>")}</dd>`;
+    return `<dt>Nearby</dt><dd>${out.slice(0, 6).map(({ h, km }) => `<a href="#" class="sk-go" data-id="${esc(h.id)}">${esc(h.name || (h.src === "c2c" ? "camptocamp route" : KIND[h.kind] || "Hut"))}</a> <span class="sk-note">${h.src === "c2c" ? "camptocamp route, " : h.kind === "parking" && h.name ? "parking, " : ""}${km < 0.1 ? "on the route" : uKm(km)}</span>`).join("<br>")}</dd>`;
   }
   // Photos of the route and its top: Wikimedia Commons pictures taken within PH_NEAR m of the line or PH_TOP m of
   // its high point, and the route's own photos on camptocamp.org. Open licences only, each credited.
@@ -2732,7 +2733,7 @@ body:not(.sport-ski) details.legend.sk-key { display: none !important; }
       avTile = tile("skAvy", DANGER[dg.r].color, "Avalanche", esc(dangerWord(dg.r)) + (example ? " (example)" : ""), [
         `${inBand(dg.band)} on this route`,
         ...gaps.map((b) => `<span>${esc(BANDS.find((x) => x[0] === b)[1])}</span>: <span>${esc(noWord(dg.d, b))}</span>`),
-        !cls ? `<span>Terrain class not estimated (${IMP() ? "under 0.6 mi" : "under 1 km"})</span> · <span>no trip planner light</span>` : L1 ? `<span class="sk-rc-word" style="--c:${L1.color}">● ${esc(L1.label)}</span> · <span>${esc(T.CLASSES[cls].label)} terrain</span>${official ? "" : " <span>(estimate)</span>"}` : `<span>${esc(T.CLASSES[cls].label)} terrain</span>${official ? "" : " <span>(estimate)</span>"} · <span>no trip planner light</span>`,
+        !cls ? `<span>Terrain class not estimated (${IMP() ? "under 0.62 mi" : "under 1 km"})</span> · <span>no trip planner light</span>` : L1 ? `<span class="sk-rc-word" style="--c:${L1.color}">● ${esc(L1.label)}</span> · <span>${esc(T.CLASSES[cls].label)} terrain</span>${official ? "" : " <span>(estimate)</span>"}` : `<span>${esc(T.CLASSES[cls].label)} terrain</span>${official ? "" : " <span>(estimate)</span>"} · <span>no trip planner light</span>`,
         ...(cd && cd.lifted ? [{ m: `<span>Light from the day's highest:</span> <span>${esc(DANGER[cd.r].label.replace(/^\d /, ""))} ${inBand(cd.band)}</span>` }] : []),
         probs.length ? `⚠ ${esc([...new Set(probs)].slice(0, 3).join(", "))}` : { m: "Avalanche Canada lists no problems for its bands" },
       ]);
@@ -2938,7 +2939,7 @@ body:not(.sport-ski) details.legend.sk-key { display: none !important; }
         ${r.wb ? `<p class="sk-wbst" id="skWbSt"><span>Whistler Blackcomb's status today</span> <b>…</b></p>` : ""}
         ${closeLead(r)}
         ${isUphill(r) ? `<p class="sk-hint sk-up">⬆ ${esc(UP_ABOUT)}</p>` : r.walk ? `<p class="sk-hint">${esc(WALK_ABOUT)}</p>` : ""}
-        <div class="sk-rc-elev" id="skRcStats"${isRun(r) ? " data-run" : ""}>${rcGrid(isRun(r) ? [[len.toFixed(1) + " km", "Length"], ["…", "Descent"], ["…", "Steepest"], ["…", "Average slope"], ["…", "Top"], ["…", "Bottom"]] : [[len.toFixed(1) + " km", "Length"], ["…", "Climb"], ["…", "Descent"], ["…", "Est. time"], ["…", "Top"], ["…", "Bottom"]])}<p class="sk-note">Loading heights…</p></div>
+        <div class="sk-rc-elev" id="skRcStats"${isRun(r) ? " data-run" : ""}>${rcGrid(isRun(r) ? [[uKm(len), "Length"], ["…", "Descent"], ["…", "Steepest"], ["…", "Average slope"], ["…", "Top"], ["…", "Bottom"]] : [[uKm(len), "Length"], ["…", "Climb"], ["…", "Descent"], ["…", "Est. time"], ["…", "Top"], ["…", "Bottom"]])}<p class="sk-note">Loading heights…</p></div>
         <div class="sk-cond" id="skCond">${condHtml()}</div>
         <div class="sk-rc-btns">
           <button type="button" id="skFly" title="Fly along the route on the 3D map"><span class="ic" aria-hidden="true">✈</span>Flyover</button>
@@ -3153,7 +3154,7 @@ body:not(.sport-ski) details.legend.sk-key { display: none !important; }
     // A short line watched before (with a class then): no light now, so its alerts stop; it can still be unwatched.
     if (short && on && watchList().some((w) => w.k === k && w.cls)) store.set("skiWatch", watchList().map((w) => (w.k === k ? { ...w, cls: 0 } : w)));
     el.innerHTML = `<h4>Avalanche check${example ? " (example forecast)" : ""}</h4>${head}
-      <dl><dt>Terrain</dt><dd>${classPill(cls.c, official ? "Official ATES rating" : "")} <span class="sk-note">${official ? `official ATES rating${official.src ? ` from ${official.url ? `<a href="${esc(official.url)}" target="_blank" rel="noopener">${esc(official.src)}</a>` : esc(official.src)}` : ""}` : short ? (IMP() ? "under 0.6 mi" : "under 1 km") : "estimate"}</span><br>${esc(cls.what)}</dd>
+      <dl><dt>Terrain</dt><dd>${classPill(cls.c, official ? "Official ATES rating" : "")} <span class="sk-note">${official ? `official ATES rating${official.src ? ` from ${official.url ? `<a href="${esc(official.url)}" target="_blank" rel="noopener">${esc(official.src)}</a>` : esc(official.src)}` : ""}` : short ? (IMP() ? "under 0.62 mi" : "under 1 km") : "estimate"}</span><br>${esc(cls.what)}</dd>
         ${cls.why.length ? `<dt>${official ? "Terrain seen" : "Because"}</dt><dd><ul class="sk-why">${cls.why.map((w) => `<li>${esc(w)}</li>`).join("")}</ul></dd>` : ""}</dl>
       <div class="sk-row"${short && !on ? " hidden" : ""}><button type="button" class="btn sk-watch" id="skWatch" aria-pressed="${on}">${on ? "🔔 Watching this tour" : "🔔 Watch this tour"}</button></div>
       <p class="sk-note">${on ? "The bell tells you when this tour turns to Extra caution or Not recommended (and your phone too, if “Also send them to this phone” is on). " : ""}The terrain class is worked out from the shape of the ground, like ATES (simple, challenging, complex): forest, cornices, glaciers and small features aren't seen. Where an area has an official rating, it's on <a href="https://avalanche.ca/planning/trip-planner" target="_blank" rel="noopener">Avalanche Canada's trip planner</a>. The light follows Avalanche Canada's Avaluator chart: it's for planning, not a decision on the day.</p>`;

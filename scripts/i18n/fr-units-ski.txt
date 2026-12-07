@@ -1,5 +1,5 @@
 under 0.1 mi of the route ||| moins de 0,1 mi du trajet
-Under 0.6 mi: too short to estimate a terrain class from the terrain map, so no trip planner light. ||| Moins de 0,6 mi : trop court pour estimer une classe de terrain à partir de la carte du terrain, donc aucun feu du planificateur.
-Terrain class not estimated (under 0.6 mi) ||| Classe de terrain non estimée (moins de 0,6 mi)
-under 0.6 mi ||| moins de 0,6 mi
+Under 0.62 mi: too short to estimate a terrain class from the terrain map, so no trip planner light. ||| Moins de 0,62 mi : trop court pour estimer une classe de terrain à partir de la carte du terrain, donc aucun feu du planificateur.
+Terrain class not estimated (under 0.62 mi) ||| Classe de terrain non estimée (moins de 0,62 mi)
+under 0.62 mi ||| moins de 0,62 mi
 Snow and rain in inches, wind in mph (strongest of the day, and where it comes from). Weather through ||| Neige et pluie en pouces, vent en mi/h (le plus fort de la journée, et d'où il vient). Météo par l'entremise d'
