@@ -33,7 +33,7 @@ const NOT = {
   parking: /^(private|no|customers|residents|permit|delivery|employees)$/, drinking_water: /^(private|no|customers)$/,
   toilets: /^(private|no|customers|permit|employees)$/, shelter: /^(private|no)$/,
 };
-const KEEP = /^(name|ref|highway|amenity|parking|access|fee|charge|surface|capacity|operator|opening_hours|maxstay|toilets|description|note|website|seasonal|drinking_water|shelter_type|toilets:disposal|service:bicycle:(pump|tools|chain_tool|stand))$/;
+const KEEP = /^(name|ref|highway|amenity|parking|access|fee|charge|surface|capacity|operator|opening_hours|maxstay|toilets|description|note|website|contact:website|url|seasonal|drinking_water|shelter_type|toilets:disposal|service:bicycle:(pump|tools|chain_tool|stand))$/;
 function kindOf(t) {
   if (t.highway === "trailhead") return "th";
   const a = t.amenity;

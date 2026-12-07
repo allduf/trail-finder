@@ -1052,6 +1052,8 @@ body:not(.sport-moto) .mt-flybar { display: none !important; }
   async function pinDetails(k, p) {
     const id = k === "rec" ? "" : String(p[4] || ""), key = id || `${p[0]},${p[1]}`;
     if (pinCache.has(key)) return pinCache.get(key);
+    // The hand-checked site list (place-site.js) is asked for at once, next to OpenStreetMap, not after it.
+    const PS = window.tfPlaceSite, osmId = /^[nwr][0-9a-z]+$/.test(id) ? id[0] + parseInt(id.slice(1), 36) : "", siteList = osmId && PS && PS.load ? PS.load() : null;
     const [osm, ele] = await Promise.all([
       /^[nwr][0-9a-z]+$/.test(id) ? getJ(`https://api.openstreetmap.org/api/0.6/${OSM_TYPE[id[0]]}/${parseInt(id.slice(1), 36)}.json`, 10000).catch(() => null) : null,
       heightMemo(p)]);
@@ -1092,8 +1094,15 @@ body:not(.sport-moto) .mt-flybar { display: none !important; }
     if (t.maxstay) row("Max stay", esc(t.maxstay));
     const ph = t.phone || t["contact:phone"];
     if (ph) row("Phone", `<a href="tel:${esc(ph.split(";")[0].replace(/[^\d+]/g, ""))}">${esc(ph.split(";")[0])}</a>`);
-    const web = urlOk(t.website || t["contact:website"] || t.url || "");
-    if (web) row("Website", `<a href="${esc(web)}" target="_blank" rel="noopener">${esc(web.replace(/^https?:\/\/(www\.)?/, "").replace(/\/$/, "").slice(0, 40))}</a>`);
+    // Its website as mapped, or for a place with a fee an official one checked by hand or its operator's (place-site.js;
+    // alex 2026-12-07: "All the places that have fees add the link to their website").
+    let web = urlOk(t.website || t["contact:website"] || t.url || ""), webLabel = "Website";
+    if (!web && el && PS && PS.find) {
+      if (siteList && PS.waits(osmId, t)) await siteList;
+      const f = PS.find(osmId, t, k);
+      if (f) { web = f.u; webLabel = PS.label(f); }
+    }
+    if (web) row(webLabel, `<a href="${esc(web)}" target="_blank" rel="noopener">${esc(web.replace(/^https?:\/\/(www\.)?/, "").replace(/\/$/, "").slice(0, 40))}</a>`);
     const h = t.ele ? Math.round(parseFloat(t.ele)) : ele != null ? Math.round(ele) : null;
     if (h != null && isFinite(h)) row("Height", `${h.toLocaleString()} m above sea level`);
     if (t.description) row("Notes", esc(t.description.slice(0, 300)));

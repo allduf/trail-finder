@@ -74,7 +74,7 @@ function osmQuery([s, w, n, e]) {
 );
 out tags center qt;`;
 }
-const KEEP = /^(name|ref|highway|amenity|parking|access|fee|charge|surface|capacity|operator|opening_hours|maxstay|toilets|description|note|website|seasonal|drinking_water|shelter_type|toilets:disposal|service:bicycle:(pump|tools|chain_tool|stand))$/;
+const KEEP = /^(name|ref|highway|amenity|parking|access|fee|charge|surface|capacity|operator|opening_hours|maxstay|toilets|description|note|website|contact:website|url|seasonal|drinking_water|shelter_type|toilets:disposal|service:bicycle:(pump|tools|chain_tool|stand))$/;
 // Water, toilets, repair stations and shelters further than this from any MTB trail are left out (town ones mostly).
 const NEED_M = 600;
 const KIND = { drinking_water: "w", toilets: "wc", bicycle_repair_station: "fix", bicycle_wash: "fix", shelter: "sh" };

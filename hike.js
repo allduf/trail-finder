@@ -76,6 +76,7 @@
   // ---------- icons ----------
   const svg = (d, size = 20) => `<svg viewBox="0 0 24 24" width="${size}" height="${size}" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
   const IC = {
+    link: '<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c2.5 2.7 3.8 5.7 3.8 9s-1.3 6.3-3.8 9c-2.5-2.7-3.8-5.7-3.8-9S9.5 5.7 12 3z"/>',   // a globe: a website
     boot: '<path d="M7 3h5v8l6 3c1.5.7 2 1.8 2 3v2H4V3z"/><path d="M4 19h16M7 7h3M7 11h4"/>',
     snow: '<path d="M12 2v20M4.9 6.5l14.2 11M19.1 6.5 4.9 17.5"/><path d="m9 4 3 2 3-2M9 20l3-2 3 2"/>',
     pass: '<rect x="3" y="6" width="18" height="12" rx="2"/><path d="M8 6v12M12 10h5M12 14h3"/>',
@@ -169,6 +170,9 @@ body:not(.sport-hike) #hikePane, body:not(.sport-hike) .leaflet-hike-pane { disp
 #hikePane .hk-pill svg { color: ${ACC}; }
 #hikePane .hk-pill.on, #hikePane .hk-pill.go { background: ${ACC}; border-color: ${ACC}; color: #fff; }
 #hikePane .hk-pill.on svg, #hikePane .hk-pill.go svg { color: #fff; }
+/* A place card's buttons in one line: the page's ".detail .go" top margin moved to the row, so Directions and Website line up. */
+#hikePane [data-acts] { margin-top: 10px; }
+#hikePane [data-acts] > .go { margin-top: 0; }
 #hikePane .hk-badge { display: inline-flex; align-items: center; gap: 6px; font-weight: 800; font-size: .8rem; padding: 3px 10px; border-radius: 999px; color: #fff; background: var(--c); box-shadow: inset 0 0 0 1px rgba(255,255,255,.3); }
 #hikePane .hk-fact { display: inline-flex; align-items: center; font-weight: 700; font-size: .8rem; padding: 3px 10px; border-radius: 999px; background: var(--chip); }
 #hikePane .hk-dot { display: inline-block; width: 10px; height: 10px; border-radius: 50%; background: var(--c); flex: none; box-shadow: inset 0 0 0 1px rgba(255,255,255,.3); }
@@ -357,7 +361,7 @@ out center tags qt;`;
     try { const c = await caches.open(CACHE), r = await c.match(cacheUrl(k)); if (!r) return null; const j = await r.json(); return Date.now() - j.at < WEEK ? j : null; } catch { return null; }
   }
   async function cachePut(k, j) { try { const c = await caches.open(CACHE); await c.put(cacheUrl(k), new Response(JSON.stringify(j), { headers: { "Content-Type": "application/json" } })); } catch {} }
-  const PLACE_EXTRA = ["ele", "fee", "charge", "capacity", "operator", "website", "reservation", "shelter_type", "backcountry", "drinking_water", "opening_hours", "seasonal", "description", "height",
+  const PLACE_EXTRA = ["ele", "fee", "charge", "capacity", "operator", "website", "contact:website", "url", "reservation:website", "reservation", "shelter_type", "backcountry", "drinking_water", "opening_hours", "seasonal", "description", "height",
     "image", "wikimedia_commons", "wikidata", "official_name", "loc_name", "alt_name",
     "climbing", "climbing:sport", "climbing:trad", "climbing:toprope", "climbing:boulder", "climbing:ice", "climbing:multipitch", "climbing:routes", "climbing:rock", "climbing:orientation"];
   // Parking, water, toilets and unnamed campsites only near a hiking trail (about 400 m), as the weekly job does.
@@ -863,14 +867,15 @@ out center tags qt;`;
     if (x.height && p.k === "fall") out.push(`${x.height} m drop`);
     if (x.shelter_type) out.push(x.shelter_type.replace(/_/g, " "));
     if (x.capacity) out.push(`${x.capacity} ${p.k === "park" ? "spots" : "beds"}`);
-    if (x.fee === "no") out.push("free"); else if (x.fee === "yes" || x.charge) out.push(x.charge ? x.charge : "fee charged");
-    if (x.reservation === "required") out.push("must be booked");
-    if (x.backcountry === "yes") out.push("backcountry");
-    if (x.drinking_water === "no" && p.k !== "water") out.push("no drinking water");
-    if (x.seasonal && x.seasonal !== "no") out.push(x.seasonal === "yes" ? "seasonal" : `seasonal (${x.seasonal})`);
-    if (x.opening_hours) out.push(`open ${x.opening_hours}`);
+    if (x.fee === "no") out.push("free"); else if (x.fee === "yes" || x.charge) out.push(x.charge ? x.charge : "Fee charged");
+    if (x.reservation === "required") out.push("Must be booked");
+    if (x.backcountry === "yes") out.push("Backcountry");
+    if (x.drinking_water === "no" && p.k !== "water") out.push("No drinking water");
+    if (x.seasonal && x.seasonal !== "no") out.push(x.seasonal === "yes" ? "Seasonal" : `Seasonal (${x.seasonal})`);
+    if (x.opening_hours) out.push(`Open ${x.opening_hours}`);
     if (x.operator) out.push(x.operator);
-    return out;
+    // Each fact starts with a capital, as on the other sports' cards (alex 2026-12-07: "fee charged" in lower case).
+    return out.map((f) => String(f).charAt(0).toUpperCase() + String(f).slice(1));
   }
   async function openPlace(id) {
     const p = places.get(id);
@@ -880,7 +885,11 @@ out center tags qt;`;
     const render = (club) => {
       const facts = placeFacts(p), t = club ? club.tags || {} : {};
       const near = hikesNear(p.ll, p.k === "park" || p.k === "th" ? 600 : p.k === "climb" ? 500 : 300).slice(0, 6);
-      const book = t["reservation:website"] || (club && t.website) || p.x.website;
+      // Book (the hut club's or the mapped booking page), else the place's website: its own as mapped, or for a place
+      // with a fee, a hand-checked official site or its operator's (place-site.js; alex 2026-12-07).
+      const PS = window.tfPlaceSite, book = t["reservation:website"] || p.x["reservation:website"] || (club && t.website) || "";
+      const site = book ? null : PS && PS.find ? PS.find(p.id, p.x, p.k) : (p.x.website ? { u: p.x.website } : null);
+      const siteBtn = (f) => `<a class="hk-pill" data-site href="${esc(f.u)}" target="_blank" rel="noopener">${svg(IC.link, 16)}${PS && PS.label ? PS.label(f) : "Website"}</a>`;
       el.innerHTML = `<header>${svg(p.k === "hut" ? IC.hut : IC.pin)}<h3>${esc(placeName(p) || k.label)}</h3>${closeX("hkPlace")}</header>
         <div class="hk-row"><span class="hk-badge" style="--c:${k.c}">${esc(k.label)}</span></div>
         <div data-ph-slot>${Array.isArray(p.photos) ? hikePhHtml(p.photos, k.label) : ""}</div>
@@ -888,14 +897,22 @@ out center tags qt;`;
         ${club ? `<div class="hk-warn ${t.reservation === "required" ? "bad" : ""}"><b>${t.reservation === "required" ? "Book before you go" : "Hut facts from the club"}</b><small>${[t.charge, t.capacity && `${t.capacity} beds`, t.heating && `heat: ${t.heating}`, t["drinking_water:note"] || (t.drinking_water === "no" ? "no drinking water" : ""), t["booking:note"], t.season].filter(Boolean).map(esc).join(" · ")}${club.src ? ` · <a href="${esc(club.src)}" target="_blank" rel="noopener">Source</a>` : ""}</small></div>` : ""}
         ${p.x.description ? `<p>${esc(p.x.description.slice(0, 260))}</p>` : ""}
         ${near.length ? `<h4>${p.k === "park" || p.k === "th" ? "Hikes from here" : p.k === "climb" ? "Trails nearby" : "On these hikes"}</h4><ul class="hk-list">${near.map((h) => `<li><button type="button" data-hike="${esc(h.id)}"><span class="hk-dot" style="--c:${GRADES[h.g].c}"></span><b>${esc(h.name)}</b><small>${esc(subOf(h))}</small><em>›</em></button></li>`).join("")}</ul>` : ""}
-        <div class="hk-row">
+        <div class="hk-row" data-acts>
           ${p.k === "climb" ? `<button type="button" class="hk-pill go" data-approach="${esc(p.id)}">${svg(IC.plan, 16)}Plan approach</button>` : ""}
           <a class="hk-pill${p.k === "climb" ? "" : " go"}" href="${dirUrl(p.ll)}" target="_blank" rel="noopener">${svg(IC.car, 16)}Directions</a>
-          ${book ? `<a class="hk-pill" href="${esc(book)}" target="_blank" rel="noopener">${t["reservation:website"] ? "Book" : "Website"}</a>` : ""}
+          ${book ? `<a class="hk-pill" data-book href="${esc(book)}" target="_blank" rel="noopener">${svg(IC.link, 16)}${t["reservation:website"] || p.x["reservation:website"] ? "Book" : "Website"}</a>` : site ? siteBtn(site) : ""}
         </div>
         <div data-here></div>
         ${p.id[0] !== "j" ? `<p class="hk-note">On <a href="https://www.openstreetmap.org/${{ n: "node", w: "way", r: "relation" }[p.id[0]]}/${p.id.slice(1)}" target="_blank" rel="noopener">OpenStreetMap</a>.</p>` : ""}`;
       if (Array.isArray(p.photos)) bindHikePh(el, p.photos);
+      // The hand-checked list loads once at idle; a card opened before it came adds (or swaps in) the link when it does.
+      // A card redrawn meanwhile with a Book link (the hut club's) keeps just that one.
+      if (!book && PS && PS.waits && PS.waits(p.id, p.x)) PS.load().then(() => {
+        const f = curPlace === p && PS.find(p.id, p.x, p.k), row = f && el.querySelector("[data-acts]");
+        if (!row || row.querySelector("[data-book]")) return;
+        const old = row.querySelector("[data-site]");
+        if (!old) row.insertAdjacentHTML("beforeend", siteBtn(f)); else if (old.getAttribute("href") !== f.u) old.outerHTML = siteBtn(f);
+      });
       cardDrawn("place", el, p);
       // At this spot (point-info.js): weather there for 3 days (3 models checked), sunrise and sunset, BC fire bans and
       // wildfires, and a BC rec site's record when OpenStreetMap links the place to one.
