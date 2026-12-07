@@ -6686,7 +6686,7 @@ out body;`;
       ${document.querySelector(".brand .notify-btn") ? card("alerts", "🔔", w.alerts[0] + (nUnread ? `<span class="hub-n" aria-label="${nUnread} new">${nUnread > 99 ? "99+" : nUnread}</span>` : ""), w.alerts[1]) : ""}
       <div class="hub-sec">Settings</div>
       <div class="hub-seg" role="group" aria-label="Language" translate="no">${[["en", "English"], ["fr", "Français"]].map(([l, n]) => `<button type="button" data-lang="${l}" aria-pressed="${(window.tfLang ? window.tfLang.lang : "en") === l}">${n}</button>`).join("")}</div>
-      ${window.tfUnits && window.tfUnits.canPick() ? `<div class="hub-seg" role="group" aria-label="Units">${[["metric", "km, m, °C"], ["imperial", "mi, ft, °F"]].map(([u, n]) => `<button type="button" data-units="${u}" aria-pressed="${window.tfUnits.pick() === u}">${n}</button>`).join("")}</div>` : ""}
+      ${window.tfUnits && window.tfUnits.canPick() ? `<div class="hub-seg" role="group" aria-label="Units">${[["metric", "km, m"], ["imperial", "mi, ft"]].map(([u, n]) => `<button type="button" data-units="${u}" aria-pressed="${window.tfUnits.pick() === u}">${n}</button>`).join("")}</div>` : ""}
       ${card("full", "⤢", "Full map", "Hide everything but the map")}
       ${phoneMQ.matches && $("tilt3dBtn") ? card("tilt", "🏔", "Tilt for 3D", `<span>${$("tilt3dBtn").getAttribute("aria-pressed") === "false" ? "Turned off" : "Turned on"}</span> · <span>Slide two fingers up on the flat map to see it in 3D</span>`) : ""}
       ${window.tfAiConsent ? `<div class="hub-sec">Google's AI</div>

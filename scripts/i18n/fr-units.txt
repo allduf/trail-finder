@@ -1,1 +1,4 @@
 Units ||| Unités
+under 1 mi ||| moins de 1 mi
+km, m ||| km, m
+mi, ft ||| mi, pi
