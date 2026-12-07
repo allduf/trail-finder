@@ -6496,7 +6496,7 @@ out body;`;
     // 2026-11-02: "Your spots" and "Add a trail" sat above the list a rider had just asked for).
     // MTB's Saved in the same order as Skiing's (alex 2026-12-06, "make all saved page like skiing"): season goals, what
     // you planned, what you rode, offline maps, then your trail folders and spots.
-    if (page === "saved") return seasonCard() + card("routes", "✎", "Planned routes", "Routes you planned and saved") + card("tours", "🚵", "My rides", "Rides you recorded or imported")
+    if (page === "saved") return seasonCard() + card("routes", "✎", "Planned routes", (() => { let n = 0; try { n = (JSON.parse(localStorage.getItem("tf:planSaved") || "[]") || []).length; } catch {} return n ? `${n} saved route${n > 1 ? "s" : ""}` : "Routes you planned and saved"; })()) + card("tours", "🚵", "My rides", "Rides you recorded or imported")
       + offlineCard() + `<div class="hub-slot" data-slot="saved"></div><div class="hub-slot" data-slot="points"></div>`;
     if (page === "more") {
       const acct = document.querySelector(".brand [data-account-slot] button");
@@ -6821,7 +6821,11 @@ out body;`;
     else if (act.startsWith("log") && window.tfPoints) window.tfPoints.openLog(act.slice(4) || undefined);   // My hunts' tabs, the Fishing log
     else if (act === "tours") location.href = "ride.html#rides";
     else if (act === "ski-planned" && window.tfSki && window.tfSki.tours) window.tfSki.tours();   // winter.js: saved planned tours
-    else if (act === "ski-plan") { const P = window.tfSki && window.tfSki.trip; if (P && P.plan) { const t = document.querySelector('#tabbar [data-nav="ski"]'); if (phoneMQ.matches && t && t.getAttribute("aria-current") !== "true") t.click(); P.plan(); } }   // winter.js: Plan a tour, as its own button
+    else if (act === "ski-plan") {   // winter.js: Plan a tour, through its own button (a selected line goes in first)
+      const t = document.querySelector('#tabbar [data-nav="ski"]'), pb = $("skPlanBtn");
+      if (phoneMQ.matches && t && t.getAttribute("aria-current") !== "true") t.click();
+      if (pb && pb.getAttribute("aria-pressed") !== "true") pb.click();
+    }
     else if (act === "trips") openTrips();
     else if (act.startsWith("moto-") && window.tfMoto) window.tfMoto.hub(act.slice(5));   // moto.js: plan, routes, log, bike
     else if (act.startsWith("hike-") && window.tfHike) window.tfHike.hub(act.slice(5));   // hike.js: log, saved
