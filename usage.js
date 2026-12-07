@@ -273,7 +273,10 @@
     const quick = t && Date.now() - t < 60e3 && document.visibilityState === "visible";
     const c = lsGet(CTX), line = c ? `app · ${c}` : "app";
     let tm = null;
-    try { const C = window.Capacitor; tm = C && C.isNativePlatform && C.isNativePlatform() && C.registerPlugin ? C.registerPlugin("TrailMap") : null; } catch {}
+    // The app's own bridge gives Capacitor.Plugins only (no registerPlugin: that comes with Capacitor's npm package, which
+    // the site doesn't load), so health() was never asked and every crash line lacked "page only" / "whole app" and
+    // the memory warning (alex's crash alert 2026-12-06, 6:15 PM: nothing said what restarted). Either way, as native-map.js.
+    try { const C = window.Capacitor; tm = C && C.isNativePlatform && C.isNativePlatform() ? ((C.Plugins || {}).TrailMap || (C.registerPlugin ? C.registerPlugin("TrailMap") : null)) : null; } catch {}
     // No app to ask (the website, a test): the line at once, as before.
     if (!tm || typeof tm.health !== "function") { if (quick) add("crash", line); }
     else {
@@ -310,6 +313,21 @@
   const alive = (v) => { try { if (v) { localStorage.setItem(ALIVE, String(Date.now())); localStorage.setItem(CTX, where()); } else localStorage.removeItem(ALIVE); } catch {} };
   addEventListener("tf:3d", () => { if (document.visibilityState === "visible") alive(true); });
   setInterval(() => { if (document.visibilityState === "visible") alive(true); }, 5000);
+  // A new sport or tab is kept at once, not at the next 5 s: alex's crash 2026-12-06 came 2 s after picking Skiing and
+  // tapping its Ski tab, and the alert read "MTB · Trails tab". Watched where it shows (the page's sport class, the tab
+  // bar's current tab), whatever changed it (a pick, a resort opened from search, a link), once the page is done (next turn).
+  // At most every 300 ms (a class that flips while the map moves costs nothing more), the last change always kept.
+  let soon = 0, keptAt = 0;
+  const aliveSoon = () => {
+    if (soon) return;
+    soon = setTimeout(() => { soon = 0; keptAt = Date.now(); if (document.visibilityState === "visible") alive(true); }, Math.max(0, 300 - (Date.now() - keptAt)));
+  };
+  try {
+    const mo = new MutationObserver(aliveSoon);
+    mo.observe(document.body, { attributes: true, attributeFilter: ["class"] });
+    const bar = document.getElementById("tabbar");
+    if (bar) mo.observe(bar, { attributes: true, subtree: true, attributeFilter: ["aria-current"] });
+  } catch {}
   alive(true);
   // How long the page took to be ready, from the start of loading.
   // Also where that time went (alex's Speed card, 2026-10-29: 4.5 s): the page itself arriving, then its scripts running.
