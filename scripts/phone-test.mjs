@@ -145,6 +145,21 @@ async function step(p, sport, name, fn, settle = 1500) {
   console.log(`${problems.length ? "✗" : "✓"} ${NAMES[sport] || sport}: ${name}${problems.length ? "\n    " + problems.join("\n    ") : ""}`);
 }
 
+// Wrong photos found by name (alex 2026-12-06): the Gargamel MTB trail's Hiking card in Whistler showed 11 Wikimedia
+// Commons photos of the cartoon Gargamel (a Turkish theme park's statues, the cartoonist, a toy store), filed under
+// "Category:Gargamel" with no place on them. A fake Commons for the steps below: the cartoon photos (no place, or in
+// Ankara) under every name lookup, and one real photo taken on the trail. Only the photo with its own place near the
+// trail may show. Run in the page: window.tfPhotos is swapped for the step and put back.
+const FAKE_COMMONS = `(() => {
+  const ph = (title, at) => ({ src: "Wikimedia Commons", title, about: "", cats: "Gargamel|Smurfs", author: "x", licence: "CC BY-SA 3.0", at,
+    thumb: "https://upload.wikimedia.org/" + encodeURIComponent(title) + ".jpg", full: "https://upload.wikimedia.org/" + encodeURIComponent(title) + ".jpg", page: "https://commons.wikimedia.org/wiki/File:" + encodeURIComponent(title) });
+  const toon = [ph("Harikalar Diyari Smarfs gargamel hut", null), ph("Gargamel Peyo portrait", null), ph("Gargamel statue lookout", [39.97, 32.73])];
+  const real = ph("Gargamel trail hut Whistler", [50.1026, -122.9662]);
+  const was = window.tfPhotos;
+  window.tfPhotos = { open: () => {}, commons: async (q) => q.generator === "categorymembers" ? toon : q.generator === "search" ? [...toon, real] : [] };
+  return () => { window.tfPhotos = was; };
+})()`;
+
 // A result without a step of its own (a check read from the page), named like step()'s.
 // Cheakamus Lake Trail's heights along its 7.2 km, as the terrain model gave them on 2026-12-01 (the Hiking steps below).
 const CHEAKAMUS_HEIGHTS = [878,906,922,922,932,932,931,900,900,910,887,880,884,919,919,905,894,894,887,887,884,884,881,861,881,867,882,894,875,890,888,913,867,867,873,852,867,866,866,877,877,864,874,880,860,868,877,888,867,867,875,872,872,894,894,894,891,898,899,899,903,897,891,898,859,877,869,871,841,869,843,843,863,880,851,885,885,870,870,874,874,882,844,838,838,839,874,853,880,831,870,880,880,882,850,850,831,831,831,831];
@@ -240,6 +255,20 @@ async function sportRun(sport, dev) {
   // said which (Skiing feature review, alex chose 2026-12-01: Powder Mountain read "0 km away" from Whistler, its pin
   // at the village office).
   if (sport === "ski") {
+    // A hut's photos found by its name carry their own place near the hut (see FAKE_COMMONS, alex 2026-12-06).
+    await step(p, sport, "Hut photos found by name are from the hut", async () => {
+      const r = await page.evaluate(async (fake) => {
+        if (window.tfLoadSport) await window.tfLoadSport("ski");
+        const S = window.tfSki;
+        if (!S || !S.hutPhotosOf) return null;
+        const undo = eval(fake);
+        try { return (await S.hutPhotosOf({ name: "Gargamel Hut", lat: 50.1030, lon: -122.9650, tags: {} })).map((x) => x.title); } finally { undo(); }
+      }, FAKE_COMMONS);
+      if (!r) throw new Error("tfSki.hutPhotosOf is missing");
+      const bad = r.filter((t) => !/Whistler/.test(t));
+      if (bad.length) throw new Error(`a photo with no place near the hut shows: ${bad.slice(0, 2).join(" / ")}`);
+      if (!r.length) throw new Error("the photo taken at the hut is missing from its card");
+    }, 200);
     await step(p, sport, "Heli and cat list: distance to the terrain", async () => {
       await page.evaluate(async () => { if (window.tfLoadSport) await window.tfLoadSport("ski"); return window.tfHeliCat && window.tfHeliCat.list(); });
       await page.waitForFunction(() => /km to its terrain/.test((document.querySelector("dialog[open] .hc-list") || {}).textContent || ""), null, { timeout: 15000 });
@@ -611,6 +640,24 @@ async function sportRun(sport, dev) {
       if (worst < 47) throw new Error(`Cheakamus Lake Trail's climb comes out at ${Math.round(worst)} m, less than its two ends are apart`);
       if (Math.abs(r.ramp.up - 396) > 12 || r.ramp.down > 1) throw new Error(`a steady 396 m climb comes out as up ${Math.round(r.ramp.up)} m, down ${Math.round(r.ramp.down)} m`);
       if (r.flat.up || r.flat.down) throw new Error("a level trail has a climb");
+    }, 200);
+    // The Gargamel trail (see FAKE_COMMONS): its card and a viewpoint named after it show only photos taken there.
+    await step(p, sport, "Trail photos found by name are from the trail", async () => {
+      const r = await page.evaluate(async (fake) => {
+        const H = window.tfHike;
+        if (!H || !H.photosOf || !H.placePhotosOf) return null;
+        const undo = eval(fake);
+        try {
+          const g = [[50.1000, -122.9700], [50.1030, -122.9650], [50.1060, -122.9600]];
+          const hike = await H.photosOf({ name: "Gargamel", ways: [{ id: 1, g, t: { name: "Gargamel" } }], c: g[1] });
+          const view = await H.placePhotosOf({ k: "view", ll: [50.1030, -122.9650], n: "Gargamel Lookout", x: {} });
+          return { hike: hike.map((x) => x.title), view: view.map((x) => x.title) };
+        } finally { undo(); }
+      }, FAKE_COMMONS);
+      if (!r) throw new Error("tfHike.photosOf or placePhotosOf is missing");
+      const bad = [...r.hike, ...r.view].filter((t) => !/Whistler/.test(t));
+      if (bad.length) throw new Error(`a photo with no place near the trail shows: ${bad.slice(0, 2).join(" / ")}`);
+      if (!r.hike.length) throw new Error("the photo taken on the trail is missing from its card");
     }, 200);
     // Climbing crags in Hiking (alex 2026-12-01, "start adding it"): an outdoor crag or bouldering area is a crag, a
     // climbing gym or a single route is not, and the card's facts are the mapped ones, in words.
