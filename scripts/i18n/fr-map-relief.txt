@@ -1,0 +1,1 @@
+Map style: mountains are shaded again, so the relief shows. ||| Style Carte : les montagnes sont de nouveau ombrées, pour que le relief paraisse.
