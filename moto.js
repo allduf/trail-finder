@@ -56,6 +56,16 @@
     const el = document.createElement("script"); el.src = ROADS_SRC; el.onload = () => ok(window.tfMotoRoads); el.onerror = () => { roadsLoad = null; no(new Error("moto-roads.js")); };
     document.head.append(el);
   }));
+  // Rider road reports (road-reports.js, alex 2026-12-07): gates, washouts, snow and trees down, loaded with Moto.
+  const RR_SRC = "road-reports.js" + (window.tfVer && window.tfVer["road-reports.js"] ? `?v=${window.tfVer["road-reports.js"]}` : (document.currentScript && new URL(document.currentScript.src).search) || "");
+  let rrLoad = null;
+  const RR = () => window.tfRoadReports || null;
+  const loadRR = () => RR() ? Promise.resolve(RR()) : rrLoad || (rrLoad = new Promise((ok) => {
+    const el = document.createElement("script"); el.src = RR_SRC; el.async = true;
+    el.onload = () => { const R = RR(); if (R) R.onChange(() => { if (isMoto()) drawPoints(); }); ok(R); };
+    el.onerror = () => { rrLoad = null; ok(null); };
+    document.head.append(el);
+  }));
   const OFM = { type: "vector", url: "https://tiles.openfreemap.org/planet" };
   const WFS = "https://openmaps.gov.bc.ca/geo/pub/wfs";
   const OVERPASS = ["https://overpass-api.de/api/interpreter", "https://maps.mail.ru/osm/tools/overpass/api/interpreter"];
@@ -172,6 +182,7 @@
     hot: { g: "Stops", label: "Hot springs", sub: "", on: true, minZoom: 7, icon: ["#e64980", "dot"] },
     shop: { g: "Stops", label: "Moto shops", sub: "Dealers and repair", minZoom: 8, icon: ["#5f3dc4", "dot"] },
     ferry: { g: "Stops", label: "Ferries", sub: "Landings, inland ferries too", on: true, minZoom: 7, icon: ["#0b7285", "dot"] },
+    reports: { g: "Roads", label: "Rider road reports", sub: "Locked gates, washouts, snow, trees down. From riders, may be out of date", on: true, minZoom: 7, icon: ["#b45309", "dot"] },
     cell: { g: "Signal", label: "Cell signal on roads", sub: "Likely LTE or 5G from any carrier (ISED data). No shading: likely no signal", minZoom: 8, icon: ["#4c6ef5", "box"] },
   };
   const GROUPS = ["Roads", "Stops", "Signal"];
@@ -185,6 +196,8 @@
   // The layers that colour the whole ground: one at a time (window.tfOneGround, winter.js).
   const GROUND = ["crown", "cell"];
   if (window.tfOneGround(shown, null, GROUND).length) store.set("motoLayers", [...shown]);
+  // Rider road reports came after riders saved their layers (2026-12-07): on once for them too.
+  if (!store.get("motoRepsOn", false)) { if (store.get("motoLayers", null)) { shown.add("reports"); store.set("motoLayers", [...shown]); } store.set("motoRepsOn", true); }
 
   // ---------- look ----------
   const css = document.createElement("style");
@@ -695,6 +708,8 @@ body:not(.sport-moto) .mt-flybar { display: none !important; }
   const PT = {
     fuel: { c: "#1971c2", t: "⛽", name: "Gas station" }, camp: { c: "#2b8a3e", t: "⛺", name: "Campsite" }, rec: { c: "#2b8a3e", t: "⛺", name: "BC rec site" },
     hot: { c: "#e64980", t: "♨", name: "Hot spring" }, shop: { c: "#5f3dc4", t: "🔧", name: "Moto shop" }, ferry: { c: "#0b7285", t: "⛴", name: "Ferry" },
+    road: { c: "#b45309", t: "🚧", name: "Rider road report" },   // road-reports.js: [lat, lon, its line, its fade]
+    roadold: { c: "#d9a77a", t: "🚧", name: "Rider road report" },   // an older one on a native 3D map, which draws one colour per kind
   };
   const pts = { fuel: null, camp: null, hot: null, shop: null, ferry: null };   // [[lat, lon, name, extra]] for all of Canada, or null
   const ptsGot = {}, live = { fuel: new Map(), camp: new Map(), hot: new Map(), shop: new Map(), ferry: new Map() };   // live = from OpenStreetMap, by 0.5° cell
@@ -830,7 +845,7 @@ body:not(.sport-moto) .mt-flybar { display: none !important; }
       const q = map.latLngToContainerPoint([p[0], p[1]]);
       if (room.some((o) => Math.abs(o.x - q.x) < GAP && Math.abs(o.y - q.y) < GAP)) return;
       room.push(q);
-      const m = L.marker([p[0], p[1]], { pane: "moto", icon: ICONS[k], keyboard: false, title: p[2] || PT[k].name });
+      const m = L.marker([p[0], p[1]], { pane: "moto", icon: ICONS[k], keyboard: false, title: p[2] || PT[k].name, opacity: k === "road" ? p[3] : 1 });
       m.on("click", (e) => { L.DomEvent.stopPropagation(e); openPoint(k, p); });
       ptLayer.addLayer(m);
     };
@@ -841,12 +856,17 @@ body:not(.sport-moto) .mt-flybar { display: none !important; }
       for (const p of list) { if (n > 400) break; if (b.contains([p[0], p[1]])) { put(k, p); n++; } }
     }
     if (shown.has("camp") && z >= 8) for (const p of recList()) put("rec", p);
+    // Rider road reports first in line for room? No: after the stops, so a gas station is never hidden by one. Faded by age.
+    const R = RR();
+    if (R && shown.has("reports") && z >= LAYERS.reports.minZoom) R.inBox(b).forEach((r) => put("road", [r.lat, r.lon, R.label(r), R.fade(r), r.id]));
     sync3d();
     toNative();
   }
   // A tap on a dot: its card. On a phone the sheet comes up to half if it was down, with the card at its top, so the
   // tap visibly does something (it only filled a card under the closed sheet before).
   function openPoint(k, p) {
+    // A rider road report opens the road's own card there, with the reports and the form (road-reports.js).
+    if (k === "road") setSpot(p[0], p[1], "tap"); else
     setSpot(p[0], p[1], "pin", { k, p });
     toPanel();
     // after this tap's copy on the flat map (in 3D), which lowers the sheet
@@ -1129,7 +1149,8 @@ body:not(.sport-moto) .mt-flybar { display: none !important; }
       const g = gradeOfTile(s.road), f = fitOf(g, cap);
       gradeHtml = `<p><span class="mt-badge" style="--c:${FIT[f][1]}">${esc(FIT[f][0])}</span></p><p><b>Grade ${g}: ${esc(GRADES[g][0])}</b> · ${esc(GRADES[g][1])}</p><p class="mt-note" data-osm>Looking up this road's details…</p>`;
     }
-    el.innerHTML = head + `<div data-stop></div>` + pinLine + gradeHtml + (s.pin ? `<div data-here></div>` : "") + `<div data-can><p class="mt-note">Checking where you can ride…</p></div><div data-near></div>`;
+    el.innerHTML = head + `<div data-stop></div>` + pinLine + gradeHtml + (s.pin ? `<div data-here></div>` : `<div data-rr class="mt-rr"></div>`) + `<div data-can><p class="mt-note">Checking where you can ride…</p></div><div data-near></div>`;
+    if (!s.pin) loadRR().then((R) => { const box = my === spotSeq && el.querySelector("[data-rr]"); if (R && box) R.fill(box, { lat: s.lat, lon: s.lon, road: () => (s.road && s.road.name) || "", isCurrent: () => my === spotSeq }); });
     el.querySelector(".mt-x").onclick = () => { el.hidden = true; spot = null; spotLayer.removeLayer(spotMarker); spotSeq++; renderNear(); };
     const ap = el.querySelector("[data-addpt]");
     if (ap) ap.onclick = () => addPoint([s.lat, s.lon]);
@@ -1746,7 +1767,13 @@ body:not(.sport-moto) .mt-flybar { display: none !important; }
   }
   async function closuresOf(r, locs) {
     const liveP = roadLive(L.latLngBounds(r.line)).catch(() => ({ list: [], failed: ["road events"] }));
+    loadRR().then((R) => R && R.prefetch(r.line)).catch(() => {});   // rider road reports: asked now, read while the rest is checked
     const d = await closureData(r), S = samplesOf(r), items = [], cap = capOf(cur());
+    const rrP = loadRR().then((R) => {
+      if (!R) return { list: [], failed: [] };
+      const near = segGrid(S.slice(1).map((s, k) => ({ geom: [S[k].p, s.p], s, k: k + 1 })));
+      return R.alongRoute(r.line, near);
+    }).catch(() => ({ list: [], failed: ["rider road reports"] }));
     const nearPoint = (p) => locs.some((q) => kmBetween(q, p) < 0.3);
     const add = (x) => { x.atPoint = !!x.p && nearPoint(x.p); items.push(x); };
     const zones = d.roads.ok ? d.roads.v : [];
@@ -1843,8 +1870,12 @@ body:not(.sport-moto) .mt-flybar { display: none !important; }
           p: hit.s.p, a: Math.min(hit.s.i, last), b: Math.max(hit.s.i, last) });   // the route's own point: going around leaves out the route's road, not a side road the event's spot is nearer
       });
     }
+    // Rider road reports within 60 m: dated and from riders, so a line to check, never a closure the route goes around by
+    // itself (Go around is the rider's choice).
+    const rr = await rrP, R = RR();
+    if (R) rr.list.forEach(({ r: x, hit }) => add({ type: "rider", stop: false, label: R.label(x), p: hit.s.p, a: hit.s.i, b: hit.s.i }));
     items.sort((x, y) => x.a - y.a);
-    return { items, failed: [!d.roads.ok && "forest roads", !d.areas.ok && "parks and closures", !d.fires.ok && "wildfires", ...live.failed].filter(Boolean), at: Date.now() };
+    return { items, failed: [!d.roads.ok && "forest roads", !d.areas.ok && "parks and closures", !d.fires.ok && "wildfires", ...live.failed, ...rr.failed].filter(Boolean), at: Date.now(), riders: !!R && R.ready() };
   }
   // ---------- city traffic ----------
   // No live traffic speeds are free and open in Canada (the 511 sites draw theirs as pictures, Google, HERE and TomTom
@@ -1905,14 +1936,18 @@ body:not(.sport-moto) .mt-flybar { display: none !important; }
     const c = r.closures;
     if (!c) return `<div class="mt-warn hard">Couldn't check the closures on this route. Check the province's road reports before you go.</div>`;
     const show = (x) => `<button type="button" data-show="${x.a},${Math.max(x.a + 1, x.b)}">Show</button>`;
-    const stops = c.items.filter((x) => x.stop), warns = c.items.filter((x) => !x.stop);
+    // Rider road reports in their own list after the official warnings, so they never push one of those off the card.
+    const stops = c.items.filter((x) => x.stop), warns = c.items.filter((x) => !x.stop && x.type !== "rider"), riders = c.items.filter((x) => x.type === "rider");
     let h = r.liveNote ? `<div class="mt-warn hard"><b>${r.file ? "Changed since you opened it" : "Changed since you planned it"}:</b> ${esc(r.liveNote)}</div>` : "";
     if (r.avoided.length) h += `<div class="mt-warn ok"><b>Went around ${r.avoided.length === 1 ? "a closure" : `${r.avoided.length} closures`}:</b> ${r.avoided.map((x) => esc(x.label)).join("; ").replace(/([^.…])$/, "$1.")}</div>`;
     h += stops.map((x) => `<div class="mt-warn"><b>Closed on this route:</b> ${esc(dot(x.label))} ${r.file ? "" : x.atPoint ? "One of your points is right there: move it to go around." : r.longWay && (x.type === "feat" || x.type === "cond") ? `Going around it adds ${r.longWay} km, so the route goes through: check it before you go.` : r.noWay ? "No way around it was found for this style." : ""} ${show(x)}</div>`).join("");
-    h += warns.slice(0, 6).map((x) => `<div class="mt-warn hard">${esc(dot(x.label))} ${show(x)}${x.p && !x.atPoint && !r.file ? ` <button type="button" data-avoid="${x.p[0].toFixed(5)},${x.p[1].toFixed(5)}">Go around</button>` : ""}</div>`).join("");
-    if (!stops.length && !warns.length) h += `<div class="mt-warn info">No ${r.avoided.length ? "other " : ""}closures, locked gates, washouts, bad forest roads or fire closures mapped on this route.</div>`;
+    const warnHtml = (x) => `<div class="mt-warn hard">${esc(dot(x.label))} ${show(x)}${x.p && !x.atPoint && !r.file ? ` <button type="button" data-avoid="${x.p[0].toFixed(5)},${x.p[1].toFixed(5)}">Go around</button>` : ""}</div>`;
+    h += warns.slice(0, 6).map(warnHtml).join("") + riders.slice(0, 6).map(warnHtml).join("");
+    if (riders.length > 6) h += `<p class="mt-note">${riders.length - 6} more rider road reports on this route: see the map.</p>`;
+    if (!stops.length && !warns.length && !riders.length) h += `<div class="mt-warn info">No ${r.avoided.length ? "other " : ""}closures, locked gates, washouts, bad forest roads or fire closures mapped on this route.</div>`;
     if (avoidMine.length) h += `<p class="mt-note">You chose to go around ${avoidMine.length} spot${avoidMine.length === 1 ? "" : "s"}. <button type="button" class="mt-link" data-r="unavoid">Stop going around them</button></p>`;
     h += `<p class="mt-note">${r.offline ? "Checked with what is saved on this phone (no signal)" : "Checked"}: forest road status and gates (BC and Alberta from the government and OpenStreetMap, the rest of Canada from OpenStreetMap), motor vehicle closures, reserves, wildfire closures and evacuations, and every province's 511 (highway closures, washouts, bridges out, incidents, roadwork, winter road conditions), checked again every 10 minutes while this route is open${c.at ? ` (last ${new Date(c.at).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })})` : ""}.${c.failed.length ? ` <b>Couldn't load ${esc(c.failed.join(", "))}</b>: try again with signal.` : ""} Gates and washouts change faster than any map.</p>`;
+    if (c.riders) h += `<p class="mt-note">Rider road reports from the last 30 days are included: reported by riders, may be out of date.</p>`;
     return h;
   }
   function encode6(pts) {
@@ -2411,7 +2446,7 @@ ${route.line.map((p) => `<trkpt lat="${p[0].toFixed(6)}" lon="${p[1].toFixed(6)}
   if (!VIEWS[view] && view) { view = "roads"; store.set("motoView", view); }
   function setView(k) {
     view = k; store.set("motoView", k);
-    shown = new Set(VIEWS[k].layers.concat(shown.has("shop") ? ["shop"] : []));
+    shown = new Set(VIEWS[k].layers.concat(["shop", "reports"].filter((l) => shown.has(l))));
     applyLayers();
   }
   function renderLayers() {
@@ -2459,7 +2494,7 @@ ${route.line.map((p) => `<trkpt lat="${p[0].toFixed(6)}" lon="${p[1].toFixed(6)}
     if (isMoto() && shown.has("roads")) { if (!ftenLayer._map) ftenLayer.addTo(map); } else if (ftenLayer._map) map.removeLayer(ftenLayer);
     drawPoints(); drawRange(); drawRules(); drawCell(); drawCrown();
     if (shown.has("camp")) loadRec();
-    loadLive();
+    loadLive(); repsView();
   }
   // Map key: what the colours mean.
   const keyCtl = L.control({ position: "bottomleft" });
@@ -2478,6 +2513,7 @@ ${route.line.map((p) => `<trkpt lat="${p[0].toFixed(6)}" lon="${p[1].toFixed(6)}
       + (shown.has("rules") ? `<b>Land</b>${["no", "roads", "fee", "ask"].map((k) => `<div>${i(RULES[k].color)}${esc(RULES[k].label)}</div>`).join("")}` : "")
       + (shown.has("crown") && window.tfCrown ? `<b>Crown land</b><div>${i(window.tfCrown.COL.crown)}Crown land: public</div><div>${i(window.tfCrown.COL.private)}Private land</div><div>${i(window.tfCrown.COL.lease)}Crown lease (SK farm land)</div>` : "")
       + (["fuel", "camp", "hot", "shop", "ferry"].some((k) => shown.has(k)) ? `<b>Stops</b>${["fuel", "camp", "hot", "shop", "ferry"].filter((k) => shown.has(k)).map((k) => `<div>${window.tfPin && window.tfLine ? window.tfPin(window.tfLine(PT[k].t, 11), { c: PT[k].c, size: "sm", cls: "mt-kpin" }) : i(PT[k].c, 1)}${esc(PT[k].name)}</div>`).join("")}` : "")
+      + (shown.has("reports") ? `<b>Riders</b><div>${window.tfPin && window.tfLine ? window.tfPin(window.tfLine(PT.road.t, 11), { c: PT.road.c, size: "sm", cls: "mt-kpin" }) : i(PT.road.c, 1)}Rider road report (paler when older)</div>` : "")
       + (route ? `<b>Your route</b><div>${i("#495057")}Paved</div><div>Dirt in the colours above</div>` : "")
       || "<p>No layers on: turn some on in Layers.</p>";
   }
@@ -2519,8 +2555,8 @@ ${route.line.map((p) => `<trkpt lat="${p[0].toFixed(6)}" lon="${p[1].toFixed(6)}
       if (!g.getSource("mt-pts")) {
         g.addSource("mt-pts", { type: "geojson", data: pdata });
         // Each stop as its pin (line-icons.js tfPinCanvas, the flat map's look: alex 2026-12-02), or a dot as before.
-        if (pinPics(g)) g.addLayer({ id: "mt-pts", type: "symbol", source: "mt-pts", layout: { "icon-image": ["concat", "mt-pin-", ["get", "k"]], "icon-allow-overlap": true, "icon-pitch-alignment": "viewport" } });
-        else g.addLayer({ id: "mt-pts", type: "circle", source: "mt-pts", paint: { "circle-color": ["get", "c"], "circle-radius": 7, "circle-stroke-color": "#fff", "circle-stroke-width": 2, "circle-pitch-alignment": "viewport" } });
+        if (pinPics(g)) g.addLayer({ id: "mt-pts", type: "symbol", source: "mt-pts", layout: { "icon-image": ["concat", "mt-pin-", ["get", "k"]], "icon-allow-overlap": true, "icon-pitch-alignment": "viewport" }, paint: { "icon-opacity": ["coalesce", ["get", "o"], 1] } });
+        else g.addLayer({ id: "mt-pts", type: "circle", source: "mt-pts", paint: { "circle-color": ["get", "c"], "circle-opacity": ["coalesce", ["get", "o"], 1], "circle-radius": 7, "circle-stroke-color": "#fff", "circle-stroke-width": 2, "circle-pitch-alignment": "viewport" } });
       } else g.getSource("mt-pts").setData(pdata);
     };
     if (g.style && (g.style._loaded || g.isStyleLoaded())) apply();
@@ -2547,7 +2583,7 @@ ${route.line.map((p) => `<trkpt lat="${p[0].toFixed(6)}" lon="${p[1].toFixed(6)}
       const q = g.project([x.p[1], x.p[0]]);
       if (room.some((o) => Math.abs(o.x - q.x) < GAP && Math.abs(o.y - q.y) < GAP)) return;
       room.push(q);
-      feats.push({ type: "Feature", properties: { n, c: PT[x.k].c, k: x.k }, geometry: { type: "Point", coordinates: [x.p[1], x.p[0]] } });
+      feats.push({ type: "Feature", properties: { n, c: PT[x.k].c, k: x.k, o: x.k === "road" ? x.p[3] : 1 }, geometry: { type: "Point", coordinates: [x.p[1], x.p[0]] } });
     });
     return { type: "FeatureCollection", features: feats };
   }
@@ -3240,7 +3276,7 @@ ${route.line.map((p) => `<trkpt lat="${p[0].toFixed(6)}" lon="${p[1].toFixed(6)}
       }
       const cap = capOf(cur()), on = shown.has("roads");
       return { roads: on, road: FIT[fitOf(2, cap)][1], track: FIT[fitOf(3, cap)][1], ften: on ? ftenTiles(ftenSld()) : "",
-        pts: (sentPts = pts3d.slice()).map((x) => [x.p[0], x.p[1], x.k, PT[x.k].c, x.p[2] || PT[x.k].name]) };
+        pts: (sentPts = pts3d.slice()).map((x) => { const k = x.k === "road" && x.p[3] < 0.6 ? "roadold" : x.k; return [x.p[0], x.p[1], k, PT[k].c, x.p[2] || PT[k].name]; }) };
     },
     // Each kind's pin picture (2x PNG, base64) for native 3D, as the flat map draws it. The app builds of the next shared
     // build round draw them in place of their own dots (NativeMoto reading pics); builds
@@ -3311,12 +3347,18 @@ ${route.line.map((p) => `<trkpt lat="${p[0].toFixed(6)}" lon="${p[1].toFixed(6)}
     setSpot(e.latlng.lat, e.latlng.lng, "tap");
     toPanel();
   });
+  // The rider road reports in view (zoom 7 and in), read once every 5 minutes per box; the pins come when they're in.
+  let repsOk = false;   // not before Moto's map has shown (sync's first start)
+  function repsView() {
+    if (!repsOk || !isMoto() || !shown.has("reports") || map.getZoom() < LAYERS.reports.minZoom) return;
+    loadRR().then((R) => { if (R && isMoto()) R.load(map.getBounds().pad(0.15)); });
+  }
   let moveTimer = 0;
   map.on("moveend", () => {
     if (!isMoto()) return;
     drawPoints(); zoomNote();
     clearTimeout(moveTimer);
-    moveTimer = setTimeout(() => { drawRules(); drawCell(); loadRec(); loadLive(); if (!spot) renderNow(); }, 500);
+    moveTimer = setTimeout(() => { drawRules(); drawCell(); loadRec(); loadLive(); repsView(); if (!spot) renderNow(); }, 500);
   });
   map.on("zoomend", () => { if (isMoto()) renderLayers(); });
   let started = false;
@@ -3325,7 +3367,7 @@ ${route.line.map((p) => `<trkpt lat="${p[0].toFixed(6)}" lon="${p[1].toFixed(6)}
     for (const l of allMoto) { if (on && !map.hasLayer(l)) l.addTo(map); else if (!on && map.hasLayer(l)) map.removeLayer(l); }
     if (on && !keyCtl._map) keyCtl.addTo(map); else if (!on && keyCtl._map) keyCtl.remove();
     if (!on) { if (planning) setPlanning(false); showRoads(false); drawPoints(); drawCrown(); stopFly(); watchSafe(); sync3d(); return; }
-    if (!started) { started = true; ["fuel", "camp", "hot", "shop", "ferry"].forEach(loadPts); }
+    if (!started) { started = true; ["fuel", "camp", "hot", "shop", "ferry"].forEach(loadPts); setTimeout(() => { repsOk = true; repsView(); }, 1500); }   // after the map shows
     renderBike(); renderLayers(); applyLayers(); drawWaypoints(); drawRoute(); renderRoute(); renderNow(); renderNear(); renderSafe(); watchSafe(); renderTrips();
     if (planPts.length >= 2 && !route) buildRoute();
   }

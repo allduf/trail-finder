@@ -54,7 +54,7 @@ dialog.mod-dlg .mod-small { font-size: .82rem; color: var(--muted); margin: 8px 
       dlg.addEventListener("click", (e) => { if (e.target === dlg) dlg.close(); });
       document.body.append(dlg);
     }
-    const what = k === "photo" ? "this photo" : k === "grade" ? "these rider grades" : "this trail report";
+    const what = k === "photo" ? "this photo" : k === "grade" ? "these rider grades" : k === "road" ? "this road report" : "this trail report";
     if (!signedIn()) {
       dlg.innerHTML = `<h2>Report ${what}</h2><p>Sign in to report it, so reports can't be faked.</p>
         <p class="mod-small">Or email trailfinder.help@outlook.com.${uid ? " You can also hide this rider without an account." : ""}</p>

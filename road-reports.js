@@ -1,0 +1,253 @@
+// Rider road reports for Adventure moto (ADV), all of Canada (alex 2026-12-07, ADV upgrade 4): a locked gate, a washout,
+// snow on the road or trees down, posted by a rider on a road they tapped. Each report is dated, says "reported by riders,
+// may be out of date", fades as it gets older and stops showing after its kind's number of days (DAYS below).
+// They show three ways, all from moto.js: pins on the map (the flat map, the web 3D map and the phone's native 3D map,
+// through the Moto stops), a section on a tapped road's card (with the form to post one), and Plan a route's closure
+// check (closuresOf / closuresHtml), as a line to check, never as a closure the route goes around on its own.
+// Stored in the Supabase table road_reports (supabase/road-reports.sql). Reading needs no account; posting needs the
+// optional sign-in (account.js), the same as trail reports (reports.js). ⚑ Report and Hide this rider come from
+// moderation.js (kind "road"). With no signal: the last reports read are kept on this phone, and a report made there
+// waits on the phone and posts when the phone is back online.
+(() => {
+  "use strict";
+  if (window.tfRoadReports) return;
+  const acct = window.tfAccount;
+  const DAY = 86400000;
+  // How long each kind shows: snow melts or falls again within days, a gate or a washout often stays for weeks.
+  const KINDS = {
+    gate: { icon: "🔒", label: "Locked gate", days: 30 },
+    washout: { icon: "💧", label: "Washout", days: 30 },
+    snow: { icon: "❄", label: "Snow on the road", days: 7 },
+    trees: { icon: "🌲", label: "Trees down", days: 21 },
+  };
+  const MAX_DAYS = 30, NEAR_M = 300, TTL = 5 * 60000, KEEP = "tf:roadReps", QKEY = "tf:roadRepQueue";
+  const esc = (s) => String(s == null ? "" : s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+  const kindOf = (k) => KINDS[k] || null;
+  const ageDays = (r) => (Date.now() - Date.parse(r.created_at)) / DAY;
+  // Still shown, and how strongly: 1 when new, down to 0.35 on its last day.
+  const alive = (r) => { const k = kindOf(r.kind), a = ageDays(r); return k && a >= -0.1 && a < k.days; };
+  const fade = (r) => { const k = kindOf(r.kind); return k ? Math.max(0.35, 1 - (0.65 * Math.max(0, ageDays(r))) / k.days) : 0; };
+  const agoText = (r) => { const d = Math.floor(Math.max(0, ageDays(r))); return d < 1 ? "today" : d === 1 ? "yesterday" : `${d} days ago`; };
+  const dateText = (r) => new Date(r.created_at).toLocaleDateString(window.tfLang && window.tfLang.lang === "fr" ? "fr-CA" : undefined, { month: "short", day: "numeric" });
+  // One line for a route's closure list and the native map's pin name.
+  const label = (r) => `Rider report: ${kindOf(r.kind).label}, ${agoText(r)} (${dateText(r)})${r.road_name ? `, ${String(r.road_name).slice(0, 60)}` : ""}. Reported by riders, may be out of date`;
+  const mPer = (lat) => [111320, 111320 * Math.cos((lat * Math.PI) / 180)];
+  const metres = (a, b) => { const [y, x] = mPer(a[0]); return Math.hypot((a[0] - b[0]) * y, (a[1] - b[1]) * x); };
+
+  // ---------- reading ----------
+  // Whole-degree boxes, read once every 5 minutes. Each box has its own state: "" (not read yet), "ok", "part" (more
+  // reports than one read brings: the newest LIMIT), "fail" (no signal or no answer). missing: the table isn't set up
+  // yet, so nothing shows and no error is said.
+  let missing = false;
+  const LIMIT = 1000;
+  const boxes = new Map();   // "s,w,n,e" -> { at, rows, p, state }
+  let kept = (() => { try { const v = JSON.parse(localStorage.getItem(KEEP) || "[]"); return Array.isArray(v) ? v.filter(alive) : []; } catch { return []; } })();
+  const byId = new Map(kept.map((r) => [r.id, r]));
+  const saveKept = () => { try { localStorage.setItem(KEEP, JSON.stringify([...byId.values()].filter(alive).sort((a, b) => Date.parse(b.created_at) - Date.parse(a.created_at)).slice(0, 400))); } catch {} };
+  const listeners = new Set();
+  const changed = () => listeners.forEach((f) => { try { f(); } catch {} });
+  const boxKey = (s, w, n, e) => [Math.floor(s), Math.floor(w), Math.ceil(n), Math.ceil(e)];
+  async function read(s, w, n, e) {
+    if (!acct || !acct.enabled) { missing = true; return []; }
+    const since = new Date(Date.now() - MAX_DAYS * DAY).toISOString();
+    const q = `select=id,user_id,kind,lat,lon,road_name,note,created_at&created_at=gte.${encodeURIComponent(since)}&lat=gte.${s}&lat=lte.${n}&lon=gte.${w}&lon=lte.${e}&order=created_at.desc&limit=${LIMIT}`;
+    // Signed in: the rider's own token, so their own reports show even after others flagged them.
+    let tok = acct.key;
+    try { if (acct.client && acct.user) { const { data } = await acct.client.auth.getSession(); if (data && data.session) tok = data.session.access_token; } } catch {}
+    const res = await fetch(`${acct.url}/rest/v1/road_reports?${q}`, { headers: { apikey: acct.key, Authorization: `Bearer ${tok}` }, signal: AbortSignal.timeout ? AbortSignal.timeout(10000) : undefined });
+    if (!res.ok) {
+      // No such table yet (PGRST205, or 404): the reports wait for supabase/road-reports.sql, quietly.
+      const body = await res.text().catch(() => "");
+      if (res.status === 404 || /PGRST205|road_reports/.test(body) && /schema cache|does not exist/.test(body)) { missing = true; return []; }
+      throw new Error(`HTTP ${res.status}`);
+    }
+    const rows = await res.json();
+    missing = false;
+    return Array.isArray(rows) ? rows : [];
+  }
+  // Reports in a box (L.LatLngBounds-like or [s, w, n, e]): fresh from the server, or what this phone kept.
+  // A box in whole degrees, and its key in boxes.
+  function boxOf(b) {
+    const [s, w, n, e] = Array.isArray(b) ? boxKey(...b) : boxKey(b.getSouth(), b.getWest(), b.getNorth(), b.getEast());
+    return { s, w, n, e, key: `${s},${w},${n},${e}` };
+  }
+  function load(b, force) {
+    const { s, w, n, e, key } = boxOf(b), have = boxes.get(key);
+    if (have && !force && (have.p || Date.now() - have.at < TTL)) return have.p || Promise.resolve(have.rows);
+    const box = { at: Date.now(), rows: inBox([s, w, n, e]), p: null, state: have ? have.state : "" };
+    boxes.set(key, box);
+    box.p = read(s, w, n, e).then((rows) => {
+      box.p = null; box.at = Date.now();
+      // The server's list replaces what was kept for this box (a deleted or hidden report goes), unless the read was cut
+      // at LIMIT: then older kept ones stay.
+      box.state = rows.length >= LIMIT ? "part" : "ok";
+      if (box.state === "ok") for (const [id, r] of byId) if (r.lat >= s && r.lat <= n && r.lon >= w && r.lon <= e) byId.delete(id);
+      rows.forEach((r) => byId.set(r.id, r));
+      saveKept();
+      box.rows = inBox([s, w, n, e]);
+      changed();
+      return box.rows;
+    }).catch(() => { box.p = null; box.at = 0; box.state = "fail"; return box.rows; });
+    return box.p;
+  }
+  // How a spot's reports were read: the box around it read last (the spot card's half-degree box).
+  const stateAt = (lat, lon) => { const b = boxes.get(boxOf([lat - 0.5, lon - 0.5, lat + 0.5, lon + 0.5]).key); return b ? b.state : ""; };
+  // What is known now (no asking): the shown reports in a box, newest first, without riders hidden on this phone.
+  function inBox(b, all) {
+    const [s, w, n, e] = Array.isArray(b) ? b : [b.getSouth(), b.getWest(), b.getNorth(), b.getEast()];
+    const rows = [...byId.values()].filter((r) => alive(r) && r.lat >= s && r.lat <= n && r.lon >= w && r.lon <= e);
+    const mod = window.tfMod;
+    return (mod && !all ? mod.filter(rows).rows : rows).sort((a, b2) => Date.parse(b2.created_at) - Date.parse(a.created_at));
+  }
+  // all: riders hidden on this phone too (to count them).
+  const near = (lat, lon, m = NEAR_M, all) => inBox([lat - 0.01, lon - 0.015, lat + 0.01, lon + 0.015], all).filter((r) => metres([lat, lon], [r.lat, r.lon]) <= m);
+
+  // ---------- a route (moto.js closuresOf) ----------
+  // A route's box (one read, even across provinces: there are few reports in 30 days). Asked as soon as a route is
+  // checked, so it comes in while the rest is checked.
+  const routeBox = (line) => {
+    let s = 90, w = 180, n = -90, e = -180;
+    line.forEach(([a, b]) => { s = Math.min(s, a); n = Math.max(n, a); w = Math.min(w, b); e = Math.max(e, b); });
+    return [s - 0.01, w - 0.01, n + 0.01, e + 0.01];
+  };
+  const prefetch = (line) => load(routeBox(line));
+  // The reports within 60 m of a route's points: { list: [{ r, hit (the route's sample there) }], failed }. Waits at most
+  // 3 s for the read (the closure card never waits long on them); past that it uses what this phone kept, and says so.
+  async function alongRoute(line, nearFn) {
+    const b = routeBox(line);
+    let late = false;
+    await Promise.race([load(b), new Promise((ok) => setTimeout(() => { late = true; ok(); }, 3000))]);
+    const list = [];
+    inBox(b).forEach((r) => { const hit = nearFn([r.lat, r.lon], 60); if (hit) list.push({ r, hit }); });
+    const st = (boxes.get(boxOf(b).key) || {}).state;
+    return { list, failed: missing ? [] : late || st === "fail" ? ["rider road reports"] : st === "part" ? ["some rider road reports"] : [] };
+  }
+
+  // ---------- a tapped road's card (moto.js renderSpot) ----------
+  const signedIn = () => !!(acct && acct.enabled && acct.signedIn && acct.signedIn());
+  async function fill(box, o) {
+    if (!box) return;
+    const paint = () => {
+      if (o.isCurrent && !o.isCurrent()) return;
+      if (missing) { box.innerHTML = ""; return; }
+      const st = stateAt(o.lat, o.lon);
+      const rows = near(o.lat, o.lon), me = acct && acct.user ? acct.user.id : null, mod = window.tfMod;
+      const hiddenN = mod ? near(o.lat, o.lon, NEAR_M, true).length - rows.length : 0;
+      const waiting = queue().filter((q) => metres([o.lat, o.lon], [q.lat, q.lon]) <= NEAR_M).length;
+      const list = rows.length ? `<ul class="rr-list">${rows.map((r) => { const k = kindOf(r.kind); return `<li style="opacity:${fade(r).toFixed(2)}"><span class="rr-ic" aria-hidden="true">${window.tfLine ? window.tfLine(k.icon, 18) : ""}</span><div><b>${esc(k.label)}</b> <span class="mt-note">${esc(agoText(r))}</span> <span class="mt-note">${esc(dateText(r))}</span>${r.user_id === me ? ` <span class="mt-note">(you)</span>` : ""}${r.note ? `<div class="rr-note">${esc(r.note)}</div>` : ""}${mod ? mod.buttons("road", r.id, r.user_id) : ""}</div>${r.user_id === me ? `<button type="button" class="mt-link rr-del" data-id="${r.id}">Delete</button>` : ""}</li>`; }).join("")}</ul>`
+        : st === "fail" ? `<p class="mt-note">Couldn't load rider reports right now (no signal or no answer).</p>`
+        : `<p class="mt-note">No rider reports within 300 m in the last few weeks.</p>`;
+      const form = signedIn()
+        ? `<div class="rr-form"><p class="mt-note">Seen something on this road? One tap posts it at this spot${navigator.onLine ? "" : " when you're back online"}. Everyone can read it (never your name or email).</p>
+          <input type="text" maxlength="280" aria-label="Optional note" placeholder="Optional note first, like “gate locked at 12 km”">
+          <div class="rr-pick" role="group" aria-label="Report this road">${Object.entries(KINDS).map(([c, k]) => `<button type="button" data-rr="${c}">${window.tfLine ? window.tfLine(k.icon, 16) : ""}${esc(k.label)}</button>`).join("")}</div>
+          <p class="mt-note rr-msg" role="status">${waiting ? `${waiting === 1 ? "1 report" : `${waiting} reports`} waiting for signal to post.` : ""}</p></div>`
+        : `<p><button type="button" class="mt-link rr-in">Sign in to report this road</button> <span class="mt-note">(reading reports needs no account)</span></p>`;
+      box.innerHTML = `<h4>Rider road reports</h4>${mod ? mod.hiddenLine(hiddenN) : ""}${list}<p class="mt-note">Reported by riders, may be out of date. Not checked by Trail Finder. Each report shows for up to ${MAX_DAYS} days.</p>${form}`;
+      wire();
+    };
+    const wire = () => {
+      box.querySelectorAll(".rr-del").forEach((b) => b.addEventListener("click", async () => {
+        b.disabled = true;
+        await acct.load();
+        const { error } = acct.client ? await acct.client.from("road_reports").delete().eq("id", +b.dataset.id) : { error: 1 };
+        if (error) { b.disabled = false; b.textContent = "Couldn't delete"; return; }
+        byId.delete(+b.dataset.id); saveKept(); changed(); paint();
+      }));
+      const inBtn = box.querySelector(".rr-in");
+      if (inBtn) inBtn.addEventListener("click", () => { if (acct.open) acct.open(); else { const a = document.querySelector(".acct-btn"); if (a) a.click(); } });
+      const note = box.querySelector(".rr-form input"), msg = box.querySelector(".rr-msg");
+      box.querySelectorAll("[data-rr]").forEach((b) => b.addEventListener("click", async () => {
+        box.querySelectorAll("[data-rr]").forEach((x) => { x.disabled = true; x.setAttribute("aria-pressed", String(x === b)); });
+        msg.textContent = "Posting…";
+        const row = { kind: b.dataset.rr, lat: +o.lat.toFixed(5), lon: +o.lon.toFixed(5), road_name: o.road ? String(o.road()).slice(0, 120) || null : null, note: note.value.trim().slice(0, 280) || null };
+        const r = await post(row);
+        box.querySelectorAll("[data-rr]").forEach((x) => { x.disabled = false; x.removeAttribute("aria-pressed"); });
+        if (r === "queued") { note.value = ""; msg.textContent = "No signal: saved on this phone, it posts when you're back online."; return; }
+        if (r) {
+          // The daily limit (tf_road_room) shows as a row-level security refusal: ask it, so the message is the right one.
+          const full = /row-level|policy/i.test(r) && acct.client ? await acct.client.rpc("tf_road_room").then((x) => x.data === false, () => false) : false;
+          msg.textContent = full ? "Couldn't post it: too many reports today from this account." : "Couldn't post the report. Try again in a moment.";
+          return;
+        }
+        note.value = "";
+        await load([o.lat - 0.5, o.lon - 0.5, o.lat + 0.5, o.lon + 0.5], true);
+        paint();
+      }));
+    };
+    paint();
+    await load([o.lat - 0.5, o.lon - 0.5, o.lat + 0.5, o.lon + 0.5]);
+    if (box.isConnected) paint();
+  }
+
+  // ---------- posting, and reports made with no signal ----------
+  function queue() { try { const v = JSON.parse(localStorage.getItem(QKEY) || "[]"); return Array.isArray(v) ? v : []; } catch { return []; } }
+  const putQueue = (q) => { try { if (q.length) localStorage.setItem(QKEY, JSON.stringify(q.slice(-30))); else localStorage.removeItem(QKEY); } catch {} };
+  const offlineErr = (e) => !navigator.onLine || /fetch|network|load failed/i.test(String(e && (e.message || e)));
+  // null when posted, "queued" when kept for later, or the error message.
+  async function post(row) {
+    if (!navigator.onLine) { putQueue([...queue(), { ...row, made: Date.now() }]); return "queued"; }
+    try {
+      await acct.load();
+      if (!acct.client || !acct.user) return "Sign in first.";
+      const { error } = await acct.client.from("road_reports").insert(row);
+      if (!error) return null;
+      if (offlineErr(error)) { putQueue([...queue(), { ...row, made: Date.now() }]); return "queued"; }
+      return error.message || "error";
+    } catch (e) {
+      if (offlineErr(e)) { putQueue([...queue(), { ...row, made: Date.now() }]); return "queued"; }
+      return (e && e.message) || "error";
+    }
+  }
+  let flushing = false;
+  async function flush() {
+    const q = queue();
+    if (flushing || !q.length || !navigator.onLine || !acct || !acct.enabled) return;
+    flushing = true;
+    try {
+      await acct.load();
+      if (!acct.client || !acct.user) return;
+      const left = [], tried = new Set(q.map((x) => x.made));
+      for (const { made, tries = 0, ...row } of q) {
+        // A report older than its kind's days is dropped; one made a while ago says when it was seen.
+        const k = kindOf(row.kind);
+        if (!k || Date.now() - made > k.days * DAY) continue;
+        const late = Date.now() - made > 30 * 60000 ? `(${new Date(made).toLocaleString(window.tfLang && window.tfLang.lang === "fr" ? "fr-CA" : "en-CA", { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" })}) ` : "";
+        try {
+          const { error } = await acct.client.from("road_reports").insert({ ...row, note: late || row.note ? (late + (row.note || "")).trim().slice(0, 280) : null });
+          // Kept for the next try unless the report itself can't be taken (outside Canada, a bad kind): a busy server or
+          // an old sign-in gets more tries (5).
+          if (error && !/check constraint|23514/i.test(`${error.message} ${error.code}`) && (offlineErr(error) || tries < 4)) left.push({ made, tries: offlineErr(error) ? tries : tries + 1, ...row });
+        } catch { left.push({ made, tries, ...row }); }
+      }
+      putQueue([...left, ...queue().filter((x) => !tried.has(x.made))]);   // and any made while this ran
+      boxes.clear();
+      changed();
+    } finally { flushing = false; }
+  }
+  window.addEventListener("online", flush);
+  window.addEventListener("tf:account", flush);
+  setTimeout(flush, 4000);
+  document.addEventListener("tf:modchange", changed);
+
+  const css = document.createElement("style");
+  css.textContent = `
+.rr-list { list-style: none; margin: 4px 0 6px; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.rr-list li { display: flex; gap: 8px; align-items: flex-start; padding: 7px 9px; border: 1px solid var(--line); border-radius: 9px; }
+.rr-list .rr-ic { color: #b45309; line-height: 1; padding-top: 2px; }
+.rr-list .rr-note { margin-top: 2px; }
+.rr-list .rr-del { margin-left: auto; font-size: .8rem; flex: none; }
+.rr-form input { width: 100%; box-sizing: border-box; font: inherit; padding: 8px 10px; border: 1px solid var(--line); border-radius: 9px; background: var(--bg); color: var(--fg); margin: 4px 0 8px; }
+.rr-form { margin-top: 10px; }
+.rr-pick { display: flex; flex-wrap: wrap; gap: 6px; }
+.rr-pick button { display: inline-flex; align-items: center; gap: 6px; font: inherit; font-weight: 600; min-height: 40px; padding: 6px 11px; border-radius: 999px; border: 1px solid var(--line); background: var(--chip); color: var(--fg); cursor: pointer; }
+.rr-pick button[aria-pressed="true"] { background: #b45309; color: #fff; border-color: transparent; }
+.rr-pick button:disabled { opacity: .6; cursor: default; }`;
+  document.head.appendChild(css);
+
+  window.tfRoadReports = {
+    KINDS, load, inBox, near, alive, fade, label, prefetch, alongRoute, fill,
+    ready: () => !missing,
+    onChange: (f) => listeners.add(f),
+  };
+})();
