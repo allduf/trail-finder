@@ -587,4 +587,9 @@
     [/^Steepest ground on it about (\d+)°\.$/, "Pente la plus forte sur ce bout : environ $1°."],
     [/^(\d+) creeks on it\.$/, "$1 ruisseaux sur ce bout."],
     [/^([1-5]) (Low|Moderate|Considerable|High|Extreme)$/, function (m, n, w) { return n + " " + { Low: "Faible", Moderate: "Modéré", Considerable: "Considérable", High: "Élevé", Extreme: "Extrême" }[w]; }],
+    // ADV rider road reports (road-reports.js label): "Rider report: Locked gate, 3 days ago (Dec 4), Duffey Lake Rd. Reported by riders, may be out of date."
+    [/^Rider report: (Locked gate|Washout|Snow on the road|Trees down), (today|yesterday|(\d+) days ago) \((.+?)\)(?:, (.+?))?\. Reported by riders, may be out of date\.?$/, function (m, k, a, d, w, r) {
+      return "Signalement de motocycliste : " + tw(k) + ", " + (a === "today" ? "aujourd'hui" : a === "yesterday" ? "hier" : "il y a " + d + " jours") + " (" + dt(w) + ")" + (r ? ", " + r : "") + ". Signalé par des motocyclistes, peut ne plus être à jour" + (/\.$/.test(m) ? "." : ""); }],
+    [/^(\d+) reports waiting for signal to post\.$/, "$1 signalements attendent du réseau pour être publiés."],
+    [/^(\d+) more rider road reports on this route: see the map\.$/, "$1 autres signalements de motocyclistes sur ce parcours : voyez la carte."],
   ];

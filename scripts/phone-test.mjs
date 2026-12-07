@@ -617,6 +617,42 @@ async function sportRun(sport, dev) {
     });
   }
 
+  // Rider road reports (road-reports.js, alex 2026-12-07, ADV upgrade 4): a locked gate, a washout, snow or trees down,
+  // dated, faded by age and gone after their kind's days, on the map, on a road's card and in Plan a route's closure check.
+  // Supabase is cut off here, so this step answers the reports read itself.
+  if (sport === "moto") {
+    await step(p, sport, "Rider road reports: dated, faded, expired ones gone", async () => {
+      const ago = (d) => new Date(Date.now() - d * 864e5).toISOString();
+      const rows = [{ id: 1, user_id: "a", kind: "gate", lat: 49.76, lon: -123.05, road_name: "Test Rd", note: "Gate locked at 12 km", created_at: ago(2) },
+        { id: 2, user_id: "b", kind: "snow", lat: 49.761, lon: -123.051, road_name: null, note: null, created_at: ago(5) },
+        { id: 3, user_id: "c", kind: "snow", lat: 49.762, lon: -123.052, road_name: null, note: null, created_at: ago(9) }];   // past snow's 7 days
+      await page.route(/\/rest\/v1\/road_reports/, (r) => r.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(rows) }));
+      try {
+        const got = await page.evaluate(async () => {
+          const t0 = Date.now();
+          while (!window.tfRoadReports && Date.now() - t0 < 8000) await new Promise((ok) => setTimeout(ok, 100));
+          const R = window.tfRoadReports;
+          if (!R) return null;
+          const list = await R.load([49.7, -123.1, 49.8, -123.0], true);
+          return { ids: list.map((r) => r.id), fades: list.map((r) => R.fade(r)), label: list[0] && R.label(list.find((r) => r.id === 1)) };
+        });
+        if (!got) throw new Error("road-reports.js didn't load in Adventure moto");
+        if (got.ids.includes(3)) throw new Error("a snow report 9 days old still shows (snow reports show 7 days)");
+        if (!got.ids.includes(1) || !got.ids.includes(2)) throw new Error(`reports missing: ${got.ids}`);
+        if (!(got.fades[got.ids.indexOf(2)] < got.fades[got.ids.indexOf(1)])) throw new Error("an older report isn't paler");
+        if (!/^Rider report: Locked gate, 2 days ago \(.+\), Test Rd\. Reported by riders, may be out of date$/.test(got.label)) throw new Error(`label: ${got.label}`);
+        await page.evaluate(() => window.tfMoto.trip.openSpot(49.76, -123.05));
+        await page.waitForFunction(() => /Rider road reports/i.test((document.querySelector("#mtSpot [data-rr]") || {}).textContent || "") && /Locked gate/.test(document.querySelector("#mtSpot [data-rr]").textContent), null, { timeout: 8000 });
+        const txt = await page.evaluate(() => document.querySelector("#mtSpot [data-rr]").textContent);
+        if (!/may be out of date/.test(txt)) throw new Error("the road card's reports don't say they may be out of date");
+        const c = await page.evaluate(async () => { const r = { line: [[49.76, -123.07], [49.76, -123.03]], km: 2.9, parts: [], legAt: [[0, 2]], edges: null };
+          const out = await window.tfMoto.trip.checkLoop(r, r.line); return out.closures ? out.closures.items.filter((x) => x.type === "rider").map((x) => [x.stop, x.label]) : null; });
+        if (!c || !c.length) throw new Error("Plan a route's closure check left out a rider report on the route");
+        if (c.some(([stop]) => stop)) throw new Error("a rider report counted as a closure the route goes around (it's a line to check)");
+      } finally { await page.unroute(/\/rest\/v1\/road_reports/); }
+    });
+  }
+
   // Names on a turned map read the right way up (alex 2026-12-03, screenshot near Daisy Lake: road names upside down
   // on a map turned about 135 degrees, printed in the Map style's OpenStreetMap pictures). Map, Topo, Satellite + names
   // and ADV topo are drawn live by MapLibre: with the map turned 150 degrees the canvas must face the screen and MapLibre
