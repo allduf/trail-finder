@@ -156,7 +156,8 @@ const FAKE_COMMONS = `(() => {
   const toon = [ph("Harikalar Diyari Smarfs gargamel hut", null), ph("Gargamel Peyo portrait", null), ph("Gargamel statue lookout", [39.97, 32.73])];
   const real = ph("Gargamel trail hut Whistler", [50.1026, -122.9662]);
   const was = window.tfPhotos;
-  window.tfPhotos = { open: () => {}, commons: async (q) => q.generator === "categorymembers" ? toon : q.generator === "search" ? [...toon, real] : [] };
+  window.tfPhotos = { open: () => {}, commons: async (q) => q.generator === "categorymembers" ? toon : q.generator === "search" ? [...toon, real]
+    : q.titles ? q.titles.split("|").map((t) => ph(t.replace(/^File:/, ""), null)) : [] };
   return () => { window.tfPhotos = was; };
 })()`;
 
@@ -658,6 +659,19 @@ async function sportRun(sport, dev) {
       const bad = [...r.hike, ...r.view].filter((t) => !/Whistler/.test(t));
       if (bad.length) throw new Error(`a photo with no place near the trail shows: ${bad.slice(0, 2).join(" / ")}`);
       if (!r.hike.length) throw new Error("the photo taken on the trail is missing from its card");
+      // A viewpoint with no photo taken there gets its hand-picked view (alex 2026-12-07, Green Lake Lookout in Whistler
+      // showed no photo: "There is a reason why it is mark as a view point"), labelled as maybe not from that spot.
+      const g = await page.evaluate(async (fake) => {
+        const undo = eval(fake);
+        try {
+          const l = await window.tfHike.placePhotosOf({ k: "view", ll: [50.14499, -122.93775], n: "Green Lake Lookout", x: {} });
+          const box = document.createElement("div");
+          box.innerHTML = window.tfHike.photoHtml ? window.tfHike.photoHtml(l, "Viewpoint") : "";
+          return { titles: l.map((x) => x.title), note: box.textContent };
+        } finally { undo(); }
+      }, FAKE_COMMONS);
+      if (!g.titles.some((t) => /^Green Lake/.test(t))) throw new Error("Green Lake Lookout has no hand-picked photo of its view");
+      if (!/may not be taken from this exact spot/.test(g.note)) throw new Error("the hand-picked view photo doesn't say it may not be from that spot");
     }, 200);
     // Climbing crags in Hiking (alex 2026-12-01, "start adding it"): an outdoor crag or bouldering area is a crag, a
     // climbing gym or a single route is not, and the card's facts are the mapped ones, in words.

@@ -1,5 +1,5 @@
 {
-  "about": "Facts about trails from resort and club pages, beyond OpenStreetMap. hikes: the same for hiking trails (hike.js; level is the operator's difficulty). Descriptions are short summaries in our own words, each linked to its source. n: names (OpenStreetMap spellings first), matched within r metres of c. no: number on the official map, kind: the source's trail type, where: part of the mountain, km: the source's length. photos: bike parks' own photos of a trail, only where the park's page labels the photo with the trail's name; img/th stay on the park's site (linked, never copied), page is where it appears, by is the credit, cap is our own caption. hikePhotos: hand-picked Wikimedia Commons files (open licences, credited in the app, shown from Commons, never copied) for a hike with one of the names n within r metres of c; hike.js also finds more live by name.",
+  "about": "Facts about trails from resort and club pages, beyond OpenStreetMap. hikes: the same for hiking trails (hike.js; level is the operator's difficulty). Descriptions are short summaries in our own words, each linked to its source. n: names (OpenStreetMap spellings first), matched within r metres of c. no: number on the official map, kind: the source's trail type, where: part of the mountain, km: the source's length. photos: bike parks' own photos of a trail, only where the park's page labels the photo with the trail's name; img/th stay on the park's site (linked, never copied), page is where it appears, by is the credit, cap is our own caption. hikePhotos: hand-picked Wikimedia Commons files (open licences, credited in the app, shown from Commons, never copied) for a hike with one of the names n within r metres of c; hike.js also finds more live by name. placePhotos: hand-picked Commons files of what a named viewpoint looks at, checked by eye, for a place with one of the names n within r metres of c; the card says they may not be taken from that exact spot.",
   "src": {
     "fer": { "name": "Fernie Alpine Resort, bike park trail descriptions (2026)", "url": "https://skifernie.com/wp-content/uploads/2026/07/Bike-Trail-descriptions-2026.pdf", "c": [49.462, -115.1], "r": 3500 },
     "cgp": { "name": "Coast Gravity Park, trail guide", "url": "https://www.coastgravitypark.ca/trails", "c": [49.503, -123.724], "r": 1500 },
@@ -3048,5 +3048,32 @@
     "ws25": {
       "Up track": "The map says a valid pass and waiver are needed."
     }
-  }
+  },
+  "placePhotos": [
+    {"n": ["Brandywine Falls Lookout"], "c": [50.03568, -123.11859], "r": 300, "f": ["File:Brandywine Falls 2022.jpg"]},
+    {"n": ["Green Lake Lookout"], "c": [50.14499, -122.93775], "r": 300, "f": ["File:Green Lake (3416491152).jpg"]},
+    {"n": ["Green Lake Lookout"], "c": [50.15147, -122.944], "r": 300, "f": ["File:Green Lake (3416491152).jpg"]},
+    {"n": ["Furry Creek Viewing Platform"], "c": [49.58388, -123.22753], "r": 300, "f": ["File:PorteauCovePP-water-mountains.jpg"]},
+    {"n": ["Kingfisher Lookout"], "c": [49.58229, -123.22327], "r": 300, "f": ["File:PorteauCovePP-water-mountains.jpg"]},
+    {"n": ["Watts Point Lookout"], "c": [49.64434, -123.2207], "r": 300, "f": ["File:Murrin provincial park quercus point.jpg"]},
+    {"n": ["Capilano Lookout"], "c": [49.64465, -123.2115], "r": 300, "f": ["File:Murrin provincial park quercus point.jpg"]},
+    {"n": ["Brian's Lookout"], "c": [49.64441, -123.21395], "r": 300, "f": ["File:Murrin provincial park quercus point.jpg"]},
+    {"n": ["Quercus Lookout"], "c": [49.64569, -123.20994], "r": 300, "f": ["File:Murrin provincial park quercus point.jpg"]},
+    {"n": ["Summit Lodge Viewing Deck"], "c": [49.67079, -123.13159], "r": 300, "f": ["File:From Sea o Sky Gondola.jpg"]},
+    {"n": ["Spirit Viewing Platform"], "c": [49.67037, -123.13039], "r": 300, "f": ["File:From Sea o Sky Gondola.jpg"]},
+    {"n": ["Wonder Lookout"], "c": [49.66739, -123.12973], "r": 300, "f": ["File:From Sea o Sky Gondola.jpg"]},
+    {"n": ["Howe Sound View Point"], "c": [49.67016, -123.12984], "r": 300, "f": ["File:From Sea o Sky Gondola.jpg"]},
+    {"n": ["Sky Pilot View Point"], "c": [49.67023, -123.12948], "r": 300, "f": ["File:Squamish Top.jpg"]},
+    {"n": ["Gondola Paraglide Launch Site"], "c": [49.67363, -123.13694], "r": 300, "f": ["File:From Sea o Sky Gondola.jpg"]},
+    {"n": ["Chief Overlook Viewpoint"], "c": [49.67561, -123.13244], "r": 300, "f": ["File:Stawamus Chief from Chief Overlook Panorama Trail Sea to Sky Gondola Squamish dllu.jpg"]},
+    {"n": ["Nch’ḵay̓ (Garibaldi Park) Viewpoint"], "c": [49.67437, -123.1306], "r": 300, "f": ["File:Mount Garibaldi-2025.jpg"]},
+    {"n": ["Tube Park Viewing Deck"], "c": [49.67105, -123.12862], "r": 300, "f": ["File:From Sea o Sky Gondola.jpg"]},
+    {"n": ["Tantalus Ridge Viewpoint (Cheakamus Looptrail)"], "c": [49.80776, -123.14056], "r": 300, "f": ["File:Tantalus Range as seen from Sea-to-Sky-Highway.jpg"]},
+    {"n": ["Tantalus View"], "c": [49.81936, -123.13932], "r": 300, "f": ["File:Tantalus Range as seen from Sea-to-Sky-Highway.jpg"]},
+    {"n": ["Tantalus Lookout"], "c": [49.84621, -123.14963], "r": 300, "f": ["File:Tantalus Range as seen from Sea-to-Sky-Highway.jpg"]},
+    {"n": ["Tantalus Range Lookout"], "c": [49.8456, -123.14784], "r": 300, "f": ["File:Tantalus Range as seen from Sea-to-Sky-Highway.jpg"]},
+    {"n": ["Cheakamus Canyon Viewpoint"], "c": [49.91707, -123.16956], "r": 300, "f": ["File:Cheakamus Canyon with view of rail that goes over Cheakamus River.jpg"]},
+    {"n": ["Mamquam Falls Viewing Platform"], "c": [49.72115, -123.0927], "r": 300, "f": ["File:Mamquam Falls, Squamish - 55519270718.jpg"]},
+    {"n": ["Panorama Ridge overlook of Garibaldi Lake"], "c": [49.95348, -123.01816], "r": 300, "f": ["File:Garibaldi Lake from Panorama Ridge.jpg"]}
+  ]
 }

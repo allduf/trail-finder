@@ -1459,7 +1459,8 @@ out center tags qt;`;
     if (!p) return "";
     const credit = [p.author && `© ${p.author}`, p.licence, p.src].filter(Boolean).join(" · ");
     // A place's photo that isn't tagged on the map or named after it was only taken nearby: the card says so.
-    const near = what && !p.of ? `<p class="hk-note hk-ph-near">Taken near this point: it may not show the ${esc(what.toLowerCase())} itself.</p>` : "";
+    const near = !what || p.of ? "" : p.hand ? `<p class="hk-note hk-ph-near">Picked for the view from here: it may not be taken from this exact spot.</p>`
+      : `<p class="hk-note hk-ph-near">Taken near this point: it may not show the ${esc(what.toLowerCase())} itself.</p>`;
     return `<div class="hk-ph"><button type="button" class="hk-ph-big" data-ph="0" aria-label="${what ? "Open the photos" : "Open the hike's photos"}"><img src="${esc(p.big || p.thumb)}" alt="${esc(p.title)}" referrerpolicy="no-referrer">
         ${list.length > 1 ? `<span class="hk-ph-n">${list.length} photos</span>` : ""}</button>
       ${list.length > 1 ? `<div class="hk-ph-row">${list.slice(1, 8).map((x, i) => `<button type="button" data-ph="${i + 1}" aria-label="Photo ${i + 2}"><img src="${esc(x.thumb)}" alt="${esc(x.title)}" loading="lazy" referrerpolicy="no-referrer"></button>`).join("")}</div>` : ""}
@@ -1500,7 +1501,16 @@ out center tags qt;`;
     }
     const there = (q) => (q.at ? kmTo(p.ll, q.at) * 1000 : null);
     const uniq = [...new Set(files.map((f) => f.replace(/_/g, " ")))].slice(0, 10);
+    // Hand-picked photos of what a viewpoint looks at (alex 2026-12-07: "There is a reason why it is mark as a view
+    // point"): data/trail-info.json "placePhotos", files checked by eye, matched by the place's name within r metres.
+    // They show the view, but may not be taken from this exact spot: the card says so.
+    const nm = fold(placeName(p));
     const jobs = [
+      Promise.resolve(loadTInfo()).then((j) => {
+        if (j) tInfo = j;
+        const hand = p.k === "view" && nm && j && Array.isArray(j.placePhotos) ? j.placePhotos.filter((e) => e.n.some((n) => fold(n) === nm) && kmTo(e.c, p.ll) * 1000 <= (e.r || 300)).flatMap((e) => e.f).slice(0, 4) : [];
+        return hand.length ? P.commons({ titles: hand.join("|") }).then((l) => l.map((q) => ({ ...q, hand: true }))) : [];
+      }).catch(() => []),
       uniq.length ? P.commons({ titles: uniq.join("|") }).then((l) => l.map((q) => ({ ...q, of: true }))).catch(() => []) : Promise.resolve([]),
       /^Category:/i.test(wc) ? P.commons({ generator: "categorymembers", gcmtitle: wc, gcmtype: "file", gcmlimit: "12" }).then((l) => l.map((q) => ({ ...q, of: true }))).catch(() => []) : Promise.resolve([]),
     ];
@@ -1515,9 +1525,10 @@ out center tags qt;`;
       .then((l) => l.filter((q) => !PH_NOT.test(phFold(`${q.title} ${q.about}`)))).catch(() => []));
     const lists = await Promise.all(jobs), seen = new Map(), out = [];
     // The same photo found by name and nearby counts as a photo of the place.
-    lists.forEach((l) => l.forEach((q) => { const had = seen.get(q.full); if (had) { had.of = had.of || q.of; return; } const e = { ...q, dist: there(q), from: PLACES[p.k].label.toLowerCase() }; seen.set(q.full, e); out.push(e); }));
-    // Photos of the place first, then the nearest.
-    return out.sort((a, b) => !!b.of - !!a.of || (a.dist == null ? 1e9 : a.dist) - (b.dist == null ? 1e9 : b.dist)).slice(0, 12);
+    lists.forEach((l) => l.forEach((q) => { const had = seen.get(q.full); if (had) { had.of = had.of || q.of; return; } const e = { ...q, dist: q.hand ? null : there(q), from: PLACES[p.k].label.toLowerCase() }; seen.set(q.full, e); out.push(e); }));
+    // Photos of the place first, then the nearest (taken right there), then the hand-picked views.
+    const rank = (q) => (q.of ? 0 : q.hand ? 2 : 1);
+    return out.sort((a, b) => rank(a) - rank(b) || (a.dist == null ? 1e9 : a.dist) - (b.dist == null ? 1e9 : b.dist)).slice(0, 12);
   }
 
   // ---------- the hike card ----------
@@ -2397,7 +2408,7 @@ out center tags qt;`;
     },
     bikeOf, todayPicks, trailCond, climbOf, seasonClosed, levelOf, avyLineOf, mainLine: (h) => mainLine(h, shapeOf(h)), zoneParks, savedParks, passFor,
     placeKind, climbFacts,   // the phone test reads them (climbing crags, 2026-12-01)
-    photosOf: hikePhotos, placePhotosOf: placePhotos,   // the phone test reads them (wrong photos by name, 2026-12-06)
+    photosOf: hikePhotos, placePhotosOf: placePhotos, photoHtml: hikePhHtml,   // the phone test reads them (wrong photos by name, 2026-12-06)
     // The Today card (today.js): a saved hike on the map with its card open (or just the map there, if its trails aren't loaded).
     // Ask in plain words (ask.js, Hiking review upgrade 6): the hikes within r km of c that are loaded, real hikes only
     // (1 km or more, not a bike trail), with what is along each; busy while trails are still loading there.
