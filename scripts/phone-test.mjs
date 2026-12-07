@@ -96,8 +96,13 @@ async function phone(opts = PHONE) {
     // as on alex's iPhone: the layout check below then sees what sits under them (scripts/layout-check.mjs).
     if (!desk && (u.hostname === "127.0.0.1" || u.hostname === "localhost") && /(\.(html|css|js)|\/)$/.test(u.pathname))
       return (async () => {
-        try { const r = await route.fetch(); await route.fulfill({ response: r, body: safeAreaCss(await r.text()) }); }
-        catch { await route.continue().catch(() => {}); }   // the page or the test closed meanwhile
+        // A busy test server can drop one fetch: try twice, so a page never gets its styles without the safe area
+        // (2026-12-07: Loops' header showed 10 pt from the top when theme.css came through unchanged)
+        for (let i = 0; i < 2; i++) {
+          try { const r = await route.fetch({ timeout: 30_000 }); await route.fulfill({ response: r, body: safeAreaCss(await r.text()) }); return; }
+          catch {}
+        }
+        await route.continue().catch(() => {});   // the page or the test closed meanwhile
       })();
     if (u.hostname === "127.0.0.1" || u.hostname === "localhost" || ALLOWED.has(u.hostname) || u.protocol === "data:" || u.protocol === "blob:") return route.continue();
     blocked.add(u.hostname);
