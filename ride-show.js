@@ -45,8 +45,44 @@
   bar.className = "rs-bar"; bar.hidden = true;
   map.getContainer().append(bar);
   L.DomEvent.disableClickPropagation(bar);
-  function hide() { if (shown) { map.removeLayer(shown); shown = null; } bar.hidden = true; coming = false; }
-  const closeBtn = `<button type="button" aria-label="Close"><svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"/></svg></button>`;
+  let hidRides = null;   // My rides' pane, hidden while a ride shows (its display before)
+  function hide() {
+    if (shown) { map.removeLayer(shown); shown = null; }
+    const pane = map.getPane("ridesPane");
+    if (pane && hidRides != null) { pane.style.display = hidRides; hidRides = null; }   // (removing the ride's lines makes the 3D maps copy again)
+    bar.hidden = true; coming = false;
+  }
+  const START = "#1f9d55", FINISH = "#d92b2b", INK = "#2a0614";
+  // Chevrons along the ride pointing the way it went: about 12 over the whole ride (at least 250 m apart), each a small
+  // "V" of two short lines (lines, so the flat map, the web 3D map and native 3D all draw them).
+  function arrows(parts) {
+    const K = Math.cos(parts[0][0][0] * Math.PI / 180), M = 111195;
+    const dist = (a, b) => Math.hypot((b[0] - a[0]) * M, (b[1] - a[1]) * M * K);
+    let total = 0;
+    parts.forEach((pc) => { for (let i = 1; i < pc.length; i++) total += dist(pc[i - 1], pc[i]); });
+    const step = Math.max(250, total / 12), arm = Math.min(60, Math.max(20, step * 0.1)), out = [];
+    let next = step / 2;
+    let along = 0;
+    parts.forEach((pc) => {
+      for (let i = 1; i < pc.length; i++) {
+        const a = pc[i - 1], b = pc[i], d = dist(a, b);
+        while (d > 0 && along + d >= next) {
+          const t = (next - along) / d, p = [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t];
+          const ux = (b[1] - a[1]) * K * M / d, uy = (b[0] - a[0]) * M / d;   // the way it went, east and north, unit
+          const tip = (rx, ry) => [p[0] + ry / M, p[1] + rx / (M * K)];
+          // the two arms go back from the tip at 40 degrees each side
+          const c = Math.cos(0.7), s = Math.sin(0.7);
+          const back1 = [-(ux * c - uy * s) * arm, -(uy * c + ux * s) * arm], back2 = [-(ux * c + uy * s) * arm, -(uy * c - ux * s) * arm];
+          out.push([tip(back1[0], back1[1]), p, tip(back2[0], back2[1])]);
+          next += step;
+        }
+        along += d;
+      }
+    });
+    return out;
+  }
+  // A labelled button, not a bare "x" (alex 2026-12-07: "make it easy to unclick it").
+  const closeBtn = `<button type="button" class="rs-hide"><svg viewBox="0 0 24 24" width="14" height="14" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"/></svg>Hide ride</button>`;
   function say(html) { bar.innerHTML = html + closeBtn; bar.querySelector("button").addEventListener("click", hide); bar.hidden = false; }
   function show(r) {
     hide();
@@ -55,22 +91,38 @@
     r.points.forEach((p, i) => { if (!parts.length || brk.has(i)) parts.push([]); parts[parts.length - 1].push([p[0], p[1]]); });
     const ll = parts.flat();
     if (ll.length < 2) return false;
-    const o = { renderer, pane: "rideShow", interactive: false };
+    // alex 2026-12-07 (his Pemberton ride on the computer's 3D map): "it is not clear where i went". The ride was a thin
+    // pink line among the trail colours, under My rides' lime glow over every trail he has ever ridden. Now, while it
+    // shows: My rides' lines and glow are hidden, the ride is a wide pink line with a white edge drawn over everything
+    // (z3d: over the web 3D map's other lines too), arrows along it show which way it went, and the start and finish
+    // dots are bigger, named in the bar.
+    const o = { renderer, pane: "rideShow", interactive: false, z3d: 3 };
+    const pane = map.getPane("ridesPane");
+    if (pane) { hidRides = pane.style.display; pane.style.display = "none"; }
     shown = L.layerGroup([
-      L.polyline(parts, { ...o, color: "#fff", weight: 9, opacity: 0.95 }),
-      L.polyline(parts, { ...o, color: TRACK, weight: 5, opacity: 1 }),
-      L.circleMarker(ll[0], { ...o, radius: 7, color: "#fff", weight: 2.5, fillColor: "#1f9d55", fillOpacity: 1 }),
-      L.circleMarker(ll[ll.length - 1], { ...o, radius: 7, color: "#fff", weight: 2.5, fillColor: "#d92b2b", fillOpacity: 1 }),
+      L.polyline(parts, { ...o, color: "#fff", weight: 13, opacity: 1, lineJoin: "round", lineCap: "round" }),
+      // A tap on the ride hides it again, like the Hide ride button (alex 2026-12-07: "make it easy to unclick it").
+      L.polyline(parts, { ...o, interactive: true, color: TRACK, weight: 8, opacity: 1, lineJoin: "round", lineCap: "round" }).on("click", (e) => { L.DomEvent.stop(e); hide(); }),
+      ...arrows(parts).map((a) => L.polyline(a, { ...o, color: INK, weight: 3.5, opacity: 1, lineJoin: "round", lineCap: "round" })),
+      L.circleMarker(ll[0], { ...o, radius: 10, color: "#fff", weight: 3, fillColor: START, fillOpacity: 1 }),
+      L.circleMarker(ll[ll.length - 1], { ...o, radius: 10, color: "#fff", weight: 3, fillColor: FINISH, fillOpacity: 1 }),
     ]).addTo(map);
     const st = r.stats || {};
     const meta = [r.start ? fmtDay(r.start) : "", km(st.dist)].filter(Boolean).join(" · ");
-    say(`<span><b>${esc(r.title || "Ride")}</b><small>${esc(meta)}</small></span>`);
+    say(`<span><b>${esc(r.title || "Ride")}</b><small>${esc(meta)}</small><small class="rs-key"><i style="background:${START}"></i>Start <i style="background:${FINISH}"></i>Finish</small></span>`);
     sportAt = sportNow();
     if (phone()) { const b = document.querySelector('#tabbar [data-nav="map"]'); if (b) b.click(); }
     // The sheet down to its lowest, then the ride framed under the bar (index.html's fitBounds leaves out the sheet).
     if (phone() && window.tfSnapTo) window.tfSnapTo("peek");
     const b = L.latLngBounds(ll);
-    setTimeout(() => map.fitBounds(b, phone() ? { paddingTopLeft: [24, 150], paddingBottomRight: [24, 24], maxZoom: 17 } : { paddingTopLeft: [60, 90], paddingBottomRight: [60, 60], maxZoom: 17 }), 350);
+    setTimeout(() => {
+      // The computer's web 3D map: the camera flies to the whole ride as to a picked trail (index.html focusTrail).
+      if (map.getContainer().classList.contains("is3d") && window.tf3dSearchView) {
+        const c = b.getCenter();
+        window.tf3dSearchView({ lat: c.lat, lon: c.lng, dy: 0, km: Math.max(1, b.getNorthWest().distanceTo(b.getSouthEast()) / 1000) });
+      }
+      map.fitBounds(b, phone() ? { paddingTopLeft: [24, 150], paddingBottomRight: [24, 24], maxZoom: 17 } : { paddingTopLeft: [60, 90], paddingBottomRight: [60, 60], maxZoom: 17 });
+    }, 350);
     return true;
   }
   // Another sport picked: the ride goes (a sport set again to the same one, as a settings sync does, keeps it).
@@ -94,7 +146,10 @@
 .rs-bar span { display: flex; flex-direction: column; min-width: 0; font-size: .86rem; }
 .rs-bar b, .rs-bar small { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .rs-bar small { color: var(--muted); }
-.rs-bar button { flex: none; width: 34px; height: 34px; border-radius: 50%; border: 1px solid var(--line); background: var(--chip, #eee); color: var(--fg); cursor: pointer; display: grid; place-items: center; }
+.rs-bar .rs-key { display: flex; align-items: center; gap: 4px; }
+.rs-bar .rs-key i { display: inline-block; width: 10px; height: 10px; border-radius: 50%; border: 2px solid #fff; box-shadow: 0 0 0 1px rgba(0,0,0,.3); margin-left: 4px; }
+.rs-bar .rs-key i:first-child { margin-left: 0; }
+.rs-bar .rs-hide { flex: none; height: 36px; padding: 0 12px; border-radius: 999px; border: 1px solid var(--line); background: var(--chip, #eee); color: var(--fg); font: 600 .86rem/1 inherit; cursor: pointer; display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
 @media (max-width: 760px) { .rs-bar { top: calc(env(safe-area-inset-top, 0px) + 84px); left: 12px; right: 12px; transform: none; max-width: none; } .rs-bar span { flex: 1; } }`;
   document.head.append(css);
 
