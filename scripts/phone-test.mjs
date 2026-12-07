@@ -776,12 +776,20 @@ async function sportRun(sport, dev) {
           foot: hk([{ bk: 1, t: { name: "E", foot: "designated" } }]),
           plain: hk([{ t: { name: "F Trail", sac_scale: "hiking" } }]),
           easyShared: hk([{ t: { name: "G", "mtb:scale": "0" } }]),
+          // alex 2026-12-07 (Sproatt, Whistler): bike trails tagged for walkers (On the Rocks, With a Twist: foot=yes) were
+          // off the hiking map: "All the mtb trail that are tagged as an hiking trail to should show as an hiking trail in hiking".
+          footYes: hk([{ bk: 1, t: { name: "H", foot: "yes", "mtb:scale:imba": "2" } }]),
+          hikingYes: hk([{ bk: 1, t: { name: "I", hiking: "yes" } }]),
+          lift: hk([{ bk: 2, t: { name: "J", foot: "yes" } }]),
+          bikeOnly: hk([{ bk: 1, t: { name: "K", "mtb:scale:imba": "4" } }]),
+          oneLink: hk([{ bk: 1, t: { name: "L" } }, { bk: 1, t: { name: "L" } }, { bk: 1, t: { name: "L", foot: "yes" } }]),
+          liftFoot: hk([{ bk: 2, t: { name: "M", foot: "designated" } }]),
           sw: (() => { const i = document.querySelector('[data-layer="bikes"]'); return i ? i.checked : null; })(),
         };
       });
       if (!r) throw new Error("tfHike.bikeOf is missing");
-      if (!r.marked || !r.graded) throw new Error(`a bike trail stays on the hiking map (${JSON.stringify(r)})`);
-      if (r.route || r.park || r.foot || r.plain || r.easyShared) throw new Error(`a hiking trail is taken off the hiking map (${JSON.stringify(r)})`);
+      if (!r.marked || !r.graded || !r.lift || !r.bikeOnly || !r.oneLink) throw new Error(`a bike trail stays on the hiking map (${JSON.stringify(r)})`);
+      if (r.route || r.park || r.foot || r.plain || r.easyShared || r.footYes || r.hikingYes || r.liftFoot) throw new Error(`a hiking trail is taken off the hiking map (${JSON.stringify(r)})`);
       if (r.sw !== false) throw new Error(`the Mountain bike trails switch is ${r.sw === null ? "missing from Layers" : "on by default"}`);
     }, 200);
     // Code review 2026-12-01: ticking a Hiking layer left the Layers count as it was (only a property changes).

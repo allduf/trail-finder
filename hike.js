@@ -313,7 +313,7 @@ body.sport-hike .leaflet-bottom.leaflet-right { max-width: calc(100% - 120px); }
   const ways = new Map();     // id -> { id, g: [[lat, lon]...], t: tags }
   const rels = new Map();     // id -> { id, n, t, m: [way ids] }
   const relOf = new Map();    // way id -> [rel ids]
-  const KEEP_TAGS = ["name", "highway", "sac_scale", "surface", "trail_visibility", "foot", "access", "bicycle", "mtb:scale", "mtb:scale:imba", "mtb:type", "footway", "lit", "operator", "website", "description", "incline", "ref", "seasonal", "informal", "wikimedia_commons", "image", "wikidata"];
+  const KEEP_TAGS = ["name", "highway", "hiking", "sac_scale", "surface", "trail_visibility", "foot", "access", "bicycle", "mtb:scale", "mtb:scale:imba", "mtb:type", "footway", "lit", "operator", "website", "description", "incline", "ref", "seasonal", "informal", "wikimedia_commons", "image", "wikidata"];
   function query(b) {
     const bb = b.map((n) => n.toFixed(4)).join(",");
     return `[out:json][timeout:40];
@@ -351,7 +351,8 @@ out center tags qt;`;
       return j;
     } catch (e) { mirror++; throw e; }   // the other server next time
   }
-  const CACHE = "tf-hikes-v3", cacheUrl = (k) => `https://trail-finder.local/hikes/${k}`;
+  const CACHE = "tf-hikes-v4", cacheUrl = (k) => `https://trail-finder.local/hikes/${k}`;
+  if (window.caches) ["tf-hikes-v2", "tf-hikes-v3"].forEach((c) => caches.delete(c).catch(() => {}));   // older tags (v4: the hiking tag)
   async function cacheGet(k) {
     try { const c = await caches.open(CACHE), r = await c.match(cacheUrl(k)); if (!r) return null; const j = await r.json(); return Date.now() - j.at < WEEK ? j : null; } catch { return null; }
   }
@@ -398,6 +399,7 @@ out center tags qt;`;
     absorbPlaces(j.p);
     // The parks each trail is in, saved by the weekly job (pk on the file, k on each trail): no live question needed.
     zoneParks(j);
+    if (j.rules < 8) j.w.forEach((w) => { if (w.bk) w.bk = 2; });
     j.w.forEach((w) => ways.set(w.id, w));
     j.r.forEach((r) => {
       if (rels.has(r.id)) { const o = rels.get(r.id); o.m = [...new Set([...o.m, ...r.m])]; return; }
@@ -603,10 +605,16 @@ out center tags qt;`;
   // scripts/build-hike.mjs), or its own tags say so (a bike difficulty of 2 or more, a bike type, "bike" in its name or
   // description). Kept on the hiking map whatever the tags: a signed hiking route, a trail marked for walkers, and a trail
   // with the park's own hiking grade. alex's comment on the screenshots: two trails kept for their map hiking grade
-  // (sac_scale) "are not hiking trail", so that grade no longer keeps a bike trail.
+  // (sac_scale) "are not hiking trail", so that grade no longer keeps a bike trail. alex 2026-12-07: "All the mtb trail that
+  // are tagged as an hiking trail to should show as an hiking trail in hiking": a bike trail open to walkers in its own tags
+  // (foot yes, designated or permissive, or hiking yes) is a hike too, unless it's a lift-served bike park trail (bk 2).
+  // Kept when a way is marked foot=designated (as before), or when most of its ways are open to walkers. Files built before
+  // bk 2 existed (rules < 8) can't tell a bike park trail, so absorb() reads their bike trails as bk 2 until rebuilt.
+  const OPEN = /^(yes|designated|permissive)$/, footOk = (w) => w.bk !== 2 && (OPEN.test(w.t.foot || "") || OPEN.test(w.t.hiking || ""));
+  const walkers = (h) => h.ways.some((w) => w.t.foot === "designated") || h.ways.filter(footOk).length * 2 >= h.ways.length;
   const bikeTag = (t) => +t["mtb:scale"] >= 2 || +t["mtb:scale:imba"] >= 2 || t["mtb:type"] != null || /mountain bik|\bbike\b|\bmtb\b/i.test(`${t.name || ""} ${t.description || ""}`);   // wording-ok
   function bikeOf(h) {
-    h.bike = !h.rel && !(h.gFrom && h.gFrom.own) && !h.ways.some((w) => w.t.foot === "designated") && h.ways.length > 0 && h.ways.every((w) => w.bk || bikeTag(w.t));
+    h.bike = !h.rel && !(h.gFrom && h.gFrom.own) && !walkers(h) && h.ways.length > 0 && h.ways.every((w) => w.bk || bikeTag(w.t));
   }
   const hid = (h) => h.bike && !shown.has("bikes");
   function officialAll() {

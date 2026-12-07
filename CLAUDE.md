@@ -124,6 +124,16 @@ These are alex's standing rules. Follow them in every session, every sport, ever
   avalanche only exactly as Avalanche Canada gives it.
 - Never leave a feature on one device only without telling alex and writing down the plan to bring it to the others.
 
+## As fast as possible: 2 seconds is the ceiling (alex 2026-11-30, 2026-12-07)
+- Everything in the app, already built and new, is as fast as it can be, and never takes more than 2 seconds: opening,
+  sport switches, Layers and Key switches, quick looks, cards, search, planning, saving, recording, offline maps and
+  3D, on the website, iPhone (native 3D) and Android. If it can be quicker than 2 s, make it quicker.
+- The usable map shows first; what needs the network fills in after without blocking taps.
+- Follow the `speed-rule` skill (`.claude/skills/speed-rule/`): time each action a change touches on main and the
+  branch, add a timed check, and put the times in the pull request text. The "computer" check's
+  `scripts/speed-check.mjs` fails a change that makes opening, Hunting to MTB or a Layers switch slower than main or
+  over 2 s.
+
 ## Never mention Trailforks
 - Do not name Trailforks anywhere in the app.
 
