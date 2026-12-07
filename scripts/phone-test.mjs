@@ -2555,6 +2555,53 @@ async function findsCheck() {
   console.log(`${note ? "✗" : "✓"} App builds: possible new trails check works when Overpass is busy${note ? "\n    " + note : ""}`);
 }
 
+// A saved ride's map is a still picture that opens the app's map with the ride highlighted (alex 2026-12-07, My rides on
+// his iPhone: "Where do I click to see the ride on the map? The map we see now should be only a picture and when you click
+// on it it brings you on the map and highlight the trail"). A tap on the ride's map must open index.html with the ride drawn
+// and named in the bar there, and the ride's map must not pan.
+async function rideMapCheck() {
+  const p = await phone(), { page } = p;
+  let note = "";
+  try {
+    await page.goto(SITE + "ride.html", { waitUntil: "domcontentloaded", timeout: 60_000 });
+    await page.evaluate(() => new Promise((ok, no) => {
+      localStorage.setItem("tf:sport", JSON.stringify("mtb"));
+      const t0 = Date.parse("2026-12-06T21:00:00Z"), pts = [];
+      for (let i = 0; i < 60; i++) pts.push([50.30 + i * 0.0003, -122.80 + i * 0.0002, 300, t0 + i * 8000, 5]);
+      const r = indexedDB.open("trail-finder-rides", 1);
+      r.onupgradeneeded = () => { const db = r.result; db.createObjectStore("rides", { keyPath: "id" }); db.createObjectStore("photos", { keyPath: "id" }).createIndex("rideId", "rideId"); db.createObjectStore("current", { keyPath: "id" }); };
+      r.onsuccess = () => { const tx = r.result.transaction("rides", "readwrite"); tx.objectStore("rides").put({ id: "ride-maptest", start: t0, end: pts.at(-1)[3], points: pts, sport: "mtb", title: "Map test ride", saved: Date.now(), stats: window.tfRideStats.statsOf(pts, t0, pts.at(-1)[3]) }); tx.oncomplete = () => { r.result.close(); ok(); }; tx.onerror = () => no(tx.error); };
+      r.onerror = () => no(r.error);
+    }));
+    await page.route(/overpass|api\.openstreetmap\.org\/api/, (r) => r.abort());
+    await page.goto(SITE + "ride.html#ride/ride-maptest", { waitUntil: "domcontentloaded", timeout: 60_000 });
+    await page.waitForSelector("#rideMap .map-open", { timeout: 15_000 });
+    const bad = [];
+    if (await page.evaluate(() => !!document.querySelector("#rideMap .leaflet-control-zoom"))) bad.push("the ride's map still has zoom buttons");
+    const box = await page.locator("#rideMap").boundingBox(), at = () => page.evaluate(() => { const r = document.querySelector("#rideMap .leaflet-map-pane").style.transform; return r; });
+    const was = await at();
+    await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2); await page.mouse.down();
+    await page.mouse.move(box.x + box.width / 2 - 80, box.y + box.height / 2 - 60, { steps: 6 }); await page.mouse.up();
+    await page.waitForTimeout(300);
+    if (!/index\.html/.test(page.url()) && (await at()) !== was) bad.push("the ride's map still pans");
+    if (!/index\.html/.test(page.url())) await page.click("#rideMap");
+    await page.waitForURL(/index\.html/, { timeout: 15_000 });
+    await page.waitForFunction(() => { const b = document.querySelector(".rs-bar"); return b && !b.hidden; }, null, { timeout: 20_000 });
+    await page.waitForTimeout(1200);   // framed 350 ms after it's drawn
+    const got = await page.evaluate(() => ({ bar: document.querySelector(".rs-bar").textContent, lines: document.querySelectorAll(".leaflet-rideShow-pane path").length, hash: location.hash,
+      framed: !!window.tfLeaflet && window.tfLeaflet.getBounds().pad(0.02).contains(L.latLngBounds([[50.30, -122.80], [50.3177, -122.7882]])) }));
+    if (!got.framed) bad.push("the app's map isn't framed on the ride");
+    if (!/Map test ride/.test(got.bar)) bad.push(`the bar says "${got.bar.slice(0, 60)}"`);
+    if (got.lines < 2) bad.push("the ride isn't drawn on the app's map");
+    if (got.hash) bad.push(`the address keeps ${got.hash}`);
+    if (bad.length) throw new Error(bad.join("; "));
+  } catch (e) { note = String(e.message || e).split("\n")[0].slice(0, 200); }
+  note = [note, ...p.errors].filter(Boolean).join(" · ");
+  await p.ctx.close().catch(() => {});
+  results.push({ sport: "app", step: "A saved ride's map opens the ride on the app's map", ok: !note, note, shot: "" });
+  console.log(`${note ? "✗" : "✓"} App builds: a saved ride's map opens the ride on the app's map${note ? "\n    " + note : ""}`);
+}
+
 async function appBuilds() {
 await seasonCheck().catch((e) => results.push({ sport: "app", step: "Season sport", ok: false, note: String(e.message || e).slice(0, 200), shot: "" }));
 await fontsCheck().catch((e) => results.push({ sport: "app", step: "Fonts come from the site", ok: false, note: String(e.message || e).slice(0, 200), shot: "" }));
@@ -2568,6 +2615,7 @@ await fullKeysCheck().catch((e) => results.push({ sport: "app", step: `iPhone bu
 await testPhonesCheck().catch((e) => results.push({ sport: "app", step: "Test phones send no usage", ok: false, note: String(e.message || e).slice(0, 200), shot: "" }));
 await lateCrashCheck().catch((e) => results.push({ sport: "app", step: "A crash reopened late is still reported", ok: false, note: String(e.message || e).slice(0, 200), shot: "" }));
 await gpsGapCheck().catch((e) => results.push({ sport: "app", step: "A GPS gap on a ski tour is explained under the map", ok: false, note: String(e.message || e).slice(0, 200), shot: "" }));
+await rideMapCheck().catch((e) => results.push({ sport: "app", step: "A saved ride's map opens the ride on the app's map", ok: false, note: String(e.message || e).slice(0, 200), shot: "" }));
 await findsCheck().catch((e) => results.push({ sport: "app", step: "Possible new trails check works when Overpass is busy", ok: false, note: String(e.message || e).slice(0, 200), shot: "" }));
 await rideSurvivesCheck().catch((e) => results.push({ sport: "app", step: "A ride keeps recording if the app closes (no-signal map crash)", ok: false, note: String(e.message || e).slice(0, 200), shot: "" }));
 await usagePrivateCheck().catch((e) => results.push({ sport: "app", step: "Usage holds nothing personal", ok: false, note: String(e.message || e).slice(0, 200), shot: "" }));
