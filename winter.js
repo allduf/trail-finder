@@ -1016,8 +1016,8 @@ body:not(.sport-ski) details.legend.sk-key { display: none !important; }
   // The squares around the map are asked for as soon as the index is read, while the rest of Skiing still starts
   // (its scripts, the hut facts...), so they don't wait for all of that and then for the network again.
   const homePre = new Map();   // HOME_DIR + square -> its parsed file
-  function preHome(h) {
-    if (!h || sport !== "ski") return;
+  function preHome(h, warm) {
+    if (!h || (sport !== "ski" && !warm)) return;
     const b = map.getBounds().pad(0.25);
     for (const [k, t] of Object.entries(h.tiles)) {
       if (homePre.has(HOME_DIR + k) || !b.intersects(L.latLngBounds([t.box[0], t.box[1]], [t.box[2], t.box[3]]))) continue;
@@ -1027,7 +1027,8 @@ body:not(.sport-ski) details.legend.sk-key { display: none !important; }
   function loadSki() {
     loadTerrain();
     if (ski || skiLoading) return skiLoading;
-    homeIdx().then(preHome);
+    homeIdx().then((h) => preHome(h));
+    loadCanIdx();   // the squares' indexes side by side with the rest, not after it
     skiLoading = Promise.all([skiFile(), loadHutInfo()])
       .then(([d]) => {
         ski = d;
@@ -1041,6 +1042,27 @@ body:not(.sport-ski) details.legend.sk-key { display: none !important; }
       .finally(() => { skiLoading = null; });
     return skiLoading;
   }
+  // In another sport, Skiing's indexes, hut facts and the home squares around the map are fetched and read in a quiet
+  // moment, so picking Skiing only has to add and draw its routes (alex 2026-12-07: sport switches under 2 s; MTB to
+  // Skiing took ~4-6 s on a slowed phone, most of it these files waiting for the 3D map and Skiing's scripts to start).
+  // Not offline or with Data Saver; only once a sport was picked in the welcome; a failed fetch is asked again by Skiing.
+  let warmT = 0;
+  const warmSki = () => {
+    clearTimeout(warmT);
+    warmT = setTimeout(() => {
+      if (sport === "ski" || ski || !navigator.onLine || (navigator.connection && navigator.connection.saveData)) return;
+      if (window.tfWelcome && window.tfWelcome.pending && !window.tfWelcome.picked) return;
+      (window.requestIdleCallback || ((f) => setTimeout(f, 0)))(() => {
+        if (sport === "ski" || ski) return;
+        // (the squares' index only once the home index came: built without it, the home squares would never load)
+        homeIdx().then((h) => { if (!h) { homeIdxP = null; return; } if (sport !== "ski") preHome(h, true); loadCanIdx(); });
+        loadHutInfo().then((d) => { if (d && !d.huts.length && !d.checked) { hutInfo = null; hutInfoLoading = null; } });
+      }, { timeout: 5000 });
+    }, 4000);
+  };
+  map.on("moveend", warmSki);
+  window.addEventListener("tf:sport", warmSki);
+  warmSki();
   // Hut facts from the clubs and parks that run them (data/huts.json; alex 2026-10-30: "There is huts missing! Look
   // for more and keep it updated. If you need to book it tell it and add the link to book"): booking, the link to
   // book, price, beds, heat, water, toilets. Each entry's tags go on the OpenStreetMap hut with the same name within
