@@ -60,7 +60,7 @@ jobs:
       - name: Save the new data
         if: github.event_name != 'pull_request' && github.ref_name == 'main'
         # Only this job's files: a copy of the avalanche ones from the start of this run would undo a newer save of theirs.
-        run: bash scripts/site-data.sh save "Winter data" data/ski.json data/ski-canada data/ski-terrain.json
+        run: bash scripts/site-data.sh save "Winter data" data/ski.json data/ski-home data/ski-canada data/ski-terrain.json
       - name: Publish the website
         if: github.event_name != 'pull_request'
         env:

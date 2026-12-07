@@ -263,7 +263,21 @@ async function switches(site) {
         if (!r.open) { await page.click("#layersBtn").catch(() => {}); await wait(400); }
       }
     }
-    return { mtb, layers: worst, layer: worstName, roads, areas };
+    // Then Skiing from the Sport menu: the time to its first ski routes (2026-12-07: the home regions' routes were one
+    // 4 MB file, data/ski.json, read whole before any route showed; now data/ski-home/ squares around the map).
+    await page.keyboard.press("Escape").catch(() => {});
+    await wait(600);
+    // The same taps as a person, made in the page: the Layers sheet left open by the loop above can cover the button.
+    const t0 = await page.evaluate(async () => {
+      document.getElementById("sportMapBtn").click();
+      await new Promise((ok) => setTimeout(ok, 300));
+      const t = performance.now();
+      document.querySelector("#sportMenu [data-sport=ski]").click();
+      return t;
+    });
+    await page.waitForFunction(() => window.tfSki && window.tfSki.routes && window.tfSki.routes().length > 0, null, { timeout: 20_000, polling: 50 }).catch(() => {});
+    const ski = Math.round((await page.evaluate(() => (window.tfSki && window.tfSki.routes && window.tfSki.routes().length ? performance.now() : 0))) - t0);
+    return { mtb, layers: worst, layer: worstName, ski: ski > 0 ? ski : null, roads, areas };
   } finally { await ctx.close(); }
 }
 
@@ -311,7 +325,7 @@ async function photos(site) {
 const copies = [["main", BASE], ["this change", HERE]].filter(([, d]) => d);
 const servers = await Promise.all(copies.map(([, d]) => serve(d)));
 const sites = servers.map((s) => `http://127.0.0.1:${s.address().port}/`);
-const got = copies.map(() => ({ open: [], worst: [], p95: [], reads: [], work: [], heap: [], gpu: [], textures: [], layers: [], mtb: [], toggle: [], roads: [], areas: [], photos: [] }));
+const got = copies.map(() => ({ open: [], worst: [], p95: [], reads: [], work: [], heap: [], gpu: [], textures: [], layers: [], mtb: [], toggle: [], photos: [], ski: [], roads: [], areas: [] }));
 const errors = [], slowest = [];
 for (let round = 0; round < ROUNDS; round++) {
   // main and this change take turns, starting with the other one each round, so a slower moment hits both alike.
@@ -326,7 +340,7 @@ for (let round = 0; round < ROUNDS; round++) {
         else if (what === "turning") { g.worst.push(r.worst); g.p95.push(r.p95); g.reads.push(r.reads); g.work.push(r.work); }
         else if (what === "memory") { g.heap.push(r.heap); g.gpu.push(r.gpu); g.textures.push(r.textures); g.layers.push(r.layers); }
         else if (what === "photos") g.photos.push(r);
-        else { g.mtb.push(r.mtb); g.toggle.push(r.layers); if (r.layer) slowest[i] = r.layer; if (r.roads != null) g.roads.push(r.roads); if (r.areas != null) g.areas.push(r.areas); }
+        else { g.mtb.push(r.mtb); g.toggle.push(r.layers); g.ski.push(r.ski); if (r.layer) slowest[i] = r.layer; if (r.roads != null) g.roads.push(r.roads); if (r.areas != null) g.areas.push(r.areas); }
         console.log(`  round ${round + 1}, ${label}, ${what}: ${JSON.stringify(r)}`);
       } catch (e) { errors.push(`${label}, ${what}: ${String(e.message || e).split("\n")[0].slice(0, 160)}`); console.log(`  round ${round + 1}, ${label}, ${what}: failed: ${e.message}`); }
     }
@@ -352,6 +366,9 @@ if (worse("layers", MEM_PCT, 20)) problems.push(`Skiing 3D has ${head.layers} ma
 // The 2-second rule (alex 2026-12-07): over 2 s and slower than main fails; so does clearly slower than main.
 if (worse("mtb", OPEN_PCT, OPEN_MS)) problems.push(`MTB's first trails after Hunting take ${head.mtb} ms, main ${base.mtb} ms`);
 if (base && head.mtb != null && base.mtb != null && head.mtb > 2000 && head.mtb > base.mtb + 100 * LOOSE) problems.push(`MTB's first trails after Hunting take ${head.mtb} ms, over the 2-second rule and slower than main (${base.mtb} ms)`);
+if (worse("ski", OPEN_PCT, OPEN_MS)) problems.push(`Skiing's first routes after MTB take ${head.ski} ms, main ${base.ski} ms`);
+// Not yet held to 2 s here: main itself took about 6 s on this test computer (2026-12-07; Skiing's own scripts start
+// then, and the switch is being made faster on its own). Clearly slower than main fails.
 if (worse("toggle", OPEN_PCT, OPEN_MS)) problems.push(`the slowest MTB Layers switch (${slowest[slowest.length - 1] || "?"}) takes ${head.toggle} ms, main ${base.toggle} ms`);
 if (base && head.toggle != null && base.toggle != null && head.toggle > 2000 && head.toggle > base.toggle + 100 * LOOSE) problems.push(`the slowest MTB Layers switch (${slowest[slowest.length - 1] || "?"}) takes ${head.toggle} ms, over the 2-second rule and slower than main (${base.toggle} ms)`);
 for (const [k, what] of [["roads", "Forest roads"], ["areas", "Logging areas"]]) {
@@ -369,7 +386,7 @@ const md = ["## Speed and memory (Chromium, main against this change)", "",
   `| Middle of ${ROUNDS} rounds | ${copies.map(([l]) => l).join(" | ")} |`, `|---|${copies.map(() => "---").join("|")}|`,
   row("Opening to the Sport button (iPhone size)", "open", " ms"), row("Worst frame turning and moving Skiing 3D (computer)", "worst", " ms"),
   row("95% of frames under (computer)", "p95", " ms"), row("Processor work for a turning frame, middle (computer)", "work", " ms"), row("Waits on the graphics card while moving", "reads", ""),
-  row("MTB's first trails after Hunting (iPhone size, processor 4x slower)", "mtb", " ms"), row(`Slowest MTB Layers switch (${slowest[slowest.length - 1] || "?"})`, "toggle", " ms"),
+  row("MTB's first trails after Hunting (iPhone size, processor 4x slower)", "mtb", " ms"), row("Skiing's first routes after MTB (iPhone size, processor 4x slower)", "ski", " ms"), row(`Slowest MTB Layers switch (${slowest[slowest.length - 1] || "?"})`, "toggle", " ms"),
   row("Forest roads on in MTB", "roads", " ms"), row("Logging areas on in MTB", "areas", " ms"),
   row("Old vs new photos on the map (archive played by the test)", "photos", " ms"),
   row("JS heap in Skiing 3D (iPhone size)", "heap", " MB"), row("Pictures on the graphics card", "gpu", " MB"), row("Map layers", "layers", ""), "",

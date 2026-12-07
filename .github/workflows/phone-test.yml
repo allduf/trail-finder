@@ -136,6 +136,9 @@ jobs:
           # main as the website gets it, like this change above (version tags, French, What's new, trimmed)
           (cd speed-base && node scripts/stamp.mjs --test && node scripts/trim-site.mjs . --strict)
           npx playwright install --with-deps chromium
+          # Skiing's home squares (data/ski-home/) from the data copy's ski.json when the data job hasn't written them
+          # yet, so a change to how they load is timed on them (main's winter.js reads ski.json either way).
+          if [ ! -d data/ski-home ] && [ -f data/ski.json ]; then node scripts/ski-home.mjs; fi
           node scripts/speed-check.mjs
         env:
           BASE: speed-base
