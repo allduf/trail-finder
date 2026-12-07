@@ -3063,6 +3063,7 @@ async function rideMapCheck() {
     await page.goto(SITE + "ride.html", { waitUntil: "domcontentloaded", timeout: 60_000 });
     await page.evaluate(() => new Promise((ok, no) => {
       localStorage.setItem("tf:sport", JSON.stringify("mtb"));
+      localStorage.setItem("tf:termsOk", JSON.stringify({ v: 99, at: Date.now() }));   // the terms card would cover Hide ride
       const t0 = Date.parse("2026-12-06T21:00:00Z"), pts = [];
       for (let i = 0; i < 60; i++) pts.push([50.30 + i * 0.0003, -122.80 + i * 0.0002, 300, t0 + i * 8000, 5]);
       const r = indexedDB.open("trail-finder-rides", 1);
@@ -3088,6 +3089,19 @@ async function rideMapCheck() {
     const got = await page.evaluate(() => ({ bar: document.querySelector(".rs-bar").textContent, lines: document.querySelectorAll(".leaflet-rideShow-pane path").length, hash: location.hash,
       framed: !!window.tfLeaflet && window.tfLeaflet.getBounds().pad(0.02).contains(L.latLngBounds([[50.30, -122.80], [50.3177, -122.7882]])) }));
     if (!got.framed) bad.push("the app's map isn't framed on the ride");
+    // alex 2026-12-07 (computer, 3D): "it is not clear where i went" / "why it high light the trail riden?": My rides' lime
+    // glow over every trail he had ridden covered the ride. While a ride shows, My rides' lines are hidden, the ride has
+    // arrows for the way it went, and Hide ride (a labelled button) brings My rides back.
+    const open = await page.evaluate(() => { const p = window.tfLeaflet.getPane("ridesPane"); return { rides: p ? getComputedStyle(p).display : "none", arrows: document.querySelectorAll(".leaflet-rideShow-pane path").length, hide: (document.querySelector(".rs-bar .rs-hide") || {}).textContent || "" }; });
+    if (open.rides !== "none") bad.push("My rides' lines still show over the ride");
+    if (open.arrows < 6) bad.push("no arrows along the ride");
+    if (!/Hide ride/.test(open.hide)) bad.push("no Hide ride button");
+    else {
+      await page.click(".rs-bar .rs-hide");
+      const after = await page.evaluate(() => { const p = window.tfLeaflet.getPane("ridesPane"); return { rides: p ? getComputedStyle(p).display : "", lines: document.querySelectorAll(".leaflet-rideShow-pane path").length, bar: document.querySelector(".rs-bar").hidden }; });
+      if (after.lines || !after.bar) bad.push("Hide ride didn't hide the ride");
+      if (after.rides === "none") bad.push("My rides didn't come back after Hide ride");
+    }
     if (!/Map test ride/.test(got.bar)) bad.push(`the bar says "${got.bar.slice(0, 60)}"`);
     if (got.lines < 2) bad.push("the ride isn't drawn on the app's map");
     if (got.hash) bad.push(`the address keeps ${got.hash}`);
