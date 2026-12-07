@@ -1,0 +1,24 @@
+Snow on the route ||| Neige sur l'itinéraire
+Checking the route's high points… ||| Vérification des points hauts de l'itinéraire…
+at km ||| au km
+Snow on the ground now ||| Neige au sol en ce moment
+Environment Canada analysis ||| analyse d'Environnement Canada
+weather models ||| modèles météo
+Checking snow on the ground… ||| Vérification de la neige au sol…
+New snow, next 3 days ||| Neige fraîche, 3 prochains jours
+the models disagree, less certain ||| les modèles divergent, moins certain
+Lowest temperature ||| Température la plus basse
+ice possible in the shade ||| glace possible à l'ombre
+No snow estimate for this point right now. ||| Aucune estimation de neige pour ce point en ce moment.
+likely snowed in ||| probablement enneigé
+may be snowed in ||| peut-être enneigé
+, not plowed in winter (see the closures above). ||| , non déneigé l'hiver (voir les fermetures plus haut).
+The snow forecast couldn't load right now. ||| La prévision de neige n'a pas pu se charger pour le moment.
+The route's highest point, at its own height. ||| Le point le plus haut de l'itinéraire, à sa propre altitude.
+The route's highest points, at each point's own height. ||| Les points les plus hauts de l'itinéraire, chacun à sa propre altitude.
+Snow on the ground from ||| Neige au sol selon
+Environment Canada's snow analysis (CaLDAS, 2.5 km grid) ||| l'analyse de la neige d'Environnement Canada (CaLDAS, grille de 2,5 km)
+the weather models' snow depth ||| l'épaisseur de neige des modèles météo
+Environment Canada's snow analysis (CaLDAS, 2.5 km grid) and the weather models' snow depth ||| l'analyse de la neige d'Environnement Canada (CaLDAS, grille de 2,5 km) et l'épaisseur de neige des modèles météo
+Estimates for a grid square: drifts, shade and plowing aren't in them. ||| Des estimations pour un carré de grille : les congères, l'ombre et le déneigement n'y sont pas.
+Adventure moto: Plan a route now shows the snow at the route's high points: Environment Canada's snow analysis and the middle of three weather models, as an estimate. ||| Moto d'aventure : Planifier un itinéraire montre maintenant la neige aux points hauts de l'itinéraire : l'analyse de la neige d'Environnement Canada et la valeur du milieu de trois modèles météo, à titre d'estimation.
