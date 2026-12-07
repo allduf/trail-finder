@@ -263,6 +263,8 @@
     [/^(About|Under) (.+?)\. Bigger than recommended, so less detail: heights every ([\d.]+) m up close instead of 1\.5 m(, Winter photos less sharp)?$/, function (m, a, n, h, w) { return (a === "Under" ? "Moins de " : "Environ ") + n.replace(" MB", " Mo").replace(" GB", " Go") + ". Plus grand que recommandé, donc moins de détails : altitudes aux " + h.replace(".", ",") + " m de près au lieu de 1,5 m" + (w ? ", photos d'hiver moins nettes" : ""); }],
     [/^1 saved area · save another for no signal$/, "1 zone enregistrée · en enregistrer une autre pour sans réseau"],
     [/^(\d+) saved areas · save another for no signal$/, "$1 zones enregistrées · en enregistrer une autre pour sans réseau"],
+    [/^1 saved route$/, "1 trajet enregistré"],
+    [/^(\d+) saved routes$/, "$1 trajets enregistrés"],
     [/^([\d.,]+) km long$/, "$1 km de long"],
     [/^Winter route · ([\d.,]+) km long$/, "Itinéraire d'hiver · $1 km de long"],
     [/^within ([\d.,]+ k?m)$/, "à moins de $1"],

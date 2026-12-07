@@ -1027,6 +1027,8 @@ body.box-on .leaflet-bottom.leaflet-left { visibility: hidden; }   /* the Key bu
 .want-btn { font: inherit; font-weight: 600; font-size: .9rem; border: 1.5px solid var(--accent); color: var(--accent); background: transparent; border-radius: 999px; padding: 4px 12px; cursor: pointer; }
 .want-btn[aria-pressed="true"] { background: var(--accent); color: var(--accent-fg, #fff); }
 .wl-more { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 10px; }
+/* The phone Saved page has its own Planned routes and My rides rows (MTB, 2026-12-06): not twice. */
+#hub .wl-more [data-wl="routes"], #hub .wl-more [data-wl="rides"] { display: none; }
 .wl-more button { font: inherit; font-weight: 600; font-size: .9rem; padding: 7px 12px; border-radius: 10px; border: 1px solid var(--line); background: var(--chip, #fff); color: var(--fg); cursor: pointer; }
 .wl-more small { color: var(--muted); font-weight: 500; }
 .want-btn.share-btn { padding-left: 11px; padding-right: 11px; }
@@ -1729,7 +1731,7 @@ body.sport-alt #rideMapBtn { display: none !important; }
 <script>
 (() => {
   // The data jobs (scripts/build-*.mjs) use their own list, scripts/overpass-servers.json.
-  const OVERPASS = ["https://overpass-api.de/api/interpreter", "https://overpass.private.coffee/api/interpreter"];
+  const OVERPASS = ["https://overpass-api.de/api/interpreter", "https://maps.mail.ru/osm/tools/overpass/api/interpreter"];
   const OSM_API = "https://api.openstreetmap.org/api/0.6";
   const MAX_MONTHS = 24;
   // Riding areas from Vancouver to Calgary, as boxes around them (south, west, north, east). The nightly jobs (scripts/) read
@@ -6431,6 +6433,25 @@ out body;`;
     document.addEventListener("transitionend", (e) => { if (e.target.classList && e.target.classList.contains("maplibregl-ctrl-bottom-right")) fit2(); });   // the 3D buttons' own slide
     window.addEventListener("resize", fit);
   })();
+  // Every sport's Record page laid out like MTB's Ride (alex 2026-12-06, "make all sport record page like mtb"): the big
+  // start, then that sport's own planner, its saved routes and its trips, then Share my live location. A sport with no
+  // planner or saved routes leaves those rows out. These are shortcuts to the sport page's own buttons and lists.
+  const RIDE_ROWS = {
+    ski: [["ski-plan", "✎", "Plan a tour", "Tap points on the map, or start from a line"], ["ski-planned", "📂", "Ski a planned tour", "Tours you planned and saved"], ["trips", "🏕", "Cabin trips", "A backcountry cabin: the way in, the forecast for each day"]],
+    hike: [["hike-plan", "✎", "Plan a hike", "Tap points: the route follows the trails"], ["hike-saved", "📂", "Hike a saved route", "Hikes you planned or starred"], ["trips", "🏕", "Hike trips", "Camping or a hut: your nights, your hikes, the forecast each day"]],
+    moto: [["trips", "🏕", "Moto trips", "A route for each day, fuel range, where you sleep"]],
+    hunt: [["trips", "🏕", "Hunting trips", "Camp, each day's wind and light, seasons on your dates"]],
+    fish: [["trips", "🏕", "Fishing trips", "The water, each day's fishing estimate and weather, your catches"]],
+  };
+  const rideRows = () => (RIDE_ROWS[sportOf()] || []).map((r) => card(...r)).join("");
+  // A sport's trips (trip-core.js) open on that sport's own page, where their card lives.
+  function openTrips() {
+    const sp = sportOf(), id = { ski: "ski", hike: "hike", moto: "moto", hunt: "hunt", fish: "fish" }[sp];
+    if (!id) return;
+    const t = document.querySelector(`#tabbar [data-nav="${sp}"]`);
+    if (phoneMQ.matches && t && t.getAttribute("aria-current") !== "true") t.click();
+    (window.tfLoadSport ? window.tfLoadSport(sp) : Promise.resolve()).catch(() => {}).then(() => { const T = window.tfTrips && window.tfTrips[id]; if (T && T.list) T.list(); });
+  }
   function hubHtml(page) {
     const mtb = !isAlt();
     // The same order as every sport's own tab (alex picked "one home for every sport", 2026-10-27): search, Today,
@@ -6451,6 +6472,7 @@ out body;`;
       ${mtb ? card("routes", "📂", "Ride a saved route", "Routes you planned and saved") : ""}
       ${mtb ? card("biketrip", "🏕", "Bike trips", "Bikepacking or a base camp: camps, rides, loam each day") : ""}
       ${sportOf() === "moto" ? card("moto-plan", "✎", "Plan a moto route", "Most dirt, a mix, or curvy paved roads, for your bike") + card("moto-routes", "📂", "Ride a saved moto route", "Routes you planned and saved") : ""}
+      ${rideRows()}
       ${window.tfLive ? card("live", "📡", "Share my live location", window.tfLive.sharing() ? "On now: tap to send the link or stop" : "Friends and family see where you are") : ""}`;   // My rides and Add a trail live in Saved; Offline maps in Saved
     // (and at the bottom of Layers), Live location here only (one home each, test of 2026-11-29)
     // Saved in each sport is that sport's own (alex, 2026-10-26: "every mode should have its own feature"): no bike
@@ -6464,15 +6486,18 @@ out body;`;
           + card("log-harvest", "🎯", "Harvests", "By season, with a CSV")
           + card("log-cam", "📷", "Trail cameras", "Every check, in order")
         : sp === "fish" ? card("log", "🎣", "Fishing log", "Your catches and what works for you")
-        : sp === "hike" ? card("hike-log", "🥾", "My hikes", "Hikes you recorded: distance and climb") + card("hike-saved", "★", "Saved hikes", "Hikes you starred to do")
-        : sp === "moto" ? card("moto-log", "🏍", "My adventure rides", "Rides you recorded or imported, with km of dirt") + card("moto-routes", "📂", "Saved adventure routes", "Routes you planned") + card("moto-bike", "⚙", "My bikes", "Your bikes: weight, tank, tires, skill")
+        : sp === "hike" ? card("hike-saved", "✎", "Saved hikes", "Hikes you planned or starred to do") + card("hike-log", "🥾", "My hikes", "Hikes you recorded: distance and climb")
+        : sp === "moto" ? card("moto-routes", "✎", "Saved adventure routes", "Routes you planned") + card("moto-log", "🏍", "My adventure rides", "Rides you recorded or imported, with km of dirt") + card("moto-bike", "⚙", "My bikes", "Your bikes: weight, tank, tires, skill")
         : card("ski-planned", "✎", "Planned tours", "Tours you planned and saved") + card("tours", "⛷", "My tours", "Ski tours you recorded or imported"))
         + offlineCard()
         + `<div class="hub-slot" data-slot="points"></div>`;
     }
     // MTB's saved spots (ski-points.js #spBox) live here too on phones, not above the trail results (interface review
     // 2026-11-02: "Your spots" and "Add a trail" sat above the list a rider had just asked for).
-    if (page === "saved") return seasonCard() + offlineCard() + `<div class="hub-slot" data-slot="saved"></div><div class="hub-slot" data-slot="points"></div>`;
+    // MTB's Saved in the same order as Skiing's (alex 2026-12-06, "make all saved page like skiing"): season goals, what
+    // you planned, what you rode, offline maps, then your trail folders and spots.
+    if (page === "saved") return seasonCard() + card("routes", "✎", "Planned routes", (() => { let n = 0; try { n = (JSON.parse(localStorage.getItem("tf:planSaved") || "[]") || []).length; } catch {} return n ? `${n} saved route${n > 1 ? "s" : ""}` : "Routes you planned and saved"; })()) + card("tours", "🚵", "My rides", "Rides you recorded or imported")
+      + offlineCard() + `<div class="hub-slot" data-slot="saved"></div><div class="hub-slot" data-slot="points"></div>`;
     if (page === "more") {
       const acct = document.querySelector(".brand [data-account-slot] button");
       const signedIn = acct && /(Account|Compte)$/.test(acct.textContent.trim());   // "Compte" in French (i18n-fr.js)
@@ -6796,6 +6821,12 @@ out body;`;
     else if (act.startsWith("log") && window.tfPoints) window.tfPoints.openLog(act.slice(4) || undefined);   // My hunts' tabs, the Fishing log
     else if (act === "tours") location.href = "ride.html#rides";
     else if (act === "ski-planned" && window.tfSki && window.tfSki.tours) window.tfSki.tours();   // winter.js: saved planned tours
+    else if (act === "ski-plan") {   // winter.js: Plan a tour, through its own button (a selected line goes in first)
+      const t = document.querySelector('#tabbar [data-nav="ski"]'), pb = $("skPlanBtn");
+      if (phoneMQ.matches && t && t.getAttribute("aria-current") !== "true") t.click();
+      if (pb && pb.getAttribute("aria-pressed") !== "true") pb.click();
+    }
+    else if (act === "trips") openTrips();
     else if (act.startsWith("moto-") && window.tfMoto) window.tfMoto.hub(act.slice(5));   // moto.js: plan, routes, log, bike
     else if (act.startsWith("hike-") && window.tfHike) window.tfHike.hub(act.slice(5));   // hike.js: log, saved
   }

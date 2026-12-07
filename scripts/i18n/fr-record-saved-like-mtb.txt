@@ -1,0 +1,15 @@
+Every sport's Record page now has its own planner, saved routes and trips, like Mountain biking's Ride page, and every Saved page lists what you planned, then what you recorded. ||| La page Enregistrer de chaque sport a maintenant son propre planificateur, ses trajets enregistrés et ses voyages, comme la page Rouler du vélo de montagne, et chaque page Enregistrés montre ce que vous avez planifié, puis ce que vous avez enregistré.
+Cabin trips ||| Séjours en refuge
+Ski a planned tour ||| Skier une sortie planifiée
+Hike a saved route ||| Faire une rando enregistrée
+Planned routes ||| Trajets planifiés
+Rides you recorded or imported ||| Sorties que vous avez enregistrées ou importées
+Hikes you planned or starred to do ||| Randos que vous avez planifiées ou marquées d'une étoile
+Hikes you planned or starred ||| Randos que vous avez planifiées ou marquées d'une étoile
+Tap points on the map, or start from a line ||| Touchez des points sur la carte, ou partez d'une ligne
+Tap points: the route follows the trails ||| Touchez des points : le trajet suit les sentiers
+A backcountry cabin: the way in, the forecast for each day ||| Un refuge en arrière-pays : le chemin pour s'y rendre, les prévisions pour chaque jour
+Camping or a hut: your nights, your hikes, the forecast each day ||| Camping ou refuge : vos nuits, vos randos, les prévisions chaque jour
+A route for each day, fuel range, where you sleep ||| Un trajet pour chaque jour, l'autonomie en essence, où vous dormez
+Camp, each day's wind and light, seasons on your dates ||| Le camp, le vent et la lumière de chaque jour, les saisons à vos dates
+The water, each day's fishing estimate and weather, your catches ||| Le plan d'eau, l'estimation de pêche et la météo de chaque jour, vos prises
