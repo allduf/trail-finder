@@ -2504,6 +2504,54 @@ async function gpsGapCheck() {
   console.log(`${note ? "✗" : "✓"} App builds: a GPS gap on a ski tour is explained under the map${note ? "\n    " + note : ""}`);
 }
 
+// Hunting alarms ring with the app closed (Hunting review upgrade, alex 2026-12-06: before, the apps rang them only while
+// Trail Finder was open, and pointed to "Add to my calendar"). In the iPhone app (stand-in, with the LocalNotifications
+// plugin the apps carry since 2026-12-01), ticking an alarm must set the next days' alarms on the phone itself, say so
+// under the alarms, and unticking it must take them off again.
+async function huntAlarmsCheck(platform) {
+  const p = await phone(), { page } = p;
+  let note = "";
+  try {
+    await p.ctx.addInitScript(appStandIn, { platform, keys: platform === "ios" ? FIRST_FULL.keys : await androidKeys(), admin: false, photos: "sharp" });
+    await p.ctx.addInitScript(() => {
+      const C = window.Capacitor, ln = (window.__ln = { sched: [], cancel: [] }), rp = C.registerPlugin;
+      const LN = { checkPermissions: async () => ({ display: "granted" }), requestPermissions: async () => ({ display: "granted" }),
+        schedule: async (o) => { ln.sched.push(o.notifications); }, cancel: async (o) => { ln.cancel.push(o.notifications.map((x) => x.id)); } };
+      C.PluginHeaders = [...(C.PluginHeaders || []), { name: "LocalNotifications" }];
+      C.registerPlugin = (n) => (n === "LocalNotifications" ? LN : rp(n));
+      localStorage.removeItem("tf:huntAlarms"); localStorage.removeItem("tf:huntAlarmIds");
+    });
+    await page.goto(SITE + "index.html", { waitUntil: "domcontentloaded", timeout: 60_000 });
+    await page.waitForSelector("#sportMapBtn", { timeout: 30_000 });
+    if (await page.locator("dialog.tf-terms [data-terms=ok]").click({ timeout: 6000 }).then(() => true, () => false)) await wait(500);
+    await page.keyboard.press("Escape").catch(() => {});
+    await page.evaluate(() => { const el = document.getElementById("sport"); el.value = "hunt"; el.dispatchEvent(new Event("change")); });
+    await page.waitForFunction(() => document.body.classList.contains("sport-hunt") && window.tfHunt && window.tfHunt.spot, null, { timeout: 15_000 });
+    await page.evaluate(() => window.tfHunt.spot(50.12, -122.95));
+    await page.waitForSelector("#hnAlarms", { state: "attached", timeout: 15_000 });
+    await page.evaluate(() => { const d = document.getElementById("hnAlarms"); d.open = true; const c = d.querySelector("[data-al=legalStart]"); c.checked = true; c.dispatchEvent(new Event("change")); });
+    await page.waitForFunction(() => window.__ln.sched.length > 0, null, { timeout: 8000 }).catch(() => {});
+    const r = await page.evaluate(() => ({ sched: window.__ln.sched.at(-1) || [], note: (document.getElementById("hnAlarmNote") || {}).textContent || "" }));
+    const now = Date.now(), ids = r.sched.map((x) => x.id);
+    if (!r.sched.length) throw new Error("ticking Legal light starts set no alarm on the phone (they ring only while the app is open)");
+    if (r.sched.length < 5 || r.sched.length > 8) throw new Error(`${r.sched.length} alarms set for one alarm kind, expected one a day for 7 days`);
+    if (r.sched.some((x) => !(new Date(x.schedule.at).getTime() > now) || !/^Legal light starts at \d/.test(x.body) || !Number.isInteger(x.id))) throw new Error(`an alarm on the phone is in the past or reads wrong: "${r.sched[0].body}"`);
+    if (new Set(ids).size !== ids.length) throw new Error("two phone alarms share one number (one would replace the other)");
+    if (!/even with Trail Finder closed/.test(r.note)) throw new Error(`the alarms don't say they ring with the app closed: "${r.note.slice(0, 120)}"`);
+    await page.evaluate(() => { const c = document.querySelector("#hnAlarms [data-al=legalStart]"); c.checked = false; c.dispatchEvent(new Event("change")); });
+    await page.waitForFunction((n) => window.__ln.cancel.some((c) => c.length === n), ids.length, { timeout: 8000 }).catch(() => {});
+    const off = await page.evaluate((ids) => window.__ln.cancel.some((c) => ids.every((i) => c.includes(i))), ids);
+    if (!off) throw new Error("unticking the alarm left its alarms set on the phone");
+    await page.waitForFunction(() => !/even with Trail Finder closed/.test((document.getElementById("hnAlarmNote") || {}).textContent || ""), null, { timeout: 5000 }).catch(() => {});
+    if (/even with Trail Finder closed/.test(await page.evaluate(() => (document.getElementById("hnAlarmNote") || {}).textContent || ""))) throw new Error("with no alarm ticked, the note still says the phone rings them");
+  } catch (e) { note = String(e.message || e).split("\n")[0].slice(0, 200); }
+  note = [note, ...p.errors].filter(Boolean).join(" · ");
+  const shot = `app-hunt-phone-alarms-${platform}.png`, label = platform === "ios" ? "iPhone" : "Android";
+  await page.screenshot({ path: join(OUT, shot) }).catch(() => {});
+  await p.ctx.close().catch(() => {});
+  results.push({ sport: "app", step: `${label} app: Hunting alarms ring with the app closed`, ok: !note, note, shot });
+  console.log(`${note ? "✗" : "✓"} App builds: ${label} app: Hunting alarms ring with the app closed${note ? "\n    " + note : ""}`);
+}
 async function appBuilds() {
 await seasonCheck().catch((e) => results.push({ sport: "app", step: "Season sport", ok: false, note: String(e.message || e).slice(0, 200), shot: "" }));
 await fontsCheck().catch((e) => results.push({ sport: "app", step: "Fonts come from the site", ok: false, note: String(e.message || e).slice(0, 200), shot: "" }));
@@ -2519,6 +2567,7 @@ await lateCrashCheck().catch((e) => results.push({ sport: "app", step: "A crash 
 await gpsGapCheck().catch((e) => results.push({ sport: "app", step: "A GPS gap on a ski tour is explained under the map", ok: false, note: String(e.message || e).slice(0, 200), shot: "" }));
 await rideSurvivesCheck().catch((e) => results.push({ sport: "app", step: "A ride keeps recording if the app closes (no-signal map crash)", ok: false, note: String(e.message || e).slice(0, 200), shot: "" }));
 await usagePrivateCheck().catch((e) => results.push({ sport: "app", step: "Usage holds nothing personal", ok: false, note: String(e.message || e).slice(0, 200), shot: "" }));
+for (const pf of ["ios", "android"]) await huntAlarmsCheck(pf).catch((e) => results.push({ sport: "app", step: `${pf === "ios" ? "iPhone" : "Android"} app: Hunting alarms ring with the app closed`, ok: false, note: String(e.message || e).slice(0, 200), shot: "" }));
 for (const kind of ["ios", "iosu", "android", "web"]) await appBuild(kind);
 }
 

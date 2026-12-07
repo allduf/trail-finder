@@ -299,6 +299,10 @@
     [/^LEH zone: (.+)$/, function (m, s) { return "Zone d'accès limité (LEH) : " + tl(s); }],
     [/^(.+) \(draw\)$/, function (m, s) { return tt(s) + " (tirage)"; }],
     [/^Tap the map to place it: (.+)$/, function (m, k) { return "Touchez la carte à l'endroit voulu : " + tt(k); }],
+    // Hunting alarms (hunting.js): the in-app notice and the phone's own notification.
+    [/^Alarms: (.+)$/, function (m, l) { return "Alarmes : " + l.split(", ").map(function (x) { var f = tw(x.charAt(0).toUpperCase() + x.slice(1)); return f.charAt(0).toLowerCase() + f.slice(1); }).join(", "); }],
+    [/^(Legal light starts|Sunrise|Sunset|Legal light ends) at (.+?)(?: \(in (\d+) min\))?$/, function (m, n, t, b) { return tw(n) + " à " + t + (b ? " (dans " + b + " min)" : ""); }],
+    [/^This phone rings these alarms even with Trail Finder closed, for the next (\d+) days at this place\. Opening the app adds more days\.( Android can ring them a few minutes late while the phone sleeps\.)?$/, function (m, n, a) { return "Ce téléphone sonne ces alarmes même quand Trail Finder est fermé, pour les " + n + " prochains jours à cet endroit. Ouvrir l'application ajoute d'autres jours." + (a ? " Android peut les faire sonner quelques minutes en retard quand le téléphone est en veille." : ""); }],
     [/^Open now: (.+)$/, function (m, l) { return "Ouvert maintenant : " + tl(l); }],
     [/^Land: Crown land \((.+)\)$/, "Terre : terre publique ($1)"],
     [/^Land: (.+)$/, function (m, l) { return "Terre : " + tt(l); }],
