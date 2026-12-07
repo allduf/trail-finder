@@ -22,6 +22,7 @@ let package = Package(
         .package(name: "CapacitorSplashScreen", path: "../../../node_modules/@capacitor/splash-screen"),
         .package(name: "TrailGps", path: "../../../plugins/TrailGps"),
         .package(name: "TrailMap", path: "../../../plugins/TrailMap"),
+        .package(name: "TrailMesh", path: "../../../plugins/TrailMesh"),
         .package(name: "TrailReview", path: "../../../plugins/TrailReview")
     ],
     targets: [
@@ -40,6 +41,7 @@ let package = Package(
                 .product(name: "CapacitorSplashScreen", package: "CapacitorSplashScreen"),
                 .product(name: "TrailGps", package: "TrailGps"),
                 .product(name: "TrailMap", package: "TrailMap"),
+                .product(name: "TrailMesh", package: "TrailMesh"),
                 .product(name: "TrailReview", package: "TrailReview")
             ]
         )

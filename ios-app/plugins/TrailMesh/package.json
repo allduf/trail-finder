@@ -1,0 +1,11 @@
+{
+  "name": "trail-mesh",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Ride together with no signal: phone-to-phone Bluetooth between Trail Finder phones in the same group, and Meshtastic radios over Bluetooth. Used by nearby.js on the website.",
+  "capacitor": {
+    "ios": {
+      "src": "ios"
+    }
+  }
+}

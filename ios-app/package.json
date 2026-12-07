@@ -16,6 +16,7 @@
     "@capacitor/splash-screen": "8.0.2",
     "trail-gps": "file:plugins/TrailGps",
     "trail-map": "file:plugins/TrailMap",
+    "trail-mesh": "file:plugins/TrailMesh",
     "trail-review": "file:plugins/TrailReview"
   }
 }

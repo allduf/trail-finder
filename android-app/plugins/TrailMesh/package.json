@@ -1,0 +1,11 @@
+{
+  "name": "trail-mesh",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Ride together with no signal on Android: phone-to-phone Bluetooth with other Trail Finder phones (iPhone or Android) in the same group, and Meshtastic radios. The same calls as ios-app/plugins/TrailMesh, used by nearby.js on the website.",
+  "capacitor": {
+    "android": {
+      "src": "android"
+    }
+  }
+}

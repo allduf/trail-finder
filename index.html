@@ -6648,7 +6648,8 @@ out body;`;
       ${mtb ? card("biketrip", "🏕", "Bike trips", "Bikepacking or a base camp: camps, rides, loam each day") : ""}
       ${sportOf() === "moto" ? card("moto-plan", "✎", "Plan a moto route", "Most dirt, a mix, or curvy paved roads, for your bike") + card("moto-routes", "📂", "Ride a saved moto route", "Routes you planned and saved") : ""}
       ${rideRows()}
-      ${window.tfLive ? card("live", "📡", "Share my live location", window.tfLive.sharing() ? "On now: tap to send the link or stop" : "Friends and family see where you are") : ""}`;   // My rides and Add a trail live in Saved; Offline maps in Saved
+      ${window.tfLive ? card("live", "📡", "Share my live location", window.tfLive.sharing() ? "On now: tap to send the link or stop" : "Friends and family see where you are") : ""}
+      ${window.tfNearby ? card("nearby", "👥", "Group with no signal", window.tfNearby.on() ? "On now: tap to see your group or stop" : "Phones and radios share over Bluetooth") : ""}`;   // My rides and Add a trail live in Saved; Offline maps in Saved
     // (and at the bottom of Layers), Live location here only (one home each, test of 2026-11-29)
     // Saved in each sport is that sport's own (alex, 2026-10-26: "every mode should have its own feature"): no bike
     // folders or routes in Skiing, Hunting or Fishing, but their log and the points saved in them (ski-points.js #spBox).
@@ -6986,6 +6987,7 @@ out body;`;
     else if (act === "offline") { lowerSheet(); $("offlineBtn").click(); }
     else if (act === "season") { if (window.tfSeason && window.tfSeason.open) window.tfSeason.open(); }
     else if (act === "live") { if (window.tfLive) window.tfLive.open(); }
+    else if (act === "nearby") { if (window.tfNearby) window.tfNearby.open(); }
     else if (act === "alerts") document.querySelector(".brand .notify-btn")?.click();
     else if (act === "full") $("fullBtn").click();
     else if (act === "tilt") { $("tilt3dBtn")?.click(); if (navTop() === "more") hubEl.innerHTML = hubHtml("more"); }   // Tilt for 3D (map3d.js), a setting in You on phones
@@ -10209,6 +10211,7 @@ out tags center qt;`;
 <script src="account.js?v=__V__"></script>
 <script src="friends.js?v=__V__"></script>
 <script src="live.js?v=__V__"></script>
+<script src="nearby.js?v=__V__"></script>
 <script src="strava.js?v=__V__"></script>
 <script src="moderation.js?v=__V__"></script>
 <script src="reports.js?v=__V__"></script>

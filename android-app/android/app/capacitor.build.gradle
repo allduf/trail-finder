@@ -19,6 +19,7 @@ dependencies {
     implementation project(':capacitor-splash-screen')
     implementation project(':trail-gps')
     implementation project(':trail-map')
+    implementation project(':trail-mesh')
     implementation project(':trail-review')
 
 }
