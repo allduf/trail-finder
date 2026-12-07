@@ -63,7 +63,7 @@ public class TrailMeshPlugin extends Plugin {
         Runnable go = pending;
         pending = null;
         if (!allowed()) {
-            JSObject o = JSObject.fromJSONObject(mesh.status());
+            JSObject o = js(mesh.status());
             o.put("bt", "denied");
             call.resolve(o);
             return;
