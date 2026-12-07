@@ -74,7 +74,7 @@ function placeKind(t) {
   if (t.amenity === "toilets") return "wc";
   return null;
 }
-const PLACE_EXTRA = ["ele", "fee", "charge", "capacity", "operator", "website", "reservation", "shelter_type", "backcountry", "drinking_water", "opening_hours", "seasonal", "description", "height",
+const PLACE_EXTRA = ["ele", "fee", "charge", "capacity", "operator", "website", "contact:website", "url", "reservation:website", "reservation", "shelter_type", "backcountry", "drinking_water", "opening_hours", "seasonal", "description", "height",
   "climbing", "climbing:sport", "climbing:trad", "climbing:toprope", "climbing:boulder", "climbing:ice", "climbing:multipitch", "climbing:routes", "climbing:rock", "climbing:orientation"];
 const NEAR_TRAIL = new Set(["park", "water", "wc"]);
 const REL_TAGS = ["network", "operator", "website", "description", "distance", "roundtrip", "wikimedia_commons", "image", "wikidata"];

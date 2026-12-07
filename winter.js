@@ -2294,7 +2294,7 @@ body:not(.sport-ski) details.legend.sk-key { display: none !important; }
     access: (v) => ["Access", yesNo(v)], ski: (v) => ["Skiing", yesNo(v)], snowmobile: (v) => ["Snowmobiles", yesNo(v)], "snowmobile:conditional": (v) => ["Snowmobiles when", v],
     "name:ja": (v) => ["Japanese name", v], "description:en": (v) => ["Description", v],
     seasonal: (v) => ["Seasonal", v], opening_hours: (v) => ["Hours", v], ref: (v) => ["Number", v], ele: (v) => ["Height", v + " m"],
-    wikimedia_commons: null, image: null, wikidata: null, capacity: null, reservation: null, "reservation:website": null, "booking:note": null, charge: null, website: (v) => ["Website", v], url: (v) => ["Website", v],
+    wikimedia_commons: null, image: null, wikidata: null, capacity: null, reservation: null, "reservation:website": null, "booking:note": null, charge: null, website: (v) => ["Website", v], url: (v, t) => !t.website && ["Website", v], "contact:website": (v, t) => !t.website && !t.url && ["Website", v],
     // Hut facts (data/huts.json): booking, price and beds are in the box at the top of the card (bookHtml).
     heating: (v) => ["Heat", { wood: "Wood stove", propane: "Propane heater", gas: "Gas heater", electric: "Electric", no: "None", none: "None" }[v] || v],
     drinking_water: (v, t) => ["Water", [{ yes: "Drinking water", no: "No drinking water" }[v] || v, t["drinking_water:note"]].filter(Boolean).join(": ")],
@@ -2332,6 +2332,13 @@ body:not(.sport-ski) details.legend.sk-key { display: none !important; }
       if (f === null) continue;
       const out = f ? f(v, r.tags) : r.src === "c2c" ? [k[0].toUpperCase() + k.slice(1), v] : null;
       if (out) plain.push(out);
+    }
+    // A hut or parking lot with a fee and no website mapped: an official one checked by hand, or its operator's
+    // (place-site.js; alex 2026-12-07: "All the places that have fees add the link to their website").
+    const PS = window.tfPlaceSite, g = r.tags || {};
+    if (r.lat != null && /^[nwr]\d+$/.test(r.id || "") && PS && PS.find && !PS.url(g.website || g.url || g["contact:website"])) {
+      const f = PS.find(r.id, g, r.kind === "parking" ? "park" : r.kind);
+      if (f) plain.push([PS.label(f), f.u]);
     }
     return { plain: plain.map(([k, v]) => `<dt>${esc(k)}</dt><dd>${val2(v)}</dd>`).join("") };
   }

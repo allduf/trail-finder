@@ -42,7 +42,7 @@ function typeOf(t) {
   if (t["ski:nordic"] && /^(yes|designated)$/.test(t["ski:nordic"])) return "nordic";
   return "";
 }
-const OSM_KEEP = ["name", "ref", "piste:name", "piste:difficulty", "piste:grooming", "piste:type", "description", "note", "website", "operator", "access", "ski", "fee", "seasonal", "opening_hours", "snowmobile", "snowmobile:conditional", "highway", "surface"];
+const OSM_KEEP = ["name", "ref", "piste:name", "piste:difficulty", "piste:grooming", "piste:type", "description", "note", "website", "contact:website", "operator", "access", "ski", "fee", "charge", "url", "seasonal", "opening_hours", "snowmobile", "snowmobile:conditional", "highway", "surface"];
 const keepTags = (t) => Object.fromEntries(OSM_KEEP.filter((k) => t[k]).map((k) => [k, String(t[k]).slice(0, 300)]));
 
 // Douglas-Peucker on a local flat projection (as build-winter.mjs's flat()): 6 m for runs and ski trails, 12 m for sled trails.

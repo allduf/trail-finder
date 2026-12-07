@@ -680,6 +680,31 @@ async function sportRun(sport, dev) {
       if (r.facts.join("|") !== want) throw new Error(`a crag's facts read "${r.facts.join(" · ")}"`);
       if (r.none.length) throw new Error(`unreadable tags became facts: ${r.none.join(", ")}`);
     }, 200);
+    // Places with a fee link to their website (alex 2026-12-07: "All the places that have fees add the link to their
+    // website", after Riverside Resort Campground's card in Whistler showed a lower-case "fee charged" and no link).
+    // The place's own site as mapped first, then one checked by hand (data/place-sites.json), then the operator's.
+    await step(p, sport, "Places with a fee link to their website", async () => {
+      const r = await page.evaluate(async () => {
+        const S = window.tfPlaceSite, T = window.tfHike && window.tfHike.trip;
+        if (!S || !S.find || !T || !T.placeFacts) return null;
+        await S.load();
+        const u = (f) => (f ? `${f.u}|${S.label(f)}` : "");
+        return {
+          own: u(S.find("n1", { fee: "yes", website: "www.example.org/camp", operator: "BC Parks" })),
+          contact: u(S.find("n1", { "contact:website": "https://example.org/" })),
+          hand: u(S.find("w686991195", { fee: "yes" })),
+          op: u(S.find("n2", { fee: "yes", operator: "BC Parks" })),
+          opPark: u(S.find("w3", { charge: "$5/day", operator: "Resort Municipality of Whistler" }, "park")),
+          noFee: u(S.find("n4", { operator: "BC Parks" })), nobody: u(S.find("n5", { fee: "yes" })), notUrl: u(S.find("n6", { fee: "yes", website: "call the office" })),
+          facts: T.placeFacts({ k: "camp", x: { fee: "yes", seasonal: "yes", operator: "BC Parks" } }),
+        };
+      });
+      if (!r) throw new Error("tfPlaceSite or tfHike.trip.placeFacts is missing");
+      const want = { own: "https://www.example.org/camp|Website", contact: "https://example.org/|Website", hand: "https://parkbridge.com/en/resort/resort-detail/riverside|Website",
+        op: "https://bcparks.ca/|Operator's website", opPark: "https://www.whistler.ca/transportation/parking/|Operator's website", noFee: "", nobody: "", notUrl: "" };
+      for (const [k, v] of Object.entries(want)) if (r[k] !== v) throw new Error(`${k}: got "${r[k]}", want "${v}"`);
+      if (r.facts.join("|") !== "Fee charged|Seasonal|BC Parks") throw new Error(`a fee place's facts read "${r.facts.join(" · ")}"`);
+    }, 200);
     // alex's calls of 2026-12-01 (Hiking review): A, the park's or resort's own grade wins over the map's (Garibaldi Lake
     // Trail showed "Easy" while BC Parks calls it strenuous); C, a snowy hike card shows Avalanche Canada's ratings exactly
     // as given (never raised or lowered), and nothing outside their forecast areas.
