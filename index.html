@@ -6899,29 +6899,48 @@ out body;`;
   // its trails are only sorted once the page has finished loading its scripts (sorting them first held up the rest of
   // the page, so its buttons did nothing for seconds), once the official and rating squares in view are in (else every
   // trail was checked twice), and a few hundred at a time, so taps and pans still get through in between.
+  // One zone is sorted at a time, the one nearest the middle of the screen first, so the trails on screen are drawn
+  // first: sorting every zone in view together held the trails on screen back until all of them were done (alex
+  // 2026-12-07: "When I changed from hunting to mtb it took to long for the trails to appear").
+  const sortWait = [];
+  let sortBusy = false;
+  const sortTurn = (z) => new Promise((r) => { sortWait.push({ z, r }); nextSort(); });
+  function nextSort() {
+    if (sortBusy || !sortWait.length) return;
+    const c = map.getCenter(), far = (z) => (!z.bounds ? Infinity : z.bounds.contains(c) ? 0 : z.bounds.getCenter().distanceTo(c));
+    sortWait.sort((a, b) => far(a.z) - far(b.z));
+    sortBusy = true;
+    sortWait.shift().r();
+  }
+  function sortDone() { sortBusy = false; nextSort(); }
+  // A zone's trails, sorted and drawn (null: the zone's file couldn't be loaded).
+  async function sortZone(z, f) {
+    const inRoute = new Map();
+    Object.values((f && f.routes) || {}).forEach((r) => r.ways.forEach((w) => { if (!inRoute.has(w)) inRoute.set(w, []); inRoute.get(w).push(r.name); }));
+    const list = [];
+    if (!f || f.v !== 1) { allData.set(z.id, list); queueAllDraw(); return null; }
+    await breather();
+    let t0 = performance.now();
+    for (const [id, w] of Object.entries(f.ways)) {
+      if (performance.now() - t0 > SLICE_MS) { await breather(); t0 = performance.now(); }
+      const geom = [];
+      for (let i = 0; i < w.g.length; i += 2) geom.push([w.g[i], w.g[i + 1]]);
+      // A path with no name on the map, named after its Recreation Sites and Trails BC trail (tf:name), for the lists and search.
+      const tags = w.tags["tf:name"] && !w.tags.name ? { ...w.tags, name: w.tags["tf:name"] } : w.tags;
+      const r = inRoute.get(+id) || [], c = classify(withOfficial(rateTags(tags, geom, +id), geom), r);
+      if (c && !c.use && geom.length > 1) list.push({ id: +id, tags, geom, r, c });
+    }
+    allData.set(z.id, list);
+    // On screen: drawn now. A timer would wait for the other zones' sorting, which goes first (scheduler.yield).
+    if (nearView(list)) drawAllNow(); else queueAllDraw();
+    return list;
+  }
   function loadZoneTrails(z) {
     if (!allLoads.has(z.id)) {
       allData.set(z.id, null);
       allLoads.set(z.id, Promise.all([nightly(`mtb-${z.id}.json`), sortReady()]).then(async ([f]) => {
-        const inRoute = new Map();
-        Object.values((f && f.routes) || {}).forEach((r) => r.ways.forEach((w) => { if (!inRoute.has(w)) inRoute.set(w, []); inRoute.get(w).push(r.name); }));
-        const list = [];
-        if (f && f.v === 1) {
-          await breather();
-          let t0 = performance.now();
-          for (const [id, w] of Object.entries(f.ways)) {
-            if (performance.now() - t0 > SLICE_MS) { await breather(); t0 = performance.now(); }
-            const geom = [];
-            for (let i = 0; i < w.g.length; i += 2) geom.push([w.g[i], w.g[i + 1]]);
-            // A path with no name on the map, named after its Recreation Sites and Trails BC trail (tf:name), for the lists and search.
-            const tags = w.tags["tf:name"] && !w.tags.name ? { ...w.tags, name: w.tags["tf:name"] } : w.tags;
-            const r = inRoute.get(+id) || [], c = classify(withOfficial(rateTags(tags, geom, +id), geom), r);
-            if (c && !c.use && geom.length > 1) list.push({ id: +id, tags, geom, r, c });
-          }
-        }
-        allData.set(z.id, list);
-        queueAllDraw();
-        return f && f.v === 1 ? list : null;        // null: the list couldn't be loaded
+        await sortTurn(z);
+        try { return await sortZone(z, f); } finally { sortDone(); }
       }));
     }
     return allLoads.get(z.id);
@@ -6993,8 +7012,9 @@ out body;`;
   }
   // Zones arriving close together (up to 10 at the start) are drawn once, not once per zone.
   let allDrawTimer = 0;
+  function drawAllNow() { clearTimeout(allDrawTimer); allDrawTimer = 0; drawAllTrails(); drawTrailNames(); if (state.colorBy === "loam") loamForView(); }
   function queueAllDraw() {
-    if (!allDrawTimer) allDrawTimer = setTimeout(() => { allDrawTimer = 0; drawAllTrails(); drawTrailNames(); if (state.colorBy === "loam") loamForView(); }, 60);
+    if (!allDrawTimer) allDrawTimer = setTimeout(drawAllNow, 60);
   }
   function drawAllTrails() {
     const loaded = [...allData.values()].filter(Boolean);
@@ -7173,6 +7193,29 @@ out body;`;
     loadAllTrails(); render();
   };
   document.addEventListener("tf:welcomepick", () => mtbStart());
+  // In another sport, the MTB trails of the zone in the middle of the screen and the official and rating squares in
+  // view are fetched in a quiet moment, so picking Mountain biking only has to sort and draw them (alex 2026-12-07:
+  // "When I changed from hunting to mtb it took to long for the trails to appear"). Fetching only: the sorting waits
+  // for MTB. Not with Data Saver on.
+  let warmT = 0;
+  const warmMtb = () => {
+    clearTimeout(warmT);
+    warmT = setTimeout(() => {
+      if (welcomeWait() || mtbSport() || (navigator.connection && navigator.connection.saveData)) return;
+      (window.requestIdleCallback || ((f) => setTimeout(f, 0)))(() => {
+        if (mtbSport()) return;
+        const c = map.getCenter(), b = map.getBounds();
+        ZONES.filter((z) => z.bounds.contains(c)).forEach((z) => nightly(`mtb-${z.id}.json`));
+        // The squares only before MTB was first picked: their arrival checks the trails already loaded again, and redraws them.
+        if (allLoads.size || (state.trails && state.trails.length)) return;
+        if (window.tfOfficial) window.tfOfficial.load(b);
+        if (window.tfRatings) window.tfRatings.load(b);
+      }, { timeout: 5000 });
+    }, 3000);
+  };
+  map.on("moveend", warmMtb);
+  window.addEventListener("tf:sport", warmMtb);
+  warmMtb();
 
   // ---------- Forest roads: dirt and Forest Service roads, coloured by their status ----------
   // From the weekly data/roads-<zone>.json files (scripts/build-roads.mjs): BC government Forest Tenure road
@@ -7248,22 +7291,26 @@ out body;`;
     if (!roadLoads.has(z.id)) {
       roadData.set(z.id, null);
       // Sorted after the trails in view (they matter more when the app opens), a slice at a time.
+      // One zone at a time, nearest the middle of the screen first (sortTurn), so the roads on screen show first.
       roadLoads.set(z.id, Promise.all([z.chunk ? caRoads(z.chunk) : nightly(`roads-${z.id}.json`), sortReady().then(() => Promise.allSettled([...allLoads.values()]))]).then(async ([f]) => {
-        const list = [];
-        if (f && f.v === 1) {
-          await breather();
-          let t0 = performance.now();
-          for (const [id, w] of Object.entries(f.osm || {})) {
-            if (performance.now() - t0 > SLICE_MS) { await breather(); t0 = performance.now(); }
-            const [st, why] = osmRoadStatus(w.tags), geom = roadGeom(w.g);
-            if (geom.length > 1) list.push({ src: "osm", id: +id, name: w.tags.name || w.tags.ref || "", tags: w.tags, st, why, geom, bounds: L.latLngBounds(geom) });
-          }
-          list.push(...(await conflateFten(list, f.ften || [])));
-        }
         const mvShapes = f && (f.mvRef || []).length ? await nightly("motor-closures.json") : null;
-        roadData.set(z.id, { at: f && f.builtAt, list, ...(f && f.v === 1 ? zoneExtras(f, list, mvShapes) : { feats: [], areas: [] }) });
-        drawRoads();
-        return roadData.get(z.id);
+        await sortTurn(z);
+        try {
+          const list = [];
+          if (f && f.v === 1) {
+            await breather();
+            let t0 = performance.now();
+            for (const [id, w] of Object.entries(f.osm || {})) {
+              if (performance.now() - t0 > SLICE_MS) { await breather(); t0 = performance.now(); }
+              const [st, why] = osmRoadStatus(w.tags), geom = roadGeom(w.g);
+              if (geom.length > 1) list.push({ src: "osm", id: +id, name: w.tags.name || w.tags.ref || "", tags: w.tags, st, why, geom, bounds: L.latLngBounds(geom) });
+            }
+            list.push(...(await conflateFten(list, f.ften || [])));
+          }
+          roadData.set(z.id, { at: f && f.builtAt, list, ...(f && f.v === 1 ? zoneExtras(f, list, mvShapes) : { feats: [], areas: [] }) });
+          drawRoads();
+          return roadData.get(z.id);
+        } finally { sortDone(); }
       }));
     }
     return roadLoads.get(z.id);

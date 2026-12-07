@@ -260,11 +260,24 @@
     if (!open) return;
     const s = snapshot(), k = keyOf(s);
     if (k === sent) return;
-    sent = k;
+    sent = k; sentAt = performance.now();
     TrailMap.update(s).catch(() => { sent = ""; });
   }
   const later = (ms) => { if (open) { clearTimeout(pending); pending = setTimeout(send, ms); } };
-  map.on("layeradd layerremove", (e) => { if (e.layer instanceof L.Path && !(skips.length && skipped(e.layer))) later(400); });
+  // Trails added or taken off (a sport picked, a Layers or Key switch): sent at once, then at most every 700 ms while
+  // more keep coming (a zone's trails arriving), and once more when they stop. Waiting for them to stop held a new
+  // sport's trails back by up to a second (alex 2026-12-07: "When I changed from hunting to mtb it took to long for the
+  // trails to appear", "Test when you change the keys too").
+  // A send already waiting (this or a move's) takes them along.
+  let sentAt = -1e9;
+  // The first at the next frame: a timer could wait behind the page's sorting of new trails (scheduler.yield goes first).
+  const soon = () => {
+    if (!open || pending) return;
+    const wait = sentAt + 700 - performance.now();
+    if (wait > 0) pending = setTimeout(send, wait);
+    else { const f = requestAnimationFrame(() => { if (pending === -f) send(); }); pending = -f; }
+  };
+  map.on("layeradd layerremove", (e) => { if (e.layer instanceof L.Path && !(skips.length && skipped(e.layer))) soon(); });
 
   // MapLibre's zoom is one less than Leaflet's (512 px tiles against 256).
   let following = false, nativeAt = null;
@@ -301,7 +314,7 @@
     fingersSaid = false;
   });
   TrailMap.addListener("closed", (e) => {
-    open = false; clearTimeout(pending); moveWait = 500; sent = "";
+    open = false; clearTimeout(pending); pending = 0; moveWait = 500; sent = "";
     try {
       leaveUnder();
       follow(e);
@@ -862,6 +875,10 @@
     openNative(true, true);
   }
   const syncSoon = () => { clearTimeout(syncT); syncT = setTimeout(oneMapSync, 500); };
+  // A sport or map style picked: right away (alex 2026-12-07: "When I changed from hunting to mtb it took to long for the
+  // trails to appear"); the sport and its style come one after the other, a moment apart, and are taken together.
+  // At the next frame: a timer could wait behind the page's sorting of new trails (scheduler.yield goes first).
+  const syncNow = () => { clearTimeout(syncT); const f = requestAnimationFrame(() => { if (syncT === -f) oneMapSync(); }); syncT = -f; };
   TrailMap.addListener("moved", (e) => {
     // Seen from above off Skiing's Winter (a change it missed): the page's own flat map.
     if (open && under && canFlat() && !tipped && !flatOpening && !oneMap()) { syncSoon(); return; }
@@ -896,13 +913,14 @@
     if (isAdmin() && window.tfUse) window.tfUse("view", `Native map: page set see-through again${e && e.force ? " · on opening" : ""}`, 0);
   });
   TrailMap.addListener("card", (e) => { cardUp = !!(e && e.up); });   // Android's own card on the map (Back closes it first)
-  ["tf:sport", "tf:basemap", "tf:admin", "tf:map3d"].forEach((n) => window.addEventListener(n, syncSoon));
+  ["tf:sport", "tf:basemap"].forEach((n) => window.addEventListener(n, syncNow));
+  ["tf:admin", "tf:map3d"].forEach((n) => window.addEventListener(n, syncSoon));
   // The sport itself (the page's body class), however it changed: leaving Skiing never leaves its Winter map behind
   // (alex 2026-11-22: "I switched from skiing to hiking and still see all the skiing layer plus hiking points").
   let sportWas = document.body.className.match(/\bsport-\w+/g) || [];
   new MutationObserver(() => {
     const now = document.body.className.match(/\bsport-\w+/g) || [];
-    if (now.join() !== sportWas.join()) { sportWas = now; syncSoon(); }
+    if (now.join() !== sportWas.join()) { sportWas = now; syncNow(); }
   }).observe(document.body, { attributes: true, attributeFilter: ["class"] });
   document.addEventListener("visibilitychange", syncSoon);
   if (lmenu) new MutationObserver(syncSoon).observe(lmenu, { attributes: true, attributeFilter: ["hidden"] });
