@@ -591,4 +591,5 @@
     [/^Rider report: (Locked gate|Washout|Snow on the road|Trees down), (today|yesterday|(\d+) days ago) \((.+?)\)(?:, (.+?))?\. Reported by riders, may be out of date\.?$/, function (m, k, a, d, w, r) {
       return "Signalement de motocycliste : " + tw(k) + ", " + (a === "today" ? "aujourd'hui" : a === "yesterday" ? "hier" : "il y a " + d + " jours") + " (" + dt(w) + ")" + (r ? ", " + r : "") + ". Signalé par des motocyclistes, peut ne plus être à jour" + (/\.$/.test(m) ? "." : ""); }],
     [/^(\d+) reports waiting for signal to post\.$/, "$1 signalements attendent du réseau pour être publiés."],
+    [/^(\d+) more rider road reports on this route: see the map\.$/, "$1 autres signalements de motocyclistes sur ce parcours : voyez la carte."],
   ];
