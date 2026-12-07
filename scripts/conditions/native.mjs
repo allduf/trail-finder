@@ -212,38 +212,51 @@ async function pick(sp) {
   const v = await jsq(`document.getElementById("sport").value`);
   return v === sp ? "" : `sport is ${v}, not ${sp}`;
 }
+// Where the page starts on the screen (status bar, cutout): a probe over the whole page takes one adb tap.
+async function remeasure(ih, dpr) {
+  topPx = 0;
+  await jsq(`(() => { window.__tapY = null; const d = document.createElement("div"); d.id = "__probe"; d.style.cssText = "position:fixed;inset:0;z-index:2147483647;background:transparent";
+      d.addEventListener("touchstart", (e) => { window.__tapY = e.touches[0].clientY; e.preventDefault(); e.stopPropagation(); }, { passive: false }); document.body.append(d); })()`);
+  const y = Math.round(ih * dpr * 0.45);
+  tryp(`adb shell input tap 20 ${y}`);
+  await sleep(800);
+  const cy = await jsq("window.__tapY");
+  await jsq(`document.getElementById("__probe")?.remove()`);
+  if (cy != null) topPx = Math.round(y - cy * dpr);
+}
 // A real finger on Android (native 3D opens for a real tap there), a page click on the iPhone.
 let topPx = null;
 async function tap(sel) {
   if (ios) return click(sel);
   const r = await js(`(() => { const e = document.querySelector(${JSON.stringify(sel)}); if (!e) return null; e.scrollIntoView({ block: "center" }); const b = e.getBoundingClientRect(); return { x: b.left + b.width / 2, y: b.top + b.height / 2, dpr: devicePixelRatio, ih: innerHeight }; })()`);
   if (!r) return `not found: ${sel}`;
-  if (topPx == null) {
-    topPx = 0;
-    await jsq(`(() => { window.__tapY = null; const d = document.createElement("div"); d.id = "__probe"; d.style.cssText = "position:fixed;inset:0;z-index:2147483647;background:transparent";
-      d.addEventListener("touchstart", (e) => { window.__tapY = e.touches[0].clientY; e.preventDefault(); e.stopPropagation(); }, { passive: false }); document.body.append(d); })()`);
-    const y = Math.round(r.ih * r.dpr * 0.45);
-    tryp(`adb shell input tap 20 ${y}`);
-    await sleep(800);
-    const cy = await jsq("window.__tapY");
-    await jsq(`document.getElementById("__probe")?.remove()`);
-    if (cy != null) topPx = Math.round(y - cy * r.dpr);
-  }
+  if (topPx == null) await remeasure(r.ih, r.dpr);
   // The finger must reach the element: Skiing's 3D tap was missed now and then (tap reached 3D: 0x, 12-07 runs on #1168
-  // and #1170, also before native 3D went on for Android testers), so a missed tap is measured again and tried once
-  // more, and what was under the finger is kept for the step's reason. A real finger: an overlay still blocks it.
-  const KEEP = `(() => { const e = document.querySelector(${JSON.stringify(sel)}); window.__tapHit = 0; if (e && !e.__tapWatch) { e.__tapWatch = 1; e.addEventListener("touchstart", () => window.__tapHit++, { capture: true, passive: true }); } })()`;
-  const UNDER = (x, y) => `(() => { const e = document.elementFromPoint(${x}, ${y}); return e ? e.tagName.toLowerCase() + (e.id ? "#" + e.id : "") + (typeof e.className === "string" && e.className ? "." + e.className.trim().split(" ").filter(Boolean).slice(0, 2).join(".") : "") : "nothing"; })()`;
+  // and #1170, also before native 3D went on for Android testers). A miss is tried once more, with the screen offset
+  // measured again, and what the finger really landed on is kept for the step's reason. Still a real finger: anything
+  // covering the element still blocks it. Never a second tap once the first one reached the page (3D would close again).
+  const WATCH_TAP = `(() => { window.__tapHit = 0; window.__tapAt = ""; const e = document.querySelector(${JSON.stringify(sel)});
+    if (e && !e.__tapWatch) { e.__tapWatch = 1; e.addEventListener("touchstart", () => window.__tapHit++, { capture: true, passive: true }); }
+    if (!window.__tapDoc) { window.__tapDoc = 1; document.addEventListener("touchstart", (v) => { const t = v.touches[0], u = v.target;
+      window.__tapAt = (u.tagName || "").toLowerCase() + (u.id ? "#" + u.id : "") + (typeof u.className === "string" && u.className ? "." + u.className.trim().split(" ").filter(Boolean).slice(0, 2).join(".") : "") + " at " + Math.round(t.clientX) + "," + Math.round(t.clientY); }, { capture: true, passive: true }); } })()`;
+  const where = `(() => { const e = document.querySelector(${JSON.stringify(sel)}); if (!e) return null; e.scrollIntoView({ block: "center" }); const b = e.getBoundingClientRect(); return { x: b.left + b.width / 2, y: b.top + b.height / 2, dpr: devicePixelRatio }; })()`;
+  const opening = `!!((window.tfNative && window.tfNative.isOpen && window.tfNative.isOpen()) || [...document.querySelectorAll("#tfRisk [data-rk=ok]")].some((b) => b.getClientRects().length))`;
   await jsq("window.__tapMiss = ''");
-  for (let i = 0, p = r; i < 2 && p; i++) {
-    await jsq(KEEP);
+  await jsq(WATCH_TAP);
+  let p = r;
+  for (let i = 0; i < 2; i++) {
     tryp(`adb shell input tap ${Math.round(p.x * p.dpr)} ${Math.round(p.y * p.dpr + topPx)}`);
     await sleep(700);
-    if (await jsq("window.__tapHit", 1)) return "";
-    await jsq(`window.__tapMiss = ${JSON.stringify(i ? "again " : "")} + ${UNDER(p.x, p.y)}`);
-    await sleep(1000);   // a busy page may take the touch late: never tap twice when the first one landed
-    if (await jsq("window.__tapHit", 1)) return "";
-    if (!i) p = await js(`(() => { const e = document.querySelector(${JSON.stringify(sel)}); if (!e) return null; e.scrollIntoView({ block: "center" }); const b = e.getBoundingClientRect(); return { x: b.left + b.width / 2, y: b.top + b.height / 2, dpr: devicePixelRatio }; })()`);
+    let hit = await jsq("window.__tapHit", null);
+    if (hit === 0) { await sleep(1000); hit = await jsq("window.__tapHit", null); }   // a busy page may take the touch late
+    if (hit == null) { await jsq("window.__tapMiss = 'the page did not answer after the tap'"); return ""; }
+    if (hit > 0) { if (i) await jsq("window.__tapMiss += ' (the second tap reached it)'"); return ""; }
+    const at = await jsq("window.__tapAt", "");
+    await jsq(`window.__tapMiss = ${JSON.stringify((i ? "; again " : "") + (at || "nothing on the page (no touch reached it)"))}`);
+    if (i || (await jsq(opening, true))) break;
+    topPx = null; await remeasure(r.ih, r.dpr); await jsq("window.__tapAt = ''");
+    p = await js(where);
+    if (!p) { await jsq("window.__tapMiss += '; then the element was gone'"); return `not found after a missed tap: ${sel}`; }
   }
   return "";
 }

@@ -16,9 +16,6 @@ export const TRANSIENT = [
   [/Failed to fetch https?:\S*(?:ubuntu|debian)|Hash Sum mismatch|Unable to fetch some archives|Some index files failed to download|E: Failed to fetch/i, "the Ubuntu package mirror", 90],
   [/received a shutdown signal|lost communication with the server/i, "the GitHub runner stopped", 60],
   [/Timeout waiting for emulator to boot|emulator: ERROR|adb: device offline|device '[^']*' not found/i, "the Android simulator did not start", 60],
-  // Android's own system process died on the simulator (DeadSystemException): the whole phone restarts, not the app
-  // (Tough conditions, 12-07 runs on #1168 and #1170). With a failed test in the log, one re-run only.
-  [/The system died; earlier logs will point to the root cause/, "the Android simulator's system restarted", 60],
   [/Unable to boot (?:the )?Simulator|CoreSimulatorService connection (?:became invalid|interrupted)|simctl[^\n]*(?:timed out|failed to boot)/i, "the iPhone simulator did not start", 60],
   [/Error: Failed to download action|Unable to resolve action|Couldn't connect to server/i, "GitHub could not download a build tool", 60],
 ];
@@ -26,6 +23,9 @@ export const TRANSIENT = [
 // fixes"). Re-run once only: if it fails twice it is treated as real.
 export const FLAKY = [
   [/✗ the GPS keeps the ride's fixes/, "the Android GPS check (known to miss once on a cold simulator)", 30],
+  // Android's own system process died on the simulator (DeadSystemException), seen in Tough conditions on 12-07 (runs on
+  // #1168 and #1170; the same main commit passed before and after). Once only: twice is real (it could be the app's memory).
+  [/The system died; earlier logs will point to the root cause/, "the Android simulator's system restarted (seen once on a busy simulator)", 60],
 ];
 // Step names that only set up the runner: a timeout or failure there is the network, not the app.
 // Only steps that never run the pull request's own code (npm ci of a changed lock file would be the pull request's fault).
