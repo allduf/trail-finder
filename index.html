@@ -7109,12 +7109,12 @@ out body;`;
   // 2026-12-07: "When I changed from hunting to mtb it took to long for the trails to appear").
   const sortWait = [];
   let sortBusy = false;
-  // later: a zone's forest roads, which wait for the trails waiting their turn (the trails are what the person came for).
+  // later: a zone's forest roads, after the trails of a zone as near (the trails are what the person came for).
   const sortTurn = (z, later = false) => new Promise((r) => { sortWait.push({ z, r, later }); nextSort(); });
   function nextSort() {
     if (sortBusy || !sortWait.length) return;
     const c = map.getCenter(), far = (z) => (!z.bounds ? Infinity : z.bounds.contains(c) ? 0 : z.bounds.getCenter().distanceTo(c));
-    sortWait.sort((a, b) => a.later - b.later || far(a.z) - far(b.z));
+    sortWait.sort((a, b) => far(a.z) - far(b.z) || a.later - b.later);
     sortBusy = true;
     sortWait.shift().r();
   }
@@ -7505,6 +7505,8 @@ out body;`;
       // One zone at a time, nearest the middle of the screen first (sortTurn), so the roads on screen show first.
       roadLoads.set(z.id, Promise.all([z.chunk ? caRoads(z.chunk) : nightly(`roads-${z.id}.json`), sortReady().then(() => Promise.allSettled([...allLoads.values()]))]).then(async ([f]) => {
         await sortTurn(z, true);
+        let turn = true;
+        const done = () => { if (turn) { turn = false; sortDone(); } };
         try {
           const list = [];
           if (f && f.v === 1) {
@@ -7523,14 +7525,15 @@ out body;`;
           const zd = { at: f && f.builtAt, list, feats: [], areas: [] };
           roadData.set(z.id, zd);
           drawRoads();
+          done();   // the next zone's trails or roads can start
           if (f && f.v === 1) {
             await breather();
             Object.assign(zd, zoneExtras(f, list));
             if ((f.mvRef || []).length) { mvWait.push([f, zd]); mvLoad(); mvWarm(); }
-            areaKey = ""; drawRoadExtras();
+            if (state.roads || state.areas) { areaKey = ""; drawRoadExtras(); }
           }
           return zd;
-        } finally { sortDone(); }
+        } finally { done(); }
       }));
     }
     return roadLoads.get(z.id);
@@ -8011,10 +8014,13 @@ out body;`;
   const mvWait = [];
   // ...and fetched in a quiet moment once roads that need it are in, so turning Logging areas on has it ready (as it was
   // when the roads waited for it). Not with Data Saver; a failed fetch isn't kept, so Logging areas asks again.
-  const mvWarm = () => (window.requestIdleCallback || ((f) => setTimeout(f, 0)))(() => {
-    if (!(navigator.connection && navigator.connection.saveData)) mvLoad(true);
-  }, { timeout: 8000 });
-  let mvFile = null;
+  let mvFile = null, mvWarmed = false;
+  const mvWarm = () => {
+    if (mvWarmed || (navigator.connection && navigator.connection.saveData)) return;
+    mvWarmed = true;   // once a visit (a failed fetch is asked again only by Logging areas)
+    // (Safari has no requestIdleCallback: a few seconds later there, after the roads.)
+    (window.requestIdleCallback || ((f) => setTimeout(f, 3000)))(() => mvLoad(true), { timeout: 8000 });
+  };
   // Adds the waiting zones' closures (only with Logging areas on, unless warm): at once when the file is already in (the
   // caller draws them), else once it comes.
   function mvLoad(warm) {
@@ -10125,7 +10131,8 @@ out tags center qt;`;
     ways: () => [...allData.values()].filter(Boolean).flat(),
     // How many: no copy of every trail (navigate.js checks it every few seconds while trail files load).
     wayCount: () => { let n = 0; allData.forEach((l) => { if (l) n += l.length; }); return n; },
-    roadCount: () => { let n = 0; roadData.forEach((z) => { if (z) n += z.list.length; }); return n; },
+    // (with the gates and bridges, which come a moment after a zone's roads: Plan a route plans again with them)
+    roadCount: () => { let n = 0; roadData.forEach((z) => { if (z) n += z.list.length + z.feats.length; }); return n; },
     roads: () => [...roadData.values()].filter(Boolean).flatMap((z) => z.list),   // forest roads, for Plan a route (planner.js)
     roadFeats: () => [...roadData.values()].filter(Boolean).flatMap((z) => z.feats || []),   // gates, barriers, bridges (Shuttle)
     // For Moto's route check (moto.js): the forest roads, gates and motor vehicle closures along a route (small boxes
