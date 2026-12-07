@@ -96,8 +96,13 @@ async function phone(opts = PHONE) {
     // as on alex's iPhone: the layout check below then sees what sits under them (scripts/layout-check.mjs).
     if (!desk && (u.hostname === "127.0.0.1" || u.hostname === "localhost") && /(\.(html|css|js)|\/)$/.test(u.pathname))
       return (async () => {
-        try { const r = await route.fetch(); await route.fulfill({ response: r, body: safeAreaCss(await r.text()) }); }
-        catch { await route.continue().catch(() => {}); }   // the page or the test closed meanwhile
+        // A busy test server can drop one fetch: try twice, so a page never gets its styles without the safe area
+        // (2026-12-07: Loops' header showed 10 pt from the top when theme.css came through unchanged)
+        for (let i = 0; i < 2; i++) {
+          try { const r = await route.fetch({ timeout: 30_000 }); await route.fulfill({ response: r, body: safeAreaCss(await r.text()) }); return; }
+          catch (e) { if (!globalThis.__safeAreaMiss) { globalThis.__safeAreaMiss = true; console.log(`    (safe area: ${u.pathname} served unchanged: ${String(e && e.message || e).split("\n")[0].slice(0, 160)})`); } }
+        }
+        await route.continue().catch(() => {});   // the page or the test closed meanwhile
       })();
     if (u.hostname === "127.0.0.1" || u.hostname === "localhost" || ALLOWED.has(u.hostname) || u.protocol === "data:" || u.protocol === "blob:") return route.continue();
     blocked.add(u.hostname);
@@ -615,6 +620,46 @@ async function sportRun(sport, dev) {
       const dark = await page.evaluate(() => window.tfAdvMap.night(50.1163, -122.9574, Date.UTC(2026, 11, 2, 6)) || document.body.classList.contains("base-night"));
       if (dark) throw new Error("the ADV map turns to night colours after sunset");
     });
+  }
+
+  // Snow on the route (ADV upgrade 3, alex 2026-12-07): a route's high points read the snow on the ground from
+  // Environment Canada's analysis and the new snow and lows from the middle of GEM, ECMWF and GFS. Faked here: the
+  // heights (a 1,500 m pass at 56.31°N and a 1,200 m one at 56.11°N, 33 km apart), the analysis (40 cm north of
+  // 56.2°N, none south) and the three models (2, 5 and 20 cm of snow a day, spread over the hours: the middle is 5, so 15 cm in the next 72 hours).
+  if (sport === "moto") {
+    await step(p, sport, "Plan a route: snow at the high points", async () => {
+      const VH = /valhalla1\.openstreetmap\.de\/height/, EC = /geo\.weather\.gc\.ca\/geomet.*CaLDAS/, OM = /api\.open-meteo\.com\/v1\/forecast/;
+      const json = (r, body) => r.fulfill({ contentType: "application/json", headers: { "access-control-allow-origin": "*" }, body: JSON.stringify(body) });
+      const shape = Array.from({ length: 40 }, (_, i) => ({ lat: 56.31 - i * 0.008, lon: -127.95 })), height = shape.map((_, i) => (i === 5 ? 1500 : i === 30 ? 1200 : 700));
+      await page.route(VH, (r) => json(r, { shape, height }));
+      await page.route(EC, (r) => {
+        const u = decodeURIComponent(r.request().url()), la = +/SUBSET=lat\(([-\d.]+)/.exec(u)[1], lo = +/SUBSET=long\(([-\d.]+)/.exec(u)[1], n = 20, c = 0.5 / n;
+        const rows = Array.from({ length: n }, (_, k) => Array(n).fill(la + 0.5 - (k + 0.5) * c >= 56.2 ? "0.40" : "0").join(" "));
+        r.fulfill({ contentType: "text/plain", headers: { "access-control-allow-origin": "*" }, body: [`ncols ${n}`, `nrows ${n}`, `xllcorner ${lo}`, `yllcorner ${la}`, `cellsize ${c}`, "NODATA_value -9999", ...rows].join("\n") });
+      });
+      await page.route(OM, (r) => {
+        const k = (new URL(r.request().url()).searchParams.get("latitude") || "").split(",").length;
+        const d0 = Date.now() - 864e5, days = [0, 1, 2, 3, 4, 5].map((i) => new Date(d0 + i * 864e5).toISOString().slice(0, 10)), hrs = days.flatMap((d) => Array.from({ length: 24 }, (_, h) => `${d}T${String(h).padStart(2, "0")}:00`));
+        const hourly = { time: hrs };
+        [["gem_seamless", 2, -3, 0.1], ["ecmwf_ifs025", 5, -8, 0.3], ["gfs_seamless", 20, -1, 0.9]].forEach(([m, f, l, sd]) => {
+          hourly[`snowfall_${m}`] = hrs.map(() => f / 24); hourly[`temperature_2m_${m}`] = hrs.map(() => l); hourly[`snow_depth_${m}`] = hrs.map(() => sd); });
+        const one = { latitude: 56.3, longitude: -127.95, elevation: 1500, utc_offset_seconds: 0, timezone: "GMT", hourly };
+        json(r, k > 1 ? Array(k).fill(one) : one);
+      });
+      try {
+        await page.waitForFunction(() => window.tfMoto && window.tfMoto.trip && window.tfMoto.trip.snowCheck && window.tfLoam && window.tfLoam.snowLL, null, { timeout: 15000 });
+        const got = await page.evaluate(async () => {
+          const o = await window.tfMoto.trip.snowCheck([[56.31, -127.95], [56.0, -127.95]], 2000);
+          const box = document.createElement("div"); box.innerHTML = window.tfMoto.trip.snowHtml(o);
+          return { top: o && o.top.map((t) => ({ m: t.m, ec: t.ec, fall: Math.round(t.fall), low: t.low })), text: box.textContent };
+        });
+        const want = JSON.stringify([{ m: 1500, ec: 40, fall: 15, low: -3 }, { m: 1200, ec: 0, fall: 15, low: -3 }]);
+        if (JSON.stringify(got.top) !== want) throw new Error(`read ${JSON.stringify(got.top)}, not ${want}`);
+        for (const t of ["Snow on the route", "Snow on the ground now: 40 cm", "Environment Canada analysis", "New snow, next 3 days: 15 cm", "the models disagree", "Lowest temperature, next 3 days: -3°C"])
+          if (!got.text.includes(t)) throw new Error(`the card part doesn't say “${t}”: ${got.text.slice(0, 300)}`);
+        if (/undefined|NaN|null/.test(got.text)) throw new Error(`the card part shows a raw value: ${got.text.slice(0, 300)}`);
+      } finally { await page.unroute(VH); await page.unroute(EC); await page.unroute(OM); }
+    }, 0);
   }
 
   // Rider road reports (road-reports.js, alex 2026-12-07, ADV upgrade 4): a locked gate, a washout, snow or trees down,
@@ -3052,7 +3097,113 @@ async function rideMapCheck() {
   console.log(`${note ? "✗" : "✓"} App builds: a saved ride's map opens the ride on the app's map${note ? "\n    " + note : ""}`);
 }
 
+// ---------- Group with no signal (nearby.js + the TrailMesh plugin, alex 2026-12-07) ----------
+// The iPhone and Android plugins answer every call nearby.js makes, both apps have it with Bluetooth allowed in the
+// background, both read the same Bluetooth service; a Meshtastic radio's position packet is read right; with 12 riders
+// the list stays quick (alex: smooth with 6+ riders, 2 s rule); a rider with no contact for 3 min shows red, with initials.
+async function nearbyCheck() {
+  const problems = [];
+  const js = await readFile(join(root, "nearby.js"), "utf8");
+  const used = [...new Set([...js.matchAll(/call\("(\w+)"/g)].map((m) => m[1]))];
+  const swift = await readFile(join(root, "ios-app/plugins/TrailMesh/ios/Sources/TrailMesh/TrailMeshPlugin.swift"), "utf8").catch(() => "");
+  const java = await readFile(join(root, "android-app/plugins/TrailMesh/android/src/main/java/com/allduf/trailmesh/TrailMeshPlugin.java"), "utf8").catch(() => "");
+  const iosM = [...swift.matchAll(/CAPPluginMethod\(name: "(\w+)"/g)].map((m) => m[1]);
+  const andM = [...java.matchAll(/@PluginMethod\s+public void (\w+)\(/g)].map((m) => m[1]);
+  for (const m of used) {
+    if (!iosM.includes(m)) problems.push(`iPhone TrailMesh has no ${m}()`);
+    if (!andM.includes(m)) problems.push(`Android TrailMesh has no ${m}()`);
+  }
+  const mesh = await readFile(join(root, "ios-app/plugins/TrailMesh/ios/Sources/TrailMesh/Mesh.swift"), "utf8").catch(() => "");
+  const eng = await readFile(join(root, "android-app/plugins/TrailMesh/android/src/main/java/com/allduf/trailmesh/MeshEngine.java"), "utf8").catch(() => "");
+  const ids = (t) => [...t.matchAll(/7f3b000\d-5a1e-4c2b-9e7a-54524c464e44/gi)].map((m) => m[0].toLowerCase()).sort().join();
+  if (!ids(mesh) || ids(mesh) !== ids(eng)) problems.push("iPhone and Android must use the same Bluetooth service and parts (7F3B000x)");
+  for (const k of ["tf-nearby-key:", "tf-nearby-gid:"]) if (!mesh.includes(k) || !eng.includes(k)) problems.push(`both apps must make the group key the same way (${k})`);
+  const plist = await readFile(join(root, "ios-app/ios/App/App/Info.plist"), "utf8");
+  if (!/NSBluetoothAlwaysUsageDescription/.test(plist)) problems.push("iPhone: Info.plist needs the Bluetooth question text");
+  for (const m of ["bluetooth-central", "bluetooth-peripheral"]) if (!plist.includes(`<string>${m}</string>`)) problems.push(`iPhone: UIBackgroundModes needs ${m} (sharing with the phone locked)`);
+  const man = await readFile(join(root, "android-app/plugins/TrailMesh/android/src/main/AndroidManifest.xml"), "utf8").catch(() => "");
+  for (const m of ["BLUETOOTH_SCAN", "BLUETOOTH_CONNECT", "BLUETOOTH_ADVERTISE", "FOREGROUND_SERVICE_CONNECTED_DEVICE"]) if (!man.includes(m)) problems.push(`Android: manifest needs ${m}`);
+  for (const a of ["ios-app", "android-app"]) {
+    const pkg = JSON.parse(await readFile(join(root, a, "package.json"), "utf8"));
+    if (pkg.dependencies["trail-mesh"] !== "file:plugins/TrailMesh") problems.push(`${a}: package.json must include trail-mesh`);
+  }
+  // A FromRadio packet as a radio sends it: a Position (portnum 3) from node 0x1234abcd at 50.1163, -122.9574
+  const le = (v) => [v & 255, (v >>> 8) & 255, (v >>> 16) & 255, (v >>> 24) & 255];
+  const vi = (v) => { const o = []; while (v > 127) { o.push((v & 127) | 128); v = Math.floor(v / 128); } o.push(v); return o; };
+  const t = Math.floor(Date.now() / 1000) - 30;
+  // precision_bits 13 (field 23): the channel rounds positions to about 2.9 km, which the list must say
+  const pos = [0x0d, ...le(501163000), 0x15, ...le(-1229574000 >>> 0), 0x25, ...le(t), 0xb8, 0x01, 13];
+  const data = [0x08, 3, 0x12, ...vi(pos.length), ...pos];
+  const pkt = [0x0d, ...le(0x1234abcd), 0x15, ...le(0xffffffff), 0x22, ...vi(data.length), ...data];
+  const frame = Buffer.from([0x12, ...vi(pkt.length), ...pkt]).toString("base64");
+  const user = [0x0a, 3, ...Buffer.from("!ab"), 0x12, 8, ...Buffer.from("Sam Moto"), 0x1a, 2, ...Buffer.from("SM")];
+  const node = [0x08, ...vi(0x1234abcd), 0x12, ...vi(user.length), ...user];
+  const nodeFrame = Buffer.from([0x22, ...vi(node.length), ...node]).toString("base64");
+  const p = await phone(), { page } = p;
+  try {
+    await p.ctx.addInitScript(({ frames }) => {
+      const L = (window.__nb = { on: {}, fire: (e, d) => (L.on[e] || []).forEach((f) => f(d)) });
+      localStorage.setItem("tf:nearby", JSON.stringify({ on: true, grp: "ABCDEFGHJKLMNPQR", saver: false, seen: Date.now() - 60000 }));
+      localStorage.setItem("tf:liveName", JSON.stringify("Test Rider"));
+      localStorage.setItem("tf:nearbyRadios", JSON.stringify([0x1234abcd]));
+      window.Capacitor = { isNativePlatform: () => true, getPlatform: () => "ios", PluginHeaders: [{ name: "TrailMesh", methods: [] }],
+        addListener: (pl, e, f) => { if (pl === "TrailMesh") (L.on[e] = L.on[e] || []).push(f); return { remove() {} }; },
+        nativePromise: (pl, m, a) => pl !== "TrailMesh" ? Promise.reject(new Error("no")) : ((L.calls = L.calls || []).push([m, a && a.grp]), Promise.resolve(
+          m === "status" ? { bt: "on", on: true, phones: 3, radio: "linked", radioId: "R", radioName: "Radio" }
+            : m === "frames" ? { list: L.sent ? [] : (L.sent = true, frames), me: 1 } : m === "riders" ? { list: [] } : {})) };
+    }, { frames: [nodeFrame, frame] });
+    await page.goto(SITE + "index.html", { waitUntil: "load", timeout: 60_000 });
+    await page.waitForFunction(() => window.tfNearby, null, { timeout: 15_000 });
+    const got = await page.evaluate(async () => {
+      const now = Date.now(), list = [];
+      for (let i = 0; i < 12; i++) list.push({ id: "p" + i, name: "Rider " + String.fromCharCode(65 + i) + " Test", lat: 50.1 + i * 0.002, lon: -122.95, at: now - (i === 5 ? 7 * 60000 : 20000), hops: i % 2, batt: 40 + i });
+      const fired = new Promise((ok) => window.addEventListener("tf:nearby", ok, { once: true }));
+      const t0 = performance.now();
+      window.__nb.fire("riders", { list });
+      await fired;
+      const t1 = performance.now();
+      window.tfNearby.open();
+      const t2 = performance.now();
+      await new Promise((r) => setTimeout(r, 1500));
+      const rs = window.tfNearby.riders(), radio = rs.find((r) => r.via === "radio");
+      const lost = [...document.querySelectorAll("dialog.nb li")].find((li) => /Rider F Test/.test(li.textContent));
+      return { n: rs.length, event: t1 - t0, open: t2 - t1, radio: radio && [radio.name, +radio.lat.toFixed(4), +radio.lon.toFixed(4)], approx: radio && radio.approx,
+        lostRed: !!(lost && lost.querySelector(".nb-tag.lost") && /No contact for/.test(lost.textContent)), tag: lost ? lost.querySelector(".nb-tag").textContent : "",
+        battery: rs.find((r) => r.id === "p3").battery };
+    });
+    // alex 2026-12-07: Bluetooth must run with live location even with signal, so a no-signal zone leaves no gap.
+    // Stop by hand, then start live location: Bluetooth starts by itself with the same group, and stops with it.
+    const follow = await page.evaluate(async () => {
+      document.querySelector('dialog.nb [data-a="stop"]').click();
+      await new Promise((r) => setTimeout(r, 300));
+      const grp = "BCDEFGHJKLMNPQRS";
+      localStorage.setItem("tf:liveShare", JSON.stringify({ grp, id: "liveid1", name: "Test Rider", until: Date.now() + 3600000 }));
+      window.__nb.calls = [];
+      await new Promise((r) => setTimeout(r, 3500));
+      const started = window.__nb.calls.some((c) => c[0] === "start" && c[1] === grp) && window.tfNearby.on();
+      localStorage.removeItem("tf:liveShare");
+      await new Promise((r) => setTimeout(r, 3500));
+      return { started, stopped: !window.tfNearby.on() && window.__nb.calls.some((c) => c[0] === "stop") };
+    });
+    if (!follow.started) problems.push("starting live location must turn Bluetooth on with the same group");
+    if (!follow.stopped) problems.push("Bluetooth started with live location must stop with it");
+    if (got.n !== 13) problems.push(`expected 12 riders and 1 radio, got ${got.n}`);
+    if (!got.radio || got.radio[0] !== "Sam Moto" || got.radio[1] !== 50.1163 || got.radio[2] !== -122.9574) problems.push(`the radio's position wasn't read right (${JSON.stringify(got.radio)})`);
+    if (!(got.approx > 2800 && got.approx < 3000)) problems.push(`a radio position rounded by its channel must say so (approx ${got.approx})`);
+    if (!got.lostRed) problems.push("a rider with no contact for 7 min must show red with No contact for");
+    if (got.tag !== "RT") problems.push(`tags show initials (got "${got.tag}")`);
+    if (got.battery !== 43) problems.push("a rider's battery must come through");
+    if (got.event > 2000 || got.open > 2000) problems.push(`12 riders took ${Math.round(got.event)} ms to list and ${Math.round(got.open)} ms to open (2 s rule)`);
+    console.log(`    Group with no signal: 12 riders listed in ${Math.round(got.event)} ms (event wait included), dialog opened in ${Math.round(got.open)} ms`);
+  } catch (e) { problems.push(String(e.message || e).split("\n")[0].slice(0, 200)); }
+  problems.push(...p.errors.filter((e) => /nearby/i.test(e)));
+  await p.ctx.close().catch(() => {});
+  results.push({ sport: "app", step: "Group with no signal: both apps, radio packets, 12 riders, red after 3 min", ok: !problems.length, note: problems.join(" · "), shot: "" });
+  console.log(`${problems.length ? "✗" : "✓"} App builds: Group with no signal${problems.length ? "\n    " + problems.join("\n    ") : ""}`);
+}
+
 async function appBuilds() {
+await nearbyCheck().catch((e) => results.push({ sport: "app", step: "Group with no signal", ok: false, note: String(e.message || e).slice(0, 200), shot: "" }));
 await seasonCheck().catch((e) => results.push({ sport: "app", step: "Season sport", ok: false, note: String(e.message || e).slice(0, 200), shot: "" }));
 await fontsCheck().catch((e) => results.push({ sport: "app", step: "Fonts come from the site", ok: false, note: String(e.message || e).slice(0, 200), shot: "" }));
 await namesCheck().catch((e) => results.push({ sport: "app", step: "Names show without emoji", ok: false, note: String(e.message || e).slice(0, 200), shot: "" }));

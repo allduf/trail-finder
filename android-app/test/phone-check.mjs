@@ -85,7 +85,7 @@ const front = () => /mResumedActivity|topResumedActivity/.test(adb("shell dumpsy
     share: String(navigator.share).includes("Share.share"), safeTop: getComputedStyle(document.documentElement).getPropertyValue("--safe-area-inset-top") }; })()`);
   console.log(JSON.stringify(info));
   ok(info.platform === "android" && info.native, "Capacitor sees the Android app");
-  for (const p of ["TrailGps", "App", "Device", "Haptics", "Share", "KeepAwake", "SplashScreen", "SystemBars"]) ok(info.plugins.includes(p), `plugin ${p}`);
+  for (const p of ["TrailGps", "TrailMesh", "App", "Device", "Haptics", "Share", "KeepAwake", "SplashScreen", "SystemBars"]) ok(info.plugins.includes(p), `plugin ${p}`);
   ok(["start", "stop", "fixes", "speak", "cues", "live", "activity", "turns"].every((m) => info.gps.includes(m)), "TrailGps has every iPhone call", info.gps.join(", "));
   ok(info.inApp, "native.js ran (html.in-app)");
   ok(info.tfGps, "rides record with the app's own GPS (tfGps.native)");
@@ -111,6 +111,10 @@ const front = () => /mResumedActivity|topResumedActivity/.test(adb("shell dumpsy
   await native("activity", { action: "start", sport: "mtb", title: "Riding", start: Date.now(), km: 0, climb: 0, line: "Test trail" });
   await ride(6, 0);
   let f = await native("fixes", { after: 0 });
+  // The emulator's GPS can take a few seconds to hand over its first fixes (runs on 2026-12-07 kept 2 or 3 of the
+  // first 6): give it up to 3 more, one at a time. The ride must still keep at least 3 fixes.
+  let next = 6;
+  while (next < 9 && (f.fixes || []).length < 3) { await ride(1, next++); f = await native("fixes", { after: 0 }); }
   ok((f.fixes || []).length >= 3, "the GPS keeps the ride's fixes", `${(f.fixes || []).length} fixes`);
   await native("activity", { action: "update", km: 1.2, climb: 45, line: "Test trail" });
   await sleep(800);
@@ -125,7 +129,7 @@ const front = () => /mResumedActivity|topResumedActivity/.test(adb("shell dumpsy
   await sleep(1500);
   const svc = adb(`shell dumpsys activity services ${APP}`);
   ok(/RideService/.test(svc) && /isForeground=true/.test(svc), "with the app away, the ride keeps going (foreground service)");
-  await ride(6, 6);
+  await ride(6, next);
   adb(`shell monkey -p ${APP} -c android.intent.category.LAUNCHER 1`);
   await sleep(2500);
   f = await native("fixes", { after: 0 });

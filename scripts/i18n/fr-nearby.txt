@@ -1,0 +1,82 @@
+# Group with no signal (nearby.js, 2026-12-07): phones over Bluetooth, Meshtastic radios, satellite messenger links
+Group with no signal ||| Groupe sans réseau
+Phones and radios share over Bluetooth ||| Téléphones et radios partagent par Bluetooth
+On now: tap to see your group or stop ||| Activé : touchez pour voir votre groupe ou arrêter
+In the Trail Finder iPhone and Android apps, phones in your group swap where they are over Bluetooth when there's no cell signal, and can link a Meshtastic radio. ||| Dans les applis Trail Finder pour iPhone et Android, les téléphones de votre groupe échangent leur position par Bluetooth quand il n'y a pas de réseau cellulaire, et peuvent se jumeler à une radio Meshtastic.
+Update the app to the newest version to use it. ||| Mettez l'appli à jour vers la plus récente version pour l'utiliser.
+On this website, use Share my live location: it needs signal. ||| Sur ce site, utilisez Partager ma position en direct : il faut du réseau.
+Sharing with your group nearby ||| Partage avec votre groupe à proximité
+Phones in reach ||| Téléphones à portée
+Your location is encrypted for phones that have this group's code, and is shared only while this is on. ||| Votre position est chiffrée pour les téléphones qui ont le code de ce groupe, et n'est partagée que tant que c'est activé.
+Your group ||| Votre groupe
+Anyone nearby with Trail Finder can join now (3 min) ||| Toute personne à proximité avec Trail Finder peut se joindre maintenant (3 min)
+Let others nearby join ||| Laisser les autres à proximité se joindre
+This is your saved crew: next time, one tap starts it. ||| C'est votre équipe enregistrée : la prochaine fois, un seul toucher la démarre.
+Save this group as my crew ||| Enregistrer ce groupe comme mon équipe
+Battery saver ||| Économie de batterie
+Updates about every 30 s instead of 10 s, with a less exact position ||| Mises à jour environ toutes les 30 s au lieu de 10 s, avec une position moins précise
+Stop sharing ||| Arrêter le partage
+Phones in your group swap where they are over Bluetooth, with no cell signal, and pass on the others they heard. Each rider's last known spot and time stay on the map. ||| Les téléphones de votre groupe échangent leur position par Bluetooth, sans réseau cellulaire, et relaient les autres qu'ils ont captés. La dernière position connue de chacun et son heure restent sur la carte.
+Bluetooth usually reaches a few hundred metres or less, and terrain cuts it, so positions can be late or missing. It isn't an emergency service and can't promise to find anyone. ||| Le Bluetooth porte habituellement à quelques centaines de mètres ou moins, et le relief le coupe, alors les positions peuvent arriver en retard ou manquer. Ce n'est pas un service d'urgence et ça ne peut pas promettre de retrouver qui que ce soit.
+Your name ||| Votre nom
+What your group sees ||| Ce que votre groupe voit
+Groups nearby ||| Groupes à proximité
+Join ||| Se joindre
+Cancel ||| Annuler
+Start a group ride ||| Démarrer une sortie de groupe
+Start a group hike ||| Démarrer une rando de groupe
+Start a group ski ||| Démarrer une sortie de ski de groupe
+Looking… Ask the leader to tap Start a group ride, and keep the phones close. ||| Recherche… Demandez au meneur de toucher Démarrer une sortie de groupe, et gardez les téléphones près l'un de l'autre.
+Looking… Ask the leader to tap Start a group hike, and keep the phones close. ||| Recherche… Demandez au meneur de toucher Démarrer une rando de groupe, et gardez les téléphones près l'un de l'autre.
+Looking… Ask the leader to tap Start a group ski, and keep the phones close. ||| Recherche… Demandez au meneur de toucher Démarrer une sortie de ski de groupe, et gardez les téléphones près l'un de l'autre.
+Join a group nearby ||| Se joindre à un groupe à proximité
+Start with my crew ||| Démarrer avec mon équipe
+Nobody heard yet. Phones in your group show here once they're within Bluetooth reach, usually a few hundred metres or less. ||| Personne de capté pour l'instant. Les téléphones de votre groupe s'affichent ici une fois à portée Bluetooth, habituellement quelques centaines de mètres ou moins.
+No contact for ||| Aucun contact depuis
+Last contact ||| Dernier contact
+under a minute ago ||| il y a moins d'une minute
+radio ||| radio
+passed on by another phone ||| relayé par un autre téléphone
+See ||| Voir
+Meshtastic radio ||| Radio Meshtastic
+Linked ||| Jumelée
+Out of reach: links again by itself when it's back ||| Hors de portée : se rejumelle d'elle-même à son retour
+Linking… ||| Jumelage…
+Your radio ||| Votre radio
+Radios heard: turn on the ones in your group to see them with the others. ||| Radios captées : activez celles de votre groupe pour les voir avec les autres.
+Last heard ||| Captée
+Unlink this radio ||| Déjumeler cette radio
+Looking for radios nearby… ||| Recherche de radios à proximité…
+Tap your radio: ||| Touchez votre radio :
+Link ||| Jumeler
+No radio found. Turn it on, keep it close to the phone, and close the Meshtastic app if it's linked there. ||| Aucune radio trouvée. Allumez-la, gardez-la près du téléphone et fermez l'appli Meshtastic si elle y est jumelée.
+Look again ||| Chercher à nouveau
+Got a Meshtastic radio? Positions can reach several kilometres between radios, with no signal. Link yours to see your group's radios here. ||| Vous avez une radio Meshtastic? Les positions peuvent porter à plusieurs kilomètres entre radios, sans réseau. Jumelez la vôtre pour voir ici les radios de votre groupe.
+Link my radio ||| Jumeler ma radio
+Satellite messengers ||| Messagers satellites
+Riders with a Garmin inReach, ZOLEO or similar can save their map share link here. It opens their own map page, which needs signal on this phone. ||| Ceux qui ont un Garmin inReach, un ZOLEO ou un appareil semblable peuvent enregistrer ici leur lien de partage de carte. Il ouvre leur propre page de carte, ce qui demande du réseau sur ce téléphone.
+Open map ||| Ouvrir la carte
+Add a map share link ||| Ajouter un lien de partage de carte
+Name ||| Nom
+Who carries it ||| Qui le porte
+Web address ||| Adresse Web
+Save the link ||| Enregistrer le lien
+Type your name first: it's what your group sees. ||| Tapez d'abord votre nom : c'est ce que votre groupe voit.
+Couldn't start Bluetooth on this phone. Try again. ||| Impossible de démarrer le Bluetooth sur ce téléphone. Réessayez.
+Couldn't reach that phone. Move closer and try again. ||| Impossible de joindre ce téléphone. Approchez-vous et réessayez.
+Type a name and the full link from the messenger's share page. ||| Tapez un nom et le lien complet de la page de partage du messager.
+Stopped sharing with your group nearby ||| Partage avec votre groupe à proximité arrêté
+Bluetooth is off on this phone. Turn it on, then try again. ||| Le Bluetooth est désactivé sur ce téléphone. Activez-le, puis réessayez.
+Trail Finder isn't allowed to use nearby devices. Allow it in Settings > Apps > Trail Finder > Permissions. ||| Trail Finder n'a pas la permission d'utiliser les appareils à proximité. Autorisez-la dans Paramètres > Applications > Trail Finder > Autorisations.
+Trail Finder isn't allowed to use Bluetooth. Allow it in Settings > Trail Finder. ||| Trail Finder n'a pas la permission d'utiliser le Bluetooth. Autorisez-la dans Réglages > Trail Finder.
+This phone has no Bluetooth that Trail Finder can use. ||| Ce téléphone n'a pas de Bluetooth que Trail Finder peut utiliser.
+Rider ||| Membre du groupe
+Close ||| Fermer
+Remove ||| Retirer
+In a group with no cell signal, Trail Finder phones nearby can now swap where they are over Bluetooth, and you can link a Meshtastic radio (iPhone and Android apps, new app build). ||| Dans un groupe sans réseau cellulaire, les téléphones Trail Finder à proximité peuvent maintenant échanger leur position par Bluetooth, et vous pouvez jumeler une radio Meshtastic (applis iPhone et Android, nouvelle version de l'appli).
+You joined the group ||| Vous avez rejoint le groupe
+Battery ||| Batterie
+Your own position isn't going out yet: waiting for the phone's location. Check that Trail Finder may use your location. ||| Votre propre position ne part pas encore : en attente de la localisation du téléphone. Vérifiez que Trail Finder peut utiliser votre position.
+Your phone hasn't had a new location for a few minutes, so your group sees an older spot. ||| Votre téléphone n'a pas eu de nouvelle position depuis quelques minutes, alors votre groupe voit un endroit plus ancien.
+radio, rounded to about ||| radio, arrondie à environ
+Starting lets anyone nearby with Trail Finder join your group for 3 minutes. ||| Démarrer permet à toute personne à proximité avec Trail Finder de se joindre à votre groupe pendant 3 minutes.

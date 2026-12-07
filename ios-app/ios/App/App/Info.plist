@@ -26,6 +26,8 @@
 	<false/>
 	<key>LSRequiresIPhoneOS</key>
 	<true/>
+	<key>NSBluetoothAlwaysUsageDescription</key>
+	<string>Trail Finder uses Bluetooth only when you turn on Ride together, to swap locations with your group's phones nearby with no cell signal, or to link your own Meshtastic radio.</string>
 	<key>NSCameraUsageDescription</key>
 	<string>Trail Finder uses the camera when you take a picture to find which trail it is, or add a photo to a trip or ski point.</string>
 	<key>NSSupportsLiveActivities</key>
@@ -40,6 +42,8 @@
 	<array>
 		<string>location</string>
 		<string>audio</string>
+		<string>bluetooth-central</string>
+		<string>bluetooth-peripheral</string>
 	</array>
 	<key>UIApplicationSceneManifest</key>
 	<dict>
