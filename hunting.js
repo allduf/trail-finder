@@ -1466,11 +1466,14 @@ body.sport-hunt .leaflet-container .leaflet-control-attribution:not(.open) { max
     for (const k in j.wmu) j.wmu[k] = j.wmu[k].map((i) => (i < 0 ? [...j.rows[-i - 1], 1] : [...j.rows[i], 0]));
     return j;
   };
-  // Manitoba's season table: licence types and season words per species, not dates.
+  // Manitoba's season table: licence types and season words per species, not dates. With the dated rows (seasons-mb.json
+  // wmu, scripts/hunting-mb.mjs) it shows under them as the licence notes.
+  const mbRows = (sm, id) => (sm && sm.wmu && sm.wmu[id] && sm.wmu[id].length ? sm.wmu[id] : null);
+  const mbFoot = (sm) => `Big game dates typed in from the <a href="${esc(sm.url || PV.mb.regs)}" target="_blank" rel="noopener">${esc(sm.datesSrc || "Manitoba Hunting Guide")}</a>, for Manitoba residents (Canadian and non-Canadian residents can have other dates); game birds, wolf and coyote from Manitoba's GHA Hunting Season Table. Licences, tags and the exact rules are in the guide: always check it before you hunt.`;
   function mbHtml(u, sm) {
     const rows = sm && sm.gha[u.id];
     if (!rows || !rows.length) return "";
-    return `<details class="hn-seasons"><summary>Seasons in GHA ${esc(u.id)}: ${rows.length} species</summary><ul class="hn-list">${rows.map(([sp, t]) => `<li><b>${esc(sp)}</b>${esc(t).replace(/\n/g, "<br>")}</li>`).join("")}</ul>
+    return `<details class="hn-seasons"><summary>${mbRows(sm, u.id) ? `Licence notes in GHA ${esc(u.id)}` : `Seasons in GHA ${esc(u.id)}: ${rows.length} species`}</summary><ul class="hn-list">${rows.map(([sp, t]) => `<li><b>${esc(sp)}</b>${esc(t).replace(/\n/g, "<br>")}</li>`).join("")}</ul>
       <p class="hn-note" style="margin-top:6px">From Manitoba's GHA Hunting Season Table. Dates and licences: <a href="${PV.mb.regs}" target="_blank" rel="noopener">Manitoba Hunting Guide</a>.</p></details>`;
   }
   // Harvest here (alex: "add it all"): how many hunters went, how many animals were taken and the share who got one.
@@ -1554,12 +1557,13 @@ body.sport-hunt .leaflet-container .leaflet-control-attribution:not(.open) { max
       else if (u.p === "bc") rows = sbc && sbc.mu[u.id];
       else if (u.p === "qc" && sqc) rows = [...qcKeys(u).flatMap((k) => sqc.zone[k] || []), ...a.filter((x) => x.k === "zec").flatMap((x) => (zecRows(x) || []).map((r) => [r[0], `ZEC ${x.n.replace(/^Zec\s+/i, "")}: ${r[1]}`, r[2], r[3], r[4]]))];
       else if (u.p === "on" && son) rows = son.wmu[u.id] || son.wmu[String(u.id).replace(/-\d$/, "")];
+      else if (u.p === "mb") rows = mbRows(smb, u.id);
       else if (sx[u.p]) rows = sx[u.p].wmu[u.id];
       for (const n of openNames(rows)) open.add(n);
       if (rows && rows.length) known = true;
       if (u.p === "ab" || u.p === "bc") folds.push(seasonsHtml(`${u.p === "ab" ? "WMU" : "MU"} ${u.id}`, rows, seasonFoot(u, u.p === "ab" ? AB_REGS : regionPdf(u))), drawsHtml(u, draws, l), harvestHtml(u, harvest));
       else if (u.p === "qc" || u.p === "on") folds.push(seasonsHtml(zoneName(u), rows, seasonFoot(u, u.p === "qc" ? (sqc && sqc.url) || QC_REGS : PV.on.regs)));
-      else if (u.p === "mb") folds.push(mbHtml(u, smb));
+      else if (u.p === "mb") folds.push(rows ? seasonsHtml(zoneName(u), rows, mbFoot(smb)) : "", mbHtml(u, smb));
       else if (sx[u.p]) folds.push(seasonsHtml(zoneName(u), rows, seasonFoot(u, sx[u.p].url, sx[u.p])));
       const pv = PV[u.p];
       rules.push(u.p === "ab"
@@ -2369,6 +2373,7 @@ body.sport-hunt .leaflet-container .leaflet-control-attribution:not(.open) { max
           else if (u.p === "bc") { rows = sbc && sbc.mu[u.id]; link = regionPdf(u); src = `BC Hunting and Trapping Regulations Synopsis, Region ${u.r}`; }
           else if (u.p === "qc") { rows = sqc ? qcKeys(u).flatMap((k) => sqc.zone[k] || []) : null; link = (sqc && sqc.url) || QC_REGS; src = "Québec.ca hunting periods"; }
           else if (u.p === "on") rows = son && (son.wmu[u.id] || son.wmu[String(u.id).replace(/-\d$/, "")]);
+          else if (u.p === "mb" && mbRows(smb, u.id)) { rows = mbRows(smb, u.id); link = smb.url || link; src = `${smb.datesSrc || "Manitoba Hunting Guide"} (big game, typed in) and Manitoba's GHA Hunting Season Table`; }
           else if (sx[u.p]) { rows = sx[u.p].wmu[u.id]; link = sx[u.p].url || link; src = sx[u.p].src || src; }
           const mb = u.p === "mb" && smb && smb.gha[u.id];
           return { p: u.p, label: u.p === "bc" ? `MU ${u.id}` : u.p === "ab" ? `WMU ${u.id}` : zoneName(u, true), rows: rows && rows.length ? rows : null, mb: mb || null, link, src };
