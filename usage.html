@@ -256,7 +256,7 @@ section[data-panel] > h2:first-child { margin-top: 18px; }
     </div>
     <div id="flagsBox" hidden>
       <h2>Reported posts</h2>
-      <p class="muted">Trail reports, photos and grades riders flagged (⚑). 3 reports hide a post until you keep or remove it.</p>
+      <p class="muted">Trail reports, road reports, photos and grades riders flagged (⚑). 3 reports hide a post until you keep or remove it.</p>
       <div class="card" id="flags"></div>
     </div>
     <div id="friendsBox" hidden>
@@ -539,7 +539,7 @@ section[data-panel] > h2:first-child { margin-top: 18px; }
     }
     if (!data.length) { box.innerHTML = `<p class="muted" style="padding:10px">Nothing reported. 👍</p>`; return; }
     const pic = (path) => path ? `<img alt="" loading="lazy" style="width:72px;height:54px;object-fit:cover;border-radius:6px;vertical-align:middle" src="${esc(acct.client.storage.from("trail-photos").getPublicUrl(path).data.publicUrl)}">` : "";
-    const KIND = { report: "Trail report", photo: "Photo", grade: "Rider grades" };
+    const KIND = { report: "Trail report", photo: "Photo", grade: "Rider grades", road: "Road report (ADV)" };
     box.innerHTML = data.map((f, i) => `<div class="flag">
       <b>${KIND[f.kind] || esc(f.kind)}</b>${f.trail_name ? ` on ${esc(f.trail_name)}` : ""} <span class="tag bad">${f.flags} report${f.flags === 1 ? "" : "s"}${f.flags >= 3 ? ", hidden" : ""}</span>
       <div>${pic(f.path)} ${esc(f.body || (f.kind === "grade" ? "" : "(already deleted)"))}</div>

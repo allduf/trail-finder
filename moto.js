@@ -56,6 +56,16 @@
     const el = document.createElement("script"); el.src = ROADS_SRC; el.onload = () => ok(window.tfMotoRoads); el.onerror = () => { roadsLoad = null; no(new Error("moto-roads.js")); };
     document.head.append(el);
   }));
+  // Rider road reports (road-reports.js, alex 2026-12-07): gates, washouts, snow and trees down, loaded with Moto.
+  const RR_SRC = "road-reports.js" + (window.tfVer && window.tfVer["road-reports.js"] ? `?v=${window.tfVer["road-reports.js"]}` : (document.currentScript && new URL(document.currentScript.src).search) || "");
+  let rrLoad = null;
+  const RR = () => window.tfRoadReports || null;
+  const loadRR = () => RR() ? Promise.resolve(RR()) : rrLoad || (rrLoad = new Promise((ok) => {
+    const el = document.createElement("script"); el.src = RR_SRC; el.async = true;
+    el.onload = () => { const R = RR(); if (R) R.onChange(() => { if (isMoto()) drawPoints(); }); ok(R); };
+    el.onerror = () => { rrLoad = null; ok(null); };
+    document.head.append(el);
+  }));
   const OFM = { type: "vector", url: "https://tiles.openfreemap.org/planet" };
   const WFS = "https://openmaps.gov.bc.ca/geo/pub/wfs";
   const OVERPASS = ["https://overpass-api.de/api/interpreter", "https://maps.mail.ru/osm/tools/overpass/api/interpreter"];
@@ -172,6 +182,7 @@
     hot: { g: "Stops", label: "Hot springs", sub: "", on: true, minZoom: 7, icon: ["#e64980", "dot"] },
     shop: { g: "Stops", label: "Moto shops", sub: "Dealers and repair", minZoom: 8, icon: ["#5f3dc4", "dot"] },
     ferry: { g: "Stops", label: "Ferries", sub: "Landings, inland ferries too", on: true, minZoom: 7, icon: ["#0b7285", "dot"] },
+    reports: { g: "Roads", label: "Rider road reports", sub: "Locked gates, washouts, snow, trees down. From riders, may be out of date", on: true, minZoom: 7, icon: ["#b45309", "dot"] },
     cell: { g: "Signal", label: "Cell signal on roads", sub: "Likely LTE or 5G from any carrier (ISED data). No shading: likely no signal", minZoom: 8, icon: ["#4c6ef5", "box"] },
   };
   const GROUPS = ["Roads", "Stops", "Signal"];
@@ -185,6 +196,8 @@
   // The layers that colour the whole ground: one at a time (window.tfOneGround, winter.js).
   const GROUND = ["crown", "cell"];
   if (window.tfOneGround(shown, null, GROUND).length) store.set("motoLayers", [...shown]);
+  // Rider road reports came after riders saved their layers (2026-12-07): on once for them too.
+  if (!store.get("motoRepsOn", false)) { if (store.get("motoLayers", null)) { shown.add("reports"); store.set("motoLayers", [...shown]); } store.set("motoRepsOn", true); }
 
   // ---------- look ----------
   const css = document.createElement("style");
@@ -695,6 +708,8 @@ body:not(.sport-moto) .mt-flybar { display: none !important; }
   const PT = {
     fuel: { c: "#1971c2", t: "⛽", name: "Gas station" }, camp: { c: "#2b8a3e", t: "⛺", name: "Campsite" }, rec: { c: "#2b8a3e", t: "⛺", name: "BC rec site" },
     hot: { c: "#e64980", t: "♨", name: "Hot spring" }, shop: { c: "#5f3dc4", t: "🔧", name: "Moto shop" }, ferry: { c: "#0b7285", t: "⛴", name: "Ferry" },
+    road: { c: "#b45309", t: "🚧", name: "Rider road report" },   // road-reports.js: [lat, lon, its line, its fade]
+    roadold: { c: "#d9a77a", t: "🚧", name: "Rider road report" },   // an older one on a native 3D map, which draws one colour per kind
   };
   const pts = { fuel: null, camp: null, hot: null, shop: null, ferry: null };   // [[lat, lon, name, extra]] for all of Canada, or null
   const ptsGot = {}, live = { fuel: new Map(), camp: new Map(), hot: new Map(), shop: new Map(), ferry: new Map() };   // live = from OpenStreetMap, by 0.5° cell
@@ -830,7 +845,7 @@ body:not(.sport-moto) .mt-flybar { display: none !important; }
       const q = map.latLngToContainerPoint([p[0], p[1]]);
       if (room.some((o) => Math.abs(o.x - q.x) < GAP && Math.abs(o.y - q.y) < GAP)) return;
       room.push(q);
-      const m = L.marker([p[0], p[1]], { pane: "moto", icon: ICONS[k], keyboard: false, title: p[2] || PT[k].name });
+      const m = L.marker([p[0], p[1]], { pane: "moto", icon: ICONS[k], keyboard: false, title: p[2] || PT[k].name, opacity: k === "road" ? p[3] : 1 });
       m.on("click", (e) => { L.DomEvent.stopPropagation(e); openPoint(k, p); });
       ptLayer.addLayer(m);
     };
@@ -841,12 +856,17 @@ body:not(.sport-moto) .mt-flybar { display: none !important; }
       for (const p of list) { if (n > 400) break; if (b.contains([p[0], p[1]])) { put(k, p); n++; } }
     }
     if (shown.has("camp") && z >= 8) for (const p of recList()) put("rec", p);
+    // Rider road reports first in line for room? No: after the stops, so a gas station is never hidden by one. Faded by age.
+    const R = RR();
+    if (R && shown.has("reports") && z >= LAYERS.reports.minZoom) R.inBox(b).forEach((r) => put("road", [r.lat, r.lon, R.label(r), R.fade(r), r.id]));
     sync3d();
     toNative();
   }
   // A tap on a dot: its card. On a phone the sheet comes up to half if it was down, with the card at its top, so the
   // tap visibly does something (it only filled a card under the closed sheet before).
   function openPoint(k, p) {
+    // A rider road report opens the road's own card there, with the reports and the form (road-reports.js).
+    if (k === "road") setSpot(p[0], p[1], "tap"); else
     setSpot(p[0], p[1], "pin", { k, p });
     toPanel();
     // after this tap's copy on the flat map (in 3D), which lowers the sheet
@@ -1129,7 +1149,8 @@ body:not(.sport-moto) .mt-flybar { display: none !important; }
       const g = gradeOfTile(s.road), f = fitOf(g, cap);
       gradeHtml = `<p><span class="mt-badge" style="--c:${FIT[f][1]}">${esc(FIT[f][0])}</span></p><p><b>Grade ${g}: ${esc(GRADES[g][0])}</b> · ${esc(GRADES[g][1])}</p><p class="mt-note" data-osm>Looking up this road's details…</p>`;
     }
-    el.innerHTML = head + `<div data-stop></div>` + pinLine + gradeHtml + (s.pin ? `<div data-here></div>` : "") + `<div data-can><p class="mt-note">Checking where you can ride…</p></div><div data-near></div>`;
+    el.innerHTML = head + `<div data-stop></div>` + pinLine + gradeHtml + (s.pin ? `<div data-here></div>` : `<div data-rr class="mt-rr"></div>`) + `<div data-can><p class="mt-note">Checking where you can ride…</p></div><div data-near></div>`;
+    if (!s.pin) loadRR().then((R) => { const box = my === spotSeq && el.querySelector("[data-rr]"); if (R && box) R.fill(box, { lat: s.lat, lon: s.lon, road: () => (s.road && s.road.name) || "", isCurrent: () => my === spotSeq }); });
     el.querySelector(".mt-x").onclick = () => { el.hidden = true; spot = null; spotLayer.removeLayer(spotMarker); spotSeq++; renderNear(); };
     const ap = el.querySelector("[data-addpt]");
     if (ap) ap.onclick = () => addPoint([s.lat, s.lon]);
@@ -1740,13 +1761,19 @@ body:not(.sport-moto) .mt-flybar { display: none !important; }
       const es = r.edges.filter((e) => (e.names || []).some((n) => x.re.test(n)));
       if (!es.length) return;
       const a = es[0].begin_shape_index, b = es[es.length - 1].end_shape_index, mid = r.line[Math.min(r.line.length - 1, Math.round((a + b) / 2))];
-      out.push({ type: "season", stop: on === "stop", label: `${x.name}: ${on === "stop" ? "likely snowed in" : "may be snowed in"} (${x.why})`, p: mid, a, b });
+      out.push({ type: "season", stop: on === "stop", name: x.name, why: x.why, label: `${x.name}: ${on === "stop" ? "likely snowed in" : "may be snowed in"} (${x.why})`, p: mid, a, b });
     });
     return out;
   }
   async function closuresOf(r, locs) {
     const liveP = roadLive(L.latLngBounds(r.line)).catch(() => ({ list: [], failed: ["road events"] }));
+    loadRR().then((R) => R && R.prefetch(r.line)).catch(() => {});   // rider road reports: asked now, read while the rest is checked
     const d = await closureData(r), S = samplesOf(r), items = [], cap = capOf(cur());
+    const rrP = loadRR().then((R) => {
+      if (!R) return { list: [], failed: [] };
+      const near = segGrid(S.slice(1).map((s, k) => ({ geom: [S[k].p, s.p], s, k: k + 1 })));
+      return R.alongRoute(r.line, near);
+    }).catch(() => ({ list: [], failed: ["rider road reports"] }));
     const nearPoint = (p) => locs.some((q) => kmBetween(q, p) < 0.3);
     const add = (x) => { x.atPoint = !!x.p && nearPoint(x.p); items.push(x); };
     const zones = d.roads.ok ? d.roads.v : [];
@@ -1843,8 +1870,12 @@ body:not(.sport-moto) .mt-flybar { display: none !important; }
           p: hit.s.p, a: Math.min(hit.s.i, last), b: Math.max(hit.s.i, last) });   // the route's own point: going around leaves out the route's road, not a side road the event's spot is nearer
       });
     }
+    // Rider road reports within 60 m: dated and from riders, so a line to check, never a closure the route goes around by
+    // itself (Go around is the rider's choice).
+    const rr = await rrP, R = RR();
+    if (R) rr.list.forEach(({ r: x, hit }) => add({ type: "rider", stop: false, label: R.label(x), p: hit.s.p, a: hit.s.i, b: hit.s.i }));
     items.sort((x, y) => x.a - y.a);
-    return { items, failed: [!d.roads.ok && "forest roads", !d.areas.ok && "parks and closures", !d.fires.ok && "wildfires", ...live.failed].filter(Boolean), at: Date.now() };
+    return { items, failed: [!d.roads.ok && "forest roads", !d.areas.ok && "parks and closures", !d.fires.ok && "wildfires", ...live.failed, ...rr.failed].filter(Boolean), at: Date.now(), riders: !!R && R.ready() };
   }
   // ---------- city traffic ----------
   // No live traffic speeds are free and open in Canada (the 511 sites draw theirs as pictures, Google, HERE and TomTom
@@ -1905,14 +1936,18 @@ body:not(.sport-moto) .mt-flybar { display: none !important; }
     const c = r.closures;
     if (!c) return `<div class="mt-warn hard">Couldn't check the closures on this route. Check the province's road reports before you go.</div>`;
     const show = (x) => `<button type="button" data-show="${x.a},${Math.max(x.a + 1, x.b)}">Show</button>`;
-    const stops = c.items.filter((x) => x.stop), warns = c.items.filter((x) => !x.stop);
+    // Rider road reports in their own list after the official warnings, so they never push one of those off the card.
+    const stops = c.items.filter((x) => x.stop), warns = c.items.filter((x) => !x.stop && x.type !== "rider"), riders = c.items.filter((x) => x.type === "rider");
     let h = r.liveNote ? `<div class="mt-warn hard"><b>${r.file ? "Changed since you opened it" : "Changed since you planned it"}:</b> ${esc(r.liveNote)}</div>` : "";
     if (r.avoided.length) h += `<div class="mt-warn ok"><b>Went around ${r.avoided.length === 1 ? "a closure" : `${r.avoided.length} closures`}:</b> ${r.avoided.map((x) => esc(x.label)).join("; ").replace(/([^.…])$/, "$1.")}</div>`;
     h += stops.map((x) => `<div class="mt-warn"><b>Closed on this route:</b> ${esc(dot(x.label))} ${r.file ? "" : x.atPoint ? "One of your points is right there: move it to go around." : r.longWay && (x.type === "feat" || x.type === "cond") ? `Going around it adds ${r.longWay} km, so the route goes through: check it before you go.` : r.noWay ? "No way around it was found for this style." : ""} ${show(x)}</div>`).join("");
-    h += warns.slice(0, 6).map((x) => `<div class="mt-warn hard">${esc(dot(x.label))} ${show(x)}${x.p && !x.atPoint && !r.file ? ` <button type="button" data-avoid="${x.p[0].toFixed(5)},${x.p[1].toFixed(5)}">Go around</button>` : ""}</div>`).join("");
-    if (!stops.length && !warns.length) h += `<div class="mt-warn info">No ${r.avoided.length ? "other " : ""}closures, locked gates, washouts, bad forest roads or fire closures mapped on this route.</div>`;
+    const warnHtml = (x) => `<div class="mt-warn hard">${esc(dot(x.label))} ${show(x)}${x.p && !x.atPoint && !r.file ? ` <button type="button" data-avoid="${x.p[0].toFixed(5)},${x.p[1].toFixed(5)}">Go around</button>` : ""}</div>`;
+    h += warns.slice(0, 6).map(warnHtml).join("") + riders.slice(0, 6).map(warnHtml).join("");
+    if (riders.length > 6) h += `<p class="mt-note">${riders.length - 6} more rider road reports on this route: see the map.</p>`;
+    if (!stops.length && !warns.length && !riders.length) h += `<div class="mt-warn info">No ${r.avoided.length ? "other " : ""}closures, locked gates, washouts, bad forest roads or fire closures mapped on this route.</div>`;
     if (avoidMine.length) h += `<p class="mt-note">You chose to go around ${avoidMine.length} spot${avoidMine.length === 1 ? "" : "s"}. <button type="button" class="mt-link" data-r="unavoid">Stop going around them</button></p>`;
     h += `<p class="mt-note">${r.offline ? "Checked with what is saved on this phone (no signal)" : "Checked"}: forest road status and gates (BC and Alberta from the government and OpenStreetMap, the rest of Canada from OpenStreetMap), motor vehicle closures, reserves, wildfire closures and evacuations, and every province's 511 (highway closures, washouts, bridges out, incidents, roadwork, winter road conditions), checked again every 10 minutes while this route is open${c.at ? ` (last ${new Date(c.at).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })})` : ""}.${c.failed.length ? ` <b>Couldn't load ${esc(c.failed.join(", "))}</b>: try again with signal.` : ""} Gates and washouts change faster than any map.</p>`;
+    if (c.riders) h += `<p class="mt-note">Rider road reports from the last 30 days are included: reported by riders, may be out of date.</p>`;
     return h;
   }
   function encode6(pts) {
@@ -2411,7 +2446,7 @@ ${route.line.map((p) => `<trkpt lat="${p[0].toFixed(6)}" lon="${p[1].toFixed(6)}
   if (!VIEWS[view] && view) { view = "roads"; store.set("motoView", view); }
   function setView(k) {
     view = k; store.set("motoView", k);
-    shown = new Set(VIEWS[k].layers.concat(shown.has("shop") ? ["shop"] : []));
+    shown = new Set(VIEWS[k].layers.concat(["shop", "reports"].filter((l) => shown.has(l))));
     applyLayers();
   }
   function renderLayers() {
@@ -2459,7 +2494,7 @@ ${route.line.map((p) => `<trkpt lat="${p[0].toFixed(6)}" lon="${p[1].toFixed(6)}
     if (isMoto() && shown.has("roads")) { if (!ftenLayer._map) ftenLayer.addTo(map); } else if (ftenLayer._map) map.removeLayer(ftenLayer);
     drawPoints(); drawRange(); drawRules(); drawCell(); drawCrown();
     if (shown.has("camp")) loadRec();
-    loadLive();
+    loadLive(); repsView();
   }
   // Map key: what the colours mean.
   const keyCtl = L.control({ position: "bottomleft" });
@@ -2478,6 +2513,7 @@ ${route.line.map((p) => `<trkpt lat="${p[0].toFixed(6)}" lon="${p[1].toFixed(6)}
       + (shown.has("rules") ? `<b>Land</b>${["no", "roads", "fee", "ask"].map((k) => `<div>${i(RULES[k].color)}${esc(RULES[k].label)}</div>`).join("")}` : "")
       + (shown.has("crown") && window.tfCrown ? `<b>Crown land</b><div>${i(window.tfCrown.COL.crown)}Crown land: public</div><div>${i(window.tfCrown.COL.private)}Private land</div><div>${i(window.tfCrown.COL.lease)}Crown lease (SK farm land)</div>` : "")
       + (["fuel", "camp", "hot", "shop", "ferry"].some((k) => shown.has(k)) ? `<b>Stops</b>${["fuel", "camp", "hot", "shop", "ferry"].filter((k) => shown.has(k)).map((k) => `<div>${window.tfPin && window.tfLine ? window.tfPin(window.tfLine(PT[k].t, 11), { c: PT[k].c, size: "sm", cls: "mt-kpin" }) : i(PT[k].c, 1)}${esc(PT[k].name)}</div>`).join("")}` : "")
+      + (shown.has("reports") ? `<b>Riders</b><div>${window.tfPin && window.tfLine ? window.tfPin(window.tfLine(PT.road.t, 11), { c: PT.road.c, size: "sm", cls: "mt-kpin" }) : i(PT.road.c, 1)}Rider road report (paler when older)</div>` : "")
       + (route ? `<b>Your route</b><div>${i("#495057")}Paved</div><div>Dirt in the colours above</div>` : "")
       || "<p>No layers on: turn some on in Layers.</p>";
   }
@@ -2519,8 +2555,8 @@ ${route.line.map((p) => `<trkpt lat="${p[0].toFixed(6)}" lon="${p[1].toFixed(6)}
       if (!g.getSource("mt-pts")) {
         g.addSource("mt-pts", { type: "geojson", data: pdata });
         // Each stop as its pin (line-icons.js tfPinCanvas, the flat map's look: alex 2026-12-02), or a dot as before.
-        if (pinPics(g)) g.addLayer({ id: "mt-pts", type: "symbol", source: "mt-pts", layout: { "icon-image": ["concat", "mt-pin-", ["get", "k"]], "icon-allow-overlap": true, "icon-pitch-alignment": "viewport" } });
-        else g.addLayer({ id: "mt-pts", type: "circle", source: "mt-pts", paint: { "circle-color": ["get", "c"], "circle-radius": 7, "circle-stroke-color": "#fff", "circle-stroke-width": 2, "circle-pitch-alignment": "viewport" } });
+        if (pinPics(g)) g.addLayer({ id: "mt-pts", type: "symbol", source: "mt-pts", layout: { "icon-image": ["concat", "mt-pin-", ["get", "k"]], "icon-allow-overlap": true, "icon-pitch-alignment": "viewport" }, paint: { "icon-opacity": ["coalesce", ["get", "o"], 1] } });
+        else g.addLayer({ id: "mt-pts", type: "circle", source: "mt-pts", paint: { "circle-color": ["get", "c"], "circle-opacity": ["coalesce", ["get", "o"], 1], "circle-radius": 7, "circle-stroke-color": "#fff", "circle-stroke-width": 2, "circle-pitch-alignment": "viewport" } });
       } else g.getSource("mt-pts").setData(pdata);
     };
     if (g.style && (g.style._loaded || g.isStyleLoaded())) apply();
@@ -2547,7 +2583,7 @@ ${route.line.map((p) => `<trkpt lat="${p[0].toFixed(6)}" lon="${p[1].toFixed(6)}
       const q = g.project([x.p[1], x.p[0]]);
       if (room.some((o) => Math.abs(o.x - q.x) < GAP && Math.abs(o.y - q.y) < GAP)) return;
       room.push(q);
-      feats.push({ type: "Feature", properties: { n, c: PT[x.k].c, k: x.k }, geometry: { type: "Point", coordinates: [x.p[1], x.p[0]] } });
+      feats.push({ type: "Feature", properties: { n, c: PT[x.k].c, k: x.k, o: x.k === "road" ? x.p[3] : 1 }, geometry: { type: "Point", coordinates: [x.p[1], x.p[0]] } });
     });
     return { type: "FeatureCollection", features: feats };
   }
@@ -2576,49 +2612,91 @@ ${route.line.map((p) => `<trkpt lat="${p[0].toFixed(6)}" lon="${p[1].toFixed(6)}
   window.addEventListener("tf:3d", () => showRoads(isMoto() && shown.has("roads")));
   if (window.trailMap3d) on3d(window.trailMap3d);
 
-  // ---------- high points: snow and frost where the route climbs ----------
-  // Valhalla's elevation along the line, then the highest points (1,000 m and up, 25 km apart) get Open-Meteo's
-  // snow on the ground, the snow coming and the coldest hour in the next day at their own height. Riders on the
-  // forums: "the pass still had snow in June" is the classic surprise.
-  async function lookHigh(r) {
-    r.high = "loading";
-    try {
-      const step = Math.max(250, Math.round((r.km * 1000) / 1500));
-      const h = await postJ(`${VALHALLA}/height`, { encoded_polyline: encode6(r.line), resample_distance: step }, 30000);
-      const sh = h.shape ? h.shape.map((p) => [p.lat, p.lon]) : h.encoded_polyline ? decode6(h.encoded_polyline) : [], hh = h.height || [];
-      const pts = sh.map((p, i) => ({ p, m: hh[i], km: (i * step) / 1000 })).filter((x) => x.m != null);
-      const top = [];
-      for (const x of [...pts].sort((a, b) => b.m - a.m)) {
-        if (x.m < 1000 || top.length >= 3) break;
-        if (top.every((t) => Math.abs(t.km - x.km) > 25)) top.push(x);
-      }
-      if (!top.length) { r.high = pts.length ? { max: Math.max(...pts.map((x) => x.m)), top: [] } : null; renderRoute(); return; }
-      const q = new URLSearchParams({ latitude: top.map((t) => t.p[0].toFixed(3)).join(","), longitude: top.map((t) => t.p[1].toFixed(3)).join(","), elevation: top.map((t) => Math.round(t.m)).join(","),
-        hourly: "snow_depth,snowfall,temperature_2m", forecast_days: "2", timezone: "GMT" });
-      const j = await getJ(`https://api.open-meteo.com/v1/forecast?${q}`, 15000);
+  // ---------- snow on the route: the high points ----------
+  // ADV upgrade 3 (alex 2026-12-07, "the pass still had snow in June" is the classic surprise on the forums). Valhalla's
+  // heights along the line give the route's highest point and up to two more at 1,000 m and up, 25 km apart. At each:
+  // - snow on the ground now: Environment Canada's snow analysis (CaLDAS, 2.5 km, from snow observations and satellites;
+  //   the same reading as a trail's card, index.html tfLoam) where it has the point, else the weather models' snow depth;
+  // - new snow and the lowest temperature at the point's own height over the next 3 days: the middle value of GEM,
+  //   ECMWF and GFS (wxcheck.js tfWx.getChecked), with a note where the models disagree.
+  // Plus the roads that snow closes for months (SEASONAL above). All estimates, sources named; the card shows the
+  // usable parts first and fills in each source as it answers.
+  async function snowCheck(line, km, redraw) {
+    const step = Math.max(250, Math.round((km * 1000) / 1500));
+    const h = await postJ(`${VALHALLA}/height`, { encoded_polyline: encode6(line), resample_distance: step }, 30000);
+    const sh = h.shape ? h.shape.map((p) => [p.lat, p.lon]) : h.encoded_polyline ? decode6(h.encoded_polyline) : [], hh = h.height || [];
+    const pts = sh.map((p, i) => ({ p, m: hh[i], km: (i * step) / 1000 })).filter((x) => Number.isFinite(x.m));
+    if (!pts.length) return null;
+    const byH = [...pts].sort((a, b) => b.m - a.m), top = [byH[0]];
+    for (const x of byH) {
+      if (x.m < 1000 || top.length >= 3) break;
+      if (top.every((t) => Math.abs(t.km - x.km) > 25)) top.push(x);
+    }
+    // The three-model forecast counts three times against Open-Meteo's free daily allowance: asked for routes that reach
+    // 1,000 m, and for lower ones from October to April (snow down low). The snow analysis is asked for every route.
+    const m = new Date().getMonth(), ask = byH[0].m >= 1000 || m >= 9 || m <= 3;
+    const o = { max: byH[0].m, top: top.sort((a, b) => a.km - b.km), wx: ask ? "loading" : "skip", ec: "loading", note: "" };
+    const done = () => redraw && redraw(o);
+    done();
+    const Lm = window.tfLoam;
+    const ecP = (Lm && Lm.snowReady && Lm.snowLL ? Lm.snowReady(top.map((t) => `${t.p[0]},${t.p[1]}`)).then(() => {
+      top.forEach((t) => { const v = Lm.snowLL(t.p[0], t.p[1]); t.ec = v == null ? null : v; });
+    }) : Promise.resolve()).catch(() => {}).then(() => { o.ec = "done"; done(); });
+    const q = new URLSearchParams({ latitude: top.map((t) => t.p[0].toFixed(3)).join(","), longitude: top.map((t) => t.p[1].toFixed(3)).join(","), elevation: top.map((t) => Math.round(t.m)).join(","),
+      hourly: "snow_depth,snowfall,temperature_2m", forecast_days: "4", timezone: "auto" });
+    const url = `https://api.open-meteo.com/v1/forecast?${q}`;
+    const wxP = !ask ? Promise.resolve() : (window.tfWx && window.tfWx.getChecked ? window.tfWx.getChecked(url, 15000) : getJ(url, 15000)).then((j) => {
       const arr = Array.isArray(j) ? j : [j], now = Date.now();
       top.forEach((t, n) => {
-        const w = arr[n] && arr[n].hourly; if (!w) return;
-        let i = w.time.findIndex((x) => new Date(x + "Z").getTime() > now) - 1; if (i < 0) i = 0;
-        t.snow = w.snow_depth[i] || 0;
-        t.fall = w.snowfall.slice(i, i + 24).reduce((a, b) => a + (b || 0), 0);
-        t.low = Math.min(...w.temperature_2m.slice(i, i + 24).filter((x) => x != null));
+        const w = arr[n]; if (!w) return;
+        // From this hour on, 72 hours (the hours are the place's local time: timezone auto).
+        const H = w.hourly, off = (w.utc_offset_seconds || 0) * 1000;
+        if (!H || !Array.isArray(H.time)) return;
+        let i = H.time.findIndex((x) => Date.parse(x + "Z") - off > now) - 1; if (i < 0) i = 0;
+        const next = (k) => (Array.isArray(H[k]) ? H[k].slice(i, i + 72).filter((x) => typeof x === "number") : []);
+        if (Array.isArray(H.snow_depth) && typeof H.snow_depth[i] === "number") t.model = Math.round(H.snow_depth[i] * 100);
+        const f = next("snowfall"), l = next("temperature_2m");
+        if (f.length) t.fall = f.reduce((a, b) => a + b, 0);
+        if (l.length) t.low = Math.min(...l);
+        t.split = !!(w.check && (w.check.splits || []).some((x) => x.key === "snow" || x.key === "rain"));
       });
-      r.high = { max: top[0].m, top: top.sort((a, b) => a.km - b.km) };
-    } catch { r.high = null; }
-    if (route === r) renderRoute();
+      // Which models, once for the card; each point's row says where its models disagree.
+      o.note = window.tfWx && window.tfWx.noteHtml && arr[0] && arr[0].check ? window.tfWx.noteHtml({ ...arr[0], check: { ...arr[0].check, splits: [] } }, { cls: "mt-note" }) : "";
+      o.wx = "done";
+    }).catch(() => { o.wx = "fail"; }).then(done);
+    await Promise.all([ecP, wxP]);
+    return o;
+  }
+  function lookHigh(r) {
+    r.high = "loading";
+    snowCheck(r.line, r.km, (o) => { r.high = o; if (route === r) renderRoute(); })
+      .then((o) => { if (!o) { r.high = null; if (route === r) renderRoute(); } })
+      .catch(() => { r.high = null; if (route === r) renderRoute(); });
+  }
+  // One high point: snow on the ground (cm) and where it comes from.
+  const groundOf = (t) => (t.ec != null ? { cm: t.ec, src: "Environment Canada analysis" } : t.model != null ? { cm: t.model, src: "weather models" } : null);
+  function snowRowHtml(t, o) {
+    const g = groundOf(t), fall = t.fall != null ? Math.round(t.fall) : null, low = t.low != null && isFinite(t.low) ? Math.round(t.low) : null;
+    const snowy = (g && g.cm >= 3) || (fall != null && fall >= 1), cold = low != null && low <= 0;
+    const parts = [];
+    if (g) parts.push(`<span>Snow on the ground now:</span> ${g.cm} cm <small>(<span>${g.src}</span>)</small>`);
+    else if (o.ec === "loading" || o.wx === "loading") parts.push(`<span>Checking snow on the ground…</span>`);
+    if (fall != null) parts.push(`<span>New snow, next 3 days:</span> ${fall === 0 && t.fall >= 0.1 ? "<span>under 1 cm</span>" : `${fall} cm`}${t.split ? ` <small>(<span>the models disagree, less certain</span>)</small>` : ""}`);
+    if (low != null) parts.push(`<span>Lowest temperature, next 3 days:</span> ${low}°C${cold && !snowy ? ` <small>(<span>ice possible in the shade</span>)</small>` : ""}`);
+    if (!parts.length) parts.push(`<span>No snow estimate for this point right now.</span>`);
+    return `<div class="mt-warn ${snowy ? "" : cold ? "hard" : "info"}">${svg(IC.peak, 14)} <b>${Math.round(t.m).toLocaleString()} m</b> <span>at km</span> ${Math.round(t.km)} <button type="button" data-ll="${t.p[0]},${t.p[1]}">Show</button><br>${parts.join("<br>")}</div>`;
   }
   function highHtml(r) {
     if (!r.edges && !r.high) return "";
     if (r.high === undefined && navigator.onLine) { lookHigh(r); return ""; }
-    if (!r.high || r.high === "loading") return "";
-    if (!r.high.top.length) return `<p class="mt-note">${svg(IC.peak, 14)} Highest point about ${Math.round(r.high.max).toLocaleString()} m: no high passes.</p>`;
-    const rows = r.high.top.map((t) => {
-      const bad = t.snow >= 0.03 || t.fall >= 1, cold = t.low <= 0;
-      const say = t.snow >= 0.03 ? `snow on the ground (${Math.round(t.snow * 100)} cm)` : t.fall >= 1 ? `${Math.round(t.fall)} cm of snow forecast` : cold ? `no snow forecast, but ${Math.round(t.low)}°C: ice possible in the shade` : t.low != null && isFinite(t.low) ? `no snow forecast, low ${Math.round(t.low)}°C` : "no forecast";
-      return `<div class="mt-warn ${bad ? "" : cold ? "hard" : "info"}">${svg(IC.peak, 14)} <b>${Math.round(t.m).toLocaleString()} m</b> at km ${Math.round(t.km)}: ${esc(say)}. <button type="button" data-ll="${t.p[0]},${t.p[1]}">Show</button></div>`;
-    }).join("");
-    return `<h4>High points</h4>${rows}<p class="mt-note">Snow and temperatures at each point's height, now and the next 24 h: a weather model's estimate (Open-Meteo).</p>`;
+    // The roads snow closes for months, in short: their full line, Show and Go around are in the closures above.
+    const season = seasonalOn(r).map((x) => `<div class="mt-warn ${x.stop ? "" : "hard"}">${svg(IC.warn, 14)} <b>${esc(x.name)}</b>: <span>${x.stop ? "likely snowed in" : "may be snowed in"}</span> (${esc(x.why)})</div>`).join("");
+    if (r.high === "loading") return `<h4>Snow on the route</h4>${season}<p class="mt-note">Checking the route's high points…</p>`;
+    if (!r.high) return season ? `<h4>Snow on the route</h4>${season}` : "";
+    const o = r.high, src = [o.top.some((t) => t.ec != null) && "Environment Canada's snow analysis (CaLDAS, 2.5 km grid)", o.top.some((t) => t.ec == null && t.model != null) && "the weather models' snow depth"].filter(Boolean);
+    return `<h4>Snow on the route</h4>${season}${o.top.map((t) => snowRowHtml(t, o)).join("")}`
+      + (o.wx === "fail" ? `<p class="mt-note">The snow forecast couldn't load right now.</p>` : "")
+      + `<p class="mt-note"><span>The route's highest point${o.top.length > 1 ? "s" : ""}.</span>${src.length ? ` <span>Snow on the ground for ${o.top.length > 1 ? "each point's" : "its"} grid square, from</span> <span>${src.join(" and ")}</span><span>.</span>` : ""} <span>New snow and lows at ${o.top.length > 1 ? "each point's" : "its"} own height.</span> <span>Estimates: drifts, shade and plowing aren't in them.</span></p>${o.note || ""}`;
   }
   // Road conditions and ferries: the province's own sites (511 and friends), for each province the route crosses.
   const ROAD511 = { bc: ["DriveBC", "https://www.drivebc.ca/"], ab: ["511 Alberta", "https://511.alberta.ca/"], sk: ["SK Highway Hotline", "https://hotline.gov.sk.ca/"], mb: ["Manitoba 511", "https://www.manitoba511.ca/"],
@@ -3240,7 +3318,7 @@ ${route.line.map((p) => `<trkpt lat="${p[0].toFixed(6)}" lon="${p[1].toFixed(6)}
       }
       const cap = capOf(cur()), on = shown.has("roads");
       return { roads: on, road: FIT[fitOf(2, cap)][1], track: FIT[fitOf(3, cap)][1], ften: on ? ftenTiles(ftenSld()) : "",
-        pts: (sentPts = pts3d.slice()).map((x) => [x.p[0], x.p[1], x.k, PT[x.k].c, x.p[2] || PT[x.k].name]) };
+        pts: (sentPts = pts3d.slice()).map((x) => { const k = x.k === "road" && x.p[3] < 0.6 ? "roadold" : x.k; return [x.p[0], x.p[1], k, PT[k].c, x.p[2] || PT[k].name]; }) };
     },
     // Each kind's pin picture (2x PNG, base64) for native 3D, as the flat map draws it. The app builds of the next shared
     // build round draw them in place of their own dots (NativeMoto reading pics); builds
@@ -3287,6 +3365,8 @@ ${route.line.map((p) => `<trkpt lat="${p[0].toFixed(6)}" lon="${p[1].toFixed(6)}
       const st = r.edges ? routeStats(r) : null, c = await closuresOf(r, locs).catch(() => null);
       return { pct: st ? Math.round((100 * st.dirt) / Math.max(0.1, r.km)) : null, longest: st ? st.longest : null, closures: c };
     },
+    snowCheck: (line, km) => snowCheck(line, km),   // the snow at a route's high points, and its card part (phone test)
+    snowHtml: (o) => highHtml({ high: o, edges: [], line: [] }),
     heightsOf: async (line, km) => { const step = Math.max(250, Math.round((km * 1000) / 1500)); const h = await postJ(`${VALHALLA}/height`, { encoded_polyline: encode6(line), resample_distance: step }, 30000); const sh = h.shape ? h.shape.map((p) => [p.lat, p.lon]) : h.encoded_polyline ? decode6(h.encoded_polyline) : []; return sh.map((p, i) => ({ p, m: (h.height || [])[i], km: (i * step) / 1000 })).filter((x) => x.m != null); },
     // A blue dot found before Moto loaded sent its last "tf:you" too early: ask the map (index.html tfYouNow).
     you: () => { if (!you && window.tfYouNow) { const y = window.tfYouNow(); if (y) you = { lat: y.lat, lon: y.lon }; } return you ? [you.lat, you.lon] : null; },
@@ -3311,12 +3391,18 @@ ${route.line.map((p) => `<trkpt lat="${p[0].toFixed(6)}" lon="${p[1].toFixed(6)}
     setSpot(e.latlng.lat, e.latlng.lng, "tap");
     toPanel();
   });
+  // The rider road reports in view (zoom 7 and in), read once every 5 minutes per box; the pins come when they're in.
+  let repsOk = false;   // not before Moto's map has shown (sync's first start)
+  function repsView() {
+    if (!repsOk || !isMoto() || !shown.has("reports") || map.getZoom() < LAYERS.reports.minZoom) return;
+    loadRR().then((R) => { if (R && isMoto()) R.load(map.getBounds().pad(0.15)); });
+  }
   let moveTimer = 0;
   map.on("moveend", () => {
     if (!isMoto()) return;
     drawPoints(); zoomNote();
     clearTimeout(moveTimer);
-    moveTimer = setTimeout(() => { drawRules(); drawCell(); loadRec(); loadLive(); if (!spot) renderNow(); }, 500);
+    moveTimer = setTimeout(() => { drawRules(); drawCell(); loadRec(); loadLive(); repsView(); if (!spot) renderNow(); }, 500);
   });
   map.on("zoomend", () => { if (isMoto()) renderLayers(); });
   let started = false;
@@ -3325,7 +3411,7 @@ ${route.line.map((p) => `<trkpt lat="${p[0].toFixed(6)}" lon="${p[1].toFixed(6)}
     for (const l of allMoto) { if (on && !map.hasLayer(l)) l.addTo(map); else if (!on && map.hasLayer(l)) map.removeLayer(l); }
     if (on && !keyCtl._map) keyCtl.addTo(map); else if (!on && keyCtl._map) keyCtl.remove();
     if (!on) { if (planning) setPlanning(false); showRoads(false); drawPoints(); drawCrown(); stopFly(); watchSafe(); sync3d(); return; }
-    if (!started) { started = true; ["fuel", "camp", "hot", "shop", "ferry"].forEach(loadPts); }
+    if (!started) { started = true; ["fuel", "camp", "hot", "shop", "ferry"].forEach(loadPts); setTimeout(() => { repsOk = true; repsView(); }, 1500); }   // after the map shows
     renderBike(); renderLayers(); applyLayers(); drawWaypoints(); drawRoute(); renderRoute(); renderNow(); renderNear(); renderSafe(); watchSafe(); renderTrips();
     if (planPts.length >= 2 && !route) buildRoute();
   }

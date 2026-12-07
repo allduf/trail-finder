@@ -4,6 +4,8 @@
 -- keeps it (dismiss the reports). "Hide this rider" is kept on the phone (moderation.js), nothing here.
 -- Rider-added trails keep their own reports (rider-trails.sql).
 -- Run once in the Supabase SQL editor, after trail-reports.sql, trail-photos.sql, trail-grades.sql and usage.sql.
+-- road-reports.sql (ADV rider road reports) adds kind 'road' and replaces tf_flag_list / tf_flag_done below with
+-- versions that know it: if this file is ever run again, run road-reports.sql after it.
 
 create table if not exists public.content_flags (
   id bigint generated always as identity primary key,
