@@ -516,7 +516,7 @@ dialog.acct .acct-out-row { justify-content: space-between; align-items: center;
     try {
       const out = { made_by: "Trail Finder", made_at: new Date().toISOString(),
         account: { email: api.user.email, name: api.name() || null, created_at: api.user.created_at, last_sign_in_at: api.user.last_sign_in_at } };
-      const tables = { settings: "settings", rides: "rides", saved_spots_and_pins: "ski_points", trail_reports: "trail_reports", trail_grades: "trail_grades",
+      const tables = { settings: "settings", rides: "rides", saved_spots_and_pins: "ski_points", trail_reports: "trail_reports", road_reports: "road_reports", trail_grades: "trail_grades",
         trail_photos: "trail_photos", trails_you_added: "rider_trails", trail_votes: "rider_trail_votes", reports_of_bad_content: "content_flags" };
       for (const [name, table] of Object.entries(tables)) {
         const { data, error } = await c.from(table).select("*").eq("user_id", uid).limit(5000).then((r) => r, (e) => ({ error: e }));
