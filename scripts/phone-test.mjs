@@ -1494,6 +1494,32 @@ async function fullKeysCheck() {
   results.push({ sport: "app", step: `iPhone builds ${FIRST_FULL.build}+ keep native 3D only`, ok: !problems.length, note: problems.join(" · "), shot: "" });
   console.log(`${problems.length ? "✗" : "✓"} App builds: iPhone builds ${FIRST_FULL.build}+ keep native 3D only${problems.length ? "\n    " + problems.join("\n    ") : ""}`);
 }
+// Android testers get native 3D from build ANDROID_FULL on (alex 2026-12-07): on that build (and later), the page counts
+// as native 3D only (tfNative.full()); on the build before, the web 3D map stays. ANDROID_FULL must
+// never go up (builds already on phones would go back to the web 3D map): it can't pass FIRST_ANDROID_FULL.
+const FIRST_ANDROID_FULL = 293;
+async function androidFullCheck() {
+  const src = await readFile(join(root, "native-map.js"), "utf8"), m = src.match(/const\s*ANDROID_FULL\s*=\s*(\d+)/);
+  const problems = [];
+  if (!m) problems.push("ANDROID_FULL not found in native-map.js");
+  else if (Number(m[1]) > FIRST_ANDROID_FULL) problems.push(`ANDROID_FULL is ${m[1]}: Android builds ${FIRST_ANDROID_FULL} to ${Number(m[1]) - 1} would go back to the web 3D map`);
+  const keys = await androidKeys();
+  for (const build of [FIRST_ANDROID_FULL, FIRST_ANDROID_FULL - 1]) {
+    const p = await phone(), { page } = p;
+    try {
+      await p.ctx.addInitScript(appStandIn, { platform: "android", keys, admin: false, photos: "sharp", build });
+      await page.goto(SITE + "index.html", { waitUntil: "domcontentloaded", timeout: 60_000 });
+      await page.waitForFunction(() => !!(window.tfNative && window.tfNative.full), null, { timeout: 30_000 });
+      await wait(1500);
+      const full = await page.evaluate(() => window.tfNative.full());
+      if (build >= FIRST_ANDROID_FULL && !full) problems.push(`Android build ${build} isn't treated as native 3D only (a tester would get the web 3D map)`);
+      if (build < FIRST_ANDROID_FULL && full) problems.push(`Android build ${build} is treated as native 3D only, before alex's switch`);
+    } catch (e) { problems.push(`build ${build}: ${String(e.message || e).split("\n")[0].slice(0, 160)}`); }
+    await p.ctx.close().catch(() => {});
+  }
+  results.push({ sport: "app", step: `Android builds ${FIRST_ANDROID_FULL}+ get native 3D, older ones the web 3D map`, ok: !problems.length, note: problems.join(" · "), shot: "" });
+  console.log(`${problems.length ? "✗" : "✓"} App builds: Android builds ${FIRST_ANDROID_FULL}+ get native 3D, older ones the web 3D map${problems.length ? "\n    " + problems.join("\n    ") : ""}`);
+}
 // Test phones send no usage (alex's Problems list, 2026-11-22): the side-by-side check's iPhone simulator and Android
 // emulator open http://localhost:8080 (the Android phone check http://10.0.2.2:8080) and close the app on purpose, so
 // usage.js read each restart as a crash: 25 "MTB · flat map" crashes in one day, none a real person's. usage.js runs
@@ -1732,7 +1758,7 @@ async function usagePrivateCheck() {
 // In the page before its own scripts: Satellite picked before (in Skiing, the other sports and the Satellite button's
 // "back to"), Summer or Live for Skiing's 3D photos, and (platform) the app's stand-in.
 // window.__tm: what the page asked of TrailMap (opens), fail = open() refuses, fire(name, e) = an event from the app.
-function appStandIn({ platform, keys, admin, photos }) {
+function appStandIn({ platform, keys, admin, photos, build }) {
   try {
     localStorage.setItem("tf:sport", JSON.stringify("ski"));
     for (const k of ["basemapSki", "basemap4", "basemapPrev"]) localStorage.setItem("tf:" + k, JSON.stringify("sat"));
@@ -1772,7 +1798,8 @@ function appStandIn({ platform, keys, admin, photos }) {
   const app = (window.__app = { fns: [], minimized: 0, back: () => app.fns.forEach((f) => f({ canGoBack: history.length > 1 })) });
   const App = new Proxy({}, { get: (_, k) => (k === "then" ? undefined
     : k === "addListener" ? (name, fn) => { if (name === "backButton" && typeof fn === "function") app.fns.push(fn); return ok({ remove() {} }); }
-    : k === "minimizeApp" ? () => { app.minimized++; return ok(); } : () => ok({})) });
+    : k === "minimizeApp" ? () => { app.minimized++; return ok(); }
+    : k === "getInfo" ? () => ok(build ? { build: String(build), version: "1.0" } : {}) : () => ok({})) });
   window.Capacitor = { isNativePlatform: () => true, getPlatform: () => platform, isPluginAvailable: (n) => n === "TrailMap",
     registerPlugin: (n) => (n === "TrailMap" ? TrailMap : n === "App" ? App : other()), Plugins: { TrailMap } };
 }
@@ -2529,7 +2556,7 @@ async function appBuild(kind, desk = false) {
       });
       await check("the one map draws nothing (Low Power Mode): flat map back with a note", () => notDrawn(["ski", "hike"]));
     } else if (kind === "android") {
-      // Testers: the web 3D map (Android's native 3D is alex's only for now). friends.js keeps "tf-admin" for alex's
+      // Testers on Android builds before 293: the web 3D map (from 293 on, native 3D: androidFullCheck). friends.js keeps "tf-admin" for alex's
       // account only, so it's set again just before alex's tap.
       await check("testers' 3D (web) opens on Winter", async () => {
         await ev(() => localStorage.removeItem("tf-admin"));
@@ -2859,6 +2886,7 @@ await photoWaitCheck().catch((e) => results.push({ sport: "app", step: "3D photo
 await hikeBackCheck().catch((e) => results.push({ sport: "app", step: "Plan a hike: out and back to a point put in isn't an error", ok: false, note: String(e.message || e).slice(0, 200), shot: "" }));
 await seeThroughCheck().catch((e) => results.push({ sport: "app", step: "Page stays see-through over the phone's map (quick reopen)", ok: false, note: String(e.message || e).slice(0, 200), shot: "" }));
 await fullKeysCheck().catch((e) => results.push({ sport: "app", step: `iPhone builds ${FIRST_FULL.build}+ keep native 3D only`, ok: false, note: String(e.message || e).slice(0, 200), shot: "" }));
+await androidFullCheck().catch((e) => results.push({ sport: "app", step: `Android builds ${FIRST_ANDROID_FULL}+ get native 3D, older ones the web 3D map`, ok: false, note: String(e.message || e).slice(0, 200), shot: "" }));
 await testPhonesCheck().catch((e) => results.push({ sport: "app", step: "Test phones send no usage", ok: false, note: String(e.message || e).slice(0, 200), shot: "" }));
 await lateCrashCheck().catch((e) => results.push({ sport: "app", step: "A crash reopened late is still reported", ok: false, note: String(e.message || e).slice(0, 200), shot: "" }));
 await gpsGapCheck().catch((e) => results.push({ sport: "app", step: "A GPS gap on a ski tour is explained under the map", ok: false, note: String(e.message || e).slice(0, 200), shot: "" }));

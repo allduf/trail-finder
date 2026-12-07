@@ -103,6 +103,9 @@ These are alex's standing rules. Follow them in every session, every sport, ever
   script asking for 3D all open native 3D; if it can't open, the flat map stays with a note. Never add a key to `FULL`
   in `native-map.js` (builds already on phones would lack it and go back to the web 3D map), and never take one out of
   `NativeLayers.all`. A new native feature shows from the build that has it.
+- Android testers get native 3D only from Android build 293 (alex 2026-12-07, after real phones in Firebase Test Lab
+  passed every sport): `ANDROID_FULL` in `native-map.js`. Older Android builds keep the web 3D map. Never raise
+  `ANDROID_FULL` (builds already on phones would go back to the web 3D map); the phone test checks it.
 - Skiing always opens on the Winter map (alex 2026-11-21: "winter should always be by default in skiing"): the flat
   map, the web 3D map and native 3D, on the website, iPhone and Android, whatever style was picked there before. A
   style picked in Skiing lasts until another sport is picked or the app is closed (in 3D, Satellite and Sat + names
