@@ -58,7 +58,7 @@
   }));
   const OFM = { type: "vector", url: "https://tiles.openfreemap.org/planet" };
   const WFS = "https://openmaps.gov.bc.ca/geo/pub/wfs";
-  const OVERPASS = ["https://overpass-api.de/api/interpreter", "https://overpass.private.coffee/api/interpreter"];
+  const OVERPASS = ["https://overpass-api.de/api/interpreter", "https://maps.mail.ru/osm/tools/overpass/api/interpreter"];
 
   // ---------- icons ----------
   const svg = (d, size = 20) => `<svg viewBox="0 0 24 24" width="${size}" height="${size}" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
