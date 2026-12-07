@@ -133,6 +133,8 @@
     if (n) window.dispatchEvent(new CustomEvent("tf:ski-ates", { detail: { count: n } }));
   }
   window.addEventListener("tf:ski-data", (e) => { skiData = e.detail; if (isSki() && on && map.getBounds().intersects(BOX)) load(); applyAtes(); });
+  // Skiing's routes come square by square (winter.js loadCanada, data/ski-home/): the official classes go on each batch.
+  window.addEventListener("tf:ski-more", applyAtes);
 
   // ---------- map ----------
   map.createPane("rogers").style.zIndex = 405;   // under the ski routes (420), over the slope shading
