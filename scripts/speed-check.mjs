@@ -15,13 +15,14 @@
 //    on the graphics card (textures, counted as the page makes and frees them) and the map's layers. Fails when one is
 //    more than MEM_PCT % and MEM_MB higher than main's.
 //  - Switches at iPhone size, the processor slowed 4x: MTB's first trails after opening in Hunting, and the slowest
-//    MTB Layers switch. Fails like opening (alex 2026-12-07: "The 2sec roule apply for everything").
+//    MTB Layers switch; Old vs new photos with the photo archive played by the test. Fails like opening (alex
+//    2026-12-07: "The 2sec roule apply for everything").
 // Times come from a test computer drawing 3D in software: much slower than a phone, so only main against this change
 // counts, never a number on its own. Both run in the same browser, one after the other, so they see the same computer.
 //
 // Run: BASE=../main-copy node scripts/speed-check.mjs   (needs playwright and its Chromium: Chromium is the browser that
 // lets a test read memory and time the page's work). Without BASE it measures this folder only and fails nothing.
-// Optional: ONLY (some steps: opening,turning,memory,switches), ROUNDS (3; the computer check runs 1), OUT (speed-check-out), DATA (folder for data/ files a copy doesn't have;
+// Optional: ONLY (some steps: opening,turning,memory,switches,photos), ROUNDS (3; the computer check runs 1), OUT (speed-check-out), DATA (folder for data/ files a copy doesn't have;
 // default this folder), CHROMIUM (a Chromium to use).
 
 import { createServer } from "node:http";
@@ -228,15 +229,15 @@ async function switches(site) {
     await page.waitForFunction(() => window.__sw.first > 0, null, { timeout: 20_000, polling: 100 }).catch(() => {});
     const mtb = Math.round(await page.evaluate(() => window.__sw.first)) || null;
     await wait(6000);
-    // Every Layers switch in MTB, on and off (styles and Tilt for 3D left out).
+    // Every Layers switch in MTB, on and off (styles and Tilt for 3D left out; Old vs new photos has its own step, 5).
     let worst = 0, worstName = "";
     await page.click("#layersBtn").catch(() => {});
     await wait(600);
-    const n = await page.evaluate(() => document.querySelectorAll("#layersMenu .lm-list button[aria-pressed]:not(#tilt3dBtn)").length);
+    const n = await page.evaluate(() => document.querySelectorAll("#layersMenu .lm-list button[aria-pressed]:not(#tilt3dBtn):not(#photoBtn)").length);
     for (let i = 0; i < n; i++) {
       for (let pass = 0; pass < 2; pass++) {
         const r = await page.evaluate(async (i) => {
-          const el = document.querySelectorAll("#layersMenu .lm-list button[aria-pressed]:not(#tilt3dBtn)")[i];
+          const el = document.querySelectorAll("#layersMenu .lm-list button[aria-pressed]:not(#tilt3dBtn):not(#photoBtn)")[i];
           if (!el || !(el.offsetWidth || el.offsetHeight)) return null;
           const s = window.__sw;
           // Only once the map is quiet (nothing changed and the page free for 800 ms, up to 6 s): what is still loading
@@ -261,10 +262,51 @@ async function switches(site) {
   } finally { await ctx.close(); }
 }
 
+// 5. Old vs new photos in MTB at iPhone size, processor 4x slower, with Esri's photo archive played by the test (each
+// tile map answer after 150 ms, as on a phone's signal; each photo's date after 2 s, as Esri's photo metadata took
+// 0.7 to 3.5 s on 2026-12-07; 16 photos here): the time from the switch to the photos on the map. It waited for every
+// photo and every date first (about 7 to 19 s with the real archive; alex 2026-12-07: "The 2sec roule apply for everything").
+async function photos(site) {
+  const ctx = await context(PHONE), page = await ctx.newPage();
+  try {
+    await ctx.addInitScript(() => { try { localStorage.setItem("tf:sport", JSON.stringify("mtb")); } catch {} });
+    const N = 16, later = (ms) => new Promise((ok) => setTimeout(ok, ms));
+    const PNG = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==", "base64");
+    await page.route("https://s3-us-west-2.amazonaws.com/config.maptiles.arcgis.com/**", (r) => r.fulfill({ contentType: "application/json", headers: { "access-control-allow-origin": "*" },
+      body: JSON.stringify(Object.fromEntries(Array.from({ length: N }, (_, i) => [String(100 + i), { itemTitle: `World Imagery (Wayback ${2025 - i}-06-01)`,
+        itemURL: `https://wayback.maptiles.arcgis.com/arcgis/rest/services/World_Imagery/WMTS/1.0.0/default028mm/MapServer/tile/${100 + i}/{level}/{row}/{col}`,
+        metadataLayerUrl: `https://metadata.maptiles.arcgis.com/arcgis/rest/services/World_Imagery_Metadata_${100 + i}/MapServer` }]))) }));
+    await page.route("https://wayback.maptiles.arcgis.com/**", async (r) => {
+      const u = r.request().url(), m = u.match(/tilemap\/(\d+)\//);
+      if (!m) return r.fulfill({ contentType: "image/png", headers: { "access-control-allow-origin": "*" }, body: PNG });
+      await later(150);
+      return r.fulfill({ contentType: "application/json", headers: { "access-control-allow-origin": "*" }, body: JSON.stringify({ data: [1], select: [+m[1]] }) });
+    });
+    await page.route("https://metadata.maptiles.arcgis.com/**", async (r) => {
+      const y = 2025 - (+(r.request().url().match(/Metadata_(\d+)/) || [0, 100])[1] - 100);
+      await later(2000);
+      return r.fulfill({ contentType: "application/json", headers: { "access-control-allow-origin": "*" }, body: JSON.stringify({ features: [{ attributes: { SRC_DATE2: Date.UTC(y, 5, 1), SRC_RES: 0.5 } }] }) });
+    });
+    const cdp = await ctx.newCDPSession(page);
+    await cdp.send("Emulation.setCPUThrottlingRate", { rate: 4 });
+    await firstOpen(page, site);
+    await wait(8000);
+    await page.click("#layersBtn");
+    await wait(800);
+    return Math.round(await page.evaluate(() => new Promise((ok) => {
+      const m = window.tfLeaflet, t0 = performance.now();
+      const done = (e) => { if ((e.layer.options || {}).pane === "psNew") { m.off("layeradd", done); ok(performance.now() - t0); } };
+      m.on("layeradd", done);
+      setTimeout(() => ok(30000), 30000);
+      [...document.querySelectorAll("#layersMenu button")].find((b) => /Old vs new/.test(b.textContent)).click();
+    })));
+  } finally { await ctx.close(); }
+}
+
 const copies = [["main", BASE], ["this change", HERE]].filter(([, d]) => d);
 const servers = await Promise.all(copies.map(([, d]) => serve(d)));
 const sites = servers.map((s) => `http://127.0.0.1:${s.address().port}/`);
-const got = copies.map(() => ({ open: [], worst: [], p95: [], reads: [], work: [], heap: [], gpu: [], textures: [], layers: [], mtb: [], toggle: [] }));
+const got = copies.map(() => ({ open: [], worst: [], p95: [], reads: [], work: [], heap: [], gpu: [], textures: [], layers: [], mtb: [], toggle: [], photos: [] }));
 const errors = [], slowest = [];
 for (let round = 0; round < ROUNDS; round++) {
   // main and this change take turns, starting with the other one each round, so a slower moment hits both alike.
@@ -272,12 +314,13 @@ for (let round = 0; round < ROUNDS; round++) {
   if (round % 2) order.reverse();
   for (const i of order) {
     const [label] = copies[i], site = sites[i], g = got[i];
-    for (const [what, fn] of [["opening", () => opening(site)], ["turning", () => turning(site, label.replace(/\s+/g, "-"), round)], ["memory", () => memory(site)], ["switches", () => switches(site)]].filter(([w]) => !process.env.ONLY || process.env.ONLY.split(",").includes(w))) {
+    for (const [what, fn] of [["opening", () => opening(site)], ["turning", () => turning(site, label.replace(/\s+/g, "-"), round)], ["memory", () => memory(site)], ["switches", () => switches(site)], ["photos", () => photos(site)]].filter(([w]) => !process.env.ONLY || process.env.ONLY.split(",").includes(w))) {
       try {
         const r = await fn();
         if (what === "opening") g.open.push(r);
         else if (what === "turning") { g.worst.push(r.worst); g.p95.push(r.p95); g.reads.push(r.reads); g.work.push(r.work); }
         else if (what === "memory") { g.heap.push(r.heap); g.gpu.push(r.gpu); g.textures.push(r.textures); g.layers.push(r.layers); }
+        else if (what === "photos") g.photos.push(r);
         else { g.mtb.push(r.mtb); g.toggle.push(r.layers); if (r.layer) slowest[i] = r.layer; }
         console.log(`  round ${round + 1}, ${label}, ${what}: ${JSON.stringify(r)}`);
       } catch (e) { errors.push(`${label}, ${what}: ${String(e.message || e).split("\n")[0].slice(0, 160)}`); console.log(`  round ${round + 1}, ${label}, ${what}: failed: ${e.message}`); }
@@ -306,6 +349,8 @@ if (worse("mtb", OPEN_PCT, OPEN_MS)) problems.push(`MTB's first trails after Hun
 if (base && head.mtb != null && base.mtb != null && head.mtb > 2000 && head.mtb > base.mtb + 100 * LOOSE) problems.push(`MTB's first trails after Hunting take ${head.mtb} ms, over the 2-second rule and slower than main (${base.mtb} ms)`);
 if (worse("toggle", OPEN_PCT, OPEN_MS)) problems.push(`the slowest MTB Layers switch (${slowest[slowest.length - 1] || "?"}) takes ${head.toggle} ms, main ${base.toggle} ms`);
 if (base && head.toggle != null && base.toggle != null && head.toggle > 2000 && head.toggle > base.toggle + 100 * LOOSE) problems.push(`the slowest MTB Layers switch (${slowest[slowest.length - 1] || "?"}) takes ${head.toggle} ms, over the 2-second rule and slower than main (${base.toggle} ms)`);
+if (worse("photos", OPEN_PCT, OPEN_MS)) problems.push(`Old vs new photos take ${head.photos} ms to show, main ${base.photos} ms`);
+if (base && head.photos != null && base.photos != null && head.photos > 2000 && head.photos > base.photos + 100 * LOOSE) problems.push(`Old vs new photos take ${head.photos} ms to show, over the 2-second rule and slower than main (${base.photos} ms)`);
 const missing = ["open", "worst", "heap", "mtb"].filter((k) => head[k] == null && (!process.env.ONLY || process.env.ONLY.includes({ open: "opening", worst: "turning", heap: "memory", mtb: "switches" }[k])));
 if (missing.length) problems.push(`this change couldn't be measured (${missing.join(", ")}): ${errors.filter((e) => e.startsWith("this change")).slice(0, 2).join("; ")}`);
 
@@ -316,6 +361,7 @@ const md = ["## Speed and memory (Chromium, main against this change)", "",
   row("Opening to the Sport button (iPhone size)", "open", " ms"), row("Worst frame turning and moving Skiing 3D (computer)", "worst", " ms"),
   row("95% of frames under (computer)", "p95", " ms"), row("Processor work for a turning frame, middle (computer)", "work", " ms"), row("Waits on the graphics card while moving", "reads", ""),
   row("MTB's first trails after Hunting (iPhone size, processor 4x slower)", "mtb", " ms"), row(`Slowest MTB Layers switch (${slowest[slowest.length - 1] || "?"})`, "toggle", " ms"),
+  row("Old vs new photos on the map (archive played by the test)", "photos", " ms"),
   row("JS heap in Skiing 3D (iPhone size)", "heap", " MB"), row("Pictures on the graphics card", "gpu", " MB"), row("Map layers", "layers", ""), "",
   "Times are from a test computer drawing 3D in software (much slower than a phone): only main against this change counts.",
   errors.length ? `\nSteps that failed: ${errors.slice(0, 6).join("; ")}` : ""].join("\n");
