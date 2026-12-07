@@ -36,7 +36,7 @@ const chunkId = (lat, lon) => `${Math.floor(lat / CHUNK_LAT) * CHUNK_LAT}_${(Mat
 const chunkBox = (id) => { const [s, w] = id.split("_").map(Number); return [s, w, s + CHUNK_LAT, round(w + CHUNK_LON)]; };
 
 // ---------- the same rules as scripts/build-hike.mjs ----------
-const KEEP = ["name", "highway", "sac_scale", "surface", "trail_visibility", "foot", "access", "bicycle", "mtb:scale", "mtb:scale:imba", "mtb:type", "footway", "lit", "operator", "website", "description", "incline", "ref", "seasonal", "informal", "wikimedia_commons", "image", "wikidata"];
+const KEEP = ["name", "highway", "hiking", "sac_scale", "surface", "trail_visibility", "foot", "access", "bicycle", "mtb:scale", "mtb:scale:imba", "mtb:type", "footway", "lit", "operator", "website", "description", "incline", "ref", "seasonal", "informal", "wikimedia_commons", "image", "wikidata"];
 const FOOT_OK = /^(yes|designated|permissive)$/;
 // Quebec maps many hiking trails as tracks (Sentier de la Montagne Noire, Saint-Donat): a named track called a trail is one.
 const TRAIL_TRACK = /\b(sentier|trail|portage)\b/i;

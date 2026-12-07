@@ -1,0 +1,1 @@
+Hiking now shows mountain bike trails that OpenStreetMap also marks for walkers as hiking trails. ||| La randonnée affiche maintenant comme sentiers de randonnée les sentiers de vélo de montagne qu'OpenStreetMap indique aussi pour les marcheurs.
