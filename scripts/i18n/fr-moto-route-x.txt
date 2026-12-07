@@ -1,0 +1,1 @@
+Adventure moto: closing Plan a route with X now clears the route, so it no longer comes back each time you open Moto. ||| Moto d'aventure : fermer Planifier un itinéraire avec le X efface maintenant l'itinéraire, qui ne revient plus chaque fois que vous ouvrez Moto.

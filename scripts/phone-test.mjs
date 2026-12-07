@@ -1190,6 +1190,26 @@ async function sportRun(sport, dev) {
     }, 600);
   }
 
+  // X on Plan a route closes the route for good (alex's iPhone 2026-12-07: "Everytime I open moto that route shows up
+  // even when I click x. When I oppen the app again it shows the route"). The points stayed saved on the device, so
+  // each time Moto opened the same route was drawn again.
+  if (sport === "moto") {
+    await step(p, sport, "Plan a route X clears it", async () => {
+      await page.evaluate(() => window.tfMoto.trip.planFrom([50.32, -122.8]));
+      await page.waitForFunction(() => !document.getElementById("mtRoute").hidden && JSON.parse(localStorage.getItem("tf:motoPlan") || "[]").length === 1, null, { timeout: 5000 })
+        .catch(() => { throw new Error("Plan a route didn't open with its start point"); });
+      await page.evaluate(() => document.querySelector("#mtRoute .mt-x").click());
+      const shown = () => page.evaluate(() => [...document.querySelectorAll(".mt-wp")].filter((e) => e.offsetParent && !e.closest("#mtRoute")).length);
+      const kept = await page.evaluate(() => JSON.parse(localStorage.getItem("tf:motoPlan") || "[]").length);
+      if (kept) throw new Error(`after X the route's ${kept} point(s) stayed saved: the route comes back next time Moto opens`);
+      if (await shown()) throw new Error("after X the route's points still show on the map");
+      await page.evaluate(() => window.dispatchEvent(new Event("tf:sport")));   // Moto shown again
+      await page.waitForTimeout(300);
+      if (!(await page.evaluate(() => document.getElementById("mtRoute").hidden)) || (await shown())) throw new Error("the closed route came back when Moto showed again");
+      await page.evaluate(() => { const m = document.querySelector("#tabbar [data-nav=map]"); if (m && m.offsetParent) m.click(); else if (window.tfSnapTo) window.tfSnapTo("peek"); });   // back to the map, as before the step
+    }, 600);
+  }
+
   if (!desk) {
     // The bottom bar's tabs this sport shows (Map, the sport's own Find/Routes/Hunt/Fish/Roads, Ride, Saved, More).
     const tabs = await page.$$eval("#tabbar button[data-nav]", (bs) => bs.filter((b) => b.offsetParent && getComputedStyle(b).display !== "none")
