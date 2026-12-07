@@ -181,7 +181,7 @@ public class MeshEngine {
     void start(String g, String id, String name, boolean s) {
         if (!g.equals(grp)) { riders.clear(); ignored.clear(); }
         watchBt();
-        grp = g; myId = id.length() > 16 ? id.substring(0, 16) : id; myName = name; saver = s;
+        grp = g; myId = new String(cut(id, 16), StandardCharsets.UTF_8); myName = name; saver = s;   // id: same byte cut as the wire and the iPhone (Fable C7)
         key = sha("tf-nearby-key:" + g);
         gid = Arrays.copyOf(sha("tf-nearby-gid:" + g), 4);
         sharing = true;

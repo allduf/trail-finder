@@ -89,7 +89,7 @@ final class Mesh: NSObject, CBPeripheralManagerDelegate, CBCentralManagerDelegat
 
     func start(grp g: String, id: String, name: String, saver s: Bool = false) {
         if g != grp { riders = [:]; ignored = [:] }
-        grp = g; myId = String(id.prefix(16)); myName = String(name.prefix(24)); saver = s
+        grp = g; myId = String(decoding: Mesh.cut(id, 16), as: UTF8.self); myName = String(name.prefix(24)); saver = s
         key = SymmetricKey(data: SHA256.hash(data: Data(("tf-nearby-key:" + g).utf8)))
         gid = Data(SHA256.hash(data: Data(("tf-nearby-gid:" + g).utf8)).prefix(4))
         sharing = true
@@ -232,7 +232,7 @@ final class Mesh: NSObject, CBPeripheralManagerDelegate, CBCentralManagerDelegat
         var n = 0
         for r in list {
             var rec = Data()
-            let idB = Data(r.id.utf8.prefix(16)), nameB = Mesh.cut(r.name, 24)
+            let idB = Mesh.cut(r.id, 16), nameB = Mesh.cut(r.name, 24)
             rec.append(UInt8(idB.count)); rec.append(idB)
             rec.append(UInt8(nameB.count)); rec.append(nameB)
             rec.append(Mesh.i32(Int32((r.lat * 1e7).rounded()))); rec.append(Mesh.i32(Int32((r.lon * 1e7).rounded())))

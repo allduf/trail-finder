@@ -9,6 +9,10 @@ import android.bluetooth.BluetoothGattCharacteristic;
 import android.bluetooth.BluetoothGattDescriptor;
 import android.bluetooth.BluetoothGattService;
 import android.bluetooth.BluetoothProfile;
+import android.content.BroadcastReceiver;
+import android.content.Context;
+import android.content.Intent;
+import android.content.IntentFilter;
 import android.content.SharedPreferences;
 import android.location.Location;
 import android.os.Build;
@@ -117,6 +121,7 @@ public class Radio {
     }
 
     private void close() {
+        stopBondWait();
         try { if (gatt != null) { gatt.disconnect(); gatt.close(); } } catch (Exception ignored) {}
         gatt = null; toC = null; fromC = null; myNode = 0; draining = false; busy = false; writes.clear();
     }
@@ -204,25 +209,11 @@ public class Radio {
             mesh.main.post(() -> {
                 BluetoothGattService s = g.getService(SERVICE);
                 if (s == null) return;
-                toC = s.getCharacteristic(TO); fromC = s.getCharacteristic(FROM);
-                BluetoothGattCharacteristic num = s.getCharacteristic(NUM);
-                if (num != null) {
-                    g.setCharacteristicNotification(num, true);
-                    BluetoothGattDescriptor d = num.getDescriptor(MeshEngine.CCCD);
-                    if (d != null) {
-                        busy = true;
-                        boolean ok;
-                        if (Build.VERSION.SDK_INT >= 33) ok = g.writeDescriptor(d, BluetoothGattDescriptor.ENABLE_NOTIFICATION_VALUE) == 0;
-                        else { d.setValue(BluetoothGattDescriptor.ENABLE_NOTIFICATION_VALUE); ok = g.writeDescriptor(d); }
-                        if (!ok) busy = false;
-                    }
-                }
-                // want_config_id (ToRadio field 3)
-                ByteArrayOutputStream w = new ByteArrayOutputStream();
-                w.write(0x18); varint(w, 1 + rnd.nextInt(0x7ffffffe));
-                state = "linking";
-                writes.add(w.toByteArray());
-                pump();
+                // A radio never paired with this phone: pair first (Android shows the radio's PIN question),
+                // and start once it is paired, so the first write and read don't fail half way (Fable B7)
+                BluetoothDevice dev = g.getDevice();
+                if (dev.getBondState() == BluetoothDevice.BOND_NONE && waitBond(g)) return;
+                setup(g);
             });
         }
         @Override public void onDescriptorWrite(BluetoothGatt g, BluetoothGattDescriptor d, int status) { mesh.main.post(() -> { busy = false; pump(); }); }
@@ -245,6 +236,63 @@ public class Radio {
             mesh.main.post(Radio.this::drain);
         }
     };
+
+    private BroadcastReceiver bondRcv;
+
+    // Asks Android to pair and calls setup() when pairing ends (paired, or refused: then the radio may not need it,
+    // and a failed read retries). False when pairing could not start: go on without it.
+    private boolean waitBond(BluetoothGatt g) {
+        stopBondWait();
+        BluetoothDevice dev = g.getDevice();
+        bondRcv = new BroadcastReceiver() {
+            @Override public void onReceive(Context c, Intent i) {
+                BluetoothDevice d = i.getParcelableExtra(BluetoothDevice.EXTRA_DEVICE);
+                if (d == null || !d.getAddress().equals(dev.getAddress())) return;
+                int st = i.getIntExtra(BluetoothDevice.EXTRA_BOND_STATE, BluetoothDevice.BOND_NONE);
+                if (st == BluetoothDevice.BOND_BONDING) return;
+                stopBondWait();
+                if (g == gatt) setup(g);
+            }
+        };
+        IntentFilter f = new IntentFilter(BluetoothDevice.ACTION_BOND_STATE_CHANGED);
+        try {
+            if (Build.VERSION.SDK_INT >= 33) mesh.ctx.registerReceiver(bondRcv, f, Context.RECEIVER_EXPORTED);
+            else mesh.ctx.registerReceiver(bondRcv, f);
+            if (dev.createBond()) return true;
+        } catch (Exception ignored) {}
+        stopBondWait();
+        return false;
+    }
+
+    private void stopBondWait() {
+        if (bondRcv == null) return;
+        try { mesh.ctx.unregisterReceiver(bondRcv); } catch (Exception ignored) {}
+        bondRcv = null;
+    }
+
+    private void setup(BluetoothGatt g) {
+        BluetoothGattService s = g.getService(SERVICE);
+        if (s == null) return;
+        toC = s.getCharacteristic(TO); fromC = s.getCharacteristic(FROM);
+        BluetoothGattCharacteristic num = s.getCharacteristic(NUM);
+        if (num != null) {
+            g.setCharacteristicNotification(num, true);
+            BluetoothGattDescriptor d = num.getDescriptor(MeshEngine.CCCD);
+            if (d != null) {
+                busy = true;
+                boolean ok;
+                if (Build.VERSION.SDK_INT >= 33) ok = g.writeDescriptor(d, BluetoothGattDescriptor.ENABLE_NOTIFICATION_VALUE) == 0;
+                else { d.setValue(BluetoothGattDescriptor.ENABLE_NOTIFICATION_VALUE); ok = g.writeDescriptor(d); }
+                if (!ok) busy = false;
+            }
+        }
+        // want_config_id (ToRadio field 3)
+        ByteArrayOutputStream w = new ByteArrayOutputStream();
+        w.write(0x18); varint(w, 1 + rnd.nextInt(0x7ffffffe));
+        state = "linking";
+        writes.add(w.toByteArray());
+        pump();
+    }
 
     private void read(byte[] v) {
         busy = false;
