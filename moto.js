@@ -1761,7 +1761,7 @@ body:not(.sport-moto) .mt-flybar { display: none !important; }
       const es = r.edges.filter((e) => (e.names || []).some((n) => x.re.test(n)));
       if (!es.length) return;
       const a = es[0].begin_shape_index, b = es[es.length - 1].end_shape_index, mid = r.line[Math.min(r.line.length - 1, Math.round((a + b) / 2))];
-      out.push({ type: "season", stop: on === "stop", label: `${x.name}: ${on === "stop" ? "likely snowed in" : "may be snowed in"} (${x.why})`, p: mid, a, b });
+      out.push({ type: "season", stop: on === "stop", name: x.name, why: x.why, label: `${x.name}: ${on === "stop" ? "likely snowed in" : "may be snowed in"} (${x.why})`, p: mid, a, b });
     });
     return out;
   }
@@ -2612,49 +2612,91 @@ ${route.line.map((p) => `<trkpt lat="${p[0].toFixed(6)}" lon="${p[1].toFixed(6)}
   window.addEventListener("tf:3d", () => showRoads(isMoto() && shown.has("roads")));
   if (window.trailMap3d) on3d(window.trailMap3d);
 
-  // ---------- high points: snow and frost where the route climbs ----------
-  // Valhalla's elevation along the line, then the highest points (1,000 m and up, 25 km apart) get Open-Meteo's
-  // snow on the ground, the snow coming and the coldest hour in the next day at their own height. Riders on the
-  // forums: "the pass still had snow in June" is the classic surprise.
-  async function lookHigh(r) {
-    r.high = "loading";
-    try {
-      const step = Math.max(250, Math.round((r.km * 1000) / 1500));
-      const h = await postJ(`${VALHALLA}/height`, { encoded_polyline: encode6(r.line), resample_distance: step }, 30000);
-      const sh = h.shape ? h.shape.map((p) => [p.lat, p.lon]) : h.encoded_polyline ? decode6(h.encoded_polyline) : [], hh = h.height || [];
-      const pts = sh.map((p, i) => ({ p, m: hh[i], km: (i * step) / 1000 })).filter((x) => x.m != null);
-      const top = [];
-      for (const x of [...pts].sort((a, b) => b.m - a.m)) {
-        if (x.m < 1000 || top.length >= 3) break;
-        if (top.every((t) => Math.abs(t.km - x.km) > 25)) top.push(x);
-      }
-      if (!top.length) { r.high = pts.length ? { max: Math.max(...pts.map((x) => x.m)), top: [] } : null; renderRoute(); return; }
-      const q = new URLSearchParams({ latitude: top.map((t) => t.p[0].toFixed(3)).join(","), longitude: top.map((t) => t.p[1].toFixed(3)).join(","), elevation: top.map((t) => Math.round(t.m)).join(","),
-        hourly: "snow_depth,snowfall,temperature_2m", forecast_days: "2", timezone: "GMT" });
-      const j = await getJ(`https://api.open-meteo.com/v1/forecast?${q}`, 15000);
+  // ---------- snow on the route: the high points ----------
+  // ADV upgrade 3 (alex 2026-12-07, "the pass still had snow in June" is the classic surprise on the forums). Valhalla's
+  // heights along the line give the route's highest point and up to two more at 1,000 m and up, 25 km apart. At each:
+  // - snow on the ground now: Environment Canada's snow analysis (CaLDAS, 2.5 km, from snow observations and satellites;
+  //   the same reading as a trail's card, index.html tfLoam) where it has the point, else the weather models' snow depth;
+  // - new snow and the lowest temperature at the point's own height over the next 3 days: the middle value of GEM,
+  //   ECMWF and GFS (wxcheck.js tfWx.getChecked), with a note where the models disagree.
+  // Plus the roads that snow closes for months (SEASONAL above). All estimates, sources named; the card shows the
+  // usable parts first and fills in each source as it answers.
+  async function snowCheck(line, km, redraw) {
+    const step = Math.max(250, Math.round((km * 1000) / 1500));
+    const h = await postJ(`${VALHALLA}/height`, { encoded_polyline: encode6(line), resample_distance: step }, 30000);
+    const sh = h.shape ? h.shape.map((p) => [p.lat, p.lon]) : h.encoded_polyline ? decode6(h.encoded_polyline) : [], hh = h.height || [];
+    const pts = sh.map((p, i) => ({ p, m: hh[i], km: (i * step) / 1000 })).filter((x) => Number.isFinite(x.m));
+    if (!pts.length) return null;
+    const byH = [...pts].sort((a, b) => b.m - a.m), top = [byH[0]];
+    for (const x of byH) {
+      if (x.m < 1000 || top.length >= 3) break;
+      if (top.every((t) => Math.abs(t.km - x.km) > 25)) top.push(x);
+    }
+    // The three-model forecast counts three times against Open-Meteo's free daily allowance: asked for routes that reach
+    // 1,000 m, and for lower ones from October to April (snow down low). The snow analysis is asked for every route.
+    const m = new Date().getMonth(), ask = byH[0].m >= 1000 || m >= 9 || m <= 3;
+    const o = { max: byH[0].m, top: top.sort((a, b) => a.km - b.km), wx: ask ? "loading" : "skip", ec: "loading", note: "" };
+    const done = () => redraw && redraw(o);
+    done();
+    const Lm = window.tfLoam;
+    const ecP = (Lm && Lm.snowReady && Lm.snowLL ? Lm.snowReady(top.map((t) => `${t.p[0]},${t.p[1]}`)).then(() => {
+      top.forEach((t) => { const v = Lm.snowLL(t.p[0], t.p[1]); t.ec = v == null ? null : v; });
+    }) : Promise.resolve()).catch(() => {}).then(() => { o.ec = "done"; done(); });
+    const q = new URLSearchParams({ latitude: top.map((t) => t.p[0].toFixed(3)).join(","), longitude: top.map((t) => t.p[1].toFixed(3)).join(","), elevation: top.map((t) => Math.round(t.m)).join(","),
+      hourly: "snow_depth,snowfall,temperature_2m", forecast_days: "4", timezone: "auto" });
+    const url = `https://api.open-meteo.com/v1/forecast?${q}`;
+    const wxP = !ask ? Promise.resolve() : (window.tfWx && window.tfWx.getChecked ? window.tfWx.getChecked(url, 15000) : getJ(url, 15000)).then((j) => {
       const arr = Array.isArray(j) ? j : [j], now = Date.now();
       top.forEach((t, n) => {
-        const w = arr[n] && arr[n].hourly; if (!w) return;
-        let i = w.time.findIndex((x) => new Date(x + "Z").getTime() > now) - 1; if (i < 0) i = 0;
-        t.snow = w.snow_depth[i] || 0;
-        t.fall = w.snowfall.slice(i, i + 24).reduce((a, b) => a + (b || 0), 0);
-        t.low = Math.min(...w.temperature_2m.slice(i, i + 24).filter((x) => x != null));
+        const w = arr[n]; if (!w) return;
+        // From this hour on, 72 hours (the hours are the place's local time: timezone auto).
+        const H = w.hourly, off = (w.utc_offset_seconds || 0) * 1000;
+        if (!H || !Array.isArray(H.time)) return;
+        let i = H.time.findIndex((x) => Date.parse(x + "Z") - off > now) - 1; if (i < 0) i = 0;
+        const next = (k) => (Array.isArray(H[k]) ? H[k].slice(i, i + 72).filter((x) => typeof x === "number") : []);
+        if (Array.isArray(H.snow_depth) && typeof H.snow_depth[i] === "number") t.model = Math.round(H.snow_depth[i] * 100);
+        const f = next("snowfall"), l = next("temperature_2m");
+        if (f.length) t.fall = f.reduce((a, b) => a + b, 0);
+        if (l.length) t.low = Math.min(...l);
+        t.split = !!(w.check && (w.check.splits || []).some((x) => x.key === "snow" || x.key === "rain"));
       });
-      r.high = { max: top[0].m, top: top.sort((a, b) => a.km - b.km) };
-    } catch { r.high = null; }
-    if (route === r) renderRoute();
+      // Which models, once for the card; each point's row says where its models disagree.
+      o.note = window.tfWx && window.tfWx.noteHtml && arr[0] && arr[0].check ? window.tfWx.noteHtml({ ...arr[0], check: { ...arr[0].check, splits: [] } }, { cls: "mt-note" }) : "";
+      o.wx = "done";
+    }).catch(() => { o.wx = "fail"; }).then(done);
+    await Promise.all([ecP, wxP]);
+    return o;
+  }
+  function lookHigh(r) {
+    r.high = "loading";
+    snowCheck(r.line, r.km, (o) => { r.high = o; if (route === r) renderRoute(); })
+      .then((o) => { if (!o) { r.high = null; if (route === r) renderRoute(); } })
+      .catch(() => { r.high = null; if (route === r) renderRoute(); });
+  }
+  // One high point: snow on the ground (cm) and where it comes from.
+  const groundOf = (t) => (t.ec != null ? { cm: t.ec, src: "Environment Canada analysis" } : t.model != null ? { cm: t.model, src: "weather models" } : null);
+  function snowRowHtml(t, o) {
+    const g = groundOf(t), fall = t.fall != null ? Math.round(t.fall) : null, low = t.low != null && isFinite(t.low) ? Math.round(t.low) : null;
+    const snowy = (g && g.cm >= 3) || (fall != null && fall >= 1), cold = low != null && low <= 0;
+    const parts = [];
+    if (g) parts.push(`<span>Snow on the ground now:</span> ${g.cm} cm <small>(<span>${g.src}</span>)</small>`);
+    else if (o.ec === "loading" || o.wx === "loading") parts.push(`<span>Checking snow on the ground…</span>`);
+    if (fall != null) parts.push(`<span>New snow, next 3 days:</span> ${fall === 0 && t.fall >= 0.1 ? "<span>under 1 cm</span>" : `${fall} cm`}${t.split ? ` <small>(<span>the models disagree, less certain</span>)</small>` : ""}`);
+    if (low != null) parts.push(`<span>Lowest temperature, next 3 days:</span> ${low}°C${cold && !snowy ? ` <small>(<span>ice possible in the shade</span>)</small>` : ""}`);
+    if (!parts.length) parts.push(`<span>No snow estimate for this point right now.</span>`);
+    return `<div class="mt-warn ${snowy ? "" : cold ? "hard" : "info"}">${svg(IC.peak, 14)} <b>${Math.round(t.m).toLocaleString()} m</b> <span>at km</span> ${Math.round(t.km)} <button type="button" data-ll="${t.p[0]},${t.p[1]}">Show</button><br>${parts.join("<br>")}</div>`;
   }
   function highHtml(r) {
     if (!r.edges && !r.high) return "";
     if (r.high === undefined && navigator.onLine) { lookHigh(r); return ""; }
-    if (!r.high || r.high === "loading") return "";
-    if (!r.high.top.length) return `<p class="mt-note">${svg(IC.peak, 14)} Highest point about ${Math.round(r.high.max).toLocaleString()} m: no high passes.</p>`;
-    const rows = r.high.top.map((t) => {
-      const bad = t.snow >= 0.03 || t.fall >= 1, cold = t.low <= 0;
-      const say = t.snow >= 0.03 ? `snow on the ground (${Math.round(t.snow * 100)} cm)` : t.fall >= 1 ? `${Math.round(t.fall)} cm of snow forecast` : cold ? `no snow forecast, but ${Math.round(t.low)}°C: ice possible in the shade` : t.low != null && isFinite(t.low) ? `no snow forecast, low ${Math.round(t.low)}°C` : "no forecast";
-      return `<div class="mt-warn ${bad ? "" : cold ? "hard" : "info"}">${svg(IC.peak, 14)} <b>${Math.round(t.m).toLocaleString()} m</b> at km ${Math.round(t.km)}: ${esc(say)}. <button type="button" data-ll="${t.p[0]},${t.p[1]}">Show</button></div>`;
-    }).join("");
-    return `<h4>High points</h4>${rows}<p class="mt-note">Snow and temperatures at each point's height, now and the next 24 h: a weather model's estimate (Open-Meteo).</p>`;
+    // The roads snow closes for months, in short: their full line, Show and Go around are in the closures above.
+    const season = seasonalOn(r).map((x) => `<div class="mt-warn ${x.stop ? "" : "hard"}">${svg(IC.warn, 14)} <b>${esc(x.name)}</b>: <span>${x.stop ? "likely snowed in" : "may be snowed in"}</span> (${esc(x.why)})</div>`).join("");
+    if (r.high === "loading") return `<h4>Snow on the route</h4>${season}<p class="mt-note">Checking the route's high points…</p>`;
+    if (!r.high) return season ? `<h4>Snow on the route</h4>${season}` : "";
+    const o = r.high, src = [o.top.some((t) => t.ec != null) && "Environment Canada's snow analysis (CaLDAS, 2.5 km grid)", o.top.some((t) => t.ec == null && t.model != null) && "the weather models' snow depth"].filter(Boolean);
+    return `<h4>Snow on the route</h4>${season}${o.top.map((t) => snowRowHtml(t, o)).join("")}`
+      + (o.wx === "fail" ? `<p class="mt-note">The snow forecast couldn't load right now.</p>` : "")
+      + `<p class="mt-note"><span>The route's highest point${o.top.length > 1 ? "s" : ""}.</span>${src.length ? ` <span>Snow on the ground for ${o.top.length > 1 ? "each point's" : "its"} grid square, from</span> <span>${src.join(" and ")}</span><span>.</span>` : ""} <span>New snow and lows at ${o.top.length > 1 ? "each point's" : "its"} own height.</span> <span>Estimates: drifts, shade and plowing aren't in them.</span></p>${o.note || ""}`;
   }
   // Road conditions and ferries: the province's own sites (511 and friends), for each province the route crosses.
   const ROAD511 = { bc: ["DriveBC", "https://www.drivebc.ca/"], ab: ["511 Alberta", "https://511.alberta.ca/"], sk: ["SK Highway Hotline", "https://hotline.gov.sk.ca/"], mb: ["Manitoba 511", "https://www.manitoba511.ca/"],
@@ -3323,6 +3365,8 @@ ${route.line.map((p) => `<trkpt lat="${p[0].toFixed(6)}" lon="${p[1].toFixed(6)}
       const st = r.edges ? routeStats(r) : null, c = await closuresOf(r, locs).catch(() => null);
       return { pct: st ? Math.round((100 * st.dirt) / Math.max(0.1, r.km)) : null, longest: st ? st.longest : null, closures: c };
     },
+    snowCheck: (line, km) => snowCheck(line, km),   // the snow at a route's high points, and its card part (phone test)
+    snowHtml: (o) => highHtml({ high: o, edges: [], line: [] }),
     heightsOf: async (line, km) => { const step = Math.max(250, Math.round((km * 1000) / 1500)); const h = await postJ(`${VALHALLA}/height`, { encoded_polyline: encode6(line), resample_distance: step }, 30000); const sh = h.shape ? h.shape.map((p) => [p.lat, p.lon]) : h.encoded_polyline ? decode6(h.encoded_polyline) : []; return sh.map((p, i) => ({ p, m: (h.height || [])[i], km: (i * step) / 1000 })).filter((x) => x.m != null); },
     // A blue dot found before Moto loaded sent its last "tf:you" too early: ask the map (index.html tfYouNow).
     you: () => { if (!you && window.tfYouNow) { const y = window.tfYouNow(); if (y) you = { lat: y.lat, lon: y.lon }; } return you ? [you.lat, you.lon] : null; },

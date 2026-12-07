@@ -617,6 +617,46 @@ async function sportRun(sport, dev) {
     });
   }
 
+  // Snow on the route (ADV upgrade 3, alex 2026-12-07): a route's high points read the snow on the ground from
+  // Environment Canada's analysis and the new snow and lows from the middle of GEM, ECMWF and GFS. Faked here: the
+  // heights (a 1,500 m pass at 56.31°N and a 1,200 m one at 56.11°N, 33 km apart), the analysis (40 cm north of
+  // 56.2°N, none south) and the three models (2, 5 and 20 cm of snow a day, spread over the hours: the middle is 5, so 15 cm in the next 72 hours).
+  if (sport === "moto") {
+    await step(p, sport, "Plan a route: snow at the high points", async () => {
+      const VH = /valhalla1\.openstreetmap\.de\/height/, EC = /geo\.weather\.gc\.ca\/geomet.*CaLDAS/, OM = /api\.open-meteo\.com\/v1\/forecast/;
+      const json = (r, body) => r.fulfill({ contentType: "application/json", headers: { "access-control-allow-origin": "*" }, body: JSON.stringify(body) });
+      const shape = Array.from({ length: 40 }, (_, i) => ({ lat: 56.31 - i * 0.008, lon: -127.95 })), height = shape.map((_, i) => (i === 5 ? 1500 : i === 30 ? 1200 : 700));
+      await page.route(VH, (r) => json(r, { shape, height }));
+      await page.route(EC, (r) => {
+        const u = decodeURIComponent(r.request().url()), la = +/SUBSET=lat\(([-\d.]+)/.exec(u)[1], lo = +/SUBSET=long\(([-\d.]+)/.exec(u)[1], n = 20, c = 0.5 / n;
+        const rows = Array.from({ length: n }, (_, k) => Array(n).fill(la + 0.5 - (k + 0.5) * c >= 56.2 ? "0.40" : "0").join(" "));
+        r.fulfill({ contentType: "text/plain", headers: { "access-control-allow-origin": "*" }, body: [`ncols ${n}`, `nrows ${n}`, `xllcorner ${lo}`, `yllcorner ${la}`, `cellsize ${c}`, "NODATA_value -9999", ...rows].join("\n") });
+      });
+      await page.route(OM, (r) => {
+        const k = (new URL(r.request().url()).searchParams.get("latitude") || "").split(",").length;
+        const d0 = Date.now() - 864e5, days = [0, 1, 2, 3, 4, 5].map((i) => new Date(d0 + i * 864e5).toISOString().slice(0, 10)), hrs = days.flatMap((d) => Array.from({ length: 24 }, (_, h) => `${d}T${String(h).padStart(2, "0")}:00`));
+        const hourly = { time: hrs };
+        [["gem_seamless", 2, -3, 0.1], ["ecmwf_ifs025", 5, -8, 0.3], ["gfs_seamless", 20, -1, 0.9]].forEach(([m, f, l, sd]) => {
+          hourly[`snowfall_${m}`] = hrs.map(() => f / 24); hourly[`temperature_2m_${m}`] = hrs.map(() => l); hourly[`snow_depth_${m}`] = hrs.map(() => sd); });
+        const one = { latitude: 56.3, longitude: -127.95, elevation: 1500, utc_offset_seconds: 0, timezone: "GMT", hourly };
+        json(r, k > 1 ? Array(k).fill(one) : one);
+      });
+      try {
+        await page.waitForFunction(() => window.tfMoto && window.tfMoto.trip && window.tfMoto.trip.snowCheck && window.tfLoam && window.tfLoam.snowLL, null, { timeout: 15000 });
+        const got = await page.evaluate(async () => {
+          const o = await window.tfMoto.trip.snowCheck([[56.31, -127.95], [56.0, -127.95]], 2000);
+          const box = document.createElement("div"); box.innerHTML = window.tfMoto.trip.snowHtml(o);
+          return { top: o && o.top.map((t) => ({ m: t.m, ec: t.ec, fall: Math.round(t.fall), low: t.low })), text: box.textContent };
+        });
+        const want = JSON.stringify([{ m: 1500, ec: 40, fall: 15, low: -3 }, { m: 1200, ec: 0, fall: 15, low: -3 }]);
+        if (JSON.stringify(got.top) !== want) throw new Error(`read ${JSON.stringify(got.top)}, not ${want}`);
+        for (const t of ["Snow on the route", "Snow on the ground now: 40 cm", "Environment Canada analysis", "New snow, next 3 days: 15 cm", "the models disagree", "Lowest temperature, next 3 days: -3°C"])
+          if (!got.text.includes(t)) throw new Error(`the card part doesn't say “${t}”: ${got.text.slice(0, 300)}`);
+        if (/undefined|NaN|null/.test(got.text)) throw new Error(`the card part shows a raw value: ${got.text.slice(0, 300)}`);
+      } finally { await page.unroute(VH); await page.unroute(EC); await page.unroute(OM); }
+    }, 0);
+  }
+
   // Rider road reports (road-reports.js, alex 2026-12-07, ADV upgrade 4): a locked gate, a washout, snow or trees down,
   // dated, faded by age and gone after their kind's days, on the map, on a road's card and in Plan a route's closure check.
   // Supabase is cut off here, so this step answers the reports read itself.

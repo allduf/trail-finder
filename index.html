@@ -4579,7 +4579,7 @@ out body;`;
   const cellOf = (t) => { const m = t.loamAt || t.center || L.latLng(t.geom[Math.floor(t.geom.length / 2)]); return `${(Math.round(m.lat * 50) / 50).toFixed(2)},${(Math.round(m.lng * 50) / 50).toFixed(2)}`; };
   // The Loam moisture index for other parts of the app (bike-trip.js: the loam estimate each day of a bike trip), read
   // the same way as a trail's: the same cell, soil type and rider tuning.
-  window.tfLoam = { cell: (lat, lng) => cellOf({ loamAt: { lat, lng } }), at: (h, i, key) => lmiAt(h, i, key), snow: (h, i, key, now) => snowAt(h, i, key, now), ends: (pts) => snowEnds(pts), snowReady: (keys) => loadEcSnow(keys).catch(() => {}), isSnowy: (cm) => isSnowy(cm),
+  window.tfLoam = { cell: (lat, lng) => cellOf({ loamAt: { lat, lng } }), at: (h, i, key) => lmiAt(h, i, key), snow: (h, i, key, now) => snowAt(h, i, key, now), ends: (pts) => snowEnds(pts), snowLL: (lat, lon) => ecSnowLL(lat, lon), snowReady: (keys) => loadEcSnow(keys).catch(() => {}), isSnowy: (cm) => isSnowy(cm),
     frost: (h, i) => frostAt(h, i), isFrozen: (f) => isFrozen(f),
     level: (v) => { const l = lmiLevel(v); return l ? { word: l[1], ride: LMI_RIDE[LMI_LEVELS.indexOf(l)] } : null; }, isPrime: (v) => isPrimeLoam(v), ready: () => loamTuneReady };
   function loamOf(t) {
