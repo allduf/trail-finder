@@ -6180,7 +6180,7 @@ out body;`;
   // centres the map on the rider once, unless they've already started moving the map or using the panel.
   let touched = false;
   ["pointerdown", "wheel", "keydown"].forEach((ev) => document.addEventListener(ev, () => { touched = true; }, { capture: true, once: true }));
-  const openHere = (ll) => { if (!touched && !state.selected) map.setView(ll, Math.max(map.getZoom(), 12)); };
+  const openHere = (ll) => { if (!touched && !state.selected && !(window.tfRideShow && window.tfRideShow.active && window.tfRideShow.active())) map.setView(ll, Math.max(map.getZoom(), 12)); };
   // A brand-new device asks in the welcome's step 2 instead (welcome.js), not the moment the app opens.
   if (navigator.geolocation && store.get("track", true) && !(window.tfWelcome && window.tfWelcome.pending)) {
     const auto = () => startTracking(openHere);
@@ -9895,6 +9895,7 @@ out tags center qt;`;
 <script src="loops.js?v=__V__"></script>
 <script src="ride-finds.js?v=__V__"></script>
 <script src="rides.js?v=__V__"></script>
+<script src="ride-show.js?v=__V__"></script>
 <script src="community.js?v=__V__"></script>
 <script src="ride-files.js?v=__V__"></script>
 <script src="rider-trails.js?v=__V__"></script>
