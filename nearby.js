@@ -59,7 +59,7 @@
   function take(r, via) {
     if (!r || !r.id || !isFinite(r.lat) || !isFinite(r.lon) || !(r.at > 0) || r.at > Date.now() + 600000) return false;
     const old = riders[r.id];
-    if (old && old.at >= r.at && (!r.meet || (old.meet && old.meet.at >= r.meet.at))) return false;
+    if (old && old.at >= r.at && (!r.meet || (old.meet ? old.meet.at >= r.meet.at : r.meet.clear))) return false;
     const track = old ? old.track.slice() : [];
     const last = track[track.length - 1];
     if (!last || Math.abs(last[0] - r.lat) + Math.abs(last[1] - r.lon) > 0.00015) track.push([+r.lat.toFixed(6), +r.lon.toFixed(6), r.at]);
@@ -67,20 +67,21 @@
       id: r.id, name: String(r.name || (old && old.name) || "").slice(0, 40), lat: r.lat, lon: r.lon, at: Math.max(r.at, old ? old.at : 0), via,
       grp: via === "radio" ? "radio" : st.grp, hops: r.hops || 0,
       battery: r.batt != null && r.batt <= 100 ? r.batt : r.battery != null ? r.battery : old ? old.battery : null,
-      meet: r.meet && r.meet.at > Date.now() - 3600000 ? r.meet : old ? old.meet : null,
+      // a meeting spot taken back comes as { clear, at }
+      meet: r.meet ? (r.meet.clear || !(r.meet.at > Date.now() - 3600000) ? null : r.meet) : old ? old.meet : null,
       track: track.slice(-TRACK_MAX),
     };
     return true;
   }
   let saveT = 0, fireT = 0;
   function changed() {
-    clearTimeout(saveT); saveT = setTimeout(() => { prune(); ls.set("nearbyRiders", riders); }, 2000);
+    if (!saveT) saveT = setTimeout(() => { saveT = 0; prune(); ls.set("nearbyRiders", riders); }, 10000);
     if (!fireT) fireT = setTimeout(() => { fireT = 0; window.dispatchEvent(new CustomEvent("tf:nearby", { detail: { count: list().length } })); render(); }, 300);
   }
   function list() {
     const now = Date.now();
     return Object.values(riders).filter((r) => now - r.at < KEEP_MS && (r.via === "radio" ? shown.includes(r.num) : r.grp === st.grp))
-      .map((r) => ({ id: r.id, name: r.name, lat: r.lat, lon: r.lon, at: r.at, via: r.via, grp: r.grp, hops: r.hops, battery: r.battery, meet: r.meet, track: r.track }));
+      .map((r) => ({ id: r.id, name: r.name, lat: r.lat, lon: r.lon, at: r.at, via: r.via, grp: r.grp, hops: r.hops, battery: r.battery, meet: r.meet, track: r.track, approx: r.approx || 0 }));
   }
 
   // ---------- Meshtastic packets (FromRadio protobufs, https://github.com/meshtastic/protobufs mesh.proto) ----------
@@ -108,7 +109,10 @@
       if (f[0] === 1 && f.length === 3) p.lat = s32(b, f[1]) / 1e7;
       else if (f[0] === 2 && f.length === 3) p.lon = s32(b, f[1]) / 1e7;
       else if (f[0] === 4 && f.length === 3) p.time = u32(b, f[1]);
+      else if (f[0] === 23 && f.length === 2) p.bits = f[1];
     }
+    // A channel can round positions on purpose (precision_bits): about 2.9 km at 13 bits, 23 km at 10 (Meshtastic's table)
+    if (p.bits > 0 && p.bits < 32) p.approx = Math.round(23300 * Math.pow(2, 10 - p.bits));
     return p;
   }
   function user(b, i, n) {
@@ -131,7 +135,7 @@
           for (const g of fields(b, f[1], f[1] + f[2])) {
             if (g[0] === 1 && g.length === 2) n.num = g[1];
             else if (g[0] === 2 && g.length === 3) Object.assign(n, user(b, g[1], g[2]));
-            else if (g[0] === 3 && g.length === 3) { const p = position(b, g[1], g[2]); n.lat = p.lat; n.lon = p.lon; if (p.time) n.at = p.time * 1000; }
+            else if (g[0] === 3 && g.length === 3) { const p = position(b, g[1], g[2]); n.lat = p.lat; n.lon = p.lon; n.approx = p.approx || 0; if (p.time) n.at = p.time * 1000; }
             else if (g[0] === 5 && g.length === 3) heard = u32(b, g[1]);
           }
           if (!n.at && heard && n.lat != null) n.at = heard * 1000;
@@ -151,7 +155,7 @@
             }
           }
           if (!n.num || !payload) return null;
-          if (port === 3) { const p = position(b, payload[0], payload[1]); n.lat = p.lat; n.lon = p.lon; n.at = (p.time || rx || Date.now() / 1000) * 1000; }
+          if (port === 3) { const p = position(b, payload[0], payload[1]); n.lat = p.lat; n.lon = p.lon; n.approx = p.approx || 0; n.at = (p.time || rx || Date.now() / 1000) * 1000; }
           else if (port === 4) Object.assign(n, user(b, payload[0], payload[1]));
           else return null;
           return { node: n };
@@ -165,8 +169,11 @@
     const o = nodes[n.num] || (nodes[n.num] = { num: n.num, name: "", short: "" });
     if (n.name) o.name = n.name.slice(0, 40);
     if (n.short) o.short = n.short.slice(0, 4);
-    if (n.lat != null && n.lon != null && (n.lat || n.lon) && Math.abs(n.lat) <= 90 && Math.abs(n.lon) <= 180 && n.at && (!o.at || n.at >= o.at)) { o.lat = n.lat; o.lon = n.lon; o.at = n.at; }
-    if (shown.includes(o.num) && o.at) { if (take({ id: "m" + o.num.toString(16), name: o.name || o.short || "Radio", lat: o.lat, lon: o.lon, at: o.at }, "radio")) { riders["m" + o.num.toString(16)].num = o.num; changed(); } }
+    if (n.lat != null && n.lon != null && (n.lat || n.lon) && Math.abs(n.lat) <= 90 && Math.abs(n.lon) <= 180 && n.at && (!o.at || n.at >= o.at)) { o.lat = n.lat; o.lon = n.lon; o.at = n.at; o.approx = n.approx || 0; }
+    if (shown.includes(o.num) && o.at) {
+      const id = "m" + o.num.toString(16);
+      if (take({ id, name: o.name || o.short || "Radio", lat: o.lat, lon: o.lon, at: o.at }, "radio")) { riders[id].num = o.num; riders[id].approx = o.approx || 0; changed(); }
+    }
   }
   async function pullFrames() {
     try {
@@ -187,7 +194,7 @@
     if (!name) { msg = "Type your name first: it's what your group sees."; render(); return; }
     // another group: the old group's riders go (the phone forgets them too)
     if (grp !== st.grp) { for (const id of Object.keys(riders)) if (riders[id].via !== "radio") delete riders[id]; }
-    st = { on: true, grp, saver: !!st.saver };
+    st = { on: true, grp, saver: !!st.saver, seen: Date.now() };
     ls.set("nearby", st);
     // the same group as live location, so it shows over the internet too when there is signal
     const groups = (ls.get("liveGroups", []) || []).filter((g) => g && g.grp !== grp);
@@ -302,7 +309,7 @@ dialog.nb .nb-sw:checked::after { left: 21px; }`;
       const when = lost ? `<small class="nb-lost"><span>No contact for</span> <span>${mins(now - r.at)}</span></small>`
         : `<small><span>Last contact</span> <span>${now - r.at < 60000 ? "under a minute ago" : ago(now - r.at)}</span></small>`;
       const bits = [far && `<span>${esc(far)}</span>`, r.battery != null && `<span>Battery</span> <span>${r.battery}%</span>`,
-        r.via === "radio" ? "<span>radio</span>" : r.hops ? "<span>passed on by another phone</span>" : ""].filter(Boolean);
+        r.via === "radio" ? (r.approx > 50 ? `<span>radio, rounded to about</span> <span>${r.approx >= 1000 ? (r.approx / 1000).toFixed(1) + " km" : r.approx + " m"}</span>` : "<span>radio</span>") : r.hops ? "<span>passed on by another phone</span>" : ""].filter(Boolean);
       return `<li><span class="nb-tag${lost ? " lost" : ""}" aria-hidden="true">${esc(initials(r.name))}</span><span><b>${esc(r.name || "Rider")}</b>${when}${bits.length ? `<small>${bits.join(" · ")}</small>` : ""}</span>
         <button type="button" class="nb-btn sm" data-a="see" data-id="${esc(r.id)}">See</button></li>`;
     }).join("")}</ul>`;
@@ -353,10 +360,12 @@ dialog.nb .nb-sw:checked::after { left: 21px; }`;
       const prob = btProblem();
       h += `<p class="nb-on">Sharing with your group nearby</p>
         <p class="nb-note"><span>Phones in reach</span>: <span>${status.phones || 0}</span></p>
-        <p class="nb-note">Your location goes only to phones in this group, and only while this is on.</p>
+        ${status.fix == null || status.fix < 0 ? `<p class="nb-err">Your own position isn't going out yet: waiting for the phone's location. Check that Trail Finder may use your location.</p>`
+          : status.fix > 300 ? `<p class="nb-err">Your phone hasn't had a new location for a few minutes, so your group sees an older spot.</p>` : ""}
+        <p class="nb-note">Your location is encrypted for phones that have this group's code, and is shared only while this is on.</p>
         ${prob ? `<p class="nb-err">${esc(prob)}</p>` : ""}${msg ? `<p class="nb-err">${esc(msg)}</p>` : ""}
         <h3>Your group</h3>${riderRows()}
-        <button type="button" class="nb-btn" data-a="invite">${status.invite ? "Others nearby can join now (10 min)" : "Let others nearby join"}</button>
+        <button type="button" class="nb-btn" data-a="invite">${status.invite ? "Anyone nearby with Trail Finder can join now (3 min)" : "Let others nearby join"}</button>
         ${crew && crew.grp === st.grp ? `<p class="nb-note">This is your saved crew: next time, one tap starts it.</p>` : `<button type="button" class="nb-btn" data-a="crew">Save this group as my crew</button>`}
         <div class="nb-row"><span><b>Battery saver</b><small class="nb-note" style="display:block">Updates about every 30 s instead of 10 s</small></span><input type="checkbox" class="nb-sw" data-a="saver" aria-label="Battery saver"${st.saver ? " checked" : ""}></div>
         <button type="button" class="nb-btn nb-stop" data-a="stop">Stop sharing</button>`;
@@ -374,6 +383,7 @@ dialog.nb .nb-sw:checked::after { left: 21px; }`;
       } else {
         if (crew && CODE_RE.test(crew.grp)) h += `<button type="button" class="nb-go" data-a="crew-go">Start with my crew</button>`;
         h += `<button type="button" class="${crew ? "nb-btn" : "nb-go"}" data-a="lead">Start a group ${word}</button>
+          <p class="nb-note">Starting lets anyone nearby with Trail Finder join your group for 3 minutes.</p>
           <button type="button" class="nb-btn" data-a="look">Join a group nearby</button>`;
       }
       h += radioHtml() + satHtml();
@@ -468,9 +478,15 @@ dialog.nb .nb-sw:checked::after { left: 21px; }`;
     C.addListener("TrailMesh", "invites", (d) => { invites = (d && d.list) || []; render(); });
     C.addListener("TrailMesh", "frames", () => pullFrames());
     // On again after the app was closed: the phone carries on sharing with the same group
+    // On again after the app was closed, only within 12 h of the last time it ran (a share forgotten on Saturday stays
+    // off on Tuesday: the rider turns it on again)
+    if (st.on && !(Date.now() - (st.seen || 0) < 12 * 3600000)) { st.on = false; ls.set("nearby", st); }
     if (st.on && CODE_RE.test(st.grp || "")) call("start", { grp: st.grp, id: myId(), name: myName() || "Rider", saver: !!st.saver }).then((r) => { status = Object.assign(status, r || {}); }, () => {});
     document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") { pullRiders(); pullFrames(); pullStatus(); } });
-    setInterval(() => { if (document.visibilityState === "visible" && (st.on || status.radioId)) { pullRiders(); if (dlg && dlg.open) pullStatus(); } }, 10000);
+    setInterval(() => {
+      if (st.on && Date.now() - (st.seen || 0) > 600000) { st.seen = Date.now(); ls.set("nearby", st); }   // still on: for the 12 h rule
+      if (document.visibilityState === "visible" && (st.on || status.radioId)) { pullRiders(); if (dlg && dlg.open) pullStatus(); }
+    }, 10000);
     setTimeout(() => { pullStatus(); pullFrames(); }, 1500);
   }
   prune();

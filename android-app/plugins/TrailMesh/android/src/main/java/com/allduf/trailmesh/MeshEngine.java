@@ -81,10 +81,14 @@ public class MeshEngine {
         long seen;
         Link(BluetoothDevice d) { dev = d; seen = now(); }
         void queue(Runnable r) { ops.add(r); next(); }
+        int opN = 0;
         void next() {
             if (busy || ops.isEmpty() || gatt == null) return;
             busy = true;
             Runnable r = ops.poll();
+            final int n = ++opN;
+            // a step whose answer never comes would block this link for good: give up on it after 10 s
+            main.postDelayed(() -> { if (busy && opN == n) done(); }, 10000);
             try { r.run(); } catch (Exception e) { busy = false; next(); }
         }
         void done() { busy = false; next(); }
@@ -112,6 +116,10 @@ public class MeshEngine {
     private final Map<String, JoinWait> joinWait = new HashMap<>();
     private final List<BluetoothDevice> subscribed = new ArrayList<>();
     private final Map<String, Long> ignored = new HashMap<>();   // other groups' phones, left alone for 10 minutes
+    private final Map<String, Integer> torn = new HashMap<>();   // reads that failed while the packet changed, in a row
+    private final Map<String, byte[]> servedPos = new java.util.concurrent.ConcurrentHashMap<>(); // the packet each reader started on (long reads come in parts)
+    private long lastScan = 0;
+    private boolean btWatch = false;
 
     interface JoinWait { void done(String grp, String name); }
 
@@ -155,6 +163,7 @@ public class MeshEngine {
             o.put("radioName", radio.name());
             o.put("radioId", radio.savedId() == null ? "" : radio.savedId());
             o.put("invite", inviteUntil > now());
+            o.put("fix", myFix == null ? -1 : Math.max(0, System.currentTimeMillis() - myFix.getTime()) / 1000);
         } catch (Exception ignored) {}
         return o;
     }
@@ -170,7 +179,8 @@ public class MeshEngine {
 
     // ---------- from the page ----------
     void start(String g, String id, String name, boolean s) {
-        if (!g.equals(grp)) riders.clear();
+        if (!g.equals(grp)) { riders.clear(); ignored.clear(); }
+        watchBt();
         grp = g; myId = id.length() > 16 ? id.substring(0, 16) : id; myName = name; saver = s;
         key = sha("tf-nearby-key:" + g);
         gid = Arrays.copyOf(sha("tf-nearby-gid:" + g), 4);
@@ -180,6 +190,8 @@ public class MeshEngine {
         advertise();
         scan();
         rebuild(true);
+        // links made before sharing (the leader a joiner just tapped): follow them now
+        for (Link l : peers.values()) if (l.connected && l.gatt != null) follow(l);
         MeshService.start(ctx);
         say("status", status());
     }
@@ -194,6 +206,8 @@ public class MeshEngine {
         for (Link l : new ArrayList<>(peers.values())) drop(l);
         peers.clear();
         peerInvite.clear();
+        ignored.clear();
+        servedPos.clear();
         scan();
         if (!busy()) MeshService.stop(ctx); else MeshService.refresh(ctx);
         say("status", status());
@@ -202,8 +216,10 @@ public class MeshEngine {
     void setSaver(boolean on) { saver = on; if (gpsOn) { gps(false); gps(true); } }
 
     void meet(double lat, double lon) {
-        hasMyMeet = !Double.isNaN(lat) && !Double.isNaN(lon);
-        myMeetLat = lat; myMeetLon = lon; myMeetAt = now();
+        // taken back: 0, 0 with the time, so the others drop theirs too
+        boolean ok = !Double.isNaN(lat) && !Double.isNaN(lon) && Math.abs(lat) <= 90 && Math.abs(lon) <= 180;
+        hasMyMeet = true;
+        myMeetLat = ok ? lat : 0; myMeetLon = ok ? lon : 0; myMeetAt = now();
         rebuild(true);
     }
 
@@ -217,7 +233,9 @@ public class MeshEngine {
                 if (r.batt <= 100) o.put("batt", r.batt);
                 if (r.hasMeet) {
                     JSONObject m = new JSONObject();
-                    m.put("lat", r.meetLat); m.put("lon", r.meetLon); m.put("at", r.meetAt * 1000);
+                    if (r.meetLat == 0 && r.meetLon == 0) m.put("clear", true);
+                    else { m.put("lat", r.meetLat); m.put("lon", r.meetLon); }
+                    m.put("at", r.meetAt * 1000);
                     o.put("meet", m);
                 }
                 a.put(o);
@@ -227,7 +245,7 @@ public class MeshEngine {
     }
 
     void invite(boolean open, String name, String g) {
-        inviteUntil = open ? now() + 600 : 0;
+        inviteUntil = open ? now() + 180 : 0;
         invData = new byte[0];
         if (open) {
             try {
@@ -244,7 +262,12 @@ public class MeshEngine {
 
     void look(boolean on) {
         looking = on;
-        if (on) peerInvite.clear();
+        if (on) {
+            peerInvite.clear();
+            ignored.clear();
+            for (Link l : peers.values()) l.invRead = false;
+            watchBt();
+        }
         scan();
     }
 
@@ -261,6 +284,9 @@ public class MeshEngine {
     private final LocationListener gpsListener = new LocationListener() {
         @Override public void onLocationChanged(Location l) {
             if (l.hasAccuracy() && l.getAccuracy() > 200) return;
+            // a network fix never replaces a GPS fix under 30 s old
+            if (!LocationManager.GPS_PROVIDER.equals(l.getProvider()) && myFix != null && LocationManager.GPS_PROVIDER.equals(myFix.getProvider())
+                && System.currentTimeMillis() - myFix.getTime() < 30000) return;
             myFix = l;
             rebuild(false);
             radio.fix(l);
@@ -276,7 +302,7 @@ public class MeshEngine {
         try {
             if (on && !gpsOn) {
                 long ms = saver ? 30000 : 5000;
-                float m = saver ? 50 : 10;
+                float m = 0;   // a rider standing still keeps a fresh fix time (no red "No contact")
                 if (lm.isProviderEnabled(LocationManager.GPS_PROVIDER)) lm.requestLocationUpdates(LocationManager.GPS_PROVIDER, ms, m, gpsListener, Looper.getMainLooper());
                 if (lm.isProviderEnabled(LocationManager.NETWORK_PROVIDER)) lm.requestLocationUpdates(LocationManager.NETWORK_PROVIDER, ms, m, gpsListener, Looper.getMainLooper());
                 gpsOn = true;
@@ -353,12 +379,22 @@ public class MeshEngine {
     private void heard(byte[] env, Link from) {
         if (key == null || env == null || env.length < 7 + 12 + 16) return;
         byte[] p = null;
-        if (env[0] == 0x54 && env[1] == 0x46 && env[2] == 1 && Arrays.equals(Arrays.copyOfRange(env, 3, 7), gid)) {
+        boolean ours = env[0] == 0x54 && env[1] == 0x46 && env[2] == 1 && Arrays.equals(Arrays.copyOfRange(env, 3, 7), gid);
+        if (ours) {
             try {
                 Cipher c = Cipher.getInstance("AES/GCM/NoPadding");
                 c.init(Cipher.DECRYPT_MODE, new SecretKeySpec(key, "AES"), new GCMParameterSpec(128, Arrays.copyOfRange(env, 7, 19)));
                 p = c.doFinal(Arrays.copyOfRange(env, 19, env.length));
             } catch (Exception e) { p = null; }
+            if (p == null) {
+                // our group, but a read torn by an update between parts: read again shortly, never ignore
+                String a = from.dev.getAddress();
+                int n = torn.containsKey(a) ? torn.get(a) + 1 : 1;
+                torn.put(a, n);
+                if (n <= 3 && from.pos != null) main.postDelayed(() -> { if (from.gatt != null) from.queue(() -> { if (!from.gatt.readCharacteristic(from.pos)) from.done(); }); }, 1000);
+                return;
+            }
+            torn.remove(from.dev.getAddress());
         }
         if (p == null) {
             // another group's phone: let go of it for 10 minutes, so it takes no link slot
@@ -407,7 +443,12 @@ public class MeshEngine {
             riders.values().removeIf((r) -> t - r.at > KEEP_S);
             ignored.values().removeIf((v) -> t - v > 600);
             if (inviteUntil > 0 && t > inviteUntil) invite(false, "", "");
-            for (Link l : new ArrayList<>(peers.values())) if (t - l.seen > 600) { drop(l); peers.remove(l.dev.getAddress()); }
+            // group phones stay (Android links them again by itself); phones never heard from after 10 min go
+            for (Link l : new ArrayList<>(peers.values())) if (!l.ok && t - l.seen > 600) { drop(l); peers.remove(l.dev.getAddress()); }
+            // Android turns a scan running 30 min into a weak one: start it again every 20 min
+            if ((sharing || looking) && t - lastScan > 1200) scan();
+            // while looking, read again the phones already found (a leader may let others join after we first read it)
+            if (looking && !sharing) for (Link l : peers.values()) if (l.gatt == null) { l.invRead = false; connect(l); }
             if (sharing) { rebuild(false); say("status", status()); }
             main.postDelayed(this, 15000);
         }
@@ -474,6 +515,10 @@ public class MeshEngine {
         }
         @Override public void onCharacteristicReadRequest(BluetoothDevice d, int req, int offset, BluetoothGattCharacteristic c) {
             byte[] data = POS.equals(c.getUuid()) ? posData : INV.equals(c.getUuid()) ? invData : new byte[] { (byte) tickN };
+            if (POS.equals(c.getUuid())) {
+                if (offset == 0) servedPos.put(d.getAddress(), data);
+                else { byte[] snap = servedPos.get(d.getAddress()); if (snap != null) data = snap; }
+            }
             try {
                 if (offset > data.length) { server.sendResponse(d, req, BluetoothGatt.GATT_INVALID_OFFSET, offset, null); return; }
                 server.sendResponse(d, req, BluetoothGatt.GATT_SUCCESS, offset, Arrays.copyOfRange(data, offset, data.length));
@@ -514,6 +559,7 @@ public class MeshEngine {
                 .setScanMode(looking || radio.finding ? ScanSettings.SCAN_MODE_LOW_LATENCY : saver ? ScanSettings.SCAN_MODE_LOW_POWER : ScanSettings.SCAN_MODE_BALANCED).build();
             scanner.startScan(f, set, scanCb);
             scanning = true;
+            lastScan = now();
         } catch (Exception ignored) {}
     }
 
@@ -535,9 +581,16 @@ public class MeshEngine {
     }
 
     private void addPeer(BluetoothDevice d) {
-        if (peers.size() >= MAX_PEERS || d.getAddress().equals(radio.address())) return;
+        if (d.getAddress().equals(radio.address())) return;
+        if (peers.size() >= MAX_PEERS) {
+            // full: the longest-silent phone goes
+            Link old = null;
+            for (Link l : peers.values()) if (old == null || l.seen < old.seen) old = l;
+            if (old == null || now() - old.seen < 180) return;
+            drop(old); peers.remove(old.dev.getAddress());
+        }
         Long ig = ignored.get(d.getAddress());
-        if (ig != null && now() - ig < 600) return;
+        if (!looking && ig != null && now() - ig < 600) return;
         Link l = new Link(d);
         peers.put(d.getAddress(), l);
         connect(l);
@@ -545,13 +598,64 @@ public class MeshEngine {
 
     private void connect(Link l) {
         try {
-            l.gatt = Build.VERSION.SDK_INT >= 23 ? l.dev.connectGatt(ctx, false, clientCb(l), BluetoothDevice.TRANSPORT_LE) : l.dev.connectGatt(ctx, false, clientCb(l));
+            // a group phone heard before: autoConnect, so Android waits for it and links again when it's back
+            boolean auto = l.ok && sharing;
+            l.gatt = Build.VERSION.SDK_INT >= 23 ? l.dev.connectGatt(ctx, auto, clientCb(l), BluetoothDevice.TRANSPORT_LE) : l.dev.connectGatt(ctx, auto, clientCb(l));
         } catch (Exception e) { l.gatt = null; }
     }
 
     private void drop(Link l) {
         try { if (l.gatt != null) { l.gatt.disconnect(); l.gatt.close(); } } catch (Exception ignored) {}
         l.gatt = null; l.connected = false; l.busy = false; l.ops.clear();
+    }
+
+    // Subscribe to a phone's changes and read its riders
+    private void follow(Link l) {
+        BluetoothGatt g = l.gatt;
+        if (g == null) return;
+        if (l.tick != null) {
+            l.queue(() -> {
+                g.setCharacteristicNotification(l.tick, true);
+                BluetoothGattDescriptor d = l.tick.getDescriptor(CCCD);
+                boolean ok = false;
+                if (d != null) {
+                    if (Build.VERSION.SDK_INT >= 33) ok = g.writeDescriptor(d, BluetoothGattDescriptor.ENABLE_NOTIFICATION_VALUE) == 0;
+                    else { d.setValue(BluetoothGattDescriptor.ENABLE_NOTIFICATION_VALUE); ok = g.writeDescriptor(d); }
+                }
+                if (!ok) l.done();
+            });
+        }
+        if (l.pos != null) l.queue(() -> { if (!g.readCharacteristic(l.pos)) l.done(); });
+    }
+
+    // Bluetooth switched off and on again: start everything again (the old server, links and adverts are dead)
+    void watchBt() {
+        if (btWatch) return;
+        btWatch = true;
+        try {
+            android.content.BroadcastReceiver rcv = new android.content.BroadcastReceiver() {
+                @Override public void onReceive(Context c, Intent i) {
+                    int st = i.getIntExtra(BluetoothAdapter.EXTRA_STATE, -1);
+                    main.post(() -> {
+                        if (st == BluetoothAdapter.STATE_OFF) {
+                            try { if (server != null) server.close(); } catch (Exception ignored2) {}
+                            server = null; advertiser = null; scanner = null; advertising = false; scanning = false;
+                            for (Link l : new ArrayList<>(peers.values())) drop(l);
+                            peers.clear(); subscribed.clear(); servedPos.clear();
+                            radio.btOff();
+                        } else if (st == BluetoothAdapter.STATE_ON) {
+                            if (sharing || inviteUntil > now()) { serve(); advertise(); }
+                            scan();
+                            radio.reconnect();
+                        }
+                        say("status", status());
+                    });
+                }
+            };
+            IntentFilter f = new IntentFilter(BluetoothAdapter.ACTION_STATE_CHANGED);
+            if (Build.VERSION.SDK_INT >= 33) ctx.registerReceiver(rcv, f, Context.RECEIVER_EXPORTED);
+            else ctx.registerReceiver(rcv, f);
+        } catch (Exception ignored2) {}
     }
 
     private void readInv(Link l) {
@@ -568,6 +672,7 @@ public class MeshEngine {
                     } else if (state == BluetoothProfile.STATE_DISCONNECTED) {
                         drop(l);
                         if (!sharing) peers.remove(l.dev.getAddress());   // the scan finds it again when back in range
+                        else if (l.ok && peers.get(l.dev.getAddress()) == l) connect(l);   // waits for it (autoConnect)
                         say("status", status());
                     }
                 });
@@ -578,19 +683,7 @@ public class MeshEngine {
                     BluetoothGattService s = g.getService(SERVICE);
                     if (s == null) { drop(l); return; }
                     l.pos = s.getCharacteristic(POS); l.tick = s.getCharacteristic(TICK); l.inv = s.getCharacteristic(INV);
-                    if (sharing && l.tick != null) {
-                        l.queue(() -> {
-                            g.setCharacteristicNotification(l.tick, true);
-                            BluetoothGattDescriptor d = l.tick.getDescriptor(CCCD);
-                            boolean ok = false;
-                            if (d != null) {
-                                if (Build.VERSION.SDK_INT >= 33) ok = g.writeDescriptor(d, BluetoothGattDescriptor.ENABLE_NOTIFICATION_VALUE) == 0;
-                                else { d.setValue(BluetoothGattDescriptor.ENABLE_NOTIFICATION_VALUE); ok = g.writeDescriptor(d); }
-                            }
-                            if (!ok) l.done();
-                        });
-                    }
-                    if (sharing && l.pos != null) l.queue(() -> { if (!g.readCharacteristic(l.pos)) l.done(); });
+                    if (sharing) follow(l);
                     if (l.inv != null && (looking || joinWait.containsKey(l.dev.getAddress()))) readInv(l);
                 });
             }

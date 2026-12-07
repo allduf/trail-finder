@@ -7,9 +7,9 @@ Update the app to the newest version to use it. ||| Mettez l'appli à jour vers 
 On this website, use Share my live location: it needs signal. ||| Sur ce site, utilisez Partager ma position en direct : il faut du réseau.
 Sharing with your group nearby ||| Partage avec votre groupe à proximité
 Phones in reach ||| Téléphones à portée
-Your location goes only to phones in this group, and only while this is on. ||| Votre position va seulement aux téléphones de ce groupe, et seulement tant que c'est activé.
+Your location is encrypted for phones that have this group's code, and is shared only while this is on. ||| Votre position est chiffrée pour les téléphones qui ont le code de ce groupe, et n'est partagée que tant que c'est activé.
 Your group ||| Votre groupe
-Others nearby can join now (10 min) ||| Les autres à proximité peuvent se joindre (10 min)
+Anyone nearby with Trail Finder can join now (3 min) ||| Toute personne à proximité avec Trail Finder peut se joindre maintenant (3 min)
 Let others nearby join ||| Laisser les autres à proximité se joindre
 This is your saved crew: next time, one tap starts it. ||| C'est votre équipe enregistrée : la prochaine fois, un seul toucher la démarre.
 Save this group as my crew ||| Enregistrer ce groupe comme mon équipe
@@ -76,3 +76,7 @@ Remove ||| Retirer
 In a group with no cell signal, Trail Finder phones nearby can now swap where they are over Bluetooth, and you can link a Meshtastic radio (iPhone and Android apps, new app build). ||| Dans un groupe sans réseau cellulaire, les téléphones Trail Finder à proximité peuvent maintenant échanger leur position par Bluetooth, et vous pouvez jumeler une radio Meshtastic (applis iPhone et Android, nouvelle version de l'appli).
 You joined the group ||| Vous avez rejoint le groupe
 Battery ||| Batterie
+Your own position isn't going out yet: waiting for the phone's location. Check that Trail Finder may use your location. ||| Votre propre position ne part pas encore : en attente de la localisation du téléphone. Vérifiez que Trail Finder peut utiliser votre position.
+Your phone hasn't had a new location for a few minutes, so your group sees an older spot. ||| Votre téléphone n'a pas eu de nouvelle position depuis quelques minutes, alors votre groupe voit un endroit plus ancien.
+radio, rounded to about ||| radio, arrondie à environ
+Starting lets anyone nearby with Trail Finder join your group for 3 minutes. ||| Démarrer permet à toute personne à proximité avec Trail Finder de se joindre à votre groupe pendant 3 minutes.

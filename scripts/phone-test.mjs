@@ -2910,7 +2910,8 @@ async function nearbyCheck() {
   const le = (v) => [v & 255, (v >>> 8) & 255, (v >>> 16) & 255, (v >>> 24) & 255];
   const vi = (v) => { const o = []; while (v > 127) { o.push((v & 127) | 128); v = Math.floor(v / 128); } o.push(v); return o; };
   const t = Math.floor(Date.now() / 1000) - 30;
-  const pos = [0x0d, ...le(501163000), 0x15, ...le(-1229574000 >>> 0), 0x25, ...le(t)];
+  // precision_bits 13 (field 23): the channel rounds positions to about 2.9 km, which the list must say
+  const pos = [0x0d, ...le(501163000), 0x15, ...le(-1229574000 >>> 0), 0x25, ...le(t), 0xb8, 0x01, 13];
   const data = [0x08, 3, 0x12, ...vi(pos.length), ...pos];
   const pkt = [0x0d, ...le(0x1234abcd), 0x15, ...le(0xffffffff), 0x22, ...vi(data.length), ...data];
   const frame = Buffer.from([0x12, ...vi(pkt.length), ...pkt]).toString("base64");
@@ -2921,7 +2922,7 @@ async function nearbyCheck() {
   try {
     await p.ctx.addInitScript(({ frames }) => {
       const L = (window.__nb = { on: {}, fire: (e, d) => (L.on[e] || []).forEach((f) => f(d)) });
-      localStorage.setItem("tf:nearby", JSON.stringify({ on: true, grp: "ABCDEFGHJKLMNPQR", saver: false }));
+      localStorage.setItem("tf:nearby", JSON.stringify({ on: true, grp: "ABCDEFGHJKLMNPQR", saver: false, seen: Date.now() - 60000 }));
       localStorage.setItem("tf:liveName", JSON.stringify("Test Rider"));
       localStorage.setItem("tf:nearbyRadios", JSON.stringify([0x1234abcd]));
       window.Capacitor = { isNativePlatform: () => true, getPlatform: () => "ios", PluginHeaders: [{ name: "TrailMesh", methods: [] }],
@@ -2945,12 +2946,13 @@ async function nearbyCheck() {
       await new Promise((r) => setTimeout(r, 1500));
       const rs = window.tfNearby.riders(), radio = rs.find((r) => r.via === "radio");
       const lost = [...document.querySelectorAll("dialog.nb li")].find((li) => /Rider F Test/.test(li.textContent));
-      return { n: rs.length, event: t1 - t0, open: t2 - t1, radio: radio && [radio.name, +radio.lat.toFixed(4), +radio.lon.toFixed(4)],
+      return { n: rs.length, event: t1 - t0, open: t2 - t1, radio: radio && [radio.name, +radio.lat.toFixed(4), +radio.lon.toFixed(4)], approx: radio && radio.approx,
         lostRed: !!(lost && lost.querySelector(".nb-tag.lost") && /No contact for/.test(lost.textContent)), tag: lost ? lost.querySelector(".nb-tag").textContent : "",
         battery: rs.find((r) => r.id === "p3").battery };
     });
     if (got.n !== 13) problems.push(`expected 12 riders and 1 radio, got ${got.n}`);
     if (!got.radio || got.radio[0] !== "Sam Moto" || got.radio[1] !== 50.1163 || got.radio[2] !== -122.9574) problems.push(`the radio's position wasn't read right (${JSON.stringify(got.radio)})`);
+    if (!(got.approx > 2800 && got.approx < 3000)) problems.push(`a radio position rounded by its channel must say so (approx ${got.approx})`);
     if (!got.lostRed) problems.push("a rider with no contact for 7 min must show red with No contact for");
     if (got.tag !== "RT") problems.push(`tags show initials (got "${got.tag}")`);
     if (got.battery !== 43) problems.push("a rider's battery must come through");

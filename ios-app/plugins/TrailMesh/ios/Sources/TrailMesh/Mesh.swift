@@ -56,6 +56,9 @@ final class Mesh: NSObject, CBPeripheralManagerDelegate, CBCentralManagerDelegat
     private var invitePeers: [UUID: CBPeripheral] = [:]   // leaders seen while looking, kept for join()
     private var peerOk = Set<UUID>()                      // phones whose positions opened with this group's key
     private var ignored: [UUID: Double] = [:]             // other groups' phones, left alone for 10 minutes
+    private var torn: [UUID: Int] = [:]                   // reads that failed while the packet changed, in a row
+    private var servedPos: [UUID: Data] = [:]             // the packet each reader started on (long reads come in parts)
+    private var lastScan: Double = 0
     private var looking = false
     private var joinWait: [UUID: (String?, String?) -> Void] = [:]
     private var sweepT: Timer?
@@ -81,11 +84,11 @@ final class Mesh: NSObject, CBPeripheralManagerDelegate, CBCentralManagerDelegat
         let now = Date().timeIntervalSince1970
         let near = peerOk.filter { now - (peerSeen[$0] ?? 0) < 180 }.count
         return ["bt": bt, "on": sharing, "phones": near, "radio": radio.state, "radioName": radio.name, "radioId": radio.savedId?.uuidString ?? "",
-                "invite": inviteUntil > now]
+                "invite": inviteUntil > now, "fix": myFix.map { now - $0.timestamp.timeIntervalSince1970 } ?? -1]
     }
 
     func start(grp g: String, id: String, name: String, saver s: Bool = false) {
-        if g != grp { riders = [:] }
+        if g != grp { riders = [:]; ignored = [:] }
         grp = g; myId = String(id.prefix(16)); myName = String(name.prefix(24)); saver = s
         key = SymmetricKey(data: SHA256.hash(data: Data(("tf-nearby-key:" + g).utf8)))
         gid = Data(SHA256.hash(data: Data(("tf-nearby-gid:" + g).utf8)).prefix(4))
@@ -95,6 +98,8 @@ final class Mesh: NSObject, CBPeripheralManagerDelegate, CBCentralManagerDelegat
         peripheral()
         central()
         rebuild(force: true)
+        // links made before sharing (the leader a joiner just tapped): follow them now
+        for p in peers.values where p.state == .connected { p.discoverServices([Mesh.SERVICE]) }
         if sweepT == nil {
             sweepT = Timer.scheduledTimer(withTimeInterval: 15, repeats: true) { [weak self] _ in self?.sweep() }
         }
@@ -104,7 +109,10 @@ final class Mesh: NSObject, CBPeripheralManagerDelegate, CBCentralManagerDelegat
     func setSaver(_ on: Bool) { saver = on; tuneGps() }
 
     func meet(lat: Double, lon: Double) {
-        if lat.isNaN { myMeet = nil } else { myMeet = (lat: lat, lon: lon, at: Date().timeIntervalSince1970) }
+        // taken back: 0, 0 with the time, so the others drop theirs too
+        let now = Date().timeIntervalSince1970
+        if lat.isNaN || lon.isNaN || abs(lat) > 90 || abs(lon) > 180 { myMeet = (lat: 0, lon: 0, at: now) }
+        else { myMeet = (lat: lat, lon: lon, at: now) }
         rebuild(force: true)
     }
 
@@ -116,7 +124,7 @@ final class Mesh: NSObject, CBPeripheralManagerDelegate, CBCentralManagerDelegat
         posData = Data(); invData = Data()
         pm?.stopAdvertising()
         for p in peers.values { cm?.cancelPeripheralConnection(p) }
-        peers = [:]; peerSeen = [:]; peerInvite = [:]; invitePeers = [:]; peerOk = []
+        peers = [:]; peerSeen = [:]; peerInvite = [:]; invitePeers = [:]; peerOk = []; ignored = [:]
         if !looking && !radio.finding { cm?.stopScan() }
         sweepT?.invalidate(); sweepT = nil
         emit?("status", status())
@@ -126,13 +134,13 @@ final class Mesh: NSObject, CBPeripheralManagerDelegate, CBCentralManagerDelegat
         riders.values.map { r in
             var o: [String: Any] = ["id": r.id, "name": r.name, "lat": r.lat, "lon": r.lon, "at": r.at * 1000, "hops": r.hops]
             if r.batt <= 100 { o["batt"] = r.batt }
-            if let m = r.meet { o["meet"] = ["lat": m.lat, "lon": m.lon, "at": m.at * 1000] }
+            if let m = r.meet { o["meet"] = m.lat == 0 && m.lon == 0 ? ["clear": true, "at": m.at * 1000] : ["lat": m.lat, "lon": m.lon, "at": m.at * 1000] }
             return o
         }
     }
 
     func invite(open: Bool, name: String, grp g: String) {
-        inviteUntil = open ? Date().timeIntervalSince1970 + 600 : 0
+        inviteUntil = open ? Date().timeIntervalSince1970 + 180 : 0
         let o: [String: Any] = ["n": String(name.prefix(24)), "g": g]
         invData = open ? ((try? JSONSerialization.data(withJSONObject: o)) ?? Data()) : Data()
         peripheral()
@@ -142,7 +150,7 @@ final class Mesh: NSObject, CBPeripheralManagerDelegate, CBCentralManagerDelegat
 
     func look(_ on: Bool) {
         looking = on
-        if on { peerInvite = [:]; invitePeers = [:]; central(); scan() } else if !sharing && !radio.finding { cm?.stopScan() }
+        if on { peerInvite = [:]; invitePeers = [:]; ignored = [:]; central(); cm?.stopScan(); scan() } else if !sharing && !radio.finding { cm?.stopScan() }
     }
 
     func join(peer: String, done: @escaping (String?, String?) -> Void) {
@@ -191,7 +199,7 @@ final class Mesh: NSObject, CBPeripheralManagerDelegate, CBCentralManagerDelegat
     private func tuneGps() {
         guard let m = loc else { return }
         m.desiredAccuracy = saver ? kCLLocationAccuracyHundredMeters : kCLLocationAccuracyNearestTenMeters
-        m.distanceFilter = saver ? 50 : 10
+        m.distanceFilter = kCLDistanceFilterNone   // a rider standing still keeps a fresh fix time (no red "No contact")
     }
 
     func locationManager(_ m: CLLocationManager, didUpdateLocations locations: [CLLocation]) {
@@ -249,8 +257,17 @@ final class Mesh: NSObject, CBPeripheralManagerDelegate, CBCentralManagerDelegat
     private func heard(_ env: Data, from u: UUID) {
         guard let key = key, env.count > 7 + 12 + 16 else { return }
         let b = [UInt8](env)
-        guard b[0] == 0x54, b[1] == 0x46, b[2] == 0x01, Data(b[3..<7]) == gid,
-              let box = try? AES.GCM.SealedBox(combined: Data(b[7...])), let plain = try? AES.GCM.open(box, using: key) else {
+        let ours = b[0] == 0x54 && b[1] == 0x46 && b[2] == 0x01 && Data(b[3..<7]) == gid
+        if ours, (try? AES.GCM.open(AES.GCM.SealedBox(combined: Data(b[7...])), using: key)) == nil {
+            // our group, but a read torn by an update between parts: read again later, never ignore
+            torn[u, default: 0] += 1
+            if torn[u, default: 0] <= 3, let p = peers[u], let c = p.services?.first(where: { $0.uuid == Mesh.SERVICE })?.characteristics?.first(where: { $0.uuid == Mesh.POS }) {
+                DispatchQueue.main.asyncAfter(deadline: .now() + 1) { p.readValue(for: c) }
+            }
+            return
+        }
+        torn[u] = nil
+        guard ours, let box = try? AES.GCM.SealedBox(combined: Data(b[7...])), let plain = try? AES.GCM.open(box, using: key) else {
             // another group's phone: let go of it for 10 minutes, so it takes no link slot
             ignored[u] = Date().timeIntervalSince1970
             if let p = peers.removeValue(forKey: u) { cm?.cancelPeripheralConnection(p) }
@@ -295,9 +312,19 @@ final class Mesh: NSObject, CBPeripheralManagerDelegate, CBCentralManagerDelegat
         riders = riders.filter { now - $0.value.at < Mesh.KEEP_S }
         ignored = ignored.filter { now - $0.value < 600 }
         if inviteUntil > 0 && now > inviteUntil { invite(open: false, name: "", grp: "") }
-        // phones not heard for 10 min (likely a new Bluetooth address now): let go, the scan finds them again
-        for (u, p) in peers where now - (peerSeen[u] ?? now) > 600 {
-            cm?.cancelPeripheralConnection(p); peers[u] = nil; peerSeen[u] = nil; peerOk.remove(u)
+        // Group phones stay waiting to link again (iOS completes it by itself, also locked). Phones never heard from
+        // after 10 min go; when every slot is taken, the longest-silent one goes too.
+        for (u, p) in peers where !peerOk.contains(u) && now - (peerSeen[u] ?? now) > 600 {
+            cm?.cancelPeripheralConnection(p); peers[u] = nil; peerSeen[u] = nil
+        }
+        if peers.count >= Mesh.MAX_PEERS, let e = peers.min(by: { (peerSeen[$0.key] ?? 0) < (peerSeen[$1.key] ?? 0) }) {
+            cm?.cancelPeripheralConnection(e.value); peers[e.key] = nil; peerSeen[e.key] = nil; peerOk.remove(e.key)
+        }
+        // the scan reports each phone once: start it again now and then, so phones that come back are found
+        if now - lastScan > 240 { lastScan = now; cm?.stopScan(); scan() }
+        // while looking, read again the phones already found (a leader may let others join after we first read it)
+        if looking {
+            for p in invitePeers.values where p.state == .disconnected { cm?.connect(p) }
         }
         rebuild(force: false)
         emit?("status", status())
@@ -336,7 +363,10 @@ final class Mesh: NSObject, CBPeripheralManagerDelegate, CBCentralManagerDelegat
 
     func peripheralManager(_ p: CBPeripheralManager, didReceiveRead request: CBATTRequest) {
         let u = request.characteristic.uuid
-        let data = u == Mesh.POS ? posData : u == Mesh.INV ? invData : Data([tickN])
+        var data = u == Mesh.POS ? posData : u == Mesh.INV ? invData : Data([tickN])
+        if u == Mesh.POS {
+            if request.offset == 0 { servedPos[request.central.identifier] = posData } else if let snap = servedPos[request.central.identifier] { data = snap }
+        }
         if request.offset > data.count { p.respond(to: request, withResult: .invalidOffset); return }
         request.value = data.subdata(in: request.offset..<data.count)
         p.respond(to: request, withResult: .success)
@@ -424,7 +454,7 @@ final class Mesh: NSObject, CBPeripheralManagerDelegate, CBCentralManagerDelegat
     }
 
     func peripheral(_ p: CBPeripheral, didUpdateValueFor c: CBCharacteristic, error: Error?) {
-        if p.identifier == radio.peripheral?.identifier { radio.value(p, c); return }
+        if p.identifier == radio.peripheral?.identifier { radio.value(p, c, error); return }
         guard error == nil else { return }
         let v = c.value ?? Data()
         if c.uuid == Mesh.TICK {

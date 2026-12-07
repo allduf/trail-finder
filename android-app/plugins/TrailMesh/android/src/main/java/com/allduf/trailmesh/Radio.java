@@ -110,6 +110,12 @@ public class Radio {
         mesh.say("status", mesh.status());
     }
 
+    // Bluetooth off: the link is gone for good; reconnect() makes a new one when it's back on
+    void btOff() {
+        close();
+        if (savedId() != null) state = "lost";
+    }
+
     private void close() {
         try { if (gatt != null) { gatt.disconnect(); gatt.close(); } } catch (Exception ignored) {}
         gatt = null; toC = null; fromC = null; myNode = 0; draining = false; busy = false; writes.clear();
@@ -224,13 +230,13 @@ public class Radio {
             mesh.main.post(() -> { busy = false; drain(); pump(); });
         }
         @Override public void onCharacteristicRead(BluetoothGatt g, BluetoothGattCharacteristic c, byte[] value, int status) {
-            mesh.main.post(() -> read(status == BluetoothGatt.GATT_SUCCESS ? value : new byte[0]));
+            mesh.main.post(() -> read(status == BluetoothGatt.GATT_SUCCESS ? value : null));
         }
         @SuppressWarnings("deprecation")
         @Override public void onCharacteristicRead(BluetoothGatt g, BluetoothGattCharacteristic c, int status) {
             if (Build.VERSION.SDK_INT >= 33) return;
             byte[] v = c.getValue();
-            mesh.main.post(() -> read(status == BluetoothGatt.GATT_SUCCESS && v != null ? v : new byte[0]));
+            mesh.main.post(() -> read(status == BluetoothGatt.GATT_SUCCESS ? (v != null ? v : new byte[0]) : null));
         }
         @Override public void onCharacteristicChanged(BluetoothGatt g, BluetoothGattCharacteristic c, byte[] value) { mesh.main.post(Radio.this::drain); }
         @SuppressWarnings("deprecation")
@@ -242,6 +248,13 @@ public class Radio {
 
     private void read(byte[] v) {
         busy = false;
+        if (v == null) {
+            // a failed read (often the first one, while the phone and radio pair): not "empty", try again shortly
+            draining = false;
+            mesh.main.postDelayed(this::drain, 1500);
+            pump();
+            return;
+        }
         if (v.length == 0) {
             draining = false;
             if (!linked()) {

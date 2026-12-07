@@ -16,7 +16,7 @@ import Foundation
 //                                    (saver: positions every 30 s and a coarser GPS, to save battery)
 //   stop()                           stop sharing (the radio link stays, it is the rider's own)
 //   riders()                         -> { list: [{ id, name, lat, lon, at (ms), hops }] } heard from other phones
-//   invite({ open, name, grp })      the leader's phone lets nearby phones join for 10 minutes
+//   invite({ open, name, grp })      the leader's phone lets nearby phones join for 3 minutes (alex 2026-12-07)
 //   look({ on })                     look for leaders nearby: "invites" events { list: [{ peer, name }] }
 //   join({ peer })                   -> { grp, name } the group of the leader tapped
 //   radios()                         -> { list: [{ id, name, rssi }] } Meshtastic radios nearby (6 s look)

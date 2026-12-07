@@ -97,9 +97,15 @@ final class Radio {
         p.readValue(for: f)
     }
 
-    func value(_ p: CBPeripheral, _ c: CBCharacteristic) {
-        if c.uuid == Radio.NUM { drain(); return }
+    func value(_ p: CBPeripheral, _ c: CBCharacteristic, _ error: Error?) {
+        if c.uuid == Radio.NUM { if error == nil { drain() }; return }
         guard c.uuid == Radio.FROM else { return }
+        if error != nil {
+            // a failed read (often the first one, while the phone and radio pair): not "empty", try again shortly
+            draining = false
+            DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) { [weak self] in self?.drain() }
+            return
+        }
         let v = c.value ?? Data()
         if v.isEmpty {
             draining = false
