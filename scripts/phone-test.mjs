@@ -2517,8 +2517,9 @@ async function findsCheck() {
     const bad = [];
     for (const f of (await readdir(root)).filter((f) => /\.(js|html)$/.test(f))) if (DEAD_OVERPASS.test(await readFile(join(root, f), "utf8"))) bad.push(`${f} still asks a broken Overpass server`);
     await page.goto(SITE + "ride.html", { waitUntil: "domcontentloaded", timeout: 60_000 });
-    await page.route(/overpass-api\.de/, (r) => r.fulfill({ status: 504, headers: { "access-control-allow-origin": "*" }, body: "Gateway Timeout" }));
     await page.route(/overpass/, (r) => r.fulfill({ contentType: "application/json", headers: { "access-control-allow-origin": "*" }, body: JSON.stringify({ elements: [], remark: "runtime error: open64: 2 No such file or directory /osm3s_osm_base Dispatcher_Client::1" }) }));
+    // Registered last, so it answers first: the main server times out at the gateway.
+    await page.route(/overpass-api\.de/, (r) => r.fulfill({ status: 504, headers: { "access-control-allow-origin": "*" }, body: "Gateway Timeout" }));
     // One mapped path along the ride's first 600 m; the rest of the ride (about 900 m) follows nothing on the map.
     await page.route(/api\.openstreetmap\.org\/api\/0\.6\/map\.json/, (r) => r.fulfill({ contentType: "application/json", headers: { "access-control-allow-origin": "*" }, body: JSON.stringify({ elements: [
       { type: "node", id: 1, lat: 50.3000, lon: -122.8000 }, { type: "node", id: 2, lat: 50.3054, lon: -122.8000 },

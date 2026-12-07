@@ -102,29 +102,38 @@
     await Promise.all([0, 1, 2, 3].map(async () => { while (todo.length) { const sq = todo.shift(), b = boxOf(sq); out.push(...await osmBox(b[0], b[1], b[2], b[3], 0)); } }));
     return out;
   }
+  // One batch of up to 40 squares: Overpass first; if it hasn't answered in 3 s (busy), the backup Overpass and the
+  // OpenStreetMap map call race it, and the first full answer wins. (The old backup, overpass.private.coffee, answers
+  // every query with a database error since 2026-12: the data jobs moved off it in #1140.)
+  function batch(sqs) {
+    const wait = (f) => new Promise((ok) => setTimeout(ok, 3000)).then(f);
+    return Promise.any([overpass(OVERPASS[0], sqs), wait(() => overpass(OVERPASS[1], sqs)), wait(() => osmApi(sqs))]);
+  }
   async function waysNear(pieces) {
-    const all = squaresOf(pieces), need = all.filter((sq) => !tiles.has(sq));
-    if (need.length) {
-      let ways;
-      // Overpass first; if it hasn't answered in 3 s (busy), the backup Overpass and the OpenStreetMap map call race
-      // it, and the first full answer wins. (The old backup, overpass.private.coffee, answers every query with a
-      // database error since 2026-12: the data jobs moved off it in #1140.)
-      const wait = (f) => new Promise((ok) => setTimeout(ok, 3000)).then(f);
-      try {
-        ways = await Promise.any([overpass(OVERPASS[0], need), wait(() => overpass(OVERPASS[1], need)), wait(() => (need.length <= 60 ? osmApi(need) : Promise.reject(new Error("busy"))))]);
-      } catch { throw new Error(navigator.onLine === false ? "no internet connection" : "OpenStreetMap was too busy"); }
-      // Each way is kept under every needed square it reaches, so a later ride's squares find it.
-      const by = new Map(need.map((sq) => [sq, []]));
+    const all = squaresOf(pieces), have = new Map(), need = [];
+    all.forEach((sq) => (tiles.has(sq) ? have.set(sq, tiles.get(sq)) : need.push(sq)));   // read now: another check may drop old squares meanwhile
+    const parts = [];
+    for (let i = 0; i < need.length; i += 40) parts.push(need.slice(i, i + 40));
+    let got;
+    try {
+      got = [];
+      for (let i = 0; i < parts.length; i += 2) got.push(...await Promise.all(parts.slice(i, i + 2).map(batch)));
+    } catch { throw new Error(navigator.onLine === false ? "no internet connection" : "OpenStreetMap was too busy"); }
+    // Each way is kept under every square its outline box touches, so a later ride through any of them finds it
+    // (a long straight road can cross a square with no point in it).
+    got.forEach((ways, k) => {
+      const mine = new Map(parts[k].map((sq) => [sq, []]));
       ways.forEach((w) => {
-        const seen = new Set();
-        w.g.forEach((p) => { const sq = Math.floor(p[0] / SQ) + ":" + Math.floor(p[1] / SQ); if (!seen.has(sq) && by.has(sq)) { seen.add(sq); by.get(sq).push(w); } });
-        if (!seen.size) by.get(need[0]).push(w);   // passes through without a point in any: keep it once
+        let s = 90, n = -90, west = 180, e = -180;
+        w.g.forEach((p) => { s = Math.min(s, p[0]); n = Math.max(n, p[0]); west = Math.min(west, p[1]); e = Math.max(e, p[1]); });
+        for (let y = Math.floor(s / SQ); y <= Math.floor(n / SQ); y++)
+          for (let x = Math.floor(west / SQ); x <= Math.floor(e / SQ); x++) { const l = mine.get(y + ":" + x); if (l) l.push(w); }
       });
-      if (tiles.size > 400) tiles.clear();
-      by.forEach((l, sq) => tiles.set(sq, l));
-    }
+      mine.forEach((l, sq) => { have.set(sq, l); tiles.set(sq, l); });
+    });
+    while (tiles.size > 400) tiles.delete(tiles.keys().next().value);   // oldest first
     const out = new Map();
-    all.forEach((sq) => tiles.get(sq).forEach((w) => out.set(w.id, w)));
+    have.forEach((l) => l.forEach((w) => out.set(w.id, w)));
     return [...out.values()];
   }
 
