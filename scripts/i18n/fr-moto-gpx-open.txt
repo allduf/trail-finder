@@ -11,3 +11,5 @@ Points in the file ||| Points du fichier
 My GPX route ||| Mon trajet GPX
 Line from your file; surfaces matched to OpenStreetMap roads by Valhalla. ||| Tracé de votre fichier; surfaces associées aux routes d'OpenStreetMap par Valhalla.
 Adventure moto: open a GPX file from Saved routes to see its dirt, gas gaps, closures and cell signal for your bike. ||| Moto d'aventure : ouvrez un fichier GPX dans Trajets enregistrés pour voir sa part de gravier, les distances entre stations-service, les fermetures et le signal cellulaire pour votre moto.
+Changed since you opened it ||| Modifié depuis son ouverture
+Surfaces not read: part of this line isn't on a road mapped in OpenStreetMap. ||| Surfaces non lues : une partie de ce tracé n'est pas sur une route cartographiée dans OpenStreetMap.

@@ -1280,7 +1280,7 @@ body:not(.sport-moto) .mt-flybar { display: none !important; }
     if (!route || route.checking || document.hidden || !navigator.onLine || !document.body.classList.contains("sport-moto")) return;
     const r = route, before = r.closures;
     liveCache.clear();
-    const c = await closuresOf(r, r.pts).catch(() => null);
+    const c = await closuresOf(r, r.file ? [] : r.pts).catch(() => null);
     if (!c || route !== r) return;
     const had = (x) => before && before.items.some((y) => y.label === x.label);
     const fresh = c.items.filter((x) => x.stop && !x.atPoint && !had(x));
@@ -1906,7 +1906,7 @@ body:not(.sport-moto) .mt-flybar { display: none !important; }
     if (!c) return `<div class="mt-warn hard">Couldn't check the closures on this route. Check the province's road reports before you go.</div>`;
     const show = (x) => `<button type="button" data-show="${x.a},${Math.max(x.a + 1, x.b)}">Show</button>`;
     const stops = c.items.filter((x) => x.stop), warns = c.items.filter((x) => !x.stop);
-    let h = r.liveNote ? `<div class="mt-warn hard"><b>Changed since you planned it:</b> ${esc(r.liveNote)}</div>` : "";
+    let h = r.liveNote ? `<div class="mt-warn hard"><b>${r.file ? "Changed since you opened it" : "Changed since you planned it"}:</b> ${esc(r.liveNote)}</div>` : "";
     if (r.avoided.length) h += `<div class="mt-warn ok"><b>Went around ${r.avoided.length === 1 ? "a closure" : `${r.avoided.length} closures`}:</b> ${r.avoided.map((x) => esc(x.label)).join("; ").replace(/([^.…])$/, "$1.")}</div>`;
     h += stops.map((x) => `<div class="mt-warn"><b>Closed on this route:</b> ${esc(dot(x.label))} ${r.file ? "" : x.atPoint ? "One of your points is right there: move it to go around." : r.longWay && (x.type === "feat" || x.type === "cond") ? `Going around it adds ${r.longWay} km, so the route goes through: check it before you go.` : r.noWay ? "No way around it was found for this style." : ""} ${show(x)}</div>`).join("");
     h += warns.slice(0, 6).map((x) => `<div class="mt-warn hard">${esc(dot(x.label))} ${show(x)}${x.p && !x.atPoint && !r.file ? ` <button type="button" data-avoid="${x.p[0].toFixed(5)},${x.p[1].toFixed(5)}">Go around</button>` : ""}</div>`).join("");
@@ -2054,7 +2054,7 @@ body:not(.sport-moto) .mt-flybar { display: none !important; }
     else {
       const st = routeStats(r), fp = fuelPlan(r), cap = capOf(b), tr = r.edges && trafficOf(r), dirtPct = r.edges ? Math.round((100 * st.dirt) / Math.max(0.1, r.km)) : null;
       const bar = r.edges ? `<div class="mt-bar" aria-label="Surfaces along the route">${[1, 2, 3, 4, 5].map((g) => st.byG[g] > 0 ? `<i style="width:${(100 * st.byG[g]) / r.km}%;background:${g === 1 ? "#495057" : FIT[fitOf(g, cap)][1]}" title="Grade ${g}: ${fmtKm(st.byG[g])}"></i>` : "").join("")}</div>
-        <p class="mt-note">${[1, 2, 3, 4, 5].filter((g) => st.byG[g] >= 0.1).map((g) => `${esc(GRADES[g][0])} ${fmtKm(st.byG[g])}`).join(" · ")}</p>` : `<p class="mt-note">Reading the surfaces…</p>`;
+        <p class="mt-note">${[1, 2, 3, 4, 5].filter((g) => st.byG[g] >= 0.1).map((g) => `${esc(GRADES[g][0])} ${fmtKm(st.byG[g])}`).join(" · ")}</p>` : r.noSurf ? `<p class="mt-note">Surfaces not read: part of this line isn't on a road mapped in OpenStreetMap.</p>` : `<p class="mt-note">Reading the surfaces…</p>`;
       const hard = st.hard.length ? st.hard.slice(0, 4).map((h) => `<div class="mt-warn ${h.f === "no" ? "" : "hard"}"><b>${esc(FIT[h.f][0])}:</b> ${fmtKm(h.km)} of ${esc(GRADES[h.g][0].toLowerCase())}${h.name ? ` on ${esc(h.name)}` : ""}. <button type="button" data-show="${h.a},${h.b}">Show</button></div>`).join("")
         : r.edges ? `<div class="mt-warn info">Every road on it is within your ${esc(b.name || TYPES[b.type].label)}'s grade, from the map's surface data.</div>` : "";
       // Most dirt picked, little dirt found (Squamish to Whistler: the highway is the only road between them).
@@ -2068,7 +2068,7 @@ body:not(.sport-moto) .mt-flybar { display: none !important; }
       }
       const end = r.line[r.line.length - 1], camps = nearest(campsAll(), end[0], end[1], 3, 25);
       body = `<p><b>${esc(r.name || "Your route")}</b></p>
-        <div class="mt-stats"><div><b>${fmtKm(r.km)}</b><span>distance</span></div><div><b>${fmtH(r.time + (tr ? tr.delay : 0))}</b><span>riding, estimate</span></div><div><b>${dirtPct == null ? "…" : dirtPct + "%"}</b><span>dirt</span></div><div><b>${r.edges ? fmtKm(st.longest) : "…"}</b><span>longest dirt</span></div></div>
+        <div class="mt-stats"><div><b>${fmtKm(r.km)}</b><span>distance</span></div><div><b>${fmtH(r.time + (tr ? tr.delay : 0))}</b><span>riding, estimate</span></div><div><b>${dirtPct == null ? (r.noSurf ? "–" : "…") : dirtPct + "%"}</b><span>dirt</span></div><div><b>${r.edges ? fmtKm(st.longest) : r.noSurf ? "–" : "…"}</b><span>longest dirt</span></div></div>
         ${r.file ? `<div class="mt-warn info">From your GPX file: its line is kept as it is, and read like a planned route for your bike.</div>` : ""}
         ${r.offline ? `<div class="mt-warn info">${svg(IC.cell, 14)} Planned with no signal, from the roads in your saved offline maps. Closures and road reports from today weren't checked: plan again when you have signal.</div>` : ""}
         ${askedHtml(r)}${bar}${fewDirt}${hard}${trafficHtml(r)}${closuresHtml(r)}${fuel}${highHtml(r)}${ferryHtml(r)}${roadsHtml(r)}${cellHtml(r)}
@@ -2126,7 +2126,7 @@ body:not(.sport-moto) .mt-flybar { display: none !important; }
   function rideRoute() {
     if (!route || !window.tfRide) return;
     setPlanning(false);
-    window.tfRide.follow([route.line], route.name || "your route", route.parts.map((x) => ({ ...x })), { reroute: rerouteFrom });
+    window.tfRide.follow([route.line], route.name || "your route", route.parts.map((x) => ({ ...x })), route.file ? {} : { reroute: rerouteFrom });   // a GPX file's line is never planned again, not even off it
   }
   // Off the route while riding it (navigate.js asks): from where you are to the planned points still ahead, with the
   // server or, with no signal, the saved offline maps (alex 2026-10-27: re-route with no signal).
@@ -2153,7 +2153,7 @@ body:not(.sport-moto) .mt-flybar { display: none !important; }
     if (!route) return;
     const name = prompt("Name this route", route.name || "My adventure route");
     if (name == null) return;
-    const entry = { id: Date.now().toString(36), name: name.trim() || route.name || "My adventure route", pts: planPts.slice(), loop: planLoop, style: planStyle, km: Math.round(route.km), at: Date.now(),
+    const entry = { id: Date.now().toString(36), name: name.trim() || route.name || "My adventure route", pts: planPts.slice(), loop: !route.file && planLoop, style: planStyle, km: Math.round(route.km), at: Date.now(),
       line: encode6(route.line), parts: route.parts.map((x) => [x.name, x.say, x.text, x.a, x.b, +(x.km || 0).toFixed(2)]), time: route.time,
       ...(route.file ? { file: 1, ends: route.pts.slice(0, 2), wpts: (route.wpts || []).slice(0, 60) } : {}) };
     const replaced = saved.filter((x) => x.name === entry.name).map((x) => x.id);   // same name: the new one takes its place
@@ -2169,7 +2169,7 @@ body:not(.sport-moto) .mt-flybar { display: none !important; }
     el.hidden = false;
     el.innerHTML = `<header>${svg(IC.save)}<h3>Saved routes</h3><button type="button" class="mt-x" data-back-close aria-label="Close">${svg(IC.x, 16)}</button></header>
       <div class="mt-row"><label class="mt-pill mt-file">${svg(IC.file, 16)}Open a GPX file<input type="file" accept=".gpx,application/gpx+xml" hidden></label></div>
-      ${saved.length ? `<ul class="mt-list">${saved.map((r) => `<li style="--c:${ACC}"><button type="button" class="mt-go" data-open="${esc(r.id)}"><b>${esc(r.name)}</b><small>${STYLES[r.style] ? esc(STYLES[r.style].label) : ""}${r.loop ? " · loop" : ""} · saved ${new Date(r.at).toLocaleDateString()}</small><em>${r.km.toLocaleString()} km</em></button></li>`).join("")}</ul>
+      ${saved.length ? `<ul class="mt-list">${saved.map((r) => `<li style="--c:${ACC}"><button type="button" class="mt-go" data-open="${esc(r.id)}"><b>${esc(r.name)}</b><small>${r.file ? "GPX file" : STYLES[r.style] ? esc(STYLES[r.style].label) : ""}${r.loop ? " · loop" : ""} · saved ${new Date(r.at).toLocaleDateString()}</small><em>${r.km.toLocaleString()} km</em></button></li>`).join("")}</ul>
         <p class="mt-note">Saved routes keep their line and turns, so you can ride one with no signal (save its map offline too).</p>` : `<p class="mt-note">No saved routes yet: plan one and tap Save.</p>`}`;
     el.querySelector(".mt-x").onclick = () => { el.hidden = true; renderRoute(); };
     el.querySelectorAll("[data-open]").forEach((x) => (x.onclick = () => openRoute(saved.find((r) => r.id === x.dataset.open))));
@@ -2203,8 +2203,9 @@ body:not(.sport-moto) .mt-flybar { display: none !important; }
       edgesOf(line).then(async (at) => {
           if (my !== routeSeq || route !== rr) return;
           if (at.line !== rr.line) { reindexParts(rr.parts, at.line); rr.line = at.line; }
-          rr.edges = at.edges; if (rr.file && at.edges) rr.time = timeOf(at.edges, rr.km); drawRoute(); renderRoute();
-          rr.closures = await closuresOf(rr, rr.pts).catch(() => null);   // closures change: check them again for today
+          if (rr.file) fileEdges(rr, at); else rr.edges = at.edges;
+          drawRoute(); renderRoute();
+          rr.closures = await closuresOf(rr, rr.file ? [] : rr.pts).catch(() => null);   // closures change: check them again for today
           if (my === routeSeq && route === rr) { rr.checking = false; renderRoute(); }
         }).catch(() => { rr.checking = false; if (route === rr) renderRoute(); });
     }
@@ -2243,7 +2244,7 @@ ${route.line.map((p) => `<trkpt lat="${p[0].toFixed(6)}" lon="${p[1].toFixed(6)}
   const nearKm = (a, b) => { const x = (b[1] - a[1]) * Math.cos(((a[0] + b[0]) * Math.PI) / 360), y = b[0] - a[0]; return Math.sqrt(x * x + y * y) * 111.195; };
   const lenKm = (pts) => { let k = 0; for (let i = 1; i < pts.length; i++) k += nearKm(pts[i - 1], pts[i]); return k; };
   // Read with one pass over the text, not DOMParser: a 5 MB file took 2.7 s to parse on a slowed phone.
-  const unXml = (t) => t.replace(/^\s*<!\[CDATA\[([\s\S]*?)\]\]>\s*$/, "$1").replace(/&(lt|gt|quot|apos|amp|#\d+|#x[\da-f]+);/gi, (m, e) => ({ lt: "<", gt: ">", quot: '"', apos: "'", amp: "&" })[e.toLowerCase()] || String.fromCodePoint(e[1].toLowerCase() === "x" ? parseInt(e.slice(2), 16) : +e.slice(1))).trim();
+  const unXml = (t) => t.replace(/^\s*<!\[CDATA\[([\s\S]*?)\]\]>\s*$/, "$1").replace(/&(lt|gt|quot|apos|amp|#\d+|#x[\da-f]+);/gi, (m, e) => ({ lt: "<", gt: ">", quot: '"', apos: "'", amp: "&" })[e.toLowerCase()] || (() => { const n = e[1].toLowerCase() === "x" ? parseInt(e.slice(2), 16) : +e.slice(1); return n > 0 && n <= 0x10ffff ? String.fromCodePoint(n) : ""; })()).trim();
   function gpxLines(text) {
     if (!/<(?:[\w-]+:)?gpx[\s>]/.test(text.slice(0, 4000))) throw new Error("bad");
     const ok = (p) => Number.isFinite(p[0]) && Number.isFinite(p[1]) && Math.abs(p[0]) <= 90 && Math.abs(p[1]) <= 180;
@@ -2278,6 +2279,24 @@ ${route.line.map((p) => `<trkpt lat="${p[0].toFixed(6)}" lon="${p[1].toFixed(6)}
       }
     }
     return { lines: lines.filter((l) => l.pts.length > 1).map((l) => { const pts = thin(l.pts); return { name: l.name, pts, km: lenKm(pts) }; }).filter((l) => l.km >= 0.2), wpts: wpts.filter((w) => ok(w.ll)).slice(0, 200) };
+  }
+  // The roads matched to a file's line are used only where they follow it, within 150 m all along: a track on a double
+  // track missing from OpenStreetMap stays the rider's own line, its surfaces left unread (code review 2026-12-07).
+  const segKm = (p, a, b) => {
+    const c = Math.cos((p[0] * Math.PI) / 180), ax = (a[1] - p[1]) * c, ay = a[0] - p[0], bx = (b[1] - p[1]) * c, by = b[0] - p[0];
+    const dx = bx - ax, dy = by - ay, l = dx * dx + dy * dy, t = l ? Math.max(0, Math.min(1, -(ax * dx + ay * dy) / l)) : 0;
+    return Math.hypot(ax + t * dx, ay + t * dy) * 111.195;
+  };
+  function fileEdges(rr, at) {
+    if (!at.edges) { rr.noSurf = true; return; }
+    const step = Math.max(1, Math.floor(rr.line.length / 400)), m = at.line;
+    for (let i = 0; i < rr.line.length; i += step) {
+      const p = rr.line[i];
+      let near = false;
+      for (let j = 1; j < m.length && !near; j++) near = segKm(p, m[j - 1], m[j]) <= 0.15;
+      if (!near) { rr.noSurf = true; return; }
+    }
+    rr.noSurf = false; rr.line = m; rr.edges = at.edges; rr.km = lenKm(m); rr.time = timeOf(at.edges, rr.km);
   }
   // Riding time from the roads matched along the line (Valhalla's speed for each), an estimate like a planned route's.
   const timeOf = (edges, km) => { let s = 0, k = 0; for (const e of edges) { const v = Math.min(90, Math.max(15, e.speed || 40)); s += ((e.length || 0) / v) * 3600; k += e.length || 0; } return s + (Math.max(0, km - k) / 40) * 3600; };
@@ -2316,11 +2335,12 @@ ${route.line.map((p) => `<trkpt lat="${p[0].toFixed(6)}" lon="${p[1].toFixed(6)}
     showCard($("mtRoute"));
     map.fitBounds(L.latLngBounds(line).pad(0.1));
     if (in3d()) { const bb = L.latLngBounds(line); gl3.fitBounds([[bb.getWest(), bb.getSouth()], [bb.getEast(), bb.getNorth()]], { padding: 40 }); }
+    const my = ++routeSeq, rr = route;   // before the offline return: a route still being planned can't replace the file's
+    clearTimeout(planChanged.t);
     if (!navigator.onLine) return;
-    const my = ++routeSeq, rr = route;
     edgesOf(line).then(async (at) => {
       if (my !== routeSeq || route !== rr) return;
-      if (at.edges) { rr.line = at.line; rr.edges = at.edges; rr.km = lenKm(at.line); rr.time = timeOf(at.edges, rr.km); }
+      fileEdges(rr, at);
       drawRoute(); renderRoute();
       rr.closures = await closuresOf(rr, []).catch(() => null);
       if (my === routeSeq && route === rr) { rr.checking = false; renderRoute(); }

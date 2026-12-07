@@ -1073,6 +1073,14 @@ async function sportRun(sport, dev) {
       if (got.styles) throw new Error("style buttons show on a file's route (they would plan it again)");
       if (!got.pts) throw new Error("the file's point isn't listed");
       if (!got.ride) throw new Error("no Ride it on the file's route");
+      // 2-second rule: a long file (30,000 points, about 2.5 MB) opens on Plan a route in under 2 s, timed in the page.
+      const big = `<?xml version="1.0"?><gpx version="1.1" xmlns="http://www.topografix.com/GPX/1/1"><trk><name>Long file</name><trkseg>${Array.from({ length: 30000 }, (_, i) => `<trkpt lat="${(50.3 + i * 0.00012).toFixed(6)}" lon="${(-122.8 + Math.sin(i / 300) * 0.05).toFixed(6)}"><ele>500</ele><time>2026-06-01T10:00:00Z</time></trkpt>`).join("")}</trkseg></trk></gpx>`;
+      await page.evaluate(() => { window.__gpxT0 = 0; window.__gpxT1 = 0; document.addEventListener("change", () => { window.__gpxT0 = performance.now(); }, { capture: true, once: true }); });
+      await openFile("long.gpx", big);
+      await page.waitForFunction(() => { if (/Long file/.test(document.getElementById("mtRoute").textContent)) { window.__gpxT1 = window.__gpxT1 || performance.now(); return true; } return false; }, null, { timeout: 10000, polling: "raf" })
+        .catch(() => { throw new Error("a long GPX file didn't open"); });
+      const ms = await page.evaluate(() => Math.round(window.__gpxT1 - window.__gpxT0));
+      if (ms > 2000) throw new Error(`a 30,000-point GPX file took ${ms} ms to open (2 s at most)`);
       await page.evaluate(() => { const c = document.querySelector('#mtRoute [data-r="clear"]'); c && c.click(); const x = document.querySelector("#mtRoute .mt-x"); x && x.click(); });
     }, 600);
   }
