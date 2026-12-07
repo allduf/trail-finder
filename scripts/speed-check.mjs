@@ -230,7 +230,7 @@ async function switches(site) {
     const mtb = Math.round(await page.evaluate(() => window.__sw.first)) || null;
     await wait(6000);
     // Every Layers switch in MTB, on and off (styles and Tilt for 3D left out; Old vs new photos has its own step, 5).
-    let worst = 0, worstName = "";
+    let worst = 0, worstName = "", roads = null, areas = null;
     await page.click("#layersBtn").catch(() => {});
     await wait(600);
     const n = await page.evaluate(() => document.querySelectorAll("#layersMenu .lm-list button[aria-pressed]:not(#tilt3dBtn):not(#photoBtn)").length);
@@ -254,7 +254,12 @@ async function switches(site) {
           return { ms: Math.max(0, ...s.ev, ...s.busy) - t0 > 0 ? Math.round(Math.max(0, ...s.ev, ...s.busy) - t0) : 0, name: (el.querySelector(".lm-nm") || el).textContent.trim().slice(0, 40), open: !document.getElementById("layersMenu").hidden };
         }, i);
         if (!r) break;
+        if (process.env.SW_DEBUG) console.log(`    ${site} ${r.name} ${pass ? "off" : "on"} ${r.ms}`);
         if (r.ms > worst) { worst = r.ms; worstName = `${r.name} ${pass ? "off" : "on"}`; }
+        // Forest roads and Logging areas on, each on its own (their roads file read and drawn; ~1.2-1.4 s before
+        // 2026-12-07 with one map line per road and the big closures file waited for first).
+        if (!pass && /Forest roads/.test(r.name)) roads = r.ms;
+        if (!pass && /Logging areas/.test(r.name)) areas = r.ms;
         if (!r.open) { await page.click("#layersBtn").catch(() => {}); await wait(400); }
       }
     }
@@ -272,7 +277,7 @@ async function switches(site) {
     });
     await page.waitForFunction(() => window.tfSki && window.tfSki.routes && window.tfSki.routes().length > 0, null, { timeout: 20_000, polling: 50 }).catch(() => {});
     const ski = Math.round((await page.evaluate(() => (window.tfSki && window.tfSki.routes && window.tfSki.routes().length ? performance.now() : 0))) - t0);
-    return { mtb, layers: worst, layer: worstName, ski: ski > 0 ? ski : null };
+    return { mtb, layers: worst, layer: worstName, ski: ski > 0 ? ski : null, roads, areas };
   } finally { await ctx.close(); }
 }
 
@@ -320,7 +325,7 @@ async function photos(site) {
 const copies = [["main", BASE], ["this change", HERE]].filter(([, d]) => d);
 const servers = await Promise.all(copies.map(([, d]) => serve(d)));
 const sites = servers.map((s) => `http://127.0.0.1:${s.address().port}/`);
-const got = copies.map(() => ({ open: [], worst: [], p95: [], reads: [], work: [], heap: [], gpu: [], textures: [], layers: [], mtb: [], toggle: [], photos: [], ski: [] }));
+const got = copies.map(() => ({ open: [], worst: [], p95: [], reads: [], work: [], heap: [], gpu: [], textures: [], layers: [], mtb: [], toggle: [], photos: [], ski: [], roads: [], areas: [] }));
 const errors = [], slowest = [];
 for (let round = 0; round < ROUNDS; round++) {
   // main and this change take turns, starting with the other one each round, so a slower moment hits both alike.
@@ -335,7 +340,7 @@ for (let round = 0; round < ROUNDS; round++) {
         else if (what === "turning") { g.worst.push(r.worst); g.p95.push(r.p95); g.reads.push(r.reads); g.work.push(r.work); }
         else if (what === "memory") { g.heap.push(r.heap); g.gpu.push(r.gpu); g.textures.push(r.textures); g.layers.push(r.layers); }
         else if (what === "photos") g.photos.push(r);
-        else { g.mtb.push(r.mtb); g.toggle.push(r.layers); g.ski.push(r.ski); if (r.layer) slowest[i] = r.layer; }
+        else { g.mtb.push(r.mtb); g.toggle.push(r.layers); g.ski.push(r.ski); if (r.layer) slowest[i] = r.layer; if (r.roads != null) g.roads.push(r.roads); if (r.areas != null) g.areas.push(r.areas); }
         console.log(`  round ${round + 1}, ${label}, ${what}: ${JSON.stringify(r)}`);
       } catch (e) { errors.push(`${label}, ${what}: ${String(e.message || e).split("\n")[0].slice(0, 160)}`); console.log(`  round ${round + 1}, ${label}, ${what}: failed: ${e.message}`); }
     }
@@ -366,6 +371,10 @@ if (worse("ski", OPEN_PCT, OPEN_MS)) problems.push(`Skiing's first routes after 
 // then, and the switch is being made faster on its own). Clearly slower than main fails.
 if (worse("toggle", OPEN_PCT, OPEN_MS)) problems.push(`the slowest MTB Layers switch (${slowest[slowest.length - 1] || "?"}) takes ${head.toggle} ms, main ${base.toggle} ms`);
 if (base && head.toggle != null && base.toggle != null && head.toggle > 2000 && head.toggle > base.toggle + 100 * LOOSE) problems.push(`the slowest MTB Layers switch (${slowest[slowest.length - 1] || "?"}) takes ${head.toggle} ms, over the 2-second rule and slower than main (${base.toggle} ms)`);
+for (const [k, what] of [["roads", "Forest roads"], ["areas", "Logging areas"]]) {
+  if (worse(k, OPEN_PCT, OPEN_MS)) problems.push(`${what} on in MTB takes ${head[k]} ms, main ${base[k]} ms`);
+  if (base && head[k] != null && base[k] != null && head[k] > 2000 && head[k] > base[k] + 100 * LOOSE) problems.push(`${what} on in MTB takes ${head[k]} ms, over the 2-second rule and slower than main (${base[k]} ms)`);
+}
 if (worse("photos", OPEN_PCT, OPEN_MS)) problems.push(`Old vs new photos take ${head.photos} ms to show, main ${base.photos} ms`);
 if (base && head.photos != null && base.photos != null && head.photos > 2000 && head.photos > base.photos + 100 * LOOSE) problems.push(`Old vs new photos take ${head.photos} ms to show, over the 2-second rule and slower than main (${base.photos} ms)`);
 const missing = ["open", "worst", "heap", "mtb"].filter((k) => head[k] == null && (!process.env.ONLY || process.env.ONLY.includes({ open: "opening", worst: "turning", heap: "memory", mtb: "switches" }[k])));
@@ -378,6 +387,7 @@ const md = ["## Speed and memory (Chromium, main against this change)", "",
   row("Opening to the Sport button (iPhone size)", "open", " ms"), row("Worst frame turning and moving Skiing 3D (computer)", "worst", " ms"),
   row("95% of frames under (computer)", "p95", " ms"), row("Processor work for a turning frame, middle (computer)", "work", " ms"), row("Waits on the graphics card while moving", "reads", ""),
   row("MTB's first trails after Hunting (iPhone size, processor 4x slower)", "mtb", " ms"), row("Skiing's first routes after MTB (iPhone size, processor 4x slower)", "ski", " ms"), row(`Slowest MTB Layers switch (${slowest[slowest.length - 1] || "?"})`, "toggle", " ms"),
+  row("Forest roads on in MTB", "roads", " ms"), row("Logging areas on in MTB", "areas", " ms"),
   row("Old vs new photos on the map (archive played by the test)", "photos", " ms"),
   row("JS heap in Skiing 3D (iPhone size)", "heap", " MB"), row("Pictures on the graphics card", "gpu", " MB"), row("Map layers", "layers", ""), "",
   "Times are from a test computer drawing 3D in software (much slower than a phone): only main against this change counts.",
