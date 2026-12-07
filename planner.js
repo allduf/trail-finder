@@ -26,7 +26,7 @@
   }
   const key = (p) => p[0].toFixed(5) + "," + p[1].toFixed(5);
   const nameOf = (w) => (w.road ? w.name : (w.tags.name || w.tags["mtb:name"] || "")).trim();
-  const fmtM = (m) => (m < 1000 ? Math.round(m / 10) * 10 + " m" : (m / 1000).toFixed(1) + " km");
+  const fmtM = (m) => (window.tfUnits && window.tfUnits.imp() ? window.tfUnits.dist(m) : (m < 1000 ? Math.round(m / 10) * 10 + " m" : (m / 1000).toFixed(1) + " km"));
   const SNAP_M = 80;              // a tap this close to a trail starts or ends on it
   const PAD_DEG = 0.03;           // route inside the two points' box plus about 3 km
   const BRIDGE_M = 20;            // a trail end this close to another line, with no shared point, joins it

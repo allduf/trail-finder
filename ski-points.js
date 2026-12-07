@@ -710,7 +710,7 @@ dialog.sp-dlg .sp-msg { min-height: 1.1em; font-size: .85rem; color: var(--muted
     const x = Math.cos(a.lat * r) * Math.sin(b.lat * r) - Math.sin(a.lat * r) * Math.cos(b.lat * r) * Math.cos((b.lon - a.lon) * r);
     return ((Math.atan2(y, x) / r) + 360) % 360;
   };
-  const fmtDist = (m) => (m < 1000 ? `${Math.round(m)} m` : `${(m / 1000).toFixed(m < 10000 ? 2 : 1)} km`);
+  const fmtDist = (m) => (window.tfUnits && window.tfUnits.imp() ? window.tfUnits.dist(m, true) : (m < 1000 ? `${Math.round(m)} m` : `${(m / 1000).toFixed(m < 10000 ? 2 : 1)} km`));
   function guide(p) {
     stopGuide();
     if (!navigator.geolocation) { alert("This browser can't share your location."); return; }

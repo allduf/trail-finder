@@ -27,7 +27,7 @@
   (window.tfMtbLayers = window.tfMtbLayers || []).push(layer);   // hidden in Skiing and Hunting with the MTB layers
   const ghostBox = $("showGhost");
   const shown = () => !ghostBox || ghostBox.checked;
-  const fmtM = (m) => (m >= 1000 ? (m / 1000).toFixed(1) + " km" : Math.round(m / 10) * 10 + " m");
+  const fmtM = (m) => (window.tfUnits && window.tfUnits.imp() ? window.tfUnits.dist(m) : (m >= 1000 ? (m / 1000).toFixed(1) + " km" : Math.round(m / 10) * 10 + " m"));
   function drawFinds() {
     layer.clearLayers();
     if (!data || !shown()) return;

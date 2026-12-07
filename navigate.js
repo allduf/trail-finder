@@ -378,7 +378,7 @@ body.sport-hunt #navRideBtn, body.sport-fish #navRideBtn { display: none; }
   let rec = null, gps = null, wakeLock = null, ticker = 0, lastSave = 0, following = true, lastFix = null;
   const pad2 = (n) => String(n).padStart(2, "0");
   const hms = (s) => { s = Math.floor(s); return `${Math.floor(s / 3600)}:${pad2(Math.floor(s / 60) % 60)}:${pad2(s % 60)}`; };
-  const fmtM = (m) => (m < 1000 ? Math.round(m / 10) * 10 + " m" : (m / 1000).toFixed(1) + " km");
+  const fmtM = (m) => (window.tfUnits && window.tfUnits.imp() ? window.tfUnits.dist(m) : (m < 1000 ? Math.round(m / 10) * 10 + " m" : (m / 1000).toFixed(1) + " km"));
   function distOf(pts) { let s = 0; for (let i = 1; i < pts.length; i++) s += metres(pts[i - 1], pts[i]); return s; }
 
   async function keepAwake() {
