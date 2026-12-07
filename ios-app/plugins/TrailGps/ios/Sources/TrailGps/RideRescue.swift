@@ -67,8 +67,9 @@ public final class RideRescue {
     func began() {
         if UserDefaults.standard.double(forKey: RideRescue.flagKey) <= 0 {
             UserDefaults.standard.set(Date().timeIntervalSince1970 * 1000, forKey: RideRescue.flagKey)
-            try? FileManager.default.removeItem(at: RideRescue.batteryURL)   // a new ride: a new battery log
+            RideRescue.dropOldBattery()
         }
+        UIDevice.current.isBatteryMonitoringEnabled = true   // ready before the first sample
         handOver()
         if #available(iOS 17.0, *) { hold() }
     }
@@ -76,8 +77,7 @@ public final class RideRescue {
     /// The ride is over (saved, dropped or stopped).
     func ended() {
         UserDefaults.standard.removeObject(forKey: RideRescue.flagKey)
-        try? FileManager.default.removeItem(at: RideRescue.batteryURL)
-        RideRescue.lastMinute = 0
+        RideRescue.lastMinute = 0   // the battery log stays: the page reads it when the ride is saved, after the stop
         handOver()
         stream?.cancel()
         stream = nil
@@ -153,6 +153,13 @@ public final class RideRescue {
         _ = try? h.seekToEnd()
         try? h.write(contentsOf: Data(line.utf8))
         try? h.close()
+    }
+
+    /// A new ride: a battery log last written over 12 h ago is from rides long saved (each ride reads its own times).
+    static func dropOldBattery() {
+        let url = batteryURL
+        let at = (try? FileManager.default.attributesOfItem(atPath: url.path)[.modificationDate]) as? Date
+        if let at = at, Date().timeIntervalSince(at) > RideRescue.keepMs / 1000 { try? FileManager.default.removeItem(at: url) }
     }
 
     /// The battery log of the ride being recorded: [[time ms, level 0-100, charging 0/1]], oldest first.

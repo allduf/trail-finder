@@ -1729,6 +1729,8 @@ async function rideSurvivesCheck() {
       problems.push("iPhone TrailGps: battery(), \"recording\" in fixes() and the once-a-minute save (RideRescue.minute) must stay");
     if (!/public void battery\(/.test(ja) || !/"recording"/.test(ja) || !/getFD\(\)\.sync\(\)/.test(je) || !/minute\(\);/.test(je))
       problems.push("Android TrailGps: battery(), \"recording\" in fixes() and the once-a-minute save (GpsEngine.minute) must stay");
+    // The page reads the battery log when the ride is saved, which is after Stop: stopping must not delete it (code review 2026-12-07).
+    if (/func ended\(\) \{[^}]*batteryURL/.test(rr) || /void stopRecording\(\) \{[^}]*batteryFile\(\)\.delete/.test(je)) problems.push("TrailGps: stopping a ride must keep its battery log for the save that follows");
   }
   for (const [f, re] of [["navigate.js", /navResumeDrop[\s\S]{0,200}freeGps\(\)/], ["ride.html", /freeGps\(\);/]])
     if (!re.test(await readFile(join(root, f), "utf8"))) problems.push(`${f}: a ride saved or dropped from the carry-on box must release the app's GPS`);

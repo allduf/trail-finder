@@ -791,7 +791,7 @@ body.sport-other .mtb-only, body.sport-other #stravaBox, body.sport-other #share
     // Battery used while recording (navigate.js addBattery, 2026-12-07): an estimate from the phone's own level
     const bat = r.battery;
     $("rBattery").hidden = !(bat && bat.ph >= 0 && bat.h > 0);
-    if (!$("rBattery").hidden) $("rBattery").textContent = `Phone battery while recording: about ${Math.max(1, Math.round(bat.ph))}% an hour (estimate from this phone over ${bat.h.toFixed(1)} h).`;
+    if (!$("rBattery").hidden) $("rBattery").textContent = `Phone battery while recording: ${bat.ph < 0.5 ? "under 1%" : `about ${Math.round(bat.ph)}%`} an hour (estimate from this phone over ${bat.h.toFixed(1)} h).`;
     $("rGaps").innerHTML = gapsNote(r.points, r.breaks);
     $("rDesc").textContent = r.description || "";
     $("rDesc").hidden = !r.description;
@@ -1231,6 +1231,12 @@ ${hits.length ? `<p>${hits.length} ride${hits.length > 1 ? "s have" : " has"} st
         $("resumeBox").hidden = location.hash === "#save" && !!rec.end;   // a ride stopped in Ride mode (navigate.js): straight to saving it
         $("resumeGo").textContent = "Keep recording";
         renderLive();
+        // The app's GPS is still recording this ride by itself (the app closed mid-ride and came back): carry on at
+        // once, as Ride mode does (navigate.js offerResume, alex 2026-12-07 "never lose a recorded ride").
+        if (!rec.end && location.hash !== "#save" && window.tfGps && tfGps.recording && await tfGps.recording()) {
+          beginRecording(rec);
+          showGps("The app closed while you were recording. Your ride carried on recording, and it goes on from here.");
+        }
       }
     } catch (e) { showGps("This browser won't let the page save rides (private window?). Rides can't be kept.", true); }
     countRides();

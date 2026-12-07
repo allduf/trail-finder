@@ -1329,6 +1329,7 @@ body.nav-night:not(.base-adv) .leaflet-tile-pane { filter: invert(1) hue-rotate(
     const drive = !!(o && o.drive === true);
     if (!navigator.geolocation && !IN_APP) { alert("This browser can't share your location, so Ride mode can't follow you."); return; }
     startCompass();                               // first, while the tap still counts (iPhone asks here)
+    if (o && o.carried) document.addEventListener("pointerdown", startCompass, { once: true, capture: true });   // carried on with no tap: ask at the next one
     primeVoice();
     voice.said.clear(); voice.trail = ""; voice.km = null;
     let cur = await getCurrent();
@@ -1518,9 +1519,9 @@ body.nav-night:not(.base-adv) .leaflet-tile-pane { filter: invert(1) hue-rotate(
     // carry on at once, no question, as the ride never stopped (alex 2026-12-07, "never lose a recorded ride").
     if (!over && window.tfGps && tfGps.recording && await tfGps.recording()) {
       const go = () => {
-        if (rec || document.visibilityState !== "visible") return;
-        document.removeEventListener("visibilitychange", go);
-        start({ carried: true });
+        if (!rec && document.visibilityState !== "visible") return;
+        document.removeEventListener("visibilitychange", go);   // once: a ride started some other way meanwhile ends it too
+        if (!rec) start({ carried: true });
       };
       document.addEventListener("visibilitychange", go);
       go();

@@ -133,7 +133,8 @@ final class GpsEngine {
 
     void startRecording() {
         boolean was = running;
-        if (!recording && !wasRecording()) batteryFile().delete();   // a new ride: a new battery log
+        // A new ride: a battery log last written over 12 h ago is from rides long saved (each ride reads its own times).
+        if (batteryFile().lastModified() < now() - KEEP_MS) batteryFile().delete();
         recording = true;
         resumedAt = 0;
         markRecording(true);
@@ -174,8 +175,7 @@ final class GpsEngine {
         try { if (file != null) file.close(); } catch (Exception ignored) {}
         file = null;
         fileOf().delete();
-        batteryFile().delete();
-        lastMinute = 0;
+        lastMinute = 0;   // the battery log stays: the page reads it when the ride is saved, after the stop
     }
 
     List<JSONObject> fixesAfter(double after) {

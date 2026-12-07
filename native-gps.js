@@ -37,7 +37,7 @@
   };
   const batOn = () => {
     if (!navigator.getBattery || batN++) return;
-    batLog = [];
+    batLog = batLog.filter((s) => s[0] > Date.now() - 12 * 3600000);   // the same ride carried on keeps its samples
     batSample();
     batTimer = setInterval(batSample, 60000);
   };

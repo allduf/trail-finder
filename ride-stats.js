@@ -145,7 +145,7 @@
     let drop = 0, ms = 0;
     for (let i = 1; i < pts.length; i++) {
       const a = pts[i - 1], b = pts[i], dt = b[0] - a[0];
-      if (a[2] || b[2] || dt <= 0 || dt > 15 * 60000) continue;
+      if (a[2] || b[2] || dt <= 0 || dt > 15 * 60000 || b[1] > a[1]) continue;   // going up: on a charger the phone didn't flag
       drop += a[1] - b[1];
       ms += dt;
     }
