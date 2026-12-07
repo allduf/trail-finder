@@ -3871,13 +3871,12 @@ out body;`;
         t._edge = edged(t) ? L.polyline(shape, { renderer: newRenderer, color: "#fff", lineCap: "round", interactive: false, ...edgeStyle(sel) }) : null;
         if (t._edge) trailLayer.addLayer(t._edge);
         const id = t.id;
-        const line = L.polyline(shape, { renderer: newRenderer, lineCap: "round", label: labelOf(t), ...lineStyle(lk, sel) })
-          .bindTooltip(esc(trailName(t)), { sticky: true, direction: "top", offset: [0, -8] });
-        line.on("click", (e) => { L.DomEvent.stopPropagation(e); select(id, false); });
+        const tap = (l) => l.bindTooltip(esc(trailName(t)), { sticky: true, direction: "top", offset: [0, -8] }).on("click", (e) => { L.DomEvent.stopPropagation(e); select(id, false); });
+        const line = tap(L.polyline(lk.sp ? lk.sp.baseLines : shape, { renderer: newRenderer, lineCap: "round", label: labelOf(t), ...lineStyle(lk, sel) }));
         t._line = line;
         trailLayer.addLayer(line);
         const { color: _c, ...rest } = lineStyle(lk, sel);
-        t._runs = addLoamRuns(trailLayer, lk.sp, { renderer: newRenderer, lineCap: "round", ...rest });
+        t._runs = addLoamRuns(trailLayer, lk.sp, { renderer: newRenderer, lineCap: "round", ...rest }, tap);
         drawn.lines.set(id, { edge: t._edge, line, glow: t._glow, runs: t._runs });
       });
     }
@@ -4560,14 +4559,14 @@ out body;`;
   const loamCells = new Map();                   // "lat,lon" (rounded to 0.02°) -> { at, lmi, today, days, snow } (days: lmiDays; snow: cm, snowAt)
   try {
     Object.entries(JSON.parse(localStorage.getItem(LOAM_STORE) || "{}") || {})
-      .forEach(([k, [at, lmi, today, days, snow, frost]]) => { if (Date.now() - at < WX_FRESH_MS) loamCells.set(k, { at, lmi, today, days, snow: snow == null ? null : snow, frost: frost == null ? null : frost }); });
+      .forEach(([k, [at, lmi, today, days, snow, frost, el]]) => { if (Date.now() - at < WX_FRESH_MS) loamCells.set(k, { at, lmi, today, days, el: Number.isFinite(el) ? el : null, snow: snow == null ? null : snow, frost: frost == null ? null : frost }); });
   } catch {}
   let loamSaveT = 0;
   const saveLoamCells = () => {
     clearTimeout(loamSaveT);
     loamSaveT = setTimeout(() => {
       const o = {};
-      loamCells.forEach((c, k) => { if (c.lmi !== null && Date.now() - c.at < WX_FRESH_MS) o[k] = [c.at, c.lmi, c.today, c.days, c.snow, c.frost]; });
+      loamCells.forEach((c, k) => { if (c.lmi !== null && Date.now() - c.at < WX_FRESH_MS) o[k] = [c.at, c.lmi, c.today, c.days, c.snow, c.frost, c.el]; });
       try { localStorage.setItem(LOAM_STORE, JSON.stringify(o)); } catch {}
     }, 2000);
   };
@@ -4592,9 +4591,13 @@ out body;`;
   }
   const SNOW_COLOR = "#a9c4e6";
   // Frost at the trail's loam spot now (frostAt; undefined: not read yet).
+  // With the freeze line here and the cell's height known, the same rule as a split trail's (frozen at or above it now,
+  // thawing when it was in the 12 hours before), so a flat trail and a split one in the same square agree.
   function frostOf(t) {
-    const c = loamCells.get(cellOf(t));
-    return c ? c.frost : undefined;
+    const k = cellOf(t), c = loamCells.get(k);
+    if (!c) return undefined;
+    const fz = Number.isFinite(c.el) ? fzNowOf(k) : null;
+    return fz ? (c.el >= fz.m ? 2 : c.el >= fz.min12 ? 1 : 0) : c.frost;
   }
   // "Loam" trail colours (the map key's third mode: the map coloured by trail condition): each line
   // in the colour of today's Loam index at its spot, grey until read or where there's no soil data.
@@ -4661,63 +4664,80 @@ out body;`;
     return r;
   }
   const loamHeightK = () => { const h = loamTune && loamTune.height; return h && Number.isFinite(h.per100m) ? h.per100m : 0; };
-  // A trail's lines in Loam colours, split along it: null (one colour, loamColor) or { base, runs: Map(colour -> lines),
-  // sig }. shape: one line ([[lat, lon]]) or several (segments); t: the trail (its loam cell).
+  // A trail's lines in Loam colours, split along it: null (one colour, loamColor) or { base, baseLines, runs: Map(colour
+  // -> lines), sig }. baseLines: only the parts in the main colour (the other parts are drawn beside them, never over
+  // them: lines are see-through, and one over another showed a mix of colours that isn't in the key). shape: one line
+  // ([[lat, lon]]) or several (segments); t: the trail (its loam cell). Kept per line until its data or the hour changes.
+  const splitMemo = new WeakMap();
   function loamSplit(t, shape, id) {
     try {
       const lines = Array.isArray(shape[0] && shape[0][0]) ? shape : [shape];
       const key = cellOf(t.geom || t.center || t.loamAt ? t : { geom: lines[0] }), c = loamCells.get(key);
       if (!c || c.lmi == null) return null;
-      const hts = lines.map((g) => heightsAlong(g, lines.length === 1 ? id : null));
-      if (hts.some((h) => !h)) return null;
-      const all = hts.flat(), lo = Math.min(...all), hi = Math.max(...all);
-      if (hi - lo < 50) return null;
-      const pts = lines.flat(), sn = pts.map(([a, b]) => ecSnowLL(a, b));
-      // Snow read at every point: its own snow line. Not all read: one colour as before when the spot says snow.
-      let snowH = Infinity;
-      if (sn.every((v) => v != null)) snowH = snowLineOf(all, sn.map(isSnowy));
-      else if (isSnowy(ecSnowAt(key) != null ? ecSnowAt(key) : c.snow)) return null;
-      const fz = fzNowOf(key), k = loamHeightK(), el = c.el;
-      if (snowH === Infinity && !fz && !(k && Number.isFinite(el))) return null;
-      const colorAt = (e) => {
-        if (e >= snowH) return SNOW_COLOR;
-        if (fz && e >= fz.m) return FROZEN_COLOR;
-        if (!fz && isFrozen(c.frost)) return FROZEN_COLOR;
-        if (fz && e >= fz.min12) return THAW_COLOR;
-        if (fz && Number.isFinite(snowH) && fz.m > snowH && e >= snowH - MELT_M) return THAW_COLOR;
-        const v = k && Number.isFinite(el) ? Math.round(Math.max(0, Math.min(100, c.lmi + k * (e - el) / 100))) : c.lmi;
-        return LMI_RIDE[LMI_LEVELS.indexOf(lmiLevel(v))][0];
-      };
-      // Each piece between two points takes the colour of its higher end.
-      const segs = [], count = new Map();
-      lines.forEach((g, n) => { const h = hts[n]; for (let i = 0; i < g.length - 1; i++) {
-        const col = colorAt(Math.max(h[i], h[i + 1])), last = segs[segs.length - 1];
-        if (last && last.col === col && last.n === n && last.end === i) { last.pts.push(g[i + 1]); last.end = i + 1; } else segs.push({ col, n, end: i + 1, pts: [g[i], g[i + 1]] });
-        count.set(col, (count.get(col) || 0) + 1);
-      } });
-      if (count.size < 2) return count.size ? { base: [...count.keys()][0], runs: new Map(), sig: [...count.keys()][0] } : null;
-      const base = [...count].sort((a, b) => b[1] - a[1])[0][0], runs = new Map();
-      segs.forEach((s) => { if (s.col === base) return; if (!runs.has(s.col)) runs.set(s.col, []); runs.get(s.col).push(s.pts); });
-      return { base, runs, sig: segs.map((s) => `${s.col}${s.end}`).join(",") };
+      const memoKey = `${splitSig}|${key}|${c.at}|${c.lmi}|${htReady.size}|${new Date().getHours()}`, m = splitMemo.get(shape);
+      if (m && m.k === memoKey) return m.sp;
+      const sp = splitNow(lines, id, key, c);
+      splitMemo.set(shape, { k: memoKey, sp });
+      return sp;
     } catch { return null; }
   }
-  // The parts of a split trail in other colours, drawn over its line (no taps or names, so the 3D maps draw them as plain lines).
-  function addLoamRuns(layer, sp, opts) {
+  function splitNow(lines, id, key, c) {
+    const hts = lines.map((g) => heightsAlong(g, lines.length === 1 ? id : null));
+    if (hts.some((h) => !h)) return null;
+    const all = hts.flat(), lo = Math.min(...all), hi = Math.max(...all);
+    if (hi - lo < 50) return null;
+    const pts = lines.flat(), sn = pts.map(([a, b]) => ecSnowLL(a, b));
+    // Snow read at every point: its own snow line. Not all read: one colour as before when the spot says snow.
+    let snowH = Infinity;
+    if (sn.every((v) => v != null)) snowH = snowLineOf(all, sn.map(isSnowy));
+    else if (isSnowy(ecSnowAt(key) != null ? ecSnowAt(key) : c.snow)) return null;
+    const fz = fzNowOf(key), k = loamHeightK(), el = c.el;
+    if (snowH === Infinity && !fz && !(k && Number.isFinite(el))) return null;
+    const colorAt = (e) => {
+      if (e >= snowH) return SNOW_COLOR;
+      if (fz && e >= fz.m) return FROZEN_COLOR;
+      if (!fz && isFrozen(c.frost)) return FROZEN_COLOR;
+      if (fz && e >= fz.min12) return THAW_COLOR;
+      if (fz && Number.isFinite(snowH) && fz.m > snowH && e >= snowH - MELT_M) return THAW_COLOR;
+      const v = k && Number.isFinite(el) ? Math.round(Math.max(0, Math.min(100, c.lmi + k * (e - el) / 100))) : c.lmi;
+      return LMI_RIDE[LMI_LEVELS.indexOf(lmiLevel(v))][0];
+    };
+    // Each piece between two points takes the colour of its higher end. The main colour is the one with the most length.
+    const segs = [], len = new Map(), kx = Math.cos(pts[0][0] * Math.PI / 180);
+    lines.forEach((g, n) => { const h = hts[n]; for (let i = 0; i < g.length - 1; i++) {
+      const col = colorAt(Math.max(h[i], h[i + 1])), last = segs[segs.length - 1];
+      if (last && last.col === col && last.n === n && last.end === i) { last.pts.push(g[i + 1]); last.end = i + 1; } else segs.push({ col, n, end: i + 1, pts: [g[i], g[i + 1]] });
+      len.set(col, (len.get(col) || 0) + Math.hypot(g[i + 1][0] - g[i][0], (g[i + 1][1] - g[i][1]) * kx));
+    } });
+    if (!len.size) return null;
+    const base = [...len].sort((a, b) => b[1] - a[1])[0][0], runs = new Map(), baseLines = [];
+    segs.forEach((s) => { if (s.col === base) { baseLines.push(s.pts); return; } if (!runs.has(s.col)) runs.set(s.col, []); runs.get(s.col).push(s.pts); });
+    return { base, baseLines, runs, sig: segs.map((s) => `${s.col}${s.end}`).join(",") };
+  }
+  // The parts of a split trail in other colours, beside its main line. opts: the main line's look; on(l): taps and
+  // names where the main line has them (new trails).
+  function addLoamRuns(layer, sp, opts, on) {
     const out = [];
-    if (sp) sp.runs.forEach((pts, color) => { const l = L.polyline(pts, { ...opts, color, interactive: false, label: undefined }); layer.addLayer(l); out.push(l); });
+    if (sp) sp.runs.forEach((pts, color) => { const l = L.polyline(pts, { ...opts, color, interactive: !!on, label: undefined }); if (on) on(l); layer.addLayer(l); out.push(l); });
     return out;
   }
-  // What a split needs for the trails in view: their height files, the freeze line and the snow analysis squares.
-  // true when something new came (the lines are then drawn again once).
+  // What a split needs for the trails in view: their height files first, then the freeze line and the snow analysis
+  // squares only for the cells of trails that can split (they climb 50 m or more), at most SPLIT_FZ freeze squares a view
+  // (each costs 5 heights x 3 models of the shared Open-Meteo allowance). true when something new came (the lines are
+  // then drawn again once).
+  const SPLIT_FZ = 12;
   let splitSig = "";
-  async function splitForView(keys, b) {
+  async function splitForView(cellsOf, b) {
     const zs = ZONES.filter((z) => b.intersects(L.latLngBounds([z.box[0], z.box[1]], [z.box[2], z.box[3]])));
-    const tiles = [];
-    for (let a = Math.floor(b.getSouth() * 2) / 2; a < b.getNorth(); a += 0.5) for (let o = Math.floor(b.getWest() * 2) / 2; o < b.getEast(); o += 0.5) tiles.push(`${a},${o}`);
-    await Promise.all([...zs.map((z) => zoneHeights(z).then((g) => { if (g) htReady.set(z.id, g); }).catch(() => {})),
-      loadFreeze(keys).catch(() => {}), tiles.length <= 6 ? loadEcSnow(tiles).catch(() => {}) : null]);
+    await Promise.all(zs.map((z) => zoneHeights(z).catch(() => {})));
+    const { keys, ends } = cellsOf();
+    const fzKeys = [...new Map(keys.map((k) => [fzKeyOf(k), k])).values()].slice(0, SPLIT_FZ);
+    await Promise.all([loadFreeze(fzKeys).catch(() => {}), loadEcSnow(keys.concat(ends)).catch(() => {})]);
     // New data anywhere (not a new view): a height file, a freeze line read or refreshed, a snow square.
-    const sig = [htReady.size, ...[...fzCells.values()].filter((c) => c.t.size).map((c) => c.at), [...ecTiles.values()].filter((x) => x.g).length].join("/");
+    let fzAt = 0, fzN = 0, ecN = 0;
+    fzCells.forEach((c) => { if (c.t.size) { fzN++; fzAt += c.at; } });
+    ecTiles.forEach((x) => { if (x.g) ecN++; });
+    const sig = [htReady.size, fzN, fzAt, ecN].join("/");
     if (sig === splitSig || state.colorBy !== "loam") return false;
     splitSig = sig;
     return true;
@@ -4743,13 +4763,28 @@ out body;`;
     let split = false;
     // The loam first (the lines get their colour), then what splits them along their length (conditions along a trail).
     try { if (need.length) await fetchLoamCells(need); } catch {}
-    try { split = await splitForView(keys.concat(state.merged ? [...state.merged.values()].filter((t) => view.contains(t.center || L.latLng((t.geom || t.segments[0])[0]))).map(cellOf) : []), view); } catch {}
+    // Once the height files are here: the cells (and ends) of the trails in view that climb 50 m or more.
+    const cellsOf = () => {
+      const ks = new Set(), ends = new Set(), add = (t, lines, id) => {
+        const hs = lines.map((g) => heightsAlong(g, lines.length === 1 ? id : null));
+        if (hs.some((h) => !h)) return;
+        const fl = hs.flat();
+        if (Math.max(...fl) - Math.min(...fl) < 50) return;
+        ks.add(cellOf(t));
+        lines.forEach((g) => [g[0], g[g.length - 1]].forEach((p) => ends.add(`${p[0]},${p[1]}`)));
+      };
+      lists.forEach((list) => list.forEach((w) => { if (view.contains(w.geom[Math.floor(w.geom.length / 2)])) add(w, [w.geom], w.id); }));
+      if (state.merged) state.merged.forEach((t) => { const lines = t.segments || [t.geom]; if (lines[0] && lines[0].length && view.contains(lines[0][0])) add(t, lines, null); });
+      return { keys: [...ks], ends: [...ends] };
+    };
+    try { split = await splitForView(cellsOf, view); } catch {}
     loamMapBusy = false;
     if (state.colorBy !== "loam" || (!need.length && !split)) { if (loamMapAgain) { loamMapAgain = false; loamForView(); } return; }
     const redo = new Set();
     (split ? keys : need).forEach((k) => (byCell.get(k) || []).forEach((l) => redo.add(l)));
     redo.forEach(allRedo);
     queueAllDraw();
+    if (split && foundNow && foundLayer.getLayers().length) drawFound(foundNow);
     render();
     if (loamMapAgain) { loamMapAgain = false; loamForView(); }
   }
@@ -7152,7 +7187,7 @@ out body;`;
         const color = byDiff ? diffColor(d) : sp ? sp.base : byLoam ? loamColor(w) : w.c.cat === "mtb" ? css("--mtb") : css("--looks");
         allShown.push({ w, color });
         const opts = { renderer: allRenderer, color, weight: off ? 4.5 : unoff ? 3.5 : 2.5, opacity: off ? 1 : 0.75, dashArray: unoff ? UNOFF_DASH : byDiff && isEst(w.tags) ? EST_DASH : null, lineCap: "round", interactive: false };
-        group.addLayer(L.polyline(w.geom, { ...opts, label: labelOf(w) }));
+        group.addLayer(L.polyline(sp ? sp.baseLines : w.geom, { ...opts, label: labelOf(w) }));
         addLoamRuns(group, sp, opts);
       });
       if (nearView(list)) allLayer.addLayer(group);
@@ -9235,7 +9270,9 @@ out tags center qt;`;
       openDetail(t);
       setTimeout(() => focusTrail(bounds, view === "fit"), 60);
   }
+  let foundNow = null;   // the trail drawFound shows, drawn again when its Loam colours split (loamForView)
   function drawFound(t) {
+    foundNow = t;
     foundLayer.clearLayers();
     const dd = state.colorBy === "diff" ? difficulty(t.tags) : null;
     const sp = state.colorBy === "loam" ? loamSplit(t, t.segments, null) : null;

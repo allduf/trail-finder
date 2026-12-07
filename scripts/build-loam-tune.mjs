@@ -157,12 +157,16 @@ const HT_MIN = 20, HT_SPREAD = 300, HT_MAX = 8, HT_LEAN = 20;
 const needH = crowd.filter((r) => Number.isFinite(r.el));
 for (let i = 0; i < needH.length; i += 100) {
   const chunk = needH.slice(i, i + 100);
-  try {
-    const r = await fetch(`https://api.open-meteo.com/v1/elevation?latitude=${chunk.map((x) => x.lat.toFixed(5)).join(",")}&longitude=${chunk.map((x) => x.lon.toFixed(5)).join(",")}`);
-    if (!r.ok) throw new Error(`HTTP ${r.status}`);
-    const e = (await r.json()).elevation || [];
-    chunk.forEach((x, k) => { if (Number.isFinite(e[k])) x.h = e[k]; });
-  } catch (e) { console.log(`Open-Meteo elevation: ${e.message}`); }
+  for (let tries = 0; tries < 2; tries++) {   // once more after a pause (a 429 after the forecast calls above)
+    await new Promise((ok) => setTimeout(ok, tries ? 5000 : 400));
+    try {
+      const r = await fetch(`https://api.open-meteo.com/v1/elevation?latitude=${chunk.map((x) => x.lat.toFixed(5)).join(",")}&longitude=${chunk.map((x) => x.lon.toFixed(5)).join(",")}`);
+      if (!r.ok) throw new Error(`HTTP ${r.status}`);
+      const e = (await r.json()).elevation || [];
+      chunk.forEach((x, k) => { if (Number.isFinite(e[k])) x.h = e[k]; });
+      break;
+    } catch (e) { console.log(`Open-Meteo elevation: ${e.message}`); }
+  }
 }
 const withH = needH.filter((r) => Number.isFinite(r.h));
 let height = { per100m: 0, n: withH.length };
