@@ -1,0 +1,3 @@
+Possible new trails on a saved ride: the check now uses a backup map server and lighter questions, so it works more often when OpenStreetMap is busy. ||| Nouveaux sentiers possibles sur une sortie enregistrée : la vérification utilise maintenant un serveur de carte de secours et des requêtes plus légères, alors elle fonctionne plus souvent quand OpenStreetMap est occupé.
+Couldn't check this ride for new trails (OpenStreetMap was too busy). ||| Impossible de vérifier cette sortie pour de nouveaux sentiers (OpenStreetMap était trop occupé).
+Couldn't check this ride for new trails (no internet connection). ||| Impossible de vérifier cette sortie pour de nouveaux sentiers (pas de connexion Internet).
