@@ -3050,6 +3050,17 @@
     }
   },
   "placePhotos": [
+    {"n": ["Harbour Centre Lookout Tower"], "c": [49.28461, -123.11232], "r": 300, "f": ["File:Vancouver Lookout @ Harbour Centre (6623315543).jpg"]},
+    {"n": ["Lighthouse Viewpoint"], "c": [49.33153, -123.26449], "r": 300, "f": ["File:Point Atkinson Lighthouse - CA-BC.jpg"]},
+    {"n": ["Siwash Rock Viewpoint"], "c": [49.30844, -123.15579], "r": 300, "f": ["File:Siwash Rock Vancouver.jpg"]},
+    {"n": ["Quarry Rock Lookout"], "c": [49.3337, -122.93659], "r": 300, "f": ["File:Deep Cove 2.jpg"]},
+    {"n": ["Deep Cove Lookout"], "c": [49.3553, -122.94153], "r": 300, "f": ["File:Deep Cove 2.jpg"]},
+    {"n": ["Alouette Lake Lookout"], "c": [49.28579, -122.50958], "r": 300, "f": ["File:Alouette Lake to Stonerabbit.jpg"]},
+    {"n": ["Cultus Lake View Point"], "c": [49.03996, -122.02292], "r": 300, "f": ["File:Cultus Lake, British Columbia.jpg"]},
+    {"n": ["Pemberton Valley Lookout"], "c": [50.26487, -122.82178], "r": 300, "f": ["File:Mount Currie (British Columbia).jpg"]},
+    {"n": ["Viewpoint Mount Currie"], "c": [50.31808, -122.79792], "r": 300, "f": ["File:Mount Currie (British Columbia).jpg"]},
+    {"n": ["Mt. McKenzie Lower Launch"], "c": [50.35234, -122.79916], "r": 300, "f": ["File:Mount Currie (British Columbia).jpg"]},
+    {"n": ["Mt. McKenzie Upper Launch"], "c": [50.3657, -122.78646], "r": 300, "f": ["File:Mount Currie (British Columbia).jpg"]},
     {"n": ["Brandywine Falls Lookout"], "c": [50.03568, -123.11859], "r": 300, "f": ["File:Brandywine Falls 2022.jpg"]},
     {"n": ["Green Lake Lookout"], "c": [50.14499, -122.93775], "r": 300, "f": ["File:Green Lake (3416491152).jpg"]},
     {"n": ["Green Lake Lookout"], "c": [50.15147, -122.944], "r": 300, "f": ["File:Green Lake (3416491152).jpg"]},
