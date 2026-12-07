@@ -1030,18 +1030,24 @@ body:not(.sport-ski) details.legend.sk-key { display: none !important; }
   // The squares around the map are asked for as soon as the index is read, while the rest of Skiing still starts
   // (its scripts, the hut facts...), so they don't wait for all of that and then for the network again.
   const homePre = new Map();   // HOME_DIR + square -> its parsed file
-  function preHome(h) {
-    if (!h || sport !== "ski") return;
+  function preHome(h, warm) {
+    if (!h || (sport !== "ski" && !warm)) return;
     const b = map.getBounds().pad(0.25);
     for (const [k, t] of Object.entries(h.tiles)) {
       if (homePre.has(HOME_DIR + k) || !b.intersects(L.latLngBounds([t.box[0], t.box[1]], [t.box[2], t.box[3]]))) continue;
-      homePre.set(HOME_DIR + k, fetch(`${HOME_DIR}${k}.json`, { cache: "no-cache" }).then((r) => (r.ok ? r.json() : null)).catch(() => null));
+      const key = HOME_DIR + k;
+      // (one fetched ahead that failed isn't kept: Skiing asks again)
+      homePre.set(key, fetch(`${key}.json`, { cache: "no-cache" }).then((r) => (r.ok ? r.json() : null)).catch(() => null)
+        .then((t) => { if (!t && warm && homePre.get(key) === pre) homePre.delete(key); return t; }));
+      const pre = homePre.get(key);
     }
   }
   function loadSki() {
     loadTerrain();
     if (ski || skiLoading) return skiLoading;
-    homeIdx().then(preHome);
+    // The squares' indexes side by side with the rest, not after it (only with the home index: built without it, the
+    // home squares would never load).
+    homeIdx().then((h) => { preHome(h); if (h) loadCanIdx(); });
     skiLoading = Promise.all([skiFile(), loadHutInfo()])
       .then(([d]) => {
         ski = d;
@@ -1055,6 +1061,35 @@ body:not(.sport-ski) details.legend.sk-key { display: none !important; }
       .finally(() => { skiLoading = null; });
     return skiLoading;
   }
+  // In another sport, Skiing's indexes, hut facts and the home squares around the map are fetched and read in a quiet
+  // moment, so picking Skiing only has to add and draw its routes (alex 2026-12-07: sport switches under 2 s; MTB to
+  // Skiing took ~4-6 s on a slowed phone, most of it these files waiting for the 3D map and Skiing's scripts to start).
+  // Once a visit (the first view: panning around in another sport fetches nothing more), not offline or with Data Saver,
+  // only once a sport was picked in the welcome. What failed isn't kept: Skiing asks for it again.
+  let warmT = 0, warmed = false;
+  const warmSki = () => {
+    clearTimeout(warmT);
+    warmT = setTimeout(() => {
+      if (warmed || sport === "ski" || ski || !navigator.onLine || (navigator.connection && navigator.connection.saveData)) return;
+      if (window.tfWelcome && window.tfWelcome.pending && !window.tfWelcome.picked) return;
+      warmed = true;
+      (window.requestIdleCallback || ((f) => setTimeout(f, 0)))(() => {
+        if (sport === "ski" || ski) return;
+        // (the squares' index only once the home index came: built without it, the home squares would never load; and
+        // not kept when a folder's index failed, so Skiing builds it again)
+        homeIdx().then((h) => {
+          if (!h) { if (!ski && !skiLoading) homeIdxP = null; return; }
+          if (sport !== "ski") preHome(h, true);
+          loadCanIdx().then(() => { if (canIdx && canIdx.partial && !ski && !skiLoading) { canIdx = null; canIdxLoading = null; } });
+        });
+        loadHutInfo();
+      }, { timeout: 5000 });
+    }, 4000);
+  };
+  map.on("moveend", warmSki);
+  window.addEventListener("tf:sport", warmSki);
+  document.addEventListener("tf:welcomepick", warmSki);
+  warmSki();
   // Hut facts from the clubs and parks that run them (data/huts.json; alex 2026-10-30: "There is huts missing! Look
   // for more and keep it updated. If you need to book it tell it and add the link to book"): booking, the link to
   // book, price, beds, heat, water, toilets. Each entry's tags go on the OpenStreetMap hut with the same name within
@@ -1143,7 +1178,7 @@ body:not(.sport-ski) details.legend.sk-key { display: none !important; }
       if (!idx.some(Boolean)) { canIdxLoading = null; return null; }
       const tiles = {};
       CAN_DIRS.forEach((dir, i) => Object.entries(idx[i]?.tiles || {}).forEach(([k, t]) => { tiles[dir + k] = t; }));
-      return (canIdx = { ...(idx[1] || {}), tiles });
+      return (canIdx = { ...(idx[1] || {}), tiles, partial: idx.some((x) => !x) });
     }));
   // only: just one folder's squares (HOME_DIR, for a name search over the whole home region).
   function loadCanada(bounds, only) {

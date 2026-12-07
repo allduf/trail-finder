@@ -2118,7 +2118,9 @@ body:not(.sport-moto) .mt-flybar { display: none !important; }
     if (pb) slot.replaceWith(pb); else slot.remove();
     // On a computer, while the box on the map is there, it's the one box (a phone's sheet can cover the map: both stay).
     if (pb) pb.hidden = planning && !askBar.hidden && !phone();
-    el.querySelector(".mt-x").onclick = () => { setPlanning(false); route = null; routeErr = ""; drawRoute(); renderRoute(); drawRange(); pane.querySelector('[data-act="plan"]').classList.remove("on"); };
+    // X closes the route for good: its points go too, or the same route came back each time Moto opened (alex's
+    // iPhone 2026-12-07: "Everytime I open moto that route shows up even when I click x"). Saved routes stay saved.
+    el.querySelector(".mt-x").onclick = () => { setPlanning(false); dropPlan(); drawRange(); pane.querySelector('[data-act="plan"]').classList.remove("on"); };
     el.querySelectorAll("[data-style]").forEach((x) => (x.onclick = () => { planStyle = x.dataset.style; store.set("motoStyle", planStyle); renderRoute(); buildRoute(); }));
     el.querySelectorAll("[data-show]").forEach((x) => (x.onclick = () => { const [a, z] = x.dataset.show.split(",").map(Number); const seg = route.line.slice(a, z + 1); if (seg.length) { if (phone() && window.tfSnapTo) window.tfSnapTo("peek"); const bb = L.latLngBounds(seg).pad(0.6); map.fitBounds(bb, { maxZoom: 15 }); if (in3d()) gl3.fitBounds([[bb.getWest(), bb.getSouth()], [bb.getEast(), bb.getNorth()]], { maxZoom: 15, padding: 40 }); } }));
     el.querySelectorAll("[data-r]").forEach((x) => (x.onclick = () => routeAct(x.dataset.r, x)));
@@ -2136,6 +2138,14 @@ body:not(.sport-moto) .mt-flybar { display: none !important; }
     el.querySelectorAll("[data-ll]").forEach((x) => (x.onclick = () => { const [la, lo] = x.dataset.ll.split(",").map(Number); if (phone() && window.tfSnapTo) window.tfSnapTo("peek"); map.setView([la, lo], Math.max(map.getZoom(), 12)); }));
     if (r) cardDrawn("route", el, r);
   }
+  // The route being planned, gone: its points (kept on this device so a plan survives a reload), the line, and any
+  // route still being looked up (routeSeq: an answer coming back late can't draw it again).
+  function dropPlan() {
+    askSeq++; routeSeq++; clearTimeout(planChanged.t); askLoop = null; dayStops = null;
+    planPts = []; avoidMine = []; route = null; routeErr = ""; offProg = "";
+    store.set("motoPlan", planPts); store.set("motoAvoid", avoidMine);
+    drawWaypoints(); drawRoute(); renderRoute();
+  }
   // A card drawn again (a planned route, an ADV route, a campsite): the Moto trip (moto-trip.js) adds its buttons to it.
   const cardDrawn = (kind, el, item) => window.dispatchEvent(new CustomEvent("tf:moto-card", { detail: { kind, el, item } }));
   function routeAct(a, btn) {
@@ -2143,7 +2153,7 @@ body:not(.sport-moto) .mt-flybar { display: none !important; }
     else if (a === "edit") setPlanning(true);
     else if (a === "reloop" && askLoop) { btn.disabled = true; planAsk({ pts: [{ ll: askLoop.at, name: askLoop.name }], loop: true, km: askLoop.km, h: askLoop.h, turn: askLoop.turn + 1 }); }
     else if (a === "unavoid") { avoidMine = []; store.set("motoAvoid", avoidMine); buildRoute(); }
-    else if (a === "clear") { askSeq++; askLoop = null; dayStops = null; planPts = []; avoidMine = []; store.set("motoAvoid", avoidMine); route = null; routeErr = ""; store.set("motoPlan", planPts); drawWaypoints(); drawRoute(); drawRange(); if (!planning) setPlanning(true); else { tip(); renderRoute(); } }
+    else if (a === "clear") { dropPlan(); drawRange(); if (!planning) setPlanning(true); else { tip(); renderRoute(); } }
     else if (a === "me") {
       if (!you) { hint("Turn on your location (◎ on the map) first."); return; }
       planPts.unshift([+you.lat.toFixed(5), +you.lon.toFixed(5)]);
