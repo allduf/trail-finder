@@ -934,6 +934,20 @@ async function sportRun(sport, dev) {
       await wait(500);
     }
 
+    // Every sport's Record page laid out like MTB's Ride (alex 2026-12-06): the sport's own Trips row opens its trip card
+    // (Bike trips, Cabin trips, Hike trips, Moto trips, Hunting trips, Fishing trips).
+    const tripRow = { mtb: ["biketrip", "#bkTrip"], ski: ["trips", "#skTrip"], hike: ["trips", "#hkTrip"], moto: ["trips", "#mtTripCard"], hunt: ["trips", "#hnTrip"], fish: ["trips", "#fsTrip"] }[sport];
+    if (tripRow && tabs.some((t) => t.nav === "ride")) {
+      await step(p, sport, "Record → Trips", async () => {
+        await tap(page, "#tabbar [data-nav=ride]");
+        await tap(page, `#hub [data-hub="${tripRow[0]}"]`);
+        await page.waitForSelector(`${tripRow[1]}:not([hidden])`, { state: "visible", timeout: 10_000 });
+      });
+      await page.evaluate((k) => { const T = window.tfTrips && window.tfTrips[k]; if (T && T.close) T.close(); }, { mtb: "bike", ski: "ski", hike: "hike", moto: "moto", hunt: "hunt", fish: "fish" }[sport]);
+      await back(page);
+      await wait(500);
+    }
+
     // More › Tutorials (tutorials.js, alex 2026-11-11): the list of videos opens; no video loads until one is tapped.
     // Each sport lists its own videos (2026-11-21), so it's tried in the sports that have one.
     if (tabs.some((t) => t.nav === "more") && await page.evaluate(() => !!(window.tfTutorials && (window.tfTutorials.hasFor ? window.tfTutorials.hasFor() : window.tfTutorials.list.length)))) {
