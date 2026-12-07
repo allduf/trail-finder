@@ -62,7 +62,8 @@ public class TrailGpsPlugin: CAPPlugin, CAPBridgedPlugin, CLLocationManagerDeleg
         CAPPluginMethod(name: "live", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "activity", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "turns", returnType: CAPPluginReturnPromise),
-        CAPPluginMethod(name: "keepGoing", returnType: CAPPluginReturnPromise)
+        CAPPluginMethod(name: "keepGoing", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "battery", returnType: CAPPluginReturnPromise)
     ]
 
     private static let keepMs: Double = 12 * 3600 * 1000   // older fixes left in the file are from a ride long over
@@ -185,9 +186,15 @@ public class TrailGpsPlugin: CAPPlugin, CAPBridgedPlugin, CLLocationManagerDeleg
         DispatchQueue.main.async {
             call.resolve([
                 "fixes": self.saved.filter { ($0["time"] as? Double ?? 0) > after },
-                "running": self.running || RideRescue.shared.rescuing
+                "running": self.running || RideRescue.shared.rescuing,
+                "recording": self.recording || RideRescue.shared.rescuing
             ])
         }
+    }
+
+    // The phone's battery level once a minute while the ride records (RideRescue.minute): { log: [[time, level, charging]] }.
+    @objc func battery(_ call: CAPPluginCall) {
+        DispatchQueue.main.async { call.resolve(["log": RideRescue.batteryLog()]) }
     }
 
     @objc func speak(_ call: CAPPluginCall) {
@@ -509,6 +516,7 @@ public class TrailGpsPlugin: CAPPlugin, CAPBridgedPlugin, CLLocationManagerDeleg
             _ = try? file?.seekToEnd()
         }
         try? file?.write(contentsOf: data + Data("\n".utf8))
+        RideRescue.minute(file)
     }
 
     public func locationManagerDidChangeAuthorization(_ m: CLLocationManager) {

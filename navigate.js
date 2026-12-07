@@ -77,6 +77,7 @@
     ride.description = "";
     ride.photoCount = 0;
     if (ride.stats.climb == null && r.points.length > 1) { try { const ud = await mapClimb(r.points); ride.stats.climb = ud.up; ride.stats.descent = ud.down; ride.stats.climbFrom = "map"; } catch {} }
+    await addBattery(ride);
     const t = (await dbP).transaction(["rides", "current"], "readwrite");   // one step: the ride is in My rides and no longer "being recorded"
     t.objectStore("rides").put(ride);
     t.objectStore("current").delete("current");
@@ -97,6 +98,19 @@
     el.innerHTML = `<span>✓ ${esc(n[0].toUpperCase() + n.slice(1))} saved to My rides</span> <a href="ride.html#ride/${encodeURIComponent(ride.id)}">Add photos</a>`;
     el.classList.add("on");
     clearTimeout(savedNote.t); savedNote.t = setTimeout(() => el.classList.remove("on"), 6000);
+  }
+  // Battery used per hour while recording (an estimate, from the phone's own level once a minute), kept with the ride
+  // and counted on the usage page for phones that share usage, so the app can say how much recording uses (ADV moto
+  // upgrade, 2026-12-07).
+  async function addBattery(ride) {
+    try {
+      const S = window.tfRideStats, G = window.tfGps;
+      if (!S || !S.batteryUse || !G || !G.battery) return;
+      const b = S.batteryUse(await G.battery(), ride.start, ride.end);
+      if (!b) return;
+      ride.battery = b;
+      if (window.tfUse) window.tfUse("speed", "ride battery", Math.round(b.ph * 10));
+    } catch {}
   }
   async function saveOrSay(r) {
     try { await saveRide(r); return true; }
@@ -1335,7 +1349,8 @@ body.nav-night:not(.base-adv) .leaflet-tile-pane { filter: invert(1) hue-rotate(
     drawTrack();
     lastStats = null; setPaused(!!rec.paused);
     try {
-      if (IN_APP) { if (!localStorage.getItem("tf:lockTip")) showTip("You can lock your phone while you ride: the app keeps recording. The blue pill at the top of the screen shows the GPS is on.", 0, () => { try { localStorage.setItem("tf:lockTip", "1"); } catch {} }); }
+      if (o && o.carried) showTip("The app closed while you were recording. Your ride carried on recording, and it goes on from here.", 12000);
+      else if (IN_APP) { if (!localStorage.getItem("tf:lockTip")) showTip("You can lock your phone while you ride: the app keeps recording. The blue pill at the top of the screen shows the GPS is on.", 0, () => { try { localStorage.setItem("tf:lockTip", "1"); } catch {} }); }
       else if (!localStorage.getItem("tf:pocketTip")) showTip("Don't lock your phone while you ride: a locked phone stops the GPS for websites. Tap <b>🔒 Pocket</b> to put it away with a black screen.", 0, () => { try { localStorage.setItem("tf:pocketTip", "1"); } catch {} });
     } catch {}
     [track, onGlow].forEach((l) => l.addTo(layer));
@@ -1499,6 +1514,18 @@ body.nav-night:not(.base-adv) .leaflet-tile-pane { filter: invert(1) hue-rotate(
     const lastT = cur.points.length ? cur.points[cur.points.length - 1][3] : cur.start;
     if (!cur.points.length && !cur.end && Date.now() - lastT > RESUME_MS) { await delCurrent(); freeGps(); return; }   // nothing recorded, long ago
     const over = !!cur.end || Date.now() - lastT > RESUME_MS;
+    // The app's GPS is still recording this ride by itself (the app or the page was closed mid-ride and came back):
+    // carry on at once, no question, as the ride never stopped (alex 2026-12-07, "never lose a recorded ride").
+    if (!over && window.tfGps && tfGps.recording && await tfGps.recording()) {
+      const go = () => {
+        if (rec || document.visibilityState !== "visible") return;
+        document.removeEventListener("visibilitychange", go);
+        start({ carried: true });
+      };
+      document.addEventListener("visibilitychange", go);
+      go();
+      return;
+    }
     const st = STATS.statsOf(cur.points, cur.start, cur.end || lastT, cur.breaks);
     const at = new Date(cur.start).toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" });
     const day = new Date(cur.start).toDateString() === new Date().toDateString() ? "" : new Date(cur.start).toLocaleDateString(undefined, { weekday: "short", month: "short", day: "numeric" }) + " ";

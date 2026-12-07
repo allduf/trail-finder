@@ -8,6 +8,7 @@ import android.location.LocationManager;
 import android.media.AudioAttributes;
 import android.media.AudioFocusRequest;
 import android.media.AudioManager;
+import android.os.BatteryManager;
 import android.os.Build;
 import android.os.Bundle;
 import android.os.Handler;
@@ -16,8 +17,8 @@ import android.speech.tts.TextToSpeech;
 import android.speech.tts.UtteranceProgressListener;
 import java.io.BufferedReader;
 import java.io.File;
+import java.io.FileOutputStream;
 import java.io.FileReader;
-import java.io.FileWriter;
 import java.io.OutputStream;
 import java.net.HttpURLConnection;
 import java.net.URL;
@@ -68,7 +69,7 @@ final class GpsEngine {
     private boolean registered = false;
     private boolean registeredFine = false;
     final List<JSONObject> saved = new ArrayList<>();
-    private FileWriter file;
+    private FileOutputStream file;
 
     // Spoken directions
     private TextToSpeech tts;
@@ -132,6 +133,7 @@ final class GpsEngine {
 
     void startRecording() {
         boolean was = running;
+        if (!recording && !wasRecording()) batteryFile().delete();   // a new ride: a new battery log
         recording = true;
         resumedAt = 0;
         markRecording(true);
@@ -172,6 +174,8 @@ final class GpsEngine {
         try { if (file != null) file.close(); } catch (Exception ignored) {}
         file = null;
         fileOf().delete();
+        batteryFile().delete();
+        lastMinute = 0;
     }
 
     List<JSONObject> fixesAfter(double after) {
@@ -345,11 +349,44 @@ final class GpsEngine {
     private void keep(JSONObject fix) {
         saved.add(fix);
         try {
-            if (file == null) file = new FileWriter(fileOf(), true);
-            file.write(fix.toString());
-            file.write("\n");
+            if (file == null) file = new FileOutputStream(fileOf(), true);
+            file.write((fix.toString() + "\n").getBytes(StandardCharsets.UTF_8));
             file.flush();
         } catch (Exception ignored) {}
+        minute();
+    }
+
+    // Once a minute while a ride records (alex 2026-12-07, "never lose a recorded ride"): the fixes file is forced onto
+    // the phone's storage (so even the phone switching off keeps all but the last minute), and the battery level is
+    // noted, so the page can say how much battery recording used per hour (ride-stats.js batteryUse).
+    private double lastMinute = 0;
+    private File batteryFile() { return new File(ctx.getFilesDir(), "ride-battery.jsonl"); }
+    private void minute() {
+        double t = now();
+        if (t - lastMinute < 60000) return;
+        lastMinute = t;
+        try { if (file != null) file.getFD().sync(); } catch (Exception ignored) {}
+        try {
+            BatteryManager bm = (BatteryManager) ctx.getSystemService(Context.BATTERY_SERVICE);
+            if (bm == null) return;
+            int level = bm.getIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY);
+            if (level < 0 || level > 100) return;
+            boolean charging = bm.isCharging();
+            String line = "[" + (long) t + "," + level + "," + (charging ? 1 : 0) + "]\n";
+            try (FileOutputStream o = new FileOutputStream(batteryFile(), true)) { o.write(line.getBytes(StandardCharsets.UTF_8)); }
+        } catch (Exception ignored) {}
+    }
+
+    // The battery log of the ride being recorded: "[time,level,charging]" lines, oldest first.
+    List<String> batteryLog() {
+        List<String> out = new ArrayList<>();
+        File f = batteryFile();
+        if (!f.exists()) return out;
+        try (BufferedReader r = new BufferedReader(new FileReader(f))) {
+            String line;
+            while ((line = r.readLine()) != null) if (line.startsWith("[")) out.add(line);
+        } catch (Exception ignored) {}
+        return out;
     }
 
     // ---------- the ride in the notification ----------

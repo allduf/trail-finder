@@ -1695,6 +1695,41 @@ async function rideSurvivesCheck() {
     const n = w.tfGps.leftover ? await w.tfGps.leftover(pts) : 0;
     if (n !== 2 || pts.length !== 3 || pts[2][2] !== 1500) problems.push(`native-gps.js: leftover() must add the app's kept fixes to the ride (added ${n}, expected 2)`);
   }
+  // Never lose a recorded ride (ADV moto upgrade, alex 2026-12-07): the app saves its fixes to storage and notes the
+  // battery once a minute, says when it is still recording a ride by itself (the page then carries on without asking),
+  // and the page turns the battery log into % per hour, charger time left out.
+  {
+    const stats = await readFile(join(root, "ride-stats.js"), "utf8");
+    const log = [];
+    for (let m = 0; m <= 60; m++) log.push([m * 60000, 90 - Math.floor(m / 10), 0]);           // 6% in an hour
+    for (let m = 61; m <= 90; m++) log.push([m * 60000, 84 + (m - 60), 1]);                    // then 30 min charging
+    const run = async (answer) => {
+      const C = { isNativePlatform: () => true, PluginHeaders: [{ name: "TrailGps" }], addListener: () => ({ remove() {} }),
+        nativePromise: async (p, m) => { if (m === "battery") { if (!answer.battery) throw new Error("not implemented"); return { log: answer.battery }; } return m === "fixes" ? { fixes: [], ...answer.fixes } : {}; } };
+      const w = { Capacitor: C, navigator: {} };
+      vm.runInNewContext(stats + "\n" + src, Object.assign(w, { window: w }));
+      return w;
+    };
+    const w = await run({ fixes: { running: true, recording: true }, battery: log });
+    const b = w.tfRideStats.batteryUse && w.tfGps.battery ? w.tfRideStats.batteryUse(await w.tfGps.battery(), 0, 90 * 60000) : null;
+    if (!b || Math.abs(b.ph - 6) > 0.5 || Math.abs(b.h - 1) > 0.05) problems.push(`ride-stats.js: batteryUse must give 6% an hour over 1 h with charger time left out (gave ${JSON.stringify(b)})`);
+    if (w.tfRideStats.batteryUse && w.tfRideStats.batteryUse(log.slice(0, 20), 0, 90 * 60000)) problems.push("ride-stats.js: batteryUse must give nothing for under 30 min");
+    if (!(w.tfGps.recording && await w.tfGps.recording())) problems.push("native-gps.js: recording() must say when the app's GPS still records a ride by itself");
+    const old = await run({ fixes: { running: true } });   // an older app build (live location only says running)
+    if (old.tfGps.recording && await old.tfGps.recording()) problems.push("native-gps.js: recording() must be false when the app doesn't say a ride records");
+    if (!old.tfGps.battery || (await old.tfGps.battery()).length) problems.push("native-gps.js: battery() must give an empty log on app builds without it");
+    const nav = await readFile(join(root, "navigate.js"), "utf8");
+    if (!/tfGps\.recording\(\)[\s\S]{0,400}start\(\{ carried: true \}\)/.test(nav)) problems.push("navigate.js: a ride the app still records by itself must carry on without the carry-on box");
+    if (!/addBattery\(ride\)/.test(nav)) problems.push("navigate.js: a saved ride must keep its battery use");
+    const sw = await readFile(join(root, "ios-app/plugins/TrailGps/ios/Sources/TrailGps/TrailGpsPlugin.swift"), "utf8");
+    const rr = await readFile(join(root, "ios-app/plugins/TrailGps/ios/Sources/TrailGps/RideRescue.swift"), "utf8");
+    const ja = await readFile(join(root, "android-app/plugins/TrailGps/android/src/main/java/com/allduf/trailgps/TrailGpsPlugin.java"), "utf8");
+    const je = await readFile(join(root, "android-app/plugins/TrailGps/android/src/main/java/com/allduf/trailgps/GpsEngine.java"), "utf8");
+    if (!/name: "battery"/.test(sw) || !/"recording":/.test(sw) || !/synchronize\(\)/.test(rr) || !/RideRescue\.minute\(file\)/.test(sw))
+      problems.push("iPhone TrailGps: battery(), \"recording\" in fixes() and the once-a-minute save (RideRescue.minute) must stay");
+    if (!/public void battery\(/.test(ja) || !/"recording"/.test(ja) || !/getFD\(\)\.sync\(\)/.test(je) || !/minute\(\);/.test(je))
+      problems.push("Android TrailGps: battery(), \"recording\" in fixes() and the once-a-minute save (GpsEngine.minute) must stay");
+  }
   for (const [f, re] of [["navigate.js", /navResumeDrop[\s\S]{0,200}freeGps\(\)/], ["ride.html", /freeGps\(\);/]])
     if (!re.test(await readFile(join(root, f), "utf8"))) problems.push(`${f}: a ride saved or dropped from the carry-on box must release the app's GPS`);
   results.push({ sport: "app", step: "A ride keeps recording if the app closes (no-signal map crash)", ok: !problems.length, note: problems.join(" · "), shot: "" });

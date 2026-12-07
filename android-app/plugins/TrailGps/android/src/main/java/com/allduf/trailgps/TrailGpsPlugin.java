@@ -127,6 +127,19 @@ public class TrailGpsPlugin extends Plugin {
         JSObject r = new JSObject();
         r.put("fixes", list);
         r.put("running", engine.running);
+        r.put("recording", engine.recording);
+        call.resolve(r);
+    }
+
+    // The phone's battery level once a minute while the ride records: { log: [[time, level 0-100, charging 0/1]...] }.
+    @PluginMethod
+    public void battery(PluginCall call) {
+        JSArray log = new JSArray();
+        for (String line : engine.batteryLog()) {
+            try { log.put(new JSONArray(line)); } catch (Exception ignored) {}
+        }
+        JSObject r = new JSObject();
+        r.put("log", log);
         call.resolve(r);
     }
 

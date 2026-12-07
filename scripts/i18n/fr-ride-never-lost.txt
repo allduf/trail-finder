@@ -1,0 +1,3 @@
+The app closed while you were recording. Your ride carried on recording, and it goes on from here. ||| L'application s'est fermée pendant l'enregistrement. Votre sortie a continué d'être enregistrée et se poursuit à partir d'ici.
+Battery while recording ||| Pile pendant l'enregistrement
+In the iPhone and Android apps, a recording carries on by itself after the app closes mid-ride and is saved to the phone every minute. Each saved ride shows about how much battery recording used per hour. ||| Dans les applications iPhone et Android, un enregistrement se poursuit de lui-même si l'application se ferme en pleine sortie, et il est sauvegardé sur le téléphone chaque minute. Chaque sortie enregistrée indique environ combien de pile l'enregistrement a utilisé par heure.

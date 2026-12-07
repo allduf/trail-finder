@@ -147,7 +147,7 @@ const speedSport = new Map();
 }
 const speedGroups = new Map();
 for (const e of speedRows) {
-  if (!(e.ms > 0)) continue;
+  if (!(e.ms > 0) || e.what === "ride battery") continue;   // battery per hour (tenths of a %), not a time: usage.html shows it
   const sp = [...(speedSport.get(e.session) || [])].reverse().find((x) => x.at <= e.at && x.what);
   const k = `${SPORTS[sp && sp.what] || (sp && sp.what) || "?"}|${e.what}`;
   if (!speedGroups.has(k)) speedGroups.set(k, { ms: [], phones: new Set() });

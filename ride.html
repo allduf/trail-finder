@@ -285,6 +285,7 @@ body.sport-other .mtb-only, body.sport-other #stravaBox, body.sport-other #share
     <div class="finds" id="rFinds" aria-live="polite"></div>
     <div id="rShare"></div>
     <dl class="stats" id="rStats"></dl>
+    <p class="hint" id="rBattery" hidden></p>
     <div class="profile" id="rProfile"></div>
     <p class="desc" id="rDesc"></p>
     <div class="photos" id="rPhotos"></div>
@@ -669,6 +670,11 @@ body.sport-other .mtb-only, body.sport-other #stravaBox, body.sport-other #share
         ride = { id: "ride-" + rec.start, start: rec.start, end, points: rec.points, stats: statsOf(rec.points, rec.start, end, rec.breaks), saved: Date.now() };
         if (rec.breaks && rec.breaks.length) ride.breaks = rec.breaks;
         if (ride.stats.climb == null && rec.points.length > 1) { try { const ud = await mapClimb(rec.points); ride.stats.climb = ud.up; ride.stats.descent = ud.down; ride.stats.climbFrom = "map"; } catch {} }
+        // Battery used per hour while recording (same as Ride mode, navigate.js addBattery)
+        try {
+          const b = window.tfRideStats.batteryUse && window.tfGps && window.tfGps.battery ? window.tfRideStats.batteryUse(await window.tfGps.battery(), ride.start, end) : null;
+          if (b) { ride.battery = b; if (window.tfUse) window.tfUse("speed", "ride battery", Math.round(b.ph * 10)); }
+        } catch {}
       }
       const was = ride.sport || "";
       if ($("fSport").value) ride.sport = $("fSport").value; else if (ride.sport in NOUN) delete ride.sport;   // "ski", "hunt", "fish"
@@ -782,6 +788,10 @@ body.sport-other .mtb-only, body.sport-other #stravaBox, body.sport-other #share
       (sv ? ` · <a href="https://www.strava.com/activities/${encodeURIComponent(sv)}" target="_blank" rel="noopener">View on Strava</a>` : "");
     $("rStats").innerHTML = statsHtml(withDescent(r), "", r.points);
     $("rProfile").innerHTML = profileSvg(r.points, r.breaks);
+    // Battery used while recording (navigate.js addBattery, 2026-12-07): an estimate from the phone's own level
+    const bat = r.battery;
+    $("rBattery").hidden = !(bat && bat.ph >= 0 && bat.h > 0);
+    if (!$("rBattery").hidden) $("rBattery").textContent = `Phone battery while recording: about ${Math.max(1, Math.round(bat.ph))}% an hour (estimate from this phone over ${bat.h.toFixed(1)} h).`;
     $("rGaps").innerHTML = gapsNote(r.points, r.breaks);
     $("rDesc").textContent = r.description || "";
     $("rDesc").hidden = !r.description;
