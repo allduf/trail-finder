@@ -45,6 +45,7 @@ if (typeof Object.hasOwn !== "function") addEventListener("DOMContentLoaded", ()
   if (n.showModal) n.showModal(); else n.setAttribute("open", "");
 });
 </script>
+<script src="units.js?v=__V__"></script>
 <script src="wxcheck.js?v=__V__"></script>
 <script src="point-info.js?v=__V__"></script>
 <script src="place-site.js?v=__V__"></script>
@@ -2660,7 +2661,7 @@ body.sport-alt #rideMapBtn { display: none !important; }
     if (t._nearFor !== near) { t._nearFor = near; t._nearD = (t.segments ? t.segments.flat() : t.geom).reduce((m, p) => Math.min(m, near.ll.distanceTo(p)), Infinity); }
     return t._nearD;
   }
-  const fmtAway = (m) => (m < 1000 ? "under 1 km" : (m / 1000).toFixed(m < 10000 ? 1 : 0) + " km") + " away";
+  const fmtAway = (m) => (window.tfUnits && window.tfUnits.imp() ? (m < 1609 ? window.tfUnits.under1() : window.tfUnits.dist(m)) + " away" : (m < 1000 ? "under 1 km" : (m / 1000).toFixed(m < 10000 ? 1 : 0) + " km") + " away");
   function clearNear() { near = null; nearLayer.clearLayers(); }
   // The Area box shows "Custom area (from the map)", or "Near Cumberland" for a town typed in (not on the list).
   function setCustom(label) {
@@ -6685,6 +6686,7 @@ out body;`;
       ${document.querySelector(".brand .notify-btn") ? card("alerts", "🔔", w.alerts[0] + (nUnread ? `<span class="hub-n" aria-label="${nUnread} new">${nUnread > 99 ? "99+" : nUnread}</span>` : ""), w.alerts[1]) : ""}
       <div class="hub-sec">Settings</div>
       <div class="hub-seg" role="group" aria-label="Language" translate="no">${[["en", "English"], ["fr", "Français"]].map(([l, n]) => `<button type="button" data-lang="${l}" aria-pressed="${(window.tfLang ? window.tfLang.lang : "en") === l}">${n}</button>`).join("")}</div>
+      ${window.tfUnits && window.tfUnits.canPick() ? `<div class="hub-seg" role="group" aria-label="Units">${[["metric", "km, m"], ["imperial", "mi, ft"]].map(([u, n]) => `<button type="button" data-units="${u}" aria-pressed="${window.tfUnits.pick() === u}">${n}</button>`).join("")}</div>` : ""}
       ${card("full", "⤢", "Full map", "Hide everything but the map")}
       ${phoneMQ.matches && $("tilt3dBtn") ? card("tilt", "🏔", "Tilt for 3D", `<span>${$("tilt3dBtn").getAttribute("aria-pressed") === "false" ? "Turned off" : "Turned on"}</span> · <span>Slide two fingers up on the flat map to see it in 3D</span>`) : ""}
       ${window.tfAiConsent ? `<div class="hub-sec">Google's AI</div>
@@ -6961,7 +6963,9 @@ out body;`;
   document.addEventListener("tf:usage", () => { if (!window.tfUsage) return; document.querySelectorAll("[data-usage-nc]").forEach((n) => n.remove()); document.querySelectorAll("[data-usage]").forEach((b) => b.setAttribute("aria-pressed", String(window.tfUsage.on() === (b.dataset.usage === "true")))); });
   // The buttons of a hub page: the phone's sheet (#hub) or the computer's ☰ Menu (#deskMenu)
   function hubClick(e, root) {
-    if (e.target.closest("[data-sport], [data-hub], [data-lang], [data-ai], [data-usage]")) e.stopPropagation();   // the page decides the sheet's height
+    if (e.target.closest("[data-sport], [data-hub], [data-lang], [data-ai], [data-usage], [data-units]")) e.stopPropagation();   // the page decides the sheet's height
+    const un = e.target.closest("[data-units]");   // units.js: alex's devices only for now; reloads in those units
+    if (un && window.tfUnits) { if (window.tfUnits.pick() !== un.dataset.units) window.tfUnits.set(un.dataset.units); return; }
     const lg = e.target.closest("[data-lang]");
     if (lg) { if (window.tfLang) window.tfLang.set(lg.dataset.lang); return; }   // i18n.js: reloads in that language
     const ai = e.target.closest("[data-ai]");
@@ -7109,11 +7113,12 @@ out body;`;
   // 2026-12-07: "When I changed from hunting to mtb it took to long for the trails to appear").
   const sortWait = [];
   let sortBusy = false;
-  const sortTurn = (z) => new Promise((r) => { sortWait.push({ z, r }); nextSort(); });
+  // later: a zone's forest roads, after the trails of a zone as near (the trails are what the person came for).
+  const sortTurn = (z, later = false) => new Promise((r) => { sortWait.push({ z, r, later }); nextSort(); });
   function nextSort() {
     if (sortBusy || !sortWait.length) return;
     const c = map.getCenter(), far = (z) => (!z.bounds ? Infinity : z.bounds.contains(c) ? 0 : z.bounds.getCenter().distanceTo(c));
-    sortWait.sort((a, b) => far(a.z) - far(b.z));
+    sortWait.sort((a, b) => far(a.z) - far(b.z) || a.later - b.later);
     sortBusy = true;
     sortWait.shift().r();
   }
@@ -7503,8 +7508,9 @@ out body;`;
       // Sorted after the trails in view (they matter more when the app opens), a slice at a time.
       // One zone at a time, nearest the middle of the screen first (sortTurn), so the roads on screen show first.
       roadLoads.set(z.id, Promise.all([z.chunk ? caRoads(z.chunk) : nightly(`roads-${z.id}.json`), sortReady().then(() => Promise.allSettled([...allLoads.values()]))]).then(async ([f]) => {
-        const mvShapes = f && (f.mvRef || []).length ? await nightly("motor-closures.json") : null;
-        await sortTurn(z);
+        await sortTurn(z, true);
+        let turn = true;
+        const done = () => { if (turn) { turn = false; sortDone(); } };
         try {
           const list = [];
           if (f && f.v === 1) {
@@ -7517,10 +7523,21 @@ out body;`;
             }
             list.push(...(await conflateFten(list, f.ften || [])));
           }
-          roadData.set(z.id, { at: f && f.builtAt, list, ...(f && f.v === 1 ? zoneExtras(f, list, mvShapes) : { feats: [], areas: [] }) });
+          // The roads show first; gates, bridges and logging areas follow a breath later (alex 2026-12-07: everything as
+          // fast as possible). A closure kept in the big shared file (motor-closures.json, ~1 MB) is added once that file
+          // is in (mvLoad), without holding the roads back (it was fetched before any road was drawn, Logging areas on or off).
+          const zd = { at: f && f.builtAt, list, feats: [], areas: [] };
+          roadData.set(z.id, zd);
           drawRoads();
-          return roadData.get(z.id);
-        } finally { sortDone(); }
+          done();   // the next zone's trails or roads can start
+          if (f && f.v === 1) {
+            await breather();
+            Object.assign(zd, zoneExtras(f, list));
+            if ((f.mvRef || []).length) { mvWait.push([f, zd]); mvLoad(); mvWarm(); }
+            if (state.roads || state.areas) { areaKey = ""; drawRoadExtras(); }
+          }
+          return zd;
+        } finally { done(); }
       }));
     }
     return roadLoads.get(z.id);
@@ -7535,28 +7552,34 @@ out body;`;
   async function conflateFten(osm, ften) {
     if (!ften.length) return [];
     const lat0 = (osm[0] && osm[0].geom[0][0]) || ften[0].g[0], kx = Math.cos((lat0 * Math.PI) / 180) * 111320, ky = 110540;
-    const xy = ([la, lo]) => [lo * kx, la * ky];
-    const grid = new Map(), cellKey = (cx, cy) => cx + "," + cy;
+    // Each grid square (number key) holds its segments flat: item, ax, ay, bx, by (no small arrays or text keys:
+    // this is most of the time Forest roads takes to show, alex 2026-12-07).
+    const grid = new Map(), cellKey = (cx, cy) => cx * 4194304 + cy;
     const addLine = (item, geom) => {
       for (let i = 1; i < geom.length; i++) {
-        const a = xy(geom[i - 1]), b = xy(geom[i]);
-        for (let cx = Math.floor(Math.min(a[0], b[0]) / CELL_M); cx <= Math.floor(Math.max(a[0], b[0]) / CELL_M); cx++)
-          for (let cy = Math.floor(Math.min(a[1], b[1]) / CELL_M); cy <= Math.floor(Math.max(a[1], b[1]) / CELL_M); cy++) {
+        const ax = geom[i - 1][1] * kx, ay = geom[i - 1][0] * ky, bx = geom[i][1] * kx, by = geom[i][0] * ky;
+        for (let cx = Math.floor(Math.min(ax, bx) / CELL_M); cx <= Math.floor(Math.max(ax, bx) / CELL_M); cx++)
+          for (let cy = Math.floor(Math.min(ay, by) / CELL_M); cy <= Math.floor(Math.max(ay, by) / CELL_M); cy++) {
             const k = cellKey(cx, cy);
-            if (!grid.has(k)) grid.set(k, []);
-            grid.get(k).push([item, a, b]);
+            let s = grid.get(k);
+            if (!s) grid.set(k, (s = []));
+            s.push(item, ax, ay, bx, by);
           }
       }
     };
     const nearest = (p) => {
-      const q = xy(p), cx = Math.floor(q[0] / CELL_M), cy = Math.floor(q[1] / CELL_M);
+      const qx = p[1] * kx, qy = p[0] * ky, cx = Math.floor(qx / CELL_M), cy = Math.floor(qy / CELL_M);
       let best = null, bd = MATCH_M;
-      for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) (grid.get(cellKey(cx + i, cy + j)) || []).forEach(([item, a, b]) => {
-        const dx = b[0] - a[0], dy = b[1] - a[1], l2 = dx * dx + dy * dy;
-        const t = l2 ? Math.max(0, Math.min(1, ((q[0] - a[0]) * dx + (q[1] - a[1]) * dy) / l2)) : 0;
-        const d = Math.hypot(q[0] - a[0] - t * dx, q[1] - a[1] - t * dy);
-        if (d < bd) { bd = d; best = item; }
-      });
+      for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) {
+        const s = grid.get(cellKey(cx + i, cy + j));
+        if (!s) continue;
+        for (let n = 0; n < s.length; n += 5) {
+          const ax = s[n + 1], ay = s[n + 2], dx = s[n + 3] - ax, dy = s[n + 4] - ay, l2 = dx * dx + dy * dy;
+          const t = l2 ? Math.max(0, Math.min(1, ((qx - ax) * dx + (qy - ay) * dy) / l2)) : 0;
+          const ex = qx - ax - t * dx, ey = qy - ay - t * dy, d = Math.sqrt(ex * ex + ey * ey);
+          if (d < bd) { bd = d; best = s[n]; }
+        }
+      }
       return best;
     };
     const densify = (geom) => {
@@ -7601,6 +7624,7 @@ out body;`;
     });
     return kept;
   }
+  const ROAD_CELL = 0.05;   // degrees: about 5 km north-south, 3.5 km east-west
   function drawRoads() {
     layerStats();
     const zoomed = map.getZoom() >= ROAD_MIN_ZOOM, on = state.roads && zoomed;
@@ -7613,13 +7637,20 @@ out body;`;
     if (!zoomed) return;
     const seen = new Set(), all = [];
     loaded.forEach((z) => z.list.forEach((r) => { const k = r.src + (r.id || r.r.f + r.geom[0]); if (!seen.has(k)) { seen.add(k); all.push(r); } }));
-    const line = (r, o) => roadLayer.addLayer(L.polyline(r.geom, { renderer: roadRenderer, interactive: false, lineCap: "butt", ...o }));
+    // One map line per look and map square (ROAD_CELL), holding every road there, instead of one per road: a zone's
+    // ~1,600 roads were ~3,300 lines (edge and colour) added one by one, ~0.5 s on a slow phone, and as many for the 3D
+    // and phone maps to copy (alex 2026-12-07: everything as fast as possible). Squares keep what those copy near the view.
+    const line = (rs, o) => {
+      const cells = new Map();
+      rs.forEach((r) => { const c = r.bounds.getCenter(), k = Math.floor(c.lat / ROAD_CELL) * 1e4 + Math.floor(c.lng / ROAD_CELL); if (!cells.has(k)) cells.set(k, []); cells.get(k).push(r.geom); });
+      cells.forEach((geoms) => roadLayer.addLayer(L.polyline(geoms, { renderer: roadRenderer, interactive: false, lineCap: "butt", ...o })));
+    };
     // Button off: every forest road still shows, as a plain thin line with no status (alex), never as a trail.
-    if (!on) { all.forEach((r) => line(r, { color: css("--road-plain"), weight: 2.5, opacity: 0.8 })); return; }
+    if (!on) { line(all, { color: css("--road-plain"), weight: 2.5, opacity: 0.8 }); return; }
     // A faint thin white edge under every road so it stands out from the base map, then the roads by status, the
     // worst last: where the two sources overlap, a washout or gate wins over "good".
-    all.forEach((r) => line(r, { color: "#fff", weight: w + 1.5, opacity: 0.5 }));
-    Object.keys(ROAD_STYLE).forEach((st) => all.filter((r) => r.st === st).forEach((r) => line(r, roadStyle(st, w))));
+    line(all, { color: "#fff", weight: w + 1.5, opacity: 0.5 });
+    Object.keys(ROAD_STYLE).forEach((st) => line(all.filter((r) => r.st === st), roadStyle(st, w)));
   }
   // ---------- Forest roads extras (gates, bridges, fords, hydro, cut blocks, closures) and the Wildfires button ----------
   // Points come from OpenStreetMap (nodes on the dirt roads, footbridges joining them, hydro plants), shown from
@@ -7970,7 +8001,7 @@ out body;`;
   // Points and areas of one zone file, ready to draw. Closure areas listed by id (mvRef) have their shape in
   // data/motor-closures.json; an area several zones list is drawn with the first of them only.
   const mvShown = new Set();
-  function zoneExtras(f, list, mvShapes) {
+  function zoneExtras(f, list) {
     const feats = (f.feat || []).map((x) => ({ ...x, kind: featKind(x.tags) })).filter((x) => x.kind);
     feats.forEach((x) => { if (x.kind === "gate_maybe") Object.assign(x, gateGuess(x, list)); });
     list.filter((r) => r.src === "osm" && r.tags.bridge && r.tags.bridge !== "no").forEach((r) => {
@@ -7978,11 +8009,40 @@ out body;`;
       feats.push({ id: "w" + r.id, lat: mid[0], lon: mid[1], tags: r.tags, kind: out ? "bridge_out" : "bridge_in" });
     });
     const areas = (f.cut || []).map((c) => ({ type: "cut", key: AREA_STYLE[c.s] ? c.s : "ACTIVE", c, rings: rings(c.g) }))
-      .concat((f.mv || []).map((m) => ({ type: "mv", key: "mv", m, rings: rings(m.g) })))
-      .concat((f.mvRef || []).filter((m) => mvShapes && mvShapes.areas && mvShapes.areas[m.id] && !mvShown.has(m.id))
-        .map((m) => { mvShown.add(m.id); return { type: "mv", key: "mv", m, rings: rings(mvShapes.areas[m.id]) }; }));
+      .concat((f.mv || []).map((m) => ({ type: "mv", key: "mv", m, rings: rings(m.g) })));
     areas.forEach((a) => { a.bounds = L.latLngBounds(a.rings.flat()); });
     return { feats, areas };
+  }
+  // The shared closures file (~1 MB, ~0.3 s to read on a slow phone) never holds the roads back: its areas are added once
+  // Logging areas is on.
+  const mvWait = [];
+  // ...and fetched in a quiet moment once roads that need it are in, so turning Logging areas on has it ready (as it was
+  // when the roads waited for it). Not with Data Saver; a failed fetch isn't kept, so Logging areas asks again.
+  let mvFile = null, mvWarmed = false;
+  const mvWarm = () => {
+    if (mvWarmed || (navigator.connection && navigator.connection.saveData)) return;
+    mvWarmed = true;   // once a visit (a failed fetch is asked again only by Logging areas)
+    // (Safari has no requestIdleCallback: a few seconds later there, after the roads.)
+    (window.requestIdleCallback || ((f) => setTimeout(f, 3000)))(() => mvLoad(true), { timeout: 8000 });
+  };
+  // Adds the waiting zones' closures (only with Logging areas on, unless warm): at once when the file is already in (the
+  // caller draws them), else once it comes.
+  function mvLoad(warm) {
+    if ((!state.areas && !warm) || !mvWait.length) return;
+    const add = (mv) => { let more = 0; mvWait.splice(0).forEach(([f, zd]) => { const a = mvAreas(f, mv); if (a.length) { zd.areas = zd.areas.concat(a); more++; } }); return more; };
+    if (mvFile) { if (add(mvFile) && warm && state.areas) { areaKey = ""; drawRoadExtras(); } return; }
+    nightly("motor-closures.json").then((mv) => {
+      if (!mv) { nightlyFiles.delete("motor-closures.json"); return; }   // asked again at the next Logging areas on
+      mvFile = mv;
+      if (add(mv) && state.areas) { areaKey = ""; drawRoadExtras(); }
+    });
+  }
+  // A zone's motor vehicle closures kept in the shared motor-closures.json (each shown once, from the first zone naming it).
+  function mvAreas(f, mvShapes) {
+    const out = (f.mvRef || []).filter((m) => mvShapes && mvShapes.areas && mvShapes.areas[m.id] && !mvShown.has(m.id))
+      .map((m) => { mvShown.add(m.id); return { type: "mv", key: "mv", m, rings: rings(mvShapes.areas[m.id]) }; });
+    out.forEach((a) => { a.bounds = L.latLngBounds(a.rings.flat()); });
+    return out;
   }
   function drawRoadExtras() {
     const on = state.roads && map.getZoom() >= ROAD_MIN_ZOOM, areasOn = state.areas && map.getZoom() >= ROAD_MIN_ZOOM;
@@ -8132,7 +8192,7 @@ out body;`;
   }
   $("areasBtn").addEventListener("click", () => {
     state.areas = !state.areas; store.set("areas", state.areas);
-    syncAreasBtn(); loadRoads(); drawRoadExtras(); renderKey();
+    syncAreasBtn(); mvLoad(); loadRoads(); drawRoadExtras(); renderKey();
     if (state.areas && map.getZoom() < ROAD_MIN_ZOOM) setStatus("Zoom in to see the logging areas.");
   });
   syncAreasBtn();
@@ -8217,7 +8277,7 @@ out body;`;
     return best;
   }
   const roadSwatch = (st) => { const c = roadStyle(st).color; return `<i class="acc-sw" style="background:${ROAD_STYLE[st].dashArray ? `repeating-linear-gradient(90deg, ${c} 0 5px, #fff 5px 8px)` : c}"></i>`; };
-  const fmtM = (m) => (m < 1000 ? `${Math.round(m / 10) * 10 || 10} m` : `${(m / 1000).toFixed(1)} km`);
+  const fmtM = (m) => (window.tfUnits && window.tfUnits.imp() ? window.tfUnits.dist(m) : (m < 1000 ? `${Math.round(m / 10) * 10 || 10} m` : `${(m / 1000).toFixed(1)} km`));
   function roadLine(hit, none) {
     if (!hit) return `<span class="muted">${none}</span>`;
     const { r, d } = hit, what = r.name || (r.src === "ften" ? r.r.t || (r.r.src ? "forest road" : "Forest Service road") : "an unnamed dirt road");
@@ -10075,7 +10135,8 @@ out tags center qt;`;
     ways: () => [...allData.values()].filter(Boolean).flat(),
     // How many: no copy of every trail (navigate.js checks it every few seconds while trail files load).
     wayCount: () => { let n = 0; allData.forEach((l) => { if (l) n += l.length; }); return n; },
-    roadCount: () => { let n = 0; roadData.forEach((z) => { if (z) n += z.list.length; }); return n; },
+    // (with the gates and bridges, which come a moment after a zone's roads: Plan a route plans again with them)
+    roadCount: () => { let n = 0; roadData.forEach((z) => { if (z) n += z.list.length + z.feats.length; }); return n; },
     roads: () => [...roadData.values()].filter(Boolean).flatMap((z) => z.list),   // forest roads, for Plan a route (planner.js)
     roadFeats: () => [...roadData.values()].filter(Boolean).flatMap((z) => z.feats || []),   // gates, barriers, bridges (Shuttle)
     // For Moto's route check (moto.js): the forest roads, gates and motor vehicle closures along a route (small boxes

@@ -18,7 +18,7 @@
   const BLUE = "#1a73e8";
   const RAD = Math.PI / 180;
   const metres = (a, b) => { const kx = Math.cos(((a[0] + b[0]) / 2) * RAD) * 111320; return Math.hypot((b[1] - a[1]) * kx, (b[0] - a[0]) * 110540); };
-  const fmtKm = (m) => (m < 950 ? `${Math.max(10, Math.round(m / 10) * 10)} m` : `${(m / 1000).toFixed(m < 9500 ? 1 : 0)} km`);
+  const fmtKm = (m) => (window.tfUnits && window.tfUnits.imp() ? window.tfUnits.dist(m) : (m < 950 ? `${Math.max(10, Math.round(m / 10) * 10)} m` : `${(m / 1000).toFixed(m < 9500 ? 1 : 0)} km`));
   const fmtT = (s) => { const m = Math.max(1, Math.round(s / 60)); return m < 60 ? `${m} min` : `${Math.floor(m / 60)} h ${String(m % 60).padStart(2, "0")}`; };
   const clock = (t) => new Date(t).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
   const isMoto = () => document.body.classList.contains("sport-moto");

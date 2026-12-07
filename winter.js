@@ -1582,7 +1582,7 @@ body:not(.sport-ski) details.legend.sk-key { display: none !important; }
   const DIFF_PILL = { novice: ["●", "Beginner", "#2f9e44"], easy: ["●", "Easy", "#2f9e44"], intermediate: ["■", "Intermediate", "#1971c2"],
     advanced: ["◆", "Advanced", "var(--fg)"], expert: ["◆◆", "Expert", "var(--fg)"], extreme: ["◆◆", "Extreme", "#c92a2a"], freeride: ["◆", "Freeride", "#d9480f"] };
   const diffPill = (d) => { const x = DIFF_PILL[d]; return x ? `<span class="sk-diff" style="--c:${x[2]}"><i aria-hidden="true">${x[0]}</i>${x[1]}</span>` : ""; };
-  const fmtAway = (m) => (m < 950 ? `${Math.max(50, Math.round(m / 50) * 50)} m` : m < 9500 ? `${(m / 1000).toFixed(1)} km` : `${Math.round(m / 1000)} km`);
+  const fmtAway = (m) => (window.tfUnits && window.tfUnits.imp() ? window.tfUnits.dist(m) : (m < 950 ? `${Math.max(50, Math.round(m / 50) * 50)} m` : m < 9500 ? `${(m / 1000).toFixed(1)} km` : `${Math.round(m / 1000)} km`));
   // Metres from a point to the closest point of a route (every few points of a long line: plenty for a list).
   function awayM(lat, lon, rs) {
     const kx = Math.cos((lat * Math.PI) / 180) * 111320;
@@ -1815,7 +1815,7 @@ body:not(.sport-ski) details.legend.sk-key { display: none !important; }
     const P = window.tfPlaceSearch, d = P && P.slips && q.length >= 4 ? P.slips(q, n) : -1;
     return d >= 0 ? 0.6 - d / 10 : 0;
   };
-  const kmAway = (m) => (m < 950 ? `${Math.max(100, Math.round(m / 100) * 100)} m` : `${m < 9500 ? (m / 1000).toFixed(1) : Math.round(m / 1000)} km`);
+  const kmAway = (m) => (window.tfUnits && window.tfUnits.imp() ? window.tfUnits.dist(m) : (m < 950 ? `${Math.max(100, Math.round(m / 100) * 100)} m` : `${m < 9500 ? (m / 1000).toFixed(1) : Math.round(m / 1000)} km`));
   const ROUTE_IC = { tour: "⛷", access: "🥾", nordic: "🎿", snowshoe: "❄", snowmobile: "🛷", resort: "🚡", offpiste: "◆", other: "❄" };
   // Routes (same-name pieces as one), tour starts and huts already loaded around the map, best match then nearest.
   function localHits(q) {
@@ -1944,7 +1944,7 @@ body:not(.sport-ski) details.legend.sk-key { display: none !important; }
   // is the named peak closest to the route, found by the nightly job).
   const SHORT = { tour: "Ski touring", access: "Approach trail", nordic: "Nordic trail", snowshoe: "Snowshoe trail", snowmobile: "Snowmobile trail", resort: "Ski run", offpiste: "Resort off-piste", other: "Winter route" };
   const nameOf = (r) => r.name || (r.near ? `${SHORT[r.type] || "Route"} near ${r.near}` : "");
-  const fmtM = (m) => Math.round(m).toLocaleString() + " m";
+  const fmtM = (m) => (window.tfUnits && window.tfUnits.imp() ? window.tfUnits.ele(m) : Math.round(m).toLocaleString() + " m");
   // Heights, slopes, steep ground above and terrain traps along a route: ski-terrain.js, shared with the nightly job
   // that rates every route (scripts/build-ski-terrain.mjs), so both work a route out the same way.
   const chain = (group) => T.chain(group.flatMap((r) => r.lines));
