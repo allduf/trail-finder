@@ -86,6 +86,7 @@ public class Radio {
         state = "none";
         if (id == null || id.isEmpty() || !BluetoothAdapter.checkBluetoothAddress(id)) {
             prefs.edit().remove("radioId").remove("radioName").apply();
+            if (!mesh.sharing) mesh.gps(false);
             if (!mesh.busy()) MeshService.stop(mesh.ctx);
             mesh.say("status", mesh.status());
             return;

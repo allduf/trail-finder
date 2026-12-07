@@ -79,7 +79,7 @@
   }
   function list() {
     const now = Date.now();
-    return Object.values(riders).filter((r) => now - r.at < KEEP_MS && (r.via !== "radio" || shown.includes(r.num)))
+    return Object.values(riders).filter((r) => now - r.at < KEEP_MS && (r.via === "radio" ? shown.includes(r.num) : r.grp === st.grp))
       .map((r) => ({ id: r.id, name: r.name, lat: r.lat, lon: r.lon, at: r.at, via: r.via, grp: r.grp, hops: r.hops, battery: r.battery, meet: r.meet, track: r.track }));
   }
 
@@ -185,6 +185,8 @@
   async function begin({ grp, lead }) {
     const name = myName();
     if (!name) { msg = "Type your name first: it's what your group sees."; render(); return; }
+    // another group: the old group's riders go (the phone forgets them too)
+    if (grp !== st.grp) { for (const id of Object.keys(riders)) if (riders[id].via !== "radio") delete riders[id]; }
     st = { on: true, grp, saver: !!st.saver };
     ls.set("nearby", st);
     // the same group as live location, so it shows over the internet too when there is signal

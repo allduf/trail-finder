@@ -22,7 +22,7 @@ import Foundation
 //   radios()                         -> { list: [{ id, name, rssi }] } Meshtastic radios nearby (6 s look)
 //   radio({ id })                    link this radio (kept for next time); id "" forgets it
 //   frames()                         -> { list: [base64 FromRadio...], me } packets the radio heard since last time
-//   meet({ lat, lon })               a regroup spot shared with the group for an hour; no lat: take it back
+//   meet({ lat, lon })               a meeting spot shared with the group for an hour; no lat: take it back
 //   saver({ on })                    battery saver on or off while sharing
 //   send({ b64 })                    -> { sent } raw ToRadio bytes to the radio (a message or a waypoint, made by the page)
 // Events: "riders", "status", "invites", "frames" (a nudge: call frames()).

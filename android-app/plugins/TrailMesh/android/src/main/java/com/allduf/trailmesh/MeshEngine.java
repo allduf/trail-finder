@@ -77,7 +77,7 @@ public class MeshEngine {
         BluetoothGatt gatt;
         BluetoothGattCharacteristic pos, tick, inv;
         final ArrayDeque<Runnable> ops = new ArrayDeque<>();
-        boolean busy, connected;
+        boolean busy, connected, ok, invRead;
         long seen;
         Link(BluetoothDevice d) { dev = d; seen = now(); }
         void queue(Runnable r) { ops.add(r); next(); }
@@ -111,6 +111,7 @@ public class MeshEngine {
     private final Map<String, String> peerInvite = new HashMap<>();
     private final Map<String, JoinWait> joinWait = new HashMap<>();
     private final List<BluetoothDevice> subscribed = new ArrayList<>();
+    private final Map<String, Long> ignored = new HashMap<>();   // other groups' phones, left alone for 10 minutes
 
     interface JoinWait { void done(String grp, String name); }
 
@@ -148,7 +149,7 @@ public class MeshEngine {
             o.put("bt", a == null || !ctx.getPackageManager().hasSystemFeature("android.hardware.bluetooth_le") ? "unsupported" : a.isEnabled() ? "on" : "off");
             o.put("on", sharing);
             int near = 0;
-            for (Link l : peers.values()) if (now() - l.seen < 180) near++;
+            for (Link l : peers.values()) if (l.ok && now() - l.seen < 180) near++;
             o.put("phones", near);
             o.put("radio", radio.state);
             o.put("radioName", radio.name());
@@ -351,14 +352,23 @@ public class MeshEngine {
 
     private void heard(byte[] env, Link from) {
         if (key == null || env == null || env.length < 7 + 12 + 16) return;
-        if (env[0] != 0x54 || env[1] != 0x46 || env[2] != 1 || !Arrays.equals(Arrays.copyOfRange(env, 3, 7), gid)) return;
-        byte[] p;
-        try {
-            Cipher c = Cipher.getInstance("AES/GCM/NoPadding");
-            c.init(Cipher.DECRYPT_MODE, new SecretKeySpec(key, "AES"), new GCMParameterSpec(128, Arrays.copyOfRange(env, 7, 19)));
-            p = c.doFinal(Arrays.copyOfRange(env, 19, env.length));
-        } catch (Exception e) { return; }
+        byte[] p = null;
+        if (env[0] == 0x54 && env[1] == 0x46 && env[2] == 1 && Arrays.equals(Arrays.copyOfRange(env, 3, 7), gid)) {
+            try {
+                Cipher c = Cipher.getInstance("AES/GCM/NoPadding");
+                c.init(Cipher.DECRYPT_MODE, new SecretKeySpec(key, "AES"), new GCMParameterSpec(128, Arrays.copyOfRange(env, 7, 19)));
+                p = c.doFinal(Arrays.copyOfRange(env, 19, env.length));
+            } catch (Exception e) { p = null; }
+        }
+        if (p == null) {
+            // another group's phone: let go of it for 10 minutes, so it takes no link slot
+            ignored.put(from.dev.getAddress(), now());
+            drop(from);
+            peers.remove(from.dev.getAddress());
+            return;
+        }
         from.seen = now();
+        from.ok = true;
         if (p.length == 0) return;
         ByteBuffer b = ByteBuffer.wrap(p);
         int count = b.get() & 0xff;
@@ -395,6 +405,7 @@ public class MeshEngine {
         @Override public void run() {
             long t = now();
             riders.values().removeIf((r) -> t - r.at > KEEP_S);
+            ignored.values().removeIf((v) -> t - v > 600);
             if (inviteUntil > 0 && t > inviteUntil) invite(false, "", "");
             for (Link l : new ArrayList<>(peers.values())) if (t - l.seen > 600) { drop(l); peers.remove(l.dev.getAddress()); }
             if (sharing) { rebuild(false); say("status", status()); }
@@ -515,12 +526,18 @@ public class MeshEngine {
         }
         if (!(sharing || looking)) return;
         Link l = peers.get(r.getDevice().getAddress());
-        if (l != null) { l.seen = now(); if (l.gatt == null) connect(l); return; }
+        if (l != null) {
+            // read once while looking for a group: linked again only when Join asks for it
+            if (l.gatt == null && (sharing || !l.invRead)) connect(l);
+            return;
+        }
         addPeer(r.getDevice());
     }
 
     private void addPeer(BluetoothDevice d) {
         if (peers.size() >= MAX_PEERS || d.getAddress().equals(radio.address())) return;
+        Long ig = ignored.get(d.getAddress());
+        if (ig != null && now() - ig < 600) return;
         Link l = new Link(d);
         peers.put(d.getAddress(), l);
         connect(l);
@@ -546,7 +563,7 @@ public class MeshEngine {
             @Override public void onConnectionStateChange(BluetoothGatt g, int status, int state) {
                 main.post(() -> {
                     if (state == BluetoothProfile.STATE_CONNECTED) {
-                        l.connected = true; l.seen = now();
+                        l.connected = true;
                         if (!g.requestMtu(517)) g.discoverServices();
                     } else if (state == BluetoothProfile.STATE_DISCONNECTED) {
                         drop(l);
@@ -615,6 +632,7 @@ public class MeshEngine {
             }
         } catch (Exception ignored) {}
         String addr = l.dev.getAddress();
+        l.invRead = true;
         JoinWait w = joinWait.remove(addr);
         if (w != null) { w.done(g, name); return; }
         if (looking && g != null && name != null) {
