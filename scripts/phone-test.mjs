@@ -1748,6 +1748,9 @@ async function lateCrashCheck() {
   if (!late) problems.push("a crash reopened 2 minutes later isn't reported");
   else if (!/ski/.test(late) || !/min later/.test(late)) problems.push(`the late crash line lacks the place or the time: "${late}"`);
   if (await run(120e3, { started: now - 1000, warnings: 0, lastWarning: 0, freeAtWarning: 0, lastCrash: 0 })) problems.push("an app that ended normally reads as a crash");
+  // A swipe-away within a minute (alex 2026-12-07, 2:20 PM in Adventure moto: "whole app" with no crash report on the
+  // phone): the app before went to the background first (lastCrash 0), so it is not a crash.
+  if (await run(2000, { started: now - 1000, warnings: 0, lastWarning: 0, freeAtWarning: 0, lastCrash: 0 })) problems.push("an app swiped away and opened again within a minute reads as a crash");
   const pageOnly = await run(2000, { started: now - 60e3, warnings: 0, lastWarning: 0, freeAtWarning: 0, lastCrash: 0 });
   if (!/page only/.test(pageOnly)) problems.push(`a page-only restart doesn't say so: "${pageOnly}"`);
   const quick = await run(2000, { started: now - 1000, warnings: 1, lastWarning: now - 4000, freeAtWarning: 90, lastCrash: now - 5000 });
