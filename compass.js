@@ -27,7 +27,7 @@
   const deg360 = (d) => ((d % 360) + 360) % 360;
   const turn = (a, b) => ((a - b + 540) % 360) - 180;   // from b to a, -180..180
   const dirOf = (d) => DIRS[Math.round(deg360(d) / 45) % 8];
-  const fmtM = (m) => (m < 1000 ? `${Math.round(m)} m` : `${(m / 1000).toFixed(m < 10000 ? 1 : 0)} km`);
+  const fmtM = (m) => (window.tfUnits && window.tfUnits.imp() ? window.tfUnits.dist(m) : (m < 1000 ? `${Math.round(m)} m` : `${(m / 1000).toFixed(m < 10000 ? 1 : 0)} km`));
   const YD = 0.9144;
 
   // ---------- true north: the World Magnetic Model ----------

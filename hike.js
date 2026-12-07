@@ -45,8 +45,8 @@
   // Weather checked across three models (wxcheck.js): the middle value of Environment Canada, ECMWF and NOAA.
   const wxGet = (url) => (window.tfWx ? window.tfWx.getChecked(url) : getJ(url));
   const kmTo = (a, b) => Math.hypot((a[1] - b[1]) * 111.32 * Math.cos((a[0] * Math.PI) / 180), (a[0] - b[0]) * 110.57);
-  const fmtKm = (k) => (k < 1 ? `${Math.round(k * 1000)} m` : k < 10 ? `${k.toFixed(1)} km` : `${Math.round(k)} km`);
-  const fmtM = (m) => `${Math.round(m).toLocaleString()} m`;
+  const fmtKm = (k) => (window.tfUnits && window.tfUnits.imp() ? window.tfUnits.km(k) : (k < 1 ? `${Math.round(k * 1000)} m` : k < 10 ? `${k.toFixed(1)} km` : `${Math.round(k)} km`));
+  const fmtM = (m) => (window.tfUnits && window.tfUnits.imp() ? window.tfUnits.ele(m) : `${Math.round(m).toLocaleString()} m`);
   const fmtH = (h) => { const m = Math.max(15, Math.round((h * 60) / 15) * 15); return m < 60 ? `${m} min` : `${Math.floor(m / 60)} h${m % 60 ? " " + String(m % 60).padStart(2, "0") : ""}`; };
   const hm = (iso) => (iso ? new Date(iso).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" }) : "");
   const ACC = "#2b8a3e";   // the Hiking accent (forest green)
