@@ -224,7 +224,7 @@
       pick: { picks: loop.trails.map((t) => ({ name: t.name, ids: t.pick, pedal: false })), start: loop.lot ? loop.lot.ll : null, startName: loop.lot ? loop.lot.name : null, back: true, order: "auto", homePedal: false } };
   }
   const lvl = (k) => (LV[k] ? `<span class="lp-lv" style="color:${LV[k][1]}" title="${LV[k][2]}">${LV[k][0]}</span>` : "");
-  const fmtM = (m) => (m < 1000 ? `${Math.round(m / 10) * 10} m` : `${(m / 1000).toFixed(1)} km`);
+  const fmtM = (m) => (window.tfUnits && window.tfUnits.imp() ? window.tfUnits.dist(m) : (m < 1000 ? `${Math.round(m / 10) * 10} m` : `${(m / 1000).toFixed(1)} km`));
   const hrs = (h) => (h % 1 ? `${Math.floor(h)} h 30` : `${h} h`);
   const chips = (kind, vals, cur, fmt) => `<button type="button" data-${kind}="" aria-pressed="${cur == null}">Any</button>` +
     vals.map((v) => `<button type="button" data-${kind}="${v}" aria-pressed="${cur === v}">${fmt(v)}</button>`).join("");

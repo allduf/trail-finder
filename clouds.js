@@ -21,7 +21,7 @@
     },
   };
   const esc = (s) => String(s == null ? "" : s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
-  const fmtM = (m) => `${Math.round(m).toLocaleString("en-CA")} m`;
+  const fmtM = (m) => (window.tfUnits && window.tfUnits.imp() ? window.tfUnits.ele(m) : `${Math.round(m).toLocaleString("en-CA")} m`);
   const API = "https://api.open-meteo.com/v1/forecast";
   const ATTR = 'Clouds: <a href="https://open-meteo.com/">Open-Meteo</a> (CC BY 4.0)';
   const HOURS = 72;

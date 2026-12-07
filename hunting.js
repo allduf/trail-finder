@@ -1806,8 +1806,8 @@ body.sport-hunt .leaflet-container .leaflet-control-attribution:not(.open) { max
     const b = e.target.closest("[data-m]"); if (!b) return;
     if (b.dataset.m === "done") measStop(); else { meas.pop(); measDraw(); }
   });
-  const fmtDist = (d) => (d < 1000 ? `${Math.round(d)} m` : `${(d / 1000).toFixed(d < 10000 ? 2 : 1)} km`);
-  const fmtArea = (a) => (a >= 1e7 ? `${(a / 1e6).toFixed(1)} km²` : `${a < 1e5 ? (a / 1e4).toFixed(1) : Math.round(a / 1e4)} ha (${Math.round(a / 4046.86)} acres)`);
+  const fmtDist = (d) => (window.tfUnits && window.tfUnits.imp() ? window.tfUnits.dist(d, true) : (d < 1000 ? `${Math.round(d)} m` : `${(d / 1000).toFixed(d < 10000 ? 2 : 1)} km`));
+  const fmtArea = (a) => (window.tfUnits && window.tfUnits.imp() ? window.tfUnits.area(a) : (a >= 1e7 ? `${(a / 1e6).toFixed(1)} km²` : `${a < 1e5 ? (a / 1e4).toFixed(1) : Math.round(a / 1e4)} ha (${Math.round(a / 4046.86)} acres)`));
   function areaOf(p) {   // on the sphere, in m²
     let a = 0;
     for (let i = 0; i < p.length; i++) { const p1 = p[i], p2 = p[(i + 1) % p.length]; a += ((p2.lng - p1.lng) * Math.PI / 180) * (2 + Math.sin(p1.lat * Math.PI / 180) + Math.sin(p2.lat * Math.PI / 180)); }
