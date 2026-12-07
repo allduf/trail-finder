@@ -3834,11 +3834,11 @@ out body;`;
     const color = { mtb: css("--mtb"), looks: css("--looks"), other: css("--other"), ghost: css("--ghost") };
     const byDiff = state.colorBy === "diff", byLoam = state.colorBy === "loam";
     const look = shown.map((t) => {
-      const d = byDiff && t.cat !== "ghost" ? difficulty(t.tags) : null;
-      return { t, d, color: t.cat === "ghost" ? color.ghost : byDiff ? diffColor(d) : byLoam ? loamColor(t) : t.use ? css("--other") : color[t.cat],
+      const d = byDiff && t.cat !== "ghost" ? difficulty(t.tags) : null, sp = byLoam && t.cat !== "ghost" ? loamSplit(t, t.segments || t.geom, t.id) : null;
+      return { t, d, sp, color: t.cat === "ghost" ? color.ghost : byDiff ? diffColor(d) : sp ? sp.base : byLoam ? loamColor(t) : t.use ? css("--other") : color[t.cat],
         dash: t.cat === "ghost" ? "1 10" : isUnoff(t) ? UNOFF_DASH : byDiff && isEst(t.tags) ? EST_DASH : t.cat === "looks" ? "10 6" : null };
     });
-    const key = byDiff + "|" + look.map(({ t, color, dash }) => `${t.id}:${t.cat}:${color}:${dash}:${trailName(t)}:${(t.segments || t.geom).length}`).join("|");
+    const key = byDiff + "|" + look.map(({ t, color, dash, sp }) => `${t.id}:${t.cat}:${color}:${dash}:${trailName(t)}:${(t.segments || t.geom).length}:${sp ? sp.sig : ""}`).join("|");
     const edged = (t) => byDiff && t.cat !== "ghost";
     // By difficulty, new trails get a white edge so they stand out from the thin "All trails" lines.
     // The picked trail gets a highlighter glow so it stands out from the faded rest.
@@ -3857,7 +3857,9 @@ out body;`;
         if (sel && !e.glow) trailLayer.addLayer(e.glow = glowOf(t));
         if (e.edge) e.edge.setStyle(edgeStyle(sel));
         e.line.setStyle(lineStyle(lk, sel));
-        Object.assign(t, { _glow: e.glow, _edge: e.edge, _line: e.line });
+        const { color: _c, ...rest } = lineStyle(lk, sel);
+        (e.runs || []).forEach((r) => r.setStyle(rest));
+        Object.assign(t, { _glow: e.glow, _edge: e.edge, _line: e.line, _runs: e.runs });
       });
     } else {
       trailLayer.clearLayers();
@@ -3874,11 +3876,13 @@ out body;`;
         line.on("click", (e) => { L.DomEvent.stopPropagation(e); select(id, false); });
         t._line = line;
         trailLayer.addLayer(line);
-        drawn.lines.set(id, { edge: t._edge, line, glow: t._glow });
+        const { color: _c, ...rest } = lineStyle(lk, sel);
+        t._runs = addLoamRuns(trailLayer, lk.sp, { renderer: newRenderer, lineCap: "round", ...rest });
+        drawn.lines.set(id, { edge: t._edge, line, glow: t._glow, runs: t._runs });
       });
     }
     const selT = shown.find((t) => t.id === state.selected);
-    if (selT) { if (selT._glow) selT._glow.bringToFront(); if (selT._edge) selT._edge.bringToFront(); selT._line.bringToFront(); }
+    if (selT) { if (selT._glow) selT._glow.bringToFront(); if (selT._edge) selT._edge.bringToFront(); selT._line.bringToFront(); (selT._runs || []).forEach((r) => r.bringToFront()); }
   }
   let trailsTimed = false;   // the first trails drawn, timed once (usage page)
   // Timed from the search that brought them, not from the app opening: on a first open the clock ran while the person
@@ -4141,6 +4145,7 @@ out body;`;
       list.forEach((w) => {
         const hs = f.ways[w.id], g = w.geom;
         if (!hs || hs.length !== g.length + 1) return;
+        htWays.set(w.id, hs);
         for (let i = 0; i < g.length - 1; i++) {
           const seg = [g[i][0], g[i][1], g[i + 1][0], g[i + 1][1], hs[i + 1], hs[i + 2]];
           const i0 = Math.floor(Math.min(seg[0], seg[2]) / HT_CELL), i1 = Math.floor(Math.max(seg[0], seg[2]) / HT_CELL);
@@ -4152,6 +4157,7 @@ out body;`;
           }
         }
       });
+      if (grid.size) htReady.set(z.id, grid);
       return grid.size ? grid : null;
     }).catch(() => null));
     return htGrids.get(z.id);
@@ -4521,7 +4527,7 @@ out body;`;
             const hs = per.map((p) => p.h).sort((a, b) => a - b), n = hs.length;
             t.set(x, { m: n % 2 ? hs[n >> 1] : (hs[n / 2 - 1] + hs[n / 2]) / 2, lo: hs[0], hi: hs[n - 1], per });
           });
-          fzCells.set(k, { at: Date.now(), t });
+          fzCells.set(k, { at: Date.now(), t, off: rows[0] && rows[0].utc_offset_seconds });
         });
       } catch (e) {
         log(`Freeze line: ${e.message}.`);
@@ -4575,10 +4581,14 @@ out body;`;
     const c = loamCells.get(cellOf(t));
     return c ? c.lmi : undefined;                 // undefined: not loaded yet; null: no soil data there
   }
-  // Snow depth now at the trail's loam spot, in cm (undefined: not read yet).
+  // Snow depth now at the trail's loam spot, in cm (undefined: not read yet). Environment Canada's analysis once its square
+  // is here: a reading from data/loam-now.json taken before it came kept the weather model's depth for up to 30 minutes,
+  // so a flat trail could read wet next to a split one reading snow in the same square (2026-12-07).
   function snowOf(t) {
-    const c = loamCells.get(cellOf(t));
-    return c ? c.snow : undefined;
+    const k = cellOf(t), c = loamCells.get(k);
+    if (!c) return undefined;
+    const ec = ecSnowAt(k);
+    return ec != null ? ec : c.snow;
   }
   const SNOW_COLOR = "#a9c4e6";
   // Frost at the trail's loam spot now (frostAt; undefined: not read yet).
@@ -4596,6 +4606,122 @@ out body;`;
       return v == null ? UNRATED : LMI_RIDE[LMI_LEVELS.indexOf(lmiLevel(v))][0];
     } catch { return UNRATED; }
   }
+  // Conditions along a trail (alex 2026-12-07: "a trail that starts high and ends in the valley, is it snow all the way
+  // down, or does it show where the snow line is?" and "sometimes the top is wet and the second part is prime"). One
+  // colour from the spot near the middle painted the whole line. Now, where the trail's own heights are known, each part
+  // takes the colour of its height: snow above the trail's snow line, frozen above the freeze line, "Thawing or
+  // snowmelt likely" (its own mauve) where it froze in the last 12 hours or just under melting snow, and the Loam
+  // index below, moved by height where rider reports show a height effect (data/loam-tune.json "height"). All estimates.
+  // The snow line: Environment Canada's snow analysis read at each point of the trail (2.5 km squares), then the one
+  // height that best splits the snowy points from the rest, so the change follows the slope, not the squares' edges.
+  const MELT_M = 150;   // the band under melting snow likely wet from snowmelt
+  const THAW_COLOR = "#c27bb0";   // its own colour in the key (not Wet and muddy, so no colour means two things)
+  function snowLineOf(hs, snowy) {
+    const n = snowy.filter(Boolean).length;
+    if (!n) return Infinity;
+    if (n === hs.length) return -Infinity;
+    const ord = hs.map((e, i) => [e, snowy[i]]).sort((a, b) => a[0] - b[0]);
+    // Points under the line that read snow, plus points over it that don't: the fewest wins (the lowest on a tie).
+    // best: how many points (lowest first) are under the line; with none under it, every point over it misses unless snowy.
+    let best = 0, miss = hs.length - n, bestMiss = miss;
+    ord.forEach(([, s], k) => { miss += s ? 1 : -1; if (miss < bestMiss) { bestMiss = miss; best = k + 1; } });
+    return best >= ord.length ? Infinity : best === 0 ? -Infinity : (ord[best - 1][0] + ord[best][0]) / 2;
+  }
+  // The middle model's freeze line now at a loam cell, and its lowest in the 12 hours before (m: metres, null: unknown).
+  function fzNowOf(key) {
+    const c = fzOf(key);
+    if (!c || c.off == null) return null;
+    const t = Date.now() + c.off * 1000, hr = (ms) => new Date(ms).toISOString().slice(0, 13) + ":00", x = c.t.get(hr(t));
+    if (!x) return null;
+    let min12 = x.m;
+    for (let k = 1; k <= 12; k++) { const y = c.t.get(hr(t - k * 3600e3)); if (y && y.m < min12) min12 = y.m; }
+    return { m: x.m, min12 };
+  }
+  // Heights of each point of a line: the all-trails height file for that way, else the nearest way in the loaded files.
+  const htWays = new Map(), htReady = new Map();   // way id -> heights (index + 1); zone id -> its height grid once read
+  const htMemo = new WeakMap();   // line -> [htReady.size, heights]: lines are coloured again on every list update
+  function heightsAlong(geom, id) {
+    const hs = id != null && htWays.get(id);
+    if (hs && hs.length === geom.length + 1) return geom.map((_, i) => hs[i + 1]);
+    if (!htReady.size) return null;
+    const m = htMemo.get(geom);
+    if (m && m[0] === htReady.size) return m[1];
+    const out = geom.map(([lat, lon]) => {
+      const kx = Math.cos(lat * Math.PI / 180) * 111320, ky = 110540, ci = Math.floor(lat / HT_CELL), cj = Math.floor(lon / HT_CELL);
+      let best = HT_NEAR_M, h = null;
+      htReady.forEach((grid) => { for (let a = ci - 1; a <= ci + 1; a++) for (let b = cj - 1; b <= cj + 1; b++) (grid.get(a + ":" + b) || []).forEach((s) => {
+        const ax = (s[1] - lon) * kx, ay = (s[0] - lat) * ky, dx = (s[3] - s[1]) * kx, dy = (s[2] - s[0]) * ky, l2 = dx * dx + dy * dy;
+        const f = l2 ? Math.max(0, Math.min(1, -(ax * dx + ay * dy) / l2)) : 0, d = Math.hypot(ax + f * dx, ay + f * dy);
+        if (d < best) { best = d; h = s[4] + (s[5] - s[4]) * f; }
+      }); });
+      return h;
+    });
+    const r = out.every((h) => Number.isFinite(h)) ? out : null;
+    htMemo.set(geom, [htReady.size, r]);
+    return r;
+  }
+  const loamHeightK = () => { const h = loamTune && loamTune.height; return h && Number.isFinite(h.per100m) ? h.per100m : 0; };
+  // A trail's lines in Loam colours, split along it: null (one colour, loamColor) or { base, runs: Map(colour -> lines),
+  // sig }. shape: one line ([[lat, lon]]) or several (segments); t: the trail (its loam cell).
+  function loamSplit(t, shape, id) {
+    try {
+      const lines = Array.isArray(shape[0] && shape[0][0]) ? shape : [shape];
+      const key = cellOf(t.geom || t.center || t.loamAt ? t : { geom: lines[0] }), c = loamCells.get(key);
+      if (!c || c.lmi == null) return null;
+      const hts = lines.map((g) => heightsAlong(g, lines.length === 1 ? id : null));
+      if (hts.some((h) => !h)) return null;
+      const all = hts.flat(), lo = Math.min(...all), hi = Math.max(...all);
+      if (hi - lo < 50) return null;
+      const pts = lines.flat(), sn = pts.map(([a, b]) => ecSnowLL(a, b));
+      // Snow read at every point: its own snow line. Not all read: one colour as before when the spot says snow.
+      let snowH = Infinity;
+      if (sn.every((v) => v != null)) snowH = snowLineOf(all, sn.map(isSnowy));
+      else if (isSnowy(ecSnowAt(key) != null ? ecSnowAt(key) : c.snow)) return null;
+      const fz = fzNowOf(key), k = loamHeightK(), el = c.el;
+      if (snowH === Infinity && !fz && !(k && Number.isFinite(el))) return null;
+      const colorAt = (e) => {
+        if (e >= snowH) return SNOW_COLOR;
+        if (fz && e >= fz.m) return FROZEN_COLOR;
+        if (!fz && isFrozen(c.frost)) return FROZEN_COLOR;
+        if (fz && e >= fz.min12) return THAW_COLOR;
+        if (fz && Number.isFinite(snowH) && fz.m > snowH && e >= snowH - MELT_M) return THAW_COLOR;
+        const v = k && Number.isFinite(el) ? Math.round(Math.max(0, Math.min(100, c.lmi + k * (e - el) / 100))) : c.lmi;
+        return LMI_RIDE[LMI_LEVELS.indexOf(lmiLevel(v))][0];
+      };
+      // Each piece between two points takes the colour of its higher end.
+      const segs = [], count = new Map();
+      lines.forEach((g, n) => { const h = hts[n]; for (let i = 0; i < g.length - 1; i++) {
+        const col = colorAt(Math.max(h[i], h[i + 1])), last = segs[segs.length - 1];
+        if (last && last.col === col && last.n === n && last.end === i) { last.pts.push(g[i + 1]); last.end = i + 1; } else segs.push({ col, n, end: i + 1, pts: [g[i], g[i + 1]] });
+        count.set(col, (count.get(col) || 0) + 1);
+      } });
+      if (count.size < 2) return count.size ? { base: [...count.keys()][0], runs: new Map(), sig: [...count.keys()][0] } : null;
+      const base = [...count].sort((a, b) => b[1] - a[1])[0][0], runs = new Map();
+      segs.forEach((s) => { if (s.col === base) return; if (!runs.has(s.col)) runs.set(s.col, []); runs.get(s.col).push(s.pts); });
+      return { base, runs, sig: segs.map((s) => `${s.col}${s.end}`).join(",") };
+    } catch { return null; }
+  }
+  // The parts of a split trail in other colours, drawn over its line (no taps or names, so the 3D maps draw them as plain lines).
+  function addLoamRuns(layer, sp, opts) {
+    const out = [];
+    if (sp) sp.runs.forEach((pts, color) => { const l = L.polyline(pts, { ...opts, color, interactive: false, label: undefined }); layer.addLayer(l); out.push(l); });
+    return out;
+  }
+  // What a split needs for the trails in view: their height files, the freeze line and the snow analysis squares.
+  // true when something new came (the lines are then drawn again once).
+  let splitSig = "";
+  async function splitForView(keys, b) {
+    const zs = ZONES.filter((z) => b.intersects(L.latLngBounds([z.box[0], z.box[1]], [z.box[2], z.box[3]])));
+    const tiles = [];
+    for (let a = Math.floor(b.getSouth() * 2) / 2; a < b.getNorth(); a += 0.5) for (let o = Math.floor(b.getWest() * 2) / 2; o < b.getEast(); o += 0.5) tiles.push(`${a},${o}`);
+    await Promise.all([...zs.map((z) => zoneHeights(z).then((g) => { if (g) htReady.set(z.id, g); }).catch(() => {})),
+      loadFreeze(keys).catch(() => {}), tiles.length <= 6 ? loadEcSnow(tiles).catch(() => {}) : null]);
+    // New data anywhere (not a new view): a height file, a freeze line read or refreshed, a snow square.
+    const sig = [htReady.size, ...[...fzCells.values()].filter((c) => c.t.size).map((c) => c.at), [...ecTiles.values()].filter((x) => x.g).length].join("/");
+    if (sig === splitSig || state.colorBy !== "loam") return false;
+    splitSig = sig;
+    return true;
+  }
   // In Loam colours, read the loam for the All trails lines in view (zoomed in, so it's a few hundred spots at most),
   // then redraw only the zones whose trails got a new reading.
   const LOAM_MAP_ZOOM = 11;
@@ -4611,14 +4737,17 @@ out body;`;
       if (!byCell.has(k)) byCell.set(k, new Set());
       byCell.get(k).add(list);
     }));
-    const need = staleCells([...byCell.keys()]);
-    if (!need.length) return;
+    const need = staleCells([...byCell.keys()]), keys = [...byCell.keys()];
+    if (!keys.length) return;
     loamMapBusy = true;
-    try { await fetchLoamCells(need); } catch {}
+    let split = false;
+    // The loam first (the lines get their colour), then what splits them along their length (conditions along a trail).
+    try { if (need.length) await fetchLoamCells(need); } catch {}
+    try { split = await splitForView(keys.concat(state.merged ? [...state.merged.values()].filter((t) => view.contains(t.center || L.latLng((t.geom || t.segments[0])[0]))).map(cellOf) : []), view); } catch {}
     loamMapBusy = false;
-    if (state.colorBy !== "loam") return;
+    if (state.colorBy !== "loam" || (!need.length && !split)) { if (loamMapAgain) { loamMapAgain = false; loamForView(); } return; }
     const redo = new Set();
-    need.forEach((k) => (byCell.get(k) || []).forEach((l) => redo.add(l)));
+    (split ? keys : need).forEach((k) => (byCell.get(k) || []).forEach((l) => redo.add(l)));
     redo.forEach(allRedo);
     queueAllDraw();
     render();
@@ -4660,14 +4789,14 @@ out body;`;
     todo.forEach((k) => {
       const c = f.cells[k];
       if (!Array.isArray(c) || !Array.isArray(c[2])) return;
-      const [today, hour, [m, sd, st, stMin], days] = c;
+      const [today, hour, [m, sd, st, stMin], days, el] = c;
       // An hourly series the app's own readers take: the lowest soil temperature of the 12 hours before (for "froze
       // overnight"), now, then each coming day at 1 pm.
       const rows = [...(stMin == null ? [] : [["", m, sd, stMin]]), [hour, m, sd, st], ...(days || []).map(([d, dm, dsd, dst]) => [`${d}${LOAM_HOUR}`, dm, dsd, dst])];
       const col = (n) => rows.map((r) => r[n]), mm = col(1);
       const h = { time: col(0), soil_moisture_0_to_1cm: mm, soil_moisture_1_to_3cm: mm, soil_moisture_3_to_9cm: mm, snow_depth: col(2), soil_temperature_0cm: col(3) };
       const j = stMin == null ? 0 : 1;
-      loamCells.set(k, { at: Date.now() - WX_FRESH_MS + 10 * 60000, lmi: lmiAt(h, j, k), today, days: lmiDays(h, today, k, null, NaN, j), snow: snowAt(h, j, k), frost: frostAt(h, j, null, NaN), fzNow: null });
+      loamCells.set(k, { at: Date.now() - WX_FRESH_MS + 10 * 60000, lmi: lmiAt(h, j, k), today, days: lmiDays(h, today, k, null, NaN, j), snow: snowAt(h, j, k), frost: frostAt(h, j, null, NaN), fzNow: null, el: Number.isFinite(el) ? el : null });
       loamFromFile.add(k); done.add(k);
     });
     return need.filter((k) => !done.has(k));
@@ -4695,7 +4824,7 @@ out body;`;
           if (j < 0) j = w.hourly.time.length - 1;
           const today = w.current.time.slice(0, 10);
           loamCells.set(chunk[k], { at: Date.now(), lmi: lmiAt(w.hourly, j, chunk[k]), today, days: lmiDays(w.hourly, today, chunk[k], fzOf(chunk[k]), w.elevation, j), snow: snowAt(w.hourly, j, chunk[k]), frost: frostAt(w.hourly, j, fzOf(chunk[k]), w.elevation),
-            fzNow: (() => { const f = fzOf(chunk[k]), x = f && f.t.get(w.hourly.time[j]); return x ? x.m : null; })() });
+            fzNow: (() => { const f = fzOf(chunk[k]), x = f && f.t.get(w.hourly.time[j]); return x ? x.m : null; })(), el: w.elevation });
         });
         saveLoamCells();
       } catch (e) {
@@ -7019,9 +7148,12 @@ out body;`;
         if (seen.has(w.id) || !(state.allTrails ? off && !state.onlyUnoff || wanted(w.c.cat, unoff, off) : !unoff && !state.onlyUnoff)) return;
         seen.add(w.id); ids.push(w.id);
         const d = difficulty(w.tags);
-        const color = byDiff ? diffColor(d) : byLoam ? loamColor(w) : w.c.cat === "mtb" ? css("--mtb") : css("--looks");
+        const sp = byLoam ? loamSplit(w, w.geom, w.id) : null;
+        const color = byDiff ? diffColor(d) : sp ? sp.base : byLoam ? loamColor(w) : w.c.cat === "mtb" ? css("--mtb") : css("--looks");
         allShown.push({ w, color });
-        group.addLayer(L.polyline(w.geom, { renderer: allRenderer, color, weight: off ? 4.5 : unoff ? 3.5 : 2.5, opacity: off ? 1 : 0.75, dashArray: unoff ? UNOFF_DASH : byDiff && isEst(w.tags) ? EST_DASH : null, lineCap: "round", interactive: false, label: labelOf(w) }));
+        const opts = { renderer: allRenderer, color, weight: off ? 4.5 : unoff ? 3.5 : 2.5, opacity: off ? 1 : 0.75, dashArray: unoff ? UNOFF_DASH : byDiff && isEst(w.tags) ? EST_DASH : null, lineCap: "round", interactive: false };
+        group.addLayer(L.polyline(w.geom, { ...opts, label: labelOf(w) }));
+        addLoamRuns(group, sp, opts);
       });
       if (nearView(list)) allLayer.addLayer(group);
     }
@@ -8151,7 +8283,8 @@ out body;`;
     const unoffSw = FRIEND ? sw(dots, "Unofficial") : "";   // the public map never shows unofficial trails (pubHidden)
     const section = (title, items) => `<li class="lg-more"><details data-k="${title}"${keyOpen.has(title) ? " open" : ""}><summary>${title}</summary><ul>${items}</ul></details></li>`;
     let html = state.colorBy === "loam"
-      ? LMI_LEVELS.map((l, k) => sw(`background: ${LMI_RIDE[k][0]}`, `${k * 20}–${Math.min(100, l[0] - 1)} ${esc(l[1])}`)).join("") + sw(`background: ${SNOW_COLOR}`, `${snowIc(13)} Snow (${SNOW_CM} cm or more, estimate)`) + sw(`background: ${FROZEN_COLOR}`, "Frozen ground (soil at or below 0°C, estimate)") + sw(`background: ${UNRATED}`, "Not read yet") + unoffSw
+      ? LMI_LEVELS.map((l, k) => sw(`background: ${LMI_RIDE[k][0]}`, `${k * 20}–${Math.min(100, l[0] - 1)} ${esc(l[1])}`)).join("") + sw(`background: ${SNOW_COLOR}`, `${snowIc(13)} Snow (${SNOW_CM} cm or more, estimate)`) + sw(`background: ${FROZEN_COLOR}`, "Frozen ground (soil at or below 0°C, estimate)")
+        + sw(`background: ${THAW_COLOR}`, "Thawing or snowmelt likely (estimate)") + sw(`background: ${UNRATED}`, "Not read yet") + unoffSw
       : byDiff
       ? Object.entries(DIFF).map(([k, v]) => sw(`background: ${v.color}`, `${v.sym} ${v.label}`)).join("")
         + sw(`background: repeating-linear-gradient(90deg, ${DIFF.blue.color} 0 6px, transparent 6px 10px)`, "Dashed: estimated level") + sw(`background: ${UNRATED}`, "Not rated") + unoffSw
@@ -8186,7 +8319,7 @@ out body;`;
     }
     $("keyList").querySelectorAll(".lg-more details").forEach((d) => d.addEventListener("toggle", () => { if (d.open) keyOpen.add(d.dataset.k); else keyOpen.delete(d.dataset.k); }));
     $("keyNote").textContent = state.colorBy === "loam"
-      ? `Today's Loam moisture index estimate on each trail. 40–59 is prime loam.${map.getZoom() < LOAM_MAP_ZOOM ? " Zoom in to colour more trails." : ""}`
+      ? `Today's Loam moisture index estimate on each trail. 40–59 is prime loam. Where a trail's heights are known, its colour changes along it at the snow line and freeze line (Environment Canada snow analysis and 3 weather models, estimates).${map.getZoom() < LOAM_MAP_ZOOM ? " Zoom in to colour more trails." : ""}`
       : byDiff
       ? state.allTrails ? (FRIEND ? "All trails: bold = official, thin = not known, dotted = unofficial. White edge: trails in the list." : "All trails: bold = official, thin = not known. White edge: trails in the list.") : FRIEND ? "Dashed: likely MTB (no bike tags)." : ""
       : state.allTrails ? "All trails: bold = official, thin = not known. Thick: trails in the list." : "";
@@ -9105,7 +9238,8 @@ out tags center qt;`;
   function drawFound(t) {
     foundLayer.clearLayers();
     const dd = state.colorBy === "diff" ? difficulty(t.tags) : null;
-    const color = state.colorBy === "diff" ? diffColor(dd) : state.colorBy === "loam" ? loamColor(t) : { mtb: css("--mtb"), looks: css("--looks"), other: css("--accent") }[t.cat];
+    const sp = state.colorBy === "loam" ? loamSplit(t, t.segments, null) : null;
+    const color = state.colorBy === "diff" ? diffColor(dd) : sp ? sp.base : state.colorBy === "loam" ? loamColor(t) : { mtb: css("--mtb"), looks: css("--looks"), other: css("--accent") }[t.cat];
     t.segments.forEach((s) => {
       foundLayer.addLayer(L.polyline(s, { color: PICK_GLOW, weight: 24, opacity: 0.6, lineCap: "round", interactive: false }));   // highlighter so the picked trail stands out
       foundLayer.addLayer(L.polyline(s, { color: "#ffffff", weight: 12, opacity: 0.9, lineCap: "round", interactive: false }));
@@ -9113,6 +9247,7 @@ out tags center qt;`;
         .bindTooltip(esc(trailName(t)), { sticky: true, direction: "top", offset: [0, -8] })
         .on("click", (e) => { L.DomEvent.stopPropagation(e); openDetail(t); }));
     });
+    addLoamRuns(foundLayer, sp, { weight: 6, opacity: 1, lineCap: "round", dashArray: isUnoff(t) ? UNOFF_DASH : null });
     foundLayer.addLayer(L.circleMarker(t.geom[0], { radius: 7, color: "#fff", weight: 3, fillColor: color, fillOpacity: 1 }).bindTooltip(t.chainAll ? "Start" : "Start of its longest connected stretch"));
   }
 
@@ -9427,11 +9562,13 @@ out tags center qt;`;
     }));
     function addBoxWay(w) {
       const byDiff = state.colorBy === "diff", d = difficulty(w.tags), unoff = w.c.unoff.length > 0;
-      const color = w.c.cat === "path" ? UNRATED : byDiff ? diffColor(d) : state.colorBy === "loam" ? loamColor(w) : w.c.cat === "mtb" ? css("--mtb") : css("--looks");
+      const sp = w.c.cat !== "path" && state.colorBy === "loam" ? loamSplit(w, w.geom, w.id) : null;
+      const color = w.c.cat === "path" ? UNRATED : byDiff ? diffColor(d) : sp ? sp.base : state.colorBy === "loam" ? loamColor(w) : w.c.cat === "mtb" ? css("--mtb") : css("--looks");
       const name = (w.tags.name || w.tags["mtb:name"] || "").trim();
       boxLayer.addLayer(L.polyline(w.geom, { renderer: boxRenderer, color: "#fff", weight: 8, opacity: 0.9, interactive: false }));
       const line = L.polyline(w.geom, { renderer: boxRenderer, color, weight: 4.5, opacity: 1, dashArray: unoff || unoffPick ? UNOFF_DASH : byDiff && isEst(w.tags) ? EST_DASH : null, lineCap: "round", label: name });
       boxLayer.addLayer(line);
+      addLoamRuns(boxLayer, sp, { renderer: boxRenderer, weight: 4.5, opacity: 1, dashArray: line.options.dashArray, lineCap: "round" });
       if (!name && !diff && !circle) { loose.push({ w, line }); return; }   // listed below as "Unnamed trail", joined where the pieces meet
       if (!name) { unnamed++; line.on("click", (e) => { L.DomEvent.stopPropagation(e); pickTrailAt(e.latlng); }); return; }
       const key = name.toLowerCase() + partOf(w.id, w.k, w.geom);   // pieces a forest road keeps apart are two trails

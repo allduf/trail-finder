@@ -6,7 +6,7 @@
 // (its own soil scale, local ground, rider tuning, Environment Canada snow), shows them at once, and reads live values
 // again after a few minutes. Run by .github/workflows/loam-now.yml.
 //
-// data/loam-now.json: { v: 1, at, cells: { "lat,lon": [today, hour, [m, sd, st, stMin], [[day, m, sd, st], ...]] } }
+// data/loam-now.json: { v: 1, at, cells: { "lat,lon": [today, hour, [m, sd, st, stMin], [[day, m, sd, st], ...], el] } }
 //   today: the cell's local date; hour: its local hour now ("YYYY-MM-DDTHH:00"); m: soil moisture as the app weighs it
 //   (0.5 x 0-1 cm + 0.3 x 1-3 cm + 0.2 x 3-9 cm, m³/m³); sd: snow depth (m); st: soil surface temperature (°C); stMin: the
 //   lowest of the 12 hours before; days: each coming day at 1 pm.
@@ -62,7 +62,8 @@ for (let i = 0; i < list.length; i += 50) {
       const before = st.slice(Math.max(0, j - 12), j).filter((x) => x != null);
       const today = w.current.time.slice(0, 10);
       const days = h.time.map((x, n) => [x, n]).filter(([x]) => x.slice(0, 10) > today && x.endsWith("T13:00")).map(([x, n]) => [x.slice(0, 10), m(n), r2(sd[n]), r1(st[n])]);
-      out[chunk[k]] = [today, h.time[j], [m(j), r2(sd[j]), r1(st[j]), before.length ? r1(Math.min(...before)) : null], days];
+      // el: the cell's ground height (m), for the Loam index by height along a trail (index.html loamSplit).
+      out[chunk[k]] = [today, h.time[j], [m(j), r2(sd[j]), r1(st[j]), before.length ? r1(Math.min(...before)) : null], days, Number.isFinite(w.elevation) ? Math.round(w.elevation) : null];
     });
   } catch (e) { failed += chunk.length; console.log(`Open-Meteo, cells ${i}-${i + chunk.length}: ${e.message}`); }
   await sleep(1500);

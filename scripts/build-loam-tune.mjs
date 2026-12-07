@@ -49,7 +49,7 @@ for (const r of await res.json()) {
   if (seen.has(once)) continue;
   seen.add(once);
   const z = zoneAt(r.lat, r.lon);
-  reports.push({ cell, hour, c: r.condition, zone: z && z.id, region: z && regionOf(z.id) && regionOf(z.id).id });
+  reports.push({ cell, hour, c: r.condition, lat: r.lat, lon: r.lon, zone: z && z.id, region: z && regionOf(z.id) && regionOf(z.id).id });
 }
 console.log(`${reports.length} dry, tacky or muddy report(s) to compare.`);
 // The reading the app showed is in the point, so no forecast archive is needed for it.
@@ -104,8 +104,8 @@ for (const [cell, list] of byCell) {
     try {
       const r = await fetch(url);
       if (!r.ok) throw new Error(`HTTP ${r.status} ${(await r.text()).slice(0, 120)}`);
-      const h = (await r.json()).hourly, at = new Map(h.time.map((t, i) => [t, i]));
-      list.forEach((x) => { if (x.v == null && at.has(x.hour)) x.v = lmiAt(h, at.get(x.hour), cell); });
+      const j = await r.json(), h = j.hourly, at = new Map(h.time.map((t, i) => [t, i]));
+      list.forEach((x) => { if (x.v == null && at.has(x.hour)) { x.v = lmiAt(h, at.get(x.hour), cell); x.el = j.elevation; } });
     } catch (e) { console.log(`Open-Meteo at ${cell}: ${e.message}`); }
     await new Promise((ok) => setTimeout(ok, 400));
   }
@@ -147,6 +147,38 @@ ZONES.forEach((z) => {
 Object.entries(zones).filter(([, z]) => z.n || z.shift).forEach(([id, z]) => console.log(`  ${id}: shift ${z.shift > 0 ? "+" : ""}${z.shift} from ${z.n} report(s)` +
   (z.n ? ` (own fit ${z.own}, in band ${z.inBandBefore} before, ${z.inBandAfter} after)` : " (from its region)")));
 
-const out = { v: 1, builtAt: new Date().toISOString(), reports: read.length, bands: BAND, all, regions, zones };
+// ---------- by height ----------
+// alex 2026-12-07: "sometimes the top of a trail is wet and the second part is prime". The soil model gives one reading
+// per square and doesn't change it with height, so a height effect can only come from riders: each report's height
+// (Open-Meteo's elevation at the report spot) against its cell's model height (el). per100m: how many Loam index points
+// to add for each 100 m above the cell's height (index.html loamSplit colours a trail along its length with it). It
+// stays 0 until there are HT_MIN reports spread over HT_SPREAD m of height, and leans on 0 like the zone shifts.
+const HT_MIN = 20, HT_SPREAD = 300, HT_MAX = 8, HT_LEAN = 20;
+const needH = crowd.filter((r) => Number.isFinite(r.el));
+for (let i = 0; i < needH.length; i += 100) {
+  const chunk = needH.slice(i, i + 100);
+  try {
+    const r = await fetch(`https://api.open-meteo.com/v1/elevation?latitude=${chunk.map((x) => x.lat.toFixed(5)).join(",")}&longitude=${chunk.map((x) => x.lon.toFixed(5)).join(",")}`);
+    if (!r.ok) throw new Error(`HTTP ${r.status}`);
+    const e = (await r.json()).elevation || [];
+    chunk.forEach((x, k) => { if (Number.isFinite(e[k])) x.h = e[k]; });
+  } catch (e) { console.log(`Open-Meteo elevation: ${e.message}`); }
+}
+const withH = needH.filter((r) => Number.isFinite(r.h));
+let height = { per100m: 0, n: withH.length };
+if (withH.length >= HT_MIN) {
+  const dh = withH.map((r) => r.h - r.el), spread = Math.max(...dh) - Math.min(...dh);
+  height.spread = Math.round(spread);
+  if (spread >= HT_SPREAD) {
+    const shiftOf = (r) => (r.zone && zones[r.zone] ? zones[r.zone].shift : all.shift);
+    const missK = (k) => withH.reduce((a, r) => { const v = Math.max(0, Math.min(100, r.v + shiftOf(r) + k * (r.h - r.el) / 100)), [lo, hi] = HAND_BAND[r.c]; return a + Math.max(0, lo - v, v - hi); }, 0);
+    let best = 0, bestMiss = missK(0);
+    for (let s = 0.5; s <= HT_MAX; s += 0.5) for (const k of [s, -s]) { const m = missK(k); if (m < bestMiss) { bestMiss = m; best = k; } }
+    height = { ...height, own: best, per100m: Math.round(withH.length * best / (withH.length + HT_LEAN) * 2) / 2 };
+  }
+}
+console.log(`By height: ${height.per100m} per 100 m from ${withH.length} report(s) with a height${height.spread != null ? `, spread ${height.spread} m` : ""}.`);
+
+const out = { v: 1, builtAt: new Date().toISOString(), reports: read.length, bands: BAND, all, regions, zones, height };
 writeFileSync(new URL("data/loam-tune.json", root), JSON.stringify(out, null, 1) + "\n");
 console.log(`Whole area: shift ${all.shift} from ${all.n} report(s). Wrote data/loam-tune.json.`);
