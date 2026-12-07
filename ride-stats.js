@@ -135,5 +135,24 @@
     return mins < 60 ? `${mins} min` : `${Math.floor(mins / 60)} h${mins % 60 ? ` ${String(mins % 60).padStart(2, "0")}` : ""}`;
   };
 
-  window.tfRideStats = { weakOk, metres, climbOf, upDown, statsOf, gapsOf, profileOf, MOVING_MS, GAP_S, MAX_SPEED_MS, loadPace, timeFor, fmtHours };
+  // Phone battery used while recording, from the samples the app's GPS takes once a minute (native-gps.js battery()):
+  // [[time ms, level 0-100, charging 0/1], ...]. Only stretches off the charger count, and only samples close together
+  // (15 min), so a phone plugged in or asleep for a while doesn't skew it. { ph: % per hour, h: hours measured }, or null
+  // when under 30 min could be measured. An estimate: phones report the level in 1% (some in 5%) steps.
+  function batteryUse(log, start, end) {
+    const pts = (log || []).filter((s) => Array.isArray(s) && s[0] >= start - 120000 && s[0] <= end + 120000 && s[1] >= 0 && s[1] <= 100)
+      .sort((a, b) => a[0] - b[0]);
+    let drop = 0, ms = 0;
+    for (let i = 1; i < pts.length; i++) {
+      const a = pts[i - 1], b = pts[i], dt = b[0] - a[0];
+      if (a[2] || b[2] || dt <= 0 || dt > 15 * 60000 || b[1] > a[1]) continue;   // going up: on a charger the phone didn't flag
+      drop += a[1] - b[1];
+      ms += dt;
+    }
+    const h = ms / 3600000;
+    if (h < 0.5) return null;
+    return { ph: Math.max(0, Math.round(drop / h * 10) / 10), h: Math.round(h * 10) / 10 };
+  }
+
+  window.tfRideStats = { weakOk, batteryUse, metres, climbOf, upDown, statsOf, gapsOf, profileOf, MOVING_MS, GAP_S, MAX_SPEED_MS, loadPace, timeFor, fmtHours };
 })();

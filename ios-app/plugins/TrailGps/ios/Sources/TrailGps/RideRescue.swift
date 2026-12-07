@@ -1,5 +1,6 @@
 import CoreLocation
 import Foundation
+import UIKit
 
 // Keeps a ride recording when iOS closes the app in the middle of it (alex's ski day 2026-12-05: the app crashed in his
 // pocket at about 11:25 and the ride lost 101 min, until he opened the app again).
@@ -66,7 +67,9 @@ public final class RideRescue {
     func began() {
         if UserDefaults.standard.double(forKey: RideRescue.flagKey) <= 0 {
             UserDefaults.standard.set(Date().timeIntervalSince1970 * 1000, forKey: RideRescue.flagKey)
+            RideRescue.dropOldBattery()
         }
+        UIDevice.current.isBatteryMonitoringEnabled = true   // ready before the first sample
         handOver()
         if #available(iOS 17.0, *) { hold() }
     }
@@ -74,6 +77,7 @@ public final class RideRescue {
     /// The ride is over (saved, dropped or stopped).
     func ended() {
         UserDefaults.standard.removeObject(forKey: RideRescue.flagKey)
+        RideRescue.lastMinute = 0   // the battery log stays: the page reads it when the ride is saved, after the stop
         handOver()
         stream?.cancel()
         stream = nil
@@ -124,6 +128,46 @@ public final class RideRescue {
             _ = try? file?.seekToEnd()
         }
         try? file?.write(contentsOf: data + Data("\n".utf8))
+        RideRescue.minute(file)
+    }
+
+    // Once a minute while a ride records (alex 2026-12-07, "never lose a recorded ride"), from the plugin's keep() and
+    // the rescue's write(): the fixes file is forced onto the phone's storage (so even the phone switching off keeps all
+    // but the last minute), and the battery level is noted for the page (ride-stats.js batteryUse: % used per hour).
+    static var lastMinute: Double = 0
+    static var batteryURL: URL { fileURL.deletingLastPathComponent().appendingPathComponent("ride-battery.jsonl") }
+    static func minute(_ file: FileHandle?) {
+        let now = Date().timeIntervalSince1970 * 1000
+        guard now - lastMinute >= 60000 else { return }
+        lastMinute = now
+        try? file?.synchronize()
+        let dev = UIDevice.current
+        if !dev.isBatteryMonitoringEnabled { dev.isBatteryMonitoringEnabled = true }
+        let level = dev.batteryLevel
+        guard level >= 0 else { return }   // unknown (the simulator)
+        let charging = dev.batteryState == .charging || dev.batteryState == .full
+        let line = "[\(Int(now)),\(Int((level * 100).rounded())),\(charging ? 1 : 0)]\n"
+        let url = batteryURL
+        if !FileManager.default.fileExists(atPath: url.path) { FileManager.default.createFile(atPath: url.path, contents: nil) }
+        guard let h = try? FileHandle(forWritingTo: url) else { return }
+        _ = try? h.seekToEnd()
+        try? h.write(contentsOf: Data(line.utf8))
+        try? h.close()
+    }
+
+    /// A new ride: a battery log last written over 12 h ago is from rides long saved (each ride reads its own times).
+    static func dropOldBattery() {
+        let url = batteryURL
+        let at = (try? FileManager.default.attributesOfItem(atPath: url.path)[.modificationDate]) as? Date
+        if let at = at, Date().timeIntervalSince(at) > RideRescue.keepMs / 1000 { try? FileManager.default.removeItem(at: url) }
+    }
+
+    /// The battery log of the ride being recorded: [[time ms, level 0-100, charging 0/1]], oldest first.
+    static func batteryLog() -> [[Double]] {
+        guard let text = try? String(contentsOf: batteryURL, encoding: .utf8) else { return [] }
+        return text.split(separator: "\n").compactMap { line in
+            (try? JSONSerialization.jsonObject(with: Data(line.utf8)) as? [NSNumber])?.map { $0.doubleValue }
+        }
     }
 
     private func closeFile() {

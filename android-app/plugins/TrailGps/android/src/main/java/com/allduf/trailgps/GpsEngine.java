@@ -8,6 +8,7 @@ import android.location.LocationManager;
 import android.media.AudioAttributes;
 import android.media.AudioFocusRequest;
 import android.media.AudioManager;
+import android.os.BatteryManager;
 import android.os.Build;
 import android.os.Bundle;
 import android.os.Handler;
@@ -16,8 +17,8 @@ import android.speech.tts.TextToSpeech;
 import android.speech.tts.UtteranceProgressListener;
 import java.io.BufferedReader;
 import java.io.File;
+import java.io.FileOutputStream;
 import java.io.FileReader;
-import java.io.FileWriter;
 import java.io.OutputStream;
 import java.net.HttpURLConnection;
 import java.net.URL;
@@ -68,7 +69,7 @@ final class GpsEngine {
     private boolean registered = false;
     private boolean registeredFine = false;
     final List<JSONObject> saved = new ArrayList<>();
-    private FileWriter file;
+    private FileOutputStream file;
 
     // Spoken directions
     private TextToSpeech tts;
@@ -132,6 +133,8 @@ final class GpsEngine {
 
     void startRecording() {
         boolean was = running;
+        // A new ride: a battery log last written over 12 h ago is from rides long saved (each ride reads its own times).
+        if (batteryFile().lastModified() < now() - KEEP_MS) batteryFile().delete();
         recording = true;
         resumedAt = 0;
         markRecording(true);
@@ -172,6 +175,7 @@ final class GpsEngine {
         try { if (file != null) file.close(); } catch (Exception ignored) {}
         file = null;
         fileOf().delete();
+        lastMinute = 0;   // the battery log stays: the page reads it when the ride is saved, after the stop
     }
 
     List<JSONObject> fixesAfter(double after) {
@@ -345,11 +349,44 @@ final class GpsEngine {
     private void keep(JSONObject fix) {
         saved.add(fix);
         try {
-            if (file == null) file = new FileWriter(fileOf(), true);
-            file.write(fix.toString());
-            file.write("\n");
+            if (file == null) file = new FileOutputStream(fileOf(), true);
+            file.write((fix.toString() + "\n").getBytes(StandardCharsets.UTF_8));
             file.flush();
         } catch (Exception ignored) {}
+        minute();
+    }
+
+    // Once a minute while a ride records (alex 2026-12-07, "never lose a recorded ride"): the fixes file is forced onto
+    // the phone's storage (so even the phone switching off keeps all but the last minute), and the battery level is
+    // noted, so the page can say how much battery recording used per hour (ride-stats.js batteryUse).
+    private double lastMinute = 0;
+    private File batteryFile() { return new File(ctx.getFilesDir(), "ride-battery.jsonl"); }
+    private void minute() {
+        double t = now();
+        if (t - lastMinute < 60000) return;
+        lastMinute = t;
+        try { if (file != null) file.getFD().sync(); } catch (Exception ignored) {}
+        try {
+            BatteryManager bm = (BatteryManager) ctx.getSystemService(Context.BATTERY_SERVICE);
+            if (bm == null) return;
+            int level = bm.getIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY);
+            if (level < 0 || level > 100) return;
+            boolean charging = bm.isCharging();
+            String line = "[" + (long) t + "," + level + "," + (charging ? 1 : 0) + "]\n";
+            try (FileOutputStream o = new FileOutputStream(batteryFile(), true)) { o.write(line.getBytes(StandardCharsets.UTF_8)); }
+        } catch (Exception ignored) {}
+    }
+
+    // The battery log of the ride being recorded: "[time,level,charging]" lines, oldest first.
+    List<String> batteryLog() {
+        List<String> out = new ArrayList<>();
+        File f = batteryFile();
+        if (!f.exists()) return out;
+        try (BufferedReader r = new BufferedReader(new FileReader(f))) {
+            String line;
+            while ((line = r.readLine()) != null) if (line.startsWith("[")) out.add(line);
+        } catch (Exception ignored) {}
+        return out;
     }
 
     // ---------- the ride in the notification ----------
@@ -455,7 +492,8 @@ final class GpsEngine {
             if (!recording) halt(); else RideService.refresh(ctx);
             return;
         }
-        if (t - liveSent < 20000) return;
+        double every = cfg.optDouble("every", 20) * 1000;
+        if (t - liveSent < every) return;
         SimpleDateFormat iso = new SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss'Z'", Locale.US);
         iso.setTimeZone(TimeZone.getTimeZone("UTC"));
         double due = cfg.optDouble("due", 0);
@@ -494,7 +532,7 @@ final class GpsEngine {
             main.post(() -> {
                 liveBusy = false;
                 // No signal: try again with the next fix after 5 s instead of 20
-                if (got != 200) liveSent = t - 15000;
+                if (got != 200) liveSent = t - every + 5000;
             });
         });
     }

@@ -586,6 +586,7 @@
     [/^About ([\d.,]+ k?m) from (.+) to the trail, on paths and roads on the map$/, function (m, d, n) { return "Environ " + d.replace(".", ",") + " " + deOf(n) + " jusqu'au sentier, sur des sentiers et chemins de la carte"; }],
     [/^Steepest ground on it about (\d+)°\.$/, "Pente la plus forte sur ce bout : environ $1°."],
     [/^(\d+) creeks on it\.$/, "$1 ruisseaux sur ce bout."],
+    [/^Phone battery while recording: (?:about (\d+)%|under 1%) an hour \(estimate from this phone over ([\d.]+) h\)\.$/, function (m, p, h) { return "Pile du téléphone pendant l'enregistrement : " + (p ? "environ " + p + " %" : "moins de 1 %") + " par heure (estimation sur ce téléphone, sur " + h.replace(".", ",") + " h)."; }],
     [/^([1-5]) (Low|Moderate|Considerable|High|Extreme)$/, function (m, n, w) { return n + " " + { Low: "Faible", Moderate: "Modéré", Considerable: "Considérable", High: "Élevé", Extreme: "Extrême" }[w]; }],
     // ADV rider road reports (road-reports.js label): "Rider report: Locked gate, 3 days ago (Dec 4), Duffey Lake Rd. Reported by riders, may be out of date."
     [/^Rider report: (Locked gate|Washout|Snow on the road|Trees down), (today|yesterday|(\d+) days ago) \((.+?)\)(?:, (.+?))?\. Reported by riders, may be out of date\.?$/, function (m, k, a, d, w, r) {

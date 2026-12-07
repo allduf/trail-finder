@@ -62,7 +62,8 @@ public class TrailGpsPlugin: CAPPlugin, CAPBridgedPlugin, CLLocationManagerDeleg
         CAPPluginMethod(name: "live", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "activity", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "turns", returnType: CAPPluginReturnPromise),
-        CAPPluginMethod(name: "keepGoing", returnType: CAPPluginReturnPromise)
+        CAPPluginMethod(name: "keepGoing", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "battery", returnType: CAPPluginReturnPromise)
     ]
 
     private static let keepMs: Double = 12 * 3600 * 1000   // older fixes left in the file are from a ride long over
@@ -185,9 +186,15 @@ public class TrailGpsPlugin: CAPPlugin, CAPBridgedPlugin, CLLocationManagerDeleg
         DispatchQueue.main.async {
             call.resolve([
                 "fixes": self.saved.filter { ($0["time"] as? Double ?? 0) > after },
-                "running": self.running || RideRescue.shared.rescuing
+                "running": self.running || RideRescue.shared.rescuing,
+                "recording": self.recording || RideRescue.shared.rescuing
             ])
         }
+    }
+
+    // The phone's battery level once a minute while the ride records (RideRescue.minute): { log: [[time, level, charging]] }.
+    @objc func battery(_ call: CAPPluginCall) {
+        DispatchQueue.main.async { call.resolve(["log": RideRescue.batteryLog()]) }
     }
 
     @objc func speak(_ call: CAPPluginCall) {
@@ -216,11 +223,15 @@ public class TrailGpsPlugin: CAPPlugin, CAPBridgedPlugin, CLLocationManagerDeleg
     // Live location on or off. On: the GPS starts (if it wasn't recording already) and each fix may be sent.
     @objc func live(_ call: CAPPluginCall) {
         let grp = call.getString("grp") ?? ""
+        // Seconds between sends: 20, or 30 with the group ride battery saver (live.js), kept to 10-120. Worked out here, not
+        // inside the list below (a long mixed list is slow for Swift to type-check).
+        let askedEvery: Double = call.getDouble("every") ?? 20
+        let every: Double = Swift.min(120, Swift.max(10, askedEvery))
         let cfg: [String: Any]? = grp.isEmpty ? nil : [
             "url": call.getString("url") ?? "", "key": call.getString("key") ?? "", "grp": grp,
             "id": call.getString("id") ?? "", "secret": call.getString("secret") ?? "",
             "name": call.getString("name") ?? "", "sport": call.getString("sport") ?? "",
-            "due": call.getDouble("due") ?? 0, "until": call.getDouble("until") ?? 0
+            "due": call.getDouble("due") ?? 0, "until": call.getDouble("until") ?? 0, "every": every
         ]
         DispatchQueue.main.async {
             self.liveCfg = cfg
@@ -411,7 +422,8 @@ public class TrailGpsPlugin: CAPPlugin, CAPBridgedPlugin, CLLocationManagerDeleg
             if !recording { halt() }
             return
         }
-        if now - liveSent < 20000 { return }
+        let every = (cfg["every"] as? Double ?? 20) * 1000
+        if now - liveSent < every { return }
         let iso = ISO8601DateFormatter()
         let due = cfg["due"] as? Double ?? 0
         let body: [String: Any] = [
@@ -436,7 +448,7 @@ public class TrailGpsPlugin: CAPPlugin, CAPBridgedPlugin, CLLocationManagerDeleg
             DispatchQueue.main.async {
                 self.liveBusy = false
                 // No signal: try again with the next fix after 5 s instead of 20
-                if (res as? HTTPURLResponse)?.statusCode != 200 { self.liveSent = now - 15000 }
+                if (res as? HTTPURLResponse)?.statusCode != 200 { self.liveSent = now - every + 5000 }
             }
         }.resume()
     }
@@ -509,6 +521,7 @@ public class TrailGpsPlugin: CAPPlugin, CAPBridgedPlugin, CLLocationManagerDeleg
             _ = try? file?.seekToEnd()
         }
         try? file?.write(contentsOf: data + Data("\n".utf8))
+        RideRescue.minute(file)
     }
 
     public func locationManagerDidChangeAuthorization(_ m: CLLocationManager) {

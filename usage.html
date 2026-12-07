@@ -237,6 +237,10 @@ section[data-panel] > h2:first-child { margin-top: 18px; }
       <p class="muted">“Usual” is what half the visits beat; “Slow” is what 1 visit in 10 waits or longer. The 3D clock stops at 30 s: “30 s+” means the 3D map wasn't in yet by then, and the last column says how many times that happened. Target: every wait under 2 s, the slow one too; times over it are in red.</p>
       <div class="card"><table id="speed"></table></div>
 
+      <h2>Battery while recording</h2>
+      <p class="muted">Phone battery used per hour while a ride records, from the phone's own level once a minute (time on the charger left out), at the end of each saved ride of 30 min or more. Estimate: phones give their level in 1% or 5% steps.</p>
+      <div class="card"><table id="battery"></table></div>
+
       <h2>Errors</h2>
       <p class="muted">Each error once, with how many times it happened, newest first. Version is the newest app version it happened on (shown since 13 Nov).</p>
       <div class="card"><table id="errors"></table></div>
@@ -977,6 +981,14 @@ section[data-panel] > h2:first-child { margin-top: 18px; }
       const over = capped(k) ? String(v.filter((ms) => ms >= CAP).length) : "";
       return `<tr><td>${l}</td><td class="n">${speedCell(k, quantile(v, 0.5))}</td><td class="n">${speedCell(k, quantile(v, 0.9))}</td><td class="n">${v.length}</td><td class="n">${over}</td></tr>`;
     }).join("");
+
+    // Battery per hour while recording (navigate.js addBattery: kind "speed", what "ride battery", ms = tenths of a %).
+    const platOf = (os) => (/^iOS\b/.test(os || "") ? "iPhone app" : /^Android\b/.test(os || "") ? "Android app" : "Website");
+    const bat = new Map();
+    for (const r of shown) if (r.kind === "speed" && r.what === "ride battery" && r.ms != null) { const p = platOf(r.os); bat.set(p, [...(bat.get(p) || []), r.ms / 10]); }
+    const pct = (v) => (v == null ? "–" : `${v.toFixed(1)}%`);
+    $("battery").innerHTML = `<tr><th>Where</th><th class="n">Usual per hour</th><th class="n">High (1 in 10)</th><th class="n">Rides</th></tr>` +
+      ([...bat.entries()].map(([p, v]) => `<tr><td>${p}</td><td class="n">${pct(quantile(v, 0.5))}</td><td class="n">${pct(quantile(v, 0.9))}</td><td class="n">${v.length}</td></tr>`).join("") || none(4, "No saved rides with a battery reading yet"));
 
     const cg = new Map();
     // Since 2 Nov 2026 a crash carries where the app was: "3d · ski · Winter · skisnowfc · 4 min · back 1x" or
