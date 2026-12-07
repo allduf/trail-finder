@@ -265,7 +265,14 @@ export async function canada(h) {
       if (a.GHA != null) gha[String(a.GHA)] = rows;
     }
     if (Object.keys(gha).length < 30) throw new Error(`only ${Object.keys(gha).length} GHAs`);
+    // Dates per GHA (scripts/hunting-mb.mjs): the guide's big game tables typed in, birds, wolf and coyote read from the table.
+    // On its own: if it fails, the GHA table still goes out as before (no dates).
     seasons.mb = { src: "Manitoba GHA Hunting Season Table", gha };
+    try {
+      const { mbDated, MB_GUIDE } = await import("./hunting-mb.mjs");
+      const wmu = Object.fromEntries(Object.entries(gha).map(([id, rows]) => [id, mbDated(id, rows)]));
+      Object.assign(seasons.mb, { wmu, datesSrc: MB_GUIDE.src, url: MB_GUIDE.url, year: MB_GUIDE.year });
+    } catch (e) { log(`  Manitoba season dates failed: ${e.message}`); }
     log(`  Manitoba seasons: ${Object.keys(gha).length} GHAs`);
   } catch (e) { log(`  Manitoba seasons failed: ${e.message}`); }
   if (!ONLY_PV.length || ONLY_PV.includes("nl")) try { seasons.nl = nlSeasons(curlText, log); } catch (e) { log(`  Newfoundland and Labrador seasons failed: ${e.message}`); }

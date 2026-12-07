@@ -208,18 +208,24 @@
   }, 350));
 
   // Sent again as pins come and go (each move redraws some) and as the map follows the native one, once it settles.
-  let later = 0;
+  let later = 0, sentAt = -1e9;
+  const go = () => {
+    later = 0;
+    if (!N.isOpen() || (N.draws && !N.draws("pins"))) return;   // nothing would be sent: not worked out either
+    const d = pins();
+    if (d === sentPins) return;
+    nextPins = d; N.send("pins"); nextPins = null; sentAt = performance.now();
+  };
   const resend = (ms) => {
     if (!N.isOpen || !N.isOpen()) return;
     clearTimeout(later);
-    later = setTimeout(() => {
-      if (!N.isOpen() || (N.draws && !N.draws("pins"))) return;   // nothing would be sent: not worked out either
-      const d = pins();
-      if (d === sentPins) return;
-      nextPins = d; N.send("pins"); nextPins = null;
-    }, ms);
+    later = setTimeout(go, ms);
   };
-  map.on("layeradd layerremove", (e) => { if (e.layer instanceof L.Marker || (e.layer instanceof L.CircleMarker && e.layer.options.tfPin)) resend(400); });
+  // Pins added or taken off (a sport picked, a Layers or Key switch): sent at once, then at most every 700 ms while more
+  // keep coming, and once more when they stop; a send already waiting (a move's) takes them along. Waiting for them to
+  // stop held them back by up to a second (alex 2026-12-07: "Test when you change the keys too", "It too too long too").
+  const soon = () => { if (N.isOpen && N.isOpen() && !later) later = setTimeout(go, Math.max(30, sentAt + 700 - performance.now())); };
+  map.on("layeradd layerremove", (e) => { if (e.layer instanceof L.Marker || (e.layer instanceof L.CircleMarker && e.layer.options.tfPin)) soon(); });
   map.on("moveend", () => resend(600));
   // The flat map hid or showed slackcountry names that would overlap (slackcountry.js): the same here.
   window.addEventListener("tf:sc-declutter", () => resend(150));

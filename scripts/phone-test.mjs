@@ -145,6 +145,21 @@ async function step(p, sport, name, fn, settle = 1500) {
   console.log(`${problems.length ? "✗" : "✓"} ${NAMES[sport] || sport}: ${name}${problems.length ? "\n    " + problems.join("\n    ") : ""}`);
 }
 
+// Wrong photos found by name (alex 2026-12-06): the Gargamel MTB trail's Hiking card in Whistler showed 11 Wikimedia
+// Commons photos of the cartoon Gargamel (a Turkish theme park's statues, the cartoonist, a toy store), filed under
+// "Category:Gargamel" with no place on them. A fake Commons for the steps below: the cartoon photos (no place, or in
+// Ankara) under every name lookup, and one real photo taken on the trail. Only the photo with its own place near the
+// trail may show. Run in the page: window.tfPhotos is swapped for the step and put back.
+const FAKE_COMMONS = `(() => {
+  const ph = (title, at) => ({ src: "Wikimedia Commons", title, about: "", cats: "Gargamel|Smurfs", author: "x", licence: "CC BY-SA 3.0", at,
+    thumb: "https://upload.wikimedia.org/" + encodeURIComponent(title) + ".jpg", full: "https://upload.wikimedia.org/" + encodeURIComponent(title) + ".jpg", page: "https://commons.wikimedia.org/wiki/File:" + encodeURIComponent(title) });
+  const toon = [ph("Harikalar Diyari Smarfs gargamel hut", null), ph("Gargamel Peyo portrait", null), ph("Gargamel statue lookout", [39.97, 32.73])];
+  const real = ph("Gargamel trail hut Whistler", [50.1026, -122.9662]);
+  const was = window.tfPhotos;
+  window.tfPhotos = { open: () => {}, commons: async (q) => q.generator === "categorymembers" ? toon : q.generator === "search" ? [...toon, real] : [] };
+  return () => { window.tfPhotos = was; };
+})()`;
+
 // A result without a step of its own (a check read from the page), named like step()'s.
 // Cheakamus Lake Trail's heights along its 7.2 km, as the terrain model gave them on 2026-12-01 (the Hiking steps below).
 const CHEAKAMUS_HEIGHTS = [878,906,922,922,932,932,931,900,900,910,887,880,884,919,919,905,894,894,887,887,884,884,881,861,881,867,882,894,875,890,888,913,867,867,873,852,867,866,866,877,877,864,874,880,860,868,877,888,867,867,875,872,872,894,894,894,891,898,899,899,903,897,891,898,859,877,869,871,841,869,843,843,863,880,851,885,885,870,870,874,874,882,844,838,838,839,874,853,880,831,870,880,880,882,850,850,831,831,831,831];
@@ -240,6 +255,20 @@ async function sportRun(sport, dev) {
   // said which (Skiing feature review, alex chose 2026-12-01: Powder Mountain read "0 km away" from Whistler, its pin
   // at the village office).
   if (sport === "ski") {
+    // A hut's photos found by its name carry their own place near the hut (see FAKE_COMMONS, alex 2026-12-06).
+    await step(p, sport, "Hut photos found by name are from the hut", async () => {
+      const r = await page.evaluate(async (fake) => {
+        if (window.tfLoadSport) await window.tfLoadSport("ski");
+        const S = window.tfSki;
+        if (!S || !S.hutPhotosOf) return null;
+        const undo = eval(fake);
+        try { return (await S.hutPhotosOf({ name: "Gargamel Hut", lat: 50.1030, lon: -122.9650, tags: {} })).map((x) => x.title); } finally { undo(); }
+      }, FAKE_COMMONS);
+      if (!r) throw new Error("tfSki.hutPhotosOf is missing");
+      const bad = r.filter((t) => !/Whistler/.test(t));
+      if (bad.length) throw new Error(`a photo with no place near the hut shows: ${bad.slice(0, 2).join(" / ")}`);
+      if (!r.length) throw new Error("the photo taken at the hut is missing from its card");
+    }, 200);
     await step(p, sport, "Heli and cat list: distance to the terrain", async () => {
       await page.evaluate(async () => { if (window.tfLoadSport) await window.tfLoadSport("ski"); return window.tfHeliCat && window.tfHeliCat.list(); });
       await page.waitForFunction(() => /km to its terrain/.test((document.querySelector("dialog[open] .hc-list") || {}).textContent || ""), null, { timeout: 15000 });
@@ -612,6 +641,24 @@ async function sportRun(sport, dev) {
       if (Math.abs(r.ramp.up - 396) > 12 || r.ramp.down > 1) throw new Error(`a steady 396 m climb comes out as up ${Math.round(r.ramp.up)} m, down ${Math.round(r.ramp.down)} m`);
       if (r.flat.up || r.flat.down) throw new Error("a level trail has a climb");
     }, 200);
+    // The Gargamel trail (see FAKE_COMMONS): its card and a viewpoint named after it show only photos taken there.
+    await step(p, sport, "Trail photos found by name are from the trail", async () => {
+      const r = await page.evaluate(async (fake) => {
+        const H = window.tfHike;
+        if (!H || !H.photosOf || !H.placePhotosOf) return null;
+        const undo = eval(fake);
+        try {
+          const g = [[50.1000, -122.9700], [50.1030, -122.9650], [50.1060, -122.9600]];
+          const hike = await H.photosOf({ name: "Gargamel", ways: [{ id: 1, g, t: { name: "Gargamel" } }], c: g[1] });
+          const view = await H.placePhotosOf({ k: "view", ll: [50.1030, -122.9650], n: "Gargamel Lookout", x: {} });
+          return { hike: hike.map((x) => x.title), view: view.map((x) => x.title) };
+        } finally { undo(); }
+      }, FAKE_COMMONS);
+      if (!r) throw new Error("tfHike.photosOf or placePhotosOf is missing");
+      const bad = [...r.hike, ...r.view].filter((t) => !/Whistler/.test(t));
+      if (bad.length) throw new Error(`a photo with no place near the trail shows: ${bad.slice(0, 2).join(" / ")}`);
+      if (!r.hike.length) throw new Error("the photo taken on the trail is missing from its card");
+    }, 200);
     // Climbing crags in Hiking (alex 2026-12-01, "start adding it"): an outdoor crag or bouldering area is a crag, a
     // climbing gym or a single route is not, and the card's facts are the mapped ones, in words.
     await step(p, sport, "Hike climbing crags: crags only, facts in words", async () => {
@@ -715,12 +762,20 @@ async function sportRun(sport, dev) {
           foot: hk([{ bk: 1, t: { name: "E", foot: "designated" } }]),
           plain: hk([{ t: { name: "F Trail", sac_scale: "hiking" } }]),
           easyShared: hk([{ t: { name: "G", "mtb:scale": "0" } }]),
+          // alex 2026-12-07 (Sproatt, Whistler): bike trails tagged for walkers (On the Rocks, With a Twist: foot=yes) were
+          // off the hiking map: "All the mtb trail that are tagged as an hiking trail to should show as an hiking trail in hiking".
+          footYes: hk([{ bk: 1, t: { name: "H", foot: "yes", "mtb:scale:imba": "2" } }]),
+          hikingYes: hk([{ bk: 1, t: { name: "I", hiking: "yes" } }]),
+          lift: hk([{ bk: 2, t: { name: "J", foot: "yes" } }]),
+          bikeOnly: hk([{ bk: 1, t: { name: "K", "mtb:scale:imba": "4" } }]),
+          oneLink: hk([{ bk: 1, t: { name: "L" } }, { bk: 1, t: { name: "L" } }, { bk: 1, t: { name: "L", foot: "yes" } }]),
+          liftFoot: hk([{ bk: 2, t: { name: "M", foot: "designated" } }]),
           sw: (() => { const i = document.querySelector('[data-layer="bikes"]'); return i ? i.checked : null; })(),
         };
       });
       if (!r) throw new Error("tfHike.bikeOf is missing");
-      if (!r.marked || !r.graded) throw new Error(`a bike trail stays on the hiking map (${JSON.stringify(r)})`);
-      if (r.route || r.park || r.foot || r.plain || r.easyShared) throw new Error(`a hiking trail is taken off the hiking map (${JSON.stringify(r)})`);
+      if (!r.marked || !r.graded || !r.lift || !r.bikeOnly || !r.oneLink) throw new Error(`a bike trail stays on the hiking map (${JSON.stringify(r)})`);
+      if (r.route || r.park || r.foot || r.plain || r.easyShared || r.footYes || r.hikingYes || r.liftFoot) throw new Error(`a hiking trail is taken off the hiking map (${JSON.stringify(r)})`);
       if (r.sw !== false) throw new Error(`the Mountain bike trails switch is ${r.sw === null ? "missing from Layers" : "on by default"}`);
     }, 200);
     // Code review 2026-12-01: ticking a Hiking layer left the Layers count as it was (only a property changes).
@@ -875,6 +930,38 @@ async function sportRun(sport, dev) {
       if (c.n !== "WMU 320" || c.t !== "Rifle: Nov 1 - Nov 30; Archery only: Sep 1 - Oct 31" || c.w.join() !== "320") throw new Error(`a kept hunt reads as ${JSON.stringify(c)}`);
       if (b.name !== "WMU 104, 106, 112" || b.season !== "Sep 1 - Sep 26 (Archery Only)") throw new Error(`a one-season hunt reads as ${JSON.stringify(b)}`);
     }, 100);
+    // Manitoba's seasons were licence words with no dates ("Spring and fall General (rifle) seasons"), so no species ever
+    // showed in season there (Hunting review upgrade, alex 2026-12-06). Now each GHA gets dated rows (scripts/hunting-mb.mjs):
+    // a species only where Manitoba's GHA table lists it, birds read from the table's lines (residents only), and the card
+    // shows them.
+    await step(p, sport, "Manitoba seasons have dates", async () => {
+      const { mbDated, MB_ROWS } = await import("./hunting-mb.mjs");
+      const DATES = /^(?:[A-Z][a-z]{2,4} \d{1,2} - [A-Z][a-z]{2,4} \d{1,2})(?:, [A-Z][a-z]{2,4} \d{1,2} - [A-Z][a-z]{2,4} \d{1,2})*$/;
+      const bad = MB_ROWS.filter((r) => !DATES.test(r[3]) || !r[4].length);
+      if (bad.length) throw new Error(`hand rows with dates the app can't read: ${bad.map((r) => `${r[0]} "${r[3]}"`).join(", ")}`);
+      const t = [["Black bear", "Spring and fall"], ["Elk", "Draw"], ["Gray wolf and coyote", "Fall"],
+        ["Migratory game birds", "Portion in Game Bird Hunting Zone 1:\nResident, Canadian Resident, and Non-Canadian Resident:\nWhite Geese (Snow) - Apr. 15 - June 15, Aug. 15 - Oct. 31 - Bag Limit = 50 daily/no possession limit\n\nNon-Canadian Resident:\nDucks - Sep. 8 - Nov. 30 - Bag Limit = 8 daily/24 possession"]];
+      const r = mbDated("13", t), line = (sp) => r.filter((x) => x[0] === sp).map((x) => x[3]).join(" / ");
+      if (line("Black bear") !== "Apr 27 - June 21, Aug 15 - Sept 20") throw new Error(`GHA 13 black bear reads "${line("Black bear")}", not "Apr 27 - June 21, Aug 15 - Sept 20"`);
+      if (line("Moose") || line("White-tailed deer")) throw new Error("a species not in the GHA's table got dates");
+      if (line("White Geese (Snow)") !== "Apr 15 - June 15, Aug 15 - Oct 31") throw new Error(`a bird line reads "${line("White Geese (Snow)")}"`);
+      if (line("Ducks")) throw new Error("a non-Canadian resident line was read as the residents' season");
+      if (!line("Elk") || !line("Gray wolf") || !line("Coyote")) throw new Error("GHA 13 lost its elk, wolf or coyote dates");
+      // The trip seasons: GHA 13 (Porcupine Mountain) with a stand-in seasons-mb.json in the new shape, on a page of its
+      // own (hunting.js keeps each file it read, so the main page could hold the real one; nothing else sees the stand-in).
+      const pg = await p.ctx.newPage();
+      await pg.route("**/data/hunting/seasons-mb.json*", (rt) => rt.fulfill({ contentType: "application/json", body: JSON.stringify({ src: "Manitoba GHA Hunting Season Table",
+        url: "https://www.gov.mb.ca/", datesSrc: "Manitoba Hunting Guide 2026", gha: { 13: t }, wmu: { 13: [["Gray wolf", "", "one wolf", "Jan 1 - Dec 31", 0], ["Black bear", "Spring and fall", "bear zone B", "Apr 27 - June 21, Aug 15 - Sept 20", 0]] } }) }));
+      let z;
+      try {
+        await pg.goto(SITE + "index.html", { waitUntil: "domcontentloaded", timeout: 60_000 });
+        await pg.waitForFunction(() => window.tfHunt && window.tfHunt.trip && window.tfHunt.trip.seasonsAt, null, { timeout: 20_000 });
+        z = await pg.evaluate(() => window.tfHunt.trip.seasonsAt(52.5719, -101.3629));
+      } finally { await pg.close().catch(() => {}); }
+      const mb = (z || []).find((u) => u.p === "mb");
+      if (!mb) throw new Error("no Manitoba GHA at Porcupine Mountain (zones-mb.json missing?)");
+      if (!mb.rows || !mb.rows.some((x) => x[0] === "Gray wolf") || !/Manitoba Hunting Guide/.test(mb.src)) throw new Error(`GHA 13's trip seasons have no dated rows (${JSON.stringify(mb.rows).slice(0, 80)})`);
+    }, 100);
     // "Light and moon" wrote "5:40 PM" under a Today line saying "5:41 p.m.", and "PM" in French too.
     await step(p, sport, "Hunting times are written the app's one way", async () => {
       await page.waitForFunction(() => /Sunrise/.test((document.getElementById("hnSky") || {}).textContent || ""), null, { timeout: 8000 })
@@ -922,6 +1009,26 @@ async function sportRun(sport, dev) {
       await wait(500);
     }
 
+    // The Map tab is just the map (alex 2026-12-06: search, quick buttons and Today belong on the sport's own tab): the
+    // sheet is only its handle, and tapping the handle opens the sport's tab.
+    await step(p, sport, "Map tab: just the map", async () => {
+      await tap(page, "#tabbar [data-nav=map]");
+      await wait(600);
+      const h = await page.evaluate(() => { const r = document.getElementById("panel").getBoundingClientRect(), t = document.getElementById("tabbar").getBoundingClientRect(); return Math.round(t.top - r.top); });
+      if (h > 44) throw new Error(`the map's sheet shows ${h} px above the tabs, not just its handle`);
+      if (await page.locator("#peekSearch").isVisible()) throw new Error("the search box shows on the Map tab");
+      // A trail's details lowered to the bottom and closed: back to the bar, not the old search sheet (code review 2026-12-07).
+      await page.evaluate(() => { document.getElementById("panel").classList.add("detail-open"); window.tfSnapTo("peek"); });
+      await wait(300);
+      await page.evaluate(() => document.getElementById("panel").classList.remove("detail-open"));
+      await wait(400);
+      if (await page.locator("#peekSearch").isVisible()) throw new Error("the search box shows on the Map tab after closing a trail's details");
+      await page.evaluate(() => document.getElementById("sheetToggle").click());
+      await page.waitForFunction(() => { const c = document.querySelector("#tabbar [aria-current=true]"); return c && !["map", "ride", "saved", "more"].includes(c.dataset.nav); }, null, { timeout: 5000 });
+    });
+    await back(page);
+    await wait(500);
+
     // Offline maps from the Saved tab, no route needed (alex, 2026-10-31).
     if (tabs.some((t) => t.nav === "saved")) {
       await step(p, sport, "Saved → Offline maps", async () => {
@@ -930,6 +1037,20 @@ async function sportRun(sport, dev) {
         await page.waitForSelector(".offline-card:not([hidden])", { state: "visible", timeout: 5000 });
       });
       await tap(page, ".offline-card [data-x]").catch(() => page.keyboard.press("Escape"));
+      await back(page);
+      await wait(500);
+    }
+
+    // Every sport's Record page laid out like MTB's Ride (alex 2026-12-06): the sport's own Trips row opens its trip card
+    // (Bike trips, Cabin trips, Hike trips, Moto trips, Hunting trips, Fishing trips).
+    const tripRow = { mtb: ["biketrip", "#bkTrip"], ski: ["trips", "#skTrip"], hike: ["trips", "#hkTrip"], moto: ["trips", "#mtTripCard"], hunt: ["trips", "#hnTrip"], fish: ["trips", "#fsTrip"] }[sport];
+    if (tripRow && tabs.some((t) => t.nav === "ride")) {
+      await step(p, sport, "Record → Trips", async () => {
+        await tap(page, "#tabbar [data-nav=ride]");
+        await tap(page, `#hub [data-hub="${tripRow[0]}"]`);
+        await page.waitForSelector(`${tripRow[1]}:not([hidden])`, { state: "visible", timeout: 10_000 });
+      });
+      await page.evaluate((k) => { const T = window.tfTrips && window.tfTrips[k]; if (T && T.close) T.close(); }, { mtb: "bike", ski: "ski", hike: "hike", moto: "moto", hunt: "hunt", fish: "fish" }[sport]);
       await back(page);
       await wait(500);
     }
@@ -1373,7 +1494,10 @@ async function lateCrashCheck() {
       addEventListener: noop, setInterval: noop, setTimeout: noop, clearTimeout: noop, screen: { width: 440, height: 956 },
       crypto: { randomUUID: () => "00000000-0000-0000-0000-000000000000" }, performance: { now: () => 0, getEntriesByType: () => [] },
       fetch: () => Promise.resolve({ ok: true }), tfAccount: { enabled: true, url: "https://x", key: "k" },
-      Capacitor: { isNativePlatform: () => true, getPlatform: () => "ios", Plugins: {}, registerPlugin: () => ({ health: () => Promise.resolve(health) }) } };
+      // As the apps' own bridge gives it: Capacitor.Plugins only, no registerPlugin (that comes with Capacitor's npm
+      // package, which the site doesn't load). A stand-in with registerPlugin hid that health() was never asked
+      // (alex's crash alert 2026-12-06, 6:15 PM: the line couldn't say whether the page or the whole app restarted).
+      Capacitor: { isNativePlatform: () => true, getPlatform: () => "ios", Plugins: { TrailMap: { health: () => Promise.resolve(health) } } } };
     w.window = w;
     vm.runInNewContext(src, w);
     for (let i = 0; i < 5; i++) await new Promise((r) => setImmediate(r));
@@ -1386,7 +1510,47 @@ async function lateCrashCheck() {
   if (!late) problems.push("a crash reopened 2 minutes later isn't reported");
   else if (!/ski/.test(late) || !/min later/.test(late)) problems.push(`the late crash line lacks the place or the time: "${late}"`);
   if (await run(120e3, { started: now - 1000, warnings: 0, lastWarning: 0, freeAtWarning: 0, lastCrash: 0 })) problems.push("an app that ended normally reads as a crash");
-  if (!(await run(2000, { started: now - 1000, warnings: 0, lastWarning: 0, freeAtWarning: 0, lastCrash: now - 5000 }))) problems.push("a quick restart is no longer reported");
+  const pageOnly = await run(2000, { started: now - 60e3, warnings: 0, lastWarning: 0, freeAtWarning: 0, lastCrash: 0 });
+  if (!/page only/.test(pageOnly)) problems.push(`a page-only restart doesn't say so: "${pageOnly}"`);
+  const quick = await run(2000, { started: now - 1000, warnings: 1, lastWarning: now - 4000, freeAtWarning: 90, lastCrash: now - 5000 });
+  if (!quick) problems.push("a quick restart is no longer reported");
+  else if (!/whole app/.test(quick) || !/low memory/.test(quick)) problems.push(`the quick restart line doesn't say what restarted or the memory warning (the app's health() wasn't asked): "${quick}"`);
+  // The place is kept as soon as the sport or the tab shows a change, not at the next 5 s (alex 2026-12-06: the crash
+  // came 2 s after picking Skiing and its Ski tab, and the alert read "MTB · Trails tab"), and only after the page's own
+  // handlers have run (the tab bar moves on its own next turn): timers here wait until flushed.
+  {
+    const store = new Map([["tf:useOn", "1"]]);
+    const st = { getItem: (k) => (store.has(k) ? store.get(k) : null), setItem: (k, v) => store.set(k, String(v)), removeItem: (k) => store.delete(k) };
+    const noop = () => {}, timers = [], watchers = [];
+    const cls = new Set(["sport-mtb"]);
+    let tab = "Trails";
+    const body = { classList: { contains: (c) => cls.has(c) } }, bar = {};
+    class MutationObserver { constructor(f) { this.f = f; } observe(el) { watchers.push([el, this.f]); } disconnect() {} }
+    const changed = (el) => watchers.filter(([e]) => e === el).forEach(([, f]) => f([]));
+    const w = { localStorage: st, sessionStorage: { getItem: () => null, setItem: noop, removeItem: noop }, MutationObserver,
+      navigator: { webdriver: false, userAgent: "Mozilla/5.0 (iPhone; CPU iPhone OS 18_5 like Mac OS X)", onLine: true, maxTouchPoints: 5 },
+      location: { protocol: "https:", hostname: "trailfinderapp.ca", pathname: "/", href: "https://trailfinderapp.ca/", search: "" },
+      document: { currentScript: null, visibilityState: "visible", readyState: "loading", addEventListener: noop,
+        getElementById: (id) => (id === "tabbar" ? bar : null), querySelector: (q) => (q === "#tabbar [aria-current=true]" ? { textContent: tab } : null), body },
+      addEventListener: noop, setInterval: noop, setTimeout: (f) => timers.push(f), clearTimeout: noop, screen: { width: 440, height: 956 },
+      crypto: { randomUUID: () => "00000000-0000-0000-0000-000000000000" }, performance: { now: () => 0, getEntriesByType: () => [] },
+      fetch: () => Promise.resolve({ ok: true }), tfAccount: { enabled: true, url: "https://x", key: "k" },
+      Capacitor: { isNativePlatform: () => true, getPlatform: () => "ios", Plugins: {} } };
+    w.window = w;
+    vm.runInNewContext(src, w);
+    const flush = () => { while (timers.length) timers.shift()(); };
+    flush();
+    // Skiing picked (a pick, a resort from search or a link): the sport class first, the tab bar on the page's next turn.
+    cls.clear(); cls.add("sport-ski"); changed(body);
+    timers.unshift(() => { tab = "Map"; changed(bar); });
+    flush();
+    const afterSport = store.get("tf:useCtx") || "";
+    tab = "Ski"; changed(bar); flush();
+    const afterTab = store.get("tf:useCtx") || "";
+    if (!/^ski\b/.test(afterSport) || !/Map tab/.test(afterSport)) problems.push(`a sport switch isn't kept at once for a crash line, after the page's own turn (it reads "${afterSport}")`);
+    if (!/Ski tab/.test(afterTab)) problems.push(`a tab change isn't kept at once for a crash line (it reads "${afterTab}")`);
+  }
+
   const ios = await readFile(join(root, "ios-app/plugins/TrailMap/ios/Sources/TrailMap/AppHealth.swift"), "utf8").catch(() => "");
   const and = await readFile(join(root, "android-app/plugins/TrailMap/android/src/main/java/com/allduf/trailmap/AppHealth.java"), "utf8").catch(() => "");
   if (!/"lastCrash"/.test(ios)) problems.push("the iPhone app (AppHealth.swift) no longer gives lastCrash");
@@ -2504,6 +2668,138 @@ async function gpsGapCheck() {
   console.log(`${note ? "✗" : "✓"} App builds: a GPS gap on a ski tour is explained under the map${note ? "\n    " + note : ""}`);
 }
 
+// Hunting alarms ring with the app closed (Hunting review upgrade, alex 2026-12-06: before, the apps rang them only while
+// Trail Finder was open, and pointed to "Add to my calendar"). In the iPhone app (stand-in, with the LocalNotifications
+// plugin the apps carry since 2026-12-01), ticking an alarm must set the next days' alarms on the phone itself, say so
+// under the alarms, and unticking it must take them off again.
+async function huntAlarmsCheck(platform) {
+  const p = await phone(), { page } = p;
+  let note = "";
+  try {
+    await p.ctx.addInitScript(appStandIn, { platform, keys: platform === "ios" ? FIRST_FULL.keys : await androidKeys(), admin: false, photos: "sharp" });
+    await p.ctx.addInitScript(() => {
+      const C = window.Capacitor, ln = (window.__ln = { sched: [], cancel: [] }), rp = C.registerPlugin;
+      const LN = { checkPermissions: async () => ({ display: "granted" }), requestPermissions: async () => ({ display: "granted" }),
+        schedule: async (o) => { ln.sched.push(o.notifications); }, cancel: async (o) => { ln.cancel.push(o.notifications.map((x) => x.id)); } };
+      C.PluginHeaders = [...(C.PluginHeaders || []), { name: "LocalNotifications" }];
+      C.registerPlugin = (n) => (n === "LocalNotifications" ? LN : rp(n));
+      localStorage.removeItem("tf:huntAlarms"); localStorage.removeItem("tf:huntAlarmIds");
+    });
+    await page.goto(SITE + "index.html", { waitUntil: "domcontentloaded", timeout: 60_000 });
+    await page.waitForSelector("#sportMapBtn", { timeout: 30_000 });
+    if (await page.locator("dialog.tf-terms [data-terms=ok]").click({ timeout: 6000 }).then(() => true, () => false)) await wait(500);
+    await page.keyboard.press("Escape").catch(() => {});
+    await page.evaluate(() => { const el = document.getElementById("sport"); el.value = "hunt"; el.dispatchEvent(new Event("change")); });
+    await page.waitForFunction(() => document.body.classList.contains("sport-hunt") && window.tfHunt && window.tfHunt.spot, null, { timeout: 15_000 });
+    await page.evaluate(() => window.tfHunt.spot(50.12, -122.95));
+    await page.waitForSelector("#hnAlarms", { state: "attached", timeout: 15_000 });
+    await page.evaluate(() => { const d = document.getElementById("hnAlarms"); d.open = true; const c = d.querySelector("[data-al=legalStart]"); c.checked = true; c.dispatchEvent(new Event("change")); });
+    await page.waitForFunction(() => window.__ln.sched.length > 0, null, { timeout: 8000 }).catch(() => {});
+    const r = await page.evaluate(() => ({ sched: window.__ln.sched.at(-1) || [], note: (document.getElementById("hnAlarmNote") || {}).textContent || "" }));
+    const now = Date.now(), ids = r.sched.map((x) => x.id);
+    if (!r.sched.length) throw new Error("ticking Legal light starts set no alarm on the phone (they ring only while the app is open)");
+    if (r.sched.length < 5 || r.sched.length > 8) throw new Error(`${r.sched.length} alarms set for one alarm kind, expected one a day for 7 days`);
+    if (r.sched.some((x) => !(new Date(x.schedule.at).getTime() > now) || !/^Legal light starts at \d/.test(x.body) || !Number.isInteger(x.id))) throw new Error(`an alarm on the phone is in the past or reads wrong: "${r.sched[0].body}"`);
+    if (new Set(ids).size !== ids.length) throw new Error("two phone alarms share one number (one would replace the other)");
+    if (!/even with Trail Finder closed/.test(r.note)) throw new Error(`the alarms don't say they ring with the app closed: "${r.note.slice(0, 120)}"`);
+    await page.evaluate(() => { const c = document.querySelector("#hnAlarms [data-al=legalStart]"); c.checked = false; c.dispatchEvent(new Event("change")); });
+    await page.waitForFunction((n) => window.__ln.cancel.some((c) => c.length === n), ids.length, { timeout: 8000 }).catch(() => {});
+    const off = await page.evaluate((ids) => window.__ln.cancel.some((c) => ids.every((i) => c.includes(i))), ids);
+    if (!off) throw new Error("unticking the alarm left its alarms set on the phone");
+    await page.waitForFunction(() => !/even with Trail Finder closed/.test((document.getElementById("hnAlarmNote") || {}).textContent || ""), null, { timeout: 5000 }).catch(() => {});
+    if (/even with Trail Finder closed/.test(await page.evaluate(() => (document.getElementById("hnAlarmNote") || {}).textContent || ""))) throw new Error("with no alarm ticked, the note still says the phone rings them");
+  } catch (e) { note = String(e.message || e).split("\n")[0].slice(0, 200); }
+  note = [note, ...p.errors].filter(Boolean).join(" · ");
+  const shot = `app-hunt-phone-alarms-${platform}.png`, label = platform === "ios" ? "iPhone" : "Android";
+  await page.screenshot({ path: join(OUT, shot) }).catch(() => {});
+  await p.ctx.close().catch(() => {});
+  results.push({ sport: "app", step: `${label} app: Hunting alarms ring with the app closed`, ok: !note, note, shot });
+  console.log(`${note ? "✗" : "✓"} App builds: ${label} app: Hunting alarms ring with the app closed${note ? "\n    " + note : ""}`);
+}
+// Possible new trails on a saved ride (alex 2026-12-06, a Pemberton ride on his iPhone: "Couldn't check this ride for new
+// trails (OpenStreetMap was too busy)"). The backup Overpass server answered every query with a database error, and the
+// check asked for "every way within 60 m of this 1,500-point line", heavy enough that the main server refused it too.
+// Now the ride is asked as small boxes, the backup is a working server and the OpenStreetMap map call races them. Here
+// both Overpass servers fail and only the map call answers: the check still finds the stretch off the mapped path.
+const DEAD_OVERPASS = /overpass\.private\.coffee|overpass\.kumi\.systems/;
+async function findsCheck() {
+  const p = await phone(), { page } = p;
+  let note = "";
+  try {
+    const bad = [];
+    for (const f of (await readdir(root)).filter((f) => /\.(js|html)$/.test(f))) if (DEAD_OVERPASS.test(await readFile(join(root, f), "utf8"))) bad.push(`${f} still asks a broken Overpass server`);
+    await page.goto(SITE + "ride.html", { waitUntil: "domcontentloaded", timeout: 60_000 });
+    await page.route(/overpass/, (r) => r.fulfill({ contentType: "application/json", headers: { "access-control-allow-origin": "*" }, body: JSON.stringify({ elements: [], remark: "runtime error: open64: 2 No such file or directory /osm3s_osm_base Dispatcher_Client::1" }) }));
+    // Registered last, so it answers first: the main server times out at the gateway.
+    await page.route(/overpass-api\.de/, (r) => r.fulfill({ status: 504, headers: { "access-control-allow-origin": "*" }, body: "Gateway Timeout" }));
+    // One mapped path along the ride's first 600 m; the rest of the ride (about 900 m) follows nothing on the map.
+    await page.route(/api\.openstreetmap\.org\/api\/0\.6\/map\.json/, (r) => r.fulfill({ contentType: "application/json", headers: { "access-control-allow-origin": "*" }, body: JSON.stringify({ elements: [
+      { type: "node", id: 1, lat: 50.3000, lon: -122.8000 }, { type: "node", id: 2, lat: 50.3054, lon: -122.8000 },
+      { type: "way", id: 10, nodes: [1, 2], tags: { highway: "path", name: "Test path" } }] }) }));
+    await page.waitForFunction(() => window.tfRideFinds && window.tfRideFinds.check, null, { timeout: 15_000 });
+    const got = await page.evaluate(async () => {
+      const t0 = Date.parse("2026-12-06T22:00:00Z"), pts = [];
+      for (let i = 0; i <= 150; i++) pts.push([50.3 + i * 0.0001, -122.8, 300, t0 + i * 3000, 5]);   // north 1.7 km, 4 m/s
+      try { const s = await window.tfRideFinds.check({ id: "ride-findstest", title: "Test ride", start: t0, points: pts }, true); return { n: s.length, from: s[0] && s[0].from, m: s[0] && s[0].m }; }
+      catch (e) { return { err: e.message }; }
+    });
+    if (got.err) bad.push(`the check failed: "${got.err}"`);
+    else if (got.n !== 1 || got.from !== "Test path" || got.m < 800) bad.push(`found ${JSON.stringify(got)}, not one stretch of about 1 km off Test path`);
+    if (bad.length) throw new Error(bad.join("; "));
+  } catch (e) { note = String(e.message || e).split("\n")[0].slice(0, 200); }
+  note = [note, ...p.errors].filter(Boolean).join(" · ");
+  await p.ctx.close().catch(() => {});
+  results.push({ sport: "app", step: "Possible new trails check works when Overpass is busy", ok: !note, note, shot: "" });
+  console.log(`${note ? "✗" : "✓"} App builds: possible new trails check works when Overpass is busy${note ? "\n    " + note : ""}`);
+}
+
+// A saved ride's map is a still picture that opens the app's map with the ride highlighted (alex 2026-12-07, My rides on
+// his iPhone: "Where do I click to see the ride on the map? The map we see now should be only a picture and when you click
+// on it it brings you on the map and highlight the trail"). A tap on the ride's map must open index.html with the ride drawn
+// and named in the bar there, and the ride's map must not pan.
+async function rideMapCheck() {
+  const p = await phone(), { page } = p;
+  let note = "";
+  try {
+    await page.goto(SITE + "ride.html", { waitUntil: "domcontentloaded", timeout: 60_000 });
+    await page.evaluate(() => new Promise((ok, no) => {
+      localStorage.setItem("tf:sport", JSON.stringify("mtb"));
+      const t0 = Date.parse("2026-12-06T21:00:00Z"), pts = [];
+      for (let i = 0; i < 60; i++) pts.push([50.30 + i * 0.0003, -122.80 + i * 0.0002, 300, t0 + i * 8000, 5]);
+      const r = indexedDB.open("trail-finder-rides", 1);
+      r.onupgradeneeded = () => { const db = r.result; db.createObjectStore("rides", { keyPath: "id" }); db.createObjectStore("photos", { keyPath: "id" }).createIndex("rideId", "rideId"); db.createObjectStore("current", { keyPath: "id" }); };
+      r.onsuccess = () => { const tx = r.result.transaction("rides", "readwrite"); tx.objectStore("rides").put({ id: "ride-maptest", start: t0, end: pts.at(-1)[3], points: pts, sport: "mtb", title: "Map test ride", saved: Date.now(), stats: window.tfRideStats.statsOf(pts, t0, pts.at(-1)[3]) }); tx.oncomplete = () => { r.result.close(); ok(); }; tx.onerror = () => no(tx.error); };
+      r.onerror = () => no(r.error);
+    }));
+    await page.route(/overpass|api\.openstreetmap\.org\/api/, (r) => r.abort());
+    await page.goto(SITE + "ride.html#ride/ride-maptest", { waitUntil: "domcontentloaded", timeout: 60_000 });
+    await page.waitForSelector("#rideMap .map-open", { timeout: 15_000 });
+    const bad = [];
+    if (await page.evaluate(() => !!document.querySelector("#rideMap .leaflet-control-zoom"))) bad.push("the ride's map still has zoom buttons");
+    const box = await page.locator("#rideMap").boundingBox(), at = () => page.evaluate(() => { const r = document.querySelector("#rideMap .leaflet-map-pane").style.transform; return r; });
+    const was = await at();
+    await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2); await page.mouse.down();
+    await page.mouse.move(box.x + box.width / 2 - 80, box.y + box.height / 2 - 60, { steps: 6 }); await page.mouse.up();
+    await page.waitForTimeout(300);
+    if (!/index\.html/.test(page.url()) && (await at()) !== was) bad.push("the ride's map still pans");
+    if (!/index\.html/.test(page.url())) await page.click("#rideMap");
+    await page.waitForURL(/index\.html/, { timeout: 15_000 });
+    await page.waitForFunction(() => { const b = document.querySelector(".rs-bar"); return b && !b.hidden; }, null, { timeout: 20_000 });
+    await page.waitForTimeout(1200);   // framed 350 ms after it's drawn
+    const got = await page.evaluate(() => ({ bar: document.querySelector(".rs-bar").textContent, lines: document.querySelectorAll(".leaflet-rideShow-pane path").length, hash: location.hash,
+      framed: !!window.tfLeaflet && window.tfLeaflet.getBounds().pad(0.02).contains(L.latLngBounds([[50.30, -122.80], [50.3177, -122.7882]])) }));
+    if (!got.framed) bad.push("the app's map isn't framed on the ride");
+    if (!/Map test ride/.test(got.bar)) bad.push(`the bar says "${got.bar.slice(0, 60)}"`);
+    if (got.lines < 2) bad.push("the ride isn't drawn on the app's map");
+    if (got.hash) bad.push(`the address keeps ${got.hash}`);
+    if (bad.length) throw new Error(bad.join("; "));
+  } catch (e) { note = String(e.message || e).split("\n")[0].slice(0, 200); }
+  note = [note, ...p.errors].filter(Boolean).join(" · ");
+  await p.ctx.close().catch(() => {});
+  results.push({ sport: "app", step: "A saved ride's map opens the ride on the app's map", ok: !note, note, shot: "" });
+  console.log(`${note ? "✗" : "✓"} App builds: a saved ride's map opens the ride on the app's map${note ? "\n    " + note : ""}`);
+}
+
 async function appBuilds() {
 await seasonCheck().catch((e) => results.push({ sport: "app", step: "Season sport", ok: false, note: String(e.message || e).slice(0, 200), shot: "" }));
 await fontsCheck().catch((e) => results.push({ sport: "app", step: "Fonts come from the site", ok: false, note: String(e.message || e).slice(0, 200), shot: "" }));
@@ -2517,8 +2813,11 @@ await fullKeysCheck().catch((e) => results.push({ sport: "app", step: `iPhone bu
 await testPhonesCheck().catch((e) => results.push({ sport: "app", step: "Test phones send no usage", ok: false, note: String(e.message || e).slice(0, 200), shot: "" }));
 await lateCrashCheck().catch((e) => results.push({ sport: "app", step: "A crash reopened late is still reported", ok: false, note: String(e.message || e).slice(0, 200), shot: "" }));
 await gpsGapCheck().catch((e) => results.push({ sport: "app", step: "A GPS gap on a ski tour is explained under the map", ok: false, note: String(e.message || e).slice(0, 200), shot: "" }));
+await rideMapCheck().catch((e) => results.push({ sport: "app", step: "A saved ride's map opens the ride on the app's map", ok: false, note: String(e.message || e).slice(0, 200), shot: "" }));
+await findsCheck().catch((e) => results.push({ sport: "app", step: "Possible new trails check works when Overpass is busy", ok: false, note: String(e.message || e).slice(0, 200), shot: "" }));
 await rideSurvivesCheck().catch((e) => results.push({ sport: "app", step: "A ride keeps recording if the app closes (no-signal map crash)", ok: false, note: String(e.message || e).slice(0, 200), shot: "" }));
 await usagePrivateCheck().catch((e) => results.push({ sport: "app", step: "Usage holds nothing personal", ok: false, note: String(e.message || e).slice(0, 200), shot: "" }));
+for (const pf of ["ios", "android"]) await huntAlarmsCheck(pf).catch((e) => results.push({ sport: "app", step: `${pf === "ios" ? "iPhone" : "Android"} app: Hunting alarms ring with the app closed`, ok: false, note: String(e.message || e).slice(0, 200), shot: "" }));
 for (const kind of ["ios", "iosu", "android", "web"]) await appBuild(kind);
 }
 

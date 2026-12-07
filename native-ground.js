@@ -53,14 +53,24 @@
   // sent (its next open reads the layers itself).
   const sendNow = () => { timer = 0; last = Date.now(); if (!N.isOpen()) return; const s = state(); if (s !== sent) { sent = s; N.send("ground"); } };
   // The sun and shade time slider (shade.js, detail.fast) moves the moment as the finger slides: once a second then.
-  let timerAt = 0;
+  // A layer turned on or off (Layers, a sport picked): at once. It waited up to 4 s behind the last change sent (alex
+  // 2026-12-07: "Test when you change the keys too", "It too too long too"). Read a moment after the event: some layers
+  // tell before they turn.
+  let timerAt = 0, probe = 0, fast = false;
+  const ids = (s) => { try { return JSON.parse(s).layers.map((l) => l.id).join(); } catch { return ""; } };
   window.addEventListener("tf:ground", (e) => {
     if (!N.isOpen()) return;
-    const at = last + (e && e.detail && e.detail.fast ? 1000 : 4000);
-    if (timer && timerAt <= at) return;
-    clearTimeout(timer);
-    timerAt = at;
-    timer = setTimeout(sendNow, Math.max(0, at - Date.now()));
+    fast = fast || !!(e && e.detail && e.detail.fast);
+    if (probe) return;
+    probe = setTimeout(() => {
+      probe = 0;
+      const at = ids(state()) !== ids(sent) ? Date.now() : last + (fast ? 1000 : 4000);
+      fast = false;
+      if (timer && timerAt <= at) return;
+      clearTimeout(timer);
+      timerAt = at;
+      timer = setTimeout(sendNow, Math.max(0, at - Date.now()));
+    }, 30);
   });
 
   // A picture as PNG bytes in base64 ("" for an empty one). Painted pixels (ImageData) are written to the PNG as they

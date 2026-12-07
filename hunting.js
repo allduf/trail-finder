@@ -347,6 +347,7 @@ body:not(.sport-hunt) #huntPane, body:not(.sport-hunt) .lm-hunt { display: none 
 #huntPane .hn-chip { font-size: .74rem; font-weight: 700; padding: 3px 9px; border-radius: 999px; border: 1.5px solid var(--c, var(--line)); background: color-mix(in srgb, var(--c, transparent) 12%, var(--panel)); color: var(--fg); }
 #huntPane .hn-sub { display: flex; align-items: center; gap: 6px; margin: 4px 0 0; font-size: .84rem; font-weight: 800; }
 #huntPane .hn-sub svg { color: ${ORANGE}; }
+#huntPane #hnAlarms > summary svg { color: ${ORANGE}; vertical-align: -3px; margin: 0 5px 0 2px; }
 #huntPane .hn-act { font: inherit; font-size: .74rem; font-weight: 700; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; min-height: 58px; padding: 6px 4px;
   border-radius: 12px; border: 1px solid var(--line); background: var(--panel); color: var(--fg); cursor: pointer; text-align: center; line-height: 1.15; }
 #huntPane .hn-act svg { color: ${ORANGE}; }
@@ -931,7 +932,7 @@ body.sport-hunt .leaflet-container .leaflet-control-attribution:not(.open) { max
     if (how === "centre" || auto) windLayer.removeLayer(spotMarker); else { spotMarker.setLatLng([lat, lon]); windLayer.addLayer(spotMarker); }
     loadWeather(); drawRings(); sync3d();
     // Walking with the map following you: the light times barely change, so they're redone every 2 km, not every step.
-    if (!moving || !skyAt || map.distance(skyAt, [lat, lon]) > 2000) { skyAt = [lat, lon]; renderSky(); }
+    if (!moving || !skyAt || map.distance(skyAt, [lat, lon]) > 2000) { skyAt = [lat, lon]; renderSky(); phoneSoon(); }
   }
   // "My location" following you (alex: "I want the circle and the scent cone following me"): the spot, the scent
   // cone and the range rings move with you, on the 2D and 3D maps. A tapped spot stays put when you aren't followed.
@@ -1061,19 +1062,19 @@ body.sport-hunt .leaflet-container .leaflet-control-attribution:not(.open) { max
         <dt>Feeding times</dt><dd>${major || "none"}${minor ? ` <small>· minor ${minor}</small>` : ""}</dd>
       </dl>
       <details><summary>What these times mean</summary><p class="hn-note">Legal light is half an hour before sunrise to half an hour after sunset, the usual hunting hours in most provinces (some hunts and provinces differ: the regulations decide). Feeding times are solunar: the moon overhead or underfoot (major) and moonrise or moonset (minor), a traditional guide. ${wx && wx.timezone_abbreviation ? `Local time at the spot (${esc(wx.timezone_abbreviation)}).` : "Times on this device's clock."}</p></details>
-      <details id="hnAlarms"${al.open ? " open" : ""}><summary>⏰ Alarms${Object.values(al.on).some(Boolean) ? `: ${LIGHT_EVENTS.filter(([k]) => al.on[k]).map(([, n]) => n.toLowerCase()).join(", ")}` : ""}</summary>
+      <details id="hnAlarms"${al.open ? " open" : ""}><summary>${svg(IC.alarm, 15)}Alarms${Object.values(al.on).some(Boolean) ? `: ${LIGHT_EVENTS.filter(([k]) => al.on[k]).map(([, n]) => n.toLowerCase()).join(", ")}` : ""}</summary>
         <div class="hn-checks">${LIGHT_EVENTS.map(([k, n]) => `<label><input type="checkbox" data-al="${k}"${al.on[k] ? " checked" : ""}>${n}</label>`).join("")}</div>
         <div class="hn-row" style="margin-top:8px"><label for="hnBefore" class="hn-note">Ring</label><select id="hnBefore">${[0, 5, 10, 15, 30, 45, 60].map((m) => `<option value="${m}"${al.before === m ? " selected" : ""}>${m ? `${m} min before` : "right on time"}</option>`).join("")}</select>
           <button type="button" class="hn-pill" id="hnIcs">${svg(IC.alarm, 16)}Add to my calendar</button></div>
-        <p class="hn-note" style="margin-top:6px">While Trail Finder is open it rings and shows a notice. For alarms with the app closed, “Add to my calendar” puts the next 14 days at this spot in your phone's calendar, each with its own alert.</p>
+        <p class="hn-note" id="hnAlarmNote" style="margin-top:6px">${alarmNote()}</p>
       </details>`;
     el.querySelector("#hnAlarms").addEventListener("toggle", (e) => { const a = alarms(); a.open = e.target.open; store.set("huntAlarms", a); });
     el.querySelectorAll("[data-al]").forEach((c) => c.addEventListener("change", () => {
       const a = alarms(); a.on[c.dataset.al] = c.checked; store.set("huntAlarms", a);
-      if (c.checked && "Notification" in window && Notification.permission === "default") Notification.requestPermission().catch(() => {});
-      renderSky(); checkAlarms();
+      if (c.checked && !LN && "Notification" in window && Notification.permission === "default") Notification.requestPermission().catch(() => {});
+      renderSky(); checkAlarms(); phoneAlarms(c.checked);
     }));
-    $("hnBefore").addEventListener("change", (e) => { const a = alarms(); a.before = +e.target.value; store.set("huntAlarms", a); checkAlarms(); });
+    $("hnBefore").addEventListener("change", (e) => { const a = alarms(); a.before = +e.target.value; store.set("huntAlarms", a); checkAlarms(); phoneAlarms(); });
     $("hnIcs").addEventListener("click", calendar);
     renderNow();
   }
@@ -1118,22 +1119,76 @@ body.sport-hunt .leaflet-container .leaflet-control-attribution:not(.open) { max
     }
     return out;
   }
+  // In the phone apps the alarms are notifications set on the phone itself (Capacitor LocalNotifications, as trip-core.js's
+  // I'm back): they ring with Trail Finder closed and with no signal, and nothing goes to a server (Hunting review upgrade,
+  // alex 2026-12-06). The next PHONE_DAYS days at the alarm place, set again each time the app opens or a choice changes.
+  // Older app builds (no plugin) and the website keep the in-app ring and "Add to my calendar".
+  const CAP = window.Capacitor;
+  const LN = CAP && CAP.isNativePlatform && CAP.isNativePlatform() && (CAP.PluginHeaders || []).some((h) => h.name === "LocalNotifications")
+    ? (CAP.registerPlugin ? CAP.registerPlugin("LocalNotifications") : (CAP.Plugins || {}).LocalNotifications) : null;
+  const PHONE_DAYS = 7;   // 4 alarms a day at most: 28, well under the iPhone's 64 waiting notifications
+  const tr = (t) => (window.tfLang && window.tfLang.t ? window.tfLang.t(t) : t);
+  const nid = (key) => { let h = 11; for (const c of `hunt:${key}`) h = (h * 31 + c.charCodeAt(0)) | 0; return (h & 0x3fffffff) || 1; };
+  let phoneState = "";    // "on": set on the phone, "off": notifications turned off for Trail Finder
+  const phoneKeys = new Set();   // alarms the phone rings itself, so the open app doesn't ring them twice
+  // The alarms follow the spot (unless Find me or "Add to my calendar" set their place): set again once it rests.
+  let phoneTimer = 0;
+  const phoneSoon = () => { if (!LN || alarms().at || !Object.values(alarms().on).some(Boolean)) return; clearTimeout(phoneTimer); phoneTimer = setTimeout(() => phoneAlarms(), 3000); };
+  const ANDROID = !!(CAP && CAP.getPlatform && CAP.getPlatform() === "android");
+  function alarmNote() {
+    if (phoneState === "on") return `This phone rings these alarms even with Trail Finder closed, for the next ${PHONE_DAYS} days at this place. Opening the app adds more days.${ANDROID ? " Android can ring them a few minutes late while the phone sleeps." : ""}`;
+    if (phoneState === "off") return "Notifications are off for Trail Finder in this phone's settings: alarms ring only while the app is open. “Add to my calendar” puts the next 14 days in your phone's calendar instead.";
+    return "While Trail Finder is open it rings and shows a notice. For alarms with the app closed, “Add to my calendar” puts the next 14 days at this spot in your phone's calendar, each with its own alert.";
+  }
+  let phoneBusy = Promise.resolve();
+  // This phone's own alarm numbers: kept out of store.set, so they never go to the account's saved settings.
+  const setIds = (ids) => { try { localStorage.setItem("tf:huntAlarmIds", JSON.stringify(ids)); } catch {} };
+  // ask: the person just ticked an alarm, so the phone's own Allow box may show (never on a plain app open).
+  function phoneAlarms(ask = false) {
+    if (!LN) return phoneBusy;
+    phoneBusy = phoneBusy.then(async () => {
+      try {
+        const a = alarms(), old = store.get("huntAlarmIds", []);
+        if (old.length) await LN.cancel({ notifications: old.map((id) => ({ id })) });
+        setIds([]); phoneKeys.clear();
+        if (!Object.values(a.on).some(Boolean) || !alarmPlace()) { phoneState = ""; return; }
+        let p = await LN.checkPermissions();
+        if (/^prompt/.test(p.display) && ask) p = await LN.requestPermissions();
+        phoneState = p.display === "granted" ? "on" : /^prompt/.test(p.display) ? "" : "off";
+        if (phoneState !== "on") return;
+        const now = Date.now(), list = nextAlarms(PHONE_DAYS).filter((x) => x.ring > now + 30000);
+        const ids = list.map((x) => nid(x.key));
+        if (list.length) await LN.schedule({ notifications: list.map((x, i) => ({ id: ids[i], title: tr("Trail Finder"), body: tr(alarmText(x)),
+          schedule: { at: x.ring, allowWhileIdle: true }, extra: { tfHunt: x.key } })) });
+        setIds(ids);
+        for (const x of list) phoneKeys.add(x.key);
+      } catch {} finally { const n = $("hnAlarmNote"); if (n) n.textContent = tr(alarmNote()); }
+    });
+    return phoneBusy;
+  }
+  const alarmText = (x) => `${x.name} at ${hm(x.event)}${alarms().before ? ` (in ${alarms().before} min)` : ""}`;
   function checkAlarms() {
     const now = Date.now();
     for (const x of nextAlarms()) {
       if (fired.has(x.key) || x.ring > now || now - x.ring > 5 * 60000) continue;
       fired.add(x.key);
-      ring(`${x.name} at ${hm(x.event)}${alarms().before ? ` (in ${alarms().before} min)` : ""}`);
+      ring(alarmText(x), phoneKeys.has(x.key));   // the phone's own notification rings it: the notice only, no second ring
     }
   }
   setInterval(checkAlarms, 20000);
-  function ring(text) {
-    try { navigator.vibrate && navigator.vibrate([400, 200, 400, 200, 400]); } catch {}
-    try {   // three short beeps
+  if (LN) {
+    phoneAlarms();
+    document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") phoneAlarms(); });
+    // Alarms changed on another device (account sync) or the account signed out: this phone's alarms follow.
+    for (const e of ["tf:settings-synced", "tf:account"]) window.addEventListener(e, () => phoneAlarms());
+  }
+  function ring(text, quiet = false) {
+    if (!quiet) try { navigator.vibrate && navigator.vibrate([400, 200, 400, 200, 400]); } catch {}
+    if (!quiet) try {   // three short beeps
       const ac = new (window.AudioContext || window.webkitAudioContext)();
       for (let i = 0; i < 3; i++) { const o = ac.createOscillator(), g = ac.createGain(); o.frequency.value = 880; o.connect(g); g.connect(ac.destination); g.gain.setValueAtTime(0.25, ac.currentTime + i * 0.5); o.start(ac.currentTime + i * 0.5); o.stop(ac.currentTime + i * 0.5 + 0.25); }
     } catch {}
-    if ("Notification" in window && Notification.permission === "granted") {
+    if (!quiet && "Notification" in window && Notification.permission === "granted") {
       const opts = { body: text, tag: "tf-hunt-alarm", icon: "icons/icon-192.png", badge: "icons/icon-192.png" };
       (navigator.serviceWorker ? navigator.serviceWorker.getRegistration().then((r) => (r ? r.showNotification("Trail Finder", opts) : new Notification("Trail Finder", opts))) : Promise.resolve(new Notification("Trail Finder", opts))).catch(() => {});
     }
@@ -1149,7 +1204,7 @@ body.sport-hunt .leaflet-container .leaflet-control-attribution:not(.open) { max
     const a = alarms(), pl = spot ? { lat: spot.lat, lon: spot.lon } : alarmPlace();
     if (!pl) return;
     if (!Object.values(a.on).some(Boolean)) { hint("Tick the alarms you want first."); return; }
-    a.at = pl; store.set("huntAlarms", a);
+    a.at = pl; store.set("huntAlarms", a); phoneAlarms();
     const stamp = (d) => d.toISOString().replace(/[-:]/g, "").replace(/\.\d+Z$/, "Z");
     const ev = [];
     for (let d = 0; d < 14; d++) {
@@ -1331,7 +1386,7 @@ body.sport-hunt .leaflet-container .leaflet-control-attribution:not(.open) { max
     if (btn) btn.disabled = true;
     navigator.geolocation.getCurrentPosition((p) => {
       if (btn) btn.disabled = false;
-      const a = alarms(); a.at = { lat: +p.coords.latitude.toFixed(3), lon: +p.coords.longitude.toFixed(3) }; store.set("huntAlarms", a);
+      const a = alarms(); a.at = { lat: +p.coords.latitude.toFixed(3), lon: +p.coords.longitude.toFixed(3) }; store.set("huntAlarms", a); phoneAlarms();
       setSpot(p.coords.latitude, p.coords.longitude, "you");
       map.setView([p.coords.latitude, p.coords.longitude], Math.max(map.getZoom(), 14));
       showSpot(p.coords.latitude, p.coords.longitude);
@@ -1411,11 +1466,14 @@ body.sport-hunt .leaflet-container .leaflet-control-attribution:not(.open) { max
     for (const k in j.wmu) j.wmu[k] = j.wmu[k].map((i) => (i < 0 ? [...j.rows[-i - 1], 1] : [...j.rows[i], 0]));
     return j;
   };
-  // Manitoba's season table: licence types and season words per species, not dates.
+  // Manitoba's season table: licence types and season words per species, not dates. With the dated rows (seasons-mb.json
+  // wmu, scripts/hunting-mb.mjs) it shows under them as the licence notes.
+  const mbRows = (sm, id) => (sm && sm.wmu && sm.wmu[id] && sm.wmu[id].length ? sm.wmu[id] : null);
+  const mbFoot = (sm) => `Big game dates typed in from the <a href="${esc(sm.url || PV.mb.regs)}" target="_blank" rel="noopener">${esc(sm.datesSrc || "Manitoba Hunting Guide")}</a>, for Manitoba residents (Canadian and non-Canadian residents can have other dates); game birds, wolf and coyote from Manitoba's GHA Hunting Season Table. Licences, tags and the exact rules are in the guide: always check it before you hunt.`;
   function mbHtml(u, sm) {
     const rows = sm && sm.gha[u.id];
     if (!rows || !rows.length) return "";
-    return `<details class="hn-seasons"><summary>Seasons in GHA ${esc(u.id)}: ${rows.length} species</summary><ul class="hn-list">${rows.map(([sp, t]) => `<li><b>${esc(sp)}</b>${esc(t).replace(/\n/g, "<br>")}</li>`).join("")}</ul>
+    return `<details class="hn-seasons"><summary>${mbRows(sm, u.id) ? `Licence notes in GHA ${esc(u.id)}` : `Seasons in GHA ${esc(u.id)}: ${rows.length} species`}</summary><ul class="hn-list">${rows.map(([sp, t]) => `<li><b>${esc(sp)}</b>${esc(t).replace(/\n/g, "<br>")}</li>`).join("")}</ul>
       <p class="hn-note" style="margin-top:6px">From Manitoba's GHA Hunting Season Table. Dates and licences: <a href="${PV.mb.regs}" target="_blank" rel="noopener">Manitoba Hunting Guide</a>.</p></details>`;
   }
   // Harvest here (alex: "add it all"): how many hunters went, how many animals were taken and the share who got one.
@@ -1499,12 +1557,13 @@ body.sport-hunt .leaflet-container .leaflet-control-attribution:not(.open) { max
       else if (u.p === "bc") rows = sbc && sbc.mu[u.id];
       else if (u.p === "qc" && sqc) rows = [...qcKeys(u).flatMap((k) => sqc.zone[k] || []), ...a.filter((x) => x.k === "zec").flatMap((x) => (zecRows(x) || []).map((r) => [r[0], `ZEC ${x.n.replace(/^Zec\s+/i, "")}: ${r[1]}`, r[2], r[3], r[4]]))];
       else if (u.p === "on" && son) rows = son.wmu[u.id] || son.wmu[String(u.id).replace(/-\d$/, "")];
+      else if (u.p === "mb") rows = mbRows(smb, u.id);
       else if (sx[u.p]) rows = sx[u.p].wmu[u.id];
       for (const n of openNames(rows)) open.add(n);
       if (rows && rows.length) known = true;
       if (u.p === "ab" || u.p === "bc") folds.push(seasonsHtml(`${u.p === "ab" ? "WMU" : "MU"} ${u.id}`, rows, seasonFoot(u, u.p === "ab" ? AB_REGS : regionPdf(u))), drawsHtml(u, draws, l), harvestHtml(u, harvest));
       else if (u.p === "qc" || u.p === "on") folds.push(seasonsHtml(zoneName(u), rows, seasonFoot(u, u.p === "qc" ? (sqc && sqc.url) || QC_REGS : PV.on.regs)));
-      else if (u.p === "mb") folds.push(mbHtml(u, smb));
+      else if (u.p === "mb") folds.push(rows ? seasonsHtml(zoneName(u), rows, mbFoot(smb)) : "", mbHtml(u, smb));
       else if (sx[u.p]) folds.push(seasonsHtml(zoneName(u), rows, seasonFoot(u, sx[u.p].url, sx[u.p])));
       const pv = PV[u.p];
       rules.push(u.p === "ab"
@@ -2314,6 +2373,7 @@ body.sport-hunt .leaflet-container .leaflet-control-attribution:not(.open) { max
           else if (u.p === "bc") { rows = sbc && sbc.mu[u.id]; link = regionPdf(u); src = `BC Hunting and Trapping Regulations Synopsis, Region ${u.r}`; }
           else if (u.p === "qc") { rows = sqc ? qcKeys(u).flatMap((k) => sqc.zone[k] || []) : null; link = (sqc && sqc.url) || QC_REGS; src = "Québec.ca hunting periods"; }
           else if (u.p === "on") rows = son && (son.wmu[u.id] || son.wmu[String(u.id).replace(/-\d$/, "")]);
+          else if (u.p === "mb" && mbRows(smb, u.id)) { rows = mbRows(smb, u.id); link = smb.url || link; src = `${smb.datesSrc || "Manitoba Hunting Guide"} (big game, typed in) and Manitoba's GHA Hunting Season Table`; }
           else if (sx[u.p]) { rows = sx[u.p].wmu[u.id]; link = sx[u.p].url || link; src = sx[u.p].src || src; }
           const mb = u.p === "mb" && smb && smb.gha[u.id];
           return { p: u.p, label: u.p === "bc" ? `MU ${u.id}` : u.p === "ab" ? `WMU ${u.id}` : zoneName(u, true), rows: rows && rows.length ? rows : null, mb: mb || null, link, src };

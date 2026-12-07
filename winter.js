@@ -2428,7 +2428,7 @@ body:not(.sport-ski) details.legend.sk-key { display: none !important; }
   // Photos of the hut itself (alex 2026-11-03: "find if there is any pictures of the cabin on the internet, if yes add
   // them to the cabin info"). Open licences only, credited: the files listed for the hut in data/huts.json ('photos'),
   // the map's wikimedia_commons / image tag, then a live Wikimedia Commons search by the hut's name (a picture counts
-  // only when its title or caption names the hut and it isn't far away), then a picture taken right at the hut.
+  // only when its title or caption names the hut and its own place is within 500 m of it), then a picture taken right at the hut.
   // Club sites' own photos are copyrighted: the card links to them instead.
   const HUT_WORD = /\b(hut|huts|cabin|cabins|shelter|lodge|refuge|chalet|cabane|abri|bothy|camp|hostel)\b/;
   const HUT_GEN = /\b(the|and|of|du|de|la|le|les|des|hut|huts|cabin|shelter|lodge|refuge|chalet|cabane|abri|memorial|emergency|backcountry|alpine|mount|mt)\b/g;
@@ -2462,11 +2462,12 @@ body:not(.sport-ski) details.legend.sk-key { display: none !important; }
     const core = cores[0];
     jobs.push(core ? P.commons({ generator: "search", gsrsearch: `"${core}" filetype:bitmap`, gsrnamespace: "6", gsrlimit: "30" }).then((l) => l.filter((p) => {
       const text = " " + norm(p.title + " " + p.about) + " ", words = text.split(" ").map(stem);
+      // Found by name only: it must carry its own place (alex 2026-12-06 saw cartoon photos on a trail card found by name).
       const d = there(p);
-      if (d != null && d > 8000) return false;                                     // another place with the same name
+      if (d == null || d > 500) return false;                                      // no place on it, or not taken at the hut
       if (names.some((n) => text.includes(" " + norm(n) + " "))) return true;      // the full name: "Wedgemount Hut"
       const all = cores.some((c) => c.split(" ").every((w) => words.includes(stem(w))));
-      return all && HUT_WORD.test(text) && d != null && d < 3000;                  // "Elfin lakes shelter", close by
+      return all && HUT_WORD.test(text);                                        // "Elfin lakes shelter", at the hut
     })).catch(() => []) : Promise.resolve([]));
     // Taken right at the hut (within 60 m): most likely the hut or the view from its door.
     jobs.push(P.commons({ generator: "geosearch", ggscoord: `${r.lat.toFixed(5)}|${r.lon.toFixed(5)}`, ggsradius: "60", ggsnamespace: "6", ggslimit: "10" }).catch(() => []));
@@ -6261,6 +6262,7 @@ body:not(.sport-ski) details.legend.sk-key { display: none !important; }
   // OFFLINE_DEM_Z (closer zooms are cut from those when offline, see dem()).
   const OFFLINE_DEM_Z = 12;
   window.tfSki = {
+    hutPhotosOf: hutPhotos,   // the phone test reads it (wrong photos by name, 2026-12-06)
     // index.html's Saved tab (Skiing): the saved tours.
     tours: () => {
       if (sport !== "ski") setSport("ski");

@@ -1027,6 +1027,10 @@ body.box-on .leaflet-bottom.leaflet-left { visibility: hidden; }   /* the Key bu
 .want-btn { font: inherit; font-weight: 600; font-size: .9rem; border: 1.5px solid var(--accent); color: var(--accent); background: transparent; border-radius: 999px; padding: 4px 12px; cursor: pointer; }
 .want-btn[aria-pressed="true"] { background: var(--accent); color: var(--accent-fg, #fff); }
 .wl-more { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 10px; }
+/* The plain map's sheet is just its handle (alex 2026-12-06): what's under it shows once it is dragged or tapped. */
+@media (max-width: 760px) { #panel.sheet-bare > :not(.panel-head), #panel.sheet-bare .panel-head > :not(.sheet-toggle) { visibility: hidden; } }
+/* The phone Saved page has its own Planned routes and My rides rows (MTB, 2026-12-06): not twice. */
+#hub .wl-more [data-wl="routes"], #hub .wl-more [data-wl="rides"] { display: none; }
 .wl-more button { font: inherit; font-weight: 600; font-size: .9rem; padding: 7px 12px; border-radius: 10px; border: 1px solid var(--line); background: var(--chip, #fff); color: var(--fg); cursor: pointer; }
 .wl-more small { color: var(--muted); font-weight: 500; }
 .want-btn.share-btn { padding-left: 11px; padding-right: 11px; }
@@ -1494,7 +1498,7 @@ body.sport-alt #rideMapBtn { display: none !important; }
       <button id="satBtn" type="button" aria-pressed="false" title="Aerial and satellite photos, as sharp as they come for each area">🛰 Satellite</button>
       <div class="map-note" id="mapNote" hidden></div>
     </div>
-    <div class="first-tip" id="firstTip" role="note" hidden><strong>New here?</strong> <span class="tip-wide">Search a trail by name, or pick an area and how new.</span><span class="tip-phone">Tap <b>Trails</b> below, or the search box, to find trails, new or old.</span> Tap any trail on the map for its details, weather and loam. <button type="button" class="linkish" id="firstTipOk">Got it</button></div>
+    <div class="first-tip" id="firstTip" role="note" hidden><strong>New here?</strong> <span class="tip-wide">Search a trail by name, or pick an area and how new.</span><span class="tip-phone">Tap <b>Trails</b> below to find trails, new or old.</span> Tap any trail on the map for its details, weather and loam. <button type="button" class="linkish" id="firstTipOk">Got it</button></div>
   </div>
   <aside class="panel" id="panel">
     <div class="sheet-nav" id="navBar" hidden><button type="button" class="nav-back" id="navBack" hidden>← <span>Back</span></button><h2 id="navTitle"></h2><button type="button" class="nav-bell" id="navBell" hidden aria-label="Notifications">🔔</button></div>
@@ -1729,7 +1733,7 @@ body.sport-alt #rideMapBtn { display: none !important; }
 <script>
 (() => {
   // The data jobs (scripts/build-*.mjs) use their own list, scripts/overpass-servers.json.
-  const OVERPASS = ["https://overpass-api.de/api/interpreter", "https://overpass.private.coffee/api/interpreter"];
+  const OVERPASS = ["https://overpass-api.de/api/interpreter", "https://maps.mail.ru/osm/tools/overpass/api/interpreter"];
   const OSM_API = "https://api.openstreetmap.org/api/0.6";
   const MAX_MONTHS = 24;
   // Riding areas from Vancouver to Calgary, as boxes around them (south, west, north, east). The nightly jobs (scripts/) read
@@ -6342,7 +6346,7 @@ out body;`;
   // centres the map on the rider once, unless they've already started moving the map or using the panel.
   let touched = false;
   ["pointerdown", "wheel", "keydown"].forEach((ev) => document.addEventListener(ev, () => { touched = true; }, { capture: true, once: true }));
-  const openHere = (ll) => { if (!touched && !state.selected) map.setView(ll, Math.max(map.getZoom(), 12)); };
+  const openHere = (ll) => { if (!touched && !state.selected && !(window.tfRideShow && window.tfRideShow.active && window.tfRideShow.active())) map.setView(ll, Math.max(map.getZoom(), 12)); };
   // A brand-new device asks in the welcome's step 2 instead (welcome.js), not the moment the app opens.
   if (navigator.geolocation && store.get("track", true) && !(window.tfWelcome && window.tfWelcome.pending)) {
     const auto = () => startTracking(openHere);
@@ -6381,8 +6385,10 @@ out body;`;
     // just the top: the page title, or the search box and quick buttons, or the title bar (or the trail name)
     // Short phones (iPhone SE, mini): the resting sheet stops above the Today card, which still shows one drag up; it
     // took almost half of a 667 pt screen in Skiing (app review 2026-11-02).
-    const brand = [$("navBar"), window.innerHeight < 720 ? null : $("peekToday"), $("peekQuick"), panelEl.querySelector(".brand")].find((el) => el && el.offsetHeight);
-    const peek = brand ? Math.round(brand.offsetTop + brand.offsetHeight) : 130;
+    // The plain map (Map tab, nothing open): just the handle (alex 2026-12-06, "this should be the view you see when you
+    // are on trails, not map"). Search, the quick buttons and Today live on the sport's own tab; a drag or tap opens it.
+    const brand = canMini() ? $("sheetToggle") : [$("navBar"), window.innerHeight < 720 ? null : $("peekToday"), $("peekQuick"), panelEl.querySelector(".brand")].find((el) => el && el.offsetHeight);
+    const peek = brand ? Math.max(Math.round(brand.offsetTop + brand.offsetHeight), canMini() ? 32 : 0) : 130;   // the bar: big enough to grab
     const full = Math.round(window.innerHeight - navH() - safeTop() - 52);     // the map chip row stays visible
     const half = Math.round(Math.min(full, Math.max(peek + 120, (window.innerHeight - navH()) * 0.5)));
     // slid down: only the handle and the search bar (alex, 2026-10-27)
@@ -6396,11 +6402,16 @@ out body;`;
     appEl.style.setProperty("--sheet-h", h + "px");
     appEl.style.setProperty("--sheet-vis", Math.min(h, s.half) + navH() + "px");
     panelEl.classList.toggle("sheet-peek", sheet.snap === "peek" && !panelEl.classList.contains("dragging"));
-    $("sheetToggle").setAttribute("aria-label", sheet.snap === "full" ? "Shrink the panel" : "Expand the panel");
+    // just the handle on the plain map; kept while a drag from it stays at or below the bar (nothing under it flashes)
+    const bare = phoneMQ.matches && sheet.snap === "peek" && canMini() && h <= s.peek + 2;
+    panelEl.classList.toggle("sheet-bare", bare);
+    $("sheetToggle").setAttribute("aria-label", bare ? words().find : sheet.snap === "full" ? "Shrink the panel" : "Expand the panel");
     syncTabbar();
   }
   // only the plain map's sheet slides down past its peek (a page or a trail's details keep their title in view)
-  const canMini = () => !navStack.length && !panelEl.classList.contains("detail-open");
+  // A trail's details closed (Back, swipe) with the sheet low: the plain map's bar again, not the old peek.
+  { let wasDetail = false; new MutationObserver(() => { const d = panelEl.classList.contains("detail-open"); if (d === wasDetail) return; wasDetail = d; if (!d && phoneMQ.matches && sheet.snap === "peek") snapTo("peek"); }).observe(panelEl, { attributes: true, attributeFilter: ["class"] }); }
+  function canMini() { try { return !navStack.length && !panelEl.classList.contains("detail-open"); } catch { return false; } }   // a declaration: snapHeights can run before this line
   function snapTo(name) {
     if (!phoneMQ.matches) return;
     if (name !== "peek") sheet.mini = false;
@@ -6467,7 +6478,7 @@ out body;`;
       if (up) sheet.mini = false;
       snapTo("peek"); return;
     }
-    if (fromPeek && name === "peek" && canMini() && (v > 0.4 || sheet.h < (s.mini + s.peekFull) / 2)) { sheet.mini = true; snapTo("peek"); return; }
+    if (fromPeek && name === "peek" && canMini() && s.mini < s.peekFull && (v > 0.4 || sheet.h < (s.mini + s.peekFull) / 2)) { sheet.mini = true; snapTo("peek"); return; }   // not on the bare bar: nothing lower to go to
     if (fromPeek && name !== "peek" && peekToFind(name)) return;
     snapTo(name);
   };
@@ -6595,6 +6606,25 @@ out body;`;
     document.addEventListener("transitionend", (e) => { if (e.target.classList && e.target.classList.contains("maplibregl-ctrl-bottom-right")) fit2(); });   // the 3D buttons' own slide
     window.addEventListener("resize", fit);
   })();
+  // Every sport's Record page laid out like MTB's Ride (alex 2026-12-06, "make all sport record page like mtb"): the big
+  // start, then that sport's own planner, its saved routes and its trips, then Share my live location. A sport with no
+  // planner or saved routes leaves those rows out. These are shortcuts to the sport page's own buttons and lists.
+  const RIDE_ROWS = {
+    ski: [["ski-plan", "✎", "Plan a tour", "Tap points on the map, or start from a line"], ["ski-planned", "📂", "Ski a planned tour", "Tours you planned and saved"], ["trips", "🏕", "Cabin trips", "A backcountry cabin: the way in, the forecast for each day"]],
+    hike: [["hike-plan", "✎", "Plan a hike", "Tap points: the route follows the trails"], ["hike-saved", "📂", "Hike a saved route", "Hikes you planned or starred"], ["trips", "🏕", "Hike trips", "Camping or a hut: your nights, your hikes, the forecast each day"]],
+    moto: [["trips", "🏕", "Moto trips", "A route for each day, fuel range, where you sleep"]],
+    hunt: [["trips", "🏕", "Hunting trips", "Camp, each day's wind and light, seasons on your dates"]],
+    fish: [["trips", "🏕", "Fishing trips", "The water, each day's fishing estimate and weather, your catches"]],
+  };
+  const rideRows = () => (RIDE_ROWS[sportOf()] || []).map((r) => card(...r)).join("");
+  // A sport's trips (trip-core.js) open on that sport's own page, where their card lives.
+  function openTrips() {
+    const sp = sportOf(), id = { ski: "ski", hike: "hike", moto: "moto", hunt: "hunt", fish: "fish" }[sp];
+    if (!id) return;
+    const t = document.querySelector(`#tabbar [data-nav="${sp}"]`);
+    if (phoneMQ.matches && t && t.getAttribute("aria-current") !== "true") t.click();
+    (window.tfLoadSport ? window.tfLoadSport(sp) : Promise.resolve()).catch(() => {}).then(() => { const T = window.tfTrips && window.tfTrips[id]; if (T && T.list) T.list(); });
+  }
   function hubHtml(page) {
     const mtb = !isAlt();
     // The same order as every sport's own tab (alex picked "one home for every sport", 2026-10-27): search, Today,
@@ -6615,6 +6645,7 @@ out body;`;
       ${mtb ? card("routes", "📂", "Ride a saved route", "Routes you planned and saved") : ""}
       ${mtb ? card("biketrip", "🏕", "Bike trips", "Bikepacking or a base camp: camps, rides, loam each day") : ""}
       ${sportOf() === "moto" ? card("moto-plan", "✎", "Plan a moto route", "Most dirt, a mix, or curvy paved roads, for your bike") + card("moto-routes", "📂", "Ride a saved moto route", "Routes you planned and saved") : ""}
+      ${rideRows()}
       ${window.tfLive ? card("live", "📡", "Share my live location", window.tfLive.sharing() ? "On now: tap to send the link or stop" : "Friends and family see where you are") : ""}`;   // My rides and Add a trail live in Saved; Offline maps in Saved
     // (and at the bottom of Layers), Live location here only (one home each, test of 2026-11-29)
     // Saved in each sport is that sport's own (alex, 2026-10-26: "every mode should have its own feature"): no bike
@@ -6628,15 +6659,18 @@ out body;`;
           + card("log-harvest", "🎯", "Harvests", "By season, with a CSV")
           + card("log-cam", "📷", "Trail cameras", "Every check, in order")
         : sp === "fish" ? card("log", "🎣", "Fishing log", "Your catches and what works for you")
-        : sp === "hike" ? card("hike-log", "🥾", "My hikes", "Hikes you recorded: distance and climb") + card("hike-saved", "★", "Saved hikes", "Hikes you starred to do")
-        : sp === "moto" ? card("moto-log", "🏍", "My adventure rides", "Rides you recorded or imported, with km of dirt") + card("moto-routes", "📂", "Saved adventure routes", "Routes you planned") + card("moto-bike", "⚙", "My bikes", "Your bikes: weight, tank, tires, skill")
+        : sp === "hike" ? card("hike-saved", "✎", "Saved hikes", "Hikes you planned or starred to do") + card("hike-log", "🥾", "My hikes", "Hikes you recorded: distance and climb")
+        : sp === "moto" ? card("moto-routes", "✎", "Saved adventure routes", "Routes you planned") + card("moto-log", "🏍", "My adventure rides", "Rides you recorded or imported, with km of dirt") + card("moto-bike", "⚙", "My bikes", "Your bikes: weight, tank, tires, skill")
         : card("ski-planned", "✎", "Planned tours", "Tours you planned and saved") + card("tours", "⛷", "My tours", "Ski tours you recorded or imported"))
         + offlineCard()
         + `<div class="hub-slot" data-slot="points"></div>`;
     }
     // MTB's saved spots (ski-points.js #spBox) live here too on phones, not above the trail results (interface review
     // 2026-11-02: "Your spots" and "Add a trail" sat above the list a rider had just asked for).
-    if (page === "saved") return seasonCard() + offlineCard() + `<div class="hub-slot" data-slot="saved"></div><div class="hub-slot" data-slot="points"></div>`;
+    // MTB's Saved in the same order as Skiing's (alex 2026-12-06, "make all saved page like skiing"): season goals, what
+    // you planned, what you rode, offline maps, then your trail folders and spots.
+    if (page === "saved") return seasonCard() + card("routes", "✎", "Planned routes", (() => { let n = 0; try { n = (JSON.parse(localStorage.getItem("tf:planSaved") || "[]") || []).length; } catch {} return n ? `${n} saved route${n > 1 ? "s" : ""}` : "Routes you planned and saved"; })()) + card("tours", "🚵", "My rides", "Rides you recorded or imported")
+      + offlineCard() + `<div class="hub-slot" data-slot="saved"></div><div class="hub-slot" data-slot="points"></div>`;
     if (page === "more") {
       const acct = document.querySelector(".brand [data-account-slot] button");
       const signedIn = acct && /(Account|Compte)$/.test(acct.textContent.trim());   // "Compte" in French (i18n-fr.js)
@@ -6960,6 +6994,12 @@ out body;`;
     else if (act.startsWith("log") && window.tfPoints) window.tfPoints.openLog(act.slice(4) || undefined);   // My hunts' tabs, the Fishing log
     else if (act === "tours") location.href = "ride.html#rides";
     else if (act === "ski-planned" && window.tfSki && window.tfSki.tours) window.tfSki.tours();   // winter.js: saved planned tours
+    else if (act === "ski-plan") {   // winter.js: Plan a tour, through its own button (a selected line goes in first)
+      const t = document.querySelector('#tabbar [data-nav="ski"]'), pb = $("skPlanBtn");
+      if (phoneMQ.matches && t && t.getAttribute("aria-current") !== "true") t.click();
+      if (pb && pb.getAttribute("aria-pressed") !== "true") pb.click();
+    }
+    else if (act === "trips") openTrips();
     else if (act.startsWith("moto-") && window.tfMoto) window.tfMoto.hub(act.slice(5));   // moto.js: plan, routes, log, bike
     else if (act.startsWith("hike-") && window.tfHike) window.tfHike.hub(act.slice(5));   // hike.js: log, saved
   }
@@ -7063,29 +7103,48 @@ out body;`;
   // its trails are only sorted once the page has finished loading its scripts (sorting them first held up the rest of
   // the page, so its buttons did nothing for seconds), once the official and rating squares in view are in (else every
   // trail was checked twice), and a few hundred at a time, so taps and pans still get through in between.
+  // One zone is sorted at a time, the one nearest the middle of the screen first, so the trails on screen are drawn
+  // first: sorting every zone in view together held the trails on screen back until all of them were done (alex
+  // 2026-12-07: "When I changed from hunting to mtb it took to long for the trails to appear").
+  const sortWait = [];
+  let sortBusy = false;
+  const sortTurn = (z) => new Promise((r) => { sortWait.push({ z, r }); nextSort(); });
+  function nextSort() {
+    if (sortBusy || !sortWait.length) return;
+    const c = map.getCenter(), far = (z) => (!z.bounds ? Infinity : z.bounds.contains(c) ? 0 : z.bounds.getCenter().distanceTo(c));
+    sortWait.sort((a, b) => far(a.z) - far(b.z));
+    sortBusy = true;
+    sortWait.shift().r();
+  }
+  function sortDone() { sortBusy = false; nextSort(); }
+  // A zone's trails, sorted and drawn (null: the zone's file couldn't be loaded).
+  async function sortZone(z, f) {
+    const inRoute = new Map();
+    Object.values((f && f.routes) || {}).forEach((r) => r.ways.forEach((w) => { if (!inRoute.has(w)) inRoute.set(w, []); inRoute.get(w).push(r.name); }));
+    const list = [];
+    if (!f || f.v !== 1) { allData.set(z.id, list); queueAllDraw(); return null; }
+    await breather();
+    let t0 = performance.now();
+    for (const [id, w] of Object.entries(f.ways)) {
+      if (performance.now() - t0 > SLICE_MS) { await breather(); t0 = performance.now(); }
+      const geom = [];
+      for (let i = 0; i < w.g.length; i += 2) geom.push([w.g[i], w.g[i + 1]]);
+      // A path with no name on the map, named after its Recreation Sites and Trails BC trail (tf:name), for the lists and search.
+      const tags = w.tags["tf:name"] && !w.tags.name ? { ...w.tags, name: w.tags["tf:name"] } : w.tags;
+      const r = inRoute.get(+id) || [], c = classify(withOfficial(rateTags(tags, geom, +id), geom), r);
+      if (c && !c.use && geom.length > 1) list.push({ id: +id, tags, geom, r, c });
+    }
+    allData.set(z.id, list);
+    // On screen: drawn now. A timer would wait for the other zones' sorting, which goes first (scheduler.yield).
+    if (nearView(list)) drawAllNow(); else queueAllDraw();
+    return list;
+  }
   function loadZoneTrails(z) {
     if (!allLoads.has(z.id)) {
       allData.set(z.id, null);
       allLoads.set(z.id, Promise.all([nightly(`mtb-${z.id}.json`), sortReady()]).then(async ([f]) => {
-        const inRoute = new Map();
-        Object.values((f && f.routes) || {}).forEach((r) => r.ways.forEach((w) => { if (!inRoute.has(w)) inRoute.set(w, []); inRoute.get(w).push(r.name); }));
-        const list = [];
-        if (f && f.v === 1) {
-          await breather();
-          let t0 = performance.now();
-          for (const [id, w] of Object.entries(f.ways)) {
-            if (performance.now() - t0 > SLICE_MS) { await breather(); t0 = performance.now(); }
-            const geom = [];
-            for (let i = 0; i < w.g.length; i += 2) geom.push([w.g[i], w.g[i + 1]]);
-            // A path with no name on the map, named after its Recreation Sites and Trails BC trail (tf:name), for the lists and search.
-            const tags = w.tags["tf:name"] && !w.tags.name ? { ...w.tags, name: w.tags["tf:name"] } : w.tags;
-            const r = inRoute.get(+id) || [], c = classify(withOfficial(rateTags(tags, geom, +id), geom), r);
-            if (c && !c.use && geom.length > 1) list.push({ id: +id, tags, geom, r, c });
-          }
-        }
-        allData.set(z.id, list);
-        queueAllDraw();
-        return f && f.v === 1 ? list : null;        // null: the list couldn't be loaded
+        await sortTurn(z);
+        try { return await sortZone(z, f); } finally { sortDone(); }
       }));
     }
     return allLoads.get(z.id);
@@ -7157,8 +7216,9 @@ out body;`;
   }
   // Zones arriving close together (up to 10 at the start) are drawn once, not once per zone.
   let allDrawTimer = 0;
+  function drawAllNow() { clearTimeout(allDrawTimer); allDrawTimer = 0; drawAllTrails(); drawTrailNames(); if (state.colorBy === "loam") loamForView(); }
   function queueAllDraw() {
-    if (!allDrawTimer) allDrawTimer = setTimeout(() => { allDrawTimer = 0; drawAllTrails(); drawTrailNames(); if (state.colorBy === "loam") loamForView(); }, 60);
+    if (!allDrawTimer) allDrawTimer = setTimeout(drawAllNow, 60);
   }
   function drawAllTrails() {
     const loaded = [...allData.values()].filter(Boolean);
@@ -7340,6 +7400,31 @@ out body;`;
     loadAllTrails(); render();
   };
   document.addEventListener("tf:welcomepick", () => mtbStart());
+  // In another sport, the MTB trails of the zone in the middle of the screen and the official and rating squares in
+  // view are fetched in a quiet moment, so picking Mountain biking only has to sort and draw them (alex 2026-12-07:
+  // "When I changed from hunting to mtb it took to long for the trails to appear"). Fetching only: the sorting waits
+  // for MTB. Not in Skiing (its 3D map needs the memory and the signal), with no signal, or with Data Saver on.
+  const skiOn = () => document.body.classList.contains("sport-ski");
+  let warmT = 0;
+  const warmMtb = () => {
+    clearTimeout(warmT);
+    warmT = setTimeout(() => {
+      if (welcomeWait() || mtbSport() || skiOn() || !navigator.onLine || (navigator.connection && navigator.connection.saveData)) return;
+      (window.requestIdleCallback || ((f) => setTimeout(f, 0)))(() => {
+        if (mtbSport() || skiOn()) return;
+        const c = map.getCenter(), b = map.getBounds();
+        // A fetch that failed here isn't kept: picking MTB later asks again.
+        ZONES.filter((z) => z.bounds.contains(c)).forEach((z) => { const n = `mtb-${z.id}.json`; nightly(n).then((f) => { if (!f && !allLoads.has(z.id)) nightlyFiles.delete(n); }); });
+        // The squares only before MTB was first picked: their arrival checks the trails already loaded again, and redraws them.
+        if (allLoads.size || (state.trails && state.trails.length)) return;
+        if (window.tfOfficial) window.tfOfficial.load(b);
+        if (window.tfRatings) window.tfRatings.load(b);
+      }, { timeout: 5000 });
+    }, 3000);
+  };
+  map.on("moveend", warmMtb);
+  window.addEventListener("tf:sport", warmMtb);
+  warmMtb();
 
   // ---------- Forest roads: dirt and Forest Service roads, coloured by their status ----------
   // From the weekly data/roads-<zone>.json files (scripts/build-roads.mjs): BC government Forest Tenure road
@@ -7415,22 +7500,26 @@ out body;`;
     if (!roadLoads.has(z.id)) {
       roadData.set(z.id, null);
       // Sorted after the trails in view (they matter more when the app opens), a slice at a time.
+      // One zone at a time, nearest the middle of the screen first (sortTurn), so the roads on screen show first.
       roadLoads.set(z.id, Promise.all([z.chunk ? caRoads(z.chunk) : nightly(`roads-${z.id}.json`), sortReady().then(() => Promise.allSettled([...allLoads.values()]))]).then(async ([f]) => {
-        const list = [];
-        if (f && f.v === 1) {
-          await breather();
-          let t0 = performance.now();
-          for (const [id, w] of Object.entries(f.osm || {})) {
-            if (performance.now() - t0 > SLICE_MS) { await breather(); t0 = performance.now(); }
-            const [st, why] = osmRoadStatus(w.tags), geom = roadGeom(w.g);
-            if (geom.length > 1) list.push({ src: "osm", id: +id, name: w.tags.name || w.tags.ref || "", tags: w.tags, st, why, geom, bounds: L.latLngBounds(geom) });
-          }
-          list.push(...(await conflateFten(list, f.ften || [])));
-        }
         const mvShapes = f && (f.mvRef || []).length ? await nightly("motor-closures.json") : null;
-        roadData.set(z.id, { at: f && f.builtAt, list, ...(f && f.v === 1 ? zoneExtras(f, list, mvShapes) : { feats: [], areas: [] }) });
-        drawRoads();
-        return roadData.get(z.id);
+        await sortTurn(z);
+        try {
+          const list = [];
+          if (f && f.v === 1) {
+            await breather();
+            let t0 = performance.now();
+            for (const [id, w] of Object.entries(f.osm || {})) {
+              if (performance.now() - t0 > SLICE_MS) { await breather(); t0 = performance.now(); }
+              const [st, why] = osmRoadStatus(w.tags), geom = roadGeom(w.g);
+              if (geom.length > 1) list.push({ src: "osm", id: +id, name: w.tags.name || w.tags.ref || "", tags: w.tags, st, why, geom, bounds: L.latLngBounds(geom) });
+            }
+            list.push(...(await conflateFten(list, f.ften || [])));
+          }
+          roadData.set(z.id, { at: f && f.builtAt, list, ...(f && f.v === 1 ? zoneExtras(f, list, mvShapes) : { feats: [], areas: [] }) });
+          drawRoads();
+          return roadData.get(z.id);
+        } finally { sortDone(); }
       }));
     }
     return roadLoads.get(z.id);
@@ -10038,6 +10127,7 @@ out tags center qt;`;
 <script src="loops.js?v=__V__"></script>
 <script src="ride-finds.js?v=__V__"></script>
 <script src="rides.js?v=__V__"></script>
+<script src="ride-show.js?v=__V__"></script>
 <script src="community.js?v=__V__"></script>
 <script src="ride-files.js?v=__V__"></script>
 <script src="rider-trails.js?v=__V__"></script>

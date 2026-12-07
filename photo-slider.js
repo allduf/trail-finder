@@ -74,12 +74,16 @@
   const deepCache = new Map();
   function deepest(num, ll) {
     const k = `${num}/${Object.values(tileAt(ll, 14)).join("/")}`;
+    // All six zooms asked at once (one after the other took six round trips before a photo showed, alex 2026-12-07:
+    // "If it can be quicker than 2sec make it quicker").
     if (!deepCache.has(k)) deepCache.set(k, (async () => {
-      for (const z of [22, 21, 20, 19, 18, 17]) {
+      const zs = [22, 21, 20, 19, 18, 17];
+      const has = await Promise.all(zs.map((z) => {
         const t = tileAt(ll, z);
-        try { const j = await (await fetch(`${TILEMAP}/${num}/${z}/${t.y}/${t.x}`)).json(); if (j.data?.[0] === 1) return z; } catch {}
-      }
-      return 17;
+        return fetch(`${TILEMAP}/${num}/${z}/${t.y}/${t.x}`).then((r) => r.json()).then((j) => j.data?.[0] === 1).catch(() => false);
+      }));
+      const i = has.indexOf(true);
+      return i < 0 ? 17 : zs[i];
     })());
     return deepCache.get(k);
   }
@@ -108,15 +112,18 @@
   map.on("move zoom resize viewreset rotate", clip);
 
   // ---------- which photos exist here ----------
-  async function loadReleases() {
-    if (releases) return releases;
-    const j = await (await fetch(CONFIG)).json();
-    releases = {};
-    for (const [k, v] of Object.entries(j)) {
-      const m = /(\d{4}-\d{2}-\d{2})/.exec(v.itemTitle || "");
-      releases[k] = { num: +k, title: v.itemTitle, url: v.itemURL, meta: v.metadataLayerUrl, published: m ? m[1] : "" };
-    }
-    return releases;
+  let relLoad = null;   // one read at a time (Layers opening reads it ahead)
+  function loadReleases() {
+    if (releases) return Promise.resolve(releases);
+    return relLoad || (relLoad = (async () => {
+      const j = await (await fetch(CONFIG)).json();
+      const out = {};
+      for (const [k, v] of Object.entries(j)) {
+        const m = /(\d{4}-\d{2}-\d{2})/.exec(v.itemTitle || "");
+        out[k] = { num: +k, title: v.itemTitle, url: v.itemURL, meta: v.metadataLayerUrl, published: m ? m[1] : "" };
+      }
+      return (releases = out);
+    })().finally(() => { relLoad = null; }));
   }
   const newestFirst = () => Object.values(releases).sort((a, b) => b.published.localeCompare(a.published) || b.num - a.num);
   const tileAt = (ll, z) => { const p = map.project(ll, z).divideBy(256).floor(); return { z, x: p.x, y: p.y }; };
@@ -138,7 +145,7 @@
       try { j = await (await fetch(`${TILEMAP}/${r.num}/${t.z}/${t.y}/${t.x}`)).json(); } catch { j = null; }
       if (!j || !j.data || j.data[0] !== 1) break;   // no photo this far back
       const pick = releases[j.select?.[0] ?? r.num] || r;
-      if (!out.some((o) => o.r === pick)) { out.push({ r: pick, d: photoDate(pick, ll, z) }); step(out.length); }
+      if (!out.some((o) => o.r === pick)) { out.push({ r: pick, d: photoDate(pick, ll, z) }); step(out.length, out); }
       const at = list.indexOf(pick);
       i = Math.max(i, at) + 1;
     }
@@ -161,24 +168,11 @@
   const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
   const nice = (iso) => (iso ? `${MONTHS[+iso.slice(5, 7) - 1]} ${iso.slice(0, 4)}` : "");
 
-  let look = 0, lookedAt = null;
-  async function lookHere(force) {
-    if (!on) return;
-    const ll = map.getCenter(), z = Math.max(15, Math.min(17, Math.round(map.getZoom())));
-    const key = Object.values(tileAt(ll, z)).join("/");
-    if (!force && key === lookedAt) return;
-    lookedAt = key;
-    const id = ++look;
-    $("psNote").textContent = "Finding the photos taken here…";
-    let list;
-    const step = (n) => { if (id === look) $("psNote").textContent = `Finding the photos taken here… ${n} so far`; };
-    try { await loadReleases(); list = await changesAt(ll, z, step); } catch { list = null; }
-    if (id !== look) return;
-    if (!list || !list.length) { $("psNote").textContent = "Couldn't reach the photo archive. Check your connection and try again."; lookedAt = null; return; }
-    const dates = await Promise.all(list.map((f) => f.d));
-    list = list.map((f) => f.r);
-    if (id !== look) return;
-    const prevOld = shown.find((s) => s.num === +$("psOld").value), prevNew = shown.find((s) => s.num === +$("psNew").value);
+  let look = 0, lookedAt = null, early = 0;   // early: the look whose first two photos show while it finds the rest
+  // The photos found so far in the two lists, newest first, the newest against the one before it, so the map shows
+  // photos in about a second instead of after every photo here is found (up to 30 asks one after the other: 4 s and
+  // more, alex 2026-12-07 "The 2sec roule apply for everything"). Once all are found: the newest against the oldest.
+  function fill(list, dates) {
     shown = list.map((r, k) => {
       const d = dates[k], when = nice(d?.date) || nice(r.published);
       return { num: r.num, date: d?.date || r.published, label: d?.date ? when : `${when} (archive)`, res: d?.res };
@@ -188,11 +182,57 @@
     shown = shown.filter((s, k) => k === 0 || s.date.slice(0, 7) !== shown[k - 1].date.slice(0, 7));
     const opts = shown.map((s) => `<option value="${s.num}">${s.label}</option>`).join("");
     $("psOld").innerHTML = opts; $("psNew").innerHTML = opts;
+  }
+  // Photos show with their archive dates first; each photo's own date replaces it as it comes (Esri's photo
+  // metadata can take seconds for each one).
+  function firstTwo(id, out) {
+    if (id !== look || early !== id) return;
+    fill(out.slice(0, 2).map((f) => f.r), []);
+    $("psNew").value = shown[0].num; $("psOld").value = shown[shown.length - 1].num;
+    show();
+  }
+  async function lookHere(force) {
+    if (!on) return;
+    const ll = map.getCenter(), z = Math.max(15, Math.min(17, Math.round(map.getZoom())));
+    const key = Object.values(tileAt(ll, z)).join("/");
+    if (!force && key === lookedAt) return;
+    lookedAt = key;
+    const id = ++look;
+    $("psNote").textContent = "Finding the photos taken here…";
+    let list;
+    const keepPick = !!layerOld;   // photos already on the map: the rider's picks are kept where they can be
+    const step = (n, out) => {
+      if (id !== look) return;
+      $("psNote").textContent = `Finding the photos taken here… ${n} so far`;
+      // The newest photo on the map as soon as it is found (on both sides), the one before it on the old side next.
+      if (n <= 2 && !keepPick) { early = id; firstTwo(id, out); }
+    };
+    try { await loadReleases(); list = await changesAt(ll, z, step); } catch { list = null; }
+    if (id !== look) return;
+    if (!list || !list.length) { $("psNote").textContent = "Couldn't reach the photo archive. Check your connection and try again."; lookedAt = null; return; }
+    const found = list;
+    list = found.map((f) => f.r);
+    // The first two shown early weren't the rider's picks: newest against oldest now, as without them.
+    const mine = early !== id;
+    early = 0;
+    const prevOld = mine && shown.find((s) => s.num === +$("psOld").value), prevNew = mine && shown.find((s) => s.num === +$("psNew").value);
     // Keep what the rider picked if that photo is here too, else newest vs oldest.
     const keep = (p, fallback) => (p && shown.find((s) => s.date === p.date)) || fallback;
-    const n = keep(prevNew, shown[0]), o = keep(prevOld, shown[shown.length - 1]);
+    fill(list, []);
+    let n = keep(prevNew, shown[0]), o = keep(prevOld, shown[shown.length - 1]);
     $("psNew").value = n.num; $("psOld").value = o.num;
-    $("psNote").textContent = shown.length < 2 ? "Only one photo has been taken here so far. Try another spot." : `${shown.length} photos of this spot. Drag the ⇆ handle across the map.`;
+    const note = () => { $("psNote").textContent = shown.length < 2 ? "Only one photo has been taken here so far. Try another spot." : `${shown.length} photos of this spot. Drag the ⇆ handle across the map.`; };
+    $("psNote").textContent = shown.length < 2 ? "Only one photo has been taken here so far. Try another spot." : "Drag the ⇆ handle across the map. Finding when each photo was taken…";
+    show();
+    const dates = await Promise.all(found.map((f) => f.d));
+    if (id !== look) return;
+    const nowNew = +$("psNew").value, nowOld = +$("psOld").value;   // the rider may have picked others meanwhile
+    fill(list, dates);
+    const byNum = (num) => shown.find((s) => s.num === num);
+    n = (nowNew === n.num && keep(prevNew, null)) || byNum(nowNew) || shown[0];
+    o = (nowOld === o.num && keep(prevOld, null)) || byNum(nowOld) || shown[shown.length - 1];
+    $("psNew").value = n.num; $("psOld").value = o.num;
+    note();
     show();
   }
   let showing = 0;
@@ -213,8 +253,9 @@
     tagOld.textContent = "◀ " + lab(o); tagNew.textContent = lab(n) + " ▶";
     clip();
   }
-  $("psOld").addEventListener("change", show);
-  $("psNew").addEventListener("change", show);
+  // A photo picked by the rider while the rest are still being found stays picked.
+  $("psOld").addEventListener("change", () => { early = 0; show(); });
+  $("psNew").addEventListener("change", () => { early = 0; show(); });
   let moveTimer = 0;
   map.on("moveend", () => { clearTimeout(moveTimer); moveTimer = setTimeout(() => lookHere(false), 400); });
 
@@ -256,6 +297,8 @@
     clip(); lookHere(true);
   }
   btn.addEventListener("click", () => { setOn(!on); $("layersBtn")?.click(); });
+  // The archive's list of photos, read when Layers opens, so Old vs new photos starts with it (not with Data Saver on).
+  $("layersBtn")?.addEventListener("click", () => { if (!releases && !(navigator.connection && navigator.connection.saveData)) loadReleases().catch(() => {}); });
   $("psClose").addEventListener("click", () => setOn(false));
   // The 3D view has its own photos: leave the slider when it opens.
   new MutationObserver(() => { if (on && wrap.classList.contains("is3d")) setOn(false); }).observe(wrap, { attributes: true, attributeFilter: ["class"] });

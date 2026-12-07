@@ -43,8 +43,8 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const log = (...a) => console.log(...a);
 const readJson = (name) => { try { return JSON.parse(readFileSync(new URL(name, DATA), "utf8")); } catch { return null; } };
 
-const RULES = 7;   // files built with older rules are rebuilt, however fresh (3: named tracks called a trail, as Quebec maps many hiking trails; 4: parks; 5: bike trails; 6: parks a whole zone lies in; 7: parks drawn as relations)
-const KEEP = ["name", "highway", "sac_scale", "surface", "trail_visibility", "foot", "access", "bicycle", "mtb:scale", "mtb:scale:imba", "mtb:type", "footway", "lit", "operator", "website", "description", "incline", "ref", "seasonal", "informal", "wikimedia_commons", "image", "wikidata"];
+const RULES = 8;   // files built with older rules are rebuilt, however fresh (3: named tracks called a trail, as Quebec maps many hiking trails; 4: parks; 5: bike trails; 6: parks a whole zone lies in; 7: parks drawn as relations; 8: bk 2 on lift-served bike park trails)
+const KEEP = ["name", "highway", "hiking", "sac_scale", "surface", "trail_visibility", "foot", "access", "bicycle", "mtb:scale", "mtb:scale:imba", "mtb:type", "footway", "lit", "operator", "website", "description", "incline", "ref", "seasonal", "informal", "wikimedia_commons", "image", "wikidata"];
 const FOOT_OK = /^(yes|designated|permissive)$/;
 // The same as keepWay in hike.js: what isn't a hike.
 function keepWay(t, inRel) {
@@ -125,7 +125,9 @@ function markBikes(f, zoneId) {
     const m = ways[w.id];
     if (!m) continue;
     const t = m.tags || {};
-    if (t["tf:lift"] != null || t["tf:net"] != null || bikeTags(t) || !HIKE_NAME.test(w.t.name || "")) { w.bk = 1; n++; }
+    // bk 2: lift-served (a bike park trail), which stays off the hiking map even when walkers may use it (hike.js footOk).
+    if (t["tf:lift"] != null) { w.bk = 2; n++; }
+    else if (t["tf:net"] != null || bikeTags(t) || !HIKE_NAME.test(w.t.name || "")) { w.bk = 1; n++; }
   }
   log(`  bike trails: ${n} of ${f.w.length} trails`);
 }

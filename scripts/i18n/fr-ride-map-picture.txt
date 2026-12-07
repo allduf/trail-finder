@@ -1,0 +1,5 @@
+My rides: tap a saved ride's map to see the ride highlighted on the app's map, in 3D too. ||| Mes sorties : touchez la carte d'une sortie enregistrée pour voir la sortie en surbrillance sur la carte de l'appli, aussi en 3D.
+Open on the map ||| Ouvrir sur la carte
+Open this ride on the map ||| Ouvrir cette sortie sur la carte
+This ride couldn't be shown on the map ||| Impossible d'afficher cette sortie sur la carte
+It may have been deleted, or it has no GPS points. ||| Elle a peut-être été supprimée, ou elle n'a aucun point GPS.
