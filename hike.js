@@ -399,11 +399,14 @@ out center tags qt;`;
     if (Array.isArray(j.pk)) j.w.forEach((w) => { if (Array.isArray(w.k)) w.pk = w.k.map((i) => j.pk[i]).filter(Boolean).map(([name, operator]) => ({ name, operator })); });
     return j;
   }
+  // A zone file built before bk 2 (rules under 8, or no rules at all) can't tell a bike park trail: its bike trails are read
+  // as bk 2, so walker tags don't bring them onto the hiking map until the file is rebuilt (code review 2026-12-07).
+  function oldBikes(j) { if (!(j.rules >= 8)) j.w.forEach((w) => { if (w.bk) w.bk = 2; }); return j; }
   function absorb(j) {
     absorbPlaces(j.p);
     // The parks each trail is in, saved by the weekly job (pk on the file, k on each trail): no live question needed.
     zoneParks(j);
-    if (j.rules < 8) j.w.forEach((w) => { if (w.bk) w.bk = 2; });
+    oldBikes(j);
     j.w.forEach((w) => ways.set(w.id, w));
     j.r.forEach((r) => {
       if (rels.has(r.id)) { const o = rels.get(r.id); o.m = [...new Set([...o.m, ...r.m])]; return; }
@@ -2423,7 +2426,7 @@ out center tags qt;`;
       if (phone() && t && t.getAttribute("aria-current") !== "true") t.click();
       if (what === "log") openLog(); else if (what === "saved") renderSaved(); else if (what === "today") openToday(); else if (what === "plan") setPlanning(true);
     },
-    bikeOf, todayPicks, trailCond, climbOf, seasonClosed, levelOf, avyLineOf, mainLine: (h) => mainLine(h, shapeOf(h)), zoneParks, savedParks, passFor,
+    bikeOf, oldBikes, todayPicks, trailCond, climbOf, seasonClosed, levelOf, avyLineOf, mainLine: (h) => mainLine(h, shapeOf(h)), zoneParks, savedParks, passFor,
     placeKind, climbFacts,   // the phone test reads them (climbing crags, 2026-12-01)
     photosOf: hikePhotos, placePhotosOf: placePhotos, photoHtml: hikePhHtml,   // the phone test reads them (wrong photos by name, 2026-12-06)
     // The Today card (today.js): a saved hike on the map with its card open (or just the map there, if its trails aren't loaded).
