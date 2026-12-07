@@ -1017,7 +1017,7 @@ body:not(.sport-ski) details.legend.sk-key { display: none !important; }
   // (its scripts, the hut facts...), so they don't wait for all of that and then for the network again.
   const homePre = new Map();   // HOME_DIR + square -> its parsed file
   function preHome(h) {
-    if (!h || sport !== "ski" || map.getZoom() < CAN_MIN_Z) return;
+    if (!h || sport !== "ski") return;
     const b = map.getBounds().pad(0.25);
     for (const [k, t] of Object.entries(h.tiles)) {
       if (homePre.has(HOME_DIR + k) || !b.intersects(L.latLngBounds([t.box[0], t.box[1]], [t.box[2], t.box[3]]))) continue;
@@ -1028,8 +1028,7 @@ body:not(.sport-ski) details.legend.sk-key { display: none !important; }
     loadTerrain();
     if (ski || skiLoading) return skiLoading;
     homeIdx().then(preHome);
-    // The squares' lists at the same time, so the routes around the map are asked for as soon as the index is read.
-    skiLoading = Promise.all([skiFile(), loadHutInfo(), loadCanIdx()])
+    skiLoading = Promise.all([skiFile(), loadHutInfo()])
       .then(([d]) => {
         ski = d;
         tidyAccess(d);
@@ -1122,7 +1121,8 @@ body:not(.sport-ski) details.legend.sk-key { display: none !important; }
   const canGot = new Map();   // square -> its loading promise
   // Facts added by hand to a route (data/ski-hand/ "patch", by route id), kept until the square with the route comes:
   // the home squares and data/ski-hand/ load side by side, in either order.
-  const patches = new Map(), patched = new Set();   // patched: one piece per id, as before (the first)
+  const patches = new Map(), patched = new Set();
+  const otherIds = new Set();   // routes from squares outside the home folder: the home copy replaces one of them   // patched: one piece per id, as before (the first)
   const loadCanIdx = () => canIdx ? Promise.resolve(canIdx) : canIdxLoading || (canIdxLoading = Promise.all(CAN_DIRS.map((dir) => dir === HOME_DIR ? homeIdx() : fetch(dir + "index.json", { cache: "no-cache" })
     .then((r) => (r.ok ? r.json() : null)).catch(() => null)))
     .then((idx) => {
@@ -1157,8 +1157,20 @@ body:not(.sport-ski) details.legend.sk-key { display: none !important; }
         // A home square never repeats another's routes, but pieces of one route share its id and can fall in two
         // squares: all kept, as in the one file.
         const home = k.startsWith(HOME_DIR);
+        // A route in both the home region and a Canada square (one starting just outside the region and crossing into
+        // it): the home copy wins, whichever square came first, as when the home file always loaded first.
+        if (home && otherIds.size) {
+          const mine = new Set((t.routes || []).map((r) => r.id).filter((id) => otherIds.has(id)));
+          if (mine.size) {
+            let n = 0;
+            for (const r of ski.routes) if (!mine.has(r.id) || r.home) ski.routes[n++] = r;
+            ski.routes.length = n;
+            mine.forEach((id) => otherIds.delete(id));
+          }
+        }
         for (const r of t.routes || []) {
           if (!home && ids.has(r.id)) continue;
+          if (home) r.home = true; else otherIds.add(r.id);
           r.lines = r.g.map(lineOf); r.bounds = L.latLngBounds(r.lines.flat()); fixName(r);
           if (patches.has(r.id) && !patched.has(r.id)) patchRoute(r, patches.get(r.id));
           ski.routes.push(r);
@@ -1170,7 +1182,8 @@ body:not(.sport-ski) details.legend.sk-key { display: none !important; }
         ski.nogo = [...(ski.nogo || []), ...(t.nogo || []).map((n) => ({ ...n, pts: lineOf(n.g) }))];
         if (t.lifts && t.lifts.length && window.tfLifts) window.tfLifts.add(t);
         clearTimeout(canRedraw);
-        canRedraw = setTimeout(() => { if (sport === "ski") { drawSki(); renderList(); } window.dispatchEvent(new CustomEvent("tf:ski-more")); }, 50);   // freeride.js
+        // tf:ski-more first: rogers.js puts the official terrain classes on the new routes before they're drawn and listed.
+        canRedraw = setTimeout(() => { window.dispatchEvent(new CustomEvent("tf:ski-more")); if (sport === "ski") { drawSki(); renderList(); } }, 50);   // freeride.js
       }).catch(() => canGot.delete(k));
       canGot.set(k, p);
       return p;
@@ -1191,7 +1204,14 @@ body:not(.sport-ski) details.legend.sk-key { display: none !important; }
   // A typed search covers the whole home region, as when it was one file: its squares are loaded once, on the first
   // search (the rest of Canada stays square by square around the map).
   let homeAll = null;
-  const loadHomeAll = () => homeAll || (homeAll = loadCanIdx().then(() => loadCanada(L.latLngBounds([-90, -180], [90, 180]), HOME_DIR)));
+  // Kept only once every home square came; tried again on the next search when ski data or a square was missing.
+  const loadHomeAll = () => {
+    if (homeAll) return homeAll;
+    if (!ski) return Promise.resolve();
+    return (homeAll = loadCanIdx().then(() => (canIdx ? loadCanada(L.latLngBounds([-90, -180], [90, 180]), HOME_DIR) : null)).then(() => {
+      if (!canIdx || Object.keys(canIdx.tiles || {}).some((k) => k.startsWith(HOME_DIR) && !canGot.has(k))) homeAll = null;
+    }));
+  };
   // A Hokkaido Wilds hut and the same hut from OpenStreetMap (within 300 m): one pin, Hokkaido Wilds' (its notes),
   // keeping the OpenStreetMap hut's Japanese name.
   function dedupeHw(huts) {
@@ -1206,9 +1226,10 @@ body:not(.sport-ski) details.legend.sk-key { display: none !important; }
       return false;
     });
   }
+  // The home regions' squares at any zoom (the one file they came in showed them all); the rest only from CAN_MIN_Z.
   function loadCanadaView() {
-    if (sport !== "ski" || !ski || map.getZoom() < CAN_MIN_Z) return;
-    loadCanIdx().then(() => loadCanada(map.getBounds().pad(0.25)));
+    if (sport !== "ski" || !ski) return;
+    loadCanIdx().then(() => loadCanada(map.getBounds().pad(0.25), map.getZoom() < CAN_MIN_Z ? HOME_DIR : ""));
   }
   map.on("moveend", loadCanadaView);
   // "Ski access" was every OpenStreetMap way tagged ski=yes with no piste type: some are trails to the skiing, but the
@@ -6417,6 +6438,7 @@ body:not(.sport-ski) details.legend.sk-key { display: none !important; }
       if (sport !== "ski") setSport("ski");
       await loadSki();
       if (c && k && !(ski?.routes || []).some((x) => x.id === k)) { await loadCanIdx(); await loadCanada(L.latLngBounds([c, c]).pad(0.5)); }   // a tour elsewhere in Canada
+      if (!c && k && !(ski?.routes || []).some((x) => x.id === k)) await loadHomeAll();   // no position kept: the home region's squares
       const r = k && (ski?.routes || []).find((x) => x.id === k);
       if (r) select(r, true); else if (c) map.setView(c, Math.max(map.getZoom(), k ? 13 : 10));
     },
