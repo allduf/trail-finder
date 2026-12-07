@@ -286,6 +286,10 @@
       if (quick && (!h || !(h.started > 0))) { add("crash", line); return; }
       if (!h) return;
       if (quick) {
+        // A new app whose last one went to the background before it ended (lastCrash 0, builds since 2026-12-03): the
+        // person swiped it away, or iOS closed it in the background. Not a crash (alex 2026-12-07: the 2:20 PM "whole app"
+        // in Adventure moto and the 9:05 PM one in Hiking left no crash or memory report on the phone).
+        if (h.started >= t && "lastCrash" in h && !(h.lastCrash > 0)) return;
         const parts = [h.started < t ? "page only" : "whole app"];
         if (h.lastWarning > 0 && h.lastWarning > t - 60e3) parts.push(`low memory ${Math.max(0, Math.round((t - h.lastWarning) / 1000))} s before${h.freeAtWarning > 0 ? `, ${h.freeAtWarning} MB free` : ""}`);
         else if (h.warnings > 0) parts.push(`${h.warnings} low memory`);
