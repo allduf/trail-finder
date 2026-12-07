@@ -300,6 +300,10 @@
     [/^Draw only: (.+)$/, "Tirage seulement : $1"],
     [/^LEH zone: (.+)$/, function (m, s) { return "Zone d'accès limité (LEH) : " + tl(s); }],
     [/^(.+) \(draw\)$/, function (m, s) { return tt(s) + " (tirage)"; }],
+    // Manitoba seasons (hunting.js mbHtml, mbFoot)
+    [/^Licence notes in GHA (.+)$/, "Notes sur les permis, zone de chasse $1"],
+    [/^Big game dates typed in from the$/, "Dates du gros gibier saisies à partir du"],
+    [/^, for Manitoba residents \(Canadian and non-Canadian residents can have other dates\); game birds, wolf and coyote from Manitoba's GHA Hunting Season Table\. Licences, tags and the exact rules are in the guide: always check it before you hunt\.$/, ", pour les résidents du Manitoba (les résidents canadiens et non canadiens peuvent avoir d'autres dates); oiseaux, loup et coyote selon le tableau des saisons par zone de chasse du Manitoba. Les permis, les étiquettes et les règles exactes sont dans le guide : vérifiez-le toujours avant de chasser."],
     [/^Tap the map to place it: (.+)$/, function (m, k) { return "Touchez la carte à l'endroit voulu : " + tt(k); }],
     // Hunting alarms (hunting.js): the in-app notice and the phone's own notification.
     [/^Alarms: (.+)$/, function (m, l) { return "Alarmes : " + l.split(", ").map(function (x) { var f = tw(x.charAt(0).toUpperCase() + x.slice(1)); return f.charAt(0).toLowerCase() + f.slice(1); }).join(", "); }],
@@ -376,6 +380,34 @@
     [/^(\d+) in view\. Green: normal flow, light green: low, orange: very low or high, red: blown out, grey: no reading\. Tap one for more$/, "$1 à l'écran. Vert : débit normal, vert pâle : bas, orange : très bas ou haut, rouge : en crue, gris : pas de lecture. Touchez-en un pour plus"],
     [/^([\d.,]+ km) · (boat launch|fishing spot), (.+)$/, function (m, d, k, r) { return d + " · " + (k === "boat launch" ? "mise à l'eau" : "endroit de pêche") + ", " + r; }],
     [/^Search started (.+?): (\d+) map squares\.(.*)$/, function (m, d, n, r) { return "Recherche lancée " + d + " : " + n + " carrés de carte." + r; }],
+    // Manitoba's season words and notes (scripts/hunting-mb.mjs rows), for the season-line rule above ("Archery: <notes>,
+    // <dates>"), which translates the season and the notes each as one piece: a piece made only of these words, joined
+    // with ", " or "; ".
+    (function () {
+      var MBW = { Archery: "Arc", Muzzleloader: "Arme à chargement par la bouche", "Youth muzzleloader": "Arme à chargement par la bouche (jeunes)",
+          "General (rifle)": "Générale (carabine)", "Shotgun and muzzleloader": "Fusil de chasse et arme à chargement par la bouche", "All equipment": "Toutes les armes",
+          "Licence by draw": "Permis par tirage", "Landowner draw": "Tirage des propriétaires", "Spring and fall": "Printemps et automne", "Archery only": "Arc seulement",
+          Spring: "Printemps", "Youth spring": "Printemps (jeunes)", Fall: "Automne", Winter: "Hiver", "Manitoba resident youth": "jeunes résidents du Manitoba",
+          "Manitoba residents": "résidents du Manitoba", "one bull": "un mâle", "one male": "un mâle", "one elk": "un wapiti", "one antlerless elk": "un wapiti sans bois",
+          "one elk or one bull moose": "un wapiti ou un orignal mâle", "one bull in the fall": "un mâle à l'automne", "one elk in December": "un wapiti en décembre",
+          "on the licence holder's own land": "sur la terre du titulaire du permis", "excludes CFB Shilo": "sauf la BFC Shilo", "one bearded turkey": "un dindon barbu",
+          "one turkey": "un dindon", "one wolf": "un loup", "two wolves": "deux loups", "one coyote": "un coyote", "written landowner permission": "permission écrite du propriétaire",
+          "the Whiteshell Game Bird Refuge is closed": "le refuge d'oiseaux de Whiteshell est fermé", "only the part in the RM of Macdonald": "seulement la partie dans la MR de Macdonald",
+          "Hecla Island closed": "île Hecla fermée", "an elk archery tag is also needed until Sept 20": "une étiquette de wapiti à l'arc est aussi requise jusqu'au 20 sept.",
+          "fall ends Sept 20 here": "l'automne finit le 20 sept. ici", "closed in parts of this GHA": "fermé dans certaines parties de cette zone",
+          "not in the Swan-Pelican Provincial Forest": "pas dans la forêt provinciale Swan-Pelican",
+          "only west of the Swan-Pelican Provincial Forest and south of Dawson Bay": "seulement à l'ouest de la forêt provinciale Swan-Pelican et au sud de la baie Dawson",
+          "the licence is for the fall or the winter season": "le permis est pour la saison d'automne ou d'hiver",
+          "Sept 21 - Oct 18 also needs a draw moose licence for the area": "du 21 sept. au 18 oct., un permis d'orignal par tirage pour la zone est aussi requis",
+          "no possession limit": "aucune limite de possession", "an elk draw licence: one elk or one bull moose": "un permis de wapiti par tirage : un wapiti ou un orignal mâle" };
+      var esc = function (x) { return x.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"); };
+      var P = "(?:" + Object.keys(MBW).sort(function (a, b) { return b.length - a.length; }).map(esc).join("|") + "|\\d+ (?:daily|possession)|bear zone [ABC]|In game bird zone \\d+|archery " + MONRE + " \\d{1,2} - " + MONRE + " \\d{1,2})";
+      var one = function (x) {
+        var n = /^(\d+) (daily|possession)$/.exec(x), z = /^bear zone ([ABC])$/.exec(x), g = /^In game bird zone (\d+)$/.exec(x), a = /^archery (.+)$/.exec(x);
+        return MBW[x] || (n ? n[1] + (n[2] === "daily" ? " par jour" : " en possession") : z ? "zone d'ours " + z[1] : g ? "Dans la zone d'oiseaux " + g[1] : a ? "à l'arc " + dt(a[1]) : x);
+      };
+      return [new RegExp("^" + P + "(?:(?:, |; )" + P + ")*$"), function (m) { return m.split("; ").map(function (p) { return MBW[p] || p.split(", ").map(one).join(", "); }).join("; "); }];
+    })(),
     [new RegExp("^(.+?): (?:(.+?), )?(" + MONRE + " \\d.*)$"), function (m, w, a, d) { return tt(w) + " : " + (a ? tt(a) + ", " : "") + dt(d); }],
     [new RegExp("^" + MONRE + " \\d.*(?: to | - )" + MONRE + " \\d.*$"), function (m) { return dt(m); }],
     [/^(\d+) a day$/, "$1 par jour"],

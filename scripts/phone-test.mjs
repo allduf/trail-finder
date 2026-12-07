@@ -875,6 +875,38 @@ async function sportRun(sport, dev) {
       if (c.n !== "WMU 320" || c.t !== "Rifle: Nov 1 - Nov 30; Archery only: Sep 1 - Oct 31" || c.w.join() !== "320") throw new Error(`a kept hunt reads as ${JSON.stringify(c)}`);
       if (b.name !== "WMU 104, 106, 112" || b.season !== "Sep 1 - Sep 26 (Archery Only)") throw new Error(`a one-season hunt reads as ${JSON.stringify(b)}`);
     }, 100);
+    // Manitoba's seasons were licence words with no dates ("Spring and fall General (rifle) seasons"), so no species ever
+    // showed in season there (Hunting review upgrade, alex 2026-12-06). Now each GHA gets dated rows (scripts/hunting-mb.mjs):
+    // a species only where Manitoba's GHA table lists it, birds read from the table's lines (residents only), and the card
+    // shows them.
+    await step(p, sport, "Manitoba seasons have dates", async () => {
+      const { mbDated, MB_ROWS } = await import("./hunting-mb.mjs");
+      const DATES = /^(?:[A-Z][a-z]{2,4} \d{1,2} - [A-Z][a-z]{2,4} \d{1,2})(?:, [A-Z][a-z]{2,4} \d{1,2} - [A-Z][a-z]{2,4} \d{1,2})*$/;
+      const bad = MB_ROWS.filter((r) => !DATES.test(r[3]) || !r[4].length);
+      if (bad.length) throw new Error(`hand rows with dates the app can't read: ${bad.map((r) => `${r[0]} "${r[3]}"`).join(", ")}`);
+      const t = [["Black bear", "Spring and fall"], ["Elk", "Draw"], ["Gray wolf and coyote", "Fall"],
+        ["Migratory game birds", "Portion in Game Bird Hunting Zone 1:\nResident, Canadian Resident, and Non-Canadian Resident:\nWhite Geese (Snow) - Apr. 15 - June 15, Aug. 15 - Oct. 31 - Bag Limit = 50 daily/no possession limit\n\nNon-Canadian Resident:\nDucks - Sep. 8 - Nov. 30 - Bag Limit = 8 daily/24 possession"]];
+      const r = mbDated("13", t), line = (sp) => r.filter((x) => x[0] === sp).map((x) => x[3]).join(" / ");
+      if (line("Black bear") !== "Apr 27 - June 21, Aug 15 - Sept 20") throw new Error(`GHA 13 black bear reads "${line("Black bear")}", not "Apr 27 - June 21, Aug 15 - Sept 20"`);
+      if (line("Moose") || line("White-tailed deer")) throw new Error("a species not in the GHA's table got dates");
+      if (line("White Geese (Snow)") !== "Apr 15 - June 15, Aug 15 - Oct 31") throw new Error(`a bird line reads "${line("White Geese (Snow)")}"`);
+      if (line("Ducks")) throw new Error("a non-Canadian resident line was read as the residents' season");
+      if (!line("Elk") || !line("Gray wolf") || !line("Coyote")) throw new Error("GHA 13 lost its elk, wolf or coyote dates");
+      // The trip seasons: GHA 13 (Porcupine Mountain) with a stand-in seasons-mb.json in the new shape, on a page of its
+      // own (hunting.js keeps each file it read, so the main page could hold the real one; nothing else sees the stand-in).
+      const pg = await p.ctx.newPage();
+      await pg.route("**/data/hunting/seasons-mb.json*", (rt) => rt.fulfill({ contentType: "application/json", body: JSON.stringify({ src: "Manitoba GHA Hunting Season Table",
+        url: "https://www.gov.mb.ca/", datesSrc: "Manitoba Hunting Guide 2026", gha: { 13: t }, wmu: { 13: [["Gray wolf", "", "one wolf", "Jan 1 - Dec 31", 0], ["Black bear", "Spring and fall", "bear zone B", "Apr 27 - June 21, Aug 15 - Sept 20", 0]] } }) }));
+      let z;
+      try {
+        await pg.goto(SITE + "index.html", { waitUntil: "domcontentloaded", timeout: 60_000 });
+        await pg.waitForFunction(() => window.tfHunt && window.tfHunt.trip && window.tfHunt.trip.seasonsAt, null, { timeout: 20_000 });
+        z = await pg.evaluate(() => window.tfHunt.trip.seasonsAt(52.5719, -101.3629));
+      } finally { await pg.close().catch(() => {}); }
+      const mb = (z || []).find((u) => u.p === "mb");
+      if (!mb) throw new Error("no Manitoba GHA at Porcupine Mountain (zones-mb.json missing?)");
+      if (!mb.rows || !mb.rows.some((x) => x[0] === "Gray wolf") || !/Manitoba Hunting Guide/.test(mb.src)) throw new Error(`GHA 13's trip seasons have no dated rows (${JSON.stringify(mb.rows).slice(0, 80)})`);
+    }, 100);
     // "Light and moon" wrote "5:40 PM" under a Today line saying "5:41 p.m.", and "PM" in French too.
     await step(p, sport, "Hunting times are written the app's one way", async () => {
       await page.waitForFunction(() => /Sunrise/.test((document.getElementById("hnSky") || {}).textContent || ""), null, { timeout: 8000 })
