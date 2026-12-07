@@ -1683,6 +1683,7 @@ body.sport-alt #rideMapBtn { display: none !important; }
       <li><b>Plan a route</b>: tap stops and pick Most dirt, Mix or Paved. It checks gas range and known closures, then ▶ Ride it speaks each turn.</li>
       <li><b>ADV routes</b>: classic adventure routes across Canada that suit your bike.</li>
       <li><b>Check-in alarm</b> rings if you stop moving, then offers to text your contact where you are.</li>
+      <li><b>Group ride</b> (Ride tab): every rider who joins from your link shows on one map, with how far each one is from you.</li>
     </ul>
     <h3 id="aboutHike">🥾 Hiking</h3>
     <ul class="about-quick">
@@ -6647,7 +6648,8 @@ out body;`;
       ${mtb ? card("biketrip", "🏕", "Bike trips", "Bikepacking or a base camp: camps, rides, loam each day") : ""}
       ${sportOf() === "moto" ? card("moto-plan", "✎", "Plan a moto route", "Most dirt, a mix, or curvy paved roads, for your bike") + card("moto-routes", "📂", "Ride a saved moto route", "Routes you planned and saved") : ""}
       ${rideRows()}
-      ${window.tfLive ? card("live", "📡", "Share my live location", window.tfLive.sharing() ? "On now: tap to send the link or stop" : "Friends and family see where you are") : ""}`;   // My rides and Add a trail live in Saved; Offline maps in Saved
+      ${!window.tfLive ? "" : sportOf() === "moto" ? card("live", "👥", "Group ride", window.tfLive.sharing() ? "On now: tap to send the link or stop" : "Every rider in your group on one map")
+        : card("live", "📡", "Share my live location", window.tfLive.sharing() ? "On now: tap to send the link or stop" : "Friends and family see where you are")}`;   // My rides and Add a trail live in Saved; Offline maps in Saved
     // (and at the bottom of Layers), Live location here only (one home each, test of 2026-11-29)
     // Saved in each sport is that sport's own (alex, 2026-10-26: "every mode should have its own feature"): no bike
     // folders or routes in Skiing, Hunting or Fishing, but their log and the points saved in them (ski-points.js #spBox).

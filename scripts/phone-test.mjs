@@ -1047,6 +1047,64 @@ async function sportRun(sport, dev) {
     await page.evaluate(() => window.tfMotoDay && window.tfMotoDay.close());
   }
 
+  // Group ride (live.js, alex 2026-12-07): a group's link opened in Adventure moto shows the riders' bar over the map with
+  // each rider, their initials told apart when two would match (alex: "make your friends tag their initials so you can
+  // differentiate every friend if you are more than 2") and a rider not heard from for 3 minutes in red, first, with
+  // "No contact for ..." (alex: "easy to see if the connection is lost between rider like the tag shows red"). The
+  // server is a stand-in here; nothing is shared from this phone.
+  if (sport === "moto") {
+    const now = Date.now(), iso = (ms) => new Date(ms).toISOString();
+    const rows = [
+      { id: "riderAAAAAAA", name: "Sam Lee", sport: "moto", lat: 50.13, lon: -122.95, acc: 8, speed: 10, due: null, until: iso(now + 6e6), track: [[50.12, -122.96, 0], [50.13, -122.95, 0]], updated_at: iso(now - 30e3) },
+      { id: "riderBBBBBBB", name: "Steve Lavoie", sport: "moto", lat: 50.10, lon: -122.98, acc: 8, speed: 0, due: null, until: iso(now + 6e6), track: [], updated_at: iso(now - 7 * 60e3) },
+      { id: "riderCCCCCCC", name: "Émilie", sport: "moto", lat: 50.12, lon: -122.96, acc: 8, speed: 5, due: null, until: iso(now + 6e6), track: [], updated_at: iso(now - 20e3) },
+    ];
+    await page.route("**/rest/v1/rpc/live_get", (r) => r.fulfill({ contentType: "application/json", body: JSON.stringify(rows) }));
+    await step(p, sport, "Group ride: riders on one map", async () => {
+      await page.evaluate(() => { location.hash = "#live=PhoneTestGroup01"; });
+      await page.waitForSelector(".lv-bar:not([hidden]) .lv-chip[data-go]", { timeout: 8000 });
+      const r = await page.evaluate(() => ({
+        chips: [...document.querySelectorAll(".lv-bar .lv-chip[data-go]")].map((c) => ({ pin: c.querySelector(".lv-pin").textContent, lost: c.classList.contains("lost"), text: c.textContent.replace(/\s+/g, " ").trim() })),
+        pins: [...document.querySelectorAll(".leaflet-marker-icon .lv-pin")].filter((e) => !e.closest(".lv-bar, dialog")).length,
+        redTag: [...new Set([...document.querySelectorAll(".leaflet-tooltip.lv-name.lost")].filter((t) => t.offsetParent).map((t) => t.textContent.trim()))],
+      }));
+      if (r.chips.length !== 3) throw new Error(`the bar lists ${r.chips.length} riders, not 3`);
+      if (r.pins < 3) throw new Error(`${r.pins} rider dots on the map, not 3`);
+      const pins = r.chips.map((c) => c.pin);
+      if (new Set(pins).size !== 3 || !pins.includes("Sa") || !pins.includes("St") || !pins.includes("É")) throw new Error(`initials not told apart: ${pins.join(", ")}`);
+      if (!r.chips[0].lost || !/No contact for 7 min/.test(r.chips[0].text)) throw new Error(`the rider with no contact for 7 min isn't first and red: ${r.chips[0].text}`);
+      if (r.chips.slice(1).some((c) => c.lost)) throw new Error("a rider heard from under 3 min ago shows as no contact");
+      if (r.redTag.join() !== "Steve Lavoie") throw new Error(`red name tags: ${r.redTag.join(", ") || "none"}`);
+    }, 500);
+    // With signal and with none at once (alex 2026-12-07: "make sure the share location will work perfectly when you have
+    // signal too", and Bluetooth stays on with signal so a no-signal stretch leaves no gap): a rider heard over the
+    // internet and over Bluetooth (nearby.js) is one dot at the newest position, a rider heard only over Bluetooth shows
+    // too, and the rider whose server position is 7 min old but who was heard nearby a moment ago isn't red.
+    await step(p, sport, "Group ride: signal and no signal together", async () => {
+      const r = await page.evaluate(async () => {
+        const now = Date.now();
+        window.tfNearby = { riders: () => [
+          { id: "riderBBBBBBB", name: "Steve Lavoie", lat: 50.101, lon: -122.981, at: now - 10e3, via: "phone", grp: "PhoneTestGroup01", track: [[50.1005, -122.9805, now - 40e3], [50.101, -122.981, now - 10e3]] },
+          { id: "riderDDDDDDD", name: "Dana Roy", lat: 50.11, lon: -122.97, at: now - 15e3, via: "radio", grp: "PhoneTestGroup01" },
+        ] };
+        window.dispatchEvent(new Event("tf:nearby"));
+        await new Promise((ok) => setTimeout(ok, 100));
+        const chips = [...document.querySelectorAll(".lv-bar .lv-chip[data-go]")].map((c) => ({ id: c.dataset.go.split("|")[1], lost: c.classList.contains("lost"), text: c.textContent.replace(/\s+/g, " ").trim() }));
+        const dots = [...document.querySelectorAll(".leaflet-marker-icon .lv-pin")].filter((e) => !e.closest(".lv-bar, dialog")).length;
+        delete window.tfNearby; window.dispatchEvent(new Event("tf:nearby"));
+        return { chips, dots };
+      });
+      if (r.chips.length !== 4 || r.dots !== 4) throw new Error(`${r.chips.length} riders listed and ${r.dots} dots, not 4 each (one per rider)`);
+      const steve = r.chips.find((c) => c.id === "riderBBBBBBB"), dana = r.chips.find((c) => c.id === "riderDDDDDDD");
+      if (!steve || steve.lost || !/Via Bluetooth/.test(steve.text)) throw new Error(`the rider heard over Bluetooth a moment ago: ${steve ? steve.text : "missing"}`);
+      if (!dana || !/Via radio/.test(dana.text)) throw new Error(`the rider heard only by radio: ${dana ? dana.text : "missing"}`);
+    }, 300);
+    // Out of Adventure moto the bar goes, and the group is forgotten for the next steps.
+    await page.unroute("**/rest/v1/rpc/live_get");
+    await page.evaluate(() => { window.tfLive.open(); const f = document.querySelector('dialog.live [data-a="forget"]'); if (f) f.click(); document.querySelector("dialog.live").close(); });
+    note(p, sport, "Group ride: bar gone once the group is forgotten", await page.evaluate(() => { const b = document.querySelector(".lv-bar"); return !b || b.hidden; }), "the riders' bar still shows");
+  }
+
   if (!desk) {
     // The bottom bar's tabs this sport shows (Map, the sport's own Find/Routes/Hunt/Fish/Roads, Ride, Saved, More).
     const tabs = await page.$$eval("#tabbar button[data-nav]", (bs) => bs.filter((b) => b.offsetParent && getComputedStyle(b).display !== "none")
