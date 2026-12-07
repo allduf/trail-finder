@@ -171,7 +171,7 @@
     const wait = (f) => new Promise((ok) => setTimeout(ok, 2500)).then(f);
     try {
       return await Promise.any([overpass("https://overpass-api.de/api/interpreter"),
-        wait(() => overpass("https://overpass.private.coffee/api/interpreter")), wait(osmApi)]);
+        wait(() => overpass("https://maps.mail.ru/osm/tools/overpass/api/interpreter")), wait(osmApi)]);
     } catch { return null; }
   }
   // Loads the squares around stretches with no mapped way (their ends first, then along them; up to 12).

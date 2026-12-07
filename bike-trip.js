@@ -85,7 +85,7 @@ body.sport-alt #bkTripBtn { display: none; }`;
   // elsewhere (kept for the session). Each place: { id, k, ll, n, x (its tags) }.
   const places = new Map(), zonesAsked = new Set(), sqAsked = new Set();
   const absorb = (list) => (list || []).forEach((p) => { if (KIND[p[1]] && !places.has(p[0])) places.set(p[0], { id: p[0], k: p[1], ll: [p[2], p[3]], n: p[4], x: p[5] || {} }); });
-  const OVERPASS = ["https://overpass-api.de/api/interpreter", "https://overpass.private.coffee/api/interpreter"];
+  const OVERPASS = ["https://overpass-api.de/api/interpreter", "https://maps.mail.ru/osm/tools/overpass/api/interpreter"];
   const kindOf = (g) => (g.tourism === "camp_site" ? "camp" : /^(alpine_hut|wilderness_hut)$/.test(g.tourism || "") || g.amenity === "shelter" ? "hut" : g.amenity === "drinking_water" ? "water" : null);
   async function loadPlaces(c) {
     if (!c) return;
