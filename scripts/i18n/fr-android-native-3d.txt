@@ -1,0 +1,1 @@
+Android app: the 3D map is now drawn by the phone itself, as on iPhone, for smoother moving and turning (app build 293 and later). ||| Appli Android : la carte 3D est maintenant dessinée par le téléphone lui-même, comme sur iPhone, pour des déplacements et des rotations plus fluides (version 293 de l'appli et suivantes).
