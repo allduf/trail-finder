@@ -2336,7 +2336,7 @@ body:not(.sport-ski) details.legend.sk-key { display: none !important; }
     // A hut or parking lot with a fee and no website mapped: an official one checked by hand, or its operator's
     // (place-site.js; alex 2026-12-07: "All the places that have fees add the link to their website").
     const PS = window.tfPlaceSite, g = r.tags || {};
-    if (r.lat != null && /^[nwr]\d+$/.test(r.id || "") && PS && PS.find && !PS.url(g.website || g.url || g["contact:website"])) {
+    if (r.lat != null && /^[nwr]\d+$/.test(r.id || "") && PS && PS.find && !(PS.url(g.website) || PS.url(g.url) || PS.url(g["contact:website"]))) {
       const f = PS.find(r.id, g, r.kind === "parking" ? "park" : r.kind);
       if (f) plain.push([PS.label(f), f.u]);
     }

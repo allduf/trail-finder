@@ -1052,6 +1052,8 @@ body:not(.sport-moto) .mt-flybar { display: none !important; }
   async function pinDetails(k, p) {
     const id = k === "rec" ? "" : String(p[4] || ""), key = id || `${p[0]},${p[1]}`;
     if (pinCache.has(key)) return pinCache.get(key);
+    // The hand-checked site list (place-site.js) is asked for at once, next to OpenStreetMap, not after it.
+    const PS = window.tfPlaceSite, osmId = /^[nwr][0-9a-z]+$/.test(id) ? id[0] + parseInt(id.slice(1), 36) : "", siteList = osmId && PS && PS.load ? PS.load() : null;
     const [osm, ele] = await Promise.all([
       /^[nwr][0-9a-z]+$/.test(id) ? getJ(`https://api.openstreetmap.org/api/0.6/${OSM_TYPE[id[0]]}/${parseInt(id.slice(1), 36)}.json`, 10000).catch(() => null) : null,
       heightMemo(p)]);
@@ -1095,9 +1097,8 @@ body:not(.sport-moto) .mt-flybar { display: none !important; }
     // Its website as mapped, or for a place with a fee an official one checked by hand or its operator's (place-site.js;
     // alex 2026-12-07: "All the places that have fees add the link to their website").
     let web = urlOk(t.website || t["contact:website"] || t.url || ""), webLabel = "Website";
-    const PS = window.tfPlaceSite, osmId = el ? id[0] + parseInt(id.slice(1), 36) : "";
     if (!web && el && PS && PS.find) {
-      if (PS.waits(osmId, t)) await PS.load();
+      if (siteList && PS.waits(osmId, t)) await siteList;
       const f = PS.find(osmId, t, k);
       if (f) { web = f.u; webLabel = PS.label(f); }
     }

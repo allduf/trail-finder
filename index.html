@@ -8174,8 +8174,10 @@ out body;`;
     // Opened before the hand-checked site list came in: add the link when it does.
     const PS = window.tfPlaceSite;
     if (!isRec && PS && PS.waits && PS.waits(x.id, x.t)) PS.load().then(() => {
-      const row = live() && el.querySelector(".mp-row"), l = siteLink(x);
-      if (row && l && !row.querySelector("[data-site]")) row.insertAdjacentHTML("beforeend", l.replace(/^ · /, ""));
+      const row = live() && el.querySelector(".mp-row"), l = siteLink(x).replace(/^ · /, "");
+      if (!row || !l) return;
+      const old = row.querySelector("[data-site]");
+      if (old) old.outerHTML = l; else if (row.firstElementChild) row.firstElementChild.insertAdjacentHTML("afterend", l); else row.insertAdjacentHTML("beforeend", l);
     });
     // Where rides start (trailheads, parking, rec sites, repair stands): the Loam index there today, the same reading
     // as the trails' (Open-Meteo soil moisture, tuned by rider reports).

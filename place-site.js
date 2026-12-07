@@ -62,11 +62,13 @@
   var hand = null, loading = null;
   function load() {
     if (!loading) loading = fetch("data/place-sites.json" + (window.tfVer ? "?v=" + window.tfVer : ""))
-      .then(function (r) { return r.ok ? r.json() : null; })
+      .then(function (r) { if (!r.ok) throw new Error("place-sites " + r.status); return r.json(); })
       .then(function (j) { hand = (j && j.places) || {}; return hand; })
-      .catch(function () { hand = {}; return hand; });
+      // A failed load (no signal at that moment) is not kept: the next card asks again.
+      .catch(function () { loading = null; return {}; });
     return loading;
   }
+  var ownUrl = function (t) { return !!t && !!(url(t.website) || url(t["contact:website"]) || url(t.url)); };
   // id: OpenStreetMap id as "n123", "w123" or "r123" (decimal); tags: the place's tags; kind: "park" for parking.
   function find(id, t, kind) {
     t = t || {};
@@ -79,8 +81,9 @@
     return op ? { u: op, operator: true } : null;
   }
   var label = function (f) { return f && f.operator ? "Operator's website" : "Website"; };
-  // Does this place still want the hand list? (a fee, no website of its own, list not in yet)
-  var waits = function (id, t) { return !hand && !!id && fee(t) && !find(id, t); };
+  // Does this place still want the hand list? (a fee, no website of its own, list not in yet). An operator's site found
+  // meanwhile still waits: a hand-checked page for the place wins over it.
+  var waits = function (id, t) { return !hand && !!id && fee(t) && !ownUrl(t); };
   window.tfPlaceSite = { find: find, load: load, url: url, label: label, waits: waits, opSite: opSite, OPS: OPS };
   // The list is small: load it when the page is idle, so a card almost always has it at once.
   var idle = window.requestIdleCallback || function (f) { return setTimeout(f, 3000); };

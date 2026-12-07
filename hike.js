@@ -900,15 +900,18 @@ out center tags qt;`;
         <div class="hk-row" data-acts>
           ${p.k === "climb" ? `<button type="button" class="hk-pill go" data-approach="${esc(p.id)}">${svg(IC.plan, 16)}Plan approach</button>` : ""}
           <a class="hk-pill${p.k === "climb" ? "" : " go"}" href="${dirUrl(p.ll)}" target="_blank" rel="noopener">${svg(IC.car, 16)}Directions</a>
-          ${book ? `<a class="hk-pill" href="${esc(book)}" target="_blank" rel="noopener">${svg(IC.link, 16)}${t["reservation:website"] || p.x["reservation:website"] ? "Book" : "Website"}</a>` : site ? siteBtn(site) : ""}
+          ${book ? `<a class="hk-pill" data-book href="${esc(book)}" target="_blank" rel="noopener">${svg(IC.link, 16)}${t["reservation:website"] || p.x["reservation:website"] ? "Book" : "Website"}</a>` : site ? siteBtn(site) : ""}
         </div>
         <div data-here></div>
         ${p.id[0] !== "j" ? `<p class="hk-note">On <a href="https://www.openstreetmap.org/${{ n: "node", w: "way", r: "relation" }[p.id[0]]}/${p.id.slice(1)}" target="_blank" rel="noopener">OpenStreetMap</a>.</p>` : ""}`;
       if (Array.isArray(p.photos)) bindHikePh(el, p.photos);
-      // The hand-checked list loads once at idle; a card opened before it came adds the link when it does.
-      if (!book && !site && PS && PS.waits && PS.waits(p.id, p.x)) PS.load().then(() => {
+      // The hand-checked list loads once at idle; a card opened before it came adds (or swaps in) the link when it does.
+      // A card redrawn meanwhile with a Book link (the hut club's) keeps just that one.
+      if (!book && PS && PS.waits && PS.waits(p.id, p.x)) PS.load().then(() => {
         const f = curPlace === p && PS.find(p.id, p.x, p.k), row = f && el.querySelector("[data-acts]");
-        if (row && !row.querySelector("[data-site]")) row.insertAdjacentHTML("beforeend", siteBtn(f));
+        if (!row || row.querySelector("[data-book]")) return;
+        const old = row.querySelector("[data-site]");
+        if (!old) row.insertAdjacentHTML("beforeend", siteBtn(f)); else if (old.getAttribute("href") !== f.u) old.outerHTML = siteBtn(f);
       });
       cardDrawn("place", el, p);
       // At this spot (point-info.js): weather there for 3 days (3 models checked), sunrise and sunset, BC fire bans and
