@@ -1387,7 +1387,10 @@ async function lateCrashCheck() {
       addEventListener: noop, setInterval: noop, setTimeout: noop, clearTimeout: noop, screen: { width: 440, height: 956 },
       crypto: { randomUUID: () => "00000000-0000-0000-0000-000000000000" }, performance: { now: () => 0, getEntriesByType: () => [] },
       fetch: () => Promise.resolve({ ok: true }), tfAccount: { enabled: true, url: "https://x", key: "k" },
-      Capacitor: { isNativePlatform: () => true, getPlatform: () => "ios", Plugins: {}, registerPlugin: () => ({ health: () => Promise.resolve(health) }) } };
+      // As the apps' own bridge gives it: Capacitor.Plugins only, no registerPlugin (that comes with Capacitor's npm
+      // package, which the site doesn't load). A stand-in with registerPlugin hid that health() was never asked
+      // (alex's crash alert 2026-12-06, 6:15 PM: the line couldn't say whether the page or the whole app restarted).
+      Capacitor: { isNativePlatform: () => true, getPlatform: () => "ios", Plugins: { TrailMap: { health: () => Promise.resolve(health) } } } };
     w.window = w;
     vm.runInNewContext(src, w);
     for (let i = 0; i < 5; i++) await new Promise((r) => setImmediate(r));
@@ -1400,7 +1403,47 @@ async function lateCrashCheck() {
   if (!late) problems.push("a crash reopened 2 minutes later isn't reported");
   else if (!/ski/.test(late) || !/min later/.test(late)) problems.push(`the late crash line lacks the place or the time: "${late}"`);
   if (await run(120e3, { started: now - 1000, warnings: 0, lastWarning: 0, freeAtWarning: 0, lastCrash: 0 })) problems.push("an app that ended normally reads as a crash");
-  if (!(await run(2000, { started: now - 1000, warnings: 0, lastWarning: 0, freeAtWarning: 0, lastCrash: now - 5000 }))) problems.push("a quick restart is no longer reported");
+  const pageOnly = await run(2000, { started: now - 60e3, warnings: 0, lastWarning: 0, freeAtWarning: 0, lastCrash: 0 });
+  if (!/page only/.test(pageOnly)) problems.push(`a page-only restart doesn't say so: "${pageOnly}"`);
+  const quick = await run(2000, { started: now - 1000, warnings: 1, lastWarning: now - 4000, freeAtWarning: 90, lastCrash: now - 5000 });
+  if (!quick) problems.push("a quick restart is no longer reported");
+  else if (!/whole app/.test(quick) || !/low memory/.test(quick)) problems.push(`the quick restart line doesn't say what restarted or the memory warning (the app's health() wasn't asked): "${quick}"`);
+  // The place is kept as soon as the sport or the tab shows a change, not at the next 5 s (alex 2026-12-06: the crash
+  // came 2 s after picking Skiing and its Ski tab, and the alert read "MTB · Trails tab"), and only after the page's own
+  // handlers have run (the tab bar moves on its own next turn): timers here wait until flushed.
+  {
+    const store = new Map([["tf:useOn", "1"]]);
+    const st = { getItem: (k) => (store.has(k) ? store.get(k) : null), setItem: (k, v) => store.set(k, String(v)), removeItem: (k) => store.delete(k) };
+    const noop = () => {}, timers = [], watchers = [];
+    const cls = new Set(["sport-mtb"]);
+    let tab = "Trails";
+    const body = { classList: { contains: (c) => cls.has(c) } }, bar = {};
+    class MutationObserver { constructor(f) { this.f = f; } observe(el) { watchers.push([el, this.f]); } disconnect() {} }
+    const changed = (el) => watchers.filter(([e]) => e === el).forEach(([, f]) => f([]));
+    const w = { localStorage: st, sessionStorage: { getItem: () => null, setItem: noop, removeItem: noop }, MutationObserver,
+      navigator: { webdriver: false, userAgent: "Mozilla/5.0 (iPhone; CPU iPhone OS 18_5 like Mac OS X)", onLine: true, maxTouchPoints: 5 },
+      location: { protocol: "https:", hostname: "trailfinderapp.ca", pathname: "/", href: "https://trailfinderapp.ca/", search: "" },
+      document: { currentScript: null, visibilityState: "visible", readyState: "loading", addEventListener: noop,
+        getElementById: (id) => (id === "tabbar" ? bar : null), querySelector: (q) => (q === "#tabbar [aria-current=true]" ? { textContent: tab } : null), body },
+      addEventListener: noop, setInterval: noop, setTimeout: (f) => timers.push(f), clearTimeout: noop, screen: { width: 440, height: 956 },
+      crypto: { randomUUID: () => "00000000-0000-0000-0000-000000000000" }, performance: { now: () => 0, getEntriesByType: () => [] },
+      fetch: () => Promise.resolve({ ok: true }), tfAccount: { enabled: true, url: "https://x", key: "k" },
+      Capacitor: { isNativePlatform: () => true, getPlatform: () => "ios", Plugins: {} } };
+    w.window = w;
+    vm.runInNewContext(src, w);
+    const flush = () => { while (timers.length) timers.shift()(); };
+    flush();
+    // Skiing picked (a pick, a resort from search or a link): the sport class first, the tab bar on the page's next turn.
+    cls.clear(); cls.add("sport-ski"); changed(body);
+    timers.unshift(() => { tab = "Map"; changed(bar); });
+    flush();
+    const afterSport = store.get("tf:useCtx") || "";
+    tab = "Ski"; changed(bar); flush();
+    const afterTab = store.get("tf:useCtx") || "";
+    if (!/^ski\b/.test(afterSport) || !/Map tab/.test(afterSport)) problems.push(`a sport switch isn't kept at once for a crash line, after the page's own turn (it reads "${afterSport}")`);
+    if (!/Ski tab/.test(afterTab)) problems.push(`a tab change isn't kept at once for a crash line (it reads "${afterTab}")`);
+  }
+
   const ios = await readFile(join(root, "ios-app/plugins/TrailMap/ios/Sources/TrailMap/AppHealth.swift"), "utf8").catch(() => "");
   const and = await readFile(join(root, "android-app/plugins/TrailMap/android/src/main/java/com/allduf/trailmap/AppHealth.java"), "utf8").catch(() => "");
   if (!/"lastCrash"/.test(ios)) problems.push("the iPhone app (AppHealth.swift) no longer gives lastCrash");
