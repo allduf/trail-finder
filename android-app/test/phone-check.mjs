@@ -85,7 +85,7 @@ const front = () => /mResumedActivity|topResumedActivity/.test(adb("shell dumpsy
     share: String(navigator.share).includes("Share.share"), safeTop: getComputedStyle(document.documentElement).getPropertyValue("--safe-area-inset-top") }; })()`);
   console.log(JSON.stringify(info));
   ok(info.platform === "android" && info.native, "Capacitor sees the Android app");
-  for (const p of ["TrailGps", "App", "Device", "Haptics", "Share", "KeepAwake", "SplashScreen", "SystemBars"]) ok(info.plugins.includes(p), `plugin ${p}`);
+  for (const p of ["TrailGps", "TrailMesh", "App", "Device", "Haptics", "Share", "KeepAwake", "SplashScreen", "SystemBars"]) ok(info.plugins.includes(p), `plugin ${p}`);
   ok(["start", "stop", "fixes", "speak", "cues", "live", "activity", "turns"].every((m) => info.gps.includes(m)), "TrailGps has every iPhone call", info.gps.join(", "));
   ok(info.inApp, "native.js ran (html.in-app)");
   ok(info.tfGps, "rides record with the app's own GPS (tfGps.native)");
