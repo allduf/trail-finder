@@ -223,13 +223,15 @@ public class TrailGpsPlugin: CAPPlugin, CAPBridgedPlugin, CLLocationManagerDeleg
     // Live location on or off. On: the GPS starts (if it wasn't recording already) and each fix may be sent.
     @objc func live(_ call: CAPPluginCall) {
         let grp = call.getString("grp") ?? ""
+        // Seconds between sends: 20, or 30 with the group ride battery saver (live.js), kept to 10-120. Worked out here, not
+        // inside the list below (a long mixed list is slow for Swift to type-check).
+        let askedEvery: Double = call.getDouble("every") ?? 20
+        let every: Double = Swift.min(120, Swift.max(10, askedEvery))
         let cfg: [String: Any]? = grp.isEmpty ? nil : [
             "url": call.getString("url") ?? "", "key": call.getString("key") ?? "", "grp": grp,
             "id": call.getString("id") ?? "", "secret": call.getString("secret") ?? "",
             "name": call.getString("name") ?? "", "sport": call.getString("sport") ?? "",
-            "due": call.getDouble("due") ?? 0, "until": call.getDouble("until") ?? 0,
-            // seconds between sends: 20, or 30 with the group ride battery saver (live.js), kept to 10-120
-            "every": min(120, max(10, call.getDouble("every") ?? 20))
+            "due": call.getDouble("due") ?? 0, "until": call.getDouble("until") ?? 0, "every": every
         ]
         DispatchQueue.main.async {
             self.liveCfg = cfg
