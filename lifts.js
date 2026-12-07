@@ -280,7 +280,7 @@ dialog.lf-dlg .lf-today dd { font-weight: 400; overflow-wrap: anywhere; }
   dlg.className = "lf-dlg";
   dlg.setAttribute("aria-label", "Lift details");
   document.body.appendChild(dlg);
-  const fmtLen = (m) => (m >= 1000 ? `${(m / 1000).toFixed(1)} km` : `${Math.round(m / 10) * 10} m`);
+  const fmtLen = (m) => (window.tfUnits && window.tfUnits.imp() ? window.tfUnits.dist(m) : (m >= 1000 ? `${(m / 1000).toFixed(1)} km` : `${Math.round(m / 10) * 10} m`));
   const fmtT = (s) => String(s).replace(/^0(\d)/, "$1").replace(/\s+/g, "").toLowerCase();
   // Ride time: the mapped one, else from usual speeds (gondolas and fast chairs about 5 m/s, fixed chairs 2.3 m/s).
   function rideMin(l) {

@@ -57,7 +57,7 @@
     while (s.length > MAX_PTS) s = simplify(pts, tol *= 1.5);
     return s;
   }
-  const fmtM = (m) => (m >= 1000 ? (m / 1000).toFixed(1) + " km" : Math.round(m / 10) * 10 + " m");
+  const fmtM = (m) => (window.tfUnits && window.tfUnits.imp() ? window.tfUnits.dist(m) : (m >= 1000 ? (m / 1000).toFixed(1) + " km" : Math.round(m / 10) * 10 + " m"));
   const fmtDay = (t) => new Date(t).toLocaleDateString(undefined, { year: "numeric", month: "short", day: "numeric" });
   const middle = (g) => g[Math.floor(g.length / 2)];
 

@@ -1083,6 +1083,44 @@ async function sportRun(sport, dev) {
     await page.evaluate(() => window.tfMotoDay && window.tfMotoDay.close());
   }
 
+  // Open a GPX file in Adventure moto (ADV research 2026-12-07: riders bring routes from clubs, friends and other apps).
+  // A file with two tracks and a point: the pick list, then the file's line kept as it is on Plan a route (no style
+  // buttons that would plan it again), with its point listed; a file that isn't GPX says so.
+  if (sport === "moto") {
+    await step(p, sport, "Open a GPX file", async () => {
+      const trk = (name, pts) => `<trk><name>${name}</name><trkseg>${pts.map(([a, b]) => `<trkpt lat="${a}" lon="${b}"/>`).join("")}</trkseg></trk>`;
+      const line = (lat, lon, n) => Array.from({ length: n }, (_, i) => [+(lat + i * 0.002).toFixed(5), +(lon + i * 0.001).toFixed(5)]);
+      const gpx = `<?xml version="1.0"?><gpx version="1.1" creator="test" xmlns="http://www.topografix.com/GPX/1/1"><wpt lat="49.8" lon="-123.08"><name>Gas on the way</name></wpt>${trk("Day one", line(49.7, -123.15, 40))}${trk("Day two", line(49.78, -123.11, 60))}</gpx>`;
+      const openFile = async (name, text) => {
+        await page.evaluate(() => document.getElementById("mtRoutesBtn").click());
+        await page.locator("#mtRoute .mt-file input").setInputFiles({ name, mimeType: "application/gpx+xml", buffer: Buffer.from(text) });
+      };
+      await openFile("not-a-route.gpx", "<html><body>hello</body></html>");
+      await page.waitForFunction(() => /couldn't be read as a GPX file/.test((document.getElementById("mtHint") || {}).textContent || ""), null, { timeout: 5000 })
+        .catch(() => { throw new Error("a file that isn't GPX didn't say so"); });
+      await openFile("squamish-days.gpx", gpx);
+      await page.waitForFunction(() => document.querySelectorAll("#mtRoute [data-gl]").length === 2, null, { timeout: 5000 })
+        .catch(() => { throw new Error("the file's two tracks weren't offered to pick from"); });
+      await page.locator('#mtRoute [data-gl="1"]').click();
+      await page.locator("#tfRisk [data-rk=ok]").click({ timeout: 3000 }).catch(() => {});
+      await page.waitForFunction(() => { const t = (document.getElementById("mtRoute") || {}).textContent || ""; return /From your GPX file/.test(t) && /Day two/.test(t); }, null, { timeout: 8000 })
+        .catch(() => { throw new Error("the picked track didn't open on Plan a route"); });
+      const got = await page.evaluate(() => ({ styles: document.querySelectorAll("#mtRoute [data-style]").length, pts: /Points in the file \(1\)/.test(document.getElementById("mtRoute").textContent), ride: !!document.querySelector('#mtRoute [data-r="ride"]') }));
+      if (got.styles) throw new Error("style buttons show on a file's route (they would plan it again)");
+      if (!got.pts) throw new Error("the file's point isn't listed");
+      if (!got.ride) throw new Error("no Ride it on the file's route");
+      // 2-second rule: a long file (30,000 points, about 2.5 MB) opens on Plan a route in under 2 s, timed in the page.
+      const big = `<?xml version="1.0"?><gpx version="1.1" xmlns="http://www.topografix.com/GPX/1/1"><trk><name>Long file</name><trkseg>${Array.from({ length: 30000 }, (_, i) => `<trkpt lat="${(50.3 + i * 0.00012).toFixed(6)}" lon="${(-122.8 + Math.sin(i / 300) * 0.05).toFixed(6)}"><ele>500</ele><time>2026-06-01T10:00:00Z</time></trkpt>`).join("")}</trkseg></trk></gpx>`;
+      await page.evaluate(() => { window.__gpxT0 = 0; window.__gpxT1 = 0; document.addEventListener("change", () => { window.__gpxT0 = performance.now(); }, { capture: true, once: true }); });
+      await openFile("long.gpx", big);
+      await page.waitForFunction(() => { if (/Long file/.test(document.getElementById("mtRoute").textContent)) { window.__gpxT1 = window.__gpxT1 || performance.now(); return true; } return false; }, null, { timeout: 10000, polling: "raf" })
+        .catch(() => { throw new Error("a long GPX file didn't open"); });
+      const ms = await page.evaluate(() => Math.round(window.__gpxT1 - window.__gpxT0));
+      if (ms > 2000) throw new Error(`a 30,000-point GPX file took ${ms} ms to open (2 s at most)`);
+      await page.evaluate(() => { const c = document.querySelector('#mtRoute [data-r="clear"]'); c && c.click(); const x = document.querySelector("#mtRoute .mt-x"); x && x.click(); });
+    }, 600);
+  }
+
   if (!desk) {
     // The bottom bar's tabs this sport shows (Map, the sport's own Find/Routes/Hunt/Fish/Roads, Ride, Saved, More).
     const tabs = await page.$$eval("#tabbar button[data-nav]", (bs) => bs.filter((b) => b.offsetParent && getComputedStyle(b).display !== "none")
@@ -1836,8 +1874,10 @@ function appStandIn({ platform, keys, admin, photos, build }) {
     : k === "addListener" ? (name, fn) => { if (name === "backButton" && typeof fn === "function") app.fns.push(fn); return ok({ remove() {} }); }
     : k === "minimizeApp" ? () => { app.minimized++; return ok(); }
     : k === "getInfo" ? () => ok(build ? { build: String(build), version: "1.0" } : {}) : () => ok({})) });
+  // The launch screen: when the page hid it (window.__splash, ms from the page's start).
+  const Splash = { hide: () => { if (window.__splash == null) window.__splash = performance.now(); return ok(); } };
   window.Capacitor = { isNativePlatform: () => true, getPlatform: () => platform, isPluginAvailable: (n) => n === "TrailMap",
-    registerPlugin: (n) => (n === "TrailMap" ? TrailMap : n === "App" ? App : other()), Plugins: { TrailMap } };
+    registerPlugin: (n) => (n === "TrailMap" ? TrailMap : n === "App" ? App : n === "SplashScreen" ? Splash : other()), Plugins: { TrailMap } };
 }
 // desk: the website (kind "web") at computer size, in the computer's run.
 async function appBuild(kind, desk = false) {
@@ -1946,6 +1986,24 @@ async function appBuild(kind, desk = false) {
     if (await page.locator("dialog.tf-terms [data-terms=ok]").click({ timeout: 6000 }).then(() => true, () => false)) await wait(500);
     await page.keyboard.press("Escape").catch(() => {});
     await check("Skiing opens on Winter (Satellite picked there before)", () => flatWinter("at start"));
+    // The launch screen waited for the page's load, which waits for every map picture: one left hanging kept it up
+    // until the app's own 3 s limit (a tester's iPhone 2026-12-04: 15.5 s after a page crash; alex's 4.8 s the same day).
+    // Here every picture hangs: the launch screen must still go within 2 s of the page being ready.
+    if (kind === "ios") await check("Launch screen goes without waiting for map pictures", async () => {
+      // Its own browser profile: this page's sport, style and terms stay as they are.
+      const p2 = await phone(PHONE), q = p2.page;
+      await p2.ctx.addInitScript(appStandIn, { platform: "ios", keys, admin: false, photos: "sharp" });
+      try {
+        await q.route((u) => !/^(127\.0\.0\.1|localhost)$/.test(u.hostname), (r) => (r.request().resourceType() === "image" ? undefined : r.fallback()));
+        await q.goto(SITE + "index.html", { waitUntil: "domcontentloaded", timeout: 60_000 });
+        await wait(2500);
+        const r = await q.evaluate(() => ({ splash: window.__splash, dcl: performance.getEntriesByType("navigation")[0].domContentLoadedEventEnd, loaded: document.readyState === "complete" }));
+        if (r.loaded) { console.log("    (every picture answered, nothing hung)"); return; }
+        if (r.splash == null) throw new Error("the launch screen is still up 2.5 s after the page was ready (it waits for the map pictures)");
+        if (r.splash - r.dcl > 2000) throw new Error(`the launch screen went ${Math.round(r.splash - r.dcl)} ms after the page was ready`);
+        if (p2.errors.length) throw new Error(p2.errors.slice(0, 2).join(" · "));
+      } finally { await p2.ctx.close().catch(() => {}); }
+    });
     if (kind === "ios") {
       await check("native 3D only on this build", async () => {
         await until(() => window.tfNative && window.tfNative.full && window.tfNative.full(), null, 8000).catch(() => {});

@@ -1,0 +1,1 @@
+The apps open sooner: the launch screen goes as soon as the map has drawn instead of waiting for every map picture, and the 3D map opens sooner. ||| Les applications s'ouvrent plus vite : l'écran de démarrage disparaît dès que la carte est dessinée au lieu d'attendre chaque image de la carte, et la carte 3D s'ouvre plus tôt.
