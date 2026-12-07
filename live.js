@@ -142,7 +142,7 @@ dialog.live .lv-pin { flex: none; }
   async function send(force) {
     if (!me || !lastFix || sending) return;
     if (Date.now() > me.until) { stop(true); return; }
-    if (!force && !meetDirty && Date.now() - lastSent < sendMs()) return;
+    if (!force && !(meetDirty && ext !== false) && Date.now() - lastSent < sendMs()) return;   // a server without meeting spots: no send at each fix
     sending = true;
     const c = lastFix.coords;
     const args = {
@@ -150,9 +150,10 @@ dialog.live .lv-pin { flex: none; }
       p_lat: +c.latitude.toFixed(6), p_lon: +c.longitude.toFixed(6), p_acc: c.accuracy == null ? null : Math.round(c.accuracy),
       p_speed: c.speed == null ? null : +c.speed.toFixed(1), p_due: me.due ? new Date(me.due).toISOString() : null, p_until: new Date(me.until).toISOString(),
     };
-    if (!bat || Date.now() - bat.at > 60000) await readBattery();
+    // Battery only in a group ride (privacy.html says so)
+    if (ride() && (!bat || Date.now() - bat.at > 60000)) await readBattery();
     const extra = {};
-    if (bat && Date.now() - bat.at < 5 * 60000) extra.p_battery = bat.v;
+    if (ride() && bat && Date.now() - bat.at < 5 * 60000) extra.p_battery = bat.v;
     const meetNow = meetDirty;
     if (meetNow) extra.p_meet = me.meet ? { lat: me.meet.lat, lon: me.meet.lon } : {};
     try {
@@ -161,7 +162,11 @@ dialog.live .lv-pin { flex: none; }
         catch (e) { if (ext === true || !noExt(e)) throw e; ext = false; await rpc("live_put", args); }
       } else await rpc("live_put", args);
       lastSent = Date.now(); sendErr = ext === false && meetDirty ? "The meeting spot couldn't be shared: the server doesn't take it yet." : "";
-    } catch (e) { sendErr = navigator.onLine === false ? "No signal: it sends again as soon as there is." : e.message; lastSent = Date.now() - sendMs() / 2; }
+    } catch (e) {
+      // The no-signal id still has an older share in this group (not stopped yet, or ended on this phone only): a new id.
+      if (me && me.nid && /not yours/.test(e.raw || "")) { me.id = rand(12); me.nid = false; ls.set("liveShare", me); nativeLive(); sending = false; return send(true); }
+      sendErr = navigator.onLine === false ? "No signal: it sends again as soon as there is." : e.message; lastSent = Date.now() - sendMs() / 2;
+    }
     sending = false;
     render();
   }
@@ -179,7 +184,8 @@ dialog.live .lv-pin { flex: none; }
     const now = Date.now();
     // The no-signal sharing's id when it has one (nearby.js, tf:nearbyId), so a rider who started there keeps one dot.
     const nid = (() => { try { return localStorage.getItem("tf:nearbyId"); } catch { return null; } })();
-    me = { grp: grp && CODE_RE.test(grp) ? grp : rand(16), id: nid && /^[A-Za-z0-9]{8,16}$/.test(nid) ? nid : rand(12), secret: rand(32), name: (name || "").trim().slice(0, 40) || "Me",
+    const useNid = !!(nid && /^[A-Za-z0-9]{8,16}$/.test(nid));
+    me = { grp: grp && CODE_RE.test(grp) ? grp : rand(16), id: useNid ? nid : rand(12), nid: useNid, secret: rand(32), name: (name || "").trim().slice(0, 40) || "Me",
       due: dueMin ? now + dueMin * 60000 : null, until: now + hours * 3600000, since: now };
     ls.set("liveShare", me); ls.set("liveName", me.name);
     addGroup(me.grp);
@@ -324,7 +330,8 @@ dialog.live .lv-pin { flex: none; }
   }
   // How the newest position came when it wasn't over the internet (nearby.js): phone to phone, radio or satellite.
   const viaText = (p) => (p.near ? ({ phone: "Via Bluetooth", radio: "Via radio", satellite: "Via satellite" }[p.via] || "") : "");
-  const stopText = (m) => (m >= 60 ? `Stopped ${Math.floor(m / 60)} h ${m % 60} min` : `Stopped ${m} min`);
+  // The server keeps an hour of track: a stop that reaches its oldest point says "over 1 h", not a time that stops growing.
+  const stopText = (m) => (m >= 59 ? "Stopped over 1 h" : `Stopped ${m} min`);
   // Their phone's battery, when it was read in the last 30 minutes (the app reads it while it is open).
   const batteryOf = (p) => (p.battery != null && p.battery_at && Date.now() - Date.parse(p.battery_at) < 30 * 60000 ? `Battery ${p.battery}%` : "");
   const stale = (p) => Date.now() - Date.parse(p.updated_at) > STALE_MS;
@@ -379,7 +386,7 @@ dialog.live .lv-pin { flex: none; }
     const spot = meetOf(all);
     if (spot) {
       const who = spot.mine ? "you" : spot.name || "a rider";
-      L.marker([spot.lat, spot.lon], { pane: "livePane", title: `Meeting spot, shared by ${who}`, icon: L.divIcon({ className: "", html: `<div class="lv-meet">${window.tfLine ? window.tfLine("📍", 18) : ""}</div>`, iconSize: [30, 30], iconAnchor: [15, 15] }), keyboard: false })
+      L.marker([spot.lat, spot.lon], { pane: "livePane", title: t(`Meeting spot, shared by ${who}`), icon: L.divIcon({ className: "", html: `<div class="lv-meet">${window.tfLine ? window.tfLine("📍", 18) : ""}</div>`, iconSize: [30, 30], iconAnchor: [15, 15] }), keyboard: false })
         .bindTooltip(esc(t("Meeting spot")), { permanent: true, direction: "top", offset: [0, -14], className: "lv-name" })
         .on("click", () => open())
         .addTo(layer);
@@ -389,7 +396,7 @@ dialog.live .lv-pin { flex: none; }
   }
   function meetOf(all) {
     let best = me && me.meet ? { ...me.meet, mine: true } : null;
-    for (const p of all) if (p.meet && isFinite(p.meet.lat) && isFinite(p.meet.lon) && (!best || +p.meet.at > +best.at)) best = { lat: +p.meet.lat, lon: +p.meet.lon, at: +p.meet.at || 0, name: p.name };
+    for (const p of all) if (p.meet && typeof p.meet.lat === "number" && typeof p.meet.lon === "number" && isFinite(p.meet.lat) && isFinite(p.meet.lon) && (!best || +p.meet.at > +best.at)) best = { lat: +p.meet.lat, lon: +p.meet.lon, at: +p.meet.at || 0, name: p.name };
     return best;
   }
   // A short note, once each, in a group ride: a meeting spot someone else shared, and a rider who has stayed in one
@@ -401,7 +408,10 @@ dialog.live .lv-pin { flex: none; }
     if (spot && !spot.mine && Date.now() - spot.at < 60 * 60000) say(`m${spot.at}`, `${spot.name || "A rider"} shared a meeting spot`);
     for (const p of all) {
       const m = stoppedMin(p);
-      if (m) say(`s${p.id}|${stoppedSince(p)}`, `${p.name || "A rider"} has not moved for ${STOP_MIN} min`);
+      // Once per stop: the key is the rider, cleared when they move again (the start of a stop shifts as its oldest
+      // track points leave the last hour, so it can't be in the key).
+      if (m) say(`s${p.id}`, `${p.name || "A rider"} has not moved for ${STOP_MIN} min`);
+      else told.delete(`s${p.id}`);
     }
   }
   function showAll() {

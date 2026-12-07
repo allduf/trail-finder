@@ -20,7 +20,7 @@ declare r public.live_spots; m jsonb;
 begin
   -- p_meet: null keeps the spot as it is, {} clears it, { lat, lon } shares a new one (time from the server).
   if p_meet is not null and p_meet <> '{}'::jsonb then
-    if not ((p_meet->>'lat')::double precision between -90 and 90 and (p_meet->>'lon')::double precision between -180 and 180) then
+    if not coalesce((p_meet->>'lat')::double precision between -90 and 90 and (p_meet->>'lon')::double precision between -180 and 180, false) then
       raise exception 'bad meeting spot';
     end if;
     m := jsonb_build_object('lat', round((p_meet->>'lat')::numeric, 5), 'lon', round((p_meet->>'lon')::numeric, 5),

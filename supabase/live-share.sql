@@ -1,4 +1,6 @@
--- Trail Finder live location (live.js): run once in the Supabase SQL Editor (paste, then Run). Safe to run again.
+-- Trail Finder live location (live.js): run once in the Supabase SQL Editor (paste, then Run). Safe to run again
+-- BEFORE live-share-2.sql only: after it, run live-share-2.sql again too (it replaces live_put and live_get; two live_put
+-- versions side by side would make 11-argument calls from older app builds fail).
 -- Someone sharing their live location sends where they are every 15 s or so to a group, named by a random code that
 -- is in the link they send (#live=<code>). Anyone with the link sees the people in that group on the map: their name
 -- as they typed it, where they are, the last hour of their track, when they're due back and their sport. Nothing else.

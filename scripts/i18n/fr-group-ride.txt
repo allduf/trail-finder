@@ -25,3 +25,4 @@ Via Bluetooth ||| Par Bluetooth
 Via radio ||| Par radio
 Via satellite ||| Par satellite
 Also shares over Bluetooth with your group nearby, for places with no signal. ||| Partage aussi par Bluetooth avec votre groupe à proximité, pour les endroits sans réseau.
+Stopped over 1 h ||| Arrêté depuis plus de 1 h
