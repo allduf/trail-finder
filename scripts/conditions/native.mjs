@@ -229,7 +229,22 @@ async function tap(sel) {
     await jsq(`document.getElementById("__probe")?.remove()`);
     if (cy != null) topPx = Math.round(y - cy * r.dpr);
   }
-  tryp(`adb shell input tap ${Math.round(r.x * r.dpr)} ${Math.round(r.y * r.dpr + topPx)}`);
+  // The finger must reach the element: Skiing's 3D tap was missed now and then (tap reached 3D: 0x, 12-07 runs on #1168
+  // and #1170, also before native 3D went on for Android testers), so a missed tap is measured again and tried once
+  // more, and what was under the finger is kept for the step's reason. A real finger: an overlay still blocks it.
+  const KEEP = `(() => { const e = document.querySelector(${JSON.stringify(sel)}); window.__tapHit = 0; if (e && !e.__tapWatch) { e.__tapWatch = 1; e.addEventListener("touchstart", () => window.__tapHit++, { capture: true, passive: true }); } })()`;
+  const UNDER = (x, y) => `(() => { const e = document.elementFromPoint(${x}, ${y}); return e ? e.tagName.toLowerCase() + (e.id ? "#" + e.id : "") + (typeof e.className === "string" && e.className ? "." + e.className.trim().split(" ").filter(Boolean).slice(0, 2).join(".") : "") : "nothing"; })()`;
+  await jsq("window.__tapMiss = ''");
+  for (let i = 0, p = r; i < 2 && p; i++) {
+    await jsq(KEEP);
+    tryp(`adb shell input tap ${Math.round(p.x * p.dpr)} ${Math.round(p.y * p.dpr + topPx)}`);
+    await sleep(700);
+    if (await jsq("window.__tapHit", 1)) return "";
+    await jsq(`window.__tapMiss = ${JSON.stringify(i ? "again " : "")} + ${UNDER(p.x, p.y)}`);
+    await sleep(1000);   // a busy page may take the touch late: never tap twice when the first one landed
+    if (await jsq("window.__tapHit", 1)) return "";
+    if (!i) p = await js(`(() => { const e = document.querySelector(${JSON.stringify(sel)}); if (!e) return null; e.scrollIntoView({ block: "center" }); const b = e.getBoundingClientRect(); return { x: b.left + b.width / 2, y: b.top + b.height / 2, dpr: devicePixelRatio }; })()`);
+  }
   return "";
 }
 // What the page did while 3D was asked for, said when it didn't open: whether the tap reached the 3D button, the notes
@@ -240,7 +255,7 @@ const WATCH = `(() => { if (window.__w3d) return; const w = window.__w3d = { tap
   if (window.tfToast) { const t = window.tfToast; window.tfToast = function (m, ...a) { w.toasts.push(String(m).slice(0, 90)); return t.call(this, m, ...a); }; }
   if (window.tfUse) { const u = window.tfUse; window.tfUse = function (k, x, ...a) { w.uses.push(Math.round((Date.now() - w.t0) / 100) / 10 + "s " + k + " " + String(x).slice(0, 90)); return u.call(this, k, x, ...a); }; } })()`;
 const WHY = `(() => { const w = window.__w3d || {}; return "tap reached 3D: " + (w.taps || 0) + "x · under: " + document.documentElement.classList.contains("tf-under")
-  + " · button: " + ((document.getElementById("btn3d") || {}).textContent || "").trim() + (w.toasts && w.toasts.length ? " · notes: " + w.toasts.join(" | ") : "")
+  + " · button: " + ((document.getElementById("btn3d") || {}).textContent || "").trim() + (window.__tapMiss ? " · finger landed on: " + window.__tapMiss : "") + (w.toasts && w.toasts.length ? " · notes: " + w.toasts.join(" | ") : "")
   + (w.uses && w.uses.length ? " · log: " + w.uses.filter((x) => /native|3D/i.test(x)).slice(-6).join(" | ") : ""); })()`;
 // Native 3D in the sport picked: open, and it must draw (not black, no "couldn't draw" note).
 async function open3d() {

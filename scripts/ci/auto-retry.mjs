@@ -16,6 +16,9 @@ export const TRANSIENT = [
   [/Failed to fetch https?:\S*(?:ubuntu|debian)|Hash Sum mismatch|Unable to fetch some archives|Some index files failed to download|E: Failed to fetch/i, "the Ubuntu package mirror", 90],
   [/received a shutdown signal|lost communication with the server/i, "the GitHub runner stopped", 60],
   [/Timeout waiting for emulator to boot|emulator: ERROR|adb: device offline|device '[^']*' not found/i, "the Android simulator did not start", 60],
+  // Android's own system process died on the simulator (DeadSystemException): the whole phone restarts, not the app
+  // (Tough conditions, 12-07 runs on #1168 and #1170). With a failed test in the log, one re-run only.
+  [/The system died; earlier logs will point to the root cause/, "the Android simulator's system restarted", 60],
   [/Unable to boot (?:the )?Simulator|CoreSimulatorService connection (?:became invalid|interrupted)|simctl[^\n]*(?:timed out|failed to boot)/i, "the iPhone simulator did not start", 60],
   [/Error: Failed to download action|Unable to resolve action|Couldn't connect to server/i, "GitHub could not download a build tool", 60],
 ];
@@ -86,6 +89,8 @@ if (process.argv.includes("--test")) {
     ["✗ MTB: 3D map · status 5023 points", [], 1, false],
     ["2 check(s) failed\nW/Mbgl ECONNREFUSED", [], 1, true],
     ["2 check(s) failed\nW/Mbgl ECONNREFUSED", [], 2, false],
+    ["✗ Dark mode | Adventure moto: readable | ✗ sport is null · APP CRASHED: Exception: The system died; earlier logs will point to the root cause", [], 1, true],
+    ["✗ Dark mode | Adventure moto: readable | ✗ sport is null · APP CRASHED: Exception: The system died; earlier logs will point to the root cause", [], 2, false],
     ["", [{ name: "Install", conclusion: "failure" }], 1, false],
     ["j\tBuild\tRead timed out, retrying\n" + "j\tBuild\tcompiling\n".repeat(80) + "j\tBuild\te: Unresolved reference: foo", [], 1, false],
   ];
