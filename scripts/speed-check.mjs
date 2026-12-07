@@ -215,10 +215,12 @@ async function switches(site) {
     await page.waitForFunction(() => document.body.classList.contains("sport-hunt"), null, { timeout: 20_000 });
     await wait(9000);   // the person looks at the Hunting map a moment first
     await page.evaluate(() => {
-      const s = (window.__sw = { t0: 0, first: 0, ev: [], busy: [] });
+      const s = (window.__sw = { t0: 0, first: 0, ski0: 0, ski: 0, ev: [], busy: [] });
       window.tfLeaflet.on("layeradd", (e) => {
         const o = e.layer.options || {}, pane = (o.renderer && o.renderer.options && o.renderer.options.pane) || o.pane;
         if (s.t0 && !s.first && pane === "allTrails") s.first = performance.now() - s.t0;
+        // Skiing's first route line on the map (not a hut dot: those come with the index, before any route)
+        if (s.ski0 && !s.ski && pane === "ski" && e.layer instanceof L.Polyline && window.tfSki && window.tfSki.routes && window.tfSki.routes().length) s.ski = performance.now() - s.ski0;
       });
       window.tfLeaflet.on("layeradd layerremove", () => s.ev.push(performance.now()));
       new PerformanceObserver((l) => l.getEntries().forEach((e) => s.busy.push(e.startTime + e.duration))).observe({ type: "longtask" });
@@ -268,16 +270,17 @@ async function switches(site) {
     await page.keyboard.press("Escape").catch(() => {});
     await wait(600);
     // The same taps as a person, made in the page: the Layers sheet left open by the loop above can cover the button.
-    const t0 = await page.evaluate(async () => {
+    // The time is taken by the page when the first route line is added to the map (asking from the test after a wait
+    // counted the time the busy page took to answer too).
+    await page.evaluate(async () => {
       document.getElementById("sportMapBtn").click();
       await new Promise((ok) => setTimeout(ok, 300));
-      const t = performance.now();
+      window.__sw.ski0 = performance.now();
       document.querySelector("#sportMenu [data-sport=ski]").click();
-      return t;
     });
-    await page.waitForFunction(() => window.tfSki && window.tfSki.routes && window.tfSki.routes().length > 0, null, { timeout: 20_000, polling: 50 }).catch(() => {});
-    const ski = Math.round((await page.evaluate(() => (window.tfSki && window.tfSki.routes && window.tfSki.routes().length ? performance.now() : 0))) - t0);
-    return { mtb, layers: worst, layer: worstName, ski: ski > 0 ? ski : null, roads, areas };
+    await page.waitForFunction(() => window.__sw.ski > 0, null, { timeout: 20_000, polling: 100 }).catch(() => {});
+    const ski = Math.round(await page.evaluate(() => window.__sw.ski)) || null;
+    return { mtb, layers: worst, layer: worstName, ski, roads, areas };
   } finally { await ctx.close(); }
 }
 
@@ -367,8 +370,8 @@ if (worse("layers", MEM_PCT, 20)) problems.push(`Skiing 3D has ${head.layers} ma
 if (worse("mtb", OPEN_PCT, OPEN_MS)) problems.push(`MTB's first trails after Hunting take ${head.mtb} ms, main ${base.mtb} ms`);
 if (base && head.mtb != null && base.mtb != null && head.mtb > 2000 && head.mtb > base.mtb + 100 * LOOSE) problems.push(`MTB's first trails after Hunting take ${head.mtb} ms, over the 2-second rule and slower than main (${base.mtb} ms)`);
 if (worse("ski", OPEN_PCT, OPEN_MS)) problems.push(`Skiing's first routes after MTB take ${head.ski} ms, main ${base.ski} ms`);
-// Not yet held to 2 s here: main itself took about 6 s on this test computer (2026-12-07; Skiing's own scripts start
-// then, and the switch is being made faster on its own). Clearly slower than main fails.
+// Held to 2 s since its files are read ahead in the other sports (winter.js warmSki; 3.7-4 s on main before, 2026-12-07).
+if (base && head.ski != null && base.ski != null && head.ski > 2000 && head.ski > base.ski + 100 * LOOSE) problems.push(`Skiing's first routes after MTB take ${head.ski} ms, over the 2-second rule and slower than main (${base.ski} ms)`);
 if (worse("toggle", OPEN_PCT, OPEN_MS)) problems.push(`the slowest MTB Layers switch (${slowest[slowest.length - 1] || "?"}) takes ${head.toggle} ms, main ${base.toggle} ms`);
 if (base && head.toggle != null && base.toggle != null && head.toggle > 2000 && head.toggle > base.toggle + 100 * LOOSE) problems.push(`the slowest MTB Layers switch (${slowest[slowest.length - 1] || "?"}) takes ${head.toggle} ms, over the 2-second rule and slower than main (${base.toggle} ms)`);
 for (const [k, what] of [["roads", "Forest roads"], ["areas", "Logging areas"]]) {
