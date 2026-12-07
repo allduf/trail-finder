@@ -2927,9 +2927,9 @@ async function nearbyCheck() {
       localStorage.setItem("tf:nearbyRadios", JSON.stringify([0x1234abcd]));
       window.Capacitor = { isNativePlatform: () => true, getPlatform: () => "ios", PluginHeaders: [{ name: "TrailMesh", methods: [] }],
         addListener: (pl, e, f) => { if (pl === "TrailMesh") (L.on[e] = L.on[e] || []).push(f); return { remove() {} }; },
-        nativePromise: (pl, m) => pl !== "TrailMesh" ? Promise.reject(new Error("no")) : Promise.resolve(
+        nativePromise: (pl, m, a) => pl !== "TrailMesh" ? Promise.reject(new Error("no")) : ((L.calls = L.calls || []).push([m, a && a.grp]), Promise.resolve(
           m === "status" ? { bt: "on", on: true, phones: 3, radio: "linked", radioId: "R", radioName: "Radio" }
-            : m === "frames" ? { list: L.sent ? [] : (L.sent = true, frames), me: 1 } : m === "riders" ? { list: [] } : {}) };
+            : m === "frames" ? { list: L.sent ? [] : (L.sent = true, frames), me: 1 } : m === "riders" ? { list: [] } : {})) };
     }, { frames: [nodeFrame, frame] });
     await page.goto(SITE + "index.html", { waitUntil: "load", timeout: 60_000 });
     await page.waitForFunction(() => window.tfNearby, null, { timeout: 15_000 });
@@ -2950,6 +2950,22 @@ async function nearbyCheck() {
         lostRed: !!(lost && lost.querySelector(".nb-tag.lost") && /No contact for/.test(lost.textContent)), tag: lost ? lost.querySelector(".nb-tag").textContent : "",
         battery: rs.find((r) => r.id === "p3").battery };
     });
+    // alex 2026-12-07: Bluetooth must run with live location even with signal, so a no-signal zone leaves no gap.
+    // Stop by hand, then start live location: Bluetooth starts by itself with the same group, and stops with it.
+    const follow = await page.evaluate(async () => {
+      document.querySelector('dialog.nb [data-a="stop"]').click();
+      await new Promise((r) => setTimeout(r, 300));
+      const grp = "BCDEFGHJKLMNPQRS";
+      localStorage.setItem("tf:liveShare", JSON.stringify({ grp, id: "liveid1", name: "Test Rider", until: Date.now() + 3600000 }));
+      window.__nb.calls = [];
+      await new Promise((r) => setTimeout(r, 3500));
+      const started = window.__nb.calls.some((c) => c[0] === "start" && c[1] === grp) && window.tfNearby.on();
+      localStorage.removeItem("tf:liveShare");
+      await new Promise((r) => setTimeout(r, 3500));
+      return { started, stopped: !window.tfNearby.on() && window.__nb.calls.some((c) => c[0] === "stop") };
+    });
+    if (!follow.started) problems.push("starting live location must turn Bluetooth on with the same group");
+    if (!follow.stopped) problems.push("Bluetooth started with live location must stop with it");
     if (got.n !== 13) problems.push(`expected 12 riders and 1 radio, got ${got.n}`);
     if (!got.radio || got.radio[0] !== "Sam Moto" || got.radio[1] !== 50.1163 || got.radio[2] !== -122.9574) problems.push(`the radio's position wasn't read right (${JSON.stringify(got.radio)})`);
     if (!(got.approx > 2800 && got.approx < 3000)) problems.push(`a radio position rounded by its channel must say so (approx ${got.approx})`);

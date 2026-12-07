@@ -189,12 +189,12 @@
   async function pullStatus() { try { status = Object.assign(status, await call("status")); } catch {} render(); }
 
   // ---------- turning it on and off ----------
-  async function begin({ grp, lead }) {
+  async function begin({ grp, lead, auto }) {
     const name = myName();
-    if (!name) { msg = "Type your name first: it's what your group sees."; render(); return; }
+    if (!name) { if (!auto) { msg = "Type your name first: it's what your group sees."; render(); } return; }
     // another group: the old group's riders go (the phone forgets them too)
     if (grp !== st.grp) { for (const id of Object.keys(riders)) if (riders[id].via !== "radio") delete riders[id]; }
-    st = { on: true, grp, saver: !!st.saver, seen: Date.now() };
+    st = { on: true, grp, saver: !!st.saver, seen: Date.now(), auto: !!auto };
     ls.set("nearby", st);
     // the same group as live location, so it shows over the internet too when there is signal
     const groups = (ls.get("liveGroups", []) || []).filter((g) => g && g.grp !== grp);
@@ -207,10 +207,12 @@
     } catch { msg = "Couldn't start Bluetooth on this phone. Try again."; st.on = false; ls.set("nearby", st); }
     render(); syncCards(); changed();
   }
-  async function end() {
-    st.on = false; ls.set("nearby", st);
+  async function end(quiet) {
+    // stopped by hand during a live location share: don't start again by itself for that group
+    const s = liveShare();
+    st.on = false; st.auto = false; st.offGrp = !quiet && s ? s.grp : st.offGrp || ""; ls.set("nearby", st);
     try { status = Object.assign(status, await call("stop")); } catch {}
-    if (window.tfToast) window.tfToast("Stopped sharing with your group nearby");
+    if (!quiet && window.tfToast) window.tfToast("Stopped sharing with your group nearby");
     render(); syncCards();
   }
   function groupFor() { const s = liveShare(); return s ? s.grp : crew && CODE_RE.test(crew.grp) ? crew.grp : rand(16); }
@@ -488,6 +490,20 @@ dialog.nb .nb-sw:checked::after { left: 21px; }`;
       if (document.visibilityState === "visible" && (st.on || status.radioId)) { pullRiders(); if (dlg && dlg.open) pullStatus(); }
     }, 10000);
     setTimeout(() => { pullStatus(); pullFrames(); }, 1500);
+    // Live location on (with signal) turns Bluetooth on too, with the same group, so a ride that goes into a
+    // no-signal zone carries on without a gap (alex 2026-12-07). It stops with live location if it started that way.
+    let autoBusy = false;
+    const follow = () => {
+      if (autoBusy) return;
+      const s = liveShare();
+      if (s && !st.on && st.offGrp !== s.grp && !/^(denied|off|unsupported)$/.test(status.bt || "")) {
+        autoBusy = true; begin({ grp: s.grp, lead: false, auto: true }).finally(() => { autoBusy = false; });
+      } else if (st.on && st.auto && (!s || s.grp !== st.grp)) {
+        autoBusy = true; end(true).finally(() => { autoBusy = false; });
+      }
+    };
+    setInterval(follow, 3000);
+    setTimeout(follow, 2000);
   }
   prune();
   if (list().length) setTimeout(changed, 1000);
