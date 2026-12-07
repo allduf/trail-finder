@@ -21,6 +21,8 @@ get every feature. The end goal is every web feature working the same on phones,
 - iPhone builds 150 and later (they draw every 3D feature natively) never show the web 3D map: never add a key to
   `FULL` in `native-map.js` and never take one out of `NativeLayers.all`. Skiing always opens on the Winter map, flat
   and in 3D, on every device. The phone test's "App builds" checks fail if either breaks (alex 2026-11-21).
+- Android builds 293 and later get native 3D the same way (`ANDROID_FULL` in `native-map.js`, alex 2026-12-07); never
+  raise it. Older Android builds keep the web 3D map.
 - Native 3D must still draw with Low Power Mode / Battery Saver on, and a map that draws nothing goes back to the flat
   map with a note (alex 2026-11-27). Native or `native-map.js` changes wait for the "Low power 3D" workflow to pass.
 - New native 3D features use the split from PR #847: `ios-app/plugins/TrailMap/ios/Sources/TrailMap/NativeXxx.swift`

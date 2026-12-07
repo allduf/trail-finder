@@ -134,7 +134,8 @@
     // draws(key): whether to send this feature's data at all (see draws above); a feature's page side checks it before
     // work done only for the native screen.
     draws,
-    // full(): this iPhone's app build draws everything natively, so native 3D is its only 3D map (no web 3D on it).
+    // full(): this app build draws everything natively (iPhone from build 150, Android from ANDROID_FULL), so native 3D
+    // is its only 3D map (no web 3D on it).
     full: () => fullNative(),
     // moveWait(ms): how long the page waits after the native map moves before sending the trails again (500 ms); a
     // Flyover moves it every second, so it waits longer meanwhile. Nothing: back to 500.
@@ -153,17 +154,33 @@
   };
   const detailFns = [];
   let nativeKeys = null, moveWait = 500, keysWait = [];
-  const keysIn = (k) => { nativeKeys = k; const w = keysWait; keysWait = []; w.forEach((f) => { try { f(); } catch {} }); };
+  // Android: the app's build number (versionCode, the "Android app" run), known a moment after the page opens.
+  let appBuild = android ? null : 0;
+  const ready = () => !!nativeKeys && appBuild !== null;
+  const flush = () => { if (!ready()) return; const w = keysWait; keysWait = []; w.forEach((f) => { try { f(); } catch {} }); };
+  const keysIn = (k) => { nativeKeys = k; flush(); };
+  const buildIn = (b) => { appBuild = b > 0 ? b : 0; flush(); };
   try { Promise.resolve(TrailMap.features()).then((r) => keysIn(new Set((r && r.keys) || [])), () => keysIn(new Set())); } catch { keysIn(new Set()); }
+  if (android) {
+    try {
+      const A = C.registerPlugin ? C.registerPlugin("App") : (C.Plugins || {}).App;
+      Promise.resolve(A && A.getInfo ? A.getInfo() : null).then((i) => buildIn(parseInt(i && i.build, 10) || 0), () => buildIn(0));
+      setTimeout(() => { if (appBuild === null) buildIn(0); }, 2000);   // no answer: an older build's web 3D map, never a dead 3D button
+    } catch { buildIn(0); }
+  }
   // Native 3D for every iPhone tester, and no web 3D map on the iPhone (alex 2026-11-21, the last step of the native 3D
   // plan): only on an app build that draws every 3D feature itself (these keys, NativeLayers.all). Older builds keep the
-  // web 3D map (and alex's own "native for viewing" as before) until they're updated. Android keeps the web 3D map.
+  // web 3D map (and alex's own "native for viewing" as before) until they're updated.
+  // Android testers too, from build ANDROID_FULL on (alex 2026-12-07, after Pixel, Samsung and Xiaomi phones in Firebase
+  // Test Lab opened native 3D in every sport, Battery Saver included): older Android builds keep the web 3D map. Never
+  // raise ANDROID_FULL: Android builds already on phones would go back to the web 3D map.
   // Never add a key to FULL: every iPhone build already on phones (150 and later) would lack it and go back to the web
   // 3D map after a website update. A newer native feature shows in native 3D from the build that has it (has(key) tells
   // the page). The phone test fails if FULL asks for more than build 150 has, or if NativeLayers.swift drops one.
   const FULL = ["avy", "fish", "flyover", "ground", "hunt", "moto", "offline", "pins", "radar", "search", "smoke", "tools"];
   const ios = !!(C.getPlatform && C.getPlatform() === "ios");
-  const fullNative = () => ios && !!nativeKeys && FULL.every((k) => nativeKeys.has(k));
+  const ANDROID_FULL = 293;
+  const fullNative = () => (ios || (android && appBuild >= ANDROID_FULL)) && ready() && FULL.every((k) => nativeKeys.has(k));
   const nativeOn = () => isAdmin() || fullNative();
   const ll = (p) => [Math.round(p.lng * 1e5) / 1e5, Math.round(p.lat * 1e5) / 1e5];
   // Leaflet dashes are in pixels, MapLibre's in line widths; round-capped dots (unofficial trails) stay dots.
@@ -711,7 +728,7 @@
   // Android (android-app/plugins/TrailMap, alex 2026-11-21): its native 3D is built up feature by feature, so the 3D
   // button opens it only once that build draws every feature this page sends to native 3D (TrailMap.features); until
   // then the web 3D map opens as before and nothing goes missing, and "Native 3D (test)" in Layers opens it to try.
-  const drawsAll = () => !android || (!!nativeKeys && [...feats.keys()].every((k) => nativeKeys.has(k)));
+  const drawsAll = () => !android || fullNative() || (!!nativeKeys && [...feats.keys()].every((k) => nativeKeys.has(k)));
   window.tfNative.view = (at) => {
     if (open && under && canFlat() && !tipped) {   // the one map: tipped up where asked, in one move
       let cam = null;
@@ -746,8 +763,8 @@
       // The phone's own map drew nothing this visit ("notDrawn" below): the 3D a sport opens on by itself stays on the
       // flat map (a tap on 3D tries native 3D again), never the web 3D map (Android's Skiing opened it, Low power 3D test).
       if (auto && notDrawn) return true;
-      if (!ios) return false;
-      if (!nativeKeys) { if (typeof retry === "function") keysWait.push(retry); return true; }
+      if (!ios && !android) return false;
+      if (!ready()) { if (typeof retry === "function") keysWait.push(retry); return true; }
       if (!fullNative() || webOnly()) return false;
       if (!auto && !open) native3d();
       return true;
