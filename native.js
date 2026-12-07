@@ -5,7 +5,7 @@
 // - navigator.share -> the iPhone share sheet (Share plugin)
 // - navigator.wakeLock -> KeepAwake plugin (WKWebView has no screen wake lock), used by ride.html and navigate.js
 // - small vibrations on record start/stop and on Save buttons (Haptics plugin); window.tfHaptic(style) for others
-// - the launch screen stays until the page has drawn (SplashScreen plugin)
+// - the launch screen stays until the map has drawn, at most 1.2 s after the page is ready (SplashScreen plugin)
 // - a light tick when a switch, tab, sport or segment button is tapped (alex 2026-11-29: feel like an app)
 // - the keyboard's Enter key says Search or Done, and Done (or a tap outside the box) closes the keyboard
 // - shared trailfinderapp.ca links (#pin=, #trail=, #route=, #trip=, #live=) tapped outside the app open in it (App plugin)
@@ -328,6 +328,20 @@
     try { if (LinkApp.getLaunchUrl) LinkApp.getLaunchUrl().then((r) => r && r.url && open(r.url, true)).catch(() => {}); } catch {}
   }
 
-  const hide = () => { try { Splash.hide({ fadeOutDuration: 200 }); } catch {} };
-  if (document.readyState === "complete") hide(); else addEventListener("load", hide);
+  // The launch screen goes once the map has drawn: its first picture, the phone's own map drawn under the page
+  // ("tf:mapdrawn", native-map.js) or the page's load, and at most 1.2 s after the page and its scripts are ready. The
+  // load alone waits for every map picture, and one left hanging (a connection after a page crash: 15.5 s on a tester's
+  // iPhone, 2026-12-04; 4.8 s on alex's iPhone the same day) kept the launch screen up until the app's own 3 s limit
+  // (alex 2026-12-07: "The 2sec roule apply for everything").
+  let hidden = false;
+  const hide = () => { if (hidden) return; hidden = true; try { Splash.hide({ fadeOutDuration: 200 }); } catch {} };
+  if (document.readyState === "complete") hide();
+  else {
+    addEventListener("load", hide, { once: true });
+    window.addEventListener("tf:mapdrawn", () => requestAnimationFrame(hide), { once: true });
+    const tile = (e) => { const t = e.target; if (t && t.classList && t.classList.contains("leaflet-tile")) { document.removeEventListener("load", tile, true); requestAnimationFrame(hide); } };
+    document.addEventListener("load", tile, true);
+    const ready = () => setTimeout(hide, 1200);
+    if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", ready, { once: true }); else ready();
+  }
 })();

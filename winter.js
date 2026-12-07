@@ -79,6 +79,20 @@ window.tfDragSort = (root, o) => {
     },
   };
   const esc = (s) => String(s == null ? "" : s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+  // Units (units.js, alex 2026-12-07): the same metric text as before unless imperial is picked (alex's devices only for now).
+  const IMP = () => !!(window.tfUnits && window.tfUnits.imp());
+  // Imperial: feet under 0.2 mi (units.js), else at least one decimal under 10 mi, so nothing reads "0.0 mi" or "0 mi".
+  const uKm = (k, d = 1) => { if (!IMP()) return `${k.toFixed(d)} km`; const mi = k / 1.609344; return mi < 0.2 ? window.tfUnits.dist(k * 1000) : `${mi.toFixed(mi < 10 ? Math.max(d, 1) : d)} mi`; };
+  const uKmN = (k) => uKm(k, k < 10 ? 1 : 0);
+  const uCm = (cm) => (IMP() ? window.tfUnits.snow(cm) : `${Math.round(cm)} cm`);
+  const uMm = (mm) => (IMP() ? window.tfUnits.rain(mm) : `${Math.round(mm)} mm`);
+  const uKmh = (v) => (IMP() ? window.tfUnits.speed(v) : `${Math.round(v)} km/h`);
+  const uSpd = () => (IMP() ? "mph" : "km/h");
+  const uSpdN = (v) => Math.round(IMP() ? v / 1.609344 : v);
+  const uDeg = (c) => { const v = Math.round(IMP() ? (c * 9) / 5 + 32 : c); return v === 0 ? 0 : v; };   // a temperature's number
+  const uC = (c) => `${uDeg(c)}°${IMP() ? "F" : "C"}`;
+  const uSnowN = (cm) => (IMP() ? +(cm / 2.54).toFixed(cm < 25 ? 1 : 0) : Math.round(cm));   // a snow number for a table
+  const uRainN = (mm) => (IMP() ? +(mm / 25.4).toFixed(2) : Math.round(mm));
   // Layers that paint colour over the whole ground can't be read on top of each other (alex 2026-10-29: "i dont want
   // them to be open at the same time"), and each one is a painted tile layer more for the phone: in every sport only
   // one of them is on at a time (Skiing below, hunting.js, moto.js). tfOneGround(shown, k, keys): k was just turned
@@ -1547,7 +1561,7 @@ body:not(.sport-ski) details.legend.sk-key { display: none !important; }
   const DIFF_PILL = { novice: ["●", "Beginner", "#2f9e44"], easy: ["●", "Easy", "#2f9e44"], intermediate: ["■", "Intermediate", "#1971c2"],
     advanced: ["◆", "Advanced", "var(--fg)"], expert: ["◆◆", "Expert", "var(--fg)"], extreme: ["◆◆", "Extreme", "#c92a2a"], freeride: ["◆", "Freeride", "#d9480f"] };
   const diffPill = (d) => { const x = DIFF_PILL[d]; return x ? `<span class="sk-diff" style="--c:${x[2]}"><i aria-hidden="true">${x[0]}</i>${x[1]}</span>` : ""; };
-  const fmtAway = (m) => (m < 950 ? `${Math.max(50, Math.round(m / 50) * 50)} m` : m < 9500 ? `${(m / 1000).toFixed(1)} km` : `${Math.round(m / 1000)} km`);
+  const fmtAway = (m) => (window.tfUnits && window.tfUnits.imp() ? window.tfUnits.dist(m) : (m < 950 ? `${Math.max(50, Math.round(m / 50) * 50)} m` : m < 9500 ? `${(m / 1000).toFixed(1)} km` : `${Math.round(m / 1000)} km`));
   // Metres from a point to the closest point of a route (every few points of a long line: plenty for a list).
   function awayM(lat, lon, rs) {
     const kx = Math.cos((lat * Math.PI) / 180) * 111320;
@@ -1598,7 +1612,7 @@ body:not(.sport-ski) details.legend.sk-key { display: none !important; }
   }
   // A line too short for the terrain class (km): under 1 km.
   const SHORT_KM = 1, isShort = (k) => k > 0 && k < SHORT_KM;
-  const SHORT_WHY = "Under 1 km: too short to estimate a terrain class from the terrain map, so no trip planner light.";
+  const SHORT_WHY = (IMP() ? "Under 0.62 mi" : "Under 1 km") + ": too short to estimate a terrain class from the terrain map, so no trip planner light.";
   // The forecast for a spot on a day: { r: the highest rating from lo to hi m (0 = none), band, area, d: the day },
   // or null when there's no forecast there (or it has expired). The day: the one shown on the map (dayOf, the same
   // date everywhere), or dayIdx, a day by its place in this area's own list.
@@ -1704,7 +1718,7 @@ body:not(.sport-ski) details.legend.sk-key { display: none !important; }
         const r = x.g[0], t = TYPES[r.type] || TYPES.other, len = x.g.reduce((s2, y) => s2 + km(y), 0);
         ic = `<span class="sk-ic"><span class="sk-sw" style="background:${t.color}"></span></span>`;
         nm = esc(nameOf(r) || "Unnamed " + t.label.toLowerCase());
-        sub = [riskPill(x.k), isUphill(r) ? "Uphill (skin track)" : r.walk ? WALK_LABEL : r.type !== usual && esc(SHORT[r.type] || t.label), r.area ? "bowl or area" : len >= 0.05 ? `${len < 10 ? len.toFixed(1) : Math.round(len)} km long` : "", diffPill(r.diff)].filter(Boolean).join(" · ");
+        sub = [riskPill(x.k), isUphill(r) ? "Uphill (skin track)" : r.walk ? WALK_LABEL : r.type !== usual && esc(SHORT[r.type] || t.label), r.area ? "bowl or area" : len >= 0.05 ? `${uKmN(len)} long` : "", diffPill(r.diff)].filter(Boolean).join(" · ");
       } else if (x.h.src === "c2c") {
         const [top, way] = c2cName(x.h.name), tg = x.h.tags || {};
         ic = `<span class="sk-ic"><span class="sk-pin" style="background:${START.color}">⛷</span></span>`;
@@ -1780,7 +1794,7 @@ body:not(.sport-ski) details.legend.sk-key { display: none !important; }
     const P = window.tfPlaceSearch, d = P && P.slips && q.length >= 4 ? P.slips(q, n) : -1;
     return d >= 0 ? 0.6 - d / 10 : 0;
   };
-  const kmAway = (m) => (m < 950 ? `${Math.max(100, Math.round(m / 100) * 100)} m` : `${m < 9500 ? (m / 1000).toFixed(1) : Math.round(m / 1000)} km`);
+  const kmAway = (m) => (window.tfUnits && window.tfUnits.imp() ? window.tfUnits.dist(m) : (m < 950 ? `${Math.max(100, Math.round(m / 100) * 100)} m` : `${m < 9500 ? (m / 1000).toFixed(1) : Math.round(m / 1000)} km`));
   const ROUTE_IC = { tour: "⛷", access: "🥾", nordic: "🎿", snowshoe: "❄", snowmobile: "🛷", resort: "🚡", offpiste: "◆", other: "❄" };
   // Routes (same-name pieces as one), tour starts and huts already loaded around the map, best match then nearest.
   function localHits(q) {
@@ -1909,7 +1923,7 @@ body:not(.sport-ski) details.legend.sk-key { display: none !important; }
   // is the named peak closest to the route, found by the nightly job).
   const SHORT = { tour: "Ski touring", access: "Approach trail", nordic: "Nordic trail", snowshoe: "Snowshoe trail", snowmobile: "Snowmobile trail", resort: "Ski run", offpiste: "Resort off-piste", other: "Winter route" };
   const nameOf = (r) => r.name || (r.near ? `${SHORT[r.type] || "Route"} near ${r.near}` : "");
-  const fmtM = (m) => Math.round(m).toLocaleString() + " m";
+  const fmtM = (m) => (window.tfUnits && window.tfUnits.imp() ? window.tfUnits.ele(m) : Math.round(m).toLocaleString() + " m");
   // Heights, slopes, steep ground above and terrain traps along a route: ski-terrain.js, shared with the nightly job
   // that rates every route (scripts/build-ski-terrain.mjs), so both work a route out the same way.
   const chain = (group) => T.chain(group.flatMap((r) => r.lines));
@@ -1945,16 +1959,17 @@ body:not(.sport-ski) details.legend.sk-key { display: none !important; }
     const sl = raw ? pts.map((p) => p.slope) : info.sl;
     pts.forEach((p, i) => { if (i && sl[i] >= 30) steep += `M${X(pts[i - 1].d).toFixed(1)} ${Y(pts[i - 1].e).toFixed(1)}L${X(p.d).toFixed(1)} ${Y(p.e).toFixed(1)}`; });
     const bandLines = [[bands.lo, "treeline"], [bands.hi, "alpine"]].filter(([e]) => e > lo && e < hi)
-      .map(([e, n]) => `<line x1="${L0}" x2="${W - R0}" y1="${Y(e).toFixed(1)}" y2="${Y(e).toFixed(1)}" class="pf-band"/><text x="${W - R0 - 2}" y="${(Y(e) - 3).toFixed(1)}" text-anchor="end" class="pf-lbl">${n} ~${e} m</text>`).join("");
-    const kmMax = info.total / 1000, tick = kmMax > 20 ? 5 : kmMax > 8 ? 2 : kmMax > 3 ? 1 : 0.5;
+      .map(([e, n]) => `<line x1="${L0}" x2="${W - R0}" y1="${Y(e).toFixed(1)}" y2="${Y(e).toFixed(1)}" class="pf-band"/><text x="${W - R0 - 2}" y="${(Y(e) - 3).toFixed(1)}" text-anchor="end" class="pf-lbl">${n} ~${IMP() ? fmtM(e) : `${e} m`}</text>`).join("");
+    const kmMax = info.total / 1000, U = IMP() ? 1609.344 : 1000, uMax = info.total / U, tick = uMax > 20 ? 5 : uMax > 8 ? 2 : uMax > 3 ? 1 : 0.5;
     let ticks = "";
-    for (let k = tick; k < kmMax - tick / 3; k += tick) ticks += `<text x="${X(k * 1000).toFixed(1)}" y="${H - 4}" text-anchor="middle" class="pf-lbl">${k} km</text>`;
-    return `<svg class="sk-prof" viewBox="0 0 ${W} ${H}" role="img" aria-label="Height profile: from ${fmtM(info.min)} up to ${fmtM(info.max)} over ${kmMax.toFixed(1)} km">
+    for (let k = tick; k < uMax - tick / 3; k += tick) ticks += `<text x="${X(k * U).toFixed(1)}" y="${H - 4}" text-anchor="middle" class="pf-lbl">${k} ${IMP() ? "mi" : "km"}</text>`;
+    const axis = (e) => (IMP() ? Math.round((e * 3.28084) / 10) * 10 : e);   // the height axis: metres, or feet when imperial
+    return `<svg class="sk-prof" viewBox="0 0 ${W} ${H}" role="img" aria-label="Height profile: from ${fmtM(info.min)} up to ${fmtM(info.max)} over ${uKm(kmMax)}">
       <polygon points="${L0},${H - B0} ${line} ${W - R0},${H - B0}" class="pf-fill"/>
       ${bandLines}
       <polyline points="${line}" class="pf-line"/>
       <path d="${steep}" class="pf-steep"/>
-      <text x="${L0 - 4}" y="${T0 + 4}" text-anchor="end" class="pf-lbl">${hi}</text><text x="${L0 - 4}" y="${H - B0}" text-anchor="end" class="pf-lbl">${lo}</text>
+      <text x="${L0 - 4}" y="${T0 + 4}" text-anchor="end" class="pf-lbl">${axis(hi)}</text><text x="${L0 - 4}" y="${H - B0}" text-anchor="end" class="pf-lbl">${axis(lo)}</text>
       ${ticks}<line class="pf-cur" x1="0" x2="0" y1="${T0}" y2="${H - B0}" visibility="hidden"/></svg>
       <div class="pf-read" aria-live="polite">Move along the profile to see the spot on the map.</div>`;
   }
@@ -1970,7 +1985,7 @@ body:not(.sport-ski) details.legend.sk-key { display: none !important; }
       while (i < info.pts.length - 1 && info.pts[i].d < d) i++;
       const p = info.pts[i];
       cur.setAttribute("x1", x.toFixed(1)); cur.setAttribute("x2", x.toFixed(1)); cur.setAttribute("visibility", "visible");
-      read.textContent = `${fmtM(p.e)} · ${(p.d / 1000).toFixed(1)} km · ground ${Math.round(raw ? p.slope : info.sl[i])}° facing ${ASPECTS[p.asp].toUpperCase()}`;
+      read.textContent = `${fmtM(p.e)} · ${uKm(p.d / 1000)} · ground ${Math.round(raw ? p.slope : info.sl[i])}° facing ${ASPECTS[p.asp].toUpperCase()}`;
       hoverLayer.clearLayers();
       hoverLayer.addLayer(L.circleMarker([p.lat, p.lon], { radius: 7, color: "#fff", weight: 3, fillColor: "#e8590c", fillOpacity: 1, interactive: false }));
       if (!map.hasLayer(hoverLayer)) hoverLayer.addTo(map);
@@ -1992,9 +2007,9 @@ body:not(.sport-ski) details.legend.sk-key { display: none !important; }
       ${onCard ? "" : `<div class="sk-stats"><div><b>${fmtM(info.max)}</b><span>top</span></div><div><b>${fmtM(info.min)}</b><span>bottom</span></div>
         <div><b>↑ ${fmtM(info.up)}</b><span>climb</span></div><div><b>↓ ${fmtM(info.down)}</b><span>descent</span></div></div>
       ${profileSvg(info, bands)}`}
-      <dl><dt>Ground</dt><dd>steepest about ${Math.round(run ? runPitch(info) : info.maxSlope)}°${run && info.avgSlope != null ? `, average about ${Math.round(info.avgSlope)}°` : ""}${info.km30 >= 0.05 ? `; ${info.km30.toFixed(1)} km on slopes of 30° or more${info.km35 >= 0.05 ? ` (${info.km35.toFixed(1)} km of 35°+)` : ""}` : (run ? runPitch(info) : info.maxSlope) >= 30 ? "; only short stretches of 30° or more" : "; no slopes of 30° or more under the route, as far as the terrain map can see"}</dd>
+      <dl><dt>Ground</dt><dd>steepest about ${Math.round(run ? runPitch(info) : info.maxSlope)}°${run && info.avgSlope != null ? `, average about ${Math.round(info.avgSlope)}°` : ""}${info.km30 >= 0.05 ? `; ${uKm(info.km30)} on slopes of 30° or more${info.km35 >= 0.05 ? ` (${uKm(info.km35)} of 35°+)` : ""}` : (run ? runPitch(info) : info.maxSlope) >= 30 ? "; only short stretches of 30° or more" : "; no slopes of 30° or more under the route, as far as the terrain map can see"}</dd>
       ${asp ? `<dt>Steep parts face</dt><dd>${asp}</dd>` : ""}
-      <dt>Bands</dt><dd>${BANDS.filter(([b]) => bk[b] >= 0.05).map(([b, n]) => `${n} ${bk[b].toFixed(1)} km`).join(" · ")}</dd></dl>
+      <dt>Bands</dt><dd>${BANDS.filter(([b]) => bk[b] >= 0.05).map(([b, n]) => `${n} ${uKm(bk[b])}`).join(" · ")}</dd></dl>
       ${onCard ? "" : `<p class="sk-note">Orange on the profile is 30° and steeper.</p>`}
       <p class="sk-note">${SLOPE_SRC}</p>`;
   }
@@ -2015,7 +2030,7 @@ body:not(.sport-ski) details.legend.sk-key { display: none !important; }
     const list = (minData.reports || []).map((m) => ({ m, km: near(pts, m.lat, m.lon) })).filter((x) => x.km <= MIN_KM)
       .sort((a, b) => (!!b.m.av?.seen - !!a.m.av?.seen) || (b.m.date > a.m.date ? 1 : -1));
     const seen = list.filter((x) => x.m.av?.seen).length;
-    const head = `<h5>Reported by riders within ${MIN_KM} km, last ${days} days</h5>`;
+    const head = `<h5>Reported by riders within ${uKm(MIN_KM, 0)}, last ${days} days</h5>`;
     if (!list.length) return `${head}<p class="sk-note">None near here (few people post, so that doesn't mean no avalanches).</p>`;
     return `${head}<p>${seen ? `<b>${seen} report${seen === 1 ? "" : "s"} of avalanches</b>` : "No avalanches in these reports"}, ${list.length} report${list.length === 1 ? "" : "s"} in all.</p>
       <ul class="sk-min">${list.slice(0, 8).map(({ m, km }) => {
@@ -2024,7 +2039,7 @@ body:not(.sport-ski) details.legend.sk-key { display: none !important; }
         const a = m.av || {}, sp = (t) => `<span>${esc(t)}</span>`, list2 = (s) => String(s).split(", ").map(sp).join(", ");
         const extra = [a.trigger && `${sp("trigger")}: ${list2(a.trigger)}`, a.aspect && `${sp("aspect")} ${esc(a.aspect)}`, a.band && list2(a.band)].filter(Boolean).join(", ");
         const what = [a.what && `${sp(a.what)}${extra ? ` (${extra})` : ""}`, a.signs && a.signs.length && `${a.what ? `${sp("also")} ` : ""}${a.signs.map(sp).join(", ")}`].filter(Boolean).join("; ");
-        return `<li class="${a.seen ? "av" : ""}"><b>${esc(when(m.date) || "")}</b>, ${km.toFixed(0)} km away${m.title ? `: ${esc(m.title)}` : ""}${what ? `<br>${what}` : ""}${m.text ? `<br><span class="sk-note">${esc(m.text.slice(0, 220))}${m.text.length > 220 ? "…" : ""}</span>` : ""}
+        return `<li class="${a.seen ? "av" : ""}"><b>${esc(when(m.date) || "")}</b>, ${uKm(km, 0)} away${m.title ? `: ${esc(m.title)}` : ""}${what ? `<br>${what}` : ""}${m.text ? `<br><span class="sk-note">${esc(m.text.slice(0, 220))}${m.text.length > 220 ? "…" : ""}</span>` : ""}
           ${m.id ? `<br><a href="https://avalanche.ca/mountain-information-network/submissions/${encodeURIComponent(m.id)}" target="_blank" rel="noopener">Full report</a>` : ""}</li>`;
       }).join("")}</ul>${list.length > 8 ? `<p class="sk-note">…and ${list.length - 8} more on <a href="https://avalanche.ca/map" target="_blank" rel="noopener">avalanche.ca</a>.</p>` : ""}`;
   }
@@ -2049,7 +2064,7 @@ body:not(.sport-ski) details.legend.sk-key { display: none !important; }
       if (expired) html += expiredWarn(f, site);
       if (rated) {
         html += `<table class="sk-avt"><tr><th></th>${f.days.map((x) => `<th>${esc((x.label || x.date || "").slice(0, 3))}</th>`).join("")}</tr>
-          ${BANDS.map(([b, n]) => `<tr class="${crossed && !crossed.includes(b) ? "off" : ""}"><th>${n}${on ? `<span class="sk-note">${on[b] >= 0.05 ? `${on[b].toFixed(1)} km of the route` : crossed.includes(b) ? "under 0.1 km of the route" : "not on the route"}</span>` : ""}</th>${f.days.map((x, j) => `<td>${chip(x, b, j > 0)}</td>`).join("")}</tr>`).join("")}</table>`;
+          ${BANDS.map(([b, n]) => `<tr class="${crossed && !crossed.includes(b) ? "off" : ""}"><th>${n}${on ? `<span class="sk-note">${on[b] >= 0.05 ? `${uKm(on[b])} of the route` : crossed.includes(b) ? (IMP() ? "under 0.1 mi of the route" : "under 0.1 km of the route") : "not on the route"}</span>` : ""}</th>${f.days.map((x, j) => `<td>${chip(x, b, j > 0)}</td>`).join("")}</tr>`).join("")}</table>`;
       } else html += `<p>${esc(unratedLine(f))}</p>`;
       if (f.highlights) html += `<p><strong>${esc(f.highlights)}</strong></p>`;
       // Each problem, and whether it's where this route goes.
@@ -2294,25 +2309,25 @@ body:not(.sport-ski) details.legend.sk-key { display: none !important; }
     const fzNow = h.freezing_level_height[i0], fzMax = Math.max(...h.freezing_level_height.slice(i0, i0 + 25).filter((v) => v != null));
     const signs = [], at = fmtM(ele);
     let lee = null;
-    if (snow24 >= 25 || snow72 >= 40) signs.push(["hi", `❄ Heavy new snow: ${Math.round(snow24)} cm in the last day, ${Math.round(snow72)} cm in 3 days. New slabs can be touchy until they settle.`]);
-    else if (snow24 >= 10 || snow72 >= 20) signs.push(["", `❄ New snow: ${Math.round(snow24)} cm in the last day, ${Math.round(snow72)} cm in 3 days. New slabs can form.`]);
-    if (next24 >= 15) signs.push([next24 >= 30 ? "hi" : "", `🌨 Storm forecast: about ${Math.round(next24)} cm of snow in the next day.`]);
+    if (snow24 >= 25 || snow72 >= 40) signs.push(["hi", `❄ Heavy new snow: ${uCm(snow24)} in the last day, ${uCm(snow72)} in 3 days. New slabs can be touchy until they settle.`]);
+    else if (snow24 >= 10 || snow72 >= 20) signs.push(["", `❄ New snow: ${uCm(snow24)} in the last day, ${uCm(snow72)} in 3 days. New slabs can form.`]);
+    if (next24 >= 15) signs.push([next24 >= 30 ? "hi" : "", `🌨 Storm forecast: about ${uCm(next24)} of snow in the next day.`]);
     if (windy >= 3 && (snow72 >= 5 || next24 >= 5)) {
       const from = Math.round((((Math.atan2(wx, wy) * 180) / Math.PI + 360) % 360) / 45) % 8;
       lee = [(from + 3) % 8, (from + 4) % 8, (from + 5) % 8];
-      signs.push([maxW >= 50 ? "hi" : "", `💨 Wind loading: ${COMPASS[from]} wind up to ${Math.round(maxW)} km/h with snow to move. Slopes facing ${lee.map((x) => COMPASS[x]).join(", ")} (and below ridges) can get wind slabs.`]);
+      signs.push([maxW >= 50 ? "hi" : "", `💨 Wind loading: ${COMPASS[from]} wind up to ${uKmh(maxW)} with snow to move. Slopes facing ${lee.map((x) => COMPASS[x]).join(", ")} (and below ridges) can get wind slabs.`]);
     }
-    if (rain >= 2 && fzMax > ele) signs.push(["hi", `🌧 Rain on snow: about ${Math.round(rain)} mm of rain at ${at}. Wet slides get more likely, and a crust can form after.`]);
-    if (warm >= 3) signs.push([warm >= 6 ? "hi" : "", `☀ Warming: up to ${Math.round(warm)}°C at ${at} in the next day. Wet avalanches and falling cornices get more likely, most on sunny steep slopes as the day warms.`]);
+    if (rain >= 2 && fzMax > ele) signs.push(["hi", `🌧 Rain on snow: about ${uMm(rain)} of rain at ${at}. Wet slides get more likely, and a crust can form after.`]);
+    if (warm >= 3) signs.push([warm >= 6 ? "hi" : "", `☀ Warming: up to ${uC(warm)} at ${at} in the next day. Wet avalanches and falling cornices get more likely, most on sunny steep slopes as the day warms.`]);
     return { signs, fzNow, fzMax, snow24, snow72, next24, lee, maxW, rain, warm };
   }
   // The numbers are always shown (alex 2026-12-01, Skiing review: "no warning signs" read close to an all-clear on a
   // day Avalanche Canada expected up to 20 cm), each sentence its own piece for the French.
   function signsHtml(a, ele) {
     if (!a) return "";
-    const r = Math.round, fzOk = Number.isFinite(a.fzNow) && Number.isFinite(a.fzMax), fz = fzOk ? fmtM(a.fzNow) : "", fzMax = fzOk ? fmtM(a.fzMax) : "";
+    const c = (v) => (Number.isFinite(v) ? uCm(v) : "–"), fzOk = Number.isFinite(a.fzNow) && Number.isFinite(a.fzMax), fz = fzOk ? fmtM(a.fzNow) : "", fzMax = fzOk ? fmtM(a.fzMax) : "";
     return `${a.signs.length ? `<ul class="sk-signs">${a.signs.map(([c, t]) => `<li class="${c}">${esc(t)}</li>`).join("")}</ul>` : ""}
-      <p class="sk-note"><span>Weather models at ${fmtM(ele)}: ${r(a.snow24)} cm of new snow in the last day, ${r(a.snow72)} cm in 3 days, about ${r(a.next24)} cm in the next day, wind up to ${r(a.maxW)} km/h in the last day and the next 12 hours.</span>
+      <p class="sk-note"><span>Weather models at ${fmtM(ele)}: ${c(a.snow24)} of new snow in the last day, ${c(a.snow72)} in 3 days, about ${c(a.next24)} in the next day, wind up to ${Number.isFinite(a.maxW) ? uKmh(a.maxW) : "–"} in the last day and the next 12 hours.</span>
       ${!fzOk ? "" : `<span>${fz === fzMax ? `Freezing level about ${fz} now and in the next day.` : `Freezing level now about ${fz}, up to ${fzMax} in the next day.`}</span>`}
       <span>Estimates: the models can miss what's happening on the slope, so check the avalanche forecast too.</span></p>`;
   }
@@ -2323,15 +2338,15 @@ body:not(.sport-ski) details.legend.sk-key { display: none !important; }
     const fz = (date) => { const v = w.hourly.time.map((t, i) => (t.startsWith(date) ? w.hourly.freezing_level_height[i] : null)).filter((x) => x != null); return v.length ? Math.max(...v) : null; };
     const rows = dd.time.slice(t0, t0 + 4).map((date, j) => {
       const i = t0 + j, dayName = j === 0 ? "Today" : new Date(date + "T12:00").toLocaleDateString(undefined, { weekday: "short" }), f = fz(date);
-      return `<tr><th>${dayName}</th><td>${wic(dd.weather_code[i])}</td><td>${Math.round(dd.temperature_2m_min[i])}° / ${Math.round(dd.temperature_2m_max[i])}°</td>
-        <td>${dd.snowfall_sum[i] >= 0.5 ? `<b>${Math.round(dd.snowfall_sum[i])} cm</b>` : dd.precipitation_sum[i] >= 1 ? `${Math.round(dd.precipitation_sum[i])} mm rain` : "–"}</td>
-        <td>${Math.round(dd.wind_speed_10m_max[i])}<span class="sk-note">/${Math.round(dd.wind_gusts_10m_max[i])}</span> ${COMPASS[Math.round(dd.wind_direction_10m_dominant[i] / 45) % 8]}</td>
+      return `<tr><th>${dayName}</th><td>${wic(dd.weather_code[i])}</td><td>${uDeg(dd.temperature_2m_min[i])}° / ${uDeg(dd.temperature_2m_max[i])}°</td>
+        <td>${dd.snowfall_sum[i] >= 0.5 ? `<b>${uCm(dd.snowfall_sum[i])}</b>` : dd.precipitation_sum[i] >= 1 ? `${uMm(dd.precipitation_sum[i])} rain` : "–"}</td>
+        <td>${uSpdN(dd.wind_speed_10m_max[i])}<span class="sk-note">/${uSpdN(dd.wind_gusts_10m_max[i])}</span> ${COMPASS[Math.round(dd.wind_direction_10m_dominant[i] / 45) % 8]}</td>
         <td>${f != null ? fmtM(f) : "–"}</td></tr>`;
     }).join("");
     const aw = ele != null ? avyWeather(w, ele) : null;
     return `<h4>Weather at ${ele != null ? `the top (${fmtM(ele)})` : "this spot"}</h4>
-      ${aw ? `<h5>Avalanche weather</h5>${signsHtml(aw, ele)}` : `<p>New snow in the last 3 days: <b>${Math.round(past)} cm</b></p>`}
-      <table class="sk-wx"><tr><th></th><th></th><th>Low / high</th><th>Snow</th><th>Wind km/h</th><th>Freezing level</th></tr>${rows}</table>
+      ${aw ? `<h5>Avalanche weather</h5>${signsHtml(aw, ele)}` : `<p>New snow in the last 3 days: <b>${uCm(past)}</b></p>`}
+      <table class="sk-wx"><tr><th></th><th></th><th>Low / high</th><th>Snow</th><th>Wind ${uSpd()}</th><th>Freezing level</th></tr>${rows}</table>
       <p class="sk-note">Model forecast from <a href="https://open-meteo.com/" target="_blank" rel="noopener">Open-Meteo</a>. Wind: strongest / gusts.</p>${wxNote(w)}`;
   }
 
@@ -2436,7 +2451,7 @@ body:not(.sport-ski) details.legend.sk-key { display: none !important; }
     }
     if (!out.length) return "";
     out.sort((a, b) => a.km - b.km);
-    return `<dt>Nearby</dt><dd>${out.slice(0, 6).map(({ h, km }) => `<a href="#" class="sk-go" data-id="${esc(h.id)}">${esc(h.name || (h.src === "c2c" ? "camptocamp route" : KIND[h.kind] || "Hut"))}</a> <span class="sk-note">${h.src === "c2c" ? "camptocamp route, " : h.kind === "parking" && h.name ? "parking, " : ""}${km < 0.1 ? "on the route" : km.toFixed(1) + " km"}</span>`).join("<br>")}</dd>`;
+    return `<dt>Nearby</dt><dd>${out.slice(0, 6).map(({ h, km }) => `<a href="#" class="sk-go" data-id="${esc(h.id)}">${esc(h.name || (h.src === "c2c" ? "camptocamp route" : KIND[h.kind] || "Hut"))}</a> <span class="sk-note">${h.src === "c2c" ? "camptocamp route, " : h.kind === "parking" && h.name ? "parking, " : ""}${km < 0.1 ? "on the route" : uKm(km)}</span>`).join("<br>")}</dd>`;
   }
   // Photos of the route and its top: Wikimedia Commons pictures taken within PH_NEAR m of the line or PH_TOP m of
   // its high point, and the route's own photos on camptocamp.org. Open licences only, each credited.
@@ -2610,9 +2625,9 @@ body:not(.sport-ski) details.legend.sk-key { display: none !important; }
   function fillCard(info, bands, run) {
     const el = $("skRcStats");
     if (!el) return;
-    el.innerHTML = rcGrid(run ? [[(info.total / 1000).toFixed(1) + " km", "Length"], ["↓ " + fmtM(Math.max(info.up, info.down)), "Descent"], [`${Math.round(runPitch(info))}°`, "Steepest", RUN_TIP],
+    el.innerHTML = rcGrid(run ? [[uKm(info.total / 1000), "Length"], ["↓ " + fmtM(Math.max(info.up, info.down)), "Descent"], [`${Math.round(runPitch(info))}°`, "Steepest", RUN_TIP],
       [info.avgSlope != null ? `${Math.round(info.avgSlope)}°` : "—", "Average slope", RUN_TIP], [fmtM(info.max), "Top"], [fmtM(info.min), "Bottom"]]
-      : [[(info.total / 1000).toFixed(1) + " km", "Length"], ["↑ " + fmtM(info.up), "Climb"], ["↓ " + fmtM(info.down), "Descent"],
+      : [[uKm(info.total / 1000), "Length"], ["↑ " + fmtM(info.up), "Climb"], ["↓ " + fmtM(info.down), "Descent"],
       [fmtHours(tourHours(info)), "Est. time", "Munter estimate: 4 km or 400 m of climb an hour up, 10 km or 1000 m an hour down"], [fmtM(info.max), "Top"], [fmtM(info.min), "Bottom"]])
       + profileSvg(info, bands || DEFAULT_BANDS, run) + `<p class="sk-note">Orange on the profile is 30° and steeper.</p>`;
     bindProfile(el, info, run);
@@ -2661,7 +2676,7 @@ body:not(.sport-ski) details.legend.sk-key { display: none !important; }
   const dayHours = (w, date, h0 = 8, h1 = 15) => w.hourly.time.map((t, i) => (t.startsWith(date) && +t.slice(11, 13) >= h0 && +t.slice(11, 13) <= h1 ? i : -1)).filter((i) => i >= 0);
   const avg = (arr, idx) => { const v = idx.map((i) => arr[i]).filter((x) => x != null); return v.length ? v.reduce((a, b) => a + b, 0) / v.length : null; };
   const hmax = (arr, idx) => { const v = idx.map((i) => arr[i]).filter((x) => x != null); return v.length ? Math.max(...v) : null; };
-  const deg = (v) => (v == null ? "–" : `${Math.round(v) === 0 ? 0 : Math.round(v)}°`);
+  const deg = (v) => (v == null ? "–" : `${uDeg(v)}°`);
   const hourWord = (t) => new Date(t * 1000).toLocaleTimeString("en-CA", { hour: "numeric" }).replace(/\s?([ap])\.?m\.?/i, (m, a) => ` ${a.toLowerCase()}m`);   // "9 am", never "9 Am" (iPhone gives "9 AM", alex 2026-12-04)
   function condHtml(c) {
     const head = (days) => `<div class="sk-cond-head"><h4>Conditions</h4>${days.length > 1 ? `<div class="sk-cond-days" role="group" aria-label="Day">${days.map((d, i) => `<button type="button" data-d="${i}" aria-pressed="${i === condDay}">${esc(d.label)}</button>`).join("")}</div>` : ""}</div>`;
@@ -2682,11 +2697,11 @@ body:not(.sport-ski) details.legend.sk-key { display: none !important; }
     const fz = hmax(w.hourly.freezing_level_height, hrsTop);
     const snowDay = dd.snowfall_sum[D.i] || 0, rainBot = b ? b.daily.precipitation_sum[D.i] - (b.daily.snowfall_sum[D.i] || 0) / 0.7 : 0;
     const wet = (dd.precipitation_sum[D.i] || 0) - snowDay / 0.7;   // Open-Meteo counts 0.7 cm of snow for each mm of water; the rest fell as rain
-    const precip = snowDay >= 0.5 ? `❄ ${Math.round(snowDay)} cm of snow up high` : wet >= 1 ? `🌧 ${Math.round(wet)} mm of rain at the top` : rainBot >= 1 ? `🌧 ${Math.round(rainBot)} mm of rain low down` : "Little or no rain or snow";
+    const precip = snowDay >= 0.5 ? `❄ ${uCm(snowDay)} of snow up high` : wet >= 1 ? `🌧 ${uMm(wet)} of rain at the top` : rainBot >= 1 ? `🌧 ${uMm(rainBot)} of rain low down` : "Little or no rain or snow";
     const windWord = wind >= 50 || gust >= 80 ? "Very windy" : wind >= 30 || gust >= 55 ? "Windy" : wind >= 15 ? "Breezy" : "Light wind";
     const wCol = wind >= 50 || gust >= 80 ? CHIGH : wind >= 30 || gust >= 55 || wet >= 2 ? CMID : CINFO;
     const wxTile = tile("skWx", wCol, "Weather", `${wic(dd.weather_code[D.i])} ${deg(tTop)} / ${deg(tBot)}`, [
-      { m: `at the top (${fmtM(info.max)}) / bottom` }, `💨 ${windWord}: ${Math.round(wind || 0)} km/h ${from}, gusts ${Math.round(gust || 0)}`, precip,
+      { m: `at the top (${fmtM(info.max)}) / bottom` }, `💨 ${windWord}: ${uKmh(wind || 0)} ${from}, gusts ${uSpdN(gust || 0)}`, precip,
       fz != null ? (fz > info.max ? `Freezing level ${fmtM(fz)}: above the top, so thaw likely all the way up` : `Freezing level ${fmtM(fz)}`) : "",
     ]);
 
@@ -2718,7 +2733,7 @@ body:not(.sport-ski) details.legend.sk-key { display: none !important; }
       avTile = tile("skAvy", DANGER[dg.r].color, "Avalanche", esc(dangerWord(dg.r)) + (example ? " (example)" : ""), [
         `${inBand(dg.band)} on this route`,
         ...gaps.map((b) => `<span>${esc(BANDS.find((x) => x[0] === b)[1])}</span>: <span>${esc(noWord(dg.d, b))}</span>`),
-        !cls ? `<span>Terrain class not estimated (under 1 km)</span> · <span>no trip planner light</span>` : L1 ? `<span class="sk-rc-word" style="--c:${L1.color}">● ${esc(L1.label)}</span> · <span>${esc(T.CLASSES[cls].label)} terrain</span>${official ? "" : " <span>(estimate)</span>"}` : `<span>${esc(T.CLASSES[cls].label)} terrain</span>${official ? "" : " <span>(estimate)</span>"} · <span>no trip planner light</span>`,
+        !cls ? `<span>Terrain class not estimated (${IMP() ? "under 0.62 mi" : "under 1 km"})</span> · <span>no trip planner light</span>` : L1 ? `<span class="sk-rc-word" style="--c:${L1.color}">● ${esc(L1.label)}</span> · <span>${esc(T.CLASSES[cls].label)} terrain</span>${official ? "" : " <span>(estimate)</span>"}` : `<span>${esc(T.CLASSES[cls].label)} terrain</span>${official ? "" : " <span>(estimate)</span>"} · <span>no trip planner light</span>`,
         ...(cd && cd.lifted ? [{ m: `<span>Light from the day's highest:</span> <span>${esc(DANGER[cd.r].label.replace(/^\d /, ""))} ${inBand(cd.band)}</span>` }] : []),
         probs.length ? `⚠ ${esc([...new Set(probs)].slice(0, 3).join(", "))}` : { m: "Avalanche Canada lists no problems for its bands" },
       ]);
@@ -2760,7 +2775,7 @@ body:not(.sport-ski) details.legend.sk-key { display: none !important; }
     }
     const since = lastWarm < 0 ? snow72 : sumH(h.snowfall, lastWarm + 1, ref);
     let surf, sCol;
-    if (since >= 10) { surf = windy >= 3 ? "Wind-blown new snow: soft in places, slabs on lee slopes" : `Fresh powder: ${Math.round(since)} cm since it last thawed`; sCol = windy >= 3 ? CMID : COK; }
+    if (since >= 10) { surf = windy >= 3 ? "Wind-blown new snow: soft in places, slabs on lee slopes" : `Fresh powder: ${uCm(since)} since it last thawed`; sCol = windy >= 3 ? CMID : COK; }
     else if (rainTop >= 2) { surf = "Rain crust likely: hard and icy until new snow covers it"; sCol = CMID; }
     else if (lastWarm >= 0) { surf = "Melt-freeze crust likely: hard in the morning, softer in the sun"; sCol = CINFO; }
     else if (snow72 >= 3) { surf = "A little new snow on older snow"; sCol = CINFO; }
@@ -2769,11 +2784,11 @@ body:not(.sport-ski) details.legend.sk-key { display: none !important; }
     const lowWet = b && (bNow > 1 || avg(b.hourly.temperature_2m, hrsBot) > 1);
     const next24 = condDay === 0 ? sumH(h.snowfall, ref + 1, ref + 24) : 0;
     const st = (() => { if (!snow && !snowErr) loadSnow(); const x = nearSnow(info.top.lat, info.top.lon)[0]; return x && x.st.sd != null ? x : null; })();
-    const big = condDay === 0 ? (snow24 >= 0.5 ? `${Math.round(snow24)} cm new` : snow72 >= 0.5 ? `${Math.round(snow72)} cm in 3 days` : "No new snow") : snowDay >= 0.5 ? `${Math.round(snowDay)} cm that day` : "No snow that day";
+    const big = condDay === 0 ? (snow24 >= 0.5 ? `${uCm(snow24)} new` : snow72 >= 0.5 ? `${uCm(snow72)} in 3 days` : "No new snow") : snowDay >= 0.5 ? `${uCm(snowDay)} that day` : "No snow that day";
     const snowTile = tile("skSnowNear", sCol, "Snow", big, [
-      condDay === 0 ? { m: [snow24 >= 0.5 ? `last 24 h at the top, ${Math.round(snow72)} cm in 3 days` : snow72 >= 0.5 ? "at the top, none in the last day" : "", next24 >= 1 ? `${Math.round(next24)} cm more in the next day` : ""].filter(Boolean).join(" · ") || "at the top" } : { m: `${Math.round(snow72)} cm in the 3 days before` },
+      condDay === 0 ? { m: [snow24 >= 0.5 ? `last 24 h at the top, ${uCm(snow72)} in 3 days` : snow72 >= 0.5 ? "at the top, none in the last day" : "", next24 >= 1 ? `${uCm(next24)} more in the next day` : ""].filter(Boolean).join(" · ") || "at the top" } : { m: `${uCm(snow72)} in the 3 days before` },
       `${surf}${lowWet ? "; wet or crusty low down" : ""}`,
-      st ? { m: `Station ${esc(st.st.name)}, ${st.st.ele.toLocaleString()} m: ${cm(st.st.sd)} (${plus(st.st.sd24)} in 24 h)` } : "",
+      st ? { m: `Station ${esc(st.st.name)}, ${fmtM(st.st.ele)}: ${cm(st.st.sd)} (${plus(st.st.sd24)} in 24 h)` } : "",
     ]);
 
     // The weather's avalanche warning signs (today only), as short words that open the full text.
@@ -2924,7 +2939,7 @@ body:not(.sport-ski) details.legend.sk-key { display: none !important; }
         ${r.wb ? `<p class="sk-wbst" id="skWbSt"><span>Whistler Blackcomb's status today</span> <b>…</b></p>` : ""}
         ${closeLead(r)}
         ${isUphill(r) ? `<p class="sk-hint sk-up">⬆ ${esc(UP_ABOUT)}</p>` : r.walk ? `<p class="sk-hint">${esc(WALK_ABOUT)}</p>` : ""}
-        <div class="sk-rc-elev" id="skRcStats"${isRun(r) ? " data-run" : ""}>${rcGrid(isRun(r) ? [[len.toFixed(1) + " km", "Length"], ["…", "Descent"], ["…", "Steepest"], ["…", "Average slope"], ["…", "Top"], ["…", "Bottom"]] : [[len.toFixed(1) + " km", "Length"], ["…", "Climb"], ["…", "Descent"], ["…", "Est. time"], ["…", "Top"], ["…", "Bottom"]])}<p class="sk-note">Loading heights…</p></div>
+        <div class="sk-rc-elev" id="skRcStats"${isRun(r) ? " data-run" : ""}>${rcGrid(isRun(r) ? [[uKm(len), "Length"], ["…", "Descent"], ["…", "Steepest"], ["…", "Average slope"], ["…", "Top"], ["…", "Bottom"]] : [[uKm(len), "Length"], ["…", "Climb"], ["…", "Descent"], ["…", "Est. time"], ["…", "Top"], ["…", "Bottom"]])}<p class="sk-note">Loading heights…</p></div>
         <div class="sk-cond" id="skCond">${condHtml()}</div>
         <div class="sk-rc-btns">
           <button type="button" id="skFly" title="Fly along the route on the 3D map"><span class="ic" aria-hidden="true">✈</span>Flyover</button>
@@ -2940,11 +2955,11 @@ body:not(.sport-ski) details.legend.sk-key { display: none !important; }
       ${isHut && !isStart ? `<p class="sk-hint">${esc(HUT_ABOUT[r.kind] || HUT_ABOUT.basic_hut)}</p>` : ""}
       <dl><dt>Type</dt><dd>${esc(isStart ? t.label + " (start point only; see camptocamp for the route)" : isHut ? KIND[r.kind] || (r.kind || "hut").replace(/_/g, " ") : kindLabel(r, t))}</dd>
       ${isHut ? "" : r.area ? `<dt>Size</dt><dd>${hectares(r).toFixed(0)} ha: mapped as an area (a bowl or zone), not a line to follow</dd>`
-        : `<dt>Length</dt><dd>${group.reduce((s, x) => s + km(x), 0).toFixed(1)} km${group.length > 1 ? ` (${group.length} pieces)` : ""}</dd>`}
+        : `<dt>Length</dt><dd>${uKm(group.reduce((s, x) => s + km(x), 0))}${group.length > 1 ? ` (${group.length} pieces)` : ""}</dd>`}
       ${r.diff ? `<dt>Difficulty</dt><dd>${esc(DIFF[r.diff] || r.diff)}</dd>` : ""}
       ${r.kind === "parking" || r.kind === "trailhead" ? `<dt>Drive</dt><dd><a href="https://www.google.com/maps/dir/?api=1&destination=${r.lat},${r.lon}" target="_blank" rel="noopener">Directions to here</a></dd>` : ""}
       ${r.routes ? `<dt>Part of</dt><dd>${esc(r.routes.join(", "))}</dd>` : ""}
-      ${club ? `<dt>Club</dt><dd><a href="#" class="sb-go">${esc(club.c.name)}</a> (${esc(club.a.name)}, ${club.km.toFixed(0)} km away): grooming report and trail pass</dd>` : ""}
+      ${club ? `<dt>Club</dt><dd><a href="#" class="sb-go">${esc(club.c.name)}</a> (${esc(club.a.name)}, ${uKm(club.km, 0)} away): grooming report and trail pass</dd>` : ""}
       ${tags.plain}<span id="skNear"></span></dl>
       ${isHut || r.area ? "" : `<div class="sk-sec" id="skCheck"><h4>Avalanche check</h4><p class="sk-note">Working out the terrain…</p></div>`}
       ${isHut ? "" : `<div class="sk-sec" id="skElev"><h4>${isRoute ? "Slopes" : "Elevation"}</h4><p class="sk-note">Loading heights…</p></div>`}
@@ -3139,7 +3154,7 @@ body:not(.sport-ski) details.legend.sk-key { display: none !important; }
     // A short line watched before (with a class then): no light now, so its alerts stop; it can still be unwatched.
     if (short && on && watchList().some((w) => w.k === k && w.cls)) store.set("skiWatch", watchList().map((w) => (w.k === k ? { ...w, cls: 0 } : w)));
     el.innerHTML = `<h4>Avalanche check${example ? " (example forecast)" : ""}</h4>${head}
-      <dl><dt>Terrain</dt><dd>${classPill(cls.c, official ? "Official ATES rating" : "")} <span class="sk-note">${official ? `official ATES rating${official.src ? ` from ${official.url ? `<a href="${esc(official.url)}" target="_blank" rel="noopener">${esc(official.src)}</a>` : esc(official.src)}` : ""}` : short ? "under 1 km" : "estimate"}</span><br>${esc(cls.what)}</dd>
+      <dl><dt>Terrain</dt><dd>${classPill(cls.c, official ? "Official ATES rating" : "")} <span class="sk-note">${official ? `official ATES rating${official.src ? ` from ${official.url ? `<a href="${esc(official.url)}" target="_blank" rel="noopener">${esc(official.src)}</a>` : esc(official.src)}` : ""}` : short ? (IMP() ? "under 0.62 mi" : "under 1 km") : "estimate"}</span><br>${esc(cls.what)}</dd>
         ${cls.why.length ? `<dt>${official ? "Terrain seen" : "Because"}</dt><dd><ul class="sk-why">${cls.why.map((w) => `<li>${esc(w)}</li>`).join("")}</ul></dd>` : ""}</dl>
       <div class="sk-row"${short && !on ? " hidden" : ""}><button type="button" class="btn sk-watch" id="skWatch" aria-pressed="${on}">${on ? "🔔 Watching this tour" : "🔔 Watch this tour"}</button></div>
       <p class="sk-note">${on ? "The bell tells you when this tour turns to Extra caution or Not recommended (and your phone too, if “Also send them to this phone” is on). " : ""}The terrain class is worked out from the shape of the ground, like ATES (simple, challenging, complex): forest, cornices, glaciers and small features aren't seen. Where an area has an official rating, it's on <a href="https://avalanche.ca/planning/trip-planner" target="_blank" rel="noopener">Avalanche Canada's trip planner</a>. The light follows Avalanche Canada's Avaluator chart: it's for planning, not a decision on the day.</p>`;
@@ -3175,7 +3190,7 @@ body:not(.sport-ski) details.legend.sk-key { display: none !important; }
     const list = nearSnow(at[0], at[1]);
     el.hidden = !list.length;
     el.innerHTML = `<h4>Snow stations nearby</h4>` + list.map(({ st, km }) =>
-      `<p><a href="#" data-st="${esc(st.id)}">${esc(st.name)}</a> <span class="sk-note">${st.ele.toLocaleString()} m, ${km.toFixed(0)} km away</span><br>${st.sd != null ? `Snow <b>${cm(st.sd)}</b> · last 24 h <b>${plus(st.sd24)}</b> · 3 days ${plus(st.sd72)}` : "No snow depth sensor"}${st.ta != null ? ` · ${Math.round(st.ta)}°C` : ""}</p>`).join("");
+      `<p><a href="#" data-st="${esc(st.id)}">${esc(st.name)}</a> <span class="sk-note">${fmtM(st.ele)}, ${uKm(km, 0)} away</span><br>${st.sd != null ? `Snow <b>${cm(st.sd)}</b> · last 24 h <b>${plus(st.sd24)}</b> · 3 days ${plus(st.sd72)}` : "No snow depth sensor"}${st.ta != null ? ` · ${uC(st.ta)}` : ""}</p>`).join("");
     el.querySelectorAll("[data-st]").forEach((a) => a.addEventListener("click", (e) => { e.preventDefault(); const st = snow.stations.find((x) => x.id === a.dataset.st); if (st) { if (!shown.has("snow")) { shown.add("snow"); applySwitches(); } showStation(st); } }));
   }
   // ---------- plan a tour ----------
@@ -3355,7 +3370,7 @@ body:not(.sport-ski) details.legend.sk-key { display: none !important; }
         : n === 0 && plan.seeding ? `<b>Putting ${esc(plan.seeding)} in your tour…</b><small>Then tap the map to go on from its end.</small>`
         : n === 0 ? `<b>Tap the map where you start</b><small>Start where you park. Tap a ski line to add it all.</small>`
         : n === 1 ? `<b>Now tap where you want to go</b><small>Drag a point to move it.</small>`
-        : `<b>${plan.wait ? esc(plan.wait) : info ? `${(info.total / 1000).toFixed(1)} km · ↑ ${fmtM(info.up)} · steepest ${Math.round(info.maxSlope)}°` : "Working it out…"}</b><small>Tap to add a point · drag a point to move it</small>`;
+        : `<b>${plan.wait ? esc(plan.wait) : info ? `${uKm(info.total / 1000)} · ↑ ${fmtM(info.up)} · steepest ${Math.round(info.maxSlope)}°` : "Working it out…"}</b><small>Tap to add a point · drag a point to move it</small>`;
       // Or typed in plain words (alex 2026-11-07: "When I click plan a route I want to be able to ask what I want to plan"):
       // Ask (ask.js) reads the plan of the day and makes the tour from it.
       const askRow = !o && n === 0 && !plan.startFor && window.tfAsk ? `<form class="pb-ask" role="search"><input type="search" enterkeyhint="go" autocomplete="off" aria-label="Type your plan" placeholder="Type it: start at…, ski…"><button type="submit">Plan it</button></form>` : "";
@@ -3390,8 +3405,8 @@ body:not(.sport-ski) details.legend.sk-key { display: none !important; }
     if (n > 1 && !info && !plan.wait) warmPlanNow();
     if (info && !plan.on && plan.tour) { const t = tourOf(); if (t && t.km == null && tourSame(t)) { keepTour(false); return; } }   // its length and climb, now known
     const sum = n < 2 ? "" : !info ? `<p>Working out heights and slopes…</p>`
-      : `<p><b>${(info.total / 1000).toFixed(1)} km</b> · ↑ ${fmtM(info.up)} · ↓ ${fmtM(info.down)} · top ${fmtM(info.max)}</p>
-        <p>Steepest ${Math.round(info.maxSlope)}° · ${info.km30 >= 0.05 ? `<b>${info.km30.toFixed(1)} km on 30°+ slopes</b>` : info.maxSlope >= 30 ? "only short bits on 30°+ slopes" : "no 30°+ slopes under it on the terrain map"}</p>
+      : `<p><b>${uKm(info.total / 1000)}</b> · ↑ ${fmtM(info.up)} · ↓ ${fmtM(info.down)} · top ${fmtM(info.max)}</p>
+        <p>Steepest ${Math.round(info.maxSlope)}° · ${info.km30 >= 0.05 ? `<b>${uKm(info.km30)} on 30°+ slopes</b>` : info.maxSlope >= 30 ? "only short bits on 30°+ slopes" : "no 30°+ slopes under it on the terrain map"}</p>
         ${info.maxSlope >= 30 && !plan.safe && !plan.on ? `<p class="sk-lowhint"><button type="button" class="sk-lowlink" id="skLowLink">See a lower-angle line</button></p>` : ""}`;
     card.innerHTML = `${plan.on ? `<p><b>Tap the map</b> to add each point of your tour: ${plan.safe ? "where you start, then where you want to go (add more points to go a certain way). The Less exposed way finds a line between them." : "up the skin track, then the way down."} ${n ? "" : "Start where you park."}</p>` : `<p><b>${safePath() ? "Your tour, less exposed way" : "Your planned tour"}</b></p>`}
       ${sum}
@@ -3568,7 +3583,7 @@ body:not(.sport-ski) details.legend.sk-key { display: none !important; }
     if (!el || el.hidden) return;
     const l = tours();
     el.innerHTML = `<div class="sk-tours-h"><b>Saved tours</b><button type="button" class="btn" data-tours="close" data-back-close aria-label="Close">✕</button></div>
-      ${l.length ? `<ul class="sk-tours">${l.map((t) => `<li><button type="button" class="sk-tour-open" data-open-tour="${esc(t.id)}"><b>${esc(t.n)}</b><small>${t.km != null ? `${t.km.toFixed(1)} km · ↑ ${fmtM(t.up)} · ` : ""}${t.safe ? `<span>less exposed way</span> · ` : ""}${tourDay(t.ed || t.at)}</small></button><button type="button" class="sk-tour-del" data-del-tour="${esc(t.id)}" aria-label="Delete this tour">✕</button></li>`).join("")}</ul>`
+      ${l.length ? `<ul class="sk-tours">${l.map((t) => `<li><button type="button" class="sk-tour-open" data-open-tour="${esc(t.id)}"><b>${esc(t.n)}</b><small>${t.km != null ? `${uKm(t.km)} · ↑ ${fmtM(t.up)} · ` : ""}${t.safe ? `<span>less exposed way</span> · ` : ""}${tourDay(t.ed || t.at)}</small></button><button type="button" class="sk-tour-del" data-del-tour="${esc(t.id)}" aria-label="Delete this tour">✕</button></li>`).join("")}</ul>`
         : `<p>No saved tours yet. Each tour you plan is kept here.</p>`}
       <div class="sk-row"><button type="button" class="btn primary" data-tours="new">＋ Plan a new tour</button></div>`;
   }
@@ -3851,12 +3866,12 @@ body:not(.sport-ski) details.legend.sk-key { display: none !important; }
       const r6 = (p) => [+p[0].toFixed(6), +p[1].toFixed(6)];
       // The length as the tour card gives it once kept: along the line drawn.
       const lenOf = (o) => o.runs.reduce((t, r) => t + r.pts.reduce((u, p, i) => (i ? u + map.distance(r.pts[i - 1], p) : 0), 0), 0);
-      const sumOf = (o) => `${(lenOf(o) / 1000).toFixed(1)} km${o.stats.sec ? ` · about ${Math.max(1, Math.round(o.stats.sec / 1800) / 2)} h` : ""}`;
+      const sumOf = (o) => `${uKm(lenOf(o) / 1000)}${o.stats.sec ? ` · about ${Math.max(1, Math.round(o.stats.sec / 1800) / 2)} h` : ""}`;
       const ws = [];
       if (!a.fail) ws.push({ out: a, pts: [r6(start), r6(top)], label: "from " + startName, sum: sumOf(a) });
       if (!b.fail && !(ws.length && map.distance(b.start, start) < 300)) {
         let label = b.park ? b.park.replace(/^Park (at|beside) /, "from ") : "from the road the finder picks";
-        if (ws.length && label === ws[0].label) label = `from another spot on ${label.slice(5)}, ${(map.distance(b.start, start) / 1000).toFixed(1)} km from A's start`;
+        if (ws.length && label === ws[0].label) label = `from another spot on ${label.slice(5)}, ${uKm(map.distance(b.start, start) / 1000)} from A's start`;
         ws.push({ out: b, pts: [r6(b.start), r6(top)], label, sum: sumOf(b) });
       }
       plan.wait = "";
@@ -3920,7 +3935,7 @@ body:not(.sport-ski) details.legend.sk-key { display: none !important; }
     const legs = sp.legs || [], n = plan.pts.length;
     if (!legs.length) return "";
     const C = SAFE_CLS;
-    const D = (m) => (m >= 1000 ? `${(m / 1000).toFixed(1)} km` : `${Math.round(m / 10) * 10} m`);
+    const D = (m) => (IMP() ? window.tfUnits.dist(m) : m >= 1000 ? `${(m / 1000).toFixed(1)} km` : `${Math.round(m / 10) * 10} m`);
     const ud = (x) => [x.up >= 10 ? `↑${Math.round(x.up)}` : "", x.down >= 10 ? `↓${Math.round(x.down)}` : ""].filter(Boolean).join(" ");
     const svg = (d) => `<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
     const IC = { up: svg('<path d="M4 12 12 4M6 4h6v6"/>'), down: svg('<path d="M4 4l8 8M12 6v6H6"/>'), across: svg('<path d="M2 8h11M9 4l4 4-4 4"/>'), flag: svg('<path d="M4 14V2.5h8l-2 3 2 3H4"/>') };
@@ -3956,7 +3971,7 @@ body:not(.sport-ski) details.legend.sk-key { display: none !important; }
     // same tour never shows two climbs (alex 2026-11-04: 1,061 m above, 1090 m here).
     const inf = planNowInfo();
     if (inf) { m = inf.total; up = inf.up; down = inf.down; }
-    const sum = `<div class="ss-sum"><div><b>${D(m)}</b><small>Distance</small></div><div><b>${Math.round(up)} m</b><small>Climb</small></div><div><b>${Math.round(down)} m</b><small>Descent</small></div></div>`;
+    const sum = `<div class="ss-sum"><div><b>${D(m)}</b><small>Distance</small></div><div><b>${IMP() ? fmtM(up) : `${Math.round(up)} m`}</b><small>Climb</small></div><div><b>${IMP() ? fmtM(down) : `${Math.round(down)} m`}</b><small>Descent</small></div></div>`;
     return `<div class="sk-sec"><h4>Your route</h4>${sum}${via}<ol class="ss-list">${html}</ol><button type="button" class="ss-add" data-add-pt><span aria-hidden="true">＋</span> Add a point</button></div>`;
   }
 
@@ -3968,7 +3983,7 @@ body:not(.sport-ski) details.legend.sk-key { display: none !important; }
     if (!n) return "";
     const svg = (d) => `<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
     const del = svg('<path d="M4 4l8 8M12 4l-8 8"/>'), flag = svg('<path d="M4 14V2.5h8l-2 3 2 3H4"/>');
-    const km = (m) => (m < 1000 ? `${Math.round(m / 10) * 10} m` : `${(m / 1000).toFixed(1)} km`);
+    const km = (m) => (IMP() ? window.tfUnits.dist(m) : m < 1000 ? `${Math.round(m / 10) * 10} m` : `${(m / 1000).toFixed(1)} km`);
     const rows = plan.pts.map((q, i) => {
       const mid = i > 0 && i < n - 1, name = ptName(i, n), o = q[2];
       const leg = i ? (o && o.via ? `along ${o.name || "the line"}` : `${km(map.distance([plan.pts[i - 1][0], plan.pts[i - 1][1]], [q[0], q[1]]))} from ${ptName(i - 1, n)}`) : "";
@@ -3979,14 +3994,14 @@ body:not(.sport-ski) details.legend.sk-key { display: none !important; }
   function safeHtml() {
     if (!plan.safe) return "";
     if (plan.wait) return `<div class="sk-safe"><div class="sk-safe-wait">${esc(plan.wait)}</div></div>`;
-    if (plan.fail === "far") { const f = plan.failAt || {}; return `<div class="sk-safe"><p><b>${esc(ptName(f.leg - 1, plan.pts.length))} to ${esc(ptName(f.leg, plan.pts.length))} is ${f.km} km in a straight line:</b> too far for one ski tour (12 km at most between two points). Put your points closer, or tap points along the way you want to go.</p></div>`; }
+    if (plan.fail === "far") { const f = plan.failAt || {}; return `<div class="sk-safe"><p><b>${esc(ptName(f.leg - 1, plan.pts.length))} to ${esc(ptName(f.leg, plan.pts.length))} is ${IMP() ? uKm(+f.km) : `${f.km} km`} in a straight line:</b> too far for one ski tour (${IMP() ? "7.5 mi" : "12 km"} at most between two points). Put your points closer, or tap points along the way you want to go.</p></div>`; }
     if (plan.fail === "high") {
       const av = plan.failAv || {}, dg = (b) => `<span class="sk-dg"><i style="background:${DANGER[av.r[b] || 0].color}"></i>${esc(bandLabel({ ...av.r, no: av.no }, b))}</span>`;
       return `<div class="sk-safe"><div class="sk-warn sk-est"><b>No route drawn: avalanche danger is High or Extreme here today.</b> Avalanche Canada doesn't recommend backcountry travel in avalanche terrain at this danger, so the app doesn't draw a way. Your points stay on the map.
           <span class="sk-est-dg"><span>Avalanche danger${av.example ? " (example)" : " today"}:</span>${BANDS.map(([b, n]) => `<span class="sk-est-b">${n} ${dg(b)}</span>`).join("")}</span></div></div>`;
     }
     if (plan.fail) return `<div class="sk-safe"><p>${esc({ water: "That point is out on open water: move it to the shore.", noway: "Couldn't find a way between these points (cliffs or open water in the way, or too far apart). Move a point or add one between.",
-      noroad: "No paved road or parking within 9 km of this spot that the map knows of. Use ✎ Plan a tour and tap where you start.", net: "Couldn't get the terrain for this area. Check your connection and try again." }[plan.fail] || "")}</p></div>`;
+      noroad: `No paved road or parking within ${uKm(9, 0)} of this spot that the map knows of. Use ✎ Plan a tour and tap where you start.`, net: "Couldn't get the terrain for this area. Check your connection and try again." }[plan.fail] || "")}</p></div>`;
     const sp = safePath();
     if (!sp) return plan.pts.length < 2 ? `<p class="sk-note">Tap where you start and where you want to go: the way between them keeps off steep slopes and today's avalanche problem aspects where it can.</p>`
       : `<div class="sk-row"><button type="button" class="btn" id="skSafeAgain">Find a less exposed way between my points</button></div>`;
@@ -4021,10 +4036,10 @@ body:not(.sport-ski) details.legend.sk-key { display: none !important; }
     const wx = av.wx;
     if (wx && !wx.none) {
       const bits = [];
-      if (wx.snowF > 1) bits.push(`${wx.snow24} cm of new snow in the last day, ${wx.snow72} cm in 3 days: every slope counts ${wx.snowF}x`);
-      if (wx.lee && wx.lee.length) bits.push(`wind up to ${wx.maxW} km/h with snow to move: ${wx.lee.map((x) => SAFE_ASP[x]).join(", ")}-facing slopes in the alpine and at treeline count 1.5x (wind slabs)`);
+      if (wx.snowF > 1) bits.push(`${IMP() ? uCm(wx.snow24) : `${wx.snow24} cm`} of new snow in the last day, ${IMP() ? uCm(wx.snow72) : `${wx.snow72} cm`} in 3 days: every slope counts ${wx.snowF}x`);
+      if (wx.lee && wx.lee.length) bits.push(`wind up to ${uKmh(wx.maxW)} with snow to move: ${wx.lee.map((x) => SAFE_ASP[x]).join(", ")}-facing slopes in the alpine and at treeline count 1.5x (wind slabs)`);
       if (wx.rainTo) bits.push(`rain on snow up to about ${fmtM(wx.rainTo)}: 1.5x below that`);
-      if (wx.warm >= 3) bits.push(`warming to ${wx.warm}°C at ${fmtM(wx.ele)}: sunny slopes count up to 1.4x`);
+      if (wx.warm >= 3) bits.push(`warming to ${uC(wx.warm)} at ${fmtM(wx.ele)}: sunny slopes count up to 1.4x`);
       why.push(bits.length ? `Today's weather is in it too (at ${fmtM(wx.ele)}): ${bits.join("; ")}.` : `Today's weather (at ${fmtM(wx.ele)}) shows no new snow, wind loading, rain or warming to add.`);
     } else if (wx && wx.none) why.push("Today's weather couldn't be loaded, so only the avalanche forecast is in it: check for new snow, wind and warming yourself.");
     if (av.none) why.push("Terrain only: no avalanche forecast, no avalanche problems and no weather are in it.");
@@ -4140,7 +4155,7 @@ body:not(.sport-ski) details.legend.sk-key { display: none !important; }
     const box = window.tfPlaceSearch.box({ placeholder: "Or search a place or lift", label: "Search where you start: a place, a lift or a parking lot", button: "Use",
       local: (q) => startHits(q, c), onPick: (p) => {
         // A town or place far away would be joined to the line by one long straight line: the same 30 km as the lift tops.
-        if (map.distance(c, [p.lat, p.lon]) > START_KM * 1000) { window.tfToast && window.tfToast(`${p.name} is more than ${START_KM} km from ${title}. Pick a start closer to it.`); return; }
+        if (map.distance(c, [p.lat, p.lon]) > START_KM * 1000) { window.tfToast && window.tfToast(`${p.name} is more than ${uKm(START_KM, 0)} from ${title}. Pick a start closer to it.`); return; }
         if (!okToReplace()) return;
         el.hidden = true; startFrom(s, [p.lat, p.lon]);
       } });
@@ -4272,7 +4287,7 @@ body:not(.sport-ski) details.legend.sk-key { display: none !important; }
     else if (s < 30) why.push(["", `${Math.round(s)}°: low-angle avalanche terrain. It can slide when the snow is unstable.`]);
     else if (s <= 45) why.push(["hi", `${Math.round(s)}°: prime avalanche angle (30° to 45°, where most slab avalanches start).`]);
     else why.push(["hi", `${Math.round(s)}°: very steep. Sluffs run often and a fall here is serious.`]);
-    if (g.max >= 30 && g.max - s >= 4) why.push([g.max >= 35 ? "hi" : "", `Steeper ground close by: up to ${Math.round(g.max)}° within ${SPOT_RING} m.`]);
+    if (g.max >= 30 && g.max - s >= 4) why.push([g.max >= 35 ? "hi" : "", `Steeper ground close by: up to ${Math.round(g.max)}° within ${IMP() ? window.tfUnits.dist(SPOT_RING) : `${SPOT_RING} m`}.`]);
     // What's above the spot and terrain traps aren't shown (alex 2026-11-11: "Don't show the terrain traps and what is
     // above you because the data is not accurate enough"). They still never let the class read lower; when they're what
     // raised it, the card only says it comes from the ground around the spot.
@@ -4353,7 +4368,7 @@ body:not(.sport-ski) details.legend.sk-key { display: none !important; }
     if (i0 < 0) i0 = h.time.length - 1;
     const sum = (arr, a, b) => { let t = 0; for (let i = Math.max(0, a); i <= Math.min(arr.length - 1, b); i++) t += arr[i] || 0; return t; };
     const past = [aw.snow24, aw.snow72, sum(h.snowfall, i0 - 167, i0)], next = [aw.next24, sum(h.snowfall, i0 + 1, i0 + 72), sum(h.snowfall, i0 + 1, i0 + 168)];
-    const n = (v) => (v >= 0.5 ? `${Math.round(v)} cm` : "0");
+    const n = (v) => (v >= 0.5 ? uCm(v) : "0");
     const box = (v, label) => { const c = snowColor(v); return `<div${c ? ` style="background:rgba(${c.map(Math.round).join(",")},.55)"` : ""}><b>${n(v)}</b><span>${label}</span></div>`; };
     const LBL = ["24 h", "3 days", "7 days"];
     const wind = h.wind_speed_10m[i0], wdir = COMPASS[Math.round((h.wind_direction_10m[i0] || 0) / 45) % 8];
@@ -4361,7 +4376,7 @@ body:not(.sport-ski) details.legend.sk-key { display: none !important; }
       <p class="sk-snowlbl">❄ Fell in the last</p><div class="sk-stats sk-stats3">${past.map((v, k) => box(v, LBL[k])).join("")}</div>
       <p class="sk-snowlbl">🌨 Forecast, next</p><div class="sk-stats sk-stats3">${next.map((v, k) => box(v, LBL[k])).join("")}</div>
       <p class="sk-note" id="skSpotLayer"></p>`;
-    if (aw.lee && g.slope >= 20 && aw.lee.includes(g.asp)) html += `<div class="sk-warn"><b>⚠ Wind loaded:</b> this slope faces ${ASPECT_NAME[g.asp]}, downwind of the ${Math.round(aw.maxW)} km/h wind with snow to move. Wind slabs may have formed (weather model estimate).</div>`;
+    if (aw.lee && g.slope >= 20 && aw.lee.includes(g.asp)) html += `<div class="sk-warn"><b>⚠ Wind loaded:</b> this slope faces ${ASPECT_NAME[g.asp]}, downwind of the ${uKmh(aw.maxW)} wind with snow to move. Wind slabs may have formed (weather model estimate).</div>`;
     // Day by day: snow, rain, high / low and wind, the 7 days before today and today plus the 6 after.
     let t0 = dd.time.indexOf(new Date().toLocaleDateString("en-CA", { timeZone: w.timezone }));
     if (t0 < 0) t0 = 7;
@@ -4374,17 +4389,17 @@ body:not(.sport-ski) details.legend.sk-key { display: none !important; }
       const row = (head, f) => `<tr><th>${head}</th>${idx.map((i) => `<td>${f(i)}</td>`).join("")}</tr>`;
       return `<h5>${title}</h5><div class="sk-daysx"><table class="sk-days">
         ${row("", (i) => `<b>${day(i)}</b><br>${wic(dd.weather_code[i])}`)}
-        ${row("Snow", (i) => { const v = dd.snowfall_sum[i] || 0, c = snowColor(v); return v >= 0.5 ? `<b class="sk-dsnow"${c ? ` style="background:rgba(${c.map(Math.round).join(",")},.6)"` : ""}>${Math.round(v)}</b>` : "–"; })}
-        ${row("Rain", (i) => (rain(i) >= 1 ? `${Math.round(rain(i))}` : "–"))}
+        ${row("Snow", (i) => { const v = dd.snowfall_sum[i] || 0, c = snowColor(v); return v >= 0.5 ? `<b class="sk-dsnow"${c ? ` style="background:rgba(${c.map(Math.round).join(",")},.6)"` : ""}>${uSnowN(v)}</b>` : "–"; })}
+        ${row("Rain", (i) => (rain(i) >= 1 ? `${uRainN(rain(i))}` : "–"))}
         ${row("High", (i) => deg(dd.temperature_2m_max[i]))}
         ${row("Low", (i) => deg(dd.temperature_2m_min[i]))}
-        ${row("Wind", (i) => `${Math.round(dd.wind_speed_10m_max[i] || 0)}<br><small>${COMPASS[Math.round((dd.wind_direction_10m_dominant[i] || 0) / 45) % 8]}</small>`)}
+        ${row("Wind", (i) => `${uSpdN(dd.wind_speed_10m_max[i] || 0)}<br><small>${COMPASS[Math.round((dd.wind_direction_10m_dominant[i] || 0) / 45) % 8]}</small>`)}
       </table></div>`;
     };
     html += `<h4>Weather at ${fmtM(g.e)}</h4>
-      <p>Now <b>${wic(w.current.weather_code ?? dd.weather_code[t0])} ${Math.round(w.current.temperature_2m)}°C</b> · wind ${Math.round(wind || 0)} km/h from the ${wdir}</p>
+      <p>Now <b>${wic(w.current.weather_code ?? dd.weather_code[t0])} ${uC(w.current.temperature_2m)}</b> · wind ${uKmh(wind || 0)} from the ${wdir}</p>
       ${strip("Next 7 days", t0, t0 + 7)}${strip("Last 7 days", t0 - 7, t0)}
-      <p class="sk-note">Snow in cm, rain in mm, wind in km/h (strongest of the day, and where it comes from). Weather through <a href="https://open-meteo.com/" target="_blank" rel="noopener">Open-Meteo</a> and the models named below, at this spot's height. Snow and rain split by Environment Canada's snow level where it has one, else by the freezing level. All estimates.</p>${wxNote(w)}`;
+      <p class="sk-note">${IMP() ? "Snow and rain in inches, wind in mph" : "Snow in cm, rain in mm, wind in km/h"} (strongest of the day, and where it comes from). Weather through <a href="https://open-meteo.com/" target="_blank" rel="noopener">Open-Meteo</a> and the models named below, at this spot's height. Snow and rain split by Environment Canada's snow level where it has one, else by the freezing level. All estimates.</p>${wxNote(w)}`;
     html += `<h5>Avalanche weather</h5>${signsHtml(aw, g.e)}`;
     return html;
   }
@@ -4405,7 +4420,7 @@ body:not(.sport-ski) details.legend.sk-key { display: none !important; }
     for (let q = i0 + 1; q <= Math.min(h.time.length - 1, i0 + 72); q++) n72 += h.snowfall[q] || 0;
     const f = mix("f"), nx = mix("n");
     if (Math.abs(f - aw.snow24) < 3 && Math.abs(nx - n72) < 3) return "";
-    return `The map's New snow and Snow forecast colours at ${fmtM(g.e)} here: ${Math.round(f)} cm in the last 24 h, ${Math.round(nx)} cm in the next 3 days. The map blends the forecast points around (7 to 11 km apart), this card is the forecast for this spot.`;
+    return `The map's New snow and Snow forecast colours at ${fmtM(g.e)} here: ${uCm(f)} in the last 24 h, ${uCm(nx)} in the next 3 days. The map blends the forecast points around (${IMP() ? "4 to 7 mi" : "7 to 11 km"} apart), this card is the forecast for this spot.`;
   }
   // The closest route on the map (within 3 km), hut (within 10 km) and snow station (within 30 km).
   function spotNearHtml(lat, lon) {
@@ -4419,12 +4434,12 @@ body:not(.sport-ski) details.legend.sk-key { display: none !important; }
           if (km < bestKm) { bestKm = km; best = r; }
         }
       }
-      if (best) out.push(`<dt>Route</dt><dd><a href="#" class="sk-go" data-rid="${esc(best.id)}">${esc(nameOf(best) || (TYPES[best.type] || TYPES.other).label)}</a> <span class="sk-note">${bestKm < 0.05 ? "here" : `${bestKm.toFixed(1)} km`}</span></dd>`);
+      if (best) out.push(`<dt>Route</dt><dd><a href="#" class="sk-go" data-rid="${esc(best.id)}">${esc(nameOf(best) || (TYPES[best.type] || TYPES.other).label)}</a> <span class="sk-note">${bestKm < 0.05 ? "here" : uKm(bestKm)}</span></dd>`);
       const hut = (ski.huts || []).map((x) => ({ x, km: map.distance([x.lat, x.lon], here) / 1000 })).filter((x) => x.km <= 10).sort((a, b) => a.km - b.km)[0];
-      if (hut) out.push(`<dt>Hut</dt><dd><a href="#" class="sk-go" data-hid="${esc(hut.x.id)}">${esc(hut.x.name || "Hut")}</a> <span class="sk-note">${hut.km.toFixed(1)} km</span></dd>`);
+      if (hut) out.push(`<dt>Hut</dt><dd><a href="#" class="sk-go" data-hid="${esc(hut.x.id)}">${esc(hut.x.name || "Hut")}</a> <span class="sk-note">${uKm(hut.km)}</span></dd>`);
     }
     const st = nearSnow(lat, lon)[0];
-    if (st) out.push(`<dt>Snow station</dt><dd><a href="#" class="sk-go" data-st="${esc(st.st.id)}">${esc(st.st.name)}</a> <span class="sk-note">${st.km.toFixed(0)} km, ${st.st.ele.toLocaleString()} m</span>${st.st.sd != null ? `<br>Snow <b>${cm(st.st.sd)}</b> · 24 h ${plus(st.st.sd24)} · 3 days ${plus(st.st.sd72)}` : ""}</dd>`);
+    if (st) out.push(`<dt>Snow station</dt><dd><a href="#" class="sk-go" data-st="${esc(st.st.id)}">${esc(st.st.name)}</a> <span class="sk-note">${uKm(st.km, 0)}, ${fmtM(st.st.ele)}</span>${st.st.sd != null ? `<br>Snow <b>${cm(st.st.sd)}</b> · 24 h ${plus(st.st.sd24)} · 3 days ${plus(st.st.sd72)}` : ""}</dd>`);
     return out.length ? `<h4>Nearby</h4><dl>${out.join("")}</dl>` : "";
   }
   // Skiing's cards (This spot, a route's card, Avalanche) as line drawings too, like the map's sheet (index.html): an
@@ -4645,15 +4660,15 @@ body:not(.sport-ski) details.legend.sk-key { display: none !important; }
       .then((d) => { snow = d; drawSnow(); renderSwitches(); if (selected) showNearSnow(); })
       .catch((e) => { snow = null; snowErr = e.message; renderSwitches(); });
   }
-  const cm = (v) => (v == null ? "–" : `${Math.round(v)} cm`);
-  const plus = (v) => (v == null ? "–" : `${v > 0 ? "+" : ""}${Math.round(v)} cm`);
+  const cm = (v) => (v == null ? "–" : uCm(v));
+  const plus = (v) => (v == null ? "–" : `${v > 0 ? "+" : ""}${uCm(v)}`);
   function drawSnow() {
     snowLayer.clearLayers();
     if (!shown.has("snow") || !snow) return;
     for (const st of snow.stations || []) {
-      const label = st.sd != null ? cm(st.sd) + (st.sd24 >= 2 ? ` +${Math.round(st.sd24)}` : "") : st.ta != null ? `${Math.round(st.ta)}°` : "·";
+      const label = st.sd != null ? cm(st.sd) + (st.sd24 >= 2 ? ` +${uSnowN(st.sd24)}` : "") : st.ta != null ? `${uDeg(st.ta)}°` : "·";
       const m = L.marker([st.lat, st.lon], { icon: L.divIcon({ className: "", html: `<span class="sk-snow${st.sd == null ? " none" : ""}${snowOn === st ? " on" : ""}">❄ ${esc(label)}</span>`, iconSize: [0, 0] }) });
-      m.bindTooltip(`${esc(st.name)} · ${st.ele} m`);
+      m.bindTooltip(`${esc(st.name)} · ${IMP() ? fmtM(st.ele) : `${st.ele} m`}`);
       m.on("click", (e) => { L.DomEvent.stopPropagation(e); if (plan.on) planAdd(e.latlng); else showStation(st); });
       snowLayer.addLayer(m);
     }
@@ -4662,10 +4677,10 @@ body:not(.sport-ski) details.legend.sk-key { display: none !important; }
     const max = Math.max(1, ...st.days.filter((v) => v != null));
     const day = (i) => (i === st.days.length - 1 ? "now" : new Date(Date.parse(st.at) - (st.days.length - 1 - i) * 864e5).toLocaleDateString(undefined, { weekday: "narrow" }));
     return `${close ? '<div><button type="button" class="sk-x" data-back-close aria-label="Close">✕</button>' : "<div>"}<h3>❄ ${esc(st.name)}</h3></div>
-      <p class="sk-hint">Snow station at ${st.ele.toLocaleString()} m · read ${esc(when(st.at))}</p>
-      <div class="sk-stats"><div><b>${cm(st.sd)}</b><span>snow</span></div><div><b>${plus(st.sd24)}</b><span>24 h</span></div><div><b>${plus(st.sd72)}</b><span>3 days</span></div><div><b>${st.ta == null ? "–" : Math.round(st.ta) + "°C"}</b><span>air now</span></div></div>
+      <p class="sk-hint">Snow station at ${fmtM(st.ele)} · read ${esc(when(st.at))}</p>
+      <div class="sk-stats"><div><b>${cm(st.sd)}</b><span>snow</span></div><div><b>${plus(st.sd24)}</b><span>24 h</span></div><div><b>${plus(st.sd72)}</b><span>3 days</span></div><div><b>${st.ta == null ? "–" : uC(st.ta)}</b><span>air now</span></div></div>
       ${st.days.length && st.days.some((v) => v) ? `<div class="sk-spark" aria-label="Snow depth over the last 7 days">${st.days.map((v) => `<span style="height:${v == null ? 0 : Math.max(2, (v / max) * 100)}%" title="${cm(v)}"></span>`).join("")}</div><div class="sk-days">${st.days.map((_, i) => `<span>${day(i)}</span>`).join("")}</div>` : ""}
-      <p class="sk-note">${st.lo24 != null ? `Last 24 h: low ${Math.round(st.lo24)}°C, high ${Math.round(st.hi24)}°C. ` : ""}${st.swe != null ? `Water in the snow: ${Math.round(st.swe)} mm. ` : ""}Measured by ${st.src === "msc" ? "Environment Canada, at the station (often a valley or airport, not the mountain)" : st.src === "qc" ? "Quebec's climate network (Ministère de l'Environnement), at the station" : "BC's River Forecast Centre"}. The snow on the slopes around can be quite different.</p>`;
+      <p class="sk-note">${st.lo24 != null ? `Last 24 h: low ${uC(st.lo24)}, high ${uC(st.hi24)}. ` : ""}${st.swe != null ? `Water in the snow: ${uMm(st.swe)}. ` : ""}Measured by ${st.src === "msc" ? "Environment Canada, at the station (often a valley or airport, not the mountain)" : st.src === "qc" ? "Quebec's climate network (Ministère de l'Environnement), at the station" : "BC's River Forecast Centre"}. The snow on the slopes around can be quite different.</p>`;
   }
   function showStation(st) {
     snowOn = st;
@@ -5127,9 +5142,9 @@ body:not(.sport-ski) details.legend.sk-key { display: none !important; }
       const seen = reps.filter((m) => m.av && m.av.seen).length;
       const days = (minData && minData.days) || 14, nm = nb ? (nb.a.forecast.title || nb.a.name) : "";
       const msg = [`No avalanche forecast covers this spot.`,
-        nb && (r ? `The nearest is ${nm}, ${Math.round(nb.km)} km away (${DANGER[r].label.replace(/^\d /, "").toLowerCase()} at its worst today): snow and danger can be very different here.`
-          : `The nearest is ${nm}, ${Math.round(nb.km)} km away: snow and danger can be very different here.`),
-        minData && (reps.length ? `${reps.length} rider report${reps.length === 1 ? "" : "s"} within 40 km in the last ${days} days${seen ? `, ${seen} with avalanches` : ""}.` : `No rider reports within 40 km in the last ${days} days.`)].filter(Boolean).map((x) => `<span>${esc(x)}</span>`).join(" ") + ` <a href="https://avalanche.ca/map" target="_blank" rel="noopener">Check avalanche.ca</a>`;
+        nb && (r ? `The nearest is ${nm}, ${uKm(nb.km, 0)} away (${DANGER[r].label.replace(/^\d /, "").toLowerCase()} at its worst today): snow and danger can be very different here.`
+          : `The nearest is ${nm}, ${uKm(nb.km, 0)} away: snow and danger can be very different here.`),
+        minData && (reps.length ? `${reps.length} rider report${reps.length === 1 ? "" : "s"} within ${uKm(40, 0)} in the last ${days} days${seen ? `, ${seen} with avalanches` : ""}.` : `No rider reports within ${uKm(40, 0)} in the last ${days} days.`)].filter(Boolean).map((x) => `<span>${esc(x)}</span>`).join(" ") + ` <a href="https://avalanche.ca/map" target="_blank" rel="noopener">Check avalanche.ca</a>`;
       return short("", msg);
     }
     // Avalanche Canada's early season bulletin stays readable when its days are past (it's valid for weeks).
@@ -5159,7 +5174,7 @@ body:not(.sport-ski) details.legend.sk-key { display: none !important; }
         ${avyOn ? `<h5>Slope colours</h5><ul class="av-legend">${DANGER.slice(1).map((x, i) => `<li><i style="background:${x.color}"></i><i class="av-dk" style="background:${STRIPES(i + 1, 2)}"></i>${x.label}</li>`).join("")}</ul>
         <p class="sk-note av-native">Stripes: the slope faces a direction Avalanche Canada names in today's problems for its band. The colour under the stripes is still the band's rating.</p>
         ${allWays(f).length ? `<p class="sk-note av-native"><span>Today's problems face every direction in these bands, so every shaded slope there is striped:</span> ${allWays(f).map((b) => `<b>${esc(b)}</b>`).join(", ")}</p>` : ""}
-        <p class="sk-note av-native">Slopes of 25° and more, in the colour of Avalanche Canada's rating for their band, never changed by the app. Treeline is about ${area.bands.lo}-${area.bands.hi} m here (an estimate, so check both ratings near a band edge). Where you go is your decision and your risk.</p>` : ""}
+        <p class="sk-note av-native">Slopes of 25° and more, in the colour of Avalanche Canada's rating for their band, never changed by the app. Treeline is about ${IMP() ? `${fmtM(area.bands.lo).replace(" ft", "")}-${fmtM(area.bands.hi)}` : `${area.bands.lo}-${area.bands.hi} m`} here (an estimate, so check both ratings near a band edge). Where you go is your decision and your risk.</p>` : ""}
         ${janNote(f)}<p class="sk-note">${f.issued ? "Issued " + esc(new Date(f.issued).toLocaleDateString()) + ", for" : "For"} the middle of the map.</p>
       </details>
       <div class="av-foot">${shade}${example ? `<button type="button" class="av-pill" id="avExOff">Hide example</button>` : rated ? "" : `<button type="button" class="av-pill" id="avEx">Example</button>`}<a class="av-pill" href="${esc(f.url || site.url)}" target="_blank" rel="noopener">${site.host} ↗</a></div>`;

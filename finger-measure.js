@@ -60,7 +60,7 @@
     return p && isFinite(p.lat) && isFinite(p.lng) ? p : null;
   }
   // Metres under 1 km (to 10 m past 100 m), then km: the same as NativeFingers.swift.
-  const fmt = (m) => (m < 1000 ? `${Math.round(m / (m < 100 ? 1 : 10)) * (m < 100 ? 1 : 10)} m` : `${(m / 1000).toFixed(m < 10000 ? 2 : 1)} km`);
+  const fmt = (m) => (window.tfUnits && window.tfUnits.imp() ? window.tfUnits.dist(m, true) : (m < 1000 ? `${Math.round(m / (m < 100 ? 1 : 10)) * (m < 100 ? 1 : 10)} m` : `${(m / 1000).toFixed(m < 10000 ? 2 : 1)} km`));
 
   // active: the line shows and follows two fingers; held: this touch keeps its moves from the map until every finger
   // is up (a finger left on the map would otherwise move it from where it went down).

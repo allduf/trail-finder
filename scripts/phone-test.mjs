@@ -391,6 +391,30 @@ async function sportRun(sport, dev) {
     }, 300);
   }
 
+  // Units (units.js, North America groundwork, alex 2026-12-07): a run's card reads miles and feet when imperial is
+  // picked on alex's devices (tf-admin), and stays km and m for everyone else even with imperial stored ("build that on
+  // the side and dont share it with the tester for now").
+  if (sport === "ski") {
+    await step(p, sport, "Units: miles and feet on alex's devices only", async () => {
+      const card = async (admin) => {
+        const pg = await p.ctx.newPage();
+        await pg.addInitScript((a) => { try { localStorage.setItem("tf:units", JSON.stringify("imperial")); if (a) localStorage.setItem("tf-admin", "1"); else localStorage.removeItem("tf-admin"); localStorage.setItem("tf:sport", JSON.stringify("ski")); } catch {} }, admin);
+        try {
+          await pg.goto(SITE + "index.html", { waitUntil: "domcontentloaded", timeout: 60_000 });
+          await pg.waitForFunction(() => window.tfSki && window.tfSki.near, null, { timeout: 30_000 });
+          await pg.evaluate(async () => { const n = await window.tfSki.near([50.06, -122.94], 6, ["resort"]), r = n.routes.find((x) => x.km >= 0.5 && x.km <= 3); if (!r) throw new Error("no ski run near Whistler to open"); await window.tfSki.show(r.id, [50.06, -122.94]); });
+          await pg.waitForFunction(() => /Length[\d.]+ (mi|km)/.test((document.getElementById("skDetail") || {}).textContent || ""), null, { timeout: 30_000 });
+          return await pg.evaluate(() => document.getElementById("skDetail").textContent.replace(/\s+/g, " "));
+        } finally { await pg.close().catch(() => {}); await page.evaluate(() => { try { localStorage.removeItem("tf:units"); localStorage.removeItem("tf-admin"); localStorage.setItem("tf:sport", JSON.stringify("ski")); } catch {} }); }
+      };
+      const a = (await card(true)).split("Avalanche check")[0];   // the card's own figures, not riders' report text
+      if (!/Length[\d.]+ mi/.test(a)) throw new Error(`imperial on alex's device: no miles on the card: "${a.slice(0, 160)}"`);
+      if (/\d km\b/.test(a)) throw new Error(`imperial on alex's device: still a km on the card: "${(a.match(/.{0,40}\d km\b.{0,20}/) || [""])[0]}"`);
+      const t = (await card(false)).split("Avalanche check")[0];
+      if (!/Length[\d.]+ km/.test(t) || /\d (mi|ft)\b/.test(t)) throw new Error(`a tester with imperial stored doesn't see km and m: "${t.slice(0, 160)}"`);
+    }, 300);
+  }
+
   // Go on a run asks where you start (alex 2026-12-04, at home the night before skiing Flute: "I click on go but it just
   // created that route. But how do I say where I start?"). Go shows Where I am, Tap the map and a search box; a lift top
   // picked there goes in Plan a tour with the run after it, and the tour follows the run as drawn, not straight from its
@@ -631,6 +655,42 @@ async function sportRun(sport, dev) {
         if (/undefined|NaN|null/.test(got.text)) throw new Error(`the card part shows a raw value: ${got.text.slice(0, 300)}`);
       } finally { await page.unroute(VH); await page.unroute(EC); await page.unroute(OM); }
     }, 0);
+  }
+
+  // Rider road reports (road-reports.js, alex 2026-12-07, ADV upgrade 4): a locked gate, a washout, snow or trees down,
+  // dated, faded by age and gone after their kind's days, on the map, on a road's card and in Plan a route's closure check.
+  // Supabase is cut off here, so this step answers the reports read itself.
+  if (sport === "moto") {
+    await step(p, sport, "Rider road reports: dated, faded, expired ones gone", async () => {
+      const ago = (d) => new Date(Date.now() - d * 864e5).toISOString();
+      const rows = [{ id: 1, user_id: "a", kind: "gate", lat: 49.76, lon: -123.05, road_name: "Test Rd", note: "Gate locked at 12 km", created_at: ago(2) },
+        { id: 2, user_id: "b", kind: "snow", lat: 49.761, lon: -123.051, road_name: null, note: null, created_at: ago(5) },
+        { id: 3, user_id: "c", kind: "snow", lat: 49.762, lon: -123.052, road_name: null, note: null, created_at: ago(9) }];   // past snow's 7 days
+      await page.route(/\/rest\/v1\/road_reports/, (r) => r.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(rows) }));
+      try {
+        const got = await page.evaluate(async () => {
+          const t0 = Date.now();
+          while (!window.tfRoadReports && Date.now() - t0 < 8000) await new Promise((ok) => setTimeout(ok, 100));
+          const R = window.tfRoadReports;
+          if (!R) return null;
+          const list = await R.load([49.7, -123.1, 49.8, -123.0], true);
+          return { ids: list.map((r) => r.id), fades: list.map((r) => R.fade(r)), label: list[0] && R.label(list.find((r) => r.id === 1)) };
+        });
+        if (!got) throw new Error("road-reports.js didn't load in Adventure moto");
+        if (got.ids.includes(3)) throw new Error("a snow report 9 days old still shows (snow reports show 7 days)");
+        if (!got.ids.includes(1) || !got.ids.includes(2)) throw new Error(`reports missing: ${got.ids}`);
+        if (!(got.fades[got.ids.indexOf(2)] < got.fades[got.ids.indexOf(1)])) throw new Error("an older report isn't paler");
+        if (!/^Rider report: Locked gate, 2 days ago \(.+\), Test Rd\. Reported by riders, may be out of date$/.test(got.label)) throw new Error(`label: ${got.label}`);
+        await page.evaluate(() => window.tfMoto.trip.openSpot(49.76, -123.05));
+        await page.waitForFunction(() => /Rider road reports/i.test((document.querySelector("#mtSpot [data-rr]") || {}).textContent || "") && /Locked gate/.test(document.querySelector("#mtSpot [data-rr]").textContent), null, { timeout: 8000 });
+        const txt = await page.evaluate(() => document.querySelector("#mtSpot [data-rr]").textContent);
+        if (!/may be out of date/.test(txt)) throw new Error("the road card's reports don't say they may be out of date");
+        const c = await page.evaluate(async () => { const r = { line: [[49.76, -123.07], [49.76, -123.03]], km: 2.9, parts: [], legAt: [[0, 2]], edges: null };
+          const out = await window.tfMoto.trip.checkLoop(r, r.line); return out.closures ? out.closures.items.filter((x) => x.type === "rider").map((x) => [x.stop, x.label]) : null; });
+        if (!c || !c.length) throw new Error("Plan a route's closure check left out a rider report on the route");
+        if (c.some(([stop]) => stop)) throw new Error("a rider report counted as a closure the route goes around (it's a line to check)");
+      } finally { await page.unroute(/\/rest\/v1\/road_reports/); }
+    });
   }
 
   // Names on a turned map read the right way up (alex 2026-12-03, screenshot near Daisy Lake: road names upside down
@@ -1085,6 +1145,44 @@ async function sportRun(sport, dev) {
       await page.waitForFunction(() => { const o = document.getElementById("mdOut"); return o && o.textContent.trim() && !document.querySelector("#mdOut .md-wait"); }, null, { timeout: 60_000 });
     }, 1000);
     await page.evaluate(() => window.tfMotoDay && window.tfMotoDay.close());
+  }
+
+  // Open a GPX file in Adventure moto (ADV research 2026-12-07: riders bring routes from clubs, friends and other apps).
+  // A file with two tracks and a point: the pick list, then the file's line kept as it is on Plan a route (no style
+  // buttons that would plan it again), with its point listed; a file that isn't GPX says so.
+  if (sport === "moto") {
+    await step(p, sport, "Open a GPX file", async () => {
+      const trk = (name, pts) => `<trk><name>${name}</name><trkseg>${pts.map(([a, b]) => `<trkpt lat="${a}" lon="${b}"/>`).join("")}</trkseg></trk>`;
+      const line = (lat, lon, n) => Array.from({ length: n }, (_, i) => [+(lat + i * 0.002).toFixed(5), +(lon + i * 0.001).toFixed(5)]);
+      const gpx = `<?xml version="1.0"?><gpx version="1.1" creator="test" xmlns="http://www.topografix.com/GPX/1/1"><wpt lat="49.8" lon="-123.08"><name>Gas on the way</name></wpt>${trk("Day one", line(49.7, -123.15, 40))}${trk("Day two", line(49.78, -123.11, 60))}</gpx>`;
+      const openFile = async (name, text) => {
+        await page.evaluate(() => document.getElementById("mtRoutesBtn").click());
+        await page.locator("#mtRoute .mt-file input").setInputFiles({ name, mimeType: "application/gpx+xml", buffer: Buffer.from(text) });
+      };
+      await openFile("not-a-route.gpx", "<html><body>hello</body></html>");
+      await page.waitForFunction(() => /couldn't be read as a GPX file/.test((document.getElementById("mtHint") || {}).textContent || ""), null, { timeout: 5000 })
+        .catch(() => { throw new Error("a file that isn't GPX didn't say so"); });
+      await openFile("squamish-days.gpx", gpx);
+      await page.waitForFunction(() => document.querySelectorAll("#mtRoute [data-gl]").length === 2, null, { timeout: 5000 })
+        .catch(() => { throw new Error("the file's two tracks weren't offered to pick from"); });
+      await page.locator('#mtRoute [data-gl="1"]').click();
+      await page.locator("#tfRisk [data-rk=ok]").click({ timeout: 3000 }).catch(() => {});
+      await page.waitForFunction(() => { const t = (document.getElementById("mtRoute") || {}).textContent || ""; return /From your GPX file/.test(t) && /Day two/.test(t); }, null, { timeout: 8000 })
+        .catch(() => { throw new Error("the picked track didn't open on Plan a route"); });
+      const got = await page.evaluate(() => ({ styles: document.querySelectorAll("#mtRoute [data-style]").length, pts: /Points in the file \(1\)/.test(document.getElementById("mtRoute").textContent), ride: !!document.querySelector('#mtRoute [data-r="ride"]') }));
+      if (got.styles) throw new Error("style buttons show on a file's route (they would plan it again)");
+      if (!got.pts) throw new Error("the file's point isn't listed");
+      if (!got.ride) throw new Error("no Ride it on the file's route");
+      // 2-second rule: a long file (30,000 points, about 2.5 MB) opens on Plan a route in under 2 s, timed in the page.
+      const big = `<?xml version="1.0"?><gpx version="1.1" xmlns="http://www.topografix.com/GPX/1/1"><trk><name>Long file</name><trkseg>${Array.from({ length: 30000 }, (_, i) => `<trkpt lat="${(50.3 + i * 0.00012).toFixed(6)}" lon="${(-122.8 + Math.sin(i / 300) * 0.05).toFixed(6)}"><ele>500</ele><time>2026-06-01T10:00:00Z</time></trkpt>`).join("")}</trkseg></trk></gpx>`;
+      await page.evaluate(() => { window.__gpxT0 = 0; window.__gpxT1 = 0; document.addEventListener("change", () => { window.__gpxT0 = performance.now(); }, { capture: true, once: true }); });
+      await openFile("long.gpx", big);
+      await page.waitForFunction(() => { if (/Long file/.test(document.getElementById("mtRoute").textContent)) { window.__gpxT1 = window.__gpxT1 || performance.now(); return true; } return false; }, null, { timeout: 10000, polling: "raf" })
+        .catch(() => { throw new Error("a long GPX file didn't open"); });
+      const ms = await page.evaluate(() => Math.round(window.__gpxT1 - window.__gpxT0));
+      if (ms > 2000) throw new Error(`a 30,000-point GPX file took ${ms} ms to open (2 s at most)`);
+      await page.evaluate(() => { const c = document.querySelector('#mtRoute [data-r="clear"]'); c && c.click(); const x = document.querySelector("#mtRoute .mt-x"); x && x.click(); });
+    }, 600);
   }
 
   if (!desk) {
@@ -1840,8 +1938,10 @@ function appStandIn({ platform, keys, admin, photos, build }) {
     : k === "addListener" ? (name, fn) => { if (name === "backButton" && typeof fn === "function") app.fns.push(fn); return ok({ remove() {} }); }
     : k === "minimizeApp" ? () => { app.minimized++; return ok(); }
     : k === "getInfo" ? () => ok(build ? { build: String(build), version: "1.0" } : {}) : () => ok({})) });
+  // The launch screen: when the page hid it (window.__splash, ms from the page's start).
+  const Splash = { hide: () => { if (window.__splash == null) window.__splash = performance.now(); return ok(); } };
   window.Capacitor = { isNativePlatform: () => true, getPlatform: () => platform, isPluginAvailable: (n) => n === "TrailMap",
-    registerPlugin: (n) => (n === "TrailMap" ? TrailMap : n === "App" ? App : other()), Plugins: { TrailMap } };
+    registerPlugin: (n) => (n === "TrailMap" ? TrailMap : n === "App" ? App : n === "SplashScreen" ? Splash : other()), Plugins: { TrailMap } };
 }
 // desk: the website (kind "web") at computer size, in the computer's run.
 async function appBuild(kind, desk = false) {
@@ -1950,6 +2050,24 @@ async function appBuild(kind, desk = false) {
     if (await page.locator("dialog.tf-terms [data-terms=ok]").click({ timeout: 6000 }).then(() => true, () => false)) await wait(500);
     await page.keyboard.press("Escape").catch(() => {});
     await check("Skiing opens on Winter (Satellite picked there before)", () => flatWinter("at start"));
+    // The launch screen waited for the page's load, which waits for every map picture: one left hanging kept it up
+    // until the app's own 3 s limit (a tester's iPhone 2026-12-04: 15.5 s after a page crash; alex's 4.8 s the same day).
+    // Here every picture hangs: the launch screen must still go within 2 s of the page being ready.
+    if (kind === "ios") await check("Launch screen goes without waiting for map pictures", async () => {
+      // Its own browser profile: this page's sport, style and terms stay as they are.
+      const p2 = await phone(PHONE), q = p2.page;
+      await p2.ctx.addInitScript(appStandIn, { platform: "ios", keys, admin: false, photos: "sharp" });
+      try {
+        await q.route((u) => !/^(127\.0\.0\.1|localhost)$/.test(u.hostname), (r) => (r.request().resourceType() === "image" ? undefined : r.fallback()));
+        await q.goto(SITE + "index.html", { waitUntil: "domcontentloaded", timeout: 60_000 });
+        await wait(2500);
+        const r = await q.evaluate(() => ({ splash: window.__splash, dcl: performance.getEntriesByType("navigation")[0].domContentLoadedEventEnd, loaded: document.readyState === "complete" }));
+        if (r.loaded) { console.log("    (every picture answered, nothing hung)"); return; }
+        if (r.splash == null) throw new Error("the launch screen is still up 2.5 s after the page was ready (it waits for the map pictures)");
+        if (r.splash - r.dcl > 2000) throw new Error(`the launch screen went ${Math.round(r.splash - r.dcl)} ms after the page was ready`);
+        if (p2.errors.length) throw new Error(p2.errors.slice(0, 2).join(" · "));
+      } finally { await p2.ctx.close().catch(() => {}); }
+    });
     if (kind === "ios") {
       await check("native 3D only on this build", async () => {
         await until(() => window.tfNative && window.tfNative.full && window.tfNative.full(), null, 8000).catch(() => {});
