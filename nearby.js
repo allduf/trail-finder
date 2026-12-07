@@ -367,7 +367,7 @@ dialog.nb .nb-sw:checked::after { left: 21px; }`;
         <h3>Your group</h3>${riderRows()}
         <button type="button" class="nb-btn" data-a="invite">${status.invite ? "Anyone nearby with Trail Finder can join now (3 min)" : "Let others nearby join"}</button>
         ${crew && crew.grp === st.grp ? `<p class="nb-note">This is your saved crew: next time, one tap starts it.</p>` : `<button type="button" class="nb-btn" data-a="crew">Save this group as my crew</button>`}
-        <div class="nb-row"><span><b>Battery saver</b><small class="nb-note" style="display:block">Updates about every 30 s instead of 10 s</small></span><input type="checkbox" class="nb-sw" data-a="saver" aria-label="Battery saver"${st.saver ? " checked" : ""}></div>
+        <div class="nb-row"><span><b>Battery saver</b><small class="nb-note" style="display:block">Updates about every 30 s instead of 10 s, with a less exact position</small></span><input type="checkbox" class="nb-sw" data-a="saver" aria-label="Battery saver"${st.saver ? " checked" : ""}></div>
         <button type="button" class="nb-btn nb-stop" data-a="stop">Stop sharing</button>`;
       h += radioHtml() + satHtml();
     } else {

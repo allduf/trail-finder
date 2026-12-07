@@ -50,6 +50,7 @@ public class Radio {
     private final ArrayDeque<byte[]> writes = new ArrayDeque<>();
     private final List<byte[]> frames = new ArrayList<>();
     private long myNode = 0, lastPos = 0;
+    private int fails = 0;   // failed reads in a row: at most 20 retries, then wait for the radio's next notice
     private final Map<String, Object[]> foundList = new LinkedHashMap<>();   // address -> { device, name, rssi }
     private final SecureRandom rnd = new SecureRandom();
 
@@ -104,6 +105,7 @@ public class Radio {
         String id = savedId();
         BluetoothAdapter a = mesh.adapter();
         if (id == null || gatt != null || a == null || !a.isEnabled()) return;
+        mesh.watchBt();   // a rider with only a radio also needs Bluetooth off/on handled (N5)
         try {
             BluetoothDevice d = a.getRemoteDevice(id);
             state = "linking";
@@ -299,10 +301,11 @@ public class Radio {
         if (v == null) {
             // a failed read (often the first one, while the phone and radio pair): not "empty", try again shortly
             draining = false;
-            mesh.main.postDelayed(this::drain, 1500);
+            if (++fails <= 20) mesh.main.postDelayed(this::drain, 1500); else fails = 0;
             pump();
             return;
         }
+        fails = 0;
         if (v.length == 0) {
             draining = false;
             if (!linked()) {

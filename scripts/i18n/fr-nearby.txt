@@ -14,7 +14,7 @@ Let others nearby join ||| Laisser les autres à proximité se joindre
 This is your saved crew: next time, one tap starts it. ||| C'est votre équipe enregistrée : la prochaine fois, un seul toucher la démarre.
 Save this group as my crew ||| Enregistrer ce groupe comme mon équipe
 Battery saver ||| Économie de batterie
-Updates about every 30 s instead of 10 s ||| Mises à jour environ toutes les 30 s au lieu de 10 s
+Updates about every 30 s instead of 10 s, with a less exact position ||| Mises à jour environ toutes les 30 s au lieu de 10 s, avec une position moins précise
 Stop sharing ||| Arrêter le partage
 Phones in your group swap where they are over Bluetooth, with no cell signal, and pass on the others they heard. Each rider's last known spot and time stay on the map. ||| Les téléphones de votre groupe échangent leur position par Bluetooth, sans réseau cellulaire, et relaient les autres qu'ils ont captés. La dernière position connue de chacun et son heure restent sur la carte.
 Bluetooth usually reaches a few hundred metres or less, and terrain cuts it, so positions can be late or missing. It isn't an emergency service and can't promise to find anyone. ||| Le Bluetooth porte habituellement à quelques centaines de mètres ou moins, et le relief le coupe, alors les positions peuvent arriver en retard ou manquer. Ce n'est pas un service d'urgence et ça ne peut pas promettre de retrouver qui que ce soit.

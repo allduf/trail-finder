@@ -268,8 +268,20 @@ public class MeshEngine {
             for (Link l : peers.values()) l.invRead = false;
             watchBt();
         }
+        main.removeCallbacks(lookLoop);
+        if (on) main.postDelayed(lookLoop, 5000);
         scan();
     }
+
+    // while looking, read the phones already found again every 5 s (a leader may open or close its invite after the
+    // first read), the same as the iPhone (Fable second pass N1)
+    private final Runnable lookLoop = new Runnable() {
+        @Override public void run() {
+            if (!looking) return;
+            if (!sharing) for (Link l : peers.values()) if (l.gatt == null) { l.invRead = false; connect(l, false); }
+            main.postDelayed(this, 5000);
+        }
+    };
 
     void join(String peer, JoinWait w) {
         Link l = peers.get(peer);
@@ -447,8 +459,6 @@ public class MeshEngine {
             for (Link l : new ArrayList<>(peers.values())) if (!l.ok && t - l.seen > 600) { drop(l); peers.remove(l.dev.getAddress()); }
             // Android turns a scan running 30 min into a weak one: start it again every 20 min
             if ((sharing || looking) && t - lastScan > 1200) scan();
-            // while looking, read again the phones already found (a leader may let others join after we first read it)
-            if (looking && !sharing) for (Link l : peers.values()) if (l.gatt == null) { l.invRead = false; connect(l); }
             if (sharing) { rebuild(false); say("status", status()); }
             main.postDelayed(this, 15000);
         }
@@ -574,7 +584,9 @@ public class MeshEngine {
         Link l = peers.get(r.getDevice().getAddress());
         if (l != null) {
             // read once while looking for a group: linked again only when Join asks for it
-            if (l.gatt == null && (sharing || !l.invRead)) connect(l);
+            if (l.gatt == null && (sharing || !l.invRead)) connect(l, false);
+            // a group phone waited for with autoConnect is slow to link: it's in reach now, link it directly (N4)
+            else if (l.gatt != null && !l.connected && l.ok && sharing) { drop(l); connect(l, true); }
             return;
         }
         addPeer(r.getDevice());
@@ -596,10 +608,13 @@ public class MeshEngine {
         connect(l);
     }
 
-    private void connect(Link l) {
+    private void connect(Link l) { connect(l, false); }
+
+    private void connect(Link l, boolean direct) {
         try {
-            // a group phone heard before: autoConnect, so Android waits for it and links again when it's back
-            boolean auto = l.ok && sharing;
+            // a group phone heard before: autoConnect, so Android waits for it and links again when it's back;
+            // direct when the scan just saw it
+            boolean auto = !direct && l.ok && sharing;
             l.gatt = Build.VERSION.SDK_INT >= 23 ? l.dev.connectGatt(ctx, auto, clientCb(l), BluetoothDevice.TRANSPORT_LE) : l.dev.connectGatt(ctx, auto, clientCb(l));
         } catch (Exception e) { l.gatt = null; }
     }
@@ -728,8 +743,9 @@ public class MeshEngine {
         l.invRead = true;
         JoinWait w = joinWait.remove(addr);
         if (w != null) { w.done(g, name); return; }
-        if (looking && g != null && name != null) {
-            peerInvite.put(addr, name);
+        if (looking) {
+            // an open invite adds the leader; a closed one (empty read) takes it off the list (N2)
+            if (g != null && name != null) peerInvite.put(addr, name); else peerInvite.remove(addr);
             JSONArray a = new JSONArray();
             try {
                 for (Map.Entry<String, String> e : peerInvite.entrySet()) a.put(new JSONObject().put("peer", e.getKey()).put("name", e.getValue()));

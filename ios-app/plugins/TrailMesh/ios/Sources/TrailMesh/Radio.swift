@@ -22,6 +22,7 @@ final class Radio {
     private(set) var peripheral: CBPeripheral?
     private var toC: CBCharacteristic?, fromC: CBCharacteristic?
     private var draining = false, again = false
+    private var fails = 0   // failed reads in a row: at most 20 retries, then wait for the radio's next notice (N8)
     private var frames: [Data] = []
     private var myNode: UInt32 = 0
     private var lastPos: Double = 0
@@ -103,9 +104,11 @@ final class Radio {
         if error != nil {
             // a failed read (often the first one, while the phone and radio pair): not "empty", try again shortly
             draining = false
-            DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) { [weak self] in self?.drain() }
+            fails += 1
+            if fails <= 20 { DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) { [weak self] in self?.drain() } } else { fails = 0 }
             return
         }
+        fails = 0
         let v = c.value ?? Data()
         if v.isEmpty {
             draining = false

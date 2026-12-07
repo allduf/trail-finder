@@ -62,6 +62,7 @@ final class Mesh: NSObject, CBPeripheralManagerDelegate, CBCentralManagerDelegat
     private var looking = false
     private var joinWait: [UUID: (String?, String?) -> Void] = [:]
     private var sweepT: Timer?
+    private var lookT: Timer?
     let radio = Radio()
 
     // ---------- from the page ----------
@@ -151,6 +152,15 @@ final class Mesh: NSObject, CBPeripheralManagerDelegate, CBCentralManagerDelegat
     func look(_ on: Bool) {
         looking = on
         if on { peerInvite = [:]; invitePeers = [:]; ignored = [:]; central(); cm?.stopScan(); scan() } else if !sharing && !radio.finding { cm?.stopScan() }
+        // while looking, read the phones already found again every 5 s (a leader may open or close its invite after
+        // the first read); runs whether or not this phone shares (Fable second pass N1)
+        lookT?.invalidate(); lookT = nil
+        if on {
+            lookT = Timer.scheduledTimer(withTimeInterval: 5, repeats: true) { [weak self] _ in
+                guard let self = self, self.looking else { return }
+                for p in self.invitePeers.values where p.state == .disconnected { p.delegate = self; self.cm?.connect(p) }
+            }
+        }
     }
 
     func join(peer: String, done: @escaping (String?, String?) -> Void) {
@@ -317,15 +327,8 @@ final class Mesh: NSObject, CBPeripheralManagerDelegate, CBCentralManagerDelegat
         for (u, p) in peers where !peerOk.contains(u) && now - (peerSeen[u] ?? now) > 600 {
             cm?.cancelPeripheralConnection(p); peers[u] = nil; peerSeen[u] = nil
         }
-        if peers.count >= Mesh.MAX_PEERS, let e = peers.min(by: { (peerSeen[$0.key] ?? 0) < (peerSeen[$1.key] ?? 0) }) {
-            cm?.cancelPeripheralConnection(e.value); peers[e.key] = nil; peerSeen[e.key] = nil; peerOk.remove(e.key)
-        }
         // the scan reports each phone once: start it again now and then, so phones that come back are found
         if now - lastScan > 240 { lastScan = now; cm?.stopScan(); scan() }
-        // while looking, read again the phones already found (a leader may let others join after we first read it)
-        if looking {
-            for p in invitePeers.values where p.state == .disconnected { cm?.connect(p) }
-        }
         rebuild(force: false)
         emit?("status", status())
     }
@@ -406,8 +409,15 @@ final class Mesh: NSObject, CBPeripheralManagerDelegate, CBCentralManagerDelegat
     }
 
     private func add(_ p: CBPeripheral) {
-        guard peers[p.identifier] == nil, peers.count < Mesh.MAX_PEERS, p.identifier != radio.peripheral?.identifier,
-              Date().timeIntervalSince1970 - (ignored[p.identifier] ?? 0) > 600 else { return }
+        let now = Date().timeIntervalSince1970
+        guard peers[p.identifier] == nil, p.identifier != radio.peripheral?.identifier,
+              now - (ignored[p.identifier] ?? 0) > 600 else { return }
+        // every slot taken: make room only by dropping a phone silent for over 3 min, never an active one (N3)
+        if peers.count >= Mesh.MAX_PEERS {
+            guard let e = peers.min(by: { (peerSeen[$0.key] ?? 0) < (peerSeen[$1.key] ?? 0) }),
+                  now - (peerSeen[e.key] ?? 0) > 180 else { return }
+            cm?.cancelPeripheralConnection(e.value); peers[e.key] = nil; peerSeen[e.key] = nil; peerOk.remove(e.key)
+        }
         peers[p.identifier] = p
         peerSeen[p.identifier] = Date().timeIntervalSince1970
         p.delegate = self
@@ -466,8 +476,9 @@ final class Mesh: NSObject, CBPeripheralManagerDelegate, CBCentralManagerDelegat
             let o = (try? JSONSerialization.jsonObject(with: v)) as? [String: Any]
             let name = o?["n"] as? String, g = o?["g"] as? String
             if let w = joinWait.removeValue(forKey: p.identifier) { w(g, name); return }
-            if let name = name, g != nil, looking {
-                peerInvite[p.identifier] = name
+            if looking {
+                // an open invite adds the leader; a closed one (empty read) takes it off the list (N2)
+                if let name = name, g != nil { peerInvite[p.identifier] = name } else { peerInvite[p.identifier] = nil }
                 emit?("invites", ["list": peerInvite.map { ["peer": $0.key.uuidString, "name": $0.value] }])
             }
             if !sharing { invitePeers[p.identifier] = p; cm?.cancelPeripheralConnection(p); peers[p.identifier] = nil }
