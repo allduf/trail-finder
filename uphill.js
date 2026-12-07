@@ -344,7 +344,7 @@ dialog.uh-dlg .uh-none { margin: 6px 0 0; font-size: .8rem; color: var(--muted);
   document.body.appendChild(dlg);
   const km = (a, b) => { const r = Math.PI / 180, dLa = (b[0] - a[0]) * r, dLo = (b[1] - a[1]) * r; const h = Math.sin(dLa / 2) ** 2 + Math.cos(a[0] * r) * Math.cos(b[0] * r) * Math.sin(dLo / 2) ** 2; return 12742 * Math.asin(Math.sqrt(h)); };
   const lengthKm = (x) => lineParts(x.g).reduce((t, p) => t + p.slice(1).reduce((s, q, i) => s + km(p[i], q), 0), 0);
-  const fmtLen = (k) => (k >= 1 ? `${k.toFixed(1)} km` : `${Math.round(k * 100) * 10} m`);
+  const fmtLen = (k) => (window.tfUnits && window.tfUnits.imp() ? window.tfUnits.km(k) : (k >= 1 ? `${k.toFixed(1)} km` : `${Math.round(k * 100) * 10} m`));
   const fmtDay = (t) => new Date(t).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" });
   const linkA = (u, t) => `<a href="${esc(u)}" target="_blank" rel="noopener"><span>${esc(t)}</span> ↗</a>`;
   // A resort with its uphill status on its own page: its routes, grouped as the resort groups them.

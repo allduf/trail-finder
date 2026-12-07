@@ -29,7 +29,7 @@
     const n = Math.round((Date.parse(d + "T12:00") - Date.parse(localDay() + "T12:00")) / 864e5);
     return n <= 0 ? "today" : n === 1 ? "tomorrow" : new Date(d + "T12:00").toLocaleDateString(undefined, { weekday: "long" });
   };
-  const fmtKm = (k) => (k < 1 ? "under 1 km" : `${k < 10 ? k.toFixed(1) : Math.round(k)} km`);
+  const fmtKm = (k) => (window.tfUnits && window.tfUnits.imp() ? (k < 1.609 ? window.tfUnits.under1() : window.tfUnits.km(k)) : (k < 1 ? "under 1 km" : `${k < 10 ? k.toFixed(1) : Math.round(k)} km`));
 
   // Each sport's own words (alex, 2026-10-26: "every mode should have its own feature").
   const SP = {

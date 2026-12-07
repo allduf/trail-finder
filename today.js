@@ -31,7 +31,7 @@
   const line = (name, size = 18) => (window.tfLineName ? window.tfLineName(name, size) : "");
   const sportNow = () => { const m = /\bsport-(ski|hunt|fish|moto|hike)\b/.exec(document.body.className); return m ? m[1] : "mtb"; };
   const kmTo = (a, b) => Math.hypot((a[1] - b[1]) * 111.32 * Math.cos(a[0] * Math.PI / 180), (a[0] - b[0]) * 110.57);
-  const fmtKm = (d) => (d < 1 ? "under 1 km" : `${Math.round(d)} km`);
+  const fmtKm = (d) => (window.tfUnits && window.tfUnits.imp() ? (d < 1.609 ? window.tfUnits.under1() : window.tfUnits.km(d)) : (d < 1 ? "under 1 km" : `${Math.round(d)} km`));
   const DIRS = ["N", "NE", "E", "SE", "S", "SW", "W", "NW"];
   const compass = (d) => DIRS[Math.round((((d % 360) + 360) % 360) / 45) % 8];
   // A time on the place's own clock when its UTC offset (ms, from the weather) is known, else on this device's clock: a
