@@ -1738,7 +1738,7 @@ body:not(.sport-moto) .mt-flybar { display: none !important; }
       const es = r.edges.filter((e) => (e.names || []).some((n) => x.re.test(n)));
       if (!es.length) return;
       const a = es[0].begin_shape_index, b = es[es.length - 1].end_shape_index, mid = r.line[Math.min(r.line.length - 1, Math.round((a + b) / 2))];
-      out.push({ type: "season", stop: on === "stop", name: x.name, label: `${x.name}: ${on === "stop" ? "likely snowed in" : "may be snowed in"} (${x.why})`, p: mid, a, b });
+      out.push({ type: "season", stop: on === "stop", name: x.name, why: x.why, label: `${x.name}: ${on === "stop" ? "likely snowed in" : "may be snowed in"} (${x.why})`, p: mid, a, b });
     });
     return out;
   }
@@ -2477,7 +2477,10 @@ ${route.line.map((p) => `<trkpt lat="${p[0].toFixed(6)}" lon="${p[1].toFixed(6)}
       if (x.m < 1000 || top.length >= 3) break;
       if (top.every((t) => Math.abs(t.km - x.km) > 25)) top.push(x);
     }
-    const o = { max: byH[0].m, top: top.sort((a, b) => a.km - b.km), wx: "loading", ec: "loading", note: "" };
+    // The three-model forecast counts three times against Open-Meteo's free daily allowance: asked for routes that reach
+    // 1,000 m, and for lower ones from October to April (snow down low). The snow analysis is asked for every route.
+    const m = new Date().getMonth(), ask = byH[0].m >= 1000 || m >= 9 || m <= 3;
+    const o = { max: byH[0].m, top: top.sort((a, b) => a.km - b.km), wx: ask ? "loading" : "skip", ec: "loading", note: "" };
     const done = () => redraw && redraw(o);
     done();
     const Lm = window.tfLoam;
@@ -2485,25 +2488,25 @@ ${route.line.map((p) => `<trkpt lat="${p[0].toFixed(6)}" lon="${p[1].toFixed(6)}
       top.forEach((t) => { const v = Lm.snowLL(t.p[0], t.p[1]); t.ec = v == null ? null : v; });
     }) : Promise.resolve()).catch(() => {}).then(() => { o.ec = "done"; done(); });
     const q = new URLSearchParams({ latitude: top.map((t) => t.p[0].toFixed(3)).join(","), longitude: top.map((t) => t.p[1].toFixed(3)).join(","), elevation: top.map((t) => Math.round(t.m)).join(","),
-      hourly: "snow_depth", daily: "snowfall_sum,temperature_2m_min", forecast_days: "3", timezone: "auto" });
+      hourly: "snow_depth,snowfall,temperature_2m", forecast_days: "4", timezone: "auto" });
     const url = `https://api.open-meteo.com/v1/forecast?${q}`;
-    const wxP = (window.tfWx && window.tfWx.getChecked ? window.tfWx.getChecked(url, 15000) : getJ(url, 15000)).then((j) => {
+    const wxP = !ask ? Promise.resolve() : (window.tfWx && window.tfWx.getChecked ? window.tfWx.getChecked(url, 15000) : getJ(url, 15000)).then((j) => {
       const arr = Array.isArray(j) ? j : [j], now = Date.now();
       top.forEach((t, n) => {
         const w = arr[n]; if (!w) return;
-        const H = w.hourly, D = w.daily, off = (w.utc_offset_seconds || 0) * 1000;
-        if (H && Array.isArray(H.time) && Array.isArray(H.snow_depth)) {
-          let i = H.time.findIndex((x) => Date.parse(x + "Z") - off > now) - 1; if (i < 0) i = 0;
-          if (typeof H.snow_depth[i] === "number") t.model = Math.round(H.snow_depth[i] * 100);
-        }
-        if (D && Array.isArray(D.time)) {
-          const f = (D.snowfall_sum || []).filter((x) => typeof x === "number"), l = (D.temperature_2m_min || []).filter((x) => typeof x === "number");
-          if (f.length) t.fall = f.reduce((a, b) => a + b, 0);
-          if (l.length) t.low = Math.min(...l);
-        }
+        // From this hour on, 72 hours (the hours are the place's local time: timezone auto).
+        const H = w.hourly, off = (w.utc_offset_seconds || 0) * 1000;
+        if (!H || !Array.isArray(H.time)) return;
+        let i = H.time.findIndex((x) => Date.parse(x + "Z") - off > now) - 1; if (i < 0) i = 0;
+        const next = (k) => (Array.isArray(H[k]) ? H[k].slice(i, i + 72).filter((x) => typeof x === "number") : []);
+        if (Array.isArray(H.snow_depth) && typeof H.snow_depth[i] === "number") t.model = Math.round(H.snow_depth[i] * 100);
+        const f = next("snowfall"), l = next("temperature_2m");
+        if (f.length) t.fall = f.reduce((a, b) => a + b, 0);
+        if (l.length) t.low = Math.min(...l);
         t.split = !!(w.check && (w.check.splits || []).some((x) => x.key === "snow" || x.key === "rain"));
       });
-      o.note = window.tfWx && window.tfWx.noteHtml ? window.tfWx.noteHtml(arr[0], { cls: "mt-note" }) : "";
+      // Which models, once for the card; each point's row says where its models disagree.
+      o.note = window.tfWx && window.tfWx.noteHtml && arr[0] && arr[0].check ? window.tfWx.noteHtml({ ...arr[0], check: { ...arr[0].check, splits: [] } }, { cls: "mt-note" }) : "";
       o.wx = "done";
     }).catch(() => { o.wx = "fail"; }).then(done);
     await Promise.all([ecP, wxP]);
@@ -2523,8 +2526,8 @@ ${route.line.map((p) => `<trkpt lat="${p[0].toFixed(6)}" lon="${p[1].toFixed(6)}
     const parts = [];
     if (g) parts.push(`<span>Snow on the ground now:</span> ${g.cm} cm <small>(<span>${g.src}</span>)</small>`);
     else if (o.ec === "loading" || o.wx === "loading") parts.push(`<span>Checking snow on the ground…</span>`);
-    if (fall != null) parts.push(`<span>New snow, next 3 days:</span> ${fall} cm${t.split ? ` <small>(<span>the models disagree, less certain</span>)</small>` : ""}`);
-    if (low != null) parts.push(`<span>Lowest temperature:</span> ${low}°C${cold && !snowy ? ` <small>(<span>ice possible in the shade</span>)</small>` : ""}`);
+    if (fall != null) parts.push(`<span>New snow, next 3 days:</span> ${fall === 0 && t.fall >= 0.1 ? "<span>under 1 cm</span>" : `${fall} cm`}${t.split ? ` <small>(<span>the models disagree, less certain</span>)</small>` : ""}`);
+    if (low != null) parts.push(`<span>Lowest temperature, next 3 days:</span> ${low}°C${cold && !snowy ? ` <small>(<span>ice possible in the shade</span>)</small>` : ""}`);
     if (!parts.length) parts.push(`<span>No snow estimate for this point right now.</span>`);
     return `<div class="mt-warn ${snowy ? "" : cold ? "hard" : "info"}">${svg(IC.peak, 14)} <b>${Math.round(t.m).toLocaleString()} m</b> <span>at km</span> ${Math.round(t.km)} <button type="button" data-ll="${t.p[0]},${t.p[1]}">Show</button><br>${parts.join("<br>")}</div>`;
   }
@@ -2532,13 +2535,13 @@ ${route.line.map((p) => `<trkpt lat="${p[0].toFixed(6)}" lon="${p[1].toFixed(6)}
     if (!r.edges && !r.high) return "";
     if (r.high === undefined && navigator.onLine) { lookHigh(r); return ""; }
     // The roads snow closes for months, in short: their full line, Show and Go around are in the closures above.
-    const season = seasonalOn(r).map((x) => `<div class="mt-warn ${x.stop ? "" : "hard"}">${svg(IC.warn, 14)} <b>${esc(x.name)}</b>: <span>${x.stop ? "likely snowed in" : "may be snowed in"}</span><span>, not plowed in winter (see the closures above).</span></div>`).join("");
+    const season = seasonalOn(r).map((x) => `<div class="mt-warn ${x.stop ? "" : "hard"}">${svg(IC.warn, 14)} <b>${esc(x.name)}</b>: <span>${x.stop ? "likely snowed in" : "may be snowed in"}</span> (${esc(x.why)})</div>`).join("");
     if (r.high === "loading") return `<h4>Snow on the route</h4>${season}<p class="mt-note">Checking the route's high points…</p>`;
     if (!r.high) return season ? `<h4>Snow on the route</h4>${season}` : "";
     const o = r.high, src = [o.top.some((t) => t.ec != null) && "Environment Canada's snow analysis (CaLDAS, 2.5 km grid)", o.top.some((t) => t.ec == null && t.model != null) && "the weather models' snow depth"].filter(Boolean);
     return `<h4>Snow on the route</h4>${season}${o.top.map((t) => snowRowHtml(t, o)).join("")}`
       + (o.wx === "fail" ? `<p class="mt-note">The snow forecast couldn't load right now.</p>` : "")
-      + `<p class="mt-note"><span>The route's highest point${o.top.length > 1 ? "s" : ""}, at ${o.top.length > 1 ? "each point's" : "its"} own height.</span>${src.length ? ` <span>Snow on the ground from</span> <span>${src.join(" and ")}</span><span>.</span>` : ""} <span>Estimates for a grid square: drifts, shade and plowing aren't in them.</span></p>${o.note || ""}`;
+      + `<p class="mt-note"><span>The route's highest point${o.top.length > 1 ? "s" : ""}.</span>${src.length ? ` <span>Snow on the ground for ${o.top.length > 1 ? "each point's" : "its"} grid square, from</span> <span>${src.join(" and ")}</span><span>.</span>` : ""} <span>New snow and lows at ${o.top.length > 1 ? "each point's" : "its"} own height.</span> <span>Estimates: drifts, shade and plowing aren't in them.</span></p>${o.note || ""}`;
   }
   // Road conditions and ferries: the province's own sites (511 and friends), for each province the route crosses.
   const ROAD511 = { bc: ["DriveBC", "https://www.drivebc.ca/"], ab: ["511 Alberta", "https://511.alberta.ca/"], sk: ["SK Highway Hotline", "https://hotline.gov.sk.ca/"], mb: ["Manitoba 511", "https://www.manitoba511.ca/"],

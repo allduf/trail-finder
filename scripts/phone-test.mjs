@@ -596,7 +596,7 @@ async function sportRun(sport, dev) {
   // Snow on the route (ADV upgrade 3, alex 2026-12-07): a route's high points read the snow on the ground from
   // Environment Canada's analysis and the new snow and lows from the middle of GEM, ECMWF and GFS. Faked here: the
   // heights (a 1,500 m pass at 56.31°N and a 1,200 m one at 56.11°N, 33 km apart), the analysis (40 cm north of
-  // 56.2°N, none south) and the three models (2, 5 and 20 cm of snow a day: the middle is 5, so 15 cm in 3 days).
+  // 56.2°N, none south) and the three models (2, 5 and 20 cm of snow a day, spread over the hours: the middle is 5, so 15 cm in the next 72 hours).
   if (sport === "moto") {
     await step(p, sport, "Plan a route: snow at the high points", async () => {
       const VH = /valhalla1\.openstreetmap\.de\/height/, EC = /geo\.weather\.gc\.ca\/geomet.*CaLDAS/, OM = /api\.open-meteo\.com\/v1\/forecast/;
@@ -610,11 +610,11 @@ async function sportRun(sport, dev) {
       });
       await page.route(OM, (r) => {
         const k = (new URL(r.request().url()).searchParams.get("latitude") || "").split(",").length;
-        const d0 = Date.now(), days = [0, 1, 2].map((i) => new Date(d0 + i * 864e5).toISOString().slice(0, 10)), hrs = days.flatMap((d) => Array.from({ length: 24 }, (_, h) => `${d}T${String(h).padStart(2, "0")}:00`));
-        const daily = { time: days }, hourly = { time: hrs };
+        const d0 = Date.now() - 864e5, days = [0, 1, 2, 3, 4, 5].map((i) => new Date(d0 + i * 864e5).toISOString().slice(0, 10)), hrs = days.flatMap((d) => Array.from({ length: 24 }, (_, h) => `${d}T${String(h).padStart(2, "0")}:00`));
+        const hourly = { time: hrs };
         [["gem_seamless", 2, -3, 0.1], ["ecmwf_ifs025", 5, -8, 0.3], ["gfs_seamless", 20, -1, 0.9]].forEach(([m, f, l, sd]) => {
-          daily[`snowfall_sum_${m}`] = [f, f, f]; daily[`temperature_2m_min_${m}`] = [l, l, l]; hourly[`snow_depth_${m}`] = hrs.map(() => sd); });
-        const one = { latitude: 56.3, longitude: -127.95, elevation: 1500, utc_offset_seconds: 0, timezone: "GMT", daily, hourly };
+          hourly[`snowfall_${m}`] = hrs.map(() => f / 24); hourly[`temperature_2m_${m}`] = hrs.map(() => l); hourly[`snow_depth_${m}`] = hrs.map(() => sd); });
+        const one = { latitude: 56.3, longitude: -127.95, elevation: 1500, utc_offset_seconds: 0, timezone: "GMT", hourly };
         json(r, k > 1 ? Array(k).fill(one) : one);
       });
       try {
@@ -626,7 +626,7 @@ async function sportRun(sport, dev) {
         });
         const want = JSON.stringify([{ m: 1500, ec: 40, fall: 15, low: -3 }, { m: 1200, ec: 0, fall: 15, low: -3 }]);
         if (JSON.stringify(got.top) !== want) throw new Error(`read ${JSON.stringify(got.top)}, not ${want}`);
-        for (const t of ["Snow on the route", "Snow on the ground now: 40 cm", "Environment Canada analysis", "New snow, next 3 days: 15 cm", "the models disagree", "Lowest temperature: -3°C"])
+        for (const t of ["Snow on the route", "Snow on the ground now: 40 cm", "Environment Canada analysis", "New snow, next 3 days: 15 cm", "the models disagree", "Lowest temperature, next 3 days: -3°C"])
           if (!got.text.includes(t)) throw new Error(`the card part doesn't say “${t}”: ${got.text.slice(0, 300)}`);
         if (/undefined|NaN|null/.test(got.text)) throw new Error(`the card part shows a raw value: ${got.text.slice(0, 300)}`);
       } finally { await page.unroute(VH); await page.unroute(EC); await page.unroute(OM); }
