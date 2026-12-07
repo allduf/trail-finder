@@ -930,6 +930,12 @@ async function sportRun(sport, dev) {
       const h = await page.evaluate(() => { const r = document.getElementById("panel").getBoundingClientRect(), t = document.getElementById("tabbar").getBoundingClientRect(); return Math.round(t.top - r.top); });
       if (h > 44) throw new Error(`the map's sheet shows ${h} px above the tabs, not just its handle`);
       if (await page.locator("#peekSearch").isVisible()) throw new Error("the search box shows on the Map tab");
+      // A trail's details lowered to the bottom and closed: back to the bar, not the old search sheet (code review 2026-12-07).
+      await page.evaluate(() => { document.getElementById("panel").classList.add("detail-open"); window.tfSnapTo("peek"); });
+      await wait(300);
+      await page.evaluate(() => document.getElementById("panel").classList.remove("detail-open"));
+      await wait(400);
+      if (await page.locator("#peekSearch").isVisible()) throw new Error("the search box shows on the Map tab after closing a trail's details");
       await page.evaluate(() => document.getElementById("sheetToggle").click());
       await page.waitForFunction(() => { const c = document.querySelector("#tabbar [aria-current=true]"); return c && !["map", "ride", "saved", "more"].includes(c.dataset.nav); }, null, { timeout: 5000 });
     });
