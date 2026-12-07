@@ -328,6 +328,16 @@
     try { if (LinkApp.getLaunchUrl) LinkApp.getLaunchUrl().then((r) => r && r.url && open(r.url, true)).catch(() => {}); } catch {}
   }
 
-  const hide = () => { try { Splash.hide({ fadeOutDuration: 200 }); } catch {} };
-  if (document.readyState === "complete") hide(); else addEventListener("load", hide);
+  // The launch screen goes once the page has loaded, or 0.8 s after its page and scripts are ready, whichever comes
+  // first. The load waits for every map picture, and one left hanging (a connection after a page crash: 15.5 s on a
+  // tester's iPhone, 2026-12-04; 4.8 s on alex's iPhone the same day) kept the launch screen up until the app's own
+  // 3 s limit (alex 2026-12-07: "The 2sec roule apply for everything").
+  let hidden = false;
+  const hide = () => { if (hidden) return; hidden = true; try { Splash.hide({ fadeOutDuration: 200 }); } catch {} };
+  if (document.readyState === "complete") hide();
+  else {
+    addEventListener("load", hide, { once: true });
+    const ready = () => setTimeout(hide, 800);
+    if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", ready, { once: true }); else ready();
+  }
 })();

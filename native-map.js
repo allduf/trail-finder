@@ -929,12 +929,14 @@
     const now = document.body.className.match(/\bsport-\w+/g) || [];
     if (now.join() !== sportWas.join()) { sportWas = now; syncNow(); }
   }).observe(document.body, { attributes: true, attributeFilter: ["class"] });
-  document.addEventListener("visibilitychange", syncSoon);
+  document.addEventListener("visibilitychange", syncNow);
   if (lmenu) new MutationObserver(syncSoon).observe(lmenu, { attributes: true, attributeFilter: ["hidden"] });
   let was3d = mapEl.classList.contains("is3d");   // the web 3D map closing (older builds, Android's testers)
   new MutationObserver(() => { const now = mapEl.classList.contains("is3d"); if (now !== was3d) { was3d = now; syncSoon(); } }).observe(mapEl, { attributes: true, attributeFilter: ["class"] });
-  keysWait.push(syncSoon);
-  if (nativeKeys) syncSoon();
+  // Opening the app, and coming back to it: the phone's map right away, not half a second later (alex 2026-12-07:
+  // "If it can be quicker than 2sec make it quicker").
+  keysWait.push(syncNow);
+  if (nativeKeys) syncNow();
 
   // A native map this page opened before it reloaded (the language switch, a sign-in, an update) stays on the phone,
   // under or over the new page, which doesn't know about it: it's closed now (the "closed" above moves the flat map to
