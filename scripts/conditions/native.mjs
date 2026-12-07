@@ -338,6 +338,29 @@ const FIT = `(() => {
   }
   return [...new Set(out)].slice(0, 8);
 })()`;
+// Dark mode on or off. On Android the app is closed first and the simulator given time to settle: on 12-07 its own
+// system process died about 60 s after the switch (every app on it crashed with "The system died", the app included,
+// in 4 runs that day; the app takes dark mode without restarting, configChanges uiMode). The steps then check the app on
+// a settled phone. A restart of the simulator's system is said in the log, never hidden.
+async function darkSwitch(on) {
+  if (ios) { phone.dark(on); return restart(); }
+  phone.kill(); await sleep(1500);
+  const pid = () => tryp("adb shell pidof system_server").trim();
+  const was = pid();
+  phone.dark(on);
+  let now = "";
+  for (let t = 0; t < 120; t += 5) {
+    await sleep(5000);
+    now = pid();
+    if (t >= 25 && now && tryp("adb shell getprop sys.boot_completed").trim() === "1" && /yes|no/.test(tryp("adb shell cmd uimode night", 10000))) break;
+  }
+  if (now !== was) {
+    console.log(`  (the simulator's own system restarted after the dark mode switch: system_server ${was || "?"} -> ${now || "?"}; waited for it)`);
+    await sleep(20000);
+    phone.crash();   // the crashes that restart caused in the phone's own apps, in the log and the download, not the next step's
+  }
+  await restart();
+}
 async function restart() {
   phone.kill(); await sleep(2000); phone.launch();
   if (!(await pageUp(90000))) { phone.kill(); await sleep(2000); phone.launch(); await pageUp(90000); }
@@ -373,7 +396,7 @@ async function restart() {
 
   // Dark mode.
   cond = "Dark mode";
-  phone.dark(true); await restart();
+  await darkSwitch(true);
   for (const sp of SPORTS) {
     await step(`${NAMES[sp]}: readable`, async () => {
       const r = await pick(sp); if (r) return r;
@@ -385,7 +408,7 @@ async function restart() {
   }
   await step("Skiing: native 3D draws", async () => { await pick("ski"); return (await open3d()) || (await drawn("dark mode")); });
   await close3d();
-  phone.dark(false);
+  await darkSwitch(false);
 
   // Big text.
   cond = "Big text";
