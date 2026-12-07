@@ -254,7 +254,7 @@
     return sections;
   }
 
-  const fmtM = (m) => (m >= 1000 ? (m / 1000).toFixed(1) + " km" : Math.round(m / 10) * 10 + " m");
+  const fmtM = (m) => (window.tfUnits && window.tfUnits.imp() ? window.tfUnits.dist(m) : (m >= 1000 ? (m / 1000).toFixed(1) + " km" : Math.round(m / 10) * 10 + " m"));
   const ends = (f) => (f.from && f.to && f.from !== f.to ? `from ${esc(f.from)} to ${esc(f.to)}` : f.from || f.to ? `off ${esc(f.from || f.to)}` : "");
   const facts = (f) => [`<b>${fmtM(f.m)}</b>`, f.down ? `${f.down} m down` : "", f.up ? `${f.up} m up` : "", ends(f)].filter(Boolean).join(" · ");
   const osmEdit = (f) => { const p = f.g[Math.floor(f.g.length / 2)]; return `https://www.openstreetmap.org/edit?editor=id#map=18/${p[0]}/${p[1]}`; };

@@ -25,7 +25,7 @@
   const phone = () => matchMedia("(max-width: 760px)").matches;
   const R = 6371008.8, RAD = Math.PI / 180, WORLD = 2 * Math.PI * R;
   const metres = (a, b) => map.distance(a, b);
-  const fmtM = (m) => (m < 1000 ? `${Math.round(m / 10) * 10} m` : `${(m / 1000).toFixed(m < 10000 ? 1 : 0)} km`);
+  const fmtM = (m) => (window.tfUnits && window.tfUnits.imp() ? window.tfUnits.dist(m) : (m < 1000 ? `${Math.round(m / 10) * 10} m` : `${(m / 1000).toFixed(m < 10000 ? 1 : 0)} km`));
   const fmtT = (s) => { const m = Math.max(1, Math.round(s / 60 / 5) * 5 || Math.round(s / 60)); return m < 60 ? `${m} min` : `${Math.floor(m / 60)} h${m % 60 ? ` ${String(m % 60).padStart(2, "0")}` : ""}`; };
   const WALK_KM = 5;            // closer than this, the walk starts where you are
   const CELL_M = 10;            // grid cell, bigger for a big area (MAX_CELLS)
