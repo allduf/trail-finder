@@ -151,6 +151,8 @@ final class Mesh: NSObject, CBPeripheralManagerDelegate, CBCentralManagerDelegat
 
     func look(_ on: Bool) {
         looking = on
+        // phones found while looking: a pending link to one out of reach would stay open for good, so cancel it (R2)
+        for (u, p) in invitePeers where peers[u] == nil && joinWait[u] == nil { cm?.cancelPeripheralConnection(p) }
         if on { peerInvite = [:]; invitePeers = [:]; ignored = [:]; central(); cm?.stopScan(); scan() } else if !sharing && !radio.finding { cm?.stopScan() }
         // while looking, read the phones already found again every 5 s (a leader may open or close its invite after
         // the first read); runs whether or not this phone shares (Fable second pass N1)

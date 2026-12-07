@@ -260,7 +260,12 @@ public class Radio {
         try {
             if (Build.VERSION.SDK_INT >= 33) mesh.ctx.registerReceiver(bondRcv, f, Context.RECEIVER_EXPORTED);
             else mesh.ctx.registerReceiver(bondRcv, f);
-            if (dev.createBond()) return true;
+            if (dev.createBond()) {
+                // no answer from pairing within 30 s: go on without it (a failed read retries)
+                BroadcastReceiver mine = bondRcv;
+                mesh.main.postDelayed(() -> { if (bondRcv == mine && mine != null) { stopBondWait(); if (g == gatt) setup(g); } }, 30000);
+                return true;
+            }
         } catch (Exception ignored) {}
         stopBondWait();
         return false;

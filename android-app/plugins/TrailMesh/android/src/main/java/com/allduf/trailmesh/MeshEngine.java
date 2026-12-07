@@ -77,7 +77,7 @@ public class MeshEngine {
         BluetoothGatt gatt;
         BluetoothGattCharacteristic pos, tick, inv;
         final ArrayDeque<Runnable> ops = new ArrayDeque<>();
-        boolean busy, connected, ok, invRead;
+        boolean busy, connected, ok, invRead, auto;   // auto: waiting with autoConnect
         long seen;
         Link(BluetoothDevice d) { dev = d; seen = now(); }
         void queue(Runnable r) { ops.add(r); next(); }
@@ -586,7 +586,7 @@ public class MeshEngine {
             // read once while looking for a group: linked again only when Join asks for it
             if (l.gatt == null && (sharing || !l.invRead)) connect(l, false);
             // a group phone waited for with autoConnect is slow to link: it's in reach now, link it directly (N4)
-            else if (l.gatt != null && !l.connected && l.ok && sharing) { drop(l); connect(l, true); }
+            else if (l.gatt != null && !l.connected && l.auto && sharing) { drop(l); connect(l, true); }
             return;
         }
         addPeer(r.getDevice());
@@ -615,6 +615,7 @@ public class MeshEngine {
             // a group phone heard before: autoConnect, so Android waits for it and links again when it's back;
             // direct when the scan just saw it
             boolean auto = !direct && l.ok && sharing;
+            l.auto = auto;   // a direct attempt is left alone until it links or fails
             l.gatt = Build.VERSION.SDK_INT >= 23 ? l.dev.connectGatt(ctx, auto, clientCb(l), BluetoothDevice.TRANSPORT_LE) : l.dev.connectGatt(ctx, auto, clientCb(l));
         } catch (Exception e) { l.gatt = null; }
     }
