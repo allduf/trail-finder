@@ -1,2 +1,4 @@
 A saved ride opened on the map now shows on its own: a wide line with arrows for the way you went, start and finish dots, and a Hide ride button. ||| Une sortie enregistrée ouverte sur la carte s'affiche maintenant seule : une ligne large avec des flèches dans le sens parcouru, des points de départ et d'arrivée, et un bouton Masquer la sortie.
 Hide ride ||| Masquer la sortie
+Start point ||| Point de départ
+End point ||| Point d'arrivée
