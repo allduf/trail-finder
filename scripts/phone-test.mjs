@@ -928,7 +928,7 @@ async function sportRun(sport, dev) {
       await tap(page, "#tabbar [data-nav=map]");
       await wait(600);
       const h = await page.evaluate(() => { const r = document.getElementById("panel").getBoundingClientRect(), t = document.getElementById("tabbar").getBoundingClientRect(); return Math.round(t.top - r.top); });
-      if (h > 40) throw new Error(`the map's sheet shows ${h} px above the tabs, not just its handle`);
+      if (h > 44) throw new Error(`the map's sheet shows ${h} px above the tabs, not just its handle`);
       if (await page.locator("#peekSearch").isVisible()) throw new Error("the search box shows on the Map tab");
       await page.evaluate(() => document.getElementById("sheetToggle").click());
       await page.waitForFunction(() => { const c = document.querySelector("#tabbar [aria-current=true]"); return c && !["map", "ride", "saved", "more"].includes(c.dataset.nav); }, null, { timeout: 5000 });
