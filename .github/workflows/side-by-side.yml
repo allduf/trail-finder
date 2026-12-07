@@ -10,12 +10,9 @@ on:
   # A pull request that changes this test runs it, so a change to it is seen working before it's merged.
   pull_request:
     paths: ["scripts/side-by-side/**", ".github/workflows/side-by-side.yml"]
+  # Every run walks every sport on both phones: a run started with "mtb" walked only MTB on the iPhone while Android
+  # walked all six, so iPhone native 3D went unchecked in Hunting and the other sports (Hunting review 2026-12-06).
   workflow_dispatch:
-    inputs:
-      sports:
-        description: "Sports, comma separated (mtb,ski,hike,fish,hunt,moto)"
-        default: "mtb,ski,hike,fish,hunt,moto"
-        type: string
 
 permissions:
   contents: read
@@ -56,7 +53,7 @@ jobs:
         lang: [en, fr]
     env:
       TF_LANG: ${{ matrix.lang }}
-      SPORTS: ${{ inputs.sports }}
+      SPORTS: mtb,ski,hike,fish,hunt,moto
     steps:
       - uses: actions/checkout@v4
       - uses: maxim-lobanov/setup-xcode@ed7a3b1fda3918c0306d1b724322adc0b8cc0a90   # v1.7.0, pinned to one exact version

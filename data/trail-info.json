@@ -1,5 +1,5 @@
 {
-  "about": "Facts about trails from resort and club pages, beyond OpenStreetMap. hikes: the same for hiking trails (hike.js; level is the operator's difficulty). Descriptions are short summaries in our own words, each linked to its source. n: names (OpenStreetMap spellings first), matched within r metres of c. no: number on the official map, kind: the source's trail type, where: part of the mountain, km: the source's length. photos: bike parks' own photos of a trail, only where the park's page labels the photo with the trail's name; img/th stay on the park's site (linked, never copied), page is where it appears, by is the credit, cap is our own caption. hikePhotos: hand-picked Wikimedia Commons files (open licences, credited in the app, shown from Commons, never copied) for a hike with one of the names n within r metres of c; hike.js also finds more live by name.",
+  "about": "Facts about trails from resort and club pages, beyond OpenStreetMap. hikes: the same for hiking trails (hike.js; level is the operator's difficulty). Descriptions are short summaries in our own words, each linked to its source. n: names (OpenStreetMap spellings first), matched within r metres of c. no: number on the official map, kind: the source's trail type, where: part of the mountain, km: the source's length. photos: bike parks' own photos of a trail, only where the park's page labels the photo with the trail's name; img/th stay on the park's site (linked, never copied), page is where it appears, by is the credit, cap is our own caption. hikePhotos: hand-picked Wikimedia Commons files (open licences, credited in the app, shown from Commons, never copied) for a hike with one of the names n within r metres of c; hike.js also finds more live by name. placePhotos: hand-picked Commons files of what a named viewpoint looks at, checked by eye, for a place with one of the names n within r metres of c; the card says they may not be taken from that exact spot.",
   "src": {
     "fer": { "name": "Fernie Alpine Resort, bike park trail descriptions (2026)", "url": "https://skifernie.com/wp-content/uploads/2026/07/Bike-Trail-descriptions-2026.pdf", "c": [49.462, -115.1], "r": 3500 },
     "cgp": { "name": "Coast Gravity Park, trail guide", "url": "https://www.coastgravitypark.ca/trails", "c": [49.503, -123.724], "r": 1500 },
@@ -264,6 +264,7 @@
     "tk-gil": {"name": "Tourism Kelowna, a close look at the Gillard network (August 15, 2023)", "url": "https://www.tourismkelowna.com/blog/stories/post/mountain-biking-in-kelowna-a-close-look-at-the-gillard-network/", "c": [49.773, -119.458], "r": 3500},
     "tk-knox": {"name": "Tourism Kelowna, a close look at the Knox network (October 17, 2023)", "url": "https://www.tourismkelowna.com/blog/stories/post/mountain-biking-in-kelowna-a-close-look-at-the-knox-network/", "c": [49.91, -119.483], "r": 2500},
     "tk-smc": {"name": "Tourism Kelowna, a close look at the Smith Creek network (April 12, 2024)", "url": "https://www.tourismkelowna.com/blog/stories/post/mountain-biking-in-kelowna-a-close-look-at-the-smith-creek-network/", "c": [49.865, -119.66], "r": 3500},
+    "mtbp-grant": {"name": "MTB Project, Grant's Grind (Rose Valley, West Kelowna)", "url": "https://www.mtbproject.com/trail/7013406/grants-grind", "c": [49.887, -119.561], "r": 1200},
     "tk-gnar": {"name": "Tourism Kelowna, Kelowna's gnarliest mountain biking trails (Sonya Looney, 2018)", "url": "https://www.tourismkelowna.com/blog/post/kelownas-gnarliest-mountain-biking-trails/", "c": [49.85, -119.48], "r": 14000},
     "vw-smc": {"name": "Visit Westside, Smith Creek intermediate rider's guide (April 17, 2025)", "url": "https://www.visitwestside.com/west-kelowna-smith-creek-trails-riders-guide/", "c": [49.865, -119.66], "r": 3500},
     "kc-mtb": {"name": "Kelowna.com, mountain biking trails for every rider", "url": "https://kelowna.com/articles/mountain-biking-adventures-in-kelowna-trails-for-every-rider/", "c": [49.84, -119.45], "r": 12000},
@@ -1214,6 +1215,7 @@
     {"s": "tk-knox", "n": ["Kathleen Lake Loop Trail", "Kathleen Lake Loop"], "c": [49.906, -119.473], "r": 1500, "text": "A mellow cross-country trail."},
     {"s": "kc-mtb", "n": ["Paul's Tomb Trail"], "c": [49.917, -119.485], "r": 1700, "text": "About 2.5 km of cross-country riding with some rocky sections and gentle slopes."},
     {"s": "tk-smc", "n": ["Holy Pail Up", "Holy Pail Climb"], "c": [49.866, -119.658], "r": 1800, "text": "A twisty climb with optional technical parts, about 585 m up to the top of the network; lookouts and connectors branch off it."},
+    {"s": "mtbp-grant", "n": ["Grant's Grind"], "c": [49.887, -119.561], "r": 1200, "text": "A climbing trail into the middle of the Rose Valley trails. MTB Project lists it as an intermediate climb with few technical features, a 5% average grade and short pitches up to about 17%."},
     {"s": "vw-smc", "n": ["Holy Pail Up", "Holy Pail Climb"], "c": [49.866, -119.658], "r": 1800, "text": "Uphill only: about 7.4 km and 416 m of climbing, with tight switchbacks, rocky sections and a lookout over Okanagan Lake."},
     {"s": "tk-smc", "n": ["Feel the Love"], "c": [49.864, -119.658], "r": 1500, "text": "Rated black in the guide: a fast, flowing descent with berms, jumps and drops, and steep whoops in the lower gully."},
     {"s": "vw-smc", "n": ["Feel the Love"], "c": [49.864, -119.658], "r": 1500, "text": "About 3.1 km down: wide, steep off-camber berms half-way, rock drops near the top and middle, and near the bottom a wooden roll-down or a drop of about 1 m into a hip."},
@@ -3048,5 +3050,32 @@
     "ws25": {
       "Up track": "The map says a valid pass and waiver are needed."
     }
-  }
+  },
+  "placePhotos": [
+    {"n": ["Brandywine Falls Lookout"], "c": [50.03568, -123.11859], "r": 300, "f": ["File:Brandywine Falls 2022.jpg"]},
+    {"n": ["Green Lake Lookout"], "c": [50.14499, -122.93775], "r": 300, "f": ["File:Green Lake (3416491152).jpg"]},
+    {"n": ["Green Lake Lookout"], "c": [50.15147, -122.944], "r": 300, "f": ["File:Green Lake (3416491152).jpg"]},
+    {"n": ["Furry Creek Viewing Platform"], "c": [49.58388, -123.22753], "r": 300, "f": ["File:PorteauCovePP-water-mountains.jpg"]},
+    {"n": ["Kingfisher Lookout"], "c": [49.58229, -123.22327], "r": 300, "f": ["File:PorteauCovePP-water-mountains.jpg"]},
+    {"n": ["Watts Point Lookout"], "c": [49.64434, -123.2207], "r": 300, "f": ["File:Murrin provincial park quercus point.jpg"]},
+    {"n": ["Capilano Lookout"], "c": [49.64465, -123.2115], "r": 300, "f": ["File:Murrin provincial park quercus point.jpg"]},
+    {"n": ["Brian's Lookout"], "c": [49.64441, -123.21395], "r": 300, "f": ["File:Murrin provincial park quercus point.jpg"]},
+    {"n": ["Quercus Lookout"], "c": [49.64569, -123.20994], "r": 300, "f": ["File:Murrin provincial park quercus point.jpg"]},
+    {"n": ["Summit Lodge Viewing Deck"], "c": [49.67079, -123.13159], "r": 300, "f": ["File:From Sea o Sky Gondola.jpg"]},
+    {"n": ["Spirit Viewing Platform"], "c": [49.67037, -123.13039], "r": 300, "f": ["File:From Sea o Sky Gondola.jpg"]},
+    {"n": ["Wonder Lookout"], "c": [49.66739, -123.12973], "r": 300, "f": ["File:From Sea o Sky Gondola.jpg"]},
+    {"n": ["Howe Sound View Point"], "c": [49.67016, -123.12984], "r": 300, "f": ["File:From Sea o Sky Gondola.jpg"]},
+    {"n": ["Sky Pilot View Point"], "c": [49.67023, -123.12948], "r": 300, "f": ["File:Squamish Top.jpg"]},
+    {"n": ["Gondola Paraglide Launch Site"], "c": [49.67363, -123.13694], "r": 300, "f": ["File:From Sea o Sky Gondola.jpg"]},
+    {"n": ["Chief Overlook Viewpoint"], "c": [49.67561, -123.13244], "r": 300, "f": ["File:Stawamus Chief from Chief Overlook Panorama Trail Sea to Sky Gondola Squamish dllu.jpg"]},
+    {"n": ["Nch’ḵay̓ (Garibaldi Park) Viewpoint"], "c": [49.67437, -123.1306], "r": 300, "f": ["File:Mount Garibaldi-2025.jpg"]},
+    {"n": ["Tube Park Viewing Deck"], "c": [49.67105, -123.12862], "r": 300, "f": ["File:From Sea o Sky Gondola.jpg"]},
+    {"n": ["Tantalus Ridge Viewpoint (Cheakamus Looptrail)"], "c": [49.80776, -123.14056], "r": 300, "f": ["File:Tantalus Range as seen from Sea-to-Sky-Highway.jpg"]},
+    {"n": ["Tantalus View"], "c": [49.81936, -123.13932], "r": 300, "f": ["File:Tantalus Range as seen from Sea-to-Sky-Highway.jpg"]},
+    {"n": ["Tantalus Lookout"], "c": [49.84621, -123.14963], "r": 300, "f": ["File:Tantalus Range as seen from Sea-to-Sky-Highway.jpg"]},
+    {"n": ["Tantalus Range Lookout"], "c": [49.8456, -123.14784], "r": 300, "f": ["File:Tantalus Range as seen from Sea-to-Sky-Highway.jpg"]},
+    {"n": ["Cheakamus Canyon Viewpoint"], "c": [49.91707, -123.16956], "r": 300, "f": ["File:Cheakamus Canyon with view of rail that goes over Cheakamus River.jpg"]},
+    {"n": ["Mamquam Falls Viewing Platform"], "c": [49.72115, -123.0927], "r": 300, "f": ["File:Mamquam Falls, Squamish - 55519270718.jpg"]},
+    {"n": ["Panorama Ridge overlook of Garibaldi Lake"], "c": [49.95348, -123.01816], "r": 300, "f": ["File:Garibaldi Lake from Panorama Ridge.jpg"]}
+  ]
 }
