@@ -2504,6 +2504,42 @@ async function gpsGapCheck() {
   console.log(`${note ? "✗" : "✓"} App builds: a GPS gap on a ski tour is explained under the map${note ? "\n    " + note : ""}`);
 }
 
+// Possible new trails on a saved ride (alex 2026-12-06, a Pemberton ride on his iPhone: "Couldn't check this ride for new
+// trails (OpenStreetMap was too busy)"). The backup Overpass server answered every query with a database error, and the
+// check asked for "every way within 60 m of this 1,500-point line", heavy enough that the main server refused it too.
+// Now the ride is asked as small boxes, the backup is a working server and the OpenStreetMap map call races them. Here
+// both Overpass servers fail and only the map call answers: the check still finds the stretch off the mapped path.
+const DEAD_OVERPASS = /overpass\.private\.coffee|overpass\.kumi\.systems/;
+async function findsCheck() {
+  const p = await phone(), { page } = p;
+  let note = "";
+  try {
+    const bad = [];
+    for (const f of (await readdir(root)).filter((f) => /\.(js|html)$/.test(f))) if (DEAD_OVERPASS.test(await readFile(join(root, f), "utf8"))) bad.push(`${f} still asks a broken Overpass server`);
+    await page.goto(SITE + "ride.html", { waitUntil: "domcontentloaded", timeout: 60_000 });
+    await page.route(/overpass-api\.de/, (r) => r.fulfill({ status: 504, headers: { "access-control-allow-origin": "*" }, body: "Gateway Timeout" }));
+    await page.route(/overpass/, (r) => r.fulfill({ contentType: "application/json", headers: { "access-control-allow-origin": "*" }, body: JSON.stringify({ elements: [], remark: "runtime error: open64: 2 No such file or directory /osm3s_osm_base Dispatcher_Client::1" }) }));
+    // One mapped path along the ride's first 600 m; the rest of the ride (about 900 m) follows nothing on the map.
+    await page.route(/api\.openstreetmap\.org\/api\/0\.6\/map\.json/, (r) => r.fulfill({ contentType: "application/json", headers: { "access-control-allow-origin": "*" }, body: JSON.stringify({ elements: [
+      { type: "node", id: 1, lat: 50.3000, lon: -122.8000 }, { type: "node", id: 2, lat: 50.3054, lon: -122.8000 },
+      { type: "way", id: 10, nodes: [1, 2], tags: { highway: "path", name: "Test path" } }] }) }));
+    await page.waitForFunction(() => window.tfRideFinds && window.tfRideFinds.check, null, { timeout: 15_000 });
+    const got = await page.evaluate(async () => {
+      const t0 = Date.parse("2026-12-06T22:00:00Z"), pts = [];
+      for (let i = 0; i <= 150; i++) pts.push([50.3 + i * 0.0001, -122.8, 300, t0 + i * 3000, 5]);   // north 1.7 km, 4 m/s
+      try { const s = await window.tfRideFinds.check({ id: "ride-findstest", title: "Test ride", start: t0, points: pts }, true); return { n: s.length, from: s[0] && s[0].from, m: s[0] && s[0].m }; }
+      catch (e) { return { err: e.message }; }
+    });
+    if (got.err) bad.push(`the check failed: "${got.err}"`);
+    else if (got.n !== 1 || got.from !== "Test path" || got.m < 800) bad.push(`found ${JSON.stringify(got)}, not one stretch of about 1 km off Test path`);
+    if (bad.length) throw new Error(bad.join("; "));
+  } catch (e) { note = String(e.message || e).split("\n")[0].slice(0, 200); }
+  note = [note, ...p.errors].filter(Boolean).join(" · ");
+  await p.ctx.close().catch(() => {});
+  results.push({ sport: "app", step: "Possible new trails check works when Overpass is busy", ok: !note, note, shot: "" });
+  console.log(`${note ? "✗" : "✓"} App builds: possible new trails check works when Overpass is busy${note ? "\n    " + note : ""}`);
+}
+
 async function appBuilds() {
 await seasonCheck().catch((e) => results.push({ sport: "app", step: "Season sport", ok: false, note: String(e.message || e).slice(0, 200), shot: "" }));
 await fontsCheck().catch((e) => results.push({ sport: "app", step: "Fonts come from the site", ok: false, note: String(e.message || e).slice(0, 200), shot: "" }));
@@ -2517,6 +2553,7 @@ await fullKeysCheck().catch((e) => results.push({ sport: "app", step: `iPhone bu
 await testPhonesCheck().catch((e) => results.push({ sport: "app", step: "Test phones send no usage", ok: false, note: String(e.message || e).slice(0, 200), shot: "" }));
 await lateCrashCheck().catch((e) => results.push({ sport: "app", step: "A crash reopened late is still reported", ok: false, note: String(e.message || e).slice(0, 200), shot: "" }));
 await gpsGapCheck().catch((e) => results.push({ sport: "app", step: "A GPS gap on a ski tour is explained under the map", ok: false, note: String(e.message || e).slice(0, 200), shot: "" }));
+await findsCheck().catch((e) => results.push({ sport: "app", step: "Possible new trails check works when Overpass is busy", ok: false, note: String(e.message || e).slice(0, 200), shot: "" }));
 await rideSurvivesCheck().catch((e) => results.push({ sport: "app", step: "A ride keeps recording if the app closes (no-signal map crash)", ok: false, note: String(e.message || e).slice(0, 200), shot: "" }));
 await usagePrivateCheck().catch((e) => results.push({ sport: "app", step: "Usage holds nothing personal", ok: false, note: String(e.message || e).slice(0, 200), shot: "" }));
 for (const kind of ["ios", "iosu", "android", "web"]) await appBuild(kind);

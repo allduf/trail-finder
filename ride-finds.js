@@ -3,14 +3,14 @@
 // at least 45 m away from one somewhere along it (so a GPS track drifting beside a mapped trail doesn't count).
 // ride.html shows them under a ride (mount) with Save as a possible new trail / Not a trail; saved ones go to
 // tf:myFinds (kept in the rider's account with the other settings) and show on the main map with My rides (rides.js).
-// The ways near the ride come live from Overpass (both mirrors race, like the route planner), since the app's own
+// The ways near the ride come live from OpenStreetMap (two Overpass servers and the map call race, like the route planner), since the app's own
 // data files only hold bike trails and forest roads, and a stretch along a street isn't a new trail.
 (() => {
   "use strict";
   const OFF_M = 30, FAR_M = 45, MIN_M = 150, JOIN_M = 25, STEP_M = 5, MAX_ACC_M = 30;
   const AROUND_M = 60;           // ways fetched this close to the (simplified) ride
   const CACHE_DAYS = 7;          // check a ride again after a week: a mapper may have added the trail
-  const OVERPASS = ["https://overpass-api.de/api/interpreter", "https://overpass.private.coffee/api/interpreter"];
+  const OVERPASS = ["https://overpass-api.de/api/interpreter", "https://maps.mail.ru/osm/tools/overpass/api/interpreter"];   // as scripts/overpass-servers.json
   const store = {
     get(k, d) { try { const v = localStorage.getItem("tf:" + k); return v == null ? d : JSON.parse(v); } catch { return d; } },
     set(k, v, synced) {   // "tf:setting" tells account.js (optional sign-in) to save settings to the rider's account
@@ -57,26 +57,75 @@
     return out;
   }
 
-  // ---------- the mapped ways near the ride, from Overpass ----------
-  async function waysNear(pieces) {
-    const lines = pieces.map((pc) => {
-      let tol = 10, s = simplify(pc, tol);
-      while (s.length > 1500) s = simplify(pc, tol *= 2);
-      return s.map((p) => p[0].toFixed(5) + "," + p[1].toFixed(5)).join(",");
-    });
-    const around = (sel) => lines.map((l) => `way${sel}(around:${AROUND_M},${l});`).join("");
-    const q = `[out:json][timeout:60];(${around("[highway]")}${around('["abandoned:highway"]')}${around('["disused:highway"]')});out tags geom;`;
-    const ask = (url) => fetch(url, { method: "POST", body: "data=" + encodeURIComponent(q), signal: AbortSignal.timeout(70000) })
-      .then((r) => (r.ok ? r.json() : Promise.reject(new Error("OpenStreetMap was too busy"))))
+  // ---------- the mapped ways near the ride, from OpenStreetMap ----------
+  // Asked as small squares (0.01°, about 1.1 x 0.7 km) along the ride: a plain box query is light work for Overpass,
+  // where a "within 60 m of this 1,500-point line" query was heavy enough that a busy server refused it (alex's
+  // Pemberton ride, 2026-12-06: "Couldn't check this ride ... too busy"). Squares already fetched this session are
+  // kept, so a big import's rides that share a valley don't ask again.
+  const SQ = 0.01, tiles = new Map();
+  function squaresOf(pieces) {
+    const padY = AROUND_M / 111195, padX = padY / K, out = new Set();
+    pieces.forEach((pc) => pc.forEach((p) => {
+      for (let y = Math.floor((p[0] - padY) / SQ); y <= Math.floor((p[0] + padY) / SQ); y++)
+        for (let x = Math.floor((p[1] - padX) / SQ); x <= Math.floor((p[1] + padX) / SQ); x++) out.add(y + ":" + x);
+    }));
+    return [...out];
+  }
+  const boxOf = (sq) => { const [y, x] = sq.split(":").map(Number); return [y * SQ, x * SQ, (y + 1) * SQ, (x + 1) * SQ]; };
+  const keepWay = (tags) => tags && (tags.highway || tags["abandoned:highway"] || tags["disused:highway"]) && tags.highway !== "proposed";
+  function overpass(url, sqs) {
+    const sel = sqs.map((sq) => { const b = boxOf(sq).map((v) => +v.toFixed(5)).join(","); return `way["highway"](${b});way["abandoned:highway"](${b});way["disused:highway"](${b});`; }).join("");
+    const q = `[out:json][timeout:25];(${sel});out tags geom;`;
+    return fetch(url, { method: "POST", body: "data=" + encodeURIComponent(q), signal: AbortSignal.timeout(30000) })
+      .then((r) => (r.ok ? r.json() : Promise.reject(new Error("busy"))))
       .then((j) => {
-        if (j.remark && /error/i.test(j.remark)) throw new Error("OpenStreetMap was too busy");
-        return j.elements.filter((x) => x.type === "way" && x.geometry && x.tags && x.tags.highway !== "proposed")
-          .map((x) => ({ id: x.id, tags: x.tags, g: x.geometry.map((p) => [p.lat, p.lon]) }));
+        if (j.remark && /error|timed out|out of memory/i.test(j.remark)) throw new Error("busy");
+        return j.elements.filter((x) => x.type === "way" && x.geometry && keepWay(x.tags)).map((x) => ({ id: x.id, tags: x.tags, g: x.geometry.map((p) => [p.lat, p.lon]) }));
       });
-    // The main Overpass first; if it hasn't answered in 3 s (busy), the other one races it.
-    const wait = (f) => new Promise((ok) => setTimeout(ok, 3000)).then(f);
-    try { return await Promise.any([ask(OVERPASS[0]), wait(() => ask(OVERPASS[1]))]); }
-    catch (e) { const m = e.errors && e.errors[0] && e.errors[0].message; throw new Error(/^OpenStreetMap/.test(m || "") ? m : "Couldn't reach OpenStreetMap"); }
+  }
+  // The OpenStreetMap map call, one square at a time (4 at once): it refuses a box with more than 50,000 points
+  // (HTTP 400), so such a square is asked as four quarters.
+  const osmBox = (s, w, n, e, deep) => fetch(`https://api.openstreetmap.org/api/0.6/map.json?bbox=${w},${s},${e},${n}`, { signal: AbortSignal.timeout(20000) })
+    .then((r) => {
+      if (r.ok) return r.json().then((j) => {
+        const nodes = new Map();
+        j.elements.forEach((x) => { if (x.type === "node") nodes.set(x.id, [x.lat, x.lon]); });
+        return j.elements.filter((x) => x.type === "way" && keepWay(x.tags))
+          .map((x) => ({ id: x.id, tags: x.tags, g: x.nodes.map((id) => nodes.get(id)).filter(Boolean) })).filter((x) => x.g.length > 1);
+      });
+      if (r.status !== 400 || deep > 1) throw new Error("busy");
+      const h = (n - s) / 2, v = (e - w) / 2;
+      return Promise.all([[s, w], [s, w + v], [s + h, w], [s + h, w + v]].map(([a, b]) => osmBox(a, b, a + h, b + v, deep + 1))).then((l) => l.flat());
+    });
+  async function osmApi(sqs) {
+    const out = [], todo = sqs.slice();
+    await Promise.all([0, 1, 2, 3].map(async () => { while (todo.length) { const sq = todo.shift(), b = boxOf(sq); out.push(...await osmBox(b[0], b[1], b[2], b[3], 0)); } }));
+    return out;
+  }
+  async function waysNear(pieces) {
+    const all = squaresOf(pieces), need = all.filter((sq) => !tiles.has(sq));
+    if (need.length) {
+      let ways;
+      // Overpass first; if it hasn't answered in 3 s (busy), the backup Overpass and the OpenStreetMap map call race
+      // it, and the first full answer wins. (The old backup, overpass.private.coffee, answers every query with a
+      // database error since 2026-12: the data jobs moved off it in #1140.)
+      const wait = (f) => new Promise((ok) => setTimeout(ok, 3000)).then(f);
+      try {
+        ways = await Promise.any([overpass(OVERPASS[0], need), wait(() => overpass(OVERPASS[1], need)), wait(() => (need.length <= 60 ? osmApi(need) : Promise.reject(new Error("busy"))))]);
+      } catch { throw new Error(navigator.onLine === false ? "no internet connection" : "OpenStreetMap was too busy"); }
+      // Each way is kept under every needed square it reaches, so a later ride's squares find it.
+      const by = new Map(need.map((sq) => [sq, []]));
+      ways.forEach((w) => {
+        const seen = new Set();
+        w.g.forEach((p) => { const sq = Math.floor(p[0] / SQ) + ":" + Math.floor(p[1] / SQ); if (!seen.has(sq) && by.has(sq)) { seen.add(sq); by.get(sq).push(w); } });
+        if (!seen.size) by.get(need[0]).push(w);   // passes through without a point in any: keep it once
+      });
+      if (tiles.size > 400) tiles.clear();
+      by.forEach((l, sq) => tiles.set(sq, l));
+    }
+    const out = new Map();
+    all.forEach((sq) => tiles.get(sq).forEach((w) => out.set(w.id, w)));
+    return [...out.values()];
   }
 
   // ---------- finding the stretches ----------
