@@ -391,6 +391,30 @@ async function sportRun(sport, dev) {
     }, 300);
   }
 
+  // Units (units.js, North America groundwork, alex 2026-12-07): a run's card reads miles and feet when imperial is
+  // picked on alex's devices (tf-admin), and stays km and m for everyone else even with imperial stored ("build that on
+  // the side and dont share it with the tester for now").
+  if (sport === "ski") {
+    await step(p, sport, "Units: miles and feet on alex's devices only", async () => {
+      const card = async (admin) => {
+        const pg = await p.ctx.newPage();
+        await pg.addInitScript((a) => { try { localStorage.setItem("tf:units", JSON.stringify("imperial")); if (a) localStorage.setItem("tf-admin", "1"); else localStorage.removeItem("tf-admin"); localStorage.setItem("tf:sport", JSON.stringify("ski")); } catch {} }, admin);
+        try {
+          await pg.goto(SITE + "index.html", { waitUntil: "domcontentloaded", timeout: 60_000 });
+          await pg.waitForFunction(() => window.tfSki && window.tfSki.near, null, { timeout: 30_000 });
+          await pg.evaluate(async () => { const n = await window.tfSki.near([50.06, -122.94], 6, ["resort"]), r = n.routes.find((x) => x.km >= 0.5 && x.km <= 3); if (r) await window.tfSki.show(r.id, [50.06, -122.94]); });
+          await pg.waitForFunction(() => /Length[\d.]+ (mi|km)/.test((document.getElementById("skDetail") || {}).textContent || ""), null, { timeout: 30_000 });
+          return await pg.evaluate(() => document.getElementById("skDetail").textContent.replace(/\s+/g, " "));
+        } finally { await pg.close().catch(() => {}); await page.evaluate(() => { try { localStorage.removeItem("tf:units"); localStorage.removeItem("tf-admin"); localStorage.setItem("tf:sport", JSON.stringify("ski")); } catch {} }); }
+      };
+      const a = (await card(true)).split("Avalanche check")[0];   // the card's own figures, not riders' report text
+      if (!/Length[\d.]+ mi/.test(a)) throw new Error(`imperial on alex's device: no miles on the card: "${a.slice(0, 160)}"`);
+      if (/\d km\b/.test(a)) throw new Error(`imperial on alex's device: still a km on the card: "${(a.match(/.{0,40}\d km\b.{0,20}/) || [""])[0]}"`);
+      const t = await card(false);
+      if (!/Length[\d.]+ km/.test(t) || /\d (mi|ft)\b/.test(t)) throw new Error(`a tester with imperial stored doesn't see km and m: "${t.slice(0, 160)}"`);
+    }, 300);
+  }
+
   // Go on a run asks where you start (alex 2026-12-04, at home the night before skiing Flute: "I click on go but it just
   // created that route. But how do I say where I start?"). Go shows Where I am, Tap the map and a search box; a lift top
   // picked there goes in Plan a tour with the run after it, and the tour follows the run as drawn, not straight from its
