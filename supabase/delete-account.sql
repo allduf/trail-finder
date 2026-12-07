@@ -2,7 +2,7 @@
 -- Apple requires apps with sign-in to let people delete their account from inside the app (App Store rule 5.1.1).
 -- The app (account.js) first removes the rider's own photo files through Storage, then calls delete_my_account(),
 -- which deletes the sign-in itself. Every table that keeps a rider's things references auth.users "on delete cascade"
--- (settings, rides, ski_points, trail_grades, trail_reports, trail_photos, rider_trails, rider_trail_votes,
+-- (settings, rides, ski_points, trail_grades, trail_reports, road_reports, trail_photos, rider_trails, rider_trail_votes,
 -- strava_links, tf_admins), so those rows go with it. Photo-find matches only "set null" the rider, so they're
 -- deleted here first, with their pictures.
 

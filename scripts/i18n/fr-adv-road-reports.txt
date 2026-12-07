@@ -1,0 +1,29 @@
+# Rider road reports in Adventure moto (road-reports.js, moto.js), 2026-12-07. Canadian French.
+Rider road reports ||| Signalements de route des motocyclistes
+Rider road report ||| Signalement de route d'un motocycliste
+Locked gates, washouts, snow, trees down. From riders, may be out of date ||| Barrières verrouillées, routes emportées, neige, arbres tombés. Signalés par des motocyclistes, peuvent ne plus être à jour
+Rider road report (paler when older) ||| Signalement de route (plus pâle quand il est plus ancien)
+Riders ||| Motocyclistes
+Locked gate ||| Barrière verrouillée
+Washout ||| Route emportée
+Snow on the road ||| Neige sur la route
+Trees down ||| Arbres tombés
+(you) ||| (vous)
+No rider reports within 300 m in the last few weeks. ||| Aucun signalement de motocycliste à moins de 300 m dans les dernières semaines.
+Couldn't load rider reports right now (no signal or no answer). ||| Impossible de charger les signalements pour l'instant (pas de réseau ou pas de réponse).
+Seen something on this road? One tap posts it at this spot. Everyone can read it (never your name or email). ||| Vu quelque chose sur cette route? Un toucher le publie à cet endroit. Tout le monde peut le lire (jamais votre nom ni votre courriel).
+Seen something on this road? One tap posts it at this spot when you're back online. Everyone can read it (never your name or email). ||| Vu quelque chose sur cette route? Un toucher le publie à cet endroit dès que vous aurez du réseau. Tout le monde peut le lire (jamais votre nom ni votre courriel).
+Optional note first, like “gate locked at 12 km” ||| Note facultative d'abord, comme « barrière verrouillée au km 12 »
+Optional note ||| Note facultative
+Report this road ||| Signaler cette route
+1 report waiting for signal to post. ||| 1 signalement attend du réseau pour être publié.
+Sign in to report this road ||| Connectez-vous pour signaler cette route
+(reading reports needs no account) ||| (lire les rapports ne demande pas de compte)
+Reported by riders, may be out of date. Not checked by Trail Finder. Each report shows for up to 30 days. ||| Signalé par des motocyclistes, peut ne plus être à jour. Non vérifié par Trail Finder. Chaque signalement s'affiche jusqu'à 30 jours.
+Posting… ||| Publication…
+No signal: saved on this phone, it posts when you're back online. ||| Pas de réseau : enregistré sur ce téléphone, il sera publié dès que vous aurez du réseau.
+Couldn't post it: too many reports today from this account. ||| Impossible de le publier : trop de signalements aujourd'hui pour ce compte.
+Couldn't delete ||| Impossible de supprimer
+Rider road reports from the last 30 days are included: reported by riders, may be out of date. ||| Les signalements de route des 30 derniers jours sont inclus : signalés par des motocyclistes, ils peuvent ne plus être à jour.
+Report this road report ||| Signaler ce signalement de route
+Riders can now report locked gates, washouts, snow and trees down on roads in Adventure moto. Reports are dated and fade with age. ||| Les motocyclistes peuvent maintenant signaler des barrières verrouillées, des routes emportées, de la neige et des arbres tombés dans Moto d'aventure. Les signalements sont datés et pâlissent avec le temps.
