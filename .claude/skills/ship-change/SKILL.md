@@ -25,12 +25,14 @@ description: Use when making any user-facing change to the Trail Finder app and 
 8. New libraries go in `vendor/` with package, version and sha256 in `vendor/SOURCES.md`. Never a CDN (one exception: Cloudflare Turnstile, see `vendor/SOURCES.md`).
 9. A bug fix for something alex or a tester found adds a test that would have caught it, checked to fail without
    the fix (CLAUDE.md "Every bug alex finds gets a test"). If no automatic test can, say why in the pull request.
-10. Run `node scripts/wording-check.mjs` and `node scripts/stamp.mjs --check`. Take before and after screenshots
-   (`phone-screenshots`).
-11. Open the pull request. The required check is "phone". It merges on its own once ready and checks pass, one
+10. Speed (`speed-rule`): time every action the change touches on main and the branch at phone size; nothing over
+   2 s, nothing slower than main, and a timed check for it. Put the times in the pull request text.
+11. Run `node scripts/wording-check.mjs` and `node scripts/stamp.mjs --check`. Take before and after screenshots
+    (`phone-screenshots`).
+12. Open the pull request. The required check is "phone". It merges on its own once ready and checks pass, one
     auto-merge at a time, after an independent code review (`/code-review`) with its findings fixed; tell alex
     after it goes live. Pull before pushing (the "Fix PR conflicts" workflow merges
     main into open pull requests). Pull requests that only touch `data/`, `supabase/` or `.md` skip "phone": run
     "Phone test" on the branch (`ios-app/` ones run it since 2026-11-21). Changes under `ios-app/` or `android-app/`: tell alex before opening the
     pull request, start the iPhone and Android builds together after merging, and tell alex both build numbers.
-12. Never do anything that makes the app officially public (store submit, public TestFlight, removing `noindex`).
+13. Never do anything that makes the app officially public (store submit, public TestFlight, removing `noindex`).
