@@ -1,0 +1,13 @@
+# Adventure moto: open a GPX file (moto.js, 2026-12-07)
+Open a GPX file ||| Ouvrir un fichier GPX
+This file is too big to open (over 25 MB). ||| Ce fichier est trop volumineux pour être ouvert (plus de 25 Mo).
+This file couldn't be read as a GPX file. ||| Ce fichier n'a pas pu être lu comme un fichier GPX.
+No track or route in this file. ||| Aucun tracé ni trajet dans ce fichier.
+GPX file ||| Fichier GPX
+Pick one of this file's lines to open. ||| Choisissez le tracé de ce fichier à ouvrir.
+Unnamed line ||| Tracé sans nom
+From your GPX file: its line is kept as it is, and read like a planned route for your bike. ||| De votre fichier GPX : son tracé est gardé tel quel, et lu comme un trajet planifié pour votre moto.
+Points in the file ||| Points du fichier
+My GPX route ||| Mon trajet GPX
+Line from your file; surfaces matched to OpenStreetMap roads by Valhalla. ||| Tracé de votre fichier; surfaces associées aux routes d'OpenStreetMap par Valhalla.
+Adventure moto: open a GPX file from Saved routes to see its dirt, gas gaps, closures and cell signal for your bike. ||| Moto d'aventure : ouvrez un fichier GPX dans Trajets enregistrés pour voir sa part de gravier, les distances entre stations-service, les fermetures et le signal cellulaire pour votre moto.

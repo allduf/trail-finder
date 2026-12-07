@@ -1047,6 +1047,36 @@ async function sportRun(sport, dev) {
     await page.evaluate(() => window.tfMotoDay && window.tfMotoDay.close());
   }
 
+  // Open a GPX file in Adventure moto (ADV research 2026-12-07: riders bring routes from clubs, friends and other apps).
+  // A file with two tracks and a point: the pick list, then the file's line kept as it is on Plan a route (no style
+  // buttons that would plan it again), with its point listed; a file that isn't GPX says so.
+  if (sport === "moto") {
+    await step(p, sport, "Open a GPX file", async () => {
+      const trk = (name, pts) => `<trk><name>${name}</name><trkseg>${pts.map(([a, b]) => `<trkpt lat="${a}" lon="${b}"/>`).join("")}</trkseg></trk>`;
+      const line = (lat, lon, n) => Array.from({ length: n }, (_, i) => [+(lat + i * 0.002).toFixed(5), +(lon + i * 0.001).toFixed(5)]);
+      const gpx = `<?xml version="1.0"?><gpx version="1.1" creator="test" xmlns="http://www.topografix.com/GPX/1/1"><wpt lat="49.8" lon="-123.08"><name>Gas on the way</name></wpt>${trk("Day one", line(49.7, -123.15, 40))}${trk("Day two", line(49.78, -123.11, 60))}</gpx>`;
+      const openFile = async (name, text) => {
+        await page.evaluate(() => document.getElementById("mtRoutesBtn").click());
+        await page.locator("#mtRoute .mt-file input").setInputFiles({ name, mimeType: "application/gpx+xml", buffer: Buffer.from(text) });
+      };
+      await openFile("not-a-route.gpx", "<html><body>hello</body></html>");
+      await page.waitForFunction(() => /couldn't be read as a GPX file/.test((document.getElementById("mtHint") || {}).textContent || ""), null, { timeout: 5000 })
+        .catch(() => { throw new Error("a file that isn't GPX didn't say so"); });
+      await openFile("squamish-days.gpx", gpx);
+      await page.waitForFunction(() => document.querySelectorAll("#mtRoute [data-gl]").length === 2, null, { timeout: 5000 })
+        .catch(() => { throw new Error("the file's two tracks weren't offered to pick from"); });
+      await page.locator('#mtRoute [data-gl="1"]').click();
+      await page.locator("#tfRisk [data-rk=ok]").click({ timeout: 3000 }).catch(() => {});
+      await page.waitForFunction(() => { const t = (document.getElementById("mtRoute") || {}).textContent || ""; return /From your GPX file/.test(t) && /Day two/.test(t); }, null, { timeout: 8000 })
+        .catch(() => { throw new Error("the picked track didn't open on Plan a route"); });
+      const got = await page.evaluate(() => ({ styles: document.querySelectorAll("#mtRoute [data-style]").length, pts: /Points in the file \(1\)/.test(document.getElementById("mtRoute").textContent), ride: !!document.querySelector('#mtRoute [data-r="ride"]') }));
+      if (got.styles) throw new Error("style buttons show on a file's route (they would plan it again)");
+      if (!got.pts) throw new Error("the file's point isn't listed");
+      if (!got.ride) throw new Error("no Ride it on the file's route");
+      await page.evaluate(() => { const c = document.querySelector('#mtRoute [data-r="clear"]'); c && c.click(); const x = document.querySelector("#mtRoute .mt-x"); x && x.click(); });
+    }, 600);
+  }
+
   if (!desk) {
     // The bottom bar's tabs this sport shows (Map, the sport's own Find/Routes/Hunt/Fish/Roads, Ride, Saved, More).
     const tabs = await page.$$eval("#tabbar button[data-nav]", (bs) => bs.filter((b) => b.offsetParent && getComputedStyle(b).display !== "none")
