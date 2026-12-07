@@ -1,0 +1,28 @@
+Group ride ||| Sortie en groupe
+Every rider in your group on one map ||| Chaque motocycliste de votre groupe sur une seule carte
+Every rider in your group on one map, with how far each one is from you. Start the ride and send the link: each rider who taps Join the group ride shows on the map too. Only people with the link see the group, and only while they share. ||| Chaque motocycliste de votre groupe sur une seule carte, avec la distance qui vous sépare de chacun. Lancez la sortie et envoyez le lien : chaque motocycliste qui touche Se joindre à la sortie en groupe apparaît aussi sur la carte. Seules les personnes qui ont le lien voient le groupe, et seulement pendant qu'elles partagent.
+Send this link to your group. Each rider who opens it and taps Join the group ride shows on the map too. ||| Envoyez ce lien à votre groupe. Chaque motocycliste qui l'ouvre et touche Se joindre à la sortie en groupe apparaît aussi sur la carte.
+Join the group ride ||| Se joindre à la sortie en groupe
+Start a group ride ||| Lancer une sortie en groupe
+Start my own group ride ||| Lancer ma propre sortie en groupe
+Riders ||| Motocyclistes
+Everyone ||| Tout le monde
+Waiting for riders to join ||| En attente d'autres motocyclistes
+Overdue ||| En retard
+(Ride tab): every rider who joins from your link shows on one map, with how far each one is from you. ||| (onglet Rouler) : chaque motocycliste qui se joint avec votre lien apparaît sur une seule carte, avec la distance qui vous sépare de chacun.
+Group ride in Adventure moto: every rider who joins from your link shows on one map, with how far each one is from you. ||| Sortie en groupe en moto d'aventure : chaque motocycliste qui se joint avec votre lien apparaît sur une seule carte, avec la distance qui vous sépare de chacun.
+Meeting spot ||| Point de rencontre
+Share a meeting spot where you are ||| Partager un point de rencontre là où vous êtes
+Move it to where you are ||| Le déplacer là où vous êtes
+Take it off ||| Le retirer
+Shows on everyone's map in the group, with a short note. ||| S'affiche sur la carte de tout le groupe, avec une courte note.
+Battery saver: sends your location less often (every 30 s) ||| Économie de batterie : envoie votre position moins souvent (aux 30 s)
+With you ||| Avec vous
+The meeting spot couldn't be shared: the server doesn't take it yet. ||| Le point de rencontre n'a pas pu être partagé : le serveur ne le prend pas encore en charge.
+Your location isn't known yet, so no meeting spot was shared. ||| Votre position n'est pas encore connue, alors aucun point de rencontre n'a été partagé.
+Group with no signal ||| Groupe sans signal
+Via Bluetooth ||| Par Bluetooth
+Via radio ||| Par radio
+Via satellite ||| Par satellite
+Also shares over Bluetooth with your group nearby, for places with no signal. ||| Partage aussi par Bluetooth avec votre groupe à proximité, pour les endroits sans réseau.
+Stopped over 1 h ||| Arrêté depuis plus de 1 h

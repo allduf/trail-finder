@@ -159,6 +159,18 @@
     // Heli and cat list (helicat.js): "12 km to its terrain", "0 km to its base".
     [/^([\d,]+) km to its (terrain|base)$/, function (m, n, w) { return "à " + n.replace(/,/g, "\u00a0") + " km " + (w === "terrain" ? "de son territoire" : "de sa base"); }],
     [/^(\d+) km away(?:: (.+))?$/, function (m, n, t) { return "à " + n + " km" + (t ? " : " + t : ""); }],
+    // Group ride (live.js, Adventure moto): "2.4 km away", "300 m away", "12 km away NE", "seen 3 min ago", "seen 1 h 5 min ago".
+    [/^(\d+)(?:\.(\d))? (k?m) away(?: (N|NE|E|SE|S|SW|W|NW))?$/, function (m, a, b, u, d) { return "à " + a + (b ? "," + b : "") + " " + u + (d ? " " + d.replace(/W/g, "O") : ""); }],
+    [/^Stopped (?:(\d+) h )?(\d+) min$/, function (m, h, n) { return "Arrêté depuis " + (h ? h + " h " : "") + n + " min"; }],
+    [/^Battery (\d+)%$/, "Batterie $1 %"],
+    [/^(.+) shared a meeting spot$/, "$1 a partagé un point de rencontre"],
+    [/^(.+) has not moved for (\d+) min$/, "$1 n'a pas bougé depuis $2 min"],
+    [/^Meeting spot, shared by you$/, "Point de rencontre, partagé par vous"],
+    [/^Meeting spot, shared by (.+)$/, "Point de rencontre, partagé par $1"],
+    [/^You shared one at (.+)\. It shows on everyone's map in the group\.$/, "Vous en avez partagé un à $1. Il s'affiche sur la carte de tout le groupe."],
+    [/^No contact for (\d+) min$/, "Aucun contact depuis $1 min"],
+    [/^No contact for (\d+) h (\d+) min$/, "Aucun contact depuis $1 h $2 min"],
+    [/^seen (just now|(\d+) min ago|(\d+) h (\d+) min ago)$/, function (m, t, a, h, hm) { return "vu " + (t === "just now" ? "à l'instant" : a ? "il y a " + a + " min" : "il y a " + h + " h " + hm + " min"); }],
     [/^(\d+) reports? in all$/, function (m, n) { return n + " rapport" + (n === "1" ? "" : "s") + " en tout"; }],
     [/^and (\d+) more on$/, "et $1 de plus sur"],
     [/^No avalanches in these reports, (\d+) reports? in all\.$/, function (m, n) { return "Aucune avalanche dans ces rapports, " + n + " rapport" + (n === "1" ? "" : "s") + " en tout."; }],

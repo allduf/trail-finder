@@ -59,7 +59,7 @@
     // A slackcountry gate's chip ("GATE", "NO GATE") is drawn as it is, so it reads as a gate and not as one more dark square
     // (alex 2026-11-30, "There is too many point").
     const chip = !svg && box.classList.contains("sc-gate") && /^[\p{L} ]{1,20}$/u.test(box.textContent.trim());   // French: "Barrière"
-    if (!svg && !chip && !/^[A-Za-z0-9]{1,3}$/.test(text)) return null;   // an emoji or longer words: the app's own picture, as before
+    if (!svg && !chip && !/^[\p{L}\p{N}]{1,3}$/u.test(text)) return null;   // letters with accents too (a rider's initials: É, live.js)   // an emoji or longer words: the app's own picture, as before
     const o = { bg: cs.backgroundColor, w, h, round: /%/.test(cs.borderTopLeftRadius) ? parseFloat(cs.borderTopLeftRadius) >= 50 : br >= Math.min(w, h) / 2 - 0.5, br,
       bw: parseFloat(cs.borderTopWidth) || 0, bc: cs.borderTopColor, fg: cs.color, font: cs.font,
       text: chip ? (cs.textTransform === "uppercase" ? box.textContent.trim().toUpperCase() : box.textContent.trim()) : text,
