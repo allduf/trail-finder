@@ -45,6 +45,7 @@ if (typeof Object.hasOwn !== "function") addEventListener("DOMContentLoaded", ()
   if (n.showModal) n.showModal(); else n.setAttribute("open", "");
 });
 </script>
+<script src="units.js?v=__V__"></script>
 <script src="wxcheck.js?v=__V__"></script>
 <script src="point-info.js?v=__V__"></script>
 <script src="place-site.js?v=__V__"></script>
@@ -2661,7 +2662,7 @@ body.sport-alt #rideMapBtn { display: none !important; }
     if (t._nearFor !== near) { t._nearFor = near; t._nearD = (t.segments ? t.segments.flat() : t.geom).reduce((m, p) => Math.min(m, near.ll.distanceTo(p)), Infinity); }
     return t._nearD;
   }
-  const fmtAway = (m) => (m < 1000 ? "under 1 km" : (m / 1000).toFixed(m < 10000 ? 1 : 0) + " km") + " away";
+  const fmtAway = (m) => (window.tfUnits && window.tfUnits.imp() ? (m < 1609 ? window.tfUnits.under1() : window.tfUnits.dist(m)) + " away" : (m < 1000 ? "under 1 km" : (m / 1000).toFixed(m < 10000 ? 1 : 0) + " km") + " away");
   function clearNear() { near = null; nearLayer.clearLayers(); }
   // The Area box shows "Custom area (from the map)", or "Near Cumberland" for a town typed in (not on the list).
   function setCustom(label) {
@@ -6687,6 +6688,7 @@ out body;`;
       ${document.querySelector(".brand .notify-btn") ? card("alerts", "🔔", w.alerts[0] + (nUnread ? `<span class="hub-n" aria-label="${nUnread} new">${nUnread > 99 ? "99+" : nUnread}</span>` : ""), w.alerts[1]) : ""}
       <div class="hub-sec">Settings</div>
       <div class="hub-seg" role="group" aria-label="Language" translate="no">${[["en", "English"], ["fr", "Français"]].map(([l, n]) => `<button type="button" data-lang="${l}" aria-pressed="${(window.tfLang ? window.tfLang.lang : "en") === l}">${n}</button>`).join("")}</div>
+      ${window.tfUnits && window.tfUnits.canPick() ? `<div class="hub-seg" role="group" aria-label="Units">${[["metric", "km, m"], ["imperial", "mi, ft"]].map(([u, n]) => `<button type="button" data-units="${u}" aria-pressed="${window.tfUnits.pick() === u}">${n}</button>`).join("")}</div>` : ""}
       ${card("full", "⤢", "Full map", "Hide everything but the map")}
       ${phoneMQ.matches && $("tilt3dBtn") ? card("tilt", "🏔", "Tilt for 3D", `<span>${$("tilt3dBtn").getAttribute("aria-pressed") === "false" ? "Turned off" : "Turned on"}</span> · <span>Slide two fingers up on the flat map to see it in 3D</span>`) : ""}
       ${window.tfAiConsent ? `<div class="hub-sec">Google's AI</div>
@@ -6963,7 +6965,9 @@ out body;`;
   document.addEventListener("tf:usage", () => { if (!window.tfUsage) return; document.querySelectorAll("[data-usage-nc]").forEach((n) => n.remove()); document.querySelectorAll("[data-usage]").forEach((b) => b.setAttribute("aria-pressed", String(window.tfUsage.on() === (b.dataset.usage === "true")))); });
   // The buttons of a hub page: the phone's sheet (#hub) or the computer's ☰ Menu (#deskMenu)
   function hubClick(e, root) {
-    if (e.target.closest("[data-sport], [data-hub], [data-lang], [data-ai], [data-usage]")) e.stopPropagation();   // the page decides the sheet's height
+    if (e.target.closest("[data-sport], [data-hub], [data-lang], [data-ai], [data-usage], [data-units]")) e.stopPropagation();   // the page decides the sheet's height
+    const un = e.target.closest("[data-units]");   // units.js: alex's devices only for now; reloads in those units
+    if (un && window.tfUnits) { if (window.tfUnits.pick() !== un.dataset.units) window.tfUnits.set(un.dataset.units); return; }
     const lg = e.target.closest("[data-lang]");
     if (lg) { if (window.tfLang) window.tfLang.set(lg.dataset.lang); return; }   // i18n.js: reloads in that language
     const ai = e.target.closest("[data-ai]");
@@ -8219,7 +8223,7 @@ out body;`;
     return best;
   }
   const roadSwatch = (st) => { const c = roadStyle(st).color; return `<i class="acc-sw" style="background:${ROAD_STYLE[st].dashArray ? `repeating-linear-gradient(90deg, ${c} 0 5px, #fff 5px 8px)` : c}"></i>`; };
-  const fmtM = (m) => (m < 1000 ? `${Math.round(m / 10) * 10 || 10} m` : `${(m / 1000).toFixed(1)} km`);
+  const fmtM = (m) => (window.tfUnits && window.tfUnits.imp() ? window.tfUnits.dist(m) : (m < 1000 ? `${Math.round(m / 10) * 10 || 10} m` : `${(m / 1000).toFixed(1)} km`));
   function roadLine(hit, none) {
     if (!hit) return `<span class="muted">${none}</span>`;
     const { r, d } = hit, what = r.name || (r.src === "ften" ? r.r.t || (r.r.src ? "forest road" : "Forest Service road") : "an unnamed dirt road");

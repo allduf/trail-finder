@@ -29,6 +29,7 @@
 // Run: node scripts/build-winter.mjs   (Node 18 or newer, no packages; ONLY=ski, avy or groom runs one part; ONLY=avy,groom two)
 
 import { readFileSync, writeFileSync, mkdirSync, existsSync, rmSync } from "node:fs";
+import { writeHome } from "./ski-home.mjs";
 import { buildJapanAvalanche } from "./japan-avalanche.mjs";
 import { createRequire } from "node:module";
 // Places taken off the app by hand (hidden-places.js: Tom's Hut) are left out of the data too.
@@ -1242,6 +1243,9 @@ if (runs("ski")) {
       routes, huts, starts, parking,
     }));
     log(`data/ski.json: ${routes.length} routes, ${huts.length} huts, ${parking.length} trailhead parking`);
+    // The same routes in squares, which the site loads (scripts/ski-home.mjs).
+    const home = writeHome(readJson("ski.json"), new URL("ski-home/", DATA));
+    log(`data/ski-home: ${home.routes} routes in ${home.squares} squares, ${home.kb} KB`);
   }
 }
 
