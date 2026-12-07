@@ -3174,6 +3174,57 @@ async function rideMapCheck() {
   console.log(`${note ? "✗" : "✓"} App builds: a saved ride's map opens the ride on the app's map${note ? "\n    " + note : ""}`);
 }
 
+// "Show them on the map" in My trails is an on/off switch (alex 2026-12-07, screen recording on the computer: "when i click
+// for a second time on it i want it to unshow it on the map"). Before, a second tap only framed the trails again. On the
+// phone (Saved page) and the computer: the first tap draws the Want to ride trails and the button says "Hide them from
+// the map"; the second takes them off the map, turns the map's ★ To ride button off too, and the button says "Show" again.
+async function folderMapToggleCheck() {
+  const bad = [];
+  let errs = [];
+  for (const dev of [PHONE, DESK]) {
+    const p = await phone(dev), { page } = p, where = dev === DESK ? "computer" : "phone";
+    try {
+      await page.addInitScript(() => {
+        if (sessionStorage.getItem("tfFolderSeed")) return;
+        sessionStorage.setItem("tfFolderSeed", "1");
+        localStorage.setItem("tf:sport", JSON.stringify("mtb"));
+        localStorage.setItem("tf:toride", "false");
+        localStorage.setItem("tf:welcomed", "true");
+        localStorage.setItem("tf:folders", JSON.stringify([{ id: "want", name: "Want to ride", trails: [{ key: "w:10", type: "w", ids: [10], name: "Toggle test trail", zone: "Whistler", c: [50.1, -122.95], g: [[[50.09, -122.96], [50.11, -122.94]]] }] }]));
+      });
+      await page.route(/overpass|api\.openstreetmap\.org\/api|open-meteo/, (r) => r.abort());
+      await page.goto(SITE + "index.html", { waitUntil: "domcontentloaded", timeout: 60_000 });
+      await page.waitForFunction(() => document.getElementById("rideMapBtn"), null, { timeout: 30_000 });
+      if (await page.locator("dialog.tf-terms [data-terms=ok]").click({ timeout: 6000 }).then(() => true, () => false))
+        await page.waitForSelector("dialog.welc[open]", { timeout: 4000 }).catch(() => {});
+      await page.keyboard.press("Escape").catch(() => {});
+      await page.evaluate(() => window.dispatchEvent(new CustomEvent("tf:open-folders", { detail: {} })));
+      const mb = page.locator('.folder[data-id="want"] .wl-map');
+      await page.evaluate(() => { const d = document.querySelector('.folder[data-id="want"]'); if (d) d.open = true; });
+      await mb.waitFor({ timeout: 10_000 });
+      const read = () => page.evaluate(() => { const b = document.querySelector('.folder[data-id="want"] .wl-map');
+        return { text: b.textContent, pressed: b.getAttribute("aria-pressed"), mapOn: document.getElementById("rideMapBtn").classList.contains("on") }; });
+      const before = await read();
+      if (!/Show them on the map/.test(before.text) || before.mapOn) bad.push(`${where}: starts as "${before.text}" with the map button ${before.mapOn ? "on" : "off"}`);
+      await mb.click({ timeout: 8000 }).catch(async (e) => { await page.screenshot({ path: `${OUT}/toggle-${where}.png` }); throw e; }); await page.waitForTimeout(400);
+      const one = await read();
+      if (!one.mapOn || one.pressed !== "true" || !/Hide them from the map/.test(one.text)) bad.push(`${where}: after one tap "${one.text}", map ${one.mapOn ? "on" : "off"}`);
+      // The phone lowers the sheet to show the map after the first tap: open Saved again, as a rider would.
+      await page.evaluate(() => window.dispatchEvent(new CustomEvent("tf:open-folders", { detail: {} })));
+      await page.evaluate(() => { const d = document.querySelector('.folder[data-id="want"]'); if (d) d.open = true; });
+      await mb.click(); await page.waitForTimeout(400);
+      const two = await read();
+      if (two.mapOn || two.pressed !== "false" || !/Show them on the map/.test(two.text)) bad.push(`${where}: after a second tap "${two.text}", map ${two.mapOn ? "still on" : "off"}`);
+      if (await page.evaluate(() => localStorage.getItem("tf:toride")) !== "false") bad.push(`${where}: the hidden state isn't kept`);
+    } catch (e) { bad.push(`${where}: ${String(e.message || e).split("\n")[0].slice(0, 160)}`); }
+    errs = errs.concat(p.errors);
+    await p.ctx.close().catch(() => {});
+  }
+  const note = [...bad, ...errs].join(" · ").slice(0, 400);
+  results.push({ sport: "app", step: "A second tap on Show them on the map hides the trails", ok: !note, note, shot: "" });
+  console.log(`${note ? "✗" : "✓"} App builds: a second tap on Show them on the map hides the trails${note ? "\n    " + note : ""}`);
+}
+
 // ---------- Group with no signal (nearby.js + the TrailMesh plugin, alex 2026-12-07) ----------
 // The iPhone and Android plugins answer every call nearby.js makes, both apps have it with Bluetooth allowed in the
 // background, both read the same Bluetooth service; a Meshtastic radio's position packet is read right; with 12 riders
@@ -3315,6 +3366,7 @@ await androidFullCheck().catch((e) => results.push({ sport: "app", step: `Androi
 await testPhonesCheck().catch((e) => results.push({ sport: "app", step: "Test phones send no usage", ok: false, note: String(e.message || e).slice(0, 200), shot: "" }));
 await lateCrashCheck().catch((e) => results.push({ sport: "app", step: "A crash reopened late is still reported", ok: false, note: String(e.message || e).slice(0, 200), shot: "" }));
 await gpsGapCheck().catch((e) => results.push({ sport: "app", step: "A GPS gap on a ski tour is explained under the map", ok: false, note: String(e.message || e).slice(0, 200), shot: "" }));
+await folderMapToggleCheck().catch((e) => results.push({ sport: "app", step: "A second tap on Show them on the map hides the trails", ok: false, note: String(e.message || e).slice(0, 200), shot: "" }));
 await rideMapCheck().catch((e) => results.push({ sport: "app", step: "A saved ride's map opens the ride on the app's map", ok: false, note: String(e.message || e).slice(0, 200), shot: "" }));
 await findsCheck().catch((e) => results.push({ sport: "app", step: "Possible new trails check works when Overpass is busy", ok: false, note: String(e.message || e).slice(0, 200), shot: "" }));
 await rideSurvivesCheck().catch((e) => results.push({ sport: "app", step: "A ride keeps recording if the app closes (no-signal map crash)", ok: false, note: String(e.message || e).slice(0, 200), shot: "" }));

@@ -1081,6 +1081,8 @@ body.box-on .leaflet-bottom.leaflet-left { visibility: hidden; }   /* the Key bu
 .ridden-btn { border-color: #6fae00; color: #4d7a00; }
 .ridden-btn[aria-pressed="true"] { background: #b8f03a; border-color: #6fae00; color: #10230f; }
 .wantlist .folder[data-id="ridden"] .wl-map { border-color: #6fae00; }
+.wantlist .wl-map.on { background: rgba(224,168,0,.14); }
+.wantlist .folder[data-id="ridden"] .wl-map.on { background: rgba(111,174,0,.16); }
 .wantlist li .open .gps { font-size: .75rem; font-weight: 700; margin-left: 6px; padding: 1px 6px; border-radius: 999px; background: #b8f03a; color: #10230f; white-space: nowrap; }
 .map-tools #riddenMapBtn.on { background: #b8f03a; border-color: #6fae00; color: #10230f; }
 body.sport-alt #riddenMapBtn { display: none !important; }
@@ -5813,9 +5815,10 @@ out body;`;
       const lay = x.id === TO_RIDE ? toRide : ridden ? riddenMap : null;
       if (lay && items.length) {
         const mb = document.createElement("button");
-        mb.type = "button"; mb.className = "wl-map";
-        mb.textContent = ridden ? "✓ Show them on the map" : "★ Show them on the map";
-        mb.addEventListener("click", () => lay.show(true));
+        // A second tap hides them again (alex 2026-12-07, screen recording of My trails on the computer).
+        mb.type = "button"; mb.className = "wl-map"; mb.dataset.lay = lay.key;
+        lay.paintMapBtn(mb);
+        mb.addEventListener("click", () => (lay.isOn() ? lay.hide() : lay.show(true)));
         ol.before(mb);
       }
       items.forEach((w) => {
@@ -5930,6 +5933,13 @@ out body;`;
       btn.setAttribute("aria-pressed", String(on));
       btn.textContent = n ? `${o.label} · ${n}` : o.label;
       btn.title = n ? (on ? `Hide your ${o.what}` : `Show your ${o.what} on the map`) : o.empty;
+      document.querySelectorAll(`.wl-map[data-lay="${o.key}"]`).forEach(paintMapBtn);
+    }
+    // The "Show them on the map" button in My trails (and the phone's Saved page) follows the same on/off state.
+    function paintMapBtn(mb) {
+      mb.textContent = `${o.mark} ${on ? "Hide them from the map" : "Show them on the map"}`;
+      mb.setAttribute("aria-pressed", String(on));
+      mb.classList.toggle("on", on);
     }
     function draw() {
       layer.clearLayers();
@@ -5998,9 +6008,10 @@ out body;`;
       }
       refresh();
     }
+    function hide() { if (on) { on = false; store.set(o.key, false); map.removeLayer(layer); } draw(); }
     btn.addEventListener("click", () => {
       if (!trails().length) { showFolders(); return; }
-      if (on) { on = false; store.set(o.key, false); map.removeLayer(layer); draw(); }
+      if (on) hide();
       else show(true);
     });
     if (on) layer.addTo(map);
@@ -6009,12 +6020,12 @@ out body;`;
     // Trails with a known spot (loam alerts in notify.js watch the to-ride ones).
     const known = () => trails().map((w) => ({ w, s: shapeOf(w) })).filter((x) => x.s)
       .map(({ w, s }) => ({ key: w.key, name: w.name, type: w.type, ids: w.ids, kind: w.kind, c: s.c }));
-    return { refresh, show, loamPill, draw, known };
+    return { refresh, show, hide, isOn: () => on, key: o.key, paintMapBtn, loamPill, draw, known };
   }
-  const toRide = savedLayer({ pane: "toRide", z: 455, btnId: "rideMapBtn", key: "toride", label: "★ To ride", halo: "#ffc61a",
+  const toRide = savedLayer({ pane: "toRide", z: 455, btnId: "rideMapBtn", key: "toride", label: "★ To ride", mark: "★", halo: "#ffc61a",
     what: "to-ride trails", empty: "Your to-ride list is empty: open a trail and tap ☆ To ride",
     trails: () => { const x = getFolders().find((x) => x.id === TO_RIDE); return x ? x.trails : []; } });
-  const riddenMap = savedLayer({ pane: "riddenTrails", z: 454, btnId: "riddenMapBtn", key: "riddenMap", label: "✓ Ridden", halo: "#b8f03a", under: true,
+  const riddenMap = savedLayer({ pane: "riddenTrails", z: 454, btnId: "riddenMapBtn", key: "riddenMap", label: "✓ Ridden", mark: "✓", halo: "#b8f03a", under: true,
     what: "ridden trails", empty: "Your Ridden list is empty: open a trail and tap + Ridden, or record or import a ride",
     trails: () => riddenTrails() });
   window.tfToRideList = toRide.known;

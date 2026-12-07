@@ -1,0 +1,4 @@
+# My trails: Show them on the map is an on/off switch (index.html savedLayer), 2026-12-07. Canadian French.
+Show them on the map ||| Les afficher sur la carte
+Hide them from the map ||| Les masquer de la carte
+My trails: tap Show them on the map again to hide those trails from the map. ||| Mes sentiers : touchez de nouveau Les afficher sur la carte pour masquer ces sentiers de la carte.
