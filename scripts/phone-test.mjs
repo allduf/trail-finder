@@ -977,6 +977,16 @@ async function sportRun(sport, dev) {
       if (!mb.rows || !mb.rows.some((x) => x[0] === "Gray wolf") || !/Manitoba Hunting Guide/.test(mb.src)) throw new Error(`GHA 13's trip seasons have no dated rows (${JSON.stringify(mb.rows).slice(0, 80)})`);
     }, 100);
     // "Light and moon" wrote "5:40 PM" under a Today line saying "5:41 p.m.", and "PM" in French too.
+    // Legal light showed three times in the Hunt panel: the TODAY line, the Hunting today card and Light and moon. alex
+    // chose (2026-12-07, before/after screenshots) to drop it from the Hunting today card.
+    await step(p, sport, "Legal light not repeated in the Hunting today card", async () => {
+      await page.waitForFunction(() => [...document.querySelectorAll(".tdy")].some((c) => /Hunting today/.test(c.textContent) && /Wind/.test(c.textContent)), null, { timeout: 15_000 })
+        .catch(() => { throw new Error("the Hunting today card didn't show its wind line"); });
+      const r = await page.evaluate(() => ({ card: [...document.querySelectorAll(".tdy")].filter((c) => /Hunting today/.test(c.textContent)).map((c) => c.textContent).join(" "),
+        sky: ((document.getElementById("hnSky") || {}).textContent || "") }));
+      if (/Legal light/.test(r.card)) throw new Error("the Hunting today card still shows legal light (the TODAY line and Light and moon have it)");
+      if (!/Legal light/.test(r.sky)) throw new Error("Light and moon lost its legal light row");
+    }, 100);
     await step(p, sport, "Hunting times are written the app's one way", async () => {
       await page.waitForFunction(() => /Sunrise/.test((document.getElementById("hnSky") || {}).textContent || ""), null, { timeout: 8000 })
         .catch(() => { throw new Error("Light and moon didn't show"); });

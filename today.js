@@ -9,7 +9,7 @@
 //    snow and its area's ratings.
 //  - Fishing: the bite estimate where you are (fishing.js dayScore), the best waters near you (fishing.js todayTop:
 //    fresh stocking and river flow) and your saved fishing spots with their bite estimate and wind.
-//  - Hunting: your zone's seasons open today (from the regulations files the spot card reads), legal light, the wind
+//  - Hunting: your zone's seasons open today (from the regulations files the spot card reads), the wind
 //    and where your scent drifts, the moon, and the same wind at your saved stands, blinds and cameras. No "good day"
 //    score: GPS-collar studies find time of year moves deer far more than the weather.
 //  - Hiking: the weather here, the nearest hikes with no snow or closure found first (hike.js todayPicks), and your
@@ -298,17 +298,17 @@
       if (!skies.has(k)) skies.set(k, k === "device" ? H.skyOn(from.ll[0], from.ll[1], localDay()) : H.skyOn(from.ll[0], from.ll[1], s.today, s.off));
       return skies.get(k);
     };
-    const offOf = (s) => (s && Number.isFinite(s.off) ? s.off : undefined);
-    const legal = (s) => { const sky = skyOf(s), o = offOf(s); return sky ? `${sky.rise ? hm(sky.rise - 30 * 60000, o) : "–"} – ${sky.set ? hm(sky.set.valueOf() + 30 * 60000, o) : "–"}` : null; };
     const scent = (s) => (s && s.wind != null && s.wind >= 5 ? `${windWord(s)}: your scent drifts ${compass(s.dir + 180)}` : s ? windWord(s) : "");
     return {
       near, saved, fish: false, noDist: true,
-      brief: (s) => [["Legal light", legal(s)], ["Wind", scent(s).replace(/^Wind /, "")]],
-      here: (s) => { const sky = skyOf(s); return (sky ? kv("Legal light", legal(s)) + kv("Moon", [sky.moon.name, `, ${sky.moon.pct}%`]) : "")
+      // No legal light here (alex 2026-12-07, before/after screenshots): the Hunt panel's TODAY line and Light and moon
+      // already give it, so the card showed it a third time.
+      brief: (s) => [["Wind", scent(s).replace(/^Wind /, "")]],
+      here: (s) => { const sky = skyOf(s); return (sky ? kv("Moon", [sky.moon.name, `, ${sky.moon.pct}%`]) : "")
         + (s ? kv("Wind", scent(s).replace(/^Wind /, "")) + kv("High and low", `${deg(s.hi)} / ${deg(s.lo)}`) + kv("Rain or snow today", mm(s.wet)) : ""); },
       why: (x, s) => x.why0 || [scent(s), s && s.wet >= 1 ? `${mm(s.wet)} of rain or snow` : ""],
       extra: () => "",
-      note: "Seasons: read from the regulations files; the regulations decide, so check them before you go. Legal light: the usual hours, 30 min before sunrise to 30 min after sunset; some provinces and hunts differ. Wind: a weather model's estimate, it turns with the hills and the hour.",
+      note: "Seasons: read from the regulations files; the regulations decide, so check them before you go. Wind: a weather model's estimate, it turns with the hills and the hour.",
       nearEmpty: "No season dates read for the zone here yet. Tap the map in Hunting for the zone's rules.",
     };
   }
