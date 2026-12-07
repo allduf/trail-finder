@@ -187,6 +187,8 @@ public class TrailGpsPlugin extends Plugin {
             cfg.put("id", call.getString("id", "")); cfg.put("secret", call.getString("secret", ""));
             cfg.put("name", call.getString("name", "")); cfg.put("sport", call.getString("sport", ""));
             cfg.put("due", call.getDouble("due", 0.0)); cfg.put("until", call.getDouble("until", 0.0));
+            // seconds between sends: 20, or 30 with the group ride battery saver (live.js), kept to 10-120
+            cfg.put("every", Math.min(120.0, Math.max(10.0, call.getDouble("every", 20.0))));
         } catch (Exception ignored) {}
         if (getPermissionState("location") == PermissionState.DENIED && !allowed()) {
             call.reject("Location is turned off for Trail Finder", "DENIED");

@@ -227,7 +227,9 @@ public class TrailGpsPlugin: CAPPlugin, CAPBridgedPlugin, CLLocationManagerDeleg
             "url": call.getString("url") ?? "", "key": call.getString("key") ?? "", "grp": grp,
             "id": call.getString("id") ?? "", "secret": call.getString("secret") ?? "",
             "name": call.getString("name") ?? "", "sport": call.getString("sport") ?? "",
-            "due": call.getDouble("due") ?? 0, "until": call.getDouble("until") ?? 0
+            "due": call.getDouble("due") ?? 0, "until": call.getDouble("until") ?? 0,
+            // seconds between sends: 20, or 30 with the group ride battery saver (live.js), kept to 10-120
+            "every": min(120, max(10, call.getDouble("every") ?? 20))
         ]
         DispatchQueue.main.async {
             self.liveCfg = cfg
@@ -418,7 +420,8 @@ public class TrailGpsPlugin: CAPPlugin, CAPBridgedPlugin, CLLocationManagerDeleg
             if !recording { halt() }
             return
         }
-        if now - liveSent < 20000 { return }
+        let every = (cfg["every"] as? Double ?? 20) * 1000
+        if now - liveSent < every { return }
         let iso = ISO8601DateFormatter()
         let due = cfg["due"] as? Double ?? 0
         let body: [String: Any] = [
@@ -443,7 +446,7 @@ public class TrailGpsPlugin: CAPPlugin, CAPBridgedPlugin, CLLocationManagerDeleg
             DispatchQueue.main.async {
                 self.liveBusy = false
                 // No signal: try again with the next fix after 5 s instead of 20
-                if (res as? HTTPURLResponse)?.statusCode != 200 { self.liveSent = now - 15000 }
+                if (res as? HTTPURLResponse)?.statusCode != 200 { self.liveSent = now - every + 5000 }
             }
         }.resume()
     }

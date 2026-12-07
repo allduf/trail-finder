@@ -492,7 +492,8 @@ final class GpsEngine {
             if (!recording) halt(); else RideService.refresh(ctx);
             return;
         }
-        if (t - liveSent < 20000) return;
+        double every = cfg.optDouble("every", 20) * 1000;
+        if (t - liveSent < every) return;
         SimpleDateFormat iso = new SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss'Z'", Locale.US);
         iso.setTimeZone(TimeZone.getTimeZone("UTC"));
         double due = cfg.optDouble("due", 0);
@@ -531,7 +532,7 @@ final class GpsEngine {
             main.post(() -> {
                 liveBusy = false;
                 // No signal: try again with the next fix after 5 s instead of 20
-                if (got != 200) liveSent = t - 15000;
+                if (got != 200) liveSent = t - every + 5000;
             });
         });
     }
