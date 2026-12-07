@@ -103,7 +103,7 @@
     return out;
   }
   // One batch of up to 40 squares: Overpass first; if it hasn't answered in 3 s (busy), the backup Overpass and the
-  // OpenStreetMap map call race it, and the first full answer wins. (The old backup, overpass.private.coffee, answers
+  // OpenStreetMap map call race it, and the first full answer wins. (The old backup server answers
   // every query with a database error since 2026-12: the data jobs moved off it in #1140.)
   function batch(sqs) {
     const wait = (f) => new Promise((ok) => setTimeout(ok, 3000)).then(f);
