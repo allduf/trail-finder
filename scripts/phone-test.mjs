@@ -914,12 +914,15 @@ async function sportRun(sport, dev) {
           bikeOnly: hk([{ bk: 1, t: { name: "K", "mtb:scale:imba": "4" } }]),
           oneLink: hk([{ bk: 1, t: { name: "L" } }, { bk: 1, t: { name: "L" } }, { bk: 1, t: { name: "L", foot: "yes" } }]),
           liftFoot: hk([{ bk: 2, t: { name: "M", foot: "designated" } }]),
+          // Code review 2026-12-07: a zone file with no rules number kept bk 1, so its bike park trails tagged foot=yes showed.
+          noRules: H.oldBikes ? hk(H.oldBikes({ w: [{ bk: 1, t: { name: "N", foot: "yes" } }] }).w) : null,
+          newRules: H.oldBikes ? hk(H.oldBikes({ rules: 8, w: [{ bk: 1, t: { name: "O", foot: "yes" } }] }).w) : null,
           sw: (() => { const i = document.querySelector('[data-layer="bikes"]'); return i ? i.checked : null; })(),
         };
       });
       if (!r) throw new Error("tfHike.bikeOf is missing");
-      if (!r.marked || !r.graded || !r.lift || !r.bikeOnly || !r.oneLink) throw new Error(`a bike trail stays on the hiking map (${JSON.stringify(r)})`);
-      if (r.route || r.park || r.foot || r.plain || r.easyShared || r.footYes || r.hikingYes || r.liftFoot) throw new Error(`a hiking trail is taken off the hiking map (${JSON.stringify(r)})`);
+      if (!r.marked || !r.graded || !r.lift || !r.bikeOnly || !r.oneLink || !r.noRules) throw new Error(`a bike trail stays on the hiking map (${JSON.stringify(r)})`);
+      if (r.route || r.park || r.foot || r.plain || r.easyShared || r.footYes || r.hikingYes || r.liftFoot || r.newRules !== false) throw new Error(`a hiking trail is taken off the hiking map (${JSON.stringify(r)})`);
       if (r.sw !== false) throw new Error(`the Mountain bike trails switch is ${r.sw === null ? "missing from Layers" : "on by default"}`);
     }, 200);
     // Code review 2026-12-01: ticking a Hiking layer left the Layers count as it was (only a property changes).
