@@ -145,14 +145,24 @@ const phone = {
     if (ios) return /^\d+$/.test(tryp(`xcrun simctl spawn booted launchctl list | grep UIKitApplication:${APP}`).trim().split(/\s+/)[0] || "");
     return /com\.allduf\.trailfinder/.test(tryp("adb shell \"dumpsys activity activities | grep -E 'ResumedActivity|topResumedActivity'\""));
   },
-  crash() { if (ios) return ""; const c = tryp("adb logcat -d -b crash").trim(); if (c && c !== phone._c) { phone._c = c; return "APP CRASHED: " + ((c.match(/(?:Exception|Error|signal)[^\n]*/) || [c.slice(-160)])[0]).slice(0, 200); } return ""; },
+  // Only the crash lines new since the last look. Which process went down and why go to the log and the download (the
+  // whole buffer in crash-N.txt): "The system died" on 12-07 (Tough conditions, dark mode) didn't say whose crash it was.
+  crash() {
+    if (ios) return "";
+    const c = tryp("adb logcat -d -b crash").trim(); if (!c || c === phone._c) return "";
+    const fresh = c.startsWith(phone._c) ? c.slice(phone._c.length) : c; phone._c = c;
+    try { writeFileSync(join(OUT, `crash-${++phone._n}.txt`), fresh); } catch {}
+    const who = [...new Set(fresh.split("\n").filter((l) => /FATAL|Process: |WATCHDOG|system_server|>>> /.test(l)).map((l) => l.replace(/^.*?(?:AndroidRuntime|DEBUG|libc|Watchdog)\s*:\s*/, "").trim()))].slice(0, 12);
+    if (who.length) console.log("    crash lines: " + who.join(" | ").slice(0, 900));
+    return "APP CRASHED: " + ((fresh.match(/(?:Exception|Error|signal)[^\n]*/) || [fresh.slice(-160)])[0]).slice(0, 200);
+  },
   // The phone's own settings.
   dark(on) { ios ? tryp(`xcrun simctl ui booted appearance ${on ? "dark" : "light"}`) : tryp(`adb shell cmd uimode night ${on ? "yes" : "no"}`); },
   text(size) { ios ? tryp(`xcrun simctl ui booted content_size ${size || "large"}`) : tryp(`adb shell settings put system font_scale ${size || "1.0"}`); },
   home() { ios ? tryp("xcrun simctl launch booted com.apple.Preferences") : tryp("adb shell input keyevent KEYCODE_HOME"); },
   memory() { ios ? tryp("xcrun simctl spawn booted notifyutil -p UISimulatedMemoryWarningNotification") : tryp(`adb shell am send-trim-memory ${APP} RUNNING_CRITICAL`); },
 };
-phone._c = tryp("adb logcat -d -b crash").trim();
+phone._c = tryp("adb logcat -d -b crash").trim(); phone._n = 0;
 
 // The share of a screenshot that is (nearly) black, in the middle of the screen where the map is: a 3D map that drew
 // nothing is black there (alex's iPhone 2026-11-26). Reads the PNG itself (8-bit RGB or RGBA, as the simulators save).
