@@ -1345,14 +1345,17 @@ out center tags qt;`;
   // for the hike in data/trail-info.json "hikePhotos", the map's wikimedia_commons / image / wikidata tags on the trail
   // or its hiking route, then a live Wikimedia Commons search by the hike's name: a picture counts only when its title
   // or caption has every telling word of the name ("Garibaldi Lake" for the Garibaldi Lake Trail) and it was taken
-  // within 2 km of the trail. Words like "trail", "lake" or "creek" alone never match. No photo: the card shows nothing.
+  // on the trail (300 m). Words like "trail", "lake" or "creek" alone never match. No photo: the card shows nothing.
+  // A photo found by name alone (search or a guessed "Category:<name>") must carry its own place, on the
+  // trail: alex 2026-12-06 saw the Gargamel MTB trail's Hiking card show 11 photos of the cartoon Gargamel, filed under
+  // Commons' "Category:Gargamel" with no place on them. Only files tagged on the map or hand-picked skip the place check.
+  // (One of them stays on purpose, hand-picked in trail-info.json: alex 2026-12-06, "Yes you can leave one it is funny".)
   const PH_DROP = new Set(["the", "and", "of", "to", "via", "a", "trail", "trails", "trailhead", "route", "path", "track", "hike", "hiking", "walk", "loop", "connector",
     "access", "spur", "upper", "lower", "old", "new", "north", "south", "east", "west", "le", "la", "les", "de", "du", "des", "sentier", "piste", "chemin", "boucle", "mt", "st"]);
   const PH_WEAK = new Set(["lake", "lakes", "creek", "river", "falls", "fall", "mountain", "mount", "peak", "ridge", "park", "canyon", "valley", "meadow", "meadows", "forest",
     "beach", "point", "view", "lookout", "viewpoint", "bluff", "bluffs", "hill", "hills", "summit", "pass", "bypass", "road", "service", "rail", "community", "nature",
     "regional", "provincial", "national", "island", "bay", "cove", "glacier", "basin", "lac", "mont", "chute", "chutes", "riviere", "parc", "garden", "pond", "marsh", "woods"]);
   const PH_NOT = /\b(map|maps|diagram|chart|graph|logo|plan|sign|signage|poster|drawing|sketch|stamp|coat of arms|flag)\b/;   // photos only
-  const PH_PLACE = /\b(canada|canadian|bc|british columbia|alberta|yukon|saskatchewan|manitoba|ontario|quebec|new brunswick|nova scotia|newfoundland|prince edward island|northwest territories|nunavut)\b/;
   const phFold = (x) => String(x || "").toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "").replace(/[’']/g, "").replace(/[^a-z0-9]+/g, " ").trim();
   const phStem = (w) => w.length > 4 ? w.replace(/s$/, "") : w;
   function phCore(name) {
@@ -1363,6 +1366,23 @@ out center tags qt;`;
     let best = Infinity;
     for (const w of h.ways) { const step = Math.max(1, Math.floor(w.g.length / 40)); for (let i = 0; i < w.g.length; i += step) best = Math.min(best, kmTo(w.g[i], at)); }
     return best * 1000;
+  }
+  // A photo found by name only counts when it carries its own place, on the trail: within PH_ON metres of it (alex
+  // 2026-12-06: "all the other picture needs to be take in the trail"), never "no place, so maybe".
+  const PH_ON = 300;
+  const phNear = (h, p) => !!p.at && metresOnHike(h, p.at) <= PH_ON;
+  // Metres from a point to the hike's lines, segment by segment (metresToHike samples about 40 points per way, too few
+  // for a 300 m check on a long way).
+  function metresOnHike(h, at) {
+    const cx = 111320 * Math.cos((at[0] * Math.PI) / 180), cy = 110570;
+    let best = Infinity;
+    for (const w of h.ways) for (let i = 0; i < w.g.length; i++) {
+      const ax = (w.g[i][1] - at[1]) * cx, ay = (w.g[i][0] - at[0]) * cy;
+      const b = w.g[i + 1] || w.g[i], bx = (b[1] - at[1]) * cx - ax, by = (b[0] - at[0]) * cy - ay, l = bx * bx + by * by;
+      const t = l ? Math.max(0, Math.min(1, -(ax * bx + ay * by) / l)) : 0;
+      best = Math.min(best, Math.hypot(ax + t * bx, ay + t * by));
+    }
+    return best;
   }
   function handPhotos(h) {
     const j = tInfo && tInfo.then ? null : tInfo;
@@ -1410,17 +1430,15 @@ out center tags qt;`;
     // The hike's own Commons category, when there is one ("Category:Brandywine Meadows Trail").
     const catNames = names.filter((n) => phCore(n)).map(phFold);
     names.filter((n) => phCore(n)).slice(0, 2).forEach((n) => jobs.push(P.commons({ generator: "categorymembers", gcmtitle: `Category:${n}`, gcmtype: "file", gcmlimit: "12" })
-      .then((l) => l.filter((p) => !PH_NOT.test(phFold(p.title)) && (!p.at || metresToHike(h, p.at) <= 5000))).catch(() => [])));
+      .then((l) => l.filter((p) => !PH_NOT.test(phFold(p.title)) && phNear(h, p))).catch(() => [])));
     // Unquoted, so "Deek's Lake" turns up for the Deeks Lake Trail; the filter below does the matching.
     [...new Set(cores.map((c) => c.join(" ")))].slice(0, 2).forEach((q) => jobs.push(P.commons({ generator: "search", gsrsearch: `${q} filetype:bitmap`, gsrnamespace: "6", gsrlimit: "40" }).then((l) => l.filter((p) => {
       const text = phFold(`${p.title} ${p.about}`), words = new Set(text.split(" ").map(phStem));
       if (PH_NOT.test(text)) return false;
-      // Filed under the hike's own Commons category ("Norvan Falls Trail"): it's of this hike, unless taken far away.
-      if (catNames.some((n) => (p.cats || "").split("|").some((c) => phFold(c) === n))) return !p.at || metresToHike(h, p.at) <= 5000;
-      if (!cores.some((c) => c.every((w) => words.has(phStem(w))))) return false;
-      if (p.at) return metresToHike(h, p.at) <= 2000;
-      // No place on the photo: only when the caption has the whole name and says it's in Canada.
-      return cores.some((c) => c.length >= 2 && ` ${text} `.includes(` ${c.join(" ")} `)) && PH_PLACE.test(phFold(`${p.title} ${p.about} ${p.cats}`));
+      // Filed under the hike's own Commons category ("Norvan Falls Trail"), or every telling word of its name in the
+      // title or caption: still only with its own place on the trail.
+      if (!catNames.some((n) => (p.cats || "").split("|").some((c) => phFold(c) === n)) && !cores.some((c) => c.every((w) => words.has(phStem(w))))) return false;
+      return phNear(h, p);
     })).catch(() => [])));
     const partFiles = (hand.part || []).slice(0, 10);
     if (partFiles.length) jobs.push(P.commons({ titles: partFiles.join("|") }).catch(() => []));
@@ -1451,7 +1469,7 @@ out center tags qt;`;
   // to see picture of it. and if there is a name of the view point i want to see it too", then "same for waterfalls", "same for crag") ----------
   // Same open sources as the hike photos, credited and linked, nothing copied to the site. First the map's own
   // wikimedia_commons / image / wikidata tags on the place (a photo of it), then Wikimedia Commons by the place's name
-  // (title or caption has every telling word, taken within 1 km), then pictures taken near the point (labelled as such).
+  // (title or caption has every telling word, and its own place within 500 m), then pictures taken near the point (labelled as such).
   const PL_NEAR = { view: 150, fall: 250, climb: 300 };
   const placeName = (p) => p.n || p.x.official_name || p.x.loc_name || (p.x.alt_name || "").split(";")[0] || p.wdName || "";
   async function wikidataFacts(id) {
@@ -1482,8 +1500,8 @@ out center tags qt;`;
     if (core) jobs.push(P.commons({ generator: "search", gsrsearch: `${core.join(" ")} filetype:bitmap`, gsrnamespace: "6", gsrlimit: "30", colimit: "max" }).then((l) => l.filter((q) => {
       const text = phFold(`${q.title} ${q.about}`), words = new Set(text.split(" ").map(phStem));
       if (PH_NOT.test(text) || !core.every((w) => words.has(phStem(w)))) return false;
-      // No place on the photo: only when the caption says it's in Canada (as for the hike photos).
-      return q.at ? there(q) <= 1000 : PH_PLACE.test(phFold(`${q.title} ${q.about} ${q.cats}`));
+      // Found by name only: it must carry its own place, within 500 m (a falls seen from its lookout; as for the hike photos).
+      return !!q.at && there(q) <= 500;
     }).map((q) => ({ ...q, of: true }))).catch(() => []));
     jobs.push(P.commons({ generator: "geosearch", ggscoord: `${p.ll[0]}|${p.ll[1]}`, ggsradius: String(PL_NEAR[p.k]), ggsnamespace: "6", ggslimit: "30", colimit: "max" })
       .then((l) => l.filter((q) => !PH_NOT.test(phFold(`${q.title} ${q.about}`)))).catch(() => []));
@@ -2371,6 +2389,7 @@ out center tags qt;`;
     },
     bikeOf, todayPicks, trailCond, climbOf, seasonClosed, levelOf, avyLineOf, mainLine: (h) => mainLine(h, shapeOf(h)), zoneParks, savedParks, passFor,
     placeKind, climbFacts,   // the phone test reads them (climbing crags, 2026-12-01)
+    photosOf: hikePhotos, placePhotosOf: placePhotos,   // the phone test reads them (wrong photos by name, 2026-12-06)
     // The Today card (today.js): a saved hike on the map with its card open (or just the map there, if its trails aren't loaded).
     // Ask in plain words (ask.js, Hiking review upgrade 6): the hikes within r km of c that are loaded, real hikes only
     // (1 km or more, not a bike trail), with what is along each; busy while trails are still loading there.

@@ -1,0 +1,1 @@
+Photos found by a trail's, viewpoint's or hut's name now show only when they were taken there. ||| Les photos trouvées par le nom d'un sentier, d'un belvédère ou d'un refuge s'affichent maintenant seulement si elles ont été prises sur place.
