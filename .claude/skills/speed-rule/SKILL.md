@@ -12,7 +12,7 @@ and Android.
 
 ## Before opening a pull request
 1. List every action your change touches (open, tap, switch, toggle, save, record...).
-2. Time each one on main and on your branch at phone size: Chromium 412x915 with the processor slowed 4x
+2. Time each one on main and on your branch at phone size: Chromium 430x932 (the phone size of `scripts/speed-check.mjs`) with the processor slowed 4x
    (`scripts/speed-check.mjs` does this for opening, Hunting to MTB and Layers switches). For native 3D, time when
    the page sends the change to the phone's map (`TrailMap.update` / `TrailMap.layer`, the stand-in in
    `scripts/sport-switch-test.mjs`).

@@ -238,7 +238,11 @@ async function switches(site) {
         const r = await page.evaluate(async (i) => {
           const el = document.querySelectorAll("#layersMenu .lm-list button[aria-pressed]:not(#tilt3dBtn)")[i];
           if (!el || !(el.offsetWidth || el.offsetHeight)) return null;
-          const s = window.__sw; s.ev = []; s.busy = [];
+          const s = window.__sw;
+          // Only once the map is quiet (nothing changed and the page free for 800 ms, up to 6 s): what is still loading
+          // isn't counted to the switch.
+          for (let k = 0; k < 60 && performance.now() - Math.max(0, ...s.ev, ...s.busy) < 800; k++) await new Promise((ok) => setTimeout(ok, 100));
+          s.ev = []; s.busy = [];
           const t0 = performance.now(); el.click();
           // Done once nothing changed on the map and the page was free for 600 ms (up to 5 s).
           for (let k = 0; k < 50; k++) {

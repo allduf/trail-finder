@@ -7196,16 +7196,18 @@ out body;`;
   // In another sport, the MTB trails of the zone in the middle of the screen and the official and rating squares in
   // view are fetched in a quiet moment, so picking Mountain biking only has to sort and draw them (alex 2026-12-07:
   // "When I changed from hunting to mtb it took to long for the trails to appear"). Fetching only: the sorting waits
-  // for MTB. Not with Data Saver on.
+  // for MTB. Not in Skiing (its 3D map needs the memory and the signal), with no signal, or with Data Saver on.
+  const skiOn = () => document.body.classList.contains("sport-ski");
   let warmT = 0;
   const warmMtb = () => {
     clearTimeout(warmT);
     warmT = setTimeout(() => {
-      if (welcomeWait() || mtbSport() || (navigator.connection && navigator.connection.saveData)) return;
+      if (welcomeWait() || mtbSport() || skiOn() || !navigator.onLine || (navigator.connection && navigator.connection.saveData)) return;
       (window.requestIdleCallback || ((f) => setTimeout(f, 0)))(() => {
-        if (mtbSport()) return;
+        if (mtbSport() || skiOn()) return;
         const c = map.getCenter(), b = map.getBounds();
-        ZONES.filter((z) => z.bounds.contains(c)).forEach((z) => nightly(`mtb-${z.id}.json`));
+        // A fetch that failed here isn't kept: picking MTB later asks again.
+        ZONES.filter((z) => z.bounds.contains(c)).forEach((z) => { const n = `mtb-${z.id}.json`; nightly(n).then((f) => { if (!f && !allLoads.has(z.id)) nightlyFiles.delete(n); }); });
         // The squares only before MTB was first picked: their arrival checks the trails already loaded again, and redraws them.
         if (allLoads.size || (state.trails && state.trails.length)) return;
         if (window.tfOfficial) window.tfOfficial.load(b);

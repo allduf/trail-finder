@@ -271,11 +271,13 @@
   // A send already waiting (this or a move's) takes them along.
   let sentAt = -1e9;
   // The first at the next frame: a timer could wait behind the page's sorting of new trails (scheduler.yield goes first).
+  // A timer too, for a page that draws no frames (hidden).
   const soon = () => {
     if (!open || pending) return;
     const wait = sentAt + 700 - performance.now();
-    if (wait > 0) pending = setTimeout(send, wait);
-    else { const f = requestAnimationFrame(() => { if (pending === -f) send(); }); pending = -f; }
+    if (wait > 0) { pending = setTimeout(send, wait); return; }
+    const t = (pending = setTimeout(send, 100));
+    requestAnimationFrame(() => { if (pending === t) { clearTimeout(t); send(); } });
   };
   map.on("layeradd layerremove", (e) => { if (e.layer instanceof L.Path && !(skips.length && skipped(e.layer))) soon(); });
 
@@ -877,8 +879,13 @@
   const syncSoon = () => { clearTimeout(syncT); syncT = setTimeout(oneMapSync, 500); };
   // A sport or map style picked: right away (alex 2026-12-07: "When I changed from hunting to mtb it took to long for the
   // trails to appear"); the sport and its style come one after the other, a moment apart, and are taken together.
-  // At the next frame: a timer could wait behind the page's sorting of new trails (scheduler.yield goes first).
-  const syncNow = () => { clearTimeout(syncT); const f = requestAnimationFrame(() => { if (syncT === -f) oneMapSync(); }); syncT = -f; };
+  // At the next frame: a timer could wait behind the page's sorting of new trails (scheduler.yield goes first). A timer
+  // too, for a page that draws no frames (hidden).
+  const syncNow = () => {
+    clearTimeout(syncT);
+    const t = (syncT = setTimeout(oneMapSync, 100));
+    requestAnimationFrame(() => { if (syncT === t) { clearTimeout(t); oneMapSync(); } });
+  };
   TrailMap.addListener("moved", (e) => {
     // Seen from above off Skiing's Winter (a change it missed): the page's own flat map.
     if (open && under && canFlat() && !tipped && !flatOpening && !oneMap()) { syncSoon(); return; }
