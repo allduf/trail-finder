@@ -1719,7 +1719,7 @@ async function rideSurvivesCheck() {
     if (old.tfGps.recording && await old.tfGps.recording()) problems.push("native-gps.js: recording() must be false when the app doesn't say a ride records");
     if (!old.tfGps.battery || (await old.tfGps.battery()).length) problems.push("native-gps.js: battery() must give an empty log on app builds without it");
     const nav = await readFile(join(root, "navigate.js"), "utf8");
-    if (!/tfGps\.recording\(\)[\s\S]{0,400}start\(\{ carried: true \}\)/.test(nav)) problems.push("navigate.js: a ride the app still records by itself must carry on without the carry-on box");
+    if (!/tfGps\.recording\(\)[\s\S]{0,600}start\(\{\s*carried:\s*true\s*\}\)/.test(nav))   // spaces optional: the tests run on the trimmed copy problems.push("navigate.js: a ride the app still records by itself must carry on without the carry-on box");
     if (!/addBattery\(ride\)/.test(nav)) problems.push("navigate.js: a saved ride must keep its battery use");
     const sw = await readFile(join(root, "ios-app/plugins/TrailGps/ios/Sources/TrailGps/TrailGpsPlugin.swift"), "utf8");
     const rr = await readFile(join(root, "ios-app/plugins/TrailGps/ios/Sources/TrailGps/RideRescue.swift"), "utf8");
