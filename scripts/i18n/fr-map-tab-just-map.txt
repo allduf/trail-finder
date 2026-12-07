@@ -1,0 +1,2 @@
+On phones, the Map tab now shows just the map: search, quick buttons and Today are on each sport's own tab. Tap or drag the bar at the bottom to open it. ||| Sur téléphone, l'onglet Carte montre maintenant seulement la carte : la recherche, les boutons rapides et Aujourd'hui sont dans l'onglet de chaque sport. Touchez ou glissez la barre en bas pour l'ouvrir.
+below to find trails, new or old. ||| en bas pour trouver des sentiers, nouveaux ou anciens.

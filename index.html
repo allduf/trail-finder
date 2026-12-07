@@ -1027,6 +1027,8 @@ body.box-on .leaflet-bottom.leaflet-left { visibility: hidden; }   /* the Key bu
 .want-btn { font: inherit; font-weight: 600; font-size: .9rem; border: 1.5px solid var(--accent); color: var(--accent); background: transparent; border-radius: 999px; padding: 4px 12px; cursor: pointer; }
 .want-btn[aria-pressed="true"] { background: var(--accent); color: var(--accent-fg, #fff); }
 .wl-more { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 10px; }
+/* The plain map's sheet is just its handle (alex 2026-12-06): what's under it shows once it is dragged or tapped. */
+#panel.sheet-bare > :not(.panel-head), #panel.sheet-bare .panel-head > :not(.sheet-toggle) { visibility: hidden; }
 /* The phone Saved page has its own Planned routes and My rides rows (MTB, 2026-12-06): not twice. */
 #hub .wl-more [data-wl="routes"], #hub .wl-more [data-wl="rides"] { display: none; }
 .wl-more button { font: inherit; font-weight: 600; font-size: .9rem; padding: 7px 12px; border-radius: 10px; border: 1px solid var(--line); background: var(--chip, #fff); color: var(--fg); cursor: pointer; }
@@ -1496,7 +1498,7 @@ body.sport-alt #rideMapBtn { display: none !important; }
       <button id="satBtn" type="button" aria-pressed="false" title="Aerial and satellite photos, as sharp as they come for each area">🛰 Satellite</button>
       <div class="map-note" id="mapNote" hidden></div>
     </div>
-    <div class="first-tip" id="firstTip" role="note" hidden><strong>New here?</strong> <span class="tip-wide">Search a trail by name, or pick an area and how new.</span><span class="tip-phone">Tap <b>Trails</b> below, or the search box, to find trails, new or old.</span> Tap any trail on the map for its details, weather and loam. <button type="button" class="linkish" id="firstTipOk">Got it</button></div>
+    <div class="first-tip" id="firstTip" role="note" hidden><strong>New here?</strong> <span class="tip-wide">Search a trail by name, or pick an area and how new.</span><span class="tip-phone">Tap <b>Trails</b> below to find trails, new or old.</span> Tap any trail on the map for its details, weather and loam. <button type="button" class="linkish" id="firstTipOk">Got it</button></div>
   </div>
   <aside class="panel" id="panel">
     <div class="sheet-nav" id="navBar" hidden><button type="button" class="nav-back" id="navBack" hidden>← <span>Back</span></button><h2 id="navTitle"></h2><button type="button" class="nav-bell" id="navBell" hidden aria-label="Notifications">🔔</button></div>
@@ -6219,7 +6221,9 @@ out body;`;
     // just the top: the page title, or the search box and quick buttons, or the title bar (or the trail name)
     // Short phones (iPhone SE, mini): the resting sheet stops above the Today card, which still shows one drag up; it
     // took almost half of a 667 pt screen in Skiing (app review 2026-11-02).
-    const brand = [$("navBar"), window.innerHeight < 720 ? null : $("peekToday"), $("peekQuick"), panelEl.querySelector(".brand")].find((el) => el && el.offsetHeight);
+    // The plain map (Map tab, nothing open): just the handle (alex 2026-12-06, "this should be the view you see when you
+    // are on trails, not map"). Search, the quick buttons and Today live on the sport's own tab; a drag or tap opens it.
+    const brand = canMini() ? $("sheetToggle") : [$("navBar"), window.innerHeight < 720 ? null : $("peekToday"), $("peekQuick"), panelEl.querySelector(".brand")].find((el) => el && el.offsetHeight);
     const peek = brand ? Math.round(brand.offsetTop + brand.offsetHeight) : 130;
     const full = Math.round(window.innerHeight - navH() - safeTop() - 52);     // the map chip row stays visible
     const half = Math.round(Math.min(full, Math.max(peek + 120, (window.innerHeight - navH()) * 0.5)));
@@ -6234,11 +6238,12 @@ out body;`;
     appEl.style.setProperty("--sheet-h", h + "px");
     appEl.style.setProperty("--sheet-vis", Math.min(h, s.half) + navH() + "px");
     panelEl.classList.toggle("sheet-peek", sheet.snap === "peek" && !panelEl.classList.contains("dragging"));
+    panelEl.classList.toggle("sheet-bare", phoneMQ.matches && sheet.snap === "peek" && canMini() && !panelEl.classList.contains("dragging"));   // just the handle on the plain map
     $("sheetToggle").setAttribute("aria-label", sheet.snap === "full" ? "Shrink the panel" : "Expand the panel");
     syncTabbar();
   }
   // only the plain map's sheet slides down past its peek (a page or a trail's details keep their title in view)
-  const canMini = () => !navStack.length && !panelEl.classList.contains("detail-open");
+  function canMini() { try { return !navStack.length && !panelEl.classList.contains("detail-open"); } catch { return false; } }   // a declaration: snapHeights can run before this line
   function snapTo(name) {
     if (!phoneMQ.matches) return;
     if (name !== "peek") sheet.mini = false;
@@ -6281,7 +6286,7 @@ out body;`;
       if (Math.abs(dy) < 2) return;
       const full = sheet.snap === "full" && sheet.h >= snapHeights().full - 2;
       drag.mode = drag.grab || (dy < 0 && !full) || (dy > 0 && panelEl.scrollTop <= 0) ? "drag" : "scroll";
-      if (drag.mode === "drag") { panelEl.classList.add("dragging"); panelEl.classList.remove("sheet-peek"); }
+      if (drag.mode === "drag") { panelEl.classList.add("dragging"); panelEl.classList.remove("sheet-peek", "sheet-bare"); }
     }
     if (drag.mode !== "drag") return;
     e.preventDefault();

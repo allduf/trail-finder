@@ -922,6 +922,20 @@ async function sportRun(sport, dev) {
       await wait(500);
     }
 
+    // The Map tab is just the map (alex 2026-12-06: search, quick buttons and Today belong on the sport's own tab): the
+    // sheet is only its handle, and tapping the handle opens the sport's tab.
+    await step(p, sport, "Map tab: just the map", async () => {
+      await tap(page, "#tabbar [data-nav=map]");
+      await wait(600);
+      const h = await page.evaluate(() => { const r = document.getElementById("panel").getBoundingClientRect(), t = document.getElementById("tabbar").getBoundingClientRect(); return Math.round(t.top - r.top); });
+      if (h > 40) throw new Error(`the map's sheet shows ${h} px above the tabs, not just its handle`);
+      if (await page.locator("#peekSearch").isVisible()) throw new Error("the search box shows on the Map tab");
+      await page.evaluate(() => document.getElementById("sheetToggle").click());
+      await page.waitForFunction(() => { const c = document.querySelector("#tabbar [aria-current=true]"); return c && !["map", "ride", "saved", "more"].includes(c.dataset.nav); }, null, { timeout: 5000 });
+    });
+    await back(page);
+    await wait(500);
+
     // Offline maps from the Saved tab, no route needed (alex, 2026-10-31).
     if (tabs.some((t) => t.nav === "saved")) {
       await step(p, sport, "Saved → Offline maps", async () => {
