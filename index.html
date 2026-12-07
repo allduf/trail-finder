@@ -47,6 +47,7 @@ if (typeof Object.hasOwn !== "function") addEventListener("DOMContentLoaded", ()
 </script>
 <script src="wxcheck.js?v=__V__"></script>
 <script src="point-info.js?v=__V__"></script>
+<script src="place-site.js?v=__V__"></script>
 <script src="line-icons.js?v=__V__"></script>
 <!-- Unofficial trails are for alex and friends only (friends.js): everyone else gets the public map, class tf-pub. -->
 <script>try { if (localStorage.getItem("tf-friend") !== "1") document.documentElement.classList.add("tf-pub"); } catch (e) { document.documentElement.classList.add("tf-pub"); }</script>
@@ -8242,7 +8243,12 @@ out body;`;
     const dir = `https://www.google.com/maps/dir/?api=1&destination=${x.lat.toFixed(5)},${x.lon.toFixed(5)}`;
     const src = x.k === "rec" ? `<a href="https://www.sitesandtrailsbc.ca/search/search-result.aspx?site=${encodeURIComponent(x.id)}&type=${/trail/i.test(x.t.type || "") ? "Trail" : "Site"}" target="_blank" rel="noopener">BC Rec Sites page</a>`
       : `<a href="https://www.openstreetmap.org/${{ n: "node", w: "way", r: "relation" }[x.id[0]]}/${x.id.slice(1)}" target="_blank" rel="noopener">OpenStreetMap</a>`;
-    return `<a href="${dir}" target="_blank" rel="noopener">Directions</a> · ${src}`;
+    return `<a href="${dir}" target="_blank" rel="noopener">Directions</a>${siteLink(x)} · ${src}`;
+  }
+  // The place's website, or for a place with a fee an official one (place-site.js; alex 2026-12-07).
+  function siteLink(x) {
+    const PS = window.tfPlaceSite, f = PS && PS.find && x.k !== "rec" ? PS.find(x.id, x.t, x.k === "p" ? "park" : x.k) : null;
+    return f ? ` · <a href="${esc(f.u)}" data-site target="_blank" rel="noopener">${PS.label(f)}</a>` : "";
   }
   // "Getting there" in the trail details.
   async function renderAccess(t) {
@@ -8332,6 +8338,14 @@ out body;`;
       <div data-here></div>`;
     el.querySelector(".mp-x").onclick = () => { el.hidden = true; el.innerHTML = ""; delete el.dataset.id; };
     const live = () => !el.hidden && el.dataset.id === x.id;
+    // Opened before the hand-checked site list came in: add the link when it does.
+    const PS = window.tfPlaceSite;
+    if (!isRec && PS && PS.waits && PS.waits(x.id, x.t)) PS.load().then(() => {
+      const row = live() && el.querySelector(".mp-row"), l = siteLink(x).replace(/^ · /, "");
+      if (!row || !l) return;
+      const old = row.querySelector("[data-site]");
+      if (old) old.outerHTML = l; else if (row.firstElementChild) row.firstElementChild.insertAdjacentHTML("afterend", l); else row.insertAdjacentHTML("beforeend", l);
+    });
     // Where rides start (trailheads, parking, rec sites, repair stands): the Loam index there today, the same reading
     // as the trails' (Open-Meteo soil moisture, tuned by rider reports).
     if (["th", "p", "rec", "fix"].includes(x.k)) (async () => {

@@ -1,0 +1,6 @@
+Places with a fee (campsites, huts, parking) now link to their website: the one on the map, or the operator's official site. ||| Les lieux payants (campings, refuges, stationnements) ont maintenant un lien vers leur site web : celui de la carte, ou le site officiel de l'exploitant.
+Operator's website ||| Site web de l'exploitant
+Fee charged ||| Frais exigés
+Must be booked ||| Réservation obligatoire
+No drinking water ||| Pas d'eau potable
+Seasonal ||| Saisonnier

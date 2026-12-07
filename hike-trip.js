@@ -142,7 +142,7 @@
     const style = `<div class="tp-style" role="group" aria-label="How you sleep">${STYLES.map(([k, l]) => `<button type="button" data-style="${k}" aria-pressed="${st === k}">${l}</button>`).join("")}</div>`;
     if (!t.hut && !t.start) return style;
     const p = t.hut || t.start, facts = H.placeFacts({ k: p.kind, x: p.tags || {} });
-    return `${style}<div class="tp-facts"><span>${esc(H.PLACES[p.kind] ? H.PLACES[p.kind].label : "Place")}</span>${facts.map((f) => `<span>${esc(f)}</span>`).join("")}${p.tags && (p.tags["reservation:website"] || p.tags.website) ? `<a href="${esc(p.tags["reservation:website"] || p.tags.website)}" target="_blank" rel="noopener">${p.tags["reservation:website"] ? "📅 Book it" : "ℹ Website"}</a>` : ""}</div>
+    return `${style}<div class="tp-facts"><span>${esc(H.PLACES[p.kind] ? H.PLACES[p.kind].label : "Place")}</span>${facts.map((f) => `<span>${esc(f)}</span>`).join("")}${p.tags && (p.tags["reservation:website"] || p.tags.website) ? `<a href="${esc(p.tags["reservation:website"] || p.tags.website)}" target="_blank" rel="noopener">${p.tags["reservation:website"] ? "Book it" : "Website"}</a>` : ""}</div>
       ${p.tags && p.tags.description ? `<p class="sk-note">${esc(String(p.tags.description).slice(0, 260))}</p>` : ""}`;
   }
   E.card.addEventListener("click", (e) => {

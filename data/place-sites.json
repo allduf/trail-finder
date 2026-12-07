@@ -1,0 +1,23 @@
+{
+  "about": "Official websites for places with a fee that OpenStreetMap has no website for, checked by hand (place-site.js). Key: OpenStreetMap id (n/w/r + number).",
+  "checked": "2026-12-07",
+  "places": {
+    "w686991195": { "u": "https://parkbridge.com/en/resort/resort-detail/riverside", "by": "Parkbridge" },
+    "n4971601760": { "u": "https://tyax.com/", "by": "Tyax Lodge" },
+    "w124482681": { "u": "https://www.tyaxadventures.com/eldorado-cabin-winter", "by": "Tyax Adventures" },
+    "w1125314037": { "u": "https://whitecapalpine.ca/", "by": "Whitecap Alpine" },
+    "w1125314042": { "u": "https://whitecapalpine.ca/", "by": "Whitecap Alpine" },
+    "w1125314043": { "u": "https://whitecapalpine.ca/", "by": "Whitecap Alpine" },
+    "n4022459039": { "u": "https://bcmc.ca/huts", "by": "BC Mountaineering Club" },
+    "w112427760": { "u": "https://btsc.ca/", "by": "Black Tusk Snowmobile Club" },
+    "w24306324": { "u": "https://www.pursuit.com/experiences/banff-gondola/", "by": "Pursuit" },
+    "w24306334": { "u": "https://parks.canada.ca/pn-np/ab/banff/sources-banff-springs", "by": "Parks Canada" },
+    "n8775272636": { "u": "https://bcparks.ca/cultus-lake-park/", "by": "BC Parks" },
+    "n8775272637": { "u": "https://bcparks.ca/cultus-lake-park/", "by": "BC Parks" },
+    "n3023451710": { "u": "https://bcparks.ca/buccaneer-bay-park/", "by": "BC Parks" },
+    "n3609111188": { "u": "https://bcparks.ca/plumper-cove-marine-park/", "by": "BC Parks" },
+    "n7580524585": { "u": "https://bcparks.ca/garibaldi-park/", "by": "BC Parks" },
+    "w1212248932": { "u": "https://www.sitesandtrailsbc.ca/search/search-result.aspx?site=REC0127&type=Site", "by": "Recreation Sites and Trails BC" },
+    "w29331055": { "u": "https://www.whistler.ca/transportation/parking/", "by": "Resort Municipality of Whistler" }
+  }
+}

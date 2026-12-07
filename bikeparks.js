@@ -98,10 +98,12 @@ body.sport-alt #parkBtn, body.sport-alt .leaflet-bikeParks-pane, body.sport-alt 
       x.also && x.also.length && `Also mapped as ${x.also.join(", ")}`,
       t.description || t.note,
     ].filter(Boolean);
-    const web = link(t.website || t["contact:website"] || t.url || ""), phone = t.phone || t["contact:phone"], fb = link(t["contact:facebook"] || t.facebook || "");
+    // Its website as mapped, or for a place with a fee an official one (place-site.js; alex 2026-12-07).
+    const PS = window.tfPlaceSite, site = !link(t.website || t["contact:website"] || t.url || "") && (x.pay || t.fee === "yes") && PS && PS.find ? PS.find(x.id, x.pay ? { ...t, fee: "yes" } : t) : null;
+    const web = link(t.website || t["contact:website"] || t.url || "") || (site && site.u), phone = t.phone || t["contact:phone"], fb = link(t["contact:facebook"] || t.facebook || "");
     const ll = `${x.c[0].toFixed(5)},${x.c[1].toFixed(5)}`, osm = { n: "node", w: "way", r: "relation" }[x.id[0]];
     const links = [
-      web && `<a href="${esc(web)}" target="_blank" rel="noopener">Website</a>`, fb && !web && `<a href="${esc(fb)}" target="_blank" rel="noopener">Facebook</a>`,
+      web && `<a href="${esc(web)}" target="_blank" rel="noopener">${site && PS.label ? PS.label(site) : "Website"}</a>`, fb && !web && `<a href="${esc(fb)}" target="_blank" rel="noopener">Facebook</a>`,
       phone && `<a href="tel:${esc(phone.split(";")[0].replace(/[^\d+]/g, ""))}">${esc(phone.split(";")[0])}</a>`,
       `<a href="https://www.google.com/maps/dir/?api=1&destination=${ll}" target="_blank" rel="noopener">Directions</a>`,
       osm && `<a href="https://www.openstreetmap.org/${osm}/${x.id.slice(1)}" target="_blank" rel="noopener">OpenStreetMap</a>`,

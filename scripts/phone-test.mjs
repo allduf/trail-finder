@@ -156,7 +156,8 @@ const FAKE_COMMONS = `(() => {
   const toon = [ph("Harikalar Diyari Smarfs gargamel hut", null), ph("Gargamel Peyo portrait", null), ph("Gargamel statue lookout", [39.97, 32.73])];
   const real = ph("Gargamel trail hut Whistler", [50.1026, -122.9662]);
   const was = window.tfPhotos;
-  window.tfPhotos = { open: () => {}, commons: async (q) => q.generator === "categorymembers" ? toon : q.generator === "search" ? [...toon, real] : [] };
+  window.tfPhotos = { open: () => {}, commons: async (q) => q.generator === "categorymembers" ? toon : q.generator === "search" ? [...toon, real]
+    : q.titles ? q.titles.split("|").map((t) => ph(t.replace(/^File:/, ""), null)) : [] };
   return () => { window.tfPhotos = was; };
 })()`;
 
@@ -658,6 +659,19 @@ async function sportRun(sport, dev) {
       const bad = [...r.hike, ...r.view].filter((t) => !/Whistler/.test(t));
       if (bad.length) throw new Error(`a photo with no place near the trail shows: ${bad.slice(0, 2).join(" / ")}`);
       if (!r.hike.length) throw new Error("the photo taken on the trail is missing from its card");
+      // A viewpoint with no photo taken there gets its hand-picked view (alex 2026-12-07, Green Lake Lookout in Whistler
+      // showed no photo: "There is a reason why it is mark as a view point"), labelled as maybe not from that spot.
+      const g = await page.evaluate(async (fake) => {
+        const undo = eval(fake);
+        try {
+          const l = await window.tfHike.placePhotosOf({ k: "view", ll: [50.14499, -122.93775], n: "Green Lake Lookout", x: {} });
+          const box = document.createElement("div");
+          box.innerHTML = window.tfHike.photoHtml ? window.tfHike.photoHtml(l, "Viewpoint") : "";
+          return { titles: l.map((x) => x.title), note: box.textContent };
+        } finally { undo(); }
+      }, FAKE_COMMONS);
+      if (!g.titles.some((t) => /^Green Lake/.test(t))) throw new Error("Green Lake Lookout has no hand-picked photo of its view");
+      if (!/may not be taken from this exact spot/.test(g.note)) throw new Error("the hand-picked view photo doesn't say it may not be from that spot");
     }, 200);
     // Climbing crags in Hiking (alex 2026-12-01, "start adding it"): an outdoor crag or bouldering area is a crag, a
     // climbing gym or a single route is not, and the card's facts are the mapped ones, in words.
@@ -679,6 +693,31 @@ async function sportRun(sport, dev) {
       const want = "Sport climbing|Trad climbing|24 climbing routes|Rock: granite|Wall faces south-west";
       if (r.facts.join("|") !== want) throw new Error(`a crag's facts read "${r.facts.join(" · ")}"`);
       if (r.none.length) throw new Error(`unreadable tags became facts: ${r.none.join(", ")}`);
+    }, 200);
+    // Places with a fee link to their website (alex 2026-12-07: "All the places that have fees add the link to their
+    // website", after Riverside Resort Campground's card in Whistler showed a lower-case "fee charged" and no link).
+    // The place's own site as mapped first, then one checked by hand (data/place-sites.json), then the operator's.
+    await step(p, sport, "Places with a fee link to their website", async () => {
+      const r = await page.evaluate(async () => {
+        const S = window.tfPlaceSite, T = window.tfHike && window.tfHike.trip;
+        if (!S || !S.find || !T || !T.placeFacts) return null;
+        await S.load();
+        const u = (f) => (f ? `${f.u}|${S.label(f)}` : "");
+        return {
+          own: u(S.find("n1", { fee: "yes", website: "www.example.org/camp", operator: "BC Parks" })),
+          contact: u(S.find("n1", { "contact:website": "https://example.org/" })),
+          hand: u(S.find("w686991195", { fee: "yes" })),
+          op: u(S.find("n2", { fee: "yes", operator: "BC Parks" })),
+          opPark: u(S.find("w3", { charge: "$5/day", operator: "Resort Municipality of Whistler" }, "park")),
+          noFee: u(S.find("n4", { operator: "BC Parks" })), nobody: u(S.find("n5", { fee: "yes" })), notUrl: u(S.find("n6", { fee: "yes", website: "call the office" })),
+          facts: T.placeFacts({ k: "camp", x: { fee: "yes", seasonal: "yes", operator: "BC Parks" } }),
+        };
+      });
+      if (!r) throw new Error("tfPlaceSite or tfHike.trip.placeFacts is missing");
+      const want = { own: "https://www.example.org/camp|Website", contact: "https://example.org/|Website", hand: "https://parkbridge.com/en/resort/resort-detail/riverside|Website",
+        op: "https://bcparks.ca/|Operator's website", opPark: "https://www.whistler.ca/transportation/parking/|Operator's website", noFee: "", nobody: "", notUrl: "" };
+      for (const [k, v] of Object.entries(want)) if (r[k] !== v) throw new Error(`${k}: got "${r[k]}", want "${v}"`);
+      if (r.facts.join("|") !== "Fee charged|Seasonal|BC Parks") throw new Error(`a fee place's facts read "${r.facts.join(" · ")}"`);
     }, 200);
     // alex's calls of 2026-12-01 (Hiking review): A, the park's or resort's own grade wins over the map's (Garibaldi Lake
     // Trail showed "Easy" while BC Parks calls it strenuous); C, a snowy hike card shows Avalanche Canada's ratings exactly
@@ -963,6 +1002,16 @@ async function sportRun(sport, dev) {
       if (!mb.rows || !mb.rows.some((x) => x[0] === "Gray wolf") || !/Manitoba Hunting Guide/.test(mb.src)) throw new Error(`GHA 13's trip seasons have no dated rows (${JSON.stringify(mb.rows).slice(0, 80)})`);
     }, 100);
     // "Light and moon" wrote "5:40 PM" under a Today line saying "5:41 p.m.", and "PM" in French too.
+    // Legal light showed three times in the Hunt panel: the TODAY line, the Hunting today card and Light and moon. alex
+    // chose (2026-12-07, before/after screenshots) to drop it from the Hunting today card.
+    await step(p, sport, "Legal light not repeated in the Hunting today card", async () => {
+      await page.waitForFunction(() => [...document.querySelectorAll(".tdy")].some((c) => /Hunting today/.test(c.textContent) && /Wind/.test(c.textContent)), null, { timeout: 15_000 })
+        .catch(() => { throw new Error("the Hunting today card didn't show its wind line"); });
+      const r = await page.evaluate(() => ({ card: [...document.querySelectorAll(".tdy")].filter((c) => /Hunting today/.test(c.textContent)).map((c) => c.textContent).join(" "),
+        sky: ((document.getElementById("hnSky") || {}).textContent || "") }));
+      if (/Legal light/.test(r.card)) throw new Error("the Hunting today card still shows legal light (the TODAY line and Light and moon have it)");
+      if (!/Legal light/.test(r.sky)) throw new Error("Light and moon lost its legal light row");
+    }, 100);
     await step(p, sport, "Hunting times are written the app's one way", async () => {
       await page.waitForFunction(() => /Sunrise/.test((document.getElementById("hnSky") || {}).textContent || ""), null, { timeout: 8000 })
         .catch(() => { throw new Error("Light and moon didn't show"); });
