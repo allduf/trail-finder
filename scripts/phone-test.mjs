@@ -1838,8 +1838,10 @@ function appStandIn({ platform, keys, admin, photos, build }) {
     : k === "addListener" ? (name, fn) => { if (name === "backButton" && typeof fn === "function") app.fns.push(fn); return ok({ remove() {} }); }
     : k === "minimizeApp" ? () => { app.minimized++; return ok(); }
     : k === "getInfo" ? () => ok(build ? { build: String(build), version: "1.0" } : {}) : () => ok({})) });
+  // The launch screen: when the page hid it (window.__splash, ms from the page's start).
+  const Splash = { hide: () => { if (window.__splash == null) window.__splash = performance.now(); return ok(); } };
   window.Capacitor = { isNativePlatform: () => true, getPlatform: () => platform, isPluginAvailable: (n) => n === "TrailMap",
-    registerPlugin: (n) => (n === "TrailMap" ? TrailMap : n === "App" ? App : other()), Plugins: { TrailMap } };
+    registerPlugin: (n) => (n === "TrailMap" ? TrailMap : n === "App" ? App : n === "SplashScreen" ? Splash : other()), Plugins: { TrailMap } };
 }
 // desk: the website (kind "web") at computer size, in the computer's run.
 async function appBuild(kind, desk = false) {
@@ -1948,6 +1950,24 @@ async function appBuild(kind, desk = false) {
     if (await page.locator("dialog.tf-terms [data-terms=ok]").click({ timeout: 6000 }).then(() => true, () => false)) await wait(500);
     await page.keyboard.press("Escape").catch(() => {});
     await check("Skiing opens on Winter (Satellite picked there before)", () => flatWinter("at start"));
+    // The launch screen waited for the page's load, which waits for every map picture: one left hanging kept it up
+    // until the app's own 3 s limit (a tester's iPhone 2026-12-04: 15.5 s after a page crash; alex's 4.8 s the same day).
+    // Here every picture hangs: the launch screen must still go within 2 s of the page being ready.
+    if (kind === "ios") await check("Launch screen goes without waiting for map pictures", async () => {
+      // Its own browser profile: this page's sport, style and terms stay as they are.
+      const p2 = await phone(PHONE), q = p2.page;
+      await p2.ctx.addInitScript(appStandIn, { platform: "ios", keys, admin: false, photos: "sharp" });
+      try {
+        await q.route((u) => !/^(127\.0\.0\.1|localhost)$/.test(u.hostname), (r) => (r.request().resourceType() === "image" ? undefined : r.fallback()));
+        await q.goto(SITE + "index.html", { waitUntil: "domcontentloaded", timeout: 60_000 });
+        await wait(2500);
+        const r = await q.evaluate(() => ({ splash: window.__splash, dcl: performance.getEntriesByType("navigation")[0].domContentLoadedEventEnd, loaded: document.readyState === "complete" }));
+        if (r.loaded) { console.log("    (every picture answered, nothing hung)"); return; }
+        if (r.splash == null) throw new Error("the launch screen is still up 2.5 s after the page was ready (it waits for the map pictures)");
+        if (r.splash - r.dcl > 2000) throw new Error(`the launch screen went ${Math.round(r.splash - r.dcl)} ms after the page was ready`);
+        if (p2.errors.length) throw new Error(p2.errors.slice(0, 2).join(" · "));
+      } finally { await p2.ctx.close().catch(() => {}); }
+    });
     if (kind === "ios") {
       await check("native 3D only on this build", async () => {
         await until(() => window.tfNative && window.tfNative.full && window.tfNative.full(), null, 8000).catch(() => {});
