@@ -1495,7 +1495,7 @@ async function fullKeysCheck() {
   console.log(`${problems.length ? "✗" : "✓"} App builds: iPhone builds ${FIRST_FULL.build}+ keep native 3D only${problems.length ? "\n    " + problems.join("\n    ") : ""}`);
 }
 // Android testers get native 3D from build ANDROID_FULL on (alex 2026-12-07): on that build (and later), the page counts
-// as native 3D only and a tester's 3D tap opens native 3D; on the build before, the web 3D map stays. ANDROID_FULL must
+// as native 3D only (tfNative.full()); on the build before, the web 3D map stays. ANDROID_FULL must
 // never go up (builds already on phones would go back to the web 3D map): it can't pass FIRST_ANDROID_FULL.
 const FIRST_ANDROID_FULL = 293;
 async function androidFullCheck() {

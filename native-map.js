@@ -134,7 +134,8 @@
     // draws(key): whether to send this feature's data at all (see draws above); a feature's page side checks it before
     // work done only for the native screen.
     draws,
-    // full(): this iPhone's app build draws everything natively, so native 3D is its only 3D map (no web 3D on it).
+    // full(): this app build draws everything natively (iPhone from build 150, Android from ANDROID_FULL), so native 3D
+    // is its only 3D map (no web 3D on it).
     full: () => fullNative(),
     // moveWait(ms): how long the page waits after the native map moves before sending the trails again (500 ms); a
     // Flyover moves it every second, so it waits longer meanwhile. Nothing: back to 500.
@@ -164,6 +165,7 @@
     try {
       const A = C.registerPlugin ? C.registerPlugin("App") : (C.Plugins || {}).App;
       Promise.resolve(A && A.getInfo ? A.getInfo() : null).then((i) => buildIn(parseInt(i && i.build, 10) || 0), () => buildIn(0));
+      setTimeout(() => { if (appBuild === null) buildIn(0); }, 2000);   // no answer: an older build's web 3D map, never a dead 3D button
     } catch { buildIn(0); }
   }
   // Native 3D for every iPhone tester, and no web 3D map on the iPhone (alex 2026-11-21, the last step of the native 3D
@@ -725,7 +727,7 @@
   // Android (android-app/plugins/TrailMap, alex 2026-11-21): its native 3D is built up feature by feature, so the 3D
   // button opens it only once that build draws every feature this page sends to native 3D (TrailMap.features); until
   // then the web 3D map opens as before and nothing goes missing, and "Native 3D (test)" in Layers opens it to try.
-  const drawsAll = () => !android || (!!nativeKeys && [...feats.keys()].every((k) => nativeKeys.has(k)));
+  const drawsAll = () => !android || fullNative() || (!!nativeKeys && [...feats.keys()].every((k) => nativeKeys.has(k)));
   window.tfNative.view = (at) => {
     if (open && under && canFlat() && !tipped) {   // the one map: tipped up where asked, in one move
       let cam = null;
