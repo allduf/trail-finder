@@ -100,7 +100,7 @@ async function phone(opts = PHONE) {
         // (2026-12-07: Loops' header showed 10 pt from the top when theme.css came through unchanged)
         for (let i = 0; i < 2; i++) {
           try { const r = await route.fetch({ timeout: 30_000 }); await route.fulfill({ response: r, body: safeAreaCss(await r.text()) }); return; }
-          catch {}
+          catch (e) { if (!globalThis.__safeAreaMiss) { globalThis.__safeAreaMiss = true; console.log(`    (safe area: ${u.pathname} served unchanged: ${String(e && e.message || e).split("\n")[0].slice(0, 160)})`); } }
         }
         await route.continue().catch(() => {});   // the page or the test closed meanwhile
       })();
