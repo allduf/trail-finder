@@ -219,7 +219,8 @@ async function switches(site) {
       window.tfLeaflet.on("layeradd", (e) => {
         const o = e.layer.options || {}, pane = (o.renderer && o.renderer.options && o.renderer.options.pane) || o.pane;
         if (s.t0 && !s.first && pane === "allTrails") s.first = performance.now() - s.t0;
-        if (s.ski0 && !s.ski && pane === "ski") s.ski = performance.now() - s.ski0;   // Skiing's first route lines on the map
+        // Skiing's first route line on the map (not a hut dot: those come with the index, before any route)
+        if (s.ski0 && !s.ski && pane === "ski" && e.layer instanceof L.Polyline && window.tfSki && window.tfSki.routes && window.tfSki.routes().length) s.ski = performance.now() - s.ski0;
       });
       window.tfLeaflet.on("layeradd layerremove", () => s.ev.push(performance.now()));
       new PerformanceObserver((l) => l.getEntries().forEach((e) => s.busy.push(e.startTime + e.duration))).observe({ type: "longtask" });
