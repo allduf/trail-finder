@@ -1,0 +1,6 @@
+Use Bluetooth where there's no signal? ||| Utiliser le Bluetooth là où il n'y a pas de réseau?
+So your group can keep seeing each other where there's no cell signal, Trail Finder swaps locations over Bluetooth with your group's phones nearby. Locations are encrypted and never go to our server. Bluetooth is used only while you share with a group. ||| Pour que votre groupe puisse continuer de se voir là où il n'y a pas de réseau cellulaire, Trail Finder échange les positions par Bluetooth avec les téléphones de votre groupe à proximité. Les positions sont chiffrées et ne passent jamais par notre serveur. Le Bluetooth ne sert que pendant que vous partagez avec un groupe.
+Your phone will ask to allow it next. ||| Votre téléphone vous demandera ensuite de l'autoriser.
+Continue ||| Continuer
+Not now ||| Pas maintenant
+Before your phone asks to use Bluetooth, the app now says why: so your group can keep seeing each other where there's no cell signal. ||| Avant que votre téléphone demande d'utiliser le Bluetooth, l'appli explique maintenant pourquoi : pour que votre groupe puisse continuer de se voir là où il n'y a pas de réseau cellulaire.

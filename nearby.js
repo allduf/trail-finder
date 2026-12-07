@@ -188,10 +188,42 @@
   }
   async function pullStatus() { try { status = Object.assign(status, await call("status")); } catch {} render(); }
 
+  // ---------- before the phone's own Bluetooth question ----------
+  // The phone's popup can't say why (Android shows only its own words): a short note first, once the phone hasn't
+  // been asked yet (alex 2026-12-07). Continue goes on to the phone's question; Not now asks nothing.
+  let btAsk = null;
+  function askBt() {
+    if (btAsk) return btAsk;
+    btAsk = (async () => {
+      try { status = Object.assign(status, await call("status")); } catch {}
+      if (status.bt !== "ask") return true;
+      return new Promise((done) => {
+        const d = document.createElement("dialog");
+        d.className = "nb nb-ask";
+        d.innerHTML = `<h2>Use Bluetooth where there's no signal?</h2>
+          <p>So your group can keep seeing each other where there's no cell signal, Trail Finder swaps locations over Bluetooth with your group's phones nearby. Locations are encrypted and never go to our server. Bluetooth is used only while you share with a group.</p>
+          <p class="nb-note">Your phone will ask to allow it next.</p>
+          <button type="button" class="nb-go" data-a="ok">Continue</button>
+          <button type="button" class="nb-btn" data-a="no">Not now</button>`;
+        let ok = false;
+        d.addEventListener("click", (e) => { const b = e.target.closest("button[data-a]"); if (!b) return; ok = b.dataset.a === "ok"; d.close(); });
+        d.addEventListener("close", () => { d.remove(); done(ok); });
+        document.body.append(d);
+        d.showModal();
+      });
+    })().finally(() => { btAsk = null; });
+    return btAsk;
+  }
+
   // ---------- turning it on and off ----------
   async function begin({ grp, lead, auto }) {
     const name = myName();
     if (!name) { if (!auto) { msg = "Type your name first: it's what your group sees."; render(); } return; }
+    if (!(await askBt())) {
+      // Not now: started by live location, it doesn't ask again for that group
+      if (auto) { st.offGrp = grp; ls.set("nearby", st); }
+      return;
+    }
     // another group: the old group's riders go (the phone forgets them too)
     if (grp !== st.grp) { for (const id of Object.keys(riders)) if (riders[id].via !== "radio") delete riders[id]; }
     st = { on: true, grp, saver: !!st.saver, seen: Date.now(), auto: !!auto };
@@ -413,6 +445,7 @@ dialog.nb .nb-sw:checked::after { left: 21px; }`;
     else if (a === "crew-go") begin({ grp: crew.grp });
     else if (a === "look") {
       if (!myName()) { msg = "Type your name first: it's what your group sees."; render(); return; }
+      if (!(await askBt())) return;
       looking = true; invites = []; render();
       try { const r = await call("look", { on: true }); if (r && r.bt === "denied") { status.bt = "denied"; looking = false; } } catch { looking = false; }
       render();
@@ -438,6 +471,7 @@ dialog.nb .nb-sw:checked::after { left: 21px; }`;
       const r = riders[b.dataset.id], map = window.tfLeaflet;
       if (r && map) { dlg.close(); map.setView([r.lat, r.lon], Math.max(map.getZoom(), 15)); }
     } else if (a === "find-radio") {
+      if (!(await askBt())) return;
       finding = true; radioList = null; render();
       try { const r = await call("radios"); radioList = (r && r.list) || []; if (r && r.bt === "denied") status.bt = "denied"; } catch { radioList = []; }
       finding = false; render();

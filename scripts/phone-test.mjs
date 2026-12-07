@@ -3168,7 +3168,7 @@ async function nearbyCheck() {
       window.Capacitor = { isNativePlatform: () => true, getPlatform: () => "ios", PluginHeaders: [{ name: "TrailMesh", methods: [] }],
         addListener: (pl, e, f) => { if (pl === "TrailMesh") (L.on[e] = L.on[e] || []).push(f); return { remove() {} }; },
         nativePromise: (pl, m, a) => pl !== "TrailMesh" ? Promise.reject(new Error("no")) : ((L.calls = L.calls || []).push([m, a && a.grp]), Promise.resolve(
-          m === "status" ? { bt: "on", on: true, phones: 3, radio: "linked", radioId: "R", radioName: "Radio" }
+          m === "status" ? { bt: L.bt || "on", on: true, phones: 3, radio: "linked", radioId: "R", radioName: "Radio" }
             : m === "frames" ? { list: L.sent ? [] : (L.sent = true, frames), me: 1 } : m === "riders" ? { list: [] } : {})) };
     }, { frames: [nodeFrame, frame] });
     await page.goto(SITE + "index.html", { waitUntil: "load", timeout: 60_000 });
@@ -3206,6 +3206,27 @@ async function nearbyCheck() {
     });
     if (!follow.started) problems.push("starting live location must turn Bluetooth on with the same group");
     if (!follow.stopped) problems.push("Bluetooth started with live location must stop with it");
+    // alex 2026-12-07: the phone's Bluetooth popup can't say why (Android shows only its own words), so a note in the
+    // app explains it first, only while the phone hasn't asked yet; Not now asks nothing.
+    const ask = await page.evaluate(async () => {
+      window.__nb.bt = "ask"; window.__nb.calls = [];
+      window.tfNearby.open();
+      await new Promise((r) => setTimeout(r, 300));
+      const find = document.querySelector('dialog.nb [data-a="look"]');
+      if (!find) return { note: false, why: "no Join a group nearby button" };
+      find.click();
+      await new Promise((r) => setTimeout(r, 500));
+      const d = document.querySelector("dialog.nb-ask[open]");
+      const out = { note: !!d, why: d ? /no cell signal/.test(d.textContent) && /encrypted/.test(d.textContent) : false };
+      if (d) d.querySelector('[data-a="no"]').click();
+      await new Promise((r) => setTimeout(r, 300));
+      out.asked = window.__nb.calls.some((c) => c[0] === "look");
+      window.__nb.bt = "on";
+      return out;
+    });
+    if (!ask.note) problems.push(`before the phone's first Bluetooth question, a note must say why (${ask.why || "no note"})`);
+    else if (!ask.why) problems.push("the Bluetooth note must say it's for no cell signal and encrypted");
+    if (ask.asked) problems.push("Not now on the Bluetooth note must not ask the phone");
     if (got.n !== 13) problems.push(`expected 12 riders and 1 radio, got ${got.n}`);
     if (!got.radio || got.radio[0] !== "Sam Moto" || got.radio[1] !== 50.1163 || got.radio[2] !== -122.9574) problems.push(`the radio's position wasn't read right (${JSON.stringify(got.radio)})`);
     if (!(got.approx > 2800 && got.approx < 3000)) problems.push(`a radio position rounded by its channel must say so (approx ${got.approx})`);
