@@ -649,6 +649,7 @@
           enterUnder();
           // How long the phone's own map took to draw the spot, once a visit (usage page's Speed card, alex 2026-11-29:
           // weak signal plan, to see whether a bigger saved map helps). Builds from 2026-11-28 say drawn: true.
+          if (r.drawn === true) { try { window.dispatchEvent(new Event("tf:mapdrawn")); } catch {} }   // the launch screen can go (native.js)
           if (r.drawn === true && !drawTimed && window.tfUse) { drawTimed = true; window.tfUse("speed", "native", Date.now() - askedAt); }
           pageMoved();   // the page's map moved while the native one loaded
           shown = true; rest();
@@ -929,14 +930,16 @@
     const now = document.body.className.match(/\bsport-\w+/g) || [];
     if (now.join() !== sportWas.join()) { sportWas = now; syncNow(); }
   }).observe(document.body, { attributes: true, attributeFilter: ["class"] });
-  document.addEventListener("visibilitychange", syncNow);
+  // Back in the app: at once. Going away: after the usual pause, so a quick look at Control Center leaves it as it was.
+  document.addEventListener("visibilitychange", () => (document.hidden ? syncSoon() : syncNow()));
   if (lmenu) new MutationObserver(syncSoon).observe(lmenu, { attributes: true, attributeFilter: ["hidden"] });
   let was3d = mapEl.classList.contains("is3d");   // the web 3D map closing (older builds, Android's testers)
   new MutationObserver(() => { const now = mapEl.classList.contains("is3d"); if (now !== was3d) { was3d = now; syncSoon(); } }).observe(mapEl, { attributes: true, attributeFilter: ["class"] });
-  // Opening the app, and coming back to it: the phone's map right away, not half a second later (alex 2026-12-07:
-  // "If it can be quicker than 2sec make it quicker").
-  keysWait.push(syncNow);
-  if (nativeKeys) syncNow();
+  // Opening the app: the phone's map 150 ms after it says what it can draw, not 500 ms (alex 2026-12-07: "If it can be
+  // quicker than 2sec make it quicker"); the moment lets the page's sport and style settle first.
+  const syncStart = () => { clearTimeout(syncT); syncT = setTimeout(oneMapSync, 150); };
+  keysWait.push(syncStart);
+  if (nativeKeys) syncStart();
 
   // A native map this page opened before it reloaded (the language switch, a sign-in, an update) stays on the phone,
   // under or over the new page, which doesn't know about it: it's closed now (the "closed" above moves the flat map to
