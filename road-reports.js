@@ -22,6 +22,7 @@
     snow: { icon: "❄", label: "Snow on the road", days: 7 },
     trees: { icon: "🌲", label: "Trees down", days: 21 },
   };
+  const UNDO_MS = 10 * 60000, AVOIDS = new Set(["gate", "washout", "snow"]);   // "Remove my report" for 10 minutes; the kinds Plan a route goes around for 7 days
   const MAX_DAYS = 30, NEAR_M = 300, TTL = 5 * 60000, KEEP = "tf:roadReps", QKEY = "tf:roadRepQueue";
   const esc = (s) => String(s == null ? "" : s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
   const kindOf = (k) => KINDS[k] || null;
@@ -186,13 +187,14 @@
       const rows = near(o.lat, o.lon), me = acct && acct.user ? acct.user.id : null, mod = window.tfMod;
       const hiddenN = mod ? near(o.lat, o.lon, NEAR_M, true).length - rows.length : 0;
       const waiting = queue().filter((q) => metres([o.lat, o.lon], [q.lat, q.lon]) <= NEAR_M).length;
-      const list = rows.length ? `<ul class="rr-list">${rows.map((r) => { const k = kindOf(r.kind); return `<li style="opacity:${fade(r).toFixed(2)}"><span class="rr-ic" aria-hidden="true">${window.tfLine ? window.tfLine(k.icon, 18) : ""}</span><div><b>${esc(k.label)}</b> <span class="mt-note">${esc(agoText(r))}</span> <span class="mt-note">${esc(dateText(r))}</span>${r.user_id === me ? ` <span class="mt-note">(you)</span>` : ""}${r.note ? `<div class="rr-note">${esc(r.note)}</div>` : ""}${mod ? mod.buttons("road", r.id, r.user_id) : ""}</div>${r.user_id === me ? `<button type="button" class="mt-link rr-del" data-id="${r.id}">Delete</button>` : ""}</li>`; }).join("")}</ul>`
+      const list = rows.length ? `<ul class="rr-list">${rows.map((r) => { const k = kindOf(r.kind); return `<li style="opacity:${fade(r).toFixed(2)}"><span class="rr-ic" aria-hidden="true">${window.tfLine ? window.tfLine(k.icon, 18) : ""}</span><div><b>${esc(k.label)}</b> <span class="mt-note">${esc(agoText(r))}</span> <span class="mt-note">${esc(dateText(r))}</span>${r.user_id === me ? ` <span class="mt-note">(you)</span>` : ""}${r.note ? `<div class="rr-note">${esc(r.note)}</div>` : ""}${mod ? mod.buttons("road", r.id, r.user_id) : ""}</div>${r.user_id === me ? `<button type="button" class="mt-link rr-del" data-id="${r.id}">${Date.now() - Date.parse(r.created_at) < UNDO_MS ? "Remove my report" : "Delete"}</button>` : ""}</li>`; }).join("")}</ul>`
         : st === "fail" ? `<p class="mt-note">Couldn't load rider reports right now (no signal or no answer).</p>`
         : `<p class="mt-note">No rider reports within 300 m in the last few weeks.</p>`;
       const form = signedIn()
-        ? `<div class="rr-form"><p class="mt-note">Seen something on this road? One tap posts it at this spot${navigator.onLine ? "" : " when you're back online"}. Everyone can read it (never your name or email).</p>
+        ? `<div class="rr-form"><p class="mt-note">Seen something on this road? Pick what it is, then confirm: it posts at this spot${navigator.onLine ? "" : " when you're back online"}. Everyone can read it (never your name or email).</p>
           <input type="text" maxlength="280" aria-label="Optional note" placeholder="Optional note first, like “gate locked at 12 km”">
           <div class="rr-pick" role="group" aria-label="Report this road">${Object.entries(KINDS).map(([c, k]) => `<button type="button" data-rr="${c}">${window.tfLine ? window.tfLine(k.icon, 16) : ""}${esc(k.label)}</button>`).join("")}</div>
+          <div class="rr-sure" hidden><p></p><div class="rr-pick"><button type="button" class="go" data-rr-yes>Post it</button><button type="button" data-rr-no>Cancel</button></div></div>
           <p class="mt-note rr-msg" role="status">${waiting ? `${waiting === 1 ? "1 report" : `${waiting} reports`} waiting for signal to post.` : ""}</p></div>`
         : `<p><button type="button" class="mt-link rr-in">Sign in to report this road</button> <span class="mt-note">(reading reports needs no account)</span></p>`;
       const road = o.road ? String(o.road() || "") : "";
@@ -210,7 +212,22 @@
       const inBtn = box.querySelector(".rr-in");
       if (inBtn) inBtn.addEventListener("click", () => { if (acct.open) acct.open(); else { const a = document.querySelector(".acct-btn"); if (a) a.click(); } });
       const note = box.querySelector(".rr-form input"), msg = box.querySelector(".rr-msg");
-      box.querySelectorAll("[data-rr]").forEach((b) => b.addEventListener("click", async () => {
+      // A tap picks the kind and asks first (alex 2026-12-08, "Confirm + undo": one tap posted at once, and a washout, a
+      // locked gate or snow sends other riders' routes around the spot for 7 days). "Post it" posts; the rider's own
+      // report then shows "Remove my report" for 10 minutes, and "Delete" after that.
+      const pick = box.querySelector(".rr-form > .rr-pick"), sure = box.querySelector(".rr-sure");
+      let picked = null;
+      const ask = (b) => {
+        picked = b; const k = kindOf(b.dataset.rr);
+        sure.querySelector("p").textContent = `Post “${k.label}” at this spot? ${AVOIDS.has(b.dataset.rr) ? "Other riders see it, and routes planned with Today's road conditions on go around it for 7 days." : `Other riders see it for up to ${k.days} days.`}`;
+        pick.hidden = true; sure.hidden = false; msg.textContent = "";
+      };
+      const back = () => { picked = null; sure.hidden = true; pick.hidden = false; };
+      box.querySelectorAll("[data-rr]").forEach((b) => b.addEventListener("click", () => ask(b)));
+      if (sure) sure.querySelector("[data-rr-no]").addEventListener("click", back);
+      if (sure) sure.querySelector("[data-rr-yes]").addEventListener("click", async () => {
+        const b = picked; if (!b) return;
+        back();
         box.querySelectorAll("[data-rr]").forEach((x) => { x.disabled = true; x.setAttribute("aria-pressed", String(x === b)); });
         msg.textContent = "Posting…";
         const row = { kind: b.dataset.rr, lat: +o.lat.toFixed(5), lon: +o.lon.toFixed(5), road_name: o.road ? String(o.road()).slice(0, 120) || null : null, note: note.value.trim().slice(0, 280) || null };
@@ -226,7 +243,8 @@
         note.value = "";
         await load([o.lat - 0.5, o.lon - 0.5, o.lat + 0.5, o.lon + 0.5], true);
         paint();
-      }));
+        const m2 = box.querySelector(".rr-msg"); if (m2) m2.textContent = "Posted. A mistake? Tap “Remove my report” beside it in the next 10 minutes (Delete after that).";
+      });
     };
     paint();
     await Promise.all([load([o.lat - 0.5, o.lon - 0.5, o.lat + 0.5, o.lon + 0.5]), loadNotes()]);
@@ -296,6 +314,9 @@
 .rr-pick button { display: inline-flex; align-items: center; gap: 6px; font: inherit; font-weight: 600; min-height: 40px; padding: 6px 11px; border-radius: 999px; border: 1px solid var(--line); background: var(--chip); color: var(--fg); cursor: pointer; }
 .rr-pick button[aria-pressed="true"] { background: #b45309; color: #fff; border-color: transparent; }
 .rr-pick button:disabled { opacity: .6; cursor: default; }
+.rr-pick button.go { background: #b45309; color: #fff; border-color: transparent; }
+.rr-sure p { margin: 0 0 8px; font-size: .9rem; font-weight: 600; }
+.rr-pick[hidden], .rr-sure[hidden] { display: none; }
 .rn { margin-bottom: 12px; }
 .rn p { margin: 4px 0; }
 .rn-q { margin: 6px 0; padding: 7px 10px; border-left: 3px solid #b45309; background: var(--chip); border-radius: 0 9px 9px 0; font-size: .9rem; }`;

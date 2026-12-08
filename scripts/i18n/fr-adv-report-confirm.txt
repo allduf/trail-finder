@@ -1,0 +1,6 @@
+Adventure moto: a rider road report now asks "Post it?" before it posts, and your own report shows "Remove my report" for 10 minutes. ||| Moto d'aventure : un signalement de motocycliste demande maintenant « Le publier? » avant d'être publié, et votre propre signalement affiche « Retirer mon signalement » pendant 10 minutes.
+Seen something on this road? Pick what it is, then confirm: it posts at this spot. Everyone can read it (never your name or email). ||| Vu quelque chose sur cette route? Choisissez ce que c'est, puis confirmez : c'est publié à cet endroit. Tout le monde peut le lire (jamais votre nom ni votre courriel).
+Seen something on this road? Pick what it is, then confirm: it posts at this spot when you're back online. Everyone can read it (never your name or email). ||| Vu quelque chose sur cette route? Choisissez ce que c'est, puis confirmez : c'est publié à cet endroit dès que vous aurez du réseau. Tout le monde peut le lire (jamais votre nom ni votre courriel).
+Post it ||| Le publier
+Remove my report ||| Retirer mon signalement
+Posted. A mistake? Tap “Remove my report” beside it in the next 10 minutes (Delete after that). ||| Publié. Une erreur? Touchez « Retirer mon signalement » à côté dans les 10 prochaines minutes (Supprimer ensuite).

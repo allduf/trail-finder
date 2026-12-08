@@ -621,6 +621,8 @@
     // ADV review 2026-12-08: the planned route card (moto.js renderRoute, closuresHtml).
     [/^Forest road ([A-Z0-9][A-Z0-9 .-]*): (.+)$/, function (m, n, st) { return "Chemin forestier " + n + " : " + tt(st); }],
     [/^On: rings after (\d+) minutes without moving$/, "Activée : sonne après $1 minutes sans bouger"],
+    [/^Post “(.+?)” at this spot\? Other riders see it, and routes planned with Today's road conditions on go around it for 7 days\.$/, function (m, k) { return "Publier « " + tt(k) + " » à cet endroit? Les autres motocyclistes le voient, et les itinéraires planifiés avec Conditions routières du jour activé le contournent pendant 7 jours."; }],
+    [/^Post “(.+?)” at this spot\? Other riders see it for up to (\d+) days\.$/, function (m, k, d) { return "Publier « " + tt(k) + " » à cet endroit? Les autres motocyclistes le voient pendant " + d + " jours au plus."; }],
     [/^Route points \((\d+)\)$/, "Points de l'itinéraire ($1)"],
     [/^Turns \((\d+)\)$/, "Virages ($1)"],
     [/^Camping near the end \((\d+)\)$/, "Camping près de l'arrivée ($1)"],
