@@ -3839,6 +3839,94 @@ async function deskTurn() {
     if (t.fill > DESK_FILL_PIECES) throw new Error(`${t.fill} stand-in pictures are kept under last winter's photos (at most ${DESK_FILL_PIECES}: they are empty there)`);
   }, 0);
   await q.ctx.close();
+  // The Map and ADV topo styles while turning (alex's recording 2026-12-07, 9:11 PM, Adventure moto 3D near Pemberton:
+  // "really tired about the rotation problem on my computer", "it really need to stop!!!"). Since those styles are drawn
+  // live (2026-12-04) their names sat between the layers that lie on the ground, so MapLibre kept two layers of
+  // pictures for every piece of ground: more paint buffers than were ready, each layer took the other's, and all the
+  // ground in view was painted again on every frame of a turn (10 to 11 pieces a frame; Skiing and Hunting 1 to 2).
+  // Now the ground layers stay together (map3d.js oneStack) and a buffer still showing ground in view is never taken
+  // while another can be had. Fails on more than one layer of pictures, or more than DESK_MAP_PAINTS pieces painted
+  // per frame of the turn. Before the fix: 2 layers and ~10 a frame in both sports.
+  const m = await phone(DESK);
+  for (const [sport, label] of [["mtb", "MTB's Map"], ["moto", "Adventure moto's ADV topo"]]) {
+    await step(m, "desk", `Turning ${label} in 3D paints each piece of ground once`, async () => {
+      const DESK_MAP_PAINTS = 4;
+      const page = m.page;
+      if (sport === "mtb") {
+        await page.goto(SITE + "index.html", { waitUntil: "domcontentloaded", timeout: 60_000 });
+        await page.waitForSelector("#sportMapBtn", { timeout: 30_000 });
+        await page.locator("dialog.tf-terms [data-terms=ok]").click({ timeout: 6000 }).catch(() => {});
+        await wait(1500); await page.keyboard.press("Escape").catch(() => {});
+      }
+      await tap(page, "#sportMapBtn"); await tap(page, `#sportMenu [data-sport=${sport}]`);
+      await page.waitForFunction((s) => (document.getElementById("sport") || {}).value === s, sport, { timeout: 8000 });
+      await wait(6000); await page.keyboard.press("Escape").catch(() => {});
+      const in3d = () => page.evaluate(() => !!(document.querySelector(".is3d") && window.tf3dGl && window.tf3dGl() && window.tf3dGl().terrain));
+      if (!(await in3d())) { await tap(page, "#btn3d"); await page.waitForFunction(() => !!document.querySelector(".is3d"), null, { timeout: 15_000 }).catch(() => {}); await wait(6000); }
+      if (!(await in3d())) throw new Error("the 3D map didn't open");
+      await page.evaluate(() => window.tf3dGl().jumpTo({ center: [-122.72, 50.3], zoom: 12.6, pitch: 58, bearing: 30 }));
+      await page.waitForFunction(() => { const g = window.tf3dGl(); return g.loaded() && !g.isMoving() && g.areTilesLoaded(); }, null, { timeout: 60_000 }).catch(() => {});
+      await wait(5000);
+      const drawn = await page.evaluate(() => window.tf3dGl().getLayersOrder().filter((id) => id.startsWith("adv-")).length);
+      if (!drawn) throw new Error("the map style drawn live isn't on the 3D map here (nothing to check)");
+      await page.evaluate(() => {
+        const g = window.tf3dGl(), pool = g.painter.renderToTexture.pool;
+        const s = window.tfMapTurn = { paints: 0, frames: 0, stacks: 0 };
+        if (!pool.tfMapTurn) { pool.tfMapTurn = true; const stamp = pool.stampObject; pool.stampObject = function () { if (g.isMoving()) window.tfMapTurn.paints++; return stamp.apply(this, arguments); }; }
+        if (!g.tfMapTurn) { g.tfMapTurn = true; g.on("render", () => { const w = window.tfMapTurn; if (g.isMoving()) { w.frames++; w.stacks = Math.max(w.stacks, (g.painter.renderToTexture._stacks || []).length); } }); }
+      });
+      const r = await page.evaluate(() => { const b = window.tf3dGl().getCanvas().getBoundingClientRect(); return [b.left + b.width / 2, b.top + b.height / 2]; });
+      await page.mouse.move(r[0], r[1]);
+      await page.mouse.down({ button: "right" });
+      for (let i = 1; i <= 30; i++) { await page.mouse.move(r[0] + i * 12, r[1] + Math.sin(i / 5) * 15); await wait(40); }
+      await page.mouse.up({ button: "right" });
+      await page.waitForFunction(() => !window.tf3dGl().isMoving(), null, { timeout: 20_000 }).catch(() => {});
+      const t = await page.evaluate(() => window.tfMapTurn);
+      const per = t.frames ? Math.round((t.paints / t.frames) * 10) / 10 : 0;
+      console.log(`    (${per} pieces of ground painted per frame of the turn over ${t.frames} frames, in ${t.stacks} layer(s) of pictures)`);
+      if (!t.frames) throw new Error("the mouse didn't turn the map");
+      if (t.stacks !== 1) throw new Error(`the ground is painted in ${t.stacks} layers of pictures (1 expected: a layer over the ground sits between the ground's layers)`);
+      if (per > DESK_MAP_PAINTS) throw new Error(`${per} pieces of ground were painted per frame of the turn (at most ${DESK_MAP_PAINTS}: only the ground coming into view)`);
+    }, 0);
+  }
+  // The photo maps while turning (alex's second recording that night, 10:22 PM, Fishing in 3D on Satellite at Whistler:
+  // "other sport does it too"; 15 to 28 new frames a second with short stops). The photos were ~1,450 small pictures
+  // in view on a wide screen and MapLibre went through each of them several times a frame (~21 ms of processor work a
+  // frame). On a computer they now come four to a picture, the same pixels (map3d.js "tfquad"): fails when the
+  // Satellite photo is back to more than DESK_SAT_PICTURES pictures in view, or when a picture is less than 512 px
+  // (a 256 px one at this size would be half as sharp). Before the fix: ~520 pictures at this window size.
+  await step(m, "desk", "Turning a photo map in 3D juggles a quarter as many pictures, as sharp as before", async () => {
+    const DESK_SAT_PICTURES = 260;
+    const page = m.page;
+    await tap(page, "#sportMapBtn"); await tap(page, "#sportMenu [data-sport=fish]");
+    await page.waitForFunction(() => (document.getElementById("sport") || {}).value === "fish", null, { timeout: 8000 });
+    await wait(6000); await page.keyboard.press("Escape").catch(() => {});
+    const in3d = () => page.evaluate(() => !!(document.querySelector(".is3d") && window.tf3dGl && window.tf3dGl() && window.tf3dGl().terrain));
+    if (!(await in3d())) { await tap(page, "#btn3d"); await page.waitForFunction(() => !!document.querySelector(".is3d"), null, { timeout: 15_000 }).catch(() => {}); await wait(6000); }
+    if (!(await in3d())) throw new Error("the 3D map didn't open");
+    await page.evaluate(() => window.tf3dGl().jumpTo({ center: [-122.965, 50.12], zoom: 12.8, pitch: 60, bearing: 40 }));
+    await page.waitForFunction(() => { const g = window.tf3dGl(); return g.loaded() && !g.isMoving() && g.areTilesLoaded(); }, null, { timeout: 60_000 }).catch(() => {});
+    await wait(4000);
+    const sat = () => page.evaluate(() => {
+      const tm = window.tf3dGl().style.tileManagers.sat, tiles = tm && tm.used && tm._inViewTiles;
+      if (!tiles) return null;
+      const ids = tiles.getAllIds(), px = ids.map((k) => { const x = tiles.getTileById(k); return x && x.texture && x.texture.size ? x.texture.size[0] : 0; }).filter((w) => w > 1);
+      return { n: ids.length, loaded: px.length, small: px.filter((w) => w < 512).length };
+    });
+    let most = await sat();
+    if (!most) throw new Error("the Satellite photo isn't on the 3D map in Fishing (nothing to check)");
+    const r = await page.evaluate(() => { const b = window.tf3dGl().getCanvas().getBoundingClientRect(); return [b.left + b.width / 2, b.top + b.height / 2]; });
+    await page.mouse.move(r[0], r[1]);
+    await page.mouse.down({ button: "right" });
+    for (let i = 1; i <= 30; i++) { await page.mouse.move(r[0] + i * 12, r[1] + Math.sin(i / 5) * 15); await wait(40); if (i % 5 === 0) { const s = await sat(); if (s && s.n > most.n) most = s; } }
+    await page.mouse.up({ button: "right" });
+    await page.waitForFunction(() => !window.tf3dGl().isMoving(), null, { timeout: 20_000 }).catch(() => {});
+    const end = await sat();
+    console.log(`    (${most.n} Satellite pictures in view at most; ${end.loaded} on the graphics card, ${end.small} of them under 512 px)`);
+    if (most.n > DESK_SAT_PICTURES) throw new Error(`${most.n} Satellite pictures are in view (at most ${DESK_SAT_PICTURES}: four photos to a picture on a computer)`);
+    if (end.small) throw new Error(`${end.small} of the ${end.loaded} Satellite pictures are under 512 px: less sharp than the four 256 px photos they stand for`);
+  }, 0);
+  await m.ctx.close();
 }
 
 // The ride page (My rides, recording) on its own.

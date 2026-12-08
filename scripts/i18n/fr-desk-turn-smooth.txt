@@ -1,0 +1,1 @@
+Turning the 3D map on a computer is smoother in every sport: the map does less work for each frame, with the same sharpness. ||| La rotation de la carte 3D à l'ordinateur est plus fluide dans tous les sports : la carte fait moins de travail à chaque image, avec la même netteté.
