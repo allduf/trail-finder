@@ -1,0 +1,1 @@
+Adventure moto: ADV topo now stays ADV topo, with its elevation lines, when you switch to 3D in the iPhone and Android apps. ||| Moto d'aventure : la carte Topo ADV reste maintenant Topo ADV, avec ses courbes de niveau, quand vous passez en 3D dans les applications iPhone et Android.
