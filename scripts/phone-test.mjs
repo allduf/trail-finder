@@ -3870,8 +3870,9 @@ async function deskTurn() {
       await wait(6000); await page.keyboard.press("Escape").catch(() => {});
       await tap(page, "#btn3d");
       let last = "3D asked for";
-      for (let i = 1; i <= 10; i++) {
+      for (let i = 1; i <= 14; i++) {
         await wait(2500);
+        if (i === 5) await page.evaluate(() => window.tf3dGl().jumpTo({ center: [-122.72, 50.3], zoom: 12.6, pitch: 58, bearing: 30 })).catch((e) => { console.log(`    (probe: page gone at the camera move; last: ${last})`); throw new Error(`page gone at the camera move (${last})`); });
         const s = await page.evaluate(() => {
           const g = window.tf3dGl && window.tf3dGl(), rtt = g && g.painter.renderToTexture, pool = rtt && rtt.pool;
           return `${g ? "3D open" : "no 3D yet"}, ${g && g.terrain ? "terrain" : "no terrain"}, ${rtt ? (rtt._stacks || []).length : 0} layer(s) of pictures, ${pool ? pool._objects.length : 0} buffers at ${pool ? pool._tileSize : 0} px, ${window.tfMoves || 0} moves held back, shade ${g && g.getLayer("shade") ? g.getLayoutProperty("shade", "visibility") || "visible" : "none"}`;
@@ -3897,7 +3898,7 @@ async function deskTurn() {
       await page.waitForFunction((s) => (document.getElementById("sport") || {}).value === s, sport, { timeout: 8000 });
       await wait(6000); await page.keyboard.press("Escape").catch(() => {});
       const in3d = () => page.evaluate(() => !!(document.querySelector(".is3d") && window.tf3dGl && window.tf3dGl() && window.tf3dGl().terrain));
-      if (!(await in3d())) { await tap(page, "#btn3d"); await page.waitForFunction(() => !!document.querySelector(".is3d"), null, { timeout: 15_000 }).catch(() => {}); await wait(6000); }
+      if (!(await in3d().catch(() => { throw new Error("the page went away after the sport was picked"); }))) { await tap(page, "#btn3d"); await page.waitForFunction(() => !!document.querySelector(".is3d"), null, { timeout: 15_000 }).catch(() => {}); await wait(6000); }
       if (!(await in3d().catch((e) => { throw new Error(`the page went away while the 3D map opened: ${String(e.message || e).split("\n")[0]}`); }))) throw new Error("the 3D map didn't open");
       // What the map holds, every 3 s until it has loaded: if the page goes away (a crash), the error says how far it got.
       const state = () => page.evaluate(() => {
@@ -3906,7 +3907,8 @@ async function deskTurn() {
         return { done: g.loaded() && !g.isMoving() && g.areTilesLoaded(), text: `${rtt ? (rtt._stacks || []).length : 0} layer(s) of pictures, ${pool ? pool._objects.length : 0} paint buffers at ${pool ? pool._tileSize : 0} px, ${tiles} map pieces, ${g.getLayersOrder().length} layers` };
       });
       let last = `before the camera moved: ${(await state().catch((e) => { throw new Error(`the page went away once the 3D map was open: ${String(e.message || e).split("\n")[0]}`); })).text}`;
-      await page.evaluate(() => window.tf3dGl().jumpTo({ center: [-122.72, 50.3], zoom: 12.6, pitch: 58, bearing: 30 }));
+      console.log(`    (${last})`);
+      await page.evaluate(() => window.tf3dGl().jumpTo({ center: [-122.72, 50.3], zoom: 12.6, pitch: 58, bearing: 30 })).catch((e) => { throw new Error(`the page went away as the camera moved (${last})`); });
       for (let i = 0; i < 22; i++) {
         await wait(3000);
         const s = await state().catch((e) => { console.log(`    (${last}; then: ${String(e.message || e).split("\n")[0]})`); throw new Error(`the page went away ${(i + 1) * 3} s after the camera moved (${last})`); });
