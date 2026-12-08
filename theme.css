@@ -317,9 +317,12 @@ label.toggle.off { background: transparent; border: 1px dashed var(--line); box-
 /* 4 map style tiles (alex, 2026-10-24) and on/off switches instead of Off/On pills */
 /* Computer: a small "Layers" title with a close button at the top of the menu (alex's recording 2026-12-08: hard to close).
    Phones get the bigger one in the full-height panel below. */
+.layers-menu .lm-top { display: none; }
+@media (min-width: 761px) {
 .layers-menu .lm-top { display: flex; align-items: center; justify-content: space-between; position: sticky; top: -12px; z-index: 1; background: var(--panel); margin: -12px -12px 0; padding: 8px 8px 6px 14px; border-radius: 16px 16px 0 0; }
 .layers-menu .lm-top b { font-size: .95rem; }
 .map-tools .layers-menu .lm-top button { width: 32px; height: 32px; padding: 0; flex: none; justify-content: center; border: 0; background: var(--chip, #eee); color: var(--fg); border-radius: 50%; font-size: .95rem; cursor: pointer; }
+}
 .layers-menu .lm-tiles { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
 .map-tools .layers-menu .lm-tiles button { height: 58px; padding: 4px 2px; border-radius: 12px; border: 2px solid var(--line); justify-content: center; align-items: flex-end; font-size: .72rem; font-weight: 700; line-height: 1.1; text-align: center; }
 .map-tools .layers-menu .lm-tiles button[aria-checked="true"] { border-color: var(--forest); box-shadow: 0 0 0 1px var(--forest); }

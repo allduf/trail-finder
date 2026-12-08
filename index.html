@@ -7513,7 +7513,7 @@ out body;`;
     // every zone a wide view touches (each is 0.2-4 MB and goes to the 3D map with every copy).
     const view = map.getZoom() < ROAD_MIN_ZOOM ? map.getBounds().pad(-0.25) : map.getBounds();
     ZONES.filter((z) => z.bounds.intersects(view)).forEach(roadZone);
-    caIndexLoad().then(() => { if (map.getZoom() >= ROAD_LOAD_ZOOM) caZonesIn([map.getBounds()]).forEach(roadZone); });
+    caIndexLoad().then(() => { if (map.getZoom() >= ROAD_LOAD_ZOOM) caZonesIn([map.getZoom() < ROAD_MIN_ZOOM ? map.getBounds().pad(-0.25) : map.getBounds()]).forEach(roadZone); });
   }
   // Outside the home zones: the Canada map chunks' roads (ca/r/<chunk>.json, OpenStreetMap roads near MTB trails,
   // scripts/build-canada-roads.mjs), for the chunks ca/r/index.json lists.
@@ -7964,7 +7964,7 @@ out body;`;
   function layerStatsNow() {
     const lm = $("layersMenu"), rs = $("roadsStat"), fs = $("firesStat");
     if (!lm || lm.hidden || !rs || !fs) return;
-    const view = map.getBounds(), zoomed = map.getZoom() >= ROAD_DRAW_ZOOM;   // as far out as the roads are drawn
+    const view = map.getBounds(), zoomed = map.getZoom() >= ROAD_MIN_ZOOM;   // further out, the view's zones may not all be loaded
     // Forest roads: km in view by status, the worst first.
     let road = "";
     if (!zoomed) road = statLine([[null, state.roads ? "Zoom in to see each road's status" : "Good, rough, closed or washed out: zoom in"]]);
@@ -8146,7 +8146,7 @@ out body;`;
   }
   // The roads under a click, closest first per source (for the status popup).
   function roadsAt(ll) {
-    if (!state.roads || map.getZoom() < ROAD_MIN_ZOOM) return [];
+    if (!state.roads || map.getZoom() < ROAD_DRAW_ZOOM) return [];   // a road drawn in its colour can be tapped
     const p = map.latLngToLayerPoint(ll), pad = map.layerPointToLatLng(p.add([PICK_PX, PICK_PX]));
     const box = L.latLngBounds([2 * ll.lat - pad.lat, 2 * ll.lng - pad.lng], [pad.lat, pad.lng]);
     const best = {};
@@ -8203,7 +8203,7 @@ out body;`;
   $("roadsBtn").addEventListener("click", () => {
     state.roads = !state.roads; store.set("roads", state.roads);
     syncRoadsBtn(); loadRoads(); drawRoads(); renderKey(); layerStats();
-    if (state.roads && map.getZoom() < ROAD_MIN_ZOOM) setStatus("Zoom in to see the forest roads.");
+    if (state.roads && map.getZoom() < ROAD_LOAD_ZOOM) setStatus("Zoom in to see the forest roads.");
     drawRoadExtras();
   });
   map.on("moveend", () => { loadRoads(); drawRoads(); });
@@ -8557,16 +8557,19 @@ out body;`;
     // Computer: the menu opens under the Layers button, never over it, so a second click on Layers closes it again
     // (alex's recording 2026-12-08: the open menu covered its own button and had no close button: "hard to close").
     layersMenu.hidden = !open;
-    if (open && !phoneMQ.matches && layersBtn.offsetParent === layersMenu.offsetParent) {
-      layersMenu.style.top = layersBtn.offsetTop + layersBtn.offsetHeight + 6 + "px";
-      layersMenu.style.maxHeight = Math.max(240, innerHeight - layersBtn.getBoundingClientRect().bottom - 72) + "px";
-    } else if (open) layersMenu.style.top = layersMenu.style.maxHeight = "";
+    placeLayers();
     document.body.classList.toggle("lm-open", open);   // phones: the panel steps aside while Layers fills the screen
     layersBtn.setAttribute("aria-expanded", String(open));
     layersBtn.classList.toggle("open", open);
     layersBtn.parentElement.classList.toggle("menu-open", open);
     if (open) layerStats();   // the status after Forest roads and Wildfires
   }
+  function placeLayers() {
+    const desk = !layersMenu.hidden && !phoneMQ.matches && layersBtn.offsetParent === layersMenu.offsetParent;
+    layersMenu.style.top = desk ? layersBtn.offsetTop + layersBtn.offsetHeight + 6 + "px" : "";
+    layersMenu.style.maxHeight = desk ? Math.max(160, innerHeight - layersBtn.getBoundingClientRect().bottom - 72) + "px" : "";
+  }
+  addEventListener("resize", () => { if (!layersMenu.hidden) placeLayers(); });   // a turned tablet, a resized window: phone panel or computer menu again
   layersBtn.addEventListener("click", () => setLayersOpen(layersMenu.hidden));
   $("lmClose").addEventListener("click", () => setLayersOpen(false));
   document.addEventListener("click", (e) => { if (!layersMenu.hidden && !layersMenu.contains(e.target) && !layersBtn.contains(e.target)) setLayersOpen(false); });
