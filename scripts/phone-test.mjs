@@ -1107,10 +1107,18 @@ async function sportRun(sport, dev) {
       await page.waitForFunction(() => window.tfHike && !window.tfHike.busy(), null, { timeout: 30_000 }).catch(() => {});
       await wait(1500);
       // Opened as the Today card opens a hike (tfHike.open), by its OpenStreetMap way (way 1559191416).
-      const name = await page.evaluate(() => { const H = window.tfHike; if (!H || !H.open || !H.open("w1559191416")) return ""; const h = document.querySelector("#hkHike:not([hidden]) h3"); return h ? h.textContent : ""; });
-      if (name !== "Old Office Space Approach") { note(p, sport, "Hike card start gap: Old Office Space Approach not on the map here (skipped)", true, ""); await page.evaluate(() => window.tfSnapTo && window.tfSnapTo("peek")); return; }
+      // Tried again for up to 15 s: on a busy test machine the hikes in view can still be loading after 1.5 s. A skip
+      // closes whatever card is open, so the next screens aren't checked under it (CI 2026-12-08: a skip left a card's
+      // "← Back Hikes" bar over the Hikes tab's search and failed the layout check).
+      const name = await page.waitForFunction(() => { const H = window.tfHike; if (!H || !H.open || (H.busy && H.busy()) || !H.open("w1559191416")) return false; const h = document.querySelector("#hkHike:not([hidden]) h3"); return h ? h.textContent : false; }, null, { timeout: 15_000, polling: 1000 })
+        .then((h) => h.jsonValue(), () => "");
+      const skip = async (why) => {
+        note(p, sport, why, true, "");
+        await page.evaluate(() => { const c = document.querySelector("#hkHike:not([hidden]) [data-close]"); if (c) c.click(); const b = document.getElementById("navBack"); if (b && !b.hidden) b.click(); window.tfSnapTo && window.tfSnapTo("peek"); });
+      };
+      if (name !== "Old Office Space Approach") { await skip("Hike card start gap: Old Office Space Approach not on the map here (skipped)"); return; }
       const t = await page.evaluate(() => document.getElementById("hkHike").textContent);
-      if (!/Start at Lower Chek Parking/.test(t)) { note(p, sport, "Hike card start gap: its start isn't Lower Chek Parking any more (skipped)", true, ""); await page.evaluate(() => window.tfSnapTo && window.tfSnapTo("peek")); return; }
+      if (!/Start at Lower Chek Parking/.test(t)) { await skip("Hike card start gap: its start isn't Lower Chek Parking any more (skipped)"); return; }
       if (!/The trail on the map starts [\d.,]+ k?m from Lower Chek Parking/.test(t)) throw new Error("the card says \"Start at Lower Chek Parking\" with nothing about the trail on the map starting far from it");
       await page.evaluate(() => document.querySelector("#hkHike [data-hk=link]").click());
       await page.locator("#tfRisk [data-rk=ok]").click({ timeout: 5000 }).catch(() => {});
