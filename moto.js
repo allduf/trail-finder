@@ -1253,7 +1253,7 @@ body:not(.sport-moto) .mt-flybar { display: none !important; }
     mix: { label: "Mix", sub: "some dirt" },
     paved: { label: "Paved", sub: "back roads" },
   };
-  let planning = false, planPts = store.get("motoPlan", []), planStyle = store.get("motoStyle", "dirt"), planLoop = store.get("motoLoop", false), route = null, routeSeq = 0, routeErr = "";
+  let planning = false, planPts = store.get("motoPlan", []), planStyle = store.get("motoStyle", "dirt"), planLoop = store.get("motoLoop", false), useToday = store.get("motoNow", true) !== false, route = null, routeSeq = 0, routeErr = "";
   const planBar = document.createElement("div");
   planBar.className = "mt-planbar"; planBar.hidden = true;
   planBar.innerHTML = `<span id="mtPlanTip">Tap the map: start, then where you want to go</span><button type="button" id="mtPlanUndo">↶</button><button type="button" class="go" id="mtPlanDone">Done</button>
@@ -1304,7 +1304,7 @@ body:not(.sport-moto) .mt-flybar { display: none !important; }
     const c = await closuresOf(r, r.file ? [] : r.pts).catch(() => null);
     if (!c || route !== r) return;
     const had = (x) => before && before.items.some((y) => y.label === x.label);
-    const fresh = c.items.filter((x) => x.stop && !x.atPoint && !had(x));
+    const fresh = c.items.filter((x) => goAround(x) && !x.atPoint && !had(x));
     r.closures = c;
     if (fresh.length && !r.file && !(window.tfRide && window.tfRide.riding && window.tfRide.riding())) {
       liveNote = `${fresh.map((x) => x.label).join("; ")}. Planned again around it.`;
@@ -1412,7 +1412,10 @@ body:not(.sport-moto) .mt-flybar { display: none !important; }
   // One ask to the router, then the surfaces along it. excl: points whose roads it must not use (Valhalla's
   // exclude_locations: the road a point sits on is left out).
   async function routeOnce(locs, excl, cx) {
-    const body = { locations: locs.map((p, i) => ({ lat: p[0], lon: p[1], type: i === 0 || i === locs.length - 1 ? "break" : "through" })),
+    // A point on the way is "via": the route may turn round there. "through" forbids turning at it, so a point at the end of
+    // a side road sent the route on past it to the next place it could turn, and back: a hook of about 1 km (alex's
+    // error alert 2026-12-07, "Route doubles back (Moto route, back, 976 m)" on a Whistler, Gold Bridge, Lillooet loop).
+    const body = { locations: locs.map((p, i) => ({ lat: p[0], lon: p[1], type: i === 0 || i === locs.length - 1 ? "break" : "via" })),
       costing: "motorcycle", costing_options: { motorcycle: { ...costing(), ...cx } }, directions_options: { units: "kilometers", language: "en-US" } };
     if (excl.length) body.exclude_locations = excl.map((p) => ({ lat: p[0], lon: p[1] }));
     const r = await postJ(`${VALHALLA}/route`, body, 40000);
@@ -1429,7 +1432,30 @@ body:not(.sport-moto) .mt-flybar { display: none !important; }
       }
     }
     parts.forEach((x) => { x.pts = line.slice(x.a, Math.max(x.a + 2, x.b + 1)); });
-    return { pts: locs, line, parts: parts.filter((x) => x.pts.length > 1), km: r.trip.summary.length, time: r.trip.summary.time, ferry: r.trip.summary.has_ferry, style: planStyle, edges: null, name: "",
+    let km = r.trip.summary.length, time = r.trip.summary.time, out = line;
+    // What still turns round on itself away from your points (noback.js: a stretch out and back on top of itself, 60 m or
+    // more) is cut, so no route has a hook in it, anywhere (alex 2026-12-07: "fix the code so all the result will be the same").
+    const NB = window.tfNoBack;
+    if (NB && legAt.length === 1 && line.length > 2) {
+      // Cut at the road's own corner where it turned off and came back (the same point twice), so the line stays on the
+      // map's roads and its surfaces are still read edge by edge.
+      let cut = line, lost = 0;
+      for (const h of NB.find(line, { keep: keepIdx(line, locs) }).filter((x) => x.kind === "back").reverse()) {
+        let best = null;
+        for (let k = h.i; k >= Math.max(0, h.i - 30) && !best; k--) for (let l = h.j; l <= Math.min(cut.length - 1, h.j + 30); l++) if (NB.dist(cut[k], cut[l]) < 1.5) { best = [k, l]; break; }
+        if (!best) continue;
+        let m = 0;
+        for (let q = best[0] + 1; q <= best[1]; q++) m += NB.dist(cut[q - 1], cut[q]);
+        cut = cut.slice(0, best[0] + 1).concat(cut.slice(best[1] + 1));
+        lost += m / 1000;
+      }
+      if (cut !== line && cut.length > 1) {
+        if (lost > 0 && lost < km) { time *= (km - lost) / km; km -= lost; }
+        out = cut; reindexParts(parts, out); legAt[0] = [0, out.length];
+        parts.forEach((x) => { x.pts = out.slice(x.a, Math.max(x.a + 2, x.b + 1)); });
+      }
+    }
+    return { pts: locs, line: out, parts: parts.filter((x) => x.pts.length > 1), km, time, ferry: r.trip.summary.has_ferry, style: planStyle, edges: null, name: "",
       closures: null, avoided: [], excl: excl.slice(), legAt };
   }
   // The route server, or with no signal (or no answer from it) the roads of the saved offline maps (moto-roads.js,
@@ -1476,16 +1502,36 @@ body:not(.sport-moto) .mt-flybar { display: none !important; }
       const pts = line.slice(base, base + n);
       try { const at = await trace(pts, "edge_walk"); if (at && at.edges) return { pts, edges: at.edges }; } catch (e) { /* matched below */ }
       // Map matching takes at most 200 km at a time (a 229 km loop from Whistler had no surfaces, 2026-12-01): in pieces
-      // of about 150 km, joined.
+      // of about 150 km, joined. A piece also ends where the line turns round (at a point you put in, part way along a
+      // road): the exact walk can't turn round inside a road, and map matching then went on to the next corner and back,
+      // a 1 km hook the router never drew (alex's error alert 2026-12-07, "Route doubles back" on a Whistler, Gold Bridge,
+      // Lillooet loop). So each piece is walked exactly first, and only a piece that can't be is matched to the map.
+      const head = (a, b) => Math.atan2((b[1] - a[1]) * Math.cos((a[0] * Math.PI) / 180), b[0] - a[0]);
+      const cutAt = new Set();
+      for (let i = 1, prev = null; i < pts.length; i++) {
+        if (pts[i][0] === pts[i - 1][0] && pts[i][1] === pts[i - 1][1]) continue;
+        const h = head(pts[i - 1], pts[i]);
+        if (prev && prev.h != null) { let t = Math.abs(h - prev.h); if (t > Math.PI) t = 2 * Math.PI - t; if (t > (150 * Math.PI) / 180) cutAt.add(i - 1); }
+        prev = { h };
+      }
       const pieces = [];
-      for (let i = 1, from = 0, run = 0; i < pts.length; i++) { run += kmBetween(pts[i - 1], pts[i]); if (run >= 150 || i === pts.length - 1) { pieces.push(pts.slice(from, i + 1)); from = i; run = 0; } }
-      const got = await Promise.all(pieces.map((q) => trace(q, "map_snap").catch(() => null)));
-      if (pieces.length && got.every((at) => at && at.edges && at.shape)) {
+      for (let i = 1, from = 0, run = 0; i < pts.length; i++) {
+        run += kmBetween(pts[i - 1], pts[i]);
+        if (run >= 150 || cutAt.has(i) || i === pts.length - 1) { if (i > from) pieces.push(pts.slice(from, i + 1)); from = i; run = 0; }
+      }
+      const got = await Promise.all(pieces.map(async (q) => {
+        if (q.length < 2) return null;
+        const w = await trace(q, "edge_walk").catch(() => null);
+        if (w && w.edges && w.edges.length) return { edges: w.edges, shape: q };
+        const m = await trace(q, "map_snap").catch(() => null);
+        return m && m.edges && m.shape ? { edges: m.edges, shape: decode6(m.shape) } : null;
+      }));
+      if (pieces.length && got.every(Boolean)) {
         const all = [], eds = [];
         for (const at of got) {
           const base = all.length ? all.length - 1 : 0;
           if (all.length) all.pop();
-          all.push(...decode6(at.shape));
+          all.push(...at.shape);
           at.edges.forEach((e) => eds.push({ ...e, begin_shape_index: e.begin_shape_index + base, end_shape_index: e.end_shape_index + base }));
         }
         return { pts: all, edges: eds };
@@ -1515,7 +1561,12 @@ body:not(.sport-moto) .mt-flybar { display: none !important; }
     repaintGL(); setTimeout(repaintGL, 400);   // the terms card closed over the map: drawn again (see setPlanning)
     $("mtRoute").hidden = false;
     renderRoute(true);
-    let excl = avoidMine.map((a) => [a[0], a[1]]), r, best = null, lastAdd = [], cx = null, win = null;
+    let excl = avoidMine.map((a) => [a[0], a[1]]), r, best = null, lastAdd = [], cx = null, win = null, cand = null, shown = false;
+    // One answer per plan (alex 2026-12-07: Mix and Most dirt "keep changing" between a 336 km route over the Hurley and the
+    // 457 to 507 km one around it; "fix the code so all the result will be the same"): a route shows once its closures are
+    // checked and gone around, not first unchecked and then swapped. If that takes over 8 s, the newest one shows, marked
+    // as still being checked.
+    const slowT = setTimeout(() => { if (my === routeSeq && cand && !best) { shown = true; route = cand; drawRoute(); renderRoute(); drawRange(); } }, 8000);
     const avoided = [], note = liveNote;
     liveNote = "";
     roadLive(L.latLngBounds(locs));   // the road events start loading while the router works
@@ -1532,10 +1583,11 @@ body:not(.sport-moto) .mt-flybar { display: none !important; }
       if (my !== routeSeq) return;
       // A gate or barrier is one point a mapper put on the map, and can be wrong: when going around it alone is a long
       // way round (alex: 581 km instead of about 120), keep the shorter route and say what's on it.
-      if (best && lastAdd.every((x) => x.type === "feat" || x.type === "cond") && r.km > best.km * 1.4 + 20) { best.longWay = Math.round(r.km - best.km); best.noWay = true; avoided.splice(avoided.length - lastAdd.length); break; }
+      if (best && lastAdd.every((x) => x.type === "feat" || x.type === "cond" || x.type === "rider") && r.km > best.km * 1.4 + 20) { best.longWay = Math.round(r.km - best.km); best.noWay = true; avoided.splice(avoided.length - lastAdd.length); break; }
       r.avoided = avoided.slice();
       r.checking = true;
-      if (!best) { route = r; drawRoute(); renderRoute(); drawRange(); }
+      cand = r;
+      if (shown && !best) { route = r; drawRoute(); renderRoute(); drawRange(); }
       if (!r.offline) {   // the saved maps' route already knows its surfaces
         const ed = await edgesOf(r.line, r.legAt);
         if (ed.line !== r.line) { reindexParts(r.parts, ed.line); r.line = ed.line; }
@@ -1568,11 +1620,12 @@ body:not(.sport-moto) .mt-flybar { display: none !important; }
       if (my !== routeSeq) return;
       r.checking = false;
       best = r;
-      const add = r.closures ? r.closures.items.filter((x) => x.stop && x.p && !x.atPoint && !excl.some((q) => kmBetween(q, x.p) < 0.05)) : [];
+      const add = r.closures ? r.closures.items.filter((x) => goAround(x) && x.p && !x.atPoint && !excl.some((q) => kmBetween(q, x.p) < 0.05)) : [];
       if (!add.length || round === 3) break;
       lastAdd = add;
       add.forEach((x) => { excl.push(x.p); avoided.push(x); });
     }
+    clearTimeout(slowT);
     route = best;
     route.checking = false;
     route.liveNote = note;
@@ -1592,6 +1645,13 @@ body:not(.sport-moto) .mt-flybar { display: none !important; }
   const FEAT_STOP = { gate_locked: "Locked gate", impasse: "Barrier across the road", bridge_out: "Bridge out" };
   const AREA_STOP = { mvpr: "Closed to motor vehicles", eco: "Ecological reserve: no motor vehicles", wilderness: "Wilderness area: no motor vehicles", military: "Military land: closed" };
   const FIRE_STOP = { perim: true, restr: true, order: true };
+  // "Today's road conditions" (alex 2026-12-07: "we should add if we want to take the current road condition or not ...
+  // the route could be different"). On: the route goes around what closes a road today (511 closures and snow or ice,
+  // wildfire closures, roads snowed in this time of year, and riders' recent reports of a washout, a locked gate or snow).
+  // Off: only what lasts (forest road status, gates, barriers, bridges out, no-motor areas); today's items stay listed.
+  const RIDER_STOP = { washout: 1, gate: 1, snow: 1 };   // riders' reports from the last 7 days that are gone around
+  const NOW_T = new Set(["511", "cond", "fire", "season", "rider"]);
+  const goAround = (x) => x.stop && (useToday || !NOW_T.has(x.type));
   let avoidMine = store.get("motoAvoid", []);   // [lat, lon, label]: what the rider chose to go around
   const inRing = (p, ring) => {
     let inside = false;
@@ -1873,7 +1933,7 @@ body:not(.sport-moto) .mt-flybar { display: none !important; }
     // Rider road reports within 60 m: dated and from riders, so a line to check, never a closure the route goes around by
     // itself (Go around is the rider's choice).
     const rr = await rrP, R = RR();
-    if (R) rr.list.forEach(({ r: x, hit }) => add({ type: "rider", stop: false, label: R.label(x), p: hit.s.p, a: hit.s.i, b: hit.s.i }));
+    if (R) rr.list.forEach(({ r: x, hit }) => add({ type: "rider", stop: !!(useToday && RIDER_STOP[x.kind]) && Date.now() - Date.parse(x.created_at) < 7 * 864e5, label: R.label(x), p: hit.s.p, a: hit.s.i, b: hit.s.i }));
     items.sort((x, y) => x.a - y.a);
     return { items, failed: [!d.roads.ok && "forest roads", !d.areas.ok && "parks and closures", !d.fires.ok && "wildfires", ...live.failed, ...rr.failed].filter(Boolean), at: Date.now(), riders: !!R && R.ready() };
   }
@@ -1937,17 +1997,18 @@ body:not(.sport-moto) .mt-flybar { display: none !important; }
     if (!c) return `<div class="mt-warn hard">Couldn't check the closures on this route. Check the province's road reports before you go.</div>`;
     const show = (x) => `<button type="button" data-show="${x.a},${Math.max(x.a + 1, x.b)}">Show</button>`;
     // Rider road reports in their own list after the official warnings, so they never push one of those off the card.
-    const stops = c.items.filter((x) => x.stop), warns = c.items.filter((x) => !x.stop && x.type !== "rider"), riders = c.items.filter((x) => x.type === "rider");
+    const stops = c.items.filter((x) => x.stop), warns = c.items.filter((x) => !x.stop && x.type !== "rider"), riders = c.items.filter((x) => !x.stop && x.type === "rider");
     let h = r.liveNote ? `<div class="mt-warn hard"><b>${r.file ? "Changed since you opened it" : "Changed since you planned it"}:</b> ${esc(r.liveNote)}</div>` : "";
     if (r.avoided.length) h += `<div class="mt-warn ok"><b>Went around ${r.avoided.length === 1 ? "a closure" : `${r.avoided.length} closures`}:</b> ${r.avoided.map((x) => esc(x.label)).join("; ").replace(/([^.…])$/, "$1.")}</div>`;
-    h += stops.map((x) => `<div class="mt-warn"><b>Closed on this route:</b> ${esc(dot(x.label))} ${r.file ? "" : x.atPoint ? "One of your points is right there: move it to go around." : r.longWay && (x.type === "feat" || x.type === "cond") ? `Going around it adds ${r.longWay} km, so the route goes through: check it before you go.` : r.noWay ? "No way around it was found for this style." : ""} ${show(x)}</div>`).join("");
+    h += stops.map((x) => `<div class="mt-warn"><b>${x.type === "rider" ? "Reported on this route" : "Closed on this route"}:</b> ${esc(dot(x.label))} ${r.file ? "" : x.atPoint ? "One of your points is right there: move it to go around." : !goAround(x) ? "Today's road conditions are off, so the route doesn't go around it." : r.longWay && (x.type === "feat" || x.type === "cond" || x.type === "rider") ? `Going around it adds ${r.longWay} km, so the route goes through: check it before you go.` : r.noWay ? "No way around it was found for this style." : ""} ${show(x)}</div>`).join("");
     const warnHtml = (x) => `<div class="mt-warn hard">${esc(dot(x.label))} ${show(x)}${x.p && !x.atPoint && !r.file ? ` <button type="button" data-avoid="${x.p[0].toFixed(5)},${x.p[1].toFixed(5)}">Go around</button>` : ""}</div>`;
     h += warns.slice(0, 6).map(warnHtml).join("") + riders.slice(0, 6).map(warnHtml).join("");
     if (riders.length > 6) h += `<p class="mt-note">${riders.length - 6} more rider road reports on this route: see the map.</p>`;
     if (!stops.length && !warns.length && !riders.length) h += `<div class="mt-warn info">No ${r.avoided.length ? "other " : ""}closures, locked gates, washouts, bad forest roads or fire closures mapped on this route.</div>`;
     if (avoidMine.length) h += `<p class="mt-note">You chose to go around ${avoidMine.length} spot${avoidMine.length === 1 ? "" : "s"}. <button type="button" class="mt-link" data-r="unavoid">Stop going around them</button></p>`;
     h += `<p class="mt-note">${r.offline ? "Checked with what is saved on this phone (no signal)" : "Checked"}: forest road status and gates (BC and Alberta from the government and OpenStreetMap, the rest of Canada from OpenStreetMap), motor vehicle closures, reserves, wildfire closures and evacuations, and every province's 511 (highway closures, washouts, bridges out, incidents, roadwork, winter road conditions), checked again every 10 minutes while this route is open${c.at ? ` (last ${new Date(c.at).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })})` : ""}.${c.failed.length ? ` <b>Couldn't load ${esc(c.failed.join(", "))}</b>: try again with signal.` : ""} Gates and washouts change faster than any map.</p>`;
-    if (c.riders) h += `<p class="mt-note">Rider road reports from the last 30 days are included: reported by riders, may be out of date.</p>`;
+    if (c.riders) h += `<p class="mt-note">Rider road reports from the last 30 days are included: reported by riders, may be out of date.${useToday && !r.file ? " The route goes around washouts, locked gates and snow reported in the last 7 days." : ""}</p>`;
+    if (!useToday && !r.file) h += `<p class="mt-note">Today's road conditions are off: the route goes around lasting closures only (forest road status, gates, barriers, bridges out, no-motor areas). Today's 511 events, fire closures, seasonal snow and rider reports are listed, not gone around.</p>`;
     return h;
   }
   function encode6(pts) {
@@ -2081,9 +2142,9 @@ body:not(.sport-moto) .mt-flybar { display: none !important; }
     el.hidden = false;
     const r = route, b = cur();
     const styles = r && r.file ? "" : `<div class="mt-seg" role="group" aria-label="Route style">${Object.entries(STYLES).map(([k, s]) => `<button type="button" data-style="${k}" class="${k === planStyle ? "on" : ""}">${esc(s.label)}<small>${esc(s.sub)}</small></button>`).join("")}</div>`;
-    const tools = r && r.file ? `<div class="mt-row"><button type="button" class="mt-pill" data-r="clear">${svg(IC.x, 16)}Clear</button></div>` : `<div class="mt-row"><button type="button" class="mt-pill${planLoop ? " on" : ""}" data-r="loop">${svg(IC.loop, 16)}Back to start</button>${!planning ? `<button type="button" class="mt-pill" data-r="edit">${svg(IC.plan, 16)}Change it</button>` : ""}<button type="button" class="mt-pill" data-r="me">${svg(IC.me, 16)}From where I am</button><button type="button" class="mt-pill" data-r="clear">${svg(IC.x, 16)}Clear</button></div>`;
+    const tools = r && r.file ? `<div class="mt-row"><button type="button" class="mt-pill" data-r="clear">${svg(IC.x, 16)}Clear</button></div>` : `<div class="mt-row"><button type="button" class="mt-pill${planLoop ? " on" : ""}" data-r="loop">${svg(IC.loop, 16)}Back to start</button>${!planning ? `<button type="button" class="mt-pill" data-r="edit">${svg(IC.plan, 16)}Change it</button>` : ""}<button type="button" class="mt-pill" data-r="me">${svg(IC.me, 16)}From where I am</button><button type="button" class="mt-pill" data-r="clear">${svg(IC.x, 16)}Clear</button><button type="button" class="mt-pill${useToday ? " on" : ""}" data-r="now" aria-pressed="${useToday}">${svg(IC.road, 16)}Today's road conditions</button></div>`;
     let body = "";
-    if (loading && !r) body = `<p class="mt-note">${esc(offProg || "Finding the roads…")}</p>`;
+    if (loading && !r) body = `<p class="mt-note">${esc(offProg || "Finding the roads and checking closures…")}</p>`;
     else if (routeErr) body = `<div class="mt-warn">${esc(routeErr)}</div>`;
     else if (!r) body = `<p class="mt-note">${planPts.length ? planPts.length === 1 ? "Tap where you want to go, or type it or the ride you want." : "Tap where you want to go, or type it above." : "Type the ride you want above, like “Squamish to Pemberton, mostly dirt” or “200 km dirt loop from Kamloops”. Or tap the map where you start, or use From where I am."} Points can be dragged; tap one to remove it.</p>`;
     else {
@@ -2149,7 +2210,8 @@ body:not(.sport-moto) .mt-flybar { display: none !important; }
   // A card drawn again (a planned route, an ADV route, a campsite): the Moto trip (moto-trip.js) adds its buttons to it.
   const cardDrawn = (kind, el, item) => window.dispatchEvent(new CustomEvent("tf:moto-card", { detail: { kind, el, item } }));
   function routeAct(a, btn) {
-    if (a === "loop") { planLoop = !planLoop; store.set("motoLoop", planLoop); drawWaypoints(); buildRoute(); renderRoute(); }
+    if (a === "now") { useToday = !useToday; store.set("motoNow", useToday); buildRoute(); renderRoute(); }
+    else if (a === "loop") { planLoop = !planLoop; store.set("motoLoop", planLoop); drawWaypoints(); buildRoute(); renderRoute(); }
     else if (a === "edit") setPlanning(true);
     else if (a === "reloop" && askLoop) { btn.disabled = true; planAsk({ pts: [{ ll: askLoop.at, name: askLoop.name }], loop: true, km: askLoop.km, h: askLoop.h, turn: askLoop.turn + 1 }); }
     else if (a === "unavoid") { avoidMine = []; store.set("motoAvoid", avoidMine); buildRoute(); }

@@ -693,7 +693,23 @@ async function sportRun(sport, dev) {
         const c = await page.evaluate(async () => { const r = { line: [[49.76, -123.07], [49.76, -123.03]], km: 2.9, parts: [], legAt: [[0, 2]], edges: null };
           const out = await window.tfMoto.trip.checkLoop(r, r.line); return out.closures ? out.closures.items.filter((x) => x.type === "rider").map((x) => [x.stop, x.label]) : null; });
         if (!c || !c.length) throw new Error("Plan a route's closure check left out a rider report on the route");
-        if (c.some(([stop]) => stop)) throw new Error("a rider report counted as a closure the route goes around (it's a line to check)");
+        // "Today's road conditions" on (the default, alex 2026-12-07: "we should add if we want to take the current road
+        // condition or not ... the route could be different"): the locked gate from 2 days ago (on the route) is gone
+        // around; off, every rider report is a line to check only.
+        const stops = c.filter(([stop]) => stop).map(([, l]) => l);
+        if (stops.length !== 1 || !/Locked gate/.test(stops[0])) throw new Error(`with Today's road conditions on, rider reports gone around: ${stops.join("; ") || "none"} (want the locked gate)`);
+        await page.evaluate(() => window.tfMoto.trip.planFrom([49.76, -123.07]));
+        const pill = "#mtRoute [data-r=now]";
+        await page.waitForSelector(pill, { timeout: 5000 }).catch(() => { throw new Error("Plan a route has no Today's road conditions button"); });
+        if (!(await page.evaluate((q) => document.querySelector(q).classList.contains("on"), pill))) throw new Error("Today's road conditions isn't on by default");
+        await page.evaluate((q) => document.querySelector(q).click(), pill);
+        const off = await page.evaluate(async () => { const r = { line: [[49.76, -123.07], [49.76, -123.03]], km: 2.9, parts: [], legAt: [[0, 2]], edges: null };
+          const out = await window.tfMoto.trip.checkLoop(r, r.line); return { saved: localStorage.getItem("tf:motoNow"), stops: out.closures ? out.closures.items.filter((x) => x.type === "rider" && x.stop).length : -1,
+            on: document.querySelector("#mtRoute [data-r=now]").classList.contains("on") }; });
+        await page.evaluate(() => { document.querySelector("#mtRoute [data-r=now]").click(); document.querySelector("#mtRoute .mt-x").click(); });   // back on, route closed
+        if (off.saved !== "false" || off.on) throw new Error("Today's road conditions didn't turn off");
+        if (off.stops !== 0) throw new Error("with Today's road conditions off, a rider report still counted as a closure the route goes around");
+        await page.evaluate(() => { const m = document.querySelector("#tabbar [data-nav=map]"); if (m && m.offsetParent) m.click(); else if (window.tfSnapTo) window.tfSnapTo("peek"); });   // back to the map, as before the step
       } finally { await page.unroute(/\/rest\/v1\/road_reports/); }
     });
   }
@@ -1278,6 +1294,70 @@ async function sportRun(sport, dev) {
       await page.waitForTimeout(300);
       if (!(await page.evaluate(() => document.getElementById("mtRoute").hidden)) || (await shown())) throw new Error("the closed route came back when Moto showed again");
       await page.evaluate(() => { const m = document.querySelector("#tabbar [data-nav=map]"); if (m && m.offsetParent) m.click(); else if (window.tfSnapTo) window.tfSnapTo("peek"); });   // back to the map, as before the step
+    }, 600);
+  }
+
+  // One answer per plan, and no hooks (alex 2026-12-07, Whistler, Pemberton, Gold Bridge, Lillooet loop on a computer): Mix
+  // and Most dirt first drew a 336 km route over a closed road, then swapped it for the 457 to 507 km one around it ("it
+  // keep changing"), and his error alert said "Route doubles back (Moto route, back, 976 m)": the exact surface walk can't
+  // turn round part way along a road, so the line was matched to the map, which went on to the next corner and back.
+  // The route server is answered here: through a locked gate a rider reported 2 days ago, or around it when told to; and
+  // out to a point and back, where map matching adds a 900 m hook.
+  if (sport === "moto") {
+    await step(p, sport, "Plan a route: one answer, no hooks", async () => {
+      const S = [49.76, -123.07], E = [49.76, -123.03], V = [49.775, -123.07];
+      const enc = (pts) => { let out = "", la = 0, lo = 0; const one = (v) => { v = v < 0 ? ~(v << 1) : v << 1; while (v >= 0x20) { out += String.fromCharCode((0x20 | (v & 0x1f)) + 63); v >>= 5; } out += String.fromCharCode(v + 63); };
+        for (const [a, b] of pts) { const A1 = Math.round(a * 1e6), B1 = Math.round(b * 1e6); one(A1 - la); one(B1 - lo); la = A1; lo = B1; } return out; };
+      const dec = (str) => { const out = []; let i = 0, la = 0, lo = 0; while (i < str.length) { for (const k of [0, 1]) { let sh = 0, r = 0, b; do { b = str.charCodeAt(i++) - 63; r |= (b & 0x1f) << sh; sh += 5; } while (b >= 0x20); const d = r & 1 ? ~(r >> 1) : r >> 1; if (k) lo += d; else la += d; } out.push([la / 1e6, lo / 1e6]); } return out; };
+      const line = (a, b, n = 20) => Array.from({ length: n + 1 }, (_, i) => [+(a[0] + ((b[0] - a[0]) * i) / n).toFixed(6), +(a[1] + ((b[1] - a[1]) * i) / n).toFixed(6)]);
+      const through = line(S, E), around = [...line(S, [49.785, -123.05]), ...line([49.785, -123.05], E).slice(1)], outBack = [...line(S, V), ...line(V, S).slice(1)];
+      const hook = [...line(S, V), ...line(V, [V[0] + 0.008, V[1]], 4).slice(1), ...line([V[0] + 0.008, V[1]], V, 4).slice(1), ...line(V, S).slice(1)];
+      const turns = (pts) => pts.some((q, i) => { if (i < 2) return false; const a = [pts[i - 1][0] - pts[i - 2][0], pts[i - 1][1] - pts[i - 2][1]], c = [q[0] - pts[i - 1][0], q[1] - pts[i - 1][1]];
+        return a[0] * c[0] + a[1] * c[1] < -0.9 * Math.hypot(...a) * Math.hypot(...c); });   // turns round on itself
+      const edges = (n) => [{ length: 1, surface: "paved", unpaved: false, use: "road", road_class: "secondary", names: ["Test Rd"], begin_shape_index: 0, end_shape_index: n - 1, density: 1, speed: 60 }];
+      const json = (r, status, body) => r.fulfill({ status, contentType: "application/json", headers: { "access-control-allow-origin": "*" }, body: JSON.stringify(body) });
+      let asked = 0;
+      await page.route("https://valhalla1.openstreetmap.de/**", (r) => {
+        const u = r.request().url(), b = JSON.parse(r.request().postData() || "{}");
+        if (/\/route/.test(u)) { asked++; const pts = b.locations.length > 2 ? outBack : b.exclude_locations ? around : through; return json(r, 200, { trip: { legs: [{ shape: enc(pts), maneuvers: [] }], summary: { length: 4, time: 300 } } }); }
+        if (/trace_attributes/.test(u)) {
+          const pts = dec(b.encoded_polyline);
+          if (b.shape_match === "edge_walk") return turns(pts) ? json(r, 400, { error: "edge_walk algorithm failed" }) : json(r, 200, { edges: edges(pts.length) });
+          const m = turns(pts) ? hook : pts;   // map matching goes on to the next corner and back
+          return json(r, 200, { edges: edges(m.length), shape: enc(m) });
+        }
+        return json(r, 200, {});
+      });
+      const ago = (d) => new Date(Date.now() - d * 864e5).toISOString();
+      await page.route(/\/rest\/v1\/road_reports/, (r) => r.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify([{ id: 1, user_id: "a", kind: "gate", lat: 49.76, lon: -123.05, road_name: "Test Rd", note: null, created_at: ago(2) }]) }));
+      try {
+        const got = await page.evaluate(async ([S, E, V]) => {
+          const risk = window.tfRiskOk, drawn = [], back = [];
+          window.tfRiskOk = async () => true;
+          const onCard = (e) => { if (e.detail && e.detail.kind === "route" && e.detail.item && e.detail.item.line) { const l = e.detail.item.line; if (!drawn.length || drawn[drawn.length - 1] !== l) drawn.push(l); } };
+          const onBack = (e) => back.push(e.detail && e.detail.msg);
+          addEventListener("tf:moto-card", onCard); addEventListener("tf:route-back", onBack);
+          try {
+            await window.tfMoto.trip.planAsk({ style: "mix", pts: [{ ll: S }, { ll: E }] });
+            const first = drawn.map((l) => Math.max(...l.map((q) => q[0])));
+            const went = /Went around/.test(document.getElementById("mtRoute").textContent);
+            drawn.length = 0;
+            await window.tfMoto.trip.planAsk({ style: "mix", pts: [{ ll: S }, { ll: V }, { ll: [S[0], S[1] + 0.0005] }] });
+            const x = window.tfMoto.trip.routeItem();
+            return { first, went, top: x ? Math.max(...x.ls[0].map((q) => q[0])) : null, back };
+          } finally { window.tfRiskOk = risk; removeEventListener("tf:moto-card", onCard); removeEventListener("tf:route-back", onBack); document.querySelector("#mtRoute .mt-x") && document.querySelector("#mtRoute .mt-x").click(); }
+        }, [S, E, V]);
+        if (!asked) throw new Error("Plan a route never asked the route server");
+        if (!got.first.length) throw new Error("no route was drawn");
+        if (got.first.some((t) => t < 49.78)) throw new Error(`a route through the reported locked gate was drawn first, then swapped (${got.first.length} routes drawn): it should show once, already around it`);
+        if (!got.went) throw new Error("the card doesn't say the route went around the reported gate");
+        if (got.top == null || got.top > V[0] + 0.0005) throw new Error(`the route to a point and back has a hook past the point (reaches ${got.top}, point at ${V[0]})`);
+        if (got.back.length) throw new Error(`doubles back: ${got.back.join("; ")}`);
+      } finally {
+        await page.unroute("https://valhalla1.openstreetmap.de/**").catch(() => {});
+        await page.unroute(/\/rest\/v1\/road_reports/).catch(() => {});
+        await page.evaluate(() => { const m = document.querySelector("#tabbar [data-nav=map]"); if (m && m.offsetParent) m.click(); else if (window.tfSnapTo) window.tfSnapTo("peek"); });   // back to the map
+      }
     }, 600);
   }
 
