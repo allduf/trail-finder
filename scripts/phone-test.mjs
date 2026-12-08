@@ -1415,6 +1415,27 @@ async function sportRun(sport, dev) {
       await page.evaluate(() => { const x = document.querySelector("#mtRoute .mt-x"); if (x && x.offsetParent) x.click(); else document.querySelector('#motoPane [data-act="plan"]').click(); const m = document.querySelector("#tabbar [data-nav=map]"); if (m && m.offsetParent) m.click(); else window.tfSnapTo("peek"); });
       if (!low) throw new Error("after Plan a route the panel went back up over the map (it should stay low while the map is tapped)");
     }, 600);
+    // alex 2026-12-08 (Roads and Ride tidy-up, picked from before and after pictures): on a phone the Roads page has
+    // Open a GPX file with the planners and no Mud today, On the map box or Saved buttons; Check-in alarm and Send my
+    // location are on the Ride page.
+    await step(p, sport, "Roads and Ride pages: one home each", async () => {
+      if (p.desk) return;
+      await page.evaluate(() => document.querySelector("#tabbar [data-nav=moto]").click());
+      await page.waitForTimeout(400);
+      const r = await page.evaluate(() => {
+        const vis = (e) => !!(e && e.offsetParent), q = (s) => document.querySelector(s);
+        return { acts: [...document.querySelectorAll("#motoPane .mt-actions .mt-act")].map((b) => b.textContent.trim()), mud: !!q('#motoPane [data-act="mud"]'), map: !!q("#mtMap"), safe: vis(q("#mtSafeRow")), saved: vis(q("#mtRoutesBtn")) };
+      });
+      if (r.acts.join("|") !== "Plan a route|Day ride|ADV routes|Trips|Fuel & camp|Open a GPX file") throw new Error(`the Roads buttons are ${r.acts.join(", ")}`);
+      if (r.mud || r.map || r.safe || r.saved) throw new Error(`still on the Roads page: ${JSON.stringify(r)}`);
+      await page.evaluate(() => document.querySelector("#tabbar [data-nav=ride]").click());
+      await page.waitForTimeout(500);
+      const rows = await page.evaluate(() => [...document.querySelectorAll("#hub .hub-card")].filter((b) => b.offsetParent).map((b) => b.querySelector("b").textContent));
+      if (!rows.includes("Check-in alarm") || !rows.includes("Send my location")) throw new Error(`the Ride page has no Check-in alarm or Send my location: ${rows.join(", ")}`);
+      await page.evaluate(() => document.querySelector('#hub [data-hub="moto-safe"]').click());
+      await page.waitForFunction(() => { const d = document.querySelector("dialog[open]"); return d && /Check-in alarm/.test(d.textContent); }, null, { timeout: 4000 }).catch(() => { throw new Error("Check-in alarm on the Ride page didn't open its box"); });
+      await page.evaluate(() => { document.querySelector("dialog[open] [data-x]").click(); const m = document.querySelector("#tabbar [data-nav=map]"); if (m && m.offsetParent) m.click(); });
+    }, 400);
     await step(p, sport, "ADV route card outside its season", async () => {
       const r = await page.evaluate(() => {
         const T = window.tfMoto.trip, dec = new Date(2026, 11, 8), jul = new Date(2026, 6, 8);
@@ -1458,7 +1479,7 @@ async function sportRun(sport, dev) {
         return rt.fulfill({ json: { latitude: 50.1, longitude: -122.9, elevation: 600, timezone: "GMT", utc_offset_seconds: 0, hourly: H } });
       });
       try {
-        await page.evaluate(() => document.querySelector('#motoPane [data-act="mud"]').click());
+        await page.evaluate(() => { document.querySelector("#tabbar [data-nav=moto]")?.click(); window.dispatchEvent(new Event("tf:sport")); });   // Moto shown again: the card is read again
         await page.waitForFunction(() => /Dirt today: (No mud|Dusty|Slick|Muddy|Snow)/.test(document.getElementById("mtNow").textContent), null, { timeout: 8000 })
           .catch(() => { throw new Error("the Dirt today card didn't fill"); });
         const txt = await page.evaluate(() => document.getElementById("mtNow").textContent);

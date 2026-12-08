@@ -5,7 +5,7 @@
 // enters their own bike. From the forums (ADVrider, Reddit dual sport, reviews of REVER, Gaia, onX Offroad, Calimoto,
 // Kurviger): before a ride riders ask four things, can my bike get through, am I allowed to ride there, will I have
 // fuel, and where do I sleep. The panel, top to bottom:
-//  - Four buttons: Plan a route, Fuel & camp, Mud today, Ride.
+//  - Buttons: Plan a route, Day ride, ADV routes, Trips (moto-trip.js), Fuel & camp, Open a GPX file.
 //  - My bike: the model (weight and tank filled in from a list, or typed), tires and dirt skill. The roads, the
 //    routes and the fuel range all follow it: a road's grade (1 paved to 5 very rough) against what the bike and
 //    rider can do gives "good for your bike", "hard for your bike" or "too hard".
@@ -402,6 +402,10 @@ body.sport-moto .nav-strip button { min-height: 48px; }
 .mt-flybar button { font: inherit; border: 1px solid var(--line); border-radius: 999px; background: var(--chip); color: var(--fg); padding: 6px 12px; cursor: pointer; }
 .mt-flybar button.go { background: ${ACC}; border-color: ${ACC}; color: #fff; }
 body:not(.sport-moto) .mt-flybar { display: none !important; }
+/* Phones (alex 2026-12-08, Roads page tidy-up): Check-in alarm and Send my location are on the Ride page, saved routes
+   and rides on the Saved page. A computer has no such pages, so they stay in the panel there. */
+@media (max-width: 760px) { html body #motoPane #mtSafeRow, html body #motoPane #mtDesk { display: none !important; } }
+#motoPane label.mt-act { cursor: pointer; }
 @media (max-width: 760px) { .mt-flybar { bottom: calc(var(--sheet-peek, 140px) + 12px); } }`;
   document.head.append(css);
 
@@ -413,9 +417,9 @@ body:not(.sport-moto) .mt-flybar { display: none !important; }
     <div class="mt-actions" role="toolbar" aria-label="Adventure moto tools">
       <button type="button" class="mt-act" data-act="plan">${svg(IC.plan)}Plan a route</button>
       <button type="button" class="mt-act" data-act="day">${svg(IC.loop)}Day ride</button>
-      <button type="button" class="mt-act" data-act="stops">${svg(IC.fuel)}Fuel &amp; camp</button>
-      <button type="button" class="mt-act" data-act="mud">${svg(IC.drop)}Mud today</button>
       <button type="button" class="mt-act" data-act="trips">${svg(IC.trips)}ADV routes</button>
+      <button type="button" class="mt-act" data-act="stops">${svg(IC.fuel)}Fuel &amp; camp</button>
+      <label class="mt-act mt-file" data-act="gpx">${svg(IC.file)}Open a GPX file<input type="file" id="mtGpxIn" accept=".gpx,application/gpx+xml" hidden></label>
     </div>
     <button type="button" class="mt-bike" id="mtBike"></button>
     <div class="mt-now" id="mtNow" role="status"><span>Checking today's dirt…</span></div>
@@ -426,10 +430,8 @@ body:not(.sport-moto) .mt-flybar { display: none !important; }
     <div class="mt-card" id="mtRoute" hidden></div>
     <div class="mt-card" id="mtSpot" hidden></div>
     <div class="mt-card" id="mtNear" hidden></div>
-    <div class="mt-card" id="mtMap"><header>${svg(IC.layers)}<h3>On the map</h3></header>
-      <div class="mt-views" role="group" aria-label="Map views">${Object.entries(VIEWS).map(([k, v]) => `<button type="button" class="mt-view" data-view="${k}">${esc(v.label)}<small>${esc(v.sub)}</small></button>`).join("")}</div>
-      <p class="mt-note" id="mtZoomNote"></p>
-      <div class="mt-row"><button type="button" class="mt-pill" id="mtAll">${svg(IC.layers, 16)}All layers</button><button type="button" class="mt-pill" id="mtRoutesBtn">${svg(IC.save, 16)}Saved routes</button><button type="button" class="mt-pill" id="mtLogBtn">${svg(IC.log, 16)}My adventure rides</button></div></div>
+    <p class="mt-note" id="mtZoomNote"></p>
+    <div class="mt-row" id="mtDesk"><button type="button" class="mt-pill" id="mtRoutesBtn">${svg(IC.save, 16)}Saved routes</button><button type="button" class="mt-pill" id="mtLogBtn">${svg(IC.log, 16)}My adventure rides</button></div>
     <details class="mt-safe"><summary>A guide, not the law</summary>Road surfaces and grades come from OpenStreetMap and can be out of date: a road can wash out or be deactivated any day. Closures, parks and land rules come from the provinces' and Canada's open data and are simplified. Check posted signs, BC's resource road notices, Alberta's Public Land Use Zones, your province's off-highway vehicle rules, and ride to the conditions.</details>`;
   // Go to a place (place-search.js): a town, mountain, lake or region, and the map jumps there (alex 2026-10-26).
   if (window.tfPlaceSearch) pane.querySelector(".mt-actions").after(window.tfPlaceSearch.box({ placeholder: "Search or ask a question", label: "Go to a town, region or mountain, or ask in plain words" }));
@@ -447,6 +449,8 @@ body:not(.sport-moto) .mt-flybar { display: none !important; }
     if (!el) { el = document.createElement("p"); el.id = "mtHint"; el.className = "mt-note"; el.setAttribute("role", "status"); pane.querySelector(".mt-actions").after(el); }
     el.textContent = text;
     clearTimeout(hintTimer); hintTimer = setTimeout(() => el.remove(), 7000);
+    // From another page (the Ride page's Check-in alarm and Send my location): the panel's line isn't on screen there.
+    if (!pane.offsetParent && window.tfToast) window.tfToast(window.tfLang && window.tfLang.t ? window.tfLang.t(text) : text);
   }
   const showCard = (el) => { if (window.tfPanelScrollTo) window.tfPanelScrollTo(el); };
   const toPanel = () => { const t = document.querySelector('#tabbar [data-nav="moto"]'); if (phone() && t && t.getAttribute("aria-current") !== "true") t.click(); };
@@ -2535,7 +2539,7 @@ ${route.line.map((p) => `<trkpt lat="${p[0].toFixed(6)}" lon="${p[1].toFixed(6)}
     const act = b.dataset.act;
     if (act === "plan") { if (planning) setPlanning(false); else { setPlanning(true); if (route) renderRoute(); } }
     else if (act === "stops") { setView("stops"); renderStops(); }
-    else if (act === "mud") { renderNow(); showCard($("mtNow")); }
+
     else if (act === "trips") openTrips();
     else if (act === "day") { if (window.tfMotoDay && window.tfMotoDay.open) window.tfMotoDay.open(); else hint("Day ride is still loading: try again in a moment."); }
   });
@@ -2590,12 +2594,8 @@ ${route.line.map((p) => `<trkpt lat="${p[0].toFixed(6)}" lon="${p[1].toFixed(6)}
     if (e.target.checked) window.tfOneGround(shown, k, GROUND);   // one ground colour at a time
     view = ""; applyLayers();
   });
-  pane.querySelector(".mt-views").addEventListener("click", (e) => { const b = e.target.closest("[data-view]"); if (b) setView(b.dataset.view); });
-  $("mtAll").addEventListener("click", (e) => {
-    e.stopPropagation();
-    const b = $("layersBtn");
-    if (b && $("layersMenu").hidden) b.click();
-  });
+  // Open a GPX file sits with the planners (alex 2026-12-08, Roads page tidy-up: it was inside Saved routes only).
+  $("mtGpxIn").addEventListener("change", (e) => { const f = e.target.files && e.target.files[0]; e.target.value = ""; openGpxFile(f); });
   $("mtRoutesBtn").addEventListener("click", openSaved);
   $("mtLogBtn").addEventListener("click", openLog);
   function applyLayers() {
@@ -3426,10 +3426,13 @@ ${route.line.map((p) => `<trkpt lat="${p[0].toFixed(6)}" lon="${p[1].toFixed(6)}
     rideInfo,
     openLog,
     openTrip: async (id) => { await openTrips(); showTrip(id); },   // Ask in plain words (ask.js): one ADV route
+    safeOn: () => (safe.on ? safe.mins : 0),   // the Ride page's Check-in alarm row (index.html): minutes when on
     hub(what) {   // index.html's phone pages: Plan a moto route, saved routes, my bikes, my rides
       if (what === "plan") { const t = document.querySelector('#tabbar [data-nav="moto"]'); if (t) t.click(); setPlanning(true); }
       else if (what === "routes") { const t = document.querySelector('#tabbar [data-nav="moto"]'); if (t) t.click(); openSaved(); }
       else if (what === "bike") openBikes();
+      else if (what === "safe") openSafe();
+      else if (what === "send") sendWhere(false);
       else if (what === "log") openLog();
       else if (what === "trips") openTrips();
     },

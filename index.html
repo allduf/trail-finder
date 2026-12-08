@@ -6664,6 +6664,7 @@ out body;`;
       ${mtb ? card("plan", "✎", "Plan a route", "Tap points, or pick the trails you want") : ""}
       ${mtb ? card("routes", "📂", "Ride a saved route", "Routes you planned and saved") : ""}
       ${mtb ? card("biketrip", "🏕", "Bike trips", "Bikepacking or a base camp: camps, rides, loam each day") : ""}
+      ${sportOf() === "moto" && window.tfMoto ? card("moto-safe", "🛡", "Check-in alarm", window.tfMoto.safeOn && window.tfMoto.safeOn() ? `On: rings after ${window.tfMoto.safeOn()} minutes without moving` : "Rings if you stop moving while you record a ride") + card("moto-send", "📍", "Send my location", "A map link of where you are, by text") : ""}
       ${sportOf() === "moto" ? card("moto-plan", "✎", "Plan a moto route", "Most dirt, a mix, or curvy paved roads, for your bike") + card("moto-routes", "📂", "Ride a saved moto route", "Routes you planned and saved") : ""}
       ${rideRows()}
       ${!window.tfLive ? "" : sportOf() === "moto" ? card("live", "👥", "Group ride", window.tfLive.sharing() ? "On now: tap to send the link or stop" : "Every rider in your group on one map")
@@ -6868,7 +6869,7 @@ out body;`;
     ski: [["⚠ Avalanche", "#skNow", true], ["⛷ Touring", '#skViews [data-view="tour"]'], ["🚡 Resorts", '#skViews [data-view="resort"]'], ["✎ Plan a tour", "#skPlanBtn"], ["🏕 Cabin trip", "#skTripBtn"]],
     hunt: [["📍 Drop a pin", '#hnPins [data-pin=""]'], ["◎ My spot", '#huntPane [data-act="me"]', true], ["📜 Rules", '#huntPane [data-view="rules"]'], ["🛻 Truck", '#huntPane [data-act="truck"]', true], ["🧭 Compass", "#hnCompass", true]],
     fish: [["◎ My spot", '#fishPane [data-act="me"]', true], ["🐟 Save a catch", '#fishPane [data-act="catch"]', true], ["📜 Rules", '#fishPane [data-view="rules"]'], ["🛻 Truck", '#fishPane [data-act="truck"]', true]],
-    moto: [["➚ Plan a route", '#motoPane [data-act="plan"]'], ["⛽ Fuel & camp", '#motoPane [data-act="stops"]'], ["💧 Mud today", '#motoPane [data-act="mud"]'], ["🗺 ADV routes", '#motoPane [data-act="trips"]', true]],
+    moto: [["➚ Plan a route", '#motoPane [data-act="plan"]'], ["⛽ Fuel & camp", '#motoPane [data-act="stops"]'], ["🔁 Day ride", '#motoPane [data-act="day"]', true], ["🗺 ADV routes", '#motoPane [data-act="trips"]', true]],
     hike: [["📅 Today", '#hikePane [data-act="today"]', true], ["🥾 Hikes here", '#hikePane [data-act="list"]', true], ["❄ Snow line", '#hikePane [data-act="snow"]', true], ["✎ Plan a hike", '#hikePane [data-act="plan"]', true], ["🎫 Passes", '#hkPassBtn', true]],
   };
   const NOW_ID = { ski: "skNow", hunt: "hnNow", fish: "fsNow", moto: "mtNow", hike: "hkNow" };   // each sport's Today line (its own file fills it)
