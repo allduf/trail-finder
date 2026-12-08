@@ -256,8 +256,15 @@ ol.ask-plan small { color: var(--muted); font-size: .78rem; flex-basis: 100%; }`
     if (my !== token) return;
     const p = ai.ok ? fromAi(ai, q, sp) : localParse(q, sp);
     if (planAsk) p.plan = true;
-    head.innerHTML = `<p class="ask-said">${esc(p.summary || summaryOf(p, sp))}</p><ul class="ask-chips">${chipsOf(p, sp).map((c) => `<li>${esc(c)}</li>`).join("")}</ul>
-      ${aiNote(ai)}${ai.ok && window.tfFeedback && window.tfFeedback.aiReportBtn ? `<p class="ask-note">${window.tfFeedback.aiReportBtn("ask", (p.summary || "") + " [" + q + "]")}</p>` : ""}`;
+    // A ride typed in Adventure moto gets its own heading once it is worked out ("A ride from Squamish to Pemberton"):
+    // until then a plain one, not "ADV routes near Pemberton" for a second (ADV review C6, 2026-12-08). The usual
+    // heading comes back (p.headBack) when the words turn out not to be a ride.
+    const ride = sp === "moto" && (p.plan || motoRide(q));
+    let fullHead = "";
+    const setHead = (h) => { fullHead = h; if (!ride) head.innerHTML = h; };
+    if (ride) { head.innerHTML = `<p class="ask-said">Plan a route</p><ul class="ask-chips"></ul>${aiNote(ai)}`; p.headBack = () => { head.innerHTML = fullHead; }; }
+    setHead(`<p class="ask-said">${esc(p.summary || summaryOf(p, sp))}</p><ul class="ask-chips">${chipsOf(p, sp).map((c) => `<li>${esc(c)}</li>`).join("")}</ul>
+      ${aiNote(ai)}${ai.ok && window.tfFeedback && window.tfFeedback.aiReportBtn ? `<p class="ask-note">${window.tfFeedback.aiReportBtn("ask", (p.summary || "") + " [" + q + "]")}</p>` : ""}`);
     out.innerHTML = `<p class="ask-wait">Finding the place…</p>`;
     // A ski plan's own pieces ("finish in Lakeside Bowl") aren't the place to look around: they're found near the map.
     if (sp === "ski" && (planAsk || planLike(q)) && p.place && planSteps(q).some((x) => norm(x.name) === norm(p.place) || norm(p.place).includes(norm(x.name)))) p.place = "";
@@ -267,13 +274,13 @@ ol.ask-plan small { color: var(--muted); font-size: .78rem; flex-basis: 100%; }`
     // A backcountry area read from the words ("in the duffys", "Duffy Lake"): the heading says where it looked.
     if (at && at.name && (at.region || p.place !== was)) {
       p.place = at.name; p.summary = "";
-      head.innerHTML = `<p class="ask-said">${esc(summaryOf(p, sp))}</p><ul class="ask-chips">${chipsOf(p, sp).map((c) => `<li>${esc(c)}</li>`).join("")}</ul>${aiNote(ai)}`;
+      setHead(`<p class="ask-said">${esc(summaryOf(p, sp))}</p><ul class="ask-chips">${chipsOf(p, sp).map((c) => `<li>${esc(c)}</li>`).join("")}</ul>${aiNote(ai)}`);
     }
     // A ski tour typed as a plan names its own pieces: when the place isn't found, they're looked for around the map.
     if (!at && sp === "ski" && (planAsk || planLike(q))) { const m = map.getCenter(); at = { c: [m.lat, m.lng], mid: true }; }
     if (!at && sp === "moto" && (planAsk || motoRide(q) || motoNamed(q, ((await motoRoutes()) || {}).routes || []).length)) {
       if (my !== token) return; const m = map.getCenter(); at = { c: [m.lat, m.lng], mid: true }; }
-    if (!at) { sendUse(0); out.innerHTML = `<p class="ask-note ask-warn">Couldn't find “${esc(p.place)}” on the map. Try the town's name, or move the map there and ask “near here”.</p>`; return; }
+    if (!at) { if (p.headBack) p.headBack(); sendUse(0); out.innerHTML = `<p class="ask-note ask-warn">Couldn't find “${esc(p.place)}” on the map. Try the town's name, or move the map there and ask “near here”.</p>`; return; }
     out.innerHTML = `<p class="ask-wait">Looking ${at.you ? "around you" : at.mid ? "around the middle of the map" : "near " + esc(at.name)}…</p>`;
     try { await ANSWER[sp](p, at, out, () => my !== token); if (my === token) sendUse(out.querySelectorAll("button").length); }
     catch (e) { if (my === token) { sendUse(0); out.innerHTML = `<p class="ask-note ask-warn">Something went wrong (${esc(e.message || e)}). Try again.</p>`; } }
@@ -1147,6 +1154,7 @@ ol.ask-plan small { color: var(--muted); font-size: .78rem; flex-basis: 100%; }`
       const rideWords = /\bvia\b|\bloop from\b|\bfrom \S.*\s(?:to|via)\s|\b(?:start|starting|leaving)\b/i.test(p.q || "");
       if ((!named.length || rideWords) && (p.plan || motoRide(p.q)) && (await askMotoPlan(p, at, out, stale))) return;
       if (stale()) return;
+      if (p.headBack) p.headBack();   // not a ride after all: the usual heading
       const spot = () => { close(); map.setView(at.c, Math.max(map.getZoom(), 11)); map.fire("click", { latlng: L.latLng(at.c[0], at.c[1]) }); };
       if (p.what === "spot" && motoNights(p.q)) p.what = "routes";   // "3-day camping trip": a trip, not this spot's campsites
       if (p.what === "spot") {
@@ -1266,7 +1274,16 @@ ol.ask-plan small { color: var(--muted); font-size: .78rem; flex-basis: 100%; }`
     // The name as typed first, then a town over a river or a lake of that name ("Lillooet" is the town, not the
     // Lillooet River), then the nearest.
     const n = norm(name), rank = (x) => (norm(x.name) === n ? 0 : norm(x.name).includes(n) ? 2 : 4) + (/^(Town|Village|Hamlet|Place|Neighbourhood)$/.test(x.kind || "") ? 0 : 1);
-    const pool = hits.filter((x) => x.ca).length ? hits.filter((x) => x.ca) : hits;
+    // Only a place whose name reads like the words typed: the search service is loose with letters, and "asdfgh"
+    // once answered "A ride from Ardagh" (ADV review C5, 2026-12-08). A slip of one letter in four still passes.
+    const lev = (a, b) => { let r = [...Array(b.length + 1).keys()]; for (let i = 1; i <= a.length; i++) { const t = [i]; for (let j = 1; j <= b.length; j++) t[j] = Math.min(r[j] + 1, t[j - 1] + 1, r[j - 1] + (a[i - 1] !== b[j - 1])); r = t; } return r[b.length]; };
+    const ws = n.split(" ").filter((w) => w.length >= 3);
+    // A short form: the same first letter and its letters in order ("hwy" in "highway", "mtn" in "mountain").
+    const sub = (w, v) => { if (w.length > 5 || w[0] !== v[0]) return false; let i = 0; for (const c of v) if (c === w[i]) i++; return i === w.length; };
+    const like = (x) => { const vs = norm(x.name).split(" "); return !ws.length || ws.some((w) => vs.some((v) => v.length >= 2 && (v.startsWith(w) || w.startsWith(v) && v.length >= 3 || lev(w, v) <= Math.max(1, w.length >> 2) || sub(w, v)))); };
+    const liked = hits.filter(like);
+    if (!liked.length) return null;
+    const pool = liked.filter((x) => x.ca).length ? liked.filter((x) => x.ca) : liked;
     const ok = pool.filter((x) => kmTo(near, [x.lat, x.lon]) < 600);
     const h = ok.sort((a, b) => rank(a) - rank(b) || kmTo(near, [a.lat, a.lon]) - kmTo(near, [b.lat, b.lon]))[0] || pool[0];
     return { ll: [h.lat, h.lon], name: h.name };

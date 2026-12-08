@@ -8604,6 +8604,7 @@ out body;`;
     // Hunting, Fishing and Moto's own switches too (Hunting review 2026-12-06: "1" with three Hunting layers on).
     const own = ["hunt", "fish", "moto"].find((k) => document.body.classList.contains("sport-" + k));
     const on = [...layersMenu.querySelectorAll(`.lm-overlays button, .lm-ski button, .lm-ski input, .lm-hike input${own ? `, .lm-${own} input[type=checkbox]` : ""}`)].filter((b) => (b.checked || b.getAttribute("aria-pressed") === "true") && !b.hidden
+      && b.id !== "tilt3dBtn"   // a way of moving the map, not a layer: with it the computer said 5 and the phone 4 (ADV review C8, 2026-12-08)
       && !b.closest(".sk-routes") && (ski || !b.closest(".lm-ski")) && (hike || !b.closest(".lm-hike")) && getComputedStyle(b).display !== "none").length;
     $("layersN").textContent = on ? String(on) : "";
   }

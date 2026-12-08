@@ -1,0 +1,4 @@
+Name this route ||| Nommer cet itinéraire
+Route name ||| Nom de l'itinéraire
+this bike ||| cette moto
+Adventure moto: saving a route, removing a point and deleting a bike now ask in the app's own box. ||| Moto d'aventure : enregistrer un itinéraire, retirer un point et supprimer une moto se confirment maintenant dans une boîte de l'application.
