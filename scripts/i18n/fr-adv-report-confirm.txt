@@ -4,3 +4,14 @@ Seen something on this road? Pick what it is, then confirm: it posts at this spo
 Post it ||| Le publier
 Remove my report ||| Retirer mon signalement
 Posted. A mistake? Tap “Remove my report” beside it in the next 10 minutes (Delete after that). ||| Publié. Une erreur? Touchez « Retirer mon signalement » à côté dans les 10 prochaines minutes (Supprimer ensuite).
+Adventure moto: in the iPhone and Android apps, the check-in alarm now also shows a phone notification with its sound when the time runs out, with the screen locked too. ||| Moto d'aventure : dans les applis iPhone et Android, l'alarme de suivi affiche maintenant aussi une notification du téléphone avec son quand le délai est écoulé, même avec l'écran verrouillé.
+Are you OK? ||| Ça va?
+I'm OK ||| Ça va
+Text now ||| Texter maintenant
+Call 911 ||| Appeler le 911
+Ring after ||| Sonner après
+Contact's name ||| Nom du contact
+Their phone ||| Son téléphone
+Turn on ||| Activer
+Turn off ||| Désactiver
+While you record a ride in Adventure moto: if you haven't moved for this long, the phone rings and asks if you're OK. No answer in 2 minutes and it opens a text to your contact with where you are, ready to send. ||| Pendant l'enregistrement d'une sortie en Moto d'aventure : si vous n'avez pas bougé pendant ce délai, le téléphone sonne et demande si ça va. Sans réponse en 2 minutes, il ouvre un texto à votre contact avec votre position, prêt à envoyer.

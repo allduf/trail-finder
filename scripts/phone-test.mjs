@@ -1438,6 +1438,30 @@ async function sportRun(sport, dev) {
     }, 400);
     // alex 2026-12-08 ("Confirm + undo"): a rider road report posted on one tap, and a washout, a locked gate or snow
     // sends other riders' routes around the spot for 7 days. A tap now asks first; nothing posts before "Post it".
+    // alex 2026-12-08 ("Yes, phone notification"): the check-in alarm only rang with the app on screen. In the apps it
+    // is also a notification set on the phone itself, for "last moved + the minutes", taken off when the ride stops.
+    await step(p, sport, "Check-in alarm: a notification on the phone itself", async () => {
+      const r = await page.evaluate(async () => {
+        const calls = [], LN = { checkPermissions: async () => ({ display: "granted" }), requestPermissions: async () => ({ display: "granted" }),
+          schedule: async (o) => { calls.push(["set", o.notifications[0]]); }, cancel: async (o) => { calls.push(["off", o.notifications[0].id]); } };
+        const T = window.tfMoto, R = window.tfRide, was = R && R.riding;
+        if (!T.safeTest || !R) return { skip: !R };
+        try {
+          R.riding = () => true;
+          const t0 = Date.now();
+          await T.safeTest(LN, { on: true, mins: 30 });
+          R.riding = () => false;
+          await T.safeTest(LN, { on: true, mins: 30 });
+          const set = calls.find((c) => c[0] === "set");
+          return { n: calls.map((c) => c[0]).join(","), inMin: set ? (new Date(set[1].schedule.at).getTime() - t0) / 60000 : null, title: set && set[1].title, body: set && set[1].body };
+        } finally { R.riding = was; await T.safeTest(null, { on: false }); }
+      });
+      if (r.skip) return;
+      if (!r.n) throw new Error("the check-in alarm set no notification on the phone");
+      if (!/^set/.test(r.n) || !(r.inMin > 0 && r.inMin <= 30.5)) throw new Error(`the phone's notification is set wrong: ${JSON.stringify(r)}`);
+      if (!/off$/.test(r.n)) throw new Error("the phone's notification stayed set after the ride stopped");
+      if (r.title !== "Are you OK?" || !/haven't moved for 30 minutes/.test(r.body)) throw new Error(`notification words: ${r.title} / ${r.body}`);
+    }, 0);
     await step(p, sport, "Rider road report asks before it posts", async () => {
       const r = await page.evaluate(async () => {
         const A = window.tfAccount; if (!A) return { skip: "no account script" };
