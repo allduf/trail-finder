@@ -1,0 +1,3 @@
+Layers has a Default layers button in every sport: one tap puts the map style and layers back as they are on a new device. ||| Couches a un bouton Couches par défaut dans chaque sport : un toucher remet le style de carte et les couches comme sur un nouvel appareil.
+Default layers ||| Couches par défaut
+Put this sport's map style and layers back as they are on a new device ||| Remettre le style de carte et les couches de ce sport comme sur un nouvel appareil
