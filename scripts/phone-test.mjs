@@ -1561,6 +1561,25 @@ async function sportRun(sport, dev) {
         if (!top) throw new Error("Ride it and Save aren't right under the route's numbers");
       } finally { await page.unroute(VAL); await page.unroute(NOM); }
     }, 0);
+    // ADV review 2026-12-08 (U2): Fuel & camp replaced the rider's Layers setup (closures and rules went off) with no
+    // way back. It now adds its layers, and a second tap takes back only what it added.
+    await step(p, sport, "Fuel & camp adds to the rider's layers, and a second tap takes them back", async () => {
+      const r = await page.evaluate(async () => {
+        const w = (ms) => new Promise((ok) => setTimeout(ok, ms)), btn = document.querySelector('#motoPane [data-act="stops"]');
+        const now = () => JSON.parse(localStorage.getItem("tf:motoLayers2") || "[]").sort();
+        if (btn.classList.contains("on")) { btn.click(); await w(300); }
+        const before = now();
+        btn.click(); await w(400);
+        const on = now(), card = !document.getElementById("mtNear").hidden, lit = btn.classList.contains("on");
+        btn.click(); await w(400);
+        return { before, on, after: now(), card, lit, cardAfter: !document.getElementById("mtNear").hidden && document.getElementById("mtNear").dataset.k === "stops" };
+      });
+      if (!r.card || !r.lit) throw new Error("Fuel & camp didn't open its card");
+      const lost = r.before.filter((l) => !r.on.includes(l));
+      if (lost.length) throw new Error(`Fuel & camp switched off the rider's layers: ${lost.join(", ")}`);
+      if (!["fuel", "camp"].every((l) => r.on.includes(l))) throw new Error("Fuel & camp didn't show gas and camping");
+      if (r.after.join() !== r.before.join() || r.cardAfter) throw new Error(`a second tap didn't go back: ${r.before.join()} became ${r.after.join()}`);
+    }, 0);
     await step(p, sport, "Rider road report asks before it posts", async () => {
       const r = await page.evaluate(async () => {
         const A = window.tfAccount; if (!A) return { skip: "no account script" };

@@ -1270,7 +1270,7 @@ body:not(.sport-moto) .mt-flybar { display: none !important; }
   }
   // Near you (no spot picked): the closest gas, how far a tank goes, and camping.
   function renderNear() {
-    const el = $("mtNear");
+    const el = $("mtNear"); el.dataset.k = "near";
     if (spot && spot.how !== "centre") { el.hidden = true; return; }
     const at = you ? [you.lat, you.lon] : null;
     if (!at) { el.hidden = true; return; }
@@ -2562,7 +2562,7 @@ ${route.line.map((p) => `<trkpt lat="${p[0].toFixed(6)}" lon="${p[1].toFixed(6)}
     const b = e.target.closest("[data-act]"); if (!b) return;
     const act = b.dataset.act;
     if (act === "plan") { if (planning) setPlanning(false); else { setPlanning(true); if (route) renderRoute(); } }
-    else if (act === "stops") { setView("stops"); renderStops(); }
+    else if (act === "stops") stopsToggle();
 
     else if (act === "trips") openTrips();
     else if (act === "day") { if (window.tfMotoDay && window.tfMotoDay.open) window.tfMotoDay.open(); else hint("Day ride is still loading: try again in a moment."); }
@@ -2570,7 +2570,7 @@ ${route.line.map((p) => `<trkpt lat="${p[0].toFixed(6)}" lon="${p[1].toFixed(6)}
   function renderStops() {
     const el = $("mtNear"), at = you ? [you.lat, you.lon] : (() => { const c = map.getCenter(); return [c.lat, c.lng]; })();
     const f = nearest(listOf("fuel"), at[0], at[1], 4, 300), c = nearest(campsAll(), at[0], at[1], 5, 80), h = nearest(listOf("hot"), at[0], at[1], 2, 120);
-    el.hidden = false;
+    el.hidden = false; el.dataset.k = "stops";
     el.innerHTML = `<header>${svg(IC.fuel)}<h3>Fuel &amp; camp ${you ? "near you" : "here"}</h3></header>
       <div class="mt-row"><button type="button" class="mt-pill" data-fill>${svg(IC.fuel, 16)}I just filled up</button><span class="mt-note">${fill ? `${Math.round(fill.km)} km since the last fill-up` : "Counts down your tank as you ride"}</span></div>
       ${!listOf("fuel").length ? `<p class="mt-note">${liveMode && map.getZoom() < 8 ? "Zoom in to load the gas stations." : "Gas stations are loading…"}</p>` : ""}
@@ -2581,6 +2581,27 @@ ${route.line.map((p) => `<trkpt lat="${p[0].toFixed(6)}" lon="${p[1].toFixed(6)}
     el.querySelectorAll("[data-ll]").forEach((x) => (x.onclick = () => { const [la, lo] = x.dataset.ll.split(",").map(Number); if (phone() && window.tfSnapTo) window.tfSnapTo("peek"); map.setView([la, lo], Math.max(map.getZoom(), 12)); }));
     showCard(el);
   }
+  // Fuel & camp adds its layers to the ones the rider has on, and a second tap takes back only what it added (ADV
+  // review U2, 2026-12-08: it replaced the rider's Layers setup, closures included, with no way back).
+  let stopsAdded = store.get("motoStopsAdded", null);
+  const stopsOpen = () => !$("mtNear").hidden && $("mtNear").dataset.k === "stops";   // its card is showing
+  function stopsToggle() {
+    if (stopsOpen()) {
+      (stopsAdded || []).forEach((l) => shown.delete(l));
+      stopsAdded = null; store.set("motoStopsAdded", null);
+      view = ""; store.set("motoView", "roads"); $("mtNear").hidden = true;
+      applyLayers();
+      return;
+    }
+    // One ground colour at a time: the rider's own ground layer stays, Crown land is added only when none is on.
+    const ground = GROUND.some((g) => shown.has(g));
+    const add = VIEWS.stops.layers.filter((l) => !shown.has(l) && !(ground && GROUND.includes(l)));
+    add.forEach((l) => shown.add(l));
+    stopsAdded = [...new Set([...(stopsAdded || []).filter((l) => shown.has(l)), ...add])];   // with what it added before and is still on
+    store.set("motoStopsAdded", stopsAdded);
+    view = "stops"; store.set("motoView", "stops");
+    renderStops(); applyLayers();
+  }
   let view = store.get("motoView", "roads");
   if (!VIEWS[view] && view) { view = "roads"; store.set("motoView", view); }
   function setView(k) {
@@ -2590,7 +2611,7 @@ ${route.line.map((p) => `<trkpt lat="${p[0].toFixed(6)}" lon="${p[1].toFixed(6)}
   }
   function renderLayers() {
     pane.querySelectorAll("[data-view]").forEach((b) => b.classList.toggle("on", VIEWS[b.dataset.view].layers.every((l) => shown.has(l)) && b.dataset.view === view));
-    pane.querySelectorAll("[data-act]").forEach((b) => { if (b.dataset.act === "stops") b.classList.toggle("on", view === "stops"); });
+    pane.querySelectorAll("[data-act]").forEach((b) => { if (b.dataset.act === "stops") b.classList.toggle("on", stopsOpen()); });
     const z = map.getZoom(), list = $("mtLayerList");
     if (list) list.innerHTML = GROUPS.map((g) => `<p class="mt-group">${esc(g)}</p>` + Object.entries(LAYERS).filter(([, l]) => l.g === g).map(([k, l]) => {
       const ic = l.icon[1] === "dot" ? `border-radius:50%;background:${l.icon[0]};width:14px;height:14px;margin:4px` : l.icon[1] === "ring" ? `border-radius:50%;border:2px dashed ${l.icon[0]}` : l.icon[1] === "line" ? `background:linear-gradient(90deg,#2f9e44 33%,#f08c00 33% 66%,#e03131 66%);height:6px;margin-top:8px` : `background:${l.icon[0]}55;border:2px solid ${l.icon[0]}`;
@@ -2616,6 +2637,8 @@ ${route.line.map((p) => `<trkpt lat="${p[0].toFixed(6)}" lon="${p[1].toFixed(6)}
     const k = e.target.dataset.layer; if (!k) return;
     if (e.target.checked) shown.add(k); else shown.delete(k);
     if (e.target.checked) window.tfOneGround(shown, k, GROUND);   // one ground colour at a time
+    // A layer switched by hand is the rider's own from then on: Fuel & camp's second tap leaves it alone.
+    if (stopsAdded) { stopsAdded = stopsAdded.filter((l) => l !== k); store.set("motoStopsAdded", stopsAdded); }
     view = ""; applyLayers();
   });
   // Open a GPX file sits with the planners (alex 2026-12-08, Roads page tidy-up: it was inside Saved routes only).
