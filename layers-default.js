@@ -15,8 +15,9 @@
     hunt: { base: "sat", on: ["satNamesBtn", "k=zones", "k=rules", "k=wind"] },
     moto: { base: "advtopo", on: ["layer=reports", "layer=ferry", "roadsBtn", "closeBtn"] },
   };
-  // Not layers: settings and tools that only live in the same menu. Satellite Names goes with the map style (below).
-  const SKIP = new Set(["tilt3dBtn", "photoBtn", "offlineBtn", "layersDefBtn", "satNamesBtn"]);
+  // Not layers: settings and tools that only live in the same menu (Plan a route and Bike trip on a computer).
+  // Satellite Names goes with the map style (below).
+  const SKIP = new Set(["tilt3dBtn", "photoBtn", "offlineBtn", "layersDefBtn", "satNamesBtn", "planBtn", "bkTripBtn"]);
   const menu = () => document.getElementById("layersMenu");
   const keyOf = (x) => x.id || Object.entries(x.dataset).map(([k, v]) => `${k}=${v}`).join(",");
   const isOn = (x) => (x.tagName === "INPUT" ? x.checked : x.getAttribute("aria-pressed") === "true");
