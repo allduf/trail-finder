@@ -107,16 +107,19 @@ dialog.tffb .hp { position: absolute; left: -9999px; width: 1px; height: 1px; ov
         page: (location.pathname.split("/").pop() || "index").replace(/\.html$/, "").slice(0, 20) || "index",
         lang: window.tfLang && window.tfLang.lang === "fr" ? "fr" : "en", hp: $("fbHp").value };
       $("fbSend").disabled = true; say("Sending…");
-      let out = null;
+      // answered: the server got the note but said no. Then the signal isn't the cause (alex 2026-12-07: "Check your
+      // signal" on a good connection, when the database didn't have tf_feedback_add yet).
+      let out = null, answered = false;
       try {
         const a = window.tfAccount;
         if (a && a.client && a.user) {   // signed in: the note is tied to the account, so a reply can reach the right person
           const { data, error } = await a.client.rpc("tf_feedback_add", args);
           if (!error) out = data;
+          else answered = !!(error.code || (error.message && !/fetch|network|load failed/i.test(error.message)));
         } else if (a && a.enabled) {
           const res = await fetch(`${a.url}/rest/v1/rpc/tf_feedback_add`, { method: "POST",
             headers: { "Content-Type": "application/json", apikey: a.key, Authorization: `Bearer ${a.key}` }, body: JSON.stringify(args) });
-          if (res.ok) out = await res.json();
+          if (res.ok) out = await res.json(); else answered = true;
         }
       } catch {}
       $("fbSend").disabled = false;
@@ -124,7 +127,8 @@ dialog.tffb .hp { position: absolute; left: -9999px; width: 1px; height: 1px; ov
         text.value = ""; $("fbCount").textContent = "0"; $("fbDrop").click();
         say("Thanks, it's sent.");
         setTimeout(() => { if (dlg.open) dlg.close(); say(""); }, 1600);
-      } else say(out === "busy" ? "Too many notes from this connection today. Please try again tomorrow." : "Couldn't send. Check your signal and try again.", true);
+      } else say(out === "busy" ? "Too many notes from this connection today. Please try again tomorrow."
+        : answered && navigator.onLine !== false ? "Couldn't send right now. Your note is still here: please try again later." : "Couldn't send. Check your signal and try again.", true);
     });
   }
   function open() {

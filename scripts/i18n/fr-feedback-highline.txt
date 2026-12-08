@@ -1,0 +1,4 @@
+Couldn't send right now. Your note is still here: please try again later. ||| Envoi impossible pour le moment. Votre note est conservée : réessayez plus tard.
+The ADV route you named ||| La route d'aventure nommée
+ADV routes with that name ||| Routes d'aventure portant ce nom
+Adventure moto: Ask finds an ADV route by its name, and the High Line Road (D'Arcy to Seton Portage) is now on the map. Send feedback says when the problem isn't your signal. ||| Moto d'aventure : Demander trouve une route d'aventure par son nom, et le chemin High Line (D'Arcy à Seton Portage) est maintenant sur la carte. Envoyer un commentaire indique quand le problème ne vient pas de votre signal.

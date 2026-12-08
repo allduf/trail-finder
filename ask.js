@@ -271,7 +271,8 @@ ol.ask-plan small { color: var(--muted); font-size: .78rem; flex-basis: 100%; }`
     }
     // A ski tour typed as a plan names its own pieces: when the place isn't found, they're looked for around the map.
     if (!at && sp === "ski" && (planAsk || planLike(q))) { const m = map.getCenter(); at = { c: [m.lat, m.lng], mid: true }; }
-    if (!at && sp === "moto" && (planAsk || motoRide(q))) { const m = map.getCenter(); at = { c: [m.lat, m.lng], mid: true }; }
+    if (!at && sp === "moto" && (planAsk || motoRide(q) || motoNamed(q, ((await motoRoutes()) || {}).routes || []).length)) {
+      if (my !== token) return; const m = map.getCenter(); at = { c: [m.lat, m.lng], mid: true }; }
     if (!at) { sendUse(0); out.innerHTML = `<p class="ask-note ask-warn">Couldn't find “${esc(p.place)}” on the map. Try the town's name, or move the map there and ask “near here”.</p>`; return; }
     out.innerHTML = `<p class="ask-wait">Looking ${at.you ? "around you" : at.mid ? "around the middle of the map" : "near " + esc(at.name)}…</p>`;
     try { await ANSWER[sp](p, at, out, () => my !== token); if (my === token) sendUse(out.querySelectorAll("button").length); }
@@ -1134,20 +1135,24 @@ ol.ask-plan small { color: var(--muted); font-size: .78rem; flex-basis: 100%; }`
 
     // Adventure moto: ADV routes near the place (data/moto-routes.json), or the spot card.
     async moto(p, at, out, stale) {
+      // An ADV route named in the words ("i want to do the highline route", alex 2026-12-07): that route first, wherever
+      // the map is, instead of reading the words as places to plan between.
+      let j = p.plan ? null : await motoRoutes();
+      if (stale()) return;
+      const named = j ? motoNamed(p.q, j.routes || []) : [];
       // A ride typed in Plan a route (or "Squamish to Pemberton" in the search box): planned, not looked up.
-      if ((p.plan || motoRide(p.q)) && (await askMotoPlan(p, at, out, stale))) return;
+      if (!named.length && (p.plan || motoRide(p.q)) && (await askMotoPlan(p, at, out, stale))) return;
       if (stale()) return;
       const spot = () => { close(); map.setView(at.c, Math.max(map.getZoom(), 11)); map.fire("click", { latlng: L.latLng(at.c[0], at.c[1]) }); };
       if (p.what === "spot" && motoNights(p.q)) p.what = "routes";   // "3-day camping trip": a trip, not this spot's campsites
       if (p.what === "spot") {
-        out.innerHTML = `<button type="button" class="ask-act" data-go>🏍 Open ${at.you ? "this spot" : esc(at.name)}: gas, camping, riding access</button>`;
+        out.innerHTML = `<button type="button" class="ask-act" data-go>Open ${at.you ? "this spot" : esc(at.name)}: gas, camping, riding access</button>`;
         out.querySelector("[data-go]").addEventListener("click", spot);
         return;
       }
-      const j = await fetch("data/moto-routes.json").then((r) => r.json()).catch(() => null);
-      if (stale()) return;
+      if (!j) { j = await motoRoutes(); if (stale()) return; }
       const R = p.km_away || 200;
-      let rs = ((j && j.routes) || []).filter((t) => t && t.n && t.start).map((t) => ({ t, d: Math.min(kmTo(at.c, t.start), t.end ? kmTo(at.c, t.end) : 1e9) })).filter((x) => x.d <= R);
+      let rs = ((j && j.routes) || []).filter((t) => t && t.n && t.start && !named.includes(t)).map((t) => ({ t, d: Math.min(kmTo(at.c, t.start), t.end ? kmTo(at.c, t.end) : 1e9) })).filter((x) => x.d <= R);
       if (p.km) rs = rs.filter((x) => (x.t.km || 0) <= p.km * 1.15);
       const s = (p.q || "").toLowerCase();
       const dirt = /\bdirt\b|\bgravel\b|\boff[- ]?road\b/.test(s), easy = p.levels.includes("green") || /\beasy\b/.test(s), hard = p.levels.some((l) => l === "black" || l === "dbl");
@@ -1158,11 +1163,15 @@ ol.ask-plan small { color: var(--muted); font-size: .78rem; flex-basis: 100%; }`
       // A trip of more than a day (alex 2026-11-17, Moto trip: "with the Ask search"): start one there, then add routes.
       const nights = motoNights(s);
       const startBtn = nights ? `<button type="button" class="ask-act" data-mtrip>Start a ${nights + 1}-day moto trip ${at.you ? "from where you are" : at.mid ? "from the middle of the map" : `from ${esc(at.name)}`}, ${esc(dayName(p.date))}</button>` : "";
-      const rows = rs.slice(0, 10).map(({ t, d }) => ({ title: esc(t.n), sub: `${fmtKm(t.km || 0)}${t.dirtPct != null ? ` · ${t.dirtPct}% dirt` : ""} · grade ${t.grade || 2}${t.season ? ` · ${esc(t.season)}` : ""} · starts ${fmtKm(d)} away`,
-        go: async () => { if (window.tfLoadMoto) await window.tfLoadMoto().catch(() => {}); if (window.tfMoto && window.tfMoto.openTrip) window.tfMoto.openTrip(t.id); } }));
-      out.innerHTML = startBtn + (rows.length ? `<h3>ADV routes near ${esc(nearName(at))}</h3>${listHtml(rows)}<p class="ask-note">Grade 1 is paved, 5 is the roughest. Tap one for its gas stops, camps and Plan it for my bike${nights ? ", and + Add to moto trip" : ""}.</p>`
-        : `<p class="ask-note">No ADV route like that within ${R} km of ${esc(nearName(at))}${nights ? ": plan your own routes in the trip" : ""}.</p>`);
-      wire(out, rows);
+      const row = ({ t, d }) => ({ title: esc(t.n), sub: `${fmtKm(t.km || 0)}${t.dirtPct != null ? ` · ${t.dirtPct}% dirt` : ""} · grade ${t.grade || 2}${t.season ? ` · ${esc(t.season)}` : ""} · starts ${fmtKm(d)} away`,
+        go: async () => { if (window.tfLoadMoto) await window.tfLoadMoto().catch(() => {}); if (window.tfMoto && window.tfMoto.openTrip) window.tfMoto.openTrip(t.id); } });
+      const nrows = named.map((t) => row({ t, d: Math.min(kmTo(at.c, t.start), t.end ? kmTo(at.c, t.end) : 1e9) }));
+      const rows = rs.slice(0, named.length ? 5 : 10).map(row), all = nrows.concat(rows);
+      const shift = (h) => h.replace(/data-i="(\d+)"/g, (_, i) => `data-i="${+i + nrows.length}"`);
+      out.innerHTML = startBtn + (nrows.length ? `<h3>${nrows.length === 1 ? "The ADV route you named" : "ADV routes with that name"}</h3>${listHtml(nrows)}` : "")
+        + (rows.length ? `<h3>${nrows.length ? "Other ADV routes" : "ADV routes"} near ${esc(nearName(at))}</h3>${shift(listHtml(rows))}` : nrows.length ? "" : `<p class="ask-note">No ADV route like that within ${R} km of ${esc(nearName(at))}${nights ? ": plan your own routes in the trip" : ""}.</p>`)
+        + (all.length ? `<p class="ask-note">Grade 1 is paved, 5 is the roughest. Tap one for its gas stops, camps and Plan it for my bike${nights ? ", and + Add to moto trip" : ""}.</p>` : "");
+      wire(out, all);
       const sb = out.querySelector("[data-mtrip]");
       if (sb) sb.addEventListener("click", async () => {
         if (window.tfLoadMoto) await window.tfLoadMoto().catch(() => {});
@@ -1173,6 +1182,24 @@ ol.ask-plan small { color: var(--muted); font-size: .78rem; flex-basis: 100%; }`
       });
     },
   };
+
+  // The ADV route list, fetched once.
+  let motoJ = null;
+  const motoRoutes = () => motoJ || (motoJ = fetch("data/moto-routes.json").then((r) => r.json()).catch(() => { motoJ = null; return null; }));
+  // ADV routes whose own name is in the words: "the highline route" finds "High Line Road (D'Arcy to Seton Portage)".
+  // The name before its brackets, without a last "Road", "FSR" or "Highway", spaces taken out on both sides; at least
+  // 5 letters, and not when it is only the place asked about ("routes near Zeballos").
+  const MOTO_TAIL = /\s+(?:road|rd|fsr|forest service road|highway|hwy|backroad|mainlines?)$/;
+  function motoNamed(q, routes) {
+    const flat = norm(q).replace(/\s+/g, "");
+    if (flat.length < 5) return [];
+    const near = (norm(q).match(/\b(?:near|around|close to|from|in)\s+(.+)$/) || [])[1] || "";
+    return routes.filter((t) => {
+      if (!t || !t.n || !t.start) return false;
+      const k = norm(t.n.replace(/\(.*$/, "")).replace(MOTO_TAIL, "").replace(/\s+/g, "");
+      return k.length >= 5 && flat.includes(k) && !(near && near.replace(/\s+/g, "").startsWith(k));
+    }).slice(0, 3);
+  }
 
   // ---------- Adventure moto: a ride typed in Plan a route ----------
   // alex 2026-11-17: "one you click on plan a route i want to see the same ask box as skiing so the user can tell the
@@ -1314,5 +1341,6 @@ ol.ask-plan small { color: var(--muted); font-size: .78rem; flex-basis: 100%; }`
   }
   // looks: whether words read like a question (the sport's search box hands those to Ask, winter.js and place-search.js
   // also when no place has that name).
-  window.tfAsk = { html: (sp) => boxHtml(sp), open, parse: localParse, looks: (q) => asks(q || "") };
+  window.tfAsk = { html: (sp) => boxHtml(sp), open, parse: localParse, looks: (q) => asks(q || ""),
+    motoNamed: (q) => motoRoutes().then((j) => motoNamed(q, (j && j.routes) || []).map((t) => t.id)) };
 })();
