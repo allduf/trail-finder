@@ -227,6 +227,9 @@ body.sport-moto .leaflet-ridesPane-pane { display: none; }
 #motoPane .mt-act { font: inherit; font-size: .74rem; font-weight: 700; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; min-height: 58px; padding: 6px 4px;
   border-radius: 12px; border: 1px solid var(--line); background: var(--panel); color: var(--fg); cursor: pointer; text-align: center; line-height: 1.15; }
 #motoPane .mt-act svg { color: ${ACC}; }
+/* A few words under each planner's name (alex's pick 2026-12-08: four planners with close names). */
+#motoPane .mt-act small { font-weight: 500; font-size: .66rem; line-height: 1.1; color: var(--muted); }
+#motoPane .mt-act.on small { color: #fff; }
 #motoPane .mt-act.on { background: ${ACC}; border-color: ${ACC}; color: #fff; }
 #motoPane .mt-act.on svg { color: #fff; }
 #motoPane .mt-act:active { transform: scale(.97); }
@@ -417,11 +420,11 @@ body:not(.sport-moto) .mt-flybar { display: none !important; }
   pane.setAttribute("aria-label", "Adventure moto");
   pane.innerHTML = `
     <div class="mt-actions" role="toolbar" aria-label="Adventure moto tools">
-      <button type="button" class="mt-act" data-act="plan">${svg(IC.plan)}Plan a route</button>
-      <button type="button" class="mt-act" data-act="day">${svg(IC.loop)}Day ride</button>
-      <button type="button" class="mt-act" data-act="trips">${svg(IC.trips)}ADV routes</button>
-      <button type="button" class="mt-act" data-act="stops">${svg(IC.fuel)}Fuel &amp; camp</button>
-      <label class="mt-act mt-file" data-act="gpx">${svg(IC.file)}Open a GPX file<input type="file" id="mtGpxIn" accept=".gpx,application/gpx+xml" hidden></label>
+      <button type="button" class="mt-act" data-act="plan">${svg(IC.plan)}<span>Plan a route</span><small>A to B, your way</small></button>
+      <button type="button" class="mt-act" data-act="day">${svg(IC.loop)}<span>Day ride</span><small>A loop from here</small></button>
+      <button type="button" class="mt-act" data-act="trips">${svg(IC.trips)}<span>ADV routes</span><small>Known routes</small></button>
+      <button type="button" class="mt-act" data-act="stops">${svg(IC.fuel)}<span>Fuel &amp; camp</span><small>Gas and camping</small></button>
+      <label class="mt-act mt-file" data-act="gpx">${svg(IC.file)}<span>Open a GPX file</span><small>Your own line</small><input type="file" id="mtGpxIn" accept=".gpx,application/gpx+xml" hidden></label>
     </div>
     <button type="button" class="mt-bike" id="mtBike"></button>
     <div class="mt-now" id="mtNow" role="status"><span>Checking today's dirt…</span></div>
