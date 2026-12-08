@@ -603,6 +603,13 @@
     // ADV rider road reports (road-reports.js label): "Rider report: Locked gate, 3 days ago (Dec 4), Duffey Lake Rd. Reported by riders, may be out of date."
     [/^Rider report: (Locked gate|Washout|Snow on the road|Trees down), (today|yesterday|(\d+) days ago) \((.+?)\)(?:, (.+?))?\. Reported by riders, may be out of date\.?$/, function (m, k, a, d, w, r) {
       return "Signalement de motocycliste : " + tw(k) + ", " + (a === "today" ? "aujourd'hui" : a === "yesterday" ? "hier" : "il y a " + d + " jours") + " (" + dt(w) + ")" + (r ? ", " + r : "") + ". Signalé par des motocyclistes, peut ne plus être à jour" + (/\.$/.test(m) ? "." : ""); }],
+    // Road report sites (road-reports.js, 2026-12-08): "Latest from ISurvivedTheHurley.com", "Posted Dec 4, 2026", and the
+    // closure check's line "Hurley River FSR (...), latest post on ISurvivedTheHurley.com (Dec 4, 2026): “...” May be out of date."
+    [/^Latest from (.+)$/, "Dernières nouvelles du site $1"],
+    [/^Road reports on (.+)$/, "Rapports de route sur $1"],
+    [/^Posted (.+)$/, function (m, d) { return "Publié le " + dt(d); }],
+    [/^No post there in the last (\d+) days\.$/, "Aucune publication dans les $1 derniers jours."],
+    [/^(.+?), latest post on (.+?) \((.+?)\): (“[\s\S]*”) May be out of date\.?$/, function (m, n, src, d, q) { return tt(n) + ", dernière publication sur " + src + " (" + dt(d) + ") : " + q + " Peut ne plus être à jour" + (/\.$/.test(m) ? "." : ""); }],
     [/^(\d+) reports waiting for signal to post\.$/, "$1 signalements attendent du réseau pour être publiés."],
     [/^(\d+) more rider road reports on this route: see the map\.$/, "$1 autres signalements de motocyclistes sur ce parcours : voyez la carte."],
   ];
