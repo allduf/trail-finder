@@ -3852,7 +3852,7 @@ async function deskTurn() {
     await step(m, "desk", `Turning ${label} in 3D paints each piece of ground once`, async () => {
       const DESK_MAP_PAINTS = 4;
       const page = m.page;
-      if (sport === "mtb") {
+      if (!(await page.locator("#sportMapBtn").count().catch(() => 0))) {   // (also when the step before never got the page)
         await page.goto(SITE + "index.html", { waitUntil: "domcontentloaded", timeout: 60_000 });
         await page.waitForSelector("#sportMapBtn", { timeout: 30_000 });
         await page.locator("dialog.tf-terms [data-terms=ok]").click({ timeout: 6000 }).catch(() => {});
@@ -3894,10 +3894,16 @@ async function deskTurn() {
   // in view on a wide screen and MapLibre went through each of them several times a frame (~21 ms of processor work a
   // frame). On a computer they now come four to a picture, the same pixels (map3d.js "tfquad"): fails when the
   // Satellite photo is back to more than DESK_SAT_PICTURES pictures in view, or when a picture is less than 512 px
-  // (a 256 px one at this size would be half as sharp). Before the fix: ~520 pictures at this window size.
+  // (a 256 px one at this size would be half as sharp). Before the fix: 356 pictures at this window size, all 256 px.
   await step(m, "desk", "Turning a photo map in 3D juggles a quarter as many pictures, as sharp as before", async () => {
     const DESK_SAT_PICTURES = 260;
     const page = m.page;
+    if (!(await page.locator("#sportMapBtn").count().catch(() => 0))) {
+      await page.goto(SITE + "index.html", { waitUntil: "domcontentloaded", timeout: 60_000 });
+      await page.waitForSelector("#sportMapBtn", { timeout: 30_000 });
+      await page.locator("dialog.tf-terms [data-terms=ok]").click({ timeout: 6000 }).catch(() => {});
+      await wait(1500); await page.keyboard.press("Escape").catch(() => {});
+    }
     await tap(page, "#sportMapBtn"); await tap(page, "#sportMenu [data-sport=fish]");
     await page.waitForFunction(() => (document.getElementById("sport") || {}).value === "fish", null, { timeout: 8000 });
     await wait(6000); await page.keyboard.press("Escape").catch(() => {});
@@ -3922,6 +3928,7 @@ async function deskTurn() {
     await page.mouse.up({ button: "right" });
     await page.waitForFunction(() => !window.tf3dGl().isMoving(), null, { timeout: 20_000 }).catch(() => {});
     const end = await sat();
+    if (!end) throw new Error("the Satellite photo left the 3D map during the turn");
     console.log(`    (${most.n} Satellite pictures in view at most; ${end.loaded} on the graphics card, ${end.small} of them under 512 px)`);
     if (most.n > DESK_SAT_PICTURES) throw new Error(`${most.n} Satellite pictures are in view (at most ${DESK_SAT_PICTURES}: four photos to a picture on a computer)`);
     if (end.small) throw new Error(`${end.small} of the ${end.loaded} Satellite pictures are under 512 px: less sharp than the four 256 px photos they stand for`);

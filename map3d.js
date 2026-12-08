@@ -1195,9 +1195,13 @@
   // (a source one zoom up at twice the tile size: the very same pixels on the ground), so it juggles a quarter as many.
   // "tfquad://<photo protocol>/[...]/z/x/y" is that picture: its four pieces come from the protocol's own code above,
   // with all its rules (no download where there is no photo, enlarged where Esri has none, backups).
-  // A piece that failed fails the picture, as it failed its own tile before: asked again once the map is still.
+  // A piece that couldn't come (weak signal) fails the picture while it will be asked again once the map is still (the
+  // Esri and Winter photos, up to 3 times: see "tileTries"). On the last try, with no connection, or for photos that
+  // aren't asked again, the pieces that did come are shown and the missing one is left see-through, as its own tile
+  // was before: three good photos are never lost to the fourth.
   // (Sixteen at a time, QUAD = 2, measured 15% less work again, but a picture then waits for sixteen downloads.)
   const QUAD = 1;
+  const QUAD_AGAIN = { tfsat: 1, tfwinter: 1, tfwinterphoto: 1 }, quadTries = new Map();   // (the sources "tileTries" asks again)
   let quadProtocol = false;
   function addQuadProtocol() {
     if (quadProtocol) return;
@@ -1214,9 +1218,15 @@
         if (d && !(d.width > 1)) { quadDrop(d); d = null; }   // the see-through tile of a place without a photo
         return d;
       };
-      const got = await Promise.all(Array.from({ length: N * N }, (_, i) => i).map((i) => piece(i).then((d) => ({ d }), (e) => ({ e }))));
-      const bad = got.find((g) => g.e), letGo = () => { for (const g of got) quadDrop(g.d); };
-      if (bad || sig.aborted) { letGo(); throw bad ? bad.e : new DOMException("aborted", "AbortError"); }
+      const got = await Promise.all(Array.from({ length: N * N }, (_, i) => i).map((i) => piece(i).then((d) => ({ d }), (e) => ({ failed: true, e }))));
+      const bad = got.find((g) => g.failed), letGo = () => { for (const g of got) quadDrop(g.d); };
+      if (sig.aborted) { letGo(); throw new DOMException("aborted", "AbortError"); }
+      if (bad) {
+        const tries = (quadTries.get(params.url) || 0) + 1, again = QUAD_AGAIN[name] && navigator.onLine !== false && tries < 3;
+        if (quadTries.size > 2000) quadTries.clear();
+        quadTries.set(params.url, tries);
+        if (again || !got.some((g) => g.d)) { letGo(); throw bad.e || new Error("photo not loaded"); }
+      } else quadTries.delete(params.url);
       if (!got.some((g) => g.d)) return { data: once(await createImageBitmap(new ImageData(1, 1))) };
       const size = Math.max(...got.map((g) => (g.d ? g.d.width : 0))), cv = new OffscreenCanvas(size * N, size * N), cx = cv.getContext("2d");
       got.forEach((g, i) => { if (g.d) cx.drawImage(g.d, (i % N) * size, Math.floor(i / N) * size, size, size); });
@@ -2246,22 +2256,34 @@
   // they are in the order, so every ground layer found after one of them is moved to just under the first of them:
   // the ground layers keep their own order, the others theirs. Checked when the list of layers changes.
   const DRAPED = { background: 1, fill: 1, line: 1, raster: 1, hillshade: 1, "color-relief": 1 };   // (MapLibre's own list)
+  // Adventure moto's planned route is the one ground layer meant to lie over the trail lines, dots and names: while a
+  // route is drawn it keeps its place on top (two layers of pictures then, each piece of ground painted twice as it
+  // comes into view, never all of them every frame: see the buffer picker in deskSetUp). With no route it goes down
+  // with the rest.
+  const STACK_TOP = ["mt-route-edge", "mt-route-case", "mt-route"];
+  const routeDrawn = () => { try { const s = gl.getSource("mt-route"), d = s && s._data && s._data.geojson; return !!(d && d.features && d.features.length); } catch { return false; } };
   let stackOrder = "";
   function oneStack() {
     const st = gl && gl.style;
     if (!st || !st._loaded || !Array.isArray(st._order) || !gl.terrain) return;
-    const key = st._order.join();
+    const top = routeDrawn(), key = st._order.join() + (top ? "+" : "");
     if (key === stackOrder) return;
     stackOrder = key;
     try {
-      const order = st._order.slice(), draped = (id) => { const l = st._layers[id]; return !!(l && DRAPED[l.type]); };
+      const draped = (id) => { const l = st._layers[id]; return !!(l && DRAPED[l.type]); };
+      const keep = (id) => top && STACK_TOP.includes(id);
+      const order = st._order.slice();
       const first = order.findIndex((id) => !draped(id));
       if (first < 0) return;
-      for (let i = first + 1; i < order.length; i++) if (draped(order[i])) gl.moveLayer(order[i], order[first]);
-      stackOrder = st._order.join();
+      for (let i = first + 1; i < order.length; i++) if (draped(order[i]) && !keep(order[i])) gl.moveLayer(order[i], order[first]);
+      // The route back over everything on the ground (under its own pins), when it was moved down before.
+      if (top) {
+        const over = (id) => st._order.slice(st._order.indexOf(id) + 1).some((x) => !draped(x) && x !== "mt-pts");
+        if (STACK_TOP.some((id) => st._layers[id] && over(id))) for (const id of STACK_TOP) if (st._layers[id]) gl.moveLayer(id, st._layers["mt-pts"] ? "mt-pts" : undefined);
+      }
+      stackOrder = st._order.join() + (top ? "+" : "");
     } catch {}
   }
-  window.tf3dStacks = () => { try { return (gl.painter.renderToTexture._stacks || []).length; } catch { return 0; } };   // for tests
   function rttNeed() {
     const rtt = gl.painter.renderToTexture, terrain = gl.terrain;
     if (!rtt || !terrain) return 0;
@@ -2371,15 +2393,14 @@
       const size = pool._tileSize;
       if (pool._recentlyUsed.some((id) => objSize(pool._objects[id]) !== size)) pool._recentlyUsed = pool._recentlyUsed.filter((id) => objSize(pool._objects[id]) === size);
       // Still, sharp, and the view now needs more than fit (more ground came in): new pieces at 1024 px.
-      // The same for a map drawn live (drawnMap): its pieces are painted at 1024 px.
-      if (size > PHONE_RTT && (rttNeed() > fitting(size) || drawnMap())) deskUse(pool, PHONE_RTT);
+      if (size > PHONE_RTT && sharpNeed() > fitting(size)) deskUse(pool, PHONE_RTT);
     } catch {}
   }
-  // A map drawn live from shapes (Map, Topo, ADV topo) stays at 1024 px, still or moving, as it always has (in two
-  // layers of pictures it never fitted the sharp size). Its lines are as wide as the buffer makes them: at 2048 px
-  // every road, trail and elevation line would be half as wide once the map is still, and jump back at each move.
-  // The photo maps (Satellite, Winter) do get sharper at 2048 px.
+  // A map drawn live from shapes (Map, Topo, ADV topo) gets sharp once still in the same views as before it was one
+  // layer of pictures (oneStack): counted as the two layers it was. Its lines are as wide as the buffer makes them
+  // (half as wide at 2048 px), so sharpening it in more views than before would change how the map looks there.
   const drawnMap = () => { try { return !!gl.getLayer("adv-bg"); } catch { return false; } };
+  const sharpNeed = () => rttNeed() * (drawnMap() && (gl.painter.renderToTexture._stacks || []).length < 2 ? 2 : 1);
   let deskSharpT = 0;
   function deskMoving() {
     clearTimeout(deskSharpT);
@@ -2393,8 +2414,8 @@
     deskSharpT = setTimeout(() => {
       try {
         const pool = gl.painter.renderToTexture && gl.painter.renderToTexture.pool, terrain = gl.terrain;
-        if (!pool || !pool.tfDesk || !terrain || gl.isMoving() || document.hidden || drawnMap()) return;
-        const need = rttNeed();
+        if (!pool || !pool.tfDesk || !terrain || gl.isMoving() || document.hidden) return;
+        const need = sharpNeed();
         const size = need && DESK_SIZES.find((s) => need <= fitting(s));
         if (!size || size === PHONE_RTT) return;
         deskUse(pool, size);
