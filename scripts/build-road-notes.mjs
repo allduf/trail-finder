@@ -3,8 +3,8 @@
 // Some back roads have a local site that posts how the road is going, more often than any official source. alex
 // (2026-12-08): "keep looking at that website to update the hurley fsr in pemberton". This reads each site's RSS feed
 // and keeps its newest posts: title, date, link and a short quote (the post's first lines, without thank-you lines,
-// links or the site's standard winter-driving paragraph). The app shows the newest one with the site's name and date,
-// "may be out of date", on the road's card, the ADV route's card and Plan a route's closure check (road-reports.js).
+// "click here" lines, paragraphs that are only a link, or the site's standard winter-driving paragraph; a post with
+// nothing left keeps its title). The app shows the newest one with the site's name and date, "may be out of date", on the road's card, the ADV route's card and Plan a route's closure check (road-reports.js).
 // It never changes the route by itself.
 //
 // Writes road-notes.json to the Supabase Storage bucket "live" (public), so the app reads a new post within minutes of
@@ -25,8 +25,8 @@ const UA = "trail-finder road notes (https://github.com/allduf/trail-finder)";
 const ROADS = [
   { id: "hurley", name: "Hurley River FSR (Pemberton to Gold Bridge)", re: "hurley", routes: ["bc-hurley"], box: [50.3, -123.0, 50.9, -122.7],
     src: "ISurvivedTheHurley.com", url: "https://isurvivedthehurley.com/?cat=3", feed: "https://isurvivedthehurley.com/?cat=3&feed=rss2",
-    // The paragraph the site adds to its winter posts (what to carry, how to drive): not a report of the road.
-    skip: /^if you choose to drive|be prepared to experience|survival\/safety kit/i },
+    // The paragraph the site adds to its winter posts (what to carry, how to drive) and its shop line: not a report of the road.
+    skip: /^if you choose to drive|be prepared to experience|survival\/safety kit|^support this website/i },
 ];
 const KEEP = 3, QUOTE = 300;
 
@@ -37,7 +37,7 @@ async function get(url) {
       if (r.ok) return r.text();
       console.log(`${url}: HTTP ${r.status}`);
     } catch (e) { console.log(`${url}: ${e.message}`); }
-    await new Promise((ok) => setTimeout(ok, 3000 * (i + 1)));
+    if (i < 2) await new Promise((ok) => setTimeout(ok, 3000 * (i + 1)));
   }
   return null;
 }
@@ -55,10 +55,12 @@ function quoteOf(html, skip) {
   if (!paras.length) paras.push(html);
   const keep = [];
   for (const p of paras) {
-    if (/<a\s/i.test(p)) continue;
+    // A paragraph that's only a link (a photo, "see Facebook") is skipped; a report that links somewhere (a closure post
+    // pointing to DriveBC) keeps its words, or the newest post would be dropped and an older one shown as the latest.
+    if (/<a\s/i.test(p) && !text(p.replace(/<a\s[\s\S]*?<\/a>/gi, ""))) continue;
     let t = text(p);
     if (!t || skip.test(t)) continue;
-    t = t.split(/(?<=[.!?])\s+/).filter((s) => !/^(thanks|thank you|big thanks|many thanks)\b/i.test(s)).join(" ").trim();
+    t = t.split(/(?<=[.!?])\s+/).filter((s) => !/^(thanks|thank you|big thanks|many thanks|click here|read more)\b/i.test(s)).join(" ").trim();
     if (t) keep.push(t);
   }
   let q = keep.join(" ");
@@ -73,7 +75,7 @@ function postsOf(xml, skip) {
   return [...xml.matchAll(/<item>([\s\S]*?)<\/item>/g)].map((m) => {
     const it = m[1], d = Date.parse(tag(it, "pubDate"));
     return { t: text(tag(it, "title")).slice(0, 120), d: isFinite(d) ? new Date(d).toISOString() : null, u: text(tag(it, "link")), x: quoteOf(tag(it, "content:encoded") || tag(it, "description"), skip) };
-  }).filter((p) => p.d && /^https:\/\//.test(p.u) && p.x).sort((a, b) => Date.parse(b.d) - Date.parse(a.d)).slice(0, KEEP);
+  }).filter((p) => p.d && /^https:\/\//.test(p.u) && (p.x || p.t)).sort((a, b) => Date.parse(b.d) - Date.parse(a.d)).slice(0, KEEP);
 }
 
 // The last good file: a road whose feed can't be read this time keeps its last posts.

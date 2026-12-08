@@ -139,16 +139,19 @@
     }).catch(() => notes).finally(() => { notesP = null; }));
   }
   const reOf = (x) => { try { return x && x.re ? new RegExp(x.re, "i") : null; } catch { return null; } };
-  const freshPost = (x) => { const p = x && x.posts && x.posts[0]; return p && p.x && Date.now() - Date.parse(p.d) < NOTE_DAYS * DAY && Date.parse(p.d) < Date.now() + DAY ? p : null; };
+  const freshPost = (x) => { const p = x && x.posts && x.posts[0]; return p && (p.x || p.t) && Date.now() - Date.parse(p.d) < NOTE_DAYS * DAY && Date.parse(p.d) < Date.now() + DAY ? p : null; };
   const postDate = (p) => new Date(p.d).toLocaleDateString(window.tfLang && window.tfLang.lang === "fr" ? "fr-CA" : "en-CA", { month: "short", day: "numeric", year: "numeric" });
   const safeUrl = (u) => (/^https:\/\//.test(u || "") ? u : "");
   const short = (q, n) => (q.length > n ? q.slice(0, n).replace(/\s+\S*$/, "") + "…" : q);
   // One line for Plan a route's closure check.
-  const noteLabel = (x, p) => `${x.name}, latest post on ${x.src} (${postDate(p)}): “${short(p.x, 170)}” May be out of date`;
-  // The roads among these road names (a route's) that have a recent post: [{ re, label }]. Waits at most 2 s for the file.
-  async function notesFor(names) {
+  const noteLabel = (x, p) => `${x.name}, latest post on ${x.src} (${postDate(p)}): “${short(p.x || p.t, 170)}” May be out of date`;
+  // A road's site only counts where that road is (its box, [s, w, n, e]): another "Hurley Road" elsewhere isn't the Hurley.
+  const inRoadBox = (x, pts) => !Array.isArray(x.box) || x.box.length !== 4 || pts.some((q) => q && q[0] >= x.box[0] && q[0] <= x.box[2] && q[1] >= x.box[1] && q[1] <= x.box[3]);
+  // The roads among these road names (a route's, line its points) that have a recent post: [{ re, label }]. Waits at most
+  // 2 s for the file.
+  async function notesFor(names, line) {
     await Promise.race([loadNotes(), new Promise((ok) => setTimeout(ok, 2000))]);
-    return notes.map((x) => ({ x, re: reOf(x), p: freshPost(x) })).filter((o) => o.re && o.p && names.some((n) => o.re.test(n))).map((o) => ({ re: o.re, label: noteLabel(o.x, o.p) }));
+    return notes.map((x) => ({ x, re: reOf(x), p: freshPost(x) })).filter((o) => o.re && o.p && names.some((n) => o.re.test(n)) && (!line || inRoadBox(o.x, line))).map((o) => ({ re: o.re, label: noteLabel(o.x, o.p) }));
   }
   // The card section for one road (x): the newest post, quoted, with its date and a link to the site.
   function noteHtml(x) {
@@ -156,11 +159,12 @@
     const link = (t) => (url ? ` <a href="${esc(url)}" target="_blank" rel="noopener">${esc(t)}</a>` : "");
     if (!p) return `<div class="rn"><h4>${esc(`Road reports on ${x.src}`)}</h4><p class="mt-note">${esc(`No post there in the last ${NOTE_DAYS} days.`)}${link("See the site")}</p></div>`;
     const pu = safeUrl(p.u) || url;
-    return `<div class="rn"><h4>${esc(`Latest from ${x.src}`)}</h4><p><b>${esc(p.t)}</b> <span class="mt-note">${esc(`Posted ${postDate(p)}`)}</span></p><blockquote class="rn-q">“${esc(p.x)}”</blockquote>`
+    // The site's own title and words stay as written (translate="no"): the French pass must not change a report.
+    return `<div class="rn"><h4>${esc(`Latest from ${x.src}`)}</h4><p>${p.t ? `<b translate="no">${esc(p.t)}</b> ` : ""}<span class="mt-note">${esc(`Posted ${postDate(p)}`)}</span></p>${p.x ? `<blockquote class="rn-q" translate="no">“${esc(p.x)}”</blockquote>` : ""}`
       + `<p class="mt-note">From the site's own posts, may be out of date. Not checked by Trail Finder.${pu ? ` <a href="${esc(pu)}" target="_blank" rel="noopener">Read it there</a>` : ""}</p></div>`;
   }
-  // Roads matching a tapped road's name or an ADV route id.
-  const notesOf = (o) => notes.filter((x) => o.route ? (x.routes || []).includes(o.route) : o.name && reOf(x) && reOf(x).test(o.name));
+  // Roads matching a tapped road's name (where it is) or an ADV route id.
+  const notesOf = (o) => notes.filter((x) => o.route ? (x.routes || []).includes(o.route) : o.name && reOf(x) && reOf(x).test(o.name) && inRoadBox(x, [[o.lat, o.lon]]));
   // An ADV route's card (moto.js tripHtml): fills box with its road's site posts, if it has a site.
   async function noteFill(box, o) {
     const paint = () => { if (box.isConnected) box.innerHTML = notesOf(o).map(noteHtml).join(""); };
@@ -190,7 +194,7 @@
           <p class="mt-note rr-msg" role="status">${waiting ? `${waiting === 1 ? "1 report" : `${waiting} reports`} waiting for signal to post.` : ""}</p></div>`
         : `<p><button type="button" class="mt-link rr-in">Sign in to report this road</button> <span class="mt-note">(reading reports needs no account)</span></p>`;
       const road = o.road ? String(o.road() || "") : "";
-      box.innerHTML = `${road ? notesOf({ name: road }).map(noteHtml).join("") : ""}<h4>Rider road reports</h4>${mod ? mod.hiddenLine(hiddenN) : ""}${list}<p class="mt-note">Reported by riders, may be out of date. Not checked by Trail Finder. Each report shows for up to ${MAX_DAYS} days.</p>${form}`;
+      box.innerHTML = `${road ? notesOf({ name: road, lat: o.lat, lon: o.lon }).map(noteHtml).join("") : ""}<h4>Rider road reports</h4>${mod ? mod.hiddenLine(hiddenN) : ""}${list}<p class="mt-note">Reported by riders, may be out of date. Not checked by Trail Finder. Each report shows for up to ${MAX_DAYS} days.</p>${form}`;
       wire();
     };
     const wire = () => {

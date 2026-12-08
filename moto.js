@@ -1774,6 +1774,9 @@ body:not(.sport-moto) .mt-flybar { display: none !important; }
       const near = segGrid(S.slice(1).map((s, k) => ({ geom: [S[k].p, s.p], s, k: k + 1 })));
       return R.alongRoute(r.line, near);
     }).catch(() => ({ list: [], failed: ["rider road reports"] }));
+    // A road's own report site (road-reports.js notesFor; today the Hurley's isurvivedthehurley.com): asked now too, so its
+    // wait (at most 2 s) runs beside the rest of the check, not after it.
+    const notesP = r.edges ? loadRR().then((R) => (R && R.notesFor ? R.notesFor([...new Set(r.edges.flatMap((e) => e.names || []))], r.line) : [])).catch(() => []) : Promise.resolve([]);
     const nearPoint = (p) => locs.some((q) => kmBetween(q, p) < 0.3);
     const add = (x) => { x.atPoint = !!x.p && nearPoint(x.p); items.push(x); };
     const zones = d.roads.ok ? d.roads.v : [];
@@ -1874,13 +1877,13 @@ body:not(.sport-moto) .mt-flybar { display: none !important; }
     // itself (Go around is the rider's choice).
     const rr = await rrP, R = RR();
     if (R) rr.list.forEach(({ r: x, hit }) => add({ type: "rider", stop: false, label: R.label(x), p: hit.s.p, a: hit.s.i, b: hit.s.i }));
-    // A road's own report site (road-reports.js notesFor; today the Hurley's isurvivedthehurley.com): its newest post, dated,
-    // as a line to check beside the road, never a closure the route goes around by itself.
-    if (R && R.notesFor && r.edges) (await R.notesFor([...new Set(r.edges.flatMap((e) => e.names || []))])).forEach((x) => {
+    // Its newest post, dated, as a line to check beside the road, never a closure the route goes around by itself. Its own
+    // type ("site"): shown before the rider reports and never counted as one of them.
+    (await notesP).forEach((x) => {
       const es = r.edges.filter((e) => (e.names || []).some((n) => x.re.test(n)));
       if (!es.length) return;
       const a = es[0].begin_shape_index, b = es[es.length - 1].end_shape_index;
-      add({ type: "rider", stop: false, label: x.label, p: r.line[Math.min(r.line.length - 1, Math.round((a + b) / 2))], a, b });
+      add({ type: "site", stop: false, label: x.label, p: r.line[Math.min(r.line.length - 1, Math.round((a + b) / 2))], a, b });
     });
     items.sort((x, y) => x.a - y.a);
     return { items, failed: [!d.roads.ok && "forest roads", !d.areas.ok && "parks and closures", !d.fires.ok && "wildfires", ...live.failed, ...rr.failed].filter(Boolean), at: Date.now(), riders: !!R && R.ready() };
@@ -1945,14 +1948,15 @@ body:not(.sport-moto) .mt-flybar { display: none !important; }
     if (!c) return `<div class="mt-warn hard">Couldn't check the closures on this route. Check the province's road reports before you go.</div>`;
     const show = (x) => `<button type="button" data-show="${x.a},${Math.max(x.a + 1, x.b)}">Show</button>`;
     // Rider road reports in their own list after the official warnings, so they never push one of those off the card.
-    const stops = c.items.filter((x) => x.stop), warns = c.items.filter((x) => !x.stop && x.type !== "rider"), riders = c.items.filter((x) => x.type === "rider");
+    const stops = c.items.filter((x) => x.stop), warns = c.items.filter((x) => !x.stop && x.type !== "rider" && x.type !== "site"), riders = c.items.filter((x) => x.type === "rider");
+    const sites = c.items.filter((x) => x.type === "site");
     let h = r.liveNote ? `<div class="mt-warn hard"><b>${r.file ? "Changed since you opened it" : "Changed since you planned it"}:</b> ${esc(r.liveNote)}</div>` : "";
     if (r.avoided.length) h += `<div class="mt-warn ok"><b>Went around ${r.avoided.length === 1 ? "a closure" : `${r.avoided.length} closures`}:</b> ${r.avoided.map((x) => esc(x.label)).join("; ").replace(/([^.…])$/, "$1.")}</div>`;
     h += stops.map((x) => `<div class="mt-warn"><b>Closed on this route:</b> ${esc(dot(x.label))} ${r.file ? "" : x.atPoint ? "One of your points is right there: move it to go around." : r.longWay && (x.type === "feat" || x.type === "cond") ? `Going around it adds ${r.longWay} km, so the route goes through: check it before you go.` : r.noWay ? "No way around it was found for this style." : ""} ${show(x)}</div>`).join("");
     const warnHtml = (x) => `<div class="mt-warn hard">${esc(dot(x.label))} ${show(x)}${x.p && !x.atPoint && !r.file ? ` <button type="button" data-avoid="${x.p[0].toFixed(5)},${x.p[1].toFixed(5)}">Go around</button>` : ""}</div>`;
-    h += warns.slice(0, 6).map(warnHtml).join("") + riders.slice(0, 6).map(warnHtml).join("");
+    h += warns.slice(0, 6).map(warnHtml).join("") + sites.map(warnHtml).join("") + riders.slice(0, 6).map(warnHtml).join("");
     if (riders.length > 6) h += `<p class="mt-note">${riders.length - 6} more rider road reports on this route: see the map.</p>`;
-    if (!stops.length && !warns.length && !riders.length) h += `<div class="mt-warn info">No ${r.avoided.length ? "other " : ""}closures, locked gates, washouts, bad forest roads or fire closures mapped on this route.</div>`;
+    if (!stops.length && !warns.length && !riders.length && !sites.length) h += `<div class="mt-warn info">No ${r.avoided.length ? "other " : ""}closures, locked gates, washouts, bad forest roads or fire closures mapped on this route.</div>`;
     if (avoidMine.length) h += `<p class="mt-note">You chose to go around ${avoidMine.length} spot${avoidMine.length === 1 ? "" : "s"}. <button type="button" class="mt-link" data-r="unavoid">Stop going around them</button></p>`;
     h += `<p class="mt-note">${r.offline ? "Checked with what is saved on this phone (no signal)" : "Checked"}: forest road status and gates (BC and Alberta from the government and OpenStreetMap, the rest of Canada from OpenStreetMap), motor vehicle closures, reserves, wildfire closures and evacuations, and every province's 511 (highway closures, washouts, bridges out, incidents, roadwork, winter road conditions), checked again every 10 minutes while this route is open${c.at ? ` (last ${new Date(c.at).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })})` : ""}.${c.failed.length ? ` <b>Couldn't load ${esc(c.failed.join(", "))}</b>: try again with signal.` : ""} Gates and washouts change faster than any map.</p>`;
     if (c.riders) h += `<p class="mt-note">Rider road reports from the last 30 days are included: reported by riders, may be out of date.</p>`;
