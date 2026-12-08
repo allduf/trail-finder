@@ -1611,6 +1611,27 @@ async function sportRun(sport, dev) {
       if (r.afterNo || !r.backUp) throw new Error("Cancel still posted, or left the question up");
       if (r.posted !== 1) throw new Error(`"Post it" posted ${r.posted} reports, not 1`);
     }, 300);
+    // alex's picks 2026-12-08 (ADV review C14, W2): the region folders of ADV routes go nearest first when the rider's
+    // place is known (a rider in Quebec scrolled past six BC folders), and the layer once named "Where you can't ride"
+    // (which read as "anywhere else is allowed") is "Restricted riding areas".
+    await step(p, sport, "ADV routes: folders nearest first, and the restricted areas layer's name", async () => {
+      const r = await page.evaluate(async () => {
+        const w = (ms) => new Promise((ok) => setTimeout(ok, ms)), M = window.tfMoto, prev = M.trip.you();
+        const here = (lat, lon) => window.dispatchEvent(new CustomEvent("tf:you", { detail: { lat, lon } }));
+        here(46.81, -71.21);   // Quebec City
+        try {
+          M.hub("trips");
+          const t0 = Date.now(); let regs = [];
+          while (Date.now() - t0 < 8000 && !(regs = [...document.querySelectorAll("#mtTrips details[data-reg] summary")].map((e) => e.textContent.trim())).length) await w(100);
+          const fit = document.querySelector("#mtTrips [data-fit].on"); if (fit) { fit.click(); await w(200); regs = [...document.querySelectorAll("#mtTrips details[data-reg] summary")].map((e) => e.textContent.trim()); fit && document.querySelector("#mtTrips [data-fit]").click(); }
+          const x = document.querySelector("#mtTrips .mt-x"); if (x) x.click();
+          return { regs, layer: document.getElementById("mtLayerList").textContent };
+        } finally { here(...(prev || [50.1163, -122.9574])); }
+      });
+      if (!r.regs.length) throw new Error("no region folders in ADV routes");
+      if (!/^Quebec/.test(r.regs[0])) throw new Error(`near Quebec City the first folder is "${r.regs[0].slice(0, 40)}"`);
+      if (/Where you can't ride/.test(r.layer) || !/Restricted riding areas/.test(r.layer)) throw new Error("the layer isn't named Restricted riding areas");
+    }, 0);
     await step(p, sport, "ADV route card outside its season", async () => {
       const r = await page.evaluate(() => {
         const T = window.tfMoto.trip, dec = new Date(2026, 11, 8), jul = new Date(2026, 6, 8);
@@ -3181,7 +3202,7 @@ async function appBuild(kind, desk = false) {
       await check("Adventure moto's stops, roads and filled areas go to native 3D", async () => {
         await sport("moto");
         await until(() => window.tfMoto && document.body.classList.contains("sport-moto"), null, 15_000).catch(() => {});
-        // Dirt roads, Where you can't ride and the stops are off at first since alex's ADV setup (2026-12-08): on here.
+        // Dirt roads, Restricted riding areas and the stops are off at first since alex's ADV setup (2026-12-08): on here.
         await ev(() => ["roads", "rules", "fuel", "camp", "hot"].forEach((k) => { const x = document.querySelector(`#mtLayerList input[data-layer="${k}"]`); if (x && !x.checked) { x.checked = true; x.dispatchEvent(new Event("change", { bubbles: true })); } }));
         await ev(() => { window.tfLeaflet.setView([50.0, -123.1], 10, { animate: false }); });
         await until(() => document.querySelectorAll(".mt-pin").length > 0, null, 30_000).catch(() => {});

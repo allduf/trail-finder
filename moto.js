@@ -20,7 +20,7 @@
 //    the route's corridor offline, and Ride it with spoken turns.
 // Map: dirt roads and tracks coloured for your bike (OpenFreeMap vector tiles, streamed, so nothing big is stored
 // on the site), the dirt today card, gas stations with your fuel range ring, campsites and BC rec sites, hot springs,
-// moto shops, ferries, and where you can't ride. The same on the 3D map.
+// moto shops, ferries, and restricted riding areas. The same on the 3D map.
 // Routes and turn-by-turn words: Valhalla (the FOSSGIS server behind openstreetmap.org's directions), motorcycle
 // costing. Points: ca/moto/*.json (scripts/build-moto.mjs in the nightly Canada job), else OpenStreetMap live.
 (() => {
@@ -177,7 +177,7 @@
   // ---------- map layers ----------
   const LAYERS = {
     roads: { g: "Roads", label: "Dirt roads for my bike", sub: "Gravel roads and tracks coloured for your bike (zoom in)", icon: ["#2f9e44", "line"] },
-    rules: { g: "Roads", label: "Where you can't ride", sub: "Parks, reserves and motor vehicle closures", minZoom: 7, icon: ["#e03131", "box"] },
+    rules: { g: "Roads", label: "Restricted riding areas", sub: "Parks, reserves and motor vehicle closures from public data, may be incomplete", minZoom: 7, icon: ["#e03131", "box"] },
     crown: { g: "Roads", label: "Crown land", sub: "Public land: green, private: yellow (ON, QC, NB, NS, SK, NL; zoom in)", minZoom: 9, icon: ["#2f9e44", "box"] },
     fuel: { g: "Stops", label: "Gas stations", sub: "All of Canada", minZoom: 7, icon: ["#1971c2", "dot"] },
     range: { g: "Stops", label: "My fuel range", sub: "Estimate of how far a tank takes you, as the crow flies (with 20% left)", icon: ["#1971c2", "ring"] },
@@ -977,7 +977,7 @@ body:not(.sport-moto) .mt-flybar { display: none !important; }
       ${window.tfWx && window.tfWx.noteHtml ? window.tfWx.noteHtml(w, { cls: "mt-note" }) : ""}`;
   }
 
-  // ---------- where you can't ride ----------
+  // ---------- restricted riding areas (the layer once named "Where you can't ride": alex 2026-12-08) ----------
   // The Hunting rules outlines (hunting.js: parks, reserves, BC motor vehicle closures, Quebec zecs and wildlife
   // reserves, First Nation land, Alberta's Green Area), read for a motorcycle.
   const a0src = (a) => (a.k === "mvpr" ? "BC Motor Vehicle Prohibition Regulation, via DataBC" : !a.p || a.p === "bc" ? (a.k === "national" ? "Canada Lands Survey, via DataBC" : "DataBC (BC's parks and protected areas)") : a.k === "national" ? "the Canadian Protected and Conserved Areas Database or the province's data" : a.p === "ab" ? "Alberta's open data" : "the province's open data");
@@ -3233,9 +3233,12 @@ ${route.line.map((p) => `<trkpt lat="${p[0].toFixed(6)}" lon="${p[1].toFixed(6)}
     list.sort((x, y) => x.d - y.d);
     const g = (t) => { const f = fitOf(t.grade || 2, capOf(b)); return `<span class="mt-g" style="--c:${(t.grade || 2) === 1 ? "#495057" : FIT[f][1]}">${t.grade || 2}</span>`; };
     const open = tripOpen && trips.find((t) => t.id === tripOpen);
-    // Folders in the file's order, then any region it doesn't name; the one with the route nearest you opens first.
+    // Folders in the file's order, then any region it doesn't name; the one with the route nearest you is open.
     const regs = [...tripRegions, ...[...new Set(trips.map((t) => t.region || ""))].filter((id) => !tripRegions.some((r) => r.id === id)).map((id) => ({ id, n: id ? id.replace(/-/g, " ") : "Other routes" }))];
     const byReg = regs.map((r) => ({ r, l: list.filter((x) => (x.t.region || "") === r.id) })).filter((x) => x.l.length);
+    // With the rider's place known, the folders go nearest first (alex's pick 2026-12-08: a rider in Quebec scrolled past
+    // six BC folders); with location off they keep the file's west to east order.
+    if (you) byReg.sort((x, y) => x.l[0].d - y.l[0].d);
     if (!tripFolders && byReg.length) tripFolders = new Set([byReg.slice().sort((x, y) => x.l[0].d - y.l[0].d)[0].r.id]);
     const row = ({ t, d }) => `<li style="--c:${FIT[fitOf(t.grade || 2, capOf(b))][1]}"><button type="button" class="mt-go" data-trip="${esc(t.id)}"><b>${g(t)}${esc(t.n)}</b><small>${esc((t.prov || "").toUpperCase())} · ${fmtKm(t.km || 0)}${t.dirtPct != null ? ` · ${t.dirtPct}% dirt` : ""}${t.best || t.season ? ` · ${esc(t.best || t.season)}` : ""}</small><em>${fmtKm(d)}</em></button></li>`;
     el.innerHTML = `<header>${svg(IC.trips)}<h3>ADV routes</h3>${window.tfTutorials && window.tfTutorials.has ? window.tfTutorials.button("moto-adv-routes", "Watch how it works", { small: true }) : ""}<button type="button" class="mt-x" data-back-close aria-label="Close">${svg(IC.x, 16)}</button></header>
