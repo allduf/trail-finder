@@ -1140,8 +1140,10 @@ ol.ask-plan small { color: var(--muted); font-size: .78rem; flex-basis: 100%; }`
       let j = p.plan ? null : await motoRoutes();
       if (stale()) return;
       const named = j ? motoNamed(p.q, j.routes || []) : [];
-      // A ride typed in Plan a route (or "Squamish to Pemberton" in the search box): planned, not looked up.
-      if (!named.length && (p.plan || motoRide(p.q)) && (await askMotoPlan(p, at, out, stale))) return;
+      // A ride typed in Plan a route (or "Squamish to Pemberton" in the search box): planned, not looked up. A named
+      // route on the way ("Squamish to Pemberton via the Duffey Lake Road") still plans the ride.
+      const rideWords = /\bvia\b|\bloop from\b|\bfrom \S.*\s(?:to|via)\s|\b(?:start|starting|leaving)\b/i.test(p.q || "");
+      if ((!named.length || rideWords) && (p.plan || motoRide(p.q)) && (await askMotoPlan(p, at, out, stale))) return;
       if (stale()) return;
       const spot = () => { close(); map.setView(at.c, Math.max(map.getZoom(), 11)); map.fire("click", { latlng: L.latLng(at.c[0], at.c[1]) }); };
       if (p.what === "spot" && motoNights(p.q)) p.what = "routes";   // "3-day camping trip": a trip, not this spot's campsites

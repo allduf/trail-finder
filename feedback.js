@@ -115,7 +115,7 @@ dialog.tffb .hp { position: absolute; left: -9999px; width: 1px; height: 1px; ov
         if (a && a.client && a.user) {   // signed in: the note is tied to the account, so a reply can reach the right person
           const { data, error } = await a.client.rpc("tf_feedback_add", args);
           if (!error) out = data;
-          else answered = !!(error.code || (error.message && !/fetch|network|load failed/i.test(error.message)));
+          else answered = !!(error.code || (error.message && !/fetch|network|load failed|abort|time ?out|timed out/i.test(error.message)));
         } else if (a && a.enabled) {
           const res = await fetch(`${a.url}/rest/v1/rpc/tf_feedback_add`, { method: "POST",
             headers: { "Content-Type": "application/json", apikey: a.key, Authorization: `Bearer ${a.key}` }, body: JSON.stringify(args) });
