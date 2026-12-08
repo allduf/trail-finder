@@ -2109,6 +2109,13 @@ async function appBuild(kind, desk = false) {
   try {
     const keys = kind === "ios" ? FIRST_FULL.keys : kind === "iosu" ? [...(await iosKeys())] : kind === "android" ? await androidKeys() : null;
     await p.ctx.addInitScript(appStandIn, { platform: kind === "web" ? null : kind === "iosu" ? "ios" : kind, keys, admin: kind === "android" || kind === "iosu", photos: kind === "web" ? "live" : "sharp" });
+    // Adventure moto's stops (the nightly ca/moto/*.json are on the live site only, and OpenStreetMap is cut off here):
+    // a few around the Moto check's view, so "Adventure moto's stops ... go to native 3D" really has stops to send.
+    if (kind === "iosu") await page.route(/\/ca\/moto\/(\w+)\.json/, (r) => {
+      const k = /\/ca\/moto\/(\w+)\.json/.exec(r.request().url())[1];
+      const list = { fuel: [[50.02, -123.12, "Test Gas"], [49.95, -123.0, ""]], camp: [[50.06, -123.2, "Test Campsite"], [49.9, -123.25, ""]], hot: [[50.1, -122.98, "Test Hot Spring"]] }[k] || [];
+      r.fulfill({ contentType: "application/json", body: JSON.stringify({ list }) });
+    });
     let n = 0;
     const check = async (name, fn) => {
       const before = p.errors.length;
@@ -2744,7 +2751,7 @@ async function appBuild(kind, desk = false) {
           // Filled areas (Where you can't ride, red at 12 %) go filled too, as on the flat map (builds from 2026-11-22 draw
           // tf-fill): one such area is put on the flat map here, so the check doesn't wait on the parks data.
           await ev(() => { const c = window.tfLeaflet.getCenter(); window.__tfFillTest = L.polygon([[c.lat - 0.05, c.lng - 0.05], [c.lat - 0.05, c.lng + 0.05], [c.lat + 0.05, c.lng]], { color: "#e03131", weight: 2, fillColor: "#e03131", fillOpacity: 0.12, interactive: false }).addTo(window.tfLeaflet); });
-          const n0 = await opens();
+          const n0 = await opens(), l0 = await ev(() => (window.__tm.layers || []).length);
           await tap3d();
           await until((c) => window.__tm.opens.length > c, n0, 5000).catch(() => {});
           const o = await ev((c) => { const x = window.__tm.opens[c]; return x ? { moto: (x.layers || {}).moto || null, fills: (JSON.parse(x.lines || "{}").features || []).filter((f) => f.properties.fa === 0.12 && f.properties.fc === "#e03131" && f.geometry.type === "MultiPolygon").length } : null; }, n0);
@@ -2758,9 +2765,20 @@ async function appBuild(kind, desk = false) {
             await until(() => !document.querySelector(".leaflet-motoGL-pane canvas"), null, 3000).catch(() => {});
             if (await glOn()) throw new Error("Moto's roads stayed drawn on the hidden flat map under native 3D");
           }
-          const d = safe ? JSON.parse(o.moto) : await ev(() => window.tfMoto.native3d());
-          if (pins && !(d.pts && d.pts.length)) throw new Error(`the page shows ${pins} stops, native 3D got none`);
-          if (!Array.isArray(d.pts)) throw new Error("native 3D got Moto with no list of stops");
+          // alex 2026-12-07 (iPhone 303, ADV topo seen from above near Pemberton: "Not supposed to see dot"): NativeMoto drew
+          // the stops as plain round dots. They go as the flat map's own pins (native-pins.js, with their pictures, in
+          // every build), and Moto's own layer sends none.
+          if (safe && JSON.parse(o.moto).pts.length) throw new Error("Moto's stops went to native 3D's Moto layer, which draws them as plain dots, not pins");
+          if (pins) {
+            const want = await ev(() => [...document.querySelectorAll(".mt-pin")].map((e) => e.closest(".leaflet-marker-icon")).filter(Boolean).map((e) => { const p = window.tfLeaflet.layerPointToLatLng(L.DomUtil.getPosition(e)); return [Math.round(p.lng * 1e5) / 1e5, Math.round(p.lat * 1e5) / 1e5]; }));
+            await wait(1500);   // the pins' pictures are drawn, then the pins sent again
+            const got = await ev(([c, a]) => { const t = window.__tm, sent = (t.layers || []).slice(a).filter((x) => x.key === "pins"), last = sent.length ? sent[sent.length - 1].data : ((t.opens[c] || {}).layers || {}).pins; try { return JSON.parse(last || "{}").features || []; } catch { return []; } }, [n0, l0]);
+            const near = (a, b) => Math.abs(a[0] - b[0]) < 2e-4 && Math.abs(a[1] - b[1]) < 2e-4;
+            const stops = got.filter((f) => want.some((w) => near(w, f.geometry.coordinates)));
+            if (!stops.length) throw new Error(`the page shows ${pins} stops, native 3D got none of them as pins`);
+            if (!stops.some((f) => f.properties.pk)) throw new Error("Moto's stops went to native 3D without their pin pictures (plain squares)");
+            if (stops.some((f) => !f.properties.s)) throw new Error("a Moto stop's card in native 3D doesn't say what it is (gas station, campsite...)");
+          }
           if (!o.fills) throw new Error("a filled area on the flat map (as Where you can't ride) went to native 3D as an outline only");
         } finally {
           await ev(() => { if (window.__tfFillTest) window.__tfFillTest.remove(); });
