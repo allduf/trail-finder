@@ -1324,6 +1324,65 @@ async function sportRun(sport, dev) {
     }, 600);
   }
 
+  // Fable ADV review 2026-12-08. (1) Phone: Plan a route tapped in the Roads panel sent the panel down, and the panel's
+  // own tap handler raised it straight back to half, over the map it asked to be tapped. (2) An ADV route's card outside
+  // its months (the Hurley in December) led with a green "Within your bike's grade" and nothing about the season.
+  // (3) The Dirt today card read one weather model and named none: it asks the three-model check (wxcheck.js).
+  if (sport === "moto") {
+    await step(p, sport, "Plan a route: the panel stays down for the map tap", async () => {
+      if (p.desk) return;
+      await page.evaluate(() => { const r = document.querySelector("#tabbar [data-nav=moto]"); if (r && r.offsetParent) r.click(); window.tfSnapTo("half"); });
+      await page.waitForTimeout(350);
+      await page.evaluate(() => document.querySelector('#motoPane [data-act="plan"]').click());
+      await page.waitForTimeout(500);
+      const low = await page.evaluate(() => document.getElementById("panel").classList.contains("sheet-peek"));
+      await page.evaluate(() => { const x = document.querySelector("#mtRoute .mt-x"); if (x && x.offsetParent) x.click(); else document.querySelector('#motoPane [data-act="plan"]').click(); const m = document.querySelector("#tabbar [data-nav=map]"); if (m && m.offsetParent) m.click(); else window.tfSnapTo("peek"); });
+      if (!low) throw new Error("after Plan a route the panel went back up over the map (it should stay low while the map is tapped)");
+    }, 600);
+    await step(p, sport, "ADV route card outside its season", async () => {
+      const r = await page.evaluate(() => {
+        const T = window.tfMoto.trip, dec = new Date(2026, 11, 8), jul = new Date(2026, 6, 8);
+        const t = { id: "x", n: "Test road", km: 60, grade: 2, dirtPct: 80, season: "Jun-Sep" };
+        const M = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"], k = new Date().getMonth();
+        const html = T.cardOf({ ...t, season: `${M[(k + 2) % 12]}-${M[(k + 4) % 12]}` });   // months that leave today out, whenever this runs
+        const lead = html.indexOf("data-offseason"), fit = html.indexOf("Within your bike");
+        return { dec: T.offSeason(t, dec), jul: T.offSeason(t, jul), wrap: T.offSeason({ season: "Nov-Mar" }, dec), wrapOut: T.offSeason({ season: "Nov-Mar" }, jul), none: T.offSeason({}, dec),
+          lead, fit, green: /mt-warn ok/.test(html) };
+      });
+      if (!r.dec || r.jul || r.wrap || !r.wrapOut || r.none) throw new Error(`the season check is off: ${JSON.stringify(r)}`);
+      if (r.lead < 0) throw new Error("a route outside its months has no season line on its card");
+      if (r.fit >= 0 && r.fit < r.lead) throw new Error("the grade line comes before the season line");
+      if (r.green) throw new Error("a route outside its months still shows a green line");
+    }, 0);
+    await step(p, sport, "Dirt today: three weather models, named", async () => {
+      const asked = [];
+      const on = (q) => { const u = q.url(); if (/api\.open-meteo\.com\/v1\/forecast/.test(u) && /soil_moisture_0_to_1cm/.test(u)) asked.push(u); };
+      page.on("request", on);
+      const hours = Array.from({ length: 120 }, (_, i) => new Date(Date.now() - 72 * 3600e3 + i * 3600e3).toISOString().slice(0, 13) + ":00");
+      const fill = (v) => hours.map(() => v);
+      await page.route("**/api.open-meteo.com/v1/forecast?*soil_moisture_0_to_1cm*", (rt) => {
+        const three = /models=/.test(rt.request().url()), H = { time: hours };
+        for (const k of ["precipitation", "soil_moisture_0_to_1cm", "snow_depth", "temperature_2m"]) {
+          const v = k === "temperature_2m" ? 12 : k === "soil_moisture_0_to_1cm" ? 0.2 : 0;
+          if (three) for (const m of ["gem_seamless", "ecmwf_ifs025", "gfs_seamless"]) H[`${k}_${m}`] = fill(v); else H[k] = fill(v);
+        }
+        return rt.fulfill({ json: { latitude: 50.1, longitude: -122.9, elevation: 600, timezone: "GMT", utc_offset_seconds: 0, hourly: H } });
+      });
+      try {
+        await page.evaluate(() => document.querySelector('#motoPane [data-act="mud"]').click());
+        await page.waitForFunction(() => /Dirt today: (No mud|Dusty|Slick|Muddy|Snow)/.test(document.getElementById("mtNow").textContent), null, { timeout: 8000 })
+          .catch(() => { throw new Error("the Dirt today card didn't fill"); });
+        const txt = await page.evaluate(() => document.getElementById("mtNow").textContent);
+        if (!asked.some((u) => /models=/.test(u))) throw new Error("Dirt today asked one weather model, not the three-model check");
+        if (!/weather models/.test(txt) || !/GEM/.test(txt)) throw new Error(`Dirt today doesn't name its weather models: ${txt.slice(0, 160)}`);
+      } finally {
+        page.off("request", on);
+        await page.unroute("**/api.open-meteo.com/v1/forecast?*soil_moisture_0_to_1cm*");
+        await page.evaluate(() => { const m = document.querySelector("#tabbar [data-nav=map]"); if (m && m.offsetParent) m.click(); else if (window.tfSnapTo) window.tfSnapTo("peek"); });
+      }
+    }, 600);
+  }
+
   // One answer per plan, and no hooks (alex 2026-12-07, Whistler, Pemberton, Gold Bridge, Lillooet loop on a computer): Mix
   // and Most dirt first drew a 336 km route over a closed road, then swapped it for the 457 to 507 km one around it ("it
   // keep changing"), and his error alert said "Route doubles back (Moto route, back, 976 m)": the exact surface walk can't

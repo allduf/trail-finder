@@ -937,16 +937,33 @@ body:not(.sport-moto) .mt-flybar { display: none !important; }
     }
     return cells.map((c) => (mudCache.get(c.join(",")) || {}).w || null);
   }
+  // The card's own place is checked against three models (wxcheck.js: the middle of GEM, ECMWF and GFS) and names
+  // them; the map's mud squares stay on the one-model call (many squares at once). ADV review 2026-12-08: the card
+  // read one model and named no source.
+  const cardCache = new Map();   // "lat,lon" -> { at, w }
+  async function weatherCard(c) {
+    const key = c.join(","), x = cardCache.get(key);
+    if (x && Date.now() - x.at < MUD_TTL) return x.w;
+    if (!(window.tfWx && window.tfWx.getChecked)) return (await weatherAt([c]))[0];
+    const p = new URLSearchParams({ latitude: c[0].toFixed(3), longitude: c[1].toFixed(3),
+      hourly: "precipitation,soil_moisture_0_to_1cm,snow_depth,temperature_2m", past_days: "3", forecast_days: "2", timezone: "GMT" });
+    const w = await window.tfWx.getChecked(`https://api.open-meteo.com/v1/forecast?${p}`, 15000).catch(() => null);
+    if (!w || !w.hourly) return (await weatherAt([c]))[0];
+    w.utc_offset_seconds = 0;
+    cardCache.set(key, { at: Date.now(), w });
+    return w;
+  }
   async function renderNow() {
     const el = $("mtNow"), at = spot || (you ? { lat: you.lat, lon: you.lon } : (() => { const c = map.getCenter(); return { lat: c.lat, lon: c.lng }; })());
     const c = [+(Math.round(at.lat / 0.05) * 0.05).toFixed(3), +(Math.round(at.lon / 0.05) * 0.05).toFixed(3)];
-    const [w] = await weatherAt([c]);
+    const w = await weatherCard(c);
     const m = mudOf(w), t = mudOf(w, true);
     if (!m) { el.innerHTML = `<span>${svg(IC.drop, 16)} Dirt today: no forecast right now</span>`; return; }
     const [label, color, what] = MUD[m.k];
     el.innerHTML = `<span><i class="mt-light" style="--c:${color}"></i><b>Dirt today: ${esc(label)}</b></span><span>${esc(what)}</span>
       <span>${m.r24 >= 0.5 ? `${m.r24.toFixed(0)} mm of rain in 24 h` : m.r72 >= 0.5 ? `${m.r72.toFixed(0)} mm in 3 days` : "No rain in 3 days"}${m.t != null ? ` · ${Math.round(m.t)}°C` : ""}</span>
-      ${t ? `<span>Tomorrow: <i class="mt-light" style="--c:${MUD[t.k][1]}"></i>${esc(MUD[t.k][0])}</span>` : ""}`;
+      ${t ? `<span>Tomorrow: <i class="mt-light" style="--c:${MUD[t.k][1]}"></i>${esc(MUD[t.k][0])}</span>` : ""}
+      ${window.tfWx && window.tfWx.noteHtml ? window.tfWx.noteHtml(w, { cls: "mt-note" }) : ""}`;
   }
 
   // ---------- where you can't ride ----------
@@ -1182,7 +1199,7 @@ body:not(.sport-moto) .mt-flybar { display: none !important; }
       const gl2 = badge && badge.parentElement.nextElementSibling;
       if (gl2) gl2.innerHTML = `<b>Grade ${d.g}: ${esc(GRADES[d.g][0])}</b> · ${esc(GRADES[d.g][1])}`;
       const t = d.tags || {};
-      const bits = [...d.why, d.slope ? `steepest about ${Math.round(d.slope)}%` : "", t.ford === "yes" ? "a ford (water crossing)" : "", t.seasonal === "yes" || t.seasonal ? "seasonal road" : "",
+      const bits = [...d.why, d.slope ? `steepest about ${Math.round(d.slope)}%` : "", t.ford === "yes" ? "a ford (water crossing)" : "", t.seasonal && t.seasonal !== "no" ? "seasonal road" : "",
         /^(no|private)$/.test(t.motorcycle || t.motor_vehicle || t.access || "") ? `<b style="color:#e03131">closed to motorcycles (${esc(t.motorcycle || t.motor_vehicle || t.access)})</b>` : ""].filter(Boolean);
       box.innerHTML = `${bits.length ? esc("From OpenStreetMap: ").replace(/$/, "") + bits.map((x) => (x.startsWith("<b") ? x : esc(x))).join(", ") + "." : "OpenStreetMap has no surface details for it."}${d.way ? ` <a href="https://www.openstreetmap.org/way/${d.way}" target="_blank" rel="noopener">See it on OpenStreetMap</a>` : ""}`;
       if (d.ften) box.insertAdjacentHTML("afterend", `<p class="mt-note"><b>BC ${esc(d.ften.FILE_TYPE_DESCRIPTION || "road")}</b> ${esc(d.ften.MAP_LABEL || "")}${d.ften.ROAD_SECTION_NAME ? ` (${esc(titleCase(d.ften.ROAD_SECTION_NAME))})` : ""}: ${d.ften.LIFE_CYCLE_STATUS_CODE === "RETIRED" ? "listed as <b>retired</b>, likely no longer maintained, often deactivated" : d.ften.LIFE_CYCLE_STATUS_CODE === "ACTIVE" ? "listed as active (held under a permit, so likely maintained; its condition isn't recorded)" : d.ften.LIFE_CYCLE_STATUS_CODE ? `listed as ${esc(d.ften.LIFE_CYCLE_STATUS_CODE.toLowerCase())}` : "no status listed"}${d.ften.CLIENT_NAME ? `, ${esc(titleCase(d.ften.CLIENT_NAME))}` : ""}. From BC's forest tenure road data (DataBC), which may be out of date.</p>`);
@@ -1944,7 +1961,7 @@ body:not(.sport-moto) .mt-flybar { display: none !important; }
       add({ type: "site", stop: false, label: x.label, p: r.line[Math.min(r.line.length - 1, Math.round((a + b) / 2))], a, b });
     });
     items.sort((x, y) => x.a - y.a);
-    return { items, failed: [!d.roads.ok && "forest roads", !d.areas.ok && "parks and closures", !d.fires.ok && "wildfires", ...live.failed, ...rr.failed].filter(Boolean), at: Date.now(), riders: !!R && R.ready() };
+    return { items, failed: [!d.roads.ok && "forest roads", !d.areas.ok && "parks and closures", !d.fires.ok && "wildfires", ...live.failed, ...rr.failed].filter(Boolean), at: Date.now(), riders: !!R && R.ready() && !rr.failed.length };
   }
   // ---------- city traffic ----------
   // No live traffic speeds are free and open in Canada (the 511 sites draw theirs as pictures, Google, HERE and TomTom
@@ -2170,7 +2187,7 @@ body:not(.sport-moto) .mt-flybar { display: none !important; }
       if (!fp) fuel = `<p class="mt-note">Gas stations are still loading.</p>`;
       else {
         const over = fp.gaps.filter((g) => g.km > usable(b));
-        fuel = over.length ? over.map((g) => `<div class="mt-warn"><b>${svg(IC.fuel, 14)} ${fmtKm(g.km)} with no mapped gas</b> from ${esc(g.from.name)} to ${esc(g.to.name)}: more than your estimated ${usable(b)} km. Carry fuel or add a stop.</div>`).join("")
+        fuel = over.length ? over.map((g) => `<div class="mt-warn"><b>${svg(IC.fuel, 14)} ${fmtKm(g.km)} with no mapped gas</b> from ${esc(g.from.name)} to ${esc(g.to.name)}: more than your estimated ${usable(b)} km range.</div>`).join("")
           : `<div class="mt-warn info">${svg(IC.fuel, 14)} Mapped gas stations are at most ${fmtKm(fp.longest)} apart (your estimated range: ${usable(b)} km with 20% left). ${fp.stops.length} station${fp.stops.length === 1 ? "" : "s"} on the way.</div>`;
       }
       const end = r.line[r.line.length - 1], camps = nearest(campsAll(), end[0], end[1], 3, 25);
@@ -2841,7 +2858,7 @@ ${route.line.map((p) => `<trkpt lat="${p[0].toFixed(6)}" lon="${p[1].toFixed(6)}
     const c = cellStats(r);
     if (!c) return "";
     if (c.none < 2) return `<p class="mt-note">${svg(IC.cell, 14)} Cell signal likely on about all of it (LTE or 5G, ISED's coverage data).</p>`;
-    return `<div class="mt-warn ${c.longest > 40 ? "" : "hard"}">${svg(IC.cell, 14)} <b>About ${fmtKm(c.none)} likely with no cell signal</b>, the longest ${fmtKm(c.longest)} (ISED's coverage data). Tell someone your plan; a satellite messenger can work where phones don't. <button type="button" data-ll="${r.line[c.at][0]},${r.line[c.at][1]}">Show</button></div>`;
+    return `<div class="mt-warn ${c.longest > 40 ? "" : "hard"}">${svg(IC.cell, 14)} <b>About ${fmtKm(c.none)} likely with no cell signal</b>, the longest ${fmtKm(c.longest)} (ISED's coverage data, an estimate). <button type="button" data-ll="${r.line[c.at][0]},${r.line[c.at][1]}">Show</button></div>`;
   }
   // ---------- Crown land ----------
   // Each province's own Crown land map (crownland.js), as pictures under the roads.
@@ -3139,16 +3156,27 @@ ${route.line.map((p) => `<trkpt lat="${p[0].toFixed(6)}" lon="${p[1].toFixed(6)}
   }
   // One route with all it has: photo, what it is, highlights, the hardest part, water, ferries, permits, best months,
   // gas stops (gaps longer than your range in red) and camps along it, trip reports.
+  // Outside a route's usual months ("Jun-Sep" in the routes file) the card leads with that, and the grade line loses its
+  // green (ADV review 2026-12-08: the Hurley's card in December led with a green "Within your bike's grade").
+  const MON = ["jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"];
+  function offSeason(t, now = new Date()) {
+    const m = /^([A-Za-z]{3})\w*\s*-\s*([A-Za-z]{3})/.exec(t.season || "");
+    if (!m) return false;
+    const a = MON.indexOf(m[1].toLowerCase()), z = MON.indexOf(m[2].toLowerCase()), k = now.getMonth();
+    if (a < 0 || z < 0) return false;
+    return a <= z ? k < a || k > z : k < a && k > z;
+  }
   function tripHtml(t, b) {
-    const f = fitOf(t.grade || 2, capOf(b)), gap = t.fuelGap, use = usable(b);
+    const f = fitOf(t.grade || 2, capOf(b)), gap = t.fuelGap, use = usable(b), off = offSeason(t);
     const sec = (title, body) => (body ? `<div class="mt-tsec"><b>${title}</b>${body}</div>` : "");
     const ul = (items) => (items && items.length ? `<ul>${items.map((x) => `<li>${x}</li>`).join("")}</ul>` : "");
     const stops = (t.stops || []).slice().sort((x, y) => x.km - y.km);
     const stopRows = stops.map((s, i) => { const gp = i ? s.km - stops[i - 1].km : 0; return `<li${gp > use ? ' class="far"' : ""}><i>km ${Math.round(s.km)}</i> ${esc(s.n || "Gas")}${s.at ? ` · ${esc(s.at)}` : ""}${s.c > 1 ? ` · ${s.c} stations` : ""}${gp > use ? ` <b>${fmtKm(gp)} since the last gas</b>` : ""}</li>`; });
     const photo = t.photo && t.photo.img ? `<figure class="mt-tphoto"><img src="${esc(t.photo.img)}" alt="${esc(t.n)}" loading="lazy" referrerpolicy="no-referrer" onerror="this.parentNode.remove()">${t.photo.page ? `<figcaption><a href="${esc(t.photo.page)}" target="_blank" rel="noopener">${t.photo.by ? `Photo: ${esc(t.photo.by)}, ${esc(t.photo.lic || "")}, Wikimedia Commons` : "Photo: Wikimedia Commons"}</a></figcaption>` : ""}</figure>` : "";
     return `${photo}<p><b>${esc(t.n)}</b></p>
-      <div class="mt-stats"><div><b>${fmtKm(t.km || 0)}</b><span>${t.loop ? "loop" : "distance"}</span></div><div><b>${t.dirtPct != null ? t.dirtPct + "%" : "…"}</b><span>dirt</span></div><div><b style="color:${(t.grade || 2) === 1 ? "#495057" : FIT[f][1]}">${t.grade || 2} of 5</b><span>grade</span></div><div><b>${gap ? fmtKm(gap) : "…"}</b><span>longest no gas</span></div></div>
-      <div class="mt-warn ${f === "ok" ? "ok" : f === "hard" ? "hard" : ""}"><b>${esc(FIT[f][0])}</b> (${esc(GRADES[t.grade || 2][0].toLowerCase())}).${gap && gap > use ? ` <b>${fmtKm(gap)} with no mapped gas</b> is more than your estimated ${use} km: carry fuel.` : ""}</div>
+      <div class="mt-stats"><div><b>${fmtKm(t.km || 0)}</b><span>${t.loop ? "loop" : "distance"}</span></div><div><b>${t.dirtPct != null ? t.dirtPct + "%" : "…"}</b><span>dirt</span></div><div><b style="color:${(t.grade || 2) === 1 || (off && f === "ok") ? "#495057" : FIT[f][1]}">${t.grade || 2} of 5</b><span>grade</span></div><div><b>${gap ? fmtKm(gap) : "…"}</b><span>longest no gas</span></div></div>
+      ${off ? `<div class="mt-warn hard" data-offseason><b>Outside this route's usual season (${esc(t.season)}).</b> Snow or a seasonal closure is likely on it now. An estimate from the route's notes, not a live report.</div>` : ""}
+      <div class="mt-warn ${f === "ok" ? (off ? "info" : "ok") : f === "hard" ? "hard" : ""}"><b>${esc(FIT[f][0])}</b> (${esc(GRADES[t.grade || 2][0].toLowerCase())}).${gap && gap > use ? ` <b>${fmtKm(gap)} with no mapped gas</b> is more than your estimated ${use} km range.` : ""}</div>
       ${t.desc ? `<p style="font-size:.86rem;margin:2px 0">${esc(t.desc)}</p>` : ""}
       ${sec("Best months", t.best || t.season ? `<p>${esc(t.best || t.season)}${t.season && t.best && t.season !== t.best ? ` (usually open ${esc(t.season)})` : ""}</p>` : "")}
       ${sec("Highlights", ul((t.hi || []).map(esc)))}
@@ -3423,6 +3451,7 @@ ${route.line.map((p) => `<trkpt lat="${p[0].toFixed(6)}" lon="${p[1].toFixed(6)}
     routeItem: () => (route && route.line && route.line.length > 1 ? { name: route.name || "My adventure route", ls: [route.line], km: route.km, time: route.time } : null),
     advItem: (t) => { const ll = tripLine(t); return ll.length > 1 ? { rid: "adv:" + t.id, name: t.n, label: `grade ${t.grade || 2}`, ls: [ll] } : null; },
     advRoutes: () => loadTrips(),
+    offSeason, cardOf: (t) => tripHtml(t, cur()),   // the phone test: a route's card outside its months
     openAdv: async (id) => { toPanel(); await openTrips(); showTrip(id); },
     planLine: (ll, name) => { toPanel(); planLine(ll, name); },
     planAsk,   // Ask (ask.js): { pts: [{ ll, name }], style, loop, km }; Day ride (moto-day.js) adds stops and title

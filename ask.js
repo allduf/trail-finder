@@ -1286,6 +1286,9 @@ ol.ask-plan small { color: var(--muted); font-size: .78rem; flex-basis: 100%; }`
     if (!st.start && !st.here) {
       if (now.pts.length) start = { ll: now.pts[0].ll, name: now.pts[0].name || "Your start" };
       else if (at.you) start = { ll: at.c, name: "Where you are" };
+      // Only where you're going ("paved ride to Tofino"): the place named is the answer's spot, so the start is you
+      // (ADV review 2026-12-08: it said "Say where you start" with the location dot on).
+      else if (st.end || st.vias.length) { const y = await youOr(); if (stale()) return true; if (y.you) start = { ll: y.c, name: "Where you are" }; }
     } else if (st.start && !st.end && !st.vias.length && !st.loop && !p.km && !p.hours && now.pts.length === 1 && !st.here) {
       // Only a place, with a start already there: that's where you're going.
       ends = { vias: [], end: st.start };
