@@ -357,8 +357,12 @@ const M = got.map((g) => Object.fromEntries(Object.entries(g).map(([k, v]) => [k
 const head = M[M.length - 1], base = BASE ? M[0] : null;
 const problems = [];
 const worse = (k, pct, abs) => base && head[k] != null && base[k] != null && head[k] > base[k] * (1 + pct / 100) + abs;
+// "Slower than main" past the test computer's noise: one round of a step can vary 6-10% between two runs of the same
+// code (Skiing's first routes, 2026-12-08: main 3944 ms against 4354 ms, main 6943 ms against 7360 ms, on changes that
+// didn't touch Skiing), so over 2 s fails only when more than 12% plus 150 ms slower (doubled with one round).
+const overTwo = (k) => base && head[k] != null && base[k] != null && head[k] > 2000 && head[k] > base[k] * (1 + 0.12 * LOOSE) + 150 * LOOSE;
 if (worse("open", OPEN_PCT, OPEN_MS)) problems.push(`opening takes ${head.open} ms, main ${base.open} ms`);
-if (base && head.open != null && base.open != null && head.open > 2000 && head.open > base.open + 100 * LOOSE) problems.push(`opening takes ${head.open} ms, over the 2-second rule and slower than main (${base.open} ms)`);
+if (overTwo("open")) problems.push(`opening takes ${head.open} ms, over the 2-second rule and slower than main (${base.open} ms)`);
 if (worse("worst", FRAME_PCT, FRAME_MS)) problems.push(`the worst frame while turning and moving the 3D map is ${head.worst} ms, main ${base.worst} ms`);
 if (worse("p95", FRAME_PCT, FRAME_MS / 3)) problems.push(`most frames while turning and moving the 3D map take up to ${head.p95} ms, main ${base.p95} ms`);
 if (worse("work", WORK_PCT, WORK_MS)) problems.push(`the map's own processor work for a frame of the turn is ${head.work} ms, main ${base.work} ms`);
@@ -368,18 +372,18 @@ if (worse("gpu", MEM_PCT, MEM_MB)) problems.push(`Skiing 3D holds ${head.gpu} MB
 if (worse("layers", MEM_PCT, 20)) problems.push(`Skiing 3D has ${head.layers} map layers, main ${base.layers}`);
 // The 2-second rule (alex 2026-12-07): over 2 s and slower than main fails; so does clearly slower than main.
 if (worse("mtb", OPEN_PCT, OPEN_MS)) problems.push(`MTB's first trails after Hunting take ${head.mtb} ms, main ${base.mtb} ms`);
-if (base && head.mtb != null && base.mtb != null && head.mtb > 2000 && head.mtb > base.mtb + 100 * LOOSE) problems.push(`MTB's first trails after Hunting take ${head.mtb} ms, over the 2-second rule and slower than main (${base.mtb} ms)`);
+if (overTwo("mtb")) problems.push(`MTB's first trails after Hunting take ${head.mtb} ms, over the 2-second rule and slower than main (${base.mtb} ms)`);
 if (worse("ski", OPEN_PCT, OPEN_MS)) problems.push(`Skiing's first routes after MTB take ${head.ski} ms, main ${base.ski} ms`);
 // Held to 2 s since its files are read ahead in the other sports (winter.js warmSki; 3.7-4 s on main before, 2026-12-07).
-if (base && head.ski != null && base.ski != null && head.ski > 2000 && head.ski > base.ski + 100 * LOOSE) problems.push(`Skiing's first routes after MTB take ${head.ski} ms, over the 2-second rule and slower than main (${base.ski} ms)`);
+if (overTwo("ski")) problems.push(`Skiing's first routes after MTB take ${head.ski} ms, over the 2-second rule and slower than main (${base.ski} ms)`);
 if (worse("toggle", OPEN_PCT, OPEN_MS)) problems.push(`the slowest MTB Layers switch (${slowest[slowest.length - 1] || "?"}) takes ${head.toggle} ms, main ${base.toggle} ms`);
-if (base && head.toggle != null && base.toggle != null && head.toggle > 2000 && head.toggle > base.toggle + 100 * LOOSE) problems.push(`the slowest MTB Layers switch (${slowest[slowest.length - 1] || "?"}) takes ${head.toggle} ms, over the 2-second rule and slower than main (${base.toggle} ms)`);
+if (overTwo("toggle")) problems.push(`the slowest MTB Layers switch (${slowest[slowest.length - 1] || "?"}) takes ${head.toggle} ms, over the 2-second rule and slower than main (${base.toggle} ms)`);
 for (const [k, what] of [["roads", "Forest roads"], ["areas", "Logging areas"]]) {
   if (worse(k, OPEN_PCT, OPEN_MS)) problems.push(`${what} on in MTB takes ${head[k]} ms, main ${base[k]} ms`);
-  if (base && head[k] != null && base[k] != null && head[k] > 2000 && head[k] > base[k] + 100 * LOOSE) problems.push(`${what} on in MTB takes ${head[k]} ms, over the 2-second rule and slower than main (${base[k]} ms)`);
+  if (overTwo(k)) problems.push(`${what} on in MTB takes ${head[k]} ms, over the 2-second rule and slower than main (${base[k]} ms)`);
 }
 if (worse("photos", OPEN_PCT, OPEN_MS)) problems.push(`Old vs new photos take ${head.photos} ms to show, main ${base.photos} ms`);
-if (base && head.photos != null && base.photos != null && head.photos > 2000 && head.photos > base.photos + 100 * LOOSE) problems.push(`Old vs new photos take ${head.photos} ms to show, over the 2-second rule and slower than main (${base.photos} ms)`);
+if (overTwo("photos")) problems.push(`Old vs new photos take ${head.photos} ms to show, over the 2-second rule and slower than main (${base.photos} ms)`);
 const missing = ["open", "worst", "heap", "mtb"].filter((k) => head[k] == null && (!process.env.ONLY || process.env.ONLY.includes({ open: "opening", worst: "turning", heap: "memory", mtb: "switches" }[k])));
 if (missing.length) problems.push(`this change couldn't be measured (${missing.join(", ")}): ${errors.filter((e) => e.startsWith("this change")).slice(0, 2).join("; ")}`);
 
