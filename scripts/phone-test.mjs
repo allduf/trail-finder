@@ -3864,9 +3864,21 @@ async function deskTurn() {
       const in3d = () => page.evaluate(() => !!(document.querySelector(".is3d") && window.tf3dGl && window.tf3dGl() && window.tf3dGl().terrain));
       if (!(await in3d())) { await tap(page, "#btn3d"); await page.waitForFunction(() => !!document.querySelector(".is3d"), null, { timeout: 15_000 }).catch(() => {}); await wait(6000); }
       if (!(await in3d())) throw new Error("the 3D map didn't open");
+      // What the map holds, every 3 s until it has loaded: if the page goes away (a crash), the error says how far it got.
+      const state = () => page.evaluate(() => {
+        const g = window.tf3dGl(), rtt = g.painter.renderToTexture, pool = rtt && rtt.pool, tms = g.style.tileManagers;
+        let tiles = 0; for (const id in tms) if (tms[id].used) tiles += tms[id]._inViewTiles.getAllIds().length;
+        return { done: g.loaded() && !g.isMoving() && g.areTilesLoaded(), text: `${rtt ? (rtt._stacks || []).length : 0} layer(s) of pictures, ${pool ? pool._objects.length : 0} paint buffers at ${pool ? pool._tileSize : 0} px, ${tiles} map pieces, ${g.getLayersOrder().length} layers` };
+      });
+      let last = `before the camera moved: ${(await state()).text}`;
       await page.evaluate(() => window.tf3dGl().jumpTo({ center: [-122.72, 50.3], zoom: 12.6, pitch: 58, bearing: 30 }));
-      await page.waitForFunction(() => { const g = window.tf3dGl(); return g.loaded() && !g.isMoving() && g.areTilesLoaded(); }, null, { timeout: 60_000 }).catch(() => {});
-      await wait(5000);
+      for (let i = 0; i < 22; i++) {
+        await wait(3000);
+        const s = await state().catch((e) => { console.log(`    (${last}; then: ${String(e.message || e).split("\n")[0]})`); throw new Error(`the page went away ${(i + 1) * 3} s after the camera moved (${last})`); });
+        last = `${(i + 1) * 3} s after: ${s.text}`;
+        if (s.done && i) break;
+      }
+      console.log(`    (${last})`);
       const drawn = await page.evaluate(() => window.tf3dGl().getLayersOrder().filter((id) => id.startsWith("adv-")).length);
       if (!drawn) throw new Error("the map style drawn live isn't on the 3D map here (nothing to check)");
       await page.evaluate(() => {
