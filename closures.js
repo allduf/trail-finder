@@ -200,8 +200,11 @@
   if (!btn) { window.tfClosures = { show, near, load, apRow, mapped }; return; }
   map.createPane("closures").style.zIndex = 616;
   const layer = L.layerGroup(), pins = new Map();
-  let on = false;
-  try { on = JSON.parse(localStorage.getItem("tf:closures") || "false") === true; } catch {}
+  // Adventure moto keeps its own on/off, on at first (alex 2026-12-08, his ADV setup); the other sports share one, off at first.
+  const key = (sp) => (sp === "moto" ? "tf:closuresMoto" : "tf:closures");
+  const sportNow = () => { try { return JSON.parse(localStorage.getItem("tf:sport") || "null"); } catch { return null; } };
+  const saved = (sp) => { try { const v = localStorage.getItem(key(sp)); return v == null ? sp === "moto" : JSON.parse(v) === true; } catch { return false; } };
+  let on = saved(sportNow());
   const pinIcon = (cls, txt) => L.divIcon({ className: `cl-pin ${cls}`, html: `<span>${txt}</span>`, iconSize: [28, 28] });
   function add(id, ll, cls, txt, title, html) {
     if (pins.has(id)) return;
@@ -263,9 +266,11 @@
   }
   btn.addEventListener("click", () => {
     on = !on;
-    try { localStorage.setItem("tf:closures", JSON.stringify(on)); } catch {}
+    try { localStorage.setItem(key(document.body.classList.contains("sport-moto") ? "moto" : ""), JSON.stringify(on)); } catch {}
+    window.dispatchEvent(new Event("tf:setting"));   // account.js saves it to the rider's account
     sync(); draw();
   });
+  window.addEventListener("tf:sport", (e) => { const want = saved(e.detail || sportNow()); if (want !== on) { on = want; sync(); draw(); } });
   sync();
   if (on) draw();
   window.tfClosures = { show, near, load, apRow, mapped, on: () => on };

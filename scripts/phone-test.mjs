@@ -221,6 +221,21 @@ async function sportRun(sport, dev) {
     const want = { ski: "tfWebcams", hunt: "tfHunt", fish: "tfFish", moto: "tfMoto", hike: "tfHike" }[sport];
     if (want) { const ok = await page.evaluate((k) => !!window[k], want); note(p, sport, "Its own scripts loaded", ok, `${want} missing after picking it`); }
   }
+  // Adventure moto's first-open Layers are alex's setup (2026-12-08, his computer's Layers): ADV topo, Rider road reports,
+  // Ferries, Forest roads, Closures and warnings on; everything else off. Forest roads and Closures are ADV's own (MTB keeps its).
+  if (sport === "moto") {
+    await step(p, sport, "First-open Layers are alex's ADV setup", async () => {
+      await page.waitForFunction(() => window.tfMoto && document.querySelector("#mtLayerList input[data-layer]"), null, { timeout: 8000 });
+      const r = await page.evaluate(() => {
+        const on = (id) => { const b = document.getElementById(id); return b ? b.getAttribute("aria-pressed") === "true" : null; };
+        return { layers: [...document.querySelectorAll("#mtLayerList input[data-layer]:checked")].map((x) => x.dataset.layer).sort().join(","), base: document.querySelector("#lmTiles [aria-checked=true]")?.dataset.base,
+          on: ["roadsBtn", "closeBtn"].filter((id) => !on(id)), off: ["radarBtn", "cloudBtn", "smokeBtn", "shadeBtn", "firesBtn", "accessBtn", "areasBtn", "contourBtn"].filter((id) => on(id)) };
+      });
+      if (r.layers !== "ferry,reports") throw new Error(`ADV switches on: ${r.layers}`);
+      if (r.base !== "advtopo") throw new Error(`map style ${r.base}`);
+      if (r.on.length || r.off.length) throw new Error(`should be on: ${r.on.join(", ") || "-"}; should be off: ${r.off.join(", ") || "-"}`);
+    }, 0);
+  }
   // Normal caution and Simple terrain were green, Avalanche Canada's colour for Low, and read as an all-clear (Skiing
   // feature review, alex chose grey 2026-12-01): no green for them anywhere the terrain estimate and the light are drawn.
   if (sport === "ski") {
@@ -2822,6 +2837,8 @@ async function appBuild(kind, desk = false) {
       await check("Adventure moto's stops, roads and filled areas go to native 3D", async () => {
         await sport("moto");
         await until(() => window.tfMoto && document.body.classList.contains("sport-moto"), null, 15_000).catch(() => {});
+        // Dirt roads, Where you can't ride and the stops are off at first since alex's ADV setup (2026-12-08): on here.
+        await ev(() => ["roads", "rules", "fuel", "camp", "hot"].forEach((k) => { const x = document.querySelector(`#mtLayerList input[data-layer="${k}"]`); if (x && !x.checked) { x.checked = true; x.dispatchEvent(new Event("change", { bubbles: true })); } }));
         await ev(() => { window.tfLeaflet.setView([50.0, -123.1], 10, { animate: false }); });
         await until(() => document.querySelectorAll(".mt-pin").length > 0, null, 30_000).catch(() => {});
         const pins = await ev(() => document.querySelectorAll(".mt-pin").length);
@@ -2831,7 +2848,7 @@ async function appBuild(kind, desk = false) {
         const glOn = () => ev(() => !!document.querySelector(".leaflet-motoGL-pane canvas"));
         await until(() => !!document.querySelector(".leaflet-motoGL-pane canvas"), null, 15_000).catch(() => {});
         const glBefore = await glOn();
-        if (!glBefore) throw new Error("Moto's dirt roads (on by default) weren't drawn on the flat map");
+        if (!glBefore) throw new Error("Moto's dirt roads (turned on above) weren't drawn on the flat map");
         try {
           // Filled areas (Where you can't ride, red at 12 %) go filled too, as on the flat map (builds from 2026-11-22 draw
           // tf-fill): one such area is put on the flat map here, so the check doesn't wait on the parks data.
