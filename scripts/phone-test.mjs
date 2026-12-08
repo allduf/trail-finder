@@ -1516,6 +1516,24 @@ async function sportRun(sport, dev) {
       });
       if (!r.skip && r.off !== r.on) throw new Error(`Layers said ${r.off} with Tilt for 3D off and ${r.on} with it on`);
     }, 0);
+    // ADV review 2026-12-08 (B8): a typed 4 h loop showed the same "Picking points" line for 12 s, which read as stuck.
+    // The search now says what it is on. Here the route server answers nothing, so only the words are checked.
+    await step(p, sport, "Typed loop: the search says what it is working on", async () => {
+      const VAL = "https://valhalla1.openstreetmap.de/**";
+      await page.route(VAL, (r) => r.fulfill({ status: 200, contentType: "application/json", headers: { "access-control-allow-origin": "*" }, body: "{}" }));
+      try {
+        const seen = await page.evaluate(async () => {
+          const seen = [], box = document.getElementById("mtRoute"), risk = window.tfRiskOk;
+          const ob = new MutationObserver(() => { const e = box.querySelector("p.mt-note"), t = e && e.textContent; if (t && seen[seen.length - 1] !== t) seen.push(t); });
+          ob.observe(box, { childList: true, subtree: true, characterData: true });
+          window.tfRiskOk = async () => true;
+          try { await Promise.race([window.tfMoto.trip.planAsk({ pts: [{ ll: [49.76, -123.07], name: "Test start" }], loop: true, h: 4, style: "mix" }), new Promise((ok) => setTimeout(ok, 20000))]); }
+          finally { window.tfRiskOk = risk; ob.disconnect(); const c = box.querySelector('[data-r="clear"]'); if (c) c.click(); const x = box.querySelector(".mt-x"); if (x && x.offsetParent) x.click(); }
+          return seen;
+        });
+        if (!seen.some((t) => /^Reading the gas stations and campsites around your start/.test(t))) throw new Error("the loop search never said what it was on: " + seen.join(" | "));
+      } finally { await page.unroute(VAL); }
+    }, 0);
     await step(p, sport, "Rider road report asks before it posts", async () => {
       const r = await page.evaluate(async () => {
         const A = window.tfAccount; if (!A) return { skip: "no account script" };

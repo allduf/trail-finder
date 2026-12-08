@@ -3304,6 +3304,9 @@ ${route.line.map((p) => `<trkpt lat="${p[0].toFixed(6)}" lon="${p[1].toFixed(6)}
   let askLoop = null, askSeq = 0;   // { at, name, km, h, turn, kinds }
   const hLabel = (h) => (h % 1 ? fmtH(h * 3600) : `${h} h`);
   async function loopVias(o) {
+    // What it is doing, in words that change (ADV review B8, 2026-12-08: the same line for 12 s read as stuck).
+    const say = (t) => { try { if (o.say) o.say(t); } catch {} };
+    say("Reading the gas stations and campsites around your start…");
     await Promise.all([loadPts("fuel"), loadPts("camp")].map((x) => Promise.resolve(x).catch(() => {})));
     const t0 = Date.now();
     const S = o.at, H = o.h || 0, want = H || o.km;
@@ -3333,6 +3336,7 @@ ${route.line.map((p) => `<trkpt lat="${p[0].toFixed(6)}" lon="${p[1].toFixed(6)}
     let i = 0;
     for (; i < near.length && Date.now() - t0 < 30000; i += 25) {
       const part = near.slice(i, i + 25);
+      say(`Measuring the roads to ${near.length} stops: ${Math.round((100 * i) / near.length)}%`);
       const r = await postJ(`${VALHALLA}/sources_to_targets`, { sources: [{ lat: S[0], lon: S[1] }], targets: part.map((c) => ({ lat: c.ll[0], lon: c.ll[1] })), costing: "motorcycle", costing_options: { motorcycle: costing() } }, 20000).catch(() => null);
       const row = r && r.sources_to_targets && r.sources_to_targets[0];
       kept.push(...part.filter((c, j) => {
@@ -3390,6 +3394,7 @@ ${route.line.map((p) => `<trkpt lat="${p[0].toFixed(6)}" lon="${p[1].toFixed(6)}
     const late = () => Date.now() - t0 > (best ? 40000 : 75000);
     for (let n = 0; n < 7 && w && !late(); n++) {
       tried.push(w);
+      say(best ? `Closest so far: ${H ? fmtH(best.r.time) : fmtKm(best.r.km)}. Trying loop ${tried.length} for one nearer to ${H ? hLabel(H) : fmtKm(o.km)}…` : `Trying loop ${tried.length}…`);
       try {
         const e = est(w.a, w.b), r = await routeOnce([S, w.a.ll, w.b.ll, S], o.excl || [], null);
         answered = true;
@@ -3438,7 +3443,7 @@ ${route.line.map((p) => `<trkpt lat="${p[0].toFixed(6)}" lon="${p[1].toFixed(6)}
     const seq = ++askSeq;   // a newer ask or Clear while the loop is being picked wins
     if (planLoop && pts.length === 1 && (o.km || o.h)) {
       planPts = pts; drawWaypoints(); routeErr = ""; $("mtRoute").hidden = false; offProg = "Picking points on the way for your loop…"; renderRoute(true); showCard($("mtRoute"));
-      const v = await loopVias({ at: pts[0], km: o.km || 0, h: o.h || 0, turn: o.turn || 0, excl: o.excl, skip: o.skip });
+      const v = await loopVias({ at: pts[0], km: o.km || 0, h: o.h || 0, turn: o.turn || 0, excl: o.excl, skip: o.skip, say: (t) => { if (seq === askSeq) { offProg = t; renderRoute(true); } } });
       if (seq !== askSeq) return;
       offProg = "";
       if (v && v.down) { routeErr = "The route server didn't answer. Check your signal and try again."; setPlanning(true); renderRoute(); return; }

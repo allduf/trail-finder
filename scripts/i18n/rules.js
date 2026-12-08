@@ -643,4 +643,7 @@
     [/^: try again with signal\. Gates and washouts change faster than any map\.$/, " : réessayez avec du réseau. Les barrières et les affouillements changent plus vite que n'importe quelle carte."],
     [/^Delete (.+)\?$/, function (m, x) { return "Supprimer " + tt(x) + " ?"; }],
     [/^Remove point (S|E|\d+)\?$/, "Retirer le point $1 ?"],
+    [/^Measuring the roads to (\d+) stops: (\d+)%$/, "Mesure des routes vers $1 arrêts : $2 %"],
+    [/^Trying loop (\d+)…$/, "Essai de la boucle $1…"],
+    [/^Closest so far: (.+)\. Trying loop (\d+) for one nearer to (.+)…$/, "La plus proche jusqu'ici : $1. Essai de la boucle $2 pour s'approcher de $3…"],
   ];
