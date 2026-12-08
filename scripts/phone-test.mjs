@@ -1532,6 +1532,9 @@ async function sportRun(sport, dev) {
     await step(p, sport, "Layers: every layer shows, nothing folded away", async () => {
       const f = await page.evaluate(() => [...document.querySelectorAll("#layersMenu details")].filter((d) => d.getClientRects().length && !d.open).map((d) => (d.querySelector("summary") || d).textContent.trim()));
       if (f.length) throw new Error(`Layers folds away: ${f.join(", ")}`);
+      // alex 2026-12-08: "put sun and shades here", with Radar, Clouds and Smoke at the top of Layers.
+      const near = await page.evaluate(() => { const s = document.getElementById("shadeBtn"), w = document.getElementById("smokeBtn") || document.getElementById("cloudBtn") || document.getElementById("radarBtn"); return !s || !w || s.parentElement === w.parentElement; });
+      if (!near) throw new Error("Sun and shade isn't with Radar, Clouds and Smoke");
     });
     await tap(page, "#layersBtn").catch(() => page.keyboard.press("Escape"));
     await wait(500);
