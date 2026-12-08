@@ -1139,7 +1139,9 @@ ol.ask-plan small { color: var(--muted); font-size: .78rem; flex-basis: 100%; }`
       // the map is, instead of reading the words as places to plan between.
       let j = p.plan ? null : await motoRoutes();
       if (stale()) return;
-      const named = j ? motoNamed(p.q, j.routes || []) : [];
+      // A town that shares a route's name ("Mackenzie", "Atlin") is the place asked about, unless the words say road or route.
+      const flatAt = at && at.name && !at.you && !at.mid ? norm(at.name).replace(/\s+/g, "") : "";
+      const named = (j ? motoNamed(p.q, j.routes || []) : []).filter((t) => !(flatAt && flatAt === motoKey(t) && !/\b(?:road|rd|fsr|highway|hwy|route|trail)\b/i.test(p.q || "")));
       // A ride typed in Plan a route (or "Squamish to Pemberton" in the search box): planned, not looked up. A named
       // route on the way ("Squamish to Pemberton via the Duffey Lake Road") still plans the ride.
       const rideWords = /\bvia\b|\bloop from\b|\bfrom \S.*\s(?:to|via)\s|\b(?:start|starting|leaving)\b/i.test(p.q || "");
@@ -1192,13 +1194,14 @@ ol.ask-plan small { color: var(--muted); font-size: .78rem; flex-basis: 100%; }`
   // The name before its brackets, without a last "Road", "FSR" or "Highway", spaces taken out on both sides; at least
   // 5 letters, and not when it is only the place asked about ("routes near Zeballos").
   const MOTO_TAIL = /\s+(?:road|rd|fsr|forest service road|highway|hwy|backroad|mainlines?)$/;
+  const motoKey = (t) => norm(t.n.replace(/\(.*$/, "")).replace(MOTO_TAIL, "").replace(/\s+/g, "");
   function motoNamed(q, routes) {
     const flat = norm(q).replace(/\s+/g, "");
     if (flat.length < 5) return [];
     const near = (norm(q).match(/\b(?:near|around|close to|from|in)\s+(.+)$/) || [])[1] || "";
     return routes.filter((t) => {
       if (!t || !t.n || !t.start) return false;
-      const k = norm(t.n.replace(/\(.*$/, "")).replace(MOTO_TAIL, "").replace(/\s+/g, "");
+      const k = motoKey(t);
       return k.length >= 5 && flat.includes(k) && !(near && near.replace(/\s+/g, "").startsWith(k));
     }).slice(0, 3);
   }
