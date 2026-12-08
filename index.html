@@ -6510,8 +6510,12 @@ out body;`;
   // the sheet opens up when you use it
   panelEl.querySelectorAll(".modes button").forEach((b) => b.addEventListener("click", () => growTo("half")));
   panelEl.addEventListener("focusin", (e) => { if (e.target.matches("input[type=search], input[type=text], input:not([type])")) snapTo("full"); });
+  // A button that sends the sheet down itself (Plan a route, a place in a list: tfSnapTo("peek")) keeps it down: the sheet
+  // grows only when it was already low before the tap (ADV review 2026-12-08: the map was half covered at "Tap the map").
+  let snapAtTap = "peek";
+  panelEl.addEventListener("click", () => { snapAtTap = sheet.snap; }, true);
   panelEl.addEventListener("click", (e) => {
-    if (sheet.snap !== "peek" || e.target.closest(".sheet-toggle") || boxDraw.on) return;   // the square keeps the sheet low
+    if (sheet.snap !== "peek" || snapAtTap !== "peek" || e.target.closest(".sheet-toggle") || boxDraw.on) return;   // the square keeps the sheet low
     if (peekToFind("half", e.target.closest("button, a, input, select, label"))) return;
     growTo("half");
   });
