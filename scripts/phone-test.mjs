@@ -724,6 +724,16 @@ async function sportRun(sport, dev) {
       // Map, Topo and Satellite + names have no map pictures with printed names left (those turned upside down).
       const printed = await page.evaluate(() => { let n = 0; window.tfLeaflet.eachLayer((l) => { if (l._url && /openstreetmap\.org|opentopomap|World_Boundaries_and_Places/.test(l._url)) n++; }); return n; });
       if (printed) throw new Error("the map still shows map pictures with printed names (they turn upside down with the map)");
+      // The relief (alex 2026-12-07, iPhone video near Pemberton, MTB Map: "We don't see the relief"): the live-drawn
+      // Map had no hill shading, so the mountains looked flat. Map and Topo shade the hills, on the page's map and in the
+      // style handed to the phones' native map (same style() call).
+      const shade = await page.evaluate(() => {
+        const S = window.tfMapStyle, has = (st) => st.layers.some((l) => l.type === "hillshade" && st.sources[l.source] && st.sources[l.source].type === "raster-dem");
+        let g = null; window.tfLeaflet.eachLayer((l) => { if (l._glMap && l.options.pane === "tilePane") g = l._glMap; });
+        return { map: !!(S && has(S.style("map"))), topo: !!(S && has(S.style("topo"))), shown: !!(g && g.getStyle().layers.some((l) => l.type === "hillshade")), base: document.getElementById("basemap").value };
+      });
+      if (!shade.map || !shade.topo) throw new Error(`the ${shade.map ? "Topo" : "Map"} style has no hill shading: the mountains look flat (alex 2026-12-07)`);
+      if ((shade.base === "osm" || shade.base === "topo") && !shade.shown) throw new Error(`the ${shade.base} map on screen has no hill shading: the mountains look flat (alex 2026-12-07)`);
     });
   }
 

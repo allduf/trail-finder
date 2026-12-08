@@ -2,7 +2,8 @@
 // names upside down on a turned map: the names printed in OpenStreetMap's and OpenTopoMap's map pictures turn with the
 // map). Drawn from OpenFreeMap's vector tiles (the same tiles as ADV topo, Offline maps and the 3D names), so names are
 // placed again at every turn and always read the right way up, on the flat map, the 3D map and the phones' native 3D.
-//   style("map"):   the Map style, in OpenStreetMap's own colours toned down like the old map pictures (.base-calm).
+//   style("map"):   the Map style, in OpenStreetMap's own colours toned down like the old map pictures (.base-calm), with the
+//                   mountains shaded.
 //   style("topo"):  the same map with shaded mountains and elevation lines (Mapterhorn's heights, like ADV topo).
 //   style("names"): only the names, roads and borders, over the satellite photos (Satellite + names).
 // Loaded by index.html the first time one of them is shown. The 3D maps take the same layers (map3d.js).
@@ -99,11 +100,11 @@
         fill("rock", "landcover", cls("rock"), C.rock),
         fill("sand", "landcover", cls("sand"), C.sand),
         fill("ice", "landcover", cls("ice"), C.ice));
-      if (topo) {
-        sources.dem = { type: "raster-dem", encoding: "terrarium", tileSize: 512, maxzoom: 14, tiles: [DEM] };
-        layers.push({ id: "shade", type: "hillshade", source: "dem", paint: { "hillshade-shadow-color": "#4f4636", "hillshade-highlight-color": "#ffffff", "hillshade-accent-color": "#4f4636",
-          "hillshade-exaggeration": ["interpolate", ["linear"], ["zoom"], 7, 0.15, 12, 0.25], "hillshade-illumination-direction": 315, "hillshade-illumination-anchor": "map" } });
-      }
+      // Shaded mountains on Map too (alex 2026-12-07: "We don't see the relief"): a little stronger than Topo's, which
+      // has its elevation lines to show the shape.
+      sources.dem = { type: "raster-dem", encoding: "terrarium", tileSize: 512, maxzoom: 14, tiles: [DEM] };
+      layers.push({ id: "shade", type: "hillshade", source: "dem", paint: { "hillshade-shadow-color": "#4f4636", "hillshade-highlight-color": "#ffffff", "hillshade-accent-color": "#4f4636",
+        "hillshade-exaggeration": ["interpolate", ["linear"], ["zoom"], 7, topo ? 0.15 : 0.2, 12, topo ? 0.25 : 0.3], "hillshade-illumination-direction": 315, "hillshade-illumination-anchor": "map" } });
       layers.push(
         { id: "river", type: "line", source: "omt", "source-layer": "waterway", layout: { "line-cap": "round" },
           paint: { "line-color": C.river, "line-width": W(8, ["match", ["get", "class"], "river", 0.8, 0.3], 16, ["match", ["get", "class"], "river", 5, 2.4]) } },
