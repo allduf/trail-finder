@@ -1141,10 +1141,18 @@ async function sportRun(sport, dev) {
       await page.waitForFunction(() => window.tfHike && !window.tfHike.busy(), null, { timeout: 30_000 }).catch(() => {});
       await wait(1500);
       // Opened as the Today card opens a hike (tfHike.open), by its OpenStreetMap way (way 1559191416).
-      const name = await page.evaluate(() => { const H = window.tfHike; if (!H || !H.open || !H.open("w1559191416")) return ""; const h = document.querySelector("#hkHike:not([hidden]) h3"); return h ? h.textContent : ""; });
-      if (name !== "Old Office Space Approach") { note(p, sport, "Hike card start gap: Old Office Space Approach not on the map here (skipped)", true, ""); await page.evaluate(() => window.tfSnapTo && window.tfSnapTo("peek")); return; }
+      // Tried again for up to 15 s: on a busy test machine the hikes in view can still be loading after 1.5 s. A skip
+      // closes whatever card is open, so the next screens aren't checked under it (CI 2026-12-08: a skip left a card's
+      // "← Back Hikes" bar over the Hikes tab's search and failed the layout check).
+      const name = await page.waitForFunction(() => { const H = window.tfHike; if (!H || !H.open || (H.busy && H.busy()) || !H.open("w1559191416")) return false; const h = document.querySelector("#hkHike:not([hidden]) h3"); return h ? h.textContent : false; }, null, { timeout: 15_000, polling: 1000 })
+        .then((h) => h.jsonValue(), () => "");
+      const skip = async (why) => {
+        note(p, sport, why, true, "");
+        await page.evaluate(() => { const c = document.querySelector("#hkHike:not([hidden]) [data-close]"); if (c) c.click(); const b = document.getElementById("navBack"); if (b && !b.hidden) b.click(); window.tfSnapTo && window.tfSnapTo("peek"); });
+      };
+      if (name !== "Old Office Space Approach") { await skip("Hike card start gap: Old Office Space Approach not on the map here (skipped)"); return; }
       const t = await page.evaluate(() => document.getElementById("hkHike").textContent);
-      if (!/Start at Lower Chek Parking/.test(t)) { note(p, sport, "Hike card start gap: its start isn't Lower Chek Parking any more (skipped)", true, ""); await page.evaluate(() => window.tfSnapTo && window.tfSnapTo("peek")); return; }
+      if (!/Start at Lower Chek Parking/.test(t)) { await skip("Hike card start gap: its start isn't Lower Chek Parking any more (skipped)"); return; }
       if (!/The trail on the map starts [\d.,]+ k?m from Lower Chek Parking/.test(t)) throw new Error("the card says \"Start at Lower Chek Parking\" with nothing about the trail on the map starting far from it");
       await page.evaluate(() => document.querySelector("#hkHike [data-hk=link]").click());
       await page.locator("#tfRisk [data-rk=ok]").click({ timeout: 5000 }).catch(() => {});
@@ -1389,6 +1397,65 @@ async function sportRun(sport, dev) {
       await page.waitForTimeout(300);
       if (!(await page.evaluate(() => document.getElementById("mtRoute").hidden)) || (await shown())) throw new Error("the closed route came back when Moto showed again");
       await page.evaluate(() => { const m = document.querySelector("#tabbar [data-nav=map]"); if (m && m.offsetParent) m.click(); else if (window.tfSnapTo) window.tfSnapTo("peek"); });   // back to the map, as before the step
+    }, 600);
+  }
+
+  // Fable ADV review 2026-12-08. (1) Phone: Plan a route tapped in the Roads panel sent the panel down, and the panel's
+  // own tap handler raised it straight back to half, over the map it asked to be tapped. (2) An ADV route's card outside
+  // its months (the Hurley in December) led with a green "Within your bike's grade" and nothing about the season.
+  // (3) The Dirt today card read one weather model and named none: it asks the three-model check (wxcheck.js).
+  if (sport === "moto") {
+    await step(p, sport, "Plan a route: the panel stays down for the map tap", async () => {
+      if (p.desk) return;
+      await page.evaluate(() => { const r = document.querySelector("#tabbar [data-nav=moto]"); if (r && r.offsetParent) r.click(); window.tfSnapTo("half"); });
+      await page.waitForTimeout(350);
+      await page.evaluate(() => document.querySelector('#motoPane [data-act="plan"]').click());
+      await page.waitForTimeout(500);
+      const low = await page.evaluate(() => document.getElementById("panel").classList.contains("sheet-peek"));
+      await page.evaluate(() => { const x = document.querySelector("#mtRoute .mt-x"); if (x && x.offsetParent) x.click(); else document.querySelector('#motoPane [data-act="plan"]').click(); const m = document.querySelector("#tabbar [data-nav=map]"); if (m && m.offsetParent) m.click(); else window.tfSnapTo("peek"); });
+      if (!low) throw new Error("after Plan a route the panel went back up over the map (it should stay low while the map is tapped)");
+    }, 600);
+    await step(p, sport, "ADV route card outside its season", async () => {
+      const r = await page.evaluate(() => {
+        const T = window.tfMoto.trip, dec = new Date(2026, 11, 8), jul = new Date(2026, 6, 8);
+        const t = { id: "x", n: "Test road", km: 60, grade: 2, dirtPct: 80, season: "Jun-Sep" };
+        const M = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"], k = new Date().getMonth();
+        const html = T.cardOf({ ...t, season: `${M[(k + 2) % 12]}-${M[(k + 4) % 12]}` });   // months that leave today out, whenever this runs
+        const lead = html.indexOf("data-offseason"), fit = html.indexOf("Within your bike");
+        return { dec: T.offSeason(t, dec), jul: T.offSeason(t, jul), wrap: T.offSeason({ season: "Nov-Mar" }, dec), wrapOut: T.offSeason({ season: "Nov-Mar" }, jul), none: T.offSeason({}, dec),
+          lead, fit, green: /mt-warn ok/.test(html) };
+      });
+      if (!r.dec || r.jul || r.wrap || !r.wrapOut || r.none) throw new Error(`the season check is off: ${JSON.stringify(r)}`);
+      if (r.lead < 0) throw new Error("a route outside its months has no season line on its card");
+      if (r.fit >= 0 && r.fit < r.lead) throw new Error("the grade line comes before the season line");
+      if (r.green) throw new Error("a route outside its months still shows a green line");
+    }, 0);
+    await step(p, sport, "Dirt today: three weather models, named", async () => {
+      const asked = [];
+      const on = (q) => { const u = q.url(); if (/api\.open-meteo\.com\/v1\/forecast/.test(u) && /soil_moisture_0_to_1cm/.test(u)) asked.push(u); };
+      page.on("request", on);
+      const hours = Array.from({ length: 120 }, (_, i) => new Date(Date.now() - 72 * 3600e3 + i * 3600e3).toISOString().slice(0, 13) + ":00");
+      const fill = (v) => hours.map(() => v);
+      await page.route("**/api.open-meteo.com/v1/forecast?*soil_moisture_0_to_1cm*", (rt) => {
+        const three = /models=/.test(rt.request().url()), H = { time: hours };
+        for (const k of ["precipitation", "soil_moisture_0_to_1cm", "snow_depth", "temperature_2m"]) {
+          const v = k === "temperature_2m" ? 12 : k === "soil_moisture_0_to_1cm" ? 0.2 : 0;
+          if (three) for (const m of ["gem_seamless", "ecmwf_ifs025", "gfs_seamless"]) H[`${k}_${m}`] = fill(v); else H[k] = fill(v);
+        }
+        return rt.fulfill({ json: { latitude: 50.1, longitude: -122.9, elevation: 600, timezone: "GMT", utc_offset_seconds: 0, hourly: H } });
+      });
+      try {
+        await page.evaluate(() => document.querySelector('#motoPane [data-act="mud"]').click());
+        await page.waitForFunction(() => /Dirt today: (No mud|Dusty|Slick|Muddy|Snow)/.test(document.getElementById("mtNow").textContent), null, { timeout: 8000 })
+          .catch(() => { throw new Error("the Dirt today card didn't fill"); });
+        const txt = await page.evaluate(() => document.getElementById("mtNow").textContent);
+        if (!asked.some((u) => /models=/.test(u))) throw new Error("Dirt today asked one weather model, not the three-model check");
+        if (!/weather models/.test(txt) || !/GEM/.test(txt)) throw new Error(`Dirt today doesn't name its weather models: ${txt.slice(0, 160)}`);
+      } finally {
+        page.off("request", on);
+        await page.unroute("**/api.open-meteo.com/v1/forecast?*soil_moisture_0_to_1cm*");
+        await page.evaluate(() => { const m = document.querySelector("#tabbar [data-nav=map]"); if (m && m.offsetParent) m.click(); else if (window.tfSnapTo) window.tfSnapTo("peek"); });
+      }
     }, 600);
   }
 

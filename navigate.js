@@ -778,7 +778,7 @@ body.sport-hunt #navRideBtn, body.sport-fish #navRideBtn { display: none; }
     if (!route || !route.parts || route.parts.length < 2) { box.hidden = true; return; }
     const pos = route.pos, cur = partAt(pos), all = route.parts, finished = route.total - pos < 30, open = listOpen();
     const lvl = (x) => (x.lvl ? ` <small>${esc(x.lvl)}</small>` : "");
-    $("navPartsHead").innerHTML = finished ? `<b>All ${all.length} done</b>` : (open ? `<b>Trail ${cur + 1} of ${all.length}</b>`
+    $("navPartsHead").innerHTML = finished ? `<b>All ${all.length} done</b>` : (open ? `<b>${document.body.classList.contains("sport-moto") ? "Road" : "Trail"} ${cur + 1} of ${all.length}</b>`
       : `<b>${cur + 1}/${all.length}</b> ${esc(all[cur].name)}${all[cur + 1] ? ` · next <b>${esc(all[cur + 1].name)}</b>` : ""}`) + `<span class="np-tog">${open ? "Hide ▴" : "List ▾"}</span>`;
     const list = $("navPartsList");
     list.hidden = !open;

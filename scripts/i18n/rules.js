@@ -615,4 +615,7 @@
     [/^(.+?), latest post on (.+?) \((.+?)\): (“[\s\S]*”) May be out of date\.?$/, function (m, n, src, d, q) { return tt(n) + ", dernière publication sur " + src + " (" + dt(d) + ") : " + q + " Peut ne plus être à jour" + (/\.$/.test(m) ? "." : ""); }],
     [/^(\d+) reports waiting for signal to post\.$/, "$1 signalements attendent du réseau pour être publiés."],
     [/^(\d+) more rider road reports on this route: see the map\.$/, "$1 autres signalements de motocyclistes sur ce parcours : voyez la carte."],
+    // ADV review 2026-12-08: a route's card outside its months, and Ride it's list head in Adventure moto.
+    [/^Outside this route's usual season \((.+?)\)\.$/, "Hors de la saison habituelle de ce parcours ($1)."],
+    [/^Road (\d+) of (\d+)$/, "Route $1 de $2"],
   ];
