@@ -1253,6 +1253,7 @@ body:not(.sport-moto) .mt-flybar { display: none !important; }
     mix: { label: "Mix", sub: "some dirt" },
     paved: { label: "Paved", sub: "back roads" },
   };
+  let building = false;   // a route is being planned and checked (buildRoute)
   let planning = false, planPts = store.get("motoPlan", []), planStyle = store.get("motoStyle", "dirt"), planLoop = store.get("motoLoop", false), useToday = store.get("motoNow", true) !== false, route = null, routeSeq = 0, routeErr = "";
   const planBar = document.createElement("div");
   planBar.className = "mt-planbar"; planBar.hidden = true;
@@ -1538,6 +1539,7 @@ body:not(.sport-moto) .mt-flybar { display: none !important; }
     if (window.tfRiskOk && !(await window.tfRiskOk("route"))) { if (my === routeSeq) { route = null; drawRoute(); renderRoute(); } return; }
     repaintGL(); setTimeout(repaintGL, 400);   // the terms card closed over the map: drawn again (see setPlanning)
     $("mtRoute").hidden = false;
+    building = true;
     // The route before (another style, Today's road conditions, a moved point) goes: its numbers and buttons would read as
     // the new one's while the new one is checked.
     if (route && !route.file) { route = null; drawRoute(); }
@@ -1558,7 +1560,7 @@ body:not(.sport-moto) .mt-flybar { display: none !important; }
         if (my !== routeSeq) return;
         if (best) { best.noWay = true; break; }   // no way around: keep the last route and say so
         routeErr = /HTTP 4/.test(e.message) ? "No road found between those points for this style: move a point onto a road, or try another style." : offErr(e) || "The route server didn't answer. Check your signal and try again.";
-        route = null; drawRoute(); renderRoute(); return;
+        building = false; route = null; drawRoute(); renderRoute(); return;
       }
       offProg = "";
       if (my !== routeSeq) return;
@@ -1567,6 +1569,9 @@ body:not(.sport-moto) .mt-flybar { display: none !important; }
       if (best && lastAdd.every((x) => x.type === "feat" || x.type === "cond" || x.type === "rider") && r.km > best.km * 1.4 + 20) { best.longWay = Math.round(r.km - best.km); best.noWay = true; avoided.splice(avoided.length - lastAdd.length); break; }
       r.avoided = avoided.slice();
       r.checking = true;
+      // While nothing is drawn yet: what's being done, step by step, within a moment of tapping (alex's 2-second rule),
+      // with no line that could be swapped for another.
+      if (!shown) { offProg = round ? `Going around ${avoided.length === 1 ? "a closure" : `${avoided.length} closures`}: checking the new way…` : `Found a way of ${fmtKm(r.km)}: checking closures, gates and road reports along it…`; renderRoute(true); }
       cand = r;
       if (shown) { route = r; drawRoute(); renderRoute(); drawRange(); }
       if (!r.offline) {   // the saved maps' route already knows its surfaces
@@ -1607,6 +1612,7 @@ body:not(.sport-moto) .mt-flybar { display: none !important; }
       add.forEach((x) => { excl.push(x.p); avoided.push(x); });
     }
     clearTimeout(slowT);
+    offProg = ""; building = false;
     route = best;
     route.checking = false;
     route.liveNote = note;
@@ -2131,8 +2137,9 @@ body:not(.sport-moto) .mt-flybar { display: none !important; }
   }
   function renderRoute(loading) {
     const el = $("mtRoute");
+    loading = loading || (building && !route);   // a route being planned and checked: its steps show until it's drawn
     if (planBox && planBox.contains(document.activeElement)) { renderLater = true; return; }
-    if (!planning && !route && !routeErr) { el.hidden = true; return; }
+    if (!planning && !route && !routeErr && !loading) { el.hidden = true; return; }
     el.hidden = false;
     const r = route, b = cur();
     const styles = r && r.file ? "" : `<div class="mt-seg" role="group" aria-label="Route style">${Object.entries(STYLES).map(([k, s]) => `<button type="button" data-style="${k}" class="${k === planStyle ? "on" : ""}">${esc(s.label)}<small>${esc(s.sub)}</small></button>`).join("")}</div>`;
@@ -2196,7 +2203,7 @@ body:not(.sport-moto) .mt-flybar { display: none !important; }
   // The route being planned, gone: its points (kept on this device so a plan survives a reload), the line, and any
   // route still being looked up (routeSeq: an answer coming back late can't draw it again).
   function dropPlan() {
-    askSeq++; routeSeq++; clearTimeout(planChanged.t); askLoop = null; dayStops = null;
+    askSeq++; routeSeq++; clearTimeout(planChanged.t); askLoop = null; dayStops = null; building = false; offProg = "";
     planPts = []; avoidMine = []; route = null; routeErr = ""; offProg = "";
     store.set("motoPlan", planPts); store.set("motoAvoid", avoidMine);
     drawWaypoints(); drawRoute(); renderRoute();

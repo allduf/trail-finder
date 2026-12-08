@@ -1350,17 +1350,22 @@ async function sportRun(sport, dev) {
           const onBack = (e) => back.push(e.detail && e.detail.msg);
           addEventListener("tf:moto-card", onCard); addEventListener("tf:route-back", onBack);
           try {
-            await window.tfMoto.trip.planAsk({ style: "mix", pts: [{ ll: S }, { ll: E }] });
+            // Within 2 s of asking, the card says what it's doing (alex's 2-second rule), with no line drawn that could be swapped.
+            const pr = window.tfMoto.trip.planAsk({ style: "mix", pts: [{ ll: S }, { ll: E }] }), t0 = performance.now();
+            let says = null;
+            while (performance.now() - t0 < 2000 && !says) { const t = document.getElementById("mtRoute").textContent; if (/checking closures|checking the new way/i.test(t)) says = Math.round(performance.now() - t0); else await new Promise((ok) => setTimeout(ok, 30)); }
+            await pr;
             const first = drawn.map((l) => Math.max(...l.map((q) => q[0])));
             const went = /Went around/.test(document.getElementById("mtRoute").textContent);
             drawn.length = 0;
             await window.tfMoto.trip.planAsk({ style: "mix", pts: [{ ll: S }, { ll: V }, { ll: [S[0], S[1] + 0.0005] }] });
             const x = window.tfMoto.trip.routeItem();
-            return { first, went, top: x ? Math.max(...x.ls[0].map((q) => q[0])) : null, back };
+            return { says, first, went, top: x ? Math.max(...x.ls[0].map((q) => q[0])) : null, back };
           } finally { window.tfRiskOk = risk; removeEventListener("tf:moto-card", onCard); removeEventListener("tf:route-back", onBack); document.querySelector("#mtRoute .mt-x") && document.querySelector("#mtRoute .mt-x").click(); }
         }, [S, E, V]);
         if (!asked) throw new Error("Plan a route never asked the route server");
         if (!got.first.length) throw new Error("no route was drawn");
+        if (got.says == null) throw new Error("for 2 s the card didn't say it was checking the route (2-second rule)");
         if (got.first.some((t) => t < 49.78)) throw new Error(`a route through the reported locked gate was drawn first, then swapped (${got.first.length} routes drawn): it should show once, already around it`);
         if (!got.went) throw new Error("the card doesn't say the route went around the reported gate");
         if (got.top == null || got.top > V[0] + 0.0005) throw new Error(`the route to a point and back has a hook past the point (reaches ${got.top}, point at ${V[0]})`);
