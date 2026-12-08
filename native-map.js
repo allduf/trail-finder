@@ -131,6 +131,8 @@
     pageKeys: () => underAsk,
     // base(): the style the native map was last sent ("winter", "sat", "vector"...).
     base: () => nativeBase,
+    // adv(): ADV topo is what the native map shows in Map's place (native-contours.js adds its elevation lines).
+    adv: () => nativeBase === "osm" && drawnSig.startsWith("adv"),
     // draws(key): whether to send this feature's data at all (see draws above); a feature's page side checks it before
     // work done only for the native screen.
     draws,
@@ -564,7 +566,10 @@
   const advOn = () => (document.getElementById("basemap") || {}).value === "advtopo" && !!(window.tfAdvMap && window.tfAdvMap.style);
   const drawnStyles = () => {
     const S = window.tfMapStyle, A = advOn() ? window.tfAdvMap : null;
-    if (!A && (!S || !S.style)) return null;
+    // ADV topo was in Map's place and Map is back before map-style.js has come: the phone's own Map pictures meanwhile
+    // (as before the drawn styles), so ADV topo never shows as Map, here or in another sport.
+    if (!A && (!S || !S.style)) return drawnSig.startsWith("adv") ? JSON.stringify({ map: { sources: { osm: { type: "raster", tileSize: 256, maxzoom: 19, attribution: "© OpenStreetMap contributors", tiles: ["https://tile.openstreetmap.org/{z}/{x}/{y}.png"] } },
+      layers: [{ id: "background", type: "background", paint: { "background-color": "#f2efe7" } }, { id: "osm", type: "raster", source: "osm", paint: { "raster-fade-duration": 0 } }] } }) : null;
     const live = !!(S && S.style);
     const pats = !!(live && nativeKeys && nativeKeys.has("contours") && S.images);
     const PAGE_ONLY = ["contours", "dirt"];
@@ -575,7 +580,9 @@
       for (const [k, v] of Object.entries(st.sources)) if (!PAGE_ONLY.includes(k)) sources[src(k)] = k === "dem" ? { ...v, maxzoom: 12 } : v;
       // The little trees over the woods: builds that draw the elevation lines (NativeContours, "contours") also take
       // their pattern (images below); older ones leave the layer out.
-      const layers = st.layers.filter((l) => !PAGE_ONLY.includes(l.source) && (l.id !== "trees" || pats)).map((l) => (l.source ? { ...l, source: src(l.source) } : l));
+      // ADV topo's close dirt roads start at zoom 13 when its far ones (tfdirt://, page only) are there: from any zoom here.
+      const layers = st.layers.filter((l) => !PAGE_ONLY.includes(l.source) && (l.id !== "trees" || pats))
+        .map((l) => { const o = l.source ? { ...l, source: src(l.source) } : { ...l }; if (A && (l.id === "dirt" || l.id === "dirt-halo")) delete o.minzoom; return o; });
       return { sources, layers };
     };
     try {
@@ -585,7 +592,7 @@
     } catch { return null; }
   };
   // What the native map has in Map's place ("adv" or "map", "-" until map-style.js has come): sent again when that changes.
-  const drawnSigNow = () => (advOn() ? "adv" : "map") + (window.tfMapStyle && window.tfMapStyle.style ? "" : "-");
+  const drawnSigNow = () => (advOn() ? "adv" : "map") + (window.tfMapStyle && window.tfMapStyle.style ? "" : "-") + (nativeKeys && nativeKeys.has("contours") ? "t" : "");
   let drawnWait = null, drawnSig = "";
   const sendDrawn = () => {
     if (!open || !TrailMap.layer || drawnSigNow() === drawnSig) return;
@@ -609,7 +616,16 @@
   let nativeBase = "";
   const setBase = (b) => { if ((b === "osm" || b === "topo") && open) { whenDrawn(); sendDrawn(); } if (b === nativeBase) return; nativeBase = b; window.dispatchEvent(new CustomEvent("tf:ground", { detail: { fast: true } })); };
   const sendBase = () => { if (under && open && !(canFlat() && !tipped && !oneMap())) { const b = baseFor((document.getElementById("basemap") || {}).value || "osm"); setBase(b); TrailMap.layer({ key: "base", data: b }).catch(() => {}); } };
-  window.addEventListener("tf:basemap", () => { if (sportBase) { sportBase = false; setTimeout(sendBase, 0); } });
+  window.addEventListener("tf:basemap", (e) => {
+    if (sportBase) { sportBase = false; setTimeout(sendBase, 0); return; }
+    // ADV topo comes once adv-map.js has loaded, after Layers may have closed over native 3D with the style before.
+    if (open && open3d && e.detail === "advtopo") setTimeout(() => {
+      if (!open || (lmenu && !lmenu.hidden)) return;   // Layers open: its watcher sends it when it closes
+      const b = baseFor("advtopo");
+      if (b === nativeBase && (b !== "osm" || drawnSig.startsWith("adv"))) return;
+      setBase(b); TrailMap.layer({ key: "base", data: b }).catch(() => {});
+    }, 0);
+  });
   window.addEventListener("tf:sport", () => {
     sportBase = true;
     if (!under || !open) return;

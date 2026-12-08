@@ -151,7 +151,7 @@
   }
 
   // Topo, and ADV topo (drawn in Map's place by native-map.js, alex 2026-12-07): both have elevation lines.
-  const lined = () => N.base() === "topo" || (N.base() === "osm" && (document.getElementById("basemap") || {}).value === "advtopo");
+  const lined = () => N.base() === "topo" || !!(N.adv && N.adv());
   async function update() {
     const wanted = N.isOpen() && lined() && N.has("contours");
     if (!N.isOpen()) { lastKey = ""; sentEmpty = true; return; }
