@@ -225,10 +225,10 @@ async function sportRun(sport, dev) {
   // Ferries, Forest roads, Closures and warnings on; everything else off. Forest roads and Closures are ADV's own (MTB keeps its).
   if (sport === "moto") {
     await step(p, sport, "First-open Layers are alex's ADV setup", async () => {
-      await page.waitForFunction(() => localStorage.getItem("tf:motoSet1") === "true", null, { timeout: 8000 });
+      await page.waitForFunction(() => window.tfMoto && document.querySelector("#mtLayerList input[data-layer]"), null, { timeout: 8000 });
       const r = await page.evaluate(() => {
         const on = (id) => { const b = document.getElementById(id); return b ? b.getAttribute("aria-pressed") === "true" : null; };
-        return { layers: JSON.parse(localStorage.getItem("tf:motoLayers") || "[]").sort().join(","), base: document.querySelector("#lmTiles [aria-checked=true]")?.dataset.base,
+        return { layers: [...document.querySelectorAll("#mtLayerList input[data-layer]:checked")].map((x) => x.dataset.layer).sort().join(","), base: document.querySelector("#lmTiles [aria-checked=true]")?.dataset.base,
           on: ["roadsBtn", "closeBtn"].filter((id) => !on(id)), off: ["radarBtn", "cloudBtn", "smokeBtn", "shadeBtn", "firesBtn", "accessBtn", "areasBtn", "contourBtn"].filter((id) => on(id)) };
       });
       if (r.layers !== "ferry,reports") throw new Error(`ADV switches on: ${r.layers}`);

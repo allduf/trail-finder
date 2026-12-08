@@ -193,15 +193,13 @@
   };
   // The "Mud and dust today" squares layer is gone (alex 2026-11-08: not relevant); the Dirt today card stays.
   // First-open set (alex 2026-12-08, his Layers on the computer): Rider road reports and Ferries here, plus Forest roads and
-  // Closures and warnings (index.html, closures.js keep ADV's own on/off for those). Every device got it once ("Reset everyone once").
+  // Closures and warnings (index.html, closures.js keep ADV's own on/off for those). Every device got it once ("Reset everyone
+  // once"): a new key, motoLayers2, so the old saved sets are left behind and a set saved after it syncs between devices as usual.
   const FIRST = Object.keys(LAYERS).filter((k) => LAYERS[k].on);
-  if (!store.get("motoSet1", false)) { store.set("motoLayers", FIRST); store.set("motoRepsOn", true); store.set("motoSet1", true); }
-  let shown = new Set(store.get("motoLayers", FIRST).filter((k) => LAYERS[k]));
+  let shown = new Set(store.get("motoLayers2", FIRST).filter((k) => LAYERS[k]));
   // The layers that colour the whole ground: one at a time (window.tfOneGround, winter.js).
   const GROUND = ["crown", "cell"];
-  if (window.tfOneGround(shown, null, GROUND).length) store.set("motoLayers", [...shown]);
-  // Rider road reports came after riders saved their layers (2026-12-07): on once for them too.
-  if (!store.get("motoRepsOn", false)) { if (store.get("motoLayers", null)) { shown.add("reports"); store.set("motoLayers", [...shown]); } store.set("motoRepsOn", true); }
+  if (window.tfOneGround(shown, null, GROUND).length) store.set("motoLayers2", [...shown]);
 
   // ---------- look ----------
   const css = document.createElement("style");
@@ -2565,7 +2563,7 @@ ${route.line.map((p) => `<trkpt lat="${p[0].toFixed(6)}" lon="${p[1].toFixed(6)}
   $("mtRoutesBtn").addEventListener("click", openSaved);
   $("mtLogBtn").addEventListener("click", openLog);
   function applyLayers() {
-    store.set("motoLayers", [...shown]);
+    store.set("motoLayers2", [...shown]);
     renderLayers(); renderKey();
     showRoads(isMoto() && shown.has("roads"));
     if (isMoto() && shown.has("roads")) { if (!ftenLayer._map) ftenLayer.addTo(map); } else if (ftenLayer._map) map.removeLayer(ftenLayer);

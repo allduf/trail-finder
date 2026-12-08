@@ -267,6 +267,7 @@
   btn.addEventListener("click", () => {
     on = !on;
     try { localStorage.setItem(key(document.body.classList.contains("sport-moto") ? "moto" : ""), JSON.stringify(on)); } catch {}
+    window.dispatchEvent(new Event("tf:setting"));   // account.js saves it to the rider's account
     sync(); draw();
   });
   window.addEventListener("tf:sport", (e) => { const want = saved(e.detail || sportNow()); if (want !== on) { on = want; sync(); draw(); } });
