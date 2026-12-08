@@ -652,7 +652,7 @@
 
   // ---------- the trips list: campsites near the middle of the map ----------
   // The kind word is left out when the name already says it (ADV review 2026-12-08: "Campsite campsite").
-  const kindSaid = (p) => { const n = H.realName(p[2]); return !n || /camp|rec(reation)? site/i.test(n); };
+  const kindSaid = (p) => { const n = H.realName(p[2]); return !n || /\b(camp(site|ground|ing)?|rec(reation)? site)\b/i.test(n); };
   function nearList() {
     const c = map.getCenter(), el = E.part("tpNear");
     if (!el) return;

@@ -3363,6 +3363,9 @@ ${route.line.map((p) => `<trkpt lat="${p[0].toFixed(6)}" lon="${p[1].toFixed(6)}
 
   async function planAsk(o) {
     toPanel();
+    // A typed loop: the risk note first, not after the search (ADV review 2026-12-08: it was asked 13 s later, once the
+    // loop was found). Before anything is changed, so a "no" leaves the route that is showing as it was.
+    if (o.loop && (o.pts || []).length === 1 && (o.km || o.h) && window.tfRiskOk && !(await window.tfRiskOk("route"))) return;
     if (o.style && STYLES[o.style]) { planStyle = o.style; store.set("motoStyle", planStyle); }
     planLoop = !!o.loop; store.set("motoLoop", planLoop);
     const pts = (o.pts || []).map((x) => { const q = [+x.ll[0].toFixed(5), +x.ll[1].toFixed(5)]; if (x.name) wpNames.set(wpKey(q), x.name); return q; });
@@ -3371,9 +3374,6 @@ ${route.line.map((p) => `<trkpt lat="${p[0].toFixed(6)}" lon="${p[1].toFixed(6)}
     dayStops = o.stops && o.stops.length ? { at: pts[0], list: o.stops, title: o.title || "" } : null;
     const seq = ++askSeq;   // a newer ask or Clear while the loop is being picked wins
     if (planLoop && pts.length === 1 && (o.km || o.h)) {
-      // The risk note first, not after the search (ADV review 2026-12-08: it was asked 13 s later, once the loop was found).
-      if (window.tfRiskOk && !(await window.tfRiskOk("route"))) return;
-      if (seq !== askSeq) return;
       planPts = pts; drawWaypoints(); routeErr = ""; $("mtRoute").hidden = false; offProg = "Picking points on the way for your loop…"; renderRoute(true); showCard($("mtRoute"));
       const v = await loopVias({ at: pts[0], km: o.km || 0, h: o.h || 0, turn: o.turn || 0, excl: o.excl, skip: o.skip });
       if (seq !== askSeq) return;
