@@ -8218,7 +8218,7 @@ out body;`;
     state.roads = want;
     // Phones load no roads with Forest roads and Logging areas off: the ones Adventure moto loaded don't stay behind as
     // plain lines in the next sport (Sport switch test, 2026-12-08); they load again where needed.
-    if (!want && !state.areas && phoneMQ.matches) roadData.forEach((z, id) => { if (z) roadData.delete(id); });
+    if (!want && !state.areas && phoneMQ.matches) roadData.forEach((z, id) => { if (z) { roadData.delete(id); roadLoads.delete(id); } });
     keyWas["Forest roads"] = want;   // the sport's own setting, not the rider turning it on: the Key doesn't pop open (conditions test 2026-12-08)
     syncRoadsBtn(); loadRoads(); drawRoads(); renderKey(); layerStats(); drawRoadExtras();
   });
