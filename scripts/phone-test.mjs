@@ -232,11 +232,14 @@ async function sportRun(sport, dev) {
     const changed = await page.evaluate(() => {
       // Two switches that don't move the map (Elevation lines zooms in) or open a time bar (the weather ones).
       window.__ldView = [window.tfLeaflet.getCenter(), window.tfLeaflet.getZoom()];
-      const sw = window.tfLayersDefault.switches().filter((x) => !/^(radar|cloud|smoke|shade|contour)Btn$/.test(x.id));
-      [sw[0], sw[sw.length - 1]].forEach((x) => x.click());
-      return window.tfLayersDefault.diff();
+      // A shared one and three of the sport's own list, which redraws after each tap: Default layers must still
+      // put every one back, code review 2026-12-08), each found again before its tap.
+      const D = window.tfLayersDefault, sw = D.switches().filter((x) => !/^(radar|cloud|smoke|shade|contour)Btn$/.test(x.id));
+      const own = sw.filter((x) => !x.closest(".lm-list")), picks = own.length >= 3 ? [sw.find((x) => x.closest(".lm-list")), ...own.slice(-3)] : sw.slice(-4);
+      picks.filter(Boolean).map(D.keyOf).forEach((k) => { const x = D.switches().find((y) => D.keyOf(y) === k); if (x) x.click(); });
+      return D.diff();
     });
-    if (!changed.length) throw new Error("tapping two switches changed nothing");
+    if (changed.length < 2) throw new Error(`tapping four switches changed only: ${changed.join(", ") || "nothing"}`);
     await page.evaluate(() => { const m = document.getElementById("layersMenu"); if (m.hidden) document.getElementById("layersBtn").click(); });
     await page.waitForFunction(() => !document.getElementById("layersDefBtn").disabled, null, { timeout: 3000 }).catch(() => {});
     if (await page.evaluate(() => document.getElementById("layersDefBtn").disabled)) throw new Error("Default layers stayed greyed out after switches changed");
@@ -248,6 +251,9 @@ async function sportRun(sport, dev) {
     await page.evaluate(() => { if (!document.getElementById("layersMenu").hidden) document.getElementById("layersBtn").click(); const v = window.__ldView; if (v) window.tfLeaflet.setView(v[0], v[1], { animate: false }); });
     await page.waitForFunction(() => document.getElementById("layersMenu").hidden, null, { timeout: 3000 }).catch(() => {});
     if (!(await page.evaluate(() => document.getElementById("layersMenu").hidden))) await page.keyboard.press("Escape");
+    // A layer turned on above pops its Key open (the first time, by design): folded again like a rider would, once it has.
+    await page.waitForTimeout(1500);
+    await page.evaluate(() => document.querySelectorAll("details.legend[open]").forEach((d) => { d.open = false; }));
   }, 0);
   // Adventure moto's first-open Layers are alex's setup (2026-12-08, his computer's Layers): ADV topo, Rider road reports,
   // Ferries, Forest roads, Closures and warnings on; everything else off. Forest roads and Closures are ADV's own (MTB keeps its).

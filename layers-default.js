@@ -2,7 +2,8 @@
 // come back at all the default layer"). One tap puts the sport's map style and every switch in Layers back to how a new
 // device opens that sport, by tapping the switches that differ (so each switch's own code runs as when a rider taps it).
 // FIRST is each sport's first-open set: the phone test ("Default layers matches a new device") opens every sport on a
-// new device and fails when the two differ, so a change to a sport's first-open layers must change FIRST too.
+// new device and fails when the two differ, so a change to a sport's first-open layers must change FIRST too. It is the
+// signed-out set at the test's date (Skiing's signed-in start set is the same, PR #929).
 (() => {
   "use strict";
   if (window.tfLayersDefault) return;
@@ -14,40 +15,54 @@
     hunt: { base: "sat", on: ["satNamesBtn", "k=zones", "k=rules", "k=wind"] },
     moto: { base: "advtopo", on: ["layer=reports", "layer=ferry", "roadsBtn", "closeBtn"] },
   };
-  // Not layers: settings and tools that only live in the same menu.
-  const SKIP = new Set(["tilt3dBtn", "photoBtn", "offlineBtn", "layersDefBtn"]);
+  // Not layers: settings and tools that only live in the same menu. Satellite Names goes with the map style (below).
+  const SKIP = new Set(["tilt3dBtn", "photoBtn", "offlineBtn", "layersDefBtn", "satNamesBtn"]);
   const menu = () => document.getElementById("layersMenu");
   const keyOf = (x) => x.id || Object.entries(x.dataset).map(([k, v]) => `${k}=${v}`).join(",");
   const isOn = (x) => (x.tagName === "INPUT" ? x.checked : x.getAttribute("aria-pressed") === "true");
+  const shown = (x, m) => { for (let s = x; s && s !== m; s = s.parentElement) if (s.hidden || getComputedStyle(s).display === "none") return false; return true; };
   // The switches this sport shows in Layers (hidden ones belong to other sports or seasons).
   function switches() {
     const m = menu();
     if (!m) return [];
-    return [...m.querySelectorAll("button[aria-pressed], input[type=checkbox]")].filter((x) => {
-      if (x.disabled || SKIP.has(x.id) || x.closest("#lmTiles, #lmLooks")) return false;
-      for (let s = x; s && s !== m; s = s.parentElement) if (s.hidden || getComputedStyle(s).display === "none") return false;
-      return !!keyOf(x);
-    });
+    return [...m.querySelectorAll("button[aria-pressed], input[type=checkbox]")].filter((x) => !x.disabled && !SKIP.has(x.id) && !x.closest("#lmTiles, #lmLooks") && shown(x, m) && !!keyOf(x));
   }
   const sport = () => (document.getElementById("sport") || {}).value || "mtb";
+  // With no signal on the saved offline map, the map style is left alone (an online style can't load there).
+  const offlineMap = () => !navigator.onLine && (document.getElementById("basemap") || {}).value === "vector";
   // What differs from the first-open set now (the phone test and the button's own state read it).
   function diff() {
     const f = FIRST[sport()];
     if (!f) return [];
     const on = new Set(f.on), out = switches().filter((x) => isOn(x) !== on.has(keyOf(x))).map(keyOf);
-    const tile = document.querySelector("#lmTiles [aria-checked=true]");
-    if (tile && tile.dataset.base !== f.base && document.querySelector(`#lmTiles [data-base="${f.base}"]`)) out.push("base=" + tile.dataset.base);
+    if (!offlineMap()) {
+      const tile = document.querySelector("#lmTiles [aria-checked=true]");
+      if (tile && tile.dataset.base !== f.base && document.querySelector(`#lmTiles [data-base="${f.base}"]`)) out.push("base=" + tile.dataset.base);
+      const names = document.getElementById("satNamesBtn");
+      if (on.has("satNamesBtn") && names && shown(names, menu()) && !isOn(names)) out.push("satNamesBtn");
+    }
     return out;
   }
   function apply() {
     const f = FIRST[sport()];
     if (!f) return;
-    const on = new Set(f.on), list = switches();
-    // Off first, then on: the layers that colour the whole ground go one at a time.
-    list.filter((x) => isOn(x) && !on.has(keyOf(x))).forEach((x) => x.click());
-    list.filter((x) => !isOn(x) && on.has(keyOf(x))).forEach((x) => x.click());
-    const tile = document.querySelector(`#lmTiles [data-base="${f.base}"]`);
-    if (tile && tile.getAttribute("aria-checked") !== "true") tile.click();
+    const on = new Set(f.on);
+    // One switch at a time, reading the list again after each: a tap can redraw a sport's list (its old switches are gone)
+    // or bring back layers a ground colour had turned off (Skiing). Off first: the ground colours go one at a time.
+    for (let n = 0; n < 80; n++) {
+      const list = switches();
+      const x = list.find((y) => isOn(y) && !on.has(keyOf(y))) || list.find((y) => !isOn(y) && on.has(keyOf(y)));
+      if (!x) break;
+      x.click();
+    }
+    if (!offlineMap()) {
+      // Satellite with names on a new device: the Satellite tile picks names from this setting (index.html satPick).
+      if (on.has("satNamesBtn")) try { if (localStorage.getItem("tf:satNames") !== "true") { localStorage.setItem("tf:satNames", "true"); window.dispatchEvent(new Event("tf:setting")); } } catch {}
+      const tile = document.querySelector(`#lmTiles [data-base="${f.base}"]`);
+      const names = document.getElementById("satNamesBtn");
+      if (tile && tile.getAttribute("aria-checked") !== "true") tile.click();
+      else if (on.has("satNamesBtn") && names && shown(names, menu()) && !isOn(names)) names.click();
+    }
     sync();
   }
   const btn = document.getElementById("layersDefBtn");

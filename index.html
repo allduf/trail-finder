@@ -7646,15 +7646,12 @@ out body;`;
     layerStats();
     const zoomed = map.getZoom() >= ROAD_MIN_ZOOM, on = state.roads && zoomed;
     const loaded = [...roadData.values()].filter(Boolean);
-    // Phones load no roads with Forest roads and Logging areas off, so no plain lines either; roads loaded in a sport that had
-    // them on (Adventure moto) don't stay behind as plain lines in the next one (Sport switch test, 2026-12-08).
-    const bare = !on && phoneMQ.matches && !state.areas;
-    const w = roadWidth(), key = [state.roads, zoomed, loaded.length, w, bare].join("/");
+    const w = roadWidth(), key = [state.roads, zoomed, loaded.length, w].join("/");
     drawRoadExtras();
     if (key === roadKey) return;
     roadKey = key;
     roadLayer.clearLayers();
-    if (!zoomed || bare) return;
+    if (!zoomed) return;
     const seen = new Set(), all = [];
     loaded.forEach((z) => z.list.forEach((r) => { const k = r.src + (r.id || r.r.f + r.geom[0]); if (!seen.has(k)) { seen.add(k); all.push(r); } }));
     // One map line per look and map square (ROAD_CELL), holding every road there, instead of one per road: a zone's
@@ -8208,6 +8205,9 @@ out body;`;
     const sp = e.detail || store.get("sport", ""), want = sp === "moto" ? store.get("roadsMoto", true) : store.get("roads", false);
     if (want === state.roads) return;
     state.roads = want;
+    // Phones load no roads with Forest roads and Logging areas off: the ones Adventure moto loaded don't stay behind as
+    // plain lines in the next sport (Sport switch test, 2026-12-08); they load again where needed.
+    if (!want && !state.areas && phoneMQ.matches) roadData.forEach((z, id) => { if (z) roadData.delete(id); });
     keyWas["Forest roads"] = want;   // the sport's own setting, not the rider turning it on: the Key doesn't pop open (conditions test 2026-12-08)
     syncRoadsBtn(); loadRoads(); drawRoads(); renderKey(); layerStats(); drawRoadExtras();
   });
@@ -8220,7 +8220,7 @@ out body;`;
   }
   $("areasBtn").addEventListener("click", () => {
     state.areas = !state.areas; store.set("areas", state.areas);
-    syncAreasBtn(); mvLoad(); loadRoads(); drawRoads(); drawRoadExtras(); renderKey();
+    syncAreasBtn(); mvLoad(); loadRoads(); drawRoadExtras(); renderKey();
     if (state.areas && map.getZoom() < ROAD_MIN_ZOOM) setStatus("Zoom in to see the logging areas.");
   });
   syncAreasBtn();
