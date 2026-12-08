@@ -1660,6 +1660,9 @@ body:not(.sport-moto) .mt-flybar { display: none !important; }
   // evacuation orders and fire perimeters; and DriveBC's road events. The ones that close the road ("stop") are gone
   // around; the rest are warnings with a Go around button. Parks, reserves and fire areas only count on dirt: public
   // highways through them stay open (DriveBC says when they close).
+  // A road's name for a closure line. A bare road number ("R06128 402-1", BC's forest road id) reads "Forest road R06128
+  // 402-1", upper case kept (ADV review 2026-12-08: the raw number alone looked like a code, not a road).
+  const roadWord = (n) => { n = String(n || "").trim(); if (!n) return "A forest road"; return /^[A-Z]{0,2}\d{3,}[\w .-]*$/i.test(n) && !/[a-z]{3}|\b(rd|fs)\b/i.test(n) ? `Forest road ${n.toUpperCase()}` : titleCase(n).replace(/\b(Fsr|Fs|Rd)\b/g, (m) => ({ Fsr: "FSR", Fs: "FS", Rd: "Rd" })[m]); };
   const ROAD_ST = { closed: "closed to vehicles", impass: "impassable (washed out, deactivated or abandoned)", heavy: "heavily degraded" };
   const FEAT_STOP = { gate_locked: "Locked gate", impasse: "Barrier across the road", bridge_out: "Bridge out" };
   const AREA_STOP = { mvpr: "Closed to motor vehicles", eco: "Ecological reserve: no motor vehicles", wilderness: "Wilderness area: no motor vehicles", military: "Military land: closed" };
@@ -1864,7 +1867,7 @@ body:not(.sport-moto) .mt-flybar { display: none !important; }
     if (bad.length) {
       const near = segGrid(bad);
       let run = null;
-      const close = () => { if (run && run.n >= 3) { const mid = run.s[Math.floor(run.s.length / 2)]; add({ type: "road", stop: run.w.st !== "heavy" || cap <= 1, label: `${run.w.name ? titleCase(run.w.name).replace(/\b(Fsr|Fs|Rd)\b/g, (m) => ({ Fsr: "FSR", Fs: "FS", Rd: "Rd" })[m]) : "A forest road"}: ${ROAD_ST[run.w.st]}`, why: run.w.why, p: mid.p, a: run.s[0].i, b: run.s[run.s.length - 1].i, km: run.n * 0.04 }); } run = null; };
+      const close = () => { if (run && run.n >= 3) { const mid = run.s[Math.floor(run.s.length / 2)]; add({ type: "road", stop: run.w.st !== "heavy" || cap <= 1, label: `${roadWord(run.w.name)}: ${ROAD_ST[run.w.st]}`, why: run.w.why, p: mid.p, a: run.s[0].i, b: run.s[run.s.length - 1].i, km: run.n * 0.04 }); } run = null; };
       for (const s of S) {
         const w = s.dirt ? near(s.p, 20) : null;
         if (w && run && run.w === w) { run.n++; run.s.push(s); }
@@ -3151,7 +3154,7 @@ ${route.line.map((p) => `<trkpt lat="${p[0].toFixed(6)}" lon="${p[1].toFixed(6)}
       : `<div class="mt-chips"><button type="button" data-fit class="${tripFit ? "on" : ""}">Fits my bike</button><span class="mt-note" style="align-self:center">${list.length} of ${trips.length} routes</span></div>
         ${byReg.length ? byReg.map(({ r, l }) => `<details class="mt-fold mt-reg" data-reg="${esc(r.id)}"${tripFolders.has(r.id) ? " open" : ""}><summary>${svg(IC.trips, 14)} ${esc(r.n)} <small>${l.length} · ${fmtKm(l[0].d)} away</small></summary><ul class="mt-list">${l.map(row).join("")}</ul></details>`).join("")
         : `<p class="mt-note">${tripFit ? "None fit your bike: turn off Fits my bike to see them all." : "No routes here."}</p>`}
-        <p class="mt-note">The grade is for the roughest part, coloured for your ${esc(b.name || TYPES[b.type].label)}. Distance is from ${you ? "you" : "the map's centre"} to the start.</p>`}`;
+        <p class="mt-note">The grade is for the roughest part, coloured for ${whose(b).replace(/'s$/, "")}. Distance is from ${you ? "you" : "the map's centre"} to the start.</p>`}`;
     el.querySelectorAll("details[data-reg]").forEach((x) => x.addEventListener("toggle", () => { if (x.open) tripFolders.add(x.dataset.reg); else tripFolders.delete(x.dataset.reg); }));
     el.querySelector(".mt-x").onclick = closeTrips;
     const fb = el.querySelector("[data-fit]"); if (fb) fb.onclick = () => { tripFit = !tripFit; renderTrips(); };
@@ -3368,6 +3371,9 @@ ${route.line.map((p) => `<trkpt lat="${p[0].toFixed(6)}" lon="${p[1].toFixed(6)}
     dayStops = o.stops && o.stops.length ? { at: pts[0], list: o.stops, title: o.title || "" } : null;
     const seq = ++askSeq;   // a newer ask or Clear while the loop is being picked wins
     if (planLoop && pts.length === 1 && (o.km || o.h)) {
+      // The risk note first, not after the search (ADV review 2026-12-08: it was asked 13 s later, once the loop was found).
+      if (window.tfRiskOk && !(await window.tfRiskOk("route"))) return;
+      if (seq !== askSeq) return;
       planPts = pts; drawWaypoints(); routeErr = ""; $("mtRoute").hidden = false; offProg = "Picking points on the way for your loop…"; renderRoute(true); showCard($("mtRoute"));
       const v = await loopVias({ at: pts[0], km: o.km || 0, h: o.h || 0, turn: o.turn || 0, excl: o.excl, skip: o.skip });
       if (seq !== askSeq) return;
@@ -3459,7 +3465,7 @@ ${route.line.map((p) => `<trkpt lat="${p[0].toFixed(6)}" lon="${p[1].toFixed(6)}
     routeItem: () => (route && route.line && route.line.length > 1 ? { name: route.name || "My adventure route", ls: [route.line], km: route.km, time: route.time } : null),
     advItem: (t) => { const ll = tripLine(t); return ll.length > 1 ? { rid: "adv:" + t.id, name: t.n, label: `grade ${t.grade || 2}`, ls: [ll] } : null; },
     advRoutes: () => loadTrips(),
-    placeWord, whose: () => whose(cur()),
+    placeWord, roadWord, whose: () => whose(cur()),
     offSeason, cardOf: (t) => tripHtml(t, cur()),   // the phone test: a route's card outside its months
     openAdv: async (id) => { toPanel(); await openTrips(); showTrip(id); },
     planLine: (ll, name) => { toPanel(); planLine(ll, name); },

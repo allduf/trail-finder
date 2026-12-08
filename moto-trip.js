@@ -651,11 +651,13 @@
   const routeLine = (t, x) => ({ ...x, name: x.name, label: x.time ? `${Math.round(x.time / 360) / 10} h riding (estimate)` : "" });
 
   // ---------- the trips list: campsites near the middle of the map ----------
+  // The kind word is left out when the name already says it (ADV review 2026-12-08: "Campsite campsite").
+  const kindSaid = (p) => { const n = H.realName(p[2]); return !n || /camp|rec(reation)? site/i.test(n); };
   function nearList() {
     const c = map.getCenter(), el = E.part("tpNear");
     if (!el) return;
     const near = H.campsNear([c.lat, c.lng], 40, 6);
-    el.innerHTML = near.length ? near.map(({ p, d }) => `<li><button type="button" data-mtnear="${p[0]},${p[1]}"><span>${esc(H.realName(p[2]) || (p.rec ? "BC rec site" : "Campsite"))} <small>${esc(p.rec ? "BC rec site" : "campsite")}</small></span><small>${d < 9.5 ? d.toFixed(1) : Math.round(d)} km</small></button></li>`).join("")
+    el.innerHTML = near.length ? near.map(({ p, d }) => `<li><button type="button" data-mtnear="${p[0]},${p[1]}"><span>${esc(H.realName(p[2]) || (p.rec ? "BC rec site" : "Campsite"))}${kindSaid(p) ? "" : ` <small>${esc(p.rec ? "BC rec site" : "campsite")}</small>`}</span><small>${d < 9.5 ? d.toFixed(1) : Math.round(d)} km</small></button></li>`).join("")
       : `<li class="sk-note">No campsites loaded near here: zoom the map in on where you're going.</li>`;
   }
   E.card.addEventListener("click", (e) => {

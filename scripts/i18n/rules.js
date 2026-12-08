@@ -619,6 +619,7 @@
     [/^Outside this route's usual season \((.+?)\)\.$/, "Hors de la saison habituelle de ce parcours ($1)."],
     [/^Road (\d+) of (\d+)$/, "Route $1 de $2"],
     // ADV review 2026-12-08: the planned route card (moto.js renderRoute, closuresHtml).
+    [/^Forest road ([A-Z0-9][A-Z0-9 .-]*): (.+)$/, function (m, n, st) { return "Chemin forestier " + n + " : " + tt(st); }],
     [/^Route points \((\d+)\)$/, "Points de l'itinéraire ($1)"],
     [/^Turns \((\d+)\)$/, "Virages ($1)"],
     [/^Camping near the end \((\d+)\)$/, "Camping près de l'arrivée ($1)"],
