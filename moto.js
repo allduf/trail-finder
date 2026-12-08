@@ -236,6 +236,8 @@ body.sport-moto .leaflet-ridesPane-pane { display: none; }
 #motoPane .mt-bike.setup { border: 2px dashed ${ACC}; background: color-mix(in srgb, ${ACC} 8%, var(--panel)); }
 #motoPane .mt-now { font: inherit; display: flex; flex-wrap: wrap; gap: 4px 12px; align-items: center; text-align: left; width: 100%; padding: 9px 12px; border-radius: 12px; border: 1px solid var(--line); background: var(--panel); color: var(--fg); font-size: .82rem; box-sizing: border-box; }
 #motoPane .mt-now span { display: inline-flex; align-items: center; gap: 5px; }
+#motoPane .mt-now .mt-note, #motoPane .mt-now ul { flex-basis: 100%; margin: 0; }
+#motoPane .mt-now .mt-note span { display: inline; }
 #motoPane .mt-card { border: 1px solid var(--line); border-radius: 14px; padding: 12px; background: var(--panel); display: flex; flex-direction: column; gap: 8px; box-shadow: var(--shadow-sm); }
 #motoPane .mt-card header { display: flex; align-items: center; gap: 8px; }
 #motoPane .mt-card header svg { color: ${ACC}; flex: none; }
