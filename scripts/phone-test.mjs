@@ -1536,7 +1536,7 @@ async function sportRun(sport, dev) {
     }, 0);
     // ADV review 2026-12-08 (C18): a route typed as Squamish to Pemberton was named "Elaho/Garibaldi to Pemberton",
     // the map's electoral area at the start, not the place the rider typed.
-    await step(p, sport, "Plan a route: named after the places typed", async () => {
+    await step(p, sport, "Plan a route: named after the places typed, Ride it on top", async () => {
       const VAL = "https://valhalla1.openstreetmap.de/**", NOM = /nominatim\.openstreetmap\.org\/reverse/;
       const S = [49.76, -123.07], E = [49.76, -123.03];
       const enc = (pts) => { let out = "", la = 0, lo = 0; const one = (v) => { v = v < 0 ? ~(v << 1) : v << 1; while (v >= 0x20) { out += String.fromCharCode((0x20 | (v & 0x1f)) + 63); v >>= 5; } out += String.fromCharCode(v + 63); };
@@ -1545,17 +1545,20 @@ async function sportRun(sport, dev) {
       await page.route(VAL, (r) => (/\/route/.test(r.request().url()) ? json(r, { trip: { legs: [{ shape: enc(Array.from({ length: 11 }, (_, i) => [S[0], S[1] + ((E[1] - S[1]) * i) / 10])), maneuvers: [] }], summary: { length: 4, time: 300 } } }) : json(r, {})));
       await page.route(NOM, (r) => json(r, { address: { city: "Area D (Elaho/Garibaldi)", county: "Squamish-Lillooet Regional District" } }));
       try {
-        const name = await page.evaluate(async ([S, E]) => {
+        const { n: name, top } = await page.evaluate(async ([S, E]) => {
           const risk = window.tfRiskOk; window.tfRiskOk = async () => true;
           try {
             await window.tfMoto.trip.planAsk({ style: "mix", pts: [{ ll: S, name: "Test Town" }, { ll: E, name: "Test Village" }] });
             const box = document.getElementById("mtRoute"), t0 = performance.now(); let n = "";
             while (performance.now() - t0 < 8000 && !(n = ((box.querySelector(".mt-stats") || {}).previousElementSibling || {}).textContent || "").includes(" to ")) await new Promise((ok) => setTimeout(ok, 100));
+            // alex's pick 2026-12-08 ("Yes, buttons on top"): Ride it and Save sit right under the route's numbers.
+            const st = box.querySelector(".mt-stats"), row = st && st.nextElementSibling, top = !!(row && row.querySelector('[data-r="ride"]') && row.querySelector('[data-r="save"]')) && box.querySelectorAll('[data-r="ride"]').length === 1;
             const c = box.querySelector('[data-r="clear"]'); if (c) c.click(); const x = box.querySelector(".mt-x"); if (x && x.offsetParent) x.click();
-            return n;
+            return { n, top };
           } finally { window.tfRiskOk = risk; }
         }, [S, E]);
         if (name.trim() !== "Test Town to Test Village") throw new Error(`the route was named "${name.trim()}", not after the places typed`);
+        if (!top) throw new Error("Ride it and Save aren't right under the route's numbers");
       } finally { await page.unroute(VAL); await page.unroute(NOM); }
     }, 0);
     await step(p, sport, "Rider road report asks before it posts", async () => {

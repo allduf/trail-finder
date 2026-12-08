@@ -1,3 +1,4 @@
 Reading the gas stations and campsites around your start… ||| Lecture des stations-service et des campings autour de votre départ…
 Adventure moto: a typed loop now says what it is working on while the route server answers. ||| Moto d'aventure : une boucle tapée indique maintenant ce qu'elle calcule pendant que le serveur d'itinéraires répond.
 Adventure moto: a planned route is named after the places you typed. ||| Moto d'aventure : un itinéraire planifié porte le nom des lieux que vous avez tapés.
+Adventure moto: Ride it and Save are now at the top of a planned route's card. ||| Moto d'aventure : « Le rouler » et « Enregistrer » sont maintenant en haut de la fiche d'un itinéraire planifié.
