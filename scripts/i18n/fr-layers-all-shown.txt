@@ -1,0 +1,1 @@
+Layers shows every layer in one list: logging areas, elevation lines and sun and shade are no longer folded under More layers. ||| Couches montre toutes les couches dans une seule liste : les coupes forestières, les courbes de niveau et Soleil et ombre ne sont plus repliés sous Plus de couches.

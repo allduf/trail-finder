@@ -1483,11 +1483,9 @@ body.sport-alt #rideMapBtn { display: none !important; }
         <button id="accessBtn" type="button" aria-pressed="false" title="Show trailheads, parking, drinking water, toilets, bike repair stations, shelters and BC recreation sites">Ⓟ Trailheads, parking, water, toilets</button>
         <button id="parkBtn" type="button" aria-pressed="true" title="Show bike parks, pump tracks and MTB centres across Canada">🚵 Bike parks</button>
         <button id="avyBtn" type="button" aria-pressed="false" hidden>⚠ Avalanche risk</button>
-        <details class="lm-more" id="lmMore"><summary>More layers</summary><div class="lm-list">
         <button id="areasBtn" type="button" aria-pressed="false" title="Show logging areas (cut blocks) and areas closed to motor vehicles">▦ Logging areas</button>
         <button id="contourBtn" type="button" aria-pressed="false">〰 Elevation lines</button>
         <button id="shadeBtn" type="button" aria-pressed="false">◐ Sun and shade</button>
-        </div></details>
         </div>
         <div class="lm-head lm-tools-head">Tools</div>
         <div class="lm-list">
@@ -8593,7 +8591,6 @@ out body;`;
     const l = LOOKS[b.dataset.look];
     l.on.forEach((id) => { const x = $(id); if (x && !x.hidden && !layerOn(x)) x.click(); });
     l.off.forEach((id) => { const x = $(id); if (x && !x.hidden && layerOn(x)) x.click(); });
-    if (["areasBtn", "contourBtn"].some((id) => l.on.includes(id))) $("lmMore").open = true;
     syncLooks();
   });
   new MutationObserver(syncLooks).observe(layersMenu.querySelector(".lm-overlays"), { subtree: true, attributes: true, attributeFilter: ["aria-pressed"] });
