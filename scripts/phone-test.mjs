@@ -1616,7 +1616,7 @@ async function sportRun(sport, dev) {
     // (which read as "anywhere else is allowed") is "Restricted riding areas".
     await step(p, sport, "ADV routes: folders nearest first, and the restricted areas layer's name", async () => {
       const r = await page.evaluate(async () => {
-        const w = (ms) => new Promise((ok) => setTimeout(ok, ms)), M = window.tfMoto, prev = M.you();
+        const w = (ms) => new Promise((ok) => setTimeout(ok, ms)), M = window.tfMoto, prev = M.trip.you();
         const here = (lat, lon) => window.dispatchEvent(new CustomEvent("tf:you", { detail: { lat, lon } }));
         here(46.81, -71.21);   // Quebec City
         try {
