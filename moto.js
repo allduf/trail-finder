@@ -1432,30 +1432,7 @@ body:not(.sport-moto) .mt-flybar { display: none !important; }
       }
     }
     parts.forEach((x) => { x.pts = line.slice(x.a, Math.max(x.a + 2, x.b + 1)); });
-    let km = r.trip.summary.length, time = r.trip.summary.time, out = line;
-    // What still turns round on itself away from your points (noback.js: a stretch out and back on top of itself, 60 m or
-    // more) is cut, so no route has a hook in it, anywhere (alex 2026-12-07: "fix the code so all the result will be the same").
-    const NB = window.tfNoBack;
-    if (NB && legAt.length === 1 && line.length > 2) {
-      // Cut at the road's own corner where it turned off and came back (the same point twice), so the line stays on the
-      // map's roads and its surfaces are still read edge by edge.
-      let cut = line, lost = 0;
-      for (const h of NB.find(line, { keep: keepIdx(line, locs) }).filter((x) => x.kind === "back").reverse()) {
-        let best = null;
-        for (let k = h.i; k >= Math.max(0, h.i - 30) && !best; k--) for (let l = h.j; l <= Math.min(cut.length - 1, h.j + 30); l++) if (NB.dist(cut[k], cut[l]) < 1.5) { best = [k, l]; break; }
-        if (!best) continue;
-        let m = 0;
-        for (let q = best[0] + 1; q <= best[1]; q++) m += NB.dist(cut[q - 1], cut[q]);
-        cut = cut.slice(0, best[0] + 1).concat(cut.slice(best[1] + 1));
-        lost += m / 1000;
-      }
-      if (cut !== line && cut.length > 1) {
-        if (lost > 0 && lost < km) { time *= (km - lost) / km; km -= lost; }
-        out = cut; reindexParts(parts, out); legAt[0] = [0, out.length];
-        parts.forEach((x) => { x.pts = out.slice(x.a, Math.max(x.a + 2, x.b + 1)); });
-      }
-    }
-    return { pts: locs, line: out, parts: parts.filter((x) => x.pts.length > 1), km, time, ferry: r.trip.summary.has_ferry, style: planStyle, edges: null, name: "",
+    return { pts: locs, line, parts: parts.filter((x) => x.pts.length > 1), km: r.trip.summary.length, time: r.trip.summary.time, ferry: r.trip.summary.has_ferry, style: planStyle, edges: null, name: "",
       closures: null, avoided: [], excl: excl.slice(), legAt };
   }
   // The route server, or with no signal (or no answer from it) the roads of the saved offline maps (moto-roads.js,
@@ -1495,7 +1472,7 @@ body:not(.sport-moto) .mt-flybar { display: none !important; }
     const near = (p) => { let best = k, bd = Infinity; for (let i = k; i < Math.min(line.length, k + 4000); i++) { const d = Math.abs(line[i][0] - p[0]) + Math.abs(line[i][1] - p[1]); if (d < bd) { bd = d; best = i; } } return (k = best); };
     parts.forEach((x) => { x.a = near(x.pts[0]); x.b = near(x.pts[x.pts.length - 1]); });
   }
-  async function edgesOf(line, legAt = [[0, line.length]]) {
+  async function edgesOf(line, legAt = [[0, line.length]], vias = []) {
     const trace = (pts, how) => postJ(`${VALHALLA}/trace_attributes`, { encoded_polyline: encode6(pts), shape_match: how, costing: "motorcycle",
       filters: how === "map_snap" ? { ...TRACE_ATTR, attributes: [...TRACE_ATTR.attributes, "shape"] } : TRACE_ATTR }, 40000);
     const legs = await Promise.all(legAt.map(async ([base, n]) => {
@@ -1505,13 +1482,14 @@ body:not(.sport-moto) .mt-flybar { display: none !important; }
       // of about 150 km, joined. A piece also ends where the line turns round (at a point you put in, part way along a
       // road): the exact walk can't turn round inside a road, and map matching then went on to the next corner and back,
       // a 1 km hook the router never drew (alex's error alert 2026-12-07, "Route doubles back" on a Whistler, Gold Bridge,
-      // Lillooet loop). So each piece is walked exactly first, and only a piece that can't be is matched to the map.
+      // Lillooet loop). So each piece is walked exactly first, and only a piece that can't be is matched to the map. Only
+      // turn-rounds within 500 m of a point put in count (a hairpin isn't one), 12 at most.
       const head = (a, b) => Math.atan2((b[1] - a[1]) * Math.cos((a[0] * Math.PI) / 180), b[0] - a[0]);
       const cutAt = new Set();
       for (let i = 1, prev = null; i < pts.length; i++) {
         if (pts[i][0] === pts[i - 1][0] && pts[i][1] === pts[i - 1][1]) continue;
         const h = head(pts[i - 1], pts[i]);
-        if (prev && prev.h != null) { let t = Math.abs(h - prev.h); if (t > Math.PI) t = 2 * Math.PI - t; if (t > (150 * Math.PI) / 180) cutAt.add(i - 1); }
+        if (prev && prev.h != null) { let t = Math.abs(h - prev.h); if (t > Math.PI) t = 2 * Math.PI - t; if (t > (150 * Math.PI) / 180 && cutAt.size < 12 && vias.some((v) => kmBetween(v, pts[i - 1]) < 0.5)) cutAt.add(i - 1); }
         prev = { h };
       }
       const pieces = [];
@@ -1560,13 +1538,16 @@ body:not(.sport-moto) .mt-flybar { display: none !important; }
     if (window.tfRiskOk && !(await window.tfRiskOk("route"))) { if (my === routeSeq) { route = null; drawRoute(); renderRoute(); } return; }
     repaintGL(); setTimeout(repaintGL, 400);   // the terms card closed over the map: drawn again (see setPlanning)
     $("mtRoute").hidden = false;
+    // The route before (another style, Today's road conditions, a moved point) goes: its numbers and buttons would read as
+    // the new one's while the new one is checked.
+    if (route && !route.file) { route = null; drawRoute(); }
     renderRoute(true);
     let excl = avoidMine.map((a) => [a[0], a[1]]), r, best = null, lastAdd = [], cx = null, win = null, cand = null, shown = false;
     // One answer per plan (alex 2026-12-07: Mix and Most dirt "keep changing" between a 336 km route over the Hurley and the
     // 457 to 507 km one around it; "fix the code so all the result will be the same"): a route shows once its closures are
     // checked and gone around, not first unchecked and then swapped. If that takes over 8 s, the newest one shows, marked
     // as still being checked.
-    const slowT = setTimeout(() => { if (my === routeSeq && cand && !best) { shown = true; route = cand; drawRoute(); renderRoute(); drawRange(); } }, 8000);
+    const slowT = setTimeout(() => { const x = best || cand; if (my === routeSeq && x) { shown = true; route = x; drawRoute(); renderRoute(); drawRange(); } }, 8000);
     const avoided = [], note = liveNote;
     liveNote = "";
     roadLive(L.latLngBounds(locs));   // the road events start loading while the router works
@@ -1587,9 +1568,9 @@ body:not(.sport-moto) .mt-flybar { display: none !important; }
       r.avoided = avoided.slice();
       r.checking = true;
       cand = r;
-      if (shown && !best) { route = r; drawRoute(); renderRoute(); drawRange(); }
+      if (shown) { route = r; drawRoute(); renderRoute(); drawRange(); }
       if (!r.offline) {   // the saved maps' route already knows its surfaces
-        const ed = await edgesOf(r.line, r.legAt);
+        const ed = await edgesOf(r.line, r.legAt, locs);
         if (ed.line !== r.line) { reindexParts(r.parts, ed.line); r.line = ed.line; }
         r.edges = ed.edges;
       }
@@ -1602,7 +1583,7 @@ body:not(.sport-moto) .mt-flybar { display: none !important; }
         if (t0 && t0.delay >= 480) {
           const c2 = { use_highways: costing().use_highways < 0.5 ? 1 : 0 };
           try {
-            const alt = await routeOnce(locs, excl, c2), ae = await edgesOf(alt.line, alt.legAt);
+            const alt = await routeOnce(locs, excl, c2), ae = await edgesOf(alt.line, alt.legAt, locs);
             if (ae.line !== alt.line) { reindexParts(alt.parts, ae.line); alt.line = ae.line; }
             alt.edges = ae.edges;
             const t1 = alt.edges && trafficOf(alt), tot = (x, t) => x.time + t.delay;
@@ -1930,10 +1911,11 @@ body:not(.sport-moto) .mt-flybar { display: none !important; }
           p: hit.s.p, a: Math.min(hit.s.i, last), b: Math.max(hit.s.i, last) });   // the route's own point: going around leaves out the route's road, not a side road the event's spot is nearer
       });
     }
-    // Rider road reports within 60 m: dated and from riders, so a line to check, never a closure the route goes around by
-    // itself (Go around is the rider's choice).
+    // Rider road reports within 60 m: dated and from riders. A washout, a locked gate or snow from the last 7 days counts
+    // as a closure, gone around only while Today's road conditions is on (goAround, alex's pick 2026-12-07); the rest are
+    // lines to check (Go around is the rider's choice).
     const rr = await rrP, R = RR();
-    if (R) rr.list.forEach(({ r: x, hit }) => add({ type: "rider", stop: !!(useToday && RIDER_STOP[x.kind]) && Date.now() - Date.parse(x.created_at) < 7 * 864e5, label: R.label(x), p: hit.s.p, a: hit.s.i, b: hit.s.i }));
+    if (R) rr.list.forEach(({ r: x, hit }) => add({ type: "rider", stop: !!RIDER_STOP[x.kind] && Date.now() - Date.parse(x.created_at) < 7 * 864e5, label: R.label(x), p: hit.s.p, a: hit.s.i, b: hit.s.i }));
     items.sort((x, y) => x.a - y.a);
     return { items, failed: [!d.roads.ok && "forest roads", !d.areas.ok && "parks and closures", !d.fires.ok && "wildfires", ...live.failed, ...rr.failed].filter(Boolean), at: Date.now(), riders: !!R && R.ready() };
   }
@@ -2250,7 +2232,7 @@ body:not(.sport-moto) .mt-flybar { display: none !important; }
     nr.name = r.name; nr.checking = false;
     route = nr;
     drawRoute(); renderRoute();
-    if (!nr.offline) edgesOf(nr.line, nr.legAt).then((ed) => { if (route === nr && ed.line === nr.line) { nr.edges = ed.edges; renderRoute(); } }, () => {});
+    if (!nr.offline) edgesOf(nr.line, nr.legAt, locs).then((ed) => { if (route === nr && ed.line === nr.line) { nr.edges = ed.edges; renderRoute(); } }, () => {});
     return { lines: [nr.line], name: nr.name || "your route", parts: nr.parts.map((x) => ({ ...x })) };
   }
 
@@ -2307,7 +2289,7 @@ body:not(.sport-moto) .mt-flybar { display: none !important; }
     map.fitBounds(L.latLngBounds(line).pad(0.1));
     if (navigator.onLine) {   // the surfaces again (they aren't saved): km of dirt and the hard bits for the bike you have now
       const my = ++routeSeq, rr = route;
-      edgesOf(line).then(async (at) => {
+      edgesOf(line, undefined, rr.file ? [] : rr.pts).then(async (at) => {
           if (my !== routeSeq || route !== rr) return;
           if (at.line !== rr.line) { reindexParts(rr.parts, at.line); rr.line = at.line; }
           if (rr.file) fileEdges(rr, at); else rr.edges = at.edges;
@@ -3431,7 +3413,7 @@ ${route.line.map((p) => `<trkpt lat="${p[0].toFixed(6)}" lon="${p[1].toFixed(6)}
     routeStyled: async (locs, style) => { const was = planStyle; planStyle = STYLES[style] ? style : was; try { return await routeOnce(locs, [], null); } finally { planStyle = was; } },
     // Surfaces (OpenStreetMap through Valhalla) and closures along a routed loop: { pct (dirt %), longest, closures }.
     checkLoop: async (r, locs) => {
-      const ed = await edgesOf(r.line, r.legAt).catch(() => ({ edges: null, line: r.line }));
+      const ed = await edgesOf(r.line, r.legAt, locs).catch(() => ({ edges: null, line: r.line }));
       if (ed.line !== r.line) { reindexParts(r.parts, ed.line); r.line = ed.line; }
       r.edges = ed.edges;
       const st = r.edges ? routeStats(r) : null, c = await closuresOf(r, locs).catch(() => null);
@@ -3449,6 +3431,7 @@ ${route.line.map((p) => `<trkpt lat="${p[0].toFixed(6)}" lon="${p[1].toFixed(6)}
     openSpot: (lat, lon) => { map.setView([lat, lon], Math.max(map.getZoom(), 12)); setSpot(lat, lon, "tap"); toPanel(); },
     cellNear: async (lat, lon) => { const c = await loadCell(); return c ? cellNear(lat, lon) : null; },
     showCard, toPanel, hint, getJ, postJ, OVERPASS,
+    goesAround: (x) => !!goAround(x),   // a closure found on a route: gone around with Today's road conditions as set (phone test)
   };
   // Offline maps (offline.js) saved in Moto keep the gas, camping and hot spring lists too.
   window.tfMotoOffline = () => (isMoto() ? [...["fuel", "camp", "hot", "ferry"].map((k) => `ca/moto/${k}.json`), "data/moto-cell.json", "data/moto-routes.json", "data/moto-models.json"] : []);

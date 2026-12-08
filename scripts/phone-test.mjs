@@ -716,7 +716,7 @@ async function sportRun(sport, dev) {
         if (!(await page.evaluate((q) => document.querySelector(q).classList.contains("on"), pill))) throw new Error("Today's road conditions isn't on by default");
         await page.evaluate((q) => document.querySelector(q).click(), pill);
         const off = await page.evaluate(async () => { const r = { line: [[49.76, -123.07], [49.76, -123.03]], km: 2.9, parts: [], legAt: [[0, 2]], edges: null };
-          const out = await window.tfMoto.trip.checkLoop(r, r.line); return { saved: localStorage.getItem("tf:motoNow"), stops: out.closures ? out.closures.items.filter((x) => x.type === "rider" && x.stop).length : -1,
+          const out = await window.tfMoto.trip.checkLoop(r, r.line); return { saved: localStorage.getItem("tf:motoNow"), stops: out.closures ? out.closures.items.filter((x) => x.type === "rider" && window.tfMoto.trip.goesAround(x)).length : -1,
             on: document.querySelector("#mtRoute [data-r=now]").classList.contains("on") }; });
         await page.evaluate(() => { document.querySelector("#mtRoute [data-r=now]").click(); document.querySelector("#mtRoute .mt-x").click(); });   // back on, route closed
         if (off.saved !== "false" || off.on) throw new Error("Today's road conditions didn't turn off");
