@@ -145,14 +145,24 @@ const phone = {
     if (ios) return /^\d+$/.test(tryp(`xcrun simctl spawn booted launchctl list | grep UIKitApplication:${APP}`).trim().split(/\s+/)[0] || "");
     return /com\.allduf\.trailfinder/.test(tryp("adb shell \"dumpsys activity activities | grep -E 'ResumedActivity|topResumedActivity'\""));
   },
-  crash() { if (ios) return ""; const c = tryp("adb logcat -d -b crash").trim(); if (c && c !== phone._c) { phone._c = c; return "APP CRASHED: " + ((c.match(/(?:Exception|Error|signal)[^\n]*/) || [c.slice(-160)])[0]).slice(0, 200); } return ""; },
+  // Only the crash lines new since the last look. Which process went down and why go to the log and the download (the
+  // whole buffer in crash-N.txt): "The system died" on 12-07 (Tough conditions, dark mode) didn't say whose crash it was.
+  crash() {
+    if (ios) return "";
+    const c = tryp("adb logcat -d -b crash").trim(); if (!c || c === phone._c) return "";
+    const fresh = c.startsWith(phone._c) ? c.slice(phone._c.length) : c; phone._c = c;
+    try { writeFileSync(join(OUT, `crash-${++phone._n}.txt`), fresh); } catch {}
+    const who = [...new Set(fresh.split("\n").filter((l) => /FATAL|Process: |WATCHDOG|system_server|>>> /.test(l)).map((l) => l.replace(/^.*?(?:AndroidRuntime|DEBUG|libc|Watchdog)\s*:\s*/, "").trim()))].slice(0, 12);
+    if (who.length) console.log("    crash lines: " + who.join(" | ").slice(0, 900));
+    return "APP CRASHED: " + ((fresh.match(/(?:Exception|Error|signal)[^\n]*/) || [fresh.slice(-160)])[0]).slice(0, 200);
+  },
   // The phone's own settings.
   dark(on) { ios ? tryp(`xcrun simctl ui booted appearance ${on ? "dark" : "light"}`) : tryp(`adb shell cmd uimode night ${on ? "yes" : "no"}`); },
   text(size) { ios ? tryp(`xcrun simctl ui booted content_size ${size || "large"}`) : tryp(`adb shell settings put system font_scale ${size || "1.0"}`); },
   home() { ios ? tryp("xcrun simctl launch booted com.apple.Preferences") : tryp("adb shell input keyevent KEYCODE_HOME"); },
   memory() { ios ? tryp("xcrun simctl spawn booted notifyutil -p UISimulatedMemoryWarningNotification") : tryp(`adb shell am send-trim-memory ${APP} RUNNING_CRITICAL`); },
 };
-phone._c = tryp("adb logcat -d -b crash").trim();
+phone._c = tryp("adb logcat -d -b crash").trim(); phone._n = 0;
 
 // The share of a screenshot that is (nearly) black, in the middle of the screen where the map is: a 3D map that drew
 // nothing is black there (alex's iPhone 2026-11-26). Reads the PNG itself (8-bit RGB or RGBA, as the simulators save).
@@ -212,24 +222,52 @@ async function pick(sp) {
   const v = await jsq(`document.getElementById("sport").value`);
   return v === sp ? "" : `sport is ${v}, not ${sp}`;
 }
+// Where the page starts on the screen (status bar, cutout): a probe over the whole page takes one adb tap.
+async function remeasure(ih, dpr) {
+  topPx = 0;
+  await jsq(`(() => { window.__tapY = null; const d = document.createElement("div"); d.id = "__probe"; d.style.cssText = "position:fixed;inset:0;z-index:2147483647;background:transparent";
+      d.addEventListener("touchstart", (e) => { window.__tapY = e.touches[0].clientY; e.preventDefault(); e.stopPropagation(); }, { passive: false }); document.body.append(d); })()`);
+  const y = Math.round(ih * dpr * 0.45);
+  tryp(`adb shell input tap 20 ${y}`);
+  await sleep(800);
+  const cy = await jsq("window.__tapY");
+  await jsq(`document.getElementById("__probe")?.remove()`);
+  if (cy != null) topPx = Math.round(y - cy * dpr);
+}
 // A real finger on Android (native 3D opens for a real tap there), a page click on the iPhone.
 let topPx = null;
 async function tap(sel) {
   if (ios) return click(sel);
   const r = await js(`(() => { const e = document.querySelector(${JSON.stringify(sel)}); if (!e) return null; e.scrollIntoView({ block: "center" }); const b = e.getBoundingClientRect(); return { x: b.left + b.width / 2, y: b.top + b.height / 2, dpr: devicePixelRatio, ih: innerHeight }; })()`);
   if (!r) return `not found: ${sel}`;
-  if (topPx == null) {
-    topPx = 0;
-    await jsq(`(() => { window.__tapY = null; const d = document.createElement("div"); d.id = "__probe"; d.style.cssText = "position:fixed;inset:0;z-index:2147483647;background:transparent";
-      d.addEventListener("touchstart", (e) => { window.__tapY = e.touches[0].clientY; e.preventDefault(); e.stopPropagation(); }, { passive: false }); document.body.append(d); })()`);
-    const y = Math.round(r.ih * r.dpr * 0.45);
-    tryp(`adb shell input tap 20 ${y}`);
-    await sleep(800);
-    const cy = await jsq("window.__tapY");
-    await jsq(`document.getElementById("__probe")?.remove()`);
-    if (cy != null) topPx = Math.round(y - cy * r.dpr);
+  if (topPx == null) await remeasure(r.ih, r.dpr);
+  // The finger must reach the element: Skiing's 3D tap was missed now and then (tap reached 3D: 0x, 12-07 runs on #1168
+  // and #1170, also before native 3D went on for Android testers). A miss is tried once more, with the screen offset
+  // measured again, and what the finger really landed on is kept for the step's reason. Still a real finger: anything
+  // covering the element still blocks it. Never a second tap once the first one reached the page (3D would close again).
+  const WATCH_TAP = `(() => { window.__tapHit = 0; window.__tapAt = ""; const e = document.querySelector(${JSON.stringify(sel)});
+    if (e && !e.__tapWatch) { e.__tapWatch = 1; e.addEventListener("touchstart", () => window.__tapHit++, { capture: true, passive: true }); }
+    if (!window.__tapDoc) { window.__tapDoc = 1; document.addEventListener("touchstart", (v) => { const t = v.touches[0], u = v.target;
+      window.__tapAt = (u.tagName || "").toLowerCase() + (u.id ? "#" + u.id : "") + (typeof u.className === "string" && u.className ? "." + u.className.trim().split(" ").filter(Boolean).slice(0, 2).join(".") : "") + " at " + Math.round(t.clientX) + "," + Math.round(t.clientY); }, { capture: true, passive: true }); } })()`;
+  const where = `(() => { const e = document.querySelector(${JSON.stringify(sel)}); if (!e) return null; e.scrollIntoView({ block: "center" }); const b = e.getBoundingClientRect(); return { x: b.left + b.width / 2, y: b.top + b.height / 2, dpr: devicePixelRatio }; })()`;
+  const opening = `!!((window.tfNative && window.tfNative.isOpen && window.tfNative.isOpen()) || [...document.querySelectorAll("#tfRisk [data-rk=ok]")].some((b) => b.getClientRects().length))`;
+  await jsq("window.__tapMiss = ''");
+  await jsq(WATCH_TAP);
+  let p = r;
+  for (let i = 0; i < 2; i++) {
+    tryp(`adb shell input tap ${Math.round(p.x * p.dpr)} ${Math.round(p.y * p.dpr + topPx)}`);
+    await sleep(700);
+    let hit = await jsq("window.__tapHit", null);
+    if (hit === 0) { await sleep(1000); hit = await jsq("window.__tapHit", null); }   // a busy page may take the touch late
+    if (hit == null) { await jsq("window.__tapMiss = 'the page did not answer after the tap'"); return ""; }
+    if (hit > 0) { if (i) await jsq("window.__tapMiss += ' (the second tap reached it)'"); return ""; }
+    const at = await jsq("window.__tapAt", "");
+    await jsq(`window.__tapMiss = ${JSON.stringify((i ? "; again " : "") + (at || "nothing on the page (no touch reached it)"))}`);
+    if (i || (await jsq(opening, true))) break;
+    topPx = null; await remeasure(r.ih, r.dpr); await jsq("window.__tapAt = ''");
+    p = await js(where);
+    if (!p) { await jsq("window.__tapMiss += '; then the element was gone'"); return `not found after a missed tap: ${sel}`; }
   }
-  tryp(`adb shell input tap ${Math.round(r.x * r.dpr)} ${Math.round(r.y * r.dpr + topPx)}`);
   return "";
 }
 // What the page did while 3D was asked for, said when it didn't open: whether the tap reached the 3D button, the notes
@@ -240,7 +278,7 @@ const WATCH = `(() => { if (window.__w3d) return; const w = window.__w3d = { tap
   if (window.tfToast) { const t = window.tfToast; window.tfToast = function (m, ...a) { w.toasts.push(String(m).slice(0, 90)); return t.call(this, m, ...a); }; }
   if (window.tfUse) { const u = window.tfUse; window.tfUse = function (k, x, ...a) { w.uses.push(Math.round((Date.now() - w.t0) / 100) / 10 + "s " + k + " " + String(x).slice(0, 90)); return u.call(this, k, x, ...a); }; } })()`;
 const WHY = `(() => { const w = window.__w3d || {}; return "tap reached 3D: " + (w.taps || 0) + "x · under: " + document.documentElement.classList.contains("tf-under")
-  + " · button: " + ((document.getElementById("btn3d") || {}).textContent || "").trim() + (w.toasts && w.toasts.length ? " · notes: " + w.toasts.join(" | ") : "")
+  + " · button: " + ((document.getElementById("btn3d") || {}).textContent || "").trim() + (window.__tapMiss ? " · finger landed on: " + window.__tapMiss : "") + (w.toasts && w.toasts.length ? " · notes: " + w.toasts.join(" | ") : "")
   + (w.uses && w.uses.length ? " · log: " + w.uses.filter((x) => /native|3D/i.test(x)).slice(-6).join(" | ") : ""); })()`;
 // Native 3D in the sport picked: open, and it must draw (not black, no "couldn't draw" note).
 async function open3d() {
@@ -300,6 +338,29 @@ const FIT = `(() => {
   }
   return [...new Set(out)].slice(0, 8);
 })()`;
+// Dark mode on or off. On Android the app is closed first and the simulator given time to settle: on 12-07 its own
+// system process died about 60 s after the switch (every app on it crashed with "The system died", the app included,
+// in 4 runs that day; the app takes dark mode without restarting, configChanges uiMode). The steps then check the app on
+// a settled phone. A restart of the simulator's system is said in the log, never hidden.
+async function darkSwitch(on) {
+  if (ios) { phone.dark(on); return restart(); }
+  phone.kill(); await sleep(1500);
+  const pid = () => tryp("adb shell pidof system_server").trim();
+  const was = pid();
+  phone.dark(on);
+  let now = "";
+  for (let t = 0; t < 120; t += 5) {
+    await sleep(5000);
+    now = pid();
+    if (t >= 25 && now && tryp("adb shell getprop sys.boot_completed").trim() === "1" && /yes|no/.test(tryp("adb shell cmd uimode night", 10000))) break;
+  }
+  if (now !== was) {
+    console.log(`  (the simulator's own system restarted after the dark mode switch: system_server ${was || "?"} -> ${now || "?"}; waited for it)`);
+    await sleep(20000);
+    phone.crash();   // the crashes that restart caused in the phone's own apps, in the log and the download, not the next step's
+  }
+  await restart();
+}
 async function restart() {
   phone.kill(); await sleep(2000); phone.launch();
   if (!(await pageUp(90000))) { phone.kill(); await sleep(2000); phone.launch(); await pageUp(90000); }
@@ -335,7 +396,7 @@ async function restart() {
 
   // Dark mode.
   cond = "Dark mode";
-  phone.dark(true); await restart();
+  await darkSwitch(true);
   for (const sp of SPORTS) {
     await step(`${NAMES[sp]}: readable`, async () => {
       const r = await pick(sp); if (r) return r;
@@ -347,7 +408,7 @@ async function restart() {
   }
   await step("Skiing: native 3D draws", async () => { await pick("ski"); return (await open3d()) || (await drawn("dark mode")); });
   await close3d();
-  phone.dark(false);
+  await darkSwitch(false);
 
   // Big text.
   cond = "Big text";

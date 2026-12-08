@@ -23,6 +23,9 @@ export const TRANSIENT = [
 // fixes"). Re-run once only: if it fails twice it is treated as real.
 export const FLAKY = [
   [/✗ the GPS keeps the ride's fixes/, "the Android GPS check (known to miss once on a cold simulator)", 30],
+  // Android's own system process died on the simulator (DeadSystemException), seen in Tough conditions on 12-07 (runs on
+  // #1168 and #1170; the same main commit passed before and after). Once only: twice is real (it could be the app's memory).
+  [/The system died; earlier logs will point to the root cause/, "the Android simulator's system restarted (seen once on a busy simulator)", 60],
 ];
 // Step names that only set up the runner: a timeout or failure there is the network, not the app.
 // Only steps that never run the pull request's own code (npm ci of a changed lock file would be the pull request's fault).
@@ -86,6 +89,8 @@ if (process.argv.includes("--test")) {
     ["✗ MTB: 3D map · status 5023 points", [], 1, false],
     ["2 check(s) failed\nW/Mbgl ECONNREFUSED", [], 1, true],
     ["2 check(s) failed\nW/Mbgl ECONNREFUSED", [], 2, false],
+    ["✗ Dark mode | Adventure moto: readable | ✗ sport is null · APP CRASHED: Exception: The system died; earlier logs will point to the root cause", [], 1, true],
+    ["✗ Dark mode | Adventure moto: readable | ✗ sport is null · APP CRASHED: Exception: The system died; earlier logs will point to the root cause", [], 2, false],
     ["", [{ name: "Install", conclusion: "failure" }], 1, false],
     ["j\tBuild\tRead timed out, retrying\n" + "j\tBuild\tcompiling\n".repeat(80) + "j\tBuild\te: Unresolved reference: foo", [], 1, false],
   ];
