@@ -6748,6 +6748,7 @@ out body;`;
   }
   // More → Google's AI: show the new On / Off as soon as it's answered (welcome.js tfAiConsent).
   document.addEventListener("tf:aiconsent", () => { if (!hubEl.hidden && navTop() === "more") hubEl.innerHTML = hubHtml("more"); });
+  document.addEventListener("tf:motosafe", () => { if (!hubEl.hidden && navTop() === "ride") hubEl.innerHTML = hubHtml("ride"); });   // Check-in alarm turned on or off (moto.js): its row says so
   // A sport's tab while its file is still coming (winter.js loads it when the sport is picked): a Loading line, not
   // an empty page (interface review 2026-11-02 item 7).
   const SPORT_PANE = { ski: "skiPane", hunt: "huntPane", fish: "fishPane", moto: "motoPane", hike: "hikePane" };

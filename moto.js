@@ -450,7 +450,7 @@ body:not(.sport-moto) .mt-flybar { display: none !important; }
     el.textContent = text;
     clearTimeout(hintTimer); hintTimer = setTimeout(() => el.remove(), 7000);
     // From another page (the Ride page's Check-in alarm and Send my location): the panel's line isn't on screen there.
-    if (!pane.offsetParent && window.tfToast) window.tfToast(window.tfLang && window.tfLang.t ? window.tfLang.t(text) : text);
+    if (!pane.getClientRects().length && window.tfToast) window.tfToast(window.tfLang && window.tfLang.t ? window.tfLang.t(text) : text);
   }
   const showCard = (el) => { if (window.tfPanelScrollTo) window.tfPanelScrollTo(el); };
   const toPanel = () => { const t = document.querySelector('#tabbar [data-nav="moto"]'); if (phone() && t && t.getAttribute("aria-current") !== "true") t.click(); };
@@ -3044,6 +3044,7 @@ ${route.line.map((p) => `<trkpt lat="${p[0].toFixed(6)}" lon="${p[1].toFixed(6)}
   let safe = store.get("motoSafe", { on: false, mins: 30, name: "", phone: "" });
   let moveAt = Date.now(), moveP = null, alarm = null, safeTimer = 0;
   function renderSafe() {
+    document.dispatchEvent(new Event("tf:motosafe"));   // the Ride page's row (index.html)
     const el = $("mtSafeRow"); if (!el) return;
     el.innerHTML = `<button type="button" class="mt-pill${safe.on ? " armed" : ""}" data-s="set">${svg(IC.safe, 16)}${safe.on ? `Check-in: ${safe.mins} min` : "Check-in alarm"}</button><button type="button" class="mt-pill" data-s="send">${svg(IC.pin, 16)}Send my location</button>`;
     el.querySelector('[data-s="set"]').onclick = openSafe;
