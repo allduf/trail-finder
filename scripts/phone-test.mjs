@@ -1527,6 +1527,15 @@ async function sportRun(sport, dev) {
   // Map buttons: Layers, then 3D (on and off).
   if (await visible(page, "#layersBtn")) {
     await step(p, sport, "Layers", () => tap(page, "#layersBtn"));
+    // alex 2026-12-08 (Adventure moto, computer): "take the more out. leave it open". Layers has no folded
+    // "More layers" part: every layer shows, in every sport.
+    await step(p, sport, "Layers: every layer shows, nothing folded away", async () => {
+      const f = await page.evaluate(() => [...document.querySelectorAll("#layersMenu details")].filter((d) => d.getClientRects().length && !d.open).map((d) => (d.querySelector("summary") || d).textContent.trim()));
+      if (f.length) throw new Error(`Layers folds away: ${f.join(", ")}`);
+      // alex 2026-12-08: "put sun and shades here", with Radar, Clouds and Smoke at the top of Layers.
+      const near = await page.evaluate(() => { const s = document.getElementById("shadeBtn"), w = document.getElementById("smokeBtn") || document.getElementById("cloudBtn") || document.getElementById("radarBtn"); return !s || !w || s.parentElement === w.parentElement; });
+      if (!near) throw new Error("Sun and shade isn't with Radar, Clouds and Smoke");
+    });
     await tap(page, "#layersBtn").catch(() => page.keyboard.press("Escape"));
     await wait(500);
     // A style tapped in Layers closes Layers and shows on the map (alex 2026-11-30), in every sport; the picked one keeps the map as it is.
