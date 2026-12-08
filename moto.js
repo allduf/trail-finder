@@ -173,13 +173,13 @@
 
   // ---------- map layers ----------
   const LAYERS = {
-    roads: { g: "Roads", label: "Dirt roads for my bike", sub: "Gravel roads and tracks coloured for your bike (zoom in)", on: true, icon: ["#2f9e44", "line"] },
-    rules: { g: "Roads", label: "Where you can't ride", sub: "Parks, reserves and motor vehicle closures", on: true, minZoom: 7, icon: ["#e03131", "box"] },
+    roads: { g: "Roads", label: "Dirt roads for my bike", sub: "Gravel roads and tracks coloured for your bike (zoom in)", icon: ["#2f9e44", "line"] },
+    rules: { g: "Roads", label: "Where you can't ride", sub: "Parks, reserves and motor vehicle closures", minZoom: 7, icon: ["#e03131", "box"] },
     crown: { g: "Roads", label: "Crown land", sub: "Public land: green, private: yellow (ON, QC, NB, NS, SK, NL; zoom in)", minZoom: 9, icon: ["#2f9e44", "box"] },
-    fuel: { g: "Stops", label: "Gas stations", sub: "All of Canada", on: true, minZoom: 7, icon: ["#1971c2", "dot"] },
-    range: { g: "Stops", label: "My fuel range", sub: "Estimate of how far a tank takes you, as the crow flies (with 20% left)", on: true, icon: ["#1971c2", "ring"] },
-    camp: { g: "Stops", label: "Campsites, huts and rec sites", sub: "Free BC rec sites marked", on: true, minZoom: 8, icon: ["#2b8a3e", "dot"] },
-    hot: { g: "Stops", label: "Hot springs", sub: "", on: true, minZoom: 7, icon: ["#e64980", "dot"] },
+    fuel: { g: "Stops", label: "Gas stations", sub: "All of Canada", minZoom: 7, icon: ["#1971c2", "dot"] },
+    range: { g: "Stops", label: "My fuel range", sub: "Estimate of how far a tank takes you, as the crow flies (with 20% left)", icon: ["#1971c2", "ring"] },
+    camp: { g: "Stops", label: "Campsites, huts and rec sites", sub: "Free BC rec sites marked", minZoom: 8, icon: ["#2b8a3e", "dot"] },
+    hot: { g: "Stops", label: "Hot springs", sub: "", minZoom: 7, icon: ["#e64980", "dot"] },
     shop: { g: "Stops", label: "Moto shops", sub: "Dealers and repair", minZoom: 8, icon: ["#5f3dc4", "dot"] },
     ferry: { g: "Stops", label: "Ferries", sub: "Landings, inland ferries too", on: true, minZoom: 7, icon: ["#0b7285", "dot"] },
     reports: { g: "Roads", label: "Rider road reports", sub: "Locked gates, washouts, snow, trees down. From riders, may be out of date", on: true, minZoom: 7, icon: ["#b45309", "dot"] },
@@ -192,7 +192,11 @@
     rules: { label: "Rules", sub: "riding access", layers: ["roads", "rules", "crown"] },
   };
   // The "Mud and dust today" squares layer is gone (alex 2026-11-08: not relevant); the Dirt today card stays.
-  let shown = new Set(store.get("motoLayers", Object.keys(LAYERS).filter((k) => LAYERS[k].on)).filter((k) => LAYERS[k]));
+  // First-open set (alex 2026-12-08, his Layers on the computer): Rider road reports and Ferries here, plus Forest roads and
+  // Closures and warnings (index.html, closures.js keep ADV's own on/off for those). Every device got it once ("Reset everyone once").
+  const FIRST = Object.keys(LAYERS).filter((k) => LAYERS[k].on);
+  if (!store.get("motoSet1", false)) { store.set("motoLayers", FIRST); store.set("motoRepsOn", true); store.set("motoSet1", true); }
+  let shown = new Set(store.get("motoLayers", FIRST).filter((k) => LAYERS[k]));
   // The layers that colour the whole ground: one at a time (window.tfOneGround, winter.js).
   const GROUND = ["crown", "cell"];
   if (window.tfOneGround(shown, null, GROUND).length) store.set("motoLayers", [...shown]);
