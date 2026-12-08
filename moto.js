@@ -126,6 +126,9 @@
   const bike = () => bikes.find((b) => b.id === bikeId) || bikes[0] || null;
   const DEFAULT = { id: "", name: "", type: "mid", kg: 200, tank: 16, l100: 4.6, tires: "5050", skill: "some" };
   const cur = () => bike() || DEFAULT;
+  // "your Tenere 700's" with a bike set up, "a Mid ADV's" without one (ADV review 2026-12-08: cards said "your Mid ADV"
+  // for a bike nobody had entered).
+  const whose = (b) => `${bike() ? "your" : "a"} ${esc(b.name || TYPES[b.type].label)}'s`;
   const capOf = (b) => Math.max(1, Math.min(5, TYPES[b.type].base + SKILL[b.skill][0] + TIRES[b.tires][0]));
   const rangeOf = (b) => (b.range ? +b.range : Math.round(((+b.tank || 0) / (+b.l100 || TYPES[b.type].l100)) * 100));
   const RESERVE = 0.2;   // plan to have this much of the tank left when you reach gas
@@ -2047,9 +2050,12 @@ body:not(.sport-moto) .mt-flybar { display: none !important; }
     return out;
   }
   // A name from the towns at both ends (OpenStreetMap's Nominatim, one ask each).
+  // A regional district's electoral area is not a town: "Area A (Upper Bridge River Valley)" reads as the valley's name,
+  // "Electoral Area C" and "... Regional District" as nothing (ADV review 2026-12-08: "Pemberton to Area A (Upper ...)").
+  const placeWord = (s) => { s = String(s || "").trim(); const m = /^(?:Electoral )?Area [A-Z0-9]+\s*\((.+)\)$/i.exec(s); return m ? m[1] : /^(Electoral )?Area\b|Regional District|^Unorganized/i.test(s) ? "" : s; };
   async function nameRoute(r, my) {
     if (r.name) return;
-    const town = (p) => getJ(`https://nominatim.openstreetmap.org/reverse?format=jsonv2&zoom=12&lat=${p[0]}&lon=${p[1]}`, 8000).then((j) => { const d = j.address || {}; return d.town || d.city || d.village || d.hamlet || (/^(Area|Electoral)\b|Regional District/.test(d.county || "") ? "" : d.county) || ""; }).catch(() => "");
+    const town = (p) => getJ(`https://nominatim.openstreetmap.org/reverse?format=jsonv2&zoom=12&lat=${p[0]}&lon=${p[1]}`, 8000).then((j) => { const d = j.address || {}; return [d.town, d.city, d.village, d.hamlet, d.county].map(placeWord).find(Boolean) || ""; }).catch(() => "");
     // An asked loop is named after the place typed ("4 hour loop from Squamish"), not the regional area there.
     const asked = askLoop && askLoop.name && !/^(Where you are|Your start)$/.test(askLoop.name) && kmBetween(askLoop.at, r.pts[0]) < 0.1 ? askLoop.name : "";
     const a = asked || await town(r.pts[0]), b = planLoop ? "" : await town(r.pts[r.pts.length - 1]);
@@ -2182,7 +2188,7 @@ body:not(.sport-moto) .mt-flybar { display: none !important; }
       const bar = r.edges ? `<div class="mt-bar" aria-label="Surfaces along the route">${[1, 2, 3, 4, 5].map((g) => st.byG[g] > 0 ? `<i style="width:${(100 * st.byG[g]) / r.km}%;background:${g === 1 ? "#495057" : FIT[fitOf(g, cap)][1]}" title="Grade ${g}: ${fmtKm(st.byG[g])}"></i>` : "").join("")}</div>
         <p class="mt-note">${[1, 2, 3, 4, 5].filter((g) => st.byG[g] >= 0.1).map((g) => `${esc(GRADES[g][0])} ${fmtKm(st.byG[g])}`).join(" · ")}</p>` : r.noSurf ? `<p class="mt-note">Surfaces not read: part of this line isn't on a road mapped in OpenStreetMap.</p>` : `<p class="mt-note">Reading the surfaces…</p>`;
       const hard = st.hard.length ? st.hard.slice(0, 4).map((h) => `<div class="mt-warn ${h.f === "no" ? "" : "hard"}"><b>${esc(FIT[h.f][0])}:</b> ${fmtKm(h.km)} of ${esc(GRADES[h.g][0].toLowerCase())}${h.name ? ` on ${esc(h.name)}` : ""}. <button type="button" data-show="${h.a},${h.b}">Show</button></div>`).join("")
-        : r.edges ? `<div class="mt-warn info">Every road on it is within your ${esc(b.name || TYPES[b.type].label)}'s grade, from the map's surface data.</div>` : "";
+        : r.edges ? `<div class="mt-warn info">Every road on it is within ${whose(b)} grade, from the map's surface data.</div>` : "";
       // Most dirt picked, little dirt found (Squamish to Whistler: the highway is the only road between them).
       const fewDirt = !r.file && planStyle === "dirt" && dirtPct != null && dirtPct < 15 && r.km > 15 ? `<div class="mt-warn info">Little dirt on this route: the route planner found few dirt roads for your bike between these points. Add a point on a dirt road to go that way.</div>` : "";
       let fuel = "";
@@ -2190,7 +2196,7 @@ body:not(.sport-moto) .mt-flybar { display: none !important; }
       else {
         const over = fp.gaps.filter((g) => g.km > usable(b));
         fuel = over.length ? over.map((g) => `<div class="mt-warn"><b>${svg(IC.fuel, 14)} ${fmtKm(g.km)} with no mapped gas</b> from ${esc(g.from.name)} to ${esc(g.to.name)}: more than your estimated ${usable(b)} km range.</div>`).join("")
-          : `<div class="mt-warn info">${svg(IC.fuel, 14)} Mapped gas stations are at most ${fmtKm(fp.longest)} apart (your estimated range: ${usable(b)} km with 20% left). ${fp.stops.length} station${fp.stops.length === 1 ? "" : "s"} on the way.</div>`;
+          : `<div class="mt-warn info">${svg(IC.fuel, 14)} Mapped gas stations are at most ${fmtKm(fp.longest)} apart (${bike() ? "your estimated range" : "estimated range of " + whose(b).replace(/'s$/, "")}: ${usable(b)} km with 20% left). ${fp.stops.length} station${fp.stops.length === 1 ? "" : "s"} on the way.</div>`;
       }
       const end = r.line[r.line.length - 1], camps = nearest(campsAll(), end[0], end[1], 3, 25);
       body = `<p><b>${esc(r.name || "Your route")}</b></p>
@@ -2198,13 +2204,13 @@ body:not(.sport-moto) .mt-flybar { display: none !important; }
         ${r.file ? `<div class="mt-warn info">From your GPX file: its line is kept as it is, and read like a planned route for your bike.</div>` : ""}
         ${r.offline ? `<div class="mt-warn info">${svg(IC.cell, 14)} Planned with no signal, from the roads in your saved offline maps. Closures and road reports from today weren't checked: plan again when you have signal.</div>` : ""}
         ${askedHtml(r)}${bar}${fewDirt}${hard}${trafficHtml(r)}${closuresHtml(r)}${fuel}${highHtml(r)}${ferryHtml(r)}${roadsHtml(r)}${cellHtml(r)}
-        ${camps.length ? `<details class="mt-fold"><summary>${svg(IC.camp, 14)} Camping near the end (${camps.length})</summary><ul class="mt-list">${camps.map(([d, p]) => `<li style="--c:${PT.camp.c}"><b>${esc(p[2] || "Campsite")}</b><small>${p[3] ? esc(p[3]) + " · " : ""}${fmtKm(d)} from the end</small></li>`).join("")}</ul></details>` : ""}
+        ${camps.length ? `<details class="mt-fold"><summary>${svg(IC.camp, 14)} Camping near the end (${camps.length})</summary><ul class="mt-list">${camps.map(([d, p]) => `<li style="--c:${PT.camp.c}"><b>${esc(p[2] || "Campsite")}</b><small>${esc(kindLine("camp", p))} · ${fmtKm(d)} from the end</small></li>`).join("")}</ul></details>` : ""}
         ${r.wpts && r.wpts.length ? `<details class="mt-fold"><summary>${svg(IC.pin, 14)} Points in the file (${r.wpts.length})</summary><ul class="mt-list">${r.wpts.map((w) => `<li style="--c:${ACC}"><button type="button" class="mt-go" data-ll="${w.ll[0]},${w.ll[1]}"><b>${esc(w.name || "Point")}</b></button></li>`).join("")}</ul></details>` : ""}
         ${r.parts.length ? `<details class="mt-fold"><summary>Turns (${r.parts.length})</summary><ol class="mt-note" style="margin:0;padding-left:18px">${r.parts.map((x) => `<li>${esc(x.text)}${x.km >= 0.1 ? ` <i>${fmtKm(x.km)}</i>` : ""}</li>`).join("")}</ol></details>` : ""}
         <div class="mt-row"><button type="button" class="mt-pill go" data-r="ride">${svg(IC.ride, 16)}Ride it</button><button type="button" class="mt-pill" data-r="save">${svg(IC.save, 16)}Save</button><button type="button" class="mt-pill" data-r="gpx">${svg(IC.dl, 16)}GPX</button><button type="button" class="mt-pill" data-r="offline">${svg(IC.dl, 16)}Save offline</button><button type="button" class="mt-pill" data-r="fly">${svg(IC.fly, 16)}Fly it in 3D</button></div>`;
     }
     el.innerHTML = `<header>${svg(IC.plan)}<h3>Plan a route</h3>${window.tfTutorials && window.tfTutorials.has ? window.tfTutorials.button("moto-plan-route", "Watch how it works", { small: true }) : ""}<button type="button" class="mt-x" aria-label="Close">${svg(IC.x, 16)}</button></header><div class="mt-placeslot"></div>${styles}${tools}${wpListHtml()}${body}
-      <p class="mt-note">For your ${esc(b.name || TYPES[b.type].label)} (rides grade ${capOf(b)} well). ${r && r.file ? "Line from your file; surfaces matched to OpenStreetMap roads by Valhalla." : "Routes by Valhalla on OpenStreetMap roads."}</p>${window.tfRiskLine ? window.tfRiskLine() : ""}`;
+      <p class="mt-note">For ${whose(b).replace(/'s$/, "")} (rides grade ${capOf(b)} well)${bike() ? "" : ": no bike is set up yet, so these numbers are for a typical one"}. ${r && r.file ? "Line from your file; surfaces matched to OpenStreetMap roads by Valhalla." : "Routes by Valhalla on OpenStreetMap roads."}</p>${window.tfRiskLine ? window.tfRiskLine() : ""}`;
     const slot = el.querySelector(".mt-placeslot"), pb = r && r.file ? null : planPlaceBox();   // a file's line takes no new points
     if (pb) slot.replaceWith(pb); else slot.remove();
     // On a computer, while the box on the map is there, it's the one box (a phone's sheet can cover the map: both stay).
@@ -3453,6 +3459,7 @@ ${route.line.map((p) => `<trkpt lat="${p[0].toFixed(6)}" lon="${p[1].toFixed(6)}
     routeItem: () => (route && route.line && route.line.length > 1 ? { name: route.name || "My adventure route", ls: [route.line], km: route.km, time: route.time } : null),
     advItem: (t) => { const ll = tripLine(t); return ll.length > 1 ? { rid: "adv:" + t.id, name: t.n, label: `grade ${t.grade || 2}`, ls: [ll] } : null; },
     advRoutes: () => loadTrips(),
+    placeWord, whose: () => whose(cur()),
     offSeason, cardOf: (t) => tripHtml(t, cur()),   // the phone test: a route's card outside its months
     openAdv: async (id) => { toPanel(); await openTrips(); showTrip(id); },
     planLine: (ll, name) => { toPanel(); planLine(ll, name); },
