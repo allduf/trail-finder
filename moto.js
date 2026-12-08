@@ -3056,12 +3056,12 @@ ${route.line.map((p) => `<trkpt lat="${p[0].toFixed(6)}" lon="${p[1].toFixed(6)}
       <label>Ring after<select id="mtSafeMins">${[15, 30, 45, 60, 90].map((m) => `<option value="${m}"${m === safe.mins ? " selected" : ""}>${m} minutes without moving</option>`).join("")}</select></label>
       <label>Contact's name<input id="mtSafeName" maxlength="40" value="${esc(safe.name)}" placeholder="Sam" autocomplete="off"></label>
       <label>Their phone<input id="mtSafePhone" type="tel" inputmode="tel" maxlength="20" value="${esc(safe.phone)}" placeholder="+1 604 555 0123"></label>
-      <p class="mt-note">Keep Trail Finder open on the screen: phones pause web apps when they lock. For a crash far from signal, use your phone's Crash Detection or Emergency SOS via satellite, or a satellite messenger (inReach, ZOLEO, SPOT).</p>
+      <p class="mt-note">${lnOf() ? `In the app, this phone also shows a notification with its sound when the time runs out, with the screen locked too, if notifications are allowed for Trail Finder${safePhone === "off" ? " (they are off in this phone's settings now)" : safePhone === "ask" ? " (not allowed yet: the phone asks when you tap the button below)" : ""}. The text to your contact is prepared only once you open the app. Phones can delay or silence notifications (Focus, battery saving), so it may not ring.` : "Keep Trail Finder open on the screen: phones pause web apps when they lock."} For a crash far from signal, use your phone's Crash Detection or Emergency SOS via satellite, or a satellite messenger (inReach, ZOLEO, SPOT).</p>
       <div class="mt-btns"><button type="button" class="go" data-on>${safe.on ? "Save" : "Turn on"}</button>${safe.on ? `<button type="button" data-off>Turn off</button>` : ""}</div></form>`;
     const q = (s) => dlg.querySelector(s);
     q("[data-x]").onclick = () => dlg.close();
     const read = () => ({ mins: +q("#mtSafeMins").value, name: q("#mtSafeName").value.trim(), phone: q("#mtSafePhone").value.replace(/[^\d+]/g, "") });
-    q("[data-on]").onclick = () => { const v = read(); if (!v.phone) { q("#mtSafePhone").focus(); return; } safe = { ...v, on: true }; store.set("motoSafe", safe); dlg.close(); renderSafe(); watchSafe(); hint(`Check-in alarm on: ${safe.mins} minutes without moving while you ride.`); };
+    q("[data-on]").onclick = () => { const v = read(); if (!v.phone) { q("#mtSafePhone").focus(); return; } safe = { ...v, on: true }; store.set("motoSafe", safe); dlg.close(); renderSafe(); watchSafe(); phoneSafe(true); hint(`Check-in alarm on: ${safe.mins} minutes without moving while you ride.`); };
     const off = q("[data-off]"); if (off) off.onclick = () => { safe = { ...read(), on: false }; store.set("motoSafe", safe); dlg.close(); renderSafe(); watchSafe(); };
     if (!dlg.open) dlg.showModal();
   }
@@ -3084,14 +3084,55 @@ ${route.line.map((p) => `<trkpt lat="${p[0].toFixed(6)}" lon="${p[1].toFixed(6)}
     if (!moveP || kmBetween(moveP, p) > 0.08) { moveP = p; moveAt = Date.now(); }
     else moveP = moveP || p;
   }
+  // In the phone apps the alarm is also a notification set on the phone itself (Capacitor LocalNotifications, already in
+  // the apps for Hunting's alarms and I'm back): it shows with sound with the screen locked or the app in a pocket, with
+  // no signal, and nothing goes to a server (alex 2026-12-08, ADV review: the in-app ring only worked with the app on
+  // screen, and iPhones play no web sound without a tap). It is set for "last moved + the minutes", and moved forward
+  // each time the rider moves (at most once a minute); stopping the ride or the alarm takes it off.
+  const CAPS = window.Capacitor;
+  const LN0 = CAPS && CAPS.isNativePlatform && CAPS.isNativePlatform() && (CAPS.PluginHeaders || []).some((h) => h.name === "LocalNotifications")
+    ? (CAPS.registerPlugin ? CAPS.registerPlugin("LocalNotifications") : (CAPS.Plugins || {}).LocalNotifications) : null;
+  let LNtest = null;   // the phone test's stand-in
+  const lnOf = () => LNtest || LN0;
+  const SAFE_NID = 713001;
+  let safeCleared = false;
+  let safeAt = 0, safePhone = "";   // when the phone's notification is set for; "on" or "off" (notifications not allowed)
+  let safeBusy = Promise.resolve();
+  function phoneSafe(ask = false) {
+    const LN = lnOf();
+    if (!LN) return safeBusy;
+    safeBusy = safeBusy.then(async () => {
+      try {
+        const riding = safe.on && isMoto() && window.tfRide && window.tfRide.riding();
+        // Not riding: taken off, once a page load too (one set before the app was closed must not show later).
+        if (!riding) { if (safeAt || !safeCleared) { safeAt = 0; safeCleared = true; await LN.cancel({ notifications: [{ id: SAFE_NID }] }); } if (!ask) return; }
+        let p = await LN.checkPermissions();
+        if (/^prompt/.test(p.display) && ask) p = await LN.requestPermissions();   // only on the rider's own Turn on tap
+        safePhone = p.display === "granted" ? "on" : /^prompt/.test(p.display) ? "ask" : "off";
+        if (!riding || safePhone !== "on") return;
+        const due = moveAt + safe.mins * 60e3;
+        if (due <= Date.now() && safeAt) return;   // already shown for this stop: once, not again every minute
+        const at = Math.max(due, Date.now() + 5000);
+        if (Math.abs(at - safeAt) < 60e3) return;
+        const tr = (t) => (window.tfLang && window.tfLang.t ? window.tfLang.t(t) : t);
+        await LN.schedule({ notifications: [{ id: SAFE_NID, title: tr("Are you OK?"), body: tr(`You haven't moved for ${safe.mins} minutes. Open Trail Finder to answer or to text your contact.`),
+          schedule: { at: new Date(at), allowWhileIdle: true }, extra: { tfMotoSafe: 1 } }] });   // the same id: it replaces the one before
+        safeAt = at;
+      } catch {}
+    });
+    return safeBusy;
+  }
   function watchSafe() {
     clearInterval(safeTimer); safeTimer = 0;
-    if (!safe.on || !isMoto()) return;
-    safeTimer = setInterval(() => {
+    if (!safe.on || !isMoto()) { phoneSafe(); return; }
+    const tick = () => {
       const riding = window.tfRide && window.tfRide.riding();
-      if (!riding) { moveAt = Date.now(); return; }
+      if (!riding) { moveAt = Date.now(); phoneSafe(); return; }
+      phoneSafe();
       if (!alarm && Date.now() - moveAt > safe.mins * 60e3) ring();
-    }, 15000);
+    };
+    safeTimer = setInterval(tick, 15000);
+    tick();
   }
   function ring() {
     let left = 120, ctx = null, beep = 0;
@@ -3428,6 +3469,7 @@ ${route.line.map((p) => `<trkpt lat="${p[0].toFixed(6)}" lon="${p[1].toFixed(6)}
     openLog,
     openTrip: async (id) => { await openTrips(); showTrip(id); },   // Ask in plain words (ask.js): one ADV route
     safeOn: () => (safe.on ? safe.mins : 0),   // the Ride page's Check-in alarm row (index.html): minutes when on
+    safeTest: (ln, on) => { if (LNtest !== ln) safeAt = 0; LNtest = ln; if (on) safe = { ...safe, ...on }; return phoneSafe(); },   // the phone test: the phone's own notification
     hub(what) {   // index.html's phone pages: Plan a moto route, saved routes, my bikes, my rides
       if (what === "plan") { const t = document.querySelector('#tabbar [data-nav="moto"]'); if (t) t.click(); setPlanning(true); }
       else if (what === "routes") { const t = document.querySelector('#tabbar [data-nav="moto"]'); if (t) t.click(); openSaved(); }

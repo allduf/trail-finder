@@ -1436,6 +1436,63 @@ async function sportRun(sport, dev) {
       await page.waitForFunction(() => { const d = document.querySelector("dialog[open]"); return d && /Check-in alarm/.test(d.textContent); }, null, { timeout: 4000 }).catch(() => { throw new Error("Check-in alarm on the Ride page didn't open its box"); });
       await page.evaluate(() => { document.querySelector("dialog[open] [data-x]").click(); const m = document.querySelector("#tabbar [data-nav=map]"); if (m && m.offsetParent) m.click(); });
     }, 400);
+    // alex 2026-12-08 ("Confirm + undo"): a rider road report posted on one tap, and a washout, a locked gate or snow
+    // sends other riders' routes around the spot for 7 days. A tap now asks first; nothing posts before "Post it".
+    // alex 2026-12-08 ("Yes, phone notification"): the check-in alarm only rang with the app on screen. In the apps it
+    // is also a notification set on the phone itself, for "last moved + the minutes", taken off when the ride stops.
+    await step(p, sport, "Check-in alarm: a notification on the phone itself", async () => {
+      const r = await page.evaluate(async () => {
+        const calls = [], LN = { checkPermissions: async () => ({ display: "granted" }), requestPermissions: async () => ({ display: "granted" }),
+          schedule: async (o) => { calls.push(["set", o.notifications[0]]); }, cancel: async (o) => { calls.push(["off", o.notifications[0].id]); } };
+        const T = window.tfMoto, R = window.tfRide, was = R && R.riding;
+        if (!T.safeTest || !R) return { skip: !R };
+        try {
+          R.riding = () => true;
+          const t0 = Date.now();
+          await T.safeTest(LN, { on: true, mins: 30 });
+          R.riding = () => false;
+          await T.safeTest(LN, { on: true, mins: 30 });
+          const set = calls.find((c) => c[0] === "set");
+          return { n: calls.map((c) => c[0]).join(","), inMin: set ? (new Date(set[1].schedule.at).getTime() - t0) / 60000 : null, title: set && set[1].title, body: set && set[1].body };
+        } finally { R.riding = was; await T.safeTest(null, { on: false }); }
+      });
+      if (r.skip) return;
+      if (!r.n) throw new Error("the check-in alarm set no notification on the phone");
+      if (!/^set/.test(r.n) || !(r.inMin > 0 && r.inMin <= 30.5)) throw new Error(`the phone's notification is set wrong: ${JSON.stringify(r)}`);
+      if (!/off$/.test(r.n)) throw new Error("the phone's notification stayed set after the ride stopped");
+      if (r.title !== "Are you OK?" || !/haven't moved for 30 minutes/.test(r.body)) throw new Error(`notification words: ${r.title} / ${r.body}`);
+    }, 0);
+    await step(p, sport, "Rider road report asks before it posts", async () => {
+      const r = await page.evaluate(async () => {
+        const A = window.tfAccount; if (!A) return { skip: "no account script" };
+        const keep = { enabled: A.enabled, signedIn: A.signedIn, user: A.user, load: A.load, client: A.client };
+        let posted = 0;
+        try {
+          Object.assign(A, { enabled: true, signedIn: () => true, user: { id: "test-rider" }, load: async () => {}, client: { from: () => ({ insert: async () => { posted++; return { error: null }; } }), rpc: async () => ({ data: true }) } });
+          window.tfMoto.trip.openSpot(49.761, -123.051);
+          const t0 = Date.now(); let box;
+          while (Date.now() - t0 < 6000) { box = document.querySelector("#mtSpot [data-rr]"); if (box && box.querySelector('.rr-form [data-rr="washout"]')) break; await new Promise((ok) => setTimeout(ok, 100)); }
+          const b = box && box.querySelector('.rr-form [data-rr="washout"]');
+          if (!b) return { noForm: true };
+          b.click();
+          await new Promise((ok) => setTimeout(ok, 300));
+          const sure = box.querySelector(".rr-sure"), after1 = posted, asks = !!sure && !sure.hidden, words = sure ? sure.textContent : "";
+          const no = box.querySelector("[data-rr-no]"); if (no) no.click();
+          await new Promise((ok) => setTimeout(ok, 200));
+          const afterNo = posted, backUp = !!sure && sure.hidden;
+          b.click(); await new Promise((ok) => setTimeout(ok, 100));
+          const yes = box.querySelector("[data-rr-yes]"); if (yes) yes.click();
+          const t1 = Date.now(); while (!posted && Date.now() - t1 < 3000) await new Promise((ok) => setTimeout(ok, 100));
+          return { after1, asks, words, afterNo, backUp, posted };
+        } finally { Object.assign(A, keep); }
+      });
+      if (r.skip) return;
+      if (r.noForm) throw new Error("the road card has no report buttons for a signed-in rider");
+      if (r.after1) throw new Error("a rider road report posted on the first tap, with no question");
+      if (!r.asks || !/Post “Washout” at this spot\?/.test(r.words) || !/7 days/.test(r.words)) throw new Error(`no "Post this report?" step: ${r.words}`);
+      if (r.afterNo || !r.backUp) throw new Error("Cancel still posted, or left the question up");
+      if (r.posted !== 1) throw new Error(`"Post it" posted ${r.posted} reports, not 1`);
+    }, 300);
     await step(p, sport, "ADV route card outside its season", async () => {
       const r = await page.evaluate(() => {
         const T = window.tfMoto.trip, dec = new Date(2026, 11, 8), jul = new Date(2026, 6, 8);

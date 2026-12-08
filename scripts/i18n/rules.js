@@ -621,6 +621,13 @@
     // ADV review 2026-12-08: the planned route card (moto.js renderRoute, closuresHtml).
     [/^Forest road ([A-Z0-9][A-Z0-9 .-]*): (.+)$/, function (m, n, st) { return "Chemin forestier " + n + " : " + tt(st); }],
     [/^On: rings after (\d+) minutes without moving$/, "Activée : sonne après $1 minutes sans bouger"],
+    [/^Post “(.+?)” at this spot\? Other riders see it, and routes planned with Today's road conditions on go around it for 7 days\.$/, function (m, k) { return "Publier « " + tt(k) + " » à cet endroit? Les autres motocyclistes le voient, et les itinéraires planifiés avec Conditions routières du jour activé le contournent pendant 7 jours."; }],
+    [/^Post “(.+?)” at this spot\? Other riders see it for up to (\d+) days\.$/, function (m, k, d) { return "Publier « " + tt(k) + " » à cet endroit? Les autres motocyclistes le voient pendant " + d + " jours au plus."; }],
+    // The check-in alarm (moto.js openSafe, ring, phoneSafe).
+    [/^You haven't moved for (\d+) minutes\. Open Trail Finder to answer or to text your contact\.$/, "Vous n'avez pas bougé depuis $1 minutes. Ouvrez Trail Finder pour répondre ou pour texter votre contact."],
+    [/^You haven't moved for (\d+) minutes\.$/, "Vous n'avez pas bougé depuis $1 minutes."],
+    [/^(\d+) minutes without moving$/, "$1 minutes sans bouger"],
+    [/^In the app, this phone also shows a notification with its sound when the time runs out, with the screen locked too, if notifications are allowed for Trail Finder( \(they are off in this phone's settings now\)| \(not allowed yet: the phone asks when you tap the button below\))?\. The text to your contact is prepared only once you open the app\. Phones can delay or silence notifications \(Focus, battery saving\), so it may not ring\. For a crash far from signal, (.+)$/, function (m, off, rest) { return "Dans l'appli, ce téléphone affiche aussi une notification avec son quand le délai est écoulé, même avec l'écran verrouillé, si les notifications sont autorisées pour Trail Finder" + (!off ? "" : /not allowed yet/.test(off) ? " (pas encore autorisées : le téléphone le demande quand vous touchez le bouton ci-dessous)" : " (elles sont désactivées dans les réglages de ce téléphone en ce moment)") + ". Le texto à votre contact n'est préparé qu'une fois l'appli ouverte. Les téléphones peuvent retarder ou couper les notifications (Concentration, économie d'énergie), alors elle peut ne pas sonner. Pour un accident loin du réseau, " + rest; }],
     [/^Route points \((\d+)\)$/, "Points de l'itinéraire ($1)"],
     [/^Turns \((\d+)\)$/, "Virages ($1)"],
     [/^Camping near the end \((\d+)\)$/, "Camping près de l'arrivée ($1)"],
