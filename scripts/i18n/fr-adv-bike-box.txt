@@ -1,0 +1,37 @@
+Edit your bike ||| Modifier votre moto
+Pick your bike to fill in its numbers. ||| Choisissez votre moto pour remplir ses données.
+Numbers filled in from the maker's specs (about): change them for your bike. ||| Données remplies d'après les fiches du fabricant (environ) : ajustez-les pour votre moto.
+Pick the make ||| Choisissez la marque
+Pick… ||| Choisir…
+Offline: type it ||| Hors ligne : tapez-la
+Type it in Name ||| Tapez-le dans Nom
+Another make ||| Autre marque
+Not listed: I'll type it ||| Pas dans la liste : je le tape
+Kind of bike ||| Type de moto
+Street or touring ||| Route ou tourisme
+Paved roads, easy gravel ||| Routes asphaltées, gravier facile
+Big ADV ||| Grosse aventure
+Over 220 kg: R 1300 GS, 1290 Super Adventure, Africa Twin AS ||| Plus de 220 kg : R 1300 GS, 1290 Super Adventure, Africa Twin AS
+Mid ADV ||| Aventure moyenne
+170 to 220 kg: Ténéré 700, 890 Adventure, KLR650 ||| De 170 à 220 kg : Ténéré 700, 890 Adventure, KLR650
+Light dual sport ||| Double usage légère
+Under 170 kg: DR650, CRF300L, XR650L ||| Moins de 170 kg : DR650, CRF300L, XR650L
+Plated enduro ||| Enduro immatriculée
+Under 130 kg: EXC, FE, WR, plated dirt bikes ||| Moins de 130 kg : EXC, FE, WR, motos hors route immatriculées
+Weight ||| Poids
+Tank (litres) ||| Réservoir (litres)
+Range on a tank (km, optional: if you know it) ||| Autonomie avec un plein (km, facultatif : si vous la connaissez)
+Worked out from the tank ||| Calculée à partir du réservoir
+Tires ||| Pneus
+Street ||| De route
+Knobby ||| À crampons
+Your dirt riding ||| Votre expérience hors route
+New to dirt ||| Débutant
+Some dirt ||| Un peu
+Lots of dirt ||| Beaucoup
+Rides well: ||| Roule bien :
+Weights and tanks in the list are about the makers' numbers: change them for your own bike (bigger tank, luggage). ||| Les poids et les réservoirs de la liste sont à peu près ceux des fabricants : ajustez-les pour votre moto (plus gros réservoir, bagages).
+Edit this bike ||| Modifier cette moto
++ Add a bike ||| + Ajouter une moto
+Adventure moto: the bike setup box now reads in French. ||| Moto d'aventure : la boîte de réglage de la moto s'affiche maintenant en français.
+My Ténéré ||| Ma Ténéré
