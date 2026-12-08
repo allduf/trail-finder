@@ -600,6 +600,9 @@
     [/^(\d+) creeks on it\.$/, "$1 ruisseaux sur ce bout."],
     [/^Phone battery while recording: (?:about (\d+)%|under 1%) an hour \(estimate from this phone over ([\d.]+) h\)\.$/, function (m, p, h) { return "Pile du téléphone pendant l'enregistrement : " + (p ? "environ " + p + " %" : "moins de 1 %") + " par heure (estimation sur ce téléphone, sur " + h.replace(".", ",") + " h)."; }],
     [/^([1-5]) (Low|Moderate|Considerable|High|Extreme)$/, function (m, n, w) { return n + " " + { Low: "Faible", Moderate: "Modéré", Considerable: "Considérable", High: "Élevé", Extreme: "Extrême" }[w]; }],
+    // Plan a route steps while the route is checked (moto.js buildRoute, 2026-12-08).
+    [/^Found a way of ([\d.,]+) km: checking closures, gates and road reports along it…$/, "Trajet trouvé de $1 km : vérification des fermetures, barrières et signalements le long du trajet…"],
+    [/^Going around (a closure|(\d+) closures): checking the new way…$/, function (m, a, n) { return "Contournement " + (n ? "de " + n + " fermetures" : "d'une fermeture") + " : vérification du nouveau trajet…"; }],
     // ADV rider road reports (road-reports.js label): "Rider report: Locked gate, 3 days ago (Dec 4), Duffey Lake Rd. Reported by riders, may be out of date."
     [/^Rider report: (Locked gate|Washout|Snow on the road|Trees down), (today|yesterday|(\d+) days ago) \((.+?)\)(?:, (.+?))?\. Reported by riders, may be out of date\.?$/, function (m, k, a, d, w, r) {
       return "Signalement de motocycliste : " + tw(k) + ", " + (a === "today" ? "aujourd'hui" : a === "yesterday" ? "hier" : "il y a " + d + " jours") + " (" + dt(w) + ")" + (r ? ", " + r : "") + ". Signalé par des motocyclistes, peut ne plus être à jour" + (/\.$/.test(m) ? "." : ""); }],
