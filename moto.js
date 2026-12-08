@@ -2929,8 +2929,9 @@ ${route.line.map((p) => `<trkpt lat="${p[0].toFixed(6)}" lon="${p[1].toFixed(6)}
   // The land at the spot, for a motorcycle.
   const CROWN_SAY = {
     crown: "Public land: riding is usually permitted on existing roads and trails open to vehicles, and random camping is usually allowed (each province limits how long; closures can apply).",
-    private: "Private land: stay on the public road, and ask the owner before you ride or camp off it.",
-    lease: "Someone leases this Crown land: stay on the road and ask the leaseholder before you camp.",
+    // Said as facts, not as what to do (ADV review W3, 2026-12-08: "stay on the public road, and ask the owner...").
+    private: "Private land: riding or camping off the public road needs the owner's permission.",
+    lease: "Leased Crown land: someone holds a lease here. Camping or riding off the road may need the leaseholder's permission.",
   };
   async function crownHtml(lat, lon, pv) {
     const x = window.tfCrown && window.tfCrown.has(pv) ? await window.tfCrown.at(lat, lon, pv).catch(() => null) : null;
