@@ -150,8 +150,10 @@
     return { gz, z, minor, major, b, n: gz >= 12 ? 257 : 129, tiles: tiles.slice(0, 12) };
   }
 
+  // Topo, and ADV topo (drawn in Map's place by native-map.js, alex 2026-12-07): both have elevation lines.
+  const lined = () => N.base() === "topo" || (N.base() === "osm" && (document.getElementById("basemap") || {}).value === "advtopo");
   async function update() {
-    const wanted = N.isOpen() && N.base() === "topo" && N.has("contours");
+    const wanted = N.isOpen() && lined() && N.has("contours");
     if (!N.isOpen()) { lastKey = ""; sentEmpty = true; return; }
     if (!wanted) { if (!sentEmpty) { sentEmpty = true; lastKey = ""; N.post("contours", EMPTY); } return; }
     const v = view();
@@ -176,7 +178,7 @@
         }
         for (const ft of f) feats.push(ft);
       }
-      if (g !== gen || !N.isOpen() || N.base() !== "topo") return;
+      if (g !== gen || !N.isOpen() || !lined()) return;
       lastKey = k; sentEmpty = false;
       N.post("contours", JSON.stringify({ type: "FeatureCollection", features: clip(feats, v.b) }));
     } catch {

@@ -558,42 +558,56 @@
   // Map and Topo drawn by the phone (map-style.js, alex 2026-12-03: names read the right way up at any turn): the page
   // hands its style to the native map (builds that know "drawn"; older ones keep the map pictures). Its elevation lines
   // come from a library that only runs in the page, so they're left out; OpenFreeMap is the native map's "names".
+  // ADV topo (adv-map.js, Adventure moto) goes the same way, in Map's place (alex 2026-12-07, screen recording: "Not
+  // Staying in the same layer when transferring to 3d"; the phone has no ADV topo of its own and showed Satellite). Builds
+  // from 2026-12-03 draw it; its far dirt roads (the page's own tfdirt://) are left out: the moto layers draw those.
+  const advOn = () => (document.getElementById("basemap") || {}).value === "advtopo" && !!(window.tfAdvMap && window.tfAdvMap.style);
   const drawnStyles = () => {
-    const S = window.tfMapStyle;
-    if (!S || !S.style) return null;
-    const pats = !!(nativeKeys && nativeKeys.has("contours") && S.images);
-    const one = (kind) => {
-      const st = S.style(kind), src = (k) => (k === "omt" ? "names" : k);
+    const S = window.tfMapStyle, A = advOn() ? window.tfAdvMap : null;
+    if (!A && (!S || !S.style)) return null;
+    const live = !!(S && S.style);
+    const pats = !!(live && nativeKeys && nativeKeys.has("contours") && S.images);
+    const PAGE_ONLY = ["contours", "dirt"];
+    const one = (st) => {
+      const src = (k) => (k === "omt" ? "names" : k);
       const sources = {};
       // (Heights to zoom 12 on the phones: deeper ones are missing in places, and a missing one leaves a hole there.)
-      for (const [k, v] of Object.entries(st.sources)) if (k !== "contours") sources[src(k)] = k === "dem" ? { ...v, maxzoom: 12 } : v;
+      for (const [k, v] of Object.entries(st.sources)) if (!PAGE_ONLY.includes(k)) sources[src(k)] = k === "dem" ? { ...v, maxzoom: 12 } : v;
       // The little trees over the woods: builds that draw the elevation lines (NativeContours, "contours") also take
       // their pattern (images below); older ones leave the layer out.
-      const layers = st.layers.filter((l) => l.source !== "contours" && (l.id !== "trees" || pats)).map((l) => (l.source ? { ...l, source: src(l.source) } : l));
+      const layers = st.layers.filter((l) => !PAGE_ONLY.includes(l.source) && (l.id !== "trees" || pats)).map((l) => (l.source ? { ...l, source: src(l.source) } : l));
       return { sources, layers };
     };
-    try { return JSON.stringify({ map: one("map"), topo: one("topo"), ...(pats ? { images: S.images() } : {}) }); } catch { return null; }
+    try {
+      // ADV topo's day colours at all hours (alex 2026-12-01, #1085), as on the flat map.
+      const out = { ...(A ? { map: one(A.style(false)) } : { map: one(S.style("map")) }), ...(live ? { topo: one(S.style("topo")) } : {}), ...(pats ? { images: S.images() } : {}) };
+      return JSON.stringify(out);
+    } catch { return null; }
+  };
+  // What the native map has in Map's place ("adv" or "map", "-" until map-style.js has come): sent again when that changes.
+  const drawnSigNow = () => (advOn() ? "adv" : "map") + (window.tfMapStyle && window.tfMapStyle.style ? "" : "-");
+  let drawnWait = null, drawnSig = "";
+  const sendDrawn = () => {
+    if (!open || !TrailMap.layer || drawnSigNow() === drawnSig) return;
+    const d = drawnStyles();
+    if (d) { drawnSig = drawnSigNow(); TrailMap.layer({ key: "drawn", data: d }).catch(() => {}); }
   };
   // Only loaded for Map or Topo: Skiing's Winter (and the photos) never need the drawing library in the page.
-  let drawnWait = null, drawnSent = false;
   const whenDrawn = () => {
-    if (drawnSent || drawnWait || !window.tfLoadMapStyle) return;
-    drawnWait = window.tfLoadMapStyle().then(() => {
-      const d = drawnStyles();
-      if (d && open && TrailMap.layer) { drawnSent = true; TrailMap.layer({ key: "drawn", data: d }).catch(() => {}); }
-    }).catch(() => {}).finally(() => { drawnWait = null; });
+    if (drawnWait || !window.tfLoadMapStyle || (window.tfMapStyle && window.tfMapStyle.style)) return;
+    drawnWait = window.tfLoadMapStyle().then(sendDrawn).catch(() => {}).finally(() => { drawnWait = null; });
   };
   // The map style: Layers' pick, or a new sport's own (Skiing's Winter), goes to the native map.
   const baseFor = (sel) => {
     const winter = document.body.classList.contains("sport-ski");
-    return sel === "advtopo" ? "vector" : winter && /^(sat|sathybrid|winter)$/.test(sel) ? "winter" : sel;
+    return sel === "advtopo" ? (advOn() ? "osm" : "vector") : winter && /^(sat|sathybrid|winter)$/.test(sel) ? "winter" : sel;
   };
   // The new sport's style can come a moment after the sport (ADV topo loads its map first): sent again when it does,
   // or native 3D kept the sport before's style (sport switch test 2026-11-22: MTB's Map stayed in Adventure moto).
   let sportBase = false;   // a sport was picked and its style hasn't come yet
   // nativeBase: the style the native map was last sent (tfNative.base(): map3d.js draws Winter close-ups only on Winter).
   let nativeBase = "";
-  const setBase = (b) => { if ((b === "osm" || b === "topo") && open) whenDrawn(); if (b === nativeBase) return; nativeBase = b; window.dispatchEvent(new CustomEvent("tf:ground", { detail: { fast: true } })); };
+  const setBase = (b) => { if ((b === "osm" || b === "topo") && open) { whenDrawn(); sendDrawn(); } if (b === nativeBase) return; nativeBase = b; window.dispatchEvent(new CustomEvent("tf:ground", { detail: { fast: true } })); };
   const sendBase = () => { if (under && open && !(canFlat() && !tipped && !oneMap())) { const b = baseFor((document.getElementById("basemap") || {}).value || "osm"); setBase(b); TrailMap.layer({ key: "base", data: b }).catch(() => {}); } };
   window.addEventListener("tf:basemap", () => { if (sportBase) { sportBase = false; setTimeout(sendBase, 0); } });
   window.addEventListener("tf:sport", () => {
@@ -621,8 +635,10 @@
     const winter = threeD && document.body.classList.contains("sport-ski");
     // Skiing's 3D is always Winter when the flat map shows photos or Winter (alex 2026-11-21: "it should be winter",
     // "winter should always be by default in skiing"), as on the web 3D map, whatever was picked on an earlier visit;
-    // Map and Topo picked in Skiing stay those maps. The native map has no ADV topo: its closest is "vector".
+    // Map and Topo picked in Skiing stay those maps. ADV topo goes in Map's place (drawnStyles above).
     const base = baseFor(sel);
+    const drawn = drawnStyles();
+    drawnSig = drawn ? drawnSigNow() : "";
     setBase(base);
     // The photo address with the app's own Esri key (map3d.js), and the page's language for place names (native 3D).
     const esri = window.tfEsriPhoto ? window.tfEsriPhoto() : null, lang = window.tfLang && window.tfLang.lang === "fr" ? "fr" : "en";
@@ -636,9 +652,7 @@
     // How the native map opened, in alex's own usage log only (isAdmin: the admin phone; 2026-11-27 a fully black native
     // 3D map on that iPhone that no simulator shows): an answer before 2.5 s means it had drawn the spot.
     const note = (r) => { if (isAdmin() && window.tfUse) window.tfUse("view", `Native map ${threeD ? "3D" : "2D"}${flat ? " from above" : ""} · ${base} · ${r && r.under ? "under the page" : r === false ? "not opened" : "over the page"} · ${navigator.onLine ? "online" : "offline"}`, Date.now() - askedAt); };
-    const drawn = drawnStyles();
-    drawnSent = !!drawn;
-    if (!drawn && (base === "osm" || base === "topo")) whenDrawn();   // map-style.js not loaded yet: sent once it is
+    if (base === "osm" || base === "topo") whenDrawn();   // map-style.js not loaded yet: sent once it is
     return TrailMap.open({ lat: c.lat, lon: c.lng, zoom: map.getZoom() - 1, bearing: map.getBearing ? -map.getBearing() : 0, base, threeD, winter, layers: featureData(threeD), esri, lang, ...(drawn ? { drawn } : {}), ...(und ? { under: und } : {}), ...(flat ? { flat: true } : {}), ...snap })
       .then((r) => {
         // An answer for a map closed since (it waited for its drawing, below) or replaced by a newer one: nothing opened.
@@ -825,7 +839,7 @@
       if (webOnly()) { toWeb = true; TrailMap.close().catch(() => { toWeb = false; }); return; }
       const base = (document.getElementById("basemap") || {}).value;
       if (under && canFlat() && !tipped && !oneMap()) return;   // the one map seen from above, off Winter: closes (below)
-      if (base && (picked || base !== base0)) { setBase(base); TrailMap.layer({ key: "base", data: base }).catch(() => {}); }
+      if (base && (picked || base !== base0)) { const b = base === "advtopo" ? baseFor(base) : base; setBase(b); TrailMap.layer({ key: "base", data: b }).catch(() => {}); }
     });
     layersWatch.observe(lmenu, { attributes: true, attributeFilter: ["hidden"] });
   }
