@@ -515,6 +515,18 @@ async function sportRun(sport, dev) {
     }, 0);
   }
 
+  // Ask finds an ADV route by its own name (alex 2026-12-07: "i want to do the highline route" was read as places to
+  // plan between and answered "Couldn't find"; the data also had Mission Mountain Road named "High Line Road").
+  if (sport === "moto") {
+    await step(p, sport, "Ask: an ADV route by its name", async () => {
+      await page.waitForFunction(() => window.tfAsk && window.tfAsk.motoNamed, null, { timeout: 15000 }).catch(() => {});
+      const r = await page.evaluate(async () => ({ hl: await window.tfAsk.motoNamed("i want to do the highline route"),
+        two: await window.tfAsk.motoNamed("the High Line road"), near: await window.tfAsk.motoNamed("ADV routes near Zeballos") }));
+      if (r.hl.join() !== "bc-highline-road" || r.two.join() !== "bc-highline-road") throw new Error(`found ${JSON.stringify(r)}`);
+      if (r.near.length) throw new Error(`a place asked about read as a route name: ${r.near.join()}`);
+    }, 0);
+  }
+
   // A trail card shows its weather in 2 s even when Environment Canada's snow analysis is slow (Fable MTB review
   // 2026-12-04, live pass: Last Call and Rush Hour stayed on "Loading weather…" over 15 s; the card waited for the
   // analysis, which can take 10 s or more). Here the analysis answers after 8 s; the trail and the weather are faked.
@@ -2836,6 +2848,47 @@ async function appBuild(kind, desk = false) {
           else await back();
         }
         if (glBefore && !(await until(() => !!document.querySelector(".leaflet-motoGL-pane canvas"), null, 15_000).then(() => true, () => false))) throw new Error("Moto's roads didn't come back on the flat map after native 3D");
+      });
+      // alex 2026-12-07 (iPhone screen recording, Adventure moto near Quesnel: "Not Staying in the same layer when
+      // transferring to 3d"): ADV topo on the flat map, Satellite in native 3D. The phone has no ADV topo of its own, so the
+      // page hands it over in Map's place (drawn by the phone, as Map and Topo); Map picked after it goes back to Map.
+      await check("Adventure moto's ADV topo stays ADV topo in native 3D", async () => {
+        await sport("moto");
+        await until(() => document.body.classList.contains("sport-moto"), null, 15_000).catch(() => {});
+        await ev(() => window.tfSetBasemap("advtopo"));
+        await until(() => !!(window.tfAdvMap && window.tfAdvMap.style), null, 15_000).catch(() => {});
+        const drawnIs = (d) => { try { const m = JSON.parse(d).map; return !m ? "none" : m.layers.some((l) => l.id === "building") ? "map" : m.layers.some((l) => l.id === "rock") ? "adv" : "other"; } catch { return "none"; } };
+        const n0 = await opens(), l0 = await ev(() => (window.__tm.layers || []).length);
+        try {
+          await tap3d();
+          await until((c) => window.__tm.opens.length > c, n0, 5000).catch(() => {});
+          const o = await ev((c) => window.__tm.opens[c] || null, n0);
+          if (!o) throw new Error("3D didn't open native 3D in Moto");
+          // The open's own style, or the one sent right after it (map-style.js or adv-map.js coming a moment later).
+          await wait(1500);
+          const sent = await ev((a) => (window.__tm.layers || []).slice(a).filter((x) => x.key === "drawn" || x.key === "base"), l0);
+          const lastDrawn = [...sent].reverse().find((x) => x.key === "drawn"), lastBase = [...sent].reverse().find((x) => x.key === "base");
+          const b = lastBase ? lastBase.data : o.base, d = drawnIs(lastDrawn ? lastDrawn.data : o.drawn);
+          if (b !== "osm" || d !== "adv") throw new Error(`ADV topo on the flat map opened native 3D on "${b}" with ${d === "map" ? "the Map style" : d === "none" ? "no drawn style" : "another style"} in its place, not ADV topo`);
+          if (/tfdirt:|"contours"/.test(lastDrawn ? lastDrawn.data : o.drawn)) throw new Error("ADV topo went to the phone with page-only sources (tfdirt:// or the elevation-line worker)");
+          // Map tapped in Layers over native 3D: the phone gets Map back in Map's place.
+          if (await ev(() => window.__tm.screen)) {
+            const l1 = await ev(() => (window.__tm.layers || []).length);
+            await ev(() => window.__tm.fire("layers", {}));
+            await until(() => !document.getElementById("layersMenu").hidden, null, 3000).catch(() => {});
+            await wait(400);
+            await ev(() => document.querySelector("#lmTiles [data-base=osm]").click());
+            await until(() => document.getElementById("layersMenu").hidden, null, 2000).catch(() => {});
+            await ev(() => window.tfLoadMapStyle && window.tfLoadMapStyle()).catch(() => {});
+            await wait(1500);
+            const d2 = await ev((a) => { const x = (window.__tm.layers || []).slice(a).filter((y) => y.key === "drawn").pop(); return x ? x.data : null; }, l1);
+            if (drawnIs(d2) !== "map") throw new Error("Map picked over native 3D after ADV topo: the phone kept ADV topo in Map's place");
+          }
+        } finally {
+          if (await ev(() => document.documentElement.classList.contains("tf-under"))) { await tap3d(); await until(() => !document.documentElement.classList.contains("tf-under"), null, 4000).catch(() => {}); }
+          else await back();
+          await ev(() => window.tfSetBasemap("advtopo"));
+        }
       });
       // Layers the website's 3D map draws must reach native 3D too (alex 2026-11-22: "we lost a lot of things that work
       // on the web version"): Hiking's slope angle and Skiing's heatmap go as native-ground.js pictures.

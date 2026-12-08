@@ -80,5 +80,15 @@ for (const b of PRIVATE_BUCKETS) {
   if ((status === 200 && /^(null|)$/.test(body.trim())) || closed(status, body)) ok("trip_get without the key", "nothing");
   else fail("trip_get without the key", `answered ${status} ${body.slice(0, 80)}`);
 }
-console.log(bad ? `\n${bad} thing(s) a stranger can see that should be private.` : "\nEverything private stays private.");
+// The forms every visitor uses must be set up. A missing function reads as "closed" above, so Send feedback failed for
+// everyone (alex 2026-12-07, "Couldn't send" on a good connection) because supabase/testers.sql had never been run.
+// The hidden bot field is filled in: the function answers "ok" and keeps nothing.
+let unset = 0;
+for (const [fn, args] of [["tf_feedback_add", { body: "probe", shot: null, sport: "mtb", app_v: "", platform: "probe", page: "probe", lang: "en", hp: "probe" }],
+  ["tf_join_add", { email: "", phone: "", sports: [], area: "", lang: "en", hp: "probe", ms: 0 }]]) {
+  const { status, body } = await rpc(fn, args);
+  if (status === 200 && body.trim() === '"ok"') ok(`rpc ${fn}`, "set up");
+  else { unset++; fail(`rpc ${fn}`, `not set up (${status} ${body.slice(0, 80)}): run its supabase/*.sql file in the SQL Editor`); }
+}
+console.log(bad ? `\n${bad} problem(s): ${bad - unset ? `${bad - unset} thing(s) a stranger can see that should be private` : ""}${bad - unset && unset ? ", " : ""}${unset ? `${unset} form(s) not set up` : ""}.` : "\nEverything private stays private, and the forms are set up.");
 process.exit(bad ? 1 : 0);
