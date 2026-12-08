@@ -3847,6 +3847,41 @@ async function deskTurn() {
   // Now the ground layers stay together (map3d.js oneStack) and a buffer still showing ground in view is never taken
   // while another can be had. Fails on more than one layer of pictures, or more than DESK_MAP_PAINTS pieces painted
   // per frame of the turn. Before the fix: 2 layers and ~10 a frame in both sports.
+  // TEMPORARY (2026-12-08): the Safari engine on the test server lost its page a few seconds after MTB's 3D map opened
+  // in the step below. This opens the same map with the ground layers left where they were (no moveLayer), to tell
+  // whether keeping them together is what it can't take. Removed once that is known.
+  {
+    const x = await phone(DESK);
+    await x.ctx.addInitScript(() => {
+      let lib;
+      Object.defineProperty(window, "maplibregl", { configurable: true, get: () => lib, set: (v) => {
+        lib = v;
+        try { const mv = v.Map.prototype.moveLayer; v.Map.prototype.moveLayer = function () { window.tfMoves = (window.tfMoves || 0) + 1; return window.tfNoMoves ? this : mv.apply(this, arguments); }; } catch {}
+      } });
+      window.tfNoMoves = true;
+    });
+    await step(x, "desk", "Probe: MTB's Map in 3D with the ground layers left in place", async () => {
+      const page = x.page;
+      await page.goto(SITE + "index.html", { waitUntil: "domcontentloaded", timeout: 60_000 });
+      await page.waitForSelector("#sportMapBtn", { timeout: 30_000 });
+      await page.locator("dialog.tf-terms [data-terms=ok]").click({ timeout: 6000 }).catch(() => {});
+      await wait(1500); await page.keyboard.press("Escape").catch(() => {});
+      await tap(page, "#sportMapBtn"); await tap(page, "#sportMenu [data-sport=mtb]");
+      await wait(6000); await page.keyboard.press("Escape").catch(() => {});
+      await tap(page, "#btn3d");
+      let last = "3D asked for";
+      for (let i = 1; i <= 10; i++) {
+        await wait(2500);
+        const s = await page.evaluate(() => {
+          const g = window.tf3dGl && window.tf3dGl(), rtt = g && g.painter.renderToTexture, pool = rtt && rtt.pool;
+          return `${g ? "3D open" : "no 3D yet"}, ${g && g.terrain ? "terrain" : "no terrain"}, ${rtt ? (rtt._stacks || []).length : 0} layer(s) of pictures, ${pool ? pool._objects.length : 0} buffers at ${pool ? pool._tileSize : 0} px, ${window.tfMoves || 0} moves held back, shade ${g && g.getLayer("shade") ? g.getLayoutProperty("shade", "visibility") || "visible" : "none"}`;
+        }).catch((e) => { console.log(`    (probe: page gone ${i * 2.5} s after 3D was asked for; last: ${last})`); throw new Error(`page gone ${i * 2.5} s after 3D (${last})`); });
+        last = `${i * 2.5} s: ${s}`;
+      }
+      console.log(`    (probe: ${last})`);
+    }, 0);
+    await x.ctx.close().catch(() => {});
+  }
   const m = await phone(DESK);
   for (const [sport, label] of [["mtb", "MTB's Map"], ["moto", "Adventure moto's ADV topo"]]) {
     await step(m, "desk", `Turning ${label} in 3D paints each piece of ground once`, async () => {
@@ -3863,14 +3898,14 @@ async function deskTurn() {
       await wait(6000); await page.keyboard.press("Escape").catch(() => {});
       const in3d = () => page.evaluate(() => !!(document.querySelector(".is3d") && window.tf3dGl && window.tf3dGl() && window.tf3dGl().terrain));
       if (!(await in3d())) { await tap(page, "#btn3d"); await page.waitForFunction(() => !!document.querySelector(".is3d"), null, { timeout: 15_000 }).catch(() => {}); await wait(6000); }
-      if (!(await in3d())) throw new Error("the 3D map didn't open");
+      if (!(await in3d().catch((e) => { throw new Error(`the page went away while the 3D map opened: ${String(e.message || e).split("\n")[0]}`); }))) throw new Error("the 3D map didn't open");
       // What the map holds, every 3 s until it has loaded: if the page goes away (a crash), the error says how far it got.
       const state = () => page.evaluate(() => {
         const g = window.tf3dGl(), rtt = g.painter.renderToTexture, pool = rtt && rtt.pool, tms = g.style.tileManagers;
         let tiles = 0; for (const id in tms) if (tms[id].used) tiles += tms[id]._inViewTiles.getAllIds().length;
         return { done: g.loaded() && !g.isMoving() && g.areTilesLoaded(), text: `${rtt ? (rtt._stacks || []).length : 0} layer(s) of pictures, ${pool ? pool._objects.length : 0} paint buffers at ${pool ? pool._tileSize : 0} px, ${tiles} map pieces, ${g.getLayersOrder().length} layers` };
       });
-      let last = `before the camera moved: ${(await state()).text}`;
+      let last = `before the camera moved: ${(await state().catch((e) => { throw new Error(`the page went away once the 3D map was open: ${String(e.message || e).split("\n")[0]}`); })).text}`;
       await page.evaluate(() => window.tf3dGl().jumpTo({ center: [-122.72, 50.3], zoom: 12.6, pitch: 58, bearing: 30 }));
       for (let i = 0; i < 22; i++) {
         await wait(3000);
