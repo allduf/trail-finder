@@ -28,9 +28,9 @@
   const TENT = '<path d="M3 20 12 4l9 16z"/><path d="M12 4v16M9 20l3-5 3 5"/>';   // the hike trip's tent (Moto's camp icon reads like a warning sign this size)
   const css = document.createElement("style");
   css.textContent = `#motoPane .mt-actions.five { grid-template-columns: repeat(3, 1fr); }   /* six buttons with Day ride (moto.js): two rows of three */
-#motoPane .mt-actions.five .mt-act { min-height: 50px; }
+#motoPane .mt-actions.five .mt-act { min-height: 58px; }
 #motoPane .mt-act[aria-pressed="true"] { background: ${COL}; border-color: ${COL}; color: #fff; }
-#motoPane .mt-act[aria-pressed="true"] svg { color: #fff; }
+#motoPane .mt-act[aria-pressed="true"] :is(svg, small) { color: #fff; }
 #motoPane .tp-card { border-radius: 14px; padding: 12px; display: flex; flex-direction: column; gap: 8px; box-shadow: var(--shadow-sm); }
 #motoPane .tp-card h3 { margin: 0; font-size: .95rem; font-weight: 800; }
 #motoPane .tp-card h3 svg { color: ${COL}; align-self: center; flex: none; }
@@ -114,7 +114,7 @@
         const pane = $("motoPane"), acts = pane && pane.querySelector(".mt-actions");
         if (!pane || !acts) return false;
         btn.className = "mt-act"; btn.dataset.act = "trip"; btn.id = "mtTripBtn";
-        btn.innerHTML = `${svg('<path d="M3 20h18M5 20V9l7-5 7 5v11"/><path d="M9 20v-6h6v6"/>')}Trips`;
+        btn.innerHTML = `${svg('<path d="M3 20h18M5 20V9l7-5 7 5v11"/><path d="M9 20v-6h6v6"/>')}<span>Trips</span><small>Several days</small>`;
         const st = acts.querySelector('[data-act="stops"]');   // Plan a route, Day ride, ADV routes, Trips, then Fuel & camp and Open a GPX file
         if (st) st.before(btn); else acts.append(btn);
         acts.classList.add("five");
