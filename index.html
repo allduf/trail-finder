@@ -7452,8 +7452,12 @@ out body;`;
   // ---------- Forest roads: dirt and Forest Service roads, coloured by their status ----------
   // From the weekly data/roads-<zone>.json files (scripts/build-roads.mjs): BC government Forest Tenure road
   // sections (Forest Service Roads and road permits, with their tenure status) and OpenStreetMap dirt roads
-  // (with gates, access and deactivation tags). Drawn under the trails from zoom 11; tapping one shows its status.
-  const ROAD_MIN_ZOOM = 11;
+  // (with gates, access and deactivation tags). Drawn under the trails; tapping one shows its status.
+  // A zone's roads load from zoom 10 and, once loaded, stay drawn out to zoom 9. They vanished below zoom 11 and came
+  // back only after a full redraw, slowest on the 3D map (alex's recording 2026-12-08, Adventure moto at Pemberton:
+  // "the road desapear too fast and takes too long to appear again when you zoom"). Gates, areas and the status
+  // line still wait for zoom 11 (ROAD_MIN_ZOOM): too small to read further out.
+  const ROAD_MIN_ZOOM = 11, ROAD_LOAD_ZOOM = 10, ROAD_DRAW_ZOOM = 9;
   // Road condition, like a backroad map (alex): good, degraded, heavily degraded, impassable, unknown; plus closed to vehicles.
   const ROAD_STATUS = {
     unknown: { label: "Unknown" }, good: { label: "Likely good" }, degraded: { label: "Degraded" }, heavy: { label: "Heavily degraded" },
@@ -7501,16 +7505,18 @@ out body;`;
   const roadRenderer = L.canvas({ pane: "roads", padding: 0.3 });
   const roadLayer = L.layerGroup().addTo(map);
   const roadData = new Map();                       // zone id -> { at, list: [{ src, id, name, tags|r, st, why, geom, bounds }] }, null while loading
-  let roadKey = "";
+  let roadKey = "", roadW = 0;
   const roadGeom = (g) => { const geom = []; for (let i = 0; i < g.length; i += 2) geom.push([g[i], g[i + 1]]); return geom; };
   function loadRoads() {
-    if (map.getZoom() < ROAD_MIN_ZOOM) return;
+    if (map.getZoom() < ROAD_LOAD_ZOOM) return;
     // Desktop loads them with the button off too, for the plain lines. Phones skip the download unless Forest roads
     // or Logging areas is on (the files are big); Plan a route and Getting there still load the zones they need.
     if (phoneMQ.matches && !state.roads && !state.areas) return;
-    const view = map.getBounds();
+    // At zoom 10 only the zones under the middle half of the screen: the roads of the place looked at, without
+    // every zone a wide view touches (each is 0.2-4 MB and goes to the 3D map with every copy).
+    const view = map.getZoom() < ROAD_MIN_ZOOM ? map.getBounds().pad(-0.25) : map.getBounds();
     ZONES.filter((z) => z.bounds.intersects(view)).forEach(roadZone);
-    caIndexLoad().then(() => { if (map.getZoom() >= ROAD_MIN_ZOOM) caZonesIn([map.getBounds()]).forEach(roadZone); });
+    caIndexLoad().then(() => { if (map.getZoom() >= ROAD_LOAD_ZOOM) caZonesIn([map.getZoom() < ROAD_MIN_ZOOM ? map.getBounds().pad(-0.25) : map.getBounds()]).forEach(roadZone); });
   }
   // Outside the home zones: the Canada map chunks' roads (ca/r/<chunk>.json, OpenStreetMap roads near MTB trails,
   // scripts/build-canada-roads.mjs), for the chunks ca/r/index.json lists.
@@ -7644,12 +7650,17 @@ out body;`;
   const ROAD_CELL = 0.05;   // degrees: about 5 km north-south, 3.5 km east-west
   function drawRoads() {
     layerStats();
-    const zoomed = map.getZoom() >= ROAD_MIN_ZOOM, on = state.roads && zoomed;
+    const zoomed = map.getZoom() >= ROAD_DRAW_ZOOM, on = state.roads && zoomed;
     const loaded = [...roadData.values()].filter(Boolean);
-    const w = roadWidth(), key = [state.roads, zoomed, loaded.length, w].join("/");
+    const w = roadWidth(), key = [state.roads, zoomed, loaded.length].join("/");
     drawRoadExtras();
-    if (key === roadKey) return;
-    roadKey = key;
+    // Zooming in only widens the roads: the same lines take the new width, instead of all of them being taken off and
+    // made again (and the 3D map getting them as new), which held the roads back at every zoom step.
+    if (key === roadKey) {
+      if (on && w !== roadW) { roadW = w; roadLayer.eachLayer((l) => l.setStyle(l.options.tfSt === "edge" ? { weight: w + 1.5 } : roadStyle(l.options.tfSt, w))); }
+      return;
+    }
+    roadKey = key; roadW = w;
     roadLayer.clearLayers();
     if (!zoomed) return;
     const seen = new Set(), all = [];
@@ -7666,8 +7677,8 @@ out body;`;
     if (!on) { line(all, { color: css("--road-plain"), weight: 2.5, opacity: 0.8 }); return; }
     // A faint thin white edge under every road so it stands out from the base map, then the roads by status, the
     // worst last: where the two sources overlap, a washout or gate wins over "good".
-    line(all, { color: "#fff", weight: w + 1.5, opacity: 0.5 });
-    Object.keys(ROAD_STYLE).forEach((st) => line(all.filter((r) => r.st === st), roadStyle(st, w)));
+    line(all, { color: "#fff", weight: w + 1.5, opacity: 0.5, tfSt: "edge" });
+    Object.keys(ROAD_STYLE).forEach((st) => line(all.filter((r) => r.st === st), { ...roadStyle(st, w), tfSt: st }));
   }
   // ---------- Forest roads extras (gates, bridges, fords, hydro, cut blocks, closures) and the Wildfires button ----------
   // Points come from OpenStreetMap (nodes on the dirt roads, footbridges joining them, hydro plants), shown from
@@ -7956,7 +7967,7 @@ out body;`;
   function layerStatsNow() {
     const lm = $("layersMenu"), rs = $("roadsStat"), fs = $("firesStat");
     if (!lm || lm.hidden || !rs || !fs) return;
-    const view = map.getBounds(), zoomed = map.getZoom() >= ROAD_MIN_ZOOM;
+    const view = map.getBounds(), zoomed = map.getZoom() >= ROAD_MIN_ZOOM;   // further out, the view's zones may not all be loaded
     // Forest roads: km in view by status, the worst first.
     let road = "";
     if (!zoomed) road = statLine([[null, state.roads ? "Zoom in to see each road's status" : "Good, rough, closed or washed out: zoom in"]]);
@@ -8138,7 +8149,7 @@ out body;`;
   }
   // The roads under a click, closest first per source (for the status popup).
   function roadsAt(ll) {
-    if (!state.roads || map.getZoom() < ROAD_MIN_ZOOM) return [];
+    if (!state.roads || map.getZoom() < ROAD_DRAW_ZOOM) return [];   // a road drawn in its colour can be tapped
     const p = map.latLngToLayerPoint(ll), pad = map.layerPointToLatLng(p.add([PICK_PX, PICK_PX]));
     const box = L.latLngBounds([2 * ll.lat - pad.lat, 2 * ll.lng - pad.lng], [pad.lat, pad.lng]);
     const best = {};
@@ -8195,7 +8206,7 @@ out body;`;
   $("roadsBtn").addEventListener("click", () => {
     state.roads = !state.roads; store.set(document.body.classList.contains("sport-moto") ? "roadsMoto" : "roads", state.roads);
     syncRoadsBtn(); loadRoads(); drawRoads(); renderKey(); layerStats();
-    if (state.roads && map.getZoom() < ROAD_MIN_ZOOM) setStatus("Zoom in to see the forest roads.");
+    if (state.roads && map.getZoom() < ROAD_LOAD_ZOOM) setStatus("Zoom in to see the forest roads.");
     drawRoadExtras();
   });
   map.on("moveend", () => { loadRoads(); drawRoads(); });
@@ -8557,13 +8568,22 @@ out body;`;
   const layersMenu = $("layersMenu"), layersBtn = $("layersBtn");
   function setLayersOpen(open) {
     if (open && phoneMQ.matches && sheet.snap !== "peek") snapTo("peek");   // phones: the menu gets the screen, not a sliver above the sheet
+    // Computer: the menu opens under the Layers button, never over it, so a second click on Layers closes it again
+    // (alex's recording 2026-12-08: the open menu covered its own button and had no close button: "hard to close").
     layersMenu.hidden = !open;
+    placeLayers();
     document.body.classList.toggle("lm-open", open);   // phones: the panel steps aside while Layers fills the screen
     layersBtn.setAttribute("aria-expanded", String(open));
     layersBtn.classList.toggle("open", open);
     layersBtn.parentElement.classList.toggle("menu-open", open);
     if (open) layerStats();   // the status after Forest roads and Wildfires
   }
+  function placeLayers() {
+    const desk = !layersMenu.hidden && !phoneMQ.matches && layersBtn.offsetParent === layersMenu.offsetParent;
+    layersMenu.style.top = desk ? layersBtn.offsetTop + layersBtn.offsetHeight + 6 + "px" : "";
+    layersMenu.style.maxHeight = desk ? Math.max(160, innerHeight - layersBtn.getBoundingClientRect().bottom - 72) + "px" : "";
+  }
+  addEventListener("resize", () => { if (!layersMenu.hidden) placeLayers(); });   // a turned tablet, a resized window: phone panel or computer menu again
   layersBtn.addEventListener("click", () => setLayersOpen(layersMenu.hidden));
   $("lmClose").addEventListener("click", () => setLayersOpen(false));
   document.addEventListener("click", (e) => { if (!layersMenu.hidden && !layersMenu.contains(e.target) && !layersBtn.contains(e.target)) setLayersOpen(false); });

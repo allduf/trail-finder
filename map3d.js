@@ -115,6 +115,9 @@
 #map3d .maplibregl-marker.tf-crowd { visibility: hidden !important; pointer-events: none; }
 .maplibregl-marker.tf-off { display: none !important; }
 #map3d .maplibregl-ctrl-bottom-right { margin-bottom: 6px; }
+/* The photo switch's words are dark on MapLibre's white box in every theme: with the app in dark mode they took the
+   page's white text and the box read as empty (alex's screenshot 2026-12-08, above the zoom buttons). */
+#map3d .maplibregl-ctrl-group button { color: #1d2a24; }
 /* Phones: the photo switch folds to the picked one, with a small mark that there are more. On Map or ADV topo (no button
    of their own here) it folds to Topo, unpicked, so it can still be opened. */
 #map3d .g3-styles:not(.open) > button:not([data-on]) { display: none !important; }

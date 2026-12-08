@@ -270,6 +270,40 @@ async function sportRun(sport, dev) {
       if (r.on.length || r.off.length) throw new Error(`should be on: ${r.on.join(", ") || "-"}; should be off: ${r.off.join(", ") || "-"}`);
     }, 0);
   }
+  // Layers on a computer closes like a menu should (alex's recording 2026-12-08, Adventure moto: "hard to close layer
+  // menu"): the open menu covered its own Layers button and had no close button, so a second click on Layers hit the
+  // menu. It opens under the button, has a close button, and closes with Layers again, Escape and a click on the map.
+  if (desk) await step(p, sport, "Layers closes with its button, the close button, Escape and a map click", async () => {
+    const isOpen = () => page.evaluate(() => !document.getElementById("layersMenu").hidden);
+    const open = async () => { if (!(await isOpen())) await page.click("#layersBtn", { timeout: 3000 }); if (!(await isOpen())) throw new Error("Layers didn't open"); };
+    await open();
+    const r = await page.evaluate(() => { const m = document.getElementById("layersMenu").getBoundingClientRect(), b = document.getElementById("layersBtn").getBoundingClientRect(), x = document.getElementById("lmClose").getBoundingClientRect();
+      return { over: m.top < b.bottom && m.left < b.right && m.right > b.left, close: x.width > 0 && x.height > 0 }; });
+    if (r.over) throw new Error("the open menu covers the Layers button");
+    if (!r.close) throw new Error("no close button on the open menu");
+    const tries = [["a second click on Layers", () => page.click("#layersBtn", { timeout: 3000 })], ["its close button", () => page.click("#lmClose", { timeout: 3000 })],
+      ["Escape", () => page.keyboard.press("Escape")], ["a click on the map", async () => { const m = await page.locator("#map").boundingBox(); await page.mouse.click(m.x + m.width * 0.3, m.y + m.height * 0.6); }]];
+    for (const [how, act] of tries) {
+      await open(); await act().catch(() => {}); await wait(300);
+      if (await isOpen()) throw new Error(`Layers didn't close with ${how}`);
+    }
+    await page.keyboard.press("Escape").catch(() => {});   // the spot card the map click may have opened
+  }, 300);
+  // Forest roads stay on the map when zooming out (alex's recording 2026-12-08, Adventure moto at Pemberton on a
+  // computer: "the road desapear too fast and takes too long to appear again when you zoom"). They were taken off below
+  // zoom 11 and drawn again from nothing on the way back in. Now loaded zones stay drawn out to zoom 9.
+  if (desk && sport === "moto") await step(p, sport, "Forest roads stay drawn zooming out to 9 and back", async () => {
+    const roads = () => page.evaluate(() => { let n = 0; window.tfLeaflet.eachLayer((l) => { if (l.options && l.options.renderer && l.options.renderer.options.pane === "roads") n++; }); return n; });
+    await page.evaluate(() => { window.tfLeaflet.setView([50.33, -122.78], 11, { animate: false }); });
+    await page.waitForFunction(() => { let n = 0; window.tfLeaflet.eachLayer((l) => { if (l.options && l.options.renderer && l.options.renderer.options.pane === "roads") n++; }); return n > 0; }, null, { timeout: 20_000 })
+      .catch(() => { throw new Error("no forest roads drawn at Pemberton, zoom 11"); });
+    for (const z of [10, 9]) {
+      await page.evaluate((z) => { window.tfLeaflet.setZoom(z, { animate: false }); }, z); await wait(800);
+      if (!(await roads())) throw new Error(`the forest roads went away at zoom ${z}`);
+    }
+    await page.evaluate(() => { window.tfLeaflet.setZoom(12, { animate: false }); }); await wait(300);
+    if (!(await roads())) throw new Error("the forest roads weren't back right after zooming in");
+  }, 300);
   // Normal caution and Simple terrain were green, Avalanche Canada's colour for Low, and read as an all-clear (Skiing
   // feature review, alex chose grey 2026-12-01): no green for them anywhere the terrain estimate and the light are drawn.
   if (sport === "ski") {
@@ -3643,6 +3677,24 @@ async function deskTurn() {
     const still = await page.waitForFunction(sharpDone, null, { timeout: 30_000 })
       .then(() => 0, () => page.evaluate(() => window.tf3dGl().painter.renderToTexture.pool._tileSize));
     if (still) throw new Error(`the still ground is painted at ${still} px (sharper expected)`);
+  }, 0);
+  // The 3D map's photo switch (Summer / Latest / Topo, Winter in Skiing) read as an empty white box above the zoom
+  // buttons with the computer in dark mode (alex's screenshot 2026-12-08): its words took the page's white text on
+  // MapLibre's white box. Dark mode on: the words must be dark on that box.
+  await step(p, "desk", "3D photo switch readable in dark mode", async () => {
+    await page.emulateMedia({ colorScheme: "dark" }); await wait(300);
+    try {
+      const bad = await page.evaluate(() => {
+        const lum = (c) => { const m = c.match(/[\d.]+/g).map(Number); return (0.2126 * m[0] + 0.7152 * m[1] + 0.0722 * m[2]) / 255; };
+        const box = document.querySelector("#map3d .maplibregl-ctrl-bottom-right .maplibregl-ctrl-group:not(:has(.maplibregl-ctrl-zoom-in))");
+        if (!box) return "no photo switch on the 3D map";
+        const bg = lum(getComputedStyle(box).backgroundColor);
+        const off = [...box.querySelectorAll("button")].filter((b) => b.offsetWidth && !b.hasAttribute("data-on"));
+        const faint = off.filter((b) => Math.abs(lum(getComputedStyle(b).color) - bg) < 0.4).map((b) => b.textContent);
+        return faint.length ? `can't be read on its box: ${faint.join(", ")}` : "";
+      });
+      if (bad) throw new Error(bad);
+    } finally { await page.emulateMedia({ colorScheme: "light" }); }
   }, 0);
   await step(p, "desk", "Turning the 3D map paints little ground per frame", async () => {
     await page.evaluate(() => {
