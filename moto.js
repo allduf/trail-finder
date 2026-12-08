@@ -3056,7 +3056,7 @@ ${route.line.map((p) => `<trkpt lat="${p[0].toFixed(6)}" lon="${p[1].toFixed(6)}
       <label>Ring after<select id="mtSafeMins">${[15, 30, 45, 60, 90].map((m) => `<option value="${m}"${m === safe.mins ? " selected" : ""}>${m} minutes without moving</option>`).join("")}</select></label>
       <label>Contact's name<input id="mtSafeName" maxlength="40" value="${esc(safe.name)}" placeholder="Sam" autocomplete="off"></label>
       <label>Their phone<input id="mtSafePhone" type="tel" inputmode="tel" maxlength="20" value="${esc(safe.phone)}" placeholder="+1 604 555 0123"></label>
-      <p class="mt-note">${lnOf() ? `In the app, this phone also shows a notification with its sound when the time runs out, with the screen locked too, if notifications are allowed for Trail Finder${safePhone === "off" ? " (they are off in this phone's settings now)" : ""}. The text to your contact is prepared only once you open the app. Phones can delay or silence notifications (Focus, battery saving), so it may not ring.` : "Keep Trail Finder open on the screen: phones pause web apps when they lock."} For a crash far from signal, use your phone's Crash Detection or Emergency SOS via satellite, or a satellite messenger (inReach, ZOLEO, SPOT).</p>
+      <p class="mt-note">${lnOf() ? `In the app, this phone also shows a notification with its sound when the time runs out, with the screen locked too, if notifications are allowed for Trail Finder${safePhone === "off" ? " (they are off in this phone's settings now)" : safePhone === "ask" ? " (not allowed yet: the phone asks when you tap the button below)" : ""}. The text to your contact is prepared only once you open the app. Phones can delay or silence notifications (Focus, battery saving), so it may not ring.` : "Keep Trail Finder open on the screen: phones pause web apps when they lock."} For a crash far from signal, use your phone's Crash Detection or Emergency SOS via satellite, or a satellite messenger (inReach, ZOLEO, SPOT).</p>
       <div class="mt-btns"><button type="button" class="go" data-on>${safe.on ? "Save" : "Turn on"}</button>${safe.on ? `<button type="button" data-off>Turn off</button>` : ""}</div></form>`;
     const q = (s) => dlg.querySelector(s);
     q("[data-x]").onclick = () => dlg.close();
@@ -3095,6 +3095,7 @@ ${route.line.map((p) => `<trkpt lat="${p[0].toFixed(6)}" lon="${p[1].toFixed(6)}
   let LNtest = null;   // the phone test's stand-in
   const lnOf = () => LNtest || LN0;
   const SAFE_NID = 713001;
+  let safeCleared = false;
   let safeAt = 0, safePhone = "";   // when the phone's notification is set for; "on" or "off" (notifications not allowed)
   let safeBusy = Promise.resolve();
   function phoneSafe(ask = false) {
@@ -3103,12 +3104,15 @@ ${route.line.map((p) => `<trkpt lat="${p[0].toFixed(6)}" lon="${p[1].toFixed(6)}
     safeBusy = safeBusy.then(async () => {
       try {
         const riding = safe.on && isMoto() && window.tfRide && window.tfRide.riding();
-        if (!riding) { if (safeAt) { safeAt = 0; await LN.cancel({ notifications: [{ id: SAFE_NID }] }); } if (!ask) return; }
+        // Not riding: taken off, once a page load too (one set before the app was closed must not show later).
+        if (!riding) { if (safeAt || !safeCleared) { safeAt = 0; safeCleared = true; await LN.cancel({ notifications: [{ id: SAFE_NID }] }); } if (!ask) return; }
         let p = await LN.checkPermissions();
         if (/^prompt/.test(p.display) && ask) p = await LN.requestPermissions();   // only on the rider's own Turn on tap
-        safePhone = p.display === "granted" ? "on" : "off";
+        safePhone = p.display === "granted" ? "on" : /^prompt/.test(p.display) ? "ask" : "off";
         if (!riding || safePhone !== "on") return;
-        const at = Math.max(moveAt + safe.mins * 60e3, Date.now() + 5000);
+        const due = moveAt + safe.mins * 60e3;
+        if (due <= Date.now() && safeAt) return;   // already shown for this stop: once, not again every minute
+        const at = Math.max(due, Date.now() + 5000);
         if (Math.abs(at - safeAt) < 60e3) return;
         const tr = (t) => (window.tfLang && window.tfLang.t ? window.tfLang.t(t) : t);
         await LN.schedule({ notifications: [{ id: SAFE_NID, title: tr("Are you OK?"), body: tr(`You haven't moved for ${safe.mins} minutes. Open Trail Finder to answer or to text your contact.`),
