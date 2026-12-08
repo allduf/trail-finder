@@ -73,6 +73,7 @@
     c.width = (o.w + pad * 2) * S; c.height = (o.h + pad * 2) * S;
     const g = c.getContext("2d");
     g.scale(S, S);
+    if (o.alpha) g.globalAlpha = o.alpha;
     const shape = () => {
       g.beginPath();
       if (o.round) g.ellipse(pad + o.w / 2, pad + o.h / 2, o.w / 2, o.h / 2, 0, 0, Math.PI * 2);
@@ -126,8 +127,9 @@
       const circ = canvasPin(l);
       if (!circ && !tappable(l)) return;
       const o = l.options;
-      // Moto's stops are drawn by their own native layer (NativeMoto.swift, native-moto.js).
-      if (o.opacity === 0 || o.pane === "moto" || hiddenPane(o)) return;
+      // Adventure moto's stops (gas, campsites, rec sites, hot springs, shops, ferries, road reports) come here too, as
+      // their flat map pins: NativeMoto drew them as plain round dots (alex 2026-12-07, iPhone 303: "Not supposed to see dot").
+      if (o.opacity === 0 || hiddenPane(o)) return;
       const at = l.getLatLng();
       if (!near.contains(at)) return;
       // A pin the flat map hides because it would sit on another (slackcountry.js declutter: names around the Spearhead)
@@ -135,7 +137,9 @@
       if (l._icon && l._icon.querySelector(".sc-crowd")) return;
       const io = circ ? { html: o.tfPin } : o.icon.options || {}, h = io.html, html = (io.className || "") + " " + (h && h.outerHTML != null ? h.outerHTML : String(h || ""));
       const kind = KINDS.find((x) => x.re.test(html));
-      let name = String(o.title || "").trim(), sub = kind ? t(kind.s) : "";
+      // tfSub: what the pin is, from its own sport (Adventure moto's stops: "Gas station", moto.js), in the app's language.
+      let name = String(o.title || "").trim(), sub = kind ? t(kind.s) : o.tfSub ? t(o.tfSub) : "";
+      if (o.tfSub && name === o.tfSub) name = sub;   // a stop with no name of its own: its kind, translated
       if (kind && kind.k === "search") name = textOf((/class="ps-pin-tx">([^<]*)</.exec(html) || [])[1]) || name.replace(/\s*\(.*\)$/, "");
       if (!name) { const tip = l.getTooltip && l.getTooltip(); name = tip ? textOf(typeof tip.getContent() === "function" ? "" : tip.getContent()) : ""; }
       // The rest keep their whole title as the name ("Trailhead: Lost Lake", "Oboe, north side: slackcountry, outside
@@ -167,6 +171,9 @@
         if (seen && seen.html === html) lk = seen.lk;
         else { try { lk = look(el); } catch {} looks.set(el, { html, lk }); }
         if (pics.size > 80) pics.clear();
+        // A pin the flat map fades (Adventure moto's older rider road reports) is faded in its picture too.
+        const fade = o.opacity > 0 && o.opacity < 1 ? Math.max(0.1, Math.round(o.opacity * 10) / 10) : 1;
+        if (lk && fade < 1) lk = { ...lk, alpha: fade, key: lk.key + ":" + fade };
         if (lk) {
           if (!pics.has(lk.key)) { try { draw(lk); } catch { pics.set(lk.key, null); } }
           const pic = pics.get(lk.key);

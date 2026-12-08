@@ -1823,7 +1823,9 @@ body.sport-alt #rideMapBtn { display: none !important; }
     fires: store.get("fires", false),         // "Wildfires": BC Wildfire Service fires, perimeters, area restrictions and evacuations
     access: store.get("access", false),       // "Trailheads and parking" pins, off by default: towns have lots of parking (alex)
     areas: store.get("areas", false),         // "Logging areas": cut blocks and motor vehicle closures, their own button (alex)
-    roads: store.get("roads", false),         // "Forest roads": dirt and Forest Service roads, coloured by their status
+    // "Forest roads": dirt and Forest Service roads, coloured by their status. Adventure moto keeps its own on/off, on at
+    // first (alex 2026-12-08, his ADV setup); the other sports share one, off at first.
+    roads: store.get("sport", "") === "moto" ? store.get("roadsMoto", true) : store.get("roads", false),
     prime: store.get("prime", false),   // "Prime loam now" (time row): every named trail in the area with Loam index 40-59 now
     trails: [],          // all candidates from last search (2-year window), with .created
     searchedBounds: [],
@@ -8201,13 +8203,19 @@ out body;`;
     b.title = state.roads ? "Hide the road status and details (roads stay on the map as plain lines)" : "Colour the forest and dirt roads by condition, with gates, bridges and fords";
   }
   $("roadsBtn").addEventListener("click", () => {
-    state.roads = !state.roads; store.set("roads", state.roads);
+    state.roads = !state.roads; store.set(document.body.classList.contains("sport-moto") ? "roadsMoto" : "roads", state.roads);
     syncRoadsBtn(); loadRoads(); drawRoads(); renderKey(); layerStats();
     if (state.roads && map.getZoom() < ROAD_LOAD_ZOOM) setStatus("Zoom in to see the forest roads.");
     drawRoadExtras();
   });
   map.on("moveend", () => { loadRoads(); drawRoads(); });
   syncRoadsBtn();
+  // Into or out of Adventure moto: its own Forest roads on/off (state.roads above).
+  window.addEventListener("tf:sport", (e) => {
+    const sp = e.detail || store.get("sport", ""), want = sp === "moto" ? store.get("roadsMoto", true) : store.get("roads", false);
+    if (want === state.roads) return;
+    state.roads = want; syncRoadsBtn(); loadRoads(); drawRoads(); renderKey(); layerStats(); drawRoadExtras();
+  });
   // "Logging areas" button: cut blocks and motor vehicle closures, on or off by themselves (they come with the road files).
   function syncAreasBtn() {
     const b = $("areasBtn");

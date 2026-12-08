@@ -173,13 +173,13 @@
 
   // ---------- map layers ----------
   const LAYERS = {
-    roads: { g: "Roads", label: "Dirt roads for my bike", sub: "Gravel roads and tracks coloured for your bike (zoom in)", on: true, icon: ["#2f9e44", "line"] },
-    rules: { g: "Roads", label: "Where you can't ride", sub: "Parks, reserves and motor vehicle closures", on: true, minZoom: 7, icon: ["#e03131", "box"] },
+    roads: { g: "Roads", label: "Dirt roads for my bike", sub: "Gravel roads and tracks coloured for your bike (zoom in)", icon: ["#2f9e44", "line"] },
+    rules: { g: "Roads", label: "Where you can't ride", sub: "Parks, reserves and motor vehicle closures", minZoom: 7, icon: ["#e03131", "box"] },
     crown: { g: "Roads", label: "Crown land", sub: "Public land: green, private: yellow (ON, QC, NB, NS, SK, NL; zoom in)", minZoom: 9, icon: ["#2f9e44", "box"] },
-    fuel: { g: "Stops", label: "Gas stations", sub: "All of Canada", on: true, minZoom: 7, icon: ["#1971c2", "dot"] },
-    range: { g: "Stops", label: "My fuel range", sub: "Estimate of how far a tank takes you, as the crow flies (with 20% left)", on: true, icon: ["#1971c2", "ring"] },
-    camp: { g: "Stops", label: "Campsites, huts and rec sites", sub: "Free BC rec sites marked", on: true, minZoom: 8, icon: ["#2b8a3e", "dot"] },
-    hot: { g: "Stops", label: "Hot springs", sub: "", on: true, minZoom: 7, icon: ["#e64980", "dot"] },
+    fuel: { g: "Stops", label: "Gas stations", sub: "All of Canada", minZoom: 7, icon: ["#1971c2", "dot"] },
+    range: { g: "Stops", label: "My fuel range", sub: "Estimate of how far a tank takes you, as the crow flies (with 20% left)", icon: ["#1971c2", "ring"] },
+    camp: { g: "Stops", label: "Campsites, huts and rec sites", sub: "Free BC rec sites marked", minZoom: 8, icon: ["#2b8a3e", "dot"] },
+    hot: { g: "Stops", label: "Hot springs", sub: "", minZoom: 7, icon: ["#e64980", "dot"] },
     shop: { g: "Stops", label: "Moto shops", sub: "Dealers and repair", minZoom: 8, icon: ["#5f3dc4", "dot"] },
     ferry: { g: "Stops", label: "Ferries", sub: "Landings, inland ferries too", on: true, minZoom: 7, icon: ["#0b7285", "dot"] },
     reports: { g: "Roads", label: "Rider road reports", sub: "Locked gates, washouts, snow, trees down. From riders, may be out of date", on: true, minZoom: 7, icon: ["#b45309", "dot"] },
@@ -192,12 +192,14 @@
     rules: { label: "Rules", sub: "riding access", layers: ["roads", "rules", "crown"] },
   };
   // The "Mud and dust today" squares layer is gone (alex 2026-11-08: not relevant); the Dirt today card stays.
-  let shown = new Set(store.get("motoLayers", Object.keys(LAYERS).filter((k) => LAYERS[k].on)).filter((k) => LAYERS[k]));
+  // First-open set (alex 2026-12-08, his Layers on the computer): Rider road reports and Ferries here, plus Forest roads and
+  // Closures and warnings (index.html, closures.js keep ADV's own on/off for those). Every device got it once ("Reset everyone
+  // once"): a new key, motoLayers2, so the old saved sets are left behind and a set saved after it syncs between devices as usual.
+  const FIRST = Object.keys(LAYERS).filter((k) => LAYERS[k].on);
+  let shown = new Set(store.get("motoLayers2", FIRST).filter((k) => LAYERS[k]));
   // The layers that colour the whole ground: one at a time (window.tfOneGround, winter.js).
   const GROUND = ["crown", "cell"];
-  if (window.tfOneGround(shown, null, GROUND).length) store.set("motoLayers", [...shown]);
-  // Rider road reports came after riders saved their layers (2026-12-07): on once for them too.
-  if (!store.get("motoRepsOn", false)) { if (store.get("motoLayers", null)) { shown.add("reports"); store.set("motoLayers", [...shown]); } store.set("motoRepsOn", true); }
+  if (window.tfOneGround(shown, null, GROUND).length) store.set("motoLayers2", [...shown]);
 
   // ---------- look ----------
   const css = document.createElement("style");
@@ -709,7 +711,6 @@ body:not(.sport-moto) .mt-flybar { display: none !important; }
     fuel: { c: "#1971c2", t: "⛽", name: "Gas station" }, camp: { c: "#2b8a3e", t: "⛺", name: "Campsite" }, rec: { c: "#2b8a3e", t: "⛺", name: "BC rec site" },
     hot: { c: "#e64980", t: "♨", name: "Hot spring" }, shop: { c: "#5f3dc4", t: "🔧", name: "Moto shop" }, ferry: { c: "#0b7285", t: "⛴", name: "Ferry" },
     road: { c: "#b45309", t: "🚧", name: "Rider road report" },   // road-reports.js: [lat, lon, its line, its fade]
-    roadold: { c: "#d9a77a", t: "🚧", name: "Rider road report" },   // an older one on a native 3D map, which draws one colour per kind
   };
   const pts = { fuel: null, camp: null, hot: null, shop: null, ferry: null };   // [[lat, lon, name, extra]] for all of Canada, or null
   const ptsGot = {}, live = { fuel: new Map(), camp: new Map(), hot: new Map(), shop: new Map(), ferry: new Map() };   // live = from OpenStreetMap, by 0.5° cell
@@ -821,13 +822,21 @@ body:not(.sport-moto) .mt-flybar { display: none !important; }
   const lineRenderer = L.canvas({ pane: "motoLines", padding: 0.3, tolerance: L.Browser.touch ? 10 : 5 });
   const rulesRenderer = L.canvas({ pane: "motoRules", padding: 0.3 });
   const allMoto = [ptLayer, rangeLayer, routeLayer, wpLayer, rulesLayer, spotLayer];
-  const pinIcon = (k) => L.divIcon({ className: "mt-stop", html: `<div class="mt-pin" style="background:${PT[k].c}">${PT[k].t}</div>`, iconSize: [0, 0] });
+  // The line icon written in (line-icons.js would swap the emoji a frame later), so native 3D's pins (native-pins.js),
+  // read off these, never catch an emoji there and fall back to the app's plain square.
+  const pinTx = (k) => { const d = window.tfLine ? window.tfLine(PT[k].t, "1.2em") : PT[k].t; return /^<svg/.test(d) ? d.replace(/^<svg/, '<svg class="tf-pin-line"') : d; };
+  const pinIcon = (k) => L.divIcon({ className: "mt-stop", html: `<div class="mt-pin" style="background:${PT[k].c}">${pinTx(k)}</div>`, iconSize: [0, 0] });
   const ICONS = Object.fromEntries(Object.keys(PT).map((k) => [k, pinIcon(k)]));
-  let pts3d = [], sentPts = [], nativeWait = 0;
-  // The iPhone's native 3D map (native-moto.js) gets the stops again whenever they change while it's open.
+  let pts3d = [], nativeWait = 0;
+  // The phones' native 3D map (native-moto.js) gets Moto's roads again when they change while it's open (the stops go
+  // as the flat map's pins, native-pins.js): not after every move, which only changes the stops.
+  let natKey = null;
   const toNative = () => {
     const N = window.tfNative;
     if (!N || !N.isOpen || !N.send || !N.isOpen()) return;
+    const cap = isMoto() ? capOf(cur()) : 0, key = isMoto() ? [shown.has("roads"), fitOf(2, cap), fitOf(3, cap)].join("|") : null;
+    if (key != null && key === natKey) return;
+    natKey = key;
     clearTimeout(nativeWait);
     nativeWait = setTimeout(() => N.send("moto"), 300);
   };
@@ -845,7 +854,8 @@ body:not(.sport-moto) .mt-flybar { display: none !important; }
       const q = map.latLngToContainerPoint([p[0], p[1]]);
       if (room.some((o) => Math.abs(o.x - q.x) < GAP && Math.abs(o.y - q.y) < GAP)) return;
       room.push(q);
-      const m = L.marker([p[0], p[1]], { pane: "moto", icon: ICONS[k], keyboard: false, title: p[2] || PT[k].name, opacity: k === "road" ? p[3] : 1 });
+      // tfSub: what it is, for its card on the phones' native 3D map (native-pins.js).
+      const m = L.marker([p[0], p[1]], { pane: "moto", icon: ICONS[k], keyboard: false, title: p[2] || PT[k].name, tfSub: PT[k].name, opacity: k === "road" ? p[3] : 1 });
       m.on("click", (e) => { L.DomEvent.stopPropagation(e); openPoint(k, p); });
       ptLayer.addLayer(m);
     };
@@ -2561,7 +2571,7 @@ ${route.line.map((p) => `<trkpt lat="${p[0].toFixed(6)}" lon="${p[1].toFixed(6)}
   $("mtRoutesBtn").addEventListener("click", openSaved);
   $("mtLogBtn").addEventListener("click", openLog);
   function applyLayers() {
-    store.set("motoLayers", [...shown]);
+    store.set("motoLayers2", [...shown]);
     renderLayers(); renderKey();
     showRoads(isMoto() && shown.has("roads"));
     if (isMoto() && shown.has("roads")) { if (!ftenLayer._map) ftenLayer.addTo(map); } else if (ftenLayer._map) map.removeLayer(ftenLayer);
@@ -3383,7 +3393,8 @@ ${route.line.map((p) => `<trkpt lat="${p[0].toFixed(6)}" lon="${p[1].toFixed(6)}
     },
     // The iPhone's native 3D map (native-moto.js): what web 3D draws for Moto (sync3d), as plain data. roads: the dirt
     // roads layer is on; road and track: their colours for your bike (the far tiles use the same two); ften: BC's forest
-    // roads as a map image address; pts: the stops around the view, [lat, lon, kind, colour, name]. null outside Moto.
+    // roads as a map image address; pts: always none (NativeMoto drew them as plain dots: the stops go as the flat map's
+    // pins, native-pins.js). null outside Moto.
     // sent: native-moto.js sends it to a native map that draws Moto (its roads), so the flat map's roads are let go.
     native3d: (sent) => {
       if (!isMoto()) return null;
@@ -3394,22 +3405,7 @@ ${route.line.map((p) => `<trkpt lat="${p[0].toFixed(6)}" lon="${p[1].toFixed(6)}
       }
       const cap = capOf(cur()), on = shown.has("roads");
       return { roads: on, road: FIT[fitOf(2, cap)][1], track: FIT[fitOf(3, cap)][1], ften: on ? ftenTiles(ftenSld()) : "",
-        pts: (sentPts = pts3d.slice()).map((x) => { const k = x.k === "road" && x.p[3] < 0.6 ? "roadold" : x.k; return [x.p[0], x.p[1], k, PT[k].c, x.p[2] || PT[k].name]; }) };
-    },
-    // Each kind's pin picture (2x PNG, base64) for native 3D, as the flat map draws it. The app builds of the next shared
-    // build round draw them in place of their own dots (NativeMoto reading pics); builds
-    // without it ignore them and keep their dots.
-    pinPics: () => {
-      const out = {};
-      for (const k of Object.keys(PT)) { const cv = pinPic(k); if (cv) out[k] = cv.toDataURL("image/png").replace(/^data:image\/png;base64,/, ""); }
-      return out;
-    },
-    // "Details" on a stop's card there: that stop's card here (true when one is at that spot).
-    openPointAt: (lat, lon) => {
-      // The stops last sent there (the page's own list follows its smaller view): the card's spot is the stop's own.
-      const x = sentPts.concat(pts3d).find((o) => Math.abs(o.p[0] - lat) < 1e-6 && Math.abs(o.p[1] - lon) < 1e-6);
-      if (x) openPoint(x.k, x.p);
-      return !!x;
+        pts: [] };   // the stops go as the flat map's own pins (native-pins.js)
     },
   };
   // The Moto trip (moto-trip.js, on trip-core.js): the bikes, gas, camps, routes and cards it builds from.
