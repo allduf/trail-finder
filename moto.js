@@ -2584,7 +2584,7 @@ ${route.line.map((p) => `<trkpt lat="${p[0].toFixed(6)}" lon="${p[1].toFixed(6)}
   // Fuel & camp adds its layers to the ones the rider has on, and a second tap takes back only what it added (ADV
   // review U2, 2026-12-08: it replaced the rider's Layers setup, closures included, with no way back).
   let stopsAdded = store.get("motoStopsAdded", null);
-  const stopsOpen = () => view === "stops" && !$("mtNear").hidden && $("mtNear").dataset.k === "stops";
+  const stopsOpen = () => !$("mtNear").hidden && $("mtNear").dataset.k === "stops";   // its card is showing
   function stopsToggle() {
     if (stopsOpen()) {
       (stopsAdded || []).forEach((l) => shown.delete(l));
@@ -2597,7 +2597,7 @@ ${route.line.map((p) => `<trkpt lat="${p[0].toFixed(6)}" lon="${p[1].toFixed(6)}
     const ground = GROUND.some((g) => shown.has(g));
     const add = VIEWS.stops.layers.filter((l) => !shown.has(l) && !(ground && GROUND.includes(l)));
     add.forEach((l) => shown.add(l));
-    stopsAdded = [...new Set([...(view === "stops" && stopsAdded ? stopsAdded : []), ...add])];   // still on from the last visit: what it added then
+    stopsAdded = [...new Set([...(stopsAdded || []).filter((l) => shown.has(l)), ...add])];   // with what it added before and is still on
     store.set("motoStopsAdded", stopsAdded);
     view = "stops"; store.set("motoView", "stops");
     renderStops(); applyLayers();
