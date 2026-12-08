@@ -1,0 +1,3 @@
+Restricted riding areas ||| Zones de circulation restreinte
+Parks, reserves and motor vehicle closures from public data, may be incomplete ||| Parcs, réserves et fermetures aux véhicules à moteur selon des données publiques; peut être incomplet
+Adventure moto: the layer "Where you can't ride" is now "Restricted riding areas", and ADV routes lists the region folders nearest first. ||| Moto d'aventure : la couche « Où vous ne pouvez pas rouler » s'appelle maintenant « Zones de circulation restreinte », et les dossiers de régions des Itinéraires ADV sont classés du plus proche au plus loin.
