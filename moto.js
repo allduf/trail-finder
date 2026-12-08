@@ -1874,6 +1874,14 @@ body:not(.sport-moto) .mt-flybar { display: none !important; }
     // itself (Go around is the rider's choice).
     const rr = await rrP, R = RR();
     if (R) rr.list.forEach(({ r: x, hit }) => add({ type: "rider", stop: false, label: R.label(x), p: hit.s.p, a: hit.s.i, b: hit.s.i }));
+    // A road's own report site (road-reports.js notesFor; today the Hurley's isurvivedthehurley.com): its newest post, dated,
+    // as a line to check beside the road, never a closure the route goes around by itself.
+    if (R && R.notesFor && r.edges) (await R.notesFor([...new Set(r.edges.flatMap((e) => e.names || []))])).forEach((x) => {
+      const es = r.edges.filter((e) => (e.names || []).some((n) => x.re.test(n)));
+      if (!es.length) return;
+      const a = es[0].begin_shape_index, b = es[es.length - 1].end_shape_index;
+      add({ type: "rider", stop: false, label: x.label, p: r.line[Math.min(r.line.length - 1, Math.round((a + b) / 2))], a, b });
+    });
     items.sort((x, y) => x.a - y.a);
     return { items, failed: [!d.roads.ok && "forest roads", !d.areas.ok && "parks and closures", !d.fires.ok && "wildfires", ...live.failed, ...rr.failed].filter(Boolean), at: Date.now(), riders: !!R && R.ready() };
   }
@@ -3061,6 +3069,8 @@ ${route.line.map((p) => `<trkpt lat="${p[0].toFixed(6)}" lon="${p[1].toFixed(6)}
     const pb = el.querySelector('[data-t="plan"]'); if (pb) pb.onclick = () => planTrip(open);
     const bb = el.querySelector('[data-t="back"]'); if (bb) bb.onclick = () => { tripOpen = null; tripLayer.clearLayers(); renderTrips(); };
     if (open) cardDrawn("adv", el, open);
+    // Its road's own report site, if it has one (road-reports.js; today the Hurley).
+    if (open) loadRR().then((R) => { const box = tripOpen === open.id && el.querySelector("[data-roadnote]"); if (R && R.noteFill && box) R.noteFill(box, { route: open.id }); });
   }
   // One route with all it has: photo, what it is, highlights, the hardest part, water, ferries, permits, best months,
   // gas stops (gaps longer than your range in red) and camps along it, trip reports.
@@ -3082,6 +3092,7 @@ ${route.line.map((p) => `<trkpt lat="${p[0].toFixed(6)}" lon="${p[1].toFixed(6)}
       ${sec("Ferries", t.ferries && t.ferries.length ? ul(t.ferries.map(esc)) : t.ferry ? "<p>It takes a ferry.</p>" : "<p>None.</p>")}
       ${sec("Permits and passes", t.permits ? `<p>${esc(t.permits)}</p>` : "")}
       ${t.notes ? sec("Road notes", `<p>${esc(t.notes)}</p>`) : ""}
+      <div data-roadnote></div>
       ${stops.length ? `<details class="mt-fold"><summary>${svg(IC.fuel, 14)} Gas on the way (${stops.length})</summary><ul class="mt-stops">${stopRows.join("")}</ul></details>` : ""}
       ${t.camps && t.camps.length ? `<details class="mt-fold"><summary>${svg(IC.camp, 14)} Camping on the way (${t.camps.length})</summary><ul class="mt-stops">${t.camps.slice().sort((x, y) => x.km - y.km).map((c) => `<li><i>km ${Math.round(c.km)}</i> ${esc(c.n)}</li>`).join("")}</ul></details>` : ""}
       ${t.links && t.links.length ? sec("Trip reports and guides", ul(t.links.filter((l) => /^https?:/.test(l.u || "")).map((l) => `<a href="${esc(l.u)}" target="_blank" rel="noopener">${esc(l.t || l.u)}</a>`))) : ""}

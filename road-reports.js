@@ -110,7 +110,7 @@
     line.forEach(([a, b]) => { s = Math.min(s, a); n = Math.max(n, a); w = Math.min(w, b); e = Math.max(e, b); });
     return [s - 0.01, w - 0.01, n + 0.01, e + 0.01];
   };
-  const prefetch = (line) => load(routeBox(line));
+  const prefetch = (line) => { loadNotes(); return load(routeBox(line)); };   // and the road report sites (below), for notesFor
   // The reports within 60 m of a route's points: { list: [{ r, hit (the route's sample there) }], failed }. Waits at most
   // 3 s for the read (the closure card never waits long on them); past that it uses what this phone kept, and says so.
   async function alongRoute(line, nearFn) {
@@ -121,6 +121,52 @@
     inBox(b).forEach((r) => { const hit = nearFn([r.lat, r.lon], 60); if (hit) list.push({ r, hit }); });
     const st = (boxes.get(boxOf(b).key) || {}).state;
     return { list, failed: missing ? [] : late || st === "fail" ? ["rider road reports"] : st === "part" ? ["some rider road reports"] : [] };
+  }
+
+  // ---------- local road report sites (alex 2026-12-08: the Hurley from isurvivedthehurley.com) ----------
+  // The newest posts of a road's own report site, read every 2 hours by scripts/build-road-notes.mjs into Supabase
+  // Storage. Shown with the site's name and the post's date, "may be out of date"; a post older than NOTE_DAYS isn't
+  // quoted (the card links to the site instead). Never changes a route by itself. Kept on this phone for no signal.
+  const NOTES = "https://fohdmserpbkurcvcrbbb.supabase.co/storage/v1/object/public/live/road-notes.json", NKEY = "tf:roadNotes", NOTE_DAYS = 45;
+  let notes = (() => { try { const v = JSON.parse(localStorage.getItem(NKEY) || "null"); return v && Array.isArray(v.roads) ? v.roads : []; } catch { return []; } })();
+  let notesAt = 0, notesP = null;
+  function loadNotes() {
+    if (Date.now() - notesAt < TTL * 2) return Promise.resolve(notes);
+    return notesP || (notesP = fetch(NOTES, { signal: AbortSignal.timeout ? AbortSignal.timeout(8000) : undefined }).then((r) => (r.ok ? r.json() : null)).then((j) => {
+      if (j && Array.isArray(j.roads)) { notes = j.roads; try { localStorage.setItem(NKEY, JSON.stringify({ roads: notes })); } catch {} }
+      notesAt = Date.now();
+      return notes;
+    }).catch(() => notes).finally(() => { notesP = null; }));
+  }
+  const reOf = (x) => { try { return x && x.re ? new RegExp(x.re, "i") : null; } catch { return null; } };
+  const freshPost = (x) => { const p = x && x.posts && x.posts[0]; return p && p.x && Date.now() - Date.parse(p.d) < NOTE_DAYS * DAY && Date.parse(p.d) < Date.now() + DAY ? p : null; };
+  const postDate = (p) => new Date(p.d).toLocaleDateString(window.tfLang && window.tfLang.lang === "fr" ? "fr-CA" : "en-CA", { month: "short", day: "numeric", year: "numeric" });
+  const safeUrl = (u) => (/^https:\/\//.test(u || "") ? u : "");
+  const short = (q, n) => (q.length > n ? q.slice(0, n).replace(/\s+\S*$/, "") + "…" : q);
+  // One line for Plan a route's closure check.
+  const noteLabel = (x, p) => `${x.name}, latest post on ${x.src} (${postDate(p)}): “${short(p.x, 170)}” May be out of date`;
+  // The roads among these road names (a route's) that have a recent post: [{ re, label }]. Waits at most 2 s for the file.
+  async function notesFor(names) {
+    await Promise.race([loadNotes(), new Promise((ok) => setTimeout(ok, 2000))]);
+    return notes.map((x) => ({ x, re: reOf(x), p: freshPost(x) })).filter((o) => o.re && o.p && names.some((n) => o.re.test(n))).map((o) => ({ re: o.re, label: noteLabel(o.x, o.p) }));
+  }
+  // The card section for one road (x): the newest post, quoted, with its date and a link to the site.
+  function noteHtml(x) {
+    const p = freshPost(x), url = safeUrl(x.url);
+    const link = (t) => (url ? ` <a href="${esc(url)}" target="_blank" rel="noopener">${esc(t)}</a>` : "");
+    if (!p) return `<div class="rn"><h4>${esc(`Road reports on ${x.src}`)}</h4><p class="mt-note">${esc(`No post there in the last ${NOTE_DAYS} days.`)}${link("See the site")}</p></div>`;
+    const pu = safeUrl(p.u) || url;
+    return `<div class="rn"><h4>${esc(`Latest from ${x.src}`)}</h4><p><b>${esc(p.t)}</b> <span class="mt-note">${esc(`Posted ${postDate(p)}`)}</span></p><blockquote class="rn-q">“${esc(p.x)}”</blockquote>`
+      + `<p class="mt-note">From the site's own posts, may be out of date. Not checked by Trail Finder.${pu ? ` <a href="${esc(pu)}" target="_blank" rel="noopener">Read it there</a>` : ""}</p></div>`;
+  }
+  // Roads matching a tapped road's name or an ADV route id.
+  const notesOf = (o) => notes.filter((x) => o.route ? (x.routes || []).includes(o.route) : o.name && reOf(x) && reOf(x).test(o.name));
+  // An ADV route's card (moto.js tripHtml): fills box with its road's site posts, if it has a site.
+  async function noteFill(box, o) {
+    const paint = () => { if (box.isConnected) box.innerHTML = notesOf(o).map(noteHtml).join(""); };
+    paint();
+    await loadNotes();
+    paint();
   }
 
   // ---------- a tapped road's card (moto.js renderSpot) ----------
@@ -143,7 +189,8 @@
           <div class="rr-pick" role="group" aria-label="Report this road">${Object.entries(KINDS).map(([c, k]) => `<button type="button" data-rr="${c}">${window.tfLine ? window.tfLine(k.icon, 16) : ""}${esc(k.label)}</button>`).join("")}</div>
           <p class="mt-note rr-msg" role="status">${waiting ? `${waiting === 1 ? "1 report" : `${waiting} reports`} waiting for signal to post.` : ""}</p></div>`
         : `<p><button type="button" class="mt-link rr-in">Sign in to report this road</button> <span class="mt-note">(reading reports needs no account)</span></p>`;
-      box.innerHTML = `<h4>Rider road reports</h4>${mod ? mod.hiddenLine(hiddenN) : ""}${list}<p class="mt-note">Reported by riders, may be out of date. Not checked by Trail Finder. Each report shows for up to ${MAX_DAYS} days.</p>${form}`;
+      const road = o.road ? String(o.road() || "") : "";
+      box.innerHTML = `${road ? notesOf({ name: road }).map(noteHtml).join("") : ""}<h4>Rider road reports</h4>${mod ? mod.hiddenLine(hiddenN) : ""}${list}<p class="mt-note">Reported by riders, may be out of date. Not checked by Trail Finder. Each report shows for up to ${MAX_DAYS} days.</p>${form}`;
       wire();
     };
     const wire = () => {
@@ -176,7 +223,7 @@
       }));
     };
     paint();
-    await load([o.lat - 0.5, o.lon - 0.5, o.lat + 0.5, o.lon + 0.5]);
+    await Promise.all([load([o.lat - 0.5, o.lon - 0.5, o.lat + 0.5, o.lon + 0.5]), loadNotes()]);
     if (box.isConnected) paint();
   }
 
@@ -242,11 +289,14 @@
 .rr-pick { display: flex; flex-wrap: wrap; gap: 6px; }
 .rr-pick button { display: inline-flex; align-items: center; gap: 6px; font: inherit; font-weight: 600; min-height: 40px; padding: 6px 11px; border-radius: 999px; border: 1px solid var(--line); background: var(--chip); color: var(--fg); cursor: pointer; }
 .rr-pick button[aria-pressed="true"] { background: #b45309; color: #fff; border-color: transparent; }
-.rr-pick button:disabled { opacity: .6; cursor: default; }`;
+.rr-pick button:disabled { opacity: .6; cursor: default; }
+.rn { margin-bottom: 12px; }
+.rn p { margin: 4px 0; }
+.rn-q { margin: 6px 0; padding: 7px 10px; border-left: 3px solid #b45309; background: var(--chip); border-radius: 0 9px 9px 0; font-size: .9rem; }`;
   document.head.appendChild(css);
 
   window.tfRoadReports = {
-    KINDS, load, inBox, near, alive, fade, label, prefetch, alongRoute, fill,
+    KINDS, load, inBox, near, alive, fade, label, prefetch, alongRoute, fill, notesFor, noteFill,
     ready: () => !missing,
     onChange: (f) => listeners.add(f),
   };
