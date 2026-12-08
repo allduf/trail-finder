@@ -515,6 +515,18 @@ async function sportRun(sport, dev) {
     }, 0);
   }
 
+  // Ask finds an ADV route by its own name (alex 2026-12-07: "i want to do the highline route" was read as places to
+  // plan between and answered "Couldn't find"; the data also had Mission Mountain Road named "High Line Road").
+  if (sport === "moto") {
+    await step(p, sport, "Ask: an ADV route by its name", async () => {
+      await page.waitForFunction(() => window.tfAsk && window.tfAsk.motoNamed, null, { timeout: 15000 }).catch(() => {});
+      const r = await page.evaluate(async () => ({ hl: await window.tfAsk.motoNamed("i want to do the highline route"),
+        two: await window.tfAsk.motoNamed("the High Line road"), near: await window.tfAsk.motoNamed("ADV routes near Zeballos") }));
+      if (r.hl.join() !== "bc-highline-road" || r.two.join() !== "bc-highline-road") throw new Error(`found ${JSON.stringify(r)}`);
+      if (r.near.length) throw new Error(`a place asked about read as a route name: ${r.near.join()}`);
+    }, 0);
+  }
+
   // A trail card shows its weather in 2 s even when Environment Canada's snow analysis is slow (Fable MTB review
   // 2026-12-04, live pass: Last Call and Rush Hour stayed on "Loading weather…" over 15 s; the card waited for the
   // analysis, which can take 10 s or more). Here the analysis answers after 8 s; the trail and the weather are faked.
