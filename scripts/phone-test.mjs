@@ -1437,6 +1437,12 @@ async function sportRun(sport, dev) {
       if (r.a !== "Upper Bridge River Valley" || r.b || r.c || r.d !== "Pemberton") throw new Error(`a district area is read as a town: ${JSON.stringify(r)}`);
       if (!r.mine && /^your /.test(r.w)) throw new Error(`with no bike set up the card says "${r.w}"`);
     }, 0);
+    // Same review: a closure line named a road by its bare number ("R06128 402-1: heavily degraded"), and a typed loop
+    // asked the risk note only after its 13 s search.
+    await step(p, sport, "Closure lines name a numbered forest road", async () => {
+      const r = await page.evaluate(() => { const T = window.tfMoto.trip; return [T.roadWord("R06128 402-1"), T.roadWord("hurley river fsr"), T.roadWord(""), T.roadWord("9000 rd")]; });
+      if (r[0] !== "Forest road R06128 402-1" || r[1] !== "Hurley River FSR" || r[2] !== "A forest road") throw new Error(`road names read wrong: ${JSON.stringify(r)}`);
+    }, 0);
     await step(p, sport, "Dirt today: three weather models, named", async () => {
       const asked = [];
       const on = (q) => { const u = q.url(); if (/api\.open-meteo\.com\/v1\/forecast/.test(u) && /soil_moisture_0_to_1cm/.test(u)) asked.push(u); };
