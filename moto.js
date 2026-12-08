@@ -1402,7 +1402,7 @@ body:not(.sport-moto) .mt-flybar { display: none !important; }
     });
   }
   // Names for the points (Nominatim, one ask a second, kept for the visit).
-  const wpNames = new Map(), wpQ = [];
+  const wpNames = new Map(), wpQ = [], wpGiven = new Set();   // wpGiven: names the rider typed or picked, not looked up
   const wpKey = (p) => p[0].toFixed(3) + "," + p[1].toFixed(3);
   function wpName(p) {
     const k = wpKey(p);
@@ -2067,7 +2067,10 @@ body:not(.sport-moto) .mt-flybar { display: none !important; }
     const town = (p) => getJ(`https://nominatim.openstreetmap.org/reverse?format=jsonv2&zoom=12&lat=${p[0]}&lon=${p[1]}`, 8000).then((j) => { const d = j.address || {}; return [d.town, d.city, d.village, d.hamlet, d.county].map(placeWord).find(Boolean) || ""; }).catch(() => "");
     // An asked loop is named after the place typed ("4 hour loop from Squamish"), not the regional area there.
     const asked = askLoop && askLoop.name && !/^(Where you are|Your start)$/.test(askLoop.name) && kmBetween(askLoop.at, r.pts[0]) < 0.1 ? askLoop.name : "";
-    const a = asked || await town(r.pts[0]), b = planLoop ? "" : await town(r.pts[r.pts.length - 1]);
+    // The place the rider typed or picked for an end comes before the map's own word for that spot (ADV review C18,
+    // 2026-12-08: Squamish to Pemberton was named "Elaho/Garibaldi to Pemberton", the electoral area around Squamish).
+    const given = (p) => { const k = wpKey(p), n = wpGiven.has(k) ? wpNames.get(k) || "" : ""; return /^(Where you are|Your start)$/.test(n) ? "" : n; };
+    const a = asked || given(r.pts[0]) || await town(r.pts[0]), b = planLoop ? "" : given(r.pts[r.pts.length - 1]) || await town(r.pts[r.pts.length - 1]);
     if (my !== routeSeq || route !== r || r.name) return;
     r.name = a && b && a !== b ? `${a} to ${b}` : a ? `${planLoop ? "Loop from " : "Around "}${a}` : "My adventure route";
     renderRoute();
@@ -2171,7 +2174,7 @@ body:not(.sport-moto) .mt-flybar { display: none !important; }
   }
   function addPlace(p) {
     const pt = [+p.lat.toFixed(5), +p.lon.toFixed(5)];
-    wpNames.set(wpKey(pt), p.name);
+    wpNames.set(wpKey(pt), p.name); wpGiven.add(wpKey(pt));
     planPts.push(pt);
     if (!planning) setPlanning(true);
     planChanged();
@@ -3436,7 +3439,7 @@ ${route.line.map((p) => `<trkpt lat="${p[0].toFixed(6)}" lon="${p[1].toFixed(6)}
     if (o.loop && (o.pts || []).length === 1 && (o.km || o.h) && window.tfRiskOk && !(await window.tfRiskOk("route"))) return;
     if (o.style && STYLES[o.style]) { planStyle = o.style; store.set("motoStyle", planStyle); }
     planLoop = !!o.loop; store.set("motoLoop", planLoop);
-    const pts = (o.pts || []).map((x) => { const q = [+x.ll[0].toFixed(5), +x.ll[1].toFixed(5)]; if (x.name) wpNames.set(wpKey(q), x.name); return q; });
+    const pts = (o.pts || []).map((x) => { const q = [+x.ll[0].toFixed(5), +x.ll[1].toFixed(5)]; if (x.name) { wpNames.set(wpKey(q), x.name); wpGiven.add(wpKey(q)); } return q; });
     if (!pts.length) return;
     askLoop = null; route = null; routeErr = ""; avoidMine = []; store.set("motoAvoid", avoidMine);
     dayStops = o.stops && o.stops.length ? { at: pts[0], list: o.stops, title: o.title || "" } : null;
