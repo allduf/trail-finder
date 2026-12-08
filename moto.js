@@ -327,6 +327,8 @@ dialog.mt-dlg .mt-btns { display: flex; gap: 8px; flex-wrap: wrap; }
 dialog.mt-dlg .mt-btns button { font: inherit; font-weight: 700; padding: 10px 14px; border-radius: 10px; border: 1px solid var(--line); background: var(--chip); color: var(--fg); cursor: pointer; }
 dialog.mt-dlg .mt-btns button.go { background: ${ACC}; border-color: ${ACC}; color: #fff; flex: 1; }
 dialog.mt-dlg .mt-btns button.del { color: #c92a2a; }
+dialog.mt-dlg .mt-btns button.mt-delgo { background: #c92a2a; border-color: #c92a2a; }
+dialog.mt-box h2 { font-size: 1rem; line-height: 1.3; }
 dialog.mt-dlg .mt-note { color: var(--muted); font-size: .76rem; margin: 0; }
 dialog.mt-dlg .mt-xb { font: inherit; border: 0; background: var(--chip); color: var(--muted); cursor: pointer; width: 32px; height: 32px; border-radius: 50%; }
 .mt-mapkey .mt-keybtn { font: inherit; font-weight: 800; display: inline-flex; align-items: center; gap: 5px; padding: 7px 11px; border-radius: 999px; border: 0; background: #fff; color: #212529; box-shadow: 0 1px 4px #0004; cursor: pointer; font-size: 12px; }
@@ -563,8 +565,8 @@ body:not(.sport-moto) .mt-flybar { display: none !important; }
       dlg.close(); bikeChanged();
     };
     const del = q("[data-del]");
-    if (del) del.onclick = () => {
-      if (!confirm(`Delete ${edit.name || "this bike"}?`)) return;
+    if (del) del.onclick = async () => {
+      if (!await box({ title: `Delete ${edit.name || "this bike"}?`, yes: "Delete", del: 1 })) return;
       if (window.tfAccount && window.tfAccount.gone) window.tfAccount.gone("motoBikes", edit.id);   // so the account doesn't bring it back
       bikes = bikes.filter((x) => x.id !== edit.id); bikeId = bikes[0] && bikes[0].id;
       store.set("motoBikes", bikes); store.set("motoBike", bikeId); dlg.close(); bikeChanged();
@@ -1382,7 +1384,7 @@ body:not(.sport-moto) .mt-flybar { display: none !important; }
     wp3d.forEach((m) => m.remove()); wp3d = [];
     if (!isMoto()) return;
     const dropAt = (i, lat, lon) => { planPts[i] = [+lat.toFixed(5), +lon.toFixed(5)]; planChanged(); renderRoute(); };
-    const remove = (i) => { if (planning && confirm(`Remove point ${wpLabel(i)}?`)) { planPts.splice(i, 1); planChanged(); renderRoute(); } };
+    const remove = async (i) => { const at = planPts[i]; if (planning && await box({ title: `Remove point ${wpLabel(i)}?`, yes: "Remove", del: 1 }) && planning && planPts[i] === at) { planPts.splice(i, 1); planChanged(); renderRoute(); } };
     planPts.forEach((p, i) => {
       const cls = `mt-wp${i === planPts.length - 1 && i > 0 ? " end" : ""}`;
       const m = L.marker(p, { pane: "moto", draggable: true, keyboard: false, zIndexOffset: 1000, icon: L.divIcon({ className: "", html: `<div class="${cls}">${wpLabel(i)}</div>`, iconSize: [0, 0] }) });
@@ -2297,12 +2299,29 @@ body:not(.sport-moto) .mt-flybar { display: none !important; }
     return { lines: [nr.line], name: nr.name || "your route", parts: nr.parts.map((x) => ({ ...x })) };
   }
 
+  // A small box of the app's own for a yes/no or a name, in place of the browser's (review C7, 2026-12-08).
+  // Resolves to the typed text (or true) on the main button, null on Cancel, Escape or a tap outside.
+  function box(o) {
+    return new Promise((done) => {
+      const d = document.createElement("dialog"); d.className = "mt-dlg mt-box";
+      d.innerHTML = `<form method="dialog"><h2>${esc(o.title)}</h2>${o.input != null ? `<label>${esc(o.label || "Name")}<input type="text" maxlength="60" autocomplete="off" enterkeyhint="done"></label>` : ""}
+        <div class="mt-btns"><button type="button" data-no>Cancel</button><button type="submit" class="go${o.del ? " mt-delgo" : ""}">${esc(o.yes)}</button></div></form>`;
+      const inp = d.querySelector("input"); if (inp) inp.value = o.input;
+      let out = null;
+      d.querySelector("form").addEventListener("submit", () => { out = inp ? inp.value : true; });
+      d.querySelector("[data-no]").onclick = () => d.close();
+      d.addEventListener("click", (e) => { if (e.target === d) d.close(); });
+      d.addEventListener("close", () => { d.remove(); done(out); });
+      document.body.appendChild(d); d.showModal(); if (inp) inp.select();
+    });
+  }
+
   // ---------- saved routes ----------
   let saved = store.get("motoRoutes", []);
-  function saveRoute() {
+  async function saveRoute() {
     if (!route) return;
-    const name = prompt("Name this route", route.name || "My adventure route");
-    if (name == null) return;
+    const name = await box({ title: "Name this route", label: "Route name", input: route.name || "My adventure route", yes: "Save" });
+    if (name == null || !route) return;
     const entry = { id: Date.now().toString(36), name: name.trim() || route.name || "My adventure route", pts: planPts.slice(), loop: !route.file && planLoop, style: planStyle, km: Math.round(route.km), at: Date.now(),
       line: encode6(route.line), parts: route.parts.map((x) => [x.name, x.say, x.text, x.a, x.b, +(x.km || 0).toFixed(2)]), time: route.time,
       ...(route.file ? { file: 1, ends: route.pts.slice(0, 2), wpts: (route.wpts || []).slice(0, 60) } : {}) };

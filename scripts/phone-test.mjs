@@ -29,7 +29,7 @@ import { fileURLToPath } from "node:url";
 import { fetchRetry } from "./ci/fetch-retry.mjs";
 import { safeAreaCss, layoutProblems, LAYOUT_ARGS } from "./layout-check.mjs";
 
-const LIVE = "https://allduf.github.io/trail-finder/";
+const LIVE = "https://trailfinderapp.ca/";   // the live site (the old github.io address no longer serves the data files: ADV fuel and camps answered "not found", review C11)
 const BROWSER = process.env.BROWSER || "webkit";
 const OUT = process.env.OUT || "phone-test-shots";
 // PART: "phone" (every sport at iPhone size, App builds, My rides, sign-in) or "computer" (the website at computer size);
@@ -71,7 +71,7 @@ const server = createServer(async (req, res) => {
   } catch {
     try {
       // Last winter's photos (Skiing 3D) are their own site, next to this one.
-      const r = await fetchRetry(/^trail-finder-winter2?\//.test(path) ? new URL("../" + path, LIVE) : LIVE + path);
+      const r = await fetchRetry(/^trail-finder-winter2?\//.test(path) ? "https://allduf.github.io/" + path : LIVE + path);
       res.writeHead(r.status, { "content-type": r.headers.get("content-type") || "application/octet-stream" }).end(Buffer.from(await r.arrayBuffer()));
     } catch { res.writeHead(502).end(); }
   }
@@ -1310,6 +1310,18 @@ async function sportRun(sport, dev) {
       if (got.styles) throw new Error("style buttons show on a file's route (they would plan it again)");
       if (!got.pts) throw new Error("the file's point isn't listed");
       if (!got.ride) throw new Error("no Ride it on the file's route");
+      // Save asks for the name in the app's own box, not the browser's (ADV review C7, 2026-12-08: Save a route, remove
+      // a point and delete a bike opened plain browser boxes).
+      let browserBox = 0; const onBox = (d) => { browserBox++; d.dismiss().catch(() => {}); };
+      page.on("dialog", onBox);
+      await page.evaluate(() => document.querySelector('#mtRoute [data-r="save"]').click());
+      const box = await page.waitForFunction(() => { const d = document.querySelector("dialog.mt-box[open]"), i = d && d.querySelector("input"); return i ? { v: i.value, h: d.querySelector("h2").textContent } : null; }, null, { timeout: 2000 })
+        .then((h) => h.jsonValue()).catch(() => null);
+      page.off("dialog", onBox);
+      if (browserBox) throw new Error("Save opened the browser's own box");
+      if (!box || box.h !== "Name this route" || !box.v) throw new Error("Save didn't ask for the route's name in the app's own box: " + JSON.stringify(box));
+      await page.evaluate(() => document.querySelector("dialog.mt-box [data-no]").click());
+      if (await page.evaluate(() => !!document.querySelector("dialog.mt-box") || JSON.parse(localStorage.getItem("tf:motoRoutes") || "[]").length)) throw new Error("Cancel on the name box left the box open or saved the route");
       // 2-second rule: a long file (30,000 points, about 2.5 MB) opens on Plan a route in under 2 s, timed in the page.
       const big = `<?xml version="1.0"?><gpx version="1.1" xmlns="http://www.topografix.com/GPX/1/1"><trk><name>Long file</name><trkseg>${Array.from({ length: 30000 }, (_, i) => `<trkpt lat="${(50.3 + i * 0.00012).toFixed(6)}" lon="${(-122.8 + Math.sin(i / 300) * 0.05).toFixed(6)}"><ele>500</ele><time>2026-06-01T10:00:00Z</time></trkpt>`).join("")}</trkseg></trk></gpx>`;
       await page.evaluate(() => { window.__gpxT0 = 0; window.__gpxT1 = 0; document.addEventListener("change", () => { window.__gpxT0 = performance.now(); }, { capture: true, once: true }); });
@@ -1461,6 +1473,48 @@ async function sportRun(sport, dev) {
       if (!/^set/.test(r.n) || !(r.inMin > 0 && r.inMin <= 30.5)) throw new Error(`the phone's notification is set wrong: ${JSON.stringify(r)}`);
       if (!/off$/.test(r.n)) throw new Error("the phone's notification stayed set after the ride stopped");
       if (r.title !== "Are you OK?" || !/haven't moved for 30 minutes/.test(r.body)) throw new Error(`notification words: ${r.title} / ${r.body}`);
+    }, 0);
+    // ADV review 2026-12-08 (C5, C6): "asdfgh" in Plan a route answered "A ride from Ardagh" (the place search is loose
+    // with letters), and the heading read "ADV routes near ..." for a moment before the ride's own.
+    await step(p, sport, "Ask: letters that name no place plan no ride, and the heading doesn't flash", async () => {
+      const r = await page.evaluate(async () => {
+        const PS = window.tfPlaceSearch, A = window.tfAsk; if (!PS || !A) return { skip: 1 };
+        const keep = PS.search, c = { lat: 50.0, lng: -123.1 };
+        PS.search = async (q) => (/asdfgh/i.test(q) ? [{ name: "Ardagh", lat: c.lat + 0.3, lon: c.lng, ca: true, kind: "Hamlet" }] : /squamihs/i.test(q) ? [{ name: "Squamish", lat: c.lat - 0.3, lon: c.lng, ca: true, kind: "Town" }] : []);
+        const heads = []; let ob = null;
+        const C = window.tfAiConsent, ask = C && C.ask; if (C) C.ask = async () => false;   // the words are read on the phone
+        try {
+          const run = Promise.race([A.open("asdfgh to squamihs", { plan: true }), new Promise((ok) => setTimeout(ok, 15000))]);
+          const dlg = [...document.querySelectorAll("dialog[open]")].find((d) => d.querySelector(".ask-head"));
+          if (!dlg) return { err: "Ask didn't open" };
+          const note = () => { const e = dlg.querySelector(".ask-said"); if (e && heads[heads.length - 1] !== e.textContent) heads.push(e.textContent); };
+          ob = new MutationObserver(note); ob.observe(dlg, { childList: true, subtree: true, characterData: true });
+          await run;
+          note();
+          const text = dlg.textContent; dlg.close();
+          return { heads, text: text.slice(0, 600) };
+        } finally { PS.search = keep; if (C) C.ask = ask; if (ob) ob.disconnect(); }
+      });
+      if (r.skip) return;
+      if (r.err) throw new Error(r.err);
+      if (/Ardagh/.test(r.text) || r.heads.some((h) => /Ardagh/.test(h))) throw new Error("letters that name no place were read as a place: " + r.heads.join(" | "));
+      if (!/Couldn't find “asdfgh”/.test(r.text)) throw new Error("no line saying the place wasn't found: " + r.text.slice(0, 200));
+      if (r.heads.some((h) => /ADV routes near/.test(h))) throw new Error("the heading flashed: " + r.heads.join(" | "));
+    }, 0);
+    // ADV review 2026-12-08 (C8): the Layers count said 5 on the computer and 4 on the phone for the same layers,
+    // because the computer's "Tilt for 3D" setting was counted as a layer.
+    await step(p, sport, "Layers count: the tilt setting is not a layer", async () => {
+      const r = await page.evaluate(async () => {
+        const t = document.getElementById("tilt3dBtn"), box = document.querySelector(".lm-moto input[type=checkbox]"), n = () => document.getElementById("layersN").textContent;
+        if (!t || !box) return { skip: 1 };
+        const keep = [t.getAttribute("aria-pressed"), t.style.display, t.hidden];
+        const flip = async () => { box.click(); box.click(); await new Promise((ok) => setTimeout(ok, 400)); };   // twice: the same layers, counted again (the count waits 150 ms)
+        t.setAttribute("aria-pressed", "false"); await flip(); const off = n();
+        t.setAttribute("aria-pressed", "true"); t.style.display = "flex"; t.hidden = false; await flip(); const on = n();
+        if (keep[0] == null) t.removeAttribute("aria-pressed"); else t.setAttribute("aria-pressed", keep[0]); t.style.display = keep[1]; t.hidden = keep[2]; await flip();
+        return { off, on };
+      });
+      if (!r.skip && r.off !== r.on) throw new Error(`Layers said ${r.off} with Tilt for 3D off and ${r.on} with it on`);
     }, 0);
     await step(p, sport, "Rider road report asks before it posts", async () => {
       const r = await page.evaluate(async () => {
