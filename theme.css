@@ -314,8 +314,6 @@ label.toggle.off { background: transparent; border: 1px dashed var(--line); box-
 .layers-menu .lm-looks { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
 .map-tools .layers-menu .lm-looks button { justify-content: center; padding-left: 4px; padding-right: 4px; font-size: .85rem; }
 .map-tools .layers-menu .lm-looks button[aria-pressed="true"] { background: var(--forest); border-color: var(--forest); color: #fff; }
-.layers-menu .lm-more summary { cursor: pointer; font-size: .85rem; font-weight: 600; color: var(--muted); padding: 4px 2px; }
-.layers-menu .lm-more .lm-list { margin-top: 6px; }
 /* 4 map style tiles (alex, 2026-10-24) and on/off switches instead of Off/On pills */
 .layers-menu .lm-top { display: none; }
 .layers-menu .lm-tiles { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }

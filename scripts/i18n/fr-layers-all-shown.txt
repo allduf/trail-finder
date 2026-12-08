@@ -1,0 +1,1 @@
+Layers shows every layer in one list, with Sun and shade next to Radar, Clouds and Smoke. ||| Couches montre toutes les couches dans une seule liste, avec Soleil et ombre à côté de Radar, Nuages et Fumée.
