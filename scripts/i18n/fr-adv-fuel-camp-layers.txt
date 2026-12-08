@@ -1,1 +1,2 @@
 Adventure moto: Fuel & camp keeps the layers you had on, and a second tap takes its own layers off again. ||| Moto d'aventure : Essence et camping garde les couches que vous aviez activées, et un second toucher retire les siennes.
+Add a note first (optional) ||| Ajouter d'abord une note (facultatif)

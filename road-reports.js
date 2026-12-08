@@ -192,7 +192,7 @@
         : `<p class="mt-note">No rider reports within 300 m in the last few weeks.</p>`;
       const form = signedIn()
         ? `<div class="rr-form"><p class="mt-note">Seen something on this road? Pick what it is, then confirm: it posts at this spot${navigator.onLine ? "" : " when you're back online"}. Everyone can read it (never your name or email).</p>
-          <input type="text" maxlength="280" aria-label="Optional note" placeholder="Optional note first, like “gate locked at 12 km”">
+          <input type="text" maxlength="280" aria-label="Optional note" placeholder="Add a note first (optional)">
           <div class="rr-pick" role="group" aria-label="Report this road">${Object.entries(KINDS).map(([c, k]) => `<button type="button" data-rr="${c}">${window.tfLine ? window.tfLine(k.icon, 16) : ""}${esc(k.label)}</button>`).join("")}</div>
           <div class="rr-sure" hidden><p></p><div class="rr-pick"><button type="button" class="go" data-rr-yes>Post it</button><button type="button" data-rr-no>Cancel</button></div></div>
           <p class="mt-note rr-msg" role="status">${waiting ? `${waiting === 1 ? "1 report" : `${waiting} reports`} waiting for signal to post.` : ""}</p></div>`
