@@ -1491,6 +1491,7 @@ body.sport-alt #rideMapBtn { display: none !important; }
         <div class="lm-head lm-tools-head">Tools</div>
         <div class="lm-list">
         <button id="offlineBtn" type="button" aria-pressed="false" title="Save an area's map, trails and forest roads on this device for use with no signal">⤓ Offline maps</button>
+        <button id="layersDefBtn" type="button" title="Put this sport's map style and layers back as they are on a new device">↺ Default layers</button>
         </div>
       </div>
       <button id="locate" type="button" aria-label="My location">◎ My location</button>
@@ -8218,7 +8219,12 @@ out body;`;
   window.addEventListener("tf:sport", (e) => {
     const sp = e.detail || store.get("sport", ""), want = sp === "moto" ? store.get("roadsMoto", true) : store.get("roads", false);
     if (want === state.roads) return;
-    state.roads = want; syncRoadsBtn(); loadRoads(); drawRoads(); renderKey(); layerStats(); drawRoadExtras();
+    state.roads = want;
+    // Phones load no roads with Forest roads and Logging areas off: the ones Adventure moto loaded don't stay behind as
+    // plain lines in the next sport (Sport switch test, 2026-12-08); they load again where needed.
+    if (!want && !state.areas && phoneMQ.matches) roadData.forEach((z, id) => { if (z) { roadData.delete(id); roadLoads.delete(id); } });
+    keyWas["Forest roads"] = want;   // the sport's own setting, not the rider turning it on: the Key doesn't pop open (conditions test 2026-12-08)
+    syncRoadsBtn(); loadRoads(); drawRoads(); renderKey(); layerStats(); drawRoadExtras();
   });
   // "Logging areas" button: cut blocks and motor vehicle closures, on or off by themselves (they come with the road files).
   function syncAreasBtn() {
@@ -10264,6 +10270,7 @@ out tags center qt;`;
 <script src="usage.js?v=__V__"></script>
 <script src="notify.js?v=__V__"></script>
 <script src="closures.js?v=__V__"></script>
+<script src="layers-default.js?v=__V__"></script>
 <script src="status.js?v=__V__"></script>
 <script src="today.js?v=__V__"></script>
 <script src="ask.js?v=__V__"></script>

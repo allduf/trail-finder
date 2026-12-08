@@ -555,7 +555,10 @@ html body :is(#huntPane, #fishPane) .tf-phone { display: none; }
 .sk-now:not([hidden]) { font: inherit; display: flex; flex-wrap: wrap; gap: 3px 12px; width: 100%; text-align: left; padding: 9px 12px; border-radius: 12px; border: 1px solid var(--line); background: var(--chip); color: var(--fg); font-size: .82rem; cursor: pointer; }   /* clear of the 3D map's credits line, like the other sports' Key */
 @media (max-width: 760px) {
   html body :is(#huntPane, #fishPane) .tf-phone { display: flex; }
-  details.legend[open] { max-height: 45vh; overflow: auto; }
+  /* Never up to the map's top buttons (Sport, Layers, 3D): Skiing's open Key reached over the Sport button (conditions
+     test 2026-12-08). The map shows between them and the sheet (--sheet-vis) over the tab bar (--nav-h). */
+  details.legend[open] { max-height: max(120px, min(45vh, calc(100vh - var(--nav-h, 58px) - var(--sheet-vis, 190px) - 150px))); overflow: auto; }
+  .mapwrap.is3d details.legend[open] { max-height: max(120px, min(45vh, calc(100vh - var(--nav-h, 58px) - var(--sheet-vis, 190px) - 196px))); }
   /* the map's sheet: the same in every sport */
   .brand h1 { flex: none; font-size: 0; gap: 0; }
   body.sport-alt .peek-search { display: inline-flex; }

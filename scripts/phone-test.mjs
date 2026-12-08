@@ -221,6 +221,40 @@ async function sportRun(sport, dev) {
     const want = { ski: "tfWebcams", hunt: "tfHunt", fish: "tfFish", moto: "tfMoto", hike: "tfHike" }[sport];
     if (want) { const ok = await page.evaluate((k) => !!window[k], want); note(p, sport, "Its own scripts loaded", ok, `${want} missing after picking it`); }
   }
+  // Layers' "Default layers" (alex 2026-12-08: "in every sport we should have a button in layer 'default' to come back at
+  // all the default layer"): its list of each sport's first-open layers (layers-default.js FIRST) matches what a new
+  // device opens with, and one tap puts changed switches and the map style back, well under 2 s.
+  await step(p, sport, "Default layers matches a new device and puts layers back", async () => {
+    await page.waitForFunction(() => window.tfLayersDefault && window.tfLayersDefault.switches().length > 4, null, { timeout: 10000 });
+    await page.waitForTimeout(1500);   // the sport's own switches settle
+    const fresh = await page.evaluate(() => window.tfLayersDefault.diff());
+    if (fresh.length) throw new Error(`a new device differs from layers-default.js FIRST: ${fresh.join(", ")}`);
+    const changed = await page.evaluate(() => {
+      // Two switches that don't move the map (Elevation lines zooms in) or open a time bar (the weather ones).
+      window.__ldView = [window.tfLeaflet.getCenter(), window.tfLeaflet.getZoom()];
+      // A shared one and three of the sport's own list, which redraws after each tap: Default layers must still
+      // put every one back, code review 2026-12-08), each found again before its tap.
+      const D = window.tfLayersDefault, sw = D.switches().filter((x) => !/^(radar|cloud|smoke|shade|contour)Btn$/.test(x.id));
+      const own = sw.filter((x) => !x.closest(".lm-list")), picks = own.length >= 3 ? [sw.find((x) => x.closest(".lm-list")), ...own.slice(-3)] : sw.slice(-4);
+      picks.filter(Boolean).map(D.keyOf).forEach((k) => { const x = D.switches().find((y) => D.keyOf(y) === k); if (x) x.click(); });
+      return D.diff();
+    });
+    if (changed.length < 2) throw new Error(`tapping four switches changed only: ${changed.join(", ") || "nothing"}`);
+    await page.evaluate(() => { const m = document.getElementById("layersMenu"); if (m.hidden) document.getElementById("layersBtn").click(); });
+    await page.waitForFunction(() => !document.getElementById("layersDefBtn").disabled, null, { timeout: 3000 }).catch(() => {});
+    if (await page.evaluate(() => document.getElementById("layersDefBtn").disabled)) throw new Error("Default layers stayed greyed out after switches changed");
+    const ms = await page.evaluate(() => { const t = performance.now(); document.getElementById("layersDefBtn").click(); return performance.now() - t; });
+    await page.waitForTimeout(800);
+    const left = await page.evaluate(() => window.tfLayersDefault.diff());
+    if (left.length) throw new Error(`still not the default after the tap: ${left.join(", ")}`);
+    if (ms > 2000) throw new Error(`the tap took ${Math.round(ms)} ms`);
+    await page.evaluate(() => { if (!document.getElementById("layersMenu").hidden) document.getElementById("layersBtn").click(); const v = window.__ldView; if (v) window.tfLeaflet.setView(v[0], v[1], { animate: false }); });
+    await page.waitForFunction(() => document.getElementById("layersMenu").hidden, null, { timeout: 3000 }).catch(() => {});
+    if (!(await page.evaluate(() => document.getElementById("layersMenu").hidden))) await page.keyboard.press("Escape");
+    // A layer turned on above pops its Key open (the first time, by design): folded again like a rider would, once it has.
+    await page.waitForTimeout(1500);
+    await page.evaluate(() => document.querySelectorAll("details.legend[open]").forEach((d) => { d.open = false; }));
+  }, 0);
   // Adventure moto's first-open Layers are alex's setup (2026-12-08, his computer's Layers): ADV topo, Rider road reports,
   // Ferries, Forest roads, Closures and warnings on; everything else off. Forest roads and Closures are ADV's own (MTB keeps its).
   if (sport === "moto") {
