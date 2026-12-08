@@ -1516,6 +1516,51 @@ async function sportRun(sport, dev) {
       });
       if (!r.skip && r.off !== r.on) throw new Error(`Layers said ${r.off} with Tilt for 3D off and ${r.on} with it on`);
     }, 0);
+    // ADV review 2026-12-08 (B8): a typed 4 h loop showed the same "Picking points" line for 12 s, which read as stuck.
+    // The search now says what it is on. Here the route server answers nothing, so only the words are checked.
+    await step(p, sport, "Typed loop: the search says what it is working on", async () => {
+      const VAL = "https://valhalla1.openstreetmap.de/**";
+      await page.route(VAL, (r) => r.fulfill({ status: 200, contentType: "application/json", headers: { "access-control-allow-origin": "*" }, body: "{}" }));
+      try {
+        const seen = await page.evaluate(async () => {
+          const seen = [], box = document.getElementById("mtRoute"), risk = window.tfRiskOk;
+          const ob = new MutationObserver(() => { const e = box.querySelector("p.mt-note"), t = e && e.textContent; if (t && seen[seen.length - 1] !== t) seen.push(t); });
+          ob.observe(box, { childList: true, subtree: true, characterData: true });
+          window.tfRiskOk = async () => true;
+          try { await Promise.race([window.tfMoto.trip.planAsk({ pts: [{ ll: [49.76, -123.07], name: "Test start" }], loop: true, h: 4, style: "mix" }), new Promise((ok) => setTimeout(ok, 20000))]); }
+          finally { window.tfRiskOk = risk; ob.disconnect(); const c = box.querySelector('[data-r="clear"]'); if (c) c.click(); const x = box.querySelector(".mt-x"); if (x && x.offsetParent) x.click(); }
+          return seen;
+        });
+        if (!seen.some((t) => /^Reading the gas stations and campsites around your start/.test(t))) throw new Error("the loop search never said what it was on: " + seen.join(" | "));
+      } finally { await page.unroute(VAL); }
+    }, 0);
+    // ADV review 2026-12-08 (C18): a route typed as Squamish to Pemberton was named "Elaho/Garibaldi to Pemberton",
+    // the map's electoral area at the start, not the place the rider typed.
+    await step(p, sport, "Plan a route: named after the places typed, Ride it on top", async () => {
+      const VAL = "https://valhalla1.openstreetmap.de/**", NOM = /nominatim\.openstreetmap\.org\/reverse/;
+      const S = [49.76, -123.07], E = [49.76, -123.03];
+      const enc = (pts) => { let out = "", la = 0, lo = 0; const one = (v) => { v = v < 0 ? ~(v << 1) : v << 1; while (v >= 0x20) { out += String.fromCharCode((0x20 | (v & 0x1f)) + 63); v >>= 5; } out += String.fromCharCode(v + 63); };
+        for (const [a, b] of pts) { const A1 = Math.round(a * 1e6), B1 = Math.round(b * 1e6); one(A1 - la); one(B1 - lo); la = A1; lo = B1; } return out; };
+      const json = (r, body) => r.fulfill({ status: 200, contentType: "application/json", headers: { "access-control-allow-origin": "*" }, body: JSON.stringify(body) });
+      await page.route(VAL, (r) => (/\/route/.test(r.request().url()) ? json(r, { trip: { legs: [{ shape: enc(Array.from({ length: 11 }, (_, i) => [S[0], S[1] + ((E[1] - S[1]) * i) / 10])), maneuvers: [] }], summary: { length: 4, time: 300 } } }) : json(r, {})));
+      await page.route(NOM, (r) => json(r, { address: { city: "Area D (Elaho/Garibaldi)", county: "Squamish-Lillooet Regional District" } }));
+      try {
+        const { n: name, top } = await page.evaluate(async ([S, E]) => {
+          const risk = window.tfRiskOk; window.tfRiskOk = async () => true;
+          try {
+            await window.tfMoto.trip.planAsk({ style: "mix", pts: [{ ll: S, name: "Test Town" }, { ll: E, name: "Test Village" }] });
+            const box = document.getElementById("mtRoute"), t0 = performance.now(); let n = "";
+            while (performance.now() - t0 < 8000 && !(n = ((box.querySelector(".mt-stats") || {}).previousElementSibling || {}).textContent || "").includes(" to ")) await new Promise((ok) => setTimeout(ok, 100));
+            // alex's pick 2026-12-08 ("Yes, buttons on top"): Ride it and Save sit right under the route's numbers.
+            const st = box.querySelector(".mt-stats"), row = st && st.nextElementSibling, top = !!(row && row.querySelector('[data-r="ride"]') && row.querySelector('[data-r="save"]')) && box.querySelectorAll('[data-r="ride"]').length === 1;
+            const c = box.querySelector('[data-r="clear"]'); if (c) c.click(); const x = box.querySelector(".mt-x"); if (x && x.offsetParent) x.click();
+            return { n, top };
+          } finally { window.tfRiskOk = risk; }
+        }, [S, E]);
+        if (name.trim() !== "Test Town to Test Village") throw new Error(`the route was named "${name.trim()}", not after the places typed`);
+        if (!top) throw new Error("Ride it and Save aren't right under the route's numbers");
+      } finally { await page.unroute(VAL); await page.unroute(NOM); }
+    }, 0);
     await step(p, sport, "Rider road report asks before it posts", async () => {
       const r = await page.evaluate(async () => {
         const A = window.tfAccount; if (!A) return { skip: "no account script" };

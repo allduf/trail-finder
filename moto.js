@@ -1402,7 +1402,7 @@ body:not(.sport-moto) .mt-flybar { display: none !important; }
     });
   }
   // Names for the points (Nominatim, one ask a second, kept for the visit).
-  const wpNames = new Map(), wpQ = [];
+  const wpNames = new Map(), wpQ = [], wpGiven = new Set();   // wpGiven: names the rider typed or picked, not looked up
   const wpKey = (p) => p[0].toFixed(3) + "," + p[1].toFixed(3);
   function wpName(p) {
     const k = wpKey(p);
@@ -2067,7 +2067,10 @@ body:not(.sport-moto) .mt-flybar { display: none !important; }
     const town = (p) => getJ(`https://nominatim.openstreetmap.org/reverse?format=jsonv2&zoom=12&lat=${p[0]}&lon=${p[1]}`, 8000).then((j) => { const d = j.address || {}; return [d.town, d.city, d.village, d.hamlet, d.county].map(placeWord).find(Boolean) || ""; }).catch(() => "");
     // An asked loop is named after the place typed ("4 hour loop from Squamish"), not the regional area there.
     const asked = askLoop && askLoop.name && !/^(Where you are|Your start)$/.test(askLoop.name) && kmBetween(askLoop.at, r.pts[0]) < 0.1 ? askLoop.name : "";
-    const a = asked || await town(r.pts[0]), b = planLoop ? "" : await town(r.pts[r.pts.length - 1]);
+    // The place the rider typed or picked for an end comes before the map's own word for that spot (ADV review C18,
+    // 2026-12-08: Squamish to Pemberton was named "Elaho/Garibaldi to Pemberton", the electoral area around Squamish).
+    const given = (p) => { const k = wpKey(p), n = wpGiven.has(k) ? wpNames.get(k) || "" : ""; return /^(Where you are|Your start)$/.test(n) ? "" : n; };
+    const a = asked || given(r.pts[0]) || await town(r.pts[0]), b = planLoop ? "" : given(r.pts[r.pts.length - 1]) || await town(r.pts[r.pts.length - 1]);
     if (my !== routeSeq || route !== r || r.name) return;
     r.name = a && b && a !== b ? `${a} to ${b}` : a ? `${planLoop ? "Loop from " : "Around "}${a}` : "My adventure route";
     renderRoute();
@@ -2171,7 +2174,7 @@ body:not(.sport-moto) .mt-flybar { display: none !important; }
   }
   function addPlace(p) {
     const pt = [+p.lat.toFixed(5), +p.lon.toFixed(5)];
-    wpNames.set(wpKey(pt), p.name);
+    wpNames.set(wpKey(pt), p.name); wpGiven.add(wpKey(pt));
     planPts.push(pt);
     if (!planning) setPlanning(true);
     planChanged();
@@ -2210,13 +2213,13 @@ body:not(.sport-moto) .mt-flybar { display: none !important; }
       const end = r.line[r.line.length - 1], camps = nearest(campsAll(), end[0], end[1], 3, 25);
       body = `<p><b>${esc(r.name || "Your route")}</b></p>
         <div class="mt-stats"><div><b>${fmtKm(r.km)}</b><span>distance</span></div><div><b>${fmtH(r.time + (tr ? tr.delay : 0))}</b><span>riding, estimate</span></div><div><b>${dirtPct == null ? (r.noSurf ? "–" : "…") : dirtPct + "%"}</b><span>dirt</span></div><div><b>${r.edges ? fmtKm(st.longest) : r.noSurf ? "–" : "…"}</b><span>longest dirt</span></div></div>
+        <div class="mt-row"><button type="button" class="mt-pill go" data-r="ride">${svg(IC.ride, 16)}Ride it</button><button type="button" class="mt-pill" data-r="save">${svg(IC.save, 16)}Save</button><button type="button" class="mt-pill" data-r="gpx">${svg(IC.dl, 16)}GPX</button><button type="button" class="mt-pill" data-r="offline">${svg(IC.dl, 16)}Save offline</button><button type="button" class="mt-pill" data-r="fly">${svg(IC.fly, 16)}Fly it in 3D</button></div>
         ${r.file ? `<div class="mt-warn info">From your GPX file: its line is kept as it is, and read like a planned route for your bike.</div>` : ""}
         ${r.offline ? `<div class="mt-warn info">${svg(IC.cell, 14)} Planned with no signal, from the roads in your saved offline maps. Closures and road reports from today weren't checked: plan again when you have signal.</div>` : ""}
         ${askedHtml(r)}${bar}${fewDirt}${hard}${trafficHtml(r)}${closuresHtml(r)}${fuel}${highHtml(r)}${ferryHtml(r)}${roadsHtml(r)}${cellHtml(r)}
         ${camps.length ? `<details class="mt-fold"><summary>${svg(IC.camp, 14)} Camping near the end (${camps.length})</summary><ul class="mt-list">${camps.map(([d, p]) => `<li style="--c:${PT.camp.c}"><b>${esc(p[2] || "Campsite")}</b><small>${esc(kindLine("camp", p))} · ${fmtKm(d)} from the end</small></li>`).join("")}</ul></details>` : ""}
         ${r.wpts && r.wpts.length ? `<details class="mt-fold"><summary>${svg(IC.pin, 14)} Points in the file (${r.wpts.length})</summary><ul class="mt-list">${r.wpts.map((w) => `<li style="--c:${ACC}"><button type="button" class="mt-go" data-ll="${w.ll[0]},${w.ll[1]}"><b>${esc(w.name || "Point")}</b></button></li>`).join("")}</ul></details>` : ""}
-        ${r.parts.length ? `<details class="mt-fold"><summary>Turns (${r.parts.length})</summary><ol class="mt-note" style="margin:0;padding-left:18px">${r.parts.map((x) => `<li>${esc(x.text)}${x.km >= 0.1 ? ` <i>${fmtKm(x.km)}</i>` : ""}</li>`).join("")}</ol></details>` : ""}
-        <div class="mt-row"><button type="button" class="mt-pill go" data-r="ride">${svg(IC.ride, 16)}Ride it</button><button type="button" class="mt-pill" data-r="save">${svg(IC.save, 16)}Save</button><button type="button" class="mt-pill" data-r="gpx">${svg(IC.dl, 16)}GPX</button><button type="button" class="mt-pill" data-r="offline">${svg(IC.dl, 16)}Save offline</button><button type="button" class="mt-pill" data-r="fly">${svg(IC.fly, 16)}Fly it in 3D</button></div>`;
+        ${r.parts.length ? `<details class="mt-fold"><summary>Turns (${r.parts.length})</summary><ol class="mt-note" style="margin:0;padding-left:18px">${r.parts.map((x) => `<li>${esc(x.text)}${x.km >= 0.1 ? ` <i>${fmtKm(x.km)}</i>` : ""}</li>`).join("")}</ol></details>` : ""}`;
     }
     el.innerHTML = `<header>${svg(IC.plan)}<h3>Plan a route</h3>${window.tfTutorials && window.tfTutorials.has ? window.tfTutorials.button("moto-plan-route", "Watch how it works", { small: true }) : ""}<button type="button" class="mt-x" aria-label="Close">${svg(IC.x, 16)}</button></header><div class="mt-placeslot"></div>${styles}${tools}${wpListHtml()}${body}
       <p class="mt-note">For ${whose(b).replace(/'s$/, "")} (rides grade ${capOf(b)} well)${bike() ? "" : ": no bike is set up yet, so these numbers are for a typical one"}. ${r && r.file ? "Line from your file; surfaces matched to OpenStreetMap roads by Valhalla." : "Routes by Valhalla on OpenStreetMap roads."}</p>${window.tfRiskLine ? window.tfRiskLine() : ""}`;
@@ -3304,6 +3307,9 @@ ${route.line.map((p) => `<trkpt lat="${p[0].toFixed(6)}" lon="${p[1].toFixed(6)}
   let askLoop = null, askSeq = 0;   // { at, name, km, h, turn, kinds }
   const hLabel = (h) => (h % 1 ? fmtH(h * 3600) : `${h} h`);
   async function loopVias(o) {
+    // What it is doing, in words that change (ADV review B8, 2026-12-08: the same line for 12 s read as stuck).
+    const say = (t) => { try { if (o.say) o.say(t); } catch {} };
+    say("Reading the gas stations and campsites around your start…");
     await Promise.all([loadPts("fuel"), loadPts("camp")].map((x) => Promise.resolve(x).catch(() => {})));
     const t0 = Date.now();
     const S = o.at, H = o.h || 0, want = H || o.km;
@@ -3333,6 +3339,7 @@ ${route.line.map((p) => `<trkpt lat="${p[0].toFixed(6)}" lon="${p[1].toFixed(6)}
     let i = 0;
     for (; i < near.length && Date.now() - t0 < 30000; i += 25) {
       const part = near.slice(i, i + 25);
+      say(`Measuring the roads to ${near.length} stops: ${Math.round((100 * i) / near.length)}%`);
       const r = await postJ(`${VALHALLA}/sources_to_targets`, { sources: [{ lat: S[0], lon: S[1] }], targets: part.map((c) => ({ lat: c.ll[0], lon: c.ll[1] })), costing: "motorcycle", costing_options: { motorcycle: costing() } }, 20000).catch(() => null);
       const row = r && r.sources_to_targets && r.sources_to_targets[0];
       kept.push(...part.filter((c, j) => {
@@ -3390,6 +3397,7 @@ ${route.line.map((p) => `<trkpt lat="${p[0].toFixed(6)}" lon="${p[1].toFixed(6)}
     const late = () => Date.now() - t0 > (best ? 40000 : 75000);
     for (let n = 0; n < 7 && w && !late(); n++) {
       tried.push(w);
+      say(best ? `Closest so far: ${H ? fmtH(best.r.time) : fmtKm(best.r.km)}. Trying loop ${tried.length} for one nearer to ${H ? hLabel(H) : fmtKm(o.km)}…` : `Trying loop ${tried.length}…`);
       try {
         const e = est(w.a, w.b), r = await routeOnce([S, w.a.ll, w.b.ll, S], o.excl || [], null);
         answered = true;
@@ -3431,19 +3439,19 @@ ${route.line.map((p) => `<trkpt lat="${p[0].toFixed(6)}" lon="${p[1].toFixed(6)}
     if (o.loop && (o.pts || []).length === 1 && (o.km || o.h) && window.tfRiskOk && !(await window.tfRiskOk("route"))) return;
     if (o.style && STYLES[o.style]) { planStyle = o.style; store.set("motoStyle", planStyle); }
     planLoop = !!o.loop; store.set("motoLoop", planLoop);
-    const pts = (o.pts || []).map((x) => { const q = [+x.ll[0].toFixed(5), +x.ll[1].toFixed(5)]; if (x.name) wpNames.set(wpKey(q), x.name); return q; });
+    const pts = (o.pts || []).map((x) => { const q = [+x.ll[0].toFixed(5), +x.ll[1].toFixed(5)]; if (x.name) { wpNames.set(wpKey(q), x.name); wpGiven.add(wpKey(q)); } return q; });
     if (!pts.length) return;
     askLoop = null; route = null; routeErr = ""; avoidMine = []; store.set("motoAvoid", avoidMine);
     dayStops = o.stops && o.stops.length ? { at: pts[0], list: o.stops, title: o.title || "" } : null;
     const seq = ++askSeq;   // a newer ask or Clear while the loop is being picked wins
     if (planLoop && pts.length === 1 && (o.km || o.h)) {
       planPts = pts; drawWaypoints(); routeErr = ""; $("mtRoute").hidden = false; offProg = "Picking points on the way for your loop…"; renderRoute(true); showCard($("mtRoute"));
-      const v = await loopVias({ at: pts[0], km: o.km || 0, h: o.h || 0, turn: o.turn || 0, excl: o.excl, skip: o.skip });
+      const v = await loopVias({ at: pts[0], km: o.km || 0, h: o.h || 0, turn: o.turn || 0, excl: o.excl, skip: o.skip, say: (t) => { if (seq === askSeq) { offProg = t; renderRoute(true); } } });
       if (seq !== askSeq) return;
       offProg = "";
       if (v && v.down) { routeErr = "The route server didn't answer. Check your signal and try again."; setPlanning(true); renderRoute(); return; }
       if (!v) { routeErr = `No ${planStyle === "dirt" ? "campsites or rec sites" : planStyle === "mix" ? "gas stations or campsites" : "gas stations"} reached by road in the right places for a loop of about ${o.h ? hLabel(o.h) : `${Math.round(o.km)} km`} from here: tap the map where you want to go.`; setPlanning(true); renderRoute(); return; }
-      v.pts.forEach((x) => { const q = [+x.p[0].toFixed(5), +x.p[1].toFixed(5)]; wpNames.set(wpKey(q), realName(x.p[2]) || (x.k === "gas" ? "Gas station" : "Campsite")); pts.push(q); });
+      v.pts.forEach((x) => { const q = [+x.p[0].toFixed(5), +x.p[1].toFixed(5)]; if (!wpGiven.has(wpKey(q))) wpNames.set(wpKey(q), realName(x.p[2]) || (x.k === "gas" ? "Gas station" : "Campsite")); pts.push(q); });
       askLoop = { at: pts[0], name: o.pts[0].name || "", km: o.km || 0, h: o.h || 0, turn: o.turn || 0, kinds: [...new Set(v.pts.map((x) => x.k))] };
     }
     planPts = pts;
