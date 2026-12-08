@@ -280,7 +280,7 @@ ol.ask-plan small { color: var(--muted); font-size: .78rem; flex-basis: 100%; }`
     if (!at && sp === "ski" && (planAsk || planLike(q))) { const m = map.getCenter(); at = { c: [m.lat, m.lng], mid: true }; }
     if (!at && sp === "moto" && (planAsk || motoRide(q) || motoNamed(q, ((await motoRoutes()) || {}).routes || []).length)) {
       if (my !== token) return; const m = map.getCenter(); at = { c: [m.lat, m.lng], mid: true }; }
-    if (!at) { sendUse(0); out.innerHTML = `<p class="ask-note ask-warn">Couldn't find “${esc(p.place)}” on the map. Try the town's name, or move the map there and ask “near here”.</p>`; return; }
+    if (!at) { if (p.headBack) p.headBack(); sendUse(0); out.innerHTML = `<p class="ask-note ask-warn">Couldn't find “${esc(p.place)}” on the map. Try the town's name, or move the map there and ask “near here”.</p>`; return; }
     out.innerHTML = `<p class="ask-wait">Looking ${at.you ? "around you" : at.mid ? "around the middle of the map" : "near " + esc(at.name)}…</p>`;
     try { await ANSWER[sp](p, at, out, () => my !== token); if (my === token) sendUse(out.querySelectorAll("button").length); }
     catch (e) { if (my === token) { sendUse(0); out.innerHTML = `<p class="ask-note ask-warn">Something went wrong (${esc(e.message || e)}). Try again.</p>`; } }
@@ -1278,7 +1278,9 @@ ol.ask-plan small { color: var(--muted); font-size: .78rem; flex-basis: 100%; }`
     // once answered "A ride from Ardagh" (ADV review C5, 2026-12-08). A slip of one letter in four still passes.
     const lev = (a, b) => { let r = [...Array(b.length + 1).keys()]; for (let i = 1; i <= a.length; i++) { const t = [i]; for (let j = 1; j <= b.length; j++) t[j] = Math.min(r[j] + 1, t[j - 1] + 1, r[j - 1] + (a[i - 1] !== b[j - 1])); r = t; } return r[b.length]; };
     const ws = n.split(" ").filter((w) => w.length >= 3);
-    const like = (x) => { const vs = norm(x.name).split(" "); return !ws.length || ws.some((w) => vs.some((v) => v.length >= 2 && (v.startsWith(w) || w.startsWith(v) && v.length >= 3 || lev(w, v) <= Math.max(1, w.length >> 2)))); };
+    // A short form: the same first letter and its letters in order ("hwy" in "highway", "mtn" in "mountain").
+    const sub = (w, v) => { if (w.length > 5 || w[0] !== v[0]) return false; let i = 0; for (const c of v) if (c === w[i]) i++; return i === w.length; };
+    const like = (x) => { const vs = norm(x.name).split(" "); return !ws.length || ws.some((w) => vs.some((v) => v.length >= 2 && (v.startsWith(w) || w.startsWith(v) && v.length >= 3 || lev(w, v) <= Math.max(1, w.length >> 2) || sub(w, v)))); };
     const liked = hits.filter(like);
     if (!liked.length) return null;
     const pool = liked.filter((x) => x.ca).length ? liked.filter((x) => x.ca) : liked;

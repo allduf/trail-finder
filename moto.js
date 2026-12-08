@@ -2310,7 +2310,9 @@ body:not(.sport-moto) .mt-flybar { display: none !important; }
       let out = null;
       d.querySelector("form").addEventListener("submit", () => { out = inp ? inp.value : true; });
       d.querySelector("[data-no]").onclick = () => d.close();
-      d.addEventListener("click", (e) => { if (e.target === d) d.close(); });
+      let downOut = false;   // a tap that starts and ends outside the box closes it (not a drag out of the name field)
+      d.addEventListener("pointerdown", (e) => { downOut = e.target === d; });
+      d.addEventListener("click", (e) => { if (e.target === d && downOut) d.close(); });
       d.addEventListener("close", () => { d.remove(); done(out); });
       document.body.appendChild(d); d.showModal(); if (inp) inp.select();
     });
