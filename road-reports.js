@@ -3,7 +3,9 @@
 // may be out of date", fades as it gets older and stops showing after its kind's number of days (DAYS below).
 // They show three ways, all from moto.js: pins on the map (the flat map, the web 3D map and the phone's native 3D map,
 // through the Moto stops), a section on a tapped road's card (with the form to post one), and Plan a route's closure
-// check (closuresOf / closuresHtml), as a line to check, never as a closure the route goes around on its own.
+// check (closuresOf / closuresHtml): with Today's road conditions on, the route goes around a washout, a locked gate or
+// snow reported in the last 7 days, shown as "Reported on this route", never as "Closed" (alex 2026-12-08); older ones
+// and trees down are listed only.
 // Stored in the Supabase table road_reports (supabase/road-reports.sql). Reading needs no account; posting needs the
 // optional sign-in (account.js), the same as trail reports (reports.js). ⚑ Report and Hide this rider come from
 // moderation.js (kind "road"). With no signal: the last reports read are kept on this phone, and a report made there

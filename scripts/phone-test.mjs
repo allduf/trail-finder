@@ -1430,6 +1430,13 @@ async function sportRun(sport, dev) {
       if (r.fit >= 0 && r.fit < r.lead) throw new Error("the grade line comes before the season line");
       if (r.green) throw new Error("a route outside its months still shows a green line");
     }, 0);
+    // Fable ADV review 2026-12-08: a route was named "Pemberton to Area A (Upper Bridge River Valley)" (a regional
+    // district's electoral area read as a town), and cards said "your Mid ADV" for a bike nobody had set up.
+    await step(p, sport, "Route names and the bike's words", async () => {
+      const r = await page.evaluate(() => { const T = window.tfMoto.trip; return { a: T.placeWord("Area A (Upper Bridge River Valley)"), b: T.placeWord("Electoral Area C"), c: T.placeWord("Squamish-Lillooet Regional District"), d: T.placeWord("Pemberton"), w: T.whose(), mine: !!T.myBike() }; });
+      if (r.a !== "Upper Bridge River Valley" || r.b || r.c || r.d !== "Pemberton") throw new Error(`a district area is read as a town: ${JSON.stringify(r)}`);
+      if (!r.mine && /^your /.test(r.w)) throw new Error(`with no bike set up the card says "${r.w}"`);
+    }, 0);
     await step(p, sport, "Dirt today: three weather models, named", async () => {
       const asked = [];
       const on = (q) => { const u = q.url(); if (/api\.open-meteo\.com\/v1\/forecast/.test(u) && /soil_moisture_0_to_1cm/.test(u)) asked.push(u); };

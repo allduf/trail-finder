@@ -618,4 +618,18 @@
     // ADV review 2026-12-08: a route's card outside its months, and Ride it's list head in Adventure moto.
     [/^Outside this route's usual season \((.+?)\)\.$/, "Hors de la saison habituelle de ce parcours ($1)."],
     [/^Road (\d+) of (\d+)$/, "Route $1 de $2"],
+    // ADV review 2026-12-08: the planned route card (moto.js renderRoute, closuresHtml).
+    [/^Route points \((\d+)\)$/, "Points de l'itinéraire ($1)"],
+    [/^Turns \((\d+)\)$/, "Virages ($1)"],
+    [/^Camping near the end \((\d+)\)$/, "Camping près de l'arrivée ($1)"],
+    [/^Show point ([A-Z0-9]+)$/, "Afficher le point $1"],
+    [/^(Paved|Good gravel|Rough gravel or two-track|Rough two-track|Very rough) ([\d.,]+ k?m)$/, function (m, g, d) { return tt(g) + " " + d; }],
+    [/^Grade (\d): ([\d.,]+ k?m)$/, "Cote $1 : $2"],
+    [/^([\d.,]+ k?m) from the end$/, "à $1 de l'arrivée"],
+    [/^Every road on it is within (your|a) (.+)'s grade, from the map's surface data\.$/, function (m, w, b) { return "Toutes les routes de l'itinéraire sont dans la cote " + (w === "your" ? "de votre " : "d'une ") + b + ", selon les données de surface de la carte."; }],
+    [/^Mapped gas stations are at most (.+?) apart \((?:your estimated range|estimated range of a (.+?)): (\d+) km with 20% left\)\. (\d+) stations? on the way\.$/, function (m, d, b, r, n) { return "Les stations-service cartographiées sont à " + d + " au plus l'une de l'autre (" + (b ? "autonomie estimée d'une " + b : "votre autonomie estimée") + " : " + r + " km avec 20 % en réserve). " + n + " station" + (n > 1 ? "s" : "") + " en chemin."; }],
+    [/^For (your|a) (.+?) \(rides grade (\d) well\)(: no bike is set up yet, so these numbers are for a typical one)?\.(?: (.+))?$/, function (m, w, b, g, no, rest) { return "Pour " + (w === "your" ? "votre " : "une ") + b + " (roule bien la cote " + g + ")" + (no ? " : aucune moto n'est encore configurée, alors ces chiffres sont ceux d'une moto typique" : "") + "." + (rest ? " " + tt(rest) : ""); }],
+    [/^(Checked with what is saved on this phone \(no signal\)|Checked): forest road status and gates \(BC and Alberta from the government and OpenStreetMap, the rest of Canada from OpenStreetMap\), motor vehicle closures, reserves, wildfire closures and evacuations, and every province's 511 \(highway closures, washouts, bridges out, incidents, roadwork, winter road conditions\), checked again every 10 minutes while this route is open(?: \(last (.+?)\))?\.(?: (Gates and washouts change faster than any map\.))?$/, function (m, c, at, g) { return (c === "Checked" ? "Vérifié" : "Vérifié avec ce qui est enregistré sur ce téléphone (pas de réseau)") + " : état des chemins forestiers et barrières (C.-B. et Alberta selon le gouvernement et OpenStreetMap, le reste du Canada selon OpenStreetMap), fermetures aux véhicules à moteur, réserves, fermetures et évacuations pour feux de forêt, et le 511 de chaque province (fermetures de routes, affouillements, ponts emportés, incidents, travaux, conditions routières hivernales), vérifié de nouveau toutes les 10 minutes tant que cet itinéraire est ouvert" + (at ? " (dernière fois à " + at + ")" : "") + "." + (g ? " Les barrières et les affouillements changent plus vite que n'importe quelle carte." : ""); }],
+    [/^Couldn't load (.+)$/, function (m, x) { return "Impossible de charger : " + x.split(", ").map(tt).join(", "); }],
+    [/^: try again with signal\. Gates and washouts change faster than any map\.$/, " : réessayez avec du réseau. Les barrières et les affouillements changent plus vite que n'importe quelle carte."],
   ];

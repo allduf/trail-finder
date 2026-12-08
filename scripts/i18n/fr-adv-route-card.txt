@@ -1,0 +1,35 @@
+Adventure moto: the planned route card now reads in French, a route is no longer named after a regional district area, and cards no longer say "your bike" before a bike is set up. ||| Moto d'aventure : la fiche d'un itinéraire planifié se lit maintenant en français, un itinéraire n'est plus nommé d'après un secteur de district régional, et les fiches ne disent plus « votre moto » avant qu'une moto soit configurée.
+Most dirt ||| Surtout de la terre
+gravel first ||| le gravier d'abord
+Mix ||| Mixte
+some dirt ||| un peu de terre
+Paved ||| Asphalte
+back roads ||| petites routes
+Change it ||| Modifier
+From where I am ||| De ma position
+longest dirt ||| plus long tronçon de terre
+Leaving ||| Départ
+When you leave ||| Heure du départ
+Go around ||| Contourner
+Road closures and conditions ||| Fermetures et état des routes
+Fly it in 3D ||| Le survoler en 3D
+Route style ||| Style d'itinéraire
+Surfaces along the route ||| Surfaces le long de l'itinéraire
+Type a place to add to the route ||| Tapez un lieu à ajouter à l'itinéraire
+Good gravel ||| Bon gravier
+Rough gravel or two-track ||| Gravier rude ou chemin à deux traces
+Rough two-track ||| Chemin à deux traces rude
+Very rough ||| Très rude
+Cell signal likely on about all of it (LTE or 5G, ISED's coverage data). ||| Réseau cellulaire probable sur presque tout l'itinéraire (LTE ou 5G, données de couverture d'ISDE).
+Gates and washouts change faster than any map. ||| Les barrières et les affouillements changent plus vite que n'importe quelle carte.
+Routes by Valhalla on OpenStreetMap roads. ||| Itinéraires calculés par Valhalla sur les routes d'OpenStreetMap.
+Line from your file; surfaces matched to OpenStreetMap roads by Valhalla. ||| Tracé de votre fichier; surfaces associées aux routes d'OpenStreetMap par Valhalla.
+Rider road reports from the last 30 days are included: reported by riders, may be out of date. ||| Les signalements de motocyclistes des 30 derniers jours sont inclus : signalés par des motocyclistes, peuvent ne plus être à jour.
+Rider road reports from the last 30 days are included: reported by riders, may be out of date. The route goes around washouts, locked gates and snow reported in the last 7 days. ||| Les signalements de motocyclistes des 30 derniers jours sont inclus : signalés par des motocyclistes, peuvent ne plus être à jour. L'itinéraire contourne les affouillements, les barrières verrouillées et la neige signalés dans les 7 derniers jours.
+dirt ||| terre
+fee ||| payant
+rider road reports ||| signalements de motocyclistes
+forest roads ||| chemins forestiers
+parks and closures ||| parcs et fermetures
+wildfires ||| feux de forêt
+road events ||| événements routiers
