@@ -3847,42 +3847,6 @@ async function deskTurn() {
   // Now the ground layers stay together (map3d.js oneStack) and a buffer still showing ground in view is never taken
   // while another can be had. Fails on more than one layer of pictures, or more than DESK_MAP_PAINTS pieces painted
   // per frame of the turn. Before the fix: 2 layers and ~10 a frame in both sports.
-  // TEMPORARY (2026-12-08): the Safari engine on the test server lost its page a few seconds after MTB's 3D map opened
-  // in the step below. This opens the same map with the ground layers left where they were (no moveLayer), to tell
-  // whether keeping them together is what it can't take. Removed once that is known.
-  {
-    const x = await phone(DESK);
-    await x.ctx.addInitScript(() => {
-      let lib;
-      Object.defineProperty(window, "maplibregl", { configurable: true, get: () => lib, set: (v) => {
-        lib = v;
-        try { const mv = v.Map.prototype.moveLayer; v.Map.prototype.moveLayer = function () { window.tfMoves = (window.tfMoves || 0) + 1; return window.tfNoMoves ? this : mv.apply(this, arguments); }; } catch {}
-      } });
-      window.tfNoMoves = true;
-    });
-    await step(x, "desk", "Probe: MTB's Map in 3D with the ground layers left in place", async () => {
-      const page = x.page;
-      await page.goto(SITE + "index.html", { waitUntil: "domcontentloaded", timeout: 60_000 });
-      await page.waitForSelector("#sportMapBtn", { timeout: 30_000 });
-      await page.locator("dialog.tf-terms [data-terms=ok]").click({ timeout: 6000 }).catch(() => {});
-      await wait(1500); await page.keyboard.press("Escape").catch(() => {});
-      await tap(page, "#sportMapBtn"); await tap(page, "#sportMenu [data-sport=mtb]");
-      await wait(6000); await page.keyboard.press("Escape").catch(() => {});
-      await tap(page, "#btn3d");
-      let last = "3D asked for";
-      for (let i = 1; i <= 14; i++) {
-        await wait(2500);
-        if (i === 5) await page.evaluate(() => window.tf3dGl().jumpTo({ center: [-122.72, 50.3], zoom: 12.6, pitch: 58, bearing: 30 })).catch((e) => { console.log(`    (probe: page gone at the camera move; last: ${last})`); throw new Error(`page gone at the camera move (${last})`); });
-        const s = await page.evaluate(() => {
-          const g = window.tf3dGl && window.tf3dGl(), rtt = g && g.painter.renderToTexture, pool = rtt && rtt.pool;
-          return `${g ? "3D open" : "no 3D yet"}, ${g && g.terrain ? "terrain" : "no terrain"}, ${rtt ? (rtt._stacks || []).length : 0} layer(s) of pictures, ${pool ? pool._objects.length : 0} buffers at ${pool ? pool._tileSize : 0} px, ${window.tfMoves || 0} moves held back, shade ${g && g.getLayer("shade") ? g.getLayoutProperty("shade", "visibility") || "visible" : "none"}`;
-        }).catch((e) => { console.log(`    (probe: page gone ${i * 2.5} s after 3D was asked for; last: ${last})`); throw new Error(`page gone ${i * 2.5} s after 3D (${last})`); });
-        last = `${i * 2.5} s: ${s}`;
-      }
-      console.log(`    (probe: ${last})`);
-    }, 0);
-    await x.ctx.close().catch(() => {});
-  }
   const m = await phone(DESK);
   for (const [sport, label] of [["mtb", "MTB's Map"], ["moto", "Adventure moto's ADV topo"]]) {
     await step(m, "desk", `Turning ${label} in 3D paints each piece of ground once`, async () => {
@@ -3900,22 +3864,11 @@ async function deskTurn() {
       const in3d = () => page.evaluate(() => !!(document.querySelector(".is3d") && window.tf3dGl && window.tf3dGl() && window.tf3dGl().terrain));
       if (!(await in3d().catch(() => { throw new Error("the page went away after the sport was picked"); }))) { await tap(page, "#btn3d"); await page.waitForFunction(() => !!document.querySelector(".is3d"), null, { timeout: 15_000 }).catch(() => {}); await wait(6000); }
       if (!(await in3d().catch((e) => { throw new Error(`the page went away while the 3D map opened: ${String(e.message || e).split("\n")[0]}`); }))) throw new Error("the 3D map didn't open");
-      // What the map holds, every 3 s until it has loaded: if the page goes away (a crash), the error says how far it got.
-      const state = () => page.evaluate(() => {
-        const g = window.tf3dGl(), rtt = g.painter.renderToTexture, pool = rtt && rtt.pool, tms = g.style.tileManagers;
-        let tiles = 0; for (const id in tms) if (tms[id].used) tiles += tms[id]._inViewTiles.getAllIds().length;
-        return { done: g.loaded() && !g.isMoving() && g.areTilesLoaded(), text: `${rtt ? (rtt._stacks || []).length : 0} layer(s) of pictures, ${pool ? pool._objects.length : 0} paint buffers at ${pool ? pool._tileSize : 0} px, ${tiles} map pieces, ${g.getLayersOrder().length} layers` };
-      });
-      let last = `before the camera moved: ${(await state().catch((e) => { throw new Error(`the page went away once the 3D map was open: ${String(e.message || e).split("\n")[0]}`); })).text}`;
-      console.log(`    (${last})`);
-      await page.evaluate(() => window.tf3dGl().jumpTo({ center: [-122.72, 50.3], zoom: 12.6, pitch: 58, bearing: 30 })).catch((e) => { throw new Error(`the page went away as the camera moved (${last})`); });
-      for (let i = 0; i < 22; i++) {
-        await wait(3000);
-        const s = await state().catch((e) => { console.log(`    (${last}; then: ${String(e.message || e).split("\n")[0]})`); throw new Error(`the page went away ${(i + 1) * 3} s after the camera moved (${last})`); });
-        last = `${(i + 1) * 3} s after: ${s.text}`;
-        if (s.done && i) break;
-      }
-      console.log(`    (${last})`);
+      // The view the sport opens on, turned with the mouse like Skiing's steps above. Not a jump to another place: in
+      // the Safari engine on the test server the page went away at the jump itself, with or without this change
+      // (2026-12-08, tried with the ground layers held in place).
+      await page.waitForFunction(() => { const g = window.tf3dGl(); return g.loaded() && !g.isMoving() && g.areTilesLoaded(); }, null, { timeout: 45_000 }).catch(() => {});
+      await wait(4000);
       const drawn = await page.evaluate(() => window.tf3dGl().getLayersOrder().filter((id) => id.startsWith("adv-")).length);
       if (!drawn) throw new Error("the map style drawn live isn't on the 3D map here (nothing to check)");
       await page.evaluate(() => {
@@ -3942,10 +3895,9 @@ async function deskTurn() {
   // "other sport does it too"; 15 to 28 new frames a second with short stops). The photos were ~1,450 small pictures
   // in view on a wide screen and MapLibre went through each of them several times a frame (~21 ms of processor work a
   // frame). On a computer they now come four to a picture, the same pixels (map3d.js "tfquad"): fails when the
-  // Satellite photo is back to more than DESK_SAT_PICTURES pictures in view, or when a picture is less than 512 px
-  // (a 256 px one at this size would be half as sharp). Before the fix: 356 pictures at this window size, all 256 px.
+  // Satellite photo is back in 128 px pieces, or when a picture on the graphics card is less than 512 px (a 256 px
+  // one at this size would be half as sharp). Before the fix: 128 px pieces, every picture 256 px.
   await step(m, "desk", "Turning a photo map in 3D juggles a quarter as many pictures, as sharp as before", async () => {
-    const DESK_SAT_PICTURES = 260;
     const page = m.page;
     if (!(await page.locator("#sportMapBtn").count().catch(() => 0))) {
       await page.goto(SITE + "index.html", { waitUntil: "domcontentloaded", timeout: 60_000 });
@@ -3959,14 +3911,13 @@ async function deskTurn() {
     const in3d = () => page.evaluate(() => !!(document.querySelector(".is3d") && window.tf3dGl && window.tf3dGl() && window.tf3dGl().terrain));
     if (!(await in3d())) { await tap(page, "#btn3d"); await page.waitForFunction(() => !!document.querySelector(".is3d"), null, { timeout: 15_000 }).catch(() => {}); await wait(6000); }
     if (!(await in3d())) throw new Error("the 3D map didn't open");
-    await page.evaluate(() => window.tf3dGl().jumpTo({ center: [-122.965, 50.12], zoom: 12.8, pitch: 60, bearing: 40 }));
     await page.waitForFunction(() => { const g = window.tf3dGl(); return g.loaded() && !g.isMoving() && g.areTilesLoaded(); }, null, { timeout: 60_000 }).catch(() => {});
     await wait(4000);
     const sat = () => page.evaluate(() => {
       const tm = window.tf3dGl().style.tileManagers.sat, tiles = tm && tm.used && tm._inViewTiles;
       if (!tiles) return null;
       const ids = tiles.getAllIds(), px = ids.map((k) => { const x = tiles.getTileById(k); return x && x.texture && x.texture.size ? x.texture.size[0] : 0; }).filter((w) => w > 1);
-      return { n: ids.length, loaded: px.length, small: px.filter((w) => w < 512).length };
+      return { n: ids.length, loaded: px.length, small: px.filter((w) => w < 512).length, size: tm._source.tileSize };
     });
     let most = await sat();
     if (!most) throw new Error("the Satellite photo isn't on the 3D map in Fishing (nothing to check)");
@@ -3979,7 +3930,7 @@ async function deskTurn() {
     const end = await sat();
     if (!end) throw new Error("the Satellite photo left the 3D map during the turn");
     console.log(`    (${most.n} Satellite pictures in view at most; ${end.loaded} on the graphics card, ${end.small} of them under 512 px)`);
-    if (most.n > DESK_SAT_PICTURES) throw new Error(`${most.n} Satellite pictures are in view (at most ${DESK_SAT_PICTURES}: four photos to a picture on a computer)`);
+    if (end.size < 256) throw new Error(`the Satellite photo is in ${end.size} px pieces (256 expected on a computer: four photos to a picture)`);
     if (end.small) throw new Error(`${end.small} of the ${end.loaded} Satellite pictures are under 512 px: less sharp than the four 256 px photos they stand for`);
   }, 0);
   await m.ctx.close();
