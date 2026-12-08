@@ -580,8 +580,11 @@
       for (const [k, v] of Object.entries(st.sources)) if (!PAGE_ONLY.includes(k)) sources[src(k)] = k === "dem" ? { ...v, maxzoom: 12 } : v;
       // The little trees over the woods: builds that draw the elevation lines (NativeContours, "contours") also take
       // their pattern (images below); older ones leave the layer out.
+      // No hill shading on the phones (Low power 3D, 2026-12-08: with Map's new shading (#1184) over native 3D's own
+      // heights, the Android app froze in MTB with Battery Saver on, 306 -> 442 MB, and "isn't responding" covered every
+      // sport after). The 3D ground shows the relief itself; the flat map keeps its shading.
       // ADV topo's close dirt roads start at zoom 13 when its far ones (tfdirt://, page only) are there: from any zoom here.
-      const layers = st.layers.filter((l) => !PAGE_ONLY.includes(l.source) && (l.id !== "trees" || pats))
+      const layers = st.layers.filter((l) => !PAGE_ONLY.includes(l.source) && l.type !== "hillshade" && (l.id !== "trees" || pats))
         .map((l) => { const o = l.source ? { ...l, source: src(l.source) } : { ...l }; if (A && (l.id === "dirt" || l.id === "dirt-halo")) delete o.minzoom; return o; });
       return { sources, layers };
     };
