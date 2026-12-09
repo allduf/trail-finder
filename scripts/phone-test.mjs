@@ -1476,6 +1476,27 @@ async function sportRun(sport, dev) {
       if (!/off$/.test(r.n)) throw new Error("the phone's notification stayed set after the ride stopped");
       if (r.title !== "Are you OK?" || !/haven't moved for 30 minutes/.test(r.body)) throw new Error(`notification words: ${r.title} / ${r.body}`);
     }, 0);
+    // alex 2026-12-08, testing the alarm on his iPhone ("i dont think we should send anything if we lose signal"): with
+    // no connection when the 2 minutes run out, no text opens by itself; the screen stays with Text now and Call 911.
+    await step(p, sport, "Check-in alarm: no text opens by itself with no connection", async () => {
+      const r = await page.evaluate(async () => {
+        const T = window.tfMoto;
+        Object.defineProperty(navigator, "onLine", { configurable: true, get: () => false });
+        try {
+          T.ringTest(2);
+          await new Promise((ok) => setTimeout(ok, 3300));
+          const el = document.querySelector(".mt-alarm");
+          const out = { there: !!el, words: el ? el.querySelector("[data-wait]").textContent : "", text: !!(el && el.querySelector("[data-help]")), call: !!(el && el.querySelector('a[href="tel:911"]')), count: !!(el && el.querySelector("#mtAlarmLeft")) };
+          if (el) el.querySelector("[data-ok]").click();
+          out.closed = !document.querySelector(".mt-alarm");
+          return out;
+        } finally { delete navigator.onLine; }
+      });
+      if (!r.there) throw new Error("with no connection the alarm screen went away when the 2 minutes ran out (a text opened by itself)");
+      if (!/^No connection: no text was opened/.test(r.words) || r.count) throw new Error(`the alarm screen does not say that no text was opened: ${JSON.stringify(r)}`);
+      if (!r.text || !r.call) throw new Error("Text now or Call 911 is missing on the alarm screen with no connection");
+      if (!r.closed) throw new Error("I'm OK did not close the alarm screen");
+    }, 0);
     // ADV review 2026-12-08 (C5, C6): "asdfgh" in Plan a route answered "A ride from Ardagh" (the place search is loose
     // with letters), and the heading read "ADV routes near ..." for a moment before the ride's own.
     await step(p, sport, "Ask: letters that name no place plan no ride, and the heading doesn't flash", async () => {

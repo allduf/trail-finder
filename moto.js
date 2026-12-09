@@ -3103,7 +3103,7 @@ ${route.line.map((p) => `<trkpt lat="${p[0].toFixed(6)}" lon="${p[1].toFixed(6)}
   }
   function openSafe() {
     dlg.innerHTML = `<form method="dialog"><h2>Check-in alarm <button type="button" class="mt-xb" data-x aria-label="Close">✕</button></h2>
-      <p class="mt-note">While you record a ride in Adventure moto: if you haven't moved for this long, the phone rings and asks if you're OK. No answer in 2 minutes and it opens a text to your contact with where you are, ready to send.</p>
+      <p class="mt-note">While you record a ride in Adventure moto: if you haven't moved for this long, the phone rings and asks if you're OK. No answer in 2 minutes and it opens a text to your contact with where you are, ready to send. With no connection the phone still rings, but no text opens by itself.</p>
       <label>Ring after<select id="mtSafeMins">${[15, 30, 45, 60, 90].map((m) => `<option value="${m}"${m === safe.mins ? " selected" : ""}>${m} minutes without moving</option>`).join("")}</select></label>
       <label>Contact's name<input id="mtSafeName" maxlength="40" value="${esc(safe.name)}" placeholder="Sam" autocomplete="off"></label>
       <label>Their phone<input id="mtSafePhone" type="tel" inputmode="tel" maxlength="20" value="${esc(safe.phone)}" placeholder="+1 604 555 0123"></label>
@@ -3185,12 +3185,15 @@ ${route.line.map((p) => `<trkpt lat="${p[0].toFixed(6)}" lon="${p[1].toFixed(6)}
     safeTimer = setInterval(tick, 15000);
     tick();
   }
-  function ring() {
-    let left = 120, ctx = null, beep = 0;
+  // No connection when the 2 minutes run out (alex 2026-12-08, testing the alarm: "i dont think we should send anything
+  // if we lose signal"): no text opens by itself, since it could not go out. The ring stops and the screen stays, with
+  // Text now and Call 911 still there.
+  function ring(secs = 120) {
+    let left = secs, ctx = null, beep = 0;
     const el = document.createElement("div");
     el.className = "mt-alarm"; el.setAttribute("role", "alertdialog");
     el.innerHTML = `<h2>Are you OK?</h2><p>You haven't moved for ${safe.mins} minutes.</p><div class="count" id="mtAlarmLeft">2:00</div>
-      <button type="button" class="big" data-ok>I'm OK</button><p>No answer and a text to ${esc(safe.name || "your contact")} opens with where you are.</p>
+      <button type="button" class="big" data-ok>I'm OK</button><p data-wait>No answer and a text to ${esc(safe.name || "your contact")} opens with where you are.</p>
       <div style="display:flex;gap:10px;flex-wrap:wrap;justify-content:center"><button type="button" class="sec" data-help>Text now</button><a href="tel:911">Call 911</a></div>`;
     document.body.append(el);
     try { ctx = new (window.AudioContext || window.webkitAudioContext)(); } catch {}
@@ -3199,7 +3202,11 @@ ${route.line.map((p) => `<trkpt lat="${p[0].toFixed(6)}" lon="${p[1].toFixed(6)}
     beep = setInterval(tone, 1500); tone();
     alarm = setInterval(() => {
       left--; const m = el.querySelector("#mtAlarmLeft"); if (m) m.textContent = `${Math.floor(left / 60)}:${String(left % 60).padStart(2, "0")}`;
-      if (left <= 0) { end(); sendWhere(true); }
+      if (left > 0) return;
+      if (navigator.onLine) { end(); sendWhere(true); return; }
+      clearInterval(alarm); alarm = -1; clearInterval(beep); try { ctx && ctx.close(); } catch {} ctx = null;   // alarm stays set: no second ring over this screen
+      if (m) m.remove();
+      const w = el.querySelector("[data-wait]"); if (w) w.textContent = "No connection: no text was opened, since it could not be sent from here.";
     }, 1000);
     el.querySelector("[data-ok]").onclick = end;
     el.querySelector("[data-help]").onclick = () => { end(); sendWhere(true); };
@@ -3528,6 +3535,7 @@ ${route.line.map((p) => `<trkpt lat="${p[0].toFixed(6)}" lon="${p[1].toFixed(6)}
     openLog,
     openTrip: async (id) => { await openTrips(); showTrip(id); },   // Ask in plain words (ask.js): one ADV route
     safeOn: () => (safe.on ? safe.mins : 0),   // the Ride page's Check-in alarm row (index.html): minutes when on
+    ringTest: (secs) => { if (!alarm) ring(secs); },   // the phone test: the alarm screen with a short wait
     safeTest: (ln, on) => { if (LNtest !== ln) safeAt = 0; LNtest = ln; if (on) safe = { ...safe, ...on }; return phoneSafe(); },   // the phone test: the phone's own notification
     hub(what) {   // index.html's phone pages: Plan a moto route, saved routes, my bikes, my rides
       if (what === "plan") { const t = document.querySelector('#tabbar [data-nav="moto"]'); if (t) t.click(); setPlanning(true); }
