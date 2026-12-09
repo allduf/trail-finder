@@ -6688,16 +6688,16 @@ out body;`;
     // big buttons, then a list. The "On the map" chips are gone: they repeated Layers (alex picked "Yes, remove them"
     // 2026-12-09, MTB review U1, as for ADV on Dec 8).
     if (page === "find") return `<div class="hub-slot" data-slot="find"></div>${window.tfAsk ? window.tfAsk.html("mtb") : ""}
-      <button type="button" class="hub-now" id="mtbNow" data-no-line${mtbNowHtml ? "" : " hidden"}>${mtbNowHtml}</button>
       <div class="hub-tiles">${tile("search", "✨", "New trails", "how new you pick")}${tile("near", "◎", "Near me", `within ${$("nearKm").value} km`)}${tile("prime", '<span class="dot"></span>', "Prime loam", "damp dirt now")}${tile("photo", "📷", "Which trail?", "from a photo")}</div>
       ${window.tfTutorials && window.tfTutorials.has ? window.tfTutorials.button("new-trails") : ""}
       <div class="hub-sec">What are you looking for?</div>
-      ${card("today", "☀", "Where to ride today", "The best areas for today's weather and dirt")}
+      ${card("today", "☀", "Where to ride today", mtbNowSub || "The best areas for today's weather and dirt")}
       ${card("screen", "▭", "Every trail on screen", "The trails you can see, nearest the middle first. Zoomed far out, draw a square")}`;
     const w = words();
     if (page === "ride") return `<button type="button" class="hub-start" data-hub="start">${w.start}</button>
       <p class="hub-note">${w.note}</p>
       ${mtb ? card("plan", "✎", "Plan a route", "Tap points, or pick the trails you want") : ""}
+      ${mtb && window.tfLoops && window.tfLoops.near ? card("loops", "🔁", "Suggested loops", "From parking near you: Easy, Classic, Technical, Big day") : ""}
       ${mtb ? card("routes", "📂", "Ride a saved route", "Routes you planned and saved") : ""}
       ${mtb ? card("biketrip", "🏕", "Bike trips", "Bikepacking or a base camp: camps, rides, loam each day") : ""}
       ${sportOf() === "moto" && window.tfMoto ? card("moto-safe", "🛡", "Check-in alarm", window.tfMoto.safeOn && window.tfMoto.safeOn() ? `On: rings after ${window.tfMoto.safeOn()} minutes without moving` : "Rings if you stop moving while you record a ride") + card("moto-send", "📍", "Send my location", "A map link of where you are, by text") : ""}
@@ -6954,16 +6954,19 @@ out body;`;
     if (pt.tfHtml !== html) { pt.innerHTML = html; pt.tfHtml = html; }
     pt.hidden = !html;
     if (phoneMQ.matches && sheet.snap === "peek" && !navStack.length && (was !== pt.hidden || Math.abs(snapHeights().peek - sheet.h) > 2)) setSheetH(snapHeights().peek);   // the peek fits it
-    const m = $("mtbNow"); if (m && m.tfHtml !== mtbNowHtml) { m.innerHTML = mtbNowHtml; m.tfHtml = mtbNowHtml; m.hidden = !mtbNowHtml; }
+    // On the Trails page, today's loam here is the grey line of Where to ride today: one row, not a box above that
+    // pushed the page down when it came (alex picked "Yes, one row" 2026-12-09, MTB review U2).
+    const m = hubEl.querySelector('.hub-card[data-hub="today"] small');
+    if (m && m.tfHtml !== mtbNowSub) { m.innerHTML = mtbNowSub || "The best areas for today's weather and dirt"; m.tfHtml = mtbNowSub; }
   }
-  let mtbNowHtml = "", mtbNowT = 0;
+  let mtbNowHtml = "", mtbNowSub = "", mtbNowT = 0;
   async function mtbNow() {
     if (!phoneMQ.matches || isAlt()) return;
     const c = map.getCenter(), k = `${(Math.round(c.lat * 50) / 50).toFixed(2)},${(Math.round(c.lng * 50) / 50).toFixed(2)}`;
     if (staleCells([k]).length) { try { await fetchLoamCells([k]); } catch {} }
     const cell = loamCells.get(k), v = cell && cell.lmi;
     if (isAlt()) return;
-    if (v == null) mtbNowHtml = "";
+    if (v == null) mtbNowHtml = mtbNowSub = "";
     else {
       const lv = lmiLevel(v), col = LMI_RIDE[LMI_LEVELS.indexOf(lv)][0];
       // The sun as its line drawing here: #mtbNow is data-no-line, and Android's web view draws a bare ☀ in colour.
@@ -6972,7 +6975,12 @@ out body;`;
         : isFrozen(cell.frost) ? `<span><span class="dot" style="background:${FROZEN_COLOR}"></span><b>Ground likely frozen here</b> (estimate)</span>${go}`
         : `<span><span class="dot" style="background:${col}"></span><b>Loam here: ${esc(lv[1])}</b> (${v}, estimate)</span>${go}`;
       // The freeze line (middle of 3 models) when the ground freezes somewhere below 3,000 m around here.
-      if (cell.fzNow != null && cell.fzNow !== Infinity && !isSnowy(cell.snow)) mtbNowHtml = mtbNowHtml.replace(go, () => `<span>${cell.fzNow === 0 ? "Ground likely frozen down to the valley" : `Ground likely frozen above ${esc(fzWord(cell.fzNow))}`}</span>${go}`);
+      const fz = cell.fzNow != null && cell.fzNow !== Infinity && !isSnowy(cell.snow) ? (cell.fzNow === 0 ? "Ground likely frozen down to the valley" : `Ground likely frozen above ${esc(fzWord(cell.fzNow))}`) : "";
+      if (fz) mtbNowHtml = mtbNowHtml.replace(go, () => `<span>${fz}</span>${go}`);
+      // The same, short, for the Trails page row (each part its own text, so the French reads each).
+      mtbNowSub = isSnowy(cell.snow) ? `<span>Snow likely on the trails</span> · <span>About ${Math.round(cell.snow)} cm here (estimate)</span>`
+        : isFrozen(cell.frost) ? `<span>Ground likely frozen here</span> (estimate)`
+        : `<span>Loam here: ${esc(lv[1])} (${v}, estimate)</span>${fz ? ` · <span>${fz}</span>` : ""}`;
     }
     syncPeekToday();
   }
@@ -6986,7 +6994,6 @@ out body;`;
     navTo("find", { root: true, snap: "half" });
     $(NOW_ID[sp])?.click();
   });
-  hubEl.addEventListener("click", (e) => { if (e.target.closest("#mtbNow")) { e.stopPropagation(); if (window.tfTodayOpen) window.tfTodayOpen(); } });
   function quick(act) {
     if (act === "search") { setMode("new"); navTo("search"); }
     else if (act === "near") { navTo("results", { snap: "half" }); $("nearBtn").click(); }
@@ -7042,6 +7049,7 @@ out body;`;
     else if (act === "start") { if (window.tfRide) window.tfRide.start(); }
     else if (act === "plan") { if (window.tfPlan) window.tfPlan.open(); }
     else if (act === "routes") { if (window.tfPlan) window.tfPlan.saved(); }
+    else if (act === "loops") { if (window.tfLoops && window.tfLoops.near) window.tfLoops.near(); }
     else if (act === "biketrip") { (window.tfLoadSport ? window.tfLoadSport("mtb") : Promise.resolve()).catch(() => {}).then(() => { const T = window.tfTrips && window.tfTrips.bike; if (T) T.list(); }); }
     else if (act === "offline") { lowerSheet(); $("offlineBtn").click(); }
     else if (act === "season") { if (window.tfSeason && window.tfSeason.open) window.tfSeason.open(); }

@@ -551,7 +551,24 @@ async function sportRun(sport, dev) {
       const r = await page.evaluate(() => ({ secs: [...document.querySelectorAll(".hub-sec")].filter((e) => e.offsetParent).map((e) => e.textContent.trim()), chips: document.querySelectorAll('[data-hub="layer"], [data-hub="layers"]').length }));
       if (r.chips || r.secs.some((t) => /on the map/i.test(t))) throw new Error(`the Trails page still has ${r.chips} layer chip(s) (${r.secs.join(" / ")})`);
     }, 300);
+    // Today's loam is the grey line of Where to ride today, not a box above it that pushed the page down (alex picked
+    // "Yes, one row" 2026-12-09, MTB review U2). Fails without the change (the #mtbNow box).
+    await step(p, sport, "Trails page: one Where to ride today row, no Today box", async () => {
+      await page.evaluate(() => document.querySelector("#tabbar [data-nav=new]").click());
+      await page.waitForTimeout(300);
+      const r = await page.evaluate(() => ({ box: !!document.querySelector("#hub #mtbNow, .hub .hub-now, #mtbNow"), rows: [...document.querySelectorAll('.hub-card[data-hub="today"]')].filter((e) => e.offsetParent).length }));
+      if (r.box || r.rows !== 1) throw new Error(`Trails page: ${r.box ? "the Today box is still there" : ""}${r.rows !== 1 ? ` ${r.rows} Where to ride today row(s)` : ""}`);
+    }, 300);
     await page.keyboard.press("Escape").catch(() => {});
+    // Suggested loops on the Ride page (alex picked "Yes, add it" 2026-12-09, MTB review U3): the row opens the loops of
+    // the riding area nearest the map's middle. Fails without the change (no row).
+    await step(p, sport, "Ride page: Suggested loops opens loops", async () => {
+      await page.evaluate(() => document.querySelector("#tabbar [data-nav=ride]").click());
+      await page.waitForSelector('.hub-card[data-hub="loops"]', { state: "visible", timeout: 8000 });
+      await page.evaluate(() => document.querySelector('.hub-card[data-hub="loops"]').click());
+      await page.waitForFunction(() => document.querySelectorAll("dialog.lp-dlg[open] .lp-areas button").length > 0 && (document.querySelectorAll("dialog.lp-dlg[open] .lp-list li").length > 0 || /no pedal loop|No riding areas|Not enough/i.test(document.querySelector("dialog.lp-dlg[open] .lp-box").textContent)), null, { timeout: 20000 });
+      await page.evaluate(() => { document.querySelector("dialog.lp-dlg").close(); document.querySelector("#tabbar [data-nav=new]").click(); });   // back on Trails, as the steps after expect
+    }, 300);
   }
 
   // Today, in this sport's own words (today.js: a card in the sport's panel; MTB: status.js's Where to ride today).
