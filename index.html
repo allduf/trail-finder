@@ -1477,6 +1477,8 @@ body.sport-alt #rideMapBtn { display: none !important; }
         <button type="button" data-look="safety" title="Before you go: wildfires and their smoke, forest road closures and status, logging areas">⚠ Hazards</button>
         </div>
         <div class="lm-head">Show on the map</div>
+        <!-- Trail colours, as in the Key (alex picked "Yes, add it to Layers" 2026-12-09, MTB review U5). MTB only. -->
+        <div class="lm-colours" id="lmColours" role="group" aria-label="Colour the trails by"><b>Trail colours</b><span><button type="button" data-c="diff">Difficulty</button><button type="button" data-c="type">Type</button><button type="button" data-c="loam">Loam</button></span></div>
         <div class="lm-list lm-overlays">
         <button id="allBtn" type="button" aria-pressed="true" title="Show every MTB trail on the map, old and new, coloured by difficulty">≋ All trails</button>
         <button id="roadsBtn" type="button" aria-pressed="false" title="Show forest service roads and dirt roads, with their status"><span class="lm-nm">⛟ Forest roads<small class="lm-stat" id="roadsStat"></small></span></button>
@@ -8552,6 +8554,12 @@ out body;`;
     return el;
   };
   keyCtl.addTo(map);
+  // The same three buttons in Layers (MTB review U5): one choice, the Key and Layers always in step.
+  document.querySelectorAll("#lmColours button").forEach((b) => b.addEventListener("click", () => {
+    if (state.colorBy === b.dataset.c) return;
+    state.colorBy = b.dataset.c; store.set("colorBy", state.colorBy);
+    renderKey(); render(); loamForView();
+  }));
   const areaSw = (a) => `<li><span class="lg-area" style="background:${a.color}${Math.round(a.fillOpacity * 255 + 40).toString(16)}; border: 1.5px ${a.dashArray ? "dashed" : "solid"} ${a.color}"></span>${a.label}</li>`;
   const keyOpen = new Set();   // which of the legend's map-layer sections the rider opened (closed by default to keep the key short)
   // The first time the rider turns a layer on, its key pops open so they see what the colours mean (alex).
@@ -8569,7 +8577,7 @@ out body;`;
   function renderKey() {
     const popped = popFirstKey();
     const byDiff = state.colorBy === "diff";
-    document.querySelectorAll(".legend .lg-mode button").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.c === state.colorBy)));
+    document.querySelectorAll(".legend .lg-mode button, #lmColours button").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.c === state.colorBy)));
     const sw = (style, label) => `<li><i style="${style}"></i>${label}</li>`;
     const dots = "background: repeating-linear-gradient(90deg, var(--fg) 0 3px, transparent 3px 7px)";
     const unoffSw = FRIEND ? sw(dots, "Unofficial") : "";   // the public map never shows unofficial trails (pubHidden)

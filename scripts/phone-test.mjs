@@ -571,6 +571,19 @@ async function sportRun(sport, dev) {
       await page.waitForFunction(() => document.querySelectorAll("dialog.lp-dlg[open] .lp-areas button").length > 0 && (document.querySelectorAll("dialog.lp-dlg[open] .lp-list li").length > 0 || /no pedal loop|No riding areas|Not enough/i.test(document.querySelector("dialog.lp-dlg[open] .lp-box").textContent)), null, { timeout: 20000 });
       await page.evaluate(() => { document.querySelector("dialog.lp-dlg").close(); document.querySelector("#tabbar [data-nav=new]").click(); });   // back on Trails, as the steps after expect
     }, 300);
+    // Trail colours in Layers, in step with the Key (alex picked "Yes, add it to Layers" 2026-12-09, MTB review U5).
+    // Fails without the change (no #lmColours).
+    await step(p, sport, "Layers: Trail colours switches the Key too", async () => {
+      const r = await page.evaluate(() => {
+        const L = document.querySelector("#lmColours"), b = L && L.querySelector('[data-c="loam"]'), d = L && L.querySelector('[data-c="diff"]');
+        if (!b) return "no Trail colours buttons in Layers";
+        b.click();
+        const keyOn = document.querySelector('.legend .lg-mode [data-c="loam"]').getAttribute("aria-pressed"), on = b.getAttribute("aria-pressed");
+        d.click();
+        return keyOn === "true" && on === "true" && d.getAttribute("aria-pressed") === "true" ? "" : `Loam in Layers left the Key at ${keyOn}, Layers at ${on}`;
+      });
+      if (r) throw new Error(r);
+    }, 300);
   }
 
   // Today, in this sport's own words (today.js: a card in the sport's panel; MTB: status.js's Where to ride today).

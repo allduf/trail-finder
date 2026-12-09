@@ -15,7 +15,8 @@
     hunt: { base: "sat", on: ["satNamesBtn", "k=zones", "k=rules", "k=wind"] },
     moto: { base: "advtopo", on: ["layer=reports", "layer=ferry", "roadsBtn", "closeBtn"] },
   };
-  // Not layers: settings and tools that only live in the same menu (Plan a route and Bike trip on a computer).
+  // Not layers: settings and tools that only live in the same menu (Plan a route and Bike trip on a computer), and
+  // MTB's Trail colours (a colour choice, kept as the Key has it).
   // Satellite Names goes with the map style (below).
   const SKIP = new Set(["tilt3dBtn", "photoBtn", "offlineBtn", "layersDefBtn", "satNamesBtn", "planBtn", "bkTripBtn"]);
   const menu = () => document.getElementById("layersMenu");
@@ -26,7 +27,7 @@
   function switches() {
     const m = menu();
     if (!m) return [];
-    return [...m.querySelectorAll("button[aria-pressed], input[type=checkbox]")].filter((x) => !x.disabled && !SKIP.has(x.id) && !x.closest("#lmTiles, #lmLooks") && shown(x, m) && !!keyOf(x));
+    return [...m.querySelectorAll("button[aria-pressed], input[type=checkbox]")].filter((x) => !x.disabled && !SKIP.has(x.id) && !x.closest("#lmTiles, #lmLooks, #lmColours") && shown(x, m) && !!keyOf(x));
   }
   const sport = () => (document.getElementById("sport") || {}).value || "mtb";
   // With no signal on the saved offline map, the map style is left alone (an online style can't load there).

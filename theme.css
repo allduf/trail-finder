@@ -296,6 +296,12 @@ label.toggle.off { background: transparent; border: 1px dashed var(--line); box-
   background: var(--panel); color: var(--fg); border-radius: 16px; box-shadow: var(--shadow); border: 1px solid var(--line);
   display: flex; flex-direction: column; gap: 6px;
 }
+.layers-menu .lm-colours { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 8px 2px 10px; border-bottom: 1px solid var(--line); }
+.layers-menu .lm-colours b { font-size: .95rem; }
+.layers-menu .lm-colours span { display: flex; gap: 6px; flex-wrap: wrap; justify-content: flex-end; }
+html body .layers-menu .lm-colours button { width: auto; flex: none; min-height: 36px; padding: 0 12px; font: inherit; font-size: .85rem; font-weight: 600; border-radius: 999px; border: 1px solid var(--line); background: var(--chip, #fff); color: var(--fg); cursor: pointer; }
+html body .layers-menu .lm-colours button[aria-pressed="true"] { background: #2f8a3e; border-color: #2f8a3e; color: #fff; }
+body.sport-alt .layers-menu .lm-colours { display: none; }
 .layers-menu .lm-head { font-size: .72rem; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); margin: 6px 2px 0; }
 .layers-menu .lm-head:first-child { margin-top: 0; }
 .layers-menu .lm-style { display: flex; flex-direction: column; gap: 6px; }
