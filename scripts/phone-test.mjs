@@ -551,6 +551,14 @@ async function sportRun(sport, dev) {
       const r = await page.evaluate(() => ({ secs: [...document.querySelectorAll(".hub-sec")].filter((e) => e.offsetParent).map((e) => e.textContent.trim()), chips: document.querySelectorAll('[data-hub="layer"], [data-hub="layers"]').length }));
       if (r.chips || r.secs.some((t) => /on the map/i.test(t))) throw new Error(`the Trails page still has ${r.chips} layer chip(s) (${r.secs.join(" / ")})`);
     }, 300);
+    // Today's loam is the grey line of Where to ride today, not a box above it that pushed the page down (alex picked
+    // "Yes, one row" 2026-12-09, MTB review U2). Fails without the change (the #mtbNow box).
+    await step(p, sport, "Trails page: one Where to ride today row, no Today box", async () => {
+      await page.evaluate(() => document.querySelector("#tabbar [data-nav=new]").click());
+      await page.waitForTimeout(300);
+      const r = await page.evaluate(() => ({ box: !!document.querySelector("#hub #mtbNow, .hub .hub-now, #mtbNow"), rows: [...document.querySelectorAll('.hub-card[data-hub="today"]')].filter((e) => e.offsetParent).length }));
+      if (r.box || r.rows !== 1) throw new Error(`Trails page: ${r.box ? "the Today box is still there" : ""}${r.rows !== 1 ? ` ${r.rows} Where to ride today row(s)` : ""}`);
+    }, 300);
     await page.keyboard.press("Escape").catch(() => {});
   }
 

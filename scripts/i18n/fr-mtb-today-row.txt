@@ -1,0 +1,5 @@
+Mountain biking: today's loam here now shows in the Where to ride today row on the Trails page, so the page no longer jumps when it comes in. ||| Vélo de montagne : le loam d'aujourd'hui ici s'affiche maintenant dans la rangée Où rouler aujourd'hui de la page Sentiers, alors la page ne saute plus quand il arrive.
+Tacky ||| Collant
+Damp, prime loam ||| Humide, loam parfait
+Wet and muddy ||| Mouillé et boueux
+Saturated ||| Saturé

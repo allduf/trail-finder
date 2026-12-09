@@ -653,6 +653,8 @@
     [/^Most rated trails around (.+) are closed or likely under snow now \(estimate\), so no loop is suggested today\.$/, "La plupart des sentiers cotés autour de $1 sont fermés ou probablement sous la neige en ce moment (estimation), alors aucune boucle n'est suggérée aujourd'hui."],
     [/^(1 part|\d+ parts) of the area couldn't be checked for brand-new trails \(OpenStreetMap was busy\)\. Showing saved results\.$/, function (m, p) { return (p === "1 part" ? "1 partie" : p.replace("parts", "parties")) + " de la zone n'a pas pu être vérifiée pour les tout nouveaux sentiers (OpenStreetMap était occupé). Résultats enregistrés affichés."; }],
     [/^No mapped trailhead within ([\d.]+) km or parking within ([\d.]+) km\.$/, function (m, a, b) { return "Aucun départ de sentier cartographié à moins de " + a.replace(".", ",") + " km ni stationnement à moins de " + b.replace(".", ",") + " km."; }],
+    // Where to ride today's grey line on the MTB Trails page (index.html mtbNowSub, MTB review U2)
+    [/^Loam here: (.+) \((\d+), estimate\)$/, function (m, x, n) { return "Loam ici : " + tt(x) + " (" + n + ", estimation)"; }],
     // My rides' own yes/no box (ride.html sure(), MTB review 2026-12-09)
     [/^Delete “(.+)”\? This can't be undone\.$/, "Supprimer « $1 »? C'est irréversible."],
     [/^Discard this (ride|tour|hunt|fishing trip|adventure ride|hike)\? It won't be saved\.$/, function (m, k) { var f = { ride: "cette sortie", tour: "cette sortie de ski", hunt: "cette chasse", "fishing trip": "cette sortie de pêche", "adventure ride": "cette sortie d'aventure", hike: "cette randonnée" }[k]; return "Jeter " + f + "? Elle ne sera pas enregistrée."; }],
