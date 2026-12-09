@@ -6698,7 +6698,6 @@ out body;`;
       <p class="hub-note">${w.note}</p>
       ${mtb ? card("plan", "✎", "Plan a route", "Tap points, or pick the trails you want") : ""}
       ${mtb && window.tfLoops && window.tfLoops.near ? card("loops", "🔁", "Suggested loops", "From parking near you: Easy, Classic, Technical, Big day") : ""}
-      ${mtb ? card("routes", "📂", "Ride a saved route", "Routes you planned and saved") : ""}
       ${mtb ? card("biketrip", "🏕", "Bike trips", "Bikepacking or a base camp: camps, rides, loam each day") : ""}
       ${sportOf() === "moto" && window.tfMoto ? card("moto-safe", "🛡", "Check-in alarm", window.tfMoto.safeOn && window.tfMoto.safeOn() ? `On: rings after ${window.tfMoto.safeOn()} minutes without moving` : "Rings if you stop moving while you record a ride") + card("moto-send", "📍", "Send my location", "A map link of where you are, by text") : ""}
       ${sportOf() === "moto" ? card("moto-plan", "✎", "Plan a moto route", "Most dirt, a mix, or curvy paved roads, for your bike") + card("moto-routes", "📂", "Ride a saved moto route", "Routes you planned and saved") : ""}

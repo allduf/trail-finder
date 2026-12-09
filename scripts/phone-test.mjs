@@ -565,6 +565,8 @@ async function sportRun(sport, dev) {
     await step(p, sport, "Ride page: Suggested loops opens loops", async () => {
       await page.evaluate(() => document.querySelector("#tabbar [data-nav=ride]").click());
       await page.waitForSelector('.hub-card[data-hub="loops"]', { state: "visible", timeout: 8000 });
+      // Planned routes live in Saved only (alex picked "Yes, Saved only" 2026-12-09, MTB review U4).
+      if (await page.evaluate(() => [...document.querySelectorAll('.hub-card[data-hub="routes"]')].some((e) => e.offsetParent))) throw new Error("Ride still has Ride a saved route (planned routes are in Saved only)");
       await page.evaluate(() => document.querySelector('.hub-card[data-hub="loops"]').click());
       await page.waitForFunction(() => document.querySelectorAll("dialog.lp-dlg[open] .lp-areas button").length > 0 && (document.querySelectorAll("dialog.lp-dlg[open] .lp-list li").length > 0 || /no pedal loop|No riding areas|Not enough/i.test(document.querySelector("dialog.lp-dlg[open] .lp-box").textContent)), null, { timeout: 20000 });
       await page.evaluate(() => { document.querySelector("dialog.lp-dlg").close(); document.querySelector("#tabbar [data-nav=new]").click(); });   // back on Trails, as the steps after expect
