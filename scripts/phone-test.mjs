@@ -558,8 +558,42 @@ async function sportRun(sport, dev) {
       await page.waitForTimeout(300);
       const r = await page.evaluate(() => ({ box: !!document.querySelector("#hub #mtbNow, .hub .hub-now, #mtbNow"), rows: [...document.querySelectorAll('.hub-card[data-hub="today"]')].filter((e) => e.offsetParent).length }));
       if (r.box || r.rows !== 1) throw new Error(`Trails page: ${r.box ? "the Today box is still there" : ""}${r.rows !== 1 ? ` ${r.rows} Where to ride today row(s)` : ""}`);
+      // The tile lists new trails only, so it says so (alex picked "Yes, New near me" 2026-12-09, MTB review U9).
+      const near = await page.evaluate(() => { const b = document.querySelector('#hub [data-hub="near"] b'); return b ? b.textContent.trim() : ""; });
+      if (near !== "New near me") throw new Error(`the near tile says "${near}", not "New near me"`);
     }, 300);
     await page.keyboard.press("Escape").catch(() => {});
+    // One place picker on New trails (alex picked "Yes, one picker" 2026-12-09, MTB review U8): before, New trails had its
+    // own Area list, a town box and Near me within, besides the Trails page's Looking in. Fails without the change.
+    await step(p, sport, "New trails: one place picker (Looking in), distance inside Change", async () => {
+      await page.evaluate(() => document.querySelector('#hub [data-hub="search"]').click());
+      await page.waitForSelector("#ntWhere", { state: "visible", timeout: 5000 });
+      const extra = await page.evaluate(() => ["zone", "placeForm", "nearBtn"].filter((id) => { const e = document.getElementById(id); return e && e.getBoundingClientRect().height > 0; }));
+      if (extra.length) throw new Error(`New trails still shows its own ${extra.join(", ")}`);
+      await page.evaluate(() => document.getElementById("ntWhere").click());
+      await page.waitForSelector("#whereSheet:not([hidden]) .ws-km button", { state: "visible", timeout: 3000 });
+      if (!(await page.evaluate(() => { const c = document.querySelector("#whereSheet .ws-chip[data-ws]"); if (c) c.click(); return !!c; })))
+        throw new Error("Where to look shows no areas to pick");
+      await page.waitForTimeout(600);
+      const r = await page.evaluate(() => ({ label: document.getElementById("ntWhereName").textContent, area: document.getElementById("zone").selectedOptions[0].textContent }));
+      if (r.label !== r.area) throw new Error(`Looking in says "${r.label}" but New trails searches "${r.area}"`);
+      await page.evaluate(() => document.getElementById("navBack").click());
+    }, 300);
+    await page.keyboard.press("Escape").catch(() => {});
+    // Saved: one button style and Trails added by riders last (alex picked "Yes, one style" 2026-12-09, MTB review U10).
+    // Before: yellow Add a trail between My trails and Your spots, teal Save a spot, green + New folder.
+    await step(p, sport, "Saved page: one button style, Add a trail last", async () => {
+      await page.evaluate(() => document.querySelector("#tabbar [data-nav=saved]").click());
+      await page.waitForSelector("#hub #spBox .sp-new", { state: "visible", timeout: 8000 });
+      await page.waitForSelector("#hub #rtBox .rt-add", { state: "visible", timeout: 8000 });
+      const r = await page.evaluate(() => {
+        const bg = (sel) => getComputedStyle(document.querySelector(sel)).backgroundColor, top = (sel) => document.querySelector(sel).getBoundingClientRect().top;
+        return { bgs: [bg("#newFolderBtn"), bg("#hub #spBox .sp-new"), bg("#hub #rtBox .rt-add")], last: top("#hub #rtBox") > top("#hub #spBox") };
+      });
+      if (new Set(r.bgs).size !== 1) throw new Error(`the Saved page's buttons have ${new Set(r.bgs).size} looks (${r.bgs.join(", ")})`);
+      if (!r.last) throw new Error("Trails added by riders sits above Your spots");
+      await page.evaluate(() => document.querySelector("#tabbar [data-nav=new]").click());
+    }, 300);
     // Suggested loops on the Ride page (alex picked "Yes, add it" 2026-12-09, MTB review U3): the row opens the loops of
     // the riding area nearest the map's middle. Fails without the change (no row).
     await step(p, sport, "Ride page: Suggested loops opens loops", async () => {

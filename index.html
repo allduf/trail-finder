@@ -811,6 +811,13 @@ button:focus-visible, input:focus-visible, select:focus-visible, label.toggle:ha
 .tsearch-where .tw-l { color: var(--muted); flex: none; }
 .tsearch-where b { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .tsearch-where .tw-c { flex: none; font-weight: 700; color: var(--accent); }
+/* New trails: one place picker, the Trails page's own (alex picked "Yes, one picker" 2026-12-09, MTB review U8). The old
+   Area list, town box and Near me row stay in the page for the code that reads them, out of sight. */
+#paneNew .nt-where { display: flex; align-items: center; gap: 6px; width: 100%; box-sizing: border-box; min-height: 44px; margin-top: 6px; padding: 0 12px; border-radius: 999px; background: var(--chip); }
+#paneNew .area-pick > :is(label[for="zone"], #zone, #placeForm, .near-row) { display: none !important; }
+.ws-km { display: flex; gap: 6px; margin: 8px 0 2px; }
+.ws-km button { flex: 1 1 0; min-height: 38px; border: 0; border-radius: 999px; background: var(--chip); color: inherit; font: inherit; font-size: .9rem; font-weight: 600; cursor: pointer; }
+.ws-km button[aria-pressed="true"] { background: var(--accent); color: var(--accent-fg, #fff); }
 button.tsearch-where { border: 0; color: inherit; font: inherit; font-size: .9rem; text-align: left; cursor: pointer; }
 /* Where to look: a sheet from the bottom with a search box, Near me, recent and popular areas, and every area (alex 2026-10-31) */
 .where-sheet { position: fixed; inset: 0; z-index: 2500; background: rgba(0,0,0,.45); display: flex; align-items: flex-end; justify-content: center; }
@@ -1520,7 +1527,7 @@ body.sport-alt #rideMapBtn { display: none !important; }
         <span class="brand-links"><button class="linkish desk-menu-btn" id="deskMenuBtn" type="button" aria-haspopup="dialog" aria-expanded="false" aria-controls="deskMenu" title="Everything in the phone's You page: settings, saved, record and more">☰ Menu</button><button class="linkish" id="aboutBtn" type="button">How it works</button><a class="linkish" id="myRidesLink" href="ride.html#rides" title="Your recorded and imported rides (GPX, Strava archive) and stats">🚴 My rides</a><span data-notify-slot></span><span data-account-slot></span><select class="sport-pick" id="sport" aria-label="Sport"><option value="mtb">MTB</option><option value="ski">Skiing</option><option value="hunt">Hunting</option><option value="fish">Fishing</option><option value="moto" data-short="ADV">Adventure moto (ADV)</option><option value="hike">Hiking</option></select></span>
       </div>
       <div class="peek-quick" id="peekQuick" role="group" aria-label="Quick searches">
-        <button type="button" data-q="new">✨ New trails</button><button type="button" data-q="near">◎ Near me</button><button type="button" data-q="prime"><span class="dot" aria-hidden="true"></span>Prime loam</button><button type="button" data-q="today">☀ Today</button>
+        <button type="button" data-q="new">✨ New trails</button><button type="button" data-q="near">◎ New near me</button><button type="button" data-q="prime"><span class="dot" aria-hidden="true"></span>Prime loam</button><button type="button" data-q="today">☀ Today</button>
       </div>
       <button type="button" class="peek-today" id="peekToday" hidden></button>
       <section class="hub" id="hub" hidden></section>
@@ -1563,7 +1570,9 @@ body.sport-alt #rideMapBtn { display: none !important; }
           <button class="btn photo-find-btn" id="photoFindBtn" type="button" title="Which trail is this? Find a trail from a photo, a screenshot of a post or a short video" aria-label="Find a trail from a photo or video"><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M4 7.5h3.2L9 5h6l1.8 2.5H20a1 1 0 0 1 1 1V18a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V8.5a1 1 0 0 1 1-1z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/><circle cx="12" cy="13" r="3.4" fill="none" stroke="currentColor" stroke-width="2"/></svg></button>
           <button type="button" class="tsearch-where" id="tsWhere" aria-haspopup="dialog" aria-label="Change the area the trail search looks in"><span aria-hidden="true">📍</span><span class="tw-l">Looking in</span><b id="tsWhereName">All areas</b><span class="tw-c" aria-hidden="true">Change ›</span></button>
         </div>
-        <div>
+        <div class="area-pick">
+          <div class="label">Where</div>
+          <button type="button" class="tsearch-where nt-where" id="ntWhere" aria-haspopup="dialog" aria-label="Change where to look for new trails"><span aria-hidden="true">📍</span><span class="tw-l">Looking in</span><b id="ntWhereName">All areas</b><span class="tw-c" aria-hidden="true">Change ›</span></button>
           <label class="label" for="zone">Area</label>
           <select id="zone" class="zone"></select>
           <form class="search place" id="placeForm">
@@ -2678,7 +2687,10 @@ body.sport-alt #rideMapBtn { display: none !important; }
     state.custom = true;
     $("zone").querySelector('option[value="custom"]').textContent = label ? `Near ${label}` : "Custom area (from the map)";
     $("zone").value = "custom";
+    syncNtWhere();
   }
+  // New trails' "Looking in": the Area it searches, in the Area list's own words (U8).
+  function syncNtWhere() { const b = $("ntWhereName"), o = $("zone").selectedOptions[0]; if (b) b.textContent = o ? o.textContent : "All areas"; }
   function startNear(ll, label) {
     near = { ll: L.latLng(ll), km: +$("nearKm").value, label: label || (near && near.ll.equals(L.latLng(ll)) && near.label) || "" };
     nearLayer.clearLayers();
@@ -2686,6 +2698,7 @@ body.sport-alt #rideMapBtn { display: none !important; }
     L.circleMarker(near.ll, { radius: 8, color: "#fff", weight: 3, fillColor: css("--accent"), fillOpacity: 1, interactive: false }).addTo(nearLayer);
     state.custom = true;
     const opt = $("zone").querySelector('option[value="near"]'); opt.textContent = `Near ${near.label || "me"} (within ${near.km} km)`; $("zone").value = "near";
+    syncNtWhere();
     map.fitBounds(nearBox());
     search([nearBox()]);
   }
@@ -3564,7 +3577,7 @@ out body;`;
     if (!$("detail").hidden) closeDetail();
     state.selected = null; foundLayer.clearLayers(); namePick = null;
     clearBox(); clearNear();
-    if (state.custom) { state.custom = false; $("zone").value = state.zone; }
+    if (state.custom) { state.custom = false; $("zone").value = state.zone; syncNtWhere(); }
     $("list").scrollTop = 0;
     render(); syncClear();
   });
@@ -6714,7 +6727,7 @@ out body;`;
     // big buttons, then a list. The "On the map" chips are gone: they repeated Layers (alex picked "Yes, remove them"
     // 2026-12-09, MTB review U1, as for ADV on Dec 8).
     if (page === "find") return `<div class="hub-slot" data-slot="find"></div>${window.tfAsk ? window.tfAsk.html("mtb") : ""}
-      <div class="hub-tiles">${tile("search", "✨", "New trails", "how new you pick")}${tile("near", "◎", "Near me", `within ${$("nearKm").value} km`)}${tile("prime", '<span class="dot"></span>', "Prime loam", "damp dirt now")}${tile("photo", "📷", "Which trail?", "from a photo")}</div>
+      <div class="hub-tiles">${tile("search", "✨", "New trails", "how new you pick")}${tile("near", "◎", "New near me", `new trails, ${$("nearKm").value} km`)}${tile("prime", '<span class="dot"></span>', "Prime loam", "damp dirt now")}${tile("photo", "📷", "Which trail?", "from a photo")}</div>
       ${window.tfTutorials && window.tfTutorials.has ? window.tfTutorials.button("new-trails") : ""}
       <div class="hub-sec">What are you looking for?</div>
       ${card("today", "☀", "Where to ride today", mtbNowSub || "The best areas for today's weather and dirt")}
@@ -10141,7 +10154,7 @@ out tags center qt;`;
   zoneSel.addEventListener("change", () => {
     if (zoneSel.value === "other") { zoneSel.value = zonePrev; openWhere(); return; }
     zonePrev = zoneSel.value;
-    if (zoneSel.value === "custom" || zoneSel.value === "near") return;
+    if (zoneSel.value === "custom" || zoneSel.value === "near") { syncNtWhere(); return; }
     goToZone(zoneSel.value);
   });
   // 📍 Looking in: the area the trail name box looks in, right under it on the phone's Find page. A tap opens
@@ -10149,6 +10162,7 @@ out tags center qt;`;
   // (alex 2026-10-31: the phone's own long list was hard to use, and a town not on it had no way in.)
   function syncWhere() {
     const z = nameZone(), r = regionById(zoneSel.value) || (REGIONS.some((r) => r.bounds.contains(map.getCenter())) && regionHere());
+    syncNtWhere();
     $("tsWhereName").textContent = z ? (z.circle ? "Near you" : z.zones ? "All of " + z.name : shortZone(z)) : r ? "All of " + r.name : "All areas around";
   }
   // Popular riding areas, nearest to the map first: our zones, plus big eastern spots (kept here so they show at once).
@@ -10173,10 +10187,11 @@ out tags center qt;`;
     <form class="ws-q" id="wsForm" autocomplete="off"><span aria-hidden="true">🔍</span><input id="wsQ" type="search" enterkeyhint="search" placeholder="Type a town or area in Canada" aria-label="Type a town or area in Canada"></form>
     <div class="ws-body" id="wsBody"></div></div>`;
   document.body.appendChild(ws);
+  let wsForNew = false;   // "Where to look" opened from New trails (U8)
   let wsMore = null;   // places from the map service (place-search.js) for the typed words, after Search
   const wsName = (o) => (o.z ? o.n || shortZone(zoneById(o.z)) : o.p.name);
   const wsKey = (o) => (o.z ? "z:" + o.z : "p:" + o.p.name);
-  const wsOn = (o) => (o.z ? zoneSel.value === o.z && nameZoneSel.value !== "near" : nameZoneSel.value === "near" && nearPlace && nearPlace.label === o.p.name);
+  const wsOn = (o) => (o.z ? zoneSel.value === o.z && (wsForNew || nameZoneSel.value !== "near") : nameZoneSel.value === "near" && nearPlace && nearPlace.label === o.p.name);   // from New trails: its own Area
   const wsLl = (o) => (o.z ? zoneById(o.z).bounds.getCenter() : L.latLng(o.p.lat, o.p.lon));
   let wsPicks = [];
   const wsChip = (o) => { wsPicks.push(o); return `<button type="button" class="ws-chip${wsOn(o) ? " on" : ""}" data-ws="${wsPicks.length - 1}">${esc(wsName(o))}</button>`; };
@@ -10201,7 +10216,9 @@ out tags center qt;`;
     const here = map.getCenter(), recent = store.get("whereRecent", []).filter((o) => (o.z ? zoneById(o.z) : o.p)).slice(0, 4);
     const pop = WHERE_POPULAR.filter((o) => !recent.some((r) => wsKey(r) === wsKey(o)))
       .sort((a, b) => here.distanceTo(wsLl(a)) - here.distanceTo(wsLl(b))).slice(0, 12);
-    body.innerHTML = `<button type="button" class="ws-near" id="wsNear"><span aria-hidden="true">📍</span><span>Near me<small>Trails within ${+$("nameNearKm").value || 10} km of where you are</small></span></button>
+    const km = +$("nameNearKm").value || 10;
+    body.innerHTML = `<button type="button" class="ws-near" id="wsNear"><span aria-hidden="true">📍</span><span>Near me<small>Trails within ${km} km of where you are</small></span></button>
+      <div class="ws-km" role="group" aria-label="How far">${[5, 10, 25, 50].map((k) => `<button type="button" data-km="${k}" aria-pressed="${k === km}">${k} km</button>`).join("")}</div>
       <p class="ws-msg" id="wsMsg" hidden></p>` +
       (recent.length ? `<div class="ws-h">Recent</div><div class="ws-chips">${recent.map(wsChip).join("")}</div>` : "") +
       `<div class="ws-h">Popular</div><div class="ws-chips">${pop.map(wsChip).join("")}</div>
@@ -10227,7 +10244,7 @@ out tags center qt;`;
     if (!matchMedia("(max-width: 760px)").matches) setTimeout(() => $("wsQ").focus(), 50);   // computer: type right away
     logUse("open", "Where to look");
   }
-  const closeWhere = () => { ws.hidden = true; $("wsQ").blur(); };
+  const closeWhere = () => { ws.hidden = true; $("wsQ").blur(); wsForNew = false; };
   function wsRemember(o) {
     const k = wsKey(o), list = store.get("whereRecent", []).filter((r) => wsKey(r) !== k);
     store.set("whereRecent", [o.z ? { z: o.z } : { p: { name: o.p.name, lat: o.p.lat, lon: o.p.lon, kind: o.p.kind, pop: o.p.pop || 0, prov: o.p.prov } }, ...list].slice(0, 4));
@@ -10253,9 +10270,17 @@ out tags center qt;`;
     const b = e.target.closest("button");
     if (!b) return;
     if (b.id === "wsX") closeWhere();
-    else if (b.id === "wsNear") {
-      const msg = $("wsMsg"), q = $("trailQ").value.trim();
-      askLocation((ll) => { closeWhere(); nameNearAt(ll); syncWhere(); wsRerun(q); }, (text) => { msg.hidden = false; msg.textContent = text; });
+    else if (b.dataset.km) {   // how far Near me looks, for the name box and New trails alike (U8: "within" kept)
+      $("nameNearKm").value = $("nearKm").value = b.dataset.km; store.set("nearKm", +b.dataset.km);
+      // A Near me already on looks again at the new distance (what the two "within" lists did).
+      if (wsForNew) { if (near) startNear(near.ll); }
+      else if (nameZoneSel.value === "near" && nearPlace && nearPlace.c) nameNearAt(nearPlace.c);
+      syncWhere(); wsRender();
+    } else if (b.id === "wsNear") {
+      const msg = $("wsMsg"), q = $("trailQ").value.trim(), fromNew = wsForNew;
+      // One place for both (U8): New trails looks near you too; from New trails it lists them at once, as Near me did there.
+      // From the Trails page it lists every trail near you, as before; from New trails, the new ones (Near me there before).
+      askLocation((ll) => { closeWhere(); if (fromNew) startNear(ll); else nameNearAt(ll); syncWhere(); wsRerun(q); }, (text) => { msg.hidden = false; msg.textContent = text; });
     } else if (b.id === "wsMoreBtn") { wsWantMore = true; $("wsForm").requestSubmit ? $("wsForm").requestSubmit() : $("wsForm").dispatchEvent(new Event("submit", { cancelable: true })); }
     else if (b.dataset.ws) wsPick(wsPicks[+b.dataset.ws]);
   });
@@ -10284,7 +10309,8 @@ out tags center qt;`;
     } catch { const m = $("wsMsg"); if (m) { m.hidden = false; m.textContent = "No signal: pick an area below, or try again."; } }
   });
   document.addEventListener("keydown", (e) => { if (e.key === "Escape" && !ws.hidden) closeWhere(); });
-  $("tsWhere").addEventListener("click", openWhere);
+  $("tsWhere").addEventListener("click", () => { wsForNew = false; openWhere(); });
+  $("ntWhere").addEventListener("click", () => { wsForNew = true; openWhere(); });
   window.tfOpenWhere = openWhere;
   [zoneSel, nameZoneSel].forEach((s) => s.addEventListener("change", syncWhere));
   map.on("moveend", syncWhere);
