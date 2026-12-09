@@ -2571,7 +2571,7 @@ body.sport-alt #rideMapBtn { display: none !important; }
   function syncResultsCol(widthFlipped) {
     const p = $("panel"), head = p.querySelector(".panel-head");
     // Never in Skiing or Hunting (winter.js): their panel has no results, and the MTB list behind it would open an empty column.
-    const any = !document.body.classList.contains("sport-alt") && (p.classList.contains("detail-open") || !$("boxRes").hidden || !!$("list").querySelector("li"));
+    const any = !document.body.classList.contains("sport-alt") && (p.classList.contains("detail-open") || !p.classList.contains("desk-hub") && (!$("boxRes").hidden || !!$("list").querySelector("li")));
     // Hidden with the tab on the map's edge (alex); a trail's details still open the column.
     const has = any && !(p.classList.contains("res-hide") && !p.classList.contains("detail-open"));
     const tab = $("resTab");
@@ -3378,6 +3378,7 @@ out body;`;
   // auto: the quiet load when the page opens or the area changes. Its trails stay off the map
   // until a button is pressed (alex: no dots before pressing search).
   async function search(boxes, offline, auto) {
+    if (!auto) deskResults();   // computer: from the Trails page (Search this area), the list shows with ← Trails (U7)
     if (!auto && anyMode()) { findAny(); return; }   // How new: Any lists every trail in the area instead
     const token = ++state.token;
     if (!trailsTimed) trailsT0 = auto ? 0 : performance.now();
@@ -5919,7 +5920,8 @@ out body;`;
   window.addEventListener("tf:finds", () => { if (!$("wantList").hidden) renderFolders(); });
   const openFolders = new Set();
   function showFolders() {
-    if (window.tfShowSaved && window.tfShowSaved()) return;   // phones: the Saved tab
+    if (!phoneMQ.matches) getFolders().forEach((x) => openFolders.add(x.id));   // the computer's Saved page: all open, as before
+    if (window.tfShowSaved && window.tfShowSaved()) return;   // phones and the computer in MTB: the Saved page
     setMode("name");
     getFolders().forEach((x) => openFolders.add(x.id));
     renderFolders();
@@ -6630,6 +6632,12 @@ out body;`;
     if (t) { t.querySelector("span").textContent = words().tab; t.title = sportOf() === "moto" ? "Ride with the map: it follows you, says the turns of your moto route and records the ride" : sportOf() === "mtb" ? "Ride with the map: it follows you, shows the trail you're on and the next junction, and records the ride" : sportOf() === "hike" ? "Record your hike: the map follows you" : "Record your track: the map follows you"; }
   }
   const hubEl = $("hub");
+  // The computer's way back to the Trails page from New trails or a list (U7); the phone has its title bar for that.
+  const deskBack = document.createElement("button");
+  deskBack.type = "button"; deskBack.className = "desk-back"; deskBack.id = "deskBack"; deskBack.hidden = true;
+  deskBack.innerHTML = "← <span>Trails</span>";
+  panelEl.querySelector(".brand").after(deskBack);
+  deskBack.addEventListener("click", () => { if (panelEl.classList.contains("detail-open")) closeDetail(); navStack.length = 0; showNav(null); mtbNow(); });
   // The trail name box and My trails live in the New trails form; the Find and Saved pages borrow them while they show.
   const borrowed = [[$("tsearch").parentElement, "find"], [$("wantList"), "saved"]].map(([el, page]) => ({ el, page, home: el.parentElement, next: el.nextSibling }));
   const card = (act, ic, title, sub, extra = "") =>
@@ -6794,7 +6802,7 @@ out body;`;
   }
   let ptsHome = null;   // where the points list (#spBox) lives while the Saved page of Skiing, Hunting or Fishing borrows it
   function placeBorrowed() {
-    const top = navTop(), pts = $("spBox"), slot = !hubEl.hidden && hubEl.querySelector('[data-slot="points"]');
+    const top = hubEl.dataset.page, pts = $("spBox"), slot = !hubEl.hidden && hubEl.querySelector('[data-slot="points"]');
     if (pts && slot && top === "saved") { if (pts.parentElement !== slot) { ptsHome = { home: pts.parentElement, next: pts.nextSibling }; slot.appendChild(pts); } }
     else if (pts && ptsHome && pts.closest("#hub")) { ptsHome.home.insertBefore(pts, ptsHome.next && ptsHome.next.parentNode === ptsHome.home ? ptsHome.next : null); ptsHome = null; }
     borrowed.forEach((b) => {
@@ -6818,15 +6826,26 @@ out body;`;
     if (want) waitT = setTimeout(syncSportWait, 300);
   }
   // Show the page on top of the stack (or the plain map when the stack is empty).
+  function deskResults() { if (!phoneMQ.matches && panelEl.classList.contains("desk-hub")) { navStack.push("results"); showNav(null); } }
   function showNav(snap) {
     try { syncPeekToday(); } catch {}   // a sport's Today line can appear after the sport was picked (its file makes it)
     const top = navTop(), page = ["find", "ride", "saved", "more"].includes(top) && !(top === "find" && isAlt());
     const phone = phoneMQ.matches;
-    hubEl.hidden = !(phone && page);
-    if (!hubEl.hidden) hubEl.innerHTML = hubHtml(top);
-    hubEl.dataset.page = page ? top : "";
+    // Computer, MTB: the left panel opens on the phone's Trails page, and New trails, Near me and the other tiles open
+    // their own page with ← Trails (alex picked "Yes, same as phone" 2026-12-09, MTB review U7). Other sports' computer
+    // panels are their own sport's page already.
+    // My trails and spots (tf:open-folders, ☰ Menu) open the phone's Saved page there too, with ← Trails.
+    const desk = !phone && !isAlt(), deskPage = !desk ? "" : !navStack.length ? "find" : top === "saved" ? "saved" : "";
+    const hubPage = phone ? (page ? top : "") : deskPage;
+    hubEl.hidden = !hubPage;
+    if (hubPage) hubEl.innerHTML = hubHtml(hubPage);
+    hubEl.dataset.page = hubPage;
     placeBorrowed();
-    if (top === "saved" && phone && !isAlt()) renderFolders();
+    panelEl.classList.toggle("desk-hub", !!deskPage);
+    panelEl.classList.toggle("desk-search", desk && top === "search");
+    deskBack.hidden = !(desk && navStack.length);
+    if (!phone) syncResultsCol();   // the list's column on wide computers: not beside the Trails page
+    if (hubPage === "saved" && !isAlt()) renderFolders();
     panelEl.classList.toggle("hub-on", phone && page);
     panelEl.classList.toggle("nav-search", phone && top === "search");
     panelEl.classList.toggle("nav-results", phone && (top === "results" || top === "trip"));   // a bike trip's card (bike-trip.js) sits at the top of the results
@@ -6893,7 +6912,7 @@ out body;`;
   // The iPhone app's swipe back from the left edge (native.js) does what ← Back does here, and slides the sheet with the
   // finger. A sport's own card in the sheet with nothing under it goes to native.js's own rule (its close button).
   window.tfBackSwipe = { can: () => canGoBack(), el: () => (!$("about").hidden ? $("about") : panelEl), go: () => navBack() };
-  window.tfShowSaved = () => { if (!phoneMQ.matches) return false; if (panelEl.classList.contains("detail-open")) closeDetail(); navTo("saved", { root: true }); return true; };
+  window.tfShowSaved = () => { if (!phoneMQ.matches && isAlt()) return false; if (panelEl.classList.contains("detail-open")) closeDetail(); navTo("saved", { root: true }); return true; };
   $("tabbar").addEventListener("click", (e) => {
     const b = e.target.closest("[data-nav]"); if (!b) return;
     const nav = b.dataset.nav;
@@ -6978,7 +6997,8 @@ out body;`;
   }
   let mtbNowHtml = "", mtbNowSub = "", mtbNowT = 0;
   async function mtbNow() {
-    if (!phoneMQ.matches || isAlt()) return;
+    // The computer too, while its Trails page shows: the same Where to ride today line (U7). No loam reads behind a list.
+    if (isAlt() || !phoneMQ.matches && hubEl.dataset.page !== "find") return;
     const c = map.getCenter(), k = `${(Math.round(c.lat * 50) / 50).toFixed(2)},${(Math.round(c.lng * 50) / 50).toFixed(2)}`;
     if (staleCells([k]).length) { try { await fetchLoamCells([k]); } catch {} }
     const cell = loamCells.get(k), v = cell && cell.lmi;
@@ -7091,6 +7111,7 @@ out body;`;
       if (pb && pb.getAttribute("aria-pressed") !== "true") pb.click();
     }
     else if (act === "trips") openTrips();
+    else if (act === "folders") showFolders();
     else if (act.startsWith("moto-") && window.tfMoto) window.tfMoto.hub(act.slice(5));   // moto.js: plan, routes, log, bike
     else if (act.startsWith("hike-") && window.tfHike) window.tfHike.hub(act.slice(5));   // hike.js: log, saved
   }
@@ -7099,7 +7120,9 @@ out body;`;
   const deskMenu = $("deskMenu"), deskBody = $("deskMenuBody"), deskBtn = $("deskMenuBtn");
   function deskMenuHtml() {
     const box = document.createElement("div");
-    box.innerHTML = `<div class="hub-sec">${esc(words().tab)}</div>${hubHtml("ride")}<div class="hub-sec">Saved</div>${hubHtml("saved")}${hubHtml("more")}`;
+    // MTB: My trails (folders) and spots open the Saved page in the side panel (U7); other sports keep them in their page.
+    const mine = isAlt() ? "" : card("folders", "★", "My trails and spots", "Trail folders and the spots you saved");
+    box.innerHTML = `<div class="hub-sec">${esc(words().tab)}</div>${hubHtml("ride")}<div class="hub-sec">Saved</div>${hubHtml("saved")}${mine}${hubHtml("more")}`;
     box.querySelectorAll(".hub-slot").forEach((x) => x.remove());   // the phone's borrowed lists stay in the side panel here
     const seen = new Set();   // Offline maps and Live location are on two phone pages: once here
     box.querySelectorAll(".hub-card[data-hub]").forEach((c) => { if (seen.has(c.dataset.hub)) c.remove(); else seen.add(c.dataset.hub); });
@@ -7139,6 +7162,12 @@ out body;`;
   window.addEventListener("tf:sport", () => setTimeout(syncTabbar));
   $("sport").addEventListener("change", () => setTimeout(() => { if (navTop() === "more") showNav("keep"); else if (navStack.length && navStack[0] !== "more") { navStack.length = 0; showNav("peek"); } else syncTabbar(); }));
   phoneMQ.addEventListener("change", () => { if (!phoneMQ.matches) { navStack.length = 0; } showNav(phoneMQ.matches ? "peek" : null); });
+  // Computer: the Trails page when MTB is the sport (also when the sport is set without a change event, at opening) (U7).
+  { let wasAlt = null; const deskSync = () => { if (phoneMQ.matches || isAlt() === wasAlt) return; wasAlt = isAlt(); navStack.length = 0; showNav(null); };
+    new MutationObserver(deskSync).observe(document.body, { attributes: true, attributeFilter: ["class"] }); deskSync(); }
+  // Only searches the rider starts (search() without auto, a square's trails): a list the app fills by itself at opening
+  // (trails saved on the device) stays behind the Trails page, as on the phone.
+  new MutationObserver(() => { if (!$("boxRes").hidden) deskResults(); }).observe($("boxRes"), { attributes: true, attributeFilter: ["hidden"] });
   const resnap = () => { if (phoneMQ.matches) snapTo(sheet.snap); else { appEl.style.removeProperty("--sheet-h"); appEl.style.removeProperty("--sheet-vis"); } };
   window.addEventListener("resize", resnap);
   phoneMQ.addEventListener("change", resnap);
