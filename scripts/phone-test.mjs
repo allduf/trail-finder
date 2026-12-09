@@ -1457,7 +1457,7 @@ async function sportRun(sport, dev) {
     await step(p, sport, "Check-in alarm: a notification on the phone itself", async () => {
       const r = await page.evaluate(async () => {
         const calls = [], LN = { checkPermissions: async () => ({ display: "granted" }), requestPermissions: async () => ({ display: "granted" }),
-          schedule: async (o) => { calls.push(["set", o.notifications[0]]); }, cancel: async (o) => { calls.push(["off", o.notifications[0].id]); } };
+          schedule: async (o) => { calls.push(["set", o.notifications[0], o.notifications.map((n) => new Date(n.schedule.at).getTime())]); }, cancel: async (o) => { calls.push(["off", o.notifications.length]); } };
         const T = window.tfMoto, R = window.tfRide, was = R && R.riding;
         if (!T.safeTest || !R) return { skip: !R };
         try {
@@ -1467,13 +1467,16 @@ async function sportRun(sport, dev) {
           R.riding = () => false;
           await T.safeTest(LN, { on: true, mins: 30 });
           const set = calls.find((c) => c[0] === "set");
-          return { n: calls.map((c) => c[0]).join(","), inMin: set ? (new Date(set[1].schedule.at).getTime() - t0) / 60000 : null, title: set && set[1].title, body: set && set[1].body };
+          return { n: calls.map((c) => c[0]).join(","), inMin: set ? (new Date(set[1].schedule.at).getTime() - t0) / 60000 : null, times: set ? set[2].map((t) => Math.round((t - set[2][0]) / 1000)) : [], offN: (calls.filter((c) => c[0] === "off").pop() || [])[1], title: set && set[1].title, body: set && set[1].body };
         } finally { R.riding = was; await T.safeTest(null, { on: false }); }
       });
       if (r.skip) return;
       if (!r.n) throw new Error("the check-in alarm set no notification on the phone");
       if (!/^set/.test(r.n) || !(r.inMin > 0 && r.inMin <= 30.5)) throw new Error(`the phone's notification is set wrong: ${JSON.stringify(r)}`);
       if (!/off$/.test(r.n)) throw new Error("the phone's notification stayed set after the ride stopped");
+      // alex 2026-12-08, locked-phone test ("like a notification but not like a call"): it comes again for 2 minutes.
+      if (r.times.length !== 10 || r.times[1] !== 12 || r.times[9] !== 108) throw new Error(`the phone's notification does not repeat every 12 s for 2 minutes: ${r.times}`);
+      if (r.offN !== 10) throw new Error(`stopping the ride took off ${r.offN} of the 10 notifications`);
       if (r.title !== "Are you OK?" || !/haven't moved for 30 minutes/.test(r.body)) throw new Error(`notification words: ${r.title} / ${r.body}`);
     }, 0);
     // alex 2026-12-08, testing the alarm on his iPhone ("i dont think we should send anything if we lose signal"): with

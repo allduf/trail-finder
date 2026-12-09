@@ -3147,7 +3147,10 @@ ${route.line.map((p) => `<trkpt lat="${p[0].toFixed(6)}" lon="${p[1].toFixed(6)}
     ? (CAPS.registerPlugin ? CAPS.registerPlugin("Haptics") : (CAPS.Plugins || {}).Haptics) : null;
   let LNtest = null;   // the phone test's stand-in
   const lnOf = () => LNtest || LN0;
-  const SAFE_NID = 713001;
+  // One notification buzzed once, like any other (alex 2026-12-08, locked-phone test: "it might have vibrate like a
+  // notification but not like a call"): it now comes again every 12 s for 2 minutes, until the rider answers or moves.
+  const SAFE_NID = 713001, SAFE_N = 10, SAFE_GAP = 12e3;
+  const safeIds = () => Array.from({ length: SAFE_N }, (_, i) => ({ id: SAFE_NID + i }));
   let safeCleared = false;
   let safeAt = 0, safePhone = "";   // when the phone's notification is set for; "on" or "off" (notifications not allowed)
   let safeBusy = Promise.resolve();
@@ -3158,7 +3161,7 @@ ${route.line.map((p) => `<trkpt lat="${p[0].toFixed(6)}" lon="${p[1].toFixed(6)}
       try {
         const riding = safe.on && isMoto() && window.tfRide && window.tfRide.riding();
         // Not riding: taken off, once a page load too (one set before the app was closed must not show later).
-        if (!riding) { if (safeAt || !safeCleared) { safeAt = 0; safeCleared = true; await LN.cancel({ notifications: [{ id: SAFE_NID }] }); } if (!ask) return; }
+        if (!riding) { if (safeAt || !safeCleared) { safeAt = 0; safeCleared = true; await LN.cancel({ notifications: safeIds() }); } if (!ask) return; }
         let p = await LN.checkPermissions();
         if (/^prompt/.test(p.display) && ask) p = await LN.requestPermissions();   // only on the rider's own Turn on tap
         safePhone = p.display === "granted" ? "on" : /^prompt/.test(p.display) ? "ask" : "off";
@@ -3168,8 +3171,9 @@ ${route.line.map((p) => `<trkpt lat="${p[0].toFixed(6)}" lon="${p[1].toFixed(6)}
         const at = Math.max(due, Date.now() + 5000);
         if (Math.abs(at - safeAt) < 60e3) return;
         const tr = (t) => (window.tfLang && window.tfLang.t ? window.tfLang.t(t) : t);
-        await LN.schedule({ notifications: [{ id: SAFE_NID, title: tr("Are you OK?"), body: tr(`You haven't moved for ${safe.mins} minutes. Open Trail Finder to answer or to text your contact.`),
-          schedule: { at: new Date(at), allowWhileIdle: true }, extra: { tfMotoSafe: 1 } }] });   // the same id: it replaces the one before
+        const title = tr("Are you OK?"), body = tr(`You haven't moved for ${safe.mins} minutes. Open Trail Finder to answer or to text your contact.`);
+        await LN.schedule({ notifications: safeIds().map((n, i) => ({ id: n.id, title, body,
+          schedule: { at: new Date(at + i * SAFE_GAP), allowWhileIdle: true }, extra: { tfMotoSafe: 1 } })) });   // the same ids: they replace the ones before
         safeAt = at;
       } catch {}
     });
@@ -3202,7 +3206,7 @@ ${route.line.map((p) => `<trkpt lat="${p[0].toFixed(6)}" lon="${p[1].toFixed(6)}
     // iPhones have no navigator.vibrate (alex 2026-12-08, alarm test on his iPhone on silent: "i did not notice if it
     // vibraded"): in the apps the buzz comes from the phone itself (Haptics plugin, already in both apps).
     const tone = () => { if (navigator.vibrate) navigator.vibrate([400, 200, 400]); else if (HP0) { try { Promise.resolve(HP0.vibrate({ duration: 400 })).catch(() => {}); } catch {} } if (!ctx) return; const o = ctx.createOscillator(), g = ctx.createGain(); o.frequency.value = 880; g.gain.value = 0.25; o.connect(g); g.connect(ctx.destination); o.start(); o.stop(ctx.currentTime + 0.35); };
-    const end = () => { clearInterval(alarm); alarm = null; alarmEnd = null; clearInterval(beep); el.remove(); try { ctx && ctx.close(); } catch {} moveAt = Date.now(); };
+    const end = () => { clearInterval(alarm); alarm = null; alarmEnd = null; clearInterval(beep); el.remove(); try { ctx && ctx.close(); } catch {} moveAt = Date.now(); phoneSafe(); };   // answered: the phone's repeats left move forward too
     alarmEnd = end;
     beep = setInterval(tone, 1500); tone();
     alarm = setInterval(() => {
