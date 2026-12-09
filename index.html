@@ -3514,7 +3514,7 @@ out body;`;
       state.error = missing === tiles.length
         ? (networkFails === failed.length ? "Couldn't connect to OpenStreetMap. Check your internet connection." : failed[0])
         : missing ? `${missing} of ${tiles.length} map squares didn't load (OpenStreetMap was busy). Showing the rest.`
-        : `Couldn't check ${failed.length} saved squares for brand-new trails (OpenStreetMap was busy). Showing saved results.`;
+        : `${failed.length === 1 ? "1 part" : `${failed.length} parts`} of the area couldn't be checked for brand-new trails (OpenStreetMap was busy). Showing saved results.`;
       state.retry = () => search(boxes);
     }
     log(`Done: ${state.trails.length} trails first mapped in the last 2 years.`);
@@ -3833,6 +3833,9 @@ out body;`;
   function plainWhy(t) {
     if (t.use) return (t.useWhy[0] || "").replace(/\s*\([^)]*=[^)]*\)/g, "");
     const w = t.why || [];
+    // A bike park trail says so: it's only reached by the lifts (MTB review 2026-12-09, B3: new bike park trails read
+    // like any other in Near me).
+    if (window.tfLiftOnly && window.tfLiftOnly(t.tags)) return "Bike park trail · lift access";
     if (t.cat === "mtb") { const r = w.find((x) => /^part of MTB route/.test(x)); return r ? r.replace(/^part/, "Part") : "Tagged as a bike trail"; }
     const first = w.find((x) => !/^score /.test(x)) || "";
     if (/^(trail_visibility|incline)=/.test(first)) return "trail details mapped";
@@ -4042,9 +4045,14 @@ out body;`;
     // now instead of an empty list, the ones nearest the 40-59 band first, then the closest to you.
     const offBy = (v) => (v < 40 ? 40 - v : v >= 60 ? v - 59 : 0);
     state.primeClose = 0;
-    if (!shown.length && !state.loamPending) {
+    // While the rest are still being read, the closest so far (filled in as more come), not an empty list.
+    if (!shown.length) {
       shown = typed.filter((e) => { const v = loamOf(e); return v != null && offBy(v) <= 20 && !offGround(e) && picked(e.cat, e.unoff.length, e.official, e.g.tags, llOf(e)); })
-        .sort((a, b) => offBy(loamOf(a)) - offBy(loamOf(b)) || dist(a) - dist(b)).slice(0, 25);
+        .sort((a, b) => offBy(loamOf(a)) - offBy(loamOf(b)) || dist(a) - dist(b));
+      // One row per trail: the pieces a road splits ("Insomnia, North part" and "Middle part") took two of the 25 slots
+      // (MTB review 2026-12-09, C7). The first (closest to prime, then nearest) stays.
+      const one = new Map();
+      shown = shown.filter((e) => { const k = (e.g.name || "").toLowerCase(), o = k && one.get(k); if (o && o.some((c) => c.distanceTo(e.center) < 3000)) return false; if (k) one.set(k, [...(o || []), e.center]); return true; }).slice(0, 25);
       state.primeClose = shown.length;
     }
     // A route (relation) with the same name as a trail listed at the same spot is the same trail twice ("Seventh Secret").
@@ -4115,7 +4123,7 @@ out body;`;
       if (failed.length && n && !busy) { setStatus(`${n} trail${n === 1 ? "" : "s"} in ${where} ${n === 1 ? "is" : "are"} likely in prime loam right now (Loam index estimate). Couldn't load the trail list for ${failed.map(shortZone).join(", ")}.`, true, retry); return; }
       const what = only + "trail";
       setStatus(n ? `${n} ${what}${n === 1 ? "" : "s"} in ${where} ${n === 1 ? "is" : "are"} likely in prime loam right now (Loam index estimate).${busy ? " " + busy : ""}`
-        : busy || (noType ? "Tick a trail type above to see the trails." : only ? `No ${only}trails in ${where} are likely in prime loam right now. Turn off ${onlyOff} to see the others.`
+        : busy ? busy + (state.primeClose && state.loamPending && !state.primeLoading ? ` Below: the ${state.primeClose} trail${state.primeClose === 1 ? "" : "s"} closest to prime so far.` : "") : (noType ? "Tick a trail type above to see the trails." : only ? `No ${only}trails in ${where} are likely in prime loam right now. Turn off ${onlyOff} to see the others.`
           : `No trails in ${where} are likely in prime loam right now (Loam index estimate, 40 to 59).${loamNow()}${state.primeSoon
             ? ` Forecast: ${state.primeSoon.n} trail${state.primeSoon.n === 1 ? "" : "s"} here turn${state.primeSoon.n === 1 ? "s" : ""} prime ${state.primeSoon.day === "tomorrow" ? "tomorrow" : "on " + state.primeSoon.day}. The bell can tell you when.`
             : " None look prime in the next few days either."}${state.primeClose ? ` Below: the ${state.primeClose} trail${state.primeClose === 1 ? "" : "s"} closest to prime right now.` : " Pick Month, Year… to see new trails instead."}`));
@@ -4135,7 +4143,7 @@ out body;`;
       setStatus(`Search failed. ${state.error.replace(/\.?$/, ".")} If it keeps happening, try again in a few minutes.`, true, state.retry && { label: "Try again", fn: state.retry });
     } else if (state.searchedBounds.length) {
       setStatus((noType && !n ? "Tick a trail type above to see the trails." : n ? `${n} new ${only}trail${n === 1 ? "" : "s"} from the last ${label}, newest first.${state.bitsHidden ? ` ${state.bitsHidden} short bit${state.bitsHidden === 1 ? "" : "s"} and re-drawn old trail${state.bitsHidden === 1 ? "" : "s"} left out (tick “Bits & re-drawn old trails” to see them).` : ""}` : (only ? `No ${only}trails here in the last ${label}. Turn off ${onlyOff} to see the others.` : `No new trails here in the last ${label}. Try a longer time or another area.`)) + (state.error ? " " + state.error : ""),
-        !!state.error, state.error && state.retry && { label: "Load missing squares", fn: state.retry });
+        !!state.error, state.error && state.retry && { label: "Try again", fn: state.retry });
     }
   }
 
@@ -4801,12 +4809,22 @@ out body;`;
   }
   let loamBusy = false;
   const staleCells = (keys) => [...new Set(keys)].filter((k) => { const c = loamCells.get(k); return !c || Date.now() - c.at > WX_FRESH_MS; });
+  const fileAsked = new Set();   // cells already looked up in the ready-made file this visit
   async function loadLoam(trails) {
-    if (loamBusy) return;
     const need = staleCells(trails.filter((t) => t.center || t.id > 0 || t.ghost).map(cellOf));
     if (!need.length) return;
+    // The ready-made file first, drawn at once, even while live readings for an earlier list are under way: Prime loam
+    // showed nothing for 13 to 33 s while the trail lists of the area's towns came in one by one behind one slow live
+    // read (MTB review 2026-12-09, A2). Then the cells the file doesn't have, read live, one batch at a time.
+    const fresh = need.filter((k) => !fileAsked.has(k));
+    if (fresh.length) {
+      fresh.forEach((k) => fileAsked.add(k));
+      const rest = await loamCellsFromFile(fresh).catch(() => fresh);
+      if (rest.length < fresh.length) render();
+    }
+    if (loamBusy) return;
     loamBusy = true;
-    await fetchLoamCells(need);
+    await fetchLoamCells(staleCells(need));
     loamBusy = false;
     render();
   }
@@ -4815,7 +4833,10 @@ out body;`;
   // is filled from the file at once, turned into the Loam index here (soil scale, local ground, rider tuning, Environment
   // Canada snow) like a live reading, and read live once it goes stale 10 minutes later. Prime loam for Sea to Sky waited
   // minutes for hundreds of live readings before (Fable MTB review 2026-12-04, bug 9 and its upgrade idea).
-  const LOAM_FILE_MAX = 7 * 3600e3, loamFromFile = new Set();
+  // LOAM_FILE_OLD: GitHub skips many of the job's 6-hourly runs (Dec 8: 02:16 and 18:44 UTC only), so a file up to a day
+  // old still gives the first look at once (soil moisture moves slowly, snow is Environment Canada's own, read fresh);
+  // its cells count as stale at once, so live readings replace them right after (MTB review 2026-12-09, A2).
+  const LOAM_FILE_MAX = 26 * 3600e3, LOAM_FILE_OLD = 7 * 3600e3, loamFromFile = new Set();
   let loamFileP = null;
   const loamFile = () => loamFileP || (loamFileP = Promise.race([fetch("data/loam-now.json", { cache: "no-cache" }).then((r) => (r.ok ? r.json() : null)).catch(() => null),
     new Promise((ok) => setTimeout(() => ok(null), 2500))]).then((j) => {
@@ -4829,20 +4850,22 @@ out body;`;
     const f = await loamFile();
     if (!f) return need;
     // Too old (a page left open for hours): asked again next time, live readings meanwhile.
-    if (!(Date.now() - Date.parse(f.at) < LOAM_FILE_MAX)) { loamFileP = null; return need; }
+    const age = Date.now() - Date.parse(f.at);
+    if (!(age < LOAM_FILE_MAX)) { loamFileP = null; return need; }
     await Promise.race([Promise.all([loamTuneReady, loadEcSnow(todo).catch(() => {})]), new Promise((ok) => setTimeout(ok, 1500))]);
-    const done = new Set();
+    const done = new Set(), d0 = new Date(), localDay = `${d0.getFullYear()}-${String(d0.getMonth() + 1).padStart(2, "0")}-${String(d0.getDate()).padStart(2, "0")}`;
     todo.forEach((k) => {
       const c = f.cells[k];
       if (!Array.isArray(c) || !Array.isArray(c[2])) return;
-      const [today, hour, [m, sd, st, stMin], days, el] = c;
+      // A file from yesterday (up to 26 h old): today is today, so its rows up to today don't count as coming days.
+      const [fileDay, hour, [m, sd, st, stMin], days, el] = c, today = fileDay < localDay ? localDay : fileDay;
       // An hourly series the app's own readers take: the lowest soil temperature of the 12 hours before (for "froze
       // overnight"), now, then each coming day at 1 pm.
       const rows = [...(stMin == null ? [] : [["", m, sd, stMin]]), [hour, m, sd, st], ...(days || []).map(([d, dm, dsd, dst]) => [`${d}${LOAM_HOUR}`, dm, dsd, dst])];
       const col = (n) => rows.map((r) => r[n]), mm = col(1);
       const h = { time: col(0), soil_moisture_0_to_1cm: mm, soil_moisture_1_to_3cm: mm, soil_moisture_3_to_9cm: mm, snow_depth: col(2), soil_temperature_0cm: col(3) };
       const j = stMin == null ? 0 : 1;
-      loamCells.set(k, { at: Date.now() - WX_FRESH_MS + 10 * 60000, lmi: lmiAt(h, j, k), today, days: lmiDays(h, today, k, null, NaN, j), snow: snowAt(h, j, k), frost: frostAt(h, j, null, NaN), fzNow: null, el: Number.isFinite(el) ? el : null });
+      loamCells.set(k, { at: Date.now() - WX_FRESH_MS + (age < LOAM_FILE_OLD ? 10 * 60000 : -1), lmi: lmiAt(h, j, k), today, days: lmiDays(h, today, k, null, NaN, j), snow: snowAt(h, j, k), frost: frostAt(h, j, null, NaN), fzNow: null, el: Number.isFinite(el) ? el : null });
       loamFromFile.add(k); done.add(k);
     });
     return need.filter((k) => !done.has(k));
@@ -4851,13 +4874,16 @@ out body;`;
     const keys = [...new Set(need)];
     return loamCellsFromFile(keys).catch(() => keys).then((rest) => (rest.length ? inFlight(loamFlight, rest, fetchLoamCellsNow) : undefined));
   }
+  // A failed live read keeps the cell's earlier reading (a ready-made file's) and only moves its next try (code review
+  // 2026-12-09: a 429 or no signal emptied Prime loam a second after the file filled it).
+  const loamFail = (k, retry) => { const o = loamCells.get(k); loamCells.set(k, o && o.lmi != null ? { ...o, at: retry } : { at: retry, lmi: null }); };
   async function fetchLoamCellsNow(need) {
     await loamTuneReady;
     await Promise.all([loadFreeze(need).catch(() => {}), loadEcSnow(need).catch(() => {})]);
     for (let i = 0; i < need.length; i += 50) {
       const chunk = need.slice(i, i + 50), ll = chunk.map((k) => k.split(","));
       if (!(await loamTurn(chunk.length))) {   // paused after a 429: try these again once the pause is over
-        need.slice(i).forEach((k) => loamCells.set(k, { at: Date.now() - WX_FRESH_MS + Math.max(60000, meteoPause - Date.now()), lmi: null }));
+        need.slice(i).forEach((k) => loamFail(k, Date.now() - WX_FRESH_MS + Math.max(60000, meteoPause - Date.now())));
         break;
       }
       try {
@@ -4875,7 +4901,7 @@ out body;`;
         saveLoamCells();
       } catch (e) {
         log(`Loam moisture index for the list: ${e.message}.`);
-        chunk.forEach((k) => loamCells.set(k, { at: Date.now() - WX_FRESH_MS + 5 * 60000, lmi: null }));   // try again in 5 minutes
+        chunk.forEach((k) => loamFail(k, Date.now() - WX_FRESH_MS + 5 * 60000));   // try again in 5 minutes
       }
     }
   }
@@ -5007,6 +5033,8 @@ out body;`;
       paintFacts(t);
     } catch (e) {
       const el = box(); if (el) el.textContent = `Couldn't load the weather (${(window.tfErrText ? window.tfErrText(e) : "no answer from the server")}).`;
+      // No reading: a dash in the Loam tile, not "…" left as if still loading (MTB review 2026-12-09, B4).
+      if (dirOpen === t && $("fLoam") && $("fLoam").textContent === "…" && !(loamCells.get(cellOf(t)) || {}).lmi) $("fLoam").textContent = "–";
     }
   }
   let endsAsked = null;   // the trail whose top and bottom snow squares were asked for (once per trail)
@@ -5454,6 +5482,16 @@ out body;`;
       const snowy = isSnowy(c.snow), frozen = !snowy && isFrozen(c.frost), k = LMI_LEVELS.indexOf(lmiLevel(c.lmi));
       $("fLoam").innerHTML = snowy ? snowIc(14) : frozen ? `<i class="lmi-dot" style="background:${FROZEN_COLOR}"></i>${c.lmi}` : `${lmiDot(c.lmi)}${c.lmi}`;
       $("fLoamL").textContent = snowy ? "Snow" : frozen ? "Frozen" : (isPrimeLoam(c.lmi) ? "Prime loam" : LMI_RIDE[k][1]);
+    } else if (t.wx && t.wx.json && t.wx.json.hourly) {
+      // The card's weather is in but the snow check isn't yet (the lists wait for it): the tile shows the same number as
+      // the box below, not "…" (MTB review 2026-12-09, B4).
+      const h = t.wx.json.hourly; let i = h.time.findIndex((x) => x > t.wx.json.current.time) - 1;
+      if (i < 0) i = h.time.length - 1;
+      const v = lmiAt(h, i, cellOf(t)), k = v == null ? -1 : LMI_LEVELS.indexOf(lmiLevel(v));
+      // Snow and frozen ground from the same hours first, as the cell's reading above (never "Prime loam" on snow).
+      const snowy = v != null && isSnowy(snowAt(h, i, cellOf(t))), frozen = v != null && !snowy && isFrozen(frostAt(h, i, null, NaN));
+      $("fLoam").innerHTML = v == null ? "–" : snowy ? snowIc(14) : frozen ? `<i class="lmi-dot" style="background:${FROZEN_COLOR}"></i>${v}` : `${lmiDot(v)}${v}`;
+      if (k >= 0) $("fLoamL").textContent = snowy ? "Snow" : frozen ? "Frozen" : isPrimeLoam(v) ? "Prime loam" : LMI_RIDE[k][1];
     }
     const s = t.elev && t.elev.stats;
     if (s) { $("fDown").textContent = `↓${Math.round(s.loss)} m`; $("fUp").textContent = `↑${Math.round(s.gain)} m`; }
@@ -6655,7 +6693,7 @@ out body;`;
       ${window.tfTutorials && window.tfTutorials.has ? window.tfTutorials.button("new-trails") : ""}
       <div class="hub-sec">What are you looking for?</div>
       ${card("today", "☀", "Where to ride today", "The best areas for today's weather and dirt")}
-      ${card("screen", "▭", "Every trail on screen", "Zoomed far out, you get a square to frame them")}
+      ${card("screen", "▭", "Every trail on screen", "The trails you can see, nearest the middle first. Zoomed far out, draw a square")}
       <div class="hub-sec">On the map</div>
       <div class="hub-chips">${HUB_LAYERS.map((id) => { const b = $(id); return b ? `<button type="button" data-hub="layer" data-id="${id}" aria-pressed="${b.getAttribute("aria-pressed") === "true"}">${esc(btnLabel(b).replace(/, water, toilets$/, ""))}</button>` : ""; }).join("")}<button type="button" data-hub="layers">+ All layers</button></div>`;
     const w = words();
@@ -6695,6 +6733,10 @@ out body;`;
     if (page === "saved") return seasonCard() + card("routes", "✎", "Planned routes", (() => { let n = 0; try { n = (JSON.parse(localStorage.getItem("tf:planSaved") || "[]") || []).length; } catch {} return n ? `${n} saved route${n > 1 ? "s" : ""}` : "Routes you planned and saved"; })()) + card("tours", "🚵", "My rides", "Rides you recorded or imported")
       + offlineCard() + `<div class="hub-slot" data-slot="saved"></div><div class="hub-slot" data-slot="points"></div>`;
     if (page === "more") {
+      // What Google's AI is used for, in this sport only: fish ID is Fishing's (MTB review 2026-12-09, C4).
+      const aiUses = () => { const fish = document.body.classList.contains("sport-fish"), pf = window.tfPhotoFindOn !== false;
+        return fish ? (pf ? "Used by photo find, Ask in plain words and fish ID, for people 18 or older." : "Used by Ask in plain words and fish ID, for people 18 or older.")
+          : pf ? "Used by photo find and Ask in plain words, for people 18 or older." : "Used by Ask in plain words, for people 18 or older."; };
       const acct = document.querySelector(".brand [data-account-slot] button");
       const signedIn = acct && /(Account|Compte)$/.test(acct.textContent.trim());   // "Compte" in French (i18n-fr.js)
       // The You page (alex 2026-11-29, layout plan "Where every feature goes"): account first, then alerts, settings, help
@@ -6712,7 +6754,7 @@ out body;`;
       ${phoneMQ.matches && $("tilt3dBtn") ? card("tilt", "🏔", "Tilt for 3D", `<span>${$("tilt3dBtn").getAttribute("aria-pressed") === "false" ? "Turned off" : "Turned on"}</span> · <span>Slide two fingers up on the flat map to see it in 3D</span>`) : ""}
       ${window.tfAiConsent ? `<div class="hub-sec">Google's AI</div>
       <div class="hub-seg" role="group" aria-label="Google's AI">${[[true, "Use it"], [false, "Don't use it"]].map(([v, n]) => `<button type="button" data-ai="${v}" aria-pressed="${window.tfAiConsent.state() === v}">${n}</button>`).join("")}</div>
-      <p class="hub-hint">${window.tfPhotoFindOn === false ? "Used by Ask in plain words and fish ID, for people 18 or older." : "Used by photo find, Ask in plain words and fish ID, for people 18 or older."}</p>${window.tfAiConsent.state() == null ? `<p class="hub-hint">Not chosen yet. You'll be asked the first time it's needed.</p>` : ""}` : ""}
+      <p class="hub-hint">${aiUses()}</p>${window.tfAiConsent.state() == null ? `<p class="hub-hint">Not chosen yet. You'll be asked the first time it's needed.</p>` : ""}` : ""}
       ${window.tfUsage ? `<div class="hub-sec">How the app is used</div>
       <div class="hub-seg" role="group" aria-label="How the app is used">${[[true, "Share"], [false, "Don't share"]].map(([v, n]) => `<button type="button" data-usage="${v}" aria-pressed="${(window.tfUsage.chosen ? window.tfUsage.chosen() : true) && window.tfUsage.on() === v}">${n}</button>`).join("")}</div>
       <p class="hub-hint">Screens, taps, searches and errors, with no name, email or location, to fix bugs. <a href="privacy.html" target="_blank" rel="noopener">Privacy</a></p>${window.tfUsage.chosen && !window.tfUsage.chosen() ? `<p class="hub-hint" data-usage-nc>Not chosen yet, so nothing is shared.</p>` : ""}` : ""}
@@ -8261,7 +8303,7 @@ out body;`;
     sh: { svg: svg(`<path d="M3 11 12 4l9 7M6 10v10M18 10v10"/>`), bg: "#57534e", label: "Shelter" },
   };
   const NEED_KINDS = ["w", "wc", "fix", "sh"];
-  const ACCESS_NEAR_M = 5000, ROAD_NEAR_M = 300, END_ROAD_M = 400;
+  const ACCESS_NEAR_M = 5000, ROAD_NEAR_M = 300, END_ROAD_M = 400, TH_NEAR_M = 1500, SHUTTLE_MIN_M = 150;
   const accessLoads = new Map();   // zone id -> Promise([{ id, k, lat, lon, t, z }])
   // Outside the home zones: the Canada map chunks' files (ca/a/<chunk>.json, scripts/build-canada-access.mjs), only for
   // the chunks ca/a/index.json lists (most of the north has none).
@@ -8364,10 +8406,12 @@ out body;`;
     const [pts, roads] = await Promise.all([Promise.all(zs.map(accessZone)).then((l) => l.flat()), Promise.all(zs.map(roadZone))]);
     const el = box();
     if (!el) return;
-    const near = (keep) => pts.filter((x) => keep(x) && area.contains([x.lat, x.lon])).map((x) => ({ x, d: lineM([x.lat, x.lon], t.geom) }))
-      .filter((o) => o.d <= ACCESS_NEAR_M).sort((a, c) => a.d - c.d)[0];
-    const th = near((x) => x.k === "th" || (x.k === "rec" && /trail/i.test(x.t.type || ""))) || near((x) => x.k === "rec");
-    const park = near((x) => x.k === "p");
+    const near = (keep, max = ACCESS_NEAR_M) => pts.filter((x) => keep(x) && area.contains([x.lat, x.lon])).map((x) => ({ x, d: lineM([x.lat, x.lon], t.geom) }))
+      .filter((o) => o.d <= max).sort((a, c) => a.d - c.d)[0];
+    // A trailhead only when it's close enough to be this trail's (Lost Lake's Tommy Moore got "Whistler Mountain, 2.3 km"),
+    // and public parking only, as loops use (no "SPA Parking"; MTB review 2026-12-09, B5).
+    const th = near((x) => x.k === "th" || (x.k === "rec" && /trail/i.test(x.t.type || "")), TH_NEAR_M) || near((x) => x.k === "rec", TH_NEAR_M);
+    const park = near((x) => x.k === "p" && !NO_PARK.test((x.t && x.t.access) || "") && !NOT_PUBLIC_LOT(x.t || {}));
     // Water, toilets and repair stations: the nearest of each within 2 km of the trail.
     const needs = NEED_KINDS.map((k) => { const o = near((x) => x.k === k); return o && o.d <= 2000 ? { k, o } : null; }).filter(Boolean);
     const needRow = needs.length ? `<li class="acc-row acc-needs">${needs.map(({ k, o }) => `<span>${pinHtml(ACCESS[k], "lg-ico")}${esc(ACCESS[k].label)} <span class="muted">${fmtM(o.d)}</span> <a href="https://www.google.com/maps/dir/?api=1&destination=${o.x.lat.toFixed(5)},${o.x.lon.toFixed(5)}" target="_blank" rel="noopener" aria-label="Directions to the ${esc(ACCESS[k].label.toLowerCase())}">↗</a></span>`).join("")}</li>` : "";
@@ -8385,9 +8429,11 @@ out body;`;
     const endRow = ([label, ll]) => `<li>${esc(label)}: ${roadLine(nearestRoad(ll, roads, END_ROAD_M), `no mapped forest road within ${END_ROAD_M} m, so likely a pedal or hike ${label === "Top" ? "up" : "out"}.`)}</li>`;
     el.classList.remove("muted");
     el.innerHTML = `${th || park ? `<ul class="plain acc-list">${th ? row(th, "Trailhead") : ""}${park ? row(park, "Parking") : ""}${needRow}</ul>`
-        : `<p class="muted">No mapped trailhead or parking within ${ACCESS_NEAR_M / 1000} km.</p>${needRow ? `<ul class="plain acc-list">${needRow}</ul>` : ""}`}`;
+        : `<p class="muted">No mapped trailhead within ${TH_NEAR_M / 1000} km or parking within ${ACCESS_NEAR_M / 1000} km.</p>${needRow ? `<ul class="plain acc-list">${needRow}</ul>` : ""}`}`;
     // Shuttle access sits at the bottom of the trail details (alex).
-    const sh = $("shuttle");
+    // Only for a trail with a real descent (150 m or more): an 834 m green trail with 28 m of climb had it (B5).
+    const sh = $("shuttle"), st = t.elev && t.elev.stats, drop = st ? Math.max(st.loss || 0, st.gain || 0) : null;
+    if (sh && drop != null && drop < SHUTTLE_MIN_M) { sh.innerHTML = ""; return; }
     if (sh) sh.innerHTML = `<h3>Shuttle access</h3><p class="muted">Forest roads near the ends of the trail.</p><ul class="plain acc-ends">${ends.map(endRow).join("")}</ul>`;
   }
   // Pins on the map, from zoom 13, only the ones in view. Pins are kept while in view, so an open popup that pans the map stays open.
@@ -9843,7 +9889,7 @@ out tags center qt;`;
       const grp = [left.shift()];
       for (let i = 0; i < grp.length; i++) for (let j = left.length - 1; j >= 0; j--) if (meet(grp[i].w, left[j].w)) grp.push(...left.splice(j, 1));
       const g = { name: "Unnamed trail", ways: grp.map((x) => x.w), km: grp.reduce((k, x) => k + lengthKm(x.w.geom), 0) };
-      if (g.km < 0.05) { unnamed++; grp.forEach((x) => x.line.on("click", (e) => { L.DomEvent.stopPropagation(e); pickTrailAt(e.latlng); })); continue; }
+      if (g.km < (where === "on screen" ? 0.2 : 0.05)) { unnamed++; grp.forEach((x) => x.line.on("click", (e) => { L.DomEvent.stopPropagation(e); pickTrailAt(e.latlng); })); continue; }
       grp.forEach((x) => x.line.bindTooltip("Unnamed trail", { sticky: true, direction: "top", offset: [0, -8] }).on("click", (e) => { L.DomEvent.stopPropagation(e); openBoxGroup(g); }));
       noName.push(g);
     }
@@ -9851,6 +9897,12 @@ out tags center qt;`;
     if (circle) {
       boxGroups.forEach((g) => { g.away = Math.min(...g.ways.map(awayOf)); });
       boxGroups.sort((a, b) => (unoffPick && flagged(b) - flagged(a)) || a.away - b.away);
+    } else if (where === "on screen") {
+      // Every trail on screen: nearest the middle of the map first, named ones before unnamed (MTB review 2026-12-09, C5:
+      // 471 trails A to Z put the one you were looking at far down the list).
+      const mid = map.getCenter(), at = (g) => Math.min(...g.ways.map((w) => Math.min(...w.geom.map((q) => mid.distanceTo(q)))));
+      boxGroups.forEach((g) => { g.mid = at(g); });
+      boxGroups.sort((a, b) => (unoffPick && flagged(b) - flagged(a)) || (a.name === "Unnamed trail") - (b.name === "Unnamed trail") || a.mid - b.mid);
     }
     const rows = boxGroups.map((g, i) => {
       const main = g.ways.reduce((a, w) => (lengthKm(w.geom) > lengthKm(a.geom) ? w : a));
@@ -9928,7 +9980,7 @@ out tags center qt;`;
   zoneSel.innerHTML = REGIONS.map((r) => `<optgroup label="${esc(r.name)}"><option value="${r.id}">All of ${esc(r.name)}</option>` +
     r.zones.map((z) => `<option value="${z.id}">${esc(z.name)}</option>`).join("") + `</optgroup>`).join("") +
     `<option value="home" hidden>Around you</option><option value="custom" hidden>Custom area (from the map)</option><option value="near" hidden>Near me</option>` +
-    `<optgroup label="Not on the list?"><option value="other">✏️ Type another town or area…</option></optgroup>`;
+    `<optgroup label="Not on the list?"><option value="other">Type another town or area…</option></optgroup>`;
   const syncHomeOpt = () => { zoneSel.querySelector('option[value="home"]').hidden = !homeBox(); };
   syncHomeOpt();
   zoneSel.value = zoneById(state.zone) || regionById(state.zone) || state.zone === "home" ? state.zone : "all";
