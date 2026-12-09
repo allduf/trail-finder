@@ -43,6 +43,16 @@
 .lp-want p { margin: 0; display: flex; flex-wrap: wrap; gap: 5px; align-items: center; }
 .lp-want b { font-size: .8rem; min-width: 62px; }
 .lp-want button[aria-pressed="true"] { background: var(--accent, #1c6fe0); border-color: var(--accent, #1c6fe0); color: var(--accent-fg, #fff); }
+dialog.lp-dlg { border: 1px solid var(--line); border-radius: 14px; background: var(--panel); color: var(--fg); padding: 16px; width: min(520px, calc(100vw - 24px)); max-height: calc(100dvh - 32px); overflow: auto; box-sizing: border-box; box-shadow: 0 10px 40px rgba(0,0,0,.3); font: inherit; }
+dialog.lp-dlg::backdrop { background: rgba(0,0,0,.45); }
+dialog.lp-dlg h2 { margin: 0; font-family: var(--font-display); font-size: 1.3rem; display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+dialog.lp-dlg h2 button { font: inherit; border: 0; background: none; color: var(--muted); font-size: 1.2rem; cursor: pointer; padding: 2px 6px; min-width: 36px; min-height: 36px; }
+.lp-from { margin: 4px 0 0; color: var(--muted); font-size: .85rem; }
+.lp-areas { display: flex; flex-wrap: wrap; gap: 6px; margin: 10px 0 0; }
+.lp-areas button { font: inherit; font-size: .85rem; font-weight: 600; padding: 6px 12px; min-height: 36px; border-radius: 999px; border: 1px solid var(--line); background: var(--chip, #fff); color: var(--fg); cursor: pointer; }
+.lp-areas button small { color: var(--muted); font-weight: 500; }
+.lp-areas button[aria-pressed="true"] { background: var(--accent, #1c6fe0); border-color: var(--accent, #1c6fe0); color: var(--accent-fg, #fff); }
+.lp-areas button[aria-pressed="true"] small { color: inherit; opacity: .85; }
 .lp-skip { margin: 8px 0 0; font-size: .8rem; color: var(--muted); display: flex; flex-wrap: wrap; gap: 5px; align-items: center; }`;
   document.head.append(css);
 
@@ -354,5 +364,42 @@
   }
   // Ask in plain words (ask.js): "a 2-hour loop" sets the same length as the Distance and Time chips.
   const setWant = (o) => { want.km = o.km || null; want.h = o.h || null; store(WANT_KEY, want); };
-  window.tfLoops = { build, show, estimate, entryOf, setWant, parkOf, want: () => ({ ...want }) };
+  // Suggested loops from the Ride page (alex picked "Yes, add it" 2026-12-09, MTB review U3: loops were only inside
+  // Trails > Where to ride today > an area > Loops). The riding areas nearest you (the dot on the map, else the middle
+  // of the map: no location prompt, so it opens at once), nearest first; the first one's loops show straight away.
+  const NEAR_KM = 40, NEAR_MAX = 5;
+  let dlg = null, nearGen = 0;
+  async function near() {
+    const my = ++nearGen;   // a second tap while the first still loads: only the newest draws
+    if (!dlg) {
+      dlg = document.createElement("dialog");
+      dlg.className = "lp-dlg";
+      dlg.setAttribute("aria-labelledby", "lpDlgH");
+      dlg.innerHTML = `<h2 id="lpDlgH">Suggested loops <button type="button" data-x aria-label="Close">✕</button></h2><p class="lp-from"></p><div class="lp-areas"></div><div class="lp-box"></div>`;
+      document.body.append(dlg);
+      dlg.querySelector("[data-x]").addEventListener("click", () => dlg.close());
+      dlg.addEventListener("click", (e) => { if (e.target === dlg) dlg.close(); });
+    }
+    if (!dlg.open) { try { dlg.showModal(); } catch { dlg.setAttribute("open", ""); } }
+    const T = window.tfToday, you = T && T.you ? T.you() : null, mid = T && T.center ? T.center() : window.tfLeaflet ? window.tfLeaflet.getCenter() : null;
+    const from = you || mid, box = dlg.querySelector(".lp-box"), row = dlg.querySelector(".lp-areas");
+    dlg.querySelector(".lp-from").textContent = you ? `Riding areas nearest you, within ${NEAR_KM} km.` : `Riding areas nearest the middle of the map (location not shared), within ${NEAR_KM} km.`;
+    row.innerHTML = ""; box.innerHTML = `<p class="lp-note">Loading…</p>`;
+    if (!from) { box.innerHTML = `<p class="lp-note">Couldn't tell where you are. Move the map to a riding town and try again.</p>`; return; }
+    const c = [from.lat, from.lng];
+    const list = await areasList();
+    if (my !== nearGen) return;
+    if (!list.length) { box.innerHTML = `<p class="lp-note">Couldn't load the riding areas. Try again with signal.</p>`; return; }
+    const areas = list.filter((a) => Array.isArray(a.c) && !/\bbike ?park\b/i.test(a.name)).map((a) => ({ ...a, km: kmTo(a.c, c) }))
+      .filter((a) => a.km <= NEAR_KM).sort((x, y) => x.km - y.km).slice(0, NEAR_MAX);
+    if (!areas.length) { box.innerHTML = `<p class="lp-note">No riding areas within ${NEAR_KM} km. Move the map to a riding town and try again.</p>`; return; }
+    row.innerHTML = areas.map((a, i) => `<button type="button" data-a="${i}" aria-pressed="${i === 0}">${esc(a.name)} <small>${Math.round(a.km)} km</small></button>`).join("");
+    const pick = (i) => {
+      row.querySelectorAll("button").forEach((b) => b.setAttribute("aria-pressed", String(+b.dataset.a === i)));
+      show(box, areas[i], () => dlg.close());
+    };
+    row.onclick = (e) => { const b = e.target.closest("button[data-a]"); if (b) pick(+b.dataset.a); };
+    pick(0);
+  }
+  window.tfLoops = { build, show, near, estimate, entryOf, setWant, parkOf, want: () => ({ ...want }) };
 })();

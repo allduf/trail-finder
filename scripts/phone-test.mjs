@@ -560,6 +560,15 @@ async function sportRun(sport, dev) {
       if (r.box || r.rows !== 1) throw new Error(`Trails page: ${r.box ? "the Today box is still there" : ""}${r.rows !== 1 ? ` ${r.rows} Where to ride today row(s)` : ""}`);
     }, 300);
     await page.keyboard.press("Escape").catch(() => {});
+    // Suggested loops on the Ride page (alex picked "Yes, add it" 2026-12-09, MTB review U3): the row opens the loops of
+    // the riding area nearest the map's middle. Fails without the change (no row).
+    await step(p, sport, "Ride page: Suggested loops opens loops", async () => {
+      await page.evaluate(() => document.querySelector("#tabbar [data-nav=ride]").click());
+      await page.waitForSelector('.hub-card[data-hub="loops"]', { state: "visible", timeout: 8000 });
+      await page.evaluate(() => document.querySelector('.hub-card[data-hub="loops"]').click());
+      await page.waitForFunction(() => document.querySelectorAll("dialog.lp-dlg[open] .lp-areas button").length > 0 && (document.querySelectorAll("dialog.lp-dlg[open] .lp-list li").length > 0 || /no pedal loop|No riding areas|Not enough/i.test(document.querySelector("dialog.lp-dlg[open] .lp-box").textContent)), null, { timeout: 20000 });
+      await page.evaluate(() => { document.querySelector("dialog.lp-dlg").close(); document.querySelector("#tabbar [data-nav=new]").click(); });   // back on Trails, as the steps after expect
+    }, 300);
   }
 
   // Today, in this sport's own words (today.js: a card in the sport's panel; MTB: status.js's Where to ride today).

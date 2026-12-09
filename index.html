@@ -6697,6 +6697,7 @@ out body;`;
     if (page === "ride") return `<button type="button" class="hub-start" data-hub="start">${w.start}</button>
       <p class="hub-note">${w.note}</p>
       ${mtb ? card("plan", "✎", "Plan a route", "Tap points, or pick the trails you want") : ""}
+      ${mtb && window.tfLoops && window.tfLoops.near ? card("loops", "🔁", "Suggested loops", "From parking near you: Easy, Classic, Technical, Big day") : ""}
       ${mtb ? card("routes", "📂", "Ride a saved route", "Routes you planned and saved") : ""}
       ${mtb ? card("biketrip", "🏕", "Bike trips", "Bikepacking or a base camp: camps, rides, loam each day") : ""}
       ${sportOf() === "moto" && window.tfMoto ? card("moto-safe", "🛡", "Check-in alarm", window.tfMoto.safeOn && window.tfMoto.safeOn() ? `On: rings after ${window.tfMoto.safeOn()} minutes without moving` : "Rings if you stop moving while you record a ride") + card("moto-send", "📍", "Send my location", "A map link of where you are, by text") : ""}
@@ -7048,6 +7049,7 @@ out body;`;
     else if (act === "start") { if (window.tfRide) window.tfRide.start(); }
     else if (act === "plan") { if (window.tfPlan) window.tfPlan.open(); }
     else if (act === "routes") { if (window.tfPlan) window.tfPlan.saved(); }
+    else if (act === "loops") { if (window.tfLoops && window.tfLoops.near) window.tfLoops.near(); }
     else if (act === "biketrip") { (window.tfLoadSport ? window.tfLoadSport("mtb") : Promise.resolve()).catch(() => {}).then(() => { const T = window.tfTrips && window.tfTrips.bike; if (T) T.list(); }); }
     else if (act === "offline") { lowerSheet(); $("offlineBtn").click(); }
     else if (act === "season") { if (window.tfSeason && window.tfSeason.open) window.tfSeason.open(); }

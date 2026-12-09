@@ -3,3 +3,9 @@ Tacky ||| Collant
 Damp, prime loam ||| Humide, loam parfait
 Wet and muddy ||| Mouillé et boueux
 Saturated ||| Saturé
+Suggested loops ||| Boucles suggérées
+From parking near you: Easy, Classic, Technical, Big day ||| D'un stationnement près de vous : facile, classique, technique, grosse journée
+Loading… ||| Chargement…
+Couldn't tell where you are. Move the map to a riding town and try again. ||| Impossible de savoir où vous êtes. Déplacez la carte vers une ville de vélo et réessayez.
+Mountain biking: Suggested loops are now on the Ride page too, from the riding areas nearest you. ||| Vélo de montagne : les boucles suggérées sont maintenant aussi sur la page Rouler, à partir des zones de vélo les plus proches de vous.
+Couldn't load the riding areas. Try again with signal. ||| Impossible de charger les zones de vélo. Réessayez avec du réseau.
