@@ -3626,6 +3626,72 @@ async function seasonCheck() {
     console.log(`${note ? "✗" : "✓"} App builds: Season: ${name}${note ? "\n    " + note : ""}`);
   }
 }
+// ---------- Quick sport row at open (alex 2026-12-09: "for someone like me that could do different activity every day") ----------
+// alex picked a small row of recent sports over the map when the app starts, never a window, with "Don't show again"
+// and a way back in You > Settings. Checks: the usable map (Sport button) comes first and the row follows within 2 s,
+// recent sports first; one tap switches; the Sport menu then lists Recent first; "Don't show again" keeps it away on
+// the next start; a brand-new device gets the welcome, not the row. Tests see the row only with ?sportrow.
+async function sportRowCheck() {
+  const cases = [
+    ["Row shows recent sports and switches in one tap", async (page) => {
+      const t0 = Date.now();
+      await page.waitForSelector("#sportMapBtn", { timeout: 30_000 });
+      const tMap = Date.now() - t0;
+      await page.waitForSelector("#sportRow:not(.out)", { timeout: 4000 });
+      const tRow = Date.now() - t0;
+      if (tRow - tMap > 2000) throw new Error(`the row came ${tRow - tMap} ms after the map, over 2 s`);
+      const order = await page.evaluate(() => [...document.querySelectorAll("#sportRow [data-sport]")].map((b) => b.dataset.sport + (b.getAttribute("aria-pressed") === "true" ? "*" : "")).join(","));
+      if (!order.startsWith("ski*,hike,")) throw new Error(`row lists ${order}, not Skiing (open) then Hiking first`);
+      await page.locator("#sportRow [data-sport=mtb]").click({ timeout: 4000 });
+      await page.waitForFunction(() => document.body.classList.contains("sport-mtb"), null, { timeout: 5000 });
+      await page.waitForFunction(() => !document.getElementById("sportRow"), null, { timeout: 3000 });
+      await page.locator("#sportMapBtn").click({ timeout: 4000 });
+      const menu = await page.evaluate(() => [...document.querySelectorAll("#sportMenu > *")].filter((n) => !n.hidden).map((n) => n.dataset.sport || n.textContent.trim()).join(","));
+      if (!menu.startsWith("Recent,mtb,ski,hike,All sports,")) throw new Error(`Sport menu reads ${menu}`);
+      return `map ${tMap} ms, row ${tRow} ms`;
+    }],
+    ["Don't show again keeps the row away on the next start", async (page) => {
+      await page.waitForSelector("#sportRow:not(.out)", { timeout: 30_000 });
+      await page.locator("#sportRow [data-off]").click({ timeout: 4000 });
+      const off = await page.evaluate(() => localStorage.getItem("tf:sportRow"));
+      if (off !== "false") throw new Error(`tf:sportRow is ${off} after Don't show again`);
+      await page.reload({ waitUntil: "domcontentloaded" });
+      await page.waitForSelector("#sportMapBtn", { timeout: 30_000 });
+      await wait(2000);
+      if (await page.locator("#sportRow").count()) throw new Error("the row came back after Don't show again");
+      return "";
+    }],
+    ["A new device gets the welcome, not the row", async (page) => {
+      await page.waitForSelector("#sportMapBtn", { timeout: 30_000 });
+      await page.locator("dialog.tf-terms [data-terms=ok]").click({ timeout: 6000 }).catch(() => {});
+      await wait(2000);
+      if (await page.locator("#sportRow").count()) throw new Error("the row showed on a brand-new device");
+      return "";
+    }, true],
+  ];
+  for (const [name, run, fresh] of cases) {
+    const p = await phone(), { page } = p;
+    let note = "", time = "";
+    try {
+      await p.ctx.addInitScript((fresh) => {
+        if (fresh) { if (!localStorage.getItem("tf:welcomed")) localStorage.removeItem("tf:todayAuto"); return; }
+        if (localStorage.getItem("tf:welcomed")) return;
+        localStorage.setItem("tf:welcomed", "true"); localStorage.setItem("tf:sport", JSON.stringify("ski"));
+        localStorage.setItem("tf:sportRecent", JSON.stringify(["ski", "hike"]));
+        localStorage.setItem("tf:termsOk", JSON.stringify({ v: 99 }));
+      }, !!fresh);
+      await page.goto(SITE + "index.html?sportrow", { waitUntil: "domcontentloaded", timeout: 60_000 });
+      if (!fresh) await page.locator("dialog.tf-terms [data-terms=ok]").click({ timeout: 3000 }).catch(() => {});
+      time = await run(page);
+    } catch (e) { note = String(e.message || e).split("\n")[0].slice(0, 200); }
+    note = [note, ...p.errors].filter(Boolean).join(" · ");
+    const shot = `app-sport-row-${cases.findIndex((c) => c[0] === name) + 1}.png`;
+    await page.screenshot({ path: join(OUT, shot) }).catch(() => {});
+    await p.ctx.close().catch(() => {});
+    results.push({ sport: "app", step: `Sport row: ${name}`, ok: !note, note: note || time, shot });
+    console.log(`${note ? "✗" : "✓"} App builds: Sport row: ${name}${note ? "\n    " + note : time ? ` (${time})` : ""}`);
+  }
+}
 // Fonts come from the site itself (vendor/fonts-<version>), never from Google Fonts or another font host: opening a page
 // must send nothing to Google (security and privacy check 2026-11-27). Reads the pages, scripts and stylesheets at the
 // site's root for a font host, and each font stylesheet a page links from vendor/ for its font files.
@@ -4043,6 +4109,7 @@ async function nearbyCheck() {
 async function appBuilds() {
 await nearbyCheck().catch((e) => results.push({ sport: "app", step: "Group with no signal", ok: false, note: String(e.message || e).slice(0, 200), shot: "" }));
 await seasonCheck().catch((e) => results.push({ sport: "app", step: "Season sport", ok: false, note: String(e.message || e).slice(0, 200), shot: "" }));
+await sportRowCheck().catch((e) => results.push({ sport: "app", step: "Sport row", ok: false, note: String(e.message || e).slice(0, 200), shot: "" }));
 await fontsCheck().catch((e) => results.push({ sport: "app", step: "Fonts come from the site", ok: false, note: String(e.message || e).slice(0, 200), shot: "" }));
 await namesCheck().catch((e) => results.push({ sport: "app", step: "Names show without emoji", ok: false, note: String(e.message || e).slice(0, 200), shot: "" }));
 await backOnScreenCheck().catch((e) => results.push({ sport: "app", step: "iPhone map draws again back on screen", ok: false, note: String(e.message || e).slice(0, 200), shot: "" }));

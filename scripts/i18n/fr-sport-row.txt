@@ -1,0 +1,14 @@
+When the app starts, a small row of your recent sports shows over the map for a few seconds so you can switch in one tap. The Sport menu lists your recent sports first. ||| Au démarrage de l'application, une petite rangée de vos sports récents s'affiche sur la carte pendant quelques secondes pour changer de sport en un toucher. Le menu Sport montre d'abord vos sports récents.
+Opened in ||| Ouvert en
+Tap another to switch ||| Touchez-en un autre pour changer
+Don't show again ||| Ne plus afficher
+Switch sport ||| Changer de sport
+Recent ||| Récents
+All sports ||| Tous les sports
+Turned off. Turn it back on in You, Settings. ||| Désactivé. Réactivez-le dans Vous, Réglages.
+Turned off. Turn it back on in Menu, Settings. ||| Désactivé. Réactivez-le dans Menu, Réglages.
+When the app opens ||| À l'ouverture de l'application
+Show the sport row ||| Afficher la rangée des sports
+Don't show it ||| Ne pas l'afficher
+Sport row when the app opens ||| Rangée des sports à l'ouverture
+A small row of your recent sports over the map for a few seconds, to switch in one tap. ||| Une petite rangée de vos sports récents sur la carte pendant quelques secondes, pour changer de sport en un toucher.
