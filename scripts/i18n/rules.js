@@ -645,6 +645,11 @@
     [/^Remove point (S|E|\d+)\?$/, "Retirer le point $1 ?"],
     [/^Measuring the roads to (\d+) stops: (\d+)%$/, "Mesure des routes vers $1 arrêts : $2 %"],
     [/^Trying loop (\d+)…$/, "Essai de la boucle $1…"],
+    // Loops left out today (loops.js, MTB review 2026-12-09)
+    [/^Left out: (\d+) trails? likely under snow now \(estimate\)\.$/, function (m, n) { return (n === "1" ? "Laissé de côté : 1 sentier" : "Laissés de côté : " + n + " sentiers") + " probablement sous la neige en ce moment (estimation)."; }],
+    [/^Left out, (closed for the winter \(RMOW\)|closed on the map|closed \(Alberta Parks\)|closed \(Parks Canada\)): (.+?)( and (\d+) more)?\.$/, function (m, r, l, x, n) { var pl = x || l.indexOf(", ") >= 0 ? "s" : ""; return "Laissé" + pl + " de côté, " + (r === "closed on the map" ? "fermé" + pl + " sur la carte" : /RMOW/.test(r) ? "fermé" + pl + " pour l'hiver (RMOW)" : r.replace("closed", "fermé" + pl)) + " : " + l + (x ? " et " + n + " autres" : "") + "."; }],
+    [/^Most rated trails around (.+) are closed or likely under snow now \(estimate\), so no loop is suggested today\.$/, "La plupart des sentiers cotés autour de $1 sont fermés ou probablement sous la neige en ce moment (estimation), alors aucune boucle n'est suggérée aujourd'hui."],
+    [/^(1 part|\d+ parts) of the area couldn't be checked for brand-new trails \(OpenStreetMap was busy\)\. Showing saved results\.$/, function (m, p) { return (p === "1 part" ? "1 partie" : p.replace("parts", "parties")) + " de la zone n'a pas pu être vérifiée pour les tout nouveaux sentiers (OpenStreetMap était occupé). Résultats enregistrés affichés."; }],
     [/^Closest so far: (.+)\. Trying loop (\d+) for one nearer to (.+)…$/, "La plus proche jusqu'ici : $1. Essai de la boucle $2 pour s'approcher de $3…"],
     [/^up to grade (\d), (.+?)(?:; grade (\d) is hard, more is too hard)?\.$/, function (m, g, w, h) { return "jusqu'à la cote " + g + ", " + tt(w.charAt(0).toUpperCase() + w.slice(1)).toLowerCase() + (h ? "; la cote " + h + " est difficile, au-delà c'est trop difficile" : "") + "."; }],
     [/^about ([\d,.\s]+) km a tank; routes warn when gas is more than ([\d,.\s]+) km apart\.$/, "environ $1 km par plein; les itinéraires avertissent quand l'essence est à plus de $2 km."],
