@@ -1197,6 +1197,9 @@ body.sport-alt #rideMapBtn { display: none !important; }
 .lmi-ends span { position: absolute; transform: translateX(-50%); white-space: nowrap; }
 .clear-ctl[hidden] { display: none; }
 .clear-ctl a { display: grid; place-items: center; }
+.wx-how { margin: 8px 0 0; }
+.wx-how > summary { cursor: pointer; color: var(--accent); font-weight: 600; font-size: .9rem; padding: 6px 0; min-height: 32px; }
+.wx-how > .lmi-key { margin-top: 6px; }
 .lmi-key { list-style: none; margin: 0 0 8px; padding: 0; font-size: .82rem; }
 .lmi-key li { display: grid; grid-template-columns: 12px 4.2em 1fr auto; gap: 8px; align-items: center; padding: 3px 6px; border-radius: 6px; color: var(--muted); }
 .lmi-key li.on { background: var(--chip); color: var(--fg); font-weight: 600; }
@@ -5040,6 +5043,7 @@ out body;`;
     }
   }
   let endsAsked = null;   // the trail whose top and bottom snow squares were asked for (once per trail)
+  let wxHowOpen = false;   // "How this is worked out" kept open while the card redraws (heights, snow come in)
   function renderWeather(el, w, key, t) {
     const c = w.current, h = w.hourly, d = w.daily;
     // The hour now, in the trail's own time zone (Open-Meteo times are local, without an offset).
@@ -5111,6 +5115,18 @@ out body;`;
       ${lmi != null && (!isPrimeLoam(lmi) || snowy || frozen) && soonD ? `<p class="lmi-soon">${lmiDot(soonD[1])}Prime loam ${esc(dayName(soonD[0], today))} (${soonD[1]})</p>` : ""}
       <table class="etable wx-days"><thead><tr><th>Day</th><th>Sky</th><th>High / low</th><th title="Rain, and the chance of rain">Rain</th><th title="Loam moisture index at 1 pm">Loam</th></tr></thead><tbody>${days}</tbody></table>
       ${window.tfWx && window.tfWx.noteHtml ? window.tfWx.noteHtml(w, { cls: "wx-check muted" }) : ""}<p class="wx-check muted"><span>Loam: Open-Meteo soil moisture (one model), adjusted for local ground (SoilGrids) and tuned by rider reports. An estimate.</span></p>`;
+    // The method under one fold at the end (alex picked "Yes, fold them" 2026-12-09, MTB review U6): the number's key,
+    // local ground and rider tuning, how the freeze line and the forecast are worked out. What stays open: the number,
+    // the Environment Canada check, snow and frozen ground, the freeze line, the days and where the models disagree.
+    const how = [...el.querySelectorAll(".lmi-key, .lmi-tune, .lmi-fz > p.muted, p.wx-check:not(.wx-split)")];
+    if (how.length) {
+      const d = document.createElement("details");
+      d.className = "wx-how"; d.open = wxHowOpen;
+      d.innerHTML = `<summary>How this is worked out</summary>`;
+      how.forEach((x) => d.append(x));
+      d.addEventListener("toggle", () => { wxHowOpen = d.open; });
+      el.append(d);
+    }
   }
 
   const niceStep = (span, n) => { const raw = span / n, p = 10 ** Math.floor(Math.log10(raw)); return [1, 2, 2.5, 5, 10].map((m) => m * p).find((s) => s >= raw); };
