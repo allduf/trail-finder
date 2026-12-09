@@ -1236,7 +1236,12 @@ body:not(.sport-ski) details.legend.sk-key { display: none !important; }
         if (t.lifts && t.lifts.length && window.tfLifts) window.tfLifts.add(t);
         clearTimeout(canRedraw);
         // tf:ski-more first: rogers.js puts the official terrain classes on the new routes before they're drawn and listed.
-        canRedraw = setTimeout(() => { window.dispatchEvent(new CustomEvent("tf:ski-more")); if (sport === "ski") { drawSki(); renderList(); } }, 50);   // freeride.js
+        const redraw = () => { canRedraw = 0; window.dispatchEvent(new CustomEvent("tf:ski-more")); if (sport === "ski") { drawSki(); renderList(); } };   // freeride.js
+        // Squares already read (ahead, in another sport) are drawn at once, all together once the others already in are
+        // added: a 50 ms timer waited behind the 3D map's first frames and Skiing's setup, ~0.7 s on a slowed phone
+        // (alex 2026-12-07: 2 s is the ceiling, sport switches too). Squares from the network still wait 50 ms for each other.
+        if (pre) { if (canRedraw !== -1) { canRedraw = -1; queueMicrotask(() => { if (canRedraw === -1) redraw(); }); } }
+        else canRedraw = setTimeout(redraw, 50);
       }).catch(() => canGot.delete(k));
       canGot.set(k, p);
       return p;
