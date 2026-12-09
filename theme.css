@@ -483,6 +483,27 @@ body.sport-alt .layers-menu .lm-looks, body.sport-alt .layers-menu .lm-looks-hea
 .brand .desk-menu-btn { font-weight: 800; }
 .brand .desk-menu-btn[aria-expanded="true"] { background: rgba(255, 255, 255, .26); }
 @media (max-width: 760px) { .desk-menu, .brand .desk-menu-btn { display: none !important; } }
+/* Computer, MTB: the left panel is the phone's Trails page; New trails and the lists open under ← Trails (alex picked
+   "Yes, same as phone" 2026-12-09, MTB review U7). Other sports keep their own page. */
+.desk-back { display: none; }
+@media (min-width: 761px) {
+  body:not(.sport-alt) .desk-back:not([hidden]) { display: inline-flex; align-items: center; gap: 4px; align-self: flex-start; min-height: 36px; margin: 0 0 6px; padding: 0 12px 0 8px; font: inherit; font-size: .95rem; font-weight: 700; color: var(--accent); background: var(--chip); border: 0; border-radius: 10px; cursor: pointer; }
+  body:not(.sport-alt) .panel.desk-hub .panel-head > :not(.brand):not(.hub):not(.desk-back),
+  body:not(.sport-alt) .panel.desk-hub .results > :is(.boxres, .debug, .list), body:not(.sport-alt) .panel.desk-hub .results > .status:not(.warn) { display: none !important; }
+  body:not(.sport-alt) .panel.desk-hub .hub:not([hidden]) { display: flex; flex-direction: column; gap: 10px; padding-top: 4px; }
+  .panel.desk-hub .hub-tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(0, 1fr)); gap: 7px; }
+  .panel.desk-hub .hub-tile {
+    font: inherit; font-size: .8rem; font-weight: 700; line-height: 1.15; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; text-align: center;
+    min-height: 68px; min-width: 0; padding: 8px 3px; border-radius: 14px; border: 1px solid var(--line); background: var(--bg); color: var(--fg); cursor: pointer;
+  }
+  .panel.desk-hub .hub-tile :is(svg, .ic) { color: var(--accent); font-size: 1.3rem; line-height: 1; }
+  .panel.desk-hub .hub-tile small { font-weight: 500; font-size: .7rem; color: var(--muted); }
+  .panel.desk-hub .hub .dot { width: 10px; height: 10px; border-radius: 50%; background: #2f9e5b; display: inline-block; margin: 3px 0; }
+  .panel.desk-hub .hub-slot:empty { display: none; }
+  .panel.desk-hub .hub-sec { margin-top: 10px; }
+  .panel.desk-search :is(.tsearch-row, #paneNew > .hint, .box-row-btns, #todayBtn, #paneNew > .wantlist) { display: none !important; }
+}
+@media (min-width: 761px) and (hover: hover) { .panel.desk-hub :is(.hub-tile, .hub-card):hover { background: var(--chip); } }
 @media (max-width: 760px) {
   /* the sheet's top row: logo, a search box, the photo search and the bell (the sport menu moved to More) */
   .brand .sport-pick { display: none; }

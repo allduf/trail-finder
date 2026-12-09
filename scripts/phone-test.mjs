@@ -1946,6 +1946,18 @@ async function sportRun(sport, dev) {
       const w = await page.evaluate(() => { const a = document.querySelector("aside"); return a ? Math.round(a.getBoundingClientRect().width) : 0; });
       if (w < 200) throw new Error(`the side panel is ${w} px wide`);
     });
+    // MTB review 2026-12-09 (U7, alex picked "Yes, same as phone"): the computer's panel opened on the New trails form
+    // while the phone opens on Trails. Now it is the phone's Trails page; New trails opens the form under ← Trails.
+    if (sport === "mtb") await step(p, sport, "Side panel: Trails page as on the phone (New trails, ← Trails)", async () => {
+      await page.waitForSelector('#hub [data-hub="search"]', { state: "visible", timeout: 5000 });
+      if (await page.evaluate(() => { const f = document.getElementById("findBtn"); return !!(f && f.offsetParent); })) throw new Error("the New trails form shows under the Trails page");
+      if (!(await page.$('#hub [data-hub="today"]'))) throw new Error("no Where to ride today row");
+      await tap(page, '#hub [data-hub="search"]');
+      await page.waitForSelector("#findBtn", { state: "visible", timeout: 5000 });
+      await page.waitForSelector("#deskBack", { state: "visible", timeout: 3000 });
+      await tap(page, "#deskBack");
+      await page.waitForSelector('#hub [data-hub="search"]', { state: "visible", timeout: 3000 });
+    });
     await step(p, sport, "☰ Menu (Ride, Saved, More)", async () => {
       await tap(page, "#deskMenuBtn");
       await page.waitForSelector("#deskMenu:not([hidden]) .hub-card", { state: "visible", timeout: 5000 });
