@@ -1457,7 +1457,7 @@ async function sportRun(sport, dev) {
     await step(p, sport, "Check-in alarm: a notification on the phone itself", async () => {
       const r = await page.evaluate(async () => {
         const calls = [], LN = { checkPermissions: async () => ({ display: "granted" }), requestPermissions: async () => ({ display: "granted" }),
-          schedule: async (o) => { calls.push(["set", o.notifications[0]]); }, cancel: async (o) => { calls.push(["off", o.notifications[0].id]); } };
+          schedule: async (o) => { calls.push(["set", o.notifications[0], o.notifications.map((n) => new Date(n.schedule.at).getTime())]); }, cancel: async (o) => { calls.push(["off", o.notifications.length]); } };
         const T = window.tfMoto, R = window.tfRide, was = R && R.riding;
         if (!T.safeTest || !R) return { skip: !R };
         try {
@@ -1467,14 +1467,38 @@ async function sportRun(sport, dev) {
           R.riding = () => false;
           await T.safeTest(LN, { on: true, mins: 30 });
           const set = calls.find((c) => c[0] === "set");
-          return { n: calls.map((c) => c[0]).join(","), inMin: set ? (new Date(set[1].schedule.at).getTime() - t0) / 60000 : null, title: set && set[1].title, body: set && set[1].body };
+          return { n: calls.map((c) => c[0]).join(","), inMin: set ? (new Date(set[1].schedule.at).getTime() - t0) / 60000 : null, times: set ? set[2].map((t) => Math.round((t - set[2][0]) / 1000)) : [], offN: (calls.filter((c) => c[0] === "off").pop() || [])[1], title: set && set[1].title, body: set && set[1].body };
         } finally { R.riding = was; await T.safeTest(null, { on: false }); }
       });
       if (r.skip) return;
       if (!r.n) throw new Error("the check-in alarm set no notification on the phone");
       if (!/^set/.test(r.n) || !(r.inMin > 0 && r.inMin <= 30.5)) throw new Error(`the phone's notification is set wrong: ${JSON.stringify(r)}`);
       if (!/off$/.test(r.n)) throw new Error("the phone's notification stayed set after the ride stopped");
+      // alex 2026-12-08, locked-phone test ("like a notification but not like a call"): it comes again for 2 minutes.
+      if (r.times.length !== 10 || r.times[1] !== 12 || r.times[9] !== 108) throw new Error(`the phone's notification does not repeat every 12 s for 2 minutes: ${r.times}`);
+      if (r.offN !== 10) throw new Error(`stopping the ride took off ${r.offN} of the 10 notifications`);
       if (r.title !== "Are you OK?" || !/haven't moved for 30 minutes/.test(r.body)) throw new Error(`notification words: ${r.title} / ${r.body}`);
+    }, 0);
+    // alex 2026-12-08, testing the alarm on his iPhone ("i dont think we should send anything if we lose signal"): with
+    // no connection when the 2 minutes run out, no text opens by itself; the screen stays with Text now and Call 911.
+    await step(p, sport, "Check-in alarm: no text opens by itself with no connection", async () => {
+      const r = await page.evaluate(async () => {
+        const T = window.tfMoto;
+        Object.defineProperty(navigator, "onLine", { configurable: true, get: () => false });
+        try {
+          T.ringTest(2);
+          await new Promise((ok) => setTimeout(ok, 3300));
+          const el = document.querySelector(".mt-alarm");
+          const out = { there: !!el, words: el ? el.querySelector("[data-wait]").textContent : "", text: !!(el && el.querySelector("[data-help]")), call: !!(el && el.querySelector('a[href="tel:911"]')), count: !!(el && el.querySelector("#mtAlarmLeft")) };
+          if (el) el.querySelector("[data-ok]").click();
+          out.closed = !document.querySelector(".mt-alarm");
+          return out;
+        } finally { delete navigator.onLine; }
+      });
+      if (!r.there) throw new Error("with no connection the alarm screen went away when the 2 minutes ran out (a text opened by itself)");
+      if (!/^No connection: no text was opened/.test(r.words) || r.count) throw new Error(`the alarm screen does not say that no text was opened: ${JSON.stringify(r)}`);
+      if (!r.text || !r.call) throw new Error("Text now or Call 911 is missing on the alarm screen with no connection");
+      if (!r.closed) throw new Error("I'm OK did not close the alarm screen");
     }, 0);
     // ADV review 2026-12-08 (C5, C6): "asdfgh" in Plan a route answered "A ride from Ardagh" (the place search is loose
     // with letters), and the heading read "ADV routes near ..." for a moment before the ride's own.

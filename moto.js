@@ -3093,7 +3093,7 @@ ${route.line.map((p) => `<trkpt lat="${p[0].toFixed(6)}" lon="${p[1].toFixed(6)}
   // contact with where you are. A web app can't send the text by itself, and phones pause it when the screen locks:
   // the card says so, and points to Crash Detection and satellite messengers for the real thing.
   let safe = store.get("motoSafe", { on: false, mins: 30, name: "", phone: "" });
-  let moveAt = Date.now(), moveP = null, alarm = null, safeTimer = 0;
+  let moveAt = Date.now(), moveP = null, alarm = null, alarmEnd = null, safeTimer = 0;
   function renderSafe() {
     document.dispatchEvent(new Event("tf:motosafe"));   // the Ride page's row (index.html)
     const el = $("mtSafeRow"); if (!el) return;
@@ -3103,7 +3103,7 @@ ${route.line.map((p) => `<trkpt lat="${p[0].toFixed(6)}" lon="${p[1].toFixed(6)}
   }
   function openSafe() {
     dlg.innerHTML = `<form method="dialog"><h2>Check-in alarm <button type="button" class="mt-xb" data-x aria-label="Close">✕</button></h2>
-      <p class="mt-note">While you record a ride in Adventure moto: if you haven't moved for this long, the phone rings and asks if you're OK. No answer in 2 minutes and it opens a text to your contact with where you are, ready to send.</p>
+      <p class="mt-note">While you record a ride in Adventure moto: if you haven't moved for this long, the phone rings and asks if you're OK. No answer in 2 minutes and it opens a text to your contact with where you are, ready to send. With no connection the phone still rings, but no text opens by itself.</p>
       <label>Ring after<select id="mtSafeMins">${[15, 30, 45, 60, 90].map((m) => `<option value="${m}"${m === safe.mins ? " selected" : ""}>${m} minutes without moving</option>`).join("")}</select></label>
       <label>Contact's name<input id="mtSafeName" maxlength="40" value="${esc(safe.name)}" placeholder="Sam" autocomplete="off"></label>
       <label>Their phone<input id="mtSafePhone" type="tel" inputmode="tel" maxlength="20" value="${esc(safe.phone)}" placeholder="+1 604 555 0123"></label>
@@ -3132,7 +3132,7 @@ ${route.line.map((p) => `<trkpt lat="${p[0].toFixed(6)}" lon="${p[1].toFixed(6)}
     else { try { await navigator.clipboard.writeText(body); hint("Copied your location: paste it in a message."); } catch { hint(body); } }
   }
   function noteMove(p) {
-    if (!moveP || kmBetween(moveP, p) > 0.08) { moveP = p; moveAt = Date.now(); }
+    if (!moveP || kmBetween(moveP, p) > 0.08) { moveP = p; moveAt = Date.now(); if (alarm === -1 && alarmEnd) alarmEnd(); }   // riding again past an unanswered no-connection screen: the alarm is set again
     else moveP = moveP || p;
   }
   // In the phone apps the alarm is also a notification set on the phone itself (Capacitor LocalNotifications, already in
@@ -3143,9 +3143,14 @@ ${route.line.map((p) => `<trkpt lat="${p[0].toFixed(6)}" lon="${p[1].toFixed(6)}
   const CAPS = window.Capacitor;
   const LN0 = CAPS && CAPS.isNativePlatform && CAPS.isNativePlatform() && (CAPS.PluginHeaders || []).some((h) => h.name === "LocalNotifications")
     ? (CAPS.registerPlugin ? CAPS.registerPlugin("LocalNotifications") : (CAPS.Plugins || {}).LocalNotifications) : null;
+  const HP0 = CAPS && CAPS.isNativePlatform && CAPS.isNativePlatform() && (CAPS.PluginHeaders || []).some((h) => h.name === "Haptics")
+    ? (CAPS.registerPlugin ? CAPS.registerPlugin("Haptics") : (CAPS.Plugins || {}).Haptics) : null;
   let LNtest = null;   // the phone test's stand-in
   const lnOf = () => LNtest || LN0;
-  const SAFE_NID = 713001;
+  // One notification buzzed once, like any other (alex 2026-12-08, locked-phone test: "it might have vibrate like a
+  // notification but not like a call"): it now comes again every 12 s for 2 minutes, until the rider answers or moves.
+  const SAFE_NID = 713001, SAFE_N = 10, SAFE_GAP = 12e3;
+  const safeIds = () => Array.from({ length: SAFE_N }, (_, i) => ({ id: SAFE_NID + i }));
   let safeCleared = false;
   let safeAt = 0, safePhone = "";   // when the phone's notification is set for; "on" or "off" (notifications not allowed)
   let safeBusy = Promise.resolve();
@@ -3156,7 +3161,7 @@ ${route.line.map((p) => `<trkpt lat="${p[0].toFixed(6)}" lon="${p[1].toFixed(6)}
       try {
         const riding = safe.on && isMoto() && window.tfRide && window.tfRide.riding();
         // Not riding: taken off, once a page load too (one set before the app was closed must not show later).
-        if (!riding) { if (safeAt || !safeCleared) { safeAt = 0; safeCleared = true; await LN.cancel({ notifications: [{ id: SAFE_NID }] }); } if (!ask) return; }
+        if (!riding) { if (safeAt || !safeCleared) { safeAt = 0; safeCleared = true; await LN.cancel({ notifications: safeIds() }); } if (!ask) return; }
         let p = await LN.checkPermissions();
         if (/^prompt/.test(p.display) && ask) p = await LN.requestPermissions();   // only on the rider's own Turn on tap
         safePhone = p.display === "granted" ? "on" : /^prompt/.test(p.display) ? "ask" : "off";
@@ -3166,8 +3171,9 @@ ${route.line.map((p) => `<trkpt lat="${p[0].toFixed(6)}" lon="${p[1].toFixed(6)}
         const at = Math.max(due, Date.now() + 5000);
         if (Math.abs(at - safeAt) < 60e3) return;
         const tr = (t) => (window.tfLang && window.tfLang.t ? window.tfLang.t(t) : t);
-        await LN.schedule({ notifications: [{ id: SAFE_NID, title: tr("Are you OK?"), body: tr(`You haven't moved for ${safe.mins} minutes. Open Trail Finder to answer or to text your contact.`),
-          schedule: { at: new Date(at), allowWhileIdle: true }, extra: { tfMotoSafe: 1 } }] });   // the same id: it replaces the one before
+        const title = tr("Are you OK?"), body = tr(`You haven't moved for ${safe.mins} minutes. Open Trail Finder to answer or to text your contact.`);
+        await LN.schedule({ notifications: safeIds().map((n, i) => ({ id: n.id, title, body,
+          schedule: { at: new Date(at + i * SAFE_GAP), allowWhileIdle: true }, extra: { tfMotoSafe: 1 } })) });   // the same ids: they replace the ones before
         safeAt = at;
       } catch {}
     });
@@ -3178,28 +3184,38 @@ ${route.line.map((p) => `<trkpt lat="${p[0].toFixed(6)}" lon="${p[1].toFixed(6)}
     if (!safe.on || !isMoto()) { phoneSafe(); return; }
     const tick = () => {
       const riding = window.tfRide && window.tfRide.riding();
-      if (!riding) { moveAt = Date.now(); phoneSafe(); return; }
+      if (!riding) { moveAt = Date.now(); phoneSafe(); if (alarm === -1 && alarmEnd) alarmEnd(); return; }
       phoneSafe();
       if (!alarm && Date.now() - moveAt > safe.mins * 60e3) ring();
     };
     safeTimer = setInterval(tick, 15000);
     tick();
   }
-  function ring() {
-    let left = 120, ctx = null, beep = 0;
+  // No connection when the 2 minutes run out (alex 2026-12-08, testing the alarm: "i dont think we should send anything
+  // if we lose signal"): no text opens by itself, since it could not go out. The ring stops and the screen stays, with
+  // Text now and Call 911 still there.
+  function ring(secs = 120) {
+    let left = secs, ctx = null, beep = 0;
     const el = document.createElement("div");
     el.className = "mt-alarm"; el.setAttribute("role", "alertdialog");
-    el.innerHTML = `<h2>Are you OK?</h2><p>You haven't moved for ${safe.mins} minutes.</p><div class="count" id="mtAlarmLeft">2:00</div>
-      <button type="button" class="big" data-ok>I'm OK</button><p>No answer and a text to ${esc(safe.name || "your contact")} opens with where you are.</p>
+    el.innerHTML = `<h2>Are you OK?</h2><p>You haven't moved for ${safe.mins} minutes.</p><div class="count" id="mtAlarmLeft">${Math.floor(secs / 60)}:${String(secs % 60).padStart(2, "0")}</div>
+      <button type="button" class="big" data-ok>I'm OK</button><p data-wait>No answer and a text to ${esc(safe.name || "your contact")} opens with where you are.</p>
       <div style="display:flex;gap:10px;flex-wrap:wrap;justify-content:center"><button type="button" class="sec" data-help>Text now</button><a href="tel:911">Call 911</a></div>`;
     document.body.append(el);
     try { ctx = new (window.AudioContext || window.webkitAudioContext)(); } catch {}
-    const tone = () => { if (navigator.vibrate) navigator.vibrate([400, 200, 400]); if (!ctx) return; const o = ctx.createOscillator(), g = ctx.createGain(); o.frequency.value = 880; g.gain.value = 0.25; o.connect(g); g.connect(ctx.destination); o.start(); o.stop(ctx.currentTime + 0.35); };
-    const end = () => { clearInterval(alarm); alarm = null; clearInterval(beep); el.remove(); try { ctx && ctx.close(); } catch {} moveAt = Date.now(); };
+    // iPhones have no navigator.vibrate (alex 2026-12-08, alarm test on his iPhone on silent: "i did not notice if it
+    // vibraded"): in the apps the buzz comes from the phone itself (Haptics plugin, already in both apps).
+    const tone = () => { if (navigator.vibrate) navigator.vibrate([400, 200, 400]); else if (HP0) { try { Promise.resolve(HP0.vibrate({ duration: 400 })).catch(() => {}); } catch {} } if (!ctx) return; const o = ctx.createOscillator(), g = ctx.createGain(); o.frequency.value = 880; g.gain.value = 0.25; o.connect(g); g.connect(ctx.destination); o.start(); o.stop(ctx.currentTime + 0.35); };
+    const end = () => { clearInterval(alarm); alarm = null; alarmEnd = null; clearInterval(beep); el.remove(); try { ctx && ctx.close(); } catch {} moveAt = Date.now(); phoneSafe(); };   // answered: the phone's repeats left move forward too
+    alarmEnd = end;
     beep = setInterval(tone, 1500); tone();
     alarm = setInterval(() => {
       left--; const m = el.querySelector("#mtAlarmLeft"); if (m) m.textContent = `${Math.floor(left / 60)}:${String(left % 60).padStart(2, "0")}`;
-      if (left <= 0) { end(); sendWhere(true); }
+      if (left > 0) return;
+      if (navigator.onLine) { end(); sendWhere(true); return; }
+      clearInterval(alarm); alarm = -1; clearInterval(beep); try { ctx && ctx.close(); } catch {} ctx = null;   // alarm stays set: no second ring over this screen
+      if (m) m.remove();
+      const w = el.querySelector("[data-wait]"); if (w) w.textContent = "No connection: no text was opened, since it may not send from here.";
     }, 1000);
     el.querySelector("[data-ok]").onclick = end;
     el.querySelector("[data-help]").onclick = () => { end(); sendWhere(true); };
@@ -3528,6 +3544,7 @@ ${route.line.map((p) => `<trkpt lat="${p[0].toFixed(6)}" lon="${p[1].toFixed(6)}
     openLog,
     openTrip: async (id) => { await openTrips(); showTrip(id); },   // Ask in plain words (ask.js): one ADV route
     safeOn: () => (safe.on ? safe.mins : 0),   // the Ride page's Check-in alarm row (index.html): minutes when on
+    ringTest: (secs) => { if (!alarm) ring(secs); },   // the phone test: the alarm screen with a short wait
     safeTest: (ln, on) => { if (LNtest !== ln) safeAt = 0; LNtest = ln; if (on) safe = { ...safe, ...on }; return phoneSafe(); },   // the phone test: the phone's own notification
     hub(what) {   // index.html's phone pages: Plan a moto route, saved routes, my bikes, my rides
       if (what === "plan") { const t = document.querySelector('#tabbar [data-nav="moto"]'); if (t) t.click(); setPlanning(true); }
