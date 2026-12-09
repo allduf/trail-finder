@@ -171,7 +171,7 @@ label.btn:focus-within { outline: 2px solid var(--accent); outline-offset: 3px; 
   .tabs { margin: 8px 16px 0; padding: 2px; border-radius: 9px; }
   .tabs button { padding: 6px 8px; font-size: .9rem; border-radius: 7px; }
   .tabs button > svg { display: none; }
-  #viewRides > .folder { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+  #viewRides > .folder, #saveHead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }   /* Save your ride: the top bar names it (MTB review 2026-12-09, C10) */
   #importBtn { width: 100%; justify-content: center; }
   .rides .empty { padding: 48px 24px 36px; font-size: .95rem; }
   .rides .empty::before { content: ""; display: block; width: 44px; height: 44px; margin: 0 auto 14px; background: var(--muted); opacity: .7;
@@ -617,7 +617,7 @@ body.sport-other .mtb-only, body.sport-other #stravaBox, body.sport-other #share
     $("fTitle").value = ride ? ride.title : (rec.title || `${defaultTitle(rec.start, rec.sport)}`);
     $("fSport").value = (ride ? ride.sport : rec.sport) in NOUN ? (ride ? ride.sport : rec.sport) : "";
     sayWords($("fSport").value, ride);
-    $("fDesc").value = ride ? ride.description : (rec.description || "");
+    $("fDesc").value = (ride ? ride.description : rec.description) || "";   // an imported ride may have none: not "undefined"
     $("resumeBtn").hidden = !!ride; $("discardBtn").hidden = !!ride; $("cancelEdit").hidden = !ride;
     if (ride) $("saveLabel").textContent = "Save changes";
     if (ride) (await photosOf(ride.id)).sort((a, b) => a.order - b.order).forEach((p) => formPhotos.push({ id: p.id, blob: p.thumb || p.blob, full: p.blob, keep: true }));

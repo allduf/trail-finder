@@ -3702,6 +3702,13 @@ async function gpsGapCheck() {
     if (!/straight dashed line/.test(got.text)) bad.push(`the note doesn't explain the straight line: "${got.text.slice(0, 120)}"`);
     if (!got.next || got.gap > 40) bad.push("the note isn't right under the map");
     if (got.finds) bad.push(`"${got.finds.slice(0, 60)}" shows under a ski tour`);
+    // MTB review 2026-12-09 (C10): Save your ride / Edit showed its title twice on phones (the top bar and a heading).
+    await page.click("#editBtn");
+    await page.waitForSelector("#viewSave:not([hidden])", { timeout: 5000 });
+    const head = await page.evaluate(() => ({ top: document.getElementById("topH1").dataset.title, h2: document.getElementById("saveHead").getBoundingClientRect().height }));
+    if (head.top !== "Edit ski tour") bad.push(`the top bar says "${head.top}", not "Edit ski tour"`);
+    if (head.h2 > 2) bad.push("the Edit page shows its title twice (top bar and heading)");
+    if (await page.inputValue("#fDesc") === "undefined") bad.push('a ride saved with no description shows "undefined"');
     if (bad.length) throw new Error(bad.join("; "));
   } catch (e) { note = String(e.message || e).split("\n")[0].slice(0, 200); }
   note = [note, ...p.errors].filter(Boolean).join(" · ");
