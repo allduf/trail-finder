@@ -594,12 +594,10 @@ html body :is(#huntPane, #fishPane) .tf-phone { display: none; }
   html body :is(#huntPane .hn-act.on, #fishPane .fs-act.on, #motoPane .mt-act.on, #hikePane .hk-act.on, #skiPane .sk-view[aria-pressed="true"]) :is(svg, small, .ic) { color: var(--accent-fg, #fff); }
   .hub .dot { margin: 3px 0; }
   /* what's on the map: chips and views, one style */
-  .hub-chips { display: flex; flex-wrap: wrap; gap: 7px; }
-  html body :is(.hub-chips button, #huntPane .hn-pill, #fishPane .fs-pill, #motoPane .mt-pill, #hikePane .hk-pill) {
+  html body :is(#huntPane .hn-pill, #fishPane .fs-pill, #motoPane .mt-pill, #hikePane .hk-pill) {
     font: inherit; font-size: .84rem; font-weight: 600; min-height: 36px; padding: 0 13px; border-radius: 999px; border: 1px solid var(--line); background: var(--bg); color: var(--fg); cursor: pointer; display: inline-flex; align-items: center; gap: 6px;
   }
   html body :is(#huntPane .hn-pill, #fishPane .fs-pill, #motoPane .mt-pill, #hikePane .hk-pill) svg { color: var(--accent); }
-  .hub-chips button[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: var(--accent-fg, #fff); }
   html body :is(#huntPane .hn-view, #fishPane .fs-view, #motoPane .mt-view) { border-radius: 12px; background: var(--bg); }
   html body :is(#huntPane .hn-view.on, #fishPane .fs-view.on, #motoPane .mt-view.on) { background: var(--accent); border-color: var(--accent); color: var(--accent-fg, #fff); }   /* dark mode: dark words on the light green */
   html body :is(#huntPane .hn-view.on, #fishPane .fs-view.on, #motoPane .mt-view.on) :is(svg, small, .ic) { color: var(--accent-fg, #fff); }

@@ -6617,7 +6617,6 @@ out body;`;
   const card = (act, ic, title, sub, extra = "") =>
     `<button type="button" class="hub-card" data-hub="${act}"${extra}><span class="ic" aria-hidden="true">${ic}</span><span class="tx"><b>${title}</b>${sub ? `<small>${sub}</small>` : ""}</span><span class="go" aria-hidden="true">›</span></button>`;
   const tile = (act, ic, title, sub) => `<button type="button" class="hub-tile" data-hub="${act}"><span class="ic" aria-hidden="true">${ic}</span><b>${title}</b><small>${sub}</small></button>`;
-  const HUB_LAYERS = ["allBtn", "parkBtn", "closeBtn", "accessBtn", "roadsBtn"];   // MTB's main map layers, as chips on Find
   const btnLabel = (b) => { const c = b.cloneNode(true); c.querySelectorAll(".lm-stat").forEach((x) => x.remove()); return c.textContent.trim(); };   // without the status line
   // Offline maps in Saved too (alex, 2026-10-31: "maybe adding the option here"): the saved areas are kept things,
   // and saving one needs no route.
@@ -6686,16 +6685,15 @@ out body;`;
   function hubHtml(page) {
     const mtb = !isAlt();
     // The same order as every sport's own tab (alex picked "one home for every sport", 2026-10-27): search, Today,
-    // 4 big buttons, a list, then what's on the map.
+    // big buttons, then a list. The "On the map" chips are gone: they repeated Layers (alex picked "Yes, remove them"
+    // 2026-12-09, MTB review U1, as for ADV on Dec 8).
     if (page === "find") return `<div class="hub-slot" data-slot="find"></div>${window.tfAsk ? window.tfAsk.html("mtb") : ""}
       <button type="button" class="hub-now" id="mtbNow" data-no-line${mtbNowHtml ? "" : " hidden"}>${mtbNowHtml}</button>
       <div class="hub-tiles">${tile("search", "✨", "New trails", "how new you pick")}${tile("near", "◎", "Near me", `within ${$("nearKm").value} km`)}${tile("prime", '<span class="dot"></span>', "Prime loam", "damp dirt now")}${tile("photo", "📷", "Which trail?", "from a photo")}</div>
       ${window.tfTutorials && window.tfTutorials.has ? window.tfTutorials.button("new-trails") : ""}
       <div class="hub-sec">What are you looking for?</div>
       ${card("today", "☀", "Where to ride today", "The best areas for today's weather and dirt")}
-      ${card("screen", "▭", "Every trail on screen", "The trails you can see, nearest the middle first. Zoomed far out, draw a square")}
-      <div class="hub-sec">On the map</div>
-      <div class="hub-chips">${HUB_LAYERS.map((id) => { const b = $(id); return b ? `<button type="button" data-hub="layer" data-id="${id}" aria-pressed="${b.getAttribute("aria-pressed") === "true"}">${esc(btnLabel(b).replace(/, water, toilets$/, ""))}</button>` : ""; }).join("")}<button type="button" data-hub="layers">+ All layers</button></div>`;
+      ${card("screen", "▭", "Every trail on screen", "The trails you can see, nearest the middle first. Zoomed far out, draw a square")}`;
     const w = words();
     if (page === "ride") return `<button type="button" class="hub-start" data-hub="start">${w.start}</button>
       <p class="hub-note">${w.note}</p>
@@ -7041,8 +7039,6 @@ out body;`;
     const b = e.target.closest("[data-hub]"); if (!b) return;
     const act = b.dataset.hub;
     if (["search", "near", "prime", "screen", "today", "photo"].includes(act)) quick(act);
-    else if (act === "layer") { $(b.dataset.id)?.click(); root.querySelectorAll('[data-hub="layer"]').forEach((c) => c.setAttribute("aria-pressed", String($(c.dataset.id)?.getAttribute("aria-pressed") === "true"))); }
-    else if (act === "layers") { lowerSheet(); $("layersBtn").click(); }
     else if (act === "start") { if (window.tfRide) window.tfRide.start(); }
     else if (act === "plan") { if (window.tfPlan) window.tfPlan.open(); }
     else if (act === "routes") { if (window.tfPlan) window.tfPlan.saved(); }
