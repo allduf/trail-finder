@@ -560,6 +560,23 @@ async function sportRun(sport, dev) {
       if (r.box || r.rows !== 1) throw new Error(`Trails page: ${r.box ? "the Today box is still there" : ""}${r.rows !== 1 ? ` ${r.rows} Where to ride today row(s)` : ""}`);
     }, 300);
     await page.keyboard.press("Escape").catch(() => {});
+    // One place picker on New trails (alex picked "Yes, one picker" 2026-12-09, MTB review U8): before, New trails had its
+    // own Area list, a town box and Near me within, besides the Trails page's Looking in. Fails without the change.
+    await step(p, sport, "New trails: one place picker (Looking in), distance inside Change", async () => {
+      await page.evaluate(() => document.querySelector('#hub [data-hub="search"]').click());
+      await page.waitForSelector("#ntWhere", { state: "visible", timeout: 5000 });
+      const extra = await page.evaluate(() => ["zone", "placeForm", "nearBtn"].filter((id) => { const e = document.getElementById(id); return e && e.getBoundingClientRect().height > 0; }));
+      if (extra.length) throw new Error(`New trails still shows its own ${extra.join(", ")}`);
+      await page.evaluate(() => document.getElementById("ntWhere").click());
+      await page.waitForSelector("#whereSheet:not([hidden]) .ws-km button", { state: "visible", timeout: 3000 });
+      if (!(await page.evaluate(() => { const c = document.querySelector("#whereSheet .ws-chip[data-ws]"); if (c) c.click(); return !!c; })))
+        throw new Error("Where to look shows no areas to pick");
+      await page.waitForTimeout(600);
+      const r = await page.evaluate(() => ({ label: document.getElementById("ntWhereName").textContent, area: document.getElementById("zone").selectedOptions[0].textContent }));
+      if (r.label !== r.area) throw new Error(`Looking in says "${r.label}" but New trails searches "${r.area}"`);
+      await page.evaluate(() => document.getElementById("navBack").click());
+    }, 300);
+    await page.keyboard.press("Escape").catch(() => {});
     // Suggested loops on the Ride page (alex picked "Yes, add it" 2026-12-09, MTB review U3): the row opens the loops of
     // the riding area nearest the map's middle. Fails without the change (no row).
     await step(p, sport, "Ride page: Suggested loops opens loops", async () => {

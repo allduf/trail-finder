@@ -1,0 +1,3 @@
+Change where to look for new trails ||| Changer l’endroit où chercher les nouveaux sentiers
+How far ||| Distance
+New trails: one place picker, the same Looking in as the Trails page, with Near me and its distance inside Change. ||| Nouveaux sentiers : un seul choix d’endroit, le même « Recherche dans » que la page Sentiers, avec Près de moi et sa distance dans Changer.
