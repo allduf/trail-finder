@@ -1527,7 +1527,7 @@ body.sport-alt #rideMapBtn { display: none !important; }
         <span class="brand-links"><button class="linkish desk-menu-btn" id="deskMenuBtn" type="button" aria-haspopup="dialog" aria-expanded="false" aria-controls="deskMenu" title="Everything in the phone's You page: settings, saved, record and more">☰ Menu</button><button class="linkish" id="aboutBtn" type="button">How it works</button><a class="linkish" id="myRidesLink" href="ride.html#rides" title="Your recorded and imported rides (GPX, Strava archive) and stats">🚴 My rides</a><span data-notify-slot></span><span data-account-slot></span><select class="sport-pick" id="sport" aria-label="Sport"><option value="mtb">MTB</option><option value="ski">Skiing</option><option value="hunt">Hunting</option><option value="fish">Fishing</option><option value="moto" data-short="ADV">Adventure moto (ADV)</option><option value="hike">Hiking</option></select></span>
       </div>
       <div class="peek-quick" id="peekQuick" role="group" aria-label="Quick searches">
-        <button type="button" data-q="new">✨ New trails</button><button type="button" data-q="near">◎ Near me</button><button type="button" data-q="prime"><span class="dot" aria-hidden="true"></span>Prime loam</button><button type="button" data-q="today">☀ Today</button>
+        <button type="button" data-q="new">✨ New trails</button><button type="button" data-q="near">◎ New near me</button><button type="button" data-q="prime"><span class="dot" aria-hidden="true"></span>Prime loam</button><button type="button" data-q="today">☀ Today</button>
       </div>
       <button type="button" class="peek-today" id="peekToday" hidden></button>
       <section class="hub" id="hub" hidden></section>
@@ -6727,7 +6727,7 @@ out body;`;
     // big buttons, then a list. The "On the map" chips are gone: they repeated Layers (alex picked "Yes, remove them"
     // 2026-12-09, MTB review U1, as for ADV on Dec 8).
     if (page === "find") return `<div class="hub-slot" data-slot="find"></div>${window.tfAsk ? window.tfAsk.html("mtb") : ""}
-      <div class="hub-tiles">${tile("search", "✨", "New trails", "how new you pick")}${tile("near", "◎", "Near me", `within ${$("nearKm").value} km`)}${tile("prime", '<span class="dot"></span>', "Prime loam", "damp dirt now")}${tile("photo", "📷", "Which trail?", "from a photo")}</div>
+      <div class="hub-tiles">${tile("search", "✨", "New trails", "how new you pick")}${tile("near", "◎", "New near me", `new trails, ${$("nearKm").value} km`)}${tile("prime", '<span class="dot"></span>', "Prime loam", "damp dirt now")}${tile("photo", "📷", "Which trail?", "from a photo")}</div>
       ${window.tfTutorials && window.tfTutorials.has ? window.tfTutorials.button("new-trails") : ""}
       <div class="hub-sec">What are you looking for?</div>
       ${card("today", "☀", "Where to ride today", mtbNowSub || "The best areas for today's weather and dirt")}

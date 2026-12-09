@@ -558,6 +558,9 @@ async function sportRun(sport, dev) {
       await page.waitForTimeout(300);
       const r = await page.evaluate(() => ({ box: !!document.querySelector("#hub #mtbNow, .hub .hub-now, #mtbNow"), rows: [...document.querySelectorAll('.hub-card[data-hub="today"]')].filter((e) => e.offsetParent).length }));
       if (r.box || r.rows !== 1) throw new Error(`Trails page: ${r.box ? "the Today box is still there" : ""}${r.rows !== 1 ? ` ${r.rows} Where to ride today row(s)` : ""}`);
+      // The tile lists new trails only, so it says so (alex picked "Yes, New near me" 2026-12-09, MTB review U9).
+      const near = await page.evaluate(() => { const b = document.querySelector('#hub [data-hub="near"] b'); return b ? b.textContent.trim() : ""; });
+      if (near !== "New near me") throw new Error(`the near tile says "${near}", not "New near me"`);
     }, 300);
     await page.keyboard.press("Escape").catch(() => {});
     // One place picker on New trails (alex picked "Yes, one picker" 2026-12-09, MTB review U8): before, New trails had its
@@ -577,6 +580,20 @@ async function sportRun(sport, dev) {
       await page.evaluate(() => document.getElementById("navBack").click());
     }, 300);
     await page.keyboard.press("Escape").catch(() => {});
+    // Saved: one button style and Trails added by riders last (alex picked "Yes, one style" 2026-12-09, MTB review U10).
+    // Before: yellow Add a trail between My trails and Your spots, teal Save a spot, green + New folder.
+    await step(p, sport, "Saved page: one button style, Add a trail last", async () => {
+      await page.evaluate(() => document.querySelector("#tabbar [data-nav=saved]").click());
+      await page.waitForSelector("#hub #spBox .sp-new", { state: "visible", timeout: 8000 });
+      await page.waitForSelector("#hub #rtBox .rt-add", { state: "visible", timeout: 8000 });
+      const r = await page.evaluate(() => {
+        const bg = (sel) => getComputedStyle(document.querySelector(sel)).backgroundColor, top = (sel) => document.querySelector(sel).getBoundingClientRect().top;
+        return { bgs: [bg("#newFolderBtn"), bg("#hub #spBox .sp-new"), bg("#hub #rtBox .rt-add")], last: top("#hub #rtBox") > top("#hub #spBox") };
+      });
+      if (new Set(r.bgs).size !== 1) throw new Error(`the Saved page's buttons have ${new Set(r.bgs).size} looks (${r.bgs.join(", ")})`);
+      if (!r.last) throw new Error("Trails added by riders sits above Your spots");
+      await page.evaluate(() => document.querySelector("#tabbar [data-nav=new]").click());
+    }, 300);
     // Suggested loops on the Ride page (alex picked "Yes, add it" 2026-12-09, MTB review U3): the row opens the loops of
     // the riding area nearest the map's middle. Fails without the change (no row).
     await step(p, sport, "Ride page: Suggested loops opens loops", async () => {

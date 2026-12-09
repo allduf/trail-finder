@@ -280,6 +280,7 @@
     [/^([\d.,]+) km long$/, "$1 km de long"],
     [/^Winter route · ([\d.,]+) km long$/, "Itinéraire d'hiver · $1 km de long"],
     [/^within ([\d.,]+ k?m)$/, "à moins de $1"],
+    [/^new trails, ([\d.,]+ k?m)$/, "nouveaux sentiers, $1"],   // the New near me tile (MTB review U9)
     [/^(\d+) more$/, "$1 de plus"],
     [/^Show (\d+) more$/, "En afficher $1 de plus"],
     [/^(\d+) more in view$/, "$1 de plus à l'écran"],

@@ -483,6 +483,14 @@ body.sport-alt .layers-menu .lm-looks, body.sport-alt .layers-menu .lm-looks-hea
 .brand .desk-menu-btn { font-weight: 800; }
 .brand .desk-menu-btn[aria-expanded="true"] { background: rgba(255, 255, 255, .26); }
 @media (max-width: 760px) { .desk-menu, .brand .desk-menu-btn { display: none !important; } }
+/* The Saved page (every sport, phone and computer): one button style, the green "+ New folder" one, and the same headings;
+   Trails added by riders (for every rider, not your own) last, under Your spots, without its yellow box (alex picked
+   "Yes, one style" 2026-12-09, MTB review U10). The slot that holds My trails and that box gives them to the page's own
+   column, so the box can go last. */
+#hub .hub-slot[data-slot="saved"] { display: contents; }
+#hub #rtBox { order: 99; margin: 4px 0 0; padding: 0; border: 0; background: none; }
+#hub :is(#rtBox .rt-add, #spBox .sp-new) { min-height: 0; margin: 0; padding: 4px; border: 0; border-radius: 0; background: none; color: var(--accent); font: inherit; font-size: inherit; font-weight: 600; }
+#hub :is(#rtBox .rt-head b, #spBox .sp-head .label) { font-family: inherit; font-size: 1rem; font-weight: 700; letter-spacing: 0; text-transform: none; color: var(--fg); }
 /* Computer, MTB: the left panel is the phone's Trails page; New trails and the lists open under ← Trails (alex picked
    "Yes, same as phone" 2026-12-09, MTB review U7). Other sports keep their own page. */
 .desk-back { display: none; }
