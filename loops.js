@@ -140,7 +140,14 @@
   const sigOf = (set) => set.map((t) => t.name).sort().join("|");
   // The loops at one level, best first; each "Different loop" moves on to the next one (another first trail).
   function options(cand, K) {
-    const pool = cand.filter(K.keep), out = [], seen = new Set();
+    // No length asked: no single trail longer than 40 % of the kind's usual length (a 17 km trail is a Big day), unless
+    // that leaves the kind with no loop at all.
+    const all = cand.filter(K.keep), short = hasWant() || !K.aim ? all : all.filter((t) => !(t.len > K.aim * 400));
+    const got = short === all ? [] : grown(short, K);
+    return got.length ? got : grown(all, K);
+  }
+  function grown(pool, K) {
+    const out = [], seen = new Set();
     for (const first of pool.slice(0, 12)) {
       const set = grow(first, pool, K);
       if (!set) continue;
@@ -151,9 +158,9 @@
     return out;
   }
   const KINDS = [
-    { k: "easy", name: "Easy loop", keep: (t) => t.lvl === "green" || t.lvl === "blue", n: 2, spread: 2 },
-    { k: "classic", name: "Classic loop", keep: (t) => t.lvl === "blue" || t.lvl === "black", n: 3, spread: 2.5 },
-    { k: "tech", name: "Technical loop", keep: (t) => t.lvl === "black" || t.lvl === "dbl", n: 3, spread: 2.5 },
+    { k: "easy", name: "Easy loop", keep: (t) => t.lvl === "green" || t.lvl === "blue", n: 2, spread: 2, aim: 12 },
+    { k: "classic", name: "Classic loop", keep: (t) => t.lvl === "blue" || t.lvl === "black", n: 3, spread: 2.5, aim: 20 },
+    { k: "tech", name: "Technical loop", keep: (t) => t.lvl === "black" || t.lvl === "dbl", n: 3, spread: 2.5, aim: 20 },
     { k: "big", name: "Big day", keep: (t) => t.lvl !== "dbl", n: 5, spread: 4 },
   ];
   // Where a loop starts and ends: the parking lot nearest its trails, within 3 km, else 8 km (null: none mapped).
@@ -241,6 +248,11 @@
       if (hasWant()) {
         const lotsK = await Promise.all(opts.map(lotFor));
         const off = opts.map((set, j) => Math.abs(Math.log(Math.max(0.01, fill(estOf(set, lotsK[j]))))));
+        opts = opts.map((set, j) => [set, off[j]]).sort((a, b) => a[1] - b[1]).map((x) => x[0]);
+      } else if (K.aim && opts.length > 1) {
+        // No length asked: the loop nearest the kind's usual length first (MTB review 2026-12-09, B6: Lost Lake's Classic
+        // and Technical loops came out 42-51 km with a long trail in them). Big day stays as big as it grows.
+        const off = opts.map((set) => Math.abs(Math.log(Math.max(0.01, estOf(set).km / K.aim))));   // trails only: no parking lookups
         opts = opts.map((set, j) => [set, off[j]]).sort((a, b) => a[1] - b[1]).map((x) => x[0]);
       }
       const i = (shift[K.k] || 0) % opts.length, set = opts[i];
