@@ -1,0 +1,1 @@
+Skiing routes show sooner after switching sport. ||| Les itinéraires de ski s'affichent plus tôt après un changement de sport.

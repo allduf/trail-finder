@@ -29,7 +29,7 @@ import { fileURLToPath } from "node:url";
 import { fetchRetry } from "./ci/fetch-retry.mjs";
 import { safeAreaCss, layoutProblems, LAYOUT_ARGS } from "./layout-check.mjs";
 
-const LIVE = "https://allduf.github.io/trail-finder/";
+const LIVE = "https://trailfinderapp.ca/";   // the live site (the old github.io address no longer serves the data files: ADV fuel and camps answered "not found", review C11)
 const BROWSER = process.env.BROWSER || "webkit";
 const OUT = process.env.OUT || "phone-test-shots";
 // PART: "phone" (every sport at iPhone size, App builds, My rides, sign-in) or "computer" (the website at computer size);
@@ -71,7 +71,7 @@ const server = createServer(async (req, res) => {
   } catch {
     try {
       // Last winter's photos (Skiing 3D) are their own site, next to this one.
-      const r = await fetchRetry(/^trail-finder-winter2?\//.test(path) ? new URL("../" + path, LIVE) : LIVE + path);
+      const r = await fetchRetry(/^trail-finder-winter2?\//.test(path) ? "https://allduf.github.io/" + path : LIVE + path);
       res.writeHead(r.status, { "content-type": r.headers.get("content-type") || "application/octet-stream" }).end(Buffer.from(await r.arrayBuffer()));
     } catch { res.writeHead(502).end(); }
   }
@@ -221,6 +221,89 @@ async function sportRun(sport, dev) {
     const want = { ski: "tfWebcams", hunt: "tfHunt", fish: "tfFish", moto: "tfMoto", hike: "tfHike" }[sport];
     if (want) { const ok = await page.evaluate((k) => !!window[k], want); note(p, sport, "Its own scripts loaded", ok, `${want} missing after picking it`); }
   }
+  // Layers' "Default layers" (alex 2026-12-08: "in every sport we should have a button in layer 'default' to come back at
+  // all the default layer"): its list of each sport's first-open layers (layers-default.js FIRST) matches what a new
+  // device opens with, and one tap puts changed switches and the map style back, well under 2 s.
+  await step(p, sport, "Default layers matches a new device and puts layers back", async () => {
+    await page.waitForFunction(() => window.tfLayersDefault && window.tfLayersDefault.switches().length > 4, null, { timeout: 10000 });
+    await page.waitForTimeout(1500);   // the sport's own switches settle
+    const fresh = await page.evaluate(() => window.tfLayersDefault.diff());
+    if (fresh.length) throw new Error(`a new device differs from layers-default.js FIRST: ${fresh.join(", ")}`);
+    const changed = await page.evaluate(() => {
+      // Two switches that don't move the map (Elevation lines zooms in) or open a time bar (the weather ones).
+      window.__ldView = [window.tfLeaflet.getCenter(), window.tfLeaflet.getZoom()];
+      // A shared one and three of the sport's own list, which redraws after each tap: Default layers must still
+      // put every one back, code review 2026-12-08), each found again before its tap.
+      const D = window.tfLayersDefault, sw = D.switches().filter((x) => !/^(radar|cloud|smoke|shade|contour)Btn$/.test(x.id));
+      const own = sw.filter((x) => !x.closest(".lm-list")), picks = own.length >= 3 ? [sw.find((x) => x.closest(".lm-list")), ...own.slice(-3)] : sw.slice(-4);
+      picks.filter(Boolean).map(D.keyOf).forEach((k) => { const x = D.switches().find((y) => D.keyOf(y) === k); if (x) x.click(); });
+      return D.diff();
+    });
+    if (changed.length < 2) throw new Error(`tapping four switches changed only: ${changed.join(", ") || "nothing"}`);
+    await page.evaluate(() => { const m = document.getElementById("layersMenu"); if (m.hidden) document.getElementById("layersBtn").click(); });
+    await page.waitForFunction(() => !document.getElementById("layersDefBtn").disabled, null, { timeout: 3000 }).catch(() => {});
+    if (await page.evaluate(() => document.getElementById("layersDefBtn").disabled)) throw new Error("Default layers stayed greyed out after switches changed");
+    const ms = await page.evaluate(() => { const t = performance.now(); document.getElementById("layersDefBtn").click(); return performance.now() - t; });
+    await page.waitForTimeout(800);
+    const left = await page.evaluate(() => window.tfLayersDefault.diff());
+    if (left.length) throw new Error(`still not the default after the tap: ${left.join(", ")}`);
+    if (ms > 2000) throw new Error(`the tap took ${Math.round(ms)} ms`);
+    await page.evaluate(() => { if (!document.getElementById("layersMenu").hidden) document.getElementById("layersBtn").click(); const v = window.__ldView; if (v) window.tfLeaflet.setView(v[0], v[1], { animate: false }); });
+    await page.waitForFunction(() => document.getElementById("layersMenu").hidden, null, { timeout: 3000 }).catch(() => {});
+    if (!(await page.evaluate(() => document.getElementById("layersMenu").hidden))) await page.keyboard.press("Escape");
+    // A layer turned on above pops its Key open (the first time, by design): folded again like a rider would, once it has.
+    await page.waitForTimeout(1500);
+    await page.evaluate(() => document.querySelectorAll("details.legend[open]").forEach((d) => { d.open = false; }));
+  }, 0);
+  // Adventure moto's first-open Layers are alex's setup (2026-12-08, his computer's Layers): ADV topo, Rider road reports,
+  // Ferries, Forest roads, Closures and warnings on; everything else off. Forest roads and Closures are ADV's own (MTB keeps its).
+  if (sport === "moto") {
+    await step(p, sport, "First-open Layers are alex's ADV setup", async () => {
+      await page.waitForFunction(() => window.tfMoto && document.querySelector("#mtLayerList input[data-layer]"), null, { timeout: 8000 });
+      const r = await page.evaluate(() => {
+        const on = (id) => { const b = document.getElementById(id); return b ? b.getAttribute("aria-pressed") === "true" : null; };
+        return { layers: [...document.querySelectorAll("#mtLayerList input[data-layer]:checked")].map((x) => x.dataset.layer).sort().join(","), base: document.querySelector("#lmTiles [aria-checked=true]")?.dataset.base,
+          on: ["roadsBtn", "closeBtn"].filter((id) => !on(id)), off: ["radarBtn", "cloudBtn", "smokeBtn", "shadeBtn", "firesBtn", "accessBtn", "areasBtn", "contourBtn"].filter((id) => on(id)) };
+      });
+      if (r.layers !== "ferry,reports") throw new Error(`ADV switches on: ${r.layers}`);
+      if (r.base !== "advtopo") throw new Error(`map style ${r.base}`);
+      if (r.on.length || r.off.length) throw new Error(`should be on: ${r.on.join(", ") || "-"}; should be off: ${r.off.join(", ") || "-"}`);
+    }, 0);
+  }
+  // Layers on a computer closes like a menu should (alex's recording 2026-12-08, Adventure moto: "hard to close layer
+  // menu"): the open menu covered its own Layers button and had no close button, so a second click on Layers hit the
+  // menu. It opens under the button, has a close button, and closes with Layers again, Escape and a click on the map.
+  if (desk) await step(p, sport, "Layers closes with its button, the close button, Escape and a map click", async () => {
+    const isOpen = () => page.evaluate(() => !document.getElementById("layersMenu").hidden);
+    const open = async () => { if (!(await isOpen())) await page.click("#layersBtn", { timeout: 3000 }); if (!(await isOpen())) throw new Error("Layers didn't open"); };
+    await open();
+    const r = await page.evaluate(() => { const m = document.getElementById("layersMenu").getBoundingClientRect(), b = document.getElementById("layersBtn").getBoundingClientRect(), x = document.getElementById("lmClose").getBoundingClientRect();
+      return { over: m.top < b.bottom && m.left < b.right && m.right > b.left, close: x.width > 0 && x.height > 0 }; });
+    if (r.over) throw new Error("the open menu covers the Layers button");
+    if (!r.close) throw new Error("no close button on the open menu");
+    const tries = [["a second click on Layers", () => page.click("#layersBtn", { timeout: 3000 })], ["its close button", () => page.click("#lmClose", { timeout: 3000 })],
+      ["Escape", () => page.keyboard.press("Escape")], ["a click on the map", async () => { const m = await page.locator("#map").boundingBox(); await page.mouse.click(m.x + m.width * 0.3, m.y + m.height * 0.6); }]];
+    for (const [how, act] of tries) {
+      await open(); await act().catch(() => {}); await wait(300);
+      if (await isOpen()) throw new Error(`Layers didn't close with ${how}`);
+    }
+    await page.keyboard.press("Escape").catch(() => {});   // the spot card the map click may have opened
+  }, 300);
+  // Forest roads stay on the map when zooming out (alex's recording 2026-12-08, Adventure moto at Pemberton on a
+  // computer: "the road desapear too fast and takes too long to appear again when you zoom"). They were taken off below
+  // zoom 11 and drawn again from nothing on the way back in. Now loaded zones stay drawn out to zoom 9.
+  if (desk && sport === "moto") await step(p, sport, "Forest roads stay drawn zooming out to 9 and back", async () => {
+    const roads = () => page.evaluate(() => { let n = 0; window.tfLeaflet.eachLayer((l) => { if (l.options && l.options.renderer && l.options.renderer.options.pane === "roads") n++; }); return n; });
+    await page.evaluate(() => { window.tfLeaflet.setView([50.33, -122.78], 11, { animate: false }); });
+    await page.waitForFunction(() => { let n = 0; window.tfLeaflet.eachLayer((l) => { if (l.options && l.options.renderer && l.options.renderer.options.pane === "roads") n++; }); return n > 0; }, null, { timeout: 20_000 })
+      .catch(() => { throw new Error("no forest roads drawn at Pemberton, zoom 11"); });
+    for (const z of [10, 9]) {
+      await page.evaluate((z) => { window.tfLeaflet.setZoom(z, { animate: false }); }, z); await wait(800);
+      if (!(await roads())) throw new Error(`the forest roads went away at zoom ${z}`);
+    }
+    await page.evaluate(() => { window.tfLeaflet.setZoom(12, { animate: false }); }); await wait(300);
+    if (!(await roads())) throw new Error("the forest roads weren't back right after zooming in");
+  }, 300);
   // Normal caution and Simple terrain were green, Avalanche Canada's colour for Low, and read as an all-clear (Skiing
   // feature review, alex chose grey 2026-12-01): no green for them anywhere the terrain estimate and the light are drawn.
   if (sport === "ski") {
@@ -457,6 +540,35 @@ async function sportRun(sport, dev) {
       if (r.line <= r.n) throw new Error("the tour goes straight from the run's top to its bottom instead of along it");
     }, 300);
     await page.keyboard.press("Escape").catch(() => {});
+  }
+
+  // The MTB Trails page has no "On the map" chips: they repeated Layers (alex picked "Yes, remove them" 2026-12-09, MTB
+  // review U1, as for ADV's Roads page on Dec 8). Fails without the change.
+  if (sport === "mtb" && !p.desk) {
+    await step(p, sport, "Trails page: no On the map chips (Layers has them)", async () => {
+      await page.evaluate(() => document.querySelector("#tabbar [data-nav=new]").click());
+      await page.waitForFunction(() => [...document.querySelectorAll(".hub-sec")].some((e) => e.offsetParent), null, { timeout: 8000 });
+      const r = await page.evaluate(() => ({ secs: [...document.querySelectorAll(".hub-sec")].filter((e) => e.offsetParent).map((e) => e.textContent.trim()), chips: document.querySelectorAll('[data-hub="layer"], [data-hub="layers"]').length }));
+      if (r.chips || r.secs.some((t) => /on the map/i.test(t))) throw new Error(`the Trails page still has ${r.chips} layer chip(s) (${r.secs.join(" / ")})`);
+    }, 300);
+    // Today's loam is the grey line of Where to ride today, not a box above it that pushed the page down (alex picked
+    // "Yes, one row" 2026-12-09, MTB review U2). Fails without the change (the #mtbNow box).
+    await step(p, sport, "Trails page: one Where to ride today row, no Today box", async () => {
+      await page.evaluate(() => document.querySelector("#tabbar [data-nav=new]").click());
+      await page.waitForTimeout(300);
+      const r = await page.evaluate(() => ({ box: !!document.querySelector("#hub #mtbNow, .hub .hub-now, #mtbNow"), rows: [...document.querySelectorAll('.hub-card[data-hub="today"]')].filter((e) => e.offsetParent).length }));
+      if (r.box || r.rows !== 1) throw new Error(`Trails page: ${r.box ? "the Today box is still there" : ""}${r.rows !== 1 ? ` ${r.rows} Where to ride today row(s)` : ""}`);
+    }, 300);
+    await page.keyboard.press("Escape").catch(() => {});
+    // Suggested loops on the Ride page (alex picked "Yes, add it" 2026-12-09, MTB review U3): the row opens the loops of
+    // the riding area nearest the map's middle. Fails without the change (no row).
+    await step(p, sport, "Ride page: Suggested loops opens loops", async () => {
+      await page.evaluate(() => document.querySelector("#tabbar [data-nav=ride]").click());
+      await page.waitForSelector('.hub-card[data-hub="loops"]', { state: "visible", timeout: 8000 });
+      await page.evaluate(() => document.querySelector('.hub-card[data-hub="loops"]').click());
+      await page.waitForFunction(() => document.querySelectorAll("dialog.lp-dlg[open] .lp-areas button").length > 0 && (document.querySelectorAll("dialog.lp-dlg[open] .lp-list li").length > 0 || /no pedal loop|No riding areas|Not enough/i.test(document.querySelector("dialog.lp-dlg[open] .lp-box").textContent)), null, { timeout: 20000 });
+      await page.evaluate(() => { document.querySelector("dialog.lp-dlg").close(); document.querySelector("#tabbar [data-nav=new]").click(); });   // back on Trails, as the steps after expect
+    }, 300);
   }
 
   // Today, in this sport's own words (today.js: a card in the sport's panel; MTB: status.js's Where to ride today).
@@ -705,7 +817,23 @@ async function sportRun(sport, dev) {
         const c = await page.evaluate(async () => { const r = { line: [[49.76, -123.07], [49.76, -123.03]], km: 2.9, parts: [], legAt: [[0, 2]], edges: null };
           const out = await window.tfMoto.trip.checkLoop(r, r.line); return out.closures ? out.closures.items.filter((x) => x.type === "rider").map((x) => [x.stop, x.label]) : null; });
         if (!c || !c.length) throw new Error("Plan a route's closure check left out a rider report on the route");
-        if (c.some(([stop]) => stop)) throw new Error("a rider report counted as a closure the route goes around (it's a line to check)");
+        // "Today's road conditions" on (the default, alex 2026-12-07: "we should add if we want to take the current road
+        // condition or not ... the route could be different"): the locked gate from 2 days ago (on the route) is gone
+        // around; off, every rider report is a line to check only.
+        const stops = c.filter(([stop]) => stop).map(([, l]) => l);
+        if (stops.length !== 1 || !/Locked gate/.test(stops[0])) throw new Error(`with Today's road conditions on, rider reports gone around: ${stops.join("; ") || "none"} (want the locked gate)`);
+        await page.evaluate(() => window.tfMoto.trip.planFrom([49.76, -123.07]));
+        const pill = "#mtRoute [data-r=now]";
+        await page.waitForSelector(pill, { timeout: 5000 }).catch(() => { throw new Error("Plan a route has no Today's road conditions button"); });
+        if (!(await page.evaluate((q) => document.querySelector(q).classList.contains("on"), pill))) throw new Error("Today's road conditions isn't on by default");
+        await page.evaluate((q) => document.querySelector(q).click(), pill);
+        const off = await page.evaluate(async () => { const r = { line: [[49.76, -123.07], [49.76, -123.03]], km: 2.9, parts: [], legAt: [[0, 2]], edges: null };
+          const out = await window.tfMoto.trip.checkLoop(r, r.line); return { saved: localStorage.getItem("tf:motoNow"), stops: out.closures ? out.closures.items.filter((x) => x.type === "rider" && window.tfMoto.trip.goesAround(x)).length : -1,
+            on: document.querySelector("#mtRoute [data-r=now]").classList.contains("on") }; });
+        await page.evaluate(() => { document.querySelector("#mtRoute [data-r=now]").click(); document.querySelector("#mtRoute .mt-x").click(); });   // back on, route closed
+        if (off.saved !== "false" || off.on) throw new Error("Today's road conditions didn't turn off");
+        if (off.stops !== 0) throw new Error("with Today's road conditions off, a rider report still counted as a closure the route goes around");
+        await page.evaluate(() => { const m = document.querySelector("#tabbar [data-nav=map]"); if (m && m.offsetParent) m.click(); else if (window.tfSnapTo) window.tfSnapTo("peek"); });   // back to the map, as before the step
       } finally { await page.unroute(/\/rest\/v1\/road_reports/); }
     });
   }
@@ -1042,10 +1170,18 @@ async function sportRun(sport, dev) {
       await page.waitForFunction(() => window.tfHike && !window.tfHike.busy(), null, { timeout: 30_000 }).catch(() => {});
       await wait(1500);
       // Opened as the Today card opens a hike (tfHike.open), by its OpenStreetMap way (way 1559191416).
-      const name = await page.evaluate(() => { const H = window.tfHike; if (!H || !H.open || !H.open("w1559191416")) return ""; const h = document.querySelector("#hkHike:not([hidden]) h3"); return h ? h.textContent : ""; });
-      if (name !== "Old Office Space Approach") { note(p, sport, "Hike card start gap: Old Office Space Approach not on the map here (skipped)", true, ""); await page.evaluate(() => window.tfSnapTo && window.tfSnapTo("peek")); return; }
+      // Tried again for up to 15 s: on a busy test machine the hikes in view can still be loading after 1.5 s. A skip
+      // closes whatever card is open, so the next screens aren't checked under it (CI 2026-12-08: a skip left a card's
+      // "← Back Hikes" bar over the Hikes tab's search and failed the layout check).
+      const name = await page.waitForFunction(() => { const H = window.tfHike; if (!H || !H.open || (H.busy && H.busy()) || !H.open("w1559191416")) return false; const h = document.querySelector("#hkHike:not([hidden]) h3"); return h ? h.textContent : false; }, null, { timeout: 15_000, polling: 1000 })
+        .then((h) => h.jsonValue(), () => "");
+      const skip = async (why) => {
+        note(p, sport, why, true, "");
+        await page.evaluate(() => { const c = document.querySelector("#hkHike:not([hidden]) [data-close]"); if (c) c.click(); const b = document.getElementById("navBack"); if (b && !b.hidden) b.click(); window.tfSnapTo && window.tfSnapTo("peek"); });
+      };
+      if (name !== "Old Office Space Approach") { await skip("Hike card start gap: Old Office Space Approach not on the map here (skipped)"); return; }
       const t = await page.evaluate(() => document.getElementById("hkHike").textContent);
-      if (!/Start at Lower Chek Parking/.test(t)) { note(p, sport, "Hike card start gap: its start isn't Lower Chek Parking any more (skipped)", true, ""); await page.evaluate(() => window.tfSnapTo && window.tfSnapTo("peek")); return; }
+      if (!/Start at Lower Chek Parking/.test(t)) { await skip("Hike card start gap: its start isn't Lower Chek Parking any more (skipped)"); return; }
       if (!/The trail on the map starts [\d.,]+ k?m from Lower Chek Parking/.test(t)) throw new Error("the card says \"Start at Lower Chek Parking\" with nothing about the trail on the map starting far from it");
       await page.evaluate(() => document.querySelector("#hkHike [data-hk=link]").click());
       await page.locator("#tfRisk [data-rk=ok]").click({ timeout: 5000 }).catch(() => {});
@@ -1203,6 +1339,18 @@ async function sportRun(sport, dev) {
       if (got.styles) throw new Error("style buttons show on a file's route (they would plan it again)");
       if (!got.pts) throw new Error("the file's point isn't listed");
       if (!got.ride) throw new Error("no Ride it on the file's route");
+      // Save asks for the name in the app's own box, not the browser's (ADV review C7, 2026-12-08: Save a route, remove
+      // a point and delete a bike opened plain browser boxes).
+      let browserBox = 0; const onBox = (d) => { browserBox++; d.dismiss().catch(() => {}); };
+      page.on("dialog", onBox);
+      await page.evaluate(() => document.querySelector('#mtRoute [data-r="save"]').click());
+      const box = await page.waitForFunction(() => { const d = document.querySelector("dialog.mt-box[open]"), i = d && d.querySelector("input"); return i ? { v: i.value, h: d.querySelector("h2").textContent } : null; }, null, { timeout: 2000 })
+        .then((h) => h.jsonValue()).catch(() => null);
+      page.off("dialog", onBox);
+      if (browserBox) throw new Error("Save opened the browser's own box");
+      if (!box || box.h !== "Name this route" || !box.v) throw new Error("Save didn't ask for the route's name in the app's own box: " + JSON.stringify(box));
+      await page.evaluate(() => document.querySelector("dialog.mt-box [data-no]").click());
+      if (await page.evaluate(() => !!document.querySelector("dialog.mt-box") || JSON.parse(localStorage.getItem("tf:motoRoutes") || "[]").length)) throw new Error("Cancel on the name box left the box open or saved the route");
       // 2-second rule: a long file (30,000 points, about 2.5 MB) opens on Plan a route in under 2 s, timed in the page.
       const big = `<?xml version="1.0"?><gpx version="1.1" xmlns="http://www.topografix.com/GPX/1/1"><trk><name>Long file</name><trkseg>${Array.from({ length: 30000 }, (_, i) => `<trkpt lat="${(50.3 + i * 0.00012).toFixed(6)}" lon="${(-122.8 + Math.sin(i / 300) * 0.05).toFixed(6)}"><ele>500</ele><time>2026-06-01T10:00:00Z</time></trkpt>`).join("")}</trkseg></trk></gpx>`;
       await page.evaluate(() => { window.__gpxT0 = 0; window.__gpxT1 = 0; document.addEventListener("change", () => { window.__gpxT0 = performance.now(); }, { capture: true, once: true }); });
@@ -1290,6 +1438,418 @@ async function sportRun(sport, dev) {
       await page.waitForTimeout(300);
       if (!(await page.evaluate(() => document.getElementById("mtRoute").hidden)) || (await shown())) throw new Error("the closed route came back when Moto showed again");
       await page.evaluate(() => { const m = document.querySelector("#tabbar [data-nav=map]"); if (m && m.offsetParent) m.click(); else if (window.tfSnapTo) window.tfSnapTo("peek"); });   // back to the map, as before the step
+    }, 600);
+  }
+
+  // Fable ADV review 2026-12-08. (1) Phone: Plan a route tapped in the Roads panel sent the panel down, and the panel's
+  // own tap handler raised it straight back to half, over the map it asked to be tapped. (2) An ADV route's card outside
+  // its months (the Hurley in December) led with a green "Within your bike's grade" and nothing about the season.
+  // (3) The Dirt today card read one weather model and named none: it asks the three-model check (wxcheck.js).
+  if (sport === "moto") {
+    await step(p, sport, "Plan a route: the panel stays down for the map tap", async () => {
+      if (p.desk) return;
+      await page.evaluate(() => { const r = document.querySelector("#tabbar [data-nav=moto]"); if (r && r.offsetParent) r.click(); window.tfSnapTo("half"); });
+      await page.waitForTimeout(350);
+      await page.evaluate(() => document.querySelector('#motoPane [data-act="plan"]').click());
+      await page.waitForTimeout(500);
+      const low = await page.evaluate(() => document.getElementById("panel").classList.contains("sheet-peek"));
+      await page.evaluate(() => { const x = document.querySelector("#mtRoute .mt-x"); if (x && x.offsetParent) x.click(); else document.querySelector('#motoPane [data-act="plan"]').click(); const m = document.querySelector("#tabbar [data-nav=map]"); if (m && m.offsetParent) m.click(); else window.tfSnapTo("peek"); });
+      if (!low) throw new Error("after Plan a route the panel went back up over the map (it should stay low while the map is tapped)");
+    }, 600);
+    // alex 2026-12-08 (Roads and Ride tidy-up, picked from before and after pictures): on a phone the Roads page has
+    // Open a GPX file with the planners and no Mud today, On the map box or Saved buttons; Check-in alarm and Send my
+    // location are on the Ride page.
+    await step(p, sport, "Roads and Ride pages: one home each", async () => {
+      if (p.desk) return;
+      await page.evaluate(() => document.querySelector("#tabbar [data-nav=moto]").click());
+      await page.waitForTimeout(400);
+      const r = await page.evaluate(() => {
+        const vis = (e) => !!(e && e.offsetParent), q = (s) => document.querySelector(s);
+        return { acts: [...document.querySelectorAll("#motoPane .mt-actions .mt-act")].map((b) => (b.querySelector("span") || b).textContent.trim()), subs: [...document.querySelectorAll("#motoPane .mt-actions .mt-act small")].filter((e) => e.textContent.trim() && e.offsetParent).length, mud: !!q('#motoPane [data-act="mud"]'), map: !!q("#mtMap"), safe: vis(q("#mtSafeRow")), saved: vis(q("#mtRoutesBtn")) };
+      });
+      if (r.acts.join("|") !== "Plan a route|Day ride|ADV routes|Trips|Fuel & camp|Open a GPX file") throw new Error(`the Roads buttons are ${r.acts.join(", ")}`);
+      // alex's pick 2026-12-08 ("Yes, add the words"): each planner button says in a few words what it is for.
+      if (r.subs !== 6) throw new Error(`${r.subs} of the 6 Roads buttons have their few words under the name`);
+      if (r.mud || r.map || r.safe || r.saved) throw new Error(`still on the Roads page: ${JSON.stringify(r)}`);
+      await page.evaluate(() => document.querySelector("#tabbar [data-nav=ride]").click());
+      await page.waitForTimeout(500);
+      const rows = await page.evaluate(() => [...document.querySelectorAll("#hub .hub-card")].filter((b) => b.offsetParent).map((b) => b.querySelector("b").textContent));
+      if (!rows.includes("Check-in alarm") || !rows.includes("Send my location")) throw new Error(`the Ride page has no Check-in alarm or Send my location: ${rows.join(", ")}`);
+      await page.evaluate(() => document.querySelector('#hub [data-hub="moto-safe"]').click());
+      await page.waitForFunction(() => { const d = document.querySelector("dialog[open]"); return d && /Check-in alarm/.test(d.textContent); }, null, { timeout: 4000 }).catch(() => { throw new Error("Check-in alarm on the Ride page didn't open its box"); });
+      await page.evaluate(() => { document.querySelector("dialog[open] [data-x]").click(); const m = document.querySelector("#tabbar [data-nav=map]"); if (m && m.offsetParent) m.click(); });
+    }, 400);
+    // alex 2026-12-08 ("Confirm + undo"): a rider road report posted on one tap, and a washout, a locked gate or snow
+    // sends other riders' routes around the spot for 7 days. A tap now asks first; nothing posts before "Post it".
+    // alex 2026-12-08 ("Yes, phone notification"): the check-in alarm only rang with the app on screen. In the apps it
+    // is also a notification set on the phone itself, for "last moved + the minutes", taken off when the ride stops.
+    await step(p, sport, "Check-in alarm: a notification on the phone itself", async () => {
+      const r = await page.evaluate(async () => {
+        const calls = [], LN = { checkPermissions: async () => ({ display: "granted" }), requestPermissions: async () => ({ display: "granted" }),
+          schedule: async (o) => { calls.push(["set", o.notifications[0], o.notifications.map((n) => new Date(n.schedule.at).getTime())]); }, cancel: async (o) => { calls.push(["off", o.notifications.length]); } };
+        const T = window.tfMoto, R = window.tfRide, was = R && R.riding;
+        if (!T.safeTest || !R) return { skip: !R };
+        try {
+          R.riding = () => true;
+          const t0 = Date.now();
+          await T.safeTest(LN, { on: true, mins: 30 });
+          R.riding = () => false;
+          await T.safeTest(LN, { on: true, mins: 30 });
+          const set = calls.find((c) => c[0] === "set");
+          return { n: calls.map((c) => c[0]).join(","), inMin: set ? (new Date(set[1].schedule.at).getTime() - t0) / 60000 : null, times: set ? set[2].map((t) => Math.round((t - set[2][0]) / 1000)) : [], offN: (calls.filter((c) => c[0] === "off").pop() || [])[1], title: set && set[1].title, body: set && set[1].body };
+        } finally { R.riding = was; await T.safeTest(null, { on: false }); }
+      });
+      if (r.skip) return;
+      if (!r.n) throw new Error("the check-in alarm set no notification on the phone");
+      if (!/^set/.test(r.n) || !(r.inMin > 0 && r.inMin <= 30.5)) throw new Error(`the phone's notification is set wrong: ${JSON.stringify(r)}`);
+      if (!/off$/.test(r.n)) throw new Error("the phone's notification stayed set after the ride stopped");
+      // alex 2026-12-08, locked-phone test ("like a notification but not like a call"): it comes again for 2 minutes.
+      if (r.times.length !== 10 || r.times[1] !== 12 || r.times[9] !== 108) throw new Error(`the phone's notification does not repeat every 12 s for 2 minutes: ${r.times}`);
+      if (r.offN !== 10) throw new Error(`stopping the ride took off ${r.offN} of the 10 notifications`);
+      if (r.title !== "Are you OK?" || !/haven't moved for 30 minutes/.test(r.body)) throw new Error(`notification words: ${r.title} / ${r.body}`);
+    }, 0);
+    // alex 2026-12-08, testing the alarm on his iPhone ("i dont think we should send anything if we lose signal"): with
+    // no connection when the 2 minutes run out, no text opens by itself; the screen stays with Text now and Call 911.
+    await step(p, sport, "Check-in alarm: no text opens by itself with no connection", async () => {
+      const r = await page.evaluate(async () => {
+        const T = window.tfMoto;
+        Object.defineProperty(navigator, "onLine", { configurable: true, get: () => false });
+        try {
+          T.ringTest(2);
+          await new Promise((ok) => setTimeout(ok, 3300));
+          const el = document.querySelector(".mt-alarm");
+          const out = { there: !!el, words: el ? el.querySelector("[data-wait]").textContent : "", text: !!(el && el.querySelector("[data-help]")), call: !!(el && el.querySelector('a[href="tel:911"]')), count: !!(el && el.querySelector("#mtAlarmLeft")) };
+          if (el) el.querySelector("[data-ok]").click();
+          out.closed = !document.querySelector(".mt-alarm");
+          return out;
+        } finally { delete navigator.onLine; }
+      });
+      if (!r.there) throw new Error("with no connection the alarm screen went away when the 2 minutes ran out (a text opened by itself)");
+      if (!/^No connection: no text was opened/.test(r.words) || r.count) throw new Error(`the alarm screen does not say that no text was opened: ${JSON.stringify(r)}`);
+      if (!r.text || !r.call) throw new Error("Text now or Call 911 is missing on the alarm screen with no connection");
+      if (!r.closed) throw new Error("I'm OK did not close the alarm screen");
+    }, 0);
+    // alex 2026-12-08, locked-phone test ("it is an alarm not a notification"): app builds whose ride engine has the
+    // alarm (TrailGps checkin) are told the minutes while the ride records, show the screen when the engine rings, set
+    // no notifications of their own, and tell the engine when the rider answers.
+    await step(p, sport, "Check-in alarm: the app's own alarm engine", async () => {
+      const r = await page.evaluate(async () => {
+        const T = window.tfMoto, R = window.tfRide, was = R && R.riding;
+        if (!R) return { skip: true };
+        const asked = [], sets = []; let ringing = false;
+        const LN = { checkPermissions: async () => ({ display: "granted" }), requestPermissions: async () => ({ display: "granted" }), schedule: async () => { sets.push(1); }, cancel: async () => {} };
+        const NA = async (o) => { asked.push(o); if (o.reset) ringing = false; return { mins: o.mins, ringing: ringing && o.mins > 0, rangAt: 0 }; };
+        const out = {};
+        try {
+          R.riding = () => true;
+          await T.naTest(NA);
+          await T.safeTest(LN, { on: true, mins: 30 });
+          await T.naTest(NA);
+          out.mins = asked.length ? asked[asked.length - 1].mins : null;
+          out.words = asked.length ? asked[asked.length - 1].title + " / " + asked[asked.length - 1].body : "";
+          ringing = true;
+          await T.naTest(NA);
+          const el = document.querySelector(".mt-alarm");
+          out.screen = !!el;
+          if (el) el.querySelector("[data-ok]").click();
+          await new Promise((ok) => setTimeout(ok, 50));
+          out.reset = asked.some((o) => o.reset);
+          out.closed = !document.querySelector(".mt-alarm");
+          out.sets = sets.length;
+          R.riding = () => false;
+          await T.naTest(NA);
+          out.offMins = asked[asked.length - 1].mins;
+        } finally { R.riding = was; await T.naTest(null); await T.safeTest(null, { on: false }); }
+        return out;
+      });
+      if (r.skip) return;
+      if (r.mins !== 30 || !/^Are you OK\? \/ You haven't moved for 30 minutes/.test(r.words)) throw new Error(`the engine was not told the minutes and words: ${JSON.stringify(r)}`);
+      if (!r.screen) throw new Error("the engine rang but the Are you OK? screen did not show");
+      if (!r.reset || !r.closed) throw new Error(`I'm OK did not close the screen and tell the engine: ${JSON.stringify(r)}`);
+      if (r.sets) throw new Error("notifications were set as well as the engine's alarm");
+      if (r.offMins !== 0) throw new Error("the engine's alarm stayed set after the ride stopped");
+    }, 0);
+    // ADV review 2026-12-08 (C5, C6): "asdfgh" in Plan a route answered "A ride from Ardagh" (the place search is loose
+    // with letters), and the heading read "ADV routes near ..." for a moment before the ride's own.
+    await step(p, sport, "Ask: letters that name no place plan no ride, and the heading doesn't flash", async () => {
+      const r = await page.evaluate(async () => {
+        const PS = window.tfPlaceSearch, A = window.tfAsk; if (!PS || !A) return { skip: 1 };
+        const keep = PS.search, c = { lat: 50.0, lng: -123.1 };
+        PS.search = async (q) => (/asdfgh/i.test(q) ? [{ name: "Ardagh", lat: c.lat + 0.3, lon: c.lng, ca: true, kind: "Hamlet" }] : /squamihs/i.test(q) ? [{ name: "Squamish", lat: c.lat - 0.3, lon: c.lng, ca: true, kind: "Town" }] : []);
+        const heads = []; let ob = null;
+        const C = window.tfAiConsent, ask = C && C.ask; if (C) C.ask = async () => false;   // the words are read on the phone
+        try {
+          const run = Promise.race([A.open("asdfgh to squamihs", { plan: true }), new Promise((ok) => setTimeout(ok, 15000))]);
+          const dlg = [...document.querySelectorAll("dialog[open]")].find((d) => d.querySelector(".ask-head"));
+          if (!dlg) return { err: "Ask didn't open" };
+          const note = () => { const e = dlg.querySelector(".ask-said"); if (e && heads[heads.length - 1] !== e.textContent) heads.push(e.textContent); };
+          ob = new MutationObserver(note); ob.observe(dlg, { childList: true, subtree: true, characterData: true });
+          await run;
+          note();
+          const text = dlg.textContent; dlg.close();
+          return { heads, text: text.slice(0, 600) };
+        } finally { PS.search = keep; if (C) C.ask = ask; if (ob) ob.disconnect(); }
+      });
+      if (r.skip) return;
+      if (r.err) throw new Error(r.err);
+      if (/Ardagh/.test(r.text) || r.heads.some((h) => /Ardagh/.test(h))) throw new Error("letters that name no place were read as a place: " + r.heads.join(" | "));
+      if (!/Couldn't find “asdfgh”/.test(r.text)) throw new Error("no line saying the place wasn't found: " + r.text.slice(0, 200));
+      if (r.heads.some((h) => /ADV routes near/.test(h))) throw new Error("the heading flashed: " + r.heads.join(" | "));
+    }, 0);
+    // ADV review 2026-12-08 (C8): the Layers count said 5 on the computer and 4 on the phone for the same layers,
+    // because the computer's "Tilt for 3D" setting was counted as a layer.
+    await step(p, sport, "Layers count: the tilt setting is not a layer", async () => {
+      const r = await page.evaluate(async () => {
+        const t = document.getElementById("tilt3dBtn"), box = document.querySelector(".lm-moto input[type=checkbox]"), n = () => document.getElementById("layersN").textContent;
+        if (!t || !box) return { skip: 1 };
+        const keep = [t.getAttribute("aria-pressed"), t.style.display, t.hidden];
+        const flip = async () => { box.click(); box.click(); await new Promise((ok) => setTimeout(ok, 400)); };   // twice: the same layers, counted again (the count waits 150 ms)
+        t.setAttribute("aria-pressed", "false"); await flip(); const off = n();
+        t.setAttribute("aria-pressed", "true"); t.style.display = "flex"; t.hidden = false; await flip(); const on = n();
+        if (keep[0] == null) t.removeAttribute("aria-pressed"); else t.setAttribute("aria-pressed", keep[0]); t.style.display = keep[1]; t.hidden = keep[2]; await flip();
+        return { off, on };
+      });
+      if (!r.skip && r.off !== r.on) throw new Error(`Layers said ${r.off} with Tilt for 3D off and ${r.on} with it on`);
+    }, 0);
+    // ADV review 2026-12-08 (B8): a typed 4 h loop showed the same "Picking points" line for 12 s, which read as stuck.
+    // The search now says what it is on. Here the route server answers nothing, so only the words are checked.
+    await step(p, sport, "Typed loop: the search says what it is working on", async () => {
+      const VAL = "https://valhalla1.openstreetmap.de/**";
+      await page.route(VAL, (r) => r.fulfill({ status: 200, contentType: "application/json", headers: { "access-control-allow-origin": "*" }, body: "{}" }));
+      try {
+        const seen = await page.evaluate(async () => {
+          const seen = [], box = document.getElementById("mtRoute"), risk = window.tfRiskOk;
+          const ob = new MutationObserver(() => { const e = box.querySelector("p.mt-note"), t = e && e.textContent; if (t && seen[seen.length - 1] !== t) seen.push(t); });
+          ob.observe(box, { childList: true, subtree: true, characterData: true });
+          window.tfRiskOk = async () => true;
+          try { await Promise.race([window.tfMoto.trip.planAsk({ pts: [{ ll: [49.76, -123.07], name: "Test start" }], loop: true, h: 4, style: "mix" }), new Promise((ok) => setTimeout(ok, 20000))]); }
+          finally { window.tfRiskOk = risk; ob.disconnect(); const c = box.querySelector('[data-r="clear"]'); if (c) c.click(); const x = box.querySelector(".mt-x"); if (x && x.offsetParent) x.click(); }
+          return seen;
+        });
+        if (!seen.some((t) => /^Reading the gas stations and campsites around your start/.test(t))) throw new Error("the loop search never said what it was on: " + seen.join(" | "));
+      } finally { await page.unroute(VAL); }
+    }, 0);
+    // ADV review 2026-12-08 (C18): a route typed as Squamish to Pemberton was named "Elaho/Garibaldi to Pemberton",
+    // the map's electoral area at the start, not the place the rider typed.
+    await step(p, sport, "Plan a route: named after the places typed, Ride it on top", async () => {
+      const VAL = "https://valhalla1.openstreetmap.de/**", NOM = /nominatim\.openstreetmap\.org\/reverse/;
+      const S = [49.76, -123.07], E = [49.76, -123.03];
+      const enc = (pts) => { let out = "", la = 0, lo = 0; const one = (v) => { v = v < 0 ? ~(v << 1) : v << 1; while (v >= 0x20) { out += String.fromCharCode((0x20 | (v & 0x1f)) + 63); v >>= 5; } out += String.fromCharCode(v + 63); };
+        for (const [a, b] of pts) { const A1 = Math.round(a * 1e6), B1 = Math.round(b * 1e6); one(A1 - la); one(B1 - lo); la = A1; lo = B1; } return out; };
+      const json = (r, body) => r.fulfill({ status: 200, contentType: "application/json", headers: { "access-control-allow-origin": "*" }, body: JSON.stringify(body) });
+      await page.route(VAL, (r) => (/\/route/.test(r.request().url()) ? json(r, { trip: { legs: [{ shape: enc(Array.from({ length: 11 }, (_, i) => [S[0], S[1] + ((E[1] - S[1]) * i) / 10])), maneuvers: [] }], summary: { length: 4, time: 300 } } }) : json(r, {})));
+      await page.route(NOM, (r) => json(r, { address: { city: "Area D (Elaho/Garibaldi)", county: "Squamish-Lillooet Regional District" } }));
+      try {
+        const { n: name, top } = await page.evaluate(async ([S, E]) => {
+          const risk = window.tfRiskOk; window.tfRiskOk = async () => true;
+          try {
+            await window.tfMoto.trip.planAsk({ style: "mix", pts: [{ ll: S, name: "Test Town" }, { ll: E, name: "Test Village" }] });
+            const box = document.getElementById("mtRoute"), t0 = performance.now(); let n = "";
+            while (performance.now() - t0 < 8000 && !(n = ((box.querySelector(".mt-stats") || {}).previousElementSibling || {}).textContent || "").includes(" to ")) await new Promise((ok) => setTimeout(ok, 100));
+            // alex's pick 2026-12-08 ("Yes, buttons on top"): Ride it and Save sit right under the route's numbers.
+            const st = box.querySelector(".mt-stats"), row = st && st.nextElementSibling, top = !!(row && row.querySelector('[data-r="ride"]') && row.querySelector('[data-r="save"]')) && box.querySelectorAll('[data-r="ride"]').length === 1;
+            const c = box.querySelector('[data-r="clear"]'); if (c) c.click(); const x = box.querySelector(".mt-x"); if (x && x.offsetParent) x.click();
+            return { n, top };
+          } finally { window.tfRiskOk = risk; }
+        }, [S, E]);
+        if (name.trim() !== "Test Town to Test Village") throw new Error(`the route was named "${name.trim()}", not after the places typed`);
+        if (!top) throw new Error("Ride it and Save aren't right under the route's numbers");
+      } finally { await page.unroute(VAL); await page.unroute(NOM); }
+    }, 0);
+    // ADV review 2026-12-08 (U2): Fuel & camp replaced the rider's Layers setup (closures and rules went off) with no
+    // way back. It now adds its layers, and a second tap takes back only what it added.
+    await step(p, sport, "Fuel & camp adds to the rider's layers, and a second tap takes them back", async () => {
+      const r = await page.evaluate(async () => {
+        const w = (ms) => new Promise((ok) => setTimeout(ok, ms)), btn = document.querySelector('#motoPane [data-act="stops"]');
+        const now = () => JSON.parse(localStorage.getItem("tf:motoLayers2") || "[]").sort();
+        if (btn.classList.contains("on")) { btn.click(); await w(300); }
+        const before = now();
+        btn.click(); await w(400);
+        const on = now(), card = !document.getElementById("mtNear").hidden, lit = btn.classList.contains("on");
+        btn.click(); await w(400);
+        return { before, on, after: now(), card, lit, cardAfter: !document.getElementById("mtNear").hidden && document.getElementById("mtNear").dataset.k === "stops" };
+      });
+      if (!r.card || !r.lit) throw new Error("Fuel & camp didn't open its card");
+      const lost = r.before.filter((l) => !r.on.includes(l));
+      if (lost.length) throw new Error(`Fuel & camp switched off the rider's layers: ${lost.join(", ")}`);
+      if (!["fuel", "camp"].every((l) => r.on.includes(l))) throw new Error("Fuel & camp didn't show gas and camping");
+      if (r.after.join() !== r.before.join() || r.cardAfter) throw new Error(`a second tap didn't go back: ${r.before.join()} became ${r.after.join()}`);
+    }, 0);
+    await step(p, sport, "Rider road report asks before it posts", async () => {
+      const r = await page.evaluate(async () => {
+        const A = window.tfAccount; if (!A) return { skip: "no account script" };
+        const keep = { enabled: A.enabled, signedIn: A.signedIn, user: A.user, load: A.load, client: A.client };
+        let posted = 0;
+        try {
+          Object.assign(A, { enabled: true, signedIn: () => true, user: { id: "test-rider" }, load: async () => {}, client: { from: () => ({ insert: async () => { posted++; return { error: null }; } }), rpc: async () => ({ data: true }) } });
+          window.tfMoto.trip.openSpot(49.761, -123.051);
+          const t0 = Date.now(); let box;
+          while (Date.now() - t0 < 6000) { box = document.querySelector("#mtSpot [data-rr]"); if (box && box.querySelector('.rr-form [data-rr="washout"]')) break; await new Promise((ok) => setTimeout(ok, 100)); }
+          const b = box && box.querySelector('.rr-form [data-rr="washout"]');
+          if (!b) return { noForm: true };
+          b.click();
+          await new Promise((ok) => setTimeout(ok, 300));
+          const sure = box.querySelector(".rr-sure"), after1 = posted, asks = !!sure && !sure.hidden, words = sure ? sure.textContent : "";
+          const no = box.querySelector("[data-rr-no]"); if (no) no.click();
+          await new Promise((ok) => setTimeout(ok, 200));
+          const afterNo = posted, backUp = !!sure && sure.hidden;
+          b.click(); await new Promise((ok) => setTimeout(ok, 100));
+          const yes = box.querySelector("[data-rr-yes]"); if (yes) yes.click();
+          const t1 = Date.now(); while (!posted && Date.now() - t1 < 3000) await new Promise((ok) => setTimeout(ok, 100));
+          return { after1, asks, words, afterNo, backUp, posted };
+        } finally { Object.assign(A, keep); }
+      });
+      if (r.skip) return;
+      if (r.noForm) throw new Error("the road card has no report buttons for a signed-in rider");
+      if (r.after1) throw new Error("a rider road report posted on the first tap, with no question");
+      if (!r.asks || !/Post “Washout” at this spot\?/.test(r.words) || !/7 days/.test(r.words)) throw new Error(`no "Post this report?" step: ${r.words}`);
+      if (r.afterNo || !r.backUp) throw new Error("Cancel still posted, or left the question up");
+      if (r.posted !== 1) throw new Error(`"Post it" posted ${r.posted} reports, not 1`);
+    }, 300);
+    // alex's picks 2026-12-08 (ADV review C14, W2): the region folders of ADV routes go nearest first when the rider's
+    // place is known (a rider in Quebec scrolled past six BC folders), and the layer once named "Where you can't ride"
+    // (which read as "anywhere else is allowed") is "Restricted riding areas".
+    await step(p, sport, "ADV routes: folders nearest first, and the restricted areas layer's name", async () => {
+      const r = await page.evaluate(async () => {
+        const w = (ms) => new Promise((ok) => setTimeout(ok, ms)), M = window.tfMoto, prev = M.trip.you();
+        const here = (lat, lon) => window.dispatchEvent(new CustomEvent("tf:you", { detail: { lat, lon } }));
+        here(46.81, -71.21);   // Quebec City
+        try {
+          M.hub("trips");
+          const t0 = Date.now(); let regs = [];
+          while (Date.now() - t0 < 8000 && !(regs = [...document.querySelectorAll("#mtTrips details[data-reg] summary")].map((e) => e.textContent.trim())).length) await w(100);
+          const fit = document.querySelector("#mtTrips [data-fit].on"); if (fit) { fit.click(); await w(200); regs = [...document.querySelectorAll("#mtTrips details[data-reg] summary")].map((e) => e.textContent.trim()); fit && document.querySelector("#mtTrips [data-fit]").click(); }
+          const x = document.querySelector("#mtTrips .mt-x"); if (x) x.click();
+          return { regs, layer: document.getElementById("mtLayerList").textContent };
+        } finally { here(...(prev || [50.1163, -122.9574])); }
+      });
+      if (!r.regs.length) throw new Error("no region folders in ADV routes");
+      if (!/^Quebec/.test(r.regs[0])) throw new Error(`near Quebec City the first folder is "${r.regs[0].slice(0, 40)}"`);
+      if (/Where you can't ride/.test(r.layer) || !/Restricted riding areas/.test(r.layer)) throw new Error("the layer isn't named Restricted riding areas");
+    }, 0);
+    await step(p, sport, "ADV route card outside its season", async () => {
+      const r = await page.evaluate(() => {
+        const T = window.tfMoto.trip, dec = new Date(2026, 11, 8), jul = new Date(2026, 6, 8);
+        const t = { id: "x", n: "Test road", km: 60, grade: 2, dirtPct: 80, season: "Jun-Sep" };
+        const M = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"], k = new Date().getMonth();
+        const html = T.cardOf({ ...t, season: `${M[(k + 2) % 12]}-${M[(k + 4) % 12]}` });   // months that leave today out, whenever this runs
+        const lead = html.indexOf("data-offseason"), fit = html.indexOf("Within your bike");
+        return { dec: T.offSeason(t, dec), jul: T.offSeason(t, jul), wrap: T.offSeason({ season: "Nov-Mar" }, dec), wrapOut: T.offSeason({ season: "Nov-Mar" }, jul), none: T.offSeason({}, dec),
+          lead, fit, green: /mt-warn ok/.test(html) };
+      });
+      if (!r.dec || r.jul || r.wrap || !r.wrapOut || r.none) throw new Error(`the season check is off: ${JSON.stringify(r)}`);
+      if (r.lead < 0) throw new Error("a route outside its months has no season line on its card");
+      if (r.fit >= 0 && r.fit < r.lead) throw new Error("the grade line comes before the season line");
+      if (r.green) throw new Error("a route outside its months still shows a green line");
+    }, 0);
+    // Fable ADV review 2026-12-08: a route was named "Pemberton to Area A (Upper Bridge River Valley)" (a regional
+    // district's electoral area read as a town), and cards said "your Mid ADV" for a bike nobody had set up.
+    await step(p, sport, "Route names and the bike's words", async () => {
+      const r = await page.evaluate(() => { const T = window.tfMoto.trip; return { a: T.placeWord("Area A (Upper Bridge River Valley)"), b: T.placeWord("Electoral Area C"), c: T.placeWord("Squamish-Lillooet Regional District"), d: T.placeWord("Pemberton"), w: T.whose(), mine: !!T.myBike() }; });
+      if (r.a !== "Upper Bridge River Valley" || r.b || r.c || r.d !== "Pemberton") throw new Error(`a district area is read as a town: ${JSON.stringify(r)}`);
+      if (!r.mine && /^your /.test(r.w)) throw new Error(`with no bike set up the card says "${r.w}"`);
+    }, 0);
+    // Same review: a closure line named a road by its bare number ("R06128 402-1: heavily degraded"), and a typed loop
+    // asked the risk note only after its 13 s search.
+    await step(p, sport, "Closure lines name a numbered forest road", async () => {
+      const r = await page.evaluate(() => { const T = window.tfMoto.trip; return [T.roadWord("R06128 402-1"), T.roadWord("hurley river fsr"), T.roadWord(""), T.roadWord("9000 rd")]; });
+      if (r[0] !== "Forest road R06128 402-1" || r[1] !== "Hurley River FSR" || r[2] !== "A forest road") throw new Error(`road names read wrong: ${JSON.stringify(r)}`);
+    }, 0);
+    await step(p, sport, "Dirt today: three weather models, named", async () => {
+      const asked = [];
+      const on = (q) => { const u = q.url(); if (/api\.open-meteo\.com\/v1\/forecast/.test(u) && /soil_moisture_0_to_1cm/.test(u)) asked.push(u); };
+      page.on("request", on);
+      const hours = Array.from({ length: 120 }, (_, i) => new Date(Date.now() - 72 * 3600e3 + i * 3600e3).toISOString().slice(0, 13) + ":00");
+      const fill = (v) => hours.map(() => v);
+      await page.route("**/api.open-meteo.com/v1/forecast?*soil_moisture_0_to_1cm*", (rt) => {
+        const three = /models=/.test(rt.request().url()), H = { time: hours };
+        for (const k of ["precipitation", "soil_moisture_0_to_1cm", "snow_depth", "temperature_2m"]) {
+          const v = k === "temperature_2m" ? 12 : k === "soil_moisture_0_to_1cm" ? 0.2 : 0;
+          if (three) for (const m of ["gem_seamless", "ecmwf_ifs025", "gfs_seamless"]) H[`${k}_${m}`] = fill(v); else H[k] = fill(v);
+        }
+        return rt.fulfill({ json: { latitude: 50.1, longitude: -122.9, elevation: 600, timezone: "GMT", utc_offset_seconds: 0, hourly: H } });
+      });
+      try {
+        await page.evaluate(() => { document.querySelector("#tabbar [data-nav=moto]")?.click(); window.dispatchEvent(new Event("tf:sport")); });   // Moto shown again: the card is read again
+        await page.waitForFunction(() => /Dirt today: (No mud|Dusty|Slick|Muddy|Snow)/.test(document.getElementById("mtNow").textContent), null, { timeout: 8000 })
+          .catch(() => { throw new Error("the Dirt today card didn't fill"); });
+        const txt = await page.evaluate(() => document.getElementById("mtNow").textContent);
+        if (!asked.some((u) => /models=/.test(u))) throw new Error("Dirt today asked one weather model, not the three-model check");
+        if (!/weather models/.test(txt) || !/GEM/.test(txt)) throw new Error(`Dirt today doesn't name its weather models: ${txt.slice(0, 160)}`);
+      } finally {
+        page.off("request", on);
+        await page.unroute("**/api.open-meteo.com/v1/forecast?*soil_moisture_0_to_1cm*");
+        await page.evaluate(() => { const m = document.querySelector("#tabbar [data-nav=map]"); if (m && m.offsetParent) m.click(); else if (window.tfSnapTo) window.tfSnapTo("peek"); });
+      }
+    }, 600);
+  }
+
+  // One answer per plan, and no hooks (alex 2026-12-07, Whistler, Pemberton, Gold Bridge, Lillooet loop on a computer): Mix
+  // and Most dirt first drew a 336 km route over a closed road, then swapped it for the 457 to 507 km one around it ("it
+  // keep changing"), and his error alert said "Route doubles back (Moto route, back, 976 m)": the exact surface walk can't
+  // turn round part way along a road, so the line was matched to the map, which went on to the next corner and back.
+  // The route server is answered here: through a locked gate a rider reported 2 days ago, or around it when told to; and
+  // out to a point and back, where map matching adds a 900 m hook.
+  if (sport === "moto") {
+    await step(p, sport, "Plan a route: one answer, no hooks", async () => {
+      const S = [49.76, -123.07], E = [49.76, -123.03], V = [49.775, -123.07];
+      const enc = (pts) => { let out = "", la = 0, lo = 0; const one = (v) => { v = v < 0 ? ~(v << 1) : v << 1; while (v >= 0x20) { out += String.fromCharCode((0x20 | (v & 0x1f)) + 63); v >>= 5; } out += String.fromCharCode(v + 63); };
+        for (const [a, b] of pts) { const A1 = Math.round(a * 1e6), B1 = Math.round(b * 1e6); one(A1 - la); one(B1 - lo); la = A1; lo = B1; } return out; };
+      const dec = (str) => { const out = []; let i = 0, la = 0, lo = 0; while (i < str.length) { for (const k of [0, 1]) { let sh = 0, r = 0, b; do { b = str.charCodeAt(i++) - 63; r |= (b & 0x1f) << sh; sh += 5; } while (b >= 0x20); const d = r & 1 ? ~(r >> 1) : r >> 1; if (k) lo += d; else la += d; } out.push([la / 1e6, lo / 1e6]); } return out; };
+      const line = (a, b, n = 20) => Array.from({ length: n + 1 }, (_, i) => [+(a[0] + ((b[0] - a[0]) * i) / n).toFixed(6), +(a[1] + ((b[1] - a[1]) * i) / n).toFixed(6)]);
+      const through = line(S, E), around = [...line(S, [49.785, -123.05]), ...line([49.785, -123.05], E).slice(1)], outBack = [...line(S, V), ...line(V, S).slice(1)];
+      const hook = [...line(S, V), ...line(V, [V[0] + 0.008, V[1]], 4).slice(1), ...line([V[0] + 0.008, V[1]], V, 4).slice(1), ...line(V, S).slice(1)];
+      const turns = (pts) => pts.some((q, i) => { if (i < 2) return false; const a = [pts[i - 1][0] - pts[i - 2][0], pts[i - 1][1] - pts[i - 2][1]], c = [q[0] - pts[i - 1][0], q[1] - pts[i - 1][1]];
+        return a[0] * c[0] + a[1] * c[1] < -0.9 * Math.hypot(...a) * Math.hypot(...c); });   // turns round on itself
+      const edges = (n) => [{ length: 1, surface: "paved", unpaved: false, use: "road", road_class: "secondary", names: ["Test Rd"], begin_shape_index: 0, end_shape_index: n - 1, density: 1, speed: 60 }];
+      const json = (r, status, body) => r.fulfill({ status, contentType: "application/json", headers: { "access-control-allow-origin": "*" }, body: JSON.stringify(body) });
+      let asked = 0;
+      await page.route("https://valhalla1.openstreetmap.de/**", (r) => {
+        const u = r.request().url(), b = JSON.parse(r.request().postData() || "{}");
+        if (/\/route/.test(u)) { asked++; const pts = b.locations.length > 2 ? outBack : b.exclude_locations ? around : through; return json(r, 200, { trip: { legs: [{ shape: enc(pts), maneuvers: [] }], summary: { length: 4, time: 300 } } }); }
+        if (/trace_attributes/.test(u)) {
+          const pts = dec(b.encoded_polyline);
+          if (b.shape_match === "edge_walk") return turns(pts) ? json(r, 400, { error: "edge_walk algorithm failed" }) : json(r, 200, { edges: edges(pts.length) });
+          const m = turns(pts) ? hook : pts;   // map matching goes on to the next corner and back
+          return json(r, 200, { edges: edges(m.length), shape: enc(m) });
+        }
+        return json(r, 200, {});
+      });
+      const ago = (d) => new Date(Date.now() - d * 864e5).toISOString();
+      await page.route(/\/rest\/v1\/road_reports/, (r) => r.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify([{ id: 1, user_id: "a", kind: "gate", lat: 49.76, lon: -123.05, road_name: "Test Rd", note: null, created_at: ago(2) }]) }));
+      try {
+        const got = await page.evaluate(async ([S, E, V]) => {
+          const risk = window.tfRiskOk, drawn = [], back = [];
+          window.tfRiskOk = async () => true;
+          const onCard = (e) => { if (e.detail && e.detail.kind === "route" && e.detail.item && e.detail.item.line) { const l = e.detail.item.line; if (!drawn.length || drawn[drawn.length - 1] !== l) drawn.push(l); } };
+          const onBack = (e) => back.push(e.detail && e.detail.msg);
+          addEventListener("tf:moto-card", onCard); addEventListener("tf:route-back", onBack);
+          try {
+            // Within 2 s of asking, the card says what it's doing (alex's 2-second rule), with no line drawn that could be swapped.
+            const pr = window.tfMoto.trip.planAsk({ style: "mix", pts: [{ ll: S }, { ll: E }] }), t0 = performance.now();
+            let says = null;
+            while (performance.now() - t0 < 2000 && !says) { const t = document.getElementById("mtRoute").textContent; if (/checking closures|checking the new way/i.test(t)) says = Math.round(performance.now() - t0); else await new Promise((ok) => setTimeout(ok, 30)); }
+            await pr;
+            const first = drawn.map((l) => Math.max(...l.map((q) => q[0])));
+            const went = /Went around/.test(document.getElementById("mtRoute").textContent);
+            drawn.length = 0;
+            await window.tfMoto.trip.planAsk({ style: "mix", pts: [{ ll: S }, { ll: V }, { ll: [S[0], S[1] + 0.0005] }] });
+            const x = window.tfMoto.trip.routeItem();
+            return { says, first, went, top: x ? Math.max(...x.ls[0].map((q) => q[0])) : null, back };
+          } finally { window.tfRiskOk = risk; removeEventListener("tf:moto-card", onCard); removeEventListener("tf:route-back", onBack); document.querySelector("#mtRoute .mt-x") && document.querySelector("#mtRoute .mt-x").click(); }
+        }, [S, E, V]);
+        if (!asked) throw new Error("Plan a route never asked the route server");
+        if (!got.first.length) throw new Error("no route was drawn");
+        if (got.says == null) throw new Error("for 2 s the card didn't say it was checking the route (2-second rule)");
+        if (got.first.some((t) => t < 49.78)) throw new Error(`a route through the reported locked gate was drawn first, then swapped (${got.first.length} routes drawn): it should show once, already around it`);
+        if (!got.went) throw new Error("the card doesn't say the route went around the reported gate");
+        if (got.top == null || got.top > V[0] + 0.0005) throw new Error(`the route to a point and back has a hook past the point (reaches ${got.top}, point at ${V[0]})`);
+        if (got.back.length) throw new Error(`doubles back: ${got.back.join("; ")}`);
+      } finally {
+        await page.unroute("https://valhalla1.openstreetmap.de/**").catch(() => {});
+        await page.unroute(/\/rest\/v1\/road_reports/).catch(() => {});
+        await page.evaluate(() => { const m = document.querySelector("#tabbar [data-nav=map]"); if (m && m.offsetParent) m.click(); else if (window.tfSnapTo) window.tfSnapTo("peek"); });   // back to the map
+      }
     }, 600);
   }
 
@@ -2109,6 +2669,13 @@ async function appBuild(kind, desk = false) {
   try {
     const keys = kind === "ios" ? FIRST_FULL.keys : kind === "iosu" ? [...(await iosKeys())] : kind === "android" ? await androidKeys() : null;
     await p.ctx.addInitScript(appStandIn, { platform: kind === "web" ? null : kind === "iosu" ? "ios" : kind, keys, admin: kind === "android" || kind === "iosu", photos: kind === "web" ? "live" : "sharp" });
+    // Adventure moto's stops (the nightly ca/moto/*.json are on the live site only, and OpenStreetMap is cut off here):
+    // a few around the Moto check's view, so "Adventure moto's stops ... go to native 3D" really has stops to send.
+    if (kind === "iosu") await page.route(/\/ca\/moto\/(\w+)\.json/, (r) => {
+      const k = /\/ca\/moto\/(\w+)\.json/.exec(r.request().url())[1];
+      const list = { fuel: [[50.02, -123.12, "Test Gas"], [49.95, -123.0, ""]], camp: [[50.06, -123.2, "Test Campsite"], [49.9, -123.25, ""]], hot: [[50.1, -122.98, "Test Hot Spring"]] }[k] || [];
+      r.fulfill({ contentType: "application/json", body: JSON.stringify({ list }) });
+    });
     let n = 0;
     const check = async (name, fn) => {
       const before = p.errors.length;
@@ -2730,6 +3297,8 @@ async function appBuild(kind, desk = false) {
       await check("Adventure moto's stops, roads and filled areas go to native 3D", async () => {
         await sport("moto");
         await until(() => window.tfMoto && document.body.classList.contains("sport-moto"), null, 15_000).catch(() => {});
+        // Dirt roads, Restricted riding areas and the stops are off at first since alex's ADV setup (2026-12-08): on here.
+        await ev(() => ["roads", "rules", "fuel", "camp", "hot"].forEach((k) => { const x = document.querySelector(`#mtLayerList input[data-layer="${k}"]`); if (x && !x.checked) { x.checked = true; x.dispatchEvent(new Event("change", { bubbles: true })); } }));
         await ev(() => { window.tfLeaflet.setView([50.0, -123.1], 10, { animate: false }); });
         await until(() => document.querySelectorAll(".mt-pin").length > 0, null, 30_000).catch(() => {});
         const pins = await ev(() => document.querySelectorAll(".mt-pin").length);
@@ -2739,12 +3308,12 @@ async function appBuild(kind, desk = false) {
         const glOn = () => ev(() => !!document.querySelector(".leaflet-motoGL-pane canvas"));
         await until(() => !!document.querySelector(".leaflet-motoGL-pane canvas"), null, 15_000).catch(() => {});
         const glBefore = await glOn();
-        if (!glBefore) throw new Error("Moto's dirt roads (on by default) weren't drawn on the flat map");
+        if (!glBefore) throw new Error("Moto's dirt roads (turned on above) weren't drawn on the flat map");
         try {
           // Filled areas (Where you can't ride, red at 12 %) go filled too, as on the flat map (builds from 2026-11-22 draw
           // tf-fill): one such area is put on the flat map here, so the check doesn't wait on the parks data.
           await ev(() => { const c = window.tfLeaflet.getCenter(); window.__tfFillTest = L.polygon([[c.lat - 0.05, c.lng - 0.05], [c.lat - 0.05, c.lng + 0.05], [c.lat + 0.05, c.lng]], { color: "#e03131", weight: 2, fillColor: "#e03131", fillOpacity: 0.12, interactive: false }).addTo(window.tfLeaflet); });
-          const n0 = await opens();
+          const n0 = await opens(), l0 = await ev(() => (window.__tm.layers || []).length);
           await tap3d();
           await until((c) => window.__tm.opens.length > c, n0, 5000).catch(() => {});
           const o = await ev((c) => { const x = window.__tm.opens[c]; return x ? { moto: (x.layers || {}).moto || null, fills: (JSON.parse(x.lines || "{}").features || []).filter((f) => f.properties.fa === 0.12 && f.properties.fc === "#e03131" && f.geometry.type === "MultiPolygon").length } : null; }, n0);
@@ -2758,9 +3327,20 @@ async function appBuild(kind, desk = false) {
             await until(() => !document.querySelector(".leaflet-motoGL-pane canvas"), null, 3000).catch(() => {});
             if (await glOn()) throw new Error("Moto's roads stayed drawn on the hidden flat map under native 3D");
           }
-          const d = safe ? JSON.parse(o.moto) : await ev(() => window.tfMoto.native3d());
-          if (pins && !(d.pts && d.pts.length)) throw new Error(`the page shows ${pins} stops, native 3D got none`);
-          if (!Array.isArray(d.pts)) throw new Error("native 3D got Moto with no list of stops");
+          // alex 2026-12-07 (iPhone 303, ADV topo seen from above near Pemberton: "Not supposed to see dot"): NativeMoto drew
+          // the stops as plain round dots. They go as the flat map's own pins (native-pins.js, with their pictures, in
+          // every build), and Moto's own layer sends none.
+          if (safe && JSON.parse(o.moto).pts.length) throw new Error("Moto's stops went to native 3D's Moto layer, which draws them as plain dots, not pins");
+          if (pins) {
+            const want = await ev(() => [...document.querySelectorAll(".mt-pin")].map((e) => e.closest(".leaflet-marker-icon")).filter(Boolean).map((e) => { const p = window.tfLeaflet.layerPointToLatLng(L.DomUtil.getPosition(e)); return [Math.round(p.lng * 1e5) / 1e5, Math.round(p.lat * 1e5) / 1e5]; }));
+            await wait(1500);   // the pins' pictures are drawn, then the pins sent again
+            const got = await ev(([c, a]) => { const t = window.__tm, sent = (t.layers || []).slice(a).filter((x) => x.key === "pins"), last = sent.length ? sent[sent.length - 1].data : ((t.opens[c] || {}).layers || {}).pins; try { return JSON.parse(last || "{}").features || []; } catch { return []; } }, [n0, l0]);
+            const near = (a, b) => Math.abs(a[0] - b[0]) < 2e-4 && Math.abs(a[1] - b[1]) < 2e-4;
+            const stops = got.filter((f) => want.some((w) => near(w, f.geometry.coordinates)));
+            if (!stops.length) throw new Error(`the page shows ${pins} stops, native 3D got none of them as pins`);
+            if (!stops.some((f) => f.properties.pk)) throw new Error("Moto's stops went to native 3D without their pin pictures (plain squares)");
+            if (stops.some((f) => !f.properties.s)) throw new Error("a Moto stop's card in native 3D doesn't say what it is (gas station, campsite...)");
+          }
           if (!o.fills) throw new Error("a filled area on the flat map (as Where you can't ride) went to native 3D as an outline only");
         } finally {
           await ev(() => { if (window.__tfFillTest) window.__tfFillTest.remove(); });
@@ -2791,6 +3371,9 @@ async function appBuild(kind, desk = false) {
           const b = lastBase ? lastBase.data : o.base, d = drawnIs(lastDrawn ? lastDrawn.data : o.drawn);
           if (b !== "osm" || d !== "adv") throw new Error(`ADV topo on the flat map opened native 3D on "${b}" with ${d === "map" ? "the Map style" : d === "none" ? "no drawn style" : "another style"} in its place, not ADV topo`);
           if (/tfdirt:|"contours"/.test(lastDrawn ? lastDrawn.data : o.drawn)) throw new Error("ADV topo went to the phone with page-only sources (tfdirt:// or the elevation-line worker)");
+          // Low power 3D, 2026-12-08: hill shading over native 3D's heights froze the Android app (MTB, Battery Saver on).
+          const shaded = await ev((d) => { const j = JSON.parse(d || "{}"); return ["map", "topo"].filter((k) => j[k] && j[k].layers.some((l) => l.type === "hillshade")); }, lastDrawn ? lastDrawn.data : o.drawn);
+          if (shaded.length) throw new Error(`hill shading went to the phone's 3D map (${shaded.join(", ")}): it froze the Android app with Battery Saver on`);
           // Map tapped in Layers over native 3D: the phone gets Map back in Map's place.
           if (await ev(() => window.__tm.screen)) {
             const l1 = await ev(() => (window.__tm.layers || []).length);
@@ -3487,6 +4070,24 @@ async function deskTurn() {
       .then(() => 0, () => page.evaluate(() => window.tf3dGl().painter.renderToTexture.pool._tileSize));
     if (still) throw new Error(`the still ground is painted at ${still} px (sharper expected)`);
   }, 0);
+  // The 3D map's photo switch (Summer / Latest / Topo, Winter in Skiing) read as an empty white box above the zoom
+  // buttons with the computer in dark mode (alex's screenshot 2026-12-08): its words took the page's white text on
+  // MapLibre's white box. Dark mode on: the words must be dark on that box.
+  await step(p, "desk", "3D photo switch readable in dark mode", async () => {
+    await page.emulateMedia({ colorScheme: "dark" }); await wait(300);
+    try {
+      const bad = await page.evaluate(() => {
+        const lum = (c) => { const m = c.match(/[\d.]+/g).map(Number); return (0.2126 * m[0] + 0.7152 * m[1] + 0.0722 * m[2]) / 255; };
+        const box = document.querySelector("#map3d .maplibregl-ctrl-bottom-right .maplibregl-ctrl-group:not(:has(.maplibregl-ctrl-zoom-in))");
+        if (!box) return "no photo switch on the 3D map";
+        const bg = lum(getComputedStyle(box).backgroundColor);
+        const off = [...box.querySelectorAll("button")].filter((b) => b.offsetWidth && !b.hasAttribute("data-on"));
+        const faint = off.filter((b) => Math.abs(lum(getComputedStyle(b).color) - bg) < 0.4).map((b) => b.textContent);
+        return faint.length ? `can't be read on its box: ${faint.join(", ")}` : "";
+      });
+      if (bad) throw new Error(bad);
+    } finally { await page.emulateMedia({ colorScheme: "light" }); }
+  }, 0);
   await step(p, "desk", "Turning the 3D map paints little ground per frame", async () => {
     await page.evaluate(() => {
       const g = window.tf3dGl(), pool = g.painter.renderToTexture.pool, stamp = pool.stampObject;
@@ -3716,6 +4317,101 @@ async function deskTurn() {
     if (t.fill > DESK_FILL_PIECES) throw new Error(`${t.fill} stand-in pictures are kept under last winter's photos (at most ${DESK_FILL_PIECES}: they are empty there)`);
   }, 0);
   await q.ctx.close();
+  // The Map and ADV topo styles while turning (alex's recording 2026-12-07, 9:11 PM, Adventure moto 3D near Pemberton:
+  // "really tired about the rotation problem on my computer", "it really need to stop!!!"). Since those styles are drawn
+  // live (2026-12-04) their names sat between the layers that lie on the ground, so MapLibre kept two layers of
+  // pictures for every piece of ground: more paint buffers than were ready, each layer took the other's, and all the
+  // ground in view was painted again on every frame of a turn (10 to 11 pieces a frame; Skiing and Hunting 1 to 2).
+  // Now the ground layers stay together (map3d.js oneStack) and a buffer still showing ground in view is never taken
+  // while another can be had. Fails on more than one layer of pictures, or more than DESK_MAP_PAINTS pieces painted
+  // per frame of the turn. Before the fix: 2 layers and ~10 a frame in both sports.
+  const m = await phone(DESK);
+  for (const [sport, label] of [["mtb", "MTB's Map"], ["moto", "Adventure moto's ADV topo"]]) {
+    await step(m, "desk", `Turning ${label} in 3D paints each piece of ground once`, async () => {
+      const DESK_MAP_PAINTS = 4;
+      const page = m.page;
+      if (!(await page.locator("#sportMapBtn").count().catch(() => 0))) {   // (also when the step before never got the page)
+        await page.goto(SITE + "index.html", { waitUntil: "domcontentloaded", timeout: 60_000 });
+        await page.waitForSelector("#sportMapBtn", { timeout: 30_000 });
+        await page.locator("dialog.tf-terms [data-terms=ok]").click({ timeout: 6000 }).catch(() => {});
+        await wait(1500); await page.keyboard.press("Escape").catch(() => {});
+      }
+      await tap(page, "#sportMapBtn"); await tap(page, `#sportMenu [data-sport=${sport}]`);
+      await page.waitForFunction((s) => (document.getElementById("sport") || {}).value === s, sport, { timeout: 8000 });
+      await wait(6000); await page.keyboard.press("Escape").catch(() => {});
+      const in3d = () => page.evaluate(() => !!(document.querySelector(".is3d") && window.tf3dGl && window.tf3dGl() && window.tf3dGl().terrain));
+      if (!(await in3d().catch(() => { throw new Error("the page went away after the sport was picked"); }))) { await tap(page, "#btn3d"); await page.waitForFunction(() => !!document.querySelector(".is3d"), null, { timeout: 15_000 }).catch(() => {}); await wait(6000); }
+      if (!(await in3d().catch((e) => { throw new Error(`the page went away while the 3D map opened: ${String(e.message || e).split("\n")[0]}`); }))) throw new Error("the 3D map didn't open");
+      // The view the sport opens on, turned with the mouse like Skiing's steps above. Not a jump to another place: in
+      // the Safari engine on the test server the page went away at the jump itself, with or without this change
+      // (2026-12-08, tried with the ground layers held in place).
+      await page.waitForFunction(() => { const g = window.tf3dGl(); return g.loaded() && !g.isMoving() && g.areTilesLoaded(); }, null, { timeout: 45_000 }).catch(() => {});
+      await wait(4000);
+      const drawn = await page.evaluate(() => window.tf3dGl().getLayersOrder().filter((id) => id.startsWith("adv-")).length);
+      if (!drawn) throw new Error("the map style drawn live isn't on the 3D map here (nothing to check)");
+      await page.evaluate(() => {
+        const g = window.tf3dGl(), pool = g.painter.renderToTexture.pool;
+        const s = window.tfMapTurn = { paints: 0, frames: 0, stacks: 0 };
+        if (!pool.tfMapTurn) { pool.tfMapTurn = true; const stamp = pool.stampObject; pool.stampObject = function () { if (g.isMoving()) window.tfMapTurn.paints++; return stamp.apply(this, arguments); }; }
+        if (!g.tfMapTurn) { g.tfMapTurn = true; g.on("render", () => { const w = window.tfMapTurn; if (g.isMoving()) { w.frames++; w.stacks = Math.max(w.stacks, (g.painter.renderToTexture._stacks || []).length); } }); }
+      });
+      const r = await page.evaluate(() => { const b = window.tf3dGl().getCanvas().getBoundingClientRect(); return [b.left + b.width / 2, b.top + b.height / 2]; });
+      await page.mouse.move(r[0], r[1]);
+      await page.mouse.down({ button: "right" });
+      for (let i = 1; i <= 30; i++) { await page.mouse.move(r[0] + i * 12, r[1] + Math.sin(i / 5) * 15); await wait(40); }
+      await page.mouse.up({ button: "right" });
+      await page.waitForFunction(() => !window.tf3dGl().isMoving(), null, { timeout: 20_000 }).catch(() => {});
+      const t = await page.evaluate(() => window.tfMapTurn);
+      const per = t.frames ? Math.round((t.paints / t.frames) * 10) / 10 : 0;
+      console.log(`    (${per} pieces of ground painted per frame of the turn over ${t.frames} frames, in ${t.stacks} layer(s) of pictures)`);
+      if (!t.frames) throw new Error("the mouse didn't turn the map");
+      if (t.stacks !== 1) throw new Error(`the ground is painted in ${t.stacks} layers of pictures (1 expected: a layer over the ground sits between the ground's layers)`);
+      if (per > DESK_MAP_PAINTS) throw new Error(`${per} pieces of ground were painted per frame of the turn (at most ${DESK_MAP_PAINTS}: only the ground coming into view)`);
+    }, 0);
+  }
+  // The photo maps while turning (alex's second recording that night, 10:22 PM, Fishing in 3D on Satellite at Whistler:
+  // "other sport does it too"; 15 to 28 new frames a second with short stops). The photos were ~1,450 small pictures
+  // in view on a wide screen and MapLibre went through each of them several times a frame (~21 ms of processor work a
+  // frame). On a computer they now come four to a picture, the same pixels (map3d.js "tfquad"): fails when the
+  // Satellite photo is back in 128 px pieces, or when a picture on the graphics card is less than 512 px (a 256 px
+  // one at this size would be half as sharp). Before the fix: 128 px pieces, every picture 256 px.
+  await step(m, "desk", "Turning a photo map in 3D juggles a quarter as many pictures, as sharp as before", async () => {
+    const page = m.page;
+    if (!(await page.locator("#sportMapBtn").count().catch(() => 0))) {
+      await page.goto(SITE + "index.html", { waitUntil: "domcontentloaded", timeout: 60_000 });
+      await page.waitForSelector("#sportMapBtn", { timeout: 30_000 });
+      await page.locator("dialog.tf-terms [data-terms=ok]").click({ timeout: 6000 }).catch(() => {});
+      await wait(1500); await page.keyboard.press("Escape").catch(() => {});
+    }
+    await tap(page, "#sportMapBtn"); await tap(page, "#sportMenu [data-sport=fish]");
+    await page.waitForFunction(() => (document.getElementById("sport") || {}).value === "fish", null, { timeout: 8000 });
+    await wait(6000); await page.keyboard.press("Escape").catch(() => {});
+    const in3d = () => page.evaluate(() => !!(document.querySelector(".is3d") && window.tf3dGl && window.tf3dGl() && window.tf3dGl().terrain));
+    if (!(await in3d())) { await tap(page, "#btn3d"); await page.waitForFunction(() => !!document.querySelector(".is3d"), null, { timeout: 15_000 }).catch(() => {}); await wait(6000); }
+    if (!(await in3d())) throw new Error("the 3D map didn't open");
+    await page.waitForFunction(() => { const g = window.tf3dGl(); return g.loaded() && !g.isMoving() && g.areTilesLoaded(); }, null, { timeout: 60_000 }).catch(() => {});
+    await wait(4000);
+    const sat = () => page.evaluate(() => {
+      const tm = window.tf3dGl().style.tileManagers.sat, tiles = tm && tm.used && tm._inViewTiles;
+      if (!tiles) return null;
+      const ids = tiles.getAllIds(), px = ids.map((k) => { const x = tiles.getTileById(k); return x && x.texture && x.texture.size ? x.texture.size[0] : 0; }).filter((w) => w > 1);
+      return { n: ids.length, loaded: px.length, small: px.filter((w) => w < 512).length, size: tm._source.tileSize };
+    });
+    let most = await sat();
+    if (!most) throw new Error("the Satellite photo isn't on the 3D map in Fishing (nothing to check)");
+    const r = await page.evaluate(() => { const b = window.tf3dGl().getCanvas().getBoundingClientRect(); return [b.left + b.width / 2, b.top + b.height / 2]; });
+    await page.mouse.move(r[0], r[1]);
+    await page.mouse.down({ button: "right" });
+    for (let i = 1; i <= 30; i++) { await page.mouse.move(r[0] + i * 12, r[1] + Math.sin(i / 5) * 15); await wait(40); if (i % 5 === 0) { const s = await sat(); if (s && s.n > most.n) most = s; } }
+    await page.mouse.up({ button: "right" });
+    await page.waitForFunction(() => !window.tf3dGl().isMoving(), null, { timeout: 20_000 }).catch(() => {});
+    const end = await sat();
+    if (!end) throw new Error("the Satellite photo left the 3D map during the turn");
+    console.log(`    (${most.n} Satellite pictures in view at most; ${end.loaded} on the graphics card, ${end.small} of them under 512 px)`);
+    if (end.size < 256) throw new Error(`the Satellite photo is in ${end.size} px pieces (256 expected on a computer: four photos to a picture)`);
+    if (end.small) throw new Error(`${end.small} of the ${end.loaded} Satellite pictures are under 512 px: less sharp than the four 256 px photos they stand for`);
+  }, 0);
+  await m.ctx.close();
 }
 
 // The ride page (My rides, recording) on its own.
@@ -3849,6 +4545,15 @@ async function loopCheck() {
   if (!SPORTS.includes("mtb")) return;
   const p = await phone(), { page } = p;
   let ready = false;
+  // A ready-made loam file 13 hours old (GitHub skips many of its 6-hourly runs: on Dec 8 it ran at 02:16 and 18:44 UTC
+  // only). MTB review 2026-12-09, A2: the app threw away a file over 7 h old, so Prime loam waited 13 to 33 s for live
+  // readings. Now it draws from it at once and reads live right after. Open-Meteo is cut off here, as in the step above.
+  {
+    const day = (n) => new Date(Date.now() + n * 864e5).toISOString().slice(0, 10), cells = {};
+    for (let la = 50.6; la <= 50.8; la += 0.02) for (let lo = -120.5; lo <= -120.2; lo += 0.02)
+      cells[`${(Math.round(la * 50) / 50).toFixed(2)},${(Math.round(lo * 50) / 50).toFixed(2)}`] = [day(0), `${day(0)}T08:00`, [0.26, 0, 6.5, 2.1], [[day(1), 0.27, 0, 7]]];
+    await page.route("**/data/loam-now.json", (r) => r.fulfill({ contentType: "application/json", body: JSON.stringify({ v: 1, at: new Date(Date.now() - 13 * 3600e3).toISOString(), cells }) }));
+  }
   await step(p, "loops", "MTB: open", async () => {
     await page.goto(SITE + "index.html", { waitUntil: "domcontentloaded", timeout: 60_000 });
     await page.waitForSelector("#sportMapBtn", { timeout: 30_000 });
@@ -3856,6 +4561,11 @@ async function loopCheck() {
     await page.waitForFunction(() => window.tfLoops && window.tfLoops.build && window.tfZoneTrails, null, { timeout: 20_000 });
     ready = true;
   }, 300);
+  if (ready) await step(p, "loops", "MTB: Loam from a ready-made file 13 h old in 3 s", async () => {
+    const v = await page.evaluate(() => Promise.race([window.tfLoamAt([[50.68, -120.36]]), new Promise((ok) => setTimeout(() => ok("waited 3 s"), 3000))]));
+    if (!Array.isArray(v) || typeof v[0] !== "number") throw new Error(`no Loam index from the file: ${JSON.stringify(v)}`);
+  }, 0);
+  await page.unroute("**/data/loam-now.json");   // the loop checks below read what they always did
   // The loops shown for h hours asked, each with the times of its level's other choices ("Different loop").
   const build = (name, h) => page.evaluate(async ([name, h]) => {
     const all = await (await fetch("data/riding-areas.json")).json(), a = (all.areas || all).find((x) => x.name === name);
@@ -3922,6 +4632,41 @@ async function loopCheck() {
         for (const l of r.loops) if (l.foreign.length) bad.push(`${name} ${l.name}: ${l.foreign.slice(0, 3).join(", ")}`);
       }
       if (bad.length) throw new Error(bad.slice(0, 6).join("; ") + (bad.length > 6 ? `; and ${bad.length - 6} more` : ""));
+    }, 0);
+    // No loop uses a trail closed now (MTB review 2026-12-09, A1: in December, Westside's Technical loop and Big day used
+    // Lord of the Squirrels, which leads its own card with "Closed for the winter now"). The phone test's date decides
+    // what is closed; from November to May this fails without the fix (Whistler's alpine network).
+    await step(p, "loops", "MTB: no loop uses a trail closed now", async () => {
+      const bad = await page.evaluate(async () => {
+        const all = await (await fetch("data/riding-areas.json")).json(), out = [];
+        if (!window.tfClosures || !window.tfClosures.closedNow) return ["tfClosures.closedNow is missing"];
+        for (const name of ["Westside", "Rainbow", "Lost Lake"]) {
+          const a = (all.areas || all).find((x) => x.name === name);
+          if (!a) continue;
+          for (const l of await window.tfLoops.build(a)) for (const t of l.trails) { const why = await window.tfClosures.closedNow(t); if (why) out.push(`${name} ${l.name}: ${t.name} (${why})`); }
+        }
+        return out;
+      });
+      if (bad.length) throw new Error(bad.slice(0, 6).join("; ") + (bad.length > 6 ? `; and ${bad.length - 6} more` : ""));
+    }, 0);
+    // With no length asked, Classic and Technical loops keep to a usual length (MTB review 2026-12-09, B6: Lost Lake's
+    // came out 42-43 km, a 17 km trail in each). Fails without the fix: no trail over 8 km, loop under 32 km.
+    await step(p, "loops", "MTB: Classic and Technical loops keep to a usual length", async () => {
+      const bad = await page.evaluate(async () => {
+        window.tfLoops.setWant({});
+        const all = await (await fetch("data/riding-areas.json")).json(), out = [];
+        for (const name of ["Lost Lake", "Westside", "Diamond Head"]) {
+          const a = (all.areas || all).find((x) => x.name === name);
+          if (!a) continue;
+          for (const l of await window.tfLoops.build(a)) {
+            if (l.k !== "classic" && l.k !== "tech") continue;
+            const long = l.trails.filter((t) => t.len > 8000);
+            if (long.length || (l.est && l.est.km > 32)) out.push(`${name} ${l.name}: ${l.est ? Math.round(l.est.km) : "?"} km${long.length ? ` with ${long.map((t) => t.name).join(", ")}` : ""}`);
+          }
+        }
+        return out;
+      });
+      if (bad.length) throw new Error(bad.join("; "));
     }, 0);
     await page.evaluate(() => window.tfLoops.setWant({}));
   }

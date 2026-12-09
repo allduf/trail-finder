@@ -115,6 +115,9 @@
 #map3d .maplibregl-marker.tf-crowd { visibility: hidden !important; pointer-events: none; }
 .maplibregl-marker.tf-off { display: none !important; }
 #map3d .maplibregl-ctrl-bottom-right { margin-bottom: 6px; }
+/* The photo switch's words are dark on MapLibre's white box in every theme: with the app in dark mode they took the
+   page's white text and the box read as empty (alex's screenshot 2026-12-08, above the zoom buttons). */
+#map3d .maplibregl-ctrl-group button { color: #1d2a24; }
 /* Phones: the photo switch folds to the picked one, with a small mark that there are more. On Map or ADV topo (no button
    of their own here) it folds to Topo, unpicked, so it can still be opened. */
 #map3d .g3-styles:not(.open) > button:not([data-on]) { display: none !important; }
@@ -1175,7 +1178,9 @@
   // which an iPhone may not do before it runs out. These ones are freed right after the copy instead (closeUploaded,
   // set up by fixDemLeak). Always a fresh picture here, never a shared one, so closing it can't blank another tile.
   const uploadOnce = new WeakSet();
+  const photoFns = {};
   function photoProtocol(name, fn) {
+    photoFns[name] = fn;
     maplibregl.addProtocol(name, async (params, abort) => {
       const r = await fn(params, abort);
       let d = r && r.data;
@@ -1184,6 +1189,64 @@
     });
   }
   const once = (bmp) => { uploadOnce.add(bmp); waiting.set(bmp, Date.now()); return bmp; };
+  // ---------- four photos as one picture (computers) ----------
+  // alex's recording, 2026-12-07 10:22 PM (Fishing in 3D on Satellite at Whistler, "other sport does it too"): 15 to 28
+  // new frames a second while turning, with short stops. The photos are 256 px pictures shown at half size for
+  // sharpness, so a wide screen holds ~1,450 of them (950 of Esri's, 490 of the late-summer mountains), and MapLibre
+  // goes through every one of them several times a frame: ~21 ms of processor work a frame, more than the 16.7 ms a
+  // frame may take. The same photos are now joined four at a time into one 512 px picture before MapLibre sees them
+  // (a source one zoom up at twice the tile size: the very same pixels on the ground), so it juggles a quarter as many.
+  // "tfquad://<photo protocol>/[...]/z/x/y" is that picture: its four pieces come from the protocol's own code above,
+  // with all its rules (no download where there is no photo, enlarged where Esri has none, backups).
+  // A piece that couldn't come (weak signal) fails the picture while it will be asked again once the map is still (the
+  // Esri and Winter photos, up to 3 times: see "tileTries"). On the last try, with no connection, or for photos that
+  // aren't asked again, the pieces that did come are shown and the missing one is left see-through, as its own tile
+  // was before: three good photos are never lost to the fourth.
+  // (Sixteen at a time, QUAD = 2, measured 15% less work again, but a picture then waits for sixteen downloads.)
+  const QUAD = 1;
+  const QUAD_AGAIN = { tfsat: 1, tfwinter: 1, tfwinterphoto: 1 }, quadTries = new Map();   // (the sources "tileTries" asks again)
+  let quadProtocol = false;
+  function addQuadProtocol() {
+    if (quadProtocol) return;
+    quadProtocol = true;
+    maplibregl.addProtocol("tfquad", async (params, abort) => {
+      const p = params.url.replace("tfquad://", "").split("/"), y = +p.pop(), x = +p.pop(), z = +p.pop(), name = p.shift(), mid = p.length ? p.join("/") + "/" : "";
+      const fn = photoFns[name], sig = abort.signal;
+      if (!fn) throw new Error("no photo source");
+      const K = QUAD, N = 1 << K;
+      const piece = async (i) => {
+        const r = await fn({ ...params, url: `${name}://${mid}${z + K}/${x * N + (i % N)}/${y * N + Math.floor(i / N)}` }, abort);
+        let d = r && r.data;
+        if (d instanceof ArrayBuffer) d = d.byteLength ? await createImageBitmap(new Blob([d])) : null;
+        if (d && !(d.width > 1)) { quadDrop(d); d = null; }   // the see-through tile of a place without a photo
+        return d;
+      };
+      const got = await Promise.all(Array.from({ length: N * N }, (_, i) => i).map((i) => piece(i).then((d) => ({ d }), (e) => ({ failed: true, e }))));
+      const bad = got.find((g) => g.failed), letGo = () => { for (const g of got) quadDrop(g.d); };
+      if (sig.aborted) { letGo(); throw new DOMException("aborted", "AbortError"); }
+      if (bad) {
+        const tries = (quadTries.get(params.url) || 0) + 1, again = QUAD_AGAIN[name] && navigator.onLine !== false && tries < 3;
+        if (quadTries.size > 2000) quadTries.clear();
+        quadTries.set(params.url, tries);
+        if (again || !got.some((g) => g.d)) { letGo(); throw bad.e || new Error("photo not loaded"); }
+      } else quadTries.delete(params.url);
+      if (!got.some((g) => g.d)) return { data: once(await createImageBitmap(new ImageData(1, 1))) };
+      const size = Math.max(...got.map((g) => (g.d ? g.d.width : 0))), cv = new OffscreenCanvas(size * N, size * N), cx = cv.getContext("2d");
+      got.forEach((g, i) => { if (g.d) cx.drawImage(g.d, (i % N) * size, Math.floor(i / N) * size, size, size); });
+      letGo();
+      return { data: once(cv.transferToImageBitmap()) };
+    });
+  }
+  const quadDrop = (d) => { try { if (d && d.close) { waiting.delete(d); uploadOnce.delete(d); d.close(); } } catch {} };
+  // A photo source for the 3D map: on a computer, the four-in-one pictures of the same photos.
+  const quad = (s) => {
+    if (PHONE || s.tileSize !== 128 || typeof OffscreenCanvas === "undefined") return s;
+    addQuadProtocol();
+    const K = QUAD;
+    const o = { ...s, tileSize: 128 << K, maxzoom: s.maxzoom - K, tiles: s.tiles.map((u) => u.replace(/^(\w+):\/\//, "tfquad://$1/")) };
+    if (s.minzoom) o.minzoom = Math.max(0, s.minzoom - K);
+    return o;
+  };
   // Every other picture layer on the 3D map is freed the same way (Skiing's snow and rain forecast, avalanche,
   // slope, heatmap; Hunting's and Fishing's painted layers; contours): all their tiles are new pictures too, and
   // with Snow and rain forecast on they were ~25 MB a view, made again each time new forecast points came in. A
@@ -2187,6 +2250,43 @@
     gl.triggerRepaint();
   }
   // Paint buffers the view in front of the camera needs: one per piece of ground per layer stack.
+  // The ground's pictures in one layer. MapLibre paints the layers that lie on the ground (fills, lines, photos, shading)
+  // into one picture per piece of ground, but starts a second picture each time a layer that stands over the ground
+  // (names, pins, the trail lines) sits between two of them in the style's order: twice the paint buffers and twice
+  // the painting for every piece. The Map, Topo and ADV topo styles (drawn live since 2026-12-04) came with their road
+  // and river names in the middle, and Adventure moto's routes were added above the names: two layers of pictures in
+  // MTB, Hiking and Adventure moto (alex's recording 2026-12-07). Layers over the ground are drawn above it wherever
+  // they are in the order, so every ground layer found after one of them is moved to just under the first of them:
+  // the ground layers keep their own order, the others theirs. Checked when the list of layers changes.
+  const DRAPED = { background: 1, fill: 1, line: 1, raster: 1, hillshade: 1, "color-relief": 1 };   // (MapLibre's own list)
+  // Adventure moto's planned route is the one ground layer meant to lie over the trail lines, dots and names: while a
+  // route is drawn it keeps its place on top (two layers of pictures then, each piece of ground painted twice as it
+  // comes into view, never all of them every frame: see the buffer picker in deskSetUp). With no route it goes down
+  // with the rest.
+  const STACK_TOP = ["mt-route-edge", "mt-route-case", "mt-route"];
+  const routeDrawn = () => { try { const s = gl.getSource("mt-route"), d = s && s._data && s._data.geojson; return !!(d && d.features && d.features.length); } catch { return false; } };
+  let stackOrder = "";
+  function oneStack() {
+    const st = gl && gl.style;
+    if (!st || !st._loaded || !Array.isArray(st._order) || !gl.terrain) return;
+    const top = routeDrawn(), key = st._order.join() + (top ? "+" : "");
+    if (key === stackOrder) return;
+    stackOrder = key;
+    try {
+      const draped = (id) => { const l = st._layers[id]; return !!(l && DRAPED[l.type]); };
+      const keep = (id) => top && STACK_TOP.includes(id);
+      const order = st._order.slice();
+      const first = order.findIndex((id) => !draped(id));
+      if (first < 0) return;
+      for (let i = first + 1; i < order.length; i++) if (draped(order[i]) && !keep(order[i])) gl.moveLayer(order[i], order[first]);
+      // The route back over everything on the ground (under its own pins), when it was moved down before.
+      if (top) {
+        const over = (id) => st._order.slice(st._order.indexOf(id) + 1).some((x) => !draped(x) && x !== "mt-pts");
+        if (STACK_TOP.some((id) => st._layers[id] && over(id))) for (const id of STACK_TOP) if (st._layers[id]) gl.moveLayer(id, st._layers["mt-pts"] ? "mt-pts" : undefined);
+      }
+      stackOrder = st._order.join() + (top ? "+" : "");
+    } catch {}
+  }
   function rttNeed() {
     const rtt = gl.painter.renderToTexture, terrain = gl.terrain;
     if (!rtt || !terrain) return 0;
@@ -2256,14 +2356,31 @@
     // A free buffer of the size in use (least recently used first), else a new one within the budget for that size,
     // else any free buffer of the other size (that piece is painted at the other size: better than more memory),
     // else one more buffer (MapLibre would throw).
+    // Never a buffer whose picture is still on the ground in view, while another can be had (alex's recording
+    // 2026-12-07, Adventure moto 3D: "really tired about the rotation problem on my computer"). The ground of the Map,
+    // Topo and ADV topo styles came in two layers of pictures, so a turn needed more buffers than were ready, and each
+    // layer took the other's buffers: every piece of ground in view was painted again on every frame (10 to 11 a frame
+    // against 1 to 2), for as long as the map moved. A buffer nothing shows is taken first, then a new one is made
+    // (inside the budget), and only then one in view.
+    let shownFor = null, shown = new Set();
+    const onGround = (pool) => {
+      const rtt = gl.painter.renderToTexture, tiles = rtt && rtt._renderableTiles;
+      if (tiles !== shownFor) {   // (a new list each frame)
+        shownFor = tiles; shown = new Set();
+        for (const t of tiles || []) for (const r of (t && t.rtt) || []) { const o = r && pool._objects[r.id]; if (o && o.stamp === r.stamp) shown.add(r.id); }
+      }
+      return shown;
+    };
     pool.getOrCreateFreeObject = function () {
-      const size = this._tileSize;
-      for (const id of this._recentlyUsed) { const o = this._objects[id]; if (o && !o.inUse && objSize(o) === size) return o; }
+      const size = this._tileSize, held = onGround(this);
+      const take = (o) => { held.add(o.id); return o; };
+      for (const id of this._recentlyUsed) { const o = this._objects[id]; if (o && !o.inUse && objSize(o) === size && !held.has(id)) return take(o); }
       if (this._objects.filter((o) => objSize(o) === size).length < fitting(size)) {
         const o = this._createObject(this._objects.length);
         this._objects.push(o); this._size = Math.max(this._size, this._objects.length);
-        return o;
+        return take(o);
       }
+      for (const id of this._recentlyUsed) { const o = this._objects[id]; if (o && !o.inUse && objSize(o) === size) return take(o); }
       for (const o of this._objects) if (!o.inUse) return o;
       const o = this._createObject(this._objects.length);
       this._objects.push(o); this._size = Math.max(this._size, this._objects.length);
@@ -2279,9 +2396,14 @@
       const size = pool._tileSize;
       if (pool._recentlyUsed.some((id) => objSize(pool._objects[id]) !== size)) pool._recentlyUsed = pool._recentlyUsed.filter((id) => objSize(pool._objects[id]) === size);
       // Still, sharp, and the view now needs more than fit (more ground came in): new pieces at 1024 px.
-      if (size > PHONE_RTT && rttNeed() > fitting(size)) deskUse(pool, PHONE_RTT);
+      if (size > PHONE_RTT && sharpNeed() > fitting(size)) deskUse(pool, PHONE_RTT);
     } catch {}
   }
+  // A map drawn live from shapes (Map, Topo, ADV topo) gets sharp once still in the same views as before it was one
+  // layer of pictures (oneStack): counted as the two layers it was. Its lines are as wide as the buffer makes them
+  // (half as wide at 2048 px), so sharpening it in more views than before would change how the map looks there.
+  const drawnMap = () => { try { return !!gl.getLayer("adv-bg"); } catch { return false; } };
+  const sharpNeed = () => rttNeed() * (drawnMap() && (gl.painter.renderToTexture._stacks || []).length < 2 ? 2 : 1);
   let deskSharpT = 0;
   function deskMoving() {
     clearTimeout(deskSharpT);
@@ -2296,7 +2418,7 @@
       try {
         const pool = gl.painter.renderToTexture && gl.painter.renderToTexture.pool, terrain = gl.terrain;
         if (!pool || !pool.tfDesk || !terrain || gl.isMoving() || document.hidden) return;
-        const need = rttNeed();
+        const need = sharpNeed();
         const size = need && DESK_SIZES.find((s) => need <= fitting(s));
         if (!size || size === PHONE_RTT) return;
         deskUse(pool, size);
@@ -2324,7 +2446,8 @@
     try {
       const pool = gl && gl.painter.renderToTexture && gl.painter.renderToTexture.pool;
       if (!pool || !pool.tfDesk || !gl.terrain || gl.isMoving() || document.hidden) return;
-      if (pool._objects.filter((o) => objSize(o) === PHONE_RTT).length >= WARM_BUFFERS) return;
+      // (More when the view needs more: every piece in view and a few for the ground a turn brings in.)
+      if (pool._objects.filter((o) => objSize(o) === PHONE_RTT).length >= Math.min(fitting(PHONE_RTT), Math.max(WARM_BUFFERS, rttNeed() + 8))) return;
       const size = pool._tileSize;
       pool._tileSize = PHONE_RTT;
       let obj;
@@ -3392,8 +3515,8 @@
           // instead of the half-size zoom 12-13 ones (blurry and stretched on the slopes, alex 2026-10-19).
           // Phones: 256 px, half as many tiles a view (~55 instead of ~105 at Whistler) and they arrive about twice as
           // fast; the same zoom-14 photo right up close, so it looks the same (side-by-side phone test, 2026-10-27).
-          winter: { type: "raster", tileSize: PHONE ? 256 : PHOTO_TILE, minzoom: 6, maxzoom: 14, bounds: WINTER_BOUNDS, tiles: ["tfwinterphoto://{z}/{x}/{y}"],
-            attribution: "Winter: Copernicus Sentinel-2 data 2026 (ESA), via <a href=\"https://registry.opendata.aws/sentinel-2-l2a-cogs/\">AWS Open Data</a>" },
+          winter: quad({ type: "raster", tileSize: PHONE ? 256 : PHOTO_TILE, minzoom: 6, maxzoom: 14, bounds: WINTER_BOUNDS, tiles: ["tfwinterphoto://{z}/{x}/{y}"],
+            attribution: "Winter: Copernicus Sentinel-2 data 2026 (ESA), via <a href=\"https://registry.opendata.aws/sentinel-2-l2a-cogs/\">AWS Open Data</a>" }),
           // Under Winter: the same photos, zoom 9 at most (a tile is ~50 km across, ~20 tiles a whole 3D view). After a
           // move or zooming out, a spot whose Winter photo is still on its way showed plain grey or blank patches for
           // 1-3 s (alex's recording, 2026-10-29); these few big tiles are there long before, so it's a blurry winter
@@ -3405,25 +3528,25 @@
           // Sea to Sky + Revelstoke to Golden, from zoom 15: the AI-sharpened Winter photos (SHARP above), over Winter and under the close-ups.
           // Same tile size as the close-ups, so on a computer they come in from the same zoom (~14) and show as soon as
           // they're downloaded, while the close-ups are still being drawn (alex 2026-11-03: "way longer to load").
-          winsharp: { type: "raster", tileSize: PHONE ? 256 : 128, minzoom: 15, maxzoom: 15, bounds: SHARP_BOUNDS, tiles: ["tfwintersharp://{z}/{x}/{y}"] },
+          winsharp: quad({ type: "raster", tileSize: PHONE ? 256 : 128, minzoom: 15, maxzoom: 15, bounds: SHARP_BOUNDS, tiles: ["tfwintersharp://{z}/{x}/{y}"] }),
           // Close up, over the Winter photos: the same photos with finer detail (tfwinterhd above).
-          winterhd: { type: "raster", tileSize: PHONE ? 256 : 128, minzoom: 15, maxzoom: 16, bounds: WINTER_BOUNDS, tiles: ["tfwinterhd://{z}/{x}/{y}"] },
-          live: { type: "raster", tileSize: PHOTO_TILE, maxzoom: 19, tiles: ["tfwinter://live/{z}/{x}/{y}"],
-            attribution: "Latest: contains modified Copernicus Sentinel data (ESA), via <a href=\"https://registry.opendata.aws/sentinel-2-l2a-cogs/\">AWS Open Data</a>; <a href=\"https://earthdata.nasa.gov/gibs\">NASA GIBS</a> HLS (Landsat, Sentinel-2), MODIS snow" },
+          winterhd: quad({ type: "raster", tileSize: PHONE ? 256 : 128, minzoom: 15, maxzoom: 16, bounds: WINTER_BOUNDS, tiles: ["tfwinterhd://{z}/{x}/{y}"] }),
+          live: quad({ type: "raster", tileSize: PHOTO_TILE, maxzoom: 19, tiles: ["tfwinter://live/{z}/{x}/{y}"],
+            attribution: "Latest: contains modified Copernicus Sentinel data (ESA), via <a href=\"https://registry.opendata.aws/sentinel-2-l2a-cogs/\">AWS Open Data</a>; <a href=\"https://earthdata.nasa.gov/gibs\">NASA GIBS</a> HLS (Landsat, Sentinel-2), MODIS snow" }),
           // Under the Winter photos instead of the summer ones: today's snow wherever last winter's photos don't reach.
-          fill: { type: "raster", tileSize: PHOTO_TILE, maxzoom: 19, tiles: ["tfwinter://fill/{z}/{x}/{y}"],
-            attribution: "Snow cover: <a href=\"https://earthdata.nasa.gov/gibs\">NASA GIBS</a> MODIS Terra" },
+          fill: quad({ type: "raster", tileSize: PHOTO_TILE, maxzoom: 19, tiles: ["tfwinter://fill/{z}/{x}/{y}"],
+            attribution: "Snow cover: <a href=\"https://earthdata.nasa.gov/gibs\">NASA GIBS</a> MODIS Terra" }),
           shade: { type: "raster-dem", encoding: "terrarium", tileSize: 512, maxzoom: 14, tiles: ["tfdem://{z}/{x}/{y}"] },
           // Under the Summer photos, like winterlo under Winter: the same photos at zoom 11 at most, so a spot whose sharp
           // photo is still coming is a softer photo, not a hole to the sky (MTB, Hunting, Fishing, Moto; alex's
           // recordings, 2026-10-29). Zoom 9 until 2026-11-17: zooming out and tilting showed big blurry squares for a
           // few seconds around the sharp middle (alex's recording at Cumberland); zoom 11 is still only a few tiles.
           satlo: { type: "raster", tileSize: 256, maxzoom: 11, tiles: ["tfsat://{z}/{x}/{y}"] },
-          sat: { type: "raster", tileSize: PHOTO_TILE, maxzoom: 19, tiles: ["tfsat://{z}/{x}/{y}"],
-            attribution: "Imagery © Esri, Maxar, Earthstar Geographics" },
+          sat: quad({ type: "raster", tileSize: PHOTO_TILE, maxzoom: 19, tiles: ["tfsat://{z}/{x}/{y}"],
+            attribution: "Imagery © Esri, Maxar, Earthstar Geographics" }),
           // Over the Summer photo: the late-summer mountains (SUMMER above), see-through below the trees.
-          sumhi: { type: "raster", tileSize: PHONE ? 256 : 128, minzoom: 11, maxzoom: 15, bounds: SUMMER_BOUNDS, tiles: ["tfsummer://{z}/{x}/{y}"],
-            attribution: "Mountains: Copernicus Sentinel-2 data 2025 (ESA)" },
+          sumhi: quad({ type: "raster", tileSize: PHONE ? 256 : 128, minzoom: 11, maxzoom: 15, bounds: SUMMER_BOUNDS, tiles: ["tfsummer://{z}/{x}/{y}"],
+            attribution: "Mountains: Copernicus Sentinel-2 data 2025 (ESA)" }),
           // Topo (alex 2026-11-17: "can we have the topo map in 3d too?"): the flat map's Topo style (OpenTopoMap) laid
           // over the real mountains. Only fetched while Topo is picked (a hidden layer loads nothing). 256 px tiles: the
           // map's words are drawn into the pictures, so smaller tiles would make them too small to read.
@@ -3767,7 +3890,7 @@
     }
     const demFix = () => { fixDemLeak(); fixReloadLeak(); fastElevation(); if (demFixed && reloadFixed && elevFixed) gl.off("render", demFix); };
     gl.on("render", demFix);
-    gl.on("render", () => { spreadPaints(); quietSources(); skipEmpty(); try { quickPieces(); } catch {} try { cpuGround(); } catch {} });   // once its paint buffers exist (and again if the terrain is set up anew)
+    gl.on("render", () => { oneStack(); spreadPaints(); quietSources(); skipEmpty(); try { quickPieces(); } catch {} try { cpuGround(); } catch {} });   // once its paint buffers exist (and again if the terrain is set up anew)
     lagCheck();   // only with ?lagcheck in the address
     gl.on("moveend", keepView);
     gl.on("idle", groundCenter);   // also after opening and tilting up: aim at the ground once its heights are in (a camera under the mountains drew nothing)

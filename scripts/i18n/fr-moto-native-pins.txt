@@ -1,0 +1,1 @@
+Adventure moto: in the phone apps' 3D map, gas, campsites and other stops now show as the same pins as the flat map, not plain dots. ||| Aventure moto : dans la carte 3D des applications mobiles, l'essence, les campings et les autres arrêts s'affichent maintenant avec les mêmes épingles que sur la carte à plat, et non plus comme de simples points.

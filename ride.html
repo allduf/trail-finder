@@ -83,6 +83,10 @@ button.btn, a.btn, label.btn { font: inherit; font-weight: 600; padding: 9px 14p
 button.btn.primary { background: var(--accent); color: var(--accent-fg); border-color: var(--accent); }
 button.btn.danger { color: var(--rec); border-color: color-mix(in srgb, var(--rec) 45%, var(--line)); background: transparent; }
 button.btn:disabled { opacity: .6; cursor: progress; }
+dialog.sure { border: 1px solid var(--line); border-radius: 12px; background: var(--panel); color: var(--fg); padding: 18px; max-width: min(360px, calc(100vw - 32px)); }
+dialog.sure::backdrop { background: rgba(0,0,0,.45); }
+dialog.sure p { margin: 0 0 16px; line-height: 1.4; }
+.sure-btns { display: flex; justify-content: flex-end; gap: 10px; }
 h2 { font-family: var(--font-display); font-size: 1.5rem; text-transform: uppercase; letter-spacing: .02em; margin: 0; line-height: 1.1; overflow-wrap: anywhere; }
 .label { font-family: var(--font-display); font-weight: 600; font-size: .8rem; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); display: block; margin-bottom: 4px; }
 .field input[type=text], .field textarea, .field select { width: 100%; font: inherit; padding: 9px 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--panel); color: var(--fg); }
@@ -236,7 +240,7 @@ body.sport-other .mtb-only, body.sport-other #stravaBox, body.sport-other #share
     <div class="profile" id="saveProfile"></div>
     <p class="hint warn" id="saveGaps"></p>
     <div class="field"><label class="label" for="fTitle">Title</label><input type="text" id="fTitle" maxlength="120" autocomplete="off"></div>
-    <div class="field"><label class="label" for="fSport">What was it</label><select id="fSport"><option value="">🚵 Ride</option><option value="ski">⛷ Ski tour</option><option value="hunt">🦌 Hunt</option><option value="fish">🎣 Fishing</option><option value="moto">🏍 Adventure ride</option><option value="hike">🥾 Hike</option></select></div>
+    <div class="field"><label class="label" for="fSport">What was it</label><select id="fSport"><option value="">Ride</option><option value="ski">Ski tour</option><option value="hunt">Hunt</option><option value="fish">Fishing</option><option value="moto">Adventure ride</option><option value="hike">Hike</option></select></div>
     <div class="field"><label class="label" for="fDesc">Description</label><textarea id="fDesc" maxlength="5000" placeholder="How was it? Trails ridden, conditions, who you rode with…"></textarea></div>
     <div class="field">
       <span class="label">Photos</span>
@@ -384,7 +388,8 @@ body.sport-other .mtb-only, body.sport-other #stravaBox, body.sport-other #share
   // A hunt or a day fishing tracked in Hunting or Fishing (navigate.js) is saved with its own words, and can be changed
   // on the form (older hunts were saved as rides): a hunt shows in the map's My hunts, not as a ride.
   const NOUN = { ski: "ski tour", hunt: "hunt", fish: "fishing", moto: "moto ride", hike: "hike" };
-  const ICON = { ski: "⛷ ", hunt: "🦌 ", fish: "🎣 ", moto: "🏍 ", hike: "🥾 " };
+  // Another sport's entry in the list says what it is in words (no emoji in the interface; MTB review 2026-12-09).
+  const KIND = { ski: "Ski tour", hunt: "Hunt", fish: "Fishing", moto: "Adventure ride", hike: "Hike" };
   // The page follows the sport the app is in (alex 2026-11-27, "follow the sport"): from Skiing it is Record tour and
   // My tours with only the ski tours; MTB keeps Record ride and My rides with the bike rides, Strava and sharing.
   const SP = (() => { let v = null; try { v = localStorage.getItem("tf:sport"); v = v && v[0] === '"' ? JSON.parse(v) : v; } catch {} return v in NOUN ? v : "mtb"; })();
@@ -720,8 +725,20 @@ body.sport-other .mtb-only, body.sport-other #stravaBox, body.sport-other #share
     show("record"); beginRecording(rec);
   });
   $("cancelEdit").addEventListener("click", () => openRide(editing.id));
+  // The app's own yes/no box for Discard and Delete (MTB review 2026-12-09, C6: the browser's plain box looked out of
+  // place and stayed in English in French). Esc or Cancel answers no.
+  function sure(text, yes) {
+    return new Promise((ok) => {
+      const d = document.createElement("dialog");
+      d.className = "sure";
+      d.innerHTML = `<form method="dialog"><p>${esc(text)}</p><div class="sure-btns"><button class="btn" value="no">Cancel</button><button class="btn danger" value="yes">${esc(yes)}</button></div></form>`;
+      document.body.appendChild(d);
+      d.addEventListener("close", () => { ok(d.returnValue === "yes"); d.remove(); });
+      d.showModal();
+    });
+  }
   $("discardBtn").addEventListener("click", async () => {
-    if (!confirm(`Discard this ${SP === "mtb" ? "ride" : PAGE[0]}? It won't be saved.`)) return;
+    if (!(await sure(`Discard this ${SP === "mtb" ? "ride" : PAGE[0]}? It won't be saved.`, "Discard"))) return;
     await dbDel("current", "current");
     rec = null; freeGps(); recLine.setLatLngs([]); renderLive(); showGps(SP === "mtb" ? "Ride discarded. Press Start when you're ready." : `${PAGE[0][0].toUpperCase() + PAGE[0].slice(1)} discarded. Press Start when you're ready.`);
     show("record");
@@ -771,7 +788,7 @@ body.sport-other .mtb-only, body.sport-other #stravaBox, body.sport-other #share
     }
     [...fromStrava, ...here].forEach((r) => {
       const li = document.createElement("li");
-      li.innerHTML = `<button class="ride" type="button"><span class="th">${r.cover ? '<img alt="">' : trackSvg(r.points)}</span><span><span class="rt">${ICON[r.sport] || ""}${esc(r.title)}</span><br><span class="rm">${fmtDay(r.start)} · ${km(r.stats.dist)} km · ${hms(r.stats.moving, false)}${r.stats.climb != null ? ` · ${Math.round(r.stats.climb)} m up` : ""}${r.photoCount ? ` · ${r.photoCount} photo${r.photoCount > 1 ? "s" : ""}` : ""}</span></span></button>`;
+      li.innerHTML = `<button class="ride" type="button"><span class="th">${r.cover ? '<img alt="">' : trackSvg(r.points)}</span><span><span class="rt">${esc(r.title)}</span><br><span class="rm">${KIND[r.sport] ? `<span>${KIND[r.sport]}</span> · ` : ""}${fmtDay(r.start)} · ${km(r.stats.dist)} km · ${hms(r.stats.moving, false)}${r.stats.climb != null ? ` · ${Math.round(r.stats.climb)} m up` : ""}${r.photoCount ? ` · ${r.photoCount} photo${r.photoCount > 1 ? "s" : ""}` : ""}</span></span></button>`;
       if (r.cover) li.querySelector("img").src = objUrl(r.cover);
       li.querySelector("button").addEventListener("click", () => { location.hash = "#ride/" + r.id; });
       (r.imported && r.imported.strava ? into : list).appendChild(li);
@@ -837,7 +854,7 @@ body.sport-other .mtb-only, body.sport-other #stravaBox, body.sport-other #share
   $("backToRides").addEventListener("click", () => { location.hash = "#rides"; });
   $("editBtn").addEventListener("click", () => openSave(shown));
   $("deleteBtn").addEventListener("click", async () => {
-    if (!confirm(`Delete “${shown.title}”? This can't be undone.`)) return;
+    if (!(await sure(`Delete “${shown.title}”? This can't be undone.`, "Delete"))) return;
     const photos = await photosOf(shown.id);
     for (const p of photos) await dbDel("photos", p.id);
     await dbDel("rides", shown.id);

@@ -63,7 +63,8 @@ public class TrailGpsPlugin: CAPPlugin, CAPBridgedPlugin, CLLocationManagerDeleg
         CAPPluginMethod(name: "activity", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "turns", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "keepGoing", returnType: CAPPluginReturnPromise),
-        CAPPluginMethod(name: "battery", returnType: CAPPluginReturnPromise)
+        CAPPluginMethod(name: "battery", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "checkin", returnType: CAPPluginReturnPromise)
     ]
 
     private static let keepMs: Double = 12 * 3600 * 1000   // older fixes left in the file are from a ride long over
@@ -167,6 +168,7 @@ public class TrailGpsPlugin: CAPPlugin, CAPBridgedPlugin, CLLocationManagerDeleg
     @objc func stop(_ call: CAPPluginCall) {
         DispatchQueue.main.async {
             self.recording = false
+            CheckInAlarm.shared.off()
             RideRescue.shared.ended()
             self.turnList = []
             self.actTurn = ""; self.actTurnM = -1; self.actArrow = ""; self.actLeftKm = 0; self.actEta = 0
@@ -195,6 +197,23 @@ public class TrailGpsPlugin: CAPPlugin, CAPBridgedPlugin, CLLocationManagerDeleg
     // The phone's battery level once a minute while the ride records (RideRescue.minute): { log: [[time, level, charging]] }.
     @objc func battery(_ call: CAPPluginCall) {
         DispatchQueue.main.async { call.resolve(["log": RideRescue.batteryLog()]) }
+    }
+
+    // Adventure moto's check-in alarm (CheckInAlarm.swift): checkin({ mins, title, body, reset }) sets it while a ride
+    // records (mins 0 takes it off; reset: the rider answered, count from now); checkin({ peek: true }) only asks.
+    // Answers { ringing, rangAt }, and a "checkin" event says when it starts or stops ringing.
+    @objc func checkin(_ call: CAPPluginCall) {
+        let peek = call.getBool("peek") ?? false
+        let mins = call.getDouble("mins") ?? 0
+        let title = call.getString("title") ?? ""
+        let body = call.getString("body") ?? ""
+        let reset = call.getBool("reset") ?? false
+        DispatchQueue.main.async {
+            let a = CheckInAlarm.shared
+            a.onChange = { [weak self] on in self?.notifyListeners("checkin", data: ["ringing": on]) }
+            if !peek { a.set(mins: self.recording ? mins : 0, title: title, body: body, reset: reset) }
+            call.resolve(["ringing": a.ringing, "rangAt": a.rangAt, "mins": a.mins])
+        }
     }
 
     @objc func speak(_ call: CAPPluginCall) {
@@ -547,7 +566,7 @@ public class TrailGpsPlugin: CAPPlugin, CAPBridgedPlugin, CLLocationManagerDeleg
     public func locationManager(_ m: CLLocationManager, didUpdateLocations locations: [CLLocation]) {
         for l in locations where l.horizontalAccuracy >= 0 {
             let fix = RideRescue.fixOf(l)
-            if recording { keep(fix); countActivity(l) }
+            if recording { keep(fix); countActivity(l); CheckInAlarm.shared.fix(l) }
             notifyListeners("fix", data: fix)
             cueAt(l)
         }

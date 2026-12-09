@@ -1,0 +1,3 @@
+Adventure moto: the Roads page is tidier, with Open a GPX file beside the planners, and Check-in alarm and Send my location are now on the Ride page beside Start riding. ||| Moto d'aventure : la page Routes est plus épurée, avec Ouvrir un fichier GPX à côté des planificateurs, et l'Alarme de suivi et Envoyer ma position sont maintenant sur la page Rouler, à côté de Commencer à rouler.
+Rings if you stop moving while you record a ride ||| Sonne si vous cessez de bouger pendant l'enregistrement d'une sortie
+A map link of where you are, by text ||| Un lien de carte de votre position, par texto
