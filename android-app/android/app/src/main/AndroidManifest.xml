@@ -60,6 +60,11 @@
     <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
     <!-- Phone notifications (loam, new trails, stocking, avalanche), Android 13 and newer ask for this. -->
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <!-- Alarms set on the phone itself (Hunting's legal light alarms, I'm back, the check-in alarm's backup
+         notification) show at their minute instead of a few minutes late (Hunting review 2026-12). Android 12 and 13
+         allow it by themselves; on Android 14 and newer the phone's owner turns on "Alarms & reminders" for the app,
+         and until then they can be a little late, as before. -->
+    <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" />
 
     <queries>
         <intent>

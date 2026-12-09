@@ -1500,6 +1500,46 @@ async function sportRun(sport, dev) {
       if (!r.text || !r.call) throw new Error("Text now or Call 911 is missing on the alarm screen with no connection");
       if (!r.closed) throw new Error("I'm OK did not close the alarm screen");
     }, 0);
+    // alex 2026-12-08, locked-phone test ("it is an alarm not a notification"): app builds whose ride engine has the
+    // alarm (TrailGps checkin) are told the minutes while the ride records, show the screen when the engine rings, set
+    // no notifications of their own, and tell the engine when the rider answers.
+    await step(p, sport, "Check-in alarm: the app's own alarm engine", async () => {
+      const r = await page.evaluate(async () => {
+        const T = window.tfMoto, R = window.tfRide, was = R && R.riding;
+        if (!R) return { skip: true };
+        const asked = [], sets = []; let ringing = false;
+        const LN = { checkPermissions: async () => ({ display: "granted" }), requestPermissions: async () => ({ display: "granted" }), schedule: async () => { sets.push(1); }, cancel: async () => {} };
+        const NA = async (o) => { asked.push(o); if (o.reset) ringing = false; return { mins: o.mins, ringing: ringing && o.mins > 0, rangAt: 0 }; };
+        const out = {};
+        try {
+          R.riding = () => true;
+          await T.naTest(NA);
+          await T.safeTest(LN, { on: true, mins: 30 });
+          await T.naTest(NA);
+          out.mins = asked.length ? asked[asked.length - 1].mins : null;
+          out.words = asked.length ? asked[asked.length - 1].title + " / " + asked[asked.length - 1].body : "";
+          ringing = true;
+          await T.naTest(NA);
+          const el = document.querySelector(".mt-alarm");
+          out.screen = !!el;
+          if (el) el.querySelector("[data-ok]").click();
+          await new Promise((ok) => setTimeout(ok, 50));
+          out.reset = asked.some((o) => o.reset);
+          out.closed = !document.querySelector(".mt-alarm");
+          out.sets = sets.length;
+          R.riding = () => false;
+          await T.naTest(NA);
+          out.offMins = asked[asked.length - 1].mins;
+        } finally { R.riding = was; await T.naTest(null); await T.safeTest(null, { on: false }); }
+        return out;
+      });
+      if (r.skip) return;
+      if (r.mins !== 30 || !/^Are you OK\? \/ You haven't moved for 30 minutes/.test(r.words)) throw new Error(`the engine was not told the minutes and words: ${JSON.stringify(r)}`);
+      if (!r.screen) throw new Error("the engine rang but the Are you OK? screen did not show");
+      if (!r.reset || !r.closed) throw new Error(`I'm OK did not close the screen and tell the engine: ${JSON.stringify(r)}`);
+      if (r.sets) throw new Error("notifications were set as well as the engine's alarm");
+      if (r.offMins !== 0) throw new Error("the engine's alarm stayed set after the ride stopped");
+    }, 0);
     // ADV review 2026-12-08 (C5, C6): "asdfgh" in Plan a route answered "A ride from Ardagh" (the place search is loose
     // with letters), and the heading read "ADV routes near ..." for a moment before the ride's own.
     await step(p, sport, "Ask: letters that name no place plan no ride, and the heading doesn't flash", async () => {
