@@ -4476,6 +4476,15 @@ async function loopCheck() {
   if (!SPORTS.includes("mtb")) return;
   const p = await phone(), { page } = p;
   let ready = false;
+  // A ready-made loam file 13 hours old (GitHub skips many of its 6-hourly runs: on Dec 8 it ran at 02:16 and 18:44 UTC
+  // only). MTB review 2026-12-09, A2: the app threw away a file over 7 h old, so Prime loam waited 13 to 33 s for live
+  // readings. Now it draws from it at once and reads live right after. Open-Meteo is cut off here, as in the step above.
+  {
+    const day = (n) => new Date(Date.now() + n * 864e5).toISOString().slice(0, 10), cells = {};
+    for (let la = 50.6; la <= 50.8; la += 0.02) for (let lo = -120.5; lo <= -120.2; lo += 0.02)
+      cells[`${(Math.round(la * 50) / 50).toFixed(2)},${(Math.round(lo * 50) / 50).toFixed(2)}`] = [day(0), `${day(0)}T08:00`, [0.26, 0, 6.5, 2.1], [[day(1), 0.27, 0, 7]]];
+    await page.route("**/data/loam-now.json", (r) => r.fulfill({ contentType: "application/json", body: JSON.stringify({ v: 1, at: new Date(Date.now() - 13 * 3600e3).toISOString(), cells }) }));
+  }
   await step(p, "loops", "MTB: open", async () => {
     await page.goto(SITE + "index.html", { waitUntil: "domcontentloaded", timeout: 60_000 });
     await page.waitForSelector("#sportMapBtn", { timeout: 30_000 });
@@ -4483,6 +4492,11 @@ async function loopCheck() {
     await page.waitForFunction(() => window.tfLoops && window.tfLoops.build && window.tfZoneTrails, null, { timeout: 20_000 });
     ready = true;
   }, 300);
+  if (ready) await step(p, "loops", "MTB: Loam from a ready-made file 13 h old in 3 s", async () => {
+    const v = await page.evaluate(() => Promise.race([window.tfLoamAt([[50.68, -120.36]]), new Promise((ok) => setTimeout(() => ok("waited 3 s"), 3000))]));
+    if (!Array.isArray(v) || typeof v[0] !== "number") throw new Error(`no Loam index from the file: ${JSON.stringify(v)}`);
+  }, 0);
+  await page.unroute("**/data/loam-now.json");   // the loop checks below read what they always did
   // The loops shown for h hours asked, each with the times of its level's other choices ("Different loop").
   const build = (name, h) => page.evaluate(async ([name, h]) => {
     const all = await (await fetch("data/riding-areas.json")).json(), a = (all.areas || all).find((x) => x.name === name);
@@ -4565,6 +4579,25 @@ async function loopCheck() {
         return out;
       });
       if (bad.length) throw new Error(bad.slice(0, 6).join("; ") + (bad.length > 6 ? `; and ${bad.length - 6} more` : ""));
+    }, 0);
+    // With no length asked, Classic and Technical loops keep to a usual length (MTB review 2026-12-09, B6: Lost Lake's
+    // came out 42-43 km, a 17 km trail in each). Fails without the fix: no trail over 8 km, loop under 32 km.
+    await step(p, "loops", "MTB: Classic and Technical loops keep to a usual length", async () => {
+      const bad = await page.evaluate(async () => {
+        window.tfLoops.setWant({});
+        const all = await (await fetch("data/riding-areas.json")).json(), out = [];
+        for (const name of ["Lost Lake", "Westside", "Diamond Head"]) {
+          const a = (all.areas || all).find((x) => x.name === name);
+          if (!a) continue;
+          for (const l of await window.tfLoops.build(a)) {
+            if (l.k !== "classic" && l.k !== "tech") continue;
+            const long = l.trails.filter((t) => t.len > 8000);
+            if (long.length || (l.est && l.est.km > 32)) out.push(`${name} ${l.name}: ${l.est ? Math.round(l.est.km) : "?"} km${long.length ? ` with ${long.map((t) => t.name).join(", ")}` : ""}`);
+          }
+        }
+        return out;
+      });
+      if (bad.length) throw new Error(bad.join("; "));
     }, 0);
     await page.evaluate(() => window.tfLoops.setWant({}));
   }
