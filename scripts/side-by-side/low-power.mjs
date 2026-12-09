@@ -123,7 +123,7 @@ export async function lowPowerWalk(h) {
       phone.test = { lowPower: ios, noDraw: run.noDraw };
       phone.kill(); await sleep(2000); phone.launch();
       for (let i = 0; i < 3 && !(await pageUp(i ? 60000 : 120000)); i++) { phone.kill(); await sleep(2000); phone.launch(); }
-      await jsq(`(() => { localStorage.setItem("tf-admin", "1"); localStorage.setItem("tf:welcomed", "true"); localStorage.setItem("tf:todayAuto", "false"); localStorage.setItem("tf:lang", "en"); })()`);
+      await jsq(`(() => { localStorage.setItem("tf-admin", "1"); localStorage.setItem("tf:welcomed", "true"); localStorage.setItem("tf:todayAuto", "false"); localStorage.setItem("tf:lang", "en"); localStorage.setItem("tf:sportRow", "false"); })()`);
       await jsq(`(() => { const b = document.querySelector("dialog.tf-terms [data-terms=ok]"); if (b) b.click(); })()`);
       await closeAll("start");
       for (const sp of SPORTS) {

@@ -3664,6 +3664,7 @@ async function sportRowCheck() {
     ["A new device gets the welcome, not the row", async (page) => {
       await page.waitForSelector("#sportMapBtn", { timeout: 30_000 });
       await page.locator("dialog.tf-terms [data-terms=ok]").click({ timeout: 6000 }).catch(() => {});
+      await page.locator("dialog.welc [data-skip]").first().click({ timeout: 6000 });   // the welcome closed: still no row after it
       await wait(2000);
       if (await page.locator("#sportRow").count()) throw new Error("the row showed on a brand-new device");
       return "";

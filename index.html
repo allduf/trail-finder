@@ -7072,9 +7072,9 @@ out body;`;
   document.addEventListener("tf:usage", () => { if (!window.tfUsage) return; document.querySelectorAll("[data-usage-nc]").forEach((n) => n.remove()); document.querySelectorAll("[data-usage]").forEach((b) => b.setAttribute("aria-pressed", String(window.tfUsage.on() === (b.dataset.usage === "true")))); });
   // The buttons of a hub page: the phone's sheet (#hub) or the computer's ☰ Menu (#deskMenu)
   function hubClick(e, root) {
-    if (e.target.closest("[data-sport], [data-hub], [data-lang], [data-ai], [data-usage], [data-units], [data-sportrow]")) e.stopPropagation();
+    if (e.target.closest("[data-sport], [data-hub], [data-lang], [data-ai], [data-usage], [data-units], [data-sportrow]")) e.stopPropagation();   // the page decides the sheet's height
     const sr = e.target.closest("[data-sportrow]");   // the quick sport row at open (winter.js): its "Don't show again" undone here
-    if (sr) { store.set("sportRow", sr.dataset.sportrow === "true"); root.querySelectorAll("[data-sportrow]").forEach((b) => b.setAttribute("aria-pressed", String(b === sr))); return; }   // the page decides the sheet's height
+    if (sr) { store.set("sportRow", sr.dataset.sportrow === "true"); root.querySelectorAll("[data-sportrow]").forEach((b) => b.setAttribute("aria-pressed", String(b === sr))); return; }
     const un = e.target.closest("[data-units]");   // units.js: alex's devices only for now; reloads in those units
     if (un && window.tfUnits) { if (window.tfUnits.pick() !== un.dataset.units) window.tfUnits.set(un.dataset.units); return; }
     const lg = e.target.closest("[data-lang]");

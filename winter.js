@@ -6705,18 +6705,13 @@ body:not(.sport-ski) details.legend.sk-key { display: none !important; }
   }
   // Sports picked on this device, last first (alex 2026-12-09: "for someone like me that could do different activity
   // every day"). The sport open now always counts as the most recent.
-  let sportBooted = false;
+  const usedBefore = store.get("sport", null) != null;   // read before setSport saves the first one
   const recentSports = () => { const r = store.get("sportRecent", []); const a = (Array.isArray(r) ? r : []).filter((x, i, l) => SPORTS.includes(x) && l.indexOf(x) === i);
     return sport && !a.includes(sport) ? [sport, ...a] : a; };
   function setSport(s) {
-    const was = sport;
     sport = SPORTS.includes(s) ? s : "mtb";
     loadSport(sport).catch(() => loadSportAgain(sport));
     store.set("sport", sport);
-    // Recent sports, last picked first (Sport menu and the quick row at open). The first call is the sport the app
-    // opened in, not a pick, so a new device's season default isn't counted as used.
-    if (sportBooted && was !== sport) { const r = store.get("sportRecent", []); store.set("sportRecent", [sport, was, ...(Array.isArray(r) ? r : [])].filter((x, i, l) => SPORTS.includes(x) && l.indexOf(x) === i)); }
-    sportBooted = true;
     sel.value = sport;
     for (const s of SPORTS) document.body.classList.toggle(`sport-${s}`, sport === s);
     document.body.classList.toggle("sport-alt", sport !== "mtb");
@@ -6743,7 +6738,15 @@ body:not(.sport-ski) details.legend.sk-key { display: none !important; }
     map.invalidateSize({ pan: false });   // the map is wider in Skiing and Hunting on a wide desktop (no results column)
     window.dispatchEvent(new CustomEvent("tf:sport", { detail: sport }));
   }
-  sel.addEventListener("change", () => setSport(sel.value));
+  // Recent sports count only what the person picks (Sport menu, quick row, welcome, the computer's list): opening a hut or
+  // tour from search switches to Skiing without counting. The sport the app reopened in counts too on a device that used
+  // the app before (its last sport), never a new device's season default.
+  sel.addEventListener("change", () => {
+    const was = sport, r = store.get("sportRecent", []), prev = Array.isArray(r) ? r : [];
+    setSport(sel.value);
+    if (was === sport) return;
+    store.set("sportRecent", [sport, ...(prev.length || !usedBefore ? [] : [was]), ...prev].filter((x, i, l) => SPORTS.includes(x) && l.indexOf(x) === i));
+  });
 
   // ---------- the sport button on the map (alex: "make the sport mode easier to access, put an icon on the map") ----------
   // Shows the current sport's icon; one tap opens the three sports, a second tap switches. On phones it is the first
@@ -6814,7 +6817,7 @@ body:not(.sport-ski) details.legend.sk-key { display: none !important; }
     && !/^#\w+=/.test(location.hash) && (!navigator.webdriver || /[?&]sportrow\b/.test(location.search));   // tests: only the sport row's own check
   function showSportRow() {
     if (document.querySelector("dialog[open]") || document.getElementById("sportRow")) return;
-    const host = document.querySelector(".app") || document.body;
+    const host = document.querySelector(".mapwrap") || document.body;   // centred on the map, not the computer's side panel
     const rec = recentSports(), list = [...rec, ...SPORTS.filter((x) => !rec.includes(x))].slice(0, 4);
     const nm = (x) => SPORT_UI[x][2] || SPORT_UI[x][1];
     const dots = '<svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><circle cx="5" cy="12" r="1.8" fill="currentColor"/><circle cx="12" cy="12" r="1.8" fill="currentColor"/><circle cx="19" cy="12" r="1.8" fill="currentColor"/></svg>';
@@ -6832,7 +6835,7 @@ body:not(.sport-ski) details.legend.sk-key { display: none !important; }
     // The 6 s count starts once the row is really on screen: a busy start can hold the page before its first frame.
     // Time the page spends busy (3D ground, data) doesn't count, so the row never goes before anyone could see it.
     let shown = 0, last = 0; const bar = el.querySelector(".spr-bar i");
-    const tick = () => { const t = performance.now(); shown += Math.min(t - last, 300); last = t; if (bar) bar.style.transform = `scaleX(${Math.max(0, 1 - shown / 6000)})`; if (shown >= 6000) hide(); else timer = setTimeout(tick, 250); };
+    const tick = () => { const t = performance.now(); shown += Math.min(t - last, 300); last = t; if (document.querySelector("dialog[open]")) return hide(); /* What's new or another window came up */ if (bar) bar.style.transform = `scaleX(${Math.max(0, 1 - shown / 6000)})`; if (shown >= 6000) hide(); else timer = setTimeout(tick, 250); };
     requestAnimationFrame(() => requestAnimationFrame(() => { if (!el.isConnected || el.classList.contains("out") || timer) return; last = performance.now(); timer = setTimeout(tick, 250); }));
     document.addEventListener("pointerdown", off, true);   // a tap on the map or any other button
     window.addEventListener("tf:sport", onSport);   // switched another way
