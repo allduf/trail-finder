@@ -4550,6 +4550,22 @@ async function loopCheck() {
       }
       if (bad.length) throw new Error(bad.slice(0, 6).join("; ") + (bad.length > 6 ? `; and ${bad.length - 6} more` : ""));
     }, 0);
+    // No loop uses a trail closed now (MTB review 2026-12-09, A1: in December, Westside's Technical loop and Big day used
+    // Lord of the Squirrels, which leads its own card with "Closed for the winter now"). The phone test's date decides
+    // what is closed; from November to May this fails without the fix (Whistler's alpine network).
+    await step(p, "loops", "MTB: no loop uses a trail closed now", async () => {
+      const bad = await page.evaluate(async () => {
+        const all = await (await fetch("data/riding-areas.json")).json(), out = [];
+        if (!window.tfClosures || !window.tfClosures.closedNow) return ["tfClosures.closedNow is missing"];
+        for (const name of ["Westside", "Rainbow", "Lost Lake"]) {
+          const a = (all.areas || all).find((x) => x.name === name);
+          if (!a) continue;
+          for (const l of await window.tfLoops.build(a)) for (const t of l.trails) { const why = await window.tfClosures.closedNow(t); if (why) out.push(`${name} ${l.name}: ${t.name} (${why})`); }
+        }
+        return out;
+      });
+      if (bad.length) throw new Error(bad.slice(0, 6).join("; ") + (bad.length > 6 ? `; and ${bad.length - 6} more` : ""));
+    }, 0);
     await page.evaluate(() => window.tfLoops.setWant({}));
   }
   await p.ctx.close();

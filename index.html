@@ -3514,7 +3514,7 @@ out body;`;
       state.error = missing === tiles.length
         ? (networkFails === failed.length ? "Couldn't connect to OpenStreetMap. Check your internet connection." : failed[0])
         : missing ? `${missing} of ${tiles.length} map squares didn't load (OpenStreetMap was busy). Showing the rest.`
-        : `Couldn't check ${failed.length} saved squares for brand-new trails (OpenStreetMap was busy). Showing saved results.`;
+        : `${failed.length === 1 ? "1 part" : `${failed.length} parts`} of the area couldn't be checked for brand-new trails (OpenStreetMap was busy). Showing saved results.`;
       state.retry = () => search(boxes);
     }
     log(`Done: ${state.trails.length} trails first mapped in the last 2 years.`);
@@ -3833,6 +3833,9 @@ out body;`;
   function plainWhy(t) {
     if (t.use) return (t.useWhy[0] || "").replace(/\s*\([^)]*=[^)]*\)/g, "");
     const w = t.why || [];
+    // A bike park trail says so: it's only reached by the lifts (MTB review 2026-12-09, B3: new bike park trails read
+    // like any other in Near me).
+    if (window.tfLiftOnly && window.tfLiftOnly(t.tags)) return "Bike park trail · lift access";
     if (t.cat === "mtb") { const r = w.find((x) => /^part of MTB route/.test(x)); return r ? r.replace(/^part/, "Part") : "Tagged as a bike trail"; }
     const first = w.find((x) => !/^score /.test(x)) || "";
     if (/^(trail_visibility|incline)=/.test(first)) return "trail details mapped";
@@ -4044,7 +4047,11 @@ out body;`;
     state.primeClose = 0;
     if (!shown.length && !state.loamPending) {
       shown = typed.filter((e) => { const v = loamOf(e); return v != null && offBy(v) <= 20 && !offGround(e) && picked(e.cat, e.unoff.length, e.official, e.g.tags, llOf(e)); })
-        .sort((a, b) => offBy(loamOf(a)) - offBy(loamOf(b)) || dist(a) - dist(b)).slice(0, 25);
+        .sort((a, b) => offBy(loamOf(a)) - offBy(loamOf(b)) || dist(a) - dist(b));
+      // One row per trail: the pieces a road splits ("Insomnia, North part" and "Middle part") took two of the 25 slots
+      // (MTB review 2026-12-09, C7). The first (closest to prime, then nearest) stays.
+      const one = new Map();
+      shown = shown.filter((e) => { const k = (e.g.name || "").toLowerCase(), o = k && one.get(k); if (o && o.some((c) => c.distanceTo(e.center) < 3000)) return false; if (k) one.set(k, [...(o || []), e.center]); return true; }).slice(0, 25);
       state.primeClose = shown.length;
     }
     // A route (relation) with the same name as a trail listed at the same spot is the same trail twice ("Seventh Secret").
@@ -4135,7 +4142,7 @@ out body;`;
       setStatus(`Search failed. ${state.error.replace(/\.?$/, ".")} If it keeps happening, try again in a few minutes.`, true, state.retry && { label: "Try again", fn: state.retry });
     } else if (state.searchedBounds.length) {
       setStatus((noType && !n ? "Tick a trail type above to see the trails." : n ? `${n} new ${only}trail${n === 1 ? "" : "s"} from the last ${label}, newest first.${state.bitsHidden ? ` ${state.bitsHidden} short bit${state.bitsHidden === 1 ? "" : "s"} and re-drawn old trail${state.bitsHidden === 1 ? "" : "s"} left out (tick “Bits & re-drawn old trails” to see them).` : ""}` : (only ? `No ${only}trails here in the last ${label}. Turn off ${onlyOff} to see the others.` : `No new trails here in the last ${label}. Try a longer time or another area.`)) + (state.error ? " " + state.error : ""),
-        !!state.error, state.error && state.retry && { label: "Load missing squares", fn: state.retry });
+        !!state.error, state.error && state.retry && { label: "Try again", fn: state.retry });
     }
   }
 
@@ -6695,6 +6702,10 @@ out body;`;
     if (page === "saved") return seasonCard() + card("routes", "✎", "Planned routes", (() => { let n = 0; try { n = (JSON.parse(localStorage.getItem("tf:planSaved") || "[]") || []).length; } catch {} return n ? `${n} saved route${n > 1 ? "s" : ""}` : "Routes you planned and saved"; })()) + card("tours", "🚵", "My rides", "Rides you recorded or imported")
       + offlineCard() + `<div class="hub-slot" data-slot="saved"></div><div class="hub-slot" data-slot="points"></div>`;
     if (page === "more") {
+      // What Google's AI is used for, in this sport only: fish ID is Fishing's (MTB review 2026-12-09, C4).
+      const aiUses = () => { const fish = document.body.classList.contains("sport-fish"), pf = window.tfPhotoFindOn !== false;
+        return fish ? (pf ? "Used by photo find, Ask in plain words and fish ID, for people 18 or older." : "Used by Ask in plain words and fish ID, for people 18 or older.")
+          : pf ? "Used by photo find and Ask in plain words, for people 18 or older." : "Used by Ask in plain words, for people 18 or older."; };
       const acct = document.querySelector(".brand [data-account-slot] button");
       const signedIn = acct && /(Account|Compte)$/.test(acct.textContent.trim());   // "Compte" in French (i18n-fr.js)
       // The You page (alex 2026-11-29, layout plan "Where every feature goes"): account first, then alerts, settings, help
@@ -6712,7 +6723,7 @@ out body;`;
       ${phoneMQ.matches && $("tilt3dBtn") ? card("tilt", "🏔", "Tilt for 3D", `<span>${$("tilt3dBtn").getAttribute("aria-pressed") === "false" ? "Turned off" : "Turned on"}</span> · <span>Slide two fingers up on the flat map to see it in 3D</span>`) : ""}
       ${window.tfAiConsent ? `<div class="hub-sec">Google's AI</div>
       <div class="hub-seg" role="group" aria-label="Google's AI">${[[true, "Use it"], [false, "Don't use it"]].map(([v, n]) => `<button type="button" data-ai="${v}" aria-pressed="${window.tfAiConsent.state() === v}">${n}</button>`).join("")}</div>
-      <p class="hub-hint">${window.tfPhotoFindOn === false ? "Used by Ask in plain words and fish ID, for people 18 or older." : "Used by photo find, Ask in plain words and fish ID, for people 18 or older."}</p>${window.tfAiConsent.state() == null ? `<p class="hub-hint">Not chosen yet. You'll be asked the first time it's needed.</p>` : ""}` : ""}
+      <p class="hub-hint">${aiUses()}</p>${window.tfAiConsent.state() == null ? `<p class="hub-hint">Not chosen yet. You'll be asked the first time it's needed.</p>` : ""}` : ""}
       ${window.tfUsage ? `<div class="hub-sec">How the app is used</div>
       <div class="hub-seg" role="group" aria-label="How the app is used">${[[true, "Share"], [false, "Don't share"]].map(([v, n]) => `<button type="button" data-usage="${v}" aria-pressed="${(window.tfUsage.chosen ? window.tfUsage.chosen() : true) && window.tfUsage.on() === v}">${n}</button>`).join("")}</div>
       <p class="hub-hint">Screens, taps, searches and errors, with no name, email or location, to fix bugs. <a href="privacy.html" target="_blank" rel="noopener">Privacy</a></p>${window.tfUsage.chosen && !window.tfUsage.chosen() ? `<p class="hub-hint" data-usage-nc>Not chosen yet, so nothing is shared.</p>` : ""}` : ""}
@@ -9928,7 +9939,7 @@ out tags center qt;`;
   zoneSel.innerHTML = REGIONS.map((r) => `<optgroup label="${esc(r.name)}"><option value="${r.id}">All of ${esc(r.name)}</option>` +
     r.zones.map((z) => `<option value="${z.id}">${esc(z.name)}</option>`).join("") + `</optgroup>`).join("") +
     `<option value="home" hidden>Around you</option><option value="custom" hidden>Custom area (from the map)</option><option value="near" hidden>Near me</option>` +
-    `<optgroup label="Not on the list?"><option value="other">✏️ Type another town or area…</option></optgroup>`;
+    `<optgroup label="Not on the list?"><option value="other">Type another town or area…</option></optgroup>`;
   const syncHomeOpt = () => { zoneSel.querySelector('option[value="home"]').hidden = !homeBox(); };
   syncHomeOpt();
   zoneSel.value = zoneById(state.zone) || regionById(state.zone) || state.zone === "home" ? state.zone : "all";

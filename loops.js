@@ -174,6 +174,36 @@
   }
   // The area's loops: one per level (the Big day becomes a Mixed loop once you set a length). shift[k] is how many
   // times you asked for a different one at that level.
+  // Trails not to suggest today (MTB review 2026-12-09, A1: Westside's Technical loop and Big day used Lord of the
+  // Squirrels, closed for the winter, and Lost Lake's long loops ran over snowed trails): a closure in force now, as the
+  // trail's card leads with (closures.js closedNow), or likely under snow (5 cm or more at its middle, the estimate Where
+  // to ride today counts). The list never waits for snow readings: without them it shows at once and is drawn again
+  // when they come (2-second rule).
+  // Map of name -> "closed" reason or "snow".
+  // A riding area that is mostly a bike park: named one, or most of its rated trails (300 m or more, not pro lines)
+  // within 2 km of its middle are lift-only. Shared with Where to ride today (status.js), which then shows no Loops
+  // button (MTB review 2026-12-09, B2), so the two always agree.
+  function parkOf(area, list) {
+    const core = list.filter((t) => t.c && kmTo(t.c, area.c) <= 2 && t.lvl && t.lvl !== "pro" && (t.len || t.m || 0) >= 300);
+    return /\bbike ?park\b/i.test(area.name) || (core.length > 0 && core.filter((t) => t.lift).length * 2 > core.length);
+  }
+  const todayCache = new Map();
+  async function notToday(list) {
+    const out = new Map();
+    if (!list.length) return out;
+    const C = window.tfClosures && window.tfClosures.closedNow ? window.tfClosures.closedNow : null;
+    // Snow: what answers in 0.4 s (cells already read); later, the list is drawn again once it comes (show: late).
+    const snowAll = window.tfSnowAt ? window.tfSnowAt(list.map((t) => t.c)).catch(() => null) : Promise.resolve(null);
+    const snowP = Promise.race([snowAll, new Promise((ok) => setTimeout(() => ok(null), 400))]);
+    // The park reports file gets 0.6 s the first time (the map tags and the RMOW rule need no file; Where to ride today
+    // has usually read it already).
+    const [closed, snow] = await Promise.all([C ? Promise.all(list.map((t) => C(t, 600).catch(() => null))) : list.map(() => null), snowP]);
+    const cm = window.tfSnowCm || 5;
+    list.forEach((t, i) => { if (closed[i]) out.set(t.name, closed[i]); else if (snow && snow[i] != null && snow[i] >= cm) out.set(t.name, "snow"); });
+    out.full = !!snow;   // false: snow not read in time, so this isn't kept for the next rebuild
+    if (!snow) out.late = snowAll.then((v) => !!v);   // true once the snow readings are in: build again
+    return out;
+  }
   let areasP = null;
   const areasList = () => areasP || (areasP = fetch("data/riding-areas.json").then((r) => r.json()).then((f) => f.areas || f || []).catch(() => { areasP = null; return []; }));
   async function build(area, shift = {}) {
@@ -186,10 +216,16 @@
     // 2026-12-04). An area left with too few keeps the trails around it.
     const others = (await areasList()).filter((a) => a.name !== area.name && a.zone === area.zone && Array.isArray(a.c));
     const near = candidates(area, trails, true), mine = near.filter((t) => !others.some((a) => kmTo(t.c, a.c) < kmTo(t.c, area.c)));
-    const all = mine.filter((t) => !t.lift).length >= 6 ? mine : near, core = near.filter((t) => kmTo(t.c, area.c) <= 2);
-    const park = /\bbike ?park\b/i.test(area.name) || (core.length > 0 && core.filter((t) => t.lift).length * 2 > core.length);
+    const all = mine.filter((t) => !t.lift).length >= 6 ? mine : near;
+    const park = parkOf(area, near);
     const pick = (list) => (park ? [] : list.filter((t) => !t.lift && !skip.has(t.name)).slice(0, 80));
-    const cand = pick(all), wide = all === near ? cand : pick(near);
+    const cand0 = pick(all), wide0 = all === near ? cand0 : pick(near);
+    // Read once per area for 10 minutes: "Different loop", ✕ and the length chips rebuild without asking again.
+    const ck = `${area.name}|${area.zone}`, hit = todayCache.get(ck), list = [...new Set([...cand0, ...wide0])];
+    const fresh = hit && Date.now() - hit.at < 6e5 && list.every((t) => hit.names.has(t.name));
+    const offToday = fresh ? hit.m : await notToday(list);
+    if (!fresh && offToday.full) todayCache.set(ck, { at: Date.now(), m: offToday, names: new Set(list.map((t) => t.name)) });
+    const cand = cand0.filter((t) => !offToday.has(t.name)), wide = wide0 === cand0 ? cand : wide0.filter((t) => !offToday.has(t.name));
     await withDrops(wide === cand ? cand : [...new Set([...cand, ...wide])]);
     const seen = new Set(), out = [];
     for (const K of KINDS) {
@@ -213,6 +249,9 @@
     }
     await Promise.all(out.map(async (l) => { l.lot = await lotFor(l.trails); l.est = estOf(l.trails, l.lot); }));
     out.lift = park;
+    out.off = new Map([...offToday].filter(([n]) => cand0.some((t) => t.name === n)));   // the area's own trails left out today
+    out.own = cand0.length;
+    out.late = offToday.late || null;
     return out;
   }
   // Kept for other callers: the estimate of a loop built here.
@@ -256,8 +295,14 @@
       const loops = only.length ? Object.assign(only, { lift: all.lift }) : all;
       const skip = skipOf(area), wantEl = el.querySelector(".lp-want");
       if (wantEl) wantEl.hidden = !!loops.lift;   // no length to pick in a bike park
+      // Left out today (A1): the closed ones by name with the reason, the snowed ones counted.
+      const offs = loops.off || all.off || new Map(), shut = [...offs].filter(([, r]) => r !== "snow"), snowN = [...offs.values()].filter((r) => r === "snow").length;
+      const byWhy = new Map(); shut.forEach(([n, r]) => byWhy.set(r, [...(byWhy.get(r) || []), n]));
+      const today = loops.lift || !offs.size ? "" : `${[...byWhy].map(([r, ns]) => `<p class="lp-note">Left out, ${esc(r)}: ${ns.slice(0, 5).map(esc).join(", ")}${ns.length > 5 ? ` and ${ns.length - 5} more` : ""}.</p>`).join("")}${snowN ? `<p class="lp-note">Left out: ${snowN} trail${snowN > 1 ? "s" : ""} likely under snow now (estimate).</p>` : ""}`;
       const skipped = skip.size ? `<p class="lp-skip">Left out: ${[...skip].map((n) => `<button type="button" data-back="${esc(n)}" title="Put it back in the loops">${esc(n)} ↺</button>`).join(" ")}</p>` : "";
-      if (!loops.length) { box.innerHTML = `<p class="lp-note">${loops.lift ? `${esc(area.name)} is a bike park: its trails are only reached by the lifts, so no pedal loop here.` : `Not enough rated trails mapped around ${esc(area.name)} to build a loop${skip.size ? " without the ones you left out" : ""}.`}</p>${skipped}`; wire(box, loops); return; }
+      // Snow readings that come after the list is drawn: drawn again with them (a failed read draws nothing more).
+      if (all.late) all.late.then((ok) => { if (ok && my === gen) draw(); });
+      if (!loops.length) { box.innerHTML = `<p class="lp-note">${loops.lift ? `${esc(area.name)} is a bike park: its trails are only reached by the lifts, so no pedal loop here.` : offs.size * 2 >= (loops.own || all.own || 0) ? `Most rated trails around ${esc(area.name)} are closed or likely under snow now (estimate), so no loop is suggested today.` : `Not enough rated trails mapped around ${esc(area.name)} to build a loop${skip.size ? " without the ones you left out" : ""}.`}</p>${today}${skipped}`; wire(box, loops); return; }
       box.innerHTML = `<ol class="lp-list">${loops.map((l, i) => {
         const e = l.est, short = hasWant() && fill(e) < 0.8, long = hasWant() && fill(e) > 1.25;
         return `<li><button type="button" class="lp-open" data-l="${i}"><b>🔁 ${esc(l.name)}</b>
@@ -265,7 +310,7 @@
         <p class="lp-lot">${l.lot ? `🅿 Start and finish: <b>${esc(l.lot.name)}</b>${l.lot.d > 150 ? ` · ${fmtM(l.lot.d)} from the trails` : ""}` : "🅿 No parking lot mapped near these trails: starts at their lowest end"}</p>
         <div class="lp-trails">${l.trails.map((t) => `<span class="lp-t">${lvl(t.lvl)}${esc(t.name)}<button type="button" data-skip="${esc(t.name)}" aria-label="Leave out ${esc(t.name)}" title="Leave this trail out: the loops are rebuilt without it">✕</button></span>`).join("")}</div>
         <div class="lp-row"><button type="button" class="lp-other" data-other="${l.k}"${l.alt < 2 ? ` disabled title="No other ${esc(l.name.toLowerCase())} here"` : ""}>↻ Different loop${l.alt > 1 ? ` <small>${l.at + 1} of ${l.alt}</small>` : ""}</button></div></li>`;
-      }).join("")}</ol>${skipped}
+      }).join("")}</ol>${today}${skipped}
       <p class="lp-note">Estimates. Each loop starts and ends at the public parking lot (or trailhead) nearest its trails on the map, so check the signs there, and leaves out bike park trails (lift access only). ✕ leaves a trail out and rebuilds the loop around your length. Tap a loop to plan it: the climbs, the order, its distance and climb (also estimates), GPX and ▶ Ride it; ← Loops on it brings you back here.</p>`;
       wire(box, loops);
     };
@@ -297,5 +342,5 @@
   }
   // Ask in plain words (ask.js): "a 2-hour loop" sets the same length as the Distance and Time chips.
   const setWant = (o) => { want.km = o.km || null; want.h = o.h || null; store(WANT_KEY, want); };
-  window.tfLoops = { build, show, estimate, entryOf, setWant, want: () => ({ ...want }) };
+  window.tfLoops = { build, show, estimate, entryOf, setWant, parkOf, want: () => ({ ...want }) };
 })();

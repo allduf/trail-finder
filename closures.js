@@ -68,7 +68,7 @@
       data = { ...f, apIndex: ap };
       window.dispatchEvent(new Event("tf:closures"));
       return data;
-    }).catch(() => null);
+    }).catch(() => null).then((d) => { if (!d) dataP = null; return d; });   // a failed read is tried again next time
     return dataP;
   }
   // Alberta: start loading soon after opening if the map is there, so the e-bike chip can use the trail table.
@@ -189,15 +189,35 @@
     });
     // Not a park's standing rules or general wildlife notes ("Dogs must always remain on leash", bear and bat notices):
     // those aren't closures or warnings for a ride (Fable MTB review 2026-12-04).
-    const general = (a) => !a.closed && /\b(dogs?|leash(ed)?|bats?|bears? (in|aware|activity|sighting)|wildlife (in the area|aware)|be bear aware|limited parking|parking (is )?(limited|full))\b/i.test(a.title || "");
+    // Camp and food rules ("Protect bears by securing all food and garbage…") and a park's viewing platform aren't either
+    // (MTB review 2026-12-09, B1: they showed on Alice Lake, Brackendale and Signal Hill).
+    const general = (a) => !a.closed && !/closure/i.test(a.type || "") && !/\bclos(ed|ure)\b/i.test(a.title || "") && /\b(dogs?|leash(ed)?|bats?|bears? (in|aware|activity|sighting)|wildlife (in the area|aware)|be bear aware|limited parking|parking (is )?(limited|full)|protect(ing)? (the )?bears?|(food|garbage) (and|&) (food|garbage)|attractants|campfires?|viewing platform)\b/i.test(a.title || "");
     (data.bc || []).forEach((a) => { if (a.parks.some((p) => kmTo(p.c, c) <= km) && /trail|bridge|wildlife|hazard|flood|wildfire|closure|access/i.test(a.type) && !general(a)) out.push({ bad: a.closed || /closure/i.test(a.type), text: `${a.title} (${a.parks[0].name})`, url: a.parks[0].url, src: "BC Parks" }); });
     pcPins().forEach(([park, p]) => { if (kmTo(p, c) <= km + 15) (data.pc || []).filter((b) => b.park === park && /closure|closed|warning/i.test(b.title)).forEach((b) => out.push({ text: b.title, url: b.url, src: "Parks Canada" })); });
     onParks().forEach((p, park) => { if (kmTo(p.c, c) <= km + 8) p.list.forEach((a) => out.push({ bad: a.closed, text: `${a.title} (${park})`, url: a.url, src: "Ontario Parks" })); });
     return out;
   }
 
+  // ---------- Loops (loops.js): a closure in force now on a trail ----------
+  // The same closures a trail card leads with (closed-lead rule, #1076): mapped as closed now, Whistler's alpine network in
+  // its winter months, an Alberta Parks report of Closed, a Parks Canada bulletin naming it. The short reason, or null.
+  // MTB review 2026-12-09, A1: Westside's Technical loop and Big day used Lord of the Squirrels in December.
+  // wait: at most this many ms for the park reports file the first time (the map tags and RMOW rule need no file).
+  async function closedNow(t, wait) {
+    const ll = llOf(t), name = nameOf(t), tags = t.tags || {};
+    if (mapped(tags).some((x) => x.bad)) return "closed on the map";
+    if (whAlpine(name, ll)) { const m = new Date().getMonth(); if (m >= 10 || m <= 4) return "closed for the winter (RMOW)"; }
+    if (!data) await (wait ? Promise.race([load(), new Promise((ok) => setTimeout(ok, wait))]) : load());
+    if (!data || !ll) return null;
+    const hit = apRow(name, ll);
+    if (hit && stClass(hit.row.st) === "bad") return "closed (Alberta Parks)";
+    const park = pcParkAt(ll);
+    if (park && (data.pc || []).some((b) => b.park === park && /closure|closed/i.test(b.title) && nameIn(name, b.title))) return "closed (Parks Canada)";
+    return null;
+  }
+
   // ---------- map layer ----------
-  if (!btn) { window.tfClosures = { show, near, load, apRow, mapped }; return; }
+  if (!btn) { window.tfClosures = { show, near, load, apRow, mapped, closedNow }; return; }
   map.createPane("closures").style.zIndex = 616;
   const layer = L.layerGroup(), pins = new Map();
   // Adventure moto keeps its own on/off, on at first (alex 2026-12-08, his ADV setup); the other sports share one, off at first.
@@ -273,5 +293,5 @@
   window.addEventListener("tf:sport", (e) => { const want = saved(e.detail || sportNow()); if (want !== on) { on = want; sync(); draw(); } });
   sync();
   if (on) draw();
-  window.tfClosures = { show, near, load, apRow, mapped, on: () => on };
+  window.tfClosures = { show, near, load, apRow, mapped, closedNow, on: () => on };
 })();
