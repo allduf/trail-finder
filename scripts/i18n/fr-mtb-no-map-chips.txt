@@ -1,0 +1,1 @@
+Mountain biking: the Trails page no longer repeats the map layers as chips; they're all in Layers. ||| Vélo de montagne : la page Sentiers ne répète plus les couches de la carte en pastilles; elles sont toutes dans Couches.
