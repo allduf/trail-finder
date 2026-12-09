@@ -1,0 +1,2 @@
+How this is worked out ||| Comment c'est calculé
+Mountain biking: on a trail card, how the loam and forecast are worked out is now under one fold, so the forecast and rider reports come sooner. ||| Vélo de montagne : sur la fiche d'un sentier, la façon de calculer le loam et les prévisions est maintenant repliée, alors les prévisions et les rapports des cyclistes arrivent plus tôt.
