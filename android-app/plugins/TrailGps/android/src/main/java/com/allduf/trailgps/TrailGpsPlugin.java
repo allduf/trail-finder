@@ -39,6 +39,11 @@ public class TrailGpsPlugin extends Plugin {
             @Override public void onFix(JSONObject fix) {
                 try { notifyListeners("fix", JSObject.fromJSONObject(fix)); } catch (Exception ignored) {}
             }
+            @Override public void onCheckin(boolean ringing) {
+                JSObject o = new JSObject();
+                o.put("ringing", ringing);
+                notifyListeners("checkin", o);
+            }
             @Override public void onError(String code) {
                 JSObject o = new JSObject();
                 o.put("code", code);
@@ -140,6 +145,20 @@ public class TrailGpsPlugin extends Plugin {
         }
         JSObject r = new JSObject();
         r.put("log", log);
+        call.resolve(r);
+    }
+
+    // Adventure moto's check-in alarm (GpsEngine "check-in alarm"): checkin({ mins, title, body, reset }) sets it while a
+    // ride records (mins 0 takes it off; reset: the rider answered, count from now); checkin({ peek: true }) only asks.
+    // Answers { ringing, rangAt }, and a "checkin" event says when it starts or stops ringing.
+    @PluginMethod
+    public void checkin(PluginCall call) {
+        if (!Boolean.TRUE.equals(call.getBoolean("peek", false)))
+            engine.checkin(call.getDouble("mins", 0.0), call.getString("title", ""), call.getString("body", ""), Boolean.TRUE.equals(call.getBoolean("reset", false)));
+        JSObject r = new JSObject();
+        r.put("ringing", engine.ckRinging);
+        r.put("rangAt", engine.ckRangAt);
+        r.put("mins", engine.ckMins);
         call.resolve(r);
     }
 
