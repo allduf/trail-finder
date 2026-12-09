@@ -3093,7 +3093,7 @@ ${route.line.map((p) => `<trkpt lat="${p[0].toFixed(6)}" lon="${p[1].toFixed(6)}
   // contact with where you are. A web app can't send the text by itself, and phones pause it when the screen locks:
   // the card says so, and points to Crash Detection and satellite messengers for the real thing.
   let safe = store.get("motoSafe", { on: false, mins: 30, name: "", phone: "" });
-  let moveAt = Date.now(), moveP = null, alarm = null, safeTimer = 0;
+  let moveAt = Date.now(), moveP = null, alarm = null, alarmEnd = null, safeTimer = 0;
   function renderSafe() {
     document.dispatchEvent(new Event("tf:motosafe"));   // the Ride page's row (index.html)
     const el = $("mtSafeRow"); if (!el) return;
@@ -3132,7 +3132,7 @@ ${route.line.map((p) => `<trkpt lat="${p[0].toFixed(6)}" lon="${p[1].toFixed(6)}
     else { try { await navigator.clipboard.writeText(body); hint("Copied your location: paste it in a message."); } catch { hint(body); } }
   }
   function noteMove(p) {
-    if (!moveP || kmBetween(moveP, p) > 0.08) { moveP = p; moveAt = Date.now(); }
+    if (!moveP || kmBetween(moveP, p) > 0.08) { moveP = p; moveAt = Date.now(); if (alarm === -1 && alarmEnd) alarmEnd(); }   // riding again past an unanswered no-connection screen: the alarm is set again
     else moveP = moveP || p;
   }
   // In the phone apps the alarm is also a notification set on the phone itself (Capacitor LocalNotifications, already in
@@ -3178,7 +3178,7 @@ ${route.line.map((p) => `<trkpt lat="${p[0].toFixed(6)}" lon="${p[1].toFixed(6)}
     if (!safe.on || !isMoto()) { phoneSafe(); return; }
     const tick = () => {
       const riding = window.tfRide && window.tfRide.riding();
-      if (!riding) { moveAt = Date.now(); phoneSafe(); return; }
+      if (!riding) { moveAt = Date.now(); phoneSafe(); if (alarm === -1 && alarmEnd) alarmEnd(); return; }
       phoneSafe();
       if (!alarm && Date.now() - moveAt > safe.mins * 60e3) ring();
     };
@@ -3192,13 +3192,14 @@ ${route.line.map((p) => `<trkpt lat="${p[0].toFixed(6)}" lon="${p[1].toFixed(6)}
     let left = secs, ctx = null, beep = 0;
     const el = document.createElement("div");
     el.className = "mt-alarm"; el.setAttribute("role", "alertdialog");
-    el.innerHTML = `<h2>Are you OK?</h2><p>You haven't moved for ${safe.mins} minutes.</p><div class="count" id="mtAlarmLeft">2:00</div>
+    el.innerHTML = `<h2>Are you OK?</h2><p>You haven't moved for ${safe.mins} minutes.</p><div class="count" id="mtAlarmLeft">${Math.floor(secs / 60)}:${String(secs % 60).padStart(2, "0")}</div>
       <button type="button" class="big" data-ok>I'm OK</button><p data-wait>No answer and a text to ${esc(safe.name || "your contact")} opens with where you are.</p>
       <div style="display:flex;gap:10px;flex-wrap:wrap;justify-content:center"><button type="button" class="sec" data-help>Text now</button><a href="tel:911">Call 911</a></div>`;
     document.body.append(el);
     try { ctx = new (window.AudioContext || window.webkitAudioContext)(); } catch {}
     const tone = () => { if (navigator.vibrate) navigator.vibrate([400, 200, 400]); if (!ctx) return; const o = ctx.createOscillator(), g = ctx.createGain(); o.frequency.value = 880; g.gain.value = 0.25; o.connect(g); g.connect(ctx.destination); o.start(); o.stop(ctx.currentTime + 0.35); };
-    const end = () => { clearInterval(alarm); alarm = null; clearInterval(beep); el.remove(); try { ctx && ctx.close(); } catch {} moveAt = Date.now(); };
+    const end = () => { clearInterval(alarm); alarm = null; alarmEnd = null; clearInterval(beep); el.remove(); try { ctx && ctx.close(); } catch {} moveAt = Date.now(); };
+    alarmEnd = end;
     beep = setInterval(tone, 1500); tone();
     alarm = setInterval(() => {
       left--; const m = el.querySelector("#mtAlarmLeft"); if (m) m.textContent = `${Math.floor(left / 60)}:${String(left % 60).padStart(2, "0")}`;
@@ -3206,7 +3207,7 @@ ${route.line.map((p) => `<trkpt lat="${p[0].toFixed(6)}" lon="${p[1].toFixed(6)}
       if (navigator.onLine) { end(); sendWhere(true); return; }
       clearInterval(alarm); alarm = -1; clearInterval(beep); try { ctx && ctx.close(); } catch {} ctx = null;   // alarm stays set: no second ring over this screen
       if (m) m.remove();
-      const w = el.querySelector("[data-wait]"); if (w) w.textContent = "No connection: no text was opened, since it could not be sent from here.";
+      const w = el.querySelector("[data-wait]"); if (w) w.textContent = "No connection: no text was opened, since it may not send from here.";
     }, 1000);
     el.querySelector("[data-ok]").onclick = end;
     el.querySelector("[data-help]").onclick = () => { end(); sendWhere(true); };
