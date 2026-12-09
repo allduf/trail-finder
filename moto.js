@@ -3153,16 +3153,19 @@ ${route.line.map((p) => `<trkpt lat="${p[0].toFixed(6)}" lon="${p[1].toFixed(6)}
     ? (o) => CAPS.nativePromise("TrailGps", "checkin", o) : null;
   let NAtest = null, naOff = false;   // the phone test's stand-in; the engine said it isn't recording: the page's own way
   const naOf = () => (naOff ? null : NAtest || NA0);
+  let naSeq = 0;
   function nativeSafe(reset = false) {
     const NA = naOf();
     if (!NA) return Promise.resolve();
+    const my = reset ? (naSeq += 2) : naSeq + 1;   // an answer asked for before the rider's I'm OK is not acted on
     const want = safe.on && isMoto() && window.tfRide && window.tfRide.riding() ? safe.mins : 0;
     const tr = (t) => (window.tfLang && window.tfLang.t ? window.tfLang.t(t) : t);
     return Promise.resolve(NA({ mins: want, reset, title: tr("Are you OK?"), body: tr(`You haven't moved for ${safe.mins} minutes. Open Trail Finder to answer or to text your contact.`) })).then((r) => {
+      if (my < naSeq) return;
       if (want && r && !r.mins) { naOff = true; return; }
       if (r && r.ringing && want && !alarm) ring();
       else if (r && !r.ringing && alarm && alarmEnd && alarmNative) alarmEnd(true);   // the rider moved on: the engine stopped ringing
-    }).catch(() => { naOff = true; });
+    }, () => { naOff = true; });
   }
   if (NA0 && CAPS.addListener) { try { CAPS.addListener("TrailGps", "checkin", () => nativeSafe()); } catch {} }
   let LNtest = null;   // the phone test's stand-in
@@ -3205,6 +3208,7 @@ ${route.line.map((p) => `<trkpt lat="${p[0].toFixed(6)}" lon="${p[1].toFixed(6)}
     if (!safe.on || !isMoto()) { phoneSafe(); nativeSafe(); return; }
     const tick = () => {
       const riding = window.tfRide && window.tfRide.riding();
+      if (!riding) naOff = false;   // the next ride asks the engine again
       nativeSafe();
       if (!riding) { moveAt = Date.now(); phoneSafe(); if (alarm === -1 && alarmEnd) alarmEnd(); return; }
       phoneSafe();
@@ -3234,10 +3238,11 @@ ${route.line.map((p) => `<trkpt lat="${p[0].toFixed(6)}" lon="${p[1].toFixed(6)}
     alarmEnd = end;
     if (mine) { beep = setInterval(tone, 1500); tone(); }
     alarm = setInterval(() => {
+      if (!mine && document.hidden) return;   // the engine is ringing with the phone locked: the 2 minutes count once the rider sees this
       left--; const m = el.querySelector("#mtAlarmLeft"); if (m) m.textContent = `${Math.floor(left / 60)}:${String(left % 60).padStart(2, "0")}`;
       if (left > 0) return;
-      if (navigator.onLine) { end(); sendWhere(true); return; }
-      clearInterval(alarm); alarm = -1; clearInterval(beep); try { ctx && ctx.close(); } catch {} ctx = null; alarmNative = false; nativeSafe(true);   // alarm stays set: no second ring over this screen
+      if (navigator.onLine) { end(!mine); sendWhere(true); return; }   // the engine's alarm rings on until the rider answers or moves
+      clearInterval(alarm); alarm = -1; clearInterval(beep); try { ctx && ctx.close(); } catch {} ctx = null;   // alarm stays set: no second ring over this screen
       if (m) m.remove();
       const w = el.querySelector("[data-wait]"); if (w) w.textContent = "No connection: no text was opened, since it may not send from here.";
     }, 1000);

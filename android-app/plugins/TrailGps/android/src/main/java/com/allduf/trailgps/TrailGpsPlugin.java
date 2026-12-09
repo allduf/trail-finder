@@ -153,13 +153,16 @@ public class TrailGpsPlugin extends Plugin {
     // Answers { ringing, rangAt }, and a "checkin" event says when it starts or stops ringing.
     @PluginMethod
     public void checkin(PluginCall call) {
-        if (!Boolean.TRUE.equals(call.getBoolean("peek", false)))
-            engine.checkin(call.getDouble("mins", 0.0), call.getString("title", ""), call.getString("body", ""), Boolean.TRUE.equals(call.getBoolean("reset", false)));
-        JSObject r = new JSObject();
-        r.put("ringing", engine.ckRinging);
-        r.put("rangAt", engine.ckRangAt);
-        r.put("mins", engine.ckMins);
-        call.resolve(r);
+        // On the main thread, where the fixes and the alarm's own clock run.
+        new android.os.Handler(android.os.Looper.getMainLooper()).post(() -> {
+            if (!Boolean.TRUE.equals(call.getBoolean("peek", false)))
+                engine.checkin(call.getDouble("mins", 0.0), call.getString("title", ""), call.getString("body", ""), Boolean.TRUE.equals(call.getBoolean("reset", false)));
+            JSObject r = new JSObject();
+            r.put("ringing", engine.ckRinging);
+            r.put("rangAt", engine.ckRangAt);
+            r.put("mins", engine.ckMins);
+            call.resolve(r);
+        });
     }
 
     @PluginMethod
