@@ -1,0 +1,57 @@
+name: TestFlight Friends
+
+# Quiet TestFlight updates (alex 2026-12-10): each new iPhone build goes to the external TestFlight group "Friends" by
+# itself, with "Automatically notify testers" OFF, so testers with automatic updates get it without an email.
+# alex sends one email himself when a build is worth trying: App Store Connect > TestFlight > the build > Notify Testers,
+# or run this workflow by hand (Actions > TestFlight Friends > Run workflow) with the build number and "notify" ticked.
+# See scripts/testflight-friends.mjs. Uses the same App Store Connect key secrets as ios-app.yml.
+# Light job (no simulator, no build): it doesn't take a heavy-test slot.
+on:
+  workflow_run:
+    workflows: ["iPhone app"]
+    types: [completed]
+  pull_request:
+    paths: ["scripts/testflight-friends.mjs", ".github/workflows/testflight-friends.yml"]
+  workflow_dispatch:
+    inputs:
+      build:
+        description: "Build number (empty = newest build)"
+        required: false
+        default: ""
+      notify:
+        description: "Also email the testers about this build (one email)"
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: testflight-friends
+  cancel-in-progress: false
+
+jobs:
+  friends:
+    # Only after an "iPhone app" run that really sent a build to TestFlight (not a pull request's test build).
+    if: >-
+      github.event_name != 'workflow_run' ||
+      (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event != 'pull_request')
+    runs-on: ubuntu-latest
+    timeout-minutes: 75
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Put the build in Friends, emails off
+        env:
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+          ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
+          # The build number is the "iPhone app" run number (ios-app.yml sets CURRENT_PROJECT_VERSION to it).
+          BUILD: ${{ github.event_name == 'workflow_run' && github.event.workflow_run.run_number || inputs.build }}
+          NOTIFY: ${{ github.event_name == 'workflow_dispatch' && inputs.notify && '1' || '' }}
+          # A pull request only reads (newest build, nothing changed), to check the script against Apple.
+          DRY: ${{ github.event_name == 'pull_request' && '1' || '' }}
+          WAIT_MIN: ${{ github.event_name == 'pull_request' && '1' || '60' }}
+        run: node scripts/testflight-friends.mjs
