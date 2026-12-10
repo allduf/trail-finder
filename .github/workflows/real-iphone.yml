@@ -67,6 +67,8 @@ jobs:
 
   build:
     needs: slot
+    outputs:
+      xcode: ${{ steps.pack.outputs.xcode }}
     # Intel Macs, as the iPhone app's own build (the arm64 ones were out of capacity on 2026-10-27).
     runs-on: macos-15-intel
     timeout-minutes: 40
@@ -93,6 +95,7 @@ jobs:
             CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" CURRENT_PROJECT_VERSION=99999 \
             build-for-testing | tail -60
       - name: Sign and pack for Test Lab
+        id: pack
         env:
           SPORTS: ${{ inputs.sports || 'ski,mtb,hike,fish,hunt,moto' }}
         run: |
@@ -107,6 +110,7 @@ jobs:
           python3 "$GITHUB_WORKSPACE/ios-test/set-env.py" "$run" "sports=${SPORTS//,/:}"
           zip -qr "$RUNNER_TEMP/real-iphone.zip" "$(dirname "$app")" "$run"
           ls -la "$RUNNER_TEMP/real-iphone.zip"
+          echo "xcode=$(xcodebuild -version | awk 'NR==1{print $2}')" >> "$GITHUB_OUTPUT"
       - uses: actions/upload-artifact@v4
         with:
           name: real-iphone-build
@@ -152,9 +156,12 @@ jobs:
         if: steps.key.outputs.ok == 'yes'
         env:
           DEVICE: ${{ inputs.device }}
+          XCODE: ${{ needs.build.outputs.xcode }}
         run: |
           gcloud firebase test ios models list --format=json > "$RUNNER_TEMP/models.json"
-          node ios-test/pick.mjs "$RUNNER_TEMP/models.json" >> "$GITHUB_OUTPUT"
+          gcloud firebase test ios versions list --format=json > "$RUNNER_TEMP/versions.json"
+          echo "Built with Xcode $XCODE"
+          node ios-test/pick.mjs "$RUNNER_TEMP/models.json" "$RUNNER_TEMP/versions.json" >> "$GITHUB_OUTPUT"
       - name: Native 3D on the real iPhone (Test Lab)
         id: run
         if: steps.key.outputs.ok == 'yes'
@@ -180,6 +187,13 @@ jobs:
           bucket=$(grep -o 'storage/browser/[^/]*' "$RUNNER_TEMP/run.log" | head -1 | cut -d/ -f3)
           echo "bucket=$bucket" >> "$GITHUB_OUTPUT"
           grep -qiE 'quota|RESOURCE_EXHAUSTED|too many' "$RUNNER_TEMP/run.log" && echo "quota=yes" >> "$GITHUB_OUTPUT"
+          # Why a run failed to run (Test Lab's own words), when it did.
+          if [ "$code" != 0 ]; then
+            m=$(grep -o 'matrix-[a-z0-9]*' "$RUNNER_TEMP/run.log" | head -1)
+            [ -n "$m" ] && curl -s -H "Authorization: Bearer $(gcloud auth print-access-token)" \
+              "https://testing.googleapis.com/v1/projects/$(gcloud config get-value project 2>/dev/null)/testMatrices/$m" \
+              | node -e 'let s="";process.stdin.on("data",d=>s+=d).on("end",()=>{try{const j=JSON.parse(s);console.log("Test Lab says:",JSON.stringify({state:j.state,invalid:j.invalidMatrixDetails,outcome:j.outcomeSummary,executions:(j.testExecutions||[]).map(e=>({state:e.state,details:e.testDetails}))},null,1))}catch{console.log(s.slice(0,2000))}})'
+          fi
           exit 0
       - name: Results
         if: steps.key.outputs.ok == 'yes' && steps.run.outputs.bucket != ''
