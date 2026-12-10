@@ -29,6 +29,9 @@ on:
         description: "Which winter's photos (the year of its January to March)"
         required: false
         default: "2026"
+  push:
+    branches: [claude/project-thread-eap07f]
+    paths: [.github/workflows/sharp-r2.yml]
 
 permissions:
   contents: read
@@ -42,7 +45,7 @@ env:
   PARTS: 24
 
 concurrency:
-  group: sharp-r2
+  group: sharp-r2-build
   cancel-in-progress: false
 
 jobs:
