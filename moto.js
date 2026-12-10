@@ -2021,14 +2021,12 @@ body:not(.sport-moto) .mt-flybar { display: none !important; }
     const city = [...byCity].sort((a, b) => Math.abs(b[1]) - Math.abs(a[1]))[0][0];
     return { delay, km, city, at: first.at, cities: [...byCity.keys()] };
   }
-  // The route's name on its card. In French "Whistler to Pemberton" reads "De Whistler à Pemberton" (the name is kept in
-  // English for saved routes and GPX; ADV review pass 2, 2026-12-10). Loop and Around names too.
-  function routeTitle(name) {
-    const fr = window.tfLang && window.tfLang.lang === "fr", n = name || "";
-    const m = fr && (/^(Loop from|Around) (.+)$/.exec(n) || /^(.+) to (.+)$/.exec(n));
-    if (!m) return esc(n || "Your route");
-    const t = m[1] === "Loop from" ? `Boucle à partir de ${m[2]}` : m[1] === "Around" ? `Autour de ${m[2]}` : `De ${m[1]} à ${m[2]}`;
-    return `<span translate="no">${esc(t)}</span>`;
+  // The route's name on its card. In French a name the app made reads in French ("De Whistler à Pemberton", "Boucle à
+  // partir de Squamish"); a name the rider typed or a file's name is shown as it is (ADV review pass 2, 2026-12-10).
+  function routeTitle(r) {
+    const o = r && r.nameOf, n = (r && r.name) || "Your route";
+    if (!o || !(window.tfLang && window.tfLang.lang === "fr") || n === "My adventure route") return esc(n);
+    return `<span translate="no">${esc(o.b ? `De ${o.a} à ${o.b}` : `${o.loop ? "Boucle à partir de" : "Autour de"} ${o.a}`)}</span>`;
   }
   function trafficHtml(r) {
     const t = r.edges && trafficOf(r);
@@ -2086,6 +2084,7 @@ body:not(.sport-moto) .mt-flybar { display: none !important; }
     const a = asked || given(r.pts[0]) || await town(r.pts[0]), b = planLoop ? "" : given(r.pts[r.pts.length - 1]) || await town(r.pts[r.pts.length - 1]);
     if (my !== routeSeq || route !== r || r.name) return;
     r.name = a && b && a !== b ? `${a} to ${b}` : a ? `${planLoop ? "Loop from " : "Around "}${a}` : "My adventure route";
+    r.nameOf = a && b && a !== b ? { a, b } : a ? { a, loop: !!planLoop } : null;   // the parts, for the name in French (routeTitle)
     renderRoute();
   }
   // What the route asks of the bike: km of dirt, the hard and too hard stretches, the gas on the way.
@@ -2224,7 +2223,7 @@ body:not(.sport-moto) .mt-flybar { display: none !important; }
           : `<div class="mt-warn info">${svg(IC.fuel, 14)} Mapped gas stations are at most ${fmtKm(fp.longest)} apart (${bike() ? "your estimated range" : "estimated range of " + whose(b).replace(/'s$/, "")}: ${usable(b)} km with 20% left). ${fp.stops.length} station${fp.stops.length === 1 ? "" : "s"} on the way.</div>`;
       }
       const end = r.line[r.line.length - 1], camps = nearest(campsAll(), end[0], end[1], 3, 25);
-      body = `<p><b>${routeTitle(r.name)}</b></p>
+      body = `<p><b>${routeTitle(r)}</b></p>
         <div class="mt-stats"><div><b>${fmtKm(r.km)}</b><span>distance</span></div><div><b>${fmtH(r.time + (tr ? tr.delay : 0))}</b><span>riding, estimate</span></div><div><b>${dirtPct == null ? (r.noSurf ? "–" : "…") : dirtPct + "%"}</b><span>dirt</span></div><div><b>${r.edges ? fmtKm(st.longest) : r.noSurf ? "–" : "…"}</b><span>longest dirt</span></div></div>
         <div class="mt-row"><button type="button" class="mt-pill go" data-r="ride">${svg(IC.ride, 16)}Ride it</button><button type="button" class="mt-pill" data-r="save">${svg(IC.save, 16)}Save</button><button type="button" class="mt-pill" data-r="gpx">${svg(IC.dl, 16)}GPX</button><button type="button" class="mt-pill" data-r="offline">${svg(IC.dl, 16)}Save offline</button><button type="button" class="mt-pill" data-r="fly">${svg(IC.fly, 16)}Fly it in 3D</button></div>
         ${r.file ? `<div class="mt-warn info">From your GPX file: its line is kept as it is, and read like a planned route for your bike.</div>` : ""}
@@ -2246,6 +2245,8 @@ body:not(.sport-moto) .mt-flybar { display: none !important; }
     el.querySelectorAll("[data-style]").forEach((x) => (x.onclick = () => { planStyle = x.dataset.style; store.set("motoStyle", planStyle); renderRoute(); buildRoute(); }));
     el.querySelectorAll("[data-show]").forEach((x) => (x.onclick = () => { const [a, z] = x.dataset.show.split(",").map(Number); const seg = route.line.slice(a, z + 1); if (seg.length) { if (phone() && window.tfSnapTo) window.tfSnapTo("peek"); const bb = L.latLngBounds(seg).pad(0.6); map.fitBounds(bb, { maxZoom: 15 }); if (in3d()) gl3.fitBounds([[bb.getWest(), bb.getSouth()], [bb.getEast(), bb.getNorth()]], { maxZoom: 15, padding: 40 }); } }));
     el.querySelectorAll("[data-r]").forEach((x) => (x.onclick = () => routeAct(x.dataset.r, x)));
+    // The box holds the time the card was drawn: brought up to now when it opens (no time picked yet).
+    el.querySelectorAll("[data-leave]").forEach((x) => (x.onfocus = () => { if (!planLeave) { const d = new Date(), p = (v) => String(v).padStart(2, "0"); x.value = `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}T${p(d.getHours())}:${p(d.getMinutes())}`; } }));
     el.querySelectorAll("[data-leave]").forEach((x) => (x.onchange = () => { const t = x.value ? new Date(x.value).getTime() : NaN; planLeave = isFinite(t) ? t : null; renderRoute(); buildRoute(); }));
     el.querySelectorAll("[data-leave-now]").forEach((x) => (x.onclick = () => { planLeave = null; renderRoute(); buildRoute(); }));
     el.querySelectorAll("[data-avoid]").forEach((x) => (x.onclick = () => { const [la, lo] = x.dataset.avoid.split(",").map(Number); avoidMine.push([la, lo]); store.set("motoAvoid", avoidMine); buildRoute(); }));
@@ -2308,7 +2309,7 @@ body:not(.sport-moto) .mt-flybar { display: none !important; }
     const locs = [[+p[0].toFixed(5), +p[1].toFixed(5)], ...ends.map((i) => r.line[Math.min(i, r.line.length - 1)])];
     const nr = await routeAny(locs, r.excl || [], null).catch(() => null);
     if (!nr || route !== r) return null;
-    nr.name = r.name; nr.checking = false;
+    nr.name = r.name; nr.nameOf = r.nameOf; nr.checking = false;
     route = nr;
     drawRoute(); renderRoute();
     if (!nr.offline) edgesOf(nr.line, nr.legAt, locs).then((ed) => { if (route === nr && ed.line === nr.line) { nr.edges = ed.edges; renderRoute(); } }, () => {});
@@ -3579,6 +3580,7 @@ ${route.line.map((p) => `<trkpt lat="${p[0].toFixed(6)}" lon="${p[1].toFixed(6)}
   // A route as one of the trip's lines (ls: its points), and one line planned again here (turns, surfaces, Ride it).
   const planLine = (ll, name) => { planTrip({ n: name, line: ll }); };
   window.tfMoto.trip = {
+    routeTitle,   // the phone test: a route's name on its card, in French
     ACC, svg, IC, TYPES, TIRES, SKILL, GRADES, RESERVE, rangeOf, usable, capOf, fitOf, loadModels, typeOfKg, kmBetween, fmtKm, realName, PT,
     bikes: () => bikes.slice(), myBike: () => bike(),
     fuelReady: () => listOf("fuel").length > 0,

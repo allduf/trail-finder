@@ -33,9 +33,13 @@
       }
     }
     // French decimals: "2,7 km", never "2.7 km" (ADV review pass 2, 2026-12-10). Also a text with no French of its own.
-    var dec = function (x) { return x.replace(/(\d)\.(\d+)(?=\s?(?:km|m|cm|mm|h|°)(?![a-zA-Z]))/g, "$1,$2"); };
+    // On the app's own translated text only, and on a text that is just a number and its unit ("1.1 km" in a turn list):
+    // never on a name or a note someone wrote.
+    var dec = function (x) { return x.replace(/(\d)\.(\d+)(?=\s?(?:km|cm|mm|m|h|%|°[CF]?)(?![a-zA-Z]))/g, "$1,$2"); };
     if (f != null) f = dec(f);
-    else if (/\d\.\d+\s?(?:km|m|cm|mm|h|°)(?![a-zA-Z])/.test(k)) f = dec(k);
+    else if (/^[~≈−-]?\d+\.\d+\s?(?:km|cm|mm|m|h|%|°[CF]?)$/.test(k)) f = dec(k);
+    // A space before a colon at the end, whichever way the French was found (OQLF)
+    if (f != null && /[^\s:]:$/.test(f)) f = f.slice(0, -1) + "\u00a0:";
     if (f == null || f === k) return null;
     // Keep the spaces around it: text pieces sit next to links and bold words.
     var lead = /^\s*/.exec(s)[0], tail = /\s*$/.exec(s)[0];

@@ -1891,6 +1891,21 @@ async function sportRun(sport, dev) {
         if (!top) throw new Error("Ride it and Save aren't right under the route's numbers");
       } finally { await page.unroute(VAL); await page.unroute(NOM); }
     }, 0);
+    // ADV review pass 2 (2026-12-10, French at phone size): the route card's name stayed "Whistler to Pemberton" in French.
+    // A name the app made reads in French; a name the rider typed stays as it is ("Back to camp", not "De Back à camp").
+    await step(p, sport, "Route name in French, a typed name kept", async () => {
+      const r = await page.evaluate(() => {
+        const T = window.tfMoto.trip, L = window.tfLang, was = L.lang;
+        L.lang = "fr";
+        try { return [T.routeTitle({ name: "Whistler to Pemberton", nameOf: { a: "Whistler", b: "Pemberton" } }), T.routeTitle({ name: "Loop from Squamish", nameOf: { a: "Squamish", loop: true } }), T.routeTitle({ name: "Back to camp" })]; }
+        finally { L.lang = was; }
+      });
+      const txt = r.map((h) => h.replace(/<[^>]+>/g, ""));
+      if (txt[0] !== "De Whistler à Pemberton" || txt[1] !== "Boucle à partir de Squamish" || txt[2] !== "Back to camp") throw new Error(`names in French: ${JSON.stringify(txt)}`);
+      // The Leaving box on the route card always holds a time (it showed "mm/dd/yyyy, --:-- --" when empty).
+      const v = await page.evaluate(() => { const i = document.querySelector("#mtRoute [data-leave]"); return i ? i.value : "no box"; });
+      if (v !== "no box" && !/^\d{4}-\d\d-\d\dT\d\d:\d\d$/.test(v)) throw new Error(`the Leaving box is empty or odd: "${v}"`);
+    }, 0);
     // ADV review 2026-12-08 (U2): Fuel & camp replaced the rider's Layers setup (closures and rules went off) with no
     // way back. It now adds its layers, and a second tap takes back only what it added.
     await step(p, sport, "Fuel & camp adds to the rider's layers, and a second tap takes them back", async () => {
@@ -2782,7 +2797,6 @@ async function frenchTurnsCheck() {
   const moto = await readFile(join(root, "moto.js"), "utf8");
   // An empty "Leaving" box showed "mm/dd/yyyy, --:-- --" on the route card (ADV review pass 2): it always holds a time now.
   if (/const\s+val\s*=\s*planLeave\s*\?/.test(moto)) problems.push("moto.js leaves the Leaving box empty when no time was picked");
-  if (!/function routeTitle/.test(moto) || !/routeTitle\(r\.name\)/.test(moto)) problems.push("the route card's name isn't put in French (\"De Whistler à Pemberton\")");
   if (!/text\s*=\s*spoken\(text\)/.test(nav) || !/u\.lang\s*=\s*SAY_FR\s*\?\s*"fr-CA"/.test(nav)) problems.push("navigate.js sayNow no longer says the French words with a French voice");
   if (!/NATIVE_LANG\s*=\s*NATIVE_VOICE\s*&&[^\n]*"voice"/.test(nav)) problems.push("navigate.js sends French to app builds without a French voice (TrailGps voice)");
   results.push({ sport: "moto", step: "French: turns, the voice, decimals and colons", ok: !problems.length, note: problems.join(" · "), shot: "" });
