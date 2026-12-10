@@ -162,14 +162,20 @@ jobs:
           DEVICE_ARGS: ${{ steps.phone.outputs.args }}
         run: |
           set +e
-          gcloud firebase test ios run --type xctest -q \
-            --test real-iphone.zip \
-            $DEVICE_ARGS \
-            --timeout 30m \
-            --directories-to-pull "com.allduf.trailfinder:/Documents/tf" \
-            --results-dir "tf-iphone-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}" \
-            --results-history-name "Trail Finder real iPhone" 2>&1 | tee "$RUNNER_TEMP/run.log"
-          code=${PIPESTATUS[0]}
+          # The screenshots and results file come back with --directories-to-pull, which gcloud has only in its beta
+          # commands; without the beta commands the run goes ahead without it (the results are in the test's log too).
+          run() {
+            gcloud $1 firebase test ios run --type xctest -q \
+              --test real-iphone.zip \
+              $DEVICE_ARGS \
+              --timeout 30m \
+              $2 \
+              --results-dir "tf-iphone-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}" \
+              --results-history-name "Trail Finder real iPhone" 2>&1 | tee "$RUNNER_TEMP/run.log"
+            return ${PIPESTATUS[0]}
+          }
+          if gcloud beta --help >/dev/null 2>&1; then run beta '--directories-to-pull com.allduf.trailfinder:/Documents/tf'; else run "" ""; fi
+          code=$?
           echo "code=$code" >> "$GITHUB_OUTPUT"
           bucket=$(grep -o 'storage/browser/[^/]*' "$RUNNER_TEMP/run.log" | head -1 | cut -d/ -f3)
           echo "bucket=$bucket" >> "$GITHUB_OUTPUT"
