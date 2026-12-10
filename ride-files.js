@@ -257,8 +257,11 @@
       let n = 0, l;
       const ls = /<(?:[\w-]+:)?LineString\b[\s\S]*?<(?:[\w-]+:)?coordinates\b[^>]*>([\s\S]*?)<\/(?:[\w-]+:)?coordinates>/g;
       while ((l = ls.exec(b))) { lines.push({ name, pts: coords(l[1]) }); n++; }
-      const gx = [...b.matchAll(/<gx:coord\b[^>]*>([\s\S]*?)<\/gx:coord>/g)].map((c) => { const v = c[1].trim().split(/\s+/); return [parseFloat(v[1]), parseFloat(v[0])]; }).filter(okLL);
-      if (gx.length) { lines.push({ name, pts: gx }); n++; }
+      // Each gx:Track on its own (a gx:MultiTrack holds one per day or per break): never joined across the gap.
+      for (const tr of b.matchAll(/<gx:Track\b[\s\S]*?<\/gx:Track>/g)) {
+        const gx = [...tr[0].matchAll(/<gx:coord\b[^>]*>([\s\S]*?)<\/gx:coord>/g)].map((c) => { const v = c[1].trim().split(/\s+/); return [parseFloat(v[1]), parseFloat(v[0])]; }).filter(okLL);
+        if (gx.length) { lines.push({ name, pts: gx }); n++; }
+      }
       if (!n) {
         const pt = /<(?:[\w-]+:)?Point\b[\s\S]*?<(?:[\w-]+:)?coordinates\b[^>]*>([\s\S]*?)<\/(?:[\w-]+:)?coordinates>/.exec(b);
         const ll = pt && coords(pt[1])[0];
@@ -301,8 +304,13 @@
       const z = await openZip(file).catch(() => { throw new Error("bad"); });
       const k = z.entries.filter((e) => /\.kml$/i.test(e.name)).sort((a, b) => (/(^|\/)doc\.kml$/i.test(b.name) ? 1 : 0) - (/(^|\/)doc\.kml$/i.test(a.name) ? 1 : 0))[0];
       if (!k) throw new Error("bad");
+      if (k.size > 25e6) throw new Error("big");   // what it unpacks to, not only the file
       text = new TextDecoder().decode(await z.bytes(k).catch(() => { throw new Error("bad"); }));
-    } else text = new TextDecoder().decode(await bytesOf(file));
+    } else {
+      const buf = await bytesOf(file);
+      if (buf.length > 25e6) throw new Error("big");   // a .gpx.gz unpacked
+      text = new TextDecoder().decode(buf);
+    }
     const got = linesOf(text);
     const thin = (pts) => {
       const gap = Math.max(o.gap, lenKm(pts) / o.most), out = [pts[0]];

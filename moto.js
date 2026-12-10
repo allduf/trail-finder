@@ -5,7 +5,7 @@
 // enters their own bike. From the forums (ADVrider, Reddit dual sport, reviews of REVER, Gaia, onX Offroad, Calimoto,
 // Kurviger): before a ride riders ask four things, can my bike get through, am I allowed to ride there, will I have
 // fuel, and where do I sleep. The panel, top to bottom:
-//  - Buttons: Plan a route, Day ride, ADV routes, Trips (moto-trip.js), Fuel & camp, Open a GPX file.
+//  - Buttons: Plan a route, Day ride, ADV routes, Trips (moto-trip.js), Fuel & camp, Open a GPX or KML file.
 //  - My bike: the model (weight and tank filled in from a list, or typed), tires and dirt skill. The roads, the
 //    routes and the fuel range all follow it: a road's grade (1 paved to 5 very rough) against what the bike and
 //    rider can do gives "good for your bike", "hard for your bike" or "too hard".
@@ -424,7 +424,7 @@ body:not(.sport-moto) .mt-flybar { display: none !important; }
       <button type="button" class="mt-act" data-act="day">${svg(IC.loop)}<span>Day ride</span><small>A loop from here</small></button>
       <button type="button" class="mt-act" data-act="trips">${svg(IC.trips)}<span>ADV routes</span><small>Known routes</small></button>
       <button type="button" class="mt-act" data-act="stops">${svg(IC.fuel)}<span>Fuel &amp; camp</span><small>Gas and camping</small></button>
-      <label class="mt-act mt-file" data-act="gpx">${svg(IC.file)}<span>Open a GPX file</span><small>Your own line</small><input type="file" id="mtGpxIn" accept=".gpx,.kml,.kmz,.geojson,application/gpx+xml" hidden></label>
+      <label class="mt-act mt-file" data-act="gpx">${svg(IC.file)}<span>Open a GPX or KML file</span><small>Your own line</small><input type="file" id="mtGpxIn" accept=".gpx,.kml,.kmz,.geojson,.json,application/gpx+xml" hidden></label>
     </div>
     <button type="button" class="mt-bike" id="mtBike"></button>
     <div class="mt-now" id="mtNow" role="status"><span>Checking today's dirt…</span></div>
@@ -2345,7 +2345,7 @@ body:not(.sport-moto) .mt-flybar { display: none !important; }
     const el = $("mtRoute");
     el.hidden = false;
     el.innerHTML = `<header>${svg(IC.save)}<h3>Saved routes</h3><button type="button" class="mt-x" data-back-close aria-label="Close">${svg(IC.x, 16)}</button></header>
-      <div class="mt-row"><label class="mt-pill mt-file">${svg(IC.file, 16)}Open a GPX file<input type="file" accept=".gpx,.kml,.kmz,.geojson,application/gpx+xml" hidden></label></div>
+      <div class="mt-row"><label class="mt-pill mt-file">${svg(IC.file, 16)}Open a GPX or KML file<input type="file" accept=".gpx,.kml,.kmz,.geojson,.json,application/gpx+xml" hidden></label></div>
       ${saved.length ? `<ul class="mt-list">${saved.map((r) => `<li style="--c:${ACC}"><button type="button" class="mt-go" data-open="${esc(r.id)}"><b>${esc(r.name)}</b><small>${r.file ? "GPX file" : STYLES[r.style] ? esc(STYLES[r.style].label) : ""}${r.loop ? " · loop" : ""} · saved ${new Date(r.at).toLocaleDateString()}</small><em>${r.km.toLocaleString()} km</em></button></li>`).join("")}</ul>
         <p class="mt-note">Saved routes keep their line and turns, so you can ride one with no signal (save its map offline too).</p>` : `<p class="mt-note">No saved routes yet: plan one and tap Save.</p>`}`;
     el.querySelector(".mt-x").onclick = () => { el.hidden = true; renderRoute(); };
@@ -2607,7 +2607,7 @@ ${route.line.map((p) => `<trkpt lat="${p[0].toFixed(6)}" lon="${p[1].toFixed(6)}
     if (stopsAdded) { stopsAdded = stopsAdded.filter((l) => l !== k); store.set("motoStopsAdded", stopsAdded); }
     view = ""; applyLayers();
   });
-  // Open a GPX file sits with the planners (alex 2026-12-08, Roads page tidy-up: it was inside Saved routes only).
+  // Open a GPX or KML file sits with the planners (alex 2026-12-08, Roads page tidy-up: it was inside Saved routes only).
   $("mtGpxIn").addEventListener("change", (e) => { const f = e.target.files && e.target.files[0]; e.target.value = ""; openGpxFile(f); });
   $("mtRoutesBtn").addEventListener("click", openSaved);
   $("mtLogBtn").addEventListener("click", openLog);

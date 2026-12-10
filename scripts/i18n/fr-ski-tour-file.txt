@@ -4,7 +4,8 @@ This file couldn't be read as a GPX, KML or GeoJSON file. ||| Ce fichier n'a pas
 No line in this file to make a tour from. ||| Ce fichier ne contient aucune ligne pour en faire une sortie.
 Opened as a tour and kept in Saved. ||| Ouvert comme sortie et gardé dans Enregistrés.
 Tour from a file ||| Sortie d'un fichier
-Saved on this computer only. ||| Enregistrée sur cet ordinateur seulement.
 to have your tours on your phone too. ||| pour avoir vos sorties sur votre téléphone aussi.
 Skiing: open a GPX, KML or GeoJSON file as a tour from Saved tours, with the same length, climb, terrain class estimate and avalanche check as a tour you plan. Adventure moto opens KML and GeoJSON files too. ||| Ski : ouvrez un fichier GPX, KML ou GeoJSON comme sortie depuis Sorties enregistrées, avec la même longueur, la même montée, la même estimation de la classe de terrain et la même vérification d'avalanche qu'une sortie planifiée. La moto d'aventure ouvre aussi les fichiers KML et GeoJSON.
-Skiing on a computer: a tour saved while signed out says it is on this computer only, with a Sign in link to have it on your phone too. ||| Ski sur un ordinateur : une sortie enregistrée sans être connecté indique qu'elle est sur cet ordinateur seulement, avec un lien Se connecter pour l'avoir aussi sur votre téléphone.
+Skiing on a computer: a tour saved while signed out says it is on this device only, with a Sign in link to have it on your phone too. ||| Ski sur un ordinateur : une sortie enregistrée sans être connecté indique qu'elle est sur cet appareil seulement, avec un lien Se connecter pour l'avoir aussi sur votre téléphone.
+The tour on the map isn't saved. Open this file instead? ||| La sortie sur la carte n'est pas enregistrée. Ouvrir ce fichier à la place?
+Saved on this device only. ||| Enregistrée sur cet appareil seulement.
