@@ -1,0 +1,126 @@
+name: Build sharpened Winter photos, mountains between ski spots (R2)
+
+# More AI-sharpened Winter photos (Skiing vs Outmap comparison, item I1, alex 2026-12-10: "start working on all the
+# improvement"). The ~2,600 squares on trailfinder-sharp-0..9 and trailfinder-sharpca-0..47 are only the zoom-11 squares
+# around ski spots; the mountains between them (Coast Mountains, Cascades and Coquihalla, Monashees, Selkirks, Purcells,
+# the Rockies up to Jasper, the Chic-Chocs, the Laurentians and Charlevoix) showed the 80 m far-view photo up close.
+# data/sharp-r2.json lists those squares: a zoom-11 square not built yet whose highest point is at least 2,000 m with
+# 900 m of relief (west, south of 53.6 N) or 800 m with 450 m of relief (Quebec), from the free Terrarium heights.
+# Same build as sharp-canada.yml (scripts/winter-photos/sharpen.py: last winter's Sentinel-2 passes, 4x sharper with
+# ESA's free SEN2SR model, then sharp-mid.py for zooms 11-14), but uploaded to the Cloudflare R2 bucket
+# trailfinder-photos (no 20,000-file limit a site, no limit of Pages sites), served at
+# https://photos.trailfinderapp.ca/trail-finder-winter2/{z}/{x}/{y}.webp, which map3d.js (sharpBase) and the phone
+# apps' WinterTiles read for the squares in data/sharp-r2.json.
+# Runs by hand (Run workflow: some parts, e.g. "6,20", or empty = all 24, about 2 hours). Each March refresh: run it with
+# winter = the new year once March's passes are in (early April), then bump SHARP_REV (map3d.js, winter-hd.js, both
+# phone apps' WinterTiles) so phones drop last year's copies. Needs the R2 key of backup.yml (R2_ACCESS_KEY_ID,
+# R2_SECRET_ACCESS_KEY) allowed to write to trailfinder-photos.
+on:
+  workflow_dispatch:
+    inputs:
+      only:
+        description: "Only these parts, e.g. 6,20 (0-23); empty = all"
+        required: false
+        default: ""
+      winter:
+        description: "Which winter's photos (the year of its January to March)"
+        required: false
+        default: "2026"
+  push:
+    branches: [claude/project-thread-eap07f]
+    paths: [.github/workflows/sharp-r2.yml]
+
+permissions:
+  contents: read
+
+env:
+  R2_ENDPOINT: https://9ad76bdf11abb4440ad064451cf06d9a.r2.cloudflarestorage.com   # same Cloudflare account as backup.yml
+  BUCKET: trailfinder-photos
+  AWS_DEFAULT_REGION: auto
+  AWS_REQUEST_CHECKSUM_CALCULATION: when_required
+  AWS_RESPONSE_CHECKSUM_VALIDATION: when_required
+  PARTS: 24
+
+concurrency:
+  group: sharp-r2
+  cancel-in-progress: false
+
+jobs:
+  passes:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    outputs:
+      parts: ${{ steps.parts.outputs.parts }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Satellite passes for every square (Earth Search, free)
+        run: |
+          y="${{ github.event.inputs.winter }}"; y="${y:-2026}"
+          python3 - <<'EOF'
+          import json
+          sq = json.load(open("data/sharp-r2.json"))
+          west = [b for b in sq if b[0] / 2048 * 360 - 180 < -110]
+          east = [b for b in sq if b[0] / 2048 * 360 - 180 >= -110]
+          json.dump(west, open("west.json", "w")); json.dump(east, open("east.json", "w"))
+          print(len(west), "west,", len(east), "east")
+          EOF
+          # West: January to March (snow stays); east of the Rockies it melts sooner: January to mid-March.
+          OUT=$PWD/more.json WHEN=$y-01-01T00:00:00Z/$y-03-31T23:59:59Z MAXCLOUD=90 KEEP=40 python3 scripts/winter-photos/scenes.py west.json | tail -2
+          OUT=$PWD/more.json WHEN=$y-01-01T00:00:00Z/$y-03-15T23:59:59Z MAXCLOUD=90 KEEP=40 python3 scripts/winter-photos/scenes.py east.json | tail -2
+      - uses: actions/upload-artifact@v4
+        with:
+          name: passes
+          path: more.json
+      - id: parts
+        run: |
+          only="${{ github.event.inputs.only }}"
+          if [ -n "$only" ]; then echo "parts=[$only]" >> $GITHUB_OUTPUT
+          else echo "parts=$(python3 -c "print(list(range($PARTS)))")" >> $GITHUB_OUTPUT; fi
+
+  build:
+    needs: passes
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+    strategy:
+      fail-fast: false
+      max-parallel: 20
+      matrix:
+        part: ${{ fromJSON(needs.passes.outputs.parts) }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: passes
+      - name: Tools (CPU torch, SEN2SR)
+        run: |
+          pip install -q --index-url https://download.pytorch.org/whl/cpu torch
+          pip install -q sen2sr mlstac rasterio matplotlib einops timm pillow numpy
+      - name: The sharpening model, once (four workers downloading it at the same time broke it)
+        run: python3 -c "import mlstac; mlstac.download(file='https://huggingface.co/tacofoundation/sen2sr/resolve/main/SEN2SRLite/NonReference_RGBN_x4/mlm.json', output_dir='scripts/winter-photos/sr-model')"
+      - name: This part's squares
+        run: |
+          python3 -c "
+          import json; k = ${{ matrix.part }}
+          sq = [b for b in json.load(open('data/sharp-r2.json')) if (b[0] * 31 + b[1]) % $PARTS == k]
+          json.dump(sq, open('mine.json', 'w')); print(len(sq), 'squares')"
+      - name: Sharpen (about 2 minutes a square)
+        run: |
+          SCENES=$PWD/more.json WORKERS=4 SR_THREADS=1 python3 scripts/winter-photos/sharpen.py blocks mine.json 2>&1 | grep --line-buffered -v "it/s\]\|s/it\]\|^skip" || true
+          ls blocks | grep -c png || { echo "::error::no square came out"; exit 1; }
+      - name: Cut into tiles, zooms 11-15
+        run: |
+          mkdir -p w2 site/trail-finder-winter2
+          python3 scripts/winter-photos/sharpen.py --tiles blocks w2
+          python3 scripts/winter-photos/sharp-mid.py w2 site
+          cp -r w2/15 site/trail-finder-winter2/15
+          du -sh site && find site -name '*.webp' | wc -l
+      - name: Upload to R2 (trailfinder-photos)
+        env:
+          AWS_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+        run: |
+          for try in 1 2 3; do
+            aws s3 sync site/trail-finder-winter2 "s3://$BUCKET/trail-finder-winter2" --endpoint-url "$R2_ENDPOINT" --only-show-errors \
+              --exclude "*.json" --content-type image/webp --cache-control "public, max-age=2592000" && break
+            [ $try = 3 ] && exit 1; sleep 30
+          done
