@@ -173,6 +173,12 @@ const log = (s) => { console.log(s); notes.push(s); };
     if ((laid.empty || []).length) problems.push(`rows with no text showing: ${laid.empty.map((i) => `${i} (${kinds[i] || "more"})`).join(", ")}`);
     if ((laid.clipped || []).length) problems.push(`lines cut short: ${laid.clipped.map((t) => JSON.stringify(String(t).slice(0, 60))).join(", ")}`);
   }
+  // Android: did the app's main thread stop answering for 5 s or more ("isn't responding", 2026-12-10 on main's run
+  // 48622735458)? android.sh hides the box so it can't block a tap; Android still writes each one down.
+  if (!ios) {
+    const anr = tryp(`adb logcat -d -b main,system,events | grep -E "ANR in ${APP}|am_anr.*${APP}" | head -5`).trim();
+    log(`app not responding (ANR): ${anr ? anr.split("\n").length + "x" : "none"}`);
+  }
   const md = `## Slope card, ${ios ? "iPhone" : "Android"}: ${problems.length ? "✗ " + problems.length + " problem(s)" : "✓ every row shows"}\n\n` +
     problems.map((p) => `- ${p}`).join("\n") + (problems.length ? "\n\n" : "") + notes.map((n) => `    ${n}`).join("\n") + "\n";
   writeFileSync(join(OUT, `result-${PLATFORM}.md`), md);
