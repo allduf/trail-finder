@@ -44,7 +44,7 @@ jobs:
         run: ls -l data/ski-heat.json && du -sh data/ski-heat || true
       - name: Save the new data
         if: always() && github.event_name != 'pull_request' && github.ref_name == 'main'
-        run: bash scripts/site-data.sh save "Daily ski heatmap" data/ski-heat.json 'data/ski-heat/*' 
+        run: bash scripts/site-data.sh save "Daily ski heatmap" data/ski-heat.json 'data/ski-heat/*'
       - name: Publish the website
         if: github.event_name != 'pull_request'
         env:

@@ -3328,6 +3328,15 @@ async function appBuild(kind, desk = false) {
       // on the web version"): Hiking's slope angle and Skiing's heatmap go as native-ground.js pictures.
       await check("Hiking's slope angle and Skiing's heatmap go to native 3D", async () => {
         if (!(await ev(() => !!(window.tfGround && window.tfGround.skiheat && window.tfGround.skiheat.paint)))) throw new Error("Skiing's heatmap isn't offered to native 3D (tfGround.skiheat)");
+        // The heatmap's close-up tiles wait for a square's sharp file (alex 2026-12-10, a sharper heatmap): native 3D gets a
+        // picture (or a failure it asks again for) within the 2-second ceiling, never a hang.
+        const sharp = await ev(async () => {
+          const g = window.tfGround.skiheat, t0 = performance.now();
+          const im = await Promise.race([Promise.resolve(g.paint(14, 2635, 5724)).catch(() => "failed"), new Promise((ok) => setTimeout(() => ok("hang"), 4000))]);
+          return { ms: Math.round(performance.now() - t0), what: im === null ? "off" : im instanceof ImageData ? "picture" : String(im), ver: String(g.ver()) };
+        });
+        if (sharp.what === "hang" || sharp.ms > 2000) throw new Error(`Skiing's heatmap close-up tile took ${sharp.ms} ms (${sharp.what})`);
+        if (/[^\w.-]/.test(sharp.ver)) throw new Error(`Skiing's heatmap version "${sharp.ver}" isn't address-safe`);
         await sport("hike");
         await until(() => document.body.classList.contains("sport-hike") && window.tfGround && window.tfGround["hike-slope"], null, 15_000).catch(() => {});
         await ev(() => { window.tfLeaflet.setView([50.06, -122.95], 12, { animate: false }); });

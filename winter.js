@@ -6168,17 +6168,19 @@ body:not(.sport-ski) details.legend.sk-key { display: none !important; }
   // ---------- ski heatmap (data/ski-heat.json, data/ski-heat/<square>.json) ----------
   // Per map square: cells of CELL_LAT x CELL_LON degrees as [row, col, traces, ...] from the square's south-west corner.
   // data/ski-heat.json has ~33 m cells for every square; a square marked f also has ~11 m cells in its own file, fetched
-  // the first time a tile from zoom 12 up needs it, so the lines are sharp up close (alex 2026-12-10) and the first
-  // load stays small. Until it arrives (or with no signal) the 33 m cells are drawn.
+  // the first time a tile from zoom 14 up needs it (where they are 1.5 px or more wide and drawn as smooth lines), so the
+  // lines are sharp up close (alex 2026-12-10) and the first load stays small. Below zoom 14 the 33 m cells are always
+  // used, so the far view looks the same before and after a zoom in. A tile waits for its squares' sharp files
+  // (paintHeatAsync) instead of being drawn twice, so nothing redraws when one arrives.
   let heat = null, heatLoading = null, heatErr = "", heatVer = 0;
-  const FINE_Z = 12;
+  const FINE_Z = 14;
   function loadHeat() {
     if (heat || heatLoading) return heatLoading;
     heatLoading = fetch("data/ski-heat.json", { cache: "no-cache" }).then((r) => { if (!r.ok) throw new Error(`HTTP ${r.status}`); return r.json(); })
       .then((d) => {
         const [cl, co] = d.cell || [0.0003, 0.00045];
         const squares = Object.entries(d.tiles || {}).filter(([, t]) => t && t.box && t.c && t.c.length);
-        heat = { builtAt: d.builtAt, squares: squares.map(([key, t]) => ({ key, box: t.box, c: Int32Array.from(t.c), cl, co, f: !!t.f })),
+        heat = { builtAt: d.builtAt || "", squares: squares.map(([key, t]) => ({ key, box: t.box, c: Int32Array.from(t.c), cl, co, f: !!t.f })),
           traces: Object.values(d.tiles || {}).reduce((a, t) => a + ((t && t.n) || 0), 0) };
         heatVer++; renderSwitches(); refreshHeat();
       })
@@ -6186,20 +6188,38 @@ body:not(.sport-ski) details.legend.sk-key { display: none !important; }
       .finally(() => { heatLoading = null; });
     return heatLoading;
   }
-  // A square's sharp cells, fetched once (a few at a time); every tile is drawn again when they arrive.
-  let fineBusy = 0;
+  // A square's sharp cells (sq.fc, sq.fcl, sq.fco), fetched once for all the tiles that need them. A failed fetch (weak
+  // signal) is tried again 30 s later.
   function loadFine(sq) {
-    if (!sq.f || sq.fine || fineBusy >= 4) return;
-    sq.fine = "loading"; fineBusy++;
-    const h = heat;
-    fetch(`data/ski-heat/${sq.key}.json`, { cache: "no-cache" }).then((r) => { if (!r.ok) throw new Error(`HTTP ${r.status}`); return r.json(); })
+    if (sq.fc) return Promise.resolve();
+    if (sq.fineP) return sq.fineP;
+    if (sq.fineFail && Date.now() - sq.fineFail < 30000) return Promise.reject(new Error("failed a moment ago"));
+    sq.fineP = fetch(`data/ski-heat/${sq.key}.json`, { cache: "no-cache", signal: AbortSignal.timeout ? AbortSignal.timeout(8000) : undefined })
+      .then((r) => { if (!r.ok) throw new Error(`HTTP ${r.status}`); return r.json(); })
       .then((d) => {
-        if (h !== heat || !d || !d.c || !d.cell) throw new Error("no cells");
-        sq.c = Int32Array.from(d.c); [sq.cl, sq.co] = d.cell; sq.fine = "done";
-        heatVer++; refreshHeat();
+        if (!d || !d.c || !d.cell) throw new Error("no cells");
+        [sq.fcl, sq.fco] = d.cell; sq.fc = Int32Array.from(d.c); sq.fineFail = 0;
       })
-      .catch(() => { sq.fine = "failed"; })   // no signal or no file: the 33 m cells stay
-      .finally(() => { fineBusy--; });
+      .catch((e) => { sq.fineFail = Date.now(); throw e; })
+      .finally(() => { sq.fineP = null; });
+    return sq.fineP;
+  }
+  // The squares a tile touches (with 3 cells around it for the blur).
+  function heatSquaresIn(top, bottom, left, right) {
+    return heat.squares.filter((sq) => { const [s, w, nn, e] = sq.box; return !(s > top + 3 * sq.cl || nn < bottom - 3 * sq.cl || w > right + 3 * sq.co || e < left - 3 * sq.co); });
+  }
+  // A tile once the sharp files of its squares are in. strict (the phone's native 3D, which keeps pictures for a day):
+  // a sharp file that can't come while the phone is online fails the tile, so it is asked again later instead of a
+  // blurrier one being kept; with no connection at all (and not saved offline), the 33 m cells are drawn.
+  async function paintHeatAsync(z, x, y, strict) {
+    if (heat && z >= FINE_Z) {
+      const want = heatSquaresIn(tileLat(y, z), tileLat(y + 1, z), tileLon(x, z), tileLon(x + 1, z)).filter((sq) => sq.f && !sq.fc);
+      if (want.length) {
+        const r = await Promise.allSettled(want.map(loadFine));
+        if (strict && navigator.onLine !== false && r.some((x) => x.status === "rejected")) throw new Error("sharp heatmap file didn't come");
+      }
+    }
+    return paintHeat(z, x, y);
   }
   const HEAT_RGB = HEAT.ramp.map(rgb);
   const mercY = (lat) => { const r = (lat * Math.PI) / 180; return (1 - Math.log(Math.tan(r) + 1 / Math.cos(r)) / Math.PI) / 2; };
@@ -6211,11 +6231,10 @@ body:not(.sport-ski) details.legend.sk-key { display: none !important; }
     // Each square is drawn by the size of its own cells on screen: close up (a cell 1.5 px wide or more), squares of
     // colour look blocky (alex, 2026-10-24) and the sharp cells like stairs, so those are painted as smooth lines.
     const dots = [], smooth = [];
-    for (const sq of heat.squares) {
-      const [s, w, nn, e] = sq.box;
-      if (s > top + 3 * sq.cl || nn < bottom - 3 * sq.cl || w > right + 3 * sq.co || e < left - 3 * sq.co) continue;
-      if (z >= FINE_Z) loadFine(sq);
-      ((sq.co / 360) * n >= 1.5 ? smooth : dots).push(sq);
+    for (const sq of heatSquaresIn(top, bottom, left, right)) {
+      // The cells to draw: the sharp ones from zoom 14 once they're in, else the 33 m ones.
+      const p = z >= FINE_Z && sq.fc ? { box: sq.box, c: sq.fc, cl: sq.fcl, co: sq.fco } : sq;
+      ((p.co / 360) * n >= 1.5 ? smooth : dots).push(p);
     }
     if (dots.length) paintHeatDots(out, dots, z, x, y, n, top, bottom, left, right);
     if (smooth.length) paintHeatSmooth(out, smooth, z, x, y, top, bottom, left, right);
@@ -6226,10 +6245,10 @@ body:not(.sport-ski) details.legend.sk-key { display: none !important; }
     let any = false;
     for (const sq of squares) {
       const [s, w] = sq.box, cl = sq.cl, co = sq.co, cw = (co / 360) * n;
-      const c = sq.c;
+      const c = sq.c, pad = (MIN_PX / n) * 360;   // a cell drawn MIN_PX wide reaches this far past its edge
       for (let i = 0; i < c.length; i += 3) {
         const lat0 = s + c[i] * cl, lon0 = w + c[i + 1] * co;
-        if (lat0 > top || lat0 + cl < bottom || lon0 > right || lon0 + co < left) continue;
+        if (lat0 > top + pad || lat0 + cl < bottom - pad || lon0 > right + pad || lon0 + co < left - pad) continue;
         // Zoomed out a cell is under a pixel: each is drawn MIN_PX wide around its middle, so a single trace still
         // shows as a line (alex 2026-10-26: "i dont see much on the map").
         const pxc = ((lon0 + co / 2 + 180) / 360) * n - x * 256, pyc = mercY(lat0 + cl / 2) * n - y * 256;
@@ -6320,10 +6339,12 @@ body:not(.sport-ski) details.legend.sk-key { display: none !important; }
   }
   map.createPane("skiheat").style.zIndex = 370;
   const HeatGrid = L.GridLayer.extend({
-    createTile(c) {
+    createTile(c, done) {
       const cv = document.createElement("canvas");
       cv.width = cv.height = 256;
-      cv.getContext("2d").putImageData(paintHeat(c.z, c.x, c.y), 0, 0);
+      const put = (img) => { cv.getContext("2d").putImageData(img, 0, 0); done(null, cv); };
+      if (c.z < FINE_Z) setTimeout(() => put(paintHeat(c.z, c.x, c.y)), 0);   // done() after createTile has returned
+      else paintHeatAsync(c.z, c.x, c.y, false).then(put, () => put(paintHeat(c.z, c.x, c.y)));
       return cv;
     },
   });
@@ -6336,7 +6357,7 @@ body:not(.sport-ski) details.legend.sk-key { display: none !important; }
       heatProtocol = true;
       maplibregl.addProtocol("tfheat", async (params) => {
         const [z, x, y] = params.url.replace("tfheat://", "").split("?")[0].split("/").map(Number);
-        return { data: await createImageBitmap(paintHeat(z, x, y)) };   // a picture, not PNG bytes (see avy above)
+        return { data: await createImageBitmap(await paintHeatAsync(z, x, y, false)) };   // a picture, not PNG bytes (see avy above)
       });
     }
     const want = sport === "ski" && shown.has("heat") && !!heat;
@@ -6354,8 +6375,9 @@ body:not(.sport-ski) details.legend.sk-key { display: none !important; }
   window.addEventListener("tf:map3d", syncHeat3d);
   // The phone's native 3D map draws the same pictures (native-ground.js asks for them by tile), as the web 3D map does
   // above (alex 2026-11-22: what works on the website must work on the phone too).
-  groundAdd("skiheat", { paint: (z, x, y) => (heat ? paintHeat(z, x, y) : null), on: () => sport === "ski" && shown.has("heat") && !!heat,
-    ver: () => String(heatVer), min: 7, max: 16, opacity: 0.85, z: 345, credit: "Ski heatmap: OpenStreetMap public GPS traces", keep: true });
+  // Its version is the data's build time, so a kept picture always matches the data it came from.
+  groundAdd("skiheat", { paint: (z, x, y) => (heat ? paintHeatAsync(z, x, y, true) : null), on: () => sport === "ski" && shown.has("heat") && !!heat,
+    ver: () => (heat && heat.builtAt.replace(/\D/g, "")) || String(heatVer), min: 7, max: 16, opacity: 0.85, z: 345, credit: "Ski heatmap: OpenStreetMap public GPS traces", keep: true });
   let heatGround = "";
   function refreshHeat() {
     const want = sport === "ski" && shown.has("heat");

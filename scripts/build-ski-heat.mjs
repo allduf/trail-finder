@@ -168,7 +168,7 @@ async function heightsFor([s, w, n, e]) {
       tiles.set(`${x}/${y}`, decodePng(Buffer.from(await (await get(`https://s3.amazonaws.com/elevation-tiles-prod/terrarium/${EZ}/${x}/${y}.png`)).arrayBuffer())));
   return (lat, lon) => {
     const fx = tx(lon), fy = ty(lat), x = Math.floor(fx), y = Math.floor(fy), t = tiles.get(`${x}/${y}`);
-    if (!t) return 0;
+    if (!t) return NaN;   // unknown: neither above the snow line nor under a valley floor
     return t.e[Math.min(t.w - 1, Math.floor((fy - y) * t.w)) * t.w + Math.min(t.w - 1, Math.floor((fx - x) * t.w))];
   };
 }
@@ -285,8 +285,9 @@ function heatSquare([s, w, n, e], traces, roads, keep, heightAt) {
       for (const p of seg) {
         const [lat, lon, t] = p;
         const k = season(t);
-        const low = k && heightAt ? heightAt(lat, lon) : Infinity;
-        if (!k || cellOf(lat, lon) < 0 || (k === 1 && !(low >= SNOW_LINE)) || low < valleyFloor(lat, lon)) { flush(); continue; }
+        // Heights only where a rule needs them (the late season, or a valley floor in the west); NaN off the tiles.
+        const floor = valleyFloor(lat, lon), low = k && heightAt && (k === 1 || floor > -Infinity) ? heightAt(lat, lon) : Infinity;
+        if (!k || cellOf(lat, lon) < 0 || (k === 1 && !(low >= SNOW_LINE)) || low < floor) { flush(); continue; }
         const q = cur[cur.length - 1];
         if (q) {
           const d = Math.hypot((lat - q[0]) * my, (lon - q[1]) * mx), dt = (t - q[2]) / 1000;
@@ -356,7 +357,8 @@ const allSquares = backcountrySquares();
 if (!allSquares.size) throw new Error("No ski touring data found (data/ski.json, data/ski-canada/): run scripts/site-data.sh get first");
 // Squares made with an older way of leaving resorts out count as never done, so they are redone first.
 const RESORTS = "runs and lifts left out, slackcountry kept, sharp files";   // changed: every square is redone once for its sharp file
-const doneAt = (key) => (before?.resorts === RESORTS && before.tiles?.[key] ? Date.parse(before.tiles[key].at) : 0);
+// Each square says how it was made (r), so squares carried over from an older run still count as never done.
+const doneAt = (key) => (before?.tiles?.[key]?.r === RESORTS ? Date.parse(before.tiles[key].at) : 0);
 // Never-done squares in Japan come first, so the sharp Japan lines are ready before January 2027.
 const inJapan = (key) => +key.split(",")[1] > 100;
 let order = [...allSquares.values()].sort((a, b) => doneAt(a.key) - doneAt(b.key) || (!doneAt(a.key) && inJapan(b.key) - inJapan(a.key)) || b.weight - a.weight);
@@ -393,14 +395,16 @@ for (const sq of order) {
       if (h.f && h.f.length) writeFileSync(fineFile, JSON.stringify({ key: sq.key, box: sq.box, cell: [FINE_LAT, FINE_LON], n: h.traces, c: h.f }));
       else rmSync(fineFile, { force: true });   // no traces left here: no stale sharp file
     }
-    if (TEST_BOX && process.env.TEST_OUT_FINE) writeFileSync(process.env.TEST_OUT_FINE, JSON.stringify({ key: "test", box: sq.box, cell: [FINE_LAT, FINE_LON], n: h.traces, c: h.f }));
-    results.set(sq.key, { at: builtAt, box: sq.box, n: h.traces, c: h.c, ...(h.f && h.f.length ? { f: true } : {}) });
+    if (TEST_BOX && process.env.TEST_OUT_FINE) writeFileSync(process.env.TEST_OUT_FINE, JSON.stringify({ key: "test", box: sq.box, cell: [FINE_LAT, FINE_LON], n: h.traces, c: h.f || [] }));
+    results.set(sq.key, { at: builtAt, r: RESORTS, box: sq.box, n: h.traces, c: h.c, ...(h.f && h.f.length ? { f: true } : {}) });
     log(`  ${sq.key}: ${tr.pages} pages, ${tr.traces.length} traces, ${h.traces} in the season, ${roads.length} roads/lifts/runs, ${h.c.length / 3} cells. ${Math.round((Date.now() - t0) / 1000)} s`);
     save();
   } catch (e) { log(`  ${sq.key}: failed (${e.message}), keeping last good data`); }
 }
 
 const out = save();
+// Sharp files whose square isn't in the file any more (or has no sharp cells) go too.
+if (!TEST_BOX) for (const f of readdirSync(new URL("ski-heat/", DATA))) if (f.endsWith(".json") && !out.tiles[f.slice(0, -5)]?.f) rmSync(new URL(`ski-heat/${f}`, DATA), { force: true });
 const cells = Object.values(out.tiles).reduce((a, t) => a + (t ? t.c.length / 3 : 0), 0);
 const left = [...allSquares.keys()].filter((k) => !results.has(k) && !doneAt(k)).length;
 log(`Done: ${results.size} squares this run, ${Object.keys(out.tiles).length} in the file (${left} not done yet), ${cells} cells, ${pagesUsed} pages of GPS traces.`);
