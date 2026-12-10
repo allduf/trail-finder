@@ -181,9 +181,9 @@ dialog.cv-dlg .cv-small { font-size: .78rem; color: var(--muted); }
   function openRoad(c) {
     show(`<h2>${esc(c.n || "Road")}${c.ref && c.ref !== c.n ? ` (${esc(c.ref)})` : ""}</h2>
       <div class="cv-sub" style="--c:#e03131"><i></i>Closed in winter</div>
-      <p>Mapped as closed to cars in winter: plan your drive around it.</p>
+      <p>Mapped as closed to cars in winter.</p>
       ${c.why ? `<p class="cv-small">As mapped: ${esc(c.why)}</p>` : ""}
-      <p class="cv-small">From OpenStreetMap. Not every winter closure is mapped: mountain passes like this are often shut from about November to late April or May. Check the road authority or JARTIC (jartic.or.jp) for today's closures.</p>`);
+      <p class="cv-small">From OpenStreetMap. Not every winter closure is mapped: mountain passes like this are often shut from about November to late April or May. Today's closures: the road authority, JARTIC (jartic.or.jp) or, in Hokkaido, Hokkaido's road information (info-road.hdb.hkd.mlit.go.jp).</p>`);
   }
 
   // ---------- the map key ----------
