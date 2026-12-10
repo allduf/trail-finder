@@ -57,7 +57,14 @@
 .plan-bar .plan-trip:empty { display: none; }
 .plan-bar .plan-trip { --tp: ${COL}; padding: 0 2px 4px; }
 #bkTripBtn[aria-pressed="true"] { background: ${COL}; border-color: ${COL}; color: #fff; }
-body.sport-alt #bkTripBtn { display: none; }`;
+body.sport-alt #bkTripBtn { display: none; }
+/* One title, one way back, the MTB button colour (alex picked "Yes, tidy it" 2026-12-09, MTB review U11): on phones the
+   page's own bar names it and its ← Ride closes it, so the card has no title, ✕ or orange edge there. */
+#bkTrip .sk-tripgo { background: var(--cta); color: var(--cta-fg); }
+@media (max-width: 760px) {
+  #bkTrip > div:first-child { display: none; }
+  #bkTrip { margin: 8px 0; border-color: transparent; background: none; box-shadow: none; padding-top: 4px; }
+}`;
   document.head.append(css);
 
   let E = null, $, esc, toast, when, dayWord;   // the engine (trip-core.js) and its helpers
@@ -550,6 +557,9 @@ body.sport-alt #bkTripBtn { display: none; }`;
   });
 
   // ---------- the trips list: campsites near the middle of the map ----------
+  // The kind word only when the name doesn't say it already: not "Riverside Resort Campground campsite" or "… Cabin hut or
+  // shelter" (MTB review 2026-12-09, C1; ADV's trips did the same in #1203).
+  const saidIn = (p) => (p.k === "camp" ? /\b(camp(site|ground|ing)?s?|rec(reation)? site)\b/i : /\b(hut|cabin|shelter|lodge|chalet|refuge|bivouac)\b/i).test(p.n || "");
   function nearList() {
     const c = map.getCenter(), cc = [c.lat, c.lng];
     if (window.tfNavTrip) window.tfNavTrip(true);
@@ -557,7 +567,7 @@ body.sport-alt #bkTripBtn { display: none; }`;
       const el = E.part("tpNear");
       if (!el) return;
       const seen = new Set(), l = placesNear(cc, 40, ["camp", "hut"]).filter((x) => x.p.n && !seen.has(x.p.n.toLowerCase()) && seen.add(x.p.n.toLowerCase())).slice(0, 8);
-      el.innerHTML = l.length ? l.map(({ p, d }) => `<li><button type="button" data-bkp="${esc(p.id)}"><span>${esc(p.n)} <small>${esc(KIND[p.k].toLowerCase())}</small></span><small>${d < 9.5 ? d.toFixed(1) : Math.round(d)} km</small></button></li>`).join("")
+      el.innerHTML = l.length ? l.map(({ p, d }) => `<li><button type="button" data-bkp="${esc(p.id)}"><span>${esc(p.n)}${saidIn(p) ? "" : ` <small>${esc(KIND[p.k].toLowerCase())}</small>`}</span><small>${d < 9.5 ? d.toFixed(1) : Math.round(d)} km</small></button></li>`).join("")
         : `<li class="sk-note">No campsites found near here: move the map to where you're going and open Bike trips again, or start a trip and add your rides first.</li>`;
     };
     draw();

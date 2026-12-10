@@ -1,18 +1,26 @@
 package com.allduf.trailgps;
 
 import android.annotation.SuppressLint;
+import android.app.NotificationChannel;
+import android.app.NotificationManager;
+import android.app.PendingIntent;
 import android.content.Context;
+import android.content.Intent;
 import android.location.Location;
 import android.location.LocationListener;
 import android.location.LocationManager;
 import android.media.AudioAttributes;
 import android.media.AudioFocusRequest;
+import android.media.AudioFormat;
 import android.media.AudioManager;
+import android.media.AudioTrack;
 import android.os.BatteryManager;
 import android.os.Build;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
+import android.os.VibrationEffect;
+import android.os.Vibrator;
 import android.speech.tts.TextToSpeech;
 import android.speech.tts.UtteranceProgressListener;
 import java.io.BufferedReader;
@@ -31,6 +39,7 @@ import java.util.Locale;
 import java.util.TimeZone;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import androidx.core.app.NotificationCompat;
 import org.json.JSONObject;
 
 // The Android app's own GPS, the same as ios-app/plugins/TrailGps (TrailGpsPlugin.swift) does on the iPhone:
@@ -46,6 +55,7 @@ final class GpsEngine {
     interface Listener {
         void onFix(JSONObject fix);
         void onError(String code);
+        void onCheckin(boolean ringing);
     }
 
     private static final double KEEP_MS = 12 * 3600 * 1000;   // older fixes left in the file are from a ride long over
@@ -166,6 +176,7 @@ final class GpsEngine {
 
     void stopRecording() {
         recording = false;
+        checkinOff();
         markRecording(false);
         turnList.clear();
         actTurn = ""; actTurnM = -1; actArrow = ""; actLeftKm = 0; actEta = 0;
@@ -334,7 +345,7 @@ final class GpsEngine {
             if (l.hasSpeed()) fix.put("speed", (double) l.getSpeed());
             if (l.hasBearing()) fix.put("heading", (double) l.getBearing());
         } catch (Exception ignored) {}
-        if (recording) { keep(fix); countActivity(l); }
+        if (recording) { keep(fix); countActivity(l); checkinFix(l); }
         // Carried on by itself and nobody came back to the ride in 12 h: it was left behind, so stop the GPS (the fixes
         // stay in the file for the page).
         if (recording && resumedAt > 0 && now() - resumedAt > KEEP_MS) {
@@ -535,6 +546,127 @@ final class GpsEngine {
                 if (got != 200) liveSent = t - every + 5000;
             });
         });
+    }
+
+    // ---------- check-in alarm ----------
+    // Adventure moto's check-in alarm (moto.js), as a real alarm, the same as CheckInAlarm.swift on the iPhone (alex
+    // 2026-12-08: "it is an alarm not a notification"). While a ride records, the fixes that keep coming with the
+    // screen off are watched here: no move of 80 m for the minutes the rider picked, and the phone plays a repeating
+    // alarm tone on the alarm volume (so a phone on vibrate still sounds), buzzes and shows "Are you OK?", until the
+    // rider answers in the app or moves on. The tone is made here (two short notes, then a rest): no sound file.
+    private static final String CK_CHANNEL = "checkin";
+    private static final int CK_ID = 4713;
+    private static final float CK_MOVE_M = 80f;
+    double ckMins = 0, ckRangAt = 0;
+    boolean ckRinging = false;
+    private double ckMovedAt = 0;
+    private Location ckSpot;
+    private String ckTitle = "", ckBody = "";
+    private AudioTrack ckTrack;
+    private boolean ckTicking = false;
+    private final Runnable ckTick = new Runnable() {
+        @Override public void run() {
+            if (ckMins <= 0) { ckTicking = false; return; }
+            if (!ckRinging && now() - ckMovedAt >= ckMins * 60000) checkinRing();
+            main.postDelayed(this, 2000);
+        }
+    };
+
+    // mins > 0 sets it (again with the same minutes changes nothing); reset: the rider answered, count from now.
+    void checkin(double mins, String title, String body, boolean reset) {
+        if (mins <= 0 || !recording) { checkinOff(); return; }
+        if (title != null && !title.isEmpty()) ckTitle = title;
+        if (body != null && !body.isEmpty()) ckBody = body;
+        if (ckMins <= 0 || reset) { ckMovedAt = now(); checkinQuiet(); }
+        ckMins = mins;
+        if (!ckTicking) { ckTicking = true; main.postDelayed(ckTick, 2000); }
+    }
+
+    void checkinOff() {
+        ckMins = 0;
+        checkinQuiet();
+        main.removeCallbacks(ckTick);
+        ckTicking = false;
+        ckSpot = null;
+    }
+
+    private void checkinFix(Location l) {
+        if (ckMins <= 0 || l.getAccuracy() >= 100) return;
+        if (ckSpot == null) { ckSpot = l; return; }
+        if (l.distanceTo(ckSpot) <= CK_MOVE_M) return;
+        ckSpot = l;
+        ckMovedAt = now();
+        checkinQuiet();
+    }
+
+    private void checkinRing() {
+        ckRinging = true;
+        ckRangAt = now();
+        try {
+            int rate = 22050, count = (int) (rate * 1.2);
+            short[] pcm = new short[count];
+            for (int i = 0; i < count; i++) {
+                double t = i / (double) rate, v = 0;
+                if (t < 0.25) v = Math.sin(2 * Math.PI * 880 * t);
+                else if (t >= 0.35 && t < 0.6) v = Math.sin(2 * Math.PI * 1175 * t);
+                pcm[i] = (short) (v * 0.9 * 32767);
+            }
+            ckTrack = new AudioTrack.Builder()
+                .setAudioAttributes(new AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_ALARM).setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION).build())
+                .setAudioFormat(new AudioFormat.Builder().setEncoding(AudioFormat.ENCODING_PCM_16BIT).setSampleRate(rate).setChannelMask(AudioFormat.CHANNEL_OUT_MONO).build())
+                .setBufferSizeInBytes(count * 2)
+                .setTransferMode(AudioTrack.MODE_STATIC)
+                .build();
+            ckTrack.write(pcm, 0, count);
+            ckTrack.setLoopPoints(0, count, -1);
+            ckTrack.play();
+        } catch (Exception ignored) { ckTrack = null; }
+        try {
+            Vibrator vib = (Vibrator) ctx.getSystemService(Context.VIBRATOR_SERVICE);
+            if (vib != null) {
+                long[] pattern = { 0, 600, 400 };
+                if (Build.VERSION.SDK_INT >= 26) vib.vibrate(VibrationEffect.createWaveform(pattern, 0));
+                else vib.vibrate(pattern, 0);
+            }
+        } catch (Exception ignored) {}
+        // The words on the lock screen (shown only if the rider allowed notifications; the tone doesn't need them).
+        try {
+            NotificationManager nm = (NotificationManager) ctx.getSystemService(Context.NOTIFICATION_SERVICE);
+            if (nm != null) {
+                if (Build.VERSION.SDK_INT >= 26 && nm.getNotificationChannel(CK_CHANNEL) == null) {
+                    NotificationChannel ch = new NotificationChannel(CK_CHANNEL, "Check-in alarm", NotificationManager.IMPORTANCE_HIGH);
+                    ch.setDescription("Shows when the check-in alarm rings during a ride.");
+                    ch.setSound(null, null);   // the alarm tone is played by the app itself
+                    nm.createNotificationChannel(ch);
+                }
+                Intent open = ctx.getPackageManager().getLaunchIntentForPackage(ctx.getPackageName());
+                PendingIntent tap = open == null ? null : PendingIntent.getActivity(ctx, 1, open.setFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP),
+                    PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
+                int icon = ctx.getResources().getIdentifier("ic_stat_ride", "drawable", ctx.getPackageName());
+                nm.notify(CK_ID, new NotificationCompat.Builder(ctx, CK_CHANNEL)
+                    .setSmallIcon(icon != 0 ? icon : android.R.drawable.ic_dialog_alert)
+                    .setContentTitle(ckTitle)
+                    .setContentText(ckBody)
+                    .setStyle(new NotificationCompat.BigTextStyle().bigText(ckBody))
+                    .setPriority(NotificationCompat.PRIORITY_MAX)
+                    .setCategory(NotificationCompat.CATEGORY_ALARM)
+                    .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
+                    .setAutoCancel(true)
+                    .setContentIntent(tap)
+                    .build());
+            }
+        } catch (Exception ignored) {}
+        if (listener != null) listener.onCheckin(true);
+    }
+
+    private void checkinQuiet() {
+        if (!ckRinging) return;
+        ckRinging = false;
+        try { if (ckTrack != null) { ckTrack.stop(); ckTrack.release(); } } catch (Exception ignored) {}
+        ckTrack = null;
+        try { Vibrator vib = (Vibrator) ctx.getSystemService(Context.VIBRATOR_SERVICE); if (vib != null) vib.cancel(); } catch (Exception ignored) {}
+        try { NotificationManager nm = (NotificationManager) ctx.getSystemService(Context.NOTIFICATION_SERVICE); if (nm != null) nm.cancel(CK_ID); } catch (Exception ignored) {}
+        if (listener != null) listener.onCheckin(false);
     }
 
     // ---------- speaking ----------

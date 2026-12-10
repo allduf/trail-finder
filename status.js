@@ -174,10 +174,14 @@ button.btn.today-btn { width: 100%; margin: 4px 0 8px; }`;
 
   function renderAreas(areas) {
     const shown = areas.filter((a) => a.trails.length);
+    // A bike park (named one, or most of its rated trails within 2 km lift-only: loops.js parkOf) gets no Loops button:
+    // it only said "no pedal loop here" (MTB review 2026-12-09, B2). A line says what it is instead.
+    const parkOf = (a) => (window.tfLoops && window.tfLoops.parkOf ? window.tfLoops.parkOf(a, a.trails) : /\bbike ?park\b/i.test(a.name));
     $("tdAreas").innerHTML = !shown.length ? `<li class="td-wait">No riding areas within ${lastKm} km.</li>` : shown.map((a, i) => {
-      return `<li class="td-area" data-a="${i}"><header><b>${esc(a.name)}</b><small>${Math.round(a.km)} km</small></header>
+      const park = parkOf(a);
+      return `<li class="td-area" data-a="${i}"><header><b>${esc(a.name)}</b><small>${Math.round(a.km)} km</small></header>${park ? `<p class="td-park"><small>Lift-access bike park: its trails are reached by the lifts.</small></p>` : ""}
         <p class="td-loam">${dot(null)}<small>Checking the loam…</small></p><p class="td-close"></p><p class="td-snow" hidden></p><p class="td-frozen" hidden></p><p class="td-icy" hidden></p><p class="td-rep"><small>Checking rider reports…</small></p><p class="td-fire"></p>
-        <div class="td-act"><button type="button" data-go>Trails here</button>${window.tfLoops ? `<button type="button" data-loops aria-expanded="false">🔁 Loops</button>` : ""}${window.tfOffline ? `<button type="button" data-off>⤓ Save offline</button>` : ""}</div><div class="td-loops" hidden></div></li>`;
+        <div class="td-act"><button type="button" data-go>Trails here</button>${window.tfLoops && !park ? `<button type="button" data-loops aria-expanded="false">🔁 Loops</button>` : ""}${window.tfOffline ? `<button type="button" data-off>⤓ Save offline</button>` : ""}</div><div class="td-loops" hidden></div></li>`;
     }).join("");
     $("tdAreas").querySelectorAll("[data-a]").forEach((li) => {
       const a = shown[+li.dataset.a];

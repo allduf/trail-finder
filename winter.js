@@ -259,6 +259,7 @@ window.tfDragSort = (root, o) => {
 .sport-menu { position: absolute; z-index: 3; top: 48px; right: 0; width: 210px; box-sizing: border-box; padding: 8px; display: flex; flex-direction: column; gap: 6px;
   background: var(--panel); color: var(--fg); border: 1px solid var(--line); border-radius: 16px; box-shadow: var(--shadow, 0 6px 24px rgba(0,0,0,.2)); }
 .sport-menu[hidden] { display: none; }
+.sport-menu button + .spm-head { margin-top: 6px; }
 .sport-menu .spm-head { font-size: .72rem; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); margin: 2px 4px 0; }
 .map-tools .sport-menu button { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 46px; padding: 8px 12px; border-radius: 12px; text-align: left;
   font-size: 1rem; font-weight: 700; box-shadow: none; background: var(--chip, #fff); border: 1px solid var(--line); }
@@ -284,6 +285,25 @@ window.tfDragSort = (root, o) => {
     max-height: calc(100dvh - env(safe-area-inset-top, 0px) - 72px - var(--sheet-vis, 0px));   /* Safari's bar showing */
     overflow-y: auto; overscroll-behavior: contain; }
 }
+/* Quick sport row at open (alex 2026-12-09): over the map, never a window; above the phone's sheet (--sheet-vis). */
+.sport-row { position: absolute; z-index: 1200; left: 50%; bottom: calc(var(--sheet-vis, 0px) + 12px); transform: translateX(-50%); width: min(420px, calc(100% - 24px));
+  box-sizing: border-box; padding: 10px 10px 8px; background: var(--panel); color: var(--fg); border: 1px solid var(--line); border-radius: 16px;
+  box-shadow: var(--shadow, 0 6px 24px rgba(0,0,0,.25)); transition: opacity .25s, transform .25s; }
+@media (min-width: 761px) { .sport-row { bottom: 24px; } }
+.sport-row.out { opacity: 0; transform: translateX(-50%) translateY(8px); pointer-events: none; }
+.sport-row .spr-top { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; margin: 0 2px 8px; font-size: .92rem; }
+.sport-row .spr-top small { color: var(--muted); font-size: .8rem; text-align: right; }
+.sport-row .spr-btns { display: grid; grid-template-columns: repeat(5, 1fr); gap: 6px; }
+.sport-row .spr-btns button { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; min-height: 58px; padding: 6px 2px; font: inherit; font-size: .76rem;
+  font-weight: 700; color: var(--fg); background: var(--chip, #fff); border: 1px solid var(--line); border-radius: 12px; cursor: pointer; }
+.sport-row .spr-btns button[aria-pressed="true"] { background: var(--forest, #15211a); border-color: var(--forest, #15211a); color: #fff; }
+.sport-row .spr-btns span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
+.sport-row .spr-bar { height: 3px; margin: 8px 2px 0; border-radius: 2px; background: var(--line); overflow: hidden; }
+.sport-row .spr-bar i { display: block; height: 100%; width: 100%; background: #2f8a3e; transform-origin: left; transition: transform .25s linear; }
+.sport-row .spr-off { display: block; margin: 6px 2px 0 auto; padding: 4px 0; font: inherit; font-size: .8rem; font-weight: 600; color: var(--accent-ink, #2f6b3e);
+  background: none; border: 0; text-decoration: underline; cursor: pointer; }
+.sport-row .spr-note { margin: 2px; font-size: .88rem; }
+@media (prefers-reduced-motion: reduce) { .sport-row, .sport-row .spr-bar i { transition: none; } }
 @media (max-width: 760px) and (max-height: 700px) {
   .sport-menu { gap: 4px; padding: 6px; }
   .map-tools .sport-menu button { min-height: 40px; padding: 6px 12px; }
@@ -3545,7 +3565,11 @@ body:not(.sport-ski) details.legend.sk-key { display: none !important; }
         <div class="sk-row"><button type="submit" class="btn primary">★ Save</button><button type="button" class="btn" data-tour="cancel">Cancel</button></div></form>`;
     // Kept by itself (alex 2026-11-07: "a lot of step to organize a plan for ski tour"): a tour is saved when it's made
     // (✓ Done, or Ask's Make this tour) under the lines it skis, and follows its edits; Rename is there if wanted.
-    return `<div class="sk-tourrow">${same ? `<p class="sk-tour-ok"><span>${esc("✓ Saved as " + t.n)}</span> <button type="button" class="linkish" data-tour="rename">Rename</button></p>` : ""}
+    // Planned on a computer, skied with the phone (Outmap comparison 2026-12-10): signed out on a computer, the tour stays
+    // on that device only, so the card says how to have it on the phone too.
+    const ac = window.tfAccount, deskOnly = same && !PHONE_UI() && !(window.Capacitor && window.Capacitor.isNativePlatform && window.Capacitor.isNativePlatform())
+      && !!(ac && ac.enabled && ac.open) && !(ac.signedIn ? ac.signedIn() : ac.user);
+    return `<div class="sk-tourrow">${same ? `<p class="sk-tour-ok"><span>${esc("✓ Saved as " + t.n)}</span> <button type="button" class="linkish" data-tour="rename">Rename</button></p>` : ""}${deskOnly ? `<p class="sk-note">Saved on this device only. <button type="button" class="linkish" data-tour="signin">Sign in</button> to have your tours on your phone too.</p>` : ""}
       ${same ? "" : `<div class="sk-row"><button type="button" class="btn primary" data-tour="save">${t ? "★ Save changes" : "★ Save this tour"}</button></div>`}${same ? `<span id="skTripAdd" hidden></span>` : ""}</div>`;
   }
   function tourWire(card) {
@@ -3565,9 +3589,10 @@ body:not(.sport-ski) details.legend.sk-key { display: none !important; }
       else if (a === "cancel") { plan.naming = false; renderPlan(); }
       else if (a === "new") newTour();
       else if (a === "list") showTours();
+      else if (a === "signin" && window.tfAccount && window.tfAccount.open) window.tfAccount.open();
     }));
   }
-  function saveTour(name, quiet) {
+  function saveTour(name, quiet, silent) {
     if (plan.pts.length < 2) return;
     const old = tourOf(), info = planNowInfo(), now = Date.now(), b = planRoute().bounds;
     const t = { id: old ? old.id : "t" + now.toString(36), n: String(name || "").trim().slice(0, 60) || tourName(), pts: JSON.parse(planKey()), safe: !!plan.safe, at: old ? old.at : now, ed: now,
@@ -3576,7 +3601,7 @@ body:not(.sport-ski) details.legend.sk-key { display: none !important; }
     store.set("skiTours", [t, ...tours().filter((x) => x.id !== t.id)].slice(0, 50));
     setTour(t.id);
     renderPlan(); renderTours();
-    if (quiet && old) return;   // an edit of a kept tour: no toast each time
+    if ((quiet && old) || silent) return;   // an edit of a kept tour: no toast each time (a file's tour has its own)
     window.tfHappy && window.tfHappy("ski tour"); window.tfToast && window.tfToast(window.tfAccount && window.tfAccount.user ? "Tour saved: it's in Saved, on all your devices." : "Tour saved: it's in Saved.");
   }
   // A tour is kept as soon as it's made (✓ Done, Ask's Make this tour: force), then follows its edits (a point moved,
@@ -3631,7 +3656,49 @@ body:not(.sport-ski) details.legend.sk-key { display: none !important; }
     el.innerHTML = `<div class="sk-tours-h"><b>Saved tours</b><button type="button" class="btn" data-tours="close" data-back-close aria-label="Close">✕</button></div>
       ${l.length ? `<ul class="sk-tours">${l.map((t) => `<li><button type="button" class="sk-tour-open" data-open-tour="${esc(t.id)}"><b>${esc(t.n)}</b><small>${t.km != null ? `${uKm(t.km)} · ↑ ${fmtM(t.up)} · ` : ""}${t.safe ? `<span>less exposed way</span> · ` : ""}${tourDay(t.ed || t.at)}</small></button><button type="button" class="sk-tour-del" data-del-tour="${esc(t.id)}" aria-label="Delete this tour">✕</button></li>`).join("")}</ul>`
         : `<p>No saved tours yet. Each tour you plan is kept here.</p>`}
-      <div class="sk-row"><button type="button" class="btn primary" data-tours="new">＋ Plan a new tour</button></div>`;
+      <div class="sk-row"><button type="button" class="btn primary" data-tours="new">＋ Plan a new tour</button><label class="btn sk-file">Open a GPX or KML file<input type="file" accept=".gpx,.kml,.kmz,.geojson,.json,application/gpx+xml" hidden></label></div>
+      ${filePick ? `<div class="sk-pick"><p class="sk-note">Pick one of this file's lines to open as a tour.</p><ul class="sk-tours">${filePick.lines.slice(0, 50).map((l, i) => `<li><button type="button" class="sk-tour-open" data-line="${i}"><b>${esc(l.name || "Unnamed line")}</b><small>${uKm(+l.km.toFixed(1))}</small></button></li>`).join("")}</ul></div>` : ""}`;
+    el.querySelectorAll("[data-line]").forEach((b) => (b.onclick = () => { const f = filePick, l = f && f.lines[+b.dataset.line]; if (l) tourFromLine(l, l.name ? "" : f.base); }));
+    const fi = el.querySelector(".sk-file input");
+    if (fi) fi.onchange = () => { const f = fi.files && fi.files[0]; fi.value = ""; openTourFile(f); };
+  }
+  // A tour from a file (GPX, KML, KMZ, GeoJSON from another app or a friend): its line goes in as one fixed leg, so it
+  // gets the same length, climb, terrain class estimate and band-by-band avalanche check as a planned tour. The line is
+  // the file's own: never re-planned, out-and-back parts kept. Points every 15 m or more, at most 1,500, so a tour
+  // synced to the account stays small.
+  let filePick = null;   // { lines, base } of a file with several lines, until one is picked or the card closes
+  async function openTourFile(file) {
+    filePick = null;
+    if (!file) return;
+    let got;
+    try {
+      if (!(window.tfRideFiles && window.tfRideFiles.lineFile)) throw new Error("bad");
+      got = await window.tfRideFiles.lineFile(file, { gap: 0.015, most: 1500 });
+    } catch (e) { window.tfToast && window.tfToast(e.message === "big" ? "This file is too big to open (over 25 MB)." : "This file couldn't be read as a GPX, KML or GeoJSON file."); return; }
+    if (!got.lines.length) { window.tfToast && window.tfToast("No line in this file to make a tour from."); return; }
+    const base = file.name.replace(/\.(gpx|kmz|kml|geojson|json)$/i, "").replace(/[_]+/g, " ").trim().slice(0, 60);
+    if (got.lines.length === 1) { tourFromLine(got.lines[0], base); return; }
+    filePick = { lines: got.lines, base };   // several lines (a tour with its options): pick one, in the Saved tours card
+    renderTours();
+  }
+  function tourFromLine(l, base) {
+    if (plan.pts.length > 1 && !tourSame(tourOf()) && !confirm("The tour on the map isn't saved. Open this file instead?")) return;
+    filePick = null;
+    if (sport !== "ski") setSport("ski");
+    snap();
+    const line = l.pts.map((p) => [+p[0].toFixed(6), +p[1].toFixed(6)]), a = line[0], z = line[line.length - 1], name = (l.name || base || "Tour from a file").slice(0, 60);
+    plan.pts = [[a[0], a[1]], [z[0], z[1], { via: line, name }]]; plan.fail = ""; plan.safe = false; store.set("skiSafe", false);
+    setTour(null);
+    if (plan.on) setPlanning(false);
+    plan.show = true;
+    $("skTours").hidden = true;
+    planChanged();
+    saveTour(name, true, true);
+    window.tfToast && window.tfToast("Opened as a tour and kept in Saved.");
+    const b = L.latLngBounds(line);
+    map.fitBounds(b, { padding: [30, 30], maxZoom: 15 });
+    if (window.tfSnapTo) setTimeout(() => window.tfSnapTo("half"), 0);
+    if (window.tfPanelScrollTo) setTimeout(() => window.tfPanelScrollTo($("skPlan")), 60);
   }
   function showTours() {
     const el = $("skTours");
@@ -3643,9 +3710,10 @@ body:not(.sport-ski) details.legend.sk-key { display: none !important; }
     const o = e.target.closest("[data-open-tour]"); if (o) { openTour(o.dataset.openTour); return; }
     const d = e.target.closest("[data-del-tour]"); if (d) { e.stopPropagation(); delTour(d.dataset.delTour); return; }
     const b = e.target.closest("[data-tours]"); if (!b) return;
-    if (b.dataset.tours === "close") $("skTours").hidden = true;
+    if (b.dataset.tours === "close") { $("skTours").hidden = true; filePick = null; }
     else { $("skTours").hidden = true; newTour(); }
   });
+  window.addEventListener("tf:account", () => { if (sport === "ski") renderPlan(); });   // the computer's "Saved on this computer only" line goes once signed in
   // Another device saved or deleted a tour (account.js sync).
   window.addEventListener("tf:settings-synced", () => { renderTours(); if (sport === "ski") renderPlan(); });
   // Undo goes back one change, whatever it was (a point added, moved, deleted, swapped, a line added, a clear).
@@ -3686,7 +3754,8 @@ body:not(.sport-ski) details.legend.sk-key { display: none !important; }
     const own = into || out;
     if (own) {
       const v = own[2].via, here = q;   // this point sits at one end of v
-      const atLast = d(v[v.length - 1], here) <= d(v[0], here);                   // which end
+      // Which end: the nearer one, or by the leg on a loop or out-and-back (both ends at one spot, a tour from a file).
+      const atLast = d(v[0], v[v.length - 1]) < 60 ? !!into : d(v[v.length - 1], here) <= d(v[0], here);
       const { j, p, far } = nearest(v), pt = [+p[0].toFixed(6), +p[1].toFixed(6)];
       const cut = atLast ? [...v.slice(0, j + 1), pt] : [pt, ...v.slice(j + 1)];
       if (map.distance(cut[0], cut[cut.length - 1]) > 30) {
@@ -6737,6 +6806,11 @@ body:not(.sport-ski) details.legend.sk-key { display: none !important; }
     window.addEventListener("online", go);
     setTimeout(go, 5000 * 2 ** n);
   }
+  // Sports picked on this device, last first (alex 2026-12-09: "for someone like me that could do different activity
+  // every day"). The sport open now always counts as the most recent.
+  const usedBefore = store.get("sport", null) != null;   // read before setSport saves the first one
+  const recentSports = () => { const r = store.get("sportRecent", []); const a = (Array.isArray(r) ? r : []).filter((x, i, l) => SPORTS.includes(x) && l.indexOf(x) === i);
+    return sport && !a.includes(sport) ? [sport, ...a] : a; };
   function setSport(s) {
     sport = SPORTS.includes(s) ? s : "mtb";
     loadSport(sport).catch(() => loadSportAgain(sport));
@@ -6767,7 +6841,15 @@ body:not(.sport-ski) details.legend.sk-key { display: none !important; }
     map.invalidateSize({ pan: false });   // the map is wider in Skiing and Hunting on a wide desktop (no results column)
     window.dispatchEvent(new CustomEvent("tf:sport", { detail: sport }));
   }
-  sel.addEventListener("change", () => setSport(sel.value));
+  // Recent sports count only what the person picks (Sport menu, quick row, welcome, the computer's list): opening a hut or
+  // tour from search switches to Skiing without counting. The sport the app reopened in counts too on a device that used
+  // the app before (its last sport), never a new device's season default.
+  sel.addEventListener("change", () => {
+    const was = sport, r = store.get("sportRecent", []), prev = Array.isArray(r) ? r : [];
+    setSport(sel.value);
+    if (was === sport) return;
+    store.set("sportRecent", [sport, ...(prev.length || !usedBefore ? [] : [was]), ...prev].filter((x, i, l) => SPORTS.includes(x) && l.indexOf(x) === i));
+  });
 
   // ---------- the sport button on the map (alex: "make the sport mode easier to access, put an icon on the map") ----------
   // Shows the current sport's icon; one tap opens the three sports, a second tap switches. On phones it is the first
@@ -6786,7 +6868,7 @@ body:not(.sport-ski) details.legend.sk-key { display: none !important; }
     sportMenu.className = "sport-menu"; sportMenu.id = "sportMenu"; sportMenu.hidden = true;
     sportMenu.setAttribute("role", "radiogroup"); sportMenu.setAttribute("aria-label", "Sport");
     sportMenu.innerHTML = `<div class="spm-head">Sport</div>` + SPORTS.map((s) =>
-      `<button type="button" role="radio" data-sport="${s}" aria-checked="false"><span aria-hidden="true">${line(SPORT_UI[s][0], 22)}</span>${SPORT_UI[s][1]}</button>`).join("");
+      `<button type="button" role="radio" data-sport="${s}" aria-checked="false"><span aria-hidden="true">${line(SPORT_UI[s][0], 22)}</span>${SPORT_UI[s][1]}</button>`).join("") + `<div class="spm-head" hidden>All sports</div>`;
     tools.prepend(sportBtn, sportMenu);
     const setOpen = (open) => {
       sportMenu.hidden = !open;
@@ -6816,7 +6898,64 @@ body:not(.sport-ski) details.legend.sk-key { display: none !important; }
     sportBtn.setAttribute("aria-label", `Sport: ${name}. Change sport`);
     sportBtn.title = `Sport: ${name} (tap to change)`;
     sportMenu.querySelectorAll("button[data-sport]").forEach((b) => b.setAttribute("aria-checked", String(b.dataset.sport === sport)));
+    // Recent sports first (alex 2026-12-09, picked with the quick row): the last 3 used under "Recent", then the rest.
+    // One sport used so far: the plain list, as before.
+    const rec = recentSports().slice(0, 3), grouped = rec.length > 1, heads = sportMenu.querySelectorAll(".spm-head");
+    heads[0].textContent = grouped ? "Recent" : "Sport";
+    heads[1].hidden = !grouped;
+    const by = (x) => sportMenu.querySelector(`button[data-sport="${x}"]`);
+    const order = grouped ? [heads[0], ...rec.map(by), heads[1], ...SPORTS.filter((x) => !rec.includes(x)).map(by)] : [heads[0], ...SPORTS.map(by), heads[1]];
+    order.forEach((n) => sportMenu.append(n));
   };
   window.addEventListener("tf:sport", syncSportBtn);
   setSport(sport);
+
+  // ---------- quick sport row at open (alex 2026-12-09, picked "quick row + recent first", with "Don't show again") ----------
+  // Each time the app starts (not when it comes back from the background), the map opens straight on the last sport and a
+  // small row of sports, recent first, shows over it for about 6 seconds: one tap switches, More opens the sport menu.
+  // Never a window: a tap anywhere else or the time running out takes it away, and nothing waits for it. Not on a new
+  // device (the welcome asks the sport) or before the terms are agreed, not for a shared link (it opens its own sport), not while a window is open.
+  // "Don't show again" (tf:sportRow = false) can be undone in You > Settings (index.html, "When the app opens").
+  const sportRowStart = sportBtn && store.get("sportRow", true) !== false && !(window.tfWelcome && window.tfWelcome.pending) && !(window.tfTerms && window.tfTerms.pending)
+    && !/^#\w+=/.test(location.hash) && (!navigator.webdriver || /[?&]sportrow\b/.test(location.search));   // tests: only the sport row's own check
+  function showSportRow() {
+    if (document.querySelector("dialog[open]") || document.getElementById("sportRow")) return;
+    const host = document.querySelector(".mapwrap") || document.body;   // centred on the map, not the computer's side panel
+    const rec = recentSports(), list = [...rec, ...SPORTS.filter((x) => !rec.includes(x))].slice(0, 4);
+    const nm = (x) => SPORT_UI[x][2] || SPORT_UI[x][1];
+    const dots = '<svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><circle cx="5" cy="12" r="1.8" fill="currentColor"/><circle cx="12" cy="12" r="1.8" fill="currentColor"/><circle cx="19" cy="12" r="1.8" fill="currentColor"/></svg>';
+    const el = document.createElement("div");
+    el.className = "sport-row"; el.id = "sportRow"; el.setAttribute("role", "group"); el.setAttribute("aria-label", "Switch sport");
+    el.innerHTML = `<div class="spr-top"><b><span>Opened in</span> <span>${esc(nm(sport))}</span></b><small>Tap another to switch</small></div>
+      <div class="spr-btns">${list.map((x) => `<button type="button" data-sport="${x}" aria-pressed="${x === sport}">${line(SPORT_UI[x][0], 22)}<span>${esc(nm(x))}</span></button>`).join("")}<button type="button" data-more>${dots}<span>More</span></button></div>
+      <div class="spr-bar" aria-hidden="true"><i></i></div><button type="button" class="spr-off" data-off>Don't show again</button>`;
+    host.appendChild(el);
+    let timer = 0;
+    const off = (e) => { if (!el.contains(e.target)) hide(); };
+    const opened = sport, onSport = (e) => { if (e.detail !== opened) hide(); };   // the same sport set again is no switch
+    const hide = () => { clearTimeout(timer); document.removeEventListener("pointerdown", off, true); window.removeEventListener("tf:sport", onSport);
+      el.classList.add("out"); setTimeout(() => el.remove(), 300); };
+    // The 6 s count starts once the row is really on screen: a busy start can hold the page before its first frame.
+    // Time the page spends busy (3D ground, data) doesn't count, so the row never goes before anyone could see it.
+    let shown = 0, last = 0; const bar = el.querySelector(".spr-bar i");
+    const tick = () => { const t = performance.now(); shown += Math.min(t - last, 300); last = t; if (document.querySelector("dialog[open]")) return hide(); /* What's new or another window came up */ if (bar) bar.style.transform = `scaleX(${Math.max(0, 1 - shown / 6000)})`; if (shown >= 6000) hide(); else timer = setTimeout(tick, 250); };
+    requestAnimationFrame(() => requestAnimationFrame(() => { if (!el.isConnected || el.classList.contains("out") || timer) return; last = performance.now(); timer = setTimeout(tick, 250); }));
+    document.addEventListener("pointerdown", off, true);   // a tap on the map or any other button
+    window.addEventListener("tf:sport", onSport);   // switched another way
+    el.addEventListener("click", (e) => {
+      e.stopPropagation();   // so the sport menu's tap-outside doesn't close it right away (More)
+      const b = e.target.closest("button"); if (!b) return;
+      if (b.dataset.sport) { hide(); if (b.dataset.sport !== sport) { sel.value = b.dataset.sport; sel.dispatchEvent(new Event("change", { bubbles: true })); } }
+      else if (b.dataset.more != null) { hide(); if (sportMenu.hidden) sportBtn.click(); }
+      else if (b.dataset.off != null) {
+        store.set("sportRow", false);
+        clearTimeout(timer);
+        el.innerHTML = `<p class="spr-note">${matchMedia("(max-width: 760px)").matches ? "Turned off. Turn it back on in You, Settings." : "Turned off. Turn it back on in Menu, Settings."}</p>`;
+        timer = setTimeout(hide, 3500);
+      }
+    });
+  }
+  // After the map's first paint, so the usable map is never held up (2-second rule).
+  if (sportRowStart) setTimeout(showSportRow, 300);
+  window.tfSportRow = { show: showSportRow };
 })();

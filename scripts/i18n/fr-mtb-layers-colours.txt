@@ -1,0 +1,2 @@
+Trail colours ||| Couleurs des sentiers
+Mountain biking: Layers can now colour the trails by Difficulty, Type or Loam, like the Key. ||| Vélo de montagne : Couches peut maintenant colorer les sentiers par difficulté, type ou loam, comme la légende.

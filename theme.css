@@ -296,6 +296,12 @@ label.toggle.off { background: transparent; border: 1px dashed var(--line); box-
   background: var(--panel); color: var(--fg); border-radius: 16px; box-shadow: var(--shadow); border: 1px solid var(--line);
   display: flex; flex-direction: column; gap: 6px;
 }
+.layers-menu .lm-colours { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 8px 2px 10px; border-bottom: 1px solid var(--line); }
+.layers-menu .lm-colours b { font-size: .95rem; }
+.layers-menu .lm-colours span { display: flex; gap: 6px; flex-wrap: wrap; justify-content: flex-end; }
+html body .layers-menu .lm-colours button { width: auto; flex: none; min-height: 36px; padding: 0 12px; font: inherit; font-size: .85rem; font-weight: 600; border-radius: 999px; border: 1px solid var(--line); background: var(--chip, #fff); color: var(--fg); cursor: pointer; }
+html body .layers-menu .lm-colours button[aria-pressed="true"] { background: #2f8a3e; border-color: #2f8a3e; color: #fff; }
+body.sport-alt .layers-menu .lm-colours { display: none; }
 .layers-menu .lm-head { font-size: .72rem; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); margin: 6px 2px 0; }
 .layers-menu .lm-head:first-child { margin-top: 0; }
 .layers-menu .lm-style { display: flex; flex-direction: column; gap: 6px; }
@@ -477,6 +483,35 @@ body.sport-alt .layers-menu .lm-looks, body.sport-alt .layers-menu .lm-looks-hea
 .brand .desk-menu-btn { font-weight: 800; }
 .brand .desk-menu-btn[aria-expanded="true"] { background: rgba(255, 255, 255, .26); }
 @media (max-width: 760px) { .desk-menu, .brand .desk-menu-btn { display: none !important; } }
+/* The Saved page (every sport, phone and computer): one button style, the green "+ New folder" one, and the same headings;
+   Trails added by riders (for every rider, not your own) last, under Your spots, without its yellow box (alex picked
+   "Yes, one style" 2026-12-09, MTB review U10). The slot that holds My trails and that box gives them to the page's own
+   column, so the box can go last. */
+#hub .hub-slot[data-slot="saved"] { display: contents; }
+#hub #rtBox { order: 99; margin: 4px 0 0; padding: 0; border: 0; background: none; }
+#hub :is(#rtBox .rt-add, #spBox .sp-new) { min-height: 0; margin: 0; padding: 4px; border: 0; border-radius: 0; background: none; color: var(--accent); font: inherit; font-size: inherit; font-weight: 600; }
+#hub :is(#rtBox .rt-head b, #spBox .sp-head .label) { font-family: inherit; font-size: 1rem; font-weight: 700; letter-spacing: 0; text-transform: none; color: var(--fg); }
+/* Computer, MTB: the left panel is the phone's Trails page; New trails and the lists open under ← Trails (alex picked
+   "Yes, same as phone" 2026-12-09, MTB review U7). Other sports keep their own page. */
+.desk-back { display: none; }
+@media (min-width: 761px) {
+  body:not(.sport-alt) .desk-back:not([hidden]) { display: inline-flex; align-items: center; gap: 4px; align-self: flex-start; min-height: 36px; margin: 0 0 6px; padding: 0 12px 0 8px; font: inherit; font-size: .95rem; font-weight: 700; color: var(--accent); background: var(--chip); border: 0; border-radius: 10px; cursor: pointer; }
+  body:not(.sport-alt) .panel.desk-hub .panel-head > :not(.brand):not(.hub):not(.desk-back),
+  body:not(.sport-alt) .panel.desk-hub .results > :is(.boxres, .debug, .list), body:not(.sport-alt) .panel.desk-hub .results > .status:not(.warn) { display: none !important; }
+  body:not(.sport-alt) .panel.desk-hub .hub:not([hidden]) { display: flex; flex-direction: column; gap: 10px; padding-top: 4px; }
+  .panel.desk-hub .hub-tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(0, 1fr)); gap: 7px; }
+  .panel.desk-hub .hub-tile {
+    font: inherit; font-size: .8rem; font-weight: 700; line-height: 1.15; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; text-align: center;
+    min-height: 68px; min-width: 0; padding: 8px 3px; border-radius: 14px; border: 1px solid var(--line); background: var(--bg); color: var(--fg); cursor: pointer;
+  }
+  .panel.desk-hub .hub-tile :is(svg, .ic) { color: var(--accent); font-size: 1.3rem; line-height: 1; }
+  .panel.desk-hub .hub-tile small { font-weight: 500; font-size: .7rem; color: var(--muted); }
+  .panel.desk-hub .hub .dot { width: 10px; height: 10px; border-radius: 50%; background: #2f9e5b; display: inline-block; margin: 3px 0; }
+  .panel.desk-hub .hub-slot:empty { display: none; }
+  .panel.desk-hub .hub-sec { margin-top: 10px; }
+  .panel.desk-search :is(.tsearch-row, #paneNew > .hint, .box-row-btns, #todayBtn, #paneNew > .wantlist) { display: none !important; }
+}
+@media (min-width: 761px) and (hover: hover) { .panel.desk-hub :is(.hub-tile, .hub-card):hover { background: var(--chip); } }
 @media (max-width: 760px) {
   /* the sheet's top row: logo, a search box, the photo search and the bell (the sport menu moved to More) */
   .brand .sport-pick { display: none; }
@@ -594,12 +629,10 @@ html body :is(#huntPane, #fishPane) .tf-phone { display: none; }
   html body :is(#huntPane .hn-act.on, #fishPane .fs-act.on, #motoPane .mt-act.on, #hikePane .hk-act.on, #skiPane .sk-view[aria-pressed="true"]) :is(svg, small, .ic) { color: var(--accent-fg, #fff); }
   .hub .dot { margin: 3px 0; }
   /* what's on the map: chips and views, one style */
-  .hub-chips { display: flex; flex-wrap: wrap; gap: 7px; }
-  html body :is(.hub-chips button, #huntPane .hn-pill, #fishPane .fs-pill, #motoPane .mt-pill, #hikePane .hk-pill) {
+  html body :is(#huntPane .hn-pill, #fishPane .fs-pill, #motoPane .mt-pill, #hikePane .hk-pill) {
     font: inherit; font-size: .84rem; font-weight: 600; min-height: 36px; padding: 0 13px; border-radius: 999px; border: 1px solid var(--line); background: var(--bg); color: var(--fg); cursor: pointer; display: inline-flex; align-items: center; gap: 6px;
   }
   html body :is(#huntPane .hn-pill, #fishPane .fs-pill, #motoPane .mt-pill, #hikePane .hk-pill) svg { color: var(--accent); }
-  .hub-chips button[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: var(--accent-fg, #fff); }
   html body :is(#huntPane .hn-view, #fishPane .fs-view, #motoPane .mt-view) { border-radius: 12px; background: var(--bg); }
   html body :is(#huntPane .hn-view.on, #fishPane .fs-view.on, #motoPane .mt-view.on) { background: var(--accent); border-color: var(--accent); color: var(--accent-fg, #fff); }   /* dark mode: dark words on the light green */
   html body :is(#huntPane .hn-view.on, #fishPane .fs-view.on, #motoPane .mt-view.on) :is(svg, small, .ic) { color: var(--accent-fg, #fff); }

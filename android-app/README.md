@@ -43,7 +43,7 @@ Settings > Secrets and variables > Actions > New repository secret:
 | --- | --- |
 | `ANDROID_UPLOAD_KEY` | the upload key, as one long line of text |
 | `ANDROID_KEY_PASSWORD` | its password |
-| `PLAY_SERVICE_ACCOUNT_JSON` | later: a Google Play service account key (the whole .json text), so builds go to Play by themselves |
+| `PLAY_SERVICE_ACCOUNT_JSON` | a Google Play service account key (the whole .json text): each main build goes to the closed test "Tests fermés - Alpha" by itself |
 
 The upload key only proves a build comes from us. Google keeps the real app signing key (Play App Signing), so if
 the upload key is ever lost, Play Console > Test and release > App integrity > "Request upload key reset" replaces it.

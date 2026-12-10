@@ -114,7 +114,8 @@ dialog.welc .welc-lead { margin: 0 0 12px; color: var(--muted); font-size: .95re
 dialog.welc .welc-sports { display: flex; flex-direction: column; gap: 8px; }
 dialog.welc .welc-sports button { display: grid; grid-template-columns: 40px 1fr; align-items: center; column-gap: 10px; text-align: left; font: inherit; color: var(--fg); background: var(--chip); border: 1px solid var(--line); border-radius: 14px; padding: 10px 12px; cursor: pointer; min-height: 58px; }
 dialog.welc .welc-sports button:active { transform: scale(.98); }
-dialog.welc .welc-sports .i { grid-row: span 2; font-size: 1.7rem; text-align: center; }
+dialog.welc .welc-sports .i { grid-row: span 2; font-size: 1.7rem; text-align: center; display: flex; justify-content: center; }
+dialog.welc h2 .welc-h-i { display: inline-flex; vertical-align: -3px; }
 dialog.welc .welc-sports b { font-size: 1.02rem; }
 dialog.welc .welc-sports small { color: var(--muted); font-size: .82rem; line-height: 1.25; }
 dialog.welc .welc-pin { text-align: center; margin: 0 0 6px; line-height: 0; }
@@ -158,20 +159,22 @@ dialog.welc .welc-later { display: block; width: 100%; margin-top: 6px; font: in
     if (window.tfLocateAfterWelcome) window.tfLocateAfterWelcome();   // Skip: still open on the rider, not all of BC
     document.dispatchEvent(new CustomEvent("tf:welcomed"));   // map3d.js: Skiing's 3D opens now, not behind the welcome
   }
+  // Line drawings, never emoji, in the interface (line-icons.js loads before this file; alex 2026-12-09 plan check).
+  const ln = (e, n) => (window.tfLine ? window.tfLine(e, n) : "");
   function render() {
     const n = steps(), at = !canLocate() && step >= 2 ? step - 1 : step;
     const top = `<div class="welc-top"><div class="welc-dots" aria-hidden="true">${Array.from({ length: n }, (_, i) => `<i class="${i <= at ? "on" : ""}"></i>`).join("")}</div><button type="button" class="welc-skip" data-skip>Skip</button></div>`;
     const w = WORDS[sport];
     if (step === 0) {
       dlg.innerHTML = `${top}<h2>Welcome to Trail Finder</h2><p class="welc-lead">What are you out for? You can switch any time with the sport button on the map.</p>
-        <div class="welc-sports" role="list">${[...SPORTS].sort((a, b) => (b[0] === lead) - (a[0] === lead)).map(([id, icon, name, sub]) => `<button type="button" role="listitem" data-sport="${id}"><span class="i" aria-hidden="true">${icon}</span><b>${name}</b><small>${sub}</small></button>`).join("")}</div>`;
+        <div class="welc-sports" role="list">${[...SPORTS].sort((a, b) => (b[0] === lead) - (a[0] === lead)).map(([id, icon, name, sub]) => `<button type="button" role="listitem" data-sport="${id}"><span class="i" aria-hidden="true">${ln(icon, 30)}</span><b>${name}</b><small>${sub}</small></button>`).join("")}</div>`;
     } else if (step === 1) {
       dlg.innerHTML = `${top}<div class="welc-pin" aria-hidden="true"><svg viewBox="0 0 24 24" width="52" height="52"><path d="M12 2a7 7 0 0 0-7 7c0 5.2 7 13 7 13s7-7.8 7-13a7 7 0 0 0-7-7z" fill="#e03131"/><circle cx="12" cy="9" r="2.6" fill="#fff"/></svg></div><h2>See what's around you</h2><p class="welc-lead">${w.here}</p>
         <button type="button" class="welc-go" data-loc>Allow location</button><button type="button" class="welc-later" data-next>Not now</button>
         <p class="welc-note">Only used to show you on the map and find what's close. Turn it off any time in your phone's settings.</p>`;
     } else if (step === 2) {
       const icon = SPORTS.find((s) => s[0] === sport)[1];
-      dlg.innerHTML = `${top}<h2>${icon} What you'll see</h2><p class="welc-lead">Three things to know, then you're set.</p>
+      dlg.innerHTML = `${top}<h2><span class="welc-h-i" aria-hidden="true">${ln(icon, 26)}</span> What you'll see</h2><p class="welc-lead">Three things to know, then you're set.</p>
         <ul class="welc-lines">${w.lines.map(([tag, cls, text]) => `<li><span class="welc-tag ${cls}">${tag}</span><span>${text}</span></li>`).join("")}</ul>
         <button type="button" class="welc-go" ${offer() ? "data-next2" : "data-done"}>${offer() ? "Next" : w.go}</button>`;
     } else {

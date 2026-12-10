@@ -43,6 +43,16 @@
 .lp-want p { margin: 0; display: flex; flex-wrap: wrap; gap: 5px; align-items: center; }
 .lp-want b { font-size: .8rem; min-width: 62px; }
 .lp-want button[aria-pressed="true"] { background: var(--accent, #1c6fe0); border-color: var(--accent, #1c6fe0); color: var(--accent-fg, #fff); }
+dialog.lp-dlg { border: 1px solid var(--line); border-radius: 14px; background: var(--panel); color: var(--fg); padding: 16px; width: min(520px, calc(100vw - 24px)); max-height: calc(100dvh - 32px); overflow: auto; box-sizing: border-box; box-shadow: 0 10px 40px rgba(0,0,0,.3); font: inherit; }
+dialog.lp-dlg::backdrop { background: rgba(0,0,0,.45); }
+dialog.lp-dlg h2 { margin: 0; font-family: var(--font-display); font-size: 1.3rem; display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+dialog.lp-dlg h2 button { font: inherit; border: 0; background: none; color: var(--muted); font-size: 1.2rem; cursor: pointer; padding: 2px 6px; min-width: 36px; min-height: 36px; }
+.lp-from { margin: 4px 0 0; color: var(--muted); font-size: .85rem; }
+.lp-areas { display: flex; flex-wrap: wrap; gap: 6px; margin: 10px 0 0; }
+.lp-areas button { font: inherit; font-size: .85rem; font-weight: 600; padding: 6px 12px; min-height: 36px; border-radius: 999px; border: 1px solid var(--line); background: var(--chip, #fff); color: var(--fg); cursor: pointer; }
+.lp-areas button small { color: var(--muted); font-weight: 500; }
+.lp-areas button[aria-pressed="true"] { background: var(--accent, #1c6fe0); border-color: var(--accent, #1c6fe0); color: var(--accent-fg, #fff); }
+.lp-areas button[aria-pressed="true"] small { color: inherit; opacity: .85; }
 .lp-skip { margin: 8px 0 0; font-size: .8rem; color: var(--muted); display: flex; flex-wrap: wrap; gap: 5px; align-items: center; }`;
   document.head.append(css);
 
@@ -140,7 +150,14 @@
   const sigOf = (set) => set.map((t) => t.name).sort().join("|");
   // The loops at one level, best first; each "Different loop" moves on to the next one (another first trail).
   function options(cand, K) {
-    const pool = cand.filter(K.keep), out = [], seen = new Set();
+    // No length asked: no single trail longer than 40 % of the kind's usual length (a 17 km trail is a Big day), unless
+    // that leaves the kind with no loop at all.
+    const all = cand.filter(K.keep), short = hasWant() || !K.aim ? all : all.filter((t) => !(t.len > K.aim * 400));
+    const got = short === all ? [] : grown(short, K);
+    return got.length ? got : grown(all, K);
+  }
+  function grown(pool, K) {
+    const out = [], seen = new Set();
     for (const first of pool.slice(0, 12)) {
       const set = grow(first, pool, K);
       if (!set) continue;
@@ -151,9 +168,9 @@
     return out;
   }
   const KINDS = [
-    { k: "easy", name: "Easy loop", keep: (t) => t.lvl === "green" || t.lvl === "blue", n: 2, spread: 2 },
-    { k: "classic", name: "Classic loop", keep: (t) => t.lvl === "blue" || t.lvl === "black", n: 3, spread: 2.5 },
-    { k: "tech", name: "Technical loop", keep: (t) => t.lvl === "black" || t.lvl === "dbl", n: 3, spread: 2.5 },
+    { k: "easy", name: "Easy loop", keep: (t) => t.lvl === "green" || t.lvl === "blue", n: 2, spread: 2, aim: 12 },
+    { k: "classic", name: "Classic loop", keep: (t) => t.lvl === "blue" || t.lvl === "black", n: 3, spread: 2.5, aim: 20 },
+    { k: "tech", name: "Technical loop", keep: (t) => t.lvl === "black" || t.lvl === "dbl", n: 3, spread: 2.5, aim: 20 },
     { k: "big", name: "Big day", keep: (t) => t.lvl !== "dbl", n: 5, spread: 4 },
   ];
   // Where a loop starts and ends: the parking lot nearest its trails, within 3 km, else 8 km (null: none mapped).
@@ -174,6 +191,36 @@
   }
   // The area's loops: one per level (the Big day becomes a Mixed loop once you set a length). shift[k] is how many
   // times you asked for a different one at that level.
+  // Trails not to suggest today (MTB review 2026-12-09, A1: Westside's Technical loop and Big day used Lord of the
+  // Squirrels, closed for the winter, and Lost Lake's long loops ran over snowed trails): a closure in force now, as the
+  // trail's card leads with (closures.js closedNow), or likely under snow (5 cm or more at its middle, the estimate Where
+  // to ride today counts). The list never waits for snow readings: without them it shows at once and is drawn again
+  // when they come (2-second rule).
+  // Map of name -> "closed" reason or "snow".
+  // A riding area that is mostly a bike park: named one, or most of its rated trails (300 m or more, not pro lines)
+  // within 2 km of its middle are lift-only. Shared with Where to ride today (status.js), which then shows no Loops
+  // button (MTB review 2026-12-09, B2), so the two always agree.
+  function parkOf(area, list) {
+    const core = list.filter((t) => t.c && kmTo(t.c, area.c) <= 2 && t.lvl && t.lvl !== "pro" && (t.len || t.m || 0) >= 300);
+    return /\bbike ?park\b/i.test(area.name) || (core.length > 0 && core.filter((t) => t.lift).length * 2 > core.length);
+  }
+  const todayCache = new Map();
+  async function notToday(list) {
+    const out = new Map();
+    if (!list.length) return out;
+    const C = window.tfClosures && window.tfClosures.closedNow ? window.tfClosures.closedNow : null;
+    // Snow: what answers in 0.4 s (cells already read); later, the list is drawn again once it comes (show: late).
+    const snowAll = window.tfSnowAt ? window.tfSnowAt(list.map((t) => t.c)).catch(() => null) : Promise.resolve(null);
+    const snowP = Promise.race([snowAll, new Promise((ok) => setTimeout(() => ok(null), 400))]);
+    // The park reports file gets 0.6 s the first time (the map tags and the RMOW rule need no file; Where to ride today
+    // has usually read it already).
+    const [closed, snow] = await Promise.all([C ? Promise.all(list.map((t) => C(t, 600).catch(() => null))) : list.map(() => null), snowP]);
+    const cm = window.tfSnowCm || 5;
+    list.forEach((t, i) => { if (closed[i]) out.set(t.name, closed[i]); else if (snow && snow[i] != null && snow[i] >= cm) out.set(t.name, "snow"); });
+    out.full = !!snow;   // false: snow not read in time, so this isn't kept for the next rebuild
+    if (!snow) out.late = snowAll.then((v) => !!v);   // true once the snow readings are in: build again
+    return out;
+  }
   let areasP = null;
   const areasList = () => areasP || (areasP = fetch("data/riding-areas.json").then((r) => r.json()).then((f) => f.areas || f || []).catch(() => { areasP = null; return []; }));
   async function build(area, shift = {}) {
@@ -186,10 +233,16 @@
     // 2026-12-04). An area left with too few keeps the trails around it.
     const others = (await areasList()).filter((a) => a.name !== area.name && a.zone === area.zone && Array.isArray(a.c));
     const near = candidates(area, trails, true), mine = near.filter((t) => !others.some((a) => kmTo(t.c, a.c) < kmTo(t.c, area.c)));
-    const all = mine.filter((t) => !t.lift).length >= 6 ? mine : near, core = near.filter((t) => kmTo(t.c, area.c) <= 2);
-    const park = /\bbike ?park\b/i.test(area.name) || (core.length > 0 && core.filter((t) => t.lift).length * 2 > core.length);
+    const all = mine.filter((t) => !t.lift).length >= 6 ? mine : near;
+    const park = parkOf(area, near);
     const pick = (list) => (park ? [] : list.filter((t) => !t.lift && !skip.has(t.name)).slice(0, 80));
-    const cand = pick(all), wide = all === near ? cand : pick(near);
+    const cand0 = pick(all), wide0 = all === near ? cand0 : pick(near);
+    // Read once per area for 10 minutes: "Different loop", ✕ and the length chips rebuild without asking again.
+    const ck = `${area.name}|${area.zone}`, hit = todayCache.get(ck), list = [...new Set([...cand0, ...wide0])];
+    const fresh = hit && Date.now() - hit.at < 6e5 && list.every((t) => hit.names.has(t.name));
+    const offToday = fresh ? hit.m : await notToday(list);
+    if (!fresh && offToday.full) todayCache.set(ck, { at: Date.now(), m: offToday, names: new Set(list.map((t) => t.name)) });
+    const cand = cand0.filter((t) => !offToday.has(t.name)), wide = wide0 === cand0 ? cand : wide0.filter((t) => !offToday.has(t.name));
     await withDrops(wide === cand ? cand : [...new Set([...cand, ...wide])]);
     const seen = new Set(), out = [];
     for (const K of KINDS) {
@@ -206,6 +259,11 @@
         const lotsK = await Promise.all(opts.map(lotFor));
         const off = opts.map((set, j) => Math.abs(Math.log(Math.max(0.01, fill(estOf(set, lotsK[j]))))));
         opts = opts.map((set, j) => [set, off[j]]).sort((a, b) => a[1] - b[1]).map((x) => x[0]);
+      } else if (K.aim && opts.length > 1) {
+        // No length asked: the loop nearest the kind's usual length first (MTB review 2026-12-09, B6: Lost Lake's Classic
+        // and Technical loops came out 42-51 km with a long trail in them). Big day stays as big as it grows.
+        const off = opts.map((set) => Math.abs(Math.log(Math.max(0.01, estOf(set).km / K.aim))));   // trails only: no parking lookups
+        opts = opts.map((set, j) => [set, off[j]]).sort((a, b) => a[1] - b[1]).map((x) => x[0]);
       }
       const i = (shift[K.k] || 0) % opts.length, set = opts[i];
       seen.add(sigOf(set));
@@ -213,6 +271,9 @@
     }
     await Promise.all(out.map(async (l) => { l.lot = await lotFor(l.trails); l.est = estOf(l.trails, l.lot); }));
     out.lift = park;
+    out.off = new Map([...offToday].filter(([n]) => cand0.some((t) => t.name === n)));   // the area's own trails left out today
+    out.own = cand0.length;
+    out.late = offToday.late || null;
     return out;
   }
   // Kept for other callers: the estimate of a loop built here.
@@ -256,8 +317,14 @@
       const loops = only.length ? Object.assign(only, { lift: all.lift }) : all;
       const skip = skipOf(area), wantEl = el.querySelector(".lp-want");
       if (wantEl) wantEl.hidden = !!loops.lift;   // no length to pick in a bike park
+      // Left out today (A1): the closed ones by name with the reason, the snowed ones counted.
+      const offs = loops.off || all.off || new Map(), shut = [...offs].filter(([, r]) => r !== "snow"), snowN = [...offs.values()].filter((r) => r === "snow").length;
+      const byWhy = new Map(); shut.forEach(([n, r]) => byWhy.set(r, [...(byWhy.get(r) || []), n]));
+      const today = loops.lift || !offs.size ? "" : `${[...byWhy].map(([r, ns]) => `<p class="lp-note">Left out, ${esc(r)}: ${ns.slice(0, 5).map(esc).join(", ")}${ns.length > 5 ? ` and ${ns.length - 5} more` : ""}.</p>`).join("")}${snowN ? `<p class="lp-note">Left out: ${snowN} trail${snowN > 1 ? "s" : ""} likely under snow now (estimate).</p>` : ""}`;
       const skipped = skip.size ? `<p class="lp-skip">Left out: ${[...skip].map((n) => `<button type="button" data-back="${esc(n)}" title="Put it back in the loops">${esc(n)} ↺</button>`).join(" ")}</p>` : "";
-      if (!loops.length) { box.innerHTML = `<p class="lp-note">${loops.lift ? `${esc(area.name)} is a bike park: its trails are only reached by the lifts, so no pedal loop here.` : `Not enough rated trails mapped around ${esc(area.name)} to build a loop${skip.size ? " without the ones you left out" : ""}.`}</p>${skipped}`; wire(box, loops); return; }
+      // Snow readings that come after the list is drawn: drawn again with them (a failed read draws nothing more).
+      if (all.late) all.late.then((ok) => { if (ok && my === gen) draw(); });
+      if (!loops.length) { box.innerHTML = `<p class="lp-note">${loops.lift ? `${esc(area.name)} is a bike park: its trails are only reached by the lifts, so no pedal loop here.` : offs.size * 2 >= (loops.own || all.own || 0) ? `Most rated trails around ${esc(area.name)} are closed or likely under snow now (estimate), so no loop is suggested today.` : `Not enough rated trails mapped around ${esc(area.name)} to build a loop${skip.size ? " without the ones you left out" : ""}.`}</p>${today}${skipped}`; wire(box, loops); return; }
       box.innerHTML = `<ol class="lp-list">${loops.map((l, i) => {
         const e = l.est, short = hasWant() && fill(e) < 0.8, long = hasWant() && fill(e) > 1.25;
         return `<li><button type="button" class="lp-open" data-l="${i}"><b>🔁 ${esc(l.name)}</b>
@@ -265,7 +332,7 @@
         <p class="lp-lot">${l.lot ? `🅿 Start and finish: <b>${esc(l.lot.name)}</b>${l.lot.d > 150 ? ` · ${fmtM(l.lot.d)} from the trails` : ""}` : "🅿 No parking lot mapped near these trails: starts at their lowest end"}</p>
         <div class="lp-trails">${l.trails.map((t) => `<span class="lp-t">${lvl(t.lvl)}${esc(t.name)}<button type="button" data-skip="${esc(t.name)}" aria-label="Leave out ${esc(t.name)}" title="Leave this trail out: the loops are rebuilt without it">✕</button></span>`).join("")}</div>
         <div class="lp-row"><button type="button" class="lp-other" data-other="${l.k}"${l.alt < 2 ? ` disabled title="No other ${esc(l.name.toLowerCase())} here"` : ""}>↻ Different loop${l.alt > 1 ? ` <small>${l.at + 1} of ${l.alt}</small>` : ""}</button></div></li>`;
-      }).join("")}</ol>${skipped}
+      }).join("")}</ol>${today}${skipped}
       <p class="lp-note">Estimates. Each loop starts and ends at the public parking lot (or trailhead) nearest its trails on the map, so check the signs there, and leaves out bike park trails (lift access only). ✕ leaves a trail out and rebuilds the loop around your length. Tap a loop to plan it: the climbs, the order, its distance and climb (also estimates), GPX and ▶ Ride it; ← Loops on it brings you back here.</p>`;
       wire(box, loops);
     };
@@ -297,5 +364,42 @@
   }
   // Ask in plain words (ask.js): "a 2-hour loop" sets the same length as the Distance and Time chips.
   const setWant = (o) => { want.km = o.km || null; want.h = o.h || null; store(WANT_KEY, want); };
-  window.tfLoops = { build, show, estimate, entryOf, setWant, want: () => ({ ...want }) };
+  // Suggested loops from the Ride page (alex picked "Yes, add it" 2026-12-09, MTB review U3: loops were only inside
+  // Trails > Where to ride today > an area > Loops). The riding areas nearest you (the dot on the map, else the middle
+  // of the map: no location prompt, so it opens at once), nearest first; the first one's loops show straight away.
+  const NEAR_KM = 40, NEAR_MAX = 5;
+  let dlg = null, nearGen = 0;
+  async function near() {
+    const my = ++nearGen;   // a second tap while the first still loads: only the newest draws
+    if (!dlg) {
+      dlg = document.createElement("dialog");
+      dlg.className = "lp-dlg";
+      dlg.setAttribute("aria-labelledby", "lpDlgH");
+      dlg.innerHTML = `<h2 id="lpDlgH">Suggested loops <button type="button" data-x aria-label="Close">✕</button></h2><p class="lp-from"></p><div class="lp-areas"></div><div class="lp-box"></div>`;
+      document.body.append(dlg);
+      dlg.querySelector("[data-x]").addEventListener("click", () => dlg.close());
+      dlg.addEventListener("click", (e) => { if (e.target === dlg) dlg.close(); });
+    }
+    if (!dlg.open) { try { dlg.showModal(); } catch { dlg.setAttribute("open", ""); } }
+    const T = window.tfToday, you = T && T.you ? T.you() : null, mid = T && T.center ? T.center() : window.tfLeaflet ? window.tfLeaflet.getCenter() : null;
+    const from = you || mid, box = dlg.querySelector(".lp-box"), row = dlg.querySelector(".lp-areas");
+    dlg.querySelector(".lp-from").textContent = you ? `Riding areas nearest you, within ${NEAR_KM} km.` : `Riding areas nearest the middle of the map (location not shared), within ${NEAR_KM} km.`;
+    row.innerHTML = ""; box.innerHTML = `<p class="lp-note">Loading…</p>`;
+    if (!from) { box.innerHTML = `<p class="lp-note">Couldn't tell where you are. Move the map to a riding town and try again.</p>`; return; }
+    const c = [from.lat, from.lng];
+    const list = await areasList();
+    if (my !== nearGen) return;
+    if (!list.length) { box.innerHTML = `<p class="lp-note">Couldn't load the riding areas. Try again with signal.</p>`; return; }
+    const areas = list.filter((a) => Array.isArray(a.c) && !/\bbike ?park\b/i.test(a.name)).map((a) => ({ ...a, km: kmTo(a.c, c) }))
+      .filter((a) => a.km <= NEAR_KM).sort((x, y) => x.km - y.km).slice(0, NEAR_MAX);
+    if (!areas.length) { box.innerHTML = `<p class="lp-note">No riding areas within ${NEAR_KM} km. Move the map to a riding town and try again.</p>`; return; }
+    row.innerHTML = areas.map((a, i) => `<button type="button" data-a="${i}" aria-pressed="${i === 0}">${esc(a.name)} <small>${Math.round(a.km)} km</small></button>`).join("");
+    const pick = (i) => {
+      row.querySelectorAll("button").forEach((b) => b.setAttribute("aria-pressed", String(+b.dataset.a === i)));
+      show(box, areas[i], () => dlg.close());
+    };
+    row.onclick = (e) => { const b = e.target.closest("button[data-a]"); if (b) pick(+b.dataset.a); };
+    pick(0);
+  }
+  window.tfLoops = { build, show, near, estimate, entryOf, setWant, parkOf, want: () => ({ ...want }) };
 })();
