@@ -1,0 +1,45 @@
+// Japan avalanche readers check (alex's Japan trip, 2026-12-10). The Japan Avalanche Network redesigned data.nadare.jp
+// and the app showed the page's Japanese donation notice as SW Hokkaido's travel advice, with the problem notes and
+// summaries blank; Kiroro sat outside the hand-drawn SW Hokkaido outline although its bulletin names it. This reads
+// saved pages (scripts/fixtures/jan/, bulletin 11134 of 2026-12-10 and Niseko Avalanche Info No. 115) and checks every
+// field against what the page says. Run: node scripts/jan-test.mjs (the "phone" check runs it).
+import { readFileSync } from "node:fs";
+import { parseList, parseBulletin, JAN_AREAS } from "./japan-avalanche.mjs";
+import { parsePost } from "./niseko-avalanche.mjs";
+const F = (n) => readFileSync(new URL(`fixtures/jan/${n}`, import.meta.url), "utf8");
+let bad = 0;
+const ok = (c, msg) => { if (!c) { bad++; console.log("FAIL: " + msg); } };
+const JA = /[぀-ヿ一-龯]/;
+
+const top = parseList(F("list-6.html"));
+ok(top && top.id === "11134", `newest bulletin id ${top && top.id}`);
+ok(top && top.issued === "2026-12-09T22:00:00.000Z", `issued ${top && top.issued} (07:00 Japan time)`);
+ok(top && top.alp === 2 && top.tln === 1 && top.btl === 1, `ratings ${top && [top.alp, top.tln, top.btl]} (page: Moderate, Low, Low)`);
+
+const b = parseBulletin(F("b-11134.html"));
+ok(/^The Yoichi area received ~15cms of new snow/.test(b.advice), `advice is the bulletin's own: "${b.advice.slice(0, 60)}"`);
+ok(!JA.test(b.advice), "advice has no Japanese (the donation notice)");
+ok(b.problems.length === 2, `2 problems, got ${b.problems.length}`);
+const [w, s] = b.problems;
+ok(w && w.type === "Wind slab" && w.aspects.join() === "e,se,s,sw" && w.elevations.join() === "alp,tln" && w.likelihood === "possible" && w.size === "1-1.5", `wind slab ${JSON.stringify(w && { ...w, comment: 0 })}`);
+ok(w && /^Pockets of stubborn, older windslab/.test(w.comment), "wind slab note");
+ok(s && s.type === "Storm slab" && s.aspects.length === 8 && s.elevations.join() === "alp,tln,btl" && s.size === "1", `storm slab ${JSON.stringify(s && { ...s, comment: 0 })}`);
+ok(s && /specific to the Kiroro area/.test(s.comment), "storm slab note");
+ok(/^No new avalanches have been reported/.test(b.summaries["avalanche-summary"] || ""), "avalanche summary");
+ok(/^15cms of overnight snow/.test(b.summaries["snowpack-summary"] || ""), "snowpack summary");
+ok(/^A ridge of high pressure/.test(b.summaries["weather-summary"] || ""), "weather summary");
+ok(/^Alpine: Low\. No recent alpine observations\. Treeline: Fair\. .* Below treeline: Fair\. /.test(b.confidence), `confidence "${b.confidence.slice(0, 80)}"`);
+for (const t of [b.advice, b.confidence, ...Object.values(b.summaries), ...b.problems.flatMap((p) => [p.type, p.comment])]) ok(!JA.test(t), `no Japanese in "${t.slice(0, 40)}"`);
+
+// Kiroro (and the Yoichi peaks) and Niseko inside SW Hokkaido; Sapporo outside every area.
+const inRing = (lat, lon, pts) => { let c = false; for (let i = 0, j = pts.length - 1; i < pts.length; j = i++) { const [yi, xi] = pts[i], [yj, xj] = pts[j]; if ((yi > lat) !== (yj > lat) && lon < ((xj - xi) * (lat - yi)) / (yj - yi) + xi) c = !c; } return c; };
+const sw = JAN_AREAS.find((a) => a[0] === 6)[2];
+for (const [n, la, lo] of [["Kiroro", 43.08, 140.985], ["Mt Yoichi", 43.08, 141.02], ["Niseko Annupuri", 42.86, 140.66], ["Rusutsu", 42.75, 140.89]]) ok(inRing(la, lo, sw), `${n} inside SW Hokkaido`);
+ok(!JAN_AREAS.some((a) => inRing(43.06, 141.35, a[2])), "Sapporo outside every area");
+
+const n = parsePost(JSON.parse(F("niseko-115.json"))[0], Date.parse("2026-03-31T12:00:00Z"));
+ok(n && n.no === "115" && /^Mountain base: \+2°C/.test(n.text) && !JA.test(n.text), `Niseko report ${n && n.no}`);
+ok(parsePost(JSON.parse(F("niseko-115.json"))[0], Date.parse("2026-12-10T12:00:00Z")) === null, "last season's Niseko report dropped");
+
+console.log(bad ? `${bad} failed` : "Japan avalanche readers: all checks passed");
+process.exit(bad ? 1 : 0);
