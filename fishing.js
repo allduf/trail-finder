@@ -1500,11 +1500,11 @@ html body #fishPane #fsToday #fsNow:not([hidden])::before { content: none; }
     return null;
   }
   // Open today? true, false, or null when the words can't be read. "A to B and C to D", "open all year", "closed all year".
-  function openToday(text) {
+  function openToday(text, on) {   // on: another day (a trip's dates), else today
     const t = String(text || "").toLowerCase().replace(/^from /, "").replace(/\(.*?\)/g, "").trim();
     if (/closed all year|fishing prohibited/.test(t)) return false;
     if (/^open all year|^all year/.test(t)) return true;
-    const now = new Date(); now.setHours(12, 0, 0, 0);
+    const now = on ? new Date(on) : new Date(); now.setHours(12, 0, 0, 0);
     let any = false;
     for (const part of t.split(/\band\b(?= (?:from )?(?:[a-z]+ \d|\w+ \w+day|friday|saturday))/)) {
       const m = part.replace(/^\s*(?:from|open from|open)\s+/, "").match(/^(.+?)\s+to\s+(.+?)(?:\s*-.*)?$/);
@@ -1534,11 +1534,11 @@ html body #fishPane #fsToday #fsNow:not([hidden])::before { content: none; }
   // Fishing from the falls to the bridge") doesn't count: the card's Seasons and limits show it.
   const RANGE = "[A-Z][a-z]{2,}\\.? \\d{1,2}\\s*[-–]\\s*[A-Z][a-z]{2,}\\.? \\d{1,2}";
   const BC_SHUT = new RegExp(`^No Fishing(?:\\s+in all parts)?\\s*,?\\s*(${RANGE}(?:\\s*(?:,|and)\\s*${RANGE})*)?\\s*(?:\\(located in an Ecological Reserve\\))?$`);
-  function bcShut(t) {   // the rule's words when its first part closes the whole water today, else ""
+  function bcShut(t, on) {   // the rule's words when its first part closes the whole water today (or on that day), else ""
     const head = String(t || "").split(/\s*;\s*|\s*,\s*(?=No Fishing)/)[0].trim(), m = head.match(BC_SHUT);
     if (!m) return "";
     if (!m[1]) return head;   // all year
-    return openToday(m[1].replace(/\s*[-–]\s*/g, " to ").replace(/\s*,\s*/g, " and ")) ? head : "";
+    return openToday(m[1].replace(/\s*[-–]\s*/g, " to ").replace(/\s*,\s*/g, " and "), on) ? head : "";
   }
   // BC's synopsis names a water once per management unit (two "Twin Lakes" are two lines): the line counts only when its
   // management unit is the one the spot is in (Hunting's BC management units, data/hunting/zones.json, asked only when a
@@ -1549,12 +1549,12 @@ html body #fishPane #fsToday #fsNow:not([hidden])::before { content: none; }
     .then((j) => j.zones.filter((z) => z.p === "bc").map((z) => ({ id: z.id, b: z.b, g: decode(z.g) }))).catch(() => { muFile = null; return null; }));
   // Throws when a file it needs didn't load (try again later), null when the water isn't closed today.
   const inTime = (p) => Promise.race([p, new Promise((r) => setTimeout(() => r(null), 8000))]);
-  async function bcShutAt(name, lat, lon, region) {
+  async function bcShutAt(name, lat, lon, region, on) {
     const j = await inTime(loadOnce("bcregs"));
     if (!j) throw new Error("synopsis not loaded");
     const rows = j.regions[region];
     const mine = rows ? rows.filter((r) => sameWater(r[0], name) && !/TRIBUTARIES/i.test(r[0]) && !ROW_PART.test(r[0])) : [];
-    const shut = mine.map((r) => [r, r[2].map(bcShut).find(Boolean)]).filter((x) => x[1]);
+    const shut = mine.map((r) => [r, r[2].map((x) => bcShut(x, on)).find(Boolean)]).filter((x) => x[1]);
     if (!shut.length) return null;
     const mus = await inTime(loadMU());
     if (!mus) throw new Error("management units not loaded");
@@ -1568,9 +1568,9 @@ html body #fishPane #fsToday #fsNow:not([hidden])::before { content: none; }
     return { row: hit[0], t: hit[1] };
   }
   // The rule that closes this water today, with its source: { rule, src, url }, or null.
-  async function shutToday(name, lat, lon, here, prov, w) {
+  async function shutToday(name, lat, lon, here, prov, w, on) {
     if (prov === "bc" && name) {
-      const z = here.find((x) => x.k === "bc"), x = z && await bcShutAt(name, lat, lon, z.id);
+      const z = here.find((x) => x.k === "bc"), x = z && await bcShutAt(name, lat, lon, z.id, on);
       if (!x) return null;
       const reg = BC_REGION[z.id] || [z.id, ""];
       return { rule: `${titleCase(x.row[0])}: ${x.t}`, src: `BC Freshwater Fishing Regulations Synopsis, Region ${reg[0]}`, url: reg[1] ? `${BC_PDF}${reg[1]}.pdf` : "" };
@@ -1579,7 +1579,7 @@ html body #fishPane #fsToday #fsNow:not([hidden])::before { content: none; }
     // own lines don't name follow the zone).
     if (prov === "qc" && w && w.qcId) {
       const j = await loadOnce("qcrules"), own = j && j.waters[w.qcId], z = here.find((x) => x.k === "qc"), zr = (j && z && j.zones[z.id]) || [];
-      const st = (rows) => rows.map((r) => (/prohibited/i.test(r[2]) ? false : openToday(r[0])));
+      const st = (rows) => rows.map((r) => (/prohibited/i.test(r[2]) ? false : openToday(r[0], on)));
       const a = st(own || []), b = st(zr);
       if (!a.length || !b.length || !a.every((x) => x === false) || !b.every((x) => x === false)) return null;
       const nm = String(w.name || "").replace(/\s*\(\d.*?\)\s*$/, "");
@@ -2633,7 +2633,18 @@ html body #fishPane #fsToday #fsNow:not([hidden])::before { content: none; }
       const l = g ? lightOf(g, readings.get(g[0])) : null;
       return l && l !== "none" ? l : null;
     },
-    bcShut: (t) => bcShut(t),   // phone test
+    bcShut: (t, on) => bcShut(t, on),   // phone test
+    // A BC water its own synopsis line closes on one of a trip's days ("YYYY-MM-DD"): { day, rule, src, url }, or null.
+    async shutOn(lat, lon, name, days) {
+      if (!name || !days || !days.length) return null;
+      const here = zonesAt(await loadZones(), lat, lon), prov = provinceAt(lat, lon, here);
+      if (prov !== "bc") return null;
+      for (const d of days) {
+        const x = await shutToday(name, lat, lon, here, prov, null, `${d}T12:00:00`);
+        if (x) return { day: d, ...x };
+      }
+      return null;
+    },
     // The Today card (today.js): the best few waters near the spot (null until the spot and the data are in).
     todayTop(n = 3) {
       const got = todayCands();

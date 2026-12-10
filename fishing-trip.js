@@ -129,7 +129,7 @@
       gpxExtra: (t, trk, wpt) => (t.launch ? wpt(t.launch.lat, t.launch.lon, `Launch: ${t.launch.name}`) : ""),
       offBase: (t) => (t.hut && t.hut.name) || t.name || t.id,
       offUrls: () => [],
-      onTp, nearList, datesChanged: () => {},
+      onTp, nearList, datesChanged: (t) => loadFacts(t),
       listInfo: (t) => { const n = allCatches(t).length; return n ? ` · ${n} fish` : ""; },
       listNote: () => `Or start from the water: tap a lake or river on the map, then <b>🎣 Plan a fishing trip here</b> on its card, or pick a stocked water near the middle of the map:`,
     };
@@ -226,9 +226,12 @@
   async function loadFacts(t) {
     const c = at(t);
     if (!c) return;
-    const [r, st] = await Promise.all([F.rules(c[0], c[1]).catch(() => null), F.stockedNear(c[0], c[1], 5).catch(() => null)]);
+    // A water its own BC synopsis line closes on one of the trip's days leads the Rules (Fishing review B6, 2026-12-10:
+    // the trip list offered Alta Lake, closed Dec 1 to Mar 31, with nothing said on a December trip).
+    const shutOn = F.shutOn ? F.shutOn(c[0], c[1], t.hut.name, t.date ? E.tripDates(t) : []).catch(() => null) : Promise.resolve(null);
+    const [r, st, shut] = await Promise.all([F.rules(c[0], c[1]).catch(() => null), F.stockedNear(c[0], c[1], 5).catch(() => null), shutOn]);
     const x = E.tripById(t.id) || t;
-    if (r) x.rulesSnap = { at: Date.now(), ...r };
+    if (r) x.rulesSnap = { at: Date.now(), ...r, shut: shut || null };
     if (st) x.stockSnap = st.slice(0, 4).map((s) => ({ n: s.n, d: Math.round(s.d * 10) / 10, last: s.last || "", sp: (s.sp || []).slice(0, 4) }));
     E.putTrip(x, true);
     if (cur() === x) { renderPart("tpRules", "Rules and licence", rulesHtml); renderPart("tpWater", "Launches and stocking", waterHtml); E.renderPack(); }
@@ -241,7 +244,10 @@
     const lic = r.lic.length ? `<ul class="tp-lic">${r.lic.map((l) => `<li><b>${esc(l.n)}</b>${l.url ? ` · <a href="${esc(l.url)}" target="_blank" rel="noopener">Buy or check</a>` : ""}${l.why ? `<small>${esc(l.why)}</small>` : ""}</li>`).join("")}</ul>` : "";
     const ticks = who.length ? `<p class="sk-note">Tap each person once they have their licence for these dates:</p><div class="tp-split" role="group" aria-label="Who has a licence">${who.map((n) => `<button type="button" class="tp-chip" data-lic="${esc(n)}" aria-pressed="${!!has[n]}">${esc(n)}</button>`).join("")}</div>`
       : `<label class="tp-check"><input type="checkbox" data-licme="1" ${has.me ? "checked" : ""}> <span>I have my licence for these dates</span></label>`;
-    return `${r.nofish ? `<div class="tp-warn bad"><b>Part of this place is an ecological reserve</b><small>Fishing there needs a permit: see the rules below.</small></div>` : ""}
+    const sh = r.shut && t.date && E.tripDates(t).includes(r.shut.day) ? r.shut : null;   // dates moved since: the next look decides
+    return `${sh ? `<div class="tp-warn bad"><b>Closed to fishing on ${esc(E.dayWord(sh.day))}</b><small>${esc(sh.rule)}</small>
+      <small>Its own rules in the regulations close this water that day. The official rules and in-season changes decide.</small>
+      <small><span>Source:</span> ${sh.url ? `<a href="${esc(sh.url)}" target="_blank" rel="noopener">${esc(sh.src)}</a>` : `<span>${esc(sh.src)}</span>`}</small></div>` : ""}${r.nofish ? `<div class="tp-warn bad"><b>Part of this place is an ecological reserve</b><small>Fishing there needs a permit: see the rules below.</small></div>` : ""}
       ${lic}${ticks}
       ${r.html ? `<details class="tp-pack"><summary>Official rules for ${esc(r.provName || "this place")}</summary>${r.html.replace(/^<h4>[\s\S]*?<\/h4>/, "")}</details>` : r.regs ? `<p><a href="${esc(r.regs)}" target="_blank" rel="noopener">${esc(r.provName)} fishing regulations</a></p>` : ""}
       <p class="sk-note">A guide, not the law: links to each province's and Canada's own rules, from their open data, which can be late or simplified. Check the regulations and any in-season changes for this water before you fish. Each person's tick is the group's own note; the app doesn't check licences.</p>`;

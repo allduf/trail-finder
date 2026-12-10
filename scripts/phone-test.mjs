@@ -4959,6 +4959,14 @@ async function fishShutCheck() {
     await wait(2500);
     if (await page.evaluate(() => !!document.querySelector("#fsSpot .fs-stop"))) throw new Error("Alta Lake's card says closed in July");
   }, 300);
+  // A fishing trip's Rules say a water is closed on its dates (review B6, 2026-12-10: the trips list offered Alta Lake
+  // for a December trip with nothing said).
+  await step(p, "cards", "Fishing trip: closed on its dates leads the Rules", async () => {
+    const r = await page.evaluate(async ([a, b]) => { const f = window.tfFish.trip.shutOn; return f ? [await f(a, b, "Alta Lake", ["2026-07-10", "2026-12-12"]), await f(a, b, "Alta Lake", ["2026-07-10", "2026-07-11"])] : null; }, ALTA);
+    if (!r) throw new Error("tfFish.trip.shutOn is missing");
+    if (!r[0] || r[0].day !== "2026-12-12") throw new Error(`a July 10 + Dec 12 trip at Alta Lake: ${JSON.stringify(r[0])}, wanted closed on 2026-12-12`);
+    if (r[1]) throw new Error("a July trip at Alta Lake reads closed");
+  }, 300);
   await p.ctx.close();
 }
 

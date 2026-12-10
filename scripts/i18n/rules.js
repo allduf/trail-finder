@@ -40,6 +40,9 @@
     // Fishing's "Closed to fishing now" lead (fishing.js shutToday, 2026-12-10).
     [/^(.+): every season in its rules and its zone's is closed today$/, "$1 : toutes les saisons de ses règles et de sa zone sont fermées aujourd'hui"],
     [/^Rain or snow today: (\d+) mm$/, "Pluie ou neige aujourd'hui : $1 mm"],
+    // A fishing trip's day closed by the water's own line (fishing-trip.js rulesHtml, 2026-12-10): "Sat, Dec 12".
+    [new RegExp("^Closed to fishing on (Sun|Mon|Tue|Wed|Thu|Fri|Sat), (" + MONRE + " \\d{1,2})$"), function (m, d, x) {
+      return "Fermé à la pêche le " + { Sun: "dim.", Mon: "lun.", Tue: "mar.", Wed: "mer.", Thu: "jeu.", Fri: "ven.", Sat: "sam." }[d] + " " + dt(x); }],
     [/^BC Freshwater Fishing Regulations Synopsis, Region (\d)$/, "Synopsis de la réglementation de la pêche en eau douce de la C.-B., région $1"],
     [/^of about (.+?)( of riding \(estimate\))?\.( \(you didn't say how long: type it, like “250 km loop”\))? The app picks two points on the way to make it that long, checked with the route planner: (gas stations|gas stations, campsites or BC rec sites)\.$/, function (m, x, r, g, k) {
       return "d'environ " + x + (r ? " de route (estimation)" : "") + "." + (g ? " (vous n'avez pas dit quelle longueur : tapez-la, comme « boucle de 250 km »)" : "") + " L'app choisit deux points en chemin pour lui donner cette longueur, vérifiés avec le planificateur d'itinéraire : " + (k === "gas stations" ? "des stations-service" : "des stations-service, des terrains de camping ou des sites récréatifs de la C.-B.") + "."; }],
