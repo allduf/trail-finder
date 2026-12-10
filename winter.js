@@ -516,7 +516,7 @@ body:not(.sport-ski) .lm-ski { display: none !important; }
 .lm-ski .sk-layer small { display: block; color: var(--muted); font-size: .74rem; line-height: 1.25; font-weight: 400; }
 .lm-ski .sk-lic { width: 22px; height: 22px; border-radius: 6px; box-sizing: border-box; display: grid; place-items: center; font-size: 12px; line-height: 1; color: #fff; }
 .lm-ski .sk-sw, .map-tools .layers-menu .lm-ski .sk-slot button::after { appearance: none; -webkit-appearance: none; width: 40px; height: 24px; border-radius: 999px; margin: 0; flex: none; cursor: pointer; transition: background .15s;
-  background: radial-gradient(circle at 12px 50%, #fff 8.5px, transparent 9.5px), var(--line); box-shadow: none; }
+  background: radial-gradient(circle at 12px 50%, #fff 8.5px, transparent 9.5px), var(--sw-off, var(--line)); box-shadow: none; }
 .map-tools .layers-menu .lm-ski .sk-slot button::after { content: ""; padding: 0; }
 .lm-ski .sk-sw:checked, .map-tools .layers-menu .lm-ski .sk-slot button[aria-pressed="true"]::after { background: radial-gradient(circle at 28px 50%, #fff 8.5px, transparent 9.5px), #2f8a3e; }   /* every Layers switch is the same green in every sport (alex 2026-11-26) */
 .lm-ski .sk-sw:focus-visible, .lm-ski .sk-slot button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }

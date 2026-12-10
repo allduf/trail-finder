@@ -250,7 +250,7 @@ body.sport-hike .leaflet-bottom.leaflet-right { max-width: calc(100% - 120px); }
 .hk-mapkey .hk-keybox .tf-pin.hk-kpin { display: inline-grid; width: 18px; height: 18px; border-radius: 5px; border-width: 1.5px; margin-right: 6px; vertical-align: -4px; }
 .hk-mapkey .hk-keybox .tf-pin.hk-kpin > svg { width: 11px; height: 11px; }
 .hk-gl { z-index: 2; }
-.lm-hike .hk-sw { appearance: none; -webkit-appearance: none; width: 40px; height: 24px; border-radius: 999px; background: var(--line); position: relative; cursor: pointer; margin: 0; flex: none; transition: background .15s; }
+.lm-hike .hk-sw { appearance: none; -webkit-appearance: none; width: 40px; height: 24px; border-radius: 999px; background: var(--sw-off, var(--line)); position: relative; cursor: pointer; margin: 0; flex: none; transition: background .15s; }
 .lm-hike .hk-sw::after { content: ""; position: absolute; top: 3px; left: 3px; width: 18px; height: 18px; border-radius: 50%; background: #fff; box-shadow: 0 1px 2px #0004; transition: left .15s; }
 .lm-hike .hk-sw:checked { background: #2f8a3e; }   /* every Layers switch is the same green in every sport (alex 2026-11-26) */
 .lm-hike .hk-sw:checked::after { left: 19px; }`;

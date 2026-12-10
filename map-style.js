@@ -23,6 +23,9 @@
   // Topo: brighter woods and stronger elevation lines, the look of the old Topo pictures (OpenTopoMap).
   const TOPO = { ...MAP, land: "#f5f5ec", wood: "#c9e2a6", grass: "#e3efc8", scrub: "#d6e5b8", contour: "#b88a5c", contourText: "#8a6236" };
   const name = ["coalesce", ["get", "name_en"], ["get", "name:latin"], ["get", "name"]];
+  // Borders: some boundary pieces (Lake Simcoe, Fishing review 2026-12-10) carry no admin_level; a bare ["get"] in the number
+  // comparison wrote "Expected value to be of type number, but found null instead." to the console in every sport.
+  const adminUpTo4 = ["<=", ["coalesce", ["get", "admin_level"], 99], 4];
 
   // Elevation lines for Topo: maplibre-contour (vendor/, see SOURCES.md), the same set-up as ADV topo (adv-map.js).
   let contourUrl = null;
@@ -128,7 +131,7 @@
       layers.push(
         road("sat-minor", [cls("minor", "service", "track", "tertiary", "secondary")], "#ffffff", W(10, 0.5, 18, 4), { minzoom: 11, paint: { "line-opacity": 0.45 } }),
         road("sat-major", [cls("primary", "trunk", "motorway")], "#ffe7a8", W(6, 0.6, 18, 7), { paint: { "line-opacity": 0.6 } }),
-        { id: "border", type: "line", source: "omt", "source-layer": "boundary", filter: ["<=", ["get", "admin_level"], 4], paint: { "line-color": "#ffffff", "line-opacity": 0.6, "line-width": 1, "line-dasharray": [3, 2] } });
+        { id: "border", type: "line", source: "omt", "source-layer": "boundary", filter: adminUpTo4, paint: { "line-color": "#ffffff", "line-opacity": 0.6, "line-width": 1, "line-dasharray": [3, 2] } });
     } else {
       const minorCls = cls("minor", "service");
       layers.push(
@@ -147,7 +150,7 @@
         road("primary", [cls("primary")], C.primary, W(6, 0.8, 18, 18)),
         road("trunk-case", [cls("trunk", "motorway")], ["match", ["get", "class"], "motorway", C.motorwayCase, C.trunkCase], W(5, 1.4, 18, 24)),
         road("trunk", [cls("trunk", "motorway")], ["match", ["get", "class"], "motorway", C.motorway, C.trunk], W(5, 1, 18, 20)),
-        { id: "border", type: "line", source: "omt", "source-layer": "boundary", filter: ["<=", ["get", "admin_level"], 4], paint: { "line-color": C.border, "line-width": W(3, 0.8, 12, 2.5), "line-dasharray": [4, 2] } });
+        { id: "border", type: "line", source: "omt", "source-layer": "boundary", filter: adminUpTo4, paint: { "line-color": C.border, "line-width": W(3, 0.8, 12, 2.5), "line-dasharray": [4, 2] } });
     }
     // Names: placed again by the map at every turn, so they always read the right way up.
     layers.push(

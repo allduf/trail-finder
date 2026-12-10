@@ -133,7 +133,7 @@ body.sport-fish .leaflet-ridesPane-pane { display: none; }
 :is(#fishPane, .lm-fish) .fs-layer small { display: block; color: var(--muted); font-size: .74rem; line-height: 1.25; }
 :is(#fishPane, .lm-fish) .fs-layer small.z { color: var(--muted); font-style: italic; }
 :is(#fishPane, .lm-fish) .fs-ic { width: 30px; height: 30px; border-radius: 9px; display: grid; place-items: center; box-sizing: border-box; box-shadow: inset 0 0 0 1px #ffffff2e, 0 1px 3px #0003; }
-:is(#fishPane, .lm-fish) .fs-sw { appearance: none; -webkit-appearance: none; width: 40px; height: 24px; border-radius: 999px; background: var(--line); position: relative; cursor: pointer; margin: 0; flex: none; transition: background .15s; }
+:is(#fishPane, .lm-fish) .fs-sw { appearance: none; -webkit-appearance: none; width: 40px; height: 24px; border-radius: 999px; background: var(--sw-off, var(--line)); position: relative; cursor: pointer; margin: 0; flex: none; transition: background .15s; }
 :is(#fishPane, .lm-fish) .fs-sw::after { content: ""; position: absolute; top: 3px; left: 3px; width: 18px; height: 18px; border-radius: 50%; background: #fff; box-shadow: 0 1px 2px #0004; transition: left .15s; }
 :is(#fishPane, .lm-fish) .fs-sw:checked { background: #2f8a3e; }   /* every Layers switch is the same green in every sport (alex 2026-11-26) */
 :is(#fishPane, .lm-fish) .fs-sw:checked::after { left: 19px; }
