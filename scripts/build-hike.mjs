@@ -303,9 +303,15 @@ function build(els, box) {
 
 mkdirSync(DATA, { recursive: true });
 const stale = (old) => !old || Date.now() - Date.parse(old.builtAt) > FRESH_HOURS * 3600e3;
+// A file whose parks couldn't be fetched when it was built is asked again on every run, parks only (Fable bug hunt
+// 2026-12-10: Whistler, Squamish, the Sunshine Coast and Princeton had no parks for a week after one failed answer, so
+// every hike card there waited on a live lookup).
+const noParks = (old) => !!old && !Array.isArray(old.pk);
+const parksOnly = (old) => noParks(old) && !stale(old) && old.rules === RULES;
 const todo = ZONES.filter((z) => !ONLY || ONLY.includes(z.id)).map((z) => ({ z, old: readJson(`hike-${z.id}.json`), oldP: readJson(`hike-places-${z.id}.json`) }))
-  .filter(({ old, oldP }) => stale(old) || old.rules !== RULES || stale(oldP))
-  .sort((a, b) => (a.old ? Date.parse(a.old.builtAt) : 0) - (b.old ? Date.parse(b.old.builtAt) : 0));
+  .filter(({ old, oldP }) => stale(old) || old.rules !== RULES || stale(oldP) || noParks(old))
+  // The files that only lack their parks first (one small question each), then the oldest.
+  .sort((a, b) => (parksOnly(b.old) ? 1 : 0) - (parksOnly(a.old) ? 1 : 0) || (a.old ? Date.parse(a.old.builtAt) : 0) - (b.old ? Date.parse(b.old.builtAt) : 0));
 log(`${todo.length} of ${ZONES.length} zones to build`);
 let built = 0, failed = 0;
 for (const { z, old, oldP } of todo) {
@@ -317,10 +323,17 @@ for (const { z, old, oldP } of todo) {
       const f = build(await fetchBox(z.box), z.box);
       if (!f.w.length) throw new Error("no trails at all (OpenStreetMap answered empty)");
       markBikes(f, z.id);
-      await addParks(f, z.box);
+      // No answer for the parks: the last file's, by trail, so a card doesn't lose its park for a week.
+      if (!(await addParks(f, z.box)) && old && Array.isArray(old.pk)) {
+        const was = new Map(old.w.map((w) => [w.id, w.k]));
+        f.pk = old.pk; f.w.forEach((w) => { w.k = was.get(w.id) || []; });
+        log("  parks: kept the last file's");
+      }
       writeFileSync(new URL(`hike-${z.id}.json`, DATA), JSON.stringify(f));
       log(`  ${f.w.length} trails, ${f.r.length} hiking routes, ${Math.round(JSON.stringify(f).length / 1024)} KB`);
       trails = f;
+    } else if (noParks(old) && (await addParks(old, z.box))) {
+      writeFileSync(new URL(`hike-${z.id}.json`, DATA), JSON.stringify(old));
     }
     if (trails && (stale(oldP) || trails !== old) && !outOfTime()) {
       const p = buildPlaces(await fetchPlaces(z.box), trails.w);
