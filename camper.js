@@ -198,5 +198,13 @@ dialog.cv-dlg .cv-small { font-size: .78rem; color: var(--muted); }
   const lm = document.getElementById("layersMenu");
   if (lm) new MutationObserver(() => { if (!btn.isConnected) place(); }).observe(lm, { childList: true, subtree: true });
   window.tfCamper = { open, sync };
+  // Offline maps (offline.js) saved in Skiing in Japan keep the camper stops of the area too (alex's camper van trip in
+  // Hokkaido, 2026-12-10: no signal on many roads). box: [south, west, north, east].
+  window.tfCamperOffline = async (box) => {
+    if (!(box[2] > 24 && box[0] < 46.5 && box[3] > 122 && box[1] < 146.5)) return { data: [], tiles: [] };
+    const d = await loadIdx();
+    const keys = Object.entries((d && d.tiles) || {}).filter(([, t]) => t.box[0] <= box[2] && t.box[2] >= box[0] && t.box[1] <= box[3] && t.box[3] >= box[1]).map(([k]) => k);
+    return { data: ["jp/c/index", ...keys.map((k) => "jp/c/" + k)].map((n) => new URL(`${n}.json`, location.href).href), tiles: [] };
+  };
   sync();
 })();
