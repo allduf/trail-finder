@@ -282,7 +282,7 @@ html body #fishPane #fsToday #fsNow:not([hidden])::before { content: none; }
       <button type="button" class="fs-act" data-act="catch">${svg(IC.fish)}Save a catch</button>
       <button type="button" class="fs-act" data-act="truck">${svg(IC.truck)}Truck</button>
       <button type="button" class="fs-act" data-act="log">${svg(IC.log)}Fishing log</button>
-      <button type="button" class="fs-act tf-phone" data-act="bait">${svg(IC.bug)}Bait</button>
+      <button type="button" class="fs-act tf-phone" data-act="bait">${svg(IC.bug)}Hatches</button>
     </div>
     <button type="button" class="fs-now" id="fsNow" hidden></button>
     <div class="fs-card" id="fsSpot" hidden></div>
@@ -1130,6 +1130,8 @@ html body #fishPane #fsToday #fsNow:not([hidden])::before { content: none; }
       + (shown.has("stocked") ? `<b>Stocked waters</b><div>${ip(C.fresh, "stocked")}Stocked in the last 30 days</div><div>${ip(C.stocked, "stocked")}Stocked in the last 3 years</div>` : "")
       + (shown.has("hidden") ? `<b>Hidden spots</b><div>${ip(C.hidden, "hidden")}Walk-in or hike-in water</div>` : "")
       + (shown.has("access") || shown.has("launch") ? `<b>Access</b>${shown.has("access") ? `<div>${ip(C.access, "access")}Fishing spot, pier or dock</div>` : ""}${shown.has("launch") ? `<div>${ip(C.launch, "launch")}Boat launch</div>` : ""}` : "")
+      // Signed lakes' boating zones draw with Boat launches from zoom 12 (review C4, 2026-12-10: the Key didn't say what the orange "No wake" areas were).
+      + (shown.has("launch") ? `<b>Boating zones (signed lakes)</b>${Object.values(BZ).map(([c, n]) => `<div><i style="background:${c}33;border:1.5px solid ${c}"></i>${n}</div>`).join("")}` : "")
       + (shown.has("crown") && window.tfCrown ? `<b>Crown land</b><div>${i(window.tfCrown.COL.crown)}Crown land: public</div><div>${i(window.tfCrown.COL.private)}Private land</div>` : "")
       + (shown.has("tides") ? `<b>Ocean</b><div>${ip(C.tide, "tides")}Tide station</div>` : "")
       + (shown.has("zones") ? `<b>Rules</b><div><i style="border:2px dashed ${C.zone};border-radius:2px"></i>Fishing zone or region</div><div><i style="border:2px dashed ${C.tide};border-radius:2px"></i>Pacific tidal area</div>` : "")
