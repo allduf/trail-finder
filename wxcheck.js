@@ -13,7 +13,12 @@
 // made instead, and the card says it wasn't checked.
 (function () {
   "use strict";
+  // In Japan (alex's trip, 2026-12-10) the Japan Meteorological Agency's own model (MSM 5 km for 4 days, then GSM)
+  // takes Environment Canada's place: GEM there is only its 15 km global model. Still three models, the middle value.
+  // JMA's has no gusts or freezing level: those are the middle of the other two there. Only one of the first two is
+  // asked for in a call, so the first that has a value is the home one (ties, pressure, the icon).
   const MODELS = [
+    ["jma_seamless", "Japan Meteorological Agency (JMA)"],
     ["gem_seamless", "Environment Canada (GEM)"],
     ["ecmwf_ifs025", "ECMWF (Europe)"],
     ["gfs_seamless", "NOAA (GFS)"],
@@ -35,7 +40,7 @@
     const m = v.length >> 1;
     return v.length % 2 ? v[m] : Math.round(((v[m - 1] + v[m]) / 2) * 100) / 100;
   };
-  // The model whose value is the middle one (ties: the first in MODELS, Environment Canada).
+  // The model whose value is the middle one (ties: the first in MODELS that has one: JMA in Japan, else Environment Canada).
   const middleModel = (vals) => {
     const m = median(vals);
     if (m == null) return -1;
@@ -150,9 +155,15 @@
     w.check = { models: have.map((id) => MODELS.find((m) => m[0] === id)[1]), splits: splits(days, today), today };
     return w;
   }
+  // Every place of the call in Japan: JMA, else Environment Canada (tfSOS: risk.js's Japan outline, a box if missing).
+  const inJp = (la, lo) => (window.tfSOS ? window.tfSOS(la, lo).jp : la > 24 && la < 45.6 && lo > 122.9 && lo < 146);
+  const allJp = (u) => {
+    const la = String(u.searchParams.get("latitude") || "").split(",").map(Number), lo = String(u.searchParams.get("longitude") || "").split(",").map(Number);
+    return la.length === lo.length && la.every((x, i) => isFinite(x) && isFinite(lo[i]) && inJp(x, lo[i]));
+  };
   const withModels = (url) => {
     const u = new URL(url);
-    u.searchParams.set("models", IDS.join(","));
+    u.searchParams.set("models", IDS.filter((id) => id !== (allJp(u) ? "gem_seamless" : "jma_seamless")).join(","));
     return u.toString();
   };
   const isRefusal = (st) => st === 429;
@@ -497,7 +508,7 @@
     let h = `<p class="${cls}"><span>Middle value of ${c.models.length} weather models checked against each other:</span> <span>${c.models.map(esc).join(", ")}</span><span>. Still an estimate.</span></p>`;
     return h + splitList(c, cls);
   }
-  window.tfWx = { MODELS, getChecked, blendOne, noteHtml, median, blendAt };
+  window.tfWx = { MODELS, getChecked, blendOne, noteHtml, median, blendAt, withModels };
   const st = document.createElement("style");
   st.textContent = ".wx-check{font-size:12px;color:#5d6670;margin:6px 0 0;line-height:1.35}ul.wx-check{padding-left:18px;margin:2px 0 0}.wx-split{color:#8a5a00}";
   (document.head || document.documentElement).appendChild(st);

@@ -58,6 +58,20 @@ ok(parsePost({ ...JSON.parse(F("niseko-115.json"))[0], title: { rendered: "Seaso
   ok(ca && !ca.jp && ca.tel === "911", `Whistler emergency: ${ca && ca.call}`);
 }
 
+// Weather in Japan (2026-12-10, alex's trip): the cross-check asks JMA's model there instead of Environment Canada's
+// global one, still three models; Canada stays GEM, ECMWF, GFS. wxcheck.js read without a page.
+{
+  const w = {}, stub = { createElement: () => ({}), head: { appendChild() {} }, documentElement: { appendChild() {} } };
+  try { new Function("window", "document", readFileSync(new URL("../wxcheck.js", import.meta.url), "utf8"))(w, stub); } catch {}
+  const X = w.tfWx, m = (la, lo) => X && X.withModels && new URL(X.withModels(`https://api.open-meteo.com/v1/forecast?latitude=${la}&longitude=${lo}&daily=snowfall_sum`)).searchParams.get("models");
+  ok(m(42.86, 140.70) === "jma_seamless,ecmwf_ifs025,gfs_seamless", `Niseko weather models: ${m(42.86, 140.70)}`);
+  ok(m(50.12, -122.95) === "gem_seamless,ecmwf_ifs025,gfs_seamless", `Whistler weather models: ${m(50.12, -122.95)}`);
+  ok(m("42.86,50.12", "140.70,-122.95") === "gem_seamless,ecmwf_ifs025,gfs_seamless", "a call with a place outside Japan keeps GEM");
+  const j = { utc_offset_seconds: 32400, daily: { time: ["2026-12-11"], snowfall_sum_jma_seamless: [12], snowfall_sum_ecmwf_ifs025: [4], snowfall_sum_gfs_seamless: [30] } };
+  const b = X && X.blendOne(j);
+  ok(b && b.daily.snowfall_sum[0] === 12 && b.check.models[0] === "Japan Meteorological Agency (JMA)" && b.check.models.length === 3, `Niseko blend: ${b && JSON.stringify([b.daily.snowfall_sum, b.check.models])}`);
+}
+
 // JMA's warnings by town (japan-snow.js tfJmaParse, Fable review 2026-12-10): JMA's Shiribeshi file of 2026-12-11 04:06
 // (snow accretion advisory, code 26, in Kutchan and Niseko), a lifted one, a continuing one, a downgrade, a town the
 // file doesn't name, and an empty file.
