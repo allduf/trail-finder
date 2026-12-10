@@ -11,8 +11,10 @@
 
 import { createSign } from "node:crypto";
 import { appendFile } from "node:fs/promises";
+import { appendFileSync } from "node:fs";
 
-const { ASC_KEY_ID, ASC_ISSUER_ID } = process.env;
+// Pasted secrets often carry a stray space or line break (ios-app.yml trims them the same way).
+const ASC_KEY_ID = (process.env.ASC_KEY_ID || "").replace(/\s+/g, ""), ASC_ISSUER_ID = (process.env.ASC_ISSUER_ID || "").replace(/\s+/g, "");
 const GROUP = process.env.GROUP || "Friends", BUNDLE = process.env.BUNDLE || "com.allduf.trailfinder";
 const BUILD = String(process.env.BUILD || "").trim();
 const NOTIFY = process.env.NOTIFY === "1" || process.env.NOTIFY === "true";
@@ -51,10 +53,16 @@ async function asc(path, method = "GET", data, okStatus = []) {
 const sleep = (ms) => new Promise((res) => setTimeout(res, ms));
 const log = [];
 const say = (s) => { console.log(s); log.push(s); };
+let summed = false;
 async function summary() {
+  if (summed) return;
+  summed = true;
   if (process.env.GITHUB_STEP_SUMMARY) await appendFile(process.env.GITHUB_STEP_SUMMARY, `## TestFlight "${GROUP}"\n\n${log.map((l) => `- ${l}`).join("\n")}\n`);
 }
 
+// The job summary is written even when a step below fails, so it shows how far it got.
+process.on("exit", (code) => { if (code && process.env.GITHUB_STEP_SUMMARY && !summed) { summed = true;
+  appendFileSync(process.env.GITHUB_STEP_SUMMARY, `## TestFlight "${GROUP}"\n\n${log.map((l) => `- ${l}`).join("\n")}\n- Stopped with an error: see the log.\n`); } });
 const app = (await asc(`/v1/apps?filter[bundleId]=${encodeURIComponent(BUNDLE)}&limit=1`)).data[0];
 if (!app) throw new Error(`No app with bundle id ${BUNDLE}`);
 const groups = (await asc(`/v1/apps/${app.id}/betaGroups?limit=200`)).data;
@@ -67,11 +75,22 @@ async function findBuild() {
   const q = BUILD ? `&filter[version]=${encodeURIComponent(BUILD)}` : "";
   return (await asc(`/v1/builds?filter[app]=${app.id}${q}&sort=-uploadedDate&limit=1&include=buildBetaDetail`));
 }
-let found, build;
+// Emails off as soon as the build shows up (it can be changed while Apple still processes it), and again once processed.
+async function emailsOff(found) {
+  const b = found.data[0];
+  const d = (found.included || []).find((i) => i.type === "buildBetaDetails")
+    || (await asc(`/v1/builds/${b.id}/buildBetaDetail`)).data;
+  if (d.attributes.autoNotifyEnabled !== false) {
+    await asc(`/v1/buildBetaDetails/${d.id}`, "PATCH", { data: { type: "buildBetaDetails", id: d.id, attributes: { autoNotifyEnabled: false } } });
+  }
+  return d;
+}
+let found, build, early = false;
 const until = Date.now() + WAIT_MIN * 60000;
 for (;;) {
   found = await findBuild();
   build = found.data[0];
+  if (build && !early) { try { await emailsOff(found); early = true; } catch (e) { console.log(`Emails off not taken yet (${e.message.slice(0, 120)}), trying again after processing.`); } }
   const state = build && build.attributes.processingState;
   if (state === "VALID") break;
   if (state === "FAILED" || state === "INVALID") throw new Error(`Build ${BUILD || build.attributes.version}: Apple's processing says ${state}.`);
@@ -90,11 +109,7 @@ if (build.attributes.usesNonExemptEncryption == null) {
 }
 
 // 3. Emails off: "Automatically notify testers" unticked for this build, before it reaches any tester.
-let detail = (found.included || []).find((i) => i.type === "buildBetaDetails")
-  || (await asc(`/v1/builds/${build.id}/buildBetaDetail`)).data;
-if (detail.attributes.autoNotifyEnabled !== false) {
-  await asc(`/v1/buildBetaDetails/${detail.id}`, "PATCH", { data: { type: "buildBetaDetails", id: detail.id, attributes: { autoNotifyEnabled: false } } });
-}
+let detail = await emailsOff(found);
 say("Automatic tester emails: off.");
 
 // 4. "What to Test" (external builds need it): carry over the text of the newest earlier build in the group.
@@ -123,8 +138,16 @@ say(`In the group "${GROUP}": yes.`);
 detail = (await asc(`/v1/buildBetaDetails/${detail.id}`)).data;
 let ext = detail.attributes.externalBuildState;
 if (ext === "READY_FOR_BETA_SUBMISSION" || ext === "MISSING_EXPORT_COMPLIANCE") {
-  const r = await asc("/v1/betaAppReviewSubmissions", "POST", { data: { type: "betaAppReviewSubmissions", relationships: { build: { data: { type: "builds", id: build.id } } } } }, [409]);
-  say(r.status === 409 ? "Beta App Review: already submitted." : "Beta App Review: submitted.");
+  // Apple can take a moment to take in the export compliance answer above: 422 means not yet, so it tries again.
+  let r;
+  for (let i = 0; i < 6; i++) {
+    r = await asc("/v1/betaAppReviewSubmissions", "POST", { data: { type: "betaAppReviewSubmissions", relationships: { build: { data: { type: "builds", id: build.id } } } } }, [409, 422]);
+    if (r.status !== 422) break;
+    console.log(`Apple isn't ready for the review request yet (${r.text.slice(0, 160)}), trying again in 30 s.`);
+    await sleep(30000);
+  }
+  if (r.status === 422) throw new Error(`Beta App Review submission refused: ${r.text.slice(0, 300)}`);
+  say(DRY ? "Beta App Review: would submit." : r.status === 409 ? "Beta App Review: already submitted." : "Beta App Review: submitted.");
   if (!DRY) { await sleep(5000); ext = (await asc(`/v1/buildBetaDetails/${detail.id}`)).data.attributes.externalBuildState; }
 }
 say(`External state now: ${String(ext || "unknown").toLowerCase().replace(/_/g, " ")}.`);

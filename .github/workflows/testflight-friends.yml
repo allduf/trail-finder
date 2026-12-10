@@ -5,6 +5,7 @@ name: TestFlight Friends
 # alex sends one email himself when a build is worth trying: App Store Connect > TestFlight > the build > Notify Testers,
 # or run this workflow by hand (Actions > TestFlight Friends > Run workflow) with the build number and "notify" ticked.
 # See scripts/testflight-friends.mjs. Uses the same App Store Connect key secrets as ios-app.yml.
+# On a pull request that changes it: syntax check only, no Apple key.
 # Light job (no simulator, no build): it doesn't take a heavy-test slot.
 on:
   workflow_run:
@@ -26,8 +27,9 @@ on:
 permissions:
   contents: read
 
+# One run per build: a newer build never replaces a run still waiting for Apple to process the one before.
 concurrency:
-  group: testflight-friends
+  group: testflight-friends-${{ github.event_name }}-${{ github.event.workflow_run.run_number || inputs.build || github.ref }}
   cancel-in-progress: false
 
 jobs:
@@ -43,7 +45,12 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
+      - name: Check the script
+        if: github.event_name == 'pull_request'
+        # A pull request never gets the Apple key (same as ios-app.yml): it only checks the script reads.
+        run: node --check scripts/testflight-friends.mjs
       - name: Put the build in Friends, emails off
+        if: github.event_name != 'pull_request'
         env:
           ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
           ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
@@ -51,7 +58,5 @@ jobs:
           # The build number is the "iPhone app" run number (ios-app.yml sets CURRENT_PROJECT_VERSION to it).
           BUILD: ${{ github.event_name == 'workflow_run' && github.event.workflow_run.run_number || inputs.build }}
           NOTIFY: ${{ github.event_name == 'workflow_dispatch' && inputs.notify && '1' || '' }}
-          # A pull request only reads (newest build, nothing changed), to check the script against Apple.
-          DRY: ${{ github.event_name == 'pull_request' && '1' || '' }}
-          WAIT_MIN: ${{ github.event_name == 'pull_request' && '1' || '60' }}
+          WAIT_MIN: "60"
         run: node scripts/testflight-friends.mjs
