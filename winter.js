@@ -3027,6 +3027,7 @@ body:not(.sport-ski) details.legend.sk-key { display: none !important; }
       ${tags.plain}<span id="skNear"></span></dl>
       ${isHut || r.area ? "" : `<div class="sk-sec" id="skCheck"><h4>Avalanche check</h4><p class="sk-note">Working out the terrain…</p></div>`}
       ${isHut ? "" : `<div class="sk-sec" id="skElev"><h4>${isRoute ? "Slopes" : "Elevation"}</h4><p class="sk-note">Loading heights…</p></div>`}
+      ${r.kind === "parking" || r.kind === "trailhead" ? `<div class="sk-sec rr-box" id="skTrailNotes"></div>` : ""}
       <div class="sk-sec" id="skLocal" hidden></div>
       <div class="sk-sec" id="skAvy"></div>
       <div class="sk-sec" id="skWx"><h4>Weather</h4><p class="sk-note">Loading the forecast…</p></div>
@@ -3056,6 +3057,9 @@ body:not(.sport-ski) details.legend.sk-key { display: none !important; }
         .finally(() => { flyBtn.disabled = false; });
     });
     window.dispatchEvent(new CustomEvent("tf:ski-select", { detail: { item: r, el: $("skLocal") } }));   // rogers.js: permit areas, huts
+    // Trailhead notes from skiers (road-reports.js, set "ski"): parking plowed or full, snow on the road, a skin track.
+    const tn = $("skTrailNotes");
+    if (tn) loadJs("road-reports").then(() => { const R = window.tfRoadReports; if (R && R.fill && tn.isConnected) R.fill(tn, { lat: r.lat, lon: r.lon, set: "ski", isCurrent: () => selected === r }); }).catch(() => {});
     d.querySelector(".sk-x").addEventListener("click", unselect);
     const fol = $("skFollow");
     const goNow = () => { if (plan.on) setPlanning(false); window.tfRide.follow(r.info ? chain(group) : group.flatMap((x) => x.lines), title); };
@@ -6501,7 +6505,7 @@ body:not(.sport-ski) details.legend.sk-key { display: none !important; }
     showHut: async (lat, lon) => {
       if (sport !== "ski") setSport("ski");
       await loadSki();
-      const h = (ski?.huts || []).find((x) => Math.abs(x.lat - lat) < 1e-5 && Math.abs(x.lon - lon) < 1e-5);
+      const h = [...(ski?.huts || []), ...(ski?.parking || [])].find((x) => Math.abs(x.lat - lat) < 1e-5 && Math.abs(x.lon - lon) < 1e-5);
       if (h) select(h, true); else map.setView([lat, lon], 14);
     },
     // notify.js (the bell's avalanche alerts): the forecast areas as this page has them, live bulletins and Avalanche

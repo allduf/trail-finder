@@ -2124,6 +2124,39 @@ async function sportRun(sport, dev) {
     }, 600);
   }
 
+  // Trailhead notes from skiers on a Skiing parking card (Outmap comparison 2026-12-10, alex chose "Trailhead notes
+  // only"): a skier's "Parking lot full" from today shows there, a rider's washout (road reports only) does not, and the
+  // card fills in 2 s. Supabase is cut off here, so the step answers the reports read itself.
+  if (sport === "ski") {
+    await step(p, sport, "Trailhead notes from skiers on a parking card", async () => {
+      const lot = await page.evaluate(async () => { const l = window.tfSki && window.tfSki.trip && window.tfSki.trip.parkingNear ? await window.tfSki.trip.parkingNear([49.7, -123.1], 400) : []; return l[0] || null; });
+      if (!lot) throw new Error("no Skiing trailhead parking in the Sea to Sky to open");
+      const ago = (h) => new Date(Date.now() - h * 36e5).toISOString();
+      const rows = [{ id: 91, user_id: "a", kind: "lot_full", lat: lot.lat + 0.0005, lon: lot.lon, road_name: null, note: "Full by 8 am", created_at: ago(2) },
+        { id: 92, user_id: "b", kind: "washout", lat: lot.lat, lon: lot.lon + 0.0005, road_name: null, note: null, created_at: ago(3) },
+        { id: 93, user_id: "c", kind: "lot_full", lat: lot.lat, lon: lot.lon - 0.0005, road_name: null, note: null, created_at: ago(30) }];   // past a full lot's 1 day
+      await page.route(/\/rest\/v1\/road_reports/, (r) => r.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(rows) }));
+      try {
+        const t0 = Date.now();
+        await page.evaluate(({ lat, lon }) => window.tfSki.showHut(lat, lon), lot);
+        await page.waitForFunction(() => /Trailhead notes from skiers/.test((document.getElementById("skTrailNotes") || {}).textContent || "") && /Parking lot full/.test(document.getElementById("skTrailNotes").textContent), null, { timeout: 8000 })
+          .catch(async () => { throw new Error(`the parking card shows no trailhead notes: ${await page.evaluate(() => (document.getElementById("skTrailNotes") || { textContent: "(no box)" }).textContent.slice(0, 200))}`); });
+        const ms = Date.now() - t0;
+        const txt = await page.evaluate(() => document.getElementById("skTrailNotes").textContent);
+        if (/Washout/.test(txt)) throw new Error("a rider's washout report shows on a Skiing parking card");
+        if ((txt.match(/Parking lot full/g) || []).length !== 1) throw new Error("a full-lot note older than 1 day still shows");
+        if (!/may be out of date/.test(txt)) throw new Error("the trailhead notes don't say they may be out of date");
+        if (ms > 2000) throw new Error(`the trailhead notes took ${ms} ms (2 s at most)`);
+        // The skiers' own kinds stay in Skiing: Adventure moto's map pins and Plan a route (the "road" set) never get them.
+        const road = await page.evaluate(({ lat, lon }) => window.tfRoadReports.inBox([lat - 0.01, lon - 0.01, lat + 0.01, lon + 0.01]).map((r) => r.kind), lot);
+        if (road.includes("lot_full")) throw new Error("a skier's parking note is in the riders' road reports");
+      } finally {
+        await page.unroute(/\/rest\/v1\/road_reports/).catch(() => {});
+        await page.evaluate(() => { const x = document.querySelector("#skiPane .sk-x"); x && x.click(); const m = document.querySelector("#tabbar [data-nav=map]"); if (m && m.offsetParent) m.click(); else if (window.tfSnapTo) window.tfSnapTo("peek"); }).catch(() => {});
+      }
+    });
+  }
+
   // A closed resort's lift card shows the opening day the resort announced (data/ski-opening.json; Skiing feature
   // review, alex chose 2026-12-01): Fernie's card only said "Closed for the season: the resort's last lift report was
   // Apr 12". The resort's lift report and the opening days are stand-ins here: closed 10 days ago, opening in 5 days.
