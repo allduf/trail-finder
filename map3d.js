@@ -712,6 +712,7 @@
     if (show === crispShown && !again) return;
     crispShown = show;
     try { for (const id of ["lines", ...dashLayers].flatMap((d) => (d.startsWith("dash:dot:") ? [d + ":band", d] : [d]))) if (gl.getLayer(id)) gl.setLayoutProperty(id, "visibility", show ? "visible" : "none"); } catch {}
+    try { if (show && linesLater && gl && sendData("lines", linesLater)) linesLater = null; } catch {}   // the lines held back while hidden
   }
   function crispFail(e) {
     crispOn = false;
@@ -758,19 +759,54 @@
     } catch (e) { crispFail(e); }
   }
 
-  let pending = 0;
+  let pending = 0, linesLater = null;
+  // Only what changed goes to the 3D map: a source given new data is cut into tiles again and every piece of ground
+  // it lies on is painted again (the tap lines too, though they don't show), the same lines or not. A short hash of
+  // what was sent last is kept, not the data.
+  const hashOf = (str) => { let h = 2166136261; for (let i = 0; i < str.length; i++) h = Math.imul(h ^ str.charCodeAt(i), 16777619); return str.length + ":" + (h >>> 0); };
+  function sendData(id, features, json) {
+    const src = gl.getSource(id);
+    if (!src) return false;
+    const h = hashOf(json || JSON.stringify(features));
+    if (src.tfSent === h) return true;
+    src.setData({ type: "FeatureCollection", features });
+    src.tfSent = h;   // (a source made again with the style has none: it gets the data)
+    return true;
+  }
+  // The tap lines in another order only (the flat map's lines removed and added back after a move, slackcountry.js):
+  // the taps keep the order already sent, nothing is sent. Each tap line's number is its place in that order.
+  let hitOrder = null;   // the key of each tap line sent, by number
+  function sendHits(feats) {
+    const keys = feats.map((f) => f.properties.w + "|" + JSON.stringify(f.geometry.coordinates));
+    const src = gl.getSource("hits");
+    if (src && src.tfSent && hitOrder && hitOrder.length === keys.length) {
+      const at = new Map();
+      keys.forEach((k, i) => { const q = at.get(k); if (q) q.push(i); else at.set(k, [i]); });
+      const order = [];
+      for (const k of hitOrder) { const q = at.get(k); if (!q || !q.length) break; order.push(q.shift()); }
+      if (order.length === keys.length) {
+        hits = order.map((i) => hits[i]); hitParts = order.map((i) => hitParts[i]);
+        return;
+      }
+    }
+    if (sendData("hits", feats, keys.join("\n"))) hitOrder = keys;
+  }
   function scheduleSync() { if (on && !pending) pending = setTimeout(syncData, 80); }
   function syncData() {
     pending = 0;
     if (!on || !gl || !gl.getSource("lines")) return;
     const s = snapshot();
     new Set(s.lines.map((f) => f.properties.d).filter(Boolean)).forEach(ensureDashLayer);
-    gl.getSource("lines").setData({ type: "FeatureCollection", features: s.lines });
-    if (gl.getSource("fills")) gl.getSource("fills").setData({ type: "FeatureCollection", features: s.fills });
+    // The draped copies of the lines are hidden while the crisp lines draw them: they get the new lines only when
+    // they show again (crispDraped). Sending them every time froze a computer's 3D map ~0.85 s mid-turn (alex's
+    // recording 2026-12-09, Skiing: the slackcountry lines redrawn on the flat map after a move sent all ~2,000
+    // lines, 1.8 MB, to the 3D map again).
+    if (crispOn && !crispShown) linesLater = s.lines; else { linesLater = null; sendData("lines", s.lines); }
+    sendData("fills", s.fills);
     crispFeats = crispPrep(s.lines);
     if (crispOn) { if (!crispShown) crispDraped(false, true); crispSoon(0); } else crispStart();
-    gl.getSource("dots").setData({ type: "FeatureCollection", features: s.dots });
-    gl.getSource("hits").setData({ type: "FeatureCollection", features: s.hitLines });
+    sendData("dots", s.dots);
+    sendHits(s.hitLines);
     nameCands = s.names; placeNames();
     drawn = true;
   }

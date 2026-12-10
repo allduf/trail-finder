@@ -1,0 +1,1 @@
+Turning the 3D map no longer pauses after a move while the trail lines are copied over again. ||| Tourner la carte 3D ne fige plus après un déplacement pendant que les lignes des sentiers sont recopiées.
