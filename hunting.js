@@ -1041,6 +1041,16 @@ body.sport-hunt .leaflet-container .leaflet-control-attribution:not(.open) { max
     // card wrote "5:40 PM" under a Today line saying "5:41 p.m." (Hunting review 2026-12-06).
     return new Date(d.valueOf() + tzOff()).toLocaleTimeString(window.tfLang && window.tfLang.lang === "fr" ? "fr-CA" : "en-CA", { hour: "numeric", minute: "2-digit", timeZone: "UTC" });
   };
+  // A time on its own day's clock, for alarms set up to a week ahead: hm uses today's offset, so after a clock change
+  // the Nov 1 alarm said "Legal light ends at 6:33 p.m." for 5:33 (Fable Hunting bug hunt A2, 2026-12-10). The spot's
+  // time zone name from the weather, else this device's own zone (both follow the clock change).
+  const hmOn = (d) => {
+    if (!d) return "none";
+    const o = { hour: "numeric", minute: "2-digit" }, lang = window.tfLang && window.tfLang.lang === "fr" ? "fr-CA" : "en-CA";
+    // Only the weather of the alarm place itself: a failed load keeps the last spot's (another zone, an hour off).
+    const pl = alarmPlace(), own = wx && wx.timezone && wx.timezone !== "GMT" && pl && wxKey === `${pl.lat.toFixed(2)},${pl.lon.toFixed(2)}`;
+    try { return new Date(d).toLocaleTimeString(lang, own ? { ...o, timeZone: wx.timezone } : o); } catch { return new Date(d).toLocaleTimeString(lang, o); }
+  };
   const span = (d, mins) => (d ? `${hm(new Date(d - mins * 60000))} to ${hm(new Date(d.valueOf() + mins * 60000))}` : "");
   // Legal light: half an hour before sunrise to half an hour after sunset (the usual hunting hours in most provinces).
   const LIGHT_EVENTS = [["legalStart", "Legal light starts", (s) => s.rise && new Date(s.rise - 30 * 60000)], ["rise", "Sunrise", (s) => s.rise],
@@ -1104,8 +1114,10 @@ body.sport-hunt .leaflet-container .leaflet-control-attribution:not(.open) { max
 
   // ---------- alarms: legal light, sunrise and sunset ----------
   const alarms = () => { const a = store.get("huntAlarms", null) || {}; return { on: a.on || {}, before: a.before ?? 15, open: !!a.open, at: a.at || null }; };
-  // Where the alarms are worked out: your last location, else the spot.
-  const alarmPlace = () => { const a = alarms(); return a.at || (spot ? { lat: spot.lat, lon: spot.lon } : null); };
+  // Where the alarms are worked out: the spot whose times Light and moon shows, else the last place saved (Find me,
+  // "Add to my calendar"). The saved place used to win for good: a hunter at Fort St. John got alarms for Vancouver's
+  // light, 28 minutes early (Fable Hunting bug hunt A1, 2026-12-10).
+  const alarmPlace = () => (spot ? { lat: spot.lat, lon: spot.lon } : alarms().at);
   const fired = new Set();
   function nextAlarms(days = 2) {
     const a = alarms(), pl = alarmPlace(), out = [];
@@ -1131,9 +1143,9 @@ body.sport-hunt .leaflet-container .leaflet-control-attribution:not(.open) { max
   const nid = (key) => { let h = 11; for (const c of `hunt:${key}`) h = (h * 31 + c.charCodeAt(0)) | 0; return (h & 0x3fffffff) || 1; };
   let phoneState = "";    // "on": set on the phone, "off": notifications turned off for Trail Finder
   const phoneKeys = new Set();   // alarms the phone rings itself, so the open app doesn't ring them twice
-  // The alarms follow the spot (unless Find me or "Add to my calendar" set their place): set again once it rests.
+  // The alarms follow the spot: set again once it rests.
   let phoneTimer = 0;
-  const phoneSoon = () => { if (!LN || alarms().at || !Object.values(alarms().on).some(Boolean)) return; clearTimeout(phoneTimer); phoneTimer = setTimeout(() => phoneAlarms(), 3000); };
+  const phoneSoon = () => { if (!LN || !Object.values(alarms().on).some(Boolean)) return; clearTimeout(phoneTimer); phoneTimer = setTimeout(() => phoneAlarms(), 3000); };
   const ANDROID = !!(CAP && CAP.getPlatform && CAP.getPlatform() === "android");
   function alarmNote() {
     if (phoneState === "on") return `This phone rings these alarms even with Trail Finder closed, for the next ${PHONE_DAYS} days at this place. Opening the app adds more days.${ANDROID ? " Android can ring them a few minutes late while the phone sleeps." : ""}`;
@@ -1166,7 +1178,7 @@ body.sport-hunt .leaflet-container .leaflet-control-attribution:not(.open) { max
     });
     return phoneBusy;
   }
-  const alarmText = (x) => `${x.name} at ${hm(x.event)}${alarms().before ? ` (in ${alarms().before} min)` : ""}`;
+  const alarmText = (x) => `${x.name} at ${hmOn(x.event)}${alarms().before ? ` (in ${alarms().before} min)` : ""}`;
   function checkAlarms() {
     const now = Date.now();
     for (const x of nextAlarms()) {
@@ -1280,7 +1292,7 @@ body.sport-hunt .leaflet-container .leaflet-control-attribution:not(.open) { max
       wxCache.set(key, { at: Date.now(), d: wx });
     } catch (e) { wxErr = e.message || "no connection"; }
     wxBusy = false;
-    renderWx(); renderSky(); drawWind(); loadCast();
+    renderWx(); renderSky(); drawWind(); loadCast(); phoneSoon();   // alarm texts on the spot's own clock
     // The spot may have moved while this one loaded (a tap, or the spot going on you as the first fix came in): that
     // spot's weather next, even when this one failed. A failed one is tried once more after 20 s.
     const now = spot ? `${spot.lat.toFixed(2)},${spot.lon.toFixed(2)}` : "";
@@ -1386,7 +1398,7 @@ body.sport-hunt .leaflet-container .leaflet-control-attribution:not(.open) { max
     if (btn) btn.disabled = true;
     navigator.geolocation.getCurrentPosition((p) => {
       if (btn) btn.disabled = false;
-      const a = alarms(); a.at = { lat: +p.coords.latitude.toFixed(3), lon: +p.coords.longitude.toFixed(3) }; store.set("huntAlarms", a); phoneAlarms();
+      const a = alarms(); a.at = { lat: +p.coords.latitude.toFixed(3), lon: +p.coords.longitude.toFixed(3) }; store.set("huntAlarms", a);   // the spot move sets the phone alarms
       setSpot(p.coords.latitude, p.coords.longitude, "you");
       map.setView([p.coords.latitude, p.coords.longitude], Math.max(map.getZoom(), 14));
       showSpot(p.coords.latitude, p.coords.longitude);
