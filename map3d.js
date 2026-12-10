@@ -1874,6 +1874,11 @@
   // data/sharp-canada.json and built by .github/workflows/sharp-canada.yml onto 48 sites, k = (x * 31 + y) % 48 of the
   // zoom-11 square. A square that came out empty (all cloud) just 404s: the plain Winter photo shows there.
   const sharpCaSite = (x11, y11) => `https://trailfinder-sharpca-${(x11 * 31 + y11) % 48}.pages.dev/trail-finder-winter2/`;
+  // The mountains between ski spots (Outmap comparison I1, alex 2026-12-10: "start working on all the improvement"):
+  // ~600 more squares (Coast Mountains, Cascades and Coquihalla, Monashees, Selkirks, Purcells, the Rockies up to
+  // Jasper, the Chic-Chocs, the Laurentians), listed in data/sharp-r2.json and built by .github/workflows/sharp-r2.yml
+  // onto the R2 photo site (no 20,000-file limit). Checked first, so squares can move there from the Pages sites.
+  const SHARP_R2 = "https://photos.trailfinderapp.ca/trail-finder-winter2/";
   // ---------- Winter photos for all of Canada, far view ----------
   // alex 2026-11-11 (3D zoomed out over BC and the Yukon: "can we add winter map there", then "should we do the same
   // for the rest of Canada?"): the Winter photos above are only built in squares around ski spots, so zoomed out they
@@ -1957,15 +1962,18 @@
   let sharpBlocks = null;
   const sharpList = (u) => fetch(u).then((r) => r.ok ? r.json() : []).then((a) => a.map(([x, y]) => x + "/" + y)).catch(() => []);
   const loadSharp = () => sharpBlocks || (sharpBlocks = Promise.all([sharpList(tfWinterShard(new URL(SHARP + "sharp.json", location.href).href, 0, 0, 0)),
-    sharpList(new URL("data/sharp-canada.json", location.href).href)]).then(([west, ca]) => {
+    sharpList(new URL("data/sharp-canada.json", location.href).href), sharpList(new URL("data/sharp-r2.json", location.href).href)]).then(([west, ca, r2]) => {
     const all = new Set(west), more = new Set();
     for (const k of ca) if (!all.has(k)) { all.add(k); more.add(k); }
+    for (const k of r2) all.add(k);
     all.ca = more;
+    all.r2 = new Set(r2);
     return all;
   }));
-  // Where tile z/x/y's sharpened photos are: the Sea to Sky / Revelstoke to Banff sites, or the rest of Canada's.
+  // Where tile z/x/y's sharpened photos are: the R2 photo site, the Sea to Sky / Revelstoke to Banff sites, or the rest of Canada's.
   const sharpBase = (sharp, z, x, y) => {
     const bx = x >> (z - 11), by = y >> (z - 11);
+    if (sharp && sharp.r2 && sharp.r2.has(bx + "/" + by)) return SHARP_R2;
     return sharp && sharp.ca && sharp.ca.has(bx + "/" + by) ? sharpCaSite(bx, by) : (z >= 15 ? SHARP : tfSharpSite(z, x, y));
   };
   const hasSharp = (sharp, z, x, y) => z >= 15 && !!sharp && sharp.has((x >> (z - 11)) + "/" + (y >> (z - 11)));
@@ -2076,7 +2084,7 @@
         if (dz >= 15) {
           const sharp = await loadSharp().catch(() => null);
           if (sharp) {
-            data.push(tfWinterShard(new URL(SHARP + "sharp.json", location.href).href, 0, 0, 0), new URL("data/sharp-canada.json", location.href).href);
+            data.push(tfWinterShard(new URL(SHARP + "sharp.json", location.href).href, 0, 0, 0), new URL("data/sharp-canada.json", location.href).href, new URL("data/sharp-r2.json", location.href).href);
             each(15, 15, (z, x, y) => { if (hasSharp(sharp, z, x, y)) { tiles.push(tfWinterShard(new URL(`${sharpBase(sharp, z, x, y)}${z}/${x}/${y}.webp${SHARP_REV}`, location.href).href, z, x, y)); photos++; } });
           }
         }

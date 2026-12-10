@@ -2294,6 +2294,28 @@ async function backOnScreenCheck() {
   results.push({ sport: "app", step: "iPhone map draws again back on screen", ok: !problems.length, note: problems.join(" · "), shot: "" });
   console.log(`${problems.length ? "✗" : "✓"} App builds: iPhone map draws again back on screen${problems.length ? "\n    " + problems.join("\n    ") : ""}`);
 }
+// Sharpened Winter photos come from three places (Pages sites around ski spots, the R2 photo site for the mountains
+// between them, 2026-12-10): the web map and both apps must read the same lists, check R2 first and use the same SHARP_REV,
+// or a phone shows a square's photo from last year or not at all.
+async function sharpListsCheck() {
+  const problems = [];
+  const m = await readFile(join(root, "map3d.js"), "utf8");
+  const t = await readFile(join(root, APP_DIRS.ios, "WinterTiles.swift"), "utf8");
+  const a = await readFile(join(root, APP_DIRS.android, "WinterTiles.java"), "utf8");
+  const rev = (s, re) => (s.match(re) || [])[1];
+  const revs = [rev(m, /SHARP_REV = "(\?r=\d+)"/), rev(t, /sharpRev = "(\?r=\d+)"/), rev(a, /SHARP_REV = "(\?r=\d+)"/)];
+  if (!revs[0] || revs.some((r) => r !== revs[0])) problems.push(`SHARP_REV differs: web ${revs[0]}, iPhone ${revs[1]}, Android ${revs[2]}`);
+  for (const [n, s] of [["web", m], ["iPhone", t], ["Android", a]]) {
+    if (!/data\/sharp-r2\.json/.test(s)) problems.push(`${n}: doesn't read data/sharp-r2.json`);
+    if (!/photos\.trailfinderapp\.ca\/trail-finder-winter2\//.test(s)) problems.push(`${n}: no R2 address for sharpened squares`);
+  }
+  try {
+    const list = JSON.parse(await readFile(join(root, "data/sharp-r2.json"), "utf8"));
+    if (!Array.isArray(list) || !list.length || list.some((p) => !Array.isArray(p) || p.length !== 2)) problems.push("data/sharp-r2.json is not a list of [x, y] squares");
+  } catch (e) { problems.push("data/sharp-r2.json: " + e.message); }
+  results.push({ sport: "app", step: "Sharpened Winter photo lists the same on web, iPhone and Android", ok: !problems.length, note: problems.join(" · "), shot: "" });
+  console.log(`${problems.length ? "✗" : "✓"} App builds: sharpened Winter photo lists the same on web, iPhone and Android${problems.length ? "\n    " + problems.join("\n    ") : ""}`);
+}
 // alex's iPhone on LTE, 2026-12-01 4:24 and 4:36 PM: Skiing opened on a white map (the Winter style's pale background).
 // The native map said it had drawn in 1.6 s because MapLibre counts a photo whose download failed as done, so the page
 // hid its own flat map over a map with no photo. Both apps must watch the photo downloads, not call the map drawn while
@@ -4241,6 +4263,7 @@ await fontsCheck().catch((e) => results.push({ sport: "app", step: "Fonts come f
 await namesCheck().catch((e) => results.push({ sport: "app", step: "Names show without emoji", ok: false, note: String(e.message || e).slice(0, 200), shot: "" }));
 await backOnScreenCheck().catch((e) => results.push({ sport: "app", step: "iPhone map draws again back on screen", ok: false, note: String(e.message || e).slice(0, 200), shot: "" }));
 await photoFailCheck().catch((e) => results.push({ sport: "app", step: "Native map never stays blank (photos failed, memory warning)", ok: false, note: String(e.message || e).slice(0, 200), shot: "" }));
+await sharpListsCheck().catch((e) => results.push({ sport: "app", step: "Sharpened Winter photo lists the same on web, iPhone and Android", ok: false, note: String(e.message || e).slice(0, 200), shot: "" }));
 await photoWaitCheck().catch((e) => results.push({ sport: "app", step: "3D photo downloads never left unhandled", ok: false, note: String(e.message || e).slice(0, 200), shot: "" }));
 await hikeBackCheck().catch((e) => results.push({ sport: "app", step: "Plan a hike: out and back to a point put in isn't an error", ok: false, note: String(e.message || e).slice(0, 200), shot: "" }));
 await seeThroughCheck().catch((e) => results.push({ sport: "app", step: "Page stays see-through over the phone's map (quick reopen)", ok: false, note: String(e.message || e).slice(0, 200), shot: "" }));
