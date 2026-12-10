@@ -11,7 +11,7 @@ name: Build sharpened Winter photos, mountains between ski spots (R2)
 # trailfinder-photos (no 20,000-file limit a site, no limit of Pages sites), served at
 # https://photos.trailfinderapp.ca/trail-finder-winter2/{z}/{x}/{y}.webp, which map3d.js (sharpBase) and the phone
 # apps' WinterTiles read for the squares in data/sharp-r2.json.
-# Runs by hand (Run workflow: some parts, e.g. "6,20", or empty = all 24, about 2 hours). Each March refresh: run it with
+# Runs by hand (Run workflow: some parts, e.g. "6,20", or empty = all 24, about 3 hours). Each March refresh: run it with
 # winter = the new year once March's passes are in (early April), then bump SHARP_REV (map3d.js, winter-hd.js, both
 # phone apps' WinterTiles) so phones drop last year's copies. Needs the R2 key of backup.yml (R2_ACCESS_KEY_ID,
 # R2_SECRET_ACCESS_KEY) allowed to write to trailfinder-photos.
@@ -83,7 +83,7 @@ jobs:
     timeout-minutes: 350
     strategy:
       fail-fast: false
-      max-parallel: 20
+      max-parallel: 6   # GitHub gives the account 20 runners at once: leave most for pull request checks
       matrix:
         part: ${{ fromJSON(needs.passes.outputs.parts) }}
     steps:
