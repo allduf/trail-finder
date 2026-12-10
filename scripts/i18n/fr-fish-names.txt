@@ -1,0 +1,66 @@
+rainbow trout ||| truite arc-en-ciel
+westslope cutthroat trout ||| truite fardée versant de l'ouest
+Westslope cutthroat trout ||| Truite fardée versant de l'ouest
+Westslope Cutthroat Trout ||| Truite fardée versant de l'ouest
+kokanee ||| kokani
+brook trout ||| omble de fontaine
+coastal cutthroat trout ||| truite fardée côtière
+Coastal cutthroat trout ||| Truite fardée côtière
+Coastal Cutthroat Trout ||| Truite fardée côtière
+steelhead ||| truite arc-en-ciel anadrome
+Steelhead ||| Truite arc-en-ciel anadrome
+coastal cutthroat trout (sea-run) ||| truite fardée côtière (anadrome)
+Coastal cutthroat trout (sea-run) ||| Truite fardée côtière (anadrome)
+Coastal Cutthroat Trout (sea-run) ||| Truite fardée côtière (anadrome)
+tiger trout ||| truite tigre
+Tiger trout ||| Truite tigre
+Tiger Trout ||| Truite tigre
+brown trout ||| truite brune
+walleye ||| doré jaune
+northern pike ||| grand brochet
+cutthroat trout ||| truite fardée
+Cutthroat trout ||| Truite fardée
+Cutthroat Trout ||| Truite fardée
+splake ||| truite moulac
+Splake ||| Truite moulac
+bluegill ||| crapet arlequin
+Bluegill ||| Crapet arlequin
+lake whitefish ||| grand corégone
+Lake whitefish ||| Grand corégone
+Lake Whitefish ||| Grand corégone
+lake trout ||| touladi
+Lake Trout ||| Touladi
+chinook salmon ||| saumon quinnat
+Chinook salmon ||| Saumon quinnat
+Chinook Salmon ||| Saumon quinnat
+aurora trout ||| omble aurora
+Aurora trout ||| Omble aurora
+Aurora Trout ||| Omble aurora
+atlantic salmon ||| saumon atlantique
+coho salmon ||| saumon coho
+Coho salmon ||| Saumon coho
+Coho Salmon ||| Saumon coho
+smallmouth bass ||| achigan à petite bouche
+muskellunge ||| maskinongé
+arctic char ||| omble chevalier
+Arctic Char ||| Omble chevalier
+brook stickleback ||| épinoche à cinq épines
+Brook stickleback ||| Épinoche à cinq épines
+Brook Stickleback ||| Épinoche à cinq épines
+landlocked salmon ||| ouananiche
+Landlocked Salmon ||| Ouananiche
+chum salmon ||| saumon kéta
+Chum salmon ||| Saumon kéta
+Chum Salmon ||| Saumon kéta
+pink salmon ||| saumon rose
+Pink salmon ||| Saumon rose
+Pink Salmon ||| Saumon rose
+sockeye salmon ||| saumon rouge
+Sockeye salmon ||| Saumon rouge
+Sockeye Salmon ||| Saumon rouge
+same as the zone ||| comme la zone
+closed all year ||| fermé toute l'année
+open all year ||| ouvert toute l'année
+From fish recorded within about 5 km (GBIF.org: museum collections, surveys and iNaturalist). Not a guarantee they're there now. ||| D'après les poissons signalés à environ 5 km (GBIF.org : collections de musées, inventaires et iNaturalist). Rien ne garantit qu'ils y sont maintenant.
+From Ontario's historic bathymetry maps (MNR). Old surveys: water levels and shorelines may have changed. Not for navigation. ||| Tiré des anciennes cartes bathymétriques de l'Ontario (MRN). Relevés anciens : le niveau de l'eau et les rives peuvent avoir changé. Ne pas utiliser pour la navigation.
+Fishing in French: spot cards, rules, tides, river gauges and the Today card now read in French, with times like 19 h 09. ||| La pêche en français : les fiches, les règles, les marées, les stations de débit et la carte Aujourd'hui s'affichent maintenant en français, avec des heures comme 19 h 09.
