@@ -4229,6 +4229,27 @@ async function deskTurn() {
       if (bad) throw new Error(bad);
     } finally { await page.emulateMedia({ colorScheme: "light" }); }
   }, 0);
+  // alex's recording 2026-12-09 (computer, Skiing 3D): the map froze ~0.85 s mid-turn. After a move the flat map's
+  // slackcountry lines were drawn again, and every line (~2,000, 1.8 MB), the tap lines and dots were sent to the 3D
+  // map again, unchanged, and the lines even while hidden (the crisp lines draw them). Only what changed goes now.
+  await step(p, "desk", "Lines drawn again unchanged aren't sent to the 3D map again", async () => {
+    const sent = await page.evaluate(async () => {
+      const g = window.tf3dGl(), out = [];
+      const wait = (ms) => new Promise((ok) => setTimeout(ok, ms));
+      for (const id of ["lines", "fills", "dots", "hits"]) {
+        const s = g.getSource(id);
+        if (!s || s.tfTestHook) continue;
+        const set = s.setData;
+        s.tfTestHook = true;
+        s.setData = function () { out.push(id); return set.apply(this, arguments); };
+      }
+      // A line restyled with nothing changed (the copy then runs as after any redraw of the flat map's lines).
+      new L.Polyline([[50, -123], [50.01, -123.01]]).setStyle({});
+      await wait(600);
+      return out;
+    });
+    if (sent.length) throw new Error(`sent again with nothing changed: ${sent.join(", ")}`);
+  }, 0);
   await step(p, "desk", "Turning the 3D map paints little ground per frame", async () => {
     await page.evaluate(() => {
       const g = window.tf3dGl(), pool = g.painter.renderToTexture.pool, stamp = pool.stampObject;

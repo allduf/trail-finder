@@ -711,6 +711,7 @@
   function crispDraped(show, again) {
     if (show === crispShown && !again) return;
     crispShown = show;
+    if (show && linesLater && gl) { const l = linesLater; linesLater = null; sendData("lines", l); }   // the lines held back while hidden
     try { for (const id of ["lines", ...dashLayers].flatMap((d) => (d.startsWith("dash:dot:") ? [d + ":band", d] : [d]))) if (gl.getLayer(id)) gl.setLayoutProperty(id, "visibility", show ? "visible" : "none"); } catch {}
   }
   function crispFail(e) {
@@ -758,19 +759,33 @@
     } catch (e) { crispFail(e); }
   }
 
-  let pending = 0;
+  let pending = 0, linesLater = null;
+  // Only what changed goes to the 3D map: a source given new data is cut into tiles again and every piece of ground
+  // it lies on is painted again (the tap lines too, though they don't show), the same lines or not.
+  function sendData(id, features) {
+    const src = gl.getSource(id);
+    if (!src) return;
+    const json = JSON.stringify(features);
+    if (src.tfSent === json) return;
+    src.tfSent = json;   // (a source made again with the style has none: it gets the data)
+    src.setData({ type: "FeatureCollection", features });
+  }
   function scheduleSync() { if (on && !pending) pending = setTimeout(syncData, 80); }
   function syncData() {
     pending = 0;
     if (!on || !gl || !gl.getSource("lines")) return;
     const s = snapshot();
     new Set(s.lines.map((f) => f.properties.d).filter(Boolean)).forEach(ensureDashLayer);
-    gl.getSource("lines").setData({ type: "FeatureCollection", features: s.lines });
-    if (gl.getSource("fills")) gl.getSource("fills").setData({ type: "FeatureCollection", features: s.fills });
+    // The draped copies of the lines are hidden while the crisp lines draw them: they get the new lines only when
+    // they show again (crispDraped). Sending them every time froze a computer's 3D map ~0.85 s mid-turn (alex's
+    // recording 2026-12-09, Skiing: the slackcountry lines redrawn on the flat map after a move sent all ~2,000
+    // lines, 1.8 MB, to the 3D map again).
+    if (crispOn && !crispShown) linesLater = s.lines; else { linesLater = null; sendData("lines", s.lines); }
+    sendData("fills", s.fills);
     crispFeats = crispPrep(s.lines);
     if (crispOn) { if (!crispShown) crispDraped(false, true); crispSoon(0); } else crispStart();
-    gl.getSource("dots").setData({ type: "FeatureCollection", features: s.dots });
-    gl.getSource("hits").setData({ type: "FeatureCollection", features: s.hitLines });
+    sendData("dots", s.dots);
+    sendData("hits", s.hitLines);
     nameCands = s.names; placeNames();
     drawn = true;
   }
