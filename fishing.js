@@ -181,6 +181,9 @@ body.sport-fish .leaflet-ridesPane-pane { display: none; }
 #fishPane .fs-act:active { transform: scale(.97); }
 #fishPane .fs-act:disabled { opacity: .6; }
 #fishPane .fs-now { font: inherit; display: flex; flex-wrap: wrap; gap: 4px 12px; align-items: center; text-align: left; width: 100%; padding: 9px 12px; border-radius: 12px; border: 1px solid var(--line); background: var(--chip); color: var(--fg); cursor: pointer; font-size: .82rem; }
+html body #fishPane #fsToday #fsNow:not([hidden]) { background: none; border: 0; padding: 0; border-radius: 0; order: 0; }
+html body #fishPane #fsToday #fsNow:not([hidden])::before { content: none; }
+#fishPane #fsToday h4 { margin-top: 2px; }
 #fishPane .fs-now span { display: inline-flex; align-items: center; gap: 5px; }
 #fishPane .fs-now svg { color: ${ACC}; flex: none; }
 #fishPane .fs-card { border: 1px solid var(--line); border-radius: 14px; padding: 12px; background: var(--panel); display: flex; flex-direction: column; gap: 8px; box-shadow: var(--shadow-sm); }
@@ -2378,7 +2381,14 @@ body.sport-fish .leaflet-ridesPane-pane { display: none; }
     if (!spot || !wx) { b.hidden = true; return; }
     const d = castDays()[0], pt = pressureTrend(), c = wx.current, f = nearFlowLight();
     b.hidden = false;
-    b.innerHTML = `${d ? `<span>${svg(IC.star, 15)}<b>Bite estimate ${d.s}/5</b></span>` : ""}${f && f !== "none" ? `<span><span class="fs-light" style="--c:${LIGHTS[f][1]}"></span>River ${esc(LIGHTS[f][0].toLowerCase())}</span>` : ""}${c ? `<span>${Math.round(c.wind_speed_10m)} km/h ${compass(c.wind_direction_10m)}</span>` : ""}${pt ? `<span>Pressure ${esc(pt.word)}</span>` : ""}`;
+    b.innerHTML = `${d ? `<span>${svg(IC.star, 15)}<b>Bite estimate ${d.s}/5</b></span>` : ""}${f && f !== "none" ? `<span><span class="fs-light" style="--c:${LIGHTS[f][1]}"></span>River ${esc(LIGHTS[f][0].toLowerCase())}</span>` : ""}${c ? `<span>${Math.round(c.wind_speed_10m)} km/h ${compass(c.wind_direction_10m)}</span>` : ""}${pt ? `<span>Pressure ${esc(pt.word)}</span>` : ""}${rainToday() != null ? `<span>Rain or snow today: ${rainToday()} mm</span>` : ""}`;
+  }
+  // Today's rain or snow at the spot, mm (the Today card's line that the old Fishing today box had).
+  function rainToday() {
+    const h = wx && wx.hourly, day = wx && wx.current && wx.current.time ? wx.current.time.slice(0, 10) : null;
+    if (!h || !h.precipitation || !day) return null;
+    const v = h.time.map((t, i) => (t.slice(0, 10) === day ? h.precipitation[i] : null)).filter((x) => x != null);
+    return v.length ? Math.round(v.reduce((a, x) => a + x, 0)) : null;
   }
   $("fsNow").addEventListener("click", () => { if (window.tfPanelScrollTo) window.tfPanelScrollTo($("fsCond")); });
 
@@ -2429,15 +2439,19 @@ body.sport-fish .leaflet-ridesPane-pane { display: none; }
   }
   function renderToday() {
     const el = $("fsToday"), got = todayCands();
-    if (!got) { el.innerHTML = ""; return; }
-    const { top, sea } = got, R = TODAY_R, day = castDays()[0];
+    if (!got) { const n = $("fsNow"); if (n && el.contains(n)) el.before(n); el.innerHTML = ""; return; }
+    const { top, sea } = got, R = TODAY_R;
     const row = (x, i) => `<li style="--c:${x.c}"><button type="button" class="fs-go" data-i="${i}"><b>${esc(x.name)}</b>${x.sea ? `<small class="fs-sea">${esc(x.sea)}</small>` : ""}<small>${esc(x.why)}</small><em>${fmtKm(x.d)}</em></button></li>`;
-    el.innerHTML = `<header>${svg(IC.star)}<h3>Where to fish today</h3>${day ? stars(day.s) : ""}</header>
-      ${top.length ? `<ul class="fs-list fs-top">${top.slice(0, 3).map(row).join("")}</ul>
+    // One Today card (alex 2026-12-10, Fishing review U1): the bite estimate, river and wind line on top, then the waters.
+    const now = $("fsNow");
+    now.remove();
+    el.innerHTML = `<header>${svg(IC.star)}<h3>Today</h3></header>
+      ${top.length ? `<h4>Where to fish today</h4>` : ""}${top.length ? `<ul class="fs-list fs-top">${top.slice(0, 3).map(row).join("")}</ul>
         ${top.length > 3 ? `<details class="fs-more"><summary>${top.length - 3} more</summary><ul class="fs-list fs-top">${top.slice(3).map((x, i) => row(x, i + 3)).join("")}</ul></details>` : ""}
         ${sea.note ? `<p class="fs-note fs-season">${esc(sea.note)}</p>` : ""}
         <p class="fs-note">Near ${spot.how === "you" ? "you" : spot.how === "tap" ? "the spot" : "the map"}: ${sea.k === "ice" ? "rivers with good flows first, then lakes" : "fresh stocking and good flows first"}.</p>`
         : `<p class="fs-note">Nothing stocked or with a river reading within ${R} km. Move the map or zoom in.</p>`}`;
+    el.querySelector("header").after(now);
     el.querySelectorAll("[data-i]").forEach((b) => b.addEventListener("click", () => { const x = top[+b.dataset.i]; map.setView([x.lat, x.lon], Math.max(map.getZoom(), 12)); x.open(); }));
   }
 

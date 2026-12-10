@@ -624,6 +624,12 @@ async function sportRun(sport, dev) {
   // The weather is cut off here, so the card says so; it must open and fill its lists.
   await step(p, sport, "Today card", async () => {
     await page.evaluate(() => window.tfTodayOpen && window.tfTodayOpen());
+    // Fishing: one Today card of its own (#fsToday, alex 2026-12-10), no today.js card next to it.
+    if (sport === "fish") {
+      await page.waitForFunction(() => { const t = document.getElementById("fsToday"); return t && t.offsetParent !== null && /Today/.test(t.textContent); }, null, { timeout: 15000 });
+      if (await page.evaluate(() => !!document.querySelector(".tdy[data-sp=fish]"))) throw new Error("a second today card shows next to Fishing's Today card");
+      return;
+    }
     await page.waitForSelector(sport === "mtb" ? "dialog.today[open]" : `.tdy.open[data-sp=${sport}]`, { timeout: 15000 });
     if (sport !== "mtb") await page.waitForFunction((s) => { const el = document.querySelector(`.tdy[data-sp=${s}] .tdy-saved`); return el && !/Loading/.test(el.textContent); }, sport, { timeout: 30_000 });
   }, 1500);
