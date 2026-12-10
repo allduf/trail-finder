@@ -1363,6 +1363,22 @@ async function sportRun(sport, dev) {
       } finally { await pg.close().catch(() => {}); }
       if (!/Crown land/.test(chip)) throw new Error(`a Green Area spot in Alberta shows no land chip (${chip || "no chips"})`);
     }, 100);
+    // C1: in French, much of the Hunt panel stayed English (TODAY line species, moon, feeding times, thermals, season
+    // rows, BC zone line, forest types). Each of these must come back in French.
+    await step(p, sport, "Hunting texts read in French", async () => {
+      const pg = await p.ctx.newPage();
+      await pg.addInitScript(() => localStorage.setItem("tf:lang", "fr"));
+      let r = [];
+      try {
+        await pg.goto(SITE + "index.html", { waitUntil: "domcontentloaded", timeout: 60_000 });
+        await pg.waitForFunction(() => window.tfLang && window.tfLang.lang === "fr" && window.tfLang.t("Today") !== "Today", null, { timeout: 20_000 });
+        r = await pg.evaluate(() => ["Today:", "In season:", "Raccoon, skunk", "Bucks, Sept 10 - Nov 30", "0 h 10 to 2 h 10, 12 h 40 to 14 h 40", "· rises 10 h 01, sets 17 h 15",
+          "\u{1F312} Waxing crescent, 40%", "Light and variable", "dark moon: more moving by day", "15 min before", "Moose (tag)", "Wood bison (permit)", "Bows only",
+          "Region 2 Lower Mainland, game management zone 2b. Bag limits and closures:", "Region 2 synopsis (PDF)", "Aspen, birch and mixed", "Next season's dates aren't out yet"]
+          .map((t) => [t, window.tfLang.t(t)]).filter(([a, b]) => a === b || /\b(to|rises|before|only|Today|season)\b/.test(b)));
+      } finally { await pg.close().catch(() => {}); }
+      if (r.length) throw new Error(`${r.length} Hunting texts stay English in French, e.g. "${r[0][1]}"`);
+    }, 100);
     // B3 (alex chose 2026-12-10 "Yes, add (permit) or (tag)"): a season that needs a permit or a tag read as plain "In
     // season". B4: the thermals line showed under a 32 km/h wind line, with an arrow emoji.
     await step(p, sport, "Permit and tag seasons say so; no thermals line in strong wind", async () => {
