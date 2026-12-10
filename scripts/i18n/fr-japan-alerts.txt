@@ -4,17 +4,20 @@ not in JMA's file ||| absent du fichier de la JMA
 JMA's latest report ||| Dernier rapport de la JMA
 read ||| lu
 JMA codes ||| codes JMA
-not read yet ||| pas encore lu
 By town, as the Japan Meteorological Agency gives them. An avalanche advisory is JMA's, for the town; it is not a danger rating. ||| Par municipalité, tels que les donne l'Agence météorologique du Japon. Un avis d'avalanche vient de la JMA, pour la municipalité; ce n'est pas un indice de danger.
 Newer ones may be out. ||| De plus récents sont peut-être parus.
-Japan Meteorological Agency, volcanic alert ||| Agence météorologique du Japon, alerte volcanique
+Japan Meteorological Agency ||| Agence météorologique du Japon
 JMA volcano page ||| Page des volcans de la JMA
-Volcanic information ||| Information volcanique
-Level 1: potential for increased activity ||| Niveau 1 : possibilité d'activité accrue
-Level 2: do not approach the crater ||| Niveau 2 : ne pas s'approcher du cratère
-Level 3: do not approach the volcano ||| Niveau 3 : ne pas s'approcher du volcan
-Level 4: evacuation of the elderly and others ||| Niveau 4 : évacuation des personnes âgées et autres
-Level 5: evacuate ||| Niveau 5 : évacuer
+volcanic information ||| information volcanique
+volcanic alert level ||| niveau d'alerte volcanique
+JMA's words for this level: ||| Les mots de la JMA pour ce niveau :
+Potential for increased activity ||| Possibilité d'activité accrue
+Do not approach the crater ||| Ne pas s'approcher du cratère
+Do not approach the volcano ||| Ne pas s'approcher du volcan
+Evacuation of the elderly and others ||| Évacuation des personnes âgées et autres
+Evacuate ||| Évacuer
+couldn't be read (no connection, or JMA didn't answer) ||| n'a pas pu être lu (pas de connexion, ou la JMA n'a pas répondu)
+loading… ||| chargement…
 Avalanche advisory ||| Avis d'avalanche
 Heavy snow advisory ||| Avis de neige abondante
 Heavy snow warning ||| Avertissement de neige abondante

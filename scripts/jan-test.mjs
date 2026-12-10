@@ -76,6 +76,10 @@ ok(parsePost({ ...JSON.parse(F("niseko-115.json"))[0], title: { rendered: "Seaso
   ok(P && !P(mk("解除")).towns["2048500"].length, "lifted doesn't count");
   ok(P && P(mk("警報から注意報", "12")).towns["2048500"].join() === "12", "a downgrade still counts");
   ok(P && Array.isArray(P([{ reportDatetime: "x", warning: { class20Items: [{ areaCode: "2048500", kinds: [{ status: "発表警報・注意報はなし" }] }] } }]).towns["2048500"]) , "a town the file names with none: an empty list (\"no JMA warning or advisory listed\")");
+  // A newer report lifting a code an older one issued (code review 2026-12-10): lifted.
+  const two = [{ reportDatetime: "2026-12-11T05:00:00+09:00", warning: { class20Items: [{ areaCode: "0140000", kinds: [{ code: "12", status: "解除" }] }] } },
+    { reportDatetime: "2026-12-09T05:00:00+09:00", warning: { class20Items: [{ areaCode: "0140000", kinds: [{ code: "12", status: "発表" }] }] } }];
+  ok(P && !P(two).towns["0140000"].length, "a newer report's lift wins over an older issue");
   let threw = false; try { P([]); } catch { threw = true; }
   ok(threw, "an empty file is refused (the saved copy stays)");
 }

@@ -415,7 +415,7 @@
 
   // ---------- the plan you leave with someone ----------
   // In Japan the overdue call is 110 (risk.js tfSOS; alex's Japan trip, 2026-12-10), by the cabin or the way in.
-  const sosJp = (t) => { const p = t.hut ? [t.hut.lat, t.hut.lon] : t.way && t.way.line && t.way.line[0]; return !!(p && window.tfSOS && window.tfSOS(p[0], p[1]).jp); };
+  const sosJp = (t) => !!(window.tfSOSAt && window.tfSOSAt(t).jp);
   function planText(t, pl) {
     const w = t.way, ll = (a, b) => `${a.toFixed(5)}, ${b.toFixed(5)}`;
     const tours = E.linesOf(t).map((x) => x.name);

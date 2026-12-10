@@ -13,12 +13,17 @@
 // scripts/jan-test.mjs can check it.
 window.tfJmaParse = (list) => {
   if (!Array.isArray(list) || !list.length) throw new Error("empty");
+  // Oldest report first, so a newer report's word on a code (lifted 解除 included) is the one that stays.
   const towns = {}; let latest = "";
-  for (const rep of list) {
-    if (rep && rep.reportDatetime > latest) latest = rep.reportDatetime;
-    for (const it of (rep && rep.warning && rep.warning.class20Items) || []) {
+  for (const rep of list.filter(Boolean).slice().sort((a, b) => String(a.reportDatetime).localeCompare(String(b.reportDatetime)))) {
+    if (rep.reportDatetime > latest) latest = rep.reportDatetime;
+    for (const it of (rep.warning && rep.warning.class20Items) || []) {
       const t = towns[it.areaCode] || (towns[it.areaCode] = []);
-      for (const k of it.kinds || []) if (k.code && k.status && k.status !== "解除" && !/なし/.test(k.status) && !t.includes(k.code)) t.push(k.code);
+      for (const k of it.kinds || []) {
+        if (!k.code || !k.status) continue;
+        const i = t.indexOf(k.code), on = k.status !== "解除" && !/なし/.test(k.status);
+        if (on && i < 0) t.push(k.code); else if (!on && i >= 0) t.splice(i, 1);
+      }
     }
   }
   if (!latest) throw new Error("no reports");
@@ -171,7 +176,7 @@ dialog.jps-dlg a { color: var(--accent); font-weight: 600; }`;
     "20": ["Dense fog advisory", "濃霧注意報"], "17": ["Snowmelt advisory", "融雪注意報"], "10": ["Heavy rain advisory", "大雨注意報"], "03": ["Heavy rain warning", "大雨警報"],
     "33": ["Heavy rain emergency warning", "大雨特別警報"], "14": ["Thunderstorm advisory", "雷注意報"], "23": ["Low temperature advisory", "低温注意報"] };
   // Volcano alert levels in JMA's English words (codes 11-15 = Levels 1-5).
-  const VLEVEL = ["", "Level 1: potential for increased activity", "Level 2: do not approach the crater", "Level 3: do not approach the volcano", "Level 4: evacuation of the elderly and others", "Level 5: evacuate"];
+  const VLEVEL = ["", "Potential for increased activity", "Do not approach the crater", "Do not approach the volcano", "Evacuation of the elderly and others", "Evacuate"];
   const NEAR_KM = 15;
   const km = (a, b, c, d) => Math.hypot(a - c, (b - d) * Math.cos((a * Math.PI) / 180)) * 111;
   const saved = (k) => { try { return JSON.parse(localStorage.getItem(k) || "null"); } catch { return null; } };
@@ -223,11 +228,11 @@ dialog.jps-dlg a { color: var(--accent); font-weight: 600; }`;
       [...new Set(near.map((t) => t[1]))].forEach(getOffice); getVolc();
       const vs = ((volc && volc.items) || []).filter((v) => km(lat, lon, v.lat, v.lon) <= NEAR_KM);
       let html = "";
-      if (vs.length) html += vs.map((v) => { const n = +v.code - 10; return `<div class="av-warn"><b>${esc(v.en)} (${esc(v.ja)})</b>: <b>${n >= 1 && n <= 5 ? esc(VLEVEL[n]) : "Volcanic information"}</b> <span lang="ja">(${esc(v.name)})</span><br><span>Japan Meteorological Agency, volcanic alert</span> ${Date.parse(v.since) > 0 ? ` (<span>since</span> ${esc(when(v.since))})` : ""}.${volc && Date.now() - volc.at > 24 * 3600e3 ? ` <span>Saved copy from</span> ${esc(when(volc.at))}.` : ""} <a href="https://www.data.jma.go.jp/vois/data/tokyo/STOCK/activity_info/map_0.html" target="_blank" rel="noopener">JMA volcano page</a></div>`; }).join("");
+      if (vs.length) html += vs.map((v) => { const n = +v.code - 10; return `<div class="av-warn"><b>${esc(v.en)} (${esc(v.ja)})</b>: <b>${n >= 1 && n <= 5 ? `<span>volcanic alert level</span> ${n}` : "<span>volcanic information</span>"}</b> <span lang="ja">${esc(v.name)}</span>${n >= 1 && n <= 5 ? `<br><span>JMA's words for this level:</span> “${esc(VLEVEL[n])}”` : ""}<br><span>Japan Meteorological Agency</span> ${Date.parse(v.since) > 0 ? ` (<span>since</span> ${esc(when(v.since))})` : ""}.${volc && Date.now() - volc.at > 24 * 3600e3 ? ` <span>Saved copy from</span> ${esc(when(volc.at))}.` : ""} <a href="https://www.data.jma.go.jp/vois/data/tokyo/STOCK/activity_info/map_0.html" target="_blank" rel="noopener">JMA volcano page</a></div>`; }).join("");
       if (near.length) {
         const rows = near.map((t) => {
           const o = alerts[t[1]];
-          if (!o) return `<li><b>${esc(t[2])}</b>: <span>not read yet</span></li>`;
+          if (!o) return `<li><b>${esc(t[2])}</b>: <span>${tried[t[1]] && !asking[t[1]] ? "couldn't be read (no connection, or JMA didn't answer)" : "loading…"}</span></li>`;
           if (!Array.isArray(o.towns[t[0]])) return `<li><b>${esc(t[2])}</b>: <span>not in JMA's file</span></li>`;
           const codes = o.towns[t[0]];
           const named = codes.map((c) => KIND[c] ? `<b>${esc(KIND[c][0])}</b> <span lang="ja">(${KIND[c][1]})</span>` : "").filter(Boolean);
@@ -235,12 +240,14 @@ dialog.jps-dlg a { color: var(--accent); font-weight: 600; }`;
           return `<li><b>${esc(t[2])}</b>: ${named.length ? named.join(", ") : other ? "" : "<span>no JMA warning or advisory listed</span>"}${other ? `${named.length ? ", " : ""}<span>JMA codes</span> ${esc(codes.filter((c) => !KIND[c]).join(", "))}` : ""}</li>`;
         }).join("");
         const ats = near.map((t) => alerts[t[1]]).filter(Boolean), at = ats.length ? Math.min(...ats.map((x) => x.at)) : 0;
-        const old = at && Date.now() - at > 3 * 3600e3, rep = ats.map((x) => x.report).filter(Boolean).sort()[0];
+        const old = at && Date.now() - at > 3 * 3600e3, rep = ats.map((x) => x.report).filter(Boolean).sort().pop();
         html += `<h5>Weather warnings and advisories (JMA)</h5><ul class="av-adv">${rows}</ul><p class="sk-note">${rep ? `<span>JMA's latest report</span> ${esc(when(rep))} (<span>read</span> ${esc(when(at))}) ` : ""}${old ? `<span>Newer ones may be out.</span> ` : ""}<span>By town, as the Japan Meteorological Agency gives them. An avalanche advisory is JMA's, for the town; it is not a danger rating.</span> <a href="https://www.jma.go.jp/bosai/warning/" target="_blank" rel="noopener">jma.go.jp</a></p>`;
       }
       return html;
     },
   };
+  // This file loads with Skiing's extras, maybe after the avalanche card is drawn: draw it again with this part.
+  window.dispatchEvent(new CustomEvent("tf:jp-alerts"));
 
   map.on("moveend zoomend", sync);
   new MutationObserver(sync).observe(document.body, { attributes: true, attributeFilter: ["class"] });

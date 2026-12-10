@@ -22,6 +22,11 @@
       && !(lat >= 38.7 && lon < 130) && !(lat > 41.3 && lon < 139.2);
     return jp ? { jp: true, call: "call 110 (police, also mountain rescue) or 119 (ambulance)", tel: "110" } : { jp: false, call: "call 911", tel: "911" };
   };
+  // A trip's own place for the number: its hut, the start of its way in, its first point, else the map's centre.
+  window.tfSOSAt = function (t) {
+    var p = t && (t.hut ? [t.hut.lat, t.hut.lon] : t.way && t.way.line && t.way.line[0] ? t.way.line[0] : t.pts && t.pts[0] ? t.pts[0] : null);
+    return p && p[0] != null ? window.tfSOS(+p[0], +p[1]) : window.tfSOS();
+  };
   var KEY = "tf:riskOk";
   // Each kind's version: raise one to ask again for that kind after its words change (avy 2: 2026-11-05, 3: renamed Less exposed way 2026-11-06).
   var ACK = { avy: 3, offtrail: 1, route: 1, any: 1 };
