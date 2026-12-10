@@ -414,6 +414,8 @@
   }
 
   // ---------- the plan you leave with someone ----------
+  // In Japan the overdue call is 110 (risk.js tfSOS; alex's Japan trip, 2026-12-10), by the cabin or the way in.
+  const sosJp = (t) => { const p = t.hut ? [t.hut.lat, t.hut.lon] : t.way && t.way.line && t.way.line[0]; return !!(p && window.tfSOS && window.tfSOS(p[0], p[1]).jp); };
   function planText(t, pl) {
     const w = t.way, ll = (a, b) => `${a.toFixed(5)}, ${b.toFixed(5)}`;
     const tours = E.linesOf(t).map((x) => x.name);
@@ -427,7 +429,8 @@
       ...(tours.length ? [`Lines we may ski: ${tours.join(", ")}`] : []),
       ...(pl.car ? [`Car: ${pl.car}${w ? " at the parking above" : ""}`] : []),
       `Gear: avalanche beacons, shovels, probes, first aid${hasSat ? ", satellite messenger" : ""}, ${t.nights + 1} days of food + a spare day`,
-      ``, `If you haven't heard from us by ${when(pl.help)}: call 911 (or the RCMP) and say we're overdue on a backcountry ski trip. They call Search and Rescue. Read them this plan.`,
+      ``, sosJp(t) ? `If you haven't heard from us by ${when(pl.help)}: call 110 (police, who run mountain rescue in Japan) and say we're overdue on a backcountry ski trip. Read them this plan.`
+        : `If you haven't heard from us by ${when(pl.help)}: call 911 (or the RCMP) and say we're overdue on a backcountry ski trip. They call Search and Rescue. Read them this plan.`,
       ...(t.hut && t.hut.tags.operator ? [`The cabin is run by ${t.hut.tags.operator}${t.hut.tags.website ? ` (${t.hut.tags.website})` : ""}.`] : []),
     ].join("\n");
   }

@@ -251,6 +251,8 @@ window.tfDragSort = (root, o) => {
   // A local avalanche report on the area (Niseko Avalanche Info, scripts/niseko-avalanche.mjs: no danger rating, text
   // only), for a spot inside its own ring: its English text as written, with its number, date and link. Over 30 hours old
   // it says a newer one may be out; the data job drops it after 4 days.
+  // Japan's weather advisories and volcano levels near a spot (japan-snow.js, guarded: it loads with Skiing's extras).
+  const jpAlerts = (lat, lon) => (window.tfJpAlerts && window.tfJpAlerts.html ? window.tfJpAlerts.html(lat, lon) : "");
   const localHtml = (area, lat, lon) => {
     const L = area && area.local;
     if (!L || !L.text || lat == null || !Array.isArray(L.ring) || example) return "";
@@ -4404,7 +4406,7 @@ body:not(.sport-ski) details.legend.sk-key { display: none !important; }
     if (example) html += `<div class="av-warn">EXAMPLE, not a real forecast.</div>`;
     else html += staleWarn(f, site);
     const expired = fcExpired(f);
-    if (!f || !f.days || !f.days.length || expired) return html + `<p class="sk-note"><span>${where}.</span> <span>Band heights are an estimate.</span></p><p>No avalanche forecast here right now${expired ? " (the last one has expired)" : ""}. ${site.season} ${link}</p>${localHtml(a, lat, lon)}`;
+    if (!f || !f.days || !f.days.length || expired) return html + `<p class="sk-note"><span>${where}.</span> <span>Band heights are an estimate.</span></p><p>No avalanche forecast here right now${expired ? " (the last one has expired)" : ""}. ${site.season} ${link}</p>${jpAlerts(lat, lon)}${localHtml(a, lat, lon)}`;
     const d = dayOf(f), r = (d && d[band]) || 0;
     // The light: this band's rating, or on Challenging or Complex ground the day's highest (chartOf).
     const cd = r ? chartOf({ r, band, all: T.dangerIn(d, bands, g.e, g.e).all }, cls.c) : null, li = cd ? T.light(cd.r, cls.c) : -1;
@@ -4440,7 +4442,7 @@ body:not(.sport-ski) details.legend.sk-key { display: none !important; }
     }).join("");
     else if ((f.problems || []).length) html += `<p class="sk-note">None of today's avalanche problems are ${inBand(band)}.</p>`;
     if (f.highlights) html += `<p><strong>${esc(f.highlights)}</strong></p>`;
-    html += adviceHtml(f) + localHtml(a, lat, lon);
+    html += jpAlerts(lat, lon) + adviceHtml(f) + localHtml(a, lat, lon);
     return html + `${janNote(f)}<p><a href="${esc(f.url || site.url)}" target="_blank" rel="noopener">Full ${/^jan-/.test(f.id || "") ? "bulletin" : "forecast"} on ${site.host}</a></p>`;
   }
   // Snow that fell (last 24 h, 3 days, week) and snow coming (next 24 h, 3 days, week) at the spot's height, each box
@@ -4618,6 +4620,8 @@ body:not(.sport-ski) details.legend.sk-key { display: none !important; }
     ground: (lat, lon) => spotGround(lat, lon).then((g) => ({ g, cls: spotTerrain(g) })),
     html: (lat, lon, s) => ({ ground: spotStripeHtml(lat, lon, s.g) + spotGroundHtml(s.g, s.cls), avy: spotAvyHtml(lat, lon, s.g, s.cls) }),
   };
+  // Japan's advisories and volcano levels came in (japan-snow.js): the cards that show them, again.
+  window.addEventListener("tf:jp-alerts", () => { if (sport !== "ski") return; if ($("avCard") && !$("avCard").hidden) renderForecast(); fillSpotAvy(); });
   function fillSpotAvy() {
     if (!spot || !spot.g || $("skSpot").hidden) return;
     $("skSpotAvy").innerHTML = spotAvyHtml(spot.lat, spot.lon, spot.g, spot.cls);
@@ -5219,7 +5223,7 @@ body:not(.sport-ski) details.legend.sk-key { display: none !important; }
     const shade = `<button type="button" class="av-pill" id="avShade" aria-pressed="${avyOn}"><i class="av-sw" aria-hidden="true"></i>${avyOn ? "Slopes shaded" : "Shade slopes"}</button>`;
     const top = (where) => `<div class="av-top"><h3>⚠ Avalanche</h3>${where ? `<span class="av-where">${where}</span>` : ""}</div>`;
     const c = map.getCenter(), site = avySite(c.lat, c.lng), wxAt = () => ((avy || example) && areaAt(c.lat, c.lng)?.bands || DEFAULT_BANDS).hi;
-    const short = (where, msg, ex, extra) => { card.innerHTML = `${top(where)}<p class="av-line">${msg}</p>${extra || ""}<div id="avWx">${cardWeather(c, wxAt())}</div>${ex ? `<div class="av-foot"><button type="button" class="av-pill" id="avEx">See an example</button></div>` : ""}`; bindEx(); };
+    const short = (where, msg, ex, extra) => { card.innerHTML = `${top(where)}<p class="av-line">${msg}</p>${jpAlerts(c.lat, c.lng)}${extra || ""}<div id="avWx">${cardWeather(c, wxAt())}</div>${ex ? `<div class="av-foot"><button type="button" class="av-pill" id="avEx">See an example</button></div>` : ""}`; bindEx(); };
     if (!data) return short("", avyErr ? "The forecast isn't on the site yet." : "Loading the forecast…", !!avyErr);
     if (!example && !hasForecasts()) return short("", `No forecast right now. ${site.season}`, true);
     // Only the area under the map centre (or a forecast with no outline): the Chic-Chocs used to show Glacier's forecast.
@@ -5256,6 +5260,7 @@ body:not(.sport-ski) details.legend.sk-key { display: none !important; }
       ${rated ? `<div class="av-days" role="group" aria-label="Day">${f.days.map((x, i) => `<button type="button" data-d="${i}" aria-pressed="${x === d}">${esc(x.label || x.date)}</button>`).join("")}</div>
       ${d ? `<div class="av-bands">${BANDS.map(([b, n]) => band(b, n)).join("")}</div>` : `<p class="av-line">This bulletin has no rating for ${esc(weekday(dayDate))}.</p>`}`
         : `<p class="av-line">${esc(unratedLine(f))}</p>`}
+      ${jpAlerts(c.lat, c.lng)}
       <div id="avWx">${cardWeather(c, area.bands.hi)}</div>
       <details id="avMore"${avMore ? " open" : ""}><summary>${moreIcon}<span class="av-mt">${rated ? "Problems, notes and riders' reports" : "Read the bulletin"}</span>${nProb ? `<span class="av-mn">${nProb} problem${nProb === 1 ? "" : "s"}</span>` : ""}</summary>
         ${f.highlights ? `<p><strong>${esc(f.highlights)}</strong></p>` : ""}

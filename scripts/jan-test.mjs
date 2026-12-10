@@ -49,5 +49,14 @@ ok(n && n.no === "115" && /^Mountain base: \+2°C/.test(n.text) && !JA.test(n.te
 ok(parsePost(JSON.parse(F("niseko-115.json"))[0], Date.parse("2026-12-10T12:00:00Z")) === null, "last season's Niseko report dropped");
 ok(parsePost({ ...JSON.parse(F("niseko-115.json"))[0], title: { rendered: "Season start notice" } }, Date.parse("2026-03-31T12:00:00Z")) === null, "a Niseko post that isn't a numbered report is not shown");
 
+// Emergency number by place (2026-12-10: the app said "call 911" in Japan): risk.js tfSOS, read without a page.
+{
+  const w = {}, stub = { addEventListener() {}, createElement: () => ({}), head: { appendChild() {} }, body: { appendChild() {} }, querySelector: () => null };
+  try { new Function("window", "document", "localStorage", "addEventListener", readFileSync(new URL("../risk.js", import.meta.url), "utf8"))(w, stub, { getItem: () => null, setItem() {} }, () => {}); } catch {}
+  const jp = w.tfSOS && w.tfSOS(42.86, 140.70), ca = w.tfSOS && w.tfSOS(50.12, -122.95);
+  ok(jp && jp.jp && jp.tel === "110" && /119/.test(jp.call) && !/911/.test(jp.call), `Niseko emergency: ${jp && jp.call}`);
+  ok(ca && !ca.jp && ca.tel === "911", `Whistler emergency: ${ca && ca.call}`);
+}
+
 console.log(bad ? `${bad} failed` : "Japan avalanche readers: all checks passed");
 process.exit(bad ? 1 : 0);
