@@ -29,6 +29,29 @@
   // "de" before a place: "du stationnement", not "de le stationnement".
   function deOf(n) { var x = tw(n); return /^le /.test(x) ? "du " + x.slice(3) : /^les /.test(x) ? "des " + x.slice(4) : "de " + x; }
   var R = [
+    // MTB Where to ride today (status.js) and Suggested loops (loops.js), MTB review 2 F1 (2026-12-10).
+    [/^(From where you are|From the middle of the map \(location not shared\)), within (\d+) km\. Loam is an estimate from Open-Meteo soil moisture, not a trail report\.$/, function (m, f, n) {
+      return (f === "From where you are" ? "Depuis votre position" : "Depuis le centre de la carte (position non partagée)") + ", dans un rayon de " + n + " km. Le loam est une estimation tirée de l'humidité du sol d'Open-Meteo, pas un rapport de sentier."; }],
+    [/^No trails within (\d+) km\. Move the map to a riding town and try again\.$/, "Aucun sentier dans un rayon de $1 km. Déplacez la carte vers une ville de vélo et réessayez."],
+    [/^No riding areas within (\d+) km\.( Move the map to a riding town and try again\.)?$/, function (m, n, mv) { return "Aucun secteur de vélo dans un rayon de " + n + " km." + (mv ? " Déplacez la carte vers une ville de vélo et réessayez." : ""); }],
+    [/^No trail you haven't ridden within (\d+) km is likely in prime loam now or in the next 3 days\.$/, "Aucun sentier que vous n'avez pas roulé dans un rayon de $1 km n'est probablement en loam parfait maintenant ou dans les 3 prochains jours."],
+    [/^([Ll])ikely prime (now|today|tomorrow|[A-Za-z]+day)$/, function (m, l, d) { var w = { now: "maintenant", today: "aujourd'hui", tomorrow: "demain" }[d]; return (l === "L" ? "P" : "p") + "robablement parfait " + (w || tt(d).toLowerCase()); }],
+    [/^(\d+) of (\d+)$/, "$1 sur $2"],
+    [/^under 1 km away$/, "à moins de 1 km"],
+    [/^added (?!by )(.+)$/, function (m, x) { return "ajouté " + tt(x); }],
+    [/^(\d+) of (\d+) trails likely in prime loam$/, "$1 sentiers sur $2 probablement en loam parfait"],
+    [/^middle (\d+)$/, "médiane $1"],
+    [/^(\d+) (closure|closures) or (warning|warnings)$/, function (m, n, c) { return n + (c === "closure" ? " fermeture ou avertissement" : " fermetures ou avertissements"); }],
+    [/^and (\d+) more$/, "et $1 autres"],
+    [/^(\d+) wildfires, nearest (\d+) km away \((.+)\)$/, function (m, n, k, st) { return n + " feux de forêt, le plus proche à " + k + " km (" + tt(st) + ")"; }],
+    [/^(About|Roughly) (\d+\.\d) km$/, function (m, a, x) { return (a === "About" ? "Environ " : "À peu près ") + x.replace(".", ",") + " km"; }],
+    [/^Roughly (\d+) km$/, "À peu près $1 km"],
+    [/^(\d+(?:[.,]\d+)? k?m) from the trails$/, function (m, x) { return "à " + x.replace(".", ",") + " des sentiers"; }],
+    [/^Parking lot by (.+)$/, function (m, n) { return "Stationnement près de " + n; }],
+    [/^Leave out (.+)$/, function (m, n) { return "Laisser de côté " + n; }],
+    [/^No other (easy loop|classic loop|technical loop|big day|mixed loop) here$/, function (m, k) { return "Aucune autre " + { "easy loop": "boucle facile", "classic loop": "boucle classique", "technical loop": "boucle technique", "big day": "grosse journée", "mixed loop": "boucle mixte" }[k] + " ici"; }],
+    [/^(.+) is a bike park: its trails are only reached by the lifts, so no pedal loop here\.$/, "$1 est un parc de vélo : on accède à ses sentiers par les remontées, donc pas de boucle à pédaler ici."],
+    [/^Not enough rated trails mapped around (.+?) to build a loop( without the ones you left out)?\.$/, function (m, a, w) { return "Pas assez de sentiers cotés cartographiés autour de " + a + " pour faire une boucle" + (w ? " sans ceux que vous avez laissés de côté" : "") + "."; }],
     // ride.html gapsNote: "No GPS position for 12 min (2 stretches), likely while the phone was locked."
     [/^No GPS position for (\d+) min(?: \((\d+) stretches\))?, likely (with no GPS signal or while the app was closed|while the phone was locked)\.$/, function (m, n, k, w) { return "Aucune position GPS pendant " + n + " min" + (k ? " (" + k + " passages)" : "") + ", probablement " + (/^with/.test(w) ? "sans signal GPS ou pendant que l'app était fermée" : "pendant que le téléphone était verrouillé") + "."; }],
     [/^(\d+) filled in along the trails, the rest straight dashed lines\. The distance counts them as drawn\.$/, "$1 complétés le long des sentiers, les autres en lignes droites pointillées. La distance les compte comme tracés."],
@@ -659,8 +682,7 @@
     [/^No mapped trailhead within ([\d.]+) km or parking within ([\d.]+) km\.$/, function (m, a, b) { return "Aucun départ de sentier cartographié à moins de " + a.replace(".", ",") + " km ni stationnement à moins de " + b.replace(".", ",") + " km."; }],
     // Where to ride today's grey line on the MTB Trails page (index.html mtbNowSub, MTB review U2)
     [/^Loam here: (.+) \((\d+), estimate\)$/, function (m, x, n) { return "Loam ici : " + tt(x) + " (" + n + ", estimation)"; }],
-    [/^Riding areas nearest (you|the middle of the map \(location not shared\)), within (\d+) km\.$/, function (m, w, n) { return "Zones de vélo les plus proches " + (w === "you" ? "de vous" : "du centre de la carte (position non partagée)") + ", à moins de " + n + " km."; }],
-    [/^No riding areas within (\d+) km\. Move the map to a riding town and try again\.$/, "Aucune zone de vélo à moins de $1 km. Déplacez la carte vers une ville de vélo et réessayez."],
+    [/^Riding areas nearest (you|the middle of the map \(location not shared\)), within (\d+) km\.$/, function (m, w, n) { return "Secteurs de vélo les plus près " + (w === "you" ? "de vous" : "du centre de la carte (position non partagée)") + ", dans un rayon de " + n + " km."; }],
     // My rides' own yes/no box (ride.html sure(), MTB review 2026-12-09)
     [/^Delete “(.+)”\? This can't be undone\.$/, "Supprimer « $1 »? C'est irréversible."],
     [/^Discard this (ride|tour|hunt|fishing trip|adventure ride|hike)\? It won't be saved\.$/, function (m, k) { var f = { ride: "cette sortie", tour: "cette sortie de ski", hunt: "cette chasse", "fishing trip": "cette sortie de pêche", "adventure ride": "cette sortie d'aventure", hike: "cette randonnée" }[k]; return "Jeter " + f + "? Elle ne sera pas enregistrée."; }],
