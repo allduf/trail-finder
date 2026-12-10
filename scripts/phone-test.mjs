@@ -624,6 +624,18 @@ async function sportRun(sport, dev) {
   // The weather is cut off here, so the card says so; it must open and fill its lists.
   await step(p, sport, "Today card", async () => {
     await page.evaluate(() => window.tfTodayOpen && window.tfTodayOpen());
+    // Fishing: one Today card of its own (#fsToday, alex 2026-12-10), no today.js card next to it.
+    if (sport === "fish") {
+      await page.waitForFunction(() => { const t = document.getElementById("fsToday"); return t && t.offsetParent !== null && /Today/.test(t.textContent); }, null, { timeout: 15000 });
+      if (await page.evaluate(() => !!document.querySelector(".tdy[data-sp=fish]"))) throw new Error("a second today card shows next to Fishing's Today card");
+      // Rules, Rivers, Lakes and Ocean live in Fishing layers, not in an "On the map" card on the Fish page
+      // (alex picked "Yes, into Layers" 2026-12-10).
+      const v = await page.evaluate(() => ({ card: !!document.getElementById("fsMap"), n: document.querySelectorAll(".lm-fish .fs-views [data-view]").length }));
+      if (v.card || v.n !== 4) throw new Error(`map views: On the map card ${v.card ? "still on the Fish page" : "gone"}, ${v.n} of 4 views in Fishing layers`);
+      // Fishing trips open from Ride only, not the Fish page's quick row (alex picked "Yes, Ride only" 2026-12-10).
+      if (await page.evaluate(() => [...document.querySelectorAll("#fishPane .fs-actions button")].some((b) => b.offsetParent && /Trips/.test(b.textContent)))) throw new Error("the Fish page's quick row still has a Trips button");
+      return;
+    }
     await page.waitForSelector(sport === "mtb" ? "dialog.today[open]" : `.tdy.open[data-sp=${sport}]`, { timeout: 15000 });
     if (sport !== "mtb") await page.waitForFunction((s) => { const el = document.querySelector(`.tdy[data-sp=${s}] .tdy-saved`); return el && !/Loading/.test(el.textContent); }, sport, { timeout: 30_000 });
   }, 1500);
@@ -4985,6 +4997,14 @@ async function fishShutCheck() {
       .catch(() => { throw new Error("no trip button on Alta Lake in July (renamed? then the check above can't see it either)"); });
     await wait(2500);
     if (await page.evaluate(() => !!document.querySelector("#fsSpot .fs-stop"))) throw new Error("Alta Lake's card says closed in July");
+  }, 300);
+  // A fishing trip's Rules say a water is closed on its dates (review B6, 2026-12-10: the trips list offered Alta Lake
+  // for a December trip with nothing said).
+  await step(p, "cards", "Fishing trip: closed on its dates leads the Rules", async () => {
+    const r = await page.evaluate(async ([a, b]) => { const f = window.tfFish.trip.shutOn; return f ? [await f(a, b, "Alta Lake", ["2026-07-10", "2026-12-12"]), await f(a, b, "Alta Lake", ["2026-07-10", "2026-07-11"])] : null; }, ALTA);
+    if (!r) throw new Error("tfFish.trip.shutOn is missing");
+    if (!r[0] || r[0].day !== "2026-12-12") throw new Error(`a July 10 + Dec 12 trip at Alta Lake: ${JSON.stringify(r[0])}, wanted closed on 2026-12-12`);
+    if (r[1]) throw new Error("a July trip at Alta Lake reads closed");
   }, 300);
   await p.ctx.close();
 }

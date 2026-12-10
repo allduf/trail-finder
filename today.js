@@ -110,6 +110,7 @@
   const cards = {};   // sport -> { el, acts, at, from, seq }
   const isOpen = () => store.get("todayOpen", false) === true;
   function card(sp) {
+    if (OWN[sp]) return null;   // Fishing has its own Today card (fishing.js #fsToday)
     if (cards[sp] && cards[sp].el.isConnected) return cards[sp];
     const a = document.querySelector(SPOT[sp]);
     if (!a) return null;
@@ -416,9 +417,12 @@
   // and read its numbers then.
   const TAP = "Tap for today's weather, places near you and your saved places";
   let mountSeq = 0;
+  // Fishing has no card here: its Today card is fishing.js's (bite estimate, river, wind and the waters near you in one
+  // card; alex chose "one Today card" in the Fishing review, 2026-12-10).
+  const OWN = { fish: () => document.getElementById("fsToday") };
   async function mount() {
     const sp = sportNow(), my = ++mountSeq;
-    if (!WORDS[sp]) return;
+    if (!WORDS[sp] || OWN[sp]) return;
     const c = await until(() => card(sp), 15000);
     if (!c || my !== mountSeq) return;
     // "tf:todayAuto" false (the old pop-up's "Don't show when the app opens", and the test runs): nothing is read
@@ -435,6 +439,13 @@
     if (!WORDS[sp]) return;
     const t = document.querySelector(`#tabbar [data-nav="${sp}"]`);
     if (t && t.getAttribute("aria-current") !== "true") t.click();
+    if (OWN[sp]) {
+      const el = await until(OWN[sp], 15000);
+      if (!el) return;
+      if (window.tfSnapTo) window.tfSnapTo("half");
+      setTimeout(() => { if (window.tfPanelScrollTo) window.tfPanelScrollTo(el); }, 300);
+      return;
+    }
     const c = await until(() => card(sp), 15000);
     if (!c) return;
     if (!c.el.classList.contains("open")) toggle(sp, true); else fill(sp);
