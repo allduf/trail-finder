@@ -2492,6 +2492,40 @@ async function sentryPrivateCheck() {
   results.push({ sport: "app", step: "Crash reports (Sentry) only after Share, nothing personal", ok: !problems.length, note: problems.join(" · "), shot: "" });
   console.log(`${problems.length ? "✗" : "✓"} App: crash reports (Sentry) only after Share, nothing personal${problems.length ? "\n    " + problems.join("\n    ") : ""}`);
 }
+// Turns in French (ADV review C15, 2026-12-10): with the app in French, the turn list, the turn on top of the map and the
+// spoken directions stayed English. The route server's English sentences and Ride's own spoken lines now come out in
+// Québec French (scripts/i18n/rules.js turnFr); a screen text that only starts like a turn is left to the usual words.
+async function frenchTurnsCheck() {
+  const vm = await import("node:vm"), { execFileSync } = await import("node:child_process");
+  execFileSync(process.execPath, [join(root, "scripts/i18n/build.mjs")], { stdio: "ignore" });
+  const src = await readFile(join(root, "i18n-fr.js"), "utf8"), nav = await readFile(join(root, "navigate.js"), "utf8");
+  const noop = () => {}, el = () => ({ setAttribute: noop, appendChild: noop, style: {} });
+  const w = { tfLang: { lang: "fr", t: (s) => s }, document: { documentElement: {}, readyState: "complete", addEventListener: noop, createElement: el, querySelectorAll: () => [],
+    head: { appendChild: noop }, body: null }, MutationObserver: class { observe() {} }, addEventListener: noop, setTimeout: noop, navigator: {} };
+  w.window = w;
+  try { vm.runInNewContext(src, w); } catch {}   // the page parts need a real page; the words are set up before them
+  const T = w.tfLang, problems = [];
+  const want = (got, exp, what) => { if (got !== exp) problems.push(`${what}: "${got}" (want "${exp}")`); };
+  if (typeof T.say !== "function") problems.push("tfLang.say is missing from the French file");
+  else {
+    want(T.t("Turn left onto Village Gate Boulevard."), "Tournez à gauche sur Village Gate Boulevard.", "turn list");
+    want(T.t("Continue on BC 99 for 12.5 kilometers."), "Continuez sur BC 99 pendant 12,5 kilomètres.", "turn list");
+    want(T.t("Enter the roundabout and take the 2nd exit onto Main Street."), "Entrez dans le carrefour giratoire et prenez la 2e sortie sur Main Street.", "roundabout (Québec word)");
+    want(T.t("Take the Ferry."), "Prenez le traversier.", "ferry (Québec word)");
+    want(T.t("Turn left onto St. Mary Road"), "Tournez à gauche sur St. Mary Road", "turn on top of the map");
+    want(T.t("Stop: Pemberton Esso. Then turn right onto BC 99."), "Arrêt : Pemberton Esso. Ensuite, tournez à droite sur BC 99.", "stop on the way");
+    want(T.say("In 300 metres, turn left onto Crank It Up, blue."), "Dans 300 mètres, tournez à gauche sur Crank It Up, bleu.", "spoken turn");
+    want(T.say("Off route. The route is 300 metres away, to the north. Finding a new route."), "Hors de l'itinéraire. L'itinéraire est à 300 mètres, vers le nord. Recherche d'un nouvel itinéraire.", "spoken off route");
+    want(T.say("You have arrived. Nice ride!"), "Vous voici à destination. Belle sortie!", "spoken end");
+    // Screen texts that start like a turn keep their usual French (or stay as they are).
+    want(T.t("Take It Easy"), "Take It Easy", "a trail name");
+    want(T.t("Saved routes:"), "Trajets enregistrés:", "a word with a colon after it");
+  }
+  if (!/text = spoken\(text\)/.test(nav) || !/u\.lang = SAY_FR \? "fr-CA"/.test(nav)) problems.push("navigate.js sayNow no longer says the French words with a French voice");
+  if (!/NATIVE_LANG = NATIVE_VOICE && [^\n]*"voice"/.test(nav)) problems.push("navigate.js sends French to app builds without a French voice (TrailGps voice)");
+  results.push({ sport: "moto", step: "Turns in French: turn list, turn on the map and the voice", ok: !problems.length, note: problems.join(" · "), shot: "" });
+  console.log(`${problems.length ? "✗" : "✓"} Moto: turns in French${problems.length ? "\n    " + problems.join("\n    ") : ""}`);
+}
 // Test phones send no usage (alex's Problems list, 2026-11-22): the side-by-side check's iPhone simulator and Android
 // emulator open http://localhost:8080 (the Android phone check http://10.0.2.2:8080) and close the app on purpose, so
 // usage.js read each restart as a crash: 25 "MTB · flat map" crashes in one day, none a real person's. usage.js runs
@@ -4316,6 +4350,7 @@ await findsCheck().catch((e) => results.push({ sport: "app", step: "Possible new
 await rideSurvivesCheck().catch((e) => results.push({ sport: "app", step: "A ride keeps recording if the app closes (no-signal map crash)", ok: false, note: String(e.message || e).slice(0, 200), shot: "" }));
 await usagePrivateCheck().catch((e) => results.push({ sport: "app", step: "Usage holds nothing personal", ok: false, note: String(e.message || e).slice(0, 200), shot: "" }));
 await sentryPrivateCheck().catch((e) => results.push({ sport: "app", step: "Crash reports (Sentry) only after Share, nothing personal", ok: false, note: String(e.message || e).slice(0, 200), shot: "" }));
+await frenchTurnsCheck().catch((e) => results.push({ sport: "moto", step: "Turns in French: turn list, turn on the map and the voice", ok: false, note: String(e.message || e).slice(0, 200), shot: "" }));
 await huntAlarmClockCheck().catch((e) => results.push({ sport: "app", step: "iPhone app: Hunting alarms follow the spot and the clock change", ok: false, note: String(e.message || e).slice(0, 200), shot: "" }));
 for (const pf of ["ios", "android"]) await huntAlarmsCheck(pf).catch((e) => results.push({ sport: "app", step: `${pf === "ios" ? "iPhone" : "Android"} app: Hunting alarms ring with the app closed`, ok: false, note: String(e.message || e).slice(0, 200), shot: "" }));
 for (const kind of ["ios", "iosu", "android", "web"]) await appBuild(kind);

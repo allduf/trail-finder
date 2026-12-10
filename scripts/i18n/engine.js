@@ -7,7 +7,8 @@
   function look(k) {
     var f = D[k];
     if (f !== undefined) return f;
-    for (var i = 0; i < R.length; i++) if (R[i][0].test(k)) return k.replace(R[i][0], R[i][1]);
+    // A rule that gives the text back as it was (the turn rule at the end of rules.js) found nothing: try the next.
+    for (var i = 0; i < R.length; i++) if (R[i][0].test(k)) { var r = k.replace(R[i][0], R[i][1]); if (r !== k) return r; }
     return null;
   }
   function tr(s) {
