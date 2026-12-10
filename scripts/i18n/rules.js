@@ -578,7 +578,7 @@
     [/^(\d+) spots$/, function (m, n) { return n + (n === "1" ? " place" : " places"); }],
     [/^heat: (.+)$/, function (m, x) { return "chauffage : " + tw(x); }],
     [/^Hours: (.+)$/, "Heures : $1"],
-    [/^([\d,\s]+) m (high|drop)$/, function (m, h, w) { return h.replace(",", " ") + " m " + (w === "high" ? "d'altitude" : "de chute"); }],
+    [/^([\d,.\s]+) m (high|drop)$/, function (m, h, w) { return h.replace(",", " ").replace(".", ",") + " m " + (w === "high" ? "d'altitude" : "de chute"); }],
     [/^Parks Canada, posted (.+)$/, function (m, d) { return "Parcs Canada, publié le " + dt(d); }],
     [/^(\d+) cm snow$/, "$1 cm de neige"],
     [/^Here today: (-?\d+) to (-?\d+)°C(.*)$/, function (m, a, b, rest) {

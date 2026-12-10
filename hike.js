@@ -872,9 +872,9 @@ out center tags qt;`;
     // The map's values as people typed them (Fable bug hunt 2026-12-10: "NaN m high" for "2504m", "13;10 m drop",
     // "Open closed", "12 beds" on a campground and on a water tap, a fee of "0"): a number is read from the start of
     // the value, and a value that is not one is left out.
-    const num = (v) => { const n = parseFloat(String(v).replace(",", ".")); return isFinite(n) && n > 0 ? n : null; };
+    const num = (v) => { const t = String(v).trim(), n = parseFloat(/^\d{1,3}(,\d{3})+(\.\d+)?\b/.test(t) ? t.replace(/,/g, "") : t.replace(",", ".")); return isFinite(n) && n > 0 ? n : null; };
     if (num(x.ele)) out.push(`${fmtM(num(x.ele))} high`);
-    if (num(x.height) && p.k === "fall") out.push(`${fmtM(num(x.height))} drop`);
+    if (num(x.height) && p.k === "fall") out.push(`${num(x.height) < 10 && !(window.tfUnits && window.tfUnits.imp()) ? `${+num(x.height).toFixed(1)} m` : fmtM(num(x.height))} drop`);
     if (x.shelter_type) out.push(x.shelter_type.replace(/_/g, " "));
     if (/^\d+$/.test(String(x.capacity || "")) && +x.capacity > 0 && (p.k === "park" || p.k === "hut")) out.push(`${+x.capacity} ${p.k === "park" ? "spots" : "beds"}`);
     const charge = x.charge && !/^[\s$0.,]*(cad)?$/i.test(x.charge) ? x.charge : "";
@@ -1334,7 +1334,7 @@ out center tags qt;`;
       if (/parks canada|parcs canada/i.test(op) || PC_QC.test(n) || /national park|parc national du canada|national park reserve/i.test(n) && !/^parc national (?!du canada)/i.test(n)) return { park: n, p: PASSES.pc };
       if (/s[ée]paq/i.test(op) || /^parc national (?!du canada)/i.test(n)) return { park: n, p: PASSES.sepaq };
       // BC's parks on the far side of the divide from Kananaskis are inside the same box on the map.
-      const bcSide = /bc parks/i.test(op) || /\b(elk lakes|height of the rockies)\b/i.test(n);
+      const bcSide = /bc parks/i.test(op) || /\b(elk lakes|height of the rockies|mount assiniboine)\b/i.test(n);
       if (inKan(ll) && !bcSide && (/alberta parks|kananaskis/i.test(op + " " + n) || /provincial park|wildland|provincial recreation area/i.test(n))) return { park: n, p: PASSES.kan };
       if (bcSide || (/provincial park|ecological reserve|protected area/i.test(n) && inBC(ll))) return { park: n, p: BC_DAY.test(n) ? PASSES.bcday : PASSES.bc };
       if (/ontario parks/i.test(op) || (/provincial park/i.test(n) && ll[1] > -95.2 && ll[1] < -74.3 && ll[0] > 41.6)) return { park: n, p: PASSES.on };
@@ -1350,7 +1350,7 @@ out center tags qt;`;
   const BC_TYPES = /^(wildlife|park access|public safety|trail closure|wildfire|wildfire damage|trail conditions|hazard conditions|bridge outage|winter conditions|access restricted|hazard trees|flood|flood damage|landslide|area closure|rockfall hazard|trail construction|trail maintenance|private land)/i;
   const BC_SKIP = /permit|leash|dogs?\b|commercial|\bbats?\b|survey|monitoring|volunteer|campground|campsite|reservation|drone/i;
   // A park's name as its key: "Garibaldi Provincial Park" (the map) and "Garibaldi Park" (BC Parks) are one park.
-  const parkKey = (n) => nameKey(n).replace(/\b(provincial|national|urban|park|parc|reserve|and|of canada|du canada|protected area|recreation area|wildland)\b/g, " ").replace(/\s+/g, " ").trim();
+  const parkKey = (n) => nameKey(n).replace(/\b(provincial|national|urban|park|parc|reserve|and|of canada|du canada|protected area|recreation area|wildland|de|du|des|la|le|les|l|d|the|of)\b/g, " ").replace(/\s+/g, " ").trim();
   const BC_TRAIL = /\btrails?\b|\bbridge|\broute\b/i;
   const YEAR_MS = 365 * 864e5;
   // parks: the parks the hike is in when known (saved with the trails, or the live lookup), else null. Fable bug hunt
@@ -1365,7 +1365,11 @@ out center tags qt;`;
     if (!firesP) firesP = Promise.all(["fires.json", "fires-ca.json"].map((f) => nightly(f).catch(() => null))).then((fs) => fs.flatMap((f) => (f && f.fires) || []));
     const [d, fires] = use ? [use, []] : await Promise.all([closeP, firesP]), c = h.c, out = [];
     const mine = new Set(h.ways.map((w) => nameKey(w.t.name)).concat(nameKey(h.name)).filter(Boolean));
-    const keys = parks && parks.length ? new Set(parks.map((p) => parkKey(p.name)).filter(Boolean)) : null;
+    // An empty list is an answer too (the live lookup found the hike in no park): no park-wide notice is its own.
+    const keys = parks ? new Set(parks.map((p) => parkKey(p.name)).filter(Boolean)) : null;
+    // A national park the map names in words Parks Canada's list doesn't use: its bulletins by distance, as before.
+    const pcKnown = !!keys && (d && d.pc || []).some((b) => keys.has(parkKey(b.park)));
+    const pcFar = !!keys && !pcKnown && parks.some((p) => /national|parks canada|parcs canada/i.test(`${p.name} ${p.operator || ""}`));
     const inPark = (n) => !!keys && keys.has(parkKey(n));
     const names = [...mine].filter((n) => n.length >= 6), named = (t) => { const k = nameKey(t); return names.some((n) => k.includes(n)); };
     if (d) {
@@ -1383,7 +1387,7 @@ out center tags qt;`;
         if (p && BC_TYPES.test(a.type || "") && !skip) out.push({ bad: a.closed || /closure/i.test(a.type), first: named(t), text: t, sub: p.name, url: p.url, src: "BC Parks" });
       });
       (d.pc || []).forEach((b) => {
-        if (!(keys ? inPark(b.park) : b.c && kmTo(b.c, c) <= 35) || !/closure|closed|warning|restriction|bear|wildlife/i.test(b.title)) return;
+        if (!(keys && !pcFar ? inPark(b.park) : b.c && kmTo(b.c, c) <= 35) || !/closure|closed|warning|restriction|bear|wildlife/i.test(b.title)) return;
         const at = b.date ? Date.parse(b.date + "T12:00:00") : NaN, old = isFinite(at) && Date.now() - at > YEAR_MS;
         const day = isFinite(at) ? new Date(at).toLocaleDateString("en-US", { year: "numeric", month: "short", day: "numeric" }) : "";
         out.push({ bad: !old && /closure|closed/i.test(b.title), old, first: named(b.title), text: b.title, sub: b.park, url: b.url, src: day ? `Parks Canada, posted ${day}` : "Parks Canada" });
@@ -1639,7 +1643,7 @@ out center tags qt;`;
     if (saved) { i.park = passFor(saved, h.c); warn(hikeParks(h)); return; }
     i.park = "loading";
     if (!Array.isArray(i.warn)) warn(null);
-    parksAt(onTrail(h)).then((ps) => { i.park = passFor(ps, h.c); if (ps.length) warn(ps); }).catch(() => { i.park = "error"; }).finally(() => renderHike(h));
+    parksAt(onTrail(h)).then((ps) => { i.park = passFor(ps, h.c); warn(ps); }).catch(() => { i.park = "error"; }).finally(() => renderHike(h));
   }
   function renderHike(only) {
     const h = cur, el = $("hkHike");
@@ -1903,7 +1907,7 @@ out center tags qt;`;
     if (!wx) { el.innerHTML = `<header>${svg(IC.snow)}<h3>Snow line</h3>${closeX("hkSnow")}</header><p class="hk-note">${navigator.onLine ? "Getting the forecast…" : "No signal: the forecast needs a connection."}</p>`; return; }
     const day = (s, i) => (i === 0 ? "Today" : new Date(s + "T12:00:00").toLocaleDateString(undefined, { weekday: "short" }));
     el.innerHTML = `<header>${svg(IC.snow)}<h3>Snow line, next 3 days</h3>${closeX("hkSnow")}</header>
-      <div class="hk-days">${wx.days.map((d, i) => `<div><b>${esc(day(d.d, i))}</b><span>${d.line == null ? "–" : d.line < 200 ? "Valley" : fmtM(d.line)}</span><small>${Math.round(d.min)} to ${Math.round(d.max)}°C</small><small>${d.snow >= 0.5 ? `${Math.round(d.snow)} cm snow` : d.pop != null ? `rain ${d.pop}%` : ""}</small></div>`).join("")}</div>
+      <div class="hk-days">${wx.days.map((d, i) => `<div><b>${esc(day(d.d, i))}</b><span>${d.line == null ? "–" : d.line < 200 ? "Valley" : fmtM(d.line)}</span><small>${Math.round(d.min)} to ${Math.round(d.max)}°C</small><small>${d.snow >= 0.5 ? `${Math.round(d.snow)} cm snow` : d.pop != null ? `${wetWord(d.max).toLowerCase()} ${d.pop}%` : ""}</small></div>`).join("")}</div>
       <p class="hk-note">Around the middle of the map (the valley here is about ${fmtM(wx.elev || 0)}). The snow line is a model estimate: above it, snow on the trail is likely. Snow already on the ground can stay well below it into early summer: tap a hike for the snow at its top. Weather: Open-Meteo.</p>${window.tfWx ? window.tfWx.noteHtml(wx, { cls: "hk-note" }) : ""}`;
   }
 
@@ -2112,7 +2116,9 @@ out center tags qt;`;
         plan.route = { line, el, km, up, down, hi, hiAt, top: el.length ? "loading" : null, local: true };
         if (el.length) snowTop({ hi, hiAt }).then((t) => { if (plan.route && plan.route.line === line) { plan.route.top = t; renderPlan(); } }).catch(() => { if (plan.route) plan.route.top = null; renderPlan(); });
       } else if (kept) {
+        // The saved line stays; when the trails no longer join its points, the card says so beside it.
         plan.route = kept;
+        if (noPath || (loc && loc.gap)) plan.err = "Showing the saved line. No trail joins its points at this grade now: allow harder trails, or plan it again.";
       } else {
         plan.err = noPath || (loc && loc.gap) ? "No trail joins those points at this grade: move a point onto a trail, or allow harder trails."
           : loc && loc.far ? "Put each point on or near a trail on the map."
@@ -2402,7 +2408,7 @@ out center tags qt;`;
       const sm = ["soil_moisture_0_to_1cm", "soil_moisture_1_to_3cm", "soil_moisture_3_to_9cm"].map((k) => (hr[k] ? hr[k][at] : null));
       todayCache.set(x.h.id, { at: Date.now(), hi: x.t.hi, snow: hr.snow_depth ? hr.snow_depth[at] || 0 : null, t: hr.temperature_2m ? hr.temperature_2m[at] : null,
         pop: di >= 0 && w.daily.precipitation_probability_max ? w.daily.precipitation_probability_max[di] : null, warn: warns[i] || [],
-        rain2, lo24: isFinite(lo24) ? lo24 : null, soil: sm.every((v) => v != null) ? 0.5 * sm[0] + 0.3 * sm[1] + 0.2 * sm[2] : null });
+        rain2, lo24: isFinite(lo24) ? lo24 : null, hot: (() => { const l = (hr.temperature_2m || []).slice(-24).filter((v) => v != null); return l.length ? Math.max(...l) : null; })(), /* today's warmest hour up top: rain or snow */ soil: sm.every((v) => v != null) ? 0.5 * sm[0] + 0.3 * sm[1] + 0.2 * sm[2] : null });
     });
   }
   async function openToday() {
@@ -2442,7 +2448,7 @@ out center tags qt;`;
   }
   const todayBits = (h, t) => {
     const bad = t.warn.find((w) => w.bad);
-    return [GRADES[h.g].label, fmtKm(h.km), `top ${fmtM(t.hi)}`, t.t != null ? `${Math.round(t.t)}°C up top` : "", t.pop >= 50 ? `${wetWord(t.t).toLowerCase()} ${t.pop}%` : "",
+    return [GRADES[h.g].label, fmtKm(h.km), `top ${fmtM(t.hi)}`, t.t != null ? `${Math.round(t.t)}°C up top` : "", t.pop >= 50 && t.t != null ? `${wetWord(t.hot != null ? t.hot : t.t).toLowerCase()} ${t.pop}%` : "",
       bad ? bad.text : ""].filter(Boolean);
   };
   // The Today card (today.js): the nearest hikes to the middle of the map, snowy ones too (their line says so), the ones

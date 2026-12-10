@@ -306,7 +306,7 @@ const stale = (old) => !old || Date.now() - Date.parse(old.builtAt) > FRESH_HOUR
 // A file whose parks couldn't be fetched when it was built is asked again on every run, parks only (Fable bug hunt
 // 2026-12-10: Whistler, Squamish, the Sunshine Coast and Princeton had no parks for a week after one failed answer, so
 // every hike card there waited on a live lookup).
-const noParks = (old) => !!old && !Array.isArray(old.pk);
+const noParks = (old) => !!old && (!Array.isArray(old.pk) || !!old.pkOld);   // pkOld: parks carried over from the file before
 const parksOnly = (old) => noParks(old) && !stale(old) && old.rules === RULES;
 const todo = ZONES.filter((z) => !ONLY || ONLY.includes(z.id)).map((z) => ({ z, old: readJson(`hike-${z.id}.json`), oldP: readJson(`hike-places-${z.id}.json`) }))
   .filter(({ old, oldP }) => stale(old) || old.rules !== RULES || stale(oldP) || noParks(old))
@@ -326,13 +326,14 @@ for (const { z, old, oldP } of todo) {
       // No answer for the parks: the last file's, by trail, so a card doesn't lose its park for a week.
       if (!(await addParks(f, z.box)) && old && Array.isArray(old.pk)) {
         const was = new Map(old.w.map((w) => [w.id, w.k]));
-        f.pk = old.pk; f.w.forEach((w) => { w.k = was.get(w.id) || []; });
+        f.pk = old.pk; f.pkOld = true; f.w.forEach((w) => { w.k = was.get(w.id) || []; });
         log("  parks: kept the last file's");
       }
       writeFileSync(new URL(`hike-${z.id}.json`, DATA), JSON.stringify(f));
       log(`  ${f.w.length} trails, ${f.r.length} hiking routes, ${Math.round(JSON.stringify(f).length / 1024)} KB`);
       trails = f;
     } else if (noParks(old) && (await addParks(old, z.box))) {
+      delete old.pkOld;
       writeFileSync(new URL(`hike-${z.id}.json`, DATA), JSON.stringify(old));
     }
     if (trails && (stale(oldP) || trails !== old) && !outOfTime()) {
