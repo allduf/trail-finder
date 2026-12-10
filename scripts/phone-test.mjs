@@ -4525,6 +4525,20 @@ async function deskTurn() {
   // while another can be had. Fails on more than one layer of pictures, or more than DESK_MAP_PAINTS pieces painted
   // per frame of the turn. Before the fix: 2 layers and ~10 a frame in both sports.
   const m = await phone(DESK);
+  // alex's recordings 2026-12-10 (computer, Intel graphics, lag readout on): "slow rotation in mtb, ski rotate spped is
+  // nice but after a while sometime it lag and adv is laging", "i told you multiple time it needs to stop laging". Each
+  // buffer MapLibre made mid-turn (one per piece of hill shading coming into view on the Map and ADV topo maps, one per
+  // new paint buffer) asked the graphics card whether it was complete, and the page stopped until the card had caught
+  // up: 40 to 150 ms each, about ten times a turn in MTB and Adventure moto, 0.6 s in one frame that made four paint
+  // buffers. The question is no longer asked (map3d.js noGpuWait). Counted from the page's start: before the fix every
+  // paint buffer of the 3D map asked once (20 or more by the end of a turn).
+  await m.page.addInitScript(() => {
+    const P = window.WebGL2RenderingContext && WebGL2RenderingContext.prototype;
+    if (!P || P.tfCounted) return;
+    P.tfCounted = true; window.tfGpuWaits = 0;
+    const ask = P.checkFramebufferStatus;
+    P.checkFramebufferStatus = function () { window.tfGpuWaits++; return ask.apply(this, arguments); };
+  });
   for (const [sport, label] of [["mtb", "MTB's Map"], ["moto", "Adventure moto's ADV topo"]]) {
     await step(m, "desk", `Turning ${label} in 3D paints each piece of ground once`, async () => {
       const DESK_MAP_PAINTS = 4;
@@ -4566,6 +4580,27 @@ async function deskTurn() {
       if (!t.frames) throw new Error("the mouse didn't turn the map");
       if (t.stacks !== 1) throw new Error(`the ground is painted in ${t.stacks} layers of pictures (1 expected: a layer over the ground sits between the ground's layers)`);
       if (per > DESK_MAP_PAINTS) throw new Error(`${per} pieces of ground were painted per frame of the turn (at most ${DESK_MAP_PAINTS}: only the ground coming into view)`);
+    }, 0);
+    await step(m, "desk", `Turning ${label} in 3D never stops to wait for the graphics card`, async () => {
+      const t = await m.page.evaluate(() => ({ waits: window.tfGpuWaits, buffers: window.tf3dGl().painter.renderToTexture.pool._objects.length }));
+      console.log(`    (${t.waits} waits on the graphics card since the page opened, ${t.buffers} paint buffers made)`);
+      if (t.waits == null) throw new Error("the waits weren't counted (nothing to check)");
+      if (!t.buffers) throw new Error("the 3D map made no paint buffer (nothing to check)");
+      if (t.waits) throw new Error(`the page stopped ${t.waits} times to ask the graphics card whether a new buffer was complete (never expected)`);
+    }, 0);
+    // The same recordings: after each release the trail lines over the mountains were built again in one go (89 ms on
+    // alex's computer), right as the next turn began. Now a few milliseconds at a time between frames (map3d.js
+    // crispBuild), stopped by a move. Fails when a build of 30 ms or more ran in one piece, or one slice took most of it.
+    await step(m, "desk", `${label}: the 3D trail lines are built again a little at a time`, async () => {
+      await m.page.waitForFunction(() => { const f = window.tf3dFar && window.tf3dFar(); return !!(f && f.took.length && !window.tf3dGl().isMoving()); }, null, { timeout: 20_000 }).catch(() => {});
+      await wait(1500);
+      const k = await m.page.evaluate(() => { const f = window.tf3dFar && window.tf3dFar(); return f && f.took.length ? f.took[f.took.length - 1] : null; });
+      if (!k && sport !== "mtb") { console.log("    (no trail lines over the mountains in this view)"); return; }
+      if (!k) throw new Error("no 3D trail lines were built here (nothing to check)");
+      const work = k[0] + k[1] + k[2];
+      console.log(`    (last build: ${work} ms of work for ${k[3]} points, in ${k[5]} slices, the longest ${k[4]} ms)`);
+      if (k[5] == null) throw new Error("the build ran in one piece (slices expected)");
+      if (work >= 30 && (k[5] < 2 || k[4] > Math.max(20, work * 0.6))) throw new Error(`a ${work} ms build ran in ${k[5]} slice(s), the longest ${k[4]} ms (a few ms at a time expected)`);
     }, 0);
   }
   // The photo maps while turning (alex's second recording that night, 10:22 PM, Fishing in 3D on Satellite at Whistler:

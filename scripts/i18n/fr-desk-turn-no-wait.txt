@@ -1,1 +1,1 @@
-Computer: turning the 3D map no longer pauses as each turn starts and ends. ||| Ordinateur : faire pivoter la carte 3D ne marque plus de pause au début et à la fin de chaque rotation.
+Turning the 3D map on a computer: the Map and ADV topo maps no longer stutter as hill shading comes into view, with the same sharpness. ||| Rotation de la carte 3D à l'ordinateur : les cartes Carte et Topo ADV ne saccadent plus quand le relief ombré entre dans la vue, avec la même netteté.

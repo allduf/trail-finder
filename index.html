@@ -2160,6 +2160,17 @@ body.sport-alt #rideMapBtn { display: none !important; }
     });
     return (M.tfDirt = true);
   };
+  // The flat map drawn live (Map, Topo, ADV topo: MapLibre in Leaflet) and the 3D map never stop to wait for the
+  // graphics card. Each time MapLibre 5.24.0 makes a buffer to draw into (one per piece of hill shading that comes into
+  // view, one per paint buffer of the 3D ground) it asks the card "is the buffer complete?", and the browser stops the
+  // page until the card has caught up with all it was sent: 40 to 150 ms each time on alex's computer (Intel graphics),
+  // about ten times in every turn of the 3D map in MTB and Adventure moto (alex's recordings 2026-12-10: "slow rotation
+  // in mtb, ski rotate spped is nice ... and adv is laging"; Skiing's Winter map has no hill shading). MapLibre asks
+  // before anything is attached to the new buffer, so the answer is about whichever buffer was in use before, never the
+  // new one, and nothing else on the page asks: the buffers are made exactly as before, without the stop.
+  for (const C of [window.WebGL2RenderingContext, window.WebGLRenderingContext]) {
+    try { if (C) C.prototype.checkFramebufferStatus = function () { return this.FRAMEBUFFER_COMPLETE; }; } catch {}
+  }
   function loadVectorLib() {
     if (!glLoading) {
       if (!window.maplibregl) { const l = document.createElement("link"); l.rel = "stylesheet"; l.href = GL + ".css"; document.head.append(l); }
@@ -7227,13 +7238,24 @@ out body;`;
   const allLayer = L.layerGroup().addTo(map);
   // Long jobs at the start (sorting a zone's trails, its forest roads) work in slices of SLICE_MS and let the page
   // handle taps, pans and drawing in between.
-  const SLICE_MS = 40;
-  const breather = () => new Promise((r) => (window.scheduler && scheduler.yield ? scheduler.yield().then(r) : setTimeout(r, 0)));
+  // While the 3D map is being turned or moved, slices of TURN_SLICE_MS, one per drawn frame: a 40 ms slice (78 ms on
+  // alex's computer) is two to five frames of a turn not drawn, again and again for as long as a zone's trails are
+  // being sorted (alex's recording 2026-12-10, Skiing 3D on a computer: 20 frames a second mid-turn, "after a while
+  // sometime it lag").
+  const SLICE_MS = 40, TURN_SLICE_MS = 5;
+  const turning3d = () => { try { const g = window.tf3dGl && window.tf3dGl(); return !!(g && g.isMoving()); } catch { return false; } };
+  const sliceMs = () => (turning3d() ? TURN_SLICE_MS : SLICE_MS);
+  // (After the frame is drawn, or 100 ms: a hidden tab draws no frames.)
+  const breather = () => new Promise((r) => {
+    if (turning3d()) { let done = false; const go = () => { if (!done) { done = true; r(); } }; requestAnimationFrame(() => setTimeout(go, 0)); setTimeout(go, 100); }
+    else if (window.scheduler && scheduler.yield) scheduler.yield().then(r);
+    else setTimeout(r, 0);
+  });
   // fn for each item, letting taps and pans through every SLICE_MS.
   async function inSlices(items, fn) {
     let t0 = performance.now();
     for (const x of items) {
-      if (performance.now() - t0 > SLICE_MS) { await breather(); t0 = performance.now(); }
+      if (performance.now() - t0 > sliceMs()) { await breather(); t0 = performance.now(); }
       fn(x);
     }
   }
@@ -7286,7 +7308,7 @@ out body;`;
     await breather();
     let t0 = performance.now();
     for (const [id, w] of Object.entries(f.ways)) {
-      if (performance.now() - t0 > SLICE_MS) { await breather(); t0 = performance.now(); }
+      if (performance.now() - t0 > sliceMs()) { await breather(); t0 = performance.now(); }
       const geom = [];
       for (let i = 0; i < w.g.length; i += 2) geom.push([w.g[i], w.g[i + 1]]);
       // A path with no name on the map, named after its Recreation Sites and Trails BC trail (tf:name), for the lists and search.
@@ -7393,7 +7415,7 @@ out body;`;
     // A zone or two per go: the rest are drawn on the next one (queueAllDraw), so the map can move in between.
     const todo = loaded.filter((l) => !allDrawn.has(l)), t0 = performance.now();
     for (const list of todo) {
-      if (performance.now() - t0 > SLICE_MS) { queueAllDraw(); break; }
+      if (performance.now() - t0 > sliceMs()) { queueAllDraw(); break; }
       const group = L.layerGroup(), ids = [];
       allDrawn.set(list, { group, ids });
       list.forEach((w) => {
@@ -7677,7 +7699,7 @@ out body;`;
             await breather();
             let t0 = performance.now();
             for (const [id, w] of Object.entries(f.osm || {})) {
-              if (performance.now() - t0 > SLICE_MS) { await breather(); t0 = performance.now(); }
+              if (performance.now() - t0 > sliceMs()) { await breather(); t0 = performance.now(); }
               const [st, why] = osmRoadStatus(w.tags), geom = roadGeom(w.g);
               if (geom.length > 1) list.push({ src: "osm", id: +id, name: w.tags.name || w.tags.ref || "", tags: w.tags, st, why, geom, bounds: L.latLngBounds(geom) });
             }
@@ -7754,7 +7776,7 @@ out body;`;
     const rank = { ACTIVE: 0, PENDING: 1, RETIRED: 2 }, kept = [];
     let t0 = performance.now();
     for (const r of ften.slice().sort((a, b) => (rank[a.s] ?? 1) - (rank[b.s] ?? 1))) {
-      if (performance.now() - t0 > SLICE_MS) { await breather(); t0 = performance.now(); }
+      if (performance.now() - t0 > sliceMs()) { await breather(); t0 = performance.now(); }
       const geom = roadGeom(r.g);
       if (geom.length < 2) continue;
       const pts = densify(geom), owner = pts.map(nearest), hits = new Map();
