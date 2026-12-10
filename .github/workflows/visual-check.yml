@@ -1,0 +1,101 @@
+name: Screens
+
+# Before-and-after screenshot check (alex 2026-12-10: "Every change would be compared picture by picture against the
+# live app in every sport, so nothing changes by accident"). Takes the same screens on main and on this change, in every
+# sport the change can reach, at iPhone size (430 x 932) and computer size (1440 x 900): fixed data, a fixed clock, no
+# map pictures, no weather (scripts/visual-check.mjs). Screens that look different get a before | after | difference
+# picture in one comment on the pull request (pictures kept on the "visual-diffs" branch while the pull request is open).
+# A change that is meant to happen: add the label "screens-ok". Once it merges, main is the next "before".
+# Trial (2026-12-10): not a required check, and it stays green with a warning (STRICT below) until it has proven steady;
+# then STRICT turns on and an unlabelled change fails it.
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, labeled, unlabeled]
+    paths-ignore: ["data/**", "supabase/**", "**.md", "ios-app/**", "android-app/**", "videos/**"]
+  workflow_dispatch:
+    inputs:
+      sports:
+        description: "Sports to take (mtb,ski,hike,fish,hunt,moto); empty = the ones the change reaches"
+        required: false
+        default: ""
+
+permissions:
+  contents: write        # the pictures, on the visual-diffs branch only
+  pull-requests: write   # the comment
+  issues: write
+
+concurrency:
+  group: screens-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  screens:
+    # A label other than screens-ok changes nothing here.
+    if: github.event_name != 'pull_request' || (github.event.action != 'labeled' && github.event.action != 'unlabeled') || github.event.label.name == 'screens-ok'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env:
+      STRICT: "false"
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Get main to compare with
+        uses: actions/checkout@v4
+        with:
+          ref: main
+          path: visual-base
+      - name: Which files changed
+        if: github.event_name == 'pull_request'
+        run: git diff --name-only "origin/${{ github.base_ref }}...HEAD" | tee changed-files.txt
+      - name: Add the data jobs' files
+        run: bash scripts/site-data.sh get
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - name: Version tags and French on both sides, as the website gets them
+        run: |
+          node scripts/stamp.mjs --test
+          (cd visual-base && node scripts/stamp.mjs --test)
+      - uses: actions/cache@v4
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-1.48.2-${{ runner.os }}-webkit
+      - name: Install the test browser
+        # The same mirror fixes as phone-test.yml.
+        run: |
+          sudo sed -i -E 's#http://[a-z0-9.-]+\.archive\.ubuntu\.com/ubuntu#http://archive.ubuntu.com/ubuntu#g; s#mirror\+file:/etc/apt/apt-mirrors\.txt#http://archive.ubuntu.com/ubuntu/#g' /etc/apt/sources.list.d/*.sources /etc/apt/sources.list 2>/dev/null || true
+          [ -f /etc/apt/apt-mirrors.txt ] && echo "http://archive.ubuntu.com/ubuntu/" | sudo tee /etc/apt/apt-mirrors.txt >/dev/null || true
+          printf 'Acquire::http::Timeout "15";\nAcquire::Retries "3";\n' | sudo tee /etc/apt/apt.conf.d/99tf-timeout >/dev/null
+          printf 'Acquire::Languages "none";\nAcquire::IndexTargets::deb::CNF::DefaultEnabled "false";\n' | sudo tee /etc/apt/apt.conf.d/99tf-lean >/dev/null
+          npm install --no-save --no-package-lock playwright@1.48.2
+          npx playwright install --with-deps webkit
+      - name: Take the screens on main and on this change
+        run: node scripts/visual-check.mjs
+        env:
+          BASE: visual-base
+          OUT: visual-shots
+          CHANGED: ${{ github.event_name == 'pull_request' && 'changed-files.txt' || '' }}
+          SPORTS: ${{ github.event.inputs.sports }}
+          NODE_OPTIONS: --max-old-space-size=4096
+      - name: Pictures and comment on the pull request
+        if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository
+        run: node scripts/ci/visual-comment.mjs
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          PR: ${{ github.event.pull_request.number }}
+          SHA: ${{ github.event.pull_request.head.sha }}
+          LABELS: ${{ join(github.event.pull_request.labels.*.name, ',') }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          OUT: visual-shots
+      - name: Summary (run by hand)
+        if: github.event_name != 'pull_request'
+        run: node scripts/ci/visual-comment.mjs
+        env:
+          OUT: visual-shots
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: screens
+          path: visual-shots
+          retention-days: 14

@@ -174,6 +174,10 @@ These are alex's standing rules. Follow them in every session, every sport, ever
 - Next to it, "computer" (same workflow, `PART=computer`) tests the website at computer size: turning Skiing's 3D map
   with the mouse, then speed and memory against main (`scripts/speed-check.mjs`: opening, 3D turning, Skiing 3D
   memory; alex 2026-12-01). Keep it passing too.
+- "Screens" (`.github/workflows/visual-check.yml`, `scripts/visual-check.mjs`, alex 2026-12-10) takes the same screens on
+  main and on the pull request in every sport it can reach, at iPhone and computer size (fixed data and clock, no map
+  pictures), and comments the before | after | difference pictures of any screen that changed. Look at them: if every
+  change is meant, add the label `screens-ok`; if not, fix it. On trial: not required, and green with a warning for now.
 - Every pull request merges on its own once it is ready and its checks pass (alex, 2026-11-20: "i want all of them
   merge when they are ready"). Turn on auto-merge for one pull request at a time, and tell alex after it goes live.
   This never covers going public (see "Do not go public").
