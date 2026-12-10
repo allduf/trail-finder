@@ -36,8 +36,24 @@
         else { localStorage.setItem("tf:useOn", "1"); localStorage.removeItem("tf:useOff"); }
       } catch {}
       document.dispatchEvent(new CustomEvent("tf:usage", { detail: { on: !off } }));
+      if (off) { if (window.tfSentry && window.tfSentry.stop) window.tfSentry.stop(); } else sentryLoad();
     },
   };
+  // Crash and slowness reports (sentry.js, Sentry in the EU, alex 2026-12-10): only on a device that said Share, loaded
+  // 5 s after the page is ready and when the phone is idle, so opening is never slower. Don't share stops it at once;
+  // a Share later in the same visit starts it at the next open.
+  let sentryAsked = false;
+  function sentryLoad() {
+    if (sentryAsked || off) return;
+    sentryAsked = true;
+    const go = () => {
+      if (off || window.tfSentry) return;
+      const el = document.createElement("script"), t = window.tfVer && window.tfVer["sentry.js"];
+      el.src = "sentry.js" + (t ? `?v=${t}` : ""); el.async = true;
+      document.head.append(el);
+    };
+    setTimeout(() => (window.requestIdleCallback ? requestIdleCallback(go, { timeout: 4000 }) : go()), 5000);
+  }
   // The question, once, on the map page: never on the very first open (the terms, sport and location come first
   // there), and only when no other sheet is up. Share and Don't share look the same: neither is pushed.
   const askLater = () => {
@@ -69,6 +85,7 @@
     setTimeout(show, 6000);
   };
   if (document.readyState === "complete") askLater(); else addEventListener("load", askLater, { once: true });
+  if (document.readyState === "complete") sentryLoad(); else addEventListener("load", sentryLoad, { once: true });
   const rid = () => (crypto.randomUUID ? crypto.randomUUID() : String(Math.random()).slice(2) + Date.now());
 
   let device = lsGet("tf:device");
@@ -138,6 +155,8 @@
     if (off) return;
     if (oldViewer && (k === "error" || k === "crash")) return;
     if (k === "crash") ms = PREV_VER; else if (k === "error") ms = VER;
+    // A load time over the 2-second rule also goes to Sentry, with where in the app it happened.
+    else if (k === "speed" && ms > 2000 && w !== "ride battery") window.tfSentry ? window.tfSentry.slow(w, ms) : (window.tfSlowQ = window.tfSlowQ || []).push([w, ms]);
     queue.push({ s: session, t: new Date().toISOString(), p: page, k, w: w == null ? null : scrub(w, k !== "error").slice(0, 120), ms });
     if (queue.length > MAX_QUEUE) queue = queue.slice(-MAX_QUEUE);
     lsSet(QKEY, JSON.stringify(queue));

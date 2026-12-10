@@ -2412,6 +2412,77 @@ async function androidFullCheck() {
   results.push({ sport: "app", step: `Android builds ${FIRST_ANDROID_FULL}+ get native 3D, older ones the web 3D map`, ok: !problems.length, note: problems.join(" · "), shot: "" });
   console.log(`${problems.length ? "✗" : "✓"} App builds: Android builds ${FIRST_ANDROID_FULL}+ get native 3D, older ones the web 3D map${problems.length ? "\n    " + problems.join("\n    ") : ""}`);
 }
+// Crash and slowness reports (sentry.js, alex 2026-12-10): Sentry may load only on a device that said Share (Law 25,
+// private by default), stops at Don't share, and every report is cleaned of map points, emails and the internet address.
+// usage.js and sentry.js run with a stand-in page and a stand-in Sentry (nothing is sent anywhere).
+async function sentryPrivateCheck() {
+  const vm = await import("node:vm");
+  const usageSrc = await readFile(join(root, "usage.js"), "utf8"), src = await readFile(join(root, "sentry.js"), "utf8");
+  const noop = () => {};
+  const page = (store, extra = {}) => {
+    const st = { getItem: (k) => (store.has(k) ? store.get(k) : null), setItem: (k, v) => store.set(k, String(v)), removeItem: (k) => store.delete(k) };
+    const added = [];
+    const w = { localStorage: st, sessionStorage: { getItem: () => null, setItem: noop, removeItem: noop },
+      navigator: { webdriver: false, userAgent: "Mozilla/5.0 (iPhone; CPU iPhone OS 18_5 like Mac OS X)", onLine: false, maxTouchPoints: 5 },
+      location: { protocol: "https:", hostname: "trailfinderapp.ca", pathname: "/", href: "https://trailfinderapp.ca/", search: "?nowelcome" },
+      document: { currentScript: null, visibilityState: "visible", readyState: "complete", addEventListener: noop, getElementById: () => null, querySelector: () => null,
+        createElement: () => ({}), head: { append: (el) => added.push(el) }, body: { classList: { contains: (c) => c === "sport-ski" } } },
+      addEventListener: noop, setInterval: () => 1, clearInterval: noop, setTimeout: (f) => { f(); return 1; }, clearTimeout: noop, screen: { width: 440, height: 956 },
+      requestAnimationFrame: () => 1, cancelAnimationFrame: noop,
+      crypto: { randomUUID: () => "00000000-0000-0000-0000-000000000000" }, performance: { now: () => 0, getEntriesByType: () => [] },
+      fetch: () => Promise.resolve({ ok: true }), tfAccount: { enabled: true, url: "https://x", key: "k" }, tfAppV: "12345", ...extra };
+    w.window = w;
+    return { w, added };
+  };
+  const problems = [];
+  // usage.js: loads sentry.js only after Share.
+  for (const on of [false, true]) {
+    const { w, added } = page(new Map(on ? [["tf:useOn", "1"]] : []));
+    vm.runInNewContext(usageSrc, w);
+    const asked = added.some((el) => /^sentry\.js/.test(el.src || ""));
+    if (on && !asked) problems.push("a device that said Share doesn't load the crash reports");
+    if (!on && asked) problems.push("a device that hasn't said Share loads Sentry (it must be off until a yes)");
+  }
+  // sentry.js: the options it gives Sentry, and a report with a map point, an email and a web address with a place in it.
+  let opts = null;
+  const Sentry = { init: (o) => { opts = o; }, setTag: noop, addEventProcessor: noop, close: noop, withScope: noop, captureMessage: noop,
+    browserTracingIntegration: () => ({ name: "BrowserTracing" }), breadcrumbsIntegration: () => ({ name: "Breadcrumbs" }) };
+  // A Don't share tapped while sentry.js was still loading: it must not start.
+  vm.runInNewContext(src, page(new Map([["tf:useOff", "1"]]), { Sentry }).w);
+  if (opts) problems.push("sentry.js started Sentry on a device that said Don't share");
+  opts = null;
+  const store = new Map([["tf:useOn", "1"]]);
+  const { w } = page(store, { Sentry });
+  vm.runInNewContext(src, w);
+  if (!opts) problems.push("sentry.js didn't start Sentry");
+  else {
+    if (opts.sendDefaultPii !== false) problems.push("sendDefaultPii must be false");
+    if (!/ingest\.de\.sentry\.io/.test(opts.dsn || "")) problems.push("reports must go to Sentry's EU region (ingest.de.sentry.io)");
+    if (!(opts.tracesSampleRate > 0 && opts.tracesSampleRate <= 0.1)) problems.push(`tracesSampleRate ${opts.tracesSampleRate} (keep it 0.1 or less)`);
+    const ints = typeof opts.integrations === "function" ? opts.integrations([{ name: "BrowserSession" }, { name: "Breadcrumbs" }, { name: "GlobalHandlers" }]) : opts.integrations || [];
+    if (ints.some((i) => /Replay|BrowserSession/.test(i.name))) problems.push("Session Replay and session counts (they keep the internet address) must stay off");
+    const ev = { event_id: "a1234567890b", user: { ip_address: "{{auto}}", email: "a@b.com" }, request: { url: "https://trailfinderapp.ca/?q=x#map=13/50.11612/-122.95436", headers: { Cookie: "c", "User-Agent": "UA" } },
+      exception: { values: [{ value: "Bad point 50.11612, -122.95436 for someone@example.com" }] }, breadcrumbs: [{ data: { url: "https://api.open-meteo.com/v1/forecast?latitude=50.1161&longitude=-122.9543" } }] };
+    const out = JSON.stringify(opts.beforeSend(ev));
+    if (/50\.116|122\.954|@example|a@b\.com|ip_address|Cookie|latitude/.test(out)) problems.push(`a report keeps something personal: ${out.slice(0, 200)}`);
+    if (!/a1234567890b/.test(out)) problems.push("the report's id was changed by the cleaning");
+    // A timed request ("GET https://...?latitude=50.116&...", 3 decimals as hunts.js and clouds.js ask) and the page's own
+    // address in a navigation breadcrumb ("/#13/50.12/-122.95") keep no map point either.
+    const tr = { spans: [{ description: "GET https://api.open-meteo.com/v1/forecast?latitude=50.116&longitude=-122.954", data: { "http.query": "?latitude=50.116&longitude=-122.954" } }],
+      breadcrumbs: [{ category: "navigation", data: { from: "/#13/50.12/-122.95", to: "/" } }] };
+    const trOut = JSON.stringify(opts.beforeSendTransaction(tr));
+    if (/50\.1|122\.9|latitude/.test(trOut)) problems.push(`a timed request or a page address keeps a map point: ${trOut.slice(0, 200)}`);
+    store.delete("tf:useOn");
+    if (opts.beforeSend({ message: "x" }) !== null) problems.push("a report is sent after Share was taken back");
+    store.set("tf:useOn", "1");
+    const crumb = opts.beforeBreadcrumb({ category: "fetch", data: { url: "https://api.open-meteo.com/v1/forecast?latitude=50.1161&longitude=-122.9543" } });
+    if (/latitude|50\.116/.test(JSON.stringify(crumb))) problems.push("a breadcrumb keeps a map point");
+    w.tfSentry.stop();
+    if (opts.beforeSend({ message: "x" }) !== null) problems.push("Don't share doesn't stop reports at once");
+  }
+  results.push({ sport: "app", step: "Crash reports (Sentry) only after Share, nothing personal", ok: !problems.length, note: problems.join(" · "), shot: "" });
+  console.log(`${problems.length ? "✗" : "✓"} App: crash reports (Sentry) only after Share, nothing personal${problems.length ? "\n    " + problems.join("\n    ") : ""}`);
+}
 // Test phones send no usage (alex's Problems list, 2026-11-22): the side-by-side check's iPhone simulator and Android
 // emulator open http://localhost:8080 (the Android phone check http://10.0.2.2:8080) and close the app on purpose, so
 // usage.js read each restart as a crash: 25 "MTB · flat map" crashes in one day, none a real person's. usage.js runs
@@ -4183,6 +4254,7 @@ await rideMapCheck().catch((e) => results.push({ sport: "app", step: "A saved ri
 await findsCheck().catch((e) => results.push({ sport: "app", step: "Possible new trails check works when Overpass is busy", ok: false, note: String(e.message || e).slice(0, 200), shot: "" }));
 await rideSurvivesCheck().catch((e) => results.push({ sport: "app", step: "A ride keeps recording if the app closes (no-signal map crash)", ok: false, note: String(e.message || e).slice(0, 200), shot: "" }));
 await usagePrivateCheck().catch((e) => results.push({ sport: "app", step: "Usage holds nothing personal", ok: false, note: String(e.message || e).slice(0, 200), shot: "" }));
+await sentryPrivateCheck().catch((e) => results.push({ sport: "app", step: "Crash reports (Sentry) only after Share, nothing personal", ok: false, note: String(e.message || e).slice(0, 200), shot: "" }));
 for (const pf of ["ios", "android"]) await huntAlarmsCheck(pf).catch((e) => results.push({ sport: "app", step: `${pf === "ios" ? "iPhone" : "Android"} app: Hunting alarms ring with the app closed`, ok: false, note: String(e.message || e).slice(0, 200), shot: "" }));
 for (const kind of ["ios", "iosu", "android", "web"]) await appBuild(kind);
 }
