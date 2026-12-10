@@ -3655,10 +3655,15 @@ async function sportRowCheck() {
       await page.locator("#sportRow [data-off]").click({ timeout: 4000 });
       const off = await page.evaluate(() => localStorage.getItem("tf:sportRow"));
       if (off !== "false") throw new Error(`tf:sportRow is ${off} after Don't show again`);
-      await page.reload({ waitUntil: "domcontentloaded" });
-      await page.waitForSelector("#sportMapBtn", { timeout: 30_000 });
-      await wait(2000);
-      if (await page.locator("#sportRow").count()) throw new Error("the row came back after Don't show again");
+      // The next start in a second page of the same phone (same storage): a reload here would cut off this page's map
+      // pictures mid-download, which WebKit reports as console errors that aren't the app's.
+      const next = await page.context().newPage();
+      try {
+        await next.goto(SITE + "index.html?sportrow", { waitUntil: "domcontentloaded", timeout: 60_000 });
+        await next.waitForSelector("#sportMapBtn", { timeout: 30_000 });
+        await wait(2000);
+        if (await next.locator("#sportRow").count()) throw new Error("the row came back after Don't show again");
+      } finally { await next.close().catch(() => {}); }
       return "";
     }],
     ["A new device gets the welcome, not the row", async (page) => {
