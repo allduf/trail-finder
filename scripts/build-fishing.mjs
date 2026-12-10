@@ -637,8 +637,9 @@ async function stockNS() {
   for (const a of rows) {
     const e = +a.easting, nn = +a.northing;
     if (!e || !nn || !a.name) continue;
-    const c = utm20(e, nn);
+    const c = utmNS(e, nn, a.county);
     if (!(c[0] > 43 && c[0] < 47.2 && c[1] > -66.6 && c[1] < -59.5)) continue;
+    if (/cape breton|victoria|richmond|inverness/i.test(a.county || "") && c[0] < 45.5) continue;   // a typo'd point off the island
     const k = `${a.name}|${a.easting}|${a.northing}`;
     const w = by.get(k) || by.set(k, { n: nsName(a.name, a.type), p: "ns", c, t: a.county || "", r: [], e, nn, ty: a.type }).get(k);
     const len = +a.fish_length_cm;
@@ -1346,8 +1347,18 @@ const FL_NAMES = { "Gasterosteus aculeatus": "Threespine Stickleback", "Pollachi
   "Gadus morhua": "Atlantic Cod", "Scomber scombrus": "Atlantic Mackerel", "Morone americana": "White Perch", "Catostomus commersonii": "White Sucker", "Semotilus corporalis": "Fallfish" };
 const FL_PROVS = ["Alberta", "New Brunswick", "Nova Scotia", "Prince Edward Island", "Newfoundland and Labrador"];
 // Nova Scotia's survey is in UTM zone 20 (NAD83): back to latitude and longitude.
-function utm20(e, n) {
-  const a = 6378137, f = 1 / 298.257222101, k0 = 0.9996, e2 = f * (2 - f), ep2 = e2 / (1 - e2), lon0 = -63 * Math.PI / 180;
+// Nova Scotia's stocking points are UTM zone 20, except Cape Breton's far east (zone 21) and Digby (zone 19): read as
+// zone 20, 7 Cape Breton ponds landed in New Brunswick and Harris Lake in the sea (Fishing review B4, 2026-12-10). A
+// point is zone 21 when it's in Cape Breton County with an easting a zone-20 point there can't have, zone 19 in
+// Digby or Yarmouth the same way.
+function utmNS(e, n, county) {
+  const c = String(county || "");
+  if (/cape breton|victoria|richmond/i.test(c) && e < 450000) return utm20(e, n, 21);
+  if (/digby|yarmouth/i.test(c) && e > 650000) return utm20(e, n, 19);
+  return utm20(e, n);
+}
+function utm20(e, n, zone = 20) {
+  const a = 6378137, f = 1 / 298.257222101, k0 = 0.9996, e2 = f * (2 - f), ep2 = e2 / (1 - e2), lon0 = (zone * 6 - 183) * Math.PI / 180;
   const x = e - 500000, M = n / k0, mu = M / (a * (1 - e2 / 4 - 3 * e2 * e2 / 64 - 5 * e2 ** 3 / 256)), e1 = (1 - Math.sqrt(1 - e2)) / (1 + Math.sqrt(1 - e2));
   const p1 = mu + (3 * e1 / 2 - 27 * e1 ** 3 / 32) * Math.sin(2 * mu) + (21 * e1 * e1 / 16 - 55 * e1 ** 4 / 32) * Math.sin(4 * mu) + (151 * e1 ** 3 / 96) * Math.sin(6 * mu);
   const C1 = ep2 * Math.cos(p1) ** 2, T1 = Math.tan(p1) ** 2, N1 = a / Math.sqrt(1 - e2 * Math.sin(p1) ** 2), R1 = a * (1 - e2) / (1 - e2 * Math.sin(p1) ** 2) ** 1.5, D = x / (N1 * k0);
@@ -1406,7 +1417,7 @@ async function buildFishList() {
     for (const r of rows) {
       if (!r.easting || !r.northing || !r.species_common_name) continue;
       const k = `${r.name}|${r.easting}|${r.northing}`;
-      if (!waters.has(k)) waters.set(k, { ll: utm20(+r.easting, +r.northing), name: r.name, s: new Set() });
+      if (!waters.has(k)) waters.set(k, { ll: utmNS(+r.easting, +r.northing, r.county), name: r.name, s: new Set() });
       waters.get(k).s.add(nameIdx(r.species_common_name.trim()));
     }
     for (const w of waters.values()) if (w.ll[0] > 43 && w.ll[0] < 47.2 && w.ll[1] > -66.6 && w.ll[1] < -59.5) ns.push([...w.ll, w.name, [...w.s]]);
