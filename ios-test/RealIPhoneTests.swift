@@ -24,6 +24,7 @@ import os
 final class RealIPhoneTests: XCTestCase {
     private var problems: [String] = []
     private var rounds: [String: Int] = [:]
+    private var shotFromViews = false   // the screenshot is a copy of the app's views, not the screen: "black" isn't trusted
     private lazy var out: URL = {
         let d = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0].appendingPathComponent("tf")
         try? FileManager.default.createDirectory(at: d, withIntermediateDirectories: true)
@@ -37,7 +38,7 @@ final class RealIPhoneTests: XCTestCase {
                                     "lowPower": ProcessInfo.processInfo.isLowPowerModeEnabled,
                                     "thermal": ProcessInfo.processInfo.thermalState.rawValue,
                                     "screenHz": UIScreen.main.maximumFramesPerSecond, "memStartMB": footprintMB()]
-        guard waitFor("!!(window.tfLeaflet && document.getElementById('btn3d'))", 90) else {
+        guard waitFor("!!(window.tfLeaflet && document.getElementById('btn3d'))", 90) != nil else {
             phone["error"] = "the app's page didn't load in 90 s"
             report(phone); shot("no-page")
             XCTFail("the app's page didn't load"); return
@@ -61,13 +62,14 @@ final class RealIPhoneTests: XCTestCase {
             var T=window.Capacitor&&Capacitor.Plugins&&Capacitor.Plugins.TrailMap;if(T&&window.tfNative&&tfNative.isOpen())T.close();
             window.__tfOld=1;location.reload();return 'ok'})()
             """)
-        pause(3)
-        guard waitFor("!window.__tfOld && !!(window.tfLeaflet && document.getElementById('btn3d'))", 60) else {
+        // The page's own time from its start to a usable map (the 2-second rule, alex 2026-11-30), on this iPhone: read
+        // by the page itself the first time it is asked once ready (asked every 0.1 s).
+        guard let ready = waitFor("!window.__tfOld && !!(window.tfLeaflet && document.getElementById('btn3d'))", 60, every: 0.1,
+                                  answer: "Math.round(performance.now())") else {
             r["error"] = "the page didn't come back after reloading"
             finish(r, name: name); return
         }
-        // The page's own time from its start to a usable map (the 2-second rule, alex 2026-11-30), on this iPhone.
-        r["openMs"] = num(js("Math.round(performance.now())"))
+        r["openMs"] = num(ready)
         _ = js("""
             (function(){var b=document.querySelector('dialog.tf-terms [data-terms=ok]');if(b)b.click();
             document.querySelectorAll('dialog[open]').forEach(function(d){d.close()});
@@ -80,7 +82,7 @@ final class RealIPhoneTests: XCTestCase {
         // over the page is closed first and named in the results; the trip sheet's OK when it shows.
         var pops: [String] = []
         var i = 0
-        while i < 3 && !(nativeOpen() && tipped()) {
+        while i < 3 && !nativeOpen() {
             if let closed = js("""
                 JSON.stringify((function(){var n=[];document.querySelectorAll('dialog[open]').forEach(function(d){
                 var h=d.querySelector('h1,h2,h3');n.push(((h&&h.textContent)||d.id||d.className||'pop-up').trim().slice(0,60));d.close()});return n})())
@@ -92,6 +94,11 @@ final class RealIPhoneTests: XCTestCase {
             i += 1
         }
         if !pops.isEmpty { r["popups"] = pops }
+        // Open but seen from above: one more tap tips it up (alex's one map); never a tap that could close it.
+        if nativeOpen() && !tipped() {
+            pause(4)
+            if nativeOpen() && !tipped() { _ = js("(function(){var b=document.getElementById('btn3d');if(b&&!/2D/.test(b.textContent))b.click();return 'ok'})()") }
+        }
         pause(20)   // the ground and photos come in; a map that draws nothing goes back to 2D after 8 s
         let notDrawn = parse(js("JSON.stringify(window.__tf&&window.__tf.notDrawn)"))
         let open = nativeOpen()
@@ -99,7 +106,7 @@ final class RealIPhoneTests: XCTestCase {
         if let nd = notDrawn as? [String: Any] { r["notDrawn"] = nd }
         r["toast"] = js("(document.getElementById('tfToast')||{}).textContent||''") ?? ""
         let img = shot(name)
-        r["black"] = open ? (img.map(blackShare) ?? -1) : -1
+        r["black"] = open && !shotFromViews ? (img.map(blackShare) ?? -1) : -1
         if open, let map = mapView() {
             _ = js("window.__tf.moves=0;'ok'")
             let meter = FrameMeter()
@@ -165,13 +172,14 @@ final class RealIPhoneTests: XCTestCase {
         while !done && Date() < end { RunLoop.current.run(until: Date().addingTimeInterval(0.05)) }
         return out
     }
-    private func waitFor(_ cond: String, _ seconds: Double) -> Bool {
+    // Waits until the page says cond; returns the page's answer to `answer` at that moment (nil: never).
+    private func waitFor(_ cond: String, _ seconds: Double, every: Double = 0.5, answer: String = "'yes'") -> String? {
         let end = Date().addingTimeInterval(seconds)
         while Date() < end {
-            if js("(\(cond))?'yes':'no'", timeout: 5) == "yes" { return true }
-            pause(0.5)
+            if let a = js("(\(cond))?String(\(answer)):'__no'", timeout: 5), a != "__no" { return a }
+            pause(every)
         }
-        return false
+        return nil
     }
     private func nativeOpen() -> Bool { js("(window.tfNative&&tfNative.isOpen())?'yes':'no'") == "yes" }
     private func tipped() -> Bool { js("(function(){var b=document.getElementById('btn3d');return b&&/2D/.test(b.textContent)?'yes':'no'})()") == "yes" || mapPitch() > 5 }
@@ -216,8 +224,13 @@ final class RealIPhoneTests: XCTestCase {
     }
     @discardableResult
     private func shot(_ name: String) -> UIImage? {
-        guard let w = windows().first(where: { $0.isKeyWindow }) ?? windows().first else { return nil }
-        let img = UIGraphicsImageRenderer(bounds: w.bounds).image { _ in _ = w.drawHierarchy(in: w.bounds, afterScreenUpdates: false) }
+        // The screen as the phone shows it (the native map draws with Metal, which a copy of the app's views can miss).
+        var img = XCUIScreen.main.screenshot().image
+        if img.size.width < 10 {
+            guard let w = windows().first(where: { $0.isKeyWindow }) ?? windows().first else { return nil }
+            img = UIGraphicsImageRenderer(bounds: w.bounds).image { _ in _ = w.drawHierarchy(in: w.bounds, afterScreenUpdates: true) }
+            shotFromViews = true
+        }
         if let png = img.pngData() { try? png.write(to: out.appendingPathComponent(name + ".png")) }
         let a = XCTAttachment(image: img)
         a.name = name

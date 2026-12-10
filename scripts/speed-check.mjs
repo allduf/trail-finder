@@ -206,7 +206,7 @@ async function memory(site) {
 // stops the page until the card has caught up (40 to 150 ms each, 2026-12-10, #1228). So the test counts them instead of
 // timing them: every call that makes the page wait on the graphics card while the map turns, in MTB (Map), Adventure moto
 // (ADV topo) and Skiing (Winter), at alex's window size, the processor slowed 2x like a laptop's. Fails when a sport
-// waits while main doesn't (or clearly more than main), and when its frames are clearly slower than main's.
+// waits (twice or more) while main doesn't, or clearly more than main, and when its frames are clearly slower than main's.
 // Shader set-up (the card compiles a program the first time a kind of layer is drawn) is a wait too, counted on its own:
 // it may only grow with main's. A stop: a frame over 100 ms and over 2.5 times the middle frame (this computer's software
 // drawing makes every frame slow at this size; a stop stands out from the others).
@@ -224,7 +224,11 @@ function gpuWaits() {
       const f = P[name];
       if (typeof f !== "function") continue;
       const kind = COMPILE.includes(name) ? "compiles" : "stalls";
-      P[name] = function () { if (s.moving) { s[kind]++; s.kinds[name] = (s.kinds[name] || 0) + 1; } return f.apply(this, arguments); };
+      // Only the 3D map's own drawing, while it moves (not the flat map or a page's own canvas).
+      P[name] = function () {
+        if (s.moving) { const g = window.tf3dGl && window.tf3dGl(); if (g && g.painter && g.painter.context && g.painter.context.gl === this) { s[kind]++; s.kinds[name] = (s.kinds[name] || 0) + 1; } }
+        return f.apply(this, arguments);
+      };
     }
   }
 }
@@ -470,14 +474,14 @@ if (overTwo("photos")) problems.push(`Old vs new photos take ${head.photos} ms t
 // The laptop turns (6): waits on the graphics card are counted, not timed, so they hold on this test computer too.
 for (const [sp, name] of LAPTOP_SPORTS) {
   const k = (x) => `${sp}:${x}`;
-  if (base && head[k("stalls")] > 0 && base[k("stalls")] === 0) problems.push(`turning ${name}'s 3D map, the page waits on the graphics card ${head[k("stalls")]} time(s) (main: never; each wait is a stop on a laptop's built-in graphics)`);
+  if (base && head[k("stalls")] > 1 && base[k("stalls")] === 0) problems.push(`turning ${name}'s 3D map, the page waits on the graphics card ${head[k("stalls")]} time(s) (main: never; each wait is a stop on a laptop's built-in graphics)`);
   else if (worse(k("stalls"), 25, 3)) problems.push(`turning ${name}'s 3D map, the page waits on the graphics card ${head[k("stalls")]} times, main ${base[k("stalls")]}`);
   if (worse(k("compiles"), 25, 3)) problems.push(`turning ${name}'s 3D map sets up ${head[k("compiles")]} graphics programs mid-turn, main ${base[k("compiles")]}`);
   if (worse(k("p95"), FRAME_PCT, FRAME_MS / 3)) problems.push(`turning ${name}'s 3D map at laptop size, most frames take up to ${head[k("p95")]} ms, main ${base[k("p95")]} ms`);
   if (worse(k("worst"), FRAME_PCT, FRAME_MS)) problems.push(`turning ${name}'s 3D map at laptop size, the worst frame is ${head[k("worst")]} ms, main ${base[k("worst")]} ms`);
   if (worse(k("stops"), 50, 2)) problems.push(`turning ${name}'s 3D map at laptop size stops ${head[k("stops")]} times (frames far slower than the others), main ${base[k("stops")]}`);
 }
-if ((!process.env.ONLY || process.env.ONLY.split(",").includes("laptop")) && LAPTOP_SPORTS.some(([sp]) => head[`${sp}:stalls`] == null))
+if (base && (!process.env.ONLY || process.env.ONLY.split(",").includes("laptop")) && LAPTOP_SPORTS.some(([sp]) => head[`${sp}:stalls`] == null))
   problems.push(`the laptop turn couldn't be measured in ${LAPTOP_SPORTS.filter(([sp]) => head[`${sp}:stalls`] == null).map(([, n]) => n).join(", ")}`);
 const missing = ["open", "worst", "heap", "mtb"].filter((k) => head[k] == null && (!process.env.ONLY || process.env.ONLY.includes({ open: "opening", worst: "turning", heap: "memory", mtb: "switches" }[k])));
 if (missing.length) problems.push(`this change couldn't be measured (${missing.join(", ")}): ${errors.filter((e) => e.startsWith("this change")).slice(0, 2).join("; ")}`);

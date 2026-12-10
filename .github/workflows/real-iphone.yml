@@ -47,7 +47,10 @@ jobs:
   slot:
     # At most 2 heavy test runs at once (scripts/ci/heavy-slot.sh, alex 2026-11-27): the jobs below wait here.
     # After an iPhone build only when it went to TestFlight (a pull request's test build doesn't count).
-    if: github.event_name != 'workflow_run' || (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event != 'pull_request')
+    # A pull request's new label starts it only when the label is "real-iphone".
+    if: >-
+      (github.event_name != 'workflow_run' || (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event != 'pull_request'))
+      && (github.event.action != 'labeled' || github.event.label.name == 'real-iphone')
     runs-on: ubuntu-latest
     timeout-minutes: 65
     permissions:

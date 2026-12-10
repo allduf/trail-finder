@@ -204,7 +204,7 @@ These are alex's standing rules. Follow them in every session, every sport, ever
   check, never merges, and never comments or emails. Label a pull request `no-auto-fix` to keep it out.
 - At most 2 heavy test runs at once (app builds and simulator tests): each heavy job `needs: slot`, a small job that runs
   `scripts/ci/heavy-slot.sh`. A new workflow with a simulator or an app build gets the same slot job, and its name goes in
-  `HEAVY` there and in the `workflows:` list of `auto-retry.yml`.
+  `HEAVY` there and in the `workflows:` list of `auto-retry.yml` (not the Test Lab ones, "Real phones (Android)" and "Real iPhone": a re-run uses another of the day's free real-device runs).
 
 ## Where things are
 - Data files built by workflows live on the `site-data` branch, not main: see `README.md`.

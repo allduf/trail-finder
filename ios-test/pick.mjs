@@ -18,9 +18,15 @@ if (named) {
     const m = id.match(/^iphone(\d+)/i);
     return (/^iphone15promax$/i.test(id) ? 1000 : /^iphone15pro$/i.test(id) ? 900 : 0) + (m ? +m[1] * 10 : 0) + (/promax/i.test(id) ? 2 : /pro/i.test(id) ? 1 : 0);
   };
+  // Tags name versions ("deprecated=16.6", "beta=18.2"): only those versions are left out; a tag with no version, the model.
+  const off = (m) => (m.tags || []).filter((t) => /deprecated|beta/i.test(t)).map((t) => (t.split("=")[1] || "*").trim());
   const usable = models
-    .filter((m) => /^iphone/i.test(m.id) && !(m.tags || []).some((t) => /deprecated|beta/i.test(t)) && (m.supportedVersionIds || []).length)
-    .map((m) => ({ id: m.id, name: m.name || m.id, v: [...m.supportedVersionIds].sort((a, b) => num(b) - num(a))[0], r: rank(m.id) }))
+    .filter((m) => /^iphone/i.test(m.id))
+    .map((m) => {
+      const o = off(m), vs = o.includes("*") ? [] : (m.supportedVersionIds || []).filter((v) => !o.includes(String(v)));
+      return { id: m.id, name: m.name || m.id, v: vs.sort((a, b) => num(b) - num(a))[0], r: rank(m.id) };
+    })
+    .filter((m) => m.v)
     .sort((a, b) => b.r - a.r);
   pick = usable[0];
   console.error("iPhones Test Lab has: " + usable.map((m) => `${m.name} (${m.id}) iOS ${m.v}`).join("; "));
