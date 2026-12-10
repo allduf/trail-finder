@@ -1797,6 +1797,15 @@ html body #fishPane #fsToday #fsNow:not([hidden])::before { content: none; }
         const lim = (t) => String(t || "").replace(/\s*(?:and|;|,)?\s*C-\d+.*$/, "").replace(/\bS-(\d+)/g, "$1").trim();
         const spx = name ? zr.spx.filter((x) => sameWater(x[3].split(/\s[-–]\s/)[0], name)) : [];
         for (const x of spx.slice(0, 2)) out.push([`${esc(name)}: ${esc(x[0])}${x[2] ? `, ${esc(lim(x[2]))} a day` : ""}`, chipOf(openToday(x[1]))]);
+        // The lake's own seasons (the summary's water exceptions: Lake Simcoe's lake trout, whitefish and cisco; Fishing
+        // review C6, 2026-12-10, In short showed only the zone's lines). Closed ones first, up to 3.
+        const own = name ? zr.wx.filter((x) => sameWater(x[0], name)).flatMap((x) => x[2]).map((r) => {
+          const [sp, ...rest] = r.split(/\s[-–]\s/), t = rest.join(" - ");
+          if (!/^(open|closed|no fishing)/i.test(t)) return null;
+          const o = /closed all year/i.test(t) ? false : openToday(t.replace(/^(open|no fishing)( from)?\s*/i, ""));
+          return o == null ? null : [sp, /^no fishing/i.test(t) ? !o : o];
+        }).filter(Boolean) : [];
+        for (const [sp, o] of own.sort((a, b) => a[1] - b[1]).slice(0, 3)) out.push([`${esc(name)}: ${esc(sp)}`, chipOf(o)]);
         if (name && zr.sanct.some((x) => sameWater(x[1].split(/\s[-–]\s/)[0], name))) out.push(["A fish sanctuary on part of this water: see Seasons and limits", ""]);
         for (const r of zr.wide.slice().sort((a, b) => gameRank(a[0]) - gameRank(b[0]))) {
           if (out.length >= 5) break;
