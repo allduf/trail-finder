@@ -18,6 +18,7 @@ test.source_build_phase.add_file_reference(ref, true)
 test.add_dependency(app)
 test.build_configurations.each do |c|
   s = c.build_settings
+  s["PRODUCT_NAME"] = "RealIPhoneTests"
   s["TEST_HOST"] = "$(BUILT_PRODUCTS_DIR)/App.app/$(BUNDLE_EXECUTABLE_FOLDER_PATH)/App"
   s["BUNDLE_LOADER"] = "$(TEST_HOST)"
   s["PRODUCT_BUNDLE_IDENTIFIER"] = "com.allduf.trailfinder.realiphonetests"
