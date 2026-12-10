@@ -2109,12 +2109,13 @@
         const add = (z, x, y) => { if (anyWinter(have, z, x, y)) { tiles.push(tfWinterShard(new URL(`${winterSite(have, z, x, y)}${z}/${x}/${y}.webp`, location.href).href, z, x, y)); photos++; } };
         for (let z = 6; z <= 10; z++) for (let x = tileX(b[1], z) - 1; x <= tileX(b[3], z) + 1; x++) for (let y = tileY(b[2], z) - 1; y <= tileY(b[0], z) + 1; y++) add(z, x, y);
         each(11, 14, add);
-        const sharp = await loadSharp().catch(() => null), r2 = await loadR2();
+        const r2 = await loadR2();
         // Sharpened-only squares (no 10 m Winter photo there): their own zooms 11-14.
         let only = 0;
         each(11, 14, (z, x, y) => { const u = !anyWinter(have, z, x, y) && sharpOnlyUrl(r2, z, x, y); if (u) { tiles.push(u); photos++; only++; } });
         if (only && dz < 15) data.push(new URL("data/sharp-r2.json", location.href).href);
         if (dz >= 15) {
+          const sharp = await loadSharp().catch(() => null);
           if (sharp) {
             data.push(tfWinterShard(new URL(SHARP + "sharp.json", location.href).href, 0, 0, 0), new URL("data/sharp-canada.json", location.href).href, new URL("data/sharp-r2.json", location.href).href);
             each(15, 15, (z, x, y) => { if (hasSharp(sharp, z, x, y)) { tiles.push(tfWinterShard(new URL(`${sharpBase(sharp, z, x, y)}${z}/${x}/${y}.webp${SHARP_REV}`, location.href).href, z, x, y)); photos++; } });
@@ -2280,9 +2281,11 @@
   };
   const winterOwnTile = async (z, x, y, signal, native = false) => {
     if (z < 6) return null;
-    const have = await loadWinterBlocks();
+    const [have] = await Promise.all([loadWinterBlocks(), loadR2()]);   // both small; asked together, not one after the other
     if (!anyWinter(have, z, x, y)) {
-      // A sharpened-only square: zooms 11-15 as they are, closer in the zoom-15 tile cut and enlarged.
+      // A sharpened-only square: zooms 11-15 as they are, closer in the zoom-15 tile cut and enlarged. Not for the
+      // phones' own 3D map: its "sharp" layer already draws these photos.
+      if (native) return null;
       const k = Math.max(0, z - 15), b = await sharpOnlyBytes(z - k, x >> k, y >> k, signal);
       const pic = b && await createImageBitmap(new Blob([b])).catch(() => null);   // not a picture (a bad answer): none
       if (!pic || !k) return pic || null;
