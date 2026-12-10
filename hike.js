@@ -744,6 +744,7 @@ out center tags qt;`;
   const clearGl = () => { glPins.forEach((x) => x.m.remove()); glPins.clear(); };
   window.addEventListener("tf:map3d", () => { clearGl(); drawPlaces(); });   // a new 3D map: new copies
   window.addEventListener("tf:3d", () => drawPlaces());   // 3D opened or closed
+  window.addEventListener("tf:seen", () => { if (isHike()) drawPlaces(); });   // the 3D map moved by itself: huts on the far ground (map3d.js)
   const PLACE_ZOOM = 12;
   let curPlace = null;
   function drawPlaces() {

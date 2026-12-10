@@ -4021,19 +4021,21 @@ async function huntAlarmsCheck(platform) {
 // The same huts on the computer and the phones (alex 2026-12-10, Skiing 3D at Rogers Pass: "some cabin dont show on my
 // computer but on my phone yes", then "Make sure we see the same info on both all the time"). The house pins were drawn
 // for the flat map's box under the 3D map, which follows only the middle of a tilted view: Sorcerer, Sunrise and Vista
-// Lodge sat on the ground in view with no pin, and what each device showed hung on its screen and zoom. Here one tilted
-// view at Rogers Pass, at iPhone size, on the website's 3D map and in native 3D (the app's stand-in): every hut on the
-// ground in view (index.html tfSeenOf, the box both use) must have its pin on both, and both must show the same huts.
-const HUT_VIEW = { lat: 51.30, lon: -117.52, zoom: 11.3, pitch: 65, bearing: 0 };
+// Lodge sat on the ground in view with no pin, on the computer and in native 3D alike. Here one tilted view at Rogers Pass,
+// at iPhone size: on the website's 3D map reached as a search reaches it (the flat map moves, the 3D map flies there and
+// tilts by itself, no move by hand), then in native 3D (the app's stand-in) told the same camera. Every named hut on the
+// ground in view must have its pin on both (index.html tfSeenOf), and both must show the same huts.
+const HUT_VIEW = { lat: 51.30, lon: -117.52, pitch: 65, bearing: 0 };
 async function hutParityCheck() {
   const step = "Website and iPhone app: the same hut pins on the 3D map, all the way to the far ground";
-  const huts = async (page) => page.evaluate(async (v) => {
-    const all = await window.tfSki.near([v.lat, v.lon], 120), box = window.tfSeenOf(v, innerWidth, innerHeight);
-    return all.huts.filter((h) => box.contains([h.lat, h.lon])).map((h) => h.name);
-  }, HUT_VIEW);
+  // The named huts on the ground a camera shows on a w x h map (unnamed ones carry their kind as their name).
+  const huts = (page, cam, size) => page.evaluate(async ([cam, size]) => {
+    const all = await window.tfSki.near([cam.lat, cam.lon], 150), seen = window.tfSeenOf(cam, size[0], size[1]);
+    return [...new Set(all.huts.filter((h) => h.name && h.name !== "Hut" && seen.contains([h.lat, h.lon])).map((h) => h.name))];
+  }, [cam, size]);
   const prep = () => { try { localStorage.setItem("tf:skiLayers2", JSON.stringify(["tour", "hut"])); ["skiShort", "skiMineOff", "skiSnowAdded", "skiParkAdded", "skiGuest", "skiCamsOn"].forEach((k) => localStorage.setItem("tf:" + k, "true")); localStorage.setItem("sb-test-auth-token", "{}"); localStorage.setItem("tf:termsOk", JSON.stringify({ v: 99, at: Date.now() })); } catch {} };
-  const seen = {}, problems = [];
-  let want = null;
+  const seen = {}, want = {}, problems = [];
+  let cam = null;
   for (const kind of ["web", "iosu"]) {
     const p = await phone(PHONE), { page } = p;
     try {
@@ -4044,40 +4046,52 @@ async function hutParityCheck() {
       await page.keyboard.press("Escape").catch(() => {});   // anything shown on a first open
       if (kind === "web") {
         if (!(await page.evaluate(() => !!(window.tf3dGl && window.tf3dGl())))) await page.locator("#btn3d").first().click({ timeout: 8000 });
-        await page.waitForFunction(() => window.tf3dGl && window.tf3dGl() && window.tf3dGl().loaded(), null, { timeout: 60_000 });
-        // As a move by hand: the flat map follows and the pins are drawn again.
-        await page.evaluate((v) => { const g = window.tf3dGl(); g.jumpTo({ center: [v.lon, v.lat], zoom: v.zoom, pitch: v.pitch, bearing: v.bearing }); g.fire("moveend", { originalEvent: new Event("test") }); }, HUT_VIEW);
-        want = await huts(page);
-        await page.waitForFunction((n) => document.querySelectorAll(".sk-hutgl").length >= n, want.length, { timeout: 30_000 }).catch(() => {});
+        await page.waitForFunction(() => window.tf3dGl && window.tf3dGl() && window.tf3dGl().loaded() && !window.tf3dGl().isMoving(), null, { timeout: 60_000 });
+        await wait(1500);
+        // As a search: the flat map goes there, the 3D map flies after it; then it tilts by itself.
+        await page.evaluate((v) => { window.tfLeaflet.setView([v.lat, v.lon], 12, { animate: false }); }, HUT_VIEW);
+        await page.waitForFunction((v) => { const g = window.tf3dGl(), c = g.getCenter(); return !g.isMoving() && Math.abs(c.lat - v.lat) < 0.01 && Math.abs(c.lng - v.lon) < 0.01; }, HUT_VIEW, { timeout: 20_000 });
+        await wait(4000);   // the huts there are in and drawn (flat box) before the tilt
+        await page.evaluate((v) => { window.tf3dGl().easeTo({ pitch: v.pitch, bearing: v.bearing, duration: 300 }); }, HUT_VIEW);
+        await page.waitForFunction(() => !window.tf3dGl().isMoving(), null, { timeout: 10_000 });
+        const r = await page.evaluate(() => { const g = window.tf3dGl(), c = g.getCenter(), cv = g.getCanvas(); return { cam: { lat: c.lat, lon: c.lng, zoom: g.getZoom(), pitch: g.getPitch(), bearing: g.getBearing() }, size: [cv.clientWidth, cv.clientHeight] }; });
+        cam = r.cam;
+        want.web = await huts(page, cam, r.size);
+        await page.waitForFunction((n) => new Set([...document.querySelectorAll(".sk-hutgl")].map((e) => e.title)).size >= n.length && n.every((x) => [...document.querySelectorAll(".sk-hutgl")].some((e) => e.title === x)), want.web, { timeout: 15_000 }).catch(() => {});
         seen.web = await page.evaluate(() => [...document.querySelectorAll(".sk-hutgl")].map((e) => e.title));
       } else {
+        if (!cam) throw new Error("no view from the website's run to compare with");
         await page.waitForFunction(() => window.tfNative && window.tfNative.has && window.tfNative.has("flat"), null, { timeout: 15_000 });
         await wait(1500);
         // 3D: native 3D, tipped up in place (or opened)
         await page.locator("#btn3d").first().click({ timeout: 8000 });
         await page.waitForFunction(() => window.__tm.opens.length > 0, null, { timeout: 8000 });
         await wait(500);
-        // The native map tilted by hand to the same view: it says where it is ("moved"), and the page sends its pins.
-        await page.evaluate((v) => window.__tm.fire("moved", { ...v, hand: true }), HUT_VIEW);
+        // The native map at the website's view: it says where it is ("moved"), and the page sends its pins.
         const l0 = await page.evaluate(() => (window.__tm.layers || []).length);
-        await page.evaluate((v) => window.__tm.fire("moved", { ...v, hand: true }), HUT_VIEW);
+        await page.evaluate((v) => window.__tm.fire("moved", { ...v, hand: true }), cam);
         await page.waitForFunction((a) => (window.__tm.layers || []).slice(a).some((x) => x.key === "pins"), l0, { timeout: 15_000 }).catch(() => {});
         await wait(1500);
+        want.ios = await huts(page, cam, await page.evaluate(() => [innerWidth, innerHeight]));
         seen.ios = await page.evaluate(() => { const l = (window.__tm.layers || []).filter((x) => x.key === "pins").pop(); try { return JSON.parse(l.data).features.filter((f) => f.properties.k === "hut").map((f) => f.properties.n); } catch { return []; } });
       }
     } catch (e) { problems.push(`${kind === "web" ? "website" : "iPhone app"}: ${String(e.message || e).split("\n")[0].slice(0, 160)}`); }
     finally { await page.screenshot({ path: join(OUT, `app-huts-${kind}.png`) }).catch(() => {}); await p.ctx.close(); }
   }
-  if (!want || !want.length) problems.push("no huts in the test view at Rogers Pass (ski data missing?)");
-  else for (const [k, label] of [["web", "the website's 3D map"], ["ios", "native 3D"]]) {
-    const miss = want.filter((n) => !(seen[k] || []).includes(n));
-    if (miss.length) problems.push(`${label} has no pin for ${miss.length} of ${want.length} huts in view: ${miss.slice(0, 6).join(", ")}`);
+  for (const [k, label] of [["web", "the website's 3D map"], ["ios", "native 3D"]]) {
+    if (!want[k]) continue;
+    if (!want[k].length) { problems.push(`no named huts in view at Rogers Pass on ${label} (ski data missing?)`); continue; }
+    const miss = want[k].filter((n) => !(seen[k] || []).includes(n));
+    if (miss.length) problems.push(`${label} has no pin for ${miss.length} of ${want[k].length} huts in view: ${miss.slice(0, 6).join(", ")}`);
   }
-  const a = new Set(seen.web || []), b = new Set(seen.ios || []);
-  const onlyWeb = [...a].filter((n) => !b.has(n)), onlyIos = [...b].filter((n) => !a.has(n));
-  if (seen.web && seen.ios && (onlyWeb.length || onlyIos.length)) problems.push(`different huts: website only ${onlyWeb.slice(0, 4).join(", ") || "none"}; iPhone only ${onlyIos.slice(0, 4).join(", ") || "none"}`);
+  // The same named huts in view on both (the same view on the same size of screen).
+  if (want.web && want.ios) {
+    const both = [...new Set([...want.web, ...want.ios])], a = new Set(seen.web || []), b = new Set(seen.ios || []);
+    const onlyWeb = both.filter((n) => a.has(n) && !b.has(n)), onlyIos = both.filter((n) => b.has(n) && !a.has(n));
+    if (onlyWeb.length || onlyIos.length) problems.push(`different huts: website only ${onlyWeb.slice(0, 4).join(", ") || "none"}; iPhone only ${onlyIos.slice(0, 4).join(", ") || "none"}`);
+  }
   results.push({ sport: "app", step, ok: !problems.length, note: problems.join(" · "), shot: "app-huts-web.png" });
-  console.log(`${problems.length ? "✗" : "✓"} App builds: ${step}${problems.length ? "\n    " + problems.join("\n    ") : ` (${want.length} huts)`}`);
+  console.log(`${problems.length ? "✗" : "✓"} App builds: ${step}${problems.length ? "\n    " + problems.join("\n    ") : ` (${(want.web || []).length} huts)`}`);
 }
 // Fable's Hunting bug hunt (2026-12-10). A1: once Find me had saved a place, the phone alarms stayed on it for good: a
 // hunter at another spot got that place's light times (Vancouver's at Fort St. John, 28 min early). A2: the alarm text was

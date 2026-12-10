@@ -1859,29 +1859,46 @@ body.sport-alt #rideMapBtn { display: none !important; }
   // The ground a 3D camera shows (the web 3D map, map3d.js tf3dSeen; native 3D, native-map.js tfNativeSeen): tilted, it
   // reaches far past the flat map under it, which follows only the middle of the view, so pins drawn for the flat map's
   // box left the far huts out (alex 2026-12-10: "some cabin dont show on my computer but on my phone yes"). Worked out
-  // the way MapLibre draws (the same field of view on the web, the iPhone and Android), with its far edge stopped at
-  // 85 degrees from straight down, so every device gets the same box for the same view. cam: { lat, lon, zoom, pitch,
-  // bearing } (MapLibre's zoom), w and h: the map's size in pixels.
+  // the way MapLibre draws (the same field of view on the web, the iPhone and Android), so every device gets the same
+  // ground for the same view: the four corners of the screen on the ground (a wedge, wider at the far edge), the far
+  // edge stopped 6 screen-heights of camera distance out (towards the horizon the ground is mist, and pins there sit in
+  // the sky: map3d.js pinInSky). cam: { lat, lon, zoom, pitch, bearing } (MapLibre's zoom), w and h: the map's size in
+  // pixels. Gives { contains([lat, lon] or a LatLng), bounds } or null.
   window.tfSeenOf = (cam, w, h) => {
     if (!cam || ![cam.lat, cam.lon, cam.zoom, w, h].every(Number.isFinite) || !(w > 0 && h > 0)) return null;
-    const FOV = 0.6435011087932844, FAR = (85 * Math.PI) / 180, rad = Math.PI / 180;
-    const p = Math.min(FAR, Math.max(0, +cam.pitch || 0) * rad), b = (+cam.bearing || 0) * rad, lat0 = cam.lat * rad;
+    const FOV = 0.6435011087932844, rad = Math.PI / 180, NEAR90 = 89.5 * rad;
+    const p = Math.min(85 * rad, Math.max(0, +cam.pitch || 0) * rad), b = (+cam.bearing || 0) * rad, lat0 = cam.lat * rad;
     const D = h / 2 / Math.tan(FOV / 2), up = D * Math.cos(p), back = D * Math.sin(p);
-    const mpp = (40075016.686 * Math.cos(lat0)) / (512 * 2 ** cam.zoom), corners = [];
+    const mpp = (40075016.686 * Math.cos(lat0)) / (512 * 2 ** cam.zoom), kx = 111320 * Math.cos(lat0), q = [];
     for (const a of [-FOV / 2, FOV / 2]) {
-      const t = Math.min(FAR, p + a), f = up * Math.tan(t) - back, half = ((w / 2) * (up / Math.cos(t)) * Math.cos(t - p)) / D;
+      // g: along the ground from under the camera to where this screen edge meets it
+      const g = Math.min(up * Math.tan(Math.min(NEAR90, p + a)), 6 * D), t = Math.atan2(g, up), f = g - back;
+      const half = ((w / 2) * (up / Math.cos(t)) * Math.cos(t - p)) / D, row = [];
       for (const r of [-half, half]) {
         const n = (f * Math.cos(b) - r * Math.sin(b)) * mpp, e = (f * Math.sin(b) + r * Math.cos(b)) * mpp;
-        corners.push([cam.lat + n / 111320, cam.lon + e / (111320 * Math.cos(lat0))]);
+        row.push([cam.lat + n / 111320, cam.lon + e / kx]);
       }
+      q.push(...(a < 0 ? row : row.reverse()));   // near left, near right, far right, far left
     }
-    return L.latLngBounds(corners);
+    if (!q.every((c) => Number.isFinite(c[0]) && Number.isFinite(c[1]))) return null;
+    const bounds = L.latLngBounds(q);
+    const contains = (pt) => {
+      const y = Array.isArray(pt) ? pt[0] : pt.lat, x = Array.isArray(pt) ? pt[1] : pt.lng;
+      if (!bounds.contains([y, x])) return false;
+      let inside = false;
+      for (let i = 0, j = 3; i < 4; j = i++) {
+        const [yi, xi] = q[i], [yj, xj] = q[j];
+        if ((yi > y) !== (yj > y) && x < ((xj - xi) * (y - yi)) / (yj - yi) + xi) inside = !inside;
+      }
+      return inside;
+    };
+    return { bounds, contains };
   };
   // The area to draw pins for: the flat map's box (pad: its padding) and, while a 3D map is on screen, all the ground it
-  // shows too, so the web 3D map and native 3D get the same pins for the same view.
+  // shows too (above), so the web 3D map and native 3D get the same pins for the same view. Gives { contains }.
   window.tfSeen = (pad) => {
     const b = map.getBounds().pad(pad || 0), s = (window.tf3dSeen && window.tf3dSeen()) || (window.tfNativeSeen && window.tfNativeSeen());
-    return s && s.isValid() ? b.extend(s) : b;
+    return s ? { contains: (pt) => b.contains(pt) || s.contains(pt) } : b;
   };
   // A tap or click on the map itself (2D or 3D), not on its buttons: My location and Ride mode stop following you.
   window.tfOnMapTap = (el, fn) => el.addEventListener("click", (e) => {

@@ -1031,6 +1031,13 @@
     const c = gl.getCenter(), cv = gl.getCanvas();
     return window.tfSeenOf({ lat: c.lat, lon: c.lng, zoom: gl.getZoom(), pitch: gl.getPitch(), bearing: gl.getBearing() }, cv.clientWidth, cv.clientHeight);
   };
+  // A move the page made itself (the tilt as 3D opens, a search's or a card's flight, a flyover leg) doesn't move the flat
+  // map, so pins drawn for what the 3D map shows (huts) are drawn again once it stops: "tf:seen" (winter.js, hike.js).
+  let seenT = 0;
+  function seenMoved() {
+    clearTimeout(seenT);
+    seenT = setTimeout(() => { if (on && gl && !gl.isMoving()) window.dispatchEvent(new Event("tf:seen")); }, 200);
+  }
   // The flat map turned by b degrees (rotate.js) shows the compass direction -b at the top, which is MapLibre's bearing.
   function bearing2d() { return map.getBearing ? -map.getBearing() : 0; }
 
@@ -4292,7 +4299,7 @@
     // "load" waits for every first tile, and imagery that fails to load can hold it back, so the
     // trails go on as soon as the style itself is ready.
     gl.on("styledata", () => { if (!drawn && gl.getSource("lines")) scheduleSync(); });
-    gl.on("moveend", (e) => { if (e.originalEvent) to2d(); });   // the person moved the 3D map
+    gl.on("moveend", (e) => { if (e.originalEvent) to2d(); else seenMoved(); });   // the person moved the 3D map
     // A turn or tilt stops where the finger lets go. MapLibre otherwise keeps turning the map (up to 179°)
     // and tilting it after release; a slide still glides on.
     const inertia = gl.handlers && gl.handlers._inertia;

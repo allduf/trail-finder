@@ -1466,6 +1466,7 @@ body:not(.sport-ski) details.legend.sk-key { display: none !important; }
     }
   }
   window.addEventListener("tf:map3d", () => setTimeout(drawHutPins, 0));
+  window.addEventListener("tf:seen", () => { if (sport === "ski") drawHutPins(); });   // the 3D map moved by itself (map3d.js)
   // Trailhead parking pins, on the 3D map too (it doesn't show Leaflet markers).
   const parkLayer = L.layerGroup();
   let parkGl = [];
