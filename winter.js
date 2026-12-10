@@ -257,6 +257,7 @@ window.tfDragSort = (root, o) => {
 .sport-menu { position: absolute; z-index: 3; top: 48px; right: 0; width: 210px; box-sizing: border-box; padding: 8px; display: flex; flex-direction: column; gap: 6px;
   background: var(--panel); color: var(--fg); border: 1px solid var(--line); border-radius: 16px; box-shadow: var(--shadow, 0 6px 24px rgba(0,0,0,.2)); }
 .sport-menu[hidden] { display: none; }
+.sport-menu button + .spm-head { margin-top: 6px; }
 .sport-menu .spm-head { font-size: .72rem; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); margin: 2px 4px 0; }
 .map-tools .sport-menu button { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 46px; padding: 8px 12px; border-radius: 12px; text-align: left;
   font-size: 1rem; font-weight: 700; box-shadow: none; background: var(--chip, #fff); border: 1px solid var(--line); }
@@ -282,6 +283,25 @@ window.tfDragSort = (root, o) => {
     max-height: calc(100dvh - env(safe-area-inset-top, 0px) - 72px - var(--sheet-vis, 0px));   /* Safari's bar showing */
     overflow-y: auto; overscroll-behavior: contain; }
 }
+/* Quick sport row at open (alex 2026-12-09): over the map, never a window; above the phone's sheet (--sheet-vis). */
+.sport-row { position: absolute; z-index: 1200; left: 50%; bottom: calc(var(--sheet-vis, 0px) + 12px); transform: translateX(-50%); width: min(420px, calc(100% - 24px));
+  box-sizing: border-box; padding: 10px 10px 8px; background: var(--panel); color: var(--fg); border: 1px solid var(--line); border-radius: 16px;
+  box-shadow: var(--shadow, 0 6px 24px rgba(0,0,0,.25)); transition: opacity .25s, transform .25s; }
+@media (min-width: 761px) { .sport-row { bottom: 24px; } }
+.sport-row.out { opacity: 0; transform: translateX(-50%) translateY(8px); pointer-events: none; }
+.sport-row .spr-top { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; margin: 0 2px 8px; font-size: .92rem; }
+.sport-row .spr-top small { color: var(--muted); font-size: .8rem; text-align: right; }
+.sport-row .spr-btns { display: grid; grid-template-columns: repeat(5, 1fr); gap: 6px; }
+.sport-row .spr-btns button { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; min-height: 58px; padding: 6px 2px; font: inherit; font-size: .76rem;
+  font-weight: 700; color: var(--fg); background: var(--chip, #fff); border: 1px solid var(--line); border-radius: 12px; cursor: pointer; }
+.sport-row .spr-btns button[aria-pressed="true"] { background: var(--forest, #15211a); border-color: var(--forest, #15211a); color: #fff; }
+.sport-row .spr-btns span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
+.sport-row .spr-bar { height: 3px; margin: 8px 2px 0; border-radius: 2px; background: var(--line); overflow: hidden; }
+.sport-row .spr-bar i { display: block; height: 100%; width: 100%; background: #2f8a3e; transform-origin: left; transition: transform .25s linear; }
+.sport-row .spr-off { display: block; margin: 6px 2px 0 auto; padding: 4px 0; font: inherit; font-size: .8rem; font-weight: 600; color: var(--accent-ink, #2f6b3e);
+  background: none; border: 0; text-decoration: underline; cursor: pointer; }
+.sport-row .spr-note { margin: 2px; font-size: .88rem; }
+@media (prefers-reduced-motion: reduce) { .sport-row, .sport-row .spr-bar i { transition: none; } }
 @media (max-width: 760px) and (max-height: 700px) {
   .sport-menu { gap: 4px; padding: 6px; }
   .map-tools .sport-menu button { min-height: 40px; padding: 6px 12px; }
@@ -6683,6 +6703,11 @@ body:not(.sport-ski) details.legend.sk-key { display: none !important; }
     window.addEventListener("online", go);
     setTimeout(go, 5000 * 2 ** n);
   }
+  // Sports picked on this device, last first (alex 2026-12-09: "for someone like me that could do different activity
+  // every day"). The sport open now always counts as the most recent.
+  const usedBefore = store.get("sport", null) != null;   // read before setSport saves the first one
+  const recentSports = () => { const r = store.get("sportRecent", []); const a = (Array.isArray(r) ? r : []).filter((x, i, l) => SPORTS.includes(x) && l.indexOf(x) === i);
+    return sport && !a.includes(sport) ? [sport, ...a] : a; };
   function setSport(s) {
     sport = SPORTS.includes(s) ? s : "mtb";
     loadSport(sport).catch(() => loadSportAgain(sport));
@@ -6713,7 +6738,15 @@ body:not(.sport-ski) details.legend.sk-key { display: none !important; }
     map.invalidateSize({ pan: false });   // the map is wider in Skiing and Hunting on a wide desktop (no results column)
     window.dispatchEvent(new CustomEvent("tf:sport", { detail: sport }));
   }
-  sel.addEventListener("change", () => setSport(sel.value));
+  // Recent sports count only what the person picks (Sport menu, quick row, welcome, the computer's list): opening a hut or
+  // tour from search switches to Skiing without counting. The sport the app reopened in counts too on a device that used
+  // the app before (its last sport), never a new device's season default.
+  sel.addEventListener("change", () => {
+    const was = sport, r = store.get("sportRecent", []), prev = Array.isArray(r) ? r : [];
+    setSport(sel.value);
+    if (was === sport) return;
+    store.set("sportRecent", [sport, ...(prev.length || !usedBefore ? [] : [was]), ...prev].filter((x, i, l) => SPORTS.includes(x) && l.indexOf(x) === i));
+  });
 
   // ---------- the sport button on the map (alex: "make the sport mode easier to access, put an icon on the map") ----------
   // Shows the current sport's icon; one tap opens the three sports, a second tap switches. On phones it is the first
@@ -6732,7 +6765,7 @@ body:not(.sport-ski) details.legend.sk-key { display: none !important; }
     sportMenu.className = "sport-menu"; sportMenu.id = "sportMenu"; sportMenu.hidden = true;
     sportMenu.setAttribute("role", "radiogroup"); sportMenu.setAttribute("aria-label", "Sport");
     sportMenu.innerHTML = `<div class="spm-head">Sport</div>` + SPORTS.map((s) =>
-      `<button type="button" role="radio" data-sport="${s}" aria-checked="false"><span aria-hidden="true">${line(SPORT_UI[s][0], 22)}</span>${SPORT_UI[s][1]}</button>`).join("");
+      `<button type="button" role="radio" data-sport="${s}" aria-checked="false"><span aria-hidden="true">${line(SPORT_UI[s][0], 22)}</span>${SPORT_UI[s][1]}</button>`).join("") + `<div class="spm-head" hidden>All sports</div>`;
     tools.prepend(sportBtn, sportMenu);
     const setOpen = (open) => {
       sportMenu.hidden = !open;
@@ -6762,7 +6795,64 @@ body:not(.sport-ski) details.legend.sk-key { display: none !important; }
     sportBtn.setAttribute("aria-label", `Sport: ${name}. Change sport`);
     sportBtn.title = `Sport: ${name} (tap to change)`;
     sportMenu.querySelectorAll("button[data-sport]").forEach((b) => b.setAttribute("aria-checked", String(b.dataset.sport === sport)));
+    // Recent sports first (alex 2026-12-09, picked with the quick row): the last 3 used under "Recent", then the rest.
+    // One sport used so far: the plain list, as before.
+    const rec = recentSports().slice(0, 3), grouped = rec.length > 1, heads = sportMenu.querySelectorAll(".spm-head");
+    heads[0].textContent = grouped ? "Recent" : "Sport";
+    heads[1].hidden = !grouped;
+    const by = (x) => sportMenu.querySelector(`button[data-sport="${x}"]`);
+    const order = grouped ? [heads[0], ...rec.map(by), heads[1], ...SPORTS.filter((x) => !rec.includes(x)).map(by)] : [heads[0], ...SPORTS.map(by), heads[1]];
+    order.forEach((n) => sportMenu.append(n));
   };
   window.addEventListener("tf:sport", syncSportBtn);
   setSport(sport);
+
+  // ---------- quick sport row at open (alex 2026-12-09, picked "quick row + recent first", with "Don't show again") ----------
+  // Each time the app starts (not when it comes back from the background), the map opens straight on the last sport and a
+  // small row of sports, recent first, shows over it for about 6 seconds: one tap switches, More opens the sport menu.
+  // Never a window: a tap anywhere else or the time running out takes it away, and nothing waits for it. Not on a new
+  // device (the welcome asks the sport) or before the terms are agreed, not for a shared link (it opens its own sport), not while a window is open.
+  // "Don't show again" (tf:sportRow = false) can be undone in You > Settings (index.html, "When the app opens").
+  const sportRowStart = sportBtn && store.get("sportRow", true) !== false && !(window.tfWelcome && window.tfWelcome.pending) && !(window.tfTerms && window.tfTerms.pending)
+    && !/^#\w+=/.test(location.hash) && (!navigator.webdriver || /[?&]sportrow\b/.test(location.search));   // tests: only the sport row's own check
+  function showSportRow() {
+    if (document.querySelector("dialog[open]") || document.getElementById("sportRow")) return;
+    const host = document.querySelector(".mapwrap") || document.body;   // centred on the map, not the computer's side panel
+    const rec = recentSports(), list = [...rec, ...SPORTS.filter((x) => !rec.includes(x))].slice(0, 4);
+    const nm = (x) => SPORT_UI[x][2] || SPORT_UI[x][1];
+    const dots = '<svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><circle cx="5" cy="12" r="1.8" fill="currentColor"/><circle cx="12" cy="12" r="1.8" fill="currentColor"/><circle cx="19" cy="12" r="1.8" fill="currentColor"/></svg>';
+    const el = document.createElement("div");
+    el.className = "sport-row"; el.id = "sportRow"; el.setAttribute("role", "group"); el.setAttribute("aria-label", "Switch sport");
+    el.innerHTML = `<div class="spr-top"><b><span>Opened in</span> <span>${esc(nm(sport))}</span></b><small>Tap another to switch</small></div>
+      <div class="spr-btns">${list.map((x) => `<button type="button" data-sport="${x}" aria-pressed="${x === sport}">${line(SPORT_UI[x][0], 22)}<span>${esc(nm(x))}</span></button>`).join("")}<button type="button" data-more>${dots}<span>More</span></button></div>
+      <div class="spr-bar" aria-hidden="true"><i></i></div><button type="button" class="spr-off" data-off>Don't show again</button>`;
+    host.appendChild(el);
+    let timer = 0;
+    const off = (e) => { if (!el.contains(e.target)) hide(); };
+    const opened = sport, onSport = (e) => { if (e.detail !== opened) hide(); };   // the same sport set again is no switch
+    const hide = () => { clearTimeout(timer); document.removeEventListener("pointerdown", off, true); window.removeEventListener("tf:sport", onSport);
+      el.classList.add("out"); setTimeout(() => el.remove(), 300); };
+    // The 6 s count starts once the row is really on screen: a busy start can hold the page before its first frame.
+    // Time the page spends busy (3D ground, data) doesn't count, so the row never goes before anyone could see it.
+    let shown = 0, last = 0; const bar = el.querySelector(".spr-bar i");
+    const tick = () => { const t = performance.now(); shown += Math.min(t - last, 300); last = t; if (document.querySelector("dialog[open]")) return hide(); /* What's new or another window came up */ if (bar) bar.style.transform = `scaleX(${Math.max(0, 1 - shown / 6000)})`; if (shown >= 6000) hide(); else timer = setTimeout(tick, 250); };
+    requestAnimationFrame(() => requestAnimationFrame(() => { if (!el.isConnected || el.classList.contains("out") || timer) return; last = performance.now(); timer = setTimeout(tick, 250); }));
+    document.addEventListener("pointerdown", off, true);   // a tap on the map or any other button
+    window.addEventListener("tf:sport", onSport);   // switched another way
+    el.addEventListener("click", (e) => {
+      e.stopPropagation();   // so the sport menu's tap-outside doesn't close it right away (More)
+      const b = e.target.closest("button"); if (!b) return;
+      if (b.dataset.sport) { hide(); if (b.dataset.sport !== sport) { sel.value = b.dataset.sport; sel.dispatchEvent(new Event("change", { bubbles: true })); } }
+      else if (b.dataset.more != null) { hide(); if (sportMenu.hidden) sportBtn.click(); }
+      else if (b.dataset.off != null) {
+        store.set("sportRow", false);
+        clearTimeout(timer);
+        el.innerHTML = `<p class="spr-note">${matchMedia("(max-width: 760px)").matches ? "Turned off. Turn it back on in You, Settings." : "Turned off. Turn it back on in Menu, Settings."}</p>`;
+        timer = setTimeout(hide, 3500);
+      }
+    });
+  }
+  // After the map's first paint, so the usable map is never held up (2-second rule).
+  if (sportRowStart) setTimeout(showSportRow, 300);
+  window.tfSportRow = { show: showSportRow };
 })();

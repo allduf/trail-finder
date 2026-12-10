@@ -6788,6 +6788,9 @@ out body;`;
       ${window.tfUnits && window.tfUnits.canPick() ? `<div class="hub-seg" role="group" aria-label="Units">${[["metric", "km, m"], ["imperial", "mi, ft"]].map(([u, n]) => `<button type="button" data-units="${u}" aria-pressed="${window.tfUnits.pick() === u}">${n}</button>`).join("")}</div>` : ""}
       ${card("full", "⤢", "Full map", "Hide everything but the map")}
       ${phoneMQ.matches && $("tilt3dBtn") ? card("tilt", "🏔", "Tilt for 3D", `<span>${$("tilt3dBtn").getAttribute("aria-pressed") === "false" ? "Turned off" : "Turned on"}</span> · <span>Slide two fingers up on the flat map to see it in 3D</span>`) : ""}
+      <div class="hub-sec">When the app opens</div>
+      <div class="hub-seg" role="group" aria-label="Sport row when the app opens">${[[true, "Show the sport row"], [false, "Don't show it"]].map(([v, n]) => `<button type="button" data-sportrow="${v}" aria-pressed="${(store.get("sportRow", true) !== false) === v}">${n}</button>`).join("")}</div>
+      <p class="hub-hint">A small row of your recent sports over the map for a few seconds, to switch in one tap.</p>
       ${window.tfAiConsent ? `<div class="hub-sec">Google's AI</div>
       <div class="hub-seg" role="group" aria-label="Google's AI">${[[true, "Use it"], [false, "Don't use it"]].map(([v, n]) => `<button type="button" data-ai="${v}" aria-pressed="${window.tfAiConsent.state() === v}">${n}</button>`).join("")}</div>
       <p class="hub-hint">${aiUses()}</p>${window.tfAiConsent.state() == null ? `<p class="hub-hint">Not chosen yet. You'll be asked the first time it's needed.</p>` : ""}` : ""}
@@ -7082,7 +7085,9 @@ out body;`;
   document.addEventListener("tf:usage", () => { if (!window.tfUsage) return; document.querySelectorAll("[data-usage-nc]").forEach((n) => n.remove()); document.querySelectorAll("[data-usage]").forEach((b) => b.setAttribute("aria-pressed", String(window.tfUsage.on() === (b.dataset.usage === "true")))); });
   // The buttons of a hub page: the phone's sheet (#hub) or the computer's ☰ Menu (#deskMenu)
   function hubClick(e, root) {
-    if (e.target.closest("[data-sport], [data-hub], [data-lang], [data-ai], [data-usage], [data-units]")) e.stopPropagation();   // the page decides the sheet's height
+    if (e.target.closest("[data-sport], [data-hub], [data-lang], [data-ai], [data-usage], [data-units], [data-sportrow]")) e.stopPropagation();   // the page decides the sheet's height
+    const sr = e.target.closest("[data-sportrow]");   // the quick sport row at open (winter.js): its "Don't show again" undone here
+    if (sr) { store.set("sportRow", sr.dataset.sportrow === "true"); root.querySelectorAll("[data-sportrow]").forEach((b) => b.setAttribute("aria-pressed", String(b === sr))); return; }
     const un = e.target.closest("[data-units]");   // units.js: alex's devices only for now; reloads in those units
     if (un && window.tfUnits) { if (window.tfUnits.pick() !== un.dataset.units) window.tfUnits.set(un.dataset.units); return; }
     const lg = e.target.closest("[data-lang]");
