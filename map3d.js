@@ -387,7 +387,7 @@
     crispGridUsed = null;
   }
   // Let go of them all (lighten: the 3D map put away or the app in the background).
-  function crispRelease() { crispGridPool.length = 0; crispVerts = crispIdx = crispPts = null; }
+  function crispRelease() { crispStop(); crispGridPool.length = 0; crispVerts = crispIdx = crispPts = null; }
   function crispHeights() {
     const terrain = gl.terrain, tm = terrain && terrain.tileManager;
     if (!tm) return null;
@@ -465,16 +465,39 @@
   // The lines in and around the view as triangles: every point twice (one per side), with the points before and
   // after it so the shader can turn the line's width to face the screen.
   const CRISP_FLOATS = 18;   // pos 3, prev 3, next 3, side 1, dist 1, colour 4 (0..1), width 1, dash 1, gap 1... kind packed in side
+  // Built a few milliseconds at a time between frames (CRISP_SLICE_MS), never in one go: on alex's computer one build
+  // took 89 ms, a stop in the turn that began right after a pause (lag check recording 2026-12-10). A move stops the
+  // build; the move's end builds again. The lines already on the map stay until the new ones are uploaded.
+  const CRISP_SLICE_MS = 6;
+  let crispJob = null;
+  function crispStop() { if (crispJob) crispJob.stop(); }
   function crispBuild() {
     crispBuildT = 0;
+    crispStop();
     const L3 = crispLayer, t0 = performance.now();
     if (!crispOn || !gl || !L3.glc || !on) return;   // 3D switched off: nothing to build (back on builds again)
     if (gl.isMoving()) return;   // never while a finger moves the map: the move's end builds again
     const height = gl.terrain && crispHeights();
     if (!height) { L3.count = 0; crispDraped(true); return; }   // no mountains: the draped lines are right
-    try { crispFill(L3, height, t0); } finally { crispGridsBack(); }
+    const it = crispFill(L3, height, t0);
+    let over = false;
+    const job = { stop() { if (over) return; over = true; crispGridsBack(); if (crispJob === job) crispJob = null; } };
+    crispJob = job;
+    const slice = () => {
+      if (over) return;
+      if (!crispOn || !gl || !on || gl.isMoving()) return job.stop();
+      const end = performance.now() + CRISP_SLICE_MS;
+      try {
+        for (;;) {
+          if (it.next().done) return job.stop();
+          if (performance.now() >= end) break;
+        }
+      } catch (e) { job.stop(); throw e; }
+      setTimeout(slice, 0);
+    };
+    slice();
   }
-  function crispFill(L3, height, t0) {
+  function* crispFill(L3, height, t0) {
     const b = gl.getBounds(), pad = 0.35;
     const dx = (b.getEast() - b.getWest()) * pad, dy = (b.getNorth() - b.getSouth()) * pad;
     const box = [b.getWest() - dx, b.getSouth() - dy, b.getEast() + dx, b.getNorth() + dy];
@@ -497,7 +520,9 @@
     // stretch starts (dashes keep their place).
     const feats = [];
     let total = 0;
+    let n0 = 0;
     for (const f of crispFeats) {
+      if (++n0 % 64 === 0) yield;
       if (!(f.bb[0] <= box[2] && f.bb[2] >= box[0] && f.bb[1] <= box[3] && f.bb[3] >= box[1]) || boxM(f.bb) > R) continue;
       const runs = [];
       for (const q of f.parts) {
@@ -525,6 +550,7 @@
     for (const { f, runs } of feats) {
       const [r, g, bl, a] = f.c, kind = f.kind;
       for (const { q, d0 } of runs) {
+        yield;
         // Points every `step` metres, at the drawn ground's height (+1.5 m so a line on a ridge isn't cut by it), as
         // [x, y, z, metres along] from the origin, in mercator units.
         let n = 1;
@@ -729,7 +755,7 @@
     const L3 = crispLayer;
     L3.glc = null; L3.prog = null; L3.vbo = null; L3.ibo = null; L3.count = 0; L3.loc = {};
     crispBox = null;
-    clearTimeout(crispBuildT); crispBuildT = 0;
+    clearTimeout(crispBuildT); crispBuildT = 0; crispStop();
     let tries = 0;
     const again = () => {
       if (!crispOn || !gl) return;
@@ -2451,6 +2477,9 @@
   function deskStill() {
     clearTimeout(deskSharpT);
     deskSharpT = setTimeout(() => {
+      // The 1024 px buffers a turn paints with, made now if not yet (they were made only once all tiles were in, and
+      // a view whose tiles kept coming made 13 in the first frames of the next turn: lag check recording 2026-12-10).
+      warmPaintBuffers();
       try {
         const pool = gl.painter.renderToTexture && gl.painter.renderToTexture.pool, terrain = gl.terrain;
         if (!pool || !pool.tfDesk || !terrain || gl.isMoving() || document.hidden) return;
