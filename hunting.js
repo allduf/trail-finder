@@ -1736,12 +1736,16 @@ body.sport-hunt .leaflet-container .leaflet-control-attribution:not(.open) { max
     const box = `${lon - 0.01},${lat - 0.01},${lon + 0.01},${lat + 0.01}`;
     const ident = (svc, layers) => get(`${AB}/${svc}/MapServer/identify?geometry=${lon},${lat}&geometryType=esriGeometryPoint&sr=4326&layers=all:${layers}&tolerance=1&mapExtent=${box}&imageDisplay=256,256,96&returnGeometry=false&f=json`);
     const query = (svc, layer, fields) => get(`${AB}/${svc}/MapServer/${layer}/query?geometry=${lon},${lat}&geometryType=esriGeometryPoint&inSR=4326&spatialRel=esriSpatialRelIntersects&outFields=${fields}&returnGeometry=false&f=json`);
-    const [fuel, graze, fire, wet] = await Promise.all([ident(FUEL_SVC, "1"), query(GRAZE_SVC, 1, "ACTIVITY_TYPE,COMMON_NAME"),
-      ident(FIRE_SVC, "11,12,13,14,15,16,17,18,19,20"), query(WET_SVC, 3, "CWCS_Class")]);
+    // The Green or White Area (crownland.js) too: Alberta's card had no land chip unless a grazing lease was there
+    // (Fable Hunting bug hunt C6, 2026-12-10).
+    const [fuel, graze, fire, wet, land] = await Promise.all([ident(FUEL_SVC, "1"), query(GRAZE_SVC, 1, "ACTIVITY_TYPE,COMMON_NAME"),
+      ident(FIRE_SVC, "11,12,13,14,15,16,17,18,19,20"), query(WET_SVC, 3, "CWCS_Class"),
+      window.tfCrown && window.tfCrown.has && window.tfCrown.has("ab") ? window.tfCrown.at(lat, lon, "ab").catch(() => null) : null]);
     const out = [];
+    if (land) out.push(`<li style="border-color:${land.c}"><b>Land: ${esc(land.t)}</b>${esc(land.d)}</li>`);
     const g = graze && graze.features && graze.features[0] && graze.features[0].attributes;
     if (g) out.push(`<li style="border-color:${GRAZE_COLOR}"><b>Land: ${esc(GRAZE[g.ACTIVITY_TYPE] || g.ACTIVITY_TYPE || "Agricultural lease")} on public land</b>Under Alberta's Recreational Access Regulation, contact the leaseholder before you hunt here (the lease's contact is on <a href="https://mywildalberta.ca/hunting/land-access.aspx" target="_blank" rel="noopener">My Wild Alberta: land access</a>).</li>`);
-    else if (graze) out.push(`<li style="border-color:#2f9e44"><b>Land: no grazing lease here</b>In the Green Area (public forest), hunting is usually allowed in season: check the Alberta guide. In the White Area (farm country) most land is private: ask the landowner first.</li>`);
+    else if (graze) out.push(`<li style="border-color:#868e96"><b>Land: no grazing lease here</b>In the Green Area (public forest), hunting is usually allowed in season: check the Alberta guide. In the White Area (farm country) most land is private: ask the landowner first.</li>`);
     const f = fuel && fuel.results && fuel.results[0] && fuel.results[0].attributes;
     const ft = f && (f["Raster.FUEL_TYPE_LONG"] || f.FUEL_TYPE_LONG);
     const afc = ft && FOREST_BY[fuelClass(ft)];
@@ -1750,7 +1754,7 @@ body.sport-hunt .leaflet-container .leaflet-control-attribution:not(.open) { max
     if (fr && fr.YEAR) out.push(burnItem(+fr.YEAR, fr.FIRENUMBER || fr.FIRE_NUMBE, +fr.HECTARES_UTM));
     const w = wet && wet.features && wet.features[0] && wet.features[0].attributes;
     if (w && w.CWCS_Class) out.push(`<li style="border-color:${C.wet}"><b>Wetland: ${esc(w.CWCS_Class)}</b>Alberta Merged Wetland Inventory.</li>`);
-    liveOut(seq, out, g ? ["Grazing lease: ask", GRAZE_COLOR] : null);
+    liveOut(seq, out, g ? ["Grazing lease: ask", GRAZE_COLOR] : land ? [LAND_CHIP[land.k] || (land.k === "unknown" ? "Mostly private: ask" : "Land owner not mapped"), land.c] : null);
   }
 
   // ---------- glassing: what you can see from a spot ----------

@@ -1343,6 +1343,26 @@ async function sportRun(sport, dev) {
       if (out.on) throw new Error(`Ontario with the Crown land layer down reads "${out.on.t}"`);
       if (out.bc) throw new Error(`BC with the reserve lookup down reads "${out.bc.t}"`);
     }, 100);
+    // C6: an Alberta spot's card had no land chip (Crown or private) unless a grazing lease was there, and "no grazing
+    // lease here" had a green edge. Alberta's servers stand in: Green Area, no lease.
+    await step(p, sport, "Alberta spot card shows its Green or White Area land chip", async () => {
+      const pg = await p.ctx.newPage();
+      await pg.route(/geospatial\.alberta\.ca/, (r) => r.fulfill({ contentType: "application/json", headers: { "access-control-allow-origin": "*" },
+        body: JSON.stringify(/land_green_white_area/.test(r.request().url()) ? { features: [{ attributes: { GWA_CODE: "GLC_G" } }] } : { features: [], results: [] }) }));
+      let chip = "";
+      try {
+        await pg.goto(SITE + "index.html", { waitUntil: "domcontentloaded", timeout: 60_000 });
+        await pg.waitForSelector("#sportMapBtn", { timeout: 30_000 });
+        if (await pg.locator("dialog.tf-terms [data-terms=ok]").click({ timeout: 6000 }).then(() => true, () => false)) await wait(500);
+        await pg.keyboard.press("Escape").catch(() => {});
+        await pg.evaluate(() => { const el = document.getElementById("sport"); el.value = "hunt"; el.dispatchEvent(new Event("change")); });
+        await pg.waitForFunction(() => window.tfHunt && window.tfHunt.spot, null, { timeout: 15_000 });
+        await pg.evaluate(() => window.tfHunt.spot(53.5, -116.5));   // WMU 344 area, Green Area
+        await pg.waitForFunction(() => /Crown land/.test([...document.querySelectorAll(".hn-chips .hn-chip")].map((c) => c.textContent).join(" ")), null, { timeout: 15_000 }).catch(() => {});
+        chip = await pg.evaluate(() => [...document.querySelectorAll(".hn-chips .hn-chip")].map((c) => c.textContent).join(" | "));
+      } finally { await pg.close().catch(() => {}); }
+      if (!/Crown land/.test(chip)) throw new Error(`a Green Area spot in Alberta shows no land chip (${chip || "no chips"})`);
+    }, 100);
     // B3 (alex chose 2026-12-10 "Yes, add (permit) or (tag)"): a season that needs a permit or a tag read as plain "In
     // season". B4: the thermals line showed under a 32 km/h wind line, with an arrow emoji.
     await step(p, sport, "Permit and tag seasons say so; no thermals line in strong wind", async () => {
