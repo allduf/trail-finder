@@ -135,7 +135,8 @@ async function pick(p, sport) {
   await p.page.waitForFunction((s) => (document.getElementById("sport") || {}).value === s, sport, { timeout: 30_000 });
 }
 // The sport's Today card (MTB: Where to ride today), opened; ms: how long it may wait before it must have words.
-const todaySel = (sport) => (sport === "mtb" ? "dialog.today[open]" : `.tdy.open[data-sp=${sport}]`);
+// Fishing has its own Today card on the Fish page (fishing.js #fsToday, alex 2026-12-10), not today.js's.
+const todaySel = (sport) => (sport === "mtb" ? "dialog.today[open]" : sport === "fish" ? "#fsToday:has(header)" : `.tdy.open[data-sp=${sport}]`);
 async function today(p, sport) {
   await p.page.evaluate(() => window.tfTodayOpen && window.tfTodayOpen());
   await p.page.waitForSelector(todaySel(sport), { timeout: 30_000 }).catch(async (e) => {

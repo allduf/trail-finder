@@ -39,7 +39,7 @@
     [/^About (\d+(?: h(?: \d\d)?)?|\d+ min|\d+ km)$/, function (m, x) { return "Environ " + x; }],
     // Fishing's "Closed to fishing now" lead (fishing.js shutToday, 2026-12-10).
     [/^(.+): every season in its rules and its zone's is closed today$/, "$1 : toutes les saisons de ses règles et de sa zone sont fermées aujourd'hui"],
-    [/^Rain or snow today: (\d+) mm$/, "Pluie ou neige aujourd'hui : $1 mm"],
+    [/^Rain or snow today: (\d+) mm( \(estimate\))?$/, function (m, n, e) { return "Pluie ou neige aujourd'hui : " + n + " mm" + (e ? " (estimation)" : ""); }],
     // Fishing (fishing.js, review F1 2026-12-10): river gauges, the Today line, stocking, boating, rules and tides.
     [new RegExp("^([\\d.,]+ m³/s) now, usual for (" + MONRE + ") ([\\d.,]+ m³/s) \\((\\d+)%\\)$"), function (m, a, mo, b, p) { return a + " maintenant, habituel en " + (MON[mo] || mo) + " : " + b + " (" + p + " %)"; }],
     [new RegExp("^Level ([\\d.]+) m, usual for (" + MONRE + ") ([\\d.]+) m \\(([+-]?\\d+) cm\\)$"), function (m, a, mo, b, c) { return "Niveau " + a.replace(".", ",") + " m, habituel en " + (MON[mo] || mo) + " : " + b.replace(".", ",") + " m (" + c + " cm)"; }],
@@ -100,7 +100,7 @@
     [/^, ([\d.]+) m\. Best: the hour either side of the turn\.$/, function (m, h) { return ", " + h.replace(".", ",") + " m. Le mieux : l'heure avant et après l'étale."; }],
     [/^Waves ([\d.]+) m every (\d+) s offshore \(Open-Meteo marine forecast\)\.$/, function (m, h, s) { return "Vagues de " + h.replace(".", ",") + " m toutes les " + s + " s au large (prévision marine Open-Meteo)."; }],
     [/^(.+), ([\d.]+) km away\.$/, function (m, n, k) { return n + ", à " + k.replace(".", ",") + " km."; }],
-    [/^([A-Z][a-z]+), ([A-Za-z]+) open$/, "Ouverts : $1, $2"],
+    [/^([A-Z][A-Za-z ]{1,30}), ([A-Za-z][A-Za-z ]{1,30}) open$/, function (m, a, b) { return "Ouverts : " + tt(a) + ", " + tt(b).toLowerCase(); }],
     [/^Nothing stocked or with a river reading within (\d+) km\. Move the map or zoom in\.$/, "Aucun plan d'eau ensemencé ni rivière mesurée à moins de $1 km. Déplacez la carte ou zoomez."],
     [/^Official rules for (.+)$/, function (m, p) { return "Règles officielles : " + tt(p); }],
     // A fishing trip's day closed by the water's own line (fishing-trip.js rulesHtml, 2026-12-10): "Sat, Dec 12".

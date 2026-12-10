@@ -328,6 +328,10 @@ html body #fishPane #fsToday #fsNow:not([hidden])::before { content: none; }
   }
   const zonesAt = (zs, lat, lon) => (zs || []).filter((z) => lat >= z.b[0] && lat <= z.b[2] && lon >= z.b[1] && lon <= z.b[3] && inside(z.g, lat, lon));
   let stocked = null, zones = null, gauges = null, tides = null;
+  let dataDone = false;   // the stocking, gauge and tide files answered (or failed)
+  // The Today card says when there's no signal, and drops it when the signal is back.
+  window.addEventListener("offline", () => { if (isFish()) renderToday(); });
+  window.addEventListener("online", () => { if (isFish()) renderToday(); });
   const ready = Promise.all([
     load("stocked").then((j) => { stocked = j; }).catch(() => {}),
     load("gauges").then((j) => { gauges = j.gauges; }).catch(() => {}),
@@ -1802,11 +1806,11 @@ html body #fishPane #fsToday #fsNow:not([hidden])::before { content: none; }
         const own = name ? zr.wx.filter((x) => sameWater(x[0], name)).flatMap((x) => x[2]).map((r) => {
           const [sp, ...rest] = r.split(/\s[-–]\s/), t = rest.join(" - ");
           if (!/^(open|closed|no fishing)/i.test(t)) return null;
-          const o = /closed all year/i.test(t) ? false : openToday(t.replace(/^(open|no fishing)( from)?\s*/i, ""));
-          return o == null ? null : [sp, /^no fishing/i.test(t) ? !o : o];
+          const o = /closed all year/i.test(t) ? false : openToday(t.replace(/^(open|no fishing|closed)( from)?\s*/i, ""));
+          return o == null ? null : [sp, /^(no fishing|closed)/i.test(t) ? !o : o];
         }).filter(Boolean) : [];
-        for (const [sp, o] of own.sort((a, b) => a[1] - b[1]).slice(0, 3)) out.push([`${esc(name)}: ${esc(sp)}`, chipOf(o)]);
-        if (name && zr.sanct.some((x) => sameWater(x[1].split(/\s[-–]\s/)[0], name))) out.push(["A fish sanctuary on part of this water: see Seasons and limits", ""]);
+        for (const [sp, o] of own.sort((a, b) => a[1] - b[1]).slice(0, Math.max(0, Math.min(3, 5 - out.length)))) out.push([`${esc(name)}: ${esc(sp)}`, chipOf(o)]);
+        if (out.length < 5 && name && zr.sanct.some((x) => sameWater(x[1].split(/\s[-–]\s/)[0], name))) out.push(["A fish sanctuary on part of this water: see Seasons and limits", ""]);
         for (const r of zr.wide.slice().sort((a, b) => gameRank(a[0]) - gameRank(b[0]))) {
           if (out.length >= 5) break;
           if (!MAIN_SP.test(r[0]) || /aggregate/i.test(r[0]) || out.some((o) => o[0].includes(esc(r[0])))) continue;
@@ -2386,7 +2390,7 @@ html body #fishPane #fsToday #fsNow:not([hidden])::before { content: none; }
     if (!spot || !wx) { b.hidden = true; return; }
     const d = castDays()[0], pt = pressureTrend(), c = wx.current, f = nearFlowLight();
     b.hidden = false;
-    b.innerHTML = `${d ? `<span>${svg(IC.star, 15)}<b>Bite estimate ${d.s}/5</b></span>` : ""}${f && f !== "none" ? `<span><span class="fs-light" style="--c:${LIGHTS[f][1]}"></span>River ${esc(LIGHTS[f][0].toLowerCase())}</span>` : ""}${c ? `<span>${Math.round(c.wind_speed_10m)} km/h ${compass(c.wind_direction_10m)}</span>` : ""}${pt ? `<span>Pressure ${esc(pt.word)}</span>` : ""}${rainToday() != null ? `<span>Rain or snow today: ${rainToday()} mm</span>` : ""}`;
+    b.innerHTML = `${d ? `<span>${svg(IC.star, 15)}<b>Bite estimate ${d.s}/5</b></span>` : ""}${f && f !== "none" ? `<span><span class="fs-light" style="--c:${LIGHTS[f][1]}"></span>River ${esc(LIGHTS[f][0].toLowerCase())}</span>` : ""}${c ? `<span>${Math.round(c.wind_speed_10m)} km/h ${compass(c.wind_direction_10m)}</span>` : ""}${pt ? `<span>Pressure ${esc(pt.word)}</span>` : ""}${rainToday() != null ? `<span title="The middle of several weather models: an estimate">Rain or snow today: ${rainToday()} mm (estimate)</span>` : ""}`;
   }
   // Today's rain or snow at the spot, mm (the Today card's line that the old Fishing today box had).
   function rainToday() {
@@ -2444,7 +2448,13 @@ html body #fishPane #fsToday #fsNow:not([hidden])::before { content: none; }
   }
   function renderToday() {
     const el = $("fsToday"), got = todayCands();
-    if (!got) { const n = $("fsNow"); if (n && el.contains(n)) el.before(n); el.innerHTML = ""; return; }
+    // No list yet: the card still says why (review of round 2: an empty box when the files didn't load, offline).
+    if (!got) {
+      const n = $("fsNow");
+      el.innerHTML = `<header>${svg(IC.star)}<h3>Today</h3></header><p class="fs-note">${dataDone ? (navigator.onLine === false ? "No signal: the stocking and river files didn't load. Where to fish today shows once they do." : "The stocking and river files didn't load. Where to fish today shows once they do.") : "Loading…"}</p>`;
+      if (n) el.querySelector("header").after(n);
+      return;
+    }
     const { top, sea } = got, R = TODAY_R;
     const row = (x, i) => `<li style="--c:${x.c}"><button type="button" class="fs-go" data-i="${i}"><b>${esc(x.name)}</b>${x.sea ? `<small class="fs-sea">${esc(x.sea)}</small>` : ""}<small>${esc(x.why)}</small><em>${fmtKm(x.d)}</em></button></li>`;
     // One Today card (alex 2026-12-10, Fishing review U1): the bite estimate, river and wind line on top, then the waters.
@@ -2455,7 +2465,8 @@ html body #fishPane #fsToday #fsNow:not([hidden])::before { content: none; }
         ${top.length > 3 ? `<details class="fs-more"><summary>${top.length - 3} more</summary><ul class="fs-list fs-top">${top.slice(3).map((x, i) => row(x, i + 3)).join("")}</ul></details>` : ""}
         ${sea.note ? `<p class="fs-note fs-season">${esc(sea.note)}</p>` : ""}
         <p class="fs-note">Near ${spot.how === "you" ? "you" : spot.how === "tap" ? "the spot" : "the map"}: ${sea.k === "ice" ? "rivers with good flows first, then lakes" : "fresh stocking and good flows first"}.</p>`
-        : `<p class="fs-note">Nothing stocked or with a river reading within ${R} km. Move the map or zoom in.</p>`}`;
+        : `<p class="fs-note">Nothing stocked or with a river reading within ${R} km. Move the map or zoom in.</p>`}
+      ${navigator.onLine === false ? `<p class="fs-note fs-nosig">No signal: this list uses the files already on the phone, and the weather and river readings may be from earlier.</p>` : ""}`;
     el.querySelector("header").after(now);
     el.querySelectorAll("[data-i]").forEach((b) => b.addEventListener("click", () => { const x = top[+b.dataset.i]; map.setView([x.lat, x.lon], Math.max(map.getZoom(), 12)); x.open(); }));
   }
@@ -2879,7 +2890,7 @@ html body #fishPane #fsToday #fsNow:not([hidden])::before { content: none; }
     if (on && !keyCtl._map) keyCtl.addTo(map); else if (!on && keyCtl._map) keyCtl.remove();
     syncTiles(); syncWater();
     if (!on) { drawPoints(); return; }
-    if (!started) { started = true; renderLayers(); ready.then(() => { drawPoints(); renderToday(); }); }
+    if (!started) { started = true; renderLayers(); ready.then(() => { dataDone = true; drawPoints(); renderToday(); }); }
     drawZones(); drawPoints(); drawBoatZones(); loadReadings(); loadAccess();
     if (!spot) { const c = map.getCenter(); setSpot(c.lat, c.lng, "centre"); } else { loadWeather(); renderToday(); renderHatch(); }
   }

@@ -170,8 +170,9 @@
   const wxWord = (c) => (c == null ? "" : (WX.find((x) => c <= x[0]) || WX.at(-1))[1]);
   const DIRS = ["N", "NE", "E", "SE", "S", "SW", "W", "NW"];
   const compass = (d) => (d == null ? "" : DIRS[Math.round((((d % 360) + 360) % 360) / 45) % 8]);
-  const hmIso = (iso) => { if (!iso) return ""; const [h, m] = iso.slice(11, 16).split(":").map(Number); return `${h % 12 || 12}:${String(m).padStart(2, "0")} ${h < 12 ? "AM" : "PM"}`; };
-  const hmMs = (ms) => new Date(ms).toLocaleTimeString("en-CA", { hour: "numeric", minute: "2-digit" });
+  const frT = () => window.tfLang && window.tfLang.lang === "fr";   // French: 19 h 09 (Fishing review F1)
+  const hmIso = (iso) => { if (!iso) return ""; const [h, m] = iso.slice(11, 16).split(":").map(Number), mm = String(m).padStart(2, "0"); return frT() ? `${h} h ${mm}` : `${h % 12 || 12}:${mm} ${h < 12 ? "AM" : "PM"}`; };
+  const hmMs = (ms) => { const d = new Date(ms); return frT() ? `${d.getHours()} h ${String(d.getMinutes()).padStart(2, "0")}` : d.toLocaleTimeString("en-CA", { hour: "numeric", minute: "2-digit" }); };
   async function snapOf(t) {
     const c = at(t);
     if (!c) return { err: "no water yet" };
@@ -226,15 +227,22 @@
   async function loadFacts(t) {
     const c = at(t);
     if (!c) return;
-    // A water its own BC synopsis line closes on one of the trip's days leads the Rules (Fishing review B6, 2026-12-10:
-    // the trip list offered Alta Lake, closed Dec 1 to Mar 31, with nothing said on a December trip).
-    const shutOn = F.shutOn ? F.shutOn(c[0], c[1], t.hut.name, t.date ? E.tripDates(t) : []).catch(() => null) : Promise.resolve(null);
-    const [r, st, shut] = await Promise.all([F.rules(c[0], c[1]).catch(() => null), F.stockedNear(c[0], c[1], 5).catch(() => null), shutOn]);
+    const [r, st] = await Promise.all([F.rules(c[0], c[1]).catch(() => null), F.stockedNear(c[0], c[1], 5).catch(() => null)]);
     const x = E.tripById(t.id) || t;
-    if (r) x.rulesSnap = { at: Date.now(), ...r, shut: shut || null };
+    if (r) x.rulesSnap = { at: Date.now(), ...r, shut: (x.rulesSnap && x.rulesSnap.shut) || null };
     if (st) x.stockSnap = st.slice(0, 4).map((s) => ({ n: s.n, d: Math.round(s.d * 10) / 10, last: s.last || "", sp: (s.sp || []).slice(0, 4) }));
     E.putTrip(x, true);
     if (cur() === x) { renderPart("tpRules", "Rules and licence", rulesHtml); renderPart("tpWater", "Launches and stocking", waterHtml); E.renderPack(); }
+    // A water its own BC synopsis line closes on one of the trip's days leads the Rules (Fishing review B6, 2026-12-10:
+    // the trip list offered Alta Lake, closed Dec 1 to Mar 31, with nothing said on a December trip). Checked after the
+    // rules show, so they never wait on it.
+    if (!F.shutOn || !t.date) return;
+    const shut = await F.shutOn(c[0], c[1], t.hut.name, E.tripDates(t)).catch(() => undefined);
+    const y = E.tripById(t.id) || t;
+    if (shut === undefined || !y.rulesSnap) return;   // didn't load: the last answer stays
+    y.rulesSnap = { ...y.rulesSnap, shut: shut || null };
+    E.putTrip(y, true);
+    if (cur() === y) renderPart("tpRules", "Rules and licence", rulesHtml);
   }
   const renderPart = (id, h, f) => { const el = E.part(id), t = cur(); if (el && t) el.innerHTML = `<h4>${h}</h4>${f(t)}`; };
   function rulesHtml(t) {

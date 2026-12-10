@@ -638,8 +638,7 @@ async function stockNS() {
     const e = +a.easting, nn = +a.northing;
     if (!e || !nn || !a.name) continue;
     const c = utmNS(e, nn, a.county);
-    if (!(c[0] > 43 && c[0] < 47.2 && c[1] > -66.6 && c[1] < -59.5)) continue;
-    if (/cape breton|victoria|richmond|inverness/i.test(a.county || "") && c[0] < 45.5) continue;   // a typo'd point off the island
+    if (!c || !(c[0] > 43 && c[0] < 47.2 && c[1] > -66.6 && c[1] < -59.5)) continue;
     const k = `${a.name}|${a.easting}|${a.northing}`;
     const w = by.get(k) || by.set(k, { n: nsName(a.name, a.type), p: "ns", c, t: a.county || "", r: [], e, nn, ty: a.type }).get(k);
     const len = +a.fish_length_cm;
@@ -1351,11 +1350,14 @@ const FL_PROVS = ["Alberta", "New Brunswick", "Nova Scotia", "Prince Edward Isla
 // zone 20, 7 Cape Breton ponds landed in New Brunswick and Harris Lake in the sea (Fishing review B4, 2026-12-10). A
 // point is zone 21 when it's in Cape Breton County with an easting a zone-20 point there can't have, zone 19 in
 // Digby or Yarmouth the same way.
+// Nova Scotia's points (stocking and the fish survey): zone 20, but some Cape Breton rows are in zone 21 and some Digby or
+// Yarmouth rows in zone 19. A Cape Breton county's point that still lands south of the island (Isle Madame's south shore
+// is about 45.47°N) is a typo: null, left out by both readers.
+const NS_CB = /cape breton|victoria|richmond|inverness/i;
 function utmNS(e, n, county) {
   const c = String(county || "");
-  if (/cape breton|victoria|richmond/i.test(c) && e < 450000) return utm20(e, n, 21);
-  if (/digby|yarmouth/i.test(c) && e > 650000) return utm20(e, n, 19);
-  return utm20(e, n);
+  const ll = NS_CB.test(c) && e < 450000 ? utm20(e, n, 21) : /digby|yarmouth/i.test(c) && e > 650000 ? utm20(e, n, 19) : utm20(e, n);
+  return NS_CB.test(c) && ll[0] < 45.42 ? null : ll;
 }
 function utm20(e, n, zone = 20) {
   const a = 6378137, f = 1 / 298.257222101, k0 = 0.9996, e2 = f * (2 - f), ep2 = e2 / (1 - e2), lon0 = (zone * 6 - 183) * Math.PI / 180;
@@ -1420,7 +1422,7 @@ async function buildFishList() {
       if (!waters.has(k)) waters.set(k, { ll: utmNS(+r.easting, +r.northing, r.county), name: r.name, s: new Set() });
       waters.get(k).s.add(nameIdx(r.species_common_name.trim()));
     }
-    for (const w of waters.values()) if (w.ll[0] > 43 && w.ll[0] < 47.2 && w.ll[1] > -66.6 && w.ll[1] < -59.5) ns.push([...w.ll, w.name, [...w.s]]);
+    for (const w of waters.values()) if (w.ll && w.ll[0] > 43 && w.ll[0] < 47.2 && w.ll[1] > -66.6 && w.ll[1] < -59.5) ns.push([...w.ll, w.name, [...w.s]]);
     log(`  Nova Scotia survey: ${ns.length} waters`);
   } catch (e) { log(`  Nova Scotia survey: ${e.message}`); if (old) ns.push(...(old.ns || [])); }
   if (n < 5000) { log(`  only ${n} records; keeping the last good file`); return; }

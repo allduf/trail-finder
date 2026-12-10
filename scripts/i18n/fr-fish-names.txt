@@ -67,3 +67,17 @@ Fishing in French: spot cards, rules, tides, river gauges and the Today card now
 Hatches ||| Éclosions
 Boating zones (signed lakes) ||| Zones de navigation (lacs affichés)
 Fishing: the map Key explains the boating zones on signed lakes (no-wake, waterski, float planes, no motors), and the Bait button is now Hatches, the chart it opens. ||| Pêche : la légende de la carte explique les zones de navigation des lacs affichés (sans vagues, ski nautique, hydravions, sans moteur), et le bouton Appât devient Éclosions, le tableau qu'il ouvre.
+No signal: the stocking and river files didn't load. Where to fish today shows once they do. ||| Pas de signal : les fichiers d'ensemencement et de débit n'ont pas chargé. Où pêcher aujourd'hui s'affiche dès qu'ils chargent.
+The stocking and river files didn't load. Where to fish today shows once they do. ||| Les fichiers d'ensemencement et de débit n'ont pas chargé. Où pêcher aujourd'hui s'affiche dès qu'ils chargent.
+No signal: this list uses the files already on the phone, and the weather and river readings may be from earlier. ||| Pas de signal : cette liste utilise les fichiers déjà sur le téléphone, et la météo et les débits peuvent dater d'avant.
+Chinook ||| Quinnat
+Coho ||| Coho
+coho ||| coho
+chinook ||| quinnat
+crab ||| crabe
+Haddock ||| Aiglefin
+haddock ||| aiglefin
+mackerel ||| maquereau
+Prawns ||| Crevettes
+prawns ||| crevettes
+The middle of several weather models: an estimate ||| Le milieu de plusieurs modèles météo : une estimation

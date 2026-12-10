@@ -110,6 +110,7 @@
   const cards = {};   // sport -> { el, acts, at, from, seq }
   const isOpen = () => store.get("todayOpen", false) === true;
   function card(sp) {
+    if (OWN[sp]) return null;   // Fishing has its own Today card (fishing.js #fsToday)
     if (cards[sp] && cards[sp].el.isConnected) return cards[sp];
     const a = document.querySelector(SPOT[sp]);
     if (!a) return null;
