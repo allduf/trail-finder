@@ -989,6 +989,84 @@ async function sportRun(sport, dev) {
       if (!g.titles.some((t) => /^Green Lake/.test(t))) throw new Error("Green Lake Lookout has no hand-picked photo of its view");
       if (!/may not be taken from this exact spot/.test(g.note)) throw new Error("the hand-picked view photo doesn't say it may not be from that spot");
     }, 200);
+    // Fable bug hunt of Hiking, 2026-12-10. What it found on the cards, each checked here on fixed data:
+    // Ha Ling and the Kananaskis hikes said "BC Parks: no pass for most BC parks" and never named the Kananaskis
+    // Conservation Pass; Forillon got Sépaq's fee and a park in Washington a Parks Canada pass.
+    await step(p, sport, "Hike pass: Kananaskis, Quebec and US parks get their own", async () => {
+      const r = await page.evaluate(() => {
+        const f = window.tfHike && window.tfHike.passFor;
+        if (!f) return null;
+        const P = (name, ll, operator) => { const x = f([{ name, operator: operator || "" }], ll); return x ? x.p.name : ""; };
+        return { bow: P("Bow Valley Wildland Provincial Park", [51.06, -115.37]), pl: P("Peter Lougheed Provincial Park", [50.68, -115.12]), elk: P("Elk Lakes Provincial Park", [50.5, -115.08]), assin: P("Mount Assiniboine Provincial Park", [50.91, -115.62]),
+          gar: P("Garibaldi Provincial Park", [49.93, -123.0]), rob: P("Mount Robson Provincial Park", [53.03, -119.23]), fish: P("Fish Creek Provincial Park", [50.91, -114.02]),
+          forillon: P("Parc national Forillon", [48.8, -64.3]), tremblant: P("Parc national du Mont-Tremblant", [46.4, -74.5]), us: P("North Cascades National Park", [48.7, -121.2]), banff: P("Banff National Park", [51.4, -116.2]) };
+      });
+      if (!r) throw new Error("tfHike.passFor is missing");
+      const want = { bow: "Kananaskis Conservation Pass", pl: "Kananaskis Conservation Pass", elk: "BC Parks", assin: "BC Parks", gar: "BC Parks day-use pass", rob: "BC Parks", fish: "Park rules",
+        forillon: "Parks Canada pass", tremblant: "Sépaq access fee", us: "Park rules", banff: "Parks Canada pass" };
+      const bad = Object.keys(want).filter((k) => r[k] !== want[k]);
+      if (bad.length) throw new Error(`wrong pass: ${bad.map((k) => `${k} got "${r[k]}", not "${want[k]}"`).join("; ")}`);
+    }, 200);
+    // Garibaldi Lake (27 km from the middle of Garibaldi Park) said "No closures reported" under BC Parks' notices, Lake
+    // Louise listed Yoho's closures and none of Banff's, a notice naming a campground and a closed trail was dropped,
+    // and Cape Breton Highlands showed Parks Canada's 2022 "closed until further notice" as today's.
+    await step(p, sport, "Hike closures: matched by the hike's park, old bulletins dated", async () => {
+      const r = await page.evaluate(async () => {
+        const f = window.tfHike && window.tfHike.warningsNear;
+        if (!f) return null;
+        const day = (n) => new Date(Date.now() - n * 864e5).toISOString().slice(0, 10);
+        const d = {
+          bc: [{ title: "Winter conditions across the park", type: "Winter conditions", parks: [{ name: "Garibaldi Park", c: [49.9634, -122.6704], url: "" }] },
+            { title: "Rampart Ponds Campground and the trail beyond Zig Zag Creek are closed", type: "Trail closure", closed: true, parks: [{ name: "Garibaldi Park", c: [49.9634, -122.6704], url: "" }] },
+            { title: "Campground closed for the season", type: "Park access", parks: [{ name: "Garibaldi Park", c: [49.9634, -122.6704], url: "" }] },
+            { title: "Bridge out on the lake trail", type: "Bridge outage", parks: [{ name: "Alice Lake Park", c: [49.94, -123.07], url: "" }] }],
+          pc: [{ park: "Yoho National Park", c: [51.396, -116.49], title: "Area closure: Yoho test", url: "" },
+            { park: "Banff National Park", c: [51.178, -115.571], title: "Trail closure: Banff test", url: "", date: day(20) },
+            { park: "Banff National Park", c: [51.178, -115.571], title: "Park is closed until further notice", url: "", date: day(800) }],
+        };
+        const gl = { c: [49.945, -123.05], name: "Garibaldi Lake Trail", ways: [{ t: { name: "Garibaldi Lake Trail" } }] };
+        const ll = { c: [51.41, -116.23], name: "Plain of Six Glaciers", ways: [{ t: { name: "Plain of Six Glaciers Trail" } }] };
+        const pick = (l) => l.map((w) => ({ t: w.text, bad: !!w.bad, src: w.src }));
+        d.pc.push({ park: "La Mauricie National Park", c: [46.73, -72.97], title: "Trail closure: Mauricie test", url: "" });
+        const lm = { c: [46.9, -73.2], name: "Sentier test", ways: [{ t: { name: "Sentier test" } }] };
+        return { gar: pick(await f(gl, [{ name: "Garibaldi Provincial Park" }], d)), far: pick(await f(gl, null, d)), banff: pick(await f(ll, [{ name: "Banff National Park" }], d)),
+          none: pick(await f(ll, [], d)), fr: pick(await f(lm, [{ name: "Parc national de la Mauricie" }], d)) };
+      });
+      if (!r) throw new Error("tfHike.warningsNear is missing");
+      const has = (l, re) => l.find((w) => re.test(w.t));
+      if (!has(r.gar, /Winter conditions/)) throw new Error("a hike in Garibaldi Park, far from the park's middle, doesn't list the park's notices");
+      if (!has(r.gar, /Rampart Ponds/)) throw new Error("a notice naming a campground and a closed trail is left out");
+      if (has(r.gar, /Campground closed for the season/)) throw new Error("a camping-only notice shows on a hike card");
+      if (has(r.gar, /Bridge out/)) throw new Error("a hike in Garibaldi Park lists another park's notice (matched by distance)");
+      if (!has(r.far, /Bridge out/)) throw new Error("with the hike's parks unknown, notices are no longer matched by distance");
+      if (has(r.banff, /Yoho/)) throw new Error("a hike in Banff lists Yoho's closures");
+      const now = has(r.banff, /Banff test/), old = has(r.banff, /until further notice/);
+      if (!now || !now.bad) throw new Error("a hike in Banff, far from the park's middle, doesn't list Banff's closure");
+      if (!old || old.bad) throw new Error("a Parks Canada bulletin over two years old still shows as a closure");
+      if (!/posted/.test(old.src) || !/posted/.test(now.src)) throw new Error("a Parks Canada bulletin doesn't say when it was posted");
+      if (r.banff.indexOf(old) < r.banff.indexOf(now)) throw new Error("the old bulletin is listed before today's closure");
+      if (r.none.length) throw new Error("a hike the lookup found in no park lists a park's notices");
+      if (!has(r.fr, /Mauricie test/)) throw new Error("a hike in a park named in French on the map loses Parks Canada's bulletins");
+    }, 200);
+    // Place cards read the map's values as typed ("NaN m high", "13;10 m drop", "Open closed", "12 beds" on a campground),
+    // listed bike trails the hiking map hides, and the trip packing list said a sleeping bag "rated to -10°C or warmer".
+    await step(p, sport, "Hike place facts and packing list read right", async () => {
+      const r = await page.evaluate(() => {
+        const H = window.tfHike, T = H && H.trip, K = window.tfHikeTrip;
+        if (!T || !T.placeFacts || !H.hikesNear || !K || !K.packItems) return null;
+        const facts = [{ k: "peak", x: { ele: "2504m" } }, { k: "peak", x: { ele: "2,504" } }, { k: "fall", x: { height: "13;10" } }, { k: "fall", x: { height: "2.5" } }, { k: "camp", x: { capacity: "12", opening_hours: "closed", charge: "0" } },
+          { k: "water", x: { capacity: "3" } }, { k: "hut", x: { capacity: "38", opening_hours: "24/7" } }].map((p) => T.placeFacts(p).join("|"));
+        let bikes = 0;
+        for (const p of T.allPlaces()) if (p.k === "th" || p.k === "park") bikes += H.hikesNear(p.ll, 600).filter((h) => h.bike).length;
+        const pack = JSON.stringify(K.packItems({ nights: 1, people: 2, camps: {} }, { rows: [{ code: 1, lo: -5, rain: 0, snow: 0 }] }));
+        return { facts, bikes, bag: (/Sleeping bag[^"]*/.exec(pack) || [""])[0] };
+      });
+      if (!r) throw new Error("tfHike.trip.placeFacts, tfHike.hikesNear or tfHikeTrip.packItems is missing");
+      const want = ["2,504 m high", "2,504 m high", "13 m drop", "2.5 m drop", "Listed as closed", "", "38 beds|Open at all hours"];
+      if (r.facts.join(" / ") !== want.join(" / ")) throw new Error(`place facts read "${r.facts.join(" / ")}"`);
+      if (r.bikes) throw new Error(`${r.bikes} bike trails hidden from the hiking map are listed on trailhead and parking cards`);
+      if (!/rated to -10°C or colder$/.test(r.bag)) throw new Error(`the packing list reads "${r.bag}"`);
+    }, 200);
     // Climbing crags in Hiking (alex 2026-12-01, "start adding it"): an outdoor crag or bouldering area is a crag, a
     // climbing gym or a single route is not, and the card's facts are the mapped ones, in words.
     await step(p, sport, "Hike climbing crags: crags only, facts in words", async () => {

@@ -173,7 +173,7 @@
     [/^Sleep here: night (\d+) of (.+)$/, function (m, n, t) { return "Dormir ici : nuit " + n + " de " + t; }],
     [/^Start (.+) here$/, function (m, t) { return "Commencer " + t + " ici"; }],
     [/^Where you sleep night (\d+)$/, function (m, n) { return "Où vous dormez la nuit " + n; }],
-    [/^Sleeping bag rated to (-?\d+)°C or warmer$/, function (m, n) { return "Sac de couchage pour " + n + " °C ou plus chaud"; }],
+    [/^Sleeping bag rated to (-?\d+)°C or (?:warmer|colder)$/, function (m, n) { return "Sac de couchage coté pour " + n + " °C ou plus froid"; }],
     [/^Tents? (?:for (\d+) \(about (\d+)\))?, poles and pegs$/, function (m, p, n) { return (p ? "Tentes pour " + p + " (environ " + n + ")" : "Tente") + ", arceaux et piquets"; }],
     [/^Stove and about (\d+) g of fuel$/, function (m, g) { return "Réchaud et environ " + g + " g de combustible"; }],
     [/^Water bottles or a bladder: 2 L( each)?$/, function (m, e) { return "Gourdes ou sac d'hydratation : 2 L" + (e ? " chacun" : ""); }],
@@ -632,12 +632,25 @@
     [/^(\d+) cm of snow coming at the top in the next day$/, "$1 cm de neige prévus au sommet d'ici un jour"],
     [/^Next 24 h up there: (-?\d+) to (-?\d+)°C(, ice likely in the shade)?$/, function (m, a, b, i) { return "Prochaines 24 h là-haut : " + a + " à " + b + " °C" + (i ? ", glace probable à l'ombre" : ""); }],
     [/^(No snow or closures found today|Snow on the trail|Check first) \((\d+)\)$/, function (m, w, n) { return { "No snow or closures found today": "Pas de neige ni de fermeture trouvée aujourd'hui", "Snow on the trail": "Neige sur le sentier", "Check first": "À vérifier d'abord" }[w] + " (" + n + ")"; }],
-    [/^top ([\d,]+) m$/, function (m, h) { return "sommet " + h.replace(",", " ") + " m"; }],
+    [/^top ([\d,\s]+) m$/, function (m, h) { return "sommet " + h.replace(",", " ") + " m"; }],
     [/^(-?\d+)°C up top$/, "$1 °C au sommet"],
-    [/^rain (\d+)%$/, "pluie $1 %"],
+    [/^(rain|snow|Rain|Snow) (\d+)%$/, function (m, w, n) { return { rain: "pluie", snow: "neige", Rain: "Pluie", Snow: "Neige" }[w] + " " + n + " %"; }],
+    // Hiking bug hunt 2026-12-10: the Now line, the list, place facts and Parks Canada's bulletin dates
+    [/^(-?\d+)°C here$/, "$1 °C ici"],
+    [/^Sunset (\d.*)$/, "Coucher du soleil $1"],
+    [/^(-?\d+) to (-?\d+)°C$/, "$1 à $2 °C"],
+    [/^(\d+) hikes? in view$/, function (m, n) { return n + (n === "1" ? " rando" : " randos") + " à l'écran"; }],
+    [/^(\d+)\.(\d) km$/, "$1,$2 km"],
+    [/^(\d+)(?:\.(\d))? (k?m) of trail$/, function (m, a, b, u) { return a + (b ? "," + b : "") + " " + u + " de sentier"; }],
+    [/^(\d+) beds$/, function (m, n) { return n + (n === "1" ? " lit" : " lits"); }],
+    [/^(\d+) spots$/, function (m, n) { return n + (n === "1" ? " place" : " places"); }],
+    [/^heat: (.+)$/, function (m, x) { return "chauffage : " + tw(x); }],
+    [/^Hours: (.+)$/, "Heures : $1"],
+    [/^([\d,.\s]+) m (high|drop)$/, function (m, h, w) { return h.replace(",", " ").replace(".", ",") + " m " + (w === "high" ? "d'altitude" : "de chute"); }],
+    [/^Parks Canada, posted (.+)$/, function (m, d) { return "Parcs Canada, publié le " + dt(d); }],
     [/^(\d+) cm snow$/, "$1 cm de neige"],
     [/^Here today: (-?\d+) to (-?\d+)°C(.*)$/, function (m, a, b, rest) {
-      rest = rest.replace(/, rain (\d+)%/, ", pluie $1 %").replace(/, snow above about ([\d,]+) m/, function (x, h) { return ", neige au-dessus d'environ " + h.replace(",", " ") + " m"; })
+      rest = rest.replace(/, rain (\d+)%/, ", pluie $1 %").replace(/, snow (\d+)%/, ", neige $1 %").replace(/, sunset (\d+ h \d\d)/, ", coucher du soleil $1").replace(/, snow above about ([\d,]+) m/, function (x, h) { return ", neige au-dessus d'environ " + h.replace(",", " ") + " m"; })
         .replace(/, sunset (\d+):(\d\d) ([AaPp])\.? ?[Mm]\.?/, function (x, h, mi, ap) { return ", coucher du soleil " + ((+h % 12) + (/p/i.test(ap) ? 12 : 0)) + " h " + mi; });
       return "Ici aujourd'hui : " + a + " à " + b + " °C" + rest; }],
     [/^Nearest (\d+) hikes within (\d+) km of the middle of the map\. Move the map and tap Today again for another area\.$/, "Les $1 randonnées les plus proches, à moins de $2 km du centre de la carte. Déplacez la carte et touchez Aujourd'hui de nouveau pour un autre secteur."],

@@ -172,11 +172,15 @@ async function parksCanada() {
     try {
       const page = await get(`https://parks.canada.ca/pn-np/${path}/${list}`);
       const seen = new Set();
-      for (const m of page.matchAll(/<a[^>]+href="([^"]*\/bulletins?\/[0-9A-Fa-f-]{36})"[^>]*>([\s\S]*?)<\/a>/g)) {
+      // Each link is followed by the day the bulletin was posted ("December 07, 2023"). Parks Canada keeps old ones
+      // on the list (Cape Breton Highlands still lists 2022's "closed until further notice"), so the day is kept and
+      // the app can tell an old bulletin from today's (Fable bug hunt 2026-12-10).
+      for (const m of page.matchAll(/<a[^>]+href="([^"]*\/bulletins?\/[0-9A-Fa-f-]{36})"[^>]*>([\s\S]*?)<\/a>(?:\s*<span[^>]*>\s*([A-Z][a-z]+ \d{1,2}, \d{4})\s*<\/span>)?/g)) {
         const title = text(m[2]).replace(/\s+/g, " ");
         if (!title || seen.has(title) || !PC_KEEP.test(title) || PC_SKIP.test(title)) continue;
         seen.add(title);
-        out.push({ park, c: [lat, lon], title: clip(title, 200), url: new URL(m[1], "https://parks.canada.ca").href });
+        const day = m[3] ? new Date(`${m[3]} 12:00 UTC`) : null;
+        out.push({ park, c: [lat, lon], title: clip(title, 200), url: new URL(m[1], "https://parks.canada.ca").href, ...(day && !isNaN(day) ? { date: day.toISOString().slice(0, 10) } : {}) });
       }
       log(`  Parks Canada ${park}: ${out.filter((b) => b.park === park).length} bulletins kept`);
     } catch (e) { log(`  Parks Canada ${park}: ${e.message}`); }
