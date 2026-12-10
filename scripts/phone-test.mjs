@@ -1369,8 +1369,10 @@ async function sportRun(sport, dev) {
       const names = await page.evaluate(() => window.tfHunt.trip.openNames([["Wood bison", "Permit needed", "", "Aug 1 - Mar 31", 0], ["Moose", "Bows only (season when \"bow tags\" are valid)", "", "Sept 1 - Mar 31", 0],
         ["Elk", "Draw", "", "Sept 1 - Mar 31", 0], ["Black bear", "", "", "Sept 1 - Mar 31", 0], ["Mule deer", "Archery", "an elk archery tag is also needed until Sept 20", "Sept 1 - Mar 31", 0]], new Date("2026-12-10T12:00:00")));
       // B5: a file's dated seasons all over (Quebec writes years) means next season's dates aren't out yet.
-      const past = await page.evaluate(() => { const f = window.tfHunt.trip.datesPast; return [f("Oct 10, 2026 - Jan 24, 2027", new Date("2027-09-01T12:00")), f("Oct 10, 2026 - Jan 24, 2027", new Date("2026-12-10T12:00")), f("Sept 1 - Mar 31", new Date("2027-09-01T12:00"))]; });
-      if (past.join() !== "true,false,false") throw new Error(`season dates over or not read ${JSON.stringify(past)}, expected [true,false,false]`);
+      const past = await page.evaluate(() => { const f = window.tfHunt.trip.datesPast; return [f("Oct 10, 2026 - Jan 24, 2027", new Date("2027-10-15T12:00")), f("Oct 10, 2026 - Jan 24, 2027", new Date("2026-12-10T12:00")),
+        f("Sept 1, 2026 - Dec 1, 2026", new Date("2026-12-20T12:00")), f("Sept 1 - Mar 31", new Date("2027-10-15T12:00"))]; });
+      // (a season that just closed for the year is only closed: Dec 20 after a Dec 1 close is not "next season")
+      if (past.join() !== "true,false,false,false") throw new Error(`season dates over or not read ${JSON.stringify(past)}, expected [true,false,false,false]`);
       for (const want of ["Wood bison (permit)", "Moose (tag)", "Elk (draw)", "Black bear", "Mule deer"]) if (!names.includes(want)) throw new Error(`season names read ${JSON.stringify(names)}, missing "${want}"`);
       const pg = await p.ctx.newPage();
       const hours = Array.from({ length: 13 }, (_, i) => `2026-12-10T${String(8 + i).padStart(2, "0")}:00`), h = (v) => hours.map(() => v);

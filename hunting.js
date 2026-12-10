@@ -1091,6 +1091,7 @@ body.sport-hunt .leaflet-container .leaflet-control-attribution:not(.open) { max
 
   // ---------- "right now": legal light, wind and what's open, on one line at the top ----------
   let spotOpen = null;   // species open today at the spot card's place, once it has loaded
+  let spotLive = true;   // false: every dated season there is a year old (next season's dates not out yet)
   function renderNow() {
     const el = $("hnNow"); if (!el) return;
     if (!spot) { el.hidden = true; return; }
@@ -1105,7 +1106,7 @@ body.sport-hunt .leaflet-container .leaflet-control-attribution:not(.open) { max
     }
     const today = castDays()[0];
     if (today) parts.push([IC.star, `Today: <b>${SCORE[today.n]}</b>`]);
-    if (spotOpen) parts.push([IC.pin, spotOpen.length ? `In season: <b>${esc(spotOpen.slice(0, 3).join(", "))}${spotOpen.length > 3 ? ` +${spotOpen.length - 3}` : ""}</b>` : "No general season today"]);
+    if (spotOpen) parts.push([IC.pin, spotOpen.length ? `In season: <b>${esc(spotOpen.slice(0, 3).join(", "))}${spotOpen.length > 3 ? ` +${spotOpen.length - 3}` : ""}</b>` : spotLive ? "No general season today" : "Next season's dates aren't out yet"]);
     el.innerHTML = parts.map(([ic, t]) => `<span>${svg(ic, 15)}${t}</span>`).join("");
     el.hidden = !parts.length;
   }
@@ -1446,17 +1447,18 @@ body.sport-hunt .leaflet-container .leaflet-control-attribution:not(.open) { max
     }
     return any;
   }
-  // Every range in the text has a year and all of them ended before `now`: this season's file is over and next
-  // season's dates aren't read yet. A trip next fall read "Not on your dates" for every Quebec species (Fable Hunting
-  // bug hunt B5, 2026-12-10).
+  // Every range in the text has years, and `now` is a year or more after the first one opened: that season would be
+  // back by now, so its dates for this year aren't read yet (a season that just closed for the year is only closed). A
+  // trip next fall read "Not on your dates" for every Quebec species (Fable Hunting bug hunt B5, 2026-12-10).
   function datesPast(text, now = new Date()) {
-    let any = false;
-    for (const [, , y] of String(text).matchAll(RANGE)) {
-      const m = y.match(/([A-Za-z]{3})[a-z]*\.?\s*(\d{1,2}),?\s*(\d{4})/), mo = m && MONTHS[m[1].toLowerCase()];
-      if (mo == null || now < new Date(+m[3], mo, +m[2] + 1)) return false;
-      any = true;
+    const at = (t) => { const m = t.match(/([A-Za-z]{3})[a-z]*\.?\s*(\d{1,2}),?\s*(\d{4})/), mo = m && MONTHS[m[1].toLowerCase()]; return mo == null ? null : new Date(+m[3], mo, +m[2]); };
+    let first = null;
+    for (const [, x, y] of String(text).matchAll(RANGE)) {
+      const a = at(x), b = at(y);
+      if (!a || !b) return false;
+      if (!first || a < first) first = a;
     }
-    return any;
+    return !!first && now >= new Date(first.getFullYear() + 1, first.getMonth(), first.getDate());
   }
   // The species in season today, by name. A species open today only through a draw, lottery or permit says so: an
   // Alberta "special licence (draw)" antlerless elk season read as "In season today: Elk" (Hunting review 2026-12-06).
@@ -1631,6 +1633,7 @@ body.sport-hunt .leaflet-container .leaflet-control-attribution:not(.open) { max
     }
     for (const n of [...open]) { const m = / \((draw|permit|tag)\)$/.exec(n); if (m && open.has(n.slice(0, -m[0].length))) open.delete(n); }   // one unit general, the next by draw, permit or tag: the general one
     spotOpen = known ? [...open] : null;
+    spotLive = live;
     const name = z.map((u) => `${esc(zoneName(u, true))}${u.p !== "qc" && zoneSub(u) ? ` · ${esc(zoneSub(u))}` : ""}${u.cwd ? " · CWD surveillance zone" : ""}`).join(" / ");
     el.innerHTML = `<header>${svg(IC.pin)}<h3>This spot</h3>${window.tfTutorials && window.tfTutorials.has ? window.tfTutorials.button("hunt-spot", "Watch how it works", { small: true }) : ""}${window.tfShareBtn ? window.tfShareBtn(lat, lon, { sport: "hunt" }) : ""}<button type="button" class="hn-x" data-back-close aria-label="Close">${svg(IC.x, 14)}</button></header>
       ${stop ? stopHtml(stop) : ""}<p class="hn-zone">${name || (pvHere.length ? `${esc(PV[pvHere[0]].name)}: no hunting zone here on the map` : "Outside the hunting zones on the map")}</p>
@@ -1713,7 +1716,8 @@ body.sport-hunt .leaflet-container .leaflet-control-attribution:not(.open) { max
     if (burn && burn.FIRE_YEAR) out.push(burnItem(burn.FIRE_YEAR, burn.FIRE_LABEL, burn.FIRE_SIZE_HECTARES));
     liveOut(seq, out, null);
     const land = await landAsk;
-    if (!land) return;
+    // No answer (a DataBC layer down): say so, as the other provinces' cards do, instead of nothing.
+    if (!land) { liveOut(seq, [`<li style="border-color:#868e96"><b>Land: owner not known here</b>BC's land map didn't answer (no signal, or their map server is down): try again later.</li>`, ...out], null); return; }
     out.unshift(`<li style="border-color:${land.c}"><b>Land: ${esc(land.t)}</b>${esc(land.d0 || land.d)}${land.tenure && land.d0 ? ` <span>${esc(window.tfCrown.TEN_SAY[0])}</span> <span>${esc(land.tenure)}.</span> <span>${esc(window.tfCrown.TEN_SAY[1])}</span>` : ""}${land.pid ? ` <span class="hn-note">PID ${esc(land.pid)}</span>` : ""}${land.src ? ` <span class="hn-note">Source: ${esc(land.src)}, asked live.</span>` : ""}</li>`);
     liveOut(seq, out, LAND_CHIP[land.k] ? [LAND_CHIP[land.k], land.k === "fn" ? C.reserve : land.k === "np" ? C.no : land.c] : ["Land owner not mapped", land.c]);
     // First Nation land the reserve outlines miss (ParcelMap BC): the card leads with it too.
@@ -1738,14 +1742,15 @@ body.sport-hunt .leaflet-container .leaflet-control-attribution:not(.open) { max
     const query = (svc, layer, fields) => get(`${AB}/${svc}/MapServer/${layer}/query?geometry=${lon},${lat}&geometryType=esriGeometryPoint&inSR=4326&spatialRel=esriSpatialRelIntersects&outFields=${fields}&returnGeometry=false&f=json`);
     // The Green or White Area (crownland.js) too: Alberta's card had no land chip unless a grazing lease was there
     // (Fable Hunting bug hunt C6, 2026-12-10).
-    const [fuel, graze, fire, wet, land] = await Promise.all([ident(FUEL_SVC, "1"), query(GRAZE_SVC, 1, "ACTIVITY_TYPE,COMMON_NAME"),
-      ident(FIRE_SVC, "11,12,13,14,15,16,17,18,19,20"), query(WET_SVC, 3, "CWCS_Class"),
-      window.tfCrown && window.tfCrown.has && window.tfCrown.has("ab") ? window.tfCrown.at(lat, lon, "ab").catch(() => null) : null]);
+    // Asked on its own (as liveBC's land): the forest, burns and wetland show first, the land joins them.
+    const landAsk = window.tfCrown && window.tfCrown.has && window.tfCrown.has("ab") ? window.tfCrown.at(lat, lon, "ab").catch(() => null) : Promise.resolve(null);
+    const [fuel, graze, fire, wet] = await Promise.all([ident(FUEL_SVC, "1"), query(GRAZE_SVC, 1, "ACTIVITY_TYPE,COMMON_NAME"),
+      ident(FIRE_SVC, "11,12,13,14,15,16,17,18,19,20"), query(WET_SVC, 3, "CWCS_Class")]);
     const out = [];
-    if (land) out.push(`<li style="border-color:${land.c}"><b>Land: ${esc(land.t)}</b>${esc(land.d)}</li>`);
+    let noLease = false;
     const g = graze && graze.features && graze.features[0] && graze.features[0].attributes;
     if (g) out.push(`<li style="border-color:${GRAZE_COLOR}"><b>Land: ${esc(GRAZE[g.ACTIVITY_TYPE] || g.ACTIVITY_TYPE || "Agricultural lease")} on public land</b>Under Alberta's Recreational Access Regulation, contact the leaseholder before you hunt here (the lease's contact is on <a href="https://mywildalberta.ca/hunting/land-access.aspx" target="_blank" rel="noopener">My Wild Alberta: land access</a>).</li>`);
-    else if (graze) out.push(`<li style="border-color:#868e96"><b>Land: no grazing lease here</b>In the Green Area (public forest), hunting is usually allowed in season: check the Alberta guide. In the White Area (farm country) most land is private: ask the landowner first.</li>`);
+    else if (graze) noLease = true;
     const f = fuel && fuel.results && fuel.results[0] && fuel.results[0].attributes;
     const ft = f && (f["Raster.FUEL_TYPE_LONG"] || f.FUEL_TYPE_LONG);
     const afc = ft && FOREST_BY[fuelClass(ft)];
@@ -1754,7 +1759,16 @@ body.sport-hunt .leaflet-container .leaflet-control-attribution:not(.open) { max
     if (fr && fr.YEAR) out.push(burnItem(+fr.YEAR, fr.FIRENUMBER || fr.FIRE_NUMBE, +fr.HECTARES_UTM));
     const w = wet && wet.features && wet.features[0] && wet.features[0].attributes;
     if (w && w.CWCS_Class) out.push(`<li style="border-color:${C.wet}"><b>Wetland: ${esc(w.CWCS_Class)}</b>Alberta Merged Wetland Inventory.</li>`);
-    liveOut(seq, out, g ? ["Grazing lease: ask", GRAZE_COLOR] : land ? [LAND_CHIP[land.k] || (land.k === "unknown" ? "Mostly private: ask" : "Land owner not mapped"), land.c] : null);
+    const leaseLine = () => `<li style="border-color:#868e96"><b>Land: no grazing lease here</b>In the Green Area (public forest), hunting is usually allowed in season: check the Alberta guide. In the White Area (farm country) most land is private: ask the landowner first.</li>`;
+    if (noLease) out.push(leaseLine());
+    liveOut(seq, out, g ? ["Grazing lease: ask", GRAZE_COLOR] : null);
+    const land = await landAsk;
+    // A park or reserve leads the card (the areas file): "Crown land, often allowed" would read against it.
+    const sp = seq === spotSeq && $("hnSpot");
+    if (!land || !sp || sp.querySelector(".hn-stop")) return;
+    if (noLease) out[out.indexOf(leaseLine())] = `<li style="border-color:#868e96"><b>Land: no grazing lease here</b>Alberta's grazing lease map shows none at this spot.</li>`;
+    out.unshift(`<li style="border-color:${land.c}"><b>Land: ${esc(land.t)}</b>${esc(land.d)}</li>`);
+    liveOut(seq, out, g ? null : [LAND_CHIP[land.k] || (land.k === "unknown" ? "Mostly private: ask" : "Land owner not mapped"), land.c]);
   }
 
   // ---------- glassing: what you can see from a spot ----------
