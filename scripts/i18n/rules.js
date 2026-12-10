@@ -37,6 +37,9 @@
       var fr = function (x) { return x.replace(/^about /, "environ ").replace(/ of riding/, " de route").replace(/\(estimate\)/, "(estimation)"); };
       return "Vous avez demandé une boucle d'environ " + fr(a) + (f ? " à partir de " + f : "") + " : celle-ci fait " + fr(g) + "."; }],
     [/^About (\d+(?: h(?: \d\d)?)?|\d+ min|\d+ km)$/, function (m, x) { return "Environ " + x; }],
+    // Fishing's "Closed to fishing now" lead (fishing.js shutToday, 2026-12-10).
+    [/^(.+): every season in its rules and its zone's is closed today$/, "$1 : toutes les saisons de ses règles et de sa zone sont fermées aujourd'hui"],
+    [/^BC Freshwater Fishing Regulations Synopsis, Region (\d)$/, "Synopsis de la réglementation de la pêche en eau douce de la C.-B., région $1"],
     [/^of about (.+?)( of riding \(estimate\))?\.( \(you didn't say how long: type it, like “250 km loop”\))? The app picks two points on the way to make it that long, checked with the route planner: (gas stations|gas stations, campsites or BC rec sites)\.$/, function (m, x, r, g, k) {
       return "d'environ " + x + (r ? " de route (estimation)" : "") + "." + (g ? " (vous n'avez pas dit quelle longueur : tapez-la, comme « boucle de 250 km »)" : "") + " L'app choisit deux points en chemin pour lui donner cette longueur, vérifiés avec le planificateur d'itinéraire : " + (k === "gas stations" ? "des stations-service" : "des stations-service, des terrains de camping ou des sites récréatifs de la C.-B.") + "."; }],
     [/^No (campsites or rec sites|gas stations or campsites|gas stations) reached by road in the right places for a loop of about (.+) from here: tap the map where you want to go\.$/, function (m, c, x) {

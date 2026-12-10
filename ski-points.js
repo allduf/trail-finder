@@ -458,6 +458,7 @@ dialog.sp-dlg .sp-msg { min-height: 1.1em; font-size: .85rem; color: var(--muted
     $("spfHarvest").hidden = !(isHunt() && $("spfKind").value === "harvest");
     $("spfCatch").hidden = !(isFish() && $("spfKind").value === "catch");
     if (isFish()) $("spfTitle").textContent = `${editing ? "Edit" : "New"} ${$("spfKind").value === "catch" ? "catch" : "point"}`;
+    $("spfSave").textContent = isFish() && $("spfKind").value === "catch" ? "Save catch" : "Save point";   // "New catch" said "Save point" (Fishing review C3)
     idButton();
   };
   $("spfKind").addEventListener("change", () => {

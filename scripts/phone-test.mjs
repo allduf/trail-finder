@@ -4903,6 +4903,51 @@ async function closedCards() {
     }, 300);
     await p.ctx.close();
   }
+  if (SPORTS.includes("fish")) await fishShutCheck();
+}
+// A lake closed today by its own rule (Fishing review A1 + A2, 2026-12-10): on Dec 10 "Where to fish today" put Alta Lake
+// first while BC's synopsis reads "No Fishing Dec 1-Mar 31" for it, and its card invited a fishing trip. The page's clock
+// is set to Dec 10 2026 (closed) and then Jul 10 2026 (open): the card must lead with the closure on the first and show its
+// trip button on the second, and Where to fish today must leave it out on the first. The synopsis reader itself is checked
+// on lines from the synopsis that close all of a water, part of a river, or only some months.
+async function fishShutCheck() {
+  const p = await phone(), { page } = p;
+  const ALTA = [50.1127, -122.9822];
+  await step(p, "cards", "Fishing: a lake closed today by its own rule leads with it and leaves Where to fish today", async () => {
+    await page.clock.setFixedTime(new Date("2026-12-10T19:00:00Z"));
+    await page.goto(SITE + "index.html", { waitUntil: "domcontentloaded", timeout: 60_000 });
+    await page.waitForSelector("#sportMapBtn", { timeout: 30_000 });
+    await page.locator("dialog.tf-terms [data-terms=ok]").click({ timeout: 6000 }).catch(() => {});
+    await wait(500);
+    await page.keyboard.press("Escape").catch(() => {});
+    await tap(page, "#sportMapBtn");
+    await tap(page, "#sportMenu [data-sport=fish]");
+    await page.waitForFunction(() => window.tfFish && window.tfFish.trip && window.tfFish.trip.bcShut, null, { timeout: 15_000 });
+    const lines = await page.evaluate(() => { const f = window.tfFish.trip.bcShut; return {
+      all: f("No Fishing Dec 1-Mar 31"), year: f("No Fishing"), summer: f("No Fishing July 15-Aug 31"), part: f("No Fishing from the falls to the bridge, Dec 1-Mar 31"),
+      first: f("No Fishing Dec 1-May 31, No Fishing from Menzies Bay to Morton Lake"), two: f("No Fishing Dec 1-May 31 and July 15-Aug 31") }; });
+    const want = { all: true, year: true, summer: false, part: false, first: true, two: true };
+    const bad = Object.keys(want).filter((k) => !!lines[k] !== want[k]);
+    if (bad.length) throw new Error(`synopsis lines read wrong on Dec 10: ${bad.join(", ")}`);
+    await page.evaluate(([a, b]) => { window.tfLeaflet.setView([a, b], 13); window.tfFish.spot(a, b, "Alta Lake"); }, ALTA);
+    await page.waitForFunction(() => { const s = document.querySelector("#fsSpot .fs-stop"); return s && /Closed to fishing now/.test(s.textContent); }, null, { timeout: 20_000 })
+      .catch(() => { throw new Error("Alta Lake's card on Dec 10 doesn't lead with \"Closed to fishing now\" (its rule: No Fishing Dec 1-Mar 31)"); });
+    await wait(1500);
+    const r = await page.evaluate(() => ({ trip: [...document.querySelectorAll("#fsSpot .tp-place-go")].filter((e) => e.offsetParent).length,
+      bait: (document.getElementById("fsBait") || {}).textContent || "", today: (document.getElementById("fsToday") || {}).textContent || "" }));
+    if (r.trip) throw new Error("Alta Lake's card on Dec 10 still shows Plan a fishing trip here");
+    if (r.bait.trim()) throw new Error("Alta Lake's card on Dec 10 still shows What to use");
+    if (/Alta Lake/.test(r.today)) throw new Error("Where to fish today lists Alta Lake on Dec 10");
+  }, 300);
+  await step(p, "cards", "Fishing: the same lake in July shows its trip button", async () => {
+    await page.clock.setFixedTime(new Date("2026-07-10T19:00:00Z"));
+    await page.evaluate(([a, b]) => window.tfFish.spot(a, b, "Alta Lake"), ALTA);
+    await page.waitForFunction(() => document.querySelector("#fsSpot .tp-place-go"), null, { timeout: 15_000 })
+      .catch(() => { throw new Error("no trip button on Alta Lake in July (renamed? then the check above can't see it either)"); });
+    await wait(2500);
+    if (await page.evaluate(() => !!document.querySelector("#fsSpot .fs-stop"))) throw new Error("Alta Lake's card says closed in July");
+  }, 300);
+  await p.ctx.close();
 }
 
 // ---------- Loops: as long as asked, from a parking lot, no bike park trails (alex 2026-12-01) ----------
