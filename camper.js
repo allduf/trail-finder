@@ -23,7 +23,7 @@
     rv: { c: "#e8590c", n: "RV park", z: 8, what: "A paid overnight spot made for campervans (RVパーク), often with power and toilets. Usually booked ahead." },
     cs: { c: "#a9743b", n: "Campsite", z: 10, what: "Many campsites close for the winter: check before you go." },
     o: { c: "#c2255c", n: "Onsen or public bath", z: 10, what: "A hot spring or bath house: the van life shower. Usually ¥500 to ¥1,500; some don't allow tattoos." },
-    f: { c: "#495057", n: "Gas station", z: 12, what: "Many in the countryside close in the evening and on some holidays: fill up in the afternoon." },
+    f: { c: "#495057", n: "Gas station", z: 12, what: "Many in the countryside close in the evening and on some holidays." },
     l: { c: "#7048e8", n: "Coin laundry", z: 12, what: "" },
     d: { c: "#5c940d", n: "Dump station", z: 10, what: "To empty a van's toilet or grey water." },
     fe: { c: "#0c8599", n: "Ferry terminal", z: 8, what: "" },
