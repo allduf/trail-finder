@@ -1,1 +1,1 @@
-Fishing: the Rules, Rivers, Lakes and Ocean views moved from the Fish page to the top of Fishing layers. ||| Pêche : les vues Règles, Rivières, Lacs et Océan passent de la page Pêcher au haut des Couches de pêche.
+Fishing: the Rules, Rivers, Lakes and Ocean views moved from the Fish page to the top of Fishing layers, and fishing trips open from the Record tab. ||| Pêche : les vues Règles, Rivières, Lacs et Océan passent de la page Pêcher au haut des Couches de pêche, et les voyages de pêche s'ouvrent depuis l'onglet Enregistrer.

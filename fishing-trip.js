@@ -27,7 +27,6 @@
   const LCOL = "#e8590c";   // the trip's lines (the walk in)
   const css = document.createElement("style");
   css.textContent = `#fishPane { --tp: ${COL}; }
-html body #fishPane .fs-actions.trips { grid-template-columns: repeat(5, 1fr); }
 #fishPane .fs-act[aria-pressed="true"] { background: ${COL}; border-color: ${COL}; color: #fff; }
 #fishPane .fs-act[aria-pressed="true"] svg { color: #fff; }
 #fishPane .tp-card { border-radius: 14px; padding: 12px; display: flex; flex-direction: column; gap: 8px; box-shadow: var(--shadow-sm); }
@@ -96,9 +95,9 @@ html body #fishPane .fs-actions.trips { grid-template-columns: repeat(5, 1fr); }
       mount(card, btn) {
         const pane = $("fishPane"), acts = pane && pane.querySelector(".fs-actions");
         if (!pane || !acts) return false;
-        btn.className = "fs-act"; btn.dataset.act = "trip"; btn.id = "fsTripBtn";
-        btn.innerHTML = `${F.svg('<path d="M3 20 12 4l9 16z"/><path d="M12 4v16M9 20l3-5 3 5"/>')}Trips`;
-        acts.append(btn); acts.classList.add("trips");
+        // Fishing trips open from the Record tab and the computer's Menu only, not from the Fish page's quick row
+        // (alex picked "Yes, Ride only" 2026-12-10, review U3). The button stays off the page.
+        btn.id = "fsTripBtn"; btn.hidden = true;
         const spot = $("fsSpot");
         if (spot) spot.before(card); else pane.append(card);
       },

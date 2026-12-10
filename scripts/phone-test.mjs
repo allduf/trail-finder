@@ -632,6 +632,8 @@ async function sportRun(sport, dev) {
       // (alex picked "Yes, into Layers" 2026-12-10).
       const v = await page.evaluate(() => ({ card: !!document.getElementById("fsMap"), n: document.querySelectorAll(".lm-fish .fs-views [data-view]").length }));
       if (v.card || v.n !== 4) throw new Error(`map views: On the map card ${v.card ? "still on the Fish page" : "gone"}, ${v.n} of 4 views in Fishing layers`);
+      // Fishing trips open from Ride only, not the Fish page's quick row (alex picked "Yes, Ride only" 2026-12-10).
+      if (await page.evaluate(() => [...document.querySelectorAll("#fishPane .fs-actions button")].some((b) => b.offsetParent && /Trips/.test(b.textContent)))) throw new Error("the Fish page's quick row still has a Trips button");
       return;
     }
     await page.waitForSelector(sport === "mtb" ? "dialog.today[open]" : `.tdy.open[data-sp=${sport}]`, { timeout: 15000 });
