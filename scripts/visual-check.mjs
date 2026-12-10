@@ -8,7 +8,7 @@
 // (a fixed day and hour, running from there), the same random numbers, no animations, no caret. Nothing outside
 // localhost is fetched except the code libraries: no map pictures, no weather, no Supabase, so the map is the same
 // plain background on both sides and only the app's own drawing (trails, pins, buttons, cards) is compared. The 3D
-// map's WebGL canvas is masked (it draws with the graphics card and may differ a few pixels run to run).
+// map's WebGL canvas and the pins on it are hidden (they draw with the graphics card and move a few pixels run to run).
 //
 // A change only to files never shown on these screens (scripts, native apps, docs...) takes no screens (NO_SCREEN).
 //
@@ -85,9 +85,10 @@ const DESK = { viewport: { width: 1440, height: 900 }, deviceScaleFactor: 1 };
 const COMMON = { geolocation: { latitude: 50.1163, longitude: -122.9574 }, permissions: ["geolocation"], locale: "en-CA", timezoneId: "America/Vancouver",
   serviceWorkers: "block", reducedMotion: "reduce", colorScheme: "light" };
 const wait = (ms) => new Promise((ok) => setTimeout(ok, ms));
-// No animation, no blinking caret, and the map's WebGL drawing and outside pictures hidden behind a flat colour.
+// No animation, no blinking caret, and the 3D map's WebGL drawing hidden, with the pins placed on it: their place on the
+// screen follows the 3D camera and moved a few pixels run to run (Skiing's webcams on a computer, first CI run 2026-12-10).
 const STEADY_CSS = `*,*::before,*::after{animation:none!important;transition:none!important;caret-color:transparent!important}
-.maplibregl-canvas{visibility:hidden!important}`;
+.maplibregl-canvas,.maplibregl-marker,.maplibregl-popup{visibility:hidden!important}`;
 
 async function open(site, device) {
   const phone = device === "phone";
