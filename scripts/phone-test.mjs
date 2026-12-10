@@ -3593,8 +3593,13 @@ async function appBuild(kind, desk = false) {
       await check("native 3D's ground pictures paint a few at a time, photos as JPEG", async () => {
         await sport("ski");
         await until(() => document.body.classList.contains("sport-ski"), null, 15_000).catch(() => {});
-        if (!(await ev(() => window.tfNative.isOpen()))) { await tap3d(); await until(() => window.tfNative.isOpen(), null, 20_000).catch(() => {}); }
-        if (!(await ev(() => window.tfNative.isOpen()))) throw new Error("native 3D didn't open in Skiing");
+        // Open in Skiing (its last open has Winter), not the check before's Hiking map, still open for a moment until the
+        // switch closes it and opens Skiing's own (2026-12-10, PR #1227: "native 3D didn't open in Skiing" once in about
+        // 200 runs: the Hiking map read as open, so 3D wasn't tapped, then it closed for Skiing's own a moment later).
+        const skiOpen = () => window.tfNative.isOpen() && !!(window.__tm.opens[window.__tm.opens.length - 1] || {}).winter;
+        await until(skiOpen, null, 10_000).catch(() => {});
+        if (!(await ev(skiOpen))) { await tap3d(); await until(skiOpen, null, 20_000).catch(() => {}); }
+        if (!(await ev(skiOpen))) throw new Error("native 3D didn't open in Skiing");
         // Settled first: no new open of the native map for 2 s (an answer sent while it is opening again isn't kept).
         for (let k = 0, n = -1; k < 20; k++) { const c = await opens(); if (c === n) break; n = c; await wait(2000); }
         try {

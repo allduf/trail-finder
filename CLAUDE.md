@@ -173,7 +173,10 @@ These are alex's standing rules. Follow them in every session, every sport, ever
   at iPhone size).
 - Next to it, "computer" (same workflow, `PART=computer`) tests the website at computer size: turning Skiing's 3D map
   with the mouse, then speed and memory against main (`scripts/speed-check.mjs`: opening, 3D turning, Skiing 3D
-  memory; alex 2026-12-01). Keep it passing too.
+  memory; alex 2026-12-01). Keep it passing too. The website test ("computer (website)") and the speed check
+  ("computer (speed)") run side by side, and "computer" passes only when both did (alex 2026-12-10: faster checks).
+  "switch" runs in two parts side by side the same way. Never let a gate job pass on a part that was skipped,
+  cancelled or failed (only the speed check is skipped on main, where there is nothing to compare with).
 - Every pull request merges on its own once it is ready and its checks pass (alex, 2026-11-20: "i want all of them
   merge when they are ready"). Turn on auto-merge for one pull request at a time, and tell alex after it goes live.
   This never covers going public (see "Do not go public").
