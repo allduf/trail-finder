@@ -1,1 +1,1 @@
-In French, a route's turns are now shown and said in French. ||| En français, les indications d'un itinéraire sont maintenant affichées et dites en français.
+In French, a route's turns now show in French, and the website says them in French too. ||| En français, les indications d'un itinéraire s'affichent maintenant en français, et le site Web les dit aussi en français.

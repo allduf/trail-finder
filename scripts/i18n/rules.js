@@ -75,6 +75,8 @@
   // One sentence, without its final period. null: not a turn sentence.
   function tone(s, sp) {
     var m, t;
+    // "In 300 metres, …" first: what follows may itself be any of the turns below
+    if ((m = /^In (.+?), (.+)$/.exec(s))) { var L2 = tlen(m[1]); t = tone(m[2].charAt(0).toUpperCase() + m[2].slice(1), sp); if (t == null && TROAD[m[2]] === undefined && !/^[A-Z]/.test(m[2])) return null; if (t == null) t = troad(m[2]); return L2 === m[1] ? null : "Dans " + L2 + ", " + (t === m[2] ? t : tlow(t)); }
     if ((m = /^(?:Head|Drive|Walk|Bike) (north|northeast|east|southeast|south|southwest|west|northwest)(.*)$/.exec(s))) { t = ttail(m[2]); return t == null ? null : "Dirigez-vous vers " + TCARD[m[1]] + t; }
     if ((m = /^Turn (sharp )?(left|right)(.*)$/.exec(s))) { t = ttail(m[3]); return t == null ? null : "Tournez " + (m[1] ? "fortement " : "") + TSIDE[m[2]] + t; }
     if ((m = /^Make a sharp (left|right)(.*)$/.exec(s))) { t = ttail(m[2]); return t == null ? null : "Tournez fortement " + TSIDE[m[1]] + t; }
@@ -100,7 +102,6 @@
     if ((m = /^Stop: (.+)$/.exec(s))) return "Arrêt : " + troad(m[1]);
     if ((m = /^(.+) becomes (.+)$/.exec(s))) return m[1] + " devient " + m[2];
     // Ride's own lines (navigate.js); "On X", "End of X" and "First, X" only when said (a screen text could start that way)
-    if ((m = /^In (.+?), (.+)$/.exec(s))) { var L2 = tlen(m[1]); t = tone(m[2].charAt(0).toUpperCase() + m[2].slice(1), sp); if (t == null && TROAD[m[2]] === undefined && !/^[A-Z]/.test(m[2])) return null; if (t == null) t = troad(m[2]); return L2 === m[1] ? null : "Dans " + L2 + ", " + (/^[A-Z][a-zé]/.test(t) && t !== m[2] ? t.charAt(0).toLowerCase() + t.slice(1) : t); }
     if ((m = /^Starting your route: (.+)$/.exec(s))) { t = tlen(m[1]); return t === m[1] ? null : "Début de votre itinéraire : " + t; }
     if ((m = /^Starting your ride: (?:(\d+) trails, )?(.+)$/.exec(s))) { t = tlen(m[2]); return t === m[2] ? null : "Début de votre sortie : " + (m[1] ? m[1] + " sentiers, " : "") + t; }
     if (sp && (m = /^First, (.+)$/.exec(s))) return "D'abord, " + troad(m[1]);
@@ -129,23 +130,29 @@
     return null;
   }
   // A whole text: sentences split at ". " before a known start, and "Then" (the route server's two turns in one).
+  // A French turn's first word in lower case after "Dans 300 mètres," or "Ensuite,"; a road's name stays as it is.
+  var TVERB = /^(?:Dirigez|Tournez|Faites|Continuez|Gardez|Engagez|Prenez|Entrez|Sortez|Vous|Votre|Arrêt|Ici|Sur|Fin|Début|D'abord)\b/;
+  function tlow(t) { return TVERB.test(t) ? t.charAt(0).toLowerCase() + t.slice(1) : t; }
   function turnFr(k, sp) {
+    // Riding free (navigate.js): the trail's name, then how far to its end. The name is a name, whatever words it has.
+    var nm = sp && /^(.+)\. ((?:less than )?[\d.,]+ (?:kilomet|met)\w*) to the end\.$/.exec(k);
+    if (nm) { var L0 = tlen(nm[2]); return L0 === nm[2] ? null : troad(nm[1]) + ". Encore " + L0 + " jusqu'au bout."; }
+    // On screen (the turn list, the turn on top of the map), a bare word ("Merge", a trail's name) isn't read as a turn:
+    // only a sentence (with its period) or one with a road after it.
+    if (!sp && !/\.$/.test(k) && !/ (?:onto|on|toward|at|to stay on|to take|for|and take) /.test(k)) return null;
     if (!/^(?:Head|Drive|Walk|Bike|Turn|Make a|Bear|Continue|Keep|Stay straight|Merge|Take|Enter|Exit|You |Your destination|Stop:|In (?:less than )?[\d.,]+ (?:kilomet|met)|Starting your|End of|Wrong way|Junction in|Back on the route|Off route|Here, |New route|Voice on|\d[\d.,]* kilomet|1 kilometre|.+ becomes |.+ to the end\.?$|.+ is on the |.+ will be on the |On )/.test(k)) return null;
     var SPLIT = /\.? Then,? (?=[A-Za-z])|[.!] (?=[A-Z0-9])/g, parts = k.split(SPLIT), stops = k.match(SPLIT) || [], out = "";
     // "St. Mary Road" is one name: put back what a short form's period split
-    for (var j = parts.length - 2; j >= 0; j--) if (/\b(?:St|Ste|Mt|Ft)$/.test(parts[j]) && stops[j] === ". ") { parts.splice(j, 2, parts[j] + ". " + parts[j + 1]); stops.splice(j, 1); }
+    for (var j = parts.length - 2; j >= 0; j--) if (/\b(?:St|Ste|Mt|Ft|Hwy|Rd|Ave|Dr|Blvd|Cres|Pl|Hts|Mtn)$/.test(parts[j]) && stops[j] === ". ") { parts.splice(j, 2, parts[j] + ". " + parts[j + 1]); stops.splice(j, 1); }
     for (var i = 0; i < parts.length; i++) {
       var p = parts[i], end = i === parts.length - 1 ? (/[.!]$/.exec(p) || [""])[0] : "";
       if (end) p = p.slice(0, -1);
       if (i > 0 && /Then/.test(stops[i - 1])) p = p.charAt(0).toUpperCase() + p.slice(1);
       var f = tone(p, sp);
-      if (f == null) {
-        // A trail's name said on its own before a known line ("Crank It Up, blue. 300 metres to the end.")
-        if (sp && i === 0 && parts.length > 1) f = troad(p); else return null;
-      }
+      if (f == null) return null;
       if (i > 0) {
         var st = stops[i - 1];
-        if (/Then/.test(st)) { out += ". Ensuite, "; if (/^[A-Z][a-zé]/.test(f)) f = f.charAt(0).toLowerCase() + f.slice(1); }
+        if (/Then/.test(st)) { out += ". Ensuite, "; f = tlow(f); }
         else out += st.charAt(0) + " ";
       }
       out += f + end;

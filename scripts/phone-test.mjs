@@ -2519,6 +2519,9 @@ async function frenchTurnsCheck() {
     want(T.say("You have arrived. Nice ride!"), "Vous voici à destination. Belle sortie!", "spoken end");
     // Screen texts that start like a turn keep their usual French (or stay as they are).
     want(T.t("Take It Easy"), "Take It Easy", "a trail name");
+    want(T.t("Merge"), "Merge", "a trail named like a turn");
+    want(T.say("On the Rocks, blue. 300 metres to the end."), "On the Rocks, bleu. Encore 300 mètres jusqu'au bout.", "a trail named like a Ride line");
+    want(T.say("In 900 metres, your destination is on the right."), "Dans 900 mètres, votre destination est à droite.", "spoken turn ahead");
     want(T.t("Saved routes:"), "Trajets enregistrés:", "a word with a colon after it");
   }
   if (!/text = spoken\(text\)/.test(nav) || !/u\.lang = SAY_FR \? "fr-CA"/.test(nav)) problems.push("navigate.js sayNow no longer says the French words with a French voice");

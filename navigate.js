@@ -858,7 +858,7 @@ body.sport-hunt #navRideBtn, body.sport-fish #navRideBtn { display: none; }
     if (!LOCK_TURNS) return {};
     if (!route || !route.parts || !roadRoute() || !route.on) return { turn: "", turnM: -1, arrow: "", leftKm: 0, eta: 0 };
     const t = nextTurn(), trip = tripLeft();
-    return { turn: t ? shown(turnWords(t.x)).slice(0, 90) : shown("Arrived"), turnM: t ? Math.round(t.m) : 0, arrow: t ? arrowOf(t.x, t.n) : "arrive",
+    return { turn: t ? shown(turnWords(t.x)) : shown("Arrived"), turnM: t ? Math.round(t.m) : 0, arrow: t ? arrowOf(t.x, t.n) : "arrive",
       leftKm: +(trip.m / 1000).toFixed(2), eta: Date.now() + trip.sec * 1000 };
   }
   let turnsSent = "";
@@ -869,7 +869,7 @@ body.sport-hunt #navRideBtn, body.sport-fish #navRideBtn { display: none; }
       const t = route.on ? nextTurn() : { n: 1 };
       if (t) for (let n = Math.max(1, t.n); n < route.parts.length && list.length < 300; n++) {
         const x = route.parts[n], q = n === route.parts.length - 1 && x.arrow === "arrive" ? route.seq[route.seq.length - 1].q : x.pts[0];
-        list.push([+q[0].toFixed(6), +q[1].toFixed(6), Math.round(n === route.parts.length - 1 && x.arrow === "arrive" ? route.total : x.from), shown(turnWords(x)).slice(0, 90), arrowOf(x, n)]);
+        list.push([+q[0].toFixed(6), +q[1].toFixed(6), Math.round(n === route.parts.length - 1 && x.arrow === "arrive" ? route.total : x.from), shown(turnWords(x)), arrowOf(x, n)]);
       }
       const trip = tripLeft();
       total = Math.round(route.total); mps = trip && trip.sec > 0 ? trip.m / trip.sec : 13;
@@ -890,7 +890,8 @@ body.sport-hunt #navRideBtn, body.sport-fish #navRideBtn { display: none; }
   const SAY_FR = FR && (!NATIVE_VOICE || NATIVE_LANG);
   if (SAY_FR && NATIVE_VOICE) CAP.nativePromise("TrailGps", "voice", { lang: "fr-CA" }).catch(() => {});
   const spoken = (text) => (SAY_FR ? window.tfLang.say(text) : text);
-  const shown = (text) => (FR && window.tfLang.t ? window.tfLang.t(text) : text);   // lock screen and Dynamic Island
+  // Lock screen and Dynamic Island: 90 characters at most, cut between words (French turns are longer).
+  const shown = (text) => { const s = FR && window.tfLang.t ? window.tfLang.t(text) : text; return s.length <= 90 ? s : s.slice(0, 89).replace(/\s+\S*$/, "") + "…"; };
   function sayNow(text) {
     text = spoken(text);
     if (NATIVE_VOICE) { CAP.nativePromise("TrailGps", "speak", { text }).catch(() => {}); return; }
