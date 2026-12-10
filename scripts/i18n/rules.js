@@ -627,6 +627,7 @@
     [/^On: rings after (\d+) minutes without moving$/, "Activée : sonne après $1 minutes sans bouger"],
     [/^Post “(.+?)” at this spot\? Other riders see it, and routes planned with Today's road conditions on go around it for 7 days\.$/, function (m, k) { return "Publier « " + tt(k) + " » à cet endroit? Les autres motocyclistes le voient, et les itinéraires planifiés avec Conditions routières du jour activé le contournent pendant 7 jours."; }],
     // Skiing's trailhead notes (road-reports.js, set "ski", 2026-12-10).
+    [/^(\d+) notes waiting for signal to post\.$/, "$1 notes attendent du réseau pour être publiées."],
     [/^Post “(.+?)” at this spot\? Everyone sees it for up to (\d+) days?\.$/, function (m, k, d) { return "Publier « " + tt(k) + " » à cet endroit? Tout le monde la voit pendant " + d + (d === "1" ? " jour" : " jours") + " au plus."; }],
     [/^Post “(.+?)” at this spot\? Other riders see it for up to (\d+) days\.$/, function (m, k, d) { return "Publier « " + tt(k) + " » à cet endroit? Les autres motocyclistes le voient pendant " + d + " jours au plus."; }],
     // The check-in alarm (moto.js openSafe, ring, phoneSafe).

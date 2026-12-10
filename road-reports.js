@@ -18,12 +18,12 @@
   // How long each kind shows: snow melts or falls again within days, a gate or a washout often stays for weeks.
   // sets: where a kind is offered and shown. "road" is Adventure moto (its map, road cards and Plan a route); "ski" is
   // Skiing's trailhead notes (alex 2026-12-10, Outmap comparison: "Trailhead notes only"), on a trailhead parking card.
-  // A locked gate or snow on the road seen by a skier shows to riders too (the same road in); the parking and skin track
-  // ones stay in Skiing. Facts seen on a day, dated, never advice.
+  // The skiers' kinds stay in Skiing and the riders' on the road: a rider's report never shows as a skier's note, and a
+  // skier's note never sends a planned ride around a spot. Facts seen on a day, dated, never advice.
   const KINDS = {
-    gate: { icon: "🔒", label: "Locked gate", days: 30, sets: ["road", "ski"] },
+    gate: { icon: "🔒", label: "Locked gate", days: 30, sets: ["road"] },
     washout: { icon: "💧", label: "Washout", days: 30, sets: ["road"] },
-    snow: { icon: "❄", label: "Snow on the road", days: 7, sets: ["road", "ski"] },
+    snow: { icon: "❄", label: "Snow on the road", days: 7, sets: ["road"] },
     trees: { icon: "🌲", label: "Trees down", days: 21, sets: ["road"] },
     lot_plowed: { icon: "🛻", label: "Parking lot plowed", days: 3, sets: ["ski"] },
     lot_full: { icon: "🚗", label: "Parking lot full", days: 1, sets: ["ski"] },
@@ -32,8 +32,12 @@
   const inSet = (r, set) => { const k = KINDS[r.kind]; return !!k && k.sets.includes(set || "road"); };
   // A Skiing card's words (the road card's are the defaults).
   const TEXT = {
-    road: { h: "Rider road reports", seen: "Seen something on this road?", none: "No rider reports within 300 m in the last few weeks.", in: "Sign in to report this road", group: "Report this road", by: "Reported by riders" },
-    ski: { h: "Trailhead notes from skiers", seen: "Seen something here today?", none: "No notes from skiers here in the last few weeks.", in: "Sign in to add a note", group: "Add a trailhead note", by: "Noted by skiers" },
+    road: { h: "Rider road reports", seen: "Seen something on this road?", none: "No rider reports within 300 m in the last few weeks.", in: "Sign in to report this road", group: "Report this road", by: "Reported by riders",
+      loading: "Loading rider reports…", fail: "Couldn't load rider reports right now (no signal or no answer).", read: "(reading reports needs no account)", undo: "Remove my report",
+      one: "1 report", many: "reports", err: "Couldn't post the report. Try again in a moment.", full: "Couldn't post it: too many reports today from this account." },
+    ski: { h: "Trailhead notes from skiers", seen: "Seen something here today?", none: "No notes from skiers here in the last few weeks.", in: "Sign in to add a note", group: "Add a trailhead note", by: "Noted by skiers",
+      loading: "Loading trailhead notes…", fail: "Couldn't load trailhead notes right now (no signal or no answer).", read: "(reading notes needs no account)", undo: "Remove my note",
+      one: "1 note", many: "notes", err: "Couldn't post the note. Try again in a moment.", full: "Couldn't post it: too many notes today from this account." },
   };
   const UNDO_MS = 10 * 60000, AVOIDS = new Set(["gate", "washout", "snow"]);   // "Remove my report" for 10 minutes; the kinds Plan a route goes around for 7 days
   const MAX_DAYS = 30, NEAR_M = 300, NEAR_SKI_M = 400, TTL = 5 * 60000, KEEP = "tf:roadReps", QKEY = "tf:roadRepQueue";
@@ -198,23 +202,25 @@
     const kinds = Object.entries(KINDS).filter(([, k]) => k.sets.includes(set));
     const paint = () => {
       if (o.isCurrent && !o.isCurrent()) return;
-      if (missing) { box.innerHTML = ""; return; }
+      if (missing) { box.innerHTML = ""; box.hidden = true; return; }
+      box.hidden = false;
       const st = stateAt(o.lat, o.lon);
       const rows = near(o.lat, o.lon, R, false, set), me = acct && acct.user ? acct.user.id : null, mod = window.tfMod;
       const hiddenN = mod ? near(o.lat, o.lon, R, true, set).length - rows.length : 0;
       const waiting = queue().filter((q) => inSet(q, set) && metres([o.lat, o.lon], [q.lat, q.lon]) <= R).length;
-      const list = rows.length ? `<ul class="rr-list">${rows.map((r) => { const k = kindOf(r.kind); return `<li style="opacity:${fade(r).toFixed(2)}"><span class="rr-ic" aria-hidden="true">${window.tfLine ? window.tfLine(k.icon, 18) : ""}</span><div><b>${esc(k.label)}</b> <span class="mt-note">${esc(agoText(r))}</span> <span class="mt-note">${esc(dateText(r))}</span>${r.user_id === me ? ` <span class="mt-note">(you)</span>` : ""}${r.note ? `<div class="rr-note">${esc(r.note)}</div>` : ""}${mod ? mod.buttons("road", r.id, r.user_id) : ""}</div>${r.user_id === me ? `<button type="button" class="mt-link rr-del" data-id="${r.id}">${Date.now() - Date.parse(r.created_at) < UNDO_MS ? "Remove my report" : "Delete"}</button>` : ""}</li>`; }).join("")}</ul>`
-        : st === "fail" ? `<p class="mt-note">${set === "ski" ? "Couldn't load trailhead notes" : "Couldn't load rider reports"} right now (no signal or no answer).</p>`
+      const list = rows.length ? `<ul class="rr-list">${rows.map((r) => { const k = kindOf(r.kind); return `<li style="opacity:${fade(r).toFixed(2)}"><span class="rr-ic" aria-hidden="true">${window.tfLine ? window.tfLine(k.icon, 18) : ""}</span><div><b>${esc(k.label)}</b> <span class="mt-note">${esc(agoText(r))}</span> <span class="mt-note">${esc(dateText(r))}</span>${r.user_id === me ? ` <span class="mt-note">(you)</span>` : ""}${r.note ? `<div class="rr-note">${esc(r.note)}</div>` : ""}${mod ? mod.buttons("road", r.id, r.user_id) : ""}</div>${r.user_id === me ? `<button type="button" class="mt-link rr-del" data-id="${r.id}">${Date.now() - Date.parse(r.created_at) < UNDO_MS ? esc(T.undo) : "Delete"}</button>` : ""}</li>`; }).join("")}</ul>`
+        : st === "fail" ? `<p class="mt-note">${esc(T.fail)}</p>`
+        : st === "" ? `<p class="mt-note">${esc(T.loading)}</p>`
         : `<p class="mt-note">${esc(T.none)}</p>`;
       const form = signedIn()
         ? `<div class="rr-form"><p class="mt-note">${esc(T.seen)} Pick what it is, then confirm: it posts at this spot${navigator.onLine ? "" : " when you're back online"}. Everyone can read it (never your name or email).</p>
           <input type="text" maxlength="280" aria-label="Optional note" placeholder="Add a note first (optional)">
           <div class="rr-pick" role="group" aria-label="${esc(T.group)}">${kinds.map(([c, k]) => `<button type="button" data-rr="${c}">${window.tfLine ? window.tfLine(k.icon, 16) : ""}${esc(k.label)}</button>`).join("")}</div>
           <div class="rr-sure" hidden><p></p><div class="rr-pick"><button type="button" class="go" data-rr-yes>Post it</button><button type="button" data-rr-no>Cancel</button></div></div>
-          <p class="mt-note rr-msg" role="status">${waiting ? `${waiting === 1 ? "1 report" : `${waiting} reports`} waiting for signal to post.` : ""}</p></div>`
-        : `<p><button type="button" class="mt-link rr-in">${esc(T.in)}</button> <span class="mt-note">(reading reports needs no account)</span></p>`;
+          <p class="mt-note rr-msg" role="status">${waiting ? `${waiting === 1 ? T.one : `${waiting} ${T.many}`} waiting for signal to post.` : ""}</p></div>`
+        : `<p><button type="button" class="mt-link rr-in">${esc(T.in)}</button> <span class="mt-note">${esc(T.read)}</span></p>`;
       const road = o.road ? String(o.road() || "") : "";
-      box.innerHTML = `${road ? notesOf({ name: road, lat: o.lat, lon: o.lon }).map(noteHtml).join("") : ""}<h4>${esc(T.h)}</h4>${mod ? mod.hiddenLine(hiddenN) : ""}${list}<p class="mt-note">${esc(T.by)}, may be out of date. Not checked by Trail Finder. ${set === "ski" ? "Each note shows for 1 to 30 days, by kind." : `Each report shows for up to ${MAX_DAYS} days.`}</p>${form}`;
+      box.innerHTML = `${road ? notesOf({ name: road, lat: o.lat, lon: o.lon }).map(noteHtml).join("") : ""}<h4>${esc(T.h)}</h4>${mod ? mod.hiddenLine(hiddenN) : ""}${list}<p class="mt-note">${esc(T.by)}, may be out of date. Not checked by Trail Finder. ${set === "ski" ? "Each note shows for 1 to 5 days, by kind." : `Each report shows for up to ${MAX_DAYS} days.`}</p>${form}`;
       wire();
     };
     const wire = () => {
@@ -253,13 +259,13 @@
         if (r) {
           // The daily limit (tf_road_room) shows as a row-level security refusal: ask it, so the message is the right one.
           const full = /row-level|policy/i.test(r) && acct.client ? await acct.client.rpc("tf_road_room").then((x) => x.data === false, () => false) : false;
-          msg.textContent = full ? "Couldn't post it: too many reports today from this account." : "Couldn't post the report. Try again in a moment.";
+          msg.textContent = full ? T.full : T.err;
           return;
         }
         note.value = "";
         await load([o.lat - 0.5, o.lon - 0.5, o.lat + 0.5, o.lon + 0.5], true);
         paint();
-        const m2 = box.querySelector(".rr-msg"); if (m2) m2.textContent = "Posted. A mistake? Tap “Remove my report” beside it in the next 10 minutes (Delete after that).";
+        const m2 = box.querySelector(".rr-msg"); if (m2) m2.textContent = `Posted. A mistake? Tap “${T.undo}” beside it in the next 10 minutes (Delete after that).`;
       });
     };
     paint();

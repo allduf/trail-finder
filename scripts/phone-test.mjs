@@ -2139,12 +2139,12 @@ async function sportRun(sport, dev) {
       try {
         const t0 = Date.now();
         await page.evaluate(({ lat, lon }) => window.tfSki.showHut(lat, lon), lot);
-        await page.waitForFunction(() => /Trailhead notes from skiers/.test((document.getElementById("skTrailNotes") || {}).textContent || "") && /Parking lot full/.test(document.getElementById("skTrailNotes").textContent), null, { timeout: 8000 })
+        await page.waitForFunction(() => /Trailhead notes from skiers/.test((document.getElementById("skTrailNotes") || {}).textContent || "") && /Parking lot full/.test((document.querySelector("#skTrailNotes .rr-list") || {}).textContent || ""), null, { timeout: 8000 })
           .catch(async () => { throw new Error(`the parking card shows no trailhead notes: ${await page.evaluate(() => (document.getElementById("skTrailNotes") || { textContent: "(no box)" }).textContent.slice(0, 200))}`); });
         const ms = Date.now() - t0;
-        const txt = await page.evaluate(() => document.getElementById("skTrailNotes").textContent);
+        const txt = await page.evaluate(() => document.querySelector("#skTrailNotes .rr-list").textContent + " " + document.getElementById("skTrailNotes").textContent.replace(document.querySelector("#skTrailNotes .rr-pick") ? document.querySelector("#skTrailNotes .rr-pick").textContent : "", ""));
         if (/Washout/.test(txt)) throw new Error("a rider's washout report shows on a Skiing parking card");
-        if ((txt.match(/Parking lot full/g) || []).length !== 1) throw new Error("a full-lot note older than 1 day still shows");
+        if (await page.evaluate(() => document.querySelectorAll("#skTrailNotes .rr-list li").length) !== 1) throw new Error("a full-lot note older than 1 day, or a rider's report, shows");
         if (!/may be out of date/.test(txt)) throw new Error("the trailhead notes don't say they may be out of date");
         if (ms > 2000) throw new Error(`the trailhead notes took ${ms} ms (2 s at most)`);
         // The skiers' own kinds stay in Skiing: Adventure moto's map pins and Plan a route (the "road" set) never get them.
@@ -2152,6 +2152,8 @@ async function sportRun(sport, dev) {
         if (road.includes("lot_full")) throw new Error("a skier's parking note is in the riders' road reports");
       } finally {
         await page.unroute(/\/rest\/v1\/road_reports/).catch(() => {});
+        // The made-up reports aren't kept on this phone for a later open (a washout at a real lot).
+        await page.evaluate(() => { try { localStorage.removeItem("tf:roadReps"); } catch {} }).catch(() => {});
         await page.evaluate(() => { const x = document.querySelector("#skiPane .sk-x"); x && x.click(); const m = document.querySelector("#tabbar [data-nav=map]"); if (m && m.offsetParent) m.click(); else if (window.tfSnapTo) window.tfSnapTo("peek"); }).catch(() => {});
       }
     });
