@@ -4728,10 +4728,17 @@ async function deskTurn() {
     // turning a little one way and back painted the same ground from nothing again. The picture is now kept while its
     // buffer isn't needed elsewhere and shown again (map3d.js spreadPaints, "gone"). Fails when a turn one way and back
     // in one drag gives no piece of ground its picture back. Before the fix: none (nothing was kept).
-    await step(m, "desk", `Turning ${label} in 3D one way and back doesn't paint the same ground twice`, async () => {
+    await step(m, "desk", `Turning ${label} in 3D one way and back shows ground with the picture it had`, async () => {
       const page = m.page;
       const r = await page.evaluate(() => { const b = window.tf3dGl().getCanvas().getBoundingClientRect(); return [b.left + b.width / 2, b.top + b.height / 2]; });
-      const from = await page.evaluate(() => { const g = window.tf3dGl(); window.tfMapTurn = { paints: 0, frames: 0, stacks: 0 }; return g.painter.renderToTexture.tfBack || 0; });
+      if (!(await page.evaluate(() => !!(document.querySelector(".is3d") && window.tf3dGl && window.tf3dGl() && window.tf3dGl().terrain)).catch(() => false))) throw new Error("the 3D map isn't open here (nothing to check)");
+      const from = await page.evaluate(() => {
+        const g = window.tf3dGl(), pool = g.painter.renderToTexture.pool;
+        window.tfMapTurn = { paints: 0, frames: 0, stacks: 0 };
+        if (!pool.tfMapTurn) { pool.tfMapTurn = true; const stamp = pool.stampObject; pool.stampObject = function () { if (g.isMoving()) window.tfMapTurn.paints++; return stamp.apply(this, arguments); }; }
+        if (!g.tfMapTurn) { g.tfMapTurn = true; g.on("render", () => { const w = window.tfMapTurn; if (g.isMoving()) { w.frames++; w.stacks = Math.max(w.stacks, (g.painter.renderToTexture._stacks || []).length); } }); }
+        return g.painter.renderToTexture.tfBack || 0;
+      });
       await page.mouse.move(r[0], r[1]);
       await page.mouse.down({ button: "right" });
       for (let i = 1; i <= 30; i++) { await page.mouse.move(r[0] + i * 12, r[1]); await wait(40); }

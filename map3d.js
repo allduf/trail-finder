@@ -2703,7 +2703,8 @@
   //    (MapLibre drops the piece itself the frame it leaves): turned or tilted back into view, it shows that picture
   //    again instead of being painted from nothing, as long as MapLibre finds the same photos and lines under it;
   //  - ground already shown that only needs painting again (a photo that arrived, a finer or coarser photo as the
-  //    camera's distance changes) waits while a turn by hand has frames running late (LATE times the screen's own pace or more apart), at least one every LATE_EVERY
+  //    camera's distance changes) waits while a turn by hand has frames running late (LATE times the screen's own
+  //    pace or more apart), at least one every LATE_EVERY
   //    frames; with frames on time, one a frame as before. All of it is painted as soon as the map is still.
   // Ground never painted before is still painted in the frame it appears: nothing else can be shown in its place.
   const LATE = 1.2, LATE_EVERY = 3, GONE_MAX = 96;
@@ -2714,7 +2715,7 @@
     let old = new WeakMap(), gen = rttGen;   // piece of ground -> the painted picture it showed before MapLibre let it go
     let gone = new Map(), last = [], rush = false;         // computers: ground that left the view (tile key) -> its picture; last frame's ground
     const live = (objs, r) => !!(r && r.length && objs && r.every((x) => x && objs[x.id] && objs[x.id].stamp === x.stamp));
-    spreadForget = (id) => { for (const [k, g] of gone) if (g.id.equals(id) || g.id.isChildOf(id) || id.isChildOf(g.id)) gone.delete(k); };
+    spreadForget = (id) => { if (!id) return gone.clear(); for (const [k, g] of gone) if (g.id.equals(id) || g.id.isChildOf(id) || id.isChildOf(g.id)) gone.delete(k); };
     spreadHold = (t) => { if (t.rtt && t.rtt.length) old.set(t, t.rtt); };
     // Computers: a move began before the sharpen was done (deskMoving): the pieces still waiting keep the 1024 px
     // picture they show (their buffers weren't handed out since), instead of being painted again at 1024 px.
@@ -2745,12 +2746,15 @@
       };
     }
     const prep = rtt.prepareForRender;
-    let lastPrep = 0, lateRun = 0, pace = 16.7;   // pace: the shortest gap between frames lately (the screen's own)
+    // pace: the screen's own gap between frames, taken as a low one of the last 32 (not the lowest: this is timed
+    // partway into each frame, so a single gap can come out short)
+    let lastPrep = 0, lateRun = 0, pace = 16.7;
+    const gaps = [];
     rtt.prepareForRender = function () {
       let before = null;
       const nowT = performance.now(), gap = nowT - lastPrep;
       lastPrep = nowT;
-      if (gap > 4 && gap < 500) pace = Math.min(gap, pace * 1.01);
+      if (gap > 4 && gap < 500) { gaps.push(gap); if (gaps.length > 32) gaps.shift(); if (gaps.length >= 8) pace = gaps.slice().sort((a, b) => a - b)[gaps.length >> 2]; }
       const late = gap > pace * LATE && gap < 500;
       // The buffers were rebuilt (computers, deskSetUp): the pictures held back point into buffers that now hold others.
       if (gen !== rttGen) { gen = rttGen; old = new WeakMap(); gone.clear(); last = []; }
@@ -2758,12 +2762,11 @@
         const now = tm.getRenderableTiles().filter(Boolean);
         if (!PHONE) {
           const objs = this.pool && this.pool._objects, here = new Set(now);
-         
           // Left the view since the last frame: its picture is kept under its key (the piece itself is dropped).
           for (const t of last) {
             if (here.has(t)) continue;
             const r = t.tfWait ? null : t.rtt;   // (a piece that waited shows an older picture: not worth keeping)
-            if (live(objs, r)) { gone.delete(t.tileID.key); gone.set(t.tileID.key, { id: t.tileID, rtt: r, fp: t.rttFingerprint, z: gl.getZoom() }); }
+            if (live(objs, r)) { gone.delete(t.tileID.key); gone.set(t.tileID.key, { id: t.tileID, rtt: r, fp: t.rttFingerprint, z: t.tfZ }); }
           }
           if (gone.size > GONE_MAX) for (const [k, g] of gone) { if (gone.size <= GONE_MAX / 2 && live(objs, g.rtt)) break; gone.delete(k); }
           // Back in view (a new piece under the same key): the picture kept for it, if its buffers still hold it.
@@ -2776,8 +2779,8 @@
             if (!g) continue;
             gone.delete(t.tileID.key);
             if (t.rtt.length || !live(objs, g.rtt)) continue;
-            if (Math.abs(g.z - gl.getZoom()) > 0.01) { old.set(t, g.rtt.slice()); continue; }
-            t.rtt = g.rtt.slice(); t.rttFingerprint = Object.assign({}, g.fp); this.tfBack = (this.tfBack || 0) + 1;
+            if (!(Math.abs(g.z - gl.getZoom()) <= 0.01)) { old.set(t, g.rtt.slice()); continue; }
+            t.rtt = g.rtt.slice(); t.tfZ = g.z; t.rttFingerprint = Object.assign({}, g.fp); this.tfBack = (this.tfBack || 0) + 1;
           }
           last = now;
         }
@@ -2809,6 +2812,7 @@
           });
           gl.triggerRepaint();
         } else for (const [t] of redo) { t.tfWait = false; t.tfSharpen = false; old.delete(t); }
+        if (!PHONE) { const z = gl.getZoom(); for (const [t] of before) if (!t.rtt.length) t.tfZ = z; }   // painted in this frame, at this zoom
       } catch {}
       return out;
     };
@@ -3103,8 +3107,11 @@
     };
     const cb = function (e) {
       try {
+        // A source's data was replaced as a whole (lines or areas sent again): no tile is named, so the pictures kept
+        // for ground out of view (spreadPaints) can't be matched to it: all of them go.
+        if (e && e.dataType === "source" && !e.tile && e.sourceDataType !== "visibility" && spreadForget) spreadForget(null);
         if (e && e.dataType === "source" && e.tile && e.sourceId !== gl.terrain.options.source) {
-          if (!painted(e.sourceId)) { if (spreadForget) spreadForget(e.tile.tileID); return; }
+          if (!painted(e.sourceId)) return;
           const z = e.tile.texture && e.tile.texture.size;   // an empty photo piece (see skipEmpty): nothing to paint
           if (z && z[0] <= 1 && z[1] <= 1) return;
         }
