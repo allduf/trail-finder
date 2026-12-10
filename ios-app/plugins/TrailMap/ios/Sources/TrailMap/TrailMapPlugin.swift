@@ -184,9 +184,6 @@ public class TrailMapPlugin: CAPPlugin, CAPBridgedPlugin {
 
     @objc func layer(_ call: CAPPluginCall) {
         let key = call.getString("key") ?? "", data = call.getString("data") ?? ""
-        // A ground picture the page painted ("T|..."): straight to the download waiting for it, never through the main
-        // thread (hundreds come while Skiing's 3D opens), as TrailMapPlugin.java.
-        if key == "ground" && data.hasPrefix("T|") { GroundTiles.shared.answer(data); call.resolve(); return }
         DispatchQueue.main.async {
             self.screen?.setLayer(key, data)
             call.resolve()

@@ -11,9 +11,6 @@ if [ "$TF_LANG" = fr ]; then   # a phone set to French (Canada), as a Quebec tes
   for i in $(seq 1 60); do [ "$(adb shell getprop sys.boot_completed | tr -d '\r')" = 1 ] && break; sleep 2; done
   sleep 15
 fi
-# No "isn't responding" box (the app's or Pixel Launcher's) ever covers the screen on the slow simulator (2026-12-10, the
-# Slope card test): Android still writes each one in logcat ("ANR in"), kept in logcat.txt below.
-adb shell settings put global hide_error_dialogs 1 || true
 adb install -r android-app/android/app/build/outputs/apk/debug/app-debug.apk
 # Location allowed, as after "Allow location"; notifications NOT allowed, so the phone's own prompt shows like on the iPhone.
 for p in ACCESS_FINE_LOCATION ACCESS_COARSE_LOCATION; do adb shell pm grant $APP android.permission.$p || true; done
