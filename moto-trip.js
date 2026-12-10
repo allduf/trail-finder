@@ -115,7 +115,7 @@
         if (!pane || !acts) return false;
         btn.className = "mt-act"; btn.dataset.act = "trip"; btn.id = "mtTripBtn";
         btn.innerHTML = `${svg('<path d="M3 20h18M5 20V9l7-5 7 5v11"/><path d="M9 20v-6h6v6"/>')}<span>Trips</span><small>Several days</small>`;
-        const st = acts.querySelector('[data-act="stops"]');   // Plan a route, Day ride, ADV routes, Trips, then Fuel & camp and Open a GPX file
+        const st = acts.querySelector('[data-act="stops"]');   // Plan a route, Day ride, ADV routes, Trips, then Fuel & camp and Open a GPX or KML file
         if (st) st.before(btn); else acts.append(btn);
         acts.classList.add("five");
         const at = $("mtTrips");
