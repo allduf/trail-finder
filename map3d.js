@@ -711,8 +711,8 @@
   function crispDraped(show, again) {
     if (show === crispShown && !again) return;
     crispShown = show;
-    if (show && linesLater && gl) { const l = linesLater; linesLater = null; sendData("lines", l); }   // the lines held back while hidden
     try { for (const id of ["lines", ...dashLayers].flatMap((d) => (d.startsWith("dash:dot:") ? [d + ":band", d] : [d]))) if (gl.getLayer(id)) gl.setLayoutProperty(id, "visibility", show ? "visible" : "none"); } catch {}
+    try { if (show && linesLater && gl && sendData("lines", linesLater)) linesLater = null; } catch {}   // the lines held back while hidden
   }
   function crispFail(e) {
     crispOn = false;
@@ -761,14 +761,35 @@
 
   let pending = 0, linesLater = null;
   // Only what changed goes to the 3D map: a source given new data is cut into tiles again and every piece of ground
-  // it lies on is painted again (the tap lines too, though they don't show), the same lines or not.
-  function sendData(id, features) {
+  // it lies on is painted again (the tap lines too, though they don't show), the same lines or not. A short hash of
+  // what was sent last is kept, not the data.
+  const hashOf = (str) => { let h = 2166136261; for (let i = 0; i < str.length; i++) h = Math.imul(h ^ str.charCodeAt(i), 16777619); return str.length + ":" + (h >>> 0); };
+  function sendData(id, features, json) {
     const src = gl.getSource(id);
-    if (!src) return;
-    const json = JSON.stringify(features);
-    if (src.tfSent === json) return;
-    src.tfSent = json;   // (a source made again with the style has none: it gets the data)
+    if (!src) return false;
+    const h = hashOf(json || JSON.stringify(features));
+    if (src.tfSent === h) return true;
     src.setData({ type: "FeatureCollection", features });
+    src.tfSent = h;   // (a source made again with the style has none: it gets the data)
+    return true;
+  }
+  // The tap lines in another order only (the flat map's lines removed and added back after a move, slackcountry.js):
+  // the taps keep the order already sent, nothing is sent. Each tap line's number is its place in that order.
+  let hitOrder = null;   // the key of each tap line sent, by number
+  function sendHits(feats) {
+    const keys = feats.map((f) => f.properties.w + "|" + JSON.stringify(f.geometry.coordinates));
+    const src = gl.getSource("hits");
+    if (src && src.tfSent && hitOrder && hitOrder.length === keys.length) {
+      const at = new Map();
+      keys.forEach((k, i) => { const q = at.get(k); if (q) q.push(i); else at.set(k, [i]); });
+      const order = [];
+      for (const k of hitOrder) { const q = at.get(k); if (!q || !q.length) break; order.push(q.shift()); }
+      if (order.length === keys.length) {
+        hits = order.map((i) => hits[i]); hitParts = order.map((i) => hitParts[i]);
+        return;
+      }
+    }
+    if (sendData("hits", feats, keys.join("\n"))) hitOrder = keys;
   }
   function scheduleSync() { if (on && !pending) pending = setTimeout(syncData, 80); }
   function syncData() {
@@ -785,7 +806,7 @@
     crispFeats = crispPrep(s.lines);
     if (crispOn) { if (!crispShown) crispDraped(false, true); crispSoon(0); } else crispStart();
     sendData("dots", s.dots);
-    sendData("hits", s.hitLines);
+    sendHits(s.hitLines);
     nameCands = s.names; placeNames();
     drawn = true;
   }

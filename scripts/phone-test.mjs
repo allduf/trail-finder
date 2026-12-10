@@ -4233,7 +4233,8 @@ async function deskTurn() {
   // slackcountry lines were drawn again, and every line (~2,000, 1.8 MB), the tap lines and dots were sent to the 3D
   // map again, unchanged, and the lines even while hidden (the crisp lines draw them). Only what changed goes now.
   await step(p, "desk", "Lines drawn again unchanged aren't sent to the 3D map again", async () => {
-    const sent = await page.evaluate(async () => {
+    await wait(1500);   // the steps before (light mode back) settled
+    const bad = await page.evaluate(async () => {
       const g = window.tf3dGl(), out = [];
       const wait = (ms) => new Promise((ok) => setTimeout(ok, ms));
       for (const id of ["lines", "fills", "dots", "hits"]) {
@@ -4243,12 +4244,32 @@ async function deskTurn() {
         s.tfTestHook = true;
         s.setData = function () { out.push(id); return set.apply(this, arguments); };
       }
-      // A line restyled with nothing changed (the copy then runs as after any redraw of the flat map's lines).
-      new L.Polyline([[50, -123], [50.01, -123.01]]).setStyle({});
-      await wait(600);
-      return out;
+      // The flat map (not a global): caught as it answers a window resize.
+      let fm = null;
+      const inv = L.Map.prototype.invalidateSize;
+      L.Map.prototype.invalidateSize = function () { if (!fm && this.getPane && this.getPane("slack")) fm = this; return inv.apply(this, arguments); };
+      window.dispatchEvent(new Event("resize")); await wait(400);
+      L.Map.prototype.invalidateSize = inv;
+      if (!fm) return "the flat map wasn't found";
+      // The slackcountry lines removed and added back, as after a move (slackcountry.js draw).
+      const ls = [];
+      fm.eachLayer((l) => { if (l instanceof L.Polyline && l.options.renderer && l.options.renderer.options.pane === "slack") ls.push(l); });
+      if (!ls.length) return "no slackcountry lines on the flat map";
+      for (const l of ls) fm.removeLayer(l);
+      for (const l of ls) fm.addLayer(l);
+      await wait(800);
+      if (out.length) return `sent again with nothing changed: ${out.join(", ")}`;
+      // A new line while the crisp lines draw: held back from the hidden draped copies, sent once those show again.
+      const extra = L.polyline([[50.08, -122.93], [50.09, -122.94]], { color: "#123456", interactive: false }).addTo(fm);
+      await wait(400);
+      const early = out.includes("lines");
+      window.tf3dCrisp(false); await wait(300);
+      const late = out.includes("lines");
+      window.tf3dCrisp(true); fm.removeLayer(extra); await wait(400);
+      if (early) return "a new line was sent to the hidden draped copies";
+      return late ? "" : "a line held back didn't reach the draped copies when they showed again";
     });
-    if (sent.length) throw new Error(`sent again with nothing changed: ${sent.join(", ")}`);
+    if (bad) throw new Error(bad);
   }, 0);
   await step(p, "desk", "Turning the 3D map paints little ground per frame", async () => {
     await page.evaluate(() => {
