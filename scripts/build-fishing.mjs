@@ -215,6 +215,19 @@ async function stockBC() {
       }
     } catch (e) { log(`    lakes: ${e.message}`); }
   }
+  // A river stocked under a whole watershed group's id (00000SQAM: the Squamish group) is the named stream in that group,
+  // at its lowest point (its mouth, or where it leaves the group): the middle of all the group's fish records put the
+  // Seymour River north of Squamish, 45 km off (Fishing review B1, 2026-12-10). Elevation is each point's third number.
+  for (const k of ids.filter((x) => !at.has(x) && /^00000[A-Z]{4}$/.test(x))) {
+    const nm = by.get(k).name;
+    if (!/\b(river|creek)\b/i.test(nm)) continue;
+    try {
+      const segs = await databc("WHSE_BASEMAPPING.FWA_STREAM_NETWORKS_SP", "GNIS_NAME,GEOMETRY", `strToUpperCase(GNIS_NAME)='${nm.toUpperCase().replace(/'/g, "''")}' AND WATERSHED_GROUP_CODE='${k.slice(5)}'`);
+      const pts = segs.flatMap((f) => (f.geometry && f.geometry.type === "LineString" ? f.geometry.coordinates : f.geometry && f.geometry.type === "MultiLineString" ? f.geometry.coordinates.flat() : []));
+      const low = pts.filter((c) => Number.isFinite(c[2])).reduce((a, c) => (!a || c[2] < a[2] ? c : a), null);
+      if (low) at.set(k, { c: [r4(low[1]), r4(low[0])] }); else log(`    stream ${nm} (${k}): not found in the Freshwater Atlas, placed by its fish records`);
+    } catch (e) { log(`    stream ${nm}: ${e.message}`); }
+  }
   const missing = ids.filter((k) => !at.has(k));
   for (let i = 0; i < missing.length; i += 40) {
     const list = missing.slice(i, i + 40).map((s) => `'${s.replace(/'/g, "''")}'`).join(",");

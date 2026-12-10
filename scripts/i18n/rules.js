@@ -37,6 +37,9 @@
       var fr = function (x) { return x.replace(/^about /, "environ ").replace(/ of riding/, " de route").replace(/\(estimate\)/, "(estimation)"); };
       return "Vous avez demandé une boucle d'environ " + fr(a) + (f ? " à partir de " + f : "") + " : celle-ci fait " + fr(g) + "."; }],
     [/^About (\d+(?: h(?: \d\d)?)?|\d+ min|\d+ km)$/, function (m, x) { return "Environ " + x; }],
+    // Fishing's "Closed to fishing now" lead (fishing.js shutToday, 2026-12-10).
+    [/^(.+): every season in its rules and its zone's is closed today$/, "$1 : toutes les saisons de ses règles et de sa zone sont fermées aujourd'hui"],
+    [/^BC Freshwater Fishing Regulations Synopsis, Region (\d)$/, "Synopsis de la réglementation de la pêche en eau douce de la C.-B., région $1"],
     [/^of about (.+?)( of riding \(estimate\))?\.( \(you didn't say how long: type it, like “250 km loop”\))? The app picks two points on the way to make it that long, checked with the route planner: (gas stations|gas stations, campsites or BC rec sites)\.$/, function (m, x, r, g, k) {
       return "d'environ " + x + (r ? " de route (estimation)" : "") + "." + (g ? " (vous n'avez pas dit quelle longueur : tapez-la, comme « boucle de 250 km »)" : "") + " L'app choisit deux points en chemin pour lui donner cette longueur, vérifiés avec le planificateur d'itinéraire : " + (k === "gas stations" ? "des stations-service" : "des stations-service, des terrains de camping ou des sites récréatifs de la C.-B.") + "."; }],
     [/^No (campsites or rec sites|gas stations or campsites|gas stations) reached by road in the right places for a loop of about (.+) from here: tap the map where you want to go\.$/, function (m, c, x) {
@@ -411,7 +414,7 @@
           "not in the Swan-Pelican Provincial Forest": "pas dans la forêt provinciale Swan-Pelican",
           "only west of the Swan-Pelican Provincial Forest and south of Dawson Bay": "seulement à l'ouest de la forêt provinciale Swan-Pelican et au sud de la baie Dawson",
           "the licence is for the fall or the winter season": "le permis est pour la saison d'automne ou d'hiver",
-          "Sept 21 - Oct 18 also needs a draw moose licence for the area": "du 21 sept. au 18 oct., un permis d'orignal par tirage pour la zone est aussi requis",
+          "only with a draw moose licence for the area": "seulement avec un permis d'orignal par tirage pour la zone",
           "no possession limit": "aucune limite de possession", "an elk draw licence: one elk or one bull moose": "un permis de wapiti par tirage : un wapiti ou un orignal mâle" };
       var esc = function (x) { return x.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"); };
       var P = "(?:" + Object.keys(MBW).sort(function (a, b) { return b.length - a.length; }).map(esc).join("|") + "|\\d+ (?:daily|possession)|bear zone [ABC]|In game bird zone \\d+|archery " + MONRE + " \\d{1,2} - " + MONRE + " \\d{1,2})";

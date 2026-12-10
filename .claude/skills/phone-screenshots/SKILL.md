@@ -15,3 +15,8 @@ description: Use before opening any Trail Finder pull request that changes what 
 6. Name the files `1-before-<what>.png` and `1-after-<what>.png`. Keep them out of the repo.
 7. Put them in the pull request description and show them to alex with the pull request.
 8. If a screen can't load (blocked data source), say so plainly instead of sending an empty map.
+
+The "Screens" check does steps 1-4 by itself on every pull request (main vs the change, every sport it reaches, iPhone
+and computer size) and comments the pictures that changed. Read that comment before merging: add the label `screens-ok`
+when every change is meant, fix the change when one isn't. Its pictures have no map background (map pictures are cut
+off to keep them steady), so still take your own shots of a map or 3D change.

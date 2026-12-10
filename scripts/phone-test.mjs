@@ -1315,6 +1315,15 @@ async function sportRun(sport, dev) {
       const mb = (z || []).find((u) => u.p === "mb");
       if (!mb) throw new Error("no Manitoba GHA at Porcupine Mountain (zones-mb.json missing?)");
       if (!mb.rows || !mb.rows.some((x) => x[0] === "Gray wolf") || !/Manitoba Hunting Guide/.test(mb.src)) throw new Error(`GHA 13's trip seasons have no dated rows (${JSON.stringify(mb.rows).slice(0, 80)})`);
+      // Fable's Hunting bug hunt (2026-12-10): GHA 5's general mule deer and white-tailed deer seasons read "(draw)" all
+      // season, because the rows' Sept part needs a draw moose licence. That part is its own row now.
+      const g5 = MB_ROWS.filter((x) => x[4].includes("5")).map((x) => x.slice(0, 4));
+      const names = (d) => page.evaluate(([rows, d]) => window.tfHunt.trip.openNames(rows, new Date(d)), [g5, d]);
+      const nov = await names("2026-11-12T12:00:00"), sep = await names("2026-09-25T12:00:00");
+      if (!nov.includes("Mule deer") || !nov.includes("White-tailed deer")) throw new Error(`GHA 5 on Nov 12 reads ${JSON.stringify(nov)}: the general deer seasons should show with no "(draw)"`);
+      if (!sep.includes("Mule deer (draw)")) throw new Error(`GHA 5 on Sept 25 reads ${JSON.stringify(sep)}: mule deer then needs a draw moose licence`);
+      const { FEB_END } = await import("./hunting-mb.mjs");
+      if (!MB_ROWS.some((x) => x[3].endsWith(FEB_END))) throw new Error("no Manitoba season ends on the last day of February");
     }, 100);
     // "Light and moon" wrote "5:40 PM" under a Today line saying "5:41 p.m.", and "PM" in French too.
     // Legal light showed three times in the Hunt panel: the TODAY line, the Hunting today card and Light and moon. alex
@@ -3958,6 +3967,58 @@ async function huntAlarmsCheck(platform) {
   results.push({ sport: "app", step: `${label} app: Hunting alarms ring with the app closed`, ok: !note, note, shot });
   console.log(`${note ? "✗" : "✓"} App builds: ${label} app: Hunting alarms ring with the app closed${note ? "\n    " + note : ""}`);
 }
+// Fable's Hunting bug hunt (2026-12-10). A1: once Find me had saved a place, the phone alarms stayed on it for good: a
+// hunter at another spot got that place's light times (Vancouver's at Fort St. John, 28 min early). A2: the alarm text was
+// written with today's clock offset, so after the Nov 1 clock change "Legal light ends at 6:33 p.m." meant 5:33. Here a
+// phone in Ontario on Oct 30 with Vancouver saved as the alarm place: the alarms must be the Ontario spot's, and every text
+// must name the hour the phone's clock shows on that day.
+async function huntAlarmClockCheck() {
+  // The phone is on Vancouver time and the spot is in Ontario: the texts must follow the spot's own zone (from the
+  // weather answer, a stand-in here), clock change included.
+  const p = await phone({ ...PHONE, timezoneId: "America/Vancouver" }), { page } = p;
+  let note = "";
+  try {
+    await page.clock.install({ time: new Date("2026-10-30T10:00:00-04:00") });
+    await page.clock.resume();
+    const hours = Array.from({ length: 13 }, (_, i) => `2026-10-30T${String(10 + i).padStart(2, "0")}:00`), h = (v) => hours.map(() => v);
+    await page.route(/api\.open-meteo\.com/, (r) => r.fulfill({ contentType: "application/json", headers: { "access-control-allow-origin": "*" }, body: JSON.stringify({
+      latitude: 44.05, longitude: -79.2, timezone: "America/Toronto", timezone_abbreviation: "EDT", utc_offset_seconds: -14400,
+      current: { time: "2026-10-30T10:00", temperature_2m: 6, apparent_temperature: 4, precipitation: 0, weather_code: 1, wind_speed_10m: 6, wind_direction_10m: 200, wind_gusts_10m: 12, cloud_cover: 30 },
+      hourly: { time: hours, temperature_2m: h(6), precipitation_probability: h(10), wind_speed_10m: h(6), wind_direction_10m: h(200), wind_gusts_10m: h(12), weather_code: h(1) } }) }));
+    await p.ctx.addInitScript(appStandIn, { platform: "ios", keys: FIRST_FULL.keys, admin: false, photos: "sharp" });
+    await p.ctx.addInitScript(() => {
+      const C = window.Capacitor, ln = (window.__ln = { sched: [] }), rp = C.registerPlugin;
+      const LN = { checkPermissions: async () => ({ display: "granted" }), requestPermissions: async () => ({ display: "granted" }),
+        schedule: async (o) => { ln.sched.push(o.notifications); }, cancel: async () => {} };
+      C.PluginHeaders = [...(C.PluginHeaders || []), { name: "LocalNotifications" }];
+      C.registerPlugin = (n) => (n === "LocalNotifications" ? LN : rp(n));
+      localStorage.setItem("tf:huntAlarms", JSON.stringify({ on: { legalEnd: true }, before: 15, at: { lat: 49.28, lon: -123.12 } }));
+      localStorage.removeItem("tf:huntAlarmIds");
+    });
+    await page.goto(SITE + "index.html", { waitUntil: "domcontentloaded", timeout: 60_000 });
+    await page.waitForSelector("#sportMapBtn", { timeout: 30_000 });
+    if (await page.locator("dialog.tf-terms [data-terms=ok]").click({ timeout: 6000 }).then(() => true, () => false)) await wait(500);
+    await page.keyboard.press("Escape").catch(() => {});
+    await page.evaluate(() => { const el = document.getElementById("sport"); el.value = "hunt"; el.dispatchEvent(new Event("change")); });
+    await page.waitForFunction(() => document.body.classList.contains("sport-hunt") && window.tfHunt && window.tfHunt.spot, null, { timeout: 15_000 });
+    await page.evaluate(() => window.tfHunt.spot(44.05, -79.2));   // north of Toronto, Ontario
+    // The Ontario spot's evening alarm rings about 3 p.m. on the Vancouver clock (Vancouver's own: about 6 p.m.).
+    const ont = () => (window.__ln.sched.filter((l) => l.length && Math.abs(new Date(l[0].schedule.at).getHours() - 15) <= 1).at(-1) || [])
+      .map((x) => ({ body: x.body, shown: new Date(new Date(x.schedule.at).valueOf() + 15 * 60000).toLocaleTimeString("en-CA", { hour: "numeric", minute: "2-digit", timeZone: "America/Toronto" }) }));
+    await page.waitForFunction((f) => (0, eval)(f)().length > 0, `(${ont})`, { timeout: 12_000 })
+      .catch(() => { throw new Error("the phone alarms stayed on the saved place (Vancouver) after the spot moved to Ontario"); });
+    // The spot's weather (its time zone) comes in after the first set: the alarms are set again with it.
+    await page.waitForFunction((f) => { const l = (0, eval)(f)(); return l.length >= 5 && l.every((x) => x.body.includes(`at ${x.shown}`)); }, `(${ont})`, { timeout: 12_000 }).catch(() => {});
+    const list = await page.evaluate((f) => (0, eval)(f)(), `(${ont})`);
+    const bad = list.filter((x) => !x.body.includes(`at ${x.shown}`));
+    if (bad.length) throw new Error(`${bad.length} of ${list.length} alarm texts name another hour than the spot's clock, e.g. "${bad[0].body}" for ${bad[0].shown}`);
+    if (list.length < 5) throw new Error(`only ${list.length} alarms set for 7 days`);
+  } catch (e) { note = String(e.message || e).split("\n")[0].slice(0, 200); }
+  note = [note, ...p.errors].filter(Boolean).join(" · ");
+  await p.ctx.close().catch(() => {});
+  results.push({ sport: "app", step: "iPhone app: Hunting alarms follow the spot and the clock change", ok: !note, note, shot: "" });
+  console.log(`${note ? "✗" : "✓"} App builds: iPhone app: Hunting alarms follow the spot and the clock change${note ? "\n    " + note : ""}`);
+}
 // Possible new trails on a saved ride (alex 2026-12-06, a Pemberton ride on his iPhone: "Couldn't check this ride for new
 // trails (OpenStreetMap was too busy)"). The backup Overpass server answered every query with a database error, and the
 // check asked for "every way within 60 m of this 1,500-point line", heavy enough that the main server refused it too.
@@ -4255,6 +4316,7 @@ await findsCheck().catch((e) => results.push({ sport: "app", step: "Possible new
 await rideSurvivesCheck().catch((e) => results.push({ sport: "app", step: "A ride keeps recording if the app closes (no-signal map crash)", ok: false, note: String(e.message || e).slice(0, 200), shot: "" }));
 await usagePrivateCheck().catch((e) => results.push({ sport: "app", step: "Usage holds nothing personal", ok: false, note: String(e.message || e).slice(0, 200), shot: "" }));
 await sentryPrivateCheck().catch((e) => results.push({ sport: "app", step: "Crash reports (Sentry) only after Share, nothing personal", ok: false, note: String(e.message || e).slice(0, 200), shot: "" }));
+await huntAlarmClockCheck().catch((e) => results.push({ sport: "app", step: "iPhone app: Hunting alarms follow the spot and the clock change", ok: false, note: String(e.message || e).slice(0, 200), shot: "" }));
 for (const pf of ["ios", "android"]) await huntAlarmsCheck(pf).catch((e) => results.push({ sport: "app", step: `${pf === "ios" ? "iPhone" : "Android"} app: Hunting alarms ring with the app closed`, ok: false, note: String(e.message || e).slice(0, 200), shot: "" }));
 for (const kind of ["ios", "iosu", "android", "web"]) await appBuild(kind);
 }
@@ -4862,6 +4924,51 @@ async function closedCards() {
     }, 300);
     await p.ctx.close();
   }
+  if (SPORTS.includes("fish")) await fishShutCheck();
+}
+// A lake closed today by its own rule (Fishing review A1 + A2, 2026-12-10): on Dec 10 "Where to fish today" put Alta Lake
+// first while BC's synopsis reads "No Fishing Dec 1-Mar 31" for it, and its card invited a fishing trip. The page's clock
+// is set to Dec 10 2026 (closed) and then Jul 10 2026 (open): the card must lead with the closure on the first and show its
+// trip button on the second, and Where to fish today must leave it out on the first. The synopsis reader itself is checked
+// on lines from the synopsis that close all of a water, part of a river, or only some months.
+async function fishShutCheck() {
+  const p = await phone(), { page } = p;
+  const ALTA = [50.1127, -122.9822];
+  await step(p, "cards", "Fishing: a lake closed today by its own rule leads with it and leaves Where to fish today", async () => {
+    await page.clock.setFixedTime(new Date("2026-12-10T19:00:00Z"));
+    await page.goto(SITE + "index.html", { waitUntil: "domcontentloaded", timeout: 60_000 });
+    await page.waitForSelector("#sportMapBtn", { timeout: 30_000 });
+    await page.locator("dialog.tf-terms [data-terms=ok]").click({ timeout: 6000 }).catch(() => {});
+    await wait(500);
+    await page.keyboard.press("Escape").catch(() => {});
+    await tap(page, "#sportMapBtn");
+    await tap(page, "#sportMenu [data-sport=fish]");
+    await page.waitForFunction(() => window.tfFish && window.tfFish.trip && window.tfFish.trip.bcShut, null, { timeout: 15_000 });
+    const lines = await page.evaluate(() => { const f = window.tfFish.trip.bcShut; return {
+      all: f("No Fishing Dec 1-Mar 31"), year: f("No Fishing"), summer: f("No Fishing July 15-Aug 31"), part: f("No Fishing from the falls to the bridge, Dec 1-Mar 31"),
+      first: f("No Fishing Dec 1-May 31, No Fishing from Menzies Bay to Morton Lake"), two: f("No Fishing Dec 1-May 31 and July 15-Aug 31") }; });
+    const want = { all: true, year: true, summer: false, part: false, first: true, two: true };
+    const bad = Object.keys(want).filter((k) => !!lines[k] !== want[k]);
+    if (bad.length) throw new Error(`synopsis lines read wrong on Dec 10: ${bad.join(", ")}`);
+    await page.evaluate(([a, b]) => { window.tfLeaflet.setView([a, b], 13); window.tfFish.spot(a, b, "Alta Lake"); }, ALTA);
+    await page.waitForFunction(() => { const s = document.querySelector("#fsSpot .fs-stop"); return s && /Closed to fishing now/.test(s.textContent); }, null, { timeout: 20_000 })
+      .catch(() => { throw new Error("Alta Lake's card on Dec 10 doesn't lead with \"Closed to fishing now\" (its rule: No Fishing Dec 1-Mar 31)"); });
+    await wait(1500);
+    const r = await page.evaluate(() => ({ trip: [...document.querySelectorAll("#fsSpot .tp-place-go")].filter((e) => e.offsetParent).length,
+      bait: (document.getElementById("fsBait") || {}).textContent || "", today: (document.getElementById("fsToday") || {}).textContent || "" }));
+    if (r.trip) throw new Error("Alta Lake's card on Dec 10 still shows Plan a fishing trip here");
+    if (r.bait.trim()) throw new Error("Alta Lake's card on Dec 10 still shows What to use");
+    if (/Alta Lake/.test(r.today)) throw new Error("Where to fish today lists Alta Lake on Dec 10");
+  }, 300);
+  await step(p, "cards", "Fishing: the same lake in July shows its trip button", async () => {
+    await page.clock.setFixedTime(new Date("2026-07-10T19:00:00Z"));
+    await page.evaluate(([a, b]) => window.tfFish.spot(a, b, "Alta Lake"), ALTA);
+    await page.waitForFunction(() => document.querySelector("#fsSpot .tp-place-go"), null, { timeout: 15_000 })
+      .catch(() => { throw new Error("no trip button on Alta Lake in July (renamed? then the check above can't see it either)"); });
+    await wait(2500);
+    if (await page.evaluate(() => !!document.querySelector("#fsSpot .fs-stop"))) throw new Error("Alta Lake's card says closed in July");
+  }, 300);
+  await p.ctx.close();
 }
 
 // ---------- Loops: as long as asked, from a parking lot, no bike park trails (alex 2026-12-01) ----------
