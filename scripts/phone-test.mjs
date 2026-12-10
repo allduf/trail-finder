@@ -2524,8 +2524,8 @@ async function frenchTurnsCheck() {
     want(T.say("In 900 metres, your destination is on the right."), "Dans 900 mètres, votre destination est à droite.", "spoken turn ahead");
     want(T.t("Saved routes:"), "Trajets enregistrés:", "a word with a colon after it");
   }
-  if (!/text = spoken\(text\)/.test(nav) || !/u\.lang = SAY_FR \? "fr-CA"/.test(nav)) problems.push("navigate.js sayNow no longer says the French words with a French voice");
-  if (!/NATIVE_LANG = NATIVE_VOICE && [^\n]*"voice"/.test(nav)) problems.push("navigate.js sends French to app builds without a French voice (TrailGps voice)");
+  if (!/text\s*=\s*spoken\(text\)/.test(nav) || !/u\.lang\s*=\s*SAY_FR\s*\?\s*"fr-CA"/.test(nav)) problems.push("navigate.js sayNow no longer says the French words with a French voice");
+  if (!/NATIVE_LANG\s*=\s*NATIVE_VOICE\s*&&[^\n]*"voice"/.test(nav)) problems.push("navigate.js sends French to app builds without a French voice (TrailGps voice)");
   results.push({ sport: "moto", step: "Turns in French: turn list, turn on the map and the voice", ok: !problems.length, note: problems.join(" · "), shot: "" });
   console.log(`${problems.length ? "✗" : "✓"} Moto: turns in French${problems.length ? "\n    " + problems.join("\n    ") : ""}`);
 }
