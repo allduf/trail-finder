@@ -1263,8 +1263,8 @@ body.sport-hunt .leaflet-container .leaflet-control-attribution:not(.open) { max
     const local = (d) => { const x = new Date(d.valueOf() + tzOff()); return x.getUTCHours() + x.getUTCMinutes() / 60; };
     const h = t ? +t.slice(11, 13) + 0.5 : local(new Date());
     return h >= local(s.rise) + 2 && h < local(s.set) - 1
-      ? "⬆ Thermals likely rising: your scent drifts uphill, so stay above the animals."
-      : "⬇ Thermals likely sinking: your scent drifts downhill, so stay below the animals.";
+      ? "Thermals likely rising: your scent drifts uphill, so stay above the animals."
+      : "Thermals likely sinking: your scent drifts downhill, so stay below the animals.";
   }
   const wxCache = new Map();
   async function loadWeather() {
@@ -1391,7 +1391,9 @@ body.sport-hunt .leaflet-container .leaflet-control-attribution:not(.open) { max
     $("hnWindBig").textContent = calm ? "Light and variable" : `From the ${compass(w.dir)}, ${sp} km/h`;
     $("hnWindTxt").textContent = calm ? "Little wind: your scent follows the thermals (below)." : `Your scent drifts ${compass(to)} (the orange cone). Approach from the ${compass(to)}, into the wind.`;
     if ($("hnHourLbl")) $("hnHourLbl").innerHTML = w.t ? `Wind at <b>${hourLabel(w.t)}</b>` : "Wind <b>now</b> · slide for later";
-    $("hnTherm").textContent = thermals(w.t);
+    // Thermals only lead the scent when the wind is light (the calm line points to them): at 32 km/h the card said "drifts NE" and "drifts uphill" one under the
+    // other (Fable Hunting bug hunt B4, 2026-12-10).
+    $("hnTherm").textContent = calm ? thermals(w.t) : "";
   }
   function locate(btn) {
     if (!navigator.geolocation) { hint("This browser can't share your location."); return; }
@@ -1444,13 +1446,32 @@ body.sport-hunt .leaflet-container .leaflet-control-attribution:not(.open) { max
     }
     return any;
   }
+  // Every range in the text has a year and all of them ended before `now`: this season's file is over and next
+  // season's dates aren't read yet. A trip next fall read "Not on your dates" for every Quebec species (Fable Hunting
+  // bug hunt B5, 2026-12-10).
+  function datesPast(text, now = new Date()) {
+    let any = false;
+    for (const [, , y] of String(text).matchAll(RANGE)) {
+      const m = y.match(/([A-Za-z]{3})[a-z]*\.?\s*(\d{1,2}),?\s*(\d{4})/), mo = m && MONTHS[m[1].toLowerCase()];
+      if (mo == null || now < new Date(+m[3], mo, +m[2] + 1)) return false;
+      any = true;
+    }
+    return any;
+  }
   // The species in season today, by name. A species open today only through a draw, lottery or permit says so: an
   // Alberta "special licence (draw)" antlerless elk season read as "In season today: Elk" (Hunting review 2026-12-06).
-  const byDraw = (r) => /\b(draw|lottery|special licence|limited entry)\b/i.test(`${r[1] || ""} ${r[2] || ""}`);
+  // Seasons that need a permit or a tag say so too: "In season today: Wood bison" read like a general season (Fable
+  // Hunting bug hunt B3, alex chose 2026-12-10 "Yes, add (permit) or (tag)").
+  // Only wording that says this season needs one: a tag named in a footnote ("an elk archery tag is also needed" on a
+  // deer row, the wolf/coyote tag's dates) doesn't make the season a tag season.
+  const MARKS = [["draw", /\b(draw|lottery|special licence|limited entry)\b/i], ["permit", /\bpermit needed\b|\(permit\)|\bpermit by\b|\bauthori[sz]ation needed\b/i],
+    ["tag", /\btags"? are valid\b|\btags are valid\b|controlled hunter numbers/i]];   // wording-ok
+  const markOf = (r) => { const t = `${r[1] || ""} ${r[2] || ""}`, m = MARKS.find(([, re]) => re.test(t)); return m ? m[0] : ""; };
   function openNames(rows, now = new Date()) {
     const by = new Map();
     for (const r of rows || []) if (openNow(r[3], now)) (by.get(r[0]) || by.set(r[0], []).get(r[0])).push(r);
-    return [...by.entries()].map(([sp, rs]) => (rs.every(byDraw) ? `${sp} (draw)` : sp));
+    // A species gets a mark only when every season open today for it needs one (the first kind in MARKS' order).
+    return [...by.entries()].map(([sp, rs]) => { const ms = rs.map(markOf); return ms.every(Boolean) ? `${sp} (${MARKS.find(([k]) => ms.includes(k))[0]})` : sp; });
   }
   // foot: where the seasons were read from (the note under the list).
   function seasonsHtml(label, rows, foot) {
@@ -1562,6 +1583,7 @@ body.sport-hunt .leaflet-container .leaflet-control-attribution:not(.open) { max
     // Summary first (zone, land, what's open, warnings); the details fold below it.
     const open = new Set(), folds = [], rules = [], warn = [];
     let known = false;   // season dates read for a zone here (not in every province yet)
+    let live = false;    // some of them still to come (not all this season's, ended)
     const zecRows = (x) => sqc && sqc.zec && sqc.zec[String(x.n).replace(/^Zec\s+(?:de la |de l'|de l’|du |des |de )?/i, "")];
     for (const u of z) {
       let rows = null;
@@ -1572,7 +1594,7 @@ body.sport-hunt .leaflet-container .leaflet-control-attribution:not(.open) { max
       else if (u.p === "mb") rows = mbRows(smb, u.id);
       else if (sx[u.p]) rows = sx[u.p].wmu[u.id];
       for (const n of openNames(rows)) open.add(n);
-      if (rows && rows.length) known = true;
+      if (rows && rows.length) { known = true; if (!rows.every((r) => datesPast(r[3]))) live = true; }
       if (u.p === "ab" || u.p === "bc") folds.push(seasonsHtml(`${u.p === "ab" ? "WMU" : "MU"} ${u.id}`, rows, seasonFoot(u, u.p === "ab" ? AB_REGS : regionPdf(u))), drawsHtml(u, draws, l), harvestHtml(u, harvest));
       else if (u.p === "qc" || u.p === "on") folds.push(seasonsHtml(zoneName(u), rows, seasonFoot(u, u.p === "qc" ? (sqc && sqc.url) || QC_REGS : PV.on.regs)));
       else if (u.p === "mb") folds.push(rows ? seasonsHtml(zoneName(u), rows, mbFoot(smb)) : "", mbHtml(u, smb));
@@ -1607,12 +1629,12 @@ body.sport-hunt .leaflet-container .leaflet-control-attribution:not(.open) { max
         : x.k === "zec" ? `ZEC ${x.n.replace(/^Zec\s+/i, "")}: register` : x.k === "outfit" ? "Outfitter only" : k.label;
       warn.push(`<span class="hn-chip" style="--c:${k.color}">${esc(say)}</span>`);
     }
-    for (const n of [...open]) if (open.has(n.replace(/ \(draw\)$/, "")) && n.endsWith(" (draw)")) open.delete(n);   // one unit general, the next by draw: the general one
+    for (const n of [...open]) { const m = / \((draw|permit|tag)\)$/.exec(n); if (m && open.has(n.slice(0, -m[0].length))) open.delete(n); }   // one unit general, the next by draw, permit or tag: the general one
     spotOpen = known ? [...open] : null;
     const name = z.map((u) => `${esc(zoneName(u, true))}${u.p !== "qc" && zoneSub(u) ? ` · ${esc(zoneSub(u))}` : ""}${u.cwd ? " · CWD surveillance zone" : ""}`).join(" / ");
     el.innerHTML = `<header>${svg(IC.pin)}<h3>This spot</h3>${window.tfTutorials && window.tfTutorials.has ? window.tfTutorials.button("hunt-spot", "Watch how it works", { small: true }) : ""}${window.tfShareBtn ? window.tfShareBtn(lat, lon, { sport: "hunt" }) : ""}<button type="button" class="hn-x" data-back-close aria-label="Close">${svg(IC.x, 14)}</button></header>
       ${stop ? stopHtml(stop) : ""}<p class="hn-zone">${name || (pvHere.length ? `${esc(PV[pvHere[0]].name)}: no hunting zone here on the map` : "Outside the hunting zones on the map")}</p>
-      <div class="hn-chips">${known && !(stop && stop.rank > 2) ? `<span class="hn-chip hn-season" style="--c:${open.size ? "#2f9e44" : "var(--line)"}">${open.size ? `In season today: ${esc([...open].slice(0, 3).join(", "))}${open.size > 3 ? ` +${open.size - 3} more` : ""}` : "No general season today"}</span>` : ""}<span id="hnLand"></span>${warn.join("")}</div>
+      <div class="hn-chips">${known && !(stop && stop.rank > 2) ? `<span class="hn-chip hn-season" style="--c:${open.size ? "#2f9e44" : "var(--line)"}">${open.size ? `In season today: ${esc([...open].slice(0, 3).join(", "))}${open.size > 3 ? ` +${open.size - 3} more` : ""}` : (live ? "No general season today" : "Next season's dates aren't out yet")}</span>` : ""}<span id="hnLand"></span>${warn.join("")}</div>
       <p class="hn-lot" id="hnLot" hidden></p>
       ${folds.join("")}
       <details${z.length ? "" : " open"}><summary>Rules here</summary><ul class="hn-list">${rules.join("") || "<li>No hunting zone found here: check the province's or territory's regulations.</li>"}</ul></details>
@@ -2348,7 +2370,7 @@ body.sport-hunt .leaflet-container .leaflet-control-attribution:not(.open) { max
     },
     // The Hunting trip (hunting-trip.js, on trip-core.js): the light, moon, seasons and rules it builds each day from.
     trip: {
-      ORANGE, svg, IC, compass: (d) => DIRS[Math.round((((d % 360) + 360) % 360) / 45) % 8], openNow, openNames, PHASES,
+      ORANGE, svg, IC, compass: (d) => DIRS[Math.round((((d % 360) + 360) % 360) / 45) % 8], openNow, openNames, datesPast, PHASES,
       // Sunrise, sunset and the moon on a date (YYYY-MM-DD) at a place: on the place's own clock when its UTC offset (ms,
       // from the weather) is given, else on this device's clock (a phone set to another time zone counted the wrong day).
       skyOn(lat, lon, date, placeOff) {

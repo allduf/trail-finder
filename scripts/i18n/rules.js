@@ -313,6 +313,8 @@
     [/^Draw only: (.+)$/, "Tirage seulement : $1"],
     [/^LEH zone: (.+)$/, function (m, s) { return "Zone d'accès limité (LEH) : " + tl(s); }],
     [/^(.+) \(draw\)$/, function (m, s) { return tt(s) + " (tirage)"; }],
+    [/^(.+) \(permit\)$/, function (m, s) { return tt(s) + " (permis)"; }],
+    [/^(.+) \(tag\)$/, function (m, s) { return tt(s) + " (étiquette)"; }],
     // Manitoba seasons (hunting.js mbHtml, mbFoot)
     [/^Licence notes in GHA (.+)$/, "Notes sur les permis, zone de chasse $1"],
     [/^Big game dates typed in from the$/, "Dates du gros gibier saisies à partir du"],
