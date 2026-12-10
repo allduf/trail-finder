@@ -246,6 +246,8 @@ window.tfDragSort = (root, o) => {
   const avyWho = (f, lat, lon) => (isJan(f, lat, lon) ? "the Japan Avalanche Network" : "Avalanche Canada");
   const avyWhose = (f, lat, lon) => (isJan(f, lat, lon) ? "the Japan Avalanche Network's" : "Avalanche Canada's");
   const cap = (x) => x.charAt(0).toUpperCase() + x.slice(1);
+  // A Japan Avalanche Network bulletin whose one day (its Japan date) is before today's: kept as their latest (trimDays).
+  const janPast = (f) => !!f && /^jan-/.test(f.id || "") && f.days?.length === 1 && !!f.days[0].date && f.days[0].date < localDay();
   // A local avalanche report on the area (Niseko Avalanche Info, scripts/niseko-avalanche.mjs: no danger rating, text
   // only), for a spot inside its own ring: its English text as written, with its number, date and link. Over 30 hours old
   // it says a newer one may be out; the data job drops it after 4 days.
@@ -5099,7 +5101,7 @@ body:not(.sport-ski) details.legend.sk-key { display: none !important; }
     let best = null;
     const k = Math.cos((lat * Math.PI) / 180);
     for (const a of avy?.areas || []) {
-      if (!a.forecast || !a.forecast.days?.length || !a.box) continue;
+      if (!a.forecast || !a.forecast.days?.length || !a.box || fcExpired(a.forecast)) continue;
       if (lat < a.box[0] - 3 || lat > a.box[2] + 3 || lon < a.box[1] - 6 || lon > a.box[3] + 6) continue;
       for (const p of a.polys) for (const [y, x] of p) {
         const km = Math.hypot(y - lat, (x - lon) * k) * 111;
@@ -5126,6 +5128,9 @@ body:not(.sport-ski) details.legend.sk-key { display: none !important; }
     const c = map.getCenter(), at = areaAt(c.lat, c.lng), f = at && at.forecast && at.forecast.days && at.forecast.days.length ? at.forecast : !example && nearestArea(c.lat, c.lng)?.a.forecast;
     // No forecast near (far from every area): the day already shown, or today.
     if (!f) return (dayDate = dayDate && dayDate >= localDay() ? dayDate : localDay());
+    // A Japan Avalanche Network bulletin kept past its date (janPast) never moves the day shown back to it: the day stays
+    // today, and dayOf gives that area its last bulletin (expired once past validUntil) while other areas keep today's.
+    if (janPast(f)) return (dayDate = localDay());
     // The day shown stays while the forecast in the middle has it (fewer changes going back and forth over a line).
     if (dayDate && f.days.some((x) => x.date === dayDate)) return dayDate;
     const x = f.days[Math.min(day, f.days.length - 1)];
@@ -5133,6 +5138,7 @@ body:not(.sport-ski) details.legend.sk-key { display: none !important; }
   }
   const dayOf = (f) => {
     if (!f || !f.days || !f.days.length) return null;
+    if (janPast(f) && (!dayDate || dayDate === localDay())) return f.days[0];
     if (dayDate && f.days.every((x) => x.date)) return f.days.find((x) => x.date === dayDate) || null;
     return f.days[Math.min(day, f.days.length - 1)] || null;
   };

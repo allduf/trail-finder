@@ -18,6 +18,9 @@ const clean = (s) => String(s || "").replace(/<[^>]+>/g, " ").replace(/&nbsp;/g,
   .replace(/&#8220;|&#8221;|&quot;/g, '"').replace(/&#8211;|&#8212;/g, "-").replace(/&amp;/g, "&").replace(/&lt;/g, "<").replace(/&gt;/g, ">")
   .replace(/&#\d+;/g, " ").replace(/\s+/g, " ").trim();
 
+// Long reports end at the last sentence that fits, with "…" so it shows it was cut (the link has the rest).
+const cut = (t, n) => (t.length <= n ? t : t.slice(0, Math.max(t.lastIndexOf(". ", n), t.lastIndexOf("\n\n", n), n / 2) + 1).trim() + " …");
+
 export function parsePost(p, now = Date.now()) {
   if (!p || !p.content) return null;
   const issued = new Date(String(p.date_gmt || "") + "Z");
@@ -30,7 +33,7 @@ export function parsePost(p, now = Date.now()) {
   const no = (/Avalanche Info No\.\s*(\d+)/i.exec(clean(p.title && p.title.rendered)) || [])[1];
   if (!no) return null;
   return { owner: "Niseko Avalanche Institute", title: "Niseko Avalanche Info", no, issued: issued.toISOString(),
-    url: /^https:\/\/niseko\.nadare\.info\//.test(p.link || "") ? p.link : "https://niseko.nadare.info/", text: en.join("\n\n").slice(0, 3000) };
+    url: /^https:\/\/niseko\.nadare\.info\//.test(p.link || "") ? p.link : "https://niseko.nadare.info/", text: cut(en.join("\n\n"), 3000) };
 }
 
 export async function buildNisekoAvalanche({ log = console.log, file = "", now = Date.now() } = {}) {

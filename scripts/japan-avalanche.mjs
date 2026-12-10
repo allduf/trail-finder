@@ -20,7 +20,7 @@ export const JAN_AREAS = [
   [7, "Central Hokkaido (Japan)", [[43.82, 142.30], [43.82, 143.05], [43.22, 143.05], [43.22, 142.30]]],
   // SW Hokkaido: JAN's bulletin names the Niseko, Shiribetsu (Rusutsu) and Yoichi (Kiroro, Mt Yoichi) areas; the ring
   // stopped at 43.00 N until 2026-12-10, leaving Kiroro (43.08 N) without the rating its bulletin gives.
-  [6, "SW Hokkaido (Japan)", [[43.25, 140.40], [43.25, 141.10], [42.68, 141.10], [42.68, 140.40]]],
+  [6, "SW Hokkaido (Japan)", [[43.15, 140.40], [43.15, 141.04], [42.68, 141.04], [42.68, 140.40]]],
 ];
 const LEVEL = { low: 1, moderate: 2, considerable: 3, high: 4, extreme: 5 };
 // A bulletin older than this is last season's: shown as no bulletin. Younger ones are kept, so a card still has the last one

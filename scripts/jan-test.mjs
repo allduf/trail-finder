@@ -42,7 +42,7 @@ ok(swapped.problems.every((p) => p.likelihood === "possible"), "likelihood with 
 const inRing = (lat, lon, pts) => { let c = false; for (let i = 0, j = pts.length - 1; i < pts.length; j = i++) { const [yi, xi] = pts[i], [yj, xj] = pts[j]; if ((yi > lat) !== (yj > lat) && lon < ((xj - xi) * (lat - yi)) / (yj - yi) + xi) c = !c; } return c; };
 const sw = JAN_AREAS.find((a) => a[0] === 6)[2];
 for (const [n, la, lo] of [["Kiroro", 43.08, 140.985], ["Mt Yoichi", 43.08, 141.02], ["Niseko Annupuri", 42.86, 140.66], ["Rusutsu", 42.75, 140.89]]) ok(inRing(la, lo, sw), `${n} inside SW Hokkaido`);
-ok(!JAN_AREAS.some((a) => inRing(43.06, 141.35, a[2])), "Sapporo outside every area");
+for (const [n, la, lo] of [["Sapporo", 43.06, 141.35], ["Sapporo Kokusai", 43.075, 141.095], ["Asarigawa", 43.15, 141.07], ["Otaru Tenguyama", 43.185, 140.98]]) ok(!JAN_AREAS.some((a) => inRing(la, lo, a[2])), `${n} outside every area (the bulletin doesn't name it)`);
 
 const n = parsePost(JSON.parse(F("niseko-115.json"))[0], Date.parse("2026-03-31T12:00:00Z"));
 ok(n && n.no === "115" && /^Mountain base: \+2°C/.test(n.text) && !JA.test(n.text), `Niseko report ${n && n.no}`);
