@@ -474,7 +474,7 @@ ${P} .tp-photoadd { display: flex; justify-content: center; margin-top: 6px; pad
   function alertIcs(t) {
     const pl = planOf(t), at = new Date(pl.help), who = pl.who || "your friend";
     // The trip's own emergency number (110 in Japan, risk.js tfSOS; guarded for an old cached risk.js).
-    const sos = t.hut && window.tfSOS ? window.tfSOS(t.hut.lat, t.hut.lon).tel : "911";
+    const at0 = t.hut ? [t.hut.lat, t.hut.lon] : t.way && t.way.line && t.way.line[0], sos = at0 && window.tfSOS ? window.tfSOS(at0[0], at0[1]).tel : "911";
     return ics([`UID:tf-trip-${t.id}@trail-finder`, `DTSTAMP:${stamp(new Date())}`, `DTSTART:${stamp(at)}`, `DTEND:${stamp(new Date(at.getTime() + 30 * 60000))}`,
       `SUMMARY:${icsEsc(`Heard from ${who}? (${title(t)} trip)`)}`, ...(t.hut ? [`GEO:${t.hut.lat.toFixed(5)};${t.hut.lon.toFixed(5)}`] : []),
       `DESCRIPTION:${icsEsc(`Not heard from ${who} yet? If they haven't told you they're back, call ${sos} and say they're overdue on ${K.w.overdue}.\n\n${K.planText(t, pl)}`)}`,

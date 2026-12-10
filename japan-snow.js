@@ -6,6 +6,24 @@
 //    Government of Japan Standard Terms of Use, compatible with CC BY 4.0). Circle markers, so the 3D map copies them.
 //  - 🗾 Japan topo map (GSI): the Geospatial Information Authority of Japan's standard map, Japan's official 1:25,000
 //    topo with summer trails, huts, contours and place names, over the photos on the flat map (credit GSI).
+// JMA's warnings file for one office (bosai/warning/data/r8/<office>.json: one report per kind of hazard) -> per town
+// code, the codes in force (any status but lifted 解除 or none なし: a downgrade still counts), and the newest report's
+// time. An empty or odd file throws, so the saved copy stays (never "none" from a file that said nothing); a town the
+// file doesn't name has no entry (the card says "not in JMA's file", never "none"). Outside the page's guard so
+// scripts/jan-test.mjs can check it.
+window.tfJmaParse = (list) => {
+  if (!Array.isArray(list) || !list.length) throw new Error("empty");
+  const towns = {}; let latest = "";
+  for (const rep of list) {
+    if (rep && rep.reportDatetime > latest) latest = rep.reportDatetime;
+    for (const it of (rep && rep.warning && rep.warning.class20Items) || []) {
+      const t = towns[it.areaCode] || (towns[it.areaCode] = []);
+      for (const k of it.kinds || []) if (k.code && k.status && k.status !== "解除" && !/なし/.test(k.status) && !t.includes(k.code)) t.push(k.code);
+    }
+  }
+  if (!latest) throw new Error("no reports");
+  return { towns, latest };
+};
 (() => {
   "use strict";
   const map = window.tfLeaflet;
@@ -142,17 +160,18 @@ dialog.jps-dlg a { color: var(--accent); font-weight: 600; }`;
   const TOWNS = [["0140000", "016000", "Kutchan", 42.86, 140.70], ["0139500", "016000", "Niseko", 42.86, 140.66], ["0139700", "016000", "Rusutsu", 42.75, 140.89],
     ["0139600", "016000", "Makkari", 42.77, 140.80], ["0140900", "016000", "Akaigawa (Kiroro)", 43.08, 140.98],
     ["0145800", "012000", "Higashikawa (Asahidake)", 43.66, 142.80], ["0145900", "012000", "Biei", 43.52, 142.58], ["0146000", "012000", "Kamifurano", 43.42, 142.65],
-    ["0122900", "012000", "Furano", 43.32, 142.35], ["2048500", "200000", "Hakuba", 36.70, 137.84], ["2048600", "200000", "Otari", 36.79, 137.87],
+    ["0122900", "012000", "Furano", 43.32, 142.35], ["2048500", "200000", "Hakuba", 36.70, 137.84], ["2048600", "200000", "Otari", 36.79, 137.87], ["2021200", "200000", "Omachi (Kashimayari)", 36.62, 137.80],
     ["2056300", "200000", "Nozawa Onsen", 36.92, 138.44], ["2056100", "200000", "Yamanouchi (Shiga Kogen)", 36.74, 138.50], ["1521700", "150000", "Myoko", 36.88, 138.18],
-    ["1546100", "150000", "Yuzawa", 36.93, 138.80]];
+    ["1546100", "150000", "Yuzawa", 36.86, 138.78]];
   // JMA's codes for the kinds that matter on snow (from its warning page, 2026-12-10), with its Japanese name.
   const KIND = { "22": ["Avalanche advisory", "なだれ注意報"], "12": ["Heavy snow advisory", "大雪注意報"], "06": ["Heavy snow warning", "大雪警報"],
     "36": ["Heavy snow emergency warning", "大雪特別警報"], "13": ["Snowstorm advisory", "風雪注意報"], "02": ["Blizzard warning", "暴風雪警報"],
     "32": ["Blizzard emergency warning", "暴風雪特別警報"], "15": ["Strong wind advisory", "強風注意報"], "05": ["Storm warning", "暴風警報"],
     "35": ["Storm emergency warning", "暴風特別警報"], "26": ["Snow accretion advisory", "着雪注意報"], "25": ["Icing advisory", "着氷注意報"],
-    "20": ["Dense fog advisory", "濃霧注意報"], "17": ["Snowmelt advisory", "融雪注意報"], "10": ["Heavy rain advisory", "大雨注意報"], "03": ["Heavy rain warning", "大雨警報"] };
+    "20": ["Dense fog advisory", "濃霧注意報"], "17": ["Snowmelt advisory", "融雪注意報"], "10": ["Heavy rain advisory", "大雨注意報"], "03": ["Heavy rain warning", "大雨警報"],
+    "33": ["Heavy rain emergency warning", "大雨特別警報"], "14": ["Thunderstorm advisory", "雷注意報"], "23": ["Low temperature advisory", "低温注意報"] };
   // Volcano alert levels in JMA's English words (codes 11-15 = Levels 1-5).
-  const VLEVEL = ["", "Level 1: potential for increased activity", "Level 2: do not approach the crater", "Level 3: do not approach the volcano", "Level 4: prepare to evacuate", "Level 5: evacuate"];
+  const VLEVEL = ["", "Level 1: potential for increased activity", "Level 2: do not approach the crater", "Level 3: do not approach the volcano", "Level 4: evacuation of the elderly and others", "Level 5: evacuate"];
   const NEAR_KM = 15;
   const km = (a, b, c, d) => Math.hypot(a - c, (b - d) * Math.cos((a * Math.PI) / 180)) * 111;
   const saved = (k) => { try { return JSON.parse(localStorage.getItem(k) || "null"); } catch { return null; } };
@@ -160,24 +179,21 @@ dialog.jps-dlg a { color: var(--accent); font-weight: 600; }`;
   // tried: the last ask per file, so a failed one (no signal) waits 2 minutes before the next (cards redraw on each answer).
   const alerts = {}, asking = {}, tried = {};
   const getOffice = (o) => {
-    const c = alerts[o] || (alerts[o] = saved("tf:jpWarn:" + o));
+    // A saved copy only in today's shape and under a day old (older: as good as none, like the Niseko report).
+    if (!alerts[o]) { const v = saved("tf:jpWarn:" + o); alerts[o] = v && v.towns && typeof v.towns === "object" && v.at > 0 ? v : null; }
+    if (alerts[o] && Date.now() - alerts[o].at > 24 * 3600e3) alerts[o] = null;
+    const c = alerts[o];
     if (asking[o] || (c && Date.now() - c.at < 10 * 60e3) || Date.now() - (tried[o] || 0) < 2 * 60e3) return asking[o] || Promise.resolve();
     tried[o] = Date.now();
     asking[o] = fetch(`https://www.jma.go.jp/bosai/warning/data/r8/${o}.json`, { cache: "no-cache" }).then((r) => { if (!r.ok) throw new Error(r.status); return r.json(); }).then((list) => {
-      const towns = {}; let latest = "";
-      for (const rep of Array.isArray(list) ? list : []) {
-        if (rep.reportDatetime > latest) latest = rep.reportDatetime;
-        for (const it of (rep.warning && rep.warning.class20Items) || []) {
-          const t = towns[it.areaCode] || (towns[it.areaCode] = []);
-          for (const k of it.kinds || []) if (k.code && k.status && k.status !== "解除" && !/なし/.test(k.status) && !t.includes(k.code)) t.push(k.code);
-        }
-      }
+      const { towns, latest } = window.tfJmaParse(list);
+      const same = c && JSON.stringify(c.towns) === JSON.stringify(towns) && c.report === latest;
       alerts[o] = { at: Date.now(), report: latest, towns }; keep("tf:jpWarn:" + o, alerts[o]);
-      window.dispatchEvent(new CustomEvent("tf:jp-alerts"));
+      if (!same) window.dispatchEvent(new CustomEvent("tf:jp-alerts"));
     }).catch(() => {}).finally(() => { asking[o] = null; });
     return asking[o];
   };
-  let volc = saved("tf:jpVolc"), volcAsk = null;
+  let volc = ((v) => (v && Array.isArray(v.items) && v.at > 0 ? v : null))(saved("tf:jpVolc")), volcAsk = null;
   const getVolc = () => {
     if (volcAsk || (volc && Date.now() - volc.at < 60 * 60e3) || Date.now() - (tried.volc || 0) < 2 * 60e3) return volcAsk || Promise.resolve();
     tried.volc = Date.now();
@@ -196,6 +212,7 @@ dialog.jps-dlg a { color: var(--accent); font-weight: 600; }`;
     }).catch(() => {}).finally(() => { volcAsk = null; });
     return volcAsk;
   };
+  // Times in the phone's own time (in Japan, Japan time).
   const when = (t) => new Date(t).toLocaleString(window.tfLang && window.tfLang.lang === "fr" ? "fr-CA" : "en-CA", { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
   window.tfJpAlerts = {
     // The cards' part for a spot: JMA's advisories in each ski town within 15 km, and any volcano above Level 1 within
@@ -206,19 +223,20 @@ dialog.jps-dlg a { color: var(--accent); font-weight: 600; }`;
       [...new Set(near.map((t) => t[1]))].forEach(getOffice); getVolc();
       const vs = ((volc && volc.items) || []).filter((v) => km(lat, lon, v.lat, v.lon) <= NEAR_KM);
       let html = "";
-      if (vs.length) html += vs.map((v) => { const n = +v.code - 10; return `<div class="av-warn"><b>${esc(v.en)} (${esc(v.ja)})</b>: <b>${n >= 1 && n <= 5 ? esc(VLEVEL[n]) : "Volcanic warning"}</b> <span lang="ja">(${esc(v.name)})</span><br><span>Japan Meteorological Agency, volcanic alert</span> (<span>since</span> ${esc(when(v.since))}).${volc && Date.now() - volc.at > 24 * 3600e3 ? ` <span>Saved copy from</span> ${esc(when(volc.at))}.` : ""} <a href="https://www.data.jma.go.jp/vois/data/tokyo/STOCK/activity_info/map_0.html" target="_blank" rel="noopener">JMA volcano page</a></div>`; }).join("");
+      if (vs.length) html += vs.map((v) => { const n = +v.code - 10; return `<div class="av-warn"><b>${esc(v.en)} (${esc(v.ja)})</b>: <b>${n >= 1 && n <= 5 ? esc(VLEVEL[n]) : "Volcanic information"}</b> <span lang="ja">(${esc(v.name)})</span><br><span>Japan Meteorological Agency, volcanic alert</span> ${Date.parse(v.since) > 0 ? ` (<span>since</span> ${esc(when(v.since))})` : ""}.${volc && Date.now() - volc.at > 24 * 3600e3 ? ` <span>Saved copy from</span> ${esc(when(volc.at))}.` : ""} <a href="https://www.data.jma.go.jp/vois/data/tokyo/STOCK/activity_info/map_0.html" target="_blank" rel="noopener">JMA volcano page</a></div>`; }).join("");
       if (near.length) {
         const rows = near.map((t) => {
           const o = alerts[t[1]];
           if (!o) return `<li><b>${esc(t[2])}</b>: <span>not read yet</span></li>`;
-          const codes = o.towns[t[0]] || [];
+          if (!Array.isArray(o.towns[t[0]])) return `<li><b>${esc(t[2])}</b>: <span>not in JMA's file</span></li>`;
+          const codes = o.towns[t[0]];
           const named = codes.map((c) => KIND[c] ? `<b>${esc(KIND[c][0])}</b> <span lang="ja">(${KIND[c][1]})</span>` : "").filter(Boolean);
           const other = codes.filter((c) => !KIND[c]).length;
-          return `<li><b>${esc(t[2])}</b>: ${named.length ? named.join(", ") : other ? "" : "<span>none in force</span>"}${other ? `${named.length ? ", " : ""}<span>${other} other</span>` : ""}</li>`;
+          return `<li><b>${esc(t[2])}</b>: ${named.length ? named.join(", ") : other ? "" : "<span>no JMA warning or advisory listed</span>"}${other ? `${named.length ? ", " : ""}<span>JMA codes</span> ${esc(codes.filter((c) => !KIND[c]).join(", "))}` : ""}</li>`;
         }).join("");
         const ats = near.map((t) => alerts[t[1]]).filter(Boolean), at = ats.length ? Math.min(...ats.map((x) => x.at)) : 0;
-        const old = at && Date.now() - at > 3 * 3600e3;
-        html += `<h5>Weather warnings and advisories (JMA)</h5><ul class="av-adv">${rows}</ul><p class="sk-note">${old ? `<span>Saved copy from</span> ${esc(when(at))}. <span>Newer ones may be out.</span> ` : ""}<span>By town, as the Japan Meteorological Agency gives them. An avalanche advisory is JMA's, for the town; it is not a danger rating.</span> <a href="https://www.jma.go.jp/bosai/warning/" target="_blank" rel="noopener">jma.go.jp</a></p>`;
+        const old = at && Date.now() - at > 3 * 3600e3, rep = ats.map((x) => x.report).filter(Boolean).sort()[0];
+        html += `<h5>Weather warnings and advisories (JMA)</h5><ul class="av-adv">${rows}</ul><p class="sk-note">${rep ? `<span>JMA's latest report</span> ${esc(when(rep))} (<span>read</span> ${esc(when(at))}) ` : ""}${old ? `<span>Newer ones may be out.</span> ` : ""}<span>By town, as the Japan Meteorological Agency gives them. An avalanche advisory is JMA's, for the town; it is not a danger rating.</span> <a href="https://www.jma.go.jp/bosai/warning/" target="_blank" rel="noopener">jma.go.jp</a></p>`;
       }
       return html;
     },

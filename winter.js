@@ -252,7 +252,7 @@ window.tfDragSort = (root, o) => {
   // only), for a spot inside its own ring: its English text as written, with its number, date and link. Over 30 hours old
   // it says a newer one may be out; the data job drops it after 4 days.
   // Japan's weather advisories and volcano levels near a spot (japan-snow.js, guarded: it loads with Skiing's extras).
-  const jpAlerts = (lat, lon) => (window.tfJpAlerts && window.tfJpAlerts.html ? window.tfJpAlerts.html(lat, lon) : "");
+  const jpAlerts = (lat, lon) => { try { return window.tfJpAlerts && window.tfJpAlerts.html ? window.tfJpAlerts.html(lat, lon) : ""; } catch { return ""; } };
   const localHtml = (area, lat, lon) => {
     const L = area && area.local;
     if (!L || !L.text || lat == null || !Array.isArray(L.ring) || example) return "";

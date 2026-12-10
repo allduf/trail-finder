@@ -1,15 +1,19 @@
 Weather warnings and advisories (JMA) ||| Avertissements et avis météo (JMA)
-none in force ||| aucun en vigueur
+no JMA warning or advisory listed ||| aucun avertissement ni avis de la JMA indiqué
+not in JMA's file ||| absent du fichier de la JMA
+JMA's latest report ||| Dernier rapport de la JMA
+read ||| lu
+JMA codes ||| codes JMA
 not read yet ||| pas encore lu
 By town, as the Japan Meteorological Agency gives them. An avalanche advisory is JMA's, for the town; it is not a danger rating. ||| Par municipalité, tels que les donne l'Agence météorologique du Japon. Un avis d'avalanche vient de la JMA, pour la municipalité; ce n'est pas un indice de danger.
 Newer ones may be out. ||| De plus récents sont peut-être parus.
 Japan Meteorological Agency, volcanic alert ||| Agence météorologique du Japon, alerte volcanique
 JMA volcano page ||| Page des volcans de la JMA
-Volcanic warning ||| Avertissement volcanique
+Volcanic information ||| Information volcanique
 Level 1: potential for increased activity ||| Niveau 1 : possibilité d'activité accrue
 Level 2: do not approach the crater ||| Niveau 2 : ne pas s'approcher du cratère
 Level 3: do not approach the volcano ||| Niveau 3 : ne pas s'approcher du volcan
-Level 4: prepare to evacuate ||| Niveau 4 : se préparer à évacuer
+Level 4: evacuation of the elderly and others ||| Niveau 4 : évacuation des personnes âgées et autres
 Level 5: evacuate ||| Niveau 5 : évacuer
 Avalanche advisory ||| Avis d'avalanche
 Heavy snow advisory ||| Avis de neige abondante
@@ -27,6 +31,9 @@ Dense fog advisory ||| Avis de brouillard dense
 Snowmelt advisory ||| Avis de fonte des neiges
 Heavy rain advisory ||| Avis de pluie abondante
 Heavy rain warning ||| Avertissement de pluie abondante
+Heavy rain emergency warning ||| Avertissement d'urgence de pluie abondante
+Thunderstorm advisory ||| Avis d'orages
+Low temperature advisory ||| Avis de basses températures
 Check conditions yourself, stay within your skills, and call 110 (police, also mountain rescue) or 119 (ambulance) in an emergency. ||| Vérifiez vous-même les conditions, restez dans vos capacités et faites le 110 (police, aussi le sauvetage en montagne) ou le 119 (ambulance) en cas d'urgence.
 Get the training and gear your sport needs, check official sources, and call 110 (police, also mountain rescue) or 119 (ambulance) in an emergency. ||| Ayez la formation et l'équipement que votre sport demande, vérifiez les sources officielles et faites le 110 (police, aussi le sauvetage en montagne) ou le 119 (ambulance) en cas d'urgence.
 Saved copy from ||| Copie enregistrée du

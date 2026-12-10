@@ -58,5 +58,27 @@ ok(parsePost({ ...JSON.parse(F("niseko-115.json"))[0], title: { rendered: "Seaso
   ok(ca && !ca.jp && ca.tel === "911", `Whistler emergency: ${ca && ca.call}`);
 }
 
+// JMA's warnings by town (japan-snow.js tfJmaParse, Fable review 2026-12-10): JMA's Shiribeshi file of 2026-12-11 04:06
+// (snow accretion advisory, code 26, in Kutchan and Niseko), a lifted one, a continuing one, a downgrade, a town the
+// file doesn't name, and an empty file.
+{
+  const w = {};
+  try { new Function("window", "document", readFileSync(new URL("../japan-snow.js", import.meta.url), "utf8"))(w, {}); } catch {}
+  const P = w.tfJmaParse, list = JSON.parse(F("../jma/warning-016000.json"));
+  const r = P && P(list);
+  ok(r && r.towns["0140000"].join() === "26" && r.towns["0139500"].join() === "26", `Kutchan/Niseko snow accretion: ${r && JSON.stringify([r.towns["0140000"], r.towns["0139500"]])}`);
+  ok(r && r.towns["0139700"] && r.towns["0140900"].join() === "26", `Akaigawa (Kiroro) snow accretion too: ${r && JSON.stringify(r.towns["0140900"])}`);
+  ok(r && !("0122900" in r.towns), "a town the file doesn't name has no entry");
+  ok(r && r.latest === "2026-12-11T04:06:00+09:00", `latest report ${r && r.latest}`);
+  const mk = (st, code = "22") => [{ reportDatetime: "2026-12-11T05:00:00+09:00", warning: { class20Items: [{ areaCode: "2048500", kinds: [{ code, status: st }] }] } }];
+  ok(P && P(mk("発表")).towns["2048500"].join() === "22", "issued avalanche advisory counts");
+  ok(P && P(mk("継続")).towns["2048500"].join() === "22", "continuing counts");
+  ok(P && !P(mk("解除")).towns["2048500"].length, "lifted doesn't count");
+  ok(P && P(mk("警報から注意報", "12")).towns["2048500"].join() === "12", "a downgrade still counts");
+  ok(P && Array.isArray(P([{ reportDatetime: "x", warning: { class20Items: [{ areaCode: "2048500", kinds: [{ status: "発表警報・注意報はなし" }] }] } }]).towns["2048500"]) , "a town the file names with none: an empty list (\"no JMA warning or advisory listed\")");
+  let threw = false; try { P([]); } catch { threw = true; }
+  ok(threw, "an empty file is refused (the saved copy stays)");
+}
+
 console.log(bad ? `${bad} failed` : "Japan avalanche readers: all checks passed");
 process.exit(bad ? 1 : 0);

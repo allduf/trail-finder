@@ -16,7 +16,10 @@
   // Elsewhere 911. No place given: the map's centre. tfSOS(lat, lon) -> { jp, call, tel }.
   window.tfSOS = function (lat, lon) {
     if (lat == null && window.tfLeaflet && window.tfLeaflet.getCenter) { var c = window.tfLeaflet.getCenter(); lat = c.lat; lon = c.lng; }
-    var jp = lat > 24 && lat < 46.5 && lon > 122 && lon < 146.5;
+    // Japan's box less its neighbours: Korea (and Jeju), north-east China, Russia's coast, Sakhalin. Tsushima falls with
+    // Korea: an edge case for a ski app.
+    var jp = lat > 24 && lat < 45.6 && lon > 122.9 && lon < 146.5 && !(lat > 33.9 && lat < 38.7 && lon < 129.6) && !(lat > 33.1 && lat < 33.6 && lon < 127)
+      && !(lat >= 38.7 && lon < 130) && !(lat > 41.3 && lon < 139.2);
     return jp ? { jp: true, call: "call 110 (police, also mountain rescue) or 119 (ambulance)", tel: "110" } : { jp: false, call: "call 911", tel: "911" };
   };
   var KEY = "tf:riskOk";
