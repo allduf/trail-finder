@@ -14,7 +14,7 @@ name: Build sharpened Winter photos, mountains between ski spots (R2)
 # Runs by hand (Run workflow: some parts, e.g. "6,20", or empty = all 24, about 3 hours). Each March refresh: run it with
 # winter = the new year once March's passes are in (early April), then bump SHARP_REV (map3d.js, winter-hd.js, both
 # phone apps' WinterTiles) so phones drop last year's copies. Needs the R2 key of backup.yml (R2_ACCESS_KEY_ID,
-# R2_SECRET_ACCESS_KEY) allowed to write to trailfinder-photos.
+# R2_SECRET_ACCESS_KEY) allowed to write to trailfinder-photos. First built from its branch (push below), 2026-12-10.
 on:
   workflow_dispatch:
     inputs:
