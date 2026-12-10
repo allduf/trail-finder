@@ -411,7 +411,7 @@
           "not in the Swan-Pelican Provincial Forest": "pas dans la forêt provinciale Swan-Pelican",
           "only west of the Swan-Pelican Provincial Forest and south of Dawson Bay": "seulement à l'ouest de la forêt provinciale Swan-Pelican et au sud de la baie Dawson",
           "the licence is for the fall or the winter season": "le permis est pour la saison d'automne ou d'hiver",
-          "Sept 21 - Oct 18 also needs a draw moose licence for the area": "du 21 sept. au 18 oct., un permis d'orignal par tirage pour la zone est aussi requis",
+          "only with a draw moose licence for the area": "seulement avec un permis d'orignal par tirage pour la zone",
           "no possession limit": "aucune limite de possession", "an elk draw licence: one elk or one bull moose": "un permis de wapiti par tirage : un wapiti ou un orignal mâle" };
       var esc = function (x) { return x.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"); };
       var P = "(?:" + Object.keys(MBW).sort(function (a, b) { return b.length - a.length; }).map(esc).join("|") + "|\\d+ (?:daily|possession)|bear zone [ABC]|In game bird zone \\d+|archery " + MONRE + " \\d{1,2} - " + MONRE + " \\d{1,2})";

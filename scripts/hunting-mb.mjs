@@ -8,6 +8,11 @@
 export const MB_GUIDE = { year: "2026-27", src: "Manitoba Hunting Guide 2026", url: "https://www.gov.mb.ca/nrnd/fish-wildlife/pubs/fish_wildlife/huntingguide.pdf" };
 
 const L = (s) => s.split(/,\s*/);
+// The last day of February in the licence year this build runs in (April 1 to March 31; the GHA table is read monthly):
+// Feb 29 in a leap year, so a "last day of February" season doesn't read as closed on Feb 29, 2028 (Fable Hunting bug
+// hunt C2, 2026-12-10).
+const NOW = new Date(), END_Y = NOW.getUTCFullYear() + (NOW.getUTCMonth() >= 3 ? 1 : 0);
+export const FEB_END = END_Y % 4 === 0 && (END_Y % 100 !== 0 || END_Y % 400 === 0) ? "Feb 29" : "Feb 28";
 // White-tailed deer zones (General deer, pages 28-29).
 // GHA 21A: Hecla Island is closed to deer and bear hunting (notes, pages 28 and 45).
 const WT_A = L("5, 6, 6A, 7, 8, 10, 11, 15, 15A"), WT_A2 = L("17, 17B"), WT_B = L("12, 13, 14, 14A, 17A, 18, 19A, 20, 21, 21A, 25");
@@ -25,7 +30,10 @@ export const MB_ROWS = [
   ["White-tailed deer", "Archery", "", "Aug 31 - Sept 20, Oct 12 - Nov 8", [...WT_A, ...WT_A2]],
   ["White-tailed deer", "Youth muzzleloader", "Manitoba resident youth", "Oct 12 - Nov 8", [...WT_A, ...WT_A2, ...WT_B, ...WT_CDE]],
   ["White-tailed deer", "Muzzleloader", "", "Oct 19 - Nov 8", [...WT_A, ...WT_A2]],
-  ["White-tailed deer", "General (rifle)", "Sept 21 - Oct 18 also needs a draw moose licence for the area", "Sept 21 - Oct 18, Nov 9 - Nov 29", WT_A],
+  // The Sept 21 - Oct 18 part is only for hunters who also hold a draw moose licence for the area: its own row, so the
+  // Nov part reads as a general season, not "(draw)" (Fable Hunting bug hunt A3 + C4, 2026-12-10).
+  ["White-tailed deer", "General (rifle)", "only with a draw moose licence for the area", "Sept 21 - Oct 18", WT_A],
+  ["White-tailed deer", "General (rifle)", "", "Nov 9 - Nov 29", WT_A],
   ["White-tailed deer", "General (rifle)", "", "Sept 21 - Oct 18, Nov 9 - Nov 29", WT_A2],
   ["White-tailed deer", "Archery", "", "Aug 31 - Sept 20, Oct 12 - Nov 8", WT_B],
   ["White-tailed deer", "Muzzleloader", "", "Oct 19 - Nov 8", WT_B],
@@ -44,7 +52,8 @@ export const MB_ROWS = [
   ["White-tailed deer", "Archery", "", "Aug 31 - Nov 29", ["34A", "34B"]],
   ["Mule deer", "Archery", "", "Aug 31 - Sept 20, Oct 12 - Nov 8", [...MD_1, ...MD_2]],
   ["Mule deer", "Muzzleloader", "", "Oct 19 - Nov 8", [...MD_1, ...MD_2, ...MD_3]],
-  ["Mule deer", "All equipment", "Sept 21 - Oct 18 also needs a draw moose licence for the area", "Sept 21 - Oct 18, Nov 9 - Jan 31", MD_1],
+  ["Mule deer", "All equipment", "only with a draw moose licence for the area", "Sept 21 - Oct 18", MD_1],
+  ["Mule deer", "All equipment", "", "Nov 9 - Jan 31", MD_1],
   ["Mule deer", "All equipment", "", "Nov 9 - Jan 31", [...MD_2, ...MD_3]],
   ["Mule deer", "Archery", "", "Aug 31 - Nov 8", MD_3],
   ["Mule deer", "Archery", "", "Aug 31 - Nov 29", ["33"]],
@@ -82,7 +91,7 @@ export const MB_ROWS = [
   ["Black bear", "Archery only", "bear zone C; GHA 34A: Manitoba residents only", "Apr 27 - June 14, Aug 15 - Nov 1", L("34A, 34B")],
   ["Moose", "Licence by draw", "an elk draw licence: one elk or one bull moose, archery Aug 31 - Nov 8", "Aug 31 - Nov 8, Nov 30 - Dec 20, Dec 28 - Jan 24", L("23, 23A")],
   ["Caribou", "Fall", "one male, Manitoba residents; the licence is for the fall or the winter season", "Aug 31 - Oct 31", ["1"]],
-  ["Caribou", "Winter", "one male, Manitoba residents; the licence is for the fall or the winter season", "Nov 1 - Feb 28", ["1"]],
+  ["Caribou", "Winter", "one male, Manitoba residents; the licence is for the fall or the winter season", `Nov 1 - ${FEB_END}`, ["1"]],
   ["Caribou", "", "one male, Manitoba residents", "Nov 23 - Jan 31", ["2"]],
   ["Caribou", "", "one male, Manitoba residents; Kaskatamagan WMA closed Aug 31 - Sept 30", "Aug 31 - Jan 31", ["3"]],
   ["Wild turkey", "Youth spring", "Manitoba resident youth, one bearded turkey", "Apr 11 - May 17", TURKEY],
@@ -92,11 +101,11 @@ export const MB_ROWS = [
 // Wolf and coyote (page 50): every GHA with a season table, two wolves in the Duck Mountains and GHA 26; no coyote in 38.
 const wolfCoyote = (id) => [
   ["Gray wolf", "", `${["18", "18A", "18B", "18C", "26"].includes(id) ? "two wolves" : "one wolf"}`, "Aug 31 - Mar 31", 0],
-  ...(id === "38" ? [] : [["Coyote", "", "one coyote, Manitoba residents", "Aug 31 - Feb 28", 0]]),
+  ...(id === "38" ? [] : [["Coyote", "", "one coyote, Manitoba residents", `Aug 31 - ${FEB_END}`, 0]]),
 ];
 
 const MON = "(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)[a-z]*\\.?\\s*\\d{1,2}|Last day (?:in|of) February";
-const DAY = (t) => String(t).replace(/Last day (?:in|of) February/i, "Feb 28").replace(/\b(Jan|Feb|Mar|Apr|Aug|Oct|Nov|Dec)\.?\s*(\d)/g, "$1 $2")
+const DAY = (t) => String(t).replace(/Last day (?:in|of) February/i, FEB_END).replace(/\b(Jan|Feb|Mar|Apr|Aug|Oct|Nov|Dec)\.?\s*(\d)/g, "$1 $2")
   .replace(/\bSep(?:t)?\.?\s*(\d)/g, "Sept $1").replace(/\bJun(?:e)?\.?\s*(\d)/g, "June $1").replace(/\bJul(?:y)?\.?\s*(\d)/g, "July $1");
 // "Ducks - Sep. 1 - Nov. 30 - Bag Limit = 8 daily/24 possession", "White Geese (...) - Mar. 15 - May 31, Sep. 1 - Nov. 30 - ...",
 // "Grouse and Gray (Hungarian) Partridge - Sep. 8 - Jan. 1" (residents' lines only: Non-Canadian Resident lines are skipped).

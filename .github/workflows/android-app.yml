@@ -14,7 +14,7 @@ name: Android app
 # Repository secrets (Settings > Secrets and variables > Actions):
 #   ANDROID_UPLOAD_KEY            the upload key file (upload-key.jks) as base64 text (see android-app/README.md)
 #   ANDROID_KEY_PASSWORD          its password
-#   PLAY_SERVICE_ACCOUNT_JSON     (later) the Google Play service account key file's whole text, to send builds by itself
+#   PLAY_SERVICE_ACCOUNT_JSON     the Google Play service account key file's whole text: each main build goes to Tests fermés - Alpha by itself
 # Without them the job says so and only makes the test .apk.
 on:
   push:
@@ -367,17 +367,26 @@ jobs:
           PLAY_SERVICE_ACCOUNT_JSON: ${{ secrets.PLAY_SERVICE_ACCOUNT_JSON }}
         run: |
           if [ -z "$PLAY_SERVICE_ACCOUNT_JSON" ]; then
-            echo "::notice::No Google Play key yet: upload the android-play-build artifact in Play Console > Testing by hand."
+            echo "::notice::No Google Play key yet: upload the android-play-build artifact in Play Console > Tests fermés - Alpha by hand."
             echo "ok=false" >> "$GITHUB_OUTPUT"
           else
             echo "ok=true" >> "$GITHUB_OUTPUT"
           fi
-      - name: Send to Google Play Internal testing
+      # The closed test "Tests fermés - Alpha" (track id alpha): each build goes to the testers there, and Google reviews it
+      # like a release sent by hand. Never production (the app is not public).
+      - name: Release notes for Google Play
+        if: steps.play.outputs.ok == 'true'
+        run: |
+          mkdir -p "$RUNNER_TEMP/whatsnew"
+          echo "New test version: see What's new in the app for the latest changes." > "$RUNNER_TEMP/whatsnew/whatsnew-en-US"
+      - name: Send to Google Play closed test (Alpha)
         if: steps.play.outputs.ok == 'true'
         uses: r0adkll/upload-google-play@e738b9dd8f2476ea806d921b64aacd24f34515a5   # v1.1.5, pinned to one exact version: it gets the Play upload key
         with:
           serviceAccountJsonPlainText: ${{ secrets.PLAY_SERVICE_ACCOUNT_JSON }}
           packageName: com.allduf.trailfinder
           releaseFiles: android-app/android/app/build/outputs/bundle/release/app-release.aab
-          track: internal
+          releaseName: ${{ github.run_number }} (1.0)
+          whatsNewDirectory: ${{ runner.temp }}/whatsnew
+          track: alpha
           status: completed
