@@ -259,10 +259,11 @@
     const pts = window.tfPoints && window.tfPoints.list ? window.tfPoints.list("fish").filter((p) => !["catch", "truck", "camp"].includes(p.kind)) : [];
     const saved = pts.map((p) => ({ p, d: kmTo(from.ll, [p.lat, p.lon]) })).sort((a, b) => a.d - b.d).slice(0, 5)
       .map(({ p, d }) => ({ ll: [p.lat, p.lon], name: p.name || "Fishing spot", d, open: () => { map.setView([p.lat, p.lon], 14); if (window.tfFish && window.tfFish.spot) window.tfFish.spot(p.lat, p.lon, p.name); } }));
-    const bite = (s) => {
+    // The nearest river's flow counts here as on the Fish page (review A3, 2026-12-10: the page showed 2/5 and 4/5 at once).
+    const bite = (s, ll = from.ll) => {
       const F = FT();
       if (!s || !F || !F.dayScore || !s.w.hourly.pressure_msl) return null;
-      return F.dayScore(s.w.hourly, s.today, null);
+      return F.dayScore(s.w.hourly, s.today, ll && F.flowLight ? F.flowLight(ll[0], ll[1]) : null);
     };
     let hereBite = "";
     const biteWord = (b) => (b ? `Bite estimate ${b.s}/5${b.why.length ? `: ${b.why.join(", ")}` : ""}` : "");
@@ -270,7 +271,8 @@
       near, saved, fish: true,
       brief: (s) => { const b = bite(s); return [["Bite estimate", b ? `${b.s}/5` : null], ["Rain or snow today", mm(s.wet)]]; },
       here: (s) => { const b = bite(s); hereBite = biteWord(b); return s ? (b ? kv("Bite estimate", `${b.s}/5`) + (b.why.length ? `<small>${esc(b.why.join(", "))}</small>` : "") : "") + kv("Sunrise and sunset", `${hm(s.rise, s.off)} · ${hm(s.set, s.off)}`) + kv("Wind", windWord(s).replace(/^Wind /, "")) + kv("Rain or snow today", mm(s.wet)) : ""; },
-      why: (x, s) => [x.why0, ((w) => (w === hereBite ? "" : w))(biteWord(bite(s)))],   // the same as at the top: said once
+      // A river's own flow counts for a river; a lake near a river doesn't take it.
+      why: (x, s) => [x.why0, ((w) => (w === hereBite ? "" : w))(biteWord(bite(s, /\b(river|creek|brook|rivière|ruisseau)\b/i.test(x.name || "") ? x.ll : null)))],   // the same as at the top: said once
       extra: () => "",
       note: [top && top.sea, `Waters: ranked by how fresh the stocking is and the river flow, from the province's stocking reports and the river gauges. Bite estimate: a 1 to 5 guide from the weather (pressure, wind, cloud, rain) and the moon, not a promise of fish.`],
     };
