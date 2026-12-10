@@ -195,11 +195,11 @@ html body #fishPane #fsToday #fsNow:not([hidden])::before { content: none; }
 #fishPane .fs-card p { margin: 0; font-size: .84rem; }
 #fishPane .fs-x { font: inherit; border: 0; background: var(--chip); color: var(--muted); cursor: pointer; width: 28px; height: 28px; border-radius: 50%; display: grid; place-items: center; flex: none; }
 .fs-zlabel span { display: inline-block; transform: translate(-50%, -50%); white-space: nowrap; font: 800 11px/1.2 system-ui, sans-serif; color: var(--c); text-shadow: 0 0 3px #fff, 0 0 3px #fff, 0 0 2px #fff; letter-spacing: .02em; }
-#fishPane .fs-views { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; }
-#fishPane .fs-view { font: inherit; font-size: .8rem; font-weight: 700; padding: 8px 4px; border-radius: 10px; border: 1px solid var(--line); background: var(--panel); color: var(--fg); cursor: pointer; display: flex; flex-direction: column; align-items: center; gap: 1px; }
-#fishPane .fs-view small { font-weight: 500; font-size: .68rem; color: var(--muted); }
-#fishPane .fs-view.on { background: ${ACC}; border-color: ${ACC}; color: #fff; }
-#fishPane .fs-view.on small { color: #fff; }
+.lm-fish .fs-views { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; padding: 4px 0 6px; }
+.lm-fish .fs-view { font: inherit; font-size: .8rem; font-weight: 700; padding: 8px 4px; border-radius: 10px; border: 1px solid var(--line); background: var(--panel); color: var(--fg); cursor: pointer; display: flex; flex-direction: column; align-items: center; gap: 1px; }
+.lm-fish .fs-view small { font-weight: 500; font-size: .68rem; color: var(--muted); }
+.lm-fish .fs-view.on { background: ${ACC}; border-color: ${ACC}; color: #fff; }
+.lm-fish .fs-view.on small { color: #fff; }
 #fishPane .fs-pill { font: inherit; font-size: .76rem; font-weight: 700; padding: 5px 10px; border-radius: 999px; border: 1px solid var(--line); background: var(--panel); color: var(--fg); cursor: pointer; display: inline-flex; align-items: center; gap: 5px; align-self: flex-start; }
 #fishPane .fs-pill svg { color: ${ACC}; }
 #fishPane .fs-chips { display: flex; flex-wrap: wrap; gap: 5px; }
@@ -287,9 +287,6 @@ html body #fishPane #fsToday #fsNow:not([hidden])::before { content: none; }
     <button type="button" class="fs-now" id="fsNow" hidden></button>
     <div class="fs-card" id="fsSpot" hidden></div>
     <div class="fs-card" id="fsToday"></div>
-    <div class="fs-card" id="fsMap"><header>${svg(IC.layers)}<h3>On the map</h3></header>
-      <div class="fs-views" role="group" aria-label="Map views">${Object.entries(VIEWS).map(([k, v]) => `<button type="button" class="fs-view" data-view="${k}">${esc(v.label)}<small>${esc(v.sub)}</small></button>`).join("")}</div>
-      <button type="button" class="fs-pill" id="fsAll">${svg(IC.layers, 16)}All fishing layers</button></div>
     <div class="fs-card" id="fsCond"></div>
     <div class="fs-card" id="fsHatch"></div>
     <details class="fs-safe"><summary>A guide, not the law</summary>Rules, zones, stocking and river flows come from each province's and Canada's open data and can be late or simplified. Always check your province's fishing regulations and any in-season changes before you fish, and buy the licence you need (a tidal licence for the ocean).</details>`;
@@ -297,7 +294,9 @@ html body #fishPane #fsToday #fsNow:not([hidden])::before { content: none; }
   if (window.tfPlaceSearch) pane.querySelector(".fs-actions").after(window.tfPlaceSearch.box({ placeholder: "Search or ask a question", label: "Go to a lake, river, town or region, or ask in plain words" }));
   const lmFish = document.createElement("div");
   lmFish.className = "lm-fish";
-  lmFish.innerHTML = `<div class="lm-head">Fishing layers</div><div id="fsLayerList"></div>`;
+  // The four views sit at the top of Fishing layers, not on the Fish page (alex picked "Yes, into Layers" 2026-12-10, review U2).
+  lmFish.innerHTML = `<div class="lm-head">Fishing layers</div>
+    <div class="fs-views" role="group" aria-label="Map views">${Object.entries(VIEWS).map(([k, v]) => `<button type="button" class="fs-view" data-view="${k}">${esc(v.label)}<small>${esc(v.sub)}</small></button>`).join("")}</div><div id="fsLayerList"></div>`;
   const lmStyle = document.querySelector("#layersMenu .lm-style");
   if (lmStyle) lmStyle.after(lmFish); else pane.append(lmFish);
   const head = document.querySelector(".panel-head");
@@ -955,20 +954,14 @@ html body #fishPane #fsToday #fsNow:not([hidden])::before { content: none; }
       if (k === "areas" && on && !far && zones) { const b = map.getBounds(), n = zones.filter((q) => isArea(q) && b.intersects([[q.b[0], q.b[1]], [q.b[2], q.b[3]]])).length; sub = n ? `${n} in view: tap inside one for its rules and fees` : "None in view: this shows national parks, Quebec zecs, wildlife reserves and parks, and ecological reserves (no fishing, in red)"; }
       return `<label class="fs-layer">${icon(k, l.icon)}<span><b>${esc(l.label)}</b><small${far ? ' class="z"' : ""}>${far ? "Zoom in closer to see it" : esc(sub)}</small></span><input type="checkbox" class="fs-sw" role="switch" data-k="${k}"${on ? " checked" : ""} aria-label="${esc(l.label)}"></label>`;
     }).join(""))).join("");
-    pane.querySelectorAll("[data-view]").forEach((b) => { const v = VIEWS[b.dataset.view].layers; b.classList.toggle("on", v.length === shown.size && v.every((k) => shown.has(k))); });
+    lmFish.querySelectorAll("[data-view]").forEach((b) => { const v = VIEWS[b.dataset.view].layers; b.classList.toggle("on", v.length === shown.size && v.every((k) => shown.has(k))); });
   }
   $("fsLayerList").addEventListener("change", (e) => {
     const b = e.target.closest("[data-k]"); if (!b) return;
     if (b.checked) shown.add(b.dataset.k); else shown.delete(b.dataset.k);
     applyLayers();
   });
-  $("fsAll").addEventListener("click", (e) => {
-    e.stopPropagation();
-    const b = $("layersBtn"); if (!b) return;
-    if ($("layersMenu").hidden) b.click();
-    lmFish.scrollIntoView({ block: "nearest" });
-  });
-  pane.querySelector(".fs-views").addEventListener("click", (e) => {
+  lmFish.querySelector(".fs-views").addEventListener("click", (e) => {
     const b = e.target.closest("[data-view]"); if (!b) return;
     // A second tap on the view that's on takes its water colours off again.
     const again = b.classList.contains("on");
