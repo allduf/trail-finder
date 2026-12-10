@@ -1954,6 +1954,22 @@ async function sportRun(sport, dev) {
         await tap(page, `#hub [data-hub="${tripRow[0]}"]`);
         await page.waitForSelector(`${tripRow[1]}:not([hidden])`, { state: "visible", timeout: 10_000 });
       });
+      // MTB review 2026-12-10 (U11, alex picked "Yes, tidy it"): Bike trips showed two titles (page bar + card header with
+      // its own ✕) and two ways back, and ← Ride left the card open under the Ride page. Now one title, one way back.
+      if (sport === "mtb") await step(p, sport, "Bike trips: one title, one way back", async () => {
+        const got = await page.evaluate(() => {
+          const c = document.getElementById("bkTrip"), head = c && c.firstElementChild;
+          return { head: !!(head && head.offsetParent), title: (document.getElementById("navTitle") || {}).textContent || "" };
+        });
+        if (got.head) throw new Error("the card's own header (title + ✕) still shows");
+        if (!/Bike trips/.test(got.title)) throw new Error(`the page title is "${got.title}"`);
+        await tap(page, "#navBack");
+        await wait(400);
+        if (await page.evaluate(() => { const c = document.getElementById("bkTrip"); return !!(c && !c.hidden && c.offsetParent); })) throw new Error("← Ride left the Bike trips card open");
+        await tap(page, "#tabbar [data-nav=ride]");
+        await tap(page, `#hub [data-hub="${tripRow[0]}"]`);
+        await page.waitForSelector(`${tripRow[1]}:not([hidden])`, { state: "visible", timeout: 10_000 });
+      });
       await page.evaluate((k) => { const T = window.tfTrips && window.tfTrips[k]; if (T && T.close) T.close(); }, { mtb: "bike", ski: "ski", hike: "hike", moto: "moto", hunt: "hunt", fish: "fish" }[sport]);
       await back(page);
       await wait(500);
@@ -4559,6 +4575,14 @@ async function deskTurn() {
 async function ridePage(dev) {
   const p = await phone(dev === "desk" ? DESK : PHONE);
   await step(p, "ride", "Open My rides (ride.html)", () => p.page.goto(SITE + "ride.html#rides", { waitUntil: "domcontentloaded", timeout: 60_000 }), 4000);
+  // MTB review 2026-12-10 (U12, alex picked "Yes, My rides only"): ride.html had a Record ride tab, a second recorder
+  // next to the map's Ride › Start riding. With no ride running it opens on My rides and shows no tabs.
+  await step(p, "ride", "My rides: opens on the list, no Record ride tab", async () => {
+    await p.page.goto(SITE + "ride.html", { waitUntil: "domcontentloaded", timeout: 60_000 });
+    await p.page.waitForSelector("#viewRides", { state: "visible", timeout: 10_000 });
+    if (await p.page.evaluate(() => { const t = document.getElementById("rideTabs"); return !!(t && t.offsetParent); })) throw new Error("the Record ride / My rides tabs still show");
+    if (await p.page.evaluate(() => !!document.getElementById("viewRecord").offsetParent)) throw new Error("the Record ride page shows");
+  });
   await p.ctx.close();
 }
 

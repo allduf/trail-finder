@@ -57,7 +57,14 @@
 .plan-bar .plan-trip:empty { display: none; }
 .plan-bar .plan-trip { --tp: ${COL}; padding: 0 2px 4px; }
 #bkTripBtn[aria-pressed="true"] { background: ${COL}; border-color: ${COL}; color: #fff; }
-body.sport-alt #bkTripBtn { display: none; }`;
+body.sport-alt #bkTripBtn { display: none; }
+/* One title, one way back, the MTB button colour (alex picked "Yes, tidy it" 2026-12-09, MTB review U11): on phones the
+   page's own bar names it and its ← Ride closes it, so the card has no title, ✕ or orange edge there. */
+#bkTrip .sk-tripgo { background: var(--cta); color: var(--cta-fg); }
+@media (max-width: 760px) {
+  #bkTrip > div:first-child { display: none; }
+  #bkTrip { margin: 8px 0; border-color: transparent; background: none; box-shadow: none; padding-top: 4px; }
+}`;
   document.head.append(css);
 
   let E = null, $, esc, toast, when, dayWord;   // the engine (trip-core.js) and its helpers

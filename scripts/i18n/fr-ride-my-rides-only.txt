@@ -1,0 +1,16 @@
+No rides yet. Start one on your phone with ||| Pas encore de sorties. Commencez-en une sur votre téléphone avec
+Ride › Start riding ||| Rouler › Commencer à rouler
+Record › Start recording ||| Enregistrer › Commencer l'enregistrement
+, or import rides from Strava or your GPS. ||| , ou importez des sorties de Strava ou de votre GPS.
+No tours yet. Start one on your phone with ||| Aucune sortie de ski pour l'instant. Commencez-en une sur votre téléphone avec
+, or import tours from your GPS. ||| , ou importez des sorties de ski de votre GPS.
+No hunts yet. Start one on your phone with ||| Aucune chasse pour l'instant. Commencez-en une sur votre téléphone avec
+, or import hunts from your GPS. ||| , ou importez des chasses de votre GPS.
+No fishing trips yet. Start one on your phone with ||| Aucune sortie de pêche pour l'instant. Commencez-en une sur votre téléphone avec
+, or import fishing trips from your GPS. ||| , ou importez des sorties de pêche de votre GPS.
+No adventure rides yet. Start one on your phone with ||| Aucune sortie d'aventure pour l'instant. Commencez-en une sur votre téléphone avec
+, or import adventure rides from your GPS. ||| , ou importez des sorties d'aventure de votre GPS.
+No hikes yet. Start one on your phone with ||| Aucune rando pour l'instant. Commencez-en une sur votre téléphone avec
+, or import hikes from your GPS. ||| , ou importez des randos de votre GPS.
+My rides now opens straight to your list; recording starts on the map with Ride › Start riding. Bike trips have one title and one way back. ||| Mes sorties s'ouvre maintenant directement sur votre liste; l'enregistrement commence sur la carte avec Rouler › Commencer à rouler. Les voyages vélo ont un seul titre et un seul retour.
+Empty. Open a trail and tap + Ridden to add it here. Trails you ride with Ride › Start riding, or in rides you import, show up here on their own. ||| Vide. Ouvrez un sentier et touchez + Roulé pour l'ajouter ici. Les sentiers que vous roulez avec Rouler › Commencer à rouler, ou dans les sorties que vous importez, s'ajoutent ici d'eux-mêmes.

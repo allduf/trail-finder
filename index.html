@@ -5882,7 +5882,7 @@ out body;`;
       });
       const ol = d.querySelector("ol");
       if (!items.length) ol.innerHTML = ridden
-        ? `<li class="muted">Empty. Open a trail and tap + Ridden to add it here. Trails you ride with Record ride, or in rides you import, show up here on their own.</li>`
+        ? `<li class="muted">Empty. Open a trail and tap + Ridden to add it here. Trails you ride with Ride › Start riding, or in rides you import, show up here on their own.</li>`
         : `<li class="muted">Empty. Open a trail and tap ${x.id === TO_RIDE ? "☆ To ride" : "📁 Save"} to add it here.</li>`;
       const lay = x.id === TO_RIDE ? toRide : ridden ? riddenMap : null;
       if (lay && items.length) {
@@ -6620,7 +6620,15 @@ out body;`;
   const navStack = [];                 // pages over the map, oldest first: "find", "ride", "saved", "more", "search", "results"
   const navTop = () => navStack[navStack.length - 1] || "map";
   const ROOTS = { find: "find", new: "find", ski: "find", hunt: "find", fish: "find", moto: "find", hike: "find", ride: "ride", saved: "saved", more: "more" };
-  const TITLES = { get find() { return words().find; }, get ride() { return words().tab; }, saved: "Saved", more: "You", search: "New trails", results: "Results", trip: "Bike trip" };
+  const TITLES = { get find() { return words().find; }, get ride() { return words().tab; }, saved: "Saved", more: "You", search: "New trails", results: "Results", get trip() { return tripTitle(); } };
+  // The Bike trips page's title: the list, or the open trip's name (its card has no title of its own on phones: alex
+  // picked "Yes, tidy it" 2026-12-09, MTB review U11).
+  function tripTitle() {
+    const h = document.querySelector("#bkTrip h3");
+    if (!h) return "Bike trips";
+    const c = h.cloneNode(true); c.querySelectorAll("small, svg").forEach((x) => x.remove());
+    return c.textContent.replace(/^\P{L}+/u, "").trim() || "Bike trips";   // without the card's tent mark
+  }
   // Words for each sport (alex, 2026-10-24): riding words in MTB only. Skiing and Hunting record a track, save
   // offline maps for skiing or hunting, and their bell is about avalanches or plain notifications, not loam.
   // function declarations: setSheetH runs syncTabbar before this part of the script has run
@@ -6895,11 +6903,24 @@ out body;`;
     showNav(snap);
   }
   // The bike trip's card (bike-trip.js): its own page on phones, from Ride › Bike trips; closing it goes back.
-  window.tfNavTrip = (on) => { if (!phoneMQ.matches) return; if (on) { if (navTop() !== "trip") navTo("trip", { snap: "half" }); } else if (navTop() === "trip") navBack(); };
+  let tripSeen = null, closingTrip = false;
+  window.tfNavTrip = (on) => {
+    if (!phoneMQ.matches) return;
+    if (on) {
+      if (navTop() !== "trip") navTo("trip", { snap: "half" });
+      const bk = $("bkTrip");   // the title follows the card: the list, then the trip opened from it
+      if (bk && tripSeen !== bk) { tripSeen = bk; new MutationObserver(() => { if (navTop() === "trip") $("navTitle").textContent = tripTitle(); }).observe(bk, { childList: true }); }
+    } else if (navTop() === "trip") navBack();
+  };
   function navBack() {
     if (!$("about").hidden) { $("about").hidden = true; return; }
     if (!$("layersMenu").hidden && $("layersBtn").getAttribute("aria-expanded") === "true") { $("layersBtn").click(); return; }
     if (panelEl.classList.contains("detail-open")) { closeDetail(); syncHistory(); return; }
+    // ← Ride closes the bike trip's card (kept, as from the tab bar); before, the card stayed under the Ride page (U11).
+    if (navTop() === "trip" && !closingTrip) {
+      const T = window.tfTrips && window.tfTrips.bike;
+      if (T && T.close) { closingTrip = true; try { T.close(); } catch {} closingTrip = false; if (navTop() !== "trip") return; }
+    }
     if (!navStack.length) return;
     navStack.pop();
     showNav(navStack.length ? "keep" : "peek");
@@ -6939,9 +6960,9 @@ out body;`;
     // Bike trips or Offline maps opens them again.
     if (nav !== "map") {
       if (document.querySelector(".offline-card:not([hidden]), .off-frame:not([hidden])")) { const x = document.querySelector(".offline-card [data-x]"); if (x) x.click(); }
-      const bk = $("bkTrip"), T = window.tfTrips && window.tfTrips.bike;
-      if (bk && !bk.hidden && T && T.close) T.close();
     }
+    // The bike trip closes on the Map tab too: its page has no ✕ of its own any more (U11), so nothing else would close it.
+    { const bk = $("bkTrip"), T = window.tfTrips && window.tfTrips.bike; if (bk && !bk.hidden && T && T.close) T.close(); }
     if (nav === "map") { navStack.length = 0; showNav("peek"); }
     else navTo(ROOTS[nav] || nav, { root: true, snap: nav === "ride" || ROOTS[nav] === "find" && isAlt() ? "half" : "full" });
   });
