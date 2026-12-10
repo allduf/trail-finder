@@ -123,6 +123,12 @@ These are alex's standing rules. Follow them in every session, every sport, ever
   app cold in Skiing on every kind of connection a tester can be on (Wi-Fi, 5G, LTE, roaming, 3G, weak, very slow,
   dropping, Wi-Fi to cell, Wi-Fi with no internet, no service), with and without power saving, on both simulators, and
   fails on a black map, a blank map shown as the phone's map, a crash or the web 3D map. Same rules as "Low power 3D".
+- Real hardware (alex 2026-12-10: "Test on hardware like yours and your users'", iPhone first): the "Real iPhone"
+  workflow (`.github/workflows/real-iphone.yml`, `ios-test/`) runs native 3D in every sport on a real iPhone in Firebase
+  Test Lab (free plan, 5 real-device runs a day shared with "Real phones (Android)") every night, after each iPhone build
+  and by hand. The computer check's speed step turns MTB, Adventure moto and Skiing 3D at laptop size and fails on a new
+  wait on the graphics card (what lags on laptops' built-in graphics). Paid Android real-device testing waits for alex's
+  go once the iPhone is right.
 - Native 3D must never be slower than the build before (`/check-lag`), draws nothing while switched off, and shows
   avalanche only exactly as Avalanche Canada gives it.
 - Never leave a feature on one device only without telling alex and writing down the plan to bring it to the others.

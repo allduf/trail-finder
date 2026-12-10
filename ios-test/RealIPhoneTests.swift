@@ -1,0 +1,286 @@
+import UIKit
+import WebKit
+import XCTest
+import os
+
+// Native 3D on a real iPhone (Firebase Test Lab, .github/workflows/real-iphone.yml; alex 2026-12-10: "Test on hardware
+// like yours and your users'", iPhone first). Our other checks draw 3D on a server's software graphics, which hides the
+// lag that real graphics chips show (alex's laptop, 2026-12-10). This test runs inside the app itself (a hosted test: the
+// app is the normal app on the live website), like the Android one (android-app/.../RealPhoneTest.java). For each sport:
+//   - the page opens at Whistler (time from the page's start to its map), then 3D is tapped and native 3D comes up;
+//   - opened: native 3D on screen, or the flat map with the "couldn't draw" note (notDrawn);
+//   - black: the share of near-black pixels in the middle of the screen (alex's iPhone, Low Power Mode, 2026-11-27);
+//   - turning: the native map is turned twice like a finger would (its direction set every frame for 3 s, then back),
+//     every screen frame timed: frames a second, the worst frame, and hitches (Apple's measure: milliseconds a frame
+//     came late, per second of turning). MapLibre draws on the app's main thread, so a slow map frame shows as a late
+//     frame here;
+//   - memory: the app's own memory (iOS counts this against the app, and closes it when it gets too much) with native
+//     3D open, and again after native 3D has closed: a leak keeps climbing from sport to sport, a cache levels off.
+// Each result is one "TFIPHONE {json}" line in the log, and the same lines in Documents/tf/results.jsonl with a
+// screenshot per sport (the workflow pulls that folder). Fails on a black map, native 3D that didn't open or drew
+// nothing, or a sport that couldn't run; never on slowness alone (the workflow's summary shows the numbers, and a
+// later version can hold them to the build before).
+// Low Power Mode can't be turned on by a test on a real iPhone: the simulator workflow "Low power 3D" covers it.
+final class RealIPhoneTests: XCTestCase {
+    private var problems: [String] = []
+    private var rounds: [String: Int] = [:]
+    private lazy var out: URL = {
+        let d = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0].appendingPathComponent("tf")
+        try? FileManager.default.createDirectory(at: d, withIntermediateDirectories: true)
+        return d
+    }()
+
+    func testNative3dInEverySport() throws {
+        let env = ProcessInfo.processInfo.environment
+        let sports = (env["sports"] ?? "ski:mtb:hike:fish:hunt:moto").split(whereSeparator: { $0 == ":" || $0 == "," }).map(String.init)
+        var phone: [String: Any] = ["kind": "phone", "model": model(), "ios": UIDevice.current.systemVersion,
+                                    "lowPower": ProcessInfo.processInfo.isLowPowerModeEnabled,
+                                    "thermal": ProcessInfo.processInfo.thermalState.rawValue,
+                                    "screenHz": UIScreen.main.maximumFramesPerSecond, "memStartMB": footprintMB()]
+        guard waitFor("!!(window.tfLeaflet && document.getElementById('btn3d'))", 90) else {
+            phone["error"] = "the app's page didn't load in 90 s"
+            report(phone); shot("no-page")
+            XCTFail("the app's page didn't load"); return
+        }
+        report(phone)
+        for s in sports where !s.isEmpty { run(s) }
+        report(["kind": "done", "problems": problems])
+        XCTAssertTrue(problems.isEmpty, "Problems: \(problems)")
+    }
+
+    private func run(_ sport: String) {
+        let round = (rounds[sport] ?? 0) + 1
+        rounds[sport] = round
+        let name = sport + (round > 1 ? "-\(round)" : "")
+        var r: [String: Any] = ["kind": "sport", "sport": sport, "round": round]
+        // A fresh page: the sport, alex's switch on, no welcome pop-ups (as the Android test).
+        _ = js("""
+            (function(){localStorage.setItem('tf-admin','1');localStorage.setItem('tf:sport',JSON.stringify('\(sport)'));
+            localStorage.setItem('tf:todayAuto','false');localStorage.setItem('tf:appUpdateSeen','99999:'+Date.now());
+            localStorage.setItem('tf:useOff','1');localStorage.removeItem('tfLagCheck');
+            var T=window.Capacitor&&Capacitor.Plugins&&Capacitor.Plugins.TrailMap;if(T&&window.tfNative&&tfNative.isOpen())T.close();
+            window.__tfOld=1;location.reload();return 'ok'})()
+            """)
+        pause(3)
+        guard waitFor("!window.__tfOld && !!(window.tfLeaflet && document.getElementById('btn3d'))", 60) else {
+            r["error"] = "the page didn't come back after reloading"
+            finish(r, name: name); return
+        }
+        // The page's own time from its start to a usable map (the 2-second rule, alex 2026-11-30), on this iPhone.
+        r["openMs"] = num(js("Math.round(performance.now())"))
+        _ = js("""
+            (function(){var b=document.querySelector('dialog.tf-terms [data-terms=ok]');if(b)b.click();
+            document.querySelectorAll('dialog[open]').forEach(function(d){d.close()});
+            window.__tf={moves:0,notDrawn:null};var T=window.Capacitor&&Capacitor.Plugins&&Capacitor.Plugins.TrailMap;
+            if(T){T.addListener('moved',function(){window.__tf.moves++});T.addListener('notDrawn',function(e){window.__tf.notDrawn=e||{}})}
+            window.tfLeaflet.setView([50.09,-122.95],13);return 'ok'})()
+            """)
+        pause(5)
+        // Into 3D. On the iPhone a page click opens native 3D (map3d.js asks native-map.js's claim()). Any pop-up still
+        // over the page is closed first and named in the results; the trip sheet's OK when it shows.
+        var pops: [String] = []
+        var i = 0
+        while i < 3 && !(nativeOpen() && tipped()) {
+            if let closed = js("""
+                JSON.stringify((function(){var n=[];document.querySelectorAll('dialog[open]').forEach(function(d){
+                var h=d.querySelector('h1,h2,h3');n.push(((h&&h.textContent)||d.id||d.className||'pop-up').trim().slice(0,60));d.close()});return n})())
+                """), let a = parse(closed) as? [String] { pops += a }
+            _ = js("(function(){var b=document.getElementById('btn3d');if(b)b.click();return 'ok'})()")
+            pause(3)
+            _ = js("(function(){var b=document.querySelector('#tfRisk [data-rk=ok], #tfRisk .rk-ok');if(b&&b.offsetParent){b.click();return 'yes'}return 'no'})()")
+            pause(4)
+            i += 1
+        }
+        if !pops.isEmpty { r["popups"] = pops }
+        pause(20)   // the ground and photos come in; a map that draws nothing goes back to 2D after 8 s
+        let notDrawn = parse(js("JSON.stringify(window.__tf&&window.__tf.notDrawn)"))
+        let open = nativeOpen()
+        r["opened"] = open ? (tipped() ? "native 3D" : "native, seen from above") : (notDrawn is [String: Any] ? "flat map with the note" : "not open")
+        if let nd = notDrawn as? [String: Any] { r["notDrawn"] = nd }
+        r["toast"] = js("(document.getElementById('tfToast')||{}).textContent||''") ?? ""
+        let img = shot(name)
+        r["black"] = open ? (img.map(blackShare) ?? -1) : -1
+        if open, let map = mapView() {
+            _ = js("window.__tf.moves=0;'ok'")
+            let meter = FrameMeter()
+            meter.start()
+            turn(map, by: 120, seconds: 3)
+            pause(1)
+            turn(map, by: -120, seconds: 3)
+            pause(1)
+            r["turning"] = meter.stop()
+            r["moves"] = num(js("window.__tf.moves"))
+            r["memMB"] = footprintMB()
+            r["freeMB"] = Double(os_proc_available_memory()) / 1048576
+        } else if open {
+            r["turning"] = "the native map's view wasn't found"
+        }
+        r["style"] = js("(document.getElementById('basemap')||{}).value||''") ?? ""
+        // Native 3D closed again: what the native map gave back (a leak stays, a cache may too, but levels off).
+        _ = js("(function(){var T=window.Capacitor&&Capacitor.Plugins&&Capacitor.Plugins.TrailMap;if(T)T.close();return 'ok'})()")
+        pause(4)
+        r["memAfterMB"] = footprintMB()
+        pause(10)
+        r["memLaterMB"] = footprintMB()
+        finish(r, name: name)
+    }
+
+    private func finish(_ r: [String: Any], name: String) {
+        report(r)
+        let opened = r["opened"] as? String ?? ""
+        if let e = r["error"] as? String { problems.append("\(name): \(e)") }
+        else if opened == "not open" { problems.append("\(name): native 3D didn't open and no note showed") }
+        else if opened == "flat map with the note" { problems.append("\(name): the native map drew nothing (the flat map and its note showed)") }
+        else if (r["black"] as? Double ?? 0) > 0.9 { problems.append("\(name): the map looks black") }
+    }
+
+    // ---------- the page ----------
+    private func windows() -> [UIWindow] {
+        UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.flatMap { $0.windows }
+    }
+    private func find(_ v: UIView, _ ok: (UIView) -> Bool) -> UIView? {
+        if ok(v) { return v }
+        for s in v.subviews { if let f = find(s, ok) { return f } }
+        return nil
+    }
+    private func webView() -> WKWebView? {
+        for w in windows() { if let v = find(w, { $0 is WKWebView }) as? WKWebView { return v } }
+        return nil
+    }
+    // The native map (MapLibre's MLNMapView, found by its class name: this test doesn't link MapLibre).
+    private func mapView() -> UIView? {
+        guard let cls = NSClassFromString("MLNMapView") else { return nil }
+        for w in windows() { if let v = find(w, { $0.isKind(of: cls) && $0.window != nil && !$0.isHidden }) { return v } }
+        return nil
+    }
+    // Runs page JavaScript and waits for its answer (a string or number), letting the app's main thread run meanwhile.
+    private func js(_ code: String, timeout: Double = 20) -> String? {
+        guard let w = webView() else { return nil }
+        var done = false, out: String?
+        w.evaluateJavaScript(code) { r, _ in
+            if let s = r as? String { out = s } else if let n = r as? NSNumber { out = n.stringValue } else if let b = r as? Bool { out = b ? "true" : "false" }
+            done = true
+        }
+        let end = Date().addingTimeInterval(timeout)
+        while !done && Date() < end { RunLoop.current.run(until: Date().addingTimeInterval(0.05)) }
+        return out
+    }
+    private func waitFor(_ cond: String, _ seconds: Double) -> Bool {
+        let end = Date().addingTimeInterval(seconds)
+        while Date() < end {
+            if js("(\(cond))?'yes':'no'", timeout: 5) == "yes" { return true }
+            pause(0.5)
+        }
+        return false
+    }
+    private func nativeOpen() -> Bool { js("(window.tfNative&&tfNative.isOpen())?'yes':'no'") == "yes" }
+    private func tipped() -> Bool { js("(function(){var b=document.getElementById('btn3d');return b&&/2D/.test(b.textContent)?'yes':'no'})()") == "yes" || mapPitch() > 5 }
+    private func mapPitch() -> Double {
+        guard let m = mapView(), let cam = m.value(forKey: "camera") as? NSObject else { return 0 }
+        return (cam.value(forKey: "pitch") as? NSNumber)?.doubleValue ?? 0
+    }
+    private func parse(_ s: String?) -> Any? {
+        guard let d = s?.data(using: .utf8) else { return nil }
+        return try? JSONSerialization.jsonObject(with: d, options: [.fragmentsAllowed])
+    }
+    private func num(_ s: String?) -> Any { s.flatMap(Double.init) ?? NSNull() }
+    private func pause(_ s: Double) { RunLoop.current.run(until: Date().addingTimeInterval(s)) }
+
+    // ---------- turning ----------
+    // A finger turning the map sets its direction once per touch move (about every screen frame); so does this, for
+    // `seconds`, by `by` degrees in all.
+    private func turn(_ map: UIView, by: Double, seconds: Double) {
+        let start = (map.value(forKey: "direction") as? NSNumber)?.doubleValue ?? 0
+        let t0 = CACurrentMediaTime()
+        while true {
+            let f = min(1, (CACurrentMediaTime() - t0) / seconds)
+            map.setValue(start + by * f, forKey: "direction")
+            if f >= 1 { break }
+            RunLoop.current.run(until: Date().addingTimeInterval(1.0 / 120))
+        }
+    }
+
+    // ---------- memory, screen ----------
+    private func footprintMB() -> Double {
+        var info = task_vm_info_data_t()
+        var count = mach_msg_type_number_t(MemoryLayout<task_vm_info_data_t>.size / MemoryLayout<integer_t>.size)
+        let kr = withUnsafeMutablePointer(to: &info) {
+            $0.withMemoryRebound(to: integer_t.self, capacity: Int(count)) { task_info(mach_task_self_, task_flavor_t(TASK_VM_INFO), $0, &count) }
+        }
+        return kr == KERN_SUCCESS ? (Double(info.phys_footprint) / 1048576).rounded() : -1
+    }
+    private func model() -> String {
+        var s = utsname()
+        uname(&s)
+        return withUnsafePointer(to: &s.machine) { $0.withMemoryRebound(to: CChar.self, capacity: 1) { String(cString: $0) } }
+    }
+    @discardableResult
+    private func shot(_ name: String) -> UIImage? {
+        guard let w = windows().first(where: { $0.isKeyWindow }) ?? windows().first else { return nil }
+        let img = UIGraphicsImageRenderer(bounds: w.bounds).image { _ in _ = w.drawHierarchy(in: w.bounds, afterScreenUpdates: false) }
+        if let png = img.pngData() { try? png.write(to: out.appendingPathComponent(name + ".png")) }
+        let a = XCTAttachment(image: img)
+        a.name = name
+        a.lifetime = .keepAlways
+        add(a)
+        return img
+    }
+    // The share of near-black pixels in the middle of the screen (the page's own buttons sit at the top, bottom and sides).
+    private func blackShare(_ img: UIImage) -> Double {
+        guard let cg = img.cgImage else { return -1 }
+        let w = 60, h = 120
+        var px = [UInt8](repeating: 0, count: w * h * 4)
+        guard let ctx = CGContext(data: &px, width: w, height: h, bitsPerComponent: 8, bytesPerRow: w * 4, space: CGColorSpaceCreateDeviceRGB(),
+                                  bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return -1 }
+        ctx.draw(cg, in: CGRect(x: 0, y: 0, width: w, height: h))
+        var n = 0, dark = 0
+        for y in Int(Double(h) * 0.3)..<Int(Double(h) * 0.7) {
+            for x in Int(Double(w) * 0.15)..<Int(Double(w) * 0.85) {
+                let i = (y * w + x) * 4
+                let l = 0.299 * Double(px[i]) + 0.587 * Double(px[i + 1]) + 0.114 * Double(px[i + 2])
+                n += 1
+                if l < 25 { dark += 1 }
+            }
+        }
+        return n > 0 ? (Double(dark) / Double(n) * 100).rounded() / 100 : -1
+    }
+
+    private func report(_ o: [String: Any]) {
+        guard let d = try? JSONSerialization.data(withJSONObject: o, options: [.sortedKeys]), let s = String(data: d, encoding: .utf8) else { return }
+        print("TFIPHONE " + s)
+        NSLog("TFIPHONE %@", s)
+        let f = out.appendingPathComponent("results.jsonl")
+        if let h = try? FileHandle(forWritingTo: f) { h.seekToEndOfFile(); h.write((s + "\n").data(using: .utf8)!); h.closeFile() }
+        else { try? (s + "\n").write(to: f, atomically: true, encoding: .utf8) }
+    }
+}
+
+// Every screen frame's time while it runs (CADisplayLink on the main thread, where MapLibre draws).
+final class FrameMeter: NSObject {
+    private var link: CADisplayLink?
+    private var last: CFTimeInterval = 0, first: CFTimeInterval = 0
+    private var gaps: [Double] = [], late: Double = 0
+    func start() {
+        let l = CADisplayLink(target: self, selector: #selector(tick(_:)))
+        if #available(iOS 15.0, *) { l.preferredFrameRateRange = CAFrameRateRange(minimum: 30, maximum: 120, preferred: 120) }
+        l.add(to: .main, forMode: .common)
+        link = l
+    }
+    @objc private func tick(_ l: CADisplayLink) {
+        if last > 0 {
+            let gap = (l.timestamp - last) * 1000, want = max(1, l.duration * 1000)
+            gaps.append(gap)
+            if gap > want * 1.5 { late += gap - want }
+        } else { first = l.timestamp }
+        last = l.timestamp
+    }
+    func stop() -> [String: Any] {
+        link?.invalidate()
+        link = nil
+        let s = gaps.sorted(), secs = max(0.001, last - first)
+        guard !s.isEmpty else { return ["frames": 0] }
+        return ["frames": s.count, "fps": (Double(s.count) / secs).rounded(),
+                "p95Ms": s[Int(Double(s.count) * 0.95)].rounded(), "worstMs": s[s.count - 1].rounded(),
+                "hitchMsPerS": (late / secs).rounded(), "over50Ms": s.filter { $0 > 50 }.count]
+    }
+}
