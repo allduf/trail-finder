@@ -10,12 +10,11 @@
 // plain background on both sides and only the app's own drawing (trails, pins, buttons, cards) is compared. The 3D
 // map's WebGL canvas is masked (it draws with the graphics card and may differ a few pixels run to run).
 //
-// Only the sports a change can reach are taken: a change to a single sport's own files (hunting.js, fish-*.js...)
-// takes that sport only; anything shared takes them all (see onlySports below).
+// A change only to files never shown on these screens (scripts, native apps, docs...) takes no screens (NO_SCREEN).
 //
 // Run: BASE=<main checkout> node scripts/visual-check.mjs
 // Optional: OUT (visual-shots), BROWSER (webkit; chromium works too), SPORTS (all), DEVICES (phone,desk),
-// CHANGED (a file listing changed paths, one per line: picks the sports), JOBS (4 at once), SAME=1 (compare this
+// CHANGED (a file listing changed paths, one per line: none on screen = nothing to take), JOBS (4 at once), SAME=1 (compare this
 // checkout with itself, twice: shows how steady the pictures are).
 // Writes OUT/report.json ({ screens: [{ id, sport, device, screen, changed, pixels, note, pair }] }) and, for each
 // changed screen, OUT/<id>.jpg (before | after | difference).
@@ -39,34 +38,21 @@ const NAMES = { mtb: "Mountain biking", ski: "Skiing", hike: "Hiking", fish: "Fi
 // A fixed winter afternoon in Whistler (Pacific): the same day on both sides, every run.
 const NOW = Date.parse("2026-12-15T20:00:00Z");
 // A pixel counts as changed when a colour moves more than this (0-255); a screen when more than MIN_PIXELS do.
-const TOL = 40, MIN_PIXELS = +process.env.MIN_PIXELS || 30;
+const TOL = 12, MIN_PIXELS = +process.env.MIN_PIXELS || 30;
 // Code libraries only (exact versions, the same bytes every time).
 const ALLOWED = new Set(["unpkg.com", "cdn.jsdelivr.net", "cdnjs.cloudflare.com"]);
 
-// ---------- which sports a change can reach ----------
-// Files that belong to one sport only. Anything else (shared scripts, styles, index.html...) reaches every sport.
-const OWN = [
-  [/^(hunting|hunts|hunting-trip|compass)\.js$/, "hunt"],
-  [/^(fishing|fish-[\w-]+|fishing-trip|native-fishing)\.js$/, "fish"],
-  [/^(moto|moto-[\w-]+|adv-map|road-reports|native-moto)\.js$/, "moto"],
-  [/^(hike|hike-trip)\.js$/, "hike"],
-  [/^(winter|winter-[\w-]+|ski-[\w-]+|lifts|uphill|slackcountry|freeride|helicat|cabin-trip|webcams|native-avalanche|japan-snow|japanese|jp-resorts|rogers)\.js$/, "ski"],
-  [/^(loops|bikeparks|ebike|rider-trails|bike-trip)\.js$/, "mtb"],
-];
-// Never shown on these screens: a change to only these takes no screens at all.
+// ---------- which screens a change can reach ----------
+// Every sport, whatever the file: sport files reach across (winter.js switches every sport, compass.js, moto.js and
+// hike.js hide their buttons in the other sports...), so a one-sport guess would miss exactly what this check is for.
+// Only a change to files never shown on these screens takes none.
 const NO_SCREEN = /^(scripts|supabase|ios-app|android-app|\.github|\.claude|videos|old-address|phone-test-shots)\/|\.md$|^(ride|usage|join|support|credits|terms|privacy|404)\.html$/;
 function onlySports() {
-  let want = (process.env.SPORTS || "").split(",").map((s) => s.trim()).filter(Boolean);
+  const want = (process.env.SPORTS || "").split(",").map((s) => s.trim()).filter(Boolean);
   if (want.length) return want;
   if (!process.env.CHANGED || !existsSync(process.env.CHANGED)) return ALL;
-  const files = readFileSync(process.env.CHANGED, "utf8").split("\n").map((s) => s.trim()).filter(Boolean).filter((f) => !NO_SCREEN.test(f));
-  const s = new Set();
-  for (const f of files) {
-    const hit = OWN.find(([re]) => re.test(f));
-    if (!hit) return ALL;   // a shared file: every sport
-    s.add(hit[1]);
-  }
-  return ALL.filter((x) => s.has(x));
+  const files = readFileSync(process.env.CHANGED, "utf8").split("\n").map((s) => s.trim()).filter(Boolean);
+  return files.some((f) => !NO_SCREEN.test(f)) ? ALL : [];
 }
 
 // ---------- both sides, on localhost ----------
@@ -159,7 +145,7 @@ function screens(sport, device) {
     await tap(page, "#sportMapBtn");
     await tap(page, `#sportMenu [data-sport=${sport}]`);
     await page.waitForFunction((s) => (document.getElementById("sport") || {}).value === s, sport, { timeout: 8000 });
-    // Skiing opens on the 3D map: back to the flat map, so the picture is the page's own (the 3D canvas is masked anyway).
+    // Skiing opens on the 3D map: its buttons and cards are compared, its WebGL drawing is masked (see STEADY_CSS).
     await page.settle(1500, 10_000);
     await page.evaluate(() => document.querySelectorAll("details.legend[open]").forEach((d) => { d.open = false; }));
   };
@@ -259,6 +245,7 @@ for (const device of devices) for (const sport of sports) for (const [k, label] 
     // A screen that opened on main but not with this change is a change too; one that fails on both is left out.
     row.note = A.err && B.err ? `not taken on either side (${B.err})` : B.err ? `doesn't open with this change: ${B.err}` : `newly opens with this change (main: ${A.err})`;
     row.changed = !!B.err !== !!A.err;
+    row.missed = !!(A.err && B.err);
     if (!A.err) await writeFile(join(OUT, id + ".png"), A.png); else if (!B.err) await writeFile(join(OUT, id + ".png"), B.png);
     if (row.changed) row.pair = id + ".png";
   } else {
@@ -271,7 +258,7 @@ for (const device of devices) for (const sport of sports) for (const [k, label] 
 }
 report.ms = Date.now() - t0;
 await writeFile(join(OUT, "report.json"), JSON.stringify(report, null, 1));
-const n = report.screens.filter((s) => s.changed).length;
-console.log(`\n${n} of ${report.screens.length} screens changed (${Math.round(report.ms / 1000)} s).`);
+const n = report.screens.filter((s) => s.changed).length, missed = report.screens.filter((s) => s.missed).length;
+console.log(`\n${n} of ${report.screens.length - missed} screens changed${missed ? `, ${missed} couldn't be taken on either side` : ""} (${Math.round(report.ms / 1000)} s).`);
 await browser.close(); b.srv.close(); h.srv.close();
 process.exit(0);   // the workflow decides what a change means (scripts/visual-check.mjs only reports)

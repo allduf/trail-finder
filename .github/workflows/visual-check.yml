@@ -2,7 +2,7 @@ name: Screens
 
 # Before-and-after screenshot check (alex 2026-12-10: "Every change would be compared picture by picture against the
 # live app in every sport, so nothing changes by accident"). Takes the same screens on main and on this change, in every
-# sport the change can reach, at iPhone size (430 x 932) and computer size (1440 x 900): fixed data, a fixed clock, no
+# sport, at iPhone size (430 x 932) and computer size (1440 x 900): fixed data, a fixed clock, no
 # map pictures, no weather (scripts/visual-check.mjs). Screens that look different get a before | after | difference
 # picture in one comment on the pull request (pictures kept on the "visual-diffs" branch while the pull request is open).
 # A change that is meant to happen: add the label "screens-ok". Once it merges, main is the next "before".
@@ -24,14 +24,14 @@ permissions:
   pull-requests: write   # the comment
   issues: write
 
-concurrency:
-  group: screens-${{ github.ref }}
-  cancel-in-progress: true
-
 jobs:
   screens:
     # A label other than screens-ok changes nothing here.
     if: github.event_name != 'pull_request' || (github.event.action != 'labeled' && github.event.action != 'unlabeled') || github.event.label.name == 'screens-ok'
+    # On the job, not the workflow: a skipped run (another label) must not cancel a run that is taking the screens.
+    concurrency:
+      group: screens-${{ github.ref }}
+      cancel-in-progress: true
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     env:

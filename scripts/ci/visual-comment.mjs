@@ -28,6 +28,8 @@ const api = async (path, opt = {}) => {
 
 const report = JSON.parse(await readFile(join(OUT, "report.json"), "utf8"));
 const changed = report.screens.filter((s) => s.changed);
+const missed = report.screens.filter((s) => s.missed);   // not taken on either side: nothing compared there
+const taken = report.screens.length - missed.length;
 const sha7 = SHA.slice(0, 7);
 
 // ---------- the pictures, on the visual-diffs branch ----------
@@ -38,8 +40,11 @@ async function publish() {
     await rm("vd", { recursive: true, force: true });
     await mkdir("vd");
     git("init", "-q"); git("config", "user.name", "github-actions[bot]"); git("config", "user.email", "41898282+github-actions[bot]@users.noreply.github.com");
-    let lease = "";
-    try { git("fetch", "-q", "--depth", "1", auth, `+refs/heads/${BRANCH}:refs/remotes/o/${BRANCH}`); lease = git("rev-parse", `refs/remotes/o/${BRANCH}`); git("checkout", "-q", lease, "--", "."); } catch { /* no branch yet */ }
+    // The branch's tip, or "" only when the branch really isn't there yet (a failed fetch must never wipe other pull
+    // requests' pictures: it throws and the step tries again).
+    const tip = git("ls-remote", auth, `refs/heads/${BRANCH}`).split(/\s/)[0] || "";
+    if (tip) { git("fetch", "-q", "--depth", "1", auth, `+refs/heads/${BRANCH}:refs/remotes/o/${BRANCH}`); git("checkout", "-q", tip, "--", "."); }
+    const lease = tip;
     // Only open pull requests' folders stay; this one's is replaced.
     const dirs = existsSync("vd") ? (await readdir("vd")).filter((d) => /^pr-\d+$/.test(d)) : [];
     for (const d of dirs) {
@@ -55,9 +60,9 @@ async function publish() {
     const tree = git("write-tree");
     const commit = execFileSync("git", ["commit-tree", tree, "-m", `Screens for open pull requests (last: #${PR} ${sha7})`], { cwd: "vd" }).toString().trim();
     try {
-      git("push", "-q", lease ? `--force-with-lease=refs/heads/${BRANCH}:${lease}` : "--force", auth, `${commit}:refs/heads/${BRANCH}`);
+      git("push", "-q", `--force-with-lease=refs/heads/${BRANCH}:${lease}`, auth, `${commit}:refs/heads/${BRANCH}`);
       return;
-    } catch (e) { console.log(`push raced (${attempt + 1}), trying again`); await new Promise((ok) => setTimeout(ok, 3000 + Math.random() * 4000)); }
+    } catch (e) { console.log(`push failed or raced (${attempt + 1}), trying again`); await new Promise((ok) => setTimeout(ok, 3000 + Math.random() * 4000)); }
   }
   throw new Error("couldn't save the pictures to the visual-diffs branch");
 }
@@ -68,11 +73,10 @@ function body() {
   const where = `${report.sports.length === 6 ? "every sport" : report.sports.map((s) => ({ mtb: "Mountain biking", ski: "Skiing", hike: "Hiking", fish: "Fishing", hunt: "Hunting", moto: "Adventure moto" })[s]).join(", ")}, ` +
     `${report.devices.map((d) => (d === "phone" ? "iPhone 430 x 932" : "computer 1440 x 900")).join(" and ")}`;
   const L = [MARK, "### Screens compared with main", ""];
-  if (!changed.length) {
-    L.push(`No screen changed (${report.screens.length} screens: ${where}; commit ${sha7}).`);
-    return L.join("\n");
-  }
-  L.push(`**${changed.length} of ${report.screens.length} screens look different from main** (${where}; commit ${sha7}).`, "");
+  const miss = missed.length ? [``, `${missed.length} screens couldn't be taken on main or on this change, so they weren't compared: ${missed.map((s) => `${s.sport}, ${s.device}: ${s.screen}`).join("; ")}.`] : [];
+  if (!report.sports.length) return [...L, `No screen can change with this commit's files (commit ${sha7}).`].join("\n");
+  if (!changed.length) return [...L, `No screen changed (${taken} screens: ${where}; commit ${sha7}).`, ...miss].join("\n");
+  L.push(`**${changed.length} of ${taken} screens look different from main** (${where}; commit ${sha7}).`, "");
   L.push(approved ? `Marked as meant to change (label \`${OK_LABEL}\`).`
     : `If every change below is meant to happen, add the label \`${OK_LABEL}\`. Once this merges, main is the new "before". If one isn't meant to happen, fix it and push.`);
   L.push("", "| Sport | Device | Screen | Pixels changed |", "|---|---|---|---|");
@@ -83,27 +87,33 @@ function body() {
     if (i < SHOW) L.push(`**${s.sport}, ${s.device}: ${s.screen}**`, "", img, "");
     else L.push(`<details><summary>${s.sport}, ${s.device}: ${s.screen}</summary>`, "", img, "", "</details>", "");
   });
+  L.push(...miss, "");
   if (RUN_URL) L.push(`<sub>Made by the Screens check (scripts/visual-check.mjs): fixed data, clock and no map pictures, so only the app's own drawing is compared. [Run](${RUN_URL})</sub>`);
   return L.join("\n");
 }
 
-async function comment() {
-  let old = null;
-  for (let page = 1; page <= 10 && !old; page++) {
-    const list = await api(`repos/${REPO}/issues/${PR}/comments?per_page=100&page=${page}`);
-    old = list.find((c) => c.user && c.user.type === "Bot" && (c.body || "").startsWith(MARK)) || null;
-    if (list.length < 100) break;
-  }
-  if (!old && !changed.length) return;   // nothing to say
+async function comment(old) {
   if (old) await api(`repos/${REPO}/issues/comments/${old.id}`, { method: "PATCH", body: JSON.stringify({ body: body() }) });
   else await api(`repos/${REPO}/issues/${PR}/comments`, { method: "POST", body: JSON.stringify({ body: body() }) });
 }
 
-if (PR && TOKEN) {
-  await publish();
-  await comment();
+async function oldComment() {
+  for (let page = 1; page <= 10; page++) {
+    const list = await api(`repos/${REPO}/issues/${PR}/comments?per_page=100&page=${page}`);
+    const c = list.find((c) => c.user && c.user.type === "Bot" && (c.body || "").startsWith(MARK));
+    if (c) return c;
+    if (list.length < 100) return null;
+  }
+  return null;
 }
-const lines = [`${changed.length} of ${report.screens.length} screens changed`, ...changed.map((s) => `- ${s.sport}, ${s.device}: ${s.screen} (${s.note || s.pixels + " px"})`)];
+if (PR && TOKEN) {
+  const old = await oldComment();
+  // Nothing changed and nothing said before: no push, no comment.
+  if (changed.length || old) { await publish(); await comment(old); }
+}
+const lines = [`${changed.length} of ${taken} screens changed`, ...changed.map((s) => `- ${s.sport}, ${s.device}: ${s.screen} (${s.note || s.pixels + " px"})`),
+  ...missed.map((s) => `- not taken on either side: ${s.sport}, ${s.device}: ${s.screen} (${s.note})`)];
+if (missed.length) console.log(`::warning::${missed.length} screens couldn't be taken on either side (see the summary): the check's steps may need updating.`);
 console.log(lines.join("\n"));
 if (process.env.GITHUB_STEP_SUMMARY) await import("node:fs").then((fs) => fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY, "### Screens compared with main\n\n" + lines.join("\n") + "\n"));
 if (changed.length && !approved) {
