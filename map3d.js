@@ -473,6 +473,9 @@
   function crispStop() { if (crispJob) crispJob.stop(); }
   function crispBuild() {
     crispBuildT = 0;
+    // One already being built (map still): it finishes, then one more is built with what changed since. Starting over
+    // each time would never finish while height tiles and trails keep arriving (each asks for a build).
+    if (crispJob && gl && !gl.isMoving()) { crispJob.again = true; return; }
     crispStop();
     const L3 = crispLayer, t0 = performance.now();
     if (!crispOn || !gl || !L3.glc || !on) return;   // 3D switched off: nothing to build (back on builds again)
@@ -501,6 +504,7 @@
       const k = crispLayer.took && crispLayer.took[crispLayer.took.length - 1];
       if (k) { k[0] = Math.max(0, Math.round(work) - k[1] - k[2]); k[4] = Math.round(longest); k[5] = slices; }
       job.stop();
+      if (job.again) crispSoon(0);
     };
     slice();
   }
@@ -508,12 +512,10 @@
     const b = gl.getBounds(), pad = 0.35;
     const dx = (b.getEast() - b.getWest()) * pad, dy = (b.getNorth() - b.getSouth()) * pad;
     const box = [b.getWest() - dx, b.getSouth() - dy, b.getEast() + dx, b.getNorth() + dy];
-    crispBox = box;
     const c0 = gl.getCenter(), o = maplibregl.MercatorCoordinate.fromLngLat(c0), origin = [o.x, o.y];
     const kx = Math.cos((c0.lat * Math.PI) / 180) * 111320;
     // The camera on the ground (lng, lat) and how far lines go from it, in metres.
     const far = crispFar(c0);
-    L3.far = far;
     const camX = far.lng, camY = far.lat, R = far.m;
     const offM = (lng, lat) => Math.hypot((lng - camX) * kx, (lat - camY) * 110540);   // metres from the camera, flat
     // Nearest point of a segment to the camera, in metres.
@@ -596,6 +598,8 @@
     }
     crispVerts = verts; crispIdx = idx;
     const t1 = performance.now();
+    // (Only now: a build stopped by a move has drawn nothing, so the ground and reach of the lines on the map stay the last finished build's.)
+    crispBox = box; L3.far = far;
     crispDraped(false);
     const t2 = performance.now();
     L3.upload(verts.subarray(0, nv * CRISP_FLOATS), nv > 65535 ? idx.subarray(0, ni) : Uint16Array.from(idx.subarray(0, ni)), origin);
@@ -2643,6 +2647,9 @@
   window.tf3dSleep = sleep3d; window.tf3dWake = wake3d;   // for the phone test
   // For tests: the 3D map, and the crisp lines off (the draped ones back) or on, for a before/after.
   window.tf3dGl = () => gl;
+  // A computer's 3D map being turned or moved by hand right now (index.html sorts trails in smaller slices meanwhile).
+  // Not a fly-to, a tour, the tilt on opening or a follow: nothing is held in the hand then, and the sorting keeps its pace.
+  window.tf3dHandMove = () => !PHONE && !!gl && byHand && gl.isMoving();
   window.tf3dCrisp = (want) => { if (!gl || !gl.getLayer("crisp-lines")) return; gl.setLayoutProperty("crisp-lines", "visibility", want ? "visible" : "none"); crispDraped(!want, true); };
 
   // Mountain heights leak in MapLibre 5.24.0: when a neighbouring height tile arrives, the edges of the tiles
@@ -3094,7 +3101,7 @@
     const el = document.createElement("div");
     el.style.cssText = "position:absolute;left:8px;bottom:86px;z-index:5;background:rgba(0,0,0,.72);color:#fff;font:11px/1.35 ui-monospace,Menlo,Consolas,monospace;padding:5px 7px;border-radius:6px;pointer-events:none;white-space:pre";
     box.append(el);
-    const c = { paints: 0, made: 0, tiles: 0, reads: 0, js: 0, crisp: 0 };
+    const c = { paints: 0, made: 0, tiles: 0, reads: 0, crisp: 0 };
     let tilesBy = {};
     // (The browser reports a long task after it is over, so they are kept a few seconds and matched to the worst frame
     // by time: counted as they came in, a frame's own work showed up under the frame after it.)
@@ -3198,8 +3205,8 @@
       const nb = (crispLayer.took || []).length;   // (at most 20 kept: counts new ones)
       if (nb !== builds) { c.crisp++; builds = nb; }
       const top = Object.entries(tilesBy).sort((a, b) => b[1] - a[1]).slice(0, 3).map(([k, n]) => k + " " + n).join(", ");
-      const f = { gap: Math.round(gap), js: Math.round(c.js), paints: c.paints, made: c.made, tiles: c.tiles, top, reads: c.reads, crisp: c.crisp, at: now };
-      c.paints = c.made = c.tiles = c.reads = c.js = c.crisp = 0; tilesBy = {};
+      const f = { gap: Math.round(gap), paints: c.paints, made: c.made, tiles: c.tiles, top, reads: c.reads, crisp: c.crisp, at: now };
+      c.paints = c.made = c.tiles = c.reads = c.crisp = 0; tilesBy = {};
       if (gap > 2000) return;   // the tab was hidden
       if (!worst || f.gap >= worst.gap || now - worst.at > 4000) worst = f;
       if (now - shown < 250) return;
@@ -3224,7 +3231,7 @@
   // the card (see index.html above loadVectorLib, which does the same for every map on the page; here for this map
   // also when another page builds it).
   function noGpuWait() {
-    try { const g = gl.painter.context.gl; g.checkFramebufferStatus = function () { return this.FRAMEBUFFER_COMPLETE; }; } catch {}
+    try { const g = gl.painter.context.gl; g.checkFramebufferStatus = function () { return this.isContextLost() ? this.FRAMEBUFFER_UNSUPPORTED : this.FRAMEBUFFER_COMPLETE; }; } catch {}
   }
   let demFixed = false;
   function fixDemLeak() {
