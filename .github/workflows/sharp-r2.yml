@@ -17,7 +17,7 @@ name: Build sharpened Winter photos, mountains between ski spots (R2)
 # of R2's free 10 GB with the summer photos), run this with winter = the new year, run sharp-canada.yml with the same
 # winter, then bump SHARP_REV (map3d.js, winter-hd.js, both apps' WinterTiles; phones on older builds get the new photos
 # when their 30-day copies run out) and the year in the apps' Winter credit. Needs the R2 key of backup.yml (R2_ACCESS_KEY_ID,
-# R2_SECRET_ACCESS_KEY) allowed to write to trailfinder-photos. First built from its branch (push below), 2026-12-10.
+# R2_SECRET_ACCESS_KEY) allowed to write to trailfinder-photos. First built from its branch, 2026-12-10.
 on:
   workflow_dispatch:
     inputs:
@@ -29,9 +29,6 @@ on:
         description: "Which winter's photos (the year of its January to March)"
         required: false
         default: "2026"
-  push:
-    branches: [claude/project-thread-eap07f]
-    paths: [.github/workflows/sharp-r2.yml]
 
 permissions:
   contents: read
