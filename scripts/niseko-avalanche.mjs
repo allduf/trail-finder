@@ -7,7 +7,7 @@
 //   node scripts/niseko-avalanche.mjs [saved posts.json]
 import { readFileSync } from "node:fs";
 
-const API = "https://niseko.nadare.info/wp-json/wp/v2/posts?per_page=1&_fields=id,date_gmt,title,link,content";
+const API = "https://niseko.nadare.info/wp-json/wp/v2/posts?per_page=3&_fields=id,date_gmt,title,link,content";
 const UA = "trail-finder winter data (https://github.com/allduf/trail-finder)";
 // A report older than this is last season's or the season hasn't started: none.
 const KEEP_H = 96;
@@ -26,7 +26,9 @@ export function parsePost(p, now = Date.now()) {
   const en = [...String(p.content.rendered || "").matchAll(/<p[^>]*>([\s\S]*?)<\/p>/g)].map((m) => clean(m[1]))
     .filter((t) => t.length > 3 && (t.match(JA) || []).length < t.length * 0.1);
   if (!en.length) return null;
-  const no = (/No\.\s*(\d+)/.exec(clean(p.title && p.title.rendered)) || [])[1] || "";
+  // Only a numbered report ("Niseko Avalanche Info No.115"), never another post (a notice, the season's start).
+  const no = (/Avalanche Info No\.\s*(\d+)/i.exec(clean(p.title && p.title.rendered)) || [])[1];
+  if (!no) return null;
   return { owner: "Niseko Avalanche Institute", title: "Niseko Avalanche Info", no, issued: issued.toISOString(),
     url: /^https:\/\/niseko\.nadare\.info\//.test(p.link || "") ? p.link : "https://niseko.nadare.info/", text: en.join("\n\n").slice(0, 3000) };
 }
@@ -34,7 +36,7 @@ export function parsePost(p, now = Date.now()) {
 export async function buildNisekoAvalanche({ log = console.log, file = "", now = Date.now() } = {}) {
   try {
     const posts = file ? JSON.parse(readFileSync(file, "utf8")) : await (await fetch(API, { headers: { "User-Agent": UA }, signal: AbortSignal.timeout(60000) })).json();
-    const r = parsePost(Array.isArray(posts) ? posts[0] : null, now);
+    const r = (Array.isArray(posts) ? posts : []).map((p) => parsePost(p, now)).find(Boolean) || null;
     log(r ? `  Niseko Avalanche Info No. ${r.no}: ${r.issued}` : "  Niseko Avalanche Info: no report in the last 4 days");
     return r && { ...r, ring: [...NISEKO_RING, NISEKO_RING[0]].flatMap(([a, b]) => [a, b]) };
   } catch (e) { log(`  Niseko Avalanche Info failed (${e.message})`); return null; }

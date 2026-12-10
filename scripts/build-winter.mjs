@@ -1271,7 +1271,7 @@ if (runs("avy")) {
       if (nai) sw.local = nai;
       areas.push(...jan);
     }
-    catch (e) { log(`  Japan failed: ${e.message}`); areas.push(...(old?.areas || []).filter((a) => /^jan-/.test(a.id)).map((a) => ({ ...a, forecast: null }))); }
+    catch (e) { log(`  Japan failed: ${e.message}`); areas.push(...(old?.areas || []).filter((a) => /^jan-/.test(a.id)).map((a) => ({ ...a, forecast: null, local: undefined }))); }
     writeFileSync(new URL("avalanche.json", DATA), JSON.stringify({
       builtAt, source: "Avalanche Canada (avalanche.ca)",
       season: areas.some((a) => a.forecast && a.forecast.days.length) ? "on" : "off",

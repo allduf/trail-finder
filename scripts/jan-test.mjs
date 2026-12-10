@@ -31,6 +31,13 @@ ok(/^A ridge of high pressure/.test(b.summaries["weather-summary"] || ""), "weat
 ok(/^Alpine: Low\. No recent alpine observations\. Treeline: Fair\. .* Below treeline: Fair\. /.test(b.confidence), `confidence "${b.confidence.slice(0, 80)}"`);
 for (const t of [b.advice, b.confidence, ...Object.values(b.summaries), ...b.problems.flatMap((p) => [p.type, p.comment])]) ok(!JA.test(t), `no Japanese in "${t.slice(0, 40)}"`);
 
+// Fable review (2026-12-10): a band with no confidence badge never takes the next band's; the likelihood still reads
+// when the picture's attributes come in another order.
+const noAlp = parseBulletin(F("b-11134.html").replace(/(Alpine\s*<\/span>[\s\S]*?)daisy-badge-soft">\s*Low\s*<\/span>/, "$1>"));
+ok(!/^Alpine/.test(noAlp.confidence) && /^Treeline: Fair\./.test(noAlp.confidence), `confidence without Alpine's badge: "${noAlp.confidence.slice(0, 60)}"`);
+const swapped = parseBulletin(F("b-11134.html").replace(/<img alt="([^"]+)" src="([^"]*info3_graph[^"]*)"/g, '<img src="$2" alt="$1"'));
+ok(swapped.problems.every((p) => p.likelihood === "possible"), "likelihood with src before alt");
+
 // Kiroro (and the Yoichi peaks) and Niseko inside SW Hokkaido; Sapporo outside every area.
 const inRing = (lat, lon, pts) => { let c = false; for (let i = 0, j = pts.length - 1; i < pts.length; j = i++) { const [yi, xi] = pts[i], [yj, xj] = pts[j]; if ((yi > lat) !== (yj > lat) && lon < ((xj - xi) * (lat - yi)) / (yj - yi) + xi) c = !c; } return c; };
 const sw = JAN_AREAS.find((a) => a[0] === 6)[2];
@@ -40,6 +47,7 @@ ok(!JAN_AREAS.some((a) => inRing(43.06, 141.35, a[2])), "Sapporo outside every a
 const n = parsePost(JSON.parse(F("niseko-115.json"))[0], Date.parse("2026-03-31T12:00:00Z"));
 ok(n && n.no === "115" && /^Mountain base: \+2°C/.test(n.text) && !JA.test(n.text), `Niseko report ${n && n.no}`);
 ok(parsePost(JSON.parse(F("niseko-115.json"))[0], Date.parse("2026-12-10T12:00:00Z")) === null, "last season's Niseko report dropped");
+ok(parsePost({ ...JSON.parse(F("niseko-115.json"))[0], title: { rendered: "Season start notice" } }, Date.parse("2026-03-31T12:00:00Z")) === null, "a Niseko post that isn't a numbered report is not shown");
 
 console.log(bad ? `${bad} failed` : "Japan avalanche readers: all checks passed");
 process.exit(bad ? 1 : 0);

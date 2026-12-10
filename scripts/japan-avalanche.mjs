@@ -65,7 +65,8 @@ export function parseBulletin(html) {
     const type = english(clean((/<h3[^>]*>([\s\S]*?)<\/h3>/.exec(b) || [])[1]));
     const hits = [...b.matchAll(/info2_(alp|tl|btl)_(n|ne|e|se|s|sw|w|nw)_/g)];
     // As Avalanche Canada's codes ("possible_likely"), which winter.js turns into words.
-    const likely = [...b.matchAll(/<img alt="([^"]+)" src="[^"]*info3_graph_[a-z_]+_on/g)].map((m) => m[1].toLowerCase() === "very likely" ? "veryLikely" : m[1].toLowerCase());
+    // From the "on" picture's own file name (info3_graph_very_likely_on-...), whatever order its attributes are in.
+    const likely = [...b.matchAll(/info3_graph_([a-z_]+?)_on\b/g)].map((m) => (m[1] === "very_likely" ? "veryLikely" : m[1]));
     const sizes = [...b.matchAll(/info4_size_(\d+)_on/g)].map((m) => +m[1] / 10).sort((a, c) => a - c);
     return {
       type, aspects: [...new Set(hits.map((m) => m[2]))], elevations: [...new Set(hits.map((m) => (m[1] === "tl" ? "tln" : m[1])))],
@@ -85,7 +86,10 @@ export function parseBulletin(html) {
   // Confidence per band (Good / Fair / Low) with the forecaster's note, as written: "Alpine: Low. No recent observations."
   const confidence = [];
   for (const [band, label] of [["Alpine", "Alpine"], ["Treeline", "Treeline"], ["Below Treeline", "Below treeline"]]) {
-    const m = new RegExp(`daisy-badge[^"]*font-semibold[^"]*">\\s*${band}\\s*</span>[\\s\\S]*?daisy-badge-soft">\\s*(Good|Fair|Low)\\s*</span>\\s*(?:<div[^>]*whitespace-pre-line[^>]*>([\\s\\S]*?)</div>)?`).exec(html);
+    // Only inside this band's own row (to the next divider), so a band without a badge never takes the next one's.
+    const at = html.search(new RegExp(`daisy-badge[^"]*font-semibold[^"]*">\\s*${band}\\s*</span>`));
+    const row = at < 0 ? "" : ((r) => r.slice(0, (r.indexOf("daisy-divider") + 1 || r.length + 1) - 1))(html.slice(at, at + 4000));
+    const m = new RegExp(`daisy-badge[^"]*font-semibold[^"]*">\\s*${band}\\s*</span>[\\s\\S]*?daisy-badge-soft">\\s*(Good|Fair|Low)\\s*</span>\\s*(?:<div[^>]*whitespace-pre-line[^>]*>([\\s\\S]*?)</div>)?`).exec(row);
     const note = english(clean(m && m[2])).replace(/([^.!?])$/, "$1.");
     if (m) confidence.push(`${label}: ${m[1]}.${note ? ` ${note}` : ""}`);
   }
@@ -112,6 +116,9 @@ export async function buildJapanAvalanche({ log = console.log, dir = "", now = D
     try {
       const top = parseList(await read(`list-${aid}`, `${BASE}/avalanche_informations?locale=en&area_id=${aid}`));
       if (!top) { log(`  JAN ${name}: no bulletins listed`); continue; }
+      // The row must be this area's own: a list that ignored area_id would give every area another one's rating.
+      const norm = (x) => String(x || "").toLowerCase().replace(/\(japan\)|[^a-z]/g, "");
+      if (norm(top.area) !== norm(name)) { log(`  JAN ${name}: newest row is for "${top.area}", not this area: no rating`); continue; }
       const age = (now - Date.parse(top.issued)) / 36e5;
       if (age > KEEP_H) { log(`  JAN ${name}: last bulletin ${top.issued} (${Math.round(age / 24)} days ago), none today`); continue; }
       const url = `${BASE}/avalanche_informations/${top.id}?locale=en`;

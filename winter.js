@@ -242,8 +242,9 @@ window.tfDragSort = (root, o) => {
   // JAN rates the conditions this morning, not a forecast: said on every card that shows one.
   const janNote = (f) => f && /^jan-/.test(f.id || "") ? `<p class="sk-note">Japan Avalanche Network: the conditions on the morning it came out (not a forecast). Elevation bands here are estimates.</p>` : "";
   // Whose rating a card shows: the bulletin's own source (before 2026-12-10, cards in Japan said Avalanche Canada).
-  const avyWho = (f) => (f && /^jan-/.test(f.id || "") ? "the Japan Avalanche Network" : "Avalanche Canada");
-  const avyWhose = (f) => (f && /^jan-/.test(f.id || "") ? "the Japan Avalanche Network's" : "Avalanche Canada's");
+  const isJan = (f, lat, lon) => (f ? /^jan-/.test(f.id || "") : lat != null && inJapan(lat, lon));
+  const avyWho = (f, lat, lon) => (isJan(f, lat, lon) ? "the Japan Avalanche Network" : "Avalanche Canada");
+  const avyWhose = (f, lat, lon) => (isJan(f, lat, lon) ? "the Japan Avalanche Network's" : "Avalanche Canada's");
   const cap = (x) => x.charAt(0).toUpperCase() + x.slice(1);
   // A local avalanche report on the area (Niseko Avalanche Info, scripts/niseko-avalanche.mjs: no danger rating, text
   // only), for a spot inside its own ring: its English text as written, with its number, date and link. Over 30 hours old
@@ -253,7 +254,8 @@ window.tfDragSort = (root, o) => {
     if (!L || !L.text || lat == null || !Array.isArray(L.ring) || example) return "";
     const ring = []; for (let i = 0; i + 1 < L.ring.length; i += 2) ring.push([L.ring[i], L.ring[i + 1]]);
     if (!inPoly(lat, lon, ring)) return "";
-    const t = Date.parse(L.issued), old = !(t > 0) || Date.now() - t > 30 * 3600e3;
+    const t = Date.parse(L.issued), age = Date.now() - t, old = !(t > 0) || age > 30 * 3600e3;
+    if (!(t > 0) || age > 96 * 3600e3) return "";
     return `<h5>${esc(L.title)}${L.no ? ` No. ${esc(L.no)}` : ""}</h5><p class="sk-note"><span>${esc(L.owner)}</span>${t > 0 ? ` (<span>${esc(whenFmt(t, { weekday: "short", month: "short", day: "numeric", hour: "numeric", minute: "2-digit" }))}</span>)` : ""}. <span>In their own words, with no danger rating.</span>${old ? ` <span>A newer report may be out.</span>` : ""}</p>${String(L.text).split(/\n\n+/).map((x) => `<p class="sk-pre">${esc(x)}</p>`).join("")}<p><a href="${esc(L.url)}" target="_blank" rel="noopener">Full report on niseko.nadare.info</a></p>`;
   };
 
@@ -2875,7 +2877,7 @@ body:not(.sport-ski) details.legend.sk-key { display: none !important; }
     const aw = condDay === 0 ? avyWeather(w, info.max) : null;
     const signs = aw && aw.signs.length ? `<div class="sk-cond-signs">${aw.signs.map(([cl, t]) => `<button type="button" class="${cl}" data-go="skWx" title="${esc(t)}">${esc(t.split(":")[0])}</button>`).join("")}</div>` : "";
     return `${head(days)}<div class="sk-cond-grid">${wxTile}${avTile}${visTile}${snowTile}</div>${signs}
-      <p class="sk-note">${condDay === 0 ? "Today" : esc(D.label)}, 8 am to 4 pm. Model forecasts (Open-Meteo) and ${avyWho(fc)}; the snow surface is a guess from the last 3 days' weather. Tap a box for the details.</p>`;
+      <p class="sk-note">${condDay === 0 ? "Today" : esc(D.label)}, 8 am to 4 pm. Model forecasts (Open-Meteo) and ${avyWho(fc, info.top.lat, info.top.lon)}; the snow surface is a guess from the last 3 days' weather. Tap a box for the details.</p>`;
   }
 
   // The selected tour's start (its lower end, where you put the skins on) and top, as FATMAP pinned them.
@@ -5048,7 +5050,12 @@ body:not(.sport-ski) details.legend.sk-key { display: none !important; }
       if (!f || !f.days) return;
       // Each date on its named day, once (a saved copy made before acDay() has the UTC dates).
       if (!f.allDays) { f.allDays = f.days; f.allDays.forEach((x) => { if (x.date) x.date = acDay(x.date, x.label); }); }
+      // Japan's day named in the page's language (the data job writes it in English).
+      if (/^jan-/.test(f.id || "")) f.allDays.forEach((x) => { if (/^\d{4}-\d\d-\d\d$/.test(x.date || "")) x.label = whenFmt(x.date + "T12:00", { weekday: "short", month: "short", day: "numeric" }); });
       f.days = f.allDays.filter((x) => !x.date || x.date >= today);
+      // The Japan Avalanche Network's one day (conditions that morning, Japan date) stays after it's past: until its
+      // validUntil it is still their latest, then the cards show it expired with its date and the slopes uncoloured.
+      if (!f.days.length && /^jan-/.test(f.id || "") && f.allDays.length) f.days = f.allDays.slice(-1);
     });
   }
   function prepAreas(d) {
