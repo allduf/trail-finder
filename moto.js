@@ -2021,10 +2021,20 @@ body:not(.sport-moto) .mt-flybar { display: none !important; }
     const city = [...byCity].sort((a, b) => Math.abs(b[1]) - Math.abs(a[1]))[0][0];
     return { delay, km, city, at: first.at, cities: [...byCity.keys()] };
   }
+  // The route's name on its card. In French "Whistler to Pemberton" reads "De Whistler à Pemberton" (the name is kept in
+  // English for saved routes and GPX; ADV review pass 2, 2026-12-10). Loop and Around names too.
+  function routeTitle(name) {
+    const fr = window.tfLang && window.tfLang.lang === "fr", n = name || "";
+    const m = fr && (/^(Loop from|Around) (.+)$/.exec(n) || /^(.+) to (.+)$/.exec(n));
+    if (!m) return esc(n || "Your route");
+    const t = m[1] === "Loop from" ? `Boucle à partir de ${m[2]}` : m[1] === "Around" ? `Autour de ${m[2]}` : `De ${m[1]} à ${m[2]}`;
+    return `<span translate="no">${esc(t)}</span>`;
+  }
   function trafficHtml(r) {
     const t = r.edges && trafficOf(r);
     const d = new Date(leaveAt()), pad = (x) => String(x).padStart(2, "0");
-    const val = planLeave ? `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}` : "";
+    // Always a time in the box (now when none was picked): an empty box showed "mm/dd/yyyy, --:-- --" (ADV review pass 2, 2026-12-10).
+    const val = `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
     const when = `<div class="mt-leave"><label>Leaving <input type="datetime-local" data-leave value="${val}" aria-label="When you leave"></label>${planLeave ? `<button type="button" class="mt-link" data-leave-now>Now</button>` : `<span class="mt-note">now</span>`}</div>`;
     if (!t || !t.km) return when;
     const m = Math.round(t.delay / 60), hr = new Date(t.at).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
@@ -2214,7 +2224,7 @@ body:not(.sport-moto) .mt-flybar { display: none !important; }
           : `<div class="mt-warn info">${svg(IC.fuel, 14)} Mapped gas stations are at most ${fmtKm(fp.longest)} apart (${bike() ? "your estimated range" : "estimated range of " + whose(b).replace(/'s$/, "")}: ${usable(b)} km with 20% left). ${fp.stops.length} station${fp.stops.length === 1 ? "" : "s"} on the way.</div>`;
       }
       const end = r.line[r.line.length - 1], camps = nearest(campsAll(), end[0], end[1], 3, 25);
-      body = `<p><b>${esc(r.name || "Your route")}</b></p>
+      body = `<p><b>${routeTitle(r.name)}</b></p>
         <div class="mt-stats"><div><b>${fmtKm(r.km)}</b><span>distance</span></div><div><b>${fmtH(r.time + (tr ? tr.delay : 0))}</b><span>riding, estimate</span></div><div><b>${dirtPct == null ? (r.noSurf ? "–" : "…") : dirtPct + "%"}</b><span>dirt</span></div><div><b>${r.edges ? fmtKm(st.longest) : r.noSurf ? "–" : "…"}</b><span>longest dirt</span></div></div>
         <div class="mt-row"><button type="button" class="mt-pill go" data-r="ride">${svg(IC.ride, 16)}Ride it</button><button type="button" class="mt-pill" data-r="save">${svg(IC.save, 16)}Save</button><button type="button" class="mt-pill" data-r="gpx">${svg(IC.dl, 16)}GPX</button><button type="button" class="mt-pill" data-r="offline">${svg(IC.dl, 16)}Save offline</button><button type="button" class="mt-pill" data-r="fly">${svg(IC.fly, 16)}Fly it in 3D</button></div>
         ${r.file ? `<div class="mt-warn info">From your GPX file: its line is kept as it is, and read like a planned route for your bike.</div>` : ""}
