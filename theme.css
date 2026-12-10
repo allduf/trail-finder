@@ -694,4 +694,3 @@ html body :is(#skNow, .peek-today) .sk-nb-row { display: grid; grid-template-col
 html body :is(#skNow, .peek-today) .sk-nb { display: flex; flex-direction: column; align-items: center; gap: 1px; padding: 7px 4px; border-radius: 10px; background: var(--c); color: var(--t); text-align: center; line-height: 1.15; }
 html body :is(#skNow, .peek-today) .sk-nb b { font-size: .9rem; }
 html body :is(#skNow, .peek-today) .sk-nb small { font-size: .72rem; opacity: .9; }
-/* screens check trial: no visible change */
