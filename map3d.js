@@ -1959,15 +1959,18 @@
       return b ? { data: b } : noTile();
     });
   }
-  let sharpBlocks = null;
+  let sharpBlocks = null, r2Blocks = null;
   const sharpList = (u) => fetch(u).then((r) => r.ok ? r.json() : []).then((a) => a.map(([x, y]) => x + "/" + y)).catch(() => []);
+  // The R2 list alone (the site's own small file): enough for the squares with no 10 m Winter photo, so their empty
+  // neighbours never wait on the Pages sites' lists.
+  const loadR2 = () => r2Blocks || (r2Blocks = sharpList(new URL("data/sharp-r2.json", location.href).href).then((a) => new Set(a)));
   const loadSharp = () => sharpBlocks || (sharpBlocks = Promise.all([sharpList(tfWinterShard(new URL(SHARP + "sharp.json", location.href).href, 0, 0, 0)),
-    sharpList(new URL("data/sharp-canada.json", location.href).href), sharpList(new URL("data/sharp-r2.json", location.href).href)]).then(([west, ca, r2]) => {
+    sharpList(new URL("data/sharp-canada.json", location.href).href), loadR2()]).then(([west, ca, r2]) => {
     const all = new Set(west), more = new Set();
     for (const k of ca) if (!all.has(k)) { all.add(k); more.add(k); }
     for (const k of r2) all.add(k);
     all.ca = more;
-    all.r2 = new Set(r2);
+    all.r2 = r2;
     return all;
   }));
   // Where tile z/x/y's sharpened photos are: the R2 photo site, the Sea to Sky / Revelstoke to Banff sites, or the rest of Canada's.
@@ -1996,13 +1999,24 @@
   // Sharpened squares with no 10 m Winter photo under them (the mountains between ski spots, data/sharp-r2.json): zooms
   // 11-15 are the sharpened tile itself (closer in, the zoom-15 one cut and enlarged by the caller), its cloudy holes
   // see-through over the far-view photo. The tile's address, or null.
-  const sharpOnlyUrl = (sharp, z, x, y) => z >= 11 && z <= 15 && !!sharp && sharp.has((x >> (z - 11)) + "/" + (y >> (z - 11)))
-    ? `${sharpBase(sharp, z, x, y)}${z}/${x}/${y}.webp${SHARP_REV}` : null;
+  // r2: loadR2()'s list.
+  const sharpOnlyUrl = (r2, z, x, y) => z >= 11 && z <= 15 && !!r2 && r2.has((x >> (z - 11)) + "/" + (y >> (z - 11)))
+    ? `${SHARP_R2}${z}/${x}/${y}.webp${SHARP_REV}` : null;
+  // One download per tile even when several closer tiles are cut from it at once (zoom 16 on the flat map).
+  const sharpOnlyAsked = new Map();
   const sharpOnlyBytes = async (z, x, y, signal) => {
-    const u = sharpOnlyUrl(await loadSharp(), z, x, y);
+    if (z < 11 || z > 15) return null;
+    const u = sharpOnlyUrl(await loadR2(), z, x, y);
     if (!u) return null;
-    const r = await fetch(u, { signal }).catch((e) => { if (signal && signal.aborted) throw e; return null; });
-    return r && r.ok ? r.arrayBuffer() : null;
+    let p = sharpOnlyAsked.get(u);
+    if (!p) {
+      p = fetch(u).then((r) => r.ok ? r.arrayBuffer() : null).catch(() => null);
+      sharpOnlyAsked.set(u, p);
+      p.then(() => setTimeout(() => sharpOnlyAsked.delete(u), 5000));
+    }
+    const b = await p;
+    if (signal && signal.aborted) throw new DOMException("aborted", "AbortError");
+    return b;
   };
   // The shrinking is done in the winter-fill.js workers (sharp: in their message), off the page: on the page it was
   // 16 pictures decoded and shrunk per tile while the map moved, and dragging the 3D map near Squamish and Whistler
@@ -2095,10 +2109,10 @@
         const add = (z, x, y) => { if (anyWinter(have, z, x, y)) { tiles.push(tfWinterShard(new URL(`${winterSite(have, z, x, y)}${z}/${x}/${y}.webp`, location.href).href, z, x, y)); photos++; } };
         for (let z = 6; z <= 10; z++) for (let x = tileX(b[1], z) - 1; x <= tileX(b[3], z) + 1; x++) for (let y = tileY(b[2], z) - 1; y <= tileY(b[0], z) + 1; y++) add(z, x, y);
         each(11, 14, add);
-        const sharp = await loadSharp().catch(() => null);
+        const sharp = await loadSharp().catch(() => null), r2 = await loadR2();
         // Sharpened-only squares (no 10 m Winter photo there): their own zooms 11-14.
         let only = 0;
-        each(11, 14, (z, x, y) => { const u = !anyWinter(have, z, x, y) && sharpOnlyUrl(sharp, z, x, y); if (u) { tiles.push(u); photos++; only++; } });
+        each(11, 14, (z, x, y) => { const u = !anyWinter(have, z, x, y) && sharpOnlyUrl(r2, z, x, y); if (u) { tiles.push(u); photos++; only++; } });
         if (only && dz < 15) data.push(new URL("data/sharp-r2.json", location.href).href);
         if (dz >= 15) {
           if (sharp) {
@@ -2254,7 +2268,9 @@
   // Since 2026-11-11 the far-view photos of all of Canada (wideBytes) are under them up to zoom 13, as on the 3D map.
   window.tfWinterTile = async (z, x, y, signal) => {
     const own = await winterOwnTile(z, x, y, signal);
-    if (z > WIDE_TOP || (own && z >= 11)) return own;   // zoom 11 and up, a square's tile covers all of it
+    // Zoom 11 and up, a square's tile covers all of it; a sharpened-only square's keeps its cloudy holes see-through,
+    // so the far-view photo still goes under it.
+    if (z > WIDE_TOP || (own && z >= 11 && anyWinter(await loadWinterBlocks(), z, x, y))) return own;
     const wide = await widePicture(z, x, y, signal).catch((e) => { if (signal && signal.aborted) throw e; return null; });
     if (!wide || !own) return own || wide;
     const cv = new OffscreenCanvas(256, 256), cx = cv.getContext("2d");
@@ -2268,9 +2284,8 @@
     if (!anyWinter(have, z, x, y)) {
       // A sharpened-only square: zooms 11-15 as they are, closer in the zoom-15 tile cut and enlarged.
       const k = Math.max(0, z - 15), b = await sharpOnlyBytes(z - k, x >> k, y >> k, signal);
-      if (!b) return null;
-      const pic = await createImageBitmap(new Blob([b]));
-      if (!k) return pic;
+      const pic = b && await createImageBitmap(new Blob([b])).catch(() => null);   // not a picture (a bad answer): none
+      if (!pic || !k) return pic || null;
       const n = 1 << k, size = pic.width / n, cv = new OffscreenCanvas(256, 256), cx = cv.getContext("2d");
       cx.imageSmoothingQuality = "high";
       cx.drawImage(pic, (x % n) * size, (y % n) * size, size, size, 0, 0, 256, 256);
@@ -4236,7 +4251,7 @@
       // Not said where the far-view photos of all of Canada cover the ground (up to zoom 13).
       const wide = gl.getZoom() < WIDE_TOP + 1 && hasWide(await loadWide(), 7, Math.floor(x / 16), Math.floor(y / 16));
       // Nor in a sharpened-only square (the mountains between ski spots, data/sharp-r2.json).
-      const sharp = await loadSharp().catch(() => null), sharpHere = !!sharp && sharp.has(x + "/" + y);
+      const sharpHere = (await loadR2()).has(x + "/" + y);
       noWinter.style.display = photos === "winter" && have && !have.has(x + "/" + y) && !wide && !sharpHere ? "" : "none";
     };
     gl.on("moveend", winterHere);

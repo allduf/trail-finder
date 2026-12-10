@@ -2303,8 +2303,9 @@ async function sharpListsCheck() {
   const t = await readFile(join(root, APP_DIRS.ios, "WinterTiles.swift"), "utf8");
   const a = await readFile(join(root, APP_DIRS.android, "WinterTiles.java"), "utf8");
   const rev = (s, re) => (s.match(re) || [])[1];
-  const revs = [rev(m, /SHARP_REV = "(\?r=\d+)"/), rev(t, /sharpRev = "(\?r=\d+)"/), rev(a, /SHARP_REV = "(\?r=\d+)"/)];
-  if (!revs[0] || revs.some((r) => r !== revs[0])) problems.push(`SHARP_REV differs: web ${revs[0]}, iPhone ${revs[1]}, Android ${revs[2]}`);
+  const hd = await readFile(join(root, "winter-hd.js"), "utf8");
+  const revs = [rev(m, /SHARP_REV = "(\?r=\d+)"/), rev(hd, /\.webp(\?r=\d+)`/), rev(t, /sharpRev = "(\?r=\d+)"/), rev(a, /SHARP_REV = "(\?r=\d+)"/)];
+  if (!revs[0] || revs.some((r) => r !== revs[0])) problems.push(`SHARP_REV differs: web ${revs[0]}, close-ups (winter-hd.js) ${revs[1]}, iPhone ${revs[2]}, Android ${revs[3]}`);
   for (const [n, s] of [["web", m], ["iPhone", t], ["Android", a]]) {
     if (!/data\/sharp-r2\.json/.test(s)) problems.push(`${n}: doesn't read data/sharp-r2.json`);
     if (!/photos\.trailfinderapp\.ca\/trail-finder-winter2\//.test(s)) problems.push(`${n}: no R2 address for sharpened squares`);
