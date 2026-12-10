@@ -122,7 +122,8 @@ public class RealPhoneTest {
             js(a, "(function(){localStorage.setItem('tf-admin','1');localStorage.setItem('tf:sport',JSON.stringify('" + sport + "'));"
                 + "localStorage.setItem('tf:todayAuto','false');localStorage.setItem('tf:appUpdateSeen','99999:'+Date.now());"
                 + "localStorage.setItem('tf:useOff','1');"   // the "Help make Trail Finder better?" question (usage.js) answered
-                + "localStorage.removeItem('tfLagCheck');window.__tfOld=1;location.reload();return true})()");
+                + "localStorage.removeItem('tfLagCheck');try{indexedDB.deleteDatabase('trail-finder-rides')}catch(e){}"   // the MTB round's test recording
+                + "window.__tfOld=1;location.reload();return true})()");
             Thread.sleep(3000);
             // The new page: the old one's mark is gone (the old page can still answer for a moment while it unloads).
             waitFor(a, "!window.__tfOld && !!(window.tfLeaflet && document.getElementById('btn3d'))", 60);
@@ -131,6 +132,13 @@ public class RealPhoneTest {
                 + "window.__tf={moves:0,notDrawn:null};var T=window.Capacitor&&Capacitor.Plugins&&Capacitor.Plugins.TrailMap;"
                 + "if(T){T.addListener('moved',function(){window.__tf.moves++});T.addListener('notDrawn',function(e){window.__tf.notDrawn=e||{}})}"
                 + "window.tfLeaflet.setView([50.09,-122.95],13);return true})()");
+            // MTB's second round colours the trails by Loam (MTB review 2 P2): native 3D takes the flat map's lines with
+            // their colours, so the snow and freeze line split along each trail shows the same (look at its screenshot).
+            if ("mtb".equals(sport) && round == 2) {
+                js(a, "(function(){var b=document.querySelector('#lmColours [data-c=loam]');if(b)b.click();return !!b})()");
+                Thread.sleep(6000);   // the loam readings along the trails come in
+                r.put("colours", js(a, "(document.querySelector('#lmColours [aria-pressed=true]')||{dataset:{}}).dataset.c||null"));
+            }
             Thread.sleep(5000);
             // Into 3D with a real tap (native 3D opens only for a finger); the trip sheet's OK when it shows.
             // Up = native 3D and tipped. alex's one map (some sports) shows the native map seen from above first, and the
@@ -148,6 +156,16 @@ public class RealPhoneTest {
                 Thread.sleep(4000);
             }
             if (pops.length() > 0) r.put("popups", pops);
+            // Right after the 3D button (MTB review 2 P1): how much of the map is still a blank pale ground, with a picture.
+            if (nativeOpen(a)) { r.put("paleEarly", paleShare()); sh("screencap -p " + SHOTS + "/" + name + "-early.png"); }
+            // MTB: a ride recording started right after native 3D opened. The Android simulator said "Trail Finder isn't
+            // responding" here (MTB review 2 P1, 2026-12-04); the "isn't responding" check below covers it.
+            if ("mtb".equals(sport) && !lowPower && round == 1 && nativeOpen(a)) {
+                js(a, "(function(){if(window.tfRide&&window.tfRide.start)window.tfRide.start();return true})()");
+                Thread.sleep(2000);
+                js(a, "(function(){document.querySelectorAll('dialog[open]').forEach(function(d){d.close()});return true})()");
+                r.put("recording", js(a, "!!(window.tfRide&&window.tfRide.riding&&window.tfRide.riding())"));
+            }
             Thread.sleep(20000);   // the ground and photos come in; a map that draws nothing goes back to 2D after 8 s
             Object nd = js(a, "window.__tf.notDrawn");
             boolean open = nativeOpen(a);
@@ -155,6 +173,7 @@ public class RealPhoneTest {
             if (nd instanceof JSONObject) r.put("notDrawn", nd);
             r.put("toast", js(a, "(document.getElementById('tfToast')||{}).textContent||null"));   // the note stays in it after it fades
             r.put("black", open ? blackShare() : -1);
+            r.put("pale", open ? paleShare() : -1);
             if (open) {
                 js(a, "window.__tf.moves=0");
                 sh("dumpsys SurfaceFlinger --timestats -disable");
@@ -207,6 +226,8 @@ public class RealPhoneTest {
         else if ("not open".equals(opened)) problems.add(name + ": native 3D didn't open and no note showed");
         else if (!lowPower && "flat map with the note".equals(opened)) problems.add(name + ": the native map drew nothing (the flat map and its note showed)");
         else if (r.optDouble("black", -1) > 0.9) problems.add(name + ": the map looks black");
+        else if (r.optDouble("pale", -1) > 0.85) problems.add(name + ": the map's ground is still blank (pale) 20 s after the 3D button");
+        else if (r.has("recording") && !r.optBoolean("recording")) problems.add(name + ": a ride recording didn't start right after native 3D opened");
         else if (r.optDouble("black", 0) < 0 && opened.startsWith("native")) Log.i(TAG, "black share not measured on this phone (" + name + ")");
     }
 
@@ -339,7 +360,14 @@ public class RealPhoneTest {
     }
 
     // The share of near-black pixels in the map's part of the screen (15% to 55% down), from a raw screen capture.
-    private double blackShare() {
+    private double blackShare() { return share(false); }
+
+    // Share of the map's middle band that is a plain pale wash (near-white, no colour): native 3D's ground before its
+    // pictures come in (MTB review 2 P1, Android simulator 2026-12-04: trail lines on a blank pale ground right after the
+    // 3D button). Measured a few seconds after the tap and again at 20 s.
+    private double paleShare() { return share(true); }
+
+    private double share(boolean pale) {
         try (ParcelFileDescriptor pfd = ua.executeShellCommand("screencap");
              InputStream in = new ParcelFileDescriptor.AutoCloseInputStream(pfd)) {
             byte[] raw = readAll(in);
@@ -357,7 +385,7 @@ public class RealPhoneTest {
                     if (bpp == 2) { int v = (raw[i] & 255) | (raw[i + 1] & 255) << 8; r = (v >> 11 & 31) << 3; g = (v >> 5 & 63) << 2; bl = (v & 31) << 3; }
                     else { r = raw[i] & 255; g = raw[i + 1] & 255; bl = raw[i + 2] & 255; }
                     all++;
-                    if (r < 20 && g < 20 && bl < 20) dark++;
+                    if (pale ? Math.min(r, Math.min(g, bl)) >= 225 && Math.max(r, Math.max(g, bl)) - Math.min(r, Math.min(g, bl)) < 12 : r < 20 && g < 20 && bl < 20) dark++;
                 }
             }
             return all == 0 ? -1 : Math.round(1000.0 * dark / all) / 1000.0;
