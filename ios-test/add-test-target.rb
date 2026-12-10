@@ -35,6 +35,6 @@ scheme.add_build_target(app)
 scheme.add_build_target(test, false)
 scheme.set_launch_target(app)
 scheme.add_test_target(test)
-scheme.test_action.build_configuration = "Release"   # timed like the app testers have (MapLibre and our Swift optimized)
+scheme.test_action.build_configuration = "Debug"   # as Test Lab's own guide (MapLibre is a prebuilt, optimized framework either way)
 scheme.save_as(proj_path, "RealIPhone", true)
 puts "Added RealIPhoneTests and the RealIPhone scheme to #{proj_path}"

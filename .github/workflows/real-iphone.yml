@@ -90,7 +90,7 @@ jobs:
           ruby ../ios-test/add-test-target.rb ios/App/App.xcodeproj ../ios-test/RealIPhoneTests.swift
           set -o pipefail
           # Built unsigned, then signed below with a stand-in signature: Test Lab signs the app again with its own.
-          xcodebuild -project ios/App/App.xcodeproj -scheme RealIPhone -configuration Release -sdk iphoneos \
+          xcodebuild -project ios/App/App.xcodeproj -scheme RealIPhone -configuration Debug -sdk iphoneos \
             -destination 'generic/platform=iOS' -derivedDataPath "$RUNNER_TEMP/dd" \
             CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" CURRENT_PROJECT_VERSION=99999 \
             build-for-testing | tail -60
@@ -192,7 +192,13 @@ jobs:
             m=$(grep -o 'matrix-[a-z0-9]*' "$RUNNER_TEMP/run.log" | head -1)
             [ -n "$m" ] && curl -s -H "Authorization: Bearer $(gcloud auth print-access-token)" \
               "https://testing.googleapis.com/v1/projects/$(gcloud config get-value project 2>/dev/null)/testMatrices/$m" \
-              | node -e 'let s="";process.stdin.on("data",d=>s+=d).on("end",()=>{try{const j=JSON.parse(s);console.log("Test Lab says:",JSON.stringify({state:j.state,invalid:j.invalidMatrixDetails,outcome:j.outcomeSummary,executions:(j.testExecutions||[]).map(e=>({state:e.state,details:e.testDetails}))},null,1))}catch{console.log(s.slice(0,2000))}})'
+              | node -e 'let s="";process.stdin.on("data",d=>s+=d).on("end",()=>{try{const j=JSON.parse(s);console.log("Test Lab says:",JSON.stringify({state:j.state,invalid:j.invalidMatrixDetails,outcome:j.outcomeSummary,executions:(j.testExecutions||[]).map(e=>({state:e.state,details:e.testDetails,step:e.toolResultsStep}))},null,1));for(const e of j.testExecutions||[]){const t=e.toolResultsStep;if(t)console.log("STEP "+[t.projectId,t.historyId,t.executionId,t.stepId].join(" "))}}catch{console.log(s.slice(0,2000))}})' | tee "$RUNNER_TEMP/matrix.txt"
+            # The step's own outcome (what failed on the phone: install, launch, the test itself).
+            grep '^STEP ' "$RUNNER_TEMP/matrix.txt" | while read -r _ p h e st; do
+              curl -s -H "Authorization: Bearer $(gcloud auth print-access-token)" \
+                "https://toolresults.googleapis.com/toolresults/v1beta3/projects/$p/histories/$h/executions/$e/steps/$st" \
+                | node -e 'let s="";process.stdin.on("data",d=>s+=d).on("end",()=>{try{const j=JSON.parse(s);console.log("Step:",JSON.stringify({outcome:j.outcome,state:j.state,test:j.testExecutionStep&&j.testExecutionStep.testIssues,tool:j.testExecutionStep&&j.testExecutionStep.toolExecution&&j.testExecutionStep.toolExecution.exitCode},null,1))}catch{console.log(s.slice(0,1500))}})'
+            done
           fi
           exit 0
       - name: Results
