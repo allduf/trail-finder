@@ -138,7 +138,9 @@ window.tfDragSort = (root, o) => {
   // Village and resort lots are left out (tidyAccess).
   const PARK = { label: "Trailhead parking", color: "#1f5fe0" };
   const START = { label: "camptocamp route starts", color: "#d9480f" };   // drawn with Ski touring
-  const HEAT = { label: "Ski heatmap", ramp: ["#2b59c3", "#00b4d8", "#ffd23f", "#ff6a1a"] };   // 1, 2, 3-5, 6+ traces
+  // 1, 2, 3-5, 6+ traces. Violets, light to deep (alex 2026-12-10, a better heat map): the old blue to orange matched the
+  // tour lines' blue and the avalanche danger yellow and orange, which no other layer may use.
+  const HEAT = { label: "Ski heatmap", ramp: ["#a984ff", "#7c3aed", "#5b13c4", "#3b0764"] };
   const MINE = { label: "Your ski tours", color: "#e0218a" };
   const CLUB = { label: "Snowmobile clubs", color: "#c2255c" };
   // The four buttons at the top of the panel: each one turns its group of layers on or off (more than one can be on).
@@ -6163,21 +6165,41 @@ body:not(.sport-ski) details.legend.sk-key { display: none !important; }
     refreshAvy();
   });
 
-  // ---------- ski heatmap (data/ski-heat.json) ----------
+  // ---------- ski heatmap (data/ski-heat.json, data/ski-heat/<square>.json) ----------
   // Per map square: cells of CELL_LAT x CELL_LON degrees as [row, col, traces, ...] from the square's south-west corner.
+  // data/ski-heat.json has ~33 m cells for every square; a square marked f also has ~11 m cells in its own file, fetched
+  // the first time a tile from zoom 12 up needs it, so the lines are sharp up close (alex 2026-12-10) and the first
+  // load stays small. Until it arrives (or with no signal) the 33 m cells are drawn.
   let heat = null, heatLoading = null, heatErr = "", heatVer = 0;
+  const FINE_Z = 12;
   function loadHeat() {
     if (heat || heatLoading) return heatLoading;
     heatLoading = fetch("data/ski-heat.json", { cache: "no-cache" }).then((r) => { if (!r.ok) throw new Error(`HTTP ${r.status}`); return r.json(); })
       .then((d) => {
-        const squares = Object.values(d.tiles || {}).filter((t) => t && t.box && t.c && t.c.length);
-        heat = { cell: d.cell || [0.0003, 0.00045], builtAt: d.builtAt, squares: squares.map((t) => ({ box: t.box, c: Int32Array.from(t.c) })),
+        const [cl, co] = d.cell || [0.0003, 0.00045];
+        const squares = Object.entries(d.tiles || {}).filter(([, t]) => t && t.box && t.c && t.c.length);
+        heat = { builtAt: d.builtAt, squares: squares.map(([key, t]) => ({ key, box: t.box, c: Int32Array.from(t.c), cl, co, f: !!t.f })),
           traces: Object.values(d.tiles || {}).reduce((a, t) => a + ((t && t.n) || 0), 0) };
         heatVer++; renderSwitches(); refreshHeat();
       })
       .catch((e) => { heatErr = e.message; renderSwitches(); })
       .finally(() => { heatLoading = null; });
     return heatLoading;
+  }
+  // A square's sharp cells, fetched once (a few at a time); every tile is drawn again when they arrive.
+  let fineBusy = 0;
+  function loadFine(sq) {
+    if (!sq.f || sq.fine || fineBusy >= 4) return;
+    sq.fine = "loading"; fineBusy++;
+    const h = heat;
+    fetch(`data/ski-heat/${sq.key}.json`, { cache: "no-cache" }).then((r) => { if (!r.ok) throw new Error(`HTTP ${r.status}`); return r.json(); })
+      .then((d) => {
+        if (h !== heat || !d || !d.c || !d.cell) throw new Error("no cells");
+        sq.c = Int32Array.from(d.c); [sq.cl, sq.co] = d.cell; sq.fine = "done";
+        heatVer++; refreshHeat();
+      })
+      .catch(() => { sq.fine = "failed"; })   // no signal or no file: the 33 m cells stay
+      .finally(() => { fineBusy--; });
   }
   const HEAT_RGB = HEAT.ramp.map(rgb);
   const mercY = (lat) => { const r = (lat * Math.PI) / 180; return (1 - Math.log(Math.tan(r) + 1 / Math.cos(r)) / Math.PI) / 2; };
@@ -6186,15 +6208,24 @@ body:not(.sport-ski) details.legend.sk-key { display: none !important; }
     const out = new ImageData(256, 256);
     if (!heat) return out;
     const n = 2 ** z * 256, top = tileLat(y, z), bottom = tileLat(y + 1, z), left = tileLon(x, z), right = tileLon(x + 1, z);
-    const [cl, co] = heat.cell;
-    const cw = (co / 360) * n;
-    // Close up (a cell 3 px wide or more), squares of colour look blocky (alex, 2026-10-24): paint smooth lines.
-    if (cw >= 3) return paintHeatSmooth(out, z, x, y, top, bottom, left, right, cl, co);
-    const buf = new Uint16Array(65536), MIN_PX = z <= 10 ? 3 : 2.5;
-    let any = false;
+    // Each square is drawn by the size of its own cells on screen: close up (a cell 1.5 px wide or more), squares of
+    // colour look blocky (alex, 2026-10-24) and the sharp cells like stairs, so those are painted as smooth lines.
+    const dots = [], smooth = [];
     for (const sq of heat.squares) {
       const [s, w, nn, e] = sq.box;
-      if (s > top || nn < bottom || w > right || e < left) continue;
+      if (s > top + 3 * sq.cl || nn < bottom - 3 * sq.cl || w > right + 3 * sq.co || e < left - 3 * sq.co) continue;
+      if (z >= FINE_Z) loadFine(sq);
+      ((sq.co / 360) * n >= 1.5 ? smooth : dots).push(sq);
+    }
+    if (dots.length) paintHeatDots(out, dots, z, x, y, n, top, bottom, left, right);
+    if (smooth.length) paintHeatSmooth(out, smooth, z, x, y, top, bottom, left, right);
+    return out;
+  }
+  function paintHeatDots(out, squares, z, x, y, n, top, bottom, left, right) {
+    const buf = new Uint16Array(65536), MIN_PX = z <= 10 ? 3 : 2.5;
+    let any = false;
+    for (const sq of squares) {
+      const [s, w] = sq.box, cl = sq.cl, co = sq.co, cw = (co / 360) * n;
       const c = sq.c;
       for (let i = 0; i < c.length; i += 3) {
         const lat0 = s + c[i] * cl, lon0 = w + c[i + 1] * co;
@@ -6210,7 +6241,7 @@ body:not(.sport-ski) details.legend.sk-key { display: none !important; }
         any = true;
       }
     }
-    if (!any) return out;
+    if (!any) return;
     const o = out.data;
     for (let j = 0; j < 65536; j++) {
       const v = buf[j];
@@ -6218,21 +6249,19 @@ body:not(.sport-ski) details.legend.sk-key { display: none !important; }
       const k = heatLevel(v) - 1;
       o[j * 4] = HEAT_RGB[k][0]; o[j * 4 + 1] = HEAT_RGB[k][1]; o[j * 4 + 2] = HEAT_RGB[k][2]; o[j * 4 + 3] = k ? 235 : 190;
     }
-    return out;
   }
   // The cells as a smooth field, so a line of cells reads as a smooth line instead of a staircase of squares: the
   // cells are blurred a little (a Gaussian, 0.75 cell wide), then each pixel blends the 4 nearest cell centres. The
   // colour blends the trace counts of the cells around, so it fades from one count to the next instead of stepping.
   const HK = [0.015, 0.219, 0.532, 0.219, 0.015];
-  function paintHeatSmooth(out, z, x, y, top, bottom, left, right, cl, co) {
+  function paintHeatSmooth(out, squares, z, x, y, top, bottom, left, right) {
     const o = out.data, best = new Float32Array(65536), col = new Float32Array(65536);
     // Where each pixel row and column falls (pixel rows follow Mercator, not degrees).
     const latOf = new Float64Array(256), lonOf = new Float64Array(256);
     for (let p = 0; p < 256; p++) { latOf[p] = tileLat(y + (p + 0.5) / 256, z); lonOf[p] = tileLon(x + (p + 0.5) / 256, z); }
     let any = false;
-    for (const sq of heat.squares) {
-      const [s, w, nn, e] = sq.box;
-      if (s > top + 3 * cl || nn < bottom - 3 * cl || w > right + 3 * co || e < left - 3 * co) continue;
+    for (const sq of squares) {
+      const [s, w] = sq.box, cl = sq.cl, co = sq.co;
       // The square's cells that touch this tile (with 3 cells around it for the blur), on a small grid.
       const r0 = Math.floor((bottom - s) / cl) - 3, r1 = Math.ceil((top - s) / cl) + 3;
       const c0 = Math.floor((left - w) / co) - 3, c1 = Math.ceil((right - w) / co) + 3;
@@ -6277,16 +6306,17 @@ body:not(.sport-ski) details.legend.sk-key { display: none !important; }
         }
       }
     }
-    if (!any) return out;
+    if (!any) return;
     for (let j = 0; j < 65536; j++) {
       const f = best[j];
       if (f < 0.22) continue;
       const edge = Math.min(1, (f - 0.22) / 0.1);   // soft, anti-aliased edge
       const lv = Math.max(0, col[j] - 1), k = Math.min(2, Math.floor(lv)), t = Math.min(1, lv - k), A = HEAT_RGB[k], B = HEAT_RGB[k + 1];
+      const a = edge * (lv < 1 ? 190 + 45 * lv : 235);
+      if (a <= o[j * 4 + 3]) continue;   // a square drawn as dots already covers this pixel
       o[j * 4] = A[0] + (B[0] - A[0]) * t; o[j * 4 + 1] = A[1] + (B[1] - A[1]) * t; o[j * 4 + 2] = A[2] + (B[2] - A[2]) * t;
-      o[j * 4 + 3] = edge * (lv < 1 ? 190 + 45 * lv : 235);
+      o[j * 4 + 3] = a;
     }
-    return out;
   }
   map.createPane("skiheat").style.zIndex = 370;
   const HeatGrid = L.GridLayer.extend({
@@ -6593,7 +6623,9 @@ body:not(.sport-ski) details.legend.sk-key { display: none !important; }
     const can = Object.entries(canIdx?.tiles || {}).filter(([, t]) => t.box[0] <= box[2] && t.box[2] >= box[0] && t.box[1] <= box[3] && t.box[3] >= box[1]).map(([k]) => k);
     // The whole data/ski.json only while the home regions aren't in squares yet (they come with can, above).
     const whole = Object.keys(canIdx?.tiles || {}).some((k) => k.startsWith(HOME_DIR)) ? [] : ["ski"];
-    const data = [...[...whole, "ski-terrain", "avalanche", "avalanche-reports", "snow-stations", "snowmobile-clubs", "grooming", "ski-heat", "rogers-pass", "rogers-status", "freeride-lines", "slackcountry"].map((n) => "data/" + n), ...CAN_DIRS.map((d) => d + "index"), ...can].map((n) => new URL(`${n}.json`, location.href).href);
+    const data = [...[...whole, "ski-terrain", "avalanche", "avalanche-reports", "snow-stations", "snowmobile-clubs", "grooming", "ski-heat", "rogers-pass", "rogers-status", "freeride-lines", "slackcountry"].map((n) => "data/" + n), ...CAN_DIRS.map((d) => d + "index"), ...can,
+      // The heatmap's sharp files for the squares in the saved area (only once the heatmap has loaded: it's a switch).
+      ...(heat ? heat.squares.filter((t) => t.f && t.box[0] <= box[2] && t.box[2] >= box[0] && t.box[1] <= box[3] && t.box[3] >= box[1]).map((t) => "data/ski-heat/" + t.key) : [])].map((n) => new URL(`${n}.json`, location.href).href);
     return { data, tiles };
   };
 
