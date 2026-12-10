@@ -29,9 +29,6 @@ on:
         description: "Which winter's photos (the year of its January to March)"
         required: false
         default: "2026"
-  push:
-    branches: [claude/project-thread-eap07f]
-    paths: [.github/workflows/sharp-r2.yml]
 
 permissions:
   contents: read
