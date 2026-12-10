@@ -4,7 +4,7 @@
 // automatic pick: Environment Canada's GEM (HRDPS 2.5 km for 2 days, then the regional and global GEM), ECMWF (the
 // European centre's IFS) and NOAA's GFS (with HRRR near the border). The value shown is the middle one of the three
 // (the median), hour by hour and day by day, so one model's odd number can't carry the card on its own. Where the
-// three are far apart, the card says so, with the low and high value.
+// three are far apart, the card says so, with the low and high value. In Japan, JMA's own model takes GEM's place.
 // Why: at Whistler (1,800 m, 2026-11-14) the automatic pick was GFS, and it gave 15 mm and wind to 35 km/h for Monday
 // when Environment Canada said 3.8 mm and 7 km/h and ECMWF 2.5 mm and 6 km/h. The snow line in Skiing still follows
 // Environment Canada's own snow level (winter.js eccSnowLevels): only GFS of the three has a freezing level here.
@@ -156,7 +156,7 @@
     return w;
   }
   // Every place of the call in Japan: JMA, else Environment Canada (tfSOS: risk.js's Japan outline, a box if missing).
-  const inJp = (la, lo) => (window.tfSOS ? window.tfSOS(la, lo).jp : la > 24 && la < 45.6 && lo > 122.9 && lo < 146);
+  const inJp = (la, lo) => (window.tfSOS ? window.tfSOS(la, lo).jp : la > 30 && la < 45.6 && lo > 129.6 && lo < 146.5 && !(la > 41.3 && lo < 139.2));
   const allJp = (u) => {
     const la = String(u.searchParams.get("latitude") || "").split(",").map(Number), lo = String(u.searchParams.get("longitude") || "").split(",").map(Number);
     return la.length === lo.length && la.every((x, i) => isFinite(x) && isFinite(lo[i]) && inJp(x, lo[i]));

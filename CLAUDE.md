@@ -53,7 +53,7 @@ These are alex's standing rules. Follow them in every session, every sport, ever
 
 ## Weather is cross-checked
 - Any weather, soil, snow or freeze value from a model forecast is checked against other models: use
-  `wxcheck.js` (`tfWx.getChecked`), which shows the middle value of GEM, ECMWF and GFS with their range.
+  `wxcheck.js` (`tfWx.getChecked`), which shows the middle value of GEM, ECMWF and GFS with their range (in Japan, JMA's own model in place of GEM's global one).
   Say where values come from. Compare with Environment Canada where possible.
 
 ## Trail information from outside OpenStreetMap

@@ -18,5 +18,3 @@ The resort's status system has no recent status ||| Le système d'état de la st
 Japan time ||| heure du Japon
 All three Kagura areas (Mitsumata, Kagura, Tashiro). ||| Les trois secteurs de Kagura (Mitsumata, Kagura, Tashiro).
 Status not given ||| État non donné
-Japan Meteorological Agency (JMA) ||| Agence météorologique du Japon (JMA)
-Weather in Japan is now checked against the Japan Meteorological Agency's own model, with ECMWF and NOAA. ||| La météo au Japon est maintenant vérifiée avec le modèle de l'Agence météorologique du Japon, avec ECMWF et la NOAA.
