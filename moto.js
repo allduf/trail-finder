@@ -5,7 +5,7 @@
 // enters their own bike. From the forums (ADVrider, Reddit dual sport, reviews of REVER, Gaia, onX Offroad, Calimoto,
 // Kurviger): before a ride riders ask four things, can my bike get through, am I allowed to ride there, will I have
 // fuel, and where do I sleep. The panel, top to bottom:
-//  - Buttons: Plan a route, Day ride, ADV routes, Trips (moto-trip.js), Fuel & camp, Open a GPX file.
+//  - Buttons: Plan a route, Day ride, ADV routes, Trips (moto-trip.js), Fuel & camp, Open a GPX or KML file.
 //  - My bike: the model (weight and tank filled in from a list, or typed), tires and dirt skill. The roads, the
 //    routes and the fuel range all follow it: a road's grade (1 paved to 5 very rough) against what the bike and
 //    rider can do gives "good for your bike", "hard for your bike" or "too hard".
@@ -424,7 +424,7 @@ body:not(.sport-moto) .mt-flybar { display: none !important; }
       <button type="button" class="mt-act" data-act="day">${svg(IC.loop)}<span>Day ride</span><small>A loop from here</small></button>
       <button type="button" class="mt-act" data-act="trips">${svg(IC.trips)}<span>ADV routes</span><small>Known routes</small></button>
       <button type="button" class="mt-act" data-act="stops">${svg(IC.fuel)}<span>Fuel &amp; camp</span><small>Gas and camping</small></button>
-      <label class="mt-act mt-file" data-act="gpx">${svg(IC.file)}<span>Open a GPX file</span><small>Your own line</small><input type="file" id="mtGpxIn" accept=".gpx,application/gpx+xml" hidden></label>
+      <label class="mt-act mt-file" data-act="gpx">${svg(IC.file)}<span>Open a GPX or KML file</span><small>Your own line</small><input type="file" id="mtGpxIn" accept=".gpx,.kml,.kmz,.geojson,.json,application/gpx+xml" hidden></label>
     </div>
     <button type="button" class="mt-bike" id="mtBike"></button>
     <div class="mt-now" id="mtNow" role="status"><span>Checking today's dirt…</span></div>
@@ -2345,7 +2345,7 @@ body:not(.sport-moto) .mt-flybar { display: none !important; }
     const el = $("mtRoute");
     el.hidden = false;
     el.innerHTML = `<header>${svg(IC.save)}<h3>Saved routes</h3><button type="button" class="mt-x" data-back-close aria-label="Close">${svg(IC.x, 16)}</button></header>
-      <div class="mt-row"><label class="mt-pill mt-file">${svg(IC.file, 16)}Open a GPX file<input type="file" accept=".gpx,application/gpx+xml" hidden></label></div>
+      <div class="mt-row"><label class="mt-pill mt-file">${svg(IC.file, 16)}Open a GPX or KML file<input type="file" accept=".gpx,.kml,.kmz,.geojson,.json,application/gpx+xml" hidden></label></div>
       ${saved.length ? `<ul class="mt-list">${saved.map((r) => `<li style="--c:${ACC}"><button type="button" class="mt-go" data-open="${esc(r.id)}"><b>${esc(r.name)}</b><small>${r.file ? "GPX file" : STYLES[r.style] ? esc(STYLES[r.style].label) : ""}${r.loop ? " · loop" : ""} · saved ${new Date(r.at).toLocaleDateString()}</small><em>${r.km.toLocaleString()} km</em></button></li>`).join("")}</ul>
         <p class="mt-note">Saved routes keep their line and turns, so you can ride one with no signal (save its map offline too).</p>` : `<p class="mt-note">No saved routes yet: plan one and tap Save.</p>`}`;
     el.querySelector(".mt-x").onclick = () => { el.hidden = true; renderRoute(); };
@@ -2420,43 +2420,6 @@ ${route.line.map((p) => `<trkpt lat="${p[0].toFixed(6)}" lon="${p[1].toFixed(6)}
   // Flat-earth km, close enough between points metres apart and far quicker than Leaflet's on a file of 50,000 points.
   const nearKm = (a, b) => { const x = (b[1] - a[1]) * Math.cos(((a[0] + b[0]) * Math.PI) / 360), y = b[0] - a[0]; return Math.sqrt(x * x + y * y) * 111.195; };
   const lenKm = (pts) => { let k = 0; for (let i = 1; i < pts.length; i++) k += nearKm(pts[i - 1], pts[i]); return k; };
-  // Read with one pass over the text, not DOMParser: a 5 MB file took 2.7 s to parse on a slowed phone.
-  const unXml = (t) => t.replace(/^\s*<!\[CDATA\[([\s\S]*?)\]\]>\s*$/, "$1").replace(/&(lt|gt|quot|apos|amp|#\d+|#x[\da-f]+);/gi, (m, e) => ({ lt: "<", gt: ">", quot: '"', apos: "'", amp: "&" })[e.toLowerCase()] || (() => { const n = e[1].toLowerCase() === "x" ? parseInt(e.slice(2), 16) : +e.slice(1); return n > 0 && n <= 0x10ffff ? String.fromCodePoint(n) : ""; })()).trim();
-  function gpxLines(text) {
-    if (!/<(?:[\w-]+:)?gpx[\s>]/.test(text.slice(0, 4000))) throw new Error("bad");
-    const ok = (p) => Number.isFinite(p[0]) && Number.isFinite(p[1]) && Math.abs(p[0]) <= 90 && Math.abs(p[1]) <= 180;
-    const RX = { lat: /\blat\s*=\s*["']\s*([-+.\de]+)/i, lon: /\blon\s*=\s*["']\s*([-+.\de]+)/i };
-    const at = (attrs, k) => { const m = RX[k].exec(attrs); return m ? parseFloat(m[1]) : NaN; };
-    // A point every 25 m or more (at most about 8,000 on a long file), enough for the map and the road matching, light on a phone.
-    const thin = (pts) => {
-      const gap = Math.max(0.025, lenKm(pts) / 8000), out = [pts[0]];
-      for (let i = 1; i < pts.length - 1; i++) if (nearKm(out[out.length - 1], pts[i]) >= gap) out.push(pts[i]);
-      out.push(pts[pts.length - 1]);
-      return out;
-    };
-    const lines = [], wpts = [], tag = /<(\/?)(?:[\w-]+:)?(trk|rte|wpt|trkpt|rtept|name)\b([^>]*?)(\/?)>|<!--[\s\S]*?-->/g;
-    let line = null, wpt = null, inPt = false, m;
-    while ((m = tag.exec(text))) {
-      const [, close, k, attrs, self] = m;
-      if (!k) continue;   // a comment
-      if (k === "name") {
-        if (close || self || inPt) continue;
-        const e = text.indexOf("</", tag.lastIndex), name = unXml(text.slice(tag.lastIndex, e < 0 ? tag.lastIndex : e)).slice(0, 80);
-        if (wpt) wpt.name = wpt.name || name; else if (line) line.name = line.name || name;
-      } else if (k === "trk" || k === "rte") {
-        if (close) { if (line) lines.push(line); line = null; } else if (!self) line = { name: "", pts: [] };
-      } else if (k === "wpt") {
-        if (close) { if (wpt) wpts.push(wpt); wpt = null; }
-        else { const w = { ll: [at(attrs, "lat"), at(attrs, "lon")], name: "" }; if (self) wpts.push(w); else wpt = w; }
-      } else if (close) inPt = false;   // </trkpt>, </rtept>
-      else {
-        const p = [at(attrs, "lat"), at(attrs, "lon")];
-        if (line && ok(p)) line.pts.push(p);
-        inPt = !self;
-      }
-    }
-    return { lines: lines.filter((l) => l.pts.length > 1).map((l) => { const pts = thin(l.pts); return { name: l.name, pts, km: lenKm(pts) }; }).filter((l) => l.km >= 0.2), wpts: wpts.filter((w) => ok(w.ll)).slice(0, 200) };
-  }
   // The roads matched to a file's line are used only where they follow it, within 150 m all along: a track on a double
   // track missing from OpenStreetMap stays the rider's own line, its surfaces left unread (code review 2026-12-07).
   const segKm = (p, a, b) => {
@@ -2481,11 +2444,11 @@ ${route.line.map((p) => `<trkpt lat="${p[0].toFixed(6)}" lon="${p[1].toFixed(6)}
     if (!file) return;
     let got;
     try {
-      if (file.size > 25e6) throw new Error("big");
-      got = gpxLines(await file.text());
-    } catch (e) { hint(e.message === "big" ? "This file is too big to open (over 25 MB)." : "This file couldn't be read as a GPX file."); return; }
+      if (!(window.tfRideFiles && window.tfRideFiles.lineFile)) throw new Error("bad");
+      got = await window.tfRideFiles.lineFile(file);   // GPX, KML, KMZ or GeoJSON (ride-files.js, shared with Skiing)
+    } catch (e) { hint(e.message === "big" ? "This file is too big to open (over 25 MB)." : "This file couldn't be read as a GPX, KML or GeoJSON file."); return; }
     if (!got.lines.length) { hint("No track or route in this file."); return; }
-    const base = file.name.replace(/\.gpx$/i, "").replace(/[_]+/g, " ").trim().slice(0, 80);
+    const base = file.name.replace(/\.(gpx|kmz|kml|geojson|json)$/i, "").replace(/[_]+/g, " ").trim().slice(0, 80);
     if (got.lines.length === 1) { openGpxLine(got.lines[0], got.wpts, base); return; }
     // Several lines (a route with its options, a trip day by day): pick one.
     const el = $("mtRoute");
@@ -2644,7 +2607,7 @@ ${route.line.map((p) => `<trkpt lat="${p[0].toFixed(6)}" lon="${p[1].toFixed(6)}
     if (stopsAdded) { stopsAdded = stopsAdded.filter((l) => l !== k); store.set("motoStopsAdded", stopsAdded); }
     view = ""; applyLayers();
   });
-  // Open a GPX file sits with the planners (alex 2026-12-08, Roads page tidy-up: it was inside Saved routes only).
+  // Open a GPX or KML file sits with the planners (alex 2026-12-08, Roads page tidy-up: it was inside Saved routes only).
   $("mtGpxIn").addEventListener("change", (e) => { const f = e.target.files && e.target.files[0]; e.target.value = ""; openGpxFile(f); });
   $("mtRoutesBtn").addEventListener("click", openSaved);
   $("mtLogBtn").addEventListener("click", openLog);

@@ -3563,7 +3563,11 @@ body:not(.sport-ski) details.legend.sk-key { display: none !important; }
         <div class="sk-row"><button type="submit" class="btn primary">★ Save</button><button type="button" class="btn" data-tour="cancel">Cancel</button></div></form>`;
     // Kept by itself (alex 2026-11-07: "a lot of step to organize a plan for ski tour"): a tour is saved when it's made
     // (✓ Done, or Ask's Make this tour) under the lines it skis, and follows its edits; Rename is there if wanted.
-    return `<div class="sk-tourrow">${same ? `<p class="sk-tour-ok"><span>${esc("✓ Saved as " + t.n)}</span> <button type="button" class="linkish" data-tour="rename">Rename</button></p>` : ""}
+    // Planned on a computer, skied with the phone (Outmap comparison 2026-12-10): signed out on a computer, the tour stays
+    // on that device only, so the card says how to have it on the phone too.
+    const ac = window.tfAccount, deskOnly = same && !PHONE_UI() && !(window.Capacitor && window.Capacitor.isNativePlatform && window.Capacitor.isNativePlatform())
+      && !!(ac && ac.enabled && ac.open) && !(ac.signedIn ? ac.signedIn() : ac.user);
+    return `<div class="sk-tourrow">${same ? `<p class="sk-tour-ok"><span>${esc("✓ Saved as " + t.n)}</span> <button type="button" class="linkish" data-tour="rename">Rename</button></p>` : ""}${deskOnly ? `<p class="sk-note">Saved on this device only. <button type="button" class="linkish" data-tour="signin">Sign in</button> to have your tours on your phone too.</p>` : ""}
       ${same ? "" : `<div class="sk-row"><button type="button" class="btn primary" data-tour="save">${t ? "★ Save changes" : "★ Save this tour"}</button></div>`}${same ? `<span id="skTripAdd" hidden></span>` : ""}</div>`;
   }
   function tourWire(card) {
@@ -3583,9 +3587,10 @@ body:not(.sport-ski) details.legend.sk-key { display: none !important; }
       else if (a === "cancel") { plan.naming = false; renderPlan(); }
       else if (a === "new") newTour();
       else if (a === "list") showTours();
+      else if (a === "signin" && window.tfAccount && window.tfAccount.open) window.tfAccount.open();
     }));
   }
-  function saveTour(name, quiet) {
+  function saveTour(name, quiet, silent) {
     if (plan.pts.length < 2) return;
     const old = tourOf(), info = planNowInfo(), now = Date.now(), b = planRoute().bounds;
     const t = { id: old ? old.id : "t" + now.toString(36), n: String(name || "").trim().slice(0, 60) || tourName(), pts: JSON.parse(planKey()), safe: !!plan.safe, at: old ? old.at : now, ed: now,
@@ -3594,7 +3599,7 @@ body:not(.sport-ski) details.legend.sk-key { display: none !important; }
     store.set("skiTours", [t, ...tours().filter((x) => x.id !== t.id)].slice(0, 50));
     setTour(t.id);
     renderPlan(); renderTours();
-    if (quiet && old) return;   // an edit of a kept tour: no toast each time
+    if ((quiet && old) || silent) return;   // an edit of a kept tour: no toast each time (a file's tour has its own)
     window.tfHappy && window.tfHappy("ski tour"); window.tfToast && window.tfToast(window.tfAccount && window.tfAccount.user ? "Tour saved: it's in Saved, on all your devices." : "Tour saved: it's in Saved.");
   }
   // A tour is kept as soon as it's made (✓ Done, Ask's Make this tour: force), then follows its edits (a point moved,
@@ -3649,7 +3654,49 @@ body:not(.sport-ski) details.legend.sk-key { display: none !important; }
     el.innerHTML = `<div class="sk-tours-h"><b>Saved tours</b><button type="button" class="btn" data-tours="close" data-back-close aria-label="Close">✕</button></div>
       ${l.length ? `<ul class="sk-tours">${l.map((t) => `<li><button type="button" class="sk-tour-open" data-open-tour="${esc(t.id)}"><b>${esc(t.n)}</b><small>${t.km != null ? `${uKm(t.km)} · ↑ ${fmtM(t.up)} · ` : ""}${t.safe ? `<span>less exposed way</span> · ` : ""}${tourDay(t.ed || t.at)}</small></button><button type="button" class="sk-tour-del" data-del-tour="${esc(t.id)}" aria-label="Delete this tour">✕</button></li>`).join("")}</ul>`
         : `<p>No saved tours yet. Each tour you plan is kept here.</p>`}
-      <div class="sk-row"><button type="button" class="btn primary" data-tours="new">＋ Plan a new tour</button></div>`;
+      <div class="sk-row"><button type="button" class="btn primary" data-tours="new">＋ Plan a new tour</button><label class="btn sk-file">Open a GPX or KML file<input type="file" accept=".gpx,.kml,.kmz,.geojson,.json,application/gpx+xml" hidden></label></div>
+      ${filePick ? `<div class="sk-pick"><p class="sk-note">Pick one of this file's lines to open as a tour.</p><ul class="sk-tours">${filePick.lines.slice(0, 50).map((l, i) => `<li><button type="button" class="sk-tour-open" data-line="${i}"><b>${esc(l.name || "Unnamed line")}</b><small>${uKm(+l.km.toFixed(1))}</small></button></li>`).join("")}</ul></div>` : ""}`;
+    el.querySelectorAll("[data-line]").forEach((b) => (b.onclick = () => { const f = filePick, l = f && f.lines[+b.dataset.line]; if (l) tourFromLine(l, l.name ? "" : f.base); }));
+    const fi = el.querySelector(".sk-file input");
+    if (fi) fi.onchange = () => { const f = fi.files && fi.files[0]; fi.value = ""; openTourFile(f); };
+  }
+  // A tour from a file (GPX, KML, KMZ, GeoJSON from another app or a friend): its line goes in as one fixed leg, so it
+  // gets the same length, climb, terrain class estimate and band-by-band avalanche check as a planned tour. The line is
+  // the file's own: never re-planned, out-and-back parts kept. Points every 15 m or more, at most 1,500, so a tour
+  // synced to the account stays small.
+  let filePick = null;   // { lines, base } of a file with several lines, until one is picked or the card closes
+  async function openTourFile(file) {
+    filePick = null;
+    if (!file) return;
+    let got;
+    try {
+      if (!(window.tfRideFiles && window.tfRideFiles.lineFile)) throw new Error("bad");
+      got = await window.tfRideFiles.lineFile(file, { gap: 0.015, most: 1500 });
+    } catch (e) { window.tfToast && window.tfToast(e.message === "big" ? "This file is too big to open (over 25 MB)." : "This file couldn't be read as a GPX, KML or GeoJSON file."); return; }
+    if (!got.lines.length) { window.tfToast && window.tfToast("No line in this file to make a tour from."); return; }
+    const base = file.name.replace(/\.(gpx|kmz|kml|geojson|json)$/i, "").replace(/[_]+/g, " ").trim().slice(0, 60);
+    if (got.lines.length === 1) { tourFromLine(got.lines[0], base); return; }
+    filePick = { lines: got.lines, base };   // several lines (a tour with its options): pick one, in the Saved tours card
+    renderTours();
+  }
+  function tourFromLine(l, base) {
+    if (plan.pts.length > 1 && !tourSame(tourOf()) && !confirm("The tour on the map isn't saved. Open this file instead?")) return;
+    filePick = null;
+    if (sport !== "ski") setSport("ski");
+    snap();
+    const line = l.pts.map((p) => [+p[0].toFixed(6), +p[1].toFixed(6)]), a = line[0], z = line[line.length - 1], name = (l.name || base || "Tour from a file").slice(0, 60);
+    plan.pts = [[a[0], a[1]], [z[0], z[1], { via: line, name }]]; plan.fail = ""; plan.safe = false; store.set("skiSafe", false);
+    setTour(null);
+    if (plan.on) setPlanning(false);
+    plan.show = true;
+    $("skTours").hidden = true;
+    planChanged();
+    saveTour(name, true, true);
+    window.tfToast && window.tfToast("Opened as a tour and kept in Saved.");
+    const b = L.latLngBounds(line);
+    map.fitBounds(b, { padding: [30, 30], maxZoom: 15 });
+    if (window.tfSnapTo) setTimeout(() => window.tfSnapTo("half"), 0);
+    if (window.tfPanelScrollTo) setTimeout(() => window.tfPanelScrollTo($("skPlan")), 60);
   }
   function showTours() {
     const el = $("skTours");
@@ -3661,9 +3708,10 @@ body:not(.sport-ski) details.legend.sk-key { display: none !important; }
     const o = e.target.closest("[data-open-tour]"); if (o) { openTour(o.dataset.openTour); return; }
     const d = e.target.closest("[data-del-tour]"); if (d) { e.stopPropagation(); delTour(d.dataset.delTour); return; }
     const b = e.target.closest("[data-tours]"); if (!b) return;
-    if (b.dataset.tours === "close") $("skTours").hidden = true;
+    if (b.dataset.tours === "close") { $("skTours").hidden = true; filePick = null; }
     else { $("skTours").hidden = true; newTour(); }
   });
+  window.addEventListener("tf:account", () => { if (sport === "ski") renderPlan(); });   // the computer's "Saved on this computer only" line goes once signed in
   // Another device saved or deleted a tour (account.js sync).
   window.addEventListener("tf:settings-synced", () => { renderTours(); if (sport === "ski") renderPlan(); });
   // Undo goes back one change, whatever it was (a point added, moved, deleted, swapped, a line added, a clear).
@@ -3704,7 +3752,8 @@ body:not(.sport-ski) details.legend.sk-key { display: none !important; }
     const own = into || out;
     if (own) {
       const v = own[2].via, here = q;   // this point sits at one end of v
-      const atLast = d(v[v.length - 1], here) <= d(v[0], here);                   // which end
+      // Which end: the nearer one, or by the leg on a loop or out-and-back (both ends at one spot, a tour from a file).
+      const atLast = d(v[0], v[v.length - 1]) < 60 ? !!into : d(v[v.length - 1], here) <= d(v[0], here);
       const { j, p, far } = nearest(v), pt = [+p[0].toFixed(6), +p[1].toFixed(6)];
       const cut = atLast ? [...v.slice(0, j + 1), pt] : [pt, ...v.slice(j + 1)];
       if (map.distance(cut[0], cut[cut.length - 1]) > 30) {

@@ -1384,7 +1384,7 @@ async function sportRun(sport, dev) {
         await page.locator("#mtRoute .mt-file input").setInputFiles({ name, mimeType: "application/gpx+xml", buffer: Buffer.from(text) });
       };
       await openFile("not-a-route.gpx", "<html><body>hello</body></html>");
-      await page.waitForFunction(() => /couldn't be read as a GPX file/.test((document.getElementById("mtHint") || {}).textContent || ""), null, { timeout: 5000 })
+      await page.waitForFunction(() => /couldn.t be read as a GPX/.test((document.getElementById("mtHint") || {}).textContent || ""), null, { timeout: 5000 })
         .catch(() => { throw new Error("a file that isn't GPX didn't say so"); });
       await openFile("squamish-days.gpx", gpx);
       await page.waitForFunction(() => document.querySelectorAll("#mtRoute [data-gl]").length === 2, null, { timeout: 5000 })
@@ -1420,6 +1420,7 @@ async function sportRun(sport, dev) {
       await page.evaluate(() => { const c = document.querySelector('#mtRoute [data-r="clear"]'); c && c.click(); const x = document.querySelector("#mtRoute .mt-x"); x && x.click(); });
     }, 600);
   }
+
 
   // Group ride (live.js, alex 2026-12-07): a group's link opened in Adventure moto shows the riders' bar over the map with
   // each rider, their initials told apart when two would match (alex: "make your friends tag their initials so you can
@@ -1525,7 +1526,7 @@ async function sportRun(sport, dev) {
         const vis = (e) => !!(e && e.offsetParent), q = (s) => document.querySelector(s);
         return { acts: [...document.querySelectorAll("#motoPane .mt-actions .mt-act")].map((b) => (b.querySelector("span") || b).textContent.trim()), subs: [...document.querySelectorAll("#motoPane .mt-actions .mt-act small")].filter((e) => e.textContent.trim() && e.offsetParent).length, mud: !!q('#motoPane [data-act="mud"]'), map: !!q("#mtMap"), safe: vis(q("#mtSafeRow")), saved: vis(q("#mtRoutesBtn")) };
       });
-      if (r.acts.join("|") !== "Plan a route|Day ride|ADV routes|Trips|Fuel & camp|Open a GPX file") throw new Error(`the Roads buttons are ${r.acts.join(", ")}`);
+      if (r.acts.join("|") !== "Plan a route|Day ride|ADV routes|Trips|Fuel & camp|Open a GPX or KML file") throw new Error(`the Roads buttons are ${r.acts.join(", ")}`);
       // alex's pick 2026-12-08 ("Yes, add the words"): each planner button says in a few words what it is for.
       if (r.subs !== 6) throw new Error(`${r.subs} of the 6 Roads buttons have their few words under the name`);
       if (r.mud || r.map || r.safe || r.saved) throw new Error(`still on the Roads page: ${JSON.stringify(r)}`);
@@ -2083,6 +2084,44 @@ async function sportRun(sport, dev) {
     }, 800);
     await page.evaluate(() => { const b = document.getElementById("skPlanBtn"); if (b && b.getAttribute("aria-pressed") === "true") b.click(); }).catch(() => {});
     await wait(500);
+  }
+
+  // Open a GPX or KML file as a ski tour (Outmap comparison 2026-12-10: riders bring tours from guides, friends and
+  // other apps). A KML out-and-back (up a skin track, down the same way) opens as a kept tour with its whole line,
+  // the way down not cut; a GeoJSON file with two lines asks which one; a file that is none of these says so. 2 s at most.
+  if (sport === "ski") {
+    await step(p, sport, "Open a GPX or KML file as a tour", async () => {
+      const up = Array.from({ length: 80 }, (_, i) => [+(50.08 + i * 0.0004).toFixed(6), +(-122.92 + i * 0.0003).toFixed(6)]);
+      const both = [...up, ...up.slice(0, -1).reverse()];
+      const kml = `<?xml version="1.0"?><kml xmlns="http://www.opengis.net/kml/2.2"><Document><Placemark><name>Test ridge lap</name><LineString><coordinates>${both.map(([a, b]) => `${b},${a},1500`).join(" ")}</coordinates></LineString></Placemark></Document></kml>`;
+      const geo = JSON.stringify({ type: "FeatureCollection", features: [["Option A", 0], ["Option B", 0.01]].map(([n, d]) => ({ type: "Feature", properties: { name: n }, geometry: { type: "LineString", coordinates: up.map(([a, b]) => [b + d, a]) } })) });
+      const openFile = async (name, text) => {
+        await page.evaluate(() => window.tfSki.tours());
+        await page.locator("#skTours .sk-file input").setInputFiles({ name, mimeType: "application/octet-stream", buffer: Buffer.from(text) });
+      };
+      const toast = () => page.evaluate(() => [...document.querySelectorAll(".toast, #toast, [role=status]")].map((e) => e.textContent).join(" "));
+      await openFile("notes.gpx", "<html><body>hello</body></html>");
+      await page.waitForFunction(() => /couldn't be read as a GPX/.test(document.body.textContent), null, { timeout: 5000 })
+        .catch(async () => { throw new Error(`a file that isn't a tour didn't say so (${await toast()})`); });
+      await page.evaluate(() => { window.__tourT0 = 0; document.addEventListener("change", () => { window.__tourT0 = performance.now(); }, { capture: true, once: true }); });
+      await openFile("ridge.kml", kml);
+      await page.waitForFunction(() => (JSON.parse(localStorage.getItem("tf:skiTours") || "[]")[0] || {}).n === "Test ridge lap", null, { timeout: 5000 })
+        .catch(() => { throw new Error("the KML file wasn't kept as a tour"); });
+      const ms = await page.evaluate(() => Math.round(performance.now() - window.__tourT0));
+      if (ms > 2000) throw new Error(`the KML tour took ${ms} ms to open (2 s at most)`);
+      const kept = await page.evaluate(() => { const t = JSON.parse(localStorage.getItem("tf:skiTours"))[0], v = t.pts[1][2] && t.pts[1][2].via; return v ? { n: v.length, end: v[v.length - 1] } : null; });
+      if (!kept || kept.n < 100) throw new Error(`the tour's line was cut (${kept ? kept.n : 0} points of ${both.length})`);
+      if (Math.abs(kept.end[0] - 50.08) > 0.001) throw new Error("the way down the same track was cut off");
+      await openFile("options.geojson", geo);
+      await page.waitForFunction(() => /Option B/.test((document.querySelector("#skTours .sk-pick") || {}).textContent || ""), null, { timeout: 5000 })
+        .catch(() => { throw new Error("a file with two lines didn't ask which one"); });
+      await page.evaluate(() => { window.confirm = () => true; document.querySelector('#skTours [data-line="1"]').click(); });
+      await page.waitForFunction(() => (JSON.parse(localStorage.getItem("tf:skiTours") || "[]")[0] || {}).n === "Option B", null, { timeout: 5000 })
+        .catch(() => { throw new Error("the picked line wasn't opened as a tour"); });
+      // Back as before the step: no tour on the map, none kept, the sheet down.
+      await page.evaluate(() => { window.confirm = () => true; const c = document.getElementById("skPlanClear"); c && c.click(); localStorage.removeItem("tf:skiTours"); localStorage.removeItem("tf:skiPlanTour");
+        const m = document.querySelector("#tabbar [data-nav=map]"); if (m && m.offsetParent) m.click(); else if (window.tfSnapTo) window.tfSnapTo("peek"); });
+    }, 600);
   }
 
   // A closed resort's lift card shows the opening day the resort announced (data/ski-opening.json; Skiing feature
