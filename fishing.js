@@ -343,8 +343,8 @@ body.sport-fish .leaflet-ridesPane-pane { display: none; }
   // Offline maps (offline.js) saved in Fishing: every fishing file (fish per water, stocking, rules, launches, hidden
   // spots, gauges, tides; ~5 MB for all of Canada) and the heights the Route to a spot uses (zoom 12, fish-route.js).
   window.tfFishOffline = (box) => {
-    const data = [...["boating", "eat", "fishlist", "gauges", "spots", "stocked", "tidal", "tides", "walkin", "zones", "qcrules", "onrules"].map((n) => `data/fishing/${n}.json`),
-      "data/fishing-hidden.json", "data/fishing-launches.json", "data/fishing-boat-zones.json", "data/fishing/depth/i.json", ...depthOffline(box)].map((u) => new URL(u, location.href).href);
+    const data = [...["boating", "eat", "fishlist", "gauges", "spots", "stocked", "tidal", "tides", "walkin", "zones", "qcrules", "onrules", "bcregs"].map((n) => `data/fishing/${n}.json`),
+      "data/hunting/zones.json", "data/fishing-hidden.json", "data/fishing-launches.json", "data/fishing-boat-zones.json", "data/fishing/depth/i.json", ...depthOffline(box)].map((u) => new URL(u, location.href).href);
     const tx = (lon) => Math.floor(((lon + 180) / 360) * 4096), ty = (lat) => Math.floor(((1 - Math.asinh(Math.tan((lat * Math.PI) / 180)) / Math.PI) / 2) * 4096);
     const tiles = [];
     for (let x = tx(box[1]); x <= tx(box[3]); x++) for (let y = ty(box[2]); y <= ty(box[0]); y++) tiles.push(`https://s3.amazonaws.com/elevation-tiles-prod/terrarium/12/${x}/${y}.png`);
@@ -1214,7 +1214,7 @@ body.sport-fish .leaflet-ridesPane-pane { display: none; }
     // In a no-fishing place (alex 2026-11-30: "is it supposed to tell you the reason why you can't fish there"): the card
     // leads with it, why and from where, and leaves out what invites fishing (trip button, Fish here, What to use).
     const shut = stopHtml(here);
-    const closed = (html, ban = true) => { if (seq !== spotSeq || !html) return; fill("fsStop", html); el.querySelectorAll(".tp-place-go").forEach((x) => x.remove()); if (ban) { el.classList.add("fs-closed"); fill("fsBait", ""); fill("fsWater", ""); } };
+    const closed = (html, ban = true) => { if (seq !== spotSeq || !html) return; fill("fsStop", ($("fsStop") ? $("fsStop").innerHTML : "") + html); el.querySelectorAll(".tp-place-go").forEach((x) => x.remove()); if (ban) { el.classList.add("fs-closed"); fill("fsBait", ""); fill("fsWater", ""); } };
     closed(shut);
     fill("fsRules", secRules(rulesHtml(lat, lon, here, prov)));
     fill("fsLic", licHtml(lat, lon, here, prov));
@@ -1251,6 +1251,9 @@ body.sport-fish .leaflet-ridesPane-pane { display: none; }
       bait();
       if (w && w.name && !title) $("fsSpotName").textContent = w.name;
       if (w && w.name) boat.name = w.name;
+      // Closed today by the water's own rule (review A2): the card leads with it, nothing invites fishing.
+      const nm = (w && w.name) || title || (stocked ? ((near(stocked.waters, lat, lon, 0.15, (x) => x.c)[0] || [])[0] || {}).n : "");   // a stocked water's own point, when the name lookup didn't answer
+      if (!shut && nm) shutToday(nm, lat, lon, here, prov, w).then((x) => { if (x) closed(shutHtml(x)); }).catch(() => {});
       if (!el.classList.contains("fs-closed")) fill("fsWater", w && w.html ? secFish(w.html) : "");
       depthHtml(lat, lon, w, prov).then((h) => fill("fsDepth", h)).catch(() => {});
       if (!w) $("fsSpot").classList.add("fs-nowater");
@@ -1527,6 +1530,93 @@ body.sport-fish .leaflet-ridesPane-pane { display: none; }
   const sameWater = (a, b) => { const p = plain(b); return !!p && nameParts(a).includes(p); };
   const files2 = {};
   const loadOnce = (n) => files2[n] || (files2[n] = load(n).catch(() => { delete files2[n]; return null; }));
+  // ---------- closed today by the water's own rule (Fishing review A1, A2, 2026-12-10) ----------
+  // "Where to fish today" put Alta Lake first on Dec 10 while its own line in BC's synopsis reads "No Fishing Dec 1-Mar
+  // 31", and its card invited a trip there. Counted: a BC line that closes the whole water ("No Fishing", "No Fishing Dec
+  // 1-Mar 31", "No Fishing in all parts, Dec 1-May 31", the first part of "No Fishing July 15-Aug 31, No Fishing upstream
+  // of ..."), and a Quebec water whose own rules are all closed today. A line that closes only part of a river ("No
+  // Fishing from the falls to the bridge") doesn't count: the card's Seasons and limits show it.
+  const RANGE = "[A-Z][a-z]{2,}\\.? \\d{1,2}\\s*[-–]\\s*[A-Z][a-z]{2,}\\.? \\d{1,2}";
+  const BC_SHUT = new RegExp(`^No Fishing(?:\\s+in all parts)?\\s*,?\\s*(${RANGE}(?:\\s*(?:,|and)\\s*${RANGE})*)?\\s*(?:\\(located in an Ecological Reserve\\))?$`);
+  function bcShut(t) {   // the rule's words when its first part closes the whole water today, else ""
+    const head = String(t || "").split(/\s*;\s*|\s*,\s*(?=No Fishing)/)[0].trim(), m = head.match(BC_SHUT);
+    if (!m) return "";
+    if (!m[1]) return head;   // all year
+    return openToday(m[1].replace(/\s*[-–]\s*/g, " to ").replace(/\s*,\s*/g, " and ")) ? head : "";
+  }
+  // BC's synopsis names a water once per management unit (two "Twin Lakes" are two lines): the line counts only when its
+  // management unit is the one the spot is in (Hunting's BC management units, data/hunting/zones.json, asked only when a
+  // closing line has this name). A line about part of a water ("... (upstream of the falls)") doesn't count.
+  const ROW_PART = /\((?=[^)]*\b(?:upstream|downstream|between|below|above|from|within|outlet|inlet|portion|boundary|includ\w*|see|except|signs)\b)/i;
+  let muFile = null;
+  const loadMU = () => muFile || (muFile = fetch("data/hunting/zones.json", { cache: "no-cache", signal: timeout(8000) }).then((r) => { if (!r.ok) throw new Error(`HTTP ${r.status}`); return r.json(); })
+    .then((j) => j.zones.filter((z) => z.p === "bc").map((z) => ({ id: z.id, b: z.b, g: decode(z.g) }))).catch(() => { muFile = null; return null; }));
+  // Throws when a file it needs didn't load (try again later), null when the water isn't closed today.
+  const inTime = (p) => Promise.race([p, new Promise((r) => setTimeout(() => r(null), 8000))]);
+  async function bcShutAt(name, lat, lon, region) {
+    const j = await inTime(loadOnce("bcregs"));
+    if (!j) throw new Error("synopsis not loaded");
+    const rows = j.regions[region];
+    const mine = rows ? rows.filter((r) => sameWater(r[0], name) && !/TRIBUTARIES/i.test(r[0]) && !ROW_PART.test(r[0])) : [];
+    const shut = mine.map((r) => [r, r[2].map(bcShut).find(Boolean)]).filter((x) => x[1]);
+    if (!shut.length) return null;
+    const mus = await inTime(loadMU());
+    if (!mus) throw new Error("management units not loaded");
+    const mu = (zonesAt(mus, lat, lon)[0] || {}).id;
+    if (!mu) return null;
+    // A line with no unit counts only when it's the only line with this name in the region.
+    const inMu = (r) => (String(r[1]).trim() ? String(r[1]).split(/\s+/).includes(mu) : mine.length === 1);
+    const hit = shut.find(([r]) => inMu(r));
+    // Another line with this name in the same unit that doesn't close it: can't tell which water the spot is.
+    if (!hit || mine.some((r) => r !== hit[0] && inMu(r) && !shut.some((x) => x[0] === r))) return null;
+    return { row: hit[0], t: hit[1] };
+  }
+  // The rule that closes this water today, with its source: { rule, src, url }, or null.
+  async function shutToday(name, lat, lon, here, prov, w) {
+    if (prov === "bc" && name) {
+      const z = here.find((x) => x.k === "bc"), x = z && await bcShutAt(name, lat, lon, z.id);
+      if (!x) return null;
+      const reg = BC_REGION[z.id] || [z.id, ""];
+      return { rule: `${titleCase(x.row[0])}: ${x.t}`, src: `BC Freshwater Fishing Regulations Synopsis, Region ${reg[0]}`, url: reg[1] ? `${BC_PDF}${reg[1]}.pdf` : "" };
+    }
+    // Quebec: its own lines are per fish; the water is closed only when they all are and so are the zone's (the fish its
+    // own lines don't name follow the zone).
+    if (prov === "qc" && w && w.qcId) {
+      const j = await loadOnce("qcrules"), own = j && j.waters[w.qcId], z = here.find((x) => x.k === "qc"), zr = (j && z && j.zones[z.id]) || [];
+      const st = (rows) => rows.map((r) => (/prohibited/i.test(r[2]) ? false : openToday(r[0])));
+      const a = st(own || []), b = st(zr);
+      if (!a.length || !b.length || !a.every((x) => x === false) || !b.every((x) => x === false)) return null;
+      const nm = String(w.name || "").replace(/\s*\(\d.*?\)\s*$/, "");
+      return { rule: nm ? `${nm}: every season in its rules and its zone's is closed today` : "Every season in this water's rules and its zone's is closed today", src: "Quebec's fishing regulations",
+        url: `https://peche.faune.gouv.qc.ca/regpec/en/Info/Reglements?id_zone=${z ? encodeURIComponent(z.id) : ""}` };
+    }
+    return null;
+  }
+  const shutHtml = (x) => `<div class="fs-stop" role="note" style="--c:${C.blown}"><b>Closed to fishing now</b><span>${esc(x.rule)}</span>
+    <p>Its own rules in the regulations close this water today. The official rules and in-season changes decide.</p>
+    <small><span>Source:</span> ${x.url ? `<a href="${esc(x.url)}" target="_blank" rel="noopener">${esc(x.src)}</a>` : `<span>${esc(x.src)}</span>`}</small></div>`;
+  // Where to fish today: BC stocked waters closed today by their own line leave the list. The list shows at once and the
+  // closed ones go when their check is in (the synopsis, the zones, the management units: a moment); the Today card
+  // (today.js, through todayTop) waits for the checks up to 4 s so it doesn't open on a closed water.
+  const shutSeen = new Map(), shutPending = new Set();   // "name|lat|lon" -> true / false; keys being checked
+  let shutWaitFrom = 0, shutDay = "";
+  const dayKey = () => { const d = new Date(); return `${d.getFullYear()}-${d.getMonth()}-${d.getDate()}`; };
+  function bcClosedWater(wt) {
+    if (wt.p !== "bc") return false;
+    if (shutDay !== dayKey()) { shutDay = dayKey(); shutSeen.clear(); }   // a new day: a season may have opened or closed
+    const k = `${wt.n}|${wt.c[0]}|${wt.c[1]}`;
+    if (shutSeen.has(k)) return shutSeen.get(k);
+    if (shutPending.has(k)) return "wait";
+    if (!shutPending.size) shutWaitFrom = Date.now();
+    shutPending.add(k);
+    const day = shutDay;
+    loadZones().then(() => {
+      const z = zonesAt(zones, wt.c[0], wt.c[1]).find((x) => x.k === "bc");
+      return z ? bcShutAt(wt.n, wt.c[0], wt.c[1], z.id) : null;
+    }).then((x) => { if (day === shutDay) shutSeen.set(k, !!x); return x; }, () => null)   // didn't load: asked again on the next render
+      .then((x) => { shutPending.delete(k); if (!shutPending.size) shutWaitFrom = 0; if (x) renderToday(); });
+    return "wait";
+  }
   // ---------- rules in short (alex 2026-10-26: "can you do a small summary of the rules here") ----------
   // A few lines at the top of Rules: the water's own rules when they're known, then the zone's or region's main ones.
   // BC's regional rules (the "Regional Regulations" page of each region's 2025-2027 synopsis PDF), written by hand
@@ -1879,7 +1969,10 @@ body.sport-fish .leaflet-ridesPane-pane { display: none; }
   // Fish anglers go for first (the rest, minnows, darters and sculpins, behind "more").
   const SPORT_FISH = /trout|salmon|char|steelhead|kokanee|grayling|whitefish|cisco|walleye|sauger|pike|muskellunge|perch|bass|crappie|bluegill|pumpkinseed|sunfish|catfish|bullhead|sturgeon|burbot|carp|drum|eel|smelt|lingcod|halibut|rockfish|cod|goldeye|mooneye|splake|dolly|bowfin|gar/i;
   const speciesHtml = (list, src) => {
-    list = list.filter((s) => !/^(unidentifi|carps and|no fish)|\sx\s/i.test(s));
+    // BC's inventory: "Fish Unidentified Species" is no fish, and "Stickleback (General)" is "Stickleback", left out when a
+    // kind of it is listed ("Threespine Stickleback"); "Cutthroat Trout (General)" alone stays as "Cutthroat Trout" (review C1).
+    list = [...new Set(list.filter((s) => !/^(unidentifi|carps and|no fish)|\sx\s|unidentified/i.test(s)).map((s) => s.replace(/\s*\(general\)\s*$/i, "")))];
+    list = list.filter((s) => !list.some((o) => o !== s && o.toLowerCase().endsWith(" " + s.toLowerCase())));
     if (!list.length) return "";
     const top = list.filter((s) => SPORT_FISH.test(s) && !/shiner|dace|minnow|darter|sculpin|stickleback|chub|sucker/i.test(s)), rest = list.filter((s) => !top.includes(s));
     const chips = (a) => a.map((s) => `<span class="fs-chip" style="--c:${ACC}">${esc(s)}</span>`).join("");
@@ -1941,7 +2034,7 @@ body.sport-fish .leaflet-ridesPane-pane { display: none; }
     const a = j.features && j.features[0] && j.features[0].attributes;
     if (!a) return null;
     const name = `${a.VA_TYPE_DESCR_FR ? a.VA_TYPE_DESCR_FR + " " : ""}${a.NM_ENDRO_FR || ""}`.replace(/\s*\(\d[^)]*\)\s*$/, "").trim();
-    return { name, qcId: a.ID_ENDRO, html: `<ul class="fs-list"><li style="--c:${C.high}"><b>This water has its own rules</b>Quebec lists an exception here (season, limits or gear differ from the zone): see Seasons and limits.</li></ul>` };
+    return { name, qcId: a.ID_ENDRO, html: "" };   // its own rules are under Seasons and limits (review C2: not under Fish here)
   }
   const titleCase = (s) => String(s || "").toLowerCase().replace(/(^|[\s\-'(/])([a-zà-ÿ])/g, (m, a, b) => a + b.toUpperCase()).replace(/\b(Of|The|And|De|Du|La|Le|Des)\b/g, (w) => w.toLowerCase()).replace(/^./, (c) => c.toUpperCase());
 
@@ -2316,7 +2409,8 @@ body.sport-fish .leaflet-ridesPane-pane { display: none; }
   function todayCands() {
     if (!spot || (!stocked && !gauges)) return null;
     const R = TODAY_R, cand = [], sea = season();
-    for (const [w, d] of near(stocked ? stocked.waters : [], spot.lat, spot.lon, R, (x) => x.c)) {
+    const waters = near(stocked ? stocked.waters : [], spot.lat, spot.lon, R, (x) => x.c), shut = waters.map(([w]) => bcClosedWater(w));
+    for (const [w, d] of waters.filter((x, i) => shut[i] !== true)) {
       const fd = freshDays(w), planned = w.r.find((r) => /planned/.test(r[0]) && r[0].startsWith(String(new Date().getFullYear())));
       let s = fd == null ? 0.5 : fd <= 14 ? 3 : fd <= 45 ? 2 : fd <= 365 ? 1 : 0.3;
       if (planned && !fd) s += 0.5;
@@ -2435,7 +2529,8 @@ body.sport-fish .leaflet-ridesPane-pane { display: none; }
         if (!w) {   // a catch away from the spot on the panel: the weather right there
           const p = new URLSearchParams({ latitude: lat.toFixed(3), longitude: lon.toFixed(3), timezone: "auto", past_days: "1", forecast_days: "1", wind_speed_unit: "kmh",
             current: "temperature_2m,wind_speed_10m,wind_direction_10m,pressure_msl,weather_code", hourly: "pressure_msl" });
-          w = await getJ(`https://api.open-meteo.com/v1/forecast?${p}`, 8000).catch(() => null);
+          const u = `https://api.open-meteo.com/v1/forecast?${p}`;   // the middle of three models (review B2)
+          w = await (window.tfWx && window.tfWx.getChecked ? window.tfWx.getChecked(u, 8000) : getJ(u, 8000)).catch(() => null);
           if (w && nearestTide(lat, lon, 40)) sw = await getJ(`https://marine-api.open-meteo.com/v1/marine?latitude=${lat.toFixed(3)}&longitude=${lon.toFixed(3)}&current=sea_surface_temperature&timezone=auto`, 8000).then((m) => m.current).catch(() => null);
         }
         if (w && w.current) {
@@ -2524,10 +2619,18 @@ body.sport-fish .leaflet-ridesPane-pane { display: none; }
     },
     // 1 to 5 for a day, from an hourly forecast with temperature, pressure, wind, gusts, cloud and rain.
     dayScore: (h, date, flow) => dayScore(h, date, flow),
+    // The nearest river gauge's light within 15 km of a place (the Today card's bite estimate counts it like the Fish
+    // page's, review A3), or null.
+    flowLight(lat, lon) {
+      const [g] = near(gauges || [], lat, lon, 15, (x) => [x[2], x[3]])[0] || [];
+      const l = g ? lightOf(g, readings.get(g[0])) : null;
+      return l && l !== "none" ? l : null;
+    },
+    bcShut: (t) => bcShut(t),   // phone test
     // The Today card (today.js): the best few waters near the spot (null until the spot and the data are in).
     todayTop(n = 3) {
       const got = todayCands();
-      if (!got) return null;
+      if (!got || (shutWaitFrom && Date.now() - shutWaitFrom < 1500)) return null;   // closed-today checks still coming in (a moment at most)
       return { from: spot.how, sea: got.sea.note, list: got.top.slice(0, n).map((x) => ({ name: x.name, lat: x.lat, lon: x.lon, d: x.d, why: [x.why, x.sea].filter(Boolean).join(". "), open: () => { map.setView([x.lat, x.lon], Math.max(map.getZoom(), 12)); x.open(); } })) };
     },
     // What usually hatches in a month at a place, with flies that match.
