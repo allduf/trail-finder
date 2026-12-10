@@ -1856,6 +1856,33 @@ body.sport-alt #rideMapBtn { display: none !important; }
   // rotate: turn the map with two fingers, right-drag or Ctrl+drag, and the compass button (rotate.js).
   const map = L.map("map", { zoomControl: true, preferCanvas: false, rotate: true, touchRotate: true, shiftKeyRotate: false, rotateControl: false });
   window.tfLeaflet = map;   // for the 3D view (map3d.js)
+  // The ground a 3D camera shows (the web 3D map, map3d.js tf3dSeen; native 3D, native-map.js tfNativeSeen): tilted, it
+  // reaches far past the flat map under it, which follows only the middle of the view, so pins drawn for the flat map's
+  // box left the far huts out (alex 2026-12-10: "some cabin dont show on my computer but on my phone yes"). Worked out
+  // the way MapLibre draws (the same field of view on the web, the iPhone and Android), with its far edge stopped at
+  // 85 degrees from straight down, so every device gets the same box for the same view. cam: { lat, lon, zoom, pitch,
+  // bearing } (MapLibre's zoom), w and h: the map's size in pixels.
+  window.tfSeenOf = (cam, w, h) => {
+    if (!cam || ![cam.lat, cam.lon, cam.zoom, w, h].every(Number.isFinite) || !(w > 0 && h > 0)) return null;
+    const FOV = 0.6435011087932844, FAR = (85 * Math.PI) / 180, rad = Math.PI / 180;
+    const p = Math.min(FAR, Math.max(0, +cam.pitch || 0) * rad), b = (+cam.bearing || 0) * rad, lat0 = cam.lat * rad;
+    const D = h / 2 / Math.tan(FOV / 2), up = D * Math.cos(p), back = D * Math.sin(p);
+    const mpp = (40075016.686 * Math.cos(lat0)) / (512 * 2 ** cam.zoom), corners = [];
+    for (const a of [-FOV / 2, FOV / 2]) {
+      const t = Math.min(FAR, p + a), f = up * Math.tan(t) - back, half = ((w / 2) * (up / Math.cos(t)) * Math.cos(t - p)) / D;
+      for (const r of [-half, half]) {
+        const n = (f * Math.cos(b) - r * Math.sin(b)) * mpp, e = (f * Math.sin(b) + r * Math.cos(b)) * mpp;
+        corners.push([cam.lat + n / 111320, cam.lon + e / (111320 * Math.cos(lat0))]);
+      }
+    }
+    return L.latLngBounds(corners);
+  };
+  // The area to draw pins for: the flat map's box (pad: its padding) and, while a 3D map is on screen, all the ground it
+  // shows too, so the web 3D map and native 3D get the same pins for the same view.
+  window.tfSeen = (pad) => {
+    const b = map.getBounds().pad(pad || 0), s = (window.tf3dSeen && window.tf3dSeen()) || (window.tfNativeSeen && window.tfNativeSeen());
+    return s && s.isValid() ? b.extend(s) : b;
+  };
   // A tap or click on the map itself (2D or 3D), not on its buttons: My location and Ride mode stop following you.
   window.tfOnMapTap = (el, fn) => el.addEventListener("click", (e) => {
     if (!e.target.closest(".leaflet-control, .leaflet-popup, .maplibregl-ctrl, .maplibregl-popup")) fn(e);

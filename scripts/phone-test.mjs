@@ -4018,6 +4018,67 @@ async function huntAlarmsCheck(platform) {
   results.push({ sport: "app", step: `${label} app: Hunting alarms ring with the app closed`, ok: !note, note, shot });
   console.log(`${note ? "✗" : "✓"} App builds: ${label} app: Hunting alarms ring with the app closed${note ? "\n    " + note : ""}`);
 }
+// The same huts on the computer and the phones (alex 2026-12-10, Skiing 3D at Rogers Pass: "some cabin dont show on my
+// computer but on my phone yes", then "Make sure we see the same info on both all the time"). The house pins were drawn
+// for the flat map's box under the 3D map, which follows only the middle of a tilted view: Sorcerer, Sunrise and Vista
+// Lodge sat on the ground in view with no pin, and what each device showed hung on its screen and zoom. Here one tilted
+// view at Rogers Pass, at iPhone size, on the website's 3D map and in native 3D (the app's stand-in): every hut on the
+// ground in view (index.html tfSeenOf, the box both use) must have its pin on both, and both must show the same huts.
+const HUT_VIEW = { lat: 51.30, lon: -117.52, zoom: 11.3, pitch: 65, bearing: 0 };
+async function hutParityCheck() {
+  const step = "Website and iPhone app: the same hut pins on the 3D map, all the way to the far ground";
+  const huts = async (page) => page.evaluate(async (v) => {
+    const all = await window.tfSki.near([v.lat, v.lon], 120), box = window.tfSeenOf(v, innerWidth, innerHeight);
+    return all.huts.filter((h) => box.contains([h.lat, h.lon])).map((h) => h.name);
+  }, HUT_VIEW);
+  const prep = () => { try { localStorage.setItem("tf:skiLayers2", JSON.stringify(["tour", "hut"])); ["skiShort", "skiMineOff", "skiSnowAdded", "skiParkAdded", "skiGuest", "skiCamsOn"].forEach((k) => localStorage.setItem("tf:" + k, "true")); localStorage.setItem("sb-test-auth-token", "{}"); localStorage.setItem("tf:termsOk", JSON.stringify({ v: 99, at: Date.now() })); } catch {} };
+  const seen = {}, problems = [];
+  let want = null;
+  for (const kind of ["web", "iosu"]) {
+    const p = await phone(PHONE), { page } = p;
+    try {
+      await p.ctx.addInitScript(appStandIn, { platform: kind === "web" ? null : "ios", keys: kind === "web" ? null : [...(await iosKeys())], admin: false, photos: "sharp" });
+      await p.ctx.addInitScript(prep);
+      await page.goto(SITE + "index.html", { waitUntil: "domcontentloaded", timeout: 60_000 });
+      await page.waitForFunction(() => document.body.classList.contains("sport-ski") && window.tfSki && window.tfSeenOf, null, { timeout: 30_000 });
+      await page.keyboard.press("Escape").catch(() => {});   // anything shown on a first open
+      if (kind === "web") {
+        if (!(await page.evaluate(() => !!(window.tf3dGl && window.tf3dGl())))) await page.locator("#btn3d").first().click({ timeout: 8000 });
+        await page.waitForFunction(() => window.tf3dGl && window.tf3dGl() && window.tf3dGl().loaded(), null, { timeout: 60_000 });
+        // As a move by hand: the flat map follows and the pins are drawn again.
+        await page.evaluate((v) => { const g = window.tf3dGl(); g.jumpTo({ center: [v.lon, v.lat], zoom: v.zoom, pitch: v.pitch, bearing: v.bearing }); g.fire("moveend", { originalEvent: new Event("test") }); }, HUT_VIEW);
+        want = await huts(page);
+        await page.waitForFunction((n) => document.querySelectorAll(".sk-hutgl").length >= n, want.length, { timeout: 30_000 }).catch(() => {});
+        seen.web = await page.evaluate(() => [...document.querySelectorAll(".sk-hutgl")].map((e) => e.title));
+      } else {
+        await page.waitForFunction(() => window.tfNative && window.tfNative.has && window.tfNative.has("flat"), null, { timeout: 15_000 });
+        await wait(1500);
+        // 3D: native 3D, tipped up in place (or opened)
+        await page.locator("#btn3d").first().click({ timeout: 8000 });
+        await page.waitForFunction(() => window.__tm.opens.length > 0, null, { timeout: 8000 });
+        await wait(500);
+        // The native map tilted by hand to the same view: it says where it is ("moved"), and the page sends its pins.
+        await page.evaluate((v) => window.__tm.fire("moved", { ...v, hand: true }), HUT_VIEW);
+        const l0 = await page.evaluate(() => (window.__tm.layers || []).length);
+        await page.evaluate((v) => window.__tm.fire("moved", { ...v, hand: true }), HUT_VIEW);
+        await page.waitForFunction((a) => (window.__tm.layers || []).slice(a).some((x) => x.key === "pins"), l0, { timeout: 15_000 }).catch(() => {});
+        await wait(1500);
+        seen.ios = await page.evaluate(() => { const l = (window.__tm.layers || []).filter((x) => x.key === "pins").pop(); try { return JSON.parse(l.data).features.filter((f) => f.properties.k === "hut").map((f) => f.properties.n); } catch { return []; } });
+      }
+    } catch (e) { problems.push(`${kind === "web" ? "website" : "iPhone app"}: ${String(e.message || e).split("\n")[0].slice(0, 160)}`); }
+    finally { await page.screenshot({ path: join(OUT, `app-huts-${kind}.png`) }).catch(() => {}); await p.ctx.close(); }
+  }
+  if (!want || !want.length) problems.push("no huts in the test view at Rogers Pass (ski data missing?)");
+  else for (const [k, label] of [["web", "the website's 3D map"], ["ios", "native 3D"]]) {
+    const miss = want.filter((n) => !(seen[k] || []).includes(n));
+    if (miss.length) problems.push(`${label} has no pin for ${miss.length} of ${want.length} huts in view: ${miss.slice(0, 6).join(", ")}`);
+  }
+  const a = new Set(seen.web || []), b = new Set(seen.ios || []);
+  const onlyWeb = [...a].filter((n) => !b.has(n)), onlyIos = [...b].filter((n) => !a.has(n));
+  if (seen.web && seen.ios && (onlyWeb.length || onlyIos.length)) problems.push(`different huts: website only ${onlyWeb.slice(0, 4).join(", ") || "none"}; iPhone only ${onlyIos.slice(0, 4).join(", ") || "none"}`);
+  results.push({ sport: "app", step, ok: !problems.length, note: problems.join(" · "), shot: "app-huts-web.png" });
+  console.log(`${problems.length ? "✗" : "✓"} App builds: ${step}${problems.length ? "\n    " + problems.join("\n    ") : ` (${want.length} huts)`}`);
+}
 // Fable's Hunting bug hunt (2026-12-10). A1: once Find me had saved a place, the phone alarms stayed on it for good: a
 // hunter at another spot got that place's light times (Vancouver's at Fort St. John, 28 min early). A2: the alarm text was
 // written with today's clock offset, so after the Nov 1 clock change "Legal light ends at 6:33 p.m." meant 5:33. Here a
@@ -4369,6 +4430,7 @@ await usagePrivateCheck().catch((e) => results.push({ sport: "app", step: "Usage
 await sentryPrivateCheck().catch((e) => results.push({ sport: "app", step: "Crash reports (Sentry) only after Share, nothing personal", ok: false, note: String(e.message || e).slice(0, 200), shot: "" }));
 await huntAlarmClockCheck().catch((e) => results.push({ sport: "app", step: "iPhone app: Hunting alarms follow the spot and the clock change", ok: false, note: String(e.message || e).slice(0, 200), shot: "" }));
 for (const pf of ["ios", "android"]) await huntAlarmsCheck(pf).catch((e) => results.push({ sport: "app", step: `${pf === "ios" ? "iPhone" : "Android"} app: Hunting alarms ring with the app closed`, ok: false, note: String(e.message || e).slice(0, 200), shot: "" }));
+await hutParityCheck().catch((e) => results.push({ sport: "app", step: "Website and iPhone app: the same hut pins on the 3D map, all the way to the far ground", ok: false, note: String(e.message || e).slice(0, 200), shot: "" }));
 for (const kind of ["ios", "iosu", "android", "web"]) await appBuild(kind);
 }
 

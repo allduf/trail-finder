@@ -1020,6 +1020,17 @@
     setTimeout(() => syncing--, 0);
   }
   map.on("moveend rotateend", () => { if (on) from2d(); });
+  // What the 3D map really shows, for the pins drawn on it (huts in Skiing, places in Hiking). Tilted, it reaches far
+  // past the flat map under it, which only covers the middle of the view: pins drawn for the flat map's box left the
+  // far huts out (alex 2026-12-10 at Rogers Pass on the computer: "some cabin dont show on my computer but on my phone
+  // yes"; Sorcerer, Sunrise and Vista Lodge were on the ground in view with no pin). null while 3D isn't on screen.
+  window.tf3dSeen = () => {
+    if (!on || !gl) return null;
+    // (worked out from the camera as for native 3D, index.html tfSeenOf, so both show the same pins for the same view)
+    if (!window.tfSeenOf) return null;
+    const c = gl.getCenter(), cv = gl.getCanvas();
+    return window.tfSeenOf({ lat: c.lat, lon: c.lng, zoom: gl.getZoom(), pitch: gl.getPitch(), bearing: gl.getBearing() }, cv.clientWidth, cv.clientHeight);
+  };
   // The flat map turned by b degrees (rotate.js) shows the compass direction -b at the top, which is MapLibre's bearing.
   function bearing2d() { return map.getBearing ? -map.getBearing() : 0; }
 
