@@ -3,7 +3,7 @@ A bike park trail: each resort sets its own e-bike rules (and whether its lifts 
 A cabin in the backcountry. It may be private: check before using it. ||| Un chalet dans l'arrière-pays. Il peut être privé : vérifiez avant de l'utiliser.
 A simple backcountry hut you ski or hike to. ||| Un refuge simple de l'arrière-pays, accessible à ski ou à pied.
 A small shelter from the weather, usually not for sleeping in. ||| Un petit abri contre les intempéries, habituellement pas pour dormir.
-A staffed or bookable mountain hut, for staying overnight on a ski tour. ||| Un refuge de montagne gardé ou à réserver, pour passer la nuit pendant une randonnée à ski.
+A staffed or bookable mountain hut, for staying overnight on a ski tour. ||| Un refuge de montagne gardé ou à réserver, pour passer la nuit pendant une sortie de ski.
 Add the tank and fuel use, or the range you get. ||| Ajoutez le réservoir et la consommation, ou votre autonomie.
 Added to the trip's walks. ||| Ajouté aux marches du voyage.
 Alberta legal land description (quarter-section-township-range-meridian): the grid farms and leases follow, not each property line. ||| Description légale des terres de l'Alberta (quart de section-canton-rang-méridien) : la grille que suivent les fermes et les baux, pas chaque limite de propriété.
@@ -199,11 +199,11 @@ Set up your bike first (in the panel): every road is graded for it and your fuel
 Shared! Every rider sees it now. ||| Partagé! Tous les cyclistes le voient maintenant.
 Sign in first. ||| Connectez-vous d'abord.
 Sign-in isn't available right now. Try again later. ||| La connexion n'est pas disponible pour l'instant. Réessayez plus tard.
-Ski tours, huts and trailhead parking. Tap a tour for its climb, steep parts and today's light: Normal, Extra caution or Not recommended. ||| Randonnées à ski, refuges et stationnements de départ. Touchez une randonnée pour sa montée, ses passages raides et son indicateur du jour : Normal, Prudence accrue ou Non recommandé.
+Ski tours, huts and trailhead parking. Tap a tour for its climb, steep parts and today's light: Normal, Extra caution or Not recommended. ||| Sorties de ski, refuges et stationnements de départ. Touchez une sortie pour sa montée, ses passages raides et son indicateur du jour : Normal, Prudence accrue ou Non recommandé.
 Smoke: no forecast for the map centre (outside the model's area). ||| Fumée : pas de prévision au centre de la carte (hors de la zone du modèle).
 South Chilcotin Mountains Park: bikes stay on the designated trails, and no e-bikes in the park. ||| Parc South Chilcotin Mountains : les vélos restent sur les sentiers désignés, et pas de vélos électriques dans le parc.
 Special closure inside a Restricted Area: closed today even if the area around it is open. ||| Fermeture spéciale dans une zone restreinte : fermée aujourd'hui même si la zone autour est ouverte.
-Start a new tour from the cabin? The tour on the map now stays in Saved tours. ||| Commencer une nouvelle randonnée à partir du chalet? La randonnée sur la carte reste dans Sorties enregistrées.
+Start a new tour from the cabin? The tour on the map now stays in Saved tours. ||| Commencer une nouvelle sortie à partir du chalet? La sortie sur la carte reste dans Sorties enregistrées.
 Start fishing ||| Commencer à pêcher
 Start hunting ||| Commencer à chasser
 Start skiing ||| Commencer à skier
@@ -270,9 +270,9 @@ Trails added to the map in the last 6 months: the ones you likely don't know yet
 Type the species or a note first. ||| Tapez d'abord l'espèce ou une note.
 Update Trail Finder in TestFlight to get notifications in the app. ||| Mettez Trail Finder à jour dans TestFlight pour recevoir les notifications dans l'appli.
 Walks you recorded in Hunting (Record), on this phone. ||| Marches enregistrées dans Chasse (Enregistrer), sur ce téléphone.
-Where a ski tour or approach trail starts. Check the road and parking before you drive up. ||| Le départ d'une randonnée à ski ou d'un sentier d'approche. Vérifiez la route et le stationnement avant d'y monter en auto.
+Where a ski tour or approach trail starts. Check the road and parking before you drive up. ||| Le départ d'une sortie de ski ou d'un sentier d'approche. Vérifiez la route et le stationnement avant d'y monter en auto.
 Where to fish today: stocked lakes and rivers near you, best first. ||| Où pêcher aujourd'hui : lacs et rivières ensemencés près de vous, les meilleurs d'abord.
-Where to leave the car to start a ski tour. Winter plowing isn't guaranteed: check the road before you drive up. ||| Où laisser l'auto pour partir en randonnée à ski. Le déneigement en hiver n'est pas garanti : vérifiez la route avant d'y monter.
+Where to leave the car to start a ski tour. Winter plowing isn't guaranteed: check the road before you drive up. ||| Où laisser l'auto pour partir en sortie de ski. Le déneigement en hiver n'est pas garanti : vérifiez la route avant d'y monter.
 Whistler's alpine trails above the Flank Trail on Sproatt and Rainbow: no e-bikes (alpine terrain and grizzly bears). ||| Sentiers alpins de Whistler au-dessus du Flank Trail sur Sproatt et Rainbow : pas de vélos électriques (terrain alpin et grizzlis).
 Wilderness area or biodiversity reserve: vehicles only on open roads. ||| Aire sauvage ou réserve de biodiversité : véhicules seulement sur les routes ouvertes.
 Wildlife refuge: public roads only. ||| Refuge faunique : routes publiques seulement.
@@ -298,7 +298,7 @@ Zoom in to see the forest roads. ||| Zoomez pour voir les chemins forestiers.
 An estimate of how damp the dirt is, from Open-Meteo soil moisture. ||| Une estimation de l'humidité de la terre, selon l'humidité du sol d'Open-Meteo.
 (teal dots) is likely the best riding, ||| (points sarcelle) est probablement le meilleur pour rouler,
 is good, low moisture or wet less so. ||| est bon, peu humide ou mouillé l'est moins.
-Tours ||| Randos
+Tours ||| Sorties
 Hunting zones with their numbers. Tap the map for that zone's open seasons (● Open today) and rules, from the province's regulations. ||| Les zones de chasse avec leur numéro. Touchez la carte pour les saisons ouvertes de la zone (● Ouvert aujourd'hui) et ses règles, selon les règlements de la province.
 Red ||| Rouge
 Private ||| Privé
