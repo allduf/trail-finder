@@ -2808,7 +2808,12 @@ async function sportRun(sport, dev) {
         await pg.evaluate(() => { if (window.tfLeaflet) window.tfLeaflet.setView([50.1, -122.95], 11); });
         await pg.waitForFunction(() => /Plaque/.test((document.getElementById("avCard") || {}).textContent || ""), null, { timeout: 20_000 }).catch(() => {});
         r = await pg.evaluate(() => ({ bands: [...document.querySelectorAll("#avCard .av-band b")].map((b) => b.textContent.trim()), card: (document.getElementById("avCard") || {}).textContent || "" }));
-      } finally { await pg.close().catch(() => {}); }
+      } finally {
+        // The page shares the test's storage: English again, or the steps after it run in French.
+        await pg.evaluate(() => localStorage.removeItem("tf:lang")).catch(() => {});
+        await pg.close().catch(() => {});
+        await p.page.evaluate(() => localStorage.removeItem("tf:lang")).catch(() => {});
+      }
       if (!r || r.bands.join("|") !== "Élevé|Considérable|Conditions de début de saison") throw new Error(`the French chips read ${JSON.stringify(r && r.bands)}, expected Élevé, Considérable, Conditions de début de saison`);
       for (const w of ["Plaque de neige de tempête", "Neige sèche sans cohésion"]) if (!r.card.includes(w)) throw new Error(`the French card lacks Avalanche Canada's "${w}"`);
       if (/\bHaut\b|Storm Slab|Dry Loose/.test(r.card)) throw new Error("the French card has a word that isn't Avalanche Canada's French");
