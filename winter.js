@@ -197,7 +197,7 @@ window.tfDragSort = (root, o) => {
   const inBand = (b) => (b === "btl" ? "below treeline" : `in the ${bandName(b)}`);   // after a rating: "Moderate in the alpine", "Low below treeline"
   // The bands where today's problems, together, name all 8 directions: every shaded slope there is striped (alex
   // 2026-11-26 asked why everything was striped: one Storm slab on all aspects, alpine and treeline).
-  const allWays = (f) => BANDS.filter(([b]) => new Set((f.problems || []).filter((p) => (p.elevations || []).includes(b)).flatMap((p) => p.aspects || [])).size >= 8).map(([, n]) => n);
+  const allWays = (f) => BANDS.filter(([b]) => new Set((f.problems || []).flatMap((p) => (p.ae ? p.ae.filter((x) => x.endsWith("_" + b)).map((x) => x.split("_")[0]) : (p.elevations || []).includes(b) ? p.aspects || [] : []))).size >= 8).map(([, n]) => n);
   // Avalanche Canada's likelihood codes ("veryLikely_likely") in words, lower end first: "likely to very likely".
   const LIKELY = ["unlikely", "possible", "likely", "veryLikely", "certain"];
   const likely = (v) => {
@@ -1718,15 +1718,21 @@ body:not(.sport-ski) details.legend.sk-key { display: none !important; }
   function riskOf(g) {
     const t = groupTerrain(g);
     if (!t) return null;
-    const dg = t.top ? dangerAt(t.top[0], t.top[1], t.lo, t.hi) : null;
+    // No light from the simulated example in the list or Ask's rows (Skiing bug hunt 2026-12-10, B11): nothing there says
+    // it is an example, so they show the terrain class only. The route's card names it ("Avalanche check (example forecast)").
+    const dg = t.top && !example ? dangerAt(t.top[0], t.top[1], t.lo, t.hi) : null;
     return { ...t, dg, l: lightOf(dg, t.c) };
   }
-  const lightPill = (l) => { const x = T.LIGHTS[l]; return `<span class="sk-light" style="--c:${x.color}"><i aria-hidden="true"></i>${x.label}</span>`; };
+  // The light's day, named when it isn't today ("Fri:"): the list's lights go by the day shown on the map (a day picked on
+  // the avalanche card, an evening bulletin already on tomorrow) while the card's Conditions go by today's date, and
+  // nothing said which day a light was for (Skiing bug hunt 2026-12-10, B3). In the page's language; nothing for today.
+  const lightDay = (d) => (d && d.date && d.date !== localDay() && /^\d{4}-\d\d-\d\d$/.test(d.date) ? `<span>${esc(whenFmt(d.date + "T12:00", { weekday: "short" }))}:</span> ` : "");
+  const lightPill = (l, d) => { const x = T.LIGHTS[l]; return `<span class="sk-light" style="--c:${x.color}"><i aria-hidden="true"></i>${lightDay(d)}<span>${x.label}</span></span>`; };
   // An estimated class says so on the pill itself, not only in a tooltip phones never show (Skiing review 2026-12-01).
   const classPill = (c, title) => { const x = T.CLASSES[c];
     if (!x) return `<span class="sk-ates" style="--c:#868e96" title="${esc(SHORT_WHY)}">Not estimated</span>`;   // a short line (class 0)
     return `<span class="sk-ates" style="--c:${x.color}" title="${esc(title || "Avalanche terrain, estimated")}">${x.label}${title ? "" : ` <small class="sk-est">estimate</small>`}</span>`; };
-  const riskPill = (k) => (!k ? "" : k.l >= 0 ? lightPill(k.l) : classPill(k.c, k.official ? "Official ATES rating" : ""));
+  const riskPill = (k) => (!k ? "" : k.l >= 0 ? lightPill(k.l, k.dg && k.dg.d) : classPill(k.c, k.official ? "Official ATES rating" : ""));
   // Lowest risk first: by the light when there's a rating, else by the terrain class; routes not rated yet last.
   let sortSafe = store.get("skiSort", "near") === "safe";
   const riskRank = (x) => (!x.k ? 5 : x.k.l >= 0 ? x.k.l : x.k.c ? x.k.c - 1 : 4);
@@ -1813,7 +1819,7 @@ body:not(.sport-ski) details.legend.sk-key { display: none !important; }
         const ele = x.h.tags?.ele && parseFloat(x.h.tags.ele);
         ic = `<span class="sk-ic"><span class="sk-dot" style="background:${HUT.color}"></span></span>`;
         nm = esc(x.h.name || "Hut");
-        sub = [esc(KIND[x.h.kind] || "Hut"), ele ? Math.round(ele).toLocaleString() + " m high" : "", x.h.tags?.capacity ? `sleeps ${esc(x.h.tags.capacity)}` : "",
+        sub = [esc(KIND[x.h.kind] || "Hut"), ele ? fmtM(ele) + " high" : "", x.h.tags?.capacity ? `sleeps ${esc(x.h.tags.capacity)}` : "",
           mustBook(x.h) ? "<b>book ahead</b>" : x.h.tags?.reservation === "no" ? "no booking" : ""].filter(Boolean).join(" · ");
       }
       return `<li><button type="button" data-i="${i}"${cur ? ' aria-current="true"' : ""}>${ic}<span class="sk-tx"><span class="nm">${nm}</span><span class="sub">${sub}</span></span>${away(x.d)}</button></li>`;
@@ -3259,11 +3265,11 @@ body:not(.sport-ski) details.legend.sk-key { display: none !important; }
       showCheck();
     });
     // The card at the top: the light of the day shown (or the terrain class) as its coloured word, and Watch. Only that
-    // day's: the tag names no day.
+    // day's, named when it isn't today (lightDay).
     const tg = $("skRcTag");
     if (tg) {
       const now = days.find(isNow), L1 = now ? T.LIGHTS[T.light(now.r, cls.c)] : null;
-      tg.innerHTML = [L1 ? `<span class="sk-rc-word" style="--c:${L1.color}">● ${esc(L1.label)}</span>` : "", classPill(cls.c, official ? "Official ATES rating" : ""),
+      tg.innerHTML = [L1 ? `<span class="sk-rc-word" style="--c:${L1.color}">● ${lightDay(now.d)}<span>${esc(L1.label)}</span></span>` : "", classPill(cls.c, official ? "Official ATES rating" : ""),
         esc(kindLabel(r, TYPES[r.type] || TYPES.other)), diffPill(r.diff)].filter(Boolean).join(" · ");
     }
     renderCond();
@@ -4473,7 +4479,7 @@ body:not(.sport-ski) details.legend.sk-key { display: none !important; }
       // The map colour is the band's own rating from Avalanche Canada, never moved up or down by the app (alex
       // 2026-11-09: "no mistakes are allowed"); the stripes only say the slope faces a direction in today's problems.
       const mask = a ? a.mask[band] : 0, hit = mask & (1 << g.asp);
-      html += `<p>On the map, this slope is <span class="av-chip" style="${chipStyle(r, hit)}">${esc(DANGER[r].label)}</span>, ${esc(avyWhose(f))} ${bandN.toLowerCase()} rating: ${Math.round(g.slope)}° ${esc(ASPECT_NAME[g.asp])}-facing, ${hit ? "striped because it faces a direction in today's problems" : mask ? "not a direction in today's problems" : "no problems listed in this band"}.</p>`;
+      html += `<p>On the map, this slope is <span class="av-chip" style="${chipStyle(r, hit)}">${esc(DANGER[r].label)}</span>, ${esc(avyWhose(f))} ${bandN.toLowerCase()} rating: ${Math.round(g.slope)}° ${esc(ASPECT_NAME[g.asp])}-facing, ${hit ? "striped because it faces a direction in this bulletin's problems" : mask ? "not a direction in this bulletin's problems" : "no problems listed in this band"}.</p>`;
     }
     // Band heights are an estimate: near an edge, the next band's rating may be the one that applies here, or that band
     // may have none (Early season) where this one has one.
@@ -4493,7 +4499,7 @@ body:not(.sport-ski) details.legend.sk-key { display: none !important; }
       const on = g.slope >= 20 && (p.aspects || []).includes(asp);
       return `<div class="av-prob${on ? "" : " off"}">${rose(p)}<div><b>${esc(p.type)}</b><p>${on ? `<b>On this slope:</b> ${esc(ASPECT_NAME[g.asp])}-facing ${inBand(band)}` : g.slope < 20 ? "Gentle ground here, but on the slopes around it" : `On other aspects (${esc(p.aspects.map(aspUp).join(" "))}), not this ${esc(ASPECT_NAME[g.asp])}-facing slope`}</p><p>${p.likelihood ? "Likelihood: " + esc(likely(p.likelihood)) : ""}${p.size ? ` · size ${esc(p.size)}` : ""}</p>${on ? probNotes(p) : ""}</div></div>`;
     }).join("");
-    else if ((f.problems || []).length) html += `<p class="sk-note">None of today's avalanche problems are ${inBand(band)}.</p>`;
+    else if ((f.problems || []).length) html += `<p class="sk-note">None of this bulletin's avalanche problems are ${inBand(band)}.</p>`;
     if (f.highlights) html += `<p><strong>${esc(f.highlights)}</strong></p>`;
     html += jpAlerts(lat, lon) + adviceHtml(f) + localHtml(a, lat, lon);
     return html + `${janNote(f)}<p><a href="${esc(f.url || site.url)}" target="_blank" rel="noopener">Full ${/^jan-/.test(f.id || "") ? "bulletin" : "forecast"} on ${site.host}</a></p>`;
@@ -4887,6 +4893,14 @@ body:not(.sport-ski) details.legend.sk-key { display: none !important; }
   // Below treeline first: "btl" also holds "tl", which used to read it as treeline, so below-treeline problems were dropped.
   const acBand = (s) => { s = acVal(s).toLowerCase(); return /btl|below/.test(s) ? "btl" : /alp/.test(s) ? "alp" : /tln|treeline|tl/.test(s) ? "tln" : ""; };
   const acAspect = (s) => { s = acVal(s).toLowerCase().replace(/[^a-z]/g, ""); const x = { north: "n", northeast: "ne", east: "e", southeast: "se", south: "s", southwest: "sw", west: "w", northwest: "nw" }[s] || s; return ASPECTS.includes(x) ? x : ""; };
+  // Where a problem is, as Avalanche Canada gives it pair by pair ("n_alp", "ne_tln": aspectElevations), kept as
+  // { ae: [...] } only when it isn't simply every aspect at every elevation (Skiing bug hunt 2026-12-10, C6: north in the
+  // alpine with east at treeline striped east in the alpine too). So far every bulletin gives every pair. Same as
+  // scripts/build-winter.mjs pairs().
+  const acPairs = (v, aspects, elevations) => {
+    const ae = [...new Set((Array.isArray(v) ? v : []).map((x) => { const [a, b] = acVal(x).split("_"); return acAspect(a) && acBand(b) ? `${acAspect(a)}_${acBand(b)}` : ""; }).filter(Boolean))];
+    return ae.length && (ae.length !== aspects.length * elevations.length || ae.some((x) => !aspects.includes(x.split("_")[0]) || !elevations.includes(x.split("_")[1]))) ? { ae } : {};
+  };
   function acForecast(p, old) {
     const r = p.report || p;
     const days = (r.dangerRatings || []).map((d) => {
@@ -4896,8 +4910,8 @@ body:not(.sport-ski) details.legend.sk-key { display: none !important; }
     const problems = (r.problems || []).map((pr) => {
       const d = pr.data || pr;
       const size = d.expectedSize ? [d.expectedSize.min, d.expectedSize.max].filter((x) => x != null).join("-") : "";
-      return { type: acText(pr.type) || acText(pr.name), typeCode: acVal(pr.type), aspects: [...new Set((d.aspects || []).map(acAspect).filter(Boolean))],
-        elevations: ((s) => ["alp", "tln", "btl"].filter((b) => s.has(b)))(new Set((d.elevations || []).map(acBand))), likelihood: acText(d.likelihood), size, comment: acText(pr.comment).slice(0, 1200) };
+      const aspects = [...new Set((d.aspects || []).map(acAspect).filter(Boolean))], elevations = ((s) => ["alp", "tln", "btl"].filter((b) => s.has(b)))(new Set((d.elevations || []).map(acBand)));
+      return { type: acText(pr.type) || acText(pr.name), typeCode: acVal(pr.type), aspects, elevations, ...acPairs(d.aspectElevations, aspects, elevations), likelihood: acText(d.likelihood), size, comment: acText(pr.comment).slice(0, 1200) };
     });
     const summaries = Object.fromEntries((r.summaries || []).map((x) => [acVal(x.type).toLowerCase(), acText(x.content).slice(0, 1500)]));
     return { ...(old || {}), id: p.id || r.id || "", url: p.url || (p.slug ? `https://avalanche.ca/forecasts/${p.slug}` : (old && old.url) || "https://avalanche.ca/map"),
@@ -5050,6 +5064,7 @@ body:not(.sport-ski) details.legend.sk-key { display: none !important; }
   // Back in the app: past days dropped after midnight, and the forecasts read again when over 10 minutes old, so a
   // phone left open overnight never keeps showing yesterday's bulletin.
   document.addEventListener("visibilitychange", () => {
+    if (document.visibilityState === "visible" && !avy) avyRetry();
     if (document.visibilityState !== "visible" || !avy) return;
     if (trimmedFor !== localDay()) newDay();
     if (Date.now() - avyAt > 10 * 60000 && !avyLoading) {
@@ -5075,11 +5090,15 @@ body:not(.sport-ski) details.legend.sk-key { display: none !important; }
   const avyClock = () => (avy?.areas || []).map((a) => (a.forecast ? (fcExpired(a.forecast) ? "x" : "") + (avyStale(a.forecast) ? "s" : "") : "")).join(",");
   let avyTry = 0, avyBg = null, clockWas = "";
   setInterval(() => {
+    if (!avy && document.visibilityState === "visible") avyRetry();
     if (!avy || document.visibilityState !== "visible") return;
     if (trimmedFor !== localDay()) newDay();
     else if (avyClock() !== clockWas) refreshAvy();
+    // An expired bulletin in the middle of the map is read again 5 minutes after the last read, not 30 (Skiing bug hunt
+    // 2026-12-10, C1: the new bulletin is usually out by then, and the card said "expired" for up to half an hour).
+    const mid = map.getCenter(), at = areaAt(mid.lat, mid.lng), every = at && fcExpired(at.forecast) ? 5 : 30;
     // Its own read, apart from avyLoading: a way being found doesn't wait for it (the forecast is already in).
-    if (sport === "ski" && !example && !avyLoading && !avyBg && (avyOn || !$("avCard").hidden) && Date.now() - Math.max(avyAt, avyTry) > 30 * 60000) {
+    if (sport === "ski" && !example && !avyLoading && !avyBg && (avyOn || !$("avCard").hidden) && Date.now() - Math.max(avyAt, avyTry) > every * 60000) {
       avyTry = Date.now();
       avyBg = avyLive(true).catch(() => {}).finally(() => { avyBg = null; });
     }
@@ -5126,7 +5145,9 @@ body:not(.sport-ski) details.legend.sk-key { display: none !important; }
       a.bands = bandsFor(a);
       // Bit masks of the aspects named in the problems, per elevation band.
       a.mask = { alp: 0, tln: 0, btl: 0 };
-      (a.forecast?.problems || []).forEach((p) => (p.elevations || []).forEach((b) => (p.aspects || []).forEach((s) => { if (b in a.mask) a.mask[b] |= 1 << ASPECTS.indexOf(s); })));
+      // A problem's own pairs when the bulletin gave them apart (p.ae, acPairs), else every aspect at every elevation.
+      (a.forecast?.problems || []).forEach((p) => (p.ae ? p.ae.map((x) => x.split("_")) : (p.elevations || []).flatMap((b) => (p.aspects || []).map((s) => [s, b])))
+        .forEach(([s, b]) => { if (b in a.mask && ASPECTS.includes(s)) a.mask[b] |= 1 << ASPECTS.indexOf(s); }));
     });
     return d;
   }
@@ -5138,6 +5159,11 @@ body:not(.sport-ski) details.legend.sk-key { display: none !important; }
       .finally(() => { avyLoading = null; });
     return avyLoading;
   }
+  // A read that failed (no signal when Skiing opened) is tried again when the signal is back, when the app is taken out
+  // again and every minute while it's on screen (Skiing bug hunt 2026-12-10, B12a: the error stayed until the app was
+  // closed, with the signal long back). Only after a failure: nothing is read twice at opening.
+  const avyRetry = () => { if (avyErr && !avy && !avyLoading && sport === "ski") { avyErr = ""; loadAvy(); } };
+  window.addEventListener("online", avyRetry);
   function inPoly(lat, lon, poly) {
     let inside = false;
     for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
@@ -5235,7 +5261,7 @@ body:not(.sport-ski) details.legend.sk-key { display: none !important; }
     let s = "";
     BANDS.forEach(([b], ring) => ASPECTS.forEach((asp, k) => {
       const a0 = ((k * 45 - 22.5) * Math.PI) / 180, a1 = ((k * 45 + 22.5) * Math.PI) / 180, r0 = R[ring], r1 = R[ring + 1];
-      const on = p.elevations.includes(b) && p.aspects.includes(asp);
+      const on = p.ae ? p.ae.includes(`${asp}_${b}`) : p.elevations.includes(b) && p.aspects.includes(asp);
       const d = r0 ? `M${pt(r0, a0)} L${pt(r1, a0)} A${r1} ${r1} 0 0 1 ${pt(r1, a1)} L${pt(r0, a1)} A${r0} ${r0} 0 0 0 ${pt(r0, a0)}Z` : `M${cx} ${cy} L${pt(r1, a0)} A${r1} ${r1} 0 0 1 ${pt(r1, a1)}Z`;
       s += `<path d="${d}" fill="${on ? "#2a3b4c" : "#e8ecef"}" stroke="#fff" stroke-width="1"/>`;
     }));
@@ -5276,12 +5302,18 @@ body:not(.sport-ski) details.legend.sk-key { display: none !important; }
     const shade = `<button type="button" class="av-pill" id="avShade" aria-pressed="${avyOn}"><i class="av-sw" aria-hidden="true"></i>${avyOn ? "Slopes shaded" : "Shade slopes"}</button>`;
     const top = (where) => `<div class="av-top"><h3>⚠ Avalanche</h3>${where ? `<span class="av-where">${where}</span>` : ""}</div>`;
     const c = map.getCenter(), site = avySite(c.lat, c.lng), wxAt = () => ((avy || example) && areaAt(c.lat, c.lng)?.bands || DEFAULT_BANDS).hi;
-    const short = (where, msg, ex, extra) => { card.innerHTML = `${top(where)}<p class="av-line">${msg}</p>${jpAlerts(c.lat, c.lng)}${extra || ""}<div id="avWx">${cardWeather(c, wxAt())}</div>${ex ? `<div class="av-foot"><button type="button" class="av-pill" id="avEx">See an example</button></div>` : ""}`; bindEx(); };
-    if (!data) return short("", avyErr ? "The forecast isn't on the site yet." : "Loading the forecast…", !!avyErr);
+    const short = (where, msg, ex, extra) => { card.innerHTML = `${top(where)}<p class="av-line">${msg}</p>${jpAlerts(c.lat, c.lng)}${extra || ""}<div id="avWx">${cardWeather(c, wxAt())}</div>${ex ? `<div class="av-foot">${ex === "off" ? `<button type="button" class="av-pill" id="avExOff">Hide example</button>` : `<button type="button" class="av-pill" id="avEx">See an example</button>`}</div>` : ""}`; bindEx(); };
+    // A read that failed for lack of signal says so, and is tried again (avyRetry); a file that isn't there says that.
+    if (!data) return short("", avyErr ? (/^HTTP/.test(avyErr) ? "The forecast isn't on the site yet." : "Couldn't load the forecast. Check your signal.") : "Loading the forecast…", !!avyErr);
     if (!example && !hasForecasts()) return short("", `No forecast right now. ${site.season}`, true);
-    // Only the area under the map centre (or a forecast with no outline): the Chic-Chocs used to show Glacier's forecast.
-    const area = (example ? null : areaAt(c.lat, c.lng)) || (data.areas.find((a) => a.polys.some((p) => inPoly(c.lat, c.lng, p))) || data.areas.find((a) => !a.polys.length && a.forecast?.days?.length));
+    // Only the area under the map centre: the Chic-Chocs used to show Glacier's forecast. A forecast with no outline
+    // (the data job can save one it found by a point) is never shown for a spot it can't be placed on (Skiing bug hunt
+    // 2026-12-10, C3: better nothing than another area's rating).
+    const area = (example ? null : areaAt(c.lat, c.lng)) || data.areas.find((a) => a.polys.some((p) => inPoly(c.lat, c.lng, p)));
     const f = area && area.forecast;
+    // The example on, away from its two boxes (Skiing bug hunt 2026-12-10, B11): it said "No avalanche forecast covers
+    // this spot" with nothing about the example and no way to hide it.
+    if (example && !area) return short("", "The example forecast is on, and it only covers the map around Whistler. It is not a real forecast.", "off");
     if (!area && site === AVY_SITE.jp) return short("", `No avalanche bulletin covers this spot. ${site.season} ${siteLink(site)}`);
     // Outside every forecast area (Whitehorse: Avalanche Canada covers the White Pass only, fix list item 45,
     // 2026-11-02): the nearest forecast, how far, its rating today, and riders' reports near the spot.
@@ -5304,8 +5336,10 @@ body:not(.sport-ski) details.legend.sk-key { display: none !important; }
     const notes = Object.values(f.summaries || {}).filter(Boolean), rated = example || (f.days || []).some((x) => x.alp || x.tln || x.btl);
     // The row that opens the problems: a line icon (guarded: an old cached line-icons.js) and how many problems there are.
     const moreIcon = window.tfLineName ? window.tfLineName("warn", 18) : "", nProb = (f.problems || []).length;
-    // A band with no level says Avalanche Canada's word for it (Early season, No rating...), in grey.
-    const band = (b, n) => { const r = d[b] || 0, x = DANGER[r]; return `<div class="av-band" style="--c:${x.color};--t:${r >= 4 ? "#fff" : "#1a1a1a"}"><b>${esc(bandLabel(d, b).replace(/^\d /, ""))}</b><span>${n}</span></div>`; };
+    // A band with no level says Avalanche Canada's word for it (Early season, No rating...), in grey. A level's word through
+    // dangerWord (Skiing bug hunt 2026-12-10, B10): the bare "High" went through the general French list and read "Haut",
+    // on this card, the Today line and the native 3D card, where Avalanche Canada says "Élevé".
+    const band = (b, n) => { const r = d[b] || 0, x = DANGER[r]; return `<div class="av-band" style="--c:${x.color};--t:${r >= 4 ? "#fff" : "#1a1a1a"}"><b>${esc(r ? dangerWord(r) : noWord(d, b))}</b><span>${n}</span></div>`; };
     // The day is always named (one day too: the native 3D card shows it), pressed when it's the one shown.
     card.innerHTML = `${example ? `<div class="av-warn">EXAMPLE, not a real forecast.</div>` : ""}
       ${expired ? expiredWarn(f, site) : staleWarn(f, site)}
@@ -5324,15 +5358,14 @@ body:not(.sport-ski) details.legend.sk-key { display: none !important; }
         ${notes.length ? `<h5>Forecaster's notes</h5>${notes.map((s) => `<p>${esc(s)}</p>`).join("")}` : ""}
         ${minHtml([{ lat: c.lat, lon: c.lng }])}
         ${avyOn ? `<h5>Slope colours</h5><ul class="av-legend">${DANGER.slice(1).map((x, i) => `<li><i style="background:${x.color}"></i><i class="av-dk" style="background:${STRIPES(i + 1, 2)}"></i>${x.label}</li>`).join("")}</ul>
-        <p class="sk-note av-native">Stripes: the slope faces a direction ${esc(avyWho(f))} names in today's problems for its band. The colour under the stripes is still the band's rating.</p>
-        ${allWays(f).length ? `<p class="sk-note av-native"><span>Today's problems face every direction in these bands, so every shaded slope there is striped:</span> ${allWays(f).map((b) => `<b>${esc(b)}</b>`).join(", ")}</p>` : ""}
+        <p class="sk-note av-native">Stripes: the slope faces a direction ${esc(avyWho(f))} names in this bulletin's problems for its band. The colour under the stripes is still the band's rating.</p>
+        ${allWays(f).length ? `<p class="sk-note av-native"><span>This bulletin's problems face every direction in these bands, so every shaded slope there is striped:</span> ${allWays(f).map((b) => `<b>${esc(b)}</b>`).join(", ")}</p>` : ""}
         <p class="sk-note av-native">Slopes of 25° and more, in the colour of ${esc(avyWhose(f))} rating for their band, never changed by the app. Treeline is about ${IMP() ? `${fmtM(area.bands.lo).replace(" ft", "")}-${fmtM(area.bands.hi)}` : `${area.bands.lo}-${area.bands.hi} m`} here (an estimate, so check both ratings near a band edge). Where you go is your decision and your risk.</p>` : ""}
         ${janNote(f)}<p class="sk-note">${f.issued ? "Issued " + esc(new Date(f.issued).toLocaleDateString()) + ", for" : "For"} the middle of the map.</p>
       </details>
       <div class="av-foot">${shade}${example ? `<button type="button" class="av-pill" id="avExOff">Hide example</button>` : rated ? "" : `<button type="button" class="av-pill" id="avEx">Example</button>`}<a class="av-pill" href="${esc(f.url || site.url)}" target="_blank" rel="noopener">${site.host} ↗</a></div>`;
     card.querySelectorAll(".av-days button").forEach((b) => b.addEventListener("click", () => { const x = f.days[+b.dataset.d]; if (x && x.date) pickDate = x.date; else day = +b.dataset.d; refreshAvy(); }));
     $("avMore").addEventListener("toggle", (e) => { avMore = e.currentTarget.open; });
-    const off = $("avExOff"); if (off) off.addEventListener("click", () => { example = false; refreshAvy(); });
     bindEx();
   }
   // Today's line at the top of the Routes tab (and on the map's sheet): the avalanche card in one line, a tap opens it.
@@ -5347,7 +5380,8 @@ body:not(.sport-ski) details.legend.sk-key { display: none !important; }
     const html = card.hidden ? "" : exp ? `<span>⚠ <b>Avalanche:</b> ${esc(exp.textContent.split(/\s?:\s/)[0].trim())}</span>`
       // The ratings in their colours, as on the card (alex 2026-11-25: "today avalanche forecast with the color"): the
       // card's own bands, copied as they are, so the line never says anything the card (Avalanche Canada) doesn't.
-      : bands.length ? `<span>⚠ <b>Avalanche</b>${dayT ? ` · ${esc(dayT)}` : ""}</span><span class="sk-nb-row">${bands.map(([r, n, st]) => `<span class="sk-nb" style="${esc(st)}"><b>${esc(r)}</b><small>${esc(n)}</small></span>`).join("")}</span>`
+      // The simulated example says so on this line too (Skiing bug hunt 2026-12-10, B11: its ratings stood here unmarked).
+      : bands.length ? `<span>⚠ <b>Avalanche</b>${example ? ` · <span>Example</span>` : ""}${dayT ? ` · ${esc(dayT)}` : ""}</span><span class="sk-nb-row">${bands.map(([r, n, st]) => `<span class="sk-nb" style="${esc(st)}"><b>${esc(r)}</b><small>${esc(n)}</small></span>`).join("")}</span>`
       : line ? `<span>⚠ <b>Avalanche:</b> ${esc(line.textContent.split(/\.\s/)[0].replace(/\.$/, ""))}</span>` : "";   // first sentence: the card under it has the rest
     if (b.innerHTML !== html) b.innerHTML = html;
     b.hidden = !html;
@@ -5361,6 +5395,7 @@ body:not(.sport-ski) details.legend.sk-key { display: none !important; }
   $("skNow").addEventListener("click", () => { const c = $("avCard"); if (!c.hidden && window.tfPanelScrollTo) window.tfPanelScrollTo(c); });
   function bindEx() {
     const b = $("avEx"); if (b) b.addEventListener("click", () => { example = true; refreshAvy(); });
+    const off = $("avExOff"); if (off) off.addEventListener("click", () => { example = false; refreshAvy(); });
     const sh = $("avShade"); if (sh) sh.addEventListener("click", () => avyBtn.click());
   }
 
@@ -6147,7 +6182,7 @@ body:not(.sport-ski) details.legend.sk-key { display: none !important; }
     const bar = (title, cells) => `<button type="button" class="sk-bar" title="Tap to change the layers"><span class="bt">${esc(title)}</span><span class="bc">${cells.map((c) => `<i style="background:${c[0]}"></i>`).join("")}</span><span class="bl">${cells.map((c) => `<span>${esc(c[1])}</span>`).join("")}</span></button>`;
     const out = [];
     if (sport === "ski") {
-      if (avyOn) out.push(bar("Avalanche danger, slopes 25°+", DANGER.slice(1).map((d, i) => [`linear-gradient(${d.color} 50%,transparent 50%),${STRIPES(i + 1, 2)}`, dangerWord(i + 1).replace(/^Consid[ée]rable$/, "Consid.")])).replace("</button>", `<span class="bt">Stripes: today's problems</span></button>`));
+      if (avyOn) out.push(bar("Avalanche danger, slopes 25°+", DANGER.slice(1).map((d, i) => [`linear-gradient(${d.color} 50%,transparent 50%),${STRIPES(i + 1, 2)}`, dangerWord(i + 1).replace(/^Consid[ée]rable$/, "Consid.")])).replace("</button>", `<span class="bt">Stripes: this bulletin's problems</span></button>`));
       if (shown.has("slope")) out.push(bar(slopePal === "fatmap" ? "Slope angle (FATMAP)" : "Slope angle", SLOPE.map((s) => [s[2], s[3]])));
       if (shown.has("aspect")) out.push(bar("Slope direction, 25°+", ASPECTS.map((s, i) => [ASPECT_COLORS[i], s.toUpperCase()])));
       if (shown.has("flats")) out.push(bar(map.getZoom() < 11 ? "Flats: zoom in" : "Flats", [[`rgba(${FLAT_RGB.join(",")},.6)`, `under ${FLAT_DEG}°`]]));
@@ -6590,7 +6625,8 @@ body:not(.sport-ski) details.legend.sk-key { display: none !important; }
     // slackcountry.js: today's danger at a line's top, for its go/caution light (null until the forecast is loaded, and
     // when the bulletin there has no day for today: in the evening it's already on tomorrow).
     dangerAt: (lat, lon, lo, hi) => {
-      if (!avy && !example) loadAvy();
+      if (example) return null;   // never a light from the simulated example, as avyToday and alpineAt (Skiing bug hunt 2026-12-10, B11)
+      if (!avy) loadAvy();
       const a = avy || example ? areaAt(lat, lon) : null, i = a && a.forecast && a.forecast.days ? a.forecast.days.findIndex((d) => d.date === localDay()) : -1;
       return i >= 0 ? dangerAt(lat, lon, lo, hi, i) : null;
     },

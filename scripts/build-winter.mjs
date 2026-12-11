@@ -897,6 +897,12 @@ function dayDate(iso, label) {
   for (const k of [0, -1, 1]) { const t = new Date(iso + "T12:00:00Z"); t.setUTCDate(t.getUTCDate() + k); if (t.getUTCDay() === wd) return t.toISOString().slice(0, 10); }
   return iso;
 }
+// Where a problem is, pair by pair ("n_alp": aspectElevations), kept as { ae } only when it isn't every aspect at every
+// elevation (Skiing bug hunt 2026-12-10, C6). Same as winter.js acPairs().
+const pairs = (v, aspects, elevations) => {
+  const ae = [...new Set((Array.isArray(v) ? v : []).map((x) => { const [a, b] = val(x).split("_"); return ASPECT(a) && BAND(b) ? `${ASPECT(a)}_${BAND(b)}` : ""; }).filter(Boolean))];
+  return ae.length && (ae.length !== aspects.length * elevations.length || ae.some((x) => !aspects.includes(x.split("_")[0]) || !elevations.includes(x.split("_")[1]))) ? { ae } : {};
+};
 function normalizeForecast(p) {
   const r = p.report || p;
   const days = (r.dangerRatings || []).map((d) => {
@@ -906,9 +912,9 @@ function normalizeForecast(p) {
   const problems = (r.problems || []).map((pr) => {
     const d = pr.data || pr;
     const size = d.expectedSize ? [d.expectedSize.min, d.expectedSize.max].filter((x) => x != null).join("-") : "";
+    const aspects = [...new Set((d.aspects || []).map(ASPECT).filter(Boolean))], elevations = ((s) => ["alp", "tln", "btl"].filter((b) => s.has(b)))(new Set((d.elevations || []).map(BAND)));
     return {
-      type: text(pr.type) || text(pr.name), aspects: [...new Set((d.aspects || []).map(ASPECT).filter(Boolean))],
-      elevations: ((s) => ["alp", "tln", "btl"].filter((b) => s.has(b)))(new Set((d.elevations || []).map(BAND))), likelihood: text(d.likelihood), size,
+      type: text(pr.type) || text(pr.name), aspects, elevations, ...pairs(d.aspectElevations, aspects, elevations), likelihood: text(d.likelihood), size,
       comment: text(pr.comment).slice(0, 1200),
     };
   });
