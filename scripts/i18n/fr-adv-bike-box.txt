@@ -6,13 +6,13 @@ Pick… ||| Choisir…
 Offline: type it ||| Hors ligne : tapez-la
 Type it in Name ||| Tapez-le dans Nom
 Another make ||| Autre marque
-Not listed: I'll type it ||| Pas dans la liste : je le tape
+Not listed: I'll type it ||| Pas dans la liste : je la tape
 Kind of bike ||| Type de moto
 Street or touring ||| Route ou tourisme
 Paved roads, easy gravel ||| Routes asphaltées, gravier facile
-Big ADV ||| Grosse aventure
+Big ADV ||| Grosse moto d'aventure
 Over 220 kg: R 1300 GS, 1290 Super Adventure, Africa Twin AS ||| Plus de 220 kg : R 1300 GS, 1290 Super Adventure, Africa Twin AS
-Mid ADV ||| Aventure moyenne
+Mid ADV ||| Moto d'aventure moyenne
 170 to 220 kg: Ténéré 700, 890 Adventure, KLR650 ||| De 170 à 220 kg : Ténéré 700, 890 Adventure, KLR650
 Light dual sport ||| Double usage légère
 Under 170 kg: DR650, CRF300L, XR650L ||| Moins de 170 kg : DR650, CRF300L, XR650L

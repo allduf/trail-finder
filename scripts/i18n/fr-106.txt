@@ -25,7 +25,7 @@ Driver ||| Conducteur
 Driver? ||| Conducteur?
 Seats ||| Places
 Bikes ||| Vélos
-Cars park at the start ||| Les autos se garent au départ
+Cars park at the start ||| Les autos se stationnent au départ
 At the end (a car waiting, or who picks you up) ||| À la fin (une auto qui attend, ou qui vient vous chercher)
 A trip that ends somewhere else needs a car there first, or a pick-up: plan the drive before day 1. ||| Un voyage qui finit ailleurs demande une auto déjà là, ou quelqu'un qui vient vous chercher : planifiez le trajet avant le jour 1.
 Who drives, and how many bikes each car carries. ||| Qui conduit, et combien de vélos chaque auto transporte.
@@ -45,7 +45,7 @@ Like: Sam's car at Pemberton ||| Ex. : l'auto de Sam à Pemberton
 Or start from a campsite near the middle of the map (zoom in on where you're going): ||| Ou commencez à partir d'un camping près du centre de la carte (zoomez sur l'endroit où vous allez) :
 No campsites found near here: move the map to where you're going and open Bike trips again, or start a trip and add your rides first. ||| Aucun camping trouvé près d'ici : déplacez la carte vers l'endroit où vous allez et rouvrez Voyages vélo, ou commencez un voyage et ajoutez d'abord vos sorties.
 Every night has a camp: change one in Where you sleep. ||| Chaque nuit a un camp : changez-en un dans Où vous dormez.
-Plan the ride, then tap "Add to the trip" in Plan a route. ||| Planifiez la sortie, puis touchez « Ajouter au voyage » dans Planifier un parcours.
+Plan the ride, then tap "Add to the trip" in Plan a route. ||| Planifiez la sortie, puis touchez « Ajouter au voyage » dans Planifier un trajet.
 Bikepacking bags: frame, seat and handlebar bags, packed and test-ridden ||| Sacs de bikepacking : sacoches de cadre, de selle et de guidon, remplies et essayées en roulant
 Spare straps and zip ties ||| Courroies de rechange et attaches autobloquantes
 Bike checked before the trip: brakes, tires, chain, bolts ||| Vélo vérifié avant le voyage : freins, pneus, chaîne, boulons

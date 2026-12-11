@@ -5,8 +5,8 @@ Search a trail, town or area, or ask in plain words. Or pick where and how new. 
 Go to a town, mountain, lake or region, or ask in plain words ||| Aller à une ville, une montagne, un lac ou une région, ou demander en mots simples
 Go to a lake, river, town or region, or ask in plain words ||| Aller à un lac, une rivière, une ville ou une région, ou demander en mots simples
 Go to a town, region or mountain, or ask in plain words ||| Aller à une ville, une région ou une montagne, ou demander en mots simples
-One search bar for everything: type a place or ask in plain words, and Go turns into Ask when it reads like a question. ||| Une seule barre pour tout : écrivez un lieu ou posez une question en mots simples, et Go devient Demander quand c'est une question.
-Search or ask a question ||| Chercher ou demander
+One search bar for everything: type a place or ask in plain words, and Go turns into Ask when it reads like a question. ||| Une seule barre pour tout : écrivez un lieu ou posez une question en mots simples, et Aller devient Demander quand c'est une question.
+Search or ask a question ||| Chercher ou poser une question
 Search or ask ||| Chercher ou demander
-Skiing opens with Lift status and Slackcountry on; Your ski tours are a switch in Layers. ||| Le ski s'ouvre avec l'état des remontées et le slackcountry ; Vos sorties de ski sont un bouton dans Couches.
+Skiing opens with Lift status and Slackcountry on; Your ski tours are a switch in Layers. ||| Le ski s'ouvre avec l'état des remontées et le slackcountry; Vos sorties de ski sont un bouton dans Couches.
 Skiing 3D: the winter photo is sharper and cleaner from the middle distance at Whistler, Revelstoke, Rogers Pass and Kicking Horse, without the grey squares. ||| Ski 3D : la photo d'hiver est plus nette et plus propre dès la moyenne distance à Whistler, Revelstoke, Rogers Pass et Kicking Horse, sans les carrés gris.

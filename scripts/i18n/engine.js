@@ -3,7 +3,7 @@
   var ATTRS = ["placeholder", "title", "aria-label"];
   // A text is looked up whole, then without what's around its words: icons and arrows in front ("🚵 Ride", "← Back"),
   // punctuation after ("Avalanche:"), so one entry covers every way the app shows it.
-  var EDGE = /^([^A-Za-z0-9]*?)([A-Za-z0-9][\s\S]*?)([\s.:;,…!?)]*)$/;
+  var EDGE = /^([^A-Za-z0-9]*?)([A-Za-z0-9][\s\S]*?)([\s.:;,…!?)›→]*)$/;
   function look(k) {
     var f = D[k];
     if (f !== undefined) return f;
@@ -22,6 +22,12 @@
       for (var i = 0; i < ps.length; i++) { var g = tr(ps[i]); if (g != null) { ps[i] = g.trim(); hit = true; } }
       if (hit) f = ps.join(" · ");
     }
+    if (f == null && k.indexOf(", ") > 0 && /^[a-z]/.test(k)) {
+      // A list of short words ("pressure falling, light chop, new moon"): only when every piece is in the word list.
+      var qs = k.split(", "), all = true;
+      for (var j = 0; j < qs.length && all; j++) { var h = D[qs[j]]; if (h === undefined) all = false; else qs[j] = h; }
+      if (all) f = qs.join(", ");
+    }
     var m = f == null && EDGE.exec(k);
     if (m && (m[1] || m[3])) {
       f = look(m[2]);
@@ -29,7 +35,8 @@
       if (f != null) {
         // French puts a space before a colon (OQLF): "Neige au sol en ce moment : 0 cm" (ADV review pass 2, 2026-12-10)
         if (m[3].charAt(0) === ":" && !/\s$/.test(f)) m[3] = "\u00a0" + m[3];
-        f = m[1] + f + m[3];
+        // A rule's French may already end the sentence: no ".." (French check 2026-12-11).
+        f = m[1] + f + (/[.…]$/.test(f) && m[3].charAt(0) === "." ? m[3].slice(1) : m[3]);
       }
     }
     // French decimals: "2,7 km", never "2.7 km" (ADV review pass 2, 2026-12-10). Also a text with no French of its own.

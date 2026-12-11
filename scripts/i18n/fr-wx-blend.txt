@@ -1,4 +1,4 @@
-Environment Canada (HRDPS 2.5 km and GDPS) ||| Environnement Canada (HRDPS 2,5 km et GDPS)
+Environment Canada (HRDPS 2.5 km and GDPS) ||| Environnement Canada (SHRPD 2,5 km et SGPD)
 ECMWF (9 km) ||| ECMWF (Europe, 9 km)
 DWD (ICON) ||| DWD (ICON, Allemagne)
 through Open-Meteo ||| par Open-Meteo
