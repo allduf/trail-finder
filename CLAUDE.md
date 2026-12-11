@@ -123,6 +123,12 @@ These are alex's standing rules. Follow them in every session, every sport, ever
   app cold in Skiing on every kind of connection a tester can be on (Wi-Fi, 5G, LTE, roaming, 3G, weak, very slow,
   dropping, Wi-Fi to cell, Wi-Fi with no internet, no service), with and without power saving, on both simulators, and
   fails on a black map, a blank map shown as the phone's map, a crash or the web 3D map. Same rules as "Low power 3D".
+- Real hardware (alex 2026-12-10: "Test on hardware like yours and your users'", iPhone first): the "Real iPhone"
+  workflow (`.github/workflows/real-iphone.yml`, `ios-test/`) runs native 3D in every sport on a real iPhone in Firebase
+  Test Lab (free plan, 5 real-device runs a day shared with "Real phones (Android)"): by hand for now, every night and
+  after each iPhone build once Test Lab accepts the test (it still answered "Failed to sign" on 2026-12-11). The computer check's speed step turns MTB, Adventure moto and Skiing 3D at laptop size and fails on a new
+  wait on the graphics card (what lags on laptops' built-in graphics). Paid Android real-device testing waits for alex's
+  go once the iPhone is right.
 - Native 3D must never be slower than the build before (`/check-lag`), draws nothing while switched off, and shows
   avalanche only exactly as Avalanche Canada gives it.
 - Never leave a feature on one device only without telling alex and writing down the plan to bring it to the others.
@@ -157,6 +163,9 @@ These are alex's standing rules. Follow them in every session, every sport, ever
 3. French for every new text, including the What's new line: add a new `scripts/i18n/fr-<short-name>.txt`
    (`English ||| French`, one per line). `i18n-fr.js` is generated and not in git; run
    `node scripts/i18n/build.mjs` locally to try it.
+   A text with a number or a name in it needs a pattern: add a new `scripts/i18n/rules.d/<short-name>.js` (one
+   `R.push([pattern, French]);` per line) instead of editing `rules.js`. An English word that needs two French words
+   depending on where it sits (the weather's "Clear" and the Clear button) goes in `AMB` in `rules.js`.
 4. Guard calls into other scripts' new functions (`window.x && window.x.fn ? ... : null`) so a stale cached
    script cannot break the page.
 5. Run `node scripts/wording-check.mjs` before pushing.
@@ -205,7 +214,7 @@ These are alex's standing rules. Follow them in every session, every sport, ever
   check, never merges, and never comments or emails. Label a pull request `no-auto-fix` to keep it out.
 - At most 2 heavy test runs at once (app builds and simulator tests): each heavy job `needs: slot`, a small job that runs
   `scripts/ci/heavy-slot.sh`. A new workflow with a simulator or an app build gets the same slot job, and its name goes in
-  `HEAVY` there and in the `workflows:` list of `auto-retry.yml`.
+  `HEAVY` there and in the `workflows:` list of `auto-retry.yml` (not the Test Lab ones, "Real phones (Android)" and "Real iPhone": a re-run uses another of the day's free real-device runs).
 
 ## Where things are
 - Data files built by workflows live on the `site-data` branch, not main: see `README.md`.

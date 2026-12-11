@@ -22,7 +22,7 @@
 //
 // Run: BASE=../main-copy node scripts/speed-check.mjs   (needs playwright and its Chromium: Chromium is the browser that
 // lets a test read memory and time the page's work). Without BASE it measures this folder only and fails nothing.
-// Optional: ONLY (some steps: opening,turning,memory,switches,photos), ROUNDS (3; the computer check runs 1), OUT (speed-check-out), DATA (folder for data/ files a copy doesn't have;
+// Optional: ONLY (some steps: opening,turning,memory,switches,photos,laptop), ROUNDS (3; the computer check runs 1), OUT (speed-check-out), DATA (folder for data/ files a copy doesn't have;
 // default this folder), CHROMIUM (a Chromium to use).
 
 import { createServer } from "node:http";
@@ -200,6 +200,92 @@ async function memory(site) {
   } finally { await ctx.close(); }
 }
 
+// 6. Turning the 3D map like on alex's laptop (alex 2026-12-10: Windows, Intel graphics built into the processor,
+// 1732 x 1069: "slow rotation in mtb, ski ... after a while sometime it lag and adv is laging"). This test computer draws
+// 3D in software, where a question to the "graphics card" answers at once; on a laptop's built-in graphics each one
+// stops the page until the card has caught up (40 to 150 ms each, 2026-12-10, #1228). So the test counts them instead of
+// timing them: every call that makes the page wait on the graphics card while the map turns, in MTB (Map), Adventure moto
+// (ADV topo) and Skiing (Winter), at alex's window size, the processor slowed 2x like a laptop's. Fails when a sport
+// waits (twice or more) while main doesn't, or clearly more than main, and when its frames are clearly slower than main's.
+// Shader set-up (the card compiles a program the first time a kind of layer is drawn) is a wait too, counted on its own:
+// it may only grow with main's. A stop: a frame over 100 ms and over 2.5 times the middle frame (this computer's software
+// drawing makes every frame slow at this size; a stop stands out from the others).
+const LAPTOP = { viewport: { width: 1732, height: 1069 }, deviceScaleFactor: 1, locale: "en-CA", timezoneId: "America/Vancouver", serviceWorkers: "block",
+  geolocation: { latitude: 50.1163, longitude: -122.9574 }, permissions: ["geolocation"] };
+const LAPTOP_SPORTS = [["mtb", "MTB"], ["moto", "Adventure moto"], ["ski", "Skiing"]];
+function gpuWaits() {
+  const s = (window.__waits = { moving: false, stalls: 0, compiles: 0, kinds: {} });
+  // Calls that return an answer from the graphics card, so the page stops until the card has done everything before.
+  const STALL = ["readPixels", "checkFramebufferStatus", "getError", "finish", "getBufferSubData", "clientWaitSync", "getSyncParameter", "getQueryParameter"];   // wording-ok
+  const COMPILE = ["getShaderParameter", "getProgramParameter"];   // wording-ok
+  for (const C of [window.WebGLRenderingContext, window.WebGL2RenderingContext].filter(Boolean)) {
+    const P = C.prototype;
+    for (const name of STALL.concat(COMPILE)) {
+      const f = P[name];
+      if (typeof f !== "function") continue;
+      const kind = COMPILE.includes(name) ? "compiles" : "stalls";
+      // Only the 3D map's own drawing, while it moves (not the flat map or a page's own canvas).
+      P[name] = function () {
+        if (s.moving) { const g = window.tf3dGl && window.tf3dGl(); if (g && g.painter && g.painter.context && g.painter.context.gl === this) { s[kind]++; s.kinds[name] = (s.kinds[name] || 0) + 1; } }
+        return f.apply(this, arguments);
+      };
+    }
+  }
+}
+async function laptop(site, sport, label, round) {
+  const ctx = await context(LAPTOP);
+  await ctx.addInitScript(gpuWaits);
+  await ctx.addInitScript((s) => { try { localStorage.setItem("tf:sport", JSON.stringify(s)); } catch {} }, sport);
+  const page = await ctx.newPage();
+  try {
+    const cdp = await ctx.newCDPSession(page);
+    await cdp.send("Emulation.setCPUThrottlingRate", { rate: 2 });
+    await firstOpen(page, site);
+    await page.waitForFunction((s) => (document.getElementById("sport") || {}).value === s, sport, { timeout: 15_000 });
+    await wait(5000);
+    await page.keyboard.press("Escape").catch(() => {});
+    const in3d = () => page.evaluate(() => !!(window.tf3dGl && window.tf3dGl() && window.tf3dGl().terrain));
+    if (!(await in3d())) { await page.locator("#btn3d").first().click({ timeout: 8000 }); await wait(6000); }
+    await page.waitForFunction(() => window.tf3dGl && window.tf3dGl() && window.tf3dGl().terrain && window.tf3dGl().loaded(), null, { timeout: 60_000 });
+    // The view the sport opens on, once its ground is in (what a person sees before turning).
+    await page.waitForFunction(() => { const g = window.tf3dGl(); return g.loaded() && !g.isMoving() && g.areTilesLoaded(); }, null, { timeout: 60_000 }).catch(() => {});
+    await wait(3000);
+    await page.evaluate(() => {
+      const g = window.tf3dGl(), f = (window.__lapFrames = []), s = window.__waits;
+      let last = 0;
+      g.on("movestart", () => { s.moving = true; });
+      g.on("moveend", () => { s.moving = false; });
+      const tick = (t) => { if (s.moving && last) f.push(t - last); last = t; requestAnimationFrame(tick); };
+      requestAnimationFrame(tick);
+    });
+    const c = await page.evaluate(() => { const b = window.tf3dGl().getCanvas().getBoundingClientRect(); return [b.left + b.width / 2, b.top + b.height / 2]; });
+    // Two turns with a pause between them, as in alex's recordings: new ground comes into view each time.
+    for (const dir of [1, -1]) {
+      await page.mouse.move(c[0], c[1]);
+      await page.mouse.down({ button: "right" });
+      for (let i = 1; i <= 35; i++) { await page.mouse.move(c[0] + dir * i * 14, c[1] + Math.sin(i / 6) * 20); await wait(40); }
+      await page.mouse.up({ button: "right" });
+      await page.waitForFunction(() => !window.tf3dGl().isMoving(), null, { timeout: 20_000 }).catch(() => {});
+      await wait(1200);
+    }
+    if (round === 0) await page.screenshot({ path: join(OUT, `laptop-${sport}-${label}.png`) }).catch(() => {});
+    return await page.evaluate(() => {
+      const f = window.__lapFrames.slice().sort((a, b) => a - b), s = window.__waits;
+      return { n: f.length, p95: Math.round(f[Math.floor(f.length * 0.95)] || 0), worst: Math.round(f[f.length - 1] || 0), stops: f.filter((x) => x > Math.max(100, 2.5 * (f[f.length >> 1] || 0))).length,
+        stalls: s.stalls, compiles: s.compiles, kinds: s.kinds };
+    });
+  } finally { await ctx.close(); }
+}
+
+// Each sport on its own: one that can't be measured is listed and the others still run.
+async function laptopAll(site, label, round) {
+  const out = {};
+  for (const [sport, name] of LAPTOP_SPORTS) {
+    try { out[sport] = await laptop(site, sport, label, round); }
+    catch (e) { errors.push(`${label.replace(/-/g, " ")}, laptop ${name}: ${String(e.message || e).split("\n")[0].slice(0, 160)}`); }
+  }
+  return out;
+}
 // 4. Switches at iPhone size with the processor slowed 4x, as a mid-range phone (alex 2026-12-07: "When I changed from
 // hunting to mtb it took to long for the trails to appear. The 2sec roule apply for everything", "Test when you change
 // the keys too"). Opened in Hunting, then MTB picked from the Sport menu: the time to its first trail line on the map.
@@ -336,13 +422,14 @@ for (let round = 0; round < ROUNDS; round++) {
   if (round % 2) order.reverse();
   for (const i of order) {
     const [label] = copies[i], site = sites[i], g = got[i];
-    for (const [what, fn] of [["opening", () => opening(site)], ["turning", () => turning(site, label.replace(/\s+/g, "-"), round)], ["memory", () => memory(site)], ["switches", () => switches(site)], ["photos", () => photos(site)]].filter(([w]) => !process.env.ONLY || process.env.ONLY.split(",").includes(w))) {
+    for (const [what, fn] of [["opening", () => opening(site)], ["turning", () => turning(site, label.replace(/\s+/g, "-"), round)], ["memory", () => memory(site)], ["switches", () => switches(site)], ["photos", () => photos(site)], ["laptop", () => laptopAll(site, label.replace(/\s+/g, "-"), round)]].filter(([w]) => !process.env.ONLY || process.env.ONLY.split(",").includes(w))) {
       try {
         const r = await fn();
         if (what === "opening") g.open.push(r);
         else if (what === "turning") { g.worst.push(r.worst); g.p95.push(r.p95); g.reads.push(r.reads); g.work.push(r.work); }
         else if (what === "memory") { g.heap.push(r.heap); g.gpu.push(r.gpu); g.textures.push(r.textures); g.layers.push(r.layers); }
         else if (what === "photos") g.photos.push(r);
+        else if (what === "laptop") { for (const [sp, x] of Object.entries(r)) for (const k of ["p95", "worst", "stops", "stalls", "compiles"]) (g[`${sp}:${k}`] = g[`${sp}:${k}`] || []).push(x[k]); }
         else { g.mtb.push(r.mtb); g.toggle.push(r.layers); g.ski.push(r.ski); if (r.layer) slowest[i] = r.layer; if (r.roads != null) g.roads.push(r.roads); if (r.areas != null) g.areas.push(r.areas); }
         console.log(`  round ${round + 1}, ${label}, ${what}: ${JSON.stringify(r)}`);
       } catch (e) { errors.push(`${label}, ${what}: ${String(e.message || e).split("\n")[0].slice(0, 160)}`); console.log(`  round ${round + 1}, ${label}, ${what}: failed: ${e.message}`); }
@@ -384,6 +471,18 @@ for (const [k, what] of [["roads", "Forest roads"], ["areas", "Logging areas"]])
 }
 if (worse("photos", OPEN_PCT, OPEN_MS)) problems.push(`Old vs new photos take ${head.photos} ms to show, main ${base.photos} ms`);
 if (overTwo("photos")) problems.push(`Old vs new photos take ${head.photos} ms to show, over the 2-second rule and slower than main (${base.photos} ms)`);
+// The laptop turns (6): waits on the graphics card are counted, not timed, so they hold on this test computer too.
+for (const [sp, name] of LAPTOP_SPORTS) {
+  const k = (x) => `${sp}:${x}`;
+  if (base && head[k("stalls")] > 1 && base[k("stalls")] === 0) problems.push(`turning ${name}'s 3D map, the page waits on the graphics card ${head[k("stalls")]} time(s) (main: never; each wait is a stop on a laptop's built-in graphics)`);
+  else if (worse(k("stalls"), 25, 3)) problems.push(`turning ${name}'s 3D map, the page waits on the graphics card ${head[k("stalls")]} times, main ${base[k("stalls")]}`);
+  if (worse(k("compiles"), 25, 3)) problems.push(`turning ${name}'s 3D map sets up ${head[k("compiles")]} graphics programs mid-turn, main ${base[k("compiles")]}`);
+  if (worse(k("p95"), FRAME_PCT, FRAME_MS / 3)) problems.push(`turning ${name}'s 3D map at laptop size, most frames take up to ${head[k("p95")]} ms, main ${base[k("p95")]} ms`);
+  if (worse(k("worst"), FRAME_PCT, FRAME_MS)) problems.push(`turning ${name}'s 3D map at laptop size, the worst frame is ${head[k("worst")]} ms, main ${base[k("worst")]} ms`);
+  if (worse(k("stops"), 50, 2)) problems.push(`turning ${name}'s 3D map at laptop size stops ${head[k("stops")]} times (frames far slower than the others), main ${base[k("stops")]}`);
+}
+if (base && (!process.env.ONLY || process.env.ONLY.split(",").includes("laptop")) && LAPTOP_SPORTS.some(([sp]) => head[`${sp}:stalls`] == null))
+  problems.push(`the laptop turn couldn't be measured in ${LAPTOP_SPORTS.filter(([sp]) => head[`${sp}:stalls`] == null).map(([, n]) => n).join(", ")}`);
 const missing = ["open", "worst", "heap", "mtb"].filter((k) => head[k] == null && (!process.env.ONLY || process.env.ONLY.includes({ open: "opening", worst: "turning", heap: "memory", mtb: "switches" }[k])));
 if (missing.length) problems.push(`this change couldn't be measured (${missing.join(", ")}): ${errors.filter((e) => e.startsWith("this change")).slice(0, 2).join("; ")}`);
 
@@ -396,6 +495,8 @@ const md = ["## Speed and memory (Chromium, main against this change)", "",
   row("MTB's first trails after Hunting (iPhone size, processor 4x slower)", "mtb", " ms"), row("Skiing's first routes after MTB (iPhone size, processor 4x slower)", "ski", " ms"), row(`Slowest MTB Layers switch (${slowest[slowest.length - 1] || "?"})`, "toggle", " ms"),
   row("Forest roads on in MTB", "roads", " ms"), row("Logging areas on in MTB", "areas", " ms"),
   row("Old vs new photos on the map (archive played by the test)", "photos", " ms"),
+  ...LAPTOP_SPORTS.flatMap(([sp, n]) => [row(`${n} 3D turned at laptop size: 95% of frames under`, `${sp}:p95`, " ms"), row(`${n}: worst frame`, `${sp}:worst`, " ms"), row(`${n}: stops (frames far slower than the others)`, `${sp}:stops`, ""),
+    row(`${n}: waits on the graphics card while turning`, `${sp}:stalls`, ""), row(`${n}: graphics programs set up while turning`, `${sp}:compiles`, "")]),
   row("JS heap in Skiing 3D (iPhone size)", "heap", " MB"), row("Pictures on the graphics card", "gpu", " MB"), row("Map layers", "layers", ""), "",
   "Times are from a test computer drawing 3D in software (much slower than a phone): only main against this change counts.",
   errors.length ? `\nSteps that failed: ${errors.slice(0, 6).join("; ")}` : ""].join("\n");

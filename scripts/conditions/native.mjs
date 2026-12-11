@@ -192,6 +192,20 @@ function blackShare(file) {
   } catch { return null; }
 }
 
+// Is the app still open? The simulator's process list (launchctl) can miss a running app for a moment: on 2026-12-10 the
+// iPhone job's first step after a fresh simulator start said "the app isn't open any more" twice (Turned sideways, which
+// on the iPhone only reads Info.plist), with no crash report. The list is asked up to 3 times, and the page is asked too:
+// the page lives in the app, so a page that answers means the app is open. A real crash stops both.
+async function alive() {
+  for (let i = 0; i < 3; i++) {
+    if (phone.running()) return true;
+    if ((await jsq("1", null, 5000)) === 1) { console.log("    (the process list missed the app, but its page answered: open)"); return true; }
+    await sleep(2000);
+  }
+  if (ios) console.log("    launchctl: " + (tryp(`xcrun simctl spawn booted launchctl list | grep -i trailfinder`).trim().slice(0, 300) || "(no line for the app)"));
+  return false;
+}
+
 // ---------- steps ----------
 const steps = [];
 let cond = "";
@@ -203,7 +217,7 @@ async function step(name, fn, settle = 1500) {
   const problems = note ? [note] : [];
   const c = phone.crash();
   if (c) problems.push(c);
-  if (!phone.running()) { problems.push("the app isn't open any more"); phone.launch(); await pageUp(); }
+  if (!(await alive())) { problems.push("the app isn't open any more"); phone.launch(); await pageUp(); }
   const wide = await jsq("document.documentElement.scrollWidth - innerWidth", 0);
   if (wide > 2) problems.push(`page is ${wide} px wider than the screen`);
   problems.push(...pageErrors.slice(e0));
@@ -507,7 +521,7 @@ async function restart() {
   phone.kill(); await sleep(1500);
   down = true;
   phone.launch(); await sleep(15000);
-  await step("the app's \"No connection\" page", async () => (phone.running() ? "" : "the app closed"), 500);
+  await step("the app's \"No connection\" page", async () => ((await alive()) ? "" : "the app closed"), 500);
   down = false;
   await step("connection back: the app opens by itself", async () => ((await pageUp(60000)) ? "" : "still not open 60 s after the connection came back"));
 
