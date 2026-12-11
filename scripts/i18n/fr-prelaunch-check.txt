@@ -57,7 +57,7 @@ Barrier, no vehicles past here ||| Obstacle, aucun véhicule au-delà
 Hydropower station ||| Centrale hydroélectrique
 Bridge ||| Pont
 Trails up to ||| Sentiers jusqu'à
-Legal light over for today ||| Lumière légale terminée pour aujourd'hui
+Legal light over for today ||| Heures légales de chasse terminées pour aujourd'hui
 Plan a hunting trip: camp, each day's wind and light, seasons on your dates, licences and tags, and the hunt log ||| Planifiez un voyage de chasse : le camp, le vent et la lumière de chaque jour, les saisons à vos dates, les permis et étiquettes, et le journal de chasse
 The compass was refused. Reload the page, tap Compass and choose Allow (or turn the map by hand). ||| La boussole a été refusée. Rechargez la page, touchez Boussole et choisissez Autoriser (ou tournez la carte à la main).
 Or start from a spot: tap the map where you'll camp, then ||| Ou partez d'un endroit : touchez la carte là où vous camperez, puis
@@ -69,7 +69,7 @@ Start tracking a hunt ||| Commencer la trace d'une chasse
 Track a few hunts and this shows when you find animals: the wind, pressure, moon, time of day and cold on the hunts you saved a sighting, sign or harvest, next to the ones you didn't. ||| Enregistrez quelques chasses et ceci montre quand vous trouvez du gibier : le vent, la pression, la lune, l'heure et le froid des chasses où vous avez noté une observation, un signe ou une récolte, à côté de celles où vous n'avez rien noté.
 No harvests yet. Save a point with “What's here: Harvest” where you took an animal, with the species, date and a photo; the zone fills in from the map. ||| Aucune récolte pour l'instant. Enregistrez un point avec « Ce qu'il y a ici : Récolte » là où vous avez récolté un animal, avec l'espèce, la date et une photo; la zone se remplit à partir de la carte.
 No trail cameras yet. Save a point with “What's here: Trail camera” where it hangs, then add a check each time you pull the card. ||| Aucune caméra de chasse pour l'instant. Enregistrez un point avec « Ce qu'il y a ici : Caméra de chasse » là où elle est installée, puis ajoutez une vérification chaque fois que vous retirez la carte.
-Legal light alarms (shooting light starts and ends): tick them in ||| Alarmes de lumière légale (début et fin de la lumière de tir) : cochez-les dans
+Legal light alarms (shooting light starts and ends): tick them in ||| Alarmes des heures légales de chasse (début et fin) : cochez-les dans
 Light and moon ||| Lumière et lune
 on the Hunting panel. ||| dans le panneau Chasse.
 Checking today's dirt… ||| Vérification de la terre du jour…
