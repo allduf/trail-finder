@@ -241,7 +241,7 @@ BC off-road vehicle rules ||| Règles des véhicules hors route de la C.-B.
 Cell signal likely on the roads here (LTE or 5G). ||| Réseau cellulaire probable sur les routes ici (LTE ou 5G).
 Nearest ||| Le plus proche
 Campground ||| Camping
-RV park ||| Parc de VR
+RV park ||| Terrain pour VR
 As the crow flies. ||| À vol d'oiseau.
 Campground · fee ||| Camping · payant
 Light and moon today ||| Lumière et lune aujourd'hui

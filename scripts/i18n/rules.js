@@ -15,10 +15,10 @@
   }
   // "the last 3 months" / "the last month" in French: "des 3 derniers mois", "du dernier mois" (d = "des" or "dans").
   function lastP(p, d) {
-    var U = { week: ["semaine", "semaines", "f"], month: ["mois", "mois", "m"], year: ["année", "ans", "f"] };
+    var U = { week: ["semaine", "semaines", "f"], month: ["mois", "mois", "m"], year: ["année", "années", "f"] };
     var m = /^(?:(\d+) )?(week|month|year)s?$/.exec(p); if (!m) return (d === "des" ? "des derniers " : "dans les derniers ") + p;
     var u = U[m[2]];
-    if (m[1] && m[1] !== "1") return (d === "des" ? "des " : "dans les ") + m[1] + (u[2] === "f" && u[1] !== "ans" ? " dernières " : " derniers ") + u[1];
+    if (m[1] && m[1] !== "1") return (d === "des" ? "des " : "dans les ") + m[1] + (u[2] === "f" ? " dernières " : " derniers ") + u[1];
     return u[2] === "f" ? (d === "des" ? "de la dernière " : "dans la dernière ") + u[0] : (d === "des" ? "du dernier " : "dans le dernier ") + u[0];
   }
   var DATES = new RegExp("^" + MONRE + " \\d");
@@ -157,7 +157,7 @@
     [/^(\d+) mm of rain \((\d+)% chance\)$/, "$1 mm de pluie ($2 % de risque)"],
     [/^The profile, climb and descent cover the longest joined stretch, (.+) of (.+): the trail's mapped pieces don't all join\.$/, "Le profil, la montée et la descente couvrent le plus long tronçon relié, $1 sur $2 : les morceaux cartographiés du sentier ne se rejoignent pas tous."],
     [/^(high|low) tide (.+), (-?[\d.]+) m$/, function (m, k, t, h) { return "marée " + (k === "high" ? "haute" : "basse") + " " + t + ", " + h.replace(".", ",") + " m"; }],
-    [/^Fish here on (.+)$/, "Pêcher ici le $1"],
+    [/^Fish here on (.+)$/, "Pêcher ici pendant $1"],
     [/^The water of your trip: (.+)$/, "Le plan d'eau de votre voyage : $1"],
     [/^River now: (.+)$/, "Rivière maintenant : $1"],
     [/^Flies for (\w+): (.+)$/, function (m, mo, f) { return "Mouches pour " + tt(mo).toLowerCase() + " : " + f; }],
@@ -419,14 +419,14 @@
     [/^(\d+)°: very steep\. Sluffs run often and a fall here is serious\.?$/, "$1° : très raide. Les coulées de neige sans cohésion sont fréquentes et une chute ici est grave."],
     [/^Steeper ground close by: up to (\d+)° within (\d+) m\.?$/, "Terrain plus raide tout près : jusqu'à $1° dans un rayon de $2 m."],
     // Snow signs on the ski card (winter.js): heavy or new snow, storm forecast, wind loading (French check 2026-12-11).
-    [/^Heavy new snow: (.+?) in the last day, (.+?) in 3 days\. New slabs can be touchy until they settle\.?$/, "Beaucoup de neige récente : $1 au cours du dernier jour, $2 en 3 jours. Les nouvelles plaques peuvent être sensibles jusqu'à ce qu'elles se stabilisent."],
+    [/^Heavy new snow: (.+?) in the last day, (.+?) in 3 days\. New slabs can be touchy until they settle\.?$/, "Beaucoup de neige récente : $1 au cours du dernier jour, $2 en 3 jours. Les nouvelles plaques peuvent être sensibles jusqu'à ce qu'elles se tassent."],
     [/^New snow: (.+?) in the last day, (.+?) in 3 days\. New slabs can form\.?$/, "Neige récente : $1 au cours du dernier jour, $2 en 3 jours. De nouvelles plaques peuvent se former."],
     [/^Storm forecast: about (.+?) of snow in the next day\.?$/, "Tempête prévue : environ $1 de neige au cours du prochain jour."],
-    [/^Wind loading: ([NESW]{1,3}) wind up to (.+?) with snow to move\. Slopes facing (.+?) \(and below ridges\) can get wind slabs\.?$/, function (m, d, v, l) { var o = function (x) { return x.replace(/W/g, "O"); }; return "Transport par le vent : vent du " + o(d) + " jusqu'à " + v + " avec de la neige à déplacer. Les pentes orientées " + l.split(", ").map(o).join(", ") + " (et sous les crêtes) peuvent recevoir des plaques à vent."; }],
+    [/^Wind loading: ([NESW]{1,3}) wind up to (.+?) with snow to move\. Slopes facing (.+?) \(and below ridges\) can get wind slabs\.?$/, function (m, d, v, l) { var o = function (x) { return x.replace(/W/g, "O"); }; return "Transport par le vent : vent de direction " + o(d) + " jusqu'à " + v + " avec de la neige à déplacer. Les pentes orientées " + l.split(", ").map(o).join(", ") + " (et sous les crêtes) peuvent recevoir des plaques à vent."; }],
     // Hunting light and feeding times: "1 h 10 to 3 h 10, 13 h 40 to 15 h 40" (hunting.js).
     [/^\d{1,2} h \d{2} to \d{1,2} h \d{2}(?:, \d{1,2} h \d{2} to \d{1,2} h \d{2})*$/, function (m) { return m.replace(/ to /g, " à "); }],
     // The MTB panel's loam line before its number ("Loam here: Wet and muddy").
-    [/^Loam here: ([A-Z][a-z]+(?: [a-z]+)*)$/, function (m, x) { return "Loam ici : " + tt(x); }],
+    [/^Loam here: ([A-Z][a-z]+(?:,? [a-z]+)*)$/, function (m, x) { return "Loam ici : " + tt(x); }],
     [/^Rain on snow: about (\d+) mm of rain at (.+?)\. Wet slides get more likely, and a crust can form after\.?$/, "Pluie sur la neige : environ $1 mm de pluie à $2. Les coulées humides deviennent plus probables, et une croûte peut se former ensuite."],
     [/^Warming: up to (-?\d+)°C at (.+?) in the next day\. Wet avalanches and falling cornices get more likely, most on sunny steep slopes as the day warms\.?$/, "Réchauffement : jusqu'à $1 °C à $2 d'ici demain. Les avalanches humides et les chutes de corniches deviennent plus probables, surtout sur les pentes raides ensoleillées quand la journée se réchauffe."],
     [/^([\d,\s]+ m), ([\d.,]+ km) away$/, "$1, à $2"],

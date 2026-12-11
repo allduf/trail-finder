@@ -123,14 +123,13 @@ function hiddenIn(text, at) {
 const FRANCE_FR = [[/\bweek-?ends?\b/i, "fin de semaine"], [/\be-?mails?\b/i, "courriel"], [/\bparkings?\b/i, "stationnement"],   // wording-ok
   [/\bcamping-cars?\b/i, "VR"], [/\bsmartphones?\b/i, "téléphone"], [/\bpetit-déjeuner\b/i, "déjeuner"], [/\bsouliers de trail\b/i, "souliers de course en sentier"],   // wording-ok
   [/\blumière légale\b/i, "heures légales de chasse"], [/\bcotes? d.avalanche\b/i, "indice de danger"], [/\blimite des arbres\b/i, "limite forestière"],   // wording-ok
-  [/\b(?:risque|danger) (?:marqué|fort)\b/i, "Considérable / Élevé (Avalanche Canada)"], [/\bse garer\b|\bse garent\b/i, "se stationner"]];   // wording-ok
+  [/\b(?:risque|danger) (?:marqué|fort)(?![\wÀ-ÿ])/i, "Considérable / Élevé (Avalanche Canada)"], [/\bse garer\b|\bse garent\b/i, "se stationner"]];   // wording-ok
 let frBad = 0;
 for (const f of readdirSync(new URL("scripts/i18n/", root)).filter((f) => /^fr-.*\.txt$/.test(f)))
   readFileSync(new URL("scripts/i18n/" + f, root), "utf8").split("\n").forEach((line, i) => {
     const fr = line.startsWith("#") ? "" : line.split(" ||| ")[1] || "";
     for (const [re, use] of FRANCE_FR) if (re.test(fr)) { console.log(`scripts/i18n/${f}:${i + 1}: France French "${fr.match(re)[0]}": Québec says "${use}"`); frBad++; }
   });
-if (frBad) { console.log(`\n${frBad} French line(s) use France French. All French is Canadian (Québec) French (CLAUDE.md).`); process.exit(1); }
 
 let hidden = 0;
 if (HIDDEN.size) for (const f of tracked.filter((f) => f && TEXT_FILE.test(f) && !f.startsWith("vendor/") && existsSync(new URL(f, root)))) {
@@ -150,8 +149,10 @@ if (HIDDEN.size) for (const f of tracked.filter((f) => f && TEXT_FILE.test(f) &&
     }
   });
 }
+if (frBad) console.log(`\n${frBad} French line(s) use France French. All French is Canadian (Québec) French (alex 2026-11-29).`);
 if (hidden) { console.log(`\n${hidden} line(s) name a hidden trail in plain text. This repository is public (CLAUDE.md).`); process.exit(1); }
 
+if (frBad && !hidden && !bad) process.exit(1);
 if (bad) {
   console.log(`\n${bad} line(s) word things in a way that could promise safety or conditions, or show an emoji. Fix them (see the top of scripts/wording-check.mjs).`);
   process.exit(1);

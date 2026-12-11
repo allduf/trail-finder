@@ -527,7 +527,7 @@ Tap the trails you want to ride; the app builds the ride through them ||| Touche
 Tap points on the map; the route follows the trails between them ||| Touchez des points sur la carte; le trajet suit les sentiers entre eux
 Pedal or shuttle ||| Pédaler ou navette
 Ride all of it, climbs included ||| Tout rouler, montées comprises
-A 4x4 pickup drives you up the open forest roads; you ride from where it stops ||| Un pick-up 4x4 vous monte par les chemins forestiers ouverts; vous roulez depuis là où il s'arrête
+A 4x4 pickup drives you up the open forest roads; you ride from where it stops ||| Une camionnette 4x4 vous monte par les chemins forestiers ouverts; vous roulez depuis là où elle s'arrête
 End the ride back at the start ||| Finir la sortie au point de départ
 Send this ride to a friend: the link opens it in their app ||| Envoyer cette sortie à un ami : le lien l'ouvre dans son appli
 you@example.com ||| vous@exemple.com

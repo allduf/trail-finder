@@ -31,3 +31,4 @@ French: every sport's words checked for Québec French, avalanche lines use Aval
 Loading the avalanche weather… ||| Chargement de la météo avalanche…
 Skills or jump park ||| Parc d'habiletés ou de sauts
 Pump track or BMX track ||| Pumptrack ou piste de BMX
+Resume ||| Reprendre

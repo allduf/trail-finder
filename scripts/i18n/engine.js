@@ -34,7 +34,7 @@
       if (f == null && m[3]) { f = look(m[2] + m[3].trim()); if (f != null) m[3] = ""; }
       if (f == null) return null;
       // A rule's French may already end the sentence: no ".." (French check 2026-12-11).
-      f = m[1] + f + (/[.!?…]$/.test(f) && /^[.!?…]/.test(m[3]) ? m[3].slice(1) : m[3]);
+      f = m[1] + f + (/[.…]$/.test(f) && m[3].charAt(0) === "." ? m[3].slice(1) : m[3]);
     }
     if (f === k) return null;
     // Keep the spaces around it: text pieces sit next to links and bold words.
