@@ -233,7 +233,7 @@ dialog.sc-dlg .sc-list button small { display: block; color: var(--muted); font-
     const cd = T.chartDanger ? T.chartDanger(dg, l.cls) : dg, k = T.light(cd.r, l.cls), x = T.LIGHTS[k];
     const word = ["", "1 Low", "2 Moderate", "3 Considerable", "4 High", "5 Extreme"][cd.r] || "";
     const inB = cd.band === "btl" ? "below treeline" : cd.band === "tln" ? "in the treeline" : cd.band === "alp" ? "in the alpine" : "";
-    return `<div class="sc-light" style="--c:${x.color}"><i aria-hidden="true"></i><div><b>${esc(x.label)}</b> today: danger ${esc(word)} on ${CLS[l.cls].label.toLowerCase()} terrain. ${esc(x.what)}${cd.lifted && inB ? `<br><span>The trip planner light uses the day's highest rating, as Avalanche Canada's trip planner does on challenging and complex terrain:</span> <span>${esc(word.replace(/^\d /, ""))} ${inB}</span>` : ""}<br><a href="${forecastUrl(top)}" target="_blank" rel="noopener">The full forecast ↗</a></div></div>`;
+    return `<div class="sc-light" style="--c:${x.color}"><i aria-hidden="true"></i><div><b>${esc(x.label)}</b> <span>today: danger ${esc(word)}${inB ? ` ${inB}` : ""} on ${CLS[l.cls].label.toLowerCase()} terrain.</span> <span>${esc(x.what)}</span>${cd.lifted && inB ? `<br><span>The trip planner light uses the day's highest rating, as Avalanche Canada's trip planner does on challenging and complex terrain:</span> <span>${esc(word.replace(/^\d /, ""))} ${inB}</span>` : ""}<br><a href="${forecastUrl(top)}" target="_blank" rel="noopener">The full forecast ↗</a></div></div>`;
   }
   // The whole route in Plan a tour: from the gate up, the descent, then the way back, followed as drawn.
   function addTour(l) {

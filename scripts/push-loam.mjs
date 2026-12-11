@@ -217,7 +217,9 @@ const avyToday = new Date().toLocaleDateString("en-CA", { timeZone: "America/Van
 const avyLive = (f) => f && f.days && !(f.validUntil && new Date(f.validUntil) < new Date());
 const avySoon = (f) => f.days.filter((x) => x.date >= avyToday).slice(0, 2);
 const avyDay = (x) => (x.date === avyToday ? "today" : x.label || x.date);
-const avyAreas = ((avyData && avyData.areas) || []).filter((a) => avyLive(a.forecast)).map((a) => {
+const avyAll = (avyData && avyData.areas) || [];
+const avyJustEnded = (f) => !!(f && f.validUntil && Date.now() - Date.parse(f.validUntil) < 48 * 3600e3);   // ran out under 2 days ago
+const avyAreas = avyAll.filter((a) => avyLive(a.forecast)).map((a) => {
   let s = 90, w = 180, n = -90, e = -180;
   (a.rings || []).forEach((r) => { for (let i = 0; i < r.length; i += 2) { s = Math.min(s, r[i]); n = Math.max(n, r[i]); w = Math.min(w, r[i + 1]); e = Math.max(e, r[i + 1]); } });
   let best = null;
@@ -319,7 +321,7 @@ for (const s of subs) {
     }
     for (const t of (w.tours || []).filter((t) => t && t.k && Array.isArray(t.c))) {
       const a = TT.areaAt(avyAreas.map((x) => x.a), t.c[0], t.c[1]);
-      if (!a) continue;
+      if (!a) { if (was["t:" + t.k] && avyJustEnded((TT.areaAt(avyAll, t.c[0], t.c[1]) || {}).forecast)) now["t:" + t.k] = was["t:" + t.k]; continue; }   // its bulletin just ran out: kept (below)
       let best = null;
       // A band of the tour with no rating that day (Early season, No rating) can't lower its light: the rated bands'
       // light still rings, shown as their rating with the band that has none named, as the bell (notify.js).
@@ -334,6 +336,9 @@ for (const s of subs) {
         keys.push(key);
       }
     }
+    // An area whose bulletin just ran out (BC's at 23:00Z, this job at 23:07Z), the next not read yet: its state is kept,
+    // so the same level doesn't ring "up" again when the new one comes (2026-12-11 audit).
+    avyAll.forEach((a) => { const k = "v:" + a.id; if (was[k] && now[k] == null && !avyLive(a.forecast) && avyJustEnded(a.forecast)) now[k] = was[k]; });
     if (lines.length) msgs.unshift({ title: `⚠ Avalanche danger up: ${list(names, 2)}`, body: lines.slice(0, 5).join("\n") + (lines.length > 5 ? `\nand ${lines.length - 5} more` : "") + "\nRead the full forecast before you go.", keys });
   } else if (w.avy) Object.keys(was).forEach((k) => { if (/^[vt]:/.test(k)) now[k] = was[k]; });   // no forecasts read: leave them as they were
   // Fresh stocking (Fishing): lakes and rivers near the spot it watches, stocked in the last 3 weeks, once each.
