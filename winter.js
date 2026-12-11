@@ -516,7 +516,7 @@ body.sk-route-focus :is(.wc-gl, .hc-pin, .sk-pin.park) { transform: scale(.75); 
 #skiPane .sk-safe-dis { font-size: .72rem; color: var(--muted); margin: 0; line-height: 1.45; border-top: 1px solid var(--line); padding-top: 12px; }
 #skiPane .sk-safe-dis b { color: var(--fg); }
 /* Safest way card: calm greys, one red for hazards (alex 2026-11-04: "too much colour") */
-#skiPane .sk-safe { --hz: #e03131; }
+#skiPane .sk-safe { --hz: #1b3a8c; }
 #skiPane ol.ss-list li.hz .ss-ic { color: var(--muted); box-shadow: inset 0 0 0 1.5px var(--line); }
 #skiPane ol.ss-list .ss-pin, #skiPane ol.ss-list .ss-pin.end { background: var(--fg); color: var(--panel); }
 #skiPane ol.ss-list .ss-hz { background: color-mix(in srgb, var(--fg) 6%, var(--panel)); }
@@ -1020,8 +1020,10 @@ body:not(.sport-ski) details.legend.sk-key { display: none !important; }
   // with it kept that day's "3 Considerable" as today's danger (alex's screenshot 2026-11-07). Both go; the way is found
   // again with the real forecast.
   try { if (localStorage.getItem("tf:demoAvy") != null) { localStorage.removeItem("tf:demoAvy"); plan.path = null; store.set("skiPlanPath", null); } } catch {}
+  // Greys and blues, never the danger colours or a green all-clear (alex 2026-12-11, avalanche audit Q1): the line shows
+  // slope angle, not Avalanche Canada's rating. Same in ski-route.js CLS.
   const SAFE_CLS = {
-    ok: { color: "#2f9e44", label: "Gentle ground" }, mid: { color: "#f2b705", label: "25° to 30°" }, steep: { color: "#e03131", label: "30°+ slope" },
+    ok: { color: "#9aa5b1", label: "Gentle ground" }, mid: { color: "#4dabf7", label: "25° to 30°" }, steep: { color: "#1b3a8c", label: "30°+ slope" },
   };
   // A way found before 2026-11-11 kept "under steep slopes" and "terrain trap" pieces, which aren't shown any more (alex:
   // "the data is not accurate enough"): it's found again.
@@ -4237,11 +4239,11 @@ body:not(.sport-ski) details.legend.sk-key { display: none !important; }
       : `<div class="sk-row"><button type="button" class="btn" id="skSafeAgain">Find a less exposed way between my points</button></div>`;
     const st = sp.stats, av = sp.av || {}, old = avOld(av), tot = Math.max(1, st.total), C = SAFE_CLS, sl = sp.straight || { total: 0, steep: 0, under: 0 };
     const chip = (b) => `<span class="sk-dg"><i style="background:${DANGER[(av.r && av.r[b]) || 0].color}"></i>${esc(bandLabel({ ...av.r, no: av.no }, b))}</span>`;   // a band with no level: Avalanche Canada's word for it
-    const K = { ok: "#ced4da", mid: "#868e96", steep: "#e03131" };   // card bar: greys + reds only
+    const K = { ok: C.ok.color, mid: C.mid.color, steep: C.steep.color };   // card key: the line's own colours
     // The forecast's worst rating sets how direct the way is. A band with no rating (Early season) can't be said to be
     // Low or Moderate: "where rated".
     const unrated = !av.none && BANDS.some(([b]) => !(av.r && av.r[b])) ? " where rated" : "";
-    const LV = av.none ? ["#868e96", "Terrain only", "No avalanche forecast in it"] : old ? ["#868e96", { direct: "Direct", balanced: "Balanced", strict: "Most careful" }[sp.level || "balanced"], "From a forecast that has expired"] : { direct: ["#2f9e44", "Direct", "Low or Moderate danger" + unrated], balanced: ["#f79218", "Balanced", "Considerable danger" + unrated], strict: ["#ef1c29", "Most careful", "High or Extreme danger" + unrated] }[sp.level || "balanced"];
+    const LV = av.none ? ["#868e96", "Terrain only", "No avalanche forecast in it"] : old ? ["#868e96", { direct: "Direct", balanced: "Balanced", strict: "Most careful" }[sp.level || "balanced"], "From a forecast that has expired"] : { direct: ["#4dabf7", "Direct", "Low or Moderate danger" + unrated], balanced: ["#1c7ed6", "Balanced", "Considerable danger" + unrated], strict: ["#1b3a8c", "Most careful", "High or Extreme danger" + unrated] }[sp.level || "balanced"];
     const lvTxt = av.none ? "The terrain map only, weighed the same at every height and on every aspect. The way up takes the least exposed line it finds. Skiing down, it goes round 30°+ slopes when there's a sensible way, and takes the shortest steep section when there isn't." : { direct: "The way up takes the least exposed line it finds. Skiing down, it takes slopes up to about 35° when that saves a long way round, while staying off the steepest ground where it can.",
       balanced: "The way up takes the least exposed line it finds. Skiing down, it goes round 30°+ slopes when there's a sensible way, and takes the shortest steep section when there isn't.",
       strict: "Keeps off 30°+ slopes where it can, however much longer that makes it." }[sp.level || "balanced"];

@@ -44,9 +44,9 @@
   // Ground on skis (fish-route.js G order: unknown, forest, grass, brush, wetland, rock, scree, ice, sand, fields, built, water).
   const SKI_G = [1.3, 1.6, 1, 2.5, 1.4, 1.2, 1.4, 1.1, 1, 1, 1.6, Infinity];
   const CLS = {
-    ok: { color: "#2f9e44", label: "Gentle ground" },
-    mid: { color: "#f2b705", label: "25° to 30°" },
-    steep: { color: "#e03131", label: "30°+ slope" },
+    ok: { color: "#9aa5b1", label: "Gentle ground" },   // greys and blues, never danger colours (alex 2026-12-11), same as winter.js SAFE_CLS
+    mid: { color: "#4dabf7", label: "25° to 30°" },
+    steep: { color: "#1b3a8c", label: "30°+ slope" },
   };
 
   // Today's weather signs (winter.js avyWeather, Open-Meteo at the alpine height; alex 2026-11-05: "feed recent snowfall,
