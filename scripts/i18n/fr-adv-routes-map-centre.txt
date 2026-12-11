@@ -1,0 +1,1 @@
+Adventure moto: ADV routes list the regions nearest the map first when your location is off. ||| Moto d'aventure : les itinéraires ADV montrent d'abord les régions les plus proches de la carte quand votre position est désactivée.

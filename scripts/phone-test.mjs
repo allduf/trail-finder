@@ -1975,6 +1975,20 @@ async function sportRun(sport, dev) {
       });
       if (!r.regs.length) throw new Error("no region folders in ADV routes");
       if (!/^Quebec/.test(r.regs[0])) throw new Error(`near Quebec City the first folder is "${r.regs[0].slice(0, 40)}"`);
+      // Pre-launch check 2026-12-11: with location off, a rider looking at Quebec still saw the BC folders first (west to
+      // east). The folders now go nearest the map's centre then.
+      const off = await page.evaluate(async () => {
+        const w = (ms) => new Promise((ok) => setTimeout(ok, ms)), M = window.tfMoto, L = window.tfLeaflet, c0 = L.getCenter(), z0 = L.getZoom(), prev = M.trip.you();
+        M.trip.youOff(true); L.setView([46.81, -71.21], 9, { animate: false });
+        try {
+          M.hub("trips");
+          const t0 = Date.now(); let regs = [];
+          while (Date.now() - t0 < 8000 && !(regs = [...document.querySelectorAll("#mtTrips details[data-reg] summary")].map((e) => e.textContent.trim())).length) await w(100);
+          const x = document.querySelector("#mtTrips .mt-x"); if (x) x.click();
+          return regs;
+        } finally { L.setView(c0, z0, { animate: false }); if (prev) window.dispatchEvent(new CustomEvent("tf:you", { detail: { lat: prev[0], lon: prev[1] } })); }
+      });
+      if (!off.length || !/^Quebec/.test(off[0])) throw new Error(`location off, map on Quebec City: the first folder is "${(off[0] || "none").slice(0, 40)}"`);
       if (/Where you can't ride/.test(r.layer) || !/Restricted riding areas/.test(r.layer)) throw new Error("the layer isn't named Restricted riding areas");
     }, 0);
     await step(p, sport, "ADV route card outside its season", async () => {
