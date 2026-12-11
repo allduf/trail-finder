@@ -5,11 +5,12 @@ French: more screens that still showed English now show French (packing lists, o
 # How it works (index.html about dialog)
 Tap a hike ||| Touchez une randonnée
 Trails, roads and places: OpenStreetMap contributors (ODbL), OpenFreeMap, Nominatim, Valhalla routing (FOSSGIS). Town list: GeoNames (CC BY 4.0). Weather, soil moisture (loam) and marine forecasts: Open-Meteo (CC BY 4.0). Terrain: Mapzen Terrain Tiles on AWS. Satellite clouds: NASA GIBS. Smoke: Environment Canada FireWork. ||| Sentiers, routes et lieux : contributeurs d'OpenStreetMap (ODbL), OpenFreeMap, Nominatim, itinéraires Valhalla (FOSSGIS). Liste des villes : GeoNames (CC BY 4.0). Météo, humidité du sol (loam) et prévisions marines : Open-Meteo (CC BY 4.0). Relief : Mapzen Terrain Tiles sur AWS. Nuages par satellite : NASA GIBS. Fumée : FireWork d'Environnement Canada.
-BC: DataBC forest roads, recreation sites, logging, parcels and forest inventory (Open Government Licence - British Columbia), ParcelMap BC (LTSA), BC Wildfire Service, BC River Forecast Centre snow stations, DriveBC (Open511). Alberta: Alberta Wildfire, Alberta Environment and Protected Areas, Alberta Guide to Hunting Regulations and AlbertaRELM draws, Merged Wetland Inventory (Open Government Licence - Alberta). Quebec: Données Québec and MELCCFP (CC BY 4.0). Ontario: Ministry of Natural Resources and Ministry of the Environment (Open Government Licence - Ontario). Manitoba and New Brunswick lake depth. ||| C.-B. : chemins forestiers, sites récréatifs, coupes forestières, parcelles et inventaire forestier de DataBC (Open Government Licence - British Columbia), ParcelMap BC (LTSA), BC Wildfire Service, stations de neige du BC River Forecast Centre, DriveBC (Open511). Alberta : Alberta Wildfire, Alberta Environment and Protected Areas, Alberta Guide to Hunting Regulations et tirages AlbertaRELM, Merged Wetland Inventory (Open Government Licence - Alberta). Québec : Données Québec et MELCCFP (CC BY 4.0). Ontario : ministère des Richesses naturelles et ministère de l'Environnement (Licence du gouvernement ouvert - Ontario). Profondeur des lacs du Manitoba et du Nouveau-Brunswick.
+BC: DataBC forest roads, recreation sites, logging, parcels and forest inventory (Open Government Licence - British Columbia), ParcelMap BC (LTSA), BC Wildfire Service, BC River Forecast Centre snow stations, DriveBC (Open511). Alberta: Alberta Wildfire, Alberta Environment and Protected Areas, Alberta Guide to Hunting Regulations and AlbertaRELM draws, Merged Wetland Inventory (Open Government Licence - Alberta). ||| C.-B. : chemins forestiers, sites récréatifs, coupes forestières, parcelles et inventaire forestier de DataBC (Open Government Licence - British Columbia), ParcelMap BC (LTSA), BC Wildfire Service, stations de neige du BC River Forecast Centre, DriveBC (Open511). Alberta : Alberta Wildfire, Alberta Environment and Protected Areas, Alberta Guide to Hunting Regulations et tirages AlbertaRELM, Merged Wetland Inventory (Open Government Licence - Alberta).
+Quebec: Données Québec and MELCCFP (CC BY 4.0). Ontario: Ministry of Natural Resources and Ministry of the Environment (Open Government Licence - Ontario). Manitoba and New Brunswick lake depth. ||| Québec : Données Québec et MELCCFP (CC BY 4.0). Ontario : ministère des Richesses naturelles et ministère de l'Environnement (Licence du gouvernement ouvert - Ontario). Profondeur des lacs du Manitoba et du Nouveau-Brunswick.
 Canada: Canadian Wildland Fire Information System (Natural Resources Canada, Canadian Forest Service, Northern Forestry Centre, Edmonton), Canada Lands Survey System, Environment and Climate Change Canada hydrometric data, Fisheries and Oceans Canada tides, ISED National Broadband Data (Open Government Licence - Canada). Avalanche forecasts: Avalanche Canada. Rogers Pass: Parks Canada. Stocking: Freshwater Fisheries Society of BC. Logging outside BC and Quebec: Global Forest Watch. Ski routes: camptocamp.org. Bike tank and fuel numbers are approximate makers' figures. ||| Canada : Système canadien d'information sur les feux de végétation (Ressources naturelles Canada, Service canadien des forêts, Centre de foresterie du Nord, Edmonton), Système d'arpentage des terres du Canada, données hydrométriques d'Environnement et Changement climatique Canada, marées de Pêches et Océans Canada, Données nationales sur la large bande d'ISDE (Licence du gouvernement ouvert - Canada). Prévisions d'avalanche : Avalanche Canada. Col Rogers : Parcs Canada. Ensemencement : Freshwater Fisheries Society of BC. Coupes forestières hors de la C.-B. et du Québec : Global Forest Watch. Itinéraires de ski : camptocamp.org. Les chiffres de réservoir et de consommation des motos sont des valeurs approximatives des fabricants.
-# Radar key (radar.js). "Light" is left out: the fishing catch card uses the same word for the time of day.
-Heavy ||| Forte
-Very heavy ||| Très forte
+# Radar key (radar.js), masculine like "Modéré". "Light" is left out: the fishing catch card uses the same word for the time of day.
+Heavy ||| Fort
+Very heavy ||| Très fort
 Hail or downpour ||| Grêle ou averse forte
 # Radar at the map centre (radar.js RATE)
 no rain on the radar ||| aucune pluie au radar
@@ -34,8 +35,8 @@ by ||| par
 3 days ||| 3 jours
 7 days ||| 7 jours
 On the map, this slope is ||| Sur la carte, cette pente est
-Fell in the last ||| Tombée au cours des
-Forecast, next ||| Prévue pour les prochaines
+Fell in the last ||| Tombée depuis
+Forecast, next ||| Prévue d'ici
 # Ski run difficulty (lifts.js DIFF, an aria-label)
 novice ||| débutant
 easy ||| facile
@@ -127,3 +128,13 @@ to add each point of your tour: where you start, then where you want to go (add 
 to add each point of your tour: where you start, then where you want to go (add more points to go a certain way). The Less exposed way finds a line between them. ||| pour ajouter chaque point de votre sortie : votre départ, puis où vous voulez aller (ajoutez des points pour passer par un endroit précis). Le chemin moins exposé trouve une ligne entre les deux.
 Carries ||| Capacité
 Fishing licence ||| Permis de pêche
+# MTB: prime loam's status line (index.html loadPrime)
+Loading the trails here… ||| Chargement des sentiers ici…
+Tick a trail type above to see the trails. ||| Cochez un type de sentier plus haut pour voir les sentiers.
+# MTB: why a trail is official (index.html officialWhy)
+mapped as an official trail (informal=no) ||| cartographié comme sentier officiel (informal=no)
+# Smoke notes (smoke.js)
+Couldn't load the smoke map, try again soon. ||| Impossible de charger la carte de fumée, réessayez bientôt.
+Couldn't load the smoke forecast, try again soon. ||| Impossible de charger la prévision de fumée, réessayez bientôt.
+Couldn't load the smoke forecast here, try again soon. ||| Impossible de charger la prévision de fumée ici, réessayez bientôt.
+Couldn't read the smoke at the map centre, try again soon. ||| Impossible de lire la fumée au centre de la carte, réessayez bientôt.
