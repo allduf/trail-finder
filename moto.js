@@ -3283,9 +3283,10 @@ ${route.line.map((p) => `<trkpt lat="${p[0].toFixed(6)}" lon="${p[1].toFixed(6)}
     // Folders in the file's order, then any region it doesn't name; the one with the route nearest you is open.
     const regs = [...tripRegions, ...[...new Set(trips.map((t) => t.region || ""))].filter((id) => !tripRegions.some((r) => r.id === id)).map((id) => ({ id, n: id ? id.replace(/-/g, " ") : "Other routes" }))];
     const byReg = regs.map((r) => ({ r, l: list.filter((x) => (x.t.region || "") === r.id) })).filter((x) => x.l.length);
-    // With the rider's place known, the folders go nearest first (alex's pick 2026-12-08: a rider in Quebec scrolled past
-    // six BC folders); with location off they keep the file's west to east order.
-    if (you) byReg.sort((x, y) => x.l[0].d - y.l[0].d);
+    // The folders go nearest first (alex's pick 2026-12-08: a rider in Quebec scrolled past six BC folders): nearest the
+    // rider, or with location off nearest the map's centre (the distance the list shows; pre-launch check 2026-12-11: a
+    // rider in Quebec with location off still saw BC first).
+    byReg.sort((x, y) => x.l[0].d - y.l[0].d);
     if (!tripFolders && byReg.length) tripFolders = new Set([byReg.slice().sort((x, y) => x.l[0].d - y.l[0].d)[0].r.id]);
     const row = ({ t, d }) => `<li style="--c:${FIT[fitOf(t.grade || 2, capOf(b))][1]}"><button type="button" class="mt-go" data-trip="${esc(t.id)}"><b>${g(t)}${esc(t.n)}</b><small>${esc((t.prov || "").toUpperCase())} · ${fmtKm(t.km || 0)}${t.dirtPct != null ? ` · ${t.dirtPct}% dirt` : ""}${t.best || t.season ? ` · ${esc(t.best || t.season)}` : ""}</small><em>${fmtKm(d)}</em></button></li>`;
     el.innerHTML = `<header>${svg(IC.trips)}<h3>ADV routes</h3>${window.tfTutorials && window.tfTutorials.has ? window.tfTutorials.button("moto-adv-routes", "Watch how it works", { small: true }) : ""}<button type="button" class="mt-x" data-back-close aria-label="Close">${svg(IC.x, 16)}</button></header>
@@ -3638,6 +3639,7 @@ ${route.line.map((p) => `<trkpt lat="${p[0].toFixed(6)}" lon="${p[1].toFixed(6)}
     snowHtml: (o) => highHtml({ high: o, edges: [], line: [] }),
     heightsOf: async (line, km) => { const step = Math.max(250, Math.round((km * 1000) / 1500)); const h = await postJ(`${VALHALLA}/height`, { encoded_polyline: encode6(line), resample_distance: step }, 30000); const sh = h.shape ? h.shape.map((p) => [p.lat, p.lon]) : h.encoded_polyline ? decode6(h.encoded_polyline) : []; return sh.map((p, i) => ({ p, m: (h.height || [])[i], km: (i * step) / 1000 })).filter((x) => x.m != null); },
     // A blue dot found before Moto loaded sent its last "tf:you" too early: ask the map (index.html tfYouNow).
+    youOff: (on) => { if (on) you = null; },   // the phone test: location off (folders nearest the map's centre)
     you: () => { if (!you && window.tfYouNow) { const y = window.tfYouNow(); if (y) you = { lat: y.lat, lon: y.lon }; } return you ? [you.lat, you.lon] : null; },
     fmtH, VALHALLA,
     planNow: () => ({ pts: planPts.map((p) => ({ ll: p, name: wpNames.get(wpKey(p)) || "" })), style: planStyle, loop: planLoop, planning }),
