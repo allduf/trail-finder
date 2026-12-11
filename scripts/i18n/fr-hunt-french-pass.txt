@@ -1,0 +1,57 @@
+Today: ||| Aujourd'hui :
+In season: ||| En saison :
+skunk ||| mouffette
+Raccoon, skunk ||| Raton laveur, mouffette
+Bucks ||| Mâles
+Antlerless ||| Sans bois
+Bow Only ||| Arc seulement
+Youth/Senior Only ||| Jeunes et aînés seulement
+Mule Deer ||| Cerf mulet
+Deer, Antlerless ||| Cerf, sans bois
+Mountain goat, Adult ||| Chèvre de montagne, adulte
+Light and variable ||| Faible et variable
+Little wind: your scent follows the thermals (below). ||| Peu de vent : votre odeur suit les thermiques (ci-dessous).
+Meadow and grass ||| Prés et herbes
+Open feeding ground for elk, deer and sheep: glass it at first and last light. ||| Aire d'alimentation ouverte pour le wapiti, le cerf et le mouflon : observez-la aux jumelles à la première et à la dernière lumière.
+pressure falling fast: feeding before the storm ||| pression en chute rapide : alimentation avant la tempête
+warm: they bed down ||| chaud : ils restent couchés
+strong wind ||| vent fort
+heavy rain or snow ||| forte pluie ou neige
+bright moon: more feeding at night ||| lune brillante : plus d'alimentation la nuit
+dark moon: more moving by day ||| lune sombre : plus de déplacements le jour
+none ||| aucune
+5 min before ||| 5 min avant
+10 min before ||| 10 min avant
+15 min before ||| 15 min avant
+30 min before ||| 30 min avant
+45 min before ||| 45 min avant
+60 min before ||| 60 min avant
+are the final word; local parks and sites can have their own rules. ||| font foi; les parcs et sites locaux peuvent avoir leurs propres règles.
+Grouse: sooty (Blue), ruffed & spruce ||| Tétras : fuligineux (bleu), gélinotte huppée et tétras du Canada
+Geese: snow & ross's ||| Oies : des neiges et de Ross
+Geese: white-fronted ||| Oies : rieuses
+Geese: canada & cackling ||| Bernaches : du Canada et de Hutchins
+Public land on the province's map: hunting, fishing, hiking and camping are often allowed, but parks, leases, closures and signs can change that. Check the current rules. Leases and dispositions in the Green Area have their own rules. ||| Terre publique sur la carte de la province : la chasse, la pêche, la randonnée et le camping y sont souvent permis, mais les parcs, les baux, les fermetures et les panneaux peuvent changer cela. Vérifiez les règles en vigueur. Les baux et les aliénations dans la zone verte ont leurs propres règles.
+Land: Crown land (Alberta Green Area) ||| Terres : terres de la Couronne (zone verte de l'Alberta)
+Land: White Area: mostly private ||| Terres : zone blanche, surtout privée
+Alberta's Green Area: mostly public forest land, where hunting in season is usually allowed without asking a landowner (leases and dispositions still have rules). ||| Zone verte de l'Alberta : surtout des terres forestières publiques, où la chasse en saison est habituellement permise sans demander à un propriétaire (les baux et les aliénations ont tout de même des règles).
+Thick timber ||| Forêt dense
+Bedding, shade, escape and winter cover. Game beds here by day, often near the edges. ||| Couche, ombre, fuite et abri d'hiver. Le gibier s'y couche le jour, souvent près des lisières.
+Aspen, birch and mixed ||| Trembles, bouleaux et forêt mixte
+Leafy forest with lots of browse: deer, elk, moose and grouse feed here. ||| Forêt feuillue riche en brout : le cerf, le wapiti, l'orignal et la gélinotte s'y nourrissent.
+Young forest and brush ||| Jeune forêt et broussailles
+Regrowth under 25 years old and shrubs: the best browse and berries, thick enough to hide in. ||| Repousse de moins de 25 ans et arbustes : le meilleur brout et les meilleurs petits fruits, assez dense pour s'y cacher.
+Rifles, shotguns, muzzle-loading guns and bows ||| Carabines, fusils de chasse, armes à chargement par la bouche et arcs
+Muzzle-loading guns and bows ||| Armes à chargement par la bouche et arcs
+Bows only ||| Arcs seulement
+Antlered and antlerless ||| Avec et sans bois
+Archery only ||| Arc seulement
+Archery only, special licence (draw) ||| Arc seulement, permis spécial (tirage)
+General, special licence (draw) ||| Général, permis spécial (tirage)
+Resident seasons, read by the app from the ||| Saisons des résidents, lues par l'application dans le
+. † applies to part of the WMU only: always check the summary (and your tags) before you hunt. ||| . † s'applique à une partie de l'UGF seulement : vérifiez toujours le résumé (et vos étiquettes) avant de chasser.
+Read by the app from the Alberta Guide to Hunting Regulations. “Special licence (draw)” seasons need a drawn licence. † has a footnote: always check ||| Lu par l'application dans le guide des règlements de chasse de l'Alberta (Alberta Guide to Hunting Regulations). Les saisons « Special licence (draw) » demandent un permis obtenu par tirage. † a une note : vérifiez toujours
+the guide ||| le guide
+: tags, applicants and the lowest priority anyone was drawn at (with the share drawn at that level). ||| : étiquettes, demandeurs et la plus basse priorité tirée (avec la part tirée à ce niveau).
+. Success: the share of hunters who took one. ||| . Succès : la part des chasseurs qui en ont récolté un.
+Hunting in French: more of the Hunt panel now reads in French (moon, feeding times, wind, season rows, BC zones and forest types). ||| Chasse en français : une plus grande partie du panneau Chasse est maintenant en français (lune, périodes d'alimentation, vent, lignes de saisons, zones de la C.-B. et types de forêt).

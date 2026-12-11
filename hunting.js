@@ -1041,6 +1041,16 @@ body.sport-hunt .leaflet-container .leaflet-control-attribution:not(.open) { max
     // card wrote "5:40 PM" under a Today line saying "5:41 p.m." (Hunting review 2026-12-06).
     return new Date(d.valueOf() + tzOff()).toLocaleTimeString(window.tfLang && window.tfLang.lang === "fr" ? "fr-CA" : "en-CA", { hour: "numeric", minute: "2-digit", timeZone: "UTC" });
   };
+  // A time on its own day's clock, for alarms set up to a week ahead: hm uses today's offset, so after a clock change
+  // the Nov 1 alarm said "Legal light ends at 6:33 p.m." for 5:33 (Fable Hunting bug hunt A2, 2026-12-10). The spot's
+  // time zone name from the weather, else this device's own zone (both follow the clock change).
+  const hmOn = (d) => {
+    if (!d) return "none";
+    const o = { hour: "numeric", minute: "2-digit" }, lang = window.tfLang && window.tfLang.lang === "fr" ? "fr-CA" : "en-CA";
+    // Only the weather of the alarm place itself: a failed load keeps the last spot's (another zone, an hour off).
+    const pl = alarmPlace(), own = wx && wx.timezone && wx.timezone !== "GMT" && pl && wxKey === `${pl.lat.toFixed(2)},${pl.lon.toFixed(2)}`;
+    try { return new Date(d).toLocaleTimeString(lang, own ? { ...o, timeZone: wx.timezone } : o); } catch { return new Date(d).toLocaleTimeString(lang, o); }
+  };
   const span = (d, mins) => (d ? `${hm(new Date(d - mins * 60000))} to ${hm(new Date(d.valueOf() + mins * 60000))}` : "");
   // Legal light: half an hour before sunrise to half an hour after sunset (the usual hunting hours in most provinces).
   const LIGHT_EVENTS = [["legalStart", "Legal light starts", (s) => s.rise && new Date(s.rise - 30 * 60000)], ["rise", "Sunrise", (s) => s.rise],
@@ -1081,6 +1091,7 @@ body.sport-hunt .leaflet-container .leaflet-control-attribution:not(.open) { max
 
   // ---------- "right now": legal light, wind and what's open, on one line at the top ----------
   let spotOpen = null;   // species open today at the spot card's place, once it has loaded
+  let spotLive = true;   // false: every dated season there is a year old (next season's dates not out yet)
   function renderNow() {
     const el = $("hnNow"); if (!el) return;
     if (!spot) { el.hidden = true; return; }
@@ -1095,7 +1106,7 @@ body.sport-hunt .leaflet-container .leaflet-control-attribution:not(.open) { max
     }
     const today = castDays()[0];
     if (today) parts.push([IC.star, `Today: <b>${SCORE[today.n]}</b>`]);
-    if (spotOpen) parts.push([IC.pin, spotOpen.length ? `In season: <b>${esc(spotOpen.slice(0, 3).join(", "))}${spotOpen.length > 3 ? ` +${spotOpen.length - 3}` : ""}</b>` : "No general season today"]);
+    if (spotOpen) parts.push([IC.pin, spotOpen.length ? `In season: <b>${esc(spotOpen.slice(0, 3).map(tr).join(", "))}${spotOpen.length > 3 ? ` +${spotOpen.length - 3}` : ""}</b>` : spotLive ? "No general season today" : "Next season's dates aren't out yet"]);
     el.innerHTML = parts.map(([ic, t]) => `<span>${svg(ic, 15)}${t}</span>`).join("");
     el.hidden = !parts.length;
   }
@@ -1104,8 +1115,10 @@ body.sport-hunt .leaflet-container .leaflet-control-attribution:not(.open) { max
 
   // ---------- alarms: legal light, sunrise and sunset ----------
   const alarms = () => { const a = store.get("huntAlarms", null) || {}; return { on: a.on || {}, before: a.before ?? 15, open: !!a.open, at: a.at || null }; };
-  // Where the alarms are worked out: your last location, else the spot.
-  const alarmPlace = () => { const a = alarms(); return a.at || (spot ? { lat: spot.lat, lon: spot.lon } : null); };
+  // Where the alarms are worked out: the spot whose times Light and moon shows, else the last place saved (Find me,
+  // "Add to my calendar"). The saved place used to win for good: a hunter at Fort St. John got alarms for Vancouver's
+  // light, 28 minutes early (Fable Hunting bug hunt A1, 2026-12-10).
+  const alarmPlace = () => (spot ? { lat: spot.lat, lon: spot.lon } : alarms().at);
   const fired = new Set();
   function nextAlarms(days = 2) {
     const a = alarms(), pl = alarmPlace(), out = [];
@@ -1131,9 +1144,9 @@ body.sport-hunt .leaflet-container .leaflet-control-attribution:not(.open) { max
   const nid = (key) => { let h = 11; for (const c of `hunt:${key}`) h = (h * 31 + c.charCodeAt(0)) | 0; return (h & 0x3fffffff) || 1; };
   let phoneState = "";    // "on": set on the phone, "off": notifications turned off for Trail Finder
   const phoneKeys = new Set();   // alarms the phone rings itself, so the open app doesn't ring them twice
-  // The alarms follow the spot (unless Find me or "Add to my calendar" set their place): set again once it rests.
+  // The alarms follow the spot: set again once it rests.
   let phoneTimer = 0;
-  const phoneSoon = () => { if (!LN || alarms().at || !Object.values(alarms().on).some(Boolean)) return; clearTimeout(phoneTimer); phoneTimer = setTimeout(() => phoneAlarms(), 3000); };
+  const phoneSoon = () => { if (!LN || !Object.values(alarms().on).some(Boolean)) return; clearTimeout(phoneTimer); phoneTimer = setTimeout(() => phoneAlarms(), 3000); };
   const ANDROID = !!(CAP && CAP.getPlatform && CAP.getPlatform() === "android");
   function alarmNote() {
     if (phoneState === "on") return `This phone rings these alarms even with Trail Finder closed, for the next ${PHONE_DAYS} days at this place. Opening the app adds more days.${ANDROID ? " Android can ring them a few minutes late while the phone sleeps." : ""}`;
@@ -1166,7 +1179,7 @@ body.sport-hunt .leaflet-container .leaflet-control-attribution:not(.open) { max
     });
     return phoneBusy;
   }
-  const alarmText = (x) => `${x.name} at ${hm(x.event)}${alarms().before ? ` (in ${alarms().before} min)` : ""}`;
+  const alarmText = (x) => `${x.name} at ${hmOn(x.event)}${alarms().before ? ` (in ${alarms().before} min)` : ""}`;
   function checkAlarms() {
     const now = Date.now();
     for (const x of nextAlarms()) {
@@ -1251,8 +1264,8 @@ body.sport-hunt .leaflet-container .leaflet-control-attribution:not(.open) { max
     const local = (d) => { const x = new Date(d.valueOf() + tzOff()); return x.getUTCHours() + x.getUTCMinutes() / 60; };
     const h = t ? +t.slice(11, 13) + 0.5 : local(new Date());
     return h >= local(s.rise) + 2 && h < local(s.set) - 1
-      ? "⬆ Thermals likely rising: your scent drifts uphill, so stay above the animals."
-      : "⬇ Thermals likely sinking: your scent drifts downhill, so stay below the animals.";
+      ? "Thermals likely rising: your scent drifts uphill, so stay above the animals."
+      : "Thermals likely sinking: your scent drifts downhill, so stay below the animals.";
   }
   const wxCache = new Map();
   async function loadWeather() {
@@ -1280,7 +1293,7 @@ body.sport-hunt .leaflet-container .leaflet-control-attribution:not(.open) { max
       wxCache.set(key, { at: Date.now(), d: wx });
     } catch (e) { wxErr = e.message || "no connection"; }
     wxBusy = false;
-    renderWx(); renderSky(); drawWind(); loadCast();
+    renderWx(); renderSky(); drawWind(); loadCast(); phoneSoon();   // alarm texts on the spot's own clock
     // The spot may have moved while this one loaded (a tap, or the spot going on you as the first fix came in): that
     // spot's weather next, even when this one failed. A failed one is tried once more after 20 s.
     const now = spot ? `${spot.lat.toFixed(2)},${spot.lon.toFixed(2)}` : "";
@@ -1379,14 +1392,16 @@ body.sport-hunt .leaflet-container .leaflet-control-attribution:not(.open) { max
     $("hnWindBig").textContent = calm ? "Light and variable" : `From the ${compass(w.dir)}, ${sp} km/h`;
     $("hnWindTxt").textContent = calm ? "Little wind: your scent follows the thermals (below)." : `Your scent drifts ${compass(to)} (the orange cone). Approach from the ${compass(to)}, into the wind.`;
     if ($("hnHourLbl")) $("hnHourLbl").innerHTML = w.t ? `Wind at <b>${hourLabel(w.t)}</b>` : "Wind <b>now</b> · slide for later";
-    $("hnTherm").textContent = thermals(w.t);
+    // Thermals only lead the scent when the wind is light (the calm line points to them): at 32 km/h the card said "drifts NE" and "drifts uphill" one under the
+    // other (Fable Hunting bug hunt B4, 2026-12-10).
+    $("hnTherm").textContent = calm ? thermals(w.t) : "";
   }
   function locate(btn) {
     if (!navigator.geolocation) { hint("This browser can't share your location."); return; }
     if (btn) btn.disabled = true;
     navigator.geolocation.getCurrentPosition((p) => {
       if (btn) btn.disabled = false;
-      const a = alarms(); a.at = { lat: +p.coords.latitude.toFixed(3), lon: +p.coords.longitude.toFixed(3) }; store.set("huntAlarms", a); phoneAlarms();
+      const a = alarms(); a.at = { lat: +p.coords.latitude.toFixed(3), lon: +p.coords.longitude.toFixed(3) }; store.set("huntAlarms", a);   // the spot move sets the phone alarms
       setSpot(p.coords.latitude, p.coords.longitude, "you");
       map.setView([p.coords.latitude, p.coords.longitude], Math.max(map.getZoom(), 14));
       showSpot(p.coords.latitude, p.coords.longitude);
@@ -1432,13 +1447,33 @@ body.sport-hunt .leaflet-container .leaflet-control-attribution:not(.open) { max
     }
     return any;
   }
+  // Every range in the text has years, and `now` is a year or more after the first one opened: that season would be
+  // back by now, so its dates for this year aren't read yet (a season that just closed for the year is only closed). A
+  // trip next fall read "Not on your dates" for every Quebec species (Fable Hunting bug hunt B5, 2026-12-10).
+  function datesPast(text, now = new Date()) {
+    const at = (t) => { const m = t.match(/([A-Za-z]{3})[a-z]*\.?\s*(\d{1,2}),?\s*(\d{4})/), mo = m && MONTHS[m[1].toLowerCase()]; return mo == null ? null : new Date(+m[3], mo, +m[2]); };
+    let first = null;
+    for (const [, x, y] of String(text).matchAll(RANGE)) {
+      const a = at(x), b = at(y);
+      if (!a || !b) return false;
+      if (!first || a < first) first = a;
+    }
+    return !!first && now >= new Date(first.getFullYear() + 1, first.getMonth(), first.getDate());
+  }
   // The species in season today, by name. A species open today only through a draw, lottery or permit says so: an
   // Alberta "special licence (draw)" antlerless elk season read as "In season today: Elk" (Hunting review 2026-12-06).
-  const byDraw = (r) => /\b(draw|lottery|special licence|limited entry)\b/i.test(`${r[1] || ""} ${r[2] || ""}`);
+  // Seasons that need a permit or a tag say so too: "In season today: Wood bison" read like a general season (Fable
+  // Hunting bug hunt B3, alex chose 2026-12-10 "Yes, add (permit) or (tag)").
+  // Only wording that says this season needs one: a tag named in a footnote ("an elk archery tag is also needed" on a
+  // deer row, the wolf/coyote tag's dates) doesn't make the season a tag season.
+  const MARKS = [["draw", /\b(draw|lottery|special licence|limited entry)\b/i], ["permit", /\bpermit needed\b|\(permit\)|\bpermit by\b|\bauthori[sz]ation needed\b/i],
+    ["tag", /\btags"? are valid\b|\btags are valid\b|controlled hunter numbers/i]];   // wording-ok
+  const markOf = (r) => { const t = `${r[1] || ""} ${r[2] || ""}`, m = MARKS.find(([, re]) => re.test(t)); return m ? m[0] : ""; };
   function openNames(rows, now = new Date()) {
     const by = new Map();
     for (const r of rows || []) if (openNow(r[3], now)) (by.get(r[0]) || by.set(r[0], []).get(r[0])).push(r);
-    return [...by.entries()].map(([sp, rs]) => (rs.every(byDraw) ? `${sp} (draw)` : sp));
+    // A species gets a mark only when every season open today for it needs one (the first kind in MARKS' order).
+    return [...by.entries()].map(([sp, rs]) => { const ms = rs.map(markOf); return ms.every(Boolean) ? `${sp} (${MARKS.find(([k]) => ms.includes(k))[0]})` : sp; });
   }
   // foot: where the seasons were read from (the note under the list).
   function seasonsHtml(label, rows, foot) {
@@ -1550,6 +1585,7 @@ body.sport-hunt .leaflet-container .leaflet-control-attribution:not(.open) { max
     // Summary first (zone, land, what's open, warnings); the details fold below it.
     const open = new Set(), folds = [], rules = [], warn = [];
     let known = false;   // season dates read for a zone here (not in every province yet)
+    let live = false;    // some of them still to come (not all this season's, ended)
     const zecRows = (x) => sqc && sqc.zec && sqc.zec[String(x.n).replace(/^Zec\s+(?:de la |de l'|de l’|du |des |de )?/i, "")];
     for (const u of z) {
       let rows = null;
@@ -1560,7 +1596,7 @@ body.sport-hunt .leaflet-container .leaflet-control-attribution:not(.open) { max
       else if (u.p === "mb") rows = mbRows(smb, u.id);
       else if (sx[u.p]) rows = sx[u.p].wmu[u.id];
       for (const n of openNames(rows)) open.add(n);
-      if (rows && rows.length) known = true;
+      if (rows && rows.length) { known = true; if (!rows.every((r) => datesPast(r[3]))) live = true; }
       if (u.p === "ab" || u.p === "bc") folds.push(seasonsHtml(`${u.p === "ab" ? "WMU" : "MU"} ${u.id}`, rows, seasonFoot(u, u.p === "ab" ? AB_REGS : regionPdf(u))), drawsHtml(u, draws, l), harvestHtml(u, harvest));
       else if (u.p === "qc" || u.p === "on") folds.push(seasonsHtml(zoneName(u), rows, seasonFoot(u, u.p === "qc" ? (sqc && sqc.url) || QC_REGS : PV.on.regs)));
       else if (u.p === "mb") folds.push(rows ? seasonsHtml(zoneName(u), rows, mbFoot(smb)) : "", mbHtml(u, smb));
@@ -1595,12 +1631,13 @@ body.sport-hunt .leaflet-container .leaflet-control-attribution:not(.open) { max
         : x.k === "zec" ? `ZEC ${x.n.replace(/^Zec\s+/i, "")}: register` : x.k === "outfit" ? "Outfitter only" : k.label;
       warn.push(`<span class="hn-chip" style="--c:${k.color}">${esc(say)}</span>`);
     }
-    for (const n of [...open]) if (open.has(n.replace(/ \(draw\)$/, "")) && n.endsWith(" (draw)")) open.delete(n);   // one unit general, the next by draw: the general one
+    for (const n of [...open]) { const m = / \((draw|permit|tag)\)$/.exec(n); if (m && open.has(n.slice(0, -m[0].length))) open.delete(n); }   // one unit general, the next by draw, permit or tag: the general one
     spotOpen = known ? [...open] : null;
+    spotLive = live;
     const name = z.map((u) => `${esc(zoneName(u, true))}${u.p !== "qc" && zoneSub(u) ? ` · ${esc(zoneSub(u))}` : ""}${u.cwd ? " · CWD surveillance zone" : ""}`).join(" / ");
     el.innerHTML = `<header>${svg(IC.pin)}<h3>This spot</h3>${window.tfTutorials && window.tfTutorials.has ? window.tfTutorials.button("hunt-spot", "Watch how it works", { small: true }) : ""}${window.tfShareBtn ? window.tfShareBtn(lat, lon, { sport: "hunt" }) : ""}<button type="button" class="hn-x" data-back-close aria-label="Close">${svg(IC.x, 14)}</button></header>
       ${stop ? stopHtml(stop) : ""}<p class="hn-zone">${name || (pvHere.length ? `${esc(PV[pvHere[0]].name)}: no hunting zone here on the map` : "Outside the hunting zones on the map")}</p>
-      <div class="hn-chips">${known && !(stop && stop.rank > 2) ? `<span class="hn-chip hn-season" style="--c:${open.size ? "#2f9e44" : "var(--line)"}">${open.size ? `In season today: ${esc([...open].slice(0, 3).join(", "))}${open.size > 3 ? ` +${open.size - 3} more` : ""}` : "No general season today"}</span>` : ""}<span id="hnLand"></span>${warn.join("")}</div>
+      <div class="hn-chips">${known && !(stop && stop.rank > 2) ? `<span class="hn-chip hn-season" style="--c:${open.size ? "#2f9e44" : "var(--line)"}">${open.size ? `In season today: ${esc([...open].slice(0, 3).join(", "))}${open.size > 3 ? ` +${open.size - 3} more` : ""}` : (live ? "No general season today" : "Next season's dates aren't out yet")}</span>` : ""}<span id="hnLand"></span>${warn.join("")}</div>
       <p class="hn-lot" id="hnLot" hidden></p>
       ${folds.join("")}
       <details${z.length ? "" : " open"}><summary>Rules here</summary><ul class="hn-list">${rules.join("") || "<li>No hunting zone found here: check the province's or territory's regulations.</li>"}</ul></details>
@@ -1679,7 +1716,8 @@ body.sport-hunt .leaflet-container .leaflet-control-attribution:not(.open) { max
     if (burn && burn.FIRE_YEAR) out.push(burnItem(burn.FIRE_YEAR, burn.FIRE_LABEL, burn.FIRE_SIZE_HECTARES));
     liveOut(seq, out, null);
     const land = await landAsk;
-    if (!land) return;
+    // No answer (a DataBC layer down): say so, as the other provinces' cards do, instead of nothing.
+    if (!land) { liveOut(seq, [`<li style="border-color:#868e96"><b>Land: owner not known here</b>BC's land map didn't answer (no signal, or their map server is down): try again later.</li>`, ...out], null); return; }
     out.unshift(`<li style="border-color:${land.c}"><b>Land: ${esc(land.t)}</b>${esc(land.d0 || land.d)}${land.tenure && land.d0 ? ` <span>${esc(window.tfCrown.TEN_SAY[0])}</span> <span>${esc(land.tenure)}.</span> <span>${esc(window.tfCrown.TEN_SAY[1])}</span>` : ""}${land.pid ? ` <span class="hn-note">PID ${esc(land.pid)}</span>` : ""}${land.src ? ` <span class="hn-note">Source: ${esc(land.src)}, asked live.</span>` : ""}</li>`);
     liveOut(seq, out, LAND_CHIP[land.k] ? [LAND_CHIP[land.k], land.k === "fn" ? C.reserve : land.k === "np" ? C.no : land.c] : ["Land owner not mapped", land.c]);
     // First Nation land the reserve outlines miss (ParcelMap BC): the card leads with it too.
@@ -1702,12 +1740,17 @@ body.sport-hunt .leaflet-container .leaflet-control-attribution:not(.open) { max
     const box = `${lon - 0.01},${lat - 0.01},${lon + 0.01},${lat + 0.01}`;
     const ident = (svc, layers) => get(`${AB}/${svc}/MapServer/identify?geometry=${lon},${lat}&geometryType=esriGeometryPoint&sr=4326&layers=all:${layers}&tolerance=1&mapExtent=${box}&imageDisplay=256,256,96&returnGeometry=false&f=json`);
     const query = (svc, layer, fields) => get(`${AB}/${svc}/MapServer/${layer}/query?geometry=${lon},${lat}&geometryType=esriGeometryPoint&inSR=4326&spatialRel=esriSpatialRelIntersects&outFields=${fields}&returnGeometry=false&f=json`);
+    // The Green or White Area (crownland.js) too: Alberta's card had no land chip unless a grazing lease was there
+    // (Fable Hunting bug hunt C6, 2026-12-10).
+    // Asked on its own (as liveBC's land): the forest, burns and wetland show first, the land joins them.
+    const landAsk = window.tfCrown && window.tfCrown.has && window.tfCrown.has("ab") ? window.tfCrown.at(lat, lon, "ab").catch(() => null) : Promise.resolve(null);
     const [fuel, graze, fire, wet] = await Promise.all([ident(FUEL_SVC, "1"), query(GRAZE_SVC, 1, "ACTIVITY_TYPE,COMMON_NAME"),
       ident(FIRE_SVC, "11,12,13,14,15,16,17,18,19,20"), query(WET_SVC, 3, "CWCS_Class")]);
     const out = [];
+    let noLease = false;
     const g = graze && graze.features && graze.features[0] && graze.features[0].attributes;
     if (g) out.push(`<li style="border-color:${GRAZE_COLOR}"><b>Land: ${esc(GRAZE[g.ACTIVITY_TYPE] || g.ACTIVITY_TYPE || "Agricultural lease")} on public land</b>Under Alberta's Recreational Access Regulation, contact the leaseholder before you hunt here (the lease's contact is on <a href="https://mywildalberta.ca/hunting/land-access.aspx" target="_blank" rel="noopener">My Wild Alberta: land access</a>).</li>`);
-    else if (graze) out.push(`<li style="border-color:#2f9e44"><b>Land: no grazing lease here</b>In the Green Area (public forest), hunting is usually allowed in season: check the Alberta guide. In the White Area (farm country) most land is private: ask the landowner first.</li>`);
+    else if (graze) noLease = true;
     const f = fuel && fuel.results && fuel.results[0] && fuel.results[0].attributes;
     const ft = f && (f["Raster.FUEL_TYPE_LONG"] || f.FUEL_TYPE_LONG);
     const afc = ft && FOREST_BY[fuelClass(ft)];
@@ -1716,7 +1759,16 @@ body.sport-hunt .leaflet-container .leaflet-control-attribution:not(.open) { max
     if (fr && fr.YEAR) out.push(burnItem(+fr.YEAR, fr.FIRENUMBER || fr.FIRE_NUMBE, +fr.HECTARES_UTM));
     const w = wet && wet.features && wet.features[0] && wet.features[0].attributes;
     if (w && w.CWCS_Class) out.push(`<li style="border-color:${C.wet}"><b>Wetland: ${esc(w.CWCS_Class)}</b>Alberta Merged Wetland Inventory.</li>`);
+    const leaseLine = () => `<li style="border-color:#868e96"><b>Land: no grazing lease here</b>In the Green Area (public forest), hunting is usually allowed in season: check the Alberta guide. In the White Area (farm country) most land is private: ask the landowner first.</li>`;
+    if (noLease) out.push(leaseLine());
     liveOut(seq, out, g ? ["Grazing lease: ask", GRAZE_COLOR] : null);
+    const land = await landAsk;
+    // A park or reserve leads the card (the areas file): "Crown land, often allowed" would read against it.
+    const sp = seq === spotSeq && $("hnSpot");
+    if (!land || !sp || sp.querySelector(".hn-stop")) return;
+    if (noLease) out[out.indexOf(leaseLine())] = `<li style="border-color:#868e96"><b>Land: no grazing lease here</b>Alberta's grazing lease map shows none at this spot.</li>`;
+    out.unshift(`<li style="border-color:${land.c}"><b>Land: ${esc(land.t)}</b>${esc(land.d)}</li>`);
+    liveOut(seq, out, g ? null : [LAND_CHIP[land.k] || (land.k === "unknown" ? "Mostly private: ask" : "Land owner not mapped"), land.c]);
   }
 
   // ---------- glassing: what you can see from a spot ----------
@@ -2336,7 +2388,7 @@ body.sport-hunt .leaflet-container .leaflet-control-attribution:not(.open) { max
     },
     // The Hunting trip (hunting-trip.js, on trip-core.js): the light, moon, seasons and rules it builds each day from.
     trip: {
-      ORANGE, svg, IC, compass: (d) => DIRS[Math.round((((d % 360) + 360) % 360) / 45) % 8], openNow, openNames, PHASES,
+      ORANGE, svg, IC, compass: (d) => DIRS[Math.round((((d % 360) + 360) % 360) / 45) % 8], openNow, openNames, datesPast, PHASES,
       // Sunrise, sunset and the moon on a date (YYYY-MM-DD) at a place: on the place's own clock when its UTC offset (ms,
       // from the weather) is given, else on this device's clock (a phone set to another time zone counted the wrong day).
       skyOn(lat, lon, date, placeOff) {
