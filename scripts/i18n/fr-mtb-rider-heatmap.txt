@@ -1,0 +1,17 @@
+Mountain biking: new Rider heatmap in Layers shows where riders who share their rides go, only where 3 or more riders passed. ||| Vélo de montagne : nouvelle carte de chaleur des cyclistes dans Calques, qui montre où vont les cyclistes qui partagent leurs sorties, seulement là où au moins 3 cyclistes sont passés.
+Rider heatmap ||| Carte de chaleur des cyclistes
+👥 Rider heatmap ||| 👥 Carte de chaleur des cyclistes
+Show where riders who share their rides go: only spots that 3 or more riders passed ||| Montrer où vont les cyclistes qui partagent leurs sorties : seulement les endroits où au moins 3 cyclistes sont passés
+Fills in as riders share their rides ||| Se remplit à mesure que les cyclistes partagent leurs sorties
+Not ready yet ||| Pas encore prête
+3 to 4 riders ||| 3 à 4 cyclistes
+5 to 9 ||| 5 à 9
+10 to 24 ||| 10 à 24
+25 or more ||| 25 ou plus
+Where Trail Finder riders who share their rides went (Help improve Trail Finder, in My rides). Only spots 3 or more different riders passed show. Not a list of open or allowed trails. ||| Où sont passés les cyclistes de Trail Finder qui partagent leurs sorties (Aidez à améliorer Trail Finder, dans Mes sorties). Seuls les endroits où au moins 3 cyclistes différents sont passés sont montrés. Ce n’est pas une liste de sentiers ouverts ou permis.
+Rider heatmap: Trail Finder riders' shared rides ||| Carte de chaleur des cyclistes : sorties partagées par les cyclistes de Trail Finder
+Off. Turn it on to share your ride lines, without your name, to help find new trails, see which way trails are ridden and draw the Rider heatmap. ||| Désactivé. Activez-le pour partager vos tracés, sans votre nom, pour aider à trouver de nouveaux sentiers, voir dans quel sens ils sont roulés et tracer la carte de chaleur des cyclistes.
+Share the line of your rides, without your name, so the app can find new trails, learn which way trails are ridden and show which ones are busy on the Rider heatmap. ||| Partagez le tracé de vos sorties, sans votre nom, pour que l’appli trouve de nouveaux sentiers, apprenne dans quel sens ils sont roulés et montre les plus achalandés sur la carte de chaleur des cyclistes.
+Help improve Trail Finder? ||| Aidez à améliorer Trail Finder?
+Share this ride's line, without your name, to help find new trails and draw the Rider heatmap. The first and last 500 m are cut, and only spots 3 or more riders passed are ever shown. You can stop and delete it any time in My rides. ||| Partagez le tracé de cette sortie, sans votre nom, pour aider à trouver de nouveaux sentiers et tracer la carte de chaleur des cyclistes. Les premiers et derniers 500 m sont retirés, et seuls les endroits où au moins 3 cyclistes sont passés sont montrés. Vous pouvez arrêter et tout supprimer en tout temps dans Mes sorties.
+Yes, share my rides ||| Oui, partager mes sorties

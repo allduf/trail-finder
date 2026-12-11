@@ -188,6 +188,8 @@
 .share .linkish { background: none; border: 0; padding: 0; font: inherit; color: var(--accent); text-decoration: underline; cursor: pointer; }
 .share .small { font-size: .82rem; color: var(--muted); }
 .ride-share { font-size: .88rem; color: var(--muted); margin: 0; }
+.ride-share-ask { color: var(--fg); border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; margin: 8px 0; }
+.ride-share-ask p { margin: 0 0 8px; } .ride-share-ask .actions { display: flex; gap: 8px; flex-wrap: wrap; margin: 0; }
 .ride-share .linkish { background: none; border: 0; padding: 0; font: inherit; color: var(--accent); text-decoration: underline; cursor: pointer; }`;
   document.head.appendChild(css);
 
@@ -202,7 +204,7 @@
     const sw = `<label class="sw"><input type="checkbox" id="shareSw" ${on() ? "checked" : ""} aria-label="Help improve Trail Finder"><span></span></label>`;
     if (asking) {
       box.innerHTML = `<h3>Help improve Trail Finder</h3>
-<blockquote><p>Share the line of your rides, without your name, so the app can find new trails, learn which way trails are ridden and show which ones are busy.</p>
+<blockquote><p>Share the line of your rides, without your name, so the app can find new trails, learn which way trails are ridden and show which ones are busy on the Rider heatmap.</p>
 <p>We cut the first and last 500 m of every ride and anything near the private places you choose, like home.</p>
 <p>Only results backed by 3 or more riders are ever shown. You can stop and delete everything you shared at any time.</p></blockquote>
 <label class="tick"><input type="checkbox" id="sharePastQ"> <span>Share my past rides too${rideCount ? ` (${rideCount})` : ""}</span></label>
@@ -210,7 +212,7 @@
       return;
     }
     if (!on()) {
-      box.innerHTML = `<h3>Help improve Trail Finder ${sw}</h3><p class="small">Off. Turn it on to share your ride lines, without your name, to help find new trails and see which way trails are ridden.</p>`;
+      box.innerHTML = `<h3>Help improve Trail Finder ${sw}</h3><p class="small">Off. Turn it on to share your ride lines, without your name, to help find new trails, see which way trails are ridden and draw the Rider heatmap.</p>`;
       return;
     }
     const pl = store.get("sharePlaces", []), past = store.get("sharePast", false);
@@ -267,7 +269,8 @@ ${pl.length ? `<ul>${pl.map((p, i) => `<li>${esc(p[2] || "Private place")} (${fm
   // ---------- one ride's line in its page ----------
   function mountRide(el, r) {
     if (!el) return;
-    if (!on() || !r) { el.innerHTML = ""; return; }
+    if (!r) { el.innerHTML = ""; return; }
+    if (!on()) { askOnce(el, r); return; }
     if (viaStravaApi(r)) { el.innerHTML = `<p class="ride-share">Not shared: rides from Strava sync never are.</p>`; return; }
     if (!isBike(r)) { el.innerHTML = ""; return; }
     const no = store.get("shareNo", []).includes(r.id), sent = store.get("shareSent", {})[r.id];
@@ -281,6 +284,27 @@ ${pl.length ? `<ul>${pl.map((p, i) => `<li>${esc(p[2] || "Private place")} (${fm
     if (b) b.addEventListener("click", async () => {
       b.disabled = true;
       try { if (no || b.hasAttribute("data-yes")) await reshare(r); else await unshare(r); } catch (e) { alert("Couldn't change it just now: " + (window.tfErrText ? window.tfErrText(e) : e.message) + "."); }
+      mountRide(el, r);
+    });
+  }
+
+  // Sharing off: one short ask under a bike ride, once per device (alex 2026-12-10, with the Rider heatmap). "Yes"
+  // turns sharing on for this ride and new ones, like the switch in My rides; "Not now" never asks again.
+  function askOnce(el, r) {
+    if (store.get("shareAsked", false) || viaStravaApi(r) || !isBike(r)) { el.innerHTML = ""; return; }
+    el.innerHTML = `<div class="ride-share ride-share-ask"><p><strong>Help improve Trail Finder?</strong> Share this ride's line, without your name, to help find new trails and draw the Rider heatmap. The first and last 500 m are cut, and only spots 3 or more riders passed are ever shown. You can stop and delete it any time in My rides.</p>
+<p class="actions"><button class="btn primary" type="button" data-yes>Yes, share my rides</button> <button class="btn" type="button" data-no>Not now</button></p></div>`;
+    el.addEventListener("click", async function ask(e) {
+      const b = e.target.closest("button");
+      if (!b) return;
+      el.removeEventListener("click", ask);
+      store.set("shareAsked", true);
+      if (b.hasAttribute("data-yes")) {
+        store.set("shareFrom", Date.now(), true);
+        store.set("shareOn", true, true); key();
+        store.set("shareYes", [r.id, ...store.get("shareYes", []).filter((x) => x !== r.id)].slice(0, 2000));
+        paint(); sync();
+      }
       mountRide(el, r);
     });
   }
