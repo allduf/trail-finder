@@ -75,7 +75,9 @@ window.tfDragSort = (root, o) => {
   const store = {
     get(k, d) { try { const v = localStorage.getItem("tf:" + k); return v == null ? d : JSON.parse(v); } catch { return d; } },
     set(k, v) {   // "tf:setting" tells account.js (optional sign-in) to save settings to the rider's account
-      try { const s = JSON.stringify(v); if (localStorage.getItem("tf:" + k) === s) return; localStorage.setItem("tf:" + k, s); window.dispatchEvent(new Event("tf:setting")); } catch {}
+      // false: it couldn't be kept (the device's storage is full or switched off), so a caller that tells the person
+      // "saved" can check first (Skiing bug hunt 2026-12-10, C7: "Tour saved" showed over a tour that wasn't). Others ignore it.
+      try { const s = JSON.stringify(v); if (localStorage.getItem("tf:" + k) === s) return true; localStorage.setItem("tf:" + k, s); window.dispatchEvent(new Event("tf:setting")); return true; } catch { return false; }
     },
   };
   const esc = (s) => String(s == null ? "" : s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
@@ -3297,6 +3299,21 @@ body:not(.sport-ski) details.legend.sk-key { display: none !important; }
   // 🛡 Safest way (ski-route.js): with it on, the line between the points is the one it found (kept with the points it
   // was found for), not straight.
   const planKey = () => JSON.stringify(plan.pts);
+  // Planning a tour waits on the tour agreement (risk.js tfRiskOk("avy"): the same sheet the Less exposed way always
+  // asked, kept per device and read again each winter), as MTB's Plan a route, Hiking's Plan a hike and Moto's routes
+  // wait on theirs (CLAUDE.md "route or tour planning waits on tfRiskOk(kind)"; Skiing bug hunt 2026-12-10, B4: only the
+  // Less exposed way asked; ✎ Plan a tour, a typed plan, Ask's Make this tour, a saved tour reopened, Add to tour and
+  // Go's "Where do you start?" drew a tour in avalanche terrain with nothing agreed).
+  // riskHas(): already agreed on this device, read at once so everything after the first time runs exactly as before
+  // (same tap, nothing to wait for). An older cached risk.js with no .has: remembered for this visit once agreed.
+  // riskThen(fn): fn now when agreed; otherwise the sheet first, fn after "I understand and accept", nothing after
+  // Cancel (the map, the tour on it and the saved tours stay as they were).
+  // Each way in below starts with the same line: it hands itself to riskThen and stops. setPlanning(true) has it too, so
+  // a way in added later can't open planning without it. A tour kept from before still shows when the app opens (no
+  // sheet at opening), with tfRiskLine() on its card.
+  let riskSeen = false;
+  const riskHas = () => !window.tfRiskOk || (window.tfRiskOk.has ? !!window.tfRiskOk.has("avy") : riskSeen);
+  const riskThen = (fn) => (riskHas() ? fn() : window.tfRiskOk("avy").then((ok) => { if (!ok) return false; riskSeen = true; return fn(); }));
   // The tour's line with the Less exposed way off: straight between the points, except along a line put in the tour
   // (Add to tour, Go's "Where do you start?"), which is followed as drawn. It was straight from its top to its bottom
   // (alex 2026-12-04, Flute North Bowl).
@@ -3339,13 +3356,21 @@ body:not(.sport-ski) details.legend.sk-key { display: none !important; }
   }
   // A tour kept from last time (or from another device) had no numbers until a point moved: "Working out heights and
   // slopes…" stayed on for good (alex's recording 2026-11-05). Work them out quietly once, then show them.
-  let planWarming = "";
+  // planNoH: the line whose heights couldn't be had (Skiing bug hunt 2026-12-10, B12c: with no connection the read
+  // failed, planWarming stayed set and "Working out heights and slopes…" / "Working it out…" stayed on for good, even
+  // once the connection was back). The card and the plan bar now say so, with Try again; it is also tried again by
+  // itself when the phone says it's back online, and whenever the line changes (another key).
+  let planWarming = "", planNoH = "";
   function warmPlanNow() {
     const r = planRoute();
-    if (!r || r.info || planWarming === r.key) return;
+    if (!r || r.info || planWarming === r.key || planNoH === r.key) return;
     planWarming = r.key;
-    routeInfo([r]).then(() => { if (planLineKey() === r.key) renderPlan(); }, () => {}).finally(() => { if (planWarming === r.key && planInfo.has(r.key)) planWarming = ""; });
+    routeInfo([r]).then(() => { if (planNoH === r.key) planNoH = ""; if (planLineKey() === r.key) renderPlan(); },
+      () => { if (planWarming === r.key) planWarming = ""; planNoH = r.key; if (planLineKey() === r.key) renderPlan(); })
+      .finally(() => { if (planWarming === r.key) planWarming = ""; });
   }
+  const planRetryH = () => { if (!planNoH) return; planNoH = ""; if (plan.pts.length > 1) renderPlan(); };
+  window.addEventListener("online", planRetryH);
   // The numbers for the way on the map now: none while the other way's are still showing.
   const planNowInfo = () => {
     const key = planLineKey();
@@ -3466,7 +3491,7 @@ body:not(.sport-ski) details.legend.sk-key { display: none !important; }
         : n === 0 && plan.seeding ? `<b>Putting ${esc(plan.seeding)} in your tour…</b><small>Then tap the map to go on from its end.</small>`
         : n === 0 ? `<b>Tap the map where you start</b><small>Start where you park. Tap a ski line to add it all.</small>`
         : n === 1 ? `<b>Now tap where you want to go</b><small>Drag a point to move it.</small>`
-        : `<b>${plan.wait ? esc(plan.wait) : info ? `${uKm(info.total / 1000)} · ↑ ${fmtM(info.up)} · steepest ${Math.round(info.maxSlope)}°` : "Working it out…"}</b><small>Tap to add a point · drag a point to move it</small>`;
+        : `<b>${plan.wait ? esc(plan.wait) : info ? `${uKm(info.total / 1000)} · ↑ ${fmtM(info.up)} · steepest ${Math.round(info.maxSlope)}°` : planNoH && planNoH === planLineKey() ? "Couldn't get the heights here" : "Working it out…"}</b><small>Tap to add a point · drag a point to move it</small>`;
       // Or typed in plain words (alex 2026-11-07: "When I click plan a route I want to be able to ask what I want to plan"):
       // Ask (ask.js) reads the plan of the day and makes the tour from it.
       const askRow = !o && n === 0 && !plan.startFor && window.tfAsk ? `<form class="pb-ask" role="search"><input type="search" enterkeyhint="go" autocomplete="off" aria-label="Type your plan" placeholder="Type it: start at…, ski…"><button type="submit">Plan it</button></form>` : "";
@@ -3500,7 +3525,8 @@ body:not(.sport-ski) details.legend.sk-key { display: none !important; }
     if (plan.choice && !plan.wait) { choiceCard(card); return; }
     if (n > 1 && !info && !plan.wait) warmPlanNow();
     if (info && !plan.on && plan.tour) { const t = tourOf(); if (t && t.km == null && tourSame(t)) { keepTour(false); return; } }   // its length and climb, now known
-    const sum = n < 2 ? "" : !info ? `<p>Working out heights and slopes…</p>`
+    const noH = !info && !!planNoH && planNoH === planLineKey();   // B12c: said, with a way to try again, instead of working for good
+    const sum = n < 2 || (noH && plan.safe && plan.fail === "net") ? "" : noH ? `<p>Couldn't get the heights here. Check your connection. <button type="button" class="sk-lowlink" id="skPlanRetryH">Try again</button></p>` : !info ? `<p>Working out heights and slopes…</p>`
       : `<p><b>${uKm(info.total / 1000)}</b> · ↑ ${fmtM(info.up)} · ↓ ${fmtM(info.down)} · top ${fmtM(info.max)}</p>
         <p>Steepest ${Math.round(info.maxSlope)}° · ${info.km30 >= 0.05 ? `<b>${uKm(info.km30)} on 30°+ slopes</b>` : info.maxSlope >= 30 ? "only short bits on 30°+ slopes" : "no 30°+ slopes under it on the terrain map"}</p>
         ${info.maxSlope >= 30 && !plan.safe && !plan.on ? `<p class="sk-lowhint"><button type="button" class="sk-lowlink" id="skLowLink">See a lower-angle line</button></p>` : ""}`;
@@ -3510,7 +3536,9 @@ body:not(.sport-ski) details.legend.sk-key { display: none !important; }
       ${tourRow(n)}
       ${safeHtml()}
       <div class="sk-row">${plan.on && n ? `<button type="button" class="btn" id="skPlanUndo">↶ Undo</button>` : ""}${n ? `<button type="button" class="btn" id="skPlanClear">Clear</button>` : ""}${!plan.on && n > 1 ? `<button type="button" class="btn" id="skPlanMap">${plan.show ? "Hide from map" : "Show on map"}</button><button type="button" class="btn" id="skPlanShow">Show details</button>` : ""}</div>
-      ${safePath() ? "" : ptsHtml()}`;
+      ${safePath() ? "" : ptsHtml()}
+      ${n > 1 && window.tfRiskLine ? window.tfRiskLine() : ""}`;   // the one line under every planned route (risk.js; Skiing bug hunt 2026-12-10, B4)
+    const rh = $("skPlanRetryH"); if (rh) rh.addEventListener("click", planRetryH);
     const u = $("skPlanUndo"); if (u) u.addEventListener("click", planUndo);
     const c = $("skPlanClear"); if (c) c.addEventListener("click", () => { if (plan.pts.length > 2 && !tourSame(tourOf()) && !confirm("Clear your planned tour?")) return; snap(); plan.pts = []; plan.safe = false; store.set("skiSafe", false); setTour(null); planChanged(); });
     tourWire(card);   // the next tour starts safest
@@ -3562,9 +3590,11 @@ body:not(.sport-ski) details.legend.sk-key { display: none !important; }
     // new End, and the way to it is found like the others. (A point between two others: drag the line, or move it up.)
     card.querySelectorAll("[data-add-pt]").forEach((b) => b.addEventListener("click", (e) => {
       e.stopPropagation();
-      if (!plan.on) setPlanning(true);
-      if (window.tfSnapTo) setTimeout(() => window.tfSnapTo("peek"), 0);
-      window.tfToast && window.tfToast("Tap the map where you want to go next: it becomes the new End.");
+      riskThen(() => {   // (B4: the toast only once planning really opens)
+        if (!plan.on) setPlanning(true);
+        if (window.tfSnapTo) setTimeout(() => window.tfSnapTo("peek"), 0);
+        window.tfToast && window.tfToast("Tap the map where you want to go next: it becomes the new End.");
+      });
     }));
   }
   // ---------- saved tours ----------
@@ -3573,7 +3603,9 @@ body:not(.sport-ski) details.legend.sk-key { display: none !important; }
   // (account.js); ＋ Plan a new tour starts again from nothing. Saved tours are in the Saved tab (and from the tour card);
   // opening one puts it back on the map to edit or follow. Only the points are kept: a less exposed way is found again
   // with that day's forecast when it's opened, never shown with an old day's danger.
-  const tours = () => store.get("skiTours", []);
+  // Only real tours (Skiing bug hunt 2026-12-10, C7): a kept list that isn't a list, or an entry with no id or points
+  // (a bad sync, an older build), took the tour card and Saved tours down with an error.
+  const tours = () => { const t = store.get("skiTours", []); return Array.isArray(t) ? t.filter((x) => x && x.id && Array.isArray(x.pts)) : []; };
   // (or, after an Undo or from another device, the saved tour with exactly these points)
   const tourOf = () => (plan.tour && tours().find((t) => t.id === plan.tour)) || (plan.pts.length > 1 && tours().find((t) => JSON.stringify(t.pts) === planKey())) || null;
   const tourSame = (t) => !!t && JSON.stringify(t.pts) === planKey() && !!t.safe === !!plan.safe;
@@ -3628,9 +3660,14 @@ body:not(.sport-ski) details.legend.sk-key { display: none !important; }
     const t = { id: old ? old.id : "t" + now.toString(36), n: String(name || "").trim().slice(0, 60) || tourName(), pts: JSON.parse(planKey()), safe: !!plan.safe, at: old ? old.at : now, ed: now,
       bb: [+b.getSouth().toFixed(5), +b.getWest().toFixed(5), +b.getNorth().toFixed(5), +b.getEast().toFixed(5)] };
     if (info) Object.assign(t, { km: +(info.total / 1000).toFixed(1), up: Math.round(info.up), down: Math.round(info.down), top: Math.round(info.max) });
-    store.set("skiTours", [t, ...tours().filter((x) => x.id !== t.id)].slice(0, 50));
+    // 50 tours are kept (account.js has the same limit). Past that the oldest goes, and the person is told which one
+    // (Skiing bug hunt 2026-12-10, C7: it went without a word). A tour that couldn't be kept at all (storage full) says
+    // so instead of "Tour saved", and isn't marked as the saved one.
+    const all = [t, ...tours().filter((x) => x.id !== t.id)], lost = all.slice(50);
+    if (store.set("skiTours", all.slice(0, 50)) === false) { window.tfToast && window.tfToast("Couldn't save this tour: this device's storage is full or switched off."); return; }
     setTour(t.id);
     renderPlan(); renderTours();
+    if (lost.length) window.tfToast && window.tfToast(`Saved keeps 50 tours: the oldest, ${lost[0].n || "a tour"}, was removed.`);
     if ((quiet && old) || silent) return;   // an edit of a kept tour: no toast each time (a file's tour has its own)
     window.tfHappy && window.tfHappy("ski tour"); window.tfToast && window.tfToast(window.tfAccount && window.tfAccount.user ? "Tour saved: it's in Saved, on all your devices." : "Tour saved: it's in Saved.");
   }
@@ -3646,6 +3683,7 @@ body:not(.sport-ski) details.legend.sk-key { display: none !important; }
   }
   // A new tour from nothing (the one before stays in Saved if it was saved; Undo brings it back if it wasn't).
   function newTour() {
+    if (!riskHas()) { riskThen(() => newTour()); return; }   // the tour agreement first (B4)
     if (plan.pts.length > 1 && !tourSame(tourOf()) && !confirm("This tour isn't saved. Start a new one anyway?")) return;
     snap();
     plan.pts = []; plan.fail = ""; plan.safe = false; store.set("skiSafe", false);
@@ -3657,6 +3695,7 @@ body:not(.sport-ski) details.legend.sk-key { display: none !important; }
   function openTour(id) {
     const t = tours().find((x) => x.id === id);
     if (!t) return;
+    if (!riskHas()) { riskThen(() => openTour(id)); return; }   // the tour agreement first (B4)
     if (plan.pts.length > 1 && !tourSame(tourOf()) && JSON.stringify(t.pts) !== planKey() && !confirm("The tour on the map isn't saved. Open this one instead?")) return;
     if (sport !== "ski") setSport("ski");
     snap();
@@ -3712,6 +3751,7 @@ body:not(.sport-ski) details.legend.sk-key { display: none !important; }
     renderTours();
   }
   function tourFromLine(l, base) {
+    if (!riskHas()) { riskThen(() => tourFromLine(l, base)); return; }   // the tour agreement first (B4)
     if (plan.pts.length > 1 && !tourSame(tourOf()) && !confirm("The tour on the map isn't saved. Open this file instead?")) return;
     filePick = null;
     if (sport !== "ski") setSport("ski");
@@ -3747,14 +3787,22 @@ body:not(.sport-ski) details.legend.sk-key { display: none !important; }
   // Another device saved or deleted a tour (account.js sync).
   window.addEventListener("tf:settings-synced", () => { renderTours(); if (sport === "ski") renderPlan(); });
   // Undo goes back one change, whatever it was (a point added, moved, deleted, swapped, a line added, a clear).
+  // histTour: the saved tour that was open at each step of plan.hist, one for one (Skiing bug hunt 2026-12-10, B5: Undo
+  // after opening another saved tour, a new tour or a file brought the old points back but left the newer tour open,
+  // so the old points were saved over the newer tour, under its name). Undo now reopens the tour those points belong to.
+  const histTour = [];
   function snap() {
     plan.offer = null;
-    plan.hist.push(JSON.stringify(plan.pts));
-    if (plan.hist.length > 40) plan.hist.shift();
+    plan.hist.push(JSON.stringify(plan.pts)); histTour.push(plan.tour || null);
+    if (plan.hist.length > 40) { plan.hist.shift(); histTour.shift(); }
   }
   function planUndo() {
     plan.offer = null;
-    if (plan.hist.length) plan.pts = JSON.parse(plan.hist.pop());
+    if (plan.hist.length) {
+      plan.pts = JSON.parse(plan.hist.pop());
+      const id = histTour.pop() || null;
+      if (id !== (plan.tour || null)) setTour(id && tours().some((t) => t.id === id) ? id : null);   // (a tour deleted since: none)
+    }
     else plan.pts.pop();
     planChanged();
   }
@@ -3870,13 +3918,19 @@ body:not(.sport-ski) details.legend.sk-key { display: none !important; }
       probs: (f.problems || []).map((p) => ({ type: p.type || "", aspects: p.aspects || [], elevations: p.elevations || [] })) };
   }
   // Why a way has no forecast in it (avyFor's why), in plain words.
+  // The day a way's danger ratings are for, as the cards say it (Skiing bug hunt 2026-12-10, A2: with tomorrow picked on
+  // the map the tour card said "Avalanche danger today:" over tomorrow's ratings). Same rule as This spot (spotAvyHtml):
+  // "today" only when the ratings' own date is today's; another day by its name; no date kept with them: no day said.
+  const fcOther = (av) => (av && av.date && av.date !== localDay() ? String(av.day || weekday(av.date) || av.date) : "");
+  const fcWhen = (av) => { const o = fcOther(av); return o ? `on ${o}` : av && av.date ? "today" : av && av.day ? `on ${av.day}` : ""; };
+  const fcOf = (av) => (fcWhen(av) === "today" ? "today's" : "the forecast's");   // "today's problem aspects" only when they are today's
   function noFcWhy(av, pt) {
     const jp = pt && inJapan(pt[0], pt[1]), who = jp ? "The Japan Avalanche Network" : "Avalanche Canada", m = new Date().getMonth();
     const off = m >= 4 && m <= 10 || (m === 3 && new Date().getDate() > 15) ? ` ${avySite(pt ? pt[0] : null, pt ? pt[1] : null).season}` : "";
     return { net: `The app couldn't reach ${who} for today's forecast (no connection, or their site didn't answer), and its saved copy has none for this area today.`,
       off: "No avalanche forecast area covers this spot.",
       early: "Avalanche Canada has only its early season bulletin here, which gives no danger ratings. Their daily forecasts start about late November.",
-      norating: `${who}'s forecast${av.area ? ` for ${av.area}` : ""} gives no danger rating today.`,
+      norating: `${who}'s forecast${av.area ? ` for ${av.area}` : ""} gives no danger rating ${av.date && av.date !== localDay() ? `for ${weekday(av.date)}` : "today"}.`,   // the day shown may be tomorrow (Skiing bug hunt 2026-12-10, A2)
       noday: `${who}'s forecast${av.area ? ` for ${av.area}` : ""} has no rating for ${weekday(av.date)}, the day shown on the map.`,
       none: `${who} hasn't published a forecast${av.area ? ` for ${av.area}` : " for this area"} today.${off}` }[av.why] || "There's no avalanche forecast here today.";
   }
@@ -3968,7 +4022,7 @@ body:not(.sport-ski) details.legend.sk-key { display: none !important; }
     const ws = plan.choice;
     card.innerHTML = `<p><b>Two ways to ${esc(plan.choiceName)}</b></p><p>Tap one on the map, or here, to keep it as your tour.</p>
       <div class="sk-ways">${ws.map((w, i) => `<button type="button" class="btn sk-way-btn" data-way="${i}" style="--c:${WAY_C[i]}"><b>${"AB"[i]}: ${esc(w.label)}</b><small>${esc(w.sum)}</small></button>`).join("")}</div>
-      <div class="sk-row"><button type="button" class="btn" id="skWayCancel">Cancel</button></div>`;
+      <div class="sk-row"><button type="button" class="btn" id="skWayCancel">Cancel</button></div>${window.tfRiskLine ? window.tfRiskLine() : ""}`;
     card.querySelectorAll("[data-way]").forEach((b) => b.addEventListener("click", () => pickWay(+b.dataset.way)));
     $("skWayCancel").addEventListener("click", () => { plan.choice = null; drawPlan(); renderPlan(); });
   }
@@ -3984,6 +4038,12 @@ body:not(.sport-ski) details.legend.sk-key { display: none !important; }
   async function twoWays(top, start, startName, name) {
     if (sport !== "ski") setSport("ski");
     if (plan.on) setPlanning(false);
+    // Before the tour on the map is taken off (Skiing bug hunt 2026-12-10, C8: it went with no question, before the
+    // risk sheet was even answered, and Undo couldn't bring it back): the unsaved-tour question, then the agreement
+    // (Cancel on either leaves everything as it was), then an Undo step.
+    if (!okToReplace()) return;
+    if (window.tfRiskOk && !(await window.tfRiskOk("avy"))) return;
+    snap();
     const my = ++plan.run;
     clearTimeout(plan.timer);
     plan.safe = true; store.set("skiSafe", true);
@@ -4033,6 +4093,9 @@ body:not(.sport-ski) details.legend.sk-key { display: none !important; }
   }
   // The "This spot" card's 🛡 Safest way here: from the best plowed parking within 9 km.
   async function safeTo(lat, lon) {
+    if (!okToReplace()) return;   // as twoWays (Skiing bug hunt 2026-12-10, C8)
+    if (window.tfRiskOk && !(await window.tfRiskOk("avy"))) return;
+    snap();
     const my = ++plan.run;
     clearTimeout(plan.timer);
     plan.safe = true; store.set("skiSafe", true);
@@ -4081,7 +4144,9 @@ body:not(.sport-ski) details.legend.sk-key { display: none !important; }
     if (!legs.length) return "";
     const C = SAFE_CLS;
     const D = (m) => (IMP() ? window.tfUnits.dist(m) : m >= 1000 ? `${(m / 1000).toFixed(1)} km` : `${Math.round(m / 10) * 10} m`);
-    const ud = (x) => [x.up >= 10 ? `↑${Math.round(x.up)}` : "", x.down >= 10 ? `↓${Math.round(x.down)}` : ""].filter(Boolean).join(" ");
+    // Feet on devices set to miles and feet (Skiing bug hunt 2026-12-10, C15: bare metres sat under a distance in feet or miles).
+    const udN = (m) => (IMP() ? ` ${window.tfUnits.ele(m)}` : `${Math.round(m)}`);
+    const ud = (x) => [x.up >= 10 ? `↑${udN(x.up)}` : "", x.down >= 10 ? `↓${udN(x.down)}` : ""].filter(Boolean).join(" ");
     const svg = (d) => `<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
     const IC = { up: svg('<path d="M4 12 12 4M6 4h6v6"/>'), down: svg('<path d="M4 4l8 8M12 6v6H6"/>'), across: svg('<path d="M2 8h11M9 4l4 4-4 4"/>'), flag: svg('<path d="M4 14V2.5h8l-2 3 2 3H4"/>') };
     const watchNo = (s) => {   // the closest Watch out stretch to this step, so each step shows its own number
@@ -4142,13 +4207,13 @@ body:not(.sport-ski) details.legend.sk-key { display: none !important; }
     if (plan.fail === "far") { const f = plan.failAt || {}; return `<div class="sk-safe"><p><b>${esc(ptName(f.leg - 1, plan.pts.length))} to ${esc(ptName(f.leg, plan.pts.length))} is ${IMP() ? uKm(+f.km) : `${f.km} km`} in a straight line:</b> too far for one ski tour (${IMP() ? "7.5 mi" : "12 km"} at most between two points). Put your points closer, or tap points along the way you want to go.</p></div>`; }
     if (plan.fail === "high") {
       const av = plan.failAv || {}, dg = (b) => `<span class="sk-dg"><i style="background:${DANGER[av.r[b] || 0].color}"></i>${esc(bandLabel({ ...av.r, no: av.no }, b))}</span>`;
-      return `<div class="sk-safe"><div class="sk-warn sk-est"><b>No route drawn: avalanche danger is High or Extreme here today.</b> ${plan.pts[0] && inJapan(plan.pts[0][0], plan.pts[0][1]) ? "The public avalanche danger scale doesn't recommend travel in avalanche terrain" : "Avalanche Canada doesn't recommend backcountry travel in avalanche terrain"} at this danger, so the app doesn't draw a way. Your points stay on the map.
-          <span class="sk-est-dg"><span>Avalanche danger${av.example ? " (example)" : " today"}:</span>${BANDS.map(([b, n]) => `<span class="sk-est-b">${n} ${dg(b)}</span>`).join("")}</span></div></div>`;
+      return `<div class="sk-safe"><div class="sk-warn sk-est"><b>No route drawn: avalanche danger is High or Extreme here${fcWhen(av) ? ` ${esc(fcWhen(av))}` : ""}.</b> ${plan.pts[0] && inJapan(plan.pts[0][0], plan.pts[0][1]) ? "The public avalanche danger scale doesn't recommend travel in avalanche terrain" : "Avalanche Canada doesn't recommend backcountry travel in avalanche terrain"} at this danger, so the app doesn't draw a way.${plan.pts.length ? " Your points stay on the map." : ""}
+          <span class="sk-est-dg"><span>Avalanche danger${av.example ? " (example)" : fcWhen(av) ? ` ${esc(fcWhen(av))}` : ""}:</span>${BANDS.map(([b, n]) => `<span class="sk-est-b">${n} ${dg(b)}</span>`).join("")}</span></div></div>`;
     }
     if (plan.fail) return `<div class="sk-safe"><p>${esc({ water: "That point is out on open water: move it to the shore.", noway: "Couldn't find a way between these points (cliffs or open water in the way, or too far apart). Move a point or add one between.",
-      noroad: `No paved road or parking within ${uKm(9, 0)} of this spot that the map knows of. Use ✎ Plan a tour and tap where you start.`, net: "Couldn't get the terrain for this area. Check your connection and try again." }[plan.fail] || "")}</p></div>`;
+      noroad: `No paved road or parking within ${uKm(9, 0)} of this spot that the map knows of. Use ✎ Plan a tour and tap where you start.`, net: "Couldn't get the terrain for this area. Check your connection and try again." }[plan.fail] || "")}</p>${plan.fail === "net" && plan.pts.length > 1 ? `<div class="sk-row"><button type="button" class="btn" id="skSafeAgain">Try again</button></div>` : ""}</div>`;   // Try again (skSafeAgain: finds it again), Skiing bug hunt 2026-12-10, B12c
     const sp = safePath();
-    if (!sp) return plan.pts.length < 2 ? `<p class="sk-note">Tap where you start and where you want to go: the way between them keeps off steep slopes and today's avalanche problem aspects where it can.</p>`
+    if (!sp) return plan.pts.length < 2 ? `<p class="sk-note">Tap where you start and where you want to go: the way between them keeps off steep slopes and ${dayDate && dayDate !== localDay() ? "the forecast's" : "today's"} avalanche problem aspects where it can.</p>`
       : `<div class="sk-row"><button type="button" class="btn" id="skSafeAgain">Find a less exposed way between my points</button></div>`;
     const st = sp.stats, av = sp.av || {}, tot = Math.max(1, st.total), C = SAFE_CLS, sl = sp.straight || { total: 0, steep: 0, under: 0 };
     const chip = (b) => `<span class="sk-dg"><i style="background:${DANGER[(av.r && av.r[b]) || 0].color}"></i>${esc(bandLabel({ ...av.r, no: av.no }, b))}</span>`;   // a band with no level: Avalanche Canada's word for it
@@ -4176,7 +4241,7 @@ body:not(.sport-ski) details.legend.sk-key { display: none !important; }
         : `<b>Next to no time on 30°+ slopes</b> in ${mins(st.sec)} on the move: ${st.steep >= 5 ? "only short bits" : "none"}, as far as the terrain map can see.`);
     }
     const wg = sp.weigh;
-    if (wg) why.push(`How it weighs it today, on skins: 1 min on a 30-35° slope counts like ${Math.round(wg.s30)} min on gentle ground, 35-40° like ${Math.round(wg.s35)} min (${Math.round(wg.side35)} min sidehilling across it). So it drops to flatter ground, crosses and climbs back when that's less time exposed, even if it's longer.`);
+    if (wg) why.push(`How it weighs it ${fcOther(av) ? `for ${esc(fcOther(av))}` : "today"}, on skins: 1 min on a 30-35° slope counts like ${Math.round(wg.s30)} min on gentle ground, 35-40° like ${Math.round(wg.s35)} min (${Math.round(wg.side35)} min sidehilling across it). So it drops to flatter ground, crosses and climbs back when that's less time exposed, even if it's longer.`);
     // Today's weather in the risk (routeWx).
     const wx = av.wx;
     if (wx && !wx.none) {
@@ -4191,14 +4256,14 @@ body:not(.sport-ski) details.legend.sk-key { display: none !important; }
     for (const x of sp.alts || []) why.push(`Leaves the usual skin track (${esc(x.name)}) before its crux: that track sidehills ${fmtM(x.theirs.steep)} on 30°+ slopes, about ${mins(x.theirs.expo)} exposed. This way: ${x.mine.steep >= 20 ? fmtM(x.mine.steep) : "none"}, about ${mins(x.mine.expo)}${x.mine.sec - x.theirs.sec >= 120 ? `, for about ${mins(x.mine.sec - x.theirs.sec)} more on the move` : ""}.`);
     if (!av.none && (av.probs || []).length) {
       const parts = (av.probs || []).filter((p) => p.aspects.length && p.aspects.length < 8).map((p) => `${p.aspects.map((x) => x.toUpperCase()).join(" ")} ${p.elevations.length === 1 ? inBand(p.elevations[0]) : `in the ${p.elevations.map(bandName).join(", ")}`} (${esc(p.type)})`);
-      if (parts.length) why.push(`Keeps off today's problem aspects where it can: ${parts.join("; ")}.${st.hit >= 5 ? ` Still ${fmtM(st.hit)} on them.` : ""}`);
-      if ((av.probs || []).some((p) => p.aspects.length >= 8)) why.push("One of today's problems is on every aspect, so slope angle matters most.");
+      if (parts.length) why.push(`Keeps off ${fcOf(av)} problem aspects where it can: ${parts.join("; ")}.${st.hit >= 5 ? ` Still ${fmtM(st.hit)} on them.` : ""}`);
+      if ((av.probs || []).some((p) => p.aspects.length >= 8)) why.push(`One of ${fcOf(av)} problems is on every aspect, so slope angle matters most.`);
     }
     if (sp.park) why.push(`${esc(sp.park)}: the closest paved road or lot (usually plowed) for a less exposed way in. Logging roads past it are usually not plowed, so they're part of the ski.`);
     const watch = safeWatch(sp);
     const say = (r) => {
       const asp = r.asp >= 0 ? `${SAFE_ASP[r.asp]}-facing` : "";
-      return `<b>${fmtM(r.m)} on slopes up to ${r.maxDeg}°</b>${asp ? `, ${asp}` : ""} (${SAFE_BAND[r.band]})${r.hit ? ", <b>on an aspect in today's avalanche problems</b>" : ""}.`;
+      return `<b>${fmtM(r.m)} on slopes up to ${r.maxDeg}°</b>${asp ? `, ${asp}` : ""} (${SAFE_BAND[r.band]})${r.hit ? `, <b>on an aspect in ${fcOf(av)} avalanche problems</b>` : ""}.`;
     };
     // Top of every planned tour (Safest way liability review 2026-11-06, alex picked "Rename + safer wording"): what it
     // is, that it can't see today's snowpack, that the call is theirs, and today's danger, before any step of the way.
@@ -4207,7 +4272,7 @@ body:not(.sport-ski) details.legend.sk-key { display: none !important; }
     // The wording itself is unchanged (Safest way liability review 2026-11-06; no forecast, alex 2026-11-09).
     const fcNow = av.none && avyFor.has(sp.line[0][0], sp.line[0][1]);
     const topWarn = `<div class="sk-warn sk-est${av.none ? " sk-nofc" : ""}">${av.none ? `<b>No avalanche forecast included.</b> ` : ""}<b>A computer's estimate, not a safe route.</b> It can't see today's snowpack, cornices or wind loading. You decide whether and where to go.
-      ${av.none ? "" : `<span class="sk-est-dg"><span>Avalanche danger${av.example ? " (example)" : " today"}:</span>${BANDS.map(([b, n]) => `<span class="sk-est-b">${n} ${chip(b)}</span>`).join("")}</span>`}${fcNow ? ` <b>A forecast is in now: tap ↻ Find again below to use it.</b>` : ""}
+      ${av.none ? "" : `<span class="sk-est-dg"><span>Avalanche danger${av.example ? " (example)" : fcWhen(av) ? ` ${esc(fcWhen(av))}` : ""}:</span>${BANDS.map(([b, n]) => `<span class="sk-est-b">${n} ${chip(b)}</span>`).join("")}</span>`}${fcNow ? ` <b>A forecast is in now: tap ↻ Find again below to use it.</b>` : ""}
       ${av.none ? `<details class="sk-est-why"><summary>Why no forecast</summary><p><span>${esc(noFcWhy(av, sp.line[0]))}</span> <span>This way is from the terrain map only. It doesn't know today's avalanche danger or avalanche problems. Check</span> ${siteLink(avySite(sp.line[0][0], sp.line[0][1]))}.</p></details>` : ""}</div>`;
     const noFc = "";
     return `<div class="sk-safe">
@@ -4237,6 +4302,7 @@ body:not(.sport-ski) details.legend.sk-key { display: none !important; }
   // is cut where it turns round or loops, so the tour doesn't follow it there and back (alex 2026-11-05).
   const noBackLine = (line) => (window.tfNoBack && line && line.length > 2 ? window.tfNoBack.clean(line, { loops: true }) : line);
   function planVia(line, name) {
+    if (!riskHas()) { riskThen(() => planVia(line, name)); return; }   // the tour agreement first (B4): Add to tour from a card, a line tapped while planning
     line = noBackLine(line);
     snap();
     const a = line[0], z = line[line.length - 1], last = plan.pts[plan.pts.length - 1];
@@ -4249,6 +4315,7 @@ body:not(.sport-ski) details.legend.sk-key { display: none !important; }
     if (!plan.fromStart) window.tfToast && window.tfToast(plan.seeding ? `${name} is in your tour. Tap the map to go on from its end.` : `${name} is in your tour, from ${ptName(n - 2, n)} to ${ptName(n - 1, n)}.`);
   }
   function planAdd(ll) {
+    if (!riskHas()) { riskThen(() => planAdd(ll)); return; }   // the tour agreement first (B4)
     if (plan.dragAt && Date.now() - plan.dragAt < 400) return;   // the end of dragging a point, not a tap
     if (plan.seeding) return;   // the picked tour's line is still going in: taps go on from its end
     if (plan.offer) { plan.offer = null; drawPlan(); renderPlan(); }
@@ -4277,6 +4344,7 @@ body:not(.sport-ski) details.legend.sk-key { display: none !important; }
   // A ski route (a freeride line) in the tour as drawn, from where it's skied (a skin track from its bottom).
   // up: the line goes in from its lower end (a skin track, or a whole tour from its parking to its top).
   function planRouteLine(r, group, title, up) {
+    if (!riskHas()) return Promise.resolve(riskThen(() => planRouteLine(r, group, title, up)));   // the tour agreement first (B4); still a promise for its callers' .finally
     return routeInfo(group || [r]).then((info) => {
       let line = info.pts.map((p) => [+p.lat.toFixed(6), +p.lon.toFixed(6)]);   // from its lower end
       if (!(up || isUphill(r))) line.reverse();                                  // skied from the top
@@ -4329,6 +4397,7 @@ body:not(.sport-ski) details.legend.sk-key { display: none !important; }
   }
   // Tap the map where you start: Plan a tour opens empty and the next tap is the start.
   function startPick(s) {
+    if (!riskHas()) { riskThen(() => startPick(s)); return; }   // the tour agreement first (B4): Go's "Where do you start?"
     if (plan.on) setPlanning(false);   // the tour that was being planned is kept first (✓ Done)
     snap();
     s.prev = planKey();
@@ -4341,6 +4410,7 @@ body:not(.sport-ski) details.legend.sk-key { display: none !important; }
   // The start ll, then the line from where it's skied (as Add to tour puts it in). The tour is kept and its card shows,
   // with its own Go.
   function startFrom(s, ll) {
+    if (!riskHas()) return Promise.resolve(riskThen(() => startFrom(s, ll)));   // the tour agreement first (B4)
     if (plan.on && plan.pts.length > 1) setPlanning(false);   // the tour that was being planned is kept first (✓ Done)
     plan.startFor = null;
     snap();
@@ -4355,7 +4425,7 @@ body:not(.sport-ski) details.legend.sk-key { display: none !important; }
       plan.seeding = ""; plan.fromStart = false;
       // The line couldn't go in (its heights didn't load): the tour from before comes back, not a lone start.
       const ok = plan.pts.length > 1;
-      if (!ok && plan.hist.length === was) { const own = plan.hist.pop(); plan.pts = JSON.parse(s.prev || own); planChanged(); }
+      if (!ok && plan.hist.length === was) { const own = plan.hist.pop(); histTour.pop(); plan.pts = JSON.parse(s.prev || own); planChanged(); }
       if (plan.on) setPlanning(false);
       renderPlan();
       if (ok) window.tfToast && window.tfToast(`${s.title} is in your tour after your start. Tap Go on your tour to follow it.`);
@@ -4377,6 +4447,7 @@ body:not(.sport-ski) details.legend.sk-key { display: none !important; }
   }
   function setPlanning(on) {
     if (plan.on === on) return;
+    if (on && !riskHas()) { riskThen(() => setPlanning(true)); return; }   // the tour agreement first (B4): every way into planning ends here
     plan.on = on;
     plan.offer = null;
     if (!on) plan.startFor = null;
@@ -4631,7 +4702,7 @@ body:not(.sport-ski) details.legend.sk-key { display: none !important; }
       <div id="skSpotWhy"></div><div id="skSpotGround"><p class="sk-note">Reading the terrain…</p></div><div id="skSpotAvy"></div><div id="skSpotSnow"></div><div id="skSpotNear"></div><div id="skSpotMin"></div>
       <div class="sk-acts sk-spotacts"><button type="button" class="sk-act" data-act="safe">Less exposed way here</button><button type="button" class="sk-act" data-act="plan">✎ Plan a tour from here</button>${shown.has("slope") ? "" : `<button type="button" class="sk-act" data-act="slope">Show slope angles</button>`}</div>`;
     el.querySelector(".sk-x").addEventListener("click", closeSpot);
-    el.querySelector("[data-act=plan]").addEventListener("click", () => { closeSpot(); setPlanning(true); planAdd(L.latLng(lat, lon)); });
+    el.querySelector("[data-act=plan]").addEventListener("click", () => riskThen(() => { closeSpot(); setPlanning(true); planAdd(L.latLng(lat, lon)); }));   // (B4: Cancel leaves the card open)
     el.querySelector("[data-act=safe]").addEventListener("click", () => { closeSpot(); if (plan.on) setPlanning(false); safeTo(lat, lon); });
     const sb = el.querySelector("[data-act=slope]");
     if (sb) sb.addEventListener("click", () => { shown.add("slope"); const off = oneGround("slope"); applySwitches(); if (off.includes("avy")) refreshAvy(); sb.remove(); });
@@ -4712,7 +4783,7 @@ body:not(.sport-ski) details.legend.sk-key { display: none !important; }
   map.on("dblclick", () => clearTimeout(offTimer));
   let dbl3d = null;
   window.addEventListener("tf:map3d", () => { const gl = window.trailMap3d; if (gl && gl !== dbl3d) { dbl3d = gl; gl.on("dblclick", () => clearTimeout(offTimer)); } });
-  $("skPlanBtn").addEventListener("click", () => { if (!plan.on && planFromSelected()) return; setPlanning(!plan.on); });
+  $("skPlanBtn").addEventListener("click", () => riskThen(() => { if (!plan.on && planFromSelected()) return; setPlanning(!plan.on); }));   // the tour agreement first (B4)
   $("skNewBtn").addEventListener("click", () => newTour());
   $("skToursBtn").addEventListener("click", () => showTours());
   // Save a point lives here on phones, so the map keeps the same four buttons in every sport
@@ -6700,8 +6771,12 @@ body:not(.sport-ski) details.legend.sk-key { display: none !important; }
     // Trailhead parking near c (km), nearest first (ask.js: where a typed tour starts when no start is said).
     parkingNear: async (c, maxKm) => { await loadSki(); return ((ski && ski.parking) || []).map((h) => ({ lat: h.lat, lon: h.lon, name: h.name || "", d: map.distance(c, [h.lat, h.lon]) })).filter((h) => h.d <= maxKm * 1000).sort((a, b) => a.d - b.d); },
     heightAt: async (lat, lon) => { const p = [{ lat, lon }]; await T.heights(p, 0, dem); return p[0].e; },
-    planSet: (pts, o) => {
+    planSet: function planSet(pts, o) {
       if (sport !== "ski") setSport("ski");
+      // Ask's "Make this tour" and a typed plan: the tour agreement first (Skiing bug hunt 2026-12-10, B4), and a tour
+      // on the map that isn't saved is asked about before it's replaced, as everywhere else (C8).
+      if (!riskHas()) { riskThen(() => planSet(pts, o)); return; }
+      if (!okToReplace()) return;
       snap();
       plan.pts = pts.map((p) => (p[2] ? [+p[0].toFixed(6), +p[1].toFixed(6), p[2].via ? { ...p[2], via: noBackLine(p[2].via) } : p[2]] : [+p[0].toFixed(6), +p[1].toFixed(6)]));
       plan.path = null; plan.fail = ""; plan.show = true; setTour(null);   // a new tour, not the saved one that was open

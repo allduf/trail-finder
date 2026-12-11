@@ -153,6 +153,9 @@
     });
     return open;
   };
+  // Already agreed on this device (and this winter, for avy)? Read at once, with no sheet: a planner that must stay in
+  // the same tap once agreed asks this first (winter.js riskHas; Skiing bug hunt 2026-12-10, B4).
+  window.tfRiskOk.has = function (kind) { return accepted(KIND[kind] ? kind : "any"); };
   window.tfRiskLine = function () {
     if (!document.getElementById("tfRiskCss")) { var st = document.createElement("style"); st.id = "tfRiskCss"; st.textContent = css; document.head.appendChild(st); }
     return '<p class="tf-risk-line">You make your own decisions and go at your own risk. Trail Finder isn\'t responsible for what happens. <a href="terms.html">Terms</a></p>';
