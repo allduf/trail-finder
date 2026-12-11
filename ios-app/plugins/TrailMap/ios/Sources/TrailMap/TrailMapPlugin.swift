@@ -67,7 +67,7 @@ public class TrailMapPlugin: CAPPlugin, CAPBridgedPlugin {
         let esri = call.getString("esri"), fr = call.getString("lang") == "fr"
         // drawn: the page's Map and Topo, drawn by the phone (map-style.js), so names read the right way up at any turn.
         let drawnNew = call.getString("drawn").map { TrailMapScreen.setDrawn($0) } ?? false
-        let lines = call.getString("lines") ?? "", dots = call.getString("dots") ?? "", dashes = call.getString("dashes") ?? ""
+        let trails = NativeTrailDiff.Sent(call)
         // under: the page's buttons, menus and cards stay on top, this map under them (see TrailMapScreen.under). Only
         // with an app whose web view lets touches through to it (App/TFBridge.swift); otherwise the screen goes on top.
         let underData = call.getString("under")
@@ -78,7 +78,7 @@ public class TrailMapPlugin: CAPPlugin, CAPBridgedPlugin {
         var extra: [String: String] = [:]
         for (k, v) in call.getObject("layers") ?? [:] { if let t = v as? String { extra[k] = t } }
         DispatchQueue.main.async {
-            if let s = self.screen { s.setData(lines: lines, dots: dots, dashes: dashes); extra.forEach { s.setLayer($0.key, $0.value) }; if drawnNew { s.setLayer("drawn", "") }; call.resolve(); return }
+            if let s = self.screen { s.setTrails(trails); extra.forEach { s.setLayer($0.key, $0.value) }; if drawnNew { s.setLayer("drawn", "") }; call.resolve(); return }
             guard let host = self.bridge?.viewController else { call.reject("No screen to show the map on"); return }
             let web = self.bridge?.webView
             let under = underData != nil && threeD && web?.responds(to: NSSelectorFromString("setTfUnderlay:")) == true
@@ -94,7 +94,7 @@ public class TrailMapPlugin: CAPPlugin, CAPBridgedPlugin {
             // scroll view (what draws the page), not the web view: in Capacitor the host's view IS the web view, and
             // this screen sits inside it.
             if !under { s.showWeb = { [weak self] on in self?.bridge?.webView?.scrollView.isHidden = !on } }
-            s.setData(lines: lines, dots: dots, dashes: dashes)
+            s.setTrails(trails)
             extra.forEach { s.setLayer($0.key, $0.value) }
             self.screen = s
             // Over the page as a child screen, not a modal (native 3D parity step 4, alex 2026-11-20): a tool's bar from
@@ -175,9 +175,9 @@ public class TrailMapPlugin: CAPPlugin, CAPBridgedPlugin {
     }
 
     @objc func update(_ call: CAPPluginCall) {
-        let lines = call.getString("lines") ?? "", dots = call.getString("dots") ?? "", dashes = call.getString("dashes") ?? ""
+        let trails = NativeTrailDiff.Sent(call)
         DispatchQueue.main.async {
-            self.screen?.setData(lines: lines, dots: dots, dashes: dashes)
+            self.screen?.setTrails(trails)
             call.resolve()
         }
     }
@@ -1101,12 +1101,15 @@ final class TrailMapScreen: UIViewController, MLNMapViewDelegate, UIGestureRecog
     }
 
     // ---------- the trails ----------
-    // The text is read off the main thread (a region's trails can be a few MB), then shown.
-    func setData(lines: String, dots: String, dashes: String) {
+    // The text is read off the main thread (a region's trails can be a few MB), then shown: the whole of it (older pages)
+    // or only what changed, on top of the trails this screen has (NativeTrailDiff.swift). One at a time, in the order
+    // sent; only the newest is shown.
+    private let trailStore = NativeTrailDiff.Store()
+    func setTrails(_ t: NativeTrailDiff.Sent) {
         parseRound += 1
-        let round = parseRound
-        DispatchQueue.global(qos: .userInitiated).async {
-            let l = TrailMapScreen.shape(lines), d = TrailMapScreen.shape(dots)
+        let round = parseRound, store = trailStore, dashes = t.dashes
+        store.queue.async {
+            let (l, d) = t.diff ? store.apply(t) : store.whole(t)
             DispatchQueue.main.async {
                 guard round == self.parseRound else { return }
                 self.lineShape = l
@@ -1118,10 +1121,6 @@ final class TrailMapScreen: UIViewController, MLNMapViewDelegate, UIGestureRecog
                 self.addDashLayers()
             }
         }
-    }
-    private static func shape(_ json: String) -> MLNShape? {
-        guard !json.isEmpty, let data = json.data(using: .utf8) else { return nil }
-        return try? MLNShape(data: data, encoding: String.Encoding.utf8.rawValue)
     }
 
     // hand: the move was made with the fingers (the page stops following the rider then, alex 2026-12-05).

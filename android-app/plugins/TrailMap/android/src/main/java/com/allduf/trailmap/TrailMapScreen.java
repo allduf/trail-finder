@@ -563,7 +563,14 @@ final class TrailMapScreen extends FrameLayout {
     }
 
     // ---------- the trails ----------
-    void setData(String lines, String dots, String dashes) {
+    // The whole text (older pages), or only what changed on top of what this screen has (NativeTrailDiff.java).
+    private final NativeTrailDiff.Store store = new NativeTrailDiff.Store();
+    void setTrails(NativeTrailDiff.Sent t) {
+        if (!t.diff) { store.clear(); setData(t.lines, t.dots, t.dashes); return; }
+        store.apply(t);
+        setData(store.linesText(), store.dotsText(), t.dashes);
+    }
+    private void setData(String lines, String dots, String dashes) {
         this.lines = lines == null || lines.isEmpty() ? EMPTY : lines;
         this.dots = dots == null || dots.isEmpty() ? EMPTY : dots;
         dashKeys = new ArrayList<>();
