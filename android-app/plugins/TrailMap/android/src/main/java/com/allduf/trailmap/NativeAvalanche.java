@@ -223,7 +223,7 @@ final class NativeAvalanche implements NativeLayer {
         LinearLayout.LayoutParams at = (LinearLayout.LayoutParams) box.getLayoutParams();
         if (isFolded()) {
             // The chip: "Avalanche", nothing else (no rating, so it can never show one out of date); in red while the
-            // card has a warning (example, expired, an old copy).
+            // card has a warning (example, expired, an old copy): an eye, or a red warning sign then, as on the iPhone.
             boolean warned = !strings(info.optJSONArray("warn")).isEmpty();
             LinearLayout chip = new LinearLayout(screen.getContext());
             chip.setOrientation(LinearLayout.HORIZONTAL);
@@ -250,9 +250,13 @@ final class NativeAvalanche implements NativeLayer {
         top.addView(label(String.join(" · ", head), 13, true, INK), new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1));
         ImageView hide = icon("slash", INK, 18);
         hide.setContentDescription(word("hide", "Hide"));
-        hide.setPadding(screen.dp(7), screen.dp(5), screen.dp(7), screen.dp(5));
+        hide.setScaleType(ImageView.ScaleType.CENTER);
         hide.setOnClickListener((v) -> setFolded(true));
-        top.addView(hide, new LinearLayout.LayoutParams(screen.dp(32), screen.dp(28)));
+        LinearLayout.LayoutParams hp = new LinearLayout.LayoutParams(screen.dp(40), screen.dp(40));
+        hp.topMargin = -screen.dp(10);   // a 40 dp touch area without making the title row taller
+        hp.bottomMargin = -screen.dp(10);
+        hp.setMarginEnd(-screen.dp(8));
+        top.addView(hide, hp);
         add(top, 4);
         for (String w : strings(info.optJSONArray("warn"))) add(label(w, 11.5f, true, Color.rgb(176, 18, 26)), 4);
         JSONArray bands = info.optJSONArray("bands");
@@ -328,6 +332,7 @@ final class NativeAvalanche implements NativeLayer {
                 }
                 TextView t = label(k.optString("t", ""), 10.5f, false, INK);
                 t.setMaxLines(1);
+                t.setEllipsize(TextUtils.TruncateAt.END);
                 t.setPadding(screen.dp(3), 0, 0, 0);
                 cell.addView(t);
                 krow.addView(cell, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1));
