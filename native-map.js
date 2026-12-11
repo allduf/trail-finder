@@ -76,7 +76,8 @@
   // open: the feature's own number; addLayer's third argument, onDetails(n, latlng), opens it here. tfNative.on(name, fn)
   // listens to a feature's own events from the native screen.
   // tfNative.skip(fn): fn(layer) true for a layer a feature sends itself (a tool's route, track or sight line,
-  // native-tools.js): it's left out of the trails here. tfNative.hit(i): the page's trail number i sent last.
+  // native-tools.js): it's left out of the trails here. tfNative.hit(i): the trail whose Leaflet number is i, among those
+  // around the view sent last (i is that number on every trail with its own tap here).
   const feats = new Map(), details = new Map(), skips = [];
   // Android (android-app/plugins/TrailMap, since 2026-11-21) gets its native 3D features one at a time: draws(key) says
   // whether this build draws a feature itself (TrailMap.features). On Android, nothing is worked out or sent for a
@@ -145,7 +146,7 @@
     skip(fn, key = "tools") { if (typeof fn === "function") skips.push({ fn, key: String(key) }); },
     hit: (i) => hits.get(i) || null,
     // trails(): the trails the native map is given now, whole (the phone test checks a trailDiff build ends up the same).
-    trails: () => snapshot(),
+    trails: () => whole(collect(false)),
     // backOut(): Android's Back with nothing of the page's left to close (native.js): native 3D under the page closes its
     // own card if one shows, else goes back to the flat map (true), as the 2D button does.
     // On the one map (Winter, below): flat is the 2D map, so Back goes on as on the flat map; tipped, Back tips it down.
@@ -212,7 +213,8 @@
 
   // What the flat map shows around the view (2 screens each way), for the native map: one GeoJSON feature per layer,
   // under its Leaflet number (k; i too when it has its own tap here, tfNative.hit). Each layer's feature text is kept
-  // and made again only when the layer changed (its look, its points, its name, 2D/3D), so a move that brings a few new
+  // and made again only when the layer changed (its look, its points, its name, 2D/3D: points are told apart by their
+  // array, count and bounds, so a line's points change through setLatLngs / addLatLng, never one edited in place), so a move that brings a few new
   // trails into the box costs only those few (alex 2026-12-11: a move sent the whole 0.7-1.5 MB again).
   const made = new WeakMap();
   const points = (a) => (!a.length || !Array.isArray(a[0]) ? a.length : a.reduce((n, x) => n + points(x), 0));
@@ -265,7 +267,8 @@
     return { dot: false, d, json: JSON.stringify({ type: "Feature", geometry: { type: "MultiLineString", coordinates: parts }, properties: base }) };
   }
   // { lines, dots: Map of k -> feature text, in the flat map's own order (Leaflet numbers, lowest first), dashes }.
-  function collect() {
+  // keep false: hits (what a tap opens) stay as last sent.
+  function collect(keep = true) {
     const lines = new Map(), dots = new Map(), dashes = new Set(), tapped = new Map();
     const near = map.getBounds().pad(2), hidden = new Map();
     const paneHidden = (o) => {
@@ -287,13 +290,12 @@
       if (f.d) dashes.add(f.d);
       if (tap) tapped.set(k, l);
     });
-    hits = tapped;
+    if (keep) hits = tapped;
     return { lines, dots, dashes: [...dashes].join("|") };
   }
   const fc = (m) => '{"type":"FeatureCollection","features":[' + [...m.values()].join(",") + "]}";
   // The whole of it as text (an app build before trailDiff, and alex's own checks).
   const whole = (c) => ({ lines: fc(c.lines), dots: fc(c.dots), dashes: c.dashes });
-  function snapshot() { return whole(collect()); }
   // An app build with "trailDiff" (NativeTrailDiff.swift / .java) keeps the trails it was sent and takes only what
   // changed: addLines / addDots ("k<tab>feature" a line, a k already there is replaced), gone ("k,k,..." taken off),
   // reset (start from nothing) and dashes, as before. Same trails on screen, a few KB instead of the whole again.

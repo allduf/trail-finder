@@ -539,7 +539,7 @@ for (const [sp, name] of LAPTOP_SPORTS) {
 }
 if (base && (!process.env.ONLY || process.env.ONLY.split(",").includes("laptop")) && LAPTOP_SPORTS.some(([sp]) => head[`${sp}:stalls`] == null))
   problems.push(`the laptop turn couldn't be measured in ${LAPTOP_SPORTS.filter(([sp]) => head[`${sp}:stalls`] == null).map(([, n]) => n).join(", ")}`);
-const missing = ["open", "worst", "heap", "mtb"].filter((k) => head[k] == null && (!process.env.ONLY || process.env.ONLY.includes({ open: "opening", worst: "turning", heap: "memory", mtb: "switches" }[k])));
+const missing = ["open", "worst", "heap", "mtb", "nkb"].filter((k) => head[k] == null && (!process.env.ONLY || process.env.ONLY.includes({ open: "opening", worst: "turning", heap: "memory", mtb: "switches", nkb: "native" }[k])));
 if (missing.length) problems.push(`this change couldn't be measured (${missing.join(", ")}): ${errors.filter((e) => e.startsWith("this change")).slice(0, 2).join("; ")}`);
 
 const row = (name, k, unit) => `| ${name} | ${M.map((m) => (m[k] == null ? "?" : `${m[k]}${unit}`)).join(" | ")} |`;

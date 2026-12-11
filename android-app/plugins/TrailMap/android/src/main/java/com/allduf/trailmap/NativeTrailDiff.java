@@ -3,6 +3,9 @@ package com.allduf.trailmap;
 import com.getcapacitor.PluginCall;
 import java.util.Map;
 import java.util.TreeMap;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.function.BiConsumer;
 import org.maplibre.android.maps.Style;
 
 // Only the trails that changed (alex 2026-12-11, "Speed up trails in native 3D"): the page (native-map.js) sent the
@@ -30,9 +33,17 @@ final class NativeTrailDiff implements NativeLayer {
 
     // The trails the screen has, by the page's number, in its order (lowest first: the flat map's own drawing order).
     static final class Store {
+        // Used only on one thread, shared by every screen (one change at a time, in the order sent).
+        private static final ExecutorService thread = Executors.newSingleThreadExecutor();
         private final TreeMap<Long, String> lines = new TreeMap<>(), dots = new TreeMap<>();
-        void clear() { lines.clear(); dots.clear(); }
-        void apply(Sent s) {
+        // A whole text came (an older page): the kept trails go, in their turn.
+        void forget() { thread.execute(this::clear); }
+        // The changes applied, then done(lines, dots) with the whole text they make (on the store's thread).
+        void apply(Sent s, BiConsumer<String, String> done) {
+            thread.execute(() -> { change(s); done.accept(text(lines), text(dots)); });
+        }
+        private void clear() { lines.clear(); dots.clear(); }
+        private void change(Sent s) {
             if (s.reset) clear();
             if (s.gone != null && !s.gone.isEmpty()) for (String k : s.gone.split(",")) {
                 try { Long n = Long.parseLong(k.trim()); lines.remove(n); dots.remove(n); } catch (NumberFormatException ignored) {}
@@ -52,8 +63,6 @@ final class NativeTrailDiff implements NativeLayer {
                 at = end + 1;
             }
         }
-        String linesText() { return text(lines); }
-        String dotsText() { return text(dots); }
         private static String text(TreeMap<Long, String> m) {
             int size = 48;
             for (String f : m.values()) size += f.length() + 1;
