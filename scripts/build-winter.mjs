@@ -933,8 +933,11 @@ function normalizeForecast(p) {
 }
 // The API sometimes gives an area's id as its name.
 const areaName = (v) => { const s = text(v); return /^[0-9a-f]{24,}$/i.test(s) ? "" : s; };
-// Area outlines: GeoJSON (Multi)Polygons -> rings of [lat, lon, ...] simplified to ~150 m (~600 m outside the region).
-function areaRings(geom, tol = 150) {
+// Area outlines: GeoJSON (Multi)Polygons -> rings of [lat, lon, ...] simplified to ~25 m (~600 m outside the region).
+// 25 m since the Skiing bug hunt 2026-12-10 (C4; was 150 m: up to 150 m of ground beside an area line was painted with
+// the neighbour's rating). Must stay the same number as winter.js acSimplify(), which says what it costs (the file
+// goes from 156 to 182 KB, 47.5 to 55.2 KB as sent; painting is no slower).
+function areaRings(geom, tol = 25) {
   const polys = geom?.type === "MultiPolygon" ? geom.coordinates : geom?.type === "Polygon" ? [geom.coordinates] : [];
   return polys.map((poly) => flat(poly[0].map(([x, y]) => ({ lat: y, lon: x })), tol)).filter((r) => r.length >= 8);
 }

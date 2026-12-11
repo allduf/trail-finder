@@ -3075,7 +3075,7 @@
      "by": "Gros Morne Cooperating Association with Parks Canada"
     }
    ],
-   "rules": "Gros Morne National Park.",
+   "rules": "Gros Morne National Park: a park pass is needed.",
    "forecast": "ac",
    "links": [
     {
@@ -3085,8 +3085,13 @@
     {
      "t": "Parks Canada: Gros Morne ski huts",
      "u": "https://parks.canada.ca/pn-np/nl/grosmorne/activ/experiences/bc-ski-ap/vi"
+    },
+    {
+     "t": "Parks Canada: Gros Morne National Park",
+     "u": "https://parks.canada.ca/pn-np/nl/grosmorne"
     }
-   ]
+   ],
+   "sub": "Corner Brook-Gros Morne-Northern Peninsula"
   },
   {
    "id": "bonne-bay",
@@ -3163,25 +3168,6 @@
     {
      "t": "Parks Canada: Cape Breton Highlands National Park",
      "u": "https://parks.canada.ca/pn-np/ns/cbreton"
-    }
-   ]
-  },
-  {
-   "id": "tablelands",
-   "name": "Tablelands (Gros Morne)",
-   "prov": "NL",
-   "region": "Newfoundland",
-   "lat": 49.4377,
-   "lon": -57.9864,
-   "about": "A bare, flat-topped plateau of orange rock above Bonne Bay in Gros Morne National Park, with bowls and gullies off its edges: the best-known backcountry skiing in Newfoundland, about an hour north of Marble Mountain.",
-   "access": "Route 431 from Wiltondale toward Trout River; park at the Tablelands trailhead.",
-   "rules": "Gros Morne National Park: a park pass is needed. Avalanche terrain on the plateau's edges.",
-   "forecast": "ac",
-   "sub": "Corner Brook-Gros Morne-Northern Peninsula",
-   "links": [
-    {
-     "t": "Parks Canada: Gros Morne National Park",
-     "u": "https://parks.canada.ca/pn-np/nl/grosmorne"
     }
    ]
   },

@@ -179,9 +179,11 @@
       hi: day("temperature_2m_max"), lo: day("temperature_2m_min"), pop: day("precipitation_probability_max"), wet: day("precipitation_sum"), wind: day("wind_speed_10m_max"), gust: day("wind_gusts_10m_max"),
       dir: day("wind_direction_10m_dominant"), rise: day("sunrise") ? at(day("sunrise")) : null, set: day("sunset") ? at(day("sunset")) : null };
   }
-  const cm = (v) => (v == null ? "–" : v < 0.5 ? "0 cm" : `${Math.round(v)} cm`);
-  const mm = (v) => (v == null ? "–" : v < 0.5 ? "0 mm" : `${Math.round(v)} mm`);
-  const deg = (v) => (v == null ? "–" : `${Math.round(v)}°C`);
+  // Skiing bug hunt 2026-12-10: inches, °F and feet when imperial is on (units.js); metric text as before otherwise.
+  const U = () => (window.tfUnits && window.tfUnits.imp() ? window.tfUnits : null);
+  const cm = (v) => (v == null ? "–" : U() ? U().snow(v < 0.5 ? 0 : v) : v < 0.5 ? "0 cm" : `${Math.round(v)} cm`);
+  const mm = (v) => (v == null ? "–" : U() ? U().rain(v < 0.5 ? 0 : v) : v < 0.5 ? "0 mm" : `${Math.round(v)} mm`);
+  const deg = (v) => (v == null ? "–" : U() ? `${Math.round(U().temp(v))}${U().tempUnit()}` : `${Math.round(v)}°C`);
   const kv = (k, v) => `<div class="tdy-kv"><span>${esc(k)}</span><b>${[].concat(v).map((x) => `<span>${esc(x)}</span>`).join("")}</b></div>`;   // v: text, or pieces that translate on their own
   const windWord = (s) => (s.wind == null ? "" : s.wind < 5 ? "Wind light" : `Wind from ${compass(s.dir)}, up to ${Math.round(s.wind)} km/h${s.gust >= 40 ? `, gusts ${Math.round(s.gust)}` : ""}`);
   const row = (i, name, why, d, extra = "") => `<li><button type="button" data-go="${i}"><span class="tdy-top"><b>${esc(name)}</b>${d != null ? `<em>${esc(fmtKm(d))}</em>` : ""}</span>${[].concat(why || []).filter(Boolean).map((w) => `<small>${esc(w)}</small>`).join("")}${extra}</button></li>`;
@@ -236,7 +238,7 @@
       brief: (s, u) => ((u = upOf(s, u)) ? [["New snow up high, last 24 h", cm(u.s.snowPast)], ["Snow forecast up high, next 24 h", cm(u.s.snowNext)], ["High and low up high", `${deg(u.s.hi)} / ${deg(u.s.lo)}`]]
         : [["New snow, last 24 h", cm(s.snowPast)], ["Snow forecast, next 24 h", cm(s.snowNext)], ["High and low", `${deg(s.hi)} / ${deg(s.lo)}`]]),
       here: (s, u) => (u = upOf(s, u), `${s ? kv("New snow, last 24 h", cm(s.snowPast)) + kv("Snow forecast, next 24 h", cm(s.snowNext)) + kv("High and low", `${deg(s.hi)} / ${deg(s.lo)}`) : ""}`
-        + (u ? `<p class="tdy-up"><span>Up high, at ${esc(`${Math.round(u.hiM).toLocaleString("en-CA")} m`)}</span> <span>(where the alpine starts in this avalanche forecast area, an estimate)</span></p>`
+        + (u ? `<p class="tdy-up"><span>Up high, at ${esc(U() ? U().ele(u.hiM) : `${Math.round(u.hiM).toLocaleString("en-CA")} m`)}</span> <span>(where the alpine starts in this avalanche forecast area, an estimate)</span></p>`
           + kv("New snow, last 24 h", cm(u.s.snowPast)) + kv("Snow forecast, next 24 h", cm(u.s.snowNext)) + kv("High and low", `${deg(u.s.hi)} / ${deg(u.s.lo)}`) : "")
         + avyLine(avys[0])),
       why: (x, s, k) => snow(s),
@@ -390,7 +392,7 @@
     if (err) retry(); else c.retried = false;
     // The short line under the title: two or three of the same numbers as the top of the card, each with its name
     // (a number the weather didn't give is left out).
-    const brief = wx[0] && S.brief ? S.brief(wx[0], up).filter((p) => p && p[1] != null && p[1] !== "" && !/^[–\s/°C]*$/.test(p[1])) : [];
+    const brief = wx[0] && S.brief ? S.brief(wx[0], up).filter((p) => p && p[1] != null && p[1] !== "" && !/^[–\s/°CF]*$/.test(p[1])) : [];
     q(".tdy-sum").innerHTML = err ? `<span>${esc(err)}</span>` : brief.length ? brief.map(([k2, v]) => `<span><span>${esc(k2)}</span>: <b>${esc(v)}</b></span>`).join(" · ") : `<span>${esc(W.near)}</span>`;
     if (!full) return;   // the lists fill when the card opens
     let k = 1;
