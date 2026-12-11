@@ -45,7 +45,7 @@ Live status isn't available yet ||| L'état en direct n'est pas encore disponibl
 Slackcountry (gates out of the resort) ||| Slackcountry (barrières de sortie)
 Rogers Pass permit areas ||| Secteurs à permis du col Rogers
 Ski areas ||| Domaines skiables
-Ski heatmap ||| Carte de chaleur du ski
+Ski heatmap ||| Carte thermique du ski
 None yet: record or import them in My rides ||| Aucune pour l'instant : enregistrez-les ou importez-les dans Mes sorties
 Record ||| Enregistrer
 2D map ||| Carte 2D
@@ -54,8 +54,8 @@ My tours ||| Mes sorties de ski
 Avalanche ||| Avalanche
 Touring ||| Randonnée
 Cabin trip ||| Séjour en refuge
-No danger ratings yet: it's early season ||| Pas encore d'indices de danger : c'est le début de saison
-No danger ratings yet: it's early season. ||| Pas encore d'indices de danger : c'est le début de saison.
+No danger ratings yet: it's early season ||| Pas encore d'indices de danger : c'est le début de la saison
+No danger ratings yet: it's early season. ||| Pas encore d'indices de danger : c'est le début de la saison.
 backcountry ||| hors-piste
 Nordic ||| Fond
 and snowshoe ||| et raquette

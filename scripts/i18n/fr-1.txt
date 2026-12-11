@@ -55,7 +55,7 @@ Sharp outdoor (vector) ||| Plein air net (vectoriel)
 Skiing layers ||| Couches de ski
 Backcountry ||| Hors-piste
 Avalanche and terrain ||| Avalanche et terrain
-Avalanche risk ||| Risque d'avalanche
+Avalanche risk ||| Danger d'avalanche
 Snow and weather ||| Neige et météo
 Nordic and snowmobile ||| Ski de fond et motoneige
 Resorts ||| Stations
@@ -144,7 +144,7 @@ Any trail, old or new. Typos are OK. ||| N'importe quel sentier, ancien ou nouve
 Where is it? ||| Où est-ce?
 (optional, makes it faster) ||| (facultatif, plus rapide)
 All areas ||| Toutes les zones
-Go ||| Go
+Go ||| Aller
 within ||| à moins de
 Prime loam now ||| Loam parfait maintenant
 Or show every trail of these levels (tap several), or only unofficial or alpine ones ||| Ou afficher tous les sentiers de ces niveaux (touchez-en plusieurs), ou seulement les non officiels ou alpins
@@ -234,7 +234,7 @@ It helps you plan; it doesn't replace avalanche training, the full forecast on a
 Tap the map ||| Touchez la carte
 for the zone, what's open today, draws, and whether it's Crown land, private, a park or a no-shooting town. ||| pour la zone, ce qui est ouvert aujourd'hui, les tirages au sort, et si c'est une terre publique, privée, un parc ou une ville où il est interdit de tirer.
 Wind and light ||| Vent et lumière
-: the orange cone shows where your scent goes. The light card has legal light, sun, moon and ⏰ alarms. ||| : le cône orange montre où va votre odeur. La carte lumière donne la lumière légale, le soleil, la lune et les ⏰ alarmes.
+: the orange cone shows where your scent goes. The light card has legal light, sun, moon and ⏰ alarms. ||| : le cône orange montre où va votre odeur. La carte lumière donne les heures légales de chasse, le soleil, la lune et les ⏰ alarmes.
 Top buttons ||| Boutons du haut
 : My spot, Save a point, My hunts, Mark my truck and Back to truck, Track. ||| : Ma position, Enregistrer un point, Mes chasses, Marquer mon camion et Retour au camion, Trace.
 Drop pin ||| Placer une épingle
@@ -406,7 +406,7 @@ Gravel and back roads graded for your bike ||| Routes de gravier et chemins de c
 Map of trails ||| Carte des sentiers
 Zoom in ||| Zoom avant
 Zoom out ||| Zoom arrière
-Map faces north. Turn it with two fingers, or right-drag (Ctrl+drag) with a mouse ||| La carte pointe au nord. Tournez-la avec deux doigts, ou glisser-droit (Ctrl+glisser) avec une souris
+Map faces north. Turn it with two fingers, or right-drag (Ctrl+drag) with a mouse ||| La carte pointe au nord. Tournez-la avec deux doigts, ou faites glisser avec le bouton droit (ou Ctrl) à la souris
 Clear selection (Esc) ||| Effacer la sélection (Échap)
 Clear selection ||| Effacer la sélection
 Colour the trails by ||| Colorer les sentiers selon
@@ -527,7 +527,7 @@ Tap the trails you want to ride; the app builds the ride through them ||| Touche
 Tap points on the map; the route follows the trails between them ||| Touchez des points sur la carte; le trajet suit les sentiers entre eux
 Pedal or shuttle ||| Pédaler ou navette
 Ride all of it, climbs included ||| Tout rouler, montées comprises
-A 4x4 pickup drives you up the open forest roads; you ride from where it stops ||| Un pick-up 4x4 vous monte par les chemins forestiers ouverts; vous roulez depuis là où il s'arrête
+A 4x4 pickup drives you up the open forest roads; you ride from where it stops ||| Une camionnette 4x4 vous monte par les chemins forestiers ouverts; vous roulez depuis là où elle s'arrête
 End the ride back at the start ||| Finir la sortie au point de départ
 Send this ride to a friend: the link opens it in their app ||| Envoyer cette sortie à un ami : le lien l'ouvre dans son appli
 you@example.com ||| vous@exemple.com

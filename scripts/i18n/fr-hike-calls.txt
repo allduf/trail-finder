@@ -1,6 +1,6 @@
 Trails, grades and heights come from OpenStreetMap and Open-Meteo and can be wrong or out of date. Snow amounts are a weather model's guess. Parks change their passes and closures often: check the park's own page. AdventureSmart lists what to bring and how to leave a trip plan: ||| Les sentiers, cotes et altitudes viennent d'OpenStreetMap et d'Open-Meteo et peuvent être faux ou périmés. Les quantités de neige sont une estimation d'un modèle météo. Les parcs changent souvent leurs laissez-passer et fermetures : consultez la page du parc. AdventureSmart indique quoi apporter et comment laisser un plan de sortie :
 The essentials (AdventureSmart) ||| L'essentiel à apporter (AdventureSmart)
-A clear path, easy footing ||| Un sentier bien tracé, au pied facile
+A clear path, easy footing ||| Un sentier bien tracé, facile sous le pied
 Grade from the trail's manager: ||| Cote du gestionnaire du sentier :
 Avalanche danger today (Avalanche Canada) ||| Danger d'avalanche aujourd'hui (Avalanche Canada)
 The last avalanche forecast here has run out, so no rating is shown. ||| La dernière prévision d'avalanche ici est expirée, donc aucun indice n'est affiché.

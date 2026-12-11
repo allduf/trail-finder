@@ -20,6 +20,9 @@ for (const f of readdirSync(here).filter((f) => /^fr-.*\.txt$/.test(f)).sort())
 const moreDir = new URL("rules.d/", here);
 const more = (existsSync(moreDir) ? readdirSync(moreDir).filter((f) => f.endsWith(".js")).sort() : [])
   .map((f) => `  // ---- from scripts/i18n/rules.d/${f} ----\n${readFileSync(new URL(f, moreDir), "utf8")}\n`).join("");
+// rules.js ends with a rule that takes every text (turn by turn directions) and the translator knows it as the last
+// one: these go in before it, and it stays last.
+const moreIn = more ? `  var LAST_RULE = R.pop();\n${more}  R.push(LAST_RULE);\n` : "";
 const out = `// French for the app (alex, 2026-10-30). Made by scripts/i18n/build.mjs from scripts/i18n/: edit the word lists there,
 // not this file. Loaded by i18n.js only when the app is in French.
 (function () {
@@ -27,7 +30,7 @@ const out = `// French for the app (alex, 2026-10-30). Made by scripts/i18n/buil
   if (!window.tfLang) return;
   var D = ${JSON.stringify(D, null, 0).replace(/","/g, '",\n    "')};
 ${readFileSync(new URL("rules.js", here), "utf8")}
-${more}${readFileSync(new URL("engine.js", here), "utf8")}})();
+${moreIn}${readFileSync(new URL("engine.js", here), "utf8")}})();
 `;
 writeFileSync(new URL("i18n-fr.js", root), out);
 console.log(`i18n-fr.js: ${Object.keys(D).length} phrases, ${Math.round(out.length / 1024)} KB` +
