@@ -222,8 +222,8 @@ final class NativeAvalanche implements NativeLayer {
         box.setVisibility(View.VISIBLE);
         LinearLayout.LayoutParams at = (LinearLayout.LayoutParams) box.getLayoutParams();
         if (isFolded()) {
-            // The chip: "Avalanche", nothing else (no rating, so it can never show one out of date); in red while the
-            // card has a warning (example, expired, an old copy): an eye, or a red warning sign then, as on the iPhone.
+            // The chip: "Avalanche", nothing else (no rating, so it can never show one out of date). With a
+            // warning on the card (example, expired, an old copy) a red warning sign in place of the eye, as on the iPhone.
             boolean warned = !strings(info.optJSONArray("warn")).isEmpty();
             LinearLayout chip = new LinearLayout(screen.getContext());
             chip.setOrientation(LinearLayout.HORIZONTAL);
