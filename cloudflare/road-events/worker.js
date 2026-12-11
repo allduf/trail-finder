@@ -44,30 +44,37 @@ const IN = {
   nl: (la, lo) => la > 46.5 && la < 60.5 && lo > -67.9 && lo < -52.5, yt: (la, lo) => la > 59.9 && la < 69.7 && lo < -123.7 && lo > -141.1,
 };
 
-// One province: its events, or an error. At most 45 requests (the free plan allows 50 a run).
-async function site(prov, base) {
+// One province: its events, or an error (then the province's last good events stay). At most 45 requests (the free
+// plan allows 50 a run) and 90 seconds, so a slow site is done before the next province's run writes the file.
+async function site(prov, base, until) {
   let left = 45;
-  const get = async (url, json = true) => {
+  const once = async (url, json) => {
     if (--left < 0) throw new Error("too many requests for one run");
-    const r = await fetch(url, { headers: { "User-Agent": UA, Accept: json ? "application/json" : "text/html" }, signal: AbortSignal.timeout(20000) });
+    const ms = Math.min(15000, until - Date.now());
+    if (ms < 1000) throw new Error("out of time for this run");
+    const r = await fetch(url, { headers: { "User-Agent": UA, Accept: json ? "application/json" : "text/html" }, signal: AbortSignal.timeout(ms) });
     if (r.status === 404) return null;
     if (!r.ok) throw new Error(`HTTP ${r.status} for ${new URL(url).pathname.slice(0, 60)}`);
     return json ? r.json() : r.text();
   };
+  // A hiccup gets one more try.
+  const get = (url, json = true) => once(url, json).catch(() => new Promise((ok) => setTimeout(ok, 1500)).then(() => once(url, json)));
   const page = await get(`${base}/map`, false);
   const layers = [...new Set([...String(page || "").matchAll(/data-layerid="([^"]+)"/g)].map((m) => m[1]))].filter((l) => WANT.test(l));
   if (!layers.length) throw new Error("no layers on the map page");
   const out = [];
   let read = 0;
   for (const layer of layers) {
-    const icons = await get(`${base}/map/mapIcons/${layer}`).catch(() => undefined);
-    if (icons === undefined) continue;
+    // A layer that can't be read fails the province: half a list would look like "no closures there".
+    const icons = await get(`${base}/map/mapIcons/${layer}`);
+    if (!icons || !Array.isArray(icons.item2)) continue;   // the site has no such layer (404)
     read++;
-    const spots = new Map(((icons && icons.item2) || []).map((x) => [String(x.itemId), x.location]));
+    const spots = new Map(icons.item2.map((x) => [String(x.itemId), x.location]));
     if (!spots.size) continue;
     const q = encodeURIComponent(JSON.stringify({ columns: [], start: 0, length: 2000 }));
-    const list = await get(`${base}/List/GetData/${layer}?query=${q}&lang=en`).catch(() => null);
-    const rows = new Map(((list && list.data) || []).map((r) => [String(r.id), r]));
+    const list = await get(`${base}/List/GetData/${layer}?query=${q}&lang=en`);
+    if (!list || !Array.isArray(list.data)) throw new Error(`no list for ${layer}`);
+    const rows = new Map(list.data.map((r) => [String(r.id), r]));
     for (const [id, at] of spots) {
       const r = rows.get(id);
       if (!r || !at || r.showOnMap === false || !IN[prov](at[0], at[1])) continue;
@@ -81,36 +88,36 @@ async function site(prov, base) {
     }
   }
   if (!read) throw new Error("no layer could be read");
-  // Same spot and text twice (an event listed in two layers): keep one, the closed one first.
-  const seen = new Set(), keep = [];
-  out.sort((a, b) => b[4] - a[4]).forEach((e) => { const k = `${e[0].toFixed(3)},${e[1].toFixed(3)},${e[6].slice(0, 60)}`; if (!seen.has(k)) { seen.add(k); keep.push(e); } });
+  // Same spot and text twice (an event listed in two layers): keep one, every lane closed first, then closed at set
+  // times, then a ramp only, then open.
+  const seen = new Set(), keep = [], rank = [3, 0, 2, 1];
+  out.sort((a, b) => rank[a[4]] - rank[b[4]]).forEach((e) => { const k = `${e[0].toFixed(3)},${e[1].toFixed(3)},${e[6].slice(0, 60)}`; if (!seen.has(k)) { seen.add(k); keep.push(e); } });
   return keep;
 }
 
-async function run(env, when, only) {
-  const prov = only || PROVS[Math.floor(when / 120e3) % PROVS.length];
+async function run(env, when) {
+  const prov = PROVS[Math.floor(when / 120e3) % PROVS.length];
+  let list = null, err = "";
+  try { list = await site(prov, SITES[prov], Date.now() + 90e3); }
+  catch (e) { err = String(e && e.message || e).slice(0, 120); }
+  // The file is read only now, after the slow part, and only this province's part of it changes: a run that took long
+  // can't put back an older copy of another province.
   const old = await env.LIVE.get(KEY).then((o) => (o ? o.json() : null)).catch(() => null);
-  const file = old && old.v === 1 && old.read ? old : { v: 1, read: {}, ok: {}, ev: [], err: {} };
+  const file = old && old.v === 1 && old.read ? old : { v: 1, read: {}, ok: {}, ev: [] };
   file.err = file.err || {};
-  let note;
-  try {
-    const list = await site(prov, SITES[prov]);
+  if (list) {
     file.ev = file.ev.filter((e) => e[2] !== prov).concat(list);
     file.ok[prov] = list.length;
     file.read[prov] = new Date(when).toISOString();
     delete file.err[prov];
-    note = `${prov}: ${list.length} events`;
-  } catch (e) {
-    file.err[prov] = String(e && e.message || e).slice(0, 120);   // the last good events of this province stay
-    note = `${prov}: failed (${file.err[prov]})`;
-  }
+  } else file.err[prov] = err;   // the last good events of this province stay, for up to an hour
   file.built = new Date(when).toISOString();
   file.failed = PROVS.filter((p) => !(when - Date.parse(file.read[p] || "") < STALE));
   // An hour after its last good read, a province's events are dropped: the page then says it wasn't read.
   file.ev = file.ev.filter((e) => !file.failed.includes(e[2]));
+  file.failed.forEach((p) => { delete file.ok[p]; });
   await env.LIVE.put(KEY, JSON.stringify(file), { httpMetadata: { contentType: "application/json", cacheControl: "public, max-age=120" } });
-  console.log(note);
-  return note;
+  console.log(list ? `${prov}: ${list.length} events` : `${prov}: failed (${err})`);
 }
 
 export default {
