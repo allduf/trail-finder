@@ -392,6 +392,8 @@
     [/^Draw only: (.+)$/, "Tirage seulement : $1"],
     [/^LEH zone: (.+)$/, function (m, s) { return "Zone d'accès limité (LEH) : " + tl(s); }],
     [/^(.+) \(draw\)$/, function (m, s) { return tt(s) + " (tirage)"; }],
+    [/^(.+) \(permit\)$/, function (m, s) { return tt(s) + " (permis)"; }],
+    [/^(.+) \(tag\)$/, function (m, s) { return tt(s) + " (étiquette)"; }],
     // Manitoba seasons (hunting.js mbHtml, mbFoot)
     [/^Licence notes in GHA (.+)$/, "Notes sur les permis, zone de chasse $1"],
     [/^Big game dates typed in from the$/, "Dates du gros gibier saisies à partir du"],
@@ -474,9 +476,12 @@
     [/^This forecast expired (.+)$/, "Cette prévision a expiré le $1"],   // its start, on the line above the map
     [/^Saved copy from (.+): a newer forecast may be out\. Check ([\w.]+) before you go\.$/, "Copie enregistrée du $1 : une prévision plus récente peut être parue. Consultez $2 avant de partir."],
     [/^Avalanche: (.+)$/, function (m, a) { return "Avalanche : " + tw(a); }],
-    [/^Seasons in (.+)$/, "Saisons en $1"],
+    [/^Seasons in (.+?)(:?)$/, function (m, z, c) { return "Saisons en " + z + (c ? " :" : ""); }],
     [/^Limited entry hunts in (.+): (\d+) · best odds (.+)$/, "Chasses à tirage en $1 : $2 · meilleures chances $3"],
-    [/^Limited entry zone: (.+)$/, "Zone à tirage : $1"],
+    [/^Limited entry zone: (.+)$/, function (m, l) { return "Zone à tirage : " + tl(l); }],
+    [/^Region (\d+) (.+?), game management zone (\w+)\. Bag limits and closures:$/, "Région $1 $2, zone de gestion du gibier $3. Limites de prises et fermetures :"],
+    [/^Region (\d+) (.+?)\. Bag limits and closures:$/, "Région $1 $2. Limites de prises et fermetures :"],
+    [/^Region (\d+) synopsis \(PDF\)$/, "Synopsis de la région $1 (PDF)"],
     [/^Harvest in (.+): (.+) success$/, "Récolte en $1 : succès $2"],
     [/^(\d+) in view\. Green: normal flow, light green: low, orange: very low or high, red: blown out, grey: no reading\. Tap one for more$/, "$1 à l'écran. Vert : débit normal, vert pâle : bas, orange : très bas ou haut, rouge : en crue, gris : pas de lecture. Touchez-en un pour plus"],
     [/^([\d.,]+ km) · (boat launch|fishing spot), (.+)$/, function (m, d, k, r) { return d + " · " + (k === "boat launch" ? "mise à l'eau" : "endroit de pêche") + ", " + r; }],
@@ -511,6 +516,12 @@
     })(),
     [new RegExp("^(.+?): (?:(.+?), )?(" + MONRE + " \\d.*)$"), function (m, w, a, d) { return tt(w) + " : " + (a ? tt(a) + ", " : "") + dt(d); }],
     [new RegExp("^" + MONRE + " \\d.*(?: to | - )" + MONRE + " \\d.*$"), function (m) { return dt(m); }],
+    // A season row with no licence type: "Bucks, Sept 10 - Nov 30" (Fable Hunting bug hunt C1, 2026-12-10).
+    [new RegExp("^([A-Z][^:]*?), (" + MONRE + " \\d.*)$"), function (m, a, d) { return tt(a) + ", " + dt(d); }],
+    // Light and moon: "0 h 10 to 2 h 10, 12 h 40 to 14 h 40" (major feeding times) and "· rises 10 h 01, sets 17 h 15".
+    [/^(\d{1,2} h \d{2}) to (\d{1,2} h \d{2})((?:, \d{1,2} h \d{2} to \d{1,2} h \d{2})*)$/, function (m) { return m.replace(/ to /g, " à "); }],
+    [/^· rises (.+), sets (.+)$/, "· lever $1, coucher $2"],
+    [/^(\S+) (New moon|Waxing crescent|First quarter|Waxing gibbous|Full moon|Waning gibbous|Last quarter|Waning crescent), (\d+)%$/, function (m, i, p, n) { return i + " " + tt(p) + ", " + n + " %"; }],
     [/^(\d+) a day$/, "$1 par jour"],
     [/^(\d+) in all$/, "$1 en tout"],
     [/^(\d+) (?:cm|mm) or more$/, function (m) { return m.replace("or more", "ou plus"); }],

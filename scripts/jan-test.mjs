@@ -49,5 +49,54 @@ ok(n && n.no === "115" && /^Mountain base: \+2°C/.test(n.text) && !JA.test(n.te
 ok(parsePost(JSON.parse(F("niseko-115.json"))[0], Date.parse("2026-12-10T12:00:00Z")) === null, "last season's Niseko report dropped");
 ok(parsePost({ ...JSON.parse(F("niseko-115.json"))[0], title: { rendered: "Season start notice" } }, Date.parse("2026-03-31T12:00:00Z")) === null, "a Niseko post that isn't a numbered report is not shown");
 
+// Emergency number by place (2026-12-10: the app said "call 911" in Japan): risk.js tfSOS, read without a page.
+{
+  const w = {}, stub = { addEventListener() {}, createElement: () => ({}), head: { appendChild() {} }, body: { appendChild() {} }, querySelector: () => null };
+  try { new Function("window", "document", "localStorage", "addEventListener", readFileSync(new URL("../risk.js", import.meta.url), "utf8"))(w, stub, { getItem: () => null, setItem() {} }, () => {}); } catch {}
+  const jp = w.tfSOS && w.tfSOS(42.86, 140.70), ca = w.tfSOS && w.tfSOS(50.12, -122.95);
+  ok(jp && jp.jp && jp.tel === "110" && /119/.test(jp.call) && !/911/.test(jp.call), `Niseko emergency: ${jp && jp.call}`);
+  ok(ca && !ca.jp && ca.tel === "911", `Whistler emergency: ${ca && ca.call}`);
+}
+
+// Weather in Japan (2026-12-10, alex's trip): the cross-check asks JMA's model there instead of Environment Canada's
+// global one, still three models; Canada stays GEM, ECMWF, GFS. wxcheck.js read without a page.
+{
+  const w = {}, stub = { createElement: () => ({}), head: { appendChild() {} }, documentElement: { appendChild() {} } };
+  try { new Function("window", "document", readFileSync(new URL("../wxcheck.js", import.meta.url), "utf8"))(w, stub); } catch {}
+  const X = w.tfWx, m = (la, lo) => X && X.withModels && new URL(X.withModels(`https://api.open-meteo.com/v1/forecast?latitude=${la}&longitude=${lo}&daily=snowfall_sum`)).searchParams.get("models");
+  ok(m(42.86, 140.70) === "jma_seamless,ecmwf_ifs025,gfs_seamless", `Niseko weather models: ${m(42.86, 140.70)}`);
+  ok(m(50.12, -122.95) === "gem_seamless,ecmwf_ifs025,gfs_seamless", `Whistler weather models: ${m(50.12, -122.95)}`);
+  ok(m("42.86,50.12", "140.70,-122.95") === "gem_seamless,ecmwf_ifs025,gfs_seamless", "a call with a place outside Japan keeps GEM");
+  const j = { utc_offset_seconds: 32400, daily: { time: ["2026-12-11"], snowfall_sum_jma_seamless: [12], snowfall_sum_ecmwf_ifs025: [4], snowfall_sum_gfs_seamless: [30] } };
+  const b = X && X.blendOne(j);
+  ok(b && b.daily.snowfall_sum[0] === 12 && b.check.models[0] === "Japan Meteorological Agency (JMA)" && b.check.models.length === 3, `Niseko blend: ${b && JSON.stringify([b.daily.snowfall_sum, b.check.models])}`);
+}
+
+// JMA's warnings by town (japan-snow.js tfJmaParse, Fable review 2026-12-10): JMA's Shiribeshi file of 2026-12-11 04:06
+// (snow accretion advisory, code 26, in Kutchan and Niseko), a lifted one, a continuing one, a downgrade, a town the
+// file doesn't name, and an empty file.
+{
+  const w = {};
+  try { new Function("window", "document", readFileSync(new URL("../japan-snow.js", import.meta.url), "utf8"))(w, {}); } catch {}
+  const P = w.tfJmaParse, list = JSON.parse(F("../jma/warning-016000.json"));
+  const r = P && P(list);
+  ok(r && r.towns["0140000"].join() === "26" && r.towns["0139500"].join() === "26", `Kutchan/Niseko snow accretion: ${r && JSON.stringify([r.towns["0140000"], r.towns["0139500"]])}`);
+  ok(r && r.towns["0139700"] && r.towns["0140900"].join() === "26", `Akaigawa (Kiroro) snow accretion too: ${r && JSON.stringify(r.towns["0140900"])}`);
+  ok(r && !("0122900" in r.towns), "a town the file doesn't name has no entry");
+  ok(r && r.latest === "2026-12-11T04:06:00+09:00", `latest report ${r && r.latest}`);
+  const mk = (st, code = "22") => [{ reportDatetime: "2026-12-11T05:00:00+09:00", warning: { class20Items: [{ areaCode: "2048500", kinds: [{ code, status: st }] }] } }];
+  ok(P && P(mk("発表")).towns["2048500"].join() === "22", "issued avalanche advisory counts");
+  ok(P && P(mk("継続")).towns["2048500"].join() === "22", "continuing counts");
+  ok(P && !P(mk("解除")).towns["2048500"].length, "lifted doesn't count");
+  ok(P && P(mk("警報から注意報", "12")).towns["2048500"].join() === "12", "a downgrade still counts");
+  ok(P && Array.isArray(P([{ reportDatetime: "x", warning: { class20Items: [{ areaCode: "2048500", kinds: [{ status: "発表警報・注意報はなし" }] }] } }]).towns["2048500"]) , "a town the file names with none: an empty list (\"no JMA warning or advisory listed\")");
+  // A newer report lifting a code an older one issued (code review 2026-12-10): lifted.
+  const two = [{ reportDatetime: "2026-12-11T05:00:00+09:00", warning: { class20Items: [{ areaCode: "0140000", kinds: [{ code: "12", status: "解除" }] }] } },
+    { reportDatetime: "2026-12-09T05:00:00+09:00", warning: { class20Items: [{ areaCode: "0140000", kinds: [{ code: "12", status: "発表" }] }] } }];
+  ok(P && !P(two).towns["0140000"].length, "a newer report's lift wins over an older issue");
+  let threw = false; try { P([]); } catch { threw = true; }
+  ok(threw, "an empty file is refused (the saved copy stays)");
+}
+
 console.log(bad ? `${bad} failed` : "Japan avalanche readers: all checks passed");
 process.exit(bad ? 1 : 0);

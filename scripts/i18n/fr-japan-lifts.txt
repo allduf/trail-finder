@@ -1,0 +1,20 @@
+Running ||| En marche
+Standby ||| En attente
+Not running ||| Arrêtée
+Closed today ||| Fermée aujourd'hui
+Reading the lift status… ||| Lecture de l'état des remontées…
+Lift status couldn't be read (no connection, or the resort's system didn't answer). ||| L'état des remontées n'a pas pu être lu (pas de connexion, ou le système de la station n'a pas répondu).
+Saved copy from ||| Copie enregistrée du
+As the resort's status system gives it ||| Tel que le donne le système d'état de la station
+last change ||| dernier changement
+It can be late or wrong: check at the resort. ||| Il peut être en retard ou erroné : vérifiez à la station.
+Opening dates and tickets: check the resort's own website. Resort name and lifts from OpenStreetMap. ||| Dates d'ouverture et billets : consultez le site de la station. Nom de la station et remontées d'OpenStreetMap.
+Opening dates and tickets: check the resort's own website. Resort name and lifts from OpenStreetMap, names checked against the resort's website. ||| Dates d'ouverture et billets : consultez le site de la station. Nom de la station et remontées d'OpenStreetMap, noms vérifiés sur le site de la station.
+Live lift status in Japan: the resort card for Niseko, Hakuba, Kiroro and other Japanese resorts lists each lift as the resort's status system gives it. ||| État des remontées en direct au Japon : la fiche de Niseko, Hakuba, Kiroro et d'autres stations japonaises liste chaque remontée telle que le donne le système d'état de la station.
+reading the latest… ||| lecture des plus récentes…
+Webcams in Japan: six Niseko United live cameras (Annupuri, Niseko Village, Grand Hirafu, HANAZONO) on the Skiing map. ||| Webcams au Japon : six caméras en direct de Niseko United (Annupuri, Niseko Village, Grand Hirafu, HANAZONO) sur la carte Ski.
+The resort's status system lists no lifts just now. ||| Le système d'état de la station ne liste aucune remontée pour l'instant.
+The resort's status system has no recent status ||| Le système d'état de la station n'a pas d'état récent
+Japan time ||| heure du Japon
+All three Kagura areas (Mitsumata, Kagura, Tashiro). ||| Les trois secteurs de Kagura (Mitsumata, Kagura, Tashiro).
+Status not given ||| État non donné
