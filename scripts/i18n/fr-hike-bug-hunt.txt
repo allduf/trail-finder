@@ -1,0 +1,19 @@
+# Hiking bug hunt (Fable), 2026-12-10: texts left in English, and the new ones
+hiking route ||| itinéraire de randonnée
+shared with bikes ||| partagé avec les vélos
+Listed as closed ||| Indiqué comme fermé
+Open at all hours ||| Ouvert à toute heure
+Tap a hike on the map, then ☆ on its card to keep it here for later. ||| Touchez une rando sur la carte, puis ☆ sur sa fiche pour la garder ici.
+Tap a hike on the map, then ||| Touchez une rando sur la carte, puis
+on its card to keep it here for later. ||| sur sa fiche pour la garder ici.
+No hikes yet. Tap Start hike on a hike, or the Hike tab, and the map follows you and records your track. ||| Aucune rando pour l'instant. Touchez Commencer la rando sur une rando, ou l'onglet Rando, et la carte vous suit et enregistre votre trace.
+A daily admission per person or family, or a yearly Discovery Pass. ||| Un droit d'entrée quotidien par personne ou par famille, ou une carte d'entrée Découverte annuelle.
+Free, but booked online for some busy parks in summer (Joffre Lakes, Garibaldi, Golden Ears and a few others), from 7 am the day before. ||| Gratuit, mais réservé en ligne pour certains parcs achalandés en été (Joffre Lakes, Garibaldi, Golden Ears et quelques autres), dès 7 h la veille.
+No pass for most BC parks. A few busy ones need a free day-use pass in summer: check the park's page. ||| Aucun laissez-passer pour la plupart des parcs de la C.-B. Quelques parcs achalandés exigent un laissez-passer d'usage de jour gratuit en été : consultez la page du parc.
+Needed for every vehicle parked in Kananaskis Country and the Bow Valley parks: daily or yearly. ||| Requis pour chaque véhicule stationné dans Kananaskis Country et les parcs de la vallée de la Bow : à la journée ou à l'année.
+Quebec's parcs nationaux charge a daily access fee per person (free for children). ||| Les parcs nationaux du Québec exigent un droit d'accès quotidien par personne (gratuit pour les enfants).
+A daily vehicle permit for day use, bought online or at the gate. ||| Un permis quotidien par véhicule pour l'usage de jour, acheté en ligne ou à l'entrée.
+Check the park's own page for fees, permits and dogs. ||| Consultez la page du parc pour les droits, les permis et les chiens.
+Tap a hike and its card says which park it's in and the pass it needs. Rules and prices change every season: the park's own page is the final word. ||| Touchez une rando et sa fiche indique dans quel parc elle se trouve et le laissez-passer requis. Les règles et les prix changent chaque saison : la page du parc fait foi.
+Hiking: Kananaskis and Canmore hikes now name the Kananaskis Conservation Pass, closures are matched to the park a hike is in (Garibaldi, Banff), and Parks Canada bulletins show the day they were posted. ||| Randonnée : les randos de Kananaskis et de Canmore nomment maintenant le laissez-passer de conservation de Kananaskis, les fermetures sont associées au parc où se trouve la rando (Garibaldi, Banff), et les bulletins de Parcs Canada indiquent leur date de publication.
+Showing the saved line. No trail joins its points at this grade now: allow harder trails, or plan it again. ||| La ligne enregistrée est affichée. Aucun sentier ne relie ses points à ce niveau maintenant : permettez des sentiers plus difficiles, ou planifiez-la de nouveau.

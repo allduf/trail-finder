@@ -78,6 +78,9 @@ jobs:
           CHANGED: ${{ github.event_name == 'pull_request' && 'changed-files.txt' || '' }}
           SPORTS: ${{ github.event.inputs.sports }}
           NODE_OPTIONS: --max-old-space-size=4096
+      - name: Saving pictures works on an empty branch (scripts/ci/visual-comment.mjs --test)
+        # 2026-12-10, PR #1237: the step below failed once the visual-diffs branch held no pictures (an empty tree).
+        run: node scripts/ci/visual-comment.mjs --test
       - name: Pictures and comment on the pull request
         if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository
         run: node scripts/ci/visual-comment.mjs

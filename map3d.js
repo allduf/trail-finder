@@ -2420,6 +2420,7 @@
   // own 2048 px x 30 (~960 MB). A view that needs more than 16 stays at 1024 px.
   const DESK_SHARPEN_MS = 800;
   let rttGen = 0;   // spreadPaints lets go of the pictures it held back when the buffers are rebuilt
+  let spreadForget = null;   // spreadPaints: a source tile changed: the pictures kept for ground out of view over it are out of date
   let spreadHold = null;   // spreadPaints: keep showing this piece's picture until its turn to be painted again
   let spreadCancel = null;   // spreadPaints: pieces waiting to be sharpened keep their picture (a move began)
   const objSize = (o) => (o && o.fbo && o.fbo.width) || 0;
@@ -2712,11 +2713,27 @@
   // lag", desktop recording): ground new in view is still painted at once, a photo arriving for ground already shown
   // waits a few frames, so each frame of the turn is quicker. When the map stops, PAINTS_PER_FRAME again.
   const paintsNow = () => (!PHONE && gl && gl.isMoving && gl.isMoving() ? 1 : PAINTS_PER_FRAME);
+  // Computers, while the map is turned or moved (alex's recording 2026-12-10 on the version without the graphics card
+  // waits: "adv working better but skiing and mtb still laging", "i dont want any of them lagging"; the worst frames
+  // were 54 to 60 ms with 4 to 8 pieces of ground painted in them, 15 in one frame tilting to the horizon, and 47 to 55
+  // frames a second in between with a piece painted again in nearly every frame):
+  //  - ground that left the view keeps its painted picture for as long as its buffer isn't needed for other ground
+  //    (MapLibre drops the piece itself the frame it leaves): turned or tilted back into view, it shows that picture
+  //    again instead of being painted from nothing, as long as MapLibre finds the same photos and lines under it;
+  //  - ground already shown that only needs painting again (a photo that arrived, a finer or coarser photo as the
+  //    camera's distance changes) waits while a turn by hand has frames running late (LATE times the screen's own
+  //    pace or more apart), at least one every LATE_EVERY
+  //    frames; with frames on time, one a frame as before. All of it is painted as soon as the map is still.
+  // Ground never painted before is still painted in the frame it appears: nothing else can be shown in its place.
+  const LATE = 1.2, LATE_EVERY = 3, GONE_MAX = 96;
   function spreadPaints() {
     const rtt = gl && gl.painter && gl.painter.renderToTexture, tm = gl && gl.terrain && gl.terrain.tileManager;
     if (!rtt || !tm || rtt.tfSpread || typeof rtt.prepareForRender !== "function" || typeof tm.freeRtt !== "function") return;
     rtt.tfSpread = true;
     let old = new WeakMap(), gen = rttGen;   // piece of ground -> the painted picture it showed before MapLibre let it go
+    let gone = new Map(), last = [], rush = false;         // computers: ground that left the view (tile key) -> its picture; last frame's ground
+    const live = (objs, r) => !!(r && r.length && objs && r.every((x) => x && objs[x.id] && objs[x.id].stamp === x.stamp));
+    spreadForget = (id) => { if (!id) return gone.clear(); for (const [k, g] of gone) if (g.id.equals(id) || g.id.isChildOf(id) || id.isChildOf(g.id)) gone.delete(k); };
     spreadHold = (t) => { if (t.rtt && t.rtt.length) old.set(t, t.rtt); };
     // Computers: a move began before the sharpen was done (deskMoving): the pieces still waiting keep the 1024 px
     // picture they show (their buffers weren't handed out since), instead of being painted again at 1024 px.
@@ -2735,18 +2752,57 @@
       tm.freeRtt = function () {
         const had = [];
         try { for (const k in this._tiles) { const t = this._tiles[k]; if (t && t.rtt && t.rtt.length) { old.set(t, t.rtt); had.push(t); } } } catch {}
+        // What changes the pictures in view changes the ones kept for ground out of view too.
+        try {
+          const id = arguments[0];
+          if (!id) { gone.clear(); rush = true; }   // (a style or Layers change: all of the ground at full pace)
+          else spreadForget(id);
+        } catch { gone.clear(); }
         const out = free.apply(this, arguments);
         for (const t of had) if (!t.rtt.length) t.tfSharpen = false;   // something new to paint: no going back to the old picture
         return out;
       };
     }
     const prep = rtt.prepareForRender;
+    // pace: the screen's own gap between frames, taken as a low one of the last 32 (not the lowest: this is timed
+    // partway into each frame, so a single gap can come out short)
+    let lastPrep = 0, lateRun = 0, pace = 16.7;
+    const gaps = [];
     rtt.prepareForRender = function () {
       let before = null;
+      const nowT = performance.now(), gap = nowT - lastPrep;
+      lastPrep = nowT;
+      if (gap > 4 && gap < 500) { gaps.push(gap); if (gaps.length > 32) gaps.shift(); if (gaps.length >= 8) pace = gaps.slice().sort((a, b) => a - b)[gaps.length >> 2]; }
+      const late = gap > pace * LATE && gap < 500;
       // The buffers were rebuilt (computers, deskSetUp): the pictures held back point into buffers that now hold others.
-      if (gen !== rttGen) { gen = rttGen; old = new WeakMap(); }
+      if (gen !== rttGen) { gen = rttGen; old = new WeakMap(); gone.clear(); last = []; }
       try {
-        before = tm.getRenderableTiles().filter(Boolean).map((t) => {
+        const now = tm.getRenderableTiles().filter(Boolean);
+        if (!PHONE) {
+          const objs = this.pool && this.pool._objects, here = new Set(now);
+          // Left the view since the last frame: its picture is kept under its key (the piece itself is dropped).
+          for (const t of last) {
+            if (here.has(t)) continue;
+            const r = t.tfWait ? null : t.rtt;   // (a piece that waited shows an older picture: not worth keeping)
+            if (live(objs, r)) { gone.delete(t.tileID.key); gone.set(t.tileID.key, { id: t.tileID, rtt: r, fp: t.rttFingerprint, z: t.tfZ }); }
+          }
+          if (gone.size > GONE_MAX) for (const [k, g] of gone) { if (gone.size <= GONE_MAX / 2 && live(objs, g.rtt)) break; gone.delete(k); }
+          // Back in view (a new piece under the same key): the picture kept for it, if its buffers still hold it.
+          // MapLibre's own check right after this empties it again when the photos or lines under it changed. Painted
+          // at another zoom (line widths and layers shown follow the zoom): only shown until its turn to be painted.
+          for (const t of now) {
+            if (t.tfMet) continue;
+            t.tfMet = true;
+            const g = gone.get(t.tileID.key);
+            if (!g) continue;
+            gone.delete(t.tileID.key);
+            if (t.rtt.length || !live(objs, g.rtt)) continue;
+            if (!(Math.abs(g.z - gl.getZoom()) <= 0.01)) { old.set(t, g.rtt.slice()); continue; }
+            t.rtt = g.rtt.slice(); t.tfZ = g.z; t.rttFingerprint = Object.assign({}, g.fp); this.tfBack = (this.tfBack || 0) + 1;
+          }
+          last = now;
+        }
+        before = now.map((t) => {
           if (t.tfWait) t.rtt = [];   // put off last frame: its turn again
           return [t, t.rtt.length ? t.rtt : old.get(t)];
         });
@@ -2762,7 +2818,10 @@
           if (t.rtt.length || !had || !had.length) { t.tfWait = false; t.tfSharpen = false; old.delete(t); continue; }
           redo.push([t, had]);
         }
-        const cap = paintsNow();
+        let cap = paintsNow();
+        // Computers, turning with frames running late: the repaints of ground already shown wait their turn.
+        if (!redo.length) rush = false;
+        if (!PHONE && late && !rush && byHand && gl.isMoving() && ++lateRun % LATE_EVERY) cap = 0;
         if (redo.length > cap) {
           redo.sort((a, b) => b[0].tileID.overscaledZ - a[0].tileID.overscaledZ);   // closer ground first
           redo.forEach(([t, had], i) => {
@@ -2771,6 +2830,7 @@
           });
           gl.triggerRepaint();
         } else for (const [t] of redo) { t.tfWait = false; t.tfSharpen = false; old.delete(t); }
+        if (!PHONE) { const z = gl.getZoom(); for (const [t] of before) if (!t.rtt.length) t.tfZ = z; }   // painted in this frame, at this zoom
       } catch {}
       return out;
     };
@@ -3065,6 +3125,9 @@
     };
     const cb = function (e) {
       try {
+        // A source's data was replaced as a whole (lines or areas sent again): no tile is named, so the pictures kept
+        // for ground out of view (spreadPaints) can't be matched to it: all of them go.
+        if (e && e.dataType === "source" && !e.tile && e.sourceDataType !== "visibility" && spreadForget) spreadForget(null);
         if (e && e.dataType === "source" && e.tile && e.sourceId !== gl.terrain.options.source) {
           if (!painted(e.sourceId)) return;
           const z = e.tile.texture && e.tile.texture.size;   // an empty photo piece (see skipEmpty): nothing to paint
