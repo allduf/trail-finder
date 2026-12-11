@@ -440,14 +440,14 @@
     [/^✓ Saved as (.+)$/, "✓ Enregistrée sous « $1 »"],
     // winter.js noFcWhy: why a Less exposed way has no avalanche forecast in it
     [/^(Avalanche Canada|The Japan Avalanche Network) hasn't published a forecast for (.+) today\.(?: (.+))?$/, function (m, w, a, x) { return (w === "Avalanche Canada" ? "Avalanche Canada" : "Le Japan Avalanche Network") + " n'a pas publié de prévision pour " + (a === "this area" ? "ce secteur" : a) + " aujourd'hui." + (x ? " " + tt(x) : ""); }],
-    [/^(Avalanche Canada|The Japan Avalanche Network)'s forecast(?: for (.+))? gives no danger rating today\.$/, function (m, w, a) { return "La prévision " + (w === "Avalanche Canada" ? "d'Avalanche Canada" : "du Japan Avalanche Network") + (a ? " pour " + a : "") + " ne donne aucun indice de danger aujourd'hui."; }],
+    [/^(Avalanche Canada|The Japan Avalanche Network)'s forecast(?: for (.+?))? gives no danger rating (today|for (.+))\.$/, function (m, w, a, t, d) { return "La prévision " + (w === "Avalanche Canada" ? "d'Avalanche Canada" : "du Japan Avalanche Network") + (a ? " pour " + a : "") + " ne donne aucun indice de danger " + (d ? "pour " + d : "aujourd'hui") + "."; }],
     [/^(Avalanche Canada|The Japan Avalanche Network)'s forecast(?: for (.+?))? has no rating for (.+), the day shown on the map\.$/, function (m, w, a, d) { return "La prévision " + (w === "Avalanche Canada" ? "d'Avalanche Canada" : "du Japan Avalanche Network") + (a ? " pour " + a : "") + " n'a pas d'indice pour " + (d === "that day" ? "ce jour-là" : d) + ", le jour affiché sur la carte."; }],
     [/^This bulletin has no rating for (.+)\.$/, function (m, d) { return "Cette prévision n'a pas d'indice pour " + (d === "that day" ? "ce jour-là" : d) + "."; }],
     // The same, as its first sentence on the line above the map (winter.js syncNow, no period), 2026-11-21
     [/^This bulletin has no rating for ([^.]+)$/, function (m, d) { return "Cette prévision n'a pas d'indice pour " + (d === "that day" ? "ce jour-là" : d); }],
     [/^(alpine|treeline|below treeline) and (alpine|treeline|below treeline) meet at about (.+) here\. That height is an estimate, so this spot may be in either band\. The (alpine|treeline|below treeline) rating (?:today|on (.+)) is (\d) (.+)\.$/, function (m, a, b, h, c, dn, n, r) {
       var B = { alpine: "l'alpin", treeline: "la limite forestière", "below treeline": "le dessous de la limite forestière" }, G = { alpine: "de l'alpin", treeline: "de la limite forestière", "below treeline": "sous la limite forestière" };
-      return B[a].charAt(0).toUpperCase() + B[a].slice(1) + " et " + B[b] + " se rejoignent vers " + h.replace(/,/g, " ") + " ici. Cette altitude est une estimation : cet endroit peut être dans l'une ou l'autre bande d'altitude. L'indice " + G[c] + (dn ? " pour " + tw(dn).toLowerCase() : " aujourd'hui") + " est " + n + " " + tw(r) + "."; }],
+      return B[a].charAt(0).toUpperCase() + B[a].slice(1) + " et " + B[b] + " se rejoignent vers " + h.replace(/,/g, " ") + " ici. Cette altitude est une estimation : cet endroit peut être dans l'une ou l'autre bande d'altitude. L'indice " + G[c] + (dn ? " pour " + tw(dn).toLowerCase() : " aujourd'hui") + " est " + n + " " + (AVR[r] || tw(r)) + "."; }],
     // A band with no rating (Early season, No rating), 2026-11-27: the band edge with no rating next door, the spot card on
     // another day, the route check, and the bell's tour and region lines (winter.js, notify.js).
     [/^(alpine|treeline|below treeline) and (alpine|treeline|below treeline) meet at about (.+) here\. That height is an estimate, so this spot may be in either band\.$/, function (m, a, b, h) {
@@ -476,7 +476,7 @@
     [/^📂 Or open a saved tour \((\d+)\)$/, "📂 Ou ouvrir une sortie enregistrée ($1)"],
     [/^Delete "(.+)"\?$/, "Supprimer « $1 »?"],
     [/^Leg (\d+) of (\d+) · (.+)$/, function (m, a, b, t) { return "Tronçon " + a + " sur " + b + " · " + tt(t); }],   // ski-route.js, a tour with stops
-    [/^Near (?!me\b|you\b|the\b)([^:.!?()]{1,40})$/, "Près de $1"],   // the Area box: "Near Cumberland"
+    [/^Near (?!me\b|you\b|the\b|a band edge\b)([^:.!?()]{1,40})$/, "Près de $1"],   // the Area box: "Near Cumberland"
     [/^(\d+) (minute|minutes|hour|hours|day|days|week|weeks|month|months|year|years) ago$/, function (m, n, u) { return "il y a " + n + " " + UNIT[u]; }],
     [/^Stocked (\d+) (day|days|week|weeks|month|months|year|years) ago, (.+)$/, function (m, n, u, f) { return "Ensemencé il y a " + n + " " + UNIT[u] + ", " + tw(f); }],
     [/^Stocked (today|yesterday), (.+)$/, function (m, w, f) { return "Ensemencé " + (w === "today" ? "aujourd'hui" : "hier") + ", " + tw(f); }],
@@ -1011,8 +1011,8 @@
     // The avalanche spot card (winter.js spotAvyHtml): Avalanche Canada's own French words (Faible, Modéré, Considérable,
     // Élevé, Extrême; en alpin, à la limite forestière, sous la limite forestière; terrain simple, exigeant, complexe). The
     // rating is never changed, only put in French.
-    [/^(.+?): (Low|Moderate|Considerable|High|Extreme) (in the alpine|in the treeline|below treeline) × (Simple|Challenging|Complex) terrain \(estimate\)$/, function (m, d, r, b, c) {
-      return tt(d) + " : " + AVR[r] + " " + AVIN[b] + " × terrain " + { Simple: "simple", Challenging: "exigeant", Complex: "complexe" }[c] + " (estimation)"; }],
+    [/^(.+?): (Low|Moderate|Considerable|High|Extreme) (in the alpine|in the treeline|below treeline) × (Simple|Challenging|Complex) terrain( \(estimate\))?$/, function (m, d, r, b, c, e) {
+      return tt(d) + " : " + AVR[r] + " " + AVIN[b] + " × terrain " + { Simple: "simple", Challenging: "exigeant", Complex: "complexe" }[c] + (e ? " (estimation)" : ""); }],
     [/^, (Avalanche Canada's|the Japan Avalanche Network's) (alpine|treeline|below treeline) rating: (\d+)° (north|northeast|east|southeast|south|southwest|west|northwest)-facing, (striped because it faces a direction in today's problems|not a direction in today's problems|no problems listed in this band)\.$/, function (m, w, b, d, a, x) {
       return ", indice de danger " + (/^Ava/.test(w) ? "d'Avalanche Canada" : "du Japan Avalanche Network") + " " + { alpine: "en alpin", treeline: "à la limite forestière", "below treeline": "sous la limite forestière" }[b] + " : pente de " + d + "° orientée " + AVA[a] + ", " +
         (/^striped/.test(x) ? "rayée parce qu'elle fait face à une orientation des problèmes du jour" : /^not/.test(x) ? "pas une orientation des problèmes du jour" : "aucun problème indiqué dans cette bande d'altitude") + "."; }],

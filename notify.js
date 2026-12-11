@@ -338,7 +338,10 @@ dialog.notify .nt-row { position: sticky; bottom: -18px; z-index: 1; margin: 10p
       const zones = pickedZones(prefs());
       for (const a of d.areas) {
         const f = a.forecast, b = ringBox(a);
-        if (!live(f) || !zones.some((z) => z.box[0] <= b[2] && z.box[2] >= b[0] && z.box[1] <= b[3] && z.box[3] >= b[1])) continue;
+        if (!zones.some((z) => z.box[0] <= b[2] && z.box[2] >= b[0] && z.box[1] <= b[3] && z.box[3] >= b[1])) continue;
+        // A bulletin just past its end, the next not read yet: its alert state is kept, so the same level doesn't ring
+        // "up" again when the new one comes (2026-12-11 audit).
+        if (!live(f)) { if (avyState["v:" + a.id]) seen.add("v:" + a.id); continue; }
         let best = null;
         for (const x of soon(f)) { const r = Math.max(x.alp || 0, x.tln || 0, x.btl || 0); if (!best || r > best.r) best = { r, x }; }
         const key = "v:" + a.id;
@@ -351,7 +354,7 @@ dialog.notify .nt-row { position: sticky; bottom: -18px; z-index: 1; margin: 10p
       }
       for (const t of skiWatch()) {
         const a = t.c && TT.areaAt(d.areas, t.c[0], t.c[1]), f = a && a.forecast, key = "t:" + t.k;
-        if (!live(f)) continue;
+        if (!live(f)) { if (avyState[key]) seen.add(key); continue; }
         let best = null;
         // A band of the tour with no rating that day (Early season, No rating) can't lower its light, so the rated bands'
         // light still rings (alex 2026-11-27). The tour's card shows no light then: the alert shows the rating instead,
@@ -379,7 +382,7 @@ dialog.notify .nt-row { position: sticky; bottom: -18px; z-index: 1; margin: 10p
     q("ntAvy").hidden = !avyOn();
     if (!avyOn()) return;
     const fresh = new Set(avyUnread().map((t) => t.key)), n = skiWatch().length;
-    q("ntAvyWhere").textContent = `Avalanche Canada's forecast, today and tomorrow: Considerable or more ${prefs() ? "in your regions" : "(pick regions to watch them)"}${n ? `, and Extra caution or Not recommended on the ${n} tour${n > 1 ? "s" : ""} you watch` : ". Watch a tour with the bell in its details in Skiing"}.`;
+    q("ntAvyWhere").textContent = `The official avalanche forecast, today and tomorrow: Considerable or more ${prefs() ? "in your regions" : "(pick regions to watch them)"}${n ? `, and Extra caution or Not recommended on the ${n} tour${n > 1 ? "s" : ""} you watch` : ". Watch a tour with the bell in its details in Skiing"}.`;
     q("ntAvyItems").innerHTML = avyList.length ? avyList.map((t, i) => `<li class="${fresh.has(t.key) ? "unread" : ""}"><button type="button" data-v="${i}"><strong>${esc(t.name)}</strong>
       <small><span class="lv" style="--c:${t.color}"><i></i>${esc(t.label)}</span> · ${esc(t.why)}</small></button></li>`).join("")
       : `<li><p>${avyAt ? "No alert right now. Always read the full forecast before you go." : "Checking the avalanche forecast…"}</p></li>`;

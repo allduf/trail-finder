@@ -2474,6 +2474,34 @@ async function sportRun(sport, dev) {
     await wait(300);
   }
 
+  // Avalanche audit 2026-12-11: in French the card's band chips read "Haut" for High (the general list's river word,
+  // not Avalanche Canada's "Élevé"), and problem names and "Early season" weren't Avalanche Canada's own French. A
+  // forecast with High, Considerable and an Early season band, read in French: each chip in Avalanche Canada's words.
+  if (sport === "ski") {
+    await step(p, sport, "Avalanche card in Avalanche Canada's French", async () => {
+      const today = new Date().toLocaleDateString("en-CA"), ring = [47, -128, 47, -114, 53, -114, 53, -128, 47, -128];
+      const avy = { builtAt: new Date().toISOString(), source: "test", season: "test", areas: [{ id: "t1", name: "Test area", rings: [ring], forecast: {
+        id: "t1", title: "Test area", url: "https://avalanche.ca/map", owner: "Avalanche Canada", issued: new Date(Date.now() - 3600e3).toISOString(), validUntil: new Date(Date.now() + 86400e3).toISOString(),
+        days: [{ date: today, label: "Today", alp: 4, tln: 3, btl: 0, no: { btl: "early" } }],
+        problems: [{ type: "Storm Slab", aspects: ["n", "ne"], elevations: ["alp"], likelihood: "likely", size: "2" }, { type: "Dry Loose", aspects: ["n"], elevations: ["tln"], likelihood: "possible", size: "1" }] } }] };
+      const pg = await p.ctx.newPage();
+      await pg.addInitScript(() => { localStorage.setItem("tf:lang", "fr"); localStorage.setItem("tf:sport", JSON.stringify("ski")); });
+      await pg.route(/\/data\/avalanche\.json/, (r) => r.fulfill({ contentType: "application/json", body: JSON.stringify(avy) }));
+      await pg.route(/api\.avalanche\.ca/, (r) => r.fulfill({ contentType: "application/json", headers: { "access-control-allow-origin": "*" }, body: "[]" }));
+      let r = null;
+      try {
+        await pg.goto(SITE + "index.html", { waitUntil: "domcontentloaded", timeout: 60_000 });
+        await pg.waitForFunction(() => window.tfLeaflet && document.querySelectorAll("#avCard .av-band").length === 3, null, { timeout: 30_000 }).catch(() => {});
+        await pg.evaluate(() => { if (window.tfLeaflet) window.tfLeaflet.setView([50.1, -122.95], 11); });
+        await pg.waitForFunction(() => /Plaque/.test((document.getElementById("avCard") || {}).textContent || ""), null, { timeout: 20_000 }).catch(() => {});
+        r = await pg.evaluate(() => ({ bands: [...document.querySelectorAll("#avCard .av-band b")].map((b) => b.textContent.trim()), card: (document.getElementById("avCard") || {}).textContent || "" }));
+      } finally { await pg.close().catch(() => {}); }
+      if (!r || r.bands.join("|") !== "Élevé|Considérable|Conditions de début de saison") throw new Error(`the French chips read ${JSON.stringify(r && r.bands)}, expected Élevé, Considérable, Conditions de début de saison`);
+      for (const w of ["Plaque de neige de tempête", "Neige sèche sans cohésion"]) if (!r.card.includes(w)) throw new Error(`the French card lacks Avalanche Canada's "${w}"`);
+      if (/\bHaut\b|Storm Slab|Dry Loose/.test(r.card)) throw new Error("the French card has a word that isn't Avalanche Canada's French");
+    }, 300);
+  }
+
   // Uphill routes and closed areas (uphill.js, alex 2026-12-02): read live from Whistler Blackcomb's terrain status map
   // (its public ArcGIS layers); stand-in answers here, one route and one permanently closed area, so the box is checked
   // for its status, the resort's name and no raw values (undefined, NaN, null).

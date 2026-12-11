@@ -1,5 +1,5 @@
-Avalanche: a band Avalanche Canada doesn't rate now shows its own word (Early season, No rating, No forecast), the Today card shows the ratings of bulletins that rate only some bands, and a tour through an unrated band shows no trip planner light, while its alerts show the rated bands' danger. ||| Avalanche : une bande d'altitude sans indice d'Avalanche Canada affiche maintenant son propre mot (Début de saison, Aucun indice, Aucune prévision), la carte Aujourd'hui affiche les indices des prévisions qui n'en donnent que pour certaines bandes d'altitude, et une sortie qui traverse une bande d'altitude sans indice n'a pas de feu du planificateur, tandis que ses alertes montrent le danger des bandes d'altitude qui ont un indice.
-Early season ||| Début de saison
+Avalanche: a band Avalanche Canada doesn't rate now shows its own word (Early season, No rating, No forecast), the Today card shows the ratings of bulletins that rate only some bands, and a tour through an unrated band shows no trip planner light, while its alerts show the rated bands' danger. ||| Avalanche : une bande d'altitude sans indice d'Avalanche Canada affiche maintenant son propre mot (Conditions de début de saison, Aucun indice, Aucune prévision), la carte Aujourd'hui affiche les indices des prévisions qui n'en donnent que pour certaines bandes d'altitude, et une sortie qui traverse une bande d'altitude sans indice n'a pas de feu du planificateur, tandis que ses alertes montrent le danger des bandes d'altitude qui ont un indice.
+Early season ||| Conditions de début de saison
 No forecast ||| Aucune prévision
 Spring ||| Printemps
 Off season ||| Hors saison
@@ -35,7 +35,7 @@ High or Extreme danger ||| Danger Élevé ou Extrême
 Low or Moderate danger where rated ||| Danger Faible ou Modéré là où un indice est donné
 Considerable danger where rated ||| Danger Considérable là où un indice est donné
 High or Extreme danger where rated ||| Danger Élevé ou Extrême là où un indice est donné
-early season ||| début de saison
+early season ||| conditions de début de saison
 no forecast ||| aucune prévision
 off season ||| hors saison
 spring ||| printemps

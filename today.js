@@ -189,10 +189,10 @@
   // ---------- Avalanche Canada, exactly as given ----------
   const avyLine = (a) => {
     if (!a) return "";
-    if (a.none) return `<p class="tdy-warn">${esc(NONE[a.none] || NONE.forecast)}</p>`;
+    if (a.none) return `<p class="tdy-warn">${esc((a.jp && NONE_JP[a.none]) || NONE[a.none] || NONE.forecast)}</p>`;
     return `<div class="tdy-avy">${a.bands.map((b) => `<span><i style="background:${b.color}"></i><span>${esc(b.name)}</span>: <span>${esc(b.label)}</span></span>`).join("")}</div>`
       + `<small><span>${esc(a.owner)}</span>, <span>${esc(a.area)}</span>. <a href="${esc(a.url)}" target="_blank" rel="noopener">Full forecast</a></small>`
-      + (a.stale ? `<p class="tdy-warn">Saved copy: a newer forecast may be out. Check avalanche.ca.</p>` : "");
+      + (a.stale ? `<p class="tdy-warn">Saved copy: a newer forecast may be out. Check ${a.jp ? "nadare.jp" : "avalanche.ca"}.</p>` : "");
   };
   const NONE = {
     area: "No avalanche forecast area here, so no danger rating is shown.",
@@ -201,6 +201,13 @@
     early: "Avalanche Canada's early season bulletin here gives no danger rating.",
     load: "The avalanche forecast didn't load, so no rating is shown. Check avalanche.ca.",
     example: "The example avalanche forecast is on, so no rating is shown here.",
+  };
+  // In Japan the ratings are the Japan Avalanche Network's (winter.js avyToday jp), never Avalanche Canada's (2026-12-11).
+  const NONE_JP = {
+    forecast: "The Japan Avalanche Network has no rating for today here, so none is shown.",
+    old: "The last avalanche bulletin here has run out, so no rating is shown. Check nadare.jp.",
+    early: "The Japan Avalanche Network gives no danger rating here today.",
+    load: "The avalanche bulletin didn't load, so no rating is shown. Check nadare.jp.",
   };
   const avyAt = (ll) => (window.tfSki && window.tfSki.avyToday ? window.tfSki.avyToday(ll[0], ll[1]).catch(() => ({ none: "load" })) : Promise.resolve({ none: "load" }));
 
@@ -245,10 +252,10 @@
       extra: (x, s, k) => {
         const a = avys[k], h = avys[0];
         if (a && h && a.none && a.none === h.none) return "";
-        if (a && h && a.bands && h.bands && a.area === h.area && a.url === h.url) return `<small>Avalanche ratings: the same Avalanche Canada forecast area as at the top.</small>`;
+        if (a && h && a.bands && h.bands && a.area === h.area && a.url === h.url) return `<small>Avalanche ratings: the same forecast area as at the top.</small>`;
         return avyLine(a);
       },
-      note: "New snow: a weather model's estimate where you are, up high and at the area or the tour's start, not a snow report. Avalanche ratings: Avalanche Canada, exactly as given for today, by elevation band.",
+      note: `New snow: a weather model's estimate where you are, up high and at the area or the tour's start, not a snow report. Avalanche ratings: ${(avys[0] ? avys[0].jp : from.ll[0] > 24 && from.ll[0] < 46.5 && from.ll[1] > 122 && from.ll[1] < 146.5) ? "the Japan Avalanche Network" : "Avalanche Canada"}, exactly as given for today, by elevation band.`,
     };
   }
 
