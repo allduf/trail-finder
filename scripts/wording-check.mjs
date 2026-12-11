@@ -28,7 +28,7 @@ const native = tracked.filter((f) => /^(ios-app|android-app)\/.*\.(swift|java)$|
 const files = [...pages, ...data, ...native];
 // Names that hold a risky word (a ski run called Safe Route): the name is fine, it isn't a promise.
 // Only in the data files: the app's own pages and scripts stay held to every word.
-const NAMES = [/\bSafe Route\b/g, /"name":"Don't Stop"/g];   // wording-ok
+const NAMES = [/\bSafe Route\b/g, /"name":"Don't Stop"/g, /"name":"[^"]*\bSlide Paths?\b[^"]*"/gi, /"Emerald Peak\/Slide Path"/g];   // wording-ok (an OpenStreetMap name, Parks Canada's ATES name)
 // Web addresses aren't our wording, but a Trailforks address still counts (never mention Trailforks).
 const URL_RE = /https?:\/\/[^\s"'<>)]+/g;
 const BAD = [
@@ -48,6 +48,11 @@ const BAD = [
   // alex's rule names "what is above you": hand-written cards said "Avalanche paths cross the Singing Pass trail on the way
   // out" and "the trail out does pass under avalanche paths" (Skiing feature review, 2026-12-01).
   [/\b(avalanche (paths?|slopes?) (cross|crosses|above|over)\b|(pass|passes|goes|go|runs?) under (\w+ ){0,2}avalanche (paths?|slopes?)|\b(cross|crosses|crossed|crossing|threaded by) (\w+ ){0,2}avalanche paths?)/i, "avalanche paths over or across a route (what is above you: never shown)"],
+  // Skiing bug hunt 2026-12-10 (G5): data text said "The route crosses many slide paths", "slides can reach the track",
+  // "chutes that funnel any slide", "a slide in a narrow couloir piles up deep". Terrain facts only (angle, aspect,
+  // length, shape, where it starts and ends): never what a slide would do or where it would go. Read in the data files
+  // (data/*.json, data/ski-hand) too. Avalanche Canada's own words may be quoted: mark the line // wording-ok.
+  [/\b(slide paths?|slides? (can|could|may|might|will|would) (reach|run|hit|bury|carry|sweep)|funnels? (any |a |the )?(slides?|avalanches?|debris|snow)|(slides?|avalanches?|debris) (piles?|piling) up)\b/i, "slide paths, or what a slide would do (terrain facts only: angle, aspect, length, shape)"],
   [/\btrailforks\b/i, "never mention Trailforks in the app"],
 ];
 const NEG = /(\bnot\b|n't\b|\bno\b|\bnever\b|\bnor\b|\bwithout\b|\bpromise|\bguess)[^.]{0,40}$/i;   // "not a guarantee", "doesn't mean the slope is safe"

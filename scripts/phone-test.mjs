@@ -361,7 +361,7 @@ async function sportRun(sport, dev) {
     await step(p, sport, "Heli and cat list: distance to the terrain", async () => {
       await page.evaluate(async () => { if (window.tfLoadSport) await window.tfLoadSport("ski"); return window.tfHeliCat && window.tfHeliCat.list(); });
       await page.waitForFunction(() => /km to its terrain/.test((document.querySelector("dialog[open] .hc-list") || {}).textContent || ""), null, { timeout: 15000 });
-      const bad = await page.evaluate(() => [...document.querySelectorAll("dialog[open] .hc-list [data-id] small")].map((x) => x.textContent).filter((t) => !/ km to its (terrain|base)$/.test(t)).slice(0, 2));
+      const bad = await page.evaluate(() => [...document.querySelectorAll("dialog[open] .hc-list [data-id] small")].map((x) => x.textContent).filter((t) => / km\b/.test(t) && !/ km to its (terrain|base)$/.test(t)).slice(0, 2));   // (Skiing bug hunt 2026-12-10 (G5): a base under 1 km away shows no distance)
       if (bad.length) throw new Error(`a distance doesn't say what it's to: ${bad.join(" / ")}`);
     }, 500);
     await page.keyboard.press("Escape").catch(() => {});
@@ -2623,6 +2623,123 @@ async function sportRun(sport, dev) {
     }, 500);
     await page.unroute(/super-service\?up=bromont/);
     await wait(300);
+  }
+
+  // Skiing bug hunt 2026-12-10 (G5): Rogers Pass, uphill, freeride, slackcountry, heli and cat skiing.
+  if (sport === "ski") {
+    // Rogers Pass (rogers.js): a status file 3 days old with no end time showed its areas "open" as today's (the status
+    // was read once per app open, and live() only looked at validUntil); "a.m.." after a time. Stand-in status files
+    // shaped like data/rogers-status.json: an old one, then today's after the app comes back to the screen 16 min later.
+    await step(p, sport, "Rogers Pass: an old status isn't today's, and it's read again", async () => {
+      await page.waitForFunction(() => !!(window.tfRogers && document.getElementById("rogersBtn")), null, { timeout: 15000 });
+      const r = await page.evaluate(async () => {
+        const pt = (t) => new Intl.DateTimeFormat("en-CA", { timeZone: "America/Vancouver", year: "numeric", month: "2-digit", day: "2-digit" }).format(t);
+        const ring = [51.32, -117.55, 51.32, -117.49, 51.28, -117.49, 51.28, -117.55, 51.32, -117.55];
+        const mk = (d, o) => ({ source: "Parks Canada", day: pt(d), posted: true, summer: false, validFrom: new Date(d - 3600e3).toISOString(), ...o,
+          areas: [{ id: "Area:test", name: "Test Area", block: "Test Area", group: "R", open: true, parent: null, center: [51.30, -117.52], rings: [ring] }], parking: [{ id: "Lot:test", name: "Test Lot", open: true, lat: 51.30, lon: -117.52 }] });
+        const end = new Date(); end.setHours(31, 0, 0, 0);   // 7 am tomorrow: reads "a.m."
+        const old = mk(Date.now() - 3 * 864e5, { checkedAt: new Date(Date.now() - 3 * 864e5).toISOString() });
+        const now = mk(Date.now(), { validUntil: end.toISOString(), checkedAt: new Date(Date.now() - 4 * 3600e3).toISOString() });
+        let serve = old; const real = window.fetch, card = () => (document.getElementById("rpCard") || {}).textContent || "", out = {};
+        const until = async (f) => { for (let i = 0; i < 150 && !f(); i++) await new Promise((res) => setTimeout(res, 100)); };
+        window.fetch = (u, o) => (/data\/rogers-status\.json/.test(String(u)) ? Promise.resolve(new Response(JSON.stringify(serve), { headers: { "content-type": "application/json" } })) : real(u, o));
+        const b = document.getElementById("rogersBtn"), was = b.getAttribute("aria-pressed") === "true";
+        try {
+          window.tfLeaflet.setView([51.30, -117.52], 12, { animate: false });
+          if (!was) b.click();
+          await until(() => window.tfRogers.areaAt(51.30, -117.52) && /Rogers Pass today\s*\S/.test(card()) && !/Loading/.test(card()));
+          out.oldArea = window.tfRogers.areaAt(51.30, -117.52); out.oldCard = card();
+          serve = now; const n = Date.now; Date.now = () => n() + 16 * 60e3;
+          try { document.dispatchEvent(new Event("visibilitychange")); } finally { Date.now = n; }
+          await until(() => /Parks Canada posted it/.test(card()));
+          out.newArea = window.tfRogers.areaAt(51.30, -117.52); out.newCard = card();
+        } finally { window.fetch = real; if (!was && b.getAttribute("aria-pressed") === "true") b.click(); }
+        return out;
+      });
+      const flat = (t) => (t || "").replace(/\s+/g, " ").slice(0, 220);
+      if (!r.oldArea || r.oldArea[0].open || !/hasn't reached the app yet/.test(r.oldCard)) throw new Error(`a 3-day-old status counts as today's: ${JSON.stringify(r.oldArea)} ${flat(r.oldCard)}`);
+      if (!r.newArea || !r.newArea[0].open || !/Parks Canada posted it/.test(r.newCard)) throw new Error(`today's status wasn't read again when the app came back: ${flat(r.newCard)}`);
+      if (/\.\./.test(r.oldCard + r.newCard) || /\b(undefined|NaN|null)\b/.test(r.oldCard + r.newCard)) throw new Error(`the card reads: ${flat(r.newCard)}`);
+    }, 500);
+    // Uphill routes (uphill.js): a route set "Open" on 2024-11-24 drew green as today's; "Whister" (the resort's typo)
+    // showed as is; a closed-zones layer that didn't answer read "None marked closed"; a failed read said "Read just now"
+    // over older items, kept with no age limit. Stand-ins shaped like Whistler Blackcomb's ArcGIS answers (2026-12-10).
+    await step(p, sport, "Uphill routes: old statuses and layers that didn't answer", async () => {
+      let mode = "good";
+      const fc = (features) => ({ type: "FeatureCollection", features });
+      const ans = (u) => mode === "down" || (mode === "part" && /WB_Zones|Lakeside|Rockfall|Permanent/.test(u)) ? null
+        : /Backcountry_Access/.test(u) ? fc([{ type: "Feature", geometry: { type: "LineString", coordinates: [[-122.95, 50.09], [-122.94, 50.08]] }, properties: { Name: "Old Route", mountain: "Whister", status: 1, Timestamp: Date.parse("2024-11-24T18:00:00Z") } },
+          { type: "Feature", geometry: { type: "LineString", coordinates: [[-122.95, 50.09], [-122.93, 50.08]] }, properties: { Name: "New Route", mountain: "Blackcomb", status: 1, Timestamp: Date.now() - 864e5 } }]) : fc([]);
+      await page.route(/services3\.arcgis\.com\/.+\/query\?/, (r) => { const b = ans(r.request().url()); return r.fulfill(b ? { contentType: "application/json", headers: { "access-control-allow-origin": "*" }, body: JSON.stringify(b) } : { status: 500, headers: { "access-control-allow-origin": "*" }, body: "" }); });
+      const box = (n) => page.evaluate(async (n) => { let d = document.querySelector("dialog.uh-dlg[open]"); if (d) d.close(); window.tfUphill.open(n); await new Promise((res) => setTimeout(res, 300)); d = document.querySelector("dialog.uh-dlg[open]"); const t = d ? d.textContent.replace(/\s+/g, " ") : "", c = d ? getComputedStyle(d.querySelector(".uh-state")).getPropertyValue("--c").trim() : ""; if (d) d.close(); return { t, c }; }, n);
+      const slot = () => page.evaluate(async () => { const el = document.createElement("div"); el.innerHTML = window.tfUphill.closedSlot(50.09, -122.93); document.body.appendChild(el); await new Promise((res) => setTimeout(res, 300)); const t = el.textContent; el.remove(); return t; });
+      const later = (min) => page.evaluate(async (min) => { const n = Date.now; Date.now = () => n() + min * 60e3; try { await window.tfUphill.poll(); } finally { Date.now = n; } }, min);
+      try {
+        await page.evaluate(() => { window.tfLeaflet.setView([50.09, -122.93], 13, { animate: false }); return window.tfUphill.poll(); });
+        const o = await box("Old Route");
+        if (o.c !== "#868e96" || !/Status not updated by the resort since Nov 24, 2024/.test(o.t) || !/Mountain\s*Whistler/.test(o.t) || /Whister/.test(o.t)) throw new Error(`a route set in 2024 reads (${o.c}): ${o.t.slice(0, 220)}`);
+        mode = "part"; await page.evaluate(() => window.tfUphill.poll());
+        const sl = await slot();
+        if (/None marked closed/.test(sl) || !/didn't answer for its closed zones/.test(sl)) throw new Error(`closed zones that didn't answer read: ${sl.slice(0, 200)}`);
+        mode = "good"; await page.evaluate(() => window.tfUphill.poll());
+        mode = "down"; await later(10);
+        const d = await box("New Route");
+        if (/Read just now/.test(d.t) || !/didn't answer just now: this is what it showed/.test(d.t)) throw new Error(`a failed read reads: ${d.t.slice(0, 220)}`);
+        await later(45);
+        const left = await page.evaluate(() => window.tfUphill.items("wb").length);
+        if (left) throw new Error(`${left} items kept from a read 45 min old`);
+      } finally { await page.unroute(/services3\.arcgis\.com\/.+\/query\?/); }
+    }, 500);
+    // Freeride (freeride.js): Sky Pilot's NW Face, an OpenStreetMap downhill piste 5 km from any ski lift, read "In the
+    // ski area: skied when ski patrol opens it". A stand-in line there, and one by Cypress Mountain's Lions Express.
+    await step(p, sport, "Freeride: a line far from any ski lift is a backcountry line", async () => {
+      await page.waitForFunction(() => !!(window.tfFreeride && window.tfFreeride.isFree), null, { timeout: 15000 });
+      const r = await page.evaluate(async () => {
+        const one = async (id, name, a, b) => {
+          const item = { id, src: "osm", type: "resort", name, diff: "expert", tags: { "piste:type": "downhill" }, lines: [[a, b]] };
+          const box = document.createElement("div"), el = document.createElement("div"); box.append(el); document.body.append(box);
+          try {
+            window.dispatchEvent(new CustomEvent("tf:ski-select", { detail: { item, el } }));
+            let t = ""; for (let i = 0; i < 80; i++) { t = ((box.querySelector(".fr-sec") || {}).textContent || "").replace(/\s+/g, " "); if (/In the ski area|Backcountry line/.test(t)) break; await new Promise((res) => setTimeout(res, 100)); }
+            return t;
+          } finally { box.remove(); }
+        };
+        return { far: await one("test-fr-far", "Test Face", [49.634, -123.088], [49.630, -123.085]), near: await one("test-fr-near", "Test Bowl", [49.405, -123.193], [49.402, -123.19]) };
+      });
+      if (!/Backcountry line/.test(r.far) || /In the ski area/.test(r.far)) throw new Error(`a line 5 km from any lift reads: ${r.far.slice(0, 160)}`);
+      if (!/In the ski area/.test(r.near)) throw new Error(`a line by a resort's lift reads: ${r.near.slice(0, 160)}`);
+    }, 500);
+    // Heli and cat skiing (helicat.js): the list file failing read "0 operations … No operation matches"; Powder Mountain
+    // (no tenure areas mapped, its office in Whistler) read "0 km to its base" from Whistler.
+    await step(p, sport, "Heli and cat skiing: a list that didn't load, and no 0 km base", async () => {
+      const shut = (pg) => pg.evaluate(() => { const d = document.querySelector("dialog.hc-dlg[open]"); if (d) d.close(); });
+      const pg = await p.ctx.newPage();
+      let fail = "";
+      try {
+        await pg.route(/data\/helicat\.json/, (r) => r.abort());
+        await pg.goto(SITE + "index.html", { waitUntil: "domcontentloaded", timeout: 60_000 });
+        await pg.waitForFunction(() => !!document.querySelector(".hc-open"), null, { timeout: 30_000 });
+        await pg.evaluate(() => document.querySelector(".hc-open").click());
+        await pg.waitForFunction(() => !!document.querySelector("dialog.hc-dlg[open]"), null, { timeout: 10_000 }).catch(() => {});
+        fail = await pg.evaluate(() => ((document.querySelector("dialog.hc-dlg[open]") || {}).textContent || "").replace(/\s+/g, " "));
+      } finally { await pg.close().catch(() => {}); }
+      if (/\b0 operations\b|No operation matches/.test(fail) || !/Couldn't load the list of operations/.test(fail)) throw new Error(`with its file failing the list reads: ${fail.slice(0, 160)}`);
+      await page.evaluate(() => { window.tfLeaflet.setView([50.1163, -122.9574], 12, { animate: false }); });
+      const row = await page.evaluate(async () => { document.querySelector(".hc-open").click(); for (let i = 0; i < 50 && !document.querySelector("dialog.hc-dlg[open] [data-id]"); i++) await new Promise((res) => setTimeout(res, 100)); const b = [...document.querySelectorAll("dialog.hc-dlg[open] [data-id]")].find((x) => /Powder Mountain/.test(x.textContent)); return b ? b.textContent.replace(/\s+/g, " ") : "none"; });
+      await shut(page);
+      if (row === "none" || /\b0 km to its base/.test(row)) throw new Error(`Powder Mountain's row from Whistler reads: ${row}`);
+    }, 500);
+    // Slackcountry (slackcountry.js): Musical Bumps had a hand class 2 (Challenging) under the calculated 3 with no source,
+    // and lost "(estimated)". Only a class with an official source (the Spearhead Traverse: Avalanche Canada) has no "(estimated)".
+    await step(p, sport, "Slackcountry: a terrain class is an estimate unless it has an official source", async () => {
+      const r = await page.evaluate(async () => {
+        await window.tfSlack.load();
+        const h = async (id) => { window.tfSlack.open(id); for (let i = 0; i < 50 && !document.querySelector("dialog.sc-dlg[open] h3"); i++) await new Promise((res) => setTimeout(res, 100)); const t = ((document.querySelector("dialog.sc-dlg[open] h3") || {}).textContent || "").replace(/\s+/g, " "); const d = document.querySelector("dialog.sc-dlg[open]"); if (d) d.close(); return t; };
+        return { bumps: await h("bumps"), spearhead: await h("spearhead") };
+      });
+      if (!/Complex \(estimated\)/.test(r.bumps)) throw new Error(`Musical Bumps reads: ${r.bumps}`);
+      if (!/Complex/.test(r.spearhead) || /estimated/.test(r.spearhead)) throw new Error(`the Spearhead Traverse reads: ${r.spearhead}`);
+    }, 500);
   }
 
   // Map buttons: Layers, then 3D (on and off).

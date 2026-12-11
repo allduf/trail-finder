@@ -63,14 +63,23 @@
   document.head.appendChild(css);
 
   // ---------- data ----------
-  let info = null, status = null, loading = null, err = "";
+  let info = null, status = null, loading = null, err = "", gotAt = 0;
   const get = (u) => fetch(u, { cache: "no-cache" }).then((r) => { if (!r.ok) throw new Error(`HTTP ${r.status}`); return r.json(); });
+  // Skiing bug hunt 2026-12-10: the status was read once per app open, so a phone left open overnight kept showing
+  // yesterday's posted areas as today's. The status file is read again when it's over 15 minutes old while shown
+  // (and when the app comes back to the screen); the areas file (huts, ATES) only once.
+  const AGAIN = 15 * 60e3;
   function load() {
-    if (info || loading) return loading;
-    loading = Promise.all([get("data/rogers-pass.json"), get("data/rogers-status.json").catch((e) => { err = e.message; return null; })])
-      .then(([i, s]) => { info = i; status = s; prepAreas(); applyAtes(); })
+    if (loading || (info && Date.now() - gotAt < AGAIN)) return loading;
+    const first = !info;
+    loading = Promise.all([info || get("data/rogers-pass.json"), get("data/rogers-status.json").catch((e) => { err = e.message; return null; })])
+      .then(([i, s]) => {
+        info = i;
+        if (s) { status = s; err = ""; prepAreas(); if (sel && sel.area) sel = areaById.has(sel.area.id) ? { area: areaById.get(sel.area.id) } : null; else if (sel && sel.lot) { const l = (s.parking || []).find((x) => x.id === sel.lot.id); sel = l ? { lot: l } : null; } }
+        if (first) applyAtes();
+      })
       .catch((e) => { err = e.message; })
-      .finally(() => { loading = null; sync(); });
+      .finally(() => { loading = null; gotAt = Date.now(); sync(); });
     return loading;
   }
   const areaById = new Map();
@@ -82,7 +91,10 @@
     }
   }
   // Today's status runs out (validUntil) or isn't posted yet: every Restricted Area and its parking counts as closed.
-  const live = () => !!(status && status.posted && (!status.validUntil || Date.now() < Date.parse(status.validUntil)));
+  // Skiing bug hunt 2026-12-10: also only for the day it was posted (Pacific date), so a status with no end time
+  // (the feed can leave validUntil out) never counts as today's on a later day.
+  const dayPT = () => new Intl.DateTimeFormat("en-CA", { timeZone: "America/Vancouver", year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date());
+  const live = () => !!(status && status.posted && status.day === dayPT() && (!status.validUntil || Date.now() < Date.parse(status.validUntil)));
   function isOpen(a) {
     if (!a) return false;
     if (a.group === "U") return true;
@@ -237,6 +249,7 @@
     return true;
   }
   const fmtT = (iso) => { try { return new Date(iso).toLocaleString([], { weekday: "short", hour: "numeric", minute: "2-digit" }); } catch { return ""; } };
+  const dot = (t) => (/\.$/.test(t) ? t : t + ".");   // Skiing bug hunt 2026-12-10: "7:30 a.m." took a second period
   const blockName = (a) => (a.block || a.name);
   const linkHtml = (l) => `<a href="${esc(l.url)}" target="_blank" rel="noopener">${esc(l.label)}</a>`;
   const cap = (t) => t.charAt(0).toUpperCase() + t.slice(1);
@@ -253,11 +266,12 @@
     const old = status.checkedAt && Date.now() - Date.parse(status.checkedAt) > 3 * 3600e3;
     let line;
     if (status.summer) line = `<p class="rp-line">The Winter Permit System is off for the summer: it starts <b>November 15</b>. From then, Parks Canada posts each morning which areas are open; until it does, every Restricted Area counts as closed.</p>`;
-    else if (live()) line = `<p class="rp-line"><b>Posted ${esc(fmtT(status.validFrom) || "today")}</b>${status.validUntil ? `, until ${esc(fmtT(status.validUntil))}` : ""}. Tap an area for its rules.</p>`;
+    else if (live()) { const at = fmtT(status.validFrom); line = `<p class="rp-line"><b>${at ? `Parks Canada posted it <span>${esc(at)}</span>` : "Parks Canada posted it today"}</b>${status.validUntil ? `, valid until <span>${esc(dot(fmtT(status.validUntil)))}</span>` : /\.$/.test(at) ? "" : "."} Tap an area for its rules.</p>`; }
+    else if (status.day !== dayPT()) line = `<p class="rp-warn">Today's status hasn't reached the app yet (Parks Canada posts it about 7:30 am). Until it's posted, every Winter Restricted Area and its parking is closed.${old ? "" : ` Check <a href="https://www.pc.gc.ca/apps/rogers-pass/" target="_blank" rel="noopener">Parks Canada's live map</a>.`}</p>`;
     else line = `<p class="rp-warn">Today's status isn't posted yet (Parks Canada posts it about 7:30 am). Until then, every Winter Restricted Area and its parking is closed.</p>`;
     return line + `<div class="rp-st">${chips}</div>`
       + (closedS.length ? `<p class="rp-line">Closed inside open areas: ${closedS.map((a) => `<button type="button" class="rp-chip" data-area="${esc(a.id)}" style="--c:${C.closed}">${esc(a.name)}</button>`).join(" ")}</p>` : "")
-      + (old ? `<p class="sk-note">Last checked ${esc(fmtT(status.checkedAt))}. Check <a href="https://www.pc.gc.ca/apps/rogers-pass/" target="_blank" rel="noopener">Parks Canada's live map</a> before you go.</p>` : "");
+      + (old ? `<p class="sk-note">Last checked <span>${esc(dot(fmtT(status.checkedAt)))}</span> Check <a href="https://www.pc.gc.ca/apps/rogers-pass/" target="_blank" rel="noopener">Parks Canada's live map</a> before you go.</p>` : "");
   }
   function selHtml() {
     if (!sel) return "";
@@ -356,7 +370,11 @@
         const list = [...hit.values()];
         parts.push(`<p>${list.map((a) => `<span class="rp-dot" style="--c:${colorOf(a)}"></span><b>${esc(a.name)}</b>: ${esc(stateOf(a))}`).join("<br>")}</p>`);
         if (list.some((a) => a.group === "P")) parts.push(`<p class="av-warn">Goes into a Winter Prohibited Area: closed all winter, illegal to enter.</p>`);
-        else if (list.some((a) => (a.group === "R" || a.group === "S") && !isOpen(a))) parts.push(`<p class="av-warn">Goes into a Restricted Area that's closed today: artillery avalanche control. Don't go in.</p>`);
+        // Skiing bug hunt 2026-12-10: said "closed today … Don't go in" also before the day's status was posted (an
+        // instruction, and not what Parks Canada had said yet). Now Parks Canada's rule as a fact, by what it posted.
+        else if (!status.summer && list.some((a) => (a.group === "R" || a.group === "S") && !isOpen(a))) parts.push(live()
+          ? `<p class="av-warn">Goes into a Restricted Area that Parks Canada posted as closed today (artillery avalanche control). Entering a closed area is illegal (Parks Canada).</p>`
+          : `<p class="av-warn">Goes into a Winter Restricted Area. Parks Canada counts it as closed until today's status is posted.</p>`);
       }
       if (r.ates) parts.push(`<p>Official terrain class: <b>ATES ${r.ates.cls} ${CLS[r.ates.cls]}</b> (Parks Canada, “${esc(r.ates.run)}”)</p>`);
       const hut = r.lat != null && info.huts.find((h) => h.match.some((m) => norm(m) === norm(r.name)) || map.distance([h.lat, h.lon], at) < 250);
@@ -412,6 +430,11 @@
   }
   map.on("moveend", askRogers);
   window.addEventListener("tf:sport", () => setTimeout(askRogers, 0));
+  // Skiing bug hunt 2026-12-10: read the day's status again when the app comes back to the screen, and every
+  // 15 minutes while it's shown (load() does nothing when the last read is newer than that).
+  const again = () => { if (!document.hidden && shown()) load(); };
+  document.addEventListener("visibilitychange", again);
+  setInterval(again, 60e3);
   window.tfRogers = { areaAt: (lat, lon) => (status ? areaAt(lat, lon).map((a) => ({ name: a.name, group: a.group, open: isOpen(a) })) : null), load };
   sync();
   on3d();

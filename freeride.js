@@ -71,7 +71,30 @@
     return ok;
   }
   const nameOf = (r) => r.frName || r.name;
-  const inBounds = (r) => r.type !== "tour";
+  // Skiing bug hunt 2026-12-10: every run not tagged a tour counted as "In the ski area", so Sky Pilot's NW Face and West
+  // Face (OpenStreetMap downhill pistes 5 km from any ski lift) read "skied when ski patrol opens it". In the ski area
+  // now only when the build found it inside a resort's boundary (offpiste), or it starts inside a hand-checked resort's
+  // box or within 1.5 km of a ski resort's lift (data/ski-lifts.json, without the gondolas that only reach the
+  // backcountry: data/access-lifts.json). Until the lifts are read (only when a card or the list needs them), and if
+  // they can't be, a downhill piste counts as backcountry.
+  let liftSegs = null, liftsP = null;
+  const liftsLoad = () => liftsP || (liftsP = Promise.all([
+    fetch("data/ski-lifts.json?v=4230").then((r) => (r.ok ? r.json() : null)),   // the same address as lifts.js, so it comes from the cache
+    fetch("data/access-lifts.json?v=4230").then((r) => (r.ok ? r.json() : null)).catch(() => null),
+  ]).then(([d, a]) => {
+    const acc = new Set(Object.keys((a && a.lifts) || {}));
+    liftSegs = ((d && d.lifts) || []).filter((l) => !acc.has(l.r) && l.g && l.g.length > 1).map((l) => l.g);
+  }).catch(() => { liftSegs = []; }));
+  const nearLift = (p) => {
+    const kx = 111.32 * Math.cos(p[0] * Math.PI / 180);
+    for (const g of liftSegs || []) for (let i = 1; i < g.length; i++) {
+      const ax = (g[i - 1][1] - p[1]) * kx, ay = (g[i - 1][0] - p[0]) * 110.57, bx = (g[i][1] - p[1]) * kx, by = (g[i][0] - p[0]) * 110.57;
+      const dx = bx - ax, dy = by - ay, t = Math.max(0, Math.min(1, -(ax * dx + ay * dy) / ((dx * dx + dy * dy) || 1)));
+      if (Math.hypot(ax + t * dx, ay + t * dy) < 1.5) return true;
+    }
+    return false;
+  };
+  const inBounds = (r) => (r.type === "offpiste" || (r.type === "resort" && !!(resortAt(r.lines[0][0]) || (liftSegs && nearLift(r.lines[0][0])))));
 
   // ---------- map ----------
   map.createPane("freeride").style.zIndex = 423;   // over the ski routes (420), under the slackcountry lines (425)
@@ -183,9 +206,12 @@ dialog.fr-dlg .fr-small { font-size: .78rem; color: var(--muted); }
     const sec = document.createElement("div");
     sec.className = "fr-sec";
     const rs = resortAt(r.lines[0][0]), ex = r.diff === "extreme";
-    const where = inBounds(r)
+    const whereOf = () => (inBounds(r)
       ? `<p>In the ski area: skied when ski patrol opens it. Check the resort's terrain status: steep lines close often (wind, avalanche control, thin snow).</p>`
-      : `<p class="av-warn">Backcountry line: no ski patrol, no avalanche control. Avalanche transceiver, probe, shovel and the training to use them, and read today's avalanche forecast.</p>`;
+      : `<p class="av-warn">Backcountry line: no ski patrol, no avalanche control. Avalanche transceiver, probe, shovel and the training to use them, and read today's avalanche forecast.</p>`);
+    const wait = r.type === "resort" && !liftSegs && !resortAt(r.lines[0][0]);
+    const where = `<div class="fr-where">${wait ? "" : whereOf()}</div>`;
+    if (wait) liftsLoad().then(() => { const w = sec.querySelector(".fr-where"); if (w) w.innerHTML = whereOf(); });
     sec.innerHTML = `<h4>Freeride line</h4>
       <p><span class="fr-pill${ex ? " ex" : ""}">${esc(RATE[r.diff] || "Freeride")}</span>${rs ? esc(rs.name) : ""}</p>
       ${where}
@@ -228,6 +254,7 @@ dialog.fr-dlg .fr-small { font-size: .78rem; color: var(--muted); }
     return [...by.values()].sort((a, b) => nameOf(a).localeCompare(nameOf(b)));
   }
   function openList() {
+    if (!liftSegs) return liftsLoad().then(openList);
     const g = groups(), inA = g.filter(inBounds), out = g.filter((r) => !inBounds(r));
     const rs = resortAt(map.getCenter());
     const row = (r) => `<button type="button" class="fr-row" data-id="${esc(r.id)}">${esc(nameOf(r))}<small>${esc(RATE[r.diff] || "Freeride")}</small></button>`;
