@@ -5260,6 +5260,10 @@ async function closedCards() {
 async function fishShutCheck() {
   const p = await phone(), { page } = p;
   const ALTA = [50.1127, -122.9822];
+  // Fixed spots file near Whistler: one boat ramp and one paragliding take-off named "... Launch" (review B7, 2026-12-11:
+  // the ADV review saw "Rainbow Mountain Paraglide Launch" drawn as a Fishing boat launch).
+  await page.route("**/data/fishing/spots.json*", (r) => r.fulfill({ contentType: "application/json", body: JSON.stringify({ spots: [
+    [50.1361, -122.9539, 2, "Test Boat Launch", "parking"], [50.145, -122.9845, 2, "Rainbow Mountain Paraglide Launch", ""], [50.1462, -122.986, 2, "Test Hang Gliding Launch", ""]] }) }));
   await step(p, "cards", "Fishing: a lake closed today by its own rule leads with it and leaves Where to fish today", async () => {
     await page.clock.setFixedTime(new Date("2026-12-10T19:00:00Z"));
     await page.goto(SITE + "index.html", { waitUntil: "domcontentloaded", timeout: 60_000 });
@@ -5293,6 +5297,14 @@ async function fishShutCheck() {
       .catch(() => { throw new Error("no trip button on Alta Lake in July (renamed? then the check above can't see it either)"); });
     await wait(2500);
     if (await page.evaluate(() => !!document.querySelector("#fsSpot .fs-stop"))) throw new Error("Alta Lake's card says closed in July");
+  }, 300);
+  // Paragliding and hang gliding take-offs named "... Launch" aren't boat launches (review B7, 2026-12-11).
+  await step(p, "cards", "Fishing: a paragliding launch isn't drawn as a boat launch", async () => {
+    await page.evaluate(([a, b]) => window.tfLeaflet.setView([a, b], 13), ALTA);
+    const got = await page.waitForFunction(() => { const l = window.tfFish.trip.launchesNear(50.14, -122.97, 10); return l.some((x) => x.name === "Test Boat Launch") && l.map((x) => x.name); }, null, { timeout: 20_000 })
+      .then((h) => h.jsonValue()).catch(() => { throw new Error("the test boat launch never loaded near Whistler (Boat launches layer off at zoom 13?)"); });
+    const bad = got.filter((n) => /glid/i.test(n));
+    if (bad.length) throw new Error(`drawn as boat launches: ${bad.join(", ")}`);
   }, 300);
   // A fishing trip's Rules say a water is closed on its dates (review B6, 2026-12-10: the trips list offered Alta Lake
   // for a December trip with nothing said).
