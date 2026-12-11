@@ -31,7 +31,7 @@ Looking… Ask the leader to tap Start a group hike, and keep the phones close. 
 Looking… Ask the leader to tap Start a group ski, and keep the phones close. ||| Recherche… Demandez au meneur de toucher Démarrer une sortie de ski de groupe, et gardez les téléphones près l'un de l'autre.
 Join a group nearby ||| Se joindre à un groupe à proximité
 Start with my crew ||| Démarrer avec mon équipe
-Nobody heard yet. Phones in your group show here once they're within Bluetooth reach, usually a few hundred metres or less. ||| Personne de capté pour l'instant. Les téléphones de votre groupe s'affichent ici une fois à portée Bluetooth, habituellement quelques centaines de mètres ou moins.
+Nobody heard yet. Phones in your group show here once they're within Bluetooth reach, usually a few hundred metres or less. ||| Aucun téléphone capté pour l'instant. Les téléphones de votre groupe s'affichent ici une fois à portée Bluetooth, habituellement quelques centaines de mètres ou moins.
 No contact for ||| Aucun contact depuis
 Last contact ||| Dernier contact
 under a minute ago ||| il y a moins d'une minute
@@ -44,7 +44,7 @@ Out of reach: links again by itself when it's back ||| Hors de portée : se reju
 Linking… ||| Jumelage…
 Your radio ||| Votre radio
 Radios heard: turn on the ones in your group to see them with the others. ||| Radios captées : activez celles de votre groupe pour les voir avec les autres.
-Last heard ||| Captée
+Last heard ||| Dernier signal
 Unlink this radio ||| Déjumeler cette radio
 Looking for radios nearby… ||| Recherche de radios à proximité…
 Tap your radio: ||| Touchez votre radio :

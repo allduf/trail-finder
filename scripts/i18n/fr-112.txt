@@ -9,7 +9,7 @@ Your ride ||| Votre balade
 Through ||| Par
 A loop ||| Une boucle
 Plan this route on the map ||| Planifier cet itinéraire sur la carte
-Start here, then tap where you want to go ||| Partir d'ici, puis touchez où vous voulez aller
+Start here, then tap where you want to go ||| Partez d'ici, puis touchez où vous voulez aller
 Picking points on the way for your loop… ||| Choix de points en chemin pour votre boucle…
 Type the ride you want: where you start, places on the way, where you finish or a loop, how long, and dirt or paved. For example: ||| Écrivez la balade voulue : d'où vous partez, les lieux en chemin, où vous finissez ou une boucle, la longueur, et terre ou asphalte. Par exemple :
 No routes yet. Tap ||| Aucun itinéraire pour l'instant. Touchez

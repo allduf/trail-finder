@@ -3,11 +3,12 @@
   var ATTRS = ["placeholder", "title", "aria-label"];
   // A text is looked up whole, then without what's around its words: icons and arrows in front ("🚵 Ride", "← Back"),
   // punctuation after ("Avalanche:"), so one entry covers every way the app shows it.
-  var EDGE = /^([^A-Za-z0-9]*?)([A-Za-z0-9][\s\S]*?)([\s.:;,…!?)]*)$/;
+  var EDGE = /^([^A-Za-z0-9]*?)([A-Za-z0-9][\s\S]*?)([\s.:;,…!?)›→]*)$/;
   function look(k) {
     var f = D[k];
     if (f !== undefined) return f;
-    for (var i = 0; i < R.length; i++) if (R[i][0].test(k)) return k.replace(R[i][0], R[i][1]);
+    // The last rule (turns, rules.js) gives the text back as it was when it isn't a turn: then nothing was found.
+    for (var i = 0; i < R.length; i++) if (R[i][0].test(k)) { var r = k.replace(R[i][0], R[i][1]); return i === R.length - 1 && r === k ? null : r; }
     return null;
   }
   function tr(s) {
@@ -21,13 +22,20 @@
       for (var i = 0; i < ps.length; i++) { var g = tr(ps[i]); if (g != null) { ps[i] = g.trim(); hit = true; } }
       if (hit) f = ps.join(" · ");
     }
+    if (f == null && k.indexOf(", ") > 0 && /^[a-z]/.test(k)) {
+      // A list of short words ("pressure falling, light chop, new moon"): only when every piece is in the word list.
+      var qs = k.split(", "), all = true;
+      for (var j = 0; j < qs.length && all; j++) { var h = D[qs[j]]; if (h === undefined) all = false; else qs[j] = h; }
+      if (all) f = qs.join(", ");
+    }
     if (f == null) {
       var m = EDGE.exec(k);
       if (!m || (!m[1] && !m[3])) return null;
       f = look(m[2]);
       if (f == null && m[3]) { f = look(m[2] + m[3].trim()); if (f != null) m[3] = ""; }
       if (f == null) return null;
-      f = m[1] + f + m[3];
+      // A rule's French may already end the sentence: no ".." (French check 2026-12-11).
+      f = m[1] + f + (/[.…]$/.test(f) && m[3].charAt(0) === "." ? m[3].slice(1) : m[3]);
     }
     if (f === k) return null;
     // Keep the spaces around it: text pieces sit next to links and bold words.

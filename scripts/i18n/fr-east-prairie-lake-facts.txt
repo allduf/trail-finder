@@ -14,9 +14,9 @@ Fish Stocking App ||| l'application d'ensemencement de poissons du Nouveau-Bruns
 . Water levels can change. Not for navigation. ||| . Le niveau de l'eau peut changer. Pas pour la navigation.
 Lake size and depth from the ||| Superficie et profondeur selon le
 Nova Scotia Lake Survey ||| relevé des lacs de la Nouvelle-Écosse
-Fingerling ||| Alevin
+Fingerling ||| Fretin
 Catchable ||| Taille capturable
-Fry ||| Fretin
+Fry ||| Alevin
 Adult ||| Adulte
 Adult (>30 cm) ||| Adulte (>30 cm)
 Lakes and rivers within 50 km of the spot you picked, stocked in the last 3 weeks (the BC, Alberta, Ontario, Manitoba and Nova Scotia stocking reports, which give dates). ||| Lacs et rivières à moins de 50 km de l'endroit choisi, ensemencés dans les 3 dernières semaines (rapports d'ensemencement de la C.-B., de l'Alberta, de l'Ontario, du Manitoba et de la Nouvelle-Écosse, qui donnent les dates).

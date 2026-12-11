@@ -2931,7 +2931,7 @@ ${route.line.map((p) => `<trkpt lat="${p[0].toFixed(6)}" lon="${p[1].toFixed(6)}
   map.getContainer().parentElement.append(flyBar);
   const stopFly = () => { if (fly) { cancelAnimationFrame(fly.raf); fly = null; } flyBar.hidden = true; };
   $("mtFlyStop").onclick = stopFly;
-  $("mtFlyPause").onclick = () => { if (!fly) return; fly.paused = !fly.paused; $("mtFlyPause").textContent = fly.paused ? "Go" : "Pause"; if (!fly.paused) fly.last = performance.now(); };
+  $("mtFlyPause").onclick = () => { if (!fly) return; fly.paused = !fly.paused; $("mtFlyPause").textContent = fly.paused ? "Resume" : "Pause"; if (!fly.paused) fly.last = performance.now(); };
   async function flyRoute() {
     if (!route) return;
     const r = route;
