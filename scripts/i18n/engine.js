@@ -33,16 +33,26 @@
       for (var j = 0; j < qs.length && all; j++) { var h = D[qs[j]]; if (h === undefined) all = false; else qs[j] = h; }
       if (all) f = qs.join(", ");
     }
-    if (f == null) {
-      var m = EDGE.exec(k);
-      if (!m || (!m[1] && !m[3])) return null;
+    var m = f == null && EDGE.exec(k);
+    if (m && (m[1] || m[3])) {
       f = look(m[2], el);
       if (f == null && m[3]) { f = look(m[2] + m[3].trim(), el); if (f != null) m[3] = ""; }
-      if (f == null) return null;
-      // A rule's French may already end the sentence: no ".." (French check 2026-12-11).
-      f = m[1] + f + (/[.…]$/.test(f) && m[3].charAt(0) === "." ? m[3].slice(1) : m[3]);
+      if (f != null) {
+        // French puts a space before a colon (OQLF): "Neige au sol en ce moment : 0 cm" (ADV review pass 2, 2026-12-10)
+        if (m[3].charAt(0) === ":" && !/\s$/.test(f)) m[3] = "\u00a0" + m[3];
+        // A rule's French may already end the sentence: no ".." (French check 2026-12-11).
+        f = m[1] + f + (/[.…]$/.test(f) && m[3].charAt(0) === "." ? m[3].slice(1) : m[3]);
+      }
     }
-    if (f === k) return null;
+    // French decimals: "2,7 km", never "2.7 km" (ADV review pass 2, 2026-12-10). Also a text with no French of its own.
+    // On the app's own translated text only, and on a text that is just a number and its unit ("1.1 km" in a turn list):
+    // never on a name or a note someone wrote.
+    var dec = function (x) { return x.replace(/(\d)\.(\d+)(?=\s?(?:km|cm|mm|m|h|%|°[CF]?)(?![a-zA-Z]))/g, "$1,$2"); };
+    if (f != null) f = dec(f);
+    else if (/^[~≈−-]?\d+\.\d+\s?(?:km|cm|mm|m|h|%|°[CF]?)$/.test(k)) f = dec(k);
+    // A space before a colon at the end, whichever way the French was found (OQLF)
+    if (f != null && /[^\s:]:$/.test(f)) f = f.slice(0, -1) + "\u00a0:";
+    if (f == null || f === k) return null;
     // Keep the spaces around it: text pieces sit next to links and bold words.
     var lead = /^\s*/.exec(s)[0], tail = /\s*$/.exec(s)[0];
     return lead + f + tail;
