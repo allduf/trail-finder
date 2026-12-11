@@ -11,7 +11,7 @@ Trails new to you ||| Sentiers nouveaux pour vous
 Metres climbed ||| Mètres de montée
 Tours recorded ||| Sorties enregistrées
 Kilometres hiked ||| Kilomètres marchés
-Hunts tracked ||| Chasses suivies
+Hunts tracked ||| Chasses enregistrées
 Kilometres walked ||| Kilomètres marchés
 0 turns it off ||| 0 le désactive
 Goal reached ||| Objectif atteint
@@ -22,7 +22,7 @@ Busiest month ||| Mois le plus actif
 A trail counts as new to you the first time one of your saved rides covers it, or you mark it Ridden. ||| Un sentier compte comme nouveau pour vous la première fois qu'une de vos sorties enregistrées le parcourt, ou que vous le marquez Roulé.
 From the catches you saved in the fishing log, by the date of each catch. ||| D'après les prises enregistrées dans votre journal de pêche, selon la date de chaque prise.
 From the ski tours you recorded or imported. Goals count days only. ||| D'après les sorties de ski enregistrées ou importées. Les objectifs comptent les jours seulement.
-From the hunts you tracked, kept on this device and on your account when signed in. ||| D'après les chasses que vous avez suivies, gardées sur cet appareil et dans votre compte si vous êtes connecté.
+From the hunts you tracked, kept on this device and on your account when signed in. ||| D'après les chasses que vous avez enregistrées, gardées sur cet appareil et dans votre compte si vous êtes connecté.
 From the hikes you recorded or imported. ||| D'après les randonnées enregistrées ou importées.
 From the rides you recorded or imported. ||| D'après les sorties enregistrées ou importées.
 Hunting recaps stay private: there is no Share button. ||| Les bilans de chasse restent privés : il n'y a pas de bouton Partager.

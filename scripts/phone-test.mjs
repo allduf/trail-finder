@@ -26,6 +26,7 @@ import { createServer } from "node:http";
 import { readFile, readdir, mkdir, appendFile } from "node:fs/promises";
 import { join, extname, normalize } from "node:path";
 import { fileURLToPath } from "node:url";
+import { execFileSync } from "node:child_process";
 import { fetchRetry } from "./ci/fetch-retry.mjs";
 import { safeAreaCss, layoutProblems, LAYOUT_ARGS } from "./layout-check.mjs";
 
@@ -39,7 +40,7 @@ const PHONE_PART = PART !== "computer", COMPUTER_PART = PART !== "phone";
 const SPORTS = (process.env.SPORTS || "mtb,ski,hunt,fish,moto,hike").split(",").map((s) => s.trim()).filter(Boolean);
 // The devices this run goes through: "phone" (iPhone size, touch) and "desk" (a computer: 1440 x 900, mouse).
 const DEVICES = [PHONE_PART && "phone", COMPUTER_PART && "desk"].filter(Boolean);
-const NAMES = { cards: "Card rules", loops: "Loops", mtb: "MTB", ski: "Skiing", hunt: "Hunting", fish: "Fishing", moto: "Adventure moto", hike: "Hiking", app: "App builds", signin: "Sign-in check", desk: "Computer", site: "Website" };
+const NAMES = { cards: "Card rules", loops: "Loops", mtb: "MTB", ski: "Skiing", hunt: "Hunting", fish: "Fishing", moto: "Adventure moto", hike: "Hiking", app: "App builds", signin: "Sign-in check", fr: "French", desk: "Computer", site: "Website" };
 // Code libraries (the 3D map's MapLibre) and the map pictures and heights: everything else outside is cut off.
 const ALLOWED = new Set(["unpkg.com", "cdn.jsdelivr.net", "cdnjs.cloudflare.com",
   "tile.openstreetmap.org", "tiles.openfreemap.org", "tiles.mapterhorn.com", "ibasemaps-api.arcgis.com", "server.arcgisonline.com", "allduf.github.io"]);   // the last: Winter 3D photos
@@ -678,6 +679,43 @@ async function sportRun(sport, dev) {
     }, 0);
   }
 
+  // Rider heatmap (alex 2026-12-10, "Yes, from shared rides"): an MTB-only Layers switch from data/rider-heat.json (spots 3+
+  // riders passed). A stand-in file with a short line of busy spots near Squamish: the switch draws it on the flat map, the
+  // Key, and native 3D (tfGround.mtbheat) under 2 s a tile; it never shows in the other sports.
+  if (sport === "mtb") {
+    await step(p, sport, "Rider heatmap: switch, Key and native 3D picture", async () => {
+      const c = []; for (let i = 0; i < 60; i++) c.push(1600 + i, 1200 + i, 3 + (i % 30));
+      await page.route("**/data/rider-heat.json*", (r) => r.fulfill({ contentType: "application/json", body: JSON.stringify({ v: 1, builtAt: "2026-12-11T00:00:00Z", cell: [0.0001, 0.00015], min: 3, tiles: { t: { box: [49.6, -123.3, 49.8, -123], c } } }) }));
+      try {
+        const r = await page.evaluate(async () => {
+          const b = document.getElementById("riderHeatBtn");
+          if (!b) return "no Rider heatmap switch in Layers";
+          if (b.getAttribute("aria-pressed") !== "false") return "Rider heatmap is on on a new device";
+          b.click();
+          const t0 = performance.now();
+          while (!(window.tfGround.mtbheat && window.tfGround.mtbheat.on()) && performance.now() - t0 < 5000) await new Promise((ok) => setTimeout(ok, 50));
+          if (!window.tfGround.mtbheat.on()) return "the switch didn't turn the heatmap on";   // only true once data with spots has loaded
+          const t1 = performance.now(), im = window.tfGround.mtbheat.paint(15, 5177, 11146), ms = performance.now() - t1;
+          let px = 0; for (let i = 3; i < im.data.length; i += 4) if (im.data[i]) px++;
+          const key = !!(window.tfRiderHeat && window.tfRiderHeat.keyItems().includes("3 to 4 riders"));
+          b.click();
+          if (window.tfGround.mtbheat.on()) return "the switch didn't turn the heatmap off";
+          return !px ? "the native 3D picture is empty" : ms > 2000 ? `a native 3D picture took ${Math.round(ms)} ms` : !key ? "the Key has no Rider heatmap lines" : "";
+        });
+        if (r) throw new Error(r);
+      } finally {
+        // Off again whatever happened, so later steps and runs start as a new device does.
+        await page.evaluate(() => { const b = document.getElementById("riderHeatBtn"); if (b && b.getAttribute("aria-pressed") === "true") b.click(); localStorage.removeItem("tf:riderHeat"); }).catch(() => {});
+        await page.unroute("**/data/rider-heat.json*");
+      }
+    }, 0);
+  } else {
+    await step(p, sport, "Rider heatmap stays in MTB", async () => {
+      const r = await page.evaluate(() => { const b = document.getElementById("riderHeatBtn"); return !!b && getComputedStyle(b).display !== "none"; });
+      if (r) throw new Error("the MTB Rider heatmap switch shows in this sport");
+    }, 0);
+  }
+
   // Ask reads a riding area typed in lower case as the place (Fable MTB review 2026-12-04: "easy loop under 10 km at
   // lost lake" became "near you", its Easy loop starting at Rainbow).
   if (sport === "mtb") {
@@ -988,6 +1026,84 @@ async function sportRun(sport, dev) {
       }, FAKE_COMMONS);
       if (!g.titles.some((t) => /^Green Lake/.test(t))) throw new Error("Green Lake Lookout has no hand-picked photo of its view");
       if (!/may not be taken from this exact spot/.test(g.note)) throw new Error("the hand-picked view photo doesn't say it may not be from that spot");
+    }, 200);
+    // Fable bug hunt of Hiking, 2026-12-10. What it found on the cards, each checked here on fixed data:
+    // Ha Ling and the Kananaskis hikes said "BC Parks: no pass for most BC parks" and never named the Kananaskis
+    // Conservation Pass; Forillon got Sépaq's fee and a park in Washington a Parks Canada pass.
+    await step(p, sport, "Hike pass: Kananaskis, Quebec and US parks get their own", async () => {
+      const r = await page.evaluate(() => {
+        const f = window.tfHike && window.tfHike.passFor;
+        if (!f) return null;
+        const P = (name, ll, operator) => { const x = f([{ name, operator: operator || "" }], ll); return x ? x.p.name : ""; };
+        return { bow: P("Bow Valley Wildland Provincial Park", [51.06, -115.37]), pl: P("Peter Lougheed Provincial Park", [50.68, -115.12]), elk: P("Elk Lakes Provincial Park", [50.5, -115.08]), assin: P("Mount Assiniboine Provincial Park", [50.91, -115.62]),
+          gar: P("Garibaldi Provincial Park", [49.93, -123.0]), rob: P("Mount Robson Provincial Park", [53.03, -119.23]), fish: P("Fish Creek Provincial Park", [50.91, -114.02]),
+          forillon: P("Parc national Forillon", [48.8, -64.3]), tremblant: P("Parc national du Mont-Tremblant", [46.4, -74.5]), us: P("North Cascades National Park", [48.7, -121.2]), banff: P("Banff National Park", [51.4, -116.2]) };
+      });
+      if (!r) throw new Error("tfHike.passFor is missing");
+      const want = { bow: "Kananaskis Conservation Pass", pl: "Kananaskis Conservation Pass", elk: "BC Parks", assin: "BC Parks", gar: "BC Parks day-use pass", rob: "BC Parks", fish: "Park rules",
+        forillon: "Parks Canada pass", tremblant: "Sépaq access fee", us: "Park rules", banff: "Parks Canada pass" };
+      const bad = Object.keys(want).filter((k) => r[k] !== want[k]);
+      if (bad.length) throw new Error(`wrong pass: ${bad.map((k) => `${k} got "${r[k]}", not "${want[k]}"`).join("; ")}`);
+    }, 200);
+    // Garibaldi Lake (27 km from the middle of Garibaldi Park) said "No closures reported" under BC Parks' notices, Lake
+    // Louise listed Yoho's closures and none of Banff's, a notice naming a campground and a closed trail was dropped,
+    // and Cape Breton Highlands showed Parks Canada's 2022 "closed until further notice" as today's.
+    await step(p, sport, "Hike closures: matched by the hike's park, old bulletins dated", async () => {
+      const r = await page.evaluate(async () => {
+        const f = window.tfHike && window.tfHike.warningsNear;
+        if (!f) return null;
+        const day = (n) => new Date(Date.now() - n * 864e5).toISOString().slice(0, 10);
+        const d = {
+          bc: [{ title: "Winter conditions across the park", type: "Winter conditions", parks: [{ name: "Garibaldi Park", c: [49.9634, -122.6704], url: "" }] },
+            { title: "Rampart Ponds Campground and the trail beyond Zig Zag Creek are closed", type: "Trail closure", closed: true, parks: [{ name: "Garibaldi Park", c: [49.9634, -122.6704], url: "" }] },
+            { title: "Campground closed for the season", type: "Park access", parks: [{ name: "Garibaldi Park", c: [49.9634, -122.6704], url: "" }] },
+            { title: "Bridge out on the lake trail", type: "Bridge outage", parks: [{ name: "Alice Lake Park", c: [49.94, -123.07], url: "" }] }],
+          pc: [{ park: "Yoho National Park", c: [51.396, -116.49], title: "Area closure: Yoho test", url: "" },
+            { park: "Banff National Park", c: [51.178, -115.571], title: "Trail closure: Banff test", url: "", date: day(20) },
+            { park: "Banff National Park", c: [51.178, -115.571], title: "Park is closed until further notice", url: "", date: day(800) }],
+        };
+        const gl = { c: [49.945, -123.05], name: "Garibaldi Lake Trail", ways: [{ t: { name: "Garibaldi Lake Trail" } }] };
+        const ll = { c: [51.41, -116.23], name: "Plain of Six Glaciers", ways: [{ t: { name: "Plain of Six Glaciers Trail" } }] };
+        const pick = (l) => l.map((w) => ({ t: w.text, bad: !!w.bad, src: w.src }));
+        d.pc.push({ park: "La Mauricie National Park", c: [46.73, -72.97], title: "Trail closure: Mauricie test", url: "" });
+        const lm = { c: [46.9, -73.2], name: "Sentier test", ways: [{ t: { name: "Sentier test" } }] };
+        return { gar: pick(await f(gl, [{ name: "Garibaldi Provincial Park" }], d)), far: pick(await f(gl, null, d)), banff: pick(await f(ll, [{ name: "Banff National Park" }], d)),
+          none: pick(await f(ll, [], d)), fr: pick(await f(lm, [{ name: "Parc national de la Mauricie" }], d)) };
+      });
+      if (!r) throw new Error("tfHike.warningsNear is missing");
+      const has = (l, re) => l.find((w) => re.test(w.t));
+      if (!has(r.gar, /Winter conditions/)) throw new Error("a hike in Garibaldi Park, far from the park's middle, doesn't list the park's notices");
+      if (!has(r.gar, /Rampart Ponds/)) throw new Error("a notice naming a campground and a closed trail is left out");
+      if (has(r.gar, /Campground closed for the season/)) throw new Error("a camping-only notice shows on a hike card");
+      if (has(r.gar, /Bridge out/)) throw new Error("a hike in Garibaldi Park lists another park's notice (matched by distance)");
+      if (!has(r.far, /Bridge out/)) throw new Error("with the hike's parks unknown, notices are no longer matched by distance");
+      if (has(r.banff, /Yoho/)) throw new Error("a hike in Banff lists Yoho's closures");
+      const now = has(r.banff, /Banff test/), old = has(r.banff, /until further notice/);
+      if (!now || !now.bad) throw new Error("a hike in Banff, far from the park's middle, doesn't list Banff's closure");
+      if (!old || old.bad) throw new Error("a Parks Canada bulletin over two years old still shows as a closure");
+      if (!/posted/.test(old.src) || !/posted/.test(now.src)) throw new Error("a Parks Canada bulletin doesn't say when it was posted");
+      if (r.banff.indexOf(old) < r.banff.indexOf(now)) throw new Error("the old bulletin is listed before today's closure");
+      if (r.none.length) throw new Error("a hike the lookup found in no park lists a park's notices");
+      if (!has(r.fr, /Mauricie test/)) throw new Error("a hike in a park named in French on the map loses Parks Canada's bulletins");
+    }, 200);
+    // Place cards read the map's values as typed ("NaN m high", "13;10 m drop", "Open closed", "12 beds" on a campground),
+    // listed bike trails the hiking map hides, and the trip packing list said a sleeping bag "rated to -10°C or warmer".
+    await step(p, sport, "Hike place facts and packing list read right", async () => {
+      const r = await page.evaluate(() => {
+        const H = window.tfHike, T = H && H.trip, K = window.tfHikeTrip;
+        if (!T || !T.placeFacts || !H.hikesNear || !K || !K.packItems) return null;
+        const facts = [{ k: "peak", x: { ele: "2504m" } }, { k: "peak", x: { ele: "2,504" } }, { k: "fall", x: { height: "13;10" } }, { k: "fall", x: { height: "2.5" } }, { k: "camp", x: { capacity: "12", opening_hours: "closed", charge: "0" } },
+          { k: "water", x: { capacity: "3" } }, { k: "hut", x: { capacity: "38", opening_hours: "24/7" } }].map((p) => T.placeFacts(p).join("|"));
+        let bikes = 0;
+        for (const p of T.allPlaces()) if (p.k === "th" || p.k === "park") bikes += H.hikesNear(p.ll, 600).filter((h) => h.bike).length;
+        const pack = JSON.stringify(K.packItems({ nights: 1, people: 2, camps: {} }, { rows: [{ code: 1, lo: -5, rain: 0, snow: 0 }] }));
+        return { facts, bikes, bag: (/Sleeping bag[^"]*/.exec(pack) || [""])[0] };
+      });
+      if (!r) throw new Error("tfHike.trip.placeFacts, tfHike.hikesNear or tfHikeTrip.packItems is missing");
+      const want = ["2,504 m high", "2,504 m high", "13 m drop", "2.5 m drop", "Listed as closed", "", "38 beds|Open at all hours"];
+      if (r.facts.join(" / ") !== want.join(" / ")) throw new Error(`place facts read "${r.facts.join(" / ")}"`);
+      if (r.bikes) throw new Error(`${r.bikes} bike trails hidden from the hiking map are listed on trailhead and parking cards`);
+      if (!/rated to -10°C or colder$/.test(r.bag)) throw new Error(`the packing list reads "${r.bag}"`);
     }, 200);
     // Climbing crags in Hiking (alex 2026-12-01, "start adding it"): an outdoor crag or bouldering area is a crag, a
     // climbing gym or a single route is not, and the card's facts are the mapped ones, in words.
@@ -1337,6 +1453,92 @@ async function sportRun(sport, dev) {
       const { FEB_END } = await import("./hunting-mb.mjs");
       if (!MB_ROWS.some((x) => x[3].endsWith(FEB_END))) throw new Error("no Manitoba season ends on the last day of February");
     }, 100);
+    // Fable's Hunting bug hunt (2026-12-10). B1: Ontario's Crown land layer failing read "Not Crown land on Ontario's
+    // map" when only the private-parcel layer had answered. B2: BC's reserve or national park lookup failing read
+    // "Crown land" (a reserve has no titled parcel either). Both servers stand in here; a lookup that failed says nothing.
+    await step(p, sport, "A land lookup that failed never reads as Crown land", async () => {
+      const pg = await p.ctx.newPage(), out = {};
+      const empty = (r) => r.fulfill({ contentType: "application/json", headers: { "access-control-allow-origin": "*" }, body: JSON.stringify({ features: [], type: "FeatureCollection" }) });
+      const fail = (r) => r.fulfill({ status: 503, headers: { "access-control-allow-origin": "*" }, body: "Service Unavailable" });
+      await pg.route(/lioservices\.lrc\.gov\.on\.ca/, (r) => (/\/34\/query/.test(r.request().url()) ? fail(r) : empty(r)));
+      await pg.route(/openmaps\.gov\.bc\.ca/, (r) => (/CLAB_INDIAN_RESERVES/.test(decodeURIComponent(r.request().url())) ? fail(r) : empty(r)));
+      try {
+        await pg.goto(SITE + "index.html", { waitUntil: "domcontentloaded", timeout: 60_000 });
+        await pg.waitForFunction(() => window.tfCrown && window.tfCrown.at, null, { timeout: 20_000 });
+        out.on = await pg.evaluate(() => window.tfCrown.at(48.5, -81.3, "on"));
+        out.bc = await pg.evaluate(() => window.tfCrown.at(50.68, -121.93, "bc"));
+      } finally { await pg.close().catch(() => {}); }
+      if (out.on) throw new Error(`Ontario with the Crown land layer down reads "${out.on.t}"`);
+      if (out.bc) throw new Error(`BC with the reserve lookup down reads "${out.bc.t}"`);
+    }, 100);
+    // C6: an Alberta spot's card had no land chip (Crown or private) unless a grazing lease was there, and "no grazing
+    // lease here" had a green edge. Alberta's servers stand in: Green Area, no lease.
+    await step(p, sport, "Alberta spot card shows its Green or White Area land chip", async () => {
+      const pg = await p.ctx.newPage();
+      await pg.route(/geospatial\.alberta\.ca/, (r) => r.fulfill({ contentType: "application/json", headers: { "access-control-allow-origin": "*" },
+        body: JSON.stringify(/land_green_white_area/.test(r.request().url()) ? { features: [{ attributes: { GWA_CODE: "GLC_G" } }] } : { features: [], results: [] }) }));
+      let chip = "";
+      try {
+        await pg.goto(SITE + "index.html", { waitUntil: "domcontentloaded", timeout: 60_000 });
+        await pg.waitForSelector("#sportMapBtn", { timeout: 30_000 });
+        if (await pg.locator("dialog.tf-terms [data-terms=ok]").click({ timeout: 6000 }).then(() => true, () => false)) await wait(500);
+        await pg.keyboard.press("Escape").catch(() => {});
+        await pg.evaluate(() => { const el = document.getElementById("sport"); el.value = "hunt"; el.dispatchEvent(new Event("change")); });
+        await pg.waitForFunction(() => window.tfHunt && window.tfHunt.spot, null, { timeout: 15_000 });
+        await pg.evaluate(() => window.tfHunt.spot(53.5, -116.5));   // WMU 344 area, Green Area
+        await pg.waitForFunction(() => /Crown land/.test([...document.querySelectorAll(".hn-chips .hn-chip")].map((c) => c.textContent).join(" ")), null, { timeout: 15_000 }).catch(() => {});
+        chip = await pg.evaluate(() => [...document.querySelectorAll(".hn-chips .hn-chip")].map((c) => c.textContent).join(" | "));
+      } finally { await pg.close().catch(() => {}); }
+      if (!/Crown land/.test(chip)) throw new Error(`a Green Area spot in Alberta shows no land chip (${chip || "no chips"})`);
+    }, 100);
+    // C1: in French, much of the Hunt panel stayed English (TODAY line species, moon, feeding times, thermals, season
+    // rows, BC zone line, forest types). Each of these must come back in French.
+    await step(p, sport, "Hunting texts read in French", async () => {
+      const pg = await p.ctx.newPage();
+      await pg.addInitScript(() => localStorage.setItem("tf:lang", "fr"));
+      let r = [];
+      try {
+        await pg.goto(SITE + "index.html", { waitUntil: "domcontentloaded", timeout: 60_000 });
+        await pg.waitForFunction(() => window.tfLang && window.tfLang.lang === "fr" && window.tfLang.t("Today") !== "Today", null, { timeout: 20_000 });
+        r = await pg.evaluate(() => ["Today:", "In season:", "Raccoon, skunk", "Bucks, Sept 10 - Nov 30", "0 h 10 to 2 h 10, 12 h 40 to 14 h 40", "· rises 10 h 01, sets 17 h 15",
+          "\u{1F312} Waxing crescent, 40%", "Light and variable", "dark moon: more moving by day", "15 min before", "Moose (tag)", "Wood bison (permit)", "Bows only",
+          "Region 2 Lower Mainland, game management zone 2b. Bag limits and closures:", "Region 2 synopsis (PDF)", "Aspen, birch and mixed", "Next season's dates aren't out yet"]
+          .map((t) => [t, window.tfLang.t(t)]).filter(([a, b]) => a === b || /\b(to|rises|before|only|Today|season)\b/.test(b)));
+      } finally { await pg.close().catch(() => {}); }
+      if (r.length) throw new Error(`${r.length} Hunting texts stay English in French, e.g. "${r[0][1]}"`);
+    }, 100);
+    // B3 (alex chose 2026-12-10 "Yes, add (permit) or (tag)"): a season that needs a permit or a tag read as plain "In
+    // season". B4: the thermals line showed under a 32 km/h wind line, with an arrow emoji.
+    await step(p, sport, "Permit and tag seasons say so; no thermals line in strong wind", async () => {
+      const names = await page.evaluate(() => window.tfHunt.trip.openNames([["Wood bison", "Permit needed", "", "Aug 1 - Mar 31", 0], ["Moose", "Bows only (season when \"bow tags\" are valid)", "", "Sept 1 - Mar 31", 0],
+        ["Elk", "Draw", "", "Sept 1 - Mar 31", 0], ["Black bear", "", "", "Sept 1 - Mar 31", 0], ["Mule deer", "Archery", "an elk archery tag is also needed until Sept 20", "Sept 1 - Mar 31", 0]], new Date("2026-12-10T12:00:00")));
+      // B5: a file's dated seasons all over (Quebec writes years) means next season's dates aren't out yet.
+      const past = await page.evaluate(() => { const f = window.tfHunt.trip.datesPast; return [f("Oct 10, 2026 - Jan 24, 2027", new Date("2027-10-15T12:00")), f("Oct 10, 2026 - Jan 24, 2027", new Date("2026-12-10T12:00")),
+        f("Sept 1, 2026 - Dec 1, 2026", new Date("2026-12-20T12:00")), f("Sept 1 - Mar 31", new Date("2027-10-15T12:00"))]; });
+      // (a season that just closed for the year is only closed: Dec 20 after a Dec 1 close is not "next season")
+      if (past.join() !== "true,false,false,false") throw new Error(`season dates over or not read ${JSON.stringify(past)}, expected [true,false,false,false]`);
+      for (const want of ["Wood bison (permit)", "Moose (tag)", "Elk (draw)", "Black bear", "Mule deer"]) if (!names.includes(want)) throw new Error(`season names read ${JSON.stringify(names)}, missing "${want}"`);
+      const pg = await p.ctx.newPage();
+      const hours = Array.from({ length: 13 }, (_, i) => `2026-12-10T${String(8 + i).padStart(2, "0")}:00`), h = (v) => hours.map(() => v);
+      await pg.route(/api\.open-meteo\.com/, (r) => r.fulfill({ contentType: "application/json", headers: { "access-control-allow-origin": "*" }, body: JSON.stringify({
+        latitude: 50.12, longitude: -122.95, timezone: "America/Vancouver", timezone_abbreviation: "PST", utc_offset_seconds: -28800,
+        current: { time: hours[0], temperature_2m: 2, apparent_temperature: -3, precipitation: 0, weather_code: 3, wind_speed_10m: 32, wind_direction_10m: 225, wind_gusts_10m: 40, cloud_cover: 80 },
+        hourly: { time: hours, temperature_2m: h(2), precipitation_probability: h(10), wind_speed_10m: h(32), wind_direction_10m: h(225), wind_gusts_10m: h(40), weather_code: h(3) } }) }));
+      let r;
+      try {
+        await pg.goto(SITE + "index.html", { waitUntil: "domcontentloaded", timeout: 60_000 });
+        await pg.waitForSelector("#sportMapBtn", { timeout: 30_000 });
+        if (await pg.locator("dialog.tf-terms [data-terms=ok]").click({ timeout: 6000 }).then(() => true, () => false)) await wait(500);
+        await pg.keyboard.press("Escape").catch(() => {});
+        await pg.evaluate(() => { const el = document.getElementById("sport"); el.value = "hunt"; el.dispatchEvent(new Event("change")); });
+        await pg.waitForFunction(() => window.tfHunt && window.tfHunt.spot, null, { timeout: 15_000 });
+        await pg.evaluate(() => window.tfHunt.spot(50.12, -122.95));
+        await pg.waitForFunction(() => /32 km\/h/.test((document.getElementById("hnWindBig") || {}).textContent || ""), null, { timeout: 15_000 })
+          .catch(() => { throw new Error("the stand-in 32 km/h wind didn't show"); });
+        r = await pg.evaluate(() => (document.getElementById("hnTherm") || {}).textContent || "");
+      } finally { await pg.close().catch(() => {}); }
+      if (r) throw new Error(`with a 32 km/h wind the card still says "${r}"`);
+    }, 100);
     // "Light and moon" wrote "5:40 PM" under a Today line saying "5:41 p.m.", and "PM" in French too.
     // Legal light showed three times in the Hunt panel: the TODAY line, the Hunting today card and Light and moon. alex
     // chose (2026-12-07, before/after screenshots) to drop it from the Hunting today card.
@@ -1381,6 +1583,44 @@ async function sportRun(sport, dev) {
       await page.waitForFunction(() => { const o = document.getElementById("mdOut"); return o && o.textContent.trim() && !document.querySelector("#mdOut .md-wait"); }, null, { timeout: 60_000 });
     }, 1000);
     await page.evaluate(() => window.tfMotoDay && window.tfMotoDay.close());
+  }
+
+  // An old 511 file says so (pre-launch check 2026-12-10: the road events job reads nine provinces' 511 sites for Plan a
+  // route; they had turned it down for days, its file was 28 hours old, and the route card still said every province's
+  // 511 was checked). A read over an hour old, or one that missed a province, is said where the route leaves BC and Quebec.
+  if (sport === "moto") {
+    await step(p, sport, "An old 511 file is said, with the provinces it missed", async () => {
+      const file = (built, failed) => JSON.stringify({ v: 1, built, ok: {}, failed, ev: [] });
+      let body = "", down = false, cf = 0;   // down: the Cloudflare copy can't be reached, so the backup copy is read
+      await page.route("**/live/road-events.json", (r) => /photos\.trailfinderapp\.ca/.test(r.request().url()) && ++cf && down ? r.abort() : r.fulfill({ contentType: "application/json", headers: { "access-control-allow-origin": "*" }, body }));
+      const read = (box) => page.evaluate(async (box) => { if (!window.tfMoto.liveTest) return null; const r = await window.tfMoto.liveTest(box); return { old: r.old || 0, failed: r.failed, missed: r.missed || [] }; }, box);
+      const REGINA = [[50.4, -104.7], [50.5, -104.5]], WHISTLER = [[50.0, -123.1], [50.2, -122.9]];
+      const old = new Date(Date.now() - 28 * 3600e3).toISOString();
+      body = file(old, []);
+      let r = await read(REGINA);
+      if (!r) throw new Error("tfMoto.liveTest missing");
+      if (Math.abs(r.old - Date.parse(old)) > 1000) throw new Error(`a 28-hour-old file in Saskatchewan isn't said to be old (old: ${r.old})`);
+      r = await read(WHISTLER);
+      if (r.old) throw new Error("a BC route is told the other provinces' 511 is old");
+      r = await read([[45.4, -73.8], [45.6, -73.5]]);   // Montréal: Québec 511 is read by the page itself
+      if (r.old) throw new Error("a Quebec route is told the other provinces' 511 is old");
+      body = file(new Date().toISOString(), ["sk"]);
+      r = await read(REGINA);
+      if (r.old) throw new Error("a file read just now is said to be old");
+      if (!r.missed.includes("SK Highway Hotline") || r.failed.length) throw new Error(`a province the job couldn't read isn't listed on its own (missed: ${r.missed.join(", ") || "none"}; failed: ${r.failed.join(", ") || "none"})`);
+      r = await read([[56.2, -120.9], [56.3, -120.3]]);   // Fort St. John to near Dawson Creek, BC: not Alberta
+      if (r.old || r.missed.length) throw new Error("a BC route by the Alberta line is told about the other provinces' 511");
+      // The list moved to Cloudflare on 2026-12-11 (alex: "Move it to Cloudflare"); the old copy answers when it is down.
+      down = true;
+      r = await read(REGINA);
+      if (!r.missed.includes("SK Highway Hotline") || r.failed.length) throw new Error(`with the Cloudflare copy down, the backup copy isn't read (missed: ${r.missed.join(", ") || "none"}; failed: ${r.failed.join(", ") || "none"})`);
+      down = false;
+      if (!cf) throw new Error("the page never asked for the Cloudflare copy of the 511 list");
+      body = file(new Date().toISOString(), []);
+      r = await read(REGINA);
+      if (r.old || r.failed.length || r.missed.length) throw new Error(`a fresh, whole file is flagged: old ${r.old}, failed ${r.failed.join(", ")}`);
+    }, 0);
+    await page.unroute("**/live/road-events.json").catch(() => {});   // also after a failed step
   }
 
   // Open a GPX file in Adventure moto (ADV research 2026-12-07: riders bring routes from clubs, friends and other apps).
@@ -1727,6 +1967,21 @@ async function sportRun(sport, dev) {
         if (!top) throw new Error("Ride it and Save aren't right under the route's numbers");
       } finally { await page.unroute(VAL); await page.unroute(NOM); }
     }, 0);
+    // ADV review pass 2 (2026-12-10, French at phone size): the route card's name stayed "Whistler to Pemberton" in French.
+    // A name the app made reads in French; a name the rider typed stays as it is ("Back to camp", not "De Back à camp").
+    await step(p, sport, "Route name in French, a typed name kept", async () => {
+      const r = await page.evaluate(() => {
+        const T = window.tfMoto.trip, L = window.tfLang, was = L.lang;
+        L.lang = "fr";
+        try { return [T.routeTitle({ name: "Whistler to Pemberton", nameOf: { a: "Whistler", b: "Pemberton" } }), T.routeTitle({ name: "Loop from Squamish", nameOf: { a: "Squamish", loop: true } }), T.routeTitle({ name: "Back to camp" })]; }
+        finally { L.lang = was; }
+      });
+      const txt = r.map((h) => h.replace(/<[^>]+>/g, ""));
+      if (txt[0] !== "De Whistler à Pemberton" || txt[1] !== "Boucle à partir de Squamish" || txt[2] !== "Back to camp") throw new Error(`names in French: ${JSON.stringify(txt)}`);
+      // The Leaving box on the route card always holds a time (it showed "mm/dd/yyyy, --:-- --" when empty).
+      const v = await page.evaluate(() => { const i = document.querySelector("#mtRoute [data-leave]"); return i ? i.value : "no box"; });
+      if (v !== "no box" && !/^\d{4}-\d\d-\d\dT\d\d:\d\d$/.test(v)) throw new Error(`the Leaving box is empty or odd: "${v}"`);
+    }, 0);
     // ADV review 2026-12-08 (U2): Fuel & camp replaced the rider's Layers setup (closures and rules went off) with no
     // way back. It now adds its layers, and a second tap takes back only what it added.
     await step(p, sport, "Fuel & camp adds to the rider's layers, and a second tap takes them back", async () => {
@@ -1796,6 +2051,20 @@ async function sportRun(sport, dev) {
       });
       if (!r.regs.length) throw new Error("no region folders in ADV routes");
       if (!/^Quebec/.test(r.regs[0])) throw new Error(`near Quebec City the first folder is "${r.regs[0].slice(0, 40)}"`);
+      // Pre-launch check 2026-12-11: with location off, a rider looking at Quebec still saw the BC folders first (west to
+      // east). The folders now go nearest the map's centre then.
+      const off = await page.evaluate(async () => {
+        const w = (ms) => new Promise((ok) => setTimeout(ok, ms)), M = window.tfMoto, L = window.tfLeaflet, c0 = L.getCenter(), z0 = L.getZoom(), prev = M.trip.you();
+        M.trip.youOff(true); L.setView([46.81, -71.21], 9, { animate: false });
+        try {
+          M.hub("trips");
+          const t0 = Date.now(); let regs = [];
+          while (Date.now() - t0 < 8000 && !(regs = [...document.querySelectorAll("#mtTrips details[data-reg] summary")].map((e) => e.textContent.trim())).length) await w(100);
+          const x = document.querySelector("#mtTrips .mt-x"); if (x) x.click();
+          return regs;
+        } finally { L.setView(c0, z0, { animate: false }); if (prev) window.dispatchEvent(new CustomEvent("tf:you", { detail: { lat: prev[0], lon: prev[1] } })); }
+      });
+      if (!off.length || !/^Quebec/.test(off[0])) throw new Error(`location off, map on Quebec City: the first folder is "${(off[0] || "none").slice(0, 40)}"`);
       if (/Where you can't ride/.test(r.layer) || !/Restricted riding areas/.test(r.layer)) throw new Error("the layer isn't named Restricted riding areas");
     }, 0);
     await step(p, sport, "ADV route card outside its season", async () => {
@@ -2136,6 +2405,41 @@ async function sportRun(sport, dev) {
     }, 600);
   }
 
+  // Trailhead notes from skiers on a Skiing parking card (Outmap comparison 2026-12-10, alex chose "Trailhead notes
+  // only"): a skier's "Parking lot full" from today shows there, a rider's washout (road reports only) does not, and the
+  // card fills in 2 s. Supabase is cut off here, so the step answers the reports read itself.
+  if (sport === "ski") {
+    await step(p, sport, "Trailhead notes from skiers on a parking card", async () => {
+      const lot = await page.evaluate(async () => { const l = window.tfSki && window.tfSki.trip && window.tfSki.trip.parkingNear ? await window.tfSki.trip.parkingNear([49.7, -123.1], 400) : []; return l[0] || null; });
+      if (!lot) throw new Error("no Skiing trailhead parking in the Sea to Sky to open");
+      const ago = (h) => new Date(Date.now() - h * 36e5).toISOString();
+      const rows = [{ id: 91, user_id: "a", kind: "lot_full", lat: lot.lat + 0.0005, lon: lot.lon, road_name: null, note: "Full by 8 am", created_at: ago(2) },
+        { id: 92, user_id: "b", kind: "washout", lat: lot.lat, lon: lot.lon + 0.0005, road_name: null, note: null, created_at: ago(3) },
+        { id: 93, user_id: "c", kind: "lot_full", lat: lot.lat, lon: lot.lon - 0.0005, road_name: null, note: null, created_at: ago(30) }];   // past a full lot's 1 day
+      await page.route(/\/rest\/v1\/road_reports/, (r) => r.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(rows) }));
+      try {
+        const t0 = Date.now();
+        await page.evaluate(({ lat, lon }) => window.tfSki.showHut(lat, lon), lot);
+        await page.waitForFunction(() => /Trailhead notes from skiers/.test((document.getElementById("skTrailNotes") || {}).textContent || "") && /Parking lot full/.test((document.querySelector("#skTrailNotes .rr-list") || {}).textContent || ""), null, { timeout: 8000 })
+          .catch(async () => { throw new Error(`the parking card shows no trailhead notes: ${await page.evaluate(() => (document.getElementById("skTrailNotes") || { textContent: "(no box)" }).textContent.slice(0, 200))}`); });
+        const ms = Date.now() - t0;
+        const txt = await page.evaluate(() => document.querySelector("#skTrailNotes .rr-list").textContent + " " + document.getElementById("skTrailNotes").textContent.replace(document.querySelector("#skTrailNotes .rr-pick") ? document.querySelector("#skTrailNotes .rr-pick").textContent : "", ""));
+        if (/Washout/.test(txt)) throw new Error("a rider's washout report shows on a Skiing parking card");
+        if (await page.evaluate(() => document.querySelectorAll("#skTrailNotes .rr-list li").length) !== 1) throw new Error("a full-lot note older than 1 day, or a rider's report, shows");
+        if (!/may be out of date/.test(txt)) throw new Error("the trailhead notes don't say they may be out of date");
+        if (ms > 2000) throw new Error(`the trailhead notes took ${ms} ms (2 s at most)`);
+        // The skiers' own kinds stay in Skiing: Adventure moto's map pins and Plan a route (the "road" set) never get them.
+        const road = await page.evaluate(({ lat, lon }) => window.tfRoadReports.inBox([lat - 0.01, lon - 0.01, lat + 0.01, lon + 0.01]).map((r) => r.kind), lot);
+        if (road.includes("lot_full")) throw new Error("a skier's parking note is in the riders' road reports");
+      } finally {
+        await page.unroute(/\/rest\/v1\/road_reports/).catch(() => {});
+        // The made-up reports aren't kept on this phone for a later open (a washout at a real lot).
+        await page.evaluate(() => { try { localStorage.removeItem("tf:roadReps"); } catch {} }).catch(() => {});
+        await page.evaluate(() => { const x = document.querySelector("#skiPane .sk-x"); x && x.click(); const m = document.querySelector("#tabbar [data-nav=map]"); if (m && m.offsetParent) m.click(); else if (window.tfSnapTo) window.tfSnapTo("peek"); }).catch(() => {});
+      }
+    });
+  }
+
   // A closed resort's lift card shows the opening day the resort announced (data/ski-opening.json; Skiing feature
   // review, alex chose 2026-12-01): Fernie's card only said "Closed for the season: the resort's last lift report was
   // Apr 12". The resort's lift report and the opening days are stand-ins here: closed 10 days ago, opening in 5 days.
@@ -2354,6 +2658,29 @@ async function backOnScreenCheck() {
   results.push({ sport: "app", step: "iPhone map draws again back on screen", ok: !problems.length, note: problems.join(" · "), shot: "" });
   console.log(`${problems.length ? "✗" : "✓"} App builds: iPhone map draws again back on screen${problems.length ? "\n    " + problems.join("\n    ") : ""}`);
 }
+// Sharpened Winter photos come from three places (Pages sites around ski spots, the R2 photo site for the mountains
+// between them, 2026-12-10): the web map and both apps must read the same lists, check R2 first and use the same SHARP_REV,
+// or a phone shows a square's photo from last year or not at all.
+async function sharpListsCheck() {
+  const problems = [];
+  const m = await readFile(join(root, "map3d.js"), "utf8");
+  const t = await readFile(join(root, APP_DIRS.ios, "WinterTiles.swift"), "utf8");
+  const a = await readFile(join(root, APP_DIRS.android, "WinterTiles.java"), "utf8");
+  const rev = (s, re) => (s.match(re) || [])[1];
+  const hd = await readFile(join(root, "winter-hd.js"), "utf8");
+  const revs = [rev(m, /SHARP_REV\s*=\s*"(\?r=\d+)"/), rev(hd, /\.webp(\?r=\d+)`/), rev(t, /sharpRev = "(\?r=\d+)"/), rev(a, /SHARP_REV = "(\?r=\d+)"/)];
+  if (!revs[0] || revs.some((r) => r !== revs[0])) problems.push(`SHARP_REV differs: web ${revs[0]}, close-ups (winter-hd.js) ${revs[1]}, iPhone ${revs[2]}, Android ${revs[3]}`);
+  for (const [n, s] of [["web", m], ["iPhone", t], ["Android", a]]) {
+    if (!/data\/sharp-r2\.json/.test(s)) problems.push(`${n}: doesn't read data/sharp-r2.json`);
+    if (!/photos\.trailfinderapp\.ca\/trail-finder-winter2\//.test(s)) problems.push(`${n}: no R2 address for sharpened squares`);
+  }
+  try {
+    const list = JSON.parse(await readFile(join(root, "data/sharp-r2.json"), "utf8"));
+    if (!Array.isArray(list) || !list.length || list.some((p) => !Array.isArray(p) || p.length !== 2)) problems.push("data/sharp-r2.json is not a list of [x, y] squares");
+  } catch (e) { problems.push("data/sharp-r2.json: " + e.message); }
+  results.push({ sport: "app", step: "Sharpened Winter photo lists the same on web, iPhone and Android", ok: !problems.length, note: problems.join(" · "), shot: "" });
+  console.log(`${problems.length ? "✗" : "✓"} App builds: sharpened Winter photo lists the same on web, iPhone and Android${problems.length ? "\n    " + problems.join("\n    ") : ""}`);
+}
 // alex's iPhone on LTE, 2026-12-01 4:24 and 4:36 PM: Skiing opened on a white map (the Winter style's pale background).
 // The native map said it had drawn in 1.6 s because MapLibre counts a photo whose download failed as done, so the page
 // hid its own flat map over a map with no photo. Both apps must watch the photo downloads, not call the map drawn while
@@ -2542,6 +2869,51 @@ async function sentryPrivateCheck() {
   }
   results.push({ sport: "app", step: "Crash reports (Sentry) only after Share, nothing personal", ok: !problems.length, note: problems.join(" · "), shot: "" });
   console.log(`${problems.length ? "✗" : "✓"} App: crash reports (Sentry) only after Share, nothing personal${problems.length ? "\n    " + problems.join("\n    ") : ""}`);
+}
+// Turns in French (ADV review C15, 2026-12-10): with the app in French, the turn list, the turn on top of the map and the
+// spoken directions stayed English. The route server's English sentences and Ride's own spoken lines now come out in
+// Québec French (scripts/i18n/rules.js turnFr); a screen text that only starts like a turn is left to the usual words.
+async function frenchTurnsCheck() {
+  const vm = await import("node:vm"), { execFileSync } = await import("node:child_process");
+  execFileSync(process.execPath, [join(root, "scripts/i18n/build.mjs")], { stdio: "ignore" });
+  const src = await readFile(join(root, "i18n-fr.js"), "utf8"), nav = await readFile(join(root, "navigate.js"), "utf8");
+  const noop = () => {}, el = () => ({ setAttribute: noop, appendChild: noop, style: {} });
+  const w = { tfLang: { lang: "fr", t: (s) => s }, document: { documentElement: {}, readyState: "complete", addEventListener: noop, createElement: el, querySelectorAll: () => [],
+    head: { appendChild: noop }, body: null }, MutationObserver: class { observe() {} }, addEventListener: noop, setTimeout: noop, navigator: {} };
+  w.window = w;
+  try { vm.runInNewContext(src, w); } catch {}   // the page parts need a real page; the words are set up before them
+  const T = w.tfLang, problems = [];
+  const want = (got, exp, what) => { if (got !== exp) problems.push(`${what}: "${got}" (want "${exp}")`); };
+  if (typeof T.say !== "function") problems.push("tfLang.say is missing from the French file");
+  else {
+    want(T.t("Turn left onto Village Gate Boulevard."), "Tournez à gauche sur Village Gate Boulevard.", "turn list");
+    want(T.t("Continue on BC 99 for 12.5 kilometers."), "Continuez sur BC 99 pendant 12,5 kilomètres.", "turn list");
+    want(T.t("Enter the roundabout and take the 2nd exit onto Main Street."), "Entrez dans le carrefour giratoire et prenez la 2e sortie sur Main Street.", "roundabout (Québec word)");
+    want(T.t("Take the Ferry."), "Prenez le traversier.", "ferry (Québec word)");
+    want(T.t("Turn left onto St. Mary Road"), "Tournez à gauche sur St. Mary Road", "turn on top of the map");
+    want(T.t("Stop: Pemberton Esso. Then turn right onto BC 99."), "Arrêt : Pemberton Esso. Ensuite, tournez à droite sur BC 99.", "stop on the way");
+    want(T.say("In 300 metres, turn left onto Crank It Up, blue."), "Dans 300 mètres, tournez à gauche sur Crank It Up, bleu.", "spoken turn");
+    want(T.say("Off route. The route is 300 metres away, to the north. Finding a new route."), "Hors de l'itinéraire. L'itinéraire est à 300 mètres, vers le nord. Recherche d'un nouvel itinéraire.", "spoken off route");
+    want(T.say("You have arrived. Nice ride!"), "Vous voici à destination. Belle sortie!", "spoken end");
+    // Screen texts that start like a turn keep their usual French (or stay as they are).
+    want(T.t("Take It Easy"), "Take It Easy", "a trail name");
+    want(T.t("Merge"), "Merge", "a trail named like a turn");
+    want(T.say("On the Rocks, blue. 300 metres to the end."), "On the Rocks, bleu. Encore 300 mètres jusqu'au bout.", "a trail named like a Ride line");
+    want(T.say("In 900 metres, your destination is on the right."), "Dans 900 mètres, votre destination est à droite.", "spoken turn ahead");
+    // ADV review pass 2 (2026-12-10, French at phone size): "Neige au sol en ce moment: 0 cm" (a colon with no space before
+    // it), "à 2.7 km de l'arrivée" (an English decimal point), "Impossible de charger : … : réessayez" (two colons).
+    want(T.t("Saved routes:"), "Trajets enregistrés\u00a0:", "a word with a colon after it (a space before the colon in French)");
+    want(T.t("2.7 km from the end"), "à 2,7 km de l'arrivée", "a decimal comma");
+    want(T.t("1.1 km"), "1,1 km", "a decimal comma in a text with no French of its own");
+    want(T.t(": try again with signal. Gates and washouts change faster than any map."), ". Réessayez avec du réseau. Les barrières et les affouillements changent plus vite que n'importe quelle carte.", "no second colon after Impossible de charger");
+  }
+  const moto = await readFile(join(root, "moto.js"), "utf8");
+  // An empty "Leaving" box showed "mm/dd/yyyy, --:-- --" on the route card (ADV review pass 2): it always holds a time now.
+  if (/const\s+val\s*=\s*planLeave\s*\?/.test(moto)) problems.push("moto.js leaves the Leaving box empty when no time was picked");
+  if (!/text\s*=\s*spoken\(text\)/.test(nav) || !/u\.lang\s*=\s*SAY_FR\s*\?\s*"fr-CA"/.test(nav)) problems.push("navigate.js sayNow no longer says the French words with a French voice");
+  if (!/NATIVE_LANG\s*=\s*NATIVE_VOICE\s*&&[^\n]*"voice"/.test(nav)) problems.push("navigate.js sends French to app builds without a French voice (TrailGps voice)");
+  results.push({ sport: "moto", step: "French: turns, the voice, decimals and colons", ok: !problems.length, note: problems.join(" · "), shot: "" });
+  console.log(`${problems.length ? "✗" : "✓"} Moto: turns in French${problems.length ? "\n    " + problems.join("\n    ") : ""}`);
 }
 // Test phones send no usage (alex's Problems list, 2026-11-22): the side-by-side check's iPhone simulator and Android
 // emulator open http://localhost:8080 (the Android phone check http://10.0.2.2:8080) and close the app on purpose, so
@@ -3605,6 +3977,15 @@ async function appBuild(kind, desk = false) {
       // on the web version"): Hiking's slope angle and Skiing's heatmap go as native-ground.js pictures.
       await check("Hiking's slope angle and Skiing's heatmap go to native 3D", async () => {
         if (!(await ev(() => !!(window.tfGround && window.tfGround.skiheat && window.tfGround.skiheat.paint)))) throw new Error("Skiing's heatmap isn't offered to native 3D (tfGround.skiheat)");
+        // The heatmap's close-up tiles wait for a square's sharp file (alex 2026-12-10, a sharper heatmap): native 3D gets a
+        // picture (or a failure it asks again for) within the 2-second ceiling, never a hang.
+        const sharp = await ev(async () => {
+          const g = window.tfGround.skiheat, t0 = performance.now();
+          const im = await Promise.race([Promise.resolve(g.paint(14, 2635, 5724)).catch(() => "failed"), new Promise((ok) => setTimeout(() => ok("hang"), 4000))]);
+          return { ms: Math.round(performance.now() - t0), what: im === null ? "off" : im instanceof ImageData ? "picture" : String(im), ver: String(g.ver()) };
+        });
+        if (sharp.what === "hang" || sharp.ms > 2000) throw new Error(`Skiing's heatmap close-up tile took ${sharp.ms} ms (${sharp.what})`);
+        if (/[^\w.-]/.test(sharp.ver)) throw new Error(`Skiing's heatmap version "${sharp.ver}" isn't address-safe`);
         await sport("hike");
         await until(() => document.body.classList.contains("sport-hike") && window.tfGround && window.tfGround["hike-slope"], null, 15_000).catch(() => {});
         await ev(() => { window.tfLeaflet.setView([50.06, -122.95], 12, { animate: false }); });
@@ -3653,10 +4034,18 @@ async function appBuild(kind, desk = false) {
       await check("native 3D's ground pictures paint a few at a time, photos as JPEG", async () => {
         await sport("ski");
         await until(() => document.body.classList.contains("sport-ski"), null, 15_000).catch(() => {});
-        if (!(await ev(() => window.tfNative.isOpen()))) { await tap3d(); await until(() => window.tfNative.isOpen(), null, 20_000).catch(() => {}); }
-        if (!(await ev(() => window.tfNative.isOpen()))) throw new Error("native 3D didn't open in Skiing");
-        // Settled first: no new open of the native map for 2 s (an answer sent while it is opening again isn't kept).
+        // Open in Skiing (its last open has Winter), not the check before's Hiking map, still open for a moment until the
+        // switch closes it and opens Skiing's own (2026-12-10, PR #1227: "native 3D didn't open in Skiing" once in about
+        // 200 runs: the Hiking map read as open, so 3D wasn't tapped, then it closed for Skiing's own a moment later).
+        const skiOpen = () => window.tfNative.isOpen() && !!(window.__tm.opens[window.__tm.opens.length - 1] || {}).winter;
+        if (await ev(() => window.tfNative.isOpen())) await until(skiOpen, null, 10_000).catch(() => {});
+        if (!(await ev(skiOpen))) { await tap3d(); await until(skiOpen, null, 20_000).catch(() => {}); }
+        if (!(await ev(skiOpen))) throw new Error("native 3D didn't open in Skiing");
+        // Settled first: no new open of the native map for 2 s (an answer sent while it is opening again isn't kept), and
+        // still open in Skiing after that.
         for (let k = 0, n = -1; k < 20; k++) { const c = await opens(); if (c === n) break; n = c; await wait(2000); }
+        await until(skiOpen, null, 10_000).catch(() => {});
+        if (!(await ev(skiOpen))) throw new Error("native 3D closed again in Skiing before the check");
         try {
           const r = await ev(async () => {
             const t = window.__tm, l0 = (t.layers || []).length, o0 = t.opens.length, st = { now: 0, most: 0, painted: new Set() };
@@ -4353,6 +4742,7 @@ await fontsCheck().catch((e) => results.push({ sport: "app", step: "Fonts come f
 await namesCheck().catch((e) => results.push({ sport: "app", step: "Names show without emoji", ok: false, note: String(e.message || e).slice(0, 200), shot: "" }));
 await backOnScreenCheck().catch((e) => results.push({ sport: "app", step: "iPhone map draws again back on screen", ok: false, note: String(e.message || e).slice(0, 200), shot: "" }));
 await photoFailCheck().catch((e) => results.push({ sport: "app", step: "Native map never stays blank (photos failed, memory warning)", ok: false, note: String(e.message || e).slice(0, 200), shot: "" }));
+await sharpListsCheck().catch((e) => results.push({ sport: "app", step: "Sharpened Winter photo lists the same on web, iPhone and Android", ok: false, note: String(e.message || e).slice(0, 200), shot: "" }));
 await photoWaitCheck().catch((e) => results.push({ sport: "app", step: "3D photo downloads never left unhandled", ok: false, note: String(e.message || e).slice(0, 200), shot: "" }));
 await hikeBackCheck().catch((e) => results.push({ sport: "app", step: "Plan a hike: out and back to a point put in isn't an error", ok: false, note: String(e.message || e).slice(0, 200), shot: "" }));
 await seeThroughCheck().catch((e) => results.push({ sport: "app", step: "Page stays see-through over the phone's map (quick reopen)", ok: false, note: String(e.message || e).slice(0, 200), shot: "" }));
@@ -4367,6 +4757,7 @@ await findsCheck().catch((e) => results.push({ sport: "app", step: "Possible new
 await rideSurvivesCheck().catch((e) => results.push({ sport: "app", step: "A ride keeps recording if the app closes (no-signal map crash)", ok: false, note: String(e.message || e).slice(0, 200), shot: "" }));
 await usagePrivateCheck().catch((e) => results.push({ sport: "app", step: "Usage holds nothing personal", ok: false, note: String(e.message || e).slice(0, 200), shot: "" }));
 await sentryPrivateCheck().catch((e) => results.push({ sport: "app", step: "Crash reports (Sentry) only after Share, nothing personal", ok: false, note: String(e.message || e).slice(0, 200), shot: "" }));
+await frenchTurnsCheck().catch((e) => results.push({ sport: "moto", step: "French: turns, the voice, decimals and colons", ok: false, note: String(e.message || e).slice(0, 200), shot: "" }));
 await huntAlarmClockCheck().catch((e) => results.push({ sport: "app", step: "iPhone app: Hunting alarms follow the spot and the clock change", ok: false, note: String(e.message || e).slice(0, 200), shot: "" }));
 for (const pf of ["ios", "android"]) await huntAlarmsCheck(pf).catch((e) => results.push({ sport: "app", step: `${pf === "ios" ? "iPhone" : "Android"} app: Hunting alarms ring with the app closed`, ok: false, note: String(e.message || e).slice(0, 200), shot: "" }));
 for (const kind of ["ios", "iosu", "android", "web"]) await appBuild(kind);
@@ -4773,6 +5164,34 @@ async function deskTurn() {
       if (!t.buffers) throw new Error("the 3D map made no paint buffer (nothing to check)");
       if (t.waits) throw new Error(`the page stopped ${t.waits} times to ask the graphics card whether a new buffer was complete (never expected)`);
     }, 0);
+    // alex's next recording that day (2026-12-10, 10:44 AM, on the version without those waits): "adv working better but
+    // skiing and mtb still laging", "i dont want any of them lagging". The frames that still ran long (54 to 60 ms) had
+    // 4 to 8 pieces of ground painted in them: MapLibre forgets a piece's picture the frame it leaves the view, so
+    // turning a little one way and back painted the same ground from nothing again. The picture is now kept while its
+    // buffer isn't needed elsewhere and shown again (map3d.js spreadPaints, "gone"). Fails when a turn one way and back
+    // in one drag gives no piece of ground its picture back. Before the fix: none (nothing was kept).
+    await step(m, "desk", `Turning ${label} in 3D one way and back shows ground with the picture it had`, async () => {
+      const page = m.page;
+      const r = await page.evaluate(() => { const b = window.tf3dGl().getCanvas().getBoundingClientRect(); return [b.left + b.width / 2, b.top + b.height / 2]; });
+      if (!(await page.evaluate(() => !!(document.querySelector(".is3d") && window.tf3dGl && window.tf3dGl() && window.tf3dGl().terrain)).catch(() => false))) throw new Error("the 3D map isn't open here (nothing to check)");
+      const from = await page.evaluate(() => {
+        const g = window.tf3dGl(), pool = g.painter.renderToTexture.pool;
+        window.tfMapTurn = { paints: 0, frames: 0, stacks: 0 };
+        if (!pool.tfMapTurn) { pool.tfMapTurn = true; const stamp = pool.stampObject; pool.stampObject = function () { if (g.isMoving()) window.tfMapTurn.paints++; return stamp.apply(this, arguments); }; }
+        if (!g.tfMapTurn) { g.tfMapTurn = true; g.on("render", () => { const w = window.tfMapTurn; if (g.isMoving()) { w.frames++; w.stacks = Math.max(w.stacks, (g.painter.renderToTexture._stacks || []).length); } }); }
+        return g.painter.renderToTexture.tfBack || 0;
+      });
+      await page.mouse.move(r[0], r[1]);
+      await page.mouse.down({ button: "right" });
+      for (let i = 1; i <= 30; i++) { await page.mouse.move(r[0] + i * 12, r[1]); await wait(40); }
+      for (let i = 29; i >= 0; i--) { await page.mouse.move(r[0] + i * 12, r[1]); await wait(40); }
+      await page.mouse.up({ button: "right" });
+      await page.waitForFunction(() => !window.tf3dGl().isMoving(), null, { timeout: 20_000 }).catch(() => {});
+      const t = await page.evaluate(() => ({ back: window.tf3dGl().painter.renderToTexture.tfBack || 0, turn: window.tfMapTurn }));
+      console.log(`    (${t.back - from} pieces of ground got their picture back, ${t.turn.paints} painted over ${t.turn.frames} frames)`);
+      if (!t.turn.frames) throw new Error("the mouse didn't turn the map");
+      if (t.back - from < 1) throw new Error("no piece of ground coming back into view was shown with the picture it had (each was painted again from nothing)");
+    }, 0);
     // The same recordings: after each release the trail lines over the mountains were built again in one go (89 ms on
     // alex's computer), right as the next turn began. Now a few milliseconds at a time between frames (map3d.js
     // crispBuild), stopped by a move. Fails when a build of 30 ms or more ran in one piece, or one slice took most of it.
@@ -4964,6 +5383,10 @@ async function closedCards() {
 async function fishShutCheck() {
   const p = await phone(), { page } = p;
   const ALTA = [50.1127, -122.9822];
+  // Fixed spots file near Whistler: one boat ramp and one paragliding take-off named "... Launch" (review B7, 2026-12-11:
+  // the ADV review saw "Rainbow Mountain Paraglide Launch" drawn as a Fishing boat launch).
+  await page.route("**/data/fishing/spots.json*", (r) => r.fulfill({ contentType: "application/json", body: JSON.stringify({ spots: [
+    [50.1361, -122.9539, 2, "Test Boat Launch", "parking"], [50.145, -122.9845, 2, "Rainbow Mountain Paraglide Launch", ""], [50.1462, -122.986, 2, "Test Hang Gliding Launch", ""]] }) }));
   await step(p, "cards", "Fishing: a lake closed today by its own rule leads with it and leaves Where to fish today", async () => {
     await page.clock.setFixedTime(new Date("2026-12-10T19:00:00Z"));
     await page.goto(SITE + "index.html", { waitUntil: "domcontentloaded", timeout: 60_000 });
@@ -4997,6 +5420,14 @@ async function fishShutCheck() {
       .catch(() => { throw new Error("no trip button on Alta Lake in July (renamed? then the check above can't see it either)"); });
     await wait(2500);
     if (await page.evaluate(() => !!document.querySelector("#fsSpot .fs-stop"))) throw new Error("Alta Lake's card says closed in July");
+  }, 300);
+  // Paragliding and hang gliding take-offs named "... Launch" aren't boat launches (review B7, 2026-12-11).
+  await step(p, "cards", "Fishing: a paragliding launch isn't drawn as a boat launch", async () => {
+    await page.evaluate(([a, b]) => window.tfLeaflet.setView([a, b], 13), ALTA);
+    const got = await page.waitForFunction(() => { const l = window.tfFish.trip.launchesNear(50.14, -122.97, 10); return l.some((x) => x.name === "Test Boat Launch") && l.map((x) => x.name); }, null, { timeout: 20_000 })
+      .then((h) => h.jsonValue()).catch(() => { throw new Error("the test boat launch never loaded near Whistler (Boat launches layer off at zoom 13?)"); });
+    const bad = got.filter((n) => /glid/i.test(n));
+    if (bad.length) throw new Error(`drawn as boat launches: ${bad.join(", ")}`);
   }, 300);
   // A fishing trip's Rules say a water is closed on its dates (review B6, 2026-12-10: the trips list offered Alta Lake
   // for a December trip with nothing said).
@@ -5153,6 +5584,45 @@ async function loopCheck() {
   await p.ctx.close();
 }
 
+// French (pre-launch check 2026-12-10): with the app in French, the weather's "Clear" read "Effacer" (the button's word),
+// Sunday read "Soleil", the ski day table's High / Low read "Haut" / "Faible", and the Layers switches had "Non" / "Oui"
+// written over them. One English word can need two French ones: the place it sits in picks (AMB in scripts/i18n/rules.js).
+async function french() {
+  execFileSync(process.execPath, [join(root, "scripts/i18n/build.mjs")], { stdio: "ignore" });   // i18n-fr.js is built, not kept in git
+  const p = await phone({ ...PHONE, locale: "fr-CA" }), { page } = p;
+  let ready = false;
+  await step(p, "fr", "open in French", async () => {
+    await page.goto(SITE + "index.html", { waitUntil: "domcontentloaded", timeout: 60_000 });
+    await page.waitForSelector("#sportMapBtn", { timeout: 30_000 });
+    await page.waitForFunction(() => window.tfLang && window.tfLang.lang === "fr" && window.tfLang.t && window.tfLang.t("Saved") !== "Saved", null, { timeout: 15_000 });
+    await page.locator("dialog.tf-terms [data-terms=ok]").click({ timeout: 6000 }).catch(() => {});
+    ready = true;
+  }, 500);
+  if (ready) await step(p, "fr", "one word, two meanings: the place picks the French", async () => {
+    const got = await page.evaluate(async () => {
+      const d = document.createElement("div");
+      d.id = "frTest"; d.style.cssText = "position:fixed;left:-999px;top:0";
+      d.innerHTML = `<p data-k="sky">Clear</p><button type="button" data-k="btn">Clear</button><p data-k="sky2">Clear · feels -3°</p>
+        <b data-k="sun">Sun</b><button type="button" data-k="start">Start</button><span data-k="startpt">Start</span>
+        <table class="sk-days"><tr><th data-k="hi">High</th></tr><tr><th data-k="lo">Low</th></tr></table><span data-k="avy">Low</span><i data-k="pat">about 7 min</i>`;   // pat: a pattern from rules.d, which must run before the catch-all last rule
+      document.body.append(d);
+      await new Promise((ok) => setTimeout(ok, 600));
+      const o = {};
+      d.querySelectorAll("[data-k]").forEach((e) => { o[e.dataset.k] = e.textContent.trim(); });
+      d.remove();
+      const sw = document.querySelector(".map-tools .layers-menu .lm-overlays button");
+      o.switch = sw ? getComputedStyle(sw, "::after").content : "missing";
+      return o;
+    });
+    const want = { sky: "Dégagé", btn: "Effacer", sun: "dim.", start: "Commencer", startpt: "Départ", hi: "Max.", lo: "Min.", avy: "Faible", pat: "environ 7 min" };
+    const bad = Object.keys(want).filter((k) => got[k] !== want[k]).map((k) => `${k}: "${got[k]}" (expected "${want[k]}")`);
+    if (!/^Dégagé/.test(got.sky2)) bad.push(`weather line: "${got.sky2}"`);
+    if (!/^(""|none|normal)$/.test(got.switch)) bad.push(`a Layers switch has the word ${got.switch} written over it`);
+    if (bad.length) throw new Error(bad.join("; "));
+  }, 300);
+  await p.ctx.close();
+}
+
 // The run: the phone, then the computer, each in the same order (every sport, the website's own checks, My rides, the
 // sign-in check); the phone adds the phone apps' checks, the computer turning the 3D map with the mouse.
 for (const dev of DEVICES) {
@@ -5167,6 +5637,7 @@ for (const dev of DEVICES) {
   if (dev === "desk") await deskTurn();   // in Skiing, whatever SPORTS has
   await ridePage(dev);
   await signIn(dev);
+  if (dev === "phone") await french().catch((e) => results.push({ sport: "fr", step: "French", ok: false, note: String(e.message || e).split("\n")[0].slice(0, 160), shot: "" }));
 }
 await browser.close();
 server.close();

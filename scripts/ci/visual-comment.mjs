@@ -10,6 +10,23 @@ import { existsSync } from "node:fs";
 import { execFileSync } from "node:child_process";
 import { join } from "node:path";
 
+// --test: saves pictures to a local stand-in for the branch, which starts with an empty tree (what the branch holds once
+// no open pull request has pictures). 2026-12-10, PR #1237: `git checkout <tip> -- .` failed there with "pathspec '.'
+// did not match any file(s)" and the Screens step went red. Run by visual-check.yml before the real step.
+const TEST = process.argv.includes("--test");
+if (TEST) {
+  const { mkdtempSync, writeFileSync, mkdirSync } = await import("node:fs"), { tmpdir } = await import("node:os");
+  const dir = mkdtempSync(join(tmpdir(), "vc-test-")), bare = join(dir, "remote.git"), out = join(dir, "out");
+  const run = (cwd, a, input) => execFileSync("git", a, { cwd, input, stdio: [input === undefined ? "ignore" : "pipe", "pipe", "inherit"] }).toString().trim();
+  run(dir, ["init", "-q", "--bare", bare]);
+  // The branch as it is once every pull request's pictures are gone: one commit with an empty tree.
+  const empty = run(bare, ["hash-object", "-t", "tree", "-w", "--stdin"], "");
+  run(bare, ["update-ref", "refs/heads/visual-diffs", run(bare, ["-c", "user.name=t", "-c", "user.email=t@t", "commit-tree", empty, "-m", "empty"])]);
+  mkdirSync(out, { recursive: true });
+  writeFileSync(join(out, "mtb-phone-map.jpg"), "x");
+  writeFileSync(join(out, "report.json"), JSON.stringify({ sports: ["mtb"], devices: ["phone"], screens: [{ id: "mtb-phone-map", sport: "Mountain biking", device: "iPhone", screen: "Map", changed: true, pixels: 99, pair: "mtb-phone-map.jpg" }] }));
+  Object.assign(process.env, { OUT: out, PR: "7", SHA: "abcdef1234", GITHUB_TOKEN: "", TEST_REMOTE: bare, GITHUB_STEP_SUMMARY: "" });
+}
 const { GITHUB_TOKEN: TOKEN, GITHUB_REPOSITORY: REPO, PR, SHA = "", OUT = "visual-shots", RUN_URL = "" } = process.env;
 const STRICT = process.env.STRICT === "true";
 const OK_LABEL = "screens-ok";
@@ -34,8 +51,7 @@ const sha7 = SHA.slice(0, 7);
 
 // ---------- the pictures, on the visual-diffs branch ----------
 const git = (...a) => execFileSync("git", a, { cwd: "vd", stdio: ["ignore", "pipe", "inherit"] }).toString().trim();
-async function publish() {
-  const auth = `https://x-access-token:${TOKEN}@github.com/${REPO}.git`;
+async function publish(auth = `https://x-access-token:${TOKEN}@github.com/${REPO}.git`) {
   for (let attempt = 0; attempt < 4; attempt++) {
     await rm("vd", { recursive: true, force: true });
     await mkdir("vd");
@@ -43,13 +59,13 @@ async function publish() {
     // The branch's tip, or "" only when the branch really isn't there yet (a failed fetch must never wipe other pull
     // requests' pictures: it throws and the step tries again).
     const tip = git("ls-remote", auth, `refs/heads/${BRANCH}`).split(/\s/)[0] || "";
-    if (tip) { git("fetch", "-q", "--depth", "1", auth, `+refs/heads/${BRANCH}:refs/remotes/o/${BRANCH}`); git("checkout", "-q", tip, "--", "."); }
+    if (tip) { git("fetch", "-q", "--depth", "1", auth, `+refs/heads/${BRANCH}:refs/remotes/o/${BRANCH}`); git("read-tree", tip); git("checkout-index", "-a", "-f"); }   // an empty tree too
     const lease = tip;
     // Only open pull requests' folders stay; this one's is replaced.
     const dirs = existsSync("vd") ? (await readdir("vd")).filter((d) => /^pr-\d+$/.test(d)) : [];
     for (const d of dirs) {
       const n = d.slice(3);
-      const open = n === String(PR) ? false : await api(`repos/${REPO}/pulls/${n}`).then((p) => p.state === "open", () => true);
+      const open = n === String(PR) ? false : TEST ? true : await api(`repos/${REPO}/pulls/${n}`).then((p) => p.state === "open", () => true);
       if (!open) await rm(join("vd", d), { recursive: true, force: true });
     }
     if (changed.length) {
@@ -106,6 +122,14 @@ async function oldComment() {
   }
   return null;
 }
+if (TEST) {
+  const bare = process.env.TEST_REMOTE;
+  await publish(bare);
+  const files = execFileSync("git", ["ls-tree", "-r", "--name-only", BRANCH], { cwd: bare }).toString().trim();
+  if (files !== "pr-7/abcdef1/mtb-phone-map.jpg") { console.error(`✗ pictures on an empty branch: got "${files}"`); process.exit(1); }
+  console.log("✓ pictures saved on a branch with an empty tree");
+  process.exit(0);
+}
 if (PR && TOKEN) {
   const old = await oldComment();
   // Nothing changed and nothing said before: no push, no comment.
@@ -120,3 +144,4 @@ if (changed.length && !approved) {
   console.log(`::warning::${changed.length} screens look different from main: see the pull request comment. Add the label ${OK_LABEL} if they are meant to.`);
   if (STRICT) process.exit(1);
 }
+

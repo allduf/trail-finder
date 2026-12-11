@@ -109,6 +109,7 @@
     if ((sport === "hunt" || sport === "fish" || sport === "hike") && window.tfLoadSport) await window.tfLoadSport(sport).catch(() => {});
     if (sport === "hike" && window.tfHikeOffline) parts.push(await window.tfHikeOffline(box).catch(() => ({ data: [], tiles: [] })));
     if (sport === "ski" && window.tfSkiOffline) parts.push(window.tfSkiOffline(box));
+    if (sport === "ski" && window.tfCamperOffline) parts.push(await window.tfCamperOffline(box).catch(() => ({ data: [], tiles: [] })));
     if (sport === "hunt" && window.tfHuntOffline) parts.push(window.tfHuntOffline(box, huntLayers));
     if (sport === "fish" && window.tfFishOffline) parts.push(window.tfFishOffline(box));
     const d = d3 && window.tf3dOffline ? await window.tf3dOffline(box, sport, dz).catch(() => null) : null;

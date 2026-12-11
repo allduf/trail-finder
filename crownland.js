@@ -135,6 +135,9 @@
       if (/crown agency/i.test(own)) return out({ k: "public", t: "Crown agency land", d: "Owned by a provincial Crown agency (such as BC Hydro) on ParcelMap BC: its own rules apply." });
       if (/municipal/i.test(own)) return out({ k: "public", t: "Municipal land", d: "Owned by a town on ParcelMap BC: its own rules and bylaws apply." });
       if (p && !/provincial/i.test(own)) return out({ k: "titled", t: "Titled land", d: `ParcelMap BC lists this titled parcel's owner as ${own ? own.toLowerCase() : "not given"}. ${ASK}` });
+      // No parcel here and the reserve or national park lookup failed: a reserve or a park also has no titled parcel,
+      // so "Crown land" can't be said (Fable Hunting bug hunt B2, 2026-12-10).
+      if (!p && (ir === undefined || np === undefined)) return null;
       const d0 = p ? `Provincial Crown parcel on ParcelMap BC (${own.toLowerCase()}). Parks, reserves and closures have their own rules: check the regulations.`
         : "No titled parcel here on ParcelMap BC, the province's complete map of titled land, so this is Crown land. Parks, reserves and closures have their own rules: check the regulations.";
       return out({ ...(lease ? { k: "lease", t: "Crown land with a lease" } : crown("Crown land (BC)")), d: `${d0}${tenSay}`, d0 });
@@ -150,7 +153,9 @@
       if (l) return { k: "lease", t: "Crown land with a lease or permit", d: `${l.PURPOSE_OF_DISPOSITION ? `${cap(l.PURPOSE_OF_DISPOSITION)}. ` : ""}Someone holds rights here (a camp, cottage, trapline cabin or works): keep clear of buildings and ask before you set up.` };
       if (c) return crown("Crown land (Ontario)");
       if (p) return /private/i.test(p.TITLE_HOLDER_TYPE || "") ? priv("Private land") : { k: "public", t: `${p.TITLE_HOLDER_TYPE || "Government"} land`, d: "Owned by a government or agency, not general Crown land: its own rules apply, ask the owner first." };
-      if (c === undefined && p === undefined) return null;
+      // The Crown land or lease layer didn't answer: nothing to say about Crown land (it read "Not Crown land" when only the
+      // private-parcel layer had answered; Fable Hunting bug hunt B1, 2026-12-10).
+      if (c === undefined || l === undefined) return null;
       return unknown("Not Crown land on Ontario's map", "Land Information Ontario shows no Crown land and no Crown lease here: private land, a park or a town. Ask before you go off the road.");
     },
     async qc(lat, lon) {

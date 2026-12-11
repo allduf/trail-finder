@@ -1,0 +1,1 @@
+In French, distances now use a decimal comma, and a route's name reads in French. ||| En français, les distances ont maintenant une virgule décimale, et le nom d'un itinéraire se lit en français.
