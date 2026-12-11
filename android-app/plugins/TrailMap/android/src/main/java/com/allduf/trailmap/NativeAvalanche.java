@@ -2,9 +2,22 @@ package com.allduf.trailmap;
 
 import android.content.Intent;
 import android.content.pm.ApplicationInfo;
+import android.graphics.Bitmap;
+import android.graphics.BitmapShader;
+import android.graphics.Canvas;
 import android.graphics.Color;
+import android.graphics.Matrix;
+import android.graphics.Paint;
+import android.graphics.Path;
+import android.graphics.Shader;
 import android.graphics.Typeface;
+import android.graphics.drawable.BitmapDrawable;
+import android.graphics.drawable.Drawable;
 import android.graphics.drawable.GradientDrawable;
+import android.graphics.drawable.ShapeDrawable;
+import android.graphics.drawable.shapes.RoundRectShape;
+import android.widget.ImageView;
+import androidx.core.graphics.PathParser;
 import android.net.Uri;
 import android.text.TextUtils;
 import android.util.TypedValue;
@@ -137,6 +150,57 @@ final class NativeAvalanche implements NativeLayer {
         box.addView(v, lp);
     }
 
+    // A problem aspect's stripes (the page's STRIPES, winter.js): the band's own colour with diagonal stripes of its
+    // darker shade, bottom-left to top-right, as on the map, the page's chips and the iPhone (2026-12-11 audit, N1).
+    private Drawable swatch(String c, String s, float radiusDp) {
+        int base = NativeGround.colour(c, Color.LTGRAY);
+        int dark = s == null || s.isEmpty() ? 0 : NativeGround.colour(s, 0);
+        float r = screen.dp(radiusDp);
+        if (dark == 0) { GradientDrawable g = new GradientDrawable(); g.setColor(base); g.setCornerRadius(r); return g; }
+        int p = Math.max(4, screen.dp(6));
+        Bitmap tile = Bitmap.createBitmap(p, p, Bitmap.Config.ARGB_8888);
+        Canvas cv = new Canvas(tile);
+        cv.drawColor(base);
+        Paint ln = new Paint(Paint.ANTI_ALIAS_FLAG);
+        ln.setColor(dark);
+        ln.setStrokeWidth(p * 0.45f);
+        for (int o = -p; o <= p; o += p) cv.drawLine(o - 1, p + 1, o + p + 1, -1, ln);   // the same line in the next tiles: no seam
+        ShapeDrawable d = new ShapeDrawable(new RoundRectShape(new float[] { r, r, r, r, r, r, r, r }, null, null));
+        d.getPaint().setShader(new BitmapShader(tile, Shader.TileMode.REPEAT, Shader.TileMode.REPEAT));
+        return d;
+    }
+    // The iPhone's line icons on the folded chip and the hide button (it showed "Avalanche ▾" and "Hide" in words here,
+    // eye and warning icons on the iPhone: one look on both, 2026-12-11 audit, N3). 24-unit paths, drawn as lines.
+    private static final String EYE = "M2 12C4.5 7.5 8 5.5 12 5.5S19.5 7.5 22 12C19.5 16.5 16 18.5 12 18.5S4.5 16.5 2 12Z",
+        SLASH = "M3.5 3.5L20.5 20.5", WARN = "M12 3.5L2.5 20H21.5Z M12 10V14.5";
+    private ImageView icon(String kind, int colour, float sizeDp) {
+        int px = screen.dp(sizeDp);
+        Bitmap b = Bitmap.createBitmap(px, px, Bitmap.Config.ARGB_8888);
+        Canvas c = new Canvas(b);
+        float k = px / 24f;
+        Paint line = new Paint(Paint.ANTI_ALIAS_FLAG);
+        line.setStyle(Paint.Style.STROKE);
+        line.setColor(colour);
+        line.setStrokeWidth(2f * k);
+        line.setStrokeCap(Paint.Cap.ROUND);
+        line.setStrokeJoin(Paint.Join.ROUND);
+        Matrix m = new Matrix();
+        m.setScale(k, k);
+        try {
+            Path p = PathParser.createPathFromPathData(kind.equals("warn") ? WARN : EYE);
+            p.transform(m);
+            c.drawPath(p, line);
+            if (kind.equals("slash")) { Path q = PathParser.createPathFromPathData(SLASH); q.transform(m); c.drawPath(q, line); }
+        } catch (RuntimeException ignored) {}
+        Paint fill = new Paint(Paint.ANTI_ALIAS_FLAG);
+        fill.setColor(colour);
+        if (kind.equals("warn")) c.drawCircle(12 * k, 17.3f * k, 1.2f * k, fill);
+        else c.drawCircle(12 * k, 12 * k, 3f * k, line);
+        ImageView v = new ImageView(screen.getContext());
+        v.setImageDrawable(new BitmapDrawable(screen.getResources(), b));
+        return v;
+    }
+
     private void show() {
         if (screen == null) return;
         if (box == null) {
@@ -161,7 +225,14 @@ final class NativeAvalanche implements NativeLayer {
             // The chip: "Avalanche", nothing else (no rating, so it can never show one out of date); in red while the
             // card has a warning (example, expired, an old copy).
             boolean warned = !strings(info.optJSONArray("warn")).isEmpty();
-            TextView chip = label(word("avy", "Avalanche") + " ▾", 12, true, warned ? Color.rgb(176, 18, 26) : INK);
+            LinearLayout chip = new LinearLayout(screen.getContext());
+            chip.setOrientation(LinearLayout.HORIZONTAL);
+            chip.setGravity(Gravity.CENTER_VERTICAL);
+            ImageView eye = icon(warned ? "warn" : "eye", warned ? Color.rgb(176, 18, 26) : INK, 14);
+            LinearLayout.LayoutParams ep = new LinearLayout.LayoutParams(screen.dp(14), screen.dp(14));
+            ep.setMarginEnd(screen.dp(5));
+            chip.addView(eye, ep);
+            chip.addView(label(word("avy", "Avalanche"), 12, true, INK));
             chip.setContentDescription(word("show", "Show") + " " + word("avy", "Avalanche"));
             box.addView(chip, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT));
             if (at != null && at.width != LinearLayout.LayoutParams.WRAP_CONTENT) { at.width = LinearLayout.LayoutParams.WRAP_CONTENT; box.setLayoutParams(at); }
@@ -177,10 +248,11 @@ final class NativeAvalanche implements NativeLayer {
         LinearLayout top = new LinearLayout(screen.getContext());
         top.setOrientation(LinearLayout.HORIZONTAL);
         top.addView(label(String.join(" · ", head), 13, true, INK), new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1));
-        TextView hide = label(word("hide", "Hide"), 13, true, Color.rgb(31, 94, 224));
-        hide.setPadding(screen.dp(10), 0, 0, screen.dp(4));
+        ImageView hide = icon("slash", INK, 18);
+        hide.setContentDescription(word("hide", "Hide"));
+        hide.setPadding(screen.dp(7), screen.dp(5), screen.dp(7), screen.dp(5));
         hide.setOnClickListener((v) -> setFolded(true));
-        top.addView(hide, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT));
+        top.addView(hide, new LinearLayout.LayoutParams(screen.dp(32), screen.dp(28)));
         add(top, 4);
         for (String w : strings(info.optJSONArray("warn"))) add(label(w, 11.5f, true, Color.rgb(176, 18, 26)), 4);
         JSONArray bands = info.optJSONArray("bands");
@@ -236,6 +308,31 @@ final class NativeAvalanche implements NativeLayer {
         if (!line.isEmpty()) add(label(line, 11.5f, false, INK), 4);
         List<String> notes = strings(info.optJSONArray("notes"));
         if (open) {
+            // The colour key (the page's own, rating by rating): plain colour, then striped (a problem aspect), two a row.
+            JSONArray key = info.optJSONArray("key");
+            LinearLayout krow = null;
+            for (int i = 0; key != null && i < key.length(); i++) {
+                JSONObject k = key.optJSONObject(i);
+                if (k == null) continue;
+                if (krow == null || krow.getChildCount() >= 2) { krow = new LinearLayout(screen.getContext()); krow.setOrientation(LinearLayout.HORIZONTAL); add(krow, i < 2 ? 4 : 2); }
+                LinearLayout cell = new LinearLayout(screen.getContext());
+                cell.setOrientation(LinearLayout.HORIZONTAL);
+                cell.setGravity(Gravity.CENTER_VERTICAL);
+                String c = k.optString("c", ""), st = k.optString("s", "");
+                for (String sv : st.isEmpty() ? new String[] { "" } : new String[] { "", st }) {
+                    View sw = new View(screen.getContext());
+                    sw.setBackground(swatch(c, sv, 2));
+                    LinearLayout.LayoutParams sp = new LinearLayout.LayoutParams(screen.dp(14), screen.dp(10));
+                    sp.setMarginEnd(screen.dp(3));
+                    cell.addView(sw, sp);
+                }
+                TextView t = label(k.optString("t", ""), 10.5f, false, INK);
+                t.setMaxLines(1);
+                t.setPadding(screen.dp(3), 0, 0, 0);
+                cell.addView(t);
+                krow.addView(cell, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1));
+            }
+            if (krow != null && krow.getChildCount() == 1) krow.addView(new View(screen.getContext()), new LinearLayout.LayoutParams(0, 1, 1));
             for (String n : notes) add(label(n, 10.5f, false, GREY), 4);
             TextView more = label(word("more", "Full forecast") + " ›", 13, true, Color.rgb(31, 94, 224));
             more.setPadding(0, screen.dp(4), 0, screen.dp(2));
@@ -368,7 +465,13 @@ final class NativeAvalanche implements NativeLayer {
                     case "h": row(label(t, 14, true, INK)); break;
                     case "warn": row(label(t, 12, true, red)); break;
                     case "note": row(label(t, 11.5f, false, GREY)); break;
-                    case "chip": row(marked(NativeGround.colour(r.optString("c", ""), Color.LTGRAY), 6, label(t, 12.5f, false, INK))); break;
+                    case "chip": {
+                        String st = r.optString("s", "");
+                        View m = marked(NativeGround.colour(r.optString("c", ""), Color.LTGRAY), st.isEmpty() ? 6 : 12, label(t, 12.5f, false, INK));
+                        if (!st.isEmpty() && m instanceof LinearLayout) ((LinearLayout) m).getChildAt(0).setBackground(swatch(r.optString("c", ""), st, 2));
+                        row(m);
+                        break;
+                    }
                     case "check": row(edged(NativeGround.colour(r.optString("c", ""), Color.LTGRAY), label(t, 14, true, INK), label(r.optString("s", ""), 11.5f, false, INK))); break;
                     case "stats": case "days": {
                         boolean stats = r.optString("k").equals("stats");
@@ -390,10 +493,8 @@ final class NativeAvalanche implements NativeLayer {
                                 c.setGravity(Gravity.CENTER);
                                 c.setMaxLines(1);
                                 c.setEllipsize(TextUtils.TruncateAt.END);
-                                GradientDrawable cb = new GradientDrawable();
-                                cb.setColor(NativeGround.colour(x.optString("c", ""), Color.LTGRAY));
-                                cb.setCornerRadius(screen.dp(5));
-                                c.setBackground(cb);
+                                c.setBackground(swatch(x.optString("c", ""), x.optString("s", ""), 5));
+                                if (!x.optString("s", "").isEmpty()) c.setShadowLayer(screen.dp(2), 0, 0, NativeGround.colour(x.optString("f", ""), Color.BLACK) == Color.WHITE ? Color.BLACK : Color.WHITE);   // readable over the stripes, as the page
                                 c.setPadding(screen.dp(2), screen.dp(2), screen.dp(2), screen.dp(2));
                                 col.addView(c);
                                 cell = col;
