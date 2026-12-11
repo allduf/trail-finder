@@ -89,12 +89,15 @@ jobs:
           gem list -i xcodeproj >/dev/null || sudo gem install xcodeproj --no-document
           ruby ../ios-test/add-test-target.rb ios/App/App.xcodeproj ../ios-test/RealIPhoneTests.swift
           set -o pipefail
-          # Built unsigned, then signed below with a stand-in signature: Test Lab signs the app again with its own.
+          # Built unsigned, as Firebase's own Test Lab build (firebase/quickstart-ios scripts/build-for-testing.sh): Test Lab
+          # signs it itself. ENABLE_DEBUG_DYLIB=NO: a Debug build otherwise carries App.debug.dylib and __preview.dylib, which
+          # Test Lab fails to sign (2026-12-10/11: "Failed to sign the iOS application or test bundle").
           xcodebuild -project ios/App/App.xcodeproj -scheme RealIPhone -configuration Debug -sdk iphoneos \
             -destination 'generic/platform=iOS' -derivedDataPath "$RUNNER_TEMP/dd" \
-            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" CURRENT_PROJECT_VERSION=99999 \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" ENABLE_DEBUG_DYLIB=NO \
+            CURRENT_PROJECT_VERSION=99999 \
             build-for-testing | tail -60
-      - name: Sign and pack for Test Lab
+      - name: Pack for Test Lab
         id: pack
         env:
           SPORTS: ${{ inputs.sports || 'ski,mtb,hike,fish,hunt,moto' }}
@@ -106,10 +109,8 @@ jobs:
           # it in (2026-12-10: "Failed to sign the iOS application or test bundle"): taken out. What is left, for the log.
           rm -rf "$app"/PlugIns/*.appex
           find "$app" -maxdepth 3 \( -name '*.framework' -o -name '*.xctest' -o -name '*.appex' -o -name '*.dylib' -o -name '*.bundle' \) | sed "s|^$app/||"
-          # Inside out: what the test and the app carry, then the test, then the app.
-          find "$app" -depth \( -name '*.framework' -o -name '*.dylib' -o -name '*.xctest' -o -name '*.appex' \) -print0 | xargs -0 -I{} codesign --force --sign - {}
-          codesign --force --sign - "$app"
-          codesign --verify --deep --verbose "$app"
+          # No stand-in signature: an ad-hoc one (also over Apple's XCTest frameworks) didn't get past Test Lab's signing either.
+          if ls "$app"/*.debug.dylib "$app"/__preview.dylib >/dev/null 2>&1; then echo "::error::The build still has the debug dylib Test Lab can't sign"; exit 1; fi
           run=$(ls *.xctestrun | head -1)
           python3 "$GITHUB_WORKSPACE/ios-test/set-env.py" "$run" "sports=${SPORTS//,/:}"
           zip -qr "$RUNNER_TEMP/real-iphone.zip" "$(dirname "$app")" "$run"
