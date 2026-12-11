@@ -1,8 +1,11 @@
 // Weekly job (see .github/workflows/ski-heat.yml): a winter GPS heatmap for the site's Skiing mode, from the
 // public GPS traces people upload to OpenStreetMap.
 //
-// Writes data/ski-heat.json: for each map square, how many different winter traces pass through each ~33 m cell.
-// The site paints it as a heatmap under the ski routes.
+// Writes, for each map square, how many different winter traces pass through each cell:
+//   data/ski-heat/<square>.json   ~11 m cells, the sharp lines the site paints from zoom 12 (alex 2026-12-10: a better
+//                                 heat map; 33 m squares looked blurry and blobby)
+//   data/ski-heat.json            ~33 m cells for every square, for the view from far out (and older cached pages), and
+//                                 f: true on each square that has its sharp file.
 //
 // Backcountry only, across Canada (alex, 2026-10-26: "i dont care of the heat map in the resorts. i want all the
 // data in the backcountry"). The squares done are the ones with a ski touring or off-piste route, an alpine hut
@@ -17,7 +20,9 @@
 // Per map square:
 //   1. Download the square's public GPS traces (newest uploads first) from the OpenStreetMap API.
 //   2. Keep the points recorded from December to April, and in November and May the ones above the snow line
-//      (1400 m, from the Terrarium elevation tiles), cut where the recording jumps or pauses.
+//      (1400 m, from the Terrarium elevation tiles), cut where the recording jumps or pauses. In western Canada,
+//      points on valley floors under 600 m are left out (winter bike rides and walks in Squamish town showed up as
+//      skiing, 2026-12-10).
 //   3. Leave out roads, railways, ferries, lifts and resort runs (Overpass), so driving to the trailhead and the
 //      groomers don't show up, and anything faster than 90 km/h (a plane, a GPS glitch).
 //   4. Count, per cell, the different traces that pass through it.
@@ -31,7 +36,7 @@
 //   PAGE_BUDGET=1500    trace pages in this run      MINUTES=200   stop starting new squares after this long
 //   TEST_BOX=s,w,n,e TEST_OUT=file.json MAPPED_FROM=api   try one small box, roads from the OSM API instead of Overpass
 
-import { readFileSync, writeFileSync, mkdirSync, existsSync, readdirSync } from "node:fs";
+import { readFileSync, writeFileSync, mkdirSync, existsSync, readdirSync, rmSync } from "node:fs";
 import { inflateSync } from "node:zlib";
 
 const root = new URL("../", import.meta.url);
@@ -45,7 +50,9 @@ const OSM_API = process.env.OSM_API || grab(/const OSM_API = "([^"]+)";/, "the O
 const [, TILE_LAT, TILE_LON] = grab(/const TILE_LAT = ([\d.]+), TILE_LON = ([\d.]+);/, "the map square size").map(Number);
 
 // ---------- settings ----------
-const CELL_LAT = 0.0003, CELL_LON = 0.00045;   // ~33 m x 32 m at 50° N; the site reads these from the file
+const CELL_LAT = 0.0003, CELL_LON = 0.00045;   // ~33 m x 32 m at 50° N, data/ski-heat.json; the site reads these from the file
+const FINE = 3;              // sharp cells: a third of that, ~11 m x 11 m (data/ski-heat/<square>.json)
+const FINE_LAT = CELL_LAT / FINE, FINE_LON = CELL_LON / FINE;
 const ROAD_BUFFER = 25;      // m around roads, railways, ferries, lifts and runs
 const SLACK_KEEP = 40;       // m around slackcountry lines kept even when on a run or road
 // Watches and phone apps save fewer points while skinning slowly ("smart recording"), so gaps of a few minutes
@@ -55,6 +62,10 @@ const MAX_GAP_S = 300;       // s between two GPS points: longer is a gap in the
 const MAX_KMH = 90;          // faster than this is a plane, a car on an unmapped road, or a GPS glitch
 // December to April anywhere; November and May only above the snow line (most touring there is in the alpine).
 const SNOW_LINE = 1400;      // m
+// Western Canada (BC, Alberta, Yukon): no skiing on valley floors this low, where most winter traces are rides and walks
+// in town. Eastern Canada and Japan ski much lower (Laurentians, Chic-Chocs, Niseko), so no floor there.
+const VALLEY = 600;          // m
+const valleyFloor = (lat, lon) => (lon > -141 && lon < -114 ? VALLEY : -Infinity);
 const season = (t) => { const m = new Date(t).getUTCMonth(); return m === 11 || m <= 3 ? 2 : m === 10 || m === 4 ? 1 : 0; };
 const PAGES_PER_SQUARE = +(process.env.PAGES_PER_SQUARE || 200);   // 5000 GPS points per page
 const PAGE_BUDGET = +(process.env.PAGE_BUDGET || 1500);            // pages per run, all squares together
@@ -157,7 +168,7 @@ async function heightsFor([s, w, n, e]) {
       tiles.set(`${x}/${y}`, decodePng(Buffer.from(await (await get(`https://s3.amazonaws.com/elevation-tiles-prod/terrarium/${EZ}/${x}/${y}.png`)).arrayBuffer())));
   return (lat, lon) => {
     const fx = tx(lon), fy = ty(lat), x = Math.floor(fx), y = Math.floor(fy), t = tiles.get(`${x}/${y}`);
-    if (!t) return 0;
+    if (!t) return NaN;   // unknown: neither above the snow line nor under a valley floor
     return t.e[Math.min(t.w - 1, Math.floor((fy - y) * t.w)) * t.w + Math.min(t.w - 1, Math.floor((fx - x) * t.w))];
   };
 }
@@ -217,6 +228,8 @@ const anyInSeason = ([s, w, n, e], traces) => {
 // ---------- 3 and 4. count traces per cell ----------
 function heatSquare([s, w, n, e], traces, roads, keep, heightAt) {
   const rows = Math.round((n - s) / CELL_LAT), cols = Math.round((e - w) / CELL_LON);
+  const frows = rows * FINE, fcols = cols * FINE;
+  const fineOf = (lat, lon) => { const r = Math.floor((lat - s) / FINE_LAT), c = Math.floor((lon - w) / FINE_LON); return r < 0 || c < 0 || r >= frows || c >= fcols ? -1 : r * fcols + c; };
   const my = 110540, mx = 111320 * Math.cos(((s + n) / 2) * Math.PI / 180);
   const cellOf = (lat, lon) => { const r = Math.floor((lat - s) / CELL_LAT), c = Math.floor((lon - w) / CELL_LON); return r < 0 || c < 0 || r >= rows || c >= cols ? -1 : r * cols + c; };
   // Calls fn(lat, lon) every ~step metres along a line of [lat, lon] points.
@@ -250,6 +263,7 @@ function heatSquare([s, w, n, e], traces, roads, keep, heightAt) {
   const onRoad = (lat, lon) => { const r = Math.floor((lat - s) * my / F), c = Math.floor((lon - w) * mx / F); return r >= 0 && c >= 0 && r < fr && c < fc && road[r * fc + c] === 1; };
 
   const count = new Uint16Array(rows * cols), stamp = new Int32Array(rows * cols).fill(-1);
+  const fcount = new Uint16Array(frows * fcols), fstamp = new Int32Array(frows * fcols).fill(-1);
   let used = 0, pieces = 0;
   traces.forEach((segs, ti) => {
     let any = false;
@@ -258,10 +272,12 @@ function heatSquare([s, w, n, e], traces, roads, keep, heightAt) {
       const flush = () => {
         if (cur.length > 1) {
           pieces++; any = true;
-          walk(cur, 10, (lat, lon) => {
+          walk(cur, 3, (lat, lon) => {   // every 3 m, so a line crosses each ~11 m cell it touches
             if (onRoad(lat, lon)) return;
             const c = cellOf(lat, lon);
             if (c >= 0 && stamp[c] !== ti) { stamp[c] = ti; if (count[c] < 65535) count[c]++; }
+            const f = fineOf(lat, lon);
+            if (f >= 0 && fstamp[f] !== ti) { fstamp[f] = ti; if (fcount[f] < 65535) fcount[f]++; }
           });
         }
         cur = [];
@@ -269,7 +285,9 @@ function heatSquare([s, w, n, e], traces, roads, keep, heightAt) {
       for (const p of seg) {
         const [lat, lon, t] = p;
         const k = season(t);
-        if (!k || cellOf(lat, lon) < 0 || (k === 1 && !(heightAt && heightAt(lat, lon) >= SNOW_LINE))) { flush(); continue; }
+        // Heights only where a rule needs them (the late season, or a valley floor in the west); NaN off the tiles.
+        const floor = valleyFloor(lat, lon), low = k && heightAt && (k === 1 || floor > -Infinity) ? heightAt(lat, lon) : Infinity;
+        if (!k || cellOf(lat, lon) < 0 || (k === 1 && !(low >= SNOW_LINE)) || low < floor) { flush(); continue; }
         const q = cur[cur.length - 1];
         if (q) {
           const d = Math.hypot((lat - q[0]) * my, (lon - q[1]) * mx), dt = (t - q[2]) / 1000;
@@ -285,16 +303,26 @@ function heatSquare([s, w, n, e], traces, roads, keep, heightAt) {
   // Cells as [row, col, traces, ...], row by row: the site reads them back the same way.
   const c = [];
   for (let i = 0; i < count.length; i++) if (count[i]) c.push(Math.floor(i / cols), i % cols, count[i]);
-  return { c, traces: used, pieces };
+  const f = [];
+  for (let i = 0; i < fcount.length; i++) if (fcount[i]) f.push(Math.floor(i / fcols), i % fcols, fcount[i]);
+  return { c, f, traces: used, pieces };
 }
 
 // ---------- which squares: where people ski tour ----------
+// Japan backcountry beyond the app's Japan areas (alex skis there in January 2027 and wants the best data there):
+// Tohoku's volcanoes and more of Hokkaido and Nagano.
+const JAPAN_MORE = [
+  { name: "Hakkoda", lat: 40.66, lon: 140.86 }, { name: "Hachimantai", lat: 39.95, lon: 140.86 }, { name: "Gassan", lat: 38.55, lon: 140.03 },
+  { name: "Zao", lat: 38.14, lon: 140.44 }, { name: "Shiga Kogen", lat: 36.75, lon: 138.52 }, { name: "Nozawa Onsen", lat: 36.92, lon: 138.45 },
+  { name: "Rusutsu", lat: 42.75, lon: 140.90 }, { name: "Tomamu", lat: 43.06, lon: 142.62 }, { name: "Kurodake", lat: 43.70, lon: 142.92 },
+  { name: "Sapporo Teine", lat: 43.08, lon: 141.20 },
+];
 // Weight per square: touring/off-piste route points and alpine huts in it, and a backcountry area in it or next to
 // it. Squares with more get done first.
 function backcountrySquares() {
   const key = (lat, lon) => `${(Math.floor(lat / TILE_LAT + 1e-9) * TILE_LAT).toFixed(2)},${(Math.floor(lon / TILE_LON + 1e-9) * TILE_LON).toFixed(2)}`;
   const weight = new Map(), add = (lat, lon, v) => { const k = key(lat, lon); weight.set(k, (weight.get(k) || 0) + v); };
-  const files = ["ski.json", ...(existsSync(new URL("ski-canada/", DATA)) ? readdirSync(new URL("ski-canada/", DATA)).map((f) => "ski-canada/" + f) : [])];
+  const files = ["ski.json", "ski-japan-hw/hw.json", ...(existsSync(new URL("ski-canada/", DATA)) ? readdirSync(new URL("ski-canada/", DATA)).map((f) => "ski-canada/" + f) : [])];
   for (const f of files) {
     const d = readJson(f);
     if (!d) continue;
@@ -305,7 +333,7 @@ function backcountrySquares() {
     }
     for (const h of d.huts || []) if (h.kind === "alpine_hut") add(h.lat, h.lon, 20);
   }
-  for (const a of readJson("ski-areas.json")?.areas || [])
+  for (const a of [...(readJson("ski-areas.json")?.areas || []), ...JAPAN_MORE])
     for (const dl of [-TILE_LAT, 0, TILE_LAT]) for (const dn of [-TILE_LON, 0, TILE_LON]) add(a.lat + dl, a.lon + dn, dl || dn ? 10 : 50);
   const out = new Map();
   for (const [k, v] of weight) {
@@ -322,23 +350,27 @@ const slackIn = ([s, w, n, e]) => SLACK.filter((l) => l.some(([lat, lon]) => lat
 
 // ---------- run ----------
 if (!existsSync(DATA)) mkdirSync(DATA);
+if (!existsSync(new URL("ski-heat/", DATA))) mkdirSync(new URL("ski-heat/", DATA));
 const builtAt = new Date().toISOString().slice(0, 19) + "Z";
 const before = readJson("ski-heat.json");
 const allSquares = backcountrySquares();
 if (!allSquares.size) throw new Error("No ski touring data found (data/ski.json, data/ski-canada/): run scripts/site-data.sh get first");
 // Squares made with an older way of leaving resorts out count as never done, so they are redone first.
-const RESORTS = "runs and lifts left out, slackcountry kept";
-const doneAt = (key) => (before?.resorts === RESORTS && before.tiles?.[key] ? Date.parse(before.tiles[key].at) : 0);
-let order = [...allSquares.values()].sort((a, b) => doneAt(a.key) - doneAt(b.key) || b.weight - a.weight);
+const RESORTS = "runs and lifts left out, slackcountry kept, sharp files";   // changed: every square is redone once for its sharp file
+// Each square says how it was made (r), so squares carried over from an older run still count as never done.
+const doneAt = (key) => (before?.tiles?.[key]?.r === RESORTS ? Date.parse(before.tiles[key].at) : 0);
+// Never-done squares in Japan come first, so the sharp Japan lines are ready before January 2027.
+const inJapan = (key) => +key.split(",")[1] > 100;
+let order = [...allSquares.values()].sort((a, b) => doneAt(a.key) - doneAt(b.key) || (!doneAt(a.key) && inJapan(b.key) - inJapan(a.key)) || b.weight - a.weight);
 if (process.env.SQUARES) { const want = process.env.SQUARES.split(";"); order = want.map((k) => allSquares.get(k) || (([s, w]) => ({ key: k, box: [s, w, s + TILE_LAT, w + TILE_LON] }))(k.split(",").map(Number))); }
 const TEST_BOX = process.env.TEST_BOX && process.env.TEST_BOX.split(",").map(Number);
 if (TEST_BOX) order = [{ key: "test", box: TEST_BOX }];
-log(`Ski heatmap: ${allSquares.size} backcountry squares across Canada, ${order.filter((t) => !doneAt(t.key)).length} never done; up to ${PAGE_BUDGET} pages of traces and ${MINUTES} minutes this run.`);
+log(`Ski heatmap: ${allSquares.size} backcountry squares (Canada and Japan), ${order.filter((t) => !doneAt(t.key)).length} never done; up to ${PAGE_BUDGET} pages of traces and ${MINUTES} minutes this run.`);
 
 const results = new Map();
 const file = TEST_BOX ? process.env.TEST_OUT || "ski-heat-test.json" : new URL("ski-heat.json", DATA);
 function save() {
-  const out = { v: 1, builtAt, cell: [CELL_LAT, CELL_LON], months: "Dec-Apr, Nov and May above 1400 m", resorts: RESORTS, tiles: {} };
+  const out = { v: 1, builtAt, cell: [CELL_LAT, CELL_LON], fine: [FINE_LAT, FINE_LON], months: "Dec-Apr, Nov and May above 1400 m, western valley floors under 600 m left out", resorts: RESORTS, tiles: {} };
   if (TEST_BOX) out.tiles.test = results.get("test") || null;
   else for (const key of new Set([...allSquares.keys(), ...results.keys()])) {
     const r = results.get(key) || before?.tiles?.[key];
@@ -357,13 +389,22 @@ for (const sq of order) {
     const heightAt = kind ? await heightsFor(sq.box) : null;
     const roads = kind ? await roadLines(sq.box) : [];
     const h = kind ? heatSquare(sq.box, tr.traces, roads, slackIn(sq.box), heightAt) : { c: [], traces: 0 };
-    results.set(sq.key, { at: builtAt, box: sq.box, n: h.traces, c: h.c });
+    // The sharp cells go in their own file (fetched only when someone looks at this square up close).
+    if (!TEST_BOX) {
+      const fineFile = new URL(`ski-heat/${sq.key}.json`, DATA);
+      if (h.f && h.f.length) writeFileSync(fineFile, JSON.stringify({ key: sq.key, box: sq.box, cell: [FINE_LAT, FINE_LON], n: h.traces, c: h.f }));
+      else rmSync(fineFile, { force: true });   // no traces left here: no stale sharp file
+    }
+    if (TEST_BOX && process.env.TEST_OUT_FINE) writeFileSync(process.env.TEST_OUT_FINE, JSON.stringify({ key: "test", box: sq.box, cell: [FINE_LAT, FINE_LON], n: h.traces, c: h.f || [] }));
+    results.set(sq.key, { at: builtAt, r: RESORTS, box: sq.box, n: h.traces, c: h.c, ...(h.f && h.f.length ? { f: true } : {}) });
     log(`  ${sq.key}: ${tr.pages} pages, ${tr.traces.length} traces, ${h.traces} in the season, ${roads.length} roads/lifts/runs, ${h.c.length / 3} cells. ${Math.round((Date.now() - t0) / 1000)} s`);
     save();
   } catch (e) { log(`  ${sq.key}: failed (${e.message}), keeping last good data`); }
 }
 
 const out = save();
+// Sharp files whose square isn't in the file any more (or has no sharp cells) go too.
+if (!TEST_BOX) for (const f of readdirSync(new URL("ski-heat/", DATA))) if (f.endsWith(".json") && !out.tiles[f.slice(0, -5)]?.f) rmSync(new URL(`ski-heat/${f}`, DATA), { force: true });
 const cells = Object.values(out.tiles).reduce((a, t) => a + (t ? t.c.length / 3 : 0), 0);
 const left = [...allSquares.keys()].filter((k) => !results.has(k) && !doneAt(k)).length;
 log(`Done: ${results.size} squares this run, ${Object.keys(out.tiles).length} in the file (${left} not done yet), ${cells} cells, ${pagesUsed} pages of GPS traces.`);

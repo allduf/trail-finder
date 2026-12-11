@@ -13,12 +13,12 @@ The middle of the map ||| Le milieu de la carte
 How long do you want to ride? ||| Combien de temps voulez-vous rouler?
 Riding time ||| Temps de route
 Find loops ||| Trouver des boucles
-Riding times and distances: the route server's estimate (Valhalla, on OpenStreetMap roads), without the stops. Hot springs, viewpoints, waterfalls and lighthouses: OpenStreetMap. Scenic roads: the app's own list, each with its source. A place may be closed, on private land or reached on foot. ||| Temps de route et distances : estimation du serveur d'itinéraires (Valhalla, sur les routes d'OpenStreetMap), sans les arrêts. Sources chaudes, points de vue, chutes et phares : OpenStreetMap. Routes panoramiques : la liste de l'app, chacune avec sa source. Un endroit peut être fermé, sur un terrain privé ou accessible à pied seulement.
+Riding times and distances: the route server's estimate (Valhalla, on OpenStreetMap roads), without the stops. Hot springs, viewpoints, waterfalls and lighthouses: OpenStreetMap. Scenic roads: the app's own list, each with its source. A place may be closed, on private land or reached on foot. ||| Temps de route et distances : estimation du serveur d'itinéraires (Valhalla, sur les routes d'OpenStreetMap), sans les arrêts. Sources chaudes, points de vue, chutes et phares : OpenStreetMap. Routes panoramiques : la liste de l'appli, chacune avec sa source. Un endroit peut être fermé, sur un terrain privé ou accessible à pied seulement.
 Turn on your location (◎ on the map) first. ||| Activez d'abord votre position (◎ sur la carte).
 Looking for hot springs, viewpoints and scenic roads around the start… ||| Recherche de sources chaudes, de points de vue et de routes panoramiques autour du départ…
 No signal: Day ride needs the route server. ||| Pas de signal : Sortie d'un jour a besoin du serveur d'itinéraires.
 Scenic road ||| Route panoramique
-the app's list of scenic roads ||| la liste de routes panoramiques de l'app
+the app's list of scenic roads ||| la liste de routes panoramiques de l'appli
 source ||| source
 Checking surfaces and closures… ||| Vérification des surfaces et des fermetures…
 Couldn't check surfaces and closures on this loop: open it to try again. ||| Impossible de vérifier les surfaces et les fermetures de cette boucle : ouvrez-la pour réessayer.
@@ -27,7 +27,7 @@ Couldn't check closures: open the loop to try again. ||| Impossible de vérifier
 Closed on this loop: ||| Fermé sur cette boucle :
 Road events and warnings on it ||| Événements routiers et avertissements sur le trajet
 Open the loop to see them. ||| Ouvrez la boucle pour les voir.
-No closures, gates, washouts or fire closures found on it in the sources the app reads. ||| Aucune fermeture, barrière, route emportée ou fermeture pour feu trouvée sur le trajet dans les sources que lit l'app.
+No closures, gates, washouts or fire closures found on it in the sources the app reads. ||| Aucune fermeture, barrière, route emportée ou fermeture pour feu trouvée sur le trajet dans les sources que lit l'appli.
 Checking rain and snow along it… ||| Vérification de la pluie et de la neige le long du trajet…
 The weather didn't load: open the loop for its high points. ||| La météo n'a pas pu se charger : ouvrez la boucle pour ses points hauts.
 Rain or snow, last 2 days (most at any point checked) ||| Pluie ou neige, 2 derniers jours (le plus à un des points vérifiés)

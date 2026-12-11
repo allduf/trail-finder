@@ -4,6 +4,8 @@
 //          first point to its last, passes the other way]. Only ways that 3 or more different riders rode.
 //   finds  stretches 3 or more different riders rode together where nothing is mapped (no trail, path, track or
 //          road within 20 m on OpenStreetMap, checked with Overpass), 150 m or longer.
+// and data/rider-heat.json, the MTB "Rider heatmap" (mtb-heat.js; alex 2026-12-10 chose shared rides for it): per map
+// square, ~11 m cells as [row, col, riders, ...], only cells that 3 or more different riders passed through.
 // Nothing about one rider is written: only counts and lines several riders share. Lines older than 2 years are
 // deleted from the table here. Needs the SUPABASE_SECRET_KEY secret (the table is closed to the site's public key).
 //
@@ -23,7 +25,8 @@ const MAPPED = 20;             // m: a stretch this close to anything on OpenStr
 const MIN_FIND = 150;          // m, shortest find
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const out = { v: 1, builtAt: new Date().toISOString(), riders: 0, rides: 0, ways: {}, finds: [] };
-const write = () => writeFileSync("data/community.json", JSON.stringify(out));
+const heat = { v: 1, builtAt: out.builtAt, cell: [0.0001, 0.00015], min: 3, tiles: {} };
+const write = () => { writeFileSync("data/community.json", JSON.stringify(out)); writeFileSync("data/rider-heat.json", JSON.stringify(heat)); };
 
 // ---------- the shared rows ----------
 const headers = KEY ? { apikey: KEY, ...(KEY.startsWith("sb_") ? {} : { Authorization: `Bearer ${KEY}` }) } : null;
@@ -87,6 +90,36 @@ rows.forEach((r) => {
     pieces.push({ who: r.contributor, recent, s });
   });
 });
+
+// ---------- the rider heatmap: different riders per ~11 m cell ----------
+// Pieces are walked one rider after another (sorted here, whatever order the rows came in), so a cell counts a rider
+// once by remembering the last one it saw.
+{
+  const [CL, CO] = heat.cell, TL = 0.2, TO = 0.3;   // the app's map squares (TILE_LAT, TILE_LON in index.html)
+  const cells = new Map();   // "row,col" (whole grid from 0,0) -> [riders, last contributor]
+  const mark = (lat, lon, who) => {
+    const k = Math.floor(lat / CL) + "," + Math.floor(lon / CO), c = cells.get(k);
+    if (!c) cells.set(k, [1, who]); else if (c[1] !== who) { c[0]++; c[1] = who; }
+  };
+  const byRider = [...pieces].sort((x, y) => (String(x.who) < String(y.who) ? -1 : String(x.who) > String(y.who) ? 1 : 0));
+  for (const pc of byRider) for (let i = 1; i < pc.s.length; i++) {
+    const a = pc.s[i - 1], b = pc.s[i];
+    if (!a || !b) continue;
+    const n = Math.max(1, Math.ceil(metres(a, b) / 3));   // every 3 m, so a line crosses each cell it touches
+    for (let k = 0; k <= n; k++) mark(a[0] + (b[0] - a[0]) * k / n, a[1] + (b[1] - a[1]) * k / n, pc.who);
+  }
+  for (const [k, [n]] of cells) {
+    if (n < heat.min) continue;
+    const [r, c] = k.split(",").map(Number), lat = r * CL, lon = c * CO;
+    const s = Math.floor(lat / TL + 1e-9) * TL, w = Math.floor(lon / TO + 1e-9) * TO, key = `${s.toFixed(2)},${w.toFixed(2)}`;
+    const t = heat.tiles[key] || (heat.tiles[key] = { box: [+s.toFixed(2), +w.toFixed(2), +(s + TL).toFixed(2), +(w + TO).toFixed(2)], c: [] });
+    t.c.push(Math.round((lat - s) / CL), Math.round((lon - w) / CO), n);
+  }
+  // The app fetches this whole file when the switch goes on: past about 1.5 MB it should be split per map square (2-second rule).
+  const kb = Math.round(JSON.stringify(heat).length / 1024);
+  if (kb > 1500) console.log(`::warning::Rider heatmap file is ${kb} KB: time to split it per map square (mtb-heat.js loads it whole)`);
+  console.log(`Rider heatmap: ${[...cells.values()].filter(([n]) => n >= heat.min).length} cells with ${heat.min}+ riders in ${Object.keys(heat.tiles).length} squares`);
+}
 
 // ---------- the trails (data/mtb-<zone>.json), sampled where riders went ----------
 const ways = [], trailGrid = new Map();

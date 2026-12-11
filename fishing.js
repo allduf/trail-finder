@@ -181,6 +181,9 @@ body.sport-fish .leaflet-ridesPane-pane { display: none; }
 #fishPane .fs-act:active { transform: scale(.97); }
 #fishPane .fs-act:disabled { opacity: .6; }
 #fishPane .fs-now { font: inherit; display: flex; flex-wrap: wrap; gap: 4px 12px; align-items: center; text-align: left; width: 100%; padding: 9px 12px; border-radius: 12px; border: 1px solid var(--line); background: var(--chip); color: var(--fg); cursor: pointer; font-size: .82rem; }
+html body #fishPane #fsToday #fsNow:not([hidden]) { background: none; border: 0; padding: 0; border-radius: 0; order: 0; }
+html body #fishPane #fsToday #fsNow:not([hidden])::before { content: none; }
+#fishPane #fsToday h4 { margin-top: 2px; }
 #fishPane .fs-now span { display: inline-flex; align-items: center; gap: 5px; }
 #fishPane .fs-now svg { color: ${ACC}; flex: none; }
 #fishPane .fs-card { border: 1px solid var(--line); border-radius: 14px; padding: 12px; background: var(--panel); display: flex; flex-direction: column; gap: 8px; box-shadow: var(--shadow-sm); }
@@ -192,11 +195,11 @@ body.sport-fish .leaflet-ridesPane-pane { display: none; }
 #fishPane .fs-card p { margin: 0; font-size: .84rem; }
 #fishPane .fs-x { font: inherit; border: 0; background: var(--chip); color: var(--muted); cursor: pointer; width: 28px; height: 28px; border-radius: 50%; display: grid; place-items: center; flex: none; }
 .fs-zlabel span { display: inline-block; transform: translate(-50%, -50%); white-space: nowrap; font: 800 11px/1.2 system-ui, sans-serif; color: var(--c); text-shadow: 0 0 3px #fff, 0 0 3px #fff, 0 0 2px #fff; letter-spacing: .02em; }
-#fishPane .fs-views { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; }
-#fishPane .fs-view { font: inherit; font-size: .8rem; font-weight: 700; padding: 8px 4px; border-radius: 10px; border: 1px solid var(--line); background: var(--panel); color: var(--fg); cursor: pointer; display: flex; flex-direction: column; align-items: center; gap: 1px; }
-#fishPane .fs-view small { font-weight: 500; font-size: .68rem; color: var(--muted); }
-#fishPane .fs-view.on { background: ${ACC}; border-color: ${ACC}; color: #fff; }
-#fishPane .fs-view.on small { color: #fff; }
+.lm-fish .fs-views { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; padding: 4px 0 6px; }
+.lm-fish .fs-view { font: inherit; font-size: .8rem; font-weight: 700; padding: 8px 4px; border-radius: 10px; border: 1px solid var(--line); background: var(--panel); color: var(--fg); cursor: pointer; display: flex; flex-direction: column; align-items: center; gap: 1px; }
+.lm-fish .fs-view small { font-weight: 500; font-size: .68rem; color: var(--muted); }
+.lm-fish .fs-view.on { background: ${ACC}; border-color: ${ACC}; color: #fff; }
+.lm-fish .fs-view.on small { color: #fff; }
 #fishPane .fs-pill { font: inherit; font-size: .76rem; font-weight: 700; padding: 5px 10px; border-radius: 999px; border: 1px solid var(--line); background: var(--panel); color: var(--fg); cursor: pointer; display: inline-flex; align-items: center; gap: 5px; align-self: flex-start; }
 #fishPane .fs-pill svg { color: ${ACC}; }
 #fishPane .fs-chips { display: flex; flex-wrap: wrap; gap: 5px; }
@@ -279,14 +282,11 @@ body.sport-fish .leaflet-ridesPane-pane { display: none; }
       <button type="button" class="fs-act" data-act="catch">${svg(IC.fish)}Save a catch</button>
       <button type="button" class="fs-act" data-act="truck">${svg(IC.truck)}Truck</button>
       <button type="button" class="fs-act" data-act="log">${svg(IC.log)}Fishing log</button>
-      <button type="button" class="fs-act tf-phone" data-act="bait">${svg(IC.bug)}Bait</button>
+      <button type="button" class="fs-act tf-phone" data-act="bait">${svg(IC.bug)}Hatches</button>
     </div>
     <button type="button" class="fs-now" id="fsNow" hidden></button>
     <div class="fs-card" id="fsSpot" hidden></div>
     <div class="fs-card" id="fsToday"></div>
-    <div class="fs-card" id="fsMap"><header>${svg(IC.layers)}<h3>On the map</h3></header>
-      <div class="fs-views" role="group" aria-label="Map views">${Object.entries(VIEWS).map(([k, v]) => `<button type="button" class="fs-view" data-view="${k}">${esc(v.label)}<small>${esc(v.sub)}</small></button>`).join("")}</div>
-      <button type="button" class="fs-pill" id="fsAll">${svg(IC.layers, 16)}All fishing layers</button></div>
     <div class="fs-card" id="fsCond"></div>
     <div class="fs-card" id="fsHatch"></div>
     <details class="fs-safe"><summary>A guide, not the law</summary>Rules, zones, stocking and river flows come from each province's and Canada's open data and can be late or simplified. Always check your province's fishing regulations and any in-season changes before you fish, and buy the licence you need (a tidal licence for the ocean).</details>`;
@@ -294,7 +294,9 @@ body.sport-fish .leaflet-ridesPane-pane { display: none; }
   if (window.tfPlaceSearch) pane.querySelector(".fs-actions").after(window.tfPlaceSearch.box({ placeholder: "Search or ask a question", label: "Go to a lake, river, town or region, or ask in plain words" }));
   const lmFish = document.createElement("div");
   lmFish.className = "lm-fish";
-  lmFish.innerHTML = `<div class="lm-head">Fishing layers</div><div id="fsLayerList"></div>`;
+  // The four views sit at the top of Fishing layers, not on the Fish page (alex picked "Yes, into Layers" 2026-12-10, review U2).
+  lmFish.innerHTML = `<div class="lm-head">Fishing layers</div>
+    <div class="fs-views" role="group" aria-label="Map views">${Object.entries(VIEWS).map(([k, v]) => `<button type="button" class="fs-view" data-view="${k}">${esc(v.label)}<small>${esc(v.sub)}</small></button>`).join("")}</div><div id="fsLayerList"></div>`;
   const lmStyle = document.querySelector("#layersMenu .lm-style");
   if (lmStyle) lmStyle.after(lmFish); else pane.append(lmFish);
   const head = document.querySelector(".panel-head");
@@ -326,6 +328,10 @@ body.sport-fish .leaflet-ridesPane-pane { display: none; }
   }
   const zonesAt = (zs, lat, lon) => (zs || []).filter((z) => lat >= z.b[0] && lat <= z.b[2] && lon >= z.b[1] && lon <= z.b[3] && inside(z.g, lat, lon));
   let stocked = null, zones = null, gauges = null, tides = null;
+  let dataDone = false;   // the stocking, gauge and tide files answered (or failed)
+  // The Today card says when there's no signal, and drops it when the signal is back.
+  window.addEventListener("offline", () => { if (isFish()) renderToday(); });
+  window.addEventListener("online", () => { if (isFish()) renderToday(); });
   const ready = Promise.all([
     load("stocked").then((j) => { stocked = j; }).catch(() => {}),
     load("gauges").then((j) => { gauges = j.gauges; }).catch(() => {}),
@@ -605,6 +611,8 @@ body.sport-fish .leaflet-ridesPane-pane { display: none; }
   // High or low: each turn compared with its neighbours.
   const tideKinds = (a) => a.map((x, i) => [x[0], x[1], (a[i - 1] ? x[1] > a[i - 1][1] : x[1] > (a[i + 1] || x)[1]) ? "High" : "Low"]);
 
+  const NOT_BOAT = /paragli|hang.?gli|parapente|deltaplane|vol libre|free.?fl|kite|rocket|fusée|balloon|montgolfi|drone|zip.?line|tyrolienne|toboggan|sled|luge/i; // wording-ok
+  const notBoatName = (n) => NOT_BOAT.test(n) && !/boat|bateau|canoe|canot|kayak|mise à l'eau/i.test(n); // wording-ok
   // ---------- launches and access: OpenStreetMap (Overpass) and Ontario's fishing access points ----------
   const access = new Map();   // key -> { lat, lon, kind, name, ... }
   const accTiles = new Set();
@@ -617,7 +625,9 @@ body.sport-fish .leaflet-ridesPane-pane { display: none; }
     try {
       const j = await load("spots");
       const KIND = ["fishing", "pier", "launch"];
-      for (const [lat, lon, k, name, facts, src] of j.spots || []) access.set(`${lat},${lon},${k}`, { lat, lon, kind: KIND[k] || "fishing", name: name || "", facts: facts || "", src: src === "on" ? "Ontario" : src === "bc" ? "BC coastal launches" : "OpenStreetMap" });
+      // Paraglider or hang glider take-offs named "... Launch" are not boat launches (review B7, 2026-12-11); the data build
+      // drops them too (notBoatName in scripts/build-fishing.mjs), this keeps an older data file clean.
+      for (const [lat, lon, k, name, facts, src] of j.spots || []) if (!(k === 2 && notBoatName(name || ""))) access.set(`${lat},${lon},${k}`, { lat, lon, kind: KIND[k] || "fishing", name: name || "", facts: facts || "", src: src === "on" ? "Ontario" : src === "bc" ? "BC coastal launches" : "OpenStreetMap" });
       // Launches missing from OpenStreetMap, added by hand (data/fishing-launches.json).
       const hand = await fetch("data/fishing-launches.json", { cache: "no-cache" }).then((r) => (r.ok ? r.json() : { launches: [] })).catch(() => ({ launches: [] }));
       // A hand-added launch replaces any launch from the data within about 200 m (it was checked on the map).
@@ -952,20 +962,14 @@ body.sport-fish .leaflet-ridesPane-pane { display: none; }
       if (k === "areas" && on && !far && zones) { const b = map.getBounds(), n = zones.filter((q) => isArea(q) && b.intersects([[q.b[0], q.b[1]], [q.b[2], q.b[3]]])).length; sub = n ? `${n} in view: tap inside one for its rules and fees` : "None in view: this shows national parks, Quebec zecs, wildlife reserves and parks, and ecological reserves (no fishing, in red)"; }
       return `<label class="fs-layer">${icon(k, l.icon)}<span><b>${esc(l.label)}</b><small${far ? ' class="z"' : ""}>${far ? "Zoom in closer to see it" : esc(sub)}</small></span><input type="checkbox" class="fs-sw" role="switch" data-k="${k}"${on ? " checked" : ""} aria-label="${esc(l.label)}"></label>`;
     }).join(""))).join("");
-    pane.querySelectorAll("[data-view]").forEach((b) => { const v = VIEWS[b.dataset.view].layers; b.classList.toggle("on", v.length === shown.size && v.every((k) => shown.has(k))); });
+    lmFish.querySelectorAll("[data-view]").forEach((b) => { const v = VIEWS[b.dataset.view].layers; b.classList.toggle("on", v.length === shown.size && v.every((k) => shown.has(k))); });
   }
   $("fsLayerList").addEventListener("change", (e) => {
     const b = e.target.closest("[data-k]"); if (!b) return;
     if (b.checked) shown.add(b.dataset.k); else shown.delete(b.dataset.k);
     applyLayers();
   });
-  $("fsAll").addEventListener("click", (e) => {
-    e.stopPropagation();
-    const b = $("layersBtn"); if (!b) return;
-    if ($("layersMenu").hidden) b.click();
-    lmFish.scrollIntoView({ block: "nearest" });
-  });
-  pane.querySelector(".fs-views").addEventListener("click", (e) => {
+  lmFish.querySelector(".fs-views").addEventListener("click", (e) => {
     const b = e.target.closest("[data-view]"); if (!b) return;
     // A second tap on the view that's on takes its water colours off again.
     const again = b.classList.contains("on");
@@ -1134,6 +1138,8 @@ body.sport-fish .leaflet-ridesPane-pane { display: none; }
       + (shown.has("stocked") ? `<b>Stocked waters</b><div>${ip(C.fresh, "stocked")}Stocked in the last 30 days</div><div>${ip(C.stocked, "stocked")}Stocked in the last 3 years</div>` : "")
       + (shown.has("hidden") ? `<b>Hidden spots</b><div>${ip(C.hidden, "hidden")}Walk-in or hike-in water</div>` : "")
       + (shown.has("access") || shown.has("launch") ? `<b>Access</b>${shown.has("access") ? `<div>${ip(C.access, "access")}Fishing spot, pier or dock</div>` : ""}${shown.has("launch") ? `<div>${ip(C.launch, "launch")}Boat launch</div>` : ""}` : "")
+      // Signed lakes' boating zones draw with Boat launches from zoom 12 (review C4, 2026-12-10: the Key didn't say what the orange "No wake" areas were).
+      + (shown.has("launch") ? `<b>Boating zones (signed lakes)</b>${Object.values(BZ).map(([c, n]) => `<div><i style="background:${c}33;border:1.5px solid ${c}"></i>${n}</div>`).join("")}` : "")
       + (shown.has("crown") && window.tfCrown ? `<b>Crown land</b><div>${i(window.tfCrown.COL.crown)}Crown land: public</div><div>${i(window.tfCrown.COL.private)}Private land</div>` : "")
       + (shown.has("tides") ? `<b>Ocean</b><div>${ip(C.tide, "tides")}Tide station</div>` : "")
       + (shown.has("zones") ? `<b>Rules</b><div><i style="border:2px dashed ${C.zone};border-radius:2px"></i>Fishing zone or region</div><div><i style="border:2px dashed ${C.tide};border-radius:2px"></i>Pacific tidal area</div>` : "")
@@ -1504,11 +1510,11 @@ body.sport-fish .leaflet-ridesPane-pane { display: none; }
     return null;
   }
   // Open today? true, false, or null when the words can't be read. "A to B and C to D", "open all year", "closed all year".
-  function openToday(text) {
+  function openToday(text, on) {   // on: another day (a trip's dates), else today
     const t = String(text || "").toLowerCase().replace(/^from /, "").replace(/\(.*?\)/g, "").trim();
     if (/closed all year|fishing prohibited/.test(t)) return false;
     if (/^open all year|^all year/.test(t)) return true;
-    const now = new Date(); now.setHours(12, 0, 0, 0);
+    const now = on ? new Date(on) : new Date(); now.setHours(12, 0, 0, 0);
     let any = false;
     for (const part of t.split(/\band\b(?= (?:from )?(?:[a-z]+ \d|\w+ \w+day|friday|saturday))/)) {
       const m = part.replace(/^\s*(?:from|open from|open)\s+/, "").match(/^(.+?)\s+to\s+(.+?)(?:\s*-.*)?$/);
@@ -1538,11 +1544,11 @@ body.sport-fish .leaflet-ridesPane-pane { display: none; }
   // Fishing from the falls to the bridge") doesn't count: the card's Seasons and limits show it.
   const RANGE = "[A-Z][a-z]{2,}\\.? \\d{1,2}\\s*[-–]\\s*[A-Z][a-z]{2,}\\.? \\d{1,2}";
   const BC_SHUT = new RegExp(`^No Fishing(?:\\s+in all parts)?\\s*,?\\s*(${RANGE}(?:\\s*(?:,|and)\\s*${RANGE})*)?\\s*(?:\\(located in an Ecological Reserve\\))?$`);
-  function bcShut(t) {   // the rule's words when its first part closes the whole water today, else ""
+  function bcShut(t, on) {   // the rule's words when its first part closes the whole water today (or on that day), else ""
     const head = String(t || "").split(/\s*;\s*|\s*,\s*(?=No Fishing)/)[0].trim(), m = head.match(BC_SHUT);
     if (!m) return "";
     if (!m[1]) return head;   // all year
-    return openToday(m[1].replace(/\s*[-–]\s*/g, " to ").replace(/\s*,\s*/g, " and ")) ? head : "";
+    return openToday(m[1].replace(/\s*[-–]\s*/g, " to ").replace(/\s*,\s*/g, " and "), on) ? head : "";
   }
   // BC's synopsis names a water once per management unit (two "Twin Lakes" are two lines): the line counts only when its
   // management unit is the one the spot is in (Hunting's BC management units, data/hunting/zones.json, asked only when a
@@ -1553,12 +1559,12 @@ body.sport-fish .leaflet-ridesPane-pane { display: none; }
     .then((j) => j.zones.filter((z) => z.p === "bc").map((z) => ({ id: z.id, b: z.b, g: decode(z.g) }))).catch(() => { muFile = null; return null; }));
   // Throws when a file it needs didn't load (try again later), null when the water isn't closed today.
   const inTime = (p) => Promise.race([p, new Promise((r) => setTimeout(() => r(null), 8000))]);
-  async function bcShutAt(name, lat, lon, region) {
+  async function bcShutAt(name, lat, lon, region, on) {
     const j = await inTime(loadOnce("bcregs"));
     if (!j) throw new Error("synopsis not loaded");
     const rows = j.regions[region];
     const mine = rows ? rows.filter((r) => sameWater(r[0], name) && !/TRIBUTARIES/i.test(r[0]) && !ROW_PART.test(r[0])) : [];
-    const shut = mine.map((r) => [r, r[2].map(bcShut).find(Boolean)]).filter((x) => x[1]);
+    const shut = mine.map((r) => [r, r[2].map((x) => bcShut(x, on)).find(Boolean)]).filter((x) => x[1]);
     if (!shut.length) return null;
     const mus = await inTime(loadMU());
     if (!mus) throw new Error("management units not loaded");
@@ -1572,9 +1578,9 @@ body.sport-fish .leaflet-ridesPane-pane { display: none; }
     return { row: hit[0], t: hit[1] };
   }
   // The rule that closes this water today, with its source: { rule, src, url }, or null.
-  async function shutToday(name, lat, lon, here, prov, w) {
+  async function shutToday(name, lat, lon, here, prov, w, on) {
     if (prov === "bc" && name) {
-      const z = here.find((x) => x.k === "bc"), x = z && await bcShutAt(name, lat, lon, z.id);
+      const z = here.find((x) => x.k === "bc"), x = z && await bcShutAt(name, lat, lon, z.id, on);
       if (!x) return null;
       const reg = BC_REGION[z.id] || [z.id, ""];
       return { rule: `${titleCase(x.row[0])}: ${x.t}`, src: `BC Freshwater Fishing Regulations Synopsis, Region ${reg[0]}`, url: reg[1] ? `${BC_PDF}${reg[1]}.pdf` : "" };
@@ -1583,7 +1589,7 @@ body.sport-fish .leaflet-ridesPane-pane { display: none; }
     // own lines don't name follow the zone).
     if (prov === "qc" && w && w.qcId) {
       const j = await loadOnce("qcrules"), own = j && j.waters[w.qcId], z = here.find((x) => x.k === "qc"), zr = (j && z && j.zones[z.id]) || [];
-      const st = (rows) => rows.map((r) => (/prohibited/i.test(r[2]) ? false : openToday(r[0])));
+      const st = (rows) => rows.map((r) => (/prohibited/i.test(r[2]) ? false : openToday(r[0], on)));
       const a = st(own || []), b = st(zr);
       if (!a.length || !b.length || !a.every((x) => x === false) || !b.every((x) => x === false)) return null;
       const nm = String(w.name || "").replace(/\s*\(\d.*?\)\s*$/, "");
@@ -1799,7 +1805,16 @@ body.sport-fish .leaflet-ridesPane-pane { display: none; }
         const lim = (t) => String(t || "").replace(/\s*(?:and|;|,)?\s*C-\d+.*$/, "").replace(/\bS-(\d+)/g, "$1").trim();
         const spx = name ? zr.spx.filter((x) => sameWater(x[3].split(/\s[-–]\s/)[0], name)) : [];
         for (const x of spx.slice(0, 2)) out.push([`${esc(name)}: ${esc(x[0])}${x[2] ? `, ${esc(lim(x[2]))} a day` : ""}`, chipOf(openToday(x[1]))]);
-        if (name && zr.sanct.some((x) => sameWater(x[1].split(/\s[-–]\s/)[0], name))) out.push(["A fish sanctuary on part of this water: see Seasons and limits", ""]);
+        // The lake's own seasons (the summary's water exceptions: Lake Simcoe's lake trout, whitefish and cisco; Fishing
+        // review C6, 2026-12-10, In short showed only the zone's lines). Closed ones first, up to 3.
+        const own = name ? zr.wx.filter((x) => sameWater(x[0], name)).flatMap((x) => x[2]).map((r) => {
+          const [sp, ...rest] = r.split(/\s[-–]\s/), t = rest.join(" - ");
+          if (!/^(open|closed|no fishing)/i.test(t)) return null;
+          const o = /closed all year/i.test(t) ? false : openToday(t.replace(/^(open|no fishing|closed)( from)?\s*/i, ""));
+          return o == null ? null : [sp, /^(no fishing|closed)/i.test(t) ? !o : o];
+        }).filter(Boolean) : [];
+        for (const [sp, o] of own.sort((a, b) => a[1] - b[1]).slice(0, Math.max(0, Math.min(3, 5 - out.length)))) out.push([`${esc(name)}: ${esc(sp)}`, chipOf(o)]);
+        if (out.length < 5 && name && zr.sanct.some((x) => sameWater(x[1].split(/\s[-–]\s/)[0], name))) out.push(["A fish sanctuary on part of this water: see Seasons and limits", ""]);
         for (const r of zr.wide.slice().sort((a, b) => gameRank(a[0]) - gameRank(b[0]))) {
           if (out.length >= 5) break;
           if (!MAIN_SP.test(r[0]) || /aggregate/i.test(r[0]) || out.some((o) => o[0].includes(esc(r[0])))) continue;
@@ -2091,7 +2106,7 @@ body.sport-fish .leaflet-ridesPane-pane { display: none; }
     if (!list.length) return "";
     return list.map(([w, d]) => {
       const r = w.r[0], when = /^\d{4}-\d\d-\d\d$/.test(r[0]) ? new Date(r[0] + "T12:00:00").toLocaleDateString(undefined, { month: "short", day: "numeric", ...(+r[0].slice(0, 4) !== new Date().getFullYear() ? { year: "numeric" } : {}) }) : r[0].replace(/ planned.*/, " (planned)");
-      return fold("stock", IC.fish, list.length > 1 || d > 0.3 ? `Stocked: ${w.n}` : "Stocked", `${esc(when)}${stocked.sp[r[1]] ? `, ${esc(stocked.sp[r[1]].toLowerCase())}` : ""}`, `${d > 0.3 ? `<p class="fs-note">${esc(w.n)}, ${fmtKm(d)} away.</p>` : ""}${releasesHtml(w)}`);
+      return fold("stock", IC.fish, list.length > 1 || d > 0.3 ? `Stocked: ${w.n}` : "Stocked", `${esc(when)}${stocked.sp[r[1]] ? `<span>, ${esc(stocked.sp[r[1]].toLowerCase())}</span>` : ""}`, `${d > 0.3 ? `<p class="fs-note">${esc(w.n)}, ${fmtKm(d)} away.</p>` : ""}${releasesHtml(w)}`);
     }).join("");
   }
   function releasesHtml(w) {
@@ -2308,7 +2323,8 @@ body.sport-fish .leaflet-ridesPane-pane { display: none; }
   const hm = (d) => {
     if (!d) return "none";
     const x = new Date(d.valueOf() + tzOff()), h = x.getUTCHours();
-    return `${h % 12 || 12}:${String(x.getUTCMinutes()).padStart(2, "0")} ${h < 12 ? "AM" : "PM"}`;
+    const mm = String(x.getUTCMinutes()).padStart(2, "0");
+    return window.tfLang && window.tfLang.lang === "fr" ? `${h} h ${mm}` : `${h % 12 || 12}:${mm} ${h < 12 ? "AM" : "PM"}`;   // French: 19 h 09 (review F1)
   };
   const dayName = (d) => new Date(d.valueOf() + tzOff()).toLocaleDateString(undefined, { weekday: "short", timeZone: "UTC" });
   const span = (d, mins) => (d ? `${hm(new Date(d - mins * 60000))} to ${hm(new Date(d.valueOf() + mins * 60000))}` : "");
@@ -2378,7 +2394,14 @@ body.sport-fish .leaflet-ridesPane-pane { display: none; }
     if (!spot || !wx) { b.hidden = true; return; }
     const d = castDays()[0], pt = pressureTrend(), c = wx.current, f = nearFlowLight();
     b.hidden = false;
-    b.innerHTML = `${d ? `<span>${svg(IC.star, 15)}<b>Bite estimate ${d.s}/5</b></span>` : ""}${f && f !== "none" ? `<span><span class="fs-light" style="--c:${LIGHTS[f][1]}"></span>River ${esc(LIGHTS[f][0].toLowerCase())}</span>` : ""}${c ? `<span>${Math.round(c.wind_speed_10m)} km/h ${compass(c.wind_direction_10m)}</span>` : ""}${pt ? `<span>Pressure ${esc(pt.word)}</span>` : ""}`;
+    b.innerHTML = `${d ? `<span>${svg(IC.star, 15)}<b>Bite estimate ${d.s}/5</b></span>` : ""}${f && f !== "none" ? `<span><span class="fs-light" style="--c:${LIGHTS[f][1]}"></span>River ${esc(LIGHTS[f][0].toLowerCase())}</span>` : ""}${c ? `<span>${Math.round(c.wind_speed_10m)} km/h ${compass(c.wind_direction_10m)}</span>` : ""}${pt ? `<span>Pressure ${esc(pt.word)}</span>` : ""}${rainToday() != null ? `<span title="The middle of several weather models: an estimate">Rain or snow today: ${rainToday()} mm (estimate)</span>` : ""}`;
+  }
+  // Today's rain or snow at the spot, mm (the Today card's line that the old Fishing today box had).
+  function rainToday() {
+    const h = wx && wx.hourly, day = wx && wx.current && wx.current.time ? wx.current.time.slice(0, 10) : null;
+    if (!h || !h.precipitation || !day) return null;
+    const v = h.time.map((t, i) => (t.slice(0, 10) === day ? h.precipitation[i] : null)).filter((x) => x != null);
+    return v.length ? Math.round(v.reduce((a, x) => a + x, 0)) : null;
   }
   $("fsNow").addEventListener("click", () => { if (window.tfPanelScrollTo) window.tfPanelScrollTo($("fsCond")); });
 
@@ -2429,15 +2452,26 @@ body.sport-fish .leaflet-ridesPane-pane { display: none; }
   }
   function renderToday() {
     const el = $("fsToday"), got = todayCands();
-    if (!got) { el.innerHTML = ""; return; }
-    const { top, sea } = got, R = TODAY_R, day = castDays()[0];
+    // No list yet: the card still says why (review of round 2: an empty box when the files didn't load, offline).
+    if (!got) {
+      const n = $("fsNow");
+      el.innerHTML = `<header>${svg(IC.star)}<h3>Today</h3></header><p class="fs-note">${dataDone ? (navigator.onLine === false ? "No signal: the stocking and river files didn't load. Where to fish today shows once they do." : "The stocking and river files didn't load. Where to fish today shows once they do.") : "Loading…"}</p>`;
+      if (n) el.querySelector("header").after(n);
+      return;
+    }
+    const { top, sea } = got, R = TODAY_R;
     const row = (x, i) => `<li style="--c:${x.c}"><button type="button" class="fs-go" data-i="${i}"><b>${esc(x.name)}</b>${x.sea ? `<small class="fs-sea">${esc(x.sea)}</small>` : ""}<small>${esc(x.why)}</small><em>${fmtKm(x.d)}</em></button></li>`;
-    el.innerHTML = `<header>${svg(IC.star)}<h3>Where to fish today</h3>${day ? stars(day.s) : ""}</header>
-      ${top.length ? `<ul class="fs-list fs-top">${top.slice(0, 3).map(row).join("")}</ul>
+    // One Today card (alex 2026-12-10, Fishing review U1): the bite estimate, river and wind line on top, then the waters.
+    const now = $("fsNow");
+    now.remove();
+    el.innerHTML = `<header>${svg(IC.star)}<h3>Today</h3></header>
+      ${top.length ? `<h4>Where to fish today</h4>` : ""}${top.length ? `<ul class="fs-list fs-top">${top.slice(0, 3).map(row).join("")}</ul>
         ${top.length > 3 ? `<details class="fs-more"><summary>${top.length - 3} more</summary><ul class="fs-list fs-top">${top.slice(3).map((x, i) => row(x, i + 3)).join("")}</ul></details>` : ""}
         ${sea.note ? `<p class="fs-note fs-season">${esc(sea.note)}</p>` : ""}
         <p class="fs-note">Near ${spot.how === "you" ? "you" : spot.how === "tap" ? "the spot" : "the map"}: ${sea.k === "ice" ? "rivers with good flows first, then lakes" : "fresh stocking and good flows first"}.</p>`
-        : `<p class="fs-note">Nothing stocked or with a river reading within ${R} km. Move the map or zoom in.</p>`}`;
+        : `<p class="fs-note">Nothing stocked or with a river reading within ${R} km. Move the map or zoom in.</p>`}
+      ${navigator.onLine === false ? `<p class="fs-note fs-nosig">No signal: this list uses the files already on the phone, and the weather and river readings may be from earlier.</p>` : ""}`;
+    el.querySelector("header").after(now);
     el.querySelectorAll("[data-i]").forEach((b) => b.addEventListener("click", () => { const x = top[+b.dataset.i]; map.setView([x.lat, x.lon], Math.max(map.getZoom(), 12)); x.open(); }));
   }
 
@@ -2626,7 +2660,18 @@ body.sport-fish .leaflet-ridesPane-pane { display: none; }
       const l = g ? lightOf(g, readings.get(g[0])) : null;
       return l && l !== "none" ? l : null;
     },
-    bcShut: (t) => bcShut(t),   // phone test
+    bcShut: (t, on) => bcShut(t, on),   // phone test
+    // A BC water its own synopsis line closes on one of a trip's days ("YYYY-MM-DD"): { day, rule, src, url }, or null.
+    async shutOn(lat, lon, name, days) {
+      if (!name || !days || !days.length) return null;
+      const here = zonesAt(await loadZones(), lat, lon), prov = provinceAt(lat, lon, here);
+      if (prov !== "bc") return null;
+      for (const d of days) {
+        const x = await shutToday(name, lat, lon, here, prov, null, `${d}T12:00:00`);
+        if (x) return { day: d, ...x };
+      }
+      return null;
+    },
     // The Today card (today.js): the best few waters near the spot (null until the spot and the data are in).
     todayTop(n = 3) {
       const got = todayCands();
@@ -2849,7 +2894,7 @@ body.sport-fish .leaflet-ridesPane-pane { display: none; }
     if (on && !keyCtl._map) keyCtl.addTo(map); else if (!on && keyCtl._map) keyCtl.remove();
     syncTiles(); syncWater();
     if (!on) { drawPoints(); return; }
-    if (!started) { started = true; renderLayers(); ready.then(() => { drawPoints(); renderToday(); }); }
+    if (!started) { started = true; renderLayers(); ready.then(() => { dataDone = true; drawPoints(); renderToday(); }); }
     drawZones(); drawPoints(); drawBoatZones(); loadReadings(); loadAccess();
     if (!spot) { const c = map.getCenter(); setSpot(c.lat, c.lng, "centre"); } else { loadWeather(); renderToday(); renderHatch(); }
   }

@@ -27,7 +27,6 @@
   const LCOL = "#e8590c";   // the trip's lines (the walk in)
   const css = document.createElement("style");
   css.textContent = `#fishPane { --tp: ${COL}; }
-html body #fishPane .fs-actions.trips { grid-template-columns: repeat(5, 1fr); }
 #fishPane .fs-act[aria-pressed="true"] { background: ${COL}; border-color: ${COL}; color: #fff; }
 #fishPane .fs-act[aria-pressed="true"] svg { color: #fff; }
 #fishPane .tp-card { border-radius: 14px; padding: 12px; display: flex; flex-direction: column; gap: 8px; box-shadow: var(--shadow-sm); }
@@ -96,9 +95,9 @@ html body #fishPane .fs-actions.trips { grid-template-columns: repeat(5, 1fr); }
       mount(card, btn) {
         const pane = $("fishPane"), acts = pane && pane.querySelector(".fs-actions");
         if (!pane || !acts) return false;
-        btn.className = "fs-act"; btn.dataset.act = "trip"; btn.id = "fsTripBtn";
-        btn.innerHTML = `${F.svg('<path d="M3 20 12 4l9 16z"/><path d="M12 4v16M9 20l3-5 3 5"/>')}Trips`;
-        acts.append(btn); acts.classList.add("trips");
+        // Fishing trips open from the Record tab and the computer's Menu only, not from the Fish page's quick row
+        // (alex picked "Yes, Ride only" 2026-12-10, review U3). The button stays off the page.
+        btn.id = "fsTripBtn"; btn.hidden = true;
         const spot = $("fsSpot");
         if (spot) spot.before(card); else pane.append(card);
       },
@@ -130,7 +129,7 @@ html body #fishPane .fs-actions.trips { grid-template-columns: repeat(5, 1fr); }
       gpxExtra: (t, trk, wpt) => (t.launch ? wpt(t.launch.lat, t.launch.lon, `Launch: ${t.launch.name}`) : ""),
       offBase: (t) => (t.hut && t.hut.name) || t.name || t.id,
       offUrls: () => [],
-      onTp, nearList, datesChanged: () => {},
+      onTp, nearList, datesChanged: (t) => loadFacts(t),
       listInfo: (t) => { const n = allCatches(t).length; return n ? ` · ${n} fish` : ""; },
       listNote: () => `Or start from the water: tap a lake or river on the map, then <b>🎣 Plan a fishing trip here</b> on its card, or pick a stocked water near the middle of the map:`,
     };
@@ -171,8 +170,9 @@ html body #fishPane .fs-actions.trips { grid-template-columns: repeat(5, 1fr); }
   const wxWord = (c) => (c == null ? "" : (WX.find((x) => c <= x[0]) || WX.at(-1))[1]);
   const DIRS = ["N", "NE", "E", "SE", "S", "SW", "W", "NW"];
   const compass = (d) => (d == null ? "" : DIRS[Math.round((((d % 360) + 360) % 360) / 45) % 8]);
-  const hmIso = (iso) => { if (!iso) return ""; const [h, m] = iso.slice(11, 16).split(":").map(Number); return `${h % 12 || 12}:${String(m).padStart(2, "0")} ${h < 12 ? "AM" : "PM"}`; };
-  const hmMs = (ms) => new Date(ms).toLocaleTimeString("en-CA", { hour: "numeric", minute: "2-digit" });
+  const frT = () => window.tfLang && window.tfLang.lang === "fr";   // French: 19 h 09 (Fishing review F1)
+  const hmIso = (iso) => { if (!iso) return ""; const [h, m] = iso.slice(11, 16).split(":").map(Number), mm = String(m).padStart(2, "0"); return frT() ? `${h} h ${mm}` : `${h % 12 || 12}:${mm} ${h < 12 ? "AM" : "PM"}`; };
+  const hmMs = (ms) => { const d = new Date(ms); return frT() ? `${d.getHours()} h ${String(d.getMinutes()).padStart(2, "0")}` : d.toLocaleTimeString("en-CA", { hour: "numeric", minute: "2-digit" }); };
   async function snapOf(t) {
     const c = at(t);
     if (!c) return { err: "no water yet" };
@@ -229,10 +229,20 @@ html body #fishPane .fs-actions.trips { grid-template-columns: repeat(5, 1fr); }
     if (!c) return;
     const [r, st] = await Promise.all([F.rules(c[0], c[1]).catch(() => null), F.stockedNear(c[0], c[1], 5).catch(() => null)]);
     const x = E.tripById(t.id) || t;
-    if (r) x.rulesSnap = { at: Date.now(), ...r };
+    if (r) x.rulesSnap = { at: Date.now(), ...r, shut: (x.rulesSnap && x.rulesSnap.shut) || null };
     if (st) x.stockSnap = st.slice(0, 4).map((s) => ({ n: s.n, d: Math.round(s.d * 10) / 10, last: s.last || "", sp: (s.sp || []).slice(0, 4) }));
     E.putTrip(x, true);
     if (cur() === x) { renderPart("tpRules", "Rules and licence", rulesHtml); renderPart("tpWater", "Launches and stocking", waterHtml); E.renderPack(); }
+    // A water its own BC synopsis line closes on one of the trip's days leads the Rules (Fishing review B6, 2026-12-10:
+    // the trip list offered Alta Lake, closed Dec 1 to Mar 31, with nothing said on a December trip). Checked after the
+    // rules show, so they never wait on it.
+    if (!F.shutOn || !t.date) return;
+    const shut = await F.shutOn(c[0], c[1], t.hut.name, E.tripDates(t)).catch(() => undefined);
+    const y = E.tripById(t.id) || t;
+    if (shut === undefined || !y.rulesSnap) return;   // didn't load: the last answer stays
+    y.rulesSnap = { ...y.rulesSnap, shut: shut || null };
+    E.putTrip(y, true);
+    if (cur() === y) renderPart("tpRules", "Rules and licence", rulesHtml);
   }
   const renderPart = (id, h, f) => { const el = E.part(id), t = cur(); if (el && t) el.innerHTML = `<h4>${h}</h4>${f(t)}`; };
   function rulesHtml(t) {
@@ -242,7 +252,10 @@ html body #fishPane .fs-actions.trips { grid-template-columns: repeat(5, 1fr); }
     const lic = r.lic.length ? `<ul class="tp-lic">${r.lic.map((l) => `<li><b>${esc(l.n)}</b>${l.url ? ` · <a href="${esc(l.url)}" target="_blank" rel="noopener">Buy or check</a>` : ""}${l.why ? `<small>${esc(l.why)}</small>` : ""}</li>`).join("")}</ul>` : "";
     const ticks = who.length ? `<p class="sk-note">Tap each person once they have their licence for these dates:</p><div class="tp-split" role="group" aria-label="Who has a licence">${who.map((n) => `<button type="button" class="tp-chip" data-lic="${esc(n)}" aria-pressed="${!!has[n]}">${esc(n)}</button>`).join("")}</div>`
       : `<label class="tp-check"><input type="checkbox" data-licme="1" ${has.me ? "checked" : ""}> <span>I have my licence for these dates</span></label>`;
-    return `${r.nofish ? `<div class="tp-warn bad"><b>Part of this place is an ecological reserve</b><small>Fishing there needs a permit: see the rules below.</small></div>` : ""}
+    const sh = r.shut && t.date && E.tripDates(t).includes(r.shut.day) ? r.shut : null;   // dates moved since: the next look decides
+    return `${sh ? `<div class="tp-warn bad"><b>Closed to fishing on ${esc(E.dayWord(sh.day))}</b><small>${esc(sh.rule)}</small>
+      <small>Its own rules in the regulations close this water that day. The official rules and in-season changes decide.</small>
+      <small><span>Source:</span> ${sh.url ? `<a href="${esc(sh.url)}" target="_blank" rel="noopener">${esc(sh.src)}</a>` : `<span>${esc(sh.src)}</span>`}</small></div>` : ""}${r.nofish ? `<div class="tp-warn bad"><b>Part of this place is an ecological reserve</b><small>Fishing there needs a permit: see the rules below.</small></div>` : ""}
       ${lic}${ticks}
       ${r.html ? `<details class="tp-pack"><summary>Official rules for ${esc(r.provName || "this place")}</summary>${r.html.replace(/^<h4>[\s\S]*?<\/h4>/, "")}</details>` : r.regs ? `<p><a href="${esc(r.regs)}" target="_blank" rel="noopener">${esc(r.provName)} fishing regulations</a></p>` : ""}
       <p class="sk-note">A guide, not the law: links to each province's and Canada's own rules, from their open data, which can be late or simplified. Check the regulations and any in-season changes for this water before you fish. Each person's tick is the group's own note; the app doesn't check licences.</p>`;
@@ -444,7 +457,8 @@ html body #fishPane .fs-actions.trips { grid-template-columns: repeat(5, 1fr); }
       ...(E.linesOf(t).length ? [`Lines: ${E.linesOf(t).map((x) => x.name).join(", ")}`] : []),
       ...(pl.car ? [`Car: ${pl.car}`] : []),
       ...(st === "boat" ? [`Boat: describe it here (colour, size, motor)`] : []),
-      ``, `If you haven't heard from us by ${when(pl.help)}: call 911 (or the RCMP) and say we're overdue on a fishing trip${st === "boat" ? " on the water" : st === "ice" ? " on the ice" : ""}. Read them this plan.`,
+      ``, window.tfSOSAt && window.tfSOSAt(t).jp ? `If you haven't heard from us by ${when(pl.help)}: call 110 (police, who run mountain rescue in Japan) and say we're overdue on a fishing trip${st === "boat" ? " on the water" : st === "ice" ? " on the ice" : ""}. Read them this plan.`
+        : `If you haven't heard from us by ${when(pl.help)}: call 911 (or the RCMP) and say we're overdue on a fishing trip${st === "boat" ? " on the water" : st === "ice" ? " on the ice" : ""}. Read them this plan.`,
     ].join("\n");
   }
 

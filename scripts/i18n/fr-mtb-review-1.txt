@@ -1,6 +1,6 @@
 # MTB review round 1 (2026-12-09): loops leave out closed and snowed trails, bike park line, AI line per sport
 Lift-access bike park: its trails are reached by the lifts. ||| Parc de vélo avec remontées : on accède à ses sentiers par les remontées.
 Bike park trail · lift access ||| Sentier de parc de vélo · accès par remontée
-Used by photo find and Ask in plain words, for people 18 or older. ||| Utilisé par la recherche par photo et Demandez en mots simples, pour les 18 ans ou plus.
-Used by Ask in plain words, for people 18 or older. ||| Utilisé par Demandez en mots simples, pour les 18 ans ou plus.
+Used by photo find and Ask in plain words, for people 18 or older. ||| Utilisé par la recherche par photo et Demander en mots simples, pour les 18 ans ou plus.
+Used by Ask in plain words, for people 18 or older. ||| Utilisé par Demander en mots simples, pour les 18 ans ou plus.
 Suggested loops leave out trails closed now or likely under snow, and say which. Bike park cards in Where to ride today say they're lift access. ||| Les boucles suggérées laissent de côté les sentiers fermés en ce moment ou probablement sous la neige, et disent lesquels. Les parcs de vélo dans Où rouler aujourd'hui indiquent l'accès par remontée.

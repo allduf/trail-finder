@@ -2,6 +2,7 @@
 // GPX, TCX and FIT, plain or gzipped (.gpx.gz, .fit.gz, .tcx.gz, as in Strava's "Download your data" export).
 // tfRideFiles.read(file) -> { name, sport, points } with points as [lat, lon, altitude or null, time ms or null, null],
 // the same shape Record ride uses. Throws an Error with a plain message when the file can't be read.
+// tfRideFiles.lineFile(file) reads a line to follow (GPX, KML, KMZ, GeoJSON), see below.
 // tfRideFiles.openZip(file) reads Strava's whole archive (.zip) without unzipping it; stravaCsv reads its activities.csv.
 (() => {
   "use strict";
@@ -208,5 +209,120 @@
     return null;
   }
 
-  window.tfRideFiles = { read, openZip, stravaCsv, isBike };
+  // ---------- lines to follow (a route or a tour someone made): GPX, KML, KMZ, GeoJSON ----------
+  // Adventure moto's Open a GPX file and Skiing's Open a file as a tour (moved here from moto.js, 2026-12-10).
+  // tfRideFiles.lineFile(file, { gap, most }) -> { lines: [{ name, pts: [[lat, lon]...], km }], wpts: [{ ll, name }] }.
+  // Throws Error("big") over 25 MB, Error("bad") when the file is none of these.
+  // Flat-earth km, close enough between points metres apart and far quicker than Leaflet's on a file of 50,000 points.
+  const nearKm = (a, b) => { const x = (b[1] - a[1]) * Math.cos(((a[0] + b[0]) * Math.PI) / 360), y = b[0] - a[0]; return Math.sqrt(x * x + y * y) * 111.195; };
+  const lenKm = (pts) => { let k = 0; for (let i = 1; i < pts.length; i++) k += nearKm(pts[i - 1], pts[i]); return k; };
+  const okLL = (p) => Number.isFinite(p[0]) && Number.isFinite(p[1]) && Math.abs(p[0]) <= 90 && Math.abs(p[1]) <= 180;
+  // Read with one pass over the text, not DOMParser: a 5 MB file took 2.7 s to parse on a slowed phone.
+  const unXml = (t) => t.replace(/^\s*<!\[CDATA\[([\s\S]*?)\]\]>\s*$/, "$1").replace(/&(lt|gt|quot|apos|amp|#\d+|#x[\da-f]+);/gi, (m, e) => ({ lt: "<", gt: ">", quot: '"', apos: "'", amp: "&" })[e.toLowerCase()] || (() => { const n = e[1].toLowerCase() === "x" ? parseInt(e.slice(2), 16) : +e.slice(1); return n > 0 && n <= 0x10ffff ? String.fromCodePoint(n) : ""; })()).trim();
+  function gpxLines(text) {
+    const RX = { lat: /\blat\s*=\s*["']\s*([-+.\de]+)/i, lon: /\blon\s*=\s*["']\s*([-+.\de]+)/i };
+    const at = (attrs, k) => { const m = RX[k].exec(attrs); return m ? parseFloat(m[1]) : NaN; };
+    const lines = [], wpts = [], tag = /<(\/?)(?:[\w-]+:)?(trk|rte|wpt|trkpt|rtept|name)\b([^>]*?)(\/?)>|<!--[\s\S]*?-->/g;
+    let line = null, wpt = null, inPt = false, m;
+    while ((m = tag.exec(text))) {
+      const [, close, k, attrs, self] = m;
+      if (!k) continue;   // a comment
+      if (k === "name") {
+        if (close || self || inPt) continue;
+        const e = text.indexOf("</", tag.lastIndex), name = unXml(text.slice(tag.lastIndex, e < 0 ? tag.lastIndex : e)).slice(0, 80);
+        if (wpt) wpt.name = wpt.name || name; else if (line) line.name = line.name || name;
+      } else if (k === "trk" || k === "rte") {
+        if (close) { if (line) lines.push(line); line = null; } else if (!self) line = { name: "", pts: [] };
+      } else if (k === "wpt") {
+        if (close) { if (wpt) wpts.push(wpt); wpt = null; }
+        else { const w = { ll: [at(attrs, "lat"), at(attrs, "lon")], name: "" }; if (self) wpts.push(w); else wpt = w; }
+      } else if (close) inPt = false;   // </trkpt>, </rtept>
+      else {
+        const p = [at(attrs, "lat"), at(attrs, "lon")];
+        if (line && okLL(p)) line.pts.push(p);
+        inPt = !self;
+      }
+    }
+    return { lines, wpts };
+  }
+  // KML (Google Earth, CalTopo, Avenza): each Placemark's LineString or gx:Track is a line, its Point a waypoint.
+  // Coordinates are "lon,lat[,height]" (gx:coord "lon lat height").
+  function kmlLines(text) {
+    const lines = [], wpts = [], mark = /<(?:[\w-]+:)?Placemark\b[\s\S]*?<\/(?:[\w-]+:)?Placemark>/g;
+    const nameOf = (b) => { const m = /<(?:[\w-]+:)?name\b[^>]*>([\s\S]*?)<\/(?:[\w-]+:)?name>/.exec(b); return m ? unXml(m[1]).slice(0, 80) : ""; };
+    const coords = (t) => t.trim().split(/\s+/).map((c) => { const v = c.split(","); return [parseFloat(v[1]), parseFloat(v[0])]; }).filter(okLL);
+    let m;
+    while ((m = mark.exec(text))) {
+      const b = m[0], name = nameOf(b);
+      let n = 0, l;
+      const ls = /<(?:[\w-]+:)?LineString\b[\s\S]*?<(?:[\w-]+:)?coordinates\b[^>]*>([\s\S]*?)<\/(?:[\w-]+:)?coordinates>/g;
+      while ((l = ls.exec(b))) { lines.push({ name, pts: coords(l[1]) }); n++; }
+      // Each gx:Track on its own (a gx:MultiTrack holds one per day or per break): never joined across the gap.
+      for (const tr of b.matchAll(/<gx:Track\b[\s\S]*?<\/gx:Track>/g)) {
+        const gx = [...tr[0].matchAll(/<gx:coord\b[^>]*>([\s\S]*?)<\/gx:coord>/g)].map((c) => { const v = c[1].trim().split(/\s+/); return [parseFloat(v[1]), parseFloat(v[0])]; }).filter(okLL);
+        if (gx.length) { lines.push({ name, pts: gx }); n++; }
+      }
+      if (!n) {
+        const pt = /<(?:[\w-]+:)?Point\b[\s\S]*?<(?:[\w-]+:)?coordinates\b[^>]*>([\s\S]*?)<\/(?:[\w-]+:)?coordinates>/.exec(b);
+        const ll = pt && coords(pt[1])[0];
+        if (ll) wpts.push({ ll, name });
+      }
+    }
+    return { lines, wpts };
+  }
+  function geoLines(text) {
+    let g;
+    try { g = JSON.parse(text); } catch { throw new Error("bad"); }
+    const lines = [], wpts = [], pt = (c) => [+c[1], +c[0]];
+    const walk = (f, name) => {
+      if (!f || typeof f !== "object") return;
+      if (f.type === "FeatureCollection") return (f.features || []).forEach((x) => walk(x));
+      if (f.type === "Feature") return walk(f.geometry, String((f.properties && (f.properties.name || f.properties.title)) || "").slice(0, 80));
+      if (f.type === "GeometryCollection") return (f.geometries || []).forEach((x) => walk(x, name));
+      if (f.type === "LineString") lines.push({ name: name || "", pts: (f.coordinates || []).map(pt).filter(okLL) });
+      else if (f.type === "MultiLineString") (f.coordinates || []).forEach((c) => lines.push({ name: name || "", pts: c.map(pt).filter(okLL) }));
+      else if (f.type === "Point" && f.coordinates) { const ll = pt(f.coordinates); if (okLL(ll)) wpts.push({ ll, name: name || "" }); }
+    };
+    walk(g);
+    return { lines, wpts };
+  }
+  function linesOf(text) {
+    const head = text.slice(0, 4000);
+    if (/<(?:[\w-]+:)?gpx[\s>]/.test(head)) return gpxLines(text);
+    if (/<(?:[\w-]+:)?kml[\s>]/.test(head)) return kmlLines(text);
+    if (/^\s*\{/.test(head) && /"type"\s*:/.test(text)) return geoLines(text);
+    throw new Error("bad");
+  }
+  // gap: the least km between kept points; most: at most this many points on a line.
+  async function lineFile(file, opt) {
+    const o = Object.assign({ gap: 0.025, most: 8000 }, opt);
+    if (!file) throw new Error("bad");
+    if (file.size > 25e6) throw new Error("big");
+    let text;
+    const head = new Uint8Array(await file.slice(0, 4).arrayBuffer());
+    if (head[0] === 0x50 && head[1] === 0x4b) {   // a KMZ: a zip with a .kml inside (doc.kml first)
+      const z = await openZip(file).catch(() => { throw new Error("bad"); });
+      const k = z.entries.filter((e) => /\.kml$/i.test(e.name)).sort((a, b) => (/(^|\/)doc\.kml$/i.test(b.name) ? 1 : 0) - (/(^|\/)doc\.kml$/i.test(a.name) ? 1 : 0))[0];
+      if (!k) throw new Error("bad");
+      if (k.size > 25e6) throw new Error("big");   // what it unpacks to, not only the file
+      text = new TextDecoder().decode(await z.bytes(k).catch(() => { throw new Error("bad"); }));
+    } else {
+      const buf = await bytesOf(file);
+      if (buf.length > 25e6) throw new Error("big");   // a .gpx.gz unpacked
+      text = new TextDecoder().decode(buf);
+    }
+    const got = linesOf(text);
+    const thin = (pts) => {
+      const gap = Math.max(o.gap, lenKm(pts) / o.most), out = [pts[0]];
+      for (let i = 1; i < pts.length - 1; i++) if (nearKm(out[out.length - 1], pts[i]) >= gap) out.push(pts[i]);
+      out.push(pts[pts.length - 1]);
+      return out;
+    };
+    return {
+      lines: got.lines.filter((l) => l.pts.length > 1).map((l) => { const pts = thin(l.pts); return { name: l.name, pts, km: lenKm(pts) }; }).filter((l) => l.km >= 0.2),
+      wpts: got.wpts.filter((w) => okLL(w.ll)).slice(0, 200),
+    };
+  }
+
+  window.tfRideFiles = { read, openZip, stravaCsv, isBike, lineFile };
 })();

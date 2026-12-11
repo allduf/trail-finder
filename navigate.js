@@ -858,7 +858,7 @@ body.sport-hunt #navRideBtn, body.sport-fish #navRideBtn { display: none; }
     if (!LOCK_TURNS) return {};
     if (!route || !route.parts || !roadRoute() || !route.on) return { turn: "", turnM: -1, arrow: "", leftKm: 0, eta: 0 };
     const t = nextTurn(), trip = tripLeft();
-    return { turn: t ? turnWords(t.x).slice(0, 90) : "Arrived", turnM: t ? Math.round(t.m) : 0, arrow: t ? arrowOf(t.x, t.n) : "arrive",
+    return { turn: t ? shown(turnWords(t.x)) : shown("Arrived"), turnM: t ? Math.round(t.m) : 0, arrow: t ? arrowOf(t.x, t.n) : "arrive",
       leftKm: +(trip.m / 1000).toFixed(2), eta: Date.now() + trip.sec * 1000 };
   }
   let turnsSent = "";
@@ -869,7 +869,7 @@ body.sport-hunt #navRideBtn, body.sport-fish #navRideBtn { display: none; }
       const t = route.on ? nextTurn() : { n: 1 };
       if (t) for (let n = Math.max(1, t.n); n < route.parts.length && list.length < 300; n++) {
         const x = route.parts[n], q = n === route.parts.length - 1 && x.arrow === "arrive" ? route.seq[route.seq.length - 1].q : x.pts[0];
-        list.push([+q[0].toFixed(6), +q[1].toFixed(6), Math.round(n === route.parts.length - 1 && x.arrow === "arrive" ? route.total : x.from), turnWords(x).slice(0, 90), arrowOf(x, n)]);
+        list.push([+q[0].toFixed(6), +q[1].toFixed(6), Math.round(n === route.parts.length - 1 && x.arrow === "arrive" ? route.total : x.from), shown(turnWords(x)), arrowOf(x, n)]);
       }
       const trip = tripLeft();
       total = Math.round(route.total); mps = trip && trip.sec > 0 ? trip.m / trip.sec : 13;
@@ -882,9 +882,20 @@ body.sport-hunt #navRideBtn, body.sport-fish #navRideBtn { display: none; }
   const PRE_MIN = 100, PRE_MAX = 260, PRE_M = 200, AT_M = 40, JUNC_MIN = 25, JUNC_MAX = 80, SUM_M = 5000, NAME_AGAIN_MS = 180000, JUNC_AGAIN_MS = 600000;
   const voice = { said: new Map(), trail: "", km: null };
   const voiceOn = () => { try { return localStorage.getItem("tf:navVoice") !== "0"; } catch { return true; } };
+  // In French the words are said in French (ADV review C15, 2026-12-10): the browser's voice always; the app's own voice
+  // from the builds that can pick a French voice (TrailGps "voice"), older builds keep English (an English voice reading
+  // French can't be understood).
+  const FR = !!(window.tfLang && window.tfLang.lang === "fr" && window.tfLang.say);
+  const NATIVE_LANG = NATIVE_VOICE && (CAP.PluginHeaders || []).some((h) => h.name === "TrailGps" && (h.methods || []).some((x) => x.name === "voice"));
+  const SAY_FR = FR && (!NATIVE_VOICE || NATIVE_LANG);
+  if (SAY_FR && NATIVE_VOICE) CAP.nativePromise("TrailGps", "voice", { lang: "fr-CA" }).catch(() => {});
+  const spoken = (text) => (SAY_FR ? window.tfLang.say(text) : text);
+  // Lock screen and Dynamic Island: 90 characters at most, cut between words (French turns are longer).
+  const shown = (text) => { const s = FR && window.tfLang.t ? window.tfLang.t(text) : text; return s.length <= 90 ? s : s.slice(0, 89).replace(/\s+\S*$/, "") + "…"; };
   function sayNow(text) {
+    text = spoken(text);
     if (NATIVE_VOICE) { CAP.nativePromise("TrailGps", "speak", { text }).catch(() => {}); return; }
-    try { const u = new SpeechSynthesisUtterance(text); u.lang = "en-CA"; window.speechSynthesis.speak(u); } catch {}
+    try { const u = new SpeechSynthesisUtterance(text); u.lang = SAY_FR ? "fr-CA" : "en-CA"; window.speechSynthesis.speak(u); } catch {}
   }
   // key: say it once per ride (a turn), or again after again ms (a junction, a trail's name); no key: every time.
   function say(text, key, again) {
@@ -960,12 +971,12 @@ body.sport-hunt #navRideBtn, body.sport-fish #navRideBtn { display: none; }
         if (x.from < pos - 15 || voice.said.has("at" + n)) continue;
         if (x.from - all[n - 1].from > PRE_MAX + 100 && x.from - PRE_M > pos && !voice.said.has("pre" + n)) {
           const q = sliceSeq(x.from - PRE_M, x.from - PRE_M)[0];
-          if (q && turnText(n, PRE_M)) list.push([q[0], q[1], 35, turnText(n, PRE_M)]);
+          if (q && turnText(n, PRE_M)) list.push([q[0], q[1], 35, spoken(turnText(n, PRE_M))]);
         }
-        if (turnText(n)) list.push([x.pts[0][0], x.pts[0][1], 30, turnText(n)]);
+        if (turnText(n)) list.push([x.pts[0][0], x.pts[0][1], 30, spoken(turnText(n))]);
       }
       const e = route.seq[route.seq.length - 1];
-      if (route.total > 500 && !voice.said.has("end")) list.push([e.q[0], e.q[1], 30, "End of the route. Nice ride!"]);
+      if (route.total > 500 && !voice.said.has("end")) list.push([e.q[0], e.q[1], 30, spoken("End of the route. Nice ride!")]);
     }
     const k = JSON.stringify(list);
     if (k === cuesSent) return;
