@@ -2375,11 +2375,21 @@ async function sportRun(sport, dev) {
         { id: 93, user_id: "c", kind: "lot_full", lat: lot.lat, lon: lot.lon - 0.0005, road_name: null, note: null, created_at: ago(30) }];   // past a full lot's 1 day
       await page.route(/\/rest\/v1\/road_reports/, (r) => r.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(rows) }));
       try {
-        const t0 = Date.now();
-        await page.evaluate(({ lat, lon }) => window.tfSki.showHut(lat, lon), lot);
-        await page.waitForFunction(() => /Trailhead notes from skiers/.test((document.getElementById("skTrailNotes") || {}).textContent || "") && /Parking lot full/.test((document.querySelector("#skTrailNotes .rr-list") || {}).textContent || ""), null, { timeout: 8000 })
+        // Timed in the page, from the card showing its notes box to the notes filled in (what a skier waits for), not the
+        // test's own round trips: on a busy CI machine those alone took over 1 s (2026-12-11, "computer" on PR 1261).
+        await page.evaluate(({ lat, lon }) => {
+          window.__tnMs = null;
+          const t = { at: 0 }, mo = new MutationObserver(() => {
+            const box = document.getElementById("skTrailNotes");
+            if (box && !t.at) t.at = performance.now();
+            if (box && t.at && /Parking lot full/.test((box.querySelector(".rr-list") || {}).textContent || "")) { window.__tnMs = Math.round(performance.now() - t.at); mo.disconnect(); }
+          });
+          mo.observe(document.body, { childList: true, subtree: true, characterData: true });
+          window.tfSki.showHut(lat, lon);
+        }, lot);
+        await page.waitForFunction(() => window.__tnMs != null && /Trailhead notes from skiers/.test((document.getElementById("skTrailNotes") || {}).textContent || ""), null, { timeout: 8000 })
           .catch(async () => { throw new Error(`the parking card shows no trailhead notes: ${await page.evaluate(() => (document.getElementById("skTrailNotes") || { textContent: "(no box)" }).textContent.slice(0, 200))}`); });
-        const ms = Date.now() - t0;
+        const ms = await page.evaluate(() => window.__tnMs);
         const txt = await page.evaluate(() => document.querySelector("#skTrailNotes .rr-list").textContent + " " + document.getElementById("skTrailNotes").textContent.replace(document.querySelector("#skTrailNotes .rr-pick") ? document.querySelector("#skTrailNotes .rr-pick").textContent : "", ""));
         if (/Washout/.test(txt)) throw new Error("a rider's washout report shows on a Skiing parking card");
         if (await page.evaluate(() => document.querySelectorAll("#skTrailNotes .rr-list li").length) !== 1) throw new Error("a full-lot note older than 1 day, or a rider's report, shows");

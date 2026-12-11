@@ -269,7 +269,8 @@
       });
     };
     paint();
-    await Promise.all([load([o.lat - 0.5, o.lon - 0.5, o.lat + 0.5, o.lon + 0.5]), loadNotes()]);
+    // The road report sites (notesOf) only show on a named road: a Skiing parking card waits for the reports alone.
+    await Promise.all([load([o.lat - 0.5, o.lon - 0.5, o.lat + 0.5, o.lon + 0.5]), o.road ? loadNotes() : null]);
     if (box.isConnected) paint();
   }
 
