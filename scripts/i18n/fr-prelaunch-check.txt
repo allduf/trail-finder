@@ -1,0 +1,130 @@
+The 511 list for the provinces and territories outside BC and Quebec has no read time: ||| La liste 511 des provinces et territoires hors de la C.-B. et du Québec n'indique pas l'heure de sa lecture :
+newer closures may be missing, so check each province's 511. ||| des fermetures plus récentes peuvent manquer : consultez le 511 de chaque province.
+From BC Wildfire Service (DataBC), checked now. Their ||| Selon le BC Wildfire Service (DataBC), vérifié à l'instant. Leur
+bans page ||| page des interdictions
+wildfire map ||| carte des feux de forêt
+are the final word; local parks and sites can have their own rules. ||| font foi; les parcs et les sites locaux peuvent avoir leurs propres règles.
+Can't find you ||| Impossible de vous localiser
+Send the list to the group ||| Envoyer la liste au groupe
+Leave it with someone at home: if you don't check in, they call for help. ||| Laissez-le à quelqu'un à la maison : sans nouvelles de vous, cette personne appelle les secours.
+Friend at home ||| Proche à la maison
+Call for help at (if no word from you) ||| Appeler les secours à (sans nouvelles de vous)
+Send the trip plan ||| Envoyer le plan de sortie
+Late alert for their calendar ||| Alerte de retard pour leur calendrier
+The late alert is a calendar event: it rings on their phone at "Call for help at" with what to do. Live location only sends where you have signal. ||| L'alerte de retard est un événement de calendrier : il sonne sur leur téléphone à l'heure « Appeler les secours à » avec quoi faire. La position en direct ne s'envoie que là où vous avez du réseau.
+One night less ||| Une nuit de moins
+One night more ||| Une nuit de plus
+One person less ||| Une personne de moins
+One person more ||| Une personne de plus
+Add a name to the group ||| Ajouter un nom au groupe
+Add an item to the packing list ||| Ajouter un article à la liste de bagages
+What it was for ||| À quoi ça a servi
+Your names ||| Vos noms
+Their name ||| Son nom
+Don't lock your phone while you ride: a locked phone stops the GPS for websites. Tap ||| Ne verrouillez pas votre téléphone pendant la sortie : un téléphone verrouillé coupe le GPS des sites Web. Touchez
+to put it away with a black screen. ||| pour le ranger avec un écran noir.
+North up. Tap to turn the map the way you're going ||| Nord en haut. Touchez pour tourner la carte dans votre direction
+Back by ||| De retour à
+Stop sharing after ||| Arrêter le partage après
+With a "Back by" time, they see "Overdue" in red if you're not back. ||| Avec une heure « De retour à », ils voient « En retard » en rouge si vous n'êtes pas de retour.
+Start sharing ||| Commencer le partage
+What they'll see on the map ||| Ce qu'ils verront sur la carte
+No catches yet. Tap “Save a catch” where you caught one: add the fish, the fly or lure and a photo. The weather, pressure, moon, light, river flow and tide are saved with it, and this log shows what works for you. ||| Aucune prise pour l'instant. Touchez « Enregistrer une prise » là où vous en avez fait une : ajoutez le poisson, la mouche ou le leurre et une photo. La météo, la pression, la lune, la lumière, le débit de la rivière et la marée sont enregistrés avec elle, et ce journal montre ce qui fonctionne pour vous.
+Only you see your catches and spots. ||| Vous seul voyez vos prises et vos coins.
+3D map too (the mountains' shape, with the saved map on them) ||| La carte 3D aussi (la forme des montagnes, avec la carte enregistrée dessus)
+3D map too (the mountains' shape and last winter's photos) ||| La carte 3D aussi (la forme des montagnes et les photos de l'hiver dernier)
+Optional. Signing in saves your settings, rides, pins and trips to your account so they're on every device. Everything else works the same without it. ||| Facultatif. En vous connectant, vos réglages, sorties, épingles et voyages sont enregistrés dans votre compte et se retrouvent sur tous vos appareils. Tout le reste fonctionne de la même façon sans compte.
+Alerts for other sports ||| Alertes pour les autres sports
+All regions ||| Toutes les régions
+Notifications are blocked for Trail Finder. Allow them in your phone's settings, then turn this on. ||| Les notifications sont bloquées pour Trail Finder. Autorisez-les dans les réglages de votre téléphone, puis activez ceci.
+: lift status, webcams, slackcountry and ||| : état des remontées, webcams, slackcountry et
+freeride lines ||| lignes freeride
+(named chutes, couloirs and faces). ||| (couloirs et faces nommés).
+cover all of Canada. ||| couvrent tout le Canada.
+hikes for later. ||| des randos pour plus tard.
+records your track in My hikes. ||| enregistre votre trace dans Mes randos.
+: trailheads and parking, huts and campsites, viewpoints, water, slope angle. Tap one for the hikes from it. ||| : départs de sentier et stationnements, refuges et campings, points de vue, eau, angle de pente. Touchez-en un pour voir les randos qui en partent.
+Loading the radar… ||| Chargement du radar…
+Loading the smoke forecast… ||| Chargement de la prévision de fumée…
+Loading the avalanche weather… ||| Chargement de la météo avalanche…
+Hide the road status and details (roads stay on the map as plain lines) ||| Masquer l'état et les détails des chemins (ils restent sur la carte en lignes simples)
+Hide the wildfires ||| Masquer les feux de forêt
+Hide the closures and warnings ||| Masquer les fermetures et les avertissements
+Hide the trailheads, parking, water and toilets ||| Masquer les départs de sentier, les stationnements, l'eau et les toilettes
+Hide the logging areas and motor vehicle closures ||| Masquer les coupes forestières et les fermetures aux véhicules motorisés
+Gate (open or locked not known) ||| Barrière (ouverte ou verrouillée : inconnu)
+Ford (drive through water) ||| Gué (on roule dans l'eau)
+Barrier, no vehicles past here ||| Obstacle, aucun véhicule au-delà
+Hydropower station ||| Centrale hydroélectrique
+Bridge ||| Pont
+Trails up to ||| Sentiers jusqu'à
+Legal light over for today ||| Lumière légale terminée pour aujourd'hui
+Plan a hunting trip: camp, each day's wind and light, seasons on your dates, licences and tags, and the hunt log ||| Planifiez un voyage de chasse : le camp, le vent et la lumière de chaque jour, les saisons à vos dates, les permis et étiquettes, et le journal de chasse
+The compass was refused. Reload the page, tap Compass and choose Allow (or turn the map by hand). ||| La boussole a été refusée. Rechargez la page, touchez Boussole et choisissez Autoriser (ou tournez la carte à la main).
+Or start from a spot: tap the map where you'll camp, then ||| Ou partez d'un endroit : touchez la carte là où vous camperez, puis
+on the spot's card, or start at the middle of the map: ||| sur la fiche de l'endroit, ou partez du milieu de la carte :
+Tick the alarms you want first. ||| Cochez d'abord les alarmes voulues.
+No hunts yet. When you head out, tap ||| Aucune chasse pour l'instant. En partant, touchez
+and the app records your walk. Save it at the end and it shows here with the time you were out, how far you walked, a map of where you went, what you saved on the way (sightings, sign, harvests) and the wind and weather when you started. ||| et l'appli enregistre votre marche. Enregistrez-la à la fin et elle s'affiche ici avec la durée de votre sortie, la distance marchée, une carte de votre parcours, ce que vous avez noté en chemin (observations, signes, récoltes) ainsi que le vent et la météo au départ.
+Start tracking a hunt ||| Commencer la trace d'une chasse
+Track a few hunts and this shows when you find animals: the wind, pressure, moon, time of day and cold on the hunts you saved a sighting, sign or harvest, next to the ones you didn't. ||| Enregistrez quelques chasses et ceci montre quand vous trouvez du gibier : le vent, la pression, la lune, l'heure et le froid des chasses où vous avez noté une observation, un signe ou une récolte, à côté de celles où vous n'avez rien noté.
+No harvests yet. Save a point with “What's here: Harvest” where you took an animal, with the species, date and a photo; the zone fills in from the map. ||| Aucune récolte pour l'instant. Enregistrez un point avec « Ce qu'il y a ici : Récolte » là où vous avez récolté un animal, avec l'espèce, la date et une photo; la zone se remplit à partir de la carte.
+No trail cameras yet. Save a point with “What's here: Trail camera” where it hangs, then add a check each time you pull the card. ||| Aucune caméra de chasse pour l'instant. Enregistrez un point avec « Ce qu'il y a ici : Caméra de chasse » là où elle est installée, puis ajoutez une vérification chaque fois que vous retirez la carte.
+Legal light alarms (shooting light starts and ends): tick them in ||| Alarmes de lumière légale (début et fin de la lumière de tir) : cochez-les dans
+Light and moon ||| Lumière et lune
+on the Hunting panel. ||| dans le panneau Chasse.
+Checking today's dirt… ||| Vérification de la terre du jour…
+Plan a moto trip: a route for each day, every rider's bike and fuel range, scenic places on the way, where you sleep, offline ||| Planifiez un voyage à moto : un parcours par jour, la moto et l'autonomie de chaque motocycliste, les beaux endroits en chemin, où vous dormez, hors ligne
+Or start from a campsite near the middle of the map, or ask in the search box, like "3-day dirt trip from Kamloops": ||| Ou partez d'un camping près du milieu de la carte, ou demandez dans la boîte de recherche, par exemple « voyage de 3 jours sur terre depuis Kamloops » :
+I just filled up ||| Je viens de faire le plein
+Counts down your tank as you ride ||| Décompte votre réservoir pendant que vous roulez
+Camping rules ||| Règles de camping
+No saved routes yet: plan one and tap Save. ||| Aucun parcours enregistré pour l'instant : planifiez-en un et touchez Enregistrer.
+No adventure rides yet. Tap Ride (or Ride it on a route) to record one; it lands here with its km of dirt and the weather. ||| Aucune sortie d'aventure pour l'instant. Touchez Rouler (ou Le rouler sur un parcours) pour en enregistrer une; elle arrive ici avec ses km de terre et la météo.
+All rides, GPX files and photos ||| Toutes les sorties, les fichiers GPX et les photos
+mapped as an official trail (informal=no) ||| cartographié comme sentier officiel (informal=no)
+Tap the trails you want to ride, in the order you want them. ||| Touchez les sentiers que vous voulez rouler, dans l'ordre voulu.
+Or tap points on the map instead ||| Ou touchez plutôt des points sur la carte
+on your phone and computer to see them on both. ||| sur votre téléphone et votre ordinateur pour les voir sur les deux.
+Draw it on the map ||| Le tracer sur la carte
+Tap along the trail from its start to its end ||| Touchez le long du sentier, du début à la fin
+From one of my rides ||| À partir d'une de mes sorties
+Open a ride in My rides: stretches off the map show there, each with “Add for everyone” ||| Ouvrez une sortie dans Mes sorties : les tronçons hors carte s'y affichent, chacun avec « Ajouter pour tous »
+From a GPS file ||| À partir d'un fichier GPS
+GPX, TCX or FIT, from Strava, Garmin… ||| GPX, TCX ou FIT, de Strava, Garmin…
+Show every MTB trail on the map, old and new, coloured by difficulty ||| Afficher tous les sentiers de vélo de montagne sur la carte, anciens et nouveaux, colorés selon la difficulté
+Show bike parks, pump tracks and MTB centres across Canada ||| Afficher les parcs de vélo, les pistes à rouleaux et les centres de vélo de montagne partout au Canada
+High / low ||| Max. / min.
+OK, loose ||| Correct, meuble
+Slippery ||| Glissant
+Very slippery ||| Très glissant
+No forest road within 300 m, so likely reached by a paved road. ||| Aucun chemin forestier à moins de 300 m, donc probablement accessible par une route pavée.
+Bike repair station ||| Station de réparation de vélo
+Rain, and the chance of rain ||| Pluie, et probabilité de pluie
+What the numbers mean ||| Ce que veulent dire les chiffres
+earliest of its segments ||| le plus ancien de ses tronçons
+The tags, history and links are for its main segment. All segments: ||| Les étiquettes, l'historique et les liens sont ceux de son tronçon principal. Tous les tronçons :
+Backcountry ski areas across Canada ||| Secteurs de ski hors-piste partout au Canada
+Done planning ||| Planification terminée
+Or start from a cabin: tap one (the brown dots) on the map, then ||| Ou partez d'un refuge : touchez-en un (les points bruns) sur la carte, puis
+, or pick one near you: ||| , ou choisissez-en un près de vous :
+Tap to change the layers ||| Touchez pour changer les couches
+Named off-piste lines: chutes, couloirs, faces, glades. Not the groomed runs ||| Lignes hors-piste nommées : couloirs, faces, sous-bois. Pas les pistes damées
+Backcountry ski areas across Canada and in Japan: access, huts, rules, avalanche forecast and terrain ratings ||| Secteurs de ski hors-piste partout au Canada et au Japon : accès, refuges, règles, prévision d'avalanche et cotes de terrain
+slope ||| pente
+faces ||| orientation
+height ||| altitude
+Nearby ||| À proximité
+Snow station ||| Station de neige
+Fell in the last ||| Tombée depuis
+Forecast, next ||| Prévue, prochains
+Next 7 days ||| 7 prochains jours
+Last 7 days ||| 7 derniers jours
+Yest. ||| Hier
+Avalanche weather ||| Météo avalanche
+This lift isn't in the resort's lift report. ||| Cette remontée n'est pas dans le rapport des remontées de la station.
+Runs from the top ||| Pistes à partir du sommet
+Lift line, length and heights from OpenStreetMap. ||| Tracé, longueur et altitudes de la remontée selon OpenStreetMap.
+Change the area the trail search looks in ||| Changer le secteur où la recherche de sentiers regarde
+Rider reports aren't available right now. ||| Les rapports des cyclistes ne sont pas disponibles pour l'instant.
+French: weather words, days and the Layers switches read right, and many more texts are in French. Adventure moto says when the 511 list for the provinces outside BC and Quebec is old. ||| Français : les mots de la météo, les jours et les interrupteurs des Couches se lisent correctement, et beaucoup plus de textes sont en français. Moto d'aventure indique quand la liste 511 des provinces hors de la C.-B. et du Québec est ancienne.

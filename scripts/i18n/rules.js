@@ -1,6 +1,17 @@
   // ---- texts with numbers or names in them (from scripts/i18n/rules.js) ----
   // Each: [pattern on the whole text, French]. A function gets the pieces; tw() translates a piece that's itself a word.
   function tw(s) { var f = D[s]; return f === undefined ? s : f; }
+  // Words with two meanings, by where they sit (engine.js look): [selector, French], the first that fits; "" fits anywhere
+  // on the page. Pre-launch check 2026-12-10: a clear sky read "Effacer" (the Clear button's word), Sunday read "Soleil",
+  // and the day table's High and Low read "Haut" and "Faible" (a river level and an avalanche rating).
+  var AMB = {
+    Clear: [["button", "Effacer"], ["", "Dégagé"]],
+    Sun: [["", "dim."]],
+    Start: [["button", "Commencer"], ["", "Départ"]],
+    End: [["button", "Terminer"], ["", "Arrivée"]],
+    High: [["table.sk-days", "Max."]],
+    Low: [["table.sk-days", "Min."]],
+  };
   var UNIT = { minute: "minute", minutes: "minutes", hour: "heure", hours: "heures", day: "jour", days: "jours", week: "semaine", weeks: "semaines", month: "mois", months: "mois", year: "an", years: "ans" };
   function tt(s) { var f = tr(s); return f == null ? s : f.trim(); }   // a piece that may itself need the rules
   var MON = { Jan: "janv.", January: "janvier", Feb: "févr.", February: "février", Mar: "mars", March: "mars", Apr: "avr.", April: "avril", May: "mai",
