@@ -3201,7 +3201,7 @@ ${route.line.map((p) => `<trkpt lat="${p[0].toFixed(6)}" lon="${p[1].toFixed(6)}
     el.className = "mt-alarm"; el.setAttribute("role", "alertdialog");
     el.innerHTML = `<h2>Are you OK?</h2><p>You haven't moved for ${safe.mins} minutes.</p><div class="count" id="mtAlarmLeft">${Math.floor(secs / 60)}:${String(secs % 60).padStart(2, "0")}</div>
       <button type="button" class="big" data-ok>I'm OK</button><p data-wait>No answer and a text to ${esc(safe.name || "your contact")} opens with where you are.</p>
-      <div style="display:flex;gap:10px;flex-wrap:wrap;justify-content:center"><button type="button" class="sec" data-help>Text now</button><a href="tel:911">Call 911</a></div>`;
+      <div style="display:flex;gap:10px;flex-wrap:wrap;justify-content:center"><button type="button" class="sec" data-help>Text now</button>${((n) => `<a href="tel:${n}">Call ${n}</a>`)(window.tfSOS ? window.tfSOS().tel : "911")}</div>`;
     document.body.append(el);
     const mine = !naOf();   // the engine's alarm is ringing: no beep from the page
     alarmNative = !mine;
