@@ -12,3 +12,4 @@ Uphill route, status not updated by the resort for over 2 weeks ||| Itinéraire 
 The resort's map didn't answer for its closed zones and permanently closed areas just now. ||| La carte de la station n'a pas répondu pour ses zones fermées et ses secteurs fermés en permanence à l'instant.
 The resort's map didn't answer for its permanently closed areas just now. ||| La carte de la station n'a pas répondu pour ses secteurs fermés en permanence à l'instant.
 The resort's map didn't answer for its closed zones just now. ||| La carte de la station n'a pas répondu pour ses zones fermées à l'instant.
+Couldn't load the list of operations. Check your connection and try again. ||| Impossible de charger la liste des entreprises. Vérifiez votre connexion et réessayez.

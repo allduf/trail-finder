@@ -2430,6 +2430,26 @@ async function sportRun(sport, dev) {
       if (!/Backcountry line/.test(r.far) || /In the ski area/.test(r.far)) throw new Error(`a line 5 km from any lift reads: ${r.far.slice(0, 160)}`);
       if (!/In the ski area/.test(r.near)) throw new Error(`a line by a resort's lift reads: ${r.near.slice(0, 160)}`);
     }, 500);
+    // Heli and cat skiing (helicat.js): the list file failing read "0 operations … No operation matches"; Powder Mountain
+    // (no tenure areas mapped, its office in Whistler) read "0 km to its base" from Whistler.
+    await step(p, sport, "Heli and cat skiing: a list that didn't load, and no 0 km base", async () => {
+      const shut = (pg) => pg.evaluate(() => { const d = document.querySelector("dialog.hc-dlg[open]"); if (d) d.close(); });
+      const pg = await p.ctx.newPage();
+      let fail = "";
+      try {
+        await pg.route(/data\/helicat\.json/, (r) => r.abort());
+        await pg.goto(SITE + "index.html", { waitUntil: "domcontentloaded", timeout: 60_000 });
+        await pg.waitForFunction(() => !!document.querySelector(".hc-open"), null, { timeout: 30_000 });
+        await pg.evaluate(() => document.querySelector(".hc-open").click());
+        await pg.waitForFunction(() => !!document.querySelector("dialog.hc-dlg[open]"), null, { timeout: 10_000 }).catch(() => {});
+        fail = await pg.evaluate(() => ((document.querySelector("dialog.hc-dlg[open]") || {}).textContent || "").replace(/\s+/g, " "));
+      } finally { await pg.close().catch(() => {}); }
+      if (/\b0 operations\b|No operation matches/.test(fail) || !/Couldn't load the list of operations/.test(fail)) throw new Error(`with its file failing the list reads: ${fail.slice(0, 160)}`);
+      await page.evaluate(() => { window.tfLeaflet.setView([50.1163, -122.9574], 12, { animate: false }); });
+      const row = await page.evaluate(async () => { document.querySelector(".hc-open").click(); for (let i = 0; i < 50 && !document.querySelector("dialog.hc-dlg[open] [data-id]"); i++) await new Promise((res) => setTimeout(res, 100)); const b = [...document.querySelectorAll("dialog.hc-dlg[open] [data-id]")].find((x) => /Powder Mountain/.test(x.textContent)); return b ? b.textContent.replace(/\s+/g, " ") : "none"; });
+      await shut(page);
+      if (row === "none" || /\b0 km to its base/.test(row)) throw new Error(`Powder Mountain's row from Whistler reads: ${row}`);
+    }, 500);
   }
 
   // Map buttons: Layers, then 3D (on and off).
