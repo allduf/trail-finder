@@ -11,6 +11,7 @@
     End: [["button", "Terminer"], ["", "Arrivée"]],
     High: [["table.sk-days", "Max."]],
     Low: [["table.sk-days", "Min."]],
+    Bike: [["dialog.welc", "Moto"]],   // the Adventure moto welcome's tag (elsewhere "Bike" is a bicycle)
   };
   var UNIT = { minute: "minute", minutes: "minutes", hour: "heure", hours: "heures", day: "jour", days: "jours", week: "semaine", weeks: "semaines", month: "mois", months: "mois", year: "an", years: "ans" };
   function tt(s) { var f = tr(s); return f == null ? s : f.trim(); }   // a piece that may itself need the rules

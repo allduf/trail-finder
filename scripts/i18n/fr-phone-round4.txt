@@ -18,10 +18,10 @@ Ask isn't loaded yet: try again in a moment. ||| Demander n'est pas encore charg
 Ask the owner before you hunt, camp or ride off the road here. ||| Demandez au propriétaire avant de chasser, camper ou rouler hors de la route ici.
 Big game hunting is limited along this road: check the Saskatchewan Hunters' and Trappers' Guide. ||| La chasse au gros gibier est limitée le long de cette route : consultez le guide des chasseurs et trappeurs de la Saskatchewan.
 Cadastre du Québec (indicative: only a surveyor's plan fixes the real line). ||| Cadastre du Québec (à titre indicatif : seul le plan d'un arpenteur fixe la vraie limite).
-Call for help at must be after your out time. ||| L'heure d'appel à l'aide doit être après votre heure de retour.
+Call for help at must be after your out time. ||| L'heure « Appeler les secours à » doit être après votre heure de retour.
 Can't find you yet… ||| Impossible de vous trouver pour l'instant…
-Change it any time in You, Alerts. ||| Changez-le n'importe quand dans Vous, Alertes.
-Change it any time with the bell. ||| Changez-le n'importe quand avec la cloche.
+Change it any time in You, Alerts. ||| Modifiez-les en tout temps dans Vous, Alertes.
+Change it any time with the bell. ||| Modifiez-les en tout temps avec la cloche.
 Check the gondola's Daily Conditions page. ||| Consultez la page des conditions du jour de la télécabine.
 Checking Strava for new rides… ||| Recherche de nouvelles sorties sur Strava…
 Checking the avalanche forecast… ||| Vérification de la prévision d'avalanche…
@@ -75,8 +75,8 @@ Getting the map style… ||| Récupération du style de carte…
 Give it a name: what riders call it, or one you make up. ||| Donnez-lui un nom : celui que les cyclistes lui donnent, ou un que vous inventez.
 Government land outside the Crown forest (often a federal or provincial park or site): check its own rules. ||| Terre gouvernementale hors de la forêt publique (souvent un parc ou un site fédéral ou provincial) : vérifiez ses propres règles.
 Grade from the map's road type only (no details for this road). ||| Niveau selon le type de route de la carte seulement (pas de détails pour cette route).
-Grazing land: ask the leaseholder and check the Alberta Guide to Hunting Regulations first. ||| Terre de pâturage : demandez au locataire et consultez d'abord le guide des règlements de chasse de l'Alberta.
-Grazing land: ask the leaseholder. ||| Terre de pâturage : demandez au locataire.
+Grazing land: ask the leaseholder and check the Alberta Guide to Hunting Regulations first. ||| Terre de pâturage : demandez au titulaire du bail et consultez d'abord le guide des règlements de chasse de l'Alberta.
+Grazing land: ask the leaseholder. ||| Terre de pâturage : demandez au titulaire du bail.
 Grazing land: ask the pasture manager before you hunt. ||| Terre de pâturage : demandez au gestionnaire du pâturage avant de chasser.
 Hunting is often allowed in season in BC conservancies, with each one's own rules: check BC Parks. ||| La chasse est souvent permise en saison dans les aires de conservation de la C.-B., chacune avec ses règles : consultez BC Parks.
 Hunting is often allowed in season in BC protected areas, with each area's own rules: check BC Parks. ||| La chasse est souvent permise en saison dans les aires protégées de la C.-B., chacune avec ses règles : consultez BC Parks.
@@ -95,7 +95,7 @@ It keeps sending with the phone locked. ||| L'envoi continue avec le téléphone
 It's on the map behind this box. ||| C'est sur la carte derrière cette boîte.
 It's watching nothing yet: pick your regions below and tap Save, or sign in to bring them over. ||| Rien n'est suivi pour l'instant : choisissez vos régions ci-dessous et touchez Enregistrer, ou connectez-vous pour les récupérer.
 Keep Trail Finder open on the screen: phones pause web apps when they lock. ||| Gardez Trail Finder ouvert à l'écran : les téléphones mettent les applis web en pause quand ils se verrouillent.
-Kootenay National Park: e-bikes only on paved roads and highways. ||| Parc national Kootenay : vélos électriques seulement sur les routes pavées et les autoroutes.
+Kootenay National Park: e-bikes only on paved roads and highways. ||| Parc national Kootenay : vélos électriques seulement sur les routes pavées et les routes principales.
 Licence types and season words from Manitoba's GHA Hunting Season Table, no dates. ||| Types de permis et mots de saison du tableau des saisons de chasse par zone du Manitoba, sans dates.
 Line mapped on OpenStreetMap by skiers who know it. ||| Ligne cartographiée sur OpenStreetMap par des skieurs qui la connaissent.
 Loading gas, camping and shops from OpenStreetMap… ||| Chargement de l'essence, du camping et des boutiques d'OpenStreetMap…
