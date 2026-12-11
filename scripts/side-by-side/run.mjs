@@ -153,8 +153,28 @@ if (PLATFORM === "web") {
   const ctx = await b.newContext({ viewport: { width: 430, height: 932 }, serviceWorkers: "block", geolocation: { latitude: 50.11, longitude: -122.95 }, permissions: ["geolocation"] });
   web = { ctx, page: null, open: async () => { web.page = await ctx.newPage(); web.page.goto("http://localhost:8080/").catch(() => {}); } };
 }
+// Android: an "isn't responding" box over the screen (the app's, or Pixel Launcher's, on the busy simulator) gets "Wait"
+// pressed before each finger tap and screenshot, as a person would (as PR 1251 does in the Slope card test). 2026-12-11
+// main's Low power 3D run 48737052790: "Trail Finder isn't responding" over Adventure moto covered the 3D tap, so native 3D
+// "didn't open". The simulator's software graphics make the app's frames wait on MapLibre's drawing (PR 1251); three real
+// phones and a low-cost Galaxy A10 showed none. Each box is kept in phone.anr and named in the results; nothing else is
+// let through: the checks that follow (native 3D open, not black, still up) are the same.
+function waitOnAnr() {
+  if (ios) return;
+  for (let i = 0; i < 3; i++) {
+    const w = tryp(`adb shell "dumpsys window | grep -E 'mCurrentFocus|mFocusedWindow' | grep -i 'not responding'"`, 15000);
+    if (!w.trim()) return;
+    phone.anr.push((w.match(/Not Responding: ([\w.]+)/i) || [])[1] || "?");
+    const xml = tryp(`adb shell uiautomator dump /sdcard/tf-ui.xml >/dev/null; adb shell cat /sdcard/tf-ui.xml`, 30000);
+    const m = xml.match(/text="(?:Wait|Attendre)"[^>]*bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"/);
+    tryp(m ? `adb shell input tap ${(+m[1] + +m[3]) >> 1} ${(+m[2] + +m[4]) >> 1}` : "adb shell input keyevent KEYCODE_BACK");
+    execSync("sleep 2");
+  }
+}
 const phone = {
-  shot(f) { if (web) return web.page ? web.page.screenshot({ path: f }).catch(() => {}) : null; ios ? tryp(`xcrun simctl io booted screenshot --type=png "${f}"`, 30000) : tryp(`adb exec-out screencap -p > "${f}"`, 30000); },
+  anr: [],
+  waitOnAnr,
+  shot(f) { if (web) return web.page ? web.page.screenshot({ path: f }).catch(() => {}) : null; waitOnAnr(); ios ? tryp(`xcrun simctl io booted screenshot --type=png "${f}"`, 30000) : tryp(`adb exec-out screencap -p > "${f}"`, 30000); },
   // test.lowPower / test.noDraw: the Low power 3D test's stand-ins (low-power.mjs), in the simulator's app only.
   test: {},
   launch() {
@@ -269,6 +289,7 @@ async function tap(sel) {
     topPx = 0;
     await jsq(`(() => { window.__tapY = null; const d = document.createElement("div"); d.id = "__probe"; d.style.cssText = "position:fixed;inset:0;z-index:2147483647;background:transparent";
       d.addEventListener("touchstart", (e) => { window.__tapY = e.touches[0].clientY; e.preventDefault(); e.stopPropagation(); }, { passive: false }); document.body.append(d); })()`);
+    waitOnAnr();
     const y = Math.round(r.ih * r.dpr * 0.45);
     tryp(`adb shell input tap 20 ${y}`);
     await sleep(800);
@@ -276,6 +297,7 @@ async function tap(sel) {
     await jsq(`document.getElementById("__probe")?.remove()`);
     if (cy != null) topPx = Math.round(y - cy * r.dpr);
   }
+  waitOnAnr();
   tryp(`adb shell input tap ${Math.round(r.x * r.dpr)} ${Math.round(r.y * r.dpr + topPx)}`);
   return "";
 }

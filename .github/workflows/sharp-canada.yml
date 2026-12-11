@@ -18,6 +18,10 @@ on:
         description: "Only these site numbers, e.g. 6,20,24 (0-47); empty = all"
         required: false
         default: ""
+      winter:
+        description: "Which winter's photos (the year of its January to March; March refresh, see sharp-r2.yml)"
+        required: false
+        default: "2026"
 
 permissions:
   contents: read
@@ -36,6 +40,7 @@ jobs:
       - uses: actions/checkout@v4
       - name: Satellite passes for every square (Earth Search, free)
         run: |
+          y="${{ github.event.inputs.winter }}"; y="${y:-2026}"
           python3 - <<'EOF'
           import json, math
           sq = json.load(open("data/sharp-canada.json"))
@@ -45,8 +50,8 @@ jobs:
           print(len(west), "west,", len(east), "east")
           EOF
           # West: January to March (snow stays); east of the Rockies it melts sooner: January to mid-March.
-          OUT=$PWD/more.json WHEN=2026-01-01T00:00:00Z/2026-03-31T23:59:59Z MAXCLOUD=90 KEEP=40 python3 scripts/winter-photos/scenes.py west.json | tail -2
-          OUT=$PWD/more.json WHEN=2026-01-01T00:00:00Z/2026-03-15T23:59:59Z MAXCLOUD=90 KEEP=40 python3 scripts/winter-photos/scenes.py east.json | tail -2
+          OUT=$PWD/more.json WHEN=$y-01-01T00:00:00Z/$y-03-31T23:59:59Z MAXCLOUD=90 KEEP=40 python3 scripts/winter-photos/scenes.py west.json | tail -2
+          OUT=$PWD/more.json WHEN=$y-01-01T00:00:00Z/$y-03-15T23:59:59Z MAXCLOUD=90 KEEP=40 python3 scripts/winter-photos/scenes.py east.json | tail -2
       - uses: actions/upload-artifact@v4
         with:
           name: passes

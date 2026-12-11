@@ -7,7 +7,7 @@ Hours not known ||| Heures inconnues
 Hours today ||| Heures aujourd'hui
 ✓ Skis and boards can go up today ||| ✓ Skis et planches peuvent monter aujourd'hui
 ✕ No skis or boards up today ||| ✕ Pas de skis ni de planches aujourd'hui
-Skis up today? ||| Skis acceptés aujourd'hui ?
+Skis up today? ||| Skis acceptés aujourd'hui?
 Backcountry skis and snowboards will be allowed to go up gondola today. ||| Les skis et planches de randonnée pourront monter en télécabine aujourd'hui.
 Routes from the top ||| Itinéraires depuis le sommet
 Lines in the bowls ||| Lignes dans les cirques
@@ -35,7 +35,7 @@ Skis and snowboards go up in winter, conditions permitting, only with your backc
 No skis or boards go up when Avalanche Canada's South Coast forecast is High or Extreme. ||| Aucun ski ni planche ne monte quand la prévision d'Avalanche Canada pour la Côte Sud indique Élevé ou Extrême.
 Know the last ride down and be back well before it. If weather stops the gondola early, you ski down the service road. ||| Connaissez l'heure de la dernière descente et revenez bien avant. Si la météo arrête la télécabine plus tôt, vous descendez à ski par le chemin de service.
 No uphill skiing to the top: the Sea to Summit trail (6.5 km, about 900 m, ropes and chains) is a summer hike. ||| Pas de montée à ski jusqu'au sommet : le sentier Sea to Summit (6,5 km, environ 900 m, cordes et chaînes) est une randonnée d'été.
-Round trip. An annual membership costs about the same as a few tickets and includes free parking. ||| Aller-retour. Un abonnement annuel coûte à peu près quelques billets et inclut le stationnement gratuit.
+Round trip. An annual membership costs about the same as a few tickets and includes free parking. ||| Aller-retour. Un abonnement annuel coûte à peu près le prix de quelques billets et inclut le stationnement gratuit.
 Gondola base lot on Highway 99: $10 a day (Pay By Phone app or Guest Services), free for annual members. Overnight: ask Guest Services (none on Friday and Saturday nights in summer). The Squamish Connector shuttle runs from downtown Vancouver. ||| Stationnement au pied de la télécabine sur l'autoroute 99 : 10 $ par jour (application Pay By Phone ou service à la clientèle), gratuit pour les abonnés. La nuit : demandez au service à la clientèle (pas les vendredis et samedis soir l'été). La navette Squamish Connector part du centre-ville de Vancouver.
 Emergency: call 911 first, then the gondola's emergency line 604-892-2555. ||| Urgence : appelez d'abord le 911, puis la ligne d'urgence de la télécabine au 604-892-2555.
 Adult (19 to 64) ||| Adulte (19 à 64 ans)
@@ -54,7 +54,7 @@ All trails: bold = official, thin = not known. White edge: trails in the list. |
 MTB: trails mapped as closed, private or not open to bikes are no longer shown, out of respect for land owners and local trail builders. ||| Vélo de montagne : les sentiers indiqués fermés, privés ou interdits aux vélos ne sont plus affichés, par respect pour les propriétaires et les bâtisseurs de sentiers locaux.
 Friends ||| Amis
 Who sees unofficial trails ||| Qui voit les sentiers non officiels
-They see unofficial trails like you do. Everyone else never sees your unofficial list, closed or no-bikes trails, Likely MTB paths or possible unmapped lines. ||| Ils voient les sentiers non officiels comme vous. Les autres ne voient jamais votre liste non officielle, les sentiers fermés ou interdits aux vélos, les chemins Probablement VTT ni les tracés possibles non cartographiés.
+They see unofficial trails like you do. Everyone else never sees your unofficial list, closed or no-bikes trails, Likely MTB paths or possible unmapped lines. ||| Ils voient les sentiers non officiels comme vous. Les autres ne voient jamais votre liste non officielle, les sentiers fermés ou interdits aux vélos, les chemins « Probablement vélo de montagne » ni les tracés possibles non cartographiés.
 Add ||| Ajouter
 Remove ||| Retirer
 Done ||| Terminé
@@ -123,4 +123,4 @@ Skiing This spot: the terrain box (Simple, Challenging, Complex) is now easy to 
 Classic ||| Classique
 Also called ||| Aussi appelé
 A Duffey Lake Road classic ||| Un classique de la Duffey Lake Road
-Skiing: the Duffey classics Chief Pascall and Cayoosh (Kayoosh) are now ski tours, and Ask lists the classics first. ||| Ski : les classiques de la Duffey, Chief Pascall et Cayoosh (Kayoosh), sont maintenant des tours de ski, et Demander liste les classiques en premier.
+Skiing: the Duffey classics Chief Pascall and Cayoosh (Kayoosh) are now ski tours, and Ask lists the classics first. ||| Ski : les classiques de la Duffey, Chief Pascall et Cayoosh (Kayoosh), sont maintenant des sorties de ski, et Demander liste les classiques en premier.

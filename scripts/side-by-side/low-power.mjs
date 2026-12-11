@@ -134,7 +134,7 @@ export async function lowPowerWalk(h) {
         for (let attempt = 0; attempt < 2; attempt++) {
         const problems = [], notes = [];
         let a = {}, b = {}, sawNative = false, memOpen = null, memClosed = null;
-        if (firstTry) notes.push(`passed on a second try (first: ${firstTry.join(" · ")})`);
+        const anr0 = phone.anr ? phone.anr.length : 0;
         try {
           if (await jsq(`window.tfNative && window.tfNative.isOpen && window.tfNative.isOpen()`, false)) { await closeNative(); await sleep(2000); }
           const r = await click("#sportMapBtn"); if (r) throw new Error(r);
@@ -202,7 +202,12 @@ export async function lowPowerWalk(h) {
         await sleep(2000);
         await closeAll("after 3d");
         if (!run.noDraw) { await sleep(3000); memClosed = memNow(ios, tryp); }
+        // "isn't responding" boxes the walk pressed Wait on during this try (run.mjs): named, never a pass by themselves.
+        const anr = phone.anr ? phone.anr.slice(anr0) : [];
+        if (anr.length) notes.push(`"isn't responding" box, Wait pressed: ${anr.join(", ")}`);
         if (problems.length && !attempt) { firstTry = problems; console.log(`  (${run.name} › ${NAMES[sp] || sp}: ${problems.join(" · ")}; trying once more)`); continue; }
+        // Said only as it happened (2026-12-11 main's run said "passed on a second try" over a second try that failed).
+        if (firstTry) notes.push(`${problems.length ? "failed again on" : "passed on"} a second try (first: ${firstTry.join(" · ")})`);
         record(run, sp, problems, { open: a, after: b, notes, memOpen, memClosed });
         break;
         }
