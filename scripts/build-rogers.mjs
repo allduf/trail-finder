@@ -127,6 +127,14 @@ const same = old && JSON.stringify({ ...old, checkedAt: 0 }) === JSON.stringify(
 out.checkedAt = new Date().toISOString();
 const open = areas.filter((a) => a.group === "R" && a.open).map((a) => a.name);
 console.log(`  Restricted Areas open: ${open.join(", ") || "none"}; parking open: ${parking.filter((l) => l.open).map((l) => l.name).join(", ") || "none"}`);
-if (same) console.log("  unchanged since the last run");
-else { writeFileSync(OUT, JSON.stringify(out) + "\n"); console.log(`  wrote ${OUT.pathname} (${(JSON.stringify(out).length / 1024).toFixed(0)} KB)`); }
-if (process.env.GITHUB_OUTPUT) appendFileSync(process.env.GITHUB_OUTPUT, `changed=${same ? "false" : "true"}\n`);
+// Skiing bug hunt 2026-12-10: checkedAt was written only when something changed, so a status that stayed the same all
+// day read "Last checked 7:45 am" in the app (rogers.js) hours after later checks. Now the file always gets the time of
+// this check, and is saved (and published) when something changed or the saved check time is over 90 minutes old: the
+// app's "Last checked" note (over 3 hours) then shows only when the checks really stopped, without a publish every
+// 15 minutes in the morning.
+const stale = !old?.checkedAt || Date.now() - Date.parse(old.checkedAt) > 90 * 60e3;
+const save = !same || stale;
+if (same) console.log(`  unchanged since the last run${stale ? ", saved for the new check time" : ""}`);
+writeFileSync(OUT, JSON.stringify(out) + "\n");
+if (save) console.log(`  wrote ${OUT.pathname} (${(JSON.stringify(out).length / 1024).toFixed(0)} KB)`);
+if (process.env.GITHUB_OUTPUT) appendFileSync(process.env.GITHUB_OUTPUT, `changed=${save ? "true" : "false"}\n`);

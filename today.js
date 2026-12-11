@@ -195,7 +195,7 @@
       + (a.stale ? `<p class="tdy-warn">Saved copy: a newer forecast may be out. Check avalanche.ca.</p>` : "");
   };
   const NONE = {
-    area: "No avalanche forecast area here, so no danger rating is shown.",
+    area: "No avalanche forecast covers this spot, so no danger rating is shown. That says nothing about the avalanche danger here.",
     forecast: "Avalanche Canada has no rating for today here, so none is shown.",
     old: "The last avalanche forecast here has run out, so no rating is shown. Check avalanche.ca.",
     early: "Avalanche Canada's early season bulletin here gives no danger rating.",
