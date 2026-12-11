@@ -1093,6 +1093,7 @@ body.box-on .leaflet-bottom.leaflet-left { visibility: hidden; }   /* the Key bu
 .wantlist li .open .gps { font-size: .75rem; font-weight: 700; margin-left: 6px; padding: 1px 6px; border-radius: 999px; background: #b8f03a; color: #10230f; white-space: nowrap; }
 .map-tools #riddenMapBtn.on { background: #b8f03a; border-color: #6fae00; color: #10230f; }
 body.sport-alt #riddenMapBtn { display: none !important; }
+body.sport-alt #riderHeatBtn, body.sport-alt .leaflet-riderHeat-pane { display: none !important; }   /* Rider heatmap: MTB only */
 body.sport-hunt .leaflet-allTrails-pane, body.sport-hunt .leaflet-boxTrails-pane, body.sport-hunt .leaflet-newTrails-pane, body.sport-hunt .leaflet-onewayArrows-pane,
 body.sport-hunt .leaflet-ridesPane-pane { display: none; }   /* alex: no MTB trail lines in Hunting, even if they were on before switching (2D and, via map3d's hidden-pane check, 3D) */
 body.sport-alt .leaflet-riddenTrails-pane, body.sport-alt .leaflet-riddenTrailsHalo-pane, body.sport-alt .leaflet-toRide-pane { display: none; }   /* ✓ Ridden and ★ To ride glows: MTB only */
@@ -1496,6 +1497,7 @@ body.sport-alt #rideMapBtn { display: none !important; }
         <button id="closeBtn" type="button" aria-pressed="false" title="Show closures and warnings from Alberta Parks, BC Parks, Ontario Parks, Parks Canada and riders">🚧 Closures and warnings</button>
         <button id="accessBtn" type="button" aria-pressed="false" title="Show trailheads, parking, drinking water, toilets, bike repair stations, shelters and BC recreation sites">Ⓟ Trailheads, parking, water, toilets</button>
         <button id="parkBtn" type="button" aria-pressed="true" title="Show bike parks, pump tracks and MTB centres across Canada">🚵 Bike parks</button>
+        <button id="riderHeatBtn" type="button" aria-pressed="false" title="Show where riders who share their rides go: only spots that 3 or more riders passed"><span class="lm-nm">👥 Rider heatmap<small class="lm-stat" id="riderHeatStat"></small></span></button>
         <button id="avyBtn" type="button" aria-pressed="false" hidden>⚠ Avalanche risk</button>
         <button id="areasBtn" type="button" aria-pressed="false" title="Show logging areas (cut blocks) and areas closed to motor vehicles">▦ Logging areas</button>
         <button id="contourBtn" type="button" aria-pressed="false">〰 Elevation lines</button>
@@ -8718,6 +8720,7 @@ out body;`;
         .filter((k) => !["m3", "ban", "frestr", "ohv"].includes(k) || has(k)).map((k) => areaSw(FIRE_STYLE[k])).join(""));
     }
     if (window.tfBikeParks && window.tfBikeParks.on()) html += section("Bike parks", window.tfBikeParks.keyItems());
+    if (window.tfRiderHeat && window.tfRiderHeat.on && window.tfRiderHeat.on()) html += section("Rider heatmap", window.tfRiderHeat.keyItems());
     if (accessOn()) html += section("Trailheads, parking, water (zoom in)", Object.values(ACCESS).map((k) => `<li>${pinHtml(k, "lg-ico")}${k.label}</li>`).join(""));
     $("keyList").innerHTML = html;
     if (popped) {
@@ -10443,6 +10446,7 @@ out tags center qt;`;
 <script src="rides.js?v=__V__"></script>
 <script src="ride-show.js?v=__V__"></script>
 <script src="community.js?v=__V__"></script>
+<script src="mtb-heat.js?v=__V__"></script>
 <script src="ride-files.js?v=__V__"></script>
 <script src="rider-trails.js?v=__V__"></script>
 <script src="account.js?v=__V__"></script>

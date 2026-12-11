@@ -38,7 +38,7 @@ jobs:
         run: node scripts/build-community.mjs
       - name: Save the new data
         if: github.event_name != 'pull_request' && github.ref_name == 'main'
-        run: bash scripts/site-data.sh save "Shared rides" data/community.json
+        run: bash scripts/site-data.sh save "Shared rides" data/community.json data/rider-heat.json
       - name: Publish the website
         if: github.event_name != 'pull_request' && github.ref_name == 'main'
         env:
