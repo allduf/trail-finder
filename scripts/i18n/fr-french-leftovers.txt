@@ -1,0 +1,129 @@
+# French leftovers (2026-12-11): texts that still showed English in French mode. Rules for the ones with numbers or
+# names are in rules.js ("French leftovers 2026-12-11").
+# What's new
+French: more screens that still showed English now show French (packing lists, offline maps, hike cards, ADV routes, avalanche spot card). ||| Français : d'autres écrans qui affichaient encore de l'anglais sont maintenant en français (listes de bagages, cartes hors ligne, fiches de randonnée, itinéraires ADV, fiche avalanche d'un endroit).
+# How it works (index.html about dialog)
+Tap a hike ||| Touchez une randonnée
+Trails, roads and places: OpenStreetMap contributors (ODbL), OpenFreeMap, Nominatim, Valhalla routing (FOSSGIS). Town list: GeoNames (CC BY 4.0). Weather, soil moisture (loam) and marine forecasts: Open-Meteo (CC BY 4.0). Terrain: Mapzen Terrain Tiles on AWS. Satellite clouds: NASA GIBS. Smoke: Environment Canada FireWork. ||| Sentiers, routes et lieux : contributeurs d'OpenStreetMap (ODbL), OpenFreeMap, Nominatim, itinéraires Valhalla (FOSSGIS). Liste des villes : GeoNames (CC BY 4.0). Météo, humidité du sol (loam) et prévisions marines : Open-Meteo (CC BY 4.0). Relief : Mapzen Terrain Tiles sur AWS. Nuages par satellite : NASA GIBS. Fumée : FireWork d'Environnement Canada.
+BC: DataBC forest roads, recreation sites, logging, parcels and forest inventory (Open Government Licence - British Columbia), ParcelMap BC (LTSA), BC Wildfire Service, BC River Forecast Centre snow stations, DriveBC (Open511). Alberta: Alberta Wildfire, Alberta Environment and Protected Areas, Alberta Guide to Hunting Regulations and AlbertaRELM draws, Merged Wetland Inventory (Open Government Licence - Alberta). Quebec: Données Québec and MELCCFP (CC BY 4.0). Ontario: Ministry of Natural Resources and Ministry of the Environment (Open Government Licence - Ontario). Manitoba and New Brunswick lake depth. ||| C.-B. : chemins forestiers, sites récréatifs, coupes forestières, parcelles et inventaire forestier de DataBC (Open Government Licence - British Columbia), ParcelMap BC (LTSA), BC Wildfire Service, stations de neige du BC River Forecast Centre, DriveBC (Open511). Alberta : Alberta Wildfire, Alberta Environment and Protected Areas, Alberta Guide to Hunting Regulations et tirages AlbertaRELM, Merged Wetland Inventory (Open Government Licence - Alberta). Québec : Données Québec et MELCCFP (CC BY 4.0). Ontario : ministère des Richesses naturelles et ministère de l'Environnement (Licence du gouvernement ouvert - Ontario). Profondeur des lacs du Manitoba et du Nouveau-Brunswick.
+Canada: Canadian Wildland Fire Information System (Natural Resources Canada, Canadian Forest Service, Northern Forestry Centre, Edmonton), Canada Lands Survey System, Environment and Climate Change Canada hydrometric data, Fisheries and Oceans Canada tides, ISED National Broadband Data (Open Government Licence - Canada). Avalanche forecasts: Avalanche Canada. Rogers Pass: Parks Canada. Stocking: Freshwater Fisheries Society of BC. Logging outside BC and Quebec: Global Forest Watch. Ski routes: camptocamp.org. Bike tank and fuel numbers are approximate makers' figures. ||| Canada : Système canadien d'information sur les feux de végétation (Ressources naturelles Canada, Service canadien des forêts, Centre de foresterie du Nord, Edmonton), Système d'arpentage des terres du Canada, données hydrométriques d'Environnement et Changement climatique Canada, marées de Pêches et Océans Canada, Données nationales sur la large bande d'ISDE (Licence du gouvernement ouvert - Canada). Prévisions d'avalanche : Avalanche Canada. Col Rogers : Parcs Canada. Ensemencement : Freshwater Fisheries Society of BC. Coupes forestières hors de la C.-B. et du Québec : Global Forest Watch. Itinéraires de ski : camptocamp.org. Les chiffres de réservoir et de consommation des motos sont des valeurs approximatives des fabricants.
+# Radar key (radar.js). "Light" is left out: the fishing catch card uses the same word for the time of day.
+Heavy ||| Forte
+Very heavy ||| Très forte
+Hail or downpour ||| Grêle ou averse forte
+# Radar at the map centre (radar.js RATE)
+no rain on the radar ||| aucune pluie au radar
+light rain ||| pluie faible
+moderate rain ||| pluie modérée
+very heavy rain ||| pluie très forte
+no snow on the radar ||| aucune neige au radar
+moderate snow ||| neige modérée
+heavy snow ||| forte neige
+very heavy snow ||| neige très forte
+# Smoke at the map centre (smoke.js RISK)
+very little smoke ||| très peu de fumée
+a little smoke (low risk) ||| un peu de fumée (risque faible)
+smoky (moderate risk) ||| enfumé (risque modéré)
+very smoky (high risk) ||| très enfumé (risque élevé)
+thick smoke (very high risk) ||| fumée épaisse (risque très élevé)
+# Panel titles and short words
+Trail ||| Sentier
+Grade ||| Niveau
+new ||| nouveau
+by ||| par
+3 days ||| 3 jours
+7 days ||| 7 jours
+On the map, this slope is ||| Sur la carte, cette pente est
+Fell in the last ||| Tombée au cours des
+Forecast, next ||| Prévue pour les prochaines
+# Ski run difficulty (lifts.js DIFF, an aria-label)
+novice ||| débutant
+easy ||| facile
+intermediate ||| intermédiaire
+advanced ||| avancé
+extreme ||| extrême
+# Road status in Getting there (index.html ROAD_STATUS, lowercased after a road name)
+closed to vehicles ||| fermé aux véhicules
+likely good ||| probablement bon
+degraded ||| dégradé
+heavily degraded ||| très dégradé
+impassable ||| impraticable
+unknown ||| inconnu
+# MTB loam words (index.html LMI_RIDE)
+OK, loose ||| Correct, meuble
+Slippery ||| Glissant
+Very slippery ||| Très glissant
+Prime ||| Parfait
+Possibly not (see above). ||| Peut-être pas (voir plus haut).
+# Hiking surfaces (OpenStreetMap surface values on a hike card)
+wood ||| bois
+ground ||| sol naturel
+grass ||| herbe
+asphalt ||| asphalte
+compacted ||| compacté
+fine gravel ||| gravier fin
+roots ||| racines
+boardwalk ||| trottoir de bois
+unpaved ||| non revêtu
+concrete ||| béton
+earth ||| terre
+mud ||| boue
+pebblestone ||| galets
+stone ||| pierre
+path hard to see in places ||| sentier difficile à voir par endroits
+# Trips: what updates the day before (trip-core.js, each sport's K.w.updates)
+the trip's weather and snow line ||| la météo et la limite de neige du voyage
+the trip's weather and loam estimate ||| la météo et l'estimation du loam du voyage
+the trip's wind and weather ||| le vent et la météo du voyage
+the trip's weather ||| la météo du voyage
+the trip's weather, avalanche danger and offline copy ||| la météo, le danger d'avalanche et la copie hors ligne du séjour
+# Trips: what Save offline keeps (each sport's K.w.offWhat)
+the map, hiking trails, campsites and huts in the square you pick (it starts around your camps and hikes) ||| la carte, les sentiers de randonnée, les campings et les refuges dans le carré choisi (il commence autour de vos camps et randonnées)
+the map, trails and forest roads in the square you pick (it starts around your camps and rides) ||| la carte, les sentiers et les chemins forestiers dans le carré choisi (il commence autour de vos camps et sorties)
+the map, ski routes, slopes and avalanche forecast in the square you pick (it starts around the cabin, the way in and your lines) ||| la carte, les itinéraires de ski, les pentes et la prévision d'avalanche dans le carré choisi (il commence autour du refuge, du trajet d'approche et de vos lignes)
+the map and the hunting zones, seasons and land in the square you pick (it starts around your camp, walks and log) ||| la carte et les zones de chasse, saisons et terres dans le carré choisi (il commence autour de votre camp, de vos marches et de votre journal)
+the map, roads, gas and campsites in the square you pick (it starts around your routes and stops) ||| la carte, les routes, les stations-service et les campings dans le carré choisi (il commence autour de vos itinéraires et arrêts)
+# Offline maps: what each sport saves (offline.js WHAT) and the card's end sentences
+the map, trails and forest roads ||| la carte, les sentiers et les chemins forestiers
+the map, ski routes, huts, the avalanche forecast, snow stations and slope angles ||| la carte, les itinéraires de ski, les refuges, la prévision d'avalanche, les stations de neige et l'angle des pentes
+the map, hunting zones, seasons, draws and the hunting layers you have on ||| la carte, les zones de chasse, les saisons, les tirages et les couches de chasse activées
+the map, the lakes and rivers with their fish, rules, stocking, boat launches and hidden spots ||| la carte, les lacs et rivières avec leurs poissons, règles, ensemencements, mises à l'eau et endroits cachés
+the map, roads and tracks (to plan and re-route a ride with no signal), gas, camping and hot springs ||| la carte, les routes et pistes (pour planifier et modifier un trajet sans réseau), les stations-service, le camping et les sources thermales
+the map, hiking trails and their heights (to plan a hike with no signal), trailheads and huts ||| la carte, les sentiers de randonnée et leurs altitudes (pour planifier une randonnée sans réseau), les départs de sentier et les refuges
+# Hunting: the empty My hunts (hunts.js)
+No hunts yet. When you head out, tap ||| Aucune chasse pour l'instant. Quand vous partez, touchez
+and the app records your walk. Save it at the end and it shows here with the time you were out, how far you walked, a map of where you went, what you saved on the way (sightings, sign, harvests) and the wind and weather when you started. ||| et l'appli enregistre votre marche. Enregistrez-la à la fin et elle s'affiche ici avec le temps passé dehors, la distance marchée, une carte de votre parcours, ce que vous avez noté en chemin (observations, indices, récoltes) et le vent et la météo au départ.
+# Adventure moto: riding rules by province (moto.js PROV)
+On a Forest Service Road your plated bike needs its ICBC registration and $200,000 of liability insurance (a road plate's insurance covers it). With no sign, the limit is 80 km/h. Uphill traffic yields to downhill; on active haul roads, call your kilometre on the posted radio channel or pull over for logging trucks. ||| Sur un chemin forestier (Forest Service Road), votre moto immatriculée doit avoir son immatriculation ICBC et 200 000 $ d'assurance responsabilité (l'assurance d'une plaque routière la couvre). Sans panneau, la limite est de 80 km/h. Les véhicules qui montent cèdent le passage à ceux qui descendent; sur les chemins de transport actifs, annoncez votre kilomètre sur le canal radio affiché ou rangez-vous pour les camions forestiers.
+On public land, ride the roads and designated trails only. In a Public Land Use Zone, off-highway riding is only on its designated trails, and some zones close trails for the season. Random camping on the eastern slopes needs a Public Lands Camping Pass, 100 m or more from water. ||| Sur les terres publiques, roulez seulement sur les routes et les sentiers désignés. Dans une zone d'utilisation des terres publiques (Public Land Use Zone), la conduite hors route se fait seulement sur ses sentiers désignés, et certaines zones ferment des sentiers pour la saison. Le camping libre sur le versant est des Rocheuses demande un laissez-passer de camping sur les terres publiques (Public Lands Camping Pass), à 100 m ou plus de l'eau.
+Crown land roads are mostly open to plated, insured bikes; off-highway trails follow the province's off-highway vehicle rules. Watch for posted closures and private land. ||| Les routes des terres publiques sont en général accessibles aux motos immatriculées et assurées; les sentiers hors route suivent les règles de la province sur les véhicules hors route. Surveillez les fermetures affichées et les terres privées.
+# Adventure moto: ADV routes (moto.js renderTrips; region names from data/moto-routes.json)
+Fits my bike ||| Convient à ma moto
+Other routes ||| Autres itinéraires
+Fuel & camp near you ||| Essence et camping près de vous
+Fuel & camp here ||| Essence et camping ici
+BC Coast and Vancouver Island ||| C.-B. : côte et île de Vancouver
+BC Sea to Sky and Fraser Canyon ||| C.-B. : Sea to Sky et canyon du Fraser
+BC Cariboo Chilcotin ||| C.-B. : Cariboo-Chilcotin
+BC Thompson Okanagan ||| C.-B. : Thompson-Okanagan
+BC Kootenay Rockies ||| C.-B. : Kootenay et Rocheuses
+Northern BC ||| Nord de la C.-B.
+Alberta Rockies and Foothills ||| Alberta : Rocheuses et contreforts
+Prairies (Saskatchewan and Manitoba) ||| Prairies (Saskatchewan et Manitoba)
+Northern Ontario ||| Nord de l'Ontario
+Central and Eastern Ontario ||| Centre et est de l'Ontario
+Quebec North (James Bay, Côte-Nord) ||| Nord du Québec (Baie-James, Côte-Nord)
+Quebec South and Gaspé ||| Sud du Québec et Gaspésie
+Newfoundland ||| Terre-Neuve
+Maritimes (NB, NS, PEI) ||| Maritimes (N.-B., N.-É., Î.-P.-É.)
+# MTB: suggested loops note (loops.js) and Add a trail (rider-trails.js)
+Estimates. Each loop starts and ends at the public parking lot (or trailhead) nearest its trails on the map, so check the signs there, and leaves out bike park trails (lift access only). ✕ leaves a trail out and rebuilds the loop around your length. Tap a loop to plan it: the climbs, the order, its distance and climb (also estimates), GPX and ▶ Ride it; ← Loops on it brings you back here. ||| Estimations. Chaque boucle commence et finit au stationnement public (ou au départ de sentier) le plus proche de ses sentiers sur la carte, alors vérifiez les panneaux sur place, et laisse de côté les sentiers de parc de vélo (accès par remontée seulement). ✕ retire un sentier et refait la boucle selon votre longueur. Touchez une boucle pour la planifier : les montées, l'ordre, sa distance et son dénivelé (aussi des estimations), GPX et ▶ Rouler; ← Boucles vous ramène ici.
+Know a trail that isn't on the map? Add it and every Trail Finder rider sees it, marked “Added by a rider”. ||| Vous connaissez un sentier qui n'est pas sur la carte? Ajoutez-le et tous les cyclistes de Trail Finder le verront, marqué « Ajouté par un cycliste ».
+Know a trail that isn't on the map? Add it and every Trail Finder rider sees it, marked “Added by a rider”. You'll need to sign in to share it (free, just an email). ||| Vous connaissez un sentier qui n'est pas sur la carte? Ajoutez-le et tous les cyclistes de Trail Finder le verront, marqué « Ajouté par un cycliste ». Vous devrez vous connecter pour le partager (gratuit, juste un courriel).
+# Skiing: Plan a tour's first line (winter.js), after "Tap the map"
+to add each point of your tour: up the skin track, then the way down. Start where you park. ||| pour ajouter chaque point de votre sortie : la montée en peaux, puis la descente. Commencez là où vous stationnez.
+to add each point of your tour: up the skin track, then the way down. ||| pour ajouter chaque point de votre sortie : la montée en peaux, puis la descente.
+to add each point of your tour: where you start, then where you want to go (add more points to go a certain way). The Less exposed way finds a line between them. Start where you park. ||| pour ajouter chaque point de votre sortie : votre départ, puis où vous voulez aller (ajoutez des points pour passer par un endroit précis). Le chemin moins exposé trouve une ligne entre les deux. Commencez là où vous stationnez.
+to add each point of your tour: where you start, then where you want to go (add more points to go a certain way). The Less exposed way finds a line between them. ||| pour ajouter chaque point de votre sortie : votre départ, puis où vous voulez aller (ajoutez des points pour passer par un endroit précis). Le chemin moins exposé trouve une ligne entre les deux.
+Carries ||| Capacité
+Fishing licence ||| Permis de pêche
