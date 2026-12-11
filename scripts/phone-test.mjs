@@ -2573,8 +2573,10 @@ async function sportRun(sport, dev) {
       const noDem = (x) => x.abort();
       await page.route(/elevation-tiles-prod\/terrarium/, noDem);
       try {
-        // (ground no step before this one has read, so nothing of it is kept from before)
-        await page.evaluate(() => { window.confirm = () => true; const m = window.tfLeaflet; window.__g4view = [m.getCenter(), m.getZoom()]; window.tfSki.trip.planSet([[50.2012, -122.7488], [50.1931, -122.7402]]); });
+        // Ground far from every other step (the north Rockies): a height tile is also cut from one up to 3 zooms out, so
+        // a wide tile an earlier step's map view had read near Whistler gave this step its heights on GitHub
+        // (2026-12-11: "top 1,950 m" from the stand-in terrain, with the terrain cut off).
+        await page.evaluate(() => { window.confirm = () => true; const m = window.tfLeaflet; window.__g4view = [m.getCenter(), m.getZoom()]; window.tfSki.trip.planSet([[54.0512, -120.2488], [54.0431, -120.2402]]); });
         // The Less exposed way can be on already here (kept from a step before, as at computer size on GitHub 2026-12-11):
         // then its own "Couldn't get the terrain" line stands in for the heights line, by design. Off first, so the
         // heights line is the one checked, then on.
