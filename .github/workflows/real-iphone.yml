@@ -100,7 +100,7 @@ jobs:
           # Test Lab fails to sign (2026-12-10/11: "Failed to sign the iOS application or test bundle").
           xcodebuild -project ios/App/App.xcodeproj -scheme RealIPhone -configuration Debug -sdk iphoneos \
             -destination 'generic/platform=iOS' -derivedDataPath "$RUNNER_TEMP/dd" \
-            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" ENABLE_DEBUG_DYLIB=NO \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" ENABLE_DEBUG_DYLIB=NO DEBUG_INFORMATION_FORMAT=dwarf \
             CURRENT_PROJECT_VERSION=99999 \
             build-for-testing | tail -60
       - name: Pack for Test Lab
@@ -114,8 +114,12 @@ jobs:
           # The Live Activity extension (RideActivity.appex) isn't part of this test, and Test Lab's own signing failed with
           # it in (2026-12-10: "Failed to sign the iOS application or test bundle"): taken out. What is left, for the log.
           rm -rf "$app"/PlugIns/*.appex
+          # Debug symbols aren't code and can't be signed: Xcode left the test's .dSYM inside the app's PlugIns, where Test
+          # Lab tries to sign every bundle (likely its "Failed to sign the iOS application or test bundle", 2026-12-11).
+          find "$app" -name '*.dSYM' -prune -exec rm -rf {} +
           find "$app" -maxdepth 3 \( -name '*.framework' -o -name '*.xctest' -o -name '*.appex' -o -name '*.dylib' -o -name '*.bundle' \) | sed "s|^$app/||"
           # No stand-in signature: an ad-hoc one (also over Apple's XCTest frameworks) didn't get past Test Lab's signing either.
+          if find "$app" -name '*.dSYM' | grep -q .; then echo "::error::Debug symbols are still inside the app"; exit 1; fi
           if ls "$app"/*.debug.dylib "$app"/__preview.dylib >/dev/null 2>&1; then echo "::error::The build still has the debug dylib Test Lab can't sign"; exit 1; fi
           run=$(ls *.xctestrun | head -1)
           python3 "$GITHUB_WORKSPACE/ios-test/set-env.py" "$run" "sports=${SPORTS//,/:}"
