@@ -44,7 +44,7 @@ Area closed because of fire ||| Secteur fermé à cause d'un feu
 Evacuation order (leave now) ||| Ordre d'évacuation (partez maintenant)
 Evacuation alert (be ready) ||| Alerte d'évacuation (soyez prêt)
 Fire area seen by satellite (rough) ||| Zone de feu vue par satellite (approximative)
-Fire ban (Alberta) ||| Interdiction des feux (Alberta)
+Fire ban (Alberta) ||| Interdiction de feu (Alberta)
 Fire restriction (Alberta) ||| Restriction des feux (Alberta)
 Alberta wildfire status ||| État des feux de forêt en Alberta
 Alberta fire bans ||| Interdictions des feux en Alberta
@@ -118,7 +118,7 @@ Small spoon (Little Cleo, Kastmaster) ||| Petite cuillère (Little Cleo, Kastmas
 Worm on a small hook ||| Ver sur un petit hameçon
 Maggot or grub under a float ||| Asticot ou larve sous un flotteur
 Lake troll (willow leaf) with a worm ||| Flasher de lac (feuilles de saule) avec un ver
-Small spoon or jig tipped with a worm or maggot ||| Petite cuillère ou jig garni d'un ver ou d'un asticot
+Small spoon or jig tipped with a worm or maggot ||| Petite cuillère ou jig garnis d'un ver ou d'un asticot
 Sculpin or bow-river bugger streamer ||| Streamer chabot ou Bow River Bugger
 Rapala or jerkbait in low light ||| Rapala ou jerkbait par faible lumière
 Worm drifted on the bottom ||| Ver en dérive sur le fond
@@ -150,7 +150,7 @@ Small bead-head nymph ||| Petite nymphe à tête de bille
 Small worm (if allowed) ||| Petit ver (si permis)
 Maggots on a small hook ||| Asticots sur un petit hameçon
 Small piece of worm ||| Petit bout de ver
-Small jig or spoon tipped with maggots, near the bottom ||| Petit jig ou petite cuillère garni d'asticots, près du fond
+Small jig or spoon tipped with maggots, near the bottom ||| Petit jig ou petite cuillère garnis d'asticots, près du fond
 Clouser minnow on a sinking line, slow ||| Clouser Minnow sur une soie calante, lentement
 Jig and soft plastic (twister, paddle tail) ||| Jig et leurre souple (twister, queue en palette)
 Crankbait or jerkbait at dusk ||| Crankbait ou jerkbait au crépuscule
@@ -170,7 +170,7 @@ Small jig with a soft plastic ||| Petit jig avec un leurre souple
 Drop shot with a small plastic ||| Drop shot avec un petit leurre souple
 Worm or minnow on a small hook near the bottom ||| Ver ou méné sur un petit hameçon près du fond
 Perch rig with two small hooks ||| Montage à perchaude avec deux petits hameçons
-Small jig or spoon tipped with a minnow head or maggots ||| Petit jig ou petite cuillère garni d'une tête de méné ou d'asticots
+Small jig or spoon tipped with a minnow head or maggots ||| Petit jig ou petite cuillère garnis d'une tête de méné ou d'asticots
 Crayfish pattern or Clouser ||| Imitation d'écrevisse ou Clouser
 Tube jig (green pumpkin) ||| Jig tube (green pumpkin)
 Drop shot or Ned rig ||| Drop shot ou montage Ned
@@ -185,7 +185,7 @@ Tiny jig and maggot, suspended where the fish show ||| Tout petit jig et asticot
 Catch and release only: keep it in the water ||| Remise à l'eau seulement : gardez-le dans l'eau
 Glow jig on the bottom ||| Jig phosphorescent sur le fond
 Cut bait or a minnow on the bottom at night ||| Morceau de poisson ou méné sur le fond la nuit
-Glow jig or rattle spoon tipped with fish, on the bottom after dark ||| Jig phosphorescent ou cuillère à billes garni de poisson, sur le fond après la tombée de la nuit
+Glow jig or rattle spoon tipped with fish, on the bottom after dark ||| Jig phosphorescent ou cuillère à billes garnis de poisson, sur le fond après la tombée de la nuit
 Small nymph or carp fly sight-fished in the shallows ||| Petite nymphe ou mouche à carpe pêchée à vue en eau peu profonde
 Sweet corn or a boilie on a hair rig ||| Maïs sucré ou bouillette sur un montage cheveu
 Small dry fly or nymph ||| Petite mouche sèche ou nymphe
@@ -230,7 +230,7 @@ Cutthroat Trout (General) ||| Truite fardée (général)
 Ontario Road Network and MNRF forest roads ||| Réseau routier de l'Ontario et chemins forestiers du MRNF
 Mark my truck ||| Marquer mon camion
 Back to the truck ||| Retour au camion
-Saline (salt lick) ||| Saline (pierre à lécher)
+Saline (salt lick) ||| Saline
 Harvest (kill site) ||| Récolte (lieu de l'abattage)
 Truck or parking ||| Camion ou stationnement
 Way to the water ||| Chemin vers l'eau
@@ -291,7 +291,7 @@ Migratory bird sanctuary ||| Refuge d'oiseaux migrateurs
 National wildlife area ||| Réserve nationale de faune
 Wildlife reserve (Quebec) ||| Réserve faunique (Québec)
 Outfitter with exclusive rights ||| Pourvoirie avec droits exclusifs
-Community wildlife area (Quebec) ||| Territoire faunique communautaire (Québec)
+Community wildlife area (Quebec) ||| Aire faunique communautaire (Québec)
 Conservation reserve (Ontario) ||| Réserve de conservation (Ontario)
 Provincial pasture (Saskatchewan) ||| Pâturage provincial (Saskatchewan)
 Road corridor game preserve (Saskatchewan) ||| Réserve de gibier en corridor routier (Saskatchewan)
@@ -328,7 +328,7 @@ No motor vehicles ||| Aucun véhicule motorisé
 Outside the hunting zones on the map ||| Hors des zones de chasse de la carte
 Land owner not mapped ||| Propriétaire du terrain non cartographié
 Land owner not known ||| Propriétaire du terrain inconnu
-Crown land, often allowed ||| Terre publique, souvent permis
+Crown land, often allowed ||| Terre publique, chasse souvent permise
 Now tap the next point ||| Touchez maintenant le point suivant
 Too big: draw a smaller square ||| Trop grand : tracez un plus petit carré
 Too big: zoom in or draw a square ||| Trop grand : zoomez ou tracez un carré
@@ -343,7 +343,7 @@ BC Freshwater Atlas ||| Atlas des eaux douces de la C.-B.
 Not mapped yet: Saskatchewan, Manitoba, PEI, Newfoundland and Labrador, the territories. ||| Pas encore cartographié : Saskatchewan, Manitoba, Î.-P.-É., Terre-Neuve-et-Labrador, les territoires.
 Game beds in thick timber and feeds in the rest: hunt the edges between them. ||| Le gibier se couche en forêt dense et se nourrit ailleurs : chassez les lisières entre les deux.
 Alberta: the last 10 years ||| Alberta : les 10 dernières années
-Clear: over 1.5 km from any road ||| Dégagé : à plus de 1,5 km de toute route
+Clear: over 1.5 km from any road ||| Loin des routes : à plus de 1,5 km de toute route
 Alberta: not on the map yet ||| Alberta : pas encore sur la carte
 Alberta: from zoom 13 ||| Alberta : à partir du zoom 13
 What you can see ||| Ce que vous pouvez voir
@@ -432,7 +432,7 @@ Must be booked ahead ||| Réservation obligatoire
 Club members only ||| Membres du club seulement
 No forecast here today ||| Pas de prévision ici aujourd'hui
 Not forecast yet ||| Pas encore de prévision
-Daylight is over ||| La clarté est terminée
+Daylight is over ||| Il fait nuit
 Rain crust likely: hard and icy until new snow covers it ||| Croûte de pluie probable : dure et glacée jusqu'à ce que de la neige fraîche la couvre
 A little new snow on older snow ||| Un peu de neige fraîche sur de la neige plus ancienne
 Older settled snow, wind-packed in open places ||| Neige ancienne tassée, compactée par le vent dans les endroits dégagés
@@ -504,7 +504,7 @@ Route doubles back ||| L'itinéraire revient sur ses pas
 A forest road ||| Un chemin forestier
 Barrier across the road ||| Barrière sur la route
 Ecological reserve: no motor vehicles ||| Réserve écologique : aucun véhicule motorisé
-Wilderness area: no motor vehicles ||| Aire sauvage : aucun véhicule motorisé
+Wilderness area: no motor vehicles ||| Zone de nature sauvage : aucun véhicule motorisé
 Military land: closed ||| Terrain militaire : fermé
 My adventure route ||| Mon itinéraire d'aventure
 Changed since you planned it ||| Changé depuis que vous l'avez planifié
@@ -739,8 +739,8 @@ The save stopped ||| L'enregistrement s'est arrêté
 Couldn't reach the map ||| Impossible de joindre la carte
 Try again now ||| Réessayer maintenant
 At this spot ||| À cet endroit
-Fire ban or restriction ||| Interdiction ou restriction des feux
-Fire ban here ||| Interdiction des feux ici
+Fire ban or restriction ||| Interdiction de feu ou restriction
+Fire ban here ||| Interdiction de feu ici
 The site's page ||| La page du site
 Not a trail ||| Pas un sentier
 Give it a name if you like (or leave it blank) ||| Donnez-lui un nom si vous voulez (ou laissez vide)

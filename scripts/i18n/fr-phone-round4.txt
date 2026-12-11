@@ -9,7 +9,7 @@ Added to the trip's walks. ||| Ajouté aux marches du voyage.
 Alberta legal land description (quarter-section-township-range-meridian): the grid farms and leases follow, not each property line. ||| Description légale des terres de l'Alberta (quart de section-canton-rang-méridien) : la grille que suivent les fermes et les baux, pas chaque limite de propriété.
 Alberta natural area: no off-highway vehicles off the roads. ||| Aire naturelle de l'Alberta : aucun véhicule hors route en dehors des routes.
 Alberta provincial recreation area: roads and designated trails only. ||| Aire récréative provinciale de l'Alberta : routes et sentiers désignés seulement.
-Alberta wilderness area: no motor vehicles at all. ||| Aire sauvage de l'Alberta : aucun véhicule motorisé.
+Alberta wilderness area: no motor vehicles at all. ||| Zone de nature sauvage de l'Alberta : aucun véhicule motorisé.
 Alberta wildland park: off-highway vehicles only on designated trails. ||| Parc sauvage de l'Alberta : véhicules hors route seulement sur les sentiers désignés.
 Alberta's settled farm country: most land is private, so ask the owner first. Public land here (grazing leases, parks) has its own rules. ||| Zone agricole habitée de l'Alberta : la plupart des terres sont privées, alors demandez d'abord au propriétaire. Les terres publiques d'ici (baux de pâturage, parcs) ont leurs propres règles.
 Allow location ||| Autoriser la localisation
@@ -31,7 +31,7 @@ Closed to bikes on the map, so to e-bikes too. ||| Fermé aux vélos sur la cart
 Closed to motor vehicles (BC Motor Vehicle Prohibition Regulation): check the season and the vehicles it covers. ||| Fermé aux véhicules motorisés (règlement de la C.-B. sur l'interdiction des véhicules motorisés) : vérifiez la saison et les véhicules visés.
 Closed to motor vehicles under BC's Motor Vehicle Prohibition Regulation. ||| Fermé aux véhicules motorisés selon le règlement de la C.-B. sur l'interdiction des véhicules motorisés.
 Connecting Strava… ||| Connexion à Strava…
-Conservancy: roads and marked trails only. ||| Aire de conservation : routes et sentiers balisés seulement.
+Conservancy: roads and marked trails only. ||| Zone de conservation : routes et sentiers balisés seulement.
 Conservation area: the authority's roads only. ||| Aire de conservation : routes de l'office seulement.
 Conservation authority land: hunting only where the authority allows it, often with a permit. ||| Terres d'un office de protection de la nature : chasse seulement là où l'office le permet, souvent avec un permis.
 Copied your location: paste it in a message. ||| Votre position est copiée : collez-la dans un message.
@@ -82,7 +82,7 @@ Hunting is often allowed in season in BC conservancies, with each one's own rule
 Hunting is often allowed in season in BC protected areas, with each area's own rules: check BC Parks. ||| La chasse est souvent permise en saison dans les aires protégées de la C.-B., chacune avec ses règles : consultez BC Parks.
 Hunting is usually allowed in Alberta's natural areas, with some closures: check the Alberta Guide to Hunting Regulations. ||| La chasse est habituellement permise dans les aires naturelles de l'Alberta, avec quelques fermetures : consultez le guide des règlements de chasse de l'Alberta.
 Hunting is usually allowed in BC wildlife management areas, but some have their own closures or rules: check the regulations. ||| La chasse est habituellement permise dans les aires de gestion de la faune de la C.-B., mais certaines ont leurs propres fermetures ou règles : consultez les règlements.
-Hunting is usually allowed in season in wilderness areas and biodiversity reserves (vehicles only on open roads). ||| La chasse est habituellement permise en saison dans les aires sauvages et les réserves de biodiversité (véhicules seulement sur les routes ouvertes).
+Hunting is usually allowed in season in wilderness areas and biodiversity reserves (vehicles only on open roads). ||| La chasse est habituellement permise en saison dans les zones de nature sauvage et les réserves de biodiversité (véhicules seulement sur les routes ouvertes).
 Hunting isn't allowed in most of Alberta's provincial recreation areas; the Alberta Guide to Hunting Regulations lists the exceptions. ||| La chasse n'est pas permise dans la plupart des aires récréatives provinciales de l'Alberta; le guide des règlements de chasse de l'Alberta donne les exceptions.
 Hunting only where the area's notice allows it, often with a permit from the Canadian Wildlife Service. ||| Chasse seulement là où l'avis du secteur le permet, souvent avec un permis du Service canadien de la faune.
 Hunting rules depend on the area's class: some ban it, many allow it in season. Check the province's rules for it. ||| Les règles de chasse dépendent de la catégorie du secteur : certaines l'interdisent, beaucoup la permettent en saison. Vérifiez les règles de la province.
@@ -274,7 +274,7 @@ Where a ski tour or approach trail starts. Check the road and parking before you
 Where to fish today: stocked lakes and rivers near you, best first. ||| Où pêcher aujourd'hui : lacs et rivières ensemencés près de vous, les meilleurs d'abord.
 Where to leave the car to start a ski tour. Winter plowing isn't guaranteed: check the road before you drive up. ||| Où laisser l'auto pour partir en sortie de ski. Le déneigement en hiver n'est pas garanti : vérifiez la route avant d'y monter.
 Whistler's alpine trails above the Flank Trail on Sproatt and Rainbow: no e-bikes (alpine terrain and grizzly bears). ||| Sentiers alpins de Whistler au-dessus du Flank Trail sur Sproatt et Rainbow : pas de vélos électriques (terrain alpin et grizzlis).
-Wilderness area or biodiversity reserve: vehicles only on open roads. ||| Aire sauvage ou réserve de biodiversité : véhicules seulement sur les routes ouvertes.
+Wilderness area or biodiversity reserve: vehicles only on open roads. ||| Zone de nature sauvage ou réserve de biodiversité : véhicules seulement sur les routes ouvertes.
 Wildlife refuge: public roads only. ||| Refuge faunique : routes publiques seulement.
 Winter Unrestricted Area: no artillery, but a Winter Permit is still needed (so nobody wanders into a closed area by mistake). ||| Zone sans restriction l'hiver : pas d'artillerie, mais un permis d'hiver reste nécessaire (pour que personne n'entre par erreur dans une zone fermée).
 Working it out… ||| Calcul en cours…
