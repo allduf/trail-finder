@@ -77,12 +77,22 @@
     const { W, H } = g, N = W * H, cm = g.cellM, h = g.h;
     const deg = new Float32Array(N), asp = new Uint8Array(N), band = new Uint8Array(N), risk = new Float32Array(N), start = new Float32Array(N);
     const expo = new Float32Array(N), src = new Int32Array(N).fill(-1), trap = new Uint8Array(N), down = new Int32Array(N).fill(-1);
-    g.sk = { deg, asp, band, risk, expo, src, trap };
-    if (!g.hasH) return;
+    // Ground whose height didn't load (a terrain tile that failed, or one not in the offline map) is unknown, never
+    // flat (Skiing bug hunt 2026-12-10, A1: one failed tile drew a way straight through it, rated "100% under 30°", on
+    // real 35°+ ground: at() gave 0 m for it, so slope 0 and the lowest risk on the grid). unk marks every cell whose own
+    // height or one of the four heights its slope is worked out from is missing; the cost makes those cells impassable,
+    // so a way is never drawn, rated or described over them, and a failed search says the terrain couldn't load (gap).
+    // Below, at() is only read for cells that aren't unk, except in the gully check, where 0 can only miss a gully.
+    const unk = new Uint8Array(N);
+    g.sk = { deg, asp, band, risk, expo, src, trap, unk, gap: false };
+    if (!g.hasH) { unk.fill(1); g.sk.gap = true; return; }   // fish-route.js: over 20% of the heights missing
     const at = (r, c) => { const v = h[Math.min(H - 1, Math.max(0, r)) * W + Math.min(W - 1, Math.max(0, c))]; return v === v ? v : 0; };
+    const known = (r, c) => { const v = h[Math.min(H - 1, Math.max(0, r)) * W + Math.min(W - 1, Math.max(0, c))]; return v === v; };
     const lo = av.bands.lo, hi = av.bands.hi;
     for (let r = 0; r < H; r++) { if (!(r & 15)) await rest(); for (let c = 0; c < W; c++) {
-      const i = r * W + c, dx = (at(r, c + 1) - at(r, c - 1)) / (2 * cm), dyS = (at(r + 1, c) - at(r - 1, c)) / (2 * cm);
+      const i = r * W + c;
+      if (!(known(r, c) && known(r, c + 1) && known(r, c - 1) && known(r + 1, c) && known(r - 1, c))) { unk[i] = 1; g.sk.gap = true; continue; }   // no slope, aspect, band or risk made up for it
+      const dx = (at(r, c + 1) - at(r, c - 1)) / (2 * cm), dyS = (at(r + 1, c) - at(r - 1, c)) / (2 * cm);
       const s = Math.atan(Math.hypot(dx, dyS)) / RAD;
       deg[i] = s;
       asp[i] = Math.round(((Math.atan2(-dx, dyS) / RAD + 360) % 360) / 45) % 8;   // the way the slope faces (downhill)
@@ -152,8 +162,12 @@
       // A mapped skin track or trail (the ski routes are drawn in as paths) is taken over open snow beside it when it's no riskier.
       const x = !ln ? SKI_G[g.ground[b]] : ln === L_MOTOR ? 25 : g.flag[b] & F_PAVED ? 4 : ln === L_PATH ? 0.7 : 1;
       if (x === Infinity) return Infinity;
-      let dh = g.hasH ? g.h[b] - g.h[a] : 0;
-      if (!(dh === dh)) dh = 0;
+      // Unknown ground is never crossed, on a mapped trail or off it (Skiing bug hunt 2026-12-10, A1; see prep): before,
+      // a missing height made dh 0 and the slope 0, the cheapest ground there is. No sk.unk: a grid prep didn't read.
+      const sk0 = g.sk;
+      if (!g.hasH || !sk0 || !sk0.unk || sk0.unk[a] || sk0.unk[b]) return Infinity;
+      const dh = g.h[b] - g.h[a];
+      if (!(dh === dh)) return Infinity;
       if ((!g.line[a] || !g.line[b]) && Math.abs(dh) / d > 1) return Infinity;   // over 45° straight up or down
       let t = (d * x) / 1.1 + Math.max(0, dh) / 0.12 + Math.max(0, -dh) * 0.4;
       if (!sk.deg.length) return t;
@@ -285,6 +299,7 @@
     for (let i = 0; i < n; i++) {
       const u = (i + 0.5) / n, c = cellAt(g, a[0] + (b[0] - a[0]) * u, a[1] + (b[1] - a[1]) * u);
       if (c < 0) continue;
+      if (sk.unk && sk.unk[c]) { out.steep = NaN; return out; }   // part of the straight line is on unknown ground: no "Straight across: x m on 30°+" line on the card (NaN fails its test) rather than a low figure (Skiing bug hunt 2026-12-10, A1)
       const k = clsOf(sk, c);
       if (k === "steep") out.steep += L / n;
     }
@@ -355,11 +370,11 @@
       // Each message says which leg it's on when there are several, so a long search shows it's moving (alex's recording
       // 2026-11-05: "Finding a less exposed way…" sat unchanged for seconds).
       const say = pts.length > 2 ? (t) => onStep && onStep(`Leg ${i} of ${pts.length - 1} · ${t}`) : onStep;
-      say && say("Reading the terrain, slopes and avalanche paths…");
+      say && say("Reading the terrain and slopes…");   // Skiing bug hunt 2026-12-10: it named "avalanche paths", which the app never shows (the data is not accurate enough)
       // A line put in the tour (a freeride line or a mapped route, alex 2026-11-04: "make it so you can put line in your
       // tour"): this leg follows it as drawn, with its slopes and exposure read the same way.
       const via = viaOf(a, b);
-      if (via) { legs.push(await fixedLeg(FR, via, av, say)); continue; }
+      if (via) { const fl = await fixedLeg(FR, via, av, say); if (fl.fail) return { fail: fl.fail, leg: i }; legs.push(fl); continue; }
       // A documented way up between the two points (wayOf): the leg follows it as drawn, and the search only finds the
       // way onto it and from its end to the point.
       // Only its crux (the bootpack or steep climb at the top, cruxOf) is followed as drawn. The way to the crux is
@@ -370,7 +385,7 @@
       const cx = way && (await cruxOf(FR, way, av, say));
       const parts = cx ? [[a, cx.crux.pts[0]], cx.crux, [cx.crux.pts[cx.crux.pts.length - 1], b]] : [[a, b]], got = [];
       for (const p of parts) {
-        if (p.pts) { got.push(await fixedLeg(FR, p, av, say)); continue; }
+        if (p.pts) { const fl = await fixedLeg(FR, p, av, say); if (fl.fail) return { fail: fl.fail, leg: i }; got.push(fl); continue; }
         if (window.tfLeaflet.distance(p[0], p[1]) < 25) continue;
         const leg = await searchLeg(S, FR, cost, p[0], p[1], av, say);
         if (leg.fail) return { fail: leg.fail, leg: i };
@@ -390,12 +405,22 @@
     if (window.tfNoBack) legs.forEach((l) => window.tfNoBack.check("Skiing tour", l.runs.flatMap((r) => r.pts)));
     return total(legs, av, { from: "pts" });
   }
+  // Is one of these points on ground whose height didn't load (or outside the grid)?
+  const endUnknown = (FR, g, pts) => pts.some((p) => { const c = FR._grid.cellAt(g, p[0], p[1]); return c < 0 || !g.sk || !g.sk.unk || !!g.sk.unk[c]; });
   // The search between two points: { runs, steps, straight } or { fail }.
   async function searchLeg(S, FR, cost, a, b, av, onStep) {
     const lines = await linesNear(S, [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2], Math.max(3, window.tfLeaflet.distance(a, b) / 1000 + 2));
-    const out = await FR._build(b, { you: a, lines, cost, prep: (g) => prep(g, av), pads: (d) => [Math.max(600, d * 0.4), Math.max(2000, d)] },
+    // gap: some of the heights in a grid this search read didn't load. A search that then finds no way says so ("net":
+    // "Couldn't get the terrain here. Check your connection…", with Try again) instead of "Couldn't find a way… rock or
+    // water" (Skiing bug hunt 2026-12-10, B12c: with no connection the card blamed the ground). A way that is found never
+    // touches unknown ground (costFn), so it is shown as usual.
+    let gap = false;
+    const out = await FR._build(b, { you: a, lines, cost, prep: async (g) => { await prep(g, av); if (g.sk.gap) gap = true; }, pads: (d) => [Math.max(600, d * 0.4), Math.max(2000, d)] },
       (s) => onStep && onStep(s === "terrain" ? "Getting the terrain…" : "Finding a less exposed way…"));
-    if (out.fail) return { fail: out.fail === "water" ? "water" : "noway" };
+    if (out.fail) return { fail: out.fail === "water" ? "water" : gap ? "net" : "noway" };
+    // The line is joined to the two points below (up to a few cells from where the search stopped): when a point itself
+    // sits on unknown ground, that join would be drawn over it, so the leg fails the same way (Skiing bug hunt 2026-12-10, A1).
+    if (endUnknown(FR, out.g, [a, b])) return { fail: "net" };
     const cells = out.res.cells;   // from a to b
     const pc = pieces(FR, out.g, cells, av);
     // The search stops within a cell or two of a (and starts from open ground near b when b is on a rock face), so
@@ -474,7 +499,7 @@
     let v = way.pts;
     if (v.length < 2) return null;
     const g = await lineGrid(FR, v, av, onStep);
-    if (!g.hasH) return null;
+    if (!g.hasH || lineCells(FR, g, v).some((c) => g.sk.unk[c])) return null;   // heights missing under the documented way: its crux can't be read, so the whole leg is searched (and fails with "net" if the gap is in the way; Skiing bug hunt 2026-12-10, A1)
     v = noBack(FR, g, v);
     const { cellAt } = FR._grid, H = v.map((p) => { const c = cellAt(g, p[0], p[1]); return c >= 0 ? g.h[c] : NaN; });
     const top = v.length - 1;
@@ -501,6 +526,9 @@
   }
   async function fixedLeg(FR, via, av, onStep) {
     const g = await lineGrid(FR, via.pts, av, onStep), v = noBack(FR, g, via.pts), cells = lineCells(FR, g, v);
+    // A line followed as drawn isn't searched, so the cost can't keep it off unknown ground: when any height under it
+    // didn't load, the leg fails with "net" ("Couldn't get the terrain…") instead of being rated as flat (Skiing bug hunt 2026-12-10, A1).
+    if (!g.hasH || cells.some((c) => g.sk.unk[c])) return { fail: "net" };
     const leg = pieces(FR, g, cells, av), RANK = { ok: 0, mid: 1, under: 2, steep: 3, trap: 4 }, st = leg.steps;
     // One step for the whole line, under its own name.
     const one = { kind: "trail", name: via.name, m: 0, up: 0, down: 0, worst: "ok", hzM: 0, safeWorst: "ok", maxDeg: 0, at: st[0].at, mid: st[Math.floor(st.length / 2)].mid, line: true };
@@ -513,9 +541,11 @@
     const { S, FR } = await finder();
     onStep && onStep("Looking for a less exposed way in from a paved road…");
     const lines = await linesNear(S, spot, 9);
-    const out = await FR._build(spot, { lines, radii: [2000, 5000, 9000], winter: true, cost: costFn(FR), prep: (g) => prep(g, av) },
+    let gap = false;   // as in searchLeg: heights that didn't load fail with "net", not "no plowed road" (Skiing bug hunt 2026-12-10, B12c)
+    const out = await FR._build(spot, { lines, radii: [2000, 5000, 9000], winter: true, cost: costFn(FR), prep: async (g) => { await prep(g, av); if (g.sk.gap) gap = true; } },
       (s) => onStep && onStep(s === "terrain" ? "Getting the terrain…" : "Finding a less exposed way…"));
-    if (out.fail) return { fail: out.fail === "water" ? "water" : "noroad" };
+    if (out.fail) return { fail: out.fail === "water" ? "water" : gap ? "net" : "noroad" };
+    if (endUnknown(FR, out.g, [spot])) return { fail: "net" };   // as in searchLeg (Skiing bug hunt 2026-12-10, A1)
     const cells = out.res.cells, start = FR._grid.cellLL(out.g, cells[0]);
     const park = out.park ? (out.parkName ? `Park at ${/parking|trailhead|lot\b|stationnement/i.test(out.parkName) ? "" : "the parking for "}${out.parkName}` : `Park at the parking lot${out.roadName ? ` by ${out.roadName}` : ""}`)
       : `Park beside ${out.roadName || "the paved road"}`;
