@@ -73,6 +73,7 @@ jobs:
     needs: slot
     outputs:
       xcode: ${{ steps.pack.outputs.xcode }}
+      ids: ${{ steps.pack.outputs.ids }}
     # Intel Macs, as the iPhone app's own build (the arm64 ones were out of capacity on 2026-10-27).
     runs-on: macos-15-intel
     timeout-minutes: 40
@@ -107,6 +108,11 @@ jobs:
         id: pack
         env:
           SPORTS: ${{ inputs.sports || 'ski,mtb,hike,fish,hunt,moto' }}
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+          ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
+          # The same rule as the iphone job's: a certificate is only made when the test goes to an iPhone.
+          WILL_RUN: ${{ github.event_name != 'pull_request' || (github.event.action == 'labeled' && github.event.label.name == 'real-iphone') || (github.event.action == 'synchronize' && contains(github.event.pull_request.labels.*.name, 'real-iphone')) }}
         run: |
           cd "$RUNNER_TEMP/dd/Build/Products"
           app=$(ls -d *-iphoneos/App.app | head -1)
@@ -118,9 +124,47 @@ jobs:
           # Lab tries to sign every bundle (likely its "Failed to sign the iOS application or test bundle", 2026-12-11).
           find "$app" -name '*.dSYM' -prune -exec rm -rf {} +
           find "$app" -maxdepth 3 \( -name '*.framework' -o -name '*.xctest' -o -name '*.appex' -o -name '*.dylib' -o -name '*.bundle' \) | sed "s|^$app/||"
-          # No stand-in signature: an ad-hoc one (also over Apple's XCTest frameworks) didn't get past Test Lab's signing either.
           if find "$app" -name '*.dSYM' | grep -q .; then echo "::error::Debug symbols are still inside the app"; exit 1; fi
           if ls "$app"/*.debug.dylib "$app"/__preview.dylib >/dev/null 2>&1; then echo "::error::The build still has the debug dylib Test Lab can't sign"; exit 1; fi
+          # A real Apple Development signature (alex 2026-12-11, "Sign with your Apple account"), made for this run with the
+          # App Store Connect key the iPhone app build uses, and removed by the "clean" job at the end. Without a registered
+          # iPhone on the account (or without the key) the test goes unsigned, as before.
+          if [ "$WILL_RUN" != true ]; then
+            echo "No iPhone run for this event: not signed."
+          elif [ -n "$ASC_KEY_P8" ] && [ -n "$ASC_KEY_ID" ] && [ -n "$ASC_ISSUER_ID" ]; then
+            s="$RUNNER_TEMP/sign"; mkdir -p "$s"
+            body=$(printf '%s' "$ASC_KEY_P8" | tr -d '\r' | sed -e 's/-----BEGIN PRIVATE KEY-----//' -e 's/-----END PRIVATE KEY-----//' | tr -d ' \n\t')
+            { echo "-----BEGIN PRIVATE KEY-----"; printf '%s\n' "$body" | fold -w 64; echo "-----END PRIVATE KEY-----"; } > "$s/AuthKey.p8"
+            /usr/bin/openssl req -new -newkey rsa:2048 -nodes -keyout "$s/key.pem" -out "$s/csr.pem" -subj "/CN=Trail Finder Real iPhone test" 2>/dev/null
+            set +e; node "$GITHUB_WORKSPACE/ios-test/apple-sign.mjs" make "$s/AuthKey.p8" "$s/csr.pem" "$s"; made=$?; set -e
+            [ -f "$s/ids.json" ] && echo "ids=$(cat "$s/ids.json")" >> "$GITHUB_OUTPUT"
+            rm -f "$s/AuthKey.p8"
+            if [ "$made" = 0 ]; then
+              /usr/bin/openssl x509 -inform DER -in "$s/cert.cer" -out "$s/cert.pem"
+              # macOS's own LibreSSL: a Homebrew OpenSSL 3 .p12 is in a format the keychain can't import.
+              /usr/bin/openssl pkcs12 -export -inkey "$s/key.pem" -in "$s/cert.pem" -out "$s/id.p12" -passout pass:tf
+              kc="$RUNNER_TEMP/tf.keychain-db"
+              security create-keychain -p tf "$kc"
+              security set-keychain-settings -lut 3600 "$kc"
+              security unlock-keychain -p tf "$kc"
+              curl -fsSL -o "$s/wwdr.cer" https://www.apple.com/certificateauthority/AppleWWDRCAG3.cer && security import "$s/wwdr.cer" -k "$kc" -T /usr/bin/codesign || true
+              security import "$s/id.p12" -k "$kc" -P tf -T /usr/bin/codesign
+              security list-keychains -d user -s "$kc" $(security list-keychains -d user | tr -d '"')
+              security set-key-partition-list -S apple-tool:,apple:,codesign: -s -k tf "$kc" >/dev/null
+              ident=$(security find-identity -v -p codesigning "$kc" | awk 'NR==1{print $2}')
+              security cms -D -i "$s/app.mobileprovision" > "$s/profile.plist"
+              /usr/libexec/PlistBuddy -x -c 'Print :Entitlements' "$s/profile.plist" > "$s/ent.plist"
+              /usr/libexec/PlistBuddy -c 'Delete :com.apple.developer.associated-domains' "$s/ent.plist" 2>/dev/null || true
+              cp "$s/app.mobileprovision" "$app/embedded.mobileprovision"
+              find "$app" -depth \( -name '*.framework' -o -name '*.dylib' -o -name '*.xctest' \) -print0 | xargs -0 -I{} codesign --force --timestamp=none --sign "$ident" {}
+              codesign --force --timestamp=none --sign "$ident" --entitlements "$s/ent.plist" "$app"
+              codesign --verify --deep --strict --verbose=2 "$app"
+              codesign -dv "$app" 2>&1 | grep -E 'Authority|TeamIdentifier' | head -3
+              rm -f "$s/key.pem" "$s/id.p12"
+            fi
+          else
+            echo "::warning::No App Store Connect key secrets: the test goes to Test Lab unsigned."
+          fi
           run=$(ls *.xctestrun | head -1)
           python3 "$GITHUB_WORKSPACE/ios-test/set-env.py" "$run" "sports=${SPORTS//,/:}"
           # Only the app (with the test inside) and the .xctestrun: not the build's loose pieces (a second, unsigned copy of
@@ -247,3 +291,30 @@ jobs:
           [ "$code" = 10 ] && { echo "::error::The real iPhone found a problem: see the summary."; exit 1; }
           [ "${{ steps.run.outputs.quota }}" = yes ] && { echo "::warning::Test Lab's free runs for today are used up: no iPhone run today (nothing was charged)."; exit 0; }
           echo "::error::Test Lab didn't finish (code $code): see the log above."; exit 1
+
+  clean:
+    # Removes this run's Apple certificate and profile (ios-test/apple-sign.mjs), after the iPhone run or if anything failed.
+    needs: [build, iphone]
+    if: always() && needs.build.outputs.ids != ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: ios-test
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Remove this run's certificate and profile
+        env:
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+          ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
+          IDS: ${{ needs.build.outputs.ids }}
+        run: |
+          s="$RUNNER_TEMP/sign"; mkdir -p "$s"
+          printf '%s' "$IDS" > "$s/ids.json"
+          body=$(printf '%s' "$ASC_KEY_P8" | tr -d '\r' | sed -e 's/-----BEGIN PRIVATE KEY-----//' -e 's/-----END PRIVATE KEY-----//' | tr -d ' \n\t')
+          { echo "-----BEGIN PRIVATE KEY-----"; printf '%s\n' "$body" | fold -w 64; echo "-----END PRIVATE KEY-----"; } > "$s/AuthKey.p8"
+          node ios-test/apple-sign.mjs clean "$s/AuthKey.p8" "$s"
+          rm -f "$s/AuthKey.p8"
