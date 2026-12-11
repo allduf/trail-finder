@@ -1,0 +1,34 @@
+# English ||| French (Quebec). One line each. The English is the text the app shows, without icons in front or : after.
+# Canadian French check of every sport (2026-12-11): English the phone screens still showed in French.
+Legal light over for today ||| Heures légales de chasse terminées pour aujourd'hui
+Plan a hunting trip: camp, each day's wind and light, seasons on your dates, licences and tags, and the hunt log ||| Planifier un voyage de chasse : le camp, le vent et les heures légales de chaque jour, les saisons à vos dates, les permis et étiquettes, et le journal de chasse
+Plan a moto trip: a route for each day, every rider's bike and fuel range, scenic places on the way, where you sleep, offline ||| Planifier un voyage moto : un trajet pour chaque jour, la moto et l'autonomie d'essence de chaque motocycliste, les endroits panoramiques en chemin, où vous dormez, hors ligne
+Plan a bikepacking or base camp trip: where you sleep each night, your rides, the weather and loam estimate each day, offline ||| Planifier un voyage de vélo-camping ou en camp de base : où vous dormez chaque nuit, vos sorties, la météo et l'estimation du loam chaque jour, hors ligne
+Backcountry ski areas across Canada and in Japan: access, huts, rules, avalanche forecast and terrain ratings ||| Secteurs de ski hors-piste au Canada et au Japon : accès, refuges, règles, prévision d'avalanche et classes de terrain
+Barrier, no vehicles past here ||| Barrière, aucun véhicule au-delà
+Closed to vehicles ||| Fermé aux véhicules
+Gate (open or locked not known) ||| Barrière (ouverte ou verrouillée, inconnu)
+Hide the closures and warnings ||| Cacher les fermetures et avertissements
+Hide the road status and details (roads stay on the map as plain lines) ||| Cacher l'état et les détails des routes (les routes restent sur la carte en lignes simples)
+Road features (zoom in) ||| Éléments de la route (zoomez)
+Change the area the trail search looks in ||| Changer la zone où la recherche de sentiers regarde
+Japan: Michi-no-eki, expressway rest areas, RV parks, onsen, gas, laundries, ferries and roads closed in winter, for a camper van trip ||| Japon : Michi-no-eki, aires de repos d'autoroute, terrains pour VR, onsen, essence, buanderies, traversiers et routes fermées l'hiver, pour un voyage en camionnette aménagée
+Japan: snow depth now and new snow in the last 24 hours at the weather stations (Japan Meteorological Agency) ||| Japon : épaisseur de neige actuelle et neige récente des dernières 24 heures aux stations météo (Agence météorologique du Japon)
+Japan: the official topo map (GSI), with summer trails, huts and contours, on the flat map ||| Japon : la carte topographique officielle (GSI), avec les sentiers d'été, les refuges et les courbes de niveau, sur la carte à plat
+Japanese phrases to show people, emergency numbers and Google Translate ||| Phrases en japonais à montrer, numéros d'urgence et Google Traduction
+Show this ||| Montrer ceci
+Named off-piste lines: chutes, couloirs, faces, glades. Not the groomed runs ||| Lignes hors-piste nommées : cheminées, couloirs, faces, sous-bois. Pas les pistes damées
+lift status, webcams, slackcountry and ||| état des remontées, webcams, slackcountry et
+named chutes, couloirs and faces ||| cheminées, couloirs et faces nommés
+trailheads and parking, huts and campsites, viewpoints, water, slope angle. Tap one for the hikes from it. ||| départs de sentier et stationnements, refuges et campings, points de vue, eau, angle de pente. Touchez-en un pour les randos qui en partent.
+hikes for later. ||| des randos pour plus tard.
+records your track in My hikes. ||| enregistre votre trace dans Mes randos.
+Fraser Valley (Coquitlam to Hope) ||| Vallée du Fraser (Coquitlam à Hope)
+Sunshine Coast (Gibsons to Egmont) ||| Sunshine Coast (Gibsons à Egmont)
+Rossland, Trail & Castlegar ||| Rossland, Trail et Castlegar
+Calgary & the Rockies ||| Calgary et les Rocheuses
+French: every sport's words checked for Québec French, avalanche lines use Avalanche Canada's own French terms, and a few screens that still showed English now show French. ||| Français : les mots de chaque sport ont été vérifiés en français du Québec, les lignes sur les avalanches utilisent les termes français d'Avalanche Canada, et quelques écrans encore en anglais s'affichent maintenant en français.
+Loading the avalanche weather… ||| Chargement de la météo avalanche…
+Skills or jump park ||| Parc d'habiletés ou de sauts
+Pump track or BMX track ||| Pumptrack ou piste de BMX
+Resume ||| Reprendre

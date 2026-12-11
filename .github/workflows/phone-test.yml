@@ -8,7 +8,8 @@ name: Phone test
 # are fetched (see scripts/phone-test.mjs): no resort or club sites, no weather, no Supabase.
 # Next to it, "computer" runs the same steps on the website at computer size (and 3D turning with the mouse), and "switch" (alex 2026-11-22: "test every sport to switch to other sport to see every mode") switches every
 # sport to every other one on the flat map, the 3D map, each map style, and the iPhone and Android apps' native 3D, and
-# fails if anything of the sport before stays (scripts/sport-switch-test.mjs). Screenshots: "switch-test-screenshots".
+# fails if anything of the sport before stays (scripts/sport-switch-test.mjs). Screenshots: "switch-test-screenshots-website"
+# and "-apps".
 # "conditions" (alex 2026-11-27) runs the website through tough conditions: weak, dead and dropping signal, airplane mode,
 # no signal overnight, location off, background, low memory, dark mode, small screens (scripts/conditions-test.mjs).
 on:
@@ -44,11 +45,20 @@ jobs:
         run: node scripts/wording-check.mjs
       - name: Trip planner light reads the chart as Avalanche Canada's does (scripts/avy-chart-test.mjs)
         run: node scripts/avy-chart-test.mjs
+      - name: Japan avalanche bulletins read as the Japan Avalanche Network wrote them (scripts/jan-test.mjs)
+        run: node scripts/jan-test.mjs
       - name: Version number, What's new and French as the website gets them (scripts/stamp.mjs)
         run: node scripts/stamp.mjs --test
       - name: Trim the scripts as the website gets them (scripts/trim-site.mjs)
         # The publish trims comments and spaces (alex 2026-11-26), so the tests run on that same trimmed copy.
         run: node scripts/trim-site.mjs . --strict
+      - name: Keep the test browser between runs
+        # Its download comes from this pull request's cache on a re-run or a later push (alex 2026-12-10: faster, steadier
+        # checks). The browser's system files still come from Ubuntu below.
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-1.48.2-${{ runner.os }}-webkit
       - name: Install the test browser
         # The runner's Ubuntu mirror (azure.archive.ubuntu.com) stopped sending files on 2026-11-11 and the install
         # hung until the 25 min limit, twice. The browser's system files come from the main Ubuntu mirror instead, and
@@ -80,13 +90,16 @@ jobs:
           path: phone-test-shots
           retention-days: 14
 
-  computer:
+  computer-site:
+    name: computer (website)
     # The website at computer size (alex 2026-11-25: its own line next to "phone", so a problem shows where it is), with
     # the same steps as "phone" (alex 2026-11-25: "can we test the same test on the computer test?"): wording check,
     # version and French build, then every sport at 1440 x 900 with a mouse (side panel and ☰ Menu instead of the bottom
     # bar, Layers, 3D, Skiing's 3D ground), the website opening Skiing on Winter, My rides, the sign-in check, and turning
     # Skiing's 3D map with the mouse (alex's recording 2026-11-24). Only the phone apps' checks ("App builds") stay in
-    # "phone". scripts/phone-test.mjs PART=computer.
+    # "phone". scripts/phone-test.mjs PART=computer. Its speed check runs beside it (computer-speed), and "computer" (the
+    # required check) passes only when both passed (alex 2026-12-10: faster, steadier checks; one after the other they
+    # took 34 min, side by side about 17).
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     steps:
@@ -103,6 +116,13 @@ jobs:
       - name: Trim the scripts as the website gets them (scripts/trim-site.mjs)
         # The publish trims comments and spaces (alex 2026-11-26), so the tests run on that same trimmed copy.
         run: node scripts/trim-site.mjs . --strict
+      - name: Keep the test browser between runs
+        # Its download comes from this pull request's cache on a re-run or a later push (alex 2026-12-10: faster, steadier
+        # checks). The browser's system files still come from Ubuntu below.
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-1.48.2-${{ runner.os }}-webkit
       - name: Install the test browser
         # The same mirror fixes as the phone job above.
         run: |
@@ -120,30 +140,6 @@ jobs:
           # 2026-11-26: the test program itself ran out of memory at Node's default 2 GB during Skiing 3D at 1440 x 900
           # (PR #953). The runner has 16 GB; 4 GB gives the 3D steps room.
           NODE_OPTIONS: --max-old-space-size=4096
-      # Speed and memory against main (alex 2026-12-01, after the computer's 3D turning lag went unnoticed for weeks and
-      # Skiing 3D crashed iPhones for memory): opening, turning and moving Skiing's 3D map, and Skiing 3D's memory, main
-      # and this change one after the other (scripts/speed-check.mjs). Fails when this change is clearly slower or heavier.
-      # Chromium: the browser that lets a test read memory and time the page's work. About 5 min.
-      - name: Get main to compare with
-        if: "!cancelled() && github.ref != 'refs/heads/main'"
-        uses: actions/checkout@v4
-        with:
-          ref: main
-          path: speed-base
-      - name: Not slower or heavier than main
-        if: "!cancelled() && github.ref != 'refs/heads/main'"
-        run: |
-          # main as the website gets it, like this change above (version tags, French, What's new, trimmed)
-          (cd speed-base && node scripts/stamp.mjs --test && node scripts/trim-site.mjs . --strict)
-          npx playwright install --with-deps chromium
-          # Skiing's home squares (data/ski-home/) from the data copy's ski.json when the data job hasn't written them
-          # yet, so a change to how they load is timed on them (main's winter.js reads ski.json either way).
-          if [ ! -d data/ski-home ] && [ -f data/ski.json ]; then node scripts/ski-home.mjs; fi
-          node scripts/speed-check.mjs
-        env:
-          BASE: speed-base
-          ROUNDS: "1"
-          OUT: computer-test-shots/speed
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -151,9 +147,92 @@ jobs:
           path: computer-test-shots
           retention-days: 14
 
+  computer-speed:
+    # Speed and memory against main (alex 2026-12-01, after the computer's 3D turning lag went unnoticed for weeks and
+    # Skiing 3D crashed iPhones for memory): opening, turning and moving Skiing's 3D map, and Skiing 3D's memory, main
+    # and this change one after the other (scripts/speed-check.mjs). Fails when this change is clearly slower or heavier.
+    # Chromium: the browser that lets a test read memory and time the page's work. About 16 min. Its own machine since
+    # 2026-12-10, beside the computer-size test (it ran after it in the same job): the same check and rounds as before.
+    name: computer (speed)
+    if: github.ref != 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - name: Add the data jobs' files
+        run: bash scripts/site-data.sh get
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - name: Version number, What's new and French as the website gets them (scripts/stamp.mjs)
+        run: node scripts/stamp.mjs --test
+      - name: Trim the scripts as the website gets them (scripts/trim-site.mjs)
+        # The publish trims comments and spaces (alex 2026-11-26), so the check times that same trimmed copy.
+        run: node scripts/trim-site.mjs . --strict
+      - name: Keep the test browser between runs
+        # Its download comes from this pull request's cache on a re-run or a later push (alex 2026-12-10: faster, steadier
+        # checks). The browser's system files still come from Ubuntu below.
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-1.48.2-${{ runner.os }}-chromium
+      - name: Install the test browser
+        # The same mirror fixes as the phone job above.
+        run: |
+          sudo sed -i -E 's#http://[a-z0-9.-]+\.archive\.ubuntu\.com/ubuntu#http://archive.ubuntu.com/ubuntu#g; s#mirror\+file:/etc/apt/apt-mirrors\.txt#http://archive.ubuntu.com/ubuntu/#g' /etc/apt/sources.list.d/*.sources /etc/apt/sources.list 2>/dev/null || true
+          [ -f /etc/apt/apt-mirrors.txt ] && echo "http://archive.ubuntu.com/ubuntu/" | sudo tee /etc/apt/apt-mirrors.txt >/dev/null || true
+          printf 'Acquire::http::Timeout "15";\nAcquire::Retries "3";\n' | sudo tee /etc/apt/apt.conf.d/99tf-timeout >/dev/null
+          printf 'Acquire::Languages "none";\nAcquire::IndexTargets::deb::CNF::DefaultEnabled "false";\n' | sudo tee /etc/apt/apt.conf.d/99tf-lean >/dev/null
+          npm install --no-save --no-package-lock playwright@1.48.2
+          npx playwright install --with-deps chromium
+      - name: Get main to compare with
+        uses: actions/checkout@v4
+        with:
+          ref: main
+          path: speed-base
+      - name: Not slower or heavier than main
+        run: |
+          # main as the website gets it, like this change above (version tags, French, What's new, trimmed)
+          (cd speed-base && node scripts/stamp.mjs --test && node scripts/trim-site.mjs . --strict)
+          # Skiing's home squares (data/ski-home/) from the data copy's ski.json when the data job hasn't written them
+          # yet, so a change to how they load is timed on them (main's winter.js reads ski.json either way).
+          if [ ! -d data/ski-home ] && [ -f data/ski.json ]; then node scripts/ski-home.mjs; fi
+          node scripts/speed-check.mjs
+        env:
+          BASE: speed-base
+          ROUNDS: "1"
+          OUT: speed-check-shots
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: speed-check-screenshots
+          path: speed-check-shots
+          retention-days: 14
+
+  computer:
+    # The required check: the computer-size test passed, and so did its speed check (which doesn't run on main: there is
+    # nothing to compare with). A part that failed, was cancelled or didn't start fails it.
+    needs: [computer-site, computer-speed]
+    if: always()
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Both parts passed
+        run: |
+          echo "computer (website): ${{ needs.computer-site.result }}, computer (speed): ${{ needs.computer-speed.result }}"
+          test "${{ needs.computer-site.result }}" = success
+          if [ "${{ github.ref }}" = refs/heads/main ]; then exit 0; fi
+          test "${{ needs.computer-speed.result }}" = success
+
   switch:
-    # Every sport to every other sport (scripts/sport-switch-test.mjs), beside the phone test so that one stays quick:
-    # about 20 min in WebKit.
+    # Every sport to every other sport (scripts/sport-switch-test.mjs), beside the phone test so that one stays quick.
+    # In two parts side by side (alex 2026-12-10: faster, steadier checks): one after the other they took 33 min (flat
+    # and 3D 9 min, map styles 8, iPhone app 8, Android app 8), now about 17. Each part is the same test on its own MODES.
+    name: switch (${{ matrix.modes }})
+    strategy:
+      fail-fast: false
+      matrix:
+        modes: ["2d,3d,styles", "ios,android"]
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     steps:
@@ -166,6 +245,13 @@ jobs:
       - name: Trim the scripts as the website gets them (scripts/trim-site.mjs)
         # The publish trims comments and spaces (alex 2026-11-26), so the tests run on that same trimmed copy.
         run: node scripts/trim-site.mjs . --strict
+      - name: Keep the test browser between runs
+        # Its download comes from this pull request's cache on a re-run or a later push (alex 2026-12-10: faster, steadier
+        # checks). The browser's system files still come from Ubuntu below.
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-1.48.2-${{ runner.os }}-webkit
       - name: Install the test browser
         # The same mirror fixes as the phone job above.
         run: |
@@ -180,10 +266,11 @@ jobs:
         run: node scripts/sport-switch-test.mjs
         env:
           OUT: switch-test-shots
+          MODES: ${{ matrix.modes }}
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: switch-test-screenshots
+          name: switch-test-screenshots-${{ matrix.modes == 'ios,android' && 'apps' || 'website' }}
           path: switch-test-shots
           retention-days: 14
 
@@ -206,6 +293,13 @@ jobs:
         run: node scripts/stamp.mjs --test
       - name: Trim the scripts as the website gets them (scripts/trim-site.mjs)
         run: node scripts/trim-site.mjs . --strict
+      - name: Keep the test browser between runs
+        # Its download comes from this pull request's cache on a re-run or a later push (alex 2026-12-10: faster, steadier
+        # checks). The browser's system files still come from Ubuntu below.
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-1.48.2-${{ runner.os }}-webkit-chromium
       - name: Install the test browser
         # The same mirror fixes as the phone job above.
         run: |

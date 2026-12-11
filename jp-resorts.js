@@ -101,6 +101,11 @@ dialog.jr-dlg .jr-x { position: absolute; top: 10px; right: 10px; width: 36px; h
 dialog.jr-dlg .jr-btns { display: flex; flex-wrap: wrap; gap: 6px; margin: 4px 0 8px; }
 dialog.jr-dlg .jr-btns button, dialog.jr-dlg .jr-btns a { min-height: 40px; padding: 8px 14px; border-radius: 999px; border: 1px solid var(--line); background: var(--chip); color: var(--fg); font: inherit; font-size: .88rem; font-weight: 600; cursor: pointer; text-decoration: none; display: inline-flex; align-items: center; }
 dialog.jr-dlg .jr-btns .go { background: #1d2b3a; border-color: #1d2b3a; color: #fff; }
+dialog.jr-dlg .jr-h3 { margin: 8px 0 4px; font-size: .95rem; }
+dialog.jr-dlg .jr-lifts { list-style: none; margin: 0 0 6px; padding: 0; font-size: .86rem; }
+dialog.jr-dlg .jr-lifts li { padding: 5px 0; border-bottom: 1px solid var(--line); }
+dialog.jr-dlg .jr-st { display: inline-block; padding: 0 7px; border-radius: 999px; background: var(--chip); font-size: .78rem; font-weight: 700; }
+dialog.jr-dlg .jr-h, dialog.jr-dlg .jr-c { color: var(--muted); font-size: .8rem; }
 dialog.jr-dlg .jr-foot { margin: 6px 0 0; font-size: .8rem; color: var(--muted); line-height: 1.4; }
 `;
   document.head.appendChild(css);
@@ -158,6 +163,47 @@ dialog.jr-dlg .jr-foot { margin: 6px 0 0; font-size: .8rem; color: var(--muted);
   let lastSki = isSki();
   new MutationObserver(() => { if (isSki() !== lastSki) { lastSki = isSki(); later(); } }).observe(document.body, { attributes: true, attributeFilter: ["class"] });
 
+  // ---------- live lift status ----------
+  // alex's Japan trip (2026-12-10): many Japanese resorts post their lift status through one system (yukiyama, the
+  // resorts' own status pages read from it; open to other sites). Unofficial and undocumented: shown as the resort's
+  // status with its time, saved on the device for no signal, never as "open". Ask its owner before the public launch.
+  // [rule on the resort's English or Japanese name, yukiyama ski area id] (checked by lift names, 2026-12-10).
+  const LIVE = [[/hirafu/i, 390], [/hanazono/i, 379], [/niseko village/i, 394], [/^annupuri|niseko annupuri/i, 393], [/kiroro/i, 392],
+    [/happo/i, 229], [/iwatake/i, 228], [/tsugaike/i, 227], [/hakuba ?47/i, 252], [/goryu/i, 230], [/cortina/i, 251],
+    [/suginohara|杉ノ原/i, 150], [/akakura kanko|赤倉観光/i, 128], [/^kagura$/i, 133], [/naeba|苗場/i, 132]];
+  // Kagura's one feed lists all three of its areas (Mitsumata, Kagura, Tashiro): every Kagura card shows it, said so.
+  const liveId = (r) => { if (r.part === "Kagura") return 133; const hit = LIVE.find(([re]) => re.test(r.name || "") || re.test(r.ja || "")); return hit ? hit[1] : 0; };
+  const YK = "https://web-api.yukiyama.biz/web-api/latest-facility/backward?facilityType=lift&skiareaId=";
+  const WORD = { OPERATING: "Running", STANDBY: "Standby", SUSPENDED: "Not running", TODAY_CLOSED: "Closed today" };
+  // A status stays until the resort changes it, so a day-old change can still be today's. In season lifts change every
+  // day: a newest change older than a week means the feed isn't kept now (before the season, or stopped): no list.
+  const STALE_H = 7 * 24;
+  const sig = () => { if (AbortSignal.timeout) return AbortSignal.timeout(8000); const c = new AbortController(); setTimeout(() => c.abort(), 8000); return c.signal; };
+  const liftSaved = (id) => { try { const v = JSON.parse(localStorage.getItem("tf:jpLift:" + id) || "null"); return v && Array.isArray(v.lifts) && v.at > 0 && Date.now() - v.at < 48 * 3600e3 ? v : null; } catch { return null; } };
+  async function liftsOf(id) {
+    const get = (lang) => fetch(`${YK}${id}&lang=${lang}`, { cache: "no-cache", signal: sig() }).then((x) => { if (!x.ok) throw new Error(x.status); return x.json(); }).then((j) => (Array.isArray(j && j.results) ? j.results : []));
+    const en = await get("en");
+    if (!en.length) return { at: Date.now(), lifts: [] };
+    // Some resorts give no English names: the Japanese ones. Still nameless = a failed reading (the saved copy stays).
+    const ja = en.some((l) => !String(l.name || "").trim()) ? await get("ja") : [];
+    const lifts = en.map((l) => ({ n: String(l.name || "").trim() || String((ja.find((x) => x.id === l.id) || {}).name || "").trim(), s: String(l.status || ""), from: l.start_time || "", to: l.end_time || "", c: String(l.comment || "").trim(), u: l.updateDate || "" }));
+    if (lifts.some((l) => !l.n)) throw new Error("names");
+    const v = { at: Date.now(), lifts };
+    try { localStorage.setItem("tf:jpLift:" + id, JSON.stringify(v)); } catch {}
+    return v;
+  }
+  // Japan time, like the lift hours the resorts give; the year once it isn't this one.
+  const when = (t) => { const d = new Date(t); return d.toLocaleString(window.tfLang && window.tfLang.lang === "fr" ? "fr-CA" : "en-CA", { timeZone: "Asia/Tokyo", month: "short", day: "numeric", hour: "numeric", minute: "2-digit", ...(Date.now() - d > 300 * 864e5 ? { year: "numeric" } : {}) }); };
+  // saved: a copy kept on the device (shown with its time while reading, or when the reading failed).
+  function liftsHtml(v, failed, saved, kagura) {
+    if (!v) return `<p class="jr-sub">${failed ? "Lift status couldn't be read (no connection, or the resort's system didn't answer)." : "Reading the lift status…"}</p>`;
+    if (!v.lifts.length) return `<p class="jr-sub">The resort's status system lists no lifts just now.</p>`;
+    const newest = v.lifts.map((l) => Date.parse(l.u) || 0).reduce((a, b) => Math.max(a, b), 0);
+    if (newest && Date.now() - newest > STALE_H * 3600e3) return `<p class="jr-sub"><span>The resort's status system has no recent status</span> (<span>last change</span> ${esc(when(newest))} <span>Japan time</span>).</p>`;
+    return `${kagura ? `<p class="jr-sub">All three Kagura areas (Mitsumata, Kagura, Tashiro).</p>` : ""}<ul class="jr-lifts">${v.lifts.map((l) => `<li><b>${esc(l.n)}</b> <span class="jr-st">${esc(WORD[l.s] || "Status not given")}</span>${l.from && l.to ? ` <span class="jr-h">${esc(l.from)}-${esc(l.to)}</span>` : ""}${l.c ? `<br><span class="jr-c">${esc(l.c)}</span>` : ""}</li>`).join("")}</ul>
+      <p class="jr-foot">${saved ? `<span>Saved copy from</span> ${esc(when(v.at))} <span>Japan time</span>${failed ? "" : " (<span>reading the latest…</span>)"}. ` : ""}<span>As the resort's status system gives it</span>${newest ? ` (<span>last change</span> ${esc(when(newest))} <span>Japan time</span>)` : ""}. <span>It can be late or wrong: check at the resort.</span></p>`;
+  }
+
   // ---------- the resort's card ----------
   const dlg = document.createElement("dialog");
   dlg.className = "jr-dlg";
@@ -175,10 +221,14 @@ dialog.jr-dlg .jr-foot { margin: 6px 0 0; font-size: .8rem; color: var(--muted);
         <button type="button" class="go" data-show>Show the whole resort</button>
         ${r.page ? `<a href="${esc(/^https?:/.test(r.page) ? r.page : "https://" + r.page)}" target="_blank" rel="noopener">Resort website ↗</a>` : ""}
       </div>
-      <p class="jr-foot">Opening dates, hours, lift status and tickets: check the resort's own website. Resort name and lifts from OpenStreetMap${r.part || FIXED.has(r.name) ? ", names checked against the resort's website" : ""}.</p>`;
+      ${liveId(r) ? `<h3 class="jr-h3">Lift status</h3><div class="jr-live">${liftsHtml(liftSaved(liveId(r)), false, true, r.part === "Kagura")}</div>` : ""}
+      <p class="jr-foot">${liveId(r) ? "Opening dates and tickets" : "Opening dates, hours, lift status and tickets"}: check the resort's own website. Resort name and lifts from OpenStreetMap${r.part || FIXED.has(r.name) ? ", names checked against the resort's website" : ""}.</p>`;
     dlg.querySelector(".jr-x").onclick = () => dlg.close();
     dlg.querySelector("[data-show]").onclick = () => { dlg.close(); map.fitBounds(r.box.pad(0.15), { maxZoom: 15 }); };
     if (!dlg.open) dlg.showModal();
+    // The live status after the card shows (2 s rule: the card never waits on the network).
+    const id = liveId(r), box = dlg.querySelector(".jr-live");
+    if (id && box) liftsOf(id).then((v) => { if (box.isConnected) box.innerHTML = liftsHtml(v, false, false, r.part === "Kagura"); }).catch(() => { if (box.isConnected) box.innerHTML = liftsHtml(liftSaved(id), true, true, r.part === "Kagura"); });
   }
   const FIXED = new Set(Object.values(FIX).map((f) => f.name).filter(Boolean));
 

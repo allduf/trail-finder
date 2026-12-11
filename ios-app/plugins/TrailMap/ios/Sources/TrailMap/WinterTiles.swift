@@ -18,7 +18,10 @@ final class WinterTiles: NSObject {
         "https://trailfinder-w1-0.pages.dev/trail-finder-winter/blocks.json",
         "https://trailfinder-w2-0.pages.dev/trail-finder-winter2/blocks.json",
         "https://trailfinder-sharp-0.pages.dev/trail-finder-winter2/sharp.json",
-        "https://trailfinderapp.ca/data/sharp-canada.json"
+        "https://trailfinderapp.ca/data/sharp-canada.json",
+        // Sharpened squares on the R2 photo site (photos.trailfinderapp.ca, sharp-r2.yml, 2026-12-10): checked first,
+        // so squares can move there from the Pages sites with no new app build.
+        "https://trailfinderapp.ca/data/sharp-r2.json"
     ]
     private static let sharpRev = "?r=3"   // SHARP_REV in map3d.js: bump both when the sharpened squares are rebuilt
 
@@ -27,6 +30,7 @@ final class WinterTiles: NSObject {
     private var some: [String: (Int, Int)] = [:]   // zoom 6-10 tile "z/x/y" -> how many squares under it on each site
     private var sharpWest: Set<Int> = []       // sharpened squares on trailfinder-sharp-0..9
     private var sharpCa: Set<Int> = []         // sharpened squares on trailfinder-sharpca-0..47
+    private var sharpR2: Set<Int> = []         // sharpened squares on photos.trailfinderapp.ca (R2)
     private var loaded = false
     private var waiting: [(Bool) -> Void] = []
 
@@ -201,6 +205,7 @@ final class WinterTiles: NSObject {
                 let west = (got[2] ?? []).filter { $0.count == 2 }.map { $0[0] * 4096 + $0[1] }
                 self.sharpWest = Set(west)
                 self.sharpCa = Set((got[3] ?? []).filter { $0.count == 2 }.map { $0[0] * 4096 + $0[1] }).subtracting(self.sharpWest)
+                self.sharpR2 = Set((got[4] ?? []).filter { $0.count == 2 }.map { $0[0] * 4096 + $0[1] })
                 self.loaded = true
                 self.stale = kept
             }
@@ -251,6 +256,7 @@ final class WinterTiles: NSObject {
         case "s":      // sharpBase in map3d.js
             guard z >= 11 && z <= 15 else { return nil }
             lock.lock(); defer { lock.unlock() }
+            if sharpR2.contains(sq) { return URL(string: "https://photos.trailfinderapp.ca/trail-finder-winter2/\(z)/\(x)/\(y).webp\(Self.sharpRev)") }
             let site: String
             if sharpCa.contains(sq) { site = "trailfinder-sharpca-\((bx * 31 + by) % 48)" }
             else if sharpWest.contains(sq) { site = "trailfinder-sharp-\((bx * 31 + by) % 10)" }

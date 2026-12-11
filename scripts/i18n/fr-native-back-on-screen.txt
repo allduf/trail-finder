@@ -1,1 +1,1 @@
-iPhone: the map draws again when you come back to the app (after Control Center, a call or another app), instead of staying blank. ||| iPhone : la carte se redessine quand vous revenez dans l'app (après le centre de contrôle, un appel ou une autre app), au lieu de rester vide.
+iPhone: the map draws again when you come back to the app (after Control Center, a call or another app), instead of staying blank. ||| iPhone : la carte se redessine quand vous revenez dans l'appli (après le centre de contrôle, un appel ou une autre appli), au lieu de rester vide.

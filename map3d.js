@@ -1874,6 +1874,11 @@
   // data/sharp-canada.json and built by .github/workflows/sharp-canada.yml onto 48 sites, k = (x * 31 + y) % 48 of the
   // zoom-11 square. A square that came out empty (all cloud) just 404s: the plain Winter photo shows there.
   const sharpCaSite = (x11, y11) => `https://trailfinder-sharpca-${(x11 * 31 + y11) % 48}.pages.dev/trail-finder-winter2/`;
+  // The mountains between ski spots (Outmap comparison I1, alex 2026-12-10: "start working on all the improvement"):
+  // ~600 more squares (Coast Mountains, Cascades and Coquihalla, Monashees, Selkirks, Purcells, the Rockies up to
+  // Jasper, the Chic-Chocs, the Laurentians), listed in data/sharp-r2.json and built by .github/workflows/sharp-r2.yml
+  // onto the R2 photo site (no 20,000-file limit). Checked first, so squares can move there from the Pages sites.
+  const SHARP_R2 = "https://photos.trailfinderapp.ca/trail-finder-winter2/";
   // ---------- Winter photos for all of Canada, far view ----------
   // alex 2026-11-11 (3D zoomed out over BC and the Yukon: "can we add winter map there", then "should we do the same
   // for the rest of Canada?"): the Winter photos above are only built in squares around ski spots, so zoomed out they
@@ -1954,18 +1959,24 @@
       return b ? { data: b } : noTile();
     });
   }
-  let sharpBlocks = null;
+  let sharpBlocks = null, r2Blocks = null;
   const sharpList = (u) => fetch(u).then((r) => r.ok ? r.json() : []).then((a) => a.map(([x, y]) => x + "/" + y)).catch(() => []);
+  // The R2 list alone (the site's own small file): enough for the squares with no 10 m Winter photo, so their empty
+  // neighbours never wait on the Pages sites' lists.
+  const loadR2 = () => r2Blocks || (r2Blocks = sharpList(new URL("data/sharp-r2.json", location.href).href).then((a) => new Set(a)));
   const loadSharp = () => sharpBlocks || (sharpBlocks = Promise.all([sharpList(tfWinterShard(new URL(SHARP + "sharp.json", location.href).href, 0, 0, 0)),
-    sharpList(new URL("data/sharp-canada.json", location.href).href)]).then(([west, ca]) => {
+    sharpList(new URL("data/sharp-canada.json", location.href).href), loadR2()]).then(([west, ca, r2]) => {
     const all = new Set(west), more = new Set();
     for (const k of ca) if (!all.has(k)) { all.add(k); more.add(k); }
+    for (const k of r2) all.add(k);
     all.ca = more;
+    all.r2 = r2;
     return all;
   }));
-  // Where tile z/x/y's sharpened photos are: the Sea to Sky / Revelstoke to Banff sites, or the rest of Canada's.
+  // Where tile z/x/y's sharpened photos are: the R2 photo site, the Sea to Sky / Revelstoke to Banff sites, or the rest of Canada's.
   const sharpBase = (sharp, z, x, y) => {
     const bx = x >> (z - 11), by = y >> (z - 11);
+    if (sharp && sharp.r2 && sharp.r2.has(bx + "/" + by)) return SHARP_R2;
     return sharp && sharp.ca && sharp.ca.has(bx + "/" + by) ? sharpCaSite(bx, by) : (z >= 15 ? SHARP : tfSharpSite(z, x, y));
   };
   const hasSharp = (sharp, z, x, y) => z >= 15 && !!sharp && sharp.has((x >> (z - 11)) + "/" + (y >> (z - 11)));
@@ -1985,6 +1996,28 @@
   const SHARP_MID = [11, 12, 13, 14];
   // The site to take zoom-11-14 tile z/x/y from, or null (not a sharpened square).
   const sharpMid = (sharp, z, x, y) => SHARP_MID.includes(z) && !!sharp && sharp.has((x >> (z - 11)) + "/" + (y >> (z - 11))) ? sharpBase(sharp, z, x, y) : null;
+  // Sharpened squares with no 10 m Winter photo under them (the mountains between ski spots, data/sharp-r2.json): zooms
+  // 11-15 are the sharpened tile itself (closer in, the zoom-15 one cut and enlarged by the caller), its cloudy holes
+  // see-through over the far-view photo. The tile's address, or null.
+  // r2: loadR2()'s list.
+  const sharpOnlyUrl = (r2, z, x, y) => z >= 11 && z <= 15 && !!r2 && r2.has((x >> (z - 11)) + "/" + (y >> (z - 11)))
+    ? `${SHARP_R2}${z}/${x}/${y}.webp${SHARP_REV}` : null;
+  // One download per tile even when several closer tiles are cut from it at once (zoom 16 on the flat map).
+  const sharpOnlyAsked = new Map();
+  const sharpOnlyBytes = async (z, x, y, signal) => {
+    if (z < 11 || z > 15) return null;
+    const u = sharpOnlyUrl(await loadR2(), z, x, y);
+    if (!u) return null;
+    let p = sharpOnlyAsked.get(u);
+    if (!p) {
+      p = fetch(u).then((r) => r.ok ? r.arrayBuffer() : null).catch(() => null);
+      sharpOnlyAsked.set(u, p);
+      p.then(() => setTimeout(() => sharpOnlyAsked.delete(u), 5000));
+    }
+    const b = await p;
+    if (signal && signal.aborted) throw new DOMException("aborted", "AbortError");
+    return b;
+  };
   // The shrinking is done in the winter-fill.js workers (sharp: in their message), off the page: on the page it was
   // 16 pictures decoded and shrunk per tile while the map moved, and dragging the 3D map near Squamish and Whistler
   // drew about 2 frames a second (alex's recording, 2026-11-08: "really slow").
@@ -2011,7 +2044,10 @@
     photoProtocol("tfwinterphoto", async (params, abort) => {
       const [z, x, y] = params.url.replace("tfwinterphoto://", "").split("/").map(Number);
       const have = await loadWinterBlocks();
-      if (!anyWinter(have, z, x, y)) return noTile();
+      if (!anyWinter(have, z, x, y)) {
+        const b = await sharpOnlyBytes(z, x, y, abort.signal);
+        return b ? { data: b } : noTile();
+      }
       const sharp = sharpMid(await loadSharp(), z, x, y);
       const m = await fillTile(z, x, y, covered(have, z, x, y), abort, winterSite(have, z, x, y), sharp).catch((e) => { if (abort.signal.aborted) throw e; return { none: true }; });
       if (m.miss14) { const b = (x >> 3) + "/" + (y >> 3); missing14.set(b, (missing14.get(b) || 0) + 1); }
@@ -2073,10 +2109,15 @@
         const add = (z, x, y) => { if (anyWinter(have, z, x, y)) { tiles.push(tfWinterShard(new URL(`${winterSite(have, z, x, y)}${z}/${x}/${y}.webp`, location.href).href, z, x, y)); photos++; } };
         for (let z = 6; z <= 10; z++) for (let x = tileX(b[1], z) - 1; x <= tileX(b[3], z) + 1; x++) for (let y = tileY(b[2], z) - 1; y <= tileY(b[0], z) + 1; y++) add(z, x, y);
         each(11, 14, add);
+        const r2 = await loadR2();
+        // Sharpened-only squares (no 10 m Winter photo there): their own zooms 11-14.
+        let only = 0;
+        each(11, 14, (z, x, y) => { const u = !anyWinter(have, z, x, y) && sharpOnlyUrl(r2, z, x, y); if (u) { tiles.push(u); photos++; only++; } });
+        if (only && dz < 15) data.push(new URL("data/sharp-r2.json", location.href).href);
         if (dz >= 15) {
           const sharp = await loadSharp().catch(() => null);
           if (sharp) {
-            data.push(tfWinterShard(new URL(SHARP + "sharp.json", location.href).href, 0, 0, 0), new URL("data/sharp-canada.json", location.href).href);
+            data.push(tfWinterShard(new URL(SHARP + "sharp.json", location.href).href, 0, 0, 0), new URL("data/sharp-canada.json", location.href).href, new URL("data/sharp-r2.json", location.href).href);
             each(15, 15, (z, x, y) => { if (hasSharp(sharp, z, x, y)) { tiles.push(tfWinterShard(new URL(`${sharpBase(sharp, z, x, y)}${z}/${x}/${y}.webp${SHARP_REV}`, location.href).href, z, x, y)); photos++; } });
           }
         }
@@ -2228,7 +2269,9 @@
   // Since 2026-11-11 the far-view photos of all of Canada (wideBytes) are under them up to zoom 13, as on the 3D map.
   window.tfWinterTile = async (z, x, y, signal) => {
     const own = await winterOwnTile(z, x, y, signal);
-    if (z > WIDE_TOP || (own && z >= 11)) return own;   // zoom 11 and up, a square's tile covers all of it
+    // Zoom 11 and up, a square's tile covers all of it; a sharpened-only square's keeps its cloudy holes see-through,
+    // so the far-view photo still goes under it.
+    if (z > WIDE_TOP || (own && z >= 11 && anyWinter(await loadWinterBlocks(), z, x, y))) return own;
     const wide = await widePicture(z, x, y, signal).catch((e) => { if (signal && signal.aborted) throw e; return null; });
     if (!wide || !own) return own || wide;
     const cv = new OffscreenCanvas(256, 256), cx = cv.getContext("2d");
@@ -2238,8 +2281,20 @@
   };
   const winterOwnTile = async (z, x, y, signal, native = false) => {
     if (z < 6) return null;
-    const have = await loadWinterBlocks();
-    if (!anyWinter(have, z, x, y)) return null;
+    const [have] = await Promise.all([loadWinterBlocks(), loadR2()]);   // both small; asked together, not one after the other
+    if (!anyWinter(have, z, x, y)) {
+      // A sharpened-only square: zooms 11-15 as they are, closer in the zoom-15 tile cut and enlarged. Not for the
+      // phones' own 3D map: its "sharp" layer already draws these photos.
+      if (native) return null;
+      const k = Math.max(0, z - 15), b = await sharpOnlyBytes(z - k, x >> k, y >> k, signal);
+      const pic = b && await createImageBitmap(new Blob([b])).catch(() => null);   // not a picture (a bad answer): none
+      if (!pic || !k) return pic || null;
+      const n = 1 << k, size = pic.width / n, cv = new OffscreenCanvas(256, 256), cx = cv.getContext("2d");
+      cx.imageSmoothingQuality = "high";
+      cx.drawImage(pic, (x % n) * size, (y % n) * size, size, size, 0, 0, 256, 256);
+      drop(pic);
+      return createImageBitmap(cv);
+    }
     const abort = { signal }, site = winterSite(have, z, x, y);
     if (z >= 15) {
       // The close-up keeps last winter's cloudy holes see-through (on the 3D map the filled Winter photo is under it):
@@ -2402,6 +2457,7 @@
   // own 2048 px x 30 (~960 MB). A view that needs more than 16 stays at 1024 px.
   const DESK_SHARPEN_MS = 800;
   let rttGen = 0;   // spreadPaints lets go of the pictures it held back when the buffers are rebuilt
+  let spreadForget = null;   // spreadPaints: a source tile changed: the pictures kept for ground out of view over it are out of date
   let spreadHold = null;   // spreadPaints: keep showing this piece's picture until its turn to be painted again
   let spreadCancel = null;   // spreadPaints: pieces waiting to be sharpened keep their picture (a move began)
   const objSize = (o) => (o && o.fbo && o.fbo.width) || 0;
@@ -2694,11 +2750,27 @@
   // lag", desktop recording): ground new in view is still painted at once, a photo arriving for ground already shown
   // waits a few frames, so each frame of the turn is quicker. When the map stops, PAINTS_PER_FRAME again.
   const paintsNow = () => (!PHONE && gl && gl.isMoving && gl.isMoving() ? 1 : PAINTS_PER_FRAME);
+  // Computers, while the map is turned or moved (alex's recording 2026-12-10 on the version without the graphics card
+  // waits: "adv working better but skiing and mtb still laging", "i dont want any of them lagging"; the worst frames
+  // were 54 to 60 ms with 4 to 8 pieces of ground painted in them, 15 in one frame tilting to the horizon, and 47 to 55
+  // frames a second in between with a piece painted again in nearly every frame):
+  //  - ground that left the view keeps its painted picture for as long as its buffer isn't needed for other ground
+  //    (MapLibre drops the piece itself the frame it leaves): turned or tilted back into view, it shows that picture
+  //    again instead of being painted from nothing, as long as MapLibre finds the same photos and lines under it;
+  //  - ground already shown that only needs painting again (a photo that arrived, a finer or coarser photo as the
+  //    camera's distance changes) waits while a turn by hand has frames running late (LATE times the screen's own
+  //    pace or more apart), at least one every LATE_EVERY
+  //    frames; with frames on time, one a frame as before. All of it is painted as soon as the map is still.
+  // Ground never painted before is still painted in the frame it appears: nothing else can be shown in its place.
+  const LATE = 1.2, LATE_EVERY = 3, GONE_MAX = 96;
   function spreadPaints() {
     const rtt = gl && gl.painter && gl.painter.renderToTexture, tm = gl && gl.terrain && gl.terrain.tileManager;
     if (!rtt || !tm || rtt.tfSpread || typeof rtt.prepareForRender !== "function" || typeof tm.freeRtt !== "function") return;
     rtt.tfSpread = true;
     let old = new WeakMap(), gen = rttGen;   // piece of ground -> the painted picture it showed before MapLibre let it go
+    let gone = new Map(), last = [], rush = false;         // computers: ground that left the view (tile key) -> its picture; last frame's ground
+    const live = (objs, r) => !!(r && r.length && objs && r.every((x) => x && objs[x.id] && objs[x.id].stamp === x.stamp));
+    spreadForget = (id) => { if (!id) return gone.clear(); for (const [k, g] of gone) if (g.id.equals(id) || g.id.isChildOf(id) || id.isChildOf(g.id)) gone.delete(k); };
     spreadHold = (t) => { if (t.rtt && t.rtt.length) old.set(t, t.rtt); };
     // Computers: a move began before the sharpen was done (deskMoving): the pieces still waiting keep the 1024 px
     // picture they show (their buffers weren't handed out since), instead of being painted again at 1024 px.
@@ -2717,18 +2789,57 @@
       tm.freeRtt = function () {
         const had = [];
         try { for (const k in this._tiles) { const t = this._tiles[k]; if (t && t.rtt && t.rtt.length) { old.set(t, t.rtt); had.push(t); } } } catch {}
+        // What changes the pictures in view changes the ones kept for ground out of view too.
+        try {
+          const id = arguments[0];
+          if (!id) { gone.clear(); rush = true; }   // (a style or Layers change: all of the ground at full pace)
+          else spreadForget(id);
+        } catch { gone.clear(); }
         const out = free.apply(this, arguments);
         for (const t of had) if (!t.rtt.length) t.tfSharpen = false;   // something new to paint: no going back to the old picture
         return out;
       };
     }
     const prep = rtt.prepareForRender;
+    // pace: the screen's own gap between frames, taken as a low one of the last 32 (not the lowest: this is timed
+    // partway into each frame, so a single gap can come out short)
+    let lastPrep = 0, lateRun = 0, pace = 16.7;
+    const gaps = [];
     rtt.prepareForRender = function () {
       let before = null;
+      const nowT = performance.now(), gap = nowT - lastPrep;
+      lastPrep = nowT;
+      if (gap > 4 && gap < 500) { gaps.push(gap); if (gaps.length > 32) gaps.shift(); if (gaps.length >= 8) pace = gaps.slice().sort((a, b) => a - b)[gaps.length >> 2]; }
+      const late = gap > pace * LATE && gap < 500;
       // The buffers were rebuilt (computers, deskSetUp): the pictures held back point into buffers that now hold others.
-      if (gen !== rttGen) { gen = rttGen; old = new WeakMap(); }
+      if (gen !== rttGen) { gen = rttGen; old = new WeakMap(); gone.clear(); last = []; }
       try {
-        before = tm.getRenderableTiles().filter(Boolean).map((t) => {
+        const now = tm.getRenderableTiles().filter(Boolean);
+        if (!PHONE) {
+          const objs = this.pool && this.pool._objects, here = new Set(now);
+          // Left the view since the last frame: its picture is kept under its key (the piece itself is dropped).
+          for (const t of last) {
+            if (here.has(t)) continue;
+            const r = t.tfWait ? null : t.rtt;   // (a piece that waited shows an older picture: not worth keeping)
+            if (live(objs, r)) { gone.delete(t.tileID.key); gone.set(t.tileID.key, { id: t.tileID, rtt: r, fp: t.rttFingerprint, z: t.tfZ }); }
+          }
+          if (gone.size > GONE_MAX) for (const [k, g] of gone) { if (gone.size <= GONE_MAX / 2 && live(objs, g.rtt)) break; gone.delete(k); }
+          // Back in view (a new piece under the same key): the picture kept for it, if its buffers still hold it.
+          // MapLibre's own check right after this empties it again when the photos or lines under it changed. Painted
+          // at another zoom (line widths and layers shown follow the zoom): only shown until its turn to be painted.
+          for (const t of now) {
+            if (t.tfMet) continue;
+            t.tfMet = true;
+            const g = gone.get(t.tileID.key);
+            if (!g) continue;
+            gone.delete(t.tileID.key);
+            if (t.rtt.length || !live(objs, g.rtt)) continue;
+            if (!(Math.abs(g.z - gl.getZoom()) <= 0.01)) { old.set(t, g.rtt.slice()); continue; }
+            t.rtt = g.rtt.slice(); t.tfZ = g.z; t.rttFingerprint = Object.assign({}, g.fp); this.tfBack = (this.tfBack || 0) + 1;
+          }
+          last = now;
+        }
+        before = now.map((t) => {
           if (t.tfWait) t.rtt = [];   // put off last frame: its turn again
           return [t, t.rtt.length ? t.rtt : old.get(t)];
         });
@@ -2744,7 +2855,10 @@
           if (t.rtt.length || !had || !had.length) { t.tfWait = false; t.tfSharpen = false; old.delete(t); continue; }
           redo.push([t, had]);
         }
-        const cap = paintsNow();
+        let cap = paintsNow();
+        // Computers, turning with frames running late: the repaints of ground already shown wait their turn.
+        if (!redo.length) rush = false;
+        if (!PHONE && late && !rush && byHand && gl.isMoving() && ++lateRun % LATE_EVERY) cap = 0;
         if (redo.length > cap) {
           redo.sort((a, b) => b[0].tileID.overscaledZ - a[0].tileID.overscaledZ);   // closer ground first
           redo.forEach(([t, had], i) => {
@@ -2753,6 +2867,7 @@
           });
           gl.triggerRepaint();
         } else for (const [t] of redo) { t.tfWait = false; t.tfSharpen = false; old.delete(t); }
+        if (!PHONE) { const z = gl.getZoom(); for (const [t] of before) if (!t.rtt.length) t.tfZ = z; }   // painted in this frame, at this zoom
       } catch {}
       return out;
     };
@@ -3047,6 +3162,9 @@
     };
     const cb = function (e) {
       try {
+        // A source's data was replaced as a whole (lines or areas sent again): no tile is named, so the pictures kept
+        // for ground out of view (spreadPaints) can't be matched to it: all of them go.
+        if (e && e.dataType === "source" && !e.tile && e.sourceDataType !== "visibility" && spreadForget) spreadForget(null);
         if (e && e.dataType === "source" && e.tile && e.sourceId !== gl.terrain.options.source) {
           if (!painted(e.sourceId)) return;
           const z = e.tile.texture && e.tile.texture.size;   // an empty photo piece (see skipEmpty): nothing to paint
@@ -4198,7 +4316,9 @@
       const x = Math.floor((c.lng + 180) / 360 * n), y = Math.floor((1 - Math.asinh(Math.tan(c.lat * Math.PI / 180)) / Math.PI) / 2 * n);
       // Not said where the far-view photos of all of Canada cover the ground (up to zoom 13).
       const wide = gl.getZoom() < WIDE_TOP + 1 && hasWide(await loadWide(), 7, Math.floor(x / 16), Math.floor(y / 16));
-      noWinter.style.display = photos === "winter" && have && !have.has(x + "/" + y) && !wide ? "" : "none";
+      // Nor in a sharpened-only square (the mountains between ski spots, data/sharp-r2.json).
+      const sharpHere = (await loadR2()).has(x + "/" + y);
+      noWinter.style.display = photos === "winter" && have && !have.has(x + "/" + y) && !wide && !sharpHere ? "" : "none";
     };
     gl.on("moveend", winterHere);
     gl.on("movestart", () => { liveTiles = liveSnowy = 0; });

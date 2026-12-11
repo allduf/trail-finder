@@ -40,7 +40,7 @@ something went wrong ||| un problème est survenu
 too many requests just now ||| trop de demandes pour l'instant
 not found ||| introuvable
 the server turned the request down ||| le serveur a refusé la demande
-Hunting's legal light alarms are on the Hunting panel, in Light and moon. ||| Les alarmes de lumière légale de la chasse sont dans le panneau Chasse, sous Lumière et lune.
+Hunting's legal light alarms are on the Hunting panel, in Light and moon. ||| Les alarmes d'heures légales de chasse sont dans le panneau Chasse, sous Lumière et lune.
 No new tours imported. ||| Aucune nouvelle sortie de ski importée.
 Discard this tour? It won't be saved. ||| Supprimer cette sortie de ski? Elle ne sera pas enregistrée.
 A Strava archive (.zip) goes in from MTB's My rides. Here, pick GPX, FIT or TCX files. ||| Une archive Strava (.zip) s'importe depuis Mes sorties du vélo de montagne. Ici, choisissez des fichiers GPX, FIT ou TCX.
