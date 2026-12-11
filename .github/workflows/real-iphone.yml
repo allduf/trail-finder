@@ -76,7 +76,9 @@ jobs:
       - uses: actions/checkout@v4
       - uses: maxim-lobanov/setup-xcode@ed7a3b1fda3918c0306d1b724322adc0b8cc0a90   # v1.7.0, the same pin as ios-app.yml
         with:
-          xcode-version: latest-stable
+          # The exact Xcode Test Lab has for its iPhones (gcloud firebase test ios versions list: iOS 18.3 runs tests with
+          # Xcode 26.2), not the newest: built with 26.3, Test Lab couldn't sign the test (2026-12-11). Raise it when Test Lab does.
+          xcode-version: '26.2'
       - uses: actions/setup-node@v4
         with:
           node-version: 22
