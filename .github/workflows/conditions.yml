@@ -109,6 +109,12 @@ jobs:
         with:
           distribution: temurin
           java-version: 21
+          # The Android build's downloads come from the cache, not Maven Central, which answered "429 Too Many Requests"
+          # when several builds started at once (Low power 3D on PR #1229, 2026-12-10). As in android-app.yml.
+          cache: gradle
+          cache-dependency-path: |
+            android-app/android/**/*.gradle*
+            android-app/android/gradle/wrapper/gradle-wrapper.properties
       - uses: actions/setup-node@v4
         with:
           node-version: 22
@@ -137,7 +143,7 @@ jobs:
             fs.writeFileSync("capacitor.config.json", JSON.stringify(c, null, 2));
             fs.writeFileSync("www/offline.html", fs.readFileSync("www/offline.html", "utf8").replace("https://trailfinderapp.ca/", "http://localhost:8080/"));'
           npx cap sync android
-          cd android && ./gradlew assembleDebug --no-daemon -q
+          cd android && ./gradlew assembleDebug --no-daemon -q -Dorg.gradle.internal.repository.max.retries=6 -Dorg.gradle.internal.repository.initial.backoff=2000   # retries Maven Central's 429s with a pause (as android-app.yml)
       - name: Turn on the simulator's speed-up (KVM)
         run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules

@@ -1,5 +1,5 @@
 # Wording sweep 2026-11-27 (shared pieces: ask.js, notify.js, welcome.js, point-info.js, reports.js, photo-find.js, account.js, live.js, What's new)
-: it avoids 30° to 45° where it can, the angles where most slab avalanches start ||| : il évite 30° à 45° autant que possible, les angles où partent la plupart des plaques
+: it avoids 30° to 45° where it can, the angles where most slab avalanches start ||| : il évite 30° à 45° autant que possible, les angles où partent la plupart des avalanches de plaque
 : an estimate of about 430 m an hour up, slower in forest; it doesn't cross mapped open water or cliffs ||| : une estimation d'environ 430 m à l'heure en montée, plus lent en forêt; il ne traverse pas l'eau libre ni les falaises cartographiées
 The light on each tour follows the Avaluator chart: today's Avalanche Canada rating with the tour's estimated terrain class. ||| Le feu de chaque sortie suit le tableau Avaluator : l'indice d'Avalanche Canada du jour avec la classe de terrain estimée de la sortie.
 Loam is an estimate from Open-Meteo soil moisture: the ground can differ. ||| Le loam est une estimation tirée de l'humidité du sol d'Open-Meteo : le terrain peut être différent.

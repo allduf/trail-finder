@@ -1,0 +1,1 @@
+Turning the 3D map on a computer, in every sport: ground that comes back into view is shown at once instead of being drawn again, with the same sharpness. ||| Rotation de la carte 3D à l'ordinateur, dans tous les sports : le terrain qui revient dans la vue s'affiche tout de suite au lieu d'être redessiné, avec la même netteté.

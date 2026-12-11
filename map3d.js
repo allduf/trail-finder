@@ -387,7 +387,7 @@
     crispGridUsed = null;
   }
   // Let go of them all (lighten: the 3D map put away or the app in the background).
-  function crispRelease() { crispGridPool.length = 0; crispVerts = crispIdx = crispPts = null; }
+  function crispRelease() { crispStop(); crispGridPool.length = 0; crispVerts = crispIdx = crispPts = null; }
   function crispHeights() {
     const terrain = gl.terrain, tm = terrain && terrain.tileManager;
     if (!tm) return null;
@@ -465,25 +465,57 @@
   // The lines in and around the view as triangles: every point twice (one per side), with the points before and
   // after it so the shader can turn the line's width to face the screen.
   const CRISP_FLOATS = 18;   // pos 3, prev 3, next 3, side 1, dist 1, colour 4 (0..1), width 1, dash 1, gap 1... kind packed in side
+  // Built a few milliseconds at a time between frames (CRISP_SLICE_MS), never in one go: on alex's computer one build
+  // took 89 ms, a stop in the turn that began right after a pause (lag check recording 2026-12-10). A move stops the
+  // build; the move's end builds again. The lines already on the map stay until the new ones are uploaded.
+  const CRISP_SLICE_MS = 6;
+  let crispJob = null;
+  function crispStop() { if (crispJob) crispJob.stop(); }
   function crispBuild() {
     crispBuildT = 0;
+    // One already being built (map still): it finishes, then one more is built with what changed since. Starting over
+    // each time would never finish while height tiles and trails keep arriving (each asks for a build).
+    if (crispJob && gl && !gl.isMoving()) { crispJob.again = true; return; }
+    crispStop();
     const L3 = crispLayer, t0 = performance.now();
     if (!crispOn || !gl || !L3.glc || !on) return;   // 3D switched off: nothing to build (back on builds again)
     if (gl.isMoving()) return;   // never while a finger moves the map: the move's end builds again
     const height = gl.terrain && crispHeights();
     if (!height) { L3.count = 0; crispDraped(true); return; }   // no mountains: the draped lines are right
-    try { crispFill(L3, height, t0); } finally { crispGridsBack(); }
+    const it = crispFill(L3, height, t0);
+    let over = false, work = 0, longest = 0, slices = 0;
+    const job = { stop() { if (over) return; over = true; crispGridsBack(); if (crispJob === job) crispJob = null; } };
+    crispJob = job;
+    const slice = () => {
+      if (over) return;
+      if (!crispOn || !gl || !on || gl.isMoving()) return job.stop();
+      const start = performance.now(), end = start + CRISP_SLICE_MS;
+      let done = false;
+      try {
+        for (;;) {
+          if (it.next().done) { done = true; break; }
+          if (performance.now() >= end) break;
+        }
+      } catch (e) { job.stop(); throw e; }
+      const ms = performance.now() - start;
+      work += ms; longest = Math.max(longest, ms); slices++;
+      if (!done) return void setTimeout(slice, 0);
+      // For tests: the build's own time without the waits between slices, its longest slice, and how many.
+      const k = crispLayer.took && crispLayer.took[crispLayer.took.length - 1];
+      if (k) { k[0] = Math.max(0, Math.round(work) - k[1] - k[2]); k[4] = Math.round(longest); k[5] = slices; }
+      job.stop();
+      if (job.again) crispSoon(0);
+    };
+    slice();
   }
-  function crispFill(L3, height, t0) {
+  function* crispFill(L3, height, t0) {
     const b = gl.getBounds(), pad = 0.35;
     const dx = (b.getEast() - b.getWest()) * pad, dy = (b.getNorth() - b.getSouth()) * pad;
     const box = [b.getWest() - dx, b.getSouth() - dy, b.getEast() + dx, b.getNorth() + dy];
-    crispBox = box;
     const c0 = gl.getCenter(), o = maplibregl.MercatorCoordinate.fromLngLat(c0), origin = [o.x, o.y];
     const kx = Math.cos((c0.lat * Math.PI) / 180) * 111320;
     // The camera on the ground (lng, lat) and how far lines go from it, in metres.
     const far = crispFar(c0);
-    L3.far = far;
     const camX = far.lng, camY = far.lat, R = far.m;
     const offM = (lng, lat) => Math.hypot((lng - camX) * kx, (lat - camY) * 110540);   // metres from the camera, flat
     // Nearest point of a segment to the camera, in metres.
@@ -497,7 +529,9 @@
     // stretch starts (dashes keep their place).
     const feats = [];
     let total = 0;
+    let n0 = 0;
     for (const f of crispFeats) {
+      if (++n0 % 64 === 0) yield;
       if (!(f.bb[0] <= box[2] && f.bb[2] >= box[0] && f.bb[1] <= box[3] && f.bb[3] >= box[1]) || boxM(f.bb) > R) continue;
       const runs = [];
       for (const q of f.parts) {
@@ -525,6 +559,7 @@
     for (const { f, runs } of feats) {
       const [r, g, bl, a] = f.c, kind = f.kind;
       for (const { q, d0 } of runs) {
+        yield;
         // Points every `step` metres, at the drawn ground's height (+1.5 m so a line on a ridge isn't cut by it), as
         // [x, y, z, metres along] from the origin, in mercator units.
         let n = 1;
@@ -563,6 +598,8 @@
     }
     crispVerts = verts; crispIdx = idx;
     const t1 = performance.now();
+    // (Only now: a build stopped by a move has drawn nothing, so the ground and reach of the lines on the map stay the last finished build's.)
+    crispBox = box; L3.far = far;
     crispDraped(false);
     const t2 = performance.now();
     L3.upload(verts.subarray(0, nv * CRISP_FLOATS), nv > 65535 ? idx.subarray(0, ni) : Uint16Array.from(idx.subarray(0, ni)), origin);
@@ -729,7 +766,7 @@
     const L3 = crispLayer;
     L3.glc = null; L3.prog = null; L3.vbo = null; L3.ibo = null; L3.count = 0; L3.loc = {};
     crispBox = null;
-    clearTimeout(crispBuildT); crispBuildT = 0;
+    clearTimeout(crispBuildT); crispBuildT = 0; crispStop();
     let tries = 0;
     const again = () => {
       if (!crispOn || !gl) return;
@@ -1837,6 +1874,11 @@
   // data/sharp-canada.json and built by .github/workflows/sharp-canada.yml onto 48 sites, k = (x * 31 + y) % 48 of the
   // zoom-11 square. A square that came out empty (all cloud) just 404s: the plain Winter photo shows there.
   const sharpCaSite = (x11, y11) => `https://trailfinder-sharpca-${(x11 * 31 + y11) % 48}.pages.dev/trail-finder-winter2/`;
+  // The mountains between ski spots (Outmap comparison I1, alex 2026-12-10: "start working on all the improvement"):
+  // ~600 more squares (Coast Mountains, Cascades and Coquihalla, Monashees, Selkirks, Purcells, the Rockies up to
+  // Jasper, the Chic-Chocs, the Laurentians), listed in data/sharp-r2.json and built by .github/workflows/sharp-r2.yml
+  // onto the R2 photo site (no 20,000-file limit). Checked first, so squares can move there from the Pages sites.
+  const SHARP_R2 = "https://photos.trailfinderapp.ca/trail-finder-winter2/";
   // ---------- Winter photos for all of Canada, far view ----------
   // alex 2026-11-11 (3D zoomed out over BC and the Yukon: "can we add winter map there", then "should we do the same
   // for the rest of Canada?"): the Winter photos above are only built in squares around ski spots, so zoomed out they
@@ -1917,18 +1959,24 @@
       return b ? { data: b } : noTile();
     });
   }
-  let sharpBlocks = null;
+  let sharpBlocks = null, r2Blocks = null;
   const sharpList = (u) => fetch(u).then((r) => r.ok ? r.json() : []).then((a) => a.map(([x, y]) => x + "/" + y)).catch(() => []);
+  // The R2 list alone (the site's own small file): enough for the squares with no 10 m Winter photo, so their empty
+  // neighbours never wait on the Pages sites' lists.
+  const loadR2 = () => r2Blocks || (r2Blocks = sharpList(new URL("data/sharp-r2.json", location.href).href).then((a) => new Set(a)));
   const loadSharp = () => sharpBlocks || (sharpBlocks = Promise.all([sharpList(tfWinterShard(new URL(SHARP + "sharp.json", location.href).href, 0, 0, 0)),
-    sharpList(new URL("data/sharp-canada.json", location.href).href)]).then(([west, ca]) => {
+    sharpList(new URL("data/sharp-canada.json", location.href).href), loadR2()]).then(([west, ca, r2]) => {
     const all = new Set(west), more = new Set();
     for (const k of ca) if (!all.has(k)) { all.add(k); more.add(k); }
+    for (const k of r2) all.add(k);
     all.ca = more;
+    all.r2 = r2;
     return all;
   }));
-  // Where tile z/x/y's sharpened photos are: the Sea to Sky / Revelstoke to Banff sites, or the rest of Canada's.
+  // Where tile z/x/y's sharpened photos are: the R2 photo site, the Sea to Sky / Revelstoke to Banff sites, or the rest of Canada's.
   const sharpBase = (sharp, z, x, y) => {
     const bx = x >> (z - 11), by = y >> (z - 11);
+    if (sharp && sharp.r2 && sharp.r2.has(bx + "/" + by)) return SHARP_R2;
     return sharp && sharp.ca && sharp.ca.has(bx + "/" + by) ? sharpCaSite(bx, by) : (z >= 15 ? SHARP : tfSharpSite(z, x, y));
   };
   const hasSharp = (sharp, z, x, y) => z >= 15 && !!sharp && sharp.has((x >> (z - 11)) + "/" + (y >> (z - 11)));
@@ -1948,6 +1996,28 @@
   const SHARP_MID = [11, 12, 13, 14];
   // The site to take zoom-11-14 tile z/x/y from, or null (not a sharpened square).
   const sharpMid = (sharp, z, x, y) => SHARP_MID.includes(z) && !!sharp && sharp.has((x >> (z - 11)) + "/" + (y >> (z - 11))) ? sharpBase(sharp, z, x, y) : null;
+  // Sharpened squares with no 10 m Winter photo under them (the mountains between ski spots, data/sharp-r2.json): zooms
+  // 11-15 are the sharpened tile itself (closer in, the zoom-15 one cut and enlarged by the caller), its cloudy holes
+  // see-through over the far-view photo. The tile's address, or null.
+  // r2: loadR2()'s list.
+  const sharpOnlyUrl = (r2, z, x, y) => z >= 11 && z <= 15 && !!r2 && r2.has((x >> (z - 11)) + "/" + (y >> (z - 11)))
+    ? `${SHARP_R2}${z}/${x}/${y}.webp${SHARP_REV}` : null;
+  // One download per tile even when several closer tiles are cut from it at once (zoom 16 on the flat map).
+  const sharpOnlyAsked = new Map();
+  const sharpOnlyBytes = async (z, x, y, signal) => {
+    if (z < 11 || z > 15) return null;
+    const u = sharpOnlyUrl(await loadR2(), z, x, y);
+    if (!u) return null;
+    let p = sharpOnlyAsked.get(u);
+    if (!p) {
+      p = fetch(u).then((r) => r.ok ? r.arrayBuffer() : null).catch(() => null);
+      sharpOnlyAsked.set(u, p);
+      p.then(() => setTimeout(() => sharpOnlyAsked.delete(u), 5000));
+    }
+    const b = await p;
+    if (signal && signal.aborted) throw new DOMException("aborted", "AbortError");
+    return b;
+  };
   // The shrinking is done in the winter-fill.js workers (sharp: in their message), off the page: on the page it was
   // 16 pictures decoded and shrunk per tile while the map moved, and dragging the 3D map near Squamish and Whistler
   // drew about 2 frames a second (alex's recording, 2026-11-08: "really slow").
@@ -1974,7 +2044,10 @@
     photoProtocol("tfwinterphoto", async (params, abort) => {
       const [z, x, y] = params.url.replace("tfwinterphoto://", "").split("/").map(Number);
       const have = await loadWinterBlocks();
-      if (!anyWinter(have, z, x, y)) return noTile();
+      if (!anyWinter(have, z, x, y)) {
+        const b = await sharpOnlyBytes(z, x, y, abort.signal);
+        return b ? { data: b } : noTile();
+      }
       const sharp = sharpMid(await loadSharp(), z, x, y);
       const m = await fillTile(z, x, y, covered(have, z, x, y), abort, winterSite(have, z, x, y), sharp).catch((e) => { if (abort.signal.aborted) throw e; return { none: true }; });
       if (m.miss14) { const b = (x >> 3) + "/" + (y >> 3); missing14.set(b, (missing14.get(b) || 0) + 1); }
@@ -2036,10 +2109,15 @@
         const add = (z, x, y) => { if (anyWinter(have, z, x, y)) { tiles.push(tfWinterShard(new URL(`${winterSite(have, z, x, y)}${z}/${x}/${y}.webp`, location.href).href, z, x, y)); photos++; } };
         for (let z = 6; z <= 10; z++) for (let x = tileX(b[1], z) - 1; x <= tileX(b[3], z) + 1; x++) for (let y = tileY(b[2], z) - 1; y <= tileY(b[0], z) + 1; y++) add(z, x, y);
         each(11, 14, add);
+        const r2 = await loadR2();
+        // Sharpened-only squares (no 10 m Winter photo there): their own zooms 11-14.
+        let only = 0;
+        each(11, 14, (z, x, y) => { const u = !anyWinter(have, z, x, y) && sharpOnlyUrl(r2, z, x, y); if (u) { tiles.push(u); photos++; only++; } });
+        if (only && dz < 15) data.push(new URL("data/sharp-r2.json", location.href).href);
         if (dz >= 15) {
           const sharp = await loadSharp().catch(() => null);
           if (sharp) {
-            data.push(tfWinterShard(new URL(SHARP + "sharp.json", location.href).href, 0, 0, 0), new URL("data/sharp-canada.json", location.href).href);
+            data.push(tfWinterShard(new URL(SHARP + "sharp.json", location.href).href, 0, 0, 0), new URL("data/sharp-canada.json", location.href).href, new URL("data/sharp-r2.json", location.href).href);
             each(15, 15, (z, x, y) => { if (hasSharp(sharp, z, x, y)) { tiles.push(tfWinterShard(new URL(`${sharpBase(sharp, z, x, y)}${z}/${x}/${y}.webp${SHARP_REV}`, location.href).href, z, x, y)); photos++; } });
           }
         }
@@ -2191,7 +2269,9 @@
   // Since 2026-11-11 the far-view photos of all of Canada (wideBytes) are under them up to zoom 13, as on the 3D map.
   window.tfWinterTile = async (z, x, y, signal) => {
     const own = await winterOwnTile(z, x, y, signal);
-    if (z > WIDE_TOP || (own && z >= 11)) return own;   // zoom 11 and up, a square's tile covers all of it
+    // Zoom 11 and up, a square's tile covers all of it; a sharpened-only square's keeps its cloudy holes see-through,
+    // so the far-view photo still goes under it.
+    if (z > WIDE_TOP || (own && z >= 11 && anyWinter(await loadWinterBlocks(), z, x, y))) return own;
     const wide = await widePicture(z, x, y, signal).catch((e) => { if (signal && signal.aborted) throw e; return null; });
     if (!wide || !own) return own || wide;
     const cv = new OffscreenCanvas(256, 256), cx = cv.getContext("2d");
@@ -2201,8 +2281,20 @@
   };
   const winterOwnTile = async (z, x, y, signal, native = false) => {
     if (z < 6) return null;
-    const have = await loadWinterBlocks();
-    if (!anyWinter(have, z, x, y)) return null;
+    const [have] = await Promise.all([loadWinterBlocks(), loadR2()]);   // both small; asked together, not one after the other
+    if (!anyWinter(have, z, x, y)) {
+      // A sharpened-only square: zooms 11-15 as they are, closer in the zoom-15 tile cut and enlarged. Not for the
+      // phones' own 3D map: its "sharp" layer already draws these photos.
+      if (native) return null;
+      const k = Math.max(0, z - 15), b = await sharpOnlyBytes(z - k, x >> k, y >> k, signal);
+      const pic = b && await createImageBitmap(new Blob([b])).catch(() => null);   // not a picture (a bad answer): none
+      if (!pic || !k) return pic || null;
+      const n = 1 << k, size = pic.width / n, cv = new OffscreenCanvas(256, 256), cx = cv.getContext("2d");
+      cx.imageSmoothingQuality = "high";
+      cx.drawImage(pic, (x % n) * size, (y % n) * size, size, size, 0, 0, 256, 256);
+      drop(pic);
+      return createImageBitmap(cv);
+    }
     const abort = { signal }, site = winterSite(have, z, x, y);
     if (z >= 15) {
       // The close-up keeps last winter's cloudy holes see-through (on the 3D map the filled Winter photo is under it):
@@ -2365,6 +2457,7 @@
   // own 2048 px x 30 (~960 MB). A view that needs more than 16 stays at 1024 px.
   const DESK_SHARPEN_MS = 800;
   let rttGen = 0;   // spreadPaints lets go of the pictures it held back when the buffers are rebuilt
+  let spreadForget = null;   // spreadPaints: a source tile changed: the pictures kept for ground out of view over it are out of date
   let spreadHold = null;   // spreadPaints: keep showing this piece's picture until its turn to be painted again
   let spreadCancel = null;   // spreadPaints: pieces waiting to be sharpened keep their picture (a move began)
   const objSize = (o) => (o && o.fbo && o.fbo.width) || 0;
@@ -2387,6 +2480,10 @@
     pool.tfDesk = true;
     deskUse(pool, PHONE_RTT);
     gl.triggerRepaint();
+    // The buffers a turn paints with are made from now on, not only once every tile is in ("idle"): after a change of
+    // sport the first turn came before that and made them itself (alex's recording 2026-12-10, Adventure moto: 4 in one
+    // frame of a turn).
+    clearTimeout(warmT); warmT = setTimeout(warmPaintBuffers, 300);
     if (pool.tfGet) return;
     pool.tfGet = true;
     // A free buffer of the size in use (least recently used first), else a new one within the budget for that size,
@@ -2451,6 +2548,9 @@
   function deskStill() {
     clearTimeout(deskSharpT);
     deskSharpT = setTimeout(() => {
+      // The 1024 px buffers a turn paints with, made now if not yet (they were made only once all tiles were in, and
+      // a view whose tiles kept coming made 13 in the first frames of the next turn: lag check recording 2026-12-10).
+      warmPaintBuffers();
       try {
         const pool = gl.painter.renderToTexture && gl.painter.renderToTexture.pool, terrain = gl.terrain;
         if (!pool || !pool.tfDesk || !terrain || gl.isMoving() || document.hidden) return;
@@ -2481,7 +2581,8 @@
     clearTimeout(warmT);
     try {
       const pool = gl && gl.painter.renderToTexture && gl.painter.renderToTexture.pool;
-      if (!pool || !pool.tfDesk || !gl.terrain || gl.isMoving() || document.hidden) return;
+      if (!pool || !pool.tfDesk || !gl.terrain || document.hidden) return;
+      if (gl.isMoving()) { warmT = setTimeout(warmPaintBuffers, 400); return; }   // not during a move: again once it's over
       // (More when the view needs more: every piece in view and a few for the ground a turn brings in.)
       if (pool._objects.filter((o) => objSize(o) === PHONE_RTT).length >= Math.min(fitting(PHONE_RTT), Math.max(WARM_BUFFERS, rttNeed() + 8))) return;
       const size = pool._tileSize;
@@ -2602,6 +2703,9 @@
   window.tf3dSleep = sleep3d; window.tf3dWake = wake3d;   // for the phone test
   // For tests: the 3D map, and the crisp lines off (the draped ones back) or on, for a before/after.
   window.tf3dGl = () => gl;
+  // A computer's 3D map being turned or moved by hand right now (index.html sorts trails in smaller slices meanwhile).
+  // Not a fly-to, a tour, the tilt on opening or a follow: nothing is held in the hand then, and the sorting keeps its pace.
+  window.tf3dHandMove = () => !PHONE && !!gl && byHand && gl.isMoving();
   window.tf3dCrisp = (want) => { if (!gl || !gl.getLayer("crisp-lines")) return; gl.setLayoutProperty("crisp-lines", "visibility", want ? "visible" : "none"); crispDraped(!want, true); };
 
   // Mountain heights leak in MapLibre 5.24.0: when a neighbouring height tile arrives, the edges of the tiles
@@ -2646,11 +2750,27 @@
   // lag", desktop recording): ground new in view is still painted at once, a photo arriving for ground already shown
   // waits a few frames, so each frame of the turn is quicker. When the map stops, PAINTS_PER_FRAME again.
   const paintsNow = () => (!PHONE && gl && gl.isMoving && gl.isMoving() ? 1 : PAINTS_PER_FRAME);
+  // Computers, while the map is turned or moved (alex's recording 2026-12-10 on the version without the graphics card
+  // waits: "adv working better but skiing and mtb still laging", "i dont want any of them lagging"; the worst frames
+  // were 54 to 60 ms with 4 to 8 pieces of ground painted in them, 15 in one frame tilting to the horizon, and 47 to 55
+  // frames a second in between with a piece painted again in nearly every frame):
+  //  - ground that left the view keeps its painted picture for as long as its buffer isn't needed for other ground
+  //    (MapLibre drops the piece itself the frame it leaves): turned or tilted back into view, it shows that picture
+  //    again instead of being painted from nothing, as long as MapLibre finds the same photos and lines under it;
+  //  - ground already shown that only needs painting again (a photo that arrived, a finer or coarser photo as the
+  //    camera's distance changes) waits while a turn by hand has frames running late (LATE times the screen's own
+  //    pace or more apart), at least one every LATE_EVERY
+  //    frames; with frames on time, one a frame as before. All of it is painted as soon as the map is still.
+  // Ground never painted before is still painted in the frame it appears: nothing else can be shown in its place.
+  const LATE = 1.2, LATE_EVERY = 3, GONE_MAX = 96;
   function spreadPaints() {
     const rtt = gl && gl.painter && gl.painter.renderToTexture, tm = gl && gl.terrain && gl.terrain.tileManager;
     if (!rtt || !tm || rtt.tfSpread || typeof rtt.prepareForRender !== "function" || typeof tm.freeRtt !== "function") return;
     rtt.tfSpread = true;
     let old = new WeakMap(), gen = rttGen;   // piece of ground -> the painted picture it showed before MapLibre let it go
+    let gone = new Map(), last = [], rush = false;         // computers: ground that left the view (tile key) -> its picture; last frame's ground
+    const live = (objs, r) => !!(r && r.length && objs && r.every((x) => x && objs[x.id] && objs[x.id].stamp === x.stamp));
+    spreadForget = (id) => { if (!id) return gone.clear(); for (const [k, g] of gone) if (g.id.equals(id) || g.id.isChildOf(id) || id.isChildOf(g.id)) gone.delete(k); };
     spreadHold = (t) => { if (t.rtt && t.rtt.length) old.set(t, t.rtt); };
     // Computers: a move began before the sharpen was done (deskMoving): the pieces still waiting keep the 1024 px
     // picture they show (their buffers weren't handed out since), instead of being painted again at 1024 px.
@@ -2669,18 +2789,57 @@
       tm.freeRtt = function () {
         const had = [];
         try { for (const k in this._tiles) { const t = this._tiles[k]; if (t && t.rtt && t.rtt.length) { old.set(t, t.rtt); had.push(t); } } } catch {}
+        // What changes the pictures in view changes the ones kept for ground out of view too.
+        try {
+          const id = arguments[0];
+          if (!id) { gone.clear(); rush = true; }   // (a style or Layers change: all of the ground at full pace)
+          else spreadForget(id);
+        } catch { gone.clear(); }
         const out = free.apply(this, arguments);
         for (const t of had) if (!t.rtt.length) t.tfSharpen = false;   // something new to paint: no going back to the old picture
         return out;
       };
     }
     const prep = rtt.prepareForRender;
+    // pace: the screen's own gap between frames, taken as a low one of the last 32 (not the lowest: this is timed
+    // partway into each frame, so a single gap can come out short)
+    let lastPrep = 0, lateRun = 0, pace = 16.7;
+    const gaps = [];
     rtt.prepareForRender = function () {
       let before = null;
+      const nowT = performance.now(), gap = nowT - lastPrep;
+      lastPrep = nowT;
+      if (gap > 4 && gap < 500) { gaps.push(gap); if (gaps.length > 32) gaps.shift(); if (gaps.length >= 8) pace = gaps.slice().sort((a, b) => a - b)[gaps.length >> 2]; }
+      const late = gap > pace * LATE && gap < 500;
       // The buffers were rebuilt (computers, deskSetUp): the pictures held back point into buffers that now hold others.
-      if (gen !== rttGen) { gen = rttGen; old = new WeakMap(); }
+      if (gen !== rttGen) { gen = rttGen; old = new WeakMap(); gone.clear(); last = []; }
       try {
-        before = tm.getRenderableTiles().filter(Boolean).map((t) => {
+        const now = tm.getRenderableTiles().filter(Boolean);
+        if (!PHONE) {
+          const objs = this.pool && this.pool._objects, here = new Set(now);
+          // Left the view since the last frame: its picture is kept under its key (the piece itself is dropped).
+          for (const t of last) {
+            if (here.has(t)) continue;
+            const r = t.tfWait ? null : t.rtt;   // (a piece that waited shows an older picture: not worth keeping)
+            if (live(objs, r)) { gone.delete(t.tileID.key); gone.set(t.tileID.key, { id: t.tileID, rtt: r, fp: t.rttFingerprint, z: t.tfZ }); }
+          }
+          if (gone.size > GONE_MAX) for (const [k, g] of gone) { if (gone.size <= GONE_MAX / 2 && live(objs, g.rtt)) break; gone.delete(k); }
+          // Back in view (a new piece under the same key): the picture kept for it, if its buffers still hold it.
+          // MapLibre's own check right after this empties it again when the photos or lines under it changed. Painted
+          // at another zoom (line widths and layers shown follow the zoom): only shown until its turn to be painted.
+          for (const t of now) {
+            if (t.tfMet) continue;
+            t.tfMet = true;
+            const g = gone.get(t.tileID.key);
+            if (!g) continue;
+            gone.delete(t.tileID.key);
+            if (t.rtt.length || !live(objs, g.rtt)) continue;
+            if (!(Math.abs(g.z - gl.getZoom()) <= 0.01)) { old.set(t, g.rtt.slice()); continue; }
+            t.rtt = g.rtt.slice(); t.tfZ = g.z; t.rttFingerprint = Object.assign({}, g.fp); this.tfBack = (this.tfBack || 0) + 1;
+          }
+          last = now;
+        }
+        before = now.map((t) => {
           if (t.tfWait) t.rtt = [];   // put off last frame: its turn again
           return [t, t.rtt.length ? t.rtt : old.get(t)];
         });
@@ -2696,7 +2855,10 @@
           if (t.rtt.length || !had || !had.length) { t.tfWait = false; t.tfSharpen = false; old.delete(t); continue; }
           redo.push([t, had]);
         }
-        const cap = paintsNow();
+        let cap = paintsNow();
+        // Computers, turning with frames running late: the repaints of ground already shown wait their turn.
+        if (!redo.length) rush = false;
+        if (!PHONE && late && !rush && byHand && gl.isMoving() && ++lateRun % LATE_EVERY) cap = 0;
         if (redo.length > cap) {
           redo.sort((a, b) => b[0].tileID.overscaledZ - a[0].tileID.overscaledZ);   // closer ground first
           redo.forEach(([t, had], i) => {
@@ -2705,6 +2867,7 @@
           });
           gl.triggerRepaint();
         } else for (const [t] of redo) { t.tfWait = false; t.tfSharpen = false; old.delete(t); }
+        if (!PHONE) { const z = gl.getZoom(); for (const [t] of before) if (!t.rtt.length) t.tfZ = z; }   // painted in this frame, at this zoom
       } catch {}
       return out;
     };
@@ -2999,6 +3162,9 @@
     };
     const cb = function (e) {
       try {
+        // A source's data was replaced as a whole (lines or areas sent again): no tile is named, so the pictures kept
+        // for ground out of view (spreadPaints) can't be matched to it: all of them go.
+        if (e && e.dataType === "source" && !e.tile && e.sourceDataType !== "visibility" && spreadForget) spreadForget(null);
         if (e && e.dataType === "source" && e.tile && e.sourceId !== gl.terrain.options.source) {
           if (!painted(e.sourceId)) return;
           const z = e.tile.texture && e.tile.texture.size;   // an empty photo piece (see skipEmpty): nothing to paint
@@ -3053,9 +3219,13 @@
     const el = document.createElement("div");
     el.style.cssText = "position:absolute;left:8px;bottom:86px;z-index:5;background:rgba(0,0,0,.72);color:#fff;font:11px/1.35 ui-monospace,Menlo,Consolas,monospace;padding:5px 7px;border-radius:6px;pointer-events:none;white-space:pre";
     box.append(el);
-    const c = { paints: 0, made: 0, tiles: 0, reads: 0, js: 0, crisp: 0 };
+    const c = { paints: 0, made: 0, tiles: 0, reads: 0, crisp: 0 };
     let tilesBy = {};
-    try { new PerformanceObserver((l) => { for (const e of l.getEntries()) c.js += e.duration; }).observe({ type: "longtask" }); } catch {}
+    // (The browser reports a long task after it is over, so they are kept a few seconds and matched to the worst frame
+    // by time: counted as they came in, a frame's own work showed up under the frame after it.)
+    const tasks = [];
+    try { new PerformanceObserver((l) => { for (const e of l.getEntries()) tasks.push({ t0: e.startTime, t1: e.startTime + e.duration }); while (tasks.length > 200) tasks.shift(); }).observe({ type: "longtask" }); } catch {}
+    const pageWork = (f) => Math.round(tasks.reduce((n, x) => n + Math.max(0, Math.min(x.t1, f.at) - Math.max(x.t0, f.at - f.gap)), 0));
     // Which script the page work was (Chrome's long animation frames: the file and function that ran longest), so a
     // recording names it (alex 2026-11-27: 0.2 s of page work in many turning frames, with nothing else to say what).
     // Chrome reports a long frame after it is drawn, so they are kept a few seconds and matched to the worst frame by time.
@@ -3140,26 +3310,31 @@
       pool.stampObject = function () { c.paints++; return st.apply(this, arguments); };
       if (typeof mk === "function") pool._createObject = function () { c.made++; return mk.apply(this, arguments); };
     };
-    let last = performance.now(), worst = null, shown = 0, builds = 0, frames = 0, since = performance.now();
-    gl.on("render", () => {
-      hook();
+    // Timed between the screen's own frames, not between the map's drawings: the map draws nothing while it is still
+    // or while the mouse is held without moving, and those waits read as the worst "frame" with nothing in it (alex's
+    // recording 2026-12-10, MTB: 214 and 536 ms with no page work, no repaints, no tiles).
+    let last = performance.now(), worst = null, shown = 0, builds = 0, frames = 0, since = performance.now(), drawn = 0;
+    gl.on("render", () => { hook(); drawn++; });
+    const tick = () => {
+      if (!gl || !el.isConnected) return;
+      requestAnimationFrame(tick);
       const now = performance.now(), gap = now - last;
       last = now; frames++;
       const nb = (crispLayer.took || []).length;   // (at most 20 kept: counts new ones)
       if (nb !== builds) { c.crisp++; builds = nb; }
       const top = Object.entries(tilesBy).sort((a, b) => b[1] - a[1]).slice(0, 3).map(([k, n]) => k + " " + n).join(", ");
-      const f = { gap: Math.round(gap), js: Math.round(c.js), paints: c.paints, made: c.made, tiles: c.tiles, top, reads: c.reads, crisp: c.crisp, at: now };
-      c.paints = c.made = c.tiles = c.reads = c.js = c.crisp = 0; tilesBy = {};
-      if (gap > 2000) return;   // the tab was hidden or the map was still
+      const f = { gap: Math.round(gap), paints: c.paints, made: c.made, tiles: c.tiles, top, reads: c.reads, crisp: c.crisp, at: now };
+      c.paints = c.made = c.tiles = c.reads = c.crisp = 0; tilesBy = {};
+      if (gap > 2000) return;   // the tab was hidden
       if (!worst || f.gap >= worst.gap || now - worst.at > 4000) worst = f;
       if (now - shown < 250) return;
       shown = now;
       let pool = null; try { pool = gl.painter.renderToTexture.pool; } catch {}
-      const fps = Math.round((frames * 1000) / Math.max(1, now - since)); frames = 0; since = now;
+      const per = 1000 / Math.max(1, now - since), fps = Math.round(frames * per), maps = Math.round(drawn * per); frames = 0; drawn = 0; since = now;
       const mb = pool ? Math.round(pool._objects.reduce((n, o) => n + ((o && o.fbo && o.fbo.width) || pool._tileSize) ** 2 * 8, 0) / 1048576) : 0;
-      el.textContent = `lag check  ${fps} fps  moving: ${gl.isMoving() ? "yes" : "no"}\n` +
+      el.textContent = `lag check  ${fps} fps (map drawn ${maps})  moving: ${gl.isMoving() ? "yes" : "no"}\n` +
         `worst frame (last 4 s): ${worst.gap} ms\n` +
-        `  page work ${worst.js} ms · ground repaints ${worst.paints} · new buffers ${worst.made}\n` +
+        `  page work ${pageWork(worst)} ms · ground repaints ${worst.paints} · new buffers ${worst.made}\n` +
         ((sl) => sl ? `  longest script ${sl.ms} ms: ${sl.what}\n` : "")(slowest(worst)) +
         `  tiles in ${worst.tiles}${worst.top ? " (" + worst.top + ")" : ""}\n` +
         `  ground lookups ${worst.reads} · line rebuilds ${worst.crisp}\n` +
@@ -3167,7 +3342,14 @@
         (!gpu.ok ? "graphics card time: not offered by this browser\n" : !gpu.last || now - gpu.last > 3000 ? "graphics card time: waiting\n"
           : `graphics card: last frame ${gpu.frame.toFixed(1)} ms (depth + position passes ${gpu.depth.toFixed(1)}) · worst ${gpu.worst.toFixed(1)} ms (${gpu.worstDepth.toFixed(1)})\n`) +
         `screen ${gl.painter.width}×${gl.painter.height} px (×${(devicePixelRatio || 1).toFixed(2)}) · smoothing ${(gl.painter.context.gl.getContextAttributes() || {}).antialias ? "on" : "off"}${gpu.name ? " · " + gpu.name : ""}`;
-    });
+    };
+    requestAnimationFrame(tick);
+  }
+  // No waiting on the graphics card in the middle of a turn: MapLibre's "is the new buffer complete?" is not asked of
+  // the card (see index.html above loadVectorLib, which does the same for every map on the page; here for this map
+  // also when another page builds it).
+  function noGpuWait() {
+    try { const g = gl.painter.context.gl; g.checkFramebufferStatus = function () { return this.isContextLost() ? this.FRAMEBUFFER_UNSUPPORTED : this.FRAMEBUFFER_COMPLETE; }; } catch {}
   }
   let demFixed = false;
   function fixDemLeak() {
@@ -3695,6 +3877,7 @@
         sky: { "sky-color": "#5d9be0", "horizon-color": "#d8e6f2", "fog-color": "#bfd2e4", "sky-horizon-blend": 0.5, "horizon-fog-blend": 0.5, "fog-ground-blend": 0.7, "atmosphere-blend": 0.9 },
       },
     });
+    noGpuWait();   // (before its first frame)
     // Hidden behind the flat map, the 3D map draws nothing: it kept drawing the tiles still arriving (and asking for
     // more), ~0.5 s of a slowed phone in the moment after "▭ 2D map" was tapped, and the phone's memory saver
     // (sleep3d, 10 s later) then waited ~8 s for those drawings to finish (app test 2026-11-11, alex: "fix").
@@ -3796,19 +3979,31 @@
     // (lower on the screen). A tapped pin (.on) is always shown; pins of other kinds are not touched.
     const PIN_RANK = [[".on", 99], [".sp-gl", 90], [".sk-hutgl", 60], [".sc-gate", 50], [".sc-pin", 45], [".sc-resort", 44], [".jr-pin", 43], [".rp-pin", 40],
       [".sk-pin.park", 30], [".wc-gl", 20], [".hc-pin", 20]];
-    const pinRank = (el) => { for (const [q, n] of PIN_RANK) if (el.matches(q) || el.querySelector(q)) return n; return 0; };
+    // A pin's kind never changes (only whether it is the tapped one), so it is looked up once per pin: looking up all
+    // eleven kinds for every pin, 4 times a second while the map turns, was part of 40 to 80 ms each time in Skiing.
+    const pinKind = new WeakMap();
+    const pinRank = (el) => {
+      if (el.matches(".on") || el.querySelector(".on")) return 99;
+      const first = el.firstElementChild;
+      let k = pinKind.get(el);
+      if (!k || k.first !== first) {   // (looked up again if the pin's content was put in or swapped since)
+        k = { n: 0, first };
+        for (const [q, n] of PIN_RANK) if (n < 99 && (el.matches(q) || el.querySelector(q))) { k.n = n; break; }
+        pinKind.set(el, k);
+      }
+      return k.n;
+    };
     let unclutterAt = 0, unclutterT = 0;
     const unclutter = () => {
       unclutterT = 0; unclutterAt = performance.now();
       const pins = [];
-      for (const el of box.querySelectorAll(".maplibregl-marker")) {
-        if (el.classList.contains("tf-off")) continue;   // far off the screen (nearView)
+      for (const el of box.querySelectorAll(".maplibregl-marker:not(.tf-off)")) {   // (tf-off: far off the screen, nearView)
         const n = pinRank(el);
         if (!n) continue;
         // A pin in the sky (pinInSky) is hidden already and keeps no room.
         if (el.style.visibility === "hidden") { el.classList.remove("tf-crowd"); continue; }
-        const r = el.getBoundingClientRect();
-        if (r.width) pins.push({ el, n, r });
+        const q = el.getBoundingClientRect();
+        if (q.width) pins.push({ el, n, r: { left: q.left, right: q.right, top: q.top, bottom: q.bottom } });   // (plain numbers: compared pin against pin below)
       }
       pins.sort((a, b) => b.n - a.n || b.r.bottom - a.r.bottom);
       // A little room between pins, not only no overlap (alex 2026-11-05: the slackcountry names touching at the Spearhead).
@@ -4121,7 +4316,9 @@
       const x = Math.floor((c.lng + 180) / 360 * n), y = Math.floor((1 - Math.asinh(Math.tan(c.lat * Math.PI / 180)) / Math.PI) / 2 * n);
       // Not said where the far-view photos of all of Canada cover the ground (up to zoom 13).
       const wide = gl.getZoom() < WIDE_TOP + 1 && hasWide(await loadWide(), 7, Math.floor(x / 16), Math.floor(y / 16));
-      noWinter.style.display = photos === "winter" && have && !have.has(x + "/" + y) && !wide ? "" : "none";
+      // Nor in a sharpened-only square (the mountains between ski spots, data/sharp-r2.json).
+      const sharpHere = (await loadR2()).has(x + "/" + y);
+      noWinter.style.display = photos === "winter" && have && !have.has(x + "/" + y) && !wide && !sharpHere ? "" : "none";
     };
     gl.on("moveend", winterHere);
     gl.on("movestart", () => { liveTiles = liveSnowy = 0; });

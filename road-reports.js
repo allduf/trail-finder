@@ -16,14 +16,31 @@
   const acct = window.tfAccount;
   const DAY = 86400000;
   // How long each kind shows: snow melts or falls again within days, a gate or a washout often stays for weeks.
+  // sets: where a kind is offered and shown. "road" is Adventure moto (its map, road cards and Plan a route); "ski" is
+  // Skiing's trailhead notes (alex 2026-12-10, Outmap comparison: "Trailhead notes only"), on a trailhead parking card.
+  // The skiers' kinds stay in Skiing and the riders' on the road: a rider's report never shows as a skier's note, and a
+  // skier's note never sends a planned ride around a spot. Facts seen on a day, dated, never advice.
   const KINDS = {
-    gate: { icon: "🔒", label: "Locked gate", days: 30 },
-    washout: { icon: "💧", label: "Washout", days: 30 },
-    snow: { icon: "❄", label: "Snow on the road", days: 7 },
-    trees: { icon: "🌲", label: "Trees down", days: 21 },
+    gate: { icon: "🔒", label: "Locked gate", days: 30, sets: ["road"] },
+    washout: { icon: "💧", label: "Washout", days: 30, sets: ["road"] },
+    snow: { icon: "❄", label: "Snow on the road", days: 7, sets: ["road"] },
+    trees: { icon: "🌲", label: "Trees down", days: 21, sets: ["road"] },
+    lot_plowed: { icon: "🛻", label: "Parking lot plowed", days: 3, sets: ["ski"] },
+    lot_full: { icon: "🚗", label: "Parking lot full", days: 1, sets: ["ski"] },
+    skin_track: { icon: "⛷", label: "Skin track from here", days: 5, sets: ["ski"] },
+  };
+  const inSet = (r, set) => { const k = KINDS[r.kind]; return !!k && k.sets.includes(set || "road"); };
+  // A Skiing card's words (the road card's are the defaults).
+  const TEXT = {
+    road: { h: "Rider road reports", seen: "Seen something on this road?", none: "No rider reports within 300 m in the last few weeks.", in: "Sign in to report this road", group: "Report this road", by: "Reported by riders",
+      loading: "Loading rider reports…", fail: "Couldn't load rider reports right now (no signal or no answer).", read: "(reading reports needs no account)", undo: "Remove my report",
+      one: "1 report", many: "reports", err: "Couldn't post the report. Try again in a moment.", full: "Couldn't post it: too many reports today from this account." },
+    ski: { h: "Trailhead notes from skiers", seen: "Seen something here today?", none: "No notes from skiers here in the last few weeks.", in: "Sign in to add a note", group: "Add a trailhead note", by: "Noted by skiers",
+      loading: "Loading trailhead notes…", fail: "Couldn't load trailhead notes right now (no signal or no answer).", read: "(reading notes needs no account)", undo: "Remove my note",
+      one: "1 note", many: "notes", err: "Couldn't post the note. Try again in a moment.", full: "Couldn't post it: too many notes today from this account." },
   };
   const UNDO_MS = 10 * 60000, AVOIDS = new Set(["gate", "washout", "snow"]);   // "Remove my report" for 10 minutes; the kinds Plan a route goes around for 7 days
-  const MAX_DAYS = 30, NEAR_M = 300, TTL = 5 * 60000, KEEP = "tf:roadReps", QKEY = "tf:roadRepQueue";
+  const MAX_DAYS = 30, NEAR_M = 300, NEAR_SKI_M = 400, TTL = 5 * 60000, KEEP = "tf:roadReps", QKEY = "tf:roadRepQueue";
   const esc = (s) => String(s == null ? "" : s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
   const kindOf = (k) => KINDS[k] || null;
   const ageDays = (r) => (Date.now() - Date.parse(r.created_at)) / DAY;
@@ -96,14 +113,15 @@
   // How a spot's reports were read: the box around it read last (the spot card's half-degree box).
   const stateAt = (lat, lon) => { const b = boxes.get(boxOf([lat - 0.5, lon - 0.5, lat + 0.5, lon + 0.5]).key); return b ? b.state : ""; };
   // What is known now (no asking): the shown reports in a box, newest first, without riders hidden on this phone.
-  function inBox(b, all) {
+  // set: whose kinds (KINDS sets), "road" when not said.
+  function inBox(b, all, set) {
     const [s, w, n, e] = Array.isArray(b) ? b : [b.getSouth(), b.getWest(), b.getNorth(), b.getEast()];
-    const rows = [...byId.values()].filter((r) => alive(r) && r.lat >= s && r.lat <= n && r.lon >= w && r.lon <= e);
+    const rows = [...byId.values()].filter((r) => alive(r) && inSet(r, set) && r.lat >= s && r.lat <= n && r.lon >= w && r.lon <= e);
     const mod = window.tfMod;
     return (mod && !all ? mod.filter(rows).rows : rows).sort((a, b2) => Date.parse(b2.created_at) - Date.parse(a.created_at));
   }
   // all: riders hidden on this phone too (to count them).
-  const near = (lat, lon, m = NEAR_M, all) => inBox([lat - 0.01, lon - 0.015, lat + 0.01, lon + 0.015], all).filter((r) => metres([lat, lon], [r.lat, r.lon]) <= m);
+  const near = (lat, lon, m = NEAR_M, all, set) => inBox([lat - 0.01, lon - 0.015, lat + 0.01, lon + 0.015], all, set).filter((r) => metres([lat, lon], [r.lat, r.lon]) <= m);
 
   // ---------- a route (moto.js closuresOf) ----------
   // A route's box (one read, even across provinces: there are few reports in 30 days). Asked as soon as a route is
@@ -180,25 +198,29 @@
   const signedIn = () => !!(acct && acct.enabled && acct.signedIn && acct.signedIn());
   async function fill(box, o) {
     if (!box) return;
+    const set = o.set === "ski" ? "ski" : "road", T = TEXT[set], R = set === "ski" ? NEAR_SKI_M : NEAR_M;
+    const kinds = Object.entries(KINDS).filter(([, k]) => k.sets.includes(set));
     const paint = () => {
       if (o.isCurrent && !o.isCurrent()) return;
-      if (missing) { box.innerHTML = ""; return; }
+      if (missing) { box.innerHTML = ""; box.hidden = true; return; }
+      box.hidden = false;
       const st = stateAt(o.lat, o.lon);
-      const rows = near(o.lat, o.lon), me = acct && acct.user ? acct.user.id : null, mod = window.tfMod;
-      const hiddenN = mod ? near(o.lat, o.lon, NEAR_M, true).length - rows.length : 0;
-      const waiting = queue().filter((q) => metres([o.lat, o.lon], [q.lat, q.lon]) <= NEAR_M).length;
-      const list = rows.length ? `<ul class="rr-list">${rows.map((r) => { const k = kindOf(r.kind); return `<li style="opacity:${fade(r).toFixed(2)}"><span class="rr-ic" aria-hidden="true">${window.tfLine ? window.tfLine(k.icon, 18) : ""}</span><div><b>${esc(k.label)}</b> <span class="mt-note">${esc(agoText(r))}</span> <span class="mt-note">${esc(dateText(r))}</span>${r.user_id === me ? ` <span class="mt-note">(you)</span>` : ""}${r.note ? `<div class="rr-note">${esc(r.note)}</div>` : ""}${mod ? mod.buttons("road", r.id, r.user_id) : ""}</div>${r.user_id === me ? `<button type="button" class="mt-link rr-del" data-id="${r.id}">${Date.now() - Date.parse(r.created_at) < UNDO_MS ? "Remove my report" : "Delete"}</button>` : ""}</li>`; }).join("")}</ul>`
-        : st === "fail" ? `<p class="mt-note">Couldn't load rider reports right now (no signal or no answer).</p>`
-        : `<p class="mt-note">No rider reports within 300 m in the last few weeks.</p>`;
+      const rows = near(o.lat, o.lon, R, false, set), me = acct && acct.user ? acct.user.id : null, mod = window.tfMod;
+      const hiddenN = mod ? near(o.lat, o.lon, R, true, set).length - rows.length : 0;
+      const waiting = queue().filter((q) => inSet(q, set) && metres([o.lat, o.lon], [q.lat, q.lon]) <= R).length;
+      const list = rows.length ? `<ul class="rr-list">${rows.map((r) => { const k = kindOf(r.kind); return `<li style="opacity:${fade(r).toFixed(2)}"><span class="rr-ic" aria-hidden="true">${window.tfLine ? window.tfLine(k.icon, 18) : ""}</span><div><b>${esc(k.label)}</b> <span class="mt-note">${esc(agoText(r))}</span> <span class="mt-note">${esc(dateText(r))}</span>${r.user_id === me ? ` <span class="mt-note">(you)</span>` : ""}${r.note ? `<div class="rr-note">${esc(r.note)}</div>` : ""}${mod ? mod.buttons("road", r.id, r.user_id) : ""}</div>${r.user_id === me ? `<button type="button" class="mt-link rr-del" data-id="${r.id}">${Date.now() - Date.parse(r.created_at) < UNDO_MS ? esc(T.undo) : "Delete"}</button>` : ""}</li>`; }).join("")}</ul>`
+        : st === "fail" ? `<p class="mt-note">${esc(T.fail)}</p>`
+        : st === "" ? `<p class="mt-note">${esc(T.loading)}</p>`
+        : `<p class="mt-note">${esc(T.none)}</p>`;
       const form = signedIn()
-        ? `<div class="rr-form"><p class="mt-note">Seen something on this road? Pick what it is, then confirm: it posts at this spot${navigator.onLine ? "" : " when you're back online"}. Everyone can read it (never your name or email).</p>
+        ? `<div class="rr-form"><p class="mt-note">${esc(T.seen)} Pick what it is, then confirm: it posts at this spot${navigator.onLine ? "" : " when you're back online"}. Everyone can read it (never your name or email).</p>
           <input type="text" maxlength="280" aria-label="Optional note" placeholder="Add a note first (optional)">
-          <div class="rr-pick" role="group" aria-label="Report this road">${Object.entries(KINDS).map(([c, k]) => `<button type="button" data-rr="${c}">${window.tfLine ? window.tfLine(k.icon, 16) : ""}${esc(k.label)}</button>`).join("")}</div>
+          <div class="rr-pick" role="group" aria-label="${esc(T.group)}">${kinds.map(([c, k]) => `<button type="button" data-rr="${c}">${window.tfLine ? window.tfLine(k.icon, 16) : ""}${esc(k.label)}</button>`).join("")}</div>
           <div class="rr-sure" hidden><p></p><div class="rr-pick"><button type="button" class="go" data-rr-yes>Post it</button><button type="button" data-rr-no>Cancel</button></div></div>
-          <p class="mt-note rr-msg" role="status">${waiting ? `${waiting === 1 ? "1 report" : `${waiting} reports`} waiting for signal to post.` : ""}</p></div>`
-        : `<p><button type="button" class="mt-link rr-in">Sign in to report this road</button> <span class="mt-note">(reading reports needs no account)</span></p>`;
+          <p class="mt-note rr-msg" role="status">${waiting ? `${waiting === 1 ? T.one : `${waiting} ${T.many}`} waiting for signal to post.` : ""}</p></div>`
+        : `<p><button type="button" class="mt-link rr-in">${esc(T.in)}</button> <span class="mt-note">${esc(T.read)}</span></p>`;
       const road = o.road ? String(o.road() || "") : "";
-      box.innerHTML = `${road ? notesOf({ name: road, lat: o.lat, lon: o.lon }).map(noteHtml).join("") : ""}<h4>Rider road reports</h4>${mod ? mod.hiddenLine(hiddenN) : ""}${list}<p class="mt-note">Reported by riders, may be out of date. Not checked by Trail Finder. Each report shows for up to ${MAX_DAYS} days.</p>${form}`;
+      box.innerHTML = `${road ? notesOf({ name: road, lat: o.lat, lon: o.lon }).map(noteHtml).join("") : ""}<h4>${esc(T.h)}</h4>${mod ? mod.hiddenLine(hiddenN) : ""}${list}<p class="mt-note">${esc(T.by)}, may be out of date. Not checked by Trail Finder. ${set === "ski" ? "Each note shows for 1 to 5 days, by kind." : `Each report shows for up to ${MAX_DAYS} days.`}</p>${form}`;
       wire();
     };
     const wire = () => {
@@ -219,7 +241,7 @@
       let picked = null;
       const ask = (b) => {
         picked = b; const k = kindOf(b.dataset.rr);
-        sure.querySelector("p").textContent = `Post “${k.label}” at this spot? ${AVOIDS.has(b.dataset.rr) ? "Other riders see it, and routes planned with Today's road conditions on go around it for 7 days." : `Other riders see it for up to ${k.days} days.`}`;
+        sure.querySelector("p").textContent = `Post “${k.label}” at this spot? ${set === "ski" ? `Everyone sees it for up to ${k.days === 1 ? "1 day" : `${k.days} days`}.` : AVOIDS.has(b.dataset.rr) ? "Other riders see it, and routes planned with Today's road conditions on go around it for 7 days." : `Other riders see it for up to ${k.days} days.`}`;
         pick.hidden = true; sure.hidden = false; msg.textContent = "";
       };
       const back = () => { picked = null; sure.hidden = true; pick.hidden = false; };
@@ -237,13 +259,13 @@
         if (r) {
           // The daily limit (tf_road_room) shows as a row-level security refusal: ask it, so the message is the right one.
           const full = /row-level|policy/i.test(r) && acct.client ? await acct.client.rpc("tf_road_room").then((x) => x.data === false, () => false) : false;
-          msg.textContent = full ? "Couldn't post it: too many reports today from this account." : "Couldn't post the report. Try again in a moment.";
+          msg.textContent = full ? T.full : T.err;
           return;
         }
         note.value = "";
         await load([o.lat - 0.5, o.lon - 0.5, o.lat + 0.5, o.lon + 0.5], true);
         paint();
-        const m2 = box.querySelector(".rr-msg"); if (m2) m2.textContent = "Posted. A mistake? Tap “Remove my report” beside it in the next 10 minutes (Delete after that).";
+        const m2 = box.querySelector(".rr-msg"); if (m2) m2.textContent = `Posted. A mistake? Tap “${T.undo}” beside it in the next 10 minutes (Delete after that).`;
       });
     };
     paint();
@@ -317,6 +339,9 @@
 .rr-pick button.go { background: #b45309; color: #fff; border-color: transparent; }
 .rr-sure p { margin: 0 0 8px; font-size: .9rem; font-weight: 600; }
 .rr-pick[hidden], .rr-sure[hidden] { display: none; }
+.rr-box .mt-note { color: var(--muted); font-size: .76rem; margin: 0; }
+.rr-box .mt-link { border: 0; background: none; padding: 0; color: var(--fg); font: inherit; font-weight: 700; text-decoration: underline; cursor: pointer; }
+.rr-box h4 { margin: 0 0 4px; }
 .rn { margin-bottom: 12px; }
 .rn p { margin: 4px 0; }
 .rn-q { margin: 6px 0; padding: 7px 10px; border-left: 3px solid #b45309; background: var(--chip); border-radius: 0 9px 9px 0; font-size: .9rem; }`;

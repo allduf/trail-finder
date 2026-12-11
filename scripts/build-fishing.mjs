@@ -215,6 +215,19 @@ async function stockBC() {
       }
     } catch (e) { log(`    lakes: ${e.message}`); }
   }
+  // A river stocked under a whole watershed group's id (00000SQAM: the Squamish group) is the named stream in that group,
+  // at its lowest point (its mouth, or where it leaves the group): the middle of all the group's fish records put the
+  // Seymour River north of Squamish, 45 km off (Fishing review B1, 2026-12-10). Elevation is each point's third number.
+  for (const k of ids.filter((x) => !at.has(x) && /^00000[A-Z]{4}$/.test(x))) {
+    const nm = by.get(k).name;
+    if (!/\b(river|creek)\b/i.test(nm)) continue;
+    try {
+      const segs = await databc("WHSE_BASEMAPPING.FWA_STREAM_NETWORKS_SP", "GNIS_NAME,GEOMETRY", `strToUpperCase(GNIS_NAME)='${nm.toUpperCase().replace(/'/g, "''")}' AND WATERSHED_GROUP_CODE='${k.slice(5)}'`);
+      const pts = segs.flatMap((f) => (f.geometry && f.geometry.type === "LineString" ? f.geometry.coordinates : f.geometry && f.geometry.type === "MultiLineString" ? f.geometry.coordinates.flat() : []));
+      const low = pts.filter((c) => Number.isFinite(c[2])).reduce((a, c) => (!a || c[2] < a[2] ? c : a), null);
+      if (low) at.set(k, { c: [r4(low[1]), r4(low[0])] }); else log(`    stream ${nm} (${k}): not found in the Freshwater Atlas, placed by its fish records`);
+    } catch (e) { log(`    stream ${nm}: ${e.message}`); }
+  }
   const missing = ids.filter((k) => !at.has(k));
   for (let i = 0; i < missing.length; i += 40) {
     const list = missing.slice(i, i + 40).map((s) => `'${s.replace(/'/g, "''")}'`).join(",");
@@ -624,8 +637,8 @@ async function stockNS() {
   for (const a of rows) {
     const e = +a.easting, nn = +a.northing;
     if (!e || !nn || !a.name) continue;
-    const c = utm20(e, nn);
-    if (!(c[0] > 43 && c[0] < 47.2 && c[1] > -66.6 && c[1] < -59.5)) continue;
+    const c = utmNS(e, nn, a.county);
+    if (!c || !(c[0] > 43 && c[0] < 47.2 && c[1] > -66.6 && c[1] < -59.5)) continue;
     const k = `${a.name}|${a.easting}|${a.northing}`;
     const w = by.get(k) || by.set(k, { n: nsName(a.name, a.type), p: "ns", c, t: a.county || "", r: [], e, nn, ty: a.type }).get(k);
     const len = +a.fish_length_cm;
@@ -1125,6 +1138,11 @@ async function buildSpots() {
   const old = readOld("spots.json");
   const out = new Map(), facts = (t) => [t.fee === "yes" ? "fee" : t.fee === "no" ? "free" : "", t.trailer === "yes" ? "trailers" : "", t.parking ? "parking" : "", t.surface && /concrete|asphalt|gravel|paved/.test(t.surface) ? t.surface : "", t.access === "private" || t.access === "customers" || t.access === "members" ? "private" : ""].filter(Boolean).join(", ");
   let osmOk = false;
+  // A name ending in "launch" can be a paraglider, hang glider, kite or rocket launch, not a ramp (pre-launch check and
+  // Fishing review B7, 2026-12-11: a paraglide launch near Whistler showed as a boat launch). Same words as NOT_BOAT in
+  // fishing.js. A name that also says boat, canoe or kayak stays (Sled Lake Boat Launch).
+  const NOT_BOAT_LAUNCH = /paragli|hang.?gli|parapente|deltaplane|vol libre|free.?fl|kite|rocket|fusée|balloon|montgolfi|drone|zip.?line|tyrolienne|toboggan|sled|luge/i;
+  const notBoatName = (n) => NOT_BOAT_LAUNCH.test(n || "") && !/boat|bateau|canoe|canot|kayak|mise à l'eau/i.test(n || "");
   try {
     // One kind at a time, for all of Canada (a big query is more likely to time out).
     const parts = [['nwr["leisure"="fishing"]', 0], ['nwr["fishing"~"^(yes|designated)$"]["leisure"!="fishing"]', 0], ['nwr["leisure"="slipway"]', 2]];
@@ -1144,6 +1162,11 @@ async function buildSpots() {
     for (const el of named) {
       const lat = el.lat ?? el.center?.lat, lon = el.lon ?? el.center?.lon, t = el.tags || {};
       if (lat == null || t.access === "no" || t.access === "private") continue;
+      // Not a boat launch: a paraglider, hang glider, kite, rocket or balloon launch (pre-launch check 2026-12-11: a
+      // paraglide launch on a mountain near Whistler showed as a boat launch pin in Fishing).
+      // Tags catch take-offs with a plain name ("Primary launch" in Victoria: sport=free_flying; Mt. McKenzie's near
+      // Pemberton are also mapped as a viewpoint and a grass pitch with free_flying:site).
+      if (notBoatName(t.name) || t.sport === "free_flying" || Object.keys(t).some((k) => k.startsWith("free_flying")) || t.aeroway || t.natural === "peak" || t.tourism === "viewpoint" || t.leisure === "pitch") continue;
       if ([...out.values()].some((o) => o[2] === 2 && Math.abs(o[0] - lat) < 0.0015 && Math.abs(o[1] - lon) < 0.002)) continue;
       out.set(`o${el.type[0]}${el.id}`, [r4(lat), r4(lon), 2, (t.name || "").slice(0, 60), facts(t)]);
       nn++;
@@ -1151,7 +1174,7 @@ async function buildSpots() {
     log(`  OpenStreetMap named launches: ${nn}`);
     osmOk = true;
   } catch (e) { log(`  OpenStreetMap: ${e.message}; keeping the last good spots`); }
-  if (!osmOk && old) for (const x of old.spots) if (x[5] !== "on") out.set(`old${x[0]},${x[1]}`, x.slice(0, 5));
+  if (!osmOk && old) for (const x of old.spots) if (x[5] !== "on" && !(x[2] === 2 && notBoatName(x[3]))) out.set(`old${x[0]},${x[1]}`, x.slice(0, 5));
   try {
     const LIO15 = "https://ws.lioservices.lrc.gov.on.ca/arcgis2/rest/services/LIO_OPEN_DATA/LIO_Open07/MapServer/15/query";
     let n = 0;
@@ -1333,8 +1356,21 @@ const FL_NAMES = { "Gasterosteus aculeatus": "Threespine Stickleback", "Pollachi
   "Gadus morhua": "Atlantic Cod", "Scomber scombrus": "Atlantic Mackerel", "Morone americana": "White Perch", "Catostomus commersonii": "White Sucker", "Semotilus corporalis": "Fallfish" };
 const FL_PROVS = ["Alberta", "New Brunswick", "Nova Scotia", "Prince Edward Island", "Newfoundland and Labrador"];
 // Nova Scotia's survey is in UTM zone 20 (NAD83): back to latitude and longitude.
-function utm20(e, n) {
-  const a = 6378137, f = 1 / 298.257222101, k0 = 0.9996, e2 = f * (2 - f), ep2 = e2 / (1 - e2), lon0 = -63 * Math.PI / 180;
+// Nova Scotia's stocking points are UTM zone 20, except Cape Breton's far east (zone 21) and Digby (zone 19): read as
+// zone 20, 7 Cape Breton ponds landed in New Brunswick and Harris Lake in the sea (Fishing review B4, 2026-12-10). A
+// point is zone 21 when it's in Cape Breton County with an easting a zone-20 point there can't have, zone 19 in
+// Digby or Yarmouth the same way.
+// Nova Scotia's points (stocking and the fish survey): zone 20, but some Cape Breton rows are in zone 21 and some Digby or
+// Yarmouth rows in zone 19. A Cape Breton county's point that still lands south of the island (Isle Madame's south shore
+// is about 45.47°N) is a typo: null, left out by both readers.
+const NS_CB = /cape breton|victoria|richmond|inverness/i;
+function utmNS(e, n, county) {
+  const c = String(county || "");
+  const ll = NS_CB.test(c) && e < 450000 ? utm20(e, n, 21) : /digby|yarmouth/i.test(c) && e > 650000 ? utm20(e, n, 19) : utm20(e, n);
+  return NS_CB.test(c) && ll[0] < 45.42 ? null : ll;
+}
+function utm20(e, n, zone = 20) {
+  const a = 6378137, f = 1 / 298.257222101, k0 = 0.9996, e2 = f * (2 - f), ep2 = e2 / (1 - e2), lon0 = (zone * 6 - 183) * Math.PI / 180;
   const x = e - 500000, M = n / k0, mu = M / (a * (1 - e2 / 4 - 3 * e2 * e2 / 64 - 5 * e2 ** 3 / 256)), e1 = (1 - Math.sqrt(1 - e2)) / (1 + Math.sqrt(1 - e2));
   const p1 = mu + (3 * e1 / 2 - 27 * e1 ** 3 / 32) * Math.sin(2 * mu) + (21 * e1 * e1 / 16 - 55 * e1 ** 4 / 32) * Math.sin(4 * mu) + (151 * e1 ** 3 / 96) * Math.sin(6 * mu);
   const C1 = ep2 * Math.cos(p1) ** 2, T1 = Math.tan(p1) ** 2, N1 = a / Math.sqrt(1 - e2 * Math.sin(p1) ** 2), R1 = a * (1 - e2) / (1 - e2 * Math.sin(p1) ** 2) ** 1.5, D = x / (N1 * k0);
@@ -1393,10 +1429,10 @@ async function buildFishList() {
     for (const r of rows) {
       if (!r.easting || !r.northing || !r.species_common_name) continue;
       const k = `${r.name}|${r.easting}|${r.northing}`;
-      if (!waters.has(k)) waters.set(k, { ll: utm20(+r.easting, +r.northing), name: r.name, s: new Set() });
+      if (!waters.has(k)) waters.set(k, { ll: utmNS(+r.easting, +r.northing, r.county), name: r.name, s: new Set() });
       waters.get(k).s.add(nameIdx(r.species_common_name.trim()));
     }
-    for (const w of waters.values()) if (w.ll[0] > 43 && w.ll[0] < 47.2 && w.ll[1] > -66.6 && w.ll[1] < -59.5) ns.push([...w.ll, w.name, [...w.s]]);
+    for (const w of waters.values()) if (w.ll && w.ll[0] > 43 && w.ll[0] < 47.2 && w.ll[1] > -66.6 && w.ll[1] < -59.5) ns.push([...w.ll, w.name, [...w.s]]);
     log(`  Nova Scotia survey: ${ns.length} waters`);
   } catch (e) { log(`  Nova Scotia survey: ${e.message}`); if (old) ns.push(...(old.ns || [])); }
   if (n < 5000) { log(`  only ${n} records; keeping the last good file`); return; }

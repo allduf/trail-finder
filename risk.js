@@ -11,6 +11,22 @@
 // when TERMS_V goes up after a real change to the terms (terms.html Changes promises a new I agree for a change that matters).
 (function () {
   "use strict";
+  // The emergency number for a place (alex's Japan ski trip, 2026-12-10: the app said "call 911" in Japan). Japan: 110
+  // police (who also run mountain rescue) and 119 ambulance and fire (checked on japan.travel and JNTO, 2026-12-10).
+  // Elsewhere 911. No place given: the map's centre. tfSOS(lat, lon) -> { jp, call, tel }.
+  window.tfSOS = function (lat, lon) {
+    if (lat == null && window.tfLeaflet && window.tfLeaflet.getCenter) { var c = window.tfLeaflet.getCenter(); lat = c.lat; lon = c.lng; }
+    // Japan's box less its neighbours: Korea (and Jeju), north-east China, Russia's coast, Sakhalin. Tsushima falls with
+    // Korea: an edge case for a ski app.
+    var jp = lat > 24 && lat < 45.6 && lon > 122.9 && lon < 146.5 && !(lat > 33.9 && lat < 38.7 && lon < 129.6) && !(lat > 33.1 && lat < 33.6 && lon < 127)
+      && !(lat >= 38.7 && lon < 130) && !(lat > 41.3 && lon < 139.2);
+    return jp ? { jp: true, call: "call 110 (police, also mountain rescue) or 119 (ambulance)", tel: "110" } : { jp: false, call: "call 911", tel: "911" };
+  };
+  // A trip's own place for the number: its hut, the start of its way in, its first point, else the map's centre.
+  window.tfSOSAt = function (t) {
+    var p = t && (t.hut ? [t.hut.lat, t.hut.lon] : t.way && t.way.line && t.way.line[0] ? t.way.line[0] : t.pts && t.pts[0] ? t.pts[0] : null);
+    return p && p[0] != null ? window.tfSOS(+p[0], +p[1]) : window.tfSOS();
+  };
   var KEY = "tf:riskOk";
   // Each kind's version: raise one to ask again for that kind after its words change (avy 2: 2026-11-05, 3: renamed Less exposed way 2026-11-06).
   var ACK = { avy: 3, offtrail: 1, route: 1, any: 1 };
@@ -121,7 +137,7 @@
         "<p>This goes for every route, tour and tool in the app, now and added later.</p>" +
         '<p class="rk-b">You decide where you go and what you do, and you accept all the risk: accidents, injury, death, lost or damaged gear and vehicles, and rescue costs.</p>' +
         '<p class="rk-b">Trail Finder and the people who make it are not responsible for your decisions or for anything that happens on your trip.</p>' +
-        '<p>Check conditions yourself, stay within your skills, and call 911 in an emergency. <a href="terms.html">Terms of use</a></p>' +
+        '<p>Check conditions yourself, stay within your skills, and ' + window.tfSOS().call + ' in an emergency. <a href="terms.html">Terms of use</a></p>' +
         '<div class="rk-btns"><button type="button" data-rk="no">Cancel</button><button type="button" class="rk-ok" data-rk="ok">I understand and accept</button></div></div>';
       // Escape on a computer, the phone's Back button in the Android app (native.js sends Escape): Cancel.
       function esc(e) { if (e.key === "Escape") { e.preventDefault(); e.stopImmediatePropagation(); close(false); } }
@@ -165,7 +181,7 @@
       "<li>Nothing in the app is advice or a promise that a place is safe, open or allowed.</li>" +
       "<li><b>You decide whether to go, where, which way and when to turn back, and you accept all the risk, for you and anyone with you.</b></li>" +
       "<li><b>Trail Finder and the people who make it are not responsible for your decisions or what happens: accidents, injury, death, rescue costs, loss or damage.</b></li>" +
-      "<li>Get the training and gear your sport needs, check official sources, and call 911 in an emergency.</li></ul>" +
+      "<li>Get the training and gear your sport needs, check official sources, and " + window.tfSOS().call + " in an emergency.</li></ul>" +
       '<button type="button" class="tt-go" data-terms="ok">I agree</button>' +
       '<a class="tt-read" href="terms.html">Read the Terms of use</a>' +
       '<p class="tt-note">By tapping I agree you accept the Terms of use. Under the age of majority? A parent or guardian agrees for you.</p>';

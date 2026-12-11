@@ -1521,7 +1521,7 @@ body.sport-alt #rideMapBtn { display: none !important; }
     <div class="panel-head">
       <button class="sheet-toggle" id="sheetToggle" aria-label="Expand trail list"></button>
       <div class="brand">
-        <h1>Trail <span>Finder</span></h1>
+        <h1 translate="no">Trail <span>Finder</span></h1>
         <button type="button" class="peek-search" id="peekSearch"><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5" fill="none" stroke="currentColor" stroke-width="2.4"/><path d="M15.5 15.5 21 21" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></svg><span>Search trails</span></button>
         <button type="button" class="peek-photo" id="peekPhoto" aria-label="Which trail is this? Find a trail from a photo" title="Which trail is this? Find a trail from a photo">📷</button>
         <span class="brand-links"><button class="linkish desk-menu-btn" id="deskMenuBtn" type="button" aria-haspopup="dialog" aria-expanded="false" aria-controls="deskMenu" title="Everything in the phone's You page: settings, saved, record and more">☰ Menu</button><button class="linkish" id="aboutBtn" type="button">How it works</button><a class="linkish" id="myRidesLink" href="ride.html#rides" title="Your recorded and imported rides (GPX, Strava archive) and stats">🚴 My rides</a><span data-notify-slot></span><span data-account-slot></span><select class="sport-pick" id="sport" aria-label="Sport"><option value="mtb">MTB</option><option value="ski">Skiing</option><option value="hunt">Hunting</option><option value="fish">Fishing</option><option value="moto" data-short="ADV">Adventure moto (ADV)</option><option value="hike">Hiking</option></select></span>
@@ -1723,7 +1723,8 @@ body.sport-alt #rideMapBtn { display: none !important; }
     </ul>
     <details class="about-more"><summary>Where the data comes from</summary>
     <p class="src">Trails, roads and places: OpenStreetMap contributors (ODbL), OpenFreeMap, Nominatim, Valhalla routing (FOSSGIS). Town list: GeoNames (CC BY 4.0). Weather, soil moisture (loam) and marine forecasts: Open-Meteo (CC BY 4.0). Terrain: Mapzen Terrain Tiles on AWS. Satellite clouds: NASA GIBS. Smoke: Environment Canada FireWork.</p>
-    <p class="src">BC: DataBC forest roads, recreation sites, logging, parcels and forest inventory (Open Government Licence - British Columbia), ParcelMap BC (LTSA), BC Wildfire Service, BC River Forecast Centre snow stations, DriveBC (Open511). Alberta: Alberta Wildfire, Alberta Environment and Protected Areas, Alberta Guide to Hunting Regulations and AlbertaRELM draws, Merged Wetland Inventory (Open Government Licence - Alberta). Quebec: Données Québec and MELCCFP (CC BY 4.0). Ontario: Ministry of Natural Resources and Ministry of the Environment (Open Government Licence - Ontario). Manitoba and New Brunswick lake depth.</p>
+    <p class="src">BC: DataBC forest roads, recreation sites, logging, parcels and forest inventory (Open Government Licence - British Columbia), ParcelMap BC (LTSA), BC Wildfire Service, BC River Forecast Centre snow stations, DriveBC (Open511). Alberta: Alberta Wildfire, Alberta Environment and Protected Areas, Alberta Guide to Hunting Regulations and AlbertaRELM draws, Merged Wetland Inventory (Open Government Licence - Alberta).</p>
+    <p class="src">Quebec: Données Québec and MELCCFP (CC BY 4.0). Ontario: Ministry of Natural Resources and Ministry of the Environment (Open Government Licence - Ontario). Manitoba and New Brunswick lake depth.</p>
     <p class="src">Canada: Canadian Wildland Fire Information System (Natural Resources Canada, Canadian Forest Service, Northern Forestry Centre, Edmonton), Canada Lands Survey System, Environment and Climate Change Canada hydrometric data, Fisheries and Oceans Canada tides, ISED National Broadband Data (Open Government Licence - Canada). Avalanche forecasts: Avalanche Canada. Rogers Pass: Parks Canada. Stocking: Freshwater Fisheries Society of BC. Logging outside BC and Quebec: Global Forest Watch. Ski routes: camptocamp.org. Bike tank and fuel numbers are approximate makers' figures.</p>
     <p class="src"><a href="credits.html">Every source and its licence</a></p>
     </details>
@@ -2160,6 +2161,18 @@ body.sport-alt #rideMapBtn { display: none !important; }
     });
     return (M.tfDirt = true);
   };
+  // The flat map drawn live (Map, Topo, ADV topo: MapLibre in Leaflet) and the 3D map never stop to wait for the
+  // graphics card. Each time MapLibre 5.24.0 makes a buffer to draw into (one per piece of hill shading that comes into
+  // view, one per paint buffer of the 3D ground) it asks the card "is the buffer complete?", and the browser stops the
+  // page until the card has caught up with all it was sent: 40 to 150 ms each time on alex's computer (Intel graphics),
+  // about ten times in every turn of the 3D map in MTB and Adventure moto (alex's recordings 2026-12-10: "slow rotation
+  // in mtb, ski rotate spped is nice ... and adv is laging"; Skiing's Winter map has no hill shading). MapLibre asks
+  // before anything is attached to the new buffer, so the answer is about whichever buffer was in use before, never the
+  // new one, and nothing else on the page asks: the buffers are made exactly as before, without the stop. (A lost
+  // graphics context still answers "not complete", as the card did: known without asking it.)
+  for (const C of [window.WebGL2RenderingContext, window.WebGLRenderingContext]) {
+    try { if (C) C.prototype.checkFramebufferStatus = function () { return this.isContextLost() ? this.FRAMEBUFFER_UNSUPPORTED : this.FRAMEBUFFER_COMPLETE; }; } catch {}
+  }
   function loadVectorLib() {
     if (!glLoading) {
       if (!window.maplibregl) { const l = document.createElement("link"); l.rel = "stylesheet"; l.href = GL + ".css"; document.head.append(l); }
@@ -6982,7 +6995,7 @@ out body;`;
   const PEEKQ = {   // [label, selector of the button it presses, open the sport's tab first]
     ski: [["⚠ Avalanche", "#skNow", true], ["⛷ Touring", '#skViews [data-view="tour"]'], ["🚡 Resorts", '#skViews [data-view="resort"]'], ["✎ Plan a tour", "#skPlanBtn"], ["🏕 Cabin trip", "#skTripBtn"]],
     hunt: [["📍 Drop a pin", '#hnPins [data-pin=""]'], ["◎ My spot", '#huntPane [data-act="me"]', true], ["📜 Rules", '#huntPane [data-view="rules"]'], ["🛻 Truck", '#huntPane [data-act="truck"]', true], ["🧭 Compass", "#hnCompass", true]],
-    fish: [["◎ My spot", '#fishPane [data-act="me"]', true], ["🐟 Save a catch", '#fishPane [data-act="catch"]', true], ["📜 Rules", '#fishPane [data-view="rules"]'], ["🛻 Truck", '#fishPane [data-act="truck"]', true]],
+    fish: [["◎ My spot", '#fishPane [data-act="me"]', true], ["🐟 Save a catch", '#fishPane [data-act="catch"]', true], ["📜 Rules", '.lm-fish [data-view="rules"]'], ["🛻 Truck", '#fishPane [data-act="truck"]', true]],
     moto: [["➚ Plan a route", '#motoPane [data-act="plan"]'], ["⛽ Fuel & camp", '#motoPane [data-act="stops"]'], ["🔁 Day ride", '#motoPane [data-act="day"]', true], ["🗺 ADV routes", '#motoPane [data-act="trips"]', true]],
     hike: [["📅 Today", '#hikePane [data-act="today"]', true], ["🥾 Hikes here", '#hikePane [data-act="list"]', true], ["❄ Snow line", '#hikePane [data-act="snow"]', true], ["✎ Plan a hike", '#hikePane [data-act="plan"]', true], ["🎫 Passes", '#hkPassBtn', true]],
   };
@@ -7227,13 +7240,25 @@ out body;`;
   const allLayer = L.layerGroup().addTo(map);
   // Long jobs at the start (sorting a zone's trails, its forest roads) work in slices of SLICE_MS and let the page
   // handle taps, pans and drawing in between.
-  const SLICE_MS = 40;
-  const breather = () => new Promise((r) => (window.scheduler && scheduler.yield ? scheduler.yield().then(r) : setTimeout(r, 0)));
+  // While the 3D map is being turned or moved, slices of TURN_SLICE_MS, one per drawn frame: a 40 ms slice (78 ms on
+  // alex's computer) is two to five frames of a turn not drawn, again and again for as long as a zone's trails are
+  // being sorted (alex's recording 2026-12-10, Skiing 3D on a computer: 20 frames a second mid-turn, "after a while
+  // sometime it lag").
+  const SLICE_MS = 40, TURN_SLICE_MS = 5;
+  // (By hand, on a computer: a fly-to, a tour or the tilt on opening keep the 40 ms slices, so the trails come as fast.)
+  const turning3d = () => { try { return !!(window.tf3dHandMove && window.tf3dHandMove()); } catch { return false; } };
+  const sliceMs = () => (turning3d() ? TURN_SLICE_MS : SLICE_MS);
+  // (After the frame is drawn, or 100 ms: a hidden tab draws no frames.)
+  const breather = () => new Promise((r) => {
+    if (turning3d()) { let done = false; const go = () => { if (!done) { done = true; r(); } }; requestAnimationFrame(() => setTimeout(go, 0)); setTimeout(go, 100); }
+    else if (window.scheduler && scheduler.yield) scheduler.yield().then(r);
+    else setTimeout(r, 0);
+  });
   // fn for each item, letting taps and pans through every SLICE_MS.
   async function inSlices(items, fn) {
     let t0 = performance.now();
     for (const x of items) {
-      if (performance.now() - t0 > SLICE_MS) { await breather(); t0 = performance.now(); }
+      if (performance.now() - t0 > sliceMs()) { await breather(); t0 = performance.now(); }
       fn(x);
     }
   }
@@ -7286,7 +7311,7 @@ out body;`;
     await breather();
     let t0 = performance.now();
     for (const [id, w] of Object.entries(f.ways)) {
-      if (performance.now() - t0 > SLICE_MS) { await breather(); t0 = performance.now(); }
+      if (performance.now() - t0 > sliceMs()) { await breather(); t0 = performance.now(); }
       const geom = [];
       for (let i = 0; i < w.g.length; i += 2) geom.push([w.g[i], w.g[i + 1]]);
       // A path with no name on the map, named after its Recreation Sites and Trails BC trail (tf:name), for the lists and search.
@@ -7393,7 +7418,7 @@ out body;`;
     // A zone or two per go: the rest are drawn on the next one (queueAllDraw), so the map can move in between.
     const todo = loaded.filter((l) => !allDrawn.has(l)), t0 = performance.now();
     for (const list of todo) {
-      if (performance.now() - t0 > SLICE_MS) { queueAllDraw(); break; }
+      if (performance.now() - t0 > sliceMs()) { queueAllDraw(); break; }
       const group = L.layerGroup(), ids = [];
       allDrawn.set(list, { group, ids });
       list.forEach((w) => {
@@ -7677,7 +7702,7 @@ out body;`;
             await breather();
             let t0 = performance.now();
             for (const [id, w] of Object.entries(f.osm || {})) {
-              if (performance.now() - t0 > SLICE_MS) { await breather(); t0 = performance.now(); }
+              if (performance.now() - t0 > sliceMs()) { await breather(); t0 = performance.now(); }
               const [st, why] = osmRoadStatus(w.tags), geom = roadGeom(w.g);
               if (geom.length > 1) list.push({ src: "osm", id: +id, name: w.tags.name || w.tags.ref || "", tags: w.tags, st, why, geom, bounds: L.latLngBounds(geom) });
             }
@@ -7754,7 +7779,7 @@ out body;`;
     const rank = { ACTIVE: 0, PENDING: 1, RETIRED: 2 }, kept = [];
     let t0 = performance.now();
     for (const r of ften.slice().sort((a, b) => (rank[a.s] ?? 1) - (rank[b.s] ?? 1))) {
-      if (performance.now() - t0 > SLICE_MS) { await breather(); t0 = performance.now(); }
+      if (performance.now() - t0 > sliceMs()) { await breather(); t0 = performance.now(); }
       const geom = roadGeom(r.g);
       if (geom.length < 2) continue;
       const pts = densify(geom), owner = pts.map(nearest), hits = new Map();

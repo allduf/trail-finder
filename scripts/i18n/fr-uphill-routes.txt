@@ -28,5 +28,5 @@ Status can change at any time: the resort's map and the signs on the mountain ar
 Terrain status map ||| Carte de l'état du terrain
 Uphill rules ||| Règles de montée
 Uphill route details ||| Détails de l'itinéraire de montée
-Whistler Blackcomb's page: an interim, time-restricted route, open only from 5 am to 9:30 am, and you must be clear to the bottom of Seventh Heaven by 9:30 am. ||| Page de Whistler Blackcomb : itinéraire provisoire à horaire restreint, ouvert seulement de 5 h à 9 h 30, et il faut avoir dégagé le bas de Seventh Heaven avant 9 h 30.
+Whistler Blackcomb's page: an interim, time-restricted route, open only from 5 am to 9:30 am, and you must be clear to the bottom of Seventh Heaven by 9:30 am. ||| Page de Whistler Blackcomb : itinéraire provisoire à horaire restreint, ouvert seulement de 5 h à 9 h 30, et il faut être descendu au bas de Seventh Heaven avant 9 h 30.
 Whistler Blackcomb's page: requires a lift ticket and high alpine clearance. ||| Page de Whistler Blackcomb : exige un billet de remontée et une autorisation pour la haute montagne.
