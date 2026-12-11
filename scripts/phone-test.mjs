@@ -2575,8 +2575,13 @@ async function sportRun(sport, dev) {
       try {
         // (ground no step before this one has read, so nothing of it is kept from before)
         await page.evaluate(() => { window.confirm = () => true; const m = window.tfLeaflet; window.__g4view = [m.getCenter(), m.getZoom()]; window.tfSki.trip.planSet([[50.2012, -122.7488], [50.1931, -122.7402]]); });
+        // The Less exposed way can be on already here (kept from a step before, as at computer size on GitHub 2026-12-11):
+        // then its own "Couldn't get the terrain" line stands in for the heights line, by design. Off first, so the
+        // heights line is the one checked, then on.
+        await page.waitForSelector("#skSafeBtn", { timeout: 8000 });
+        if (await page.evaluate(() => document.getElementById("skSafeBtn").getAttribute("aria-pressed") === "true")) { await page.evaluate(() => document.getElementById("skSafeBtn").click()); await page.waitForFunction(() => document.getElementById("skSafeBtn") && document.getElementById("skSafeBtn").getAttribute("aria-pressed") === "false", null, { timeout: 8000 }); }
         await page.waitForFunction(() => /Couldn't get the heights here/.test(document.getElementById("skPlan").textContent) && !!document.getElementById("skPlanRetryH"), null, { timeout: 15000 })
-          .catch(() => { throw new Error("with no terrain the tour card never said so (it stayed on Working out heights and slopes…)"); });
+          .catch(async () => { throw new Error(`with no terrain the tour card never said so: "${await page.evaluate(() => document.getElementById("skPlan").textContent.replace(/\s+/g, " ").slice(0, 160))}"`); });
         await page.evaluate(() => document.getElementById("skSafeBtn").click());
         await page.waitForFunction(() => { const c = document.getElementById("skPlan"); return !c.querySelector(".sk-safe-wait") && !!c.querySelector(".sk-safe p, .sk-safe .sk-warn"); }, null, { timeout: 30000 });
         const t = await page.evaluate(() => document.getElementById("skPlan").textContent.replace(/\s+/g, " "));
