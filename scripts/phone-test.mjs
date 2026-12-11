@@ -1891,6 +1891,21 @@ async function sportRun(sport, dev) {
         if (!top) throw new Error("Ride it and Save aren't right under the route's numbers");
       } finally { await page.unroute(VAL); await page.unroute(NOM); }
     }, 0);
+    // ADV review pass 2 (2026-12-10, French at phone size): the route card's name stayed "Whistler to Pemberton" in French.
+    // A name the app made reads in French; a name the rider typed stays as it is ("Back to camp", not "De Back à camp").
+    await step(p, sport, "Route name in French, a typed name kept", async () => {
+      const r = await page.evaluate(() => {
+        const T = window.tfMoto.trip, L = window.tfLang, was = L.lang;
+        L.lang = "fr";
+        try { return [T.routeTitle({ name: "Whistler to Pemberton", nameOf: { a: "Whistler", b: "Pemberton" } }), T.routeTitle({ name: "Loop from Squamish", nameOf: { a: "Squamish", loop: true } }), T.routeTitle({ name: "Back to camp" })]; }
+        finally { L.lang = was; }
+      });
+      const txt = r.map((h) => h.replace(/<[^>]+>/g, ""));
+      if (txt[0] !== "De Whistler à Pemberton" || txt[1] !== "Boucle à partir de Squamish" || txt[2] !== "Back to camp") throw new Error(`names in French: ${JSON.stringify(txt)}`);
+      // The Leaving box on the route card always holds a time (it showed "mm/dd/yyyy, --:-- --" when empty).
+      const v = await page.evaluate(() => { const i = document.querySelector("#mtRoute [data-leave]"); return i ? i.value : "no box"; });
+      if (v !== "no box" && !/^\d{4}-\d\d-\d\dT\d\d:\d\d$/.test(v)) throw new Error(`the Leaving box is empty or odd: "${v}"`);
+    }, 0);
     // ADV review 2026-12-08 (U2): Fuel & camp replaced the rider's Layers setup (closures and rules went off) with no
     // way back. It now adds its layers, and a second tap takes back only what it added.
     await step(p, sport, "Fuel & camp adds to the rider's layers, and a second tap takes them back", async () => {
@@ -2772,11 +2787,19 @@ async function frenchTurnsCheck() {
     want(T.t("Merge"), "Merge", "a trail named like a turn");
     want(T.say("On the Rocks, blue. 300 metres to the end."), "On the Rocks, bleu. Encore 300 mètres jusqu'au bout.", "a trail named like a Ride line");
     want(T.say("In 900 metres, your destination is on the right."), "Dans 900 mètres, votre destination est à droite.", "spoken turn ahead");
-    want(T.t("Saved routes:"), "Trajets enregistrés:", "a word with a colon after it");
+    // ADV review pass 2 (2026-12-10, French at phone size): "Neige au sol en ce moment: 0 cm" (a colon with no space before
+    // it), "à 2.7 km de l'arrivée" (an English decimal point), "Impossible de charger : … : réessayez" (two colons).
+    want(T.t("Saved routes:"), "Trajets enregistrés\u00a0:", "a word with a colon after it (a space before the colon in French)");
+    want(T.t("2.7 km from the end"), "à 2,7 km de l'arrivée", "a decimal comma");
+    want(T.t("1.1 km"), "1,1 km", "a decimal comma in a text with no French of its own");
+    want(T.t(": try again with signal. Gates and washouts change faster than any map."), ". Réessayez avec du réseau. Les barrières et les affouillements changent plus vite que n'importe quelle carte.", "no second colon after Impossible de charger");
   }
+  const moto = await readFile(join(root, "moto.js"), "utf8");
+  // An empty "Leaving" box showed "mm/dd/yyyy, --:-- --" on the route card (ADV review pass 2): it always holds a time now.
+  if (/const\s+val\s*=\s*planLeave\s*\?/.test(moto)) problems.push("moto.js leaves the Leaving box empty when no time was picked");
   if (!/text\s*=\s*spoken\(text\)/.test(nav) || !/u\.lang\s*=\s*SAY_FR\s*\?\s*"fr-CA"/.test(nav)) problems.push("navigate.js sayNow no longer says the French words with a French voice");
   if (!/NATIVE_LANG\s*=\s*NATIVE_VOICE\s*&&[^\n]*"voice"/.test(nav)) problems.push("navigate.js sends French to app builds without a French voice (TrailGps voice)");
-  results.push({ sport: "moto", step: "Turns in French: turn list, turn on the map and the voice", ok: !problems.length, note: problems.join(" · "), shot: "" });
+  results.push({ sport: "moto", step: "French: turns, the voice, decimals and colons", ok: !problems.length, note: problems.join(" · "), shot: "" });
   console.log(`${problems.length ? "✗" : "✓"} Moto: turns in French${problems.length ? "\n    " + problems.join("\n    ") : ""}`);
 }
 // Test phones send no usage (alex's Problems list, 2026-11-22): the side-by-side check's iPhone simulator and Android
@@ -4611,7 +4634,7 @@ await findsCheck().catch((e) => results.push({ sport: "app", step: "Possible new
 await rideSurvivesCheck().catch((e) => results.push({ sport: "app", step: "A ride keeps recording if the app closes (no-signal map crash)", ok: false, note: String(e.message || e).slice(0, 200), shot: "" }));
 await usagePrivateCheck().catch((e) => results.push({ sport: "app", step: "Usage holds nothing personal", ok: false, note: String(e.message || e).slice(0, 200), shot: "" }));
 await sentryPrivateCheck().catch((e) => results.push({ sport: "app", step: "Crash reports (Sentry) only after Share, nothing personal", ok: false, note: String(e.message || e).slice(0, 200), shot: "" }));
-await frenchTurnsCheck().catch((e) => results.push({ sport: "moto", step: "Turns in French: turn list, turn on the map and the voice", ok: false, note: String(e.message || e).slice(0, 200), shot: "" }));
+await frenchTurnsCheck().catch((e) => results.push({ sport: "moto", step: "French: turns, the voice, decimals and colons", ok: false, note: String(e.message || e).slice(0, 200), shot: "" }));
 await huntAlarmClockCheck().catch((e) => results.push({ sport: "app", step: "iPhone app: Hunting alarms follow the spot and the clock change", ok: false, note: String(e.message || e).slice(0, 200), shot: "" }));
 for (const pf of ["ios", "android"]) await huntAlarmsCheck(pf).catch((e) => results.push({ sport: "app", step: `${pf === "ios" ? "iPhone" : "Android"} app: Hunting alarms ring with the app closed`, ok: false, note: String(e.message || e).slice(0, 200), shot: "" }));
 for (const kind of ["ios", "iosu", "android", "web"]) await appBuild(kind);

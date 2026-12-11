@@ -891,7 +891,8 @@
     // Before the catch-all below: prime loam's and Find's trail list (index.html loadPrime, boxes), French check 2026-12-11
     [/^Couldn't load the trail list for (.+?)\.( Reload the page and try again\.)?$/, function (m, z, r) { return "Impossible de charger la liste des sentiers de " + z.replace(/ and /g, " et ") + "." + (r ? " Rechargez la page et réessayez." : ""); }],
     [/^Couldn't load (.+)$/, function (m, x) { return "Impossible de charger : " + x.split(", ").map(tt).join(", "); }],
-    [/^: try again with signal\. Gates and washouts change faster than any map\.$/, " : réessayez avec du réseau. Les barrières et les affouillements changent plus vite que n'importe quelle carte."],
+    // After "Impossible de charger : …" (its own colon): a new sentence, not a second colon (ADV review pass 2, 2026-12-10)
+    [/^: try again with signal\. Gates and washouts change faster than any map\.$/, ". Réessayez avec du réseau. Les barrières et les affouillements changent plus vite que n'importe quelle carte."],
     [/^Delete (.+)\?$/, function (m, x) { return "Supprimer " + tt(x) + " ?"; }],
     [/^Remove point (S|E|\d+)\?$/, "Retirer le point $1 ?"],
     [/^Measuring the roads to (\d+) stops: (\d+)%$/, "Mesure des routes vers $1 arrêts : $2 %"],
