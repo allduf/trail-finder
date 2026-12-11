@@ -28,6 +28,139 @@
   function avNone(s) { return s.split(", ").map(function (p) { var n = /^(alpine|treeline|below treeline): (.+)$/.exec(p); return n ? AVB[n[1]] + " : " + tw(n[2]) : p; }).join(", "); }
   // "de" before a place: "du stationnement", not "de le stationnement".
   function deOf(n) { var x = tw(n); return /^le /.test(x) ? "du " + x.slice(3) : /^les /.test(x) ? "des " + x.slice(4) : "de " + x; }
+  // Turn by turn in French (ADV review C15, 2026-12-10): the route server's English directions (Valhalla, moto.js,
+  // go-there.js), the offline road router's (moto-roads.js) and Ride's own spoken lines (navigate.js), shown and said in
+  // Québec French: "carrefour giratoire", "traversier", "sur" a road. Street names stay as they are. A text that isn't
+  // one of these sentences comes back as it is (the rule at the end of R).
+  var TSIDE = { left: "à gauche", right: "à droite", straight: "tout droit" };
+  var TCARD = { north: "le nord", northeast: "le nord-est", east: "l'est", southeast: "le sud-est", south: "le sud", southwest: "le sud-ouest", west: "l'ouest", northwest: "le nord-ouest" };
+  var TROAD = { "the walkway": "l'allée", "the cycleway": "la piste cyclable", "the mountain bike trail": "le sentier de vélo de montagne", "the crosswalk": "le passage pour piétons",
+    "the stairs": "l'escalier", "the bridge": "le pont", "the tunnel": "le tunnel", "the road": "la route", "a track": "un chemin de terre", "a gravel road": "un chemin de gravier",
+    "an unnamed road": "une route sans nom", "the forest road": "le chemin forestier", "the street": "la rue", "a path": "un sentier", "an unnamed trail": "un sentier sans nom",
+    "a connector": "une liaison", "the trail": "le sentier", "this trail": "ce sentier", "the shuttle": "la navette", "a stretch off the mapped trails": "un passage hors des sentiers cartographiés",
+    "your destination": "votre destination", "your stop": "votre arrêt" };
+  // "1.5 kilometres" (the app) or "1.5 kilometers" (the route server) -> "1,5 kilomètre"
+  function tlen(s) {
+    var m = /^(less than )?([\d.,]+) (kilomet(?:re|er)s?|met(?:re|er)s?)$/.exec(s);
+    if (!m) return s;
+    var n = m[2].replace(/,/g, ""), f = parseFloat(n), km = /^k/.test(m[3]);
+    return (m[1] ? "moins de " : "") + n.replace(".", ",") + (km ? " kilomètre" : " mètre") + (f >= 2 ? "s" : "");
+  }
+  // A road or trail name: the app's own words in French, a trail's level after its name ("Crank It Up, blue").
+  function troad(s) {
+    if (TROAD[s] !== undefined) return TROAD[s];
+    var l = /^(.+), ([a-z][a-z -]+)$/.exec(s);
+    if (l) { var c = tw(l[2].charAt(0).toUpperCase() + l[2].slice(1)); if (c !== l[2].charAt(0).toUpperCase() + l[2].slice(1)) return troad(l[1]) + ", " + c.toLowerCase(); }
+    return s;
+  }
+  // The end of a turn: "onto X", "to stay on X", "at X", "toward X", "for 2 kilometers" (in any of those orders the router uses)
+  function ttail(s) {
+    var out = "", m;
+    while (s) {
+      if ((m = /^ (?:onto|on) (.+?)(?= toward | for |$)/.exec(s))) { out += " sur " + troad(m[1]); }
+      else if ((m = /^ to stay on (.+?)(?= toward | for |$)/.exec(s))) { out += " pour rester sur " + troad(m[1]); }
+      else if ((m = /^ to take exit (\S+)(?= onto | to stay | toward | for |$)/.exec(s))) { out += " pour prendre la sortie " + m[1]; }
+      else if ((m = /^ to take the (?:(.+?) )?ramp(?= toward |$)/.exec(s))) { out += " pour prendre la bretelle" + (m[1] ? " " + m[1] : ""); }
+      else if ((m = /^ to take (.+?)(?= toward | for |$)/.exec(s))) { out += " pour prendre " + troad(m[1]); }
+      else if ((m = /^ at the fork(?= |$)/.exec(s))) { out += " à l'embranchement"; }
+      else if ((m = /^ at (.+?)(?= onto | to stay on | toward | for |$)/.exec(s))) { out += " à " + troad(m[1]); }
+      else if ((m = /^ toward (.+?)(?= for |$)/.exec(s))) { out += " vers " + m[1]; }
+      else if ((m = /^ for (.+)$/.exec(s))) { var L = tlen(m[1]); if (L === m[1]) return null; out += " pendant " + L; }
+      else return null;
+      s = s.slice(m[0].length);
+    }
+    return out;
+  }
+  var TORD = { "1st": "1re", "2nd": "2e", "3rd": "3e", "4th": "4e", "5th": "5e", "6th": "6e", "7th": "7e", "8th": "8e", "9th": "9e", "10th": "10e" };
+  // One sentence, without its final period. null: not a turn sentence.
+  function tone(s, sp) {
+    var m, t;
+    // "In 300 metres, …" first: what follows may itself be any of the turns below
+    if ((m = /^In (.+?), (.+)$/.exec(s))) { var L2 = tlen(m[1]); t = tone(m[2].charAt(0).toUpperCase() + m[2].slice(1), sp); if (t == null && TROAD[m[2]] === undefined && !/^[A-Z]/.test(m[2])) return null; if (t == null) t = troad(m[2]); return L2 === m[1] ? null : "Dans " + L2 + ", " + (t === m[2] ? t : tlow(t)); }
+    if ((m = /^(?:Head|Drive|Walk|Bike) (north|northeast|east|southeast|south|southwest|west|northwest)(.*)$/.exec(s))) { t = ttail(m[2]); return t == null ? null : "Dirigez-vous vers " + TCARD[m[1]] + t; }
+    if ((m = /^Turn (sharp )?(left|right)(.*)$/.exec(s))) { t = ttail(m[3]); return t == null ? null : "Tournez " + (m[1] ? "fortement " : "") + TSIDE[m[2]] + t; }
+    if ((m = /^Make a sharp (left|right)(.*)$/.exec(s))) { t = ttail(m[2]); return t == null ? null : "Tournez fortement " + TSIDE[m[1]] + t; }
+    if ((m = /^Bear (left|right)(.*)$/.exec(s))) { t = ttail(m[2]); return t == null ? null : "Tournez légèrement " + TSIDE[m[1]] + t; }
+    if ((m = /^(?:Make a (?:left |right )?U-turn|Turn around)(.*)$/.exec(s))) { t = ttail(m[1]); return t == null ? null : "Faites demi-tour" + t; }
+    if ((m = /^Continue(.*)$/.exec(s))) { t = ttail(m[1]); return t == null ? null : "Continuez" + t; }
+    if ((m = /^Keep (left|right|straight)(.*)$/.exec(s))) { t = ttail(m[2]); return t == null ? null : (m[1] === "straight" ? "Continuez tout droit" : "Gardez la " + (m[1] === "left" ? "gauche" : "droite")) + t; }
+    if ((m = /^Stay straight(.*)$/.exec(s))) { t = ttail(m[1]); return t == null ? null : "Continuez tout droit" + t; }
+    if ((m = /^Merge(?: (left|right))?(.*)$/.exec(s))) { t = ttail(m[2]); return t == null ? null : "Engagez-vous" + (m[1] ? " " + TSIDE[m[1]] : "") + t; }
+    if ((m = /^Take the (?:(.+?) )?ramp(?: on the (left|right))?(.*)$/.exec(s))) { t = ttail(m[3]); return t == null ? null : "Prenez la bretelle" + (m[1] ? " " + m[1] : "") + (m[2] ? " " + TSIDE[m[2]] : "") + t; }
+    if ((m = /^Take (?:the (?:(.+?) )?exit|exit (\S+))(?: on the (left|right))?(.*)$/.exec(s))) { t = ttail(m[4]); return t == null ? null : "Prenez la sortie" + (m[1] || m[2] ? " " + (m[1] || m[2]) : "") + (m[3] ? " " + TSIDE[m[3]] : "") + t; }
+    if ((m = /^Enter (the roundabout|.+?)(?: and take the (?:(\d+(?:st|nd|rd|th)) )?exit(.*))?$/.exec(s)) && (m[1] === "the roundabout" || m[3] != null)) {
+      t = m[3] != null ? ttail(m[3]) : ""; if (t == null) return null;
+      return "Entrez dans " + (m[1] === "the roundabout" ? "le carrefour giratoire" : m[1]) + (m[3] != null ? " et prenez la " + (m[2] ? TORD[m[2]] + " " : "") + "sortie" : "") + t;
+    }
+    if ((m = /^Exit the roundabout(.*)$/.exec(s))) { t = ttail(m[1]); return t == null ? null : "Sortez du carrefour giratoire" + t; }
+    if (/^Take the [Ff]erry$/.test(s)) return "Prenez le traversier";
+    if ((m = /^Take the ferry toward (.+)$/.exec(s))) return "Prenez le traversier vers " + m[1];
+    if ((m = /^Take the (.+) Ferry$/.exec(s))) return "Prenez le traversier " + m[1];
+    if ((m = /^You have arrived at (.+?)(?:, on the (left|right))?$/.exec(s))) return "Vous voici à " + troad(m[1]) + (m[2] ? ", " + TSIDE[m[2]] : "");
+    if ((m = /^You will arrive at (.+)$/.exec(s))) return "Vous arriverez à " + troad(m[1]);
+    if ((m = /^(Your destination|.+?) (is|will be) on the (left|right)$/.exec(s))) return (m[1] === "Your destination" ? "Votre destination" : m[1]) + (m[2] === "is" ? " est " : " sera ") + TSIDE[m[3]];
+    if ((m = /^Stop: (.+)$/.exec(s))) return "Arrêt : " + troad(m[1]);
+    if ((m = /^(.+) becomes (.+)$/.exec(s))) return m[1] + " devient " + m[2];
+    // Ride's own lines (navigate.js); "On X", "End of X" and "First, X" only when said (a screen text could start that way)
+    if ((m = /^Starting your route: (.+)$/.exec(s))) { t = tlen(m[1]); return t === m[1] ? null : "Début de votre itinéraire : " + t; }
+    if ((m = /^Starting your ride: (?:(\d+) trails, )?(.+)$/.exec(s))) { t = tlen(m[2]); return t === m[2] ? null : "Début de votre sortie : " + (m[1] ? m[1] + " sentiers, " : "") + t; }
+    if (sp && (m = /^First, (.+)$/.exec(s))) return "D'abord, " + troad(m[1]);
+    if (s === "You have arrived") return "Vous voici à destination";
+    if (s === "End of the route") return "Fin de l'itinéraire";
+    if (s === "Nice ride") return "Belle sortie";
+    if (sp && (m = /^Here, (.+)$/.exec(s))) return "Ici, " + troad(m[1]);
+    if (sp && (m = /^End of (.+)$/.exec(s))) return "Fin de " + m[1];
+    if (sp && (m = /^On (.+)$/.exec(s))) return "Sur " + troad(m[1]);
+    if ((m = /^Wrong way: (.+) is one-way$/.exec(s))) return "Mauvais sens : " + troad(m[1]) + " est à sens unique";
+    if ((m = /^Junction in (.+?): (.+?)(?:; and (\d+) more)?$/.exec(s))) {
+      t = tlen(m[1]); if (t === m[1]) return null;
+      var JS = { left: "à gauche", right: "à droite", "straight on": "tout droit", back: "en arrière" };
+      return "Intersection dans " + t + " : " + m[2].split("; ").map(function (p) { var q = /^(left|right|straight on|back), (.+)$/.exec(p); return q ? JS[q[1]] + ", " + q[2] : p; }).join("; ") + (m[3] ? "; et " + m[3] + " autres" : "");
+    }
+    if ((m = /^(.+?) to the end$/.exec(s))) { t = tlen(m[1]); return t === m[1] ? null : "Encore " + t + " jusqu'au bout"; }
+    if (s === "Back on the route") return "De retour sur l'itinéraire";
+    if (s === "Off route") return "Hors de l'itinéraire";
+    if ((m = /^The route is (.+?) away(?:, to the (north|northeast|east|southeast|south|southwest|west|northwest))?$/.exec(s))) { t = tlen(m[1]); return t === m[1] ? null : "L'itinéraire est à " + t + (m[2] ? ", vers " + TCARD[m[2]] : ""); }
+    if (s === "Finding a new route") return "Recherche d'un nouvel itinéraire";
+    if (s === "New route") return "Nouvel itinéraire";
+    if (s === "Voice on") return "Voix activée";
+    if ((m = /^([\d.,]+ kilomet(?:re|er)s?|1 kilometre)$/.exec(s))) return tlen(m[1]);
+    if ((m = /^(\d+) metres of climbing$/.exec(s))) return m[1] + " mètres de montée";
+    if ((m = /^(?:(\d+) hours? )?(\d+) minutes? riding$/.exec(s))) return (m[1] ? m[1] + (m[1] === "1" ? " heure " : " heures ") : "") + m[2] + (+m[2] >= 2 ? " minutes" : " minute") + " en mouvement";
+    return null;
+  }
+  // A whole text: sentences split at ". " before a known start, and "Then" (the route server's two turns in one).
+  // A French turn's first word in lower case after "Dans 300 mètres," or "Ensuite,"; a road's name stays as it is.
+  var TVERB = /^(?:Dirigez|Tournez|Faites|Continuez|Gardez|Engagez|Prenez|Entrez|Sortez|Vous|Votre|Arrêt|Ici|Sur|Fin|Début|D'abord)\b/;
+  function tlow(t) { return TVERB.test(t) ? t.charAt(0).toLowerCase() + t.slice(1) : t; }
+  function turnFr(k, sp) {
+    // Riding free (navigate.js): the trail's name, then how far to its end. The name is a name, whatever words it has.
+    var nm = sp && /^(.+)\. ((?:less than )?[\d.,]+ (?:kilomet|met)\w*) to the end\.$/.exec(k);
+    if (nm) { var L0 = tlen(nm[2]); return L0 === nm[2] ? null : troad(nm[1]) + ". Encore " + L0 + " jusqu'au bout."; }
+    // On screen (the turn list, the turn on top of the map), a bare word ("Merge", a trail's name) isn't read as a turn:
+    // only a sentence (with its period) or one with a road after it.
+    if (!sp && !/\.$/.test(k) && !/ (?:onto|on|toward|at|to stay on|to take|for|and take) /.test(k)) return null;
+    if (!/^(?:Head|Drive|Walk|Bike|Turn|Make a|Bear|Continue|Keep|Stay straight|Merge|Take|Enter|Exit|You |Your destination|Stop:|In (?:less than )?[\d.,]+ (?:kilomet|met)|Starting your|End of|Wrong way|Junction in|Back on the route|Off route|Here, |New route|Voice on|\d[\d.,]* kilomet|1 kilometre|.+ becomes |.+ to the end\.?$|.+ is on the |.+ will be on the |On )/.test(k)) return null;
+    var SPLIT = /\.? Then,? (?=[A-Za-z])|[.!] (?=[A-Z0-9])/g, parts = k.split(SPLIT), stops = k.match(SPLIT) || [], out = "";
+    // "St. Mary Road" is one name: put back what a short form's period split
+    for (var j = parts.length - 2; j >= 0; j--) if (/\b(?:St|Ste|Mt|Ft|Hwy|Rd|Ave|Dr|Blvd|Cres|Pl|Hts|Mtn)$/.test(parts[j]) && stops[j] === ". ") { parts.splice(j, 2, parts[j] + ". " + parts[j + 1]); stops.splice(j, 1); }
+    for (var i = 0; i < parts.length; i++) {
+      var p = parts[i], end = i === parts.length - 1 ? (/[.!]$/.exec(p) || [""])[0] : "";
+      if (end) p = p.slice(0, -1);
+      if (i > 0 && /Then/.test(stops[i - 1])) p = p.charAt(0).toUpperCase() + p.slice(1);
+      var f = tone(p, sp);
+      if (f == null) return null;
+      if (i > 0) {
+        var st = stops[i - 1];
+        if (/Then/.test(st)) { out += ". Ensuite, "; f = tlow(f); }
+        else out += st.charAt(0) + " ";
+      }
+      out += f + end;
+    }
+    return out;
+  }
+  // Said out loud (navigate.js): the turn, else the usual translation.
+  window.tfLang.say = function (s) { var f = turnFr(String(s).replace(/\s+/g, " ").trim(), true); return f == null ? window.tfLang.t(s) : f; };
   var R = [
     // ride.html gapsNote: "No GPS position for 12 min (2 stretches), likely while the phone was locked."
     [/^No GPS position for (\d+) min(?: \((\d+) stretches\))?, likely (with no GPS signal or while the app was closed|while the phone was locked)\.$/, function (m, n, k, w) { return "Aucune position GPS pendant " + n + " min" + (k ? " (" + k + " passages)" : "") + ", probablement " + (/^with/.test(w) ? "sans signal GPS ou pendant que l'app était fermée" : "pendant que le téléphone était verrouillé") + "."; }],
@@ -761,5 +894,6 @@
     [/^Discard this (ride|tour|hunt|fishing trip|adventure ride|hike)\? It won't be saved\.$/, function (m, k) { var f = { ride: "cette sortie", tour: "cette sortie de ski", hunt: "cette chasse", "fishing trip": "cette sortie de pêche", "adventure ride": "cette sortie d'aventure", hike: "cette randonnée" }[k]; return "Jeter " + f + "? Elle ne sera pas enregistrée."; }],
     [/^Closest so far: (.+)\. Trying loop (\d+) for one nearer to (.+)…$/, "La plus proche jusqu'ici : $1. Essai de la boucle $2 pour s'approcher de $3…"],
     [/^up to grade (\d), (.+?)(?:; grade (\d) is hard, more is too hard)?\.$/, function (m, g, w, h) { return "jusqu'à la cote " + g + ", " + tt(w.charAt(0).toUpperCase() + w.slice(1)).toLowerCase() + (h ? "; la cote " + h + " est difficile, au-delà c'est trop difficile" : "") + "."; }],
-    [/^about ([\d,.\s]+) km a tank; routes warn when gas is more than ([\d,.\s]+) km apart\.$/, "environ $1 km par plein; les itinéraires avertissent quand l'essence est à plus de $2 km."],
+    [/^about ([\d,.\s]+) km a tank; routes warn when gas is more than ([\d,.\s]+) km apart\.$/, "environ $1 km par plein; les itinéraires avertissent quand l'essence est à plus de $2 km."],    // Last: a turn's words (turnFr above), shown in a route's turn list and the turn on top of the map.
+    [/^[\s\S]+$/, function (k) { var f = turnFr(k, false); return f == null ? k : f; }],
   ];
