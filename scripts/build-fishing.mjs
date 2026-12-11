@@ -1151,12 +1151,16 @@ async function buildSpots() {
       }
       log(`  OpenStreetMap ${sel}: ${els.length}`);
     }
+    const NOT_BOAT_LAUNCH = /paragli|hang.?gli|parapente|deltaplane|vol libre|free.?fl|kite|rocket|fusée|balloon|montgolfi|drone|zip.?line|tyrolienne|toboggan|sled|luge/i;
     // Launches mapped only as a named park or pier ("Green Lake Launch" in Whistler has no slipway tag).
     const named = await overpass(`[out:json][timeout:600];area["ISO3166-1"="CA"][admin_level=2]->.ca;(nwr["name"~"(boat|^|[ -])launch$|boat ramp|mise à l'eau",i]["highway"!~"."]["leisure"!="slipway"](area.ca););out center tags;`);
     let nn = 0;
     for (const el of named) {
       const lat = el.lat ?? el.center?.lat, lon = el.lon ?? el.center?.lon, t = el.tags || {};
       if (lat == null || t.access === "no" || t.access === "private") continue;
+      // Not a boat launch: a paraglider, hang glider, kite, rocket or balloon launch (pre-launch check 2026-12-11: a
+      // paraglide launch on a mountain near Whistler showed as a boat launch pin in Fishing).
+      if ((NOT_BOAT_LAUNCH.test(t.name || "") && !/boat|bateau|canoe|canot|kayak|mise à l'eau/i.test(t.name || "")) || t.sport === "free_flying" || t.free_flying || t.aeroway || t.natural === "peak") continue;
       if ([...out.values()].some((o) => o[2] === 2 && Math.abs(o[0] - lat) < 0.0015 && Math.abs(o[1] - lon) < 0.002)) continue;
       out.set(`o${el.type[0]}${el.id}`, [r4(lat), r4(lon), 2, (t.name || "").slice(0, 60), facts(t)]);
       nn++;
