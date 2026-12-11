@@ -315,6 +315,8 @@
   // The trails for TrailMap.open/update, and what they leave the native map with.
   function trailsFor(c) {
     if (!diffs()) { const s = whole(c), k = keyOf(s); if (k === sent) return null; sent = k; had = null; return s; }
+    // (After the whole text, sent with an open() made before the build's keys came, a reset with everything follows:
+    // the app keeps no trails from a whole text.)
     const p = changes(c, had);
     if (had && !p.addLines && !p.addDots && !p.gone && p.dashes === had.dashes) return null;
     had = c; sent = "";

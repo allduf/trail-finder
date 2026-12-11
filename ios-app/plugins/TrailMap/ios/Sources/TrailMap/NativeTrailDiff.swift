@@ -45,23 +45,28 @@ final class NativeTrailDiff: NativeLayer {
             guard !json.isEmpty, let data = json.data(using: .utf8) else { return nil }
             return try? MLNShape(data: data, encoding: String.Encoding.utf8.rawValue)
         }
-        // "k<tab>feature" lines, read together as one collection; each feature carries its own k too.
+        // "k<tab>feature" lines, read together as one collection (each feature carries its own k too, as on the line).
+        // Should MapLibre refuse the batch, each line is read on its own, so one it can't read doesn't lose the others.
         private static func put(_ into: inout [Int: MLNShape & MLNFeature], _ text: String) {
             guard !text.isEmpty else { return }
+            let rows = text.split(separator: "\n", omittingEmptySubsequences: true).compactMap { line -> (Int, Substring)? in
+                guard let tab = line.firstIndex(of: "\t"), let k = Int(line[..<tab]) else { return nil }
+                return (k, line[line.index(after: tab)...])
+            }
             var body = ""
             body.reserveCapacity(text.utf8.count + 48)
             body += "{\"type\":\"FeatureCollection\",\"features\":["
-            var first = true
-            for line in text.split(separator: "\n", omittingEmptySubsequences: true) {
-                guard let tab = line.firstIndex(of: "\t") else { continue }
-                if !first { body += "," }
-                body += line[line.index(after: tab)...]
-                first = false
-            }
+            for (n, row) in rows.enumerated() { if n > 0 { body += "," }; body += row.1 }
             body += "]}"
-            let shape = read(body)
-            let found: [MLNShape & MLNFeature] = (shape as? MLNShapeCollectionFeature)?.shapes ?? ((shape as? MLNShape & MLNFeature).map { [$0] } ?? [])
-            for f in found { if let k = (f.attribute(forKey: "k") as? NSNumber)?.intValue { into[k] = f } }
+            let found = features(read(body))
+            if found.count == rows.count {
+                for (n, f) in found.enumerated() { into[(f.attribute(forKey: "k") as? NSNumber)?.intValue ?? rows[n].0] = f }
+                return
+            }
+            for (k, json) in rows { if let f = features(read("{\"type\":\"FeatureCollection\",\"features\":[" + json + "]}")).first { into[k] = f } }
+        }
+        private static func features(_ shape: MLNShape?) -> [MLNShape & MLNFeature] {
+            (shape as? MLNShapeCollectionFeature)?.shapes ?? ((shape as? MLNShape & MLNFeature).map { [$0] } ?? [])
         }
         private static func collection(_ m: [Int: MLNShape & MLNFeature]) -> MLNShape {
             MLNShapeCollectionFeature(shapes: m.keys.sorted().compactMap { m[$0] })

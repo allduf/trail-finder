@@ -239,7 +239,14 @@ public class TrailMapPlugin extends Plugin {
     @PluginMethod
     public void update(PluginCall call) {
         NativeTrailDiff.Sent trails = new NativeTrailDiff.Sent(call);
-        run(call, () -> { if (screen != null) screen.setTrails(trails); });
+        // Changes that weren't taken (no screen) are said, so the page sends all of them again next time (trailDiff).
+        Activity a = getActivity();
+        if (a == null) { if (trails.diff) call.reject("No map to update"); else call.resolve(); return; }
+        a.runOnUiThread(() -> {
+            if (screen != null) { screen.setTrails(trails); call.resolve(); }
+            else if (trails.diff) call.reject("No map to update");
+            else call.resolve();
+        });
     }
 
     @PluginMethod

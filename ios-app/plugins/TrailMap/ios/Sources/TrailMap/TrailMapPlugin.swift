@@ -177,7 +177,9 @@ public class TrailMapPlugin: CAPPlugin, CAPBridgedPlugin {
     @objc func update(_ call: CAPPluginCall) {
         let trails = NativeTrailDiff.Sent(call)
         DispatchQueue.main.async {
-            self.screen?.setTrails(trails)
+            // Changes that weren't taken (no screen) are said, so the page sends all of them again next time (trailDiff).
+            guard let s = self.screen else { if trails.diff { call.reject("No map to update") } else { call.resolve() }; return }
+            s.setTrails(trails)
             call.resolve()
         }
     }
