@@ -23,7 +23,7 @@
     rv: { c: "#e8590c", n: "RV park", z: 8, what: "A paid overnight spot made for campervans (RVパーク), often with power and toilets. Usually booked ahead." },
     cs: { c: "#a9743b", n: "Campsite", z: 10, what: "Many campsites close for the winter: check before you go." },
     o: { c: "#c2255c", n: "Onsen or public bath", z: 10, what: "A hot spring or bath house: the van life shower. Usually ¥500 to ¥1,500; some don't allow tattoos." },
-    f: { c: "#495057", n: "Gas station", z: 12, what: "Many in the countryside close in the evening and on some holidays: fill up in the afternoon." },
+    f: { c: "#495057", n: "Gas station", z: 12, what: "Many in the countryside close in the evening and on some holidays." },
     l: { c: "#7048e8", n: "Coin laundry", z: 12, what: "" },
     d: { c: "#5c940d", n: "Dump station", z: 10, what: "To empty a van's toilet or grey water." },
     fe: { c: "#0c8599", n: "Ferry terminal", z: 8, what: "" },
@@ -181,9 +181,9 @@ dialog.cv-dlg .cv-small { font-size: .78rem; color: var(--muted); }
   function openRoad(c) {
     show(`<h2>${esc(c.n || "Road")}${c.ref && c.ref !== c.n ? ` (${esc(c.ref)})` : ""}</h2>
       <div class="cv-sub" style="--c:#e03131"><i></i>Closed in winter</div>
-      <p>Mapped as closed to cars in winter: plan your drive around it.</p>
+      <p>Mapped as closed to cars in winter.</p>
       ${c.why ? `<p class="cv-small">As mapped: ${esc(c.why)}</p>` : ""}
-      <p class="cv-small">From OpenStreetMap. Not every winter closure is mapped: mountain passes like this are often shut from about November to late April or May. Check the road authority or JARTIC (jartic.or.jp) for today's closures.</p>`);
+      <p class="cv-small">From OpenStreetMap. Not every winter closure is mapped: mountain passes like this are often shut from about November to late April or May. Today's closures: the road authority, JARTIC (jartic.or.jp) or, in Hokkaido, Hokkaido's road information (info-road.hdb.hkd.mlit.go.jp).</p>`);
   }
 
   // ---------- the map key ----------
@@ -198,5 +198,13 @@ dialog.cv-dlg .cv-small { font-size: .78rem; color: var(--muted); }
   const lm = document.getElementById("layersMenu");
   if (lm) new MutationObserver(() => { if (!btn.isConnected) place(); }).observe(lm, { childList: true, subtree: true });
   window.tfCamper = { open, sync };
+  // Offline maps (offline.js) saved in Skiing in Japan keep the camper stops of the area too (alex's camper van trip in
+  // Hokkaido, 2026-12-10: no signal on many roads). box: [south, west, north, east].
+  window.tfCamperOffline = async (box) => {
+    if (!(box[2] > 24 && box[0] < 46.5 && box[3] > 122 && box[1] < 146.5)) return { data: [], tiles: [] };
+    const d = await loadIdx();
+    const keys = Object.entries((d && d.tiles) || {}).filter(([, t]) => t.box[0] <= box[2] && t.box[2] >= box[0] && t.box[1] <= box[3] && t.box[3] >= box[1]).map(([k]) => k);
+    return { data: ["jp/c/index", ...keys.map((k) => "jp/c/" + k)].map((n) => new URL(`${n}.json`, location.href).href), tiles: [] };
+  };
   sync();
 })();

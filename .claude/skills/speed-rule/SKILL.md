@@ -22,6 +22,10 @@ and Android.
    quiet moment, send to native at once instead of after a pause), use it even when you are already under 2 s.
 5. Show the map and controls first; what needs the network fills in after, without blocking taps.
 6. Add or extend a timed check for each action you touched, so it stays fast (`speed-check.mjs` "Switches").
+   Anything touching 3D drawing: `speed-check.mjs` "Laptop" turns MTB, Adventure moto and Skiing 3D at alex's laptop
+   size and counts every wait on the graphics card (free on the test server, 40-150 ms each on a laptop's built-in
+   graphics, alex 2026-12-10). A new wait fails it. Real phones: "Real iPhone" (Test Lab, nightly and after each iPhone
+   build) times native 3D turning on a real iPhone; run it by hand for a native 3D change.
 7. Put a small table in the pull request text: action | main | this change | device.
 
 ## Never

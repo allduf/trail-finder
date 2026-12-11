@@ -65,7 +65,7 @@ Hiking tools ||| Outils de randonnée
 Save this hike ||| Enregistrer cette rando
 My hikes (recorded) ||| Mes randos (enregistrées)
 Save to My hikes ||| Enregistrer dans Mes randos
-Lunch spot with a view ||| Dîner avec vue
+Lunch spot with a view ||| Endroit pour dîner avec vue
 
 # Interface review 2026-11-02 (one search box on Find)
 You can also ask in plain words, like ||| Vous pouvez aussi demander en mots simples, par exemple
@@ -191,7 +191,7 @@ A way up for skinning, not a run down. At a ski resort, skinning up usually need
 Skiing: uphill ski routes (skin tracks) at Quebec hills now show as backcountry ski routes with their own card (Mont Sutton's Piste d'Ascension and Skimo), and more Chic-Chocs ski lines (Mont Lyall, the Cuves de la Mine, Mont Porphyre, Mont Hog's Back, the Grande Cuve). ||| Ski : les itinéraires de montée en peaux des montagnes du Québec s'affichent maintenant comme itinéraires de ski hors-piste avec leur propre fiche (Piste d'Ascension et Skimo au mont Sutton), et plus de lignes de ski des Chic-Chocs (mont Lyall, Cuves de la Mine, mont Porphyre, mont Hog's Back, Grande Cuve).
 Searching a place now takes the map much closer: a ski resort fills the screen, a town shows its streets (2D and 3D, every sport). ||| Chercher un endroit approche maintenant beaucoup plus la carte : une station de ski remplit l'écran, une ville montre ses rues (2D et 3D, tous les sports).
 Looking… ||| Recherche…
-Keep typing, or press Go to search every place. ||| Continuez à taper, ou appuyez sur Go pour chercher partout.
+Keep typing, or press Go to search every place. ||| Continuez à taper, ou appuyez sur Aller pour chercher partout.
 Search: places now show as you type in every sport (towns, mountains, lakes, parks, resorts, routes, huts, trails), even with a typo like “revol” for Revelstoke. ||| Recherche : les endroits s'affichent maintenant pendant que vous tapez, dans tous les sports (villes, montagnes, lacs, parcs, stations, itinéraires, refuges, sentiers), même avec une faute comme « revol » pour Revelstoke.
 Searching a place now frames it close so you really see it: a backcountry area like Sky Pilot fills the screen, above the bottom sheet on phones, and 3D looks at it less tilted. ||| Chercher un endroit le cadre maintenant de près pour vraiment le voir : un secteur hors-piste comme Sky Pilot remplit l'écran, au-dessus du panneau du bas sur téléphone, et la 3D le regarde moins inclinée.
 Skiing 3D: searching a place now turns the 3D map to the side it's seen best from, so ridges in front don't hide it. ||| Ski 3D : chercher un endroit tourne maintenant la carte 3D du côté d'où on le voit le mieux, pour que les crêtes devant ne le cachent pas.

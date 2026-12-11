@@ -305,6 +305,11 @@
    "name": "Black Tusk Snowmobile Club",
    "page": "https://btsc.ca/webcam-%26-weather-data",
    "credit": "Black Tusk Snowmobile Club, streamed by IPCamLive"
+  },
+  "nisekou": {
+   "name": "Niseko United",
+   "page": "https://www.niseko.ne.jp/en/livecamera/",
+   "credit": "Niseko United resorts (Niseko Annupuri, Niseko Village, Niseko Tokyu Grand Hirafu, Niseko HANAZONO), on YouTube"
   }
  },
  "cams": [
@@ -3493,6 +3498,78 @@
    "ele": 300,
    "where": "Easy Street (approximate spot)",
    "img": "https://mountstlouis.com/webcams-upload/Easystreet/image.jpg"
+  },
+  {
+   "id": "nisekou-annupuri",
+   "owner": "nisekou",
+   "resort": "Niseko Annupuri International Ski Area",
+   "kind": "resort",
+   "name": "Niseko Annupuri",
+   "lat": 42.8478,
+   "lon": 140.6482,
+   "where": "Annupuri base (approximate spot)",
+   "embed": "https://www.youtube.com/embed/z4xJYd7931A?autoplay=1&mute=1",
+   "img": "https://i.ytimg.com/vi/z4xJYd7931A/hqdefault_live.jpg"
+  },
+  {
+   "id": "nisekou-village-upper",
+   "owner": "nisekou",
+   "resort": "Niseko Village",
+   "kind": "resort",
+   "name": "Upper Village Gondola",
+   "lat": 42.8462,
+   "lon": 140.675,
+   "where": "Niseko Village base (approximate spot)",
+   "embed": "https://www.youtube.com/embed/WMAL8MGGnRg?autoplay=1&mute=1",
+   "img": "https://i.ytimg.com/vi/WMAL8MGGnRg/hqdefault_live.jpg"
+  },
+  {
+   "id": "nisekou-village-gondola",
+   "owner": "nisekou",
+   "resort": "Niseko Village",
+   "kind": "resort",
+   "name": "Niseko Gondola station",
+   "lat": 42.847,
+   "lon": 140.6843,
+   "where": "Bottom of the Niseko Gondola (approximate spot)",
+   "embed": "https://www.youtube.com/embed/w1BuUCVYdsQ?autoplay=1&mute=1",
+   "img": "https://i.ytimg.com/vi/w1BuUCVYdsQ/hqdefault_live.jpg"
+  },
+  {
+   "id": "nisekou-hirafu-acehill",
+   "owner": "nisekou",
+   "resort": "Niseko Tokyu Grand Hirafu",
+   "kind": "resort",
+   "name": "Mt. Annupuri from Ace Hill",
+   "lat": 42.8584,
+   "lon": 140.702,
+   "where": "Ace Hill, Hirafu (approximate spot)",
+   "embed": "https://www.youtube.com/embed/rohRIUyUQHU?autoplay=1&mute=1",
+   "img": "https://i.ytimg.com/vi/rohRIUyUQHU/hqdefault_live.jpg"
+  },
+  {
+   "id": "nisekou-hirafu-center",
+   "owner": "nisekou",
+   "resort": "Niseko Tokyu Grand Hirafu",
+   "kind": "resort",
+   "name": "Slopes from the Mountain Center",
+   "lat": 42.861,
+   "lon": 140.705,
+   "where": "Mountain Center, Hirafu base (approximate spot)",
+   "embed": "https://www.youtube.com/embed/taDZzy8yMTw?autoplay=1&mute=1",
+   "img": "https://i.ytimg.com/vi/taDZzy8yMTw/hqdefault_live.jpg"
+  },
+  {
+   "id": "nisekou-hanazono",
+   "owner": "nisekou",
+   "resort": "Niseko HANAZONO Resort",
+   "kind": "resort",
+   "name": "Niseko HANAZONO",
+   "lat": 42.8918,
+   "lon": 140.6993,
+   "where": "HANAZONO base (approximate spot)",
+   "embed": "https://www.youtube.com/embed/1ksmiy6EsDo?autoplay=1&mute=1",
+   "img": "https://i.ytimg.com/vi/1ksmiy6EsDo/hqdefault_live.jpg"
   }
  ]
 }

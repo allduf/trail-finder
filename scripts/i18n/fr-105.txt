@@ -60,7 +60,7 @@ Campsite details ||| Détails du camping
 Hut details ||| Détails du refuge
 Place details ||| Détails du lieu
 no place yet ||| pas encore de lieu
-Too far ahead ||| Trop loin
+Too far ahead ||| Trop loin dans le temps
 Essentials ||| Essentiels
 Sleeping ||| Dormir
 Cooking and water ||| Cuisine et eau
@@ -71,11 +71,11 @@ Satellite messenger or PLB (inReach, Zoleo): many trails have no cell signal |||
 First aid kit ||| Trousse de premiers soins
 Knife or multi-tool, repair kit and tape ||| Couteau ou outil multifonction, trousse de réparation et ruban
 Fire starter and waterproof matches ||| Allume-feu et allumettes imperméables
-Emergency blanket or bivy ||| Couverture de survie ou bivy
+Emergency blanket or bivy ||| Couverture de survie ou sac de bivouac
 Sunglasses, sunscreen and a hat ||| Lunettes de soleil, crème solaire et chapeau
 Bear spray each, where you can reach it ||| Un vaporisateur anti-ours chacun, à portée de main
 Phone charged + power bank ||| Téléphone chargé + batterie externe
-Hiking boots or trail shoes, broken in ||| Bottes de rando ou souliers de trail, déjà faits
+Hiking boots or trail shoes, broken in ||| Bottes de rando ou souliers de course en sentier, déjà rodés
 Trekking poles ||| Bâtons de marche
 Backpack big enough for camp (50-70 L) with a rain cover ||| Sac assez grand pour camper (50-70 L) avec housse de pluie
 Day pack with a rain cover ||| Sac de jour avec housse de pluie

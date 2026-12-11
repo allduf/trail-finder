@@ -1,0 +1,8 @@
+Hunting: seasons that need a permit or a tag say so, Alberta spots show their Green or White Area, the thermals line shows only when the wind is light, and a land map that didn't answer no longer reads as Crown land. ||| Chasse : les saisons qui demandent un permis ou une étiquette l'indiquent, les endroits en Alberta montrent leur zone verte ou blanche, la ligne des thermiques ne s'affiche que par vent faible, et une carte des terres qui n'a pas répondu n'indique plus des terres de la Couronne.
+Next season's dates aren't out yet ||| Les dates de la prochaine saison ne sont pas encore publiées
+Next season's dates aren't out yet: the dates read are this season's. ||| Les dates de la prochaine saison ne sont pas encore publiées : les dates lues sont celles de cette saison.
+Mostly private: ask ||| Surtout privé : demandez
+Land: owner not known here ||| Terres : propriétaire inconnu ici
+BC's land map didn't answer (no signal, or their map server is down): try again later. ||| La carte des terres de la C.-B. n'a pas répondu (pas de signal, ou leur serveur de cartes est en panne) : réessayez plus tard.
+Land: no grazing lease here ||| Terres : aucun bail de pâturage ici
+Alberta's grazing lease map shows none at this spot. ||| La carte des baux de pâturage de l'Alberta n'en montre aucun à cet endroit.
