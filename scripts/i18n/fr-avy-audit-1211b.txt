@@ -16,3 +16,11 @@ The avalanche forecast used here expired: ||| La prévision d'avalanche utilisé
 No route drawn. The avalanche forecast used here expired: ||| Aucun itinéraire tracé. La prévision d'avalanche utilisée ici a expiré :
 Plan the tour again for the latest, or check ||| Planifiez la sortie de nouveau pour la plus récente, ou consultez
 Expired: its ratings are no longer shown. ||| Expirée : ses indices ne sont plus affichés.
+The app can look for the easiest way in from a parking lot, from the terrain map. ||| L'appli peut chercher le chemin d'accès le plus facile depuis un stationnement, à partir de la carte du terrain.
+Find the way in ||| Trouver le chemin d'accès
+The bell tells you when this tour turns to Extra caution or Not recommended (and your phone too, if “Also send them to this phone” is on). ||| La cloche vous avertit quand cette sortie passe à Prudence accrue ou Non recommandé (et votre téléphone aussi, si « Les envoyer aussi à ce téléphone » est activé).
+The terrain class is worked out from the shape of the ground, like ATES (simple, challenging, complex): forest, cornices, glaciers and small features aren't seen. ||| La classe de terrain est déduite de la forme du terrain, comme l'ATES (simple, exigeant, complexe) : la forêt, les corniches, les glaciers et les petits reliefs ne sont pas vus.
+Where an area has an official rating, it's on ||| Quand un secteur a une classe officielle, elle se trouve sur
+Avalanche Canada's trip planner ||| le planificateur de sortie d'Avalanche Canada
+The light follows Avalanche Canada's Avaluator chart: it's for planning, not a decision on the day. ||| Le feu suit le tableau Avaluator d'Avalanche Canada : il sert à planifier, pas à décider sur place le jour même.
+Cabin trips: the way in is looked for once you accept the trip planning terms, with the same risk line as other planned routes; the cabin and tour notes now read in French too. ||| Voyages en refuge : le chemin d'accès est recherché une fois les conditions de planification acceptées, avec la même ligne sur les risques que les autres itinéraires planifiés; les notes du refuge et de la sortie s'affichent maintenant aussi en français.

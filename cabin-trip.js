@@ -77,7 +77,9 @@
       start(t) {
         if (!t.hut) { nearCabins(); return; }
         if (t.way && t.way.src === "auto" && t.way.v !== WAY_V) { t.way = null; t.wayFail = ""; }
-        if (!t.way && !/^(noroad|water)$/.test(t.wayFail || "")) findWay(t);
+        // The way in is a planned route: found by itself only once the tour planning risks were accepted (risk.js
+        // tfRiskOk("avy"), as Plan a tour); before that, a button asks first (2026-12-11 audit).
+        if (!t.way && !/^(noroad|water)$/.test(t.wayFail || "")) { if (!window.tfRiskAccepted || window.tfRiskAccepted("avy")) findWay(t); else t.wayFail = "risk"; }
         E.loadDays(t);
         loadTours(t).then(() => movePicks(t));
       },
@@ -154,6 +156,7 @@
     return (name) => { const n = norm(name); return !!n && (named.includes(n) || (base.length > 2 && /\bwinter\b/.test(n) && n.includes(base))); };
   }
   async function findWay(t) {
+    if (window.tfRiskOk && !(await window.tfRiskOk("avy"))) { t.wayFail = "risk"; t.wayWait = ""; if (cur() === t) E.render(); return; }
     const my = ++wayRun.n;
     t.wayWait = "Looking for the easiest way in from a parking lot…"; E.render();
     const say = (s) => { if (cur() === t && wayRun.n === my) { t.wayWait = s; renderWay(); } };
@@ -251,6 +254,8 @@
     const check = c ? { ...c, today: "", splits: (c.splits || []).filter((x) => dates.has(x.date)) } : null;
     return { snap: { at: Date.now(), rows, before, end, ele: Math.round(ele || w.elevation || 0), example: S.example(), check } };
   }
+  // A time on the page, in the page's language (trip-core.js when() stays English: it also goes into texts shared out).
+  const whenL = (v) => new Date(v).toLocaleString(window.tfLang && window.tfLang.lang === "fr" ? "fr-CA" : "en-CA", { weekday: "short", month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
   // A cabin in Japan: its ratings are the Japan Avalanche Network's (winter.js inJapan's box), never Avalanche Canada's.
   const jpHut = (t) => { const la = t.hut.lat, lo = t.hut.lon; return la > 24 && la < 46.5 && lo > 122 && lo < 146.5; };
   function daysHtml(t, v) {
@@ -273,7 +278,7 @@
     const far = v.rows.some((r) => r.code == null && r.date > v.end);
     return `${b ? `<p class="sk-note">Before you go in (${b.n} days): ${b.snow >= 0.5 ? `<b>${Math.round(b.snow)} cm of new snow</b>` : "no new snow"}, wind up to ${Math.round(b.wind)} km/h.</p>` : ""}
       <ul class="tp-days">${rows}</ul>
-      <p class="sk-note">${v.old ? `<b>Saved forecast from ${esc(when(v.at))}</b> (no signal now). ` : v.at ? `Checked ${esc(when(v.at))}${t.autoAt && Math.abs(t.autoAt - v.at) < 60000 ? " (updated by itself)" : ""}`.replace(/\.$/, "") + ". " : ""}Weather forecast at the cabin (${fmtM(v.ele)})${far ? `, about a week ahead: come back from ${esc(dayWord(addDays(t.date, -7)))} for the first day` : ""}${v.check && window.tfWx && window.tfWx.noteHtml ? "" : " (Open-Meteo, an estimate)"}. Avalanche danger on the way in, from ${jpHut(t) ? "the Japan Avalanche Network" : "Avalanche Canada"}${v.example ? " (example forecast)" : ""}${t.way ? `, with the Avaluator light for its terrain${v.rows.some((r) => r.gaps) ? " on days every band on the way is rated" : ""}` : ""}. Check ${jpHut(t) ? "nadare.jp" : "avalanche.ca"} the morning you go.</p>${v.check && window.tfWx && window.tfWx.noteHtml ? window.tfWx.noteHtml({ check: v.check }, { cls: "sk-note" }) : ""}`;
+      <p class="sk-note">${v.old ? `<b>Saved forecast from ${esc(whenL(v.at))}</b> <span>(no signal now).</span> ` : v.at ? `<span>${`Checked ${esc(whenL(v.at))}${t.autoAt && Math.abs(t.autoAt - v.at) < 60000 ? " (updated by itself)" : ""}`.replace(/\.$/, "")}.</span> ` : ""}<span>Weather forecast at the cabin (${fmtM(v.ele)})${far ? `, about a week ahead: come back from ${esc(dayWord(addDays(t.date, -7)))} for the first day` : ""}${v.check && window.tfWx && window.tfWx.noteHtml ? "" : " (Open-Meteo, an estimate)"}.</span> <span>Avalanche danger on the way in, from ${jpHut(t) ? "the Japan Avalanche Network" : "Avalanche Canada"}${v.example ? " (example forecast)" : ""}${t.way ? `, with the Avaluator light for its terrain${v.rows.some((r) => r.gaps) ? " on days every band on the way is rated" : ""}` : ""}.</span> <span>Check ${jpHut(t) ? "nadare.jp" : "avalanche.ca"} the morning you go.</span></p>${v.check && window.tfWx && window.tfWx.noteHtml ? window.tfWx.noteHtml({ check: v.check }, { cls: "sk-note" }) : ""}`;
   }
 
   // ---------- day tours from the cabin ----------
@@ -477,8 +482,8 @@
     const w = t.way;
     if (t.wayWait) return `<p class="tp-wait">${esc(t.wayWait)}</p>${winterHtml(t)}`;
     if (!w) {
-      const msg = { noroad: "No parking lot or road within 9 km that the map knows of: the way in must start further away (by snowmobile, lift or a long ski).", water: "The cabin sits on the water on the map.", net: "Couldn't get the map data for the way in. Check your connection and try again." }[t.wayFail] || "";
-      return `<p class="sk-note">${esc(msg)}</p>${winterHtml(t)}<div class="tp-btns"><button type="button" data-tp="draw">✎ Draw the way in</button>${t.wayFail === "net" ? `<button type="button" data-tp="again">↻ Try again</button>` : ""}</div>`;
+      const msg = { noroad: "No parking lot or road within 9 km that the map knows of: the way in must start further away (by snowmobile, lift or a long ski).", water: "The cabin sits on the water on the map.", net: "Couldn't get the map data for the way in. Check your connection and try again.", risk: "The app can look for the easiest way in from a parking lot, from the terrain map." }[t.wayFail] || "";
+      return `<p class="sk-note">${esc(msg)}</p>${winterHtml(t)}<div class="tp-btns"><button type="button" data-tp="draw">✎ Draw the way in</button>${t.wayFail === "net" ? `<button type="button" data-tp="again">↻ Try again</button>` : t.wayFail === "risk" ? `<button type="button" data-tp="again">Find the way in</button>` : ""}</div>`;
     }
     const C = T.CLASSES[w.cls], a = w.line[0];
     const ios = /iPhone|iPad|iPod|Macintosh/.test(navigator.userAgent) && "ontouchend" in document;
@@ -493,6 +498,7 @@
         : w.known ? `<p class="sk-note">✓ Starts at the winter parking from the winter access below.</p>` : ""}
       ${winterHtml(t)}
       ${w.src === "auto" && !w.known ? `<p class="sk-note">Starts at the closest paved road (usually plowed): the map can't tell if it's plowed today or if parking there is allowed.</p>` : ""}
+      ${window.tfRiskLine ? window.tfRiskLine() : ""}
       <div class="tp-btns"><button type="button" class="go" data-tp="show">Show the way in + conditions</button><a href="${drive}" target="_blank" rel="noopener">🚗 Drive</a><button type="button" data-tp="draw">✎ Draw my own</button></div>`;
   }
   const renderWay = () => { const el = E.part("tpWay"); if (el) el.innerHTML = `<h4>The way in</h4>${wayHtml(cur())}`; E.renderLines(); };
