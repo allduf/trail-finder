@@ -1,6 +1,8 @@
   // Avalanche audit 2026-12-11: a way's forecast for another day than today, and one that has expired (winter.js safeHtml).
   R.push([/^No route drawn: avalanche danger is High or Extreme here (?!today)(.+)\.$/, "Aucun itinéraire tracé : le danger d'avalanche est Élevé ou Extrême ici $1."]);
-  R.push([/^The avalanche forecast used here expired (.+)\.$/, function (m, d) { return "La prévision d'avalanche utilisée ici a expiré le " + dt(d) + "."; }]);
+  // The bell's avalanche line (notify.js paintAvy).
+  R.push([/^The official avalanche forecast, today and tomorrow: Considerable or more (in your regions|\(pick regions to watch them\))(?:, and Extra caution or Not recommended on the (\d+) tours? you watch|\. Watch a tour with the bell in its details in Skiing)\.$/, function (m, w, n) {
+    return "La prévision d'avalanche officielle, aujourd'hui et demain : Considérable ou plus " + (w === "in your regions" ? "dans vos régions" : "(choisissez des régions à suivre)") + (n ? ", et Prudence accrue ou Non recommandé sur " + (n === "1" ? "la sortie" : "les " + n + " sorties") + " que vous suivez" : ". Suivez une sortie avec la cloche dans ses détails en Ski") + "."; }]);
   // slackcountry.js lightHtml: the line's light, with the band its rating is from.
   R.push([/^today: danger (\d) (Low|Moderate|Considerable|High|Extreme)(?: (in the alpine|in the treeline|below treeline))? on (simple|challenging|complex) terrain\.$/, function (m, n, r, b, c) {
     return "aujourd'hui : danger " + n + " " + { Low: "Faible", Moderate: "Modéré", Considerable: "Considérable", High: "Élevé", Extreme: "Extrême" }[r] + (b ? " " + { "in the alpine": "en alpin", "in the treeline": "à la limite forestière", "below treeline": "sous la limite forestière" }[b] : "") + " sur terrain " + { simple: "simple", challenging: "exigeant", complex: "complexe" }[c] + "."; }]);

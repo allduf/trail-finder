@@ -603,7 +603,7 @@ body:not(.sport-ski) .lm-ski { display: none !important; }
 #skiPane .av-card.av-dup .av-line { display: none; }
 #skiPane .av-bands { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; }
 #skiPane .av-band { background: var(--c); color: var(--t); border-radius: 8px; padding: 6px 4px; text-align: center; display: flex; flex-direction: column; gap: 1px; min-width: 0; }
-#skiPane .av-band b { font-size: .8rem; line-height: 1.15; overflow-wrap: anywhere; }
+#skiPane .av-band b { font-size: .8rem; line-height: 1.15; overflow-wrap: break-word; hyphens: auto; }
 #skiPane .av-band span { font-size: .66rem; opacity: .85; white-space: nowrap; }
 #skiPane .av-foot { display: flex; flex-wrap: wrap; gap: 5px; }
 #skiPane .av-pill { font: inherit; font-size: .76rem; font-weight: 700; padding: 5px 10px; white-space: nowrap; border-radius: 999px; border: 1px solid var(--line); background: var(--chip); color: var(--fg); cursor: pointer; text-decoration: none; }
@@ -4141,14 +4141,14 @@ body:not(.sport-ski) details.legend.sk-key { display: none !important; }
   const avOld = (av) => !!(av && !av.none && !av.example && av.until && Date.parse(av.until) < Date.now());
   // "today", or the day the forecast used is for (a day picked on the card, or Ask "tomorrow").
   const avWhen = (av) => (av.example ? "<span>Avalanche danger (example):</span>" : av.date && av.date !== localDay() ? `<span><span>Avalanche danger</span> <span>(${esc(weekday(av.date))})</span>:</span>` : "<span>Avalanche danger today:</span>");
-  const oldLine = (av) => `<b>The avalanche forecast used here expired ${esc(whenFmt(av.until, { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" }))}.</b> <span>Tap ↻ Find again for the latest, or check</span> ${siteLink(avySite(plan.pts[0] ? plan.pts[0][0] : null, plan.pts[0] ? plan.pts[0][1] : null))}.`;
+  const oldLine = (av, fail) => `<b>${fail ? "No route drawn. " : ""}The avalanche forecast used here expired:</b> <span>${esc(whenFmt(av.until, { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" }))}</span> <span>${fail ? "Plan the tour again for the latest, or check" : "Tap ↻ Find again for the latest, or check"}</span> ${siteLink(avySite(plan.pts[0] ? plan.pts[0][0] : null, plan.pts[0] ? plan.pts[0][1] : null))}.`;
   function safeHtml() {
     if (!plan.safe) return "";
     if (plan.wait) return `<div class="sk-safe"><div class="sk-safe-wait">${esc(plan.wait)}</div></div>`;
     if (plan.fail === "far") { const f = plan.failAt || {}; return `<div class="sk-safe"><p><b>${esc(ptName(f.leg - 1, plan.pts.length))} to ${esc(ptName(f.leg, plan.pts.length))} is ${IMP() ? uKm(+f.km) : `${f.km} km`} in a straight line:</b> too far for one ski tour (${IMP() ? "7.5 mi" : "12 km"} at most between two points). Put your points closer, or tap points along the way you want to go.</p></div>`; }
     if (plan.fail === "high") {
       const av = plan.failAv || {}, dg = (b) => `<span class="sk-dg"><i style="background:${DANGER[av.r[b] || 0].color}"></i>${esc(bandLabel({ ...av.r, no: av.no }, b))}</span>`;
-      if (avOld(av)) return `<div class="sk-safe"><div class="sk-warn sk-est">${oldLine(av)}</div></div>`;
+      if (avOld(av)) return `<div class="sk-safe"><div class="sk-warn sk-est">${oldLine(av, true)}</div></div>`;
       return `<div class="sk-safe"><div class="sk-warn sk-est"><b>No route drawn: avalanche danger is High or Extreme here ${av.date && av.date !== localDay() ? esc(weekday(av.date)) : "today"}.</b> ${plan.pts[0] && inJapan(plan.pts[0][0], plan.pts[0][1]) ? "The public avalanche danger scale doesn't recommend travel in avalanche terrain" : "Avalanche Canada doesn't recommend backcountry travel in avalanche terrain"} at this danger, so the app doesn't draw a way. Your points stay on the map.
           <span class="sk-est-dg">${avWhen(av)}${BANDS.map(([b, n]) => `<span class="sk-est-b">${n} ${dg(b)}</span>`).join("")}</span></div></div>`;
     }
@@ -4169,7 +4169,7 @@ body:not(.sport-ski) details.legend.sk-key { display: none !important; }
       strict: "Keeps off 30°+ slopes where it can, however much longer that makes it." }[sp.level || "balanced"];
     const lvHtml = `<div class="sk-mode" style="--c:${LV[0]}"><div class="sk-mode-h"><b>${LV[1]} route</b><span>${LV[2]}</span></div><p>${lvTxt}</p></div>`;
     const fc = av.none ? `<p class="sk-lbl">Avalanche forecast</p><p class="sk-fc-r"><b>None in this way.</b> <span>${esc(noFcWhy(av, sp.line[0]))}</span></p>`
-      : old ? `<p class="sk-lbl">Avalanche forecast</p><p class="sk-fc-r">${oldLine(av)}</p>`
+      : old ? `<p class="sk-lbl">Avalanche forecast</p><p class="sk-fc-r">Expired: its ratings are no longer shown.</p>`
       : `<p class="sk-lbl">Avalanche forecast${av.example ? " · Example" : ""}</p><div class="sk-fc-g"><div>Alpine${chip("alp")}</div><div>Treeline${chip("tln")}</div><div>Below treeline${chip("btl")}</div></div><p class="sk-fc-r">${esc(av.title)}${av.day ? ` · ${esc(av.day)}` : ""}</p>`;
     const kinds = ["ok", "mid", "steep"].filter((k) => st[k] >= 5);
     const why = [];
@@ -6275,6 +6275,7 @@ body:not(.sport-ski) details.legend.sk-key { display: none !important; }
     renderForecast();
     fillSpotAvy();
     if (sport === "ski") renderList();   // the trip planner lights follow the forecast and the day picked
+    if (sport === "ski" && plan.safe && (plan.path || plan.fail)) renderPlan();   // a way's card drops an expired forecast's colours
     if (selected && sport === "ski") { const d = $("skDetail"); if (!d.hidden) select(selected); }
     avyBtn.classList.toggle("on", avyOn);
     avyBtn.setAttribute("aria-pressed", String(avyOn));

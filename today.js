@@ -209,7 +209,8 @@
     early: "The Japan Avalanche Network gives no danger rating here today.",
     load: "The avalanche bulletin didn't load, so no rating is shown. Check nadare.jp.",
   };
-  const avyAt = (ll) => (window.tfSki && window.tfSki.avyToday ? window.tfSki.avyToday(ll[0], ll[1]).catch(() => ({ none: "load" })) : Promise.resolve({ none: "load" }));
+  const jpAt = (ll) => ll[0] > 24 && ll[0] < 46.5 && ll[1] > 122 && ll[1] < 146.5;   // winter.js inJapan's box
+  const avyAt = (ll) => (window.tfSki && window.tfSki.avyToday ? window.tfSki.avyToday(ll[0], ll[1]).catch(() => ({ none: "load", jp: jpAt(ll) })) : Promise.resolve({ none: "load", jp: jpAt(ll) }));
 
   // ---------- each sport ----------
   // Each returns { near: [{ ll, name, why, d, open }], saved: [...same], here: (s) => html, wx: [extra places] }
@@ -255,7 +256,7 @@
         if (a && h && a.bands && h.bands && a.area === h.area && a.url === h.url) return `<small>Avalanche ratings: the same forecast area as at the top.</small>`;
         return avyLine(a);
       },
-      note: `New snow: a weather model's estimate where you are, up high and at the area or the tour's start, not a snow report. Avalanche ratings: ${(avys[0] ? avys[0].jp : from.ll[0] > 24 && from.ll[0] < 46.5 && from.ll[1] > 122 && from.ll[1] < 146.5) ? "the Japan Avalanche Network" : "Avalanche Canada"}, exactly as given for today, by elevation band.`,
+      note: `New snow: a weather model's estimate where you are, up high and at the area or the tour's start, not a snow report. Avalanche ratings: ${(avys[0] && typeof avys[0].jp === "boolean" ? avys[0].jp : jpAt(from.ll)) ? "the Japan Avalanche Network" : "Avalanche Canada"}, exactly as given for today, by elevation band.`,
     };
   }
 
