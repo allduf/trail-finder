@@ -119,7 +119,10 @@ jobs:
           if ls "$app"/*.debug.dylib "$app"/__preview.dylib >/dev/null 2>&1; then echo "::error::The build still has the debug dylib Test Lab can't sign"; exit 1; fi
           run=$(ls *.xctestrun | head -1)
           python3 "$GITHUB_WORKSPACE/ios-test/set-env.py" "$run" "sports=${SPORTS//,/:}"
-          zip -qr "$RUNNER_TEMP/real-iphone.zip" "$(dirname "$app")" "$run"
+          # Only the app (with the test inside) and the .xctestrun: not the build's loose pieces (a second, unsigned copy of
+          # RideActivity.appex sat next to the app and was listed for Test Lab to sign).
+          zip -qr "$RUNNER_TEMP/real-iphone.zip" "$app" "$run"
+          grep -q appex "$run" && { echo "::error::The .xctestrun still lists an app extension"; exit 1; }
           ls -la "$RUNNER_TEMP/real-iphone.zip"
           echo "xcode=$(xcodebuild -version | awk 'NR==1{print $2}')" >> "$GITHUB_OUTPUT"
       - uses: actions/upload-artifact@v4
