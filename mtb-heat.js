@@ -1,6 +1,6 @@
 // Mountain biking "Rider heatmap" (alex 2026-12-10: a better heat map, from riders' own shared rides, chose "Yes, from
 // shared rides"): where Trail Finder riders who share their rides ("Help improve Trail Finder", share.js) went, from
-// data/mtb-heat.json (built every night by scripts/build-community.mjs). Only ~11 m cells that 3 or more different riders
+// data/rider-heat.json (built every night by scripts/build-community.mjs). Only ~11 m cells that 3 or more different riders
 // passed through are in the file, so nothing shows one rider's line. Shared lines are already trimmed on the phone (no
 // start or end, nothing near private places, only the month), and only bike rides are shared.
 // A Layers switch, MTB only, off on a new device. Drawn the same way as Skiing's heatmap (violet, light to deep, smooth
@@ -24,7 +24,7 @@
 
   function load() {
     if (heat || loading) return loading;
-    loading = fetch("data/mtb-heat.json", { cache: "no-cache" }).then((r) => { if (!r.ok) throw new Error(`HTTP ${r.status}`); return r.json(); })
+    loading = fetch("data/rider-heat.json", { cache: "no-cache" }).then((r) => { if (!r.ok) throw new Error(`HTTP ${r.status}`); return r.json(); })
       .then((d) => {
         const [cl, co] = d.cell || [0.0001, 0.00015];
         heat = { builtAt: String(d.builtAt || "").replace(/\D/g, ""), squares: Object.values(d.tiles || {}).filter((t) => t && t.box && t.c && t.c.length).map((t) => ({ box: t.box, c: Int32Array.from(t.c), cl, co })) };
@@ -85,42 +85,41 @@
     const o = out.data, best = new Float32Array(65536), col = new Float32Array(65536);
     const latOf = new Float64Array(256), lonOf = new Float64Array(256);
     for (let p = 0; p < 256; p++) { latOf[p] = tileLat(y + (p + 0.5) / 256, z); lonOf[p] = tileLon(x + (p + 0.5) / 256, z); }
+    // One grid for the whole tile, filled from every square it touches (the cells share one grid from 0, 0), then blurred
+    // once, so a line crossing a square's edge keeps its width.
+    const cl = squares[0].cl, co = squares[0].co;
+    const r0 = Math.floor(bottom / cl) - 3, r1 = Math.ceil(top / cl) + 3, c0 = Math.floor(left / co) - 3, c1 = Math.ceil(right / co) + 3;
+    const R = r1 - r0 + 1, C = c1 - c0 + 1, N = R * C;
+    const occ = new Float32Array(N), lev = new Float32Array(N);
     let any = false;
     for (const sq of squares) {
-      const [s, w] = sq.box, cl = sq.cl, co = sq.co, c = sq.c;
-      const r0 = Math.floor((bottom - s) / cl) - 3, r1 = Math.ceil((top - s) / cl) + 3;
-      const c0 = Math.floor((left - w) / co) - 3, c1 = Math.ceil((right - w) / co) + 3;
-      const R = r1 - r0 + 1, C = c1 - c0 + 1, N = R * C;
-      const occ = new Float32Array(N), lev = new Float32Array(N);
-      let has = false;
+      const c = sq.c, br = Math.round(sq.box[0] / cl) - r0, bc = Math.round(sq.box[1] / co) - c0;
       for (let i = 0; i < c.length; i += 3) {
-        const r = c[i] - r0, k = c[i + 1] - c0;
+        const r = c[i] + br, k = c[i + 1] + bc;
         if (r < 0 || k < 0 || r >= R || k >= C) continue;
-        occ[r * C + k] = 1; lev[r * C + k] = level(c[i + 2]); has = true;
-      }
-      if (!has) continue;
-      any = true;
-      const blur = (f) => {
-        const t = new Float32Array(N), u = new Float32Array(N);
-        for (let r = 0; r < R; r++) for (let k = 0; k < C; k++) { let v = 0; for (let d = -2; d <= 2; d++) { const kk = k + d; if (kk >= 0 && kk < C) v += f[r * C + kk] * HK[d + 2]; } t[r * C + k] = v; }
-        for (let r = 0; r < R; r++) for (let k = 0; k < C; k++) { let v = 0; for (let d = -2; d <= 2; d++) { const rr = r + d; if (rr >= 0 && rr < R) v += t[rr * C + k] * HK[d + 2]; } u[r * C + k] = v; }
-        return u;
-      };
-      const O = blur(occ), Lv = blur(lev);
-      for (let py = 0; py < 256; py++) {
-        const fr = (latOf[py] - s) / cl - 0.5 - r0, ra = Math.floor(fr), ty = fr - ra;
-        if (ra < 0 || ra + 1 >= R) continue;
-        for (let px = 0; px < 256; px++) {
-          const fc = (lonOf[px] - w) / co - 0.5 - c0, ca = Math.floor(fc), tx = fc - ca;
-          if (ca < 0 || ca + 1 >= C) continue;
-          const i0 = ra * C + ca, i1 = i0 + C, wa = (1 - tx) * (1 - ty), wb = tx * (1 - ty), wc = (1 - tx) * ty, wd = tx * ty;
-          const f = O[i0] * wa + O[i0 + 1] * wb + O[i1] * wc + O[i1 + 1] * wd, j = py * 256 + px;
-          if (f < 0.2 || f <= best[j]) continue;
-          best[j] = f; col[j] = (Lv[i0] * wa + Lv[i0 + 1] * wb + Lv[i1] * wc + Lv[i1 + 1] * wd) / f;
-        }
+        occ[r * C + k] = 1; lev[r * C + k] = level(c[i + 2]); any = true;
       }
     }
     if (!any) return;
+    const blur = (f) => {
+      const t = new Float32Array(N), u = new Float32Array(N);
+      for (let r = 0; r < R; r++) for (let k = 0; k < C; k++) { let v = 0; for (let d = -2; d <= 2; d++) { const kk = k + d; if (kk >= 0 && kk < C) v += f[r * C + kk] * HK[d + 2]; } t[r * C + k] = v; }
+      for (let r = 0; r < R; r++) for (let k = 0; k < C; k++) { let v = 0; for (let d = -2; d <= 2; d++) { const rr = r + d; if (rr >= 0 && rr < R) v += t[rr * C + k] * HK[d + 2]; } u[r * C + k] = v; }
+      return u;
+    };
+    const O = blur(occ), Lv = blur(lev);
+    for (let py = 0; py < 256; py++) {
+      const fr = latOf[py] / cl - 0.5 - r0, ra = Math.floor(fr), ty = fr - ra;
+      if (ra < 0 || ra + 1 >= R) continue;
+      for (let px = 0; px < 256; px++) {
+        const fc = lonOf[px] / co - 0.5 - c0, ca = Math.floor(fc), tx = fc - ca;
+        if (ca < 0 || ca + 1 >= C) continue;
+        const i0 = ra * C + ca, i1 = i0 + C, wa = (1 - tx) * (1 - ty), wb = tx * (1 - ty), wc = (1 - tx) * ty, wd = tx * ty;
+        const f = O[i0] * wa + O[i0 + 1] * wb + O[i1] * wc + O[i1 + 1] * wd, j = py * 256 + px;
+        if (f < 0.2 || f <= best[j]) continue;
+        best[j] = f; col[j] = (Lv[i0] * wa + Lv[i0 + 1] * wb + Lv[i1] * wc + Lv[i1 + 1] * wd) / f;
+      }
+    }
     for (let j = 0; j < 65536; j++) {
       const f = best[j];
       if (f < 0.22) continue;
@@ -137,15 +136,22 @@
     createTile(c, done) {
       const cv = document.createElement("canvas");
       cv.width = cv.height = 256;
+      // Under the phone's own map (html.tf-under) the flat map is hidden: an empty tile, painted once it shows again,
+      // so native 3D's own pictures aren't painted twice (as winter.js does).
+      if (underNative()) { waiting = true; setTimeout(() => done(null, cv), 0); return cv; }
       setTimeout(() => { cv.getContext("2d").putImageData(paint(c.z, c.x, c.y), 0, 0); done(null, cv); }, 0);
       return cv;
     },
   });
+  const underNative = () => document.documentElement.classList.contains("tf-under");
+  let waiting = false;
+  new MutationObserver(() => { if (waiting && !underNative()) { waiting = false; if (map.hasLayer(grid)) grid.redraw(); } })
+    .observe(document.documentElement, { attributes: true, attributeFilter: ["class"] });
   const grid = new Grid({ pane: "riderHeat", minZoom: 7, maxNativeZoom: 16, maxZoom: 20, opacity: 0.85, attribution: "Rider heatmap: Trail Finder riders' shared rides" });
   // Not in window.tfMtbLayers: winter.js puts those back on every switch to MTB, and this one waits for its own switch.
 
   // ---------- the website's 3D map ----------
-  let protocol = false, ver = 0;
+  let protocol = false, ver = 0, pending = null;
   function sync3d() {
     const gl = window.trailMap3d;
     if (!gl || !window.maplibregl) return;
@@ -156,8 +162,8 @@
         return { data: await createImageBitmap(paint(z, x, y)) };
       });
     }
-    const show = want() && !!heat;
     const apply = () => {
+      const show = want() && !!heat;
       if (!gl.getStyle()) throw new Error("3D style not ready");
       const has = !!gl.getLayer("riderheat");
       if (!show) { if (has) gl.removeLayer("riderheat"); if (gl.getSource("riderheat")) gl.removeSource("riderheat"); return; }
@@ -167,15 +173,17 @@
       if (!has) gl.addLayer({ id: "riderheat", type: "raster", source: "riderheat", paint: { "raster-fade-duration": 0, "raster-opacity": 0.85 } }, gl.getLayer("osm-roads") ? "osm-roads" : undefined);   // under the roads and trails, as on the flat map
     };
     try { apply(); } catch {
-      const again = () => { try { apply(); } catch { return; } gl.off("styledata", again); gl.off("idle", again); };
-      gl.on("styledata", again); gl.on("idle", again);
+      // One waiting try at a time; it reads the switch when it runs.
+      if (pending) return;
+      pending = () => { try { apply(); } catch { return; } gl.off("styledata", pending); gl.off("idle", pending); pending = null; };
+      gl.on("styledata", pending); gl.on("idle", pending);
     }
   }
   window.addEventListener("tf:map3d", sync3d);
 
   // ---------- the phone's native 3D (native-ground.js asks for the same pictures) ----------
   (window.tfGround = window.tfGround || {}).mtbheat = {
-    paint: (z, x, y) => (heat ? paint(z, x, y) : null), on: () => want() && !!heat,
+    paint: (z, x, y) => (heat ? paint(z, x, y) : null), on: () => want() && !!heat && heat.squares.length > 0,
     ver: () => (heat && heat.builtAt) || "0", min: 7, max: 16, opacity: 0.85, z: 345, credit: "Rider heatmap: Trail Finder riders' shared rides", keep: true,
     key: () => ({ t: "Rider heatmap", c: RAMP, l: ["3", "5", "10", "25+"] }),
   };

@@ -228,7 +228,7 @@ ${pl.length ? `<ul>${pl.map((p, i) => `<li>${esc(p[2] || "Private place")} (${fm
   box.addEventListener("change", async (e) => {
     if (e.target.id !== "shareSw") return;
     if (e.target.checked) { const r = await allRides(); rideCount = r.filter(shareable).length; asking = true; paint(); return; }
-    store.set("shareOn", false, true); status = ""; paint();
+    store.set("shareOn", false, true); store.set("shareAsked", true); status = ""; paint();
   });
   box.addEventListener("click", async (e) => {
     const b = e.target.closest("button");
@@ -238,7 +238,7 @@ ${pl.length ? `<ul>${pl.map((p, i) => `<li>${esc(p[2] || "Private place")} (${fm
       store.set("shareFrom", Date.now(), true);
       store.set("shareOn", true, true); key();
       asking = false; paint(); sync();
-    } else if (b.hasAttribute("data-no")) { asking = false; paint(); }
+    } else if (b.hasAttribute("data-no")) { asking = false; store.set("shareAsked", true); paint(); }
     else if (b.hasAttribute("data-past")) { store.set("sharePast", true, true); paint(); sync(); }
     else if (b.hasAttribute("data-rmp")) { const pl = store.get("sharePlaces", []); pl.splice(+b.dataset.rmp, 1); store.set("sharePlaces", pl, true); paint(); }
     else if (b.hasAttribute("data-sug") && suggest) { addPlace([+suggest[0].toFixed(4), +suggest[1].toFixed(4), "Where most rides start"]); }
@@ -250,7 +250,7 @@ ${pl.length ? `<ul>${pl.map((p, i) => `<li>${esc(p[2] || "Private place")} (${fm
       b.disabled = true;
       try {
         const n = await rpc("unshare_all", { p_key: key() });
-        store.set("shareOn", false, true); store.set("shareSent", {});
+        store.set("shareOn", false, true); store.set("shareSent", {}); store.set("shareAsked", true);
         status = ""; count = 0; paint();
         alert(`Deleted ${n} shared ride${n === 1 ? "" : "s"}.`);
       } catch (err) { alert("Couldn't delete just now: " + (window.tfErrText ? window.tfErrText(err.message) : err.message) + "."); b.disabled = false; }
@@ -291,7 +291,7 @@ ${pl.length ? `<ul>${pl.map((p, i) => `<li>${esc(p[2] || "Private place")} (${fm
   // Sharing off: one short ask under a bike ride, once per device (alex 2026-12-10, with the Rider heatmap). "Yes"
   // turns sharing on for this ride and new ones, like the switch in My rides; "Not now" never asks again.
   function askOnce(el, r) {
-    if (store.get("shareAsked", false) || viaStravaApi(r) || !isBike(r)) { el.innerHTML = ""; return; }
+    if (store.get("shareAsked", false) || store.get("shareKey", null) || viaStravaApi(r) || !isBike(r)) { el.innerHTML = ""; return; }
     el.innerHTML = `<div class="ride-share ride-share-ask"><p><strong>Help improve Trail Finder?</strong> Share this ride's line, without your name, to help find new trails and draw the Rider heatmap. The first and last 500 m are cut, and only spots 3 or more riders passed are ever shown. You can stop and delete it any time in My rides.</p>
 <p class="actions"><button class="btn primary" type="button" data-yes>Yes, share my rides</button> <button class="btn" type="button" data-no>Not now</button></p></div>`;
     // On the two buttons themselves: ride.html reuses one box for every ride opened, so nothing may stay on the box.

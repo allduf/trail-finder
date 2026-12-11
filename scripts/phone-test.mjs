@@ -678,13 +678,13 @@ async function sportRun(sport, dev) {
     }, 0);
   }
 
-  // Rider heatmap (alex 2026-12-10, "Yes, from shared rides"): an MTB-only Layers switch from data/mtb-heat.json (spots 3+
+  // Rider heatmap (alex 2026-12-10, "Yes, from shared rides"): an MTB-only Layers switch from data/rider-heat.json (spots 3+
   // riders passed). A stand-in file with a short line of busy spots near Squamish: the switch draws it on the flat map, the
   // Key, and native 3D (tfGround.mtbheat) under 2 s a tile; it never shows in the other sports.
   if (sport === "mtb") {
     await step(p, sport, "Rider heatmap: switch, Key and native 3D picture", async () => {
       const c = []; for (let i = 0; i < 60; i++) c.push(1600 + i, 1200 + i, 3 + (i % 30));
-      await page.route("**/data/mtb-heat.json*", (r) => r.fulfill({ contentType: "application/json", body: JSON.stringify({ v: 1, builtAt: "2026-12-11T00:00:00Z", cell: [0.0001, 0.00015], min: 3, tiles: { t: { box: [49.6, -123.3, 49.8, -123], c } } }) }));
+      await page.route("**/data/rider-heat.json*", (r) => r.fulfill({ contentType: "application/json", body: JSON.stringify({ v: 1, builtAt: "2026-12-11T00:00:00Z", cell: [0.0001, 0.00015], min: 3, tiles: { t: { box: [49.6, -123.3, 49.8, -123], c } } }) }));
       try {
         const r = await page.evaluate(async () => {
           const b = document.getElementById("riderHeatBtn");
@@ -693,7 +693,7 @@ async function sportRun(sport, dev) {
           b.click();
           const t0 = performance.now();
           while (!(window.tfGround.mtbheat && window.tfGround.mtbheat.on()) && performance.now() - t0 < 5000) await new Promise((ok) => setTimeout(ok, 50));
-          if (!window.tfGround.mtbheat.on()) return "the switch didn't turn the heatmap on";
+          if (!window.tfGround.mtbheat.on()) return "the switch didn't turn the heatmap on";   // only true once data with spots has loaded
           const t1 = performance.now(), im = window.tfGround.mtbheat.paint(15, 5177, 11146), ms = performance.now() - t1;
           let px = 0; for (let i = 3; i < im.data.length; i += 4) if (im.data[i]) px++;
           const key = !!(window.tfRiderHeat && window.tfRiderHeat.keyItems().includes("3 to 4 riders"));
@@ -702,7 +702,11 @@ async function sportRun(sport, dev) {
           return !px ? "the native 3D picture is empty" : ms > 2000 ? `a native 3D picture took ${Math.round(ms)} ms` : !key ? "the Key has no Rider heatmap lines" : "";
         });
         if (r) throw new Error(r);
-      } finally { await page.unroute("**/data/mtb-heat.json*"); }
+      } finally {
+        // Off again whatever happened, so later steps and runs start as a new device does.
+        await page.evaluate(() => { const b = document.getElementById("riderHeatBtn"); if (b && b.getAttribute("aria-pressed") === "true") b.click(); localStorage.removeItem("tf:riderHeat"); }).catch(() => {});
+        await page.unroute("**/data/rider-heat.json*");
+      }
     }, 0);
   } else {
     await step(p, sport, "Rider heatmap stays in MTB", async () => {

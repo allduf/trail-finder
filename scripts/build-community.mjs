@@ -4,7 +4,7 @@
 //          first point to its last, passes the other way]. Only ways that 3 or more different riders rode.
 //   finds  stretches 3 or more different riders rode together where nothing is mapped (no trail, path, track or
 //          road within 20 m on OpenStreetMap, checked with Overpass), 150 m or longer.
-// and data/mtb-heat.json, the MTB "Rider heatmap" (mtb-heat.js; alex 2026-12-10 chose shared rides for it): per map
+// and data/rider-heat.json, the MTB "Rider heatmap" (mtb-heat.js; alex 2026-12-10 chose shared rides for it): per map
 // square, ~11 m cells as [row, col, riders, ...], only cells that 3 or more different riders passed through.
 // Nothing about one rider is written: only counts and lines several riders share. Lines older than 2 years are
 // deleted from the table here. Needs the SUPABASE_SECRET_KEY secret (the table is closed to the site's public key).
@@ -26,7 +26,7 @@ const MIN_FIND = 150;          // m, shortest find
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const out = { v: 1, builtAt: new Date().toISOString(), riders: 0, rides: 0, ways: {}, finds: [] };
 const heat = { v: 1, builtAt: out.builtAt, cell: [0.0001, 0.00015], min: 3, tiles: {} };
-const write = () => { writeFileSync("data/community.json", JSON.stringify(out)); writeFileSync("data/mtb-heat.json", JSON.stringify(heat)); };
+const write = () => { writeFileSync("data/community.json", JSON.stringify(out)); writeFileSync("data/rider-heat.json", JSON.stringify(heat)); };
 
 // ---------- the shared rows ----------
 const headers = KEY ? { apikey: KEY, ...(KEY.startsWith("sb_") ? {} : { Authorization: `Bearer ${KEY}` }) } : null;
@@ -115,6 +115,9 @@ rows.forEach((r) => {
     const t = heat.tiles[key] || (heat.tiles[key] = { box: [+s.toFixed(2), +w.toFixed(2), +(s + TL).toFixed(2), +(w + TO).toFixed(2)], c: [] });
     t.c.push(Math.round((lat - s) / CL), Math.round((lon - w) / CO), n);
   }
+  // The app fetches this whole file when the switch goes on: past about 1.5 MB it should be split per map square (2-second rule).
+  const kb = Math.round(JSON.stringify(heat).length / 1024);
+  if (kb > 1500) console.log(`::warning::Rider heatmap file is ${kb} KB: time to split it per map square (mtb-heat.js loads it whole)`);
   console.log(`Rider heatmap: ${[...cells.values()].filter(([n]) => n >= heat.min).length} cells with ${heat.min}+ riders in ${Object.keys(heat.tiles).length} squares`);
 }
 
