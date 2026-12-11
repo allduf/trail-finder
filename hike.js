@@ -744,22 +744,26 @@ out center tags qt;`;
   const clearGl = () => { glPins.forEach((x) => x.m.remove()); glPins.clear(); };
   window.addEventListener("tf:map3d", () => { clearGl(); drawPlaces(); });   // a new 3D map: new copies
   window.addEventListener("tf:3d", () => drawPlaces());   // 3D opened or closed
+  window.addEventListener("tf:seen", () => { if (isHike()) drawPlaces(); });   // the 3D map moved by itself: huts on the far ground (map3d.js)
   const PLACE_ZOOM = 12;
   let curPlace = null;
   function drawPlaces() {
     placeLayer.eachLayer((l) => { if (l instanceof L.CircleMarker) placeLayer.removeLayer(l); });
     if (!isHike() || map.getZoom() < PLACE_ZOOM) { placeLayer.clearLayers(); placePins.clear(); clearGl(); return; }
-    const v = map.getBounds().pad(0.25), z = map.getZoom();
+    // Huts on all the ground a tilted 3D map shows, on the computer and in native 3D alike (index.html tfSeen; alex
+    // 2026-12-10: "some cabin dont show on my computer but on my phone yes"); the many smaller places around the view.
+    const v = map.getBounds().pad(0.25), vHut = window.tfSeen ? window.tfSeen(0.25) : v, z = map.getZoom();
+    const inView = (p) => (p.k === "hut" ? vHut : v).contains(p.ll);
     let n = 0;
     const order = ["need", "climb", "start", "see", "sleep"];   // huts drawn last, on top
-    const list = [...places.values()].filter((p) => { const L1 = PLACES[p.k].layer; return L1 && shown.has(L1) && (L1 !== "need" || z >= 13) && (p.k !== "park" || z >= PARK_ZOOM || p === curPlace) && v.contains(p.ll); })
+    const list = [...places.values()].filter((p) => { const L1 = PLACES[p.k].layer; return L1 && shown.has(L1) && (L1 !== "need" || z >= 13) && (p.k !== "park" || z >= PARK_ZOOM || p === curPlace) && inView(p); })
       .sort((a, b) => order.indexOf(PLACES[a.k].layer) - order.indexOf(PLACES[b.k].layer));
     // Huts the clubs list (data/huts.json) that OpenStreetMap doesn't have: shown as huts of their own.
     if (shown.has("sleep")) {
       const osmHuts = [...places.values()].filter((p) => p.k === "hut" && p.id[0] !== "j");
       for (let i = list.length - 1; i >= 0; i--) if (list[i].id[0] === "j") list.splice(i, 1);
       clubHuts.forEach((c) => {
-        if (!v.contains(c.ll) || osmHuts.some((p) => hutFor(p, [c.club]))) return;
+        if (!vHut.contains(c.ll) || osmHuts.some((p) => hutFor(p, [c.club]))) return;
         places.set(c.id, c); list.push(c);
       });
     }

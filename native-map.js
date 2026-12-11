@@ -304,9 +304,14 @@
   let following = false, nativeAt = null;
   const follow = (e) => {
     following = true;
+    // (the camera first: the flat map's move redraws pins for what the native map shows, tfNativeSeen below)
+    nativeAt = { lat: e.lat, lon: e.lon, zoom: e.zoom, fz: null, pitch: e.pitch, bearing: e.bearing };
     try { map.setView([e.lat, e.lon], Math.max(3, Math.round(e.zoom + 1)), { animate: false }); } finally { following = false; }
-    nativeAt = { lat: e.lat, lon: e.lon, zoom: e.zoom, fz: map.getZoom() };   // fz: the zoom the flat map could reach
+    nativeAt.fz = map.getZoom();   // fz: the zoom the flat map could reach
   };
+  // What the native map shows, for the pins sent to it (huts in Skiing, places in Hiking): the same box the computer's 3D
+  // map gives for the same view (index.html tfSeenOf), the screen being the native map's size. null while it isn't open.
+  window.tfNativeSeen = () => (open && nativeAt && window.tfSeenOf ? window.tfSeenOf(nativeAt, innerWidth, innerHeight) : null);
   // movedAt: when the native map last moved. A tap that comes with a move, or just after one (a short drag read as a
   // tap too, a touch that stops a fling) is not a tap on what's there: it opened a spot's or a pin's page while the
   // map was being moved (alex 2026-11-22: "When you navigate on the map often the page pops up").
@@ -552,7 +557,7 @@
     // Only a real move: the flat map follows the native one at whole zooms (up to its own deepest), and a resize nudges it.
     if (nativeAt && Math.abs(map.getZoom() - (nativeAt.fz != null ? nativeAt.fz : nativeAt.zoom + 1)) < 0.75 &&
         map.latLngToContainerPoint([nativeAt.lat, nativeAt.lon]).distanceTo(map.latLngToContainerPoint(c)) < 40) return;
-    nativeAt = { lat: c.lat, lon: c.lng, zoom: map.getZoom() - 1, fz: map.getZoom() };
+    nativeAt = { lat: c.lat, lon: c.lng, zoom: map.getZoom() - 1, fz: map.getZoom(), pitch: nativeAt && nativeAt.pitch, bearing: nativeAt && nativeAt.bearing };   // (the native map keeps its tilt)
     camAt = Date.now();
     TrailMap.layer({ key: "under", data: JSON.stringify({ cam: { lat: c.lat, lon: c.lng, zoom: map.getZoom() - 1 } }) }).catch(() => {});
   }

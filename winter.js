@@ -1471,7 +1471,8 @@ body:not(.sport-ski) details.legend.sk-key { display: none !important; }
     hutPins.clearLayers();
     hutGl.forEach((m) => m.remove()); hutGl = [];
     if (sport !== "ski" || !ski || !shown.has("hut") || map.getZoom() < HUT_PIN_ZOOM) return;
-    const c = map.getCenter(), box = map.getBounds().pad(0.2), gl = window.trailMap3d;
+    // (the whole ground a tilted 3D map shows, on the computer and in native 3D alike, index.html tfSeen)
+    const c = map.getCenter(), box = window.tfSeen ? window.tfSeen(0.2) : map.getBounds().pad(0.2), gl = window.trailMap3d;
     const near = (ski.huts || []).filter((h) => box.contains([h.lat, h.lon]))
       .map((h) => ({ h, d: map.distance(c, [h.lat, h.lon]) })).sort((a, b) => a.d - b.d).slice(0, HUT_PIN_MAX);
     for (const { h } of near) {
@@ -1488,6 +1489,7 @@ body:not(.sport-ski) details.legend.sk-key { display: none !important; }
     }
   }
   window.addEventListener("tf:map3d", () => setTimeout(drawHutPins, 0));
+  window.addEventListener("tf:seen", () => { if (sport === "ski") drawHutPins(); });   // the 3D map moved by itself (map3d.js)
   // Trailhead parking pins, on the 3D map too (it doesn't show Leaflet markers).
   const parkLayer = L.layerGroup();
   let parkGl = [];
