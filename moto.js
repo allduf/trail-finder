@@ -1752,9 +1752,13 @@ body:not(.sport-moto) .mt-flybar { display: none !important; }
   // Highway closures, washouts, bridges out, incidents, roadwork and winter road conditions, from each province's
   // own 511: DriveBC (Open511) and Québec 511 (the ministry's WFS) straight from the browser; the others (Alberta,
   // Saskatchewan, Manitoba, Ontario, the Maritimes, Newfoundland and Labrador, Yukon) through the road events job
-  // (scripts/build-road-events.mjs), which reads their 511 sites every 15 minutes. They load in the background as
+  // (cloudflare/road-events/worker.js), which reads each of their 511 sites about every 18 minutes. They load in the background as
   // soon as you plan, are kept 5 minutes, and are read again every 10 minutes while a route is open.
-  const ROAD_EVENTS = "https://fohdmserpbkurcvcrbbb.supabase.co/storage/v1/object/public/live/road-events.json";
+  // The other provinces' 511 list: read on Cloudflare every 2 minutes, one province a run (cloudflare/road-events/worker.js,
+  // alex 2026-12-11), with the older GitHub job's copy (scripts/build-road-events.mjs) as a backup, read only when the first
+  // can't be reached within 4 seconds, while the new one proves itself.
+  const ROAD_EVENTS = "https://photos.trailfinderapp.ca/live/road-events.json";
+  const ROAD_EVENTS_OLD = "https://fohdmserpbkurcvcrbbb.supabase.co/storage/v1/object/public/live/road-events.json";
   const QC_WFS = "https://ws.mapserver.transports.gouv.qc.ca/swtq";
   const liveCache = new Map();
   function liveGet(key, fn) {
@@ -1789,11 +1793,11 @@ body:not(.sport-moto) .mt-flybar { display: none !important; }
     const [s, w, n, e] = cell(b), out = [], failed = [];
     let old = 0;
     const missed = [];   // provinces the job itself couldn't read: no retry on the phone helps
-    const jobs = [liveGet("ca", () => getJ(ROAD_EVENTS, 15000)).then((j) => {
+    const jobs = [liveGet("ca", () => getJ(ROAD_EVENTS, 4000).catch(() => getJ(ROAD_EVENTS_OLD, 12000))).then((j) => {
       // The job's file says when it was read and which provinces it couldn't read (pre-launch check 2026-12-10: the
       // file was 28 hours old, the 511 sites had turned the job down for days, and the route card still said every
       // province's 511 was checked). A read over an hour old is said with its time, where the route leaves BC and Quebec.
-      // The job's own province boxes, [south, west, north, east] (scripts/build-road-events.mjs), against the route's own
+      // The job's own province boxes, [south, west, north, east] (IN in cloudflare/road-events/worker.js), against the route's own
       // edges (not the whole-degree cell): Alberta's west edge follows the divide, Yukon starts at 60, and Newfoundland
       // and Labrador's box leaves out eastern Quebec.
       const rs = b.getSouth(), rw = b.getWest(), rn = b.getNorth(), re = b.getEast();
@@ -3283,9 +3287,10 @@ ${route.line.map((p) => `<trkpt lat="${p[0].toFixed(6)}" lon="${p[1].toFixed(6)}
     // Folders in the file's order, then any region it doesn't name; the one with the route nearest you is open.
     const regs = [...tripRegions, ...[...new Set(trips.map((t) => t.region || ""))].filter((id) => !tripRegions.some((r) => r.id === id)).map((id) => ({ id, n: id ? id.replace(/-/g, " ") : "Other routes" }))];
     const byReg = regs.map((r) => ({ r, l: list.filter((x) => (x.t.region || "") === r.id) })).filter((x) => x.l.length);
-    // With the rider's place known, the folders go nearest first (alex's pick 2026-12-08: a rider in Quebec scrolled past
-    // six BC folders); with location off they keep the file's west to east order.
-    if (you) byReg.sort((x, y) => x.l[0].d - y.l[0].d);
+    // The folders go nearest first (alex's pick 2026-12-08: a rider in Quebec scrolled past six BC folders): nearest the
+    // rider, or with location off nearest the map's centre (the distance the list shows; pre-launch check 2026-12-11: a
+    // rider in Quebec with location off still saw BC first).
+    byReg.sort((x, y) => x.l[0].d - y.l[0].d);
     if (!tripFolders && byReg.length) tripFolders = new Set([byReg.slice().sort((x, y) => x.l[0].d - y.l[0].d)[0].r.id]);
     const row = ({ t, d }) => `<li style="--c:${FIT[fitOf(t.grade || 2, capOf(b))][1]}"><button type="button" class="mt-go" data-trip="${esc(t.id)}"><b>${g(t)}${esc(t.n)}</b><small>${esc((t.prov || "").toUpperCase())} · ${fmtKm(t.km || 0)}${t.dirtPct != null ? ` · ${t.dirtPct}% dirt` : ""}${t.best || t.season ? ` · ${esc(t.best || t.season)}` : ""}</small><em>${fmtKm(d)}</em></button></li>`;
     el.innerHTML = `<header>${svg(IC.trips)}<h3>ADV routes</h3>${window.tfTutorials && window.tfTutorials.has ? window.tfTutorials.button("moto-adv-routes", "Watch how it works", { small: true }) : ""}<button type="button" class="mt-x" data-back-close aria-label="Close">${svg(IC.x, 16)}</button></header>
@@ -3638,6 +3643,7 @@ ${route.line.map((p) => `<trkpt lat="${p[0].toFixed(6)}" lon="${p[1].toFixed(6)}
     snowHtml: (o) => highHtml({ high: o, edges: [], line: [] }),
     heightsOf: async (line, km) => { const step = Math.max(250, Math.round((km * 1000) / 1500)); const h = await postJ(`${VALHALLA}/height`, { encoded_polyline: encode6(line), resample_distance: step }, 30000); const sh = h.shape ? h.shape.map((p) => [p.lat, p.lon]) : h.encoded_polyline ? decode6(h.encoded_polyline) : []; return sh.map((p, i) => ({ p, m: (h.height || [])[i], km: (i * step) / 1000 })).filter((x) => x.m != null); },
     // A blue dot found before Moto loaded sent its last "tf:you" too early: ask the map (index.html tfYouNow).
+    youOff: (on) => { if (on) you = null; },   // the phone test: location off (folders nearest the map's centre)
     you: () => { if (!you && window.tfYouNow) { const y = window.tfYouNow(); if (y) you = { lat: y.lat, lon: y.lon }; } return you ? [you.lat, you.lon] : null; },
     fmtH, VALHALLA,
     planNow: () => ({ pts: planPts.map((p) => ({ ll: p, name: wpNames.get(wpKey(p)) || "" })), style: planStyle, loop: planLoop, planning }),

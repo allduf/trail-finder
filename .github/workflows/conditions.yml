@@ -90,7 +90,7 @@ jobs:
         if: always()
         run: |
           mkdir -p out/conditions-ios/crashes
-          find ~/Library/Logs/DiagnosticReports -name 'App*' -newer ios-app/package.json -exec cp {} out/conditions-ios/crashes/ \; 2>/dev/null || true
+          find ~/Library/Logs/DiagnosticReports \( -name 'App*' -o -name 'JetsamEvent*' \) -newer ios-app/package.json -exec cp {} out/conditions-ios/crashes/ \; 2>/dev/null || true
           for f in out/conditions-ios/crashes/*; do [ -f "$f" ] && { echo "::group::$f"; head -c 20000 "$f"; echo "::endgroup::"; }; done; true
       - uses: actions/upload-artifact@v4
         if: always()

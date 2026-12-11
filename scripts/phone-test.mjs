@@ -1591,8 +1591,8 @@ async function sportRun(sport, dev) {
   if (sport === "moto") {
     await step(p, sport, "An old 511 file is said, with the provinces it missed", async () => {
       const file = (built, failed) => JSON.stringify({ v: 1, built, ok: {}, failed, ev: [] });
-      let body = "";
-      await page.route("**/storage/v1/object/public/live/road-events.json", (r) => r.fulfill({ contentType: "application/json", headers: { "access-control-allow-origin": "*" }, body }));
+      let body = "", down = false, cf = 0;   // down: the Cloudflare copy can't be reached, so the backup copy is read
+      await page.route("**/live/road-events.json", (r) => /photos\.trailfinderapp\.ca/.test(r.request().url()) && ++cf && down ? r.abort() : r.fulfill({ contentType: "application/json", headers: { "access-control-allow-origin": "*" }, body }));
       const read = (box) => page.evaluate(async (box) => { if (!window.tfMoto.liveTest) return null; const r = await window.tfMoto.liveTest(box); return { old: r.old || 0, failed: r.failed, missed: r.missed || [] }; }, box);
       const REGINA = [[50.4, -104.7], [50.5, -104.5]], WHISTLER = [[50.0, -123.1], [50.2, -122.9]];
       const old = new Date(Date.now() - 28 * 3600e3).toISOString();
@@ -1610,11 +1610,17 @@ async function sportRun(sport, dev) {
       if (!r.missed.includes("SK Highway Hotline") || r.failed.length) throw new Error(`a province the job couldn't read isn't listed on its own (missed: ${r.missed.join(", ") || "none"}; failed: ${r.failed.join(", ") || "none"})`);
       r = await read([[56.2, -120.9], [56.3, -120.3]]);   // Fort St. John to near Dawson Creek, BC: not Alberta
       if (r.old || r.missed.length) throw new Error("a BC route by the Alberta line is told about the other provinces' 511");
+      // The list moved to Cloudflare on 2026-12-11 (alex: "Move it to Cloudflare"); the old copy answers when it is down.
+      down = true;
+      r = await read(REGINA);
+      if (!r.missed.includes("SK Highway Hotline") || r.failed.length) throw new Error(`with the Cloudflare copy down, the backup copy isn't read (missed: ${r.missed.join(", ") || "none"}; failed: ${r.failed.join(", ") || "none"})`);
+      down = false;
+      if (!cf) throw new Error("the page never asked for the Cloudflare copy of the 511 list");
       body = file(new Date().toISOString(), []);
       r = await read(REGINA);
       if (r.old || r.failed.length || r.missed.length) throw new Error(`a fresh, whole file is flagged: old ${r.old}, failed ${r.failed.join(", ")}`);
     }, 0);
-    await page.unroute("**/storage/v1/object/public/live/road-events.json").catch(() => {});   // also after a failed step
+    await page.unroute("**/live/road-events.json").catch(() => {});   // also after a failed step
   }
 
   // Open a GPX file in Adventure moto (ADV research 2026-12-07: riders bring routes from clubs, friends and other apps).
@@ -2045,6 +2051,20 @@ async function sportRun(sport, dev) {
       });
       if (!r.regs.length) throw new Error("no region folders in ADV routes");
       if (!/^Quebec/.test(r.regs[0])) throw new Error(`near Quebec City the first folder is "${r.regs[0].slice(0, 40)}"`);
+      // Pre-launch check 2026-12-11: with location off, a rider looking at Quebec still saw the BC folders first (west to
+      // east). The folders now go nearest the map's centre then.
+      const off = await page.evaluate(async () => {
+        const w = (ms) => new Promise((ok) => setTimeout(ok, ms)), M = window.tfMoto, L = window.tfLeaflet, c0 = L.getCenter(), z0 = L.getZoom(), prev = M.trip.you();
+        M.trip.youOff(true); L.setView([46.81, -71.21], 9, { animate: false });
+        try {
+          M.hub("trips");
+          const t0 = Date.now(); let regs = [];
+          while (Date.now() - t0 < 8000 && !(regs = [...document.querySelectorAll("#mtTrips details[data-reg] summary")].map((e) => e.textContent.trim())).length) await w(100);
+          const x = document.querySelector("#mtTrips .mt-x"); if (x) x.click();
+          return regs;
+        } finally { L.setView(c0, z0, { animate: false }); if (prev) window.dispatchEvent(new CustomEvent("tf:you", { detail: { lat: prev[0], lon: prev[1] } })); }
+      });
+      if (!off.length || !/^Quebec/.test(off[0])) throw new Error(`location off, map on Quebec City: the first folder is "${(off[0] || "none").slice(0, 40)}"`);
       if (/Where you can't ride/.test(r.layer) || !/Restricted riding areas/.test(r.layer)) throw new Error("the layer isn't named Restricted riding areas");
     }, 0);
     await step(p, sport, "ADV route card outside its season", async () => {
@@ -2637,6 +2657,29 @@ async function backOnScreenCheck() {
   if (!/framesDrawn/.test(f) || !/showStyle\(\)/.test(f) || !/"notDrawn"/.test(f)) problems.push("backOnScreen() must check for a new frame, load the style again, then send notDrawn");
   results.push({ sport: "app", step: "iPhone map draws again back on screen", ok: !problems.length, note: problems.join(" · "), shot: "" });
   console.log(`${problems.length ? "✗" : "✓"} App builds: iPhone map draws again back on screen${problems.length ? "\n    " + problems.join("\n    ") : ""}`);
+}
+// Sharpened Winter photos come from three places (Pages sites around ski spots, the R2 photo site for the mountains
+// between them, 2026-12-10): the web map and both apps must read the same lists, check R2 first and use the same SHARP_REV,
+// or a phone shows a square's photo from last year or not at all.
+async function sharpListsCheck() {
+  const problems = [];
+  const m = await readFile(join(root, "map3d.js"), "utf8");
+  const t = await readFile(join(root, APP_DIRS.ios, "WinterTiles.swift"), "utf8");
+  const a = await readFile(join(root, APP_DIRS.android, "WinterTiles.java"), "utf8");
+  const rev = (s, re) => (s.match(re) || [])[1];
+  const hd = await readFile(join(root, "winter-hd.js"), "utf8");
+  const revs = [rev(m, /SHARP_REV\s*=\s*"(\?r=\d+)"/), rev(hd, /\.webp(\?r=\d+)`/), rev(t, /sharpRev = "(\?r=\d+)"/), rev(a, /SHARP_REV = "(\?r=\d+)"/)];
+  if (!revs[0] || revs.some((r) => r !== revs[0])) problems.push(`SHARP_REV differs: web ${revs[0]}, close-ups (winter-hd.js) ${revs[1]}, iPhone ${revs[2]}, Android ${revs[3]}`);
+  for (const [n, s] of [["web", m], ["iPhone", t], ["Android", a]]) {
+    if (!/data\/sharp-r2\.json/.test(s)) problems.push(`${n}: doesn't read data/sharp-r2.json`);
+    if (!/photos\.trailfinderapp\.ca\/trail-finder-winter2\//.test(s)) problems.push(`${n}: no R2 address for sharpened squares`);
+  }
+  try {
+    const list = JSON.parse(await readFile(join(root, "data/sharp-r2.json"), "utf8"));
+    if (!Array.isArray(list) || !list.length || list.some((p) => !Array.isArray(p) || p.length !== 2)) problems.push("data/sharp-r2.json is not a list of [x, y] squares");
+  } catch (e) { problems.push("data/sharp-r2.json: " + e.message); }
+  results.push({ sport: "app", step: "Sharpened Winter photo lists the same on web, iPhone and Android", ok: !problems.length, note: problems.join(" · "), shot: "" });
+  console.log(`${problems.length ? "✗" : "✓"} App builds: sharpened Winter photo lists the same on web, iPhone and Android${problems.length ? "\n    " + problems.join("\n    ") : ""}`);
 }
 // alex's iPhone on LTE, 2026-12-01 4:24 and 4:36 PM: Skiing opened on a white map (the Winter style's pale background).
 // The native map said it had drawn in 1.6 s because MapLibre counts a photo whose download failed as done, so the page
@@ -4699,6 +4742,7 @@ await fontsCheck().catch((e) => results.push({ sport: "app", step: "Fonts come f
 await namesCheck().catch((e) => results.push({ sport: "app", step: "Names show without emoji", ok: false, note: String(e.message || e).slice(0, 200), shot: "" }));
 await backOnScreenCheck().catch((e) => results.push({ sport: "app", step: "iPhone map draws again back on screen", ok: false, note: String(e.message || e).slice(0, 200), shot: "" }));
 await photoFailCheck().catch((e) => results.push({ sport: "app", step: "Native map never stays blank (photos failed, memory warning)", ok: false, note: String(e.message || e).slice(0, 200), shot: "" }));
+await sharpListsCheck().catch((e) => results.push({ sport: "app", step: "Sharpened Winter photo lists the same on web, iPhone and Android", ok: false, note: String(e.message || e).slice(0, 200), shot: "" }));
 await photoWaitCheck().catch((e) => results.push({ sport: "app", step: "3D photo downloads never left unhandled", ok: false, note: String(e.message || e).slice(0, 200), shot: "" }));
 await hikeBackCheck().catch((e) => results.push({ sport: "app", step: "Plan a hike: out and back to a point put in isn't an error", ok: false, note: String(e.message || e).slice(0, 200), shot: "" }));
 await seeThroughCheck().catch((e) => results.push({ sport: "app", step: "Page stays see-through over the phone's map (quick reopen)", ok: false, note: String(e.message || e).slice(0, 200), shot: "" }));
@@ -5339,6 +5383,10 @@ async function closedCards() {
 async function fishShutCheck() {
   const p = await phone(), { page } = p;
   const ALTA = [50.1127, -122.9822];
+  // Fixed spots file near Whistler: one boat ramp and one paragliding take-off named "... Launch" (review B7, 2026-12-11:
+  // the ADV review saw "Rainbow Mountain Paraglide Launch" drawn as a Fishing boat launch).
+  await page.route("**/data/fishing/spots.json*", (r) => r.fulfill({ contentType: "application/json", body: JSON.stringify({ spots: [
+    [50.1361, -122.9539, 2, "Test Boat Launch", "parking"], [50.145, -122.9845, 2, "Rainbow Mountain Paraglide Launch", ""], [50.1462, -122.986, 2, "Test Hang Gliding Launch", ""]] }) }));
   await step(p, "cards", "Fishing: a lake closed today by its own rule leads with it and leaves Where to fish today", async () => {
     await page.clock.setFixedTime(new Date("2026-12-10T19:00:00Z"));
     await page.goto(SITE + "index.html", { waitUntil: "domcontentloaded", timeout: 60_000 });
@@ -5372,6 +5420,14 @@ async function fishShutCheck() {
       .catch(() => { throw new Error("no trip button on Alta Lake in July (renamed? then the check above can't see it either)"); });
     await wait(2500);
     if (await page.evaluate(() => !!document.querySelector("#fsSpot .fs-stop"))) throw new Error("Alta Lake's card says closed in July");
+  }, 300);
+  // Paragliding and hang gliding take-offs named "... Launch" aren't boat launches (review B7, 2026-12-11).
+  await step(p, "cards", "Fishing: a paragliding launch isn't drawn as a boat launch", async () => {
+    await page.evaluate(([a, b]) => window.tfLeaflet.setView([a, b], 13), ALTA);
+    const got = await page.waitForFunction(() => { const l = window.tfFish.trip.launchesNear(50.14, -122.97, 10); return l.some((x) => x.name === "Test Boat Launch") && l.map((x) => x.name); }, null, { timeout: 20_000 })
+      .then((h) => h.jsonValue()).catch(() => { throw new Error("the test boat launch never loaded near Whistler (Boat launches layer off at zoom 13?)"); });
+    const bad = got.filter((n) => /glid/i.test(n));
+    if (bad.length) throw new Error(`drawn as boat launches: ${bad.join(", ")}`);
   }, 300);
   // A fishing trip's Rules say a water is closed on its dates (review B6, 2026-12-10: the trips list offered Alta Lake
   // for a December trip with nothing said).

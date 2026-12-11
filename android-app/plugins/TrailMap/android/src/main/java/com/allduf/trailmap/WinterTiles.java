@@ -43,7 +43,10 @@ final class WinterTiles {
         "https://trailfinder-w1-0.pages.dev/trail-finder-winter/blocks.json",
         "https://trailfinder-w2-0.pages.dev/trail-finder-winter2/blocks.json",
         "https://trailfinder-sharp-0.pages.dev/trail-finder-winter2/sharp.json",
-        "https://trailfinderapp.ca/data/sharp-canada.json"
+        "https://trailfinderapp.ca/data/sharp-canada.json",
+        // Sharpened squares on the R2 photo site (photos.trailfinderapp.ca, sharp-r2.yml, 2026-12-10): checked first,
+        // so squares can move there from the Pages sites with no new app build.
+        "https://trailfinderapp.ca/data/sharp-r2.json"
     };
     private static final String SHARP_REV = "?r=3";    // SHARP_REV in map3d.js (and WinterTiles.swift sharpRev)
     private static final String SUMMER_REV = "?r=1";   // SUMMER_REV in map3d.js
@@ -55,6 +58,7 @@ final class WinterTiles {
     private final Map<String, int[]> some = new HashMap<>();         // zoom 6-10 tile "z/x/y" -> squares under it on each site
     private Set<Integer> sharpWest = new HashSet<>();                // sharpened squares on trailfinder-sharp-0..9
     private Set<Integer> sharpCa = new HashSet<>();                  // sharpened squares on trailfinder-sharpca-0..47
+    private Set<Integer> sharpR2 = new HashSet<>();                  // sharpened squares on photos.trailfinderapp.ca (R2)
     private Set<Integer> summer;                                     // late-summer squares (null until known)
     private boolean loaded = false, stale = false, installed = false, summerAsked = false;
     private final List<Consumer<Boolean>> waiting = new ArrayList<>();
@@ -264,12 +268,15 @@ final class WinterTiles {
                         }
                     }
                     Set<Integer> west = new HashSet<>(), ca = new HashSet<>();
-                    List<int[]> w, c;
-                    synchronized (got) { w = got.get(2); c = got.get(3); }
+                    Set<Integer> r2 = new HashSet<>();
+                    List<int[]> w, c, r;
+                    synchronized (got) { w = got.get(2); c = got.get(3); r = got.get(4); }
+                    if (r != null) for (int[] p : r) r2.add(p[0] * 4096 + p[1]);
                     if (w != null) for (int[] p : w) west.add(p[0] * 4096 + p[1]);
                     if (c != null) for (int[] p : c) { int k = p[0] * 4096 + p[1]; if (!west.contains(k)) ca.add(k); }
                     sharpWest = west;
                     sharpCa = ca;
+                    sharpR2 = r2;
                     loaded = true;
                     synchronized (kept) { stale = kept[0]; }
                 }
@@ -322,6 +329,7 @@ final class WinterTiles {
                 if (z < 11 || z > 15) return null;
                 String site;
                 synchronized (lock) {
+                    if (sharpR2.contains(sq)) return "https://photos.trailfinderapp.ca/trail-finder-winter2/" + z + "/" + x + "/" + y + ".webp" + SHARP_REV;
                     if (sharpCa.contains(sq)) site = "trailfinder-sharpca-" + ((bx * 31 + by) % 48);
                     else if (sharpWest.contains(sq)) site = "trailfinder-sharp-" + ((bx * 31 + by) % 10);
                     else return null;

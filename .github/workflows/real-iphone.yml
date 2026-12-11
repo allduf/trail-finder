@@ -1,0 +1,237 @@
+name: Real iPhone
+
+# Native 3D on a real iPhone in Google's Firebase Test Lab (alex 2026-12-10: "Test on hardware like yours and your
+# users'", iPhone first). Every other check draws 3D on a server's software graphics or a simulator with no graphics
+# chip, which hides lag that real phones show. The app here is the normal app on the live website, with a test inside it
+# (ios-test/RealIPhoneTests.swift, added to a copy of the Xcode project on the build Mac by ios-test/add-test-target.rb:
+# the app's project in git is not changed, so this needs no app build and changes nothing testers get). In every sport:
+# the page's time to a usable map, native 3D opens and draws (not black), turning it frame by frame (frames a second,
+# worst frame, late frames), the app's memory with 3D open and once closed. Results: the run's summary and the
+# "real-iphone" artifact (screenshots, the results file, Test Lab's logs and video).
+#
+# When: by hand (Run workflow) for now; every night and after each iPhone build ("iPhone app" on main) once Test Lab
+# accepts the test (see below). Pull requests touching these files only build the test, unless
+# they carry the label "real-iphone" (then one real run too).
+# Cost: Test Lab's free plan (Spark) has 5 real-device runs a day, shared with "Real phones (Android)" (3 a run). One run
+# here = 1 run on 1 iPhone, about 10 min. On the free plan nothing can be charged: past the day's 5 Test Lab says no and
+# the run says so. Not in auto-retry.yml's list on purpose (a re-run would use another of the day's runs).
+# Secret: FIREBASE_TEST_LAB_KEY, the same one "Real phones (Android)" uses (see the top of real-phones.yml).
+on:
+  workflow_dispatch:
+    inputs:
+      sports:
+        description: "Sports, comma separated (a sport listed again runs again, for memory rounds)"
+        type: string
+        default: "ski,mtb,hike,fish,hunt,moto"
+      device:
+        description: "iPhone as model:version (empty: the closest Test Lab has to an iPhone 15 Pro Max, newest iOS)"
+        type: string
+        default: ""
+  # Nightly and after each iPhone build once Test Lab accepts the test (2026-12-11: Test Lab still answers "Failed to sign
+  # the iOS application or test bundle" for every build tried: unsigned, ad-hoc signed, Release, Debug without the debug
+  # library, Xcode 26.2). Until then only by hand and on labelled pull requests, so it doesn't use the day's free runs
+  # every night for nothing. Put these back then:
+  # schedule:
+  #   - cron: "40 10 * * *"   # 2:40 AM Pacific (3:40 AM in summer time): after the night's data jobs, before alex wakes up
+  # workflow_run:
+  #   workflows: ["iPhone app"]
+  #   types: [completed]
+  #   branches: [main]
+  pull_request:
+    types: [opened, synchronize, reopened, labeled]
+    paths: ["ios-test/**", ".github/workflows/real-iphone.yml"]
+permissions:
+  contents: read
+
+concurrency:
+  group: real-iphone-${{ github.event_name == 'pull_request' && github.ref || 'main' }}
+  cancel-in-progress: false
+
+jobs:
+  slot:
+    # At most 2 heavy test runs at once (scripts/ci/heavy-slot.sh, alex 2026-11-27): the jobs below wait here.
+    # After an iPhone build only when it went to TestFlight (a pull request's test build doesn't count).
+    # A pull request's new label starts it only when the label is "real-iphone".
+    if: >-
+      (github.event_name != 'workflow_run' || (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event != 'pull_request'))
+      && (github.event.action != 'labeled' || github.event.label.name == 'real-iphone')
+    runs-on: ubuntu-latest
+    timeout-minutes: 65
+    permissions:
+      actions: read
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: scripts/ci
+      - name: Wait for a free heavy test slot
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: bash scripts/ci/heavy-slot.sh
+
+  build:
+    needs: slot
+    outputs:
+      xcode: ${{ steps.pack.outputs.xcode }}
+    # Intel Macs, as the iPhone app's own build (the arm64 ones were out of capacity on 2026-10-27).
+    runs-on: macos-15-intel
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: maxim-lobanov/setup-xcode@ed7a3b1fda3918c0306d1b724322adc0b8cc0a90   # v1.7.0, the same pin as ios-app.yml
+        with:
+          # The exact Xcode Test Lab has for its iPhones (gcloud firebase test ios versions list: iOS 18.3 runs tests with
+          # Xcode 26.2), not the newest: built with 26.3, Test Lab couldn't sign the test (2026-12-11). Raise it when Test Lab does.
+          xcode-version: '26.2'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: The app with the test inside (opens the live website)
+        working-directory: ios-app
+        run: |
+          npm ci
+          npm uninstall --no-save @capacitor/push-notifications   # no phone notifications in this test build (as Android's)
+          npx cap sync ios
+          gem list -i xcodeproj >/dev/null || sudo gem install xcodeproj --no-document
+          ruby ../ios-test/add-test-target.rb ios/App/App.xcodeproj ../ios-test/RealIPhoneTests.swift
+          set -o pipefail
+          # Built unsigned, as Firebase's own Test Lab build (firebase/quickstart-ios scripts/build-for-testing.sh): Test Lab
+          # signs it itself. ENABLE_DEBUG_DYLIB=NO: a Debug build otherwise carries App.debug.dylib and __preview.dylib, which
+          # Test Lab fails to sign (2026-12-10/11: "Failed to sign the iOS application or test bundle").
+          xcodebuild -project ios/App/App.xcodeproj -scheme RealIPhone -configuration Debug -sdk iphoneos \
+            -destination 'generic/platform=iOS' -derivedDataPath "$RUNNER_TEMP/dd" \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" ENABLE_DEBUG_DYLIB=NO \
+            CURRENT_PROJECT_VERSION=99999 \
+            build-for-testing | tail -60
+      - name: Pack for Test Lab
+        id: pack
+        env:
+          SPORTS: ${{ inputs.sports || 'ski,mtb,hike,fish,hunt,moto' }}
+        run: |
+          cd "$RUNNER_TEMP/dd/Build/Products"
+          app=$(ls -d *-iphoneos/App.app | head -1)
+          test -d "$app" || { echo "::error::The app wasn't built"; exit 1; }
+          # The Live Activity extension (RideActivity.appex) isn't part of this test, and Test Lab's own signing failed with
+          # it in (2026-12-10: "Failed to sign the iOS application or test bundle"): taken out. What is left, for the log.
+          rm -rf "$app"/PlugIns/*.appex
+          find "$app" -maxdepth 3 \( -name '*.framework' -o -name '*.xctest' -o -name '*.appex' -o -name '*.dylib' -o -name '*.bundle' \) | sed "s|^$app/||"
+          # No stand-in signature: an ad-hoc one (also over Apple's XCTest frameworks) didn't get past Test Lab's signing either.
+          if ls "$app"/*.debug.dylib "$app"/__preview.dylib >/dev/null 2>&1; then echo "::error::The build still has the debug dylib Test Lab can't sign"; exit 1; fi
+          run=$(ls *.xctestrun | head -1)
+          python3 "$GITHUB_WORKSPACE/ios-test/set-env.py" "$run" "sports=${SPORTS//,/:}"
+          zip -qr "$RUNNER_TEMP/real-iphone.zip" "$(dirname "$app")" "$run"
+          ls -la "$RUNNER_TEMP/real-iphone.zip"
+          echo "xcode=$(xcodebuild -version | awk 'NR==1{print $2}')" >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: real-iphone-build
+          path: ${{ runner.temp }}/real-iphone.zip
+          retention-days: 3
+
+  iphone:
+    needs: build
+    # A pull request runs on the iPhone only with the label "real-iphone".
+    if: github.event_name != 'pull_request' || contains(github.event.pull_request.labels.*.name, 'real-iphone')
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: ios-test
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: actions/download-artifact@v4
+        with:
+          name: real-iphone-build
+      - name: Sign in to Test Lab
+        id: key
+        env:
+          KEY: ${{ secrets.FIREBASE_TEST_LAB_KEY }}
+        run: |
+          if [ -z "$KEY" ]; then
+            echo "::warning::No FIREBASE_TEST_LAB_KEY secret: the test was built, no iPhone was used."
+            echo "ok=no" >> "$GITHUB_OUTPUT"; exit 0
+          fi
+          command -v gcloud >/dev/null || {
+            curl -fsSL https://packages.cloud.google.com/apt/doc/apt-key.gpg | sudo gpg --dearmor -o /usr/share/keyrings/cloud.google.gpg
+            echo "deb [signed-by=/usr/share/keyrings/cloud.google.gpg] https://packages.cloud.google.com/apt cloud-sdk main" | sudo tee /etc/apt/sources.list.d/google-cloud-sdk.list >/dev/null
+            sudo apt-get update -q >/dev/null && sudo apt-get install -y -q google-cloud-cli >/dev/null; }
+          printf '%s' "$KEY" > "$RUNNER_TEMP/key.json"
+          gcloud auth activate-service-account --key-file "$RUNNER_TEMP/key.json" -q
+          gcloud config set project "$(node -p 'require(process.argv[1]).project_id' "$RUNNER_TEMP/key.json")" -q
+          rm -f "$RUNNER_TEMP/key.json"
+          echo "ok=yes" >> "$GITHUB_OUTPUT"
+      - name: Pick the iPhone
+        id: phone
+        if: steps.key.outputs.ok == 'yes'
+        env:
+          DEVICE: ${{ inputs.device }}
+          XCODE: ${{ needs.build.outputs.xcode }}
+        run: |
+          gcloud firebase test ios models list --format=json > "$RUNNER_TEMP/models.json"
+          gcloud firebase test ios versions list --format=json > "$RUNNER_TEMP/versions.json"
+          echo "Built with Xcode $XCODE"
+          node ios-test/pick.mjs "$RUNNER_TEMP/models.json" "$RUNNER_TEMP/versions.json" >> "$GITHUB_OUTPUT"
+      - name: Native 3D on the real iPhone (Test Lab)
+        id: run
+        if: steps.key.outputs.ok == 'yes'
+        env:
+          DEVICE_ARGS: ${{ steps.phone.outputs.args }}
+        run: |
+          set +e
+          # The screenshots and results file come back with --directories-to-pull, which gcloud has only in its beta
+          # commands; without the beta commands the run goes ahead without it (the results are in the test's log too).
+          run() {
+            gcloud $1 firebase test ios run --type xctest -q \
+              --test real-iphone.zip \
+              $DEVICE_ARGS \
+              --timeout 30m \
+              $2 \
+              --results-dir "tf-iphone-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}" \
+              --results-history-name "Trail Finder real iPhone" 2>&1 | tee "$RUNNER_TEMP/run.log"
+            return ${PIPESTATUS[0]}
+          }
+          if gcloud beta --help >/dev/null 2>&1; then run beta '--directories-to-pull com.allduf.trailfinder:/Documents/tf'; else run "" ""; fi
+          code=$?
+          echo "code=$code" >> "$GITHUB_OUTPUT"
+          bucket=$(grep -o 'storage/browser/[^/]*' "$RUNNER_TEMP/run.log" | head -1 | cut -d/ -f3)
+          echo "bucket=$bucket" >> "$GITHUB_OUTPUT"
+          grep -qiE 'quota|RESOURCE_EXHAUSTED|too many' "$RUNNER_TEMP/run.log" && echo "quota=yes" >> "$GITHUB_OUTPUT"
+          # Why a run failed to run (Test Lab's own words), when it did.
+          if [ "$code" != 0 ]; then
+            m=$(grep -o 'matrix-[a-z0-9]*' "$RUNNER_TEMP/run.log" | head -1)
+            [ -n "$m" ] && curl -s -H "Authorization: Bearer $(gcloud auth print-access-token)" \
+              "https://testing.googleapis.com/v1/projects/$(gcloud config get-value project 2>/dev/null)/testMatrices/$m" \
+              | node -e 'let s="";process.stdin.on("data",d=>s+=d).on("end",()=>{try{const j=JSON.parse(s);console.log("Test Lab says:",JSON.stringify({state:j.state,invalid:j.invalidMatrixDetails,outcome:j.outcomeSummary,executions:(j.testExecutions||[]).map(e=>({state:e.state,details:e.testDetails,step:e.toolResultsStep}))},null,1));for(const e of j.testExecutions||[]){const t=e.toolResultsStep;if(t)console.log("STEP "+[t.projectId,t.historyId,t.executionId,t.stepId].join(" "))}}catch{console.log(s.slice(0,2000))}})' | tee "$RUNNER_TEMP/matrix.txt"
+            # The step's own outcome (what failed on the phone: install, launch, the test itself).
+            grep '^STEP ' "$RUNNER_TEMP/matrix.txt" | while read -r _ p h e st; do
+              curl -s -H "Authorization: Bearer $(gcloud auth print-access-token)" \
+                "https://toolresults.googleapis.com/toolresults/v1beta3/projects/$p/histories/$h/executions/$e/steps/$st" \
+                | node -e 'let s="";process.stdin.on("data",d=>s+=d).on("end",()=>{try{const j=JSON.parse(s);console.log("Step:",JSON.stringify({outcome:j.outcome,state:j.state,test:j.testExecutionStep&&j.testExecutionStep.testIssues,tool:j.testExecutionStep&&j.testExecutionStep.toolExecution&&j.testExecutionStep.toolExecution.exitCode},null,1))}catch{console.log(s.slice(0,1500))}})'
+            done
+          fi
+          exit 0
+      - name: Results
+        if: steps.key.outputs.ok == 'yes' && steps.run.outputs.bucket != ''
+        env:
+          DEVICE_NAME: ${{ steps.phone.outputs.name }}
+        run: |
+          mkdir -p shots
+          gsutil -m -q cp -r "gs://${{ steps.run.outputs.bucket }}/tf-iphone-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}" shots/ || true
+          node ios-test/report.mjs shots
+      - uses: actions/upload-artifact@v4
+        if: always() && steps.key.outputs.ok == 'yes'
+        with:
+          name: real-iphone
+          path: shots/
+          if-no-files-found: ignore
+      - name: Outcome
+        if: steps.key.outputs.ok == 'yes'
+        run: |
+          # Test Lab: 0 = passed, 10 = the iPhone found a problem (listed in the summary), anything else = Test Lab itself.
+          code=${{ steps.run.outputs.code }}
+          [ "$code" = 0 ] && exit 0
+          [ "$code" = 10 ] && { echo "::error::The real iPhone found a problem: see the summary."; exit 1; }
+          [ "${{ steps.run.outputs.quota }}" = yes ] && { echo "::warning::Test Lab's free runs for today are used up: no iPhone run today (nothing was charged)."; exit 0; }
+          echo "::error::Test Lab didn't finish (code $code): see the log above."; exit 1
