@@ -574,7 +574,8 @@
       `First day: ${dayWord(t.date)}. Nights: ${t.nights}. Back by ${when(pl.out)}`,
       ...(lines.length ? ["Routes:", ...lines.map((x, i) => `- Day ${i + 1}: ${x.name} (${Math.round(x.km)} km), from ${ll(x.ls[0][0][0], x.ls[0][0][1])}`)] : []),
       ...(stops.length ? ["Where we sleep:", ...stops.map((x) => `- ${x}`)] : []),
-      ``, `If you haven't heard from us by ${when(pl.help)}: call 911 (or the RCMP) and say we're overdue on a motorcycle trip. Read them this plan.`,
+      ``, window.tfSOSAt && window.tfSOSAt(t).jp ? `If you haven't heard from us by ${when(pl.help)}: call 110 (police, who run mountain rescue in Japan) and say we're overdue on a motorcycle trip. Read them this plan.`
+        : `If you haven't heard from us by ${when(pl.help)}: call 911 (or the RCMP) and say we're overdue on a motorcycle trip. Read them this plan.`,
     ].join("\n");
   }
 

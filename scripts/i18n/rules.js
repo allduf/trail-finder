@@ -173,7 +173,7 @@
     [/^Sleep here: night (\d+) of (.+)$/, function (m, n, t) { return "Dormir ici : nuit " + n + " de " + t; }],
     [/^Start (.+) here$/, function (m, t) { return "Commencer " + t + " ici"; }],
     [/^Where you sleep night (\d+)$/, function (m, n) { return "Où vous dormez la nuit " + n; }],
-    [/^Sleeping bag rated to (-?\d+)°C or warmer$/, function (m, n) { return "Sac de couchage pour " + n + " °C ou plus chaud"; }],
+    [/^Sleeping bag rated to (-?\d+)°C or (?:warmer|colder)$/, function (m, n) { return "Sac de couchage coté pour " + n + " °C ou plus froid"; }],
     [/^Tents? (?:for (\d+) \(about (\d+)\))?, poles and pegs$/, function (m, p, n) { return (p ? "Tentes pour " + p + " (environ " + n + ")" : "Tente") + ", arceaux et piquets"; }],
     [/^Stove and about (\d+) g of fuel$/, function (m, g) { return "Réchaud et environ " + g + " g de combustible"; }],
     [/^Water bottles or a bladder: 2 L( each)?$/, function (m, e) { return "Gourdes ou sac d'hydratation : 2 L" + (e ? " chacun" : ""); }],
@@ -384,6 +384,8 @@
     [/^Draw only: (.+)$/, "Tirage seulement : $1"],
     [/^LEH zone: (.+)$/, function (m, s) { return "Zone d'accès limité (LEH) : " + tl(s); }],
     [/^(.+) \(draw\)$/, function (m, s) { return tt(s) + " (tirage)"; }],
+    [/^(.+) \(permit\)$/, function (m, s) { return tt(s) + " (permis)"; }],
+    [/^(.+) \(tag\)$/, function (m, s) { return tt(s) + " (étiquette)"; }],
     // Manitoba seasons (hunting.js mbHtml, mbFoot)
     [/^Licence notes in GHA (.+)$/, "Notes sur les permis, zone de chasse $1"],
     [/^Big game dates typed in from the$/, "Dates du gros gibier saisies à partir du"],
@@ -457,9 +459,12 @@
     [/^This forecast expired (.+)$/, "Cette prévision a expiré le $1"],   // its start, on the line above the map
     [/^Saved copy from (.+): a newer forecast may be out\. Check ([\w.]+) before you go\.$/, "Copie enregistrée du $1 : une prévision plus récente peut être parue. Consultez $2 avant de partir."],
     [/^Avalanche: (.+)$/, function (m, a) { return "Avalanche : " + tw(a); }],
-    [/^Seasons in (.+)$/, "Saisons en $1"],
+    [/^Seasons in (.+?)(:?)$/, function (m, z, c) { return "Saisons en " + z + (c ? " :" : ""); }],
     [/^Limited entry hunts in (.+): (\d+) · best odds (.+)$/, "Chasses à tirage en $1 : $2 · meilleures chances $3"],
-    [/^Limited entry zone: (.+)$/, "Zone à tirage : $1"],
+    [/^Limited entry zone: (.+)$/, function (m, l) { return "Zone à tirage : " + tl(l); }],
+    [/^Region (\d+) (.+?), game management zone (\w+)\. Bag limits and closures:$/, "Région $1 $2, zone de gestion du gibier $3. Limites de prises et fermetures :"],
+    [/^Region (\d+) (.+?)\. Bag limits and closures:$/, "Région $1 $2. Limites de prises et fermetures :"],
+    [/^Region (\d+) synopsis \(PDF\)$/, "Synopsis de la région $1 (PDF)"],
     [/^Harvest in (.+): (.+) success$/, "Récolte en $1 : succès $2"],
     [/^(\d+) in view\. Green: normal flow, light green: low, orange: very low or high, red: blown out, grey: no reading\. Tap one for more$/, "$1 à l'écran. Vert : débit normal, vert pâle : bas, orange : très bas ou haut, rouge : en crue, gris : pas de lecture. Touchez-en un pour plus"],
     [/^([\d.,]+ km) · (boat launch|fishing spot), (.+)$/, function (m, d, k, r) { return d + " · " + (k === "boat launch" ? "mise à l'eau" : "endroit de pêche") + ", " + r; }],
@@ -494,6 +499,12 @@
     })(),
     [new RegExp("^(.+?): (?:(.+?), )?(" + MONRE + " \\d.*)$"), function (m, w, a, d) { return tt(w) + " : " + (a ? tt(a) + ", " : "") + dt(d); }],
     [new RegExp("^" + MONRE + " \\d.*(?: to | - )" + MONRE + " \\d.*$"), function (m) { return dt(m); }],
+    // A season row with no licence type: "Bucks, Sept 10 - Nov 30" (Fable Hunting bug hunt C1, 2026-12-10).
+    [new RegExp("^([A-Z][^:]*?), (" + MONRE + " \\d.*)$"), function (m, a, d) { return tt(a) + ", " + dt(d); }],
+    // Light and moon: "0 h 10 to 2 h 10, 12 h 40 to 14 h 40" (major feeding times) and "· rises 10 h 01, sets 17 h 15".
+    [/^(\d{1,2} h \d{2}) to (\d{1,2} h \d{2})((?:, \d{1,2} h \d{2} to \d{1,2} h \d{2})*)$/, function (m) { return m.replace(/ to /g, " à "); }],
+    [/^· rises (.+), sets (.+)$/, "· lever $1, coucher $2"],
+    [/^(\S+) (New moon|Waxing crescent|First quarter|Waxing gibbous|Full moon|Waning gibbous|Last quarter|Waning crescent), (\d+)%$/, function (m, i, p, n) { return i + " " + tt(p) + ", " + n + " %"; }],
     [/^(\d+) a day$/, "$1 par jour"],
     [/^(\d+) in all$/, "$1 en tout"],
     [/^(\d+) (?:cm|mm) or more$/, function (m) { return m.replace("or more", "ou plus"); }],
@@ -632,12 +643,25 @@
     [/^(\d+) cm of snow coming at the top in the next day$/, "$1 cm de neige prévus au sommet d'ici un jour"],
     [/^Next 24 h up there: (-?\d+) to (-?\d+)°C(, ice likely in the shade)?$/, function (m, a, b, i) { return "Prochaines 24 h là-haut : " + a + " à " + b + " °C" + (i ? ", glace probable à l'ombre" : ""); }],
     [/^(No snow or closures found today|Snow on the trail|Check first) \((\d+)\)$/, function (m, w, n) { return { "No snow or closures found today": "Pas de neige ni de fermeture trouvée aujourd'hui", "Snow on the trail": "Neige sur le sentier", "Check first": "À vérifier d'abord" }[w] + " (" + n + ")"; }],
-    [/^top ([\d,]+) m$/, function (m, h) { return "sommet " + h.replace(",", " ") + " m"; }],
+    [/^top ([\d,\s]+) m$/, function (m, h) { return "sommet " + h.replace(",", " ") + " m"; }],
     [/^(-?\d+)°C up top$/, "$1 °C au sommet"],
-    [/^rain (\d+)%$/, "pluie $1 %"],
+    [/^(rain|snow|Rain|Snow) (\d+)%$/, function (m, w, n) { return { rain: "pluie", snow: "neige", Rain: "Pluie", Snow: "Neige" }[w] + " " + n + " %"; }],
+    // Hiking bug hunt 2026-12-10: the Now line, the list, place facts and Parks Canada's bulletin dates
+    [/^(-?\d+)°C here$/, "$1 °C ici"],
+    [/^Sunset (\d.*)$/, "Coucher du soleil $1"],
+    [/^(-?\d+) to (-?\d+)°C$/, "$1 à $2 °C"],
+    [/^(\d+) hikes? in view$/, function (m, n) { return n + (n === "1" ? " rando" : " randos") + " à l'écran"; }],
+    [/^(\d+)\.(\d) km$/, "$1,$2 km"],
+    [/^(\d+)(?:\.(\d))? (k?m) of trail$/, function (m, a, b, u) { return a + (b ? "," + b : "") + " " + u + " de sentier"; }],
+    [/^(\d+) beds$/, function (m, n) { return n + (n === "1" ? " lit" : " lits"); }],
+    [/^(\d+) spots$/, function (m, n) { return n + (n === "1" ? " place" : " places"); }],
+    [/^heat: (.+)$/, function (m, x) { return "chauffage : " + tw(x); }],
+    [/^Hours: (.+)$/, "Heures : $1"],
+    [/^([\d,.\s]+) m (high|drop)$/, function (m, h, w) { return h.replace(",", " ").replace(".", ",") + " m " + (w === "high" ? "d'altitude" : "de chute"); }],
+    [/^Parks Canada, posted (.+)$/, function (m, d) { return "Parcs Canada, publié le " + dt(d); }],
     [/^(\d+) cm snow$/, "$1 cm de neige"],
     [/^Here today: (-?\d+) to (-?\d+)°C(.*)$/, function (m, a, b, rest) {
-      rest = rest.replace(/, rain (\d+)%/, ", pluie $1 %").replace(/, snow above about ([\d,]+) m/, function (x, h) { return ", neige au-dessus d'environ " + h.replace(",", " ") + " m"; })
+      rest = rest.replace(/, rain (\d+)%/, ", pluie $1 %").replace(/, snow (\d+)%/, ", neige $1 %").replace(/, sunset (\d+ h \d\d)/, ", coucher du soleil $1").replace(/, snow above about ([\d,]+) m/, function (x, h) { return ", neige au-dessus d'environ " + h.replace(",", " ") + " m"; })
         .replace(/, sunset (\d+):(\d\d) ([AaPp])\.? ?[Mm]\.?/, function (x, h, mi, ap) { return ", coucher du soleil " + ((+h % 12) + (/p/i.test(ap) ? 12 : 0)) + " h " + mi; });
       return "Ici aujourd'hui : " + a + " à " + b + " °C" + rest; }],
     [/^Nearest (\d+) hikes within (\d+) km of the middle of the map\. Move the map and tap Today again for another area\.$/, "Les $1 randonnées les plus proches, à moins de $2 km du centre de la carte. Déplacez la carte et touchez Aujourd'hui de nouveau pour un autre secteur."],
@@ -694,6 +718,9 @@
     [/^Forest road ([A-Z0-9][A-Z0-9 .-]*): (.+)$/, function (m, n, st) { return "Chemin forestier " + n + " : " + tt(st); }],
     [/^On: rings after (\d+) minutes without moving$/, "Activée : sonne après $1 minutes sans bouger"],
     [/^Post “(.+?)” at this spot\? Other riders see it, and routes planned with Today's road conditions on go around it for 7 days\.$/, function (m, k) { return "Publier « " + tt(k) + " » à cet endroit? Les autres motocyclistes le voient, et les itinéraires planifiés avec Conditions routières du jour activé le contournent pendant 7 jours."; }],
+    // Skiing's trailhead notes (road-reports.js, set "ski", 2026-12-10).
+    [/^(\d+) notes waiting for signal to post\.$/, "$1 notes attendent du réseau pour être publiées."],
+    [/^Post “(.+?)” at this spot\? Everyone sees it for up to (\d+) days?\.$/, function (m, k, d) { return "Publier « " + tt(k) + " » à cet endroit? Tout le monde la voit pendant " + d + (d === "1" ? " jour" : " jours") + " au plus."; }],
     [/^Post “(.+?)” at this spot\? Other riders see it for up to (\d+) days\.$/, function (m, k, d) { return "Publier « " + tt(k) + " » à cet endroit? Les autres motocyclistes le voient pendant " + d + " jours au plus."; }],
     // The check-in alarm (moto.js openSafe, ring, phoneSafe).
     [/^You haven't moved for (\d+) minutes\. Open Trail Finder to answer or to text your contact\.$/, "Vous n'avez pas bougé depuis $1 minutes. Ouvrez Trail Finder pour répondre ou pour texter votre contact."],

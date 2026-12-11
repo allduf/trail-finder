@@ -989,6 +989,84 @@ async function sportRun(sport, dev) {
       if (!g.titles.some((t) => /^Green Lake/.test(t))) throw new Error("Green Lake Lookout has no hand-picked photo of its view");
       if (!/may not be taken from this exact spot/.test(g.note)) throw new Error("the hand-picked view photo doesn't say it may not be from that spot");
     }, 200);
+    // Fable bug hunt of Hiking, 2026-12-10. What it found on the cards, each checked here on fixed data:
+    // Ha Ling and the Kananaskis hikes said "BC Parks: no pass for most BC parks" and never named the Kananaskis
+    // Conservation Pass; Forillon got Sépaq's fee and a park in Washington a Parks Canada pass.
+    await step(p, sport, "Hike pass: Kananaskis, Quebec and US parks get their own", async () => {
+      const r = await page.evaluate(() => {
+        const f = window.tfHike && window.tfHike.passFor;
+        if (!f) return null;
+        const P = (name, ll, operator) => { const x = f([{ name, operator: operator || "" }], ll); return x ? x.p.name : ""; };
+        return { bow: P("Bow Valley Wildland Provincial Park", [51.06, -115.37]), pl: P("Peter Lougheed Provincial Park", [50.68, -115.12]), elk: P("Elk Lakes Provincial Park", [50.5, -115.08]), assin: P("Mount Assiniboine Provincial Park", [50.91, -115.62]),
+          gar: P("Garibaldi Provincial Park", [49.93, -123.0]), rob: P("Mount Robson Provincial Park", [53.03, -119.23]), fish: P("Fish Creek Provincial Park", [50.91, -114.02]),
+          forillon: P("Parc national Forillon", [48.8, -64.3]), tremblant: P("Parc national du Mont-Tremblant", [46.4, -74.5]), us: P("North Cascades National Park", [48.7, -121.2]), banff: P("Banff National Park", [51.4, -116.2]) };
+      });
+      if (!r) throw new Error("tfHike.passFor is missing");
+      const want = { bow: "Kananaskis Conservation Pass", pl: "Kananaskis Conservation Pass", elk: "BC Parks", assin: "BC Parks", gar: "BC Parks day-use pass", rob: "BC Parks", fish: "Park rules",
+        forillon: "Parks Canada pass", tremblant: "Sépaq access fee", us: "Park rules", banff: "Parks Canada pass" };
+      const bad = Object.keys(want).filter((k) => r[k] !== want[k]);
+      if (bad.length) throw new Error(`wrong pass: ${bad.map((k) => `${k} got "${r[k]}", not "${want[k]}"`).join("; ")}`);
+    }, 200);
+    // Garibaldi Lake (27 km from the middle of Garibaldi Park) said "No closures reported" under BC Parks' notices, Lake
+    // Louise listed Yoho's closures and none of Banff's, a notice naming a campground and a closed trail was dropped,
+    // and Cape Breton Highlands showed Parks Canada's 2022 "closed until further notice" as today's.
+    await step(p, sport, "Hike closures: matched by the hike's park, old bulletins dated", async () => {
+      const r = await page.evaluate(async () => {
+        const f = window.tfHike && window.tfHike.warningsNear;
+        if (!f) return null;
+        const day = (n) => new Date(Date.now() - n * 864e5).toISOString().slice(0, 10);
+        const d = {
+          bc: [{ title: "Winter conditions across the park", type: "Winter conditions", parks: [{ name: "Garibaldi Park", c: [49.9634, -122.6704], url: "" }] },
+            { title: "Rampart Ponds Campground and the trail beyond Zig Zag Creek are closed", type: "Trail closure", closed: true, parks: [{ name: "Garibaldi Park", c: [49.9634, -122.6704], url: "" }] },
+            { title: "Campground closed for the season", type: "Park access", parks: [{ name: "Garibaldi Park", c: [49.9634, -122.6704], url: "" }] },
+            { title: "Bridge out on the lake trail", type: "Bridge outage", parks: [{ name: "Alice Lake Park", c: [49.94, -123.07], url: "" }] }],
+          pc: [{ park: "Yoho National Park", c: [51.396, -116.49], title: "Area closure: Yoho test", url: "" },
+            { park: "Banff National Park", c: [51.178, -115.571], title: "Trail closure: Banff test", url: "", date: day(20) },
+            { park: "Banff National Park", c: [51.178, -115.571], title: "Park is closed until further notice", url: "", date: day(800) }],
+        };
+        const gl = { c: [49.945, -123.05], name: "Garibaldi Lake Trail", ways: [{ t: { name: "Garibaldi Lake Trail" } }] };
+        const ll = { c: [51.41, -116.23], name: "Plain of Six Glaciers", ways: [{ t: { name: "Plain of Six Glaciers Trail" } }] };
+        const pick = (l) => l.map((w) => ({ t: w.text, bad: !!w.bad, src: w.src }));
+        d.pc.push({ park: "La Mauricie National Park", c: [46.73, -72.97], title: "Trail closure: Mauricie test", url: "" });
+        const lm = { c: [46.9, -73.2], name: "Sentier test", ways: [{ t: { name: "Sentier test" } }] };
+        return { gar: pick(await f(gl, [{ name: "Garibaldi Provincial Park" }], d)), far: pick(await f(gl, null, d)), banff: pick(await f(ll, [{ name: "Banff National Park" }], d)),
+          none: pick(await f(ll, [], d)), fr: pick(await f(lm, [{ name: "Parc national de la Mauricie" }], d)) };
+      });
+      if (!r) throw new Error("tfHike.warningsNear is missing");
+      const has = (l, re) => l.find((w) => re.test(w.t));
+      if (!has(r.gar, /Winter conditions/)) throw new Error("a hike in Garibaldi Park, far from the park's middle, doesn't list the park's notices");
+      if (!has(r.gar, /Rampart Ponds/)) throw new Error("a notice naming a campground and a closed trail is left out");
+      if (has(r.gar, /Campground closed for the season/)) throw new Error("a camping-only notice shows on a hike card");
+      if (has(r.gar, /Bridge out/)) throw new Error("a hike in Garibaldi Park lists another park's notice (matched by distance)");
+      if (!has(r.far, /Bridge out/)) throw new Error("with the hike's parks unknown, notices are no longer matched by distance");
+      if (has(r.banff, /Yoho/)) throw new Error("a hike in Banff lists Yoho's closures");
+      const now = has(r.banff, /Banff test/), old = has(r.banff, /until further notice/);
+      if (!now || !now.bad) throw new Error("a hike in Banff, far from the park's middle, doesn't list Banff's closure");
+      if (!old || old.bad) throw new Error("a Parks Canada bulletin over two years old still shows as a closure");
+      if (!/posted/.test(old.src) || !/posted/.test(now.src)) throw new Error("a Parks Canada bulletin doesn't say when it was posted");
+      if (r.banff.indexOf(old) < r.banff.indexOf(now)) throw new Error("the old bulletin is listed before today's closure");
+      if (r.none.length) throw new Error("a hike the lookup found in no park lists a park's notices");
+      if (!has(r.fr, /Mauricie test/)) throw new Error("a hike in a park named in French on the map loses Parks Canada's bulletins");
+    }, 200);
+    // Place cards read the map's values as typed ("NaN m high", "13;10 m drop", "Open closed", "12 beds" on a campground),
+    // listed bike trails the hiking map hides, and the trip packing list said a sleeping bag "rated to -10°C or warmer".
+    await step(p, sport, "Hike place facts and packing list read right", async () => {
+      const r = await page.evaluate(() => {
+        const H = window.tfHike, T = H && H.trip, K = window.tfHikeTrip;
+        if (!T || !T.placeFacts || !H.hikesNear || !K || !K.packItems) return null;
+        const facts = [{ k: "peak", x: { ele: "2504m" } }, { k: "peak", x: { ele: "2,504" } }, { k: "fall", x: { height: "13;10" } }, { k: "fall", x: { height: "2.5" } }, { k: "camp", x: { capacity: "12", opening_hours: "closed", charge: "0" } },
+          { k: "water", x: { capacity: "3" } }, { k: "hut", x: { capacity: "38", opening_hours: "24/7" } }].map((p) => T.placeFacts(p).join("|"));
+        let bikes = 0;
+        for (const p of T.allPlaces()) if (p.k === "th" || p.k === "park") bikes += H.hikesNear(p.ll, 600).filter((h) => h.bike).length;
+        const pack = JSON.stringify(K.packItems({ nights: 1, people: 2, camps: {} }, { rows: [{ code: 1, lo: -5, rain: 0, snow: 0 }] }));
+        return { facts, bikes, bag: (/Sleeping bag[^"]*/.exec(pack) || [""])[0] };
+      });
+      if (!r) throw new Error("tfHike.trip.placeFacts, tfHike.hikesNear or tfHikeTrip.packItems is missing");
+      const want = ["2,504 m high", "2,504 m high", "13 m drop", "2.5 m drop", "Listed as closed", "", "38 beds|Open at all hours"];
+      if (r.facts.join(" / ") !== want.join(" / ")) throw new Error(`place facts read "${r.facts.join(" / ")}"`);
+      if (r.bikes) throw new Error(`${r.bikes} bike trails hidden from the hiking map are listed on trailhead and parking cards`);
+      if (!/rated to -10°C or colder$/.test(r.bag)) throw new Error(`the packing list reads "${r.bag}"`);
+    }, 200);
     // Climbing crags in Hiking (alex 2026-12-01, "start adding it"): an outdoor crag or bouldering area is a crag, a
     // climbing gym or a single route is not, and the card's facts are the mapped ones, in words.
     await step(p, sport, "Hike climbing crags: crags only, facts in words", async () => {
@@ -1336,6 +1414,92 @@ async function sportRun(sport, dev) {
       if (!sep.includes("Mule deer (draw)")) throw new Error(`GHA 5 on Sept 25 reads ${JSON.stringify(sep)}: mule deer then needs a draw moose licence`);
       const { FEB_END } = await import("./hunting-mb.mjs");
       if (!MB_ROWS.some((x) => x[3].endsWith(FEB_END))) throw new Error("no Manitoba season ends on the last day of February");
+    }, 100);
+    // Fable's Hunting bug hunt (2026-12-10). B1: Ontario's Crown land layer failing read "Not Crown land on Ontario's
+    // map" when only the private-parcel layer had answered. B2: BC's reserve or national park lookup failing read
+    // "Crown land" (a reserve has no titled parcel either). Both servers stand in here; a lookup that failed says nothing.
+    await step(p, sport, "A land lookup that failed never reads as Crown land", async () => {
+      const pg = await p.ctx.newPage(), out = {};
+      const empty = (r) => r.fulfill({ contentType: "application/json", headers: { "access-control-allow-origin": "*" }, body: JSON.stringify({ features: [], type: "FeatureCollection" }) });
+      const fail = (r) => r.fulfill({ status: 503, headers: { "access-control-allow-origin": "*" }, body: "Service Unavailable" });
+      await pg.route(/lioservices\.lrc\.gov\.on\.ca/, (r) => (/\/34\/query/.test(r.request().url()) ? fail(r) : empty(r)));
+      await pg.route(/openmaps\.gov\.bc\.ca/, (r) => (/CLAB_INDIAN_RESERVES/.test(decodeURIComponent(r.request().url())) ? fail(r) : empty(r)));
+      try {
+        await pg.goto(SITE + "index.html", { waitUntil: "domcontentloaded", timeout: 60_000 });
+        await pg.waitForFunction(() => window.tfCrown && window.tfCrown.at, null, { timeout: 20_000 });
+        out.on = await pg.evaluate(() => window.tfCrown.at(48.5, -81.3, "on"));
+        out.bc = await pg.evaluate(() => window.tfCrown.at(50.68, -121.93, "bc"));
+      } finally { await pg.close().catch(() => {}); }
+      if (out.on) throw new Error(`Ontario with the Crown land layer down reads "${out.on.t}"`);
+      if (out.bc) throw new Error(`BC with the reserve lookup down reads "${out.bc.t}"`);
+    }, 100);
+    // C6: an Alberta spot's card had no land chip (Crown or private) unless a grazing lease was there, and "no grazing
+    // lease here" had a green edge. Alberta's servers stand in: Green Area, no lease.
+    await step(p, sport, "Alberta spot card shows its Green or White Area land chip", async () => {
+      const pg = await p.ctx.newPage();
+      await pg.route(/geospatial\.alberta\.ca/, (r) => r.fulfill({ contentType: "application/json", headers: { "access-control-allow-origin": "*" },
+        body: JSON.stringify(/land_green_white_area/.test(r.request().url()) ? { features: [{ attributes: { GWA_CODE: "GLC_G" } }] } : { features: [], results: [] }) }));
+      let chip = "";
+      try {
+        await pg.goto(SITE + "index.html", { waitUntil: "domcontentloaded", timeout: 60_000 });
+        await pg.waitForSelector("#sportMapBtn", { timeout: 30_000 });
+        if (await pg.locator("dialog.tf-terms [data-terms=ok]").click({ timeout: 6000 }).then(() => true, () => false)) await wait(500);
+        await pg.keyboard.press("Escape").catch(() => {});
+        await pg.evaluate(() => { const el = document.getElementById("sport"); el.value = "hunt"; el.dispatchEvent(new Event("change")); });
+        await pg.waitForFunction(() => window.tfHunt && window.tfHunt.spot, null, { timeout: 15_000 });
+        await pg.evaluate(() => window.tfHunt.spot(53.5, -116.5));   // WMU 344 area, Green Area
+        await pg.waitForFunction(() => /Crown land/.test([...document.querySelectorAll(".hn-chips .hn-chip")].map((c) => c.textContent).join(" ")), null, { timeout: 15_000 }).catch(() => {});
+        chip = await pg.evaluate(() => [...document.querySelectorAll(".hn-chips .hn-chip")].map((c) => c.textContent).join(" | "));
+      } finally { await pg.close().catch(() => {}); }
+      if (!/Crown land/.test(chip)) throw new Error(`a Green Area spot in Alberta shows no land chip (${chip || "no chips"})`);
+    }, 100);
+    // C1: in French, much of the Hunt panel stayed English (TODAY line species, moon, feeding times, thermals, season
+    // rows, BC zone line, forest types). Each of these must come back in French.
+    await step(p, sport, "Hunting texts read in French", async () => {
+      const pg = await p.ctx.newPage();
+      await pg.addInitScript(() => localStorage.setItem("tf:lang", "fr"));
+      let r = [];
+      try {
+        await pg.goto(SITE + "index.html", { waitUntil: "domcontentloaded", timeout: 60_000 });
+        await pg.waitForFunction(() => window.tfLang && window.tfLang.lang === "fr" && window.tfLang.t("Today") !== "Today", null, { timeout: 20_000 });
+        r = await pg.evaluate(() => ["Today:", "In season:", "Raccoon, skunk", "Bucks, Sept 10 - Nov 30", "0 h 10 to 2 h 10, 12 h 40 to 14 h 40", "· rises 10 h 01, sets 17 h 15",
+          "\u{1F312} Waxing crescent, 40%", "Light and variable", "dark moon: more moving by day", "15 min before", "Moose (tag)", "Wood bison (permit)", "Bows only",
+          "Region 2 Lower Mainland, game management zone 2b. Bag limits and closures:", "Region 2 synopsis (PDF)", "Aspen, birch and mixed", "Next season's dates aren't out yet"]
+          .map((t) => [t, window.tfLang.t(t)]).filter(([a, b]) => a === b || /\b(to|rises|before|only|Today|season)\b/.test(b)));
+      } finally { await pg.close().catch(() => {}); }
+      if (r.length) throw new Error(`${r.length} Hunting texts stay English in French, e.g. "${r[0][1]}"`);
+    }, 100);
+    // B3 (alex chose 2026-12-10 "Yes, add (permit) or (tag)"): a season that needs a permit or a tag read as plain "In
+    // season". B4: the thermals line showed under a 32 km/h wind line, with an arrow emoji.
+    await step(p, sport, "Permit and tag seasons say so; no thermals line in strong wind", async () => {
+      const names = await page.evaluate(() => window.tfHunt.trip.openNames([["Wood bison", "Permit needed", "", "Aug 1 - Mar 31", 0], ["Moose", "Bows only (season when \"bow tags\" are valid)", "", "Sept 1 - Mar 31", 0],
+        ["Elk", "Draw", "", "Sept 1 - Mar 31", 0], ["Black bear", "", "", "Sept 1 - Mar 31", 0], ["Mule deer", "Archery", "an elk archery tag is also needed until Sept 20", "Sept 1 - Mar 31", 0]], new Date("2026-12-10T12:00:00")));
+      // B5: a file's dated seasons all over (Quebec writes years) means next season's dates aren't out yet.
+      const past = await page.evaluate(() => { const f = window.tfHunt.trip.datesPast; return [f("Oct 10, 2026 - Jan 24, 2027", new Date("2027-10-15T12:00")), f("Oct 10, 2026 - Jan 24, 2027", new Date("2026-12-10T12:00")),
+        f("Sept 1, 2026 - Dec 1, 2026", new Date("2026-12-20T12:00")), f("Sept 1 - Mar 31", new Date("2027-10-15T12:00"))]; });
+      // (a season that just closed for the year is only closed: Dec 20 after a Dec 1 close is not "next season")
+      if (past.join() !== "true,false,false,false") throw new Error(`season dates over or not read ${JSON.stringify(past)}, expected [true,false,false,false]`);
+      for (const want of ["Wood bison (permit)", "Moose (tag)", "Elk (draw)", "Black bear", "Mule deer"]) if (!names.includes(want)) throw new Error(`season names read ${JSON.stringify(names)}, missing "${want}"`);
+      const pg = await p.ctx.newPage();
+      const hours = Array.from({ length: 13 }, (_, i) => `2026-12-10T${String(8 + i).padStart(2, "0")}:00`), h = (v) => hours.map(() => v);
+      await pg.route(/api\.open-meteo\.com/, (r) => r.fulfill({ contentType: "application/json", headers: { "access-control-allow-origin": "*" }, body: JSON.stringify({
+        latitude: 50.12, longitude: -122.95, timezone: "America/Vancouver", timezone_abbreviation: "PST", utc_offset_seconds: -28800,
+        current: { time: hours[0], temperature_2m: 2, apparent_temperature: -3, precipitation: 0, weather_code: 3, wind_speed_10m: 32, wind_direction_10m: 225, wind_gusts_10m: 40, cloud_cover: 80 },
+        hourly: { time: hours, temperature_2m: h(2), precipitation_probability: h(10), wind_speed_10m: h(32), wind_direction_10m: h(225), wind_gusts_10m: h(40), weather_code: h(3) } }) }));
+      let r;
+      try {
+        await pg.goto(SITE + "index.html", { waitUntil: "domcontentloaded", timeout: 60_000 });
+        await pg.waitForSelector("#sportMapBtn", { timeout: 30_000 });
+        if (await pg.locator("dialog.tf-terms [data-terms=ok]").click({ timeout: 6000 }).then(() => true, () => false)) await wait(500);
+        await pg.keyboard.press("Escape").catch(() => {});
+        await pg.evaluate(() => { const el = document.getElementById("sport"); el.value = "hunt"; el.dispatchEvent(new Event("change")); });
+        await pg.waitForFunction(() => window.tfHunt && window.tfHunt.spot, null, { timeout: 15_000 });
+        await pg.evaluate(() => window.tfHunt.spot(50.12, -122.95));
+        await pg.waitForFunction(() => /32 km\/h/.test((document.getElementById("hnWindBig") || {}).textContent || ""), null, { timeout: 15_000 })
+          .catch(() => { throw new Error("the stand-in 32 km/h wind didn't show"); });
+        r = await pg.evaluate(() => (document.getElementById("hnTherm") || {}).textContent || "");
+      } finally { await pg.close().catch(() => {}); }
+      if (r) throw new Error(`with a 32 km/h wind the card still says "${r}"`);
     }, 100);
     // "Light and moon" wrote "5:40 PM" under a Today line saying "5:41 p.m.", and "PM" in French too.
     // Legal light showed three times in the Hunt panel: the TODAY line, the Hunting today card and Light and moon. alex
@@ -2134,6 +2298,41 @@ async function sportRun(sport, dev) {
       await page.evaluate(() => { window.confirm = () => true; const c = document.getElementById("skPlanClear"); c && c.click(); localStorage.removeItem("tf:skiTours"); localStorage.removeItem("tf:skiPlanTour");
         const m = document.querySelector("#tabbar [data-nav=map]"); if (m && m.offsetParent) m.click(); else if (window.tfSnapTo) window.tfSnapTo("peek"); });
     }, 600);
+  }
+
+  // Trailhead notes from skiers on a Skiing parking card (Outmap comparison 2026-12-10, alex chose "Trailhead notes
+  // only"): a skier's "Parking lot full" from today shows there, a rider's washout (road reports only) does not, and the
+  // card fills in 2 s. Supabase is cut off here, so the step answers the reports read itself.
+  if (sport === "ski") {
+    await step(p, sport, "Trailhead notes from skiers on a parking card", async () => {
+      const lot = await page.evaluate(async () => { const l = window.tfSki && window.tfSki.trip && window.tfSki.trip.parkingNear ? await window.tfSki.trip.parkingNear([49.7, -123.1], 400) : []; return l[0] || null; });
+      if (!lot) throw new Error("no Skiing trailhead parking in the Sea to Sky to open");
+      const ago = (h) => new Date(Date.now() - h * 36e5).toISOString();
+      const rows = [{ id: 91, user_id: "a", kind: "lot_full", lat: lot.lat + 0.0005, lon: lot.lon, road_name: null, note: "Full by 8 am", created_at: ago(2) },
+        { id: 92, user_id: "b", kind: "washout", lat: lot.lat, lon: lot.lon + 0.0005, road_name: null, note: null, created_at: ago(3) },
+        { id: 93, user_id: "c", kind: "lot_full", lat: lot.lat, lon: lot.lon - 0.0005, road_name: null, note: null, created_at: ago(30) }];   // past a full lot's 1 day
+      await page.route(/\/rest\/v1\/road_reports/, (r) => r.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(rows) }));
+      try {
+        const t0 = Date.now();
+        await page.evaluate(({ lat, lon }) => window.tfSki.showHut(lat, lon), lot);
+        await page.waitForFunction(() => /Trailhead notes from skiers/.test((document.getElementById("skTrailNotes") || {}).textContent || "") && /Parking lot full/.test((document.querySelector("#skTrailNotes .rr-list") || {}).textContent || ""), null, { timeout: 8000 })
+          .catch(async () => { throw new Error(`the parking card shows no trailhead notes: ${await page.evaluate(() => (document.getElementById("skTrailNotes") || { textContent: "(no box)" }).textContent.slice(0, 200))}`); });
+        const ms = Date.now() - t0;
+        const txt = await page.evaluate(() => document.querySelector("#skTrailNotes .rr-list").textContent + " " + document.getElementById("skTrailNotes").textContent.replace(document.querySelector("#skTrailNotes .rr-pick") ? document.querySelector("#skTrailNotes .rr-pick").textContent : "", ""));
+        if (/Washout/.test(txt)) throw new Error("a rider's washout report shows on a Skiing parking card");
+        if (await page.evaluate(() => document.querySelectorAll("#skTrailNotes .rr-list li").length) !== 1) throw new Error("a full-lot note older than 1 day, or a rider's report, shows");
+        if (!/may be out of date/.test(txt)) throw new Error("the trailhead notes don't say they may be out of date");
+        if (ms > 2000) throw new Error(`the trailhead notes took ${ms} ms (2 s at most)`);
+        // The skiers' own kinds stay in Skiing: Adventure moto's map pins and Plan a route (the "road" set) never get them.
+        const road = await page.evaluate(({ lat, lon }) => window.tfRoadReports.inBox([lat - 0.01, lon - 0.01, lat + 0.01, lon + 0.01]).map((r) => r.kind), lot);
+        if (road.includes("lot_full")) throw new Error("a skier's parking note is in the riders' road reports");
+      } finally {
+        await page.unroute(/\/rest\/v1\/road_reports/).catch(() => {});
+        // The made-up reports aren't kept on this phone for a later open (a washout at a real lot).
+        await page.evaluate(() => { try { localStorage.removeItem("tf:roadReps"); } catch {} }).catch(() => {});
+        await page.evaluate(() => { const x = document.querySelector("#skiPane .sk-x"); x && x.click(); const m = document.querySelector("#tabbar [data-nav=map]"); if (m && m.offsetParent) m.click(); else if (window.tfSnapTo) window.tfSnapTo("peek"); }).catch(() => {});
+      }
+    });
   }
 
   // A closed resort's lift card shows the opening day the resort announced (data/ski-opening.json; Skiing feature
@@ -3662,10 +3861,18 @@ async function appBuild(kind, desk = false) {
       await check("native 3D's ground pictures paint a few at a time, photos as JPEG", async () => {
         await sport("ski");
         await until(() => document.body.classList.contains("sport-ski"), null, 15_000).catch(() => {});
-        if (!(await ev(() => window.tfNative.isOpen()))) { await tap3d(); await until(() => window.tfNative.isOpen(), null, 20_000).catch(() => {}); }
-        if (!(await ev(() => window.tfNative.isOpen()))) throw new Error("native 3D didn't open in Skiing");
-        // Settled first: no new open of the native map for 2 s (an answer sent while it is opening again isn't kept).
+        // Open in Skiing (its last open has Winter), not the check before's Hiking map, still open for a moment until the
+        // switch closes it and opens Skiing's own (2026-12-10, PR #1227: "native 3D didn't open in Skiing" once in about
+        // 200 runs: the Hiking map read as open, so 3D wasn't tapped, then it closed for Skiing's own a moment later).
+        const skiOpen = () => window.tfNative.isOpen() && !!(window.__tm.opens[window.__tm.opens.length - 1] || {}).winter;
+        if (await ev(() => window.tfNative.isOpen())) await until(skiOpen, null, 10_000).catch(() => {});
+        if (!(await ev(skiOpen))) { await tap3d(); await until(skiOpen, null, 20_000).catch(() => {}); }
+        if (!(await ev(skiOpen))) throw new Error("native 3D didn't open in Skiing");
+        // Settled first: no new open of the native map for 2 s (an answer sent while it is opening again isn't kept), and
+        // still open in Skiing after that.
         for (let k = 0, n = -1; k < 20; k++) { const c = await opens(); if (c === n) break; n = c; await wait(2000); }
+        await until(skiOpen, null, 10_000).catch(() => {});
+        if (!(await ev(skiOpen))) throw new Error("native 3D closed again in Skiing before the check");
         try {
           const r = await ev(async () => {
             const t = window.__tm, l0 = (t.layers || []).length, o0 = t.opens.length, st = { now: 0, most: 0, painted: new Set() };
@@ -4781,6 +4988,34 @@ async function deskTurn() {
       if (t.waits == null) throw new Error("the waits weren't counted (nothing to check)");
       if (!t.buffers) throw new Error("the 3D map made no paint buffer (nothing to check)");
       if (t.waits) throw new Error(`the page stopped ${t.waits} times to ask the graphics card whether a new buffer was complete (never expected)`);
+    }, 0);
+    // alex's next recording that day (2026-12-10, 10:44 AM, on the version without those waits): "adv working better but
+    // skiing and mtb still laging", "i dont want any of them lagging". The frames that still ran long (54 to 60 ms) had
+    // 4 to 8 pieces of ground painted in them: MapLibre forgets a piece's picture the frame it leaves the view, so
+    // turning a little one way and back painted the same ground from nothing again. The picture is now kept while its
+    // buffer isn't needed elsewhere and shown again (map3d.js spreadPaints, "gone"). Fails when a turn one way and back
+    // in one drag gives no piece of ground its picture back. Before the fix: none (nothing was kept).
+    await step(m, "desk", `Turning ${label} in 3D one way and back shows ground with the picture it had`, async () => {
+      const page = m.page;
+      const r = await page.evaluate(() => { const b = window.tf3dGl().getCanvas().getBoundingClientRect(); return [b.left + b.width / 2, b.top + b.height / 2]; });
+      if (!(await page.evaluate(() => !!(document.querySelector(".is3d") && window.tf3dGl && window.tf3dGl() && window.tf3dGl().terrain)).catch(() => false))) throw new Error("the 3D map isn't open here (nothing to check)");
+      const from = await page.evaluate(() => {
+        const g = window.tf3dGl(), pool = g.painter.renderToTexture.pool;
+        window.tfMapTurn = { paints: 0, frames: 0, stacks: 0 };
+        if (!pool.tfMapTurn) { pool.tfMapTurn = true; const stamp = pool.stampObject; pool.stampObject = function () { if (g.isMoving()) window.tfMapTurn.paints++; return stamp.apply(this, arguments); }; }
+        if (!g.tfMapTurn) { g.tfMapTurn = true; g.on("render", () => { const w = window.tfMapTurn; if (g.isMoving()) { w.frames++; w.stacks = Math.max(w.stacks, (g.painter.renderToTexture._stacks || []).length); } }); }
+        return g.painter.renderToTexture.tfBack || 0;
+      });
+      await page.mouse.move(r[0], r[1]);
+      await page.mouse.down({ button: "right" });
+      for (let i = 1; i <= 30; i++) { await page.mouse.move(r[0] + i * 12, r[1]); await wait(40); }
+      for (let i = 29; i >= 0; i--) { await page.mouse.move(r[0] + i * 12, r[1]); await wait(40); }
+      await page.mouse.up({ button: "right" });
+      await page.waitForFunction(() => !window.tf3dGl().isMoving(), null, { timeout: 20_000 }).catch(() => {});
+      const t = await page.evaluate(() => ({ back: window.tf3dGl().painter.renderToTexture.tfBack || 0, turn: window.tfMapTurn }));
+      console.log(`    (${t.back - from} pieces of ground got their picture back, ${t.turn.paints} painted over ${t.turn.frames} frames)`);
+      if (!t.turn.frames) throw new Error("the mouse didn't turn the map");
+      if (t.back - from < 1) throw new Error("no piece of ground coming back into view was shown with the picture it had (each was painted again from nothing)");
     }, 0);
     // The same recordings: after each release the trail lines over the mountains were built again in one go (89 ms on
     // alex's computer), right as the next turn began. Now a few milliseconds at a time between frames (map3d.js

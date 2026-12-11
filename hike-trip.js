@@ -343,7 +343,7 @@
     const rows = view && view.rows ? view.rows.filter((r) => r.code != null) : [];
     const cold = rows.length ? Math.min(...rows.map((r) => r.lo)) : null, wet = rows.some((r) => r.rain >= 2), snowy = rows.some((r) => r.snow >= 1 || (r.line != null && r.line < 1500));
     const fuel = Math.max(1, Math.ceil((p * n * 30) / 110)) * 110;   // grams: about 30 g of canister fuel a person a day, in 110 g canisters
-    const bag = cold == null ? "Sleeping bag" : `Sleeping bag rated to ${Math.min(5, Math.round(cold) - 5)}°C or warmer`;
+    const bag = cold == null ? "Sleeping bag" : `Sleeping bag rated to ${Math.min(5, Math.round(cold) - 5)}°C or colder`;   // a bag rated to a colder night (Fable bug hunt 2026-12-10: it said "or warmer")
     const tents = Math.ceil(p / 2), pk = t.parkSnap && t.parkSnap.park;
     return [
       ["Essentials", [
@@ -395,7 +395,8 @@
       ...(hikes.length ? [`Hikes we plan: ${hikes.join(", ")}`] : []),
       ...(pl.car ? [`Car: ${pl.car}`] : []),
       `Gear: first aid, bear spray, headlamps${hasSat ? ", satellite messenger" : ""}, ${t.nights + 1} days of food + a spare day`,
-      ``, `If you haven't heard from us by ${when(pl.help)}: call 911 (or the RCMP) and say we're overdue on a hiking trip. They call Search and Rescue. Read them this plan.`,
+      ``, window.tfSOSAt && window.tfSOSAt(t).jp ? `If you haven't heard from us by ${when(pl.help)}: call 110 (police, who run mountain rescue in Japan) and say we're overdue on a hiking trip. Read them this plan.`
+        : `If you haven't heard from us by ${when(pl.help)}: call 911 (or the RCMP) and say we're overdue on a hiking trip. They call Search and Rescue. Read them this plan.`,
     ].join("\n");
   }
 
@@ -483,5 +484,6 @@
     if (!p) return;
     if (a.dataset.go) openFrom(p); else H.openPlace(p.id);
   });
+  api.packItems = packItems;   // for the phone test
   window.tfHikeTrip = api;
 })();

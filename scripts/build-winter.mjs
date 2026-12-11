@@ -31,6 +31,7 @@
 import { readFileSync, writeFileSync, mkdirSync, existsSync, rmSync } from "node:fs";
 import { writeHome } from "./ski-home.mjs";
 import { buildJapanAvalanche } from "./japan-avalanche.mjs";
+import { buildNisekoAvalanche } from "./niseko-avalanche.mjs";
 import { createRequire } from "node:module";
 // Places taken off the app by hand (hidden-places.js: Tom's Hut) are left out of the data too.
 const hiddenPlace = createRequire(import.meta.url)("../hidden-places.js");
@@ -1263,11 +1264,17 @@ if (runs("avy")) {
     if (!areas.length && !products && old) throw new Error("no answer from Avalanche Canada");
     // Japan (Skiing only; alex 2026-10-30, a winter trip to Hakuba and Hokkaido): the Japan Avalanche Network's bulletins.
     log("Japan Avalanche Network bulletins");
-    try { areas.push(...await buildJapanAvalanche({ log })); }
-    catch (e) { log(`  Japan failed: ${e.message}`); areas.push(...(old?.areas || []).filter((a) => /^jan-/.test(a.id)).map((a) => ({ ...a, forecast: null }))); }
+    let jan;
+    try { jan = await buildJapanAvalanche({ log }); }
+    catch (e) { log(`  Japan failed: ${e.message}`); jan = (old?.areas || []).filter((a) => /^jan-/.test(a.id)).map((a) => ({ ...a, forecast: null, local: undefined })); }
+    // Niseko's own daily report (niseko.nadare.info) on the SW Hokkaido area, shown on cards inside its ring (read even
+    // when JAN's site didn't answer).
+    const sw = jan.find((a) => a.id === "jan-6"), nai = sw && await buildNisekoAvalanche({ log });
+    if (nai) sw.local = nai;
+    areas.push(...jan);
     writeFileSync(new URL("avalanche.json", DATA), JSON.stringify({
       builtAt, source: "Avalanche Canada (avalanche.ca)",
-      season: areas.some((a) => a.forecast && a.forecast.days.length) ? "on" : "off",
+      season: areas.some((a) => a.forecast && a.forecast.days.length && !(a.forecast.validUntil && Date.parse(a.forecast.validUntil) < Date.now())) ? "on" : "off",
       areas: areas.length ? areas : old?.areas?.map((a) => ({ ...a, forecast: null })) || [],
     }));
     log(`data/avalanche.json written`);
