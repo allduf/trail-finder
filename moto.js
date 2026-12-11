@@ -693,11 +693,11 @@ body:not(.sport-moto) .mt-flybar { display: none !important; }
   // which have no details: null there, as tileRoadAt. The last tile read is kept (a ride asks every 4 s).
   let ofmTmpl = null, ofmLast = null, ofmFail = 0;
   const segPx = (x, y, a, b) => { const dx = b[0] - a[0], dy = b[1] - a[1], l = dx * dx + dy * dy, t = l ? Math.max(0, Math.min(1, ((x - a[0]) * dx + (y - a[1]) * dy) / l)) : 0; return Math.hypot(x - a[0] - t * dx, y - a[1] - t * dy); };
-  async function ofmRoadAt(lat, lon, px = 12) {
+  async function ofmRoadAt(lat, lon, px = 12, any = false) {
     const z = map.getZoom();
     // Tracks are drawn from zoom 14 (OpenFreeMap's zoom 13 tiles have none). After a failure (no signal and not saved:
     // the service worker answers saved maps), a rest of 30 s.
-    if (z < 13 || !shown.has("roads") || Date.now() - ofmFail < 30000) return null;
+    if (z < 13 || (!any && !shown.has("roads")) || Date.now() - ofmFail < 30000) return null;
     try {
       const R = await loadRoads(), dec = R && (R.decode || R._decode);
       if (!dec) return null;
@@ -1073,7 +1073,9 @@ body:not(.sport-moto) .mt-flybar { display: none !important; }
   const spotMarker = L.marker([0, 0], { pane: "moto", interactive: false, keyboard: false, icon: L.divIcon({ className: "", html: `<div class="mt-pin" style="background:${ACC};width:16px;height:16px;margin:-8px 0 0 -8px;border-radius:50%"></div>`, iconSize: [0, 0] }) });
   function setSpot(lat, lon, how, pin) {
     spot = { lat, lon, how, pin, road: how === "tap" ? tileRoadAt(lat, lon) : null };
-    if (how === "tap" && !spot.road && !gl && underNative()) { const s = spot; ofmRoadAt(lat, lon).then((r) => { if (r && spot === s) { s.road = r; renderSpot(); } }); }
+    // A tapped dirt road gets its name and grade with "Dirt roads for my bike" off too (it is off on a first open, and
+    // the card said "This spot": ADV bug hunt M9, 2026-12-11), read from the same map tile the roads layer uses.
+    if (how === "tap" && !spot.road && (!gl || underNative() || !shown.has("roads"))) { const s = spot; ofmRoadAt(lat, lon, 12, true).then((r) => { if (r && spot === s) { s.road = r; renderSpot(); } }, () => {}); }
     if (how === "centre") spotLayer.removeLayer(spotMarker); else { spotMarker.setLatLng([lat, lon]); spotLayer.addLayer(spotMarker); }
     if (how !== "centre") { renderSpot(); showCard($("mtSpot")); }
     renderNow(); renderNear();
@@ -3096,12 +3098,14 @@ ${route.line.map((p) => `<trkpt lat="${p[0].toFixed(6)}" lon="${p[1].toFixed(6)}
         store.set("motoRideDirt", rideDirt);
       } catch {}
     }
-    if (!rideWx[x.id]) {
+    if (!rideWx[x.id] || !rideWx[x.id][2]) {   // older ones summed the whole UTC day: read again
       const [lat, lon] = x.points[0], old = Date.now() - x.start > 80 * 864e5, day = new Date(x.start).toISOString().slice(0, 10);
       const url = `https://${old ? "archive-api" : "api"}.open-meteo.com/v1/${old ? "archive" : "forecast"}?latitude=${lat.toFixed(3)}&longitude=${lon.toFixed(3)}&hourly=temperature_2m,precipitation&timeformat=unixtime&timezone=GMT&start_date=${day}&end_date=${day}`;
       try {
         const j = await getJ(url, 15000), h = j.hourly, i = Math.max(0, h.time.findIndex((t) => t * 1000 > x.start) - 1);
-        rideWx[x.id] = [Math.round(h.temperature_2m[i]), +h.precipitation.reduce((a, b) => a + (b || 0), 0).toFixed(1)];
+        // Rain during the ride's own hours, not the whole UTC day (ADV bug hunt R15, 2026-12-11).
+        const end = x.start + rideSecs(x) * 1000, rain = h.time.reduce((a, t, k) => (t * 1000 + 3600e3 > x.start && t * 1000 < end ? a + (h.precipitation[k] || 0) : a), 0);
+        rideWx[x.id] = [Math.round(h.temperature_2m[i]), +rain.toFixed(1), 1];
         store.set("motoRideWx", rideWx);
       } catch {}
     }
@@ -3122,6 +3126,7 @@ ${route.line.map((p) => `<trkpt lat="${p[0].toFixed(6)}" lon="${p[1].toFixed(6)}
         <ul class="mt-list">${rides.slice(0, 60).map((x) => { const km = rideKm(x), d = rideDirt[x.id], w = rideWx[x.id];
           return `<li style="--c:${ACC}"><button type="button" class="mt-go" data-ride="${esc(x.id)}"><b>${esc(x.title || new Date(x.start).toLocaleDateString(undefined, { weekday: "short", month: "short", day: "numeric" }))}</b><small>${new Date(x.start).toLocaleDateString()} · ${fmtH(rideSecs(x))}${d != null ? ` · ${fmtKm(d)} dirt` : ""}${w ? ` · ${w[0]}°C${w[1] >= 0.5 ? `, ${w[1]} mm rain` : ""}` : ""}</small><em>${fmtKm(km)}</em></button></li>`; }).join("")}</ul>`
         : `<p class="mt-note">No adventure rides yet. Tap Ride (or Ride it on a route) to record one; it lands here with its km of dirt and the weather.</p>`}
+        ${rides.length ? `<p class="mt-note">Weather at the start of each ride: Open-Meteo's past weather (model estimate), rain during the ride.</p>` : ""}
         <p class="mt-note"><a href="ride.html#rides">All rides, GPX files and photos</a></p>`;
       el.querySelector(".mt-x").onclick = () => { el.hidden = true; rideLayer.clearLayers(); };
       el.querySelectorAll("[data-ride]").forEach((b) => (b.onclick = () => {
@@ -3135,7 +3140,7 @@ ${route.line.map((p) => `<trkpt lat="${p[0].toFixed(6)}" lon="${p[1].toFixed(6)}
       }));
     };
     fill();
-    for (const x of rides.slice(0, 30)) if (rideDirt[x.id] == null || !rideWx[x.id]) { await lookRide(x); if (!el.hidden) fill(); }
+    for (const x of rides.slice(0, 30)) if (rideDirt[x.id] == null || !rideWx[x.id] || !rideWx[x.id][2]) { await lookRide(x); if (!el.hidden) fill(); }
   }
 
   // ---------- ride safe: check-in alarm and send my location ----------

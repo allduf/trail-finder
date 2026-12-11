@@ -11,3 +11,4 @@ Adventure moto: a new route after a missed turn keeps your planned stops; Send m
 overdue ||| en retard
 24 hours ||| 24 heures
 (OpenStreetMap, may be out of date) ||| (OpenStreetMap, peut-être pas à jour)
+Weather at the start of each ride: Open-Meteo's past weather (model estimate), rain during the ride. ||| Météo au départ de chaque sortie : météo passée d'Open-Meteo (estimation d'un modèle), pluie pendant la sortie.

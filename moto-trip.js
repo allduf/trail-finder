@@ -173,7 +173,9 @@
   const specOf = (b) => ({ n: String(b.name || (H.TYPES[b.type] || {}).label || "Bike").slice(0, 60), type: H.TYPES[b.type] ? b.type : "mid", tank: +b.tank || 0, l100: +b.l100 || 0, ...(b.range ? { range: +b.range } : {}) });
   const rangeKm = (s) => (s.range ? Math.round(+s.range) : s.tank > 0 && s.l100 > 0 ? Math.round((s.tank / s.l100) * 100) : 0);
   const usableKm = (s) => Math.round(rangeKm(s) * (1 - H.RESERVE));
-  const bikeOf = (t, k) => { const b = (t.bikes || {})[k]; if (b) return b; if (k === "me" || riders(t)[0].k === k && riders(t).length === 1) { const m = H.myBike(); return m ? specOf(m) : null; } return null; };
+  // The bike picked before the group had names was kept under "me": it stays the rider's own once names are added
+  // (ADV bug hunt T16, 2026-12-11: it showed "No bike picked").
+  const bikeOf = (t, k) => { const b = (t.bikes || {})[k]; if (b) return b; const me = (t.bikes || {}).me, r = riders(t).find((x) => x.k === k); if (me && r && E.meOf(t) && r.n === E.meOf(t)) return me; if (k === "me" || riders(t)[0].k === k && riders(t).length === 1) { const m = H.myBike(); return m ? specOf(m) : null; } return null; };
   let editing = "", draft = null, makes = null;   // the rider whose bike is being picked, and the form so far
   // Optional (alex 2026-11-17: "add that as an option in the planning but not required"): folded until opened, and the
   // trip works the same without it (Gas for every bike then shows the gaps alone).
@@ -334,7 +336,7 @@
     const lines = E.linesOf(t), key = linesKey(t);
     if (!lines.length) return;
     if (t.sights && t.sights.key === key && t.sights.list) return;
-    if (!navigator.onLine) { renderSights(); return; }
+    if (!navigator.onLine) { t.sightWait = 0; renderSights(); return; }   // a search cut off before is not "still looking" (T17)
     const my = ++sightSeq;
     t.sightWait = 1; renderSights();
     const all = lines.map((x) => x.ls.flatMap((l) => thinLine(l, 3)));
