@@ -1415,6 +1415,92 @@ async function sportRun(sport, dev) {
       const { FEB_END } = await import("./hunting-mb.mjs");
       if (!MB_ROWS.some((x) => x[3].endsWith(FEB_END))) throw new Error("no Manitoba season ends on the last day of February");
     }, 100);
+    // Fable's Hunting bug hunt (2026-12-10). B1: Ontario's Crown land layer failing read "Not Crown land on Ontario's
+    // map" when only the private-parcel layer had answered. B2: BC's reserve or national park lookup failing read
+    // "Crown land" (a reserve has no titled parcel either). Both servers stand in here; a lookup that failed says nothing.
+    await step(p, sport, "A land lookup that failed never reads as Crown land", async () => {
+      const pg = await p.ctx.newPage(), out = {};
+      const empty = (r) => r.fulfill({ contentType: "application/json", headers: { "access-control-allow-origin": "*" }, body: JSON.stringify({ features: [], type: "FeatureCollection" }) });
+      const fail = (r) => r.fulfill({ status: 503, headers: { "access-control-allow-origin": "*" }, body: "Service Unavailable" });
+      await pg.route(/lioservices\.lrc\.gov\.on\.ca/, (r) => (/\/34\/query/.test(r.request().url()) ? fail(r) : empty(r)));
+      await pg.route(/openmaps\.gov\.bc\.ca/, (r) => (/CLAB_INDIAN_RESERVES/.test(decodeURIComponent(r.request().url())) ? fail(r) : empty(r)));
+      try {
+        await pg.goto(SITE + "index.html", { waitUntil: "domcontentloaded", timeout: 60_000 });
+        await pg.waitForFunction(() => window.tfCrown && window.tfCrown.at, null, { timeout: 20_000 });
+        out.on = await pg.evaluate(() => window.tfCrown.at(48.5, -81.3, "on"));
+        out.bc = await pg.evaluate(() => window.tfCrown.at(50.68, -121.93, "bc"));
+      } finally { await pg.close().catch(() => {}); }
+      if (out.on) throw new Error(`Ontario with the Crown land layer down reads "${out.on.t}"`);
+      if (out.bc) throw new Error(`BC with the reserve lookup down reads "${out.bc.t}"`);
+    }, 100);
+    // C6: an Alberta spot's card had no land chip (Crown or private) unless a grazing lease was there, and "no grazing
+    // lease here" had a green edge. Alberta's servers stand in: Green Area, no lease.
+    await step(p, sport, "Alberta spot card shows its Green or White Area land chip", async () => {
+      const pg = await p.ctx.newPage();
+      await pg.route(/geospatial\.alberta\.ca/, (r) => r.fulfill({ contentType: "application/json", headers: { "access-control-allow-origin": "*" },
+        body: JSON.stringify(/land_green_white_area/.test(r.request().url()) ? { features: [{ attributes: { GWA_CODE: "GLC_G" } }] } : { features: [], results: [] }) }));
+      let chip = "";
+      try {
+        await pg.goto(SITE + "index.html", { waitUntil: "domcontentloaded", timeout: 60_000 });
+        await pg.waitForSelector("#sportMapBtn", { timeout: 30_000 });
+        if (await pg.locator("dialog.tf-terms [data-terms=ok]").click({ timeout: 6000 }).then(() => true, () => false)) await wait(500);
+        await pg.keyboard.press("Escape").catch(() => {});
+        await pg.evaluate(() => { const el = document.getElementById("sport"); el.value = "hunt"; el.dispatchEvent(new Event("change")); });
+        await pg.waitForFunction(() => window.tfHunt && window.tfHunt.spot, null, { timeout: 15_000 });
+        await pg.evaluate(() => window.tfHunt.spot(53.5, -116.5));   // WMU 344 area, Green Area
+        await pg.waitForFunction(() => /Crown land/.test([...document.querySelectorAll(".hn-chips .hn-chip")].map((c) => c.textContent).join(" ")), null, { timeout: 15_000 }).catch(() => {});
+        chip = await pg.evaluate(() => [...document.querySelectorAll(".hn-chips .hn-chip")].map((c) => c.textContent).join(" | "));
+      } finally { await pg.close().catch(() => {}); }
+      if (!/Crown land/.test(chip)) throw new Error(`a Green Area spot in Alberta shows no land chip (${chip || "no chips"})`);
+    }, 100);
+    // C1: in French, much of the Hunt panel stayed English (TODAY line species, moon, feeding times, thermals, season
+    // rows, BC zone line, forest types). Each of these must come back in French.
+    await step(p, sport, "Hunting texts read in French", async () => {
+      const pg = await p.ctx.newPage();
+      await pg.addInitScript(() => localStorage.setItem("tf:lang", "fr"));
+      let r = [];
+      try {
+        await pg.goto(SITE + "index.html", { waitUntil: "domcontentloaded", timeout: 60_000 });
+        await pg.waitForFunction(() => window.tfLang && window.tfLang.lang === "fr" && window.tfLang.t("Today") !== "Today", null, { timeout: 20_000 });
+        r = await pg.evaluate(() => ["Today:", "In season:", "Raccoon, skunk", "Bucks, Sept 10 - Nov 30", "0 h 10 to 2 h 10, 12 h 40 to 14 h 40", "· rises 10 h 01, sets 17 h 15",
+          "\u{1F312} Waxing crescent, 40%", "Light and variable", "dark moon: more moving by day", "15 min before", "Moose (tag)", "Wood bison (permit)", "Bows only",
+          "Region 2 Lower Mainland, game management zone 2b. Bag limits and closures:", "Region 2 synopsis (PDF)", "Aspen, birch and mixed", "Next season's dates aren't out yet"]
+          .map((t) => [t, window.tfLang.t(t)]).filter(([a, b]) => a === b || /\b(to|rises|before|only|Today|season)\b/.test(b)));
+      } finally { await pg.close().catch(() => {}); }
+      if (r.length) throw new Error(`${r.length} Hunting texts stay English in French, e.g. "${r[0][1]}"`);
+    }, 100);
+    // B3 (alex chose 2026-12-10 "Yes, add (permit) or (tag)"): a season that needs a permit or a tag read as plain "In
+    // season". B4: the thermals line showed under a 32 km/h wind line, with an arrow emoji.
+    await step(p, sport, "Permit and tag seasons say so; no thermals line in strong wind", async () => {
+      const names = await page.evaluate(() => window.tfHunt.trip.openNames([["Wood bison", "Permit needed", "", "Aug 1 - Mar 31", 0], ["Moose", "Bows only (season when \"bow tags\" are valid)", "", "Sept 1 - Mar 31", 0],
+        ["Elk", "Draw", "", "Sept 1 - Mar 31", 0], ["Black bear", "", "", "Sept 1 - Mar 31", 0], ["Mule deer", "Archery", "an elk archery tag is also needed until Sept 20", "Sept 1 - Mar 31", 0]], new Date("2026-12-10T12:00:00")));
+      // B5: a file's dated seasons all over (Quebec writes years) means next season's dates aren't out yet.
+      const past = await page.evaluate(() => { const f = window.tfHunt.trip.datesPast; return [f("Oct 10, 2026 - Jan 24, 2027", new Date("2027-10-15T12:00")), f("Oct 10, 2026 - Jan 24, 2027", new Date("2026-12-10T12:00")),
+        f("Sept 1, 2026 - Dec 1, 2026", new Date("2026-12-20T12:00")), f("Sept 1 - Mar 31", new Date("2027-10-15T12:00"))]; });
+      // (a season that just closed for the year is only closed: Dec 20 after a Dec 1 close is not "next season")
+      if (past.join() !== "true,false,false,false") throw new Error(`season dates over or not read ${JSON.stringify(past)}, expected [true,false,false,false]`);
+      for (const want of ["Wood bison (permit)", "Moose (tag)", "Elk (draw)", "Black bear", "Mule deer"]) if (!names.includes(want)) throw new Error(`season names read ${JSON.stringify(names)}, missing "${want}"`);
+      const pg = await p.ctx.newPage();
+      const hours = Array.from({ length: 13 }, (_, i) => `2026-12-10T${String(8 + i).padStart(2, "0")}:00`), h = (v) => hours.map(() => v);
+      await pg.route(/api\.open-meteo\.com/, (r) => r.fulfill({ contentType: "application/json", headers: { "access-control-allow-origin": "*" }, body: JSON.stringify({
+        latitude: 50.12, longitude: -122.95, timezone: "America/Vancouver", timezone_abbreviation: "PST", utc_offset_seconds: -28800,
+        current: { time: hours[0], temperature_2m: 2, apparent_temperature: -3, precipitation: 0, weather_code: 3, wind_speed_10m: 32, wind_direction_10m: 225, wind_gusts_10m: 40, cloud_cover: 80 },
+        hourly: { time: hours, temperature_2m: h(2), precipitation_probability: h(10), wind_speed_10m: h(32), wind_direction_10m: h(225), wind_gusts_10m: h(40), weather_code: h(3) } }) }));
+      let r;
+      try {
+        await pg.goto(SITE + "index.html", { waitUntil: "domcontentloaded", timeout: 60_000 });
+        await pg.waitForSelector("#sportMapBtn", { timeout: 30_000 });
+        if (await pg.locator("dialog.tf-terms [data-terms=ok]").click({ timeout: 6000 }).then(() => true, () => false)) await wait(500);
+        await pg.keyboard.press("Escape").catch(() => {});
+        await pg.evaluate(() => { const el = document.getElementById("sport"); el.value = "hunt"; el.dispatchEvent(new Event("change")); });
+        await pg.waitForFunction(() => window.tfHunt && window.tfHunt.spot, null, { timeout: 15_000 });
+        await pg.evaluate(() => window.tfHunt.spot(50.12, -122.95));
+        await pg.waitForFunction(() => /32 km\/h/.test((document.getElementById("hnWindBig") || {}).textContent || ""), null, { timeout: 15_000 })
+          .catch(() => { throw new Error("the stand-in 32 km/h wind didn't show"); });
+        r = await pg.evaluate(() => (document.getElementById("hnTherm") || {}).textContent || "");
+      } finally { await pg.close().catch(() => {}); }
+      if (r) throw new Error(`with a 32 km/h wind the card still says "${r}"`);
+    }, 100);
     // "Light and moon" wrote "5:40 PM" under a Today line saying "5:41 p.m.", and "PM" in French too.
     // Legal light showed three times in the Hunt panel: the TODAY line, the Hunting today card and Light and moon. alex
     // chose (2026-12-07, before/after screenshots) to drop it from the Hunting today card.
