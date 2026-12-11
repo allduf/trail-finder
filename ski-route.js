@@ -552,5 +552,5 @@
     return total([{ ...pieces(FR, out.g, cells, av), straight: straight(FR, out.g, start, spot) }], av, { from: "road", start, park });
   }
 
-  window.tfSkiRoute = { route, fromRoad, warm: (pts) => finder().then(({ FR }) => warm(FR, pts)).catch(() => {}), CLS, ASP, ASP_NAME, BAND_NAME, _prep: prep, _slopeTerm: slopeTerm };
+  window.tfSkiRoute = { route, fromRoad, warm: (pts) => finder().then(({ FR }) => warm(FR, pts)).catch(() => {}), CLS, ASP, ASP_NAME, BAND_NAME, _prep: prep, _slopeTerm: slopeTerm, _cost: costFn };   // _cost: for the phone test (unknown ground is never crossed, Skiing bug hunt 2026-12-10)
 })();

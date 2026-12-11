@@ -507,6 +507,43 @@ async function sportRun(sport, dev) {
   // created that route. But how do I say where I start?"). Go shows Where I am, Tap the map and a search box; a lift top
   // picked there goes in Plan a tour with the run after it, and the tour follows the run as drawn, not straight from its
   // top to its bottom (it was straight with Less exposed off).
+  // Skiing bug hunt 2026-12-10 (G4): Plan a tour waits on the tour agreement (risk.js tfRiskOk("avy")), as Plan a hike
+  // waits on its own. What the hunt saw: on a new device ✎ Plan a tour, a typed plan, Ask's Make this tour, a saved tour
+  // and Go's "Where do you start?" all drew a tour in avalanche terrain with nothing agreed (only the Less exposed way
+  // asked). Cancel leaves planning shut; I understand and accept opens it and is not asked again. This step is also
+  // where the Skiing steps after it get the agreement, the way the Hiking steps do.
+  if (sport === "ski") {
+    await step(p, sport, "Plan a tour asks the tour agreement first", async () => {
+      const planning = () => page.evaluate(() => !!document.querySelector(".leaflet-container.sk-planning"));
+      // A route left selected by the steps before would go in the tour (Plan a tour starts from it): its card is closed first.
+      await page.evaluate(() => { const x = document.querySelector("#skDetail:not([hidden]) .sk-x"); if (x) x.click(); });
+      await wait(200);
+      await page.evaluate(() => { try { const k = "tf:riskOk", s = JSON.parse(localStorage.getItem(k) || "{}"); delete s.avy; localStorage.setItem(k, JSON.stringify(s)); } catch {} document.getElementById("skPlanBtn").click(); });
+      await page.waitForSelector("#tfRisk [data-rk=no]", { state: "visible", timeout: 5000 }).catch(() => { throw new Error("Plan a tour opened on a new device without the tour agreement"); });
+      if (await planning()) throw new Error("planning was already on behind the agreement");
+      await page.locator("#tfRisk [data-rk=no]").click();
+      await wait(300);
+      if (await planning()) throw new Error("Cancel on the agreement still opened Plan a tour");
+      // Ask's Make this tour (planSet) and a saved tour reopened ask too, and draw nothing before the answer.
+      const was = await page.evaluate(() => { const w = localStorage.getItem("tf:skiPlan"); window.tfSki.trip.planSet([[50.06, -122.95], [50.05, -122.94]]); return w; });
+      await page.waitForSelector("#tfRisk [data-rk=no]", { state: "visible", timeout: 5000 }).catch(() => { throw new Error("Make this tour drew a tour without the tour agreement"); });
+      if ((await page.evaluate(() => localStorage.getItem("tf:skiPlan"))) !== was) throw new Error("Make this tour changed the tour before the agreement was answered");
+      await page.locator("#tfRisk [data-rk=no]").click();
+      await page.evaluate(() => document.getElementById("skPlanBtn").click());
+      await page.locator("#tfRisk [data-rk=ok]").click({ timeout: 5000 });
+      await page.locator(".sk-planbar").first().waitFor({ state: "visible", timeout: 8000 }).catch(() => { throw new Error("Plan a tour didn't open after I understand and accept"); });
+      await page.evaluate(() => { const b = document.getElementById("skPlanBtn"); b.click(); b.click(); });   // ✓ Done, then Plan a tour again
+      await wait(300);
+      if (await page.evaluate(() => !!document.getElementById("tfRisk"))) throw new Error("the agreement was asked a second time on the same device");
+      if (!(await planning())) throw new Error("Plan a tour didn't open the second time");
+      // Back as before the step: planning shut, no tour on the map, none kept, the sheet up where the next step's card shows
+      // (✓ Done with no point lowers it).
+      await page.evaluate(() => { document.getElementById("skPlanBtn").click(); window.confirm = () => true; const c = document.getElementById("skPlanClear"); c && c.click(); localStorage.removeItem("tf:skiTours"); localStorage.removeItem("tf:skiPlanTour"); });
+      await wait(100);
+      await page.evaluate(() => { if (window.tfSnapTo) window.tfSnapTo("half"); });
+    }, 500);
+  }
+
   if (sport === "ski") {
     await step(p, sport, "Go asks where you start", async () => {
       const id = await page.evaluate(async () => {
@@ -2214,6 +2251,125 @@ async function sportRun(sport, dev) {
     }, 600);
   }
 
+  // Skiing bug hunt 2026-12-10 (G4): the Less exposed way and the tour card. Each step is something the hunt saw:
+  //  - one failed height tile drew a way straight through it, rated "100% under 30°", on real 35°+ ground (unknown
+  //    heights counted as 0 m, so flat); with no terrain at all the card said "Couldn't find a way… cliffs or open
+  //    water" and the tour card stayed on "Working out heights and slopes…" for good;
+  //  - with tomorrow picked on the map the tour card said "Avalanche danger today:" over tomorrow's ratings, and its
+  //    steps' climbs were bare metres on a device set to miles and feet;
+  //  - Undo after opening another saved tour saved the old points over the newer tour; "Tour saved" showed when the
+  //    device's storage was full; a kept tours list that isn't a list took the tour card down.
+  if (sport === "ski") {
+    await step(p, sport, "Less exposed way: unknown heights are never flat ground", async () => {
+      const r = await page.evaluate(async () => {
+        await window.tfSki.trip.loadJs("fish-route"); await window.tfSki.trip.loadJs("ski-route");
+        const R = window.tfSkiRoute, FR = window.tfFishRoute;
+        if (!R || !R._cost || !FR || !FR._grid) return { err: "the route finder's test hooks are missing" };
+        // A 35° slope, 24 x 24 cells of 10 m, with a mapped trail on every cell (as the ski runs the way went along);
+        // the heights of columns 10 to 13 didn't load.
+        const W = 24, H = 24, N = W * H, cm = 10, k = Math.tan((35 * Math.PI) / 180);
+        const g = { W, H, cellM: cm, hasH: true, h: new Float32Array(N), grad: new Float32Array(N), line: new Uint8Array(N).fill(FR._grid.L_PATH), flag: new Uint8Array(N), ground: new Uint8Array(N).fill(2) };
+        for (let i = 0; i < N; i++) { const c = i % W; g.h[i] = c >= 10 && c <= 13 ? NaN : 1500 + c * cm * k; }
+        await R._prep(g, { r: { alp: 3, tln: 3, btl: 3 }, mask: {}, bands: { lo: 1000, hi: 2000 } });
+        const cost = R._cost(FR), at = (c) => 12 * W + c;
+        const none = { ...g, hasH: false, h: new Float32Array(N).fill(NaN) };
+        await R._prep(none, { r: { alp: 3, tln: 3, btl: 3 }, mask: {}, bands: { lo: 1000, hi: 2000 } });
+        return { inGap: cost(g, at(11), at(12), cm), intoGap: cost(g, at(9), at(10), cm), beside: cost(g, at(8), at(9), cm), known: cost(g, at(4), at(5), cm), deg: Math.round(g.sk.deg[at(4)]), noHeights: cost(none, at(4), at(5), cm) };
+      });
+      if (r.err) throw new Error(r.err);
+      if (r.inGap !== Infinity || r.intoGap !== Infinity || r.beside !== Infinity) throw new Error(`ground with no height can be crossed (cost inside ${r.inGap}, into it ${r.intoGap}, beside it ${r.beside}): it must be impassable, never flat`);
+      if (r.noHeights !== Infinity) throw new Error(`with no heights at all a step still costs ${r.noHeights}: a way would be drawn as flat ground`);
+      if (!(r.known > 0 && r.known < Infinity) || r.deg !== 35) throw new Error(`known ground reads wrong: cost ${r.known}, slope ${r.deg}° (35° made)`);
+      // No terrain at all (no connection): the card says so with Try again, for the heights and for the way.
+      const noDem = (x) => x.abort();
+      await page.route(/elevation-tiles-prod\/terrarium/, noDem);
+      try {
+        // (ground no step before this one has read, so nothing of it is kept from before)
+        await page.evaluate(() => { window.confirm = () => true; const m = window.tfLeaflet; window.__g4view = [m.getCenter(), m.getZoom()]; window.tfSki.trip.planSet([[50.2012, -122.7488], [50.1931, -122.7402]]); });
+        await page.waitForFunction(() => /Couldn't get the heights here/.test(document.getElementById("skPlan").textContent) && !!document.getElementById("skPlanRetryH"), null, { timeout: 15000 })
+          .catch(() => { throw new Error("with no terrain the tour card never said so (it stayed on Working out heights and slopes…)"); });
+        await page.evaluate(() => document.getElementById("skSafeBtn").click());
+        await page.waitForFunction(() => { const c = document.getElementById("skPlan"); return !c.querySelector(".sk-safe-wait") && !!c.querySelector(".sk-safe p, .sk-safe .sk-warn"); }, null, { timeout: 30000 });
+        const t = await page.evaluate(() => document.getElementById("skPlan").textContent.replace(/\s+/g, " "));
+        // (a High or Extreme day draws no way at all: nothing to check then)
+        if (!/No route drawn/.test(t) && (!/Couldn't get the terrain for this area/.test(t) || !(await page.evaluate(() => !!document.querySelector("#skPlan .sk-safe #skSafeAgain"))))) throw new Error(`with no terrain the Less exposed way didn't say so with Try again: "${t.slice(0, 200)}"`);
+      } finally { await page.unroute(/elevation-tiles-prod\/terrarium/, noDem); }
+      // The terrain is back (the stand-in's flat ground at 1,950 m, as the steps above): Try again finds the heights.
+      const flatPng = Buffer.from(await page.evaluate(() => { const c = document.createElement("canvas"); c.width = c.height = 1; const x = c.getContext("2d"); x.fillStyle = "rgb(135,158,0)"; x.fillRect(0, 0, 1, 1); return c.toDataURL("image/png").split(",")[1]; }), "base64");
+      const flatDem = (x) => x.fulfill({ contentType: "image/png", headers: { "access-control-allow-origin": "*" }, body: flatPng });
+      await page.route(/elevation-tiles-prod\/terrarium/, flatDem);
+      await page.evaluate(() => { document.getElementById("skSafeBtn").click(); const b = document.getElementById("skPlanRetryH"); if (b) b.click(); });
+      await page.waitForFunction(() => /Steepest \d+°/.test(document.getElementById("skPlan").textContent), null, { timeout: 15000 }).catch(() => { throw new Error("Try again didn't bring the tour's heights once the terrain was back"); });
+      await page.unroute(/elevation-tiles-prod\/terrarium/, flatDem);
+      if (!(await page.evaluate(() => !!document.querySelector("#skPlan .tf-risk-line")))) throw new Error("no risk line (risk.js tfRiskLine) on the tour card");
+    }, 400);
+    await step(p, sport, "Saved tours: Undo, a full device, a broken list", async () => {
+      const ids = await page.evaluate(async () => {
+        const S = window.tfSki.trip, sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+        window.confirm = () => true;
+        localStorage.removeItem("tf:skiTours");
+        S.planSet([[50.0612, -122.9488], [50.0531, -122.9402]]); await sleep(150);   // tour A, kept
+        S.planSet([[50.071, -122.961], [50.076, -122.951]]); await sleep(150);       // tour B, kept and on the map
+        const t = JSON.parse(localStorage.getItem("tf:skiTours") || "[]");
+        if (t.length !== 2) return { err: `${t.length} tours kept after making two` };
+        S.editTour(t[1].id); await sleep(150);                                        // A opened to edit
+        document.querySelector(".sk-planbar [data-p=undo]").click(); await sleep(150);   // Undo: B's points are back
+        document.querySelector(".sk-planbar [data-p=done]").click(); await sleep(300);
+        const u = JSON.parse(localStorage.getItem("tf:skiTours") || "[]"), of = (id) => JSON.stringify((u.find((x) => x.id === id) || {}).pts);
+        return { a: of(t[1].id) === JSON.stringify(t[1].pts), b: of(t[0].id) === JSON.stringify(t[0].pts), n: u.length };
+      });
+      if (ids.err) throw new Error(ids.err);
+      if (!ids.a || !ids.b || ids.n !== 2) throw new Error(`Undo after opening a saved tour changed the saved tours (first intact: ${ids.a}, second intact: ${ids.b}, ${ids.n} kept)`);
+      const r = await page.evaluate(async () => {
+        const S = window.tfSki.trip, sleep = (ms) => new Promise((r) => setTimeout(r, ms)), toasts = [], toast = window.tfToast, set = Storage.prototype.setItem;
+        window.tfToast = (t) => { toasts.push(String(t)); };
+        localStorage.removeItem("tf:skiTours"); localStorage.removeItem("tf:skiPlanTour");
+        Storage.prototype.setItem = function (k) { if (k === "tf:skiTours") throw new DOMException("full", "QuotaExceededError"); return set.apply(this, arguments); };
+        let card = "", bad = "";
+        try { S.planSet([[50.081, -122.961], [50.086, -122.951]]); await sleep(300); card = document.getElementById("skPlan").textContent; }
+        finally { Storage.prototype.setItem = set; window.tfToast = toast; }
+        // A kept list that isn't a list (a bad sync): the card and Saved tours still draw.
+        localStorage.setItem("tf:skiTours", '{"a":1}');
+        try { document.getElementById("skPlanBtn").click(); document.getElementById("skPlanBtn").click(); await sleep(200); } catch (e) { bad = String(e.message || e); }
+        localStorage.setItem("tf:skiTours", "[null,{\"id\":\"x\"}]");
+        try { document.getElementById("skPlanBtn").click(); document.getElementById("skPlanBtn").click(); await sleep(200); } catch (e) { bad = bad || String(e.message || e); }
+        const shown = !document.getElementById("skPlan").hidden && /Your planned tour/.test(document.getElementById("skPlan").textContent);
+        localStorage.removeItem("tf:skiTours");
+        return { toasts, saved: /Saved as/.test(card), bad, shown };
+      });
+      if (r.toasts.some((t) => /^Tour saved/.test(t)) || r.saved || !r.toasts.some((t) => /Couldn't save this tour/.test(t))) throw new Error(`a tour that couldn't be kept (storage full) still said saved: ${r.toasts.join(" / ") || "no message"}${r.saved ? " (card: Saved as…)" : ""}`);
+      if (r.bad || !r.shown) throw new Error(`a kept tours list that isn't a list broke the tour card: ${r.bad || "the card is gone"}`);
+      // Back as before the step: no tour on the map, none kept, the sheet down.
+      await page.evaluate(() => { window.confirm = () => true; const c = document.getElementById("skPlanClear"); c && c.click(); localStorage.removeItem("tf:skiTours"); localStorage.removeItem("tf:skiPlanTour");
+        const v = window.__g4view; if (v) window.tfLeaflet.setView(v[0], v[1], { animate: false });
+        const m = document.querySelector("#tabbar [data-nav=map]"); if (m && m.offsetParent) m.click(); else if (window.tfSnapTo) window.tfSnapTo("peek"); });
+    }, 600);
+    if (!desk) await step(p, sport, "Tour card: the day its ratings are for, climbs in feet", async () => {
+      // A way kept from earlier today whose ratings are for another day (the day picked on the map), on a device set
+      // to miles and feet: the card as it opens.
+      const pts = [[50.0612, -122.9488], [50.0531, -122.9402]], mid = [50.057, -122.9445];
+      const path = { key: JSON.stringify(pts), level: "balanced", line: pts, from: "pts", park: "", at: Date.now(), alts: [], safe: [], straight: { total: 1100, steep: 0 },
+        stats: { total: 1100, ok: 900, mid: 0, steep: 200, hit: 200, maxDeg: 33, sec: 1800, steepSec: 300 }, weigh: { s30: 4, s35: 9, side35: 13 },
+        legs: [{ m: 1100, up: 120, down: 0, steep: 200, straight: { total: 1100, steep: 0 }, steps: [{ kind: "off", name: "", m: 1100, up: 120, down: 0, worst: "steep", hzM: 200, safeWorst: "ok", maxDeg: 33, at: pts[0], mid }] }],
+        runs: [{ cls: "ok", m: 900, at0: 0, at1: 900, pts: [pts[0], mid], mid: pts[0], maxDeg: 12, band: 1, asp: 0, hit: false, src: null }, { cls: "steep", m: 200, at0: 900, at1: 1100, pts: [mid, pts[1]], mid, maxDeg: 33, band: 1, asp: 0, hit: true, src: null }],
+        av: { r: { alp: 3, tln: 2, btl: 1 }, mask: {}, bands: { lo: 1500, hi: 1900 }, title: "Test area", day: "Saturday", date: "2099-01-03", example: false, probs: [{ type: "Storm slab", aspects: ["n", "ne"], elevations: ["alp"] }] } };
+      const pg = await p.ctx.newPage();
+      await pg.addInitScript((o) => { try { localStorage.setItem("tf:units", JSON.stringify("imperial")); localStorage.setItem("tf-admin", "1"); localStorage.setItem("tf:sport", JSON.stringify("ski"));
+        localStorage.setItem("tf:skiPlan", JSON.stringify(o.pts)); localStorage.setItem("tf:skiSafe", "true"); localStorage.setItem("tf:skiPlanPath", JSON.stringify(o.path)); } catch {} }, { pts, path });
+      let t = "";
+      try {
+        await pg.goto(SITE + "index.html", { waitUntil: "domcontentloaded", timeout: 60_000 });
+        await pg.waitForFunction(() => !!document.querySelector("#skPlan .sk-safe .ss-list"), null, { timeout: 30_000 });
+        t = await pg.evaluate(() => document.getElementById("skPlan").textContent.replace(/\s+/g, " "));
+      } finally { await pg.close().catch(() => {}); await page.evaluate(() => { try { for (const k of ["tf:units", "tf-admin", "tf:skiPlan", "tf:skiSafe", "tf:skiPlanPath"]) localStorage.removeItem(k); localStorage.setItem("tf:sport", JSON.stringify("ski")); } catch {} }); }
+      if (!/Avalanche danger on Saturday:/.test(t)) throw new Error(`ratings for Saturday aren't named for their day: "${(t.match(/Avalanche danger[^:]*:/) || [t.slice(0, 120)])[0]}"`);
+      const today = t.match(/.{0,30}(Avalanche danger today|today's problem|in today's avalanche problems|weighs it today).{0,20}/);
+      if (today) throw new Error(`"today" said of another day's forecast: "${today[0]}"`);
+      if (!/the forecast's problem aspects/.test(t)) throw new Error("the problem aspects line is missing from the card");
+      if (!/↑\s?390 ft/.test(t) || /↑120\b/.test(t)) throw new Error(`a step's climb isn't in feet on a miles-and-feet device: "${(t.match(/.{0,30}↑.{0,14}/) || ["no climb on the step"])[0]}"`);
+    }, 300);
+  }
+
   // Trailhead notes from skiers on a Skiing parking card (Outmap comparison 2026-12-10, alex chose "Trailhead notes
   // only"): a skier's "Parking lot full" from today shows there, a rider's washout (road reports only) does not, and the
   // card fills in 2 s. Supabase is cut off here, so the step answers the reports read itself.
@@ -3186,6 +3342,7 @@ async function appBuild(kind, desk = false) {
         if (await big()) throw new Error("Layers closed: the flat map behind native 3D didn't rest again");
         const planning = () => ev(() => window.tfLeaflet.getContainer().classList.contains("sk-planning"));
         await ev(() => document.getElementById("skPlanBtn").click());
+        await page.locator("#tfRisk [data-rk=ok]").click({ timeout: 3000 }).catch(() => {});   // the tour agreement (risk.js), once on this new device (Skiing bug hunt 2026-12-10)
         try {
           if (!(await planning())) throw new Error("Plan a tour didn't start");
           await wait(1000);
