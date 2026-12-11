@@ -1,5 +1,4 @@
   // Avalanche audit 2026-12-11: a way's forecast for another day than today, and one that has expired (winter.js safeHtml).
-  R.push([/^No route drawn: avalanche danger is High or Extreme here (?!today)(.+)\.$/, "Aucun itinéraire tracé : le danger d'avalanche est Élevé ou Extrême ici $1."]);
   // The bell's avalanche line (notify.js paintAvy).
   R.push([/^The official avalanche forecast, today and tomorrow: Considerable or more (in your regions|\(pick regions to watch them\))(?:, and Extra caution or Not recommended on the (\d+) tours? you watch|\. Watch a tour with the bell in its details in Skiing)\.$/, function (m, w, n) {
     return "La prévision d'avalanche officielle, aujourd'hui et demain : Considérable ou plus " + (w === "in your regions" ? "dans vos régions" : "(choisissez des régions à suivre)") + (n ? ", et Prudence accrue ou Non recommandé sur " + (n === "1" ? "la sortie" : "les " + n + " sorties") + " que vous suivez" : ". Suivez une sortie avec la cloche dans ses détails en Ski") + "."; }]);

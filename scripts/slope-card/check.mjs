@@ -105,7 +105,23 @@ async function pageUp(ms = 90000) {
 }
 const launch = () => tryp(ios ? `xcrun simctl launch booted ${APP}` : `adb shell am start -W -n ${APP}/.MainActivity`);
 const kill = () => tryp(ios ? `xcrun simctl terminate booted ${APP}` : `adb shell am force-stop ${APP}`);
-const shot = (name) => tryp(ios ? `xcrun simctl io booted screenshot --type=png "${join(OUT, name)}"` : `adb exec-out screencap -p > "${join(OUT, name)}"`, 30000);
+// Android: an "isn't responding" box over the screen (the app's, or Pixel Launcher's on a busy simulator; 2026-12-10 one
+// blocked the 3D taps of PR 1232's run and one covered main's screenshot) gets "Wait" pressed before each tap and
+// screenshot, as a person would. Noted in the result, with Android's own report kept by android.sh.
+const boxes = [];
+function waitOnAnr() {
+  if (ios) return;
+  for (let i = 0; i < 3; i++) {
+    const w = tryp(`adb shell dumpsys window | grep -E "mCurrentFocus|mFocusedWindow" | grep -i "not responding"`, 15000);
+    if (!w.trim()) return;
+    boxes.push((w.match(/Not Responding: ([\w.]+)/i) || [])[1] || "?");
+    const xml = tryp(`adb shell uiautomator dump /sdcard/tf-ui.xml >/dev/null; adb shell cat /sdcard/tf-ui.xml`, 30000);
+    const m = xml.match(/text="(?:Wait|Attendre)"[^>]*bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"/);
+    tryp(m ? `adb shell input tap ${(+m[1] + +m[3]) >> 1} ${(+m[2] + +m[4]) >> 1}` : `adb shell input keyevent KEYCODE_BACK`);
+    tryp("sleep 2");
+  }
+}
+const shot = (name) => (waitOnAnr(), tryp(ios ? `xcrun simctl io booted screenshot --type=png "${join(OUT, name)}"` : `adb exec-out screencap -p > "${join(OUT, name)}"`, 30000));
 const click = (sel) => jsq(`(() => { const b = document.querySelector(${JSON.stringify(sel)}); if (!b) return false; b.click(); return true; })()`, false);
 // A real finger on Android (its 3D button opens native 3D only for a real tap); a page click on the iPhone. Where the
 // page starts on the screen is measured once with a tap the page catches (as scripts/side-by-side/run.mjs).
@@ -118,6 +134,7 @@ async function tap(sel) {
     topPx = 0;
     await jsq(`(() => { window.__tapY = null; const d = document.createElement("div"); d.id = "__probe"; d.style.cssText = "position:fixed;inset:0;z-index:2147483647;background:transparent";
       d.addEventListener("touchstart", (e) => { window.__tapY = e.touches[0].clientY; e.preventDefault(); e.stopPropagation(); }, { passive: false }); document.body.append(d); })()`);
+    waitOnAnr();
     const y = Math.round(r.ih * r.dpr * 0.45);
     tryp(`adb shell input tap 20 ${y}`);
     await sleep(800);
@@ -125,6 +142,7 @@ async function tap(sel) {
     await jsq(`document.getElementById("__probe")?.remove()`);
     if (cy != null) topPx = Math.round(y - cy * r.dpr);
   }
+  waitOnAnr();
   tryp(`adb shell input tap ${Math.round(r.x * r.dpr)} ${Math.round(r.y * r.dpr + topPx)}`);
   return true;
 }
@@ -172,6 +190,13 @@ const log = (s) => { console.log(s); notes.push(s); };
     if (laid.rows < want - kinds.filter((k) => k === "link").length || laid.rows > want) problems.push(`${laid.rows} rows drawn for ${kinds.length} sent`);
     if ((laid.empty || []).length) problems.push(`rows with no text showing: ${laid.empty.map((i) => `${i} (${kinds[i] || "more"})`).join(", ")}`);
     if ((laid.clipped || []).length) problems.push(`lines cut short: ${laid.clipped.map((t) => JSON.stringify(String(t).slice(0, 60))).join(", ")}`);
+  }
+  // Android: did the app's main thread stop answering for 5 s or more ("isn't responding", 2026-12-10 on main's run
+  // 48622735458)? Reported, not failed: on the simulator's software graphics the app's own frames can wait that long on
+  // MapLibre's drawing (PR 1251), which real phones don't do. Android's reports: anr/ and logcat.txt in the download.
+  if (!ios) {
+    const n = Number(tryp(`adb logcat -d -b events | grep -cE "am_anr.*\\[[0-9]+,[0-9]+,${APP}," || true`).trim()) || 0;
+    log(`app not responding (ANR): ${n ? n + "x" : "none"}${boxes.length ? `; "Wait" pressed on: ${boxes.join(", ")}` : ""}`);
   }
   const md = `## Slope card, ${ios ? "iPhone" : "Android"}: ${problems.length ? "✗ " + problems.length + " problem(s)" : "✓ every row shows"}\n\n` +
     problems.map((p) => `- ${p}`).join("\n") + (problems.length ? "\n\n" : "") + notes.map((n) => `    ${n}`).join("\n") + "\n";

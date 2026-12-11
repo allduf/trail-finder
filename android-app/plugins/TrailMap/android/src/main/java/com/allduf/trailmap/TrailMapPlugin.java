@@ -245,6 +245,9 @@ public class TrailMapPlugin extends Plugin {
     @PluginMethod
     public void layer(PluginCall call) {
         String key = call.getString("key", ""), data = call.getString("data", "");
+        // A ground picture the page painted ("T|..."): straight to the download thread waiting for it, never through the
+        // main thread (hundreds come while Skiing's 3D opens). The iPhone gets these on its main thread already (WKWebView).
+        if ("ground".equals(key) && data.startsWith("T|")) { NativeGround.Tiles.answer(data); call.resolve(); return; }
         run(call, () -> { if (screen != null) screen.setLayer(key, data); });
     }
 

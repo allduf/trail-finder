@@ -1,0 +1,12 @@
+# Skiing bug hunt 2026-12-10, group G4 (planning): winter.js, ski-route.js. Texts with a day or a name in them are in rules.js.
+Reading the terrain and slopes… ||| Lecture du terrain et des pentes…
+Couldn't get the heights here ||| Impossible d'obtenir les altitudes ici
+Couldn't get the heights here. Check your connection. ||| Impossible d'obtenir les altitudes ici. Vérifiez votre connexion.
+No route drawn: avalanche danger is High or Extreme here. ||| Aucun itinéraire tracé : le danger d'avalanche est Élevé ou Extrême ici.
+Avalanche Canada doesn't recommend backcountry travel in avalanche terrain at this danger, so the app doesn't draw a way. ||| Avalanche Canada ne recommande pas les déplacements en terrain avalancheux à cet indice de danger, donc l'application ne trace pas de chemin.
+The public avalanche danger scale doesn't recommend travel in avalanche terrain at this danger, so the app doesn't draw a way. ||| L'échelle publique de danger d'avalanche ne recommande pas les déplacements en terrain avalancheux à cet indice de danger, donc l'application ne trace pas de chemin.
+Tap where you start and where you want to go: the way between them keeps off steep slopes and the forecast's avalanche problem aspects where it can. ||| Touchez où vous partez et où vous voulez aller : le chemin entre les deux évite les pentes raides et les orientations des problèmes d'avalanche de la prévision quand c'est possible.
+One of the forecast's problems is on every aspect, so slope angle matters most. ||| Un des problèmes de la prévision touche toutes les orientations : l'angle de la pente compte le plus.
+on an aspect in the forecast's avalanche problems ||| sur une orientation des problèmes d'avalanche de la prévision
+Couldn't save this tour: this device's storage is full or switched off. ||| Impossible d'enregistrer cette sortie : le stockage de cet appareil est plein ou désactivé.
+Skiing: the Less exposed way never crosses ground whose height didn't load, the tour card names the day its avalanche ratings are for, and Plan a tour asks you to accept the risks once. ||| Ski : le chemin moins exposé ne traverse jamais un terrain dont l'altitude n'a pas pu être chargée, la fiche de la sortie nomme le jour de ses indices de danger d'avalanche, et Planifier une sortie vous demande d'accepter les risques une fois.

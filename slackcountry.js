@@ -89,7 +89,12 @@ dialog.sc-dlg .sc-list button small { display: block; color: var(--muted); font-
           for (const l of rs.lines || []) {
             l.resort = rs;
             l.ski = pairs(l.g.ski); l.up = pairs(l.g.up); l.out = pairs(l.g.out);
-            l.cls = l.cls || (l.calc && l.calc.cls) || 3;
+            // Skiing bug hunt 2026-12-10: a hand class (Musical Bumps: 2) sat below the terrain calculation (3) with no
+            // source and lost "(estimated)". A hand class counts only with an official source (clsSrc); otherwise the
+            // higher of the hand class and the calculated one, shown as an estimate.
+            const calc = (l.calc && l.calc.cls) || 0, hand = l.cls || 0;
+            l.cls = (l.clsSrc ? hand : Math.max(hand, calc)) || 3;
+            if (!l.clsSrc && hand < calc) l.clsWhy = "";   // its reason was for the lower class
           }
         }
         doc = d;
@@ -254,7 +259,7 @@ dialog.sc-dlg .sc-list button small { display: block; color: var(--muted); font-
       ${warnHtml(rs)}
       <p>${esc(l.about)}</p>
       <div class="sc-facts">${facts.map(([k, v]) => `<div><small>${esc(k)}</small><b>${esc(v)}</b></div>`).join("")}</div>
-      <h3>Avalanche terrain: ${clsPill(l.cls)} ${l.clsWhy ? "" : "<span class=\"sc-small\">(estimated)</span>"}</h3>
+      <h3>Avalanche terrain: ${clsPill(l.cls)} ${l.clsSrc ? "" : "<span class=\"sc-small\">(estimated)</span>"}</h3>
       <p class="sc-small">${esc(l.clsWhy || `Worked out from the shape of the ground, like the ATES scale: ${(c.why || []).filter((w) => !/under steep|gullies|creek beds|terrain trap/i /* wording-ok: a filter */.test(w)).join("; ") || "the terrain map"}. Forest, cornices and glaciers aren't seen.`)}</p>
       <div class="sc-lt">${lightHtml(l)}</div>
       <div class="sc-acts"><button type="button" class="go" data-act="show">Show on the map</button><button type="button" data-act="tour">＋ Add to tour</button><button type="button" data-act="list">All lines here</button></div>

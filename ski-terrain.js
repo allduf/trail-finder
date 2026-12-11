@@ -214,12 +214,31 @@
   // forest ends on each range: Hakuba's main ridge, Myoko, the low windy Tanigawa ridge, Tateyama, Daisetsuzan, Niseko-Yotei.
   const JP_BANDS = [[/hakuba/i, 1700, 2100], [/myoko/i, 1600, 2000], [/kagura|tanigawa/i, 1400, 1700], [/tateyama/i, 2200, 2500],
     [/central hokkaido/i, 1200, 1500], [/sw hokkaido/i, 900, 1100]];
-  const bandsFor = (name) => /\(japan\)/i.test(name || "") ? ((b) => ({ lo: b ? b[1] : 1500, hi: b ? b[2] : 1900 }))(JP_BANDS.find(([re]) => re.test(name)))
-    : /chic-chocs|gasp/i.test(name || "") ? { lo: 900, hi: 1100 }
-    : /gros morne|corner brook|newfoundland|labrador/i.test(name || "") ? { lo: 450, hi: 650 }
-    : /rock|kananaskis|klakes|bow valley|highwood|spray|banff|yoho|jasper|waterton|purcell/i.test(name || "") ? { lo: 1900, hi: 2400 }
-    : /inland|duffey|lillooet|chilcotin|cariboo|interior|columbia|selkirk|monashee|kootenay|boundary|glacier|lizard|flathead|okanagan|shuswap|thompson/i.test(name || "")
-      ? { lo: 1700, hi: 2200 } : { lo: 1500, hi: 1900 };
+  // Skiing bug hunt 2026-12-10 (A3): Avalanche Canada now names an area by its sub-areas ("Badshot-…-Central Selkirk-…-West
+  // Purcell-Whatshan"), so the first rule that matches decides, top to bottom, and each area name in use has its own rule
+  // (scripts/ski-hunt-g1-test.mjs fails when one of the names it lists reaches the default at the end, and warns for a new name in data/avalanche.json). Selkirk and
+  // Monashee names are tested before Purcell (the Columbia area holds "West Purcell" but is not the Rockies), and
+  // "Boundary" alone is no rule: it is a sub-area of the north-west coast (Kootenay Boundary is caught by "kootenay").
+  // Still estimates, shown as estimates. Rules without a source of their own keep the pair their range had before:
+  //  - north-west coast and inland (Shames, Stewart, Bulkley) and White Pass: 1500/1900, as when they were "Northwest
+  //    Coastal" and "Yukon". B.C.'s Ministry of Forests (Meidinger and Pojar 1991, Ecosystems of British Columbia) puts
+  //    the start of the alpine near 1,000 m in the north-west, 1,400 m in the north-east, 1,650 m in the south-west and
+  //    2,250 m in the south-east: too coarse to set one range's heights, so they are not used here.
+  //  - north Rockies and Cariboos (Kakwa, Robson, Blue River): 1700/2200, as the Cariboos had.
+  const BANDS = [
+    [/chic-chocs|gasp/i, 900, 1100],
+    [/gros morne|corner brook|newfoundland|labrador/i, 450, 650],
+    [/haines pass|white pass|tutshi|wheaton|yukon/i, 1500, 1900],
+    [/shames|kitimat|stewart|nass|rupert|howson|seven sisters/i, 1500, 1900],
+    [/kispiox|bulkley|microwave|sinclair|ningunsaw|telkwa/i, 1500, 1900],
+    [/kakwa|tumbler|robson|mcbride|pine pass|renshaw|blue river|quesnel|sugarbowl|mcgregor|premier/i, 1700, 2200],
+    [/selkirk|monashee/i, 1700, 2200],
+    [/rock|kananaskis|klakes|bow valley|highwood|spray|banff|yoho|jasper|icefields|maligne|marmot|brazeau|fryatt|miette|waterton|purcell/i, 1900, 2400],
+    [/inland|duffey|lillooet|chilcotin|cariboo|interior|columbia|kootenay|glacier|lizard|flathead|okanagan|shuswap|thompson/i, 1700, 2200],
+    [/coast|sea to sky|island|north shore|sky pilot|tetrahedron|coquihalla|harrison|manning|skagit|garibaldi|spearhead|tantalus|brandywine|homathko/i, 1500, 1900]];
+  // bandRule(name): the rule a name hits, or null when it falls to the default (the test reads this).
+  const bandRule = (name) => (/\(japan\)/i.test(name || "") ? JP_BANDS : BANDS).find(([re]) => re.test(name || "")) || null;
+  const bandsFor = (name) => { const b = bandRule(name); return { lo: b ? b[1] : 1500, hi: b ? b[2] : 1900 }; };
   const BAND_IDS = ["alp", "tln", "btl"];
   // Inside a ring of [lat, lon, lat, lon, ...].
   function inRing(lat, lon, r) {
@@ -274,5 +293,5 @@
   const noWord = (day, b) => { const w = day && day.no && NO_WORDS[day.no[b]]; return typeof w === "string" ? w : "No rating"; };
 
   root.tfTerrain = { dist, chain, sampleLine, heights, overhead, info, terrainClass, light, minSlope, CLASSES, LIGHTS, ASPECTS, SAMPLE_M, ABOVE_M, ABOVE_DEG, TRAP_M,
-    bandsFor, inRing, areaAt, dangerIn, chartDanger, noWord };
+    bandsFor, bandRule, inRing, areaAt, dangerIn, chartDanger, noWord };
 })(typeof window !== "undefined" ? window : globalThis);
