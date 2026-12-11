@@ -125,8 +125,8 @@ These are alex's standing rules. Follow them in every session, every sport, ever
   fails on a black map, a blank map shown as the phone's map, a crash or the web 3D map. Same rules as "Low power 3D".
 - Real hardware (alex 2026-12-10: "Test on hardware like yours and your users'", iPhone first): the "Real iPhone"
   workflow (`.github/workflows/real-iphone.yml`, `ios-test/`) runs native 3D in every sport on a real iPhone in Firebase
-  Test Lab (free plan, 5 real-device runs a day shared with "Real phones (Android)") every night, after each iPhone build
-  and by hand. The computer check's speed step turns MTB, Adventure moto and Skiing 3D at laptop size and fails on a new
+  Test Lab (free plan, 5 real-device runs a day shared with "Real phones (Android)"): by hand for now, every night and
+  after each iPhone build once Test Lab accepts the test (it still answered "Failed to sign" on 2026-12-11). The computer check's speed step turns MTB, Adventure moto and Skiing 3D at laptop size and fails on a new
   wait on the graphics card (what lags on laptops' built-in graphics). Paid Android real-device testing waits for alex's
   go once the iPhone is right.
 - Native 3D must never be slower than the build before (`/check-lag`), draws nothing while switched off, and shows

@@ -9,8 +9,8 @@ name: Real iPhone
 # worst frame, late frames), the app's memory with 3D open and once closed. Results: the run's summary and the
 # "real-iphone" artifact (screenshots, the results file, Test Lab's logs and video).
 #
-# When: every night (the website changes every day and reaches the app without a build), after each iPhone build
-# ("iPhone app" on main), and by hand (Run workflow). Pull requests touching these files only build the test, unless
+# When: by hand (Run workflow) for now; every night and after each iPhone build ("iPhone app" on main) once Test Lab
+# accepts the test (see below). Pull requests touching these files only build the test, unless
 # they carry the label "real-iphone" (then one real run too).
 # Cost: Test Lab's free plan (Spark) has 5 real-device runs a day, shared with "Real phones (Android)" (3 a run). One run
 # here = 1 run on 1 iPhone, about 10 min. On the free plan nothing can be charged: past the day's 5 Test Lab says no and
@@ -27,12 +27,16 @@ on:
         description: "iPhone as model:version (empty: the closest Test Lab has to an iPhone 15 Pro Max, newest iOS)"
         type: string
         default: ""
-  schedule:
-    - cron: "40 10 * * *"   # 2:40 AM Pacific (3:40 AM in summer time): after the night's data jobs, before alex wakes up
-  workflow_run:
-    workflows: ["iPhone app"]
-    types: [completed]
-    branches: [main]
+  # Nightly and after each iPhone build once Test Lab accepts the test (2026-12-11: Test Lab still answers "Failed to sign
+  # the iOS application or test bundle" for every build tried: unsigned, ad-hoc signed, Release, Debug without the debug
+  # library, Xcode 26.2). Until then only by hand and on labelled pull requests, so it doesn't use the day's free runs
+  # every night for nothing. Put these back then:
+  # schedule:
+  #   - cron: "40 10 * * *"   # 2:40 AM Pacific (3:40 AM in summer time): after the night's data jobs, before alex wakes up
+  # workflow_run:
+  #   workflows: ["iPhone app"]
+  #   types: [completed]
+  #   branches: [main]
   pull_request:
     types: [opened, synchronize, reopened, labeled]
     paths: ["ios-test/**", ".github/workflows/real-iphone.yml"]
