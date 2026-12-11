@@ -1162,11 +1162,12 @@ body:not(.sport-moto) .mt-flybar { display: none !important; }
       if (yes(t["service:vehicle:tyres"]) || t.shop === "tyres") fact("Tires");
       if (t.second_hand === "yes" || t.shop === "motorcycle") fact("Sales");
     }
-    if (t.seasonal && t.seasonal !== "no") fact(t.seasonal === "yes" ? "Seasonal" : `Open ${t.seasonal}`);
+    // OpenStreetMap's own codes in plain words, never "Open …" as a promise (ADV bug hunt M19, 2026-12-11).
+    if (t.seasonal && t.seasonal !== "no") fact(t.seasonal === "yes" ? "Seasonal" : `Season: ${t.seasonal.split(";").map((x) => x.trim()).filter(Boolean).join(", ")}`);
     if (k === "rec") { row("More", `<a href="https://www.sitesandtrailsbc.ca/search/search-result.aspx?site=${encodeURIComponent(p[4] || "")}" target="_blank" rel="noopener">BC rec site page</a> (fees, access, closures)`); }
     if (t.brand && t.brand !== p[2]) row("Brand", esc(t.brand));
     if (t.operator && t.operator !== p[2]) row("Run by", esc(t.operator));
-    if (t.opening_hours) row("Hours", esc(t.opening_hours === "24/7" ? "Open 24 hours" : t.opening_hours));
+    if (t.opening_hours) row("Hours", esc(hoursText(t.opening_hours)) + ` <span class="mt-note">(OpenStreetMap, may be out of date)</span>`);
     if (t.maxstay) row("Max stay", esc(t.maxstay));
     const ph = t.phone || t["contact:phone"];
     if (ph) row("Phone", `<a href="tel:${esc(ph.split(";")[0].replace(/[^\d+]/g, ""))}">${esc(ph.split(";")[0])}</a>`);
@@ -1196,7 +1197,8 @@ body:not(.sport-moto) .mt-flybar { display: none !important; }
     const my = ++spotSeq, b = cur(), cap = capOf(b);
     el.hidden = false;
     const title = s.pin ? (realName(s.pin.p[2]) || kindLine(s.pin.k, s.pin.p).split(" · ")[0]) : s.road ? (s.road.name || (s.road.class === "track" ? "Unnamed track" : "Unnamed gravel road")) : "This spot";
-    const head = `<header>${svg(s.pin ? IC.camp : IC.road)}<h3>${esc(title)}</h3>${window.tfShareBtn ? window.tfShareBtn(s.lat, s.lon, { sport: "moto", name: s.pin || s.road ? title : "" }) : ""}<button type="button" class="mt-x" data-back-close aria-label="Close">${svg(IC.x, 16)}</button></header>`;
+    const PIN_IC = { fuel: IC.fuel, hot: IC.hot, shop: IC.gear, ferry: IC.road, road: IC.road };   // each kind its own icon, not a tent on every stop (M16)
+    const head = `<header>${svg(s.pin ? PIN_IC[s.pin.k] || IC.camp : IC.road)}<h3>${esc(title)}</h3>${window.tfShareBtn ? window.tfShareBtn(s.lat, s.lon, { sport: "moto", name: s.pin || s.road ? title : "" }) : ""}<button type="button" class="mt-x" data-back-close aria-label="Close">${svg(IC.x, 16)}</button></header>`;
     const pinLine = s.pin ? `${pinHead(s.pin.k, s.pin.p)}<div data-pin><p class="mt-note">Looking up its details…</p></div>
       <div class="mt-row"><a class="mt-pill" href="${goLink(s.lat, s.lon)}" data-go-name="${esc(title)}" target="_blank" rel="noopener">${svg(IC.ride, 16)}Directions</a>${planning || route ? `<button type="button" class="mt-pill" data-addpt>${svg(IC.plan, 16)}Add to my route</button>` : ""}</div>` : "";
     let gradeHtml = "";
@@ -1277,6 +1279,8 @@ body:not(.sport-moto) .mt-flybar { display: none !important; }
     }
     return out.way || out.ften ? out : null;
   }
+  const DAYS = { Mo: "Mon", Tu: "Tue", We: "Wed", Th: "Thu", Fr: "Fri", Sa: "Sat", Su: "Sun", PH: "holidays" };
+  const hoursText = (h) => (h === "24/7" ? "24 hours" : String(h).replace(/\b(Mo|Tu|We|Th|Fr|Sa|Su|PH)\b/g, (d) => DAYS[d]).replace(/\s*;\s*/g, ", ").replace(/\b(holidays) off\b/g, "closed on $1").replace(/\boff\b/g, "closed").replace(/-/g, " to ").replace(/(\d) to (\d)/g, "$1-$2"));
   function renderSpotNear(box, s) {
     if (!box) return;
     const f = nearest(listOf("fuel"), s.lat, s.lon, 2), c = nearest(campsAll(), s.lat, s.lon, 2, 60);

@@ -174,3 +174,4 @@
   R.unshift([/^Start a (\d+)-day moto trip from (where you are|the middle of the map|.+), (today|tomorrow|Monday|Tuesday|Wednesday|Thursday|Friday|Saturday|Sunday)$/, function (m, n, w, d) {
     return "Commencer un voyage moto de " + n + " jours " + (w === "where you are" ? "à partir d'où vous êtes" : w === "the middle of the map" ? "à partir du milieu de la carte" : "au départ de " + w) + ", " +
       { today: "aujourd'hui", tomorrow: "demain", Monday: "lundi", Tuesday: "mardi", Wednesday: "mercredi", Thursday: "jeudi", Friday: "vendredi", Saturday: "samedi", Sunday: "dimanche" }[d]; }]);
+  R.push([/^Season: (.+)$/, function (m, x) { return "Saison : " + x.replace(/\bspring\b/g, "printemps").replace(/\bsummer\b/g, "été").replace(/\bautumn\b|\bfall\b/g, "automne").replace(/\bwinter\b/g, "hiver"); }]);
