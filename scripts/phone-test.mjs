@@ -361,7 +361,7 @@ async function sportRun(sport, dev) {
     await step(p, sport, "Heli and cat list: distance to the terrain", async () => {
       await page.evaluate(async () => { if (window.tfLoadSport) await window.tfLoadSport("ski"); return window.tfHeliCat && window.tfHeliCat.list(); });
       await page.waitForFunction(() => /km to its terrain/.test((document.querySelector("dialog[open] .hc-list") || {}).textContent || ""), null, { timeout: 15000 });
-      const bad = await page.evaluate(() => [...document.querySelectorAll("dialog[open] .hc-list [data-id] small")].map((x) => x.textContent).filter((t) => !/ km to its (terrain|base)$/.test(t)).slice(0, 2));
+      const bad = await page.evaluate(() => [...document.querySelectorAll("dialog[open] .hc-list [data-id] small")].map((x) => x.textContent).filter((t) => / km\b/.test(t) && !/ km to its (terrain|base)$/.test(t)).slice(0, 2));   // (Skiing bug hunt 2026-12-10 (G5): a base under 1 km away shows no distance)
       if (bad.length) throw new Error(`a distance doesn't say what it's to: ${bad.join(" / ")}`);
     }, 500);
     await page.keyboard.press("Escape").catch(() => {});
@@ -2398,7 +2398,7 @@ async function sportRun(sport, dev) {
       try {
         await page.evaluate(() => { window.tfLeaflet.setView([50.09, -122.93], 13, { animate: false }); return window.tfUphill.poll(); });
         const o = await box("Old Route");
-        if (o.c !== "#868e96" || !/Status not updated by the resort since Nov 24, 2024/.test(o.t) || !/Mountain\s*Whistler\b/.test(o.t)) throw new Error(`a route set in 2024 reads (${o.c}): ${o.t.slice(0, 220)}`);
+        if (o.c !== "#868e96" || !/Status not updated by the resort since Nov 24, 2024/.test(o.t) || !/Mountain\s*Whistler/.test(o.t) || /Whister/.test(o.t)) throw new Error(`a route set in 2024 reads (${o.c}): ${o.t.slice(0, 220)}`);
         mode = "part"; await page.evaluate(() => window.tfUphill.poll());
         const sl = await slot();
         if (/None marked closed/.test(sl) || !/didn't answer for its closed zones/.test(sl)) throw new Error(`closed zones that didn't answer read: ${sl.slice(0, 200)}`);
