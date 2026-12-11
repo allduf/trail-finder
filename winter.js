@@ -199,6 +199,9 @@ window.tfDragSort = (root, o) => {
   const inBand = (b) => (b === "btl" ? "below treeline" : `in the ${bandName(b)}`);   // after a rating: "Moderate in the alpine", "Low below treeline"
   // The bands where today's problems, together, name all 8 directions: every shaded slope there is striped (alex
   // 2026-11-26 asked why everything was striped: one Storm slab on all aspects, alpine and treeline).
+  // A problem's aspects in one elevation band: from its own pairs when the bulletin gave them apart (p.ae, acPairs),
+  // else every aspect it lists (Skiing bug hunt 2026-12-10, C6: cards go by the same pairs as the stripes).
+  const probAsp = (p, b) => (p.ae ? p.ae.filter((x) => x.endsWith("_" + b)).map((x) => x.split("_")[0]) : (p.elevations || []).includes(b) ? p.aspects || [] : []);
   const allWays = (f) => BANDS.filter(([b]) => new Set((f.problems || []).flatMap((p) => (p.ae ? p.ae.filter((x) => x.endsWith("_" + b)).map((x) => x.split("_")[0]) : (p.elevations || []).includes(b) ? p.aspects || [] : []))).size >= 8).map(([, n]) => n);
   // Avalanche Canada's likelihood codes ("veryLikely_likely") in words, lower end first: "likely to very likely".
   const LIKELY = ["unlikely", "possible", "likely", "veryLikely", "certain"];
@@ -2144,7 +2147,7 @@ body:not(.sport-ski) details.legend.sk-key { display: none !important; }
     const data = example ? exampleData() : avy;
     const at = pt || (info && info.pts && info.pts[0] ? [info.pts[0].lat, info.pts[0].lon] : null), site = at ? avySite(at[0], at[1]) : AVY_SITE.ca;
     const link = siteLink(site);
-    if (!data) return `<h4>Avalanche</h4><p class="sk-note">${avyErr ? `The avalanche forecast isn't on the site yet. ${link}` : "Loading the avalanche forecast…"}</p>`;
+    if (!data) return `<h4>Avalanche</h4><p class="sk-note">${avyErr ? (/^HTTP/.test(avyErr) ? `The avalanche forecast isn't on the site yet. ${link}` : `Couldn't load the avalanche forecast. Check your signal. ${link}`) : "Loading the avalanche forecast…"}</p>`;
     // Every day of the bulletin is in its table (the day shown on the map may not be one of them).
     const f = area && area.forecast, d = f && f.days && f.days.length;
     const rated = f && f.days?.some((x) => x.alp || x.tln || x.btl);
@@ -2167,12 +2170,13 @@ body:not(.sport-ski) details.legend.sk-key { display: none !important; }
       // Each problem, and whether it's where this route goes.
       const bandsOn = crossed;
       html += (f.problems || []).map((p) => {
-        const bHit = bandsOn ? p.elevations.filter((b) => bandsOn.includes(b)) : p.elevations;
-        const aHit = info && info.faces.length ? p.aspects.filter((a) => info.faces.includes(a)) : [];
+        const bHit = bandsOn ? p.elevations.filter((b) => bandsOn.includes(b) && probAsp(p, b).length) : p.elevations;
+        const onAsp = [...new Set(bHit.flatMap((b) => probAsp(p, b)))];
+        const aHit = info && info.faces.length ? onAsp.filter((a) => info.faces.includes(a)) : [];
         const names = (bs) => bs.map((b) => BANDS.find((x) => x[0] === b)[1].toLowerCase()).join(", ");
-        const where = !bandsOn ? `${esc(p.aspects.map((s) => s.toUpperCase()).join(" "))} · ${names(p.elevations)}`
+        const where = !bandsOn ? (p.ae ? p.elevations.filter((b) => probAsp(p, b).length).map((b) => `${esc(probAsp(p, b).map((s) => s.toUpperCase()).join(" "))} · ${names([b])}`).join("; ") : `${esc(p.aspects.map((s) => s.toUpperCase()).join(" "))} · ${names(p.elevations)}`)
           : !bHit.length ? `not in the bands this route goes through (${names(p.elevations)})`
-          : `on this route: ${names(bHit)}${aHit.length ? `, on its ${aHit.map((s) => s.toUpperCase()).join(", ")} slopes` : info.faces.length ? `, but its steep slopes face other ways (problem on ${p.aspects.map((s) => s.toUpperCase()).join(" ")})` : ""}`;
+          : `on this route: ${names(bHit)}${aHit.length ? `, on its ${aHit.map((s) => s.toUpperCase()).join(", ")} slopes` : info.faces.length ? `, but its steep slopes face other ways (problem on ${onAsp.map((s) => s.toUpperCase()).join(" ")})` : ""}`;
         return `<div class="av-prob${bandsOn && !bHit.length ? " off" : ""}">${rose(p)}<div><b>${esc(p.type)}</b><p>${where}</p><p>${p.likelihood ? "Likelihood: " + esc(likely(p.likelihood)) : ""}${p.size ? ` · size ${esc(p.size)}` : ""}</p></div></div>`;
       }).join("");
       const sum = f.summaries?.["avalanche-summary"] || f.summaries?.["avalanche summary"];
@@ -3316,7 +3320,7 @@ body:not(.sport-ski) details.legend.sk-key { display: none !important; }
   // a way in added later can't open planning without it. A tour kept from before still shows when the app opens (no
   // sheet at opening), with tfRiskLine() on its card.
   let riskSeen = false;
-  const riskHas = () => !window.tfRiskOk || (window.tfRiskOk.has ? !!window.tfRiskOk.has("avy") : riskSeen);
+  const riskHas = () => !window.tfRiskOk || riskSeen || !!(window.tfRiskOk.has && window.tfRiskOk.has("avy"));
   const riskThen = (fn) => (riskHas() ? fn() : window.tfRiskOk("avy").then((ok) => { if (!ok) return false; riskSeen = true; return fn(); }));
   // The tour's line with the Less exposed way off: straight between the points, except along a line put in the tour
   // (Add to tour, Go's "Where do you start?"), which is followed as drawn. It was straight from its top to its bottom
@@ -3919,7 +3923,7 @@ body:not(.sport-ski) details.legend.sk-key { display: none !important; }
     // date: the day it's for (a way found for another day than the one shown is found again, refreshAvy).
     // no: the bands with no level, by kind (Early season...), for the card's words.
     return { r: { alp: d.alp || 0, tln: d.tln || 0, btl: d.btl || 0 }, no: d.no ? { ...d.no } : undefined, mask: { ...a.mask }, bands, title: f.title || a.name || "", day: d.label || d.date || "", date: d.date || dayDate, example: !!example,
-      probs: (f.problems || []).map((p) => ({ type: p.type || "", aspects: p.aspects || [], elevations: p.elevations || [] })) };
+      probs: (f.problems || []).map((p) => ({ type: p.type || "", aspects: p.aspects || [], elevations: p.elevations || [], ...(p.ae ? { ae: p.ae } : {}) })) };
   }
   // Why a way has no forecast in it (avyFor's why), in plain words.
   // The day a way's danger ratings are for, as the cards say it (Skiing bug hunt 2026-12-10, A2: with tomorrow picked on
@@ -4259,7 +4263,8 @@ body:not(.sport-ski) details.legend.sk-key { display: none !important; }
     if (av.none) why.push("Terrain only: no avalanche forecast, no avalanche problems and no weather are in it.");
     for (const x of sp.alts || []) why.push(`Leaves the usual skin track (${esc(x.name)}) before its crux: that track sidehills ${fmtM(x.theirs.steep)} on 30°+ slopes, about ${mins(x.theirs.expo)} exposed. This way: ${x.mine.steep >= 20 ? fmtM(x.mine.steep) : "none"}, about ${mins(x.mine.expo)}${x.mine.sec - x.theirs.sec >= 120 ? `, for about ${mins(x.mine.sec - x.theirs.sec)} more on the move` : ""}.`);
     if (!av.none && (av.probs || []).length) {
-      const parts = (av.probs || []).filter((p) => p.aspects.length && p.aspects.length < 8).map((p) => `${p.aspects.map((x) => x.toUpperCase()).join(" ")} ${p.elevations.length === 1 ? inBand(p.elevations[0]) : `in the ${p.elevations.map(bandName).join(", ")}`} (${esc(p.type)})`);
+      const up = (l) => l.map((x) => x.toUpperCase()).join(" ");
+      const parts = (av.probs || []).filter((p) => p.aspects.length && p.aspects.length < 8).map((p) => `${p.ae ? p.elevations.filter((b) => probAsp(p, b).length).map((b) => `${up(probAsp(p, b))} ${inBand(b)}`).join(", ") : `${up(p.aspects)} ${p.elevations.length === 1 ? inBand(p.elevations[0]) : `in the ${p.elevations.map(bandName).join(", ")}`}`} (${esc(p.type)})`);
       if (parts.length) why.push(`Keeps off ${fcOf(av)} problem aspects where it can: ${parts.join("; ")}.${st.hit >= 5 ? ` Still ${fmtM(st.hit)} on them.` : ""}`);
       if ((av.probs || []).some((p) => p.aspects.length >= 8)) why.push(`One of ${fcOf(av)} problems is on every aspect, so slope angle matters most.`);
     }
@@ -4532,7 +4537,7 @@ body:not(.sport-ski) details.legend.sk-key { display: none !important; }
   function spotAvyHtml(lat, lon, g, cls) {
     const data = example ? exampleData() : avy;
     const site = avySite(lat, lon), link = siteLink(site);
-    if (!data) return `<h4>Avalanche danger</h4><p class="sk-note">${avyErr ? `The avalanche forecast isn't on the site yet. ${link}` : "Loading the avalanche forecast…"}</p>`;
+    if (!data) return `<h4>Avalanche danger</h4><p class="sk-note">${avyErr ? (/^HTTP/.test(avyErr) ? `The avalanche forecast isn't on the site yet. ${link}` : `Couldn't load the avalanche forecast. Check your signal. ${link}`) : "Loading the avalanche forecast…"}</p>`;
     const a = areaAt(lat, lon), f = a && a.forecast, bands = a ? a.bands : DEFAULT_BANDS, band = bandOf(g.e, bands);
     const bandN = BANDS.find((x) => x[0] === band)[1];
     const where = `${bandN} here (${band === "alp" ? `above ~${fmtM(bands.hi)}` : band === "tln" ? `~${fmtM(bands.lo)} to ${fmtM(bands.hi)}` : `below ~${fmtM(bands.lo)}`})`;
@@ -4569,10 +4574,10 @@ body:not(.sport-ski) details.legend.sk-key { display: none !important; }
     }
     html += `<p class="sk-note"><span>${where}.</span> <span>Band heights are an estimate.</span></p>
       <div class="sk-spotdays">${f.days.map((x) => { const v = x[band] || 0; return `<div><span>${esc((x.label || x.date || "").slice(0, 3))}</span><span class="av-chip" style="background:${DANGER[v].color};color:${v >= 4 ? "#fff" : "#1a1a1a"}">${esc(bandLabel(x, band))}</span></div>`; }).join("")}</div>`;
-    const asp = ASPECTS[g.asp], probs = (f.problems || []).filter((p) => (p.elevations || []).includes(band));
+    const asp = ASPECTS[g.asp], probs = (f.problems || []).filter((p) => probAsp(p, band).length);
     if (probs.length) html += probs.map((p) => {
-      const on = g.slope >= 20 && (p.aspects || []).includes(asp);
-      return `<div class="av-prob${on ? "" : " off"}">${rose(p)}<div><b>${esc(p.type)}</b><p>${on ? `<b>On this slope:</b> ${esc(ASPECT_NAME[g.asp])}-facing ${inBand(band)}` : g.slope < 20 ? "Gentle ground here, but on the slopes around it" : `On other aspects (${esc(p.aspects.map(aspUp).join(" "))}), not this ${esc(ASPECT_NAME[g.asp])}-facing slope`}</p><p>${p.likelihood ? "Likelihood: " + esc(likely(p.likelihood)) : ""}${p.size ? ` · size ${esc(p.size)}` : ""}</p>${on ? probNotes(p) : ""}</div></div>`;
+      const on = g.slope >= 20 && probAsp(p, band).includes(asp);
+      return `<div class="av-prob${on ? "" : " off"}">${rose(p)}<div><b>${esc(p.type)}</b><p>${on ? `<b>On this slope:</b> ${esc(ASPECT_NAME[g.asp])}-facing ${inBand(band)}` : g.slope < 20 ? "Gentle ground here, but on the slopes around it" : `On other aspects (${esc(probAsp(p, band).map(aspUp).join(" "))}), not this ${esc(ASPECT_NAME[g.asp])}-facing slope`}</p><p>${p.likelihood ? "Likelihood: " + esc(likely(p.likelihood)) : ""}${p.size ? ` · size ${esc(p.size)}` : ""}</p>${on ? probNotes(p) : ""}</div></div>`;
     }).join("");
     else if ((f.problems || []).length) html += `<p class="sk-note">None of this bulletin's avalanche problems are ${inBand(band)}.</p>`;
     if (f.highlights) html += `<p><strong>${esc(f.highlights)}</strong></p>`;
@@ -4973,7 +4978,10 @@ body:not(.sport-ski) details.legend.sk-key { display: none !important; }
   // alpine with east at treeline striped east in the alpine too). So far every bulletin gives every pair. Same as
   // scripts/build-winter.mjs pairs().
   const acPairs = (v, aspects, elevations) => {
-    const ae = [...new Set((Array.isArray(v) ? v : []).map((x) => { const [a, b] = acVal(x).split("_"); return acAspect(a) && acBand(b) ? `${acAspect(a)}_${acBand(b)}` : ""; }).filter(Boolean))];
+    const raw = (Array.isArray(v) ? v : []).map((x) => { const [a, b] = acVal(x).split("_"); return acAspect(a) && acBand(b) ? `${acAspect(a)}_${acBand(b)}` : ""; });
+    // A pair we can't read means the list may be short: fall back to every aspect at every elevation (never fewer stripes).
+    if (raw.includes("")) return {};
+    const ae = [...new Set(raw)];
     return ae.length && (ae.length !== aspects.length * elevations.length || ae.some((x) => !aspects.includes(x.split("_")[0]) || !elevations.includes(x.split("_")[1]))) ? { ae } : {};
   };
   function acForecast(p, old) {
@@ -5170,8 +5178,9 @@ body:not(.sport-ski) details.legend.sk-key { display: none !important; }
     if (trimmedFor !== localDay()) newDay();
     else if (avyClock() !== clockWas) refreshAvy();
     // An expired bulletin in the middle of the map is read again 5 minutes after the last read, not 30 (Skiing bug hunt
-    // 2026-12-10, C1: the new bulletin is usually out by then, and the card said "expired" for up to half an hour).
-    const mid = map.getCenter(), at = areaAt(mid.lat, mid.lng), every = at && fcExpired(at.forecast) ? 5 : 30;
+    // 2026-12-10, C1: the new bulletin is usually out by then, and the card said "expired" for up to half an hour). Only in
+    // the 2 hours after it expired, and never for Japan's (one a day from the data file): past that, every 30 minutes.
+    const mid = map.getCenter(), at = areaAt(mid.lat, mid.lng), fx = at && at.forecast, every = fx && fcExpired(fx) && !/^jan-/.test(fx.id || "") && Date.now() - new Date(fx.validUntil) < 2 * 3600000 ? 5 : 30;
     // Its own read, apart from avyLoading: a way being found doesn't wait for it (the forecast is already in).
     if (sport === "ski" && !example && !avyLoading && !avyBg && (avyOn || !$("avCard").hidden) && Date.now() - Math.max(avyAt, avyTry) > every * 60000) {
       avyTry = Date.now();
@@ -6752,10 +6761,10 @@ body:not(.sport-ski) details.legend.sk-key { display: none !important; }
     selectHut: (h) => select(h, true),
     selected: () => selected,
     // Draw your own way in with Plan a tour, from pts (the hut's end of it, or what was there).
-    plan: (pts) => { if (pts) { plan.pts = pts.map((p) => [+p[0].toFixed(6), +p[1].toFixed(6)]); setTour(null); planChanged(); } setPlanning(true); },
+    plan: (pts) => { riskThen(() => { if (pts) { plan.pts = pts.map((p) => [+p[0].toFixed(6), +p[1].toFixed(6)]); setTour(null); planChanged(); } setPlanning(true); }); },   // nothing of the tour changes before the agreement
     planPts: () => plan.pts.slice(),
     // A cabin trip's own tour opened again to change it (cabin-trip.js ✎): on the map, drawing, its points on the card.
-    editTour: (id) => { if (!tours().some((t) => t.id === id)) return false; openTour(id); setPlanning(true); return true; },
+    editTour: (id) => { if (!tours().some((t) => t.id === id)) return false; riskThen(() => { openTour(id); setPlanning(true); }); return true; },
     // A cabin trip's lines (cabin-trip.js): the planned tour as drawn (the less exposed way when it's on), its saved name and id.
     planLine: () => { const r = planRoute(); if (!r) return null; const t = tourOf(); return { line: r.lines[0].map((p) => [p[0], p[1]]), name: t ? t.n : tourName(), tour: t ? t.id : "" }; },
     planning: () => plan.on,

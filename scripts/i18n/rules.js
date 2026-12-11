@@ -925,5 +925,7 @@
     [/^Closest so far: (.+)\. Trying loop (\d+) for one nearer to (.+)…$/, "La plus proche jusqu'ici : $1. Essai de la boucle $2 pour s'approcher de $3…"],
     [/^up to grade (\d), (.+?)(?:; grade (\d) is hard, more is too hard)?\.$/, function (m, g, w, h) { return "jusqu'à la cote " + g + ", " + tt(w.charAt(0).toUpperCase() + w.slice(1)).toLowerCase() + (h ? "; la cote " + h + " est difficile, au-delà c'est trop difficile" : "") + "."; }],
     [/^about ([\d,.\s]+) km a tank; routes warn when gas is more than ([\d,.\s]+) km apart\.$/, "environ $1 km par plein; les itinéraires avertissent quand l'essence est à plus de $2 km."],    // Last: a turn's words (turnFr above), shown in a route's turn list and the turn on top of the map.
+    // An uphill route's label on the map when its status is old (uphill.js label, Skiing bug hunt 2026-12-10)
+    [/^(.+) \(not updated since (.+)\)$/, function (m, x, d) { return tt(x) + " (pas mis à jour depuis le " + tt(d) + ")"; }],
     [/^[\s\S]+$/, function (k) { var f = turnFr(k, false); return f == null ? k : f; }],
   ];

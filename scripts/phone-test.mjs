@@ -552,6 +552,7 @@ async function sportRun(sport, dev) {
         await pg.evaluate(() => document.querySelector('#avCard .av-days button[data-d="1"]').click());
         await pg.waitForTimeout(500);
         const l1 = await lights(), noDay = l1.filter((x) => !x.t.startsWith(days[1].short + ":"));
+        if (l0.length && !l1.length) bad.push("no route kept its light after tomorrow was picked on the avalanche card");
         if (l1.length && noDay.length) bad.push(`${noDay.length} of ${l1.length} lights for tomorrow don't name the day: "${noDay[0].t}" (expected "${days[1].short}: …")`);
         if (l1.length) {
           await pg.evaluate((x) => window.tfSki.show(x.id, x.c), l1[0]);

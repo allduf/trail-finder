@@ -900,7 +900,9 @@ function dayDate(iso, label) {
 // Where a problem is, pair by pair ("n_alp": aspectElevations), kept as { ae } only when it isn't every aspect at every
 // elevation (Skiing bug hunt 2026-12-10, C6). Same as winter.js acPairs().
 const pairs = (v, aspects, elevations) => {
-  const ae = [...new Set((Array.isArray(v) ? v : []).map((x) => { const [a, b] = val(x).split("_"); return ASPECT(a) && BAND(b) ? `${ASPECT(a)}_${BAND(b)}` : ""; }).filter(Boolean))];
+  const raw = (Array.isArray(v) ? v : []).map((x) => { const [a, b] = val(x).split("_"); return ASPECT(a) && BAND(b) ? `${ASPECT(a)}_${BAND(b)}` : ""; });
+  if (raw.includes("")) return {}; // a pair we can't read: every aspect at every elevation, never fewer
+  const ae = [...new Set(raw)];
   return ae.length && (ae.length !== aspects.length * elevations.length || ae.some((x) => !aspects.includes(x.split("_")[0]) || !elevations.includes(x.split("_")[1]))) ? { ae } : {};
 };
 function normalizeForecast(p) {

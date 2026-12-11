@@ -120,10 +120,10 @@
     const k = `${z}/${x}/${y}`;
     if (!dem.has(k)) dem.set(k, (async () => {
       try {
-        // 15 s at most (Skiing bug hunt 2026-12-10, C16): a height tile that never answers (a weak signal) held the whole
+        // 45 s at most (counted from the request, which can wait its turn behind other tiles) (Skiing bug hunt 2026-12-10, C16): a height tile that never answers (a weak signal) held the whole
         // search on "Getting the terrain…" for good. A timed-out tile counts as not loaded: Fishing and Hiking go on
         // without its heights as before, Skiing's Less exposed way treats that ground as unknown (ski-route.js prep).
-        const r = await fetch(`https://s3.amazonaws.com/elevation-tiles-prod/terrarium/${z}/${x}/${y}.png`, typeof AbortSignal !== "undefined" && AbortSignal.timeout ? { signal: AbortSignal.timeout(15000) } : undefined);
+        const r = await fetch(`https://s3.amazonaws.com/elevation-tiles-prod/terrarium/${z}/${x}/${y}.png`, typeof AbortSignal !== "undefined" && AbortSignal.timeout ? { signal: AbortSignal.timeout(45000) } : undefined);
         if (!r.ok) return null;
         const bm = await createImageBitmap(await r.blob());
         const cv = typeof OffscreenCanvas !== "undefined" ? new OffscreenCanvas(256, 256) : Object.assign(document.createElement("canvas"), { width: 256, height: 256 });

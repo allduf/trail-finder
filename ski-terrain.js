@@ -216,7 +216,7 @@
     [/central hokkaido/i, 1200, 1500], [/sw hokkaido/i, 900, 1100]];
   // Skiing bug hunt 2026-12-10 (A3): Avalanche Canada now names an area by its sub-areas ("Badshot-…-Central Selkirk-…-West
   // Purcell-Whatshan"), so the first rule that matches decides, top to bottom, and each area name in use has its own rule
-  // (scripts/ski-hunt-g1-test.mjs fails when a name in data/avalanche.json reaches the default at the end). Selkirk and
+  // (scripts/ski-hunt-g1-test.mjs fails when one of the names it lists reaches the default at the end, and warns for a new name in data/avalanche.json). Selkirk and
   // Monashee names are tested before Purcell (the Columbia area holds "West Purcell" but is not the Rockies), and
   // "Boundary" alone is no rule: it is a sub-area of the north-west coast (Kootenay Boundary is caught by "kootenay").
   // Still estimates, shown as estimates. Rules without a source of their own keep the pair their range had before:
@@ -233,7 +233,7 @@
     [/kispiox|bulkley|microwave|sinclair|ningunsaw|telkwa/i, 1500, 1900],
     [/kakwa|tumbler|robson|mcbride|pine pass|renshaw|blue river|quesnel|sugarbowl|mcgregor|premier/i, 1700, 2200],
     [/selkirk|monashee/i, 1700, 2200],
-    [/rock|kananaskis|klakes|bow valley|highwood|spray|banff|yoho|jasper|waterton|purcell/i, 1900, 2400],
+    [/rock|kananaskis|klakes|bow valley|highwood|spray|banff|yoho|jasper|icefields|maligne|marmot|brazeau|fryatt|miette|waterton|purcell/i, 1900, 2400],
     [/inland|duffey|lillooet|chilcotin|cariboo|interior|columbia|kootenay|glacier|lizard|flathead|okanagan|shuswap|thompson/i, 1700, 2200],
     [/coast|sea to sky|island|north shore|sky pilot|tetrahedron|coquihalla|harrison|manning|skagit|garibaldi|spearhead|tantalus|brandywine|homathko/i, 1500, 1900]];
   // bandRule(name): the rule a name hits, or null when it falls to the default (the test reads this).

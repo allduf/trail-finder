@@ -406,14 +406,17 @@
     return total(legs, av, { from: "pts" });
   }
   // Is one of these points on ground whose height didn't load (or outside the grid)?
-  const endUnknown = (FR, g, pts) => pts.some((p) => { const c = FR._grid.cellAt(g, p[0], p[1]); return c < 0 || !g.sk || !g.sk.unk || !!g.sk.unk[c]; });
+  // Also when any height in the grid the way was found on is missing: the search went around that ground without reading
+  // it, so the way found may be a detour that the missing terrain would have bettered or ruled out. Better no way than
+  // one that looks complete (review of PR 1260).
+  const endUnknown = (FR, g, pts) => !g.sk || !g.sk.unk || !!g.sk.gap || pts.some((p) => { const c = FR._grid.cellAt(g, p[0], p[1]); return c < 0 || !!g.sk.unk[c]; });
   // The search between two points: { runs, steps, straight } or { fail }.
   async function searchLeg(S, FR, cost, a, b, av, onStep) {
     const lines = await linesNear(S, [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2], Math.max(3, window.tfLeaflet.distance(a, b) / 1000 + 2));
     // gap: some of the heights in a grid this search read didn't load. A search that then finds no way says so ("net":
     // "Couldn't get the terrain here. Check your connection…", with Try again) instead of "Couldn't find a way… rock or
     // water" (Skiing bug hunt 2026-12-10, B12c: with no connection the card blamed the ground). A way that is found never
-    // touches unknown ground (costFn), so it is shown as usual.
+    // touches unknown ground (costFn); it is shown only when every height of its grid loaded (endUnknown).
     let gap = false;
     const out = await FR._build(b, { you: a, lines, cost, prep: async (g) => { await prep(g, av); if (g.sk.gap) gap = true; }, pads: (d) => [Math.max(600, d * 0.4), Math.max(2000, d)] },
       (s) => onStep && onStep(s === "terrain" ? "Getting the terrain…" : "Finding a less exposed way…"));

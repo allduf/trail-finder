@@ -36,7 +36,9 @@ const file = new URL("../data/avalanche.json", import.meta.url);
 if (existsSync(file)) {
   // The early season bulletin (one for the whole province, no ratings) has no bands to place.
   const areas = (JSON.parse(readFileSync(file, "utf8")).areas || []).filter((a) => a.name && !/early season bulletin/i.test(a.name));
-  for (const a of areas) ok(named(a.name), `data/avalanche.json: no band height rule for "${a.name}" (add one to BANDS in ski-terrain.js)`);
+  // A warning only: this file changes every 2 hours on its own, and a new area name there must not fail every pull
+  // request's check. The warning shows on the check's run; the names above still fail here.
+  for (const a of areas) if (!named(a.name)) console.log(`::warning::data/avalanche.json: no band height rule for "${a.name}" (add one to BANDS in ski-terrain.js): it shows the default heights, as an estimate`);
   console.log(`band heights: ${areas.length} area names in data/avalanche.json checked`);
 } else console.log("band heights: no data/avalanche.json here, checked today's names only");
 if (bad) { console.log(`${bad} Skiing bug hunt (G1) check(s) failed`); process.exit(1); }
