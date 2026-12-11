@@ -2411,6 +2411,25 @@ async function sportRun(sport, dev) {
         if (left) throw new Error(`${left} items kept from a read 45 min old`);
       } finally { await page.unroute(/services3\.arcgis\.com\/.+\/query\?/); }
     }, 500);
+    // Freeride (freeride.js): Sky Pilot's NW Face, an OpenStreetMap downhill piste 5 km from any ski lift, read "In the
+    // ski area: skied when ski patrol opens it". A stand-in line there, and one by Cypress Mountain's Lions Express.
+    await step(p, sport, "Freeride: a line far from any ski lift is a backcountry line", async () => {
+      await page.waitForFunction(() => !!(window.tfFreeride && window.tfFreeride.isFree), null, { timeout: 15000 });
+      const r = await page.evaluate(async () => {
+        const one = async (id, name, a, b) => {
+          const item = { id, src: "osm", type: "resort", name, diff: "expert", tags: { "piste:type": "downhill" }, lines: [[a, b]] };
+          const box = document.createElement("div"), el = document.createElement("div"); box.append(el); document.body.append(box);
+          try {
+            window.dispatchEvent(new CustomEvent("tf:ski-select", { detail: { item, el } }));
+            let t = ""; for (let i = 0; i < 80; i++) { t = ((box.querySelector(".fr-sec") || {}).textContent || "").replace(/\s+/g, " "); if (/In the ski area|Backcountry line/.test(t)) break; await new Promise((res) => setTimeout(res, 100)); }
+            return t;
+          } finally { box.remove(); }
+        };
+        return { far: await one("test-fr-far", "Test Face", [49.634, -123.088], [49.630, -123.085]), near: await one("test-fr-near", "Test Bowl", [49.405, -123.193], [49.402, -123.19]) };
+      });
+      if (!/Backcountry line/.test(r.far) || /In the ski area/.test(r.far)) throw new Error(`a line 5 km from any lift reads: ${r.far.slice(0, 160)}`);
+      if (!/In the ski area/.test(r.near)) throw new Error(`a line by a resort's lift reads: ${r.near.slice(0, 160)}`);
+    }, 500);
   }
 
   // Map buttons: Layers, then 3D (on and off).
