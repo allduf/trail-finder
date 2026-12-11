@@ -3543,8 +3543,9 @@ async function rideSurvivesCheck() {
   {
     const mt = (await readFile(join(root, "moto.js"), "utf8")).replace(/\s+/g, " ");
     const gt = (await readFile(join(root, "go-there.js"), "utf8")).replace(/\s+/g, " ");
-    if (!/async function rerouteFrom[^]*?keepIdx\(r\.line, ?r\.pts\)[^]*?closuresOf\(nr/.test(mt)) problems.push("moto.js: an off-route re-route must keep the points ahead (keepIdx) and check closures");
-    if (!/const whereText[^;]*?const p ?= ?you \?/.test(mt)) problems.push("moto.js: Send my location must use the live position first");
+    const rr = (mt.split("async function rerouteFrom")[1] || "").split(/function box\(/)[0];
+    if (!/keepIdx\(r\.line, ?r\.pts\)[^]*?closuresOf\(nr/.test(rr)) problems.push("moto.js: an off-route re-route must keep the points ahead (keepIdx) and check closures");
+    if (!/const whereText[^]{0,900}?const p ?= ?riding && moveP \? moveP : you \?/.test(mt)) problems.push("moto.js: Send my location must use the live position (the ride's own fix while riding, else the map dot)");
     if (!/st\.here ?= ?null;[^]{0,200}st\.stops ?= ?\[\{ ?me: ?true, ?ll: ?null/.test(gt)) problems.push("go-there.js: Directions must clear the old position before making the start stop");
   }
   // native-gps.js: release() stops the app's GPS only when it still runs and no ride is recording on the page.

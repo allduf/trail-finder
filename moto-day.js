@@ -73,7 +73,7 @@
   function open(o = {}) {
     if (H.toPanel) H.toPanel();
     if (o.from && o.from.ll) from = { ll: [+o.from.ll[0], +o.from.ll[1]], name: o.from.name || "" };
-    else if (!from || (!busy && !loops.length && !from.typed)) startHere();   // where you are now, not where the card was first opened (ADV bug hunt T4, 2026-12-11)
+    else if (!from || (from.me && !busy && !loops.length)) startHere();   // where you are now, not where the card was first opened (ADV bug hunt T4, 2026-12-11)
     render();
     const el = $("mtDay");
     if (el && H.showCard) H.showCard(el);

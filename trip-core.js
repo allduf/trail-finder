@@ -325,7 +325,7 @@ ${P} .tp-photoadd { display: flex; justify-content: center; margin-top: 6px; pad
   // With no id, the same name AND the same length: two planned Moto routes both called "Whistler to Pemberton" (or "My
   // adventure route") but ridden different ways are two lines, the second no longer replacing the first (ADV bug hunt
   // T1, 2026-12-11).
-  const sameLine = (a, b) => (a.rid ? a.rid === b.rid : a.tour ? a.tour === b.tour : !b.rid && !b.tour && a.name === b.name && !(a.km > 0 && b.km > 0 && Math.abs(a.km - b.km) > 0.5));
+  const sameLine = (a, b) => (a.rid ? a.rid === b.rid : a.tour ? a.tour === b.tour : !b.rid && !b.tour && a.name === b.name && !(a.km > 0 && b.km > 0 && Math.abs(a.km - b.km) > Math.max(1, 0.03 * Math.max(a.km, b.km))));   // 3%: a stored line is thinned, the offered one is the router's length
   function addLine(t, x) {
     const ls = x.ls.map(thin).filter((l) => l.length > 1);
     if (!ls.length) return;

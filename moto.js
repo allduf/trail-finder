@@ -964,12 +964,12 @@ body:not(.sport-moto) .mt-flybar { display: none !important; }
     // GEM, ECMWF and GFS give no top-centimetre soil moisture, so the three-model answer comes back without it and mud
     // was read from rain alone while the card spoke of "wet soil" (ADV bug hunt M6, 2026-12-11). Soil comes from the
     // map's one-model call (Open-Meteo's own pick, the same as the mud squares and MTB's loam), named on the card.
-    const oneP = weatherAt([c]).then((a) => a[0], () => null);
+    const oneP = () => weatherAt([c]).then((a) => a[0], () => null);
     const w = await window.tfWx.getChecked(`https://api.open-meteo.com/v1/forecast?${p}`, 15000).catch(() => null);
-    if (!w || !w.hourly) return oneP;
+    if (!w || !w.hourly) return oneP();
     const sm = w.hourly.soil_moisture_0_to_1cm;
     if (!sm || !sm.some((v) => v != null)) {
-      const one = await oneP;
+      const one = await oneP();
       const o = one && one.hourly && one.hourly.soil_moisture_0_to_1cm;
       w.hourly.soil_moisture_0_to_1cm = o && one.hourly.time.length === w.hourly.time.length ? o.slice() : w.hourly.time.map(() => null);
       w.soilOne = !!(o && one.hourly.time.length === w.hourly.time.length);
@@ -2406,10 +2406,12 @@ body:not(.sport-moto) .mt-flybar { display: none !important; }
       line: encode6(route.line), parts: route.parts.map((x) => [x.name, x.say, x.text, x.a, x.b, +(x.km || 0).toFixed(2)]), time: route.time,
       ...(route.file ? { file: 1, ends: route.pts.slice(0, 2), wpts: (route.wpts || []).slice(0, 60) } : {}) };
     const replaced = saved.filter((x) => x.name === entry.name).map((x) => x.id);   // same name: the new one takes its place
+    const next = [entry, ...saved.filter((x) => x.name !== entry.name)].slice(0, 40);
+    store.set("motoRoutes", next);
+    // Storage full: nothing changes (no route dropped here or on other devices) and it says so; "Saved" was said anyway (R16).
+    if ((store.get("motoRoutes", [])[0] || {}).id !== entry.id) { hint("Couldn't save: this phone's storage for the app is full. Remove a saved route or offline map, then try again."); return; }
+    saved = next;
     if (replaced.length && window.tfAccount && window.tfAccount.gone) window.tfAccount.gone("motoRoutes", replaced);
-    saved = [entry, ...saved.filter((x) => x.name !== entry.name)].slice(0, 40);
-    store.set("motoRoutes", saved);
-    if ((store.get("motoRoutes", [])[0] || {}).id !== entry.id) { hint("Couldn't save: this phone's storage for the app is full. Remove a saved route or offline map, then try again."); return; }   // "Saved" was said anyway (R16)
     if (entry.name !== route.name) route.nameOf = null;   // a typed name shows as typed, in French too (R11)
     route.name = entry.name;
     hint(`Saved "${entry.name}". Find it under Saved routes.`); window.tfHappy && window.tfHappy("moto route");
@@ -2615,6 +2617,7 @@ ${route.line.map((p) => `<trkpt lat="${p[0].toFixed(6)}" lon="${p[1].toFixed(6)}
   });
   function renderStops(quiet) {
     const el = $("mtNear"), at = you ? [you.lat, you.lon] : (() => { const c = map.getCenter(); return [c.lat, c.lng]; })();
+    const fold = quiet && el.querySelector(".mt-fold"), wasOpen = !!(fold && fold.open), top = el.scrollTop;   // a redraw on a GPS fix keeps Camping rules open
     const f = nearest(listOf("fuel"), at[0], at[1], 4, 300), c = nearest(campsAll(), at[0], at[1], 5, 80), h = nearest(listOf("hot"), at[0], at[1], 2, 120);
     el.hidden = false; el.dataset.k = "stops";
     el.innerHTML = `<header>${svg(IC.fuel)}<h3>Fuel &amp; camp ${you ? "near you" : "here"}</h3></header>
@@ -2626,6 +2629,7 @@ ${route.line.map((p) => `<trkpt lat="${p[0].toFixed(6)}" lon="${p[1].toFixed(6)}
     el.querySelector("[data-fill]").onclick = () => { filledUp(); renderStops(); };
     el.querySelectorAll("[data-ll]").forEach((x) => (x.onclick = () => { const [la, lo] = x.dataset.ll.split(",").map(Number); if (phone() && window.tfSnapTo) window.tfSnapTo("peek"); map.setView([la, lo], Math.max(map.getZoom(), 12)); }));
     if (!quiet) showCard(el);
+    else { const nf = el.querySelector(".mt-fold"); if (nf && wasOpen) nf.open = true; el.scrollTop = top; }
   }
   // Fuel & camp adds its layers to the ones the rider has on, and a second tap takes back only what it added (ADV
   // review U2, 2026-12-08: it replaced the rider's Layers setup, closures included, with no way back).
@@ -3162,7 +3166,9 @@ ${route.line.map((p) => `<trkpt lat="${p[0].toFixed(6)}" lon="${p[1].toFixed(6)}
   const whereText = () => {
     // The live position first: moveP is the last spot the check-in alarm saw while recording, and it stayed after the
     // ride ended, so the text could carry where the last ride stopped with today's time (ADV bug hunt R3, 2026-12-11).
-    const p = you ? [you.lat, you.lon] : window.tfRide && window.tfRide.riding() ? moveP : null;
+    // While a ride records, its own fixes (moveP) are the live ones: the map dot may be off or stale then.
+    const riding = window.tfRide && window.tfRide.riding();
+    const p = riding && moveP ? moveP : you ? [you.lat, you.lon] : null;
     if (!p) return null;
     return `My location (Trail Finder, ${new Date().toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}): https://maps.google.com/?q=${p[0].toFixed(5)},${p[1].toFixed(5)}`;
   };
