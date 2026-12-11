@@ -3537,6 +3537,16 @@ async function rideSurvivesCheck() {
     if (!/max\(CheckInAlarm\.moveM,\s*l\.horizontalAccuracy/.test(ck)) problems.push("iPhone: a check-in move must count only past the fixes' accuracy");
     if (!/Math\.max\(CK_MOVE_M,\s*l\.getAccuracy\(\)/.test(eng)) problems.push("Android: a check-in move must count only past the fixes' accuracy");
   }
+  // ADV bug hunt 2026-12-11, page side: R1 a re-route keeps the planned points still ahead (middle points are "via",
+  // one leg, so legAt never held them); R3 Send my location uses the live position, not the last ride's stop; R5
+  // Directions locates again each time (the start stop was made from the last use's spot).
+  {
+    const mt = (await readFile(join(root, "moto.js"), "utf8")).replace(/\s+/g, " ");
+    const gt = (await readFile(join(root, "go-there.js"), "utf8")).replace(/\s+/g, " ");
+    if (!/async function rerouteFrom[^]*?keepIdx\(r\.line, ?r\.pts\)[^]*?closuresOf\(nr/.test(mt)) problems.push("moto.js: an off-route re-route must keep the points ahead (keepIdx) and check closures");
+    if (!/const whereText[^;]*?const p ?= ?you \?/.test(mt)) problems.push("moto.js: Send my location must use the live position first");
+    if (!/st\.here ?= ?null;[^]{0,200}st\.stops ?= ?\[\{ ?me: ?true, ?ll: ?null/.test(gt)) problems.push("go-there.js: Directions must clear the old position before making the start stop");
+  }
   // native-gps.js: release() stops the app's GPS only when it still runs and no ride is recording on the page.
   const vm = await import("node:vm");
   const src = await readFile(join(root, "native-gps.js"), "utf8");

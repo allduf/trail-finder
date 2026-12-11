@@ -278,7 +278,7 @@
     }).join("");
     return `${days}
       ${none.length ? `<p class="sk-note">${gas.length || ev.length ? `<b>${none.map((r) => esc(r.n)).join(", ")}</b>: no bike picked, so not checked against a range.` : "Add your bikes under Riders and bikes (optional) to check these gaps against each bike's range."}</p>` : ""}
-      ${ev.length ? `<p class="sk-note">${ev.map((r) => esc(r.n)).join(", ")}: electric, and chargers aren't mapped here: check them yourself.</p>` : ""}
+      ${ev.length ? `<p class="sk-note">${ev.map((r) => esc(r.n)).join(", ")}: electric, and chargers aren't mapped here.</p>` : ""}
       <p class="sk-note">${over ? "Red: a stretch longer than that bike's range with 20% of the tank left. " : ""}Gas stations as mapped on OpenStreetMap, within 1.5 km of the route: a station can be closed, seasonal, card-only or out of fuel. Ranges and litres are estimates.</p>`;
   }
   // The gas stations come with Moto's data (ca/moto/fuel.json): the check redraws once they're in.
