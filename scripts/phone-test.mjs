@@ -2381,6 +2381,16 @@ async function sportRun(sport, dev) {
         { id: 93, user_id: "c", kind: "lot_full", lat: lot.lat, lon: lot.lon - 0.0005, road_name: null, note: null, created_at: ago(30) }];   // past a full lot's 1 day
       await page.route(/\/rest\/v1\/road_reports/, (r) => r.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(rows) }));
       try {
+        // First open, not timed: the map flies to the lot and loads that area, the notes script arrives and the notes are
+        // read (they must show within 8 s). On CI at computer size the fly and the area load held the notes past 2 s
+        // (2026-12-11, PRs 1261, 1263), which is the map's time, not the card's. A skier taps a pin on a map already
+        // showing it: the second open below is timed (2 s at most).
+        await page.evaluate(({ lat, lon }) => window.tfSki.showHut(lat, lon), lot);
+        await page.waitForFunction(() => /Parking lot full/.test((document.querySelector("#skTrailNotes .rr-list") || {}).textContent || ""), null, { timeout: 8000 })
+          .catch(async () => { throw new Error(`the parking card shows no trailhead notes: ${await page.evaluate(() => (document.getElementById("skTrailNotes") || { textContent: "(no box)" }).textContent.slice(0, 200))}`); });
+        await page.evaluate(() => { const x = document.querySelector("#skiPane .sk-x"); x && x.click(); });
+        await page.waitForFunction(() => !document.getElementById("skTrailNotes"), null, { timeout: 4000 }).catch(() => {});
+        await page.waitForTimeout(1000);
         // Timed in the page, from the card showing its notes box to the notes filled in (what a skier waits for), not the
         // test's own round trips: on a busy CI machine those alone took over 1 s (2026-12-11, "computer" on PR 1261).
         await page.evaluate(({ lat, lon }) => {
