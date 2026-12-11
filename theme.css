@@ -7,6 +7,7 @@
   --muted: #5d6a61;
   --line: #e2ddd1;
   --chip: #ebe7dc;
+  --sw-off: color-mix(in srgb, var(--fg) 18%, transparent);   /* every Layers switch when off, shared and each sport's own (2026-12-10) */
   --accent: #2b6a4b;          /* forest: links, selected, focus */
   --accent-fg: #ffffff;
   --cta: #c4ee62;             /* lime: the main action buttons */
@@ -336,7 +337,7 @@ body.sport-alt .layers-menu .lm-colours { display: none; }
 .map-tools .layers-menu .lm-tiles .t-topo { background: repeating-radial-gradient(circle at 70% 30%, #e7ecd8 0 5px, #c9b98f 5px 6px); color: #15211a; }
 .map-tools .layers-menu .lm-tiles .t-sat { background: radial-gradient(circle at 30% 30%, #6b7d4c, #2f3d24); color: #fff; }
 .map-tools .layers-menu .lm-tiles span { background: rgba(0, 0, 0, .0); }
-.map-tools .layers-menu .lm-overlays button::after { content: ""; width: 38px; height: 22px; padding: 0; border-radius: 999px; flex: none; background: color-mix(in srgb, var(--fg) 18%, transparent) radial-gradient(circle at 11px 11px, #fff 8px, transparent 8.5px); }
+.map-tools .layers-menu .lm-overlays button::after { content: ""; width: 38px; height: 22px; padding: 0; border-radius: 999px; flex: none; background: var(--sw-off) radial-gradient(circle at 11px 11px, #fff 8px, transparent 8.5px); }
 .map-tools .layers-menu .lm-overlays button.on::after { content: ""; background: #2f8a3e radial-gradient(circle at 27px 11px, #fff 8px, transparent 8.5px); }
 .map-tools .layers-menu .lm-overlays button { background: transparent; border: 0; border-bottom: 1px solid var(--line); border-radius: 0; padding: 10px 2px; color: var(--fg); }
 #layersMenu .lm-overlays button, #layersMenu .lm-overlays button.on, #layersMenu .lm-overlays button[aria-pressed="true"] { background: transparent; border-color: var(--line); color: var(--fg); box-shadow: none; }
