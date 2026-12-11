@@ -2346,6 +2346,44 @@ async function sportRun(sport, dev) {
     await wait(300);
   }
 
+  // Skiing bug hunt 2026-12-10 (G5): Rogers Pass, uphill, freeride, slackcountry, heli and cat skiing.
+  if (sport === "ski") {
+    // Rogers Pass (rogers.js): a status file 3 days old with no end time showed its areas "open" as today's (the status
+    // was read once per app open, and live() only looked at validUntil); "a.m.." after a time. Stand-in status files
+    // shaped like data/rogers-status.json: an old one, then today's after the app comes back to the screen 16 min later.
+    await step(p, sport, "Rogers Pass: an old status isn't today's, and it's read again", async () => {
+      await page.waitForFunction(() => !!(window.tfRogers && document.getElementById("rogersBtn")), null, { timeout: 15000 });
+      const r = await page.evaluate(async () => {
+        const pt = (t) => new Intl.DateTimeFormat("en-CA", { timeZone: "America/Vancouver", year: "numeric", month: "2-digit", day: "2-digit" }).format(t);
+        const ring = [51.32, -117.55, 51.32, -117.49, 51.28, -117.49, 51.28, -117.55, 51.32, -117.55];
+        const mk = (d, o) => ({ source: "Parks Canada", day: pt(d), posted: true, summer: false, validFrom: new Date(d - 3600e3).toISOString(), ...o,
+          areas: [{ id: "Area:test", name: "Test Area", block: "Test Area", group: "R", open: true, parent: null, center: [51.30, -117.52], rings: [ring] }], parking: [{ id: "Lot:test", name: "Test Lot", open: true, lat: 51.30, lon: -117.52 }] });
+        const end = new Date(); end.setHours(31, 0, 0, 0);   // 7 am tomorrow: reads "a.m."
+        const old = mk(Date.now() - 3 * 864e5, { checkedAt: new Date(Date.now() - 3 * 864e5).toISOString() });
+        const now = mk(Date.now(), { validUntil: end.toISOString(), checkedAt: new Date(Date.now() - 4 * 3600e3).toISOString() });
+        let serve = old; const real = window.fetch, card = () => (document.getElementById("rpCard") || {}).textContent || "", out = {};
+        const until = async (f) => { for (let i = 0; i < 150 && !f(); i++) await new Promise((res) => setTimeout(res, 100)); };
+        window.fetch = (u, o) => (/data\/rogers-status\.json/.test(String(u)) ? Promise.resolve(new Response(JSON.stringify(serve), { headers: { "content-type": "application/json" } })) : real(u, o));
+        const b = document.getElementById("rogersBtn"), was = b.getAttribute("aria-pressed") === "true";
+        try {
+          window.tfLeaflet.setView([51.30, -117.52], 12, { animate: false });
+          if (!was) b.click();
+          await until(() => window.tfRogers.areaAt(51.30, -117.52) && /Rogers Pass today\s*\S/.test(card()) && !/Loading/.test(card()));
+          out.oldArea = window.tfRogers.areaAt(51.30, -117.52); out.oldCard = card();
+          serve = now; const n = Date.now; Date.now = () => n() + 16 * 60e3;
+          try { document.dispatchEvent(new Event("visibilitychange")); } finally { Date.now = n; }
+          await until(() => /Parks Canada posted it/.test(card()));
+          out.newArea = window.tfRogers.areaAt(51.30, -117.52); out.newCard = card();
+        } finally { window.fetch = real; if (!was && b.getAttribute("aria-pressed") === "true") b.click(); }
+        return out;
+      });
+      const flat = (t) => (t || "").replace(/\s+/g, " ").slice(0, 220);
+      if (!r.oldArea || r.oldArea[0].open || !/hasn't reached the app yet/.test(r.oldCard)) throw new Error(`a 3-day-old status counts as today's: ${JSON.stringify(r.oldArea)} ${flat(r.oldCard)}`);
+      if (!r.newArea || !r.newArea[0].open || !/Parks Canada posted it/.test(r.newCard)) throw new Error(`today's status wasn't read again when the app came back: ${flat(r.newCard)}`);
+      if (/\.\./.test(r.oldCard + r.newCard) || /\b(undefined|NaN|null)\b/.test(r.oldCard + r.newCard)) throw new Error(`the card reads: ${flat(r.newCard)}`);
+    }, 500);
+  }
+
   // Map buttons: Layers, then 3D (on and off).
   if (await visible(page, "#layersBtn")) {
     await step(p, sport, "Layers", () => tap(page, "#layersBtn"));
