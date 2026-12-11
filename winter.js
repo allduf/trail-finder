@@ -1023,7 +1023,7 @@ body:not(.sport-ski) details.legend.sk-key { display: none !important; }
   // Greys and blues, never the danger colours or a green all-clear (alex 2026-12-11, avalanche audit Q1): the line shows
   // slope angle, not Avalanche Canada's rating. Same in ski-route.js CLS.
   const SAFE_CLS = {
-    ok: { color: "#9aa5b1", label: "Gentle ground" }, mid: { color: "#4dabf7", label: "25° to 30°" }, steep: { color: "#1b3a8c", label: "30°+ slope" },
+    ok: { color: "#b8c2cc", label: "Gentle ground" }, mid: { color: "#4dabf7", label: "25° to 30°" }, steep: { color: "#1b3a8c", label: "30°+ slope" },
   };
   // A way found before 2026-11-11 kept "under steep slopes" and "terrain trap" pieces, which aren't shown any more (alex:
   // "the data is not accurate enough"): it's found again.

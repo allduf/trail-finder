@@ -79,7 +79,7 @@
         if (t.way && t.way.src === "auto" && t.way.v !== WAY_V) { t.way = null; t.wayFail = ""; }
         // The way in is a planned route: found by itself only once the tour planning risks were accepted (risk.js
         // tfRiskOk("avy"), as Plan a tour); before that, a button asks first (2026-12-11 audit).
-        if (!t.way && !/^(noroad|water)$/.test(t.wayFail || "")) { if (!window.tfRiskAccepted || window.tfRiskAccepted("avy")) findWay(t); else t.wayFail = "risk"; }
+        if (!t.way && !/^(noroad|water)$/.test(t.wayFail || "")) { if (!window.tfRiskAccepted || window.tfRiskAccepted("avy")) findWay(t); else { t.wayFail = "risk"; if (cur() === t) renderWay(); } }
         E.loadDays(t);
         loadTours(t).then(() => movePicks(t));
       },
@@ -255,6 +255,7 @@
     return { snap: { at: Date.now(), rows, before, end, ele: Math.round(ele || w.elevation || 0), example: S.example(), check } };
   }
   // A time on the page, in the page's language (trip-core.js when() stays English: it also goes into texts shared out).
+  const dayL = (date) => new Date(date + "T12:00").toLocaleDateString(window.tfLang && window.tfLang.lang === "fr" ? "fr-CA" : "en-CA", { weekday: "short", month: "short", day: "numeric" });   // dayWord in the page's language
   const whenL = (v) => new Date(v).toLocaleString(window.tfLang && window.tfLang.lang === "fr" ? "fr-CA" : "en-CA", { weekday: "short", month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
   // A cabin in Japan: its ratings are the Japan Avalanche Network's (winter.js inJapan's box), never Avalanche Canada's.
   const jpHut = (t) => { const la = t.hut.lat, lo = t.hut.lon; return la > 24 && la < 46.5 && lo > 122 && lo < 146.5; };
@@ -278,7 +279,7 @@
     const far = v.rows.some((r) => r.code == null && r.date > v.end);
     return `${b ? `<p class="sk-note">Before you go in (${b.n} days): ${b.snow >= 0.5 ? `<b>${Math.round(b.snow)} cm of new snow</b>` : "no new snow"}, wind up to ${Math.round(b.wind)} km/h.</p>` : ""}
       <ul class="tp-days">${rows}</ul>
-      <p class="sk-note">${v.old ? `<b>Saved forecast from ${esc(whenL(v.at))}</b> <span>(no signal now).</span> ` : v.at ? `<span>${`Checked ${esc(whenL(v.at))}${t.autoAt && Math.abs(t.autoAt - v.at) < 60000 ? " (updated by itself)" : ""}`.replace(/\.$/, "")}.</span> ` : ""}<span>Weather forecast at the cabin (${fmtM(v.ele)})${far ? `, about a week ahead: come back from ${esc(dayWord(addDays(t.date, -7)))} for the first day` : ""}${v.check && window.tfWx && window.tfWx.noteHtml ? "" : " (Open-Meteo, an estimate)"}.</span> <span>Avalanche danger on the way in, from ${jpHut(t) ? "the Japan Avalanche Network" : "Avalanche Canada"}${v.example ? " (example forecast)" : ""}${t.way ? `, with the Avaluator light for its terrain${v.rows.some((r) => r.gaps) ? " on days every band on the way is rated" : ""}` : ""}.</span> <span>Check ${jpHut(t) ? "nadare.jp" : "avalanche.ca"} the morning you go.</span></p>${v.check && window.tfWx && window.tfWx.noteHtml ? window.tfWx.noteHtml({ check: v.check }, { cls: "sk-note" }) : ""}`;
+      <p class="sk-note">${v.old ? `<b>Saved forecast from ${esc(whenL(v.at))}</b> <span>(no signal now).</span> ` : v.at ? `<span>${`Checked ${esc(whenL(v.at))}${t.autoAt && Math.abs(t.autoAt - v.at) < 60000 ? " (updated by itself)" : ""}`.replace(/\.$/, "")}.</span> ` : ""}<span>Weather forecast at the cabin (${fmtM(v.ele)})${far ? `, about a week ahead: come back from ${esc(dayL(addDays(t.date, -7)))} for the first day` : ""}${v.check && window.tfWx && window.tfWx.noteHtml ? "" : " (Open-Meteo, an estimate)"}.</span> <span>Avalanche danger on the way in, from ${jpHut(t) ? "the Japan Avalanche Network" : "Avalanche Canada"}${v.example ? " (example forecast)" : ""}${t.way ? `, with the Avaluator light for its terrain${v.rows.some((r) => r.gaps) ? " on days every band on the way is rated" : ""}` : ""}.</span> <span>Check ${jpHut(t) ? "nadare.jp" : "avalanche.ca"} the morning you go.</span></p>${v.check && window.tfWx && window.tfWx.noteHtml ? window.tfWx.noteHtml({ check: v.check }, { cls: "sk-note" }) : ""}`;
   }
 
   // ---------- day tours from the cabin ----------

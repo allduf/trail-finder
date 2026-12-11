@@ -6,11 +6,11 @@
   R.push([/^today: danger (\d) (Low|Moderate|Considerable|High|Extreme)(?: (in the alpine|in the treeline|below treeline))? on (simple|challenging|complex) terrain\.$/, function (m, n, r, b, c) {
     return "aujourd'hui : danger " + n + " " + { Low: "Faible", Moderate: "Modéré", Considerable: "Considérable", High: "Élevé", Extreme: "Extrême" }[r] + (b ? " " + { "in the alpine": "en alpin", "in the treeline": "à la limite forestière", "below treeline": "sous la limite forestière" }[b] : "") + " sur terrain " + { simple: "simple", challenging: "exigeant", complex: "complexe" }[c] + "."; }]);
   // The cabin trip's note under its days (cabin-trip.js daysHtml), sentence by sentence.
-  R.push([/^Saved forecast from (.+)$/, function (m, d) { return "Prévision enregistrée du " + d; }]);
+  R.push([/^Saved forecast from ((?:lun|mar|mer|jeu|ven|sam|dim)\. .+)$/, function (m, d) { return "Prévision enregistrée du " + d; }]);
   R.push([/^\(no signal now\)\.$/, "(aucun signal en ce moment)."]);
-  R.push([/^Checked (.+?)( \(updated by itself\))?\.$/, function (m, d, u) { return "Vérifiée " + d + (u ? " (mise à jour d'elle-même)" : "") + "."; }]);
+  R.push([/^Checked ((?:lun|mar|mer|jeu|ven|sam|dim)\. .+?)( \(updated by itself\))?\.$/, function (m, d, u) { return "Vérifiée " + d + (u ? " (mise à jour d'elle-même)" : "") + "."; }]);
   R.push([/^Weather forecast at the cabin \((.+?)\)(?:, about a week ahead: come back from (.+) for the first day)?( \(Open-Meteo, an estimate\))?\.$/, function (m, h, d, o) {
-    return "Prévision météo au refuge (" + h.replace(/(\d),(\d{3})/g, "$1 $2") + ")" + (d ? ", environ une semaine à l'avance : revenez à partir de " + tt(d) + " pour le premier jour" : "") + (o ? " (Open-Meteo, une estimation)" : "") + "."; }]);
+    return "Prévision météo au refuge (" + h.replace(/(\d),(\d{3})/g, "$1 $2") + ")" + (d ? ", environ une semaine à l'avance : revenez à partir du " + d + " pour le premier jour" : "") + (o ? " (Open-Meteo, une estimation)" : "") + "."; }]);
   R.push([/^Avalanche danger on the way in, from (Avalanche Canada|the Japan Avalanche Network)( \(example forecast\))?(, with the Avaluator light for its terrain( on days every band on the way is rated)?)?\.$/, function (m, w, ex, l, all) {
     return "Danger d'avalanche sur le chemin d'accès, " + (w === "Avalanche Canada" ? "d'Avalanche Canada" : "du Japan Avalanche Network") + (ex ? " (prévision d'exemple)" : "") + (l ? ", avec le feu de l'Avaluator pour son terrain" + (all ? " les jours où chaque bande d'altitude du chemin a un indice" : "") : "") + "."; }]);
   R.push([/^Check (avalanche\.ca|nadare\.jp) the morning you go\.$/, "Consultez $1 le matin de votre départ."]);
