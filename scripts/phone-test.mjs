@@ -662,8 +662,14 @@ async function sportRun(sport, dev) {
       // Back as before the step: planning shut, no tour on the map, none kept, the sheet up where the next step's card shows
       // (✓ Done with no point lowers it).
       await page.evaluate(() => { document.getElementById("skPlanBtn").click(); window.confirm = () => true; const c = document.getElementById("skPlanClear"); c && c.click(); localStorage.removeItem("tf:skiTours"); localStorage.removeItem("tf:skiPlanTour"); });
-      await wait(100);
-      await page.evaluate(() => { if (window.tfSnapTo) window.tfSnapTo("half"); });
+      // ✓ Done lowers the sheet a moment later: it is raised again once that has settled, and checked (the next step's card
+      // sat under a lowered sheet otherwise).
+      for (let i = 0; i < 10; i++) {
+        await wait(300);
+        await page.evaluate(() => { if (window.tfSnapTo) window.tfSnapTo("half"); });
+        await wait(300);
+        if (!(await page.evaluate(() => document.getElementById("panel").classList.contains("sheet-peek")))) break;
+      }
     }, 500);
   }
 
@@ -675,7 +681,7 @@ async function sportRun(sport, dev) {
         return r ? r.id : null;
       });
       if (!id) throw new Error("no ski run near Whistler to open");
-      await page.waitForSelector("#skFollow", { timeout: 15000 });
+      await page.waitForSelector("#skFollow", { timeout: 15000 }).catch(async () => { throw new Error(`the run's card showed no Go button: ${await page.evaluate(() => { const s = window.tfSki.trip.selected(), d = document.getElementById("skDetail"); return JSON.stringify({ hid: (() => { const e = document.getElementById("skFollow"), h = []; for (let q = e; q; q = q.parentElement) { const c = getComputedStyle(q); if (c.display === "none" || c.visibility === "hidden") h.push((q.id || q.className || q.tagName) + ":" + c.display + "/" + c.visibility); } return h.join("|") + " body=" + document.body.className + " nav=" + (document.querySelector("#tabbar [aria-current=true]") || {}).dataset?.nav; })(), selected: s && s.id, src: s && s.src, card: d && !d.hidden, sheet: !!document.getElementById("tfRisk"), planning: !!document.querySelector(".leaflet-container.sk-planning"), ride: !!window.tfRide }); })}`); });
       await page.evaluate(() => document.getElementById("skFollow").click());
       await page.waitForSelector("#skFrom:not([hidden]) [data-from=me]", { timeout: 5000 });
       if (!(await page.$("#skFrom [data-from=tap]")) || !(await page.$("#skFrom .ps-in"))) throw new Error("Go shows no Tap the map or search box");

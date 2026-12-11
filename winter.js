@@ -239,6 +239,10 @@ window.tfDragSort = (root, o) => {
     jp: { name: "Japan Avalanche Network", host: "nadare.jp", url: "https://data.nadare.jp/avalanche_informations?locale=en",
       season: "The Japan Avalanche Network posts bulletins for Hakuba, Myoko, Kagura-Tanigawa-Hotaka, Tateyama and Central and SW Hokkaido, from about December to April. Elsewhere in Japan there's none." },
   };
+  // Outside every forecast area in Canada (Mont-Sainte-Anne, pre-launch check 2026-12-11): a map tap said forecasts "run from
+  // about late November to April" in December, as if one were coming, while the Ski page said no area covers the spot.
+  // One sentence everywhere (today.js says the same): no area, so no rating, and that isn't a statement about the danger.
+  const NO_AREA = "No avalanche forecast covers this spot, so no danger rating is shown. That says nothing about the avalanche danger here.";
   const avySite = (lat, lon) => AVY_SITE[lat != null && inJapan(lat, lon) ? "jp" : "ca"];
   const siteLink = (x) => `<a href="${x.url}" target="_blank" rel="noopener">${x.name}</a>`;
   // JAN rates the conditions this morning, not a forecast: said on every card that shows one.
@@ -2147,7 +2151,7 @@ body:not(.sport-ski) details.legend.sk-key { display: none !important; }
     let html = `<h4 class="tut-h"><span>Avalanche${f ? `: ${esc(f.title || area.name)}` : ""}</span>${window.tfTutorials && window.tfTutorials.has ? window.tfTutorials.button(["avalanche-map", "avalanche-why"], "Watch how it works", { small: true }) : ""}</h4>`;
     if (example) html += `<div class="av-warn">EXAMPLE, not a real forecast.</div>`;
     else html += staleWarn(f, site);
-    if (!f || (!d && !isEarly(f))) html += `<p>No avalanche forecast here right now. ${site.season} ${link}</p>`;
+    if (!f || (!d && !isEarly(f))) html += (area || site !== AVY_SITE.ca ? `<p>No avalanche forecast here right now. ${site.season} ${link}</p>` : `<p>${NO_AREA} ${link}</p>`);
     else {
       const expired = fcExpired(f);
       const on = info ? bandKm(info, area.bands) : null, crossed = on ? bandsOnRoute(info, area.bands, on) : null;
@@ -2812,7 +2816,7 @@ body:not(.sport-ski) details.legend.sk-key { display: none !important; }
       const none = !dgList.length ? "No forecast here today" : fcExpired(fc) ? "Forecast expired" : condDay === 0 && fIdx < 0 && D.date < (dgList[0].date || "") ? "No forecast here today" : fIdx < 0 ? "Not forecast yet"
         : dg && dg.gaps && dg.gaps.length ? noWords(dg.d, dg.gaps) : "No rating";
       const site = avySite(info.top.lat, info.top.lon);
-      avTile = tile("skAvy", CGREY, "Avalanche", none, [{ m: !dgList.length ? site.season : `Check ${site.host} before you go.` }]);
+      avTile = tile("skAvy", CGREY, "Avalanche", none, [{ m: !dgList.length ? (site === AVY_SITE.ca && !areaAt(info.top.lat, info.top.lon) ? NO_AREA : site.season) : `Check ${site.host} before you go.` }]);
     } else {
       const g = selGroup || [cond.r], pre = cond.r.src === "plan" || cond.r.src === "trip" ? null : groupTerrain(g);
       const official = g.find((x) => x.ates && x.ates.cls >= 1 && x.ates.cls <= 3)?.ates;
@@ -4536,7 +4540,7 @@ body:not(.sport-ski) details.legend.sk-key { display: none !important; }
     if (example) html += `<div class="av-warn">EXAMPLE, not a real forecast.</div>`;
     else html += staleWarn(f, site);
     const expired = fcExpired(f);
-    if (!f || !f.days || !f.days.length || expired) return html + `<p class="sk-note"><span>${where}.</span> <span>Band heights are an estimate.</span></p><p>No avalanche forecast here right now${expired ? " (the last one has expired)" : ""}. ${site.season} ${link}</p>${jpAlerts(lat, lon)}${localHtml(a, lat, lon)}`;
+    if (!f || !f.days || !f.days.length || expired) return html + `<p class="sk-note"><span>${where}.</span> <span>Band heights are an estimate.</span></p><p>${a || site !== AVY_SITE.ca ? `No avalanche forecast here right now${expired ? " (the last one has expired)" : ""}. ${site.season}` : NO_AREA} ${link}</p>${jpAlerts(lat, lon)}${localHtml(a, lat, lon)}`;
     const d = dayOf(f), r = (d && d[band]) || 0;
     // The light: this band's rating, or on Challenging or Complex ground the day's highest (chartOf).
     const cd = r ? chartOf({ r, band, all: T.dangerIn(d, bands, g.e, g.e).all }, cls.c) : null, li = cd ? T.light(cd.r, cls.c) : -1;
@@ -5394,7 +5398,7 @@ body:not(.sport-ski) details.legend.sk-key { display: none !important; }
       const reps = minData ? (minData.reports || []).filter((m) => map.distance([m.lat, m.lon], c) <= 40000) : [];
       const seen = reps.filter((m) => m.av && m.av.seen).length;
       const days = (minData && minData.days) || 14, nm = nb ? (nb.a.forecast.title || nb.a.name) : "";
-      const msg = [`No avalanche forecast covers this spot.`,
+      const msg = [NO_AREA,
         nb && (r ? `The nearest is ${nm}, ${uKm(nb.km, 0)} away (${DANGER[r].label.replace(/^\d /, "").toLowerCase()} at its worst today): snow and danger can be very different here.`
           : `The nearest is ${nm}, ${uKm(nb.km, 0)} away: snow and danger can be very different here.`),
         minData && (reps.length ? `${reps.length} rider report${reps.length === 1 ? "" : "s"} within ${uKm(40, 0)} in the last ${days} days${seen ? `, ${seen} with avalanches` : ""}.` : `No rider reports within ${uKm(40, 0)} in the last ${days} days.`)].filter(Boolean).map((x) => `<span>${esc(x)}</span>`).join(" ") + ` <a href="https://avalanche.ca/map" target="_blank" rel="noopener">Check avalanche.ca</a>`;
