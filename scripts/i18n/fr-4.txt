@@ -1,8 +1,8 @@
 # Japan in Skiing (camper.js, ski-areas.js, winter.js), 2026-10-30
-Camper stops (Japan) ||| Arrêts camping-car (Japon)
+Camper stops (Japan) ||| Haltes pour VR (Japon)
 Michi-no-eki (roadside station) ||| Michi-no-eki (halte routière)
 Expressway service or parking area ||| Aire de service ou de repos d'autoroute
-RV park ||| Aire pour camping-cars
+RV park ||| Terrain pour VR
 Campsite ||| Camping
 Onsen or public bath ||| Onsen ou bain public
 Gas station ||| Station-service
@@ -83,23 +83,23 @@ New snow, 12 h ||| Neige fraîche, 12 h
 New snow, 6 h ||| Neige fraîche, 6 h
 Japan: Hokkaido Wilds ski tours and huts in Hokkaido, snow depth at the weather stations, and Japan's official topo map. ||| Japon : sorties de ski et refuges de Hokkaido Wilds à Hokkaido, épaisseur de neige aux stations météo et carte topo officielle du Japon.
 Zoom in to save: from this far out, even the smallest square is too much ||| Zoomez pour enregistrer : de si loin, même le plus petit carré est trop grand
-3D map: uses less memory when you leave the app or go back to the flat map, and the snow forecast redraws more calmly, to stop the 3D restarts on iPhone. ||| Carte 3D : utilise moins de mémoire quand vous quittez l'app ou revenez à la carte à plat, et la prévision de neige se redessine plus calmement, pour éviter les redémarrages de la 3D sur iPhone.
+3D map: uses less memory when you leave the app or go back to the flat map, and the snow forecast redraws more calmly, to stop the 3D restarts on iPhone. ||| Carte 3D : utilise moins de mémoire quand vous quittez l'appli ou revenez à la carte à plat, et la prévision de neige se redessine plus calmement, pour éviter les redémarrages de la 3D sur iPhone.
 Closest to prime right now ||| Les plus proches du loam parfait en ce moment
 Parts of this trail are rated differently ||| Des parties de ce sentier ont des niveaux différents
 Prime loam: when no trail is prime, it now lists the trails closest to prime instead of an empty list, and a trail rated differently along its length shows the whole range (Blue to Black) everywhere. ||| Loam parfait : quand aucun sentier n'est parfait, la liste montre maintenant les sentiers les plus proches du loam parfait au lieu d'une liste vide, et un sentier noté différemment sur sa longueur montre tout l'éventail (Bleu à Noir) partout.
 Skiing: Whistler webcams no longer pile up in the village, Ski touring lists real tours before plain loops, smaller phones fit the sheet better, map buttons are easier to tap, and Skiing opens faster by skipping bike trail files. ||| Ski : les webcams de Whistler ne s’empilent plus au village, Ski de randonnée montre les vraies randonnées avant les simples boucles, les petits téléphones affichent mieux le panneau, les boutons de la carte sont plus faciles à toucher, et le ski s’ouvre plus vite sans charger les fichiers de sentiers de vélo.
-Press Go to search every place with that name. ||| Appuyez sur Go pour chercher tous les endroits de ce nom.
-Not in the list? Press Go to search every place. ||| Pas dans la liste? Appuyez sur Go pour chercher partout.
+Press Go to search every place with that name. ||| Appuyez sur Aller pour chercher tous les endroits de ce nom.
+Not in the list? Press Go to search every place. ||| Pas dans la liste? Appuyez sur Aller pour chercher partout.
 Cold water: fish slow and deep, midday is best ||| Eau froide : pêchez lentement et en profondeur, le milieu de la journée est le meilleur
-The water is cold this time of year. Trout feed slowly and deep, best in the warmest hours; stocking from months ago still holds fish. Check in-season closures for rivers. ||| L’eau est froide en cette saison. Les truites se nourrissent lentement et en profondeur, surtout aux heures les plus chaudes ; les ensemencements d’il y a quelques mois tiennent encore du poisson. Vérifiez les fermetures en saison pour les rivières.
+The water is cold this time of year. Trout feed slowly and deep, best in the warmest hours; stocking from months ago still holds fish. Check in-season closures for rivers. ||| L’eau est froide en cette saison. Les truites se nourrissent lentement et en profondeur, surtout aux heures les plus chaudes; il reste encore du poisson des ensemencements d’il y a quelques mois. Vérifiez les fermetures en saison pour les rivières.
 Warm water: fish early, late and deep ||| Eau chaude : pêchez tôt, tard et en profondeur
-Summer: lake trout go deep in the heat. Mornings and evenings are best. ||| Été : les truites des lacs descendent en profondeur à la chaleur. Le matin et le soir sont les meilleurs moments.
+Summer: lake trout go deep in the heat. Mornings and evenings are best. ||| Été : les touladis descendent en profondeur à la chaleur. Le matin et le soir sont les meilleurs moments.
 Near you: open rivers and good flows first, then lakes. ||| Près de vous : rivières ouvertes et bons débits d'abord, puis les lacs.
 Near the spot: open rivers and good flows first, then lakes. ||| Près de l'endroit : rivières ouvertes et bons débits d'abord, puis les lacs.
 Near the map: open rivers and good flows first, then lakes. ||| Près de la carte : rivières ouvertes et bons débits d'abord, puis les lacs.
 Hunting, Fishing and Moto: the place search now suggests towns as you type. Fishing: Where to fish today knows the season (cold water, ice likely). Moto: the same campground shows once, and the Sport button says Moto. ||| Chasse, Pêche et Moto : la recherche d’endroits suggère les villes pendant que vous tapez. Pêche : Où pêcher aujourd’hui tient compte de la saison (eau froide, glace probable). Moto : un même camping n’apparaît qu’une fois, et le bouton Sport dit Moto.
 # Google's AI permission card (welcome.js tfAiConsent, More), 2026-11-02
-Use Google's AI? ||| Utiliser l'IA de Google ?
+Use Google's AI? ||| Utiliser l'IA de Google?
 A small copy of your picture, and any words you typed with it, goes to Google's Gemini AI and Google image search to find where it was taken. ||| Une petite copie de votre photo, et les mots que vous avez tapés avec, sont envoyés à l'IA Gemini de Google et à la recherche d'images Google pour trouver où elle a été prise.
 Without it, photo find still uses the spot saved in the photo and the words it can read on your phone. ||| Sans elle, la recherche par photo utilise quand même l'endroit enregistré dans la photo et les mots lus sur votre téléphone.
 Your question goes to Google's Gemini AI so it can understand it. ||| Votre question est envoyée à l'IA Gemini de Google pour qu'elle la comprenne.
@@ -147,7 +147,7 @@ Wrong or not about this trail ||| Faux ou pas à propos de ce sentier
 Dangerous or illegal ||| Dangereux ou illégal
 Shows a person or private info ||| Montre une personne ou des renseignements privés
 Something else ||| Autre chose
-Anything else? (optional) ||| Autre chose ? (facultatif)
+Anything else? (optional) ||| Autre chose? (facultatif)
 Also hide everything from this rider ||| Masquer aussi tout ce que publie cet usager
 Posts several riders report are hidden until they're checked. You can also email trailfinder.help@outlook.com. ||| Les publications signalées par plusieurs usagers sont masquées jusqu'à leur vérification. Vous pouvez aussi écrire à trailfinder.help@outlook.com.
 Send report ||| Envoyer le signalement
@@ -156,7 +156,7 @@ Thanks, your report is in ||| Merci, votre signalement est envoyé
 It will be checked. Posts several riders report stop showing. ||| Il sera vérifié. Les publications signalées par plusieurs usagers ne s'affichent plus.
 Close ||| Fermer
 Show hidden riders again ||| Réafficher les usagers masqués
-Hide everything this rider posts? You can show them again from any trail. ||| Masquer tout ce que publie cet usager ? Vous pourrez le réafficher depuis n'importe quel sentier.
+Hide everything this rider posts? You can show them again from any trail. ||| Masquer tout ce que publie cet usager? Vous pourrez le réafficher depuis n'importe quel sentier.
 Reports aren't set up yet. ||| Les signalements ne sont pas encore prêts.
 Couldn't send it. Try again later. ||| Envoi impossible. Réessayez plus tard.
 3D map on iPhone: it now gives back all its memory while you are in another app, to stop the restarts when you come back. The 3D map redraws for a second or two when you return. ||| Carte 3D sur iPhone : elle libère toute sa mémoire quand vous êtes dans une autre appli, pour éviter les redémarrages au retour. La carte 3D se redessine une ou deux secondes à votre retour.

@@ -13,6 +13,14 @@
       return (d === "1" ? "1er" : d) + " " + MON[mo] + (y ? " " + y : "");
     }).replace(/ to /g, " au ").replace(/ - /g, " au ");
   }
+  // "the last 3 months" / "the last month" in French: "des 3 derniers mois", "du dernier mois" (d = "des" or "dans").
+  function lastP(p, d) {
+    var U = { week: ["semaine", "semaines", "f"], month: ["mois", "mois", "m"], year: ["année", "ans", "f"] };
+    var m = /^(?:(\d+) )?(week|month|year)s?$/.exec(p); if (!m) return (d === "des" ? "des derniers " : "dans les derniers ") + p;
+    var u = U[m[2]];
+    if (m[1] && m[1] !== "1") return (d === "des" ? "des " : "dans les ") + m[1] + (u[2] === "f" && u[1] !== "ans" ? " dernières " : " derniers ") + u[1];
+    return u[2] === "f" ? (d === "des" ? "de la dernière " : "dans la dernière ") + u[0] : (d === "des" ? "du dernier " : "dans le dernier ") + u[0];
+  }
   var DATES = new RegExp("^" + MONRE + " \\d");
   // "Wild turkey, Snowshoe hare, Coyote +6 more": each animal on its own.
   function tl(s) { return s.split(", ").map(function (p) { var n = /^(.+?) \+(\d+)(?: more)?$/.exec(p); return n ? tt(n[1]) + " +" + n[2] + (/ more$/.test(p) ? " autres" : "") : tt(p); }).join(", "); }
@@ -149,7 +157,7 @@
     [/^(\d+) mm of rain \((\d+)% chance\)$/, "$1 mm de pluie ($2 % de risque)"],
     [/^The profile, climb and descent cover the longest joined stretch, (.+) of (.+): the trail's mapped pieces don't all join\.$/, "Le profil, la montée et la descente couvrent le plus long tronçon relié, $1 sur $2 : les morceaux cartographiés du sentier ne se rejoignent pas tous."],
     [/^(high|low) tide (.+), (-?[\d.]+) m$/, function (m, k, t, h) { return "marée " + (k === "high" ? "haute" : "basse") + " " + t + ", " + h.replace(".", ",") + " m"; }],
-    [/^Fish here on (.+)$/, "Pêcher ici pendant $1"],
+    [/^Fish here on (.+)$/, "Pêcher ici le $1"],
     [/^The water of your trip: (.+)$/, "Le plan d'eau de votre voyage : $1"],
     [/^River now: (.+)$/, "Rivière maintenant : $1"],
     [/^Flies for (\w+): (.+)$/, function (m, mo, f) { return "Mouches pour " + tt(mo).toLowerCase() + " : " + f; }],
@@ -173,7 +181,7 @@
     [/^Sleep here: night (\d+) of (.+)$/, function (m, n, t) { return "Dormir ici : nuit " + n + " de " + t; }],
     [/^Start (.+) here$/, function (m, t) { return "Commencer " + t + " ici"; }],
     [/^Where you sleep night (\d+)$/, function (m, n) { return "Où vous dormez la nuit " + n; }],
-    [/^Sleeping bag rated to (-?\d+)°C or (?:warmer|colder)$/, function (m, n) { return "Sac de couchage coté pour " + n + " °C ou plus froid"; }],
+    [/^Sleeping bag rated to (-?\d+)°C or (warmer|colder)$/, function (m, n, w) { return "Sac de couchage coté pour " + n + " °C ou plus " + (w === "warmer" ? "chaud" : "froid"); }],
     [/^Tents? (?:for (\d+) \(about (\d+)\))?, poles and pegs$/, function (m, p, n) { return (p ? "Tentes pour " + p + " (environ " + n + ")" : "Tente") + ", arceaux et piquets"; }],
     [/^Stove and about (\d+) g of fuel$/, function (m, g) { return "Réchaud et environ " + g + " g de combustible"; }],
     [/^Water bottles or a bladder: 2 L( each)?$/, function (m, e) { return "Gourdes ou sac d'hydratation : 2 L" + (e ? " chacun" : ""); }],
@@ -209,7 +217,7 @@
       return WW[w] + " : " + ds.split(", ").map(function (d) { return DJ[d]; }).join(", ") + " (" + a.replace(".", ",") + " à " + b.replace(".", ",") + " " + u + ")"; }],
     [/^Added to your trip to (.+)\.$/, function (m, h) { return "Ajouté à votre séjour : " + tt(h) + "."; }],
     [/^(paid by (.+)|who paid\?)(?: · split with (.+))?$/, function (m, a, by, w) { return (by ? "payé par " + by : "qui a payé?") + (w ? " · partagé avec " + (w === "everyone" ? "tout le monde" : w) : ""); }],
-    [/^Part (\d+) of (\d+) \((north|west) to (south|east)\), a road splits it$/, function (m, i, n, a, b) { var C = { north: "nord", south: "sud", west: "ouest", east: "est" }; return "Partie " + i + " sur " + n + " (du " + C[a] + " au " + C[b] + "), une route le coupe"; }],
+    [/^Part (\d+) of (\d+) \((north|west) to (south|east)\), a road splits it$/, function (m, i, n, a, b) { var C = { north: "nord", south: "sud", west: "ouest", east: "est" }; return "Partie " + i + " sur " + n + " (du " + C[a] + " au " + C[b] + "), une route la coupe"; }],
     [/^added by (.+)$/, function (m, n) { return "ajouté par " + n; }],
     [/^Got it: what you add shows "added by (.+)"\.$/, function (m, n) { return "C'est noté : ce que vous ajoutez affiche « ajouté par " + n + " »."; }],
     [/^(\d+) shared items? (?:has|have) no one yet: tap Who\? beside it\.$/, function (m, n) { return n + (n === "1" ? " article commun n'a" : " articles communs n'ont") + " personne pour l'instant : touchez Qui ? à côté."; }],
@@ -344,8 +352,8 @@
     [/^Recommended size, full detail \((?:about )?(.+)\)\. Bigger saves more ground with less detail$/, function (m, n) { return "Taille recommandée, tous les détails (" + (/^\d/.test(n) ? "environ " : "") + n.replace("under 1 MB", "moins de 1 Mo").replace(" MB", " Mo").replace(" GB", " Go") + "). Plus grand couvre plus de terrain avec moins de détails"; }],
     [/^Biggest square allowed \((?:about )?(.+)\)$/, function (m, n) { return "Le plus grand carré permis (" + (/^\d/.test(n) ? "environ " : "") + n.replace("under 1 MB", "moins de 1 Mo").replace(" MB", " Mo").replace(" GB", " Go") + ")"; }],
     [/^(About|Under) (.+?)\. Bigger than recommended, so less detail: heights every ([\d.]+) m up close instead of 1\.5 m(, Winter photos less sharp)?$/, function (m, a, n, h, w) { return (a === "Under" ? "Moins de " : "Environ ") + n.replace(" MB", " Mo").replace(" GB", " Go") + ". Plus grand que recommandé, donc moins de détails : altitudes aux " + h.replace(".", ",") + " m de près au lieu de 1,5 m" + (w ? ", photos d'hiver moins nettes" : ""); }],
-    [/^1 saved area · save another for no signal$/, "1 zone enregistrée · en enregistrer une autre pour sans réseau"],
-    [/^(\d+) saved areas · save another for no signal$/, "$1 zones enregistrées · en enregistrer une autre pour sans réseau"],
+    [/^1 saved area · save another for no signal$/, "1 zone enregistrée · en enregistrer une autre pour les endroits sans réseau"],
+    [/^(\d+) saved areas · save another for no signal$/, "$1 zones enregistrées · en enregistrer une autre pour les endroits sans réseau"],
     [/^1 saved route$/, "1 trajet enregistré"],
     [/^(\d+) saved routes$/, "$1 trajets enregistrés"],
     [/^([\d.,]+) km long$/, "$1 km de long"],
@@ -359,7 +367,7 @@
     [/^and (\d+) more \(Closures and warnings layer\)$/, "et $1 de plus (couche Fermetures et avertissements)"],
     [/^(\d+) closures or warnings$/, "$1 fermetures ou avertissements"],
     [/^(\d+) open now$/, "$1 ouvertes maintenant"],
-    [/^(\d+) tags$/, "$1 permis"],
+    [/^(\d+) tags$/, "$1 étiquettes"],
     [/^(\d+) nearby$/, "$1 à proximité"],
     [/^(\d+) map points$/, "$1 points sur la carte"],
     [/^(\d+) map segments$/, "$1 segments sur la carte"],
@@ -367,7 +375,7 @@
     [/^Bite today (\d)\/5$/, "Activité aujourd'hui $1/5"],
     [/^All tags \((\d+)\)$/, "Toutes les étiquettes ($1)"],
     [/^(\S+) (Green|Blue|Black|Double black|Pro line) to (\S+) (Green|Blue|Black|Double black|Pro line)$/, function (m, a, x, b, y) { return a + " " + tw(x) + " à " + b + " " + tw(y); }],
-    [/^Est\. (green|blue|black|double black)\?$/, function (m, c) { return "Est. " + { green: "vert", blue: "bleu", black: "noir", "double black": "double noir" }[c] + "?"; }],
+    [/^Est\. (green|blue|black|double black)\?$/, function (m, c) { return "Estim. " + { green: "vert", blue: "bleu", black: "noir", "double black": "double noir" }[c] + "?"; }],
     [/^(.+): tap to zoom in$/, "$1 : touchez pour zoomer"],
     [/^Sport: (.+) \(tap to change\)$/, function (m, s) { return "Sport : " + tw(s) + " (touchez pour changer)"; }],
     [/^Sport: (.+)\. Change sport$/, function (m, s) { return "Sport : " + tw(s) + ". Changer de sport"; }],
@@ -397,7 +405,7 @@
     [/^Land: Crown land \((.+)\)$/, "Terre : terre publique ($1)"],
     [/^Land: (.+)$/, function (m, l) { return "Terre : " + tt(l); }],
     [/^Hatch chart: (.+)$/, "Éclosions : $1"],
-    [/^(\d+) new trails? from the last (.+), newest first\.(.*)$/, function (m, n, p, rest) { return n + " nouveaux sentiers des derniers " + p.replace(/months?/, "mois").replace(/years?/, "ans").replace(/weeks?/, "semaines") + ", les plus récents d'abord." + rest; }],
+    [/^(\d+) new trails? from the last (.+), newest first\.(.*)$/, function (m, n, p, rest) { return (n === "1" ? "1 nouveau sentier" : n + " nouveaux sentiers") + " " + lastP(p, "des") + ", les plus récents d'abord." + rest; }],
     [/^Freezing level now about ([\d,\s]+ m), up to ([\d,\s]+ m) in the next day\.$/, "Isotherme 0 °C vers $1 en ce moment, jusqu'à $2 d'ici demain."],
     [/^Avalanche weather at ([\d,\s]+ m)$/, "Météo avalanche à $1"],
     [/^Up high, at ([\d,\s]+) m$/, function (m, e) { return "En altitude, à " + e.replace(/,/g, " ") + " m"; }],
@@ -405,11 +413,20 @@
     [/^Freezing level about ([\d,\s]+) m now and in the next day\.$/, function (m, e) { return "Isotherme 0 °C vers " + e.replace(/,/g, " ") + " m en ce moment et d'ici demain."; }],
     [/^(\d+) operations: (\d+) heli-skiing, (\d+) cat skiing(?: \((\d+) do both\))?\. Tap one for terrain, season, trips, price and booking\.$/, function (m, n, h, c, b) { return n + " entreprises : " + h + " d'héliski, " + c + " de ski en chenillette" + (b ? " (" + b + " font les deux)" : "") + ". Touchez-en une pour le terrain, la saison, les séjours, le prix et la réservation."; }],
     [/^The weather model shows no warning signs at ([\d,\s]+ m)\. It can miss what's happening on the slope: check the avalanche forecast too\.?$/, "Le modèle météo ne montre aucun signe d'alerte à $1. Il peut manquer ce qui se passe sur la pente : vérifiez aussi la prévision d'avalanche."],
-    [/^(\d+)°: gentle\. Most slab avalanches start on slopes of 30° or more, but one from steeper ground can still reach it\.?$/, "$1° : pente douce. La plupart des plaques partent sur des pentes de 30° ou plus, mais une avalanche venant d'un terrain plus raide peut quand même l'atteindre."],
+    [/^(\d+)°: gentle\. Most slab avalanches start on slopes of 30° or more, but one from steeper ground can still reach it\.?$/, "$1° : pente douce. La plupart des avalanches de plaque partent sur des pentes de 30° ou plus, mais une avalanche venant d'un terrain plus raide peut quand même l'atteindre."],
     [/^(\d+)°: low-angle avalanche terrain\. It can slide when the snow is unstable\.?$/, "$1° : terrain avalancheux peu incliné. Il peut glisser quand la neige est instable."],
-    [/^(\d+)°: prime avalanche angle \(30° to 45°, where most slab avalanches start\)\.?$/, "$1° : angle typique des avalanches (30° à 45°, où partent la plupart des plaques)."],
+    [/^(\d+)°: prime avalanche angle \(30° to 45°, where most slab avalanches start\)\.?$/, "$1° : angle typique des avalanches (30° à 45°, où partent la plupart des avalanches de plaque)."],
     [/^(\d+)°: very steep\. Sluffs run often and a fall here is serious\.?$/, "$1° : très raide. Les coulées de neige sans cohésion sont fréquentes et une chute ici est grave."],
     [/^Steeper ground close by: up to (\d+)° within (\d+) m\.?$/, "Terrain plus raide tout près : jusqu'à $1° dans un rayon de $2 m."],
+    // Snow signs on the ski card (winter.js): heavy or new snow, storm forecast, wind loading (French check 2026-12-11).
+    [/^Heavy new snow: (.+?) in the last day, (.+?) in 3 days\. New slabs can be touchy until they settle\.?$/, "Beaucoup de neige récente : $1 au cours du dernier jour, $2 en 3 jours. Les nouvelles plaques peuvent être sensibles jusqu'à ce qu'elles se stabilisent."],
+    [/^New snow: (.+?) in the last day, (.+?) in 3 days\. New slabs can form\.?$/, "Neige récente : $1 au cours du dernier jour, $2 en 3 jours. De nouvelles plaques peuvent se former."],
+    [/^Storm forecast: about (.+?) of snow in the next day\.?$/, "Tempête prévue : environ $1 de neige au cours du prochain jour."],
+    [/^Wind loading: ([NESW]{1,3}) wind up to (.+?) with snow to move\. Slopes facing (.+?) \(and below ridges\) can get wind slabs\.?$/, function (m, d, v, l) { var o = function (x) { return x.replace(/W/g, "O"); }; return "Transport par le vent : vent du " + o(d) + " jusqu'à " + v + " avec de la neige à déplacer. Les pentes orientées " + l.split(", ").map(o).join(", ") + " (et sous les crêtes) peuvent recevoir des plaques à vent."; }],
+    // Hunting light and feeding times: "1 h 10 to 3 h 10, 13 h 40 to 15 h 40" (hunting.js).
+    [/^\d{1,2} h \d{2} to \d{1,2} h \d{2}(?:, \d{1,2} h \d{2} to \d{1,2} h \d{2})*$/, function (m) { return m.replace(/ to /g, " à "); }],
+    // The MTB panel's loam line before its number ("Loam here: Wet and muddy").
+    [/^Loam here: ([A-Z][a-z]+(?: [a-z]+)*)$/, function (m, x) { return "Loam ici : " + tt(x); }],
     [/^Rain on snow: about (\d+) mm of rain at (.+?)\. Wet slides get more likely, and a crust can form after\.?$/, "Pluie sur la neige : environ $1 mm de pluie à $2. Les coulées humides deviennent plus probables, et une croûte peut se former ensuite."],
     [/^Warming: up to (-?\d+)°C at (.+?) in the next day\. Wet avalanches and falling cornices get more likely, most on sunny steep slopes as the day warms\.?$/, "Réchauffement : jusqu'à $1 °C à $2 d'ici demain. Les avalanches humides et les chutes de corniches deviennent plus probables, surtout sur les pentes raides ensoleillées quand la journée se réchauffe."],
     [/^([\d,\s]+ m), ([\d.,]+ km) away$/, "$1, à $2"],
@@ -505,7 +522,7 @@
     [/^gauge (.+)$/, "station $1"],
     [/^zone (.+) map \(PDF\)$/, "carte de la zone $1 (PDF)"],
     [/^Nothing stocked or with a river reading within (\d+ km)\. Move the map or zoom in\.$/, "Rien d'ensemencé ni de station de débit à moins de $1. Déplacez la carte ou zoomez."],
-    [/^No new trails here in the last (.+)\. Try a longer time or another area\.$/, function (m, p) { return "Aucun nouveau sentier ici dans les derniers " + p.replace(/months?/, "mois").replace(/years?/, "ans").replace(/weeks?/, "semaines") + ". Essayez une période plus longue ou une autre zone."; }],
+    [/^No new trails here in the last (.+)\. Try a longer time or another area\.$/, function (m, p) { return "Aucun nouveau sentier ici " + lastP(p, "dans") + ". Essayez une période plus longue ou une autre zone."; }],
     [/^Your scent drifts ([NSEW]{1,3}) \(the orange cone\)\. Approach from the ([NSEW]{1,3}), into the wind\.$/, function (m, a, b) { return "Votre odeur dérive vers le " + a.replace(/W/g, "O") + " (le cône orange). Approchez par le " + b.replace(/W/g, "O") + ", face au vent."; }],
     [/^Below treeline here \(below ~(.+)\)\.$/, "Sous la limite forestière ici (sous ~$1)."],
     [/^Treeline here \((.+)\)\.$/, "Limite forestière ici ($1)."],
@@ -539,7 +556,7 @@
     [/^(Legal light is half an hour before sunrise .+ a traditional guide\.) (.+)$/, function (m, a, b) { return tt(a + " Times on this device's clock.").replace(/ Heures selon l'horloge de cet appareil\.$/, "") + " " + (/^Local time at the spot \((.+)\)\.$/.test(b) ? b.replace(/^Local time at the spot \((.+)\)\.$/, "Heure locale à l'endroit ($1).") : tt(b)); }],
     [/^minor (.+)$/, function (m, t) { return "mineure " + t.replace(/ to /g, " à "); }],
     [/^((?:[A-Z][a-z]+(?: [a-z]+)*)(?: \([^)]*\))?, (?:[A-Z][a-z]+(?: [a-z]+)*(?: \([^)]*\))?, )*[A-Z][a-z]+(?: [a-z]+)* \+\d+(?: more)?)$/, function (m) { return tl(m); }],
-    [/^Quebec zone (.+)$/, "Québec zone $1"],
+    [/^Quebec zone (.+)$/, "Québec, zone $1"],
     [/^([NSEW]{1,3}) (\d+)$/, function (m, d, n) { return d.replace(/W/g, "O") + " " + n; }],
     [/^The nearest is (.+), (\d+) km away(?: \((low|moderate|considerable|high|extreme) at its worst today\))?: snow and danger can be very different here\.$/, function (m, n, k, r) {
       var RD = { low: "faible", moderate: "modéré", considerable: "considérable", high: "élevé", extreme: "extrême" };
@@ -609,7 +626,7 @@
     [/^(\d+) mm of rain or snow$/, "$1 mm de pluie ou de neige"],
     [/^rain or snow (\d+)%$/, "pluie ou neige $1 %"],
     [/^(\d+) cm new snow$/, "$1 cm de neige fraîche"],
-    [/^(\d+) km · (\d+)% dirt · season (.+)$/, function (m, k, d, se) { return k + " km · " + d + " % de terre · saison " + dt(se.replace("-", " - ")); }],
+    [/^(\d+) km · (\d+)% dirt · season (.+)$/, function (m, k, d, se) { return k + " km · " + d + " % de terre · saison " + se.split("-").map(function (x) { return MON[x] || x; }).join(" à "); }],
     [/^Bite estimate$/, "Activité estimée"],
     [/^Snow on the ground, about (\d+) cm$/, "Neige au sol, environ $1 cm"],
     // Hiking: a trail's closed season, in its source's words (hike.js seasonClosed)
@@ -702,7 +719,7 @@
     [/^(\d+) more rider road reports on this route: see the map\.$/, "$1 autres signalements de motocyclistes sur ce parcours : voyez la carte."],
     // ADV review 2026-12-08: a route's card outside its months, and Ride it's list head in Adventure moto.
     [/^Outside this route's usual season \((.+?)\)\.$/, "Hors de la saison habituelle de ce parcours ($1)."],
-    [/^Road (\d+) of (\d+)$/, "Route $1 de $2"],
+    [/^Road (\d+) of (\d+)$/, "Route $1 sur $2"],
     // ADV review 2026-12-08: the planned route card (moto.js renderRoute, closuresHtml).
     [/^Forest road ([A-Z0-9][A-Z0-9 .-]*): (.+)$/, function (m, n, st) { return "Chemin forestier " + n + " : " + tt(st); }],
     [/^On: rings after (\d+) minutes without moving$/, "Activée : sonne après $1 minutes sans bouger"],

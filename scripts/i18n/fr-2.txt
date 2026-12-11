@@ -245,17 +245,17 @@ RV park ||| Parc de VR
 As the crow flies. ||| À vol d'oiseau.
 Campground · fee ||| Camping · payant
 Light and moon today ||| Lumière et lune aujourd'hui
-Legal light ||| Lumière légale
-Legal light until ||| Lumière légale jusqu'à
+Legal light ||| Heures légales de chasse
+Legal light until ||| Heures légales jusqu'à
 Sunrise · sunset ||| Lever · coucher du soleil
 Moon ||| Lune
 Feeding times ||| Périodes d'alimentation
 What these times mean ||| Ce que veulent dire ces heures
 Alarms ||| Alarmes
-Legal light starts ||| Début de la lumière légale
+Legal light starts ||| Début des heures légales
 Sunrise ||| Lever du soleil
 Sunset ||| Coucher du soleil
-Legal light ends ||| Fin de la lumière légale
+Legal light ends ||| Fin des heures légales
 Ring ||| Sonner
 right on time ||| à l'heure pile
 Add to my calendar ||| Ajouter à mon calendrier
@@ -268,7 +268,7 @@ A guide, not the law ||| Un guide, pas la loi
 Zones, parks, seasons and draw odds come from each province's open data and regulation pages (and the federal protected areas database), read by the app each month, and can be out of date or simplified. Always check the regulations where you hunt (the spot card links them: ||| Les zones, parcs, saisons et chances de tirage viennent des données ouvertes et des règlements de chaque province (et de la base fédérale des aires protégées), lus par l'appli chaque mois, et peuvent être périmés ou simplifiés. Vérifiez toujours les règlements où vous chassez (la carte de l'endroit y mène :
 ...), and get permission before hunting private land, a lease or an outfitter's territory. ||| ...), et obtenez la permission avant de chasser sur une terre privée, un bail ou le territoire d'une pourvoirie.
 Pin your trail cameras, tracks, salines, caches, stands, sightings and where you parked, with a photo and notes. Only you see them. Tap 📍 Save a point, or long-press the map. ||| Épinglez vos caméras de chasse, pistes, salines, caches, miradors, observations et où vous êtes stationné, avec une photo et des notes. Vous seul les voyez. Touchez 📍 Enregistrer un point, ou appuyez longuement sur la carte.
-Legal light is half an hour before sunrise to half an hour after sunset, the usual hunting hours in most provinces (some hunts and provinces differ). Feeding times are solunar: the moon overhead or underfoot (major) and moonrise or moonset (minor), a traditional guide. Times on this device's clock. ||| La lumière légale va d'une demi-heure avant le lever du soleil à une demi-heure après le coucher, les heures de chasse habituelles dans la plupart des provinces (certaines chasses et provinces diffèrent). Les périodes d'alimentation sont solunaires : la lune au-dessus ou en dessous (majeure) et le lever ou coucher de la lune (mineure), un guide traditionnel. Heures selon l'horloge de cet appareil.
+Legal light is half an hour before sunrise to half an hour after sunset, the usual hunting hours in most provinces (some hunts and provinces differ). Feeding times are solunar: the moon overhead or underfoot (major) and moonrise or moonset (minor), a traditional guide. Times on this device's clock. ||| Les heures légales de chasse vont d'une demi-heure avant le lever du soleil à une demi-heure après le coucher, les heures de chasse habituelles dans la plupart des provinces (certaines chasses et provinces diffèrent). Les périodes d'alimentation sont solunaires : la lune au-dessus ou en dessous (majeure) et le lever ou coucher de la lune (mineure), un guide traditionnel. Heures selon l'horloge de cet appareil.
 Tap to switch between true north and magnetic north ||| Touchez pour passer du nord géographique au nord magnétique
 Clear the target ||| Effacer la cible
 Hold this heading: the map stops turning ||| Garder ce cap : la carte arrête de tourner

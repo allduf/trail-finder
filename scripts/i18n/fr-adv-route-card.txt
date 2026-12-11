@@ -21,11 +21,11 @@ Rough gravel or two-track ||| Gravier rude ou chemin à deux traces
 Rough two-track ||| Chemin à deux traces rude
 Very rough ||| Très rude
 Cell signal likely on about all of it (LTE or 5G, ISED's coverage data). ||| Réseau cellulaire probable sur presque tout l'itinéraire (LTE ou 5G, données de couverture d'ISDE).
-Gates and washouts change faster than any map. ||| Les barrières et les affouillements changent plus vite que n'importe quelle carte.
+Gates and washouts change faster than any map. ||| Les barrières et les routes emportées changent plus vite que n'importe quelle carte.
 Routes by Valhalla on OpenStreetMap roads. ||| Itinéraires calculés par Valhalla sur les routes d'OpenStreetMap.
 Line from your file; surfaces matched to OpenStreetMap roads by Valhalla. ||| Tracé de votre fichier; surfaces associées aux routes d'OpenStreetMap par Valhalla.
 Rider road reports from the last 30 days are included: reported by riders, may be out of date. ||| Les signalements de motocyclistes des 30 derniers jours sont inclus : signalés par des motocyclistes, peuvent ne plus être à jour.
-Rider road reports from the last 30 days are included: reported by riders, may be out of date. The route goes around washouts, locked gates and snow reported in the last 7 days. ||| Les signalements de motocyclistes des 30 derniers jours sont inclus : signalés par des motocyclistes, peuvent ne plus être à jour. L'itinéraire contourne les affouillements, les barrières verrouillées et la neige signalés dans les 7 derniers jours.
+Rider road reports from the last 30 days are included: reported by riders, may be out of date. The route goes around washouts, locked gates and snow reported in the last 7 days. ||| Les signalements de motocyclistes des 30 derniers jours sont inclus : signalés par des motocyclistes, peuvent ne plus être à jour. L'itinéraire contourne les routes emportées, les barrières verrouillées et la neige signalés dans les 7 derniers jours.
 dirt ||| terre
 fee ||| payant
 rider road reports ||| signalements de motocyclistes

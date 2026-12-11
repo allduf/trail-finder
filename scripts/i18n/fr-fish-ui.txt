@@ -38,7 +38,7 @@ for waters outside the park ||| pour les eaux hors du parc
 saltwater, plus a salmon stamp to keep salmon ||| eau salée, plus un timbre saumon pour garder du saumon
 No boats at all ||| Aucun bateau
 No motors (paddle and row only) ||| Aucun moteur (pagaie et rames seulement)
-Electric motors only, up to 7.5 kW (10 hp) ||| Moteurs électriques seulement, jusqu'à 7,5 kW (10 hp)
+Electric motors only, up to 7.5 kW (10 hp) ||| Moteurs électriques seulement, jusqu'à 7,5 kW (10 ch)
 No races or events without a permit ||| Aucune course ni aucun événement sans permis
 No boats ||| Aucun bateau
 No motors ||| Aucun moteur
@@ -536,12 +536,12 @@ Leaders and tippet ||| Bas de ligne et pointes
 Flies: nymphs, streamers and a few dries ||| Mouches : nymphes, streamers et quelques sèches
 Rod holder or sand spike ||| Porte-canne ou piquet de sable
 Boat, canoe or kayak, paddles or oars ||| Bateau, canot ou kayak, pagaies ou rames
-Bailer, whistle or horn, buoyant heaving line (Transport Canada's small boat list) ||| Écope, sifflet ou klaxon, ligne d'attrape flottante (liste de Transports Canada pour les petits bateaux)
+Bailer, whistle or horn, buoyant heaving line (Transport Canada's small boat list) ||| Écope, sifflet ou avertisseur sonore, ligne d'attrape flottante (liste de Transports Canada pour les petits bateaux)
 Anchor and rope ||| Ancre et corde
 Fuel and the boat's licence or registration ||| Carburant et permis ou immatriculation du bateau
 Launch fee or pass, if the launch has one ||| Frais ou laissez-passer de mise à l'eau, s'il y en a
 Plan for wind: gusts of 40 km/h or more in the forecast ||| Prévoyez le vent : rafales de 40 km/h ou plus dans les prévisions
-Wading staff ||| Bâton de wading
+Wading staff ||| Bâton de pêche à gué
 Polarized sunglasses ||| Lunettes de soleil polarisées
 Ice auger (and spare blades or battery) ||| Tarière à glace (et lames ou batterie de rechange)
 Ice cleats ||| Crampons à glace
