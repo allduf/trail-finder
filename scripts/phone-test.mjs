@@ -2382,6 +2382,35 @@ async function sportRun(sport, dev) {
       if (!r.newArea || !r.newArea[0].open || !/Parks Canada posted it/.test(r.newCard)) throw new Error(`today's status wasn't read again when the app came back: ${flat(r.newCard)}`);
       if (/\.\./.test(r.oldCard + r.newCard) || /\b(undefined|NaN|null)\b/.test(r.oldCard + r.newCard)) throw new Error(`the card reads: ${flat(r.newCard)}`);
     }, 500);
+    // Uphill routes (uphill.js): a route set "Open" on 2024-11-24 drew green as today's; "Whister" (the resort's typo)
+    // showed as is; a closed-zones layer that didn't answer read "None marked closed"; a failed read said "Read just now"
+    // over older items, kept with no age limit. Stand-ins shaped like Whistler Blackcomb's ArcGIS answers (2026-12-10).
+    await step(p, sport, "Uphill routes: old statuses and layers that didn't answer", async () => {
+      let mode = "good";
+      const fc = (features) => ({ type: "FeatureCollection", features });
+      const ans = (u) => mode === "down" || (mode === "part" && /WB_Zones|Lakeside|Rockfall|Permanent/.test(u)) ? null
+        : /Backcountry_Access/.test(u) ? fc([{ type: "Feature", geometry: { type: "LineString", coordinates: [[-122.95, 50.09], [-122.94, 50.08]] }, properties: { Name: "Old Route", mountain: "Whister", status: 1, Timestamp: Date.parse("2024-11-24T18:00:00Z") } },
+          { type: "Feature", geometry: { type: "LineString", coordinates: [[-122.95, 50.09], [-122.93, 50.08]] }, properties: { Name: "New Route", mountain: "Blackcomb", status: 1, Timestamp: Date.now() - 864e5 } }]) : fc([]);
+      await page.route(/services3\.arcgis\.com\/.+\/query\?/, (r) => { const b = ans(r.request().url()); return r.fulfill(b ? { contentType: "application/json", headers: { "access-control-allow-origin": "*" }, body: JSON.stringify(b) } : { status: 500, headers: { "access-control-allow-origin": "*" }, body: "" }); });
+      const box = (n) => page.evaluate(async (n) => { let d = document.querySelector("dialog.uh-dlg[open]"); if (d) d.close(); window.tfUphill.open(n); await new Promise((res) => setTimeout(res, 300)); d = document.querySelector("dialog.uh-dlg[open]"); const t = d ? d.textContent.replace(/\s+/g, " ") : "", c = d ? getComputedStyle(d.querySelector(".uh-state")).getPropertyValue("--c").trim() : ""; if (d) d.close(); return { t, c }; }, n);
+      const slot = () => page.evaluate(async () => { const el = document.createElement("div"); el.innerHTML = window.tfUphill.closedSlot(50.09, -122.93); document.body.appendChild(el); await new Promise((res) => setTimeout(res, 300)); const t = el.textContent; el.remove(); return t; });
+      const later = (min) => page.evaluate(async (min) => { const n = Date.now; Date.now = () => n() + min * 60e3; try { await window.tfUphill.poll(); } finally { Date.now = n; } }, min);
+      try {
+        await page.evaluate(() => { window.tfLeaflet.setView([50.09, -122.93], 13, { animate: false }); return window.tfUphill.poll(); });
+        const o = await box("Old Route");
+        if (o.c !== "#868e96" || !/Status not updated by the resort since Nov 24, 2024/.test(o.t) || !/Mountain\s*Whistler\b/.test(o.t)) throw new Error(`a route set in 2024 reads (${o.c}): ${o.t.slice(0, 220)}`);
+        mode = "part"; await page.evaluate(() => window.tfUphill.poll());
+        const sl = await slot();
+        if (/None marked closed/.test(sl) || !/didn't answer for its closed zones/.test(sl)) throw new Error(`closed zones that didn't answer read: ${sl.slice(0, 200)}`);
+        mode = "good"; await page.evaluate(() => window.tfUphill.poll());
+        mode = "down"; await later(10);
+        const d = await box("New Route");
+        if (/Read just now/.test(d.t) || !/didn't answer just now: this is what it showed/.test(d.t)) throw new Error(`a failed read reads: ${d.t.slice(0, 220)}`);
+        await later(45);
+        const left = await page.evaluate(() => window.tfUphill.items("wb").length);
+        if (left) throw new Error(`${left} items kept from a read 45 min old`);
+      } finally { await page.unroute(/services3\.arcgis\.com\/.+\/query\?/); }
+    }, 500);
   }
 
   // Map buttons: Layers, then 3D (on and off).

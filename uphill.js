@@ -157,21 +157,31 @@ dialog.uh-dlg .uh-none { margin: 6px 0 0; font-size: .8rem; color: var(--muted);
           const p = f.properties, raw = ly.status ? String(p[ly.status] == null ? "" : p[ly.status]).trim() : "";
           const s2 = ly.kind === "perm" ? "perm" : ly.st[raw] || "";
           const t = ly.time ? +p[ly.time] : 0;
-          return { kind: ly.kind, early: !!ly.early, src: s.id, n: String(p[ly.name] || "").trim(), m: String(p[ly.m] || "").trim().replace(/^Whs?it?ler$/i, "Whistler"),
+          return { kind: ly.kind, early: !!ly.early, src: s.id, n: String(p[ly.name] || "").trim(), m: String(p[ly.m] || "").trim().replace(/^Wh[a-z]{4,7}$/i, "Whistler"),
             s: s2, t: t > 0 ? t : 0, top: ly.top && +p[ly.top] > 0 ? +p[ly.top] : 0, g: f.geometry };
         });
       })));
     const ok = got.filter((r) => r.status === "fulfilled");
     if (!ok.length) throw got[0].reason;
-    return ok.flatMap((r) => r.value);
+    // Skiing bug hunt 2026-12-10: a layer that didn't answer read as "none marked closed": its kind is kept, so the
+    // card says that part of the map didn't answer.
+    const items = ok.flatMap((r) => r.value);
+    items.failed = [...new Set(s.layers.filter((_, i) => got[i].status === "rejected").map((ly) => ly.kind))];
+    return items;
   }
+  // Skiing bug hunt 2026-12-10: a failed read set "at" to now, so the box said "Read just now" over items from an
+  // older read, kept with no age limit. okAt stays the last good read; a failed read keeps the items only while that
+  // read is under 30 minutes old (better nothing than an old status shown as current).
+  const KEEP = 30 * 60e3;
+  const gotOk = (s, items) => { live[s.id] = { items, at: Date.now(), okAt: Date.now(), failed: items.failed || [] }; };
+  const gotErr = (s, why) => { const v = live[s.id], fresh = !!(v && v.okAt && Date.now() - v.okAt < KEEP); live[s.id] = { items: fresh ? v.items : [], at: Date.now(), okAt: fresh ? v.okAt : 0, failed: fresh ? v.failed : [], err: 1, why: why || "" }; };
   async function poll(force) {
     if (polling) return force ? polling.then(() => poll(true)) : polling;
     const want = near().filter((s) => force || !live[s.id] || Date.now() - live[s.id].at > EVERY);
     if (!want.length) return;
     polling = Promise.all(want.map((s) => readSource(s)
-      .then((items) => { live[s.id] = { items, at: Date.now(), okAt: Date.now() }; })
-      .catch((e) => { live[s.id] = { items: (live[s.id] && live[s.id].items) || [], at: Date.now(), okAt: live[s.id] && live[s.id].okAt, err: 1, why: window.tfErrText ? window.tfErrText(e) : "" }; })))
+      .then((items) => gotOk(s, items))
+      .catch((e) => gotErr(s, window.tfErrText ? window.tfErrText(e) : ""))))
       .finally(() => { polling = null; draw(); fillSlots(); if (dlg.open && selected) { const x = near().flatMap((s) => (live[s.id] ? live[s.id].items : [])).find((y) => keyOf(y) === selected); if (x) openBox(x); } });
     return polling;
   }
@@ -190,8 +200,13 @@ dialog.uh-dlg .uh-none { margin: 6px 0 0; font-size: .8rem; color: var(--muted);
     if (btn.isConnected) return true;
     return !!window.tfSkiSlot && window.tfSkiSlot("resort", btn, { label: "Uphill routes", sym: "➚", bg: `linear-gradient(135deg, ${C.open} 33%, ${C.caution} 33% 66%, ${C.closed} 66%)` }) && (setNote(), true);
   }
+  const fmtDay = (t) => new Date(t).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" });
+  // Skiing bug hunt 2026-12-10: a route's status set over 2 weeks ago (North Route "Open", set Nov 24, 2024) was drawn
+  // green as today's. It keeps the resort's word, drawn grey, with the day the resort last set it.
+  const OLD_SET = 14 * 864e5, GREY = "#868e96";
+  const oldSet = (x) => x.kind === "route" && x.t > 0 && Date.now() - x.t > OLD_SET;
   const ago = (t) => { const m = Math.round((Date.now() - t) / 60e3); return m < 1 ? "just now" : m < 60 ? `${m} min ago` : m < 1440 ? `${Math.round(m / 60)} h ago` : Math.round(m / 1440) === 1 ? "1 day ago" : `${Math.round(m / 1440)} days ago`; };
-  const lastAt = () => Math.max(0, ...Object.values(live).filter((v) => !v.err).map((v) => v.at));
+  const lastAt = () => Math.max(0, ...Object.values(live).filter((v) => !v.err).map((v) => v.okAt || 0));
   const anyErr = () => near().some((s) => live[s.id] && live[s.id].err);
   function noteText() {
     if (!on) return "";
@@ -222,7 +237,8 @@ dialog.uh-dlg .uh-none { margin: 6px 0 0; font-size: .8rem; color: var(--muted);
     if (!k.size) return "";
     const line = (c, t) => `<li><span class="sk-kic"><i class="uh-kline" style="color:${c}"></i></span>${t}</li>`;
     const area = (c, a, t, x) => `<li><span class="sk-kic"><i class="uh-karea" style="background:${x ? `repeating-linear-gradient(45deg, ${c} 0 1px, transparent 1px 5px), repeating-linear-gradient(-45deg, ${c} 0 1px, transparent 1px 5px), ` : ""}color-mix(in srgb, ${c} ${a}%, transparent);border:2px solid ${c}"></i></span>${t}</li>`;   // x: crosshatched
-    return (k.has("route") ? line(C.open, "Uphill route open") + line(C.caution, "Uphill route, use caution") + line(C.closed, "Uphill route closed") : "")
+    const old = k.has("route") && Object.values(live).some((v) => v.items.some(oldSet));
+    return (k.has("route") ? line(C.open, "Uphill route open") + line(C.caution, "Uphill route, use caution") + line(C.closed, "Uphill route closed") + (old ? line(GREY, "Uphill route, status not updated by the resort for over 2 weeks") : "") : "")
       + (k.has("list") ? `<li><span class="sk-kic"><i class="uh-kdot"></i></span>Resort's uphill status: green some open, orange opening in stages, red all closed, grey not given</li>` : "")
       + (k.has("closed") ? area(C.closed, 30, "Zone closed today") : "") + (k.has("perm") ? area(C.perm, 42, "Permanently closed area", 1) : "")
       + `<li class="lg-note" style="list-style:none">Uphill routes and closed areas: the status each resort gives on its own map or conditions page</li>`;
@@ -245,7 +261,7 @@ dialog.uh-dlg .uh-none { margin: 6px 0 0; font-size: .8rem; color: var(--muted);
   const lineParts = (g) => (g.type === "LineString" ? [g.coordinates] : g.type === "MultiLineString" ? g.coordinates : []).map((p) => p.map(flip)).filter((p) => p.length > 1);
   const polys = (g) => (g.type === "Polygon" ? [g.coordinates] : g.type === "MultiPolygon" ? g.coordinates : []).map((rs) => rs.map((r) => r.map(flip)));
   const sumText = (x) => (x.routes.length === 1 ? LWORD[x.routes[0].s] : `${x.open} of ${x.routes.length} open`);
-  const label = (x) => (x.kind === "list" ? `${x.n} uphill: ${sumText(x)}` : `${x.n || KIND[x.kind]}: ${wordOf(x)}`);
+  const label = (x) => (x.kind === "list" ? `${x.n} uphill: ${sumText(x)}` : `${x.n || KIND[x.kind]}: ${wordOf(x)}${oldSet(x) ? ` (not updated since ${fmtDay(x.t)})` : ""}`);
   function draw() {
     layer.clearLayers();
     setNote(); keyRender();
@@ -264,7 +280,7 @@ dialog.uh-dlg .uh-none { margin: 6px 0 0; font-size: .8rem; color: var(--muted);
         continue;
       }
       if (x.kind === "route") {
-        const c = C[x.s] || "#868e96";
+        const c = oldSet(x) ? GREY : C[x.s] || GREY;
         for (const p of lineParts(x.g)) {
           layer.addLayer(L.polyline(p, { renderer: lineR, color: "#fff", weight: sel ? 9 : 6.5, opacity: 0.95, interactive: false }));
           const ln = L.polyline(p, { renderer: lineR, color: sel ? "#ffe14d" : c, weight: sel ? 5 : 3.5, opacity: 1, dashArray: "7 5" });
@@ -345,7 +361,6 @@ dialog.uh-dlg .uh-none { margin: 6px 0 0; font-size: .8rem; color: var(--muted);
   const km = (a, b) => { const r = Math.PI / 180, dLa = (b[0] - a[0]) * r, dLo = (b[1] - a[1]) * r; const h = Math.sin(dLa / 2) ** 2 + Math.cos(a[0] * r) * Math.cos(b[0] * r) * Math.sin(dLo / 2) ** 2; return 12742 * Math.asin(Math.sqrt(h)); };
   const lengthKm = (x) => lineParts(x.g).reduce((t, p) => t + p.slice(1).reduce((s, q, i) => s + km(p[i], q), 0), 0);
   const fmtLen = (k) => (window.tfUnits && window.tfUnits.imp() ? window.tfUnits.km(k) : (k >= 1 ? `${k.toFixed(1)} km` : `${Math.round(k * 100) * 10} m`));
-  const fmtDay = (t) => new Date(t).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" });
   const linkA = (u, t) => `<a href="${esc(u)}" target="_blank" rel="noopener"><span>${esc(t)}</span> ↗</a>`;
   // A resort with its uphill status on its own page: its routes, grouped as the resort groups them.
   function openList(x, s, v) {
@@ -361,7 +376,7 @@ dialog.uh-dlg .uh-none { margin: 6px 0 0; font-size: .8rem; color: var(--muted);
       <div class="uh-state" style="--c:${C[x.s] || "#868e96"}"><i></i><div><small class="uh-who">${esc(s.name)}'s status</small><b>${esc(one ? `${x.routes[0].n}: ${LWORD[x.routes[0].s]}` : sumText(x))}</b></div></div>
       ${one ? "" : list}
       ${s.rule ? `<p class="uh-rule">${esc(s.rule)}</p>` : ""}
-      <p class="uh-foot"><span>From the resort's own conditions page.</span> ${x.stale ? `<span>The page didn't answer just now: this is what it said ${esc(ago(x.stale))}.</span> ` : ""}${x.t ? `<span>Resort's report updated ${esc(ago(x.t))}.</span> ` : ""}${v.at && !x.stale ? `<span>Read ${esc(ago(v.at))}.</span> ` : ""}<span>Status can change at any time: the resort's page and the signs on the mountain are the reference.</span><br>${linkA(s.page, "Resort's page")}${s.rules ? ` · ${linkA(s.rules, "Uphill rules")}` : ""}</p>`;
+      <p class="uh-foot"><span>From the resort's own conditions page.</span> ${x.stale ? `<span>The page didn't answer just now: this is what it said ${esc(ago(x.stale))}.</span> ` : ""}${x.t ? `<span>Resort's report updated ${esc(ago(x.t))}.</span> ` : ""}${v.err && !x.stale && v.okAt ? `<span>The resort's page didn't answer just now: this is what it said ${esc(ago(v.okAt))}.</span> ` : v.okAt && !x.stale ? `<span>Read ${esc(ago(v.okAt))}.</span> ` : ""}<span>Status can change at any time: the resort's page and the signs on the mountain are the reference.</span><br>${linkA(s.page, "Resort's page")}${s.rules ? ` · ${linkA(s.rules, "Uphill rules")}` : ""}</p>`;
   }
   function openBox(x) {
     selected = keyOf(x);
@@ -374,7 +389,7 @@ dialog.uh-dlg .uh-none { margin: 6px 0 0; font-size: .8rem; color: var(--muted);
       return;
     }
     const kind = x.kind === "route" && x.early ? KIND.early : KIND[x.kind];
-    const st = x.s || "", c = C[st] || "#868e96";
+    const st = x.s || "", c = oldSet(x) ? GREY : C[st] || GREY;
     const word = wordOf(x);
     const legend = x.kind === "perm" ? "" : (s.key[x.kind === "route" ? "route" : "zone"] || {})[st];
     const rows = [
@@ -388,12 +403,12 @@ dialog.uh-dlg .uh-none { margin: 6px 0 0; font-size: .8rem; color: var(--muted);
     dlg.innerHTML = `<button type="button" class="uh-x" aria-label="Close">✕</button>
       <h2>${esc(x.n || kind)}</h2>
       <p class="uh-sub"><span>${esc(kind)}</span> · <span>${esc(s.name)}</span></p>
-      <div class="uh-state" style="--c:${c}"><i></i><div><small class="uh-who">${esc(s.name)}'s status</small><b>${esc(word)}</b>${lead ? `<small>${esc(lead)}</small>` : ""}${legend && legend !== word ? `<small><span>On the resort's map key:</span> <span>${esc(legend)}</span></small>` : ""}</div></div>
+      <div class="uh-state" style="--c:${c}"><i></i><div><small class="uh-who">${esc(s.name)}'s status</small><b>${esc(word)}</b>${oldSet(x) ? `<small>Status not updated by the resort since ${esc(fmtDay(x.t))}.</small>` : ""}${lead ? `<small>${esc(lead)}</small>` : ""}${legend && legend !== word ? `<small><span>On the resort's map key:</span> <span>${esc(legend)}</span></small>` : ""}</div></div>
       ${rows.length ? `<dl>${rows.map(([a, b]) => `<dt>${esc(a)}</dt><dd>${esc(b)}</dd>`).join("")}</dl>` : ""}
       ${x.kind === "route" && s.notes && s.notes[x.n] ? `<p class="uh-rule">${esc(s.notes[x.n])}</p>` : ""}
       ${x.kind === "route" ? `<p class="uh-rule">${esc(s.rule)}</p>` : ""}
       ${shut && s.why && s.why[st] ? `<h3 class="uh-why">Why it's closed</h3><p class="uh-rule">${esc(s.why[st])}</p>${s.closedRule ? `<p class="uh-rule">${esc(s.closedRule)}</p>` : ""}<p class="uh-none">Outline exactly as on the resort's map. It is drawn roughly and can take in the edge of runs next to it: the signs and ropes on the mountain mark the closure.</p>` : ""}
-      <p class="uh-foot"><span>From ${esc(s.name)}'s terrain status map, set by the resort.</span> ${v.at ? `<span>Read ${esc(ago(v.at))}.</span> ` : ""}<span>Status can change at any time: the resort's map and the signs on the mountain are the reference.</span><br>${linkA(s.map, "Terrain status map")} · ${shut && s.safety ? `${linkA(s.safety, "Mountain safety")} · ` : ""}${linkA(s.rules, "Uphill rules")}</p>`;
+      <p class="uh-foot"><span>From ${esc(s.name)}'s terrain status map, set by the resort.</span> ${v.err && v.okAt ? `<span>The resort's map didn't answer just now: this is what it showed ${esc(ago(v.okAt))}.</span> ` : v.okAt ? `<span>Read ${esc(ago(v.okAt))}.</span> ` : ""}<span>Status can change at any time: the resort's map and the signs on the mountain are the reference.</span><br>${linkA(s.map, "Terrain status map")} · ${shut && s.safety ? `${linkA(s.safety, "Mountain safety")} · ` : ""}${linkA(s.rules, "Uphill rules")}</p>`;
     dlg.querySelector(".uh-x").onclick = () => dlg.close();
     if (!dlg.open) dlg.showModal();
     draw();
@@ -417,7 +432,8 @@ dialog.uh-dlg .uh-none { margin: 6px 0 0; font-size: .8rem; color: var(--muted);
       // A failed read says so; a list kept from an earlier read shows when that read was.
       const foot = v.err ? `<p class="uh-none"><span>The resort's terrain status map didn't answer just now.</span>${rows.length && v.okAt ? ` <span>This is what it showed ${esc(ago(v.okAt))}.</span>` : ""}</p>`
         : `<p class="uh-none"><span>From the resort's terrain status map</span> <span>(read ${esc(ago(v.okAt || v.at))})</span>.</p>`;
-      el.innerHTML = head + (rows.length ? `<div class="uh-zones">${rows.map((x) => `<button type="button" data-uh-key="${esc(keyOf(x))}" style="--c:${x.s === "perm" ? C.perm : C.closed}"><i></i><span>${esc(x.n || KIND[x.kind])}</span><small>${esc(x.s === "perm" ? "Permanently closed" : "Closed today")}</small></button>`).join("")}</div>` : v.err ? "" : `<p class="uh-none">None marked closed on the resort's map.</p>`) + foot;
+      const part = v.err ? [] : (v.failed || []).filter((k) => k !== "route"), miss = part.length > 1 ? "The resort's map didn't answer for its closed zones and permanently closed areas just now." : part[0] === "perm" ? "The resort's map didn't answer for its permanently closed areas just now." : part.length ? "The resort's map didn't answer for its closed zones just now." : "";
+      el.innerHTML = head + (rows.length ? `<div class="uh-zones">${rows.map((x) => `<button type="button" data-uh-key="${esc(keyOf(x))}" style="--c:${x.s === "perm" ? C.perm : C.closed}"><i></i><span>${esc(x.n || KIND[x.kind])}</span><small>${esc(x.s === "perm" ? "Permanently closed" : "Closed today")}</small></button>`).join("")}</div>` : v.err || miss ? "" : `<p class="uh-none">None marked closed on the resort's map.</p>`) + (miss ? `<p class="uh-none">${miss}</p>` : "") + foot;
     });
   }
   // Each resort's own read for the cards, apart from the map's poll (which only reads resorts in view), again
@@ -429,8 +445,7 @@ dialog.uh-dlg .uh-none { margin: 6px 0 0; font-size: .8rem; color: var(--muted);
     const v = live[s.id];
     if ((!v || Date.now() - v.at > EVERY) && !slotReads[s.id]) {
       slotReads[s.id] = readSource(s)
-        .then((items) => { live[s.id] = { items, at: Date.now(), okAt: Date.now() }; },
-          () => { live[s.id] = { items: (live[s.id] && live[s.id].items) || [], at: Date.now(), okAt: live[s.id] && live[s.id].okAt, err: 1 }; })
+        .then((items) => gotOk(s, items), () => gotErr(s))
         .finally(() => { delete slotReads[s.id]; draw(); fillSlots(); });
     }
     setTimeout(fillSlots, 0);

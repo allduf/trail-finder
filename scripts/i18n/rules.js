@@ -417,6 +417,9 @@
     // Uphill routes (uphill.js): "Read 5 min ago." on a route's box, a single date ("Nov 21, 2026"), "Updated 3 h ago".
     [/^Read (just now|(\d+) min ago|(\d+) h ago|1 day ago|(\d+) days ago)\.$/, function (m, t, a, h, d) { return "Lu " + (t === "just now" ? "à l'instant" : a ? "il y a " + a + " min" : h ? "il y a " + h + " h" : t === "1 day ago" ? "il y a 1 jour" : "il y a " + d + " jours") + "."; }],
     [/^The page didn't answer just now: this is what it said (\d+) min ago\.$/, "La page n'a pas répondu à l'instant : voici ce qu'elle indiquait il y a $1 min."],
+    // Skiing bug hunt 2026-12-10 (G5): a failed read shows the last good one's age; a route status set long ago.
+    [/^The resort's (page|map) didn't answer just now: this is what it (said|showed) (just now|(\d+) min ago)\.$/, function (m, w, x, t, a) { return (w === "page" ? "La page de la station n'a pas répondu à l'instant : voici ce qu'elle indiquait " : "La carte de la station n'a pas répondu à l'instant : voici ce qu'elle montrait ") + (a ? "il y a " + a + " min" : "à l'instant") + "."; }],
+    [/^Status not updated by the resort since (.+)\.$/, function (m, d) { return "État non mis à jour par la station depuis le " + dt(d) + "."; }],
     [/^Resort's report updated (just now|(\d+) min ago|(\d+) h ago|1 day ago|(\d+) days ago)\.$/, function (m, t, a, h, d) { return "Rapport de la station mis à jour " + (t === "just now" ? "à l'instant" : a ? "il y a " + a + " min" : h ? "il y a " + h + " h" : t === "1 day ago" ? "il y a 1 jour" : "il y a " + d + " jours") + "."; }],
     [/^(\d+) of (\d+) open$/, "$1 sur $2 ouverts"],
     [/^\(read (just now|(\d+) min ago|(\d+) h ago|1 day ago|(\d+) days ago)\)$/, function (m, t, a, h, d) { return "(lu " + (t === "just now" ? "à l'instant" : a ? "il y a " + a + " min" : h ? "il y a " + h + " h" : t === "1 day ago" ? "il y a 1 jour" : "il y a " + d + " jours") + ")"; }],
