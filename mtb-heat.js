@@ -164,7 +164,7 @@
       const tiles = [`tfriderheat://{z}/{x}/{y}?v=${ver}`];
       if (gl.getSource("riderheat")) gl.getSource("riderheat").setTiles(tiles);
       else gl.addSource("riderheat", { type: "raster", tiles, tileSize: 256, minzoom: 7, maxzoom: 16, attribution: "Rider heatmap: Trail Finder riders' shared rides" });
-      if (!has) gl.addLayer({ id: "riderheat", type: "raster", source: "riderheat", paint: { "raster-fade-duration": 0, "raster-opacity": 0.85 } });
+      if (!has) gl.addLayer({ id: "riderheat", type: "raster", source: "riderheat", paint: { "raster-fade-duration": 0, "raster-opacity": 0.85 } }, gl.getLayer("osm-roads") ? "osm-roads" : undefined);   // under the roads and trails, as on the flat map
     };
     try { apply(); } catch {
       const again = () => { try { apply(); } catch { return; } gl.off("styledata", again); gl.off("idle", again); };
@@ -220,7 +220,7 @@
 
   // For index.html's map key.
   window.tfRiderHeat = {
-    on: () => want(),
+    on: () => want() && !!heat && heat.squares.length > 0,
     keyItems: () => RAMP.map((c, i) => `<li><i style="background: ${c}"></i>${LABELS[i]}</li>`).join("")
       + `<li>Where Trail Finder riders who share their rides went (Help improve Trail Finder, in My rides). Only spots 3 or more different riders passed show. Not a list of open or allowed trails.</li>`,
   };

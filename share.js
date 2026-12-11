@@ -294,19 +294,19 @@ ${pl.length ? `<ul>${pl.map((p, i) => `<li>${esc(p[2] || "Private place")} (${fm
     if (store.get("shareAsked", false) || viaStravaApi(r) || !isBike(r)) { el.innerHTML = ""; return; }
     el.innerHTML = `<div class="ride-share ride-share-ask"><p><strong>Help improve Trail Finder?</strong> Share this ride's line, without your name, to help find new trails and draw the Rider heatmap. The first and last 500 m are cut, and only spots 3 or more riders passed are ever shown. You can stop and delete it any time in My rides.</p>
 <p class="actions"><button class="btn primary" type="button" data-yes>Yes, share my rides</button> <button class="btn" type="button" data-no>Not now</button></p></div>`;
-    el.addEventListener("click", async function ask(e) {
-      const b = e.target.closest("button");
-      if (!b) return;
-      el.removeEventListener("click", ask);
+    // On the two buttons themselves: ride.html reuses one box for every ride opened, so nothing may stay on the box.
+    const answer = (yes) => {
       store.set("shareAsked", true);
-      if (b.hasAttribute("data-yes")) {
+      if (yes) {
         store.set("shareFrom", Date.now(), true);
         store.set("shareOn", true, true); key();
         store.set("shareYes", [r.id, ...store.get("shareYes", []).filter((x) => x !== r.id)].slice(0, 2000));
         paint(); sync();
       }
       mountRide(el, r);
-    });
+    };
+    el.querySelector("[data-yes]").addEventListener("click", () => answer(true), { once: true });
+    el.querySelector("[data-no]").addEventListener("click", () => answer(false), { once: true });
   }
 
   window.tfShare = { kick: () => setTimeout(sync, 500), mountRide, trim, busyStarts };

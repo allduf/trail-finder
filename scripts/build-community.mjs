@@ -92,7 +92,8 @@ rows.forEach((r) => {
 });
 
 // ---------- the rider heatmap: different riders per ~11 m cell ----------
-// Rows come sorted by contributor, so a cell counts a rider once by remembering the last one it saw.
+// Pieces are walked one rider after another (sorted here, whatever order the rows came in), so a cell counts a rider
+// once by remembering the last one it saw.
 {
   const [CL, CO] = heat.cell, TL = 0.2, TO = 0.3;   // the app's map squares (TILE_LAT, TILE_LON in index.html)
   const cells = new Map();   // "row,col" (whole grid from 0,0) -> [riders, last contributor]
@@ -100,7 +101,8 @@ rows.forEach((r) => {
     const k = Math.floor(lat / CL) + "," + Math.floor(lon / CO), c = cells.get(k);
     if (!c) cells.set(k, [1, who]); else if (c[1] !== who) { c[0]++; c[1] = who; }
   };
-  for (const pc of pieces) for (let i = 1; i < pc.s.length; i++) {
+  const byRider = [...pieces].sort((x, y) => (String(x.who) < String(y.who) ? -1 : String(x.who) > String(y.who) ? 1 : 0));
+  for (const pc of byRider) for (let i = 1; i < pc.s.length; i++) {
     const a = pc.s[i - 1], b = pc.s[i];
     if (!a || !b) continue;
     const n = Math.max(1, Math.ceil(metres(a, b) / 3));   // every 3 m, so a line crosses each cell it touches
