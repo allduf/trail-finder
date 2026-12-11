@@ -1,0 +1,1 @@
+Adventure moto: the check-in alarm sound can now start on a locked iPhone, and GPS drift while you are still no longer counts as moving (next app update). ||| Moto d'aventure : le son de l'alarme de suivi peut maintenant démarrer sur un iPhone verrouillé, et la dérive du GPS quand vous êtes immobile ne compte plus comme un déplacement (prochaine mise à jour de l'appli).
