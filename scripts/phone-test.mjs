@@ -2450,6 +2450,17 @@ async function sportRun(sport, dev) {
       await shut(page);
       if (row === "none" || /\b0 km to its base/.test(row)) throw new Error(`Powder Mountain's row from Whistler reads: ${row}`);
     }, 500);
+    // Slackcountry (slackcountry.js): Musical Bumps had a hand class 2 (Challenging) under the calculated 3 with no source,
+    // and lost "(estimated)". Only a class with an official source (the Spearhead Traverse: Avalanche Canada) has no "(estimated)".
+    await step(p, sport, "Slackcountry: a terrain class is an estimate unless it has an official source", async () => {
+      const r = await page.evaluate(async () => {
+        await window.tfSlack.load();
+        const h = async (id) => { window.tfSlack.open(id); for (let i = 0; i < 50 && !document.querySelector("dialog.sc-dlg[open] h3"); i++) await new Promise((res) => setTimeout(res, 100)); const t = ((document.querySelector("dialog.sc-dlg[open] h3") || {}).textContent || "").replace(/\s+/g, " "); const d = document.querySelector("dialog.sc-dlg[open]"); if (d) d.close(); return t; };
+        return { bumps: await h("bumps"), spearhead: await h("spearhead") };
+      });
+      if (!/Complex \(estimated\)/.test(r.bumps)) throw new Error(`Musical Bumps reads: ${r.bumps}`);
+      if (!/Complex/.test(r.spearhead) || /estimated/.test(r.spearhead)) throw new Error(`the Spearhead Traverse reads: ${r.spearhead}`);
+    }, 500);
   }
 
   // Map buttons: Layers, then 3D (on and off).
