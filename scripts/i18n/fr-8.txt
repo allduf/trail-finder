@@ -6,10 +6,10 @@ Not now ||| Pas maintenant
 Sign in ||| Se connecter
 Sign in to have this route on all your devices, and keep it if you lose your phone. Free, and the app works the same without it. ||| Connectez-vous pour avoir ce trajet sur tous vos appareils, et ne pas le perdre si vous perdez votre téléphone. C'est gratuit, et l'appli fonctionne pareil sans compte.
 Sign in to have this cabin trip on all your devices, and keep it if you lose your phone. Free, and the app works the same without it. ||| Connectez-vous pour avoir ce séjour en refuge sur tous vos appareils, et ne pas le perdre si vous perdez votre téléphone. C'est gratuit, et l'appli fonctionne pareil sans compte.
-Sign in to have this hike on all your devices, and keep it if you lose your phone. Free, and the app works the same without it. ||| Connectez-vous pour avoir cette randonnée sur tous vos appareils, et ne pas le perdre si vous perdez votre téléphone. C'est gratuit, et l'appli fonctionne pareil sans compte.
-Sign in to have your trail lists on all your devices, and keep it if you lose your phone. Free, and the app works the same without it. ||| Connectez-vous pour avoir vos listes de sentiers sur tous vos appareils, et ne pas le perdre si vous perdez votre téléphone. C'est gratuit, et l'appli fonctionne pareil sans compte.
-Sign in to have your finds on all your devices, and keep it if you lose your phone. Free, and the app works the same without it. ||| Connectez-vous pour avoir vos trouvailles sur tous vos appareils, et ne pas le perdre si vous perdez votre téléphone. C'est gratuit, et l'appli fonctionne pareil sans compte.
-When you save something or turn on an alert without an account, a small card offers to sign in so it's on all your devices. You can say Not now. ||| Quand vous enregistrez quelque chose ou activez une alerte sans compte, une petite carte propose de vous connecter pour l'avoir sur tous vos appareils. Vous pouvez répondre Pas maintenant.
+Sign in to have this hike on all your devices, and keep it if you lose your phone. Free, and the app works the same without it. ||| Connectez-vous pour avoir cette randonnée sur tous vos appareils, et ne pas la perdre si vous perdez votre téléphone. C'est gratuit, et l'appli fonctionne pareil sans compte.
+Sign in to have your trail lists on all your devices, and keep it if you lose your phone. Free, and the app works the same without it. ||| Connectez-vous pour avoir vos listes de sentiers sur tous vos appareils, et ne pas les perdre si vous perdez votre téléphone. C'est gratuit, et l'appli fonctionne pareil sans compte.
+Sign in to have your finds on all your devices, and keep it if you lose your phone. Free, and the app works the same without it. ||| Connectez-vous pour avoir vos trouvailles sur tous vos appareils, et ne pas les perdre si vous perdez votre téléphone. C'est gratuit, et l'appli fonctionne pareil sans compte.
+When you save something or turn on an alert without an account, a small card offers to sign in so it's on all your devices. You can say Not now. ||| Quand vous enregistrez quelque chose ou activez une alerte sans compte, une petite fiche propose de vous connecter pour l'avoir sur tous vos appareils. Vous pouvez répondre Pas maintenant.
 # Your trip, your decisions (risk.js, 2026-11-04)
 Your trip, your decisions ||| Votre sortie, vos décisions
 Trail Finder helps you plan. Its maps, routes, forecasts and ratings can be wrong or out of date. ||| Trail Finder vous aide à planifier. Ses cartes, itinéraires, prévisions et cotes peuvent être faux ou dépassés.
@@ -53,19 +53,19 @@ Open the hike's photos ||| Ouvrir les photos de la randonnée
 Hiking: hike cards now show real photos of the hike when free-to-use ones exist (credited, tap to see them big). ||| Randonnée : les fiches des randonnées montrent maintenant de vraies photos de la randonnée quand il en existe de libres d'utilisation (avec le crédit, touchez pour les voir en grand).
 Skiing Plan a tour is easier: the bar says what to tap next, drag any point to move it (flat map and 3D), Undo takes back any change, and tapping a freeride line or slackcountry route while planning offers to add the whole line. ||| Ski, Planifier une sortie est plus simple : la barre dit quoi toucher ensuite, glissez un point pour le déplacer (carte plate et 3D), Annuler défait n'importe quel changement, et toucher une ligne freeride ou un itinéraire hors-piste pendant la planification propose d'ajouter toute la ligne.
 Tap the map where you start ||| Touchez la carte là où vous partez
-Start where you park. Tap a freeride or slackcountry line to add it all. ||| Partez de votre stationnement. Touchez une ligne freeride ou hors-piste pour l'ajouter en entier.
+Start where you park. Tap a freeride or slackcountry line to add it all. ||| Partez de votre stationnement. Touchez une ligne freeride ou slackcountry pour l'ajouter en entier.
 Now tap where you want to go ||| Touchez maintenant là où vous voulez aller
 Drag a point to move it. ||| Glissez un point pour le déplacer.
 Tap to add a point ||| Touchez pour ajouter un point
 drag a point to move it ||| glissez un point pour le déplacer
 Freeride line: add the whole line to your tour? ||| Ligne freeride : ajouter toute la ligne à votre sortie?
-Slackcountry route: add the whole line to your tour? ||| Itinéraire hors-piste : ajouter toute la ligne à votre sortie?
+Slackcountry route: add the whole line to your tour? ||| Itinéraire slackcountry : ajouter toute la ligne à votre sortie?
 Add line ||| Ajouter la ligne
 Just a point ||| Juste un point
 Neither ||| Aucun des deux
 Zoomed in there: tap again to place your point. ||| Zoom fait : touchez encore pour placer votre point.
 Skiing Plan a tour: drag the end of a line you added along it and the line stops there; your tour goes on to the next point from that spot. ||| Ski, Planifier une sortie : glissez la fin d'une ligne ajoutée le long de celle-ci et la ligne s'arrête là; votre sortie continue vers le point suivant à partir de cet endroit.
-Skiing Plan a tour: the list of your points (Start, 1, 2 … End) is always shown under Undo and Clear, with the safest way on or off, so you can reorder or delete points any time. ||| Ski, Planifier une sortie : la liste de vos points (Départ, 1, 2 … Fin) est toujours affichée sous Annuler et Effacer, avec le trajet le plus sûr activé ou non, pour réordonner ou supprimer des points en tout temps.
+Skiing Plan a tour: the list of your points (Start, 1, 2 … End) is always shown under Undo and Clear, with the safest way on or off, so you can reorder or delete points any time. ||| Ski, Planifier une sortie : la liste de vos points (Départ, 1, 2 … Arrivée) est toujours affichée sous Annuler et Effacer, avec le trajet le plus sûr activé ou non, pour réordonner ou supprimer des points en tout temps.
 Your points ||| Vos points
 Skiing Safest way: the route no longer breaks off near your points (each piece now starts and ends right on them), and Your route shows the same distance and climb as the summary above it. ||| Ski, trajet le plus sûr : le trajet ne s'interrompt plus près de vos points (chaque morceau commence et finit pile sur eux), et Votre trajet montre la même distance et la même montée que le résumé au-dessus.
 # Offline maps need an account (account.js, offline.js, hunting.js, 2026-11-04)

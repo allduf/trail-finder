@@ -61,7 +61,7 @@ Sockeye Salmon ||| Saumon rouge
 same as the zone ||| comme la zone
 closed all year ||| fermé toute l'année
 open all year ||| ouvert toute l'année
-From fish recorded within about 5 km (GBIF.org: museum collections, surveys and iNaturalist). Not a guarantee they're there now. ||| D'après les poissons signalés à environ 5 km (GBIF.org : collections de musées, inventaires et iNaturalist). Rien ne garantit qu'ils y sont maintenant.
+From fish recorded within about 5 km (GBIF.org: museum collections, surveys and iNaturalist). Not a guarantee they're there now. ||| D'après les poissons signalés dans un rayon d'environ 5 km (GBIF.org : collections de musées, inventaires et iNaturalist). Rien ne garantit qu'ils y sont maintenant.
 From Ontario's historic bathymetry maps (MNR). Old surveys: water levels and shorelines may have changed. Not for navigation. ||| Tiré des anciennes cartes bathymétriques de l'Ontario (MRN). Relevés anciens : le niveau de l'eau et les rives peuvent avoir changé. Ne pas utiliser pour la navigation.
 Fishing in French: spot cards, rules, tides, river gauges and the Today card now read in French, with times like 19 h 09. ||| La pêche en français : les fiches, les règles, les marées, les stations de débit et la carte Aujourd'hui s'affichent maintenant en français, avec des heures comme 19 h 09.
 Hatches ||| Éclosions
