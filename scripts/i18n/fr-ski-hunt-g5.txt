@@ -1,0 +1,16 @@
+# Skiing bug hunt 2026-12-10 (G5): freeride, Rogers Pass, uphill, slackcountry, heli and cat skiing
+Parks Canada posted it ||| Parcs Canada l'a publié
+Parks Canada posted it today ||| Parcs Canada l'a publié aujourd'hui
+valid until ||| valide jusqu'à
+Tap an area for its rules. ||| Touchez un secteur pour voir ses règles.
+Last checked ||| Dernière vérification
+Parks Canada's live map ||| la carte en direct de Parcs Canada
+Today's status hasn't reached the app yet (Parks Canada posts it about 7:30 am). Until it's posted, every Winter Restricted Area and its parking is closed. ||| L'état du jour n'est pas encore arrivé dans l'appli (Parcs Canada le publie vers 7 h 30). D'ici sa publication, chaque zone d'accès restreint en hiver et son stationnement sont fermés.
+Goes into a Restricted Area that Parks Canada posted as closed today (artillery avalanche control). Entering a closed area is illegal (Parks Canada). ||| Entre dans une zone d'accès restreint que Parcs Canada a indiquée comme fermée aujourd'hui (contrôle des avalanches par artillerie). Il est illégal d'entrer dans une zone fermée (Parcs Canada).
+Goes into a Winter Restricted Area. Parks Canada counts it as closed until today's status is posted. ||| Entre dans une zone d'accès restreint en hiver. Parcs Canada la considère comme fermée jusqu'à la publication de l'état du jour.
+Uphill route, status not updated by the resort for over 2 weeks ||| Itinéraire de montée, état non mis à jour par la station depuis plus de 2 semaines
+The resort's map didn't answer for its closed zones and permanently closed areas just now. ||| La carte de la station n'a pas répondu pour ses zones fermées et ses secteurs fermés en permanence à l'instant.
+The resort's map didn't answer for its permanently closed areas just now. ||| La carte de la station n'a pas répondu pour ses secteurs fermés en permanence à l'instant.
+The resort's map didn't answer for its closed zones just now. ||| La carte de la station n'a pas répondu pour ses zones fermées à l'instant.
+Couldn't load the list of operations. Check your connection and try again. ||| Impossible de charger la liste des entreprises. Vérifiez votre connexion et réessayez.
+Skiing: Rogers Pass and uphill route statuses never show an old reading as today's, freeride lines far from a lift read as backcountry, and terrain classes say when they are estimates. ||| Ski : l'état du col Rogers et des itinéraires de montée n'affiche jamais une ancienne lecture comme celle du jour, les lignes de freeride loin d'une remontée sont indiquées comme en arrière-pays, et les classes de terrain précisent quand ce sont des estimations.

@@ -1,0 +1,2 @@
+# English ||| French (Quebec). One line each.
+Huts and cabins now show across all the ground a tilted 3D map shows, the same on the computer and in the phone apps. ||| Les refuges et les chalets s'affichent maintenant sur tout le terrain que montre une carte 3D inclinée, de la même façon sur l'ordinateur et dans les applis mobiles.

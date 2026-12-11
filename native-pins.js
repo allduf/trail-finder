@@ -121,7 +121,8 @@
   const canvasPin = (l) => l instanceof L.CircleMarker && typeof l.options.tfPin === "string" && l.options.interactive !== false && l.listens("click");
   if (N.skip) N.skip((l) => canvasPin(l), "pins");
   function pins() {
-    const out = [], near = map.getBounds().pad(2), given = new Set();
+    // (and all the ground a tilted native map shows, as the computer's 3D map: index.html tfSeen)
+    const out = [], near = window.tfSeen ? window.tfSeen(2) : map.getBounds().pad(2), given = new Set();
     hits = []; paneHidden.clear();
     map.eachLayer((l) => {
       const circ = canvasPin(l);

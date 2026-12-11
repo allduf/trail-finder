@@ -1,0 +1,27 @@
+Prime ||| Parfait
+New ||| Nouveau
+a month ago ||| il y a un mois
+Finding where you are… ||| Recherche de votre position…
+Rider reports aren't available right now. ||| Les rapports de cyclistes ne sont pas disponibles en ce moment.
+Easy loop ||| Boucle facile
+Classic loop ||| Boucle classique
+Technical loop ||| Boucle technique
+Big day ||| Grosse journée
+Mixed loop ||| Boucle mixte
+Parking lot ||| Stationnement
+Building loops… ||| Création des boucles…
+Left out ||| Hors des boucles
+Put it back in the loops ||| Le remettre dans les boucles
+Start and finish ||| Départ et arrivée
+No parking lot mapped near these trails: starts at their lowest end ||| Aucun stationnement cartographié près de ces sentiers : départ à leur point le plus bas
+Leave this trail out: the loops are rebuilt without it ||| Laisser ce sentier de côté : les boucles sont refaites sans lui
+Different loop ||| Autre boucle
+Where to ride today › ||| Où rouler aujourd'hui ›
+Estimates. Each loop starts and ends at the public parking lot (or trailhead) nearest its trails on the map, so check the signs there, and leaves out bike park trails (lift access only). ✕ leaves a trail out and rebuilds the loop around your length. Tap a loop to plan it: the climbs, the order, its distance and climb (also estimates), GPX and ▶ Ride it; ← Loops on it brings you back here. ||| Estimations. Chaque boucle part et revient au stationnement public (ou départ de sentier) le plus près de ses sentiers sur la carte, alors vérifiez les panneaux sur place, et laisse de côté les sentiers de parc de vélo (accès par remontées seulement). ✕ laisse un sentier de côté et refait la boucle selon votre longueur. Touchez une boucle pour la planifier : les montées, l'ordre, sa distance et sa montée (aussi des estimations), le GPX et ▶ Rouler; ← Boucles vous ramène ici.
+Mountain biking in French: Where to ride today and Suggested loops now read in French from top to bottom. ||| Vélo de montagne en français : Où rouler aujourd'hui et Boucles suggérées se lisent maintenant en français du début à la fin.
+Out of Control ||| Hors contrôle
+Out of Control, modified response ||| Hors contrôle, intervention modifiée
+Out of Control, monitored ||| Hors contrôle, sous surveillance
+Being Held ||| Contenu
+Under Control ||| Maîtrisé
+Change the area the trail search looks in ||| Changer le secteur où cherche la recherche de sentiers

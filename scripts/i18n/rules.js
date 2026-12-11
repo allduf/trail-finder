@@ -181,6 +181,29 @@
   // Said out loud (navigate.js): the turn, else the usual translation.
   window.tfLang.say = function (s) { var f = turnFr(String(s).replace(/\s+/g, " ").trim(), true); return f == null ? window.tfLang.t(s) : f; };
   var R = [
+    // MTB Where to ride today (status.js) and Suggested loops (loops.js), MTB review 2 F1 (2026-12-10).
+    [/^(From where you are|From the middle of the map \(location not shared\)), within (\d+) km\. Loam is an estimate from Open-Meteo soil moisture, not a trail report\.$/, function (m, f, n) {
+      return (f === "From where you are" ? "Depuis votre position" : "Depuis le centre de la carte (position non partagée)") + ", dans un rayon de " + n + " km. Le loam est une estimation tirée de l'humidité du sol d'Open-Meteo, pas un rapport de sentier."; }],
+    [/^No trails within (\d+) km\. Move the map to a riding town and try again\.$/, "Aucun sentier dans un rayon de $1 km. Déplacez la carte vers une ville de vélo et réessayez."],
+    [/^No riding areas within (\d+) km\.( Move the map to a riding town and try again\.)?$/, function (m, n, mv) { return "Aucun secteur de vélo dans un rayon de " + n + " km." + (mv ? " Déplacez la carte vers une ville de vélo et réessayez." : ""); }],
+    [/^No trail you haven't ridden within (\d+) km is likely in prime loam now or in the next 3 days\.$/, "Aucun sentier que vous n'avez pas roulé dans un rayon de $1 km n'est probablement en loam parfait maintenant ou dans les 3 prochains jours."],
+    [/^([Ll])ikely prime (now|today|tomorrow|[A-Za-z]+day)$/, function (m, l, d) { var w = { now: "maintenant", today: "aujourd'hui", tomorrow: "demain" }[d]; return (l === "L" ? "P" : "p") + "robablement parfait " + (w || tt(d).toLowerCase()); }],
+    [/^(\d+) of (\d+)$/, "$1 sur $2"],
+    [/^under 1 km away$/, "à moins de 1 km"],
+    [/^added (?!by )(.+)$/, function (m, x) { return "ajouté " + tt(x); }],
+    [/^(\d+) of (\d+) trails likely in prime loam$/, "$1 sentiers sur $2 probablement en loam parfait"],
+    [/^middle (\d+)$/, "médiane $1"],
+    [/^(\d+) (closure|closures) or (warning|warnings)$/, function (m, n, c) { return n + (c === "closure" ? " fermeture ou avertissement" : " fermetures ou avertissements"); }],
+    [/^and (\d+) more$/, "et $1 autres"],
+    [/^(\d+) wildfires, nearest (\d+) km away \((.+)\)$/, function (m, n, k, st) { return n + " feux de forêt, le plus proche à " + k + " km (" + tt(st) + ")"; }],
+    [/^(About|Roughly) (\d+\.\d) km$/, function (m, a, x) { return (a === "About" ? "Environ " : "À peu près ") + x.replace(".", ",") + " km"; }],
+    [/^Roughly (\d+) km$/, "À peu près $1 km"],
+    [/^(\d+(?:[.,]\d+)? k?m) from the trails$/, function (m, x) { return "à " + x.replace(".", ",") + " des sentiers"; }],
+    [/^Parking lot by (.+)$/, function (m, n) { return "Stationnement près de " + n; }],
+    [/^Leave out (.+)$/, function (m, n) { return "Laisser de côté " + n; }],
+    [/^No other (easy loop|classic loop|technical loop|big day|mixed loop) here$/, function (m, k) { return "Aucune autre " + { "easy loop": "boucle facile", "classic loop": "boucle classique", "technical loop": "boucle technique", "big day": "grosse journée", "mixed loop": "boucle mixte" }[k] + " ici"; }],
+    [/^(.+) is a bike park: its trails are only reached by the lifts, so no pedal loop here\.$/, "$1 est un parc de vélo : on accède à ses sentiers par les remontées, donc pas de boucle à pédaler ici."],
+    [/^Not enough rated trails mapped around (.+?) to build a loop( without the ones you left out)?\.$/, function (m, a, w) { return "Pas assez de sentiers cotés cartographiés autour de " + a + " pour faire une boucle" + (w ? " sans ceux que vous avez laissés de côté" : "") + "."; }],
     // ride.html gapsNote: "No GPS position for 12 min (2 stretches), likely while the phone was locked."
     [/^No GPS position for (\d+) min(?: \((\d+) stretches\))?, likely (with no GPS signal or while the app was closed|while the phone was locked)\.$/, function (m, n, k, w) { return "Aucune position GPS pendant " + n + " min" + (k ? " (" + k + " passages)" : "") + ", probablement " + (/^with/.test(w) ? "sans signal GPS ou pendant que l'app était fermée" : "pendant que le téléphone était verrouillé") + "."; }],
     [/^(\d+) filled in along the trails, the rest straight dashed lines\. The distance counts them as drawn\.$/, "$1 complétés le long des sentiers, les autres en lignes droites pointillées. La distance les compte comme tracés."],
@@ -441,13 +464,23 @@
     // winter.js noFcWhy: why a Less exposed way has no avalanche forecast in it
     [/^(Avalanche Canada|The Japan Avalanche Network) hasn't published a forecast for (.+) today\.(?: (.+))?$/, function (m, w, a, x) { return (w === "Avalanche Canada" ? "Avalanche Canada" : "Le Japan Avalanche Network") + " n'a pas publié de prévision pour " + (a === "this area" ? "ce secteur" : a) + " aujourd'hui." + (x ? " " + tt(x) : ""); }],
     [/^(Avalanche Canada|The Japan Avalanche Network)'s forecast(?: for (.+))? gives no danger rating today\.$/, function (m, w, a) { return "La prévision " + (w === "Avalanche Canada" ? "d'Avalanche Canada" : "du Japan Avalanche Network") + (a ? " pour " + a : "") + " ne donne aucun indice de danger aujourd'hui."; }],
+    // Skiing bug hunt 2026-12-10 (G4), winter.js: the tour card names the day its ratings are for (never "today" for
+    // another day), the 50 saved tours limit, and "How it weighs it" as the card words it now.
+    [/^Avalanche danger on (.+)$/, function (m, d) { return "Danger d'avalanche pour " + tt(d).toLowerCase(); }],
+    [/^No route drawn: avalanche danger is High or Extreme here on (.+)\.$/, function (m, d) { return "Aucun itinéraire tracé : le danger d'avalanche est Élevé ou Extrême ici pour " + tt(d).toLowerCase() + "."; }],
+    [/^(Avalanche Canada|The Japan Avalanche Network)'s forecast(?: for (.+?))? gives no danger rating for (.+)\.$/, function (m, w, a, d) { return "La prévision " + (w === "Avalanche Canada" ? "d'Avalanche Canada" : "du Japan Avalanche Network") + (a ? " pour " + a : "") + " ne donne aucun indice de danger pour " + (d === "that day" ? "ce jour-là" : tt(d).toLowerCase()) + "."; }],
+    [/^How it weighs it (today|for (.+)), on skins: 1 min on a 30-35° slope counts like (\d+) min on gentle ground, 35-40° like (\d+) min \((\d+) min sidehilling across it\)\. So it drops to flatter ground, crosses and climbs back when that's less time exposed, even if it's longer\.$/, function (m, w, d, a, b, c) {
+      return "Comment il pèse le temps " + (d ? "pour " + tt(d).toLowerCase() : "aujourd'hui") + ", en peaux : 1 min sur une pente de 30-35° compte comme " + a + " min en terrain doux, 35-40° comme " + b + " min (" + c + " min en traversée à flanc). Il descend donc vers du terrain plus plat, traverse et remonte quand on y est moins longtemps exposé, même si c'est plus long."; }],
+    [/^Keeps off (today's|the forecast's) problem aspects where it can: (.+?)\.(?: Still (.+) on them\.)?$/, function (m, w, l, x) {
+      return "Évite les orientations des problèmes d'avalanche " + (w === "today's" ? "du jour" : "de la prévision") + " quand c'est possible : " + l.replace(/in the alpine|in the treeline|below treeline/g, function (k) { return AVIN[k]; }) + "." + (x ? " Encore " + x + " sur celles-ci." : ""); }],
+    [/^Saved keeps 50 tours: the oldest, (.+), was removed\.$/, "Enregistrés garde 50 sorties : la plus ancienne, « $1 », a été retirée."],
     [/^(Avalanche Canada|The Japan Avalanche Network)'s forecast(?: for (.+?))? has no rating for (.+), the day shown on the map\.$/, function (m, w, a, d) { return "La prévision " + (w === "Avalanche Canada" ? "d'Avalanche Canada" : "du Japan Avalanche Network") + (a ? " pour " + a : "") + " n'a pas d'indice pour " + (d === "that day" ? "ce jour-là" : d) + ", le jour affiché sur la carte."; }],
     [/^This bulletin has no rating for (.+)\.$/, function (m, d) { return "Cette prévision n'a pas d'indice pour " + (d === "that day" ? "ce jour-là" : d) + "."; }],
     // The same, as its first sentence on the line above the map (winter.js syncNow, no period), 2026-11-21
     [/^This bulletin has no rating for ([^.]+)$/, function (m, d) { return "Cette prévision n'a pas d'indice pour " + (d === "that day" ? "ce jour-là" : d); }],
     [/^(alpine|treeline|below treeline) and (alpine|treeline|below treeline) meet at about (.+) here\. That height is an estimate, so this spot may be in either band\. The (alpine|treeline|below treeline) rating (?:today|on (.+)) is (\d) (.+)\.$/, function (m, a, b, h, c, dn, n, r) {
       var B = { alpine: "l'alpin", treeline: "la limite forestière", "below treeline": "le dessous de la limite forestière" }, G = { alpine: "de l'alpin", treeline: "de la limite forestière", "below treeline": "sous la limite forestière" };
-      return B[a].charAt(0).toUpperCase() + B[a].slice(1) + " et " + B[b] + " se rejoignent vers " + h.replace(/,/g, " ") + " ici. Cette altitude est une estimation : cet endroit peut être dans l'une ou l'autre bande d'altitude. L'indice " + G[c] + (dn ? " pour " + tw(dn).toLowerCase() : " aujourd'hui") + " est " + n + " " + tw(r) + "."; }],
+      return B[a].charAt(0).toUpperCase() + B[a].slice(1) + " et " + B[b] + " se rejoignent vers " + h.replace(/,/g, " ") + " ici. Cette altitude est une estimation : cet endroit peut être dans l'une ou l'autre bande d'altitude. L'indice " + G[c] + (dn ? " pour " + tw(dn).toLowerCase() : " aujourd'hui") + " est " + n + " " + (AVR[r] || tw(r)) + "."; }],
     // A band with no rating (Early season, No rating), 2026-11-27: the band edge with no rating next door, the spot card on
     // another day, the route check, and the bell's tour and region lines (winter.js, notify.js).
     [/^(alpine|treeline|below treeline) and (alpine|treeline|below treeline) meet at about (.+) here\. That height is an estimate, so this spot may be in either band\.$/, function (m, a, b, h) {
@@ -476,7 +509,7 @@
     [/^📂 Or open a saved tour \((\d+)\)$/, "📂 Ou ouvrir une sortie enregistrée ($1)"],
     [/^Delete "(.+)"\?$/, "Supprimer « $1 »?"],
     [/^Leg (\d+) of (\d+) · (.+)$/, function (m, a, b, t) { return "Tronçon " + a + " sur " + b + " · " + tt(t); }],   // ski-route.js, a tour with stops
-    [/^Near (?!me\b|you\b|the\b)([^:.!?()]{1,40})$/, "Près de $1"],   // the Area box: "Near Cumberland"
+    [/^Near (?!me\b|you\b|the\b|a band edge\b)([^:.!?()]{1,40})$/, "Près de $1"],   // the Area box: "Near Cumberland"
     [/^(\d+) (minute|minutes|hour|hours|day|days|week|weeks|month|months|year|years) ago$/, function (m, n, u) { return "il y a " + n + " " + UNIT[u]; }],
     [/^Stocked (\d+) (day|days|week|weeks|month|months|year|years) ago, (.+)$/, function (m, n, u, f) { return "Ensemencé il y a " + n + " " + UNIT[u] + ", " + tw(f); }],
     [/^Stocked (today|yesterday), (.+)$/, function (m, w, f) { return "Ensemencé " + (w === "today" ? "aujourd'hui" : "hier") + ", " + tw(f); }],
@@ -580,6 +613,9 @@
     // Uphill routes (uphill.js): "Read 5 min ago." on a route's box, a single date ("Nov 21, 2026"), "Updated 3 h ago".
     [/^Read (just now|(\d+) min ago|(\d+) h ago|1 day ago|(\d+) days ago)\.$/, function (m, t, a, h, d) { return "Lu " + (t === "just now" ? "à l'instant" : a ? "il y a " + a + " min" : h ? "il y a " + h + " h" : t === "1 day ago" ? "il y a 1 jour" : "il y a " + d + " jours") + "."; }],
     [/^The page didn't answer just now: this is what it said (\d+) min ago\.$/, "La page n'a pas répondu à l'instant : voici ce qu'elle indiquait il y a $1 min."],
+    // Skiing bug hunt 2026-12-10 (G5): a failed read shows the last good one's age; a route status set long ago.
+    [/^The resort's (page|map) didn't answer just now: this is what it (said|showed) (just now|(\d+) min ago)\.$/, function (m, w, x, t, a) { return (w === "page" ? "La page de la station n'a pas répondu à l'instant : voici ce qu'elle indiquait " : "La carte de la station n'a pas répondu à l'instant : voici ce qu'elle montrait ") + (a ? "il y a " + a + " min" : "à l'instant") + "."; }],
+    [/^Status not updated by the resort since (.+)\.$/, function (m, d) { return "État non mis à jour par la station depuis le " + dt(d) + "."; }],
     [/^Resort's report updated (just now|(\d+) min ago|(\d+) h ago|1 day ago|(\d+) days ago)\.$/, function (m, t, a, h, d) { return "Rapport de la station mis à jour " + (t === "just now" ? "à l'instant" : a ? "il y a " + a + " min" : h ? "il y a " + h + " h" : t === "1 day ago" ? "il y a 1 jour" : "il y a " + d + " jours") + "."; }],
     [/^(\d+) of (\d+) open$/, "$1 sur $2 ouverts"],
     [/^\(read (just now|(\d+) min ago|(\d+) h ago|1 day ago|(\d+) days ago)\)$/, function (m, t, a, h, d) { return "(lu " + (t === "just now" ? "à l'instant" : a ? "il y a " + a + " min" : h ? "il y a " + h + " h" : t === "1 day ago" ? "il y a 1 jour" : "il y a " + d + " jours") + ")"; }],
@@ -918,14 +954,15 @@
     [/^No mapped trailhead within ([\d.]+) km or parking within ([\d.]+) km\.$/, function (m, a, b) { return "Aucun départ de sentier cartographié à moins de " + a.replace(".", ",") + " km ni stationnement à moins de " + b.replace(".", ",") + " km."; }],
     // Where to ride today's grey line on the MTB Trails page (index.html mtbNowSub, MTB review U2)
     [/^Loam here: (.+) \((\d+), estimate\)$/, function (m, x, n) { return "Loam ici : " + tt(x) + " (" + n + ", estimation)"; }],
-    [/^Riding areas nearest (you|the middle of the map \(location not shared\)), within (\d+) km\.$/, function (m, w, n) { return "Zones de vélo les plus proches " + (w === "you" ? "de vous" : "du centre de la carte (position non partagée)") + ", à moins de " + n + " km."; }],
-    [/^No riding areas within (\d+) km\. Move the map to a riding town and try again\.$/, "Aucune zone de vélo à moins de $1 km. Déplacez la carte vers une ville de vélo et réessayez."],
+    [/^Riding areas nearest (you|the middle of the map \(location not shared\)), within (\d+) km\.$/, function (m, w, n) { return "Secteurs de vélo les plus près " + (w === "you" ? "de vous" : "du centre de la carte (position non partagée)") + ", dans un rayon de " + n + " km."; }],
     // My rides' own yes/no box (ride.html sure(), MTB review 2026-12-09)
     [/^Delete “(.+)”\? This can't be undone\.$/, "Supprimer « $1 »? C'est irréversible."],
     [/^Discard this (ride|tour|hunt|fishing trip|adventure ride|hike)\? It won't be saved\.$/, function (m, k) { var f = { ride: "cette sortie", tour: "cette sortie de ski", hunt: "cette chasse", "fishing trip": "cette sortie de pêche", "adventure ride": "cette sortie d'aventure", hike: "cette randonnée" }[k]; return "Jeter " + f + "? Elle ne sera pas enregistrée."; }],
     [/^Closest so far: (.+)\. Trying loop (\d+) for one nearer to (.+)…$/, "La plus proche jusqu'ici : $1. Essai de la boucle $2 pour s'approcher de $3…"],
     [/^up to grade (\d), (.+?)(?:; grade (\d) is hard, more is too hard)?\.$/, function (m, g, w, h) { return "jusqu'à la cote " + g + ", " + tt(w.charAt(0).toUpperCase() + w.slice(1)).toLowerCase() + (h ? "; la cote " + h + " est difficile, au-delà c'est trop difficile" : "") + "."; }],
     [/^about ([\d,.\s]+) km a tank; routes warn when gas is more than ([\d,.\s]+) km apart\.$/, "environ $1 km par plein; les itinéraires avertissent quand l'essence est à plus de $2 km."],    // Last: a turn's words (turnFr above), shown in a route's turn list and the turn on top of the map.
+    // An uphill route's label on the map when its status is old (uphill.js label, Skiing bug hunt 2026-12-10)
+    [/^(.+) \(not updated since (.+)\)$/, function (m, x, d) { return tt(x) + " (pas mis à jour depuis le " + tt(d) + ")"; }],
     // French leftovers 2026-12-11: texts that still showed English in French mode (packing lists, trip cards, offline maps,
     // radar and smoke lines, hike cards, ADV routes, MTB titles and the avalanche spot card). Numbers may come with spaces
     // ("1 054 m", the phone's own number format), so these take spaces as well as commas.
@@ -1011,11 +1048,11 @@
     // The avalanche spot card (winter.js spotAvyHtml): Avalanche Canada's own French words (Faible, Modéré, Considérable,
     // Élevé, Extrême; en alpin, à la limite forestière, sous la limite forestière; terrain simple, exigeant, complexe). The
     // rating is never changed, only put in French.
-    [/^(.+?): (Low|Moderate|Considerable|High|Extreme) (in the alpine|in the treeline|below treeline) × (Simple|Challenging|Complex) terrain \(estimate\)$/, function (m, d, r, b, c) {
-      return tt(d) + " : " + AVR[r] + " " + AVIN[b] + " × terrain " + { Simple: "simple", Challenging: "exigeant", Complex: "complexe" }[c] + " (estimation)"; }],
-    [/^, (Avalanche Canada's|the Japan Avalanche Network's) (alpine|treeline|below treeline) rating: (\d+)° (north|northeast|east|southeast|south|southwest|west|northwest)-facing, (striped because it faces a direction in today's problems|not a direction in today's problems|no problems listed in this band)\.$/, function (m, w, b, d, a, x) {
+    [/^(.+?): (Low|Moderate|Considerable|High|Extreme) (in the alpine|in the treeline|below treeline) × (Simple|Challenging|Complex) terrain( \(estimate\))?$/, function (m, d, r, b, c, e) {
+      return tt(d) + " : " + AVR[r] + " " + AVIN[b] + " × terrain " + { Simple: "simple", Challenging: "exigeant", Complex: "complexe" }[c] + (e ? " (estimation)" : ""); }],
+    [/^, (Avalanche Canada's|the Japan Avalanche Network's) (alpine|treeline|below treeline) rating: (\d+)° (north|northeast|east|southeast|south|southwest|west|northwest)-facing, (striped because it faces a direction in (?:today's|this bulletin's) problems|not a direction in (?:today's|this bulletin's) problems|no problems listed in this band)\.$/, function (m, w, b, d, a, x) {
       return ", indice de danger " + (/^Ava/.test(w) ? "d'Avalanche Canada" : "du Japan Avalanche Network") + " " + { alpine: "en alpin", treeline: "à la limite forestière", "below treeline": "sous la limite forestière" }[b] + " : pente de " + d + "° orientée " + AVA[a] + ", " +
-        (/^striped/.test(x) ? "rayée parce qu'elle fait face à une orientation des problèmes du jour" : /^not/.test(x) ? "pas une orientation des problèmes du jour" : "aucun problème indiqué dans cette bande d'altitude") + "."; }],
+        (/^striped/.test(x) ? "rayée parce qu'elle fait face à une orientation des problèmes " + (/bulletin/.test(x) ? "de ce bulletin" : "du jour") : /^not/.test(x) ? "pas une orientation des problèmes " + (/bulletin/.test(x) ? "de ce bulletin" : "du jour") : "aucun problème indiqué dans cette bande d'altitude") + "."; }],
     [/^Slopes of 25° and more, in the colour of (Avalanche Canada's|the Japan Avalanche Network's) rating for their band, never changed by the app\. Treeline is about (.+?) here \(an estimate, so check both ratings near a band edge\)\. Where you go is your decision and your risk\.$/, function (m, w, h) {
       return "Pentes de 25° et plus, dans la couleur de l'indice de danger " + (/^Ava/.test(w) ? "d'Avalanche Canada" : "du Japan Avalanche Network") + " pour leur bande d'altitude, jamais modifié par l'appli. La limite forestière est à environ " + h + " ici (une estimation : vérifiez les deux indices près de la limite d'une bande). L'endroit où vous allez est votre décision et votre risque."; }],
     [/^[\s\S]+$/, function (k) { var f = turnFr(k, false); return f == null ? k : f; }],

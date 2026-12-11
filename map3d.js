@@ -1020,6 +1020,24 @@
     setTimeout(() => syncing--, 0);
   }
   map.on("moveend rotateend", () => { if (on) from2d(); });
+  // What the 3D map really shows, for the pins drawn on it (huts in Skiing, places in Hiking). Tilted, it reaches far
+  // past the flat map under it, which only covers the middle of the view: pins drawn for the flat map's box left the
+  // far huts out (alex 2026-12-10 at Rogers Pass on the computer: "some cabin dont show on my computer but on my phone
+  // yes"; Sorcerer, Sunrise and Vista Lodge were on the ground in view with no pin). null while 3D isn't on screen.
+  window.tf3dSeen = () => {
+    if (!on || !gl) return null;
+    // (worked out from the camera as for native 3D, index.html tfSeenOf, so both show the same pins for the same view)
+    if (!window.tfSeenOf) return null;
+    const c = gl.getCenter(), cv = gl.getCanvas();
+    return window.tfSeenOf({ lat: c.lat, lon: c.lng, zoom: gl.getZoom(), pitch: gl.getPitch(), bearing: gl.getBearing() }, cv.clientWidth, cv.clientHeight);
+  };
+  // A move the page made itself (the tilt as 3D opens, a search's or a card's flight, a flyover leg) doesn't move the flat
+  // map, so pins drawn for what the 3D map shows (huts) are drawn again once it stops: "tf:seen" (winter.js, hike.js).
+  let seenT = 0;
+  function seenMoved() {
+    clearTimeout(seenT);
+    seenT = setTimeout(() => { if (on && gl && !gl.isMoving()) window.dispatchEvent(new Event("tf:seen")); }, 200);
+  }
   // The flat map turned by b degrees (rotate.js) shows the compass direction -b at the top, which is MapLibre's bearing.
   function bearing2d() { return map.getBearing ? -map.getBearing() : 0; }
 
@@ -4401,7 +4419,7 @@
     // "load" waits for every first tile, and imagery that fails to load can hold it back, so the
     // trails go on as soon as the style itself is ready.
     gl.on("styledata", () => { if (!drawn && gl.getSource("lines")) scheduleSync(); });
-    gl.on("moveend", (e) => { if (e.originalEvent) to2d(); });   // the person moved the 3D map
+    gl.on("moveend", (e) => { if (e.originalEvent) to2d(); else seenMoved(); });   // the person moved the 3D map
     // A turn or tilt stops where the finger lets go. MapLibre otherwise keeps turning the map (up to 179°)
     // and tilting it after release; a slide still glides on.
     const inertia = gl.handlers && gl.handlers._inertia;
