@@ -4,22 +4,27 @@
   // A text is looked up whole, then without what's around its words: icons and arrows in front ("🚵 Ride", "← Back"),
   // punctuation after ("Avalanche:"), so one entry covers every way the app shows it.
   var EDGE = /^([^A-Za-z0-9]*?)([A-Za-z0-9][\s\S]*?)([\s.:;,…!?)›→]*)$/;
-  function look(k) {
+  // A word with two meanings ("Clear": a button that clears, or a clear sky) takes its French from where it sits
+  // (rules.js AMB: [selector, French], the first that fits; "" fits any place on the page). A script's own T("…")
+  // has no place, so it gets the general list's word.
+  function look(k, el) {
+    var a = el && Object.prototype.hasOwnProperty.call(AMB, k) && AMB[k];
+    if (a) for (var j = 0; j < a.length; j++) if (!a[j][0] || (el.closest && el.closest(a[j][0]))) return a[j][1];
     var f = D[k];
     if (f !== undefined) return f;
     // The last rule (turns, rules.js) gives the text back as it was when it isn't a turn: then nothing was found.
     for (var i = 0; i < R.length; i++) if (R[i][0].test(k)) { var r = k.replace(R[i][0], R[i][1]); return i === R.length - 1 && r === k ? null : r; }
     return null;
   }
-  function tr(s) {
+  function tr(s, el) {
     if (!s || s.length > 600) return null;
     var k = s.replace(/\s+/g, " ").trim();
     if (!k || !/[A-Za-z]/.test(k)) return null;
-    var f = look(k);
+    var f = look(k, el);
     if (f == null && k.indexOf(" · ") > 0) {
       // Facts joined with " · " ("1 in all · 60 cm or more · Angling only"): each piece on its own.
       var ps = k.split(" · "), hit = false;
-      for (var i = 0; i < ps.length; i++) { var g = tr(ps[i]); if (g != null) { ps[i] = g.trim(); hit = true; } }
+      for (var i = 0; i < ps.length; i++) { var g = tr(ps[i], el); if (g != null) { ps[i] = g.trim(); hit = true; } }
       if (hit) f = ps.join(" · ");
     }
     if (f == null && k.indexOf(", ") > 0 && /^[a-z]/.test(k)) {
@@ -30,8 +35,8 @@
     }
     var m = f == null && EDGE.exec(k);
     if (m && (m[1] || m[3])) {
-      f = look(m[2]);
-      if (f == null && m[3]) { f = look(m[2] + m[3].trim()); if (f != null) m[3] = ""; }
+      f = look(m[2], el);
+      if (f == null && m[3]) { f = look(m[2] + m[3].trim(), el); if (f != null) m[3] = ""; }
       if (f != null) {
         // French puts a space before a colon (OQLF): "Neige au sol en ce moment : 0 cm" (ADV review pass 2, 2026-12-10)
         if (m[3].charAt(0) === ":" && !/\s$/.test(f)) m[3] = "\u00a0" + m[3];
@@ -56,7 +61,7 @@
   function doText(n) {
     var p = n.parentNode;
     if (!p || SKIP[p.nodeName] || p.isContentEditable) return;
-    var f = tr(n.nodeValue);
+    var f = tr(n.nodeValue, p);
     if (f != null && f !== n.nodeValue && !keep(p)) n.nodeValue = f;
   }
   function doAttrs(el) {
@@ -98,6 +103,5 @@
   css.textContent = "@media (max-width: 760px) { " + F + "body .map-tools #locate::after { content: \"Moi\"; } " +
     F + "body .map-tools #btn3d[aria-pressed=\"true\"]::after { content: \"Carte 2D\"; } " +
     F + "body :is(#skNow, #hnNow, #fsNow, #mtNow, .hub-now, .peek-today):not([hidden])::before { content: \"Aujourd'hui\"; } } " +
-    F + ".map-tools .layers-menu .lm-overlays button::after { content: \"Non\"; } " + F + ".map-tools .layers-menu .lm-overlays button.on::after { content: \"Oui\"; } " +
     F + ".rfolder[open] > summary .tog::before { content: \"Fermer ▴\"; } " + F + ".rfolder:not([open]) > summary .tog::before { content: \"Ouvrir ▾\"; }";
   (document.head || document.documentElement).appendChild(css);

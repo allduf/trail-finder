@@ -42,7 +42,7 @@ Ski resort runs ||| Pistes des stations
 Resort off-piste and bowls ||| Hors-piste et cuvettes des stations
 Lift status ||| État des remontées
 Live status isn't available yet ||| L'état en direct n'est pas encore disponible
-Slackcountry (gates out of the resort) ||| Slackcountry (barrières vers l'extérieur de la station)
+Slackcountry (gates out of the resort) ||| Slackcountry (barrières de sortie)
 Rogers Pass permit areas ||| Secteurs à permis du col Rogers
 Ski areas ||| Domaines skiables
 Ski heatmap ||| Carte thermique du ski

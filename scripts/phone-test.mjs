@@ -26,6 +26,7 @@ import { createServer } from "node:http";
 import { readFile, readdir, mkdir, appendFile } from "node:fs/promises";
 import { join, extname, normalize } from "node:path";
 import { fileURLToPath } from "node:url";
+import { execFileSync } from "node:child_process";
 import { fetchRetry } from "./ci/fetch-retry.mjs";
 import { safeAreaCss, layoutProblems, LAYOUT_ARGS } from "./layout-check.mjs";
 
@@ -39,7 +40,7 @@ const PHONE_PART = PART !== "computer", COMPUTER_PART = PART !== "phone";
 const SPORTS = (process.env.SPORTS || "mtb,ski,hunt,fish,moto,hike").split(",").map((s) => s.trim()).filter(Boolean);
 // The devices this run goes through: "phone" (iPhone size, touch) and "desk" (a computer: 1440 x 900, mouse).
 const DEVICES = [PHONE_PART && "phone", COMPUTER_PART && "desk"].filter(Boolean);
-const NAMES = { cards: "Card rules", loops: "Loops", mtb: "MTB", ski: "Skiing", hunt: "Hunting", fish: "Fishing", moto: "Adventure moto", hike: "Hiking", app: "App builds", signin: "Sign-in check", desk: "Computer", site: "Website" };
+const NAMES = { cards: "Card rules", loops: "Loops", mtb: "MTB", ski: "Skiing", hunt: "Hunting", fish: "Fishing", moto: "Adventure moto", hike: "Hiking", app: "App builds", signin: "Sign-in check", fr: "French", desk: "Computer", site: "Website" };
 // Code libraries (the 3D map's MapLibre) and the map pictures and heights: everything else outside is cut off.
 const ALLOWED = new Set(["unpkg.com", "cdn.jsdelivr.net", "cdnjs.cloudflare.com",
   "tile.openstreetmap.org", "tiles.openfreemap.org", "tiles.mapterhorn.com", "ibasemaps-api.arcgis.com", "server.arcgisonline.com", "allduf.github.io"]);   // the last: Winter 3D photos
@@ -1582,6 +1583,38 @@ async function sportRun(sport, dev) {
       await page.waitForFunction(() => { const o = document.getElementById("mdOut"); return o && o.textContent.trim() && !document.querySelector("#mdOut .md-wait"); }, null, { timeout: 60_000 });
     }, 1000);
     await page.evaluate(() => window.tfMotoDay && window.tfMotoDay.close());
+  }
+
+  // An old 511 file says so (pre-launch check 2026-12-10: the road events job reads nine provinces' 511 sites for Plan a
+  // route; they had turned it down for days, its file was 28 hours old, and the route card still said every province's
+  // 511 was checked). A read over an hour old, or one that missed a province, is said where the route leaves BC and Quebec.
+  if (sport === "moto") {
+    await step(p, sport, "An old 511 file is said, with the provinces it missed", async () => {
+      const file = (built, failed) => JSON.stringify({ v: 1, built, ok: {}, failed, ev: [] });
+      let body = "";
+      await page.route("**/storage/v1/object/public/live/road-events.json", (r) => r.fulfill({ contentType: "application/json", headers: { "access-control-allow-origin": "*" }, body }));
+      const read = (box) => page.evaluate(async (box) => { if (!window.tfMoto.liveTest) return null; const r = await window.tfMoto.liveTest(box); return { old: r.old || 0, failed: r.failed, missed: r.missed || [] }; }, box);
+      const REGINA = [[50.4, -104.7], [50.5, -104.5]], WHISTLER = [[50.0, -123.1], [50.2, -122.9]];
+      const old = new Date(Date.now() - 28 * 3600e3).toISOString();
+      body = file(old, []);
+      let r = await read(REGINA);
+      if (!r) throw new Error("tfMoto.liveTest missing");
+      if (Math.abs(r.old - Date.parse(old)) > 1000) throw new Error(`a 28-hour-old file in Saskatchewan isn't said to be old (old: ${r.old})`);
+      r = await read(WHISTLER);
+      if (r.old) throw new Error("a BC route is told the other provinces' 511 is old");
+      r = await read([[45.4, -73.8], [45.6, -73.5]]);   // Montréal: Québec 511 is read by the page itself
+      if (r.old) throw new Error("a Quebec route is told the other provinces' 511 is old");
+      body = file(new Date().toISOString(), ["sk"]);
+      r = await read(REGINA);
+      if (r.old) throw new Error("a file read just now is said to be old");
+      if (!r.missed.includes("SK Highway Hotline") || r.failed.length) throw new Error(`a province the job couldn't read isn't listed on its own (missed: ${r.missed.join(", ") || "none"}; failed: ${r.failed.join(", ") || "none"})`);
+      r = await read([[56.2, -120.9], [56.3, -120.3]]);   // Fort St. John to near Dawson Creek, BC: not Alberta
+      if (r.old || r.missed.length) throw new Error("a BC route by the Alberta line is told about the other provinces' 511");
+      body = file(new Date().toISOString(), []);
+      r = await read(REGINA);
+      if (r.old || r.failed.length || r.missed.length) throw new Error(`a fresh, whole file is flagged: old ${r.old}, failed ${r.failed.join(", ")}`);
+    }, 0);
+    await page.unroute("**/storage/v1/object/public/live/road-events.json").catch(() => {});   // also after a failed step
   }
 
   // Open a GPX file in Adventure moto (ADV research 2026-12-07: riders bring routes from clubs, friends and other apps).
@@ -5495,6 +5528,45 @@ async function loopCheck() {
   await p.ctx.close();
 }
 
+// French (pre-launch check 2026-12-10): with the app in French, the weather's "Clear" read "Effacer" (the button's word),
+// Sunday read "Soleil", the ski day table's High / Low read "Haut" / "Faible", and the Layers switches had "Non" / "Oui"
+// written over them. One English word can need two French ones: the place it sits in picks (AMB in scripts/i18n/rules.js).
+async function french() {
+  execFileSync(process.execPath, [join(root, "scripts/i18n/build.mjs")], { stdio: "ignore" });   // i18n-fr.js is built, not kept in git
+  const p = await phone({ ...PHONE, locale: "fr-CA" }), { page } = p;
+  let ready = false;
+  await step(p, "fr", "open in French", async () => {
+    await page.goto(SITE + "index.html", { waitUntil: "domcontentloaded", timeout: 60_000 });
+    await page.waitForSelector("#sportMapBtn", { timeout: 30_000 });
+    await page.waitForFunction(() => window.tfLang && window.tfLang.lang === "fr" && window.tfLang.t && window.tfLang.t("Saved") !== "Saved", null, { timeout: 15_000 });
+    await page.locator("dialog.tf-terms [data-terms=ok]").click({ timeout: 6000 }).catch(() => {});
+    ready = true;
+  }, 500);
+  if (ready) await step(p, "fr", "one word, two meanings: the place picks the French", async () => {
+    const got = await page.evaluate(async () => {
+      const d = document.createElement("div");
+      d.id = "frTest"; d.style.cssText = "position:fixed;left:-999px;top:0";
+      d.innerHTML = `<p data-k="sky">Clear</p><button type="button" data-k="btn">Clear</button><p data-k="sky2">Clear · feels -3°</p>
+        <b data-k="sun">Sun</b><button type="button" data-k="start">Start</button><span data-k="startpt">Start</span>
+        <table class="sk-days"><tr><th data-k="hi">High</th></tr><tr><th data-k="lo">Low</th></tr></table><span data-k="avy">Low</span><i data-k="pat">about 7 min</i>`;   // pat: a pattern from rules.d, which must run before the catch-all last rule
+      document.body.append(d);
+      await new Promise((ok) => setTimeout(ok, 600));
+      const o = {};
+      d.querySelectorAll("[data-k]").forEach((e) => { o[e.dataset.k] = e.textContent.trim(); });
+      d.remove();
+      const sw = document.querySelector(".map-tools .layers-menu .lm-overlays button");
+      o.switch = sw ? getComputedStyle(sw, "::after").content : "missing";
+      return o;
+    });
+    const want = { sky: "Dégagé", btn: "Effacer", sun: "dim.", start: "Commencer", startpt: "Départ", hi: "Max.", lo: "Min.", avy: "Faible", pat: "environ 7 min" };
+    const bad = Object.keys(want).filter((k) => got[k] !== want[k]).map((k) => `${k}: "${got[k]}" (expected "${want[k]}")`);
+    if (!/^Dégagé/.test(got.sky2)) bad.push(`weather line: "${got.sky2}"`);
+    if (!/^(""|none|normal)$/.test(got.switch)) bad.push(`a Layers switch has the word ${got.switch} written over it`);
+    if (bad.length) throw new Error(bad.join("; "));
+  }, 300);
+  await p.ctx.close();
+}
+
 // The run: the phone, then the computer, each in the same order (every sport, the website's own checks, My rides, the
 // sign-in check); the phone adds the phone apps' checks, the computer turning the 3D map with the mouse.
 for (const dev of DEVICES) {
@@ -5509,6 +5581,7 @@ for (const dev of DEVICES) {
   if (dev === "desk") await deskTurn();   // in Skiing, whatever SPORTS has
   await ridePage(dev);
   await signIn(dev);
+  if (dev === "phone") await french().catch((e) => results.push({ sport: "fr", step: "French", ok: false, note: String(e.message || e).split("\n")[0].slice(0, 160), shot: "" }));
 }
 await browser.close();
 server.close();
