@@ -10,7 +10,7 @@
 // plain background on both sides and only the app's own drawing (trails, pins, buttons, cards) is compared. The 3D
 // map's WebGL canvas and the pins on it are hidden (they draw with the graphics card and move a few pixels run to run).
 //
-// A change only to files never shown on these screens (scripts, native apps, docs...) takes no screens (NO_SCREEN).
+// A change only to files never shown on these screens (scripts, native apps, docs...) takes no screens (ON_SCREEN).
 //
 // Run: BASE=<main checkout> node scripts/visual-check.mjs
 // Optional: OUT (visual-shots), BROWSER (webkit; chromium works too), SPORTS (all), DEVICES (phone,desk),
@@ -45,14 +45,15 @@ const ALLOWED = new Set(["unpkg.com", "cdn.jsdelivr.net", "cdnjs.cloudflare.com"
 // ---------- which screens a change can reach ----------
 // Every sport, whatever the file: sport files reach across (winter.js switches every sport, compass.js, moto.js and
 // hike.js hide their buttons in the other sports...), so a one-sport guess would miss exactly what this check is for.
-// Only a change to files never shown on these screens takes none.
-const NO_SCREEN = /^(scripts|supabase|ios-app|android-app|\.github|\.claude|videos|old-address|phone-test-shots)\/|\.md$|^(ride|usage|join|support|credits|terms|privacy|404)\.html$/;
+// Only the site's own top-level files, vendor/ and icons/ reach these screens: a change to anything else (scripts, tests,
+// native apps, docs, workflows: PR #1233 changed only ios-test/ and was screened, 2026-12-10) takes none.
+const ON_SCREEN = (f) => (/^[^/]+\.(html|js|css|webmanifest)$/.test(f) && !/^(ride|usage|join|support|credits|terms|privacy|404)\.html$/.test(f)) || /^(vendor|icons)\//.test(f);
 function onlySports() {
   const want = (process.env.SPORTS || "").split(",").map((s) => s.trim()).filter(Boolean);
   if (want.length) return want;
   if (!process.env.CHANGED || !existsSync(process.env.CHANGED)) return ALL;
   const files = readFileSync(process.env.CHANGED, "utf8").split("\n").map((s) => s.trim()).filter(Boolean);
-  return files.some((f) => !NO_SCREEN.test(f)) ? ALL : [];
+  return files.some(ON_SCREEN) ? ALL : [];
 }
 
 // ---------- both sides, on localhost ----------
@@ -175,12 +176,26 @@ async function takeAll(site, sport, device) {
       if (k !== "map") await closeAll(p.page);
       await act(p.page);
       await p.page.settle(k === "map" ? 1000 : 500, 8000);
-      shots[k] = { png: await p.page.screenshot({ animations: "disabled", caret: "hide", timeout: 20_000 }) };
+      shots[k] = await steadyShot(p.page);
       if (process.env.KEEP) await writeFile(join(OUT, `raw-${site === HEAD_URL ? "after" : "before"}-${sport}-${device}-${k}.png`), shots[k].png);
     } catch (e) { shots[k] = { err: msg(e) }; }
   }
   await p.ctx.close().catch(() => {});
   return shots;
+}
+// A picture taken twice in a row, 0.8 s apart, and the same both times: a card still loading, or a "Loading..." line that
+// turns into "Couldn't reach..." a moment later, is waited out (PR #1233, 2026-12-10: Skiing's "Skiing today" card and ADV's
+// "Loading gas, camping..." line showed on one side and not the other). Up to about 8 s; a screen that never settles says so.
+async function steadyShot(page) {
+  const take = () => page.screenshot({ animations: "disabled", caret: "hide", timeout: 20_000 });
+  let a = await take();
+  for (let i = 0; i < 10; i++) {
+    await wait(800);
+    const b = await take();
+    if (a.equals(b)) return { png: b };
+    a = b;
+  }
+  return { png: a, unsteady: true };
 }
 const msg = (e) => String((e && e.message) || e).split("\n")[0].replace(/\s+/g, " ").slice(0, 160);
 
@@ -250,6 +265,7 @@ for (const device of devices) for (const sport of sports) for (const [k, label] 
     if (!A.err) await writeFile(join(OUT, id + ".png"), A.png); else if (!B.err) await writeFile(join(OUT, id + ".png"), B.png);
     if (row.changed) row.pair = id + ".png";
   } else {
+    if (A.unsteady || B.unsteady) row.note = `kept moving on ${A.unsteady && B.unsteady ? "both sides" : A.unsteady ? "main" : "this change"}: may be timing, not this change`;
     const r = await compare(A.png, B.png);
     row.pixels = r.n;
     if (r.n > MIN_PIXELS) { row.changed = true; row.pair = id + ".jpg"; await writeFile(join(OUT, row.pair), Buffer.from(r.pair, "base64")); }

@@ -115,7 +115,7 @@
         if (!pane || !acts) return false;
         btn.className = "mt-act"; btn.dataset.act = "trip"; btn.id = "mtTripBtn";
         btn.innerHTML = `${svg('<path d="M3 20h18M5 20V9l7-5 7 5v11"/><path d="M9 20v-6h6v6"/>')}<span>Trips</span><small>Several days</small>`;
-        const st = acts.querySelector('[data-act="stops"]');   // Plan a route, Day ride, ADV routes, Trips, then Fuel & camp and Open a GPX file
+        const st = acts.querySelector('[data-act="stops"]');   // Plan a route, Day ride, ADV routes, Trips, then Fuel & camp and Open a GPX or KML file
         if (st) st.before(btn); else acts.append(btn);
         acts.classList.add("five");
         const at = $("mtTrips");
@@ -574,7 +574,8 @@
       `First day: ${dayWord(t.date)}. Nights: ${t.nights}. Back by ${when(pl.out)}`,
       ...(lines.length ? ["Routes:", ...lines.map((x, i) => `- Day ${i + 1}: ${x.name} (${Math.round(x.km)} km), from ${ll(x.ls[0][0][0], x.ls[0][0][1])}`)] : []),
       ...(stops.length ? ["Where we sleep:", ...stops.map((x) => `- ${x}`)] : []),
-      ``, `If you haven't heard from us by ${when(pl.help)}: call 911 (or the RCMP) and say we're overdue on a motorcycle trip. Read them this plan.`,
+      ``, window.tfSOSAt && window.tfSOSAt(t).jp ? `If you haven't heard from us by ${when(pl.help)}: call 110 (police, who run mountain rescue in Japan) and say we're overdue on a motorcycle trip. Read them this plan.`
+        : `If you haven't heard from us by ${when(pl.help)}: call 911 (or the RCMP) and say we're overdue on a motorcycle trip. Read them this plan.`,
     ].join("\n");
   }
 
