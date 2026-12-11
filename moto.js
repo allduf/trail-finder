@@ -1754,7 +1754,10 @@ body:not(.sport-moto) .mt-flybar { display: none !important; }
   // Saskatchewan, Manitoba, Ontario, the Maritimes, Newfoundland and Labrador, Yukon) through the road events job
   // (scripts/build-road-events.mjs), which reads their 511 sites every 15 minutes. They load in the background as
   // soon as you plan, are kept 5 minutes, and are read again every 10 minutes while a route is open.
-  const ROAD_EVENTS = "https://fohdmserpbkurcvcrbbb.supabase.co/storage/v1/object/public/live/road-events.json";
+  // The other provinces' 511 list: read on Cloudflare every 2 minutes, one province a run (cloudflare/road-events/worker.js,
+  // alex 2026-12-11), with the older GitHub job's copy as a backup while the new one proves itself.
+  const ROAD_EVENTS = "https://photos.trailfinderapp.ca/live/road-events.json";
+  const ROAD_EVENTS_OLD = "https://fohdmserpbkurcvcrbbb.supabase.co/storage/v1/object/public/live/road-events.json";
   const QC_WFS = "https://ws.mapserver.transports.gouv.qc.ca/swtq";
   const liveCache = new Map();
   function liveGet(key, fn) {
@@ -1789,7 +1792,7 @@ body:not(.sport-moto) .mt-flybar { display: none !important; }
     const [s, w, n, e] = cell(b), out = [], failed = [];
     let old = 0;
     const missed = [];   // provinces the job itself couldn't read: no retry on the phone helps
-    const jobs = [liveGet("ca", () => getJ(ROAD_EVENTS, 15000)).then((j) => {
+    const jobs = [liveGet("ca", () => getJ(ROAD_EVENTS, 15000).catch(() => getJ(ROAD_EVENTS_OLD, 15000))).then((j) => {
       // The job's file says when it was read and which provinces it couldn't read (pre-launch check 2026-12-10: the
       // file was 28 hours old, the 511 sites had turned the job down for days, and the route card still said every
       // province's 511 was checked). A read over an hour old is said with its time, where the route leaves BC and Quebec.
