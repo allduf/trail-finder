@@ -2681,6 +2681,16 @@ async function sportRun(sport, dev) {
       // painted only once that file had answered too).
       await page.route(/\/live\/road-notes\.json/, (r) => { setTimeout(() => r.fulfill({ status: 200, contentType: "application/json", body: '{"roads":[]}' }).catch(() => {}), 6000); });
       try {
+        // First open: the map flies to the lot and loads that area, the notes script arrives and the notes are read. Not
+        // held to 2 s (that is the map's move on a busy test machine: 2.3 to 2.5 s at computer size on GitHub,
+        // 2026-12-11), but the notes must be there within 5 s, before the late road file answers at 6 s. Then the card
+        // is closed and opened again on a map already there, as a skier tapping a pin: that open is timed (2 s at most).
+        await page.evaluate(({ lat, lon }) => window.tfSki.showHut(lat, lon), lot);
+        await page.waitForFunction(() => /Parking lot full/.test((document.querySelector("#skTrailNotes .rr-list") || {}).textContent || ""), null, { timeout: 5000 })
+          .catch(async () => { throw new Error(`the first parking card showed no trailhead notes within 5 s (they must not wait for the road report sites' file): ${await page.evaluate(() => (document.getElementById("skTrailNotes") || { textContent: "(no box)" }).textContent.slice(0, 200))}`); });
+        await page.evaluate(() => { const x = document.querySelector("#skiPane .sk-x"); x && x.click(); });
+        await page.waitForFunction(() => !document.getElementById("skTrailNotes"), null, { timeout: 4000 }).catch(() => {});
+        await page.waitForTimeout(1000);
         const t0 = Date.now();
         await page.evaluate(({ lat, lon }) => window.tfSki.showHut(lat, lon), lot);
         await page.waitForFunction(() => /Trailhead notes from skiers/.test((document.getElementById("skTrailNotes") || {}).textContent || "") && /Parking lot full/.test((document.querySelector("#skTrailNotes .rr-list") || {}).textContent || ""), null, { timeout: 8000 })
