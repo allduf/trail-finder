@@ -558,7 +558,9 @@ async function sportRun(sport, dev) {
     await step(p, sport, "Heights that fail to load say so on the card, with Try again", async () => {
       const DEMT = /elevation-tiles-prod\/terrarium/;
       await page.route(DEMT, (r) => r.abort());
-      const pts = [0, 1, 2, 3, 4].map((i) => [50.17 + i * 0.003, -122.85]);
+      // Far from every other step (north of Williston Lake): a height tile is also cut from one up to 3 zooms out, so a
+      // wide tile kept from the stand-in terrain of the step before would give this line its heights.
+      const pts = [0, 1, 2, 3, 4].map((i) => [57.0 + i * 0.003, -124.5]);
       try {
         const r = await page.evaluate(async (pts) => {
           if (!window.tfSki || !window.tfSki.open || !window.tfSki.routes || !window.L) return null;
@@ -869,8 +871,14 @@ async function sportRun(sport, dev) {
         if (!(await pg.waitForFunction((v) => window.tfGround.avy.ver() !== v, avyVer, { timeout: 2000 }).then(() => true, () => false))) bad.push("back in the app with no signal, an expired bulletin's colours stayed on the map (they went only at the next minute's check)");
         // The areas change (the line moves east, read again when back in the app after 10 minutes): a new version.
         cut = false; line = lon(X + 144 / 256);
-        await pg.evaluate(() => document.dispatchEvent(new Event("visibilitychange")));
-        const moved = await pg.waitForFunction((v) => window.tfGround.skielev.ver() !== v, e1.ver, { timeout: 8000 }).then(() => true, () => false);
+        // The return above started a read (cut off) that can still be going: a return during a read is left to that
+        // read, so this one is sent again until the areas are read ("computer" on GitHub 2026-12-11: sent once while
+        // the first read was still on, nothing read the moved line and the step waited 8 s for nothing).
+        let moved = false;
+        for (let n = 0; n < 30 && !moved; n++) {
+          await pg.evaluate(() => document.dispatchEvent(new Event("visibilitychange")));
+          moved = await pg.waitForFunction((v) => window.tfGround.skielev.ver() !== v, e1.ver, { timeout: 500 }).then(() => true, () => false);
+        }
         if (!moved) bad.push("C5: Elevation bands kept their version after the forecast areas changed (the old picture stays on the map and in native 3D)");
       } finally { await pg.close().catch(() => {}); await page.evaluate((was) => { try { for (const [k, v] of was) { if (v == null) localStorage.removeItem(k); else localStorage.setItem(k, v); } } catch {} }, was); }
       if (bad.length) throw new Error(bad.join(" · "));

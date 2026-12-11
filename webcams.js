@@ -396,7 +396,7 @@ dialog.wc-dlg .wc-foot a { color: var(--accent); font-weight: 600; }
   dlg.addEventListener("error", (e) => {
     const im = e.target;
     if (!im || im.tagName !== "IMG" || im.onerror || !selected || !dlg.contains(im)) return;
-    const at = dlg.querySelector(".wc-at"); if (at && at.dataset.st) { at.textContent = ""; delete at.dataset.st; }
+    const at = dlg.querySelector(".wc-at"); if (at) { at.textContent = ""; delete at.dataset.st; }   // any note about the picture goes with it
     off(selected, feedSeq, "This camera's picture isn't available right now.", { still: "" });
   }, true);
   // Closing empties the dialog so the stream stops instead of playing on, hidden.

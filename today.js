@@ -181,8 +181,8 @@
   }
   // Skiing bug hunt 2026-12-10: inches, °F and feet when imperial is on (units.js); metric text as before otherwise.
   const U = () => (window.tfUnits && window.tfUnits.imp() ? window.tfUnits : null);
-  const cm = (v) => (v == null ? "–" : U() ? U().snow(v < 0.5 ? 0 : v) : v < 0.5 ? "0 cm" : `${Math.round(v)} cm`);
-  const mm = (v) => (v == null ? "–" : U() ? U().rain(v < 0.5 ? 0 : v) : v < 0.5 ? "0 mm" : `${Math.round(v)} mm`);
+  const cm = (v) => (v == null ? "–" : U() ? (v < 0.5 ? "0 in" : U().snow(v)) : v < 0.5 ? "0 cm" : `${Math.round(v)} cm`);
+  const mm = (v) => (v == null ? "–" : U() ? (v < 0.5 ? "0 in" : U().rain(v)) : v < 0.5 ? "0 mm" : `${Math.round(v)} mm`);
   const deg = (v) => (v == null ? "–" : U() ? `${Math.round(U().temp(v))}${U().tempUnit()}` : `${Math.round(v)}°C`);
   const kv = (k, v) => `<div class="tdy-kv"><span>${esc(k)}</span><b>${[].concat(v).map((x) => `<span>${esc(x)}</span>`).join("")}</b></div>`;   // v: text, or pieces that translate on their own
   const windWord = (s) => (s.wind == null ? "" : s.wind < 5 ? "Wind light" : `Wind from ${compass(s.dir)}, up to ${Math.round(s.wind)} km/h${s.gust >= 40 ? `, gusts ${Math.round(s.gust)}` : ""}`);

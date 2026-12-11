@@ -6,3 +6,6 @@ Skiing: lift reports that aren't from today now show who reported what and when,
 Webcam: tap for its picture or live video ||| Webcam : touchez pour son image ou sa vidéo en direct
 Snow station ||| Station de neige
 The club's page couldn't be read on the latest try: the newest report may be on their page. ||| La page du club n'a pas pu être lue au dernier essai : le rapport le plus récent est peut-être sur sa page.
+air ||| air
+air now ||| air en ce moment
+0 in ||| 0 po

@@ -167,9 +167,11 @@ dialog.lf-dlg .lf-today dd { font-weight: 400; overflow-wrap: anywhere; }
   const MT = { khmr: 1, fernie: 1, kimberley: 1, nakiska: 1, louise: 1, norquay: 1 };
   const zoneOf = (id) => { const r = resorts[id] || {}; return MT[id] ? "America/Edmonton" : r.lon > -90 ? "America/Toronto" : "America/Vancouver"; };
   const dayIn = (t, id) => new Date(t).toLocaleDateString("sv-SE", { timeZone: zoneOf(id) });
-  // A report is today's when it is from today's date at the resort and under about 12 hours old (Skiing bug hunt
-  // 2026-12-10: a report from two days before showed as "Open today"). The function's time when the page has none.
-  const fresh = (v, id) => { const t = v && Date.parse(v.t); return !!t && dayIn(t, id) === dayIn(Date.now(), id) && Date.now() - t < 12 * 36e5; };
+  // A report is today's when it is from today's date at the resort (Skiing bug hunt 2026-12-10: a report from two days
+  // before showed as "Open today"). By the date alone: a morning report still stands for the evening's night skiing
+  // (review of PR 1267: a 12-hour limit turned Stoneham's 8 am report grey at 8:30 pm). The function's time when the
+  // page has none.
+  const fresh = (v, id) => { const t = v && Date.parse(v.t); return !!t && dayIn(t, id) === dayIn(Date.now(), id); };
   const lastRep = (w, t) => `<span>The resort last reported:</span> <span>${esc(w)}</span> <span>(${esc(fmtD(t))})</span>`;
   const fmtD = (t) => new Date(t).toLocaleDateString(window.tfLang && window.tfLang.lang === "fr" ? "fr-CA" : "en-CA", { month: "short", day: "numeric" });
   const fmtClock = (t, id) => new Date(t).toLocaleTimeString(window.tfLang && window.tfLang.lang === "fr" ? "fr-CA" : "en-CA", { hour: "numeric", minute: "2-digit", timeZone: zoneOf(id) });

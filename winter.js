@@ -2860,6 +2860,7 @@ body:not(.sport-ski) details.legend.sk-key { display: none !important; }
 
     // Weather: the day's temperature at the top and the bottom, the strongest wind up there, rain or snow, freezing level.
     const tTop = avg(w.hourly.temperature_2m, hrsTop), tBot = b ? avg(b.hourly.temperature_2m, hrsBot) : null;
+    const tMaxTop = hmax(w.hourly.temperature_2m, hrsTop);   // the day's warmest hour at the top: an afternoon thaw counts, though the day's average is below 0
     const wind = hmax(w.hourly.wind_speed_10m, hrsTop), gust = dd.wind_gusts_10m_max[D.i], from = COMPASS[Math.round((dd.wind_direction_10m_dominant[D.i] || 0) / 45) % 8];
     const fz = hmax(w.hourly.freezing_level_height, hrsTop);
     const snowDay = dd.snowfall_sum[D.i] || 0, rainBot = b ? b.daily.precipitation_sum[D.i] - (b.daily.snowfall_sum[D.i] || 0) / 0.7 : 0;
@@ -2869,9 +2870,9 @@ body:not(.sport-ski) details.legend.sk-key { display: none !important; }
     const wCol = wind >= 50 || gust >= 80 ? CHIGH : wind >= 30 || gust >= 55 || wet >= 2 ? CMID : CINFO;
     const wxTile = tile("skWx", wCol, "Weather", `${wic(dd.weather_code[D.i])} ${deg(tTop)} / ${deg(tBot)}`, [
       { m: `at the top (${fmtM(info.max)}) / bottom` }, `💨 ${windWord}: ${uKmh(wind || 0)} ${from}, gusts ${uSpdN(gust || 0)}`, precip,
-      // The thaw only when the top's own temperature (the models' middle) is above 0: the freezing level is the day's highest
+      // The thaw only when the top's own temperature (the models' middle, at the day's warmest hour) is above 0: the freezing level is the day's highest
       // from one model, and "-2° at the top … so thaw likely all the way up" said two things at once (B14).
-      fz != null ? (fz > info.max ? `Freezing level ${fmtM(fz)}: above the top${tTop != null && tTop > 0 ? ", so thaw likely all the way up" : ""}` : `Freezing level ${fmtM(fz)}`) : "",
+      fz != null ? (fz > info.max ? `Freezing level ${fmtM(fz)}: above the top${tMaxTop != null && tMaxTop > 0 ? ", so thaw likely all the way up" : ""}` : `Freezing level ${fmtM(fz)}`) : "",
     ]);
 
     // Avalanche: the highest rating in the bands the route goes through that day, the light, the problems there.
@@ -3232,7 +3233,7 @@ body:not(.sport-ski) details.legend.sk-key { display: none !important; }
     // Under the weather: clouds by height against the route's top and bottom (clouds.js).
     const showWx = (lat, lon, ele, lo) => weather(lat, lon, ele).then((w) => {
       if (!live()) return;
-      $("skWx").innerHTML = wxHtml(w, ele, isHut && !isStart) + (window.tfClouds ? `<div class="sk-sec" id="skClouds"></div>` : "");
+      $("skWx").innerHTML = wxHtml(w, ele, isHut && !isStart && !/^(parking|trailhead)$/.test(r.kind || "")) + (window.tfClouds ? `<div class="sk-sec" id="skClouds"></div>` : "");
       if (window.tfClouds) window.tfClouds.chart($("skClouds"), { lat, lon, lo: lo ?? ele, hi: ele, kind: lo != null && ele - lo >= 60 ? "route" : "here" });
     })
       .catch((e) => { if (live()) $("skWx").innerHTML = `<h4>Weather</h4><p class="sk-note">Couldn't load the weather. Check your connection and try again.</p>`; });
@@ -6076,6 +6077,22 @@ body:not(.sport-ski) details.legend.sk-key { display: none !important; }
       const a = corner[by * C + bx];
       bands[by * B + bx] = a !== corner[by * C + bx + 1] || a !== corner[(by + 1) * C + bx] || a !== corner[(by + 1) * C + bx + 1] ? null : a ? a.bands : DEFAULT_BANDS;
     }
+    // A line can enter and leave a block through one side and leave its 4 corners in the same area (review of PR 1267:
+    // up to 235 px of a zoom 9 tile kept the neighbour's heights). So every block an outline edge passes through is
+    // looked up pixel by pixel too: the edges are walked in steps of 2 px at most.
+    const n2 = 2 ** z, pxOf = (lon) => ((lon + 180) / 360 * n2 - x) * 256, pyOf = (lat) => { const r = (lat * Math.PI) / 180; return ((1 - Math.asinh(Math.tan(r)) / Math.PI) / 2 * n2 - y) * 256; };
+    for (const [, rings] of near) for (const r of rings) for (let i = 0; i < r.length; i += 4) {
+      const x0 = pxOf(r[i + 1]), y0 = pyOf(r[i]), x1 = pxOf(r[i + 3]), y1 = pyOf(r[i + 2]);
+      if (Math.max(x0, x1) < 0 || Math.min(x0, x1) > 256 || Math.max(y0, y1) < 0 || Math.min(y0, y1) > 256) continue;
+      const len = Math.hypot(x1 - x0, y1 - y0), n = Math.max(1, Math.ceil(len / 2));
+      // only the part of a long edge that can be inside the tile
+      let t0 = 0, t1 = 1;
+      if (len > 512) { const dx = x1 - x0, dy = y1 - y0; for (const [p0, d] of [[x0, dx], [y0, dy]]) if (d) { const a = (-2 - p0) / d, b = (258 - p0) / d; t0 = Math.max(t0, Math.min(a, b)); t1 = Math.min(t1, Math.max(a, b)); } }
+      for (let k = Math.floor(t0 * n); k <= Math.ceil(t1 * n) && k <= n; k++) {
+        const px = x0 + ((x1 - x0) * k) / n, py = y0 + ((y1 - y0) * k) / n;
+        if (px >= 0 && px < 256 && py >= 0 && py < 256) bands[(py >> 4) * B + (px >> 4)] = null;
+      }
+    }
     const bandIx = (i, b) => (E[i] >= b.hi ? 2 : E[i] >= b.lo ? 1 : 0);
     const own = (px, py) => { const a = areaHere(tileLat(y + (py + 0.5) / 256, z), tileLon(x + (px + 0.5) / 256, z)); return a ? a.bands : DEFAULT_BANDS; };
     for (let py = 0; py < 256; py++) for (let px = 0; px < 256; px++) {
@@ -6155,6 +6172,32 @@ body:not(.sport-ski) details.legend.sk-key { display: none !important; }
     v.sort((a, b) => a - b);
     return v.length % 2 ? v[v.length >> 1] : (v[v.length / 2 - 1] + v[v.length / 2]) / 2;
   };
+  // A span's total is the middle of the models' own totals, not the sum of each hour's middle (review of PR 1267: three
+  // models with 12 mm each in hours 1-3, 3-5 and 5-7 add up to 8 mm hour by hour, under every model). The hours keep
+  // their middle values (when it falls), and each span gets the factor that brings their sum to the middle total:
+  // { k: { span: factor } }. Where the hours' middles hold nothing but the middle total does (the models agree on
+  // the amount and not on one hour of it), the span takes the hours of the model with the middle total: { x: { span: rows } }.
+  function snowFit(P, FZ, T, w) {
+    const k = {}, x = {};
+    for (const span in SNOW_SPANS) {
+      const [a, b] = SNOW_SPANS[span];
+      const tot = P.map((c, m) => { let t = 0, any = false; for (let q = a; q < b && q < c.length; q++) if (typeof c[q] === "number" && isFinite(c[q])) { t += c[q]; any = true; } return any ? [t, m] : null; }).filter(Boolean).sort((p, q) => p[0] - q[0]);
+      if (!tot.length) continue;
+      const mid = tot.length % 2 ? tot[tot.length >> 1][0] : (tot[tot.length / 2 - 1][0] + tot[tot.length / 2][0]) / 2;
+      let sum = 0;
+      for (const r of w) if (r[0] >= a && r[0] < b) sum += r[1];
+      if (sum >= 0.5 || (sum > 0 && mid < 0.5)) { const f = mid / sum; if (Math.abs(f - 1) > 0.02) k[span] = Math.round(f * 1000) / 1000; }
+      else if (mid >= 0.5) {
+        const c = P[tot[tot.length >> 1][1]], rows = [];
+        for (let q = a; q < b && q < c.length; q++) if (c[q] >= 0.05) { const fz = snowMid(FZ, q), t = snowMid(T, q); rows.push([q, Math.round(c[q] * (mid / tot[tot.length >> 1][0]) * 10) / 10, fz == null ? null : Math.round(fz / 10) * 10, t == null ? null : Math.round(t * 10) / 10]); }
+        x[span] = rows;
+      }
+    }
+    const out = {};
+    if (Object.keys(k).length) out.k = k;
+    if (Object.keys(x).length) out.x = x;
+    return out;
+  }
   // One value's hours from each model of an answer: its own key (no model named) or "name_model" keys.
   const snowCols = (h, name) => Object.keys(h).filter((x) => x === name || x.startsWith(name + "_")).map((x) => h[x]).filter(Array.isArray);
   // "step|i|j" -> { e: the point's height (m), w: its wet hours [hour (0 = 24 h ago, 24 = now), mm, freezing level m or
@@ -6170,14 +6213,14 @@ body:not(.sport-ski) details.legend.sk-key { display: none !important; }
   try {
     const now = Date.now();
     snowSent = (JSON.parse(localStorage.getItem(SNOW_USE)) || []).filter((x) => now - x[0] < 3600000);
-    for (const [k, e, w, at, t0] of JSON.parse(localStorage.getItem(SNOW_SAVE)) || []) if (now - at < SNOW_KEEP_MS) snowGrid.set(k, { e, w, at, t0 });
+    for (const [k, e, w, at, t0, kf, xf] of JSON.parse(localStorage.getItem(SNOW_SAVE)) || []) if (now - at < SNOW_KEEP_MS) snowGrid.set(k, { e, w, at, t0, ...(kf ? { k: kf } : {}), ...(xf ? { x: xf } : {}) });
   } catch {}
   const snowSave = () => {
     if (snowSaveT) return;
     snowSaveT = setTimeout(() => {
       snowSaveT = 0;
       const now = Date.now(), keep = [];
-      for (const [k, v] of snowGrid) if (!v.err && now - v.at < SNOW_KEEP_MS) keep.push([k, v.e, v.w, v.at, v.t0]);
+      for (const [k, v] of snowGrid) if (!v.err && now - v.at < SNOW_KEEP_MS) keep.push([k, v.e, v.w, v.at, v.t0, v.k || 0, v.x || 0]);
       // Each point keeps its wet hours (about 20 numbers a rainy day), so fewer points fit than before: the latest 1,500.
       try { localStorage.setItem(SNOW_SAVE, JSON.stringify(keep.slice(-1500))); localStorage.setItem(SNOW_USE, JSON.stringify(snowSent)); } catch {}
     }, 3000);
@@ -6220,7 +6263,7 @@ body:not(.sport-ski) details.legend.sk-key { display: none !important; }
     for (let s = 0; s < all.length; s += 100) {
       const part = all.slice(s, s + 100);
       snowSent.push([now, part.length]);
-      fetch(snowUrl(`${WX}?latitude=${part.map(([, p]) => p.lat.toFixed(3)).join(",")}&longitude=${part.map(([, p]) => p.lon.toFixed(3)).join(",")}&hourly=precipitation,freezing_level_height,temperature_2m&past_hours=24&forecast_hours=72&timezone=GMT`))
+      fetch(snowUrl(`${WX}?latitude=${part.map(([, p]) => p.lat.toFixed(3)).join(",")}&longitude=${part.map(([, p]) => p.lon.toFixed(3)).join(",")}&hourly=precipitation,freezing_level_height,temperature_2m&past_hours=24&forecast_hours=73&timezone=GMT`))
         .then((r) => { if (!r.ok) throw new Error(`HTTP ${r.status}`); return r.json(); })
         .then((j) => {
           snowRefused = 0;
@@ -6235,7 +6278,8 @@ body:not(.sport-ski) details.legend.sk-key { display: none !important; }
               w.push([q, Math.round(mm * 10) / 10, fz == null ? null : Math.round(fz / 10) * 10, t == null ? null : Math.round(t * 10) / 10]);
             }
             const t0 = h && h.time ? Date.parse(h.time[0] + "Z") : null;
-            snowGrid.set(k, P.length ? { e: pt.elevation ?? null, w, at: Date.now(), t0 } : { err: true, at: Date.now() });
+            const fit = P.length > 1 ? snowFit(P, FZ, T, w) : null;
+            snowGrid.set(k, P.length ? { e: pt.elevation ?? null, w, at: Date.now(), t0, ...(fit || {}) } : { err: true, at: Date.now() });
             slFill(k);
             p.done.forEach((d) => d());
           });
@@ -6293,13 +6337,15 @@ body:not(.sport-ski) details.legend.sk-key { display: none !important; }
   // Skiing bug hunt 2026-12-10 (B2): an hour's water is what fell in the hour BEFORE its time, and hour 24 is the hour
   // the clock is in now. So the last 24 h are hours 1 to 24 (0 to 23 took in the hour 25 hours back and left out the
   // latest one), and the forecast starts at hour 25 (24 is already past, and was counted in both).
-  const SNOW_SPANS = { f: [1, 25], n1: [25, 49], n2: [25, 73], n: [25, 96] }, SNOW_NL = 51;
+  const SNOW_SPANS = { f: [1, 25], n1: [25, 49], n2: [25, 73], n: [25, 97] }, SNOW_NL = 51;
   function snowTable(v, span) {
     const tb = v.tb || (v.tb = {});
     if (tb[span]) return tb[span];
     const [a, b] = SNOW_SPANS[span], out = new Float32Array(2 * SNOW_NL);
-    for (const [q, mm, fz, t, sl] of v.w || []) {
+    const own = v.x && v.x[span], f = own ? 1 : (v.k && v.k[span]) || 1;   // snowFit: the span's total is the middle of the models' totals
+    for (const [q, mm0, fz, t, sl] of own || v.w || []) {
       if (q < a || q >= b) continue;
+      const mm = mm0 * f;
       for (let l = 0; l < SNOW_NL; l++) {
         const sh = snowShare(l * 100, fz, t, v.e, sl) ?? 0;
         out[l] += mm * sh * CM_PER_MM; out[SNOW_NL + l] += mm * (1 - sh);
