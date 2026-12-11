@@ -102,6 +102,10 @@ jobs:
           cd "$RUNNER_TEMP/dd/Build/Products"
           app=$(ls -d *-iphoneos/App.app | head -1)
           test -d "$app" || { echo "::error::The app wasn't built"; exit 1; }
+          # The Live Activity extension (RideActivity.appex) isn't part of this test, and Test Lab's own signing failed with
+          # it in (2026-12-10: "Failed to sign the iOS application or test bundle"): taken out. What is left, for the log.
+          rm -rf "$app"/PlugIns/*.appex
+          find "$app" -maxdepth 3 \( -name '*.framework' -o -name '*.xctest' -o -name '*.appex' -o -name '*.dylib' -o -name '*.bundle' \) | sed "s|^$app/||"
           # Inside out: what the test and the app carry, then the test, then the app.
           find "$app" -depth \( -name '*.framework' -o -name '*.dylib' -o -name '*.xctest' -o -name '*.appex' \) -print0 | xargs -0 -I{} codesign --force --sign - {}
           codesign --force --sign - "$app"
