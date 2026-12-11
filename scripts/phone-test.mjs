@@ -1025,6 +1025,10 @@ async function sportRun(sport, dev) {
         { id: 2, user_id: "b", kind: "snow", lat: 49.761, lon: -123.051, road_name: null, note: null, created_at: ago(5) },
         { id: 3, user_id: "c", kind: "snow", lat: 49.762, lon: -123.052, road_name: null, note: null, created_at: ago(9) }];   // past snow's 7 days
       await page.route(/\/rest\/v1\/road_reports/, (r) => r.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(rows) }));
+      // The road report sites' file answers late here (6 s): a Skiing card shows nothing from it, so the notes must not
+      // wait for it (2026-12-11: this step took 2062 and 3198 ms on other pull requests' checks, because the list was
+      // painted only once that file had answered too).
+      await page.route(/\/live\/road-notes\.json/, (r) => { setTimeout(() => r.fulfill({ status: 200, contentType: "application/json", body: '{"roads":[]}' }).catch(() => {}), 6000); });
       try {
         const got = await page.evaluate(async () => {
           const t0 = Date.now();
@@ -2318,6 +2322,7 @@ async function sportRun(sport, dev) {
       } finally {
         await page.unroute("https://valhalla1.openstreetmap.de/**").catch(() => {});
         await page.unroute(/\/rest\/v1\/road_reports/).catch(() => {});
+        await page.unroute(/\/live\/road-notes\.json/).catch(() => {});
         await page.evaluate(() => { const m = document.querySelector("#tabbar [data-nav=map]"); if (m && m.offsetParent) m.click(); else if (window.tfSnapTo) window.tfSnapTo("peek"); });   // back to the map
       }
     }, 600);
@@ -2666,6 +2671,10 @@ async function sportRun(sport, dev) {
         { id: 92, user_id: "b", kind: "washout", lat: lot.lat, lon: lot.lon + 0.0005, road_name: null, note: null, created_at: ago(3) },
         { id: 93, user_id: "c", kind: "lot_full", lat: lot.lat, lon: lot.lon - 0.0005, road_name: null, note: null, created_at: ago(30) }];   // past a full lot's 1 day
       await page.route(/\/rest\/v1\/road_reports/, (r) => r.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(rows) }));
+      // The road report sites' file answers late here (6 s): a Skiing card shows nothing from it, so the notes must not
+      // wait for it (2026-12-11: this step took 2062 and 3198 ms on other pull requests' checks, because the list was
+      // painted only once that file had answered too).
+      await page.route(/\/live\/road-notes\.json/, (r) => { setTimeout(() => r.fulfill({ status: 200, contentType: "application/json", body: '{"roads":[]}' }).catch(() => {}), 6000); });
       try {
         const t0 = Date.now();
         await page.evaluate(({ lat, lon }) => window.tfSki.showHut(lat, lon), lot);
@@ -2682,6 +2691,7 @@ async function sportRun(sport, dev) {
         if (road.includes("lot_full")) throw new Error("a skier's parking note is in the riders' road reports");
       } finally {
         await page.unroute(/\/rest\/v1\/road_reports/).catch(() => {});
+        await page.unroute(/\/live\/road-notes\.json/).catch(() => {});
         // The made-up reports aren't kept on this phone for a later open (a washout at a real lot).
         await page.evaluate(() => { try { localStorage.removeItem("tf:roadReps"); } catch {} }).catch(() => {});
         await page.evaluate(() => { const x = document.querySelector("#skiPane .sk-x"); x && x.click(); const m = document.querySelector("#tabbar [data-nav=map]"); if (m && m.offsetParent) m.click(); else if (window.tfSnapTo) window.tfSnapTo("peek"); }).catch(() => {});
