@@ -295,4 +295,14 @@ Zoom in to load the gas stations. ||| Zoomez pour charger les stations-service.
 Zoom in to see gas stations, camping and shops. ||| Zoomez pour voir les stations-service, le camping et les boutiques.
 Zoom in to see the dirt roads. ||| Zoomez pour voir les chemins de terre.
 Zoom in to see the forest roads. ||| Zoomez pour voir les chemins forestiers.
+An estimate of how damp the dirt is, from Open-Meteo soil moisture. ||| Une estimation de l'humidité de la terre, selon l'humidité du sol d'Open-Meteo.
+(teal dots) is likely the best riding, ||| (points sarcelle) est probablement le meilleur pour rouler,
+is good, low moisture or wet less so. ||| est bon, peu humide ou mouillé l'est moins.
+Tours ||| Randos
+Hunting zones with their numbers. Tap the map for that zone's open seasons (● Open today) and rules, from the province's regulations. ||| Les zones de chasse avec leur numéro. Touchez la carte pour les saisons ouvertes de la zone (● Ouvert aujourd'hui) et ses règles, selon les règlements de la province.
+Red ||| Rouge
+Private ||| Privé
+likely fine for your bike, ||| probablement correct pour votre moto,
+not for it. ||| pas pour elle.
+What you'll see ||| Ce que vous verrez
 More of the app now shows in French, including the first welcome, and the fishing card reads its stocking date cleanly. ||| Une plus grande partie de l'appli s'affiche maintenant en français, dont l'accueil du premier lancement, et la fiche de pêche affiche proprement sa date d'ensemencement.

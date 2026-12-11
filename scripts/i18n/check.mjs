@@ -21,12 +21,17 @@ for (const f of readdirSync(here).filter((f) => /^samples-.*\.txt$/.test(f)).sor
 // Whole scripts every text of which must read in French (phone test round 4, 2026-12-11: the first welcome's second
 // screen, "See what's around you" and each sport's lines, showed in English to French phones). Each quoted sentence or
 // text between tags that starts with a capital is looked up; comments are left out.
-const WHOLE = ["welcome.js"];
+const WHOLE = ["welcome.js"], SAME = new Set(["Trail Finder", "Normal", "Strava", "OK", "use strict", "Loam", "Danger", "Zones", "DOMContentLoaded",
+  // joined with the line after it at run time (the joined text has its French)
+  "Checked a few times a day. Notifications can be late or missed, so check the source before you go."]);
 for (const f of WHOLE) {
   const src = readFileSync(new URL(f, root), "utf8").replace(/^\s*\/\/.*$/gm, "").replace(/\/\*[\s\S]*?\*\//g, "");
   const texts = new Set();
-  for (const m of src.matchAll(/(["'`])([A-Z][a-z']*(?: [A-Za-z'’,:()0-9-]+){1,25}[.…?!]?)\1/g)) texts.add(m[2]);
-  for (const m of src.matchAll(/>([A-Z][^<>${}`"]{3,220}?)\s*</g)) texts.add(m[1].trim());
+  // Every "..." or `...` string (a page's text pieces sit between its tags and ${...} parts), split the way the page is.
+  for (const m of src.matchAll(/"((?:[^"\\\n]|\\.)*)"|`([^`]*)`/g))
+    for (const piece of (m[1] ?? m[2]).split(/<[^>]*>|\$\{[^}]*\}/))
+      for (const t of [piece.replace(/\s+/g, " ").trim()])
+        if ((/^[A-Z(]/.test(t) || /^[a-z]+ [a-z ,.]+$/.test(t) && / /.test(t)) && /[a-z]{2}/.test(t) && !/[{};=]|^[A-Z]\w*\(|\.(js|css|json)\b/.test(t) && !SAME.has(t)) texts.add(t);
   for (const en of texts) { n++; if (window.tfLang.t(en) === en) bad.push(`${f}: "${en}" has no French`); }
 }
 if (bad.length) { console.error(`French samples: ${bad.length} of ${n} read differently:\n  ${bad.join("\n  ")}`); process.exit(1); }
