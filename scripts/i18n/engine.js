@@ -8,7 +8,7 @@
   // (rules.js AMB: [selector, French], the first that fits; "" fits any place on the page). A script's own T("…")
   // has no place, so it gets the general list's word.
   function look(k, el) {
-    var a = el && AMB[k];
+    var a = el && Object.prototype.hasOwnProperty.call(AMB, k) && AMB[k];
     if (a) for (var j = 0; j < a.length; j++) if (!a[j][0] || (el.closest && el.closest(a[j][0]))) return a[j][1];
     var f = D[k];
     if (f !== undefined) return f;

@@ -3,7 +3,6 @@ newer closures may be missing, so check each province's 511. ||| des fermetures 
 From BC Wildfire Service (DataBC), checked now. Their ||| Selon le BC Wildfire Service (DataBC), vérifié à l'instant. Leur
 bans page ||| page des interdictions
 wildfire map ||| carte des feux de forêt
-are the final word; local parks and sites can have their own rules. ||| font foi; les parcs et les sites locaux peuvent avoir leurs propres règles.
 Can't find you ||| Impossible de vous localiser
 Send the list to the group ||| Envoyer la liste au groupe
 Leave it with someone at home: if you don't check in, they call for help. ||| Laissez-le à quelqu'un à la maison : sans nouvelles de vous, cette personne appelle les secours.
@@ -128,3 +127,4 @@ Lift line, length and heights from OpenStreetMap. ||| Tracé, longueur et altitu
 Change the area the trail search looks in ||| Changer le secteur où la recherche de sentiers regarde
 Rider reports aren't available right now. ||| Les rapports des cyclistes ne sont pas disponibles pour l'instant.
 French: weather words, days and the Layers switches read right, and many more texts are in French. Adventure moto says when the 511 list for the provinces outside BC and Quebec is old. ||| Français : les mots de la météo, les jours et les interrupteurs des Couches se lisent correctement, et beaucoup plus de textes sont en français. Moto d'aventure indique quand la liste 511 des provinces hors de la C.-B. et du Québec est ancienne.
+Check the province's own 511. ||| Consultez le 511 de la province.

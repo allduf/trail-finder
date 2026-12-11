@@ -1556,7 +1556,7 @@ async function sportRun(sport, dev) {
       const file = (built, failed) => JSON.stringify({ v: 1, built, ok: {}, failed, ev: [] });
       let body = "";
       await page.route("**/storage/v1/object/public/live/road-events.json", (r) => r.fulfill({ contentType: "application/json", headers: { "access-control-allow-origin": "*" }, body }));
-      const read = (box) => page.evaluate(async (box) => { if (!window.tfMoto.liveTest) return null; const r = await window.tfMoto.liveTest(box); return { old: r.old || 0, failed: r.failed }; }, box);
+      const read = (box) => page.evaluate(async (box) => { if (!window.tfMoto.liveTest) return null; const r = await window.tfMoto.liveTest(box); return { old: r.old || 0, failed: r.failed, missed: r.missed || [] }; }, box);
       const REGINA = [[50.4, -104.7], [50.5, -104.5]], WHISTLER = [[50.0, -123.1], [50.2, -122.9]];
       const old = new Date(Date.now() - 28 * 3600e3).toISOString();
       body = file(old, []);
@@ -1570,12 +1570,14 @@ async function sportRun(sport, dev) {
       body = file(new Date().toISOString(), ["sk"]);
       r = await read(REGINA);
       if (r.old) throw new Error("a file read just now is said to be old");
-      if (!r.failed.includes("SK Highway Hotline")) throw new Error(`a province the job couldn't read isn't listed (failed: ${r.failed.join(", ") || "none"})`);
+      if (!r.missed.includes("SK Highway Hotline") || r.failed.length) throw new Error(`a province the job couldn't read isn't listed on its own (missed: ${r.missed.join(", ") || "none"}; failed: ${r.failed.join(", ") || "none"})`);
+      r = await read([[56.2, -120.9], [56.3, -120.3]]);   // Fort St. John to near Dawson Creek, BC: not Alberta
+      if (r.old || r.missed.length) throw new Error("a BC route by the Alberta line is told about the other provinces' 511");
       body = file(new Date().toISOString(), []);
       r = await read(REGINA);
-      if (r.old || r.failed.length) throw new Error(`a fresh, whole file is flagged: old ${r.old}, failed ${r.failed.join(", ")}`);
-      await page.unroute("**/storage/v1/object/public/live/road-events.json");
+      if (r.old || r.failed.length || r.missed.length) throw new Error(`a fresh, whole file is flagged: old ${r.old}, failed ${r.failed.join(", ")}`);
     }, 0);
+    await page.unroute("**/storage/v1/object/public/live/road-events.json").catch(() => {});   // also after a failed step
   }
 
   // Open a GPX file in Adventure moto (ADV research 2026-12-07: riders bring routes from clubs, friends and other apps).
