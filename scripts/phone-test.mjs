@@ -815,6 +815,20 @@ async function sportRun(sport, dev) {
           return { z12, z10: on(await g.paint(10, X, Y)), z9: on(await g.paint(9, X >> 1, Y >> 1), (X & 1) * 128, (Y & 1) * 128, 128), z8: on(await g.paint(8, X >> 2, Y >> 2), (X & 3) * 64, (Y & 3) * 64, 64) };
         }, [X, Y]);
         for (const z of ["z10", "z9", "z8"]) if (!(Math.abs(share[z] - share.z12) <= 5)) bad.push(`B1: 25° and steeper covers ${share[z].toFixed(1)}% of the ground at ${z.replace("z", "zoom ")}, ${share.z12.toFixed(1)}% of the same ground at zoom 12`);
+        // The avalanche shading asks for less when zoomed out (alex 2026-12-11: "In between, with a zoom-in note"): more of
+        // the same ground than zoomed in, so less real steep ground is left unshaded by its wide pixels, and less than
+        // the old numbers shaded (they coloured 65, 74 and 82% of this ground at zooms 10, 9 and 8). West of the area
+        // line only (pixels 0 to 95 of the zoom 10 square), where the test bulletin rates every band.
+        const avy = await pg.evaluate(async ([X, Y]) => {
+          const g = window.tfGround.avy;
+          const on = (img, x0, y0, w, h) => { let c = 0; for (let y = y0; y < y0 + h; y++) for (let x = x0; x < x0 + w; x++) if (img.data[(y * 256 + x) * 4 + 3]) c++; return (100 * c) / (w * h); };
+          let z12 = 0;
+          for (let dy = 0; dy < 4; dy++) z12 += (on(await g.paint(12, X * 4, Y * 4 + dy), 0, 0, 256, 256) * 2 + on(await g.paint(12, X * 4 + 1, Y * 4 + dy), 0, 0, 128, 256)) / 12;
+          return { z12, z10: on(await g.paint(10, X, Y), 0, 0, 96, 256), z9: on(await g.paint(9, X >> 1, Y >> 1), (X & 1) * 128, (Y & 1) * 128, 48, 128), z8: on(await g.paint(8, X >> 2, Y >> 2), (X & 3) * 64, (Y & 3) * 64, 24, 64) };
+        }, [X, Y]);
+        // Measured here 2026-12-11: 30.1% at zoom 12; 43.6, 54.5 and 63.0% at zooms 10, 9 and 8 (13, 24 and 33 points more).
+        // The zoomed-in numbers alone give about 0 to 3 points more, the old ones about 24, 35 and 44.
+        for (const [z, lo, hi] of [["z10", 6, 19], ["z9", 12, 30], ["z8", 18, 39]]) { const d = avy[z] - avy.z12; if (!(d > lo && d < hi)) bad.push(`avalanche shading covers ${avy[z].toFixed(1)}% of the ground at ${z.replace("z", "zoom ")}, ${avy.z12.toFixed(1)}% of the same ground at zoom 12 (in between means ${lo} to ${hi} points more)`); }
         // B2: one request for the square's places, naming the three models; the colours are the middle model's, and
         // the hours are the right ones. New snow: hours 1 to 24 = 23 x 1 + 2 = 25 mm = 17.5 cm (between the 10 and 20 cm colours; one
         // model alone gives 1.4 or 33.6 cm; with hour 0 in and hour 24 out, 42.7 cm). Next 24 h: nothing (the palest

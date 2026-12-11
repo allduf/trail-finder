@@ -5549,7 +5549,8 @@ body:not(.sport-ski) details.legend.sk-key { display: none !important; }
         ${avyOn ? `<h5>Slope colours</h5><ul class="av-legend">${DANGER.slice(1).map((x, i) => `<li><i style="background:${x.color}"></i><i class="av-dk" style="background:${STRIPES(i + 1, 2)}"></i>${x.label}</li>`).join("")}</ul>
         <p class="sk-note av-native">Stripes: the slope faces a direction ${esc(avyWho(f))} names in this bulletin's problems for its band. The colour under the stripes is still the band's rating.</p>
         ${allWays(f).length ? `<p class="sk-note av-native"><span>This bulletin's problems face every direction in these bands, so every shaded slope there is striped:</span> ${allWays(f).map((b) => `<b>${esc(b)}</b>`).join(", ")}</p>` : ""}
-        <p class="sk-note av-native">Slopes of 25° and more, in the colour of ${esc(avyWhose(f))} rating for their band, never changed by the app. Treeline is about ${IMP() ? `${fmtM(area.bands.lo).replace(" ft", "")}-${fmtM(area.bands.hi)}` : `${area.bands.lo}-${area.bands.hi} m`} here (an estimate, so check both ratings near a band edge). Where you go is your decision and your risk.</p>` : ""}
+        <p class="sk-note av-native">Slopes of 25° and more, in the colour of ${esc(avyWhose(f))} rating for their band, never changed by the app. Treeline is about ${IMP() ? `${fmtM(area.bands.lo).replace(" ft", "")}-${fmtM(area.bands.hi)}` : `${area.bands.lo}-${area.bands.hi} m`} here (an estimate, so check both ratings near a band edge). Where you go is your decision and your risk.</p>
+        <p class="sk-note av-native">Zoomed far out, this shading is coarse: it can colour ground that is not steep and miss small steep slopes. Zoom in to see a slope.</p>` : ""}
         ${janNote(f)}<p class="sk-note">${f.issued ? "Issued " + esc(new Date(f.issued).toLocaleDateString()) + ", for" : "For"} the middle of the map.</p>
       </details>
       <div class="av-foot">${shade}${example ? `<button type="button" class="av-pill" id="avExOff">Hide example</button>` : rated ? "" : `<button type="button" class="av-pill" id="avEx">Example</button>`}<a class="av-pill" href="${esc(f.url || site.url)}" target="_blank" rel="noopener">${site.host} ↗</a></div>`;
@@ -5648,6 +5649,13 @@ body:not(.sport-ski) details.legend.sk-key { display: none !important; }
   // zoom 8 (only the avalanche shading is painted there) matched at 1.30 Whistler, 1.32 Rogers Pass, 1.34 Banff.
   // Only the angle test moves: the rating painted is still the band's own. ski-terrain.js keeps the same line.
   const minSlope = (z) => (z >= 12 ? 25 : 25 / (z === 11 ? 1.03 : z === 10 ? 1.1 : z === 9 ? 1.25 : 1.3));
+  // The avalanche shading alone asks for less when zoomed out (alex 2026-12-11, "In between, with a zoom-in note"):
+  // halfway between the measured numbers above and the old ones (x1.11, 1.29, 1.59, 1.9 at zooms 11 to 8). With the
+  // measured numbers a zoom 10 pixel (about 100 m) left 9% of the real 30 degree ground unshaded, and zoom 8 22%; halfway
+  // leaves 5% and 7% (the old ones 3% and 4%), and shades 56% and 72% of the Whistler square against 44% zoomed in
+  // (the old ones 65% and 82%). The key says the shading is coarse when zoomed out. The rating painted is still the
+  // band's own; Slope angle, Slope direction and Flat ground keep the measured numbers.
+  const avySlope = (z) => (z >= 12 ? 25 : 25 / (z === 11 ? 1.11 : z === 10 ? 1.29 : z === 9 ? 1.59 : 1.9));
   // Ground layers painted here, for the iPhone's own 3D map (native-ground.js asks for the same pictures, so the colours
   // are the web's exactly): window.tfGround[id] = { paint(z, x, y) -> picture, on(), ver(), min, max, opacity, z, credit,
   // keep }, and "tf:ground" when one goes on or off or is drawn again.
@@ -5749,7 +5757,7 @@ body:not(.sport-ski) details.legend.sk-key { display: none !important; }
     // Painted down to zoom 16 from the terrain's zoom 15 heights, smoothed, so close up the stripes stay thin and the
     // edges smooth instead of a zoom 14 picture blown up (alex 2026-11-26: stripes looked thick and blocky up close).
     if (signal && signal.aborted) return out;
-    const E = await dem(z, x, y, Math.max(0, z - DEM_MAX)), o = out.data, thr = minSlope(E.z), k = 25 / thr;
+    const E = await dem(z, x, y, Math.max(0, z - DEM_MAX)), o = out.data, thr = avySlope(E.z), k = 25 / thr;
     if (signal && signal.aborted) return out;
     for (let py = 0; py < 256; py++) {
       const lat = lats[py], m = (40075016.686 * Math.cos((lat * Math.PI) / 180)) / (256 * 2 ** z);
