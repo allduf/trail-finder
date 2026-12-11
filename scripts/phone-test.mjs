@@ -479,6 +479,129 @@ async function sportRun(sport, dev) {
     }, 300);
   }
 
+  // Skiing bug hunt 2026-12-10 (G1, avalanche core): what the review found on the avalanche card, on its own page with a
+  // stand-in for data/avalanche.json (Whistler's area rated High / Considerable / Moderate today and lower tomorrow, valid
+  // 10 more minutes; an area rated nowhere; a bulletin with no outline) and Avalanche Canada's live service cut off:
+  //  - B12a: a forecast that failed to load said "isn't on the site yet" until the app was closed: it says to check the
+  //    signal, and is read again when the signal is back;
+  //  - B10: in French the card's rating read "Haut" (the river word), where Avalanche Canada says "Élevé";
+  //  - C6: a problem on north in the alpine and east at treeline was drawn on east in the alpine too;
+  //  - B3: with tomorrow picked, the list's lights and the card's tag named no day;
+  //  - C3: a spot outside every area showed the bulletin that has no outline;
+  //  - B11: the example forecast gave lights and a Today line with nothing saying "example", and away from Whistler the
+  //    card said no forecast covers the spot, with no way to hide the example;
+  //  - C1: an expired bulletin was read again only 30 minutes after the last read;
+  //  - a hut's height in the list stayed in metres with feet picked (alex's devices).
+  if (sport === "ski") {
+    await step(p, sport, "Avalanche card: failed load, example, day on lights, expired bulletin", async () => {
+      let avy;
+      try { avy = JSON.parse(await readFile(join(root, "data/avalanche.json"), "utf8")); } catch { throw new Error("data/avalanche.json missing (bash scripts/site-data.sh get)"); }
+      const W = [50.1163, -122.9574];
+      const inside = (r, lat, lon) => { let o = false; for (let i = 0, j = r.length - 2; i < r.length; j = i, i += 2) { const [ay, ax, by, bx] = [r[i], r[i + 1], r[j], r[j + 1]]; if ((ay > lat) !== (by > lat) && lon < ((bx - ax) * (lat - ay)) / (by - ay) + ax) o = !o; } return o; };
+      // The phone's own today and tomorrow, each with its weekday's name (winter.js acDay moves a date to its named day).
+      const days = await page.evaluate(() => [0, 1].map((i) => { const d = new Date(); d.setDate(d.getDate() + i); return { date: d.toLocaleDateString("en-CA"), label: d.toLocaleDateString("en-US", { weekday: "long" }), short: d.toLocaleDateString("en-CA", { weekday: "short" }) }; }));
+      const fc = (title, d, problems) => ({ id: "t-" + title, title, url: "https://avalanche.ca/map", owner: "Avalanche Canada", issued: new Date(Date.now() - 3600e3).toISOString(), validUntil: new Date(Date.now() + 10 * 60000).toISOString(), highlights: "", summaries: {}, advice: [], days: d, problems, early: false });
+      const none = { alp: 0, tln: 0, btl: 0 };
+      let home = 0, bare = null;
+      for (const a of avy.areas || []) {
+        if ((a.rings || []).some((r) => inside(r, W[0], W[1]))) { home++;
+          a.forecast = fc(a.name, [{ date: days[0].date, label: days[0].label, alp: 4, tln: 3, btl: 2 }, { date: days[1].date, label: days[1].label, alp: 3, tln: 2, btl: 1 }],
+            [{ type: "Wind Slab", aspects: ["n", "e"], elevations: ["alp", "tln"], ae: ["n_alp", "e_tln"], likelihood: "Likely", size: "1-2", comment: "Test." }]);
+        } else if (!bare && a.name === "Waterton" && (a.rings || []).length) { bare = a; a.forecast = fc("Waterton", [{ date: days[0].date, label: days[0].label, ...none }], []); }
+        else a.forecast = null;
+      }
+      if (!home || !bare) throw new Error(`the stand-in couldn't be made (Whistler's area: ${home}, Waterton: ${bare ? 1 : 0})`);
+      avy.areas.push({ id: "t-loose", name: "Loose test bulletin", rings: [], forecast: fc("Loose test bulletin", [{ date: days[0].date, label: days[0].label, alp: 5, tln: 5, btl: 5 }], []) });
+      avy.builtAt = new Date().toISOString();
+      const layersWas = await page.evaluate(() => localStorage.getItem("tf:skiLayers2"));
+      const pg = await p.ctx.newPage(), bad = [];
+      let cut = true, live = 0;
+      await pg.route(/\/data\/avalanche\.json(\?|$)/, (r) => (cut ? r.abort() : r.fulfill({ contentType: "application/json", body: JSON.stringify(avy) })));
+      await pg.route(/^https:\/\/api\.avalanche\.ca\//, (r) => { live++; return r.abort(); });
+      await pg.addInitScript(() => { try { localStorage.setItem("tf:sport", JSON.stringify("ski")); localStorage.setItem("tf:units", JSON.stringify("imperial")); localStorage.setItem("tf-admin", "1"); localStorage.removeItem("tf:skiTab");
+        const l = JSON.parse(localStorage.getItem("tf:skiLayers2") || "null"); if (l && !l.includes("hut")) localStorage.setItem("tf:skiLayers2", JSON.stringify([...l, "hut"])); } catch {} });   // huts on, for their list
+      const card = () => pg.evaluate(() => (document.getElementById("avCard") || {}).textContent.replace(/\s+/g, " ").trim());
+      const until = (fn, arg, ms = 15_000) => pg.waitForFunction(fn, arg, { timeout: ms }).then(() => true, () => false);
+      const go = (c) => pg.evaluate((c) => window.tfSki.show(null, c), c);
+      try {
+        await pg.clock.install();
+        await pg.goto(SITE + "index.html", { waitUntil: "domcontentloaded", timeout: 60_000 });
+        await pg.waitForFunction(() => window.tfSki && window.tfSki.near, null, { timeout: 30_000 });
+        // B12a: no signal for the forecast, then the signal back.
+        if (!(await until(() => /Couldn't load the forecast\. Check your signal\./.test(document.getElementById("avCard").textContent)))) bad.push(`a forecast that didn't load doesn't say to check the signal: "${(await card()).slice(0, 80)}"`);
+        cut = false;
+        await pg.evaluate(() => window.dispatchEvent(new Event("online")));
+        if (!(await until(() => document.querySelector("#avCard .av-band")))) {
+          bad.push("the forecast wasn't read again once the signal was back");
+          await pg.reload({ waitUntil: "domcontentloaded" }); await pg.waitForFunction(() => window.tfSki && window.tfSki.near, null, { timeout: 30_000 });
+          if (!(await until(() => document.querySelector("#avCard .av-band"), null, 30_000))) throw new Error(bad.concat("the stand-in forecast never showed").join(" · "));
+        }
+        // B10: the rating's word in French is Avalanche Canada's.
+        const fr = await pg.evaluate(async () => { const was = window.tfLang.lang; window.tfLang.lang = "fr"; document.querySelector('#avCard .av-days button[data-d="0"]').click(); await new Promise((ok) => setTimeout(ok, 300));
+          const t = document.querySelector("#avCard .av-band b").textContent; window.tfLang.lang = was; document.querySelector('#avCard .av-days button[data-d="0"]').click(); return t; });
+        if (fr !== "Élevé") bad.push(`High in French reads "${fr}" on the card, Avalanche Canada says "Élevé"`);
+        // C6: the problem's rose: north in the alpine and east at treeline, nothing else.
+        const dark = await pg.evaluate(() => document.querySelectorAll('#avCard .av-prob svg path[fill="#2a3b4c"]').length);
+        if (dark !== 2) bad.push(`a problem given on 2 aspect and elevation pairs is drawn on ${dark}`);
+        // B3: tomorrow picked: the lights name the day. (The terrain file comes in after the routes: asked up to 20 s.)
+        const lights = () => pg.evaluate(async (c) => { let n; for (let i = 0; i < 20; i++) { n = await window.tfSki.near(c, 40, null); if (n.routes.some((x) => /sk-light/.test(x.pill))) break; await new Promise((ok) => setTimeout(ok, 1000)); }
+          const d = document.createElement("div"); return n.routes.filter((x) => /sk-light/.test(x.pill)).map((x) => { d.innerHTML = x.pill; return { id: x.id, c: x.c, t: d.querySelector(".sk-light").textContent.trim() }; }); }, [50.11, -122.95]);
+        const l0 = await lights();
+        if (!l0.length) bad.push("no route near Whistler got a light from the stand-in forecast");
+        else if (l0.some((x) => /:/.test(x.t))) bad.push(`today's light names a day: "${l0.find((x) => /:/.test(x.t)).t}"`);
+        await pg.evaluate(() => document.querySelector('#avCard .av-days button[data-d="1"]').click());
+        await pg.waitForTimeout(500);
+        const l1 = await lights(), noDay = l1.filter((x) => !x.t.startsWith(days[1].short + ":"));
+        if (l1.length && noDay.length) bad.push(`${noDay.length} of ${l1.length} lights for tomorrow don't name the day: "${noDay[0].t}" (expected "${days[1].short}: …")`);
+        if (l1.length) {
+          await pg.evaluate((x) => window.tfSki.show(x.id, x.c), l1[0]);
+          await until(() => /●/.test((document.getElementById("skRcTag") || {}).textContent || ""), null, 20_000);
+          const tag = await pg.evaluate(() => (document.getElementById("skRcTag") || {}).textContent || "");
+          if (/●/.test(tag) && !tag.includes(`${days[1].short}:`)) bad.push(`the card's light for tomorrow doesn't name the day: "${tag.slice(0, 60)}"`);
+          await pg.evaluate(() => { const x = document.querySelector("#skDetail [data-back-close]"); if (x) x.click(); });
+        }
+        await pg.evaluate(() => document.querySelector('#avCard .av-days button[data-d="0"]').click());
+        // A hut's height in feet with feet picked.
+        await go([49.9294, -122.9932]);
+        // (The list shows while a name is typed in its search box.)
+        await pg.evaluate(() => { const f = document.getElementById("skFind"); f.value = "hut"; f.dispatchEvent(new Event("input", { bubbles: true })); });
+        await pg.waitForTimeout(600);
+        await pg.evaluate(() => { const t = document.querySelector('#skTabs [data-tab="huts"]'); if (t) t.click(); });
+        await pg.waitForTimeout(600);
+        const hut = await pg.evaluate(() => { const t = [...document.querySelectorAll("#skList .sub")].map((e) => e.textContent).find((s) => / high/.test(s)) || ""; const r = document.querySelector('#skTabs [data-tab="routes"]'); if (r) r.click(); const f = document.getElementById("skFind"); f.value = ""; f.dispatchEvent(new Event("input", { bubbles: true })); return t; });
+        if (!hut) bad.push("no hut with a height in the list near Whistler to check");
+        if (/\d m high/.test(hut)) bad.push(`a hut's height stays in metres with feet picked: "${hut.slice(0, 60)}"`);
+        // C3: outside every area (Saskatoon): never the bulletin with no outline.
+        await go([52.13, -106.67]);
+        if (!(await until(() => /No avalanche forecast covers this spot/.test(document.getElementById("avCard").textContent)))) bad.push(`outside every forecast area the card shows: "${(await card()).slice(0, 80)}"`);
+        // B11: the example, turned on from an area with no rating (Waterton), away from the example's own ground.
+        await go([49.08, -113.92]);
+        if (!(await until(() => document.querySelector("#avCard #avEx")))) bad.push(`no Example button on an unrated area's card: "${(await card()).slice(0, 80)}"`);
+        else {
+          await pg.evaluate(() => document.getElementById("avEx").click());
+          if (!(await until(() => /example forecast is on/i.test(document.getElementById("avCard").textContent) && document.querySelector("#avCard #avExOff"), null, 8000))) bad.push(`the example on, away from Whistler: nothing says so or hides it: "${(await card()).slice(0, 80)}"`);
+          await go(W);
+          await until(() => /EXAMPLE/.test(document.getElementById("avCard").textContent) && document.querySelector("#avCard .av-band"));
+          const ex = await pg.evaluate(async (c) => { await new Promise((ok) => setTimeout(ok, 500)); const n = await window.tfSki.near([50.11, -122.95], 40, null);
+            return { now: (document.getElementById("skNow") || {}).textContent || "", at: window.tfSki.dangerAt(c[0], c[1], 1500, 2100), lit: n.routes.filter((x) => /sk-light/.test(x.pill)).length }; }, W);
+          if (!/Example/.test(ex.now)) bad.push(`the Today line shows the example's ratings unmarked: "${ex.now.trim().slice(0, 60)}"`);
+          if (ex.at) bad.push("tfSki.dangerAt gives the example's rating (lights on other pages)");
+          if (ex.lit) bad.push(`${ex.lit} routes show a light from the example with nothing saying so`);
+          await pg.evaluate(() => { const x = document.getElementById("avExOff"); if (x) x.click(); });
+          await until(() => !/EXAMPLE/.test(document.getElementById("avCard").textContent) && document.querySelector("#avCard .av-band"));
+        }
+        // C1: 11 minutes on, the bulletin has expired: read again from Avalanche Canada at once (5 minutes after the last
+        // read, not 30).
+        const before = live;
+        await pg.clock.fastForward(11 * 60000);
+        await pg.waitForTimeout(1500);
+        if (!/expired/i.test(await card())) bad.push(`11 minutes on, the card doesn't say the bulletin expired: "${(await card()).slice(0, 80)}"`);
+        if (live === before) bad.push("an expired bulletin on screen wasn't read again from Avalanche Canada");
+      } finally { await pg.close().catch(() => {}); await page.evaluate((l) => { try { localStorage.removeItem("tf:units"); localStorage.removeItem("tf-admin"); localStorage.setItem("tf:sport", JSON.stringify("ski")); if (l) localStorage.setItem("tf:skiLayers2", l); } catch {} }, layersWas); }
+      if (bad.length) throw new Error(bad.join(" · "));
+    }, 300);
+  }
+
   // Units (units.js, North America groundwork, alex 2026-12-07): a run's card reads miles and feet when imperial is
   // picked on alex's devices (tf-admin), and stays km and m for everyone else even with imperial stored ("build that on
   // the side and dont share it with the tester for now").
