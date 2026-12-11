@@ -1138,9 +1138,11 @@ async function buildSpots() {
   const old = readOld("spots.json");
   const out = new Map(), facts = (t) => [t.fee === "yes" ? "fee" : t.fee === "no" ? "free" : "", t.trailer === "yes" ? "trailers" : "", t.parking ? "parking" : "", t.surface && /concrete|asphalt|gravel|paved/.test(t.surface) ? t.surface : "", t.access === "private" || t.access === "customers" || t.access === "members" ? "private" : ""].filter(Boolean).join(", ");
   let osmOk = false;
-  const NOT_BOAT = /paraglid|para-glid|hang ?glid|glider|gliding|parapente|deltaplane|vol libre|rocket|launch ?pad|kite|balloon|drone|model air/i;
-  const notBoat = (t) => NOT_BOAT.test(t.name || "") || t.tourism === "viewpoint" || t.leisure === "pitch"
-    || /free_flying|paraglid|hang_?glid|gliding|kite/i.test(`${t.sport || ""} ${t.aeroway || ""}`) || Object.keys(t).some((k) => k.startsWith("free_flying"));
+  // A name ending in "launch" can be a paraglider, hang glider, kite or rocket launch, not a ramp (pre-launch check and
+  // Fishing review B7, 2026-12-11: a paraglide launch near Whistler showed as a boat launch). Same words as NOT_BOAT in
+  // fishing.js. A name that also says boat, canoe or kayak stays (Sled Lake Boat Launch).
+  const NOT_BOAT_LAUNCH = /paragli|hang.?gli|parapente|deltaplane|vol libre|free.?fl|kite|rocket|fusée|balloon|montgolfi|drone|zip.?line|tyrolienne|toboggan|sled|luge/i;
+  const notBoatName = (n) => NOT_BOAT_LAUNCH.test(n || "") && !/boat|bateau|canoe|canot|kayak|mise à l'eau/i.test(n || "");
   try {
     // One kind at a time, for all of Canada (a big query is more likely to time out).
     const parts = [['nwr["leisure"="fishing"]', 0], ['nwr["fishing"~"^(yes|designated)$"]["leisure"!="fishing"]', 0], ['nwr["leisure"="slipway"]', 2]];
@@ -1154,16 +1156,17 @@ async function buildSpots() {
       }
       log(`  OpenStreetMap ${sel}: ${els.length}`);
     }
-    // A name ending in "launch" can be a paraglider or hang glider take-off, not a ramp (review B7, 2026-12-11: the ADV
-    // review saw a paragliding launch near Whistler drawn as a Fishing boat launch). Same words as NOT_BOAT in fishing.js.
-    // Tags catch take-offs with a plain name ("Primary launch" in Victoria: sport=free_flying; Mt. McKenzie's are also
-    // mapped as a viewpoint and a grass pitch).
     // Launches mapped only as a named park or pier ("Green Lake Launch" in Whistler has no slipway tag).
     const named = await overpass(`[out:json][timeout:600];area["ISO3166-1"="CA"][admin_level=2]->.ca;(nwr["name"~"(boat|^|[ -])launch$|boat ramp|mise à l'eau",i]["highway"!~"."]["leisure"!="slipway"](area.ca););out center tags;`);
     let nn = 0;
     for (const el of named) {
       const lat = el.lat ?? el.center?.lat, lon = el.lon ?? el.center?.lon, t = el.tags || {};
-      if (lat == null || t.access === "no" || t.access === "private" || notBoat(t)) continue;
+      if (lat == null || t.access === "no" || t.access === "private") continue;
+      // Not a boat launch: a paraglider, hang glider, kite, rocket or balloon launch (pre-launch check 2026-12-11: a
+      // paraglide launch on a mountain near Whistler showed as a boat launch pin in Fishing).
+      // Tags catch take-offs with a plain name ("Primary launch" in Victoria: sport=free_flying; Mt. McKenzie's near
+      // Pemberton are also mapped as a viewpoint and a grass pitch with free_flying:site).
+      if (notBoatName(t.name) || t.sport === "free_flying" || Object.keys(t).some((k) => k.startsWith("free_flying")) || t.aeroway || t.natural === "peak" || t.tourism === "viewpoint" || t.leisure === "pitch") continue;
       if ([...out.values()].some((o) => o[2] === 2 && Math.abs(o[0] - lat) < 0.0015 && Math.abs(o[1] - lon) < 0.002)) continue;
       out.set(`o${el.type[0]}${el.id}`, [r4(lat), r4(lon), 2, (t.name || "").slice(0, 60), facts(t)]);
       nn++;
@@ -1171,7 +1174,7 @@ async function buildSpots() {
     log(`  OpenStreetMap named launches: ${nn}`);
     osmOk = true;
   } catch (e) { log(`  OpenStreetMap: ${e.message}; keeping the last good spots`); }
-  if (!osmOk && old) for (const x of old.spots) if (x[5] !== "on" && !(x[2] === 2 && NOT_BOAT.test(x[3] || ""))) out.set(`old${x[0]},${x[1]}`, x.slice(0, 5));
+  if (!osmOk && old) for (const x of old.spots) if (x[5] !== "on" && !(x[2] === 2 && notBoatName(x[3]))) out.set(`old${x[0]},${x[1]}`, x.slice(0, 5));
   try {
     const LIO15 = "https://ws.lioservices.lrc.gov.on.ca/arcgis2/rest/services/LIO_OPEN_DATA/LIO_Open07/MapServer/15/query";
     let n = 0;

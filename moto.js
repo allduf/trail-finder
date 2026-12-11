@@ -1771,13 +1771,36 @@ body:not(.sport-moto) .mt-flybar { display: none !important; }
   const geoPts = (g) => !g ? [] : g.type === "Point" ? [g.coordinates] : g.type === "LineString" ? g.coordinates : g.type === "MultiLineString" ? g.coordinates.flat() : g.type === "MultiPoint" ? g.coordinates : [];
   const shifted = (t) => /shifted|cross ?over|counterflow|contraflow|lanes? (will be |are )?closed|lane closure|single lane|alternating|one lane/i.test(t)
     && !/(road|highway|bridge|route) (is |will be |remains )?closed|fully closed|full closure|closed (in )?both directions|no access/i.test(t);
+  // The other provinces' 511 list comes from a job's file: said when it is over an hour old, or when the job couldn't
+  // read a province the route crosses (Plan a route and the day-ride cards).
+  function old511Html(c) {
+    let h = "";
+    if (c && c.old511) h += `<p class="mt-note"><b>${c.old511 > 1 ? `The 511 list for the provinces and territories outside BC and Quebec was last read on ${esc(new Date(c.old511).toLocaleString(window.tfLang && window.tfLang.lang === "fr" ? "fr-CA" : "en-CA", { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" }))}:` : "The 511 list for the provinces and territories outside BC and Quebec has no read time:"}</b> newer closures may be missing, so check each province's 511.</p>`;
+    if (c && c.missed511 && c.missed511.length) h += `<p class="mt-note"><b>Not read by the 511 list: ${esc(c.missed511.join(", "))}.</b> Check the province's own 511.</p>`;
+    return h;
+  }
+  const ROAD_BOX = { ab: [48.9, -120.1, 60.1, -109.9], sk: [48.9, -110.1, 60.1, -101.3], mb: [48.9, -102.1, 60.1, -88.9], on: [41.6, -95.2, 57, -74.3], nb: [44.5, -69.1, 48.1, -63.7],
+    ns: [43.3, -66.5, 47.1, -59.6], pe: [45.9, -64.5, 47.1, -61.9], nl: [46.5, -67.9, 60.5, -52.5], yt: [60, -141.1, 69.7, -123.7] };
   const ROAD_SRC = { ab: "511 Alberta", sk: "SK Highway Hotline", mb: "Manitoba 511", on: "Ontario 511", nb: "New Brunswick 511", ns: "511 Nova Scotia", pe: "PEI 511", nl: "511 NL", yt: "511 Yukon" };
   // Every event near the box as { pts: [[lat, lon]...], src, closed (1 closed, 3 closed at set times, 0 open), cond
   // (a winter road condition: 2 snow or ice, 1 partly), road, text }. Returns { list, failed: [source names] }.
   async function roadLive(b) {
     b = b.pad(0.05);
     const [s, w, n, e] = cell(b), out = [], failed = [];
+    let old = 0;
+    const missed = [];   // provinces the job itself couldn't read: no retry on the phone helps
     const jobs = [liveGet("ca", () => getJ(ROAD_EVENTS, 15000)).then((j) => {
+      // The job's file says when it was read and which provinces it couldn't read (pre-launch check 2026-12-10: the
+      // file was 28 hours old, the 511 sites had turned the job down for days, and the route card still said every
+      // province's 511 was checked). A read over an hour old is said with its time, where the route leaves BC and Quebec.
+      // The job's own province boxes, [south, west, north, east] (scripts/build-road-events.mjs), against the route's own
+      // edges (not the whole-degree cell): Alberta's west edge follows the divide, Yukon starts at 60, and Newfoundland
+      // and Labrador's box leaves out eastern Quebec.
+      const rs = b.getSouth(), rw = b.getWest(), rn = b.getNorth(), re = b.getEast();
+      const hit = (p) => { const x = ROAD_BOX[p]; return !!x && rn > x[0] && re > x[1] && rs < x[2] && rw < x[3] && (p !== "ab" || re > -114 || rn > 53.8) && (p !== "nl" || re > -59.6 || rn > 51.9); };
+      const far = Object.keys(ROAD_BOX).some(hit), at = Date.parse(j.built || "");
+      if (far && !(Date.now() - at < 3600e3)) old = at || 1;
+      (j.failed || []).filter(hit).forEach((p) => missed.push(ROAD_SRC[p]));
       (j.ev || []).forEach(([la, lo, prov, kind, closed, road, text]) => {
         if (la < s || la > n || lo < w || lo > e || closed === 2) return;   // 2: a ramp or exit only
         if (!closed && kind === "work" && !/gravel|rough|delay|pilot|alternat|single lane|one lane|flag|lane closed|detour|bridge|washout/i.test(text)) return;
@@ -1823,7 +1846,7 @@ body:not(.sport-moto) .mt-flybar { display: none !important; }
       }
     }
     await Promise.all(jobs);
-    return { list: out, failed };
+    return { list: out, failed, old, missed };
   }
   // Does the event's road look like the route's road there? "HWY-1 Westbound" and "Trans-Canada Highway, 1": the
   // number; "Beersville Back Rd" and "Beersville Back Road": the first real word. Unknown either side: yes.
@@ -1978,7 +2001,7 @@ body:not(.sport-moto) .mt-flybar { display: none !important; }
       add({ type: "site", stop: false, label: x.label, p: r.line[Math.min(r.line.length - 1, Math.round((a + b) / 2))], a, b });
     });
     items.sort((x, y) => x.a - y.a);
-    return { items, failed: [!d.roads.ok && "forest roads", !d.areas.ok && "parks and closures", !d.fires.ok && "wildfires", ...live.failed, ...rr.failed].filter(Boolean), at: Date.now(), riders: !!R && R.ready() && !rr.failed.length };
+    return { items, failed: [!d.roads.ok && "forest roads", !d.areas.ok && "parks and closures", !d.fires.ok && "wildfires", ...live.failed, ...rr.failed].filter(Boolean), old511: live.old || 0, missed511: live.missed || [], at: Date.now(), riders: !!R && R.ready() && !rr.failed.length };
   }
   // ---------- city traffic ----------
   // No live traffic speeds are free and open in Canada (the 511 sites draw theirs as pictures, Google, HERE and TomTom
@@ -2059,6 +2082,7 @@ body:not(.sport-moto) .mt-flybar { display: none !important; }
     if (!stops.length && !warns.length && !riders.length && !sites.length) h += `<div class="mt-warn info">No ${r.avoided.length ? "other " : ""}closures, locked gates, washouts, bad forest roads or fire closures mapped on this route.</div>`;
     if (avoidMine.length) h += `<p class="mt-note">You chose to go around ${avoidMine.length} spot${avoidMine.length === 1 ? "" : "s"}. <button type="button" class="mt-link" data-r="unavoid">Stop going around them</button></p>`;
     h += `<p class="mt-note">${r.offline ? "Checked with what is saved on this phone (no signal)" : "Checked"}: forest road status and gates (BC and Alberta from the government and OpenStreetMap, the rest of Canada from OpenStreetMap), motor vehicle closures, reserves, wildfire closures and evacuations, and every province's 511 (highway closures, washouts, bridges out, incidents, roadwork, winter road conditions), checked again every 10 minutes while this route is open${c.at ? ` (last ${new Date(c.at).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })})` : ""}.${c.failed.length ? ` <b>Couldn't load ${esc(c.failed.join(", "))}</b>: try again with signal.` : ""} Gates and washouts change faster than any map.</p>`;
+    h += old511Html(c);
     if (c.riders) h += `<p class="mt-note">Rider road reports from the last 30 days are included: reported by riders, may be out of date.${useToday && !r.file ? " The route goes around washouts, locked gates and snow reported in the last 7 days." : ""}</p>`;
     if (!useToday && !r.file) h += `<p class="mt-note">Today's road conditions are off: the route goes around lasting closures only (forest road status, gates, barriers, bridges out, no-motor areas). Today's 511 events, fire closures, seasonal snow and rider reports are listed, not gone around.</p>`;
     return h;
@@ -3259,9 +3283,10 @@ ${route.line.map((p) => `<trkpt lat="${p[0].toFixed(6)}" lon="${p[1].toFixed(6)}
     // Folders in the file's order, then any region it doesn't name; the one with the route nearest you is open.
     const regs = [...tripRegions, ...[...new Set(trips.map((t) => t.region || ""))].filter((id) => !tripRegions.some((r) => r.id === id)).map((id) => ({ id, n: id ? id.replace(/-/g, " ") : "Other routes" }))];
     const byReg = regs.map((r) => ({ r, l: list.filter((x) => (x.t.region || "") === r.id) })).filter((x) => x.l.length);
-    // With the rider's place known, the folders go nearest first (alex's pick 2026-12-08: a rider in Quebec scrolled past
-    // six BC folders); with location off they keep the file's west to east order.
-    if (you) byReg.sort((x, y) => x.l[0].d - y.l[0].d);
+    // The folders go nearest first (alex's pick 2026-12-08: a rider in Quebec scrolled past six BC folders): nearest the
+    // rider, or with location off nearest the map's centre (the distance the list shows; pre-launch check 2026-12-11: a
+    // rider in Quebec with location off still saw BC first).
+    byReg.sort((x, y) => x.l[0].d - y.l[0].d);
     if (!tripFolders && byReg.length) tripFolders = new Set([byReg.slice().sort((x, y) => x.l[0].d - y.l[0].d)[0].r.id]);
     const row = ({ t, d }) => `<li style="--c:${FIT[fitOf(t.grade || 2, capOf(b))][1]}"><button type="button" class="mt-go" data-trip="${esc(t.id)}"><b>${g(t)}${esc(t.n)}</b><small>${esc((t.prov || "").toUpperCase())} · ${fmtKm(t.km || 0)}${t.dirtPct != null ? ` · ${t.dirtPct}% dirt` : ""}${t.best || t.season ? ` · ${esc(t.best || t.season)}` : ""}</small><em>${fmtKm(d)}</em></button></li>`;
     el.innerHTML = `<header>${svg(IC.trips)}<h3>ADV routes</h3>${window.tfTutorials && window.tfTutorials.has ? window.tfTutorials.button("moto-adv-routes", "Watch how it works", { small: true }) : ""}<button type="button" class="mt-x" data-back-close aria-label="Close">${svg(IC.x, 16)}</button></header>
@@ -3548,6 +3573,8 @@ ${route.line.map((p) => `<trkpt lat="${p[0].toFixed(6)}" lon="${p[1].toFixed(6)}
     openTrip: async (id) => { await openTrips(); showTrip(id); },   // Ask in plain words (ask.js): one ADV route
     safeOn: () => (safe.on ? safe.mins : 0),   // the Ride page's Check-in alarm row (index.html): minutes when on
     naTest: (fn) => { NAtest = fn; naOff = false; return nativeSafe(); },   // the phone test: the app's own alarm engine
+    old511Html,
+    liveTest: (box) => { liveCache.clear(); return roadLive(L.latLngBounds(box)); },   // the phone test: the 511 read for a box, read afresh
     ringTest: (secs) => { if (!alarm) ring(secs); },   // the phone test: the alarm screen with a short wait
     safeTest: (ln, on) => { if (LNtest !== ln) safeAt = 0; LNtest = ln; if (on) safe = { ...safe, ...on }; return phoneSafe(); },   // the phone test: the phone's own notification
     hub(what) {   // index.html's phone pages: Plan a moto route, saved routes, my bikes, my rides
@@ -3612,6 +3639,7 @@ ${route.line.map((p) => `<trkpt lat="${p[0].toFixed(6)}" lon="${p[1].toFixed(6)}
     snowHtml: (o) => highHtml({ high: o, edges: [], line: [] }),
     heightsOf: async (line, km) => { const step = Math.max(250, Math.round((km * 1000) / 1500)); const h = await postJ(`${VALHALLA}/height`, { encoded_polyline: encode6(line), resample_distance: step }, 30000); const sh = h.shape ? h.shape.map((p) => [p.lat, p.lon]) : h.encoded_polyline ? decode6(h.encoded_polyline) : []; return sh.map((p, i) => ({ p, m: (h.height || [])[i], km: (i * step) / 1000 })).filter((x) => x.m != null); },
     // A blue dot found before Moto loaded sent its last "tf:you" too early: ask the map (index.html tfYouNow).
+    youOff: (on) => { if (on) you = null; },   // the phone test: location off (folders nearest the map's centre)
     you: () => { if (!you && window.tfYouNow) { const y = window.tfYouNow(); if (y) you = { lat: y.lat, lon: y.lon }; } return you ? [you.lat, you.lon] : null; },
     fmtH, VALHALLA,
     planNow: () => ({ pts: planPts.map((p) => ({ ll: p, name: wpNames.get(wpKey(p)) || "" })), style: planStyle, loop: planLoop, planning }),

@@ -1,1 +1,0 @@
-Fishing: paragliding and hang gliding take-offs named "Launch" no longer show as boat launches. ||| Pêche : les décollages de parapente et de deltaplane nommés « Launch » ne s'affichent plus comme des mises à l'eau.

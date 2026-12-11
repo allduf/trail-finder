@@ -157,6 +157,9 @@ These are alex's standing rules. Follow them in every session, every sport, ever
 3. French for every new text, including the What's new line: add a new `scripts/i18n/fr-<short-name>.txt`
    (`English ||| French`, one per line). `i18n-fr.js` is generated and not in git; run
    `node scripts/i18n/build.mjs` locally to try it.
+   A text with a number or a name in it needs a pattern: add a new `scripts/i18n/rules.d/<short-name>.js` (one
+   `R.push([pattern, French]);` per line) instead of editing `rules.js`. An English word that needs two French words
+   depending on where it sits (the weather's "Clear" and the Clear button) goes in `AMB` in `rules.js`.
 4. Guard calls into other scripts' new functions (`window.x && window.x.fn ? ... : null`) so a stale cached
    script cannot break the page.
 5. Run `node scripts/wording-check.mjs` before pushing.

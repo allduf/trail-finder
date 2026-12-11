@@ -611,7 +611,8 @@ html body #fishPane #fsToday #fsNow:not([hidden])::before { content: none; }
   // High or low: each turn compared with its neighbours.
   const tideKinds = (a) => a.map((x, i) => [x[0], x[1], (a[i - 1] ? x[1] > a[i - 1][1] : x[1] > (a[i + 1] || x)[1]) ? "High" : "Low"]);
 
-  const NOT_BOAT = /paraglid|para-glid|hang ?glid|glider|gliding|parapente|deltaplane|vol libre|rocket|launch ?pad|kite|balloon|drone|model air/i; // wording-ok
+  const NOT_BOAT = /paragli|hang.?gli|parapente|deltaplane|vol libre|free.?fl|kite|rocket|fusée|balloon|montgolfi|drone|zip.?line|tyrolienne|toboggan|sled|luge/i; // wording-ok
+  const notBoatName = (n) => NOT_BOAT.test(n) && !/boat|bateau|canoe|canot|kayak|mise à l'eau/i.test(n); // wording-ok
   // ---------- launches and access: OpenStreetMap (Overpass) and Ontario's fishing access points ----------
   const access = new Map();   // key -> { lat, lon, kind, name, ... }
   const accTiles = new Set();
@@ -625,8 +626,8 @@ html body #fishPane #fsToday #fsNow:not([hidden])::before { content: none; }
       const j = await load("spots");
       const KIND = ["fishing", "pier", "launch"];
       // Paraglider or hang glider take-offs named "... Launch" are not boat launches (review B7, 2026-12-11); the data build
-      // drops them too (notBoat in scripts/build-fishing.mjs), this keeps an older data file clean.
-      for (const [lat, lon, k, name, facts, src] of j.spots || []) if (!(k === 2 && NOT_BOAT.test(name || ""))) access.set(`${lat},${lon},${k}`, { lat, lon, kind: KIND[k] || "fishing", name: name || "", facts: facts || "", src: src === "on" ? "Ontario" : src === "bc" ? "BC coastal launches" : "OpenStreetMap" });
+      // drops them too (notBoatName in scripts/build-fishing.mjs), this keeps an older data file clean.
+      for (const [lat, lon, k, name, facts, src] of j.spots || []) if (!(k === 2 && notBoatName(name || ""))) access.set(`${lat},${lon},${k}`, { lat, lon, kind: KIND[k] || "fishing", name: name || "", facts: facts || "", src: src === "on" ? "Ontario" : src === "bc" ? "BC coastal launches" : "OpenStreetMap" });
       // Launches missing from OpenStreetMap, added by hand (data/fishing-launches.json).
       const hand = await fetch("data/fishing-launches.json", { cache: "no-cache" }).then((r) => (r.ok ? r.json() : { launches: [] })).catch(() => ({ launches: [] }));
       // A hand-added launch replaces any launch from the data within about 200 m (it was checked on the map).
