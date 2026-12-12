@@ -10,7 +10,7 @@
 //    with nothing to say (no forecast, no data, too far out) shows no card.
 //  - In each sport's own words, facts and sources only (liability rules): Skiing = Avalanche Canada's ratings exactly
 //    as given (winter.js tfSki.avyToday), MTB = today's loam, snow or frozen-ground estimate (index.html's Today line),
-//    Fishing = the waters near you by fresh stocking and river flow (fishing.js todayTop), Hiking = the nearest hike's likely trail condition
+//    Fishing = the waters near you by fresh stocking and river flow (fishing.js todayTop), Hiking = a hike near you and its likely trail condition
 //    (hike.js todayPicks), Hunting = your zone, with the spot's rules one tap away (the spot card leads with any
 //    closure or no-shooting area), Adventure moto = set up your bike, or the rain where you are (moto Today line).
 (() => {
@@ -32,11 +32,25 @@
   const dayHm = (t) => { const d = new Date(t), today = new Date().toDateString() === d.toDateString(); return `${today ? "today" : d.toLocaleDateString("en-CA", { weekday: "short" })} ${hm(t)}`; };
   const until = (fn, ms) => new Promise((ok) => { const t0 = Date.now(); const go = () => { let v = null; try { v = fn(); } catch {} if (v) ok(v); else if (Date.now() - t0 > ms) ok(null); else setTimeout(go, 400); }; go(); });
   const timeout = (p, ms) => Promise.race([Promise.resolve(p).catch(() => null), new Promise((ok) => setTimeout(() => ok(null), ms))]);
+  // Where you are (your location), else the middle of the map; .you says which.
   const where = () => {
     const T = window.tfToday, you = T && T.you ? T.you() : null;
-    if (you) return [you.lat != null ? you.lat : you[0], you.lng != null ? you.lng : you.lon != null ? you.lon : you[1]];
+    if (you) { const ll = [you.lat != null ? you.lat : you[0], you.lng != null ? you.lng : you.lon != null ? you.lon : you[1]]; ll.you = true; return ll; }
     const m = window.tfLeaflet, c = m && m.getCenter ? m.getCenter() : null;
     return c ? [c.lat, c.lng] : null;
+  };
+  const km = (d) => (window.tfUnits && window.tfUnits.imp() ? window.tfUnits.km(d) : d < 10 ? `${d.toFixed(1)} km` : `${Math.round(d)} km`);
+  // The same "no rating" words as the Today card (today.js), each reason its own: nothing reads as an all-clear.
+  const NONE = {
+    area: "No avalanche forecast covers this spot, so no danger rating is shown. That says nothing about the avalanche danger here.",
+    forecast: "Avalanche Canada has no rating for today here, so none is shown.",
+    old: "The last avalanche forecast here has run out, so no rating is shown. Check avalanche.ca.",
+    early: "Avalanche Canada's early season bulletin here gives no danger rating.",
+  };
+  const NONE_JP = {
+    forecast: "The Japan Avalanche Network has no rating for today here, so none is shown.",
+    old: "The last avalanche bulletin here has run out, so no rating is shown. Check nadare.jp.",
+    early: "The Japan Avalanche Network gives no danger rating here today.",
   };
   const nowLine = (id) => { const el = $(id); return el && !el.hidden && el.textContent.trim() ? el : null; };
   const openToday = (sp) => {
@@ -50,14 +64,15 @@
     async ski(ll) {
       if (!phoneMQ.matches) return null;   // the computer's panel already leads with the forecast
       const a = await until(() => window.tfSki && window.tfSki.avyToday, 8000) ? await timeout(window.tfSki.avyToday(ll[0], ll[1]), 8000) : null;
-      if (!a || a.none === "example") return null;
-      const owner = a.jp ? "the Japan Avalanche Network" : "Avalanche Canada";
+      // Nothing when it didn't load (no signal) or the example forecast is on: better no card than a wrong line.
+      if (!a || a.none === "example" || a.none === "load") return null;
+      const owner = a.jp ? "Japan Avalanche Network" : "Avalanche Canada";
       if (a.none) return { title: "Avalanche forecast today", icon: "⛷", grey: true,
-        body: `<span>${esc(a.none === "area" ? "No avalanche forecast covers this spot, so no danger rating is shown." : a.none === "old" ? "The last avalanche forecast here has run out, so no rating is shown." : `${a.jp ? "The Japan Avalanche Network" : "Avalanche Canada"} has no rating for today here, so none is shown.`)}</span>`,
+        body: `<span>${esc((a.jp && NONE_JP[a.none]) || NONE[a.none] || (a.jp ? NONE_JP.forecast : NONE.forecast))}</span>`,
         src: a.area ? `${owner}, ${a.area}` : owner, go: ["Full forecast", () => openToday("ski")] };
       return { title: "Avalanche forecast today", icon: "⛷",
         body: `<span class="fw-avy">${a.bands.map((b) => `<span><i style="background:${esc(b.color)}"></i><span>${esc(b.name)}</span>: <b>${esc(b.label)}</b></span>`).join("")}</span>`,
-        src: `${a.owner || owner}, ${a.area}${a.issued ? `, issued ${dayHm(a.issued)}` : ""}${a.stale ? " (saved copy: a newer one may be out)" : ""}`,
+        src: `${a.jp ? owner : a.owner || owner}, ${a.area}${a.issued ? `, issued ${dayHm(a.issued)}` : ""}${a.stale ? " (saved copy: a newer one may be out)" : ""}`,
         go: ["Full forecast", () => openToday("ski")] };
     },
     async mtb() {
@@ -71,9 +86,8 @@
       const F = await until(() => window.tfFish && window.tfFish.trip && window.tfFish.trip.todayTop ? window.tfFish.trip : null, 9000);
       const top = F ? await timeout(F.todayTop(3), 9000) : null;
       if (!top || !top.list || !top.list.length) return null;
-      const fk = (d) => (window.tfFmtKm ? window.tfFmtKm(d) : d < 10 ? `${d.toFixed(1)} km` : `${Math.round(d)} km`);
       return { title: "Waters near you today", icon: "🎣",
-        body: top.list.map((x) => `<span><b>${esc(x.name)}</b>${x.d != null ? ` ${esc(fk(x.d))}` : ""}${x.why ? ` <small>${esc([].concat(x.why).filter(Boolean)[0] || "")}</small>` : ""}</span>`).join(""),
+        body: top.list.map((x) => `<span><b>${esc(x.name)}</b>${x.d != null ? ` ${esc(km(x.d))}` : ""}${x.why ? ` <small>${esc([].concat(x.why).filter(Boolean)[0] || "")}</small>` : ""}</span>`).join(""),
         src: "Ranked by fresh stocking and river flow, from the province's stocking reports and the river gauges", go: ["See them", () => openToday("fish")] };
     },
     async hike() {
@@ -84,11 +98,13 @@
       const list = H ? await timeout(H.todayPicks(1), 9000) : null;
       if (!list || !list.length) return null;
       const h = list[0];
-      return { title: "Nearest hike today", icon: "🥾",
-        body: `<span><b>${esc(h.name)}</b>${h.d != null ? ` ${esc(h.d < 10 ? h.d.toFixed(1) : Math.round(h.d))} km` : ""}</span>${[].concat(h.why || []).filter(Boolean).map((w) => `<small>${esc(w)}</small>`).join("")}`,
+      return { title: "A hike near you today", icon: "🥾",
+        body: `<span><b>${esc(h.name)}</b>${h.d != null ? ` ${esc(km(h.d))}` : ""}</span>${[].concat(h.why || []).filter(Boolean).map((w) => `<small>${esc(w)}</small>`).join("")}`,
         src: `Snow and trail condition: weather models, an estimate, checked ${hm(Date.now())}; closures from the parks' feeds`, go: ["Open the hike", () => { try { h.open(); } catch {} }] };
     },
     async hunt(ll) {
+      // Your zone only where you are, never the zone at the map's middle: waits a little for the location.
+      if (!ll.you) { const w = await until(() => { const x = where(); return x && x.you ? x : null; }, 15000); if (!w) return null; ll = w; }
       const H = await until(() => window.tfHunt && window.tfHunt.trip && window.tfHunt.trip.seasonsAt ? window.tfHunt.trip : null, 9000);
       const zones = H ? await timeout(H.seasonsAt(ll[0], ll[1]), 9000) : null;
       if (!zones || !zones.length) return null;
@@ -165,7 +181,9 @@
     if (on && card.tfFor !== shownFor) {
       shownFor = card.tfFor;
       if (!counted) { counted = true; put({ ...get(), n: (get().n || 0) + 1 }); }
-      if (window.tfUse) window.tfUse("view", `First answer card: ${card.tfFor}`);
+      // Counted as the first answer once it has been on screen 3 s (not one closed at a glance).
+      const sp = card.tfFor;
+      setTimeout(() => { if (card && card.isConnected && !card.hidden && card.tfFor === sp && window.tfUse) window.tfUse("view", `First answer card: ${sp}`); }, 3000);
     }
   }
   async function fill() {

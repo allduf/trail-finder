@@ -1,10 +1,9 @@
 Avalanche forecast today ||| Prévision d'avalanche aujourd'hui
-The last avalanche forecast here has run out, so no rating is shown. ||| La dernière prévision d'avalanche ici est expirée, alors aucun indice n'est affiché.
 Trail conditions here today ||| État des sentiers ici aujourd'hui
 Waters near you today ||| Plans d'eau près de vous aujourd'hui
 Ranked by fresh stocking and river flow, from the province's stocking reports and the river gauges ||| Classés selon l'ensemencement récent et le débit des rivières, d'après les rapports d'ensemencement de la province et les stations hydrométriques
 See them ||| Les voir
-Nearest hike today ||| Randonnée la plus proche aujourd'hui
+A hike near you today ||| Une randonnée près de vous aujourd'hui
 Open the hike ||| Ouvrir la randonnée
 Your hunting zone ||| Votre zone de chasse
 This spot's seasons today, closures and no-shooting areas are on its card. ||| Les saisons d'aujourd'hui, les fermetures et les zones où le tir est interdit à cet endroit sont sur sa fiche.
