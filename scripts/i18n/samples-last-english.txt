@@ -1,0 +1,12 @@
+# Last texts in English (Friday burn 2026-12-12): texts the app builds from numbers and names.
+Your data is ready (12 KB). Photo links in it work for 7 days. ||| Vos données sont prêtes (12 Ko). Les liens des photos qu'elles contiennent fonctionnent pendant 7 jours.
+Couldn't find “Pembertn”. Try a town name. ||| Introuvable : « Pembertn ». Essayez un nom de ville.
+Compass is rough (±25°): move the phone in a figure 8, away from metal and magnets. ||| Boussole approximative (±25°) : bougez le téléphone en forme de 8, loin du métal et des aimants.
+Turn sharp left ||| Tournez franchement à gauche
+You chose to go around 2 spots. ||| Vous avez choisi de contourner 2 endroits.
+Saving offline… 40% ||| Enregistrement hors ligne… 40 %
+Your points (3) ||| Vos points (3)
+Snowmobile clubs and grooming (4) ||| Clubs de motoneige et damage (4)
+Listed for bikes (not e-bikes). ||| Inscrit pour les vélos (pas les vélos électriques).
+Tide station ||| Station marégraphique
+Unofficial trails may be closed, private or not allowed: riding one is your decision and your risk. ||| Les sentiers non officiels peuvent être fermés, privés ou interdits : en rouler un relève de votre décision et de votre risque.
