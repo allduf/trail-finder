@@ -383,8 +383,11 @@ export async function read(id: string): Promise<Record<string, unknown>> {
     const r = await fetch(src.url, { headers: { "User-Agent": UA, Accept: "text/html,application/json" }, signal: AbortSignal.timeout(12000) });
     if (!r.ok) throw new Error(`the resort's site answered ${r.status}`);
     const res = PARSE[src.kind](await r.text());
-    const mod = r.headers.get("last-modified");
-    v = { name: src.name, page: src.page, src: src.kind, t: res.t || (mod ? new Date(mod).toISOString() : new Date().toISOString()), lifts: res.lifts, ...(res.t || mod ? {} : { noDate: true }),
+    // Skiing bug hunt 2026-12-10: a page made on each request sends Last-Modified = now, which then showed an old report
+    // as just updated. Last-Modified counts only when it is clearly before this read (a file saved earlier); else the
+    // report has no time of its own (noDate) and t is when we read it.
+    const modT = Date.parse(r.headers.get("last-modified") || ""), mod = Number.isFinite(modT) && Date.now() - modT > 5 * 60e3 ? modT : 0;
+    v = { name: src.name, page: src.page, src: src.kind, t: res.t || new Date(mod || Date.now()).toISOString(), lifts: res.lifts, ...(res.t || mod ? {} : { noDate: true }),
       ...(res.runs && res.runs.length ? { runs: res.runs } : {}), ...(res.sum && Object.keys(res.sum).length ? { sum: res.sum } : {}) };
   } catch (e) {
     v = { name: src.name, page: src.page, src: src.kind, lifts: [], err: String((e as Error)?.message || e).slice(0, 120), ...(hit ? { old: hit.v } : {}) };

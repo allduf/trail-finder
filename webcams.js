@@ -128,6 +128,8 @@ dialog.wc-dlg .wc-foot a { color: var(--accent); font-weight: 600; }
     }
   }
   const shown = () => on && isSki() && cams.length > 0;
+  // The map key (Skiing bug hunt 2026-12-10: the webcam pins had no line in it, unlike lifts, uphill and heli/cat).
+  (window.tfSkiKeyExtra = window.tfSkiKeyExtra || []).push(() => (shown() && window.tfLineName ? `<li><span class="sk-kic">${window.tfLineName("camera", 18)}</span>Webcam: tap for its picture or live video</li>` : ""));
   let lastZoomBand = band(map.getZoom());
   map.on("zoomend", () => { const b = band(map.getZoom()); if (b !== lastZoomBand) { lastZoomBand = b; draw(); } });
   window.addEventListener("tf:map3d", draw);
@@ -138,6 +140,7 @@ dialog.wc-dlg .wc-foot a { color: var(--accent); font-weight: 600; }
     if (want && !map.hasLayer(layer)) layer.addTo(map);
     if (!want && map.hasLayer(layer)) map.removeLayer(layer);
     draw();
+    if (window.tfSkiKeyRender) window.tfSkiKeyRender();   // the key's webcam line
   }
 
   // ---------- live feed ----------
@@ -186,7 +189,8 @@ dialog.wc-dlg .wc-foot a { color: var(--accent); font-weight: 600; }
     const links = opts.retry ? `<button type="button" class="wc-retry">${esc(opts.retry)}</button>` : "";   // the card's own links are just below
     box.innerHTML = still ? `${imgTag(c, blob ? still : bust(still), "last picture")}<div class="wc-off"><span>${esc(why)}</span>${links}</div>`
       : `<p>${esc(why)}<span class="wc-off-links">${links}</span></p>`;
-    const b = box.querySelector(".wc-retry");
+    const b = box.querySelector(".wc-retry"), im = box.querySelector("img");
+    if (im) im.onerror = () => off(c, seq, why, { ...opts, still: "" });   // the kept-fresh last picture failed: the note alone (Skiing bug hunt 2026-12-10)
     if (b) b.onclick = () => { if (opts.onRetry) opts.onRetry(); };
     if (still && !blob) refresh = setInterval(() => { const im = box.querySelector("img"); if (im && box.isConnected) im.src = bust(still); }, 30000);
   }
@@ -337,6 +341,7 @@ dialog.wc-dlg .wc-foot a { color: var(--accent); font-weight: 600; }
     const box = boxFor(c, seq);
     if (!box) return;   // another cam opened meanwhile
     const page = pageOf(c), at = dlg.querySelector(".wc-at");
+    if (at) delete at.dataset.st;
     if (got) {
       box.innerHTML = imgTag(c, got.refresh ? bust(got.src) : got.src);
       if (at) at.textContent = got.at ? `Picture from ${when(got.at)}` : "";
@@ -359,7 +364,7 @@ dialog.wc-dlg .wc-foot a { color: var(--accent); font-weight: 600; }
       <h2>${esc(c.name)}</h2>
       <p class="wc-sub">${sub}</p>
       <div class="wc-feed">${feedHtml(c)}</div>
-      ${c.feed ? `<p class="wc-at"></p>` : ""}
+      <p class="wc-at"></p>
       ${live || page ? `<div class="wc-links">${live ? `<a class="wc-live" href="${esc(live)}" target="_blank" rel="noopener">▶ Open the live stream ↗</a>` : ""}${page ? `<a href="${esc(page)}" target="_blank" rel="noopener">${live ? "Their webcam page ↗" : "Open their webcam page ↗"}</a>` : ""}</div>` : ""}
       ${same.length > 1 ? `<div class="wc-more" role="group" aria-label="Other webcams at ${esc(groupOf(c))}">${same.map((x) => `<button type="button" data-id="${esc(x.id)}" aria-current="${x === c}">${esc(x.name.replace(/,\s*(Whistler|Blackcomb) Mountain$/, ""))}</button>`).join("")}</div>` : ""}
       <p class="wc-foot">From ${esc(o.credit || o.name || c.resort || "the camera's owner")}, shown from their own feed.</p>`;
@@ -377,6 +382,23 @@ dialog.wc-dlg .wc-foot a { color: var(--accent); font-weight: 600; }
     draw();
   }
   dlg.addEventListener("click", (e) => { if (e.target === dlg) dlg.close(); });
+  // Skiing bug hunt 2026-12-10: a still picture said nothing about its age. Each one that loads says where it came from
+  // and when the app loaded it (never the picture's own time, which these cameras don't give), unless the line already
+  // gives the picture's own time or says it may be older. A refreshed picture that fails gives the note, not a broken image.
+  dlg.addEventListener("load", (e) => {
+    const im = e.target, at = dlg.querySelector(".wc-at");
+    if (!im || im.tagName !== "IMG" || !at || (at.textContent && !at.dataset.st)) return;
+    let host = ""; try { host = new URL(im.currentSrc || im.src).hostname.replace(/^www\./, ""); } catch {}
+    if (!host) return;
+    at.dataset.st = "1";
+    at.textContent = `Picture loaded from ${host} at ${new Date().toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}; the camera doesn't give the picture's own time.`;
+  }, true);
+  dlg.addEventListener("error", (e) => {
+    const im = e.target;
+    if (!im || im.tagName !== "IMG" || im.onerror || !selected || !dlg.contains(im)) return;
+    const at = dlg.querySelector(".wc-at"); if (at) { at.textContent = ""; delete at.dataset.st; }   // any note about the picture goes with it
+    off(selected, feedSeq, "This camera's picture isn't available right now.", { still: "" });
+  }, true);
   // Closing empties the dialog so the stream stops instead of playing on, hidden.
   dlg.addEventListener("close", () => { if (dlg.open) return; clearInterval(refresh); feedSeq++; ytWatch = null; dlg.innerHTML = ""; selected = null; draw(); });   // already reopened on another cam
 

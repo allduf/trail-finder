@@ -73,7 +73,7 @@
   function open(o = {}) {
     if (H.toPanel) H.toPanel();
     if (o.from && o.from.ll) from = { ll: [+o.from.ll[0], +o.from.ll[1]], name: o.from.name || "" };
-    else if (!from) startHere();
+    else if (!from || (from.me && !busy && !loops.length)) startHere();   // where you are now, not where the card was first opened (ADV bug hunt T4, 2026-12-11)
     render();
     const el = $("mtDay");
     if (el && H.showCard) H.showCard(el);
@@ -83,6 +83,8 @@
     if (y) from = { ll: y, name: "Where you are", me: 1 };
     else { const c = map.getCenter(); from = { ll: [c.lat, c.lng], name: "The middle of the map" }; }
   }
+  // A search still running for the old start, time or roads is dropped too: its loops landed under the new start.
+  function reset() { seq++; busy = 0; loops = []; msg = ""; layer.clearLayers(); }
   function close() { seq++; busy = 0; loops = []; layer.remove(); layer.clearLayers(); const el = $("mtDay"); if (el) el.hidden = true; }
 
   function render() {
@@ -106,12 +108,14 @@
       ${window.tfRiskLine ? window.tfRiskLine() : ""}`;
     const slot = el.querySelector(".md-place");
     if (window.tfPlaceSearch) {
-      if (!placeBox) placeBox = window.tfPlaceSearch.box({ placeholder: "Or type where you start", label: "Type where you start", button: "Use", onPick: (p) => { from = { ll: [p.lat, p.lon], name: p.name }; loops = []; msg = ""; layer.clearLayers(); render(); } });
+      if (!placeBox) placeBox = window.tfPlaceSearch.box({ placeholder: "Or type where you start", label: "Type where you start", button: "Use", onPick: (p) => { from = { ll: [p.lat, p.lon], name: p.name, typed: 1 }; reset(); render(); } });
       slot.replaceWith(placeBox);
     } else slot.remove();
     el.querySelector(".mt-x").onclick = close;
-    el.querySelectorAll("[data-h]").forEach((b) => (b.onclick = () => { hours = +b.dataset.h; store.set("motoDayH", hours); render(); }));
-    el.querySelectorAll("[data-st]").forEach((b) => (b.onclick = () => { style = b.dataset.st; render(); }));
+    // A change of time or roads drops loops found (or being found) for the old ones: they were relabelled "about 8 h"
+    // and opened with the new roads (ADV bug hunt T5, 2026-12-11).
+    el.querySelectorAll("[data-h]").forEach((b) => (b.onclick = () => { if (+b.dataset.h !== hours) reset(); hours = +b.dataset.h; store.set("motoDayH", hours); render(); }));
+    el.querySelectorAll("[data-st]").forEach((b) => (b.onclick = () => { if (b.dataset.st !== styleNow()) reset(); style = b.dataset.st; render(); }));
     el.querySelectorAll("[data-d]").forEach((b) => (b.onclick = () => act(b.dataset.d)));
     wireOut(el);
   }
@@ -119,8 +123,8 @@
     if (a === "me") {
       const y = H.you ? H.you() : null;
       if (!y) { if (H.hint) H.hint("Turn on your location (◎ on the map) first."); return; }
-      from = { ll: y, name: "Where you are", me: 1 }; loops = []; msg = ""; layer.clearLayers(); render();
-    } else if (a === "mid") { const c = map.getCenter(); from = { ll: [c.lat, c.lng], name: "The middle of the map" }; loops = []; msg = ""; layer.clearLayers(); render(); }
+      from = { ll: y, name: "Where you are", me: 1 }; reset(); render();
+    } else if (a === "mid") { const c = map.getCenter(); from = { ll: [c.lat, c.lng], name: "The middle of the map" }; reset(); render(); }
     else if (a === "find") find();
   }
 
@@ -231,7 +235,7 @@
 
   async function find() {
     if (busy) return;
-    if (!from) startHere();
+    if (!from || from.me) startHere();   // "Where I am" is where you are now
     if (window.tfRiskOk && !(await window.tfRiskOk("route"))) return;
     const my = ++seq, S = from.ll.slice(), st = styleNow(), T = hours * SPEED[st];
     busy = 1; loops = []; msg = "Looking for hot springs, viewpoints and scenic roads around the start…"; layer.clearLayers(); render();

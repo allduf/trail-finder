@@ -1,0 +1,308 @@
+# Phone test round 4 (2026-12-11): texts that still showed in English in French (welcome, errors, land rules, loading notes)
+A bike park trail: each resort sets its own e-bike rules (and whether its lifts carry them). ||| Un sentier de parc de vélo : chaque station fixe ses propres règles pour les vélos électriques (et décide si ses remontées les acceptent).
+A cabin in the backcountry. It may be private: check before using it. ||| Un chalet dans l'arrière-pays. Il peut être privé : vérifiez avant de l'utiliser.
+A simple backcountry hut you ski or hike to. ||| Un refuge simple de l'arrière-pays, accessible à ski ou à pied.
+A small shelter from the weather, usually not for sleeping in. ||| Un petit abri contre les intempéries, habituellement pas pour dormir.
+A staffed or bookable mountain hut, for staying overnight on a ski tour. ||| Un refuge de montagne gardé ou à réserver, pour passer la nuit pendant une sortie de ski.
+Add the tank and fuel use, or the range you get. ||| Ajoutez le réservoir et la consommation, ou votre autonomie.
+Added to the trip's walks. ||| Ajouté aux marches du voyage.
+Alberta legal land description (quarter-section-township-range-meridian): the grid farms and leases follow, not each property line. ||| Description légale des terres de l'Alberta (quart de section-canton-rang-méridien) : la grille que suivent les fermes et les baux, pas chaque limite de propriété.
+Alberta natural area: no off-highway vehicles off the roads. ||| Aire naturelle de l'Alberta : aucun véhicule hors route en dehors des routes.
+Alberta provincial recreation area: roads and designated trails only. ||| Aire récréative provinciale de l'Alberta : routes et sentiers désignés seulement.
+Alberta wilderness area: no motor vehicles at all. ||| Zone de nature sauvage de l'Alberta : aucun véhicule motorisé.
+Alberta wildland park: off-highway vehicles only on designated trails. ||| Parc sauvage de l'Alberta : véhicules hors route seulement sur les sentiers désignés.
+Alberta's settled farm country: most land is private, so ask the owner first. Public land here (grazing leases, parks) has its own rules. ||| Zone agricole habitée de l'Alberta : la plupart des terres sont privées, alors demandez d'abord au propriétaire. Les terres publiques d'ici (baux de pâturage, parcs) ont leurs propres règles.
+Allow location ||| Autoriser la localisation
+An outfitter holds the hunting rights here: you can only hunt as the outfitter's client. ||| Une pourvoirie détient les droits de chasse ici : vous pouvez chasser seulement comme client de la pourvoirie.
+Ask isn't loaded yet: try again in a moment. ||| Demander n'est pas encore chargé : réessayez dans un instant.
+Ask the owner before you hunt, camp or ride off the road here. ||| Demandez au propriétaire avant de chasser, camper ou rouler hors de la route ici.
+Big game hunting is limited along this road: check the Saskatchewan Hunters' and Trappers' Guide. ||| La chasse au gros gibier est limitée le long de cette route : consultez le guide des chasseurs et trappeurs de la Saskatchewan.
+Cadastre du Québec (indicative: only a surveyor's plan fixes the real line). ||| Cadastre du Québec (à titre indicatif : seul le plan d'un arpenteur fixe la vraie limite).
+Call for help at must be after your out time. ||| L'heure « Appeler les secours à » doit être après votre heure de retour.
+Can't find you yet… ||| Impossible de vous trouver pour l'instant…
+Change it any time in You, Alerts. ||| Modifiez-les en tout temps dans Vous, Alertes.
+Change it any time with the bell. ||| Modifiez-les en tout temps avec la cloche.
+Check the gondola's Daily Conditions page. ||| Consultez la page des conditions du jour de la télécabine.
+Checking Strava for new rides… ||| Recherche de nouvelles sorties sur Strava…
+Checking the avalanche forecast… ||| Vérification de la prévision d'avalanche…
+Checking the stocking reports… ||| Vérification des rapports d'ensemencement…
+Class 1 means pedal-assist only (no throttle), up to 500 W, and the motor stops helping at 32 km/h. ||| Classe 1 : assistance au pédalage seulement (sans accélérateur), jusqu'à 500 W, et le moteur cesse d'aider à 32 km/h.
+Closed to bikes on the map, so to e-bikes too. ||| Fermé aux vélos sur la carte, donc aux vélos électriques aussi.
+Closed to motor vehicles (BC Motor Vehicle Prohibition Regulation): check the season and the vehicles it covers. ||| Fermé aux véhicules motorisés (règlement de la C.-B. sur l'interdiction des véhicules motorisés) : vérifiez la saison et les véhicules visés.
+Closed to motor vehicles under BC's Motor Vehicle Prohibition Regulation. ||| Fermé aux véhicules motorisés selon le règlement de la C.-B. sur l'interdiction des véhicules motorisés.
+Connecting Strava… ||| Connexion à Strava…
+Conservancy: roads and marked trails only. ||| Zone de conservation : routes et sentiers balisés seulement.
+Conservation area: the authority's roads only. ||| Aire de conservation : routes de l'office seulement.
+Conservation authority land: hunting only where the authority allows it, often with a permit. ||| Terres d'un office de protection de la nature : chasse seulement là où l'office le permet, souvent avec un permis.
+Copied your location: paste it in a message. ||| Votre position est copiée : collez-la dans un message.
+Copied: paste it in a message. ||| Copié : collez-le dans un message.
+Couldn't build a ride with those trails. ||| Impossible de faire une sortie avec ces sentiers.
+Couldn't find a way on foot from you to this spot (water or cliffs in the way, or it's too far). Try from the road. ||| Impossible de trouver un chemin à pied jusqu'à cet endroit (eau ou falaises sur le chemin, ou trop loin). Essayez à partir de la route.
+Couldn't find where you are: saved with no spot. Pick Middle of the map to put it on the map. ||| Impossible de trouver où vous êtes : enregistré sans endroit. Choisissez Milieu de la carte pour le mettre sur la carte.
+Couldn't get the map data for the way in. Check your connection and try again. ||| Impossible d'obtenir les données de la carte pour l'accès. Vérifiez votre connexion et réessayez.
+Couldn't get the map data for this area. Check your connection and try again. ||| Impossible d'obtenir les données de la carte pour ce secteur. Vérifiez votre connexion et réessayez.
+Couldn't get the terrain here. Check your connection… ||| Impossible d'obtenir le terrain ici. Vérifiez votre connexion…
+Couldn't get the terrain… ||| Impossible d'obtenir le terrain…
+Couldn't get your location. ||| Impossible d'obtenir votre position.
+Couldn't keep the photo: the phone may be full. ||| Impossible de garder la photo : le téléphone est peut-être plein.
+Couldn't reach OpenStreetMap for gas and camping: move the map to try again. ||| Impossible de joindre OpenStreetMap pour l'essence et le camping : déplacez la carte pour réessayer.
+Couldn't reach the photo archive. Check your connection and try again. ||| Impossible de joindre les archives de photos. Vérifiez votre connexion et réessayez.
+Couldn't reach the place search. Check your signal, or move the map yourself. ||| Impossible de joindre la recherche de lieux. Vérifiez votre signal, ou déplacez la carte vous-même.
+Couldn't read that picture. ||| Impossible de lire cette image.
+Couldn't read the radar at the map centre, try again soon. ||| Impossible de lire le radar au centre de la carte, réessayez bientôt.
+Couldn't save on this device (storage full?). ||| Impossible d'enregistrer sur cet appareil (stockage plein?).
+Crown forest land: usually open to hunting in season without asking a landowner (cottage lots, leases and closures still have rules). ||| Forêt publique : habituellement ouverte à la chasse en saison sans demander à un propriétaire (les terrains de chalet, les baux et les fermetures ont quand même des règles).
+Crown game preserve: public roads only. ||| Réserve de gibier publique : routes publiques seulement.
+Delete every ride you've shared? Results built from them go at the next nightly update. Sharing also turns off. ||| Supprimer toutes les sorties que vous avez partagées? Les résultats faits à partir d'elles disparaîtront à la prochaine mise à jour de nuit. Le partage sera aussi désactivé.
+Disconnect Strava? New Strava rides won't come in any more. Rides already in My rides stay. ||| Déconnecter Strava? Les nouvelles sorties Strava n'arriveront plus. Les sorties déjà dans Mes sorties restent.
+Drives through 2 gates on Cypress Creek FSR (open or locked not known). Check they're open before you go. ||| Passe 2 barrières sur le chemin forestier Cypress Creek (ouvertes ou verrouillées : inconnu). Vérifiez qu'elles sont ouvertes avant de partir.
+Drop this ride? It won't be saved. ||| Abandonner cette sortie? Elle ne sera pas enregistrée.
+Emergency: 911. ||| Urgence : 911.
+Example only. This is not a real forecast. ||| Exemple seulement. Ce n'est pas une vraie prévision.
+Example: a buried weak layer that can be triggered from thin spots. ||| Exemple : une couche fragile enfouie qui peut être déclenchée aux endroits où le manteau est mince.
+Example: fresh wind slabs on lee slopes below ridgecrests. ||| Exemple : plaques à vent récentes sur les pentes sous le vent, sous les crêtes.
+Finding cabins… ||| Recherche de chalets…
+Finding more hiking trails… ||| Recherche d'autres sentiers de randonnée…
+Finding the photos taken here… ||| Recherche des photos prises ici…
+First Nation reserve: ride through only on public roads unless you have permission. ||| Réserve des Premières Nations : traversez seulement par les routes publiques, sauf avec une permission.
+Fish ID is almost ready: the photo AI needs a small update first. ||| L'identification des poissons est presque prête : l'IA photo a d'abord besoin d'une petite mise à jour.
+Fish ID needs the app's photo AI, which isn't on here. ||| L'identification des poissons a besoin de l'IA photo de l'appli, qui n'est pas activée ici.
+Gas stations are loading… ||| Chargement des stations-service…
+Getting it ready… ||| Préparation…
+Getting older rides from Strava… ||| Récupération des anciennes sorties sur Strava…
+Getting the forecast… ||| Récupération de la prévision…
+Getting the map style… ||| Récupération du style de carte…
+Give it a name: what riders call it, or one you make up. ||| Donnez-lui un nom : celui que les cyclistes lui donnent, ou un que vous inventez.
+Government land outside the Crown forest (often a federal or provincial park or site): check its own rules. ||| Terre gouvernementale hors de la forêt publique (souvent un parc ou un site fédéral ou provincial) : vérifiez ses propres règles.
+Grade from the map's road type only (no details for this road). ||| Niveau selon le type de route de la carte seulement (pas de détails pour cette route).
+Grazing land: ask the leaseholder and check the Alberta Guide to Hunting Regulations first. ||| Terre de pâturage : demandez au titulaire du bail et consultez d'abord le guide des règlements de chasse de l'Alberta.
+Grazing land: ask the leaseholder. ||| Terre de pâturage : demandez au titulaire du bail.
+Grazing land: ask the pasture manager before you hunt. ||| Terre de pâturage : demandez au gestionnaire du pâturage avant de chasser.
+Hunting is often allowed in season in BC conservancies, with each one's own rules: check BC Parks. ||| La chasse est souvent permise en saison dans les aires de conservation de la C.-B., chacune avec ses règles : consultez BC Parks.
+Hunting is often allowed in season in BC protected areas, with each area's own rules: check BC Parks. ||| La chasse est souvent permise en saison dans les aires protégées de la C.-B., chacune avec ses règles : consultez BC Parks.
+Hunting is usually allowed in Alberta's natural areas, with some closures: check the Alberta Guide to Hunting Regulations. ||| La chasse est habituellement permise dans les aires naturelles de l'Alberta, avec quelques fermetures : consultez le guide des règlements de chasse de l'Alberta.
+Hunting is usually allowed in BC wildlife management areas, but some have their own closures or rules: check the regulations. ||| La chasse est habituellement permise dans les aires de gestion de la faune de la C.-B., mais certaines ont leurs propres fermetures ou règles : consultez les règlements.
+Hunting is usually allowed in season in wilderness areas and biodiversity reserves (vehicles only on open roads). ||| La chasse est habituellement permise en saison dans les zones de nature sauvage et les réserves de biodiversité (véhicules seulement sur les routes ouvertes).
+Hunting isn't allowed in most of Alberta's provincial recreation areas; the Alberta Guide to Hunting Regulations lists the exceptions. ||| La chasse n'est pas permise dans la plupart des aires récréatives provinciales de l'Alberta; le guide des règlements de chasse de l'Alberta donne les exceptions.
+Hunting only where the area's notice allows it, often with a permit from the Canadian Wildlife Service. ||| Chasse seulement là où l'avis du secteur le permet, souvent avec un permis du Service canadien de la faune.
+Hunting rules depend on the area's class: some ban it, many allow it in season. Check the province's rules for it. ||| Les règles de chasse dépendent de la catégorie du secteur : certaines l'interdisent, beaucoup la permettent en saison. Vérifiez les règles de la province.
+Ice fishing picks show here once it's winter, or pick another style. ||| Les choix pour la pêche sur glace s'affichent ici en hiver, ou choisissez un autre style.
+If you haven't tapped I'm back by your return time, Trail Finder reminds you to tell your contact when it's open. ||| Si vous n'avez pas touché Je suis de retour à votre heure de retour, Trail Finder vous rappelle de prévenir votre contact quand il est ouvert.
+If you haven't tapped I'm back by your return time, this phone reminds you to tell your contact. ||| Si vous n'avez pas touché Je suis de retour à votre heure de retour, ce téléphone vous rappelle de prévenir votre contact.
+In farm country most land is private: ask the owner first. ||| En zone agricole, la plupart des terres sont privées : demandez d'abord au propriétaire.
+In southern Manitoba most land is private: ask the owner first. Crown land outside the provincial forests isn't on this map. ||| Dans le sud du Manitoba, la plupart des terres sont privées : demandez d'abord au propriétaire. Les terres publiques hors des forêts provinciales ne sont pas sur cette carte.
+It keeps sending with the phone locked. ||| L'envoi continue avec le téléphone verrouillé.
+It's on the map behind this box. ||| C'est sur la carte derrière cette boîte.
+It's watching nothing yet: pick your regions below and tap Save, or sign in to bring them over. ||| Rien n'est suivi pour l'instant : choisissez vos régions ci-dessous et touchez Enregistrer, ou connectez-vous pour les récupérer.
+Keep Trail Finder open on the screen: phones pause web apps when they lock. ||| Gardez Trail Finder ouvert à l'écran : les téléphones mettent les applis web en pause quand ils se verrouillent.
+Kootenay National Park: e-bikes only on paved roads and highways. ||| Parc national Kootenay : vélos électriques seulement sur les routes pavées et les routes principales.
+Licence types and season words from Manitoba's GHA Hunting Season Table, no dates. ||| Types de permis et mots de saison du tableau des saisons de chasse par zone du Manitoba, sans dates.
+Line mapped on OpenStreetMap by skiers who know it. ||| Ligne cartographiée sur OpenStreetMap par des skieurs qui la connaissent.
+Loading gas, camping and shops from OpenStreetMap… ||| Chargement de l'essence, du camping et des boutiques d'OpenStreetMap…
+Loading ski routes… ||| Chargement des itinéraires de ski…
+Loading the avalanche forecast… ||| Chargement de la prévision d'avalanche…
+Loading the weather at the top and the bottom… ||| Chargement de la météo en haut et en bas…
+Location is blocked for this site. Allow location in your browser settings to ride with the map. ||| La localisation est bloquée pour ce site. Autorisez-la dans les réglages du navigateur pour rouler avec la carte.
+Location is turned off for Trail Finder, so nothing is sent. ||| La localisation est désactivée pour Trail Finder, donc rien n'est envoyé.
+Looking for GPS… Being outside with a view of the sky helps. ||| Recherche du GPS… Être dehors avec une vue du ciel aide.
+Many rivers are fly only or single barbless hook: check the Rules line. ||| Beaucoup de rivières sont à la mouche seulement ou à hameçon simple sans ardillon : vérifiez la ligne Règles.
+Mapped as closed to everyone (access=no). ||| Cartographié comme fermé à tous (access=no).
+Mapped as disused or abandoned. ||| Cartographié comme inutilisé ou abandonné.
+Mapped as under construction. ||| Cartographié comme en construction.
+Metis settlement: ask the settlement before riding its roads. ||| Établissement métis : demandez à l'établissement avant de rouler sur ses routes.
+Migratory bird sanctuary: public roads only. ||| Refuge d'oiseaux migrateurs : routes publiques seulement.
+Military land: closed to the public. ||| Terrain militaire : fermé au public.
+Mont-Sainte-Anne (Sépaq): pedal-assist e-bikes may ride the trails; throttle e-bikes may not. ||| Mont-Sainte-Anne (Sépaq) : les vélos à assistance au pédalage peuvent rouler sur les sentiers; les vélos électriques à accélérateur ne le peuvent pas.
+Most of northern Manitoba is Crown land, but only the provincial forests are on this map. ||| La plus grande partie du nord du Manitoba est en terres publiques, mais seules les forêts provinciales sont sur cette carte.
+National park: ride only the public roads. No off-road riding, and park passes apply. ||| Parc national : roulez seulement sur les routes publiques. Pas de hors-route, et les laissez-passer du parc s'appliquent.
+National wildlife area: roads open to the public only. ||| Réserve nationale de faune : routes ouvertes au public seulement.
+New trail notifications are off. ||| Les notifications de nouveaux sentiers sont désactivées.
+No compass on this device: turn the map (two fingers, or right-drag) and the line turns with it. ||| Pas de boussole sur cet appareil : tournez la carte (deux doigts, ou glisser avec le bouton droit) et la ligne tourne avec elle.
+No e-bike rule found for this area: check the land manager's signs. ||| Aucune règle pour les vélos électriques trouvée pour ce secteur : vérifiez les panneaux du gestionnaire du terrain.
+No fish the AI could name in this photo. A side view of the whole fish works best. ||| L'IA ne reconnaît aucun poisson sur cette photo. Une vue de côté du poisson entier fonctionne mieux.
+No forecast for that day yet. ||| Pas encore de prévision pour ce jour.
+No hikes of 1 km or more near the middle of the map. ||| Aucune rando de 1 km ou plus près du milieu de la carte.
+No hunting of migratory birds in a migratory bird sanctuary (and often no firearms in season). Other hunting depends on the land's own rules. ||| Pas de chasse aux oiseaux migrateurs dans un refuge d'oiseaux migrateurs (et souvent pas d'armes à feu en saison). Les autres chasses dépendent des règles du terrain.
+No hunting zone found here. ||| Aucune zone de chasse trouvée ici.
+No huts in view. Zoom out or move the map. ||| Aucun refuge en vue. Dézoomez ou déplacez la carte.
+No location on this device: the line starts at the middle of the map. ||| Pas de localisation sur cet appareil : la ligne part du milieu de la carte.
+No older rides there. ||| Pas d'anciennes sorties là.
+No parking lot or road within 9 km that the map knows of: the way in must start further away (by snowmobile, lift or a long ski). ||| Aucun stationnement ni route connus de la carte à moins de 9 km : l'accès doit partir de plus loin (en motoneige, en remontée ou par un long trajet à ski).
+No road found between those points for this style: move a point onto a road, or try another style. ||| Aucune route trouvée entre ces points pour ce style : déplacez un point sur une route, ou essayez un autre style.
+No road within 4 km of this spot that the map knows of. Try from your location, or pick a spot closer to a road or trail. ||| Aucune route connue de la carte à moins de 4 km de cet endroit. Essayez à partir de votre position, ou choisissez un endroit plus près d'une route ou d'un sentier.
+No routes here. ||| Aucun itinéraire ici.
+No season dates read by the app for this zone yet. ||| L'appli n'a encore lu aucune date de saison pour cette zone.
+No signal, and the saved map tiles here couldn't be read. Save the area again in Offline maps when you have signal. ||| Pas de signal, et les tuiles de carte enregistrées ici n'ont pas pu être lues. Enregistrez le secteur de nouveau dans Cartes hors ligne quand vous aurez du signal.
+No signal: it sends again as soon as there is. ||| Pas de signal : l'envoi reprend dès qu'il y en a.
+No signal: no road joins those points in your saved maps for this style and bike. Try another style or move a point. ||| Pas de signal : aucune route ne relie ces points dans vos cartes enregistrées pour ce style et cette moto. Essayez un autre style ou déplacez un point.
+No signal: saved on this phone, it goes up when you're back online. ||| Pas de signal : enregistré sur ce téléphone, il sera envoyé quand vous serez de nouveau en ligne.
+No signal: the forecast needs a connection. ||| Pas de signal : la prévision a besoin d'une connexion.
+No signal: too much saved map around these points to plan in one go. Plan it in shorter pieces. ||| Pas de signal : trop de carte enregistrée autour de ces points pour planifier d'un coup. Planifiez en plus petits bouts.
+No signal: try again when you're back online. It stays here until you close this box. ||| Pas de signal : réessayez quand vous serez de nouveau en ligne. Ça reste ici jusqu'à ce que vous fermiez cette boîte.
+No tank size or fuel use: tap Change. ||| Pas de taille de réservoir ni de consommation : touchez Changer.
+No trail there. Tap right on a trail line. ||| Pas de sentier là. Touchez directement une ligne de sentier.
+No walks recorded on this phone on the trip's days or near camp. Record your walks in Hunting (Record) and they show here. ||| Aucune marche enregistrée sur ce téléphone pendant les jours du voyage ou près du camp. Enregistrez vos marches dans Chasse (Enregistrer) et elles s'affichent ici.
+No way around it was found for this style. ||| Aucun contournement trouvé pour ce style.
+None fit your bike: turn off Fits my bike to see them all. ||| Aucun ne convient à votre moto : désactivez Convient à ma moto pour tous les voir.
+Northern Saskatchewan is mostly Crown land, but leases, reserves and camps aren't all on this map. ||| Le nord de la Saskatchewan est surtout en terres publiques, mais les baux, les réserves et les camps ne sont pas tous sur cette carte.
+Not listed for bikes. ||| Non indiqué pour les vélos.
+Nothing left to look at here. ||| Plus rien à regarder ici.
+Nothing recorded yet: the GPS hasn't had a good fix. Keep riding or choose Don't save. ||| Rien d'enregistré pour l'instant : le GPS n'a pas eu de bonne position. Continuez à rouler ou choisissez Ne pas enregistrer.
+Nothing special for this style here: try another one. ||| Rien de particulier pour ce style ici : essayez-en un autre.
+Nothing stocked near you in the last 3 weeks. You'll see it here the morning after the report comes out. ||| Rien d'ensemencé près de vous dans les 3 dernières semaines. Vous le verrez ici le matin après la sortie du rapport.
+Notifications are blocked for Trail Finder. Allow them in your phone's settings, then try again. ||| Les notifications sont bloquées pour Trail Finder. Autorisez-les dans les réglages du téléphone, puis réessayez.
+Nova Scotia Property Records (approximate lines). ||| Registre foncier de la Nouvelle-Écosse (limites approximatives).
+Offline maps aren't available in this browser. ||| Les cartes hors ligne ne sont pas offertes dans ce navigateur.
+One night: the afternoon you get in and the morning before you ski out. ||| Une nuit : l'après-midi de l'arrivée et le matin avant de repartir à ski.
+One of your points is right there: move it to go around. ||| Un de vos points est juste là : déplacez-le pour contourner.
+Only one photo has been taken here so far. Try another spot. ||| Une seule photo a été prise ici jusqu'à maintenant. Essayez un autre endroit.
+Only used to show you on the map and find what's close. Turn it off any time in your phone's settings. ||| Sert seulement à vous montrer sur la carte et à trouver ce qui est proche. Désactivez-la n'importe quand dans les réglages du téléphone.
+Ontario conservation reserve: roads and trails open to vehicles only. ||| Réserve de conservation de l'Ontario : seulement les routes et les sentiers ouverts aux véhicules.
+Ontario's original survey lot: today's properties are often parts of it (Ontario's parcel map isn't open data). ||| Lot d'arpentage d'origine de l'Ontario : les propriétés d'aujourd'hui en sont souvent des parties (la carte des parcelles de l'Ontario n'est pas en données ouvertes).
+Open the downloaded hunting-light.ics to add the alarms to your calendar. ||| Ouvrez le fichier hunting-light.ics téléchargé pour ajouter les alarmes à votre calendrier.
+OpenStreetMap has no surface details for it. ||| OpenStreetMap n'a pas de détails sur sa surface.
+OpenStreetMap's trail server is busy. Trying again… ||| Le serveur de sentiers d'OpenStreetMap est occupé. Nouvel essai…
+Opening Strava… ||| Ouverture de Strava…
+Other riders see it, and routes planned with Today's road conditions on go around it for 7 days. ||| Les autres motocyclistes le voient, et les itinéraires planifiés avec Conditions routières du jour activé le contournent pendant 7 jours.
+Outfitter's territory: the roads may be gated, ask the outfitter. ||| Territoire de pourvoirie : les routes peuvent avoir des barrières, demandez à la pourvoirie.
+Owned by a government or agency, not general Crown land: its own rules apply, ask the owner first. ||| Propriété d'un gouvernement ou d'un organisme, pas une terre publique générale : ses propres règles s'appliquent, demandez d'abord au propriétaire.
+Phone notifications aren't set up on the site yet. Try again later. ||| Les notifications sur téléphone ne sont pas encore configurées sur le site. Réessayez plus tard.
+Phone notifications need iOS 16.4 or newer. ||| Les notifications sur téléphone exigent iOS 16.4 ou plus récent.
+Pick a day above for its forecast. ||| Choisissez un jour ci-dessus pour sa prévision.
+Pick regions to hear about every new trail mapped there. ||| Choisissez des régions pour être avisé de chaque nouveau sentier cartographié là.
+Pick regions, or add trails to your To ride list (☆ To ride in a trail's details), to hear when they're in prime loam. ||| Choisissez des régions, ou ajoutez des sentiers à votre liste À rouler (☆ À rouler dans les détails d'un sentier), pour être avisé quand ils sont en loam parfait.
+Pick what's wrong first. ||| Choisissez d'abord ce qui ne va pas.
+Plan a route isn't loaded yet: try again in a moment. ||| Planifier un trajet n'est pas encore chargé : réessayez dans un instant.
+Protect bears by securing all food and garbage… ||| Protégez les ours en rangeant toute nourriture et tous les déchets…
+Protected area: roads and marked trails only. ||| Aire protégée : routes et sentiers balisés seulement.
+Provincial park: stay on park roads; off-highway riding only where the park marks a trail for it. ||| Parc provincial : restez sur les routes du parc; hors-route seulement là où le parc balise un sentier pour ça.
+Provincial pasture: ask the pasture manager. ||| Pâturage provincial : demandez au gestionnaire du pâturage.
+Public land kept for wildlife: hunting is usually allowed in season, but some areas have their own rules or closures. ||| Terre publique réservée à la faune : la chasse est habituellement permise en saison, mais certains secteurs ont leurs propres règles ou fermetures.
+Quebec national park (Sépaq): park roads only, with a day pass. ||| Parc national du Québec (Sépaq) : routes du parc seulement, avec un droit d'accès quotidien.
+Quebec wildlife reserve (Sépaq): access fee at the gate, roads only. ||| Réserve faunique du Québec (Sépaq) : droit d'accès à la barrière, routes seulement.
+Reading the file… ||| Lecture du fichier…
+Reading the line… ||| Lecture de la ligne…
+Reading the terrain, trails and roads around the cabin… ||| Lecture du terrain, des sentiers et des routes autour du chalet…
+Reading the trails and the loam… ||| Lecture des sentiers et du loam…
+Reading the trails, ground and water between you and the spot… ||| Lecture des sentiers, du terrain et de l'eau entre vous et l'endroit…
+Reading your ride… ||| Lecture de votre sortie…
+Recreation area: roads and marked trails only. ||| Aire récréative : routes et sentiers balisés seulement.
+Reports aren't available here. ||| Les signalements ne sont pas offerts ici.
+Rider photos aren't available right now. ||| Les photos des cyclistes ne sont pas disponibles pour l'instant.
+Rules vary: check BC Parks. ||| Les règles varient : consultez BC Parks.
+Run by a local organisation, mostly for fishing: check its rules before you hunt. ||| Géré par un organisme local, surtout pour la pêche : vérifiez ses règles avant de chasser.
+Saved: the hunting layers here work with no signal. ||| Enregistré : les couches de chasse d'ici fonctionnent sans signal.
+Saved: these hunting layers now work with no signal. ||| Enregistré : ces couches de chasse fonctionnent maintenant sans signal.
+See what's around you ||| Voyez ce qu'il y a autour de vous
+Service New Brunswick property map (approximate lines). ||| Carte foncière de Service Nouveau-Brunswick (limites approximatives).
+Set up your bike first (in the panel): every road is graded for it and your fuel range. ||| Configurez d'abord votre moto (dans le panneau) : chaque route est cotée pour elle et selon votre autonomie.
+Shared! Every rider sees it now. ||| Partagé! Tous les cyclistes le voient maintenant.
+Sign in first. ||| Connectez-vous d'abord.
+Sign-in isn't available right now. Try again later. ||| La connexion n'est pas disponible pour l'instant. Réessayez plus tard.
+Ski tours, huts and trailhead parking. Tap a tour for its climb, steep parts and today's light: Normal, Extra caution or Not recommended. ||| Sorties de ski, refuges et stationnements de départ. Touchez une sortie pour sa montée, ses passages raides et son indicateur du jour : Normal, Prudence accrue ou Non recommandé.
+Smoke: no forecast for the map centre (outside the model's area). ||| Fumée : pas de prévision au centre de la carte (hors de la zone du modèle).
+South Chilcotin Mountains Park: bikes stay on the designated trails, and no e-bikes in the park. ||| Parc South Chilcotin Mountains : les vélos restent sur les sentiers désignés, et pas de vélos électriques dans le parc.
+Special closure inside a Restricted Area: closed today even if the area around it is open. ||| Fermeture spéciale dans une zone restreinte : fermée aujourd'hui même si la zone autour est ouverte.
+Start a new tour from the cabin? The tour on the map now stays in Saved tours. ||| Commencer une nouvelle sortie à partir du chalet? La sortie sur la carte reste dans Sorties enregistrées.
+Start fishing ||| Commencer à pêcher
+Start hunting ||| Commencer à chasser
+Start skiing ||| Commencer à skier
+Start where you park. ||| Partez de votre stationnement.
+Starting the compass… ||| Démarrage de la boussole…
+Strava didn't connect. Try again. ||| Strava ne s'est pas connecté. Réessayez.
+Strava is connected. Bringing in your rides from the last 30 days… ||| Strava est connecté. Importation de vos sorties des 30 derniers jours…
+Strava is connected. No bike rides with GPS in the last 30 days. ||| Strava est connecté. Aucune sortie à vélo avec GPS dans les 30 derniers jours.
+Strava is disconnected. ||| Strava est déconnecté.
+Strava wasn't connected: you said no on Strava's page. ||| Strava n'a pas été connecté : vous avez refusé sur la page de Strava.
+Tap Allow when your phone asks, to get notifications. ||| Touchez Autoriser quand votre téléphone le demande, pour recevoir les notifications.
+Tap a lake, river or the sea for its rules, its fish and the last stocking. ||| Touchez un lac, une rivière ou la mer pour ses règles, ses poissons et le dernier ensemencement.
+Tap a place to go there. ||| Touchez un lieu pour y aller.
+Tap a road for its surface, closures and what's on the way. ||| Touchez une route pour sa surface, ses fermetures et ce qu'il y a en chemin.
+Tap another to change the trip's launch, or the same one to take it off. ||| Touchez-en une autre pour changer la mise à l'eau du voyage, ou la même pour l'enlever.
+Tap any trail for its level, weather and loam. Colours: green, blue, black, red. ||| Touchez un sentier pour son niveau, la météo et le loam. Couleurs : vert, bleu, noir, rouge.
+Tap anywhere on the mountain for its slope, aspect, height and snow. ||| Touchez n'importe où sur la montagne pour la pente, l'orientation, l'altitude et la neige.
+Tap from where you park up to the cabin, then ✓ Done. ||| Touchez à partir du stationnement jusqu'au chalet, puis ✓ Terminé.
+Tap more if they're here too. ||| Touchez-en d'autres s'ils sont ici aussi.
+Tap one to make it the trip's launch (on the map, the GPX and the plan). ||| Touchez-en une pour en faire la mise à l'eau du voyage (sur la carte, dans le GPX et dans le plan).
+Tap the one you mean. ||| Touchez celui que vous voulez.
+Tap the start… ||| Touchez le départ…
+Tap where you want to go, or type it above. ||| Touchez où vous voulez aller, ou tapez-le ci-dessus.
+Tap where you want to go, or type it or the ride you want. ||| Touchez où vous voulez aller, ou tapez-le ou tapez la sortie voulue.
+Thanks! Other riders see that you rode it. ||| Merci! Les autres cyclistes voient que vous l'avez roulé.
+Thanks! Your grade is in. ||| Merci! Votre niveau est envoyé.
+Thanks: your report is in. Trails several riders report stop showing. ||| Merci : votre signalement est envoyé. Les sentiers signalés par plusieurs cyclistes cessent de s'afficher.
+That shared route link is broken. ||| Ce lien d'itinéraire partagé est brisé.
+The 3D map isn't available here. ||| La carte 3D n'est pas offerte ici.
+The 3D map isn't ready, so no flyover. Try again in a moment. ||| La carte 3D n'est pas prête, donc pas de survol. Réessayez dans un instant.
+The AI didn't answer (no signal?). ||| L'IA n'a pas répondu (pas de signal?).
+The AI didn't answer. ||| L'IA n'a pas répondu.
+The AI isn't available here. ||| L'IA n'est pas offerte ici.
+The AI needs a small update first. ||| L'IA a d'abord besoin d'une petite mise à jour.
+The AI's questions for today are used up. ||| Les questions à l'IA pour aujourd'hui sont épuisées.
+The Emerald Forest Conservation Area: no e-bikes, except on the access road between Lorimer and Alta Lake roads. ||| Aire de conservation Emerald Forest : pas de vélos électriques, sauf sur le chemin d'accès entre les routes Lorimer et Alta Lake.
+The app chose the best order. ▲ ▼ to change it. ||| L'appli a choisi le meilleur ordre. ▲ ▼ pour le changer.
+The backcountry gates. No lines drawn yet: we found no reliable description of where they go. ||| Les portes d'accès à l'arrière-pays. Aucune ligne tracée pour l'instant : nous n'avons trouvé aucune description fiable de l'endroit où elles mènent.
+The cabin sits on the water on the map. ||| Le chalet est sur l'eau sur la carte.
+The club's grooming updates aren't on a page this site can read: open the link. ||| Les mises à jour de damage du club ne sont pas sur une page que ce site peut lire : ouvrez le lien.
+The forecast isn't on the site yet. ||| La prévision n'est pas encore sur le site.
+The map opens on the mountains around you, with today's avalanche danger for that area. ||| La carte s'ouvre sur les montagnes autour de vous, avec le danger d'avalanche du jour pour ce secteur.
+The map opens where you are and lists the trails around you, starting with the ones you probably haven't ridden yet. ||| La carte s'ouvre là où vous êtes et liste les sentiers autour de vous, en commençant par ceux que vous n'avez probablement pas encore roulés.
+The map opens where you are, with the hiking trails around you coloured by grade. ||| La carte s'ouvre là où vous êtes, avec les sentiers de randonnée autour de vous colorés selon le niveau.
+The map opens where you are, with the hunting zone you're in and its open seasons. ||| La carte s'ouvre là où vous êtes, avec votre zone de chasse et ses saisons ouvertes.
+The map opens where you are, with the lakes and rivers nearby and when they were last stocked. ||| La carte s'ouvre là où vous êtes, avec les lacs et rivières à proximité et leur dernier ensemencement.
+The map opens where you are, with the roads around you coloured for your bike. ||| La carte s'ouvre là où vous êtes, avec les routes autour de vous colorées pour votre moto.
+The route server didn't answer. Check your signal and try again. ||| Le serveur d'itinéraires n'a pas répondu. Vérifiez votre signal et réessayez.
+The ski route list isn't on the site yet (it's collected every night). Try again later. ||| La liste des itinéraires de ski n'est pas encore sur le site (elle est recueillie chaque nuit). Réessayez plus tard.
+The switches above are off, so it won't send anything. ||| Les interrupteurs ci-dessus sont désactivés, donc rien ne sera envoyé.
+This browser can't save maps offline. ||| Ce navigateur ne peut pas enregistrer de cartes hors ligne.
+This browser can't share its location. ||| Ce navigateur ne peut pas partager sa position.
+This browser can't share your location, so Ride mode can't follow you. ||| Ce navigateur ne peut pas partager votre position, donc le mode Rouler ne peut pas vous suivre.
+This browser can't show notifications. ||| Ce navigateur ne peut pas afficher de notifications.
+This route is too long to save in one go: save it in two halves (plan each half). ||| Cet itinéraire est trop long pour l'enregistrer d'un coup : enregistrez-le en deux moitiés (planifiez chaque moitié).
+This share belongs to another phone. ||| Ce partage appartient à un autre téléphone.
+Three things to know, then you're set. ||| Trois choses à savoir, et c'est parti.
+Tick the box to say you've ridden it and bikes are allowed. ||| Cochez la case pour dire que vous l'avez roulé et que les vélos sont permis.
+Today's avalanche forecast from Avalanche Canada, from Low (green) to Extreme (black). Always read the full forecast. ||| La prévision d'avalanche du jour d'Avalanche Canada, de Faible (vert) à Extrême (noir). Lisez toujours la prévision complète.
+Too many people sharing right now, try again later. ||| Trop de gens partagent en ce moment, réessayez plus tard.
+Too short to estimate from the terrain map. ||| Trop court pour une estimation à partir de la carte du terrain.
+Trail reports aren't available right now. ||| Les rapports de sentiers ne sont pas disponibles pour l'instant.
+Trails added to the map in the last 6 months: the ones you likely don't know yet. Pick how new in Find. ||| Sentiers ajoutés à la carte dans les 6 derniers mois : ceux que vous ne connaissez probablement pas encore. Choisissez à quel point ils sont récents dans Trouver.
+Type the species or a note first. ||| Tapez d'abord l'espèce ou une note.
+Update Trail Finder in TestFlight to get notifications in the app. ||| Mettez Trail Finder à jour dans TestFlight pour recevoir les notifications dans l'appli.
+Walks you recorded in Hunting (Record), on this phone. ||| Marches enregistrées dans Chasse (Enregistrer), sur ce téléphone.
+Where a ski tour or approach trail starts. Check the road and parking before you drive up. ||| Le départ d'une sortie de ski ou d'un sentier d'approche. Vérifiez la route et le stationnement avant d'y monter en auto.
+Where to fish today: stocked lakes and rivers near you, best first. ||| Où pêcher aujourd'hui : lacs et rivières ensemencés près de vous, les meilleurs d'abord.
+Where to leave the car to start a ski tour. Winter plowing isn't guaranteed: check the road before you drive up. ||| Où laisser l'auto pour partir en sortie de ski. Le déneigement en hiver n'est pas garanti : vérifiez la route avant d'y monter.
+Whistler's alpine trails above the Flank Trail on Sproatt and Rainbow: no e-bikes (alpine terrain and grizzly bears). ||| Sentiers alpins de Whistler au-dessus du Flank Trail sur Sproatt et Rainbow : pas de vélos électriques (terrain alpin et grizzlis).
+Wilderness area or biodiversity reserve: vehicles only on open roads. ||| Zone de nature sauvage ou réserve de biodiversité : véhicules seulement sur les routes ouvertes.
+Wildlife refuge: public roads only. ||| Refuge faunique : routes publiques seulement.
+Winter Unrestricted Area: no artillery, but a Winter Permit is still needed (so nobody wanders into a closed area by mistake). ||| Zone sans restriction l'hiver : pas d'artillerie, mais un permis d'hiver reste nécessaire (pour que personne n'entre par erreur dans une zone fermée).
+Working it out… ||| Calcul en cours…
+Working out heights and slopes… ||| Calcul des altitudes et des pentes…
+Working out the best way… ||| Calcul du meilleur chemin…
+Working out the easiest way in… ||| Calcul de l'accès le plus facile…
+Working out the heights and slopes… ||| Calcul des altitudes et des pentes…
+Working out the view… ||| Calcul de la vue…
+Yoho National Park: e-bikes only on paved roads and the few trail segments Parks Canada lists. ||| Parc national Yoho : vélos électriques seulement sur les routes pavées et les quelques tronçons de sentier listés par Parcs Canada.
+You can lock your phone while you ride: the app keeps recording. The blue pill at the top of the screen shows the GPS is on. ||| Vous pouvez verrouiller votre téléphone pendant la sortie : l'appli continue d'enregistrer. La pastille bleue en haut de l'écran montre que le GPS est actif.
+Your account is deleted. ||| Votre compte est supprimé.
+Your catches and spots stay yours: there's no public catch map. ||| Vos prises et vos coins restent à vous : il n'y a pas de carte publique des prises.
+Your changes show to everyone. ||| Vos changements s'affichent pour tout le monde.
+Your grade is taken back. ||| Votre niveau est retiré.
+Your grade is waiting for signal to go up. ||| Votre niveau attend du signal pour être envoyé.
+ZEC: register at the entry station and pay the day fee for the roads. ||| ZEC : enregistrez-vous au poste d'accueil et payez le droit d'accès quotidien pour les routes.
+Zoom in to load the gas stations. ||| Zoomez pour charger les stations-service.
+Zoom in to see gas stations, camping and shops. ||| Zoomez pour voir les stations-service, le camping et les boutiques.
+Zoom in to see the dirt roads. ||| Zoomez pour voir les chemins de terre.
+Zoom in to see the forest roads. ||| Zoomez pour voir les chemins forestiers.
+An estimate of how damp the dirt is, from Open-Meteo soil moisture. ||| Une estimation de l'humidité de la terre, selon l'humidité du sol d'Open-Meteo.
+(teal dots) is likely the best riding, ||| (points sarcelle) est probablement le meilleur pour rouler,
+is good, low moisture or wet less so. ||| est bon, peu humide ou mouillé l'est moins.
+Tours ||| Sorties
+Hunting zones with their numbers. Tap the map for that zone's open seasons (● Open today) and rules, from the province's regulations. ||| Les zones de chasse avec leur numéro. Touchez la carte pour les saisons ouvertes de la zone (● Ouvert aujourd'hui) et ses règles, selon les règlements de la province.
+Red ||| Rouge
+Private ||| Privé
+likely fine for your bike, ||| probablement correct pour votre moto,
+not for it. ||| pas pour elle.
+What you'll see ||| Ce que vous verrez
+More of the app now shows in French, including the first welcome, and the fishing card reads its stocking date cleanly. ||| Une plus grande partie de l'appli s'affiche maintenant en français, dont l'accueil du premier lancement, et la fiche de pêche affiche proprement sa date d'ensemencement.
