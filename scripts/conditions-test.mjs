@@ -158,6 +158,10 @@ async function stillWaiting(p, sport, ms) {
     left = await p.page.evaluate(([sel, re]) => {
       const el = document.querySelector(sel);
       if (!el) return ["the card closed"];
+      // A card that is there but not showing (no box on the screen, as while it is drawn again) has no words to read
+      // yet: keep waiting, never count it as done (2026-12-11/12: "Airplane mode mid-use: Skiing: no signal says so"
+      // read "" on PRs 1245 and 1274 after this returned [] for a card with nothing showing).
+      if (!el.getClientRects().length || !el.innerText.trim()) return ["the card isn't showing yet"];
       const w = new RegExp(re);
       return [...el.querySelectorAll("*")].filter((e) => e.children.length === 0 && w.test(e.textContent) && e.getClientRects().length).map((e) => e.textContent.trim().slice(0, 60));
     }, [todaySel(sport), WAITING.source]).catch(() => ["the page didn't answer"]);
