@@ -66,7 +66,10 @@ self.addEventListener("activate", (e) => {
 // and the new one downloaded for next time. Phones reported ~2 s for the page on every open, the PAGE_WAIT_MS cap,
 // before anything showed. A new deploy shows on the open after the one that downloads it (the same as the iPhone
 // app's own update), and the previous version's files are kept (activate above) for a page still running from it.
-const DATA_WAIT_MS = 1500, PAGE_WAIT_MS = 2000;
+const DATA_WAIT_MS = 1500, PAGE_WAIT_MS = 2000, PAGE_OLD_MS = 6 * 3600e3, PAGE_OLD_WAIT_MS = 1000;
+// A computer: no phone or tablet word in the browser's name (the iPhone and Android apps say iPhone / Android; an iPad
+// in Safari says Macintosh and counts as a computer).
+const DESK = !/Mobi|Android|iPhone|iPad|iPod/i.test((self.navigator && self.navigator.userAgent) || "");
 // Cloudflare Pages (since 2026-11-07) answers ride.html and index.html with a 308 to /ride and /. A saved copy that came
 // through a redirect can't answer a page open: the browser shows "This site can't be reached" (alex 2026-11-08, My tours
 // on a computer). Such a copy is rebuilt as a plain answer before it's used.
@@ -118,10 +121,16 @@ async function networkFirst(req, e) {
         // Shown at once: the app itself (the map and My rides). Every other page (usage, privacy, join...) is opened
         // rarely, so a saved copy there can be days old: it waits for the network like a data file (alex 2026-11-22: the
         // usage page showed its copy from before the sign-in person check, and sign-in failed until a reload).
-        if (page && hit.ok && /\/(index\.html|ride(\.html)?)?$/.test(new URL(req.url).pathname)) return plain(hit);
+        // On a computer, a saved app page over 6 h old waits up to 1 s for the new one (alex
+        // 2026-12-12: a computer opened two days later still ran the old version, so the 3D turning fixes since didn't
+        // show until a second open). Phones and the apps still open at once: weak signal at a trailhead.
+        const app = page && hit.ok && /\/(index\.html|ride(\.html)?)?$/.test(new URL(req.url).pathname);
+        const oldOnDesk = app && DESK && Date.now() - (Date.parse(hit.headers.get("date")) || Date.now()) > PAGE_OLD_MS;
+        if (app && !oldOnDesk) return plain(hit);
         // The whole file, not just its first bytes: a big file can start quickly and then crawl.
         const whole = net.then(async (r) => (r.ok ? new Response(await r.blob(), { status: r.status, statusText: r.statusText, headers: r.headers }) : null)).catch(() => null);
-        const slow = new Promise((ok) => setTimeout(() => ok(null), page ? PAGE_WAIT_MS : DATA_WAIT_MS));
+        // An old page on a computer waits 1 s at most: the scripts that changed with it still come after.
+        const slow = new Promise((ok) => setTimeout(() => ok(null), oldOnDesk ? PAGE_OLD_WAIT_MS : page ? PAGE_WAIT_MS : DATA_WAIT_MS));
         return (await Promise.race([whole, slow])) || plain(hit);
       }
     }

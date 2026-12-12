@@ -10520,6 +10520,15 @@ out tags center qt;`;
 <script src="tutorials.js?v=__V__"></script>
 <script src="app-update.js?v=__V__"></script>
 <script src="rate.js?v=__V__"></script>
-<script>if ("serviceWorker" in navigator) addEventListener("load", () => navigator.serviceWorker.register("sw.js").catch(() => {}));</script>
+<script>
+// The offline helper (sw.js), and a check for a newer website version (alex 2026-12-12: a computer still ran the
+// 2026-12-10 version two days and many publishes later, so the 3D turning fixes since never reached it). The browser's
+// own check waits until the helper has a quiet moment, and a map streaming pictures never has one: it is asked here,
+// once, 5 s after the page is ready. Only once per open: a page left open through two new versions would lose its own
+// saved scripts (sw.js keeps this version's and the one before).
+if ("serviceWorker" in navigator) addEventListener("load", () => navigator.serviceWorker.register("sw.js").then((reg) => {
+  setTimeout(() => { if (reg && reg.update) reg.update().catch(() => {}); }, 5000);
+}).catch(() => {}));
+</script>
 </body>
 </html>
