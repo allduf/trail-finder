@@ -1,0 +1,17 @@
+# Skiing bug hunt 2026-12-10 (G2): painted layers (slope shading by zoom, snow from three models, keys)
+Colours the slopes by steepness: 25° and up, where most avalanches start ||| Colore les pentes selon leur inclinaison : 25° et plus, là où partent la plupart des avalanches
+Estimate: middle of 3 models ||| Estimation : milieu de 3 modèles
+Estimate: one model ||| Estimation : un seul modèle
+New snow, last 24 h (cm) ||| Neige fraîche, dernières 24 h (cm)
+Rain instead, last 24 h (mm) ||| Pluie à la place, dernières 24 h (mm)
+New snow, last 24 h (in) ||| Neige fraîche, dernières 24 h (po)
+Rain instead, last 24 h (in) ||| Pluie à la place, dernières 24 h (po)
+Snow forecast, next 24 h (in) ||| Neige prévue, 24 prochaines heures (po)
+Rain instead, next 24 h (in) ||| Pluie à la place, 24 prochaines heures (po)
+Snow forecast, next 2 days (in) ||| Neige prévue, 2 prochains jours (po)
+Rain instead, next 2 days (in) ||| Pluie à la place, 2 prochains jours (po)
+Snow forecast, next 3 days (in) ||| Neige prévue, 3 prochains jours (po)
+Rain instead, next 3 days (in) ||| Pluie à la place, 3 prochains jours (po)
+Snow (estimate): middle value of 3 weather models through Open-Meteo, snow level: Environment and Climate Change Canada ||| Neige (estimation) : valeur médiane de 3 modèles météo par Open-Meteo, limite pluie-neige : Environnement et Changement climatique Canada
+Skiing: New snow and Snow forecast now show the middle value of three weather models (an estimate, as their key says), and Slope angle and Slope direction colour the same ground at every zoom. The avalanche shading colours less gentle ground when zoomed out than before; its key says it is coarse there. ||| Ski : Neige fraîche et Neige prévue montrent maintenant la valeur médiane de trois modèles météo (une estimation, comme l'indique leur légende), et Angle de pente et Orientation des pentes colorent le même terrain à tous les zooms. L'ombrage d'avalanche colore moins de terrain peu incliné qu'avant en vue éloignée; sa légende indique qu'il y est approximatif.
+Zoomed far out, this shading is coarse: it can colour ground that is not steep and miss small steep slopes. Zoom in to see a slope. ||| En vue très éloignée, cet ombrage est approximatif : il peut colorer du terrain qui n'est pas raide et manquer de petites pentes raides. Zoomez pour voir une pente.

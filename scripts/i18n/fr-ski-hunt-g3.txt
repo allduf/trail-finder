@@ -1,0 +1,12 @@
+# Skiing bug hunt 2026-12-10 (G3): routes and cards
+Skiing: lines that share a name but are far apart or side by side each get their own card, length and light; resort runs, nordic and snowmobile trails have no trip planner light; clearer route cards. ||| Ski : les lignes qui portent le même nom mais sont éloignées ou côte à côte ont chacune leur fiche, leur longueur et leur feu; les pistes de station, de ski de fond et de motoneige n'ont pas de feu du planificateur; des fiches d'itinéraire plus claires.
+The trip planner light is for backcountry terrain, not resort runs. ||| Le feu du planificateur est fait pour le terrain d'arrière-pays, pas pour les pistes de station.
+The trip planner light is for backcountry terrain, not nordic trails. ||| Le feu du planificateur est fait pour le terrain d'arrière-pays, pas pour les pistes de ski de fond.
+The trip planner light is for backcountry terrain, not snowmobile trails. ||| Le feu du planificateur est fait pour le terrain d'arrière-pays, pas pour les sentiers de motoneige.
+Estimate from elevation data: the steepest 25 m of ground under the trail ||| Estimation à partir des données d'altitude : les 25 m les plus raides du terrain sous le sentier
+Couldn't load the heights. Check your connection. ||| Impossible de charger les altitudes. Vérifiez votre connexion.
+Weather at the hut ||| Météo au refuge
+Gros Morne National Park: a park pass is needed. ||| Parc national du Gros-Morne : un laissez-passer du parc est nécessaire.
+Part of this route is in another forecast area: ||| Une partie de cet itinéraire est dans une autre région de prévision :
+This check reads the top's area. ||| Cette vérification lit la région du sommet.
+Est. time: one way along the line as mapped, a Munter estimate. ||| Durée estimée : un seul sens le long de la ligne telle que cartographiée, selon la méthode Munter.
