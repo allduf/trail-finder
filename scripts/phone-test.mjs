@@ -5394,7 +5394,15 @@ async function japanPinsCheck() {
     await page.goto(SITE + "index.html", { waitUntil: "domcontentloaded", timeout: 60_000 });
     await page.waitForFunction(() => document.body.classList.contains("sport-ski") && window.tfLeaflet, null, { timeout: 30_000 });
     await page.keyboard.press("Escape").catch(() => {});
+    // Skiing opens its 3D map by itself on a first open: once it's in, it would take the flat map back to its own view
+    // (Whistler) if moved before (the run in WebKit, 2026-12-12). So 3D first, then the flat map to Furano, the 3D map
+    // flying after it, as a search does (the hut pins check does the same).
+    if (!(await page.evaluate(() => !!(window.tf3dGl && window.tf3dGl())))) await page.locator("#btn3d").first().click({ timeout: 8000 });
+    await page.waitForFunction(() => window.tf3dGl && window.tf3dGl() && window.tf3dGl().loaded() && !window.tf3dGl().isMoving(), null, { timeout: 60_000 });
+    await wait(1500);
     await page.evaluate((v) => { window.tfLeaflet.setView([v.lat, v.lon], 13, { animate: false }); }, JP_VIEW);
+    await page.waitForFunction((v) => { const g = window.tf3dGl(), c = g.getCenter(); return !g.isMoving() && Math.abs(c.lat - v.lat) < 0.02 && Math.abs(c.lng - v.lon) < 0.02; }, JP_VIEW, { timeout: 20_000 })
+      .catch(() => problems.push("the 3D map never followed the flat map to Furano"));
     // The round markers on the map that open something when tapped, in panes that show.
     const marks = () => page.evaluate(() => {
       const map = window.tfLeaflet, out = [];
@@ -5408,15 +5416,14 @@ async function japanPinsCheck() {
       return out;
     });
     await page.waitForFunction(() => { let n = 0; window.tfLeaflet.eachLayer((l) => { if (l instanceof window.L.CircleMarker && /camper|jpsnow/.test((l.options.renderer && l.options.renderer.options.pane) || "")) n++; }); return n >= 10; }, null, { timeout: 20_000 })
-      .catch(() => problems.push("the stand-in camper stops and snow station never showed on the flat map"));
+      .catch(async () => problems.push(`the stand-in camper stops and snow station never showed on the flat map (it is at ${await page.evaluate(() => { const c = window.tfLeaflet.getCenter(); return `${c.lat.toFixed(2)}, ${c.lng.toFixed(2)} zoom ${window.tfLeaflet.getZoom()}`; })})`));
     const flat = await marks(), plain = flat.filter((m) => !m.pin);
     const camper = flat.filter((m) => m.pane === "camper").length, snow = flat.filter((m) => m.pane === "jpsnow").length;
     if (camper < 9) problems.push(`flat map: ${camper} of 9 camper stops`);
     if (snow < 1) problems.push("flat map: no snow station");
     if (plain.length) problems.push(`flat map: ${plain.length} plain dots (${[...new Set(plain.map((m) => m.pane))].join(", ")})`);
     // The website's 3D map: the same pins in "pindots", with their pictures, and none of them as a plain dot.
-    if (!(await page.evaluate(() => !!(window.tf3dGl && window.tf3dGl())))) await page.locator("#btn3d").first().click({ timeout: 8000 });
-    await page.waitForFunction(() => window.tf3dGl && window.tf3dGl() && window.tf3dGl().getSource("pindots"), null, { timeout: 60_000 });
+    await page.waitForFunction(() => window.tf3dGl().getSource("pindots"), null, { timeout: 20_000 });
     await page.waitForFunction((n) => { const s = window.tf3dGl().getSource("pindots"), d = s && s.serialize && s.serialize().data; return d && d.features && d.features.length >= n; }, camper + snow, { timeout: 20_000 }).catch(() => {});
     // (the lifts' small end dots are not points: only a dot where a tappable point is counts)
     const g = await page.evaluate(([v, pts]) => {
