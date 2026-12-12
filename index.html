@@ -6761,11 +6761,14 @@ out body;`;
       const v = top < innerHeight ? Math.round(innerHeight - top + 8) + "px" : "0px";
       if (v !== last) { last = v; app.style.setProperty("--locate-clear", v); }
     };
-    const fit = () => { if (!raf) raf = requestAnimationFrame(measure); clearTimeout(later); later = setTimeout(fit2, 350); };   // again once the sheet's slide (.28 s) is over
+    // again once the sheet's slide (.28 s) is over, and once more for a slow phone (phone test 2026-12-12: with the
+    // "New here?" box gone, My location showed over Skiing's Winter switch after Go raised the sheet halfway)
+    let later2 = 0;
+    const fit = () => { if (!raf) raf = requestAnimationFrame(measure); clearTimeout(later); clearTimeout(later2); later = setTimeout(fit2, 350); later2 = setTimeout(fit2, 900); };
     const fit2 = () => { if (!raf) raf = requestAnimationFrame(measure); };
     new MutationObserver(fit).observe(app, { attributes: true, attributeFilter: ["style", "class"] });
     window.addEventListener("tf:3d", () => setTimeout(fit, 600));
-    document.addEventListener("transitionend", (e) => { if (e.target.classList && e.target.classList.contains("maplibregl-ctrl-bottom-right")) fit2(); });   // the 3D buttons' own slide
+    document.addEventListener("transitionend", (e) => { if (e.target.closest && e.target.closest(".maplibregl-ctrl-bottom-right, #panel")) fit2(); });   // the 3D buttons' own slide, the sheet's
     window.addEventListener("resize", fit);
   })();
   // Every sport's Record page laid out like MTB's Ride (alex 2026-12-06, "make all sport record page like mtb"): the big
