@@ -209,6 +209,10 @@ section[data-panel] > h2:first-child { margin-top: 18px; }
       <p class="muted">Out of the visits in each sport, how many reached each step. A big drop is where people stop.</p>
       <div class="card" style="overflow-x:auto"><table id="funnel" class="funnel"></table></div>
 
+      <h2>First minute</h2>
+      <p class="muted">New phones in this period: how many got a first answer (a trail card, a pin, a forecast, a list, a Today card), how many within a minute, and the last tap of those that got none.</p>
+      <div class="card" style="overflow-x:auto"><table id="firstMin"></table></div>
+
       <h2>Most used</h2>
       <p class="muted">Each button, and how many testers used it.</p>
       <div class="card"><table id="features"></table></div>
@@ -823,7 +827,11 @@ section[data-panel] > h2:first-child { margin-top: 18px; }
     const keep = (device) => (showBlank || !blank.has(device)) && (showReview || !review.has(device)) && (view === "all" || (view === "me") === meSet.has(device));
     document.querySelectorAll("[data-who]").forEach((x) => x.setAttribute("aria-pressed", String(x.dataset.who === view)));
     $("whoHint").textContent = meSet.size ? (view === "others" ? "Your own phone and computer (named Me) are left out. Pick Everyone or Only me to see what you did." : "") : "Tip: in Testers, tap “This is me” on your own phone to leave it out.";
-    const shown = rows.filter((r) => realError(r) && keep(r.device));
+    // "First answer: ..." (usage.js, sent once per new phone) is only for the First minute table: the card counts,
+    // the funnel and where visits end read every other "view" as an opened card.
+    const shownAll = rows.filter((r) => realError(r) && keep(r.device));
+    const isFirstAns = (r) => r.kind === "view" && /^First answer: /.test(r.what || "");
+    const shown = shownAll.filter((r) => !isFirstAns(r));
     const devices = new Map(), sessions = new Map();
     for (const r of shown) {
       if (!devices.has(r.device)) devices.set(r.device, { ...r, taps: new Map(), sport: new Map(), sessions: new Set(), days: new Set(), ms: 0, errors: 0, crashes: 0, maps: [], last: r.at, first: r.at });
@@ -951,6 +959,42 @@ section[data-panel] > h2:first-child { margin-top: 18px; }
     const fsp = [...bySport.entries()].sort((a, b) => b[1].length - a[1].length);
     $("funnel").innerHTML = `<tr><th>Step</th>${fsp.map(([k]) => `<th class="n">${esc((SPORTS[k] || k).replace(" ", "<br>")).replace("&lt;br&gt;", "<br>")}</th>`).join("")}</tr>` +
       steps.map(([l, f]) => `<tr><td>${esc(l)}</td>${fsp.map(([, list]) => { const n = list.filter(f).length; return `<td class="n">${n}${l === steps[0][0] ? "" : `<br><span class="muted">${pct(n, list.length)}</span>`}</td>`; }).join("")}</tr>`).join("");
+
+    // ---- the first minute (alex 2026-12-12: "how long new users take to get their first answer and where they stop"):
+    // phones first seen in this period, by the sport of their first visit. usage.js sends "First answer: ..." once per
+    // phone (a "view" whose ms is the seconds since its first visit started); a first visit's steps reach here once
+    // the person says Share.
+    {
+      // first_seen is when the phone first sent (its Share), up to 30 days after its first visit, whose steps keep
+      // their own time: a phone counts when its first visit (its earliest event here) is inside the period, not cut
+      // off at its start.
+      const since = Date.now() - days * 864e5, newDev = new Set(), early = new Map();
+      for (const r of shownAll) if (!early.has(r.device) || r.at < early.get(r.device)) early.set(r.device, r.at);
+      for (const d of all || []) if (d.first_seen && new Date(d.first_seen) >= since - 30 * 864e5 && keep(d.device) && early.has(d.device) && new Date(early.get(d.device)) >= since + 36e5) newDev.add(d.device);
+      const fm = new Map();
+      for (const dev of newDev) {
+        const firstS = sv.filter((x) => x.device === dev).sort((a, b) => (a.ev[0].at < b.ev[0].at ? -1 : 1))[0];
+        if (!firstS) continue;
+        const ans = shownAll.find((r) => r.device === dev && isFirstAns(r));
+        const k = firstS.sport || "mtb";
+        if (!fm.has(k)) fm.set(k, { n: 0, ans: [], later: 0, stop: new Map() });
+        const g = fm.get(k);
+        g.n++;
+        // An answer only on a later visit is counted apart: its time runs from the first visit, days before.
+        if (ans && / \(later visit\)$/.test(ans.what)) g.later++;
+        if (ans && !/ \(later visit\)$/.test(ans.what)) g.ans.push(ans.ms);
+        else {
+          const lastTap = firstS.ev.filter((r) => r.kind === "tap").pop();
+          const w = lastTap ? nice(lastTap.what) : "No tap";
+          g.stop.set(w, (g.stop.get(w) || 0) + 1);
+        }
+      }
+      const fl = [...fm.entries()].sort((a, b) => b[1].n - a[1].n);
+      const sec = (v) => (v == null ? "–" : v < 90 ? `${Math.round(v)} s` : `${Math.round(v / 60)} min`);
+      $("firstMin").innerHTML = !fl.length ? none(7, "No new phones in this period yet.")
+        : `<tr><th>Sport of the first visit</th><th class="n">New phones</th><th class="n">Got a first answer</th><th class="n">Within 1 min</th><th class="n">Middle time</th><th class="n">Only on a later visit</th><th>Last tap of those with none on the first visit</th></tr>` +
+          fl.map(([k, g]) => { const top = [...g.stop.entries()].sort((a, b) => b[1] - a[1])[0]; return `<tr><td>${esc(SPORTS[k] || k)}</td><td class="n">${g.n}</td><td class="n">${g.ans.length}<br><span class="muted">${pct(g.ans.length, g.n)}</span></td><td class="n">${g.ans.filter((v) => v <= 60).length}<br><span class="muted">${pct(g.ans.filter((v) => v <= 60).length, g.n)}</span></td><td class="n">${sec(quantile(g.ans, 0.5))}</td><td class="n">${g.later}</td><td>${top ? `${esc(top[0])} (${top[1]})` : "–"}</td></tr>`; }).join("");
+    }
 
     // ---- where visits end: the last thing done, and visits under 30 seconds
     const ends = new Map();
