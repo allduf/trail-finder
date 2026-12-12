@@ -134,14 +134,14 @@ const FRANCE_FR = [[/\bweek-?ends?\b/i, "fin de semaine"], [/\be-?mails?\b/i, "c
 // line is flagged when it holds one of these words, isn't negated, and its English side holds no risky word of its own
 // (an old English line that is no longer in the app keeps its old French; the English check guards the app itself).
 const FR_BAD = [
-  [/\b(sécuritaire|sans danger|sans risque|en (toute )?sécurité|à l'abri du danger)\b/i, "dit qu'un endroit ou une activité est sans danger"],   // wording-ok
-  [/\b(plus sûr|plus sûre|plus sûrs|plus sûres|moins dangereu(x|se|ses))\b/i, "« plus sûr » : dire « moins exposé » et ce que montre la carte"],   // wording-ok
-  [/\b(est|sont|reste|restent|semble) (sûr|sûre|sûrs|sûres)\b/i, "dit que quelque chose est sûr"],   // wording-ok
-  [/\bgaranti(e|s|es)?\b|\bgarantit\b/i, "promet une garantie"],   // wording-ok
-  [/\b(aucun (danger|risque)|zéro risque|tout est beau|feu vert)\b/i, "un feu vert"],   // wording-ok
-  [/\b(toujours) (ouverte?s?|praticables?|secs?|sèches?|permise?s?|légale?s?)\b/i, "promet l'accès ou les conditions"],   // wording-ok
-  [/\b(un à la fois|une à la fois|ne pas s'arrêter|ne vous arrêtez pas|regroupez-vous|(traversez|passez|skiez|avancez) (vite|rapidement))\b/i, "conseil de déplacement (règle : terrain seulement)"],   // wording-ok
-  [/\b(pièges? de terrain|zones? de dépôt|au-dessus de vous)\b/i, "pièges de terrain, zones de dépôt ou ce qui est au-dessus (jamais montré)"],   // wording-ok
+  [/(?<![\wÀ-ÿ])(sécuritaire|sans danger|sans risque|en (toute )?sécurité|à l['’]abri du danger)(?![\wÀ-ÿ])/i, "dit qu’un endroit ou une activité est sans danger"],   // wording-ok
+  [/(?<![\wÀ-ÿ])(plus sûr|plus sûre|plus sûrs|plus sûres|moins dangereu(x|se|ses))(?![\wÀ-ÿ])/i, "« plus sûr » : dire « moins exposé » et ce que montre la carte"],   // wording-ok
+  [/(?<![\wÀ-ÿ])(est|sont|reste|restent|semble) (sûr|sûre|sûrs|sûres)(?![\wÀ-ÿ])/i, "dit que quelque chose est sûr"],   // wording-ok
+  [/(?<![\wÀ-ÿ])garanti(e|s|es|t)?(?![\wÀ-ÿ])/i, "promet une garantie"],   // wording-ok
+  [/(?<![\wÀ-ÿ])(aucun (danger|risque)|zéro risque|tout est beau|feu vert)(?![\wÀ-ÿ])/i, "un feu vert"],   // wording-ok
+  [/(?<![\wÀ-ÿ])(toujours) (ouverte?s?|praticables?|secs?|sèches?|permise?s?|légale?s?)(?![\wÀ-ÿ])/i, "promet l’accès ou les conditions"],   // wording-ok
+  [/(?<![\wÀ-ÿ])(un à la fois|une à la fois|ne pas s['’]arrêter|ne vous arrêtez pas|regroupez-vous|(traversez|passez|skiez|avancez) (vite|rapidement))(?![\wÀ-ÿ])/i, "conseil de déplacement (règle : terrain seulement)"],   // wording-ok
+  [/(?<![\wÀ-ÿ])(pièges? de terrain|zones? de dépôt|au-dessus de vous)(?![\wÀ-ÿ])/i, "pièges de terrain, zones de dépôt ou ce qui est au-dessus (jamais montré)"],   // wording-ok
 ];
 const FR_NEG = /(\bpas\b|\bjamais\b|\baucune?\b|\bsans\b|\bni\b|\bn['’]|\bne\b|\bpromesse|\bplus de\b)[^.]{0,50}$/i;
 let frBad = 0, frRisk = 0;
