@@ -1344,7 +1344,7 @@ ol.ask-plan small { color: var(--muted); font-size: .78rem; flex-basis: 100%; }`
     out.innerHTML = `<h3>Your ride</h3><ol class="ask-plan">${rows.join("")}</ol>
       ${miss.length ? `<p class="ask-note ask-warn">Couldn't find ${miss.map((x) => `“${esc(x)}”`).join(", ")} on the map: left out. Tap the map to add it once the route is drawn.</p>` : ""}
       <button type="button" class="ask-act" data-mplan>${one ? "Start here, then tap where you want to go" : "Plan this route on the map"}</button>
-      <p class="ask-note">${esc(SL[style] || "Most dirt")}, for your bike, on OpenStreetMap roads (Valhalla). Its card shows the surfaces, closures and gas on the way. Roads and conditions change: check before you go and decide on the ground.</p>`;
+      <p class="ask-note">${esc(SL[style] || "Most dirt")}, for your bike, on OpenStreetMap roads (Valhalla). Its card shows the surfaces, closures and gas on the way. Roads and conditions change faster than any map.</p>`;
     out.querySelector("[data-mplan]").addEventListener("click", () => {
       logUse("pick", "Ask moto plan"); close();
       // km too, for a cached moto.js that only reads km (it ignores h; a new one sizes by h first).
@@ -1361,6 +1361,7 @@ ol.ask-plan small { color: var(--muted); font-size: .78rem; flex-basis: 100%; }`
     if (m && /night/.test(m[2])) return Math.min(10, Math.max(1, n));
     if (m && n > 1 && /\btrip|\btour|\bride|\badventure|\bloop|\broute/.test(s)) return Math.min(10, n - 1);
     if (/\bweekend\b/.test(s) && /\btrip\b/.test(s)) return 2;
+    if (/\bovernight\b/.test(s)) return 1;   // one night, not the 2 of a plain "trip" (ADV bug hunt T12, 2026-12-11)
     if (/\bmulti[- ]?day\b|\bovernight\b|\b(moto|motorcycle|bike|adv|dirt) trip\b|\btrip\b/.test(s) && !/\bday trip\b/.test(s)) return 2;
     return 0;
   }

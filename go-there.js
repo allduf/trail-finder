@@ -340,11 +340,11 @@ body.go-picking .leaflet-container { cursor: crosshair; }
     if (!o || !isFinite(o.lat) || !isFinite(o.lon)) return;
     try { const m = localStorage.getItem("tf:goMode"); st.mode = m === "moto" || m === "drive" ? (isMoto() ? "moto" : "drive") : m || (isMoto() ? "moto" : "drive"); } catch { st.mode = isMoto() ? "moto" : "drive"; }
     if (st.mode === "moto" && !isMoto()) st.mode = "drive";
-    st.stops = [{ me: true, ll: st.here, name: "Your location" }, { ll: [o.lat, o.lon], name: o.name || "" }];
+    st.here = null;   // a fresh fix each time: cleared before the start stop is made, or it kept the last use's spot (ADV bug hunt R5, 2026-12-11)
+    st.stops = [{ me: true, ll: null, name: "Your location" }, { ll: [o.lat, o.lon], name: o.name || "" }];
     st.route = null; st.err = ""; st.find = -1;
     st.ext = o.ext || `https://www.google.com/maps/dir/?api=1&destination=${o.lat.toFixed(5)},${o.lon.toFixed(5)}`;
     sheet.hidden = false;
-    st.here = null;   // a fresh fix each time
     replan();
   }
 
