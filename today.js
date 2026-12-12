@@ -253,7 +253,8 @@
         + avyLine(avys[0])),
       why: (x, s, k) => snow(s),
       // A place with the same "no rating" reason as where you are: said once, at the top.
-      // Or in the same forecast area as where you are: one short line, the ratings are the ones at the top.
+      // Or in the same forecast area as where you are: nothing on its row; its name goes in "same", said once under the
+      // ratings at the top (2026-12-12: a line on every row was the same information again).
       extra: (x, s, k) => {
         const a = avys[k], h = avys[0];
         if (a && h && a.none && a.none === h.none) return "";
@@ -417,7 +418,7 @@
     const same = S.same || [];
     q(".tdy-here").innerHTML = here;
     q(".tdy-here").hidden = !here;
-    el.classList.toggle("sum-only", !!err || !here);
+    el.classList.toggle("sum-only", !!err || !here);   // with no numbers, the line holds the list's heading, shown below
     // The avalanche line's index: 0 is here, then the near places, then the saved ones (ski only uses it).
     let ai = 1;
     const nearAi = S.near.map((x) => (x.ll ? ai++ : -1)), savedAi = S.saved.map(() => ai++);
@@ -429,9 +430,7 @@
     // The up-high call's own model check, only where it says something the main one doesn't (models that disagree).
     const wxNote = wx[0] && window.tfWx ? window.tfWx.noteHtml(wx[0].w, { cls: "tdy-note" }) : "";
     const upNote = up && up.s && window.tfWx ? window.tfWx.noteHtml(up.s.w, { cls: "tdy-note" }) : "";
-    // When the weather was read (alex 2026-12-12: every condition shows its source and age; the source is in the note).
-    const readAt = err ? "" : `<p class="tdy-note">Weather read at ${esc(hm(new Date()))}.</p>`;
-    q(".tdy-notes").innerHTML = readAt + [].concat(S.note).filter(Boolean).map((n) => `<p class="tdy-note">${esc(n)}</p>`).join("") + wxNote
+    q(".tdy-notes").innerHTML = [].concat(S.note).filter(Boolean).map((n) => `<p class="tdy-note">${esc(n)}</p>`).join("") + wxNote
       + (upNote && upNote !== wxNote ? `<p class="tdy-note"><b>Up high:</b></p>${upNote}` : "");
   }
 

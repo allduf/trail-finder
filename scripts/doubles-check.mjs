@@ -69,6 +69,8 @@ export function doubleProblems({ min, words, max, rowWords }) {
   const byText = new Map();
   const tops = new Set();
   for (const el of document.body.querySelectorAll("*")) {
+    const tc = el.textContent;
+    if (!tc || tc.length < min || tc.length > max * 4) continue;   // quick, before the layout read below
     if (el.closest(MAP)) continue;
     const raw = el.innerText;
     if (!raw) continue;

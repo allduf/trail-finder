@@ -446,7 +446,7 @@
   function optionsFor(t, i) {
     const at = dayEnd(t, i) || stopOn(t, i - 1) && [stopOn(t, i - 1).lat, stopOn(t, i - 1).lon] || centre(t);
     if (!at) return [];
-    const camps = H.campsNear(at, 40, 10).map(({ p }) => placeFromPin({ k: p.rec ? "rec" : "camp", p }));
+    const camps = oneEach(H.campsNear(at, 40, 14)).slice(0, 10).map(({ p }) => placeFromPin({ k: p.rec ? "rec" : "camp", p }));
     const lodges = ((t.sights && t.sights.lodge) || []).filter((x) => H.kmBetween(at, [x.lat, x.lon]) <= 6);
     return uniq([...lodges, ...camps]).map((p) => ({ ...p, away: H.kmBetween(at, [p.lat, p.lon]) })).sort((a, b) => a.away - b.away).slice(0, 14);
   }
@@ -658,13 +658,22 @@
   // ---------- the trips list: campsites near the middle of the map ----------
   // The kind word is left out when the name already says it (ADV review 2026-12-08: "Campsite campsite").
   const kindSaid = (p) => { const n = H.realName(p[2]); return !n || /\b(camp(site|ground|ing)?|rec(reation)? site)\b/i.test(n); };
+  // One row per campsite: the map data can hold the same camp twice (a point and an area, a few hundred metres apart),
+  // and Moto trips listed "Elfin Lakes camp site" twice (alex 2026-12-12: never the same information twice on one
+  // screen). Same name within 2 km = the same camp; two camps with one name farther apart both stay.
+  function oneEach(list) {
+    const kept = [];
+    return list.filter(({ p }) => {
+      const k = (H.realName(p[2]) || "").toLowerCase();
+      if (k && kept.some((o) => o.k === k && Math.hypot((o.p[0] - p[0]) * 111, (o.p[1] - p[1]) * 111 * Math.cos(p[0] * Math.PI / 180)) < 2)) return false;
+      kept.push({ k, p });
+      return true;
+    });
+  }
   function nearList() {
     const c = map.getCenter(), el = E.part("tpNear");
     if (!el) return;
-    // One row per campsite name: the map data can hold the same camp twice (a point and an area), and the list showed
-    // "Elfin Lakes camp site" twice (alex 2026-12-12: never the same information twice on one screen).
-    const seen = new Set();
-    const near = H.campsNear([c.lat, c.lng], 40, 12).filter(({ p }) => { const k = (H.realName(p[2]) || "").toLowerCase(); if (!k) return true; if (seen.has(k)) return false; seen.add(k); return true; }).slice(0, 6);
+    const near = oneEach(H.campsNear([c.lat, c.lng], 40, 12)).slice(0, 6);
     el.innerHTML = near.length ? near.map(({ p, d }) => `<li><button type="button" data-mtnear="${p[0]},${p[1]}"><span>${esc(H.realName(p[2]) || (p.rec ? "BC rec site" : "Campsite"))}${kindSaid(p) ? "" : ` <small>${esc(p.rec ? "BC rec site" : "campsite")}</small>`}</span><small>${d < 9.5 ? d.toFixed(1) : Math.round(d)} km</small></button></li>`).join("")
       : `<li class="sk-note">No campsites loaded near here: zoom the map in on where you're going.</li>`;
   }
