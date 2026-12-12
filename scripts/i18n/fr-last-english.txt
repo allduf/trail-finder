@@ -36,9 +36,7 @@ Ski line ||| Ligne de ski
 No cabin yet: everything else works without one. Tap a cabin (the brown dots) on the map and then ||| Aucun refuge pour l'instant : tout le reste fonctionne sans. Touchez un refuge (les points bruns) sur la carte, puis
 Cabin details ||| Détails du refuge
 Park beside ||| Stationner à côté de
-No mapped tours start near the cabin. Tap the slopes around it on the map for their angle and avalanche terrain, or draw one with Plan a tour. ||| Aucune sortie cartographiée ne part près du refuge. Touchez les pentes autour sur la carte pour leur inclinaison et leur terrain avalancheux, ou tracez-en une avec Planifier une sortie.
 Plan to do ||| Prévu
-Tap one for its slopes and today's avalanche check. ★ the ones you plan to do: they go in your lines for this trip and in your trip plan. ||| Touchez-en une pour ses pentes et la vérification avalanche du jour. Mettez une ★ à celles que vous prévoyez faire : elles vont dans vos lignes pour ce voyage et dans votre plan de voyage.
 Repair kit: skin glue/straps, binding parts, pole splint, tape ||| Trousse de réparation : colle et sangles de peaux, pièces de fixation, attelle de bâton, ruban adhésif
 Phone charged + power bank (cold drains it) ||| Cellulaire chargé + batterie externe (le froid la vide)
 Goggles: snow or strong wind in the forecast ||| Lunettes de ski : neige ou vent fort prévus
@@ -47,7 +45,6 @@ L of fuel ||| L de combustible
 Water bottles + a thermos ||| Bouteilles d'eau + un thermos
 Toilet paper ||| Papier de toilette
 Way in: via ||| Accès : par
-Gear: avalanche beacons, shovels, probes, first aid ||| Équipement : DVA, pelles, sondes, premiers soins
 Camper stop ||| Halte pour VR
 Listed for bikes ||| Inscrit pour les vélos
 Park page ||| Page du parc
@@ -351,7 +348,6 @@ Unofficial trails may be closed, private or not allowed: riding one is your deci
 Snow depth ||| Épaisseur de neige
 Please call an ambulance. ||| Appelez une ambulance, s'il vous plaît.
 Someone is injured. ||| Quelqu'un est blessé.
-There was an avalanche. Someone is buried. ||| Il y a eu une avalanche. Quelqu'un est enseveli.
 Our car is stuck in the snow. ||| Notre voiture est prise dans la neige.
 I don't speak Japanese. ||| Je ne parle pas japonais.
 Do you speak English? ||| Parlez-vous anglais?
@@ -370,9 +366,7 @@ Are tattoos OK? ||| Les tatouages sont-ils acceptés?
 Can we rent a towel? ||| Pouvons-nous louer une serviette?
 What time do you close? ||| À quelle heure fermez-vous?
 Two adult one-day lift passes, please. ||| Deux billets de remontée d'une journée pour adultes, s'il vous plaît.
-Is the backcountry gate open today? ||| La barrière vers l'arrière-pays est-elle ouverte aujourd'hui?
 We'd like to hand in our climbing plan. ||| Nous aimerions remettre notre plan d'ascension.
-What is the avalanche danger today? ||| Quel est le danger d'avalanche aujourd'hui?
 Is the top lift running? ||| La remontée du sommet fonctionne-t-elle?
 Thank you. ||| Merci.
 Excuse me / sorry. ||| Excusez-moi / désolé.
@@ -466,7 +460,6 @@ End of the route. Nice ride! ||| Fin de l'itinéraire. Belle sortie!
 Start a group ||| Créer un groupe
 Route doubles back ( ||| L'itinéraire revient sur ses pas (
 Other trails ||| Autres sentiers
-The official avalanche forecast, today and tomorrow: Considerable or more ||| La prévision officielle d'avalanche, aujourd'hui et demain : Considérable ou plus
 No new trails since ||| Aucun nouveau sentier depuis
 To ride trail ||| Sentier à rouler
 Sent to Trail Finder just now. ||| Envoyé à Trail Finder à l'instant.
@@ -478,7 +471,6 @@ Save the area on screen, or pick a square on the map, to use ||| Enregistrez le 
 The map uses the Sharp outdoor style there. Saved on Satellite, it also keeps our own summer satellite photos (Esri's photos can't be saved). ||| La carte utilise le style Plein air net à cet endroit. Enregistrée sur Satellite, elle garde aussi nos propres photos satellite d'été (les photos d'Esri ne peuvent pas être enregistrées).
 That square is too big: it needs ||| Ce carré est trop grand : il faut
 This view is too big for one save ( ||| Cette vue est trop grande pour un seul enregistrement (
-Skiing: ski routes, the avalanche forecast, snow stations and the terrain for slope angles. ||| Ski : itinéraires de ski, prévision d'avalanche, stations de neige et terrain pour l'inclinaison des pentes.
 Fishing: the waters, fish, rules, stocking, launches and hidden spots, and the terrain for Route to a spot. ||| Pêche : plans d'eau, poissons, règles, ensemencements, mises à l'eau et endroits cachés, et le terrain pour Itinéraire vers un endroit.
 Moto: gas, camping, hot springs and ferries. ||| Moto : essence, camping, sources thermales et traversiers.
 You're offline: connect to save it. ||| Vous êtes hors ligne : connectez-vous pour l'enregistrer.
@@ -523,22 +515,12 @@ Taken back. ||| Retiré.
 Which one? ||| Lequel?
 Pick what it is, then confirm: it posts at this spot ||| Choisissez ce que c'est, puis confirmez : c'est publié à cet endroit
 Posted. A mistake? Tap “ ||| Publié. Une erreur? Touchez «
-Winter Restricted Area: opens or stays closed each day for artillery fire. Enter only when posted open, with a Winter Permit, photo ID and a park pass. ||| Zone d'accès restreint en hiver : ouverte ou fermée chaque jour selon les tirs d'artillerie. Entrez seulement quand elle est affichée ouverte, avec un permis d'hiver, une pièce d'identité avec photo et un laissez-passer de parc.
-Winter Prohibited Area: closed all winter and illegal to enter. Skier avalanches here could reach the highway, or the snow is kept untouched for avalanche forecasting. ||| Zone interdite en hiver : fermée tout l'hiver, y entrer est illégal. Les avalanches déclenchées par des skieurs ici pourraient atteindre la route, ou la neige est gardée intacte pour la prévision des avalanches.
 Today's open and closed areas aren't on the site yet ||| Les zones ouvertes et fermées d'aujourd'hui ne sont pas encore sur le site
-The Winter Permit System is off for the summer: it starts ||| Le système de permis d'hiver est suspendu pour l'été : il commence
-Today's status isn't posted yet (Parks Canada posts it about 7:30 am). Until then, every Winter Restricted Area and its parking is closed. ||| L'état d'aujourd'hui n'est pas encore affiché (Parcs Canada l'affiche vers 7 h 30). D'ici là, chaque zone d'accès restreint en hiver et son stationnement sont fermés.
-An Annual Winter Permit, a hut booking and an overnight parking permit (free, from Summit Station or 250-837-7500) are needed. ||| Il faut un permis d'hiver annuel, une réservation de refuge et un permis de stationnement de nuit (gratuit, à Summit Station ou au 250-837-7500).
 Sharing ride ||| Partage de la sortie
 Couldn't share just now ( ||| Partage impossible pour le moment (
 Private places ||| Lieux privés
 Added here ||| Ajouté ici
 Not shared. ||| Non partagé.
-No public avalanche bulletin here. ||| Aucune prévision publique d'avalanche ici.
-The nearest Japan Avalanche Network bulletins are for Niseko (SW Hokkaido) and Central Hokkaido, and may not match the snowpack here. ||| Les prévisions du Japan Avalanche Network les plus proches sont pour Niseko (sud-ouest d'Hokkaido) et le centre d'Hokkaido, et peuvent ne pas correspondre au manteau neigeux ici.
-None is included, so the snowpack has to be judged on site, which takes advanced avalanche training (Avalanche Skills Training 2 or more) or a guide. ||| Aucune n'est incluse : le manteau neigeux doit donc être évalué sur place, ce qui demande une formation avancée en avalanche (Avalanche Skills Training 2 ou plus) ou un guide.
-Rules, roads and closures change: check the sources before you go. This page doesn't replace avalanche training or the day's forecast. ||| Les règles, les routes et les fermetures changent : vérifiez les sources avant de partir. Cette page ne remplace pas une formation en avalanche ni la prévision du jour.
-Backcountry area ||| Secteur d'arrière-pays
 Trail camera ||| Caméra de chasse
 Tree stand ||| Mirador
 Bedding area ||| Aire de repos
@@ -577,14 +559,6 @@ Pressure trend ||| Tendance de la pression
 Your saved points are on the map. Tap to hide them ||| Vos points enregistrés sont sur la carte. Touchez pour les masquer
 Gentle ground ||| Terrain doux
 Skiing tour ||| Sortie de ski
-Slackcountry route ||| Itinéraire slackcountry
-Past the gate it's the backcountry. Everyone needs an avalanche transceiver, a probe and a shovel, and the training to use them. Read today's avalanche forecast first. ||| Passé la barrière, c'est l'arrière-pays. Chaque personne a besoin d'un DVA, d'une sonde et d'une pelle, et de la formation pour s'en servir. Lisez d'abord la prévision d'avalanche du jour.
-Today's avalanche forecast here ↗ ||| Prévision d'avalanche du jour ici ↗
-Whole trip ||| Tout le parcours
-Way back ||| Retour
-Steepness and aspect come from terrain tiles about 30 m apart, so short steeper rolls and cliffs don't show. This map doesn't replace avalanche training, the day's forecast or a guide. ||| L'inclinaison et l'orientation viennent de tuiles de terrain espacées d'environ 30 m : les courtes bosses plus raides et les falaises n'y paraissent donc pas. Cette carte ne remplace pas une formation en avalanche, la prévision du jour ni un guide.
-Outside the ski area: no ski patrol, no avalanche control. Avalanche gear and training needed. ||| Hors du domaine skiable : aucune patrouille, aucun contrôle des avalanches. Équipement et formation en avalanche nécessaires.
-Gate, way back and avalanche terrain ||| Barrière, retour et terrain avalancheux
 Smoke: the forecast reaches ||| Fumée : la prévision atteint
 Very little smoke the rest of the time. ||| Très peu de fumée le reste du temps.
 Smoke the whole time in the forecast. ||| Fumée pendant toute la prévision.
@@ -613,9 +587,6 @@ Snowshoe trail ||| Sentier de raquette
 Snowmobile trail ||| Sentier de motoneige
 Ski run ||| Piste de ski
 Resort off-piste ||| Hors-piste de la station
-Riders' avalanche reports aren't on the site yet (they're collected every 2 hours). ||| Les rapports d'avalanche des usagers ne sont pas encore sur le site (ils sont recueillis toutes les 2 heures).
-No avalanche forecast here right now. ||| Aucune prévision d'avalanche ici pour le moment.
-Recent avalanches (forecaster) ||| Avalanches récentes (prévisionniste)
 Not groomed ||| Non damé
 Snowmobiles when ||| Motoneiges quand
 Wood stove ||| Poêle à bois
@@ -632,34 +603,20 @@ Poor: in the cloud ||| Mauvais : dans les nuages
 The top is in the cloud ||| Le sommet est dans les nuages
 Good: above the clouds ||| Bon : au-dessus des nuages
 Flat light ||| Lumière plate
-Wind-blown new snow: soft in places, slabs on lee slopes ||| Neige fraîche soufflée : molle par endroits, plaques sur les pentes sous le vent
-Melt-freeze crust likely: hard in the morning, softer in the sun ||| Croûte de regel probable : dure le matin, plus molle au soleil
 BC Recreation Sites and Trails ( ||| Sites et sentiers récréatifs de la C.-B. (
 Sépaq winter trails ( ||| Sentiers d'hiver de la Sépaq (
 Parks Canada trails ( ||| Sentiers de Parcs Canada (
 Unnamed route ||| Itinéraire sans nom
 Fewer details ▴ ||| Moins de détails ▴
-More details: avalanche check, slopes, forecast, weather ▾ ||| Plus de détails : vérification avalanche, pentes, prévision, météo ▾
 Terrain seen ||| Terrain vu
 Unnamed tour ||| Sortie sans nom
 The app couldn't reach ||| L'appli n'a pas pu joindre
 Straight across would be ||| En ligne droite, ce serait
-Next to no time on 30°+ slopes ||| Presque pas de temps sur des pentes de 30° et plus
-Leaves the usual skin track ( ||| Quitte la trace de montée habituelle (
 Keeps off ||| Évite
-This is a planning aid based on a terrain model (10 to 30 m) ||| C'est une aide à la planification fondée sur un modèle de terrain (10 à 30 m)
 This line ||| Cette ligne
 This tour ||| Cette sortie
-No danger rating ||| Aucun indice
-None of this bulletin's avalanche problems are ||| Aucun des problèmes d'avalanche de cette prévision n'est
 Snowmobile clubs and grooming ( ||| Clubs de motoneige et damage (
-This forecast expired ||| Cette prévision est expirée
-Avalanche forecast: Avalanche Canada, Japan Avalanche Network · Terrain: Mapzen Terrain Tiles ||| Prévision d'avalanche : Avalanche Canada, Japan Avalanche Network · Terrain : Mapzen Terrain Tiles
-Slope angle: Mapzen Terrain Tiles ||| Inclinaison des pentes : Mapzen Terrain Tiles
-Slope faces ||| Orientation des pentes
-Elevation bands (estimate): avalanche forecast areas, Mapzen Terrain Tiles ||| Bandes d'altitude (estimation) : régions de prévision d'avalanche, Mapzen Terrain Tiles
 Snow: Open-Meteo, snow level: Environment and Climate Change Canada ||| Neige : Open-Meteo, limite pluie-neige : Environnement et Changement climatique Canada
-Slope angle (FATMAP) ||| Inclinaison des pentes (FATMAP)
 Its name says it's a climb. ||| Son nom indique que c'est une montée.
 Its name says it's a descent. ||| Son nom indique que c'est une descente.
 The Nanaimo Mountain Bike Club calls the South Benson / Wolf Mountain network unsanctioned: the club has no land-use agreement there. ||| Le Nanaimo Mountain Bike Club qualifie le réseau South Benson / Wolf Mountain de non autorisé : le club n'y a pas d'entente d'utilisation du territoire.
@@ -672,6 +629,4 @@ Winter: Copernicus Sentinel-2 data 2025-2026 (ESA) ||| Hiver : données Copernic
 Latest: contains modified Copernicus Sentinel data (ESA), via ||| Récentes : contient des données Copernicus Sentinel modifiées (ESA), via
 Mountains: Copernicus Sentinel-2 data 2025 (ESA) ||| Montagnes : données Copernicus Sentinel-2 2025 (ESA)
 Imagery © Esri, Maxar, Earthstar Geographics ||| Imagerie © Esri, Maxar, Earthstar Geographics
-Hard to see the slope and the way. ||| Difficile de voir la pente et le chemin.
-, and make your own decisions in the field. ||| , et prenez vos propres décisions sur le terrain.
-French: about 700 more texts, tips and notes now read in French. ||| Français : environ 700 textes, conseils et notes de plus s'affichent maintenant en français.
+French: about 650 more texts, tips and notes now read in French. ||| Français : environ 650 textes, conseils et notes de plus s'affichent maintenant en français.
