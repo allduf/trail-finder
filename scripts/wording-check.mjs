@@ -129,12 +129,35 @@ const FRANCE_FR = [[/\bweek-?ends?\b/i, "fin de semaine"], [/\be-?mails?\b/i, "c
   [/\bcamping-cars?\b/i, "VR"], [/\bsmartphones?\b/i, "téléphone"], [/\bpetit-déjeuner\b/i, "déjeuner"], [/\bsouliers de trail\b/i, "souliers de course en sentier"],   // wording-ok
   [/\blumière légale\b/i, "heures légales de chasse"], [/\bcotes? d.avalanche\b/i, "indice de danger"], [/\blimite des arbres\b/i, "limite forestière"],   // wording-ok
   [/\b(?:risque|danger) (?:marqué|fort)(?![\wÀ-ÿ])/i, "Considérable / Élevé (Avalanche Canada)"], [/\bse garer\b|\bse garent\b/i, "se stationner"]];   // wording-ok
-let frBad = 0;
+// The French must not promise more than the English (wording sweep 2026-12-12): until now only the English was read, so a
+// French line could call a place "sécuritaire" or a route "le plus sûr" while its English said "less exposed". A French
+// line is flagged when it holds one of these words, isn't negated, and its English side holds no risky word of its own
+// (an old English line that is no longer in the app keeps its old French; the English check guards the app itself).
+const FR_BAD = [
+  [/\b(sécuritaire|sans danger|sans risque|en (toute )?sécurité|à l'abri du danger)\b/i, "dit qu'un endroit ou une activité est sans danger"],   // wording-ok
+  [/\b(plus sûr|plus sûre|plus sûrs|plus sûres|moins dangereu(x|se|ses))\b/i, "« plus sûr » : dire « moins exposé » et ce que montre la carte"],   // wording-ok
+  [/\b(est|sont|reste|restent|semble) (sûr|sûre|sûrs|sûres)\b/i, "dit que quelque chose est sûr"],   // wording-ok
+  [/\bgaranti(e|s|es)?\b|\bgarantit\b/i, "promet une garantie"],   // wording-ok
+  [/\b(aucun (danger|risque)|zéro risque|tout est beau|feu vert)\b/i, "un feu vert"],   // wording-ok
+  [/\b(toujours) (ouverte?s?|praticables?|secs?|sèches?|permise?s?|légale?s?)\b/i, "promet l'accès ou les conditions"],   // wording-ok
+  [/\b(un à la fois|une à la fois|ne pas s'arrêter|ne vous arrêtez pas|regroupez-vous|(traversez|passez|skiez|avancez) (vite|rapidement))\b/i, "conseil de déplacement (règle : terrain seulement)"],   // wording-ok
+  [/\b(pièges? de terrain|zones? de dépôt|au-dessus de vous)\b/i, "pièges de terrain, zones de dépôt ou ce qui est au-dessus (jamais montré)"],   // wording-ok
+];
+const FR_NEG = /(\bpas\b|\bjamais\b|\baucune?\b|\bsans\b|\bni\b|\bn['’]|\bne\b|\bpromesse|\bplus de\b)[^.]{0,50}$/i;
+let frBad = 0, frRisk = 0;
 for (const f of readdirSync(new URL("scripts/i18n/", root)).filter((f) => /^fr-.*\.txt$/.test(f)))
   readFileSync(new URL("scripts/i18n/" + f, root), "utf8").split("\n").forEach((line, i) => {
-    const fr = line.startsWith("#") ? "" : line.split(" ||| ")[1] || "";
+    const [en = "", fr = ""] = line.startsWith("#") ? [] : line.split(" ||| ");
     for (const [re, use] of FRANCE_FR) if (re.test(fr)) { console.log(`scripts/i18n/${f}:${i + 1}: France French "${fr.match(re)[0]}": Québec says "${use}"`); frBad++; }
+    if (/wording-ok/.test(line) || BAD.some(([re]) => re.test(en))) return;
+    for (const [re, why] of FR_BAD) {
+      const m = re.exec(fr);
+      if (!m || FR_NEG.test(fr.slice(Math.max(0, m.index - 60), m.index))) continue;
+      console.log(`scripts/i18n/${f}:${i + 1}: French promises more than the English (${why}): “${fr.slice(Math.max(0, m.index - 50), m.index + m[0].length + 50).trim()}”`);
+      frRisk++;
+    }
   });
+bad += frRisk;
 
 let hidden = 0;
 if (HIDDEN.size) for (const f of tracked.filter((f) => f && TEXT_FILE.test(f) && !f.startsWith("vendor/") && existsSync(new URL(f, root)))) {
