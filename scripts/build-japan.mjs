@@ -11,11 +11,13 @@
 // Both with an index.json { tiles: { <square>: { box, kb, ... } } }.
 //   node scripts/build-japan.mjs ingest <region> <ski.geojsonseq> <ski.opl> <areas.geojsonseq> <points.geojsonseq> <roads.geojsonseq>
 //   node scripts/build-japan.mjs finish
-// Names: English (name:en) when mapped, else romaji (name:ja-Latn, name:ja_rm), else the Japanese name; the Japanese
+// Names: English (name:en) when mapped, else romaji (name:ja-Latn, name:ja_rm), else for lifts, ski routes and huts an
+// English name read from known words (enGloss), else the Japanese name; the Japanese
 // name is kept as tags["name:ja"] so the card can show both. Run: Node 18 or newer, no packages needed.
 
-import { writeFileSync, mkdirSync, readdirSync, createReadStream, existsSync, rmSync, appendFileSync } from "node:fs";
+import { writeFileSync, mkdirSync, readdirSync, createReadStream, existsSync, rmSync, appendFileSync, realpathSync } from "node:fs";
 import { createInterface } from "node:readline";
+import { fileURLToPath } from "node:url";
 
 const root = new URL("../", import.meta.url);
 const OUT_W = new URL("out/jp/w/", root), OUT_C = new URL("out/jp/c/", root), PART = new URL("out/japan/", root);
@@ -26,9 +28,27 @@ const log = (...a) => console.log(...a);
 const tileOf = (lat, lon) => `${Math.floor(lat / TILE_LAT) * TILE_LAT}_${Math.floor(lon / TILE_LON) * TILE_LON}`;
 const campOf = (lat, lon) => `${Math.floor(lat / CAMP_DEG) * CAMP_DEG}_${Math.floor(lon / CAMP_DEG) * CAMP_DEG}`;
 
-function nameOf(t) {
-  const en = t["name:en"] || t["name:ja-Latn"] || t["name:ja_rm"] || "";
-  return { name: en || t.name || t["piste:name"] || t.ref || "", ja: en && t.name && t.name !== en ? t.name : "" };
+// A Japanese-only name made only of numbers and these words gets an English one (2026-12-12, alex's trip: "第1リフト",
+// "避難小屋" on cards); anything else (a place name in kanji) stays Japanese. Longest words first.
+const KANJI_N = { 一: 1, 二: 2, 三: 3, 四: 4, 五: 5, 六: 6, 七: 7, 八: 8, 九: 9, 十: 10 };
+const JA_WORDS = [[/第\s*([0-9０-９]+|[一二三四五六七八九十])(?![一二三四五六七八九十])/g, (m, n) => ` No. ${KANJI_N[n] || n.replace(/[０-９]/g, (c) => String.fromCharCode(c.charCodeAt(0) - 0xfee0))} `],
+  [/ペアリフト/g, " pair lift "], [/トリプルリフト/g, " triple lift "], [/クワッドリフト|クワッド/g, " quad "], [/ゴンドラ/g, " gondola "],
+  [/ロープウェイ|ロープウエー|ロープウエイ/g, " ropeway "], [/リフト/g, " lift "], [/避難小屋/g, " emergency hut "], [/休憩所/g, " rest hut "],
+  [/小屋/g, " hut "], [/コース/g, " course "], [/[【】（）()\u3000]/g, " "]];
+export function enGloss(ja) {
+  let s = String(ja || "");
+  if (!/[\u3040-\u30ff\u4e00-\u9fff]/.test(s)) return "";
+  for (const [re, to] of JA_WORDS) s = s.replace(re, to);
+  if (/[^\x20-\x7e]/.test(s)) return "";
+  s = s.replace(/\s+/g, " ").trim().replace(/^No\. (\d+) (.+)$/, "$2 No. $1");
+  return s ? s[0].toUpperCase() + s.slice(1) : "";
+}
+// gloss: lifts, ski routes and huts only (camper stops, parking and roads keep their own names). made: the English name
+// is our gloss.
+function nameOf(t, gloss = false) {
+  const mapped = t["name:en"] || t["name:ja-Latn"] || t["name:ja_rm"] || "", made = !mapped && gloss ? enGloss(t.name) : "";
+  const en = mapped || made;
+  return { name: en || t.name || t["piste:name"] || t.ref || "", ja: en && t.name && t.name !== en ? t.name : "", made: !!made };
 }
 
 // The same types as build-winter.mjs's skiType(); downhill ungroomed / freeride runs are tours outside a resort's
@@ -149,8 +169,8 @@ async function ingest(region, skiFile, relsFile, areasFile, pointsFile, roadsFil
     const id = p["@id"], pts = f.geometry.coordinates.map(([lon, lat]) => [lat, lon]);
     if (member.has(id)) ways.set(id, pts);
     if (p.aerialway && LIFT_KINDS.test(p.aerialway) && pts.length >= 2) {
-      const { name } = nameOf(p);
-      add({ k: "lift", id, n: name, kind: p.aerialway, g: pts.map(([a, b]) => [round(a), round(b)]), len: Math.round(metres(pts)),
+      const { name, ja, made } = nameOf(p, true);   // an English name we made keeps the Japanese next to it, as the lift's sign shows it
+      add({ k: "lift", id, n: made ? `${name} (${ja})` : name, kind: p.aerialway, g: pts.map(([a, b]) => [round(a), round(b)]), len: Math.round(metres(pts)),
         seats: p["aerialway:occupancy"] || "", cap: p["aerialway:capacity"] || "", dur: p["aerialway:duration"] || "", heated: p["aerialway:heating"] === "yes" ? 1 : 0, bubble: p["aerialway:bubble"] === "yes" ? 1 : 0 });
       nLifts++;
       continue;
@@ -159,7 +179,7 @@ async function ingest(region, skiFile, relsFile, areasFile, pointsFile, roadsFil
     if (!type) continue;
     const g = flat(pts, type === "snowmobile" ? 12 : 6);
     if (g.length < 4) continue;
-    const { name, ja } = nameOf(p);
+    const { name, ja } = nameOf(p, true);
     const r = { id: "w" + id, src: "osm", type, name, diff: p["piste:difficulty"] || "", g: [g], tags: keepTags(p, ja), pv: "JP" };
     if (type === "resort" && g.length >= 8 && Math.hypot((g[0] - g.at(-2)) * 110540, (g[1] - g.at(-1)) * 71000) < 15) r.area = 1;
     byId.set(r.id, r);
@@ -192,7 +212,7 @@ async function ingest(region, skiFile, relsFile, areasFile, pointsFile, roadsFil
   for await (const f of features(pointsFile)) {
     const p = f.properties || {}, at = middle(f.geometry);
     if (!at) continue;
-    const id = `${(p["@type"] || "n")[0]}${p["@id"]}`, { name, ja } = nameOf(p);
+    const id = `${(p["@type"] || "n")[0]}${p["@id"]}`, hutLike = p.tourism === "alpine_hut" || p.tourism === "wilderness_hut" || p.amenity === "shelter", { name, ja } = nameOf(p, hutLike);
     if (p.tourism === "alpine_hut" || p.tourism === "wilderness_hut" || (p.amenity === "shelter" && /basic_hut|lean_to/.test(p.shelter_type || ""))) {
       add({ k: "hut", id, src: "osm", name, kind: p.tourism || (p.shelter_type === "basic_hut" ? "basic_hut" : "shelter"), lat: at[0], lon: at[1], tags: keepTags(p, ja), pv: "JP" });
       nHuts++;
@@ -314,7 +334,10 @@ async function finish() {
   if (w.bytes + c.bytes > 40e6) log(`::warning::Japan data is ${((w.bytes + c.bytes) / 1e6).toFixed(0)} MB, more than the 40 MB planned`);
 }
 
+// Run as a command (a test imports enGloss without running it).
 const [cmd, ...args] = process.argv.slice(2);
-if (cmd === "ingest") await ingest(...args);
-else if (cmd === "finish") await finish();
-else throw new Error("Use: ingest <region> <ski> <ski.opl> <areas> <points> <roads> | finish");
+if (process.argv[1] && realpathSync(fileURLToPath(import.meta.url)) === realpathSync(process.argv[1])) {
+  if (cmd === "ingest") await ingest(...args);
+  else if (cmd === "finish") await finish();
+  else throw new Error("Use: ingest <region> <ski> <ski.opl> <areas> <points> <roads> | finish");
+}
