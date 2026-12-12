@@ -5409,6 +5409,93 @@ async function huntAlarmsCheck(platform) {
   results.push({ sport: "app", step: `${label} app: Hunting alarms ring with the app closed`, ok: !note, note, shot });
   console.log(`${note ? "✗" : "✓"} App builds: ${label} app: Hunting alarms ring with the app closed${note ? "\n    " + note : ""}`);
 }
+// Every point is a pin in Japan, never a plain dot (alex 2026-12-12, Skiing 3D on the computer near Furano: "why in japan
+// i still see dot?", "it is not clear what it is"). The camper stops, the snow depth stations and the huts were round
+// coloured dots on the flat map, the website's 3D map and native 3D. Here Skiing at Furano at iPhone size, with stand-in
+// camper stops (one of each kind) and a JMA station: every tappable round marker on the map must be a pin (line-icons.js
+// tfPinDot: its tfPin html goes to native 3D, its pin3d to the website's 3D map), the website's 3D map must draw them in
+// its "pindots" layer with their pictures, and none may be left in its plain "dots" layer.
+const JP_VIEW = { lat: 43.36, lon: 142.40 };
+async function japanPinsCheck() {
+  const step = "Skiing in Japan: camper stops, snow stations and huts are pins, never plain dots";
+  const p = await phone(PHONE), { page } = p, problems = [];
+  try {
+    const kinds = ["m", "sa", "rv", "cs", "o", "f", "l", "d", "fe"];
+    const points = kinds.map((c, i) => ({ c, n: `Stop ${i + 1}`, lat: JP_VIEW.lat - 0.012 + (i % 3) * 0.012, lon: JP_VIEW.lon - 0.02 + Math.floor(i / 3) * 0.02 }));
+    const json = (r, body) => r.fulfill({ contentType: "application/json", headers: { "access-control-allow-origin": "*" }, body: JSON.stringify(body) });
+    await p.ctx.route(/\/jp\/c\/index\.json/, (r) => json(r, { tiles: { t1: { box: [42.5, 141.5, 44, 143.5] } } }));
+    await p.ctx.route(/\/jp\/c\/t1\.json/, (r) => json(r, { points, closed: [] }));
+    await p.ctx.route(/jma\.go\.jp\/bosai\/amedas\/const\/amedastable\.json/, (r) => json(r, { 12345: { lat: [43, 21.6], lon: [142, 25.2], enName: "Test station" } }));
+    await p.ctx.route(/jma\.go\.jp\/bosai\/amedas\/data\/latest_time\.txt/, (r) => r.fulfill({ contentType: "text/plain", headers: { "access-control-allow-origin": "*" }, body: "2026-12-12T10:00:00+09:00" }));
+    await p.ctx.route(/jma\.go\.jp\/bosai\/amedas\/data\/map\//, (r) => json(r, { 12345: { snow: [120, 0], snow24h: [15, 0] } }));
+    await p.ctx.addInitScript(() => { try { localStorage.setItem("tf:sport", JSON.stringify("ski")); localStorage.setItem("tf:skiLayers2", JSON.stringify(["tour", "hut"])); ["skiShort", "skiMineOff", "skiSnowAdded", "skiParkAdded", "skiGuest", "skiCamsOn", "jpSnow", "skiCamper"].forEach((k) => localStorage.setItem("tf:" + k, "true")); localStorage.setItem("tf:termsOk", JSON.stringify({ v: 99, at: Date.now() })); } catch {} });
+    await page.goto(SITE + "index.html", { waitUntil: "domcontentloaded", timeout: 60_000 });
+    await page.waitForFunction(() => document.body.classList.contains("sport-ski") && window.tfLeaflet, null, { timeout: 30_000 });
+    await page.keyboard.press("Escape").catch(() => {});
+    // Skiing opens its 3D map by itself on a first open: once it's in, it would take the flat map back to its own view
+    // (Whistler) if moved before (the run in WebKit, 2026-12-12). So 3D first, then the flat map to Furano, the 3D map
+    // flying after it, as a search does (the hut pins check does the same).
+    if (!(await page.evaluate(() => !!(window.tf3dGl && window.tf3dGl())))) await page.locator("#btn3d").first().click({ timeout: 8000 });
+    await page.waitForFunction(() => window.tf3dGl && window.tf3dGl() && window.tf3dGl().loaded() && !window.tf3dGl().isMoving(), null, { timeout: 60_000 });
+    await wait(1500);
+    await page.evaluate((v) => { window.tfLeaflet.setView([v.lat, v.lon], 13, { animate: false }); }, JP_VIEW);
+    await page.waitForFunction((v) => { const g = window.tf3dGl(), c = g.getCenter(); return !g.isMoving() && Math.abs(c.lat - v.lat) < 0.02 && Math.abs(c.lng - v.lon) < 0.02; }, JP_VIEW, { timeout: 20_000 })
+      .catch(() => problems.push("the 3D map never followed the flat map to Furano"));
+    // The round markers on the map that open something when tapped, in panes that show.
+    const marks = () => page.evaluate(() => {
+      const map = window.tfLeaflet, out = [];
+      map.eachLayer((l) => {
+        if (!(l instanceof window.L.CircleMarker) || l instanceof window.L.Circle || l.options.interactive === false || !l.listens("click")) return;
+        const pane = (l.options.renderer && l.options.renderer.options.pane) || l.options.pane || "overlayPane", el = map.getPane(pane);
+        if (!el || getComputedStyle(el).display === "none") return;
+        const at = l.getLatLng();
+        out.push({ pane, pin: !!(l.options.pin3d && typeof l.options.tfPin === "string" && /tf-pin/.test(l.options.tfPin)), ll: [at.lng, at.lat] });
+      });
+      return out;
+    });
+    await page.waitForFunction(() => { let n = 0; window.tfLeaflet.eachLayer((l) => { if (l instanceof window.L.CircleMarker && /camper|jpsnow/.test((l.options.renderer && l.options.renderer.options.pane) || "")) n++; }); return n >= 10; }, null, { timeout: 20_000 })
+      .catch(async () => problems.push(`the stand-in camper stops and snow station never showed on the flat map (it is at ${await page.evaluate(() => { const c = window.tfLeaflet.getCenter(); return `${c.lat.toFixed(2)}, ${c.lng.toFixed(2)} zoom ${window.tfLeaflet.getZoom()}`; })})`));
+    const flat = await marks(), plain = flat.filter((m) => !m.pin);
+    // A pin's corner opens it too (its square, not a dot's circle): the camper stop's box opens from a tap there.
+    const tapped = await page.evaluate(() => {
+      let hit = null;
+      window.tfLeaflet.eachLayer((l) => { if (!hit && l instanceof window.L.CircleMarker && l.options.pin3d && /camper/.test((l.options.renderer && l.options.renderer.options.pane) || "")) hit = l; });
+      if (!hit || !hit._point) return "no camper pin";
+      const h = hit.options.side / 2 - 1, corner = hit._point.add([h, h]);
+      return hit._containsPoint(corner) ? "" : "a tap on the pin's corner misses it";
+    });
+    if (tapped) problems.push(`flat map: ${tapped}`);
+    const camper = flat.filter((m) => m.pane === "camper").length, snow = flat.filter((m) => m.pane === "jpsnow").length;
+    if (camper < 9) problems.push(`flat map: ${camper} of 9 camper stops`);
+    if (snow < 1) problems.push("flat map: no snow station");
+    if (plain.length) problems.push(`flat map: ${plain.length} plain dots (${[...new Set(plain.map((m) => m.pane))].join(", ")})`);
+    // The website's 3D map: the same pins in "pindots", with their pictures, and none of them as a plain dot.
+    await page.waitForFunction(() => window.tf3dGl().getSource("pindots"), null, { timeout: 20_000 });
+    await page.waitForFunction((n) => { const s = window.tf3dGl().getSource("pindots"), d = s && s.serialize && s.serialize().data; return d && d.features && d.features.length >= n; }, camper + snow, { timeout: 20_000 }).catch(() => {});
+    // (the lifts' small end dots are not points: only a dot where a tappable point is counts)
+    const g = await page.evaluate(([v, pts]) => {
+      const gl = window.tf3dGl(), data = (id) => { const s = gl.getSource(id), d = s && s.serialize && s.serialize().data; return (d && d.features) || []; };
+      const pins = data("pindots"), near = (f) => Math.abs(f.geometry.coordinates[1] - v.lat) < 0.2 && Math.abs(f.geometry.coordinates[0] - v.lon) < 0.2;
+      const onPoint = (f) => pts.some((q) => Math.abs(q[0] - f.geometry.coordinates[0]) < 1e-5 && Math.abs(q[1] - f.geometry.coordinates[1]) < 1e-5);
+      // A hut with its big house pin must not show its small pin too (no doubles on screen).
+      const big = [];
+      window.tfLeaflet.eachLayer((l) => { const h = l instanceof window.L.Marker && l.options.icon && l.options.icon.options.html; if (h && /sk-hutpin/.test(String(h))) { const a = l.getLatLng(); big.push([a.lng, a.lat]); } });
+      // (on the flat map, whose small pins go to both 3D maps: the 3D copy holds only those near the view)
+      const at = (q, a) => Math.abs(q[0] - a.lng) < 1e-6 && Math.abs(q[1] - a.lat) < 1e-6;
+      let twice = 0;
+      window.tfLeaflet.eachLayer((l) => { if (l instanceof window.L.CircleMarker && l.options.pin3d && l.options.pin3d.i === "hut" && l.options.fillOpacity > 0 && big.some((q) => at(q, l.getLatLng()))) twice++; });
+      return { pins: pins.filter(near).length, noPic: pins.filter((f) => !gl.hasImage(f.properties.im)).length, dots: data("dots").filter(onPoint).length, layer: !!gl.getLayer("pindots"), big: big.length, twice };
+    }, [JP_VIEW, flat.map((m) => m.ll)]);
+    if (g.twice) problems.push(`${g.twice} of ${g.big} huts show their small pin under their house pin`);
+    if (!g.layer) problems.push("website 3D: no pins layer");
+    if (g.pins < camper + snow) problems.push(`website 3D: ${g.pins} pins for ${camper + snow} points`);
+    if (g.noPic) problems.push(`website 3D: ${g.noPic} pins with no picture`);
+    if (g.dots) problems.push(`website 3D: ${g.dots} points still drawn as plain dots`);
+  } catch (e) { problems.push(String(e.message || e).split("\n")[0].slice(0, 160)); }
+  finally { await page.screenshot({ path: join(OUT, "ski-japan-pins.png") }).catch(() => {}); await p.ctx.close(); }
+  results.push({ sport: "ski", step, ok: !problems.length, note: problems.join(" · "), shot: "ski-japan-pins.png" });
+  console.log(`${problems.length ? "✗" : "✓"} Skiing: ${step}${problems.length ? "\n    " + problems.join("\n    ") : ""}`);
+}
 // The same huts on the computer and the phones (alex 2026-12-10, Skiing 3D at Rogers Pass: "some cabin dont show on my
 // computer but on my phone yes", then "Make sure we see the same info on both all the time"). The house pins were drawn
 // for the flat map's box under the 3D map, which follows only the middle of a tilted view: Sorcerer, Sunrise and Vista
@@ -5838,6 +5925,7 @@ await sentryPrivateCheck().catch((e) => results.push({ sport: "app", step: "Cras
 await frenchTurnsCheck().catch((e) => results.push({ sport: "moto", step: "French: turns, the voice, decimals and colons", ok: false, note: String(e.message || e).slice(0, 200), shot: "" }));
 await huntAlarmClockCheck().catch((e) => results.push({ sport: "app", step: "iPhone app: Hunting alarms follow the spot and the clock change", ok: false, note: String(e.message || e).slice(0, 200), shot: "" }));
 for (const pf of ["ios", "android"]) await huntAlarmsCheck(pf).catch((e) => results.push({ sport: "app", step: `${pf === "ios" ? "iPhone" : "Android"} app: Hunting alarms ring with the app closed`, ok: false, note: String(e.message || e).slice(0, 200), shot: "" }));
+await japanPinsCheck().catch((e) => results.push({ sport: "ski", step: "Skiing in Japan: camper stops, snow stations and huts are pins, never plain dots", ok: false, note: String(e.message || e).slice(0, 200), shot: "" }));
 await hutParityCheck().catch((e) => results.push({ sport: "app", step: "Website and iPhone app: the same hut pins on the 3D map, all the way to the far ground", ok: false, note: String(e.message || e).slice(0, 200), shot: "" }));
 for (const kind of ["ios", "iosu", "android", "web"]) await appBuild(kind);
 }
