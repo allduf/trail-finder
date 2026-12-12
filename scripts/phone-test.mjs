@@ -6033,6 +6033,9 @@ async function fishShutCheck() {
         noName: B.local(43.7, -77.9, "", "lake"), kamLake: B.local(50.6, -120.4, "Jacko Lake", "lake"), kamRiver: B.local(50.68, -120.35, "Thompson River", "river"),
         cod: [["2026-06-17", false], ["2026-06-20", true], ["2026-09-07", true], ["2026-09-08", false], ["2027-06-18", false], ["2027-06-19", true]].filter(([d, w]) => T.seaOpen("marW", 1, d + "T16:00:00") !== w).map((x) => x[0]).join(),
         nl: [["2026-07-08", false], ["2026-07-11", true], ["2026-07-13", true], ["2026-09-22", true]].filter(([d, w]) => T.seaOpen("nlSW", 0, d + "T16:00:00") !== w).map((x) => x[0]).join(),
+        // Round 2: C7 a gauge's days-old last reading was shown as its flow now; C12 "Sea 8°" at a lake 40 km inland, 271 m up.
+        old: T.stale ? [T.stale(new Date(Date.now() - 3 * 86400e3).toISOString()), T.stale(new Date(Date.now() - 3600e3).toISOString())].join() : "missing",
+        sea: T.atSea ? [T.atSea({ elevation: 271 }), T.atSea({ elevation: 0 }), T.atSea({})].join() : "missing",
         stars: [box.querySelectorAll("svg").length, (box.textContent.match(/★/g) || []).length],
         reg: [[53.9, -122.75, "west"], [50.69, -121.94, "west"], [52.13, -122.14, "west"], [50.67, -120.33, "west"], [50.12, -122.95, "coast"], [49.7, -123.15, "coast"], [49.38, -121.44, "coast"], [54.52, -128.6, "coast"], [49.2, -123.1, "coast"]]
           .filter(([a, b, w]) => T.hatchRegion(a, b) !== w).map((x) => `${x[0]},${x[1]}`).join("; ") };
@@ -6049,6 +6052,8 @@ async function fishShutCheck() {
     if (r.nl) throw new Error(`Newfoundland south and west cod (Sat to Mon) reads wrong on ${r.nl}`);
     if (r.stars[0] || r.stars[1] !== 5) throw new Error(`a 2 of 5 rating draws ${r.stars[0]} line icon(s) and ${r.stars[1]} stars; wanted 0 and 5`);
     if (r.reg) throw new Error(`hatch chart region wrong at ${r.reg}`);
+    if (r.old !== "true,false") throw new Error(`a 3-day-old and a 1-hour-old gauge reading read as old: ${r.old}; wanted true,false`);
+    if (r.sea !== "false,true,true") throw new Error(`sea numbers at 271 m, at 0 m and with no height: ${r.sea}; wanted false,true,true`);
   }, 300);
   // B1: far out (zoom 7, where the gauges layer starts) no readings were asked for at all, so every gauge was grey; and a
   // busy view has more readings than one answer holds (10,000), which left some gauges without theirs.

@@ -1,0 +1,7 @@
+Fishing: the walk-in route now says when it crosses a river with no bridge on the map, a gauge that stopped reporting no longer shows an old reading as current, and sea temperature no longer shows at inland lakes. ||| Pêche : le trajet à pied indique maintenant quand il traverse une rivière sans pont sur la carte, une station qui a cessé de transmettre n'affiche plus une vieille lecture comme actuelle, et la température de la mer ne s'affiche plus aux lacs à l'intérieur des terres.
+Crosses a river with no bridge on the map. ||| Traverse une rivière sans pont sur la carte.
+Crosses rivers with no bridge on the map. ||| Traverse des rivières sans pont sur la carte.
+Heights didn't load, so the climb and steepness aren't shown. ||| Les altitudes n'ont pas chargé : la montée et l'inclinaison ne sont pas affichées.
+No road within 7 km of this spot that the map knows of. Try from your location, or pick a spot closer to a road or trail. ||| Aucune route à moins de 7 km de cet endroit selon la carte. Essayez à partir de votre position, ou choisissez un endroit plus près d'une route ou d'un sentier.
+No recent reading ||| Aucune lecture récente
+Last reading ||| Dernière lecture

@@ -2179,14 +2179,14 @@ out center tags qt;`;
       // The search stops within 30 m of the start: the first piece starts at it, so the two lines meet.
       const runs = d.runs.map((x) => ({ kind: x.kind, pts: x.pts }));
       if (runs.length && runs[0].pts.length) runs[0].pts = [from, ...runs[0].pts];
-      return { runs, m: d.total, offM: d.offM, up: d.up, down: d.down, h: d.time / 3600, steep: d.steep, creeks: d.creeks, what, el };
+      return { runs, m: d.total, offM: d.offM, up: d.up, down: d.down, h: d.time / 3600, steep: d.steep, creeks: d.creeks, rivers: d.rivers || 0, what, el };
     } catch {
       return { fail: "net" };
     }
   }
   const fmt10 = (m) => (m < 1000 ? `${Math.max(10, Math.round(m / 10) * 10)} m` : fmtKm(m / 1000));
   // An off-trail piece's facts, for a card: steepest ground, creeks (terrain facts only, no advice).
-  const offFacts = (o) => `${o.steep >= 25 ? ` <span>Steepest ground on it about ${o.steep}°.</span>` : ""}${o.creeks ? ` <span>${o.creeks === 1 ? "One creek" : `${o.creeks} creeks`} on it.</span>` : ""}`;
+  const offFacts = (o) => `${o.steep >= 25 ? ` <span>Steepest ground on it about ${o.steep}°.</span>` : ""}${o.creeks ? ` <span>${o.creeks === 1 ? "One creek" : `${o.creeks} creeks`} on it.</span>` : ""}${o.rivers ? ` <span>${o.rivers === 1 ? "Crosses a river with no bridge on the map." : "Crosses rivers with no bridge on the map."}</span>` : ""}`;
   // What the dashed part is: o.offM against o.m says whether the way also found paths or roads on the map (drawn solid).
   const offWhy = (o, solid) => `${o.offM < o.m * 0.9 ? `${solid}: paths and roads on the map. Dashed: no trail on the map` : "Dashed on the map: no trail on the map there"}, an estimate from terrain heights and OpenStreetMap's ground cover, not a known way. It can cross private land, cliffs, high water or closed areas the map doesn't show.`;
   const offFail = (f) => (f === "far" ? "Too far from the trails for an off-trail estimate." : f === "no" ? "No trail on the map reaches it." : f === "water" ? "It's on open water on the map." : f === "noway" ? "No way over the ground found on the map (open water or cliffs)." : "The terrain didn't load: try again with signal.");
