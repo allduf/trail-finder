@@ -687,6 +687,17 @@
     { name: "Lost Lake Loop", c: [49.806, -119.407], r: 1500, d: "blue", src: "Kelowna.com, Kelowna trails for every rider: '900 meters of blue singletrack'", url: "https://kelowna.com/articles/mountain-biking-adventures-in-kelowna-trails-for-every-rider" },
     { name: "Big Drop", c: [49.803, -119.431], r: 1500, d: "black", src: "Kelowna.com, Kelowna trails for every rider: 'short black diamond'", url: "https://kelowna.com/articles/mountain-biking-adventures-in-kelowna-trails-for-every-rider" },
     { name: "Vapour", c: [49.799, -119.418], r: 2000, d: "black", src: "KelownaNow, Biking the Okanagan guide by MTBCO", url: "https://www.kelownanow.com/watercooler/news/news/Biking_the_Okanagan/Biking_the_Okanagan_Guide_of_Where_to_Ride_1/" },
+    // Trail data gaps (2026-12-12): MTB Project levels for trails that showed only the slope estimate (trail page checked:
+    // same name, its start within 2.6 km). Combined levels (Easy/Intermediate, Intermediate/Difficult) are left out.
+    { name: "Jumpingpound Loop", c: [51.04, -114.733], r: 3000, d: "blue", src: "MTB Project, Jumpingpound (rated Intermediate)", url: "https://www.mtbproject.com/trail/5255017/jumpingpound-loop" },
+    { name: "Old Shell Road", c: [50.952, -114.721], r: 3000, d: "blue", src: "MTB Project, West Bragg Creek (rated Intermediate)", url: "https://www.mtbproject.com/trail/7034693/old-shell-road" },
+    { name: "Elbow Trail", c: [50.905, -114.684], r: 3000, d: "green", src: "MTB Project, West Bragg Creek, as 'Elbow' (rated Easy)", url: "https://www.mtbproject.com/trail/5288477/elbow" },
+    { name: "Riverview", c: [50.866, -114.73], r: 3000, d: "blue", src: "MTB Project, Elbow Valley (rated Intermediate)", url: "https://www.mtbproject.com/trail/5319651/riverview" },
+    { name: "Powderface Creek Trail", c: [50.865, -114.8], r: 3000, d: "black", src: "MTB Project, Elbow Valley (rated Difficult)", url: "https://www.mtbproject.com/trail/5303631/powderface-creek-trail" },
+    { name: "Prairie Creek Trail", c: [50.868, -114.789], r: 3000, d: "blue", src: "MTB Project, Elbow Valley (rated Intermediate)", url: "https://www.mtbproject.com/trail/5305884/prairie-creek-trail" },
+    { name: "Prairie View Trail", c: [51.05, -115.061], r: 3000, d: "black", src: "MTB Project, Barrier Lake (rated Difficult)", url: "https://www.mtbproject.com/trail/5306231/prairie-view-trail" },
+    { name: "Benchlands Ridge", c: [51.091, -115.338], r: 3000, d: "green", src: "MTB Project, Canmore (rated Easy)", url: "https://www.mtbproject.com/trail/7064622/benchlands-ridge" },
+    { name: "South Park", c: [50.498, -115.945], r: 3000, d: "blue", src: "MTB Project, Invermere (rated Intermediate)", url: "https://www.mtbproject.com/trail/7065361/south-park" },
     // Okanagan local sources (2026-11-27): Greater Vernon trail map levels for trails its shapes didn't match, Visit Penticton's
     // Swagman ride guides and Summerland.com. Ward 1 and Sourkraut: Visit Penticton's Skaha Bluffs guide rides them as bike trails.
     { name: "The Baconator", c: [50.262, -119.099], r: 1500, d: "black", src: "Greater Vernon trail map (Difficult)", url: "https://trails.tourismvernon.com/" },
@@ -722,7 +733,6 @@
     // weekly audit, 2026-11-14: left-out paths that open sources call bike trails
     { name: "Horseshoe Loop", c: [51.0807, -115.3033], r: 2000, d: "blue", src: "The Banff Blog, Canmore biking", url: "https://thebanffblog.com/canmore-biking/" },
     { name: "Horse-shoe loop", c: [51.0807, -115.3033], r: 2000, d: "blue", src: "The Banff Blog, Canmore biking (Horseshoe Loop)", url: "https://thebanffblog.com/canmore-biking/" },
-    { name: "Riverview", c: [50.8661, -114.7312], r: 2000, src: "Alberta Parks, Elbow Valley trail report (open to bikes)", url: "https://albertaparks.ca/parks/kananaskis/kananaskis-country/advisories-and-public-safety/trail-reports/elbow-valley/riverview/" },
     { name: "Paddy's Flat Trail", c: [50.8717, -114.7183], r: 2000, src: "Alberta Parks, Elbow Valley trail report (open to bikes)", url: "https://albertaparks.ca/parks/kananaskis/kananaskis-country/advisories-public-safety/trail-reports/elbow-valley" },
     { name: "Blind Skier", c: [49.3633, -123.2], r: 2000, src: "NSMB.com forum, Cypress trail conditions", url: "https://nsmb.com/forum/forum/trail-conditions-6/topic/2018-cypress-trail-conditions-thread-130008/" },
     { name: "Richard Juryn Trail", c: [49.3382, -123.0054], r: 2000, d: "blue", src: "Georgia Straight, Juryn bike trail (LSCR)", url: "https://www.straight.com/article-321062/vancouver/juryn-bike-trail-gets-gear" },
