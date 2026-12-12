@@ -56,13 +56,20 @@ const WAITING = /Loading…|Loading\.\.\.|Checking today's weather…|Searching�
 const root = fileURLToPath(new URL("../", import.meta.url));
 const TYPES = { ".html": "text/html", ".js": "text/javascript", ".mjs": "text/javascript", ".css": "text/css", ".json": "application/json", ".png": "image/png",
   ".jpg": "image/jpeg", ".webp": "image/webp", ".svg": "image/svg+xml", ".webmanifest": "application/manifest+json", ".pbf": "application/x-protobuf" };
+const PUB = { n: 0, old: false };   // CONDS.update: a new website version published while a computer was away
 const server = createServer(async (req, res) => {
   const path = decodeURIComponent(new URL(req.url, "http://x").pathname).replace(/^\/+/, "") || "index.html";
   const file = normalize(join(root, path));
   try {
     if (!file.startsWith(root) || /^(\.git|\.github|scripts|supabase|ios-app|android-app)\//.test(path)) throw new Error("not served");
-    const body = await readFile(file);
-    res.writeHead(200, { "content-type": TYPES[extname(file)] || "application/octet-stream" }).end(body);
+    let body = await readFile(file);
+    const head = { "content-type": TYPES[extname(file)] || "application/octet-stream" };
+    // A new website version (CONDS.update): the page carries its mark and the offline helper a new name; before it, the
+    // page is dated two days back, as a computer opened again after two days has it saved.
+    if (path === "index.html" && PUB.n) body = Buffer.from(String(body).replace("<head>", `<head><meta name="tf-pub" content="${PUB.n}">`));
+    if (path === "index.html" && PUB.old) head.date = new Date(Date.now() - 48 * 3600e3).toUTCString();
+    if (path === "sw.js" && PUB.n) body = Buffer.from(String(body).replace(/(const VERSION = "tf-[^"]+)"/, `$1${PUB.n}"`));
+    res.writeHead(200, head).end(body);
   } catch {
     try {
       const r = await fetch(/^trail-finder-winter2?\//.test(path) ? "https://allduf.github.io/" + path : LIVE + path);
@@ -191,6 +198,7 @@ const TITLES = {
   weak: "Weak signal", dead: "Signal that doesn't answer", cut: "Downloads cut", flaky: "Signal in and out", airplane: "Airplane mode mid-use",
   reopen: "Opened again with no signal", overnight: "Overnight, no signal", location: "Location off", background: "Background and back",
   memory: "3D map memory dropped", dark: "Dark mode", small: "Small screens", sideways: "Phone sideways (website)",
+  update: "New version while away (computer)",
 };
 // One overnight run (CONDS.overnight), its phone's clock at that hour of the day, Pacific.
 async function nightAt(hour, when) {
@@ -404,6 +412,43 @@ const CONDS = {
       await p.page.locator("#btn3d").click({ timeout: 10_000 }); await wait(6000);
     }, 2000);
     await p.ctx.close();
+  },
+  // A computer opened again two days later, after a new website version was published (alex 2026-12-12: his computer
+  // showed the 2026-12-10 version, so the 3D turning fixes since didn't reach the recording he made). Each check failed
+  // before that day's fix: the saved page showed at once, and the newer offline helper was never fetched while the map
+  // streamed pictures (the browser's own check waits for a quiet moment).
+  async update() {
+    let other = null;
+    if (BROWSER === "webkit") other = await pw.chromium.launch().catch(() => null);
+    if (BROWSER === "webkit" && !other) { results.push({ cond, step: "Chromium for this check", ok: !process.env.CI, note: process.env.CI ? "Chromium didn't start: the check didn't run" : "", shot: "" }); console.log(`- ${TITLES[cond]}: Chromium isn't installed here, skipped`); return; }
+    const { hasTouch, isMobile, userAgent, ...rest } = PHONE;
+    PUB.n = 0; PUB.old = true;
+    const p = await phone({ opts: { ...rest, hasTouch: false, isMobile: false, viewport: { width: 1440, height: 900 }, deviceScaleFactor: 1, serviceWorkers: "allow",
+      userAgent: "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36" }, on: other || browser });
+    p.ctx.once("close", () => other && other.close().catch(() => {}));
+    try {
+      await open(p);
+      const ready = await p.page.waitForFunction(() => navigator.serviceWorker && navigator.serviceWorker.controller, null, { timeout: 45_000 }).then(() => true, () => false)
+        || await p.page.reload().then(() => p.page.waitForFunction(() => navigator.serviceWorker && navigator.serviceWorker.controller, null, { timeout: 30_000 })).then(() => true, () => false);
+      if (!ready) { results.push({ cond, step: "Offline helper", ok: !process.env.CI, note: process.env.CI ? "the offline helper didn't start: the check didn't run" : "", shot: "" }); console.log(`- ${TITLES[cond]}: the offline helper didn't start in this browser, skipped`); return; }
+      await p.page.reload({ waitUntil: "domcontentloaded" }); await wait(5000);   // the page now comes from the offline helper, saved with its old date
+      PUB.n = 1; PUB.old = false;
+      await step(p, "Opened again: the newest version shows", async () => {
+        await p.page.reload({ waitUntil: "domcontentloaded", timeout: 30_000 });
+        await p.page.waitForSelector("#sportMapBtn", { timeout: 30_000 });
+        return await p.page.evaluate(() => !!document.querySelector("meta[name=tf-pub]")) ? "" : "the saved page from before the new version showed";
+      }, 1000);
+      const sw = String(await readFile(join(root, "sw.js"))).match(/const VERSION = "(tf-[^"]+)"/)[1] + "1";
+      await step(p, "The new offline helper comes while the map is in use", async () => {
+        const end = Date.now() + 25_000;
+        for (let i = 0; Date.now() < end; i++) {
+          if (await p.page.evaluate((k) => caches.has(k), sw)) return "";
+          await p.page.mouse.move(700 + (i % 2 ? 150 : -150), 450); await p.page.mouse.down(); await p.page.mouse.move(700 + (i % 2 ? -150 : 150), 470, { steps: 8 }); await p.page.mouse.up();
+          await wait(500);
+        }
+        return "the newer offline helper wasn't fetched within 25 s of opening";
+      }, 500);
+    } finally { PUB.n = 0; PUB.old = false; await p.ctx.close(); }
   },
   // A visit with the offline helper on, then the page opened again with no signal.
   async reopen() {
