@@ -5397,7 +5397,12 @@ async function japanPinsCheck() {
     // Skiing opens its 3D map by itself on a first open: once it's in, it would take the flat map back to its own view
     // (Whistler) if moved before (the run in WebKit, 2026-12-12). So 3D first, then the flat map to Furano, the 3D map
     // flying after it, as a search does (the hut pins check does the same).
-    if (!(await page.evaluate(() => !!(window.tf3dGl && window.tf3dGl())))) await page.locator("#btn3d").first().click({ timeout: 8000 });
+    // (.is3d: the 3D map is showing. A tap on 3D while it was still opening by itself closed it again: WebKit run.)
+    await page.waitForFunction(() => !!document.querySelector(".is3d"), null, { timeout: 15_000 }).catch(() => {});
+    if (!(await page.evaluate(() => !!document.querySelector(".is3d")))) {
+      await page.locator("#btn3d").first().click({ timeout: 8000 });
+      await page.waitForFunction(() => !!document.querySelector(".is3d"), null, { timeout: 15_000 });
+    }
     await page.waitForFunction(() => window.tf3dGl && window.tf3dGl() && window.tf3dGl().loaded() && !window.tf3dGl().isMoving(), null, { timeout: 60_000 });
     await wait(1500);
     await page.evaluate((v) => { window.tfLeaflet.setView([v.lat, v.lon], 13, { animate: false }); }, JP_VIEW);
