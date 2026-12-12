@@ -662,7 +662,12 @@ async function sportRun(sport, dev) {
       avy.areas.push({ id: "t-loose", name: "Loose test bulletin", rings: [], forecast: fc("Loose test bulletin", [{ date: days[0].date, label: days[0].label, alp: 5, tln: 5, btl: 5 }], []) });
       avy.builtAt = new Date().toISOString();
       const layersWas = await page.evaluate(() => localStorage.getItem("tf:skiLayers2"));
-      const pg = await p.ctx.newPage(), bad = [];
+      // Its own browser profile, started with this one's storage: the clock put in below is the whole profile's, and in
+      // this test's own profile it moved every later step's clock 11 minutes on ("the KML tour took 678000 ms to open"
+      // on pull request 1267's computer check, 2026-12-11).
+      const kept = await page.evaluate(() => { const o = {}; for (let i = 0; i < localStorage.length; i++) { const k = localStorage.key(i); o[k] = localStorage.getItem(k); } return o; });
+      const p2 = await phone(p.desk ? DESK : PHONE), pg = p2.page, bad = [];
+      await p2.ctx.addInitScript((o) => { try { if (!localStorage.getItem("tf:testSeed")) { for (const k in o) localStorage.setItem(k, o[k]); localStorage.setItem("tf:testSeed", "1"); } } catch {} }, kept);
       let cut = true, live = 0;
       await pg.route(/\/data\/avalanche\.json(\?|$)/, (r) => (cut ? r.abort() : r.fulfill({ contentType: "application/json", body: JSON.stringify(avy) })));
       await pg.route(/^https:\/\/api\.avalanche\.ca\//, (r) => { live++; return r.abort(); });
@@ -746,7 +751,7 @@ async function sportRun(sport, dev) {
         await pg.waitForTimeout(1500);
         if (!/expired/i.test(await card())) bad.push(`11 minutes on, the card doesn't say the bulletin expired: "${(await card()).slice(0, 80)}"`);
         if (live === before) bad.push("an expired bulletin on screen wasn't read again from Avalanche Canada");
-      } finally { await pg.close().catch(() => {}); await page.evaluate((l) => { try { localStorage.removeItem("tf:units"); localStorage.removeItem("tf-admin"); localStorage.setItem("tf:sport", JSON.stringify("ski")); if (l) localStorage.setItem("tf:skiLayers2", l); } catch {} }, layersWas); }
+      } finally { await p2.ctx.close().catch(() => {}); await page.evaluate((l) => { try { localStorage.removeItem("tf:units"); localStorage.removeItem("tf-admin"); localStorage.setItem("tf:sport", JSON.stringify("ski")); if (l) localStorage.setItem("tf:skiLayers2", l); } catch {} }, layersWas); }
       if (bad.length) throw new Error(bad.join(" · "));
     }, 300);
   }
