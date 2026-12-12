@@ -49,6 +49,14 @@ ok(n && n.no === "115" && /^Mountain base: \+2°C/.test(n.text) && !JA.test(n.te
 ok(parsePost(JSON.parse(F("niseko-115.json"))[0], Date.parse("2026-12-10T12:00:00Z")) === null, "last season's Niseko report dropped");
 ok(parsePost({ ...JSON.parse(F("niseko-115.json"))[0], title: { rendered: "Season start notice" } }, Date.parse("2026-03-31T12:00:00Z")) === null, "a Niseko post that isn't a numbered report is not shown");
 
+// English for Japanese-only lift and hut names (scripts/build-japan.mjs, 2026-12-12): only names made of numbers and
+// known words; a place name in kanji stays Japanese.
+{
+  const { enGloss } = await import("./build-japan.mjs");
+  const want = { "第1ペアリフト": "Pair lift No. 1", "第２リフト": "Lift No. 2", "第一リフト": "Lift No. 1", "避難小屋": "Emergency hut", "白鳥ヒュッテ": "", "神居尻山　避難小屋": "", "Kamui Gondola": "" };
+  for (const [ja, en] of Object.entries(want)) ok(enGloss(ja) === en, `name ${ja} -> "${enGloss(ja)}" (want "${en}")`);
+}
+
 // Emergency number by place (2026-12-10: the app said "call 911" in Japan): risk.js tfSOS, read without a page.
 {
   const w = {}, stub = { addEventListener() {}, createElement: () => ({}), head: { appendChild() {} }, body: { appendChild() {} }, querySelector: () => null };

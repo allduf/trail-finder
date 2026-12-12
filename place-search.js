@@ -91,8 +91,11 @@ ul.ps-hits:empty { display: none; }
   }
   // Komoot's Photon (also OpenStreetMap): forgiving with half names and missing accents ("Chic-Chocs" finds the
   // Réserve faunique des Chic-Chocs). Asked when Nominatim finds nothing in Canada.
+  // Names in English (or French), not only the local spelling: in Japan Photon's default is the Japanese name (2026-12-12,
+  // alex's trip). Photon falls back to the local name where OpenStreetMap has no English one.
+  const phLang = () => "&lang=" + (window.tfLang && window.tfLang.lang === "fr" ? "fr" : "en");
   async function photon(q, c) {
-    const j = await ask("pho", `https://photon.komoot.io/api/?limit=10&lat=${c.lat.toFixed(2)}&lon=${c.lng.toFixed(2)}&q=` + encodeURIComponent(q));
+    const j = await ask("pho", `https://photon.komoot.io/api/?limit=10&lat=${c.lat.toFixed(2)}&lon=${c.lng.toFixed(2)}${phLang()}&q=` + encodeURIComponent(q));
     return (j.features || []).filter((f) => !JUNK.test(f.properties.osm_key) && f.properties.name).map((f) => {
       const p = f.properties, e = p.extent, ll = f.geometry.coordinates;
       return { name: p.name, kind: kindOf(p.osm_value, p.type, p.osm_key), where: [[p.city, p.district, p.county].find((x) => x && x !== p.name), p.state, p.countrycode !== "CA" && p.country],
@@ -316,7 +319,7 @@ ul.ps-hits:empty { display: none; }
       if (liveCache.has(q)) return;
       liveCache.set(q, "asking");
       const c = map.getCenter(), inCa = c.lat > 41.5 && c.lat < 84 && c.lng > -141.1 && c.lng < -52.5;
-      ask("pho", `https://photon.komoot.io/api/?limit=12&lat=${c.lat.toFixed(2)}&lon=${c.lng.toFixed(2)}${inCa ? "&bbox=-141.1,41.6,-52.5,83.2" : ""}&q=` + encodeURIComponent(raw.trim()))
+      ask("pho", `https://photon.komoot.io/api/?limit=12&lat=${c.lat.toFixed(2)}&lon=${c.lng.toFixed(2)}${inCa ? "&bbox=-141.1,41.6,-52.5,83.2" : ""}${phLang()}&q=` + encodeURIComponent(raw.trim()))
         .then((j) => {
           const kept = [];
           const out = (j.features || []).filter((f) => { const p = f.properties; return p.name && !JUNK.test(p.osm_key) && !DROP_KIND.test(p.osm_value) && (!inCa || p.countrycode === "CA"); })

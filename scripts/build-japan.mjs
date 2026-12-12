@@ -16,6 +16,7 @@
 
 import { writeFileSync, mkdirSync, readdirSync, createReadStream, existsSync, rmSync, appendFileSync } from "node:fs";
 import { createInterface } from "node:readline";
+import { pathToFileURL } from "node:url";
 
 const root = new URL("../", import.meta.url);
 const OUT_W = new URL("out/jp/w/", root), OUT_C = new URL("out/jp/c/", root), PART = new URL("out/japan/", root);
@@ -26,8 +27,23 @@ const log = (...a) => console.log(...a);
 const tileOf = (lat, lon) => `${Math.floor(lat / TILE_LAT) * TILE_LAT}_${Math.floor(lon / TILE_LON) * TILE_LON}`;
 const campOf = (lat, lon) => `${Math.floor(lat / CAMP_DEG) * CAMP_DEG}_${Math.floor(lon / CAMP_DEG) * CAMP_DEG}`;
 
+// A Japanese-only name made only of numbers and these words gets an English one (2026-12-12, alex's trip: "第1リフト",
+// "避難小屋" on cards); anything else (a place name in kanji) stays Japanese. Longest words first.
+const KANJI_N = { 一: 1, 二: 2, 三: 3, 四: 4, 五: 5, 六: 6, 七: 7, 八: 8, 九: 9, 十: 10 };
+const JA_WORDS = [[/第\s*([0-9０-９]+|[一二三四五六七八九十])(?![一二三四五六七八九十])/g, (m, n) => ` No. ${KANJI_N[n] || n.replace(/[０-９]/g, (c) => String.fromCharCode(c.charCodeAt(0) - 0xfee0))} `],
+  [/ペアリフト/g, " pair lift "], [/トリプルリフト/g, " triple lift "], [/クワッドリフト|クワッド/g, " quad "], [/ゴンドラ/g, " gondola "],
+  [/ロープウェイ|ロープウエー|ロープウエイ/g, " ropeway "], [/リフト/g, " lift "], [/避難小屋/g, " emergency hut "], [/休憩所/g, " rest hut "],
+  [/小屋/g, " hut "], [/コース/g, " course "], [/[【】（）()\u3000]/g, " "]];
+export function enGloss(ja) {
+  let s = String(ja || "");
+  if (!/[\u3040-\u30ff\u4e00-\u9fff]/.test(s)) return "";
+  for (const [re, to] of JA_WORDS) s = s.replace(re, to);
+  if (/[^\x20-\x7e]/.test(s)) return "";
+  s = s.replace(/\s+/g, " ").trim().replace(/^No\. (\d+) (.+)$/, "$2 No. $1");
+  return s ? s[0].toUpperCase() + s.slice(1) : "";
+}
 function nameOf(t) {
-  const en = t["name:en"] || t["name:ja-Latn"] || t["name:ja_rm"] || "";
+  const en = t["name:en"] || t["name:ja-Latn"] || t["name:ja_rm"] || enGloss(t.name) || "";
   return { name: en || t.name || t["piste:name"] || t.ref || "", ja: en && t.name && t.name !== en ? t.name : "" };
 }
 
@@ -149,8 +165,8 @@ async function ingest(region, skiFile, relsFile, areasFile, pointsFile, roadsFil
     const id = p["@id"], pts = f.geometry.coordinates.map(([lon, lat]) => [lat, lon]);
     if (member.has(id)) ways.set(id, pts);
     if (p.aerialway && LIFT_KINDS.test(p.aerialway) && pts.length >= 2) {
-      const { name } = nameOf(p);
-      add({ k: "lift", id, n: name, kind: p.aerialway, g: pts.map(([a, b]) => [round(a), round(b)]), len: Math.round(metres(pts)),
+      const { name, ja } = nameOf(p);   // both, as the lift's sign shows the Japanese
+      add({ k: "lift", id, n: ja ? `${name} (${ja})` : name, kind: p.aerialway, g: pts.map(([a, b]) => [round(a), round(b)]), len: Math.round(metres(pts)),
         seats: p["aerialway:occupancy"] || "", cap: p["aerialway:capacity"] || "", dur: p["aerialway:duration"] || "", heated: p["aerialway:heating"] === "yes" ? 1 : 0, bubble: p["aerialway:bubble"] === "yes" ? 1 : 0 });
       nLifts++;
       continue;
@@ -314,7 +330,10 @@ async function finish() {
   if (w.bytes + c.bytes > 40e6) log(`::warning::Japan data is ${((w.bytes + c.bytes) / 1e6).toFixed(0)} MB, more than the 40 MB planned`);
 }
 
+// Run as a command (a test imports enGloss without running it).
 const [cmd, ...args] = process.argv.slice(2);
-if (cmd === "ingest") await ingest(...args);
-else if (cmd === "finish") await finish();
-else throw new Error("Use: ingest <region> <ski> <ski.opl> <areas> <points> <roads> | finish");
+if (import.meta.url === pathToFileURL(process.argv[1] || "").href) {
+  if (cmd === "ingest") await ingest(...args);
+  else if (cmd === "finish") await finish();
+  else throw new Error("Use: ingest <region> <ski> <ski.opl> <areas> <points> <roads> | finish");
+}
