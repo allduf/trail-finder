@@ -160,6 +160,9 @@ dialog.welc .welc-later { display: block; width: 100%; margin-top: 6px; font: in
   function close() {
     if (step === 3 && !pushDone && window.tfPushAsk && window.tfPushAsk.later) window.tfPushAsk.later();   // Skip or Not now on the notifications step
     set(KEY, true); set("tf:tipSeen", true);   // the small "New here?" tip says the same as step 3
+    // A new device: the first answer card (first-win.js) shows on its first 3 opens. Devices that used the app before
+    // never get it.
+    try { if (localStorage.getItem("tf:fw") == null) set("tf:fw", { n: 0 }); } catch {}
     const tip = document.getElementById("firstTip"); if (tip) tip.hidden = true;
     window.tfWelcome.pending = false;
     picked();   // Skip: the sport already showing
