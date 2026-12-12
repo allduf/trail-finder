@@ -64,6 +64,7 @@ enum NativeLayers {
         { NativePins() },
         { NativeSearch() },
         { NativeTools() },
+        { NativeTrailDiff() },   // NativeTrailDiff.swift: only the trails that changed come from the page
         { NativeUnder() },       // NativeUnder.swift: the page's own buttons over native 3D (this build can)
     ]
 }
