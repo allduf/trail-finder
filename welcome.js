@@ -117,6 +117,12 @@ dialog.welc .welc-sports button:active { transform: scale(.98); }
 dialog.welc .welc-sports .i { grid-row: span 2; font-size: 1.7rem; text-align: center; display: flex; justify-content: center; }
 dialog.welc h2 .welc-h-i { display: inline-flex; vertical-align: -3px; }
 dialog.welc .welc-sports b { font-size: 1.02rem; }
+dialog.welc .welc-sports button { grid-template-columns: 40px 1fr auto; min-height: 52px; }
+dialog.welc .welc-sports .i { grid-row: auto; }
+dialog.welc .welc-sports button[aria-pressed="true"] { border: 2px solid var(--accent); padding: 9px 11px; }
+dialog.welc .welc-mark { font-size: .75rem; font-weight: 800; background: var(--accent); color: #fff; border-radius: 8px; padding: 4px 8px; display: inline-flex; align-items: center; }
+dialog.welc .welc-mark.tick { padding: 4px 5px; }
+dialog.welc .welc-go:disabled { opacity: .45; cursor: default; }
 dialog.welc .welc-sports small { color: var(--muted); font-size: .82rem; line-height: 1.25; }
 dialog.welc .welc-pin { text-align: center; margin: 0 0 6px; line-height: 0; }
 dialog.welc:focus { outline: none; }
@@ -138,6 +144,8 @@ dialog.welc .welc-later { display: block; width: 100%; margin-top: 6px; font: in
   document.head.append(css);
 
   let dlg = null, sport = window.tfFirstSport || "mtb", step = 0;
+  const picks = [];   // step 0: the sports picked, main first
+  const tick = `<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>`;
   const lead = window.tfFirstSport;   // the season's sport is listed first on a new device; reopened, the usual order
   const canLocate = () => !!navigator.geolocation && !!document.getElementById("locate");
   // Last step, only for a sport with phone notifications on a device that can get them (notify.js, guarded: a stale
@@ -166,8 +174,12 @@ dialog.welc .welc-later { display: block; width: 100%; margin-top: 6px; font: in
     const top = `<div class="welc-top"><div class="welc-dots" aria-hidden="true">${Array.from({ length: n }, (_, i) => `<i class="${i <= at ? "on" : ""}"></i>`).join("")}</div><button type="button" class="welc-skip" data-skip>Skip</button></div>`;
     const w = WORDS[sport];
     if (step === 0) {
-      dlg.innerHTML = `${top}<h2>Welcome to Trail Finder</h2><p class="welc-lead">What are you out for? You can switch any time with the sport button on the map.</p>
-        <div class="welc-sports" role="list">${[...SPORTS].sort((a, b) => (b[0] === lead) - (a[0] === lead)).map(([id, icon, name, sub]) => `<button type="button" role="listitem" data-sport="${id}"><span class="i" aria-hidden="true">${ln(icon, 30)}</span><b>${name}</b><small>${sub}</small></button>`).join("")}</div>`;
+      // "What do you do?" (alex 2026-12-12, simpler first minutes): pick every sport you do; the first one picked is the
+      // main one, which the app opens on. The picks go first in the Sport menu and the sport row (tf:sportRecent).
+      dlg.innerHTML = `${top}<h2>What do you do?</h2><p class="welc-lead">Pick every sport you do. The app opens on your main one, near you. Change it any time with the sport button on the map.</p>
+        <div class="welc-sports" role="group" aria-label="Sports">${[...SPORTS].sort((a, b) => (b[0] === lead) - (a[0] === lead)).map(([id, icon, name]) => { const at = picks.indexOf(id); return `<button type="button" data-sport="${id}" aria-pressed="${at >= 0}" class="${at === 0 ? "main" : ""}"><span class="i" aria-hidden="true">${ln(icon, 28)}</span><b>${name}</b>${at === 0 ? `<span class="welc-mark">Main</span>` : at > 0 ? `<span class="welc-mark tick" aria-hidden="true">${tick}</span>` : ""}</button>`; }).join("")}</div>
+        <p class="welc-note">${picks.length > 1 ? "Tap a picked sport again to make it your main one." : "Pick one or more."}</p>
+        <button type="button" class="welc-go" data-cont ${picks.length ? "" : "disabled"}>Continue</button>`;
     } else if (step === 1) {
       dlg.innerHTML = `${top}<div class="welc-pin" aria-hidden="true"><svg viewBox="0 0 24 24" width="52" height="52"><path d="M12 2a7 7 0 0 0-7 7c0 5.2 7 13 7 13s7-7.8 7-13a7 7 0 0 0-7-7z" fill="#e03131"/><circle cx="12" cy="9" r="2.6" fill="#fff"/></svg></div><h2>See what's around you</h2><p class="welc-lead">${w.here}</p>
         <button type="button" class="welc-go" data-loc>Allow location</button><button type="button" class="welc-later" data-next>Not now</button>
@@ -232,13 +244,31 @@ dialog.welc .welc-later { display: block; width: 100%; margin-top: 6px; font: in
           if (sport === "mtb") setTimeout(() => document.querySelector('#peekQuick [data-q="new"]')?.click(), 400);
           return;
         }
-        if (b.dataset.sport) { pickSport(b.dataset.sport); step = canLocate() ? 1 : 2; render(); return; }
+        if (b.dataset.sport) {
+          // Not picked: add it (the first is the main one). Picked, not main: it becomes the main one. Main: unpicked.
+          const id = b.dataset.sport, at = picks.indexOf(id);
+          if (at < 0) picks.push(id); else if (at > 0) picks.splice(0, 0, ...picks.splice(at, 1)); else picks.shift();
+          render(); dlg.querySelector(`[data-sport="${id}"]`)?.focus({ preventScroll: true });
+          return;
+        }
+        if (b.dataset.cont != null && picks.length) {
+          // Every pick, main first, before the switch (winter.js adds the main one on top and redraws the Sport menu), kept
+          // with the account too.
+          set("tf:sportRecent", picks.slice()); window.dispatchEvent(new Event("tf:setting"));
+          pickSport(picks[0]);
+          step = canLocate() ? 1 : 2; render(); return;
+        }
         if (b.dataset.loc != null) { located = true; set("tf:track", true); document.getElementById("locate").click(); step = 2; render(); return; }
         if (b.dataset.next != null) { set("tf:track", false); step = 2; render(); }
       });
       document.body.append(dlg);
     }
-    if (force) { const sel = document.getElementById("sport"); sport = (sel && sel.value) || "mtb"; }
+    if (force) {
+      const sel = document.getElementById("sport"); sport = (sel && sel.value) || "mtb";
+      // Opened again (How it works): the sports picked before, the one open now as the main one.
+      let r = []; try { r = JSON.parse(localStorage.getItem("tf:sportRecent")) || []; } catch {}
+      picks.length = 0; picks.push(...[sport, ...(Array.isArray(r) ? r : [])].filter((x, i, l) => SPORTS.some((p) => p[0] === x) && l.indexOf(x) === i));
+    }
     step = 0; render();
     if (!dlg.open) dlg.showModal();
     dlg.focus({ preventScroll: true });   // not on Skip, which would show its focus ring
