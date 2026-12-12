@@ -154,6 +154,9 @@ body.sport-fish .leaflet-ridesPane-pane { display: none; }
 #fishPane details.fs-sec { border-top: 1px solid var(--line); padding: 0; }
 #fishPane details.fs-sec > summary { list-style: none; display: grid; grid-template-columns: 16px auto minmax(0, 1fr) 10px; align-items: center; gap: 8px; padding: 10px 0; margin: 0; font-size: .86rem; cursor: pointer; }
 #fishPane details.fs-sec > summary::-webkit-details-marker { display: none; }
+/* One flex item for "date, species" (two text pieces so each is translated): no gap before the comma, cut at the end. */
+#fishPane details.fs-sec > summary .fs-one, #fishPane details.fs-sec > summary .fs-one i { font-style: normal; }
+#fishPane details.fs-sec > summary .fs-one { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 #fishPane details.fs-sec > summary svg { color: ${ACC}; }
 #fishPane details.fs-sec > summary b { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 11em; }
 #fishPane details.fs-sec > summary span { font-weight: 600; color: var(--fg); text-align: right; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; display: flex; align-items: center; justify-content: flex-end; gap: 5px; }
@@ -2133,7 +2136,7 @@ html body #fishPane #fsToday #fsNow:not([hidden])::before { content: none; }
     if (!list.length) return "";
     return list.map(([w, d]) => {
       const r = w.r[0], when = /^\d{4}-\d\d-\d\d$/.test(r[0]) ? new Date(r[0] + "T12:00:00").toLocaleDateString(undefined, { month: "short", day: "numeric", ...(+r[0].slice(0, 4) !== new Date().getFullYear() ? { year: "numeric" } : {}) }) : r[0].replace(/ planned.*/, " (planned)");
-      return fold("stock", IC.fish, list.length > 1 || d > 0.3 ? `Stocked: ${w.n}` : "Stocked", `${esc(when)}${stocked.sp[r[1]] ? `<span>, ${esc(stocked.sp[r[1]].toLowerCase())}</span>` : ""}`, `${d > 0.3 ? `<p class="fs-note">${esc(w.n)}, ${fmtKm(d)} away.</p>` : ""}${releasesHtml(w)}`);
+      return fold("stock", IC.fish, list.length > 1 || d > 0.3 ? `Stocked: ${w.n}` : "Stocked", `<i class="fs-one">${esc(when)}${stocked.sp[r[1]] ? `<i>, ${esc(stocked.sp[r[1]].toLowerCase())}</i>` : ""}</i>`, `${d > 0.3 ? `<p class="fs-note">${esc(w.n)}, ${fmtKm(d)} away.</p>` : ""}${releasesHtml(w)}`);
     }).join("");
   }
   function releasesHtml(w) {

@@ -47,7 +47,8 @@
   // Still shown, and how strongly: 1 when new, down to 0.35 on its last day.
   const alive = (r) => { const k = kindOf(r.kind), a = ageDays(r); return k && a >= -0.1 && a < k.days; };
   const fade = (r) => { const k = kindOf(r.kind); return k ? Math.max(0.35, 1 - (0.65 * Math.max(0, ageDays(r))) / k.days) : 0; };
-  const agoText = (r) => { const d = Math.floor(Math.max(0, ageDays(r))); return d < 1 ? "today" : d === 1 ? "yesterday" : `${d} days ago`; };
+  // Calendar days on this phone, not 24 h steps: last evening's report read "today" (ADV bug hunt T10, 2026-12-11).
+  const agoText = (r) => { const a = new Date(r.created_at), n = new Date(); const d = Math.max(0, Math.round((new Date(n.getFullYear(), n.getMonth(), n.getDate()) - new Date(a.getFullYear(), a.getMonth(), a.getDate())) / DAY)); return d < 1 ? "today" : d === 1 ? "yesterday" : `${d} days ago`; };
   const dateText = (r) => new Date(r.created_at).toLocaleDateString(window.tfLang && window.tfLang.lang === "fr" ? "fr-CA" : undefined, { month: "short", day: "numeric" });
   // One line for a route's closure list and the native map's pin name.
   const label = (r) => `Rider report: ${kindOf(r.kind).label}, ${agoText(r)} (${dateText(r)})${r.road_name ? `, ${String(r.road_name).slice(0, 60)}` : ""}. Reported by riders, may be out of date`;
@@ -255,7 +256,7 @@
         const row = { kind: b.dataset.rr, lat: +o.lat.toFixed(5), lon: +o.lon.toFixed(5), road_name: o.road ? String(o.road()).slice(0, 120) || null : null, note: note.value.trim().slice(0, 280) || null };
         const r = await post(row);
         box.querySelectorAll("[data-rr]").forEach((x) => { x.disabled = false; x.removeAttribute("aria-pressed"); });
-        if (r === "queued") { note.value = ""; msg.textContent = "No signal: saved on this phone, it posts when you're back online."; return; }
+        if (r === "queued") { note.value = ""; msg.textContent = "No signal: saved on this phone, it posts when you're back online within 2 days."; return; }
         if (r) {
           // The daily limit (tf_road_room) shows as a row-level security refusal: ask it, so the message is the right one.
           const full = /row-level|policy/i.test(r) && acct.client ? await acct.client.rpc("tf_road_room").then((x) => x.data === false, () => false) : false;
@@ -276,11 +277,13 @@
     const road0 = o.road ? notesOf({ name: String(o.road() || ""), lat: o.lat, lon: o.lon }).length : 0;
     const sites = o.road ? loadNotes() : null;
     await load([o.lat - 0.5, o.lon - 0.5, o.lat + 0.5, o.lon + 0.5]);
-    if (box.isConnected) paint();
+    // Not over a note being typed or a report being confirmed (ADV bug hunt M10, 2026-12-11: a weak signal's slow read
+    // wiped the rider's note).
+    const busy = () => { const inp = box.querySelector(".rr-form input"), sure = box.querySelector(".rr-sure"); return (inp && inp.value) || (sure && !sure.hidden); };
+    if (box.isConnected && !busy()) paint();
     if (sites) {
       await sites;
-      const inp = box.querySelector(".rr-form input"), sure = box.querySelector(".rr-sure");
-      if (box.isConnected && notesOf({ name: String(o.road() || ""), lat: o.lat, lon: o.lon }).length !== road0 && !(inp && inp.value) && !(sure && !sure.hidden)) paint();
+      if (box.isConnected && notesOf({ name: String(o.road() || ""), lat: o.lat, lon: o.lon }).length !== road0 && !busy()) paint();
     }
   }
 
@@ -314,8 +317,10 @@
       const left = [], tried = new Set(q.map((x) => x.made));
       for (const { made, tries = 0, ...row } of q) {
         // A report older than its kind's days is dropped; one made a while ago says when it was seen.
+        // The server dates a report when it arrives, so one seen days ago would show as today's and send routes around
+        // it for 7 more days: after 2 days with no signal it is dropped (ADV bug hunt M8, 2026-12-11).
         const k = kindOf(row.kind);
-        if (!k || Date.now() - made > k.days * DAY) continue;
+        if (!k || Date.now() - made > Math.min(k.days, 2) * DAY) continue;
         const late = Date.now() - made > 30 * 60000 ? `(${new Date(made).toLocaleString(window.tfLang && window.tfLang.lang === "fr" ? "fr-CA" : "en-CA", { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" })}) ` : "";
         try {
           const { error } = await acct.client.from("road_reports").insert({ ...row, note: late || row.note ? (late + (row.note || "")).trim().slice(0, 280) : null });

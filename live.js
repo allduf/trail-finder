@@ -303,7 +303,7 @@ dialog.live .lv-pin { flex: none; }
   }
   // A group ride's riders: those with no contact first (easy to see), then nearest first.
   const byNear = (a, b) => (lost(b.p) - lost(a.p)) || ((a.km == null ? 1e9 : a.km) - (b.km == null ? 1e9 : b.km));
-  const awayText = (km) => (km == null ? "" : km < 1 ? `${Math.max(1, Math.round(km * 10)) * 100} m away` : `${km < 10 ? Math.round(km * 10) / 10 : Math.round(km)} km away`);
+  const awayText = (km) => (km == null ? "" : km < 0.95 ? `${Math.max(1, Math.round(km * 10)) * 100} m away` : `${km < 10 ? Math.round(km * 10) / 10 : Math.round(km)} km away`);
   // Which way a rider is from you, on the compass (8 points): "1.2 km NE".
   function dirOf(p) {
     const h = hereNow();
@@ -367,7 +367,7 @@ dialog.live .lv-pin { flex: none; }
     if (ride() && batteryOf(p)) bits.push(batteryOf(p));
     if (viaText(p)) bits.push(viaText(p));
     if (p.speed != null && p.speed > 1.5 && !stale(p)) bits.push(`${Math.round(p.speed * 3.6)} km/h`);
-    if (p.due) bits.push(late(p) ? `<span class="late">overdue by ${ago(p.due).replace(" ago", "")}</span>` : `back by ${clock(Date.parse(p.due))}`);
+    if (p.due) bits.push(late(p) ? `<span class="late">${ago(p.due) === "just now" ? "overdue" : `overdue by ${ago(p.due).replace(" ago", "")}`}</span>` : `back by ${clock(Date.parse(p.due))}`);
     return bits.join(" · ");
   }
   function draw() {
@@ -493,7 +493,7 @@ dialog.live .lv-pin { flex: none; }
     if (me) {
       const sent = lastSent ? `last sent ${ago(new Date(lastSent).toISOString())}` : "waiting for your location…";
       h += `<p class="lv-on">Sharing your location</p>
-        <p class="lv-note">Since ${clock(me.since)}, ${sent}. Stops by itself at ${clock(me.until)}${me.due ? `. Back by ${clock(me.due)}` : ""}.</p>
+        <p class="lv-note">Since ${clock(me.since)}, ${sent}${/…$/.test(sent) ? "" : "."} Stops by itself at ${clock(me.until)}${me.due ? `. Back by ${clock(me.due)}` : ""}.</p>
         ${sendErr ? `<p class="lv-err">${esc(sendErr)}</p>` : ""}
         <p>${R ? "Send this link to your group. Each rider who opens it and taps Join the group ride shows on the map too." : "Send this link to the people who should see you:"}</p>
         <div class="lv-row"><button type="button" class="lv-btn" data-a="send">↗ Send the link</button><button type="button" class="lv-btn" data-a="copy">Copy</button></div>
