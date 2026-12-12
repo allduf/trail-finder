@@ -45,6 +45,9 @@
     // What the colours and the stripes mean, and the treeline estimate (marked av-native in winter.js), in the
     // page's language.
     const notes = [...c.querySelectorAll("#avMore > p.av-native")].map(txt).filter(Boolean);
+    // The page's colour key (ul.av-legend: each rating's colour, plain and striped, and its words), so native 3D shows
+    // what the colours and stripes mean even where the page's keys are hidden under it (2026-12-11 audit, N2).
+    const key = [...c.querySelectorAll("#avMore ul.av-legend > li")].map((li) => { const i = li.querySelectorAll("i"); return { c: i[0] ? i[0].style.backgroundColor : "", s: darkOf(i[1]), t: txt(li) }; }).filter((x) => x.t && x.c);
     return JSON.stringify({
       on: true, title: where,
       // The day the ratings and colours are for, when the forecast has several (the page's pressed day).
@@ -52,7 +55,7 @@
       // The card's own words, in the page's language (scripts/i18n/fr-native-avalanche.txt).
       words: { avy: T("Avalanche"), more: T("Full forecast"), tap: T("Tap for what the colours mean"), hide: T("Hide"), show: T("Show") },
       warn: [...c.querySelectorAll(".av-warn")].map(txt).filter(Boolean),
-      bands, line: txt(c.querySelector(".av-line")), notes,
+      bands, line: txt(c.querySelector(".av-line")), notes, key,
       // The bottom of the page's own colour keys over the map (#skBars, winter.js), in points from the screen's top:
       // the native card (or its hidden chip) sits right under them (alex 2026-11-25). 0: none showing.
       below: keysBottom(),
@@ -64,6 +67,9 @@
   // The page's own This spot HTML, put in a hidden box on the page so the French words go in as on the page, then read
   // row by row. Colours come from the HTML's own styles (Avalanche Canada's danger colours, the slope and terrain colours).
   const styleOf = (el, k) => (el ? (el.style.getPropertyValue(k) || "").trim() : "");
+  // A chip striped for a problem aspect (winter.js STRIPES: the band's colour with stripes of its darker shade): that
+  // darker shade, so the native chip is striped the same way ("" for a plain one; older builds ignore it).
+  const darkOf = (el) => { const m = el && /(#[0-9a-f]{3,8}|rgba?\([^)]*\))/i.exec(el.style.backgroundImage || ""); return m ? m[1] : ""; };
   function spotRows(root) {
     const rows = [];
     const add = (r) => { if (r.t || r.d) rows.push(r); };
@@ -73,7 +79,7 @@
       else if (cl.contains("av-warn") || cl.contains("sk-warn")) add({ k: "warn", t: txt(el) });
       else if (cl.contains("sk-check")) add({ k: "check", t: txt(el.querySelector("b")), s: txt(el.querySelector("span")), c: styleOf(el, "--c") });
       else if (cl.contains("sk-stats")) add({ k: "stats", d: [...el.children].map((x) => ({ t: txt(x.querySelector("b")), s: txt(x.querySelector("span")), c: styleOf(x, "--c") })) });
-      else if (cl.contains("sk-spotdays")) add({ k: "days", d: [...el.children].map((x) => { const ch = x.querySelector(".av-chip"); return { n: txt(x.querySelector("span")), t: txt(ch), c: styleOf(ch, "background-color"), f: styleOf(ch, "color") }; }) });
+      else if (cl.contains("sk-spotdays")) add({ k: "days", d: [...el.children].map((x) => { const ch = x.querySelector(".av-chip"); return { n: txt(x.querySelector("span")), t: txt(ch), c: styleOf(ch, "background-color"), f: styleOf(ch, "color"), s: darkOf(ch) }; }) });
       else if (cl.contains("av-prob")) {
         const body = el.querySelector(":scope > div");
         add({ k: "prob", t: txt(body && body.querySelector("b")), off: cl.contains("off"), d: body ? [...body.querySelectorAll(":scope > p")].map(txt).filter(Boolean) : [] });
@@ -81,7 +87,7 @@
       else if (tag === "P") {
         const a = el.querySelector("a[href^='http']"), ch = el.querySelector(".av-chip");
         if (a && txt(a) === txt(el)) add({ k: "link", t: txt(a), u: a.href });
-        else if (ch) add({ k: "chip", t: txt(el), c: styleOf(ch, "background-color"), f: styleOf(ch, "color") });
+        else if (ch) add({ k: "chip", t: txt(el), c: styleOf(ch, "background-color"), f: styleOf(ch, "color"), s: darkOf(ch) });
         else add({ k: cl.contains("sk-note") ? "note" : "p", t: txt(el) });
         if (a && txt(a) !== txt(el)) add({ k: "link", t: txt(a), u: a.href });   // a link inside a sentence: its own row too
       } else add({ k: "p", t: txt(el) });
