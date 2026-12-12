@@ -1,0 +1,677 @@
+# Last app texts still in English (Friday burn 2026-12-12): found by loading the built French and flagging every
+# quoted text in the app's scripts that came back unchanged. Place names, source titles, Avalanche Canada terrain-class
+# (ATES) wording (waits for an exact Avalanche Canada French pass) and admin-only screens are left as they are.
+Not found ||| Introuvable
+Signing in… ||| Connexion…
+Your data is ready ( ||| Vos données sont prêtes (
+KB). Photo links in it work for 7 days. ||| Ko). Les liens des photos qu'elles contiennent fonctionnent pendant 7 jours.
+Almost done: check ||| Presque terminé : vérifiez
+Sign in to have ||| Connectez-vous pour avoir
+Alpine path ||| Sentier alpin
+Read here more simply: ask again later for a smarter read. ||| Lu ici plus simplement : redemandez plus tard pour une lecture plus fine.
+Couldn't find “ ||| Introuvable : «
+Something went wrong ( ||| Un problème est survenu (
+What's there ||| Ce qu'il y a là
+A tour ||| Une sortie
+The loam forecast only goes ||| La prévision du loam ne va que
+No trail likely in prime loam ||| Aucun sentier probablement en loam idéal
+Riding areas ||| Secteurs de vélo
+Nordic trails ||| Pistes de ski de fond
+Show all ||| Tout afficher
+Grade 1 is paved, 5 is the roughest. Tap one for its gas stops, camps and Plan it for my bike ||| Le niveau 1 est asphalté, le 5 est le plus accidenté. Touchez-en un pour ses postes d'essence, ses campings et Planifier pour ma moto
+Your start ||| Votre départ
+No rides yet. Tap a trail on the map and then ||| Aucune sortie pour l'instant. Touchez un sentier sur la carte, puis
+From Alberta Parks, BC Parks, Parks Canada and Ontario Parks, checked ||| Selon Alberta Parks, BC Parks, Parcs Canada et Parcs Ontario, vérifié
+Bear spray ||| Chasse-ours
+Spares: tube, tire plugs, derailleur hanger for each bike, brake pads ||| Pièces de rechange : chambre à air, mèches de réparation, patte de dérailleur pour chaque vélo, plaquettes de frein
+Pot, lighter × 2, mug, spoon ||| Chaudron, briquet × 2, tasse, cuillère
+Bottles or a hydration pack: 2 to 3 L ||| Bouteilles ou sac d'hydratation : 2 à 3 L
+Riding shorts ( ||| Cuissards de vélo (
+Pump track ||| Pumptrack
+BMX track ||| Piste de BMX
+Lift-served, says ||| Accès par remontée, selon
+MTB trail ||| Sentier de vélo de montagne
+Also mapped as ||| Aussi cartographié comme
+Ski line ||| Ligne de ski
+No cabin yet: everything else works without one. Tap a cabin (the brown dots) on the map and then ||| Aucun refuge pour l'instant : tout le reste fonctionne sans. Touchez un refuge (les points bruns) sur la carte, puis
+Cabin details ||| Détails du refuge
+Park beside ||| Stationner à côté de
+No mapped tours start near the cabin. Tap the slopes around it on the map for their angle and avalanche terrain, or draw one with Plan a tour. ||| Aucune sortie cartographiée ne part près du refuge. Touchez les pentes autour sur la carte pour leur inclinaison et leur terrain avalancheux, ou tracez-en une avec Planifier une sortie.
+Plan to do ||| Prévu
+Tap one for its slopes and today's avalanche check. ★ the ones you plan to do: they go in your lines for this trip and in your trip plan. ||| Touchez-en une pour ses pentes et la vérification avalanche du jour. Mettez une ★ à celles que vous prévoyez faire : elles vont dans vos lignes pour ce voyage et dans votre plan de voyage.
+Repair kit: skin glue/straps, binding parts, pole splint, tape ||| Trousse de réparation : colle et sangles de peaux, pièces de fixation, attelle de bâton, ruban adhésif
+Phone charged + power bank (cold drains it) ||| Cellulaire chargé + batterie externe (le froid la vide)
+Goggles: snow or strong wind in the forecast ||| Lunettes de ski : neige ou vent fort prévus
+Skin wax ||| Cire à peaux
+L of fuel ||| L de combustible
+Water bottles + a thermos ||| Bouteilles d'eau + un thermos
+Toilet paper ||| Papier de toilette
+Way in: via ||| Accès : par
+Gear: avalanche beacons, shovels, probes, first aid ||| Équipement : DVA, pelles, sondes, premiers soins
+Camper stop ||| Halte pour VR
+Listed for bikes ||| Inscrit pour les vélos
+Park page ||| Page du parc
+A trail ||| Un sentier
+Forecast now ||| Prévision actuelle
+No clear daylight hours ||| Aucune heure de jour dégagée
+The top ||| Le sommet
+Clear sky ||| Ciel dégagé
+Freezing level ||| Isotherme zéro
+Height goes up, time goes right. The strip under the chart says where ||| La hauteur monte, le temps va vers la droite. La bande sous le graphique indique où
+Compass is rough (± ||| Boussole approximative (±
+Finding you… (the line starts at the middle of the map until then) ||| Recherche de votre position… (la ligne part du centre de la carte d'ici là)
+Leases and dispositions in the Green Area have their own rules. ||| Les baux et les aliénations dans la zone verte ont leurs propres règles.
+Public land (terres du domaine de l'État) ||| Terres du domaine de l'État
+Outside the province's public land plan (PATP, MERN): private, municipal or federal land. ||| Hors du plan d'affectation du territoire public (PATP, MERN) : terre privée, municipale ou fédérale.
+Outside NB Natural Resources' Crown lands: private or other government land. ||| Hors des terres de la Couronne de Ressources naturelles N.-B. : terre privée ou d'un autre gouvernement.
+Outside Nova Scotia Natural Resources' Crown lands: private or other government land. ||| Hors des terres de la Couronne de Ressources naturelles de la Nouvelle-Écosse : terre privée ou d'un autre gouvernement.
+Crown land ( ||| Terre publique (
+The Crown granted this land away, so it's private (or leased). ||| La Couronne a cédé cette terre : elle est donc privée (ou louée).
+BC Parks e-bike policy (2019) ||| Politique de BC Parks sur les vélos électriques (2019)
+No bikes ||| Pas de vélos
+No e-bikes ||| Pas de vélos électriques
+Mapped as closed to e-bikes ( ||| Cartographié comme fermé aux vélos électriques (
+Mapped as open to e-bikes ( ||| Cartographié comme ouvert aux vélos électriques (
+Mapped as open to motorbikes ( ||| Cartographié comme ouvert aux motos (
+Alberta Parks lists e-bikes on this trail ( ||| Alberta Parks indique les vélos électriques sur ce sentier (
+Alberta Parks allows bikes on this trail but not e-bikes ( ||| Alberta Parks permet les vélos sur ce sentier, mais pas les vélos électriques (
+Alberta Parks doesn't list this trail for bikes ( ||| Alberta Parks n'indique pas ce sentier pour les vélos (
+Banff National Park lists this trail for pedal-assist e-bikes (up to 500 W, assist stops at 32 km/h). Other e-bikes stay on paved roads. ||| Le parc national Banff indique ce sentier pour les vélos à assistance au pédalage (jusqu'à 500 W, assistance coupée à 32 km/h). Les autres vélos électriques restent sur les routes asphaltées.
+Banff National Park: e-bikes only on the trails Parks Canada lists (Legacy Trail, Sundance, Tunnel Bench, Brewster Creek, Redearth, Great Divide and a few more), not this one. ||| Parc national Banff : vélos électriques seulement sur les sentiers indiqués par Parcs Canada (Legacy Trail, Sundance, Tunnel Bench, Brewster Creek, Redearth, Great Divide et quelques autres), pas celui-ci.
+BC: Class 1 e-bikes may ride where bikes may (BC Parks, Recreation Sites and Trails BC, towns like Whistler), unless a sign says no. ||| C.-B. : les vélos électriques de classe 1 peuvent rouler là où les vélos le peuvent (BC Parks, Sites et sentiers récréatifs de la C.-B., villes comme Whistler), sauf si un panneau l'interdit.
+Class 2 and 3 count as motor vehicles. ||| Les classes 2 et 3 comptent comme des véhicules à moteur.
+Quebec has no province-wide e-bike rule for trails: each Sépaq park, regional park and bike centre sets its own (Mont-Sainte-Anne allows pedal-assist e-bikes, for one). Look for the trail network's rules or ask at the entrance. ||| Le Québec n'a pas de règle provinciale sur les vélos électriques dans les sentiers : chaque parc de la Sépaq, parc régional et centre de vélo fixe la sienne (le Mont-Sainte-Anne permet par exemple les vélos à assistance au pédalage). Cherchez les règles du réseau ou informez-vous à l'entrée.
+Alberta Parks (Kananaskis, Bragg Creek, Canmore): pedal-assist e-bikes (no throttle, up to 500 W, assist stops at 32 km/h) may ride every designated trail where bikes are allowed. ||| Alberta Parks (Kananaskis, Bragg Creek, Canmore) : les vélos à assistance au pédalage (sans accélérateur, jusqu'à 500 W, assistance coupée à 32 km/h) peuvent rouler sur tous les sentiers désignés où les vélos sont permis.
+Chironomid pupa under an indicator, a foot off the bottom ||| Pupe de chironome sous un indicateur, à un pied du fond
+Balanced leech (black, maroon) ||| Sangsue équilibrée (noire, bordeaux)
+Damsel nymph along the weed edge ||| Nymphe de demoiselle le long des herbiers
+Scud or bloodworm, slow strip ||| Gammare ou ver de vase, récupération lente
+Stonefly or pheasant tail nymph ||| Nymphe de perle ou pheasant tail
+Elk hair caddis or parachute Adams in the evening ||| Elk hair caddis ou Adams parachute en soirée
+Egg pattern behind spawning salmon ||| Imitation d'œuf derrière les saumons en fraie
+Small spinner (Mepps #1-2, Panther Martin) ||| Petite cuillère tournante (Mepps no 1-2, Panther Martin)
+Small jerkbait or minnow plug ||| Petit jerkbait ou poisson-nageur
+Float and jig (pink or black) ||| Flotteur et jig (rose ou noir)
+Single salmon egg or roe under a float ||| Œuf de saumon ou rogue sous un flotteur
+Krill or shrimp under a float ||| Krill ou crevette sous un flotteur
+Small flatfish or spoon on a long line, 1.5-3 km/h ||| Petit Flatfish ou cuillère sur une longue ligne, 1,5-3 km/h
+Leech or woolly bugger on a full sinking line ||| Sangsue ou woolly bugger sur une soie plongeante
+Deeper with a downrigger or lead core ||| Plus creux avec un descendeur ou une ligne plombée
+Egg pattern under an indicator ||| Imitation d'œuf sous un indicateur
+Skated dry (bomber) for summer fish ||| Mouche sèche patinée (bomber) pour les poissons d'été
+Stonefly nymph ||| Nymphe de perle
+Rolled muddler or fry pattern ||| Rolled muddler ou imitation d'alevin
+Chernobyl ant or hopper ||| Chernobyl ant ou sauterelle
+Stimulator or golden stone ||| Stimulator ou golden stone
+Egg or flesh fly behind spawners ||| Mouche œuf ou chair derrière les géniteurs
+Clouser minnow on the beach ||| Clouser minnow depuis la plage
+Small spinner ||| Petite cuillère tournante
+Small spoon ||| Petite cuillère
+Minnow plug near rocky shores ||| Poisson-nageur près des rives rocheuses
+Roe under a float ||| Rogue sous un flotteur
+Small spoon or wedding band in lakes ||| Petite cuillère ou wedding band dans les lacs
+Streamer (grey ghost, muddler) after ice-out ||| Streamer (grey ghost, muddler) après la fonte des glaces
+Elk hair caddis or Adams ||| Elk hair caddis ou Adams
+Small leech or woolly bugger ||| Petite sangsue ou woolly bugger
+Ant or beetle ||| Fourmi ou coléoptère
+Small spinner (Mepps #0-1) ||| Petite cuillère tournante (Mepps no 0-1)
+Small jig ||| Petit jig
+Small spoon on a long line ||| Petite cuillère sur une longue ligne
+Tip-up with bait close to shore ||| Brimbale avec appât près de la rive
+Caddis or PMD dry in the evening ||| Mouche sèche caddis ou PMD en soirée
+Mouse pattern after dark ||| Imitation de souris à la nuit tombée
+Small swimbait ||| Petit swimbait
+Minnow plug or spoon at dusk ||| Poisson-nageur ou cuillère au crépuscule
+Big streamer on a full sinking line after ice-out ||| Gros streamer sur une soie plongeante après la fonte des glaces
+Big streamer over rocky shoals ||| Gros streamer au-dessus des hauts-fonds rocheux
+Heavy spoon (Williams, Little Cleo) cast at ice-out ||| Cuillère lourde (Williams, Little Cleo) lancée à la fonte des glaces
+Blade bait jigged deep ||| Lame vibrante animée en profondeur
+Spoon or Lyman plug shallow after ice-out ||| Cuillère ou poisson-nageur Lyman en surface après la fonte des glaces
+Downrigger or lead core 15-30 m with a spoon or dodger ||| Descendeur ou ligne plombée à 15-30 m avec une cuillère ou un dodger
+Spoon over shoals ||| Cuillère au-dessus des hauts-fonds
+Egg and flesh behind kokanee spawning ||| Œuf et chair derrière les kokanis en fraie
+Large plug or spoon (Lyman, Apex) ||| Gros poisson-nageur ou cuillère (Lyman, Apex)
+Slow: 1.5-2.5 km/h ||| Lent : 1,5-2,5 km/h
+Downrigger to their depth ||| Descendeur à leur profondeur
+Clouser or baitfish fly near the surface ||| Clouser ou mouche poisson-appât près de la surface
+Big intruder swung ||| Gros intruder balancé
+Spin-N-Glo or roe in rivers ||| Spin-N-Glo ou rogue en rivière
+Cut-plug herring or anchovy ||| Hareng ou anchois en cut-plug
+Flasher plus hoochie or spoon, 60-150 ft on the downrigger ||| Flasher et hoochie ou cuillère, 60-150 pi au descendeur
+Cut-plug or whole herring in a teaser head ||| Hareng en cut-plug ou entier dans une tête teaser
+Pink or chartreuse Clouser on the beach ||| Clouser rose ou chartreuse depuis la plage
+Wool head or flash fly, fast strip ||| Mouche tête de laine ou flash fly, récupération rapide
+Blue Fox or Mepps spinner ||| Cuillère tournante Blue Fox ou Mepps
+Pink jig under a float ||| Jig rose sous un flotteur
+Herring strip ||| Lanière de hareng
+Flasher plus hoochie shallow, 20-60 ft ||| Flasher et hoochie peu profond, 20-60 pi
+Bucktail fly at the surface ||| Mouche bucktail en surface
+Pink, chum and sockeye ||| Rose, kéta et rouge
+Small pink hoochie behind a flasher, slow ||| Petit hoochie rose derrière un flasher, lentement
+Wet fly (Green Machine, Bomber dry, Undertaker) ||| Mouche noyée (Green Machine, Bomber sèche, Undertaker)
+Smelt streamer (grey ghost) ||| Streamer éperlan (grey ghost)
+Most salmon rivers are fly only: check the rules ||| La plupart des rivières à saumon sont à la mouche seulement : vérifiez les règles
+Small spoon for landlocked salmon ||| Petite cuillère pour la ouananiche
+Streamer or small spoon near the surface after ice-out ||| Streamer ou petite cuillère près de la surface après la fonte des glaces
+Small spinner (#0-1) ||| Petite cuillère tournante (no 0-1)
+Small bead-head nymph (#14-18) ||| Petite nymphe à tête de bille (no 14-18)
+Small dry when they rise ||| Petite mouche sèche quand ils gobent
+Tiny jig ||| Très petit jig
+Jig and minnow (1/4-3/8 oz) ||| Jig et méné (1/4-3/8 oz)
+Blade bait (Vib-E) ||| Lame vibrante (Vib-E)
+Worm harness (crawler) behind a bottom bouncer ||| Harnais à ver (lombric) derrière un bottom bouncer
+Live or dead minnow on a slip-bobber ||| Méné vivant ou mort sous un flotteur coulissant
+Leech on a slip-bobber ||| Sangsue sous un flotteur coulissant
+Crawler harness at 1.5-2.5 km/h ||| Harnais à lombric à 1,5-2,5 km/h
+Shad Rap or Reef Runner along breaklines ||| Shad Rap ou Reef Runner le long des cassures
+Tip-up or dead stick with a minnow, near the bottom ||| Brimbale ou canne fixe avec un méné, près du fond
+Popper or diver in shallow weeds ||| Popper ou leurre plongeant dans les herbiers peu profonds
+Daredevle spoon ||| Cuillère Daredevle
+Swimbait or jerkbait ||| Swimbait ou jerkbait
+Tip-up with a dead smelt or cisco ||| Brimbale avec un éperlan ou un cisco mort
+Glide bait or big swimbait ||| Glide bait ou gros swimbait
+Figure-8 at the boat every cast ||| Un huit au bateau à chaque lancer
+Sucker on a quick-strike rig (where allowed) ||| Meunier sur un montage quick-strike (là où c'est permis)
+Big crankbait along breaklines ||| Gros crankbait le long des cassures
+Popper at dusk ||| Popper au crépuscule
+Topwater (Pop-R, walking bait) ||| Leurre de surface (Pop-R, walking bait)
+Bunny leech ||| Bunny leech
+Wacky-rigged stick bait (Senko) ||| Stick bait en montage wacky (Senko)
+Hollow-body frog over pads ||| Grenouille souple au-dessus des nénuphars
+Texas-rigged creature bait in cover ||| Creature bait en montage texan dans les abris
+Small popper or foam spider ||| Petit popper ou araignée en mousse
+Small jig and twister (1/32-1/16 oz) under a float ||| Petit jig et twister (1/32-1/16 oz) sous un flotteur
+Worms, cut bait or chicken liver on the bottom, at night ||| Vers, appât coupé ou foie de poulet sur le fond, la nuit
+Fraser: eulachon, lamprey or salmon roe on a barbless hook, heavy bottom rig ||| Fraser : eulakane, lamproie ou rogue de saumon sur un hameçon sans ardillon, montage de fond lourd
+Dough ball ||| Boulette de pâte
+Herring, salmon belly or octopus on a circle hook, anchored on the bottom ||| Hareng, ventre de saumon ou pieuvre sur un hameçon circulaire, ancré sur le fond
+Chironomids, leeches and scuds are the main food ||| Chironomes, sangsues et gammares sont la nourriture principale
+BC and Alberta ban live fish as bait, and many trout waters are bait-banned. Ontario baitfish can't leave their Bait Management Zone. Quebec bans live baitfish. Check the Rules line. ||| La C.-B. et l'Alberta interdisent les poissons vivants comme appât, et beaucoup d'eaux à truite interdisent les appâts. En Ontario, les poissons-appâts ne peuvent pas quitter leur zone de gestion des appâts. Le Québec interdit les poissons-appâts vivants. Vérifiez la ligne Règles.
+Fishing route ||| Itinéraire de pêche
+One creek ||| Un ruisseau
+Only the fish go in the trip, never where you caught them. Save a catch on the map keeps the spot in your private Fishing log. ||| Seuls les poissons vont dans le voyage, jamais l'endroit où vous les avez pris. Enregistrer une prise sur la carte garde l'endroit dans votre Journal de pêche privé.
+Catches on our ||| Prises pendant notre
+Life jacket or PFD for each person on board ( ||| Gilet de sauvetage ou VFI pour chaque personne à bord (
+Speed limit ||| Limite de vitesse
+BC coastal launches ||| Mises à l'eau côtières de la C.-B.
+Stocked in the last 30 days ||| Ensemencé dans les 30 derniers jours
+Stocked in the last 3 years ||| Ensemencé dans les 3 dernières années
+Walk-in or hike-in water ||| Plan d'eau accessible à pied
+Crown land: public ||| Terre publique
+Tide station ||| Station marégraphique
+National park: Parks Canada permit ||| Parc national : permis de Parcs Canada
+Quebec zec: daily fee ||| Zec du Québec : droit quotidien
+Wildlife reserve or Quebec park: access fee ||| Réserve faunique ou parc du Québec : droit d'accès
+Hidden spot notes ( ||| Notes d'endroits cachés (
+This water ||| Ce plan d'eau
+From Quebec's fishing regulations ( ||| Selon la réglementation de pêche du Québec (
+From Ontario's fishing regulations summary ( ||| Selon le résumé des règlements de pêche de l'Ontario (
+From the BC Freshwater Fishing Regulations Synopsis ( ||| Selon le résumé des règlements de pêche en eau douce de la C.-B. (
+Tidal waters: Pacific Fishery Management Area ||| Eaux à marée : zone de gestion des pêches du Pacifique
+Quebec fishing ||| Pêche au Québec
+BC Digital Road Atlas and forest roads ||| BC Digital Road Atlas et chemins forestiers
+A pond ||| Un étang
+Riders say ||| Selon les cyclistes
+Cat skiing ||| Ski en dameuse
+Cat-ski area ||| Secteur de ski en dameuse
+Heli-ski area ||| Secteur d'héliski
+The operator's guides run their own snow safety program. ||| Les guides de l'entreprise ont leur propre programme de sécurité nivale.
+All operations ||| Toutes les entreprises
+Prices, dates and trips change every season: check the operator's website before you book. ||| Les prix, les dates et les sorties changent chaque saison : vérifiez le site de l'entreprise avant de réserver.
+Crown land where the province allows a commercial ||| Terre publique où la province permet une activité commerciale
+Heli cat ||| Héliski et dameuse
+Like: Garibaldi Lake, 2 nights ||| Par exemple : Garibaldi Lake, 2 nuits
+Wall faces ||| Orientation de la paroi
+Parks Canada, posted ||| Parcs Canada, affiché le
+Heights and the snow at the top aren't available right now ||| Les altitudes et la neige au sommet ne sont pas disponibles pour le moment
+Little or no snow at the top ( ||| Peu ou pas de neige au sommet (
+The trail on the map starts ||| Le sentier sur la carte commence
+The trails on the map end ||| Les sentiers sur la carte se terminent
+My hike ||| Ma randonnée
+Hunting trip ||| Voyage de chasse
+Where's camp? Tap the map where you'll camp, then ||| Où est le camp? Touchez la carte là où vous camperez, puis
+Camp here ||| Camper ici
+Couldn't read the zone's seasons right now (no signal?). Open ||| Impossible de lire les saisons de la zone pour le moment (pas de signal?). Ouvrez
+The other ||| L'autre
+Add one to put it with the trip's walks (map, offline, GPX). ||| Ajoutez-en un pour le mettre avec les marches du voyage (carte, hors ligne, GPX).
+Game bags ||| Sacs à gibier
+Gear: first aid, bear spray, headlamps ||| Équipement : premiers soins, chasse-ours, lampes frontales
+Provincial park ||| Parc provincial
+Protected area ||| Aire protégée
+Recreation area ||| Aire de loisirs
+ZEC (controlled harvesting zone) ||| Zec (zone d'exploitation contrôlée)
+Public land run by a local association: hunting is usually allowed in season once you register at the ZEC's entry station and pay the daily fee. Some ZECs have their own seasons (see Seasons). ||| Territoire public géré par une association locale : la chasse y est habituellement permise en saison une fois inscrit au poste d'accueil de la zec et le droit quotidien payé. Certaines zecs ont leurs propres saisons (voir Saisons).
+Conservation area ||| Aire de conservation
+Wilderness area ||| Zone de nature sauvage
+Rules vary from park to park: many parks don't allow hunting, some allow it in season outside campgrounds and trails. Check the park's own rules. ||| Les règles varient d'un parc à l'autre : bien des parcs interdisent la chasse, certains la permettent en saison hors des campings et des sentiers. Vérifiez les règles du parc.
+Deer zone ||| Zone de cerf
+Moose area ||| Secteur d'orignal
+Western redcedar ||| Thuya géant
+Western hemlock ||| Pruche de l'Ouest
+Mountain hemlock ||| Pruche subalpine
+Hybrid spruce ||| Épinette hybride
+Engelmann spruce ||| Épinette d'Engelmann
+White spruce ||| Épinette blanche
+Black spruce ||| Épinette noire
+Sitka spruce ||| Épinette de Sitka
+Lodgepole pine ||| Pin tordu
+Shore pine ||| Pin tordu côtier
+Ponderosa pine ||| Pin ponderosa
+Whitebark pine ||| Pin à écorce blanche
+Subalpine fir ||| Sapin subalpin
+Amabilis fir ||| Sapin gracieux
+Grand fir ||| Sapin grandissime
+Western larch ||| Mélèze occidental
+Alpine larch ||| Mélèze subalpin
+Trembling aspen ||| Peuplier faux-tremble
+Black cottonwood ||| Peuplier de l'Ouest
+Paper birch ||| Bouleau à papier
+Red alder ||| Aulne rouge
+Bigleaf maple ||| Érable à grandes feuilles
+Grazing lease ||| Bail de pâturage
+Grazing permit ||| Permis de pâturage
+Cultivation permit ||| Permis de culture
+Hay permit ||| Permis de foin
+BC draw-only hunts ||| Chasses par tirage au sort de la C.-B.
+Clear where you're over 1.5 km from any road: likely fewer hunters that far ||| Clair là où vous êtes à plus de 1,5 km de toute route : probablement moins de chasseurs aussi loin
+BC only ||| C.-B. seulement
+Marshes, fens, bogs and swamps ||| Marais, fens, tourbières et marécages
+Forest: Alberta Wildfire fuel types ||| Forêt : types de combustibles d'Alberta Wildfire
+Hunting zone edge (MU, WMU, zone, GHA...) ||| Limite de zone de chasse (MU, WMU, zone, GHA...)
+Limited entry zone ||| Zone à accès limité
+No hunting ||| Chasse interdite
+Park: rules vary ||| Parc : les règles varient
+Reserve: ask first ||| Réserve : demandez d'abord
+Town: no shooting ||| Ville : tir interdit
+Vehicle closure ||| Fermeture aux véhicules
+Alberta Green Area: public forest ||| Zone verte de l'Alberta : forêt publique
+Property line (lot edge) ||| Limite de propriété (bord du lot)
+Quebec (cadastre), BC, New Brunswick and Nova Scotia: every lot. Ontario: original survey lots and concessions. Alberta: section grid. Lines are approximate: signs and fences on the ground rule. Tap a spot for the lot number. ||| Québec (cadastre), C.-B., Nouveau-Brunswick et Nouvelle-Écosse : chaque lot. Ontario : lots et concessions de l'arpentage d'origine. Alberta : grille des sections. Les lignes sont approximatives : les panneaux et les clôtures sur le terrain font foi. Touchez un endroit pour le numéro de lot.
+Downwind of the spot: game there can smell you ||| Sous le vent de l'endroit : le gibier peut vous sentir
+This phone rings these alarms even with Trail Finder closed, for the next ||| Ce téléphone sonne ces alarmes même quand Trail Finder est fermé, pour les prochains
+Freezing drizzle ||| Bruine verglaçante
+Freezing rain ||| Pluie verglaçante
+Snow grains ||| Neige en grains
+Thunderstorm, hail ||| Orage, grêle
+Your scent drifts ||| Votre odeur dérive
+Licences, tags and the exact rules are in the summary: always check it before you hunt. ||| Les permis, les étiquettes et les règles exactes sont dans le résumé : vérifiez-le toujours avant de chasser.
+Grizzly bear ||| Grizzli
+Wild sheep ||| Mouflon
+Hunters and animals taken a year, averaged over ||| Chasseurs et bêtes abattues par année, en moyenne sur
+Limited entry hunts in MU ||| Chasses à accès limité dans la MU
+LEH synopsis ||| Résumé des LEH
+Outfitter only ||| Pourvoirie seulement
+Public land ||| Terre publique
+Lease: ask first ||| Bail : demandez d'abord
+Government land ||| Terre gouvernementale
+Land can be private, Crown, First Nations or settlement land: check before you hunt. ||| Les terres peuvent être privées, publiques, des Premières Nations ou d'un établissement : vérifiez avant de chasser.
+Clear the square ||| Effacer le carré
+Tap again ||| Touchez de nouveau
+Saved, but ||| Enregistré, mais
+Early morning ||| Tôt le matin
+Weather loading… ||| Chargement de la météo…
+Yes, one picker ||| Oui, un seul sélecteur
+Showing only ||| Affiche seulement
+Find trails ||| Trouver des sentiers
+Search failed. ||| La recherche a échoué.
+No new trails here in the last ||| Aucun nouveau sentier ici depuis
+Check: Environment Canada's GEM model reads ||| Vérification : le modèle GEM d'Environnement Canada indique
+Street-level photo linked on the map ||| Photo au niveau de la rue liée sur la carte
+Tap one for its author and licence. ||| Touchez-en une pour son auteur et sa licence.
+Previous photo ||| Photo précédente
+Next photo ||| Photo suivante
+It has no bike tags yet. If it's a bike trail, adding ||| Il n'a pas encore d'étiquette vélo. Si c'est un sentier de vélo, ajouter
+GPS traces ||| Traces GPS
+First trace ||| Première trace
+Latest trace ||| Dernière trace
+Empty. Open a trail and tap ||| Vide. Ouvrez un sentier et touchez
+On: rings after ||| Activé : sonne après
+BC Wildfire map ||| Carte de BC Wildfire
+CWFIS fire map ||| Carte des feux du SCIFI
+BC Wildfire Service area restriction ||| Restriction de secteur du BC Wildfire Service
+Alberta fire control order ||| Ordonnance de contrôle des feux de l'Alberta
+Fire perimeter ||| Périmètre du feu
+BC Forest Tenure cut block ||| Bloc de coupe (tenure forestière de la C.-B.)
+Government roads ||| Routes gouvernementales
+Bike wash ||| Lave-vélo
+Loam index ||| Indice de loam
+Zoom in to colour more trails. ||| Zoomez pour colorer plus de sentiers.
+Retrying as 4 smaller squares. ||| Nouvel essai en 4 carrés plus petits.
+Trail names: loading ||| Noms des sentiers : chargement
+MTB route ||| Itinéraire de vélo de montagne
+Bike route ||| Itinéraire cyclable
+Hiking route ||| Itinéraire de randonnée
+Walking route ||| Itinéraire de marche
+Bike path ||| Piste cyclable
+Recent searches ||| Recherches récentes
+No unofficial trails ||| Aucun sentier non officiel
+No trails ||| Aucun sentier
+Unofficial trails: the ones mappers flagged come first, then trails with no bike tags (paths with no bike tags are grey). MTB tagged and official trails (club, park, ski or Recreation Sites and Trails BC) are left out. ||| Sentiers non officiels : ceux que les cartographes ont signalés d'abord, puis les sentiers sans étiquette vélo (les chemins sans étiquette vélo sont gris). Les sentiers étiquetés vélo de montagne et les sentiers officiels (club, parc, ski ou Sites et sentiers récréatifs de la C.-B.) sont exclus.
+Unofficial trails may be closed, private or not allowed: riding one is your decision and your risk. ||| Les sentiers non officiels peuvent être fermés, privés ou interdits : en rouler un relève de votre décision et de votre risque.
+Snow depth ||| Épaisseur de neige
+Please call an ambulance. ||| Appelez une ambulance, s'il vous plaît.
+Someone is injured. ||| Quelqu'un est blessé.
+There was an avalanche. Someone is buried. ||| Il y a eu une avalanche. Quelqu'un est enseveli.
+Our car is stuck in the snow. ||| Notre voiture est prise dans la neige.
+I don't speak Japanese. ||| Je ne parle pas japonais.
+Do you speak English? ||| Parlez-vous anglais?
+Camper van and driving ||| Fourgonnette aménagée et conduite
+May we sleep in our camper van here tonight? ||| Pouvons-nous dormir dans notre fourgonnette ici ce soir?
+Where can we park? ||| Où pouvons-nous stationner?
+Diesel, a full tank please. ||| Diesel, le plein s'il vous plaît.
+Regular gasoline, a full tank please. ||| Essence ordinaire, le plein s'il vous plaît.
+Is this road open? ||| Cette route est-elle ouverte?
+Do we need snow chains? ||| Faut-il des chaînes?
+Where can we empty our toilet tank? ||| Où pouvons-nous vider notre réservoir de toilette?
+Where can we get water? ||| Où pouvons-nous trouver de l'eau?
+Where is the toilet? ||| Où sont les toilettes?
+How much is it? ||| Combien ça coûte?
+Are tattoos OK? ||| Les tatouages sont-ils acceptés?
+Can we rent a towel? ||| Pouvons-nous louer une serviette?
+What time do you close? ||| À quelle heure fermez-vous?
+Two adult one-day lift passes, please. ||| Deux billets de remontée d'une journée pour adultes, s'il vous plaît.
+Is the backcountry gate open today? ||| La barrière vers l'arrière-pays est-elle ouverte aujourd'hui?
+We'd like to hand in our climbing plan. ||| Nous aimerions remettre notre plan d'ascension.
+What is the avalanche danger today? ||| Quel est le danger d'avalanche aujourd'hui?
+Is the top lift running? ||| La remontée du sommet fonctionne-t-elle?
+Thank you. ||| Merci.
+Excuse me / sorry. ||| Excusez-moi / désolé.
+Can I pay by card? ||| Puis-je payer par carte?
+Is there wifi? ||| Y a-t-il du Wi-Fi?
+Please write it down. ||| Écrivez-le, s'il vous plaît.
+Ambulance, fire, rescue ||| Ambulance, pompiers, secours
+Police (also mountain rescue) ||| Police (aussi secours en montagne)
+Japan Visitor Hotline (English, 24 h) ||| Japan Visitor Hotline (anglais, 24 h)
+In the Google Translate app: the camera reads signs and menus, Conversation listens to both of you. Download Japanese in the app before the trip so it works with no signal. ||| Dans l'appli Google Traduction : la caméra lit les panneaux et les menus, Conversation écoute les deux personnes. Téléchargez le japonais dans l'appli avant le voyage pour qu'il fonctionne sans signal.
+Furano ski resort ||| Station de ski Furano
+Opening dates and tickets ||| Dates d'ouverture et billets
+Opening dates, hours, lift status and tickets ||| Dates d'ouverture, heures, état des remontées et billets
+Standby / on hold ||| En attente
+Drag lift ||| Téléski
+Rope tow ||| Câble de remorque
+Magic carpet ||| Tapis magique
+No wait ||| Aucune attente
+Closed for the season: the resort's last lift report was ||| Fermé pour la saison : le dernier rapport des remontées de la station date du
+Usual hours ||| Heures habituelles
+From the gondola's timetable (checked ||| Selon l'horaire de la télécabine (vérifié le
+Opens again ||| Rouvre
+Link copied ||| Lien copié
+Checking loop ideas on the roads ( ||| Vérification d'idées de boucle sur les routes (
+Turn sharp ||| Tournez franchement
+Continue onto ||| Continuez sur
+Moto trip ||| Voyage à moto
+L more would cover it (estimate). ||| L de plus suffiraient (estimation).
+BC rec site ||| Site récréatif de la C.-B.
+Some of the route couldn't be checked (the server was busy). ||| Une partie de l'itinéraire n'a pas pu être vérifiée (le serveur était occupé).
+Photos from Wikipedia and Wikimedia Commons. ||| Photos de Wikipédia et de Wikimedia Commons.
+Where you sleep night ||| Où vous dormez la nuit
+Same as night ||| Comme la nuit
+Near the end of each day's route (the routes in order are the days). ||| Près de la fin de l'itinéraire de chaque jour (les itinéraires dans l'ordre sont les jours).
+Any bike ||| Toute moto
+Moto shop ||| Atelier de moto
+Rec site ||| Site récréatif
+Gate, fee or pass ||| Barrière, droit ou laissez-passer
+Basic campsite ||| Camping rustique
+Moto shop · repairs ||| Atelier de moto · réparations
+Booking required ||| Réservation obligatoire
+Can book ||| Réservation possible
+Flush toilets ||| Toilettes à chasse d'eau
+Pit toilets ||| Toilettes sèches
+No toilets ||| Pas de toilettes
+Fire pits ||| Foyers
+No fires ||| Feux interdits
+No tents ||| Tentes interdites
+Self serve ||| Libre-service
+No cash ||| Pas d'argent comptant
+Max stay ||| Séjour maximal
+Nearest gas ||| Essence la plus proche
+Remove point ||| Retirer le point
+Route points ( ||| Points de l'itinéraire (
+Show point ||| Afficher le point
+No signal, and a point is outside your saved offline maps. Save the area in Offline maps (with Adventure moto on) before you ride out of signal, then plan inside it. ||| Pas de signal, et un point est hors de vos cartes hors ligne enregistrées. Enregistrez le secteur dans Cartes hors ligne (avec Moto d'aventure activé) avant de sortir de la zone de signal, puis planifiez à l'intérieur.
+No signal: point ||| Pas de signal : point
+Forest road ||| Chemin forestier
+Bridge out ||| Pont coupé
+Québec 511 roadwork ||| Québec 511 : travaux routiers
+Québec 511 road conditions ||| Québec 511 : conditions routières
+City traffic: about + ||| Circulation en ville : environ +
+Little city traffic through ||| Peu de circulation en ville à travers
+Normal city traffic through ||| Circulation normale en ville à travers
+You chose to go around ||| Vous avez choisi de contourner
+Moto route ||| Itinéraire de moto
+Mapped gas stations are at most ||| Les postes d'essence cartographiés sont au plus à
+Gravel road ||| Chemin de gravier
+Dashed: a track (two-track). Solid: a gravel road. Your bike rides grade ||| Pointillé : une piste (deux traces). Plein : un chemin de gravier. Votre moto roule le niveau
+Crown lease (SK farm land) ||| Bail de la Couronne (terre agricole de la Sask.)
+The route's highest point ||| Point le plus haut de l'itinéraire
+BC inland ferries ||| Traversiers intérieurs de la C.-B.
+Ontario ferries ||| Traversiers de l'Ontario
+NL ferry services ||| Traversiers de T.-N.-L.
+None known. ||| Aucun connu.
+Plan it for my bike ||| Planifier pour ma moto
+All routes ||| Tous les itinéraires
+Trying loop ||| Essai de la boucle
+Try the map drawn by the phone itself: does it move smoother? ||| Essayez la carte dessinée par le téléphone lui-même : bouge-t-elle plus en douceur?
+Native map ||| Carte native
+Try the 3D map drawn by the phone itself: does it turn and tilt smoother? ||| Essayez la carte 3D dessinée par le téléphone lui-même : tourne-t-elle et s'incline-t-elle plus en douceur?
+Share canceled ||| Partage annulé
+Tap Pocket instead of locking the phone. ||| Touchez Poche au lieu de verrouiller le téléphone.
+Map faces the way you're going. Tap for north up ||| La carte suit votre direction. Touchez pour le nord en haut
+Unnamed trail ||| Sentier sans nom
+Junction here ||| Intersection ici
+Moto ride ||| Sortie à moto
+Turn around ||| Faites demi-tour
+You have arrived. Nice ride! ||| Vous êtes arrivé. Belle sortie!
+End of the route. Nice ride! ||| Fin de l'itinéraire. Belle sortie!
+Start a group ||| Créer un groupe
+Route doubles back ( ||| L'itinéraire revient sur ses pas (
+Other trails ||| Autres sentiers
+The official avalanche forecast, today and tomorrow: Considerable or more ||| La prévision officielle d'avalanche, aujourd'hui et demain : Considérable ou plus
+No new trails since ||| Aucun nouveau sentier depuis
+To ride trail ||| Sentier à rouler
+Sent to Trail Finder just now. ||| Envoyé à Trail Finder à l'instant.
+Last sent to Trail Finder ||| Dernier envoi à Trail Finder
+On for this phone, but your latest changes didn't reach Trail Finder ( ||| Activé sur ce téléphone, mais vos derniers changements ne se sont pas rendus à Trail Finder (
+On for this phone. ||| Activé sur ce téléphone.
+Couldn't turn on notifications ( ||| Impossible d'activer les notifications (
+Save the area on screen, or pick a square on the map, to use ||| Enregistrez le secteur à l'écran, ou choisissez un carré sur la carte, pour utiliser
+The map uses the Sharp outdoor style there. Saved on Satellite, it also keeps our own summer satellite photos (Esri's photos can't be saved). ||| La carte utilise le style Plein air net à cet endroit. Enregistrée sur Satellite, elle garde aussi nos propres photos satellite d'été (les photos d'Esri ne peuvent pas être enregistrées).
+That square is too big: it needs ||| Ce carré est trop grand : il faut
+This view is too big for one save ( ||| Cette vue est trop grande pour un seul enregistrement (
+Skiing: ski routes, the avalanche forecast, snow stations and the terrain for slope angles. ||| Ski : itinéraires de ski, prévision d'avalanche, stations de neige et terrain pour l'inclinaison des pentes.
+Fishing: the waters, fish, rules, stocking, launches and hidden spots, and the terrain for Route to a spot. ||| Pêche : plans d'eau, poissons, règles, ensemencements, mises à l'eau et endroits cachés, et le terrain pour Itinéraire vers un endroit.
+Moto: gas, camping, hot springs and ferries. ||| Moto : essence, camping, sources thermales et traversiers.
+You're offline: connect to save it. ||| Vous êtes hors ligne : connectez-vous pour l'enregistrer.
+The app is using ||| L'appli utilise
+This site is using ||| Ce site utilise
+Biggest square allowed ( ||| Plus grand carré permis (
+Recommended size, full detail ( ||| Taille recommandée, tous les détails (
+Tap Try again to pick up where it left off, or Delete ||| Touchez Réessayer pour reprendre où c'était rendu, ou Supprimer
+Mountain range ||| Chaîne de montagnes
+Ski area ||| Domaine skiable
+GPS point ||| Point GPS
+Took out ||| Retiré
+MTB Plan a route ||| Vélo de montagne : planifier un itinéraire
+Tap the next point. The route follows the trails between them. ||| Touchez le point suivant. L'itinéraire suit les sentiers entre les points.
+Tap more trails to add them, or ▶ Ride it. ||| Touchez d'autres sentiers pour les ajouter, ou ▶ Le rouler.
+In the order you tapped. ||| Dans l'ordre où vous les avez touchés.
+Pick trails ||| Choisir des sentiers
+Tap points ||| Toucher des points
+Shared route ||| Itinéraire partagé
+Thunderstorms, hail ||| Orages, grêle
+High / low, forecast for this point ||| Max. / min., prévision pour ce point
+Horse facilities ||| Installations pour chevaux
+Wheelchair toilet ||| Toilette accessible en fauteuil roulant
+Couldn't check BC Wildfire Service right now. Their ||| Impossible de vérifier le BC Wildfire Service pour le moment. Leur
+Could be snow up high: try Snow. ||| Possiblement de la neige en altitude : essayez Neige.
+Tacky, loamy ||| Collant, loameux
+No reports in the last ||| Aucun rapport depuis
+How was it? One tap posts it ||| C'était comment? Une touche le publie
+Couldn't check this ride for new trails ( ||| Impossible de vérifier les nouveaux sentiers de cette sortie (
+One stretch ||| Un tronçon
+Already saved ||| Déjà enregistré
+Download or Delete Your Account ||| Télécharger ou supprimer votre compte
+Avg km/h ||| Moy. km/h
+Max km/h ||| Max. km/h
+Location is blocked for this site. Allow location in your browser settings, then press Start again. ||| La localisation est bloquée pour ce site. Autorisez la localisation dans les réglages de votre navigateur, puis appuyez de nouveau sur Démarrer.
+Stop recording ||| Arrêter l'enregistrement
+Ride photo ||| Photo de la sortie
+Remove photo ||| Retirer la photo
+This browser won't let the page save rides (private window?). Rides can't be kept. ||| Ce navigateur ne permet pas à la page d'enregistrer les sorties (fenêtre privée?). Les sorties ne peuvent pas être gardées.
+One way ➤ (see the arrows) ||| Sens unique ➤ (voir les flèches)
+Taken back. ||| Retiré.
+Which one? ||| Lequel?
+Pick what it is, then confirm: it posts at this spot ||| Choisissez ce que c'est, puis confirmez : c'est publié à cet endroit
+Posted. A mistake? Tap “ ||| Publié. Une erreur? Touchez «
+Winter Restricted Area: opens or stays closed each day for artillery fire. Enter only when posted open, with a Winter Permit, photo ID and a park pass. ||| Zone d'accès restreint en hiver : ouverte ou fermée chaque jour selon les tirs d'artillerie. Entrez seulement quand elle est affichée ouverte, avec un permis d'hiver, une pièce d'identité avec photo et un laissez-passer de parc.
+Winter Prohibited Area: closed all winter and illegal to enter. Skier avalanches here could reach the highway, or the snow is kept untouched for avalanche forecasting. ||| Zone interdite en hiver : fermée tout l'hiver, y entrer est illégal. Les avalanches déclenchées par des skieurs ici pourraient atteindre la route, ou la neige est gardée intacte pour la prévision des avalanches.
+Today's open and closed areas aren't on the site yet ||| Les zones ouvertes et fermées d'aujourd'hui ne sont pas encore sur le site
+The Winter Permit System is off for the summer: it starts ||| Le système de permis d'hiver est suspendu pour l'été : il commence
+Today's status isn't posted yet (Parks Canada posts it about 7:30 am). Until then, every Winter Restricted Area and its parking is closed. ||| L'état d'aujourd'hui n'est pas encore affiché (Parcs Canada l'affiche vers 7 h 30). D'ici là, chaque zone d'accès restreint en hiver et son stationnement sont fermés.
+An Annual Winter Permit, a hut booking and an overnight parking permit (free, from Summit Station or 250-837-7500) are needed. ||| Il faut un permis d'hiver annuel, une réservation de refuge et un permis de stationnement de nuit (gratuit, à Summit Station ou au 250-837-7500).
+Sharing ride ||| Partage de la sortie
+Couldn't share just now ( ||| Partage impossible pour le moment (
+Private places ||| Lieux privés
+Added here ||| Ajouté ici
+Not shared. ||| Non partagé.
+No public avalanche bulletin here. ||| Aucune prévision publique d'avalanche ici.
+The nearest Japan Avalanche Network bulletins are for Niseko (SW Hokkaido) and Central Hokkaido, and may not match the snowpack here. ||| Les prévisions du Japan Avalanche Network les plus proches sont pour Niseko (sud-ouest d'Hokkaido) et le centre d'Hokkaido, et peuvent ne pas correspondre au manteau neigeux ici.
+None is included, so the snowpack has to be judged on site, which takes advanced avalanche training (Avalanche Skills Training 2 or more) or a guide. ||| Aucune n'est incluse : le manteau neigeux doit donc être évalué sur place, ce qui demande une formation avancée en avalanche (Avalanche Skills Training 2 ou plus) ou un guide.
+Rules, roads and closures change: check the sources before you go. This page doesn't replace avalanche training or the day's forecast. ||| Les règles, les routes et les fermetures changent : vérifiez les sources avant de partir. Cette page ne remplace pas une formation en avalanche ni la prévision du jour.
+Backcountry area ||| Secteur d'arrière-pays
+Trail camera ||| Caméra de chasse
+Tree stand ||| Mirador
+Bedding area ||| Aire de repos
+Game trail ||| Sentier de gibier
+Feeding area ||| Aire d'alimentation
+Bait site ||| Site d'appâtage
+Shed antlers ||| Bois tombés
+Your points ( ||| Vos points (
+Couldn't find you. Tap the map ||| Position introuvable. Touchez la carte
+Edit spot ||| Modifier l'endroit
+New spot ||| Nouvel endroit
+Edit point ||| Modifier le point
+Like “Gap jump” or “Creek water” ||| Par exemple « Saut de gap » ou « Eau du ruisseau »
+Like “North stand” ||| Par exemple « Mirador nord »
+Like “Tailout below the bridge” ||| Par exemple « Queue de fosse sous le pont »
+Like “Lunch spot with a view” ||| Par exemple « Dîner avec vue »
+Tap one or more. Saved as “ ||| Touchez-en un ou plusieurs. Enregistré comme «
+Pin shows ||| L'épingle montre
+Saving… (reading the weather, moon, flow and tide) ||| Enregistrement… (lecture de la météo, de la lune, du débit et de la marée)
+Mountain whitefish ||| Ménomini des montagnes
+Black crappie ||| Marigane noire
+Rock bass ||| Crapet de roche
+Channel catfish ||| Barbue de rivière
+Brown bullhead ||| Barbotte brune
+Lake sturgeon ||| Esturgeon jaune
+White sturgeon ||| Esturgeon blanc
+Common carp ||| Carpe commune
+Pacific halibut ||| Flétan du Pacifique
+Atlantic mackerel ||| Maquereau bleu
+Looking at the fish… up to 30 s ||| Analyse du poisson… jusqu'à 30 s
+Tap the right one. The AI can be wrong: check the regulations' fish ID guide before you keep a fish. ||| Touchez le bon. L'IA peut se tromper : vérifiez le guide d'identification des poissons des règlements avant de garder un poisson.
+No location ||| Aucune position
+Truck saved ✓ ||| Camion enregistré ✓
+Couldn't save ||| Enregistrement impossible
+Pressure trend ||| Tendance de la pression
+Your saved points are on the map. Tap to hide them ||| Vos points enregistrés sont sur la carte. Touchez pour les masquer
+Gentle ground ||| Terrain doux
+Skiing tour ||| Sortie de ski
+Slackcountry route ||| Itinéraire slackcountry
+Past the gate it's the backcountry. Everyone needs an avalanche transceiver, a probe and a shovel, and the training to use them. Read today's avalanche forecast first. ||| Passé la barrière, c'est l'arrière-pays. Chaque personne a besoin d'un DVA, d'une sonde et d'une pelle, et de la formation pour s'en servir. Lisez d'abord la prévision d'avalanche du jour.
+Today's avalanche forecast here ↗ ||| Prévision d'avalanche du jour ici ↗
+Whole trip ||| Tout le parcours
+Way back ||| Retour
+Steepness and aspect come from terrain tiles about 30 m apart, so short steeper rolls and cliffs don't show. This map doesn't replace avalanche training, the day's forecast or a guide. ||| L'inclinaison et l'orientation viennent de tuiles de terrain espacées d'environ 30 m : les courtes bosses plus raides et les falaises n'y paraissent donc pas. Cette carte ne remplace pas une formation en avalanche, la prévision du jour ni un guide.
+Outside the ski area: no ski patrol, no avalanche control. Avalanche gear and training needed. ||| Hors du domaine skiable : aucune patrouille, aucun contrôle des avalanches. Équipement et formation en avalanche nécessaires.
+Gate, way back and avalanche terrain ||| Barrière, retour et terrain avalancheux
+Smoke: the forecast reaches ||| Fumée : la prévision atteint
+Very little smoke the rest of the time. ||| Très peu de fumée le reste du temps.
+Smoke the whole time in the forecast. ||| Fumée pendant toute la prévision.
+Strava ride ||| Sortie Strava
+More to come: tap again. ||| Il y en a d'autres : touchez de nouveau.
+New snow ||| Neige fraîche
+Hunting spot ||| Endroit de chasse
+Open photo ||| Ouvrir la photo
+A few words about it? (optional) ||| Quelques mots à ce sujet? (facultatif)
+Who's going ||| Qui y va
+It's only a reminder: Trail Finder never contacts anyone for you. ||| C'est seulement un rappel : Trail Finder ne contacte jamais personne pour vous.
+Who shares ||| Qui partage
+Saving offline… ||| Enregistrement hors ligne…
+Keep the app open until it's done. ||| Gardez l'appli ouverte jusqu'à la fin.
+Saved offline ||| Enregistré hors ligne
+Not saved offline any more (it was deleted from Offline maps). Save it again for no signal. ||| N'est plus enregistré hors ligne (supprimé des Cartes hors ligne). Enregistrez-le de nouveau pour quand il n'y a pas de signal.
+Added you to the group as ||| Vous a ajouté au groupe comme
+Alpine hut ||| Refuge alpin
+Under 0.62 mi ||| Moins de 0,62 mi
+Search places named “ ||| Chercher les lieux nommés «
+No place named “ ||| Aucun lieu nommé «
+Ski find ||| Recherche ski
+Approach trail ||| Sentier d'approche
+Nordic trail ||| Piste de ski de fond
+Snowshoe trail ||| Sentier de raquette
+Snowmobile trail ||| Sentier de motoneige
+Ski run ||| Piste de ski
+Resort off-piste ||| Hors-piste de la station
+Riders' avalanche reports aren't on the site yet (they're collected every 2 hours). ||| Les rapports d'avalanche des usagers ne sont pas encore sur le site (ils sont recueillis toutes les 2 heures).
+No avalanche forecast here right now. ||| Aucune prévision d'avalanche ici pour le moment.
+Recent avalanches (forecaster) ||| Avalanches récentes (prévisionniste)
+Not groomed ||| Non damé
+Snowmobiles when ||| Motoneiges quand
+Wood stove ||| Poêle à bois
+Propane heater ||| Chaufferette au propane
+Gas heater ||| Chaufferette au gaz
+Very difficult ||| Très difficile
+Hok skis ||| Skis Hok
+Booking recommended ||| Réservation recommandée
+Hut page ↗ ||| Page du refuge ↗
+Route photo ||| Photo de l'itinéraire
+Very windy ||| Très venteux
+Light wind ||| Vent faible
+Poor: in the cloud ||| Mauvais : dans les nuages
+The top is in the cloud ||| Le sommet est dans les nuages
+Good: above the clouds ||| Bon : au-dessus des nuages
+Flat light ||| Lumière plate
+Wind-blown new snow: soft in places, slabs on lee slopes ||| Neige fraîche soufflée : molle par endroits, plaques sur les pentes sous le vent
+Melt-freeze crust likely: hard in the morning, softer in the sun ||| Croûte de regel probable : dure le matin, plus molle au soleil
+BC Recreation Sites and Trails ( ||| Sites et sentiers récréatifs de la C.-B. (
+Sépaq winter trails ( ||| Sentiers d'hiver de la Sépaq (
+Parks Canada trails ( ||| Sentiers de Parcs Canada (
+Unnamed route ||| Itinéraire sans nom
+Fewer details ▴ ||| Moins de détails ▴
+More details: avalanche check, slopes, forecast, weather ▾ ||| Plus de détails : vérification avalanche, pentes, prévision, météo ▾
+Terrain seen ||| Terrain vu
+Unnamed tour ||| Sortie sans nom
+The app couldn't reach ||| L'appli n'a pas pu joindre
+Straight across would be ||| En ligne droite, ce serait
+Next to no time on 30°+ slopes ||| Presque pas de temps sur des pentes de 30° et plus
+Leaves the usual skin track ( ||| Quitte la trace de montée habituelle (
+Keeps off ||| Évite
+This is a planning aid based on a terrain model (10 to 30 m) ||| C'est une aide à la planification fondée sur un modèle de terrain (10 à 30 m)
+This line ||| Cette ligne
+This tour ||| Cette sortie
+No danger rating ||| Aucun indice
+None of this bulletin's avalanche problems are ||| Aucun des problèmes d'avalanche de cette prévision n'est
+Snowmobile clubs and grooming ( ||| Clubs de motoneige et damage (
+This forecast expired ||| Cette prévision est expirée
+Avalanche forecast: Avalanche Canada, Japan Avalanche Network · Terrain: Mapzen Terrain Tiles ||| Prévision d'avalanche : Avalanche Canada, Japan Avalanche Network · Terrain : Mapzen Terrain Tiles
+Slope angle: Mapzen Terrain Tiles ||| Inclinaison des pentes : Mapzen Terrain Tiles
+Slope faces ||| Orientation des pentes
+Elevation bands (estimate): avalanche forecast areas, Mapzen Terrain Tiles ||| Bandes d'altitude (estimation) : régions de prévision d'avalanche, Mapzen Terrain Tiles
+Snow: Open-Meteo, snow level: Environment and Climate Change Canada ||| Neige : Open-Meteo, limite pluie-neige : Environnement et Changement climatique Canada
+Slope angle (FATMAP) ||| Inclinaison des pentes (FATMAP)
+Its name says it's a climb. ||| Son nom indique que c'est une montée.
+Its name says it's a descent. ||| Son nom indique que c'est une descente.
+The Nanaimo Mountain Bike Club calls the South Benson / Wolf Mountain network unsanctioned: the club has no land-use agreement there. ||| Le Nanaimo Mountain Bike Club qualifie le réseau South Benson / Wolf Mountain de non autorisé : le club n'y a pas d'entente d'utilisation du territoire.
+North Cowichan lists Mount Richards among its unsanctioned and unmaintained trail areas, for hiking and horse riding. ||| North Cowichan inscrit le mont Richards parmi ses secteurs de sentiers non autorisés et non entretenus, pour la randonnée et l'équitation.
+River Valley Cycling says a landowner closed access to this trail in July 2020 and asks riders to stay off it. ||| Selon River Valley Cycling, un propriétaire a fermé l'accès à ce sentier en juillet 2020 et demande aux cyclistes de ne pas l'emprunter.
+No connection. Try again in a moment. ||| Aucune connexion. Réessayez dans un instant.
+Start at Lake Louise handicap parking ||| Départ au stationnement pour personnes handicapées de Lake Louise
+Winter: Copernicus Sentinel-2 data 2026 (ESA), via ||| Hiver : données Copernicus Sentinel-2 2026 (ESA), via
+Winter: Copernicus Sentinel-2 data 2025-2026 (ESA) ||| Hiver : données Copernicus Sentinel-2 2025-2026 (ESA)
+Latest: contains modified Copernicus Sentinel data (ESA), via ||| Récentes : contient des données Copernicus Sentinel modifiées (ESA), via
+Mountains: Copernicus Sentinel-2 data 2025 (ESA) ||| Montagnes : données Copernicus Sentinel-2 2025 (ESA)
+Imagery © Esri, Maxar, Earthstar Geographics ||| Imagerie © Esri, Maxar, Earthstar Geographics
+Hard to see the slope and the way. ||| Difficile de voir la pente et le chemin.
+, and make your own decisions in the field. ||| , et prenez vos propres décisions sur le terrain.
+French: about 700 more texts, tips and notes now read in French. ||| Français : environ 700 textes, conseils et notes de plus s'affichent maintenant en français.
