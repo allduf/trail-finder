@@ -18,15 +18,15 @@
 
   // Kinds (build-japan.mjs campKind): colour, name, from which zoom, and what it means for a van.
   const KIND = {
-    m: { c: "#2f9e44", n: "Michi-no-eki (roadside station)", z: 8, what: "Free parking and 24 h toilets. They're rest stops: a rest or one night's sleep in the van is what most van travellers do, but camping isn't allowed (no chairs, tables, cooking or idling outside), and some stations forbid overnight stays or have a paid RV park." },
-    sa: { c: "#1971c2", n: "Expressway service or parking area", z: 9, what: "Only reachable from the expressway. Toilets 24 h; service areas also have food and often gas. Commonly used for a rest stop in the van." },
-    rv: { c: "#e8590c", n: "RV park", z: 8, what: "A paid overnight spot made for campervans (RVパーク), often with power and toilets. Usually booked ahead." },
-    cs: { c: "#a9743b", n: "Campsite", z: 10, what: "Many campsites close for the winter: check before you go." },
-    o: { c: "#c2255c", n: "Onsen or public bath", z: 10, what: "A hot spring or bath house: the van life shower. Usually ¥500 to ¥1,500; some don't allow tattoos." },
-    f: { c: "#495057", n: "Gas station", z: 12, what: "Many in the countryside close in the evening and on some holidays." },
-    l: { c: "#7048e8", n: "Coin laundry", z: 12, what: "" },
-    d: { c: "#5c940d", n: "Dump station", z: 10, what: "To empty a van's toilet or grey water." },
-    fe: { c: "#0c8599", n: "Ferry terminal", z: 8, what: "" },
+    m: { i: "pletter", c: "#2f9e44", n: "Michi-no-eki (roadside station)", z: 8, what: "Free parking and 24 h toilets. They're rest stops: a rest or one night's sleep in the van is what most van travellers do, but camping isn't allowed (no chairs, tables, cooking or idling outside), and some stations forbid overnight stays or have a paid RV park." },
+    sa: { i: "car", c: "#1971c2", n: "Expressway service or parking area", z: 9, what: "Only reachable from the expressway. Toilets 24 h; service areas also have food and often gas. Commonly used for a rest stop in the van." },
+    rv: { i: "truck", c: "#e8590c", n: "RV park", z: 8, what: "A paid overnight spot made for campervans (RVパーク), often with power and toilets. Usually booked ahead." },
+    cs: { i: "tent", c: "#a9743b", n: "Campsite", z: 10, what: "Many campsites close for the winter: check before you go." },
+    o: { i: "spring", c: "#c2255c", n: "Onsen or public bath", z: 10, what: "A hot spring or bath house: the van life shower. Usually ¥500 to ¥1,500; some don't allow tattoos." },
+    f: { i: "fuel", c: "#495057", n: "Gas station", z: 12, what: "Many in the countryside close in the evening and on some holidays." },
+    l: { i: "drop", c: "#7048e8", n: "Coin laundry", z: 12, what: "" },
+    d: { i: "trash", c: "#5c940d", n: "Dump station", z: 10, what: "To empty a van's toilet or grey water." },
+    fe: { i: "boat", c: "#0c8599", n: "Ferry terminal", z: 8, what: "" },
   };
   // The car ferries between Hokkaido and Honshu (operator sites checked 2026-10-30). Niigata–Otaru is the one for Hakuba.
   const FERRIES = [
@@ -115,8 +115,13 @@ dialog.cv-dlg .cv-small { font-size: .78rem; color: var(--muted); }
       const k = KIND[p.c];
       if (!k || z < k.z || !b.contains([p.lat, p.lon])) continue;
       const big = p.c === "m" || p.c === "rv" || p.c === "fe";
-      const m = L.circleMarker([p.lat, p.lon], { renderer, radius: (big ? 7 : 5) + (z >= 13 ? 1 : 0), color: selected === p ? "#ffe14d" : "#fff", weight: selected === p ? 3 : 2, fillColor: k.c, fillOpacity: 1 });
-      m.bindTooltip(esc(p.n || k.n), { direction: "top" });
+      // Each stop is its kind's pin (line icon in the kind's colour; alex 2026-12-12: "why in japan i still see dot?",
+      // "it is not clear what it is"), with its name beside it in 3D once zoomed in.
+      const side = (big ? 22 : 18) + (z >= 13 ? 2 : 0);
+      const m = window.tfPinDot
+        ? window.tfPinDot([p.lat, p.lon], { renderer, icon: k.i, c: k.c, side, on: selected === p, title: p.n || k.n, tfSub: k.n, label: p.n || "", labelZoom: 13 })
+        : L.circleMarker([p.lat, p.lon], { renderer, radius: (big ? 7 : 5) + (z >= 13 ? 1 : 0), color: selected === p ? "#ffe14d" : "#fff", weight: selected === p ? 3 : 2, fillColor: k.c, fillOpacity: 1 });
+      m.bindTooltip(esc(p.n || k.n), { direction: "top", offset: [0, -side / 2] });
       m.on("click", (e) => { L.DomEvent.stopPropagation(e); open(p); });
       layer.addLayer(m);
     }
@@ -165,7 +170,7 @@ dialog.cv-dlg .cv-small { font-size: .78rem; color: var(--muted); }
     ].filter(Boolean);
     const ferries = p.c === "fe" ? `<h3 style="margin:12px 0 4px;font-size:.9rem">Car ferries between Hokkaido and Honshu</h3><ul>${FERRIES.map(([n, r, u]) => `<li><a href="${u}" target="_blank" rel="noopener">${esc(n)} ↗</a>: ${esc(r)}</li>`).join("")}</ul><p class="cv-small">Book a camper van spot ahead in winter; times change with the season.</p>` : "";
     show(`<h2>${esc(p.n || k.n)}</h2>
-      <div class="cv-sub" style="--c:${k.c}"><i></i>${esc(k.n)}</div>
+      <div class="cv-sub" style="--c:${k.c}">${window.tfPin ? window.tfPin(k.i, { c: k.c, size: "sm" }) : "<i></i>"}${esc(k.n)}</div>
       ${k.what ? `<p>${esc(k.what)}</p>` : ""}
       ${rows.length ? `<dl>${rows.map(([a, b]) => `<dt>${esc(a)}</dt><dd>${esc(b)}</dd>`).join("")}</dl>` : ""}
       <div class="cv-acts">
@@ -190,7 +195,7 @@ dialog.cv-dlg .cv-small { font-size: .78rem; color: var(--muted); }
   (window.tfSkiKeyExtra = window.tfSkiKeyExtra || []).push(() => {
     if (!shownZone()) return "";
     const z = map.getZoom();
-    return Object.values(KIND).filter((k) => z >= k.z).map((k) => `<li><span class="sk-kic"><i style="display:inline-block;width:12px;height:12px;border-radius:50%;background:${k.c};box-shadow:0 0 0 2px #fff,0 0 0 3px #0003"></i></span>${esc(k.n)}</li>`).join("")
+    return Object.values(KIND).filter((k) => z >= k.z).map((k) => `<li><span class="sk-kic">${window.tfPin ? window.tfPin(k.i, { c: k.c, size: "sm" }) : `<i style="display:inline-block;width:12px;height:12px;border-radius:50%;background:${k.c}"></i>`}</span>${esc(k.n)}</li>`).join("")
       + `<li><span class="sk-kic"><i style="display:inline-block;width:22px;border-top:3px dashed #e03131;vertical-align:middle"></i></span>Road closed in winter</li>`;
   });
 

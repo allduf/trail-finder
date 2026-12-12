@@ -92,7 +92,8 @@ window.tfJmaParse = (list) => {
   };
   const deg = (a) => a[0] + a[1] / 60;
   const val = (o, k) => (o && Array.isArray(o[k]) && o[k][1] === 0 && o[k][0] != null ? o[k][0] : null);   // [value, quality flag 0 = good]
-  const colour = (cm) => cm >= 200 ? "#5f3dc4" : cm >= 100 ? "#1864ab" : cm >= 50 ? "#1c7ed6" : cm >= 10 ? "#74c0fc" : "#d0ebff";
+  // (dark enough for the pin's white snowflake: the light blues of the old dots hid it)
+  const colour = (cm) => cm >= 200 ? "#862e9c" : cm >= 100 ? "#5f3dc4" : cm >= 50 ? "#1864ab" : cm >= 10 ? "#1c7ed6" : "#5c7cfa";
   let selected = null;
   function draw() {
     layer.clearLayers();
@@ -104,9 +105,13 @@ window.tfJmaParse = (list) => {
       const ll = [deg(s.lat), deg(s.lon)];
       if (!b.contains(ll)) continue;
       const fresh = val(o, "snow24h");
-      const m = L.circleMarker(ll, { renderer, radius: z >= 10 ? 9 : 7, color: selected === id ? "#ffe14d" : "#fff", weight: selected === id ? 3 : 2, fillColor: colour(cm), fillOpacity: 1 });
+      // Each station is a snowflake pin in its depth's colour (alex 2026-12-12: "why in japan i still see dot?"), with its
+      // depth beside it in 3D once zoomed in.
+      const m = window.tfPinDot
+        ? window.tfPinDot(ll, { renderer, icon: "snow", c: colour(cm), side: z >= 10 ? 22 : 18, on: selected === id, title: s.enName, label: `${cm} cm`, labelZoom: 12 })
+        : L.circleMarker(ll, { renderer, radius: z >= 10 ? 9 : 7, color: selected === id ? "#ffe14d" : "#fff", weight: selected === id ? 3 : 2, fillColor: colour(cm), fillOpacity: 1 });
       // Zoomed in, each station keeps a short label (depth, and new snow in 24 h); further out, on hover only.
-      m.bindTooltip(z >= 11 ? `${cm} cm${fresh ? ` (+${fresh})` : ""}` : `${esc(s.enName)}: ${cm} cm${fresh ? `, +${fresh} cm in 24 h` : ""}`, { direction: "top", permanent: z >= 11, className: "jp-snow-tip" });
+      m.bindTooltip(z >= 11 ? `${cm} cm${fresh ? ` (+${fresh})` : ""}` : `${esc(s.enName)}: ${cm} cm${fresh ? `, +${fresh} cm in 24 h` : ""}`, { direction: "top", offset: [0, -(z >= 10 ? 11 : 9)], permanent: z >= 11, className: "jp-snow-tip" });
       m.on("click", (e) => { L.DomEvent.stopPropagation(e); open(id); });
       layer.addLayer(m);
     }

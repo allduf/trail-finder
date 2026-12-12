@@ -1438,8 +1438,14 @@ body:not(.sport-ski) details.legend.sk-key { display: none !important; }
       r.layers = routeLayers(r);
       r.layers.forEach((l) => skiLayer.addLayer(l));
     }
+    hutDots = new Map();
+    // Each hut is a small house pin (line-icons.js tfPinDot; alex 2026-12-12, Japan in Skiing 3D: "why in japan i still
+    // see dot?", "it is not clear what it is"); the nearest get the big house pin instead (drawHutPins).
     if (shown.has("hut")) for (const h of ski.huts || []) {
-      const m = L.circleMarker([h.lat, h.lon], { renderer: skiRenderer, radius: selected === h ? 9 : 6, color: "#fff", weight: 2, fillColor: HUT.color, fillOpacity: 1, label: h.name || "", labelZoom: 12.5 });
+      const ll = [h.lat, h.lon], o = { renderer: skiRenderer, label: h.name || "", labelZoom: 12.5, title: h.name || KIND[h.kind] || "Hut" };
+      const m = window.tfPinDot ? window.tfPinDot(ll, Object.assign(o, { icon: "hut", c: HUT.color, side: selected === h ? 20 : 16, on: selected === h }))
+        : L.circleMarker(ll, Object.assign(o, { radius: selected === h ? 9 : 6, color: "#fff", weight: 2, fillColor: HUT.color, fillOpacity: 1 }));
+      hutDots.set(h, m);
       m.bindTooltip(esc(h.name || "Hut"));
       m.on("click", (e) => tap(e, h));
       hutLayer.addLayer(m);
@@ -1475,6 +1481,7 @@ body:not(.sport-ski) details.legend.sk-key { display: none !important; }
   // over the webcam pins: Kees and Claire Hut's small dot was hidden under the Russet Lake webcam (alex 2026-10-30,
   // "There is huts missing!"). The dots stay under them (3D names and taps, and zoomed out).
   const HUT_PIN_ZOOM = 10, HUT_PIN_MAX = 80;
+  let hutDots = new Map();   // hut -> its small pin (drawSki)
   const hutPins = L.layerGroup();
   let hutGl = [];
   const HOUSE = `<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 1.5 1 7.6l1 1.2 1-.9V14.5h4v-4h2v4h4V7.9l1 .9 1-1.2z"/></svg>`;
@@ -1483,11 +1490,26 @@ body:not(.sport-ski) details.legend.sk-key { display: none !important; }
   function drawHutPins() {
     hutPins.clearLayers();
     hutGl.forEach((m) => m.remove()); hutGl = [];
-    if (sport !== "ski" || !ski || !shown.has("hut") || map.getZoom() < HUT_PIN_ZOOM) return;
+    // A hut with its big house pin hides its small one, so it never shows twice (CLAUDE.md: no doubles on screen).
+    const big = new Set();
+    const hideSmall = () => {
+      let changed = false;
+      hutDots.forEach((m, h) => {
+        const hide = big.has(h), o = m.options;
+        if (!o.pin3d || !!o.tfHidden === hide) return;
+        o.tfHidden = hide; o.opacity = o.fillOpacity = hide ? 0 : 1; changed = true;
+        m.redraw();
+      });
+      // (straight to the 3D map's pins, without copying every route line again as a restyle would)
+      if (changed && window.tf3dPins) window.tf3dPins();
+    };
+    if (sport !== "ski" || !ski || !shown.has("hut") || map.getZoom() < HUT_PIN_ZOOM) { hideSmall(); return; }
     // (the whole ground a tilted 3D map shows, on the computer and in native 3D alike, index.html tfSeen)
     const c = map.getCenter(), box = window.tfSeen ? window.tfSeen(0.2) : map.getBounds().pad(0.2), gl = window.trailMap3d;
     const near = (ski.huts || []).filter((h) => box.contains([h.lat, h.lon]))
       .map((h) => ({ h, d: map.distance(c, [h.lat, h.lon]) })).sort((a, b) => a.d - b.d).slice(0, HUT_PIN_MAX);
+    near.forEach(({ h }) => big.add(h));
+    hideSmall();
     for (const { h } of near) {
       const label = h.name || KIND[h.kind] || "Hut";
       const m = L.marker([h.lat, h.lon], { icon: L.divIcon({ className: "", html: hutPin(h), iconSize: [26, 32], iconAnchor: [13, 32] }), title: label, zIndexOffset: 1000 });
@@ -1628,7 +1650,7 @@ body:not(.sport-ski) details.legend.sk-key { display: none !important; }
     const line = (t) => `<li><span class="sk-kic"><i style="background:${t.dashArray ? `repeating-linear-gradient(90deg, ${t.color} 0 6px, transparent 6px 10px)` : t.color}"></i></span>${esc(t.label)}</li>`;
     const pin = (c, ic, label) => `<li><span class="sk-kic"><span class="sk-pin" style="background:${c}">${ic}</span></span>${esc(label)}</li>`;
     ul.innerHTML = Object.keys(TYPES).filter((k) => typeOn(k)).map((k) => line(TYPES[k])).join("")
-      + (shown.has("hut") ? `<li><span class="sk-kic"><span class="sk-kdot" style="background:${HUT.color}"></span></span>Huts, cabins and shelters (brown dots; brown house pins when zoomed in, “Book” when they must be booked ahead)</li>` : "")
+      + (shown.has("hut") ? `<li><span class="sk-kic">${window.tfPin ? window.tfPin("hut", { c: HUT.color, size: "sm" }) : `<span class="sk-kdot" style="background:${HUT.color}"></span>`}</span>Huts, cabins and shelters (small brown pins; big house pins when zoomed in, “Book” when they must be booked ahead)</li>` : "")
       + (shown.has("park") ? `<li><span class="sk-kic"><span class="sk-pin park" style="background:${PARK.color}">${pLetter()}</span></span>Trailhead parking</li>` : "")
       + (shown.has("tour") ? pin(START.color, "⛷", "Start of a camptocamp ski route") : "")
       + (shown.has("club") ? pin(CLUB.color, "❄", CLUB.label) : "")
