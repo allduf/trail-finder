@@ -144,7 +144,10 @@ button.btn.today-btn { width: 100%; margin: 4px 0 8px; }`;
     const src = window.tfSnowSrcAt ? window.tfSnowSrcAt(pts) : pts.map(() => "om");
     trails.forEach((t, i) => { t.snowSrc = src[i]; });
     renderGo(trails);
-    areas.filter((a) => a.el).forEach(fillLoam);
+    // No loam read anywhere: "Couldn't read the loam" above says it once, not "Loam not available" on every area too
+    // (alex 2026-12-12: never the same information twice on one screen).
+    const noneRead = !trails.some((t) => t.v != null);
+    areas.filter((a) => a.el).forEach((a) => fillLoam(a, noneRead));
   }
 
   function renderGo(trails) {
@@ -204,7 +207,7 @@ button.btn.today-btn { width: 100%; margin: 4px 0 8px; }`;
   }
 
   // An area's loam, snow and frozen ground, once the readings are in.
-  function fillLoam(a) {
+  function fillLoam(a, noneRead) {
     const snowed = a.trails.filter((t) => t.snow), frozen = a.trails.filter((t) => t.frozen);
     // The headline reads only trails not under snow or frozen: an area all under snow said "Prime · Loam 56" above
     // "126 of 132 trails likely under snow" (Fable MTB review, 2026-12-04).
@@ -215,7 +218,9 @@ button.btn.today-btn { width: 100%; margin: 4px 0 8px; }`;
     const loam = blocked ? `${blocked}${soonDay ? ` · <b>likely prime ${esc(soonDay.day)}</b>` : ""}` : mid == null ? "Loam not available" : prime.length ? `<b>${prime.length} of ${all.length} trails likely in prime loam</b> · middle ${mid}`
       : `${level(mid)[1]} · Loam ${mid}${soonDay ? ` · <b>likely prime ${esc(soonDay.day)}</b>` : ""}`;
     const n = a.trails.length, s = n > 1 ? "s" : "";
-    a.el.querySelector(".td-loam").innerHTML = `${dot(prime.length ? prime[0].v : mid)}${loam}`;
+    const lo = a.el.querySelector(".td-loam");
+    lo.innerHTML = `${dot(prime.length ? prime[0].v : mid)}${loam}`;
+    lo.hidden = !!noneRead && !all.length;
     a.el.dataset.loam = blocked ? "blocked" : mid == null ? "" : String(mid);
     const sn = a.el.querySelector(".td-snow"), fr = a.el.querySelector(".td-frozen"), icy = a.el.querySelector(".td-icy"), icyN = a.trails.filter((t) => t.icy).length;
     sn.hidden = !snowed.length;
