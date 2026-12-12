@@ -429,7 +429,9 @@
     // The up-high call's own model check, only where it says something the main one doesn't (models that disagree).
     const wxNote = wx[0] && window.tfWx ? window.tfWx.noteHtml(wx[0].w, { cls: "tdy-note" }) : "";
     const upNote = up && up.s && window.tfWx ? window.tfWx.noteHtml(up.s.w, { cls: "tdy-note" }) : "";
-    q(".tdy-notes").innerHTML = [].concat(S.note).filter(Boolean).map((n) => `<p class="tdy-note">${esc(n)}</p>`).join("") + wxNote
+    // When the weather was read (alex 2026-12-12: every condition shows its source and age; the source is in the note).
+    const readAt = err ? "" : `<p class="tdy-note">Weather read at ${esc(hm(new Date()))}.</p>`;
+    q(".tdy-notes").innerHTML = readAt + [].concat(S.note).filter(Boolean).map((n) => `<p class="tdy-note">${esc(n)}</p>`).join("") + wxNote
       + (upNote && upNote !== wxNote ? `<p class="tdy-note"><b>Up high:</b></p>${upNote}` : "");
   }
 

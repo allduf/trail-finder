@@ -105,6 +105,8 @@ export function doubleProblems({ min, words, max, rowWords }) {
   }
   // A double inside a bigger double is the same problem: only the biggest is named.
   const inBig = (f) => found.some((g) => g !== f && g.t.length > f.t.length && f.els.every((e) => g.els.some((b) => b.contains(e))));
-  const out = found.filter((f) => !inBig(f)).map((f) => `"${f.t.slice(0, 70)}${f.t.length > 70 ? "…" : ""}" is shown ${f.els.length} times${f.rows ? " (once on every row of a list)" : ""}`);
+  // Where each one is: the nearest box with an id, and the element itself (so the fix is quick to find).
+  const at = (e) => { const b = e.closest("[id]"); const c = (e.getAttribute("class") || "").trim().split(/\s+/)[0]; return `${b ? "#" + b.id + " " : ""}${e.tagName.toLowerCase()}${c ? "." + c : ""}`; };
+  const out = found.filter((f) => !inBig(f)).map((f) => `"${f.t.slice(0, 70)}${f.t.length > 70 ? "…" : ""}" is shown ${f.els.length} times${f.rows ? " (once on every row of a list)" : ""}: ${[...new Set(f.els.map(at))].join(", ")}`);
   return out.length > 4 ? [...out.slice(0, 4), `and ${out.length - 4} more`] : out;
 }

@@ -144,6 +144,13 @@ button.btn.today-btn { width: 100%; margin: 4px 0 8px; }`;
     const src = window.tfSnowSrcAt ? window.tfSnowSrcAt(pts) : pts.map(() => "om");
     trails.forEach((t, i) => { t.snowSrc = src[i]; });
     renderGo(trails);
+    // When the loam was read, under where it comes from (alex 2026-12-12: every condition shows its source and age).
+    if (vals.some((v) => v != null)) {
+      const r = document.createElement("span");
+      r.className = "td-read";
+      r.textContent = ` Loam read at ${new Date().toLocaleTimeString(window.tfLang && window.tfLang.lang === "fr" ? "fr-CA" : "en-CA", { hour: "numeric", minute: "2-digit" })}.`;
+      $("tdFrom").append(r);
+    }
     // No loam read anywhere: "Couldn't read the loam" above says it once, not "Loam not available" on every area too
     // (alex 2026-12-12: never the same information twice on one screen).
     const noneRead = !trails.some((t) => t.v != null);

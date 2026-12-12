@@ -14,7 +14,9 @@ Each is spelled out in its own section below.
 4. Every change reaches every device (website, iPhone with native 3D, Android) in the same round.
 5. Nothing takes more than 2 seconds, and everything is as fast as it can be.
 6. Avalanche ratings exactly as Avalanche Canada gives them.
-7. The same look and layout in every sport: line icons, no emoji, no debug text; a regrouping needs alex's OK.
+7. The same look and layout in every sport: line icons, no emoji, no debug text; a regrouping needs alex's OK. When a
+   look changes (pins, icons, colours, cards), it changes everywhere at once: every sport, every region (Canada, Japan
+   and any later one) and every layer, with a check so the old look can't come back.
 8. Each sport's most used feature is one tap from the map.
 9. Every condition shows its source and how old it is.
 10. All French is Canadian French, and avalanche French is Avalanche Canada's own.
@@ -92,6 +94,10 @@ Each is spelled out in its own section below.
   colours; clean empty, loading and error states; no typos.
 - Nothing meant for us shows to users or testers: no debug, test or placeholder text, no dev-only labels, no raw
   error codes or `undefined`/`NaN`/`null` in the interface.
+- One look everywhere (alex 2026-12-12: "make sure when we change things like that that it change it everywhere"):
+  a change of look (pins, icons, colours, cards) reaches every sport, every region (Canada, Japan, later ones) and
+  every layer in the same pull request, on the flat map, the web 3D map and native 3D, with a test that fails if the
+  old look shows anywhere (Japan Skiing 3D still had plain coloured dots after every other pin became a `tfPin`).
 - Keep it organized: menus, panels, settings and buttons grouped the same way in every sport and on every device, with
   no clutter or duplicate controls. A regrouping is a taste call: show alex before and after screenshots and ask first.
 - Check every changed screen at phone size before calling it done (see "Phone first").
