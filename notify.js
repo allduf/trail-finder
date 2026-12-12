@@ -48,8 +48,9 @@
   // The picked zones, Canada chunks too, each with its box.
   const pickedZones = (p) => !p ? [] : (p.zones.includes("all") ? ZONES : ZONES.filter((z) => p.zones.includes(z.id)))
     .concat(p.zones.filter(isCa).map((id) => ({ id, box: caBox(id) })));
-  // Names the regions picked: "All regions", the zones and the Canada groups.
-  const regionsText = (p) => [...(p.zones.includes("all") ? ["All regions"] : p.zones.filter((id) => !isCa(id)).map(zoneName)), ...caGroups(p).map((g) => g.n)].join(", ");
+  // Names the regions picked in a sentence: "all regions", or "A, B and C" (the zones, then the Canada groups).
+  const regionsList = (p) => [...(p.zones.includes("all") ? ["all regions"] : p.zones.filter((id) => !isCa(id)).map(zoneName)), ...caGroups(p).map((g) => g.n)].filter(Boolean);
+  const regionsSentence = (p) => { const r = regionsList(p); return r.length > 1 ? `${r.slice(0, -1).join(", ")} and ${r[r.length - 1]}` : r[0] || "your regions"; };
   // The bell lists only trails that appeared since the rider's last visit (alex): older ones never show.
   // tf:notifyVisit = { at: last time the app was open, prev: when the visit before that ended }. Kept on this device
   // only: saving it to the account on every visit would make each device's settings look newest.
@@ -125,6 +126,9 @@ dialog.notify .nt-other { margin: 4px 0 8px; }
 dialog.notify .nt-other summary::after { top: 7px; }
 dialog.notify .nt-none { margin: 0 0 6px; font-size: .9rem; color: var(--muted); }
 dialog.notify .nt-other summary { cursor: pointer; font-size: .86rem; font-weight: 700; color: var(--muted); padding: 6px 0; }
+dialog.notify h3.nt-sp { margin: 12px 0 2px; font-size: 1rem; font-weight: 700; text-transform: none; letter-spacing: 0; color: var(--fg); }
+dialog.notify:focus { outline: none; }
+dialog.notify #ntList > .nt-grp > .nt-sp { display: none; }
 dialog.notify .nt-hunt .nt-link { font: inherit; font-weight: 700; padding: 0; border: 0; background: none; color: var(--accent, #2f8f88); text-decoration: underline; cursor: pointer; }
 /* Save / Done stay in reach under the long region list */
 dialog.notify .nt-row { position: sticky; bottom: -18px; z-index: 1; margin: 10px -18px -18px; padding: 10px 18px 18px; background: var(--panel); box-shadow: 0 -1px 0 var(--line); }`;
@@ -136,6 +140,7 @@ dialog.notify .nt-row { position: sticky; bottom: -18px; z-index: 1; margin: 10p
 
   const box = document.createElement("dialog");
   box.className = "notify";
+  box.tabIndex = -1;
   box.innerHTML = `
 <h2>Notifications</h2>
 <div id="ntPick" hidden>
@@ -152,9 +157,8 @@ dialog.notify .nt-row { position: sticky; bottom: -18px; z-index: 1; margin: 10p
   <div id="ntPushRow" class="nt-pushrow" hidden><p id="ntPushRowText"></p><button type="button" class="go" id="ntPushGo">Turn on</button></div>
   <div id="ntAvy" class="nt-loam nt-avy" hidden><h3>Avalanche danger</h3><p id="ntAvyWhere"></p><ol id="ntAvyItems"></ol></div>
   <div id="ntFish" class="nt-loam nt-fish" hidden><h3>Fresh stocking</h3><p id="ntFishText"></p><ol id="ntFishItems"></ol></div>
-  <div id="ntLoam" class="nt-loam" hidden><h3>Prime loam, now and soon</h3><p id="ntLoamWhere"></p><ol id="ntLoamItems"></ol><h3 id="ntNewHead">New trails</h3></div>
-  <p id="ntWhere"></p>
-  <ol id="ntItems"></ol>
+  <div id="ntLoam" class="nt-loam" hidden><h3>Prime loam, now and soon</h3><p id="ntLoamWhere"></p><ol id="ntLoamItems"></ol></div>
+  <div id="ntNew" class="nt-new"><h3>New trails</h3><p id="ntNewWhere"></p><ol id="ntItems"></ol></div>
   <div class="nt-row"><button type="button" class="nt-link" id="ntEdit">Change regions</button><span><button type="button" id="ntAll">Mark all read</button> <button type="button" class="go" data-close>Done</button></span></div>
 </div>
 <button type="button" class="nt-x" data-close aria-label="Close">✕</button>`;
@@ -446,7 +450,12 @@ dialog.notify .nt-row { position: sticky; bottom: -18px; z-index: 1; margin: 10p
 
   // ---------- painting ----------
   function paint() {
-    const nNew = prefs() ? unread().length : 0, nLoam = loamUnread().length, nAvy = avyUnread().length, nFish = fishUnread().length, n = nNew + nLoam + nAvy + nFish;
+    // Only this sport's own alerts count (alex 2026-12-12, "I don't understand the notification": Skiing's You tab showed a
+    // red 1 for a new MTB trail). The other sports' alerts wait, with their count, in the box's "Alerts for other sports".
+    // Hunting, Adventure moto and Hiking have none of their own, so their bell counts the ones turned on there.
+    const c = counts(), n = c.own;
+    const any = !c.mtb && !c.ski && !c.fish;   // a sport with no alerts of its own names them all
+    const nNew = (c.mtb || any) && c.nNew, nLoam = (c.mtb || any) && c.nLoam, nAvy = (c.ski || any) && c.nAvy, nFish = (c.fish || any) && c.nFish;
     btn.innerHTML = `<span aria-hidden="true">🔔</span>${n ? `<span class="nt-count">${n > 99 ? "99+" : n}</span>` : ""}`;
     const parts = [nFish && `${nFish} fresh stocking${nFish > 1 ? "s" : ""}`, nAvy && `${nAvy} avalanche alert${nAvy > 1 ? "s" : ""}`, nNew && `${nNew} new trail${nNew > 1 ? "s" : ""}`, nLoam && `${nLoam} prime loam alert${nLoam > 1 ? "s" : ""}`].filter(Boolean);
     // Bike words only in MTB: the other sports' 🔔 holds their own alerts (alarms, avalanche, stocking).
@@ -454,6 +463,15 @@ dialog.notify .nt-row { position: sticky; bottom: -18px; z-index: 1; margin: 10p
     btn.title = parts.length ? parts.join(", ") : !bike ? "Notifications" : prefs() ? "No new trails" : "Get notified about new trails and prime loam";
     btn.setAttribute("aria-label", btn.title);
     if (box.open && !q("ntList").hidden) { paintList(); paintPushRow(); }
+  }
+  // Unread alerts per kind, how many the bell counts in the sport the app is in now (own), and how many wait in the box's
+  // "Alerts for other sports" (other).
+  function counts() {
+    const sp = sportNow(), nNew = prefs() ? unread().length : 0, nLoam = loamUnread().length, nAvy = avyUnread().length, nFish = fishUnread().length;
+    // Hunting, Adventure moto and Hiking have no alerts of their own: their bell counts the ones turned on there.
+    const own = sp === "mtb" ? nNew + nLoam : sp === "ski" ? nAvy : sp === "fish" ? nFish : nNew + nLoam + nAvy + nFish;
+    const mine = sp === "mtb" ? nNew + nLoam : sp === "ski" ? nAvy : sp === "fish" ? nFish : 0;   // in this sport's own part of the box
+    return { nNew, nLoam, nAvy, nFish, own, other: nNew + nLoam + nAvy + nFish - mine, mtb: sp === "mtb", ski: sp === "ski", fish: sp === "fish" };
   }
   // Canada groups the picker offers: the ones picked, then "Around you" and "Around where the map is" (outside the home
   // regions only, and not when a picked group already covers that spot). Filled in by paintPick, read by Save.
@@ -557,12 +575,14 @@ dialog.notify .nt-row { position: sticky; bottom: -18px; z-index: 1; margin: 10p
       const a = items[+b.dataset.l], t = b.dataset.j == null ? a : a.trails[+b.dataset.j];
       markLoamRead([a.key]);
       box.close();
+      toMtb();
       // center: the spot the Loam index was read at, so the trail's details show the same number.
       window.tfShowFound({ type: t.type || "w", items: t.ids.map((id) => ({ id })), name: t.name, kind: t.kind, center: window.L && t.c ? window.L.latLng(t.c[0], t.c[1]) : undefined });
     }));
   }
   function paintList() {
     paintList0();
+    paintOther();
     // Skiing and Fishing: their own alert off says so (the list would hold only the folded other sports), and the
     // button reads "Change alerts" (the regions are MTB's words).
     const sp = sportNow(), own = { ski: ["ntAvy", "Avalanche alerts are off."], fish: ["ntFish", "Fresh stocking alerts are off."] }[sp];
@@ -578,28 +598,38 @@ dialog.notify .nt-row { position: sticky; bottom: -18px; z-index: 1; margin: 10p
     q("ntEdit").textContent = p ? "Change regions" : "Pick regions";
     q("ntAll").hidden = !unread().length && !loamUnread().length && !avyUnread().length && !fishUnread().length;
     if (!newOn()) {
-      q("ntWhere").textContent = "New trail notifications are off.";
+      q("ntNewWhere").textContent = "New trail notifications are off.";
       q("ntItems").innerHTML = "";
       return;
     }
     if (!p) {
-      q("ntWhere").textContent = "Pick regions to hear about every new trail mapped there.";
+      q("ntNewWhere").textContent = "Pick regions to hear about every new trail mapped there.";
       q("ntItems").innerHTML = "";
       return;
     }
     const items = mine(), fresh = new Set(unread().map(keyOf));
-    const from = new Date(cutoff(p)).toLocaleDateString(undefined, { month: "short", day: "numeric" });
-    q("ntWhere").textContent = `${regionsText(p)} · new since ${visit && visit > p.since ? "your last visit" : "you turned this on"} (${from})`;
+    const from = new Date(cutoff(p)).toLocaleDateString(document.documentElement.lang || undefined, { month: "short", day: "numeric" });   // "11 déc." in French
+    // One plain sentence: what these are, where they come from, since when and where (was a run-on "region, region · new
+    // since your last visit (Dec 11)" that alex couldn't read, 2026-12-12).
+    q("ntNewWhere").textContent = `Trails first mapped on OpenStreetMap since ${visit && visit > p.since ? "your last visit" : "you turned this on"} (${from}), in ${regionsSentence(p)}.`;
     q("ntItems").innerHTML = items.length ? items.map((it, i) => `<li class="${fresh.has(keyOf(it)) ? "unread" : ""}"><button type="button" data-i="${i}">
       <strong>${esc(it.name || "Unnamed trail")}</strong>
-      <small>${esc(LABEL[it.c.cat])} · ${esc(zoneName(it.z))} · mapped ${ago(it.ft || it.at)}${it.u ? ` by ${esc(it.u)}` : ""}</small></button></li>`).join("")
+      <small>${esc(LABEL[it.c.cat])} · ${esc(zoneName(it.z))} · mapped ${ago(it.ft || it.at)}</small></button></li>`).join("")
       : `<li><p>No new trails since ${visit && visit > p.since ? "your last visit" : "you turned this on"}. When someone maps one, it shows up here the next morning.</p></li>`;
     q("ntItems").querySelectorAll("button[data-i]").forEach((b) => b.addEventListener("click", () => {
       const it = items[+b.dataset.i];
       markRead([keyOf(it)]);
       box.close();
+      toMtb();
       window.tfShowFound({ type: "w", items: it.ids.map((id) => ({ id })), name: it.name || "Unnamed trail", kind: LABEL[it.c.cat] });
     }));
+  }
+  // A new trail or a prime loam trail opens in Mountain biking, where its card lives: tapped from Skiing's bell it opened
+  // an MTB card the Skiing page hides, so the sheet stayed blank white (alex's iPhone, 2026-12-12).
+  function toMtb() {
+    const sel = document.getElementById("sport");
+    if (sportNow() === "mtb" || !sel) return;
+    sel.value = "mtb"; sel.dispatchEvent(new Event("change", { bubbles: true }));
   }
   function showList() { q("ntPick").hidden = true; q("ntList").hidden = false; paintList(); paintPushRow(); }
   // Alerts picked in this box show here when Trail Finder is open; without phone notifications nothing reaches the
@@ -656,24 +686,46 @@ dialog.notify .nt-row { position: sticky; bottom: -18px; z-index: 1; margin: 10p
     if (sp === "hunt" || sp === "fish" || sp === "moto" || sp === "hike") other.append(zh, zs); else { pick.insertBefore(zh, row); pick.insertBefore(zs, row); }
   }
   // The list (after saving) follows the same rule: this sport's alerts, then the other sports' folded under them, so
-  // Skiing's bell doesn't open on MTB's prime loam (deep test 2026-11-27).
+  // Skiing's bell doesn't open on MTB's prime loam (deep test 2026-11-27). Each sport's alerts sit in a group named after
+  // the sport, so in the fold they read "Mountain biking", "Skiing", "Fishing" (alex 2026-12-12: an MTB trail under
+  // Skiing's bell didn't say it was about mountain biking).
   const listOther = document.createElement("details");
   listOther.className = "nt-other";
-  listOther.innerHTML = "<summary>Alerts for other sports</summary>";
+  listOther.innerHTML = "<summary></summary>";
   const listNone = document.createElement("p");
   listNone.className = "nt-none";
+  const GROUPS = { mtb: ["Mountain biking", ["ntLoam", "ntNew"]], ski: ["Skiing", ["ntAvy"]], fish: ["Fishing", ["ntFish"]] };
+  const grp = {};
+  Object.entries(GROUPS).forEach(([k, [name, ids]]) => {
+    const g = grp[k] = document.createElement("div");
+    g.className = "nt-grp"; g.dataset.sp = k;
+    g.innerHTML = `<h3 class="nt-sp">${esc(name)}</h3>`;
+    ids.forEach((id) => g.append(q(id)));
+  });
+  sortList();   // in the box from the start, so q() always finds them
   function sortList() {
     const sp = sportNow(), list = q("ntList"), row = list.querySelector(".nt-row");
-    const groups = { ski: ["ntAvy"], fish: ["ntFish"], mtb: ["ntLoam", "ntWhere", "ntItems"] };
-    (groups[sp] || []).forEach((id) => list.insertBefore(q(id), row));
-    Object.keys(groups).filter((k) => k !== sp).forEach((k) => groups[k].forEach((id) => listOther.append(q(id))));
-    if (!groups[sp]) { listNone.textContent = sp === "hunt" ? "Hunting's legal light alarms are on the Hunting panel, in Light and moon." : noneText(sp); listNone.hidden = false; list.insertBefore(listNone, row); } else listNone.remove();
+    if (grp[sp]) list.insertBefore(grp[sp], row);
+    Object.keys(grp).filter((k) => k !== sp).forEach((k) => listOther.append(grp[k]));
+    if (!grp[sp]) { listNone.textContent = sp === "hunt" ? "Hunting's legal light alarms are on the Hunting panel, in Light and moon." : noneText(sp); listNone.hidden = false; list.insertBefore(listNone, row); } else listNone.remove();
     list.insertBefore(listOther, row);
+  }
+  // In the fold, a group shows only what is on (an alert that's off is said on its own sport's bell), and the fold says
+  // how many unread alerts it holds.
+  function paintOther() {
+    const sp = sportNow();
+    if (sp !== "mtb") q("ntNew").hidden = !newOn() || !prefs();
+    else q("ntNew").hidden = false;
+    Object.values(grp).forEach((g) => { g.hidden = [...g.children].filter((x) => !x.classList.contains("nt-sp")).every((x) => x.hidden); });
+    const n = counts().other;
+    listOther.querySelector("summary").textContent = n ? `Alerts for other sports · ${n} new` : "Alerts for other sports";
+    listOther.hidden = !Object.keys(grp).some((k) => k !== sp && !grp[k].hidden);
   }
   function openBox() {
     sortOpts(); sortList();
     prefs() || (loamOn() && loamList.length) || (avyOn() && skiWatch().length) || fishOn() ? showList() : paintPick();
-    if (!box.open) box.showModal();
+    // The box itself takes the focus, not its first control (the fold showed a focus ring on alex's iPhone).
+    if (!box.open) { box.showModal(); box.focus({ preventScroll: true }); }
     checkLoam(); checkAvy(); checkFish();
   }
 
