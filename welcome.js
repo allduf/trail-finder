@@ -143,7 +143,7 @@ dialog.welc .welc-go { display: block; width: 100%; margin-top: 16px; font: inhe
 dialog.welc .welc-later { display: block; width: 100%; margin-top: 6px; font: inherit; padding: 10px; background: none; border: 0; color: var(--muted); cursor: pointer; }`;
   document.head.append(css);
 
-  let dlg = null, sport = window.tfFirstSport || "mtb", step = 0;
+  let dlg = null, sport = window.tfFirstSport || "mtb", step = 0, forced = false;
   const picks = [];   // step 0: the sports picked, main first
   const tick = `<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>`;
   const lead = window.tfFirstSport;   // the season's sport is listed first on a new device; reopened, the usual order
@@ -160,6 +160,9 @@ dialog.welc .welc-later { display: block; width: 100%; margin-top: 6px; font: in
   function close() {
     if (step === 3 && !pushDone && window.tfPushAsk && window.tfPushAsk.later) window.tfPushAsk.later();   // Skip or Not now on the notifications step
     set(KEY, true); set("tf:tipSeen", true);   // the small "New here?" tip says the same as step 3
+    // A new device: the first answer card (first-win.js) shows on its first 3 opens. Devices that used the app before
+    // never get it.
+    try { if (!forced && localStorage.getItem("tf:fw") == null) set("tf:fw", { n: 0 }); } catch {}   // not the welcome opened again from How it works
     const tip = document.getElementById("firstTip"); if (tip) tip.hidden = true;
     window.tfWelcome.pending = false;
     picked();   // Skip: the sport already showing
@@ -263,6 +266,7 @@ dialog.welc .welc-later { display: block; width: 100%; margin-top: 6px; font: in
       });
       document.body.append(dlg);
     }
+    forced = !!force;
     if (force) {
       const sel = document.getElementById("sport"); sport = (sel && sel.value) || "mtb";
       // Opened again (How it works): the sports picked before, the one open now as the main one.

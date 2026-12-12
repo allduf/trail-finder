@@ -176,7 +176,7 @@
   const ANSWER = /Map marker|^view=|^#trailGo$|^#detailBack$|in #skSpot\)|in #skDetail\)|^list:|in #peekQuick\)|^#nearBtn$|in #avCard\)|^#peekToday$|^#(sk|hn|fs|mt|hk)Now$|^#fwGo$/;
   const answered = (k, w) => {
     if (lsGet("tf:useFirstAns")) return;
-    if (!((k === "view" && w === "Trail card") || k === "pick" || (k === "tap" && ANSWER.test(String(w || ""))))) return;
+    if (!((k === "view" && (w === "Trail card" || /^First answer card: /.test(String(w)))) || k === "pick" || (k === "tap" && ANSWER.test(String(w || ""))))) return;
     const t0 = Number(lsGet("tf:useT0") || 0);
     lsSet("tf:useFirstAns", "1");
     if (!t0) return;   // a device that used the app before this was measured

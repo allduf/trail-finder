@@ -5291,6 +5291,38 @@ async function sportRowCheck() {
       if (!menu.startsWith("Recent,hike,ski,All sports,")) throw new Error(`Sport menu reads ${menu}`);
       return `Hiking ${t} ms after Continue`;
     }, true],
+    // The first answer card (alex 2026-12-12, simpler first minutes): a new device's first opens show the sport's main
+    // answer over the plain map, with its source; ✕ closes it for good. Skiing: Avalanche Canada's ratings or its own
+    // "no rating" line, never anything else. The map comes first: the card never holds it up.
+    ["First answer card shows once the map is up, ✕ closes it for good", async (page) => {
+      await page.waitForSelector("#sportMapBtn", { timeout: 30_000 });
+      await page.locator("dialog.tf-terms [data-terms=ok]").click({ timeout: 6000 }).catch(() => {});
+      await page.waitForSelector("dialog.welc[open]", { timeout: 6000 });
+      await page.locator("dialog.welc [data-sport=ski]").click({ timeout: 4000 });
+      await page.locator("dialog.welc [data-cont]").click({ timeout: 4000 });
+      await page.locator("dialog.welc [data-skip]").first().click({ timeout: 4000 });
+      const t0 = Date.now();
+      await page.waitForSelector("#fwCard:not([hidden])", { timeout: 12_000 });
+      const t = Date.now() - t0, text = (await page.locator("#fwCard").innerText()).replace(/\s+/g, " ");
+      if (!/Avalanche forecast today/.test(text) || !/Avalanche Canada|Avalanche Québec|Parks Canada|Japan Avalanche Network/.test(text)) throw new Error(`the Skiing card reads "${text.slice(0, 120)}"`);
+      if (/undefined|NaN|null|Invalid Date|\[object/.test(text)) throw new Error(`the card shows "${text.match(/undefined|NaN|null|Invalid Date|\[object/)[0]}"`);
+      // A bulletin that ran out while the app stayed open (Fable review 2026-12-12): coming back reads the forecast again,
+      // never leaving the old ratings up under "today".
+      await page.evaluate(() => { const c = document.getElementById("fwCard"); c.tfUntil = 1; document.dispatchEvent(new Event("visibilitychange")); });
+      await page.waitForFunction(() => { const c = document.getElementById("fwCard"); return !c || c.tfUntil !== 1; }, null, { timeout: 12_000 })
+        .catch(() => { throw new Error("an expired forecast stayed on the card after the app came back"); });
+      await page.waitForSelector("#fwCard:not([hidden])", { timeout: 12_000 });
+      await page.locator("#fwCard .fw-x").click({ timeout: 4000 });
+      if (await page.locator("#fwCard").count()) throw new Error("✕ didn't close the card");
+      const next = await page.context().newPage();
+      try {
+        await next.goto(SITE + "index.html?sportrow", { waitUntil: "domcontentloaded", timeout: 60_000 });
+        await next.waitForSelector("#sportMapBtn", { timeout: 30_000 });
+        await wait(5000);
+        if (await next.locator("#fwCard:not([hidden])").count()) throw new Error("the card came back after ✕");
+      } finally { await next.close().catch(() => {}); }
+      return `card ${t} ms after the welcome`;
+    }, true],
     ["A new device gets the welcome, not the row", async (page) => {
       await page.waitForSelector("#sportMapBtn", { timeout: 30_000 });
       await page.locator("dialog.tf-terms [data-terms=ok]").click({ timeout: 6000 }).catch(() => {});

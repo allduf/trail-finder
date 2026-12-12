@@ -1,0 +1,20 @@
+Avalanche forecast today ||| Prévision d'avalanche aujourd'hui
+Trail conditions here today ||| État des sentiers ici aujourd'hui
+Waters near you today ||| Plans d'eau près de vous aujourd'hui
+Ranked by fresh stocking and river flow, from the province's stocking reports and the river gauges ||| Classés selon l'ensemencement récent et le débit des rivières, d'après les rapports d'ensemencement de la province et les stations hydrométriques
+See them ||| Les voir
+A hike near you today ||| Une randonnée près de vous aujourd'hui
+Open the hike ||| Ouvrir la randonnée
+Your hunting zone ||| Votre zone de chasse
+This spot's seasons today, closures and no-shooting areas are on its card. ||| Les saisons d'aujourd'hui, les fermetures et les zones où le tir est interdit à cet endroit sont sur sa fiche.
+Rules here ||| Règles ici
+Roads graded for your bike ||| Routes évaluées pour votre moto
+Set up your bike and the roads around you are coloured for it: likely fine, hard, or not for it (an estimate). ||| Configurez votre moto et les routes autour de vous sont colorées pour elle : probablement correctes, difficiles ou pas pour elle (une estimation).
+Road surface: OpenStreetMap and provincial road data ||| Surface des routes : OpenStreetMap et données routières provinciales
+Set up my bike ||| Configurer ma moto
+Today here ||| Aujourd'hui ici
+Today's roads and rides ||| Routes et sorties d'aujourd'hui
+First answer: on a new phone's first opens, one card shows the sport's main answer for where you are, with its source and time. ||| Première réponse : aux premières ouvertures sur un nouveau téléphone, une fiche montre la réponse principale du sport là où vous êtes, avec sa source et l'heure.
+Avalanche bulletin today ||| Bulletin d'avalanche aujourd'hui
+Saved copy: a newer forecast may be out. Check avalanche.ca. ||| Copie enregistrée : une prévision plus récente peut être parue. Consultez avalanche.ca.
+Saved copy: a newer forecast may be out. Check nadare.jp. ||| Copie enregistrée : une prévision plus récente peut être parue. Consultez nadare.jp.
