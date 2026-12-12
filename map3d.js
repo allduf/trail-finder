@@ -1887,7 +1887,8 @@
   // own list of zoom-11 squares (sharp.json). SHARP_BOUNDS: since 2026-11-10 all of Canada (see sharpCaSite); it was the box of (Sea to Sky; Revelstoke, Rogers Pass and
   // Kicking Horse), so nothing is asked for elsewhere; squares in the box but not in sharp.json are never fetched.
   // SHARP_REV: bumped when sharpened squares are rebuilt, so phones don't keep last month's copies (kept 30 days, sw.js).
-  const SHARP = WINTERS[1], SHARP_REV = "?r=3", SHARP_BOUNDS = [-141, 41.6, -52, 70];
+  // (and Japan's ski mountains since 2026-12-12, on R2: alex "is all japan can have the winter image?", data/sharp-r2.json)
+  const SHARP = WINTERS[1], SHARP_REV = "?r=3", SHARP_BOUNDS = [-141, 24, 146.5, 70];
   // The rest of Canada (alex 2026-11-10: "After you can do all of Canada"): every other Winter photo square, listed in
   // data/sharp-canada.json and built by .github/workflows/sharp-canada.yml onto 48 sites, k = (x * 31 + y) % 48 of the
   // zoom-11 square. A square that came out empty (all cloud) just 404s: the plain Winter photo shows there.

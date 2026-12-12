@@ -29,6 +29,10 @@ on:
         description: "Which winter's photos (the year of its January to March)"
         required: false
         default: "2026"
+      region:
+        description: "Only these squares: all, canada or japan (Japan's ski mountains, alex 2026-12-12)"
+        required: false
+        default: "all"
 
 permissions:
   contents: read
@@ -56,21 +60,28 @@ jobs:
       - name: Satellite passes for every square (Earth Search, free)
         run: |
           y="${{ github.event.inputs.winter }}"; y="${y:-2026}"
-          python3 - <<'EOF'
-          import json
-          sq = json.load(open("data/sharp-r2.json"))
-          west = [b for b in sq if b[0] / 2048 * 360 - 180 < -110]
-          east = [b for b in sq if b[0] / 2048 * 360 - 180 >= -110]
-          json.dump(west, open("west.json", "w")); json.dump(east, open("east.json", "w"))
-          print(len(west), "west,", len(east), "east")
+          REGION="${{ github.event.inputs.region }}" python3 - <<'EOF'
+          import json, os
+          region = os.environ.get("REGION") or "all"
+          lon = lambda b: b[0] / 2048 * 360 - 180
+          sq = [b for b in json.load(open("data/sharp-r2.json")) if region == "all" or (region == "japan") == (lon(b) > 0)]
+          west = [b for b in sq if lon(b) < -110]
+          east = [b for b in sq if -110 <= lon(b) < 0]
+          japan = [b for b in sq if lon(b) > 0]
+          for n, v in (("west", west), ("east", east), ("japan", japan), ("region", west + east + japan)): json.dump(v, open(n + ".json", "w"))
+          print(len(west), "west,", len(east), "east,", len(japan), "Japan")
           EOF
-          # West: January to March (snow stays); east of the Rockies it melts sooner: January to mid-March.
-          OUT=$PWD/more.json WHEN=$y-01-01T00:00:00Z/$y-03-31T23:59:59Z MAXCLOUD=90 KEEP=40 python3 scripts/winter-photos/scenes.py west.json | tail -2
-          OUT=$PWD/more.json WHEN=$y-01-01T00:00:00Z/$y-03-15T23:59:59Z MAXCLOUD=90 KEEP=40 python3 scripts/winter-photos/scenes.py east.json | tail -2
+          # West: January to March (snow stays); east of the Rockies it melts sooner: January to mid-March. Japan: mid-
+          # December to March (the Sea of Japan side is cloudy most of the winter: more passes to pick from).
+          [ "$(python3 -c 'import json;print(len(json.load(open("west.json"))))')" = 0 ] || OUT=$PWD/more.json WHEN=$y-01-01T00:00:00Z/$y-03-31T23:59:59Z MAXCLOUD=90 KEEP=40 python3 scripts/winter-photos/scenes.py west.json | tail -2
+          [ "$(python3 -c 'import json;print(len(json.load(open("east.json"))))')" = 0 ] || OUT=$PWD/more.json WHEN=$y-01-01T00:00:00Z/$y-03-15T23:59:59Z MAXCLOUD=90 KEEP=40 python3 scripts/winter-photos/scenes.py east.json | tail -2
+          [ "$(python3 -c 'import json;print(len(json.load(open("japan.json"))))')" = 0 ] || OUT=$PWD/more.json WHEN=$((y - 1))-12-15T00:00:00Z/$y-03-31T23:59:59Z MAXCLOUD=90 KEEP=40 python3 scripts/winter-photos/scenes.py japan.json | tail -2
       - uses: actions/upload-artifact@v4
         with:
           name: passes
-          path: more.json
+          path: |
+            more.json
+            region.json
       - id: parts
         run: |
           only="${{ github.event.inputs.only }}"
@@ -101,7 +112,7 @@ jobs:
         run: |
           python3 -c "
           import json; k = ${{ matrix.part }}
-          sq = [b for b in json.load(open('data/sharp-r2.json')) if (b[0] * 31 + b[1]) % $PARTS == k]
+          sq = [b for b in json.load(open('region.json')) if (b[0] * 31 + b[1]) % $PARTS == k]
           json.dump(sq, open('mine.json', 'w')); print(len(sq), 'squares')"
       - name: Sharpen (about 2 minutes a square)
         run: |
