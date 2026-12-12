@@ -689,7 +689,7 @@
     { name: "Vapour", c: [49.799, -119.418], r: 2000, d: "black", src: "KelownaNow, Biking the Okanagan guide by MTBCO", url: "https://www.kelownanow.com/watercooler/news/news/Biking_the_Okanagan/Biking_the_Okanagan_Guide_of_Where_to_Ride_1/" },
     // Trail data gaps (2026-12-12): MTB Project levels for trails that showed only the slope estimate (trail page checked:
     // same name, its start within 2.6 km). Combined levels (Easy/Intermediate, Intermediate/Difficult) are left out.
-    { name: "Jumpingpound Loop", c: [51.04, -114.733], r: 3000, d: "blue", src: "MTB Project, Jumpingpound (rated Intermediate)", url: "https://www.mtbproject.com/trail/5255017/jumpingpound-loop" },
+    { name: "Jumpingpound Loop", c: [51.0428, -114.749], r: 3000, d: "blue", src: "MTB Project, Jumpingpound (rated Intermediate)", url: "https://www.mtbproject.com/trail/5255017/jumpingpound-loop" },
     { name: "Old Shell Road", c: [50.952, -114.721], r: 3000, d: "blue", src: "MTB Project, West Bragg Creek (rated Intermediate)", url: "https://www.mtbproject.com/trail/7034693/old-shell-road" },
     { name: "Elbow Trail", c: [50.905, -114.684], r: 3000, d: "green", src: "MTB Project, West Bragg Creek, as 'Elbow' (rated Easy)", url: "https://www.mtbproject.com/trail/5288477/elbow" },
     { name: "Riverview", c: [50.866, -114.73], r: 3000, d: "blue", src: "MTB Project, Elbow Valley (rated Intermediate)", url: "https://www.mtbproject.com/trail/5319651/riverview" },
