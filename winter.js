@@ -389,7 +389,7 @@ body.sk-route-focus :is(.wc-gl, .hc-pin, .sk-pin.park) { transform: scale(.75); 
 .sk-planbar .pb-msg { display: flex; align-items: center; gap: 9px; flex: 1 1 auto; min-width: 0; line-height: 1.25; }
 .sk-planbar .pb-msg small { display: block; color: var(--muted); font-size: .76rem; font-weight: 400; margin-top: 1px; }
 .sk-planbar .pb-dot { flex: none; width: 12px; height: 12px; border-radius: 50%; background: #1f5fe0; box-shadow: 0 0 0 0 #1f5fe088; animation: pbPulse 1.6s ease-out infinite; }
-.sk-planbar .pb-dot.busy { background: none; border: 2px solid #2f9e44; border-right-color: transparent; width: 10px; height: 10px; animation: sksafespin .8s linear infinite; box-shadow: none; }
+.sk-planbar .pb-dot.busy { background: none; border: 2px solid #1c7ed6; border-right-color: transparent; width: 10px; height: 10px; animation: sksafespin .8s linear infinite; box-shadow: none; }
 .sk-planbar .pb-dot.line { background: #ffd43b; box-shadow: 0 0 0 0 #fab00588; }
 @keyframes pbPulse { 0% { box-shadow: 0 0 0 0 #1f5fe088; } 80%, 100% { box-shadow: 0 0 0 9px #1f5fe000; } }
 .sk-planbar .pb-btns { display: flex; align-items: center; gap: 6px; margin-left: auto; }
@@ -442,7 +442,7 @@ body.sk-route-focus :is(.wc-gl, .hc-pin, .sk-pin.park) { transform: scale(.75); 
 .sk-safe-pt.gl { position: static; transform: none; }
 .sk-safe-pt.drag { font-size: 12px; padding: 7px 10px; border-width: 2.5px; cursor: grab; touch-action: none; pointer-events: auto; }
 .sk-safe-pt.drag:active { cursor: grabbing; }
-.sk-safe-pt.first { background: #2f9e44; }
+.sk-safe-pt.first { background: #1c7ed6; }
 .sk-safe-pt.new { animation: skPtPop .5s ease-out; }
 @keyframes skPtPop { 0% { scale: .3; } 60% { scale: 1.25; } 100% { scale: 1; } }
 #skiPane .sk-safe { display: flex; flex-direction: column; gap: 14px; border: 1px solid var(--line); border-radius: 14px; padding: 14px; background: var(--panel); }
@@ -515,8 +515,8 @@ body.sk-route-focus :is(.wc-gl, .hc-pin, .sk-pin.park) { transform: scale(.75); 
 #skiPane .sk-safe-ok { margin: 0; font-size: .8rem; color: var(--muted); }
 #skiPane .sk-safe-dis { font-size: .72rem; color: var(--muted); margin: 0; line-height: 1.45; border-top: 1px solid var(--line); padding-top: 12px; }
 #skiPane .sk-safe-dis b { color: var(--fg); }
-/* Safest way card: calm greys, one red for hazards (alex 2026-11-04: "too much colour") */
-#skiPane .sk-safe { --hz: #e03131; }
+/* Safest way card: calm greys, one navy for hazards (alex 2026-11-04: "too much colour"; no danger colours, 2026-12-11) */
+#skiPane .sk-safe { --hz: #1b3a8c; }
 #skiPane ol.ss-list li.hz .ss-ic { color: var(--muted); box-shadow: inset 0 0 0 1.5px var(--line); }
 #skiPane ol.ss-list .ss-pin, #skiPane ol.ss-list .ss-pin.end { background: var(--fg); color: var(--panel); }
 #skiPane ol.ss-list .ss-hz { background: color-mix(in srgb, var(--fg) 6%, var(--panel)); }
@@ -535,7 +535,7 @@ body.sk-route-focus :is(.wc-gl, .hc-pin, .sk-pin.park) { transform: scale(.75); 
 #skiPane .sk-wbst.open { background: #d3f9d8; color: #1b5e20; }
 #skiPane .sk-wbst.experts { background: #fff3bf; color: #7a4f00; }
 #skiPane .sk-wbst.closed { background: #ffe3e3; color: #a51111; }
-#skiPane .sk-safe-wait::before { content: ""; width: 14px; height: 14px; border-radius: 50%; border: 2px solid #2f9e44; border-right-color: transparent; animation: sksafespin .8s linear infinite; flex: none; }
+#skiPane .sk-safe-wait::before { content: ""; width: 14px; height: 14px; border-radius: 50%; border: 2px solid #1c7ed6; border-right-color: transparent; animation: sksafespin .8s linear infinite; flex: none; }
 @keyframes sksafespin { to { transform: rotate(360deg); } }
 .sk-planbar button.safe[aria-pressed="true"] { background: #2f9e44; border-color: #2f9e44; color: #fff; }
 .sk-plan-pt { width: 12px; height: 12px; border-radius: 50%; background: #fff; border: 3px solid #e8590c; box-sizing: border-box; }
@@ -1020,8 +1020,10 @@ body:not(.sport-ski) details.legend.sk-key { display: none !important; }
   // with it kept that day's "3 Considerable" as today's danger (alex's screenshot 2026-11-07). Both go; the way is found
   // again with the real forecast.
   try { if (localStorage.getItem("tf:demoAvy") != null) { localStorage.removeItem("tf:demoAvy"); plan.path = null; store.set("skiPlanPath", null); } } catch {}
+  // Greys and blues, never the danger colours or a green all-clear (alex 2026-12-11, avalanche audit Q1): the line shows
+  // slope angle, not Avalanche Canada's rating. Same in ski-route.js CLS.
   const SAFE_CLS = {
-    ok: { color: "#2f9e44", label: "Gentle ground" }, mid: { color: "#f2b705", label: "25° to 30°" }, steep: { color: "#e03131", label: "30°+ slope" },
+    ok: { color: "#6b7785", label: "Gentle ground" }, mid: { color: "#4dabf7", label: "25° to 30°" }, steep: { color: "#1b3a8c", label: "30°+ slope" },
   };
   // A way found before 2026-11-11 kept "under steep slopes" and "terrain trap" pieces, which aren't shown any more (alex:
   // "the data is not accurate enough"): it's found again.
@@ -3354,7 +3356,7 @@ body:not(.sport-ski) details.legend.sk-key { display: none !important; }
       <dl><dt>Terrain</dt><dd>${classPill(cls.c, official ? "Official ATES rating" : "Avalanche terrain, estimated")} <span class="sk-note">${official ? `official ATES rating${official.src ? ` from ${official.url ? `<a href="${esc(official.url)}" target="_blank" rel="noopener">${esc(official.src)}</a>` : esc(official.src)}` : ""}` : short ? (IMP() ? "under 0.62 mi" : "under 1 km") : "estimate"}</span><br>${esc(cls.what)}</dd>
         ${cls.why.length ? `<dt>${official ? "Terrain seen" : "Because"}</dt><dd><ul class="sk-why">${cls.why.map((w) => `<li>${esc(w)}</li>`).join("")}</ul></dd>` : ""}</dl>
       <div class="sk-row"${(short || nt) && !on ? " hidden" : ""}><button type="button" class="btn sk-watch" id="skWatch" aria-pressed="${on}">${on ? "🔔 Watching this tour" : "🔔 Watch this tour"}</button></div>
-      <p class="sk-note">${on ? "The bell tells you when this tour turns to Extra caution or Not recommended (and your phone too, if “Also send them to this phone” is on). " : ""}The terrain class is worked out from the shape of the ground, like ATES (simple, challenging, complex): forest, cornices, glaciers and small features aren't seen. ${inJapan(top.lat, top.lon) ? "" : `Where an area has an official rating, it's on <a href="https://avalanche.ca/planning/trip-planner" target="_blank" rel="noopener">Avalanche Canada's trip planner</a>. `}The light follows Avalanche Canada's Avaluator chart: it's for planning, not a decision on the day.</p>`;
+      <p class="sk-note">${on ? "<span>The bell tells you when this tour turns to Extra caution or Not recommended (and your phone too, if “Also send them to this phone” is on).</span> " : ""}<span>The terrain class is worked out from the shape of the ground, like ATES (simple, challenging, complex): forest, cornices, glaciers and small features aren't seen.</span> ${inJapan(top.lat, top.lon) ? "" : `<span>Where an area has an official rating, it's on</span> <a href="https://avalanche.ca/planning/trip-planner" target="_blank" rel="noopener">Avalanche Canada's trip planner</a>. `}<span>The light follows Avalanche Canada's Avaluator chart: it's for planning, not a decision on the day.</span></p>`;
     $("skWatch").addEventListener("click", () => {
       const list = watchList().filter((w) => w.k !== k);
       if (on && window.tfAccount && window.tfAccount.gone) window.tfAccount.gone("skiWatch", k);   // so the account doesn't bring it back
@@ -4322,11 +4324,11 @@ body:not(.sport-ski) details.legend.sk-key { display: none !important; }
       : `<div class="sk-row"><button type="button" class="btn" id="skSafeAgain">Find a less exposed way between my points</button></div>`;
     const st = sp.stats, av = sp.av || {}, old = avOld(av), tot = Math.max(1, st.total), C = SAFE_CLS, sl = sp.straight || { total: 0, steep: 0, under: 0 };
     const chip = (b) => `<span class="sk-dg"><i style="background:${DANGER[(av.r && av.r[b]) || 0].color}"></i>${esc(bandLabel({ ...av.r, no: av.no }, b))}</span>`;   // a band with no level: Avalanche Canada's word for it
-    const K = { ok: "#ced4da", mid: "#868e96", steep: "#e03131" };   // card bar: greys + reds only
+    const K = { ok: C.ok.color, mid: C.mid.color, steep: C.steep.color };   // card key: the line's own colours
     // The forecast's worst rating sets how direct the way is. A band with no rating (Early season) can't be said to be
     // Low or Moderate: "where rated".
     const unrated = !av.none && BANDS.some(([b]) => !(av.r && av.r[b])) ? " where rated" : "";
-    const LV = av.none ? ["#868e96", "Terrain only", "No avalanche forecast in it"] : old ? ["#868e96", { direct: "Direct", balanced: "Balanced", strict: "Most careful" }[sp.level || "balanced"], "From a forecast that has expired"] : { direct: ["#2f9e44", "Direct", "Low or Moderate danger" + unrated], balanced: ["#f79218", "Balanced", "Considerable danger" + unrated], strict: ["#ef1c29", "Most careful", "High or Extreme danger" + unrated] }[sp.level || "balanced"];
+    const LV = av.none ? ["#868e96", "Terrain only", "No avalanche forecast in it"] : old ? ["#868e96", { direct: "Direct", balanced: "Balanced", strict: "Most careful" }[sp.level || "balanced"], "From a forecast that has expired"] : { direct: ["#8a9bb0", "Direct", "Low or Moderate danger" + unrated], balanced: ["#52657c", "Balanced", "Considerable danger" + unrated], strict: ["#1f2937", "Most careful", "High or Extreme danger" + unrated] }[sp.level || "balanced"];
     const lvTxt = av.none ? "The terrain map only, weighed the same at every height and on every aspect. The way up takes the least exposed line it finds. Skiing down, it goes round 30°+ slopes when there's a sensible way, and takes the shortest steep section when there isn't." : { direct: "The way up takes the least exposed line it finds. Skiing down, it takes slopes up to about 35° when that saves a long way round, while staying off the steepest ground where it can.",
       balanced: "The way up takes the least exposed line it finds. Skiing down, it goes round 30°+ slopes when there's a sensible way, and takes the shortest steep section when there isn't.",
       strict: "Keeps off 30°+ slopes where it can, however much longer that makes it." }[sp.level || "balanced"];
