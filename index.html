@@ -7083,7 +7083,11 @@ out body;`;
     if (!el && sp !== "mtb" && window.tfLoadSport && !nowWait.has(sp)) { nowWait.add(sp); window.tfLoadSport(sp).then(() => setTimeout(syncPeekToday, 0), () => nowWait.delete(sp)); }   // once per sport (again after a failed load)
     // Skiing's line is the Avalanche card in one line: with the sheet pulled up past the peek, the full card shows at the
     // top of the panel just under it, so the line goes (alex 2026-12-12: "we see avalache twice").
-    const skiOpen = sp === "ski" && phoneMQ.matches && sheet.snap !== "peek";
+    // Only while the card really shows: a tapped spot's card hides the rest of the Ski page (winter.js, one card at a
+    // time), and then this line is the only place the forecast area's ratings are (Fable review 2026-12-12).
+    const av = sp === "ski" ? $("avCard") : null, spot = sp === "ski" ? $("skSpot") : null;
+    if (spot && !nowSeen.has(spot)) { nowSeen.add(spot); new MutationObserver(peekTodaySoon).observe(spot, { attributes: true, attributeFilter: ["hidden"] }); }
+    const skiOpen = !!av && phoneMQ.matches && sheet.snap !== "peek" && !av.hidden && (!spot || spot.hidden);
     const html = skiOpen ? "" : sp === "mtb" ? mtbNowHtml : el && !el.hidden ? el.innerHTML : "", was = pt.hidden;
     // Compared with what was written last, not read back: the browser writes a drawing (svg) or a French line back
     // differently, and the line was rewritten on every map move.

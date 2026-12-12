@@ -146,10 +146,11 @@ button.btn.today-btn { width: 100%; margin: 4px 0 8px; }`;
     renderGo(trails);
     // No loam read anywhere: "Couldn't read the loam" above says it once, not "Loam not available" on every area too
     // (alex 2026-12-12: never the same information twice on one screen).
-    const noneRead = !trails.some((t) => t.v != null);
+    const noneRead = goNoLoam;   // renderGo said the loam couldn't be read
     areas.filter((a) => a.el).forEach((a) => fillLoam(a, noneRead));
   }
 
+  let goNoLoam = false;   // the Go list says "Couldn't read the loam" (each area then doesn't say it again)
   function renderGo(trails) {
     const ridden = T.ridden();
     // No lift-only bike park trails, and one slot per trail: "Cut Yer Bars" and "Cut Yer Bars Middle", "Emerald Forest"
@@ -161,6 +162,7 @@ button.btn.today-btn { width: 100%; margin: 4px 0 8px; }`;
       .filter((t) => { const k = base(t.name); if (seen.has(k)) return false; seen.add(k); return true; })
       .slice(0, GO_MAX);
     const el = $("tdGo");
+    goNoLoam = !pick.length && !trails.some((t) => t.v != null);
     if (!pick.length) {
       const read = trails.some((t) => t.v != null);
       el.innerHTML = `<li class="td-wait">${read ? `No trail you haven't ridden within ${lastKm} km is likely in prime loam now or in the next 3 days.` : navigator.onLine ? "Couldn't read the loam right now. Try again in a few minutes." : "No signal: the loam estimate needs a connection."}</li>`;
