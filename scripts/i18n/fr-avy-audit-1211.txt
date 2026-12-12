@@ -1,0 +1,11 @@
+Avalanche check ||| Vérification avalanche
+Avalanche check (example forecast) ||| Vérification avalanche (prévision d'exemple)
+No forecast here today ||| Aucune prévision ici aujourd'hui
+Not forecast yet ||| Pas encore de prévision
+No forecast right now. ||| Aucune prévision en ce moment.
+No avalanche bulletin covers this spot. ||| Aucune prévision d'avalanche ne couvre cet endroit.
+Full bulletin on nadare.jp ||| Bulletin complet sur nadare.jp
+EXAMPLE, not a real forecast. ||| EXEMPLE, pas une vraie prévision.
+Near a band edge ||| Près de la limite d'une bande d'altitude
+Near a band edge: ||| Près de la limite d'une bande d'altitude :
+Avalanche: French danger words and problem names now match Avalanche Canada's own French, Japan cards name the Japan Avalanche Network, and ratings from an expired forecast no longer show on saved cabin trips and planned tours. ||| Avalanche : les indices de danger et les noms des problèmes en français reprennent maintenant les termes français d'Avalanche Canada, les cartes au Japon nomment le Japan Avalanche Network, et les indices d'une prévision expirée ne s'affichent plus sur les voyages en refuge enregistrés ni sur les sorties planifiées.

@@ -120,11 +120,11 @@ createServer(async (req, res) => {
     res.writeHead(200, { "content-type": TYPES[extname(file)] || "application/octet-stream", "cache-control": "no-store" }).end(data);
   } catch {
     try {
-      // The body is read before the head is written: on a weak connection it can fail half way, and the 502 below then
-      // wrote a second head and crashed the test's server (Signal test, PR 1269, 2026-12-12, "Weak signal (Edge)").
+      // The body read whole before the answer starts: read after writeHead, a body cut off on a slow link threw into the
+      // catch below, which wrote a second head and closed the test server (ERR_HTTP_HEADERS_SENT, Signal test 2026-12-11).
       const r = await fetch(LIVE + path + (u.search || "")), b = Buffer.from(await r.arrayBuffer());
       res.writeHead(r.status, { "content-type": r.headers.get("content-type") || "application/octet-stream" }).end(b);
-    } catch { if (!res.headersSent) res.writeHead(502).end(); else res.end(); }
+    } catch { if (!res.headersSent) res.writeHead(502); res.end(); }
   }
 }).listen(8080, "127.0.0.1");   // the iPhone simulator and adb reverse both come in on the runner's own loopback
 const dataKept = new Map();

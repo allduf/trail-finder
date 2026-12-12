@@ -46,7 +46,7 @@
   css.textContent = "body.sport-alt #nativeMapBtn, #nativeMapBtn[hidden], #native3dBtn[hidden] { display: none !important; }";   // 2D: MTB only; both alex only
   document.head.append(css);
 
-  let open = false, hits = [], pending = 0;
+  let open = false, hits = new Map(), pending = 0;
   // ---------- the flat map's lines rest while the native map covers it ----------
   // Hidden under (or behind) the native map, the flat map kept redrawing its trail lines as if they were on screen: in
   // Skiing 4 screen-size line canvases, after every move, none of it seen (page test, 2026-11-27). They rest as under the
@@ -76,7 +76,8 @@
   // open: the feature's own number; addLayer's third argument, onDetails(n, latlng), opens it here. tfNative.on(name, fn)
   // listens to a feature's own events from the native screen.
   // tfNative.skip(fn): fn(layer) true for a layer a feature sends itself (a tool's route, track or sight line,
-  // native-tools.js): it's left out of the trails here. tfNative.hit(i): the page's trail number i sent last.
+  // native-tools.js): it's left out of the trails here. tfNative.hit(i): the trail whose Leaflet number is i, among those
+  // around the view sent last (i is that number on every trail with its own tap here).
   const feats = new Map(), details = new Map(), skips = [];
   // Android (android-app/plugins/TrailMap, since 2026-11-21) gets its native 3D features one at a time: draws(key) says
   // whether this build draws a feature itself (TrailMap.features). On Android, nothing is worked out or sent for a
@@ -143,7 +144,9 @@
     // Flyover moves it every second, so it waits longer meanwhile. Nothing: back to 500.
     moveWait(ms) { moveWait = ms > 0 ? ms : 500; },
     skip(fn, key = "tools") { if (typeof fn === "function") skips.push({ fn, key: String(key) }); },
-    hit: (i) => hits[i] || null,
+    hit: (i) => hits.get(i) || null,
+    // trails(): the trails the native map is given now, whole (the phone test checks a trailDiff build ends up the same).
+    trails: () => whole(collect(false)),
     // backOut(): Android's Back with nothing of the page's left to close (native.js): native 3D under the page closes its
     // own card if one shows, else goes back to the flat map (true), as the 2D button does.
     // On the one map (Winter, below): flat is the 2D map, so Back goes on as on the flat map; tipped, Back tips it down.
@@ -208,10 +211,65 @@
     const d = document.createElement("div"); d.innerHTML = String(t.getContent()); return d.textContent.trim();
   };
 
-  // What the flat map shows around the view (2 screens each way), as GeoJSON text for the native map.
-  function snapshot() {
-    const lines = [], dots = [], dashes = new Set();
-    hits = [];
+  // What the flat map shows around the view (2 screens each way), for the native map: one GeoJSON feature per layer,
+  // under its Leaflet number (k; i too when it has its own tap here, tfNative.hit). Each layer's feature text is kept
+  // and made again only when the layer changed (its look, its points, its name, 2D/3D: points are told apart by their
+  // array, count and bounds, so a line's points change through setLatLngs / addLatLng, never one edited in place), so a move that brings a few new
+  // trails into the box costs only those few (alex 2026-12-11: a move sent the whole 0.7-1.5 MB again).
+  const made = new WeakMap();
+  const points = (a) => (!a.length || !Array.isArray(a[0]) ? a.length : a.reduce((n, x) => n + points(x), 0));
+  function featureOf(l, tap) {
+    const o = l.options, dot = l instanceof L.CircleMarker, lb = dot ? "" : label(l);
+    const t = l.getTooltip && l.getTooltip(), tip = t ? t.getContent() : null;
+    const geo = dot ? l.getLatLng() : l.getLatLngs();
+    const look = [open3d, tap, o.color, o.weight, o.opacity, o.stroke, o.dashArray, o.fill, o.fillColor, o.fillOpacity, o.label, lb,
+      dot ? l.getRadius() + "," + geo.lat + "," + geo.lng : points(geo) + "," + l.getBounds().toBBoxString()].join("|");
+    const was = made.get(l);
+    if (was && was.look === look && was.geo === geo && was.tip === tip) return was.f;
+    const f = buildFeature(l, tap, dot, lb);
+    made.set(l, { look, geo, tip, f });
+    return f;
+  }
+  // { json, dot, d (its dash key) }, or null for a layer that draws nothing.
+  function buildFeature(l, tap, dot, lb) {
+    const o = l.options, k = L.stamp(l);
+    const props = { k }, n = nameOf(l);
+    if (n) props.n = n;
+    if (tap) props.i = k;
+    if (dot) {
+      return { dot: true, d: "", json: JSON.stringify({ type: "Feature", geometry: { type: "Point", coordinates: ll(l.getLatLng()) },
+        properties: { ...props, r: l.getRadius(), c: o.color || "#fff", w: o.stroke === false ? 0 : o.weight || 0, f: o.fillColor || o.color || "#fff", fo: o.fill === false ? 0 : o.fillOpacity == null ? 0.2 : o.fillOpacity } }) };
+    }
+    // A filled area (Where you can't ride, hunting zones...) goes as a polygon with its fill (fc, fa): builds from
+    // 2026-11-22 fill it as the flat map does (tf-fill); older ones draw its outline only, as before.
+    const fa = l instanceof L.Polygon && o.fill !== false ? (o.fillOpacity == null ? 0.2 : +o.fillOpacity) : 0;
+    const stroke = !!o.stroke && o.opacity > 0 && o.weight !== 0;   // weight 0: no outline (Moto's cell signal squares)
+    if (!stroke && !(fa > 0)) return null;
+    let lls = l.getLatLngs();
+    if (!lls.length) return null;
+    const d = stroke && o.dashArray ? dashKey(o.dashArray, o.weight) : "";
+    const base = { ...props, c: o.color || "#3388ff", w: (o.weight || 3) * (open3d ? LINE_SCALE : 1), o: stroke ? o.opacity : 0, d, ...(lb ? { lb } : {}) };
+    if (fa > 0) {
+      // Leaflet: one ring [LatLng], one area [[LatLng]] (outer ring, then holes), or several [[[LatLng]]].
+      const polys = !Array.isArray(lls[0]) ? [[lls]] : !Array.isArray(lls[0][0]) ? [lls] : lls;
+      // An area whose outer ring is too short is left out whole (a hole must never become the filled part).
+      const coords = polys.filter((rings) => rings.length && rings[0].length > 2)
+        .map((rings) => rings.filter((r) => r.length > 2).map((r) => { const c = r.map(ll); c.push(c[0]); return c; }));
+      if (!coords.length) return null;
+      return { dot: false, d, json: JSON.stringify({ type: "Feature", geometry: { type: "MultiPolygon", coordinates: coords }, properties: { ...base, fc: o.fillColor || o.color || "#3388ff", fa: Math.min(1, fa) } }) };
+    }
+    if (!Array.isArray(lls[0])) lls = [lls];
+    else if (Array.isArray(lls[0][0])) lls = lls.flat();
+    let parts = lls.map((p) => p.map(ll));
+    if (l instanceof L.Polygon) parts.forEach((p) => p.length && p.push(p[0]));
+    parts = parts.filter((p) => p.length > 1);
+    if (!parts.length) return null;
+    return { dot: false, d, json: JSON.stringify({ type: "Feature", geometry: { type: "MultiLineString", coordinates: parts }, properties: base }) };
+  }
+  // { lines, dots: Map of k -> feature text, in the flat map's own order (Leaflet numbers, lowest first), dashes }.
+  // keep false: hits (what a tap opens) stay as last sent.
+  function collect(keep = true) {
+    const lines = new Map(), dots = new Map(), dashes = new Set(), tapped = new Map();
     const near = map.getBounds().pad(2), hidden = new Map();
     const paneHidden = (o) => {
       const name = (o.renderer && o.renderer.options.pane) || o.pane || "overlayPane";
@@ -224,63 +282,55 @@
       if (!(l instanceof L.Path) || l.options.tfYou || paneHidden(l.options) || (skips.length && skipped(l))) return;
       const bb = l.getBounds ? l.getBounds() : L.latLngBounds([l.getLatLng()]);
       if (!bb.isValid() || !near.intersects(bb) || l instanceof L.Circle) return;   // circles (radius rings) aren't trails
-      const o = l.options, tap = o.interactive !== false && l.listens("click");
-      const props = {}, n = nameOf(l);
-      if (n) props.n = n;
-      if (tap) { props.i = hits.length; hits.push(l); }
-      if (l instanceof L.CircleMarker) {
-        dots.push({ type: "Feature", geometry: { type: "Point", coordinates: ll(l.getLatLng()) },
-          properties: { ...props, r: l.getRadius(), c: o.color || "#fff", w: o.stroke === false ? 0 : o.weight || 0, f: o.fillColor || o.color || "#fff", fo: o.fill === false ? 0 : o.fillOpacity == null ? 0.2 : o.fillOpacity } });
-        return;
-      }
-      // A filled area (Where you can't ride, hunting zones...) goes as a polygon with its fill (fc, fa): builds from
-      // 2026-11-22 fill it as the flat map does (tf-fill); older ones draw its outline only, as before.
-      const fa = l instanceof L.Polygon && o.fill !== false ? (o.fillOpacity == null ? 0.2 : +o.fillOpacity) : 0;
-      const stroke = !!o.stroke && o.opacity > 0 && o.weight !== 0;   // weight 0: no outline (Moto's cell signal squares)
-      if (!stroke && !(fa > 0)) return;
-      let lls = l.getLatLngs();
-      if (!lls.length) return;
-      const d = stroke && o.dashArray ? dashKey(o.dashArray, o.weight) : "";
-      const base = { ...props, c: o.color || "#3388ff", w: (o.weight || 3) * (open3d ? LINE_SCALE : 1), o: stroke ? o.opacity : 0, d, ...(label(l) ? { lb: label(l) } : {}) };
-      if (fa > 0) {
-        // Leaflet: one ring [LatLng], one area [[LatLng]] (outer ring, then holes), or several [[[LatLng]]].
-        const polys = !Array.isArray(lls[0]) ? [[lls]] : !Array.isArray(lls[0][0]) ? [lls] : lls;
-        // An area whose outer ring is too short is left out whole (a hole must never become the filled part).
-        const coords = polys.filter((rings) => rings.length && rings[0].length > 2)
-          .map((rings) => rings.filter((r) => r.length > 2).map((r) => { const c = r.map(ll); c.push(c[0]); return c; }));
-        if (!coords.length) return;
-        if (d) dashes.add(d);
-        lines.push({ type: "Feature", geometry: { type: "MultiPolygon", coordinates: coords }, properties: { ...base, fc: o.fillColor || o.color || "#3388ff", fa: Math.min(1, fa) } });
-        return;
-      }
-      if (!Array.isArray(lls[0])) lls = [lls];
-      else if (Array.isArray(lls[0][0])) lls = lls.flat();
-      let parts = lls.map((p) => p.map(ll));
-      if (l instanceof L.Polygon) parts.forEach((p) => p.length && p.push(p[0]));
-      parts = parts.filter((p) => p.length > 1);
-      if (!parts.length) return;
-      if (d) dashes.add(d);
-      lines.push({ type: "Feature", geometry: { type: "MultiLineString", coordinates: parts }, properties: base });
+      const tap = l.options.interactive !== false && l.listens("click");
+      const f = featureOf(l, tap);
+      if (!f) return;
+      const k = L.stamp(l);
+      (f.dot ? dots : lines).set(k, f.json);
+      if (f.d) dashes.add(f.d);
+      if (tap) tapped.set(k, l);
     });
-    return {
-      lines: JSON.stringify({ type: "FeatureCollection", features: lines }),
-      dots: JSON.stringify({ type: "FeatureCollection", features: dots }),
-      dashes: [...dashes].join("|"),
-    };
+    if (keep) hits = tapped;
+    return { lines, dots, dashes: [...dashes].join("|") };
+  }
+  const fc = (m) => '{"type":"FeatureCollection","features":[' + [...m.values()].join(",") + "]}";
+  // The whole of it as text (an app build before trailDiff, and alex's own checks).
+  const whole = (c) => ({ lines: fc(c.lines), dots: fc(c.dots), dashes: c.dashes });
+  // An app build with "trailDiff" (NativeTrailDiff.swift / .java) keeps the trails it was sent and takes only what
+  // changed: addLines / addDots ("k<tab>feature" a line, a k already there is replaced), gone ("k,k,..." taken off),
+  // reset (start from nothing) and dashes, as before. Same trails on screen, a few KB instead of the whole again.
+  const diffs = () => !!nativeKeys && nativeKeys.has("trailDiff");
+  const added = (now, was) => { const out = []; for (const [k, j] of now) if (!was || was.get(k) !== j) out.push(k + "\t" + j); return out.join("\n"); };
+  function changes(c, was) {
+    const gone = [];
+    if (was) for (const m of [was.lines, was.dots]) for (const k of m.keys()) if (!c.lines.has(k) && !c.dots.has(k)) gone.push(k);
+    return { diff: true, ...(was ? {} : { reset: true }), addLines: added(c.lines, was && was.lines), addDots: added(c.dots, was && was.dots), gone: gone.join(","), dashes: c.dashes };
   }
 
   // Trails come and go on the flat map as it follows (zones loading, names redrawn): sent once it settles. Only when
   // they changed: the native map redoes its whole trail index for each one sent (on the iPhone's main thread), and most
   // moves and layer changes leave the trails around the view as they were.
-  let sent = "";
+  // sent: the whole text last sent (older builds); had: what a trailDiff build was sent, null when it isn't known.
+  let sent = "", had = null;
   const keyOf = (s) => s.lines + "\n" + s.dots + "\n" + s.dashes;
+  const forget = () => { sent = ""; had = null; };
+  // The trails for TrailMap.open/update, and what they leave the native map with.
+  function trailsFor(c) {
+    if (!diffs()) { const s = whole(c), k = keyOf(s); if (k === sent) return null; sent = k; had = null; return s; }
+    // (After the whole text, sent with an open() made before the build's keys came, a reset with everything follows:
+    // the app keeps no trails from a whole text.)
+    const p = changes(c, had);
+    if (had && !p.addLines && !p.addDots && !p.gone && p.dashes === had.dashes) return null;
+    had = c; sent = "";
+    return p;
+  }
   function send() {
     pending = 0;
     if (!open) return;
-    const s = snapshot(), k = keyOf(s);
-    if (k === sent) return;
-    sent = k; sentAt = performance.now();
-    TrailMap.update(s).catch(() => { sent = ""; });
+    const s = trailsFor(collect());
+    if (!s) return;
+    sentAt = performance.now();
+    TrailMap.update(s).catch(forget);
   }
   const later = (ms) => { if (open) { clearTimeout(pending); pending = setTimeout(send, ms); } };
   // Trails added or taken off (a sport picked, a Layers or Key switch): sent at once, then at most every 700 ms while
@@ -340,7 +390,7 @@
     fingersSaid = false;
   });
   TrailMap.addListener("closed", (e) => {
-    open = false; clearTimeout(pending); pending = 0; moveWait = 500; sent = "";
+    open = false; clearTimeout(pending); pending = 0; moveWait = 500; forget();
     try {
       leaveUnder();
       follow(e);
@@ -355,7 +405,7 @@
   TrailMap.addListener("tap", (e) => {
     if (!open || !e || justMoved()) return;
     handMove(true);   // as a tap on the flat map: Ride mode stops following you (alex 2026-10-30)
-    const latlng = L.latLng(e.tapLat, e.tapLon), l = e.open >= 0 && hits[e.open];
+    const latlng = L.latLng(e.tapLat, e.tapLon), l = e.open >= 0 && hits.get(e.open);
     // A popup opens where the finger is: the flat map (hidden) is moved so that spot is under it, and its own moves
     // for the next moment (a popup making room for itself) aren't sent back to the native map.
     quietUntil = Date.now() + 1000;
@@ -375,7 +425,7 @@
     }
     if (!(e.open >= 0)) for (const fn of detailFns) { try { if (fn(e)) return; } catch {} }
     // "Details" on a trail's card: the trail opens as if tapped there (most trails are found by the map's own tap).
-    const latlng = L.latLng(e.tapLat, e.tapLon), l = e.open >= 0 && hits[e.open];
+    const latlng = L.latLng(e.tapLat, e.tapLon), l = e.open >= 0 && hits.get(e.open);
     if (l) l.fire("click", { latlng });
     else map.fire("click", { latlng, layerPoint: map.latLngToLayerPoint(latlng), containerPoint: map.latLngToContainerPoint(latlng) });
   }
@@ -666,8 +716,8 @@
     setBase(base);
     // The photo address with the app's own Esri key (map3d.js), and the page's language for place names (native 3D).
     const esri = window.tfEsriPhoto ? window.tfEsriPhoto() : null, lang = window.tfLang && window.tfLang.lang === "fr" ? "fr" : "en";
-    const snap = snapshot();
-    sent = keyOf(snap);
+    forget();
+    const snap = trailsFor(collect());
     // Under the page on a build that can (above); older builds don't know "under" and open over the page. alex only for
     // its first build (no iPhone to try it on before): everyone once alex has checked it on the phone.
     const und = threeD && isAdmin() && !!nativeKeys && nativeKeys.has("under") ? JSON.stringify(underGrid()) : undefined;
@@ -720,7 +770,7 @@
         if (flat && open) { flatFails++; TrailMap.close().catch(() => {}); return false; }
         shown = true; rest();
         return true;
-      }, () => { if (seq !== openSeq) return null; note(false); open = false; shown = false; rest(); sent = ""; flatOpening = false; underAsk = false; tipOnOpen = false; if (flat) flatFails++; return false; });
+      }, () => { if (seq !== openSeq) return null; note(false); open = false; shown = false; rest(); forget(); flatOpening = false; underAsk = false; tipOnOpen = false; if (flat) flatFails++; return false; });
   }
   btn.addEventListener("click", () => openNative(false));
   btn3d.addEventListener("click", () => openNative(true));

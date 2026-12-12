@@ -27,6 +27,7 @@ final class NativeLayers {
         NativePins::new,                       // NativePins.java: the map's tap pins (webcams, huts, parking, saved spots...)
         NativeSearch::new,                     // NativeSearch.java: search a place and fly there
         NativeTools::new,                      // NativeTools.java: the page's map tools (plan, record, compass, measure)
+        NativeTrailDiff::new,                  // NativeTrailDiff.java: only the trails that changed come from the page
         NativeUnder::new                       // NativeUnder.java: the page's own buttons over native 3D (this build can)
     );
 
