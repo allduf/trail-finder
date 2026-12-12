@@ -2412,19 +2412,20 @@ html body #fishPane #fsToday #fsNow:not([hidden])::before { content: none; }
   // Fix list item 41 (2026-11-02): in November "Where to fish today" ranked Alta, Lost and Nita lakes by stocking from
   // 5 to 7 months ago, with no word on ice or cold water. From the month and the air at the spot (the last day and the
   // next 3, Open-Meteo): ice likely, cold water, warm water or plain open water. Ice is a guess from the air: lakes
-  // higher than the spot freeze sooner.
+  // higher than the spot freeze sooner. Each water's line is short; the note under the list says the rest once
+  // (alex 2026-12-12: never the same information twice on one screen; the long ice sentence was on every lake).
   function season() {
     const m = new Date().getMonth() + 1, h = wx && wx.hourly, t = h && h.temperature_2m ? h.temperature_2m.filter((x) => x != null) : [];
     const air = t.length ? t.reduce((a, x) => a + x, 0) / t.length : null;
     const winter = m === 12 || m <= 3, shoulder = m === 11 || m === 4;
     if ((winter && (air == null ? spot.lat > 49.4 : air < 2)) || (shoulder && air != null && air < -3))
-      return { k: "ice", lake: "Ice likely (a guess from the air temperature): the app can't see how thick the ice is", w: 0.45,
+      return { k: "ice", lake: "Ice likely (an estimate)", w: 0.45,
         note: "Lakes here are likely frozen or freezing (a guess from the air temperature). Rivers and the coast usually stay open water. The app can't see how thick the ice is." };
     if (winter || shoulder || m === 10 && air != null && air < 6)
-      return { k: "cold", lake: "Likely cold water: fish slow and deep, midday is often best", w: 0.8,
+      return { k: "cold", lake: "Likely cold water (an estimate)", w: 0.8,
         note: "The water is likely cold this time of year. Trout feed slowly and deep, best in the warmest hours; stocking from months ago still holds fish. Check in-season closures for rivers." };
     if ((m === 7 || m === 8) && (air == null || air > 17))
-      return { k: "warm", lake: "Likely warm water: fish early, late and deep", w: 0.9, note: "Summer: lake trout go deep in the heat. Mornings and evenings are often best." };
+      return { k: "warm", lake: "Likely warm water (an estimate)", w: 0.9, note: "Summer: lake trout go deep in the heat. Mornings and evenings are often best." };
     return { k: "open", lake: "", w: 1, note: "" };
   }
   const flowing = (w) => /\b(river|creek|brook|rivière|ruisseau)\b/i.test(w.n);   // stocked rivers stay open in winter

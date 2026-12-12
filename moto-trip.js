@@ -661,7 +661,10 @@
   function nearList() {
     const c = map.getCenter(), el = E.part("tpNear");
     if (!el) return;
-    const near = H.campsNear([c.lat, c.lng], 40, 6);
+    // One row per campsite name: the map data can hold the same camp twice (a point and an area), and the list showed
+    // "Elfin Lakes camp site" twice (alex 2026-12-12: never the same information twice on one screen).
+    const seen = new Set();
+    const near = H.campsNear([c.lat, c.lng], 40, 12).filter(({ p }) => { const k = (H.realName(p[2]) || "").toLowerCase(); if (!k) return true; if (seen.has(k)) return false; seen.add(k); return true; }).slice(0, 6);
     el.innerHTML = near.length ? near.map(({ p, d }) => `<li><button type="button" data-mtnear="${p[0]},${p[1]}"><span>${esc(H.realName(p[2]) || (p.rec ? "BC rec site" : "Campsite"))}${kindSaid(p) ? "" : ` <small>${esc(p.rec ? "BC rec site" : "campsite")}</small>`}</span><small>${d < 9.5 ? d.toFixed(1) : Math.round(d)} km</small></button></li>`).join("")
       : `<li class="sk-note">No campsites loaded near here: zoom the map in on where you're going.</li>`;
   }
