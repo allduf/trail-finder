@@ -345,6 +345,9 @@ body.sport-alt #status, body.sport-alt #debug, body.sport-alt #list, body.sport-
 body.sport-alt details.legend, body.sport-alt #searchArea { display: none !important; }
 body:not(.sport-ski) #avyBtn, body:not(.sport-ski) #skiPane { display: none !important; }
 html body #skNow.sk-now-day:not([hidden])::before { content: none; }
+/* The full Avalanche card sits at the top of the pane, so its one-line summary isn't shown there too (alex 2026-12-12:
+   "we see avalache twice", picked the full card at the top). It is still filled: the map's peek line on phones copies it. */
+html body #skiPane #skNow { display: none !important; }
 #skiPane { display: flex; flex-direction: column; gap: 12px; font-size: .9rem; }
 #skiPane .sk-hint { color: var(--muted); margin: 0; font-size: .85rem; }
 #skiPane .sk-hint.sk-up { margin: 4px 0 2px; line-height: 1.35; }
@@ -609,7 +612,6 @@ body:not(.sport-ski) .lm-ski { display: none !important; }
 #skiPane .av-top h3 { font-size: .95rem; }
 #skiPane .av-where { color: var(--muted); font-size: .78rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 #skiPane .av-line { margin: 0; font-size: .85rem; }
-#skiPane .av-card.av-dup .av-line { display: none; }
 #skiPane .av-bands { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; }
 #skiPane .av-band { background: var(--c); color: var(--t); border-radius: 8px; padding: 6px 4px; text-align: center; display: flex; flex-direction: column; gap: 1px; min-width: 0; }
 #skiPane .av-band b { font-size: .8rem; line-height: 1.15; overflow-wrap: break-word; hyphens: auto; }
@@ -853,6 +855,7 @@ body:not(.sport-ski) details.legend.sk-key { display: none !important; }
     <form class="sk-findform" id="skFindForm" role="search"><div class="ps-row"><input type="search" class="sk-find" id="skFind" placeholder="Search or ask a question" aria-label="Search a route, hut, resort, freeride line or place, or ask in plain words" autocomplete="off" spellcheck="false" enterkeyhint="search"><button type="submit" class="ps-go">Search</button></div></form>
     <p class="ps-msg" id="skPlaceMsg" role="status"></p><ul class="ps-hits" id="skPlaces" aria-label="Search results"></ul>
     <button type="button" class="sk-now" id="skNow" hidden></button>
+    <div class="av-card sk-card" id="avCard" hidden></div>
     <div class="sk-acts"><button type="button" class="sk-act" id="skPlanBtn">✎ Plan a tour</button><button type="button" class="sk-act" id="skRecBtn">▶ Record a tour</button><button type="button" class="sk-act" id="skSaveBtn" title="Save a point on the map with a name, a description and a photo">📍 Save a point</button><button type="button" class="sk-act" id="skNewBtn" hidden>＋ Plan a new tour</button><button type="button" class="sk-act" id="skToursBtn" hidden>📂 Saved tours</button></div>
     <div class="sk-explore" id="skExplore" role="group" aria-label="Explore"></div>
     <div class="sk-slopekey" id="skSlopeKey" hidden></div>
@@ -862,7 +865,6 @@ body:not(.sport-ski) details.legend.sk-key { display: none !important; }
     <div class="sk-card sk-spot" id="skSpot" hidden></div>
     <div class="sk-card" id="skStation" hidden></div>
     <div class="sk-card" id="skDetail" hidden></div>
-    <div class="av-card sk-card" id="avCard" hidden></div>
     <details class="sk-card" id="sbCard" hidden><summary id="sbSum">Snowmobile clubs and grooming</summary><div id="sbBody"></div></details>
     <div class="sk-listwrap" hidden>
       <div class="sk-tabs" id="skTabs" role="tablist" aria-label="List"><button type="button" role="tab" data-tab="routes">Routes</button><button type="button" role="tab" data-tab="huts">Huts</button></div>
@@ -5569,7 +5571,7 @@ body:not(.sport-ski) details.legend.sk-key { display: none !important; }
     $("avMore").addEventListener("toggle", (e) => { avMore = e.currentTarget.open; });
     bindEx();
   }
-  // Today's line at the top of the Routes tab (and on the map's sheet): the avalanche card in one line, a tap opens it.
+  // The avalanche card in one line, for the map's peek line on phones (hidden in the pane, where the full card is on top).
   function syncNow() {
     const card = $("avCard"), b = $("skNow");
     if (!b) return;
@@ -5589,8 +5591,6 @@ body:not(.sport-ski) details.legend.sk-key { display: none !important; }
     // Another day's ratings: the box's "Today" heading goes, the line names the day (Skiing review 2026-12-01: "TODAY /
     // Avalanche · Wednesday" once Wednesday was picked).
     b.classList.toggle("sk-now-day", !!(dayT && bands.length));
-    // The one-line card (early season, no forecast...) says the same as the line on top: said once (alex's recording 2026-11-05).
-    card.classList.toggle("av-dup", !!(html && !bands.length && line && !/\.\s/.test(line.textContent.trim())));
   }
   new MutationObserver(syncNow).observe($("avCard"), { childList: true, subtree: true, attributes: true, attributeFilter: ["hidden"] });
   $("skNow").addEventListener("click", () => { const c = $("avCard"); if (!c.hidden && window.tfPanelScrollTo) window.tfPanelScrollTo(c); });
