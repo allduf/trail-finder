@@ -5918,7 +5918,7 @@ for (const file of ["index.html", "ride.html", "usage.html"]) {
 // there, so the check would notice if they were renamed). Places picked for being large and lasting.
 const CLOSED = {
   fish: { api: "tfFish", card: "#fsSpot", stop: ".fs-stop", head: "No fishing here", inside: [50.2339, -124.6946, "East Redonda Island Ecological Reserve"],
-    outside: [49.9, -123.0, "Garibaldi area"], after: "#fsLand, #fsBait, #fsWater", invite: ".tp-place-go, .tp-addto", empty: ["#fsBait", "#fsWater"] },
+    outside: [49.9, -123.0, "Garibaldi area"], after: "#fsLand, #fsBait, #fsWater", invite: ".tp-place-go, .tp-addto, .fs-routebtn", empty: ["#fsBait", "#fsWater"] },
   hunt: { api: "tfHunt", card: "#hnSpot", stop: ".hn-stop", head: "No hunting here", inside: [51.40, -116.55, "Yoho National Park"],
     outside: [50.5, -122.5, "Lillooet area"], after: ".hn-zone, .hn-chips", invite: ".tp-place-go, .tp-addto, .hn-chip.hn-season" },
   moto: { api: "tfMoto", card: "#motoPane", stop: ".mt-stop", head: "Riding restricted here", inside: [51.40, -116.55, "Yoho National Park"],

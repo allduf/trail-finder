@@ -1237,7 +1237,7 @@ html body #fishPane #fsToday #fsNow:not([hidden])::before { content: none; }
     // In a no-fishing place (alex 2026-11-30: "is it supposed to tell you the reason why you can't fish there"): the card
     // leads with it, why and from where, and leaves out what invites fishing (trip button, Fish here, What to use).
     const shut = stopHtml(here);
-    const closed = (html, ban = true) => { if (seq !== spotSeq || !html) return; fill("fsStop", ($("fsStop") ? $("fsStop").innerHTML : "") + html); el.querySelectorAll(".tp-place-go").forEach((x) => x.remove()); if (ban) { el.classList.add("fs-closed"); fill("fsBait", ""); fill("fsWater", ""); } };
+    const closed = (html, ban = true) => { if (seq !== spotSeq || !html) return; fill("fsStop", ($("fsStop") ? $("fsStop").innerHTML : "") + html); el.querySelectorAll(".tp-place-go").forEach((x) => x.remove()); if (ban) { el.classList.add("fs-closed"); fill("fsBait", ""); fill("fsWater", ""); el.querySelectorAll(".fs-routebtn").forEach((x) => x.remove()); if (window.tfFishRoute) window.tfFishRoute.clear(); fill("fsRoute", ""); } };   // no walk-in Route where fishing is closed either (Fable hunt B7)
     closed(shut);
     fill("fsRules", secRules(rulesHtml(lat, lon, here, prov)));
     fill("fsLic", licHtml(lat, lon, here, prov));
