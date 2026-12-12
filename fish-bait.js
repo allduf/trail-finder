@@ -19,7 +19,7 @@
   // One entry per fish. m: names that match it (from BC, Ontario, Alberta, stocking and eating-guide lists).
   // eats: what it feeds on by season. Each pick is "text" plus optional tags: @sp,su,fa,wi (seasons) and #lake,river,ocean.
   const FISH = [
-    { k: "rainbow", m: /rainbow|kamloops|gerrard|triploid/i, n: "Rainbow trout",
+    { k: "rainbow", m: /rainbow(?! smelt| darter)|kamloops|gerrard|triploid/i, n: "Rainbow trout",
       eats: { sp: "chironomids after ice-off, leeches and scuds; in rivers, stonefly and mayfly nymphs", su: "damselflies, caddis, mayflies and leeches; deeper on hot days", fa: "leeches, scuds and bloodworms in the shallows as the water cools; in rivers, eggs behind spawning salmon", wi: "midges and scuds, slow and deep" },
       fly: ["Chironomid pupa under an indicator, a foot off the bottom @sp,fa #lake", "Balanced leech (black, maroon) @sp,su,fa #lake", "Damsel nymph along the weed edge @su #lake", "Scud or bloodworm, slow strip @fa,wi #lake", "Stonefly or pheasant tail nymph @sp,su,fa #river", "Elk hair caddis or parachute Adams in the evening @su #river,lake", "Egg pattern behind spawning salmon @fa #river", "Woolly bugger, olive or black"],
       lure: ["Small spinner (Mepps #1-2, Panther Martin)", "Kastmaster or small spoon", "Rooster Tail @sp,su", "Small jerkbait or minnow plug @fa,sp", "Float and jig (pink or black) @fa,wi #river"],
@@ -37,7 +37,7 @@
       fly: ["Rolled muddler or fry pattern @sp #river,ocean", "Chernobyl ant or hopper @su", "Stimulator or golden stone @su #river", "Egg or flesh fly behind spawners @fa #river", "Clouser minnow on the beach #ocean"],
       lure: ["Small spinner", "Small spoon", "Minnow plug near rocky shores #ocean"],
       bait: ["Worm under a float", "Roe under a float @fa"], troll: ["Small spoon or wedding band in lakes #lake"], ice: ["Small jig and bait"] },
-    { k: "brook", m: /brook trout|speckled|omble de fontaine|splake/i, n: "Brook trout",
+    { k: "brook", m: /brook trout|speckled (?:trout|char)|omble de fontaine|splake/i, n: "Brook trout",
       eats: { sp: "smelt and minnows after ice-out, then mayflies", su: "terrestrials, mayflies and caddis, deep and cool on hot days", fa: "minnows and leeches, aggressive before spawning", wi: "nymphs, scuds and minnows under the ice" },
       fly: ["Streamer (grey ghost, muddler) after ice-out @sp", "Hare's ear or pheasant tail nymph", "Elk hair caddis or Adams @su", "Small leech or woolly bugger @fa", "Ant or beetle @su #river"],
       lure: ["Small spinner (Mepps #0-1)", "Small spoon (Little Cleo, Kastmaster)", "Small jig"],
@@ -104,7 +104,7 @@
       bait: ["Worm harness (crawler) behind a bottom bouncer @su", "Live or dead minnow on a slip-bobber @sp,fa", "Leech on a slip-bobber @su"],
       troll: ["Crawler harness at 1.5-2.5 km/h @su", "Shad Rap or Reef Runner along breaklines @su,fa"],
       ice: ["Jigging Rap or Rattle Spoon", "Tip-up or dead stick with a minnow, near the bottom", "Low light: dawn and dusk"] },
-    { k: "pike", m: /pike|brochet/i, n: "Northern pike",
+    { k: "pike", m: /pike(?!minnow)|brochet/i, n: "Northern pike",
       eats: { sp: "anything moving in warm shallow bays after ice-out", su: "perch, suckers and ciscoes along weed edges", fa: "fattening up: big baitfish", wi: "dead fish and perch" },
       fly: ["Big bunny or flashy streamer, steel leader", "Popper or diver in shallow weeds @su"],
       lure: ["Daredevle spoon", "Spinnerbait over weeds", "Big inline spinner", "Swimbait or jerkbait @fa"],
@@ -146,7 +146,7 @@
     { k: "burbot", m: /burbot|lotte/i, n: "Burbot",
       eats: { wi: "fish and crayfish on the bottom, at night" }, fly: [], lure: ["Glow jig on the bottom"],
       bait: ["Cut bait or a minnow on the bottom at night"], troll: [], ice: ["Glow jig or rattle spoon tipped with fish, on the bottom after dark"] },
-    { k: "carp", m: /carp/i, n: "Carp",
+    { k: "carp", m: /carp(?!sucker)/i, n: "Carp",
       eats: { su: "insects, snails and plants in shallow muddy water" }, fly: ["Small nymph or carp fly sight-fished in the shallows"], lure: [],
       bait: ["Sweet corn or a boilie on a hair rig", "Dough ball"], troll: [], ice: [] },
     { k: "goldeye", m: /goldeye|mooneye/i, n: "Goldeye",
@@ -182,21 +182,24 @@
 
   // Waters where the food is known well enough to say so. [lat, lon, km, name, { fish key or "*": note }]
   const LOCAL = [
-    [44.42, -79.37, 30, "Lake Simcoe", { laker: "smelt, ciscoes and round gobies, so white tubes and goby-coloured jigs", whitefish: "gobies, insect larvae and zebra mussels, so small spoons and jigs tipped with a minnow", perch: "jumbo perch eat gobies and larvae, so goby-coloured jigs on the bottom", "*": "Round gobies and smelt are the main forage here" }],
-    [43.6, -77.8, 120, "Lake Ontario", { chinook: "alewife, so green, white and glow spoons and flies", coho: "alewife, so small silver spoons", laker: "alewife, smelt and round gobies", "*": "Alewife and round gobies are the main forage" }],
-    [42.3, -81.2, 120, "Lake Erie", { walleye: "emerald shiners and gizzard shad, so trolled spoons and stickbaits", perch: "emerald shiners on a perch rig", smallmouth: "round gobies, so tubes and drop shots on rocks", "*": "Emerald shiners and round gobies are the main forage" }],
-    [44.9, -81.8, 150, "Lake Huron and Georgian Bay", { "*": "Round gobies, smelt and alewife are the main forage" }],
-    [45.2, -74.6, 150, "the St. Lawrence", { smallmouth: "round gobies, so goby-coloured tubes and drop shots", walleye: "gobies and shiners", "*": "Round gobies are everywhere on the bottom: goby-coloured tubes and jigs work" }],
-    [48.6, -72.1, 50, "Lac Saint-Jean", { atlantic: "ouananiche live on smelt, so smelt streamers and small silver spoons", walleye: "smelt and perch", "*": "Smelt is the main forage" }],
-    [49.7, -116.9, 60, "Kootenay Lake", { rainbow: "Gerrard rainbows eat almost only kokanee, so big kokanee-coloured plugs and hoochies", bull: "kokanee", kokanee: "mysis shrimp and zooplankton", "*": "Kokanee are the main forage" }],
-    [49.95, -119.5, 60, "Okanagan Lake", { rainbow: "kokanee and mysis shrimp, so kokanee-coloured spoons for big rainbows", kokanee: "zooplankton and mysis", "*": "Kokanee and mysis shrimp are the main forage" }],
-    [50.95, -119.25, 60, "Shuswap Lake", { rainbow: "kokanee and sockeye fry, so Lyman plugs and white flies", bull: "kokanee and fry", "*": "Kokanee and sockeye fry are the main forage" }],
-    [50.67, -120.3, 70, "the Kamloops lakes", { rainbow: "chironomids, leeches, scuds and damselflies", "*": "Chironomids, leeches and scuds are the main food" }],
-    [51.1, -115.5, 90, "the Bow River", { rainbow: "stoneflies, caddis and sculpins, so sculpin streamers and stonefly nymphs", brown: "sculpins and stoneflies", "*": "Sculpins and stoneflies are the main food" }],
-    [49.2, -122.5, 50, "the lower Fraser", { sturgeon: "eulachon and salmon", cutthroat: "salmon fry and eggs", "*": "Salmon fry, eggs and eulachon are the main food" }],
+    [44.42, -79.37, 30, "Lake Simcoe", /simcoe|couchiching/i, { laker: "smelt, ciscoes and round gobies, so white tubes and goby-coloured jigs", whitefish: "gobies, insect larvae and zebra mussels, so small spoons and jigs tipped with a minnow", perch: "jumbo perch eat gobies and larvae, so goby-coloured jigs on the bottom", "*": "Round gobies and smelt are the main forage here" }],
+    [43.6, -77.8, 120, "Lake Ontario", /lake ontario|lac ontario|bay of quinte/i, { chinook: "alewife, so green, white and glow spoons and flies", coho: "alewife, so small silver spoons", laker: "alewife, smelt and round gobies", "*": "Alewife and round gobies are the main forage" }],
+    [42.3, -81.2, 120, "Lake Erie", /lake erie|lac [ée]ri[ée]|long point bay|rondeau bay/i, { walleye: "emerald shiners and gizzard shad, so trolled spoons and stickbaits", perch: "emerald shiners on a perch rig", smallmouth: "round gobies, so tubes and drop shots on rocks", "*": "Emerald shiners and round gobies are the main forage" }],
+    [44.9, -81.8, 150, "Lake Huron and Georgian Bay", /lake huron|lac huron|georgian bay|baie georgienne|north channel/i, { "*": "Round gobies, smelt and alewife are the main forage" }],
+    [45.2, -74.6, 150, "the St. Lawrence", /st\.? lawrence|saint-laurent|lac saint-(?:fran[çc]ois|louis|pierre)|lake st\.? (?:francis|louis)/i, { smallmouth: "round gobies, so goby-coloured tubes and drop shots", walleye: "gobies and shiners", "*": "Round gobies are everywhere on the bottom: goby-coloured tubes and jigs work" }],
+    [48.6, -72.1, 50, "Lac Saint-Jean", /lac saint-jean|lake st\.? john/i, { atlantic: "ouananiche live on smelt, so smelt streamers and small silver spoons", walleye: "smelt and perch", "*": "Smelt is the main forage" }],
+    [49.7, -116.9, 60, "Kootenay Lake", /kootenay lake/i, { rainbow: "Gerrard rainbows eat almost only kokanee, so big kokanee-coloured plugs and hoochies", bull: "kokanee", kokanee: "mysis shrimp and zooplankton", "*": "Kokanee are the main forage" }],
+    [49.95, -119.5, 60, "Okanagan Lake", /okanagan lake/i, { rainbow: "kokanee and mysis shrimp, so kokanee-coloured spoons for big rainbows", kokanee: "zooplankton and mysis", "*": "Kokanee and mysis shrimp are the main forage" }],
+    [50.95, -119.25, 60, "Shuswap Lake", /shuswap lake/i, { rainbow: "kokanee and sockeye fry, so Lyman plugs and white flies", bull: "kokanee and fry", "*": "Kokanee and sockeye fry are the main forage" }],
+    [50.67, -120.3, 70, "the Kamloops lakes", "lake", { rainbow: "chironomids, leeches, scuds and damselflies", "*": "Chironomids, leeches and scuds are the main food" }],
+    [51.1, -115.5, 90, "the Bow River", /bow river/i, { rainbow: "stoneflies, caddis and sculpins, so sculpin streamers and stonefly nymphs", brown: "sculpins and stoneflies", "*": "Sculpins and stoneflies are the main food" }],
+    [49.2, -122.5, 50, "the lower Fraser", /fraser river/i, { sturgeon: "eulachon and salmon", cutthroat: "salmon fry and eggs", "*": "Salmon fry, eggs and eulachon are the main food" }],
   ];
   const km = (a, b, c, d) => { const r = Math.PI / 180, x = (d - b) * r * Math.cos(((a + c) / 2) * r), y = (c - a) * r; return Math.hypot(x, y) * 6371; };
-  const localAt = (lat, lon) => LOCAL.filter(([a, b, r]) => km(lat, lon, a, b) <= r).sort((p, q) => p[2] - q[2])[0];
+  // A note is for its own water: the spot's water must carry that name (or, for a group of lakes, be a lake). Being within
+  // reach is not enough (Fable hunt B3: a stocked pond 100 km from Lake Ontario got "alewife and round gobies", every
+  // Fraser Valley lake got the Fraser's "salmon fry, eggs and eulachon"). No name known: no note.
+  const localAt = (lat, lon, name, water) => LOCAL.filter(([a, b, r, , m]) => km(lat, lon, a, b) <= r && (typeof m === "string" ? water === m : !!name && m.test(name))).sort((p, q) => p[2] - q[2])[0];
 
   const tagOk = (t, se, water) => {
     const s = (t.match(/@([a-z,]+)/) || [])[1], w = (t.match(/#([a-z,]+)/) || [])[1];
@@ -222,11 +225,11 @@
   // ctx: { lat, lon, month, region, water ("lake"|"river"|"ocean"|""), species: [names], hatch: [names of what's hatching now] }
   function render(el, ctx, fold, icon) {
     if (!el) return;
-    const style = getStyle(), se = seasonOf(ctx.month, ctx.lat), loc = localAt(ctx.lat, ctx.lon);
+    const style = getStyle(), se = seasonOf(ctx.month, ctx.lat), loc = localAt(ctx.lat, ctx.lon, ctx.name, ctx.water), notes = loc && loc[5];
     let keys = fishKeys(ctx.species || []), guessed = false;
     if (!keys.length) { const L = LIKELY[ctx.region] || LIKELY.west; keys = L[ctx.water] || L.lake || []; guessed = true; }
     if (!keys.length) { el.innerHTML = ""; return; }
-    if (loc) keys = [...keys.filter((k) => loc[4][k]), ...keys.filter((k) => !loc[4][k])];   // the fish this water is known for first
+    if (loc) keys = [...keys.filter((k) => notes[k]), ...keys.filter((k) => !notes[k])];   // the fish this water is known for first
     const chips = `<p class="fs-note"><b>How do you fish?</b></p><div class="fs-chips fs-style">${STYLES.map(([k, n]) => `<button type="button" class="fs-chip${style === k ? " on" : ""}" data-style="${k}">${n}</button>`).join("")}</div>`;
     let body = chips, sum = "Pick how you fish";
     if (style) {
@@ -234,7 +237,7 @@
       for (const k of keys) {
         const f = byKey[k], p = picks(f, style, se, ctx.water);
         if (!p.length) continue;
-        rows.push({ f, p, eats: f.eats[se] || "", here: loc && loc[4][k] });
+        rows.push({ f, p, eats: f.eats[se] || "", here: loc && notes[k] });
       }
       const hatchLine = style === "fly" && ctx.hatch && ctx.hatch.length && keys.some((k) => ["rainbow", "brook", "brown", "cutthroat", "grayling", "whitefish"].includes(k))
         ? `<p class="fs-note"><b>Hatching now:</b> ${esc(ctx.hatch.slice(0, 3).join(", "))}. Match it for trout that are rising.</p>` : "";
@@ -242,7 +245,7 @@
       const top = rows.slice(0, 4), more = rows.slice(4);
       const label = STYLES.find((s) => s[0] === style)[1];
       sum = rows.length ? `${label}, ${rows.length} fish` : label;
-      body += hatchLine + (loc && loc[4]["*"] ? `<p class="fs-note"><b>${esc(loc[3])}:</b> ${esc(loc[4]["*"])}.</p>` : "")
+      body += hatchLine + (loc && notes["*"] ? `<p class="fs-note"><b>${esc(loc[3])}:</b> ${esc(notes["*"])}.</p>` : "")
         + (rows.length ? `<ul class="fs-bait">${top.map(li).join("")}</ul>${more.length ? `<details class="fs-more"><summary>${more.length} more fish</summary><ul class="fs-bait">${more.map(li).join("")}</ul></details>` : ""}`
           : `<p class="fs-note">${style === "ice" && se !== "wi" ? "Ice fishing picks show here once it's winter, or pick another style." : "Nothing special for this style here: try another one."}</p>`)
         + `<p class="fs-note">${guessed ? "The province lists no fish for this exact spot, so these are the usual fish for this kind of water nearby. " : ""}${esc(RULE[style])}</p>`;
@@ -256,5 +259,5 @@
     }));
   }
 
-  window.tfFishBait = { render, fishKeys, styles: STYLES.map((s) => s[0]) };
+  window.tfFishBait = { render, fishKeys, styles: STYLES.map((s) => s[0]), local: (lat, lon, name, water) => { const l = localAt(lat, lon, name, water); return l ? l[3] : ""; } };
 })();

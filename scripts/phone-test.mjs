@@ -6013,6 +6013,63 @@ async function fishShutCheck() {
     if (r.bait.trim()) throw new Error("Alta Lake's card on Dec 10 still shows What to use");
     if (/Alta Lake/.test(r.today)) throw new Error("Where to fish today lists Alta Lake on Dec 10");
   }, 300);
+  // Fable bug hunt 2026-12-11 (no one had seen these yet; each failed on main before its fix):
+  // A1 a closure over new year ("No Fishing Dec 1-Mar 31") read as over on its last day, Mar 31. B2 "Northern Pikeminnow"
+  // got pike picks, "Rainbow Smelt" rainbow trout picks, "Speckled Dace" brook trout picks. B3 a water within 50 to 150 km
+  // of a big lake or river got that water's forage note (Rice Lake: Lake Ontario's alewife; a Fraser Valley lake: the
+  // Fraser's eulachon). B4 Nova Scotia's cod season, "3rd Sat of June to Labour Day", showed "Open now" from June 15, and
+  // Newfoundland's Saturday-to-Monday season on weekdays. C1 the rating's first star turned into a line icon, so 2 of 5
+  // read as outline, star, outline. C3 Lillooet, Williams Lake and Prince George got the coast's hatch chart.
+  await step(p, "cards", "Fishing: last day of a closure, fish picks, local notes, sea seasons, stars, hatch region", async () => {
+    const r = await page.evaluate(async () => {
+      const T = window.tfFish.trip, B = window.tfFishBait, day = (d) => new Date(d + "T19:00:00Z");
+      const box = document.createElement("div"); document.getElementById("fishPane").appendChild(box);
+      box.innerHTML = T.stars ? T.stars(2) : "";
+      await new Promise((ok) => setTimeout(ok, 400));
+      const out = { hooks: !!(T.seaOpen && T.hatchRegion && T.stars && B && B.local),
+        last: !!T.bcShut("No Fishing Dec 1-Mar 31", day("2027-03-31")), after: !!T.bcShut("No Fishing Dec 1-Mar 31", day("2027-04-01")), first: !!T.bcShut("No Fishing Dec 1-Mar 31", day("2026-12-01")),
+        junk: B.fishKeys(["Northern Pikeminnow", "Rainbow Smelt", "Speckled Dace", "Quillback Carpsucker"]).join(), real: B.fishKeys(["Northern Pike", "Rainbow Trout", "Speckled Trout", "Common Carp"]).join(),
+        rice: B.local(44.3, -78.3, "Rice Lake", "lake"), ont: B.local(43.7, -77.9, "Lake Ontario", "lake"), valley: B.local(49.22, -122.6, "Whonnock Lake", "lake"), fraser: B.local(49.2, -122.5, "Fraser River", "river"),
+        noName: B.local(43.7, -77.9, "", "lake"), kamLake: B.local(50.6, -120.4, "Jacko Lake", "lake"), kamRiver: B.local(50.68, -120.35, "Thompson River", "river"),
+        cod: [["2026-06-17", false], ["2026-06-20", true], ["2026-09-07", true], ["2026-09-08", false], ["2027-06-18", false], ["2027-06-19", true]].filter(([d, w]) => T.seaOpen("marW", 1, d + "T16:00:00") !== w).map((x) => x[0]).join(),
+        nl: [["2026-07-08", false], ["2026-07-11", true], ["2026-07-13", true], ["2026-09-22", true]].filter(([d, w]) => T.seaOpen("nlSW", 0, d + "T16:00:00") !== w).map((x) => x[0]).join(),
+        stars: [box.querySelectorAll("svg").length, (box.textContent.match(/★/g) || []).length],
+        reg: [[53.9, -122.75, "west"], [50.69, -121.94, "west"], [52.13, -122.14, "west"], [50.67, -120.33, "west"], [50.12, -122.95, "coast"], [49.7, -123.15, "coast"], [49.38, -121.44, "coast"], [54.52, -128.6, "coast"], [49.2, -123.1, "coast"]]
+          .filter(([a, b, w]) => T.hatchRegion(a, b) !== w).map((x) => `${x[0]},${x[1]}`).join("; ") };
+      box.remove();
+      return out;
+    });
+    if (!r.hooks) throw new Error("the test hooks are missing (tfFish.trip.seaOpen, hatchRegion, stars or tfFishBait.local)");
+    if (!r.last || r.after || !r.first) throw new Error(`"No Fishing Dec 1-Mar 31": closed on Dec 1 ${r.first}, on Mar 31 ${r.last}, on Apr 1 ${r.after}; wanted true, true, false`);
+    if (r.junk !== "smelt") throw new Error(`pikeminnow, smelt, dace and carpsucker read as: ${r.junk || "(none)"}; wanted only smelt`);
+    if (["brook", "pike", "rainbow", "carp"].some((k) => !r.real.split(",").includes(k))) throw new Error(`pike, rainbow trout, speckled trout and carp read as: ${r.real}`);
+    if (r.rice || r.valley || r.noName || r.kamRiver) throw new Error(`a local forage note on the wrong water: Rice Lake "${r.rice}", Whonnock Lake "${r.valley}", no name "${r.noName}", Thompson River "${r.kamRiver}"`);
+    if (r.ont !== "Lake Ontario" || r.fraser !== "the lower Fraser" || r.kamLake !== "the Kamloops lakes") throw new Error(`a water lost its own forage note: Lake Ontario "${r.ont}", Fraser River "${r.fraser}", Jacko Lake "${r.kamLake}"`);
+    if (r.cod) throw new Error(`Nova Scotia cod (3rd Sat of June to Labour Day) reads wrong on ${r.cod}`);
+    if (r.nl) throw new Error(`Newfoundland south and west cod (Sat to Mon) reads wrong on ${r.nl}`);
+    if (r.stars[0] || r.stars[1] !== 5) throw new Error(`a 2 of 5 rating draws ${r.stars[0]} line icon(s) and ${r.stars[1]} stars; wanted 0 and 5`);
+    if (r.reg) throw new Error(`hatch chart region wrong at ${r.reg}`);
+  }, 300);
+  // B1: far out (zoom 7, where the gauges layer starts) no readings were asked for at all, so every gauge was grey; and a
+  // busy view has more readings than one answer holds (10,000), which left some gauges without theirs.
+  await step(p, "cards", "Fishing: river gauges get readings far out, page by page", async () => {
+    const asked = [];
+    await page.route(/api\.weather\.gc\.ca\/collections\/hydrometric-realtime\/items/, (rt) => {
+      const u = new URL(rt.request().url()); asked.push(u.search);
+      const off = +(u.searchParams.get("offset") || 0);
+      rt.fulfill({ contentType: "application/json", headers: { "access-control-allow-origin": "*" }, body: JSON.stringify({ numberMatched: 10001, numberReturned: 1,
+        features: [{ properties: { STATION_NUMBER: off ? "TESTPAGE2" : "TESTPAGE1", DATETIME: "2026-12-10T18:00:00Z", LEVEL: 1, DISCHARGE: 5 } }] }) });
+    });
+    await page.evaluate(() => { window.tfLeaflet.setView([50.1, -122.9], 7, { animate: false }); });
+    await page.waitForFunction(() => true, null, { timeout: 1000 });
+    const t0 = Date.now();
+    while (asked.length < 2 && Date.now() - t0 < 12_000) await wait(250);
+    await page.unroute(/api\.weather\.gc\.ca\/collections\/hydrometric-realtime\/items/);
+    if (!asked.length) throw new Error("at zoom 7 with River flow gauges on, no readings were asked for");
+    if (!asked.some((q) => /offset=10000/.test(q))) throw new Error("10,001 readings in view but the second page was never asked for");
+    const bb = (new URLSearchParams(asked[0]).get("bbox") || "").split(",").map(Number);
+    if (!(bb[2] - bb[0] <= 16.01 && bb[3] - bb[1] <= 11.01)) throw new Error(`the readings box is ${(bb[2] - bb[0]).toFixed(1)}° by ${(bb[3] - bb[1]).toFixed(1)}°; wanted 16 by 11 at most`);
+  }, 300);
   await step(p, "cards", "Fishing: the same lake in July shows its trip button", async () => {
     await page.clock.setFixedTime(new Date("2026-07-10T19:00:00Z"));
     await page.evaluate(([a, b]) => window.tfFish.spot(a, b, "Alta Lake"), ALTA);
