@@ -7298,6 +7298,9 @@ body:not(.sport-ski) details.legend.sk-key { display: none !important; }
       `<button type="button" role="radio" data-sport="${s}" aria-checked="false"><span aria-hidden="true">${line(SPORT_UI[s][0], 22)}</span>${SPORT_UI[s][1]}</button>`).join("") + `<div class="spm-head" hidden>All sports</div>`;
     tools.prepend(sportBtn, sportMenu);
     const setOpen = (open) => {
+      // The recent order again as it opens: the welcome can save the sports picked without a sport switch (the main one
+      // already showing), and no switch redrew the menu (simpler first minutes, 2026-12-12).
+      if (open) syncSportBtn();
       sportMenu.hidden = !open;
       sportBtn.setAttribute("aria-expanded", String(open));
       sportBtn.classList.toggle("open", open);

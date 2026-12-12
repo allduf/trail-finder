@@ -5238,6 +5238,29 @@ async function sportRowCheck() {
       } finally { await next.close().catch(() => {}); }
       return "";
     }],
+    // "What do you do?" (alex 2026-12-12, simpler first minutes): several sports, the first picked is the main one,
+    // a picked one tapped again becomes the main one; Continue opens the main one within 2 s and lists the picks first.
+    ["Welcome: pick several sports, main first", async (page) => {
+      await page.waitForSelector("#sportMapBtn", { timeout: 30_000 });
+      await page.locator("dialog.tf-terms [data-terms=ok]").click({ timeout: 6000 }).catch(() => {});
+      await page.waitForSelector("dialog.welc[open]", { timeout: 6000 });
+      // Hiking is never the season's sport, so Continue has to switch to it.
+      for (const s of ["ski", "hike", "hike"]) await page.locator(`dialog.welc [data-sport=${s}]`).click({ timeout: 4000 });
+      const main = await page.evaluate(() => document.querySelector("dialog.welc .welc-sports .main")?.dataset.sport);
+      if (main !== "hike") throw new Error(`Main is "${main}" after tapping Hiking again, not Hiking`);
+      const t0 = Date.now();
+      await page.locator("dialog.welc [data-cont]").click({ timeout: 4000 });
+      await page.waitForFunction(() => document.body.classList.contains("sport-hike"), null, { timeout: 5000 });
+      const t = Date.now() - t0;
+      if (t > 2000) throw new Error(`Hiking came ${t} ms after Continue, over 2 s`);
+      const rec = await page.evaluate(() => localStorage.getItem("tf:sportRecent"));
+      if (rec !== JSON.stringify(["hike", "ski"])) throw new Error(`recent sports are ${rec}, not Hiking then Skiing`);
+      await page.locator("dialog.welc [data-skip]").first().click({ timeout: 4000 });
+      await page.locator("#sportMapBtn").click({ timeout: 4000 });
+      const menu = await page.evaluate(() => [...document.querySelectorAll("#sportMenu > *")].filter((n) => !n.hidden).map((n) => n.dataset.sport || n.textContent.trim()).join(","));
+      if (!menu.startsWith("Recent,hike,ski,All sports,")) throw new Error(`Sport menu reads ${menu}`);
+      return `Hiking ${t} ms after Continue`;
+    }, true],
     ["A new device gets the welcome, not the row", async (page) => {
       await page.waitForSelector("#sportMapBtn", { timeout: 30_000 });
       await page.locator("dialog.tf-terms [data-terms=ok]").click({ timeout: 6000 }).catch(() => {});
