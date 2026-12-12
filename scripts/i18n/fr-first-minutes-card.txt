@@ -15,3 +15,6 @@ Set up my bike ||| Configurer ma moto
 Today here ||| Aujourd'hui ici
 Today's roads and rides ||| Routes et sorties d'aujourd'hui
 First answer: on a new phone's first opens, one card shows the sport's main answer for where you are, with its source and time. ||| Première réponse : aux premières ouvertures sur un nouveau téléphone, une fiche montre la réponse principale du sport là où vous êtes, avec sa source et l'heure.
+Avalanche bulletin today ||| Bulletin d'avalanche aujourd'hui
+Saved copy: a newer forecast may be out. Check avalanche.ca. ||| Copie enregistrée : une prévision plus récente peut être parue. Consultez avalanche.ca.
+Saved copy: a newer forecast may be out. Check nadare.jp. ||| Copie enregistrée : une prévision plus récente peut être parue. Consultez nadare.jp.

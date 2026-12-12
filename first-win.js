@@ -29,7 +29,7 @@
   const ln = (e, n) => { const h = window.tfLine ? window.tfLine(e, n) : ""; return /^<svg/.test(h) ? h : ""; };   // a line drawing, never the emoji itself
   const sportOf = () => ($("sport") && $("sport").value) || "mtb";
   const hm = (t) => new Date(t).toLocaleTimeString("en-CA", { hour: "numeric", minute: "2-digit" });
-  const dayHm = (t) => { const d = new Date(t), today = new Date().toDateString() === d.toDateString(); return `${today ? "today" : d.toLocaleDateString("en-CA", { weekday: "short" })} ${hm(t)}`; };
+  const dayHm = (t) => { if (!(Date.parse(t) > 0)) return ""; const d = new Date(t), today = new Date().toDateString() === d.toDateString(); return `${today ? "today" : d.toLocaleDateString("en-CA", { weekday: "short" })} ${hm(t)}`; };
   const until = (fn, ms) => new Promise((ok) => { const t0 = Date.now(); const go = () => { let v = null; try { v = fn(); } catch {} if (v) ok(v); else if (Date.now() - t0 > ms) ok(null); else setTimeout(go, 400); }; go(); });
   const timeout = (p, ms) => Promise.race([Promise.resolve(p).catch(() => null), new Promise((ok) => setTimeout(() => ok(null), ms))]);
   // Where you are (your location), else the middle of the map; .you says which.
@@ -63,19 +63,26 @@
   const SPORTS = {
     async ski(ll) {
       if (!phoneMQ.matches) return null;   // the computer's panel already leads with the forecast
+      // The rating where you are, never the map's middle (it can be another forecast area): waits a little for the location.
+      if (!ll.you) { const w = await until(() => { const x = where(); return x && x.you ? x : null; }, 15000); if (!w) return null; ll = w; }
       const a = await until(() => window.tfSki && window.tfSki.avyToday, 8000) ? await timeout(window.tfSki.avyToday(ll[0], ll[1]), 8000) : null;
       // Nothing when it didn't load (no signal) or the example forecast is on: better no card than a wrong line.
       if (!a || a.none === "example" || a.none === "load") return null;
       const owner = a.jp ? "Japan Avalanche Network" : "Avalanche Canada";
-      if (a.none) return { title: "Avalanche forecast today", icon: "⛷", grey: true,
+      // Japan's bulletin isn't a forecast (winter.js): its own title.
+      const title = a.jp ? "Avalanche bulletin today" : "Avalanche forecast today";
+      if (a.none) return { title, icon: "⛷", grey: true,
         body: `<span>${esc((a.jp && NONE_JP[a.none]) || NONE[a.none] || (a.jp ? NONE_JP.forecast : NONE.forecast))}</span>`,
         src: a.area ? `${owner}, ${a.area}` : owner, go: ["Full forecast", () => openToday("ski")] };
-      return { title: "Avalanche forecast today", icon: "⛷",
-        body: `<span class="fw-avy">${a.bands.map((b) => `<span><i style="background:${esc(b.color)}"></i><span>${esc(b.name)}</span>: <b>${esc(b.label)}</b></span>`).join("")}</span>`,
-        src: `${a.jp ? owner : a.owner || owner}, ${a.area}${a.issued ? `, issued ${dayHm(a.issued)}` : ""}${a.stale ? " (saved copy: a newer one may be out)" : ""}`,
+      // A saved copy says so on its own line, as the Today card does. until: the card is taken off when the bulletin runs out.
+      const iss = a.issued ? dayHm(a.issued) : "";
+      return { title, icon: "⛷", until: a.until || null,
+        body: `<span class="fw-avy">${a.bands.map((b) => `<span><i style="background:${esc(b.color)}"></i><span>${esc(b.name)}</span>: <b>${esc(b.label)}</b></span>`).join("")}</span>${a.stale ? `<small>Saved copy: a newer forecast may be out. Check ${a.jp ? "nadare.jp" : "avalanche.ca"}.</small>` : ""}`,
+        src: `${a.jp ? owner : a.owner || owner}, ${a.area}${iss ? `, issued ${iss}` : ""}`,
         go: ["Full forecast", () => openToday("ski")] };
     },
     async mtb() {
+      if (!phoneMQ.matches) return null;   // the computer's panel already shows the Today line (no repeats)
       const el = await until(() => { const p = $("peekToday"); return p && !p.hidden && p.textContent.trim() ? p : null; }, 9000);
       if (!el) return null;
       const box = document.createElement("div"); box.innerHTML = el.innerHTML;
@@ -114,11 +121,13 @@
         src: zones[0].src, go: ["Rules here", () => { if (H.openAt) H.openAt(ll[0], ll[1]); }] };
     },
     async moto() {
+      if (!phoneMQ.matches) return null;   // the computer's panel already shows today's line and the bike button (no repeats)
       let bikes = []; try { bikes = JSON.parse(localStorage.getItem("tf:motoBikes")) || []; } catch {}
       if (!bikes.length) return { title: "Roads graded for your bike", icon: "🏍", body: `<span>Set up your bike and the roads around you are coloured for it: likely fine, hard, or not for it (an estimate).</span>`, src: "Road surface: OpenStreetMap and provincial road data", go: ["Set up my bike", () => $("mtBike") && $("mtBike").click()] };
-      const el = await until(() => nowLine("mtNow"), 9000);
+      // The real line only: not "Checking today's dirt…", and no card when there's no forecast right now.
+      const el = await until(() => { const x = nowLine("mtNow"); return x && x.querySelector("b") ? x : null; }, 9000);
       if (!el) return null;
-      return { title: "Today here", icon: "🏍", body: el.innerHTML, src: `Weather models (GEM, ECMWF, GFS), an estimate, checked ${hm(Date.now())}`, go: ["Today's roads and rides", () => openToday("moto")] };
+      return { title: "Today here", icon: "🏍", body: el.innerHTML, src: `Weather models, an estimate, checked ${hm(Date.now())}`, go: ["Today's roads and rides", () => openToday("moto")] };
     },
   };
 
@@ -146,7 +155,7 @@
 @media (min-width: 761px) { #fwCard { position: static; border: 1px solid var(--line); margin: 8px 12px; } }`;
   document.head.append(css);
 
-  let card = null, fillSeq = 0, counted = false, shownFor = null;
+  let card = null, fillSeq = 0, counted = false, shownFor = null, ro = null, tick = 0;
   function build() {
     card = document.createElement("section");
     card.id = "fwCard"; card.hidden = true;
@@ -158,7 +167,7 @@
     });
     if (phoneMQ.matches) (document.querySelector(".app") || document.body).append(card);   // inside .app: its --sheet-vis places it
     else { const b = document.querySelector("#panel .brand"); if (b) b.after(card); else $("panel").prepend(card); }
-    if (window.ResizeObserver) new ResizeObserver(() => document.body.style.setProperty("--fwH", `${card.offsetHeight}px`)).observe(card);
+    if (window.ResizeObserver) { ro = new ResizeObserver(() => document.body.style.setProperty("--fwH", `${card.offsetHeight}px`)); ro.observe(card); }
   }
   function finish() {
     put({ ...get(), done: true });
@@ -166,6 +175,9 @@
     document.body.classList.remove("fw-on");
     window.tfFirstWin.on = false;
     mos.forEach((m) => m.disconnect());
+    if (ro) ro.disconnect();
+    removeEventListener("resize", soon); window.removeEventListener("tf:sport", onSport); document.removeEventListener("visibilitychange", check);
+    clearInterval(tick);
   }
   // Shown only on the plain map: the sheet down (phones), no window open, not recording or planning.
   function canShow() {
@@ -187,6 +199,7 @@
     }
   }
   async function fill() {
+    if (!window.tfFirstWin.on) return;
     const seq = ++fillSeq, sp = sportOf(), f = SPORTS[sp], ll = where();
     if (card) { card.tfReady = false; sync(); }
     if (!f || !ll) return;
@@ -198,11 +211,16 @@
     card.className = r.grey ? "grey" : "";
     card.innerHTML = `<span class="fw-ic" aria-hidden="true">${ln(r.icon, 26)}</span><span class="fw-t">${esc(r.title)}</span><button type="button" class="fw-x" aria-label="Close"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg></button><span class="fw-v">${r.body}</span><span class="fw-s">${esc(r.src)}</span>${r.go ? `<button type="button" class="fw-go" id="fwGo">${esc(r.go[0])} ›</button>` : ""}`;
     card.tfGo = r.go ? r.go[1] : null;
-    card.tfFor = sp; card.tfReady = true;
+    card.tfFor = sp; card.tfReady = true; card.tfDay = new Date().toDateString(); card.tfUntil = r.until || null;
     sync();
   }
 
   window.tfFirstWin = { on: true, close: finish };
+  // Never yesterday's answer: a new day, or a bulletin that ran out (Skiing), and the card is read again (the app can
+  // stay open overnight and come back without a reload; today.js refreshIfOld had the same bug, 2026-11-27).
+  const old = () => !!card && card.tfReady && (card.tfDay !== new Date().toDateString() || (card.tfUntil && Date.now() >= card.tfUntil));
+  function check() { if (document.visibilityState !== "hidden" && old()) fill(); }
+  const onSport = () => setTimeout(fill, 300);
   let syncQ = 0;
   const mos = [];
   const soon = () => { if (!syncQ) syncQ = requestAnimationFrame(() => { syncQ = 0; sync(); }); };
@@ -213,7 +231,9 @@
     // Only a device that came through the welcome (it writes tf:fw): not one that used the app before this card existed.
     if (localStorage.getItem(KEY) == null) { window.tfFirstWin.on = false; return; }
     fill();
-    window.addEventListener("tf:sport", () => setTimeout(fill, 300));
+    window.addEventListener("tf:sport", onSport);
+    document.addEventListener("visibilitychange", check);
+    tick = setInterval(check, 60000);   // one cheap date compare a minute, only while the card is in use
     // Only what can hide it: a window opening (open), the sheet moving (#panel), recording or planning (.app). Never the
     // whole page's styles, which change on every frame of a map move.
     mos.push(new MutationObserver(soon), new MutationObserver(soon), new MutationObserver(soon));

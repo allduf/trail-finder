@@ -5275,8 +5275,14 @@ async function sportRowCheck() {
       const t0 = Date.now();
       await page.waitForSelector("#fwCard:not([hidden])", { timeout: 12_000 });
       const t = Date.now() - t0, text = (await page.locator("#fwCard").innerText()).replace(/\s+/g, " ");
-      if (!/Avalanche forecast today/.test(text) || !/Avalanche Canada|Japan Avalanche Network/.test(text)) throw new Error(`the Skiing card reads "${text.slice(0, 120)}"`);
-      if (/undefined|NaN|null|\[object/.test(text)) throw new Error(`the card shows "${text.match(/undefined|NaN|null|\[object/)[0]}"`);
+      if (!/Avalanche forecast today/.test(text) || !/Avalanche Canada|Avalanche Québec|Parks Canada|Japan Avalanche Network/.test(text)) throw new Error(`the Skiing card reads "${text.slice(0, 120)}"`);
+      if (/undefined|NaN|null|Invalid Date|\[object/.test(text)) throw new Error(`the card shows "${text.match(/undefined|NaN|null|Invalid Date|\[object/)[0]}"`);
+      // A bulletin that ran out while the app stayed open (Fable review 2026-12-12): coming back reads the forecast again,
+      // never leaving the old ratings up under "today".
+      await page.evaluate(() => { const c = document.getElementById("fwCard"); c.tfUntil = 1; document.dispatchEvent(new Event("visibilitychange")); });
+      await page.waitForFunction(() => { const c = document.getElementById("fwCard"); return !c || c.tfUntil !== 1; }, null, { timeout: 12_000 })
+        .catch(() => { throw new Error("an expired forecast stayed on the card after the app came back"); });
+      await page.waitForSelector("#fwCard:not([hidden])", { timeout: 12_000 });
       await page.locator("#fwCard .fw-x").click({ timeout: 4000 });
       if (await page.locator("#fwCard").count()) throw new Error("✕ didn't close the card");
       const next = await page.context().newPage();
