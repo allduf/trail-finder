@@ -225,6 +225,12 @@ async function sportRun(sport, dev) {
     const want = { ski: "tfWebcams", hunt: "tfHunt", fish: "tfFish", moto: "tfMoto", hike: "tfHike" }[sport];
     if (want) { const ok = await page.evaluate((k) => !!window[k], want); note(p, sport, "Its own scripts loaded", ok, `${want} missing after picking it`); }
   }
+  // On a computer, Adventure moto showed "My adventure rides" in the header and again in its side panel (2026-12-12;
+  // alex kept the panel's button). The header's link stays in every other sport.
+  if (desk) {
+    const two = await page.evaluate(() => { const l = document.getElementById("myRidesLink"), b = document.getElementById("mtLogBtn"); return !!l && l.offsetParent !== null && !!b && b.offsetParent !== null; });
+    note(p, sport, "My rides once: header or side panel, not both", !two, "My adventure rides shows in the header and in the side panel");
+  }
   // Layers' "Default layers" (alex 2026-12-08: "in every sport we should have a button in layer 'default' to come back at
   // all the default layer"): its list of each sport's first-open layers (layers-default.js FIRST) matches what a new
   // device opens with, and one tap puts changed switches and the map style back, well under 2 s.
