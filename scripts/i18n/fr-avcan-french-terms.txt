@@ -1,23 +1,23 @@
 # Avalanche Canada's own French words (avalanche.ca/fr and its French forecast service, read 2026-11-29): problem names
 # as its forecasts write them, and the problem card's words. Danger ratings, bands and the rest were changed in place.
-Storm Slab ||| Plaque de tempête
-Storm slab ||| Plaque de tempête
+Storm Slab ||| Plaque de neige de tempête
+Storm slab ||| Plaque de neige de tempête
 Wind Slab ||| Plaque à vent
 Wind slab ||| Plaque à vent
 Persistent Slab ||| Plaque persistante
 Persistent slab ||| Plaque persistante
-Deep Persistent Slab ||| Plaque persistante profonde
-Deep persistent slab ||| Plaque persistante profonde
-Wet Slab ||| Plaque humide
-Wet slab ||| Plaque humide
-Loose Wet ||| Neige humide meuble
-Loose wet ||| Neige humide meuble
-Wet Loose ||| Neige humide meuble
-Wet loose ||| Neige humide meuble
-Loose Dry ||| Neige sèche meuble
-Loose dry ||| Neige sèche meuble
-Dry Loose ||| Neige sèche meuble
-Dry loose ||| Neige sèche meuble
+Deep Persistent Slab ||| Plaque profonde et persistante
+Deep persistent slab ||| Plaque profonde et persistante
+Wet Slab ||| Plaque de neige mouillée
+Wet slab ||| Plaque de neige mouillée
+Loose Wet ||| Neige mouillée sans cohésion
+Loose wet ||| Neige mouillée sans cohésion
+Wet Loose ||| Neige mouillée sans cohésion
+Wet loose ||| Neige mouillée sans cohésion
+Loose Dry ||| Neige sèche sans cohésion
+Loose dry ||| Neige sèche sans cohésion
+Dry Loose ||| Neige sèche sans cohésion
+Dry loose ||| Neige sèche sans cohésion
 Cornice ||| Corniche
 Cornices ||| Corniches
 Glide Slab ||| Plaque de glissement

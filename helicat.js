@@ -321,6 +321,13 @@ dialog.hc-dlg .hc-near button { font: inherit; font-size: .84rem; font-weight: 7
   let query = "", filter = "all";
   function openList() {
     selOp = null;
+    // Skiing bug hunt 2026-12-10: the list file failing read "0 operations … No operation matches".
+    if (!ops.length) {
+      dlg.innerHTML = `<button type="button" class="hc-x" aria-label="Close">✕</button><h2>Heli and cat skiing across Canada</h2><p class="hc-small">Couldn't load the list of operations. Check your connection and try again.</p>`;
+      dlg.querySelector(".hc-x").onclick = () => dlg.close();
+      if (!dlg.open) dlg.showModal();
+      return;
+    }
     const nH = ops.filter((o) => o.type !== "cat").length, nC = ops.filter((o) => o.type !== "heli").length, nB = ops.filter((o) => o.type === "both").length;
     dlg.innerHTML = `<button type="button" class="hc-x" aria-label="Close">✕</button>
       <h2>Heli and cat skiing across Canada</h2>
@@ -350,11 +357,13 @@ dialog.hc-dlg .hc-near button { font: inherit; font-size: .84rem; font-weight: 7
       if (!dist) dist = new Map(ops.map((o) => [o.id, kmTo(o)]));
       const away = (o) => Math.round(dist.get(o.id)[0]);
       // Digits with commas whatever the phone's language: the French rule (rules.js) puts in its own spaces.
+      // Skiing bug hunt 2026-12-10: an operation with no tenure areas mapped and its base office in the middle of the map
+      // (Powder Mountain at Whistler) read "0 km to its base": under 1 km to a base, no distance is shown.
       const awayText = (o) => `${away(o).toLocaleString("en-CA")} km ${dist.get(o.id)[1] ? "to its terrain" : "to its base"}`;
       let html = "";
       for (const p of Object.keys(PROV)) {
         const rows = ops.filter((o) => o.prov === p && hit(o)).sort((x, y) => away(x) - away(y));
-        if (rows.length) html += `<h4>${esc(PROV[p])}</h4>${rows.map((o) => `<button type="button" data-id="${esc(o.id)}">${pinHtml(o)}<span>${esc(o.name)}<small><span>${esc(TYPE[o.type])}</span> · <span>${esc(o.region)}</span> · <span>${esc(awayText(o))}</span></small></span></button>`).join("")}`;
+        if (rows.length) html += `<h4>${esc(PROV[p])}</h4>${rows.map((o) => `<button type="button" data-id="${esc(o.id)}">${pinHtml(o)}<span>${esc(o.name)}<small><span>${esc(TYPE[o.type])}</span> · <span>${esc(o.region)}</span>${dist.get(o.id)[1] || away(o) >= 1 ? ` · <span>${esc(awayText(o))}</span>` : ""}</small></span></button>`).join("")}`;
       }
       list.innerHTML = html || `<p class="hc-small">No operation matches.</p>`;
       list.querySelectorAll("[data-id]").forEach((b) => (b.onclick = () => open(byId.get(b.dataset.id))));

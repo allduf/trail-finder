@@ -269,8 +269,19 @@
       });
     };
     paint();
-    await Promise.all([load([o.lat - 0.5, o.lon - 0.5, o.lat + 0.5, o.lon + 0.5]), loadNotes()]);
+    // The reports show as soon as they are read. They used to wait for the road report sites' file too (loadNotes, up to
+    // 8 s on a weak signal), which a Skiing parking card never shows (coordinator 2026-12-11: the "Trailhead notes" check
+    // took 2 to 3 s on its first card). A road's card asks for that file alongside and adds its note when it comes,
+    // unless a note is being typed or a report confirmed by then (a repaint would wipe it).
+    const road0 = o.road ? notesOf({ name: String(o.road() || ""), lat: o.lat, lon: o.lon }).length : 0;
+    const sites = o.road ? loadNotes() : null;
+    await load([o.lat - 0.5, o.lon - 0.5, o.lat + 0.5, o.lon + 0.5]);
     if (box.isConnected) paint();
+    if (sites) {
+      await sites;
+      const inp = box.querySelector(".rr-form input"), sure = box.querySelector(".rr-sure");
+      if (box.isConnected && notesOf({ name: String(o.road() || ""), lat: o.lat, lon: o.lon }).length !== road0 && !(inp && inp.value) && !(sure && !sure.hidden)) paint();
+    }
   }
 
   // ---------- posting, and reports made with no signal ----------

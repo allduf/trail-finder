@@ -47,7 +47,7 @@ public class TrailMapPlugin extends Plugin {
         // drawn: the page's Map and Topo, drawn by the phone (map-style.js), so names read the right way up at any turn.
         String drawnJson = call.getString("drawn");
         final boolean drawnNew = drawnJson != null && BaseStyles.setDrawn(drawnJson);
-        String lines = call.getString("lines", ""), dots = call.getString("dots", ""), dashes = call.getString("dashes", "");
+        NativeTrailDiff.Sent trails = new NativeTrailDiff.Sent(call);
         // under: the page's buttons, menus and cards stay on top, this map behind the web view (TrailMapScreen under).
         String underData = call.getString("under");
         // flat: opens seen straight down and stays so: the one map on Winter (alex 2026-11-22), where 2D is this map from
@@ -64,7 +64,7 @@ public class TrailMapPlugin extends Plugin {
         if (a == null) { call.reject("No screen to show the map on"); return; }
         a.runOnUiThread(() -> {
             if (screen != null && !screen.isLeft()) {
-                screen.setData(lines, dots, dashes);
+                screen.setTrails(trails);
                 for (Map.Entry<String, String> e : extra.entrySet()) screen.setLayer(e.getKey(), e.getValue());
                 if (drawnNew) screen.setLayer("drawn", "");
                 call.resolve();
@@ -85,7 +85,7 @@ public class TrailMapPlugin extends Plugin {
                 return;
             }
             if (flat) s.noTiltIn();
-            s.setData(lines, dots, dashes);
+            s.setTrails(trails);
             for (Map.Entry<String, String> e : extra.entrySet()) s.setLayer(e.getKey(), e.getValue());
             screen = s;
             if (under) {
@@ -238,8 +238,15 @@ public class TrailMapPlugin extends Plugin {
 
     @PluginMethod
     public void update(PluginCall call) {
-        String lines = call.getString("lines", ""), dots = call.getString("dots", ""), dashes = call.getString("dashes", "");
-        run(call, () -> { if (screen != null) screen.setData(lines, dots, dashes); });
+        NativeTrailDiff.Sent trails = new NativeTrailDiff.Sent(call);
+        // Changes that weren't taken (no screen) are said, so the page sends all of them again next time (trailDiff).
+        Activity a = getActivity();
+        if (a == null) { if (trails.diff) call.reject("No map to update"); else call.resolve(); return; }
+        a.runOnUiThread(() -> {
+            if (screen != null) { screen.setTrails(trails); call.resolve(); }
+            else if (trails.diff) call.reject("No map to update");
+            else call.resolve();
+        });
     }
 
     @PluginMethod
