@@ -47,6 +47,8 @@ jobs:
         run: node scripts/avy-chart-test.mjs
       - name: Japan avalanche bulletins read as the Japan Avalanche Network wrote them (scripts/jan-test.mjs)
         run: node scripts/jan-test.mjs
+      - name: Crash alert on alex's phone reads in plain words (scripts/alert-words-test.mjs)
+        run: node scripts/alert-words-test.mjs
       - name: Skiing bug hunt, avalanche core, every area name has its own band height rule (scripts/ski-hunt-g1-test.mjs)
         run: node scripts/ski-hunt-g1-test.mjs
       - name: Version number, What's new and French as the website gets them (scripts/stamp.mjs)
