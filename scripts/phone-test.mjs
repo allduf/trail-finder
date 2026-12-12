@@ -3841,7 +3841,7 @@ async function firstVisitCheck() {
       navigator: { webdriver: false, userAgent: "Mozilla/5.0 (iPhone; CPU iPhone OS 18_5 like Mac OS X)", onLine: false, maxTouchPoints: 5 },
       location: { protocol: "https:", hostname: "trailfinderapp.ca", pathname: "/", href: "https://trailfinderapp.ca/", search: "" },
       document: { currentScript: null, visibilityState: "visible", readyState: "loading", addEventListener: noop, dispatchEvent: noop, getElementById: () => null, querySelector: () => null, body: { classList: { contains: () => false } } },
-      addEventListener: noop, setInterval: noop, setTimeout: noop, clearTimeout: noop, screen: { width: 430, height: 932 },
+      addEventListener: noop, setInterval: noop, setTimeout: (f, ms) => { if (ms === 2000) f(); return 0; }, clearTimeout: noop, screen: { width: 430, height: 932 },   // the kept copy (written 2 s later) at once here
       crypto: { randomUUID: () => "00000000-0000-0000-0000-000000000000" }, performance: { now: () => 0, getEntriesByType: () => [] },
       fetch: (...a) => { sent.push(a); return Promise.resolve({ ok: true }); }, tfAccount: { enabled: true, url: "https://x", key: "k" },
       tfWelcome: { pending: true }, CustomEvent: class { constructor(t, o) { this.type = t; this.detail = o && o.detail; } } };

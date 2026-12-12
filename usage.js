@@ -162,6 +162,12 @@
   // 300, deleted after 30 days unanswered), sent only if the person later says Share, deleted at Don't share. The
   // question and privacy.html say so. tf:useT0 = when this device's first visit started, for the first answer below.
   const firstVisit = !!(window.tfWelcome && window.tfWelcome.pending) && !window.tfUsage.chosen();
+  // Written at most every 2 s (and when the page is hidden), not on every tap: up to 300 events.
+  let firstT = 0;
+  const saveFirstNow = () => { clearTimeout(firstT); firstT = 0; if (first) lsSet(FKEY, JSON.stringify(first)); };
+  const saveFirst = () => { if (!firstT) firstT = setTimeout(saveFirstNow, 2000); };
+  addEventListener("pagehide", saveFirstNow);
+  document.addEventListener("visibilitychange", () => { if (document.visibilityState === "hidden") saveFirstNow(); });
   try { first = JSON.parse(lsGet(FKEY) || "null"); } catch { first = null; }
   if (!first && firstVisit) { first = { s: session, at: Date.now(), e: [] }; lsSet("tf:useT0", String(first.at)); }
   if (first && (window.tfUsage.chosen() || !(first.at > Date.now() - 30 * 864e5) || !Array.isArray(first.e))) { first = null; try { localStorage.removeItem(FKEY); } catch {} }
@@ -181,7 +187,7 @@
       if (!first || first.s !== session || first.e.length >= 300) return;
       if (k === "crash" || k === "error" || k === "speed") return;
       first.e.push({ s: session, t: new Date().toISOString(), p: page, k, w: w == null ? null : scrub(w, true).slice(0, 120), ms });
-      lsSet(FKEY, JSON.stringify(first));
+      saveFirst();
       answered(k, w);
       return;
     }
