@@ -389,7 +389,7 @@ body.sk-route-focus :is(.wc-gl, .hc-pin, .sk-pin.park) { transform: scale(.75); 
 .sk-planbar .pb-msg { display: flex; align-items: center; gap: 9px; flex: 1 1 auto; min-width: 0; line-height: 1.25; }
 .sk-planbar .pb-msg small { display: block; color: var(--muted); font-size: .76rem; font-weight: 400; margin-top: 1px; }
 .sk-planbar .pb-dot { flex: none; width: 12px; height: 12px; border-radius: 50%; background: #1f5fe0; box-shadow: 0 0 0 0 #1f5fe088; animation: pbPulse 1.6s ease-out infinite; }
-.sk-planbar .pb-dot.busy { background: none; border: 2px solid #2f9e44; border-right-color: transparent; width: 10px; height: 10px; animation: sksafespin .8s linear infinite; box-shadow: none; }
+.sk-planbar .pb-dot.busy { background: none; border: 2px solid #1c7ed6; border-right-color: transparent; width: 10px; height: 10px; animation: sksafespin .8s linear infinite; box-shadow: none; }
 .sk-planbar .pb-dot.line { background: #ffd43b; box-shadow: 0 0 0 0 #fab00588; }
 @keyframes pbPulse { 0% { box-shadow: 0 0 0 0 #1f5fe088; } 80%, 100% { box-shadow: 0 0 0 9px #1f5fe000; } }
 .sk-planbar .pb-btns { display: flex; align-items: center; gap: 6px; margin-left: auto; }
@@ -442,7 +442,7 @@ body.sk-route-focus :is(.wc-gl, .hc-pin, .sk-pin.park) { transform: scale(.75); 
 .sk-safe-pt.gl { position: static; transform: none; }
 .sk-safe-pt.drag { font-size: 12px; padding: 7px 10px; border-width: 2.5px; cursor: grab; touch-action: none; pointer-events: auto; }
 .sk-safe-pt.drag:active { cursor: grabbing; }
-.sk-safe-pt.first { background: #2f9e44; }
+.sk-safe-pt.first { background: #1c7ed6; }
 .sk-safe-pt.new { animation: skPtPop .5s ease-out; }
 @keyframes skPtPop { 0% { scale: .3; } 60% { scale: 1.25; } 100% { scale: 1; } }
 #skiPane .sk-safe { display: flex; flex-direction: column; gap: 14px; border: 1px solid var(--line); border-radius: 14px; padding: 14px; background: var(--panel); }
@@ -515,7 +515,7 @@ body.sk-route-focus :is(.wc-gl, .hc-pin, .sk-pin.park) { transform: scale(.75); 
 #skiPane .sk-safe-ok { margin: 0; font-size: .8rem; color: var(--muted); }
 #skiPane .sk-safe-dis { font-size: .72rem; color: var(--muted); margin: 0; line-height: 1.45; border-top: 1px solid var(--line); padding-top: 12px; }
 #skiPane .sk-safe-dis b { color: var(--fg); }
-/* Safest way card: calm greys, one red for hazards (alex 2026-11-04: "too much colour") */
+/* Safest way card: calm greys, one navy for hazards (alex 2026-11-04: "too much colour"; no danger colours, 2026-12-11) */
 #skiPane .sk-safe { --hz: #1b3a8c; }
 #skiPane ol.ss-list li.hz .ss-ic { color: var(--muted); box-shadow: inset 0 0 0 1.5px var(--line); }
 #skiPane ol.ss-list .ss-pin, #skiPane ol.ss-list .ss-pin.end { background: var(--fg); color: var(--panel); }
@@ -535,7 +535,7 @@ body.sk-route-focus :is(.wc-gl, .hc-pin, .sk-pin.park) { transform: scale(.75); 
 #skiPane .sk-wbst.open { background: #d3f9d8; color: #1b5e20; }
 #skiPane .sk-wbst.experts { background: #fff3bf; color: #7a4f00; }
 #skiPane .sk-wbst.closed { background: #ffe3e3; color: #a51111; }
-#skiPane .sk-safe-wait::before { content: ""; width: 14px; height: 14px; border-radius: 50%; border: 2px solid #2f9e44; border-right-color: transparent; animation: sksafespin .8s linear infinite; flex: none; }
+#skiPane .sk-safe-wait::before { content: ""; width: 14px; height: 14px; border-radius: 50%; border: 2px solid #1c7ed6; border-right-color: transparent; animation: sksafespin .8s linear infinite; flex: none; }
 @keyframes sksafespin { to { transform: rotate(360deg); } }
 .sk-planbar button.safe[aria-pressed="true"] { background: #2f9e44; border-color: #2f9e44; color: #fff; }
 .sk-plan-pt { width: 12px; height: 12px; border-radius: 50%; background: #fff; border: 3px solid #e8590c; box-sizing: border-box; }
@@ -1023,7 +1023,7 @@ body:not(.sport-ski) details.legend.sk-key { display: none !important; }
   // Greys and blues, never the danger colours or a green all-clear (alex 2026-12-11, avalanche audit Q1): the line shows
   // slope angle, not Avalanche Canada's rating. Same in ski-route.js CLS.
   const SAFE_CLS = {
-    ok: { color: "#b8c2cc", label: "Gentle ground" }, mid: { color: "#4dabf7", label: "25° to 30°" }, steep: { color: "#1b3a8c", label: "30°+ slope" },
+    ok: { color: "#6b7785", label: "Gentle ground" }, mid: { color: "#4dabf7", label: "25° to 30°" }, steep: { color: "#1b3a8c", label: "30°+ slope" },
   };
   // A way found before 2026-11-11 kept "under steep slopes" and "terrain trap" pieces, which aren't shown any more (alex:
   // "the data is not accurate enough"): it's found again.
@@ -4243,7 +4243,7 @@ body:not(.sport-ski) details.legend.sk-key { display: none !important; }
     // The forecast's worst rating sets how direct the way is. A band with no rating (Early season) can't be said to be
     // Low or Moderate: "where rated".
     const unrated = !av.none && BANDS.some(([b]) => !(av.r && av.r[b])) ? " where rated" : "";
-    const LV = av.none ? ["#868e96", "Terrain only", "No avalanche forecast in it"] : old ? ["#868e96", { direct: "Direct", balanced: "Balanced", strict: "Most careful" }[sp.level || "balanced"], "From a forecast that has expired"] : { direct: ["#4dabf7", "Direct", "Low or Moderate danger" + unrated], balanced: ["#1c7ed6", "Balanced", "Considerable danger" + unrated], strict: ["#1b3a8c", "Most careful", "High or Extreme danger" + unrated] }[sp.level || "balanced"];
+    const LV = av.none ? ["#868e96", "Terrain only", "No avalanche forecast in it"] : old ? ["#868e96", { direct: "Direct", balanced: "Balanced", strict: "Most careful" }[sp.level || "balanced"], "From a forecast that has expired"] : { direct: ["#8a9bb0", "Direct", "Low or Moderate danger" + unrated], balanced: ["#52657c", "Balanced", "Considerable danger" + unrated], strict: ["#1f2937", "Most careful", "High or Extreme danger" + unrated] }[sp.level || "balanced"];
     const lvTxt = av.none ? "The terrain map only, weighed the same at every height and on every aspect. The way up takes the least exposed line it finds. Skiing down, it goes round 30°+ slopes when there's a sensible way, and takes the shortest steep section when there isn't." : { direct: "The way up takes the least exposed line it finds. Skiing down, it takes slopes up to about 35° when that saves a long way round, while staying off the steepest ground where it can.",
       balanced: "The way up takes the least exposed line it finds. Skiing down, it goes round 30°+ slopes when there's a sensible way, and takes the shortest steep section when there isn't.",
       strict: "Keeps off 30°+ slopes where it can, however much longer that makes it." }[sp.level || "balanced"];
@@ -4318,7 +4318,6 @@ body:not(.sport-ski) details.legend.sk-key { display: none !important; }
           ? `<div class="sk-sec"><p class="sk-safe-ok">Only short steep bits (under 40 m each), marked ! in the steps above. Nothing longer on 30°+ slopes, as far as the terrain map can see.</p></div>`
           : `<div class="sk-sec"><p class="sk-safe-ok">No 30°+ slopes on this route, as far as the terrain map can see.</p></div>`}
       <div class="sk-row"><button type="button" class="btn" id="skSafeRev">⇅ Reverse the tour</button><button type="button" class="btn" id="skSafeAgain">↻ Find again</button></div>
-      ${window.tfRiskLine ? window.tfRiskLine() : ""}
       <p class="sk-safe-dis"><b>Not a substitute for avalanche training.</b> This is a planning aid based on a terrain model (10 to 30 m)${av.none ? "" : " and the regional forecast"}. It can't see cornices, wind loading, small slopes, trees or today's snowpack, and a forecast covers a whole region. How much a minute on a steep slope weighs against a longer way is judgment taken from avalanche course rules of thumb, not measured odds. Take an avalanche course (AST 1), carry a transceiver, probe and shovel with partners who know how to use them, read the full forecast on ${siteLink(avySite(sp.line[0][0], sp.line[0][1]))}, and make your own decisions in the field.</p>
       
     </div>`;

@@ -155,8 +155,11 @@
     const base = norm(hut.name).replace(/\b(memorial|hut|cabin|lodge|refuge|shelter|the)\b/g, " ").replace(/\s+/g, " ").trim();
     return (name) => { const n = norm(name); return !!n && (named.includes(n) || (base.length > 2 && /\bwinter\b/.test(n) && n.includes(base))); };
   }
+  const asking = new WeakSet();   // trips whose risk sheet is open (a second tap behind it starts no second search)
   async function findWay(t) {
-    if (window.tfRiskOk && !(await window.tfRiskOk("avy"))) { t.wayFail = "risk"; t.wayWait = ""; if (cur() === t) E.render(); return; }
+    let ok = true;
+    if (window.tfRiskOk) { asking.add(t); try { ok = await window.tfRiskOk("avy"); } finally { asking.delete(t); } }
+    if (!ok) { t.wayFail = "risk"; t.wayWait = ""; if (cur() === t) E.render(); return; }
     const my = ++wayRun.n;
     t.wayWait = "Looking for the easiest way in from a parking lot…"; E.render();
     const say = (s) => { if (cur() === t && wayRun.n === my) { t.wayWait = s; renderWay(); } };
@@ -507,7 +510,7 @@
 
   // ---------- Skiing's own buttons on the card ----------
   function onTp(k, t) {
-    if (k === "again") { t.wayFail = ""; findWay(t); }
+    if (k === "again") { if (asking.has(t)) return; t.wayFail = ""; findWay(t); }   // asking: the risk sheet is already open for it
     else if (k === "drawline") {
       if (S.planPts().length > 1 && !confirm("Start a new tour from the cabin? The tour on the map now stays in Saved tours.")) return;
       drawingLine = t;
