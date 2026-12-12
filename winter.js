@@ -7268,9 +7268,6 @@ body:not(.sport-ski) details.legend.sk-key { display: none !important; }
     map.invalidateSize({ pan: false });   // the map is wider in Skiing and Hunting on a wide desktop (no results column)
     window.dispatchEvent(new CustomEvent("tf:sport", { detail: sport }));
   }
-  // Another script showing something of one sport (index.html: a new MTB trail from Skiing's bell) switches to it, not
-  // counted as a pick, like a hut or tour opened from search.
-  window.tfUseSport = (s) => { if (sport !== s) setSport(s); };
   // Recent sports count only what the person picks (Sport menu, quick row, welcome, the computer's list): opening a hut or
   // tour from search switches to Skiing without counting. The sport the app reopened in counts too on a device that used
   // the app before (its last sport), never a new device's season default.

@@ -9550,13 +9550,8 @@ out tags center qt;`;
       await presentTrail({ main: w, segs: [wayLine(w, nodes)], segIds: [w.id], type: "way", kind: kindOf(w.tags || {}), token, view: ll });
     } catch (e) { if (token === foundToken) setStatus(`Couldn't load this trail (${(window.tfErrText ? window.tfErrText(e) : "no answer from the server")}).`, true); }
   };
-  // notify.js opens a new trail by its way ids. The trail card (#detail) is MTB's own and hidden in the other sports
-  // (winter.js), so a new trail tapped from another sport (Skiing's bell, "Alerts for other sports") switches to MTB
-  // first. Before, the map flew to the trail and the sheet stayed blank white (alex's iPhone, Skiing, 2026-12-12).
-  window.tfShowFound = (g) => {
-    if (document.body.classList.contains("sport-alt") && window.tfUseSport) window.tfUseSport("mtb");
-    return showFound(g, true);
-  };
+  window.tfShowFound = (g) => showFound(g, true);   // notify.js opens a new trail by its way ids
+
 
   // ---------- share links (alex, from other trail apps: "ride this with me") ----------
   // A trail: #trail=w|r:<ids, dot-separated>:<name>. A planned route: #route=<the saved route, base64>

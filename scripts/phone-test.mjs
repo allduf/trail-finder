@@ -3456,32 +3456,9 @@ async function sportRun(sport, dev) {
     await step(p, sport, on ? "3D map back on" : "3D map off", () => tap(page, "#btn3d"), on ? 8000 : 3000);
   } else note(p, sport, "3D button", false, "the 3D button isn't showing");
   if (sport === "ski") await groundWhole(p);
-  if (sport === "ski") await newTrailFromSkiing(p);
 
   console.log(`    (cut off, as planned: ${[...p.blocked].sort().join(", ") || "nothing"})`);
   await p.ctx.close();
-}
-
-// A new MTB trail tapped in Skiing's bell (Alerts for other sports): the map flew to it, but the trail card is MTB's own and
-// hidden in the other sports, so the sheet stayed blank white over a dark map (alex's iPhone recording, 2026-12-12 12:32).
-// It must switch to MTB and show the card, named and with no "undefined". OpenStreetMap's answers are stand-ins.
-async function newTrailFromSkiing(p) {
-  const { page } = p;
-  await step(p, "ski", "New trail from Skiing's bell opens its card in MTB", async () => {
-    const way = { type: "way", id: 990001, version: 1, timestamp: "2026-12-12T08:00:00Z", user: "x", changeset: 1, nodes: [1, 2, 3], tags: { highway: "path", bicycle: "yes" } };
-    const nodes = [[49.36, -123.10], [49.362, -123.098], [49.364, -123.097]].map(([lat, lon], i) => ({ type: "node", id: i + 1, lat, lon }));
-    await page.route(/api\.openstreetmap\.org\//, (r) => /\/way\/990001\/full\.json/.test(r.request().url())
-      ? r.fulfill({ contentType: "application/json", body: JSON.stringify({ elements: [...nodes, way] }) })
-      : r.fulfill({ status: 404, body: "" }));
-    try {
-      await page.evaluate(() => { const s = document.getElementById("sport"); if (s.value !== "ski") { s.value = "ski"; s.dispatchEvent(new Event("change", { bubbles: true })); } });
-      await page.evaluate(() => window.tfShowFound({ type: "w", items: [{ id: 990001 }], name: "Unnamed trail", kind: "Likely MTB" }));
-      await page.waitForFunction(() => { const d = document.getElementById("detail"); return d && !d.hidden && d.offsetHeight > 0 && /Unnamed path/.test(d.textContent); }, null, { timeout: 15000 })
-        .catch(async () => { throw new Error(await page.evaluate(() => { const d = document.getElementById("detail"); return `the trail card isn't showing (sport ${document.getElementById("sport").value}, card ${d.hidden ? "hidden" : d.offsetHeight ? "shown" : "hidden by the sport's style"})`; })); });
-      const bad = await page.evaluate(() => /\b(undefined|NaN|null)\b/.test(document.getElementById("detail").querySelector("h2").textContent));
-      if (bad) throw new Error("the card's name says undefined");
-    } finally { await page.unroute(/api\.openstreetmap\.org\//); }
-  }, 1000);
 }
 
 // Skiing 3D, Winter, at Kicking Horse's base, where last winter's photos have big cloudy holes (83% of one tile): the
