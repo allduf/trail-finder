@@ -858,6 +858,9 @@ async function sportRun(sport, dev) {
           const b = document.getElementById("riderHeatBtn");
           if (!b) return "no Rider heatmap switch in Layers";
           if (b.getAttribute("aria-pressed") !== "false") return "Rider heatmap is on on a new device";
+          // An earlier step (Default layers) may have turned the switch on and off, loading the live file, which has no
+          // spots until 3 riders share (main 2026-12-12: "the switch didn't turn the heatmap on"): read the stand-in.
+          if (window.tfRiderHeat && window.tfRiderHeat.reload) await window.tfRiderHeat.reload();
           b.click();
           const t0 = performance.now();
           while (!(window.tfGround.mtbheat && window.tfGround.mtbheat.on()) && performance.now() - t0 < 5000) await new Promise((ok) => setTimeout(ok, 50));
