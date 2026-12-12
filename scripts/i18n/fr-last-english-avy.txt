@@ -1,24 +1,24 @@
 # Avalanche, backcountry and ski-touring texts from the last-English pass (2026-12-12): kept apart for a Fable second look before merge.
 No mapped tours start near the cabin. Tap the slopes around it on the map for their angle and avalanche terrain, or draw one with Plan a tour. ||| Aucune sortie cartographiée ne part près du refuge. Touchez les pentes autour sur la carte pour leur inclinaison et leur terrain avalancheux, ou tracez-en une avec Planifier une sortie.
-Tap one for its slopes and today's avalanche check. ★ the ones you plan to do: they go in your lines for this trip and in your trip plan. ||| Touchez-en une pour ses pentes et la vérification avalanche du jour. Mettez une ★ à celles que vous prévoyez faire : elles vont dans vos lignes pour ce voyage et dans votre plan de voyage.
+Tap one for its slopes and today's avalanche check. ★ the ones you plan to do: they go in your lines for this trip and in your trip plan. ||| Touchez-en une pour ses pentes et la vérification avalanche du jour. Mettez une ★ à celles que vous prévoyez faire : elles vont dans vos lignes pour ce séjour et dans votre plan de séjour.
 Gear: avalanche beacons, shovels, probes, first aid ||| Équipement : DVA, pelles, sondes, premiers soins
 There was an avalanche. Someone is buried. ||| Il y a eu une avalanche. Quelqu'un est enseveli.
-Is the backcountry gate open today? ||| La barrière vers l'arrière-pays est-elle ouverte aujourd'hui?
+Is the backcountry gate open today? ||| La barrière hors-piste est-elle ouverte aujourd'hui?
 What is the avalanche danger today? ||| Quel est le danger d'avalanche aujourd'hui?
 The official avalanche forecast, today and tomorrow: Considerable or more ||| La prévision officielle d'avalanche, aujourd'hui et demain : Considérable ou plus
 Skiing: ski routes, the avalanche forecast, snow stations and the terrain for slope angles. ||| Ski : itinéraires de ski, prévision d'avalanche, stations de neige et terrain pour l'inclinaison des pentes.
 Winter Restricted Area: opens or stays closed each day for artillery fire. Enter only when posted open, with a Winter Permit, photo ID and a park pass. ||| Zone d'accès restreint en hiver : ouverte ou fermée chaque jour selon les tirs d'artillerie. Entrez seulement quand elle est affichée ouverte, avec un permis d'hiver, une pièce d'identité avec photo et un laissez-passer de parc.
 Winter Prohibited Area: closed all winter and illegal to enter. Skier avalanches here could reach the highway, or the snow is kept untouched for avalanche forecasting. ||| Zone interdite en hiver : fermée tout l'hiver, y entrer est illégal. Les avalanches déclenchées par des skieurs ici pourraient atteindre la route, ou la neige est gardée intacte pour la prévision des avalanches.
-The Winter Permit System is off for the summer: it starts ||| Le système de permis d'hiver est suspendu pour l'été : il commence
+The Winter Permit System is off for the summer: it starts ||| Le système de permis d'hiver est suspendu pour l'été : il commence le
 Today's status isn't posted yet (Parks Canada posts it about 7:30 am). Until then, every Winter Restricted Area and its parking is closed. ||| L'état d'aujourd'hui n'est pas encore affiché (Parcs Canada l'affiche vers 7 h 30). D'ici là, chaque zone d'accès restreint en hiver et son stationnement sont fermés.
 An Annual Winter Permit, a hut booking and an overnight parking permit (free, from Summit Station or 250-837-7500) are needed. ||| Il faut un permis d'hiver annuel, une réservation de refuge et un permis de stationnement de nuit (gratuit, à Summit Station ou au 250-837-7500).
 No public avalanche bulletin here. ||| Aucune prévision publique d'avalanche ici.
 The nearest Japan Avalanche Network bulletins are for Niseko (SW Hokkaido) and Central Hokkaido, and may not match the snowpack here. ||| Les prévisions du Japan Avalanche Network les plus proches sont pour Niseko (sud-ouest d'Hokkaido) et le centre d'Hokkaido, et peuvent ne pas correspondre au manteau neigeux ici.
 None is included, so the snowpack has to be judged on site, which takes advanced avalanche training (Avalanche Skills Training 2 or more) or a guide. ||| Aucune n'est incluse : le manteau neigeux doit donc être évalué sur place, ce qui demande une formation avancée en avalanche (Avalanche Skills Training 2 ou plus) ou un guide.
 Rules, roads and closures change: check the sources before you go. This page doesn't replace avalanche training or the day's forecast. ||| Les règles, les routes et les fermetures changent : vérifiez les sources avant de partir. Cette page ne remplace pas une formation en avalanche ni la prévision du jour.
-Backcountry area ||| Secteur d'arrière-pays
+Backcountry area ||| Secteur hors-piste
 Slackcountry route ||| Itinéraire slackcountry
-Past the gate it's the backcountry. Everyone needs an avalanche transceiver, a probe and a shovel, and the training to use them. Read today's avalanche forecast first. ||| Passé la barrière, c'est l'arrière-pays. Chaque personne a besoin d'un DVA, d'une sonde et d'une pelle, et de la formation pour s'en servir. Lisez d'abord la prévision d'avalanche du jour.
+Past the gate it's the backcountry. Everyone needs an avalanche transceiver, a probe and a shovel, and the training to use them. Read today's avalanche forecast first. ||| Passé la barrière, c'est le hors-piste. Chaque personne a besoin d'un DVA, d'une sonde et d'une pelle, et de la formation pour s'en servir. Lisez d'abord la prévision d'avalanche du jour.
 Today's avalanche forecast here ↗ ||| Prévision d'avalanche du jour ici ↗
 Whole trip ||| Tout le parcours
 Way back ||| Retour
@@ -30,11 +30,11 @@ No avalanche forecast here right now. ||| Aucune prévision d'avalanche ici pour
 Recent avalanches (forecaster) ||| Avalanches récentes (prévisionniste)
 Wind-blown new snow: soft in places, slabs on lee slopes ||| Neige fraîche soufflée : molle par endroits, plaques sur les pentes sous le vent
 Melt-freeze crust likely: hard in the morning, softer in the sun ||| Croûte de regel probable : dure le matin, plus molle au soleil
-More details: avalanche check, slopes, forecast, weather ▾ ||| Plus de détails : vérification avalanche, pentes, prévision, météo ▾
+More details: avalanche check, slopes, forecast, weather ▾ ||| Plus de détails : avalanches, pentes, prévisions, météo ▾
 Next to no time on 30°+ slopes ||| Presque pas de temps sur des pentes de 30° et plus
 Leaves the usual skin track ( ||| Quitte la trace de montée habituelle (
 This is a planning aid based on a terrain model (10 to 30 m) ||| C'est une aide à la planification fondée sur un modèle de terrain (10 à 30 m)
-No danger rating ||| Aucun indice
+No danger rating ||| Aucun indice de danger
 None of this bulletin's avalanche problems are ||| Aucun des problèmes d'avalanche de cette prévision n'est
 This forecast expired ||| Cette prévision est expirée
 Avalanche forecast: Avalanche Canada, Japan Avalanche Network · Terrain: Mapzen Terrain Tiles ||| Prévision d'avalanche : Avalanche Canada, Japan Avalanche Network · Terrain : Mapzen Terrain Tiles
@@ -44,3 +44,5 @@ Elevation bands (estimate): avalanche forecast areas, Mapzen Terrain Tiles ||| B
 Slope angle (FATMAP) ||| Inclinaison des pentes (FATMAP)
 Hard to see the slope and the way. ||| Difficile de voir la pente et le chemin.
 , and make your own decisions in the field. ||| , et prenez vos propres décisions sur le terrain.
+November 15 ||| 15 novembre
+From then, Parks Canada posts each morning which areas are open; until it does, every Restricted Area counts as closed. ||| À partir de cette date, Parcs Canada affiche chaque matin les zones ouvertes; d'ici là, chaque zone d'accès restreint compte comme fermée.
