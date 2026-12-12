@@ -3827,6 +3827,44 @@ async function testPhonesCheck() {
   results.push({ sport: "app", step: "Test phones send no usage", ok: !problems.length, note: problems.join(" · "), shot: "" });
   console.log(`${problems.length ? "✗" : "✓"} App builds: test phones send no usage${problems.length ? "\n    " + problems.join("\n    ") : ""}`);
 }
+// The first visit (alex 2026-12-12, simpler first minutes: "measure how long new users take to get their first
+// answer"). The sharing question comes after the first visit, so its steps stay on the phone (tf:useFirst) and nothing
+// is sent; Share sends them with the first answer, Don't share deletes them. usage.js runs with a stand-in page.
+async function firstVisitCheck() {
+  const vm = await import("node:vm");
+  const src = await readFile(join(root, "usage.js"), "utf8");
+  const run = () => {
+    const store = new Map(), sent = [];
+    const st = { getItem: (k) => (store.has(k) ? store.get(k) : null), setItem: (k, v) => store.set(k, String(v)), removeItem: (k) => store.delete(k), get length() { return store.size; }, key: (i) => [...store.keys()][i] };
+    const noop = () => {};
+    const w = { localStorage: st, sessionStorage: { getItem: () => null, setItem: noop, removeItem: noop },
+      navigator: { webdriver: false, userAgent: "Mozilla/5.0 (iPhone; CPU iPhone OS 18_5 like Mac OS X)", onLine: false, maxTouchPoints: 5 },
+      location: { protocol: "https:", hostname: "trailfinderapp.ca", pathname: "/", href: "https://trailfinderapp.ca/", search: "" },
+      document: { currentScript: null, visibilityState: "visible", readyState: "loading", addEventListener: noop, dispatchEvent: noop, getElementById: () => null, querySelector: () => null, body: { classList: { contains: () => false } } },
+      addEventListener: noop, setInterval: noop, setTimeout: noop, clearTimeout: noop, screen: { width: 430, height: 932 },
+      crypto: { randomUUID: () => "00000000-0000-0000-0000-000000000000" }, performance: { now: () => 0, getEntriesByType: () => [] },
+      fetch: (...a) => { sent.push(a); return Promise.resolve({ ok: true }); }, tfAccount: { enabled: true, url: "https://x", key: "k" },
+      tfWelcome: { pending: true }, CustomEvent: class { constructor(t, o) { this.type = t; this.detail = o && o.detail; } } };
+    w.window = w;
+    vm.runInNewContext(src, w);
+    w.tfUse("view", "Trail card");
+    return { w, store, sent };
+  };
+  const problems = [];
+  const a = run();
+  const kept = JSON.parse(a.store.get("tf:useFirst") || "null");
+  if (a.store.get("tf:useQueue") && a.store.get("tf:useQueue") !== "[]") problems.push("a first visit is queued to send before Share");
+  if (!kept || !kept.e.some((e) => /^First answer: Trail card/.test(e.w || ""))) problems.push("the first visit's first answer isn't kept on the phone");
+  a.w.tfUsage.set(true);
+  if (!String(a.store.get("tf:useQueue") || "").includes("First answer: Trail card")) problems.push("Share doesn't send the first visit");
+  if (a.store.has("tf:useFirst")) problems.push("Share leaves the first visit's copy on the phone");
+  const b = run();
+  b.w.tfUsage.set(false);
+  if (b.store.has("tf:useFirst") || String(b.store.get("tf:useQueue") || "").includes("First answer")) problems.push("Don't share keeps the first visit");
+  if (a.sent.length || b.sent.length) problems.push("something was sent while offline in the test");
+  results.push({ sport: "app", step: "First visit kept until Share", ok: !problems.length, note: problems.join(" · "), shot: "" });
+  console.log(`${problems.length ? "✗" : "✓"} App builds: first visit kept on the phone until Share${problems.length ? "\n    " + problems.join("\n    ") : ""}`);
+}
 // A crash reopened late (alex 2026-12-03, 3:11 PM: the iPhone app stopped as Skiing's 3D map opened and was reopened
 // 2 minutes later; usage.js only counted a reopen within a minute, so no crash was logged and no alert came). With an
 // app build whose TrailMap.health() gives lastCrash (AppHealth.swift / .java keep "on screen" on the phone), usage.js
@@ -5787,6 +5825,7 @@ await hikeBackCheck().catch((e) => results.push({ sport: "app", step: "Plan a hi
 await seeThroughCheck().catch((e) => results.push({ sport: "app", step: "Page stays see-through over the phone's map (quick reopen)", ok: false, note: String(e.message || e).slice(0, 200), shot: "" }));
 await fullKeysCheck().catch((e) => results.push({ sport: "app", step: `iPhone builds ${FIRST_FULL.build}+ keep native 3D only`, ok: false, note: String(e.message || e).slice(0, 200), shot: "" }));
 await androidFullCheck().catch((e) => results.push({ sport: "app", step: `Android builds ${FIRST_ANDROID_FULL}+ get native 3D, older ones the web 3D map`, ok: false, note: String(e.message || e).slice(0, 200), shot: "" }));
+await firstVisitCheck().catch((e) => results.push({ sport: "app", step: "First visit kept until Share", ok: false, note: String(e.message || e).slice(0, 200), shot: "" }));
 await testPhonesCheck().catch((e) => results.push({ sport: "app", step: "Test phones send no usage", ok: false, note: String(e.message || e).slice(0, 200), shot: "" }));
 await lateCrashCheck().catch((e) => results.push({ sport: "app", step: "A crash reopened late is still reported", ok: false, note: String(e.message || e).slice(0, 200), shot: "" }));
 await gpsGapCheck().catch((e) => results.push({ sport: "app", step: "A GPS gap on a ski tour is explained under the map", ok: false, note: String(e.message || e).slice(0, 200), shot: "" }));
