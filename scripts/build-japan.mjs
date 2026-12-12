@@ -165,8 +165,8 @@ async function ingest(region, skiFile, relsFile, areasFile, pointsFile, roadsFil
     const id = p["@id"], pts = f.geometry.coordinates.map(([lon, lat]) => [lat, lon]);
     if (member.has(id)) ways.set(id, pts);
     if (p.aerialway && LIFT_KINDS.test(p.aerialway) && pts.length >= 2) {
-      const { name, ja } = nameOf(p);   // both, as the lift's sign shows the Japanese
-      add({ k: "lift", id, n: ja ? `${name} (${ja})` : name, kind: p.aerialway, g: pts.map(([a, b]) => [round(a), round(b)]), len: Math.round(metres(pts)),
+      const { name, ja } = nameOf(p);   // an English name we made keeps the Japanese next to it, as the lift's sign shows it
+      add({ k: "lift", id, n: ja && name === enGloss(p.name) ? `${name} (${ja})` : name, kind: p.aerialway, g: pts.map(([a, b]) => [round(a), round(b)]), len: Math.round(metres(pts)),
         seats: p["aerialway:occupancy"] || "", cap: p["aerialway:capacity"] || "", dur: p["aerialway:duration"] || "", heated: p["aerialway:heating"] === "yes" ? 1 : 0, bubble: p["aerialway:bubble"] === "yes" ? 1 : 0 });
       nLifts++;
       continue;
