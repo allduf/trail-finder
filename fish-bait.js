@@ -19,7 +19,7 @@
   // One entry per fish. m: names that match it (from BC, Ontario, Alberta, stocking and eating-guide lists).
   // eats: what it feeds on by season. Each pick is "text" plus optional tags: @sp,su,fa,wi (seasons) and #lake,river,ocean.
   const FISH = [
-    { k: "rainbow", m: /rainbow(?! smelt| darter)|kamloops|gerrard|triploid/i, n: "Rainbow trout",
+    { k: "rainbow", m: /rainbow(?![ -]?(?:smelt|darter))|kamloops|gerrard|triploid/i, n: "Rainbow trout",
       eats: { sp: "chironomids after ice-off, leeches and scuds; in rivers, stonefly and mayfly nymphs", su: "damselflies, caddis, mayflies and leeches; deeper on hot days", fa: "leeches, scuds and bloodworms in the shallows as the water cools; in rivers, eggs behind spawning salmon", wi: "midges and scuds, slow and deep" },
       fly: ["Chironomid pupa under an indicator, a foot off the bottom @sp,fa #lake", "Balanced leech (black, maroon) @sp,su,fa #lake", "Damsel nymph along the weed edge @su #lake", "Scud or bloodworm, slow strip @fa,wi #lake", "Stonefly or pheasant tail nymph @sp,su,fa #river", "Elk hair caddis or parachute Adams in the evening @su #river,lake", "Egg pattern behind spawning salmon @fa #river", "Woolly bugger, olive or black"],
       lure: ["Small spinner (Mepps #1-2, Panther Martin)", "Kastmaster or small spoon", "Rooster Tail @sp,su", "Small jerkbait or minnow plug @fa,sp", "Float and jig (pink or black) @fa,wi #river"],
@@ -93,7 +93,7 @@
     { k: "grayling", m: /grayling/i, n: "Arctic grayling",
       eats: { su: "mayflies, caddis and mosquitoes at the surface", fa: "nymphs and drowned insects" },
       fly: ["Parachute Adams or elk hair caddis", "Small bead-head nymph"], lure: ["Small spinner (#0-1)"], bait: ["Small worm (if allowed)"], troll: [], ice: [] },
-    { k: "whitefish", m: /whitefish|cisco|herring/i, n: "Whitefish",
+    { k: "whitefish", m: /whitefish|cisco|lake herring/i, n: "Whitefish",
       eats: { wi: "nymphs and insect larvae on the bottom", sp: "midges and nymphs", su: "emerging insects", fa: "eggs and nymphs" },
       fly: ["Small bead-head nymph (#14-18)", "Small dry when they rise @su"], lure: ["Tiny jig"], bait: ["Maggots on a small hook", "Small piece of worm"], troll: [],
       ice: ["Small jig or spoon tipped with maggots, near the bottom"] },
@@ -104,7 +104,7 @@
       bait: ["Worm harness (crawler) behind a bottom bouncer @su", "Live or dead minnow on a slip-bobber @sp,fa", "Leech on a slip-bobber @su"],
       troll: ["Crawler harness at 1.5-2.5 km/h @su", "Shad Rap or Reef Runner along breaklines @su,fa"],
       ice: ["Jigging Rap or Rattle Spoon", "Tip-up or dead stick with a minnow, near the bottom", "Low light: dawn and dusk"] },
-    { k: "pike", m: /pike(?!minnow)|brochet/i, n: "Northern pike",
+    { k: "pike", m: /pike(?![ -]?minnow)|brochet/i, n: "Northern pike",
       eats: { sp: "anything moving in warm shallow bays after ice-out", su: "perch, suckers and ciscoes along weed edges", fa: "fattening up: big baitfish", wi: "dead fish and perch" },
       fly: ["Big bunny or flashy streamer, steel leader", "Popper or diver in shallow weeds @su"],
       lure: ["Daredevle spoon", "Spinnerbait over weeds", "Big inline spinner", "Swimbait or jerkbait @fa"],
@@ -146,7 +146,7 @@
     { k: "burbot", m: /burbot|lotte/i, n: "Burbot",
       eats: { wi: "fish and crayfish on the bottom, at night" }, fly: [], lure: ["Glow jig on the bottom"],
       bait: ["Cut bait or a minnow on the bottom at night"], troll: [], ice: ["Glow jig or rattle spoon tipped with fish, on the bottom after dark"] },
-    { k: "carp", m: /carp(?!sucker)/i, n: "Carp",
+    { k: "carp", m: /carp(?![ -]?sucker)/i, n: "Carp",
       eats: { su: "insects, snails and plants in shallow muddy water" }, fly: ["Small nymph or carp fly sight-fished in the shallows"], lure: [],
       bait: ["Sweet corn or a boilie on a hair rig", "Dough ball"], troll: [], ice: [] },
     { k: "goldeye", m: /goldeye|mooneye/i, n: "Goldeye",
@@ -164,7 +164,7 @@
       fly: ["Clouser or deceiver"], lure: ["Topwater pencil popper at dawn", "Soft plastic on a jighead"], bait: ["Mackerel chunk or sea worm on the bottom"], troll: [], ice: [] },
     { k: "mackerel", m: /mackerel|maquereau/i, n: "Mackerel",
       eats: { su: "small fish in schools" }, fly: ["Small flashy fly"], lure: ["Mackerel jig rig (feathers or tinsel)", "Small spoon"], bait: ["Strip of mackerel"], troll: [], ice: [] },
-    { k: "smelt", m: /rainbow smelt|éperlan/i, n: "Smelt",
+    { k: "smelt", m: /rainbow[ -]?smelt|éperlan/i, n: "Smelt",
       eats: { wi: "zooplankton" }, fly: [], lure: [], bait: ["Tiny hook with a bit of worm or fish"], troll: [], ice: ["Small smelt rig with bits of fish, at night"] },
   ];
   // Fish anglers want first (the spot's list is often long).

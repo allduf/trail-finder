@@ -554,7 +554,9 @@ html body #fishPane #fsToday #fsNow:not([hidden])::before { content: none; }
     // Far out (the layer shows from zoom 7, where a phone's view with its margin is over 10° tall): ask for the middle of
     // the view instead of nothing, so the gauges there are not all grey (Fable hunt B1).
     const [w2, e2] = spanCap(w, e, READ_MAX[0]), [s2, n2] = spanCap(s, n, READ_MAX[1]);
-    if (readBox && readBox.contains([[s2, w2], [n2, e2]]) && Date.now() - readBox.at < 10 * 60e3) return;
+    // A capped box moves with every pan: keep the last one while it still holds the middle of the view.
+    const capped = w2 !== w || s2 !== s;
+    if (readBox && Date.now() - readBox.at < 10 * 60e3 && (capped ? readBox.contains([(s2 + n2) / 2, (w2 + e2) / 2]) : readBox.contains([[s2, w2], [n2, e2]]))) return;
     readBusy = true;
     try {
       const since = new Date(Date.now() - 4 * 3600e3).toISOString().replace(/\.\d+Z$/, "Z");
@@ -563,12 +565,13 @@ html body #fishPane #fsToday #fsNow:not([hidden])::before { content: none; }
       const url = (off) => `${ECCC}/hydrometric-realtime/items?bbox=${w2.toFixed(3)},${s2.toFixed(3)},${e2.toFixed(3)},${n2.toFixed(3)}&datetime=${since}/..&limit=${READ_PAGE}&offset=${off}&sortby=-DATETIME&skipGeometry=true&properties=STATION_NUMBER,DATETIME,LEVEL,DISCHARGE&f=json`;
       const first = await getJ(url(0), 20000), pages = [first];
       const more = Math.min(READ_PAGES - 1, Math.ceil(((first.numberMatched || 0) - READ_PAGE) / READ_PAGE));
-      if (more > 0) pages.push(...(await Promise.all(Array.from({ length: more }, (_, i) => getJ(url((i + 1) * READ_PAGE), 20000).catch(() => null)))).filter(Boolean));
+      const rest = more > 0 ? await Promise.all(Array.from({ length: more }, (_, i) => getJ(url((i + 1) * READ_PAGE), 20000).catch(() => null))) : [];
+      pages.push(...rest.filter(Boolean));
       for (const j of pages) for (const f of j.features || []) {
         const p = f.properties, o = readings.get(p.STATION_NUMBER);
         if (!o || o.t < p.DATETIME) readings.set(p.STATION_NUMBER, { t: p.DATETIME, q: p.DISCHARGE, h: p.LEVEL });
       }
-      readBox = L.latLngBounds([s2, w2], [n2, e2]); readBox.at = Date.now();
+      readBox = L.latLngBounds([s2, w2], [n2, e2]); readBox.at = Date.now() - (rest.includes(null) ? 9 * 60e3 : 0);   // a page that failed is asked again in a minute
       drawPoints(); renderNow(); renderToday();
     } catch {} finally { readBusy = false; }
   }
@@ -726,7 +729,7 @@ html body #fishPane #fsToday #fsNow:not([hidden])::before { content: none; }
       for (const g of gauges) {
         if (!b.contains([g[2], g[3]])) continue;
         const r = readings.get(g[0]), l = lightOf(g, r);
-        dot(g[2], g[3], LIGHTS[l][1], z >= 10 ? 10 : 6, () => openGauge(g), `${g[1]} · ${r ? LIGHTS[l][0] : "No reading"}`, "gauge");
+        dot(g[2], g[3], LIGHTS[l][1], z >= 10 ? 10 : 6, () => openGauge(g), r ? `${g[1]} · ${LIGHTS[l][0]}` : readBox && readBox.contains([g[2], g[3]]) ? `${g[1]} · No reading` : g[1], "gauge");
       }
     }
     if (shown.has("tides") && tides && z >= LAYERS.tides.minZoom) {
@@ -2597,7 +2600,7 @@ html body #fishPane #fsToday #fsNow:not([hidden])::before { content: none; }
         }
         const ph = moonPhase(new Date()); out.moon = (PHASES.find((x) => ph.phase < x[0]) || PHASES[0])[1];
         const [g] = near(gauges || [], lat, lon, 10, (x) => [x[2], x[3]])[0] || [];
-        if (g) { const r = readings.get(g[0]), l = lightOf(g, r); out.river = g[1]; if (l !== "none") out.flow = LIGHTS[l][0]; if (r && r.q != null) out.q = r.q; }
+        if (g) { const r = readings.get(g[0]), l = lightOf(g, r); out.river = g[1]; if (r) out.flow = LIGHTS[l][0]; if (r && r.q != null) out.q = r.q; }
         const nt = nearestTide(lat, lon, 25);
         if (nt) {   // where the tide is: rising or falling, and how long since the last turn
           const hl = await tidesAt(nt.t[0]), t = Date.now(), prev = hl.filter((x) => x[0] <= t).pop(), next = hl.find((x) => x[0] > t);
