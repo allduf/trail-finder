@@ -169,7 +169,7 @@ final class WinterTiles {
             "esri", BaseStyles.o("type", "raster", "tileSize", 256, "maxzoom", 12, "attribution", credit, "tiles", BaseStyles.a(esri)),
             "wide", BaseStyles.o("type", "raster", "tileSize", 256, "minzoom", 3, "maxzoom", 10, "bounds", canada, "tiles", at("wide"), "attribution", CREDIT),
             "winter", BaseStyles.o("type", "raster", "tileSize", 256, "minzoom", 6, "maxzoom", 14, "bounds", BaseStyles.a(-141, 24, 146.5, 70), "tiles", at("w")),
-            "sharp", BaseStyles.o("type", "raster", "tileSize", 256, "minzoom", 11, "maxzoom", 15, "bounds", BaseStyles.a(-141.1, 41.6, -52, 70), "tiles", at("s"))
+            "sharp", BaseStyles.o("type", "raster", "tileSize", 256, "minzoom", 11, "maxzoom", 15, "bounds", BaseStyles.a(-141.1, 24, 146.5, 70), "tiles", at("s"))   // Canada and Japan's ski mountains (R2, 2026-12-12): squares in no list are never asked for
         );
     }
     static JSONArray layers() {
