@@ -33,6 +33,10 @@ on:
         description: "Only these squares: all, canada or japan (Japan's ski mountains, alex 2026-12-12)"
         required: false
         default: "all"
+      workers:
+        description: "Squares sharpened at once on each runner (4; Japan's passes overlap more and ran out of memory at 4: use 2)"
+        required: false
+        default: "4"
 
 permissions:
   contents: read
@@ -116,7 +120,7 @@ jobs:
           json.dump(sq, open('mine.json', 'w')); print(len(sq), 'squares')"
       - name: Sharpen (about 2 minutes a square)
         run: |
-          SCENES=$PWD/more.json WORKERS=4 SR_THREADS=1 python3 scripts/winter-photos/sharpen.py blocks mine.json 2>&1 | grep --line-buffered -v "it/s\]\|s/it\]\|^skip" || true
+          SCENES=$PWD/more.json WORKERS=${{ github.event.inputs.workers || '4' }} SR_THREADS=1 python3 scripts/winter-photos/sharpen.py blocks mine.json 2>&1 | grep --line-buffered -v "it/s\]\|s/it\]\|^skip" || true
           ls blocks | grep -c png || { echo "::error::no square came out"; exit 1; }
       - name: Cut into tiles, zooms 11-15
         run: |
