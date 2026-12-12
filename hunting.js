@@ -2366,9 +2366,12 @@ body.sport-hunt .leaflet-container .leaflet-control-attribution:not(.open) { max
     // moto.js (Can I ride here): the parks, reserves, closures and other land at a point or in a box, the same
     // outlines as the Hunting rules layer ({ k, n, p, b, g } with g as flat [lat, lon, ...] rings).
     async areasAt(lat, lon) {
-      try { areas = areas || (await load("areas")).areas; } catch {}
+      let failed = false;
+      try { areas = areas || (await load("areas")).areas; } catch { failed = !areas; }
       await loadPv(pvsIn(lat, lon, lat, lon));
-      return at(A(), lat, lon);
+      const r = at(A(), lat, lon);
+      if (failed) r.failed = true;   // the outlines didn't load: callers say so instead of "none here" (ADV bug hunt M2, 2026-12-11)
+      return r;
     },
     async areasIn(s, w, n, e) {
       try { areas = areas || (await load("areas")).areas; } catch {}
