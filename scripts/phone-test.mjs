@@ -2559,8 +2559,13 @@ async function sportRun(sport, dev) {
       await openFile("notes.gpx", "<html><body>hello</body></html>");
       await page.waitForFunction(() => /couldn't be read as a GPX/.test(document.body.textContent), null, { timeout: 5000 })
         .catch(async () => { throw new Error(`a file that isn't a tour didn't say so (${await toast()})`); });
-      await page.evaluate(() => { window.__tourT0 = 0; document.addEventListener("change", () => { window.__tourT0 = performance.now(); }, { capture: true, once: true }); });
-      await openFile("ridge.kml", kml);
+      // Timed from the moment the file is picked. When the tours box is drawn again while the file is being handed
+      // over, the picker's "change" never reaches the document (the box it was in is gone) though the app reads the
+      // file: the clock then starts just before the hand-over, not at the page's start (computer check 2026-12-11:
+      // "the KML tour took 90258 ms to open" in a step that lasted 2 s).
+      await page.evaluate(() => window.tfSki.tours());
+      await page.evaluate(() => { window.__tourT0 = performance.now(); document.addEventListener("change", () => { window.__tourT0 = performance.now(); }, { capture: true, once: true }); });
+      await page.locator("#skTours .sk-file input").setInputFiles({ name: "ridge.kml", mimeType: "application/octet-stream", buffer: Buffer.from(kml) });
       await page.waitForFunction(() => (JSON.parse(localStorage.getItem("tf:skiTours") || "[]")[0] || {}).n === "Test ridge lap", null, { timeout: 5000 })
         .catch(() => { throw new Error("the KML file wasn't kept as a tour"); });
       const ms = await page.evaluate(() => Math.round(performance.now() - window.__tourT0));
