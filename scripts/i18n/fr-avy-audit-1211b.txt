@@ -1,0 +1,18 @@
+The Japan Avalanche Network has no rating for today here, so none is shown. ||| Le Japan Avalanche Network n'a pas d'indice pour aujourd'hui ici, donc aucun n'est affiché.
+The last avalanche bulletin here has run out, so no rating is shown. Check nadare.jp. ||| Le dernier bulletin d'avalanche ici est expiré, donc aucun indice n'est affiché. Consultez nadare.jp.
+The Japan Avalanche Network gives no danger rating here today. ||| Le Japan Avalanche Network ne donne pas d'indice de danger ici aujourd'hui.
+The avalanche bulletin didn't load, so no rating is shown. Check nadare.jp. ||| Le bulletin d'avalanche ne s'est pas chargé, donc aucun indice n'est affiché. Consultez nadare.jp.
+Saved copy: a newer forecast may be out. Check nadare.jp. ||| Copie enregistrée : une prévision plus récente est peut-être parue. Consultez nadare.jp.
+Avalanche ratings: the same forecast area as at the top. ||| Indices de danger d'avalanche : le même secteur de prévision qu'en haut.
+New snow: a weather model's estimate where you are, up high and at the area or the tour's start, not a snow report. Avalanche ratings: the Japan Avalanche Network, exactly as given for today, by elevation band. ||| Neige fraîche : une estimation d'un modèle météo là où vous êtes, en altitude et au secteur ou au départ de la sortie, pas un rapport de neige. Indices de danger d'avalanche : le Japan Avalanche Network, exactement comme donnés pour aujourd'hui, par bande d'altitude.
+The forecast here has expired, so no trip planner light. Check ||| La prévision ici est expirée, donc aucun feu du planificateur. Consultez
+Avalanche danger (example): ||| Danger d'avalanche (exemple) :
+Avalanche danger (example) ||| Danger d'avalanche (exemple)
+From a forecast that has expired ||| D'une prévision qui est expirée
+Tap ↻ Find again for the latest, or check ||| Touchez ↻ Chercher de nouveau pour la plus récente, ou consultez
+(the cabin's height ± 300 m, an estimate: no way in yet) ||| (altitude du refuge ± 300 m, une estimation : pas encore de chemin d'accès)
+Avalanche: forecast expired ||| Avalanche : prévision expirée le
+The avalanche forecast used here expired: ||| La prévision d'avalanche utilisée ici a expiré :
+No route drawn. The avalanche forecast used here expired: ||| Aucun itinéraire tracé. La prévision d'avalanche utilisée ici a expiré :
+Plan the tour again for the latest, or check ||| Planifiez la sortie de nouveau pour la plus récente, ou consultez
+Expired: its ratings are no longer shown. ||| Expirée : ses indices ne sont plus affichés.

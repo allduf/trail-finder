@@ -22,11 +22,11 @@
 //
 // Run: BASE=../main-copy node scripts/speed-check.mjs   (needs playwright and its Chromium: Chromium is the browser that
 // lets a test read memory and time the page's work). Without BASE it measures this folder only and fails nothing.
-// Optional: ONLY (some steps: opening,turning,memory,switches,photos,laptop), ROUNDS (3; the computer check runs 1), OUT (speed-check-out), DATA (folder for data/ files a copy doesn't have;
+// Optional: ONLY (some steps: opening,turning,memory,switches,photos,laptop,native), ROUNDS (3; the computer check runs 1), OUT (speed-check-out), DATA (folder for data/ files a copy doesn't have;
 // default this folder), CHROMIUM (a Chromium to use).
 
 import { createServer } from "node:http";
-import { readFile, mkdir, appendFile } from "node:fs/promises";
+import { readFile, readdir, mkdir, appendFile } from "node:fs/promises";
 import { join, extname, normalize, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { fetchRetry } from "./ci/fetch-retry.mjs";
@@ -411,24 +411,77 @@ async function photos(site) {
   } finally { await ctx.close(); }
 }
 
+// 7. Native 3D's trails (alex 2026-12-11, "Speed up trails in native 3D"): MTB at iPhone size, the processor 4x slower,
+// an iPhone app played by the test with the copy's own native 3D keys (ios-app NativeLayers.swift). Native 3D moved 8
+// times, a fifth of the trail box each way round a square, trails coming and going each time: the trail text the page sends to the phone's map per
+// move (the whole 0.7-1.5 MB before trailDiff), and the page's own script time per move.
+async function iosKeysOf(dir) {
+  const d = join(dir, "ios-app/plugins/TrailMap/ios/Sources/TrailMap"), keys = new Set();
+  for (const f of (await readdir(d).catch(() => [])).filter((f) => f.endsWith(".swift"))) {
+    const t = await readFile(join(d, f), "utf8");
+    for (const m of t.matchAll(/\b(?:let key = |NativeOverlay\(key:\s*)"([^"]+)"/g)) keys.add(m[1]);
+  }
+  return [...keys];
+}
+function iosApp({ keys }) {
+  const tm = (window.__tm = { on: {}, sent: 0, updates: 0 });
+  const ok = (v) => Promise.resolve(v);
+  const size = (o) => ["lines", "dots", "addLines", "addDots", "gone"].reduce((n, k) => n + String(o[k] || "").length, 0);
+  const TrailMap = {
+    features: () => ok({ keys }),
+    open: (o) => { tm.opened = true; tm.sent += size(o); return ok(undefined); },
+    update: (o) => { tm.sent += size(o); tm.updates++; return ok(); },
+    layer: () => ok(), offline: () => ok({ areas: {} }), close: () => ok(),
+    addListener: (name, fn) => { (tm.on[name] = tm.on[name] || []).push(fn); return ok({ remove() {} }); },
+  };
+  const other = () => new Proxy({}, { get: (_, k) => (k === "then" ? undefined : () => ok(k === "addListener" ? { remove() {} } : {})) });
+  window.Capacitor = { isNativePlatform: () => true, getPlatform: () => "ios", isPluginAvailable: (n) => n === "TrailMap",
+    registerPlugin: (n) => (n === "TrailMap" ? TrailMap : other()), Plugins: { TrailMap } };
+  try { localStorage.setItem("tf:sport", JSON.stringify("mtb")); localStorage.setItem("tf:terms", JSON.stringify({ v: 99, t: Date.now() })); localStorage.setItem("tf:appUpdateSeen", "99999:" + Date.now()); } catch {}
+}
+async function native(site, dir) {
+  const ctx = await context(PHONE), page = await ctx.newPage();
+  try {
+    await ctx.addInitScript(iosApp, { keys: await iosKeysOf(dir) });
+    const cdp = await ctx.newCDPSession(page);
+    await cdp.send("Emulation.setCPUThrottlingRate", { rate: 4 });
+    await cdp.send("Performance.enable");
+    await firstOpen(page, site);
+    await wait(8000);
+    await page.evaluate(() => document.getElementById("btn3d").click());
+    await page.waitForFunction(() => window.__tm.opened && window.tfNative && window.tfNative.isOpen(), null, { timeout: 15_000 });
+    await wait(3000);
+    const script = async () => (await cdp.send("Performance.getMetrics")).metrics.find((m) => m.name === "ScriptDuration").value * 1000;
+    const s0 = await page.evaluate(() => window.__tm.sent), t0 = await script(), MOVES = 8;
+    for (let i = 0; i < MOVES; i++) {
+      // a fifth of the trail box each time (2 screens around the view), round a square: trails come and go
+      await page.evaluate((i) => { const m = window.tfLeaflet, c = m.getCenter(), d = [[1, 0], [0, 1], [-1, 0], [0, -1]][i % 4]; window.__tm.on.moved.forEach((f) => f({ lat: c.lat + d[0] * 0.13, lon: c.lng + d[1] * 0.15, zoom: m.getZoom() - 1, bearing: 0, pitch: 60, hand: true })); }, i);
+      await wait(2000);
+    }
+    const t1 = await script(), r = await page.evaluate(() => ({ sent: window.__tm.sent, updates: window.__tm.updates }));
+    return { kb: Math.round((r.sent - s0) / MOVES / 1024), script: Math.round((t1 - t0) / MOVES), updates: r.updates };
+  } finally { await ctx.close(); }
+}
+
 const copies = [["main", BASE], ["this change", HERE]].filter(([, d]) => d);
 const servers = await Promise.all(copies.map(([, d]) => serve(d)));
 const sites = servers.map((s) => `http://127.0.0.1:${s.address().port}/`);
-const got = copies.map(() => ({ open: [], worst: [], p95: [], reads: [], work: [], heap: [], gpu: [], textures: [], layers: [], mtb: [], toggle: [], photos: [], ski: [], roads: [], areas: [] }));
+const got = copies.map(() => ({ open: [], worst: [], p95: [], reads: [], work: [], heap: [], gpu: [], textures: [], layers: [], mtb: [], toggle: [], photos: [], ski: [], roads: [], areas: [], nkb: [], nscript: [] }));
 const errors = [], slowest = [];
 for (let round = 0; round < ROUNDS; round++) {
   // main and this change take turns, starting with the other one each round, so a slower moment hits both alike.
   const order = copies.map((_, i) => i);
   if (round % 2) order.reverse();
   for (const i of order) {
-    const [label] = copies[i], site = sites[i], g = got[i];
-    for (const [what, fn] of [["opening", () => opening(site)], ["turning", () => turning(site, label.replace(/\s+/g, "-"), round)], ["memory", () => memory(site)], ["switches", () => switches(site)], ["photos", () => photos(site)], ["laptop", () => laptopAll(site, label.replace(/\s+/g, "-"), round)]].filter(([w]) => !process.env.ONLY || process.env.ONLY.split(",").includes(w))) {
+    const [label, dir] = copies[i], site = sites[i], g = got[i];
+    for (const [what, fn] of [["opening", () => opening(site)], ["turning", () => turning(site, label.replace(/\s+/g, "-"), round)], ["memory", () => memory(site)], ["switches", () => switches(site)], ["photos", () => photos(site)], ["laptop", () => laptopAll(site, label.replace(/\s+/g, "-"), round)], ["native", () => native(site, dir)]].filter(([w]) => !process.env.ONLY || process.env.ONLY.split(",").includes(w))) {
       try {
         const r = await fn();
         if (what === "opening") g.open.push(r);
         else if (what === "turning") { g.worst.push(r.worst); g.p95.push(r.p95); g.reads.push(r.reads); g.work.push(r.work); }
         else if (what === "memory") { g.heap.push(r.heap); g.gpu.push(r.gpu); g.textures.push(r.textures); g.layers.push(r.layers); }
         else if (what === "photos") g.photos.push(r);
+        else if (what === "native") { g.nkb.push(r.kb); g.nscript.push(r.script); }
         else if (what === "laptop") { for (const [sp, x] of Object.entries(r)) for (const k of ["p95", "worst", "stops", "stalls", "compiles"]) (g[`${sp}:${k}`] = g[`${sp}:${k}`] || []).push(x[k]); }
         else { g.mtb.push(r.mtb); g.toggle.push(r.layers); g.ski.push(r.ski); if (r.layer) slowest[i] = r.layer; if (r.roads != null) g.roads.push(r.roads); if (r.areas != null) g.areas.push(r.areas); }
         console.log(`  round ${round + 1}, ${label}, ${what}: ${JSON.stringify(r)}`);
@@ -471,6 +524,9 @@ for (const [k, what] of [["roads", "Forest roads"], ["areas", "Logging areas"]])
 }
 if (worse("photos", OPEN_PCT, OPEN_MS)) problems.push(`Old vs new photos take ${head.photos} ms to show, main ${base.photos} ms`);
 if (overTwo("photos")) problems.push(`Old vs new photos take ${head.photos} ms to show, over the 2-second rule and slower than main (${base.photos} ms)`);
+// Native 3D's trails (7): never more sent per move than main, and the page's work for a move not clearly slower.
+if (base && head.nkb != null && base.nkb != null && head.nkb > base.nkb * 1.1 + 2) problems.push(`native 3D is sent ${head.nkb} KB of trails per move, main ${base.nkb} KB`);
+if (worse("nscript", WORK_PCT * 2, 40 * LOOSE)) problems.push(`the page's own work for a native 3D move is ${head.nscript} ms, main ${base.nscript} ms`);
 // The laptop turns (6): waits on the graphics card are counted, not timed, so they hold on this test computer too.
 for (const [sp, name] of LAPTOP_SPORTS) {
   const k = (x) => `${sp}:${x}`;
@@ -483,7 +539,7 @@ for (const [sp, name] of LAPTOP_SPORTS) {
 }
 if (base && (!process.env.ONLY || process.env.ONLY.split(",").includes("laptop")) && LAPTOP_SPORTS.some(([sp]) => head[`${sp}:stalls`] == null))
   problems.push(`the laptop turn couldn't be measured in ${LAPTOP_SPORTS.filter(([sp]) => head[`${sp}:stalls`] == null).map(([, n]) => n).join(", ")}`);
-const missing = ["open", "worst", "heap", "mtb"].filter((k) => head[k] == null && (!process.env.ONLY || process.env.ONLY.includes({ open: "opening", worst: "turning", heap: "memory", mtb: "switches" }[k])));
+const missing = ["open", "worst", "heap", "mtb", "nkb"].filter((k) => head[k] == null && (!process.env.ONLY || process.env.ONLY.includes({ open: "opening", worst: "turning", heap: "memory", mtb: "switches", nkb: "native" }[k])));
 if (missing.length) problems.push(`this change couldn't be measured (${missing.join(", ")}): ${errors.filter((e) => e.startsWith("this change")).slice(0, 2).join("; ")}`);
 
 const row = (name, k, unit) => `| ${name} | ${M.map((m) => (m[k] == null ? "?" : `${m[k]}${unit}`)).join(" | ")} |`;
@@ -495,6 +551,7 @@ const md = ["## Speed and memory (Chromium, main against this change)", "",
   row("MTB's first trails after Hunting (iPhone size, processor 4x slower)", "mtb", " ms"), row("Skiing's first routes after MTB (iPhone size, processor 4x slower)", "ski", " ms"), row(`Slowest MTB Layers switch (${slowest[slowest.length - 1] || "?"})`, "toggle", " ms"),
   row("Forest roads on in MTB", "roads", " ms"), row("Logging areas on in MTB", "areas", " ms"),
   row("Old vs new photos on the map (archive played by the test)", "photos", " ms"),
+  row("Native 3D in MTB: trail text sent per move (iPhone app played by the test)", "nkb", " KB"), row("Native 3D in MTB: page's script time per move (processor 4x slower)", "nscript", " ms"),
   ...LAPTOP_SPORTS.flatMap(([sp, n]) => [row(`${n} 3D turned at laptop size: 95% of frames under`, `${sp}:p95`, " ms"), row(`${n}: worst frame`, `${sp}:worst`, " ms"), row(`${n}: stops (frames far slower than the others)`, `${sp}:stops`, ""),
     row(`${n}: waits on the graphics card while turning`, `${sp}:stalls`, ""), row(`${n}: graphics programs set up while turning`, `${sp}:compiles`, "")]),
   row("JS heap in Skiing 3D (iPhone size)", "heap", " MB"), row("Pictures on the graphics card", "gpu", " MB"), row("Map layers", "layers", ""), "",
