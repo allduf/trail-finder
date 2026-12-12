@@ -49,7 +49,7 @@ export function crashWords(what, web) {
     : page ? "the map page reloaded by itself (the app stayed open)"
     : "the app closed by itself";
   let s = `${what1}${where ? " " + where : ""}`;
-  if (later) s += `, and was ${later}`;
+  if (later) s += `. It was ${later}, when this alert was sent`;
   if (mem) {
     const m = mem.match(/^low memory (\d+) s before(?:, (\d+) MB free)?/);
     s += `. The phone said it was low on memory ${m[1]} s before${m[2] ? ` (${m[2]} MB free)` : ""}`;
@@ -66,7 +66,10 @@ export function crashPush(restarts, devs) {
   if (!restarts.length) return { title: "", body: "" };
   const phones = restarts.map((c) => phoneOf(devs.get(c.device)));
   const line = (c, ph) => {
-    const extra = [ph.system, c.ms > 0 ? `site version ${c.ms}` : ""].filter(Boolean).join(", ");
+    // A crash told when the app reopens later: the version is the one it reopened on (alex 2026-12-12: "reopened 75 min
+    // later · version 11622" read as a new crash on today's site; it happened on 11597).
+    const late = /· reopened \d/.test(c.what || "") || /· reopened \d/.test(c.app || "");
+    const extra = [ph.system, c.ms > 0 ? `site version ${c.ms}${late ? " when reopened" : ""}` : ""].filter(Boolean).join(", ");
     // The app's own line says what closed and the memory; the 3D map's notice of the same restart only says it restarted.
     const words = c.app && /^3d/.test(c.what || "") ? crashWords(c.app, ph.web) : crashWords(c.what, ph.web);
     return `${who(ph, true)}: ${words}.${extra ? ` ${cap(extra)}.` : ""}`;

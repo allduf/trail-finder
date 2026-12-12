@@ -13,7 +13,7 @@ eq(one.body, "Your iPhone 15 Pro Max: the app closed by itself in Skiing on the 
 
 eq(crashWords("app · mtb · flat map · Trails tab · page only · low memory 3 s before, 120 MB free"),
   "the map page reloaded by itself (the app stayed open) in MTB on the flat map (Trails tab). The phone said it was low on memory 3 s before (120 MB free)", "page only, low memory");
-eq(crashWords("app · whole app · reopened 4 min later"), "the app closed by itself, and was reopened 4 min later. No low-memory warning from the phone", "reopened later, no place");
+eq(crashWords("app · whole app · reopened 4 min later"), "the app closed by itself. It was reopened 4 min later, when this alert was sent. No low-memory warning from the phone", "reopened later, no place");
 eq(crashWords("3d · ski · Winter"), "the 3D map restarted in Skiing", "the 3D map's own notice");
 eq(crashWords("app · hunt · 3D map · Map tab"), "the app closed by itself in Hunting on the web 3D map (Map tab)", "older app build, web 3D");
 eq(phoneOf(devs.get("t1")).phone, "iPhone 16 Pro", "tester iPhone name");
@@ -25,6 +25,9 @@ eq(two.body, "A tester's iPhone 16 Pro: the app closed by itself in Fishing on t
 // The app's line and the 3D map's notice of one restart: the app's says what closed and the memory.
 eq(crashPush([{ device: "me", what: "3d · ski · Winter", app: "app · ski · native 3D · Map tab · whole app · low memory 3 s before, 90 MB free", ms: 0 }], devs).body,
   "Your iPhone 15 Pro Max: the app closed by itself in Skiing on the 3D map (Map tab). The phone said it was low on memory 3 s before (90 MB free). iOS 27.2.", "merged restart keeps the app's line");
+// alex's second crash of 2026-12-12, told 75 min later on the version it reopened on.
+eq(crashPush([{ device: "me", what: "app · ski · native 3D · Map tab · whole app · reopened 75 min later", ms: 11622 }], devs).body,
+  "Your iPhone 15 Pro Max: the app closed by itself in Skiing on the 3D map (Map tab). It was reopened 75 min later, when this alert was sent. No low-memory warning from the phone. iOS 27.2, site version 11622 when reopened.", "late crash");
 // The website.
 devs.set("w1", { os: "Web · Safari on iPhone" });
 eq(crashPush([{ device: "w1", what: "app · mtb · flat map · Map tab", ms: 5 }], devs).body, "The website (Safari on iPhone): the page reloaded by itself in MTB on the flat map (Map tab). Site version 5.", "website reload");
