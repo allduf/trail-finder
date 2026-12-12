@@ -6,8 +6,8 @@ Stripes: the slope faces a direction Avalanche Canada names in this bulletin's p
 Stripes: the slope faces a direction the Japan Avalanche Network names in this bulletin's problems for its band. The colour under the stripes is still the band's rating. ||| Rayures : la pente fait face à une orientation nommée par le Japan Avalanche Network dans les problèmes de ce bulletin pour sa bande d'altitude. La couleur sous les rayures reste l'indice de la bande d'altitude.
 This bulletin's problems face every direction in these bands, so every shaded slope there is striped: ||| Les problèmes de ce bulletin touchent toutes les orientations dans ces bandes d'altitude, donc chaque pente colorée y est rayée :
 Stripes: this bulletin's problems ||| Rayures : problèmes de ce bulletin
-None of this bulletin's avalanche problems are in the alpine. ||| Aucun des problèmes d'avalanche de ce bulletin n'est en alpin.
-None of this bulletin's avalanche problems are in the treeline. ||| Aucun des problèmes d'avalanche de ce bulletin n'est à la limite forestière.
-None of this bulletin's avalanche problems are below treeline. ||| Aucun des problèmes d'avalanche de ce bulletin n'est sous la limite forestière.
+None of this bulletin's avalanche problems are in the alpine. ||| Aucun des problèmes d'avalanche de cette prévision n'est en alpin.
+None of this bulletin's avalanche problems are in the treeline. ||| Aucun des problèmes d'avalanche de cette prévision n'est à la limite forestière.
+None of this bulletin's avalanche problems are below treeline. ||| Aucun des problèmes d'avalanche de cette prévision n'est sous la limite forestière.
 Skiing avalanche fixes: band heights follow Avalanche Canada's new area names, the example forecast is marked everywhere, a forecast that failed to load is tried again, and a light for another day names its day. ||| Ski, corrections avalanche : les hauteurs des bandes d'altitude suivent les nouveaux noms de zones d'Avalanche Canada, l'exemple de prévision est indiqué partout, une prévision qui n'a pas pu être chargée est réessayée, et un feu pour un autre jour nomme ce jour.
 Hide example ||| Masquer l'exemple
