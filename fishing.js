@@ -543,24 +543,42 @@ html body #fishPane #fsToday #fsNow:not([hidden])::before { content: none; }
     if (r && r.h != null) return `Level ${r.h.toFixed(2)} m`;
     return "No reading in the last few hours";
   };
+  const stale = (r) => !!(r && r.t && Date.now() - Date.parse(r.t) > 12 * 3600e3);   // older than the 4 hours the map asks for, with room for a slow station
   const fmtQ = (q) => `${q < 0.1 ? q.toFixed(2) : q < 10 ? q.toFixed(1) : Math.round(q)} m³/s`;
   const MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
   let readBox = null, readBusy = false;
+  const READ_MAX = [16, 11], READ_PAGE = 10000, READ_PAGES = 4;   // the biggest box asked (° of longitude, latitude), and its pages
+  const spanCap = (a, b, max) => (b - a > max ? [(a + b) / 2 - max / 2, (a + b) / 2 + max / 2] : [a, b]);
   async function loadReadings() {
     if (!isFish() || !shown.has("gauges") || map.getZoom() < LAYERS.gauges.minZoom || readBusy) return;
     const b = map.getBounds().pad(0.3);
-    if (readBox && readBox.contains(b) && Date.now() - readBox.at < 10 * 60e3) return;
+    // The view asked with a margin, checked with a smaller one: a view that settles a hair wider (the sheet moving as
+    // Fishing opens) is not asked twice (Fable hunt C13).
+    if (readBox && readBox.contains(b.pad(-0.1)) && Date.now() - readBox.at < 10 * 60e3) return;
     const w = Math.max(-141, b.getWest()), e = Math.min(-52, b.getEast()), s = Math.max(41.5, b.getSouth()), n = Math.min(70, b.getNorth());
-    if (e - w > 12 || n - s > 8) return;   // too far out to ask for every reading
+    if (e <= w || n <= s) return;
+    // Far out (the layer shows from zoom 7, where a phone's view with its margin is over 10° tall): ask for the middle of
+    // the view instead of nothing, so the gauges there are not all grey (Fable hunt B1).
+    const [w2, e2] = spanCap(w, e, READ_MAX[0]), [s2, n2] = spanCap(s, n, READ_MAX[1]);
+    // A capped box moves with every pan: keep the last one while it still holds the middle of the view.
+    const capped = w2 !== w || s2 !== s;
+    if (readBox && Date.now() - readBox.at < 10 * 60e3 && (capped ? readBox.capped && readBox.contains([(s2 + n2) / 2, (w2 + e2) / 2]) : readBox.contains([[s2, w2], [n2, e2]]))) return;
     readBusy = true;
     try {
       const since = new Date(Date.now() - 4 * 3600e3).toISOString().replace(/\.\d+Z$/, "Z");
-      const j = await getJ(`${ECCC}/hydrometric-realtime/items?bbox=${w.toFixed(3)},${s.toFixed(3)},${e.toFixed(3)},${n.toFixed(3)}&datetime=${since}/..&limit=10000&properties=STATION_NUMBER,DATETIME,LEVEL,DISCHARGE&f=json`, 20000);
-      for (const f of j.features || []) {
+      // Newest first and page by page: the service gives 10,000 readings at most per answer, and a busy box has more
+      // (southern BC: about 13,000 in 4 hours), which left some gauges with no reading or an older one.
+      const url = (off) => `${ECCC}/hydrometric-realtime/items?bbox=${w2.toFixed(3)},${s2.toFixed(3)},${e2.toFixed(3)},${n2.toFixed(3)}&datetime=${since}/..&limit=${READ_PAGE}&offset=${off}&sortby=-DATETIME&skipGeometry=true&properties=STATION_NUMBER,DATETIME,LEVEL,DISCHARGE&f=json`;
+      const first = await getJ(url(0), 20000), pages = [first];
+      const more = Math.min(READ_PAGES - 1, Math.ceil(((first.numberMatched || 0) - READ_PAGE) / READ_PAGE));
+      const rest = more > 0 ? await Promise.all(Array.from({ length: more }, (_, i) => getJ(url((i + 1) * READ_PAGE), 20000).catch(() => null))) : [];
+      pages.push(...rest.filter(Boolean));
+      for (const j of pages) for (const f of j.features || []) {
         const p = f.properties, o = readings.get(p.STATION_NUMBER);
         if (!o || o.t < p.DATETIME) readings.set(p.STATION_NUMBER, { t: p.DATETIME, q: p.DISCHARGE, h: p.LEVEL });
       }
-      readBox = L.latLngBounds([s, w], [n, e]); readBox.at = Date.now();
+      for (const [id, v] of readings) if (stale(v)) readings.delete(id);   // a gauge that stopped reporting while the app stayed open
+      readBox = L.latLngBounds([s2, w2], [n2, e2]); readBox.capped = capped; readBox.at = Date.now() - (rest.includes(null) ? 9 * 60e3 : 0);   // a page that failed is asked again in a minute
       drawPoints(); renderNow(); renderToday();
     } catch {} finally { readBusy = false; }
   }
@@ -718,7 +736,7 @@ html body #fishPane #fsToday #fsNow:not([hidden])::before { content: none; }
       for (const g of gauges) {
         if (!b.contains([g[2], g[3]])) continue;
         const r = readings.get(g[0]), l = lightOf(g, r);
-        dot(g[2], g[3], LIGHTS[l][1], z >= 10 ? 10 : 6, () => openGauge(g), `${g[1]} · ${LIGHTS[l][0]}`, "gauge");
+        dot(g[2], g[3], LIGHTS[l][1], z >= 10 ? 10 : 6, () => openGauge(g), r ? `${g[1]} · ${LIGHTS[l][0]}` : readBox && readBox.contains([g[2], g[3]]) ? `${g[1]} · No reading` : g[1], "gauge");
       }
     }
     if (shown.has("tides") && tides && z >= LAYERS.tides.minZoom) {
@@ -1223,7 +1241,7 @@ html body #fishPane #fsToday #fsNow:not([hidden])::before { content: none; }
     // In a no-fishing place (alex 2026-11-30: "is it supposed to tell you the reason why you can't fish there"): the card
     // leads with it, why and from where, and leaves out what invites fishing (trip button, Fish here, What to use).
     const shut = stopHtml(here);
-    const closed = (html, ban = true) => { if (seq !== spotSeq || !html) return; fill("fsStop", ($("fsStop") ? $("fsStop").innerHTML : "") + html); el.querySelectorAll(".tp-place-go").forEach((x) => x.remove()); if (ban) { el.classList.add("fs-closed"); fill("fsBait", ""); fill("fsWater", ""); } };
+    const closed = (html, ban = true) => { if (seq !== spotSeq || !html) return; fill("fsStop", ($("fsStop") ? $("fsStop").innerHTML : "") + html); el.querySelectorAll(".tp-place-go").forEach((x) => x.remove()); if (ban) { el.classList.add("fs-closed"); fill("fsBait", ""); fill("fsWater", ""); el.querySelectorAll(".fs-routebtn").forEach((x) => x.remove()); if (window.tfFishRoute) window.tfFishRoute.clear(); fill("fsRoute", ""); } };   // no walk-in Route where fishing is closed either (Fable hunt B7)
     closed(shut);
     fill("fsRules", secRules(rulesHtml(lat, lon, here, prov)));
     fill("fsLic", licHtml(lat, lon, here, prov));
@@ -1251,12 +1269,13 @@ html body #fishPane #fsToday #fsNow:not([hidden])::before { content: none; }
     // What to use: the fish the province lists here, plus what's stocked close by and what the eating guide lists.
     const baitSp = new Set();
     if (stocked) for (const [sw] of near(stocked.waters, lat, lon, 3, (x) => x.c).slice(0, 2)) for (const r of sw.r) if (stocked.sp[r[1]]) baitSp.add(stocked.sp[r[1]]);
-    let baitWater = "";
-    const bait = () => { if (seq === spotSeq && window.tfFishBait && !el.classList.contains("fs-closed")) window.tfFishBait.render($("fsBait"), { lat, lon, month: new Date().getMonth() + 1, region: hatchRegion(lat, lon), water: baitWater, species: [...baitSp], hatch: hatchNow(lat, lon) }, fold, IC.bug); };
+    let baitWater = "", baitName = title || "";
+    const bait = () => { if (seq === spotSeq && window.tfFishBait && !el.classList.contains("fs-closed")) window.tfFishBait.render($("fsBait"), { lat, lon, month: new Date().getMonth() + 1, region: hatchRegion(lat, lon), water: baitWater, name: baitName, species: [...baitSp], hatch: hatchNow(lat, lon) }, fold, IC.bug); };
     waterAt(lat, lon, prov).then((w) => {
       if (seq !== spotSeq) return;
       if (w && w.sp) w.sp.forEach((x) => baitSp.add(x));
       baitWater = w && w.kind ? (/lake/i.test(w.kind) ? "lake" : "river") : (!w || w.listOnly) && nearestTide(lat, lon, 4) ? "ocean" : "";
+      if (w && w.name) baitName = w.name;
       bait();
       if (w && w.name && !title) $("fsSpotName").textContent = w.name;
       if (w && w.name) boat.name = w.name;
@@ -1420,8 +1439,8 @@ html body #fishPane #fsToday #fsNow:not([hidden])::before { content: none; }
     if (!reg || !nearestTide(lat, lon, 6)) return "";
     const R = SEA[reg], dated = R.yr && new Date().getFullYear() > R.yr;
     // Seasons with dates say whether they're open today (the season stays on the line under it).
-    const d = new Date(), md = (d.getMonth() + 1) * 100 + d.getDate();
-    const openNow = (w) => !w || w.some(([m1, d1, m2, d2]) => md >= m1 * 100 + d1 && md <= m2 * 100 + d2);
+    const d = new Date();
+    const openNow = (w) => seaOpen(w, d);
     const nowOpen = [];
     const li = R.fish.map(([n, st, t, w]) => {
       const shut = /closed/i.test(st) || (w && !dated && !openNow(w)), chip = w && !dated ? (shut ? "Closed now" : "Open now") : dated && /20\d\d/.test(st) ? "Check this year's dates" : st;
@@ -1431,6 +1450,15 @@ html body #fishPane #fsToday #fsNow:not([hidden])::before { content: none; }
     const sum = R.fish.some((f) => f[3]) && !dated ? (nowOpen.length ? `${nowOpen.slice(0, 2).join(", ")} open` : "Groundfish closed now") : R.sum;
     return fold("sea", IC.wave, "In the sea here", esc(sum), `<p class="fs-note">${esc(R.n)}. From Fisheries and Oceans Canada${R.yr ? ` (${R.yr})` : ""}.</p><ul class="fs-list">${li}</ul>
       <p class="fs-note">${R.links.map(([t, u]) => `<a href="${u}" target="_blank" rel="noopener">${esc(t)}</a>`).join(" · ")}. Openings and limits can change during the season.</p>`);
+  }
+  // Is a sea season open on a day? Windows are [month, day, month, day]. A day given as "3sat" or "1mon" is that weekday
+  // of the month that year (third Saturday of June, Labour Day), and a 5th item lists the weekdays the window is open on
+  // (Fable hunt B4: fixed stand-in dates showed "Open now" on closed days, and weekend-only seasons on weekdays).
+  function seaOpen(w, d) {
+    if (!w) return true;
+    const md = (d.getMonth() + 1) * 100 + d.getDate();
+    const nth = (m, x) => { if (typeof x === "number") return x; const dt = new Date(d.getFullYear(), m - 1, 1), wd = { sun: 0, mon: 1, sat: 6 }[x.slice(1)]; while (dt.getDay() !== wd) dt.setDate(dt.getDate() + 1); return dt.getDate() + 7 * (+x[0] - 1); };
+    return w.some(([m1, d1, m2, d2, wds]) => md >= m1 * 100 + nth(m1, d1) && md <= m2 * 100 + nth(m2, d2) && (!wds || wds.includes(d.getDay())));
   }
   // The coasts DFO manages separately. Lines are rough: they only pick which coast's rules to show.
   function seaRegion(lat, lon, prov) {
@@ -1462,9 +1490,9 @@ html body #fishPane #fsToday #fsNow:not([hidden])::before { content: none; }
   const SEA = {
     marW: { n: "Nova Scotia's Atlantic coast from Halifax Harbour west, and the Bay of Fundy", sum: "Mackerel open, cod in summer", links: MAR_LINKS, fish: MAR_FISH([
       ["Haddock, pollock, flounder, hake, dogfish", "Feb 1 to Dec 31", "10 groundfish a day in total, handline or rod. No licence.", [[2, 1, 12, 31]]],
-      ["Cod", "3rd Sat of June to Labour Day", "Up to 5 a day within the 10. Not kept the rest of the year.", [[6, 15, 9, 7]]]]) },
+      ["Cod", "3rd Sat of June to Labour Day", "Up to 5 a day within the 10. Not kept the rest of the year.", [[6, "3sat", 9, "1mon"]]]]) },
     marE: { n: "Nova Scotia's Atlantic coast from Hartlen Point east to Cape North, with the Bras d'Or Lakes", sum: "Mackerel open, groundfish in summer", links: MAR_LINKS, fish: MAR_FISH([
-      ["Cod, haddock, pollock, flounder, hake", "3rd Sat of June to Labour Day", "5 groundfish a day in total, handline or rod. No licence.", [[6, 15, 9, 7]]]]) },
+      ["Cod, haddock, pollock, flounder, hake", "3rd Sat of June to Labour Day", "5 groundfish a day in total, handline or rod. No licence.", [[6, "3sat", 9, "1mon"]]]]) },
     gulf: { n: "The southern Gulf of St. Lawrence: PEI, New Brunswick's east coast and Nova Scotia's Northumberland Strait shore", sum: "Mackerel, striped bass", links: [["Southern Gulf sport fishing", "https://www.glf.dfo-mpo.gc.ca/en/recreational-fisheries"], ["DFO sport fishing", "https://www.dfo-mpo.gc.ca/fisheries-peches/recreational-recreative/index-eng.html"]], fish: [
       ["Mackerel", "Check season", "Rod or handline from wharves and boats in summer; the daily limit is set each year."],
       ["Striped bass", "Check season", "The southern Gulf stock has its own retention days, slot size and daily limit, set each year."],
@@ -1482,7 +1510,7 @@ html body #fishPane #fsToday #fsNow:not([hidden])::before { content: none; }
       ["Cod and other groundfish", "Jul 1 to Sep 7 and Sep 19 to 27, 2026", "5 a day per person, cod included. Rod or handline with up to 3 hooks; from an hour before sunrise to an hour after sunset. No licence.", [[7, 1, 9, 7], [9, 19, 9, 27]]],
       ...NL_REST] },
     nlSW: { n: "Newfoundland's south and west coasts (NAFO 3Ps and 3Pn4R)", yr: 2026, sum: "Cod on summer weekends", links: [["Recreational groundfish", NL_GF], ["DFO sport fishing", "https://www.dfo-mpo.gc.ca/fisheries-peches/recreational-recreative/index-eng.html"]], fish: [
-      ["Cod and other groundfish", "Sat to Mon, Jul 4 to Sep 7, and Sep 19 to 27, 2026", "Open each weekend Saturday to Monday. 5 a day per person, cod included. Rod or handline with up to 3 hooks; from an hour before sunrise to an hour after sunset. No licence.", [[7, 4, 9, 7], [9, 19, 9, 27]]],
+      ["Cod and other groundfish", "Sat to Mon, Jul 4 to Sep 7, and Sep 19 to 27, 2026", "Open each weekend Saturday to Monday. 5 a day per person, cod included. Rod or handline with up to 3 hooks; from an hour before sunrise to an hour after sunset. No licence.", [[7, 4, 9, 7, [6, 0, 1]], [9, 19, 9, 27]]],
       ...NL_REST] },
     arctic: { n: "Hudson Bay and the Arctic coast", sum: "Arctic char", links: [["Arctic sport fishing", "https://www.dfo-mpo.gc.ca/fisheries-peches/recreational-recreative/arctic-arctique/index-eng.html"]], fish: [
       ["Arctic char", "Check limits", "Sea-run char run up the rivers in late summer. The territory's sport fishing licence and limits apply."],
@@ -1526,8 +1554,8 @@ html body #fishPane #fsToday #fsNow:not([hidden])::before { content: none; }
       let a = dayOf(m[1], y), b = dayOf(m[2], y);
       if (!a || !b) continue;
       any = true;
+      b.setHours(23, 59);   // the last day counts in full, also over new year (Fable hunt A1: "Dec 1-Mar 31" read as over on Mar 31)
       if (b < a && !/\d{4}/.test(m[2])) { if (now >= a || now <= b) return true; continue; }   // over new year: Dec 1 to Mar 31
-      b.setHours(23, 59);
       if (now >= a && now <= b) return true;
     }
     return any ? false : null;
@@ -1855,8 +1883,8 @@ html body #fishPane #fsToday #fsNow:not([hidden])::before { content: none; }
       for (const x of wx) boatOut.push({ t: [x[1], ...x[2]].join(". "), src: "Ontario's fishing regulations" });
       const lim = (t) => String(t).replace(/\bS-(\d+)/g, "$1 with a sport licence").replace(/\bC-(\d+)/g, "$1 with a conservation licence");
       const own = [
-        ...wx.map((x) => `<li style="--c:${C.high}"><b>${esc(x[0].replace(/\s*\([^)]*$/, ""))}</b><small>${x[1] && !/^[A-Z]\W/.test(x[1]) ? `${esc(x[1].length > 110 ? x[1].slice(0, 110).replace(/\s\S*$/, "") + "…" : x[1])}<br>` : ""}${x[2].map((r) => { const [sp, ...rest] = r.split(/\s[-–]\s/), t = rest.join(" - "), o = /open|closed|no fishing/i.test(t) ? openToday(t.replace(/^(open|no fishing)( from)?\s*/i, "")) : null;
-          return `<span class="fs-sea-p"><b>${esc(sp)}</b>${t ? `: ${esc(lim(t))}` : ""} ${/no fishing|sanctuary/i.test(r) && o != null ? chipOf(!o) : chipOf(/closed all year/i.test(t) ? false : o)}</span>`; }).join("")}</small></li>`),
+        ...wx.map((x) => `<li style="--c:${C.high}"><b>${esc(x[0].replace(/\s*\([^)]*$/, ""))}</b><small>${x[1] && !/^[A-Z]\W/.test(x[1]) ? `${esc(x[1].length > 110 ? x[1].slice(0, 110).replace(/\s\S*$/, "") + "…" : x[1])}<br>` : ""}${x[2].map((r) => { const [sp, ...rest] = r.split(/\s[-–]\s/), t = rest.join(" - "), o = /open|closed|no fishing/i.test(t) ? openToday(t.replace(/^(open|no fishing|closed)( from)?\s*/i, "")) : null;
+          return `<span class="fs-sea-p"><b>${esc(sp)}</b>${t ? `: ${esc(lim(t))}` : ""} ${(/no fishing|sanctuary/i.test(r) || /^closed\b(?! all year)/i.test(t)) && o != null ? chipOf(!o) : chipOf(/closed all year/i.test(t) ? false : o)}</span>`; }).join("")}</small></li>`),
         ...spx.map((x) => { const o = openToday(x[1]); return `<li style="--c:${o == null ? C.high : o ? C.ok : C.blown}"><b>${esc(x[0])} ${chipOf(o)}</b><small>${esc(x[1])}${x[2] ? ` · ${esc(lim(x[2]))}` : ""}<br>${esc(x[3])}</small></li>`; }),
         ...sanct.map((x) => `<li style="--c:${C.blown}"><b>Fish sanctuary</b><small>${esc(x[0])}<br>${esc(x[1])}</small></li>`),
       ];
@@ -2164,14 +2192,16 @@ html body #fishPane #fsToday #fsNow:not([hidden])::before { content: none; }
     const parts = await Promise.all(list.map(async ([g, d]) => {
       const pts = await gaugeSeries(g[0]);
       const last = pts.filter((x) => x[1] != null || x[2] != null).pop();
-      const r = last ? { t: new Date(last[0]).toISOString(), q: last[1], h: last[2] } : readings.get(g[0]);
+      const r0 = last ? { t: new Date(last[0]).toISOString(), q: last[1], h: last[2] } : readings.get(g[0]);
+      // A gauge that stopped reporting: its last reading, days old, is not "now" (Fable hunt C7).
+      const old = stale(r0), r = old ? null : r0;
       if (r) readings.set(g[0], r);
-      const l = lightOf(g, r), tr = trendOf(pts), [name, color, tip] = LIGHTS[l];
+      const l = lightOf(g, r), tr = old ? null : trendOf(pts), [name, color, tip] = old ? ["No recent reading", C.none, ""] : LIGHTS[l];
       const clearing = tr && /dropping/.test(tr.word) && (l === "high" || l === "blown") ? " Dropping: it may clear and fish better soon." : tr && /rising/.test(tr.word) && l === "ok" ? " Rising: it may colour up." : "";
       return `<h4>${svg(IC.gauge, 14)}${esc(g[1])}${d > 0.3 ? ` <small>(${fmtKm(d)})</small>` : ""}</h4>
         <p><span class="fs-light" style="--c:${color}"></span><b>${esc(name)}</b>${tr ? ` · ${esc(tr.word)} (24 h)` : ""}</p>
         <p class="fs-note">${esc(tip + clearing)}</p>${sparkline(pts, g)}
-        <p class="fs-note">${esc(ratioText(g, r))}${r && r.t ? ` · ${esc(new Date(r.t).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" }))}` : ""} · gauge ${esc(g[0])}</p>`;
+        <p class="fs-note">${esc(old ? "Last reading" : ratioText(g, r))}${r0 && r0.t ? ` · ${esc(old ? new Date(r0.t).toLocaleDateString(undefined, { month: "short", day: "numeric" }) : new Date(r0.t).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" }))}` : ""} · gauge ${esc(g[0])}</p>`;
     }));
     return parts.join("");
   }
@@ -2259,11 +2289,14 @@ html body #fishPane #fsToday #fsNow:not([hidden])::before { content: none; }
     if (nearestTide(spot.lat, spot.lon, 40)) {
       try {
         const m = await getJ(`https://marine-api.open-meteo.com/v1/marine?latitude=${spot.lat.toFixed(3)}&longitude=${spot.lon.toFixed(3)}&current=wave_height,wave_period,sea_surface_temperature&timezone=auto`);
-        if (wxKey === key && m.current) sea = m.current;
+        if (wxKey === key && m.current && atSea(m, spot.lat, spot.lon)) sea = m.current;
       } catch {}
     }
     renderCond(); renderNow(); renderToday();
   }
+  // The marine service answers inland too, with the nearest sea's numbers: its own height for the spot tells sea from
+  // land (Fable hunt C12: "Sea 8°" at a lake 40 km up the Fraser Valley, 271 m up).
+  const atSea = (m, lat, lon) => !(m && m.elevation > 3) || !!nearestTide(lat, lon, 2);   // a rocky shore is above the sea too: a tide station within 2 km keeps it
   const WX = { 0: "Clear", 1: "Mostly clear", 2: "Partly cloudy", 3: "Cloudy", 45: "Fog", 48: "Freezing fog", 51: "Light drizzle", 53: "Drizzle", 55: "Heavy drizzle", 61: "Light rain", 63: "Rain", 65: "Heavy rain",
     71: "Light snow", 73: "Snow", 75: "Heavy snow", 80: "Showers", 81: "Showers", 82: "Heavy showers", 85: "Snow showers", 86: "Snow showers", 95: "Thunderstorm", 96: "Thunderstorm", 99: "Thunderstorm" };
   const DIRS = ["N", "NE", "E", "SE", "S", "SW", "W", "NW"];
@@ -2375,7 +2408,7 @@ html body #fishPane #fsToday #fsNow:not([hidden])::before { content: none; }
     const [g] = near(gauges, spot.lat, spot.lon, 15, (x) => [x[2], x[3]])[0] || [];
     return g ? lightOf(g, readings.get(g[0])) : null;
   }
-  const stars = (n) => `<span class="fs-stars" aria-label="${n} of 5">${"★".repeat(n)}<i>${"★".repeat(5 - n)}</i></span>`;
+  const stars = (n) => `<span class="fs-stars" data-no-line role="img" aria-label="${n} of 5">${"★".repeat(n)}<i>${"★".repeat(5 - n)}</i></span>`;
   function renderCond() {
     const el = $("fsCond");
     if (!spot) { el.innerHTML = ""; return; }
@@ -2510,7 +2543,9 @@ html body #fishPane #fsToday #fsNow:not([hidden])::before { content: none; }
   function hatchRegion(lat, lon) {
     if (lat > 60) return "north";
     if (lon > -95) return "east";
-    if (lon < -121 && lat < 55.5) return "coast";
+    // West of the Coast Mountains' crest, a line that runs north-west (Fable hunt C3: Lillooet, Williams Lake and Prince
+    // George, all in the dry Interior, got the coast's chart with its salmon eggs).
+    if (lat < 55.5 && lon < -120.9 - Math.max(0, lat - 49) * 1.35) return "coast";
     if (lon > -113.5 || (lon > -116 && lat > 54)) return "prairie";
     return "west";
   }
@@ -2568,7 +2603,7 @@ html body #fishPane #fsToday #fsNow:not([hidden])::before { content: none; }
             current: "temperature_2m,wind_speed_10m,wind_direction_10m,pressure_msl,weather_code", hourly: "pressure_msl" });
           const u = `https://api.open-meteo.com/v1/forecast?${p}`;   // the middle of three models (review B2)
           w = await (window.tfWx && window.tfWx.getChecked ? window.tfWx.getChecked(u, 8000) : getJ(u, 8000)).catch(() => null);
-          if (w && nearestTide(lat, lon, 40)) sw = await getJ(`https://marine-api.open-meteo.com/v1/marine?latitude=${lat.toFixed(3)}&longitude=${lon.toFixed(3)}&current=sea_surface_temperature&timezone=auto`, 8000).then((m) => m.current).catch(() => null);
+          if (w && nearestTide(lat, lon, 40)) sw = await getJ(`https://marine-api.open-meteo.com/v1/marine?latitude=${lat.toFixed(3)}&longitude=${lon.toFixed(3)}&current=sea_surface_temperature&timezone=auto`, 8000).then((m) => (atSea(m, lat, lon) ? m.current : null)).catch(() => null);
         }
         if (w && w.current) {
           const c = w.current, pt = pressureTrend(w);
@@ -2577,7 +2612,7 @@ html body #fishPane #fsToday #fsNow:not([hidden])::before { content: none; }
         }
         const ph = moonPhase(new Date()); out.moon = (PHASES.find((x) => ph.phase < x[0]) || PHASES[0])[1];
         const [g] = near(gauges || [], lat, lon, 10, (x) => [x[2], x[3]])[0] || [];
-        if (g) { const r = readings.get(g[0]), l = lightOf(g, r); out.river = g[1]; out.flow = LIGHTS[l][0]; if (r && r.q != null) out.q = r.q; }
+        if (g) { const r = readings.get(g[0]), l = lightOf(g, r); out.river = g[1]; if (r) out.flow = LIGHTS[l][0]; if (r && r.q != null) out.q = r.q; }
         const nt = nearestTide(lat, lon, 25);
         if (nt) {   // where the tide is: rising or falling, and how long since the last turn
           const hl = await tidesAt(nt.t[0]), t = Date.now(), prev = hl.filter((x) => x[0] <= t).pop(), next = hl.find((x) => x[0] > t);
@@ -2641,7 +2676,7 @@ html body #fishPane #fsToday #fsNow:not([hidden])::before { content: none; }
       const [g, d] = near(gauges || [], lat, lon, 15, (x) => [x[2], x[3]])[0] || [];
       if (!g) return null;
       const pts = await gaugeSeries(g[0]).catch(() => []), last = pts.filter((x) => x[1] != null || x[2] != null).pop();
-      const r = last ? { t: new Date(last[0]).toISOString(), q: last[1], h: last[2] } : readings.get(g[0]);
+      const r0 = last ? { t: new Date(last[0]).toISOString(), q: last[1], h: last[2] } : readings.get(g[0]), r = stale(r0) ? null : r0;
       const l = lightOf(g, r), [word, color, tip] = LIGHTS[l];
       return { name: g[1], id: g[0], d, light: l, word, color, tip, ratio: ratioText(g, r), at: r && r.t ? Date.parse(r.t) : 0 };
     },
@@ -2664,6 +2699,9 @@ html body #fishPane #fsToday #fsNow:not([hidden])::before { content: none; }
       return l && l !== "none" ? l : null;
     },
     bcShut: (t, on) => bcShut(t, on),   // phone test
+    // phone test (Fable hunt 2026-12-11): a sea season's windows on a day, the hatch chart's region, the rating stars
+    seaOpen: (key, i, day) => seaOpen(SEA[key].fish[i][3], new Date(day)), hatchRegion: (lat, lon) => hatchRegion(lat, lon), stars: (n) => stars(n),
+    stale: (t) => stale({ t }), atSea: (m, lat, lon) => atSea(m, lat, lon),
     // A BC water its own synopsis line closes on one of a trip's days ("YYYY-MM-DD"): { day, rule, src, url }, or null.
     async shutOn(lat, lon, name, days) {
       if (!name || !days || !days.length) return null;
@@ -2861,7 +2899,7 @@ html body #fishPane #fsToday #fsNow:not([hidden])::before { content: none; }
     if (gl3.tfFishTap) { sync3d(); return; }
     gl3.tfFishTap = true;
     gl3.on("click", (ev) => {
-      if (!isFish() || document.querySelector(".app.riding, .app.planning") || document.body.classList.contains("sp-picking")) return;
+      if (!isFish() || document.querySelector(".app.riding, .app.planning") || document.body.classList.contains("sp-picking") || document.body.classList.contains("cp-on")) return;
       const hit = gl3.getLayer("fs-pts") && gl3.queryRenderedFeatures([[ev.point.x - 8, ev.point.y - 8], [ev.point.x + 8, ev.point.y + 8]], { layers: ["fs-pts"] })[0];
       if (hit) { const p = pts3d[hit.properties.i]; if (p) p.open(); return; }
       if (gl3.getLayer("hits") && gl3.queryRenderedFeatures(ev.point, { layers: ["hits"] }).length) return;

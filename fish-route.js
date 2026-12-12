@@ -507,7 +507,7 @@
     });
     // Tiny named pieces (< 40 m) fold into the one before.
     for (let i = 1; i < runs.length; i++) if (runs[i].cells.length * g.cellM < 40 && runs[i].kind === runs[i - 1].kind) { runs[i - 1].cells.push(...runs[i].cells.slice(1)); runs.splice(i--, 1); }
-    let up = 0, down = 0, ref = null, total = 0, offM = 0, creeks = 0, steep = 0;
+    let up = 0, down = 0, ref = null, total = 0, offM = 0, creeks = 0, rivers = 0, steep = 0;
     const offBy = new Map();
     for (const r of runs) {
       let m = 0;
@@ -519,7 +519,6 @@
           const gb = g.ground[b]; offBy.set(gb, (offBy.get(gb) || 0) + d);
           const dhs = g.hasH && d > 0 ? Math.abs(g.h[b] - g.h[a]) : NaN;   // a missing height (a terrain tile that failed) made this NaN, and Math.max kept NaN: the "Steepest ground" figure went missing for the whole walk (Skiing bug hunt 2026-12-10, A1)
           if (dhs === dhs) steep = Math.max(steep, Math.atan(dhs / d) / RAD);
-          if (!g.line[b] && (g.flag[b] & (F_STREAM | F_RIVER)) && !(g.flag[a] & (F_STREAM | F_RIVER))) creeks++;
         }
       }
       r.m = m; total += m; if (r.kind === "off") offM += m;
@@ -533,7 +532,19 @@
       r.ground = r.kind === "off" ? [...r.cells.reduce((mm, c) => mm.set(g.ground[c], (mm.get(g.ground[c]) || 0) + 1), new Map())].sort((a, b) => b[1] - a[1])[0][0] : null;
       r.pts = simplify(pts.map((p) => [my(p[0]) / g.cs, mx(p[1]) / g.cs]), 0.7).map(([y, x]) => [uny(y * g.cs), unx(x * g.cs)]);
     }
-    return { runs, total, offM, offBy, creeks, steep: Math.round(steep), up: Math.round(up), down: Math.round(down), time: res.time };
+    // Water on the way with no line of the map over it, counted along the whole walk (a crossing where the walk leaves a
+    // trail sits between two pieces). A river is not a creek (Fable Fishing hunt B5: "One creek to cross" for a river the
+    // walk wades), and the walk's last cell is the spot itself: reaching the water is not crossing it.
+    for (let i = 1; i < res.cells.length - 1; i++) {
+      const a = res.cells[i - 1], b = res.cells[i];
+      if (g.line[b]) continue;
+      if ((g.flag[b] & F_RIVER) && !(g.flag[a] & F_RIVER)) rivers++;
+      else if ((g.flag[b] & F_STREAM) && !(g.flag[a] & (F_STREAM | F_RIVER))) creeks++;
+    }
+    // Heights missing for the area or for any cell of the walk: no climb figure rather than part of one (B6).
+    const noH = !g.hasH || res.cells.some((c) => !(g.h[c] === g.h[c]));
+    if (noH) { up = down = 0; for (const r of runs) r.up = r.down = 0; }
+    return { runs, total, offM, offBy, creeks, rivers, noH, steep: Math.round(steep), up: Math.round(up), down: Math.round(down), time: res.time };
   }
 
   // ---------- building one ----------
@@ -698,9 +709,13 @@
     draw(cur);
     render(box);
   }
+  // Terrain facts for the cards (no advice): a river on the way with no bridge on the map, and heights that didn't load
+  // (Fable Fishing hunt B6: the climb and the steepest bit went missing with nothing said). Hiking's off-trail card has its own copy.
+  const RIVER_X = ["Crosses a river with no bridge on the map.", "Crosses rivers with no bridge on the map."];
+  const NO_H = "Heights didn't load, so the climb and steepness aren't shown.";
   function failed(box, why, from, you, spotLL, name) {
     const msg = { water: "This spot is far out on the water: no shore within 2 km. Boat launches nearby are on the map.",
-      noroad: "No road within 4 km of this spot that the map knows of. Try from your location, or pick a spot closer to a road or trail.",
+      noroad: "No road within 7 km of this spot that the map knows of. Try from your location, or pick a spot closer to a road or trail.",
       noway: "Couldn't find a way on foot from you to this spot (water or cliffs in the way, or it's too far). Try from the road.",
       net: "Couldn't get the map data for this area. Check your connection and try again." }[why];
     box.innerHTML = `<div class="fr"><p>${esc(msg)}</p>${fromHtml(from, you)}</div>`;
@@ -737,7 +752,7 @@
       <div class="fr-bar" aria-hidden="true"><i style="width:${(onM / d.total) * 100}%;background:${ACC}"></i><i style="width:${(d.offM / d.total) * 100}%;background:${OFF}"></i></div>
       <div class="fr-legend"><span>${fmtM(onM)} on trails and roads</span>${d.offM >= 10 ? `<span class="off">${fmtM(d.offM)} off trail${offWhat.length ? ` (${esc(offWhat.join(", "))})` : ""}</span>` : ""}</div>
       ${fromHtml(c.from, c.you)}
-      <p class="fr-warn">${c.from === "road" ? `<b>${startTxt}.</b>` : ""}${c.from === "road" && c.far ? " You're more than 5 km away, so the walk starts from the road." : ""}${d.creeks ? ` ${d.creeks === 1 ? "One creek" : `${d.creeks} creeks`} to cross.` : ""}${d.steep >= 25 ? ` Steepest bit off trail about ${d.steep}°.` : ""}</p>
+      <p class="fr-warn">${c.from === "road" ? `<b>${startTxt}.</b>` : ""}${c.from === "road" && c.far ? " You're more than 5 km away, so the walk starts from the road." : ""}${d.creeks ? ` ${d.creeks === 1 ? "One creek" : `${d.creeks} creeks`} to cross.` : ""}${d.rivers ? ` ${RIVER_X[d.rivers === 1 ? 0 : 1]}` : ""}${d.noH ? ` ${NO_H}` : ""}${d.steep >= 25 ? ` Steepest bit off trail about ${d.steep}°.` : ""}</p>
       <ol class="fr-steps">${steps(c)}</ol>
       <div class="fr-btns"><button type="button" class="fr-go" data-fr="go">▶ Go</button>${c.from === "road" ? `<a href="${drive}" target="_blank" rel="noopener">Drive there</a>` : ""}<button type="button" data-fr="x" aria-label="Clear the route">✕</button></div>
       ${d.offM >= 10 ? `<p class="fr-warn">Off-trail parts (dashed) follow the terrain and OpenStreetMap's ground cover: check for private land, cliffs and high water on the way.</p>` : ""}
