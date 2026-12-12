@@ -5323,6 +5323,45 @@ async function sportRowCheck() {
       } finally { await next.close().catch(() => {}); }
       return `card ${t} ms after the welcome`;
     }, true],
+    // Simpler first minutes, part 4 (alex 2026-12-12): the welcome is two screens (sports, location) with no
+    // notifications step; after the first answer card, one short tip at a time in place, gone on a tap, never twice;
+    // a new device's Layers starts with Weather and Show on the map folded (a group with a switch on stays open).
+    ["Welcome is two screens, then one tip per open; Layers starts folded", async (page) => {
+      await page.waitForSelector("#sportMapBtn", { timeout: 30_000 });
+      await page.locator("dialog.tf-terms [data-terms=ok]").click({ timeout: 6000 }).catch(() => {});
+      await page.waitForSelector("dialog.welc[open]", { timeout: 6000 });
+      await page.locator("dialog.welc [data-sport=fish]").click({ timeout: 4000 });
+      await page.locator("dialog.welc [data-cont]").click({ timeout: 4000 });
+      await page.locator("dialog.welc [data-next]").click({ timeout: 4000 });   // location: Not now
+      await wait(500);
+      if (await page.locator("dialog.welc[open]").count()) throw new Error(`the welcome still shows "${(await page.locator("dialog.welc h2").innerText()).trim()}" after the location screen`);
+      if (await page.locator("#fwCard").count() === 0) await page.waitForSelector("#fwCard:not([hidden])", { timeout: 12_000 }).catch(() => {});
+      if (await page.locator("#fwCard").count()) await page.locator("#fwCard .fw-x").click({ timeout: 4000 });
+      await page.waitForSelector("#tfTip.on", { timeout: 8000 });
+      const tip = (await page.locator("#tfTip").innerText()).trim();
+      if (!/^Tap a lake or river/.test(tip)) throw new Error(`the first Fishing tip reads "${tip}"`);
+      await page.locator("#sportMapBtn").click({ timeout: 4000 });   // any tap closes it (here: the Sport menu, opened and closed)
+      await wait(500);
+      if (await page.locator("#tfTip").count()) throw new Error("the tip stayed after a tap");
+      await page.locator("#sportMapBtn").click({ timeout: 4000 });
+      await page.locator("#layersBtn").click({ timeout: 4000 });
+      const folds = await page.evaluate(() => Object.fromEntries([...document.querySelectorAll("#layersMenu .lm-fold")].map((b) => [b.dataset.fold, b.getAttribute("aria-expanded")])));
+      if (folds.weather !== "false" || folds.more !== "false") throw new Error(`Layers folds read ${JSON.stringify(folds)}, not Weather and Show on the map folded`);
+      if (await page.locator("#layersMenu .lm-tilt").isVisible()) throw new Error("Radar, Clouds and Smoke show while Weather is folded");
+      await page.locator('#layersMenu .lm-fold[data-fold="weather"]').click({ timeout: 4000 });
+      if (!(await page.locator("#layersMenu .lm-tilt").isVisible())) throw new Error("tapping Weather didn't open it");
+      const kept = await page.evaluate(() => localStorage.getItem("tf:lmFold"));
+      if (!/"weather":1/.test(kept)) throw new Error(`Weather opened isn't remembered (tf:lmFold ${kept})`);
+      // The next open: the next tip (Key), never the one already shown.
+      const next = await page.context().newPage();
+      try {
+        await next.goto(SITE + "index.html?sportrow", { waitUntil: "domcontentloaded", timeout: 60_000 });
+        await next.waitForSelector("#tfTip.on", { timeout: 15_000 });
+        const t2 = (await next.locator("#tfTip").innerText()).trim();
+        if (!/^Key:/.test(t2)) throw new Error(`the second open's tip reads "${t2}", not Key`);
+      } finally { await next.close().catch(() => {}); }
+      return "";
+    }, true],
     ["A new device gets the welcome, not the row", async (page) => {
       await page.waitForSelector("#sportMapBtn", { timeout: 30_000 });
       await page.locator("dialog.tf-terms [data-terms=ok]").click({ timeout: 6000 }).catch(() => {});

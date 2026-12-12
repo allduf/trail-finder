@@ -178,6 +178,7 @@
     if (ro) ro.disconnect();
     removeEventListener("resize", soon); window.removeEventListener("tf:sport", onSport); document.removeEventListener("visibilitychange", check);
     clearInterval(tick);
+    document.dispatchEvent(new CustomEvent("tf:fwdone"));   // tips.js: a one-time tip may show now
   }
   // Shown only on the plain map: the sheet down (phones), no window open, not recording or planning.
   function canShow() {

@@ -1062,10 +1062,10 @@ dialog.notify .nt-row { position: sticky; bottom: -18px; z-index: 1; margin: 10p
     }
     go.disabled = false;
   });
-  // The first-open welcome's last step (welcome.js, alex 2026-11-21 picked "Offer it in the first welcome": testers who
-  // leave after one visit never reach a save, so the ask after a save never showed them). Only for sports with phone
-  // notifications, on a device that can get them, not already on or blocked. Not now there doesn't count as the card's
-  // Not now (that's never again): it only holds the card back 3 days, like a shown card.
+  // Was the first-open welcome's last step (alex 2026-11-21); the welcome is two screens since alex's simpler first
+  // minutes (2026-12-12), so notifications are offered after a save, in each sport's Get notified and in Alerts. Kept for
+  // the phone test and other callers: only for sports with phone notifications, on a device that can get them, not
+  // already on or blocked.
   window.tfPushAsk = {
     show: showAsk,   // for the phone test
     can: (sp) => !!ASK_WHY[sp] && pushOk && !pushIsOn() && perm() !== "denied" && !askState().no,

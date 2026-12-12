@@ -1,0 +1,12 @@
+Tap a trail for its level, weather and loam estimate. ||| Touchez un sentier pour son niveau, la météo et l'estimation du loam.
+Tap anywhere on the mountain for its slope angle, aspect and height. ||| Touchez n'importe où sur la montagne pour l'inclinaison de la pente, son orientation et son altitude.
+Tap the map for that spot's zone, open seasons and rules. ||| Touchez la carte pour la zone de cet endroit, ses saisons ouvertes et ses règles.
+Tap a lake or river for its rules, its fish and the last stocking. ||| Touchez un lac ou une rivière pour ses règles, ses poissons et le dernier ensemencement.
+Tap a hike for its time, its climb and the estimated snow at the top. ||| Touchez une randonnée pour sa durée, son dénivelé et la neige estimée au sommet.
+Tap a road for its surface and listed closures. ||| Touchez une route pour sa surface et les fermetures signalées.
+Key: what the map's colours mean. ||| Légende : ce que veulent dire les couleurs de la carte.
+Layers: turn this sport's map layers on and off. ||| Couches : activez ou désactivez les couches de carte de ce sport.
+Show tips again ||| Revoir les conseils
+Tips will show again ||| Les conseils vont réapparaître
+The map opens where you are, with the trails around you and today's ground estimate. ||| La carte s'ouvre là où vous êtes, avec les sentiers autour de vous et l'estimation du sol pour aujourd'hui.
+Simpler first minutes: the welcome is down to two screens, short tips show once next to what they explain, Fishing starts with fewer layers, and Layers keeps Weather and the general switches folded until you open them. ||| Premières minutes plus simples : l'accueil passe à deux écrans, de courts conseils s'affichent une seule fois à côté de ce qu'ils expliquent, la Pêche s'ouvre avec moins de couches, et les Couches gardent Météo et les options générales repliées jusqu'à ce que vous les ouvriez.
