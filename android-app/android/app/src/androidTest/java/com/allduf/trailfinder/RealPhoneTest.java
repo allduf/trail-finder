@@ -122,8 +122,10 @@ public class RealPhoneTest {
             js(a, "(function(){localStorage.setItem('tf-admin','1');localStorage.setItem('tf:sport',JSON.stringify('" + sport + "'));"
                 + "localStorage.setItem('tf:todayAuto','false');localStorage.setItem('tf:appUpdateSeen','99999:'+Date.now());"
                 + "localStorage.setItem('tf:useOff','1');"   // the "Help make Trail Finder better?" question (usage.js) answered
-                + "localStorage.removeItem('tfLagCheck');try{indexedDB.deleteDatabase('trail-finder-rides')}catch(e){}"   // the MTB round's test recording
-                + "window.__tfOld=1;location.reload();return true})()");
+                + "localStorage.removeItem('tfLagCheck');localStorage.removeItem('tf:colorBy');localStorage.setItem('tf:lockTip','1');"   // MTB's Loam round, the ride tip
+                // The MTB round's test ride goes before the reload (a delete waits while a page holds the rides open).
+                + "window.__tfOld=1;var go=function(){location.reload()};setTimeout(go,2000);"
+                + "try{var q=indexedDB.deleteDatabase('trail-finder-rides');q.onsuccess=q.onerror=q.onblocked=go}catch(e){go()}return true})()");
             Thread.sleep(3000);
             // The new page: the old one's mark is gone (the old page can still answer for a moment while it unloads).
             waitFor(a, "!window.__tfOld && !!(window.tfLeaflet && document.getElementById('btn3d'))", 60);
@@ -134,7 +136,8 @@ public class RealPhoneTest {
                 + "window.tfLeaflet.setView([50.09,-122.95],13);return true})()");
             // MTB's second round colours the trails by Loam (MTB review 2 P2): native 3D takes the flat map's lines with
             // their colours, so the snow and freeze line split along each trail shows the same (look at its screenshot).
-            if ("mtb".equals(sport) && round == 2) {
+            // Runs when the workflow lists MTB twice (sports=mtb,mtb), as it is started for this check.
+            if ("mtb".equals(sport) && !lowPower && round == 2) {
                 js(a, "(function(){var b=document.querySelector('#lmColours [data-c=loam]');if(b)b.click();return !!b})()");
                 Thread.sleep(6000);   // the loam readings along the trails come in
                 r.put("colours", js(a, "(document.querySelector('#lmColours [aria-pressed=true]')||{dataset:{}}).dataset.c||null"));
@@ -162,9 +165,14 @@ public class RealPhoneTest {
             // responding" here (MTB review 2 P1, 2026-12-04); the "isn't responding" check below covers it.
             if ("mtb".equals(sport) && !lowPower && round == 1 && nativeOpen(a)) {
                 js(a, "(function(){if(window.tfRide&&window.tfRide.start)window.tfRide.start();return true})()");
-                Thread.sleep(2000);
+                Thread.sleep(8000);   // the time the simulator took to say "isn't responding"
                 js(a, "(function(){document.querySelectorAll('dialog[open]').forEach(function(d){d.close()});return true})()");
                 r.put("recording", js(a, "!!(window.tfRide&&window.tfRide.riding&&window.tfRide.riding())"));
+                // Then the ride is dropped (Stop, Don't save) and the map goes back to Whistler: following the test phone's
+                // own GPS would measure the rest of the round wherever Test Lab's phone is.
+                js(a, "(function(){window.confirm=function(){return true};var s=document.getElementById('navStop'),d=document.getElementById('navDrop');"
+                    + "if(s)s.click();setTimeout(function(){if(d)d.click();setTimeout(function(){window.tfLeaflet.setView([50.09,-122.95],13)},500)},300);return true})()");
+                Thread.sleep(2000);
             }
             Thread.sleep(20000);   // the ground and photos come in; a map that draws nothing goes back to 2D after 8 s
             Object nd = js(a, "window.__tf.notDrawn");
@@ -226,9 +234,10 @@ public class RealPhoneTest {
         else if ("not open".equals(opened)) problems.add(name + ": native 3D didn't open and no note showed");
         else if (!lowPower && "flat map with the note".equals(opened)) problems.add(name + ": the native map drew nothing (the flat map and its note showed)");
         else if (r.optDouble("black", -1) > 0.9) problems.add(name + ": the map looks black");
-        else if (r.optDouble("pale", -1) > 0.85) problems.add(name + ": the map's ground is still blank (pale) 20 s after the 3D button");
-        else if (r.has("recording") && !r.optBoolean("recording")) problems.add(name + ": a ride recording didn't start right after native 3D opened");
+        // Not in Skiing: its Winter map's snow is near-white too.
+        else if (!"ski".equals(sport) && r.optDouble("pale", -1) > 0.85) problems.add(name + ": the map's ground is still blank (pale) 20 s after the 3D button");
         else if (r.optDouble("black", 0) < 0 && opened.startsWith("native")) Log.i(TAG, "black share not measured on this phone (" + name + ")");
+        if (r.has("recording") && !r.optBoolean("recording")) problems.add(name + ": a ride recording didn't start right after native 3D opened");
     }
 
     // ---------- the app ----------
