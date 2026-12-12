@@ -3670,13 +3670,26 @@ function appStandIn({ platform, keys, admin, photos, build }) {
   const tm = (window.__tm = { opens: [], fail: false, on: {}, closes: 0, screen: sessionStorage.getItem("tmLeft") === "1" });
   sessionStorage.removeItem("tmLeft");
   tm.fire = (name, e) => { if (name === "closed") tm.screen = false; (tm.on[name] || []).forEach((fn) => fn(e)); };
+  // As the app keeps the trails it's sent (NativeTrailDiff.swift / .java): the whole text, or changes on top of what it has.
+  // tm.trails: what it shows now; tm.sent: the trail text it was sent, in all.
+  const kept = { lines: new Map(), dots: new Map() };
+  const sentSize = (o) => ["lines", "dots", "addLines", "addDots", "gone"].reduce((n, k) => n + String(o[k] || "").length, 0);
+  const keep = (o) => {
+    if (!o.diff) return { lines: o.lines, dots: o.dots };
+    if (o.reset) { kept.lines.clear(); kept.dots.clear(); }
+    for (const k of String(o.gone || "").split(",")) if (k) { kept.lines.delete(+k); kept.dots.delete(+k); }
+    for (const [m, t] of [[kept.lines, o.addLines], [kept.dots, o.addDots]]) for (const row of String(t || "").split("\n")) { const i = row.indexOf("\t"); if (i > 0) m.set(+row.slice(0, i), row.slice(i + 1)); }
+    const fc = (m) => '{"type":"FeatureCollection","features":[' + [...m.keys()].sort((a, b) => a - b).map((k) => m.get(k)).join(",") + "]}";
+    return { lines: fc(kept.lines), dots: fc(kept.dots) };
+  };
   const ok = (v) => Promise.resolve(v);
   const TrailMap = {
     features: () => ok({ keys }),
     // A build that reports "under" opens under the page when asked (and says so), as TrailMapPlugin does.
     // A screen already open only takes the new data and answers with nothing, as TrailMapPlugin does.
     open: (o) => {
-      tm.opens.push(o);
+      const t = keep(o);
+      tm.opens.push({ ...o, ...t }); tm.trails = t; tm.sent = (tm.sent || 0) + sentSize(o);
       if (tm.fail) return Promise.reject(new Error("No screen to show the map on"));
       if (tm.screen) return ok(undefined);
       tm.screen = true;
@@ -3684,7 +3697,8 @@ function appStandIn({ platform, keys, admin, photos, build }) {
       if (tm.answer && o.under && keys.includes("under")) return ok(tm.answer);
       return ok(o.under && keys.includes("under") ? { under: true } : undefined);
     },
-    update: () => ok(), offline: () => ok({ areas: {} }),
+    update: (o) => { tm.trails = keep(o); tm.sent = (tm.sent || 0) + sentSize(o); tm.updates = (tm.updates || 0) + 1; return ok(); },
+    offline: () => ok({ areas: {} }),
     layer: (o) => { (tm.layers = tm.layers || []).push(o); return ok(); },
     // As the app: the screen goes, and says so.
     close: () => { if (!tm.screen) return ok(); tm.closes++; setTimeout(() => { const c = window.tfLeaflet.getCenter(); tm.fire("closed", { lat: c.lat, lon: c.lng, zoom: 12, bearing: 0, details: false, layers: false, open: -1 }); }, 0); return ok(); },
@@ -4213,6 +4227,52 @@ async function appBuild(kind, desk = false) {
           await until(() => document.documentElement.classList.contains("tf-under") && window.__tm.opens[window.__tm.opens.length - 1].flat, null, 5000).catch(() => {});
         }
         if (!(await isUnder())) throw new Error("Winter again: the one map didn't come back");
+      });
+      // Only the trails that changed (alex 2026-12-11, "Speed up trails in native 3D"): a build with trailDiff gets the
+      // trails added, changed and taken off, not the whole 0.7-1.5 MB again, and ends up with exactly what the page would
+      // have sent whole (same order, same looks, same tap numbers). 300 test trails, then a move with a few new ones, a
+      // look changed, one taken off, a dot moved, and a move far away where they all go.
+      await check("native 3D gets only the trails that changed, and ends up with the same trails as sent whole", async () => {
+        if (!(await ev(() => window.tfNative.has("trailDiff")))) throw new Error("the next iPhone build doesn't report trailDiff");
+        const same = async (when) => {
+          await wait(1200);
+          const r = await ev(() => { const a = window.__tm.trails || {}, b = window.tfNative.trails(); return { lines: a.lines === b.lines, dots: a.dots === b.dots, n: (b.lines.match(/"k":/g) || []).length }; });
+          if (!r.lines || !r.dots) throw new Error(`${when}: native 3D's ${r.lines ? "dots" : "trails"} aren't what the page shows (${r.n} trails)`);
+          return r.n;
+        };
+        const sent = () => ev(() => window.__tm.sent || 0);
+        try {
+          await ev(() => {
+            const m = window.tfLeaflet, c = m.getCenter(), t = (window.__tfDiff = []);
+            for (let i = 0; i < 300; i++) {
+              const a = c.lat + ((i % 20) - 10) * 0.004, b = c.lng + (Math.floor(i / 20) - 7) * 0.006;
+              t.push(L.polyline([[a, b], [a + 0.002, b + 0.003], [a + 0.001, b + 0.005]], { color: "#1971c2", weight: 3 }).bindTooltip("Test trail " + i).on("click", () => {}).addTo(m));
+            }
+            t.push(L.circleMarker([c.lat, c.lng], { radius: 6, color: "#fff", fillColor: "#e03131", fillOpacity: 1 }).addTo(m));
+          });
+          const n = await same("300 test trails added");
+          if (n < 300) throw new Error(`only ${n} trails went to native 3D`);
+          const whole = await ev(() => { const s = window.tfNative.trails(); return s.lines.length + s.dots.length; });
+          let s0 = await sent();
+          await ev(() => { const m = window.tfLeaflet, c = m.getCenter(); for (let i = 0; i < 3; i++) window.__tfDiff.push(L.polyline([[c.lat + i * 0.01, c.lng], [c.lat + i * 0.01 + 0.004, c.lng + 0.004]], { color: "#2f9e44", weight: 4, dashArray: "6 4" }).addTo(m)); });
+          await same("3 more trails");
+          const small = (await sent()) - s0;
+          if (!(small > 0) || small > whole / 20) throw new Error(`3 new trails sent ${small} characters (the whole is ${whole})`);
+          s0 = await sent();
+          await ev(() => { const t = window.__tfDiff; t[5].setStyle({ color: "#f08c00" }); t[6].remove(); const p = t[300].getLatLng(); t[300].setLatLng([p.lat + 0.003, p.lng]); });
+          await same("a look changed, a trail taken off, a dot moved");
+          if ((await sent()) - s0 > whole / 20) throw new Error(`one look, one trail off and a dot moved sent ${(await sent()) - s0} characters (the whole is ${whole})`);
+          // A tap on a test trail opens that trail (its number is the page's own, whatever came or went since).
+          const tapOk = await ev(() => { const f = JSON.parse(window.__tm.trails.lines).features.find((f) => f.properties.n === "Test trail 7"); return !!f && window.tfNative.hit(f.properties.i) === window.__tfDiff[7]; });
+          if (!tapOk) throw new Error("a test trail's number on native 3D doesn't open that trail on the page");
+          await ev(() => { const m = window.tfLeaflet, c = m.getCenter(); window.__tm.fire("moved", { lat: c.lat + 1.5, lon: c.lng + 2, zoom: m.getZoom() - 1, bearing: 0, pitch: 60 }); });
+          await same("moved far away");
+          await ev(() => { const m = window.tfLeaflet, c = m.getCenter(); window.__tm.fire("moved", { lat: c.lat - 1.5, lon: c.lng - 2, zoom: m.getZoom() - 1, bearing: 0, pitch: 60 }); });
+          await same("moved back");
+        } finally {
+          await ev(() => { (window.__tfDiff || []).forEach((l) => l.remove()); window.__tfDiff = null; });
+        }
+        await same("test trails taken off");
       });
       // The touch grid skips changes inside a box of the page's own that can't move its touches (native-map.js idle: the
       // Today button and the avalanche card, redone after each move), but never one reaching out over the map: here a

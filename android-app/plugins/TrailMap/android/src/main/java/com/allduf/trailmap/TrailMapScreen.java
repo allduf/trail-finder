@@ -563,7 +563,17 @@ final class TrailMapScreen extends FrameLayout {
     }
 
     // ---------- the trails ----------
-    void setData(String lines, String dots, String dashes) {
+    // The whole text (older pages), or only what changed on top of what this screen has (NativeTrailDiff.java).
+    // The changes and the whole text they make are worked out on the store's own thread (one at a time, in the order
+    // sent), so a small change never copies the whole of it on the screen's thread; only the newest is shown.
+    private final NativeTrailDiff.Store store = new NativeTrailDiff.Store();
+    private int trailRound = 0;
+    void setTrails(NativeTrailDiff.Sent t) {
+        if (!t.diff) { store.forget(); trailRound++; setData(t.lines, t.dots, t.dashes); return; }
+        int round = ++trailRound;
+        store.apply(t, (lines, dots) -> activity.runOnUiThread(() -> { if (round == trailRound && !left) setData(lines, dots, t.dashes); }));
+    }
+    private void setData(String lines, String dots, String dashes) {
         this.lines = lines == null || lines.isEmpty() ? EMPTY : lines;
         this.dots = dots == null || dots.isEmpty() ? EMPTY : dots;
         dashKeys = new ArrayList<>();

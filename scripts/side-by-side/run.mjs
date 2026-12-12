@@ -120,9 +120,11 @@ createServer(async (req, res) => {
     res.writeHead(200, { "content-type": TYPES[extname(file)] || "application/octet-stream", "cache-control": "no-store" }).end(data);
   } catch {
     try {
-      const r = await fetch(LIVE + path + (u.search || ""));
-      res.writeHead(r.status, { "content-type": r.headers.get("content-type") || "application/octet-stream" }).end(Buffer.from(await r.arrayBuffer()));
-    } catch { res.writeHead(502).end(); }
+      // The body read whole before the answer starts: read after writeHead, a body cut off on a slow link threw into the
+      // catch below, which wrote a second head and closed the test server (ERR_HTTP_HEADERS_SENT, Signal test 2026-12-11).
+      const r = await fetch(LIVE + path + (u.search || "")), b = Buffer.from(await r.arrayBuffer());
+      res.writeHead(r.status, { "content-type": r.headers.get("content-type") || "application/octet-stream" }).end(b);
+    } catch { if (!res.headersSent) res.writeHead(502); res.end(); }
   }
 }).listen(8080, "127.0.0.1");   // the iPhone simulator and adb reverse both come in on the runner's own loopback
 const dataKept = new Map();

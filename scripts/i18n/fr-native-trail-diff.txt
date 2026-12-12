@@ -1,0 +1,1 @@
+In the iPhone and Android apps, the 3D map now gets only the trails that change as you move it, so new trails show sooner. ||| Dans les applications iPhone et Android, la carte 3D ne reçoit maintenant que les sentiers qui changent quand vous la déplacez, alors les nouveaux sentiers s'affichent plus vite.
