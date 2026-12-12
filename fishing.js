@@ -562,7 +562,7 @@ html body #fishPane #fsToday #fsNow:not([hidden])::before { content: none; }
     const [w2, e2] = spanCap(w, e, READ_MAX[0]), [s2, n2] = spanCap(s, n, READ_MAX[1]);
     // A capped box moves with every pan: keep the last one while it still holds the middle of the view.
     const capped = w2 !== w || s2 !== s;
-    if (readBox && Date.now() - readBox.at < 10 * 60e3 && (capped ? readBox.contains([(s2 + n2) / 2, (w2 + e2) / 2]) : readBox.contains([[s2, w2], [n2, e2]]))) return;
+    if (readBox && Date.now() - readBox.at < 10 * 60e3 && (capped ? readBox.capped && readBox.contains([(s2 + n2) / 2, (w2 + e2) / 2]) : readBox.contains([[s2, w2], [n2, e2]]))) return;
     readBusy = true;
     try {
       const since = new Date(Date.now() - 4 * 3600e3).toISOString().replace(/\.\d+Z$/, "Z");
@@ -577,7 +577,8 @@ html body #fishPane #fsToday #fsNow:not([hidden])::before { content: none; }
         const p = f.properties, o = readings.get(p.STATION_NUMBER);
         if (!o || o.t < p.DATETIME) readings.set(p.STATION_NUMBER, { t: p.DATETIME, q: p.DISCHARGE, h: p.LEVEL });
       }
-      readBox = L.latLngBounds([s2, w2], [n2, e2]); readBox.at = Date.now() - (rest.includes(null) ? 9 * 60e3 : 0);   // a page that failed is asked again in a minute
+      for (const [id, v] of readings) if (stale(v)) readings.delete(id);   // a gauge that stopped reporting while the app stayed open
+      readBox = L.latLngBounds([s2, w2], [n2, e2]); readBox.capped = capped; readBox.at = Date.now() - (rest.includes(null) ? 9 * 60e3 : 0);   // a page that failed is asked again in a minute
       drawPoints(); renderNow(); renderToday();
     } catch {} finally { readBusy = false; }
   }
@@ -2288,14 +2289,14 @@ html body #fishPane #fsToday #fsNow:not([hidden])::before { content: none; }
     if (nearestTide(spot.lat, spot.lon, 40)) {
       try {
         const m = await getJ(`https://marine-api.open-meteo.com/v1/marine?latitude=${spot.lat.toFixed(3)}&longitude=${spot.lon.toFixed(3)}&current=wave_height,wave_period,sea_surface_temperature&timezone=auto`);
-        if (wxKey === key && m.current && atSea(m)) sea = m.current;
+        if (wxKey === key && m.current && atSea(m, spot.lat, spot.lon)) sea = m.current;
       } catch {}
     }
     renderCond(); renderNow(); renderToday();
   }
   // The marine service answers inland too, with the nearest sea's numbers: its own height for the spot tells sea from
   // land (Fable hunt C12: "Sea 8°" at a lake 40 km up the Fraser Valley, 271 m up).
-  const atSea = (m) => !(m && m.elevation > 3);
+  const atSea = (m, lat, lon) => !(m && m.elevation > 3) || !!nearestTide(lat, lon, 2);   // a rocky shore is above the sea too: a tide station within 2 km keeps it
   const WX = { 0: "Clear", 1: "Mostly clear", 2: "Partly cloudy", 3: "Cloudy", 45: "Fog", 48: "Freezing fog", 51: "Light drizzle", 53: "Drizzle", 55: "Heavy drizzle", 61: "Light rain", 63: "Rain", 65: "Heavy rain",
     71: "Light snow", 73: "Snow", 75: "Heavy snow", 80: "Showers", 81: "Showers", 82: "Heavy showers", 85: "Snow showers", 86: "Snow showers", 95: "Thunderstorm", 96: "Thunderstorm", 99: "Thunderstorm" };
   const DIRS = ["N", "NE", "E", "SE", "S", "SW", "W", "NW"];
@@ -2602,7 +2603,7 @@ html body #fishPane #fsToday #fsNow:not([hidden])::before { content: none; }
             current: "temperature_2m,wind_speed_10m,wind_direction_10m,pressure_msl,weather_code", hourly: "pressure_msl" });
           const u = `https://api.open-meteo.com/v1/forecast?${p}`;   // the middle of three models (review B2)
           w = await (window.tfWx && window.tfWx.getChecked ? window.tfWx.getChecked(u, 8000) : getJ(u, 8000)).catch(() => null);
-          if (w && nearestTide(lat, lon, 40)) sw = await getJ(`https://marine-api.open-meteo.com/v1/marine?latitude=${lat.toFixed(3)}&longitude=${lon.toFixed(3)}&current=sea_surface_temperature&timezone=auto`, 8000).then((m) => (atSea(m) ? m.current : null)).catch(() => null);
+          if (w && nearestTide(lat, lon, 40)) sw = await getJ(`https://marine-api.open-meteo.com/v1/marine?latitude=${lat.toFixed(3)}&longitude=${lon.toFixed(3)}&current=sea_surface_temperature&timezone=auto`, 8000).then((m) => (atSea(m, lat, lon) ? m.current : null)).catch(() => null);
         }
         if (w && w.current) {
           const c = w.current, pt = pressureTrend(w);
@@ -2700,7 +2701,7 @@ html body #fishPane #fsToday #fsNow:not([hidden])::before { content: none; }
     bcShut: (t, on) => bcShut(t, on),   // phone test
     // phone test (Fable hunt 2026-12-11): a sea season's windows on a day, the hatch chart's region, the rating stars
     seaOpen: (key, i, day) => seaOpen(SEA[key].fish[i][3], new Date(day)), hatchRegion: (lat, lon) => hatchRegion(lat, lon), stars: (n) => stars(n),
-    stale: (t) => stale({ t }), atSea: (m) => atSea(m),
+    stale: (t) => stale({ t }), atSea: (m, lat, lon) => atSea(m, lat, lon),
     // A BC water its own synopsis line closes on one of a trip's days ("YYYY-MM-DD"): { day, rule, src, url }, or null.
     async shutOn(lat, lon, name, days) {
       if (!name || !days || !days.length) return null;

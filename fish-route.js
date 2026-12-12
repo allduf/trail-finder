@@ -519,9 +519,6 @@
           const gb = g.ground[b]; offBy.set(gb, (offBy.get(gb) || 0) + d);
           const dhs = g.hasH && d > 0 ? Math.abs(g.h[b] - g.h[a]) : NaN;   // a missing height (a terrain tile that failed) made this NaN, and Math.max kept NaN: the "Steepest ground" figure went missing for the whole walk (Skiing bug hunt 2026-12-10, A1)
           if (dhs === dhs) steep = Math.max(steep, Math.atan(dhs / d) / RAD);
-          // A river is not a creek (Fable Fishing hunt B5: "One creek to cross" for a river the walk wades).
-          if (!g.line[b] && (g.flag[b] & F_RIVER) && !(g.flag[a] & F_RIVER)) rivers++;
-          else if (!g.line[b] && (g.flag[b] & F_STREAM) && !(g.flag[a] & (F_STREAM | F_RIVER))) creeks++;
         }
       }
       r.m = m; total += m; if (r.kind === "off") offM += m;
@@ -535,7 +532,19 @@
       r.ground = r.kind === "off" ? [...r.cells.reduce((mm, c) => mm.set(g.ground[c], (mm.get(g.ground[c]) || 0) + 1), new Map())].sort((a, b) => b[1] - a[1])[0][0] : null;
       r.pts = simplify(pts.map((p) => [my(p[0]) / g.cs, mx(p[1]) / g.cs]), 0.7).map(([y, x]) => [uny(y * g.cs), unx(x * g.cs)]);
     }
-    return { runs, total, offM, offBy, creeks, rivers, noH: !g.hasH, steep: Math.round(steep), up: Math.round(up), down: Math.round(down), time: res.time };
+    // Water on the way with no line of the map over it, counted along the whole walk (a crossing where the walk leaves a
+    // trail sits between two pieces). A river is not a creek (Fable Fishing hunt B5: "One creek to cross" for a river the
+    // walk wades), and the walk's last cell is the spot itself: reaching the water is not crossing it.
+    for (let i = 1; i < res.cells.length - 1; i++) {
+      const a = res.cells[i - 1], b = res.cells[i];
+      if (g.line[b]) continue;
+      if ((g.flag[b] & F_RIVER) && !(g.flag[a] & F_RIVER)) rivers++;
+      else if ((g.flag[b] & F_STREAM) && !(g.flag[a] & (F_STREAM | F_RIVER))) creeks++;
+    }
+    // Heights missing for the area or for any cell of the walk: no climb figure rather than part of one (B6).
+    const noH = !g.hasH || res.cells.some((c) => !(g.h[c] === g.h[c]));
+    if (noH) { up = down = 0; for (const r of runs) r.up = r.down = 0; }
+    return { runs, total, offM, offBy, creeks, rivers, noH, steep: Math.round(steep), up: Math.round(up), down: Math.round(down), time: res.time };
   }
 
   // ---------- building one ----------
@@ -701,7 +710,7 @@
     render(box);
   }
   // Terrain facts for the cards (no advice): a river on the way with no bridge on the map, and heights that didn't load
-  // (Fable Fishing hunt B6: the climb and the steepest bit went missing with nothing said). Hiking's off-trail card uses them too.
+  // (Fable Fishing hunt B6: the climb and the steepest bit went missing with nothing said). Hiking's off-trail card has its own copy.
   const RIVER_X = ["Crosses a river with no bridge on the map.", "Crosses rivers with no bridge on the map."];
   const NO_H = "Heights didn't load, so the climb and steepness aren't shown.";
   function failed(box, why, from, you, spotLL, name) {

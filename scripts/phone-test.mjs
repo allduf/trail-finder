@@ -6514,7 +6514,7 @@ async function fishShutCheck() {
         nl: [["2026-07-08", false], ["2026-07-11", true], ["2026-07-13", true], ["2026-09-22", true]].filter(([d, w]) => T.seaOpen("nlSW", 0, d + "T16:00:00") !== w).map((x) => x[0]).join(),
         // Round 2: C7 a gauge's days-old last reading was shown as its flow now; C12 "Sea 8°" at a lake 40 km inland, 271 m up.
         old: T.stale ? [T.stale(new Date(Date.now() - 3 * 86400e3).toISOString()), T.stale(new Date(Date.now() - 3600e3).toISOString())].join() : "missing",
-        sea: T.atSea ? [T.atSea({ elevation: 271 }), T.atSea({ elevation: 0 }), T.atSea({})].join() : "missing",
+        sea: T.atSea ? [T.atSea({ elevation: 271 }, 50.1145, -122.9795), T.atSea({ elevation: 0 }, 50.1145, -122.9795), T.atSea({}, 50.1145, -122.9795)].join() : "missing",
         stars: [box.querySelectorAll("svg").length, (box.textContent.match(/★/g) || []).length],
         reg: [[53.9, -122.75, "west"], [50.69, -121.94, "west"], [52.13, -122.14, "west"], [50.67, -120.33, "west"], [50.12, -122.95, "coast"], [49.7, -123.15, "coast"], [49.38, -121.44, "coast"], [54.52, -128.6, "coast"], [49.2, -123.1, "coast"]]
           .filter(([a, b, w]) => T.hatchRegion(a, b) !== w).map((x) => `${x[0]},${x[1]}`).join("; ") };
