@@ -320,7 +320,7 @@ const closeNative = () => jsq(`(() => { const C = window.Capacitor, T = C && (C.
   await step("First open: terms", () => "", 2500);
   await jsq(`(() => { const b = document.querySelector("dialog.tf-terms [data-terms=ok]"); if (b) b.click(); })()`);
   await step("Welcome 1: pick a sport", () => "", 2000);
-  await jsq(`(() => { const b = document.querySelector("dialog.welc [data-sport=mtb]"); if (b) b.click(); })()`);
+  await jsq(`(() => { const b = document.querySelector("dialog.welc [data-sport=mtb]"); if (b) b.click(); const c = document.querySelector("dialog.welc [data-cont]"); if (c) c.click(); })()`);
   await step("Welcome 2: location", () => "", 2000);
   await jsq(`(() => { const b = document.querySelector("dialog.welc [data-next]"); if (b) b.click(); })()`);
   await step("Welcome 3: what you'll see", () => "", 2000);
@@ -490,7 +490,7 @@ const closeNative = () => jsq(`(() => { const C = window.Capacitor, T = C && (C.
     await jsq(`(() => { localStorage.removeItem("tf:welcomed"); localStorage.removeItem("tf:notifyVisit"); Object.keys(localStorage).filter((k) => k.startsWith("tf:")).forEach((k) => localStorage.removeItem(k)); location.reload(); })()`);
     await sleep(5000); await pageUp();
     await jsq(`(() => { const b = document.querySelector("dialog.tf-terms [data-terms=ok]"); if (b) b.click(); })()`);
-    await jsq(`(() => { const b = document.querySelector("dialog.welc [data-sport=mtb]"); if (b) b.click(); })()`); await sleep(1500);
+    await jsq(`(() => { const b = document.querySelector("dialog.welc [data-sport=mtb]"); if (b) b.click(); const c = document.querySelector("dialog.welc [data-cont]"); if (c) c.click(); })()`); await sleep(1500);
     await jsq(`(() => { const b = document.querySelector("dialog.welc [data-next]"); if (b) b.click(); })()`); await sleep(1500);
     await jsq(`(() => { const b = document.querySelector("dialog.welc [data-next2]"); if (b) b.click(); })()`); await sleep(1500);
     await step("Notifications: Turn on (phone's own prompt)", async () => {
