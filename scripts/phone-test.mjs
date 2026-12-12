@@ -2065,7 +2065,7 @@ async function sportRun(sport, dev) {
   if (sport === "moto") {
     await step(p, sport, "An old 511 file is said, with the provinces it missed", async () => {
       const file = (built, failed) => JSON.stringify({ v: 1, built, ok: {}, failed, ev: [] });
-      let body = "", down = false, cf = 0;   // down: the Cloudflare copy can't be reached, so the backup copy is read
+      let body = "", down = false, cf = 0;   // down: the Cloudflare copy can't be reached
       await page.route("**/live/road-events.json", (r) => /photos\.trailfinderapp\.ca/.test(r.request().url()) && ++cf && down ? r.abort() : r.fulfill({ contentType: "application/json", headers: { "access-control-allow-origin": "*" }, body }));
       const read = (box) => page.evaluate(async (box) => { if (!window.tfMoto.liveTest) return null; const r = await window.tfMoto.liveTest(box); return { old: r.old || 0, failed: r.failed, missed: r.missed || [] }; }, box);
       const REGINA = [[50.4, -104.7], [50.5, -104.5]], WHISTLER = [[50.0, -123.1], [50.2, -122.9]];
@@ -2084,10 +2084,11 @@ async function sportRun(sport, dev) {
       if (!r.missed.includes("SK Highway Hotline") || r.failed.length) throw new Error(`a province the job couldn't read isn't listed on its own (missed: ${r.missed.join(", ") || "none"}; failed: ${r.failed.join(", ") || "none"})`);
       r = await read([[56.2, -120.9], [56.3, -120.3]]);   // Fort St. John to near Dawson Creek, BC: not Alberta
       if (r.old || r.missed.length) throw new Error("a BC route by the Alberta line is told about the other provinces' 511");
-      // The list moved to Cloudflare on 2026-12-11 (alex: "Move it to Cloudflare"); the old copy answers when it is down.
+      // The list moved to Cloudflare on 2026-12-11 (alex: "Move it to Cloudflare"); the old GitHub copy is gone since
+      // 2026-12-12, so a list that can't be reached is said as not read, never filled from somewhere else.
       down = true;
       r = await read(REGINA);
-      if (!r.missed.includes("SK Highway Hotline") || r.failed.length) throw new Error(`with the Cloudflare copy down, the backup copy isn't read (missed: ${r.missed.join(", ") || "none"}; failed: ${r.failed.join(", ") || "none"})`);
+      if (!r.failed.length) throw new Error("with the Cloudflare copy down, the route isn't told the other provinces' 511 couldn't be read");
       down = false;
       if (!cf) throw new Error("the page never asked for the Cloudflare copy of the 511 list");
       body = file(new Date().toISOString(), []);
