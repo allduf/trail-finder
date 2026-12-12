@@ -243,9 +243,10 @@
   card.className = "sk-card"; card.id = "rpCard"; card.hidden = true; card.open = true;
   function placeCard() {
     if (card.isConnected) return true;
-    const pane = $("skiPane"), av = $("avCard");
+    const pane = $("skiPane"), sb = $("sbCard");
     if (!pane) return false;
-    if (av) av.after(card); else pane.prepend(card);   // under the Avalanche card, which leads the pane (alex 2026-12-12)
+    // Where it stood before the Avalanche card moved to the top of the pane (alex 2026-12-12): down with the area cards.
+    if (sb) sb.before(card); else pane.append(card);
     return true;
   }
   const fmtT = (iso) => { try { return new Date(iso).toLocaleString([], { weekday: "short", hour: "numeric", minute: "2-digit" }); } catch { return ""; } };

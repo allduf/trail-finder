@@ -3240,16 +3240,31 @@ async function sportRun(sport, dev) {
     // Avalanche card, which showed them again. He picked the full card at the top: the ratings show once, and the card
     // comes before the tour buttons.
     await step(p, sport, "Avalanche ratings show once, the card at the top", async () => {
-      const r = await page.evaluate(() => {
-        const card = document.getElementById("avCard"), now = document.getElementById("skNow"), acts = document.querySelector("#skiPane .sk-acts");
-        if (!card || card.hidden) return "";   // no card here (nothing to compare)
-        const seen = (el) => !!el && el.getClientRects().length > 0 && getComputedStyle(el).display !== "none" && getComputedStyle(el).visibility !== "hidden";
-        if (seen(now)) return "the one-line Avalanche box shows above the full Avalanche card";
-        if (seen(acts) && card.getBoundingClientRect().top > acts.getBoundingClientRect().top) return "the Avalanche card is below the tour buttons";
-        return "";
-      });
+      // Its own page with a stand-in forecast over the map, so the card is always there to check.
+      const today = new Date().toLocaleDateString("en-CA"), ring = [47, -128, 47, -114, 53, -114, 53, -128, 47, -128];
+      const avy = { builtAt: new Date().toISOString(), source: "test", season: "test", areas: [{ id: "t1", name: "Test area", rings: [ring], forecast: {
+        id: "t1", title: "Test area", url: "https://avalanche.ca/map", owner: "Avalanche Canada", issued: new Date(Date.now() - 3600e3).toISOString(), validUntil: new Date(Date.now() + 86400e3).toISOString(),
+        days: [{ date: today, label: "Today", alp: 3, tln: 2, btl: 1 }], problems: [] } }] };
+      const pg = await p.ctx.newPage();
+      await pg.addInitScript(() => { localStorage.setItem("tf:sport", JSON.stringify("ski")); });
+      await pg.route(/\/data\/avalanche\.json/, (r) => r.fulfill({ contentType: "application/json", body: JSON.stringify(avy) }));
+      await pg.route(/api\.avalanche\.ca/, (r) => r.fulfill({ contentType: "application/json", headers: { "access-control-allow-origin": "*" }, body: "[]" }));
+      let r = "";
+      try {
+        await pg.goto(SITE + "index.html", { waitUntil: "domcontentloaded", timeout: 60_000 });
+        await pg.waitForFunction(() => window.tfLeaflet && document.querySelectorAll("#avCard .av-band").length === 3, null, { timeout: 30_000 }).catch(() => {});
+        r = await pg.evaluate(() => {
+          const card = document.getElementById("avCard"), now = document.getElementById("skNow"), acts = document.querySelector("#skiPane .sk-acts");
+          if (!card || card.hidden || !card.getClientRects().length) return "no Avalanche card in Skiing to check";
+          if (!acts || !acts.getClientRects().length) return "no tour buttons in Skiing to check";
+          const seen = (el) => !!el && el.getClientRects().length > 0 && getComputedStyle(el).display !== "none" && getComputedStyle(el).visibility !== "hidden";
+          if (seen(now)) return "the one-line Avalanche box shows above the full Avalanche card";
+          if (card.getBoundingClientRect().top > acts.getBoundingClientRect().top) return "the Avalanche card is below the tour buttons";
+          return "";
+        });
+      } finally { await pg.close().catch(() => {}); }
       if (r) throw new Error(r);
-    }, 0);
+    }, 120);
   }
 
   // Uphill routes and closed areas (uphill.js, alex 2026-12-02): read live from Whistler Blackcomb's terrain status map
