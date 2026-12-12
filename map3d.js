@@ -211,7 +211,7 @@
         // A named dot (a hut) gets its name beside it once zoomed in to its labelZoom, like the trail names.
         // A pin's (tfPinDot) name sits farther from its point, clear of the bigger square, and each pin keeps its own even
         // when another has the same words (two snow stations at "120 cm").
-        if (o.label) { const p = ll(l.getLatLng()); names.push({ n: o.label, c: o.fillColor || o.color, o: 1, s: -1e9, z: o.labelZoom || 12, p, dot: o.pin3d ? 2 : 1, id: o.pin3d ? o.label + "@" + p : "" }); }
+        if (o.label) { const p = ll(l.getLatLng()); names.push({ n: o.label, c: o.fillColor || o.color, o: 1, s: -1e9, z: o.labelZoom || 12, p, dot: o.pin3d ? (o.pin3d.i === "hut" ? 3 : 2) : 1, id: o.pin3d ? o.label + "@" + p : "" }); }
         // A point the flat map draws as its pin (line-icons.js tfPinDot: Japan's camper stops, snow stations, huts) is the
         // same pin here, not a round dot (alex 2026-12-12: "why in japan i still see dot?").
         if (o.pin3d && o.pin3d.i) { const f = pinFeat(l, pinOrder++); if (f) pinDots.push(f); return; }
@@ -3915,8 +3915,11 @@
               // A hut's name goes under or beside its pin, never behind it ("Soo🏠bin" for Sootip Cabin, alex's recording
               // 2026-11-05): its dot gets a house pin 36 px tall on top.
               // A pin's (dot 2: a square up to 24 px, centred on its point) name goes clear of the square.
+              // A hut's (dot 3): under its small pin, and above clear of the big house pin it may have (36 px tall).
               "text-variable-anchor-offset": ["case", ["==", ["get", "dot"], 2],
                 ["literal", ["top", [0, 1.2], "left", [1.4, 0], "right", [-1.4, 0], "bottom", [0, -1.2]]],
+                ["==", ["get", "dot"], 3],
+                ["literal", ["top", [0, 1.0], "left", [1.4, -1.5], "right", [-1.4, -1.5], "bottom", [0, -3.4]]],
                 ["==", ["get", "dot"], 1],
                 ["literal", ["top", [0, 0.6], "left", [1.4, -1.5], "right", [-1.4, -1.5], "bottom", [0, -3.4]]],
                 ["literal", ["bottom", [0, -0.4], "top", [0, 0.4], "left", [0.4, 0], "right", [-0.4, 0]]]],

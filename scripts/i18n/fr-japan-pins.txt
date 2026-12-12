@@ -1,2 +1,3 @@
 Skiing: huts, and in Japan camper stops and snow depth stations, now show as icon pins instead of plain dots, on the flat map and in 3D. ||| Ski : les refuges, et au Japon les arrêts pour campeurs et les stations d'enneigement, s'affichent maintenant en épingles avec icône plutôt qu'en simples points, sur la carte à plat et en 3D.
 Huts, cabins and shelters (small brown pins; big house pins when zoomed in, “Book” when they must be booked ahead) ||| Refuges, chalets et abris (petites épingles brunes; grandes épingles maison de près, « Réserver » quand il faut réserver)
+Snow depth station ||| Station de mesure de la neige

@@ -108,7 +108,7 @@ window.tfJmaParse = (list) => {
       // Each station is a snowflake pin in its depth's colour (alex 2026-12-12: "why in japan i still see dot?"), with its
       // depth beside it in 3D once zoomed in.
       const m = window.tfPinDot
-        ? window.tfPinDot(ll, { renderer, icon: "snow", c: colour(cm), side: z >= 10 ? 22 : 18, on: selected === id, title: s.enName, label: `${cm} cm`, labelZoom: 12 })
+        ? window.tfPinDot(ll, { renderer, icon: "snow", c: colour(cm), side: z >= 10 ? 22 : 18, on: selected === id, title: s.enName, tfSub: "Snow depth station", label: `${cm} cm`, labelZoom: 12 })
         : L.circleMarker(ll, { renderer, radius: z >= 10 ? 9 : 7, color: selected === id ? "#ffe14d" : "#fff", weight: selected === id ? 3 : 2, fillColor: colour(cm), fillOpacity: 1 });
       // Zoomed in, each station keeps a short label (depth, and new snow in 24 h); further out, on hover only.
       m.bindTooltip(z >= 11 ? `${cm} cm${fresh ? ` (+${fresh})` : ""}` : `${esc(s.enName)}: ${cm} cm${fresh ? `, +${fresh} cm in 24 h` : ""}`, { direction: "top", offset: [0, -(z >= 10 ? 11 : 9)], permanent: z >= 11, className: "jp-snow-tip" });

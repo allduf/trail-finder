@@ -258,13 +258,17 @@
         const cv = pinPic(o.pinIcon, o.fillColor, o.side, o.on);
         if (!cv) return;
         const full = o.side + 6;   // tfPinCanvas's 3-point margin on each side
+        // (fully opaque: Leaflet leaves the last path's opacity on the canvas, a closed road's 0.9 faded the stops)
+        ctx.save(); ctx.globalAlpha = 1;
         ctx.drawImage(cv, p.x - full / 2, p.y - full / 2, full, full);
+        ctx.restore();
       },
     });
     const side = o.side || 22, c = o.c || "#1c1c1e";
     const opts = Object.assign({}, o, { radius: side / 2, side, color: "#fff", weight: 2, fillColor: c, fillOpacity: 1, pinIcon: o.icon,
       // (native 3D draws its pin from this box: the same size as here)
-      tfPin: window.tfPin(o.icon, { c, size: "sm", on: !!o.on }).replace(/^<div class="([^"]*)" style="/, `<div class="$1" style="width:${side}px;height:${side}px;border-radius:${Math.round(side * 0.3)}px;`), pin3d: { i: o.icon, c, s: side, on: o.on ? 1 : 0 } });
+      tfPin: window.tfPin(o.icon, { c, size: "sm", on: !!o.on }).replace(/^<div class="([^"]*)" style="/, `<div class="$1" style="width:${side}px;height:${side}px;border-radius:${Math.round(side * 0.3)}px;`)
+        .replace(/<svg /, `<svg style="width:${Math.round(side * 0.6)}px;height:${Math.round(side * 0.6)}px" `), pin3d: { i: o.icon, c, s: side, on: o.on ? 1 : 0 } });
     delete opts.icon; delete opts.c;
     return new PinDot(latlng, opts);
   };

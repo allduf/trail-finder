@@ -1442,7 +1442,7 @@ body:not(.sport-ski) details.legend.sk-key { display: none !important; }
     // Each hut is a small house pin (line-icons.js tfPinDot; alex 2026-12-12, Japan in Skiing 3D: "why in japan i still
     // see dot?", "it is not clear what it is"); the nearest get the big house pin instead (drawHutPins).
     if (shown.has("hut")) for (const h of ski.huts || []) {
-      const ll = [h.lat, h.lon], o = { renderer: skiRenderer, label: h.name || "", labelZoom: 12.5, title: h.name || KIND[h.kind] || "Hut" };
+      const ll = [h.lat, h.lon], o = { renderer: skiRenderer, label: h.name || "", labelZoom: 12.5, title: h.name || KIND[h.kind] || "Hut", tfSub: "Hut or cabin" };
       const m = window.tfPinDot ? window.tfPinDot(ll, Object.assign(o, { icon: "hut", c: HUT.color, side: selected === h ? 20 : 16, on: selected === h }))
         : L.circleMarker(ll, Object.assign(o, { radius: selected === h ? 9 : 6, color: "#fff", weight: 2, fillColor: HUT.color, fillOpacity: 1 }));
       hutDots.set(h, m);

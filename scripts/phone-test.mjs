@@ -5418,6 +5418,15 @@ async function japanPinsCheck() {
     await page.waitForFunction(() => { let n = 0; window.tfLeaflet.eachLayer((l) => { if (l instanceof window.L.CircleMarker && /camper|jpsnow/.test((l.options.renderer && l.options.renderer.options.pane) || "")) n++; }); return n >= 10; }, null, { timeout: 20_000 })
       .catch(async () => problems.push(`the stand-in camper stops and snow station never showed on the flat map (it is at ${await page.evaluate(() => { const c = window.tfLeaflet.getCenter(); return `${c.lat.toFixed(2)}, ${c.lng.toFixed(2)} zoom ${window.tfLeaflet.getZoom()}`; })})`));
     const flat = await marks(), plain = flat.filter((m) => !m.pin);
+    // A pin's corner opens it too (its square, not a dot's circle): the camper stop's box opens from a tap there.
+    const tapped = await page.evaluate(() => {
+      let hit = null;
+      window.tfLeaflet.eachLayer((l) => { if (!hit && l instanceof window.L.CircleMarker && l.options.pin3d && /camper/.test((l.options.renderer && l.options.renderer.options.pane) || "")) hit = l; });
+      if (!hit || !hit._point) return "no camper pin";
+      const h = hit.options.side / 2 - 1, corner = hit._point.add([h, h]);
+      return hit._containsPoint(corner) ? "" : "a tap on the pin's corner misses it";
+    });
+    if (tapped) problems.push(`flat map: ${tapped}`);
     const camper = flat.filter((m) => m.pane === "camper").length, snow = flat.filter((m) => m.pane === "jpsnow").length;
     if (camper < 9) problems.push(`flat map: ${camper} of 9 camper stops`);
     if (snow < 1) problems.push("flat map: no snow station");
@@ -5430,8 +5439,16 @@ async function japanPinsCheck() {
       const gl = window.tf3dGl(), data = (id) => { const s = gl.getSource(id), d = s && s.serialize && s.serialize().data; return (d && d.features) || []; };
       const pins = data("pindots"), near = (f) => Math.abs(f.geometry.coordinates[1] - v.lat) < 0.2 && Math.abs(f.geometry.coordinates[0] - v.lon) < 0.2;
       const onPoint = (f) => pts.some((q) => Math.abs(q[0] - f.geometry.coordinates[0]) < 1e-5 && Math.abs(q[1] - f.geometry.coordinates[1]) < 1e-5);
-      return { pins: pins.filter(near).length, noPic: pins.filter((f) => !gl.hasImage(f.properties.im)).length, dots: data("dots").filter(onPoint).length, layer: !!gl.getLayer("pindots") };
+      // A hut with its big house pin must not show its small pin too (no doubles on screen).
+      const big = [];
+      window.tfLeaflet.eachLayer((l) => { const h = l instanceof window.L.Marker && l.options.icon && l.options.icon.options.html; if (h && /sk-hutpin/.test(String(h))) { const a = l.getLatLng(); big.push([a.lng, a.lat]); } });
+      // (on the flat map, whose small pins go to both 3D maps: the 3D copy holds only those near the view)
+      const at = (q, a) => Math.abs(q[0] - a.lng) < 1e-6 && Math.abs(q[1] - a.lat) < 1e-6;
+      let twice = 0;
+      window.tfLeaflet.eachLayer((l) => { if (l instanceof window.L.CircleMarker && l.options.pin3d && l.options.pin3d.i === "hut" && l.options.fillOpacity > 0 && big.some((q) => at(q, l.getLatLng()))) twice++; });
+      return { pins: pins.filter(near).length, noPic: pins.filter((f) => !gl.hasImage(f.properties.im)).length, dots: data("dots").filter(onPoint).length, layer: !!gl.getLayer("pindots"), big: big.length, twice };
     }, [JP_VIEW, flat.map((m) => m.ll)]);
+    if (g.twice) problems.push(`${g.twice} of ${g.big} huts show their small pin under their house pin`);
     if (!g.layer) problems.push("website 3D: no pins layer");
     if (g.pins < camper + snow) problems.push(`website 3D: ${g.pins} pins for ${camper + snow} points`);
     if (g.noPic) problems.push(`website 3D: ${g.noPic} pins with no picture`);
