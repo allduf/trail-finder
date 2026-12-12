@@ -250,6 +250,10 @@ async function laptop(site, sport, label, round) {
     // The view the sport opens on, once its ground is in (what a person sees before turning).
     await page.waitForFunction(() => { const g = window.tf3dGl(); return g.loaded() && !g.isMoving() && g.areTilesLoaded(); }, null, { timeout: 60_000 }).catch(() => {});
     await wait(3000);
+    // The one-time terms can come up late with the processor slowed (Skiing's 3D map opening): under it the turn moves
+    // nothing, and main's Skiing turn measured 0 frames on every run until 2026-12-12.
+    const terms = page.locator("dialog.tf-terms[open] [data-terms=ok]");
+    if (await terms.isVisible().catch(() => false)) { await terms.click({ timeout: 5000 }).catch(() => {}); await wait(800); }
     await page.evaluate(() => {
       const g = window.tf3dGl(), f = (window.__lapFrames = []), s = window.__waits;
       let last = 0;
