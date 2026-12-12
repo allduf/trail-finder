@@ -640,6 +640,11 @@
    "date": "2026-12-05",
    "who": "Claude (weekly audit)",
    "note": "A numbered gravel road on Red Mountain in Mission's Municipal Forest (Tree Farm Licence 26), next to the Mastadon trails; its neighbours are numbered the same way (RW100, RE100). No open source names it or says riders use it. Checked 2026-12-05."
+  },
+  "area-new:fv:49.06,-121.83": {
+   "date": "2026-12-12",
+   "who": "Claude (weekly audit)",
+   "note": "Labelled Tamihi (data/riding-areas.json): the Fraser Valley Mountain Biking Association's trail page calls the network Tamihi (Chilliwack River), https://www.fvmba.com/trails/tamihi-chilliwack-river/."
   }
  }
 }
