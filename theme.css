@@ -662,7 +662,8 @@ html body :is(#huntPane, #fishPane) .tf-phone { display: none; }
   html body :is(#huntPane .hn-actions, #huntPane #hnPins, #fishPane .fs-actions, #motoPane .mt-actions, #hikePane .hk-actions, #skiPane .sk-views, #hnTruck, #fsTruck, #hnHint, #fsHint, #mtHint) { order: 3; }
   html body :is(#skiPane .sk-acts, #skiPane .sk-explore, #skiPane .sa-open, #skiPane .hc-open, #skiPane .sc-open, #motoPane #mtBike, #motoPane #mtSafeRow, #fishPane #fsToday) { order: 4; }
   html body :is(#hnLayers, #fsMap, #mtMap) { order: 5; }
-  html body #skiPane #avCard { order: 6; }
+  html body #skiPane #avCard { order: 2; }   /* at the top, under search (alex 2026-12-12) */
+  html body #skiPane :is(#skSpot, #skPlan, #skDetail, #skStation) { order: 1; }   /* a card you tapped still comes first, right under search */
   html body #huntPane #hnOffBox { order: 8; }
   html body :is(#huntPane .hn-safe, #fishPane .fs-safe, #motoPane .mt-safe, #hikePane .hk-safe, #skiPane .sk-safe) { order: 9; }
   /* one home for each tool: Record a tour is the Track tab; Save a point, My hunts and the Fishing log are in Saved */

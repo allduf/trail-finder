@@ -245,7 +245,7 @@
     if (card.isConnected) return true;
     const pane = $("skiPane"), av = $("avCard");
     if (!pane) return false;
-    if (av) av.before(card); else pane.prepend(card);
+    if (av) av.after(card); else pane.prepend(card);   // under the Avalanche card, which leads the pane (alex 2026-12-12)
     return true;
   }
   const fmtT = (iso) => { try { return new Date(iso).toLocaleString([], { weekday: "short", hour: "numeric", minute: "2-digit" }); } catch { return ""; } };

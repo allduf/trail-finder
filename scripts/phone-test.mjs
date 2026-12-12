@@ -3236,6 +3236,20 @@ async function sportRun(sport, dev) {
       for (const w of ["Plaque de neige de tempête", "Neige sèche sans cohésion"]) if (!r.card.includes(w)) throw new Error(`the French card lacks Avalanche Canada's "${w}"`);
       if (/\bHaut\b|Storm Slab|Dry Loose/.test(r.card)) throw new Error("the French card has a word that isn't Avalanche Canada's French");
     }, 300);
+    // alex 2026-12-12 ("we see avalache twice", computer): a one-line Avalanche box with the ratings stood above the full
+    // Avalanche card, which showed them again. He picked the full card at the top: the ratings show once, and the card
+    // comes before the tour buttons.
+    await step(p, sport, "Avalanche ratings show once, the card at the top", async () => {
+      const r = await page.evaluate(() => {
+        const card = document.getElementById("avCard"), now = document.getElementById("skNow"), acts = document.querySelector("#skiPane .sk-acts");
+        if (!card || card.hidden) return "";   // no card here (nothing to compare)
+        const seen = (el) => !!el && el.getClientRects().length > 0 && getComputedStyle(el).display !== "none" && getComputedStyle(el).visibility !== "hidden";
+        if (seen(now)) return "the one-line Avalanche box shows above the full Avalanche card";
+        if (seen(acts) && card.getBoundingClientRect().top > acts.getBoundingClientRect().top) return "the Avalanche card is below the tour buttons";
+        return "";
+      });
+      if (r) throw new Error(r);
+    }, 0);
   }
 
   // Uphill routes and closed areas (uphill.js, alex 2026-12-02): read live from Whistler Blackcomb's terrain status map
