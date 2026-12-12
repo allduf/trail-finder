@@ -3904,7 +3904,7 @@ out body;`;
   const parkUrl = (name) => `https://bcparks.ca/${name.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "")}/`;
   // The name drawn along the line on the 3D map (map3d.js reads the "label" option); none for unnamed trails.
   const labelOf = (t) => (t.ghost ? "" : (t.tags.name || t.tags["mtb:name"] || t.tfName || "").trim());
-  function trailName(t) { if (t.ghost) return "Possible unmapped trail"; return t.tags.name || t.tags["mtb:name"] || t.tfName || "Unnamed " + t.tags.highway; }
+  function trailName(t) { if (t.ghost) return "Possible unmapped trail"; return t.tags.name || t.tags["mtb:name"] || t.tfName || "Unnamed " + (t.tags.highway || "trail"); }
   const CAT_LABEL = { mtb: "MTB tagged", looks: "Likely MTB", other: "Other new path", ghost: "Possible unmapped trail" };
 
   // One short reason for the list, in plain words (the trail details keep the map tags).
