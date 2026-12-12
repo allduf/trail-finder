@@ -1283,7 +1283,7 @@ ${hits.length ? `<p>${hits.length} ride${hits.length > 1 ? "s have" : " has"} st
 // once, 5 s after the page is ready. Only once per open: a page left open through two new versions would lose its own
 // saved scripts (sw.js keeps this version's and the one before).
 if ("serviceWorker" in navigator) addEventListener("load", () => navigator.serviceWorker.register("sw.js").then((reg) => {
-  setTimeout(() => reg.update().catch(() => {}), 5000);
+  setTimeout(() => { if (reg && reg.update) reg.update().catch(() => {}); }, 5000);
 }).catch(() => {}));
 </script>
 </body>
