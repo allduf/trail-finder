@@ -280,7 +280,7 @@
   const css = document.createElement("style");
   css.textContent = `
 .app.riding { grid-template-columns: 1fr !important; grid-template-rows: 1fr !important; }
-.app.riding .panel, .app.riding .tabbar, .app.riding .map-actions, .app.riding #locate, .app.riding #fullBtn, .app.riding #navRideBtn, .app.riding .first-tip { display: none !important; }
+.app.riding .panel, .app.riding .tabbar, .app.riding .map-actions, .app.riding #locate, .app.riding #fullBtn, .app.riding #navRideBtn { display: none !important; }
 .app.riding .mapwrap { grid-column: 1; grid-row: 1; }
 .nav-strip { position: fixed; z-index: 1200; left: 8px; right: 8px; bottom: calc(8px + env(safe-area-inset-bottom, 0px)); max-width: 560px; margin: 0 auto; background: var(--panel, #fff); color: var(--fg, #14211a); border-radius: 18px; box-shadow: 0 6px 24px rgba(0,0,0,.28); padding: 12px 14px; font-size: 1rem; }
 .nav-strip[hidden] { display: none; }

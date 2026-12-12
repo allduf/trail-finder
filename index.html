@@ -981,7 +981,7 @@ button.btn.box-btn[aria-pressed="true"] { background: var(--accent); color: var(
 .box-bar .box-tip { flex-basis: 100%; font-size: .9rem; color: var(--muted); text-align: center; }
 .box-bar .btn { flex: 1; min-height: 46px; font-size: 1rem; }
 .box-bar #boxGo { flex: 1.8; }
-body.box-on .map-actions, body.box-on .first-tip { display: none !important; }
+body.box-on .map-actions { display: none !important; }
 body.box-on .leaflet-bottom.leaflet-left { visibility: hidden; }   /* the Key button would cover Cancel on a phone */
 @media (max-width: 760px) { .box-bar { bottom: calc(var(--sheet-vis) + 10px); } }
 .status { padding: 10px 16px; font-size: .9rem; color: var(--muted); border-bottom: 1px solid var(--line); }
@@ -1431,7 +1431,7 @@ body.sport-alt #rideMapBtn { display: none !important; }
   body .map-tools #locate::before { content: "◎"; font-size: 1.5rem; line-height: 1; }
   body .map-tools #locate::after { content: none !important; }   /* also over the French "Moi" (i18n engine.js) */
   /* hidden while Layers, the first tip, or the cloud or photo sliders (full-width bars at the same height) are open */
-  body .map-tools:has(#layersMenu:not([hidden])) #locate, body:has(#firstTip:not([hidden]), .cl-bar:not([hidden])) .map-tools #locate, .mapwrap.ps-on .map-tools #locate { display: none; }
+  body .map-tools:has(#layersMenu:not([hidden])) #locate, body:has(.cl-bar:not([hidden])) .map-tools #locate, .mapwrap.ps-on .map-tools #locate { display: none; }
 }
 </style>
 
@@ -1516,7 +1516,6 @@ body.sport-alt #rideMapBtn { display: none !important; }
       <button id="satBtn" type="button" aria-pressed="false" title="Aerial and satellite photos, as sharp as they come for each area">🛰 Satellite</button>
       <div class="map-note" id="mapNote" hidden></div>
     </div>
-    <div class="first-tip" id="firstTip" role="note" hidden><strong>New here?</strong> <span class="tip-wide">Search a trail by name, or pick an area and how new.</span><span class="tip-phone">Tap <b>Trails</b> below to find trails, new or old.</span> Tap any trail on the map for its details, weather and loam. <button type="button" class="linkish" id="firstTipOk">Got it</button></div>
   </div>
   <aside class="panel" id="panel">
     <div class="sheet-nav" id="navBar" hidden><button type="button" class="nav-back" id="navBack" hidden>← <span>Back</span></button><h2 id="navTitle"></h2><button type="button" class="nav-bell" id="navBell" hidden aria-label="Notifications">🔔</button></div>
@@ -1730,7 +1729,7 @@ body.sport-alt #rideMapBtn { display: none !important; }
     <p class="src">Canada: Canadian Wildland Fire Information System (Natural Resources Canada, Canadian Forest Service, Northern Forestry Centre, Edmonton), Canada Lands Survey System, Environment and Climate Change Canada hydrometric data, Fisheries and Oceans Canada tides, ISED National Broadband Data (Open Government Licence - Canada). Avalanche forecasts: Avalanche Canada. Rogers Pass: Parks Canada. Stocking: Freshwater Fisheries Society of BC. Logging outside BC and Quebec: Global Forest Watch. Ski routes: camptocamp.org. Bike tank and fuel numbers are approximate makers' figures.</p>
     <p class="src"><a href="credits.html">Every source and its licence</a></p>
     </details>
-    <p><button class="btn primary" id="aboutClose" type="button">Got it</button></p>
+    <p><button class="btn primary" id="aboutClose" type="button">Got it</button> <button class="linkish" id="tipsAgain" type="button">Show tips again</button></p>
     <p class="muted"><a href="support.html">Help and support</a> · <a href="privacy.html">Privacy</a> · <a href="terms.html">Terms and safety</a> · <a href="credits.html">Data credits</a></p>
   </div>
 </div>
@@ -6762,11 +6761,14 @@ out body;`;
       const v = top < innerHeight ? Math.round(innerHeight - top + 8) + "px" : "0px";
       if (v !== last) { last = v; app.style.setProperty("--locate-clear", v); }
     };
-    const fit = () => { if (!raf) raf = requestAnimationFrame(measure); clearTimeout(later); later = setTimeout(fit2, 350); };   // again once the sheet's slide (.28 s) is over
+    // again once the sheet's slide (.28 s) is over, and once more for a slow phone (phone test 2026-12-12: with the
+    // "New here?" box gone, My location showed over Skiing's Winter switch after Go raised the sheet halfway)
+    let later2 = 0;
+    const fit = () => { if (!raf) raf = requestAnimationFrame(measure); clearTimeout(later); clearTimeout(later2); later = setTimeout(fit2, 350); later2 = setTimeout(fit2, 900); };
     const fit2 = () => { if (!raf) raf = requestAnimationFrame(measure); };
     new MutationObserver(fit).observe(app, { attributes: true, attributeFilter: ["style", "class"] });
     window.addEventListener("tf:3d", () => setTimeout(fit, 600));
-    document.addEventListener("transitionend", (e) => { if (e.target.classList && e.target.classList.contains("maplibregl-ctrl-bottom-right")) fit2(); });   // the 3D buttons' own slide
+    document.addEventListener("transitionend", (e) => { if (e.target.closest && e.target.closest(".maplibregl-ctrl-bottom-right, #panel")) fit2(); });   // the 3D buttons' own slide, the sheet's
     window.addEventListener("resize", fit);
   })();
   // Every sport's Record page laid out like MTB's Ride (alex 2026-12-06, "make all sport record page like mtb"): the big
@@ -8851,20 +8853,6 @@ out body;`;
   new MutationObserver(syncLooks).observe(layersMenu.querySelector(".lm-overlays"), { subtree: true, attributes: true, attributeFilter: ["aria-pressed"] });
   syncLooks();
 
-  // ---------- First visit: one short tip, until it's dismissed or the rider gets going ----------
-  if (!store.get("tipSeen", false) && !(window.tfWelcome && window.tfWelcome.pending)) {
-    $("firstTip").hidden = false;
-    const done = () => { $("firstTip").hidden = true; store.set("tipSeen", true); };
-    $("firstTipOk").addEventListener("click", done);
-    $("findBtn").addEventListener("click", done);
-    $("list").addEventListener("click", done);
-    document.querySelector('[data-nav="new"]').addEventListener("click", done);
-    // Any first step counts as getting going (interface review 2026-11-02: the tip stayed over the trail just tapped):
-    // the search bar, a quick chip or tab, or a tap on the map.
-    document.addEventListener("click", (e) => { if (e.target.closest && e.target.closest("#peekSearch, #peekQuick, nav")) done(); }, true);
-    map.on("click", done);
-  }
-
   // ---------- Full map: the panel hides and the map fills the screen ----------
   // Where the browser allows it (computers, Android) the page also goes full screen, hiding the
   // browser bars; iPhones keep their bars but still get the whole page. "Back to search", the
@@ -10510,6 +10498,7 @@ out tags center qt;`;
 <script src="status.js?v=__V__"></script>
 <script src="today.js?v=__V__"></script>
 <script src="first-win.js?v=__V__"></script>
+<script src="tips.js?v=__V__"></script>
 <script src="ask.js?v=__V__"></script>
 <script src="areas.js?v=__V__"></script>
 <script src="alpine.js?v=__V__"></script>
