@@ -3526,6 +3526,17 @@ async function rideSurvivesCheck() {
   const svc = await readFile(join(root, gpsAnd, "RideService.java"), "utf8"), eng = await readFile(join(root, gpsAnd, "GpsEngine.java"), "utf8");
   if (!/START_STICKY\b/.test(svc.replace(/START_NOT_STICKY/g, "")) || !/intent == null\) gps\.resumeIfRecording\(\)/.test(svc)) problems.push("Android: RideService must be sticky while a ride records and carry on recording when Android starts it again");
   if (!/void startRecording\(\) \{[\s\S]*?markRecording\(true\)/.test(eng) || !/void stopRecording\(\) \{[\s\S]*?markRecording\(false\)/.test(eng)) problems.push("Android: GpsEngine must remember a ride is recording (markRecording)");
+  // Check-in alarm (ADV bug hunt 2026-12-11, R2 + R13): the iPhone tone's audio session must be mixable, since iOS
+  // refuses to start a non-mixable one from the background (the alarm rings with the phone locked), and the notification
+  // carries a sound; a move counts only past both fixes' accuracy on both phones (GPS drift kept it from ringing).
+  {
+    const ck = await readFile(join(root, gpsIos, "CheckInAlarm.swift"), "utf8");
+    const cat = (ck.match(/setCategory\([^\n]*?options:\s*\[[^\]\n]*\]/) || [])[0] || "";
+    if (!/options:\s*\[[^\]]*(duckOthers|mixWithOthers)/.test(cat) || /setCategory\([^\n]*options:\s*\[\s*\]/.test(ck)) problems.push("iPhone: CheckInAlarm's audio session must be mixable (.duckOthers): iOS won't start a non-mixable one with the phone locked");
+    if (!/c\.sound\s*=/.test(ck)) problems.push("iPhone: the check-in alarm's notification must carry a sound (backup when the tone can't start)");
+    if (!/max\(CheckInAlarm\.moveM,\s*l\.horizontalAccuracy/.test(ck)) problems.push("iPhone: a check-in move must count only past the fixes' accuracy");
+    if (!/Math\.max\(CK_MOVE_M,\s*l\.getAccuracy\(\)/.test(eng)) problems.push("Android: a check-in move must count only past the fixes' accuracy");
+  }
   // native-gps.js: release() stops the app's GPS only when it still runs and no ride is recording on the page.
   const vm = await import("node:vm");
   const src = await readFile(join(root, "native-gps.js"), "utf8");
