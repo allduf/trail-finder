@@ -491,10 +491,9 @@ const closeNative = () => jsq(`(() => { const C = window.Capacitor, T = C && (C.
     await jsq(`(() => { const b = document.querySelector("dialog.tf-terms [data-terms=ok]"); if (b) b.click(); })()`);
     await jsq(`(() => { const b = document.querySelector("dialog.welc [data-sport=mtb]"); if (b) b.click(); const c = document.querySelector("dialog.welc [data-cont]"); if (c) c.click(); })()`); await sleep(1500);
     await jsq(`(() => { const b = document.querySelector("dialog.welc [data-next]"); if (b) b.click(); })()`); await sleep(1500);
-    // Notifications left the welcome (2026-12-12): turned on from Alerts, as a tester does later.
-    await jsq(`(() => { if (window.tfPushAsk && window.tfPushAsk.pickRegions) window.tfPushAsk.pickRegions(); })()`); await sleep(1500);
+    // Notifications left the welcome (2026-12-12): turned on the way a sport's Get notified does (notify.js tfPushAsk).
     await step("Notifications: Turn on (phone's own prompt)", async () => {
-      const r = await jsq(`(() => { const b = document.getElementById("ntPushGo"), row = document.getElementById("ntPushRow"); if (!b || b.hidden || !row || row.hidden) return "no Turn on notifications in Alerts"; b.click(); return ""; })()`, "page didn't answer");
+      const r = await jsq(`(() => { if (!window.tfPushAsk || !window.tfPushAsk.turnOn) return "no notifications on this page"; window.tfPushAsk.turnOn("mtb"); return ""; })()`, "page didn't answer");
       await sleep(3000);
       return r || "";
     }, 1500);

@@ -43,11 +43,14 @@
       list: () => { const h = GROUPS[1].head(); let n = h && h.nextElementSibling; while (n && !n.matches(".lm-list.lm-overlays")) n = n.nextElementSibling; return n; } },
   ];
   const lists = {};   // each group's list, kept once its heading is a fold button
+  // What a fold hides: the list, and for Show on the map MTB's Trail colours row between the heading and the list.
+  const parts = (list) => { const out = [list]; for (let n = list.previousElementSibling; n && !n.classList.contains("lm-fold"); n = n.previousElementSibling) out.push(n); return out; };
   const isOn = (x) => (x.tagName === "INPUT" ? x.checked : x.getAttribute("aria-pressed") === "true");
   // A switch that's on and belongs to this sport (other sports' switches are hidden, some of them left on).
   const anyOn = (list) => [...list.querySelectorAll("button[aria-pressed], input[type=checkbox]")].some((x) => x.id !== "tilt3dBtn" && isOn(x) && !x.hidden && getComputedStyle(x).display !== "none");
+  // Only on a new device (welcome.js writes tf:lmFold): devices that used the app before keep Layers as it was.
   function setupFold() {
-    if (!menu) return;
+    if (!menu || !read("tf:lmFold")) return;
     for (const g of GROUPS) {
       if (lists[g.id]) continue;
       const list = g.list();
@@ -69,9 +72,9 @@
       btn.addEventListener("click", () => {
         const open = btn.getAttribute("aria-expanded") === "false";
         btn.setAttribute("aria-expanded", String(open));
-        list.classList.toggle("lm-folded", !open);
-        const f = read("tf:lmFold");
-        if (f && typeof f === "object") { f[g.id] = open ? 1 : 0; put("tf:lmFold", f); }
+        parts(list).forEach((x) => x.classList.toggle("lm-folded", !open));
+        const f = read("tf:lmFold") || {};
+        f[g.id] = open ? 1 : 0; put("tf:lmFold", f);
       });
     }
     paintFold();
@@ -84,7 +87,7 @@
       if (!btn) continue;
       const fold = !!f && typeof f === "object" && f[g.id] !== 1 && !anyOn(list);
       btn.setAttribute("aria-expanded", String(!fold));
-      list.classList.toggle("lm-folded", fold);
+      parts(list).forEach((x) => x.classList.toggle("lm-folded", fold));
     }
   }
   // Built once the other scripts have put their rows in (radar.js, clouds.js, smoke.js); read again on each Layers open.
@@ -110,10 +113,15 @@
   let shownThisOpen = false, tipEl = null, tipTimer = 0;
   const seen = () => { const t = read("tf:tips"); return t && Array.isArray(t.seen) ? t : null; };
   const visible = (el) => { if (!el || !el.isConnected) return null; const r = el.getBoundingClientRect(); return r.width > 0 && r.height > 0 && r.bottom > 0 && r.top < innerHeight ? r : null; };
-  // The map only (flat or 3D): no first answer card, no window or Layers, the sheet down (phones), not recording or planning.
+  // The map only (flat or 3D): no first answer card (or one still coming), no window, How it works or Layers, the sheet
+  // down (phones), not recording, planning, drawing a trail, searching a box or in the photo slider.
+  const t0 = Date.now();
   function quiet() {
-    if (document.getElementById("fwCard")) return false;
-    if (document.querySelector("dialog[open]") || document.querySelector(".app.riding, .app.planning")) return false;
+    const fw = document.getElementById("fwCard");
+    if (fw && !fw.hidden) return false;
+    // The card may still be on its way (its data hasn't come): wait for it, up to 12 s.
+    if (!fw && window.tfFirstWin && window.tfFirstWin.on && Date.now() - t0 < 12000) return false;
+    if (document.querySelector("dialog[open]") || document.querySelector(".app.riding, .app.planning, .app.rt-drawing, .mapwrap.ps-on, body.box-on, #about:not([hidden])")) return false;
     if (menu && !menu.hidden) return false;
     if (phoneMQ.matches) { const p = $("panel"), top = p ? p.getBoundingClientRect().top : 0; if (top < innerHeight - 140) return false; }
     return true;
@@ -157,7 +165,7 @@
     return false;
   }
   // A few looks after the map is up (and once the first answer card is closed): cheap checks, never a loop.
-  function tryLater() { [2500, 7000, 15000].forEach((ms) => setTimeout(show, ms)); }
+  function tryLater() { [2500, 7000, 13000, 20000].forEach((ms) => setTimeout(show, ms)); }
   const start = () => {
     if (testOff) return;
     if (window.tfTerms && window.tfTerms.pending) { document.addEventListener("tf:terms", () => setTimeout(start, 300), { once: true }); return; }
