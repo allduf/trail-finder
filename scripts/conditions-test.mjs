@@ -68,7 +68,7 @@ const server = createServer(async (req, res) => {
     // page is dated two days back, as a computer opened again after two days has it saved.
     if (path === "index.html" && PUB.n) body = Buffer.from(String(body).replace("<head>", `<head><meta name="tf-pub" content="${PUB.n}">`));
     if (path === "index.html" && PUB.old) head.date = new Date(Date.now() - 48 * 3600e3).toUTCString();
-    if (path === "sw.js" && PUB.n) body = Buffer.from(String(body).replace(/(const VERSION = "tf-[^"]+)"/, `$1${PUB.n}"`));
+    if (path === "sw.js" && PUB.n) body = Buffer.from(String(body).replace(/(const VERSION\s*=\s*"tf-[^"]+)"/, `$1${PUB.n}"`));
     res.writeHead(200, head).end(body);
   } catch {
     try {
@@ -438,7 +438,7 @@ const CONDS = {
         await p.page.waitForSelector("#sportMapBtn", { timeout: 30_000 });
         return await p.page.evaluate(() => !!document.querySelector("meta[name=tf-pub]")) ? "" : "the saved page from before the new version showed";
       }, 1000);
-      const sw = String(await readFile(join(root, "sw.js"))).match(/const VERSION = "(tf-[^"]+)"/)[1] + "1";
+      const sw = String(await readFile(join(root, "sw.js"))).match(/const VERSION\s*=\s*"(tf-[^"]+)"/)[1] + "1";
       await step(p, "The new offline helper comes while the map is in use", async () => {
         const end = Date.now() + 25_000;
         for (let i = 0; Date.now() < end; i++) {
