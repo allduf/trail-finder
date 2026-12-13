@@ -74,8 +74,9 @@
       const b = box.getBoundingClientRect(), r = svg.getBoundingClientRect(), rg = document.createRange();
       const at = own[0].textContent.search(/\S/);
       rg.setStart(own[0], at); rg.setEnd(own[0], at + 1);
-      const t = [...rg.getClientRects()].find((q) => q.width > 0) || r;   // where the words really start (no guessed gap)
-      Object.assign(o, { label: words, round: false, br: Math.min(br, h / 2), sx: r.left - b.left, tx: Math.max(r.right - b.left, t.left - b.left) });
+      const at0 = [...rg.getClientRects()].find((q) => q.width > 0) || r;   // where the words really start (no guessed gap)
+      const k = b.width ? w / b.width : 1;   // screen rects back to the box's own size (a scaled map pane)
+      Object.assign(o, { label: words, round: false, br: Math.min(br, h / 2), sx: (r.left - b.left) * k, tx: Math.max(r.right - b.left, at0.left - b.left) * k });
     }
     o.key = "tfpic2:" + hash(JSON.stringify(o));   // (2: the dark ring, 2026-12-13: a new name so no phone keeps the old picture)
     return o;
@@ -110,7 +111,7 @@
       const img = new Image();
       img.onload = () => {
         g.drawImage(img, o.label ? pad + o.sx : pad + (o.w - o.sw) / 2, pad + (o.h - o.sh) / 2, o.sw, o.sh);
-        if (o.label) { g.font = o.font; g.fillStyle = o.fg; g.textAlign = "left"; g.textBaseline = "middle"; g.fillText(o.label, pad + o.tx, pad + o.h / 2 + 0.5); }
+        if (o.label) { g.font = o.font; g.fillStyle = o.fg; g.textAlign = "left"; g.textBaseline = "middle"; g.fillText(o.label, pad + o.tx, pad + o.h / 2 + 0.5, Math.max(1, o.w - o.tx - o.bw - 1)); }   // (never past the pill's edge)
         done();
       };
       img.onerror = () => pics.set(o.key, null);

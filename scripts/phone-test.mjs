@@ -6032,7 +6032,7 @@ async function nativeChipCheck() {
       box.className = "leaflet-marker-icon"; box.style.cssText = "position:absolute;left:10px;top:200px";
       box.innerHTML = '<span class="sc-resort">⛷ Whistler Blackcomb · 25 lines</span>';
       document.body.append(box);
-      await new Promise((ok) => setTimeout(ok, 400));   // (the page draws the emoji as a line icon)
+      for (let i = 0; i < 40 && !box.querySelector("svg"); i++) await new Promise((ok) => setTimeout(ok, 50));   // (the page draws the emoji as a line icon)
       const o = window.tfNativePinLook(box);
       // Pins with a badge (a webcam count, a tag, a saved point's "+2") stay plain icon pins: their badge is no chip's words
       // (Fable's second look at this fix, 2026-12-13: they were drawn with the badge as words spilling out of the pin).
