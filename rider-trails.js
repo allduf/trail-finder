@@ -120,7 +120,7 @@ dialog.rt-dlg .rt-reasons input { width: 18px; height: 18px; margin: 0; }
 .rt-bar .rt-btns button { font: inherit; font-weight: 700; min-height: 44px; padding: 8px 12px; border-radius: 11px; border: 1px solid var(--line); background: var(--chip); color: var(--fg); cursor: pointer; flex: 1 1 0; }
 .rt-bar .rt-btns button.go { background: ${EDGE}; color: #14211a; border-color: transparent; flex: 1.4 1 0; }
 .rt-bar .rt-btns button:disabled { opacity: .5; cursor: default; }
-.app.rt-drawing .map-actions, .app.rt-drawing .first-tip, body.rt-drawing .leaflet-tooltip { display: none !important; }
+.app.rt-drawing .map-actions, body.rt-drawing .leaflet-tooltip { display: none !important; }
 .leaflet-riderTrails-pane path:focus { outline: none; }
 .app.rt-drawing #map, .app.rt-drawing #map .leaflet-interactive { cursor: crosshair !important; }
 body.rt-drawing:has(.app:not(.fullmap)) .rt-bar { left: 396px; }

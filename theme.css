@@ -342,15 +342,6 @@ body.sport-alt .layers-menu .lm-colours { display: none; }
 .map-tools .layers-menu .lm-overlays button { background: transparent; border: 0; border-bottom: 1px solid var(--line); border-radius: 0; padding: 10px 2px; color: var(--fg); }
 #layersMenu .lm-overlays button, #layersMenu .lm-overlays button.on, #layersMenu .lm-overlays button[aria-pressed="true"] { background: transparent; border-color: var(--line); color: var(--fg); box-shadow: none; }
 
-/* First-visit tip */
-.first-tip {
-  position: absolute; z-index: 600; left: 50%; bottom: 30px; transform: translateX(-50%); width: max-content; max-width: min(440px, calc(100% - 24px)); box-sizing: border-box;
-  padding: 11px 14px; border-radius: 14px; background: var(--forest); color: #fff; box-shadow: var(--shadow); font-size: .88rem; line-height: 1.4;
-}
-.first-tip strong { color: var(--cta); }
-.first-tip .linkish { color: var(--cta); font-weight: 700; margin-left: 4px; background: none; border: 0; padding: 0; cursor: pointer; font: inherit; text-decoration: underline; }
-body.sport-alt .first-tip { display: none; }
-
 /* Legend: rarely needed symbols tucked away */
 .legend .lg-more details summary { cursor: pointer; font-weight: 700; margin-top: 4px; list-style: none; }
 .legend .lg-more details summary::-webkit-details-marker { display: none; }
@@ -374,10 +365,7 @@ body.sport-alt .first-tip { display: none; }
   .map-tools .layers-menu .lm-top button { width: 40px; height: 40px; font-size: 1.1rem; justify-content: center; border: 0; background: var(--chip, #eee); border-radius: 50%; }
   .layers-menu .lm-looks, .layers-menu .lm-looks-head { display: none; }
   body.lm-open .panel { visibility: hidden; }
-  .first-tip { left: 12px; right: 12px; transform: none; width: auto; max-width: none; bottom: calc(var(--sheet-vis) + 64px); transition: bottom .28s cubic-bezier(.2, .8, .2, 1); }
 }
-.first-tip .tip-phone { display: none; }
-@media (max-width: 760px) { .first-tip .tip-wide { display: none; } .first-tip .tip-phone { display: inline; } }
 
 /* Phone usability pass 2: fields that don't zoom the page, a one-line sheet header,
    a Find button that stays in reach, a trail header that stays on top, and a shorter chip row */

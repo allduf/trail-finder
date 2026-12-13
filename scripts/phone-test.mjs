@@ -5332,6 +5332,45 @@ async function sportRowCheck() {
       } finally { await next.close().catch(() => {}); }
       return `card ${t} ms after the welcome`;
     }, true],
+    // Simpler first minutes, part 4 (alex 2026-12-12): the welcome is two screens (sports, location) with no
+    // notifications step; after the first answer card, one short tip at a time in place, gone on a tap, never twice;
+    // a new device's Layers starts with Weather and Show on the map folded (a group with a switch on stays open).
+    ["Welcome is two screens, then one tip per open; Layers starts folded", async (page) => {
+      await page.waitForSelector("#sportMapBtn", { timeout: 30_000 });
+      await page.locator("dialog.tf-terms [data-terms=ok]").click({ timeout: 6000 }).catch(() => {});
+      await page.waitForSelector("dialog.welc[open]", { timeout: 6000 });
+      await page.locator("dialog.welc [data-sport=fish]").click({ timeout: 4000 });
+      await page.locator("dialog.welc [data-cont]").click({ timeout: 4000 });
+      await page.locator("dialog.welc [data-next]").click({ timeout: 4000 });   // location: Not now
+      await wait(500);
+      if (await page.locator("dialog.welc[open]").count()) throw new Error(`the welcome still shows "${(await page.locator("dialog.welc h2").innerText()).trim()}" after the location screen`);
+      if (await page.locator("#fwCard").count() === 0) await page.waitForSelector("#fwCard:not([hidden])", { timeout: 12_000 }).catch(() => {});
+      if (await page.locator("#fwCard").count()) await page.locator("#fwCard .fw-x").click({ timeout: 4000 });
+      await page.waitForSelector("#tfTip.on", { timeout: 8000 });
+      const tip = (await page.locator("#tfTip").innerText()).trim();
+      if (!/^Tap a lake or river/.test(tip)) throw new Error(`the first Fishing tip reads "${tip}"`);
+      await page.locator("#sportMapBtn").click({ timeout: 4000 });   // any tap closes it (here: the Sport menu, opened and closed)
+      await wait(500);
+      if (await page.locator("#tfTip").count()) throw new Error("the tip stayed after a tap");
+      await page.locator("#sportMapBtn").click({ timeout: 4000 });
+      await page.locator("#layersBtn").click({ timeout: 4000 });
+      const folds = await page.evaluate(() => Object.fromEntries([...document.querySelectorAll("#layersMenu .lm-fold")].map((b) => [b.dataset.fold, b.getAttribute("aria-expanded")])));
+      if (folds.weather !== "false" || folds.more !== "false") throw new Error(`Layers folds read ${JSON.stringify(folds)}, not Weather and Show on the map folded`);
+      if (await page.locator("#layersMenu .lm-tilt").isVisible()) throw new Error("Radar, Clouds and Smoke show while Weather is folded");
+      await page.locator('#layersMenu .lm-fold[data-fold="weather"]').click({ timeout: 4000 });
+      if (!(await page.locator("#layersMenu .lm-tilt").isVisible())) throw new Error("tapping Weather didn't open it");
+      const kept = await page.evaluate(() => localStorage.getItem("tf:lmFold"));
+      if (!/"weather":1/.test(kept)) throw new Error(`Weather opened isn't remembered (tf:lmFold ${kept})`);
+      // The next open: the next tip (Key), never the one already shown.
+      const next = await page.context().newPage();
+      try {
+        await next.goto(SITE + "index.html?sportrow", { waitUntil: "domcontentloaded", timeout: 60_000 });
+        await next.waitForSelector("#tfTip.on", { timeout: 15_000 });
+        const t2 = (await next.locator("#tfTip").innerText()).trim();
+        if (!/^Key:/.test(t2)) throw new Error(`the second open's tip reads "${t2}", not Key`);
+      } finally { await next.close().catch(() => {}); }
+      return "";
+    }, true],
     ["A new device gets the welcome, not the row", async (page) => {
       await page.waitForSelector("#sportMapBtn", { timeout: 30_000 });
       await page.locator("dialog.tf-terms [data-terms=ok]").click({ timeout: 6000 }).catch(() => {});
@@ -5502,6 +5541,98 @@ async function huntAlarmsCheck(platform) {
   await p.ctx.close().catch(() => {});
   results.push({ sport: "app", step: `${label} app: Hunting alarms ring with the app closed`, ok: !note, note, shot });
   console.log(`${note ? "✗" : "✓"} App builds: ${label} app: Hunting alarms ring with the app closed${note ? "\n    " + note : ""}`);
+}
+// Every point is a pin in Japan, never a plain dot (alex 2026-12-12, Skiing 3D on the computer near Furano: "why in japan
+// i still see dot?", "it is not clear what it is"). The camper stops, the snow depth stations and the huts were round
+// coloured dots on the flat map, the website's 3D map and native 3D. Here Skiing at Furano at iPhone size, with stand-in
+// camper stops (one of each kind) and a JMA station: every tappable round marker on the map must be a pin (line-icons.js
+// tfPinDot: its tfPin html goes to native 3D, its pin3d to the website's 3D map), the website's 3D map must draw them in
+// its "pindots" layer with their pictures, and none may be left in its plain "dots" layer.
+const JP_VIEW = { lat: 43.36, lon: 142.40 };
+async function japanPinsCheck() {
+  const step = "Skiing in Japan: camper stops, snow stations and huts are pins, never plain dots";
+  const p = await phone(PHONE), { page } = p, problems = [];
+  try {
+    const kinds = ["m", "sa", "rv", "cs", "o", "f", "l", "d", "fe"];
+    const points = kinds.map((c, i) => ({ c, n: `Stop ${i + 1}`, lat: JP_VIEW.lat - 0.012 + (i % 3) * 0.012, lon: JP_VIEW.lon - 0.02 + Math.floor(i / 3) * 0.02 }));
+    const json = (r, body) => r.fulfill({ contentType: "application/json", headers: { "access-control-allow-origin": "*" }, body: JSON.stringify(body) });
+    await p.ctx.route(/\/jp\/c\/index\.json/, (r) => json(r, { tiles: { t1: { box: [42.5, 141.5, 44, 143.5] } } }));
+    await p.ctx.route(/\/jp\/c\/t1\.json/, (r) => json(r, { points, closed: [] }));
+    await p.ctx.route(/jma\.go\.jp\/bosai\/amedas\/const\/amedastable\.json/, (r) => json(r, { 12345: { lat: [43, 21.6], lon: [142, 25.2], enName: "Test station" } }));
+    await p.ctx.route(/jma\.go\.jp\/bosai\/amedas\/data\/latest_time\.txt/, (r) => r.fulfill({ contentType: "text/plain", headers: { "access-control-allow-origin": "*" }, body: "2026-12-12T10:00:00+09:00" }));
+    await p.ctx.route(/jma\.go\.jp\/bosai\/amedas\/data\/map\//, (r) => json(r, { 12345: { snow: [120, 0], snow24h: [15, 0] } }));
+    await p.ctx.addInitScript(() => { try { localStorage.setItem("tf:sport", JSON.stringify("ski")); localStorage.setItem("tf:skiLayers2", JSON.stringify(["tour", "hut"])); ["skiShort", "skiMineOff", "skiSnowAdded", "skiParkAdded", "skiGuest", "skiCamsOn", "jpSnow", "skiCamper"].forEach((k) => localStorage.setItem("tf:" + k, "true")); localStorage.setItem("tf:termsOk", JSON.stringify({ v: 99, at: Date.now() })); } catch {} });
+    await page.goto(SITE + "index.html", { waitUntil: "domcontentloaded", timeout: 60_000 });
+    await page.waitForFunction(() => document.body.classList.contains("sport-ski") && window.tfLeaflet, null, { timeout: 30_000 });
+    await page.keyboard.press("Escape").catch(() => {});
+    // Skiing opens its 3D map by itself on a first open: once it's in, it would take the flat map back to its own view
+    // (Whistler) if moved before (the run in WebKit, 2026-12-12). So 3D first, then the flat map to Furano, the 3D map
+    // flying after it, as a search does (the hut pins check does the same).
+    // (.is3d: the 3D map is showing. A tap on 3D while it was still opening by itself closed it again: WebKit run.)
+    await page.waitForFunction(() => !!document.querySelector(".is3d"), null, { timeout: 15_000 }).catch(() => {});
+    if (!(await page.evaluate(() => !!document.querySelector(".is3d")))) {
+      await page.locator("#btn3d").first().click({ timeout: 8000 });
+      await page.waitForFunction(() => !!document.querySelector(".is3d"), null, { timeout: 15_000 });
+    }
+    await page.waitForFunction(() => window.tf3dGl && window.tf3dGl() && window.tf3dGl().loaded() && !window.tf3dGl().isMoving(), null, { timeout: 60_000 });
+    await wait(1500);
+    await page.evaluate((v) => { window.tfLeaflet.setView([v.lat, v.lon], 13, { animate: false }); }, JP_VIEW);
+    await page.waitForFunction((v) => { const g = window.tf3dGl(), c = g.getCenter(); return !g.isMoving() && Math.abs(c.lat - v.lat) < 0.02 && Math.abs(c.lng - v.lon) < 0.02; }, JP_VIEW, { timeout: 20_000 })
+      .catch(() => problems.push("the 3D map never followed the flat map to Furano"));
+    // The round markers on the map that open something when tapped, in panes that show.
+    const marks = () => page.evaluate(() => {
+      const map = window.tfLeaflet, out = [];
+      map.eachLayer((l) => {
+        if (!(l instanceof window.L.CircleMarker) || l instanceof window.L.Circle || l.options.interactive === false || !l.listens("click")) return;
+        const pane = (l.options.renderer && l.options.renderer.options.pane) || l.options.pane || "overlayPane", el = map.getPane(pane);
+        if (!el || getComputedStyle(el).display === "none") return;
+        const at = l.getLatLng();
+        out.push({ pane, pin: !!(l.options.pin3d && typeof l.options.tfPin === "string" && /tf-pin/.test(l.options.tfPin)), ll: [at.lng, at.lat] });
+      });
+      return out;
+    });
+    await page.waitForFunction(() => { let n = 0; window.tfLeaflet.eachLayer((l) => { if (l instanceof window.L.CircleMarker && /camper|jpsnow/.test((l.options.renderer && l.options.renderer.options.pane) || "")) n++; }); return n >= 10; }, null, { timeout: 20_000 })
+      .catch(async () => problems.push(`the stand-in camper stops and snow station never showed on the flat map (it is at ${await page.evaluate(() => { const c = window.tfLeaflet.getCenter(); return `${c.lat.toFixed(2)}, ${c.lng.toFixed(2)} zoom ${window.tfLeaflet.getZoom()}`; })})`));
+    const flat = await marks(), plain = flat.filter((m) => !m.pin);
+    // A pin's corner opens it too (its square, not a dot's circle): the camper stop's box opens from a tap there.
+    const tapped = await page.evaluate(() => {
+      let hit = null;
+      window.tfLeaflet.eachLayer((l) => { if (!hit && l instanceof window.L.CircleMarker && l.options.pin3d && /camper/.test((l.options.renderer && l.options.renderer.options.pane) || "")) hit = l; });
+      if (!hit || !hit._point) return "no camper pin";
+      const h = hit.options.side / 2 - 1, corner = hit._point.add([h, h]);
+      return hit._containsPoint(corner) ? "" : "a tap on the pin's corner misses it";
+    });
+    if (tapped) problems.push(`flat map: ${tapped}`);
+    const camper = flat.filter((m) => m.pane === "camper").length, snow = flat.filter((m) => m.pane === "jpsnow").length;
+    if (camper < 9) problems.push(`flat map: ${camper} of 9 camper stops`);
+    if (snow < 1) problems.push("flat map: no snow station");
+    if (plain.length) problems.push(`flat map: ${plain.length} plain dots (${[...new Set(plain.map((m) => m.pane))].join(", ")})`);
+    // The website's 3D map: the same pins in "pindots", with their pictures, and none of them as a plain dot.
+    await page.waitForFunction(() => window.tf3dGl().getSource("pindots"), null, { timeout: 20_000 });
+    await page.waitForFunction((n) => { const s = window.tf3dGl().getSource("pindots"), d = s && s.serialize && s.serialize().data; return d && d.features && d.features.length >= n; }, camper + snow, { timeout: 20_000 }).catch(() => {});
+    // (the lifts' small end dots are not points: only a dot where a tappable point is counts)
+    const g = await page.evaluate(([v, pts]) => {
+      const gl = window.tf3dGl(), data = (id) => { const s = gl.getSource(id), d = s && s.serialize && s.serialize().data; return (d && d.features) || []; };
+      const pins = data("pindots"), near = (f) => Math.abs(f.geometry.coordinates[1] - v.lat) < 0.2 && Math.abs(f.geometry.coordinates[0] - v.lon) < 0.2;
+      const onPoint = (f) => pts.some((q) => Math.abs(q[0] - f.geometry.coordinates[0]) < 1e-5 && Math.abs(q[1] - f.geometry.coordinates[1]) < 1e-5);
+      // A hut with its big house pin must not show its small pin too (no doubles on screen).
+      const big = [];
+      window.tfLeaflet.eachLayer((l) => { const h = l instanceof window.L.Marker && l.options.icon && l.options.icon.options.html; if (h && /sk-hutpin/.test(String(h))) { const a = l.getLatLng(); big.push([a.lng, a.lat]); } });
+      // (on the flat map, whose small pins go to both 3D maps: the 3D copy holds only those near the view)
+      const at = (q, a) => Math.abs(q[0] - a.lng) < 1e-6 && Math.abs(q[1] - a.lat) < 1e-6;
+      let twice = 0;
+      window.tfLeaflet.eachLayer((l) => { if (l instanceof window.L.CircleMarker && l.options.pin3d && l.options.pin3d.i === "hut" && l.options.fillOpacity > 0 && big.some((q) => at(q, l.getLatLng()))) twice++; });
+      return { pins: pins.filter(near).length, noPic: pins.filter((f) => !gl.hasImage(f.properties.im)).length, dots: data("dots").filter(onPoint).length, layer: !!gl.getLayer("pindots"), big: big.length, twice };
+    }, [JP_VIEW, flat.map((m) => m.ll)]);
+    if (g.twice) problems.push(`${g.twice} of ${g.big} huts show their small pin under their house pin`);
+    if (!g.layer) problems.push("website 3D: no pins layer");
+    if (g.pins < camper + snow) problems.push(`website 3D: ${g.pins} pins for ${camper + snow} points`);
+    if (g.noPic) problems.push(`website 3D: ${g.noPic} pins with no picture`);
+    if (g.dots) problems.push(`website 3D: ${g.dots} points still drawn as plain dots`);
+  } catch (e) { problems.push(String(e.message || e).split("\n")[0].slice(0, 160)); }
+  finally { await page.screenshot({ path: join(OUT, "ski-japan-pins.png") }).catch(() => {}); await p.ctx.close(); }
+  results.push({ sport: "ski", step, ok: !problems.length, note: problems.join(" · "), shot: "ski-japan-pins.png" });
+  console.log(`${problems.length ? "✗" : "✓"} Skiing: ${step}${problems.length ? "\n    " + problems.join("\n    ") : ""}`);
 }
 // The same huts on the computer and the phones (alex 2026-12-10, Skiing 3D at Rogers Pass: "some cabin dont show on my
 // computer but on my phone yes", then "Make sure we see the same info on both all the time"). The house pins were drawn
@@ -6001,6 +6132,7 @@ await sentryPrivateCheck().catch((e) => results.push({ sport: "app", step: "Cras
 await frenchTurnsCheck().catch((e) => results.push({ sport: "moto", step: "French: turns, the voice, decimals and colons", ok: false, note: String(e.message || e).slice(0, 200), shot: "" }));
 await huntAlarmClockCheck().catch((e) => results.push({ sport: "app", step: "iPhone app: Hunting alarms follow the spot and the clock change", ok: false, note: String(e.message || e).slice(0, 200), shot: "" }));
 for (const pf of ["ios", "android"]) await huntAlarmsCheck(pf).catch((e) => results.push({ sport: "app", step: `${pf === "ios" ? "iPhone" : "Android"} app: Hunting alarms ring with the app closed`, ok: false, note: String(e.message || e).slice(0, 200), shot: "" }));
+await japanPinsCheck().catch((e) => results.push({ sport: "ski", step: "Skiing in Japan: camper stops, snow stations and huts are pins, never plain dots", ok: false, note: String(e.message || e).slice(0, 200), shot: "" }));
 await hutParityCheck().catch((e) => results.push({ sport: "app", step: "Website and iPhone app: the same hut pins on the 3D map, all the way to the far ground", ok: false, note: String(e.message || e).slice(0, 200), shot: "" }));
 for (const kind of ["ios", "iosu", "android", "web"]) await appBuild(kind);
 }
@@ -6560,7 +6692,7 @@ for (const file of ["index.html", "ride.html", "usage.html"]) {
 // there, so the check would notice if they were renamed). Places picked for being large and lasting.
 const CLOSED = {
   fish: { api: "tfFish", card: "#fsSpot", stop: ".fs-stop", head: "No fishing here", inside: [50.2339, -124.6946, "East Redonda Island Ecological Reserve"],
-    outside: [49.9, -123.0, "Garibaldi area"], after: "#fsLand, #fsBait, #fsWater", invite: ".tp-place-go, .tp-addto", empty: ["#fsBait", "#fsWater"] },
+    outside: [49.9, -123.0, "Garibaldi area"], after: "#fsLand, #fsBait, #fsWater", invite: ".tp-place-go, .tp-addto, .fs-routebtn", empty: ["#fsBait", "#fsWater"] },
   hunt: { api: "tfHunt", card: "#hnSpot", stop: ".hn-stop", head: "No hunting here", inside: [51.40, -116.55, "Yoho National Park"],
     outside: [50.5, -122.5, "Lillooet area"], after: ".hn-zone, .hn-chips", invite: ".tp-place-go, .tp-addto, .hn-chip.hn-season" },
   moto: { api: "tfMoto", card: "#motoPane", stop: ".mt-stop", head: "Riding restricted here", inside: [51.40, -116.55, "Yoho National Park"],
@@ -6654,6 +6786,81 @@ async function fishShutCheck() {
     if (r.trip) throw new Error("Alta Lake's card on Dec 10 still shows Plan a fishing trip here");
     if (r.bait.trim()) throw new Error("Alta Lake's card on Dec 10 still shows What to use");
     if (/Alta Lake/.test(r.today)) throw new Error("Where to fish today lists Alta Lake on Dec 10");
+  }, 300);
+  // Fable bug hunt 2026-12-11 (no one had seen these yet; each failed on main before its fix):
+  // A1 a closure over new year ("No Fishing Dec 1-Mar 31") read as over on its last day, Mar 31. B2 "Northern Pikeminnow"
+  // got pike picks, "Rainbow Smelt" rainbow trout picks, "Speckled Dace" brook trout picks. B3 a water within 50 to 150 km
+  // of a big lake or river got that water's forage note (Rice Lake: Lake Ontario's alewife; a Fraser Valley lake: the
+  // Fraser's eulachon). B4 Nova Scotia's cod season, "3rd Sat of June to Labour Day", showed "Open now" from June 15, and
+  // Newfoundland's Saturday-to-Monday season on weekdays. C1 the rating's first star turned into a line icon, so 2 of 5
+  // read as outline, star, outline. C3 Lillooet, Williams Lake and Prince George got the coast's hatch chart.
+  await step(p, "cards", "Fishing: last day of a closure, fish picks, local notes, sea seasons, stars, hatch region", async () => {
+    const r = await page.evaluate(async () => {
+      const T = window.tfFish.trip, B = window.tfFishBait, day = (d) => new Date(d + "T19:00:00Z");
+      const box = document.createElement("div"); document.getElementById("fishPane").appendChild(box);
+      box.innerHTML = T.stars ? T.stars(2) : "";
+      await new Promise((ok) => setTimeout(ok, 400));
+      const out = { hooks: !!(T.seaOpen && T.hatchRegion && T.stars && B && B.local),
+        last: !!T.bcShut("No Fishing Dec 1-Mar 31", day("2027-03-31")), after: !!T.bcShut("No Fishing Dec 1-Mar 31", day("2027-04-01")), first: !!T.bcShut("No Fishing Dec 1-Mar 31", day("2026-12-01")),
+        junk: B.fishKeys(["Northern Pikeminnow", "Northern Pike Minnow", "Rainbow Smelt", "Speckled Dace", "Quillback Carpsucker", "Atlantic Herring"]).join(), real: B.fishKeys(["Northern Pike", "Rainbow Trout", "Speckled Trout", "Common Carp"]).join(),
+        rice: B.local(44.3, -78.3, "Rice Lake", "lake"), ont: B.local(43.7, -77.9, "Lake Ontario", "lake"), valley: B.local(49.22, -122.6, "Whonnock Lake", "lake"), fraser: B.local(49.2, -122.5, "Fraser River", "river"),
+        noName: B.local(43.7, -77.9, "", "lake"), kamLake: B.local(50.6, -120.4, "Jacko Lake", "lake"), kamRiver: B.local(50.68, -120.35, "Thompson River", "river"),
+        cod: [["2026-06-17", false], ["2026-06-20", true], ["2026-09-07", true], ["2026-09-08", false], ["2027-06-18", false], ["2027-06-19", true]].filter(([d, w]) => T.seaOpen("marW", 1, d + "T16:00:00") !== w).map((x) => x[0]).join(),
+        nl: [["2026-07-08", false], ["2026-07-11", true], ["2026-07-13", true], ["2026-09-22", true]].filter(([d, w]) => T.seaOpen("nlSW", 0, d + "T16:00:00") !== w).map((x) => x[0]).join(),
+        // Round 2: C7 a gauge's days-old last reading was shown as its flow now; C12 "Sea 8°" at a lake 40 km inland, 271 m up.
+        old: T.stale ? [T.stale(new Date(Date.now() - 3 * 86400e3).toISOString()), T.stale(new Date(Date.now() - 3600e3).toISOString())].join() : "missing",
+        sea: T.atSea ? [T.atSea({ elevation: 271 }, 50.1145, -122.9795), T.atSea({ elevation: 0 }, 50.1145, -122.9795), T.atSea({}, 50.1145, -122.9795)].join() : "missing",
+        // C8: two waters with one name in a region (Deer Lake in units 2-8 and 2-18): the card showed both lakes' rules.
+        deer: T.bcMine ? (await T.bcMine([["DEER LAKE", "2-8", ["a"]], ["DEER LAKE", "2-18", ["b"]]], 49.2365, -122.972)).map((x) => x[1]).join() : "missing",
+        deerFar: T.bcMine ? (await T.bcMine([["DEER LAKE", "2-8", ["a"]], ["DEER LAKE", "2-18", ["b"]]], 60, -100)).length : "missing",
+        stars: [box.querySelectorAll("svg").length, (box.textContent.match(/★/g) || []).length],
+        reg: [[53.9, -122.75, "west"], [50.69, -121.94, "west"], [52.13, -122.14, "west"], [50.67, -120.33, "west"], [50.12, -122.95, "coast"], [49.7, -123.15, "coast"], [49.38, -121.44, "coast"], [54.52, -128.6, "coast"], [49.2, -123.1, "coast"]]
+          .filter(([a, b, w]) => T.hatchRegion(a, b) !== w).map((x) => `${x[0]},${x[1]}`).join("; ") };
+      box.remove();
+      return out;
+    });
+    if (!r.hooks) throw new Error("the test hooks are missing (tfFish.trip.seaOpen, hatchRegion, stars or tfFishBait.local)");
+    if (!r.last || r.after || !r.first) throw new Error(`"No Fishing Dec 1-Mar 31": closed on Dec 1 ${r.first}, on Mar 31 ${r.last}, on Apr 1 ${r.after}; wanted true, true, false`);
+    if (r.junk !== "smelt") throw new Error(`pikeminnow, smelt, dace, carpsucker and sea herring read as: ${r.junk || "(none)"}; wanted only smelt`);
+    if (["brook", "pike", "rainbow", "carp"].some((k) => !r.real.split(",").includes(k))) throw new Error(`pike, rainbow trout, speckled trout and carp read as: ${r.real}`);
+    if (r.rice || r.valley || r.noName || r.kamRiver) throw new Error(`a local forage note on the wrong water: Rice Lake "${r.rice}", Whonnock Lake "${r.valley}", no name "${r.noName}", Thompson River "${r.kamRiver}"`);
+    if (r.ont !== "Lake Ontario" || r.fraser !== "the lower Fraser" || r.kamLake !== "the Kamloops lakes") throw new Error(`a water lost its own forage note: Lake Ontario "${r.ont}", Fraser River "${r.fraser}", Jacko Lake "${r.kamLake}"`);
+    if (r.cod) throw new Error(`Nova Scotia cod (3rd Sat of June to Labour Day) reads wrong on ${r.cod}`);
+    if (r.nl) throw new Error(`Newfoundland south and west cod (Sat to Mon) reads wrong on ${r.nl}`);
+    if (r.stars[0] || r.stars[1] !== 5) throw new Error(`a 2 of 5 rating draws ${r.stars[0]} line icon(s) and ${r.stars[1]} stars; wanted 0 and 5`);
+    if (r.reg) throw new Error(`hatch chart region wrong at ${r.reg}`);
+    if (r.deer !== "2-8" || r.deerFar !== 2) throw new Error(`Deer Lake in Burnaby (unit 2-8) got the lines of unit(s) ${r.deer}; a spot with no unit kept ${r.deerFar} of 2 lines`);
+    if (r.old !== "true,false") throw new Error(`a 3-day-old and a 1-hour-old gauge reading read as old: ${r.old}; wanted true,false`);
+    if (r.sea !== "false,true,true") throw new Error(`sea numbers at 271 m, at 0 m and with no height: ${r.sea}; wanted false,true,true`);
+  }, 300);
+  // B1: far out (zoom 7, where the gauges layer starts) no readings were asked for at all, so every gauge was grey; and a
+  // busy view has more readings than one answer holds (10,000), which left some gauges without theirs.
+  await step(p, "cards", "Fishing: river gauges get readings far out, page by page", async () => {
+    const asked = [];
+    await page.route(/api\.weather\.gc\.ca\/collections\/hydrometric-realtime\/items/, (rt) => {
+      const u = new URL(rt.request().url()); asked.push(u.search);
+      const off = +(u.searchParams.get("offset") || 0);
+      rt.fulfill({ contentType: "application/json", headers: { "access-control-allow-origin": "*" }, body: JSON.stringify({ numberMatched: 10001, numberReturned: 1,
+        features: [{ properties: { STATION_NUMBER: off ? "TESTPAGE2" : "TESTPAGE1", DATETIME: "2026-12-10T18:00:00Z", LEVEL: 1, DISCHARGE: 5 } }] }) });
+    });
+    // A new device has the River flow gauges layer off (2026-12-12): Today and the bite estimate still need the flow near
+    // the spot (main's phone check went red when this step met that change: no readings were asked for at all).
+    await page.evaluate(() => { const b = document.querySelector('#fsLayerList [data-k="gauges"]'); if (b && b.checked) { b.checked = false; b.dispatchEvent(new Event("change", { bubbles: true })); } window.tfFish.spot(50.1127, -122.9822, "Alta Lake"); });
+    let t0 = Date.now();
+    while (!asked.length && Date.now() - t0 < 12_000) await wait(250);
+    if (!asked.length) throw new Error("with the River flow gauges layer off, no readings were asked for around the spot (Today and the bite estimate have no river flow)");
+    const sb = (new URLSearchParams(asked[0]).get("bbox") || "").split(",").map(Number);
+    if (!(sb[2] - sb[0] < 3 && sb[3] - sb[1] < 2)) throw new Error(`with the layer off the readings box is ${(sb[2] - sb[0]).toFixed(1)}° by ${(sb[3] - sb[1]).toFixed(1)}°; wanted only the spot's surroundings`);
+    await wait(1500);
+    asked.length = 0;
+    await page.evaluate(() => { const b = document.querySelector('#fsLayerList [data-k="gauges"]'); if (b && !b.checked) { b.checked = true; b.dispatchEvent(new Event("change", { bubbles: true })); } window.tfLeaflet.setView([50.1, -122.9], 7, { animate: false }); });
+    t0 = Date.now();
+    while (asked.length < 2 && Date.now() - t0 < 12_000) await wait(250);
+    await page.unroute(/api\.weather\.gc\.ca\/collections\/hydrometric-realtime\/items/);
+    if (!asked.length) throw new Error("at zoom 7 with River flow gauges on, no readings were asked for");
+    if (!asked.some((q) => /offset=10000/.test(q))) throw new Error("10,001 readings in view but the second page was never asked for");
+    const bb = (new URLSearchParams(asked[0]).get("bbox") || "").split(",").map(Number);
+    if (!(bb[2] - bb[0] <= 16.01 && bb[3] - bb[1] <= 11.01)) throw new Error(`the readings box is ${(bb[2] - bb[0]).toFixed(1)}° by ${(bb[3] - bb[1]).toFixed(1)}°; wanted 16 by 11 at most`);
   }, 300);
   await step(p, "cards", "Fishing: the same lake in July shows its trip button", async () => {
     await page.clock.setFixedTime(new Date("2026-07-10T19:00:00Z"));

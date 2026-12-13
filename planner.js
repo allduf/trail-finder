@@ -1359,7 +1359,7 @@
   css.textContent = `
 /* The side panel stays while planning, so you can still look for trails (alex). On phones the bar takes the screen
    and 🔍 Find trails swaps it for the panel (plan-find) until ✎ Back to my route. */
-.app.planning .map-actions, .app.planning .first-tip { display: none !important; }
+.app.planning .map-actions { display: none !important; }
 .app.planning #map { cursor: crosshair; }
 body.planning:has(.app:not(.fullmap)) .plan-bar { left: 396px; }
 #planFind, #planBack { display: none; }

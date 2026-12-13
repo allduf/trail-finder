@@ -1,0 +1,1 @@
+On a computer, the website opens on its newest version after time away, instead of the copy saved on the last visit. ||| Sur un ordinateur, le site s'ouvre sur sa version la plus récente après une absence, plutôt que sur la copie enregistrée lors de la dernière visite.
