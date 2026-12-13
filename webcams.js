@@ -291,26 +291,27 @@ dialog.wc-dlg .wc-foot a { color: var(--accent); font-weight: 600; }
     im.addEventListener("load", () => { if (c.owner === "ns511" && im.naturalWidth === 540 && im.naturalHeight === 330) off(c, seq, "This highway camera is off right now.", { still: "" }); }, { once: true });
   }
   // Cams whose latest picture has a new name each time (alex 2026-10-28: the Brandywine cam), found when the cam opens.
-  // "pmsc:<cam>": Powder Mountain Snowmobile Club, one picture every 30 minutes in daylight, named by Whistler time
-  // (BB1_20260601120000.jpg); try the newest slots, going back one day at most. "viu:<station>": VIU's alpine weather
-  // stations, whose own list of pictures (open to other sites) ends with the newest one. "bigwhite:<cam>": Big White
-  // numbers each new picture (gemlake_124.jpg); the lift-status function reads the current names off their webcam page
-  // (names only, never the pictures). Until it answers, the cam's own "img" (an older picture) is shown, marked as older.
-  const PT = new Intl.DateTimeFormat("en-CA", { timeZone: "America/Vancouver", year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
-  const pacific = (d) => Object.fromEntries(PT.formatToParts(d).map((x) => [x.type, x.value]));
-  const tryImg = (u) => new Promise((ok) => { const im = new Image(); im.referrerPolicy = "no-referrer"; im.onload = () => ok(true); im.onerror = () => ok(false); im.src = u; });
+  // "pmsc:<cam>": Powder Mountain Snowmobile Club, named by the second their camera saved it on its own clock
+  // (BB1_20261213110544.jpg, alex 2026-12-13: the old guess at the name found nothing). "bigwhite:<cam>": Big White
+  // numbers each new picture (gemlake_124.jpg). For both, the lift-status function reads the current names off the
+  // owner's own webcam pages (names only, never the pictures). "viu:<station>": VIU's alpine weather stations, whose own
+  // list of pictures (open to other sites) ends with the newest one. Until an answer comes, the cam's own "img" (an older
+  // picture) is shown, marked as older.
   const when = (d) => d.toLocaleString([], { weekday: "short", month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
-  let camFiles = null;
+  const camFiles = {};
   async function latestOf(c) {
     const [kind, id] = c.feed.split(":");
-    if (kind === "bigwhite") {
+    if (kind === "bigwhite" || kind === "pmsc") {
       const acct = window.tfAccount;
       if (!acct || !acct.url) return null;
-      camFiles = camFiles || fetch(`${acct.url}/functions/v1/super-service?cams=bigwhite`, { cache: "no-store" }).then((r) => (r.ok ? r.json() : null)).catch(() => null);
-      const d = await camFiles;
-      if (!d || !d.cams || !d.cams.bigwhite) { camFiles = null; return null; }
-      const src = d.cams.bigwhite[id];
-      return src ? { src, refresh: true } : null;
+      // One answer serves every cam of that kind for 4 minutes (the function's own cache), then it is asked again.
+      if (!camFiles[kind] || Date.now() - camFiles[kind].t > 4 * 60000) camFiles[kind] = { t: Date.now(), p: fetch(`${acct.url}/functions/v1/super-service?cams=${kind}`, { cache: "no-store" }).then((r) => (r.ok ? r.json() : null)).catch(() => null) };
+      const d = await camFiles[kind].p;
+      const v = d && d.cams && d.cams[kind] ? d.cams[kind][id] : null, src = typeof v === "string" ? v : v && v.src;
+      if (!src) { camFiles[kind] = null; return null; }   // asked again next time (their site may be back)
+      const at = v && typeof v === "object" && v.at ? new Date(v.at) : null;
+      if (at && Date.now() - at > 36 * 3600000) return null;   // nothing new in the last day and a half
+      return { src, at: at && !isNaN(at) ? at : null, refresh: kind === "bigwhite" };
     }
     if (kind === "viu") {
       const list = await fetch(`https://www.viu-hydromet-wx.ca/webcam_images/get-images-variable.php?stnName=${encodeURIComponent(id)}`).then((r) => r.json());
@@ -319,20 +320,6 @@ dialog.wc-dlg .wc-foot a { color: var(--accent); font-weight: 600; }
       const t = last.match(/(\d{4})(\d\d)(\d\d)(\d\d)(\d\d)(\d\d)\.jpg$/);   // UTC
       return { src: "https://www.viu-hydromet-wx.ca/webcam_images/" + last, at: new Date(Date.UTC(+t[1], t[2] - 1, +t[3], +t[4], +t[5])) };
     }
-    if (kind === "pmsc") {
-      let d = new Date(Date.now() - 2 * 60000);
-      d.setUTCMinutes(d.getUTCMinutes() < 30 ? 0 : 30, 0, 0);   // Whistler is a whole number of hours from UTC
-      for (let tries = 0; tries < 26 && d > Date.now() - 36 * 3600000; d = new Date(d - 1800000)) {
-        const p = pacific(d), h = +p.hour;
-        if (h < 8 || h > 19) continue;   // no pictures at night
-        tries++;
-        // The file name ends with the second the club's camera saved it: usually :00, sometimes :01 (seen 2026-11-12).
-        const base = `https://pmsccams.com/Images/${id}/${id}_${p.year}${p.month}${p.day}${p.hour}${p.minute}`;
-        const hit = await Promise.all(["00", "01"].map((sec) => tryImg(base + sec + ".jpg").then((ok) => (ok ? base + sec + ".jpg" : ""))));
-        const src = hit.find(Boolean);
-        if (src) return { src, at: d };
-      }
-    }
     return null;
   }
   async function showLatest(c, seq) {
@@ -340,7 +327,7 @@ dialog.wc-dlg .wc-foot a { color: var(--accent); font-weight: 600; }
     try { got = await latestOf(c); } catch {}
     const box = boxFor(c, seq);
     if (!box) return;   // another cam opened meanwhile
-    const page = pageOf(c), at = dlg.querySelector(".wc-at");
+    const at = dlg.querySelector(".wc-at");
     if (at) delete at.dataset.st;
     if (got) {
       box.innerHTML = imgTag(c, got.refresh ? bust(got.src) : got.src);
@@ -349,7 +336,8 @@ dialog.wc-dlg .wc-foot a { color: var(--accent); font-weight: 600; }
       box.innerHTML = imgTag(c, bust(c.img), "older picture");
       if (at) at.textContent = "This may be an older picture: the newest is on their webcam page.";
     } else {
-      box.innerHTML = `<p>This camera hasn't sent a new picture in the last day.${c.season ? ` ${esc(c.season)}` : ""}${page ? `<br><a href="${esc(page)}" target="_blank" rel="noopener" style="color:#fff">Open their webcam page ↗</a>` : ""}</p>`;
+      // Their webcam page is the button under the picture: not repeated here (alex 2026-12-13 saw it twice).
+      box.innerHTML = `<p>This camera hasn't sent a new picture in the last day.${c.season ? ` ${esc(c.season)}` : ""}</p>`;
     }
   }
   function open(c) {
