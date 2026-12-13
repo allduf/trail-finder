@@ -41,6 +41,8 @@ const parts = joinDetails([
 eq(parts.length, 2, "two records");
 eq(detailWords(parts.find((p) => p.device === "me"), devs), "What crashed on your iPhone 15 Pro Max: EXC_BAD_ACCESS SIGSEGV · MapLibre+0x7a9f0 < App+0x1234", "iPhone record joined");
 eq(detailWords(parts.find((p) => p.device === "a1"), devs), "What crashed on a tester's Pixel 8: closed for low memory · on screen · 812 MB used", "Android record");
+// A later part whose start was in an earlier check isn't shown cut in two.
+eq(joinDetails([{ id: 9, device: "me", at: "2026-12-13T17:34:50Z", ms: 1, what: "Crash details 2/2:  < App+0x1234" }]).length, 0, "orphan part left out");
 // Nothing meant for us: no codes, no undefined.
 for (const p of [one, two]) if (/undefined|NaN|null|iPhone\d+,\d|·/.test(p.title + p.body)) { bad++; console.log("FAIL codes in: " + p.title + " / " + p.body); }
 if (bad) { console.log(`${bad} failed`); process.exit(1); }

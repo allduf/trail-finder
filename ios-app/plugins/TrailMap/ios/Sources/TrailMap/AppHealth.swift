@@ -19,7 +19,8 @@ import MetricKit
 // once, then cleared.
 // diags (alex 2026-12-13, after 3 Skiing 3D crashes with no TestFlight report): what crashed, from Apple's own crash
 // diagnostics (MetricKit, delivered by iOS when the app next opens): the exception, the signal and the first frames of
-// the crashed thread (binary name + offset, no names or places). Kept on the phone until the page has asked once.
+// the crashed thread (binary name + offset, no names or places). Kept on the phone until the page asks for them
+// (health({diags: true}), only with usage sharing on).
 // Nothing is sent anywhere from here: the page adds it to its own crash line (usage.js).
 enum AppHealth {
     private static let lock = NSLock()
@@ -79,7 +80,8 @@ enum AppHealth {
         if #available(iOS 13.0, *) { return Int(os_proc_available_memory() / (1024 * 1024)) }
         return 0
     }
-    static func now() -> [String: Any] {
+    // withDiags: the page asks for the crash records only when it can send them (usage sharing on); until then they stay.
+    static func now(withDiags: Bool = false) -> [String: Any] {
         lock.lock()
         defer { lock.unlock() }
         let r: [String: Any] = ["started": started, "warnings": warnings, "lastWarning": lastWarning, "freeAtWarning": freeAtWarning, "freeNow": freeMB(),
@@ -87,7 +89,7 @@ enum AppHealth {
         lastCrash = 0; lastCrashWarning = 0; lastCrashFree = 0
         var out = r
         let d = UserDefaults.standard
-        if let diags = d.array(forKey: DIAGS) as? [[String: Any]], !diags.isEmpty { out["diags"] = diags; d.removeObject(forKey: DIAGS) }
+        if withDiags, let diags = d.array(forKey: DIAGS) as? [[String: Any]], !diags.isEmpty { out["diags"] = diags; d.removeObject(forKey: DIAGS) }
         return out
     }
 
@@ -137,6 +139,8 @@ enum AppHealth {
             }
         }
         guard !found.isEmpty else { return }
+        lock.lock()   // MetricKit calls this on its own queue, often while the page asks now()
+        defer { lock.unlock() }
         let d = UserDefaults.standard
         let old = (d.array(forKey: DIAGS) as? [[String: Any]]) ?? []
         d.set(Array((old + found).suffix(5)), forKey: DIAGS)

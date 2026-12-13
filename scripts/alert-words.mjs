@@ -97,6 +97,7 @@ export function joinDetails(rows) {
     if (!m) continue;
     const part = m[1] ? +m[1] : 1, prev = out[out.length - 1];
     if (part > 1 && prev && prev.device === e.device && prev.next === part) { prev.text += m[3]; prev.next = part + 1; continue; }
+    if (part > 1) continue;   // a later part whose start came in an earlier run: not shown cut in two
     out.push({ device: e.device, at: e.at, ms: e.ms, text: m[3], next: part + 1 });
   }
   return out.map(({ next, ...d }) => d);

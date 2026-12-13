@@ -4034,8 +4034,12 @@ async function firstVisitCheck() {
 async function lateCrashCheck() {
   const vm = await import("node:vm");
   const src = await readFile(join(root, "usage.js"), "utf8");
-  const run = async (aliveAgo, health, raw) => {
-    const store = new Map([["tf:useAlive", String(Date.now() - aliveAgo)], ["tf:useCtx", "ski · native 3D · Map tab"], ["tf:useOn", "1"]]);
+  let asks = [];
+  const run = async (aliveAgo, health, raw, sharingOff) => {
+    const store = new Map([["tf:useAlive", String(Date.now() - aliveAgo)], ["tf:useCtx", "ski · native 3D · Map tab"], ...(sharingOff ? [] : [["tf:useOn", "1"]])]);
+    asks = [];
+    // As the apps: the crash records (diags) only when asked for with {diags: true}, then they are gone from the phone.
+    const answer = (o) => { asks.push(o); if (o && o.diags) return health; const { diags, ...rest } = health || {}; return rest; };
     const st = { getItem: (k) => (store.has(k) ? store.get(k) : null), setItem: (k, v) => store.set(k, String(v)), removeItem: (k) => store.delete(k) };
     const noop = () => {};
     const w = { localStorage: st, sessionStorage: { getItem: () => null, setItem: noop, removeItem: noop },
@@ -4048,7 +4052,7 @@ async function lateCrashCheck() {
       // As the apps' own bridge gives it: Capacitor.Plugins only, no registerPlugin (that comes with Capacitor's npm
       // package, which the site doesn't load). A stand-in with registerPlugin hid that health() was never asked
       // (alex's crash alert 2026-12-06, 6:15 PM: the line couldn't say whether the page or the whole app restarted).
-      Capacitor: { isNativePlatform: () => true, getPlatform: () => "ios", Plugins: { TrailMap: { health: () => Promise.resolve(health) } } } };
+      Capacitor: { isNativePlatform: () => true, getPlatform: () => "ios", Plugins: { TrailMap: { health: (o) => Promise.resolve(answer(o)) } } } };
     w.window = w;
     vm.runInNewContext(src, w);
     for (let i = 0; i < 5; i++) await new Promise((r) => setImmediate(r));
@@ -4080,6 +4084,9 @@ async function lateCrashCheck() {
     if (!lines.length) problems.push("the phone's own crash record (health().diags) isn't sent");
     else if (lines.some((l) => l.length > 120)) problems.push("a crash details line is longer than the 120 characters the server keeps");
     else if (lines.map((l) => l.replace(/^Crash details(?: \d+\/\d+)?: /, "")).join("") !== long.slice(0, 300)) problems.push(`the crash details parts don't add up to the record: ${lines.join(" | ")}`);
+    // With sharing off, the records stay on the phone (asked without diags) for when the person taps Share.
+    await run(120e3, { started: now - 1000, lastCrash: now - 125e3, diags: [{ at: now - 125e3, text: long }] }, true, true);
+    if (asks.some((o) => o && o.diags)) problems.push("the phone's crash records are asked for (and so dropped from the phone) while usage sharing is off");
   }
   // The place is kept as soon as the sport or the tab shows a change, not at the next 5 s (alex 2026-12-06: the crash
   // came 2 s after picking Skiing and its Ski tab, and the alert read "MTB · Trails tab"), and only after the page's own

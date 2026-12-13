@@ -287,7 +287,7 @@ public class TrailMapPlugin extends Plugin {
     // health(): whether this app process outlived the page, and Android's low-memory calls (AppHealth.java), for usage.js's crash line.
     @PluginMethod
     public void health(PluginCall call) {
-        call.resolve(AppHealth.now(getContext()));
+        call.resolve(AppHealth.now(getContext(), Boolean.TRUE.equals(call.getBoolean("diags", false))));
     }
 
     @Override public void load() { AppHealth.start(getContext()); }

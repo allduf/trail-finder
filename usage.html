@@ -1179,8 +1179,18 @@ section[data-panel] > h2:first-child { margin-top: 18px; }
       if (!(await setLabel(b.dataset.me, "Me"))) { who = null; try { localStorage.removeItem("tf:usageWho"); } catch {} paint(); }
     }));
 
-    const eg = new Map();
+    // The phone's crash records come in parts ("Crash details 1/3: ..."): shown as one line each, joined per device.
+    const errRows = [], cdOpen = new Map();
     for (const r of shown) if (r.kind === "error") {
+      const m = String(r.what || "").match(/^Crash details(?: (\d+)\/(\d+))?: ([\s\S]*)$/);
+      if (!m) { errRows.push(r); continue; }
+      const part = m[1] ? +m[1] : 1, o = cdOpen.get(r.device);
+      if (part > 1) { if (o && o.next === part) { o.r.what += m[3]; o.next++; } continue; }
+      const j = { ...r, what: `Crash details: ${m[3]}` };
+      errRows.push(j); cdOpen.set(r.device, { r: j, next: 2 });
+    }
+    const eg = new Map();
+    for (const r of errRows) {
       const k = `${r.page}: ${r.what}`, g = eg.get(k) || { n: 0, who: new Set(), last: r.at, v: null };
       g.n++; g.who.add(r.label || r.device.slice(0, 6)); g.last = r.at; if (r.ms > (g.v || 0)) g.v = r.ms; eg.set(k, g);
     }

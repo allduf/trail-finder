@@ -150,7 +150,9 @@ if (md) {
   const errWhat = newErrLines.length ? `${newErrLines.length} new error${newErrLines.length > 1 ? "s" : ""}` : "";
   const title = cp.title ? cp.title + (errWhat ? `, and ${errWhat}` : "") : errWhat ? `Trail Finder: ${errWhat}` : "Trail Finder: what crashed";
   const errFirst = errGroups.length ? errorWords(errGroups[0], devs) : "";
-  const what = details.length ? detailWords(details[0], devs) + (details.length > 1 ? ` (and ${details.length - 1} more)` : "") : "";
+  // The record from the phone the first restart names, when it sent one.
+  const d0 = (restarts[0] && details.find((d) => d.device === restarts[0].device)) || details[0];
+  const what = d0 ? detailWords(d0, devs) + (details.length > 1 ? ` (and ${details.length - 1} more)` : "") : "";
   const r = await adminPush({ title, body: [cp.body, what, errFirst, "More on the usage page, Problems tab."].filter(Boolean).join("\n"), tag: `tf-alert-${top}`, url: "https://trailfinderapp.ca/usage.html" });
   // Nothing got through because of a passing problem (network, Apple or Google busy): keep the mark, so the next check
   // tries again (the 30-line cap keeps it short). A phone that can't get them at all doesn't hold the mark back.

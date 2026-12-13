@@ -31,7 +31,7 @@ import java.util.List;
 // cleared. Same as AppHealth.swift.
 // diags (alex 2026-12-13, after 3 Skiing 3D crashes with no report): why the app's last runs ended, from Android's own
 // exit records (Android 11+): the reason (crash, native crash, low memory, killed...), whether it was on screen, its
-// memory then and Android's short description. Each one given once (the last one given is kept on the phone).
+// memory then and Android's short description. Each one given once, only when the page asks (usage sharing on).
 // Nothing is sent anywhere from here: the page adds it to its own crash line (usage.js). TrailMap.health() returns it.
 final class AppHealth {
     private AppHealth() {}
@@ -100,7 +100,7 @@ final class AppHealth {
             return (int) (m.availMem / (1024 * 1024));
         } catch (Exception e) { return 0; }
     }
-    static synchronized JSObject now(Context ctx) {
+    static synchronized JSObject now(Context ctx, boolean withDiags) {
         JSObject r = new JSObject();
         r.put("started", started);
         r.put("warnings", warnings);
@@ -111,8 +111,8 @@ final class AppHealth {
         r.put("lastCrashWarning", lastCrashWarning);
         r.put("lastCrashFree", lastCrashFree);
         lastCrash = 0; lastCrashWarning = 0; lastCrashFree = 0;
-        JSArray d = diags(ctx);
-        if (d.length() > 0) r.put("diags", d);
+        // The crash records only when the page can send them (usage sharing on); until then they stay new.
+        if (withDiags) { JSArray d = diags(ctx); if (d.length() > 0) r.put("diags", d); }
         return r;
     }
     // The app's exits since the last one given that weren't ordinary (a person closing it, an app update): newest first.
@@ -131,8 +131,12 @@ final class AppHealth {
                 newest = Math.max(newest, e.getTimestamp());
                 String why = reason(e.getReason());
                 if (why == null) continue;
+                boolean onScreen = e.getImportance() <= ActivityManager.RunningAppProcessInfo.IMPORTANCE_FOREGROUND;
+                // Android closes apps in the background for memory all the time, and some phones log a swipe-away as a
+                // signal: neither is a crash unless the app was on screen.
+                if (!onScreen && (e.getReason() == ApplicationExitInfo.REASON_LOW_MEMORY || e.getReason() == ApplicationExitInfo.REASON_SIGNALED)) continue;
                 StringBuilder t = new StringBuilder(why);
-                t.append(e.getImportance() <= ActivityManager.RunningAppProcessInfo.IMPORTANCE_FOREGROUND ? " · on screen" : " · in the background");
+                t.append(onScreen ? " · on screen" : " · in the background");
                 if (e.getPss() > 0) t.append(" · ").append(e.getPss() / 1024).append(" MB used");
                 if (e.getDescription() != null && !e.getDescription().isEmpty()) t.append(" · ").append(e.getDescription().length() > 70 ? e.getDescription().substring(0, 70) : e.getDescription());
                 JSObject o = new JSObject();
