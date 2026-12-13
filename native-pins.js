@@ -123,6 +123,9 @@
   function pins() {
     // (and all the ground a tilted native map shows, as the computer's 3D map: index.html tfSeen)
     const out = [], near = window.tfSeen ? window.tfSeen(2) : map.getBounds().pad(2), given = new Set();
+    // (a pin not sent this time, such as one now hidden in a group, is no longer found by its old spot: a tap on its
+    // group's pin opened that pin's card instead)
+    for (const l of hits) l._tfSent = null;
     hits = []; paneHidden.clear();
     map.eachLayer((l) => {
       const circ = canvasPin(l);

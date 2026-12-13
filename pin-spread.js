@@ -199,6 +199,17 @@
       }
       shown.push({ g, sig: key });
     }
+    // Pins that don't touch but whose 40 px tap areas would: each taps only to its own edge, so a tap on one pin's
+    // picture never opens the other (drawn later, on top).
+    const TAP = 40;
+    items.forEach((a, i) => {
+      if (want[i]) return;
+      for (let j = 0; j < items.length; j++) {
+        if (j === i || (want[j] && want[j].hide)) continue;
+        const b = items[j];
+        if (Math.abs(a.x - b.x) < TAP && Math.abs(a.y - b.y) < TAP) { want[i] = { near: true }; break; }
+      }
+    });
     return { want, shown };
   }
   window.tfPinLayout = layout;

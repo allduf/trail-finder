@@ -4102,8 +4102,8 @@
         if (el.style.visibility === "hidden") { el.classList.remove("tf-crowd"); continue; }
         const q = (pin || el).getBoundingClientRect();
         if (!q.width) continue;
-        if (pin) { const t = el.tfT || [0, 0]; items.push({ el, x: (q.left + q.right) / 2 - cr.left - t[0], y: (q.top + q.bottom) / 2 - cr.top - t[1], w: q.width, h: q.height, on: n === 99 }); }
-        else labels.push({ el, n, r: { left: q.left, right: q.right, top: q.top, bottom: q.bottom } });   // (plain numbers: compared pin against pin below)
+        if (pin && window.tfPinLayout) { const t = el.tfT || [0, 0]; items.push({ el, x: (q.left + q.right) / 2 - cr.left - t[0], y: (q.top + q.bottom) / 2 - cr.top - t[1], w: q.width, h: q.height, on: n === 99 }); }
+        else labels.push({ el, n: n || 1, r: { left: q.left, right: q.right, top: q.top, bottom: q.bottom } });   // (plain numbers: compared pin against pin below)
       }
       for (const l of pinLayers) {
         const o = l.options;
@@ -4122,7 +4122,12 @@
           const t = it.el.tfT || [0, 0];
           if (t[0] !== d[0] || t[1] !== d[1]) { it.el.style.translate = d[0] || d[1] ? `${d[0]}px ${d[1]}px` : ""; it.el.tfT = d; }
           it.el.classList.toggle("tf-crowd", !!(w && w.hide));
-        } else if (w) { next.set(it.l, w); gs += L.stamp(it.l) + (w.hide ? "h" : d.join(",")) + ";"; }
+        } else if (w) {
+          // (sent again only when a pin is hidden, shown or moved by 3 px or more: not at every step of a tilt)
+          const was = pinState.get(it.l), wd = was && was.shift ? [Math.round(was.shift.dx), Math.round(was.shift.dy)] : null;
+          const keep = wd && !w.hide && !was.hide && Math.abs(wd[0] - d[0]) < 3 && Math.abs(wd[1] - d[1]) < 3;
+          next.set(it.l, keep ? was : w); gs += L.stamp(it.l) + (w.hide ? "h" : keep ? wd.join(",") : d.join(",")) + ";";
+        }
         if (!(w && w.hide)) kept.push({ r: { left: cr.left + it.x + d[0] - it.w / 2, right: cr.left + it.x + d[0] + it.w / 2, top: cr.top + it.y + d[1] - it.h / 2, bottom: cr.top + it.y + d[1] + it.h / 2 } });
       });
       pinState = next;
