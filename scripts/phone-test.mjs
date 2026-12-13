@@ -3285,8 +3285,10 @@ async function sportRun(sport, dev) {
           for (let i = 0; i < 20 && !document.getElementById("sb-permit-nb"); i++) await W(150);
           const nb = ((document.getElementById("sb-permit-nb") || {}).textContent || "").replace(/\s+/g, " "), first = (document.querySelector("#sbBody > *") || {}).id || "";
           // Saint John is New Brunswick (it came out as Nova Scotia), and the US has no Canadian permit (Seattle showed one).
-          const permitAt = async (ll) => { window.tfLeaflet.setView(ll, 10, { animate: false }); card.open = false; await W(50); card.open = true; await W(300); return ((document.querySelector("#sbBody .sb-permit") || {}).id || ""); };
-          const sj = await permitAt([45.27, -66.06]), sea = await permitAt([47.6, -122.3]);
+          // (Up to 2 s for the card to draw again: with the real parks file it can draw a second time once that's in.)
+          const permitAt = async (ll, want) => { window.tfLeaflet.setView(ll, 10, { animate: false }); card.open = false; await W(50); card.open = true;
+            let id = ""; for (let i = 0; i < 20; i++) { await W(100); id = (document.querySelector("#sbBody .sb-permit") || {}).id || ""; if (id === want && i >= 2) break; } return id; };
+          const sj = await permitAt([45.27, -66.06], "sb-permit-nb"), sea = await permitAt([47.6, -122.3], "");
           if (el) window.tfLeaflet.setView([46.09, -64.78], 10, { animate: false });
           return el ? { text: el.textContent, buy: el.querySelectorAll(".sb-buy a").length, pins, old, sp, nb, first, sj, sea } : { text: "", buy: 0, pins, old, sp, nb, first, sj, sea };
         });
