@@ -66,11 +66,16 @@ final class NativePins implements NativeLayer {
         addPictures(style);
         SymbolLayer l = new SymbolLayer(LAYER, SOURCE).withProperties(
             PropertyFactory.iconImage(coalesce(get("pk"), get("img"))),
-            PropertyFactory.iconAllowOverlap(false),
+            // Pins are never hidden for touching another pin or a name (alex 2026-12-13, two recordings at Brandywine: the
+            // club's pin showed only zoomed right in, hidden by the webcam pin's name, which takes room even while it is
+            // see-through below zoom 13): the page keeps pins apart (pin-spread.js), and a name that doesn't fit is the
+            // one left out (textOptional).
+            PropertyFactory.iconAllowOverlap(true),
             PropertyFactory.iconPitchAlignment(Property.ICON_PITCH_ALIGNMENT_VIEWPORT),
             PropertyFactory.iconRotationAlignment(Property.ICON_ROTATION_ALIGNMENT_VIEWPORT),
             PropertyFactory.symbolSortKey(get("r")),
-            PropertyFactory.textField(get("n")),
+            // The name only from zoom 13, where it shows (a see-through name still took room and pushed other pins out).
+            PropertyFactory.textField(step(zoom(), literal(""), stop(13, get("n")))),
             PropertyFactory.textFont(new String[] { "Noto Sans Bold" }),
             PropertyFactory.textSize(12f),
             PropertyFactory.textOptional(true),   // a name that doesn't fit is left out, the pin stays
@@ -112,6 +117,17 @@ final class NativePins implements NativeLayer {
     public boolean tapped(Feature f, TrailMapScreen screen) {
         int i = TrailMapScreen.num(f, "i");
         if (i < 0) return false;
+        // A group's pin (pins close together, the page's pin-spread.js; alex 2026-12-13): the camera flies in to its pins'
+        // box (gb: south, west, north, east), where they come apart. Pins on one spot (a box too small to fly into) show
+        // the card: its Details opens them in a ring on the page. As the iPhone.
+        String gb = TrailMapScreen.str(f, "gb");
+        if (!gb.isEmpty()) {
+            String[] v = gb.split(",");
+            if (v.length == 4) try {
+                double s = Double.parseDouble(v[0].trim()), w = Double.parseDouble(v[1].trim()), n = Double.parseDouble(v[2].trim()), e = Double.parseDouble(v[3].trim());
+                if (Math.max(n - s, e - w) > 0.0002) { screen.fly(new LatLng(s, w), new LatLng(n, e)); return true; }
+            } catch (NumberFormatException ignored) {}
+        }
         String name = TrailMapScreen.str(f, "n");
         LatLng at = f.geometry() instanceof Point
             ? new LatLng(((Point) f.geometry()).latitude(), ((Point) f.geometry()).longitude()) : null;

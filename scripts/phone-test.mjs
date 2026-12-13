@@ -3256,8 +3256,19 @@ async function sportRun(sport, dev) {
           const old = [...document.querySelectorAll(".sk-pin")].filter((e) => /\u2744/.test(e.textContent)).length;
           // 2026-12-13 (alex): Mount Sproatt's provincial trail fee, with Recreation Sites and Trails BC as its source.
           const sp = ((document.getElementById("sb-sproatt") || {}).textContent || "").replace(/\s+/g, " ");
-          return el ? { text: el.textContent, buy: el.querySelectorAll(".sb-buy a").length, pins, old, sp } : { text: "", buy: 0, pins, old, sp };
+          // 2026-12-13 (alex "Yes"): outside BC the card leads with that province's trail permit, BC's clubs folded.
+          window.tfLeaflet.setView([46.09, -64.78], 10, { animate: false });
+          const card = document.getElementById("sbCard"); card.open = false; await W(50); card.open = true;
+          for (let i = 0; i < 20 && !document.getElementById("sb-permit-nb"); i++) await W(150);
+          const nb = ((document.getElementById("sb-permit-nb") || {}).textContent || "").replace(/\s+/g, " "), first = (document.querySelector("#sbBody > *") || {}).id || "";
+          // Saint John is New Brunswick (it came out as Nova Scotia), and the US has no Canadian permit (Seattle showed one).
+          const permitAt = async (ll) => { window.tfLeaflet.setView(ll, 10, { animate: false }); card.open = false; await W(50); card.open = true; await W(300); return ((document.querySelector("#sbBody .sb-permit") || {}).id || ""); };
+          const sj = await permitAt([45.27, -66.06]), sea = await permitAt([47.6, -122.3]);
+          if (el) window.tfLeaflet.setView([46.09, -64.78], 10, { animate: false });
+          return el ? { text: el.textContent, buy: el.querySelectorAll(".sb-buy a").length, pins, old, sp, nb, first, sj, sea } : { text: "", buy: 0, pins, old, sp, nb, first, sj, sea };
         });
+        if (t.first !== "sb-permit-nb" || !/Seasonal \$330/.test(t.nb) || !/\(Snowmobile NB's page, prices checked/.test(t.nb)) throw new Error(`Moncton: first block ${t.first}, permit reads: ${t.nb.slice(0, 200)}`);
+        if (t.sj !== "sb-permit-nb" || t.sea) throw new Error(`permit under the map: Saint John "${t.sj}" (New Brunswick expected), Seattle "${t.sea}" (none expected)`);
         if (!/\$30 per snowmobile/.test(t.sp) || !/\(Recreation Sites and Trails BC, prices checked/.test(t.sp)) throw new Error(`Mount Sproatt's card reads: ${t.sp.slice(0, 240)}`);
         if (t.pins < 20 || t.old) throw new Error(`club staging pins: ${t.pins} sled pins (20 or more expected), ${t.old} old snowflake squares`);
         const s = t.text.replace(/\s+/g, " ");
@@ -4081,8 +4092,12 @@ async function firstVisitCheck() {
 async function lateCrashCheck() {
   const vm = await import("node:vm");
   const src = await readFile(join(root, "usage.js"), "utf8");
-  const run = async (aliveAgo, health) => {
-    const store = new Map([["tf:useAlive", String(Date.now() - aliveAgo)], ["tf:useCtx", "ski · native 3D · Map tab"], ["tf:useOn", "1"]]);
+  let asks = [];
+  const run = async (aliveAgo, health, raw, sharingOff) => {
+    const store = new Map([["tf:useAlive", String(Date.now() - aliveAgo)], ["tf:useCtx", "ski · native 3D · Map tab"], ...(sharingOff ? [] : [["tf:useOn", "1"]])]);
+    asks = [];
+    // As the apps: the crash records (diags) only when asked for with {diags: true}, then they are gone from the phone.
+    const answer = (o) => { asks.push(o); if (o && o.diags) return health; const { diags, ...rest } = health || {}; return rest; };
     const st = { getItem: (k) => (store.has(k) ? store.get(k) : null), setItem: (k, v) => store.set(k, String(v)), removeItem: (k) => store.delete(k) };
     const noop = () => {};
     const w = { localStorage: st, sessionStorage: { getItem: () => null, setItem: noop, removeItem: noop },
@@ -4095,11 +4110,12 @@ async function lateCrashCheck() {
       // As the apps' own bridge gives it: Capacitor.Plugins only, no registerPlugin (that comes with Capacitor's npm
       // package, which the site doesn't load). A stand-in with registerPlugin hid that health() was never asked
       // (alex's crash alert 2026-12-06, 6:15 PM: the line couldn't say whether the page or the whole app restarted).
-      Capacitor: { isNativePlatform: () => true, getPlatform: () => "ios", Plugins: { TrailMap: { health: () => Promise.resolve(health) } } } };
+      Capacitor: { isNativePlatform: () => true, getPlatform: () => "ios", Plugins: { TrailMap: { health: (o) => Promise.resolve(answer(o)) } } } };
     w.window = w;
     vm.runInNewContext(src, w);
     for (let i = 0; i < 5; i++) await new Promise((r) => setImmediate(r));
     const q = String(store.get("tf:useQueue") || "");
+    if (raw) return q;
     const m = q.match(/"k":"crash","w":"([^"]*)"/) || q.match(/"crash"[^}]*?"([^"]*(?:app)[^"]*)"/);
     return q.includes('"k":"crash"') ? (m ? m[1] : "crash") : "";
   };
@@ -4116,6 +4132,20 @@ async function lateCrashCheck() {
   const quick = await run(2000, { started: now - 1000, warnings: 1, lastWarning: now - 4000, freeAtWarning: 90, lastCrash: now - 5000 });
   if (!quick) problems.push("a quick restart is no longer reported");
   else if (!/whole app/.test(quick) || !/low memory/.test(quick)) problems.push(`the quick restart line doesn't say what restarted or the memory warning (the app's health() wasn't asked): "${quick}"`);
+  // What crashed (alex 2026-12-13: 3 Skiing 3D crashes and no report from Apple): app builds give the phone's own crash
+  // records (AppHealth diags: MetricKit on iPhone, exit reasons on Android); each must reach the usage queue as
+  // "Crash details" error lines of at most 120 characters, the long one in parts.
+  {
+    const long = "EXC_BAD_ACCESS SIGSEGV · KERN_INVALID_ADDRESS at 0x10 · " + Array.from({ length: 6 }, (_, i) => `MapLibre+0x${(0x7a9f0 + i).toString(16)}`).join(" < ");
+    const q = await run(120e3, { started: now - 1000, warnings: 0, lastWarning: 0, freeAtWarning: 0, lastCrash: now - 125e3, diags: [{ at: now - 125e3, text: long }] }, true);
+    const lines = [...q.matchAll(/"k":"error","w":"(Crash details[^"]*)"/g)].map((m) => m[1]);
+    if (!lines.length) problems.push("the phone's own crash record (health().diags) isn't sent");
+    else if (lines.some((l) => l.length > 120)) problems.push("a crash details line is longer than the 120 characters the server keeps");
+    else if (lines.map((l) => l.replace(/^Crash details(?: \d+\/\d+)?: /, "")).join("") !== long.slice(0, 300)) problems.push(`the crash details parts don't add up to the record: ${lines.join(" | ")}`);
+    // With sharing off, the records stay on the phone (asked without diags) for when the person taps Share.
+    await run(120e3, { started: now - 1000, lastCrash: now - 125e3, diags: [{ at: now - 125e3, text: long }] }, true, true);
+    if (asks.some((o) => o && o.diags)) problems.push("the phone's crash records are asked for (and so dropped from the phone) while usage sharing is off");
+  }
   // The place is kept as soon as the sport or the tab shows a change, not at the next 5 s (alex 2026-12-06: the crash
   // came 2 s after picking Skiing and its Ski tab, and the alert read "MTB · Trails tab"), and only after the page's own
   // handlers have run (the tab bar moves on its own next turn): timers here wait until flushed.
