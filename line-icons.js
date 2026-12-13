@@ -230,6 +230,8 @@
   // and labelZoom: its name beside it in 3D from that zoom, as the huts' names. The phone test fails on a plain dot in
   // the layers that use it (scripts/phone-test.mjs japanPinsCheck).
   let PinDot = null;
+  const PIN_MIN = 24;   // the smallest pin on any map (the html pins' "sm" size): scripts/pins-overlap-check.mjs holds it
+  window.tfPinMin = PIN_MIN;
   // The shared canvas for pins with no renderer of their own: in its own pane over the lines (a day loop's stops sat
   // under their loop's line in the overlay pane), taken off the map once its last pin goes, and a tap or hover that
   // misses every pin goes on to what is under it (a canvas catches every pointer event over the map: index.html
@@ -270,11 +272,18 @@
     const L = window.L;
     if (!L) return null;
     if (!PinDot) PinDot = L.CircleMarker.extend({
-      // A tap anywhere on the square (its corners too), with the canvas's tap tolerance.
+      // A tap anywhere on the square (its corners too), with the canvas's tap tolerance, and at least 40 px across
+      // (alex 2026-12-13: a small pin was hard to tap), only to its edge when another pin sits beside it (pin-spread.js).
       _containsPoint(q) {
-        if (!this.options.fillOpacity) return false;   // hidden (a hut under its big pin: winter.js)
-        const h = this.options.side / 2 + this._clickTolerance();
+        if (!this.options.fillOpacity || this._tfHide) return false;   // hidden (a hut under its big pin: winter.js; in a group: pin-spread.js)
+        const s = this.options.side / 2, h = this._tfNear ? s + 2 : Math.max(20, s + this._clickTolerance());
         return Math.abs(q.x - this._point.x) <= h && Math.abs(q.y - this._point.y) <= h;
+      },
+      // Shown a few pixels off its spot when it sits beside another pin (pin-spread.js _tfShift): its picture and its
+      // tap move together; its spot on the ground (getLatLng) stays.
+      _project() {
+        L.CircleMarker.prototype._project.call(this);
+        if (this._tfShift) { this._point = this._point.add(this._tfShift); this._updateBounds(); }
       },
       _updateBounds() {
         const h = this.options.side / 2 + 4, p = [h, h];   // the square's corners, shadow and ring, past the round dot's edge
@@ -282,7 +291,7 @@
       },
       _updatePath() {
         const r = this._renderer, ctx = r && r._ctx, p = this._point, o = this.options;
-        if (!ctx || !p || !r._drawing || this._empty() || !o.fillOpacity) return;   // only inside the canvas's own redraw, as Leaflet's dots
+        if (!ctx || !p || !r._drawing || this._empty() || !o.fillOpacity || this._tfHide) return;   // only inside the canvas's own redraw, as Leaflet's dots
         const cv = pinPic(o.pinIcon, o.fillColor, o.side, o.on);
         if (!cv) return;
         const full = o.side + 6;   // tfPinCanvas's 3-point margin on each side
@@ -292,7 +301,8 @@
         ctx.restore();
       },
     });
-    const side = o.side || 22, c = o.c || "#1c1c1e";
+    // Never smaller than PIN_MIN (alex 2026-12-13, "hard to see it from far": the snowmobile clubs' pins were 18 px).
+    const side = Math.max(PIN_MIN, o.side || 24), c = o.c || "#1c1c1e";
     // A pin draws on a canvas: one without its own renderer gets a shared one (the map's own renderer is SVG).
     if (!o.renderer) o = Object.assign({}, o, { renderer: sharedPins(o.pane) });
     const opts = Object.assign({}, o, { radius: side / 2, side, color: "#fff", weight: 2, fillColor: c, fillOpacity: 1, pinIcon: o.icon,

@@ -131,7 +131,11 @@
       // Adventure moto's stops (gas, campsites, rec sites, hot springs, shops, ferries, road reports) come here too, as
       // their flat map pins: NativeMoto drew them as plain round dots (alex 2026-12-07, iPhone 303: "Not supposed to see dot").
       if (o.opacity === 0 || hiddenPane(o)) return;
-      const at = l.getLatLng();
+      // Pins that would touch (pin-spread.js, alex 2026-12-13): two side by side go where the flat map shows them, three
+      // or more as the one pin with their count (a tap there flies in on app builds that know gb, opens a ring on older).
+      const PS = window.tfPinSpread;
+      if (PS && PS.hidden(l)) return;
+      const at = PS ? PS.spot(l) : l.getLatLng();
       if (!near.contains(at)) return;
       // A pin the flat map hides because it would sit on another (slackcountry.js declutter: names around the Spearhead)
       // stays off here too: the phone map showed them all, as dark squares (alex 2026-11-30, "There is too many point").
@@ -149,6 +153,7 @@
       const c = (kind && kind.k === "saved" && savedColour()) || (kind && kind.k !== "ski" && kind.c) || colourIn(html) || (kind && kind.c) || "#1c1c1e";
       const k = kind ? kind.k : "pin";
       const props = { i: hits.length, n: name, s: sub, k, c, nd: k === "search" ? 1 : 0, img: `tfpin:${k}:${c.toLowerCase()}`, r: -(kind ? kind.r : 10 + Math.min(9, (o.zIndexOffset || 0) / 100)) };
+      if (o.tfGroup) { props.gb = o.tfGroup.join(","); props.r = -70; }   // a group's pin: its pins' box (south, west, north, east)
       // Its own picture (above), or a name only.
       const el = circ ? copyOf(o.tfPin) : l._icon;
       const line = el && el.querySelector(".sc-pin");
@@ -208,7 +213,8 @@
     let best = null, bd = 3e-5;
     map.eachLayer((l) => {
       if (!tappable(l) && !canvasPin(l)) return;
-      const p = l.getLatLng(), d = Math.abs(p.lat - latlng.lat) + Math.abs(p.lng - latlng.lng);
+      if (window.tfPinSpread && window.tfPinSpread.hidden(l)) return;
+      const p = window.tfPinSpread ? window.tfPinSpread.spot(l) : l.getLatLng(), d = Math.abs(p.lat - latlng.lat) + Math.abs(p.lng - latlng.lng);
       const io = canvasPin(l) ? {} : l.options.icon.options || {}, h = io.html;
       if (d < bd && !/\bps-pin\b/.test(h && h.outerHTML != null ? h.outerHTML : String(h || ""))) { best = l; bd = d; }
     });
@@ -234,6 +240,8 @@
   // stop held them back by up to a second (alex 2026-12-07: "Test when you change the keys too", "It too too long too").
   const soon = () => { if (N.isOpen && N.isOpen() && !later) later = setTimeout(go, Math.max(30, sentAt + 700 - performance.now())); };
   map.on("layeradd layerremove", (e) => { if (e.layer instanceof L.Marker || (e.layer instanceof L.CircleMarker && e.layer.options.tfPin)) soon(); });
+  // Pins put side by side, grouped or opened in a ring (pin-spread.js) with no pin added or taken off.
+  window.addEventListener("tf:pins-spread", () => soon());
   map.on("moveend", () => resend(600));
   // The flat map hid or showed slackcountry names that would overlap (slackcountry.js): the same here.
   window.addEventListener("tf:sc-declutter", () => resend(150));

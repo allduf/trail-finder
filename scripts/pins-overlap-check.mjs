@@ -1,0 +1,72 @@
+// Pins never sit on top of each other, and none is too small to see or tap (alex 2026-12-13, iPhone native 3D in Skiing
+// at the Brandywine staging area: the snowmobile club's 18 px pin sat over the trail next to the parking webcam, "hard to
+// see it from far", "When only two icons at almost same location put it side by side if their is more you can separate
+// them when we zoom closer. Make sure it is the same in all sports"). pin-spread.js puts two pins that would touch side
+// by side and three or more in one pin with their count, on the flat map, the website's 3D map and (through
+// native-pins.js) native 3D; line-icons.js keeps every canvas pin at least 24 px (window.tfPinMin).
+// This reads the map after each phone and computer step (as the "twice on screen" check) and lists every two pins people
+// can tap that cover each other by more than SHARE of the smaller one, and every pin smaller than MIN px. The pins are
+// the flat map's (html pins and tfPinDot canvas pins) when it shows, else the website 3D map's (html markers and its
+// "pindots" layer). Names on the map (slackcountry lines, gates, resort names) are words, not pins, and are left out.
+// A pin the map fades on purpose (the other pins while a route is open, at 0.75) is left out of the size rule.
+
+export const PIN_OVERLAP_ARGS = { min: 24, share: 0.25 };
+
+// Runs in the page: returns a list of problems (plain sentences, at most a few).
+export function pinOverlapProblems({ min, share }) {
+  // (pin-spread.js's list of pin kinds; the same here for a page without it)
+  const L = window.L, map = window.tfLeaflet, SEL = window.tfPinSel || ".tf-pin, .sp-pin, .sk-pin, .sk-hutpin, .wc-pin, .rp-pin, .mt-pin, .hc-pin, .sa-pin, .lv-pin";
+  if (!L || !map) return [];
+  const vw = innerWidth, vh = innerHeight, boxes = [];
+  const on = (r) => r.right > 0 && r.left < vw && r.bottom > 0 && r.top < vh;
+  const shown = (el) => { for (let e = el; e && e.nodeType === 1; e = e.parentElement) { const s = getComputedStyle(e); if (s.display === "none" || s.visibility === "hidden") return false; } return true; };
+  const faded = (el) => { for (let e = el; e && e.nodeType === 1; e = e.parentElement) if (+getComputedStyle(e).opacity < 0.98) return true; return false; };
+  const name = (el, l) => ((l && (l.options.title || "")) || (el && (el.closest("[title]") || {}).title) || (el && el.textContent.trim()) || "a pin").slice(0, 40);
+  const g3 = document.querySelector(".is3d") && window.tf3dGl && window.tf3dGl();
+  if (!g3) {
+    const box = map.getContainer().getBoundingClientRect();
+    if (!box.width || !shown(map.getContainer())) return [];
+    map.eachLayer((l) => {
+      const o = l.options || {};
+      if (o.interactive === false || !(l.listens && (l.listens("click") || (l.getPopup && l.getPopup())))) return;
+      if (l instanceof L.CircleMarker && o.pin3d && typeof o.tfPin === "string") {
+        if (!o.fillOpacity || l._tfHide || !l._point || !l._map) return;
+        const pane = map.getPane((o.renderer && o.renderer.options.pane) || o.pane || "overlayPane");
+        if (!pane || !shown(pane)) return;
+        const p = map.layerPointToContainerPoint(l._point), s = o.side || 0;
+        boxes.push({ n: name(null, l), r: { left: box.left + p.x - s / 2, right: box.left + p.x + s / 2, top: box.top + p.y - s / 2, bottom: box.top + p.y + s / 2 }, fade: false });
+      } else if (l instanceof L.Marker && l._icon && !o.tfYou && !o.draggable) {
+        const el = l._icon.matches(SEL) ? l._icon : l._icon.querySelector(SEL);
+        if (!el || l._icon.querySelector(".ps-pin") || !shown(el)) return;
+        boxes.push({ n: name(el, l), r: el.getBoundingClientRect(), fade: faded(el) });
+      }
+    });
+  } else {
+    const cont = g3.getContainer(), cr = cont.getBoundingClientRect();
+    for (const mk of cont.querySelectorAll(".maplibregl-marker:not(.tf-crowd):not(.tf-off)")) {
+      const el = mk.matches(SEL) ? mk : mk.querySelector(SEL);
+      if (!el || !shown(el)) continue;
+      boxes.push({ n: name(el), r: el.getBoundingClientRect(), fade: faded(el) });
+    }
+    const src = g3.getSource("pindots"), d = src && src.serialize && src.serialize().data;
+    for (const f of (d && d.features) || []) {
+      const s = +(String(f.properties.im).split(":")[3]) || 0, o = f.properties.o || [0, 0], p = g3.project(f.geometry.coordinates);
+      const x = cr.left + p.x + o[0], y = cr.top + p.y + o[1];
+      boxes.push({ n: "a map pin", r: { left: x - s / 2, right: x + s / 2, top: y - s / 2, bottom: y + s / 2 }, fade: false });
+    }
+  }
+  const seen = boxes.filter((b) => on(b.r) && b.r.right - b.r.left > 0);
+  const out = [];
+  for (const b of seen) {
+    const w = b.r.right - b.r.left, h = b.r.bottom - b.r.top;
+    if (!b.fade && Math.min(w, h) < min - 0.5) out.push(`"${b.n}" is ${Math.round(Math.min(w, h))} px, smaller than ${min} px`);
+  }
+  for (let i = 0; i < seen.length; i++) for (let j = i + 1; j < seen.length; j++) {
+    const a = seen[i].r, b = seen[j].r;
+    const x = Math.min(a.right, b.right) - Math.max(a.left, b.left), y = Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top);
+    if (x <= 0 || y <= 0) continue;
+    const small = Math.min((a.right - a.left) * (a.bottom - a.top), (b.right - b.left) * (b.bottom - b.top));
+    if (x * y > share * small) out.push(`"${seen[i].n}" and "${seen[j].n}" sit on top of each other`);
+  }
+  return [...new Set(out)].slice(0, 4);
+}

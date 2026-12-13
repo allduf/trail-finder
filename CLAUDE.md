@@ -16,7 +16,7 @@ Each is spelled out in its own section below.
 6. Avalanche ratings exactly as Avalanche Canada gives them.
 7. The same look and layout in every sport: line icons, no emoji, no debug text; a regrouping needs alex's OK. When a
    look changes (pins, icons, colours, cards), it changes everywhere at once: every sport, every region (Canada, Japan
-   and any later one) and every layer, with a check so the old look can't come back.
+   and any later one) and every layer, with a check so the old look can't come back. Pins never sit on top of each other.
 8. Each sport's most used feature is one tap from the map.
 9. Every condition shows its source and how old it is.
 10. All French is Canadian French, and avalanche French is Avalanche Canada's own.
@@ -101,6 +101,16 @@ Each is spelled out in its own section below.
   Every point people can tap on the map is the app's pin (`window.tfPinDot`), never a plain round dot:
   `scripts/pins-check.mjs` (run with the wording check) fails on one; a real exception (a line's end, a trail's own
   marker) says why on its line with `// pins-ok`.
+- Pins never sit on top of each other, and every pin is easy to see and tap (alex 2026-12-13, Brandywine snowmobile pin:
+  "hard to see it from far", "When only two icons at almost same location put it side by side if their is more you can
+  separate them when we zoom closer. Make sure it is the same in all sports"): every map pin is at least 24 px with a
+  40 px tap area; two pins that would touch sit side by side, three or more show as one pin with their count that zooms
+  in when tapped (or opens them in a ring when they share one spot), on the flat map, the web 3D map and native 3D, in
+  every sport and region (`pin-spread.js`, which `map3d.js` and `native-pins.js` use). A new kind of pin uses the app's
+  pin look (`tfPin`, `tfPinDot`) or adds its class to `PIN` in `pin-spread.js`. The phone test's pins check
+  (`scripts/pins-overlap-check.mjs`, after every phone and computer step) fails on two pins covering each other or a pin
+  under 24 px. A tap on a pin always shows its card in view: on a phone, bring the sheet up to it (Skiing's
+  `cardInView`), never open it under the sheet left down.
 - Keep it organized: menus, panels, settings and buttons grouped the same way in every sport and on every device, with
   no clutter or duplicate controls. A regrouping is a taste call: show alex before and after screenshots and ask first.
 - Check every changed screen at phone size before calling it done (see "Phone first").

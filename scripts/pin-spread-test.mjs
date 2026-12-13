@@ -1,0 +1,77 @@
+// Pins close together (alex 2026-12-13, iPhone native 3D in Skiing at the Brandywine staging area: "I can't click on it
+// and hard to see it from far. When only two icons at almost same location put it side by side if their is more you can
+// separate them when we zoom closer. Make sure it is the same in all sports"). The snowmobile club's pin was 18 px, sat
+// on the trail next to the parking webcam, and a tap on it opened the club's card inside the sheet left down at the
+// bottom of the screen, so nothing seemed to happen.
+// Run by phone-test.mjs (pinSpreadCheck) on the flat map at iPhone size, with stand-in pins of both kinds (a tfPinDot
+// canvas pin and an html tfPin marker, as every sport and region uses):
+//  1. two pins 3 px apart are shown side by side, level, not touching; their spots on the ground don't move, and the
+//     spot native 3D is sent (tfPinSpread.spot) is where they're shown;
+//  2. four pins on one spot are one pin with "4" (the four hidden, and left out of native 3D); a tap on it opens them in
+//     a ring, none touching; three pins 2 px apart are one pin with "3", and a tap on it zooms in until they come apart;
+//  3. no canvas pin is under 24 px (the club's was 18), and the canvas pin's tap area is at least 40 px;
+//  4. the real Brandywine club pin (Skiing, Snowmobile view): a tap brings the sheet up with the club's card in view.
+
+// In the page: stand-in pins around the map's centre; returns what the pins look like after pin-spread.js ran.
+export async function pinSpreadProbe() {
+  const L = window.L, map = window.tfLeaflet, PS = window.tfPinSpread;
+  if (!PS || !window.tfPinDot) return { err: "pin-spread.js or tfPinDot missing" };
+  const c = map.getSize().divideBy(2), at = (dx, dy) => map.containerPointToLatLng(c.add([dx, dy]));
+  const lay = L.layerGroup().addTo(map), mk = [];
+  const dot = (ll, title) => { const m = window.tfPinDot(ll, { icon: "sled", c: "#c2255c", side: 18, title }); m.on("click", () => {}); lay.addLayer(m); mk.push(m); return m; };
+  const html = (ll, title) => { const m = L.marker(ll, { icon: L.divIcon({ className: "", html: window.tfPin("camera", { cls: "wc-pin bc" }), iconSize: [28, 28], iconAnchor: [14, 14] }), title }); m.on("click", () => {}); lay.addLayer(m); mk.push(m); return m; };
+  const A = dot(at(-100, -150), "Pair A"), B = html(at(-97, -150), "Pair B"), lone = dot(at(0, 260), "Lone");
+  const sameAt = at(-90, 140), four = [dot(sameAt, "S1"), html(sameAt, "S2"), dot(sameAt, "S3"), html(sameAt, "S4")];
+  const three = [dot(at(90, 20), "Z1"), html(at(92, 21), "Z2"), dot(at(89, 19), "Z3")];
+  const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+  PS.run(); await wait(120); PS.run();
+  const cp = (l) => map.latLngToContainerPoint(PS.spot(l));
+  const pa = cp(A), pb = cp(B), groups = [];
+  map.eachLayer((l) => { if (l.options && l.options.tfGroupPin) groups.push(l); });
+  const label = (g) => (g._icon ? g._icon.textContent.trim() : "");
+  const out = {
+    side: lone.options.side, hitOk: !!(lone._point && lone._containsPoint(lone._point.add([19, 19]))),
+    pair: { dx: pb.x - pa.x, dy: pb.y - pa.y, ground: A.getLatLng().equals(at(-100, -150), 1e-9), aShift: !!A._tfShift, bShift: !!B._tfShift },
+    hidden: four.filter((l) => PS.hidden(l)).length + three.filter((l) => PS.hidden(l)).length, groups: groups.map(label).sort(),
+  };
+  // Pins on one spot can't come apart by zooming: a tap on their group's pin opens them in a ring, none touching.
+  const g4 = groups.find((g) => label(g) === "4");
+  if (g4) { g4.fire("click", { latlng: g4.getLatLng() }); await wait(150); }
+  out.ringHidden = four.filter((l) => PS.hidden(l)).length;
+  const pts = four.map(cp);
+  let closest = 1e9;
+  for (let i = 0; i < pts.length; i++) for (let j = i + 1; j < pts.length; j++) closest = Math.min(closest, Math.max(Math.abs(pts[i].x - pts[j].x), Math.abs(pts[i].y - pts[j].y)));
+  out.ringGap = closest;
+  // Pins a few px apart: a tap on their group's pin zooms in until they come apart.
+  let g3 = null;
+  map.eachLayer((l) => { if (l.options && l.options.tfGroupPin && label(l) === "3") g3 = l; });   // (made again when the ring opened)
+  const z0 = map.getZoom();
+  if (g3) {
+    g3.fire("click", { latlng: g3.getLatLng() });
+    await new Promise((r) => { const t = setTimeout(r, 3000); map.once("zoomend", () => { clearTimeout(t); setTimeout(r, 200); }); });
+    out.zoomed = map.getZoom() - z0;
+    PS.run();
+    out.apart = three.filter((l) => PS.hidden(l)).length === 0;
+  }
+  lay.remove(); PS.run();
+  return out;
+}
+
+// The problems in a probe's answer.
+export function pinSpreadProblems(r) {
+  if (!r || r.err) return [r ? r.err : "no answer"];
+  const p = [];
+  if (r.side < 24) p.push(`a pin asked at 18 px is drawn at ${r.side} px (24 px at least)`);
+  if (!r.hitOk) p.push("a tap 19 px from a pin's middle misses it (its tap area must be 40 px)");
+  if (!r.pair.aShift || !r.pair.bShift) p.push("two pins 3 px apart were not moved side by side");
+  if (Math.abs(r.pair.dy) > 1) p.push(`two pins side by side are not level (${Math.round(r.pair.dy)} px)`);
+  if (r.pair.dx < 24) p.push(`two pins side by side still touch (${Math.round(r.pair.dx)} px between their middles)`);
+  if (!r.pair.ground) p.push("a pin's spot on the ground moved");
+  if (r.hidden !== 7) p.push(`four pins on one spot and three 2 px apart: ${r.hidden} of 7 put in their groups`);
+  if (r.groups.join() !== "3,4") p.push(`they must show two pins, with "4" and "3" (got ${JSON.stringify(r.groups)})`);
+  if (!(r.zoomed >= 1)) p.push("a tap on the group's pin didn't zoom in");
+  else if (!r.apart) p.push("zoomed in from a group's pin, its pins are still grouped");
+  if (r.ringHidden) p.push(`a tap on the pin of four on one spot left ${r.ringHidden} hidden (they open in a ring)`);
+  if (!(r.ringGap >= 24)) p.push(`pins opened in a ring still touch (${Math.round(r.ringGap)} px apart)`);
+  return p;
+}

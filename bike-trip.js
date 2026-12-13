@@ -268,7 +268,7 @@ body.sport-alt #bkTripBtn { display: none; }
     const mine = new Set(nightCamps(t).filter(Boolean).map((c) => c.id));
     nearSleeps(t).filter((p) => !mine.has(p.id)).forEach((p) => {
       // (the app's pin, as every tappable point: alex 2026-12-12 "change it everywhere")
-      const m = window.tfPinDot ? window.tfPinDot(p.ll, { icon: p.k === "hut" ? "hut" : "tent", c: CAMP, side: 18, title: p.n, tfSub: KIND[p.k] || "Campsite" })
+      const m = window.tfPinDot ? window.tfPinDot(p.ll, { icon: p.k === "hut" ? "hut" : "tent", c: CAMP, side: 24, title: p.n, tfSub: KIND[p.k] || "Campsite" })
         : L.circleMarker(p.ll, { radius: 7, color: "#fff", weight: 2, fillColor: CAMP, fillOpacity: 0.95 });
       m.bindTooltip(`${esc(p.n)} (${esc(KIND[p.k].toLowerCase())})`, { direction: "top" });
       m.on("click", (ev) => {

@@ -1458,7 +1458,7 @@ body:not(.sport-ski) details.legend.sk-key { display: none !important; }
     // see dot?", "it is not clear what it is"); the nearest get the big house pin instead (drawHutPins).
     if (shown.has("hut")) for (const h of ski.huts || []) {
       const ll = [h.lat, h.lon], o = { renderer: skiRenderer, label: h.name || "", labelZoom: 12.5, title: h.name || KIND[h.kind] || "Hut", tfSub: "Hut or cabin" };
-      const m = window.tfPinDot ? window.tfPinDot(ll, Object.assign(o, { icon: "hut", c: HUT.color, side: selected === h ? 20 : 16, on: selected === h }))
+      const m = window.tfPinDot ? window.tfPinDot(ll, Object.assign(o, { icon: "hut", c: HUT.color, side: selected === h ? 28 : 24, on: selected === h }))
         : L.circleMarker(ll, Object.assign(o, { radius: selected === h ? 9 : 6, color: "#fff", weight: 2, fillColor: HUT.color, fillOpacity: 1 }));
       hutDots.set(h, m);
       m.bindTooltip(esc(h.name || "Hut"));
@@ -4984,10 +4984,10 @@ body:not(.sport-ski) details.legend.sk-key { display: none !important; }
       if (a.lat == null) continue;
       // The app's pin with a sled (2026-12-13, all BC clubs' paid staging areas: was a square with a snowflake emoji).
       const ll = [a.lat, a.lon], o = { title: a.name, tfSub: c.name };
-      const m = window.tfPinDot ? window.tfPinDot(ll, Object.assign(o, { icon: "sled", c: CLUB.color, side: clubOn === c ? 22 : 18, on: clubOn === c }))
+      const m = window.tfPinDot ? window.tfPinDot(ll, Object.assign(o, { icon: "sled", c: CLUB.color, side: clubOn === c ? 28 : 24, on: clubOn === c }))
         : L.circleMarker(ll, Object.assign(o, { radius: 8, color: "#fff", weight: 2, fillColor: CLUB.color, fillOpacity: 1 }));   // pins-ok: only if line-icons.js failed to load
       m.bindTooltip(`${esc(a.name)} · ${esc(c.name)}`);
-      m.on("click", (e) => { L.DomEvent.stopPropagation(e); if (plan.on) planAdd(e.latlng); else showClub(c); });
+      m.on("click", (e) => { L.DomEvent.stopPropagation(e); if (plan.on) planAdd(e.latlng); else showClub(c, a); });
       clubLayer.addLayer(m);
     }
   }
@@ -5002,13 +5002,15 @@ body:not(.sport-ski) details.legend.sk-key { display: none !important; }
     if (sport !== "ski" || !shown.has("club") || !clubs || !clubs.length || !card || card.hidden || !card.open || card.querySelector("#sbBody details[open]")) return;
     if (clubsByNear().map((c) => c.id).join() !== clubOrder) renderClubs();
   });
-  function showClub(c) {
+  // alex 2026-12-13, iPhone native 3D at the Brandywine staging area: a tap on the club's pin seemed to do nothing. The
+  // card opened inside the sheet left down at the bottom of the screen: the sheet now comes up to it (cardInView).
+  function showClub(c, a) {
     clubOn = c;
     const card = $("sbCard");
     card.open = true;
     renderClubs(); drawClubs();
     const el = document.getElementById("sb-" + c.id);
-    if (el) el.scrollIntoView({ block: "nearest", behavior: "smooth" });
+    if (el) cardInView(el, a ? a.lat : null, a ? a.lon : null);
   }
   const link = (u, t) => (u ? `<a href="${esc(u)}" target="_blank" rel="noopener">${esc(t)}</a>` : "");
   // A club page read by trail (scripts/build-winter.mjs zonesReport: Powder Mountain's conditions page): the club's own
@@ -5091,9 +5093,7 @@ body:not(.sport-ski) details.legend.sk-key { display: none !important; }
     card.innerHTML = stationHtml(st, true);
     card.querySelector(".sk-x").addEventListener("click", () => { snowOn = null; card.hidden = true; drawSnow(); });
     drawSnow();
-    if (window.tfPanelScrollTo) window.tfPanelScrollTo(card);
-    const sc = window.tfPanelScroller && window.tfPanelScroller(card);
-    if (sc) sc.scrollTop = Math.max(0, sc.scrollTop - 16);   // a little room above the card, clear of the sheet's handle
+    cardInView(card, st.lat, st.lon);   // the sheet up to the card (it opened under the sheet left down, as a club's: 2026-12-13)
   }
   // The closest snow stations to a route or hut, for its details.
   function nearSnow(lat, lon) {
