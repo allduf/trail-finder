@@ -184,9 +184,9 @@
   const dotKey = (d, w) => { const n = String(d).trim().split(/[\s,]+/).map(Number); return n.length === 2 && n[0] <= 1 ? "dot:" + (n[0] + n[1]) + ":" + w : ""; };
 
   function snapshot() {
-    const lines = [], dots = [], hitLines = [], names = [], fills = [];
+    const lines = [], dots = [], hitLines = [], names = [], fills = [], pinDots = [];
     hits = []; hitParts = []; hitDots = []; hitAreas = [];
-    let k = 0;
+    let k = 0, pinOrder = 0;   // (pins: their own count, as tf3dPins, so the same pin stays on top either way)
     // A trail's details are open: the other trail lines fade, as in 2D.
     const focus = map.getContainer().classList.contains("trail-focus");
     const faded = (o) => focus && o.renderer && /^(allTrails|boxTrails)$/.test(o.renderer.options.pane);
@@ -209,7 +209,12 @@
         // A dot that opens something when tapped in 2D (a hut in Skiing) opens it in 3D too (alex 2026-10-24).
         if (o.interactive !== false && l.listens("click")) hitDots.push({ l, c: ll(l.getLatLng()), r: l.getRadius() + (o.weight || 0) });
         // A named dot (a hut) gets its name beside it once zoomed in to its labelZoom, like the trail names.
-        if (o.label) names.push({ n: o.label, c: o.fillColor || o.color, o: 1, s: -1e9, z: o.labelZoom || 12, p: ll(l.getLatLng()), dot: 1 });
+        // A pin's (tfPinDot) name sits farther from its point, clear of the bigger square, and each pin keeps its own even
+        // when another has the same words (two snow stations at "120 cm").
+        if (o.label) { const p = ll(l.getLatLng()); names.push({ n: o.label, c: o.fillColor || o.color, o: 1, s: -1e9, z: o.labelZoom || 12, p, dot: o.pin3d ? (o.pin3d.i === "hut" ? 3 : 2) : 1, id: o.pin3d ? o.label + "@" + p : "" }); }
+        // A point the flat map draws as its pin (line-icons.js tfPinDot: Japan's camper stops, snow stations, huts) is the
+        // same pin here, not a round dot (alex 2026-12-12: "why in japan i still see dot?").
+        if (o.pin3d && o.pin3d.i) { const f = pinFeat(l, pinOrder++); if (f) pinDots.push(f); return; }
         dots.push({ type: "Feature", geometry: { type: "Point", coordinates: ll(l.getLatLng()) },
           properties: { r: l.getRadius(), c: o.color, w: o.stroke === false ? 0 : o.weight,   /* no outline on a shadow dot */ f: o.fillColor || o.color, fo: o.fillOpacity, k: order } });
         return;
@@ -251,7 +256,39 @@
       if (o.label && !(altSport && o.renderer && /^(allTrails|boxTrails|newTrails)$/.test(o.renderer.options.pane)))
         nameSpots(o.label, parts, o.color, faded(o) ? o.opacity * 0.6 : o.opacity, names);
     });
-    return { lines, dots, hitLines, names, fills };
+    return { lines, dots, hitLines, names, fills, pinDots };
+  }
+  // A point drawn as its pin (tfPinDot), as the 3D map's pin; null while it's hidden (a hut under its big pin).
+  function pinFeat(l, order) {
+    const o = l.options, q = o.pin3d;
+    if (!o.fillOpacity) return null;
+    return { type: "Feature", geometry: { type: "Point", coordinates: ll(l.getLatLng()) },
+      properties: { im: `tfpd:${q.i}:${q.c}:${q.s}:${q.on ? 1 : 0}`, k: order + (q.on ? 1e6 : 0) } };
+  }
+  // Only the pins sent again (winter.js: a hut's small pin hidden or shown again under its big one), without copying
+  // every line as a full sync does.
+  window.tf3dPins = () => {
+    if (!on || !gl || !gl.getSource("pindots")) return;
+    const out = [], panes = new Map(), near = PHONE && copiedNear;
+    let k = 0;
+    map.eachLayer((l) => {
+      if (!(l instanceof L.CircleMarker) || !l.options.pin3d) return;
+      const name = (l.options.renderer && l.options.renderer.options.pane) || l.options.pane || "overlayPane";
+      if (!panes.has(name)) { const el = map.getPane(name); panes.set(name, !!el && getComputedStyle(el).display === "none"); }
+      if (panes.get(name) || (near && !near.contains(l.getLatLng()))) return;
+      const f = pinFeat(l, k++);
+      if (f) out.push(f);
+    });
+    pinImages(out); sendData("pindots", out);
+  };
+  // Each pin's picture, made once per look (line-icons.js tfPinPic) before its pins are sent.
+  function pinImages(feats) {
+    for (const f of feats) {
+      const im = f.properties.im;
+      if (gl.hasImage(im)) continue;
+      const [, i, c, side, on] = im.split(":"), cv = window.tfPinPic ? window.tfPinPic(i, c, +side, on === "1") : null;
+      if (cv) try { gl.addImage(im, cv.getContext("2d").getImageData(0, 0, cv.width, cv.height), { pixelRatio: cv.width / (+side + 6) }); } catch {}
+    }
   }
 
   // Trail names (layer "trail-names"), each name once on the screen, as on the flat map (alex 2026-10-26: "I want
@@ -290,20 +327,20 @@
       if (!box.contains(k.p) || (k.z && gl.getZoom() < k.z) || dup(k.n)) continue;
       const q = gl.project(k.p);
       if (!(q.x > w * m && q.x < w * (1 - m) && q.y > h * m && q.y < h * (1 - m))) continue;
-      const dd = (q.x - w / 2) ** 2 + (q.y - h / 2) ** 2, b = best.get(k.n);
-      if (!b || dd < b.dd) best.set(k.n, { k, dd });
+      const key = k.id || k.n, dd = (q.x - w / 2) ** 2 + (q.y - h / 2) ** 2, b = best.get(key);
+      if (!b || dd < b.dd) best.set(key, { k, dd });
     }
     // At most about as many names as the flat map shows, with room around each, longest trails first (alex 2026-11-05,
     // "see if anything else is too crowded": MTB 3D over Whistler wrote ~45 trail names, the far ones in a pile).
     const cap = Math.round(20 * Math.max(1, (w * h) / (390 * 650))), put = [];
     for (const v of [...best.values()].sort((a, b) => a.k.s - b.k.s)) {
-      if (put.length >= cap) { best.delete(v.k.n); continue; }
+      if (put.length >= cap) { best.delete(v.k.id || v.k.n); continue; }
       const q = gl.project(v.k.p), half = String(v.k.n).length * 3.4 + 8;
-      if (put.some((o) => Math.abs(o.x - q.x) < half + o.half && Math.abs(o.y - q.y) < 24)) { best.delete(v.k.n); continue; }
+      if (put.some((o) => Math.abs(o.x - q.x) < half + o.half && Math.abs(o.y - q.y) < 24)) { best.delete(v.k.id || v.k.n); continue; }
       put.push({ x: q.x, y: q.y, half });
     }
     src.setData({ type: "FeatureCollection", features: [...best.values()].map(({ k }) =>
-      ({ type: "Feature", geometry: { type: "Point", coordinates: k.p }, properties: { n: k.n, c: k.c, o: k.o, s: k.s, dot: k.dot ? 1 : 0 } })) });
+      ({ type: "Feature", geometry: { type: "Point", coordinates: k.p }, properties: { n: k.n, c: k.c, o: k.o, s: k.s, dot: k.dot || 0 } })) });
   }
 
   function ensureDashLayer(d) {
@@ -843,6 +880,7 @@
     crispFeats = crispPrep(s.lines);
     if (crispOn) { if (!crispShown) crispDraped(false, true); crispSoon(0); } else crispStart();
     sendData("dots", s.dots);
+    if (gl.getSource("pindots")) { pinImages(s.pinDots); sendData("pindots", s.pinDots); }
     sendHits(s.hitLines);
     nameCands = s.names; placeNames();
     drawn = true;
@@ -3803,6 +3841,7 @@
           fills: { type: "geojson", data: { type: "FeatureCollection", features: [] } },
           lines: { type: "geojson", data: { type: "FeatureCollection", features: [] }, attribution: "Trails © <a href=\"https://www.openstreetmap.org/copyright\">OpenStreetMap</a> contributors" },
           dots: { type: "geojson", data: { type: "FeatureCollection", features: [] } },
+          pindots: { type: "geojson", data: { type: "FeatureCollection", features: [] } },
           hits: { type: "geojson", data: { type: "FeatureCollection", features: [] } },
           trailNames: { type: "geojson", data: { type: "FeatureCollection", features: [] } },
         },
@@ -3860,6 +3899,10 @@
           { id: "hits", type: "line", source: "hits", paint: { "line-color": "#000", "line-opacity": 0, "line-width": ["get", "w"] } },
           { id: "dots", type: "circle", source: "dots",
             paint: { "circle-radius": ["get", "r"], "circle-color": ["get", "f"], "circle-opacity": ["get", "fo"], "circle-stroke-color": ["get", "c"], "circle-stroke-width": ["get", "w"], "circle-pitch-alignment": "viewport" } },
+          // Points drawn as their pins on the flat map (tfPinDot), upright, every one shown (as the flat map does).
+          { id: "pindots", type: "symbol", source: "pindots",
+            layout: { "icon-image": ["get", "im"], "icon-allow-overlap": true, "icon-ignore-placement": true, "symbol-sort-key": ["get", "k"],
+              "icon-rotation-alignment": "viewport", "icon-pitch-alignment": "viewport" } },
           // Trail and route names along their lines, in the line's colour, as on the flat map (alex 2026-10-26: "can we
           // see the name like that on the 3d map"), from the same zoom (flat 13 = 3D 12). The lines' "label" option
           // (index.html, winter.js, rider-trails.js; slackcountry lines have their own name pins) is the name. One symbol layer on the lines already
@@ -3871,7 +3914,13 @@
               "text-size": ["interpolate", ["linear"], ["zoom"], 12, 11.5, 15, 13.5], "text-padding": 2, "text-max-width": 16,
               // A hut's name goes under or beside its pin, never behind it ("Soo🏠bin" for Sootip Cabin, alex's recording
               // 2026-11-05): its dot gets a house pin 36 px tall on top.
-              "text-variable-anchor-offset": ["case", ["==", ["get", "dot"], 1],
+              // A pin's (dot 2: a square up to 24 px, centred on its point) name goes clear of the square.
+              // A hut's (dot 3): under its small pin, and above clear of the big house pin it may have (36 px tall).
+              "text-variable-anchor-offset": ["case", ["==", ["get", "dot"], 2],
+                ["literal", ["top", [0, 1.2], "left", [1.4, 0], "right", [-1.4, 0], "bottom", [0, -1.2]]],
+                ["==", ["get", "dot"], 3],
+                ["literal", ["top", [0, 1.0], "left", [1.4, -1.5], "right", [-1.4, -1.5], "bottom", [0, -3.4]]],
+                ["==", ["get", "dot"], 1],
                 ["literal", ["top", [0, 0.6], "left", [1.4, -1.5], "right", [-1.4, -1.5], "bottom", [0, -3.4]]],
                 ["literal", ["bottom", [0, -0.4], "top", [0, 0.4], "left", [0.4, 0], "right", [-0.4, 0]]]],
               "text-rotation-alignment": "viewport", "text-pitch-alignment": "viewport" },
@@ -4419,6 +4468,7 @@
     // "load" waits for every first tile, and imagery that fails to load can hold it back, so the
     // trails go on as soon as the style itself is ready.
     gl.on("styledata", () => { if (!drawn && gl.getSource("lines")) scheduleSync(); });
+    gl.on("styleimagemissing", (e) => { if (/^tfpd:/.test(e.id)) pinImages([{ properties: { im: e.id } }]); });   // a pin's picture asked before it was made
     gl.on("moveend", (e) => { if (e.originalEvent) to2d(); else seenMoved(); });   // the person moved the 3D map
     // A turn or tilt stops where the finger lets go. MapLibre otherwise keeps turning the map (up to 179°)
     // and tilting it after release; a slide still glides on.

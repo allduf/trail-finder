@@ -196,7 +196,7 @@
     return p;
   };
   const pathCache = new Map();
-  window.tfPinCanvas = (icon, c, side = 26, scale = 2) => {
+  window.tfPinCanvas = (icon, c, side = 26, scale = 2, on = false) => {
     try {
       const k = String(icon || "");
       const inner = P[k] || (/^<svg\b/.test(k) ? k.replace(/^<svg\b[^>]*>/, "").replace(/<\/svg>\s*$/, "") : "");
@@ -212,6 +212,7 @@
       box(1, 1); g.fillStyle = "rgba(0,0,0,.3)"; g.fill();   // a soft shadow under it
       box(0, 0); g.fillStyle = c || "#1c1c1e"; g.fill();
       box(0, -1); g.lineWidth = 2; g.strokeStyle = "#fff"; g.stroke();   // the white edge, inside the box as in CSS
+      if (on) { box(0, 1); g.lineWidth = 2.5; g.strokeStyle = "#ffe14d"; g.stroke(); }   // the open pin's yellow ring (.tf-pin.on)
       if (path) {
         const ic = side * 0.6, k2 = ic / 24;
         g.translate(pad + (side - ic) / 2, pad + (side - ic) / 2); g.scale(k2, k2);
@@ -220,6 +221,58 @@
       return cv;
     } catch { return null; }
   };
+  // ---------- a map point drawn as its pin on a canvas layer (alex 2026-12-12, Japan in Skiing 3D: "why in japan i still
+  // see dot?", "it is not clear what it is") ----------
+  // tfPinDot(latlng, { icon, c, side, on, label, labelZoom, renderer, ... }) gives a Leaflet CircleMarker that draws the
+  // app's pin (tfPinCanvas: the kind's line icon in its colour) instead of a round dot, so hundreds of them cost no more
+  // than dots. It carries its pin for the other maps: tfPin (html) for native 3D (native-pins.js sends it as a pin with
+  // that picture) and pin3d ({ i, c, s, on }) for the web 3D map (map3d.js draws it as the same pin, not a dot). label
+  // and labelZoom: its name beside it in 3D from that zoom, as the huts' names. The phone test fails on a plain dot in
+  // the layers that use it (scripts/phone-test.mjs japanPinsCheck).
+  let PinDot = null;
+  const pinPics = new Map();
+  // (drawn at the screen's own sharpness, 2x at least: a 3x iPhone showed a stretched 2x picture)
+  const pinScale = () => Math.min(4, Math.max(2, Math.ceil(window.devicePixelRatio || 1)));
+  const pinPic = (icon, c, side, on) => {
+    const sc = pinScale(), key = icon + "|" + c + "|" + side + "|" + (on ? 1 : 0) + "|" + sc;
+    if (!pinPics.has(key)) { if (pinPics.size > 120) pinPics.clear(); pinPics.set(key, window.tfPinCanvas(icon, c, side, sc, on)); }
+    return pinPics.get(key);
+  };
+  window.tfPinDot = (latlng, o = {}) => {
+    const L = window.L;
+    if (!L) return null;
+    if (!PinDot) PinDot = L.CircleMarker.extend({
+      // A tap anywhere on the square (its corners too), with the canvas's tap tolerance.
+      _containsPoint(q) {
+        if (!this.options.fillOpacity) return false;   // hidden (a hut under its big pin: winter.js)
+        const h = this.options.side / 2 + this._clickTolerance();
+        return Math.abs(q.x - this._point.x) <= h && Math.abs(q.y - this._point.y) <= h;
+      },
+      _updateBounds() {
+        const h = this.options.side / 2 + 4, p = [h, h];   // the square's corners, shadow and ring, past the round dot's edge
+        this._pxBounds = new L.Bounds(this._point.subtract(p), this._point.add(p));
+      },
+      _updatePath() {
+        const r = this._renderer, ctx = r && r._ctx, p = this._point, o = this.options;
+        if (!ctx || !p || !r._drawing || this._empty() || !o.fillOpacity) return;   // only inside the canvas's own redraw, as Leaflet's dots
+        const cv = pinPic(o.pinIcon, o.fillColor, o.side, o.on);
+        if (!cv) return;
+        const full = o.side + 6;   // tfPinCanvas's 3-point margin on each side
+        // (fully opaque: Leaflet leaves the last path's opacity on the canvas, a closed road's 0.9 faded the stops)
+        ctx.save(); ctx.globalAlpha = 1;
+        ctx.drawImage(cv, p.x - full / 2, p.y - full / 2, full, full);
+        ctx.restore();
+      },
+    });
+    const side = o.side || 22, c = o.c || "#1c1c1e";
+    const opts = Object.assign({}, o, { radius: side / 2, side, color: "#fff", weight: 2, fillColor: c, fillOpacity: 1, pinIcon: o.icon,
+      // (native 3D draws its pin from this box: the same size as here)
+      tfPin: window.tfPin(o.icon, { c, size: "sm", on: !!o.on }).replace(/^<div class="([^"]*)" style="/, `<div class="$1" style="width:${side}px;height:${side}px;border-radius:${Math.round(side * 0.3)}px;`)
+        .replace(/<svg /, `<svg style="width:${Math.round(side * 0.6)}px;height:${Math.round(side * 0.6)}px" `), pin3d: { i: o.icon, c, s: side, on: o.on ? 1 : 0 } });
+    delete opts.icon; delete opts.c;
+    return new PinDot(latlng, opts);
+  };
+  window.tfPinPic = pinPic;   // (map3d.js: the same picture for the 3D map's pins)
   const SKIP = /^(SCRIPT|STYLE|TEXTAREA|INPUT|SELECT|OPTION|svg)$/i;
   // One text node: the drawing goes in front of it and the emoji leaves the text. In two passes over all the text nodes
   // found (plan, then do): every parent's style is read before anything changes, so the browser works out the page's
