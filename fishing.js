@@ -2227,12 +2227,14 @@ html body #fishPane #fsToday #fsNow:not([hidden])::before { content: none; }
   async function tideHtml(lat, lon, only) {
     const n = only ? { t: only, d: 0 } : nearestTide(lat, lon, 30);
     if (!n) return "";
-    const a = tideKinds(await tidesAt(n.t[0])).filter((x) => x[0] > Date.now() - 2 * 3600e3).slice(0, 6);
+    const [hl, zone] = await Promise.all([tidesAt(n.t[0]), zoneAt(n.t[2], n.t[3])]);   // the times on the station's own clock
+    const at = (ms) => { const c = clockIn(new Date(ms), zone); return { t: hmOf(c.h, c.mm), day: c.day }; };
+    const a = tideKinds(hl).filter((x) => x[0] > Date.now() - 2 * 3600e3).slice(0, 6);
     if (!a.length) return `<h4>${svg(IC.wave, 14)}Tides at ${esc(n.t[1])}</h4><p class="fs-note">No tide predictions came back.</p>`;
     const nextHi = a.find((x) => x[0] > Date.now());
     return `<h4>${svg(IC.wave, 14)}Tides at ${esc(n.t[1])}${n.d > 0.5 ? ` <small>(${fmtKm(n.d)})</small>` : ""}</h4>
-      ${nextHi ? `<p>Next: <b>${esc(nextHi[2].toLowerCase())} tide ${esc(hm(new Date(nextHi[0])))}</b>, ${nextHi[1].toFixed(1)} m. ${nextHi[2] === "High" ? "Best: the end of the rising tide and the start of the fall." : "Best: the hour either side of the turn."}</p>` : ""}
-      <table class="fs-tbl"><tbody>${a.map((x) => `<tr${x[0] < Date.now() ? ' class="closed"' : ""}><td>${esc(dayName(new Date(x[0])))} ${esc(hm(new Date(x[0])))}</td><td>${x[2]}</td><td class="num">${x[1].toFixed(1)} m</td></tr>`).join("")}</tbody></table>
+      ${nextHi ? `<p>Next: <b>${esc(nextHi[2].toLowerCase())} tide ${esc(at(nextHi[0]).t)}</b>, ${nextHi[1].toFixed(1)} m. ${nextHi[2] === "High" ? "Best: the end of the rising tide and the start of the fall." : "Best: the hour either side of the turn."}</p>` : ""}
+      <table class="fs-tbl"><tbody>${a.map((x) => `<tr${x[0] < Date.now() ? ' class="closed"' : ""}><td>${esc(at(x[0]).day)} ${esc(at(x[0]).t)}</td><td>${x[2]}</td><td class="num">${x[1].toFixed(1)} m</td></tr>`).join("")}</tbody></table>
       <p class="fs-note">Canadian Hydrographic Service. Not for navigation.</p>`;
   }
   function accessHtml(lat, lon) {
@@ -2295,6 +2297,7 @@ html body #fishPane #fsToday #fsNow:not([hidden])::before { content: none; }
     const key = `${spot.lat.toFixed(2)},${spot.lon.toFixed(2)}`;
     if (key === wxKey && wx) { renderCond(); return; }
     wxKey = key;
+    let wxIn; wxWait = new Promise((r) => { wxIn = r; });
     const p = new URLSearchParams({ latitude: spot.lat.toFixed(3), longitude: spot.lon.toFixed(3), timezone: "auto", past_days: "1", forecast_days: "3", wind_speed_unit: "kmh",
       current: "temperature_2m,wind_speed_10m,wind_direction_10m,wind_gusts_10m,pressure_msl,cloud_cover,precipitation,weather_code",
       hourly: "temperature_2m,pressure_msl,wind_speed_10m,wind_gusts_10m,cloud_cover,precipitation" });
@@ -2302,8 +2305,8 @@ html body #fishPane #fsToday #fsNow:not([hidden])::before { content: none; }
       // Checked across three weather models (wxcheck.js): the middle value of Environment Canada, ECMWF and NOAA.
       const j = window.tfWx ? await window.tfWx.getChecked(`https://api.open-meteo.com/v1/forecast?${p}`, 12000) : await getJ(`https://api.open-meteo.com/v1/forecast?${p}`);
       if (wxKey !== key) return;
-      wx = j;
-    } catch { wx = null; }
+      wx = j; wxAt = [spot.lat, spot.lon];
+    } catch { wx = null; } finally { wxIn(); }
     sea = null;
     if (nearestTide(spot.lat, spot.lon, 40)) {
       try {
@@ -2357,6 +2360,33 @@ html body #fishPane #fsToday #fsNow:not([hidden])::before { content: none; }
   }
   const PHASES = [[0.03, "New moon", "🌑"], [0.22, "Waxing crescent", "🌒"], [0.28, "First quarter", "🌓"], [0.47, "Waxing gibbous", "🌔"], [0.53, "Full moon", "🌕"],
     [0.72, "Waning gibbous", "🌖"], [0.78, "Last quarter", "🌗"], [0.97, "Waning crescent", "🌘"], [1.01, "New moon", "🌑"]];
+  // The time zone of a place, for times written there (tides), by name ("America/Halifax") so that each time gets that
+  // day's own clock, also across a clock change. The spot's weather gives it when the place is the spot; a tide station
+  // away from it, or a spot whose weather doesn't come, asks for its own (Fable hunt C10: tide times were written in the
+  // last spot's time zone until the new weather came, and stayed so when it didn't). "" = not known: the device's zone.
+  let wxAt = null, wxWait = null;
+  const tzNames = new Map();
+  const late = (ms) => new Promise((r) => setTimeout(() => r(null), ms));
+  async function zoneAt(lat, lon) {
+    const mine = () => (wx && wx.timezone && wxAt && km(lat, lon, wxAt[0], wxAt[1]) < 3 ? wx.timezone : "");
+    // The spot's own weather is on its way: its answer has the zone (no second request for the same place).
+    if (!mine() && spot && wxWait && km(lat, lon, spot.lat, spot.lon) < 3) await Promise.race([wxWait, late(1500)]);
+    if (mine()) return mine();
+    const k = `${lat.toFixed(2)},${lon.toFixed(2)}`;
+    if (!tzNames.has(k)) tzNames.set(k, getJ(`https://api.open-meteo.com/v1/forecast?latitude=${lat.toFixed(2)}&longitude=${lon.toFixed(2)}&timezone=auto&forecast_days=1&current=weather_code`, 6000)
+      .then((j) => (j && j.timezone && j.timezone !== "GMT" ? j.timezone : "")).catch(() => ""));
+    const z = await Promise.race([tzNames.get(k), late(1500)]);   // the card never waits long for it
+    if (!z) tzNames.get(k).then((x) => { if (!x) tzNames.delete(k); });
+    return z || "";
+  }
+  // The hour, minutes and weekday a moment has on the clock of a zone ("" = the device's).
+  function clockIn(d, zone) {
+    try {
+      const o = {}; for (const x of new Intl.DateTimeFormat("en-CA", { ...(zone ? { timeZone: zone } : {}), hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).formatToParts(d)) o[x.type] = x.value;
+      return { h: +o.hour % 24, mm: o.minute, day: d.toLocaleDateString(undefined, { weekday: "short", ...(zone ? { timeZone: zone } : {}) }) };
+    } catch { return { h: d.getHours(), mm: String(d.getMinutes()).padStart(2, "0"), day: d.toLocaleDateString(undefined, { weekday: "short" }) }; }
+  }
+  const hmOf = (h, mm) => (window.tfLang && window.tfLang.lang === "fr" ? `${h} h ${mm}` : `${h % 12 || 12}:${mm} ${h < 12 ? "AM" : "PM"}`);   // French: 19 h 09 (review F1)
   const tzOff = () => (wx && wx.utc_offset_seconds != null ? wx.utc_offset_seconds : -new Date().getTimezoneOffset() * 60) * 1000;
   function skyDay(lat, lon, ahead = 0) {
     const off = tzOff(), start = new Date(Math.floor((Date.now() + off) / dayMs) * dayMs - off + ahead * dayMs);
@@ -2722,6 +2752,7 @@ html body #fishPane #fsToday #fsNow:not([hidden])::before { content: none; }
     // phone test (Fable hunt 2026-12-11): a sea season's windows on a day, the hatch chart's region, the rating stars
     seaOpen: (key, i, day) => seaOpen(SEA[key].fish[i][3], new Date(day)), hatchRegion: (lat, lon) => hatchRegion(lat, lon), stars: (n) => stars(n),
     bcMine: (rows, lat, lon) => bcMine(rows, lat, lon),
+    zoneAt: (lat, lon) => zoneAt(lat, lon), clockIn: (ms, zone) => { const c = clockIn(new Date(ms), zone); return `${c.day} ${hmOf(c.h, c.mm)}`; },
     stale: (t) => stale({ t }), atSea: (m, lat, lon) => atSea(m, lat, lon),
     // A BC water its own synopsis line closes on one of a trip's days ("YYYY-MM-DD"): { day, rule, src, url }, or null.
     async shutOn(lat, lon, name, days) {
