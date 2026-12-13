@@ -304,12 +304,12 @@ dialog.wc-dlg .wc-foot a { color: var(--accent); font-weight: 600; }
     if (kind === "bigwhite" || kind === "pmsc") {
       const acct = window.tfAccount;
       if (!acct || !acct.url) return null;
-      camFiles[kind] = camFiles[kind] || fetch(`${acct.url}/functions/v1/super-service?cams=${kind}`, { cache: "no-store" }).then((r) => (r.ok ? r.json() : null)).catch(() => null);
-      const d = await camFiles[kind];
-      if (!d || !d.cams || !d.cams[kind]) { camFiles[kind] = null; return null; }
-      const v = d.cams[kind][id], src = typeof v === "string" ? v : v && v.src;
-      if (!src) return null;
-      const at = v.at ? new Date(v.at) : null;
+      // One answer serves every cam of that kind for 4 minutes (the function's own cache), then it is asked again.
+      if (!camFiles[kind] || Date.now() - camFiles[kind].t > 4 * 60000) camFiles[kind] = { t: Date.now(), p: fetch(`${acct.url}/functions/v1/super-service?cams=${kind}`, { cache: "no-store" }).then((r) => (r.ok ? r.json() : null)).catch(() => null) };
+      const d = await camFiles[kind].p;
+      const v = d && d.cams && d.cams[kind] ? d.cams[kind][id] : null, src = typeof v === "string" ? v : v && v.src;
+      if (!src) { camFiles[kind] = null; return null; }   // asked again next time (their site may be back)
+      const at = v && typeof v === "object" && v.at ? new Date(v.at) : null;
       if (at && Date.now() - at > 36 * 3600000) return null;   // nothing new in the last day and a half
       return { src, at: at && !isNaN(at) ? at : null, refresh: kind === "bigwhite" };
     }

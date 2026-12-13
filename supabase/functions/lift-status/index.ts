@@ -534,16 +534,19 @@ async function readPmsc(): Promise<Record<string, { src: string; at?: string }>>
   const v: Record<string, { src: string; at?: string }> = {};
   await Promise.all(Object.entries(PMSC).map(async ([id, n]) => {
     try {
-      const r = await fetch(`https://pmsccams.com/?SearchDeviceID=${n}`, { headers: { "User-Agent": UA, Accept: "text/html" }, signal: AbortSignal.timeout(10000) });
+      const r = await fetch(`https://pmsccams.com/?SearchDeviceID=${n}`, { headers: { "User-Agent": UA, Accept: "text/html" }, signal: AbortSignal.timeout(5000) });
       if (!r.ok) return;
       const src = pmscNewest(id, await r.text());
       if (!src) return;
-      const h = await fetch(src, { method: "HEAD", headers: { "User-Agent": UA }, signal: AbortSignal.timeout(8000) }).catch(() => null);
+      const h = await fetch(src, { method: "HEAD", headers: { "User-Agent": UA }, signal: AbortSignal.timeout(3000) }).catch(() => null);
       const lm = h && h.ok ? Date.parse(h.headers.get("last-modified") || "") : NaN;
       v[id] = isNaN(lm) ? { src } : { src, at: new Date(lm).toISOString() };
     } catch { /* this cam keeps nothing: the app shows its older picture */ }
   }));
-  if (!Object.keys(v).length && hit) return hit.v as Record<string, { src: string; at?: string }>;
+  // A camera whose page didn't answer keeps its last name; when none answered, the last answer is kept for another
+  // 4 minutes rather than asking their site again on every request.
+  const last = (hit?.v || {}) as Record<string, { src: string; at?: string }>;
+  for (const id of Object.keys(last)) if (!v[id]) v[id] = last[id];
   cache.set(key, { at: Date.now(), v });
   return v;
 }
@@ -559,7 +562,7 @@ if (typeof Deno !== "undefined") Deno.serve(async (req) => {
   const h = headers(req.headers.get("origin"));
   if (req.method === "OPTIONS") return new Response("ok", { headers: h });
   if (req.method !== "GET") return new Response(JSON.stringify({ error: "GET only" }), { status: 405, headers: h });
-  const camIds = (new URL(req.url).searchParams.get("cams") || "").split(",").filter((x) => CAM_READ[x]);
+  const camIds = (new URL(req.url).searchParams.get("cams") || "").split(",").filter((x) => Object.hasOwn(CAM_READ, x));
   if (camIds.length) {
     const got = await Promise.all(camIds.map((x) => CAM_READ[x]()));
     return new Response(JSON.stringify({ t: new Date().toISOString(), cams: Object.fromEntries(camIds.map((id, i) => [id, got[i]])) }), { headers: h });
