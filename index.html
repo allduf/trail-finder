@@ -6773,7 +6773,17 @@ out body;`;
     const fit = () => { if (!raf) raf = requestAnimationFrame(measure); clearTimeout(later); clearTimeout(later2); later = setTimeout(fit2, 350); later2 = setTimeout(fit2, 900); };
     const fit2 = () => { if (!raf) raf = requestAnimationFrame(measure); };
     new MutationObserver(fit).observe(app, { attributes: true, attributeFilter: ["style", "class"] });
-    window.addEventListener("tf:3d", () => { tries = 0; setTimeout(fit, 600); });
+    // The 3D buttons can come after every timed look (Screens check 2026-12-13, Skiing with the snowmobile layers on, a
+    // slow browser): once 3D opens, measure again the moment they are added, then stop watching.
+    const mw = document.querySelector(".mapwrap");
+    let mo = null;
+    const watch3d = () => {
+      if (!mw || mo || watched) return;
+      mo = new MutationObserver(() => { const br = mw.querySelector("#map3d .maplibregl-ctrl-bottom-right"); if (watched || br) { if (br) fit2(); mo.disconnect(); } });
+      mo.observe(mw, { childList: true, subtree: true });
+    };
+    window.addEventListener("tf:3d", () => { tries = 0; setTimeout(fit, 600); watch3d(); });
+    if (mw && mw.classList.contains("is3d")) watch3d();
     document.addEventListener("transitionend", (e) => { if (e.target.closest && e.target.closest(".maplibregl-ctrl-bottom-right, #panel")) fit2(); });   // the 3D buttons' own slide, the sheet's
     window.addEventListener("resize", fit);
   })();

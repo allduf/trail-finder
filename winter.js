@@ -687,6 +687,16 @@ body:not(.sport-ski) details.legend.sk-key { display: none !important; }
 #skiPane .sb-club { border-top: 1px solid var(--line); padding-top: 8px; margin-top: 8px; display: flex; flex-direction: column; gap: 3px; font-size: .82rem; }
 #skiPane .sb-club b { font-size: .9rem; }
 #skiPane .sb-areas, #skiPane .sb-when { color: var(--muted); }
+#skiPane .sb-z { display: grid; gap: 4px; background: var(--chip); border-radius: 8px; padding: 6px 8px; }
+#skiPane .sb-z .sb-today { font-weight: 600; }
+#skiPane .sb-z .sb-nums { display: flex; flex-wrap: wrap; gap: 4px 12px; color: var(--muted); }
+#skiPane .sb-z .sb-nums b { color: var(--fg); font-size: .82rem; }
+#skiPane .sb-z details summary { cursor: pointer; }
+#skiPane .sb-z table { width: 100%; border-collapse: collapse; margin: 4px 0 2px; font-size: .78rem; }
+#skiPane .sb-z td { padding: 2px 8px 2px 0; border-top: 1px solid var(--line); vertical-align: top; }
+#skiPane .sb-z td:nth-child(2) { white-space: nowrap; }
+#skiPane .sb-buy { display: flex; flex-wrap: wrap; gap: 6px; }
+#skiPane .sb-buy a { display: inline-flex; align-items: center; min-height: 32px; padding: 4px 10px; border-radius: 999px; border: 1px solid var(--line); font-weight: 600; text-decoration: none; }
 #skiPane .sb-rep { white-space: pre-line; background: var(--chip); border-radius: 8px; padding: 6px 8px; max-height: 9em; overflow: auto; }
 #skiPane .sb-links { display: flex; flex-wrap: wrap; gap: 4px 12px; }
 #skiPane .sb-club.on { outline: 2px solid #ffe14d; outline-offset: 4px; border-radius: 4px; }
@@ -1594,10 +1604,12 @@ body:not(.sport-ski) details.legend.sk-key { display: none !important; }
     heat: `background:linear-gradient(135deg, ${HEAT.ramp.join(", ")})`,
     mine: `border:3px solid ${MINE.color}`,
   };
-  const SW_SYM = { club: "❄", snow: "❄", park: "P", fresh: "❄", snowfc1: "🌨", snowfc2: "🌨", snowfc: "🌨" };
+  const SW_SYM = { snow: "❄", park: "P", fresh: "❄", snowfc1: "🌨", snowfc2: "🌨", snowfc: "🌨" };
   const swIcon = (k) => {
     const t = TYPES[k];
     const st = t ? `border:3px ${t.dashArray ? "dashed" : "solid"} ${t.color}` : SW_ICON[k] || "";
+    // Snowmobile clubs: the same sled pin as on the map (2026-12-13).
+    if (k === "club" && window.tfPin) return `<span class="sk-lic" aria-hidden="true">${window.tfPin("sled", { c: CLUB.color, size: "sm" })}</span>`;
     return `<span class="sk-lic" style="${st}" aria-hidden="true">${SW_SYM[k] || ""}</span>`;
   };
   const SW_TITLE = {
@@ -1661,7 +1673,7 @@ body:not(.sport-ski) details.legend.sk-key { display: none !important; }
       + (shown.has("hut") ? `<li><span class="sk-kic">${window.tfPin ? window.tfPin("hut", { c: HUT.color, size: "sm" }) : `<span class="sk-kdot" style="background:${HUT.color}"></span>`}</span>Huts, cabins and shelters (small brown pins; big house pins when zoomed in, “Book” when they must be booked ahead)</li>` : "")
       + (shown.has("park") ? `<li><span class="sk-kic"><span class="sk-pin park" style="background:${PARK.color}">${pLetter()}</span></span>Trailhead parking</li>` : "")
       + (shown.has("tour") ? pin(START.color, "⛷", "Start of a camptocamp ski route") : "")
-      + (shown.has("club") ? pin(CLUB.color, "❄", CLUB.label) : "")
+      + (shown.has("club") ? `<li><span class="sk-kic">${window.tfPin ? window.tfPin("sled", { c: CLUB.color, size: "sm" }) : `<span class="sk-kdot" style="background:${CLUB.color}"></span>`}</span>Snowmobile club staging areas (trail pass where the club charges)</li>` : "")
       + (shown.has("snow") ? `<li><span class="sk-kic"><span class="sk-snow">❄</span></span>${esc(SNOW.label)}: snow depth</li>` : "")
       + (shown.has("mine") ? line(MINE) : "")
       + (pinLayer.getLayers().length ? `<li><span class="sk-kic"><span class="sk-kdot" style="background:#2f9e44"></span><span class="sk-kdot" style="background:#e03131;margin-left:3px"></span></span>Start and top of the tour you opened</li>` : "")
@@ -4937,7 +4949,7 @@ body:not(.sport-ski) details.legend.sk-key { display: none !important; }
   // Pins at each club's staging areas; the card lists every club with its latest grooming report when the nightly
   // job could read it (data/grooming.json), or a link to where the club posts it (often Facebook, which can't be read).
   const clubLayer = L.layerGroup();
-  let clubs = null, clubLinks = [], grooming = null, clubOn = null;
+  let clubs = null, clubLinks = [], grooming = null, clubOn = null, clubOrder = "";
   function loadClubs() {
     if (clubs) return;
     clubs = [];
@@ -4970,12 +4982,26 @@ body:not(.sport-ski) details.legend.sk-key { display: none !important; }
     if (!shown.has("club")) return;
     for (const c of clubs || []) for (const a of c.areas || []) {
       if (a.lat == null) continue;
-      const m = L.marker([a.lat, a.lon], { icon: L.divIcon({ className: "", html: `<span class="sk-pin${clubOn === c ? " on" : ""}" style="background:${CLUB.color}">❄</span>`, iconSize: [26, 26], iconAnchor: [13, 13] }) });
+      // The app's pin with a sled (2026-12-13, all BC clubs' paid staging areas: was a square with a snowflake emoji).
+      const ll = [a.lat, a.lon], o = { title: a.name, tfSub: c.name };
+      const m = window.tfPinDot ? window.tfPinDot(ll, Object.assign(o, { icon: "sled", c: CLUB.color, side: clubOn === c ? 22 : 18, on: clubOn === c }))
+        : L.circleMarker(ll, Object.assign(o, { radius: 8, color: "#fff", weight: 2, fillColor: CLUB.color, fillOpacity: 1 }));   // pins-ok: only if line-icons.js failed to load
       m.bindTooltip(`${esc(a.name)} · ${esc(c.name)}`);
       m.on("click", (e) => { L.DomEvent.stopPropagation(e); if (plan.on) planAdd(e.latlng); else showClub(c); });
       clubLayer.addLayer(m);
     }
   }
+  const clubsByNear = () => {
+    const ctr = map.getCenter(), d = new Map((clubs || []).map((c) => [c, c === clubOn ? -1 : Math.min(1e12, ...(c.areas || []).filter((a) => a.lat != null).map((a) => map.distance(ctr, [a.lat, a.lon])))]));
+    return (clubs || []).slice().sort((a, b) => d.get(a) - d.get(b));
+  };
+  // The card keeps the nearest clubs on top as the map moves (only redrawn when the order changes).
+  map.on("moveend", () => {
+    const card = $("sbCard");
+    // (not while the person has a fold open: the redraw would close it and lose their place)
+    if (sport !== "ski" || !shown.has("club") || !clubs || !clubs.length || !card || card.hidden || !card.open || card.querySelector("#sbBody details[open]")) return;
+    if (clubsByNear().map((c) => c.id).join() !== clubOrder) renderClubs();
+  });
   function showClub(c) {
     clubOn = c;
     const card = $("sbCard");
@@ -4985,25 +5011,38 @@ body:not(.sport-ski) details.legend.sk-key { display: none !important; }
     if (el) el.scrollIntoView({ block: "nearest", behavior: "smooth" });
   }
   const link = (u, t) => (u ? `<a href="${esc(u)}" target="_blank" rel="noopener">${esc(t)}</a>` : "");
+  // A club page read by trail (scripts/build-winter.mjs zonesReport: Powder Mountain's conditions page): the club's own
+  // line for today, its numbers, and each zone with its trails folded (tester via alex 2026-12-13: "grooming status").
+  const kmTxt = (k) => (k == null ? "" : window.tfUnits && window.tfUnits.imp() ? window.tfUnits.km(k) : `${k} km`);
+  function zonesHtml(z) {
+    const nums = [z.open != null && z.total ? `<span>Trails the club lists as open <b>${z.open} of ${z.total}</b></span>` : "", z.groomed24km != null ? `<span>Groomed in 24 h <b>${esc(kmTxt(z.groomed24km))}</b></span>` : "", z.last ? `<span>Last groomed <b>${esc(z.last)}</b></span>` : ""].filter(Boolean).join("");
+    return `<div class="sb-z">${z.today ? `<span class="sb-today">${esc(z.today)}</span>` : ""}${nums ? `<div class="sb-nums">${nums}</div>` : ""}
+      ${(z.zones || []).map((x) => `<details><summary><span>${esc(x.n)}</span>: <span>${x.open} of ${x.total} open</span>${x.km != null ? ` <span class="sb-when">(${esc(kmTxt(x.km))})</span>` : ""}</summary><table>${(x.trails || []).map((t) => `<tr><td>${esc(t.n)}</td><td>${esc(kmTxt(t.km))}</td><td>${esc(t.st)}</td><td>${esc(t.last)}</td></tr>`).join("")}</table></details>`).join("")}</div>`;
+  }
   function renderClubs() {
     const card = $("sbCard");
     card.hidden = !(clubs && clubs.length && shown.has("club"));
     if (card.hidden) return;
     $("sbSum").textContent = `Snowmobile clubs and grooming (${clubs.length})`;
-    $("sbBody").innerHTML = clubs.map((c) => {
+    // Nearest to the map's centre first (the tapped club on top); past the nearest 4, folded under "More clubs".
+    const order = clubsByNear();
+    clubOrder = order.map((c) => c.id).join();
+    const one = (c) => {
       const rep = grooming?.reports?.[c.id], r = c.report || {};
       const got = rep && rep.text;
       // Skiing bug hunt 2026-12-10: a club page the nightly job can no longer read (rep.error) kept its old report as if current.
       const status = got
-        ? `<span class="sb-when">Grooming report${rep.date ? ` dated ${esc(rep.date)}` : ""}, read ${esc(when(rep.fetchedAt))}${rep.changedAt ? `, last changed ${esc(when(rep.changedAt))}` : ""}</span>${rep.error ? `<span class="sb-when">The club's page couldn't be read on the latest try: the newest report may be on their page.</span>` : ""}<div class="sb-rep">${esc(rep.text)}</div>`
+        ? `<span class="sb-when">Grooming report${rep.date ? ` dated ${esc(rep.date)}` : ""}, read ${esc(when(rep.fetchedAt))}${rep.changedAt ? `, last changed ${esc(when(rep.changedAt))}` : ""}</span>${rep.error ? `<span class="sb-when">The club's page couldn't be read on the latest try: the newest report may be on their page.</span>` : ""}${rep.z ? zonesHtml(rep.z) : `<div class="sb-rep">${esc(rep.text)}</div>`}`
         : `<span class="sb-when">${esc(r.note || "The club's grooming updates aren't on a page this site can read: open the link.")}</span>`;
       return `<div class="sb-club${clubOn === c ? " on" : ""}" id="sb-${esc(c.id)}"><b>${esc(c.name)}</b>
         ${c.town ? `<span class="sb-areas">${esc(c.town)}</span>` : ""}
-        ${(c.areas || []).map((a) => `<span><a href="#" class="sb-area" data-c="${esc(c.id)}" data-lat="${a.lat}" data-lon="${a.lon}">${esc(a.name)}</a>${a.note ? `: ${esc(a.note)}` : ""}</span>`).join("")}
+        ${(c.areas || []).map((a) => `<span><a href="#" class="sb-area" data-c="${esc(c.id)}" data-lat="${a.lat}" data-lon="${a.lon}">${esc(a.name)}</a>${a.note ? `: <span>${esc(a.note)}</span>` : ""}${a.approx ? ` <span class="sb-when">(pin placed roughly)</span>` : ""}</span>`).join("")}
         ${status}
-        ${c.pass ? `<span>Trail pass: ${esc(c.pass)}</span>` : ""}
+        ${c.pass ? `<span>Trail pass: <span>${esc(c.pass)}</span>${c.passAt && c.passUrl ? ` <span class="sb-when">(${c.passUrl ? link(c.passUrl, "club's page") : "club's page"}, <span>prices checked ${esc(/^\d+ days ago$|^today$|^yesterday$/.test(when(c.passAt)) ? when(c.passAt) : new Date(c.passAt + "T12:00").toLocaleDateString("en-US", { year: "numeric", month: "short", day: "numeric" }))}</span>)</span>` : ""}</span>` : ""}
+        ${(c.buy || []).length ? `<div class="sb-buy">${c.buy.map((b) => link(b.url, b.label)).join("")}</div>` : ""}
         <div class="sb-links">${link(r.url, r.label || "Grooming report")}${(c.maps || []).map((m) => link(m.url, m.label || "Trail map")).join("")}${link(c.web, "Website")}</div></div>`;
-    }).join("") + (clubLinks.length ? `<div class="sb-club"><b>For the whole region</b><div class="sb-links">${clubLinks.map((l) => link(l.url, l.label)).join("")}</div></div>` : "") + `<p class="sk-fine">Pins are the staging areas, placed roughly. Reports are the clubs' own posts.</p>`;
+    };
+    $("sbBody").innerHTML = order.slice(0, 4).map(one).join("") + (order.length > 4 ? `<details class="sb-more"><summary>More clubs (${order.length - 4})</summary>${order.slice(4).map(one).join("")}</details>` : "") + (clubLinks.length ? `<div class="sb-club"><b>For the whole region</b><div class="sb-links">${clubLinks.map((l) => link(l.url, l.label)).join("")}</div></div>` : "") + `<p class="sk-fine">Pins are the clubs' staging areas, from BC Recreation Sites and Trails, OpenStreetMap or the club's map. Prices and reports are the clubs' own; the club's page has the latest.</p>`;
     $("sbBody").querySelectorAll(".sb-area").forEach((el) => el.addEventListener("click", (e) => {
       e.preventDefault();
       if (el.dataset.lat !== "undefined") map.setView([+el.dataset.lat, +el.dataset.lon], Math.max(map.getZoom(), 11));
