@@ -95,7 +95,8 @@ enum AppHealth {
 
     // A crash diagnostic in a few words: "EXC_BAD_ACCESS SIGSEGV · <reason> · MapLibre+0x7a9f0 < App+0x1234 < ..."
     static func describe(_ c: MXCrashDiagnostic) -> String {
-        var parts: [String] = []
+        // The app build first: the frames' offsets can only be read against that build's symbols.
+        var parts: [String] = ["build \(c.metaData.applicationBuildVersion)"]
         let type = c.exceptionType.map { exceptionName($0.intValue) } ?? ""
         let sig = c.signal.map { signalName($0.intValue) } ?? ""
         let head = [type, sig].filter { !$0.isEmpty }.joined(separator: " ")
@@ -106,19 +107,23 @@ enum AppHealth {
         } else if let why = c.terminationReason, !why.isEmpty { parts.append(String(why.prefix(80))) }
         let frames = topFrames(c.callStackTree.jsonRepresentation(), 6)
         if !frames.isEmpty { parts.append(frames.joined(separator: " < ")) }
-        return parts.isEmpty ? "crash" : parts.joined(separator: " · ")
+        return parts.joined(separator: " · ")
     }
-    // The crashed thread's first frames, innermost first: "MapLibre+0x7a9f0".
+    // System libraries a crash usually passes through (abort, a Swift trap, an uncaught exception) before our code.
+    private static let SYSTEM = ["libsystem_", "libc++", "libobjc", "libdispatch", "CoreFoundation", "Foundation", "libswiftCore", "libdyld", "dyld", "UIKitCore", "GraphicsServices"]
+    // The crashed thread's first frame, then the next frames that aren't system libraries, innermost first: "MapLibre+0x7a9f0".
     private static func topFrames(_ json: Data, _ n: Int) -> [String] {
         guard let o = try? JSONSerialization.jsonObject(with: json) as? [String: Any],
               let stacks = o["callStacks"] as? [[String: Any]] else { return [] }
         let st = stacks.first { ($0["threadAttributed"] as? Bool) == true } ?? stacks.first
         var frame = (st?["callStackRootFrames"] as? [[String: Any]])?.first, out: [String] = []
-        while let f = frame, out.count < n {
+        var depth = 0
+        while let f = frame, out.count < n, depth < 200 {
             let bin = (f["binaryName"] as? String) ?? "?"
             let off = (f["offsetIntoBinaryTextSegment"] as? NSNumber)?.uint64Value ?? 0
-            out.append("\(bin)+0x\(String(off, radix: 16))")
+            if depth == 0 || !SYSTEM.contains(where: { bin.hasPrefix($0) }) { out.append("\(bin)+0x\(String(off, radix: 16))") }
             frame = (f["subFrames"] as? [[String: Any]])?.first
+            depth += 1
         }
         return out
     }

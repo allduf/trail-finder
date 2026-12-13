@@ -1180,19 +1180,25 @@ section[data-panel] > h2:first-child { margin-top: 18px; }
     }));
 
     // The phone's crash records come in parts ("Crash details 1/3: ..."): shown as one line each, joined per device.
-    const errRows = [], cdOpen = new Map();
+    // Parts of one record come from one device within a moment, in any row order: sorted by device, time and part
+    // number, then joined; a record is shown only whole.
+    const errRows = [], cd = [];
     for (const r of shown) if (r.kind === "error") {
       const m = String(r.what || "").match(/^Crash details(?: (\d+)\/(\d+))?: ([\s\S]*)$/);
-      if (!m) { errRows.push(r); continue; }
-      const part = m[1] ? +m[1] : 1, o = cdOpen.get(r.device);
-      if (part > 1) { if (o && o.next === part) { o.r.what += m[3]; o.next++; } continue; }
-      const j = { ...r, what: `Crash details: ${m[3]}` };
-      errRows.push(j); cdOpen.set(r.device, { r: j, next: 2 });
+      if (m) cd.push({ r, part: m[1] ? +m[1] : 1, n: m[2] ? +m[2] : 1, text: m[3] }); else errRows.push(r);
     }
+    cd.sort((a, b) => (a.r.device < b.r.device ? -1 : a.r.device > b.r.device ? 1 : Date.parse(a.r.at) - Date.parse(b.r.at) || a.part - b.part));
+    let rec = null;
+    for (const c of cd) {
+      if (c.part > 1) { if (rec && rec.device === c.r.device && rec.next === c.part) { rec.text += c.text; rec.next++; } continue; }
+      rec = { row: c.r, device: c.r.device, n: c.n, next: 2, text: c.text };
+      errRows.push(rec);
+    }
+    for (let i = 0; i < errRows.length; i++) if (errRows[i].row) { const o = errRows[i]; errRows[i] = o.next > o.n ? { ...o.row, what: `Crash details: ${o.text}` } : null; }
     const eg = new Map();
-    for (const r of errRows) {
+    for (const r of errRows) if (r) {
       const k = `${r.page}: ${r.what}`, g = eg.get(k) || { n: 0, who: new Set(), last: r.at, v: null };
-      g.n++; g.who.add(r.label || r.device.slice(0, 6)); g.last = r.at; if (r.ms > (g.v || 0)) g.v = r.ms; eg.set(k, g);
+      g.n++; g.who.add(r.label || r.device.slice(0, 6)); if (r.at > g.last) g.last = r.at; if (r.ms > (g.v || 0)) g.v = r.ms; eg.set(k, g);
     }
     // Newest first: an error that stopped weeks ago was most likely fixed by an update.
     const el = [...eg.entries()].sort((a, b) => (a[1].last < b[1].last ? 1 : -1)).slice(0, 30);

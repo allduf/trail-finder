@@ -347,7 +347,8 @@
       // reason). One error line each, in parts of up to 100 characters (a line holds 120), so the alert and the usage
       // page show it. iOS can hand them over a few seconds after opening: asked again 20 s later.
       const diags = (h) => (h && Array.isArray(h.diags) ? h.diags : []).forEach((d) => {
-        const t = String((d && d.text) || "crash").replace(/\s+/g, " ").slice(0, 300), n = Math.ceil(t.length / 100);
+        // Cleaned whole before it is cut, so nothing personal can hide across a cut.
+        const t = scrub(String((d && d.text) || "crash").replace(/\s+/g, " "), true).slice(0, 300), n = Math.ceil(t.length / 100);
         // With the site version that crashed (PREV_VER), not the one running now.
         for (let i = 0; i < n; i++) add("error", `Crash details${n > 1 ? ` ${i + 1}/${n}` : ""}: ${t.slice(i * 100, i * 100 + 100)}`, PREV_VER);
       });
