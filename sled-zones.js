@@ -279,6 +279,16 @@ dialog.sz-dlg blockquote.sz-q { margin: 4px 0 8px; padding: 6px 10px; border-lef
     });
   });
 
-  window.tfSledZones = { load, reload: () => { data = null; loading = null; return load(); }, at, inEffect, open: openBox, data: () => data };   // reload: the phone test's stand-in data
+  // The closures in effect today at a spot, each with its rule and source in whole sentences (winter.js: a club's staging
+  // area inside one leads its line with it; alex 2026-12-13, a pin north of Pemberton sat inside the South Creek zone).
+  function closedAt(la, lo) {
+    if (!data) return [];
+    const h = at(la, lo), now = inEffect();
+    return [
+      ...(now ? h.closed.map((x) => ({ n: x.n, rule: ORDER.rule, src: ORDER.name })) : []),
+      ...h.mv.filter((x) => !x.k && isNow(x)).map((x) => ({ n: x.g ? `${x.g}: ${x.n}` : x.n, rule: "Closed to snowmobiles now, except where the regulation allows (its words and map are in the zone's box on the map).", src: REG_NAME })),
+    ];
+  }
+  window.tfSledZones = { load, reload: () => { data = null; loading = null; return load(); }, at, closedAt, inEffect, open: openBox, data: () => data };   // reload: the phone test's stand-in data
   draw();
 })();

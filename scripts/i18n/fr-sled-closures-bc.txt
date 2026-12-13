@@ -25,3 +25,7 @@ Snowmobile closures now include BC's Wildlife Act closures (such as mountain car
 Region ||| Région
 Seasonal closure ||| Fermeture saisonnière
 Areas ||| Secteurs
+Staging area inside a no-snowmobile zone: ||| Aire de départ dans une zone interdite aux motoneiges :
+Staging areas inside a no-snowmobile zone: ||| Aires de départ dans une zone interdite aux motoneiges :
+Closed to snowmobiles now, except where the regulation allows (its words and map are in the zone's box on the map). ||| Fermé aux motoneiges en ce moment, sauf là où le règlement le permet (son texte et sa carte sont dans la fiche de la zone sur la carte).
+Pin at the foot of the Hurley FSR by the Lillooet River (BC forest road data). Groomed and managed by the club in winter. ||| Repère au pied du chemin forestier Hurley, près de la rivière Lillooet (données des chemins forestiers de la C.-B.). Damé et géré par le club en hiver.

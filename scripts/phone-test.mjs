@@ -3237,13 +3237,18 @@ async function sportRun(sport, dev) {
       const pg = await p.ctx.newPage(), t0 = Date.now();
       const z = { today: "Test trailhead line", open: 3, total: 13, groomed24km: 12.5, last: "Dec 12, 6:10 a.m.", zones: [{ n: "Test Bowl", km: 10.7, open: 2, total: 7, trails: [{ n: "TB1 Main", km: 6.13, st: "Open", last: "Dec 12" }] }] };
       await pg.route(/\/data\/grooming\.json/, (r) => r.fulfill({ contentType: "application/json", body: JSON.stringify({ reports: { pmsc: { fetchedAt: new Date(t0 - 6e4).toISOString(), changedAt: new Date(t0 - 6e4).toISOString(), text: "Today: Test trailhead line", date: "", z } } }) }));
+      // alex 2026-12-13 ("Is that normal?"): a staging pin north of Pemberton sat inside the South Creek no-snowmobile zone.
+      // A stand-in Wildlife Act closure (all year) over Brandywine's staging pin: the club's card leads with it, its rule and source.
+      const sqz = [[[50.05, -123.13], [50.05, -123.10], [50.07, -123.10], [50.07, -123.13], [50.05, -123.13]]];
+      await pg.route(/\/data\/sled-zones\.json(\?|$)/, (r) => r.fulfill({ contentType: "application/json", body: JSON.stringify({ v: 1, builtAt: new Date().toISOString(), closed: [], ws: [], mvr: {},
+        mv: [{ id: "mv-t", n: "Test Staging Zone", g: "", sch: "5", eff: "Closed Year Round", w: [[101, 1231]], x: [], r: "", b: [50.05, -123.13, 50.07, -123.10], s: [sqz] }] }) }));
       try {
         await pg.goto(SITE + "index.html", { waitUntil: "domcontentloaded", timeout: 60_000 });
         await pg.waitForFunction(() => window.tfSki && document.body.classList.contains("sport-ski"), null, { timeout: 30_000 });
         const t = await pg.evaluate(async () => {
           const W = (ms) => new Promise((r) => setTimeout(r, ms)), x = document.querySelector('#layersMenu input.sk-sw[data-k="club"]');
           if (x && !x.checked) x.click();
-          for (let i = 0; i < 40 && !document.querySelector("#sb-pmsc .sb-z"); i++) await W(200);
+          for (let i = 0; i < 40 && !(document.querySelector("#sb-pmsc .sb-z") && document.querySelector("#sb-pmsc .sb-zone")); i++) await W(200);
           const el = document.getElementById("sb-pmsc");
           // 2026-12-13: the clubs' staging areas are the app's sled pin (they were squares with a snowflake emoji).
           let pins = 0;
@@ -3253,6 +3258,7 @@ async function sportRun(sport, dev) {
         });
         if (t.pins < 20 || t.old) throw new Error(`club staging pins: ${t.pins} sled pins (20 or more expected), ${t.old} old snowflake squares`);
         const s = t.text.replace(/\s+/g, " ");
+        if (!/Staging area inside a no-snowmobile zone: Brandywine[^;]*\(Test Staging Zone\)/.test(s) || !/Motor Vehicle Prohibition Regulation/.test(s)) throw new Error(`a staging area inside a closure doesn't lead with it: ${s.slice(0, 240)}`);
         if (!/Test trailhead line/.test(s) || !/open 3 of 13/.test(s) || !/Test Bowl: 2 of 7 open/.test(s) || !/TB1 Main/.test(s) || !/read today/.test(s) || !/prices checked/.test(s) || t.buy < 1 || /\b(undefined|NaN|null)\b/.test(s))
           throw new Error(`the club's card reads: ${s.slice(0, 240)} (buy links: ${t.buy})`);
       } finally { await pg.close().catch(() => {}); }

@@ -5022,6 +5022,20 @@ body:not(.sport-ski) details.legend.sk-key { display: none !important; }
     return `<div class="sb-z">${z.today ? `<span class="sb-today">${esc(z.today)}</span>` : ""}${nums ? `<div class="sb-nums">${nums}</div>` : ""}
       ${(z.zones || []).map((x) => `<details><summary><span>${esc(x.n)}</span>: <span>${x.open} of ${x.total} open</span>${x.km != null ? ` <span class="sb-when">(${esc(kmTxt(x.km))})</span>` : ""}</summary><table>${(x.trails || []).map((t) => `<tr><td>${esc(t.n)}</td><td>${esc(kmTxt(t.km))}</td><td>${esc(t.st)}</td><td>${esc(t.last)}</td></tr>`).join("")}</table></details>`).join("")}</div>`;
   }
+  // A staging area inside a closure in effect today leads its line with the closure, its rule and source (closed means
+  // closed; alex 2026-12-13: "Is that normal?", a pin north of Pemberton inside the South Creek zone). The closures load
+  // once with the card, then it draws again.
+  let zonesAsked = false;
+  function zoneLead(c) {
+    const sz = window.tfSledZones;
+    if (!sz || !sz.closedAt) return "";
+    if (!sz.data()) { if (!zonesAsked) { zonesAsked = true; sz.load().then(() => { if (sport === "ski" && !$("sbCard").hidden) renderClubs(); }); } return ""; }
+    // One block per club: each staging area inside a zone with the zone's name, each rule and source once (no doubles).
+    const hits = (c.areas || []).filter((a) => a.lat != null).map((a) => [a, sz.closedAt(a.lat, a.lon)]).filter(([, z]) => z.length);
+    if (!hits.length) return "";
+    const all = hits.flatMap(([, z]) => z);
+    return `<p class="sk-wbst closed sb-zone" role="note"><span>${hits.length > 1 ? "Staging areas inside a no-snowmobile zone:" : "Staging area inside a no-snowmobile zone:"}</span> <b>${esc(hits.map(([a, z]) => `${a.name} (${z.map((x) => x.n).join(", ")})`).join("; "))}</b><small class="sk-note">${[...new Set(all.map((x) => x.rule))].map((r) => ` <span>${esc(r)}</span>`).join("")}${[...new Set(all.map((x) => x.src))].map((r) => ` <span>Source: ${esc(r)}.</span>`).join("")}</small></p>`;
+  }
   function renderClubs() {
     const card = $("sbCard");
     card.hidden = !(clubs && clubs.length && shown.has("club"));
@@ -5039,6 +5053,7 @@ body:not(.sport-ski) details.legend.sk-key { display: none !important; }
         : `<span class="sb-when">${esc(r.note || "The club's grooming updates aren't on a page this site can read: open the link.")}</span>`;
       return `<div class="sb-club${clubOn === c ? " on" : ""}" id="sb-${esc(c.id)}"><b>${esc(c.name)}</b>
         ${c.town ? `<span class="sb-areas">${esc(c.town)}</span>` : ""}
+        ${zoneLead(c)}
         ${(c.areas || []).map((a) => `<span><a href="#" class="sb-area" data-c="${esc(c.id)}" data-lat="${a.lat}" data-lon="${a.lon}">${esc(a.name)}</a>${a.note ? `: <span>${esc(a.note)}</span>` : ""}${a.approx ? ` <span class="sb-when">(pin placed roughly)</span>` : ""}</span>`).join("")}
         ${status}
         ${c.pass ? `<span>Trail pass: <span>${esc(c.pass)}</span>${c.passAt && c.passUrl ? ` <span class="sb-when">(${c.passUrl ? link(c.passUrl, "club's page") : "club's page"}, <span>prices checked ${esc(/^\d+ days ago$|^today$|^yesterday$/.test(when(c.passAt)) ? when(c.passAt) : new Date(c.passAt + "T12:00").toLocaleDateString("en-US", { year: "numeric", month: "short", day: "numeric" }))}</span>)</span>` : ""}</span>` : ""}
