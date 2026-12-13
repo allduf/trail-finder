@@ -294,7 +294,7 @@
       const im = f.properties.im;
       if (gl.hasImage(im)) continue;
       const [, i, c, side, on] = im.split(":"), cv = window.tfPinPic ? window.tfPinPic(i, c, +side, on === "1") : null;
-      if (cv) try { gl.addImage(im, cv.getContext("2d").getImageData(0, 0, cv.width, cv.height), { pixelRatio: cv.width / (+side + 6) }); } catch {}
+      if (cv) try { gl.addImage(im, cv.getContext("2d").getImageData(0, 0, cv.width, cv.height), { pixelRatio: cv.width / (+side + 10) }); } catch {}   // (tfPinCanvas: a 5-point margin on each side)
     }
   }
 
@@ -3924,10 +3924,10 @@
               "text-size": ["interpolate", ["linear"], ["zoom"], 12, 11.5, 15, 13.5], "text-padding": 2, "text-max-width": 16,
               // A hut's name goes under or beside its pin, never behind it ("Soo🏠bin" for Sootip Cabin, alex's recording
               // 2026-11-05): its dot gets a house pin 36 px tall on top.
-              // A pin's (dot 2: a square up to 24 px, centred on its point) name goes clear of the square.
+              // A pin's (dot 2: a square of 28 px or more, centred on its point) name goes clear of the square.
               // A hut's (dot 3): under its small pin, and above clear of the big house pin it may have (36 px tall).
               "text-variable-anchor-offset": ["case", ["==", ["get", "dot"], 2],
-                ["literal", ["top", [0, 1.2], "left", [1.4, 0], "right", [-1.4, 0], "bottom", [0, -1.2]]],
+                ["literal", ["top", [0, 1.4], "left", [1.6, 0], "right", [-1.6, 0], "bottom", [0, -1.4]]],
                 ["==", ["get", "dot"], 3],
                 ["literal", ["top", [0, 1.0], "left", [1.4, -1.5], "right", [-1.4, -1.5], "bottom", [0, -3.4]]],
                 ["==", ["get", "dot"], 1],
@@ -4112,7 +4112,7 @@
         if (!l._map || !o.fillOpacity) continue;
         const p = gl.project(ll(l.getLatLng()));
         if (p.x < -40 || p.y < -40 || p.x > W + 40 || p.y > H + 40) continue;
-        items.push({ l, x: p.x, y: p.y, w: o.side || 24, h: o.side || 24, on: !!o.on });
+        items.push({ l, x: p.x, y: p.y, w: o.side || 28, h: o.side || 28, on: !!o.on });
       }
       const sig = (m) => m.map((i) => { const it = items[i]; return it.l ? "l" + L.stamp(it.l) : "e" + (it.el.tfId || (it.el.tfId = ++pinIds)); }).sort().join(";");
       const PL = window.tfPinLayout, { want, shown } = PL ? PL(items, fan3d, sig) : { want: [], shown: [] };

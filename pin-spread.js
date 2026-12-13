@@ -128,7 +128,7 @@
 .leaflet-marker-icon :is(${PIN})::before { content: ""; position: absolute; inset: -8px; border-radius: 12px; }
 .leaflet-marker-icon.tf-near :is(${PIN})::before { inset: -2px; }
 .tf-pin.tf-pin-group { font-size: 14px; }
-:is(.leaflet-marker-icon, .maplibregl-marker) :is(${PIN}):not(.on) { box-shadow: 0 0 0 1.5px #000a, 0 2px 6px #0009 !important; }
+:is(.leaflet-marker-icon, .maplibregl-marker) :is(${PIN}):not(.on, .late) { box-shadow: 0 0 0 1.5px #000a, 0 2px 6px #0009 !important; }
 :is(.leaflet-marker-icon, .maplibregl-marker) :is(${PIN}).on { box-shadow: 0 0 0 3px #ffe14d, 0 0 0 4.5px #000a, 0 2px 6px #0009 !important; }`;
   document.head.append(css);
 
@@ -251,7 +251,7 @@
     for (const { g, sig: key, items } of shown) {
       const lls = g.members.map((i) => items[i].l.getLatLng()), b = L.latLngBounds(lls), at = map.containerPointToLatLng([g.x, g.y]);
       const html = groupHtml(g.n);
-      const m = L.marker(at, { icon: L.divIcon({ className: "", html, iconSize: [32, 32], iconAnchor: [16, 16] }), keyboard: true, zIndexOffset: 700,
+      const m = L.marker(at, { icon: L.divIcon({ className: "", html, iconSize: [34, 34], iconAnchor: [17, 17] }), keyboard: true, zIndexOffset: 700,
         title: t(`${g.n} places close together`), tfSub: "Zoom in to see each one", tfGroupPin: true,
         tfGroup: [b.getSouth(), b.getWest(), b.getNorth(), b.getEast()].map((v) => Math.round(v * 1e5) / 1e5) });
       m.on("click", (e) => { L.DomEvent.stopPropagation(e); open(g, key, at); });

@@ -2790,7 +2790,7 @@ ${route.line.map((p) => `<trkpt lat="${p[0].toFixed(6)}" lon="${p[1].toFixed(6)}
   // The stops on the 3D map, one dot per spot of the screen: tilted, the far ground holds many dots in little room (alex
   // 2026-11-05, "see if anything else is too crowded": green campsite dots all over the mountains past Squamish).
   function pts3dData(g, on) {
-    const room = [], GAP = 28, feats = [];   // 28: room for the pins (24 px) that replaced the 18 px dots
+    const room = [], GAP = 34, feats = [];   // 34: room for the pins (28 px and their dark ring) that replaced the 18 px dots
     if (on) pts3d.forEach((x, n) => {
       const q = g.project([x.p[1], x.p[0]]);
       if (room.some((o) => Math.abs(o.x - q.x) < GAP && Math.abs(o.y - q.y) < GAP)) return;
