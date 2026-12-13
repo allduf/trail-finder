@@ -66,14 +66,16 @@ final class NativePins implements NativeLayer {
         addPictures(style);
         SymbolLayer l = new SymbolLayer(LAYER, SOURCE).withProperties(
             PropertyFactory.iconImage(coalesce(get("pk"), get("img"))),
-            // Pins are never hidden for touching another pin or a name (alex 2026-12-13, recording at Brandywine: the club's
-            // pin went as he zoomed in, pushed out by the webcam's name): the page keeps pins apart (pin-spread.js), and a
-            // name that doesn't fit is the one left out (textOptional).
+            // Pins are never hidden for touching another pin or a name (alex 2026-12-13, two recordings at Brandywine: the
+            // club's pin showed only zoomed right in, hidden by the webcam pin's name, which takes room even while it is
+            // see-through below zoom 13): the page keeps pins apart (pin-spread.js), and a name that doesn't fit is the
+            // one left out (textOptional).
             PropertyFactory.iconAllowOverlap(true),
             PropertyFactory.iconPitchAlignment(Property.ICON_PITCH_ALIGNMENT_VIEWPORT),
             PropertyFactory.iconRotationAlignment(Property.ICON_ROTATION_ALIGNMENT_VIEWPORT),
             PropertyFactory.symbolSortKey(get("r")),
-            PropertyFactory.textField(get("n")),
+            // The name only from zoom 13, where it shows (a see-through name still took room and pushed other pins out).
+            PropertyFactory.textField(step(zoom(), literal(""), stop(13, get("n")))),
             PropertyFactory.textFont(new String[] { "Noto Sans Bold" }),
             PropertyFactory.textSize(12f),
             PropertyFactory.textOptional(true),   // a name that doesn't fit is left out, the pin stays

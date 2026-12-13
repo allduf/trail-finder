@@ -38,14 +38,16 @@ final class NativePins: NativeLayer {
         let l = MLNSymbolStyleLayer(identifier: NativePins.layer, source: src)
         l.predicate = NSPredicate(format: "t == nil OR t != 1")
         l.iconImageName = NSExpression(format: "mgl_coalesce({pk, img})")
-        // Pins are never hidden for touching another pin or a name (alex 2026-12-13, recording at Brandywine: the club's pin
-        // went as he zoomed in, pushed out by the webcam's name): the page already keeps pins apart (pin-spread.js),
-        // and a name that doesn't fit is the one left out (textOptional).
+        // Pins are never hidden for touching another pin or a name (alex 2026-12-13, two recordings at Brandywine: the
+        // club's pin showed only zoomed right in, hidden by the webcam pin's name, which takes room even while it is
+        // see-through below zoom 13): the page already keeps pins apart (pin-spread.js), and a name that doesn't fit is
+        // the one left out (textOptional).
         l.iconAllowsOverlap = NSExpression(forConstantValue: true)
         l.iconPitchAlignment = NSExpression(forConstantValue: "viewport")
         l.iconRotationAlignment = NSExpression(forConstantValue: "viewport")
         l.symbolSortKey = NSExpression(forKeyPath: "r")       // lower first: the page sends minus the rank
-        l.text = NSExpression(forKeyPath: "n")
+        // The name only from zoom 13, where it shows (a see-through name still took room and pushed other pins out).
+        l.text = NSExpression(format: "mgl_step:from:stops:($zoomLevel, '', %@)", [13: NSExpression(forKeyPath: "n")])
         l.textFontNames = NSExpression(forConstantValue: ["Noto Sans Bold"])
         l.textFontSize = NSExpression(forConstantValue: 12)
         l.textOptional = NSExpression(forConstantValue: true)  // a name that doesn't fit is left out, the pin stays
