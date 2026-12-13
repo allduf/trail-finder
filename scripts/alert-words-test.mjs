@@ -1,7 +1,7 @@
 // Crash alert in plain words (alex 2026-12-12, 12:41: the push on his phone was a list of codes, "crash, app restart ·
 // Skiing · native 3D · Ski tab · whole app · iOS 27.2 · iPhone16,2 · version 11597"). Checks the sentence each kind of
 // crash line gets (scripts/alert-words.mjs). Run: node scripts/alert-words-test.mjs (the "phone" check runs it).
-import { crashPush, crashWords, phoneOf, errorWords } from "./alert-words.mjs";
+import { crashPush, crashWords, phoneOf, errorWords, joinDetails, detailWords } from "./alert-words.mjs";
 let bad = 0;
 const eq = (got, want, what) => { if (got !== want) { bad++; console.log(`FAIL ${what}\n  got:  ${got}\n  want: ${want}`); } };
 const devs = new Map([["me", { os: "iOS 27.2 · iPhone16,2", label: "Me" }], ["t1", { os: "iOS 26.1 · iPhone17,1", label: "Mat" }], ["a1", { os: "Android 15 · Pixel 8" }]]);
@@ -33,6 +33,14 @@ devs.set("w1", { os: "Web · Safari on iPhone" });
 eq(crashPush([{ device: "w1", what: "app · mtb · flat map · Map tab", ms: 5 }], devs).body, "The website (Safari on iPhone): the page reloaded by itself in MTB on the flat map (Map tab). Site version 5.", "website reload");
 eq(errorWords({ e: { device: "me", what: "TypeError: x is null at https://trailfinderapp.ca/a.js?v=1:3" }, n: 2, phones: new Set(["me"]) }, devs),
   "New error on your iPhone 15 Pro Max, 2 times: TypeError: x is null at https://trailfinderapp.ca/a.js", "error line");
+// The phone's own crash record, sent in two parts (usage.js, alex 2026-12-13).
+const parts = joinDetails([
+  { id: 2, device: "me", at: "2026-12-13T17:34:50Z", ms: 1, what: "Crash details 2/2:  < App+0x1234" },
+  { id: 1, device: "me", at: "2026-12-13T17:34:50Z", ms: 1, what: "Crash details 1/2: EXC_BAD_ACCESS SIGSEGV · MapLibre+0x7a9f0" },
+  { id: 3, device: "a1", at: "2026-12-13T17:40:00Z", ms: 1, what: "Crash details: closed for low memory · on screen · 812 MB used" }]);
+eq(parts.length, 2, "two records");
+eq(detailWords(parts.find((p) => p.device === "me"), devs), "What crashed on your iPhone 15 Pro Max: EXC_BAD_ACCESS SIGSEGV · MapLibre+0x7a9f0 < App+0x1234", "iPhone record joined");
+eq(detailWords(parts.find((p) => p.device === "a1"), devs), "What crashed on a tester's Pixel 8: closed for low memory · on screen · 812 MB used", "Android record");
 // Nothing meant for us: no codes, no undefined.
 for (const p of [one, two]) if (/undefined|NaN|null|iPhone\d+,\d|·/.test(p.title + p.body)) { bad++; console.log("FAIL codes in: " + p.title + " / " + p.body); }
 if (bad) { console.log(`${bad} failed`); process.exit(1); }

@@ -2,15 +2,19 @@ package com.allduf.trailmap;
 
 import android.app.Activity;
 import android.app.ActivityManager;
+import android.app.ApplicationExitInfo;
 import android.app.Application;
 import android.content.ComponentCallbacks2;
 import android.content.Context;
 import android.content.SharedPreferences;
 import android.content.res.Configuration;
+import android.os.Build;
 import android.os.Bundle;
 import android.os.SystemClock;
 import android.provider.Settings;
+import com.getcapacitor.JSArray;
 import com.getcapacitor.JSObject;
+import java.util.List;
 
 // What the app knows when the page reports a crash, the same answer as the iPhone's AppHealth.swift (alex 2026-11-29:
 // restarts in Skiing's 3D map with nothing to say why): whether this app process outlived the page (the page's own
@@ -25,6 +29,9 @@ import com.getcapacitor.JSObject;
 // from recent apps comes after leaving the screen, so it isn't a crash. Nor is a phone that switched off (flat battery,
 // cold): the phone's start count is kept with the mark, and a phone started since doesn't count. Given once, then
 // cleared. Same as AppHealth.swift.
+// diags (alex 2026-12-13, after 3 Skiing 3D crashes with no report): why the app's last runs ended, from Android's own
+// exit records (Android 11+): the reason (crash, native crash, low memory, killed...), whether it was on screen, its
+// memory then and Android's short description. Each one given once (the last one given is kept on the phone).
 // Nothing is sent anywhere from here: the page adds it to its own crash line (usage.js). TrailMap.health() returns it.
 final class AppHealth {
     private AppHealth() {}
@@ -104,6 +111,50 @@ final class AppHealth {
         r.put("lastCrashWarning", lastCrashWarning);
         r.put("lastCrashFree", lastCrashFree);
         lastCrash = 0; lastCrashWarning = 0; lastCrashFree = 0;
+        JSArray d = diags(ctx);
+        if (d.length() > 0) r.put("diags", d);
         return r;
+    }
+    // The app's exits since the last one given that weren't ordinary (a person closing it, an app update): newest first.
+    private static JSArray diags(Context ctx) {
+        JSArray out = new JSArray();
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R || ctx == null) return out;
+        try {
+            SharedPreferences seen = ctx.getApplicationContext().getSharedPreferences("tfHealthDiag", Context.MODE_PRIVATE);
+            long last = seen.getLong("last", 0), newest = last;
+            ActivityManager am = (ActivityManager) ctx.getSystemService(Context.ACTIVITY_SERVICE);
+            List<ApplicationExitInfo> list = am.getHistoricalProcessExitReasons(ctx.getPackageName(), 0, 5);
+            boolean first = !seen.contains("last");   // the first look (a new build): older exits are history, not news
+            for (ApplicationExitInfo e : list) {
+                if (e.getTimestamp() <= last) continue;
+                if (first) { newest = Math.max(newest, e.getTimestamp()); continue; }
+                newest = Math.max(newest, e.getTimestamp());
+                String why = reason(e.getReason());
+                if (why == null) continue;
+                StringBuilder t = new StringBuilder(why);
+                t.append(e.getImportance() <= ActivityManager.RunningAppProcessInfo.IMPORTANCE_FOREGROUND ? " · on screen" : " · in the background");
+                if (e.getPss() > 0) t.append(" · ").append(e.getPss() / 1024).append(" MB used");
+                if (e.getDescription() != null && !e.getDescription().isEmpty()) t.append(" · ").append(e.getDescription().length() > 70 ? e.getDescription().substring(0, 70) : e.getDescription());
+                JSObject o = new JSObject();
+                o.put("at", (double) e.getTimestamp());
+                o.put("text", t.toString());
+                out.put(o);
+            }
+            if (newest > last || first) seen.edit().putLong("last", Math.max(newest, 1)).apply();
+        } catch (Exception ex) {}
+        return out;
+    }
+    // Android's exit reasons that are worth a look; null for ordinary ones.
+    private static String reason(int r) {
+        switch (r) {
+            case ApplicationExitInfo.REASON_CRASH: return "Java crash";
+            case ApplicationExitInfo.REASON_CRASH_NATIVE: return "native crash";
+            case ApplicationExitInfo.REASON_ANR: return "not responding (ANR)";
+            case ApplicationExitInfo.REASON_LOW_MEMORY: return "closed for low memory";
+            case ApplicationExitInfo.REASON_EXCESSIVE_RESOURCE_USAGE: return "too much battery or CPU";
+            case ApplicationExitInfo.REASON_INITIALIZATION_FAILURE: return "failed to start";
+            case ApplicationExitInfo.REASON_SIGNALED: return "stopped by a signal";
+            default: return null;
+        }
     }
 }

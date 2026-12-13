@@ -1,6 +1,7 @@
 import Foundation
 import UIKit
 import os
+import MetricKit
 
 // What the iPhone app knows when the page reports a crash (alex 2026-11-29: two restarts in Skiing's 3D map a few
 // seconds after opening, with nothing to say why). The page's "crash" is only "the page opened again less than a minute
@@ -16,12 +17,16 @@ import os
 // swipe-away from the app switcher comes after the background, so it isn't a crash. Nor is a phone that switched off
 // (flat battery, cold): the phone's start time is kept with the mark, and a phone started since doesn't count. Given
 // once, then cleared.
+// diags (alex 2026-12-13, after 3 Skiing 3D crashes with no TestFlight report): what crashed, from Apple's own crash
+// diagnostics (MetricKit, delivered by iOS when the app next opens): the exception, the signal and the first frames of
+// the crashed thread (binary name + offset, no names or places). Kept on the phone until the page has asked once.
 // Nothing is sent anywhere from here: the page adds it to its own crash line (usage.js).
 enum AppHealth {
     private static let lock = NSLock()
     private static var started = 0.0, warnings = 0, lastWarning = 0.0, freeAtWarning = 0
     private static var lastCrash = 0.0, lastCrashWarning = 0.0, lastCrashFree = 0
     private static var watching = false
+    private static let DIAGS = "tfHealthDiags"
     private static let FG = "tfHealthOnScreen", BOOT = "tfHealthBoot", WARN = "tfHealthWarning", WARN_FREE = "tfHealthWarningFree"
 
     // When the phone itself started (ms since 1970, 0 = unknown).
@@ -49,6 +54,7 @@ enum AppHealth {
             if w >= fg { lastCrashWarning = w; lastCrashFree = d.integer(forKey: WARN_FREE) }
         }
         d.removeObject(forKey: FG); d.removeObject(forKey: BOOT); d.removeObject(forKey: WARN); d.removeObject(forKey: WARN_FREE)
+        MXMetricManager.shared.add(CrashWatch.shared)
         let nc = NotificationCenter.default
         nc.addObserver(forName: UIApplication.didReceiveMemoryWarningNotification, object: nil, queue: nil) { _ in
             lock.lock()
@@ -79,6 +85,65 @@ enum AppHealth {
         let r: [String: Any] = ["started": started, "warnings": warnings, "lastWarning": lastWarning, "freeAtWarning": freeAtWarning, "freeNow": freeMB(),
                                 "lastCrash": lastCrash, "lastCrashWarning": lastCrashWarning, "lastCrashFree": lastCrashFree]
         lastCrash = 0; lastCrashWarning = 0; lastCrashFree = 0
-        return r
+        var out = r
+        let d = UserDefaults.standard
+        if let diags = d.array(forKey: DIAGS) as? [[String: Any]], !diags.isEmpty { out["diags"] = diags; d.removeObject(forKey: DIAGS) }
+        return out
     }
+
+    // A crash diagnostic in a few words: "EXC_BAD_ACCESS SIGSEGV · <reason> · MapLibre+0x7a9f0 < App+0x1234 < ..."
+    static func describe(_ c: MXCrashDiagnostic) -> String {
+        var parts: [String] = []
+        let type = c.exceptionType.map { exceptionName($0.intValue) } ?? ""
+        let sig = c.signal.map { signalName($0.intValue) } ?? ""
+        let head = [type, sig].filter { !$0.isEmpty }.joined(separator: " ")
+        if !head.isEmpty { parts.append(head) }
+        if #available(iOS 17.0, *), let why = c.exceptionReason {
+            let t = [why.exceptionName, why.composedMessage].filter { !$0.isEmpty }.joined(separator: ": ")
+            if !t.isEmpty { parts.append(String(t.prefix(80))) }
+        } else if let why = c.terminationReason, !why.isEmpty { parts.append(String(why.prefix(80))) }
+        let frames = topFrames(c.callStackTree.jsonRepresentation(), 6)
+        if !frames.isEmpty { parts.append(frames.joined(separator: " < ")) }
+        return parts.isEmpty ? "crash" : parts.joined(separator: " · ")
+    }
+    // The crashed thread's first frames, innermost first: "MapLibre+0x7a9f0".
+    private static func topFrames(_ json: Data, _ n: Int) -> [String] {
+        guard let o = try? JSONSerialization.jsonObject(with: json) as? [String: Any],
+              let stacks = o["callStacks"] as? [[String: Any]] else { return [] }
+        let st = stacks.first { ($0["threadAttributed"] as? Bool) == true } ?? stacks.first
+        var frame = (st?["callStackRootFrames"] as? [[String: Any]])?.first, out: [String] = []
+        while let f = frame, out.count < n {
+            let bin = (f["binaryName"] as? String) ?? "?"
+            let off = (f["offsetIntoBinaryTextSegment"] as? NSNumber)?.uint64Value ?? 0
+            out.append("\(bin)+0x\(String(off, radix: 16))")
+            frame = (f["subFrames"] as? [[String: Any]])?.first
+        }
+        return out
+    }
+    private static func exceptionName(_ t: Int) -> String {
+        switch t { case 1: return "EXC_BAD_ACCESS"; case 2: return "EXC_BAD_INSTRUCTION"; case 3: return "EXC_ARITHMETIC"; case 5: return "EXC_SOFTWARE"
+        case 6: return "EXC_BREAKPOINT"; case 10: return "EXC_CRASH"; case 11: return "EXC_RESOURCE"; case 12: return "EXC_GUARD"; default: return "EXC_\(t)" }
+    }
+    private static func signalName(_ s: Int) -> String {
+        switch s { case 4: return "SIGILL"; case 5: return "SIGTRAP"; case 6: return "SIGABRT"; case 8: return "SIGFPE"; case 9: return "SIGKILL"
+        case 10: return "SIGBUS"; case 11: return "SIGSEGV"; default: return "SIG\(s)" }
+    }
+    // Apple's crash diagnostics from the last runs (iOS 15+: given right after the app opens again), kept until asked.
+    static func keep(_ payloads: [MXDiagnosticPayload]) {
+        var found: [[String: Any]] = []
+        for p in payloads {
+            for c in p.crashDiagnostics ?? [] {
+                found.append(["at": p.timeStampEnd.timeIntervalSince1970 * 1000, "text": describe(c), "build": c.applicationVersion])
+            }
+        }
+        guard !found.isEmpty else { return }
+        let d = UserDefaults.standard
+        let old = (d.array(forKey: DIAGS) as? [[String: Any]]) ?? []
+        d.set(Array((old + found).suffix(5)), forKey: DIAGS)
+    }
+}
+
+final class CrashWatch: NSObject, MXMetricManagerSubscriber {
+    static let shared = CrashWatch()
+    func didReceive(_ payloads: [MXDiagnosticPayload]) { AppHealth.keep(payloads) }
 }

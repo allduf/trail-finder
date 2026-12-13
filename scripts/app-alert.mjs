@@ -19,7 +19,7 @@
 import { appendFile } from "node:fs/promises";
 import { isTestDevice } from "./test-devices.mjs";
 import { adminPush } from "./admin-push.mjs";
-import { crashPush, errorWords } from "./alert-words.mjs";
+import { crashPush, errorWords, joinDetails, detailWords } from "./alert-words.mjs";
 
 const SUPABASE_URL = process.env.SUPABASE_URL || "https://fohdmserpbkurcvcrbbb.supabase.co";
 const KEY = process.env.SUPABASE_SECRET_KEY;
@@ -99,7 +99,11 @@ const time = (at) => `${String(at).slice(0, 16).replace("T", " ")} UTC`;
 const crashLines = restarts.map((c) => `- ${time(c.at)}: crash, ${cell(where(c.what))} · ${model(c)}${version(c)}`);
 
 // ---------- errors: only kinds not seen in the 14 days before ----------
-const errs = people.filter((e) => e.kind === "error");
+// "Crash details[ i/n]: ..." lines (usage.js, the phone's own crash records, alex 2026-12-13) are told as what crashed,
+// joined per phone, never as new kinds of error.
+const DETAIL = /^Crash details(?: \d+\/\d+)?: /;
+const details = joinDetails(people.filter((e) => e.kind === "error" && DETAIL.test(e.what || "")));
+const errs = people.filter((e) => e.kind === "error" && !DETAIL.test(e.what || ""));
 let newErrLines = [], errGroups = [];
 if (errs.length) {
   const firstId = Math.min(...errs.map((e) => e.id));
@@ -124,6 +128,7 @@ const MAX = 30;
 const some = (xs) => (xs.length > MAX ? [...xs.slice(0, MAX), `- and ${xs.length - MAX} more on usage.html`] : xs);
 const parts = [];
 if (crashLines.length) parts.push(`**${crashLines.length} crash restart${crashLines.length > 1 ? "s" : ""}**`, ...some(crashLines), "");
+if (details.length) parts.push(`**What crashed** (from the phone's own records)`, ...some(details.map((d) => `- ${time(d.at)}: ${cell(d.text)} · ${model(d)}${version(d)}`)), "");
 if (newErrLines.length) parts.push(`**${newErrLines.length} new kind${newErrLines.length > 1 ? "s" : ""} of error** (not seen in the ${KNOWN_DAYS} days before)`, ...some(newErrLines), "");
 const md = parts.join("\n").trim();
 console.log(`Checked ${fresh.length} crash and error events${lastId != null ? ` after id ${lastId}` : DRY ? ` from the last ${HOURS} h` : " (first run: starting from now)"}, ` +
@@ -143,9 +148,10 @@ if (md) {
   // the first new error after it. The codes and the full list stay on the usage page.
   const cp = crashPush(restarts, devs);
   const errWhat = newErrLines.length ? `${newErrLines.length} new error${newErrLines.length > 1 ? "s" : ""}` : "";
-  const title = cp.title ? cp.title + (errWhat ? `, and ${errWhat}` : "") : `Trail Finder: ${errWhat}`;
+  const title = cp.title ? cp.title + (errWhat ? `, and ${errWhat}` : "") : errWhat ? `Trail Finder: ${errWhat}` : "Trail Finder: what crashed";
   const errFirst = errGroups.length ? errorWords(errGroups[0], devs) : "";
-  const r = await adminPush({ title, body: [cp.body, errFirst, "More on the usage page, Problems tab."].filter(Boolean).join("\n"), tag: `tf-alert-${top}`, url: "https://trailfinderapp.ca/usage.html" });
+  const what = details.length ? detailWords(details[0], devs) + (details.length > 1 ? ` (and ${details.length - 1} more)` : "") : "";
+  const r = await adminPush({ title, body: [cp.body, what, errFirst, "More on the usage page, Problems tab."].filter(Boolean).join("\n"), tag: `tf-alert-${top}`, url: "https://trailfinderapp.ca/usage.html" });
   // Nothing got through because of a passing problem (network, Apple or Google busy): keep the mark, so the next check
   // tries again (the 30-line cap keeps it short). A phone that can't get them at all doesn't hold the mark back.
   if (!r.sent && r.retry) process.exit(0);

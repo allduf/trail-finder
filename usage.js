@@ -340,6 +340,16 @@
     else {
       // The app gives lastCrash once: a slow answer (a busy start) is still waited for, the quick line only 1.5 s.
       const asked = Promise.resolve().then(() => tm.health()).catch(() => null);
+      // What crashed, from the phone's own records (alex 2026-12-13, after 3 Skiing 3D crashes with no report from Apple):
+      // app builds since then give diags (iPhone: Apple's crash diagnostic, exception and first frames; Android: the exit
+      // reason). One error line each, in parts of up to 100 characters (a line holds 120), so the alert and the usage
+      // page show it. iOS can hand them over a few seconds after opening: asked again 20 s later.
+      const diags = (h) => (h && Array.isArray(h.diags) ? h.diags : []).forEach((d) => {
+        const t = String((d && d.text) || "crash").replace(/\s+/g, " ").slice(0, 300), n = Math.ceil(t.length / 100);
+        for (let i = 0; i < n; i++) add("error", `Crash details${n > 1 ? ` ${i + 1}/${n}` : ""}: ${t.slice(i * 100, i * 100 + 100)}`);
+      });
+      asked.then(diags);
+      setTimeout(() => Promise.resolve().then(() => tm.health()).then(diags, () => {}), 20000);
       (quick ? Promise.race([asked, new Promise((ok) => setTimeout(() => ok(null), 1500))]) : asked).then((h) => {
       if (quick && (!h || !(h.started > 0))) { add("crash", line); return; }
       if (!h) return;
