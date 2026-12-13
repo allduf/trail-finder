@@ -68,6 +68,32 @@
       "passUrl": "https://www.sledwhistler.com/tickets-passes"
     },
     {
+      "id": "sproatt",
+      "name": "Mount Sproatt Snowmobile Trail",
+      "town": "Whistler (provincial trail, run by Canadian Wilderness Adventures)",
+      "web": "https://www.sitesandtrailsbc.ca/resource/REC190994",
+      "areas": [
+        {
+          "name": "Mount Sproatt snowmobile trailhead",
+          "lat": 50.07011,
+          "lon": -123.09719,
+          "radiusKm": 20,
+          "note": "On the Callaghan Forest Service Road, the next left after the Callaghan Valley turn-off on Hwy 99. Parking along the dirt road, 25 vehicles at most (no parking in the plow turnaround). The trail keeps out of the Rainbow watershed's non-motorized area."
+        }
+      ],
+      "pass": "Trail use fee $30 per snowmobile, every day, set to Apr 30, 2027. No club discount. Local riders report paying it yourself at the trailhead (self-serve, 2026-12).",
+      "passAt": "2026-12-13",
+      "passUrl": "https://www.sitesandtrailsbc.ca/resource/REC190994",
+      "passSrc": "Recreation Sites and Trails BC",
+      "report": {
+        "url": "",
+        "auto": false,
+        "note": "No grooming report online for this trail."
+      },
+      "maps": [],
+      "check": []
+    },
+    {
       "id": "btsc",
       "name": "Black Tusk Snowmobile Club",
       "town": "Squamish",
