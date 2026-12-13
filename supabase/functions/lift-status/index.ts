@@ -518,6 +518,40 @@ async function readCams(id: string): Promise<Record<string, string>> {
   }
 }
 
+// Powder Mountain Snowmobile Club's cams (alex 2026-12-13: "The came live are not loading but when you go on the link it
+// worked"): each picture is named by the second the camera saved it, on the camera's own clock (BB1_20261213110544.jpg,
+// an hour ahead of Whistler time), so the app can't guess it. Each camera's page on their site lists its newest picture:
+// ?cams=pmsc → { cams: { pmsc: { BB1: { src, at } } } }, at = when their server saved it (Last-Modified), names only.
+const PMSC: Record<string, number> = { PL1: 1, "4C1": 3, BB1: 4, CB2: 6, CB1: 7, MD1: 8 };
+export function pmscNewest(id: string, html: string): string | null {
+  let best = "";
+  for (const m of html.matchAll(/Images[\\/]([A-Z0-9]+)[\\/]\1_(\d{14})\.jpg/g)) if (m[1] === id && m[2] > best) best = m[2];
+  return best ? `https://pmsccams.com/Images/${id}/${id}_${best}.jpg` : null;
+}
+async function readPmsc(): Promise<Record<string, { src: string; at?: string }>> {
+  const key = "cams:pmsc", hit = cache.get(key);
+  if (hit && Date.now() - hit.at < 4 * 60000) return hit.v as Record<string, { src: string; at?: string }>;
+  const v: Record<string, { src: string; at?: string }> = {};
+  await Promise.all(Object.entries(PMSC).map(async ([id, n]) => {
+    try {
+      const r = await fetch(`https://pmsccams.com/?SearchDeviceID=${n}`, { headers: { "User-Agent": UA, Accept: "text/html" }, signal: AbortSignal.timeout(5000) });
+      if (!r.ok) return;
+      const src = pmscNewest(id, await r.text());
+      if (!src) return;
+      const h = await fetch(src, { method: "HEAD", headers: { "User-Agent": UA }, signal: AbortSignal.timeout(3000) }).catch(() => null);
+      const lm = h && h.ok ? Date.parse(h.headers.get("last-modified") || "") : NaN;
+      v[id] = isNaN(lm) ? { src } : { src, at: new Date(lm).toISOString() };
+    } catch { /* this cam keeps nothing: the app shows its older picture */ }
+  }));
+  // A camera whose page didn't answer keeps its last name; when none answered, the last answer is kept for another
+  // 4 minutes rather than asking their site again on every request.
+  const last = (hit?.v || {}) as Record<string, { src: string; at?: string }>;
+  for (const id of Object.keys(last)) if (!v[id]) v[id] = last[id];
+  cache.set(key, { at: Date.now(), v });
+  return v;
+}
+const CAM_READ: Record<string, () => Promise<Record<string, unknown>>> = { bigwhite: () => readCams("bigwhite"), pmsc: readPmsc };
+
 function headers(origin: string | null) {
   const ok = origin && ORIGINS.some((r) => r.test(origin));
   return { "Access-Control-Allow-Origin": ok ? origin! : "https://allduf.github.io", "Access-Control-Allow-Methods": "GET, OPTIONS",
@@ -528,9 +562,9 @@ if (typeof Deno !== "undefined") Deno.serve(async (req) => {
   const h = headers(req.headers.get("origin"));
   if (req.method === "OPTIONS") return new Response("ok", { headers: h });
   if (req.method !== "GET") return new Response(JSON.stringify({ error: "GET only" }), { status: 405, headers: h });
-  const camIds = (new URL(req.url).searchParams.get("cams") || "").split(",").filter((x) => CAM_PAGES[x]);
+  const camIds = (new URL(req.url).searchParams.get("cams") || "").split(",").filter((x) => Object.hasOwn(CAM_READ, x));
   if (camIds.length) {
-    const got = await Promise.all(camIds.map(readCams));
+    const got = await Promise.all(camIds.map((x) => CAM_READ[x]()));
     return new Response(JSON.stringify({ t: new Date().toISOString(), cams: Object.fromEntries(camIds.map((id, i) => [id, got[i]])) }), { headers: h });
   }
   const upIds = (new URL(req.url).searchParams.get("up") || "").split(",").filter((x) => UP[x]);
