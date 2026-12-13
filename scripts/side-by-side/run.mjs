@@ -329,7 +329,7 @@ const closeNative = () => jsq(`(() => { const C = window.Capacitor, T = C && (C.
   // by itself once a day). The welcome's "Turn on notifications" is tapped at the very end (the phone's own prompt
   // can't be answered from the page, and on the iPhone it stays over every later screenshot).
   phone.kill(); await sleep(2000); phone.launch(); await pageUp();
-  await jsq(`(() => { localStorage.setItem("tf-admin", "1"); localStorage.setItem("tf:welcomed", "true"); localStorage.setItem("tf:todayAuto", "false"); localStorage.setItem("tf:lang", ${JSON.stringify(LANG)}); location.reload(); })()`);
+  await jsq(`(() => { localStorage.setItem("tf-admin", "1"); localStorage.setItem("tf:welcomed", "true"); localStorage.setItem("tf:todayAuto", "false"); localStorage.setItem("tf:appUpdateSeen", "99999:" + Date.now()); localStorage.setItem("tf:lang", ${JSON.stringify(LANG)}); location.reload(); })()`);
   await sleep(4000); await pageUp();
   await jsq(`(() => { const b = document.querySelector("dialog.tf-terms [data-terms=ok]"); if (b) b.click(); })()`);
   await closeAll("start");
@@ -342,7 +342,7 @@ const closeNative = () => jsq(`(() => { const C = window.Capacitor, T = C && (C.
   });
   await closeAll("sign-in");
   } else {
-    await jsq(`(() => { localStorage.setItem("tf-admin", "1"); localStorage.setItem("tf:welcomed", "true"); localStorage.setItem("tf:todayAuto", "false"); localStorage.setItem("tf:lang", ${JSON.stringify(LANG)}); location.reload(); })()`);
+    await jsq(`(() => { localStorage.setItem("tf-admin", "1"); localStorage.setItem("tf:welcomed", "true"); localStorage.setItem("tf:todayAuto", "false"); localStorage.setItem("tf:appUpdateSeen", "99999:" + Date.now()); localStorage.setItem("tf:lang", ${JSON.stringify(LANG)}); location.reload(); })()`);
     await sleep(4000); await pageUp();
     await jsq(`(() => { const b = document.querySelector("dialog.tf-terms [data-terms=ok]"); if (b) b.click(); })()`);
     await closeAll("start");
