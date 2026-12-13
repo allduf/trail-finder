@@ -44,7 +44,8 @@ function dist(lat, lon, lines) {
   let best = Infinity;
   const k = Math.cos(lat * RAD);
   for (const a of lines) {
-    if (Math.abs(a[0] - lat) > 0.6) continue;
+    if (a.lo === undefined) { a.lo = Infinity; a.hi = -Infinity; for (let i = 0; i < a.length; i += 2) { if (a[i] < a.lo) a.lo = a[i]; if (a[i] > a.hi) a.hi = a[i]; } }
+    if (lat < a.lo - 0.05 || lat > a.hi + 0.05) continue;
     for (let i = 0; i + 3 < a.length; i += 2) {
       const ax = (a[i + 1] - lon) * k, ay = a[i] - lat, bx = (a[i + 3] - lon) * k, by = a[i + 2] - lat;
       const dx = bx - ax, dy = by - ay, l = dx * dx + dy * dy;
