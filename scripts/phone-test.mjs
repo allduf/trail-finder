@@ -3231,7 +3231,7 @@ async function sportRun(sport, dev) {
     await step(p, sport, "Snowmobile club: conditions by trail, pass prices and buy links", async () => {
       const pg = await p.ctx.newPage(), t0 = Date.now();
       const z = { today: "Test trailhead line", open: 3, total: 13, groomed24km: 12.5, last: "Dec 12, 6:10 a.m.", zones: [{ n: "Test Bowl", km: 10.7, open: 2, total: 7, trails: [{ n: "TB1 Main", km: 6.13, st: "Open", last: "Dec 12" }] }] };
-      await pg.route(/\/data\/grooming\.json/, (r) => r.fulfill({ contentType: "application/json", body: JSON.stringify({ reports: { pmsc: { fetchedAt: new Date(t0 - 36e5).toISOString(), changedAt: new Date(t0 - 36e5).toISOString(), text: "Today: Test trailhead line", date: "", z } } }) }));
+      await pg.route(/\/data\/grooming\.json/, (r) => r.fulfill({ contentType: "application/json", body: JSON.stringify({ reports: { pmsc: { fetchedAt: new Date(t0 - 6e4).toISOString(), changedAt: new Date(t0 - 6e4).toISOString(), text: "Today: Test trailhead line", date: "", z } } }) }));
       try {
         await pg.goto(SITE + "index.html", { waitUntil: "domcontentloaded", timeout: 60_000 });
         await pg.waitForFunction(() => window.tfSki && document.body.classList.contains("sport-ski"), null, { timeout: 30_000 });

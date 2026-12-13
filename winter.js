@@ -4995,7 +4995,7 @@ body:not(.sport-ski) details.legend.sk-key { display: none !important; }
   function zonesHtml(z) {
     const nums = [z.open != null && z.total ? `<span>Trails the club lists as open <b>${z.open} of ${z.total}</b></span>` : "", z.groomed24km != null ? `<span>Groomed in 24 h <b>${esc(kmTxt(z.groomed24km))}</b></span>` : "", z.last ? `<span>Last groomed <b>${esc(z.last)}</b></span>` : ""].filter(Boolean).join("");
     return `<div class="sb-z">${z.today ? `<span class="sb-today">${esc(z.today)}</span>` : ""}${nums ? `<div class="sb-nums">${nums}</div>` : ""}
-      ${(z.zones || []).map((x) => `<details><summary><span>${esc(x.n)}</span>: <span>${x.open} of ${x.total} open</span> <span class="sb-when">(${esc(kmTxt(x.km))})</span></summary><table>${(x.trails || []).map((t) => `<tr><td>${esc(t.n)}</td><td>${esc(kmTxt(t.km))}</td><td>${esc(t.st)}</td><td>${esc(t.last)}</td></tr>`).join("")}</table></details>`).join("")}</div>`;
+      ${(z.zones || []).map((x) => `<details><summary><span>${esc(x.n)}</span>: <span>${x.open} of ${x.total} open</span>${x.km != null ? ` <span class="sb-when">(${esc(kmTxt(x.km))})</span>` : ""}</summary><table>${(x.trails || []).map((t) => `<tr><td>${esc(t.n)}</td><td>${esc(kmTxt(t.km))}</td><td>${esc(t.st)}</td><td>${esc(t.last)}</td></tr>`).join("")}</table></details>`).join("")}</div>`;
   }
   function renderClubs() {
     const card = $("sbCard");
@@ -5013,7 +5013,7 @@ body:not(.sport-ski) details.legend.sk-key { display: none !important; }
         ${c.town ? `<span class="sb-areas">${esc(c.town)}</span>` : ""}
         ${(c.areas || []).map((a) => `<span><a href="#" class="sb-area" data-c="${esc(c.id)}" data-lat="${a.lat}" data-lon="${a.lon}">${esc(a.name)}</a>${a.note ? `: ${esc(a.note)}` : ""}</span>`).join("")}
         ${status}
-        ${c.pass ? `<span>Trail pass: ${esc(c.pass)}${c.passAt ? ` <span class="sb-when">(${c.passUrl ? link(c.passUrl, "club's page") : "club's page"}, <span>prices checked ${esc(when(c.passAt))}</span>)</span>` : ""}</span>` : ""}
+        ${c.pass ? `<span>Trail pass: ${esc(c.pass)}${c.passAt ? ` <span class="sb-when">(${c.passUrl ? link(c.passUrl, "club's page") : "club's page"}, <span>prices checked ${esc(/^\d+ days ago$|^today$|^yesterday$/.test(when(c.passAt)) ? when(c.passAt) : new Date(c.passAt + "T12:00").toLocaleDateString("en-US", { year: "numeric", month: "short", day: "numeric" }))}</span>)</span>` : ""}</span>` : ""}
         ${(c.buy || []).length ? `<div class="sb-buy">${c.buy.map((b) => link(b.url, b.label)).join("")}</div>` : ""}
         <div class="sb-links">${link(r.url, r.label || "Grooming report")}${(c.maps || []).map((m) => link(m.url, m.label || "Trail map")).join("")}${link(c.web, "Website")}</div></div>`;
     }).join("") + (clubLinks.length ? `<div class="sb-club"><b>For the whole region</b><div class="sb-links">${clubLinks.map((l) => link(l.url, l.label)).join("")}</div></div>` : "") + `<p class="sk-fine">Pins are the staging areas, placed roughly. Reports are the clubs' own posts.</p>`;
