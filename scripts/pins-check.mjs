@@ -14,19 +14,39 @@ import { fileURLToPath } from "node:url";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 const files = (await readdir(root)).filter((f) => /\.(js|html)$/.test(f) && !/^i18n-fr\.js$/.test(f)).sort();
+const CALL = /\bL\.circleMarker\(|\bnew L\.CircleMarker\(/g;
+// The end of the text before a dot (before) is "window.tfPinDot ? window.tfPinDot(...) :", the pin's brackets closing
+// right before the colon.
+const close = (t, i) => {   // where the bracket opened at t[i - 1] closes, or -1
+  for (let depth = 1; i < t.length;) {
+    const ch = t[i++];
+    if (ch === '"' || ch === "'" || ch === "`") { while (i < t.length && t[i] !== ch) i += t[i] === "\\" ? 2 : 1; i++; }
+    else if (ch === "(" || ch === "{" || ch === "[") depth++;
+    else if ((ch === ")" || ch === "}" || ch === "]") && !--depth) return i;
+  }
+  return -1;
+};
+const pinFirst = (before) => {
+  const all = [...before.matchAll(/window\.tfPinDot\s*\?/g)], at = all.length ? all[all.length - 1].index : -1;
+  if (at < 0) return false;
+  const m = /^window\.tfPinDot\s*\?\s*window\.tfPinDot\(/.exec(before.slice(at));
+  if (!m) return false;
+  const end = close(before, at + m[0].length);
+  return end > 0 && /^\s*:\s*$/.test(before.slice(end));
+};
 let bad = 0, seen = 0;
 for (const f of files) {
   const t = await readFile(join(root, f), "utf8");
-  for (const m of t.matchAll(/\bL\.circleMarker\(/g)) {
+  for (const m of t.matchAll(CALL)) {
     seen++;
     // The call itself, to its closing bracket.
-    let i = m.index + m[0].length, depth = 1;
-    while (i < t.length && depth) { const ch = t[i++]; if (ch === "(" || ch === "{" || ch === "[") depth++; else if (ch === ")" || ch === "}" || ch === "]") depth--; }
-    const call = t.slice(m.index, i), lineStart = t.lastIndexOf("\n", m.index) + 1, lineEnd = t.indexOf("\n", m.index);
+    const i = close(t, m.index + m[0].length);
+    const call = t.slice(m.index, i < 0 ? t.length : i), lineStart = t.lastIndexOf("\n", m.index) + 1, lineEnd = t.indexOf("\n", m.index);
     const line = t.slice(lineStart, lineEnd < 0 ? t.length : lineEnd), before = t.slice(Math.max(0, m.index - 400), m.index);
     if (/interactive:\s*false/.test(call)) continue;
     if (/pins-ok/.test(line)) continue;
-    if (/window\.tfPinDot\s*\?[\s\S]*:\s*$/.test(before) && /tfPinDot/.test(before.slice(before.lastIndexOf("window.tfPinDot")))) continue;
+    // The stand-in right after the pin: window.tfPinDot ? window.tfPinDot(...) : L.circleMarker(...)
+    if (pinFirst(before)) continue;
     bad++;
     console.log(`${f}:${t.slice(0, m.index).split("\n").length}: a plain round dot people can tap: use window.tfPinDot (the app's pin, line-icons.js), or interactive: false if it isn't meant to be tapped`);
   }
