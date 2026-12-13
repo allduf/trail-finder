@@ -660,6 +660,37 @@ const CONDS = {
       const t = await card(p);
       return t ? `the card came back right after Later: "${t}"` : "";
     });
+    // Later was for 332: a newer build out while the app stays in the background still shows (code review, 12-13).
+    await step(p, "iPhone: after Later, a newer build still shows", async () => {
+      served.ios = { build: 333, newest: 333 };
+      await away(p); await tick(p, 10 * 60_000); await back(p); await tick(p, 4000);
+      const t = await card(p);
+      served.ios = { build: 332, newest: 332 };
+      return /Build 333/.test(t) ? "" : `no card for build 333 after Later on 332: "${t}"`;
+    });
+    await p.ctx.close();
+    // Put away for a moment while the card waits behind a first-open screen: it still shows once back and free.
+    p = await shell("ios", 322);
+    await step(p, "iPhone: put away while waiting, card on return", async () => {
+      await p.page.evaluate(() => document.getElementById("first").showModal());
+      await tick(p, 5000);
+      await away(p); await tick(p, 5000);
+      await p.page.evaluate(() => document.getElementById("first").close());
+      await back(p); await tick(p, 6000);
+      const t = await card(p);
+      return /Build 332/.test(t) ? "" : `the card was lost after the app was put away while it waited: "${t}"`;
+    });
+    await p.ctx.close();
+    // Test runs keep the card away (tf:appUpdateSeen = "99999:...", phone-test, layer-audit, the Real iPhone run).
+    p = await shell("ios", 322);
+    await step(p, "Test runs' switch keeps the card away", async () => {
+      await p.page.evaluate(() => { localStorage.setItem("tf:appUpdateSeen", "99999:" + Date.now()); document.getElementById("first").remove(); });
+      await p.page.evaluate(() => window.tfAppUpdate.check());
+      await tick(p, 4000);
+      const t = await card(p);
+      await p.page.evaluate(() => localStorage.removeItem("tf:appUpdateSeen"));
+      return t ? `the card showed with the test switch on: "${t}"` : "";
+    });
     await p.ctx.close();
     // Opened again (a new open of the app): the card shows on every open while the phone is behind.
     p = await shell("ios", 322);

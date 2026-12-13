@@ -26,6 +26,8 @@ permissions:
 
 jobs:
   check:
+    # After "TestFlight Friends" only when it ran for a new build (not skipped for a pull request, not failed).
+    if: github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success'
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:

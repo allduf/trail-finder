@@ -1,4 +1,0 @@
-{
-  "about": "Fallback only: android-app.yml writes the real copy to the site-data branch after each Google Play upload, which wins on the website.",
-  "build": 391
-}

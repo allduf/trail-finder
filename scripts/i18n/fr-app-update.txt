@@ -1,4 +1,4 @@
 Open TestFlight ||| Ouvrir TestFlight
 Open Google Play ||| Ouvrir Google Play
-Open Google Play, then tap Update. A new build can take a few hours to show there. ||| Ouvrez Google Play, puis touchez Mettre à jour. Une nouvelle version peut prendre quelques heures à y apparaître.
+Google checks each new build first, which can take a few hours. Then open Google Play and tap Update. ||| Google vérifie d'abord chaque nouvelle version, ce qui peut prendre quelques heures. Ouvrez ensuite Google Play et touchez Mettre à jour.
 The app tells you on every open when a newer app build is ready for you, on iPhone and Android. ||| L'appli vous avise à chaque ouverture quand une version plus récente de l'appli vous attend, sur iPhone et Android.

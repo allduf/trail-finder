@@ -280,9 +280,8 @@ jobs:
     needs: slot
     if: github.event_name != 'pull_request' && !inputs.deep && !inputs.lag
     runs-on: ubuntu-latest
-    permissions:
-      contents: write   # data/android-build.json on the site-data branch
-      actions: write    # start the website publish
+    outputs:
+      played: ${{ steps.play.outputs.ok }}
     timeout-minutes: 30
     defaults:
       run:
@@ -393,12 +392,22 @@ jobs:
           whatsNewDirectory: ${{ runner.temp }}/whatsnew
           track: alpha
           status: completed
-      # The app's "New version" card (app-update.js) reads this to tell Android testers on an older build (alex 2026-12-13:
-      # "The app should notify the user when they are not using the latest build"): saved to the site-data branch and
-      # the website published, only once Google Play took the build.
+
+  # The app's "New version" card (app-update.js) reads data/android-build.json to tell Android testers on an older build
+  # (alex 2026-12-13: "The app should notify the user when they are not using the latest build"): saved to the
+  # site-data branch and the website published once Google Play took the build. Its own job, so only these few lines
+  # get a token that can write (the build's Gradle and npm steps keep read-only).
+  play-number:
+    needs: play-build
+    if: needs.play-build.outputs.played == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write   # data/android-build.json on the site-data branch
+      actions: write    # start the website publish
+    steps:
+      - uses: actions/checkout@v4
       - name: Tell the app about this build
-        if: steps.play.outputs.ok == 'true'
-        working-directory: .
         env:
           GH_TOKEN: ${{ github.token }}
           BUILD: ${{ github.run_number }}
