@@ -80,6 +80,38 @@ dialog.lf-dlg .lf-today dd { font-weight: 400; overflow-wrap: anywhere; }
     resorts = d.resorts || {}; lifts = d.lifts || [];
     return d;
   }).catch(() => { data = null; return null; }));
+  // Lifts drawn hanging in the air on the 3D maps, cable between its towers above the valley instead of on the ground
+  // (alex 2026-12-13: "Do it only for the peak to peak for now. I want to test it"): data/lift-air.json, by lift id.
+  // Today's look comes back in one step: take the lift out of that file (or, on one device, localStorage
+  // "tf:liftAir" = "0"). The flat map draws the same line as before; map3d.js lifts it (air3d: metres above sea per
+  // point, airTowers), native-air-lifts.js sends it to native 3D.
+  let air = null;
+  const airOn = () => { try { return localStorage.getItem("tf:liftAir") !== "0"; } catch { return true; } };
+  const loadAir = () => (air = air || fetch("data/lift-air.json" + (window.tfVer && window.tfVer["data/lift-air.json"] ? "?v=" + window.tfVer["data/lift-air.json"] : "")).then((r) => (r.ok ? r.json() : null)).then((d) => {
+    const out = {};
+    for (const [id, a] of Object.entries((d && d.lifts) || {})) {
+      if (!Array.isArray(a.p) || a.p.length < 2) continue;
+      out[id] = { g: a.p.map((q) => [q[1], q[0]]), z: a.p.map((q) => q[2]), up: a.p.map((q) => q[3]), t: (a.t || []).map((q) => [q[0], q[1], q[3], q[2]]), c: cabins(a.p, +a.cabin || 0) };
+    }
+    return out;
+  }).catch(() => { air = null; return {}; }));
+  // Cabins hanging on the cable every `every` m (none for 0), clear of the stations: [lng, lat, metres above sea of
+  // the cable there, metres above the ground].
+  function cabins(p, every) {
+    const out = [];
+    if (!(every > 0)) return out;
+    const kx = Math.cos((p[0][1] * Math.PI) / 180) * 111320, at = [0];
+    for (let i = 1; i < p.length; i++) at.push(at[i - 1] + Math.hypot((p[i][0] - p[i - 1][0]) * kx, (p[i][1] - p[i - 1][1]) * 110540));
+    const len = at[at.length - 1];
+    for (let d = every / 2, i = 1; d < len - every / 4; d += every) {
+      while (i < p.length - 1 && at[i] < d) i++;
+      const t = (d - at[i - 1]) / Math.max(1e-6, at[i] - at[i - 1]), q = (k) => p[i - 1][k] + (p[i][k] - p[i - 1][k]) * t;
+      out.push([q(0), q(1), q(2), q(3)]);
+    }
+    return out;
+  }
+  let airLifts = {};
+  const airOf = (l) => (airOn() && airLifts[l.id]) || null;
   // Gondolas that are a way up to the backcountry, not ski resorts (data/access-lifts.json; alex 2026-11-03: the Sea
   // to Sky Gondola for Sky Pilot): their box says what they are, if skis may go up today, hours, tickets, the routes
   // and lines they reach, webcams, parking and the rules.
@@ -260,8 +292,18 @@ dialog.lf-dlg .lf-today dd { font-weight: 400; overflow-wrap: anywhere; }
   const layer = L.layerGroup();
   let selected = null;
   const colorOf = (l) => C[statusOf(l).s] || C.none;
+  let airDrawn = [];
+  // The lifts drawn in the air now, for native 3D (native-air-lifts.js): [{ id, c (colour), a: { g, z, up, t } }].
+  window.tfLiftAir = () => airDrawn;
   function draw() {
     layer.clearLayers();
+    const airWas = airDrawn.length ? JSON.stringify(airDrawn.map((x) => x.id + x.c)) : "";
+    airDrawn = [];
+    try { drawLifts(); } finally {
+      if ((airDrawn.length ? JSON.stringify(airDrawn.map((x) => x.id + x.c)) : "") !== airWas) window.dispatchEvent(new Event("tf:liftair"));
+    }
+  }
+  function drawLifts() {
     setNote(); keyRender();
     if (!shown()) return;
     const small = map.getZoom() < 12;
@@ -272,13 +314,14 @@ dialog.lf-dlg .lf-today dd { font-weight: 400; overflow-wrap: anywhere; }
       if (!drawnBox.contains(l.g[0])) continue;
       if (small && /^(magic_carpet|rope_tow)$/.test(l.k)) continue;
       const c = colorOf(l), sel = selected === l, st = statusOf(l);
-      const sched = st.s === "scheduled";
-      layer.addLayer(L.polyline(l.g, { renderer, color: "#fff", weight: sel ? 10 : 7, opacity: 0.95, interactive: false }));
-      const ln = L.polyline(l.g, { renderer, color: sel ? "#ffe14d" : c, weight: sel ? 6 : 4, opacity: 1, dashArray: sched ? "8 6" : null });
+      const sched = st.s === "scheduled", a = airOf(l), g = a ? a.g : l.g;
+      layer.addLayer(L.polyline(g, { renderer, color: "#fff", weight: sel ? 10 : 7, opacity: 0.95, interactive: false, air3d: a && a.z }));
+      const ln = L.polyline(g, { renderer, color: sel ? "#ffe14d" : c, weight: sel ? 6 : 4, opacity: 1, dashArray: sched ? "8 6" : null, air3d: a && a.z, airTowers: a && a.t, airCabins: a && a.c });
+      if (a) airDrawn.push({ id: l.id, c: sel ? "#ffe14d" : c, a });
       ln.bindTooltip(`${esc(l.n || KIND[l.k] || "Lift")}: ${esc(WORD[st.s])}${st.w > 0 && st.s === "open" ? `, ${st.w} min wait` : ""}`, { sticky: true });
       ln.on("click", (e) => { if (document.querySelector(".sk-planbar:not([hidden])")) return; L.DomEvent.stopPropagation(e); open(l); });   // planning a tour: a point there
       layer.addLayer(ln);
-      if (!small) for (const p of [l.g[0], l.g[l.g.length - 1]]) layer.addLayer(L.circleMarker(p, { renderer, radius: 3.5, color: "#fff", weight: 1.5, fillColor: c, fillOpacity: 1, interactive: false }));
+      if (!small) for (const p of [g[0], g[g.length - 1]]) layer.addLayer(L.circleMarker(p, { renderer, radius: 3.5, color: "#fff", weight: 1.5, fillColor: c, fillOpacity: 1, interactive: false }));
     }
   }
   let drawnBox = null;
@@ -289,7 +332,8 @@ dialog.lf-dlg .lf-today dd { font-weight: 400; overflow-wrap: anywhere; }
   const shown = () => on && isSki() && lifts.length > 0;
   async function sync() {
     placeBtn(); setBtn();
-    if (on && isSki()) await load();
+    // (the lifts never wait for it: once it's in, the lifts drawn in the air are drawn again)
+    if (on && isSki()) { if (!air) loadAir().then((a) => { airLifts = a || {}; if (Object.keys(airLifts).length && shown()) draw(); }); await load(); }
     const want = shown();
     if (want && !map.hasLayer(layer)) layer.addTo(map);
     if (!want && map.hasLayer(layer)) map.removeLayer(layer);

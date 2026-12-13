@@ -92,6 +92,7 @@
   // long to load"). Zoomed in as usual, the usual tilt.
   const WIDE_Z = 9, WIDE_TILT = 50;
   const tiltUp = () => { if (!gl) return; tiltEnd = Date.now() + TILT_MS + 100; let p = searchTilt ? Math.min(tilt, 55) : tilt; if (gl.getZoom() < WIDE_Z) p = Math.min(p, WIDE_TILT); searchTilt = false; gl.easeTo({ pitch: p, duration: TILT_MS, easing: (t) => 1 - (1 - t) ** 3 }); };
+  let airHits = false;        // a line in hits is drawn in the air (lifts.js air3d)
   let hits = [];              // Leaflet layers that react to clicks, by index (the "id" of the 3D hit lines)
   let hitParts = [];          // their lines as [lng, lat] points, same index (nearestHit)
   let hitAreas = [];          // filled areas (fill3d) that react to clicks: { l, polys } ([lng, lat] rings), tapped anywhere inside
@@ -184,9 +185,9 @@
   const dotKey = (d, w) => { const n = String(d).trim().split(/[\s,]+/).map(Number); return n.length === 2 && n[0] <= 1 ? "dot:" + (n[0] + n[1]) + ":" + w : ""; };
 
   function snapshot() {
-    const lines = [], dots = [], hitLines = [], names = [], fills = [], pinDots = [];
+    const lines = [], dots = [], hitLines = [], names = [], fills = [], pinDots = [], towers = [];
     pinLayers = [];
-    hits = []; hitParts = []; hitDots = []; hitAreas = [];
+    hits = []; hitParts = []; hitDots = []; hitAreas = []; airHits = false;
     let k = 0, pinOrder = 0;   // (pins: their own count, as tf3dPins, so the same pin stays on top either way)
     // A trail's details are open: the other trail lines fade, as in 2D.
     const focus = map.getContainer().classList.contains("trail-focus");
@@ -242,11 +243,29 @@
           }
         }
       }
+      // A lift drawn in the air (lifts.js air3d, alex 2026-12-13: Peak 2 Peak): each point carries its height above sea
+      // as a third number, which the crisp lines draw at (never under the ground), and its towers stand up to it.
+      if (Array.isArray(o.air3d) && parts.length === 1 && parts[0].length === o.air3d.length) {
+        parts = [parts[0].map((c, i) => [c[0], c[1], +o.air3d[i] || 0])];
+        // Towers from their foot (or the ground drawn, if higher) to the cable, and cabins hanging under it: drawn as
+        // short upright lines, a light edge under a dark middle (the lifts' own look), at their real heights.
+        const up = (x, y, z0, z1, c, w, kk) => towers.push({ type: "Feature", geometry: { type: "MultiLineString", coordinates: [[[x, y, z0], [x + 1e-7, y, z1]]] },
+          properties: { c, w: w * LINE_SCALE, o: 1, k: kk, d: "" } });
+        if (o.stroke && o.opacity > 0) {
+          for (const t of o.airTowers || []) { up(t[0], t[1], t[3], t[2] + 2, "#fff", 6, order - 0.6); up(t[0], t[1], t[3], t[2], "#2f363c", 3.5, order - 0.5); }
+          for (const c of o.airCabins || []) {
+            up(c[0], c[1], c[2] - 6, c[2], "#2f363c", 1.5, order + 0.1);                 // the hanger
+            up(c[0], c[1], c[2] - 12, c[2] - 5.5, "#2f363c", 9, order + 0.2);          // the cabin, its dark edge
+            up(c[0], c[1], c[2] - 11.2, c[2] - 6.3, "#e9ecef", 6.5, order + 0.3);      // and light sides
+          }
+        }
+      }
       parts = parts.filter((p) => p.length > 1);
       if (!parts.length) return;
       const geometry = { type: "MultiLineString", coordinates: parts };
       if (o.interactive !== false && l.listens("click")) {
         hits.push(l); hitParts.push(parts);
+        if (parts[0][0][2] != null) airHits = true;
         hitLines.push({ type: "Feature", geometry, properties: { i: hits.length - 1, w: Math.max(o.weight || 3, TOUCH ? 24 : 14) } });
       }
       if (!o.stroke || !(o.opacity > 0)) return;
@@ -257,7 +276,7 @@
       if (o.label && !(altSport && o.renderer && /^(allTrails|boxTrails|newTrails)$/.test(o.renderer.options.pane)))
         nameSpots(o.label, parts, o.color, faded(o) ? o.opacity * 0.6 : o.opacity, names);
     });
-    return { lines, dots, hitLines, names, fills, pinDots };
+    return { lines, dots, hitLines, names, fills, pinDots, towers };
   }
   // A point drawn as its pin (tfPinDot), as the 3D map's pin; null while it's hidden (a hut under its big pin).
   // Put beside another pin (o: its move on the screen, in pixels) or left out in a group (pinSpread3d below).
@@ -599,6 +618,7 @@
       if ((nv + v) * CRISP_FLOATS > verts.length) { const a = new Float32Array(Math.max(verts.length * 2, (nv + v) * CRISP_FLOATS)); a.set(verts.subarray(0, nv * CRISP_FLOATS)); verts = a; }
       if (ni + i > idx.length) { const a = new Uint32Array(Math.max(idx.length * 2, ni + i)); a.set(idx.subarray(0, ni)); idx = a; }
     };
+    const airEx = (gl.terrain && gl.terrain.exaggeration) || 1;   // the mountains' stretch (1.15): heights in the air get the same
     const zPerM = (lat) => 1 / (2 * Math.PI * 6371008.8 * Math.cos((lat * Math.PI) / 180));   // mercator units per metre up (MapLibre's)
     for (const { f, runs } of feats) {
       const [r, g, bl, a] = f.c, kind = f.kind;
@@ -612,14 +632,18 @@
         if (!crispPts || crispPts.length < n * 4) crispPts = new Float64Array(Math.max(n * 4, crispPts ? crispPts.length * 2 : 16384));
         const P = crispPts;
         let k = 0, dist = d0;
-        const put = (lng, lat, d) => {
+        // z: metres above sea for a point in the air (a lift's cable, lifts.js air3d), stretched like the mountains
+        // (airEx) and never under the ground drawn.
+        const put = (lng, lat, d, z) => {
           const mx = (lng + 180) / 360, my = (1 - Math.log(Math.tan(Math.PI / 4 + (lat * Math.PI) / 360)) / Math.PI) / 2;
-          P[k] = mx - origin[0]; P[k + 1] = my - origin[1]; P[k + 2] = ((height(mx, my, lng, lat) || 0) + 1.5) * zPerM(lat); P[k + 3] = d; k += 4;
+          const gz = (height(mx, my, lng, lat) || 0) + 1.5;
+          P[k] = mx - origin[0]; P[k + 1] = my - origin[1]; P[k + 2] = (z != null && z * airEx > gz ? z * airEx : gz) * zPerM(lat); P[k + 3] = d; k += 4;
         };
-        put(q[0][0], q[0][1], d0);
+        put(q[0][0], q[0][1], d0, q[0][2]);
         for (let i = 1; i < q.length; i++) {
           const segM = Math.hypot((q[i][0] - q[i - 1][0]) * kx, (q[i][1] - q[i - 1][1]) * 110540), m = Math.max(1, Math.ceil(segM / step));
-          for (let j = 1; j <= m; j++) { const t = j / m; put(q[i - 1][0] + (q[i][0] - q[i - 1][0]) * t, q[i - 1][1] + (q[i][1] - q[i - 1][1]) * t, dist + segM * t); }
+          const za = q[i - 1][2], zb = q[i][2], both = za != null && zb != null;
+          for (let j = 1; j <= m; j++) { const t = j / m; put(q[i - 1][0] + (q[i][0] - q[i - 1][0]) * t, q[i - 1][1] + (q[i][1] - q[i - 1][1]) * t, dist + segM * t, both ? za + (zb - za) * t : t === 1 ? zb : za); }
           dist += segM;
         }
         const first = nv;
@@ -758,6 +782,7 @@
       if (!pd || (pd.fallbackMatrix && pd.fallbackMatrix !== pd.mainMatrix)) return;   // globe: not handled
       // The view's matrix moved to the build's origin in 64-bit, so the points (small numbers near 0) stay exact.
       const M = pd.mainMatrix, ox = this.origin[0], oy = this.origin[1], m = new Float32Array(16);
+      (this.lastM = this.lastM || new Float64Array(16)).set(M);   // for taps on a lift drawn in the air (airPoint)
       for (let r = 0; r < 4; r++) { m[r] = M[r]; m[4 + r] = M[4 + r]; m[8 + r] = M[8 + r]; m[12 + r] = M[0 + r] * ox + M[4 + r] * oy + M[12 + r]; }
       // Distance to the middle of the view, to size the lines by distance like the ground does.
       const c = gl.getCenter(), mc = maplibregl.MercatorCoordinate.fromLngLat(c, gl.transform.elevation || 0);
@@ -884,7 +909,7 @@
     // lines, 1.8 MB, to the 3D map again).
     if (crispOn && !crispShown) linesLater = s.lines; else { linesLater = null; sendData("lines", s.lines); }
     sendData("fills", s.fills);
-    crispFeats = crispPrep(s.lines);
+    crispFeats = crispPrep(s.towers.length ? s.lines.concat(s.towers) : s.lines);   // towers: crisp lines only (on the ground they'd be specks)
     if (crispOn) { if (!crispShown) crispDraped(false, true); crispSoon(0); } else crispStart();
     sendData("dots", s.dots);
     if (gl.getSource("pindots")) { pinImages(s.pinDots); sendData("pindots", s.pinDots); }
@@ -4581,21 +4606,28 @@
     // card, and on some screens that comes back empty (alex 2026-10-24: ski routes drawn on Blackcomb in 3D, taps did
     // nothing). So when it finds no line, the tap is checked against the lines themselves, put on the screen at their
     // heights: the closest one within TAP px. Only lines whose box is in view are measured.
-    function nearestHit(p, pad) {
+    // airOnly: only lines drawn in the air (a lift's cable, lifts.js air3d), placed on the screen at their own height:
+    // a tap on the cable over the valley finds the lift, ahead of what's on the ground under it.
+    function nearestHit(p, pad, airOnly) {
       const v = gl.getBounds(), w = v.getWest(), e = v.getEast(), s = v.getSouth(), n = v.getNorth();
       let best = -1, bestD = pad * pad;
       const dist = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
+      const at = (c) => (c[2] != null ? airPoint(c) : gl.project(c));
       hits.forEach((l, i) => {
+        if (airOnly && !hitParts[i].some((part) => part[0][2] != null)) return;
         const bb = l.getBounds && l.getBounds();
         if (!bb || !bb.isValid() || bb.getWest() > e || bb.getEast() < w || bb.getSouth() > n || bb.getNorth() < s) return;
         // Placing a point at its height takes time: first skip lines whose box is nowhere near the tap (its corners
-        // can sit at other heights than the line, hence the margin).
-        const c = gl.project(bb.getCenter()), half = Math.max(...[bb.getSouthWest(), bb.getNorthEast(), bb.getNorthWest(), bb.getSouthEast()].map((q) => dist(c, gl.project(q))));
-        if (dist(c, p) > half + pad + 150) return;
+        // can sit at other heights than the line, hence the margin). A line in the air is measured whole (a few lifts).
+        if (!airOnly) {
+          const c = gl.project(bb.getCenter()), half = Math.max(...[bb.getSouthWest(), bb.getNorthEast(), bb.getNorthWest(), bb.getSouthEast()].map((q) => dist(c, gl.project(q))));
+          if (dist(c, p) > half + pad + 150) return;
+        }
         for (const part of hitParts[i]) {
-          let a = gl.project(part[0]);
+          if (!part.length || (part[0][2] != null) !== !!airOnly) continue;
+          let a = at(part[0]);
           for (let j = 1; j < part.length; j++) {
-            const b = gl.project(part[j]), dx = b.x - a.x, dy = b.y - a.y, len = dx * dx + dy * dy;
+            const b = at(part[j]), dx = b.x - a.x, dy = b.y - a.y, len = dx * dx + dy * dy;
             const t = len ? Math.max(0, Math.min(1, ((p.x - a.x) * dx + (p.y - a.y) * dy) / len)) : 0;
             const ex = a.x + t * dx - p.x, ey = a.y + t * dy - p.y, d = ex * ex + ey * ey;
             if (d < bestD) { bestD = d; best = i; }
@@ -4628,6 +4660,16 @@
       return null;
     }
     const toLL = (lngLat) => L.latLng(lngLat.lat, lngLat.lng);
+    // A point at its own height (metres above sea) on the screen, with the matrix the crisp lines were last drawn with.
+    function airPoint(c) {
+      const M = crispLayer.lastM, cv = gl.getCanvas();
+      if (!M || !crispOn || crispShown) return gl.project(c);   // the crisp lines aren't drawing: the lift is on the ground
+      const mx = (c[0] + 180) / 360, my = (1 - Math.log(Math.tan(Math.PI / 4 + (c[1] * Math.PI) / 360)) / Math.PI) / 2;
+      const mz = (c[2] * ((gl.terrain && gl.terrain.exaggeration) || 1)) / (2 * Math.PI * 6371008.8 * Math.cos((c[1] * Math.PI) / 180));
+      const x = M[0] * mx + M[4] * my + M[8] * mz + M[12], y = M[1] * mx + M[5] * my + M[9] * mz + M[13], w = M[3] * mx + M[7] * my + M[11] * mz + M[15];
+      if (!(w > 0)) return { x: -1e6, y: -1e6 };
+      return { x: ((x / w + 1) / 2) * cv.clientWidth, y: ((1 - y / w) / 2) * cv.clientHeight };
+    }
     const skiPlanning = () => map.getContainer().classList.contains("sk-planning");
     gl.on("click", (e) => {
       // Planning a route: every tap is for the planner (a trail to pick or take out, or where you start), as in 2D.
@@ -4648,8 +4690,9 @@
       }
       const dot = nearestDot(e.point, TAP);
       if (dot) { dot.l.fire("click", { latlng: dot.l.getLatLng(), originalEvent: e.originalEvent }); return; }
-      const f = near(e.point, TAP)[0], latlng = toLL(e.lngLat);
-      const layer = f ? hits[f.properties.i] : hits[nearestHit(e.point, TAP + 4)];
+      const inAir = airHits ? hits[nearestHit(e.point, TAP, true)] : null;
+      const f = !inAir && near(e.point, TAP)[0], latlng = toLL(e.lngLat);
+      const layer = inAir || (f ? hits[f.properties.i] : hits[nearestHit(e.point, TAP + 4)]);
       const area = !layer && areaAt(e.lngLat);
       if (layer) layer.fire("click", { latlng, originalEvent: e.originalEvent });
       else if (area) area.fire("click", { latlng, originalEvent: e.originalEvent });   // a tap inside a filled area (a closed zone), as on the flat map
