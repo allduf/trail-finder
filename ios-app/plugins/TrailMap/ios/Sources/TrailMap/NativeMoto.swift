@@ -8,10 +8,7 @@ import UIKit
 // from 13 (it drops them further out), tracks dashed. Over the trails, the stops (gas, campsites, BC rec sites, hot
 // springs, shops, ferries) as the web 3D map's dots; MapLibre leaves out the ones that would sit on each other, gas first.
 // A tap on a stop shows its name; "Details" opens its card on the page. Routes, trips and day rides are lines on the flat
-// map, so they come with the trails. Data (JSON): { roads, road, track, ften, pts: [[lat, lon, kind, colour, name]],
-// pics: { kind: 2x PNG as base64 } }. pics (page from 2026-12-03, alex 2026-12-02 "standardize the icon style on the map
-// in every sport"): each kind's pin as the flat map draws it (a rounded square with its line icon), used in place of the
-// plain dot; a page that sends none keeps the dots.
+// map, so they come with the trails. Data (JSON): { roads, road, track, ften, pts: [[lat, lon, kind, colour, name]] }.
 final class NativeMoto: NativeLayer {
     let key = "moto"
     var tapLayers: [String] { ["mt-pts"] }
@@ -21,7 +18,6 @@ final class NativeMoto: NativeLayer {
     private var drawn: Roads?            // what the current style has (nil: nothing yet)
     private var pts: MLNShape?
     private var colours: [String: String] = [:]   // stop kind -> its colour (one dot image each)
-    private var pics: [String: UIImage] = [:]     // stop kind -> its pin picture from the page (pics), drawn in place of the dot
 
     private static let ofm = URL(string: "https://tiles.openfreemap.org/planet")!
     // Far dirt roads (scripts/build-dirt-roads.mjs, zooms 7-11) on four sites picked by the zoom-7 square, as index.html's
@@ -39,11 +35,6 @@ final class NativeMoto: NativeLayer {
         guard let data = json.data(using: .utf8), let o = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any] else { return }
         roads = Roads(on: o["roads"] as? Bool ?? false, road: o["road"] as? String ?? roads.road,
                       track: o["track"] as? String ?? roads.track, ften: o["ften"] as? String ?? "")
-        if let ps = o["pics"] as? [String: Any] {
-            for (k, v) in ps {
-                if let b = v as? String, let d = Data(base64Encoded: b), let im = UIImage(data: d, scale: 2) { pics[k] = im }
-            }
-        }
         var feats: [MLNPointFeature] = []
         for case let p as [Any] in (o["pts"] as? [Any]) ?? [] where p.count >= 5 {
             guard let lat = (p[0] as? NSNumber)?.doubleValue, let lon = (p[1] as? NSNumber)?.doubleValue,
@@ -74,11 +65,6 @@ final class NativeMoto: NativeLayer {
             removeRoads(style)
             if roads.on { addRoads(style, under: under) }
             drawn = roads
-        }
-        // A kind's pin picture once the page sent it (over the dot of an earlier draw), then dots for the rest.
-        for (k, im) in pics where style.image(forName: "mt-pic-" + k) == nil {
-            style.setImage(im, forName: "mt-pic-" + k)
-            style.setImage(im, forName: "mt-dot-" + k)
         }
         for (k, c) in colours where style.image(forName: "mt-dot-" + k) == nil {
             style.setImage(Self.dot(c), forName: "mt-dot-" + k)
