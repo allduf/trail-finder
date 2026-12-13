@@ -3375,7 +3375,12 @@ async function sportRun(sport, dev) {
   if (sport === "ski") {
     const sq = (s, w, n, e) => [[[s, w], [s, e], [n, e], [n, w], [s, w]]];
     const sz = { v: 1, builtAt: new Date().toISOString(), closedAt: new Date().toISOString(), wsAt: new Date().toISOString(),
-      closed: [{ id: "s2s-1", n: "Test Zone", z: "RA1", b: [50.10, -123.10, 50.16, -123.00], s: [sq(50.10, -123.10, 50.16, -123.00)] }],
+      closed: [{ id: "s2s-1", n: "Test Zone", z: "RA1", cw: ["Test Community Watershed", "Other Test Watershed"], b: [50.10, -123.10, 50.16, -123.00], s: [sq(50.10, -123.10, 50.16, -123.00)] }],
+      // alex 2026-12-13 ("double-check everywhere"): BC's Wildlife Act snowmobile closures, one closed all year (a caribou
+      // area) and one where snowmobiles may ride only on the regulation's trails ("part"), each quoting the regulation.
+      mvAt: new Date().toISOString(), mvr: { "5:test": "The closure is effective year-round in any portions of M.U.s 7-3 shown shaded in red on Map No. 5-1/23.", "1:part": "The closure is effective year-round, except that a person may use or operate a snowmobile on the trail shown highlighted in yellow on that map." },
+      mv: [{ id: "mv-1", n: "Test Caribou Area", g: "Test Ranges", sch: "5", eff: "Closed Year Round", w: [[101, 1231]], x: [], r: "5:test", b: [51.0, -119.0, 51.1, -118.9], s: [sq(51.0, -119.0, 51.1, -118.9)] },
+        { id: "mv-2", n: "Test Limits Area", g: "", sch: "1", eff: "Closed Year Round", k: "part", w: [[101, 1231]], x: [], r: "1:part", b: [51.2, -119.0, 51.3, -118.9], s: [sq(51.2, -119.0, 51.3, -118.9)] }],
       ws: [{ id: "cw-1", n: "Test Community Watershed", src: "Test Creek", org: "Test Town", d: "1995-06-15", law: "Forest Practices Code", b: [50.12, -123.08, 50.14, -123.04], s: [sq(50.12, -123.08, 50.14, -123.04)] }] };
     await page.route(/\/data\/sled-zones\.json(\?|$)/, (r) => r.fulfill({ contentType: "application/json", body: JSON.stringify(sz) }));
     await step(p, sport, "Snowmobile closures: the box leads with the closure, then the watershed", async () => {
@@ -3386,6 +3391,17 @@ async function sportRun(sport, dev) {
       const iClosed = t.indexOf("Provincial closure"), iWs = t.indexOf("Community watershed");
       if (iClosed < 0 || iWs < iClosed || !/December 1 to May 31/.test(t) || !/Notice of Rescission/.test(t) || !/not a closure/.test(t) || /\b(undefined|NaN|null)\b/.test(t))
         throw new Error(`the box reads: ${t.replace(/\s+/g, " ").slice(0, 240)}`);
+      // The tester (via alex 2026-12-13) "didn't see the Sproatt watershed closure area": the closed zone names the
+      // watersheds inside it, but not one the box already shows under "Also here" (no doubles).
+      if (!/Community watershed in this zone:\s*Other Test Watershed/.test(t) || /in this zone:[^.]*Test Community Watershed/.test(t)) throw new Error(`the zone's watersheds read: ${t.replace(/\s+/g, " ").slice(0, 400)}`);
+      await page.evaluate(() => document.querySelector("dialog.sz-dlg").close());
+      // A Wildlife Act closure: its state, dates, regulation's words and source; a limits-only area says so.
+      const mvBox = async (la, lo) => page.evaluate(([la, lo]) => { window.tfSledZones.open(la, lo); const d = document.querySelector("dialog.sz-dlg[open]"); const t = d ? d.textContent : ""; if (d) d.close(); return t; }, [la, lo]);
+      const tc = await mvBox(51.05, -118.95);
+      if (!/Wildlife Act closure/.test(tc) || !/Closed to snowmobiles now/.test(tc) || !/all year/.test(tc) || !/Map No\. 5-1\/23/.test(tc) || !/B\.C\. Reg\. 18\/2024/.test(tc) || !/Test Ranges/.test(tc) || /\b(undefined|NaN|null)\b/.test(tc))
+        throw new Error(`a Wildlife Act closure's box reads: ${tc.replace(/\s+/g, " ").slice(0, 300)}`);
+      const tp = await mvBox(51.25, -118.95);
+      if (!/Snowmobiles only where the regulation allows/.test(tp) || /Closed to snowmobiles now/.test(tp)) throw new Error(`a limits-only area's box reads: ${tp.replace(/\s+/g, " ").slice(0, 300)}`);
       await page.evaluate(() => document.querySelector("dialog.sz-dlg").close());
       // A trail's card (stand-in tag line): the closure line comes right under it.
       const lead = await page.evaluate(async () => {

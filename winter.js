@@ -1613,7 +1613,7 @@ body:not(.sport-ski) details.legend.sk-key { display: none !important; }
     return `<span class="sk-lic" style="${st}" aria-hidden="true">${SW_SYM[k] || ""}</span>`;
   };
   const SW_TITLE = {
-    sledzone: "Areas closed to snowmobiles by a government order (the Sea to Sky non-motorized winter zones, Dec 1 to May 31), and BC's community watersheds (drinking water sources), from BC's open map data",
+    sledzone: "Areas closed to snowmobiles by BC government orders and regulations (the Sea to Sky non-motorized winter zones, Wildlife Act closures such as mountain caribou areas), and BC's community watersheds (drinking water sources), from BC's open map data and BC Laws",
     tour: "Backcountry ski routes, with the trails that lead to them (dashed), like the Elfin Lakes Trail",
     park: "Where to leave the car for a ski tour. Village and ski resort lots aren't shown",
     heat: "Public OpenStreetMap GPS traces from December to April, roads and lifts left out",

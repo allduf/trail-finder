@@ -1,0 +1,26 @@
+# Skiing: BC's legal snowmobile closures and watersheds named on closed zones (sled-zones.js, 2026-12-13)
+Areas closed to snowmobiles by BC government orders and regulations (the Sea to Sky non-motorized winter zones, Wildlife Act closures such as mountain caribou areas), and BC's community watersheds (drinking water sources), from BC's open map data and BC Laws ||| Secteurs fermés aux motoneiges par des arrêtés et règlements du gouvernement de la C.-B. (zones hivernales non motorisées de Sea to Sky, fermetures en vertu de la Wildlife Act comme les secteurs du caribou des montagnes) et bassins versants communautaires de la C.-B. (sources d'eau potable), selon les données cartographiques ouvertes de la C.-B. et BC Laws
+Snowmobiles only where the regulation allows ||| Motoneiges seulement là où le règlement le permet
+Closed to snowmobiles at other times of year ||| Fermé aux motoneiges à d'autres moments de l'année
+Closed to motor vehicles: ||| Fermé aux véhicules à moteur :
+Closed to snowmobiles: ||| Fermé aux motoneiges :
+Exception for snowmobiles: ||| Exception pour les motoneiges :
+all year. ||| toute l'année.
+Wildlife Act closure ||| Fermeture en vertu de la Wildlife Act
+Area ||| Secteur
+Motor Vehicle Prohibition Regulation, Schedule ||| Motor Vehicle Prohibition Regulation, annexe
+The regulation lets snowmobiles in only as its words and map say: ||| Le règlement permet les motoneiges seulement selon son texte et sa carte :
+The regulation's words: ||| Le texte du règlement (en anglais) :
+Snowmobile limits ||| Limites pour les motoneiges
+Area outline from the BC Data Catalogue (Motor Vehicle Prohibition Regulation areas). ||| Contour du secteur selon le catalogue de données de la C.-B. (secteurs du Motor Vehicle Prohibition Regulation).
+The regulation lists other exceptions (highways, trapping, some commercial use). ||| Le règlement prévoit d'autres exceptions (routes, piégeage, certains usages commerciaux).
+Outlines are simplified and can be off by tens of metres: the official maps and the signs on the ground are the reference. ||| Les contours sont simplifiés et peuvent être décalés de quelques dizaines de mètres : les cartes officielles et les panneaux sur le terrain font foi.
+The regulation ||| Le règlement
+Snowmobile closure maps ||| Cartes des fermetures aux motoneiges
+Source: Wildlife Act, Motor Vehicle Prohibition Regulation (B.C. Reg. 18/2024). ||| Source : Wildlife Act, Motor Vehicle Prohibition Regulation (B.C. Reg. 18/2024).
+Community watershed in this zone: ||| Bassin versant communautaire dans cette zone :
+Community watersheds in this zone: ||| Bassins versants communautaires dans cette zone :
+Snowmobiles only on the trails or corridors a regulation allows ||| Motoneiges seulement sur les sentiers ou corridors qu'un règlement permet
+Snowmobile closures now include BC's Wildlife Act closures (such as mountain caribou areas), each with the regulation's own words, and a closed zone names the drinking water watersheds inside it (Callaghan: Twentyone Mile, at Sproatt). ||| Les fermetures aux motoneiges comprennent maintenant celles de la Wildlife Act de la C.-B. (comme les secteurs du caribou des montagnes), chacune avec le texte du règlement, et une zone fermée nomme les bassins versants d'eau potable qu'elle contient (Callaghan : Twentyone Mile, au mont Sproatt).
+Region ||| Région
+Seasonal closure ||| Fermeture saisonnière

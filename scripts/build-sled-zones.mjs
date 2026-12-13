@@ -10,7 +10,10 @@
 //    layer. Whistler's 21 Mile Creek / north side of Sproatt lie in the Callaghan RA1 zone.
 //  - ws: every designated community watershed in BC (WHSE_WATER_MANAGEMENT.WLS_COMMUNITY_WS_PUB_SVW): drinking water
 //    sources. A designation on its own is not a closure: the app says so and shows a closure only where an order makes one.
-// Shapes are simplified (zones about 25 m and 5 decimals, watersheds about 70 m and 4 decimals), in [lat, lon].
+//  - mv: BC's legal snowmobile closures, Wildlife Act Motor Vehicle Prohibition Regulation (WHSE_WILDLIFE_MANAGEMENT.WAA_MVPR_AREAS_SP),
+//    each checked against the regulation's own text on BC Laws (see below).
+//  - cw on a closed zone: the community watersheds lying mostly inside it.
+// Shapes are simplified (zones about 25 m and 5 decimals, watersheds about 70 m and 4 decimals, regulation areas 40 to 150 m by size), in [lat, lon].
 //
 // Run: node scripts/build-sled-zones.mjs   (Node 18 or newer, no packages). Each part that fails keeps its last good copy.
 
@@ -93,6 +96,105 @@ try {
   out.closed = old.closed || []; out.closedAt = old.closedAt || "";
 }
 
+// BC's legal snowmobile closures under the Wildlife Act's Motor Vehicle Prohibition Regulation (B.C. Reg. 18/2024, which
+// replaced B.C. Reg. 196/99 on March 1, 2024): Schedule 5 snowmobile closed areas (mostly mountain caribou), Schedule 3
+// ATV, e-bike and snowmobile closed areas, and Schedule 1 motor vehicle closed areas (a snowmobile is a motor vehicle in
+// the regulation). Hunting-only closures are left out. alex 2026-12-13: "double-check everywhere to make sure it doesn't
+// happen somewhere else" (after Sproatt).
+// The map layer's EXEMPTION column misses many of the regulation's snowmobile exceptions (Peace Alpine: snowmobiles may
+// ride November 1 to April 30, the column is empty), so each area is matched to its section of the regulation itself
+// (BC Laws, read at build time) and:
+//  - Schedule 1 and 3 sections that let snowmobiles in everywhere, all year (or for any purpose but hunting) are left out;
+//  - a section that lets them in everywhere during set dates gets those dates as x (not closed to them then);
+//  - a section that lets them in only on some trails, corridors or parts gets k "part": drawn as limits, not a closure;
+//  - everything else is closed to snowmobiles during the section's dates (w);
+//  - an area whose name isn't in today's regulation (repealed, the map layer not caught up yet) is left out.
+// r names the section's own words in mvr (land descriptions shortened), shown in the box. No regulation text = no Schedule 1 or 3
+// areas (better nothing than a wrong closure), and the part keeps its last good copy.
+const MON = { jan: 1, january: 1, feb: 2, february: 2, mar: 3, march: 3, apr: 4, april: 4, may: 5, jun: 6, june: 6, jul: 7, july: 7, aug: 8, august: 8, sep: 9, sept: 9, september: 9, oct: 10, october: 10, nov: 11, november: 11, dec: 12, december: 12 };
+const md = (m, d) => MON[m.toLowerCase()] * 100 + +d;
+const SPAN = /(?:period(?:s)?(?: of)? )?(\w+) (\d{1,2}) to (\w+) (\d{1,2})/;
+const span = (t) => { const m = SPAN.exec(t || ""); return m && MON[m[1].toLowerCase()] && MON[m[3].toLowerCase()] ? [md(m[1], m[2]), md(m[3], m[4])] : null; };
+const REG = "https://www.bclaws.gov.bc.ca/civix/document/id/complete/statreg/18_2024";
+const plain = (h) => h.replace(/<[^>]+>/g, " ").replace(/&nbsp;/g, " ").replace(/&amp;/g, "&").replace(/&#8217;|&rsquo;/g, "'").replace(/&#8220;|&#8221;|&ldquo;|&rdquo;|&quot;/g, '"').replace(/&#\d+;/g, " ").replace(/\s+/g, " ");
+// Names compared without case, punctuation or a word's last s (the map layer has "Sportsmans", the regulation "Sportsman").
+const key = (n) => String(n).toLowerCase().replace(/[^a-z0-9 ]/g, "").replace(/s\b/g, "").replace(/\s+/g, " ").trim();
+// Schedule k's sections by name, from BC Laws' page: each section is a <div class="section"> with its name in <h4>.
+function sections(html, k) {
+  const a = html.indexOf(`<a name="Schedule${k}"></a>`);
+  if (a < 0) return null;
+  const end = html.indexOf(`<a name="Schedule${k + 1}"></a>`, a), body = html.slice(a, end > 0 ? end : undefined);
+  const out = new Map();
+  for (const d of body.split('<div class="section">').slice(1)) {
+    const h = /<h4>(.*?)<\/h4>/.exec(d);
+    if (!h) continue;
+    const txt = plain(d.slice(h.index + h[0].length)).replace(/^\s*\d{1,3}\s*/, "").trim();
+    if (/^Repealed/.test(txt)) continue;
+    out.set(key(plain(h[1])), txt);
+  }
+  return out;
+}
+const short = (t) => t.replace(/Commencing[^]*?(?=(?:, and \(|; |\. |, except|\(b\)|$))/g, "on land the regulation describes ").replace(/\s+/g, " ").trim().slice(0, 900);
+// What a Schedule 1 or 3 section lets snowmobiles do: "all" (left out), [from, to] dates, "part", or "" (closed).
+function sledRule(t) {
+  const lc = t.toLowerCase();
+  if (!lc.includes("snowmobile")) return "";
+  const clauses = lc.split(/(?:,? and )?\([a-h]\) |, except that,? /).filter((c) => c.includes("snowmobile"));
+  let res = "part";
+  for (const c of clauses) {
+    const where = /\b(on (a|the|any) (trail|road)|in (a|the|any) (area|20 m|portion|corridor)|in any area other|within \d|weighing|hatched|highlighted)/.test(c);
+    if (where) return "part";
+    const sp = span(c);
+    if (/may use or operate (an atv, electric bicycle or )?(a )?snowmobile|^a snowmobile\b/.test(c)) res = sp ? sp : "all";
+  }
+  return res;
+}
+let mvReg = null;
+try {
+  const r = await fetch(REG, { headers: { "User-Agent": UA }, signal: AbortSignal.timeout(120000) });
+  if (!r.ok) throw new Error(`HTTP ${r.status}`);
+  const t = await r.text();
+  mvReg = { 1: sections(t, 1), 3: sections(t, 3), 5: sections(t, 5) };
+  if (!mvReg[1] || mvReg[1].size < 80 || !mvReg[5] || mvReg[5].size < 5) throw new Error(`sections not found (${mvReg[1] && mvReg[1].size}, ${mvReg[5] && mvReg[5].size})`);
+  log(`Regulation text: Schedule 1 ${mvReg[1].size} sections, Schedule 3 ${mvReg[3] ? mvReg[3].size : 0}, Schedule 5 ${mvReg[5].size}`);
+} catch (e) { log(`Regulation text not read (${e.message})`); mvReg = null; }
+try {
+  if (!mvReg) throw new Error("no regulation text");
+  const fs = await wfs("WHSE_WILDLIFE_MANAGEMENT.WAA_MVPR_AREAS_SP",
+    "PROHIBITION_TYPE IN ('Snowmobile Closed Areas','ATV, Electric Bicycle and Snowmobile Closed Areas','Motor Vehicle Closed Areas')",
+    ["MPRA_SYSID", "PROHIBITION_TYPE", "SCHEDULE", "REGULATION_GEOGRAPHIC_NAME", "EFFECTIVE_DESCRIPTION", "EXEMPTION", "PDF_NAME"], "SHAPE");
+  const skipped = [], unmatched = [], rt = {};   // rt: each section's words once, by schedule and name (r on an area)
+  out.mv = fs.filter((f) => f.geometry).map((f) => {
+    const p = f.properties, sch = String(p.SCHEDULE || "").trim(), full = tidy(p.REGULATION_GEOGRAPHIC_NAME);
+    const g = sch === "5" && full.includes(" - ") ? full.split(" - ")[0] : "", n = (sch === "5" ? full.replace(/^.+? - /, "") : full) || "Closed area";
+    const eff = tidy(p.EFFECTIVE_DESCRIPTION);
+    if (!eff || /road closure/i.test(eff)) return null;   // a road's closure, not an area's
+    const sec = mvReg[sch] && mvReg[sch].get(key(g || n));
+    if (!sec) { unmatched.push(`${sch}: ${full}`); return null; }   // not in today's regulation (repealed): left out
+    // Closed dates from the layer (the regulation's own words are in r).
+    let w;
+    if (/year round/i.test(eff)) w = [[101, 1231]];
+    else if (/^open/i.test(eff)) { const o = span(eff); if (!o) return null; w = [[o[1] === 1231 ? 101 : o[1] + 1, o[0] - 1]]; }   // closed outside the open dates
+    else { const c = span(eff); if (!c) return null; w = [c]; }
+    let k = "", x = [];
+    if (sch !== "5") {
+      const rule = sledRule(sec);
+      if (rule === "all") { skipped.push(full); return null; }
+      if (Array.isArray(rule)) x = [rule]; else k = rule;
+    }
+    const big = (() => { const g0 = f.geometry.type === "Polygon" ? [f.geometry.coordinates] : f.geometry.coordinates; let s = 90, w0 = 180, nn = -90, e = -180; for (const pl of g0) for (const [lo, la] of pl[0]) { s = Math.min(s, la); nn = Math.max(nn, la); w0 = Math.min(w0, lo); e = Math.max(e, lo); } return Math.hypot((nn - s) * 111, (e - w0) * 70); })();
+    const shape = shapeOf(f.geometry, big < 30 ? 40 : big < 150 ? 80 : 150, r4);   // big areas: coarser outline keeps the file small
+    return { id: "mv-" + p.MPRA_SYSID, n, g, sch, eff, ...(k ? { k } : {}), w, x, r: (rt[`${sch}:${key(g || n)}`] = short(sec), `${sch}:${key(g || n)}`), b: boxOf(shape), s: shape };
+  }).filter((x) => x && x.s.length).sort((a, b) => a.n.localeCompare(b.n));
+  if (out.mv.length < 150) throw new Error(`only ${out.mv.length} areas (about 230 expected)`);
+  out.mvr = rt; out.mvAt = out.builtAt;
+  log(`Motor Vehicle Prohibition Regulation areas for snowmobiles: ${out.mv.length} (${out.mv.filter((x) => x.k === "part").length} with limits only, ${out.mv.filter((x) => x.x.length).length} with snowmobile dates); open to snowmobiles, left out: ${skipped.length} (${[...new Set(skipped)].join(", ")})`);
+  if (unmatched.length) log(`Not in today's regulation text, left out: ${[...new Set(unmatched)].join("; ")}`);
+} catch (e) {
+  failed++; log(`Motor Vehicle Prohibition Regulation closures failed (${e.message}), keeping last good data`);
+  out.mv = old.mv || []; out.mvr = old.mvr || {}; out.mvAt = old.mvAt || "";
+}
+
 try {
   const fs = await wfs("WHSE_WATER_MANAGEMENT.WLS_COMMUNITY_WS_PUB_SVW", "CW_STATUS = 'DESIGNATED'",
     ["WLS_CW_SYSID", "CW_NAME", "CW_SOURCE_NAME", "ORGANIZATION", "CW_DATE_CREATED", "CW_LEGISLATION"], "SHAPE");
@@ -108,6 +210,49 @@ try {
   out.ws = old.ws || []; out.wsAt = old.wsAt || "";
 }
 
+// Each closure names the community watersheds that lie mostly inside it (half or more of a grid of points over the
+// watershed), so the box can say "Includes Twentyone Mile Community Watershed": the tester didn't see Sproatt's watershed
+// closure because the Callaghan zone that holds it carries only its plan name.
+{
+  const inRing = (la, lo, r) => { let c = false; for (let i = 0, j = r.length - 1; i < r.length; j = i++) { const [ya, xa] = r[i], [yb, xb] = r[j]; if ((ya > la) !== (yb > la) && lo < ((xb - xa) * (la - ya)) / (yb - ya) + xa) c = !c; } return c; };
+  const inShape = (la, lo, x) => la >= x.b[0] && la <= x.b[2] && lo >= x.b[1] && lo <= x.b[3] && x.s.some((p) => inRing(la, lo, p[0]) && !p.slice(1).some((h) => inRing(la, lo, h)));
+  const pts = new Map();
+  for (const w of out.ws || []) {
+    const ps = [];
+    for (let i = 0; i < 16; i++) for (let j = 0; j < 16; j++) { const la = w.b[0] + (w.b[2] - w.b[0]) * (i + 0.5) / 16, lo = w.b[1] + (w.b[3] - w.b[1]) * (j + 0.5) / 16; if (inShape(la, lo, w)) ps.push([la, lo]); }
+    pts.set(w.id, ps);
+  }
+  for (const z of [...(out.closed || []), ...(out.mv || [])]) {
+    const cw = [];
+    for (const w of out.ws || []) {
+      if (w.b[0] > z.b[2] || w.b[2] < z.b[0] || w.b[1] > z.b[3] || w.b[3] < z.b[1]) continue;
+      const ps = pts.get(w.id); if (!ps.length) continue;
+      if (ps.filter(([la, lo]) => inShape(la, lo, z)).length >= ps.length / 2) cw.push(w.n);
+    }
+    if (cw.length) z.cw = [...new Set(cw)]; else delete z.cw;
+  }
+  const s2 = (out.closed || []).filter((z) => z.cw).map((z) => `${z.n}: ${z.cw.join(", ")}`);
+  log(`Watersheds inside Sea to Sky closed zones: ${s2.join("; ") || "none"}`);
+}
+
+// Known closures that must never go missing (alex 2026-12-13, after the tester missed Sproatt's watershed closure:
+// "double-check everywhere to make sure it doesn't happen somewhere else"). A miss fails the job, so the site keeps its
+// last good copy and the red run shows it.
+const KNOWN = [
+  ["the Callaghan zone, holding Twentyone Mile Community Watershed (Sproatt)", () => (out.closed || []).some((z) => z.n === "Callaghan" && (z.cw || []).some((w) => /Twentyone Mile/.test(w)))],
+  ["the Cloudburst zone", () => (out.closed || []).some((z) => z.n === "Cloudburst")],
+  ["Mount Brew's zone", () => (out.closed || []).some((z) => /Brew/.test(z.n))],
+  ["Hart Ranges caribou closures (Schedule 5)", () => (out.mv || []).filter((x) => x.g === "Hart Ranges").length >= 10],
+  ["Wells Gray/Thompson/Revelstoke/Shuswap caribou closures (Schedule 5)", () => (out.mv || []).filter((x) => /^Wells Gray/.test(x.g)).length >= 10],
+  ["Upper Fraser/Quesnel Highland caribou closures (Schedule 5)", () => (out.mv || []).filter((x) => /^Upper Fraser/.test(x.g)).length >= 10],
+  ["Central Kootenay closures (Schedule 5)", () => (out.mv || []).some((x) => x.g === "Central Kootenay")],
+  ["Peace Alpine, with its November 1 to April 30 snowmobile exception", () => (out.mv || []).some((x) => x.n === "Peace Alpine" && x.x.some((w) => w[0] === 1101 && w[1] === 430))],
+  ["the Twentyone Mile Community Watershed", () => (out.ws || []).some((w) => /Twentyone Mile/.test(w.n))],
+];
+const missing = KNOWN.filter(([, ok]) => !ok()).map(([n]) => n);
+if (missing.length) { console.error(`Known closures missing: ${missing.join("; ")}. Not saved.`); process.exit(1); }
+log(`Known closures all present (${KNOWN.length} checks)`);
+
 writeFileSync(OUT, JSON.stringify(out));
 log(`Wrote data/sled-zones.json (${(JSON.stringify(out).length / 1024).toFixed(0)} KB)${failed ? `, ${failed} part(s) kept from before` : ""}`);
-if (failed === 2 && !old.closed) process.exit(1);
+if (failed === 3 && !old.closed) process.exit(1);
