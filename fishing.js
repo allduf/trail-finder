@@ -548,15 +548,18 @@ html body #fishPane #fsToday #fsNow:not([hidden])::before { content: none; }
   const stale = (r) => !!(r && r.t && Date.now() - Date.parse(r.t) > 12 * 3600e3);   // older than the 4 hours the map asks for, with room for a slow station
   const fmtQ = (q) => `${q < 0.1 ? q.toFixed(2) : q < 10 ? q.toFixed(1) : Math.round(q)} m³/s`;
   const MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
-  let readBox = null, readBusy = false, readAgain = false;
+  let readBox = null, readBusy = false, readAgain = false, readOk = true;
   const READ_MAX = [16, 11], READ_PAGE = 10000, READ_PAGES = 4;   // the biggest box asked (° of longitude, latitude), and its pages
   const spanCap = (a, b, max) => (b - a > max ? [(a + b) / 2 - max / 2, (a + b) / 2 + max / 2] : [a, b]);
   async function loadReadings() {
-    // Not only with the gauges layer on: Today, the bite estimate and a saved catch read the flow too, and a new device
-    // starts with that layer off (2026-12-12), which left them without any river flow.
-    if (!isFish() || map.getZoom() < LAYERS.gauges.minZoom) return;
+    if (!isFish()) return;
+    // With the gauges layer on: the readings of the view. With it off (a new device starts so since 2026-12-12): only
+    // those around the spot, which Today (60 km), the bite estimate and a saved catch read; without them these had no
+    // river flow at all.
+    const layer = shown.has("gauges") && map.getZoom() >= LAYERS.gauges.minZoom;
+    if (!layer && !spot) return;
     if (readBusy) { readAgain = true; return; }   // a move while readings load is looked at once they are in, not dropped
-    const b = map.getBounds().pad(0.3);
+    const b = layer ? map.getBounds().pad(0.3) : L.latLng(spot.lat, spot.lon).toBounds(140e3);
     // The view asked with a margin, checked with a smaller one: a view that settles a hair wider (the sheet moving as
     // Fishing opens) is not asked twice (Fable hunt C13).
     if (readBox && readBox.contains(b.pad(-0.1)) && Date.now() - readBox.at < 10 * 60e3) return;
@@ -585,7 +588,8 @@ html body #fishPane #fsToday #fsNow:not([hidden])::before { content: none; }
       for (const [id, v] of readings) if (stale(v)) readings.delete(id);   // a gauge that stopped reporting while the app stayed open
       readBox = L.latLngBounds([s2, w2], [n2, e2]); readBox.capped = capped; readBox.at = Date.now() - (rest.includes(null) ? 9 * 60e3 : 0);   // a page that failed is asked again in a minute
       drawPoints(); renderNow(); renderToday();
-    } catch {} finally { readBusy = false; if (readAgain) { readAgain = false; setTimeout(loadReadings, 0); } }
+    readOk = true;
+    } catch { readOk = false; } finally { readBusy = false; if (readAgain) { readAgain = false; if (readOk) setTimeout(loadReadings, 0); } }   // not at once after a failed load
   }
   // The last 7 days at one gauge, for the card's chart and the trend.
   const series = new Map();
@@ -1179,7 +1183,7 @@ html body #fishPane #fsToday #fsNow:not([hidden])::before { content: none; }
   function setSpot(lat, lon, how) {
     spot = { lat, lon, how };
     if (how === "centre") spotLayer.removeLayer(spotMarker); else { spotMarker.setLatLng([lat, lon]); spotLayer.addLayer(spotMarker); }
-    loadWeather(); renderToday(); renderHatch(); sync3d();
+    loadWeather(); renderToday(); renderHatch(); sync3d(); loadReadings();
   }
   window.addEventListener("tf:you", (e) => {
     const { lat, lon, follow } = e.detail;
@@ -1294,7 +1298,7 @@ html body #fishPane #fsToday #fsNow:not([hidden])::before { content: none; }
       if (w && w.rules) boat.extra.push({ t: w.rules.replace(/<[^>]+>/g, ". ").replace(/&amp;/g, "&"), src: "the water's fishing rules" });
       rulesShort(here, prov, w, lat, lon).then((h) => { const b = seq === spotSeq && document.querySelector("#fsRules .fs-secb"); if (!b || !h) return; b.querySelector(".fs-short")?.remove(); b.insertAdjacentHTML("afterbegin", h); }).catch(() => {});
       const bx = [];
-      seasonHtml(here, prov, w, bx, lat, lon).then((h) => { fill("fsSeason", h); boat.extra.push(...bx); renderBoat(); });
+      seasonHtml(here, prov, w, bx, lat, lon).then((h) => { if (seq !== spotSeq) return; fill("fsSeason", h); boat.extra.push(...bx); renderBoat(); });
       if (prov === "on" || prov === "qc") eatHtml(lat, lon, prov, (w && w.name) || title).then((h) => {
         fill("fsEat", h.html);
         if (h.sp && h.sp.length) { h.sp.forEach((x) => baitSp.add(x)); bait(); }
@@ -1600,10 +1604,10 @@ html body #fishPane #fsToday #fsNow:not([hidden])::before { content: none; }
   // the card showed the other lake's rules too).
   async function bcMine(mine, lat, lon) {
     if (mine.length < 2 || lat == null) return mine;
-    const mus = await inTime(loadMU()).catch(() => null), mu = mus && (zonesAt(mus, lat, lon)[0] || {}).id;
+    const mus = await Promise.race([loadMU(), new Promise((r) => setTimeout(() => r(null), 2000))]).catch(() => null), mu = mus && (zonesAt(mus, lat, lon)[0] || {}).id;
     if (!mu) return mine;
-    const here = mine.filter((r) => !String(r[1]).trim() || String(r[1]).split(/\s+/).includes(mu));
-    return here.length ? here : mine;
+    const here = mine.filter((r) => String(r[1]).split(/\s+/).includes(mu));
+    return here.length ? here : mine;   // no line for this unit: all of them, as before (can't tell which water it is)
   }
   async function bcShutAt(name, lat, lon, region, on) {
     const j = await inTime(loadOnce("bcregs"));

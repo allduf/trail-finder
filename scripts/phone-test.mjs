@@ -6741,12 +6741,21 @@ async function fishShutCheck() {
       rt.fulfill({ contentType: "application/json", headers: { "access-control-allow-origin": "*" }, body: JSON.stringify({ numberMatched: 10001, numberReturned: 1,
         features: [{ properties: { STATION_NUMBER: off ? "TESTPAGE2" : "TESTPAGE1", DATETIME: "2026-12-10T18:00:00Z", LEVEL: 1, DISCHARGE: 5 } }] }) });
     });
-    await page.evaluate(() => { window.tfLeaflet.setView([50.1, -122.9], 7, { animate: false }); });
-    await page.waitForFunction(() => true, null, { timeout: 1000 });
-    const t0 = Date.now();
+    // A new device has the River flow gauges layer off (2026-12-12): Today and the bite estimate still need the flow near
+    // the spot (main's phone check went red when this step met that change: no readings were asked for at all).
+    await page.evaluate(() => { const b = document.querySelector('#fsLayerList [data-k="gauges"]'); if (b && b.checked) { b.checked = false; b.dispatchEvent(new Event("change", { bubbles: true })); } window.tfFish.spot(50.1127, -122.9822, "Alta Lake"); });
+    let t0 = Date.now();
+    while (!asked.length && Date.now() - t0 < 12_000) await wait(250);
+    if (!asked.length) throw new Error("with the River flow gauges layer off, no readings were asked for around the spot (Today and the bite estimate have no river flow)");
+    const sb = (new URLSearchParams(asked[0]).get("bbox") || "").split(",").map(Number);
+    if (!(sb[2] - sb[0] < 3 && sb[3] - sb[1] < 2)) throw new Error(`with the layer off the readings box is ${(sb[2] - sb[0]).toFixed(1)}° by ${(sb[3] - sb[1]).toFixed(1)}°; wanted only the spot's surroundings`);
+    await wait(1500);
+    asked.length = 0;
+    await page.evaluate(() => { const b = document.querySelector('#fsLayerList [data-k="gauges"]'); if (b && !b.checked) { b.checked = true; b.dispatchEvent(new Event("change", { bubbles: true })); } window.tfLeaflet.setView([50.1, -122.9], 7, { animate: false }); });
+    t0 = Date.now();
     while (asked.length < 2 && Date.now() - t0 < 12_000) await wait(250);
     await page.unroute(/api\.weather\.gc\.ca\/collections\/hydrometric-realtime\/items/);
-    if (!asked.length) throw new Error("at zoom 7 no river readings were asked for (Today and the bite estimate need them, also with the River flow gauges layer off, as on a new device)");
+    if (!asked.length) throw new Error("at zoom 7 with River flow gauges on, no readings were asked for");
     if (!asked.some((q) => /offset=10000/.test(q))) throw new Error("10,001 readings in view but the second page was never asked for");
     const bb = (new URLSearchParams(asked[0]).get("bbox") || "").split(",").map(Number);
     if (!(bb[2] - bb[0] <= 16.01 && bb[3] - bb[1] <= 11.01)) throw new Error(`the readings box is ${(bb[2] - bb[0]).toFixed(1)}° by ${(bb[3] - bb[1]).toFixed(1)}°; wanted 16 by 11 at most`);
