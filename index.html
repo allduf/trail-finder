@@ -6542,7 +6542,7 @@ out body;`;
   }
   function setSheetH(h, snap) {
     sheet.h = h;
-    if (snap) sheet.snap = snap;
+    if (snap && snap !== sheet.snap) { sheet.snap = snap; if (window.tfPeekTodaySync) window.tfPeekTodaySync(); }
     const s = snapHeights();
     appEl.style.setProperty("--sheet-h", h + "px");
     appEl.style.setProperty("--sheet-vis", Math.min(h, s.half) + navH() + "px");
@@ -7076,13 +7076,21 @@ out body;`;
   // A sport's Today line changes many times while it fills in: copied once per frame, as each copy measures the sheet.
   let nowQ = 0;
   const peekTodaySoon = () => { if (!nowQ) nowQ = requestAnimationFrame(() => { nowQ = 0; syncPeekToday(); }); };
+  window.tfPeekTodaySync = peekTodaySoon;   // setSheetH: the sheet's snap changed
   function syncPeekToday() {
     const sp = sportOf(), el = sp === "mtb" ? null : $(NOW_ID[sp]), pt = $("peekToday");
     if (el && !nowSeen.has(el)) { nowSeen.add(el); new MutationObserver(peekTodaySoon).observe(el, { childList: true, subtree: true, characterData: true, attributes: true, attributeFilter: ["hidden"] }); }
     // The app opened in this sport: its own file (which makes the Today line) isn't there yet. Once it is, look again,
     // or the line stayed off the map's sheet until another sport was picked and back (sport switch test 2026-11-22).
     if (!el && sp !== "mtb" && window.tfLoadSport && !nowWait.has(sp)) { nowWait.add(sp); window.tfLoadSport(sp).then(() => setTimeout(syncPeekToday, 0), () => nowWait.delete(sp)); }   // once per sport (again after a failed load)
-    const html = sp === "mtb" ? mtbNowHtml : el && !el.hidden ? el.innerHTML : "", was = pt.hidden;
+    // Skiing's line is the Avalanche card in one line: with the sheet pulled up past the peek, the full card shows at the
+    // top of the panel just under it, so the line goes (alex 2026-12-12: "we see avalache twice").
+    // Only while the card really shows: a tapped spot's card hides the rest of the Ski page (winter.js, one card at a
+    // time), and then this line is the only place the forecast area's ratings are (Fable review 2026-12-12).
+    const av = sp === "ski" ? $("avCard") : null, spot = sp === "ski" ? $("skSpot") : null;
+    if (spot && !nowSeen.has(spot)) { nowSeen.add(spot); new MutationObserver(peekTodaySoon).observe(spot, { attributes: true, attributeFilter: ["hidden"] }); }
+    const skiOpen = !!av && phoneMQ.matches && sheet.snap !== "peek" && !av.hidden && (!spot || spot.hidden);
+    const html = skiOpen ? "" : sp === "mtb" ? mtbNowHtml : el && !el.hidden ? el.innerHTML : "", was = pt.hidden;
     // Compared with what was written last, not read back: the browser writes a drawing (svg) or a French line back
     // differently, and the line was rewritten on every map move.
     if (pt.tfHtml !== html) { pt.innerHTML = html; pt.tfHtml = html; }

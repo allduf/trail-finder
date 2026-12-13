@@ -1,0 +1,4 @@
+Cleaner screens: the same information no longer shows twice at once, in every sport. ||| Écrans plus clairs : la même information ne s'affiche plus deux fois en même temps, dans tous les sports.
+Ice likely (an estimate) ||| Glace probable (une estimation)
+Likely cold water (an estimate) ||| Eau probablement froide (une estimation)
+Likely warm water (an estimate) ||| Eau probablement chaude (une estimation)
