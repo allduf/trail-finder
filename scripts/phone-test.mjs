@@ -3237,22 +3237,42 @@ async function sportRun(sport, dev) {
       const pg = await p.ctx.newPage(), t0 = Date.now();
       const z = { today: "Test trailhead line", open: 3, total: 13, groomed24km: 12.5, last: "Dec 12, 6:10 a.m.", zones: [{ n: "Test Bowl", km: 10.7, open: 2, total: 7, trails: [{ n: "TB1 Main", km: 6.13, st: "Open", last: "Dec 12" }] }] };
       await pg.route(/\/data\/grooming\.json/, (r) => r.fulfill({ contentType: "application/json", body: JSON.stringify({ reports: { pmsc: { fetchedAt: new Date(t0 - 6e4).toISOString(), changedAt: new Date(t0 - 6e4).toISOString(), text: "Today: Test trailhead line", date: "", z } } }) }));
+      // alex 2026-12-13 ("Is that normal?"): a staging pin north of Pemberton sat inside the South Creek no-snowmobile zone.
+      // A stand-in Wildlife Act closure (all year) over Brandywine's staging pin: the club's card leads with it, its rule and source.
+      const sqz = [[[50.05, -123.13], [50.05, -123.10], [50.07, -123.10], [50.07, -123.13], [50.05, -123.13]]];
+      await pg.route(/\/data\/sled-zones\.json(\?|$)/, (r) => r.fulfill({ contentType: "application/json", body: JSON.stringify({ v: 1, builtAt: new Date().toISOString(), closed: [], ws: [], mvr: {},
+        mv: [{ id: "mv-t", n: "Test Staging Zone", g: "", sch: "5", eff: "Closed Year Round", w: [[101, 1231]], x: [], r: "", b: [50.05, -123.13, 50.07, -123.10], s: [sqz] }] }) }));
       try {
         await pg.goto(SITE + "index.html", { waitUntil: "domcontentloaded", timeout: 60_000 });
         await pg.waitForFunction(() => window.tfSki && document.body.classList.contains("sport-ski"), null, { timeout: 30_000 });
         const t = await pg.evaluate(async () => {
           const W = (ms) => new Promise((r) => setTimeout(r, ms)), x = document.querySelector('#layersMenu input.sk-sw[data-k="club"]');
           if (x && !x.checked) x.click();
-          for (let i = 0; i < 40 && !document.querySelector("#sb-pmsc .sb-z"); i++) await W(200);
+          for (let i = 0; i < 40 && !(document.querySelector("#sb-pmsc .sb-z") && document.querySelector("#sb-pmsc .sb-zone")); i++) await W(200);
           const el = document.getElementById("sb-pmsc");
           // 2026-12-13: the clubs' staging areas are the app's sled pin (they were squares with a snowflake emoji).
           let pins = 0;
           window.tfLeaflet.eachLayer((l) => { if (l.options && l.options.pinIcon === "sled") pins++; });
           const old = [...document.querySelectorAll(".sk-pin")].filter((e) => /\u2744/.test(e.textContent)).length;
-          return el ? { text: el.textContent, buy: el.querySelectorAll(".sb-buy a").length, pins, old } : { text: "", buy: 0, pins, old };
+          // 2026-12-13 (alex): Mount Sproatt's provincial trail fee, with Recreation Sites and Trails BC as its source.
+          const sp = ((document.getElementById("sb-sproatt") || {}).textContent || "").replace(/\s+/g, " ");
+          // 2026-12-13 (alex "Yes"): outside BC the card leads with that province's trail permit, BC's clubs folded.
+          window.tfLeaflet.setView([46.09, -64.78], 10, { animate: false });
+          const card = document.getElementById("sbCard"); card.open = false; await W(50); card.open = true;
+          for (let i = 0; i < 20 && !document.getElementById("sb-permit-nb"); i++) await W(150);
+          const nb = ((document.getElementById("sb-permit-nb") || {}).textContent || "").replace(/\s+/g, " "), first = (document.querySelector("#sbBody > *") || {}).id || "";
+          // Saint John is New Brunswick (it came out as Nova Scotia), and the US has no Canadian permit (Seattle showed one).
+          const permitAt = async (ll) => { window.tfLeaflet.setView(ll, 10, { animate: false }); card.open = false; await W(50); card.open = true; await W(300); return ((document.querySelector("#sbBody .sb-permit") || {}).id || ""); };
+          const sj = await permitAt([45.27, -66.06]), sea = await permitAt([47.6, -122.3]);
+          if (el) window.tfLeaflet.setView([46.09, -64.78], 10, { animate: false });
+          return el ? { text: el.textContent, buy: el.querySelectorAll(".sb-buy a").length, pins, old, sp, nb, first, sj, sea } : { text: "", buy: 0, pins, old, sp, nb, first, sj, sea };
         });
+        if (t.first !== "sb-permit-nb" || !/Seasonal \$330/.test(t.nb) || !/\(Snowmobile NB's page, prices checked/.test(t.nb)) throw new Error(`Moncton: first block ${t.first}, permit reads: ${t.nb.slice(0, 200)}`);
+        if (t.sj !== "sb-permit-nb" || t.sea) throw new Error(`permit under the map: Saint John "${t.sj}" (New Brunswick expected), Seattle "${t.sea}" (none expected)`);
+        if (!/\$30 per snowmobile/.test(t.sp) || !/\(Recreation Sites and Trails BC, prices checked/.test(t.sp)) throw new Error(`Mount Sproatt's card reads: ${t.sp.slice(0, 240)}`);
         if (t.pins < 20 || t.old) throw new Error(`club staging pins: ${t.pins} sled pins (20 or more expected), ${t.old} old snowflake squares`);
         const s = t.text.replace(/\s+/g, " ");
+        if (!/Staging area inside a no-snowmobile zone: Brandywine[^;]*\(Test Staging Zone\)/.test(s) || !/Motor Vehicle Prohibition Regulation/.test(s)) throw new Error(`a staging area inside a closure doesn't lead with it: ${s.slice(0, 240)}`);
         if (!/Test trailhead line/.test(s) || !/open 3 of 13/.test(s) || !/Test Bowl: 2 of 7 open/.test(s) || !/TB1 Main/.test(s) || !/read today/.test(s) || !/prices checked/.test(s) || t.buy < 1 || /\b(undefined|NaN|null)\b/.test(s))
           throw new Error(`the club's card reads: ${s.slice(0, 240)} (buy links: ${t.buy})`);
       } finally { await pg.close().catch(() => {}); }
@@ -3375,7 +3395,12 @@ async function sportRun(sport, dev) {
   if (sport === "ski") {
     const sq = (s, w, n, e) => [[[s, w], [s, e], [n, e], [n, w], [s, w]]];
     const sz = { v: 1, builtAt: new Date().toISOString(), closedAt: new Date().toISOString(), wsAt: new Date().toISOString(),
-      closed: [{ id: "s2s-1", n: "Test Zone", z: "RA1", b: [50.10, -123.10, 50.16, -123.00], s: [sq(50.10, -123.10, 50.16, -123.00)] }],
+      closed: [{ id: "s2s-1", n: "Test Zone", z: "RA1", cw: ["Test Community Watershed", "Other Test Watershed"], b: [50.10, -123.10, 50.16, -123.00], s: [sq(50.10, -123.10, 50.16, -123.00)] }],
+      // alex 2026-12-13 ("double-check everywhere"): BC's Wildlife Act snowmobile closures, one closed all year (a caribou
+      // area) and one where snowmobiles may ride only on the regulation's trails ("part"), each quoting the regulation.
+      mvAt: new Date().toISOString(), mvr: { "5:test": "The closure is effective year-round in any portions of M.U.s 7-3 shown shaded in red on Map No. 5-1/23.", "1:part": "The closure is effective year-round, except that a person may use or operate a snowmobile on the trail shown highlighted in yellow on that map." },
+      mv: [{ id: "mv-1", n: "Test Caribou Area", g: "Test Ranges", sch: "5", eff: "Closed Year Round", w: [[101, 1231]], x: [], r: "5:test", b: [51.0, -119.0, 51.1, -118.9], s: [sq(51.0, -119.0, 51.1, -118.9)] },
+        { id: "mv-2", n: "Test Limits Area", g: "", sch: "1", eff: "Closed Year Round", k: "part", w: [[101, 1231]], x: [], r: "1:part", b: [51.2, -119.0, 51.3, -118.9], s: [sq(51.2, -119.0, 51.3, -118.9)] }],
       ws: [{ id: "cw-1", n: "Test Community Watershed", src: "Test Creek", org: "Test Town", d: "1995-06-15", law: "Forest Practices Code", b: [50.12, -123.08, 50.14, -123.04], s: [sq(50.12, -123.08, 50.14, -123.04)] }] };
     await page.route(/\/data\/sled-zones\.json(\?|$)/, (r) => r.fulfill({ contentType: "application/json", body: JSON.stringify(sz) }));
     await step(p, sport, "Snowmobile closures: the box leads with the closure, then the watershed", async () => {
@@ -3386,6 +3411,17 @@ async function sportRun(sport, dev) {
       const iClosed = t.indexOf("Provincial closure"), iWs = t.indexOf("Community watershed");
       if (iClosed < 0 || iWs < iClosed || !/December 1 to May 31/.test(t) || !/Notice of Rescission/.test(t) || !/not a closure/.test(t) || /\b(undefined|NaN|null)\b/.test(t))
         throw new Error(`the box reads: ${t.replace(/\s+/g, " ").slice(0, 240)}`);
+      // The tester (via alex 2026-12-13) "didn't see the Sproatt watershed closure area": the closed zone names the
+      // watersheds inside it, but not one the box already shows under "Also here" (no doubles).
+      if (!/Community watershed in this zone:\s*Other Test Watershed/.test(t) || /in this zone:[^.]*Test Community Watershed/.test(t)) throw new Error(`the zone's watersheds read: ${t.replace(/\s+/g, " ").slice(0, 400)}`);
+      await page.evaluate(() => document.querySelector("dialog.sz-dlg").close());
+      // A Wildlife Act closure: its state, dates, regulation's words and source; a limits-only area says so.
+      const mvBox = async (la, lo) => page.evaluate(([la, lo]) => { window.tfSledZones.open(la, lo); const d = document.querySelector("dialog.sz-dlg[open]"); const t = d ? d.textContent : ""; if (d) d.close(); return t; }, [la, lo]);
+      const tc = await mvBox(51.05, -118.95);
+      if (!/Wildlife Act closure/.test(tc) || !/Closed to snowmobiles now/.test(tc) || !/all year/.test(tc) || !/Map No\. 5-1\/23/.test(tc) || !/B\.C\. Reg\. 18\/2024/.test(tc) || !/Test Ranges/.test(tc) || /\b(undefined|NaN|null)\b/.test(tc))
+        throw new Error(`a Wildlife Act closure's box reads: ${tc.replace(/\s+/g, " ").slice(0, 300)}`);
+      const tp = await mvBox(51.25, -118.95);
+      if (!/Snowmobiles only where the regulation allows/.test(tp) || /Closed to snowmobiles now/.test(tp)) throw new Error(`a limits-only area's box reads: ${tp.replace(/\s+/g, " ").slice(0, 300)}`);
       await page.evaluate(() => document.querySelector("dialog.sz-dlg").close());
       // A trail's card (stand-in tag line): the closure line comes right under it.
       const lead = await page.evaluate(async () => {
@@ -4034,8 +4070,12 @@ async function firstVisitCheck() {
 async function lateCrashCheck() {
   const vm = await import("node:vm");
   const src = await readFile(join(root, "usage.js"), "utf8");
-  const run = async (aliveAgo, health) => {
-    const store = new Map([["tf:useAlive", String(Date.now() - aliveAgo)], ["tf:useCtx", "ski · native 3D · Map tab"], ["tf:useOn", "1"]]);
+  let asks = [];
+  const run = async (aliveAgo, health, raw, sharingOff) => {
+    const store = new Map([["tf:useAlive", String(Date.now() - aliveAgo)], ["tf:useCtx", "ski · native 3D · Map tab"], ...(sharingOff ? [] : [["tf:useOn", "1"]])]);
+    asks = [];
+    // As the apps: the crash records (diags) only when asked for with {diags: true}, then they are gone from the phone.
+    const answer = (o) => { asks.push(o); if (o && o.diags) return health; const { diags, ...rest } = health || {}; return rest; };
     const st = { getItem: (k) => (store.has(k) ? store.get(k) : null), setItem: (k, v) => store.set(k, String(v)), removeItem: (k) => store.delete(k) };
     const noop = () => {};
     const w = { localStorage: st, sessionStorage: { getItem: () => null, setItem: noop, removeItem: noop },
@@ -4048,11 +4088,12 @@ async function lateCrashCheck() {
       // As the apps' own bridge gives it: Capacitor.Plugins only, no registerPlugin (that comes with Capacitor's npm
       // package, which the site doesn't load). A stand-in with registerPlugin hid that health() was never asked
       // (alex's crash alert 2026-12-06, 6:15 PM: the line couldn't say whether the page or the whole app restarted).
-      Capacitor: { isNativePlatform: () => true, getPlatform: () => "ios", Plugins: { TrailMap: { health: () => Promise.resolve(health) } } } };
+      Capacitor: { isNativePlatform: () => true, getPlatform: () => "ios", Plugins: { TrailMap: { health: (o) => Promise.resolve(answer(o)) } } } };
     w.window = w;
     vm.runInNewContext(src, w);
     for (let i = 0; i < 5; i++) await new Promise((r) => setImmediate(r));
     const q = String(store.get("tf:useQueue") || "");
+    if (raw) return q;
     const m = q.match(/"k":"crash","w":"([^"]*)"/) || q.match(/"crash"[^}]*?"([^"]*(?:app)[^"]*)"/);
     return q.includes('"k":"crash"') ? (m ? m[1] : "crash") : "";
   };
@@ -4069,6 +4110,20 @@ async function lateCrashCheck() {
   const quick = await run(2000, { started: now - 1000, warnings: 1, lastWarning: now - 4000, freeAtWarning: 90, lastCrash: now - 5000 });
   if (!quick) problems.push("a quick restart is no longer reported");
   else if (!/whole app/.test(quick) || !/low memory/.test(quick)) problems.push(`the quick restart line doesn't say what restarted or the memory warning (the app's health() wasn't asked): "${quick}"`);
+  // What crashed (alex 2026-12-13: 3 Skiing 3D crashes and no report from Apple): app builds give the phone's own crash
+  // records (AppHealth diags: MetricKit on iPhone, exit reasons on Android); each must reach the usage queue as
+  // "Crash details" error lines of at most 120 characters, the long one in parts.
+  {
+    const long = "EXC_BAD_ACCESS SIGSEGV · KERN_INVALID_ADDRESS at 0x10 · " + Array.from({ length: 6 }, (_, i) => `MapLibre+0x${(0x7a9f0 + i).toString(16)}`).join(" < ");
+    const q = await run(120e3, { started: now - 1000, warnings: 0, lastWarning: 0, freeAtWarning: 0, lastCrash: now - 125e3, diags: [{ at: now - 125e3, text: long }] }, true);
+    const lines = [...q.matchAll(/"k":"error","w":"(Crash details[^"]*)"/g)].map((m) => m[1]);
+    if (!lines.length) problems.push("the phone's own crash record (health().diags) isn't sent");
+    else if (lines.some((l) => l.length > 120)) problems.push("a crash details line is longer than the 120 characters the server keeps");
+    else if (lines.map((l) => l.replace(/^Crash details(?: \d+\/\d+)?: /, "")).join("") !== long.slice(0, 300)) problems.push(`the crash details parts don't add up to the record: ${lines.join(" | ")}`);
+    // With sharing off, the records stay on the phone (asked without diags) for when the person taps Share.
+    await run(120e3, { started: now - 1000, lastCrash: now - 125e3, diags: [{ at: now - 125e3, text: long }] }, true, true);
+    if (asks.some((o) => o && o.diags)) problems.push("the phone's crash records are asked for (and so dropped from the phone) while usage sharing is off");
+  }
   // The place is kept as soon as the sport or the tab shows a change, not at the next 5 s (alex 2026-12-06: the crash
   // came 2 s after picking Skiing and its Ski tab, and the alert read "MTB · Trails tab"), and only after the page's own
   // handlers have run (the tab bar moves on its own next turn): timers here wait until flushed.

@@ -52,7 +52,7 @@ public class TrailMapPlugin: CAPPlugin, CAPBridgedPlugin {
 
     // health(): whether this app process outlived the page, and iOS's memory warnings (AppHealth.swift), for usage.js's crash line.
     @objc func health(_ call: CAPPluginCall) {
-        call.resolve(AppHealth.now())
+        call.resolve(AppHealth.now(withDiags: call.getBool("diags") ?? false))
     }
 
     override public func load() {

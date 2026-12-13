@@ -192,10 +192,11 @@
       return;
     }
     if (oldViewer && (k === "error" || k === "crash")) return;
-    if (k === "crash") ms = PREV_VER; else if (k === "error") ms = VER;
+    if (k === "crash") ms = PREV_VER; else if (k === "error") ms = ms === PREV_VER ? ms : VER;
     // A load time over the 2-second rule also goes to Sentry, with where in the app it happened.
     else if (k === "speed" && ms > 2000 && w !== "ride battery") window.tfSentry ? window.tfSentry.slow(w, ms) : (window.tfSlowQ = window.tfSlowQ || []).push([w, ms]);
-    queue.push({ s: session, t: new Date().toISOString(), p: page, k, w: w == null ? null : scrub(w, k !== "error").slice(0, 120), ms });
+    // The phone's crash records can hold the system's own message: cleaned fully, like every other event.
+    queue.push({ s: session, t: new Date().toISOString(), p: page, k, w: w == null ? null : scrub(w, k !== "error" || /^Crash details/.test(w)).slice(0, 120), ms });
     if (queue.length > MAX_QUEUE) queue = queue.slice(-MAX_QUEUE);
     lsSet(QKEY, JSON.stringify(queue));
     seen();
@@ -339,7 +340,20 @@
     if (!tm || typeof tm.health !== "function") { if (quick) add("crash", line); }
     else {
       // The app gives lastCrash once: a slow answer (a busy start) is still waited for, the quick line only 1.5 s.
-      const asked = Promise.resolve().then(() => tm.health()).catch(() => null);
+      // diags: the phone's crash records, asked for only when they can be sent (sharing on): the app keeps them till then.
+      const asked = Promise.resolve().then(() => tm.health({ diags: !off })).catch(() => null);
+      // What crashed, from the phone's own records (alex 2026-12-13, after 3 Skiing 3D crashes with no report from Apple):
+      // app builds since then give diags (iPhone: Apple's crash diagnostic, exception and first frames; Android: the exit
+      // reason). One error line each, in parts of up to 100 characters (a line holds 120), so the alert and the usage
+      // page show it. iOS can hand them over a few seconds after opening: asked again 20 s later.
+      const diags = (h) => (h && Array.isArray(h.diags) ? h.diags : []).forEach((d) => {
+        // Cleaned whole before it is cut, so nothing personal can hide across a cut.
+        const t = scrub(String((d && d.text) || "crash").replace(/\s+/g, " "), true).slice(0, 300), n = Math.ceil(t.length / 100);
+        // With the site version that crashed (PREV_VER), not the one running now.
+        for (let i = 0; i < n; i++) add("error", `Crash details${n > 1 ? ` ${i + 1}/${n}` : ""}: ${t.slice(i * 100, i * 100 + 100)}`, PREV_VER);
+      });
+      asked.then(diags);
+      setTimeout(() => { if (!off) Promise.resolve().then(() => tm.health({ diags: true })).then(diags, () => {}); }, 20000);
       (quick ? Promise.race([asked, new Promise((ok) => setTimeout(() => ok(null), 1500))]) : asked).then((h) => {
       if (quick && (!h || !(h.started > 0))) { add("crash", line); return; }
       if (!h) return;
