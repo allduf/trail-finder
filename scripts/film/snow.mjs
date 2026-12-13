@@ -403,10 +403,10 @@ const tapMarker = (title) => jsq(`(() => { let hit = null; window.tfLeaflet.each
   }
   if (PART === "cams") { await look({ lat: CLUB[0], lon: CLUB[1], zoom: 14.2, bearing: -10 }); await sleep(8000); }
   // 6. The club's webcams.
-  for (const id of ["pmsc-brandywine-bowl", "pmsc-parking-lot"]) {
+  for (const id of (process.env.CAMS || "pmsc-brandywine-bowl").split(",")) {
     L.taps.push({ f: fi, x: null, y: null, name: id }); await snap();
     log(id + ": " + (await jsq(`window.tfWebcams ? window.tfWebcams.open(${JSON.stringify(id)}).then(() => 1) : "no tfWebcams"`, "no answer")));
-    await sleep(8000); await snap(); mark(id); await hold(8);
+    await sleep(8000); await snap(); mark(id); await hold(14);
     log(id + " box: " + (await DLG()));
     await jsq(`(() => { const im = document.querySelector("dialog[open] img"); return im ? { src: im.src.slice(0, 120), ok: im.complete && im.naturalWidth > 0 } : null; })()`).then((r) => log(id + " picture: " + JSON.stringify(r)));
     await closeAll(id); await sleep(1500); await snap();
