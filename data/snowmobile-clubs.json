@@ -94,6 +94,32 @@
       "check": []
     },
     {
+      "id": "roecreek",
+      "name": "Roe Creek Snowmobile Trail",
+      "town": "Whistler (provincial trail, run by Powder Mountain Catskiing)",
+      "web": "https://www.sitesandtrailsbc.ca/resource/REC169687",
+      "areas": [
+        {
+          "name": "Roe Creek trailhead",
+          "lat": 49.96941,
+          "lon": -123.16659,
+          "radiusKm": 15,
+          "note": "Chance Creek Forest Service Road, about 2.5 km in, south of Daisy Lake and the Rubble Creek park entrance. Parking is at the 400 m lot: below it is the Rubble Creek landslide hazard zone, where cars can be fined or towed. Limited capacity; groomed daily, per the province's page."
+        }
+      ],
+      "pass": "User fee per snowmobile. The province's page lists $30 for a fee period that ended May 1, 2025, and doesn't post a newer amount.",
+      "passAt": "2026-12-13",
+      "passUrl": "https://www.sitesandtrailsbc.ca/resource/REC169687",
+      "passSrc": "Recreation Sites and Trails BC",
+      "report": {
+        "url": "",
+        "auto": false,
+        "note": "No grooming report online found: see the trail's page."
+      },
+      "maps": [],
+      "check": []
+    },
+    {
       "id": "btsc",
       "name": "Black Tusk Snowmobile Club",
       "town": "Squamish",
@@ -276,6 +302,33 @@
           "label": "Webcam (0-K lot)"
         }
       ],
+      "check": []
+    },
+    {
+      "id": "ksa",
+      "name": "Kamloops Snowmobile Association",
+      "town": "Kamloops",
+      "web": "https://www.sitesandtrailsbc.ca/resource/REC6931",
+      "areas": [
+        {
+          "name": "Tod Mountain: Sun Peaks snowmobile parking",
+          "lat": 50.88525,
+          "lon": -119.86225,
+          "radiusKm": 20,
+          "approx": true,
+          "note": "Through Sun Peaks village, following the signs to the snowmobile parking. The approved trail runs through the resort (Recreation Sites and Trails BC)."
+        }
+      ],
+      "pass": "Trail use fee $25, set to Apr 1, 2026 on the province's page; no newer amount posted.",
+      "passAt": "2026-12-13",
+      "passUrl": "https://www.sitesandtrailsbc.ca/resource/REC6931",
+      "passSrc": "Recreation Sites and Trails BC",
+      "report": {
+        "url": "",
+        "auto": false,
+        "note": "No grooming report online found: see the trail's page."
+      },
+      "maps": [],
       "check": []
     },
     {
@@ -656,6 +709,33 @@
       "check": []
     },
     {
+      "id": "crowfoot",
+      "name": "Crowfoot Mountain Snowmobile Club",
+      "town": "Celista",
+      "web": "https://www.sitesandtrailsbc.ca/resource/REC1980",
+      "areas": [
+        {
+          "name": "Crowfoot trailhead (Garland Road)",
+          "lat": 50.9862,
+          "lon": -119.31749,
+          "radiusKm": 20,
+          "approx": true,
+          "note": "From Celista: Beguelin Road (sled sign), Line 17, then Garland Road to its end. Club-groomed roads to the semi-alpine of Crowfoot and Mobley mountains, with a club chalet (Recreation Sites and Trails BC)."
+        }
+      ],
+      "pass": "Trail use fee $30 (province's page).",
+      "passAt": "2026-12-13",
+      "passUrl": "https://www.sitesandtrailsbc.ca/resource/REC1980",
+      "passSrc": "Recreation Sites and Trails BC",
+      "report": {
+        "url": "",
+        "auto": false,
+        "note": "No grooming report online found: see the trail's page."
+      },
+      "maps": [],
+      "check": []
+    },
+    {
       "id": "varda",
       "name": "Valemount Area Recreation Development Association",
       "town": "Valemount",
@@ -832,6 +912,48 @@
       "check": []
     },
     {
+      "id": "wells",
+      "name": "Wells Snowmobile Club",
+      "town": "Wells",
+      "web": "https://www.sitesandtrailsbc.ca/resource/REC2889",
+      "areas": [
+        {
+          "name": "Barkerville parking (Groundhog Lake and Proserpine trails)",
+          "lat": 53.06635,
+          "lon": -121.53663,
+          "radiusKm": 20,
+          "note": "Main Barkerville parking; the trail follows the road along Williams Creek. Barkerville Historic Townsite is a non-motorized area (province's page)."
+        },
+        {
+          "name": "1 Mile Bridge (Sugar Creek loop)",
+          "lat": 53.1037,
+          "lon": -121.56606,
+          "radiusKm": 15,
+          "note": "Just east of Wells; a family loop around Cornish Mountain on industrial roads."
+        }
+      ],
+      "pass": "Trail use fee $30 per day, 7 days a week from Oct 15 to May 15 (province's pages, fee set to Dec 2028 or Apr 2029 by trail).",
+      "passAt": "2026-12-13",
+      "passUrl": "https://www.sitesandtrailsbc.ca/resource/REC2889",
+      "passSrc": "Recreation Sites and Trails BC",
+      "report": {
+        "url": "",
+        "auto": false,
+        "note": "No grooming report online found: see the trail's page."
+      },
+      "maps": [
+        {
+          "url": "https://www.sitesandtrailsbc.ca/resource/REC106734",
+          "label": "Proserpine trail page"
+        },
+        {
+          "url": "https://www.sitesandtrailsbc.ca/resource/REC6917",
+          "label": "Sugar Creek loop page"
+        }
+      ],
+      "check": []
+    },
+    {
       "id": "mmra",
       "name": "Mica Mountain Riders Association",
       "town": "Canim Lake",
@@ -946,6 +1068,14 @@
           "lon": -114.67177,
           "radiusKm": 20,
           "note": "About 23 km down Corbin Rd from Hwy 3, just before the mine gate; small lot."
+        },
+        {
+          "name": "Hartley Lake / Sulphur staging",
+          "lat": 49.56581,
+          "lon": -115.01892,
+          "radiusKm": 20,
+          "approx": true,
+          "note": "Hwy 3 east of Fernie, Dicken Road, then about 4 km on Hartley Lake Road; trails to the Ram and Cabin Pass warming shelter. Trail fees apply while groomed (Recreation Sites and Trails BC)."
         }
       ],
       "pass": "Day ticket per person: adult $35, youth under 16 $15 (cash at trailhead kiosks or online). Annual membership for all 5 areas: early bird $275 primary, regular $355 primary; BCSF fee included. Area pages still list $30 / $10 (2026/27).",
@@ -1002,6 +1132,37 @@
         "note": "The club posts grooming on its own page: open the link."
       },
       "maps": [],
+      "check": []
+    },
+    {
+      "id": "elkford",
+      "name": "Elkford Snowmobile Association",
+      "town": "Elkford",
+      "web": "https://www.sitesandtrailsbc.ca/resource/REC6876",
+      "areas": [
+        {
+          "name": "Trail Seven (Natal Road)",
+          "lat": 50.02441,
+          "lon": -114.93334,
+          "radiusKm": 20,
+          "note": "On Natal Road in Elkford, north of the Community Garden; heads north to the Crossing Creek trail, which links the Elk and Bull River valleys (Recreation Sites and Trails BC)."
+        }
+      ],
+      "pass": "$20 fee on the province's pages for Trail Seven and Crossing Creek (it doesn't say per what), set to Nov 30, 2028.",
+      "passAt": "2026-12-13",
+      "passUrl": "https://www.sitesandtrailsbc.ca/resource/REC6876",
+      "passSrc": "Recreation Sites and Trails BC",
+      "report": {
+        "url": "",
+        "auto": false,
+        "note": "No grooming report online found: see the trail's page."
+      },
+      "maps": [
+        {
+          "url": "https://www.sitesandtrailsbc.ca/resource/REC32881",
+          "label": "Crossing Creek page"
+        }
+      ],
       "check": []
     },
     {
@@ -1082,6 +1243,22 @@
           "lon": -127.38114,
           "radiusKm": 20,
           "note": "Snowmobile parking for the Microwave area near Smithers; the club runs five areas and seven cabins."
+        },
+        {
+          "name": "Dome Mountain lot",
+          "lat": 54.78739,
+          "lon": -126.87753,
+          "radiusKm": 20,
+          "approx": true,
+          "note": "Babine Lake Road, 19.5 km from Hwy 16 north of Smithers; big lot with a loading ramp, groomed trails 8 km to a shelter (Recreation Sites and Trails BC)."
+        },
+        {
+          "name": "Harold Price staging (Blunt FSR)",
+          "lat": 55.05103,
+          "lon": -127.08566,
+          "radiusKm": 20,
+          "approx": true,
+          "note": "North from Moricetown across the Bulkley River on the Blunt FSR; active logging may be on the road (Recreation Sites and Trails BC)."
         }
       ],
       "pass": "Trail fee charged; the club's site doesn't post the price: see the club's store.",
