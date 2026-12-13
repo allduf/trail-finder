@@ -137,6 +137,15 @@ async function step(p, sport, name, fn, settle = 1500) {
   let note = "";
   try { await fn(); } catch (e) { note = String(e.message || e).split("\n")[0].replace(/\s+/g, " ").slice(0, 160); }
   await wait(settle);
+  // The layout is read at rest: buttons that are still sliding (the sheet, the 3D buttons and My location each move for
+  // .28 s, and My location moves once more after the 3D buttons stop) can cross for a moment on the way. Waits for no
+  // moving element twice in a row, at most 2 s (PR 1299: "Go asks where you start" read My location over the Winter
+  // switch mid-slide, 2026-12-13).
+  if (!p.desk) await p.page.evaluate(async () => {
+    const moving = () => document.getAnimations().some((a) => a.playState === "running" && typeof CSSTransition !== "undefined" && a instanceof CSSTransition);
+    const frame = () => new Promise((r) => requestAnimationFrame(() => r()));
+    for (let i = 0, still = 0; i < 40 && still < 2; i++) { await new Promise((r) => setTimeout(r, 50)); await frame(); still = moving() ? 0 : still + 1; }
+  }).catch(() => {});
   const wide = await p.page.evaluate(() => {
     const w = document.documentElement.scrollWidth, v = innerWidth;
     return w > v + 2 ? w - v : 0;

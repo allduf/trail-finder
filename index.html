@@ -6756,7 +6756,9 @@ out body;`;
       clearTimeout(retry);
       if (!br && phoneMQ.matches && document.querySelector(".mapwrap.is3d") && tries < 12) { tries++; retry = setTimeout(fit2, 400); } else if (br) tries = 0;
       let top = Infinity;
-      if (br && br !== watched && window.ResizeObserver) { watched = br; new ResizeObserver(fit2).observe(br); }   // a button added or taken away
+      // a button added or taken away, and the 3D map's own box: the buttons' cap (map3d.js: 330 px below the map's top)
+      // moves with its height, which can change with no sheet move (phone test "Go asks where you start", 2026-12-13)
+      if (br && br !== watched && window.ResizeObserver) { watched = br; const ro = new ResizeObserver(fit2); ro.observe(br); const m3 = br.closest("#map3d"); if (m3) ro.observe(m3); }
       if (br) for (const el of br.children) {
         const r = el.getBoundingClientRect();
         // the photo switch has a one-line note above it (map3d.js noWinter) that comes and goes as the map moves
