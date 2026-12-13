@@ -1665,7 +1665,7 @@ body:not(.sport-ski) details.legend.sk-key { display: none !important; }
       + (shown.has("hut") ? `<li><span class="sk-kic">${window.tfPin ? window.tfPin("hut", { c: HUT.color, size: "sm" }) : `<span class="sk-kdot" style="background:${HUT.color}"></span>`}</span>Huts, cabins and shelters (small brown pins; big house pins when zoomed in, “Book” when they must be booked ahead)</li>` : "")
       + (shown.has("park") ? `<li><span class="sk-kic"><span class="sk-pin park" style="background:${PARK.color}">${pLetter()}</span></span>Trailhead parking</li>` : "")
       + (shown.has("tour") ? pin(START.color, "⛷", "Start of a camptocamp ski route") : "")
-      + (shown.has("club") ? pin(CLUB.color, "❄", CLUB.label) : "")
+      + (shown.has("club") ? `<li><span class="sk-kic">${window.tfPin ? window.tfPin("sled", { c: CLUB.color, size: "sm" }) : `<span class="sk-kdot" style="background:${CLUB.color}"></span>`}</span>Snowmobile club staging areas (trail pass where the club charges)</li>` : "")
       + (shown.has("snow") ? `<li><span class="sk-kic"><span class="sk-snow">❄</span></span>${esc(SNOW.label)}: snow depth</li>` : "")
       + (shown.has("mine") ? line(MINE) : "")
       + (pinLayer.getLayers().length ? `<li><span class="sk-kic"><span class="sk-kdot" style="background:#2f9e44"></span><span class="sk-kdot" style="background:#e03131;margin-left:3px"></span></span>Start and top of the tour you opened</li>` : "")
@@ -4941,7 +4941,7 @@ body:not(.sport-ski) details.legend.sk-key { display: none !important; }
   // Pins at each club's staging areas; the card lists every club with its latest grooming report when the nightly
   // job could read it (data/grooming.json), or a link to where the club posts it (often Facebook, which can't be read).
   const clubLayer = L.layerGroup();
-  let clubs = null, clubLinks = [], grooming = null, clubOn = null;
+  let clubs = null, clubLinks = [], grooming = null, clubOn = null, clubOrder = "";
   function loadClubs() {
     if (clubs) return;
     clubs = [];
@@ -4974,12 +4974,25 @@ body:not(.sport-ski) details.legend.sk-key { display: none !important; }
     if (!shown.has("club")) return;
     for (const c of clubs || []) for (const a of c.areas || []) {
       if (a.lat == null) continue;
-      const m = L.marker([a.lat, a.lon], { icon: L.divIcon({ className: "", html: `<span class="sk-pin${clubOn === c ? " on" : ""}" style="background:${CLUB.color}">❄</span>`, iconSize: [26, 26], iconAnchor: [13, 13] }) });
+      // The app's pin with a sled (2026-12-13, all BC clubs' paid staging areas: was a square with a snowflake emoji).
+      const ll = [a.lat, a.lon], o = { title: a.name, tfSub: c.name };
+      const m = window.tfPinDot ? window.tfPinDot(ll, Object.assign(o, { icon: "sled", c: CLUB.color, side: clubOn === c ? 22 : 18, on: clubOn === c }))
+        : L.circleMarker(ll, Object.assign(o, { radius: 8, color: "#fff", weight: 2, fillColor: CLUB.color, fillOpacity: 1 }));   // pins-ok: only if line-icons.js failed to load
       m.bindTooltip(`${esc(a.name)} · ${esc(c.name)}`);
       m.on("click", (e) => { L.DomEvent.stopPropagation(e); if (plan.on) planAdd(e.latlng); else showClub(c); });
       clubLayer.addLayer(m);
     }
   }
+  const clubsByNear = () => {
+    const ctr = map.getCenter(), d = new Map((clubs || []).map((c) => [c, c === clubOn ? -1 : Math.min(Infinity, ...(c.areas || []).filter((a) => a.lat != null).map((a) => map.distance(ctr, [a.lat, a.lon])))]));
+    return (clubs || []).slice().sort((a, b) => d.get(a) - d.get(b));
+  };
+  // The card keeps the nearest clubs on top as the map moves (only redrawn when the order changes).
+  map.on("moveend", () => {
+    const card = $("sbCard");
+    if (!clubs || !clubs.length || !card || card.hidden || !card.open) return;
+    if (clubsByNear().map((c) => c.id).join() !== clubOrder) renderClubs();
+  });
   function showClub(c) {
     clubOn = c;
     const card = $("sbCard");
@@ -5002,7 +5015,10 @@ body:not(.sport-ski) details.legend.sk-key { display: none !important; }
     card.hidden = !(clubs && clubs.length && shown.has("club"));
     if (card.hidden) return;
     $("sbSum").textContent = `Snowmobile clubs and grooming (${clubs.length})`;
-    $("sbBody").innerHTML = clubs.map((c) => {
+    // Nearest to the map's centre first (the tapped club on top); past the nearest 4, folded under "More clubs".
+    const order = clubsByNear();
+    clubOrder = order.map((c) => c.id).join();
+    const one = (c) => {
       const rep = grooming?.reports?.[c.id], r = c.report || {};
       const got = rep && rep.text;
       // Skiing bug hunt 2026-12-10: a club page the nightly job can no longer read (rep.error) kept its old report as if current.
@@ -5011,12 +5027,13 @@ body:not(.sport-ski) details.legend.sk-key { display: none !important; }
         : `<span class="sb-when">${esc(r.note || "The club's grooming updates aren't on a page this site can read: open the link.")}</span>`;
       return `<div class="sb-club${clubOn === c ? " on" : ""}" id="sb-${esc(c.id)}"><b>${esc(c.name)}</b>
         ${c.town ? `<span class="sb-areas">${esc(c.town)}</span>` : ""}
-        ${(c.areas || []).map((a) => `<span><a href="#" class="sb-area" data-c="${esc(c.id)}" data-lat="${a.lat}" data-lon="${a.lon}">${esc(a.name)}</a>${a.note ? `: ${esc(a.note)}` : ""}</span>`).join("")}
+        ${(c.areas || []).map((a) => `<span><a href="#" class="sb-area" data-c="${esc(c.id)}" data-lat="${a.lat}" data-lon="${a.lon}">${esc(a.name)}</a>${a.note ? `: ${esc(a.note)}` : ""}${a.approx ? ` <span class="sb-when">(pin placed roughly)</span>` : ""}</span>`).join("")}
         ${status}
         ${c.pass ? `<span>Trail pass: ${esc(c.pass)}${c.passAt ? ` <span class="sb-when">(${c.passUrl ? link(c.passUrl, "club's page") : "club's page"}, <span>prices checked ${esc(/^\d+ days ago$|^today$|^yesterday$/.test(when(c.passAt)) ? when(c.passAt) : new Date(c.passAt + "T12:00").toLocaleDateString("en-US", { year: "numeric", month: "short", day: "numeric" }))}</span>)</span>` : ""}</span>` : ""}
         ${(c.buy || []).length ? `<div class="sb-buy">${c.buy.map((b) => link(b.url, b.label)).join("")}</div>` : ""}
         <div class="sb-links">${link(r.url, r.label || "Grooming report")}${(c.maps || []).map((m) => link(m.url, m.label || "Trail map")).join("")}${link(c.web, "Website")}</div></div>`;
-    }).join("") + (clubLinks.length ? `<div class="sb-club"><b>For the whole region</b><div class="sb-links">${clubLinks.map((l) => link(l.url, l.label)).join("")}</div></div>` : "") + `<p class="sk-fine">Pins are the staging areas, placed roughly. Reports are the clubs' own posts.</p>`;
+    };
+    $("sbBody").innerHTML = order.slice(0, 4).map(one).join("") + (order.length > 4 ? `<details class="sb-more"><summary>More clubs (${order.length - 4})</summary>${order.slice(4).map(one).join("")}</details>` : "") + (clubLinks.length ? `<div class="sb-club"><b>For the whole region</b><div class="sb-links">${clubLinks.map((l) => link(l.url, l.label)).join("")}</div></div>` : "") + `<p class="sk-fine">Pins are the clubs' staging areas, from BC Recreation Sites and Trails, OpenStreetMap or the club's map. Prices and reports are the clubs' own; the club's page has the latest.</p>`;
     $("sbBody").querySelectorAll(".sb-area").forEach((el) => el.addEventListener("click", (e) => {
       e.preventDefault();
       if (el.dataset.lat !== "undefined") map.setView([+el.dataset.lat, +el.dataset.lon], Math.max(map.getZoom(), 11));

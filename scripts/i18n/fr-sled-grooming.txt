@@ -12,3 +12,26 @@ not yet this season ||| pas encore cette saison
 Maps and safety ||| Cartes et sécurité
 Webcams ||| Webcaméras
 Powder Mountain's conditions page now shows in Skiing's Snowmobile view, trail by trail, with its day and season pass prices and links to buy them from the club. ||| La page des conditions de Powder Mountain s'affiche maintenant dans la vue Motoneige du ski, sentier par sentier, avec les prix des droits d'accès d'un jour et des abonnements de saison et les liens pour les acheter auprès du club.
+Snowmobile club staging areas (trail pass where the club charges) ||| Aires de départ des clubs de motoneige (droit d'accès là où le club en exige un)
+(pin placed roughly) ||| (repère placé approximativement)
+Pins are the clubs' staging areas, from BC Recreation Sites and Trails, OpenStreetMap or the club's map. Prices and reports are the clubs' own; the club's page has the latest. ||| Les repères sont les aires de départ des clubs, d'après Recreation Sites and Trails BC, OpenStreetMap ou la carte du club. Les prix et les rapports viennent des clubs; la page du club a les plus récents.
+Buy a pass ||| Acheter un droit d'accès
+Buy a trail pass ||| Acheter un droit d'accès aux sentiers
+Updates on Facebook ||| Nouvelles sur Facebook
+Updates on Instagram ||| Nouvelles sur Instagram
+Grooming report ||| Rapport de damage
+Trail maps ||| Cartes des sentiers
+Trails map ||| Carte des sentiers
+Riding areas ||| Secteurs de randonnée
+Riding areas and maps ||| Secteurs et cartes
+Parking and staging ||| Stationnement et aires de départ
+Webcam ||| Webcaméra
+Webcam (0-K lot) ||| Webcaméra (stationnement 0-K)
+Webcam and weather ||| Webcaméra et météo
+Maps ||| Cartes
+Trail fee charged; the club's site doesn't post the price: see the club's store. ||| Droit d'accès exigé; le site du club n'en affiche pas le prix : voir la boutique du club.
+The club posts grooming on its own page: open the link. ||| Le club publie le damage sur sa propre page : ouvrez le lien.
+No grooming report found online: contact the club. ||| Aucun rapport de damage trouvé en ligne : communiquez avec le club.
+Posts trail and grooming updates on Facebook, which other sites aren't allowed to read. ||| Publie l'état des sentiers et du damage sur Facebook, que les autres sites ne peuvent pas lire.
+Posts updates on Instagram, which other sites aren't allowed to read. ||| Publie ses nouvelles sur Instagram, que les autres sites ne peuvent pas lire.
+25 BC snowmobile clubs now show their staging areas on Skiing's map, with trail pass prices and links to the club's own store ||| 25 clubs de motoneige de la C.-B. affichent maintenant leurs aires de départ sur la carte du ski, avec les prix des droits d'accès et des liens vers la boutique du club

@@ -7,3 +7,4 @@
     var M = { Jan: "janvier", Feb: "février", Mar: "mars", Apr: "avril", May: "mai", Jun: "juin", Jul: "juillet", Aug: "août", Sep: "septembre", Oct: "octobre", Nov: "novembre", Dec: "décembre" };
     return "prix vérifiés le " + (d === "1" ? "1er" : d) + " " + M[mo] + " " + y;
   }]);
+  R.push([/^More clubs \((\d+)\)$/, function (m, n) { return "Autres clubs (" + n + ")"; }]);

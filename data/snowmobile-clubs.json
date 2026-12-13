@@ -1,178 +1,1079 @@
 {
- "about": "Snowmobile clubs in the Sea to Sky and Sunshine Coast region, kept by hand. Staging area points are approximate. report.auto = true: the winter data job (scripts/build-winter.mjs, ONLY=groom) reads the report page, if its robots.txt allows. check: other pages the job's test run looks at, to find a readable report.",
- "links": [
-  {
-   "url": "https://letsridebc.com/bc-snowmobile-trail-map",
-   "label": "BC snowmobile trail map (BC Snowmobile Federation)"
-  },
-  {
-   "url": "https://www2.gov.bc.ca/gov/content/industry/natural-resource-use/resource-roads/local-road-safety-information/sea-to-sky-natural-resource-district-road-safety-information",
-   "label": "Sea to Sky non-motorized winter zones (BC government)"
-  }
- ],
- "clubs": [
-  {
-   "id": "pmsc",
-   "name": "Powder Mountain Snowmobile Club",
-   "town": "Whistler",
-   "web": "https://www.sledwhistler.com/",
-   "areas": [
+  "about": "Snowmobile clubs in British Columbia, kept by hand. Staging area points come from BC Recreation Sites and Trails open data, OpenStreetMap or the club's own map; approx = placed roughly. pass/passAt: the club's posted prices and the day we read them; buy: the club's own store. report.auto = true: the winter data job (scripts/build-winter.mjs, ONLY=groom) reads the report page, if its robots.txt allows. check: other pages the job's test run looks at, to find a readable report.",
+  "links": [
     {
-     "name": "Brandywine snowmobile trail and bowls",
-     "lat": 50.075,
-     "lon": -123.12,
-     "radiusKm": 20,
-     "note": "Booth at the trailhead at the end of the parking lot, at the Callaghan Valley turn-off on Hwy 99. About 26 km of club trails (club's conditions page, 2026-12)."
-    }
-   ],
-   "pass": "Day trail pass $30 + GST per sled (buy online or pay at the booth; $5 off with another BCSF club card; passengers need a pass but ride free; under-16s with a parent free). Season pass $300 + GST per person, BCSF membership included, online only (2026/27).",
-   "report": {
-    "url": "https://www.sledwhistler.com/grooming-report",
-    "label": "Conditions and grooming",
-    "auto": true,
-    "layout": "zones",
-    "note": "The club posts trail status and grooming, live from its groomers' reports."
-   },
-   "maps": [
-    {
-     "url": "https://www.sledwhistler.com/grooming-report#map",
-     "label": "Live grooming map"
+      "url": "https://letsridebc.com/bc-snowmobile-trail-map",
+      "label": "BC snowmobile trail map (BC Snowmobile Federation)"
     },
     {
-     "url": "https://www.sledwhistler.com/maps-safety",
-     "label": "Maps and safety"
+      "url": "https://www2.gov.bc.ca/gov/content/industry/natural-resource-use/resource-roads/local-road-safety-information/sea-to-sky-natural-resource-district-road-safety-information",
+      "label": "Sea to Sky non-motorized winter zones (BC government)"
+    }
+  ],
+  "clubs": [
+    {
+      "id": "pmsc",
+      "name": "Powder Mountain Snowmobile Club",
+      "town": "Whistler",
+      "web": "https://www.sledwhistler.com/",
+      "areas": [
+        {
+          "name": "Brandywine snowmobile trail and bowls",
+          "lat": 50.06097,
+          "lon": -123.11351,
+          "radiusKm": 20,
+          "note": "Booth at the trailhead at the end of the parking lot, at the Callaghan Valley turn-off on Hwy 99. About 26 km of club trails (club's conditions page, 2026-12)."
+        }
+      ],
+      "pass": "Day trail pass $30 + GST per sled (buy online or pay at the booth; $5 off with another BCSF club card; passengers need a pass but ride free; under-16s with a parent free). Season pass $300 + GST per person, BCSF membership included, online only (2026/27).",
+      "report": {
+        "url": "https://www.sledwhistler.com/grooming-report",
+        "label": "Conditions and grooming",
+        "auto": true,
+        "layout": "zones",
+        "note": "The club posts trail status and grooming, live from its groomers' reports."
+      },
+      "maps": [
+        {
+          "url": "https://www.sledwhistler.com/grooming-report#map",
+          "label": "Live grooming map"
+        },
+        {
+          "url": "https://www.sledwhistler.com/maps-safety",
+          "label": "Maps and safety"
+        },
+        {
+          "url": "https://www.sitesandtrailsbc.ca/search/search-result.aspx?site=REC6902&type=Trail",
+          "label": "Rec Sites and Trails page"
+        },
+        {
+          "url": "https://www.sledwhistler.com/grooming-report#cams",
+          "label": "Webcams"
+        }
+      ],
+      "check": [
+        "https://www.sledwhistler.com/"
+      ],
+      "buy": [
+        {
+          "url": "https://app.amilia.com/store/en/powder-mountain-snowmobile-club/shop/programs/calendar/91974?view=month&scrollToCalendar=true",
+          "label": "Buy a day pass"
+        },
+        {
+          "url": "https://app.amilia.com/store/en/powder-mountain-snowmobile-club/shop/programs/91973",
+          "label": "Buy a season pass"
+        }
+      ],
+      "passAt": "2026-12-13",
+      "passUrl": "https://www.sledwhistler.com/tickets-passes"
     },
     {
-     "url": "https://www.sitesandtrailsbc.ca/search/search-result.aspx?site=REC6902&type=Trail",
-     "label": "Rec Sites and Trails page"
+      "id": "btsc",
+      "name": "Black Tusk Snowmobile Club",
+      "town": "Squamish",
+      "web": "https://btsc.ca/",
+      "areas": [
+        {
+          "name": "Brohm Ridge (Cheekye FSR) and club chalet",
+          "lat": 49.825,
+          "lon": -123.085,
+          "radiusKm": 15,
+          "note": "Cat Lake turn-off 3 km north of Squamish, Cheekye FSR to the gate (about 1350 m), chalet about 1720 m (reserve ahead).",
+          "approx": true
+        }
+      ],
+      "pass": "Day pass $30. Season trail pass $195. Club memberships sold separately (individual $500, family $580) (2026/27).",
+      "report": {
+        "url": "https://www.facebook.com/blacktusksnowmobileclub/",
+        "label": "Updates on Facebook",
+        "auto": false,
+        "note": "Posts trail and grooming updates on Facebook, which other sites aren't allowed to read."
+      },
+      "maps": [
+        {
+          "url": "https://btsc.ca/webcam-%26-weather-data",
+          "label": "Webcam and weather"
+        }
+      ],
+      "check": [
+        "https://btsc.ca"
+      ],
+      "passAt": "2026-12-13",
+      "passUrl": "https://btsc.ca/memberships-%26-trail-pass",
+      "buy": [
+        {
+          "url": "https://square.link/u/jnaqVDs4",
+          "label": "Buy a day pass"
+        },
+        {
+          "url": "https://app.amilia.com/store/en/wwwbtscca/shop/programs/calendar/91755?view=month&scrollToCalendar=true",
+          "label": "Buy a season pass"
+        }
+      ]
     },
     {
-     "url": "https://www.sledwhistler.com/grooming-report#cams",
-     "label": "Webcams"
-    }
-   ],
-   "check": [
-    "https://www.sledwhistler.com/"
-   ],
-   "buy": [
-    {
-     "url": "https://app.amilia.com/store/en/powder-mountain-snowmobile-club/shop/programs/calendar/91974?view=month&scrollToCalendar=true",
-     "label": "Buy a day pass"
+      "id": "pvsc",
+      "name": "Pemberton Valley Snowmobile Club",
+      "town": "Pemberton",
+      "web": "https://sledpemberton.com",
+      "areas": [
+        {
+          "name": "Rutherford trail to the Pemberton Icefield",
+          "lat": 50.27152,
+          "lon": -122.87018,
+          "radiusKm": 25,
+          "note": "Rutherford FSR off Hwy 99 just south of Pemberton; day passes sold at the gate. Groomed trail about 22 km to an emergency-only club cabin.",
+          "approx": true
+        },
+        {
+          "name": "Hurley FSR to Bralorne and Gold Bridge",
+          "lat": 50.48,
+          "lon": -123.08,
+          "radiusKm": 25,
+          "note": "Groomed and managed by the club in winter.",
+          "approx": true
+        }
+      ],
+      "pass": "Rutherford day pass $35, GST included, at the gate or online ($30 at the gate with another BCSF club's card). Club membership $190 + $40 BCSF + GST covers Rutherford for the season. Online day passes from Dec 15, 2026 (2026/27).",
+      "report": {
+        "url": "https://www.instagram.com/pembertonsnowmobileclub/",
+        "label": "Updates on Instagram",
+        "auto": false,
+        "note": "Posts updates on Instagram, which other sites aren't allowed to read."
+      },
+      "maps": [],
+      "check": [
+        "https://sledpemberton.com"
+      ],
+      "passAt": "2026-12-13",
+      "passUrl": "https://sledpemberton.com/",
+      "buy": [
+        {
+          "url": "https://app.amilia.com/store/en/pemberton-valley-snowmobile-club/shop/activities/7076921",
+          "label": "Buy a season pass"
+        }
+      ]
     },
     {
-     "url": "https://app.amilia.com/store/en/powder-mountain-snowmobile-club/shop/programs/91973",
-     "label": "Buy a season pass"
-    }
-   ],
-   "passAt": "2026-12-13",
-   "passUrl": "https://www.sledwhistler.com/tickets-passes"
-  },
-  {
-   "id": "btsc",
-   "name": "Black Tusk Snowmobile Club",
-   "town": "Squamish",
-   "web": "https://btsc.ca",
-   "areas": [
-    {
-     "name": "Brohm Ridge (Cheekye FSR) and club chalet",
-     "lat": 49.825,
-     "lon": -123.085,
-     "radiusKm": 15,
-     "note": "Cat Lake turn-off 3 km north of Squamish, Cheekye FSR to the gate (about 1350 m), chalet about 1720 m (reserve ahead)."
-    }
-   ],
-   "pass": "Season trail pass about $230 (2024/25), sold on the club website; the chalet is extra",
-   "report": {
-    "url": "https://www.facebook.com/blacktusksnowmobileclub/",
-    "label": "Updates on Facebook",
-    "auto": false,
-    "note": "Posts trail and grooming updates on Facebook, which other sites aren't allowed to read."
-   },
-   "maps": [],
-   "check": [
-    "https://btsc.ca"
-   ]
-  },
-  {
-   "id": "pvsc",
-   "name": "Pemberton Valley Snowmobile Club",
-   "town": "Pemberton",
-   "web": "https://sledpemberton.com",
-   "areas": [
-    {
-     "name": "Rutherford trail to the Pemberton Icefield",
-     "lat": 50.265,
-     "lon": -122.875,
-     "radiusKm": 25,
-     "note": "Off Hwy 99 south of Pemberton. Emergency-only cabin at the end."
+      "id": "brvsc",
+      "name": "Bridge River Valley Snowmobile Club",
+      "town": "Gold Bridge",
+      "web": "https://bcsf.org/club",
+      "areas": [
+        {
+          "name": "Hurley from the Gold Bridge side",
+          "lat": 50.85,
+          "lon": -122.86,
+          "radiusKm": 25,
+          "note": "Grooms the Hurley from Gold Bridge toward the Lone Goat split.",
+          "approx": true
+        }
+      ],
+      "pass": "",
+      "report": {
+        "url": "",
+        "auto": false,
+        "note": "No grooming report found online: contact the club."
+      },
+      "maps": [],
+      "check": []
     },
     {
-     "name": "Hurley FSR to Bralorne and Gold Bridge",
-     "lat": 50.48,
-     "lon": -123.08,
-     "radiusKm": 25,
-     "note": "Groomed and managed by the club in winter."
-    }
-   ],
-   "pass": "sold on the club website (price not posted for this season yet)",
-   "report": {
-    "url": "https://www.instagram.com/pembertonsnowmobileclub/",
-    "label": "Updates on Instagram",
-    "auto": false,
-    "note": "Posts updates on Instagram, which other sites aren't allowed to read."
-   },
-   "maps": [],
-   "check": [
-    "https://sledpemberton.com"
-   ]
-  },
-  {
-   "id": "brvsc",
-   "name": "Bridge River Valley Snowmobile Club",
-   "town": "Gold Bridge",
-   "web": "https://bcsf.org/club",
-   "areas": [
+      "id": "bmsa",
+      "name": "Burke Mountain Snowmobile Association",
+      "town": "Burnaby",
+      "web": "https://bcsf.org/club/burke-mountain-snowmobile-association",
+      "areas": [
+        {
+          "name": "Burke Mountain",
+          "lat": 49.33,
+          "lon": -122.72,
+          "radiusKm": 10,
+          "note": "The only Lower Mainland area open to snowmobiles.",
+          "approx": true
+        }
+      ],
+      "pass": "",
+      "report": {
+        "url": "",
+        "auto": false,
+        "note": "No grooming report found online: contact the club."
+      },
+      "maps": [],
+      "check": [
+        "https://bcsf.org/club/burke-mountain-snowmobile-association"
+      ]
+    },
     {
-     "name": "Hurley from the Gold Bridge side",
-     "lat": 50.85,
-     "lon": -122.86,
-     "radiusKm": 25,
-     "note": "Grooms the Hurley from Gold Bridge toward the Lone Goat split."
-    }
-   ],
-   "pass": "",
-   "report": {
-    "url": "",
-    "auto": false,
-    "note": "No grooming report found online: contact the club."
-   },
-   "maps": [],
-   "check": []
-  },
-  {
-   "id": "bmsa",
-   "name": "Burke Mountain Snowmobile Association",
-   "town": "Burnaby",
-   "web": "https://bcsf.org/club/burke-mountain-snowmobile-association",
-   "areas": [
+      "id": "coqsnow",
+      "name": "Coquihalla Summit Snowmobile Club",
+      "town": "Coquihalla Summit",
+      "web": "https://coqsnow.com/",
+      "areas": [
+        {
+          "name": "0-K parking lot (Exit 228, Britton Creek)",
+          "lat": 49.6485,
+          "lon": -120.99983,
+          "radiusKm": 20,
+          "note": "Club lot off Hwy 5 at Exit 228: loading dock, heated change room, room for big rigs; fees paid at the collection hut."
+        },
+        {
+          "name": "10-K parking lot",
+          "lat": 49.57622,
+          "lon": -120.97214,
+          "radiusKm": 20,
+          "note": "Second club lot farther south on the trail system."
+        }
+      ],
+      "pass": "Day pass for non-members $30 per sled or snowbike, $50 per tracked side-by-side. Primary membership $200 + $40 BCSF online ($30 more at the hut); family and volunteer $150 + $40; membership includes the season trail pass (2026/27).",
+      "passAt": "2026-12-13",
+      "passUrl": "https://coqsnow.com/membership/",
+      "buy": [
+        {
+          "url": "https://coqsnow.com/store/",
+          "label": "Buy a day pass"
+        }
+      ],
+      "report": {
+        "url": "https://coqsnow.com/",
+        "label": "Grooming report",
+        "auto": false,
+        "note": "The club posts grooming on its own page: open the link."
+      },
+      "maps": [
+        {
+          "url": "https://coqsnow.com/maps/",
+          "label": "Trail maps"
+        },
+        {
+          "url": "https://coqsnow.com/resources/0-K/camera.jpg",
+          "label": "Webcam (0-K lot)"
+        }
+      ],
+      "check": []
+    },
     {
-     "name": "Burke Mountain",
-     "lat": 49.33,
-     "lon": -122.72,
-     "radiusKm": 10,
-     "note": "The only Lower Mainland area open to snowmobiles."
+      "id": "merritt",
+      "name": "Merritt Snowmobile Club",
+      "town": "Merritt",
+      "web": "https://www.sledmerritt.ca/",
+      "areas": [
+        {
+          "name": "Thynne Mountain: Brookmere lot",
+          "lat": 49.81247,
+          "lon": -120.85772,
+          "radiusKm": 20,
+          "note": "Near Brookmere at km 0 of the Thynne Mountain FSR; no camping or fires; club shelters up the trail."
+        },
+        {
+          "name": "Honeymoon: 9 km kiosk",
+          "lat": 50.09049,
+          "lon": -121.06146,
+          "radiusKm": 20,
+          "note": "Spius Creek Road off Hwy 8 west of Merritt; large trail kiosk. The club posted that Honeymoon access is closed while a bridge goes in at km 31."
+        },
+        {
+          "name": "Honeymoon: 12 km lot",
+          "lat": 50.07148,
+          "lon": -121.06534,
+          "radiusKm": 20,
+          "note": "Lot used when the road isn't plowed to km 9."
+        }
+      ],
+      "pass": "Day pass $30 per day, fees included, for Thynne and Honeymoon. Adult membership $216.68 with BCSF and fees; youth $42.89 (2026/27).",
+      "passAt": "2026-12-13",
+      "passUrl": "https://www.sledmerritt.ca/",
+      "buy": [
+        {
+          "url": "https://app.amilia.com/store/en/merritt-snowmobile-club/shop/programs/calendar/91872?view=month&scrollToCalendar=true",
+          "label": "Buy a day pass"
+        },
+        {
+          "url": "https://app.amilia.com/store/en/merritt-snowmobile-club/shop/programs/91871",
+          "label": "Buy a season pass"
+        }
+      ],
+      "report": {
+        "url": "https://sledmerritt.ca/groomer-tracking/",
+        "label": "Grooming report",
+        "auto": false,
+        "note": "The club posts grooming on its own page: open the link."
+      },
+      "maps": [
+        {
+          "url": "https://sledmerritt.ca/maps/",
+          "label": "Trail maps"
+        },
+        {
+          "url": "https://sledmerritt.ca/web-cameras/",
+          "label": "Webcams"
+        }
+      ],
+      "check": []
+    },
+    {
+      "id": "ksc",
+      "name": "Kelowna Snowmobile Club",
+      "town": "Kelowna",
+      "web": "https://kelownasnowmobileclub.com/",
+      "areas": [
+        {
+          "name": "Graystokes main staging",
+          "lat": 49.88788,
+          "lon": -119.0632,
+          "radiusKm": 20,
+          "note": "Main lot for the Graystokes trails and club cabins; proof of a pass needed before going in."
+        },
+        {
+          "name": "201 staging",
+          "lat": 49.78986,
+          "lon": -119.0312,
+          "radiusKm": 20,
+          "note": "Second Graystokes-side lot."
+        },
+        {
+          "name": "Myra staging",
+          "lat": 49.8039,
+          "lon": -119.31174,
+          "radiusKm": 20,
+          "note": "Lot for the Myra Bellevue trails and their cabins."
+        }
+      ],
+      "pass": "Day pass $30 with admin fee and 5% tax, not refundable or transferable ($5 off at the trailhead for BCSF members). Memberships: primary $220, secondary $170, each + $40 BCSF, tax and fee; youth $105, senior $180 with BCSF. Season not named on the club's page.",
+      "passAt": "2026-12-13",
+      "passUrl": "https://kelownasnowmobileclub.com/day-pass",
+      "buy": [
+        {
+          "url": "https://app.amilia.com/store/en/kelowna-snowmobile-club/shop/programs/calendar/91857?view=month&scrollToCalendar=true",
+          "label": "Buy a day pass"
+        },
+        {
+          "url": "https://app.amilia.com/store/en/kelowna-snowmobile-club/shop/programs/91856?subCategoryIds=4723988",
+          "label": "Buy a season pass"
+        }
+      ],
+      "report": {
+        "url": "https://www.facebook.com/kelownasnowmobileclub",
+        "label": "Updates on Facebook",
+        "auto": false,
+        "note": "Posts trail and grooming updates on Facebook, which other sites aren't allowed to read."
+      },
+      "maps": [
+        {
+          "url": "https://kelownasnowmobileclub.com/trail-information-1",
+          "label": "Trail maps"
+        }
+      ],
+      "check": []
+    },
+    {
+      "id": "vsa",
+      "name": "Vernon Snowmobile Association",
+      "town": "Vernon",
+      "web": "https://sledvernon.ca",
+      "areas": [
+        {
+          "name": "Silver Star snowmobile lot",
+          "lat": 50.36202,
+          "lon": -119.09552,
+          "radiusKm": 20,
+          "note": "About 22 km northeast of Vernon by Silver Star; kiosk and pay box at the entrance; lot shared with other winter users; club chalet about 3 km in."
+        }
+      ],
+      "pass": "Day pass $20 per machine per day, online or at the lot's pay box. Season: primary adult $152 ($110 club + $40 BCSF + $2 GST), second adult $127, youth $61, members of another BCSF club $110 (2026/27).",
+      "passAt": "2026-12-13",
+      "passUrl": "https://sledvernon.ca/join/",
+      "buy": [
+        {
+          "url": "https://app.amilia.com/store/en/vernon-snowmobile-association/shop/programs/calendar/91924?view=month",
+          "label": "Buy a day pass"
+        },
+        {
+          "url": "https://app.amilia.com/store/en/vernon-snowmobile-association/shop/programs/91923",
+          "label": "Buy a season pass"
+        }
+      ],
+      "report": {
+        "url": "https://sledvernon.ca/trails-map/grooming-report/",
+        "label": "Grooming report",
+        "auto": false,
+        "note": "The club posts grooming on its own page: open the link."
+      },
+      "maps": [
+        {
+          "url": "https://sledvernon.ca/trails-map/",
+          "label": "Trails map"
+        }
+      ],
+      "check": []
+    },
+    {
+      "id": "rsc",
+      "name": "Revelstoke Snowmobile Club",
+      "town": "Revelstoke",
+      "web": "https://sledrevelstoke.com/",
+      "areas": [
+        {
+          "name": "Boulder Mountain staging",
+          "lat": 51.02536,
+          "lon": -118.23543,
+          "radiusKm": 20,
+          "note": "Welcome Centre lot at 4177 Westside Rd with a ticket booth at the trailhead; Boulder Cabin up the hill."
+        },
+        {
+          "name": "Frisby Ridge staging",
+          "lat": 51.0547,
+          "lon": -118.26107,
+          "radiusKm": 20,
+          "note": "End of Westside Road under the power lines; ticket booth; Frisby Cabin on the ridge."
+        }
+      ],
+      "pass": "Day pass $35 per sled (up to 2 riders); per person for skiers, snowboarders and tracked side-by-sides; 10 and under free. Area pages still say $30. Membership for Boulder and Frisby: adult $320 early or locals rate, $415 regular; senior $160; youth free with registration; + 4.5% fee and GST, club and BCSF needed (2026/27).",
+      "passAt": "2026-12-13",
+      "passUrl": "https://sledrevelstoke.com/trail-fees/",
+      "buy": [
+        {
+          "url": "https://app.amilia.com/store/en/revelstoke-snowmobile-club/shop/programs/calendar/120280?view=month",
+          "label": "Buy a day pass"
+        },
+        {
+          "url": "https://app.amilia.com/store/en/revelstoke-snowmobile-club/shop/programs/120279",
+          "label": "Buy a season pass"
+        }
+      ],
+      "report": {
+        "url": "https://sledrevelstoke.com/grooming-reports/",
+        "label": "Grooming report",
+        "auto": false,
+        "note": "The club posts grooming on its own page: open the link."
+      },
+      "maps": [
+        {
+          "url": "https://sledrevelstoke.com/managed-areas/",
+          "label": "Riding areas"
+        },
+        {
+          "url": "https://sledrevelstoke.com/snowcams/",
+          "label": "Webcams"
+        }
+      ],
+      "check": []
+    },
+    {
+      "id": "evsc",
+      "name": "Eagle Valley Snowmobile Club",
+      "town": "Sicamous",
+      "web": "https://sledsicamous.com/",
+      "areas": [
+        {
+          "name": "Owlhead staging",
+          "lat": 50.8381,
+          "lon": -118.93367,
+          "radiusKm": 20,
+          "note": "About 3 minutes from Sicamous; passes sold by staff at the trailhead; log cabin on the hill."
+        },
+        {
+          "name": "Queest staging",
+          "lat": 50.84787,
+          "lon": -118.9663,
+          "radiusKm": 20,
+          "note": "In Sicamous since March 2024; A-frame cabin up the trail."
+        },
+        {
+          "name": "Blue Lake staging",
+          "lat": 50.89476,
+          "lon": -118.8075,
+          "radiusKm": 20,
+          "note": "About 17 km east of Sicamous; pass booth a short way up the trail; cabin with a beginner hill."
+        },
+        {
+          "name": "Eagle Pass staging (lower lot)",
+          "lat": 51.00247,
+          "lon": -118.69134,
+          "radiusKm": 20,
+          "note": "About 29 km east of Sicamous; access trail groomed about 26 km to the fuel drop."
+        },
+        {
+          "name": "Eagle Pass staging (upper lot)",
+          "lat": 51.01246,
+          "lon": -118.69779,
+          "radiusKm": 20,
+          "note": "Second Eagle Pass lot about 1 km past the lower one."
+        }
+      ],
+      "pass": "Day pass $30 per trail user per day, from staff at each trailhead (in effect since Jan 2024). Membership with BCSF, taxes and fees, 2025/26 rates: adult $334.66 early, $362.09 after Nov 30; senior $208.48 / $235.91; youth $76.81 / $87.78. 2026/27 rates not posted yet.",
+      "passAt": "2026-12-13",
+      "passUrl": "https://sledsicamous.com/join-now/",
+      "buy": [
+        {
+          "url": "https://app.amilia.com/store/en/eagle-valley-snowmobile-club/shop/activities/4619148",
+          "label": "Buy a season pass"
+        }
+      ],
+      "report": {
+        "url": "https://sledsicamous.com/grooming-report/",
+        "label": "Grooming report",
+        "auto": false,
+        "note": "The club posts grooming on its own page: open the link."
+      },
+      "maps": [
+        {
+          "url": "https://sledsicamous.com/sledding-areas/owlhead/",
+          "label": "Riding areas and maps"
+        },
+        {
+          "url": "https://sledsicamous.com/owlhead-cam/",
+          "label": "Webcams"
+        }
+      ],
+      "check": []
+    },
+    {
+      "id": "hrsa",
+      "name": "Hunters Range Snowmobile Association",
+      "town": "Enderby",
+      "web": "https://www.huntersrange.com/cpages/home",
+      "areas": [
+        {
+          "name": "Ashton Brash lower staging",
+          "lat": 50.56401,
+          "lon": -119.03807,
+          "radiusKm": 20,
+          "note": "About 7 km up Mabel Lake Rd from Enderby, then Watershed Rd; main chalet about 25 km in; trail staff sell passes."
+        },
+        {
+          "name": "Ashton Brash upper staging",
+          "lat": 50.5713,
+          "lon": -119.04015,
+          "radiusKm": 20,
+          "note": "Second lot about 1 km above the lower one."
+        }
+      ],
+      "pass": "Trail fee charged; the club's site doesn't post the price: see the club's store.",
+      "passAt": "2026-12-13",
+      "buy": [
+        {
+          "url": "https://app.amilia.com/store/en/hunters-range-snowmobile-association/shop/activities/4617731",
+          "label": "Buy a trail pass"
+        }
+      ],
+      "report": {
+        "url": "",
+        "auto": false,
+        "note": "No grooming report found online: contact the club."
+      },
+      "maps": [],
+      "check": []
+    },
+    {
+      "id": "lmsa",
+      "name": "Lumby Mabel Lake Snowmobile Association",
+      "town": "Lumby",
+      "web": "https://app.amilia.com/store/en/lumby-mabel-lake-snowmobile-association",
+      "areas": [
+        {
+          "name": "Park Mountain chalet area",
+          "lat": 50.46229,
+          "lon": -118.60018,
+          "radiusKm": 20,
+          "note": "Club chalet on Park Mountain; the two trailheads (Park and Nelson mountains) are about 30 km from Lumby.",
+          "approx": true
+        }
+      ],
+      "pass": "Daily trail permits sold for a set date and rider (price not posted on the club's store page). Membership $185 + $40 BCSF (2026/27).",
+      "passAt": "2026-12-13",
+      "passUrl": "https://app.amilia.com/store/en/lumby-mabel-lake-snowmobile-association/shop/memberships",
+      "buy": [
+        {
+          "url": "https://app.amilia.com/store/en/lumby-mabel-lake-snowmobile-association/shop/programs/calendar/91863?view=month",
+          "label": "Buy a day pass"
+        },
+        {
+          "url": "https://app.amilia.com/store/en/lumby-mabel-lake-snowmobile-association/shop/memberships",
+          "label": "Buy a season pass"
+        }
+      ],
+      "report": {
+        "url": "",
+        "auto": false,
+        "note": "No grooming report found online: contact the club."
+      },
+      "maps": [],
+      "check": []
+    },
+    {
+      "id": "sasb",
+      "name": "Salmon Arm Snow Blazers",
+      "town": "Salmon Arm",
+      "web": "https://www.amilia.com/store/en/salmon-arm-snowblazers/shop/programs",
+      "areas": [
+        {
+          "name": "Fly Hills staging",
+          "lat": 50.67859,
+          "lon": -119.37608,
+          "radiusKm": 20,
+          "note": "About 10 minutes from Salmon Arm on a graded forest road; loading ramps, outhouse; day-use chalet."
+        }
+      ],
+      "pass": "Trail fee charged; the club's site doesn't post the price: see the club's store.",
+      "passAt": "2026-12-13",
+      "buy": [
+        {
+          "url": "https://app.amilia.com/store/en/salmon-arm-snowblazers/shop/programs/91960",
+          "label": "Buy a season pass"
+        }
+      ],
+      "report": {
+        "url": "",
+        "auto": false,
+        "note": "No grooming report found online: contact the club."
+      },
+      "maps": [],
+      "check": []
+    },
+    {
+      "id": "varda",
+      "name": "Valemount Area Recreation Development Association",
+      "town": "Valemount",
+      "web": "https://ridevalemount.com/",
+      "areas": [
+        {
+          "name": "Clemina Creek and Keyhole staging",
+          "lat": 52.56721,
+          "lon": -119.08692,
+          "radiusKm": 20,
+          "note": "Large lot about 30 km south of Valemount east of Hwy 5; fee shack; Clemina cabin about 17 km up the trail.",
+          "approx": true
+        },
+        {
+          "name": "Allan Creek staging",
+          "lat": 52.54102,
+          "lon": -119.11741,
+          "radiusKm": 20,
+          "note": "About 35 km south of Valemount just west of Hwy 5; fee shack; warming hut in the alpine.",
+          "approx": true
+        },
+        {
+          "name": "Chappell Creek parking",
+          "lat": 52.38512,
+          "lon": -119.18052,
+          "radiusKm": 20,
+          "note": "About 58 km south of Valemount, west of Hwy 5; fee shack; no cabin or outhouse in the alpine."
+        }
+      ],
+      "pass": "Day fee $30 per snowmobile, cash only at the fee shacks; passengers and 15 and under free. Season pass with membership $350 ($300 before Nov 15); second adult $300; youth and senior $175; taxes and fees extra; online only. Westridge Family Loop needs no pass. Season not named on the club's page.",
+      "passAt": "2026-12-13",
+      "passUrl": "https://ridevalemount.com/snowmobiling/trail-passes/",
+      "buy": [
+        {
+          "url": "https://www.amilia.com/store/en/varda/shop/programs",
+          "label": "Buy a season pass"
+        }
+      ],
+      "report": {
+        "url": "https://ridevalemount.com/snowmobiling/grooming-updates/",
+        "label": "Grooming report",
+        "auto": false,
+        "note": "The club posts grooming on its own page: open the link."
+      },
+      "maps": [
+        {
+          "url": "https://ridevalemount.com/snowmobiling/sled-areas/",
+          "label": "Riding areas and maps"
+        },
+        {
+          "url": "https://ridevalemount.com/webcam/",
+          "label": "Webcam"
+        }
+      ],
+      "check": []
+    },
+    {
+      "id": "mbcsa",
+      "name": "McBride Big Country Snowmobile Association",
+      "town": "McBride",
+      "web": "https://app.amilia.com/pages/mcbride-big-country-snowmobile-club",
+      "areas": [
+        {
+          "name": "Bell Mountain lot (km 5)",
+          "lat": 53.33239,
+          "lon": -120.31402,
+          "radiusKm": 20,
+          "note": "Lot at km 5 of the Bell Mountain road west of McBride."
+        },
+        {
+          "name": "Lucille Mountain lot",
+          "lat": 53.2858,
+          "lon": -120.19922,
+          "radiusKm": 20,
+          "note": "One recreation site covers the lot and the alpine cabin.",
+          "approx": true
+        },
+        {
+          "name": "Renshaw lot",
+          "lat": 53.40657,
+          "lon": -120.3007,
+          "radiusKm": 20,
+          "note": "Lot for the Renshaw area."
+        }
+      ],
+      "pass": "Trail fee charged; the club's site doesn't post the price: see the club's store.",
+      "passAt": "2026-12-13",
+      "buy": [
+        {
+          "url": "https://app.amilia.com/store/en/mcbride-big-country-snowmobile-club/shop/programs/calendar/91866?view=month",
+          "label": "Buy a day pass"
+        },
+        {
+          "url": "https://app.amilia.com/store/en/mcbride-big-country-snowmobile-club/shop/programs/91865",
+          "label": "Buy a season pass"
+        }
+      ],
+      "report": {
+        "url": "https://www.facebook.com/SledMcBride/",
+        "label": "Updates on Facebook",
+        "auto": false,
+        "note": "Posts trail and grooming updates on Facebook, which other sites aren't allowed to read."
+      },
+      "maps": [],
+      "check": []
+    },
+    {
+      "id": "sbr",
+      "name": "Blue River Powder Packers",
+      "town": "Blue River",
+      "web": "https://sledblueriver.com/",
+      "areas": [
+        {
+          "name": "Finn Creek lot",
+          "lat": 51.91201,
+          "lon": -119.31885,
+          "radiusKm": 20,
+          "note": "About 22 km south of Blue River off Hwy 5 (Finn Creek Rd); staffed pass booth; for Groundhog, Foam Creek and Salmon Lakes."
+        }
+      ],
+      "pass": "Day fee per snowmobile or snowbike: adult $25, youth 14 and under $20, at staffed trailhead booths (cash preferred: weak card signal). Season pass $275 with club and BCSF membership. Season not named on the club's page.",
+      "passAt": "2026-12-13",
+      "passUrl": "https://sledblueriver.com/trail-pass-information/",
+      "buy": [
+        {
+          "url": "https://www.amilia.com/store/en/blue-river-powder-packers/shop/programs",
+          "label": "Buy a season pass"
+        }
+      ],
+      "report": {
+        "url": "https://sledblueriver.com/grooming-snow-conditions/",
+        "label": "Grooming report",
+        "auto": false,
+        "note": "The club posts grooming on its own page: open the link."
+      },
+      "maps": [
+        {
+          "url": "https://sledblueriver.com/parking-and-staging-areas/",
+          "label": "Parking and staging"
+        }
+      ],
+      "check": []
+    },
+    {
+      "id": "wlpk",
+      "name": "Williams Lake Powder Kings",
+      "town": "Williams Lake",
+      "web": "https://app.amilia.com/store/en/wlpowderkings",
+      "areas": [
+        {
+          "name": "Yanks Peak parking",
+          "lat": 52.79114,
+          "lon": -121.43489,
+          "radiusKm": 20,
+          "note": "Near Likely; the club grooms about 15 km from here to the safety cabin on the Gold Rush Snowmobile Trail."
+        }
+      ],
+      "pass": "Trail fee charged; the club's site doesn't post the price: see the club's store.",
+      "passAt": "2026-12-13",
+      "buy": [
+        {
+          "url": "https://app.amilia.com/store/en/wlpowderkings/shop/programs/calendar/91916?view=month",
+          "label": "Buy a day pass"
+        },
+        {
+          "url": "https://app.amilia.com/store/en/wlpowderkings/shop/programs/91915",
+          "label": "Buy a season pass"
+        }
+      ],
+      "report": {
+        "url": "",
+        "auto": false,
+        "note": "No grooming report found online: contact the club."
+      },
+      "maps": [],
+      "check": []
+    },
+    {
+      "id": "mmra",
+      "name": "Mica Mountain Riders Association",
+      "town": "Canim Lake",
+      "web": "https://app.amilia.com/store/en/mica-mountain-riders-association/shop/programs",
+      "areas": [
+        {
+          "name": "Mica Mountain parking",
+          "lat": 52.01454,
+          "lon": -120.38485,
+          "radiusKm": 20,
+          "note": "Off the 7000 Road past Spanish Lake; clubhouse at the road's end."
+        }
+      ],
+      "pass": "Trail fee charged; the club's site doesn't post the price: see the club's store.",
+      "passAt": "2026-12-13",
+      "buy": [
+        {
+          "url": "https://app.amilia.com/store/en/mica-mountain-riders-association/shop/programs/calendar/91875?view=month",
+          "label": "Buy a day pass"
+        },
+        {
+          "url": "https://app.amilia.com/store/en/mica-mountain-riders-association/shop/programs/91874",
+          "label": "Buy a season pass"
+        }
+      ],
+      "report": {
+        "url": "",
+        "auto": false,
+        "note": "No grooming report found online: contact the club."
+      },
+      "maps": [],
+      "check": []
+    },
+    {
+      "id": "golden",
+      "name": "Golden Snowmobile Club",
+      "town": "Golden",
+      "web": "https://sledgolden.com",
+      "areas": [
+        {
+          "name": "Quartz Creek staging",
+          "lat": 51.48309,
+          "lon": -117.33545,
+          "radiusKm": 20,
+          "note": "Off Hwy 1 about 40 km west of Golden; gate kiosk; sleds released in timed waves because of logging trucks; also for Old Man and East Quartz."
+        },
+        {
+          "name": "Gorman Lake staging",
+          "lat": 51.34141,
+          "lon": -117.08087,
+          "radiusKm": 20,
+          "note": "About km 3 of the Dogtooth FSR; gate kiosk; also for the Westbench trail.",
+          "approx": true
+        },
+        {
+          "name": "Silent Pass parking (km 17)",
+          "lat": 51.0277,
+          "lon": -116.72401,
+          "radiusKm": 20,
+          "note": "Spillimacheen North Fork FSR; parking moves with logging; radio on RR3 needed on the road."
+        },
+        {
+          "name": "Silent Pass parking (km 21)",
+          "lat": 51.04642,
+          "lon": -116.76277,
+          "radiusKm": 20,
+          "note": "Spillimacheen North Fork FSR; can fill on busy weekends."
+        },
+        {
+          "name": "Silent Pass parking (km 45)",
+          "lat": 51.12939,
+          "lon": -117.08271,
+          "radiusKm": 20,
+          "note": "Upper lot on the Spillimacheen North Fork FSR."
+        }
+      ],
+      "pass": "Trail pass $30 per sled per day, GST included, at the trailhead gate (card or cash); passengers need a free pass; $5 off for other BC club members; Golden club members pay no trail fee. Some area pages still say $25. Season not named on the club's page.",
+      "passAt": "2026-12-13",
+      "passUrl": "https://sledgolden.com/trail-fees-membership/",
+      "buy": [
+        {
+          "url": "https://golden-snowmobile-trails-society.square.site/",
+          "label": "Buy a season pass"
+        }
+      ],
+      "report": {
+        "url": "https://sledgolden.com/conditions-reports/",
+        "label": "Grooming report",
+        "auto": false,
+        "note": "The club posts grooming on its own page: open the link."
+      },
+      "maps": [
+        {
+          "url": "https://sledgolden.com/golden-snowmobile-trail-riding-areas-overview/",
+          "label": "Riding areas"
+        },
+        {
+          "url": "https://sledgolden.com/webcams-and-conditions/",
+          "label": "Webcams"
+        }
+      ],
+      "check": []
+    },
+    {
+      "id": "fernie",
+      "name": "Fernie Snowmobile Association",
+      "town": "Fernie",
+      "web": "https://www.ferniesnowmobile.com",
+      "areas": [
+        {
+          "name": "Corbin staging",
+          "lat": 49.51524,
+          "lon": -114.67177,
+          "radiusKm": 20,
+          "note": "About 23 km down Corbin Rd from Hwy 3, just before the mine gate; small lot."
+        }
+      ],
+      "pass": "Day ticket per person: adult $35, youth under 16 $15 (cash at trailhead kiosks or online). Annual membership for all 5 areas: early bird $275 primary, regular $355 primary; BCSF fee included. Area pages still list $30 / $10 (2026/27).",
+      "passAt": "2026-12-13",
+      "passUrl": "https://www.ferniesnowmobile.com/trail-passes",
+      "buy": [
+        {
+          "url": "https://app.amilia.com/store/en/fernie-snowmobile-association/shop/programs",
+          "label": "Buy a pass"
+        }
+      ],
+      "report": {
+        "url": "https://www.ferniesnowmobile.com/schedule",
+        "label": "Grooming report",
+        "auto": false,
+        "note": "The club posts grooming on its own page: open the link."
+      },
+      "maps": [
+        {
+          "url": "https://www.ferniesnowmobile.com/riding-areas-1",
+          "label": "Riding areas"
+        }
+      ],
+      "check": []
+    },
+    {
+      "id": "cranbrook",
+      "name": "Cranbrook Snowmobile Club",
+      "town": "Cranbrook",
+      "web": "https://www.cranbrooksnowmobileclub.com/",
+      "areas": [
+        {
+          "name": "Lumberton staging",
+          "lat": 49.40262,
+          "lon": -116.02381,
+          "radiusKm": 20,
+          "note": "About 14 km up the Moyie Main / Lumberton FSR west of Cranbrook; two plowed lots and a pass booth; Helen's Lake warming shelter on the trails.",
+          "approx": true
+        }
+      ],
+      "pass": "Daily pass $30 per machine, sold at the bottom of the Lumberton FSR. Membership $225 primary, $200 secondary. Season not named on the club's page.",
+      "passAt": "2026-12-13",
+      "passUrl": "https://www.cranbrooksnowmobileclub.com/memberships",
+      "buy": [
+        {
+          "url": "https://www.amilia.com/store/en/cranbrook-snowmobile-club/shop/programs/78974",
+          "label": "Buy a season pass"
+        }
+      ],
+      "report": {
+        "url": "https://www.cranbrooksnowmobileclub.com/trailsandgrooming",
+        "label": "Grooming report",
+        "auto": false,
+        "note": "The club posts grooming on its own page: open the link."
+      },
+      "maps": [],
+      "check": []
+    },
+    {
+      "id": "wvss",
+      "name": "Windermere Valley Snowmobile Society",
+      "town": "Invermere",
+      "web": "http://wvss.ca",
+      "areas": [
+        {
+          "name": "Forster Creek staging (km 27.7)",
+          "lat": 50.64344,
+          "lon": -116.34346,
+          "radiusKm": 20,
+          "note": "Forster Creek FSR west of Radium; active logging, radio advised."
+        }
+      ],
+      "pass": "Trail fee charged; the club's site doesn't post the price: see the club's store.",
+      "passAt": "2026-12-13",
+      "buy": [],
+      "report": {
+        "url": "",
+        "auto": false,
+        "note": "No grooming report found online: contact the club."
+      },
+      "maps": [],
+      "check": []
+    },
+    {
+      "id": "nelson",
+      "name": "Nelson SnoGoers",
+      "town": "Nelson",
+      "web": "https://www.nelsonsnogoers.ca/",
+      "areas": [
+        {
+          "name": "Meadow Mountain",
+          "lat": 50.23252,
+          "lon": -117.09784,
+          "radiusKm": 20,
+          "note": "Deception Rd and the Meadow FSR; parking shared with a snowcat operation under an agreement.",
+          "approx": true
+        }
+      ],
+      "pass": "Daily trail permit per rider for a set date (price not posted on the club's page). Membership $138.14 with BCSF and fees (2026/27).",
+      "passAt": "2026-12-13",
+      "passUrl": "https://www.nelsonsnogoers.ca/memberships",
+      "buy": [
+        {
+          "url": "https://app.amilia.com/store/en/nelson-snogoers/shop/programs/calendar/91623?view=month",
+          "label": "Buy a day pass"
+        },
+        {
+          "url": "https://app.amilia.com/store/en/nelson-snogoers/shop/programs/91622",
+          "label": "Buy a season pass"
+        }
+      ],
+      "report": {
+        "url": "https://www.instagram.com/nelson_snogoers/",
+        "label": "Updates on Instagram",
+        "auto": false,
+        "note": "Posts updates on Instagram, which other sites aren't allowed to read."
+      },
+      "maps": [
+        {
+          "url": "https://www.nelsonsnogoers.ca/maps",
+          "label": "Maps"
+        }
+      ],
+      "check": []
+    },
+    {
+      "id": "smithers",
+      "name": "Smithers Snowmobile Association",
+      "town": "Smithers",
+      "web": "https://smitherssnowmobileassociation.ca/",
+      "areas": [
+        {
+          "name": "Microwave parking",
+          "lat": 54.60701,
+          "lon": -127.38114,
+          "radiusKm": 20,
+          "note": "Snowmobile parking for the Microwave area near Smithers; the club runs five areas and seven cabins."
+        }
+      ],
+      "pass": "Trail fee charged; the club's site doesn't post the price: see the club's store.",
+      "passAt": "2026-12-13",
+      "buy": [],
+      "report": {
+        "url": "",
+        "auto": false,
+        "note": "No grooming report found online: contact the club."
+      },
+      "maps": [],
+      "check": []
     }
-   ],
-   "pass": "",
-   "report": {
-    "url": "",
-    "auto": false,
-    "note": "No grooming report found online: contact the club."
-   },
-   "maps": [],
-   "check": [
-    "https://bcsf.org/club/burke-mountain-snowmobile-association"
-   ]
-  }
- ]
+  ]
 }
