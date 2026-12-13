@@ -7745,6 +7745,9 @@ out body;`;
   // sometime we take those to access a spot"): every forest road as the plain one-colour line, under the snowmobile
   // trails, on phones too. No status colours: those are for cars and trucks, and say nothing about snow (alex, same day).
   const sledRoads = () => document.body.classList.contains("sport-ski") && !!(window.tfSki && window.tfSki.sledOn && window.tfSki.sledOn()) && store.get("sledRoads", false);
+  // Phone Skiing draws the plain roads only while something asks for them (as a new phone loads none): Forest roads,
+  // Logging areas or the Snowmobile view, so tapping Snowmobile off takes them away again. Other sports as before.
+  const skiHidesRoads = () => phoneMQ.matches && document.body.classList.contains("sport-ski") && !state.roads && !state.areas && !sledRoads();
   function loadRoads() {
     if (map.getZoom() < ROAD_LOAD_ZOOM) return;
     // Desktop loads them with the button off too, for the plain lines. Phones skip the download unless Forest roads
@@ -7890,7 +7893,7 @@ out body;`;
     layerStats();
     const zoomed = map.getZoom() >= ROAD_DRAW_ZOOM, on = state.roads && zoomed;
     const loaded = [...roadData.values()].filter(Boolean);
-    const w = roadWidth(), key = [state.roads, state.areas, zoomed, loaded.length, sledRoads()].join("/");
+    const w = roadWidth(), hide = skiHidesRoads(), key = [state.roads, zoomed, loaded.length, hide].join("/");
     drawRoadExtras();
     // Zooming in only widens the roads: the same lines take the new width, instead of all of them being taken off and
     // made again (and the 3D map getting them as new), which held the roads back at every zoom step.
@@ -7912,9 +7915,7 @@ out body;`;
       cells.forEach((geoms) => roadLayer.addLayer(L.polyline(geoms, { renderer: roadRenderer, interactive: false, lineCap: "butt", ...o })));
     };
     // Button off: every forest road still shows, as a plain thin line with no status (alex), never as a trail.
-    // On phones they show only while something asks for them (as a new phone loads none): Forest roads, Logging areas
-    // or Skiing's Snowmobile view, so tapping Snowmobile off takes them away again.
-    if (!on) { if (!phoneMQ.matches || state.roads || state.areas || sledRoads()) line(all, { color: css("--road-plain"), weight: 2.5, opacity: 0.8 }); return; }
+    if (!on) { if (!hide) line(all, { color: css("--road-plain"), weight: 2.5, opacity: 0.8 }); return; }
     // A faint thin white edge under every road so it stands out from the base map, then the roads by status, the
     // worst last: where the two sources overlap, a washout or gate wins over "good".
     line(all, { color: "#fff", weight: w + 1.5, opacity: 0.5, tfSt: "edge" });
@@ -8452,7 +8453,8 @@ out body;`;
   map.on("moveend", () => { loadRoads(); drawRoads(); });
   // The Snowmobile view tapped on or off (winter.js), or its trails turned on or off: the plain roads follow.
   window.addEventListener("tf:sled-view", (e) => { store.set("sledRoads", !!e.detail); loadRoads(); drawRoads(); });
-  window.addEventListener("tf:ski-layers", () => { loadRoads(); drawRoads(); });
+  // Snowmobile trails turned off anywhere (Layers too): the roads go with them until the view is tapped again.
+  window.addEventListener("tf:ski-layers", () => { if (store.get("sledRoads", false) && document.body.classList.contains("sport-ski") && window.tfSki && window.tfSki.sledOn && !window.tfSki.sledOn()) store.set("sledRoads", false); loadRoads(); drawRoads(); });
   window.addEventListener("tf:sport", () => setTimeout(() => { loadRoads(); drawRoads(); }, 0));
   // In Skiing's own Key (its main Key is hidden there)
   (window.tfSkiKeyExtra = window.tfSkiKeyExtra || []).push(() => (sledRoads() && !state.roads

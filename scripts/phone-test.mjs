@@ -3261,11 +3261,13 @@ async function sportRun(sport, dev) {
   if (sport === "ski") {
     await step(p, sport, "Snowmobile view brings the plain forest roads", async () => {
       const pg = await p.ctx.newPage();
+      let layers = null;
       const zone = { v: 1, builtAt: new Date().toISOString(), osm: { 1: { tags: { highway: "track", name: "Test FSR" }, g: [50.1, -123.0, 50.11, -122.99] } }, ften: [] };
       await pg.route(/\/data\/roads-[a-z0-9]+\.json/, (r) => r.fulfill({ contentType: "application/json", body: JSON.stringify(zone) }));
       try {
         await pg.addInitScript(() => { localStorage.removeItem("tf:sledRoads"); });
         await pg.goto(SITE + "index.html", { waitUntil: "domcontentloaded", timeout: 60_000 });
+        layers = await pg.evaluate(() => localStorage.getItem("tf:skiLayers2"));   // the taps below save Skiing's layers
         await pg.waitForFunction(() => window.tfSki && window.tfSki.sledOn && document.body.classList.contains("sport-ski"), null, { timeout: 30_000 });
         const r = await pg.evaluate(async () => {
           const W = (ms) => new Promise((res) => setTimeout(res, ms)), map = window.tfLeaflet;
@@ -3290,7 +3292,10 @@ async function sportRun(sport, dev) {
         if (r.atStart || !r.drawn || !r.key || r.colours || r.roadsBtn || r.after)
           throw new Error(`plain forest roads: at first ${r.atStart}, after tapping Snowmobile ${r.drawn} (Key line ${r.key}), status-coloured lines ${r.colours}, Forest roads on ${r.roadsBtn}, after tapping it off ${r.after}`);
       } finally {
-        await pg.evaluate(() => localStorage.removeItem("tf:sledRoads")).catch(() => {});   // the steps after it start as before
+        await pg.evaluate((l) => {   // the steps after it start as before
+          localStorage.removeItem("tf:sledRoads");
+          if (l === null) localStorage.removeItem("tf:skiLayers2"); else localStorage.setItem("tf:skiLayers2", l);
+        }, layers).catch(() => {});
         await pg.close().catch(() => {});
       }
     }, 120);
