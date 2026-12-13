@@ -114,6 +114,10 @@ try {
 const MON = { jan: 1, january: 1, feb: 2, february: 2, mar: 3, march: 3, apr: 4, april: 4, may: 5, jun: 6, june: 6, jul: 7, july: 7, aug: 8, august: 8, sep: 9, sept: 9, september: 9, oct: 10, october: 10, nov: 11, november: 11, dec: 12, december: 12 };
 const md = (m, d) => MON[m.toLowerCase()] * 100 + +d;
 const SPAN = /(?:period(?:s)?(?: of)? )?(\w+) (\d{1,2}) to (\w+) (\d{1,2})/;
+// The calendar day after / before an MMDD (Feb 28 days; Dec 31 and Jan 1 wrap).
+const DAYS = [0, 31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
+const nextDay = (t) => { const m = Math.floor(t / 100), d = t % 100; return d < DAYS[m] ? t + 1 : m === 12 ? 101 : (m + 1) * 100 + 1; };
+const prevDay = (t) => { const m = Math.floor(t / 100), d = t % 100; return d > 1 ? t - 1 : m === 1 ? 1231 : (m - 1) * 100 + DAYS[m - 1]; };
 const span = (t) => { const m = SPAN.exec(t || ""); return m && MON[m[1].toLowerCase()] && MON[m[3].toLowerCase()] ? [md(m[1], m[2]), md(m[3], m[4])] : null; };
 const REG = "https://www.bclaws.gov.bc.ca/civix/document/id/complete/statreg/18_2024";
 const plain = (h) => h.replace(/<[^>]+>/g, " ").replace(/&nbsp;/g, " ").replace(/&amp;/g, "&").replace(/&#8217;|&rsquo;/g, "'").replace(/&#8220;|&#8221;|&ldquo;|&rdquo;|&quot;/g, '"').replace(/&#\d+;/g, " ").replace(/\s+/g, " ");
@@ -140,12 +144,17 @@ function sledRule(t) {
   const lc = t.toLowerCase();
   if (!lc.includes("snowmobile")) return "";
   const clauses = lc.split(/(?:,? and )?\([a-h]\) |, except that,? /).filter((c) => c.includes("snowmobile"));
-  let res = "part";
+  // Closed unless a clause grants snowmobiles something. A grant for one purpose only (trapping, a permit holder,
+  // commercial use) is no grant to riders: the area stays closed. "For a purpose other than hunting" is a rider's grant.
+  let res = "";
   for (const c of clauses) {
+    const grant = /(?:may )?use or operate (an atv, electric bicycle or )?(a )?snowmobile|^a snowmobile\b/.test(c);
+    if (!grant) continue;
+    if (/purpose|trapping|holder|permit|commercial|research/.test(c.replace(/for a purpose other than hunting( or a related transportation activity)?/g, ""))) continue;
     const where = /\b(on (a|the|any) (trail|road)|in (a|the|any) (area|20 m|portion|corridor)|in any area other|within \d|weighing|hatched|highlighted)/.test(c);
     if (where) return "part";
     const sp = span(c);
-    if (/may use or operate (an atv, electric bicycle or )?(a )?snowmobile|^a snowmobile\b/.test(c)) res = sp ? sp : "all";
+    res = sp ? sp : "all";
   }
   return res;
 }
@@ -163,7 +172,7 @@ try {
   const fs = await wfs("WHSE_WILDLIFE_MANAGEMENT.WAA_MVPR_AREAS_SP",
     "PROHIBITION_TYPE IN ('Snowmobile Closed Areas','ATV, Electric Bicycle and Snowmobile Closed Areas','Motor Vehicle Closed Areas')",
     ["MPRA_SYSID", "PROHIBITION_TYPE", "SCHEDULE", "REGULATION_GEOGRAPHIC_NAME", "EFFECTIVE_DESCRIPTION", "EXEMPTION", "PDF_NAME"], "SHAPE");
-  const skipped = [], unmatched = [], rt = {};   // rt: each section's words once, by schedule and name (r on an area)
+  const skipped = [], unmatched = [], unread = [], rt = {};   // rt: each section's words once, by schedule and name (r on an area)
   out.mv = fs.filter((f) => f.geometry).map((f) => {
     const p = f.properties, sch = String(p.SCHEDULE || "").trim(), full = tidy(p.REGULATION_GEOGRAPHIC_NAME);
     const g = sch === "5" && full.includes(" - ") ? full.split(" - ")[0] : "", n = (sch === "5" ? full.replace(/^.+? - /, "") : full) || "Closed area";
@@ -174,8 +183,8 @@ try {
     // Closed dates from the layer (the regulation's own words are in r).
     let w;
     if (/year round/i.test(eff)) w = [[101, 1231]];
-    else if (/^open/i.test(eff)) { const o = span(eff); if (!o) return null; w = [[o[1] === 1231 ? 101 : o[1] + 1, o[0] - 1]]; }   // closed outside the open dates
-    else { const c = span(eff); if (!c) return null; w = [c]; }
+    else if (/^open/i.test(eff)) { const o = span(eff); if (!o) { unread.push(`${full}: ${eff}`); return null; } w = [[nextDay(o[1]), prevDay(o[0])]]; }   // closed outside the open dates
+    else { const c = span(eff); if (!c) { unread.push(`${full}: ${eff}`); return null; } w = [c]; }
     let k = "", x = [];
     if (sch !== "5") {
       const rule = sledRule(sec);
@@ -189,6 +198,7 @@ try {
   if (out.mv.length < 150) throw new Error(`only ${out.mv.length} areas (about 230 expected)`);
   out.mvr = rt; out.mvAt = out.builtAt;
   log(`Motor Vehicle Prohibition Regulation areas for snowmobiles: ${out.mv.length} (${out.mv.filter((x) => x.k === "part").length} with limits only, ${out.mv.filter((x) => x.x.length).length} with snowmobile dates); open to snowmobiles, left out: ${skipped.length} (${[...new Set(skipped)].join(", ")})`);
+  if (unread.length) console.log(`::warning::Regulation areas left out, dates not read: ${unread.join("; ")}`);
   if (unmatched.length) log(`Not in today's regulation text, left out: ${[...new Set(unmatched)].join("; ")}`);
 } catch (e) {
   failed++; log(`Motor Vehicle Prohibition Regulation closures failed (${e.message}), keeping last good data`);
@@ -249,10 +259,14 @@ const KNOWN = [
   ["Peace Alpine, with its November 1 to April 30 snowmobile exception", () => (out.mv || []).some((x) => x.n === "Peace Alpine" && x.x.some((w) => w[0] === 1101 && w[1] === 430))],
   ["the Twentyone Mile Community Watershed", () => (out.ws || []).some((w) => /Twentyone Mile/.test(w.n))],
 ];
-const missing = KNOWN.filter(([, ok]) => !ok()).map(([n]) => n);
+// Each check belongs to a part; a part kept from before (its source didn't answer) isn't checked again, so the parts
+// that did build are still saved.
+const fresh = { closed: !!out.closedAt && out.closedAt === out.builtAt, mv: !!out.mvAt && out.mvAt === out.builtAt, ws: !!out.wsAt && out.wsAt === out.builtAt };
+const part = (n) => (/Callaghan/.test(n) ? out.closed && fresh.closed && fresh.ws : /zone/.test(n) ? fresh.closed : /watershed$/i.test(n) ? fresh.ws : fresh.mv);
+const missing = KNOWN.filter(([n, ok]) => part(n) && !ok()).map(([n]) => n);
 if (missing.length) { console.error(`Known closures missing: ${missing.join("; ")}. Not saved.`); process.exit(1); }
+if (failed === 3 && !old.closed) process.exit(1);
 log(`Known closures all present (${KNOWN.length} checks)`);
 
 writeFileSync(OUT, JSON.stringify(out));
 log(`Wrote data/sled-zones.json (${(JSON.stringify(out).length / 1024).toFixed(0)} KB)${failed ? `, ${failed} part(s) kept from before` : ""}`);
-if (failed === 3 && !old.closed) process.exit(1);

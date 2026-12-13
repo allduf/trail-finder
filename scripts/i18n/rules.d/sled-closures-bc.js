@@ -9,4 +9,3 @@
   R.push([/^(.+): closed to snowmobiles now$/, function (m, n) { return n + " : fermé aux motoneiges en ce moment"; }]);
   R.push([/^(.+): closed to snowmobiles at other times of year$/, function (m, n) { return n + " : fermé aux motoneiges à d'autres moments de l'année"; }]);
   R.push([/^(.+): snowmobiles only where the regulation allows$/, function (m, n) { return n + " : motoneiges seulement là où le règlement le permet"; }]);
-  R.push([/^(.+) \(includes (.+)\)$/, function (m, n, w) { return n + " (comprend " + w + ")"; }]);

@@ -39,7 +39,7 @@
   const PLAN = "https://catalogue.data.gov.bc.ca/dataset/5d859a89-f173-4006-82f9-16254de2c1fc";
   const CW = "https://catalogue.data.gov.bc.ca/dataset/bc57faf7-23e4-43fe-918a-e999936dbafa";
   const CW_INFO = "https://www2.gov.bc.ca/gov/content/environment/air-land-water/water/drinking-water/source-water/source-water-protection/community-watersheds";
-  const C = { closed: "#e03131", off: "#868e96", ws: "#0b7285", part: "#7048e8" };
+  const C = { closed: "#e03131", off: "#868e96", ws: "#0b7285", part: "#7048e8" };   // dark cyan: not the ski touring blue
   const REG = "https://www.bclaws.gov.bc.ca/civix/document/id/complete/statreg/18_2024";
   const REG_MAPS = "https://www2.gov.bc.ca/gov/content/sports-culture/recreation/motor-vehicle-prohibitions/snowmobiling-in-bc/snowmobile-closures";
   const REG_NAME = "Wildlife Act, Motor Vehicle Prohibition Regulation (B.C. Reg. 18/2024)";
@@ -47,7 +47,7 @@
   const mmdd = (d = new Date()) => (d.getMonth() + 1) * 100 + d.getDate();
   const inWin = (t, [a, b]) => (a <= b ? t >= a && t <= b : t >= a || t <= b);
   const mvNow = (x, t = mmdd()) => x.w.some((w) => inWin(t, w)) && !x.x.some((w) => inWin(t, w));
-  const isNow = (x, now) => (x.sch ? !x.k && mvNow(x) : now);   // closed to snowmobiles today (Sea to Sky zones: Dec 1 to May 31)   // dark cyan: not the ski touring blue
+  const isNow = (x, now) => (x.sch ? !x.k && mvNow(x) : now);   // closed to snowmobiles today (Sea to Sky zones: Dec 1 to May 31)
   // Dec 1 to May 31, by the phone's calendar.
   const inEffect = (d = new Date()) => d.getMonth() === 11 || d.getMonth() <= 4;
 
@@ -87,7 +87,7 @@
   const wsStyle = (sel) => ({ color: sel ? "#ffe14d" : C.ws, weight: sel ? 3 : 1.6 });
   const clStyle = (sel, now, part) => ({ color: sel ? "#ffe14d" : part ? C.part : now ? C.closed : C.off, weight: sel ? 3 : 2.2 });
   // The zone's name with the watersheds inside it, for its tooltip.
-  const withWs = (x) => (x.cw && x.cw.length ? `${esc(x.n)} (includes ${esc(x.cw.join(", "))})` : esc(x.n));
+  const wsTip = (x) => (x.cw && x.cw.length ? `<br><span>${x.cw.length > 1 ? "Community watersheds in this zone:" : "Community watershed in this zone:"}</span> <span>${esc(x.cw.join(", "))}</span>` : "");
   function make(x, ws, now) {
     if (ws) {
       const fill = L.polygon(x.s, { renderer: R, interactive: false, stroke: false, fillColor: C.ws, fillOpacity: 0.1, fill3d: true });
@@ -100,7 +100,7 @@
     const pg = L.polygon(x.s, { renderer: R, ...clStyle(false, cnow, part), opacity: 0.95, dashArray: cnow ? null : "6 4", fillColor: c, fillOpacity: cnow ? 0.24 : part ? 0.05 : 0.08, fill3d: true });
     const tip = x.sch ? (part ? "snowmobiles only where the regulation allows" : cnow ? "closed to snowmobiles now" : "closed to snowmobiles at other times of year")
       : now ? "closed to snowmobiles until May 31" : "closed to snowmobiles Dec 1 to May 31";
-    pg.bindTooltip(`${withWs(x)}: ${tip}`, { sticky: true });
+    pg.bindTooltip(`<span>${esc(x.n)}: ${tip}</span>${wsTip(x)}`, { sticky: true });
     pg.on("click", tap);
     return [pg];
   }
@@ -184,14 +184,14 @@ dialog.sz-dlg blockquote.sz-q { margin: 4px 0 8px; padding: 6px 10px; border-lef
   const day = (t) => `${MO[Math.floor(t / 100) - 1]} ${t % 100}`;
   // A regulation area's dates in plain words.
   const winTxt = (w) => (w[0] === 101 && w[1] === 1231 ? "all year" : `${day(w[0])} to ${day(w[1])} every year`);
-  function mvHtml(x, many) {
+  function mvHtml(x, many, names) {
     const part = x.k === "part", cnow = isNow(x), c = part ? C.part : cnow ? C.closed : C.off;
     const state = part ? "Snowmobiles only where the regulation allows" : cnow ? "Closed to snowmobiles now" : "Closed to snowmobiles at other times of year";
     const dates = `<small><span>${esc(x.sch === "1" ? "Closed to motor vehicles" : "Closed to snowmobiles")}:</span> <span>${esc(x.w.map(winTxt).join(", "))}.</span>${x.x.length ? ` <span>Exception for snowmobiles:</span> <span>${esc(x.x.map(winTxt).join(", "))}.</span>` : ""}</small>`;
     const words = data.mvr && data.mvr[x.r];
     return `<div class="uh-state" style="--c:${c}"><i></i><div><small class="uh-who">Wildlife Act closure</small><b>${state}</b>${dates}</div></div>
       ${cwLine(x)}
-      <dl>${many ? `<dt>Area</dt><dd>${esc(x.g ? `${x.g}: ${x.n}` : x.n)}</dd>` : x.g ? `<dt>Region</dt><dd>${esc(x.g)}</dd>` : ""}<dt>Under</dt><dd><span>Motor Vehicle Prohibition Regulation, Schedule</span> ${esc(x.sch)}</dd></dl>
+      <dl>${many ? `<dt>${names.length > 1 ? "Areas" : "Area"}</dt><dd>${esc(x.g ? `${x.g}: ${names.join(", ")}` : names.join(", "))}</dd>` : x.g ? `<dt>Region</dt><dd>${esc(x.g)}</dd>` : ""}<dt>Under</dt><dd><span>Motor Vehicle Prohibition Regulation, Schedule</span> ${esc(x.sch)}</dd></dl>
       ${words ? `<p class="uh-rule"><span>${part ? "The regulation lets snowmobiles in only as its words and map say:" : "The regulation's words:"}</span></p><blockquote class="sz-q" lang="en">${esc(words)}</blockquote>` : ""}`;
   }
   // Whole sentences, each with its French (scripts/i18n/rules.d/sled-zones.js).
@@ -214,13 +214,17 @@ dialog.sz-dlg blockquote.sz-q { margin: 4px 0 8px; padding: 6px 10px; border-lef
     wsShown = new Set(h.ws.map((x) => x.n));
     picked = first.id;
     // The title names the area when there is one of its kind; several get a plain title and each its own name (names once).
-    const nc = h.closed.length + h.mv.length, one = h.closed[0] || h.mv[0];
-    const title = nc === 1 ? one.n : nc > 1 ? "No-snowmobile zones" : h.ws.length === 1 ? first.n : "Community watersheds";
+    // Overlapping areas under the same section, state and dates show once, with their names together (no doubles).
+    const groups = new Map();
+    for (const x of h.mv) { const k = [x.r, x.k || "", isNow(x), JSON.stringify(x.w), JSON.stringify(x.x), x.g].join("|"); if (!groups.has(k)) groups.set(k, [x, []]); groups.get(k)[1].push(x.n); }
+    const mvGroups = [...groups.values()];
+    const nc = h.closed.length + mvGroups.length, one = h.closed[0] || h.mv[0];
+    const title = nc === 1 ? (h.closed.length ? one.n : mvGroups[0][1].length > 1 ? mvGroups[0][1].join(", ") : one.n) : nc > 1 ? "No-snowmobile zones" : h.ws.length === 1 ? first.n : "Community watersheds";
     dlg.innerHTML = `<button type="button" class="uh-x" aria-label="Close">✕</button>
       <h2>${esc(title)}</h2>
       ${nc ? `<p class="uh-sub">${esc(nc > 1 ? "Provincial closures" : !h.mv.length ? "No-snowmobile zone" : h.mv[0].k === "part" ? "Snowmobile limits" : isNow(h.mv[0]) ? "No-snowmobile zone" : "Seasonal closure")}</p>` : ""}
       ${h.closed.map((x) => closedHtml(x, now, nc > 1)).join("")}
-      ${h.mv.map((x) => mvHtml(x, nc > 1)).join("")}
+      ${mvGroups.map(([x, names]) => mvHtml(x, nc > 1, names)).join("")}
       ${nc && h.ws.length ? `<h3 class="sz-h">Also here</h3>` : ""}
       ${h.ws.map((x) => wsHtml(x, !nc && h.ws.length === 1)).join("")}
       <p class="uh-foot">${h.closed.length ? `<span>Closure: ${esc(ORDER.name)}.</span> <span>Zone outline from the Sea to Sky plan's map in the BC Data Catalogue${data.closedAt ? `, read ${esc(readOn(data.closedAt))}` : ""}.</span> ` : ""}${h.mv.length ? `<span>Closure: ${esc(REG_NAME)}, BC Laws${data.mvAt ? `, read ${esc(readOn(data.mvAt))}` : ""}.</span> <span>Area outline from the BC Data Catalogue (Motor Vehicle Prohibition Regulation areas).</span> <span>The regulation lists other exceptions (highways, trapping, some commercial use).</span> ` : ""}${h.ws.length ? `<span>Watershed outline from the BC Data Catalogue (Community Watersheds)${data.wsAt ? `, read ${esc(readOn(data.wsAt))}` : ""}.</span> ` : ""}<span>Outlines are simplified and can be off by tens of metres: the official maps and the signs on the ground are the reference.</span><br>${[
@@ -262,11 +266,12 @@ dialog.sz-dlg blockquote.sz-q { margin: 4px 0 8px; padding: 6px 10px; border-lef
     load().then(() => {
       const tag = $("skRcTag");
       if (!tag || $("szLead") || !data) return;
-      const z = zonesOn(r.lines);
+      let z = zonesOn(r.lines);
       if (!z.length) return;
-      const now = inEffect(), s2s = z.filter((x) => !x.sch), mv = z.filter((x) => x.sch);
-      // Closed today leads; the line says "not in effect today" only when none of them is.
-      const today = z.some((x) => isNow(x, now));
+      // Only zones closed today are named when there are any; otherwise all, said to be not in effect today.
+      const now = inEffect(), zt = z.filter((x) => isNow(x, now)), today = zt.length > 0;
+      if (today) z = zt;
+      const s2s = z.filter((x) => !x.sch), mv = z.filter((x) => x.sch);
       const el = document.createElement("p");
       el.id = "szLead"; el.className = "sk-wbst closed sz-lead"; el.setAttribute("role", "note");
       el.innerHTML = `<span>${today ? "Goes into a no-snowmobile zone" : "Goes into a no-snowmobile zone (not in effect today)"}</span> <b>${esc(z.map((x) => x.n).join(", "))}</b><small class="sk-note">${s2s.length ? ` <span>${esc(ORDER.rule)}</span> <span>Source: ${esc(ORDER.name)}.</span> ${linkA(ORDER.url, "The order")}` : ""}${mv.length ? ` <span>Source: ${esc(REG_NAME)}.</span> ${linkA(REG, "The regulation")}` : ""}</small>`;
