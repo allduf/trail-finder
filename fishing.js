@@ -548,11 +548,14 @@ html body #fishPane #fsToday #fsNow:not([hidden])::before { content: none; }
   const stale = (r) => !!(r && r.t && Date.now() - Date.parse(r.t) > 12 * 3600e3);   // older than the 4 hours the map asks for, with room for a slow station
   const fmtQ = (q) => `${q < 0.1 ? q.toFixed(2) : q < 10 ? q.toFixed(1) : Math.round(q)} m³/s`;
   const MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
-  let readBox = null, readBusy = false;
+  let readBox = null, readBusy = false, readAgain = false;
   const READ_MAX = [16, 11], READ_PAGE = 10000, READ_PAGES = 4;   // the biggest box asked (° of longitude, latitude), and its pages
   const spanCap = (a, b, max) => (b - a > max ? [(a + b) / 2 - max / 2, (a + b) / 2 + max / 2] : [a, b]);
   async function loadReadings() {
-    if (!isFish() || !shown.has("gauges") || map.getZoom() < LAYERS.gauges.minZoom || readBusy) return;
+    // Not only with the gauges layer on: Today, the bite estimate and a saved catch read the flow too, and a new device
+    // starts with that layer off (2026-12-12), which left them without any river flow.
+    if (!isFish() || map.getZoom() < LAYERS.gauges.minZoom) return;
+    if (readBusy) { readAgain = true; return; }   // a move while readings load is looked at once they are in, not dropped
     const b = map.getBounds().pad(0.3);
     // The view asked with a margin, checked with a smaller one: a view that settles a hair wider (the sheet moving as
     // Fishing opens) is not asked twice (Fable hunt C13).
@@ -582,7 +585,7 @@ html body #fishPane #fsToday #fsNow:not([hidden])::before { content: none; }
       for (const [id, v] of readings) if (stale(v)) readings.delete(id);   // a gauge that stopped reporting while the app stayed open
       readBox = L.latLngBounds([s2, w2], [n2, e2]); readBox.capped = capped; readBox.at = Date.now() - (rest.includes(null) ? 9 * 60e3 : 0);   // a page that failed is asked again in a minute
       drawPoints(); renderNow(); renderToday();
-    } catch {} finally { readBusy = false; }
+    } catch {} finally { readBusy = false; if (readAgain) { readAgain = false; setTimeout(loadReadings, 0); } }
   }
   // The last 7 days at one gauge, for the card's chart and the trend.
   const series = new Map();
@@ -1291,7 +1294,7 @@ html body #fishPane #fsToday #fsNow:not([hidden])::before { content: none; }
       if (w && w.rules) boat.extra.push({ t: w.rules.replace(/<[^>]+>/g, ". ").replace(/&amp;/g, "&"), src: "the water's fishing rules" });
       rulesShort(here, prov, w, lat, lon).then((h) => { const b = seq === spotSeq && document.querySelector("#fsRules .fs-secb"); if (!b || !h) return; b.querySelector(".fs-short")?.remove(); b.insertAdjacentHTML("afterbegin", h); }).catch(() => {});
       const bx = [];
-      seasonHtml(here, prov, w, bx).then((h) => { fill("fsSeason", h); boat.extra.push(...bx); renderBoat(); });
+      seasonHtml(here, prov, w, bx, lat, lon).then((h) => { fill("fsSeason", h); boat.extra.push(...bx); renderBoat(); });
       if (prov === "on" || prov === "qc") eatHtml(lat, lon, prov, (w && w.name) || title).then((h) => {
         fill("fsEat", h.html);
         if (h.sp && h.sp.length) { h.sp.forEach((x) => baitSp.add(x)); bait(); }
@@ -1592,6 +1595,16 @@ html body #fishPane #fsToday #fsNow:not([hidden])::before { content: none; }
     .then((j) => j.zones.filter((z) => z.p === "bc").map((z) => ({ id: z.id, b: z.b, g: decode(z.g) }))).catch(() => { muFile = null; return null; }));
   // Throws when a file it needs didn't load (try again later), null when the water isn't closed today.
   const inTime = (p) => Promise.race([p, new Promise((r) => setTimeout(() => r(null), 8000))]);
+  // The synopsis lines for the water at a spot: when several lines in the region carry its name (two Deer Lakes, two Trout
+  // Lakes in Region 2), only those of the spot's management unit; all of them when the unit can't be told (Fable hunt C8:
+  // the card showed the other lake's rules too).
+  async function bcMine(mine, lat, lon) {
+    if (mine.length < 2 || lat == null) return mine;
+    const mus = await inTime(loadMU()).catch(() => null), mu = mus && (zonesAt(mus, lat, lon)[0] || {}).id;
+    if (!mu) return mine;
+    const here = mine.filter((r) => !String(r[1]).trim() || String(r[1]).split(/\s+/).includes(mu));
+    return here.length ? here : mine;
+  }
   async function bcShutAt(name, lat, lon, region, on) {
     const j = await inTime(loadOnce("bcregs"));
     if (!j) throw new Error("synopsis not loaded");
@@ -1807,7 +1820,7 @@ html body #fishPane #fsToday #fsNow:not([hidden])::before { content: none; }
       const z = here.find((x) => x.k === "bc"), g = z && BC_GEN[z.id];
       if (name && z) {
         const j = await loadOnce("bcregs"), rows = j && j.regions[z.id];
-        const mine = rows ? rows.filter((r) => sameWater(r[0], name) && !/TRIBUTARIES/i.test(r[0])) : [];
+        const mine = await bcMine(rows ? rows.filter((r) => sameWater(r[0], name) && !/TRIBUTARIES/i.test(r[0])) : [], lat, lon);
         for (const t of mine.flatMap((r) => r[2]).slice(0, 3)) {
           const m = t.match(/^No Fishing\s+(?:from\s+)?([A-Z][a-z]{2,}\.? \d{1,2})\s*[-–]\s*([A-Z][a-z]{2,}\.? \d{1,2})$/);
           out.push([`${esc(titleCase(mine[0][0]))}: ${esc(t.length > 120 ? t.slice(0, 117).replace(/\s\S*$/, "") + "…" : t)}`, m ? shut(`${m[1]} to ${m[2]}`) : ""]);
@@ -1861,7 +1874,7 @@ html body #fishPane #fsToday #fsNow:not([hidden])::before { content: none; }
     }
     return out.length ? `<div class="fs-short"><h4>In short</h4><ul>${out.map(([t, c]) => `<li>${t}${c ? ` ${c}` : ""}</li>`).join("")}</ul><p class="fs-note">The main rules only: the full rules below decide.</p></div>` : "";
   }
-  async function seasonHtml(here, prov, w, boatOut = []) {
+  async function seasonHtml(here, prov, w, boatOut = [], lat, lon) {
     const name = (w && w.name) || "";
     if (prov === "yt") return ytSeason(w);
     if (prov === "qc") {
@@ -1900,7 +1913,7 @@ html body #fishPane #fsToday #fsNow:not([hidden])::before { content: none; }
     if (prov === "bc") {
       const j = await loadOnce("bcregs"), z = here.find((x) => x.k === "bc"), rows = j && z && j.regions[z.id];
       if (!rows || !name) return "";
-      const mine = rows.filter((r) => sameWater(r[0], name) && !/TRIBUTARIES/i.test(r[0]));
+      const mine = await bcMine(rows.filter((r) => sameWater(r[0], name) && !/TRIBUTARIES/i.test(r[0])), lat, lon);
       for (const r of mine) boatOut.push({ t: r[2].join("; "), src: "BC Freshwater Fishing Regulations Synopsis" });
       const li = mine.flatMap((r) => r[2].map((t) => { const m = t.match(/^No Fishing\s+(?:from\s+)?([A-Z][a-z]{2,}\.? \d{1,2})\s*[-–]\s*([A-Z][a-z]{2,}\.? \d{1,2})$/); const o = m ? openToday(`${m[1]} to ${m[2]}`) : null;
         const head = t.length > 60 ? t.split(/[;:,]/)[0] : t, rest = t.slice(head.length).replace(/^[;:,]\s*/, "");
@@ -2703,6 +2716,7 @@ html body #fishPane #fsToday #fsNow:not([hidden])::before { content: none; }
     bcShut: (t, on) => bcShut(t, on),   // phone test
     // phone test (Fable hunt 2026-12-11): a sea season's windows on a day, the hatch chart's region, the rating stars
     seaOpen: (key, i, day) => seaOpen(SEA[key].fish[i][3], new Date(day)), hatchRegion: (lat, lon) => hatchRegion(lat, lon), stars: (n) => stars(n),
+    bcMine: (rows, lat, lon) => bcMine(rows, lat, lon),
     stale: (t) => stale({ t }), atSea: (m, lat, lon) => atSea(m, lat, lon),
     // A BC water its own synopsis line closes on one of a trip's days ("YYYY-MM-DD"): { day, rule, src, url }, or null.
     async shutOn(lat, lon, name, days) {

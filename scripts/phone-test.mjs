@@ -6708,6 +6708,9 @@ async function fishShutCheck() {
         // Round 2: C7 a gauge's days-old last reading was shown as its flow now; C12 "Sea 8°" at a lake 40 km inland, 271 m up.
         old: T.stale ? [T.stale(new Date(Date.now() - 3 * 86400e3).toISOString()), T.stale(new Date(Date.now() - 3600e3).toISOString())].join() : "missing",
         sea: T.atSea ? [T.atSea({ elevation: 271 }, 50.1145, -122.9795), T.atSea({ elevation: 0 }, 50.1145, -122.9795), T.atSea({}, 50.1145, -122.9795)].join() : "missing",
+        // C8: two waters with one name in a region (Deer Lake in units 2-8 and 2-18): the card showed both lakes' rules.
+        deer: T.bcMine ? (await T.bcMine([["DEER LAKE", "2-8", ["a"]], ["DEER LAKE", "2-18", ["b"]]], 49.2365, -122.972)).map((x) => x[1]).join() : "missing",
+        deerFar: T.bcMine ? (await T.bcMine([["DEER LAKE", "2-8", ["a"]], ["DEER LAKE", "2-18", ["b"]]], 60, -100)).length : "missing",
         stars: [box.querySelectorAll("svg").length, (box.textContent.match(/★/g) || []).length],
         reg: [[53.9, -122.75, "west"], [50.69, -121.94, "west"], [52.13, -122.14, "west"], [50.67, -120.33, "west"], [50.12, -122.95, "coast"], [49.7, -123.15, "coast"], [49.38, -121.44, "coast"], [54.52, -128.6, "coast"], [49.2, -123.1, "coast"]]
           .filter(([a, b, w]) => T.hatchRegion(a, b) !== w).map((x) => `${x[0]},${x[1]}`).join("; ") };
@@ -6724,6 +6727,7 @@ async function fishShutCheck() {
     if (r.nl) throw new Error(`Newfoundland south and west cod (Sat to Mon) reads wrong on ${r.nl}`);
     if (r.stars[0] || r.stars[1] !== 5) throw new Error(`a 2 of 5 rating draws ${r.stars[0]} line icon(s) and ${r.stars[1]} stars; wanted 0 and 5`);
     if (r.reg) throw new Error(`hatch chart region wrong at ${r.reg}`);
+    if (r.deer !== "2-8" || r.deerFar !== 2) throw new Error(`Deer Lake in Burnaby (unit 2-8) got the lines of unit(s) ${r.deer}; a spot with no unit kept ${r.deerFar} of 2 lines`);
     if (r.old !== "true,false") throw new Error(`a 3-day-old and a 1-hour-old gauge reading read as old: ${r.old}; wanted true,false`);
     if (r.sea !== "false,true,true") throw new Error(`sea numbers at 271 m, at 0 m and with no height: ${r.sea}; wanted false,true,true`);
   }, 300);
@@ -6742,7 +6746,7 @@ async function fishShutCheck() {
     const t0 = Date.now();
     while (asked.length < 2 && Date.now() - t0 < 12_000) await wait(250);
     await page.unroute(/api\.weather\.gc\.ca\/collections\/hydrometric-realtime\/items/);
-    if (!asked.length) throw new Error("at zoom 7 with River flow gauges on, no readings were asked for");
+    if (!asked.length) throw new Error("at zoom 7 no river readings were asked for (Today and the bite estimate need them, also with the River flow gauges layer off, as on a new device)");
     if (!asked.some((q) => /offset=10000/.test(q))) throw new Error("10,001 readings in view but the second page was never asked for");
     const bb = (new URLSearchParams(asked[0]).get("bbox") || "").split(",").map(Number);
     if (!(bb[2] - bb[0] <= 16.01 && bb[3] - bb[1] <= 11.01)) throw new Error(`the readings box is ${(bb[2] - bb[0]).toFixed(1)}° by ${(bb[3] - bb[1]).toFixed(1)}°; wanted 16 by 11 at most`);
