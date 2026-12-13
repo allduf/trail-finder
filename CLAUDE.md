@@ -98,6 +98,9 @@ Each is spelled out in its own section below.
   a change of look (pins, icons, colours, cards) reaches every sport, every region (Canada, Japan, later ones) and
   every layer in the same pull request, on the flat map, the web 3D map and native 3D, with a test that fails if the
   old look shows anywhere (Japan Skiing 3D still had plain coloured dots after every other pin became a `tfPin`).
+  Every point people can tap on the map is the app's pin (`window.tfPinDot`), never a plain round dot:
+  `scripts/pins-check.mjs` (run with the wording check) fails on one; a real exception (a line's end, a trail's own
+  marker) says why on its line with `// pins-ok`.
 - Keep it organized: menus, panels, settings and buttons grouped the same way in every sport and on every device, with
   no clutter or duplicate controls. A regrouping is a taste call: show alex before and after screenshots and ask first.
 - Check every changed screen at phone size before calling it done (see "Phone first").

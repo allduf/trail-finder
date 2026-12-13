@@ -230,6 +230,34 @@
   // and labelZoom: its name beside it in 3D from that zoom, as the huts' names. The phone test fails on a plain dot in
   // the layers that use it (scripts/phone-test.mjs japanPinsCheck).
   let PinDot = null;
+  // The shared canvas for pins with no renderer of their own: in its own pane over the lines (a day loop's stops sat
+  // under their loop's line in the overlay pane), taken off the map once its last pin goes, and a tap or hover that
+  // misses every pin goes on to what is under it (a canvas catches every pointer event over the map: index.html
+  // passThrough), so the lines and trails below stay tappable.
+  const pinCanvases = new Map();
+  const sharedPins = (pane) => {
+    const L = window.L, map = window.tfLeaflet, pn = pane || "tfPins";
+    if (pinCanvases.has(pn)) return pinCanvases.get(pn);
+    if (!pane && map && !map.getPane(pn)) map.createPane(pn).style.zIndex = 450;   // over the overlay pane (400), under the markers (600)
+    const r = L.canvas({ pane: pn, padding: 0.3 }), click = r._onClick, move = r._onMouseMove;
+    const hit = (e) => { const m = r._map, q = m && m.mouseEventToLayerPoint(e); for (let x = r._drawFirst; x; x = x.next) if (x.layer.options.interactive !== false && x.layer._containsPoint(q)) return true; return false; };
+    const under = (e) => { const c = r._container; c.style.pointerEvents = "none"; const el = document.elementFromPoint(e.clientX, e.clientY); c.style.pointerEvents = ""; return el !== c ? el : null; };
+    r._onClick = function (e) {
+      if (e.type !== "click" || hit(e)) return click.call(this, e);
+      const el = under(e);
+      if (el) { L.DomEvent.stop(e); el.dispatchEvent(new MouseEvent("click", e)); }
+    };
+    r._onMouseMove = function (e) {
+      move.call(this, e);
+      if (this._hoveredLayer) return;
+      const el = under(e);
+      if (el) { el.dispatchEvent(new MouseEvent("mousemove", e)); this._container.style.cursor = getComputedStyle(el).cursor; }
+    };
+    const off = () => setTimeout(() => { if (r._map && !r._drawFirst) r._map.removeLayer(r); }, 0);
+    r._pinGone = off;
+    pinCanvases.set(pn, r);
+    return r;
+  };
   const pinPics = new Map();
   // (drawn at the screen's own sharpness, 2x at least: a 3x iPhone showed a stretched 2x picture)
   const pinScale = () => Math.min(4, Math.max(2, Math.ceil(window.devicePixelRatio || 1)));
@@ -265,12 +293,16 @@
       },
     });
     const side = o.side || 22, c = o.c || "#1c1c1e";
+    // A pin draws on a canvas: one without its own renderer gets a shared one (the map's own renderer is SVG).
+    if (!o.renderer) o = Object.assign({}, o, { renderer: sharedPins(o.pane) });
     const opts = Object.assign({}, o, { radius: side / 2, side, color: "#fff", weight: 2, fillColor: c, fillOpacity: 1, pinIcon: o.icon,
       // (native 3D draws its pin from this box: the same size as here)
       tfPin: window.tfPin(o.icon, { c, size: "sm", on: !!o.on }).replace(/^<div class="([^"]*)" style="/, `<div class="$1" style="width:${side}px;height:${side}px;border-radius:${Math.round(side * 0.3)}px;`)
         .replace(/<svg /, `<svg style="width:${Math.round(side * 0.6)}px;height:${Math.round(side * 0.6)}px" `), pin3d: { i: o.icon, c, s: side, on: o.on ? 1 : 0 } });
     delete opts.icon; delete opts.c;
-    return new PinDot(latlng, opts);
+    const pin = new PinDot(latlng, opts);
+    if (opts.renderer && opts.renderer._pinGone) pin.on("remove", opts.renderer._pinGone);   // (the shared canvas leaves with its last pin)
+    return pin;
   };
   window.tfPinPic = pinPic;   // (map3d.js: the same picture for the 3D map's pins)
   const SKIP = /^(SCRIPT|STYLE|TEXTAREA|INPUT|SELECT|OPTION|svg)$/i;

@@ -4139,7 +4139,7 @@ out body;`;
 
     trailLayer.clearLayers(); drawn.key = "";
     drawAllTrails();
-    shown.forEach((e) => trailLayer.addLayer(L.circleMarker(dotOn(e.g), { radius: 7, color: "#fff", weight: 2, fillColor: state.colorBy === "diff" ? diffColor(difficulty(e.g.tags)) : state.colorBy === "loam" ? loamColor(e.g) : css("--prime"), fillOpacity: 0.95 })
+    shown.forEach((e) => trailLayer.addLayer(L.circleMarker(dotOn(e.g), { radius: 7, color: "#fff", weight: 2, fillColor: state.colorBy === "diff" ? diffColor(difficulty(e.g.tags)) : state.colorBy === "loam" ? loamColor(e.g) : css("--prime"), fillOpacity: 0.95 })   // pins-ok: a trail's marker on its own line, coloured by grade or loam (a trail, not a place)
       .bindTooltip(esc(e.g.name), { direction: "top", offset: [0, -6] })
       .on("click", (ev) => { L.DomEvent.stopPropagation(ev); showFound(e.g, true); })));
     renderStatus();
@@ -8633,7 +8633,7 @@ out body;`;
         // under the pin: the 3D map copies tappable dots (map3d.js), not pins, so the point is there and tappable in 3D too.
         const open = (e) => { if (e) L.DomEvent.stopPropagation(e); openAccessPoint(x); };
         const m = L.marker(ll, { icon: pinIcon(k), keyboard: false, title: `${k.label}: ${accessName(x)}` }).on("click", open);
-        m.dot = L.circleMarker(ll, { radius: 6, color: "#fff", weight: 2, fillColor: k.bg, fillOpacity: 1 }).on("click", open);
+        m.dot = L.circleMarker(ll, { radius: 6, color: "#fff", weight: 2, fillColor: k.bg, fillOpacity: 1 }).on("click", open);   // pins-ok: the far-zoom form of the access point's own pin just above
         accessPins.set(x.id, m);
         accessLayer.addLayer(m.dot); accessLayer.addLayer(m);
       });
@@ -9711,7 +9711,7 @@ out tags center qt;`;
         .on("click", (e) => { L.DomEvent.stopPropagation(e); openDetail(t); }));
     });
     addLoamRuns(foundLayer, sp, { weight: 6, opacity: 1, lineCap: "round", dashArray: isUnoff(t) ? UNOFF_DASH : null });
-    foundLayer.addLayer(L.circleMarker(t.geom[0], { radius: 7, color: "#fff", weight: 3, fillColor: color, fillOpacity: 1 }).bindTooltip(t.chainAll ? "Start" : "Start of its longest connected stretch"));
+    foundLayer.addLayer(L.circleMarker(t.geom[0], { radius: 7, color: "#fff", weight: 3, fillColor: color, fillOpacity: 1 }).bindTooltip(t.chainAll ? "Start" : "Start of its longest connected stretch"));   // pins-ok: a found trail's start, an end of a line
   }
 
   // ---- click anywhere near a trail on the map (loaded or not): show it like a search result ----

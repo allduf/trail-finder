@@ -846,8 +846,8 @@ body.sport-other .mtb-only, body.sport-other #stravaBox, body.sport-other #share
       const line = L.polyline(parts, { color: getComputedStyle(document.documentElement).getPropertyValue("--track").trim(), weight: 5 }).addTo(rideLayer);
       // stretches with no GPS (phone locked): dashed, filled along trails or straight
       gapsOf(r.points, r.breaks).forEach((g) => L.polyline(ll.slice(g.from, g.to + 1), { color: "#fff", weight: 2.5, dashArray: "4 7", interactive: false }).addTo(rideLayer));
-      L.circleMarker(ll[0], { radius: 7, color: "#fff", weight: 2, fillColor: "#1f9d55", fillOpacity: 1 }).bindTooltip("Start").addTo(rideLayer);
-      L.circleMarker(ll[ll.length - 1], { radius: 7, color: "#fff", weight: 2, fillColor: "#d92b2b", fillOpacity: 1 }).bindTooltip("Finish").addTo(rideLayer);
+      L.circleMarker(ll[0], { radius: 7, color: "#fff", weight: 2, fillColor: "#1f9d55", fillOpacity: 1 }).bindTooltip("Start").addTo(rideLayer);   // pins-ok: a ride's start, an end of a line
+      L.circleMarker(ll[ll.length - 1], { radius: 7, color: "#fff", weight: 2, fillColor: "#d92b2b", fillOpacity: 1 }).bindTooltip("Finish").addTo(rideLayer);   // pins-ok: a ride's finish, an end of a line
       rideMap.fitBounds(line.getBounds(), { padding: [20, 20], maxZoom: 17 });
     }
     // Stretches with no trail on the map: offered as possible new trails (ride-finds.js).
