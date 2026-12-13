@@ -1600,10 +1600,12 @@ body:not(.sport-ski) details.legend.sk-key { display: none !important; }
     heat: `background:linear-gradient(135deg, ${HEAT.ramp.join(", ")})`,
     mine: `border:3px solid ${MINE.color}`,
   };
-  const SW_SYM = { club: "❄", snow: "❄", park: "P", fresh: "❄", snowfc1: "🌨", snowfc2: "🌨", snowfc: "🌨" };
+  const SW_SYM = { snow: "❄", park: "P", fresh: "❄", snowfc1: "🌨", snowfc2: "🌨", snowfc: "🌨" };
   const swIcon = (k) => {
     const t = TYPES[k];
     const st = t ? `border:3px ${t.dashArray ? "dashed" : "solid"} ${t.color}` : SW_ICON[k] || "";
+    // Snowmobile clubs: the same sled pin as on the map (2026-12-13).
+    if (k === "club" && window.tfPin) return `<span class="sk-lic" aria-hidden="true">${window.tfPin("sled", { c: CLUB.color, size: "sm" })}</span>`;
     return `<span class="sk-lic" style="${st}" aria-hidden="true">${SW_SYM[k] || ""}</span>`;
   };
   const SW_TITLE = {
@@ -4984,13 +4986,14 @@ body:not(.sport-ski) details.legend.sk-key { display: none !important; }
     }
   }
   const clubsByNear = () => {
-    const ctr = map.getCenter(), d = new Map((clubs || []).map((c) => [c, c === clubOn ? -1 : Math.min(Infinity, ...(c.areas || []).filter((a) => a.lat != null).map((a) => map.distance(ctr, [a.lat, a.lon])))]));
+    const ctr = map.getCenter(), d = new Map((clubs || []).map((c) => [c, c === clubOn ? -1 : Math.min(1e12, ...(c.areas || []).filter((a) => a.lat != null).map((a) => map.distance(ctr, [a.lat, a.lon])))]));
     return (clubs || []).slice().sort((a, b) => d.get(a) - d.get(b));
   };
   // The card keeps the nearest clubs on top as the map moves (only redrawn when the order changes).
   map.on("moveend", () => {
     const card = $("sbCard");
-    if (!clubs || !clubs.length || !card || card.hidden || !card.open) return;
+    // (not while the person has a fold open: the redraw would close it and lose their place)
+    if (sport !== "ski" || !shown.has("club") || !clubs || !clubs.length || !card || card.hidden || !card.open || card.querySelector("#sbBody details[open]")) return;
     if (clubsByNear().map((c) => c.id).join() !== clubOrder) renderClubs();
   });
   function showClub(c) {
@@ -5027,9 +5030,9 @@ body:not(.sport-ski) details.legend.sk-key { display: none !important; }
         : `<span class="sb-when">${esc(r.note || "The club's grooming updates aren't on a page this site can read: open the link.")}</span>`;
       return `<div class="sb-club${clubOn === c ? " on" : ""}" id="sb-${esc(c.id)}"><b>${esc(c.name)}</b>
         ${c.town ? `<span class="sb-areas">${esc(c.town)}</span>` : ""}
-        ${(c.areas || []).map((a) => `<span><a href="#" class="sb-area" data-c="${esc(c.id)}" data-lat="${a.lat}" data-lon="${a.lon}">${esc(a.name)}</a>${a.note ? `: ${esc(a.note)}` : ""}${a.approx ? ` <span class="sb-when">(pin placed roughly)</span>` : ""}</span>`).join("")}
+        ${(c.areas || []).map((a) => `<span><a href="#" class="sb-area" data-c="${esc(c.id)}" data-lat="${a.lat}" data-lon="${a.lon}">${esc(a.name)}</a>${a.note ? `: <span>${esc(a.note)}</span>` : ""}${a.approx ? ` <span class="sb-when">(pin placed roughly)</span>` : ""}</span>`).join("")}
         ${status}
-        ${c.pass ? `<span>Trail pass: ${esc(c.pass)}${c.passAt ? ` <span class="sb-when">(${c.passUrl ? link(c.passUrl, "club's page") : "club's page"}, <span>prices checked ${esc(/^\d+ days ago$|^today$|^yesterday$/.test(when(c.passAt)) ? when(c.passAt) : new Date(c.passAt + "T12:00").toLocaleDateString("en-US", { year: "numeric", month: "short", day: "numeric" }))}</span>)</span>` : ""}</span>` : ""}
+        ${c.pass ? `<span>Trail pass: <span>${esc(c.pass)}</span>${c.passAt && c.passUrl ? ` <span class="sb-when">(${c.passUrl ? link(c.passUrl, "club's page") : "club's page"}, <span>prices checked ${esc(/^\d+ days ago$|^today$|^yesterday$/.test(when(c.passAt)) ? when(c.passAt) : new Date(c.passAt + "T12:00").toLocaleDateString("en-US", { year: "numeric", month: "short", day: "numeric" }))}</span>)</span>` : ""}</span>` : ""}
         ${(c.buy || []).length ? `<div class="sb-buy">${c.buy.map((b) => link(b.url, b.label)).join("")}</div>` : ""}
         <div class="sb-links">${link(r.url, r.label || "Grooming report")}${(c.maps || []).map((m) => link(m.url, m.label || "Trail map")).join("")}${link(c.web, "Website")}</div></div>`;
     };

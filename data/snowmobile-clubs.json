@@ -158,7 +158,7 @@
       "id": "brvsc",
       "name": "Bridge River Valley Snowmobile Club",
       "town": "Gold Bridge",
-      "web": "https://bcsf.org/club",
+      "web": "",
       "areas": [
         {
           "name": "Hurley from the Gold Bridge side",
@@ -181,7 +181,7 @@
     {
       "id": "bmsa",
       "name": "Burke Mountain Snowmobile Association",
-      "town": "Burnaby",
+      "town": "Coquitlam",
       "web": "https://bcsf.org/club/burke-mountain-snowmobile-association",
       "areas": [
         {
@@ -189,7 +189,7 @@
           "lat": 49.33,
           "lon": -122.72,
           "radiusKm": 10,
-          "note": "The only Lower Mainland area open to snowmobiles.",
+          "note": "The club's riding area in the Lower Mainland, as listed by the BC Snowmobile Federation.",
           "approx": true
         }
       ],
@@ -270,7 +270,7 @@
           "lat": 50.09049,
           "lon": -121.06146,
           "radiusKm": 20,
-          "note": "Spius Creek Road off Hwy 8 west of Merritt; large trail kiosk. The club posted that Honeymoon access is closed while a bridge goes in at km 31."
+          "note": "Spius Creek Road off Hwy 8 west of Merritt; large trail kiosk. The club posted (read Dec 13, 2026) that Honeymoon access was closed while a bridge goes in at km 31: see the club's page."
         },
         {
           "name": "Honeymoon: 12 km lot",
@@ -550,7 +550,6 @@
         }
       ],
       "pass": "Trail fee charged; the club's site doesn't post the price: see the club's store.",
-      "passAt": "2026-12-13",
       "buy": [
         {
           "url": "https://app.amilia.com/store/en/hunters-range-snowmobile-association/shop/activities/4617731",
@@ -616,7 +615,6 @@
         }
       ],
       "pass": "Trail fee charged; the club's site doesn't post the price: see the club's store.",
-      "passAt": "2026-12-13",
       "buy": [
         {
           "url": "https://app.amilia.com/store/en/salmon-arm-snowblazers/shop/programs/91960",
@@ -718,7 +716,6 @@
         }
       ],
       "pass": "Trail fee charged; the club's site doesn't post the price: see the club's store.",
-      "passAt": "2026-12-13",
       "buy": [
         {
           "url": "https://app.amilia.com/store/en/mcbride-big-country-snowmobile-club/shop/programs/calendar/91866?view=month",
@@ -790,7 +787,6 @@
         }
       ],
       "pass": "Trail fee charged; the club's site doesn't post the price: see the club's store.",
-      "passAt": "2026-12-13",
       "buy": [
         {
           "url": "https://app.amilia.com/store/en/wlpowderkings/shop/programs/calendar/91916?view=month",
@@ -824,7 +820,6 @@
         }
       ],
       "pass": "Trail fee charged; the club's site doesn't post the price: see the club's store.",
-      "passAt": "2026-12-13",
       "buy": [
         {
           "url": "https://app.amilia.com/store/en/mica-mountain-riders-association/shop/programs/calendar/91875?view=month",
@@ -869,7 +864,7 @@
           "lat": 51.0277,
           "lon": -116.72401,
           "radiusKm": 20,
-          "note": "Spillimacheen North Fork FSR; parking moves with logging; radio on RR3 needed on the road."
+          "note": "Spillimacheen North Fork FSR; parking moves with logging; road radio channel RR3 (club's page)."
         },
         {
           "name": "Silent Pass parking (km 21)",
@@ -994,11 +989,10 @@
           "lat": 50.64344,
           "lon": -116.34346,
           "radiusKm": 20,
-          "note": "Forster Creek FSR west of Radium; active logging, radio advised."
+          "note": "Forster Creek FSR west of Radium; active logging on the road (club's page)."
         }
       ],
       "pass": "Trail fee charged; the club's site doesn't post the price: see the club's store.",
-      "passAt": "2026-12-13",
       "buy": [],
       "report": {
         "url": "",
@@ -1065,7 +1059,6 @@
         }
       ],
       "pass": "Trail fee charged; the club's site doesn't post the price: see the club's store.",
-      "passAt": "2026-12-13",
       "buy": [],
       "report": {
         "url": "",
