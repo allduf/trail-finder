@@ -3531,6 +3531,7 @@
     const add = M.addTo;
     if (add && !add.culled) {
       M.addTo = function (m) {
+        if (this._element) this._element.tfMk = this;   // (unclutter: a count pin stands at a member's own spot)
         if (!this._tfCull && typeof this._update === "function") {
           this._tfCull = true;
           const place = this._update;
@@ -4139,7 +4140,7 @@
         if (el.tfHtml !== html) { el.innerHTML = html; el.tfHtml = html; el.title = window.tfLang && window.tfLang.t ? window.tfLang.t(`${g.n} places close together`) : `${g.n} places close together`; }
         // Placed at one member's own spot, moved over by pixels: unproject would read the ground back from the
         // graphics card (on phones, and on computers wherever cpuGround finds no ground), 4 times a second while moving.
-        const m0 = items[g.members[0]], mm = m0 && (m0.l ? m0.l : (gl._markers || []).find((x) => x.getElement() === m0.el));
+        const m0 = items[g.members[0]], mm = m0 && (m0.l || m0.el.tfMk);
         const at = mm ? (m0.l ? ll(mm.getLatLng()) : mm.getLngLat()) : gl.unproject([g.x, g.y]);
         const p0 = mm ? gl.project(at) : null;   // (heights from the processor's copy: no read-back)
         mk.setOffset(p0 ? [Math.round(g.x - p0.x), Math.round(g.y - p0.y)] : [0, 0]);
