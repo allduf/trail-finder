@@ -3224,6 +3224,31 @@ async function sportRun(sport, dev) {
     }, 500);
   }
 
+  // A club page read by trail (Powder Mountain's new conditions page, 2026-12-13: its old page went 404 on Dec 3 and the
+  // card kept last season's report): the club's line for today, its numbers and each zone's trails, with the read time,
+  // the pass prices' check date and the club's buy links.
+  if (sport === "ski") {
+    await step(p, sport, "Snowmobile club: conditions by trail, pass prices and buy links", async () => {
+      const pg = await p.ctx.newPage(), t0 = Date.now();
+      const z = { today: "Test trailhead line", open: 3, total: 13, groomed24km: 12.5, last: "Dec 12, 6:10 a.m.", zones: [{ n: "Test Bowl", km: 10.7, open: 2, total: 7, trails: [{ n: "TB1 Main", km: 6.13, st: "Open", last: "Dec 12" }] }] };
+      await pg.route(/\/data\/grooming\.json/, (r) => r.fulfill({ contentType: "application/json", body: JSON.stringify({ reports: { pmsc: { fetchedAt: new Date(t0 - 36e5).toISOString(), changedAt: new Date(t0 - 36e5).toISOString(), text: "Today: Test trailhead line", date: "", z } } }) }));
+      try {
+        await pg.goto(SITE + "index.html", { waitUntil: "domcontentloaded", timeout: 60_000 });
+        await pg.waitForFunction(() => window.tfSki && document.body.classList.contains("sport-ski"), null, { timeout: 30_000 });
+        const t = await pg.evaluate(async () => {
+          const W = (ms) => new Promise((r) => setTimeout(r, ms)), x = document.querySelector('#layersMenu input.sk-sw[data-k="club"]');
+          if (x && !x.checked) x.click();
+          for (let i = 0; i < 40 && !document.querySelector("#sb-pmsc .sb-z"); i++) await W(200);
+          const el = document.getElementById("sb-pmsc");
+          return el ? { text: el.textContent, buy: el.querySelectorAll(".sb-buy a").length } : { text: "", buy: 0 };
+        });
+        const s = t.text.replace(/\s+/g, " ");
+        if (!/Test trailhead line/.test(s) || !/open 3 of 13/.test(s) || !/Test Bowl: 2 of 7 open/.test(s) || !/TB1 Main/.test(s) || !/read today/.test(s) || !/prices checked/.test(s) || t.buy < 1 || /\b(undefined|NaN|null)\b/.test(s))
+          throw new Error(`the club's card reads: ${s.slice(0, 240)} (buy links: ${t.buy})`);
+      } finally { await pg.close().catch(() => {}); }
+    }, 300);
+  }
+
   // Avalanche audit 2026-12-11: in French the card's band chips read "Haut" for High (the general list's river word,
   // not Avalanche Canada's "Élevé"), and problem names and "Early season" weren't Avalanche Canada's own French. A
   // forecast with High, Considerable and an Early season band, read in French: each chip in Avalanche Canada's words.

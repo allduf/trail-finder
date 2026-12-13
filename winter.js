@@ -686,6 +686,16 @@ body:not(.sport-ski) details.legend.sk-key { display: none !important; }
 #skiPane .sb-club { border-top: 1px solid var(--line); padding-top: 8px; margin-top: 8px; display: flex; flex-direction: column; gap: 3px; font-size: .82rem; }
 #skiPane .sb-club b { font-size: .9rem; }
 #skiPane .sb-areas, #skiPane .sb-when { color: var(--muted); }
+#skiPane .sb-z { display: grid; gap: 4px; background: var(--chip); border-radius: 8px; padding: 6px 8px; }
+#skiPane .sb-z .sb-today { font-weight: 600; }
+#skiPane .sb-z .sb-nums { display: flex; flex-wrap: wrap; gap: 4px 12px; color: var(--muted); }
+#skiPane .sb-z .sb-nums b { color: var(--fg); font-size: .82rem; }
+#skiPane .sb-z details summary { cursor: pointer; }
+#skiPane .sb-z table { width: 100%; border-collapse: collapse; margin: 4px 0 2px; font-size: .78rem; }
+#skiPane .sb-z td { padding: 2px 8px 2px 0; border-top: 1px solid var(--line); vertical-align: top; }
+#skiPane .sb-z td:nth-child(2) { white-space: nowrap; }
+#skiPane .sb-buy { display: flex; flex-wrap: wrap; gap: 6px; }
+#skiPane .sb-buy a { display: inline-flex; align-items: center; min-height: 32px; padding: 4px 10px; border-radius: 999px; border: 1px solid var(--line); font-weight: 600; text-decoration: none; }
 #skiPane .sb-rep { white-space: pre-line; background: var(--chip); border-radius: 8px; padding: 6px 8px; max-height: 9em; overflow: auto; }
 #skiPane .sb-links { display: flex; flex-wrap: wrap; gap: 4px 12px; }
 #skiPane .sb-club.on { outline: 2px solid #ffe14d; outline-offset: 4px; border-radius: 4px; }
@@ -4979,6 +4989,14 @@ body:not(.sport-ski) details.legend.sk-key { display: none !important; }
     if (el) el.scrollIntoView({ block: "nearest", behavior: "smooth" });
   }
   const link = (u, t) => (u ? `<a href="${esc(u)}" target="_blank" rel="noopener">${esc(t)}</a>` : "");
+  // A club page read by trail (scripts/build-winter.mjs zonesReport: Powder Mountain's conditions page): the club's own
+  // line for today, its numbers, and each zone with its trails folded (tester via alex 2026-12-13: "grooming status").
+  const kmTxt = (k) => (k == null ? "" : window.tfUnits && window.tfUnits.imp() ? window.tfUnits.km(k) : `${k} km`);
+  function zonesHtml(z) {
+    const nums = [z.open != null && z.total ? `<span>Trails the club lists as open <b>${z.open} of ${z.total}</b></span>` : "", z.groomed24km != null ? `<span>Groomed in 24 h <b>${esc(kmTxt(z.groomed24km))}</b></span>` : "", z.last ? `<span>Last groomed <b>${esc(z.last)}</b></span>` : ""].filter(Boolean).join("");
+    return `<div class="sb-z">${z.today ? `<span class="sb-today">${esc(z.today)}</span>` : ""}${nums ? `<div class="sb-nums">${nums}</div>` : ""}
+      ${(z.zones || []).map((x) => `<details><summary><span>${esc(x.n)}</span>: <span>${x.open} of ${x.total} open</span> <span class="sb-when">(${esc(kmTxt(x.km))})</span></summary><table>${(x.trails || []).map((t) => `<tr><td>${esc(t.n)}</td><td>${esc(kmTxt(t.km))}</td><td>${esc(t.st)}</td><td>${esc(t.last)}</td></tr>`).join("")}</table></details>`).join("")}</div>`;
+  }
   function renderClubs() {
     const card = $("sbCard");
     card.hidden = !(clubs && clubs.length && shown.has("club"));
@@ -4989,13 +5007,14 @@ body:not(.sport-ski) details.legend.sk-key { display: none !important; }
       const got = rep && rep.text;
       // Skiing bug hunt 2026-12-10: a club page the nightly job can no longer read (rep.error) kept its old report as if current.
       const status = got
-        ? `<span class="sb-when">Grooming report${rep.date ? ` dated ${esc(rep.date)}` : ""}, read ${esc(when(rep.fetchedAt))}${rep.changedAt ? `, last changed ${esc(when(rep.changedAt))}` : ""}</span>${rep.error ? `<span class="sb-when">The club's page couldn't be read on the latest try: the newest report may be on their page.</span>` : ""}<div class="sb-rep">${esc(rep.text)}</div>`
+        ? `<span class="sb-when">Grooming report${rep.date ? ` dated ${esc(rep.date)}` : ""}, read ${esc(when(rep.fetchedAt))}${rep.changedAt ? `, last changed ${esc(when(rep.changedAt))}` : ""}</span>${rep.error ? `<span class="sb-when">The club's page couldn't be read on the latest try: the newest report may be on their page.</span>` : ""}${rep.z ? zonesHtml(rep.z) : `<div class="sb-rep">${esc(rep.text)}</div>`}`
         : `<span class="sb-when">${esc(r.note || "The club's grooming updates aren't on a page this site can read: open the link.")}</span>`;
       return `<div class="sb-club${clubOn === c ? " on" : ""}" id="sb-${esc(c.id)}"><b>${esc(c.name)}</b>
         ${c.town ? `<span class="sb-areas">${esc(c.town)}</span>` : ""}
         ${(c.areas || []).map((a) => `<span><a href="#" class="sb-area" data-c="${esc(c.id)}" data-lat="${a.lat}" data-lon="${a.lon}">${esc(a.name)}</a>${a.note ? `: ${esc(a.note)}` : ""}</span>`).join("")}
         ${status}
-        ${c.pass ? `<span>Trail pass: ${esc(c.pass)}</span>` : ""}
+        ${c.pass ? `<span>Trail pass: ${esc(c.pass)}${c.passAt ? ` <span class="sb-when">(${c.passUrl ? link(c.passUrl, "club's page") : "club's page"}, <span>prices checked ${esc(when(c.passAt))}</span>)</span>` : ""}</span>` : ""}
+        ${(c.buy || []).length ? `<div class="sb-buy">${c.buy.map((b) => link(b.url, b.label)).join("")}</div>` : ""}
         <div class="sb-links">${link(r.url, r.label || "Grooming report")}${(c.maps || []).map((m) => link(m.url, m.label || "Trail map")).join("")}${link(c.web, "Website")}</div></div>`;
     }).join("") + (clubLinks.length ? `<div class="sb-club"><b>For the whole region</b><div class="sb-links">${clubLinks.map((l) => link(l.url, l.label)).join("")}</div></div>` : "") + `<p class="sk-fine">Pins are the staging areas, placed roughly. Reports are the clubs' own posts.</p>`;
     $("sbBody").querySelectorAll(".sb-area").forEach((el) => el.addEventListener("click", (e) => {

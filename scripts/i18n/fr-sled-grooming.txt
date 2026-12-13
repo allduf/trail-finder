@@ -1,0 +1,14 @@
+# Skiing: snowmobile club conditions read by trail (winter.js zonesHtml, 2026-12-13)
+Trails the club lists as open ||| Sentiers que le club indique ouverts
+Groomed in 24 h ||| Damé en 24 h
+Last groomed ||| Dernier damage
+Buy a day pass ||| Acheter un droit d'accès d'un jour
+Buy a season pass ||| Acheter un abonnement de saison
+Conditions and grooming ||| Conditions et damage
+Live grooming map ||| Carte du damage en direct
+club's page ||| page du club
+Not groomed this season ||| Pas damé cette saison
+not yet this season ||| pas encore cette saison
+Maps and safety ||| Cartes et sécurité
+Webcams ||| Webcaméras
+Powder Mountain's conditions page now shows in Skiing's Snowmobile view, trail by trail, with its day and season pass prices and links to buy them from the club. ||| La page des conditions de Powder Mountain s'affiche maintenant dans la vue Motoneige du ski, sentier par sentier, avec les prix des droits d'accès d'un jour et des abonnements de saison et les liens pour les acheter auprès du club.

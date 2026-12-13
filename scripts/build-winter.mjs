@@ -1059,6 +1059,37 @@ async function probe(url) {
     log(`    probe ${url}: HTTP ${res.status}, ${body.length} bytes, robots ${ok ? "ok" : "DISALLOWED"}, ${hits.length ? "mentions: " + hits.join(" | ") : "no grooming mentions"}; text: ${JSON.stringify(htmlText(body).slice(0, 600))}`);
   } catch (e) { log(`    probe ${url}: ${e.message}`); }
 }
+// A club page laid out by trail (r.layout "zones": Powder Mountain's sledwhistler.com since its new site, 2026-12): the
+// club's "Today" line, open trails, km groomed in 24 h, last groomed, and each zone with its trails (distance, status,
+// last groomed), as the club gives them (live from its groomers' reports on SledPulse). One line per text piece.
+function zonesReport(body) {
+  const L = body.replace(/<(script|style|noscript|svg)\b[\s\S]*?<\/\1>/gi, " ").replace(/<[^>]+>/g, "\n").replace(/&nbsp;/g, " ").replace(/&amp;/g, "&")
+    .replace(/&#x27;|&#0?39;|&rsquo;/g, "'").replace(/&quot;/g, '"').replace(/&#(\d+);/g, (_, n) => String.fromCharCode(+n))
+    .split("\n").map((x) => x.replace(/\s+/g, " ").trim()).filter(Boolean);
+  const after = (k, n = 1) => { const i = L.indexOf(k); return i < 0 ? "" : L[i + n] || ""; };
+  const num = (x) => (/^-?[\d.]+$/.test(x) ? +x : null);
+  const out = { today: after("Today:"), open: num(after("Open trails")), total: num((after("Open trails", 2).match(/of (\d+)/) || [])[1] || ""),
+    groomed24km: num(after("Groomed, 24 h")), last: "", zones: [] };
+  // "Last groomed" shows twice (the top box, "--" when none, then the trail list's "not yet this season"): the first real one.
+  L.forEach((x, i) => { if (x === "Last groomed" && !out.last && L[i + 1] && L[i + 1] !== "--" && L[i + 1] !== "Trail") out.last = L[i + 1]; });
+  // Zones: a name, then "<n>", "trail(s)", "·", "<km>", "km", "·", "<a> of <b> open", then the table head and its rows.
+  const start = L.indexOf("Zone by zone");
+  for (let i = Math.max(0, start); i < L.length - 8; i++) {
+    if (!/^trails?$/.test(L[i + 2]) || !/^\d+$/.test(L[i + 1])) continue;
+    const m = /^(\d+) of (\d+) open$/.exec(L[i + 7] || "");
+    if (!m) continue;
+    const z = { n: L[i], km: num(L[i + 4]), open: +m[1], total: +m[2], trails: [] };
+    let j = i + 8;
+    if (L[j] === "Trail") j += 4;   // the table head: Trail, Distance, Status, Last groomed
+    while (j + 4 < L.length && L[j + 2] === "km" && num(L[j + 1]) != null) { z.trails.push({ n: L[j], km: num(L[j + 1]), st: L[j + 3], last: L[j + 4] }); j += 5; }
+    out.zones.push(z);
+    i = j - 1;
+  }
+  if (!out.zones.length && out.open == null) return null;
+  const lines = [out.today && `Today: ${out.today}`, out.open != null && `Open trails: ${out.open} of ${out.total}`, out.groomed24km != null && `Groomed in the last 24 h: ${out.groomed24km} km`,
+    `Last groomed: ${out.last || "not given"}`, ...out.zones.map((z) => `${z.n}: ${z.open} of ${z.total} trails open (${z.km} km)`)].filter(Boolean);
+  return { z: out, text: lines.join("\n") };
+}
 async function buildGrooming() {
   const list = readJson("snowmobile-clubs.json")?.clubs || [];
   const old = readJson("grooming.json")?.reports || {};
@@ -1078,10 +1109,12 @@ async function buildGrooming() {
       const res = await fetch(r.url, { headers: { "User-Agent": UA, Accept: "text/html,application/json,*/*" }, signal: AbortSignal.timeout(60000) });
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
       const body = await res.text();
-      const part = reportPart(htmlText(body), r);
+      const zr = r.layout === "zones" ? zonesReport(body) : null;
+      if (r.layout === "zones" && !zr) throw new Error(`the club's trail table wasn't found on the page (${body.length} bytes)`);
+      const part = zr ? zr.text : reportPart(htmlText(body), r);
       if (!part) throw new Error(`no grooming report found on the page (${body.length} bytes)`);
-      const date = (part.match(DATE_RE) || [])[0] || "";
-      reports[c.id] = { url: r.url, fetchedAt: builtAt, text: part, date, changedAt: prev.text === part ? prev.changedAt || builtAt : builtAt };
+      const date = zr ? "" : (part.match(DATE_RE) || [])[0] || "";
+      reports[c.id] = { url: r.url, fetchedAt: builtAt, text: part, date, changedAt: prev.text === part ? prev.changedAt || builtAt : builtAt, ...(zr ? { z: zr.z } : {}) };
       log(`  ${c.name}: ${part.length} characters${date ? `, dated ${date}` : ""}: ${JSON.stringify(part.slice(0, 200))}`);
     } catch (e) {
       log(`  ${c.name}: ${e.message}${prev.text ? "; keeping the last report" : ""}`);

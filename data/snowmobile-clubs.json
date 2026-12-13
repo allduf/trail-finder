@@ -15,32 +15,31 @@
    "id": "pmsc",
    "name": "Powder Mountain Snowmobile Club",
    "town": "Whistler",
-   "web": "https://www.powdermountainsnowmobileclub.com/",
+   "web": "https://www.sledwhistler.com/",
    "areas": [
     {
      "name": "Brandywine snowmobile trail and bowls",
      "lat": 50.075,
      "lon": -123.12,
      "radiusKm": 20,
-     "note": "Booth at the trailhead at the end of the parking lot, at the Callaghan Valley turn-off on Hwy 99. About 9 km groomed (Rec Sites and Trails REC6902)."
+     "note": "Booth at the trailhead at the end of the parking lot, at the Callaghan Valley turn-off on Hwy 99. About 26 km of club trails in 4 zones: Base (4 Corners), Brandywine Bowl, Chocolate Bowl and Metal Dome (club's conditions page, 2026-12)."
     }
    ],
-   "pass": "$30 + GST per sled per day ($5 off with another BCSF club card); passengers and under-16s with a parent free; season passes sold on the website",
+   "pass": "Day trail pass $30 + GST per sled (buy online or pay at the booth; $5 off with another BCSF club card; passengers need a pass but ride free; under-16s with a parent free). Season pass $300 + GST per person, BCSF membership included, online only (2026/27).",
    "report": {
-    "url": "https://www.powdermountainsnowmobileclub.com/grooming-report/",
-    "label": "Grooming report",
+    "url": "https://www.sledwhistler.com/grooming-report",
+    "label": "Conditions and grooming",
     "auto": true,
-    "note": "The club posts its grooming report on its website.",
-    "start": "\\nGrooming Report\\n",
-    "end": "Our Sponsors"
+    "layout": "zones",
+    "note": "The club posts trail status and grooming, live from its groomers' reports."
    },
    "maps": [
     {
-     "url": "https://sledpulse.com/ski-areas/CA/BC/Powder-Mountain-Snowmobile-Club",
-     "label": "Live grooming map (Sled Pulse)"
+     "url": "https://www.sledwhistler.com/grooming-report#map",
+     "label": "Live grooming map"
     },
     {
-     "url": "https://www.powdermountainsnowmobileclub.com/maps-safety/",
+     "url": "https://www.sledwhistler.com/maps-safety",
      "label": "Maps and safety"
     },
     {
@@ -48,13 +47,25 @@
      "label": "Rec Sites and Trails page"
     },
     {
-     "url": "https://pmsccams.com/Home/Index",
+     "url": "https://www.sledwhistler.com/grooming-report#cams",
      "label": "Webcams"
     }
    ],
    "check": [
-    "https://www.powdermountainsnowmobileclub.com/"
-   ]
+    "https://www.sledwhistler.com/"
+   ],
+   "buy": [
+    {
+     "url": "https://app.amilia.com/store/en/powder-mountain-snowmobile-club/shop/programs/calendar/91974?view=month&scrollToCalendar=true",
+     "label": "Buy a day pass"
+    },
+    {
+     "url": "https://app.amilia.com/store/en/powder-mountain-snowmobile-club/shop/programs/91973",
+     "label": "Buy a season pass"
+    }
+   ],
+   "passAt": "2026-12-13",
+   "passUrl": "https://www.sledwhistler.com/tickets-passes"
   },
   {
    "id": "btsc",
