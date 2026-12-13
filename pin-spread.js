@@ -200,7 +200,9 @@
       for (const i of rest) want[i] = { hide: true };
       if (open.length) {
         const half = (items[open[0]].w + GROUP * (items.room || 1)) / 4 + GAP / 2;
-        open.forEach((i) => { want[i] = { shift: { dx: g.x - half - items[i].x, dy: g.y - items[i].y }, near: true }; });
+        // (two or more open pins, as a saved tour's lifts: in a row to the left, none on top of another)
+        let edge = g.x - half + items[open[0]].w / 2;
+        open.forEach((i) => { const w = items[i].w; edge -= w; want[i] = { shift: { dx: edge + w / 2 - items[i].x, dy: g.y - items[i].y }, near: true }; edge -= GAP; });
         if (rest.length < 2) { rest.forEach((i) => { want[i] = { shift: { dx: g.x + half - items[i].x, dy: g.y - items[i].y }, near: true }; }); continue; }
         g.x += half; g.n = rest.length; g.members = rest;
       }

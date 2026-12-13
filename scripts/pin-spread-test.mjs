@@ -28,10 +28,15 @@ export async function pinSpreadProbe() {
   const A = dot(at(-100, -150), "Pair A"), B = html(at(-97, -150), "Pair B"), lone = dot(at(0, 260), "Lone");
   const sameAt = at(-90, 140), four = [dot(sameAt, "S1"), html(sameAt, "S2"), dot(sameAt, "S3"), html(sameAt, "S4")];
   const three = [dot(at(90, 20), "Z1"), html(at(92, 21), "Z2"), dot(at(89, 19), "Z3")];
+  // Two open pins in a group of three (a saved tour's lifts, 2026-12-13: "7th Heaven" and "Glacier Express" stacked)
+  const openDot = (ll, title) => { const m = window.tfPinDot(ll, { icon: "sled", c: "#c2255c", side: 18, title, on: true }); m.on("click", () => {}); lay.addLayer(m); mk.push(m); return m; };
+  const opens = [openDot(at(100, -260), "O1"), openDot(at(102, -259), "O2")];
+  dot(at(101, -261), "O3");
   const wait = (ms) => new Promise((r) => setTimeout(r, ms));
   PS.run(); await wait(120); PS.run();
   const cp = (l) => map.latLngToContainerPoint(PS.spot(l));
   const pa = cp(A), pb = cp(B), groups = [];
+  const o1 = cp(opens[0]), o2 = cp(opens[1]);
   // (only the stand-ins' groups: real pins around them may group too)
   const ours = (l) => { const b = l.options.tfGroup, a = sameAt, z = at(90, 20); return b && [a, z].some((q) => q.lat >= b[0] - 1e-4 && q.lat <= b[2] + 1e-4 && q.lng >= b[1] - 1e-4 && q.lng <= b[3] + 1e-4); };
   map.eachLayer((l) => { if (l.options && l.options.tfGroupPin && ours(l)) groups.push(l); });
@@ -39,6 +44,7 @@ export async function pinSpreadProbe() {
   const out = {
     side: lone.options.side, hitOk: !!(lone._point && lone._containsPoint(lone._point.add([19, 19]))),
     pair: { dx: pb.x - pa.x, dy: pb.y - pa.y, ground: A.getLatLng().equals(at(-100, -150), 1e-9), aShift: !!A._tfShift, bShift: !!B._tfShift },
+    openGap: Math.max(Math.abs(o1.x - o2.x), Math.abs(o1.y - o2.y)),
     hidden: four.filter((l) => PS.hidden(l)).length + three.filter((l) => PS.hidden(l)).length, groups: groups.map(label).sort(),
   };
   // Native 3D open: the pair gets more room.
@@ -90,6 +96,7 @@ export function pinSpreadProblems(r) {
   if (!(r.zoomed >= 1)) p.push("a tap on the group's pin didn't zoom in");
   else if (!r.apart) p.push("zoomed in from a group's pin, its pins are still grouped");
   if (r.ringHidden) p.push(`a tap on the pin of four on one spot left ${r.ringHidden} hidden (they open in a ring)`);
+  if (!(r.openGap >= 28)) p.push(`two open pins in one group sit on top of each other (${Math.round(r.openGap)} px apart)`);
   if (!(r.ringGap >= 28)) p.push(`pins opened in a ring still touch (${Math.round(r.ringGap)} px apart)`);
   if (!/rgba\(0, 0, 0, 0\.[4-9]\d*\) 0px 0px 0px 1\.5px/.test(r.htmlRing || "")) p.push(`an html pin has no dark ring round its white edge (box-shadow: ${r.htmlRing || "none"})`);
   if (!r.canvasRing || r.canvasRing.a < 120 || r.canvasRing.dark > 60) p.push(`a canvas pin has no dark ring round its white edge (${JSON.stringify(r.canvasRing || null)})`);

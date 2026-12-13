@@ -4165,6 +4165,7 @@
       }
     };
     let pinIds = 0;
+    window.tf3dUnclutter = unclutter;   // (the phone test's pins check lays the pins out once more before it reads them)
     // While the map moves, about 4 times a second (pins move with it); once more when it stops.
     gl.on("render", () => { if (!unclutterT) unclutterT = setTimeout(unclutter, Math.max(0, 250 - (performance.now() - unclutterAt))); });
     gl.on("idle", () => { clearTimeout(unclutterT); unclutter(); });
