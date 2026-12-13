@@ -345,6 +345,9 @@ body.sport-alt #status, body.sport-alt #debug, body.sport-alt #list, body.sport-
 body.sport-alt details.legend, body.sport-alt #searchArea { display: none !important; }
 body:not(.sport-ski) #avyBtn, body:not(.sport-ski) #skiPane { display: none !important; }
 html body #skNow.sk-now-day:not([hidden])::before { content: none; }
+/* The full Avalanche card sits at the top of the pane, so its one-line summary isn't shown there too (alex 2026-12-12:
+   "we see avalache twice", picked the full card at the top). It is still filled: the map's peek line on phones copies it. */
+html body #skiPane #skNow { display: none !important; }
 #skiPane { display: flex; flex-direction: column; gap: 12px; font-size: .9rem; }
 #skiPane .sk-hint { color: var(--muted); margin: 0; font-size: .85rem; }
 #skiPane .sk-hint.sk-up { margin: 4px 0 2px; line-height: 1.35; }
@@ -609,7 +612,6 @@ body:not(.sport-ski) .lm-ski { display: none !important; }
 #skiPane .av-top h3 { font-size: .95rem; }
 #skiPane .av-where { color: var(--muted); font-size: .78rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 #skiPane .av-line { margin: 0; font-size: .85rem; }
-#skiPane .av-card.av-dup .av-line { display: none; }
 #skiPane .av-bands { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; }
 #skiPane .av-band { background: var(--c); color: var(--t); border-radius: 8px; padding: 6px 4px; text-align: center; display: flex; flex-direction: column; gap: 1px; min-width: 0; }
 #skiPane .av-band b { font-size: .8rem; line-height: 1.15; overflow-wrap: break-word; hyphens: auto; }
@@ -853,6 +855,7 @@ body:not(.sport-ski) details.legend.sk-key { display: none !important; }
     <form class="sk-findform" id="skFindForm" role="search"><div class="ps-row"><input type="search" class="sk-find" id="skFind" placeholder="Search or ask a question" aria-label="Search a route, hut, resort, freeride line or place, or ask in plain words" autocomplete="off" spellcheck="false" enterkeyhint="search"><button type="submit" class="ps-go">Search</button></div></form>
     <p class="ps-msg" id="skPlaceMsg" role="status"></p><ul class="ps-hits" id="skPlaces" aria-label="Search results"></ul>
     <button type="button" class="sk-now" id="skNow" hidden></button>
+    <div class="av-card sk-card" id="avCard" hidden></div>
     <div class="sk-acts"><button type="button" class="sk-act" id="skPlanBtn">✎ Plan a tour</button><button type="button" class="sk-act" id="skRecBtn">▶ Record a tour</button><button type="button" class="sk-act" id="skSaveBtn" title="Save a point on the map with a name, a description and a photo">📍 Save a point</button><button type="button" class="sk-act" id="skNewBtn" hidden>＋ Plan a new tour</button><button type="button" class="sk-act" id="skToursBtn" hidden>📂 Saved tours</button></div>
     <div class="sk-explore" id="skExplore" role="group" aria-label="Explore"></div>
     <div class="sk-slopekey" id="skSlopeKey" hidden></div>
@@ -862,7 +865,6 @@ body:not(.sport-ski) details.legend.sk-key { display: none !important; }
     <div class="sk-card sk-spot" id="skSpot" hidden></div>
     <div class="sk-card" id="skStation" hidden></div>
     <div class="sk-card" id="skDetail" hidden></div>
-    <div class="av-card sk-card" id="avCard" hidden></div>
     <details class="sk-card" id="sbCard" hidden><summary id="sbSum">Snowmobile clubs and grooming</summary><div id="sbBody"></div></details>
     <div class="sk-listwrap" hidden>
       <div class="sk-tabs" id="skTabs" role="tablist" aria-label="List"><button type="button" role="tab" data-tab="routes">Routes</button><button type="button" role="tab" data-tab="huts">Huts</button></div>
@@ -1438,8 +1440,14 @@ body:not(.sport-ski) details.legend.sk-key { display: none !important; }
       r.layers = routeLayers(r);
       r.layers.forEach((l) => skiLayer.addLayer(l));
     }
+    hutDots = new Map();
+    // Each hut is a small house pin (line-icons.js tfPinDot; alex 2026-12-12, Japan in Skiing 3D: "why in japan i still
+    // see dot?", "it is not clear what it is"); the nearest get the big house pin instead (drawHutPins).
     if (shown.has("hut")) for (const h of ski.huts || []) {
-      const m = L.circleMarker([h.lat, h.lon], { renderer: skiRenderer, radius: selected === h ? 9 : 6, color: "#fff", weight: 2, fillColor: HUT.color, fillOpacity: 1, label: h.name || "", labelZoom: 12.5 });
+      const ll = [h.lat, h.lon], o = { renderer: skiRenderer, label: h.name || "", labelZoom: 12.5, title: h.name || KIND[h.kind] || "Hut", tfSub: "Hut or cabin" };
+      const m = window.tfPinDot ? window.tfPinDot(ll, Object.assign(o, { icon: "hut", c: HUT.color, side: selected === h ? 20 : 16, on: selected === h }))
+        : L.circleMarker(ll, Object.assign(o, { radius: selected === h ? 9 : 6, color: "#fff", weight: 2, fillColor: HUT.color, fillOpacity: 1 }));
+      hutDots.set(h, m);
       m.bindTooltip(esc(h.name || "Hut"));
       m.on("click", (e) => tap(e, h));
       hutLayer.addLayer(m);
@@ -1475,6 +1483,7 @@ body:not(.sport-ski) details.legend.sk-key { display: none !important; }
   // over the webcam pins: Kees and Claire Hut's small dot was hidden under the Russet Lake webcam (alex 2026-10-30,
   // "There is huts missing!"). The dots stay under them (3D names and taps, and zoomed out).
   const HUT_PIN_ZOOM = 10, HUT_PIN_MAX = 80;
+  let hutDots = new Map();   // hut -> its small pin (drawSki)
   const hutPins = L.layerGroup();
   let hutGl = [];
   const HOUSE = `<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 1.5 1 7.6l1 1.2 1-.9V14.5h4v-4h2v4h4V7.9l1 .9 1-1.2z"/></svg>`;
@@ -1483,11 +1492,26 @@ body:not(.sport-ski) details.legend.sk-key { display: none !important; }
   function drawHutPins() {
     hutPins.clearLayers();
     hutGl.forEach((m) => m.remove()); hutGl = [];
-    if (sport !== "ski" || !ski || !shown.has("hut") || map.getZoom() < HUT_PIN_ZOOM) return;
+    // A hut with its big house pin hides its small one, so it never shows twice (CLAUDE.md: no doubles on screen).
+    const big = new Set();
+    const hideSmall = () => {
+      let changed = false;
+      hutDots.forEach((m, h) => {
+        const hide = big.has(h), o = m.options;
+        if (!o.pin3d || !!o.tfHidden === hide) return;
+        o.tfHidden = hide; o.opacity = o.fillOpacity = hide ? 0 : 1; changed = true;
+        m.redraw();
+      });
+      // (straight to the 3D map's pins, without copying every route line again as a restyle would)
+      if (changed && window.tf3dPins) window.tf3dPins();
+    };
+    if (sport !== "ski" || !ski || !shown.has("hut") || map.getZoom() < HUT_PIN_ZOOM) { hideSmall(); return; }
     // (the whole ground a tilted 3D map shows, on the computer and in native 3D alike, index.html tfSeen)
     const c = map.getCenter(), box = window.tfSeen ? window.tfSeen(0.2) : map.getBounds().pad(0.2), gl = window.trailMap3d;
     const near = (ski.huts || []).filter((h) => box.contains([h.lat, h.lon]))
       .map((h) => ({ h, d: map.distance(c, [h.lat, h.lon]) })).sort((a, b) => a.d - b.d).slice(0, HUT_PIN_MAX);
+    near.forEach(({ h }) => big.add(h));
+    hideSmall();
     for (const { h } of near) {
       const label = h.name || KIND[h.kind] || "Hut";
       const m = L.marker([h.lat, h.lon], { icon: L.divIcon({ className: "", html: hutPin(h), iconSize: [26, 32], iconAnchor: [13, 32] }), title: label, zIndexOffset: 1000 });
@@ -1628,7 +1652,7 @@ body:not(.sport-ski) details.legend.sk-key { display: none !important; }
     const line = (t) => `<li><span class="sk-kic"><i style="background:${t.dashArray ? `repeating-linear-gradient(90deg, ${t.color} 0 6px, transparent 6px 10px)` : t.color}"></i></span>${esc(t.label)}</li>`;
     const pin = (c, ic, label) => `<li><span class="sk-kic"><span class="sk-pin" style="background:${c}">${ic}</span></span>${esc(label)}</li>`;
     ul.innerHTML = Object.keys(TYPES).filter((k) => typeOn(k)).map((k) => line(TYPES[k])).join("")
-      + (shown.has("hut") ? `<li><span class="sk-kic"><span class="sk-kdot" style="background:${HUT.color}"></span></span>Huts, cabins and shelters (brown dots; brown house pins when zoomed in, “Book” when they must be booked ahead)</li>` : "")
+      + (shown.has("hut") ? `<li><span class="sk-kic">${window.tfPin ? window.tfPin("hut", { c: HUT.color, size: "sm" }) : `<span class="sk-kdot" style="background:${HUT.color}"></span>`}</span>Huts, cabins and shelters (small brown pins; big house pins when zoomed in, “Book” when they must be booked ahead)</li>` : "")
       + (shown.has("park") ? `<li><span class="sk-kic"><span class="sk-pin park" style="background:${PARK.color}">${pLetter()}</span></span>Trailhead parking</li>` : "")
       + (shown.has("tour") ? pin(START.color, "⛷", "Start of a camptocamp ski route") : "")
       + (shown.has("club") ? pin(CLUB.color, "❄", CLUB.label) : "")
@@ -5569,7 +5593,7 @@ body:not(.sport-ski) details.legend.sk-key { display: none !important; }
     $("avMore").addEventListener("toggle", (e) => { avMore = e.currentTarget.open; });
     bindEx();
   }
-  // Today's line at the top of the Routes tab (and on the map's sheet): the avalanche card in one line, a tap opens it.
+  // The avalanche card in one line, for the map's peek line on phones (hidden in the pane, where the full card is on top).
   function syncNow() {
     const card = $("avCard"), b = $("skNow");
     if (!b) return;
@@ -5589,8 +5613,6 @@ body:not(.sport-ski) details.legend.sk-key { display: none !important; }
     // Another day's ratings: the box's "Today" heading goes, the line names the day (Skiing review 2026-12-01: "TODAY /
     // Avalanche · Wednesday" once Wednesday was picked).
     b.classList.toggle("sk-now-day", !!(dayT && bands.length));
-    // The one-line card (early season, no forecast...) says the same as the line on top: said once (alex's recording 2026-11-05).
-    card.classList.toggle("av-dup", !!(html && !bands.length && line && !/\.\s/.test(line.textContent.trim())));
   }
   new MutationObserver(syncNow).observe($("avCard"), { childList: true, subtree: true, attributes: true, attributeFilter: ["hidden"] });
   $("skNow").addEventListener("click", () => { const c = $("avCard"); if (!c.hidden && window.tfPanelScrollTo) window.tfPanelScrollTo(c); });
@@ -7019,7 +7041,7 @@ body:not(.sport-ski) details.legend.sk-key { display: none !important; }
       }
       const band = (b) => ({ r: d[b] || 0, label: bandLabel(d, b), color: DANGER[d[b] || 0].color });
       // until: when the bulletin runs out, so the card can take the ratings off then (today.js, also with no signal).
-      return { ...w, area: f.title || a.name, owner: f.owner || "Avalanche Canada", url: f.url || "https://avalanche.ca/map", stale: !!avyStale(f),
+      return { ...w, area: f.title || a.name, owner: f.owner || "Avalanche Canada", url: f.url || "https://avalanche.ca/map", stale: !!avyStale(f), issued: f.issued || null,
         until: f.validUntil ? Date.parse(f.validUntil) || null : null, bands: BANDS.map(([b, name]) => ({ b, name, ...band(b) })) };
     },
     // slackcountry.js: today's danger at a line's top, for its go/caution light (null until the forecast is loaded, and
@@ -7298,6 +7320,9 @@ body:not(.sport-ski) details.legend.sk-key { display: none !important; }
       `<button type="button" role="radio" data-sport="${s}" aria-checked="false"><span aria-hidden="true">${line(SPORT_UI[s][0], 22)}</span>${SPORT_UI[s][1]}</button>`).join("") + `<div class="spm-head" hidden>All sports</div>`;
     tools.prepend(sportBtn, sportMenu);
     const setOpen = (open) => {
+      // The recent order again as it opens: the welcome can save the sports picked without a sport switch (the main one
+      // already showing), and no switch redrew the menu (simpler first minutes, 2026-12-12).
+      if (open) syncSportBtn();
       sportMenu.hidden = !open;
       sportBtn.setAttribute("aria-expanded", String(open));
       sportBtn.classList.toggle("open", open);

@@ -14,5 +14,8 @@ description: Use when adding or changing a Trail Finder feature that exists, or 
    `weather-check`; hunting logs and missions are shared by private link only.
 5. Decide the first-open default for each sport (on or off) and ask alex when unsure.
 6. Wording is liability-safe in English and French for every sport.
+6b. No screen shows the same information twice (the phone test's "twice on screen" check); each sport's most used
+   feature stays one tap from the map; a new look (pins, icons, colours, cards) reaches every sport and every region
+   (Canada, Japan, later ones) at once.
 7. Take phone screenshots for each sport that changed (`phone-screenshots`).
 8. Ship with `ship-change`. Tell alex which sports got it, which didn't, and why.

@@ -488,7 +488,10 @@ dialog.sp-dlg .sp-msg { min-height: 1.1em; font-size: .85rem; color: var(--muted
           kept: $("spfKept").value, date: $("spfCDate").value || localDay(new Date()), time: $("spfTime").value || "" };
         let cond = editing && editing.catch && editing.catch.cond;
         // The conditions only for a catch saved on the day (a catch logged later keeps none rather than wrong ones).
-        if (!cond && c.date === localDay(new Date()) && window.tfFish) {
+        // And only when its time, if one was given, is within 2 hours of now: the morning's fish logged at supper kept the
+        // evening's weather, light and tide (Fable Fishing hunt C6).
+        const nowish = !c.time || Math.abs(new Date(`${c.date}T${c.time}`).getTime() - Date.now()) < 2 * 3600e3;
+        if (!cond && nowish && c.date === localDay(new Date()) && window.tfFish) {
           $("spfMsg").textContent = "Saving… (reading the weather, moon, flow and tide)";
           cond = await Promise.race([window.tfFish.snapshot(p.lat, p.lon), new Promise((r) => setTimeout(() => r(null), 6000))]);
         }

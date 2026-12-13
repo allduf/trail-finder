@@ -244,6 +244,9 @@ body.sport-hunt dialog.sp-log .sp-bars i { background: ${COLOR}; }
     if (!link) return;
     const [text, title] = LINK[sportNow()];
     link.textContent = text; link.title = title;
+    // Adventure moto has My adventure rides in its own panel, next to Saved routes: not a second time in the header
+    // (alex 2026-12-12 picked the panel's button: never the same thing twice on one screen).
+    link.style.display = sportNow() === "moto" ? "none" : "";
   }
   if (link) link.addEventListener("click", (e) => {
     const sp = sportNow();

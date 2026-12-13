@@ -1,0 +1,1 @@
+Fishing: tide times are written in the tide station's own time zone. ||| Pêche : les heures des marées sont écrites dans le fuseau horaire de la station de marée.

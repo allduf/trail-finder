@@ -76,6 +76,7 @@
 .tdy .tdy-hd > b { font-size: 1rem; }
 .tdy .tdy-sum { color: var(--muted); font-size: .82rem; line-height: 1.35; }
 .tdy .tdy-sum b { color: var(--fg); font-weight: 700; }
+.tdy.open:not(.sum-only) .tdy-sum { display: none; }
 .tdy .tdy-chev { flex: none; transition: transform .15s; color: var(--muted); }
 .tdy.open .tdy-chev { transform: rotate(180deg); }
 .tdy .tdy-body { padding: 0 12px 12px; }
@@ -235,12 +236,13 @@
       .map((x) => ({ ...x, d: kmTo(from.ll, x.ll) })).sort((a, b) => a.d - b.d).slice(0, 5)
       .map(({ t, ll, d }) => ({ ll, name: t.n || "Tour", d, open: () => { if (t.bb) map.fitBounds([[t.bb[0], t.bb[1]], [t.bb[2], t.bb[3]]]); else map.setView(ll, 13); if (window.tfSki && window.tfSki.tours) window.tfSki.tours(); } }));
     const all = [from.ll, ...near.map((x) => x.ll), ...saved.map((x) => x.ll)];
+    const same = [];   // places in the same forecast area as here (named once under the top ratings)
     const avys = lite ? [] : await Promise.all(all.map(avyAt));   // the short line has no ratings: read them when the card opens
     // Up high only when it is above where you are (the ground under the main call, from Open-Meteo's terrain).
     const upOf = (s, u) => (u && u.s && !(s && s.w && Number.isFinite(s.w.elevation) && s.w.elevation >= u.hiM - 50) ? u : null);
     const snow = (s) => (s ? `New snow ${cm(s.snowPast)} in the last 24 h, ${cm(s.snowNext)} forecast in the next 24 h` : "");
     return {
-      near, saved, fish: false, up: upP,
+      near, saved, same, fish: false, up: upP,
       // The first bulletin on the card to run out: its ratings come off then (refreshIfOld).
       until: Math.min(Infinity, ...avys.filter((a) => a && a.bands && a.until).map((a) => a.until)),
       brief: (s, u) => ((u = upOf(s, u)) ? [["New snow up high, last 24 h", cm(u.s.snowPast)], ["Snow forecast up high, next 24 h", cm(u.s.snowNext)], ["High and low up high", `${deg(u.s.hi)} / ${deg(u.s.lo)}`]]
@@ -251,11 +253,12 @@
         + avyLine(avys[0])),
       why: (x, s, k) => snow(s),
       // A place with the same "no rating" reason as where you are: said once, at the top.
-      // Or in the same forecast area as where you are: one short line, the ratings are the ones at the top.
+      // Or in the same forecast area as where you are: nothing on its row; its name goes in "same", said once under the
+      // ratings at the top (2026-12-12: a line on every row was the same information again).
       extra: (x, s, k) => {
         const a = avys[k], h = avys[0];
         if (a && h && a.none && a.none === h.none) return "";
-        if (a && h && a.bands && h.bands && a.area === h.area && a.url === h.url) return `<small>Avalanche ratings: the same forecast area as at the top.</small>`;
+        if (a && h && a.bands && h.bands && a.area === h.area && a.url === h.url) { same.push(x.name); return ""; }
         return avyLine(a);
       },
       note: `New snow: a weather model's estimate where you are, up high and at the area or the tour's start, not a snow report. Avalanche ratings: ${(avys[0] && typeof avys[0].jp === "boolean" ? avys[0].jp : jpAt(from.ll)) ? "the Japan Avalanche Network" : "Avalanche Canada"}, exactly as given for today, by elevation band.`,
@@ -382,6 +385,9 @@
     const my = ++c.seq, el = c.el, q = (s) => el.querySelector(s);
     const go = (f) => { c.acts.push(f); return c.acts.length - 1; };
     q(".tdy-from").textContent = from.how === "you" ? "Where you are, and your saved places" : "The middle of the map, and your saved places";
+    // Open, the short line under the title is hidden: the top of the card shows the same numbers (alex 2026-12-12:
+    // never the same information twice on one screen). It shows when it is the only place a message is (sum-only).
+    el.classList.remove("sum-only"); q(".tdy-here").hidden = false;
     q(".tdy-sum").innerHTML = q(".tdy-here").innerHTML = `<span class="tdy-wait">Checking today's weather…</span>`;
     q(".tdy-near").innerHTML = q(".tdy-saved").innerHTML = `<li class="tdy-wait">Loading…</li>`;
     q(".tdy-notes").innerHTML = "";
@@ -392,7 +398,7 @@
     // sport is still the one picked.
     const retry = () => { if (!c.retried) { c.retried = true; setTimeout(() => { if (my === c.seq && sportNow() === sp) fill(sp, true); }, 45000); } };
     c.until = (S && S.until) || Infinity;
-    if (!S) { retry(); c.at = 0; q(".tdy-sum").innerHTML = q(".tdy-here").innerHTML = `<span class="tdy-wait">Today couldn't load. Try again in a minute.</span>`; q(".tdy-near").innerHTML = q(".tdy-saved").innerHTML = ""; return; }
+    if (!S) { retry(); c.at = 0; q(".tdy-sum").innerHTML = `<span class="tdy-wait">Today couldn't load. Try again in a minute.</span>`; q(".tdy-here").innerHTML = ""; q(".tdy-here").hidden = true; el.classList.add("sum-only"); q(".tdy-near").innerHTML = q(".tdy-saved").innerHTML = ""; return; }
     const places = full ? [from.ll, ...S.near.filter((x) => x.ll).map((x) => x.ll), ...S.saved.map((x) => x.ll)] : [from.ll];
     let wx = [], err = "", up = null;
     try { [wx, up] = await Promise.all([weather(places, S.fish, sp === "hike"), S.up || null]); } catch (e) { c.at = 0; err = navigator.onLine ? "The weather service is busy: try again in a minute." : "No signal: the weather needs a connection."; }
@@ -407,8 +413,12 @@
     const nearS = S.near.map((x) => (x.ll ? wx[k++] : null)), savedS = S.saved.map(() => wx[k++]);
     const here = S.here(wx[0], up) || "";
     // A weather error already shows in the line under the title: not a second time just below it.
+    // Places in the same avalanche forecast area as here: named once, under the ratings at the top, not a line on each
+    // place (2026-12-12: "Avalanche ratings: the same forecast area as at the top." showed on every row).
+    const same = S.same || [];
     q(".tdy-here").innerHTML = here;
     q(".tdy-here").hidden = !here;
+    el.classList.toggle("sum-only", !!err || !here);   // with no numbers, the line holds the list's heading, shown below
     // The avalanche line's index: 0 is here, then the near places, then the saved ones (ski only uses it).
     let ai = 1;
     const nearAi = S.near.map((x) => (x.ll ? ai++ : -1)), savedAi = S.saved.map(() => ai++);
@@ -416,6 +426,7 @@
       : `<li class="tdy-wait">${esc(S.nearEmpty || "Nothing found near here.")}</li>`;
     q(".tdy-saved").innerHTML = S.saved.length ? S.saved.map((x, i) => row(go(x.open), x.name, S.why(x, savedS[i], savedAi[i]), x.d, S.extra(x, savedS[i], savedAi[i]))).join("")
       : `<li class="tdy-wait">${esc(W.none)}</li>`;
+    if (same.length && here) q(".tdy-here").insertAdjacentHTML("beforeend", `<small class="tdy-same">The same forecast area covers ${esc([...new Set(same)].join(", "))}.</small>`);
     // The up-high call's own model check, only where it says something the main one doesn't (models that disagree).
     const wxNote = wx[0] && window.tfWx ? window.tfWx.noteHtml(wx[0].w, { cls: "tdy-note" }) : "";
     const upNote = up && up.s && window.tfWx ? window.tfWx.noteHtml(up.s.w, { cls: "tdy-note" }) : "";
