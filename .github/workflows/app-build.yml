@@ -4,10 +4,21 @@ name: TestFlight build check
 # site-data branch (scripts/app-build.mjs), then republish the website when it changed, so the iPhone app's
 # "New version" popup (app-update.js) appears as soon as a build reaches the Friends group (or alex, internal).
 # Uses the same Apple secrets as ios-app.yml.
+# Also right after "TestFlight Friends" (which runs once a new iPhone build is processed by Apple): GitHub runs the timer
+# far less often than asked (about twice a day on 2026-12-13), so the file sat on 322 while alex's TestFlight showed
+# 332, and the app didn't tell him (alex 2026-12-13). The timer stays for Apple's beta review, which lets Friends have
+# a build hours later.
 on:
+  workflow_run:
+    workflows: ["TestFlight Friends"]
+    types: [completed]
   schedule:
-    - cron: "41 * * * *"
+    - cron: "11,41 * * * *"
   workflow_dispatch:
+
+concurrency:
+  group: app-build-check
+  cancel-in-progress: false
 
 permissions:
   contents: write   # save the data file (site-data branch)

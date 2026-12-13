@@ -280,6 +280,9 @@ jobs:
     needs: slot
     if: github.event_name != 'pull_request' && !inputs.deep && !inputs.lag
     runs-on: ubuntu-latest
+    permissions:
+      contents: write   # data/android-build.json on the site-data branch
+      actions: write    # start the website publish
     timeout-minutes: 30
     defaults:
       run:
@@ -390,3 +393,17 @@ jobs:
           whatsNewDirectory: ${{ runner.temp }}/whatsnew
           track: alpha
           status: completed
+      # The app's "New version" card (app-update.js) reads this to tell Android testers on an older build (alex 2026-12-13:
+      # "The app should notify the user when they are not using the latest build"): saved to the site-data branch and
+      # the website published, only once Google Play took the build.
+      - name: Tell the app about this build
+        if: steps.play.outputs.ok == 'true'
+        working-directory: .
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BUILD: ${{ github.run_number }}
+        run: |
+          printf '{\n  "about": "Written by android-app.yml when a build is sent to the Google Play closed test (do not edit). app-update.js tells Android testers on an older build.",\n  "build": %s\n}\n' "$BUILD" > data/android-build.json
+          out=$(bash scripts/site-data.sh save "Android build number" data/android-build.json)
+          echo "$out"
+          if ! echo "$out" | grep -q "No changes"; then gh workflow run pages.yml --ref main; fi

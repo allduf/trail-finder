@@ -23,6 +23,8 @@
 //  - Small screens: iPhone SE size (375 x 667) and a zoomed display (320 x 568): every tab of every sport fits, no
 //    sideways scrolling, no button cut off at the screen's edge (except in rows that scroll sideways on purpose).
 //  - Phone sideways (the website; the apps stay upright): every map button on the screen.
+//  - Newer app build: the iPhone and Android apps tell the phone, on every open and when it comes back, that a newer
+//    build is ready (app-update.js), even behind a first-open screen, and the build numbers are kept up to date.
 //
 // Run: node scripts/conditions-test.mjs   (needs the playwright package and its WebKit, or BROWSER=chromium)
 // Optional: BROWSER (webkit), OUT (conditions-shots), SPORTS (mtb,ski,hunt,fish,moto,hike), ONLY (a comma list of
@@ -199,6 +201,7 @@ const TITLES = {
   reopen: "Opened again with no signal", overnight: "Overnight, no signal", location: "Location off", background: "Background and back",
   memory: "3D map memory dropped", dark: "Dark mode", small: "Small screens", sideways: "Phone sideways (website)",
   update: "New version while away (computer)",
+  appbuild: "Newer app build (iPhone and Android)",
 };
 // One overnight run (CONDS.overnight), its phone's clock at that hour of the day, Pacific.
 async function nightAt(hour, when) {
@@ -603,6 +606,92 @@ const CONDS = {
       }
       await p.ctx.close();
     }
+  },
+  // Newer app build (alex 2026-12-13, with build 322 open while TestFlight showed 332, and no card): app-update.js in
+  // a fake iPhone or Android app shell (window.Capacitor), on a bare page so no other native script runs. The data
+  // files' freshness is checked in the workflows: data/app-build.json must be asked again right after each TestFlight
+  // build, and Android's number saved after each Google Play upload (before 2026-12-13 it sat on 322 for hours after
+  // 332 was out, and Android had no card at all).
+  async appbuild() {
+    const flows = {
+      ios: await readFile(join(root, ".github/workflows/app-build.yml"), "utf8").catch(() => ""),
+      android: await readFile(join(root, ".github/workflows/android-app.yml"), "utf8").catch(() => ""),
+    };
+    const served = { ios: { build: 332, newest: 332 }, android: { build: 391 } };
+    const shell = async (os, have) => {
+      const p = await phone({ net: async (route, u, local) => {
+        if (local && u.pathname === "/shell.html") return route.fulfill({ contentType: "text/html", body:
+          `<!doctype html><html><head><link rel="stylesheet" href="theme.css"></head><body><dialog id="first">First-open screen</dialog>
+          <script>window.Capacitor = { isNativePlatform: () => true, getPlatform: () => ${JSON.stringify(os)}, isPluginAvailable: (n) => n === "App",
+            Plugins: { App: { getInfo: () => Promise.resolve({ build: String(window.__have) }) } } }; window.__have = ${have};</script>
+          <script src="line-icons.js"></script><script src="app-update.js"></script></body></html>` });
+        if (local && /\/data\/(app|android)-build\.json$/.test(u.pathname)) return route.fulfill({ contentType: "application/json", body: JSON.stringify(served[os]) });
+        return local ? route.continue().catch(() => {}) : route.abort().catch(() => {});
+      } });
+      await p.page.clock.install();
+      await p.page.goto(SITE + "shell.html", { waitUntil: "load" });
+      return p;
+    };
+    const card = (p) => p.page.evaluate(() => { const d = document.querySelector("dialog.appupd[open]"); return d ? d.innerText.replace(/\s+/g, " ").trim() : ""; });
+    const tick = async (p, ms) => { await p.page.clock.runFor(ms); await wait(300); };
+    {
+      results.push({ cond, step: "iPhone: asked again right after each TestFlight build", ok: /workflow_run:[\s\S]*?workflows:\s*\["TestFlight Friends"\]/.test(flows.ios), note: /TestFlight Friends/.test(flows.ios) ? "" : "app-build.yml only runs on its timer (GitHub ran it about twice a day): add workflow_run on \"TestFlight Friends\"", shot: "" });
+      results.push({ cond, step: "Android: build number saved after each Google Play upload", ok: /site-data\.sh save[^\n]*data\/android-build\.json/.test(flows.android), note: /android-build\.json/.test(flows.android) ? "" : "android-app.yml never saves data/android-build.json", shot: "" });
+      for (const r of results.slice(-2)) console.log(`${r.ok ? "✓" : "✗"} ${TITLES[cond]}: ${r.step}${r.ok ? "" : "\n    " + r.note}`);
+    }
+    // iPhone on 322, TestFlight has 332: the first-open screen stays up for a minute; the card shows once it's gone.
+    let p = await shell("ios", 322);
+    await step(p, "iPhone: card after a long first-open screen", async () => {
+      await p.page.evaluate(() => document.getElementById("first").showModal());
+      await tick(p, 60_000);
+      if (await card(p)) return "the card showed on top of another popup";
+      await p.page.evaluate(() => document.getElementById("first").close());
+      await tick(p, 4000);
+      const t = await card(p);
+      return /Build 332/.test(t) && /You have build 322/.test(t) && /Open TestFlight/.test(t) ? "" : `no card for build 332 a minute after the first-open screen closed: "${t}"`;
+    });
+    await step(p, "iPhone: line icon, no emoji", async () => {
+      const r = await p.page.evaluate(() => { const d = document.querySelector("dialog.appupd[open]"); return d ? { svg: !!d.querySelector(".au-icon svg"), emoji: /\p{Extended_Pictographic}/u.test(d.textContent) } : null; });
+      return !r ? "no card" : r.emoji ? "an emoji in the card" : r.svg ? "" : "no line icon";
+    });
+    await step(p, "iPhone: Later, then back a few minutes later: quiet", async () => {
+      await p.page.locator("dialog.appupd .au-later").click();
+      await away(p); await tick(p, 5 * 60_000); await back(p); await tick(p, 4000);
+      const t = await card(p);
+      return t ? `the card came back right after Later: "${t}"` : "";
+    });
+    await p.ctx.close();
+    // Opened again (a new open of the app): the card shows on every open while the phone is behind.
+    p = await shell("ios", 322);
+    await step(p, "iPhone: shows again on the next open, within 2 s", async () => {
+      await p.page.evaluate(() => document.getElementById("first").remove());
+      await tick(p, 2000);
+      const t = await card(p);
+      return /Build 332/.test(t) ? "" : `no card 2 s after opening: "${t}"`;
+    });
+    await p.ctx.close();
+    // Up to date: nothing shows. Then a new build comes out while the app sits in the background for 10 minutes.
+    p = await shell("ios", 332);
+    await step(p, "iPhone: up to date: no card; new build while away: card on return", async () => {
+      await p.page.evaluate(() => document.getElementById("first").remove());
+      await tick(p, 5000);
+      if (await card(p)) return `a card on the latest build: "${await card(p)}"`;
+      served.ios = { build: 333, newest: 333 };
+      await away(p); await tick(p, 10 * 60_000); await back(p); await tick(p, 4000);
+      const t = await card(p);
+      served.ios = { build: 332, newest: 332 };
+      return /Build 333/.test(t) ? "" : `no card for build 333 after coming back: "${t}"`;
+    });
+    await p.ctx.close();
+    // Android on 389, Google Play has 391.
+    p = await shell("android", 389);
+    await step(p, "Android: card with Google Play", async () => {
+      await p.page.evaluate(() => document.getElementById("first").remove());
+      await tick(p, 2000);
+      const t = await card(p);
+      return /Build 391/.test(t) && /Google Play/.test(t) && !/TestFlight/.test(t) ? "" : `no Google Play card for build 391: "${t}"`;
+    });
+    await p.ctx.close();
   },
   // The website on a phone turned sideways (the apps stay upright, alex 2026-11-27): the computer layout, with every
   // map button on the screen (they wrap into a second column), in each sport.

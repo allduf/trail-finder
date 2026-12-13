@@ -1,45 +1,51 @@
-// New iPhone app build (alex, 2026-10-27: "add a popup every time there is a newer build available for them and tell
-// them to update it in TestFlight"). Inside the iPhone app only; on the website this file does nothing.
-//  - data/app-build.json is written every hour by scripts/app-build.mjs (app-build.yml) from App Store Connect:
-//    { build } = newest build the Friends group can install, { newest } = newest for internal testers (alex), who
-//    get each build before Friends. Nobody edits it by hand any more (it sat on 32 while 36 was out, 2026-10-30).
+// New app build card (alex, 2026-10-27: "add a popup every time there is a newer build available for them and tell
+// them to update it in TestFlight"; 2026-12-13: "The app should notify the user when they are not using the latest
+// build. The app should check that every time you open the app"). Inside the iPhone and Android apps only; on the
+// website this file does nothing.
+//  - iPhone: data/app-build.json, written by scripts/app-build.mjs (app-build.yml) from App Store Connect right after
+//    each build reaches TestFlight ("TestFlight Friends" finishing) and on a timer: { build } = newest build the Friends
+//    group can install, { newest } = newest for internal testers (alex), who get each build before Friends. It sat on
+//    322 while 332 was in TestFlight (2026-12-13): the timer is "hourly" but GitHub ran it about twice a day.
+//  - Android: data/android-build.json { build }, written by android-app.yml as soon as a build is sent to the Google
+//    Play closed test. Google checks each build before testers get it, so the card says it can take a while to show.
 //  - A phone that ever ran a build newer than Friends' is an internal tester's (tf:appInternal): it's told about
-//    { newest }, everyone else about { build }. So is alex's when signed in (tf_is_admin, supabase/usage.sql), so alex
-//    hears about a build before having tried one ahead of Friends.
-//  - The installed build comes from the App plugin (CFBundleVersion = the ios-app.yml run number). Builds up to 24
-//    don't have that plugin: with the Device plugin it's 17-24 (counted as 24), without it 16 or older.
-//  - The card shows once per new build, and again a day after "Later" while the phone is still behind
-//    (tf:appUpdateSeen = "build:time"); "Open TestFlight" opens the TestFlight app, where the Update button is.
-//    It waits for What's new and any other popup or ride to be off the screen.
+//    { newest }, everyone else about { build }. So is alex's when signed in (tf_is_admin, supabase/usage.sql).
+//  - The installed build comes from the App plugin (CFBundleVersion / versionCode = the build workflow's run number).
+//    iPhone builds up to 24 don't have that plugin: with the Device plugin it's 17-24 (counted as 24), without it 16.
+//  - Checked on every open and every time the app comes back to the screen (a tiny file, after the map is up, never
+//    in the way of a tap). The card shows on every open while the phone is behind; "Later" quiets it until the app is
+//    opened again, or for LATER_MS while it stays open in the background. It waits for any other popup or a ride to
+//    be off the screen, however long that takes (it used to give up after 40 s, behind the first-open screens).
 (() => {
   "use strict";
   const C = window.Capacitor;
   if (!C || !C.isNativePlatform || !C.isNativePlatform()) return;
-  if (C.getPlatform && C.getPlatform() !== "ios") return;   // the Android app updates itself through Google Play
-  const KEY = "tf:appUpdateSeen", INTERNAL = "tf:appInternal", WAIT_MS = 4500, AGAIN_MS = 3600e3, REMIND_MS = 24 * 3600e3;
+  const OS = C.getPlatform ? C.getPlatform() : "ios";
+  if (OS !== "ios" && OS !== "android") return;
+  const INTERNAL = "tf:appInternal", WAIT_MS = 1200, AGAIN_MS = 30e3, BUSY_MS = 3000, LATER_MS = 8 * 3600e3;
   const has = (name) => (C.isPluginAvailable ? C.isPluginAvailable(name) : !!(C.Plugins || {})[name]);
   const plugin = (name) => (C.registerPlugin ? C.registerPlugin(name) : (C.Plugins || {})[name]);
+  const num = (v) => parseInt(v, 10) || 0;
 
   const installed = () => has("App")
-    ? plugin("App").getInfo().then((i) => parseInt(i && i.build, 10) || 0).catch(() => 0)
-    : Promise.resolve(has("Device") ? 24 : 16);
-  const num = (v) => parseInt(v, 10) || 0;
-  const latest = () => fetch("data/app-build.json", { cache: "no-cache" }).then((r) => r.json())
+    ? Promise.resolve(plugin("App").getInfo()).then((i) => num(i && i.build)).catch(() => 0)
+    : Promise.resolve(OS === "ios" ? (has("Device") ? 24 : 16) : 0);
+  const latest = () => fetch(OS === "ios" ? "data/app-build.json" : "data/android-build.json", { cache: "no-store" }).then((r) => r.json())
     .then((d) => ({ build: num(d && d.build), newest: Math.max(num(d && d.build), num(d && d.newest)) })).catch(() => ({ build: 0, newest: 0 }));
   const store = (k, v) => { try { if (v === undefined) return localStorage.getItem(k); localStorage.setItem(k, v); } catch {} return null; };
   const admin = () => {
     const a = window.tfAccount;
-    if (store(INTERNAL) || !a || !a.user || !a.client) return Promise.resolve();
+    if (OS !== "ios" || store(INTERNAL) || !a || !a.user || !a.client) return Promise.resolve();
     return a.client.rpc("tf_is_admin").then(({ data }) => { if (data === true) store(INTERNAL, "1"); }, () => {});
   };
-  // "build:time" of the last card; an older plain "build" counts as shown long ago.
-  const seen = () => { const [b, at] = String(store(KEY) || "").split(":"); return { b: num(b), at: num(at) }; };
+  try { localStorage.removeItem("tf:appUpdateSeen"); } catch {}   // the old once-a-day memory: every open counts now
 
   const css = document.createElement("style");
   css.textContent = `
 dialog.appupd { border: 1px solid var(--line); border-radius: 16px; background: var(--panel); color: var(--fg); padding: 18px 16px 14px; width: min(380px, calc(100vw - 32px)); box-sizing: border-box; box-shadow: 0 10px 40px rgba(0,0,0,.3); font: inherit; text-align: center; }
 dialog.appupd::backdrop { background: rgba(0,0,0,.4); }
-dialog.appupd .au-icon { font-size: 2rem; line-height: 1; }
+dialog.appupd .au-icon { display: inline-flex; color: var(--fg); }
+dialog.appupd .au-icon svg { width: 32px; height: 32px; }
 dialog.appupd h2 { margin: 8px 0 6px; font-family: var(--font-display); font-size: 1.25rem; }
 dialog.appupd p { margin: 0 0 4px; font-size: .95rem; line-height: 1.35; }
 dialog.appupd p.au-how { color: var(--muted); font-size: .85rem; }
@@ -48,38 +54,51 @@ dialog.appupd .au-go { margin-top: 14px; border: 0; background: var(--cta); colo
 dialog.appupd .au-later { margin-top: 8px; border: 1px solid var(--line); background: transparent; color: var(--fg); font-weight: 600; }`;
   document.head.append(css);
 
-  function show(build) {
+  let quietUntil = 0, card = null;
+  function show(build, have) {
+    const ios = OS === "ios";
+    const icon = window.tfLineName ? window.tfLineName("download", 32) : "";
     const dlg = document.createElement("dialog");
     dlg.className = "appupd";
-    dlg.innerHTML = `<div class="au-icon" aria-hidden="true">⬆️</div><h2>New version of the app</h2>
-      <p>Build ${build} is ready for you in TestFlight.</p>
-      <p class="au-how">Open TestFlight, then tap Update next to Trail Finder.</p>
-      <button type="button" class="au-go">Open TestFlight</button><button type="button" class="au-later">Later</button>`;
-    dlg.querySelector(".au-go").addEventListener("click", () => { dlg.close(); location.href = "itms-beta://"; });
+    dlg.innerHTML = `${icon ? `<div class="au-icon" aria-hidden="true">${icon}</div>` : ""}<h2>New version of the app</h2>
+      <p>${ios ? `Build ${build} is ready for you in TestFlight.` : `Build ${build} is out for testers in Google Play.`}${have ? ` You have build ${have}.` : ""}</p>
+      <p class="au-how">${ios ? "Open TestFlight, then tap Update next to Trail Finder." : "Open Google Play, then tap Update. A new build can take a few hours to show there."}</p>
+      <button type="button" class="au-go">${ios ? "Open TestFlight" : "Open Google Play"}</button><button type="button" class="au-later">Later</button>`;
+    dlg.querySelector(".au-go").addEventListener("click", () => {
+      dlg.close();
+      location.href = ios ? "itms-beta://" : "https://play.google.com/store/apps/details?id=com.allduf.trailfinder";
+    });
     dlg.querySelector(".au-later").addEventListener("click", () => dlg.close());
-    dlg.addEventListener("close", () => dlg.remove());
+    dlg.addEventListener("close", () => { quietUntil = Date.now() + LATER_MS; card = null; dlg.remove(); });
     document.body.append(dlg);
+    card = dlg;
     dlg.showModal();
     dlg.querySelector(".au-go").blur();
   }
 
   const busy = () => document.hidden || document.querySelector("dialog[open]") || (document.getElementById("about") && !document.getElementById("about").hidden) || document.querySelector(".riding");
-  let lastCheck = 0;
-  function check(tries = 8) {
+  let lastCheck = 0, waiting = 0;
+  function check() {
     lastCheck = Date.now();
+    if (card || Date.now() < quietUntil) return;
     Promise.all([installed(), latest(), admin()]).then(([have, { build, newest }]) => {
       if (!have || !build) return;
-      if (have > build) store(INTERNAL, "1");
-      const target = store(INTERNAL) ? newest : build, last = seen();
-      if (have >= target || (last.b >= target && Date.now() - last.at < REMIND_MS)) return;
-      if (busy()) { if (tries > 0) setTimeout(() => check(tries - 1), 5000); return; }
-      store(KEY, `${target}:${Date.now()}`);
-      show(target);
+      if (OS === "ios" && have > build) store(INTERNAL, "1");
+      const target = store(INTERNAL) ? newest : build;
+      if (have >= target) return;
+      const tryShow = () => {
+        waiting = 0;
+        if (card || Date.now() < quietUntil || document.hidden) return;   // back on screen: visibilitychange checks again
+        if (busy()) { waiting = setTimeout(tryShow, BUSY_MS); return; }
+        show(target, have);
+      };
+      clearTimeout(waiting);
+      tryShow();
     });
   }
-  const start = () => setTimeout(() => check(), WAIT_MS);
+  const start = () => setTimeout(check, WAIT_MS);
   if (document.readyState === "complete") start(); else addEventListener("load", start, { once: true });
-  // The app often stays open in the background for days: look again when it comes back after a while.
-  document.addEventListener("visibilitychange", () => { if (!document.hidden && Date.now() - lastCheck > AGAIN_MS) setTimeout(() => check(), 1500); });
+  // The app often stays open in the background for days: look again each time it comes back to the screen.
+  document.addEventListener("visibilitychange", () => { if (!document.hidden && Date.now() - lastCheck > AGAIN_MS) setTimeout(check, WAIT_MS); });
   window.tfAppUpdate = { check: () => check() };
 })();
