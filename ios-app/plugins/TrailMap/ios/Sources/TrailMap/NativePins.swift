@@ -14,6 +14,8 @@ import UIKit
 // by the page from its flat map pin (pk: its name, pic: the picture as base64 PNG at 2x, on the first pin with it), and a
 // riding area's name (words on the flat map, no pin) comes as t: 1, drawn as words only (lb: the words, tc: colour, ts: size).
 // A picture that can't be read here shows the app's own square for that pin instead.
+// Since 2026-12-13 pins close together come as the page shows them (pin-spread.js): two side by side, three or more as one
+// pin with their count and gb (its pins' box): a tap on it flies in.
 // Lifts, trails and the dots under the MTB trailheads were already tappable here (TrailMapPlugin's trail card).
 final class NativePins: NativeLayer {
     let key = "pins"
@@ -36,7 +38,10 @@ final class NativePins: NativeLayer {
         let l = MLNSymbolStyleLayer(identifier: NativePins.layer, source: src)
         l.predicate = NSPredicate(format: "t == nil OR t != 1")
         l.iconImageName = NSExpression(format: "mgl_coalesce({pk, img})")
-        l.iconAllowsOverlap = NSExpression(forConstantValue: false)
+        // Pins are never hidden for touching another pin or a name (alex 2026-12-13, recording at Brandywine: the club's pin
+        // went as he zoomed in, pushed out by the webcam's name): the page already keeps pins apart (pin-spread.js),
+        // and a name that doesn't fit is the one left out (textOptional).
+        l.iconAllowsOverlap = NSExpression(forConstantValue: true)
         l.iconPitchAlignment = NSExpression(forConstantValue: "viewport")
         l.iconRotationAlignment = NSExpression(forConstantValue: "viewport")
         l.symbolSortKey = NSExpression(forKeyPath: "r")       // lower first: the page sends minus the rank
@@ -87,6 +92,16 @@ final class NativePins: NativeLayer {
 
     func tapped(_ f: MLNFeature, screen: TrailMapScreen) -> Bool {
         guard let i = (f.attribute(forKey: "i") as? NSNumber)?.intValue else { return false }
+        // A group's pin (pins close together, the page's pin-spread.js; alex 2026-12-13): the camera flies in to its pins'
+        // box (gb: south, west, north, east), where they come apart. Pins on one spot (a box too small to fly into) show
+        // the card: its Details opens them in a ring on the page.
+        if let gb = f.attribute(forKey: "gb") as? String {
+            let v = gb.split(separator: ",").compactMap { Double($0.trimmingCharacters(in: .whitespaces)) }
+            if v.count == 4, max(v[2] - v[0], v[3] - v[1]) > 0.0002 {
+                screen.fly(to: CLLocationCoordinate2D(latitude: v[0], longitude: v[1]), CLLocationCoordinate2D(latitude: v[2], longitude: v[3]))
+                return true
+            }
+        }
         let name = (f.attribute(forKey: "n") as? String) ?? ""
         screen.showFeatureCard(name: name.isEmpty ? "Pin" : name, sub: f.attribute(forKey: "s") as? String,
                                colour: f.attribute(forKey: "c") as? String, open: i, at: f.coordinate, key: key,

@@ -46,6 +46,9 @@ final class NativeMoto implements NativeLayer {
     private String drawn;                        // what the current style has (null: nothing yet)
     private String pts;                          // the stops as GeoJSON text (null: none sent)
     private final Map<String, String> colours = new HashMap<>();   // stop kind -> its colour (one dot image each)
+    // Stop kind -> its pin picture from the page (pics, page from 2026-12-03; alex 2026-12-02 "standardize the icon style
+    // on the map in every sport"): the flat map's rounded square with its line icon, drawn in place of the plain dot.
+    private final Map<String, Bitmap> pics = new HashMap<>();
     private TrailMapScreen screen;
 
     @Override public String key() { return "moto"; }
@@ -66,6 +69,19 @@ final class NativeMoto implements NativeLayer {
         road = o.optString("road", road);
         track = o.optString("track", track);
         ften = o.optString("ften", "");
+        JSONObject ps = o.optJSONObject("pics");
+        if (ps != null) for (java.util.Iterator<String> it = ps.keys(); it.hasNext(); ) {
+            String k = it.next();
+            try {
+                byte[] png = android.util.Base64.decode(ps.optString(k, ""), android.util.Base64.DEFAULT);
+                Bitmap bm = android.graphics.BitmapFactory.decodeByteArray(png, 0, png.length);
+                if (bm == null) continue;
+                // Drawn at 2x: sized for this screen.
+                float d = screen != null ? screen.getResources().getDisplayMetrics().density / 2f : 1f;
+                if (Math.abs(d - 1) > 0.05f) bm = Bitmap.createScaledBitmap(bm, Math.max(1, Math.round(bm.getWidth() * d)), Math.max(1, Math.round(bm.getHeight() * d)), true);
+                pics.put(k, bm);
+            } catch (Exception ignored) {}
+        }
         JSONArray out = new JSONArray(), raw = o.optJSONArray("pts");
         if (raw != null) for (int i = 0; i < raw.length(); i++) {
             JSONArray p = raw.optJSONArray(i);
@@ -102,6 +118,9 @@ final class NativeMoto implements NativeLayer {
             if (on) addRoads(style, under);
             drawn = now;
         }
+        // A kind's pin picture once the page sent it (over the dot of an earlier draw), then dots for the rest.
+        for (Map.Entry<String, Bitmap> e : pics.entrySet())
+            if (style.getImage("mt-pic-" + e.getKey()) == null) { style.addImage("mt-pic-" + e.getKey(), e.getValue()); style.addImage("mt-dot-" + e.getKey(), e.getValue()); }
         for (Map.Entry<String, String> e : colours.entrySet())
             if (style.getImage("mt-dot-" + e.getKey()) == null) style.addImage("mt-dot-" + e.getKey(), dot(e.getValue()));
         GeoJsonSource src = style.getSourceAs("mt-pts");
