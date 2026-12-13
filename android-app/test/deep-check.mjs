@@ -214,7 +214,7 @@ const webViewShows = () => { try { const t = adb(`shell dumpsys activity top`); 
   try { adb("logcat -c -b crash"); } catch {}
   await connect();
   // alex's devices (tf-admin): native 3D and its offline copies. The Today card off (it opens by itself once a day).
-  await js(`localStorage.setItem("tf-admin", "1"); localStorage.setItem("tf:todayAuto", "false"); location.reload()`).catch(() => {});
+  await js(`localStorage.setItem("tf-admin", "1"); localStorage.setItem("tf:todayAuto", "false"); localStorage.setItem("tf:appUpdateSeen", "99999:" + Date.now()); location.reload()`).catch(() => {});
   await sleep(9000);
   await connect();
   await step("Open the app", async () => {

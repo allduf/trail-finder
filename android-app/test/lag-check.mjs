@@ -131,7 +131,7 @@ async function freshApp(sport, native) {
   await sleep(15000);
   await connect();
   await js(`(() => { ${native ? `localStorage.setItem("tf-admin", "1")` : `localStorage.removeItem("tf-admin")`}; localStorage.setItem("tf:sport", JSON.stringify(${JSON.stringify(sport)}));
-    localStorage.setItem("tf:todayAuto", "false"); localStorage.removeItem("tfLagCheck"); location.reload(); })()`).catch(() => {});
+    localStorage.setItem("tf:todayAuto", "false"); localStorage.setItem("tf:appUpdateSeen", "99999:" + Date.now()); localStorage.removeItem("tfLagCheck"); location.reload(); })()`).catch(() => {});
   await sleep(12000);
   await connect();
 }

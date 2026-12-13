@@ -91,7 +91,7 @@ dialog.appupd .au-later { margin-top: 8px; border: 1px solid var(--line); backgr
       if (have >= target || quiet(target)) return;
       const tryShow = () => {
         waiting = 0;
-        if (card || quiet(target)) return;
+        if (card || quiet(target) || testOff()) return;
         if (document.hidden) { pending = true; return; }   // put away while waiting: looked at again on return
         if (busy()) { waiting = setTimeout(tryShow, BUSY_MS); return; }
         show(target, have);
