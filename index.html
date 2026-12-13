@@ -1842,8 +1842,6 @@ body.sport-alt #rideMapBtn { display: none !important; }
     areas: store.get("areas", false),         // "Logging areas": cut blocks and motor vehicle closures, their own button (alex)
     // "Forest roads": dirt and Forest Service roads, coloured by their status. Adventure moto keeps its own on/off, on at
     // first (alex 2026-12-08, his ADV setup); the other sports share one, off at first.
-    // Skiing with the snowmobile trails on keeps its own too, on at first (alex 2026-12-13: "show all the frs when you
-    // select snowmobile. Because sometime we take those to access a spot"): roadsKey() below.
     roads: store.get("sport", "") === "moto" ? store.get("roadsMoto", true) : store.get("roads", false),
     prime: store.get("prime", false),   // "Prime loam now" (time row): every named trail in the area with Loam index 40-59 now
     trails: [],          // all candidates from last search (2-year window), with .created
@@ -7743,11 +7741,15 @@ out body;`;
   const roadData = new Map();                       // zone id -> { at, list: [{ src, id, name, tags|r, st, why, geom, bounds }] }, null while loading
   let roadKey = "", roadW = 0;
   const roadGeom = (g) => { const geom = []; for (let i = 0; i < g.length; i += 2) geom.push([g[i], g[i + 1]]); return geom; };
+  // Skiing after tapping the Snowmobile view (alex 2026-12-13: "show all the frs when you select snowmobile. Because
+  // sometime we take those to access a spot"): every forest road as the plain one-colour line, under the snowmobile
+  // trails, on phones too. No status colours: those are for cars and trucks, and say nothing about snow (alex, same day).
+  const sledRoads = () => document.body.classList.contains("sport-ski") && !!(window.tfSki && window.tfSki.sledOn && window.tfSki.sledOn()) && store.get("sledRoads", false);
   function loadRoads() {
     if (map.getZoom() < ROAD_LOAD_ZOOM) return;
     // Desktop loads them with the button off too, for the plain lines. Phones skip the download unless Forest roads
     // or Logging areas is on (the files are big); Plan a route and Getting there still load the zones they need.
-    if (phoneMQ.matches && !state.roads && !state.areas) return;
+    if (phoneMQ.matches && !state.roads && !state.areas && !sledRoads()) return;
     // At zoom 10 only the zones under the middle half of the screen: the roads of the place looked at, without
     // every zone a wide view touches (each is 0.2-4 MB and goes to the 3D map with every copy).
     const view = map.getZoom() < ROAD_MIN_ZOOM ? map.getBounds().pad(-0.25) : map.getBounds();
@@ -7888,7 +7890,7 @@ out body;`;
     layerStats();
     const zoomed = map.getZoom() >= ROAD_DRAW_ZOOM, on = state.roads && zoomed;
     const loaded = [...roadData.values()].filter(Boolean);
-    const w = roadWidth(), key = [state.roads, zoomed, loaded.length].join("/");
+    const w = roadWidth(), key = [state.roads, state.areas, zoomed, loaded.length, sledRoads()].join("/");
     drawRoadExtras();
     // Zooming in only widens the roads: the same lines take the new width, instead of all of them being taken off and
     // made again (and the 3D map getting them as new), which held the roads back at every zoom step.
@@ -7910,7 +7912,9 @@ out body;`;
       cells.forEach((geoms) => roadLayer.addLayer(L.polyline(geoms, { renderer: roadRenderer, interactive: false, lineCap: "butt", ...o })));
     };
     // Button off: every forest road still shows, as a plain thin line with no status (alex), never as a trail.
-    if (!on) { line(all, { color: css("--road-plain"), weight: 2.5, opacity: 0.8 }); return; }
+    // On phones they show only while something asks for them (as a new phone loads none): Forest roads, Logging areas
+    // or Skiing's Snowmobile view, so tapping Snowmobile off takes them away again.
+    if (!on) { if (!phoneMQ.matches || state.roads || state.areas || sledRoads()) line(all, { color: css("--road-plain"), weight: 2.5, opacity: 0.8 }); return; }
     // A faint thin white edge under every road so it stands out from the base map, then the roads by status, the
     // worst last: where the two sources overlap, a washout or gate wins over "good".
     line(all, { color: "#fff", weight: w + 1.5, opacity: 0.5, tfSt: "edge" });
@@ -8439,24 +8443,24 @@ out body;`;
     b.classList.toggle("on", state.roads);
     b.title = state.roads ? "Hide the road status and details (roads stay on the map as plain lines)" : "Colour the forest and dirt roads by condition, with gates, bridges and fords";
   }
-  // Which on/off Forest roads follows: Adventure moto's (on until turned off), Skiing's with the snowmobile trails on
-  // (winter.js tfSki.sledOn; turned on by tapping the Snowmobile view, so a new device's Skiing loads no roads), or the
-  // one the other sports share.
-  const roadsKey = (sp) => (sp === "moto" ? "roadsMoto" : sp === "ski" && window.tfSki && window.tfSki.sledOn && window.tfSki.sledOn() ? "roadsSled" : "roads");
-  const roadsWant = (sp) => { const k = roadsKey(sp); return store.get(k, k === "roadsMoto"); };
-  const curSport = () => ($("sport") || {}).value || store.get("sport", "");
   $("roadsBtn").addEventListener("click", () => {
-    state.roads = !state.roads; store.set(roadsKey(curSport()), state.roads);
+    state.roads = !state.roads; store.set(document.body.classList.contains("sport-moto") ? "roadsMoto" : "roads", state.roads);
     syncRoadsBtn(); loadRoads(); drawRoads(); renderKey(); layerStats();
-    if (window.tfSkiKeyRender) window.tfSkiKeyRender();
     if (state.roads && map.getZoom() < ROAD_LOAD_ZOOM) setStatus("Zoom in to see the forest roads.");
     drawRoadExtras();
   });
   map.on("moveend", () => { loadRoads(); drawRoads(); });
+  // The Snowmobile view tapped on or off (winter.js), or its trails turned on or off: the plain roads follow.
+  window.addEventListener("tf:sled-view", (e) => { store.set("sledRoads", !!e.detail); loadRoads(); drawRoads(); });
+  window.addEventListener("tf:ski-layers", () => { loadRoads(); drawRoads(); });
+  window.addEventListener("tf:sport", () => setTimeout(() => { loadRoads(); drawRoads(); }, 0));
+  // In Skiing's own Key (its main Key is hidden there)
+  (window.tfSkiKeyExtra = window.tfSkiKeyExtra || []).push(() => (sledRoads() && !state.roads
+    ? `<li><span class="sk-kic"><i style="background:var(--road-plain)"></i></span>Forest and dirt roads (BC government and OpenStreetMap). Snow on them isn't shown</li>` : ""));
   syncRoadsBtn();
   // Into or out of Adventure moto: its own Forest roads on/off (state.roads above).
-  const roadsFollow = (sp) => {
-    const want = roadsWant(sp);
+  window.addEventListener("tf:sport", (e) => {
+    const sp = e.detail || store.get("sport", ""), want = sp === "moto" ? store.get("roadsMoto", true) : store.get("roads", false);
     if (want === state.roads) return;
     state.roads = want;
     // Phones load no roads with Forest roads and Logging areas off: the ones Adventure moto loaded don't stay behind as
@@ -8464,16 +8468,7 @@ out body;`;
     if (!want && !state.areas && phoneMQ.matches) roadData.forEach((z, id) => { if (z) { roadData.delete(id); roadLoads.delete(id); } });
     keyWas["Forest roads"] = want;   // the sport's own setting, not the rider turning it on: the Key doesn't pop open (conditions test 2026-12-08)
     syncRoadsBtn(); loadRoads(); drawRoads(); renderKey(); layerStats(); drawRoadExtras();
-    if (window.tfSkiKeyRender) window.tfSkiKeyRender();
-  };
-  window.addEventListener("tf:sport", (e) => roadsFollow(e.detail || store.get("sport", "")));
-  // Skiing's Snowmobile trails turned on or off (winter.js applySwitches)
-  window.addEventListener("tf:ski-layers", () => { if (curSport() === "ski") roadsFollow("ski"); });
-  // Tapping Skiing's Snowmobile view on: its forest roads on (alex 2026-12-13); Forest roads in Layers turns them off.
-  window.addEventListener("tf:sled-view", () => { store.set("roadsSled", true); if (curSport() === "ski") roadsFollow("ski"); });
-  // In Skiing's own Key (its main Key is hidden there): what the coloured roads are.
-  (window.tfSkiKeyExtra = window.tfSkiKeyExtra || []).push(() => (state.roads && curSport() === "ski"
-    ? `<li><span class="sk-kic"><i style="background:var(--road)"></i></span>Forest and dirt roads, coloured by their mapped status: tap one for its status and source</li>` : ""));
+  });
   // "Logging areas" button: cut blocks and motor vehicle closures, on or off by themselves (they come with the road files).
   function syncAreasBtn() {
     const b = $("areasBtn");
@@ -8483,7 +8478,7 @@ out body;`;
   }
   $("areasBtn").addEventListener("click", () => {
     state.areas = !state.areas; store.set("areas", state.areas);
-    syncAreasBtn(); mvLoad(); loadRoads(); drawRoadExtras(); renderKey();
+    syncAreasBtn(); mvLoad(); loadRoads(); drawRoads(); renderKey();
     if (state.areas && map.getZoom() < ROAD_MIN_ZOOM) setStatus("Zoom in to see the logging areas.");
   });
   syncAreasBtn();

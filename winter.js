@@ -1686,7 +1686,8 @@ body:not(.sport-ski) details.legend.sk-key { display: none !important; }
     const b = e.target.closest("[data-view]"); if (!b) return;
     const view = VIEWS[b.dataset.view], v = view.layers, on = v.some((k) => shown.has(k));
     v.forEach((k) => (on ? shown.delete(k) : (view.quiet || []).includes(k) || shown.add(k)));
-    if (!on && b.dataset.view === "sled") { loadClubs(); window.dispatchEvent(new Event("tf:sled-view")); }   // index.html: its forest roads
+    if (!on && b.dataset.view === "sled") loadClubs();
+    if (b.dataset.view === "sled") window.dispatchEvent(new CustomEvent("tf:sled-view", { detail: !on }));   // index.html: its plain forest roads
     applySwitches();
   });
   lm.addEventListener("change", (e) => {
@@ -7004,7 +7005,7 @@ body:not(.sport-ski) details.legend.sk-key { display: none !important; }
   const OFFLINE_DEM_Z = 12;
   window.tfSki = {
     layerOn: (k) => sport === "ski" && shown.has(k),   // sled-zones.js
-    sledOn: () => sport === "ski" && shown.has("snowmobile"),   // index.html: Forest roads' own on/off with the snowmobile trails
+    sledOn: () => sport === "ski" && shown.has("snowmobile"),   // index.html: the plain forest roads with the snowmobile trails
     hutPhotosOf: hutPhotos,   // the phone test reads it (wrong photos by name, 2026-12-06)
     // index.html's Saved tab (Skiing): the saved tours.
     tours: () => {

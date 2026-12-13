@@ -3254,34 +3254,43 @@ async function sportRun(sport, dev) {
     }, 300);
   }
 
-  // alex 2026-12-13: "show all the frs when you select snowmobile. Because sometime we take those to access a spot".
-  // Tapping Skiing's Snowmobile view turns Forest roads on (Skiing's own setting with the snowmobile trails on); a new
-  // device's Skiing loads none; turned off with Forest roads, they stay off; MTB keeps its own (off at first).
+  // alex 2026-12-13: "show all the frs when you select snowmobile. Because sometime we take those to access a spot", then
+  // "just show the frs in one color and still show the snowmobile trail over it" (status colours are for cars and trucks).
+  // Tapping Skiing's Snowmobile view draws every forest road as the plain line, phones too, with a Key line; a new
+  // device's Skiing draws none; Forest roads stays off (no status colours); tapping the view off takes them away.
   if (sport === "ski") {
-    await step(p, sport, "Snowmobile view brings the forest roads", async () => {
+    await step(p, sport, "Snowmobile view brings the plain forest roads", async () => {
       const pg = await p.ctx.newPage();
+      const zone = { v: 1, builtAt: new Date().toISOString(), osm: { 1: { tags: { highway: "track", name: "Test FSR" }, g: [50.1, -123.0, 50.11, -122.99] } }, ften: [] };
+      await pg.route(/\/data\/roads-[a-z0-9]+\.json/, (r) => r.fulfill({ contentType: "application/json", body: JSON.stringify(zone) }));
       try {
-        await pg.addInitScript(() => { localStorage.removeItem("tf:roads"); localStorage.removeItem("tf:roadsSled"); });
+        await pg.addInitScript(() => { localStorage.removeItem("tf:sledRoads"); });
         await pg.goto(SITE + "index.html", { waitUntil: "domcontentloaded", timeout: 60_000 });
         await pg.waitForFunction(() => window.tfSki && window.tfSki.sledOn && document.body.classList.contains("sport-ski"), null, { timeout: 30_000 });
         const r = await pg.evaluate(async () => {
-          const W = (ms) => new Promise((res) => setTimeout(res, ms)), on = () => document.getElementById("roadsBtn").getAttribute("aria-pressed") === "true";
-          const view = () => document.querySelector('#skViews [data-view="sled"]'), sw = () => document.querySelector('#layersMenu input.sk-sw[data-k="snowmobile"]');
-          const tapView = async (v) => { const b = view(); if (b && (b.getAttribute("aria-pressed") === "true") !== v) b.click(); await W(300); };
-          const setSw = async (v) => { const x = sw(); if (x && x.checked !== v) x.click(); await W(300); };
-          const atStart = on();
-          await tapView(false); await tapView(true); const viewOn = on();
+          const W = (ms) => new Promise((res) => setTimeout(res, ms)), map = window.tfLeaflet;
+          map.setView([50.105, -122.995], 12, { animate: false }); await W(300);
+          // the road lines: drawn on the "roads" pane's canvas, the plain ones with no status (tfSt)
+          const road = (l) => l.options && l.options.renderer && l.options.renderer.options.pane === "roads";
+          const plain = () => { let n = 0; map.eachLayer((l) => { if (road(l) && !l.options.tfSt) n++; }); return n; };
+          const status = () => { let n = 0; map.eachLayer((l) => { if (road(l) && l.options.tfSt) n++; }); return n; };
+          const view = () => document.querySelector('#skViews [data-view="sled"]');
+          const tapView = async (v) => { const b = view(); if (b && (b.getAttribute("aria-pressed") === "true") !== v) b.click(); };
+          const wait = async (f) => { for (let i = 0; i < 30 && !f(); i++) await W(200); return f(); };
+          const phone = matchMedia("(max-width: 760px)").matches, atStart = phone ? plain() : 0;
+          await tapView(false); await W(200); await tapView(true);
+          const drawn = await wait(() => plain() > 0) ? plain() : 0;
           const key = /Forest and dirt roads/.test((document.getElementById("skKeyList") || {}).textContent || "");
-          await tapView(false); const viewOff = on();
-          await tapView(true); document.getElementById("roadsBtn").click(); await W(200); const turnedOff = on();
-          await setSw(false); await setSw(true); const stays = on();
-          return { view: !!view(), sw: !!sw(), atStart, viewOn, key, viewOff, turnedOff, stays };
+          const colours = status(), roadsBtn = document.getElementById("roadsBtn").getAttribute("aria-pressed") === "true";
+          await tapView(false); await W(400);
+          const after = phone ? plain() : 0;
+          return { view: !!view(), phone, atStart, drawn, key, colours, roadsBtn, after };
         });
-        if (!r.view || !r.sw) throw new Error("no Snowmobile view button or snowmobile trails switch");
-        if (r.atStart || !r.viewOn || !r.key || r.viewOff || r.turnedOff || r.stays)
-          throw new Error(`Forest roads: at first ${r.atStart}, Snowmobile view on ${r.viewOn} (Key line ${r.key}), view off ${r.viewOff}, turned off ${r.turnedOff}, trails off and on again ${r.stays} (expected false, true (true), false, false, false)`);
+        if (!r.view) throw new Error("no Snowmobile view button");
+        if (r.atStart || !r.drawn || !r.key || r.colours || r.roadsBtn || r.after)
+          throw new Error(`plain forest roads: at first ${r.atStart}, after tapping Snowmobile ${r.drawn} (Key line ${r.key}), status-coloured lines ${r.colours}, Forest roads on ${r.roadsBtn}, after tapping it off ${r.after}`);
       } finally {
-        await pg.evaluate(() => localStorage.removeItem("tf:roadsSled")).catch(() => {});   // the steps after it start as before
+        await pg.evaluate(() => localStorage.removeItem("tf:sledRoads")).catch(() => {});   // the steps after it start as before
         await pg.close().catch(() => {});
       }
     }, 120);

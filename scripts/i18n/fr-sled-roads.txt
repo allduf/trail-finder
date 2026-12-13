@@ -1,3 +1,3 @@
-# What's new: forest roads with the snowmobile trails (2026-12-13)
-Skiing: tapping Snowmobile now shows the forest service roads too, coloured by their mapped status (Forest roads in Layers turns them off) ||| Ski : toucher Motoneige affiche maintenant aussi les chemins forestiers, colorés selon leur état cartographié (Chemins forestiers dans Couches les masque)
-Forest and dirt roads, coloured by their mapped status: tap one for its status and source ||| Chemins forestiers et de terre, colorés selon leur état cartographié : touchez-en un pour son état et sa source
+# Skiing: plain forest roads with the Snowmobile view (2026-12-13)
+Skiing: tapping Snowmobile now shows every forest road as a plain line under the snowmobile trails ||| Ski : toucher Motoneige affiche maintenant tous les chemins forestiers en trait simple sous les sentiers de motoneige
+Forest and dirt roads (BC government and OpenStreetMap). Snow on them isn't shown ||| Chemins forestiers et de terre (gouvernement de la C.-B. et OpenStreetMap). La neige sur ces chemins n'est pas indiquée
