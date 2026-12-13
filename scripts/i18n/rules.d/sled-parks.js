@@ -6,3 +6,5 @@
   R.push([/^Park outlines from the BC Data Catalogue\.$/, function () { return "Contours des parcs selon le catalogue de données de la C.-B."; }]);
   R.push([/^(.+): snowmobiles only where a sign allows or a park officer authorizes$/, function (m, n) { return n + " : motoneiges seulement là où un panneau le permet ou avec l'autorisation d'un agent du parc"; }]);
   R.push([/^(.+): over-snow vehicles need Parks Canada's written permission$/, function (m, n) { return n + " : les véhicules sur neige doivent avoir la permission écrite de Parcs Canada"; }]);
+  R.push([/^Parks: BC Data Catalogue, BC Laws and Justice Laws, read (Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec) (\d{1,2}), (\d{4})$/, function (m, mo, d, y) { return "Parcs : catalogue de données de la C.-B., BC Laws et Lois du Canada, lu le " + (d === "1" ? "1er" : d) + " " + SZP_M[mo] + " " + y; }]);
+  R.push([/^Parks: BC Data Catalogue, BC Laws and Justice Laws$/, function () { return "Parcs : catalogue de données de la C.-B., BC Laws et Lois du Canada"; }]);

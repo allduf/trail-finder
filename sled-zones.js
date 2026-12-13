@@ -116,6 +116,7 @@
   function make(x, ws, now, park) {
     if (park) {
       const pg = L.polygon(x.s, { renderer: R, color: C.park, weight: 2, opacity: 0.9, dashArray: "8 5", fillColor: C.park, fillOpacity: 0.06, fill3d: true });
+      pg.once("add", () => pg.bringToBack());   // under the closures even when the parks file comes in after theirs
       pg.bindTooltip(`<span>${esc(x.n)}: ${pkTip(x)}</span>`, { sticky: true });
       pg.on("click", tap);
       return [pg];
@@ -180,7 +181,8 @@
       + (cp ? area(C.part, 8, "Snowmobiles only on the trails or corridors a regulation allows", true) : "")
       + (pa ? area(C.park, 8, "Park: snowmobiles only where its rules allow", true) : "")
       + (ws ? area(C.ws, 10, "Community watershed (drinking water source)", true) : "")
-      + (cn || co || cp || ws || pa ? `<li class="lg-note" style="list-style:none">Closures, parks and watersheds: BC Data Catalogue and BC Laws${data.builtAt ? `, read ${esc(readOn(data.builtAt))}` : ""}</li>` : "");
+      + (cn || co || cp || ws ? `<li class="lg-note" style="list-style:none">Closures and watersheds: BC Data Catalogue and BC Laws${data.builtAt ? `, read ${esc(readOn(data.builtAt))}` : ""}</li>` : "")
+      + (pa ? `<li class="lg-note" style="list-style:none">Parks: BC Data Catalogue, BC Laws and Justice Laws${parks && parks.parksAt ? `, read ${esc(readOn(parks.parksAt))}` : ""}</li>` : "");
   });
 
   // ---------- the box ----------
@@ -227,11 +229,15 @@ dialog.sz-dlg blockquote.sz-q { margin: 4px 0 8px; padding: 6px 10px; border-lef
       <dl>${many ? `<dt>${names.length > 1 ? "Areas" : "Area"}</dt><dd>${esc(x.g ? `${x.g}: ${names.join(", ")}` : names.join(", "))}</dd>` : x.g ? `<dt>Region</dt><dd>${esc(x.g)}</dd>` : ""}<dt>Under</dt><dd><span>Motor Vehicle Prohibition Regulation, Schedule</span> ${esc(x.sch)}</dd></dl>
       ${words ? `<p class="uh-rule"><span>${part ? "The regulation lets snowmobiles in only as its words and map say:" : "The regulation's words:"}</span></p><blockquote class="sz-q" lang="en">${esc(words)}</blockquote>` : ""}`;
   }
+  // One block per kind of rule (BC's parks together, national parks together), each park named once (no doubles where
+  // two parks' simplified outlines overlap at a shared border).
+  const pkGroups = (list, many) => [list.filter((x) => x.t !== "np"), list.filter((x) => x.t === "np")].filter((g) => g.length)
+    .map((g) => pkHtml(g.length > 1 ? Object.assign({}, g[0], { n: g.map((x) => x.n).join(", "), multi: true }) : g[0], many || g.length > 1)).join("");
   function pkHtml(x, many) {
     const np = x.t === "np";
     // The rule once: BC's in the regulation's own words, the national parks' in one line (its source under "Under").
     return `<div class="uh-state" style="--c:${C.park}"><i></i><div><small class="uh-who">${np ? "Parks Canada" : "BC Parks"}</small><b>${np ? "Over-snow vehicles only with written permission" : "Snowmobiles only where a sign allows"}</b>${np ? `<small>${esc(NP.rule)}</small>` : ""}</div></div>
-      <dl>${many ? `<dt>Park</dt><dd>${esc(x.n)}</dd><dt>Type</dt><dd>${esc(PK_TYPE[x.t] || "Park")}</dd>` : ""}<dt>Under</dt><dd>${esc(np ? NP.name : PARK.name)}</dd></dl>
+      <dl>${many ? `<dt>${x.multi ? "Parks" : "Park"}</dt><dd>${esc(x.n)}</dd>${x.multi ? "" : `<dt>Type</dt><dd>${esc(PK_TYPE[x.t] || "Park")}</dd>`}` : ""}<dt>Under</dt><dd>${esc(np ? NP.name : PARK.name)}</dd></dl>
       ${np ? "" : `<p class="uh-rule"><span>The regulation's words:</span></p><blockquote class="sz-q" lang="en">${esc(PARK.words)}</blockquote>`}`;
   }
   // Whole sentences, each with its French (scripts/i18n/rules.d/sled-zones.js).
@@ -266,13 +272,14 @@ dialog.sz-dlg blockquote.sz-q { margin: 4px 0 8px; padding: 6px 10px; border-lef
       ${nc && !np ? `<p class="uh-sub">${esc(nc > 1 ? "Provincial closures" : !h.mv.length ? "No-snowmobile zone" : h.mv[0].k === "part" ? "Snowmobile limits" : isNow(h.mv[0]) ? "No-snowmobile zone" : "Seasonal closure")}</p>` : pkOnly ? `<p class="uh-sub">${esc(np === 1 ? PK_TYPE[h.pk[0].t] || "Park" : "Park rules for snowmobiles")}</p>` : ""}
       ${h.closed.map((x) => closedHtml(x, now, nc + np > 1)).join("")}
       ${mvGroups.map(([x, names]) => mvHtml(x, nc + np > 1, names)).join("")}
-      ${h.pk.map((x) => pkHtml(x, nc + np > 1)).join("")}
+      ${pkGroups(h.pk, nc + np > 1)}
       ${(nc || np) && h.ws.length ? `<h3 class="sz-h">Also here</h3>` : ""}
       ${h.ws.map((x) => wsHtml(x, !nc && !np && h.ws.length === 1)).join("")}
       <p class="uh-foot">${h.closed.length ? `<span>Closure: ${esc(ORDER.name)}.</span> <span>Zone outline from the Sea to Sky plan's map in the BC Data Catalogue${data.closedAt ? `, read ${esc(readOn(data.closedAt))}` : ""}.</span> ` : ""}${h.mv.length ? `<span>Closure: ${esc(REG_NAME)}, BC Laws${data.mvAt ? `, read ${esc(readOn(data.mvAt))}` : ""}.</span> <span>Area outline from the BC Data Catalogue (Motor Vehicle Prohibition Regulation areas).</span> <span>The regulation lists other exceptions (highways, trapping, some commercial use).</span> ` : ""}${np ? `<span>Park outlines from the BC Data Catalogue${parks && parks.parksAt ? `, read ${esc(readOn(parks.parksAt))}` : ""}.</span> ` : ""}${h.ws.length ? `<span>Watershed outline from the BC Data Catalogue (Community Watersheds)${data.wsAt ? `, read ${esc(readOn(data.wsAt))}` : ""}.</span> ` : ""}<span>Outlines are simplified and can be off by tens of metres: the official maps and the signs on the ground are the reference.</span><br>${[
         ...(h.closed.length ? [linkA(ORDER.url, "The order and its maps"), linkA(PLAN, "Sea to Sky plan zones")] : []),
         ...(h.mv.length ? [linkA(REG, "The regulation"), linkA(REG_MAPS, "Snowmobile closure maps")] : []),
         ...(h.pk.some((x) => x.t !== "np") ? [linkA(PARK.url, "The park regulation")] : []),
+        ...(h.pk.length ? [linkA(PARK.data, "Park data")] : []),
         ...(h.pk.some((x) => x.t === "np") ? [linkA(NP.url, "The national park regulation")] : []),
         ...(h.ws.length ? [linkA(CW_INFO, "About community watersheds"), linkA(CW, "Watershed data")] : [])].join(" · ")}</p>`;
     dlg.querySelector(".uh-x").onclick = () => dlg.close();
@@ -312,17 +319,18 @@ dialog.sz-dlg blockquote.sz-q { margin: 4px 0 8px; padding: 6px 10px; border-lef
     const old = $("szLead"); if (old) old.remove();
     const r = e.detail && e.detail.item;
     if (!r || r.type !== "snowmobile" || !r.lines) return;
-    load().then(() => {
+    loadAll().then(() => {
       const tag = $("skRcTag");
       if (!tag || $("szLead") || !data) return;
       let z = zonesOn(r.lines);
       const pz = parksOn(r.lines);
+      // A park's rule and source (closed-lead rule), never called a closure; under a closure line when there is one too.
+      const pp = pz.filter((x) => x.t !== "np"), nps = pz.filter((x) => x.t === "np");
+      const pkNote = `${pp.length ? ` <span>${esc(PARK.rule)}</span> <span>Source: ${esc(PARK.name)}.</span> ${linkA(PARK.url, "The park regulation")}` : ""}${nps.length ? ` <span>${esc(NP.rule)}</span> <span>Source: ${esc(NP.name)}.</span>` : ""}`;
       if (!z.length && pz.length) {
-        // Into a park only: its rule and source lead (closed-lead rule), not called a closure.
         const el = document.createElement("p");
         el.id = "szLead"; el.className = "sk-wbst closed sz-lead"; el.setAttribute("role", "note");
-        const pp = pz.filter((x) => x.t !== "np"), nps = pz.filter((x) => x.t === "np");
-        el.innerHTML = `<span>Goes into a park</span> <b>${esc(pz.map((x) => x.n).join(", "))}</b><small class="sk-note">${pp.length ? ` <span>${esc(PARK.rule)}</span> <span>Source: ${esc(PARK.name)}.</span> ${linkA(PARK.url, "The regulation")}` : ""}${nps.length ? ` <span>${esc(NP.rule)}</span> <span>Source: ${esc(NP.name)}.</span>` : ""}</small>`;
+        el.innerHTML = `<span>Goes into a park</span> <b>${esc(pz.map((x) => x.n).join(", "))}</b><small class="sk-note">${pkNote}</small>`;
         tag.after(el);
         return;
       }
@@ -333,7 +341,7 @@ dialog.sz-dlg blockquote.sz-q { margin: 4px 0 8px; padding: 6px 10px; border-lef
       const s2s = z.filter((x) => !x.sch), mv = z.filter((x) => x.sch);
       const el = document.createElement("p");
       el.id = "szLead"; el.className = "sk-wbst closed sz-lead"; el.setAttribute("role", "note");
-      el.innerHTML = `<span>${today ? "Goes into a no-snowmobile zone" : "Goes into a no-snowmobile zone (not in effect today)"}</span> <b>${esc(z.map((x) => x.n).join(", "))}</b><small class="sk-note">${s2s.length ? ` <span>${esc(ORDER.rule)}</span> <span>Source: ${esc(ORDER.name)}.</span> ${linkA(ORDER.url, "The order")}` : ""}${mv.length ? ` <span>Source: ${esc(REG_NAME)}.</span> ${linkA(REG, "The regulation")}` : ""}</small>`;
+      el.innerHTML = `<span>${today ? "Goes into a no-snowmobile zone" : "Goes into a no-snowmobile zone (not in effect today)"}</span> <b>${esc(z.map((x) => x.n).join(", "))}</b><small class="sk-note">${s2s.length ? ` <span>${esc(ORDER.rule)}</span> <span>Source: ${esc(ORDER.name)}.</span> ${linkA(ORDER.url, "The order")}` : ""}${mv.length ? ` <span>Source: ${esc(REG_NAME)}.</span> ${linkA(REG, "The regulation")}` : ""}${pz.length ? ` <span>Also goes into a park:</span> <b>${esc(pz.map((x) => x.n).join(", "))}</b>${pkNote}` : ""}</small>`;
       tag.after(el);
     });
   });

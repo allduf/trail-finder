@@ -231,11 +231,14 @@ try {
 // Parks (see the top). One entry per park, its pieces together; outlines 35 to 200 m by size, 4 decimals.
 try {
   const tolOf = (m2) => (m2 > 1e9 ? 200 : m2 > 1e8 ? 120 : m2 > 1e7 ? 70 : 35);
-  const title = (n) => tidy(n).toLowerCase().replace(/(^|[\s\-(./])([a-z])/g, (m, a, b) => a + b.toUpperCase()).replace(/\b(And|Of|The|At|De|Du|La|Le)\b/g, (w) => w.toLowerCase()).replace(/^./, (c) => c.toUpperCase());
-  const [pp, cons, np] = await Promise.all([
-    wfs("WHSE_TANTALIS.TA_PARK_ECORES_PA_SVW", "PROTECTED_LANDS_DESIGNATION IN ('PROVINCIAL PARK','RECREATION AREA')", null),
-    wfs("WHSE_TANTALIS.TA_CONSERVANCY_AREAS_SVW", "", null),
-    wfs("WHSE_ADMIN_BOUNDARIES.CLAB_NATIONAL_PARKS", "", null)]);
+  const title = (n) => tidy(n).toLowerCase().replace(/(^|[\s\-(./])([a-z])/g, (m, a, b) => a + b.toUpperCase()).replace(/\bMc([a-z])/g, (m, c) => "Mc" + c.toUpperCase()).replace(/\b(And|Of|The|At)\b/g, (w) => w.toLowerCase()).replace(/^./, (c) => c.toUpperCase());
+  // Each layer on its own: one that fails keeps its parks from the last good run.
+  const prev = (t) => (old.parks || []).filter((x) => (t === "pp" ? x.t === "pp" || x.t === "ra" : x.t === t));
+  const kept = [];
+  const one = (name, filter, t) => wfs(name, filter, null).catch((e) => { log(`${name} failed (${e.message}), keeping its last good parks`); kept.push(...prev(t)); return []; });
+  const pp = await one("WHSE_TANTALIS.TA_PARK_ECORES_PA_SVW", "PROTECTED_LANDS_DESIGNATION IN ('PROVINCIAL PARK','RECREATION AREA')", "pp");
+  const cons = await one("WHSE_TANTALIS.TA_CONSERVANCY_AREAS_SVW", "", "cons");
+  const np = await one("WHSE_ADMIN_BOUNDARIES.CLAB_NATIONAL_PARKS", "", "np");
   const byName = new Map();
   // Islets and holes under a quarter of a square kilometre are left out of a park with bigger pieces (Gwaii Haanas alone
   // has about 1,900 islands): no snowmobile goes there, and they would make the file several times bigger.
@@ -252,7 +255,7 @@ try {
   for (const f of pp) { const p = f.properties; add(p.PROTECTED_LANDS_DESIGNATION === "RECREATION AREA" ? "ra" : "pp", title(p.PROTECTED_LANDS_NAME), f, p.FEATURE_AREA_SQM); }
   for (const f of cons) { const p = f.properties; add("cons", title(p.CONSERVANCY_AREA_NAME), f, p.FEATURE_AREA_SQM); }
   for (const f of np) { const p = f.properties; add("np", tidy(p.ENGLISH_NAME).replace(/ of Canada$/, ""), f, p.FEATURE_AREA_SQM); }
-  out.parks = [...byName.values()].map((x, i) => ({ id: `pk-${x.t}-${i}`, t: x.t, n: x.n, b: boxOf(x.s), s: x.s })).sort((a, b) => a.n.localeCompare(b.n));
+  out.parks = [...[...byName.values()].map((x) => ({ id: `pk-${x.t}-${x.n.toLowerCase().normalize("NFD").replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "")}`, t: x.t, n: x.n, b: boxOf(x.s), s: x.s })), ...kept].sort((a, b) => a.n.localeCompare(b.n));
   if (out.parks.filter((x) => x.t === "pp").length < 500 || !out.parks.some((x) => x.t === "np")) throw new Error(`only ${out.parks.length} parks`);
   out.parksAt = out.builtAt;
   log(`Parks: ${out.parks.length} (${["pp", "ra", "cons", "np"].map((t) => `${out.parks.filter((x) => x.t === t).length} ${t}`).join(", ")}), ${(JSON.stringify(out.parks).length / 1024).toFixed(0)} KB`);

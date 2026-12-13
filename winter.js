@@ -7230,7 +7230,7 @@ body:not(.sport-ski) details.legend.sk-key { display: none !important; }
     const can = Object.entries(canIdx?.tiles || {}).filter(([, t]) => t.box[0] <= box[2] && t.box[2] >= box[0] && t.box[1] <= box[3] && t.box[3] >= box[1]).map(([k]) => k);
     // The whole data/ski.json only while the home regions aren't in squares yet (they come with can, above).
     const whole = Object.keys(canIdx?.tiles || {}).some((k) => k.startsWith(HOME_DIR)) ? [] : ["ski"];
-    const data = [...[...whole, "ski-terrain", "avalanche", "avalanche-reports", "snow-stations", "snowmobile-clubs", "grooming", "sled-zones", "ski-heat", "rogers-pass", "rogers-status", "freeride-lines", "slackcountry"].map((n) => "data/" + n), ...CAN_DIRS.map((d) => d + "index"), ...can,
+    const data = [...[...whole, "ski-terrain", "avalanche", "avalanche-reports", "snow-stations", "snowmobile-clubs", "grooming", "sled-zones", "sled-parks", "ski-heat", "rogers-pass", "rogers-status", "freeride-lines", "slackcountry"].map((n) => "data/" + n), ...CAN_DIRS.map((d) => d + "index"), ...can,
       // The heatmap's sharp files for the squares in the saved area (only once the heatmap has loaded: it's a switch).
       ...(heat ? heat.squares.filter((t) => t.f && t.box[0] <= box[2] && t.box[2] >= box[0] && t.box[1] <= box[3] && t.box[3] >= box[1]).map((t) => "data/ski-heat/" + t.key) : [])].map((n) => new URL(`${n}.json`, location.href).href);
     return { data, tiles };
