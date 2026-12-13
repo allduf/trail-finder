@@ -346,7 +346,7 @@
       // Each stop is the app's pin for its kind, in its loop's colour (alex 2026-12-12 "change it everywhere"; Hiking's icons).
       x.stops.forEach((s) => {
         if (s.k === "road") return;
-        const m = window.tfPinDot ? window.tfPinDot(s.ll, { icon: PIN[s.k] || "binoculars", c: x.col, side: 24, title: s.n, tfSub: (KIND[s.k] || KIND.view).n })
+        const m = window.tfPinDot ? window.tfPinDot(s.ll, { icon: PIN[s.k] || "binoculars", c: x.col, side: 28, title: s.n, tfSub: (KIND[s.k] || KIND.view).n })
           : L.circleMarker(s.ll, { radius: 6, color: "#fff", weight: 2, fillColor: x.col, fillOpacity: 1 });
         layer.addLayer(m.bindTooltip(esc(s.n)));
       });

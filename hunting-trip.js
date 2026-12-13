@@ -200,7 +200,7 @@
     for (const x of logOf(t)) {
       if (x.lat == null) continue;
       const k = kindOf(x.k);
-      L.marker([x.lat, x.lon], { pane: "huntLabels", interactive: false, keyboard: false, icon: L.divIcon({ className: "", html: window.tfPin ? window.tfPin(k.ic, { c: k.c, size: "sm", cls: "ht-pin" }) : `<div class="ht-mk" style="--k:${k.c}" title="${esc(k.label)}"><i></i></div>`, iconSize: window.tfPin ? [24, 24] : [0, 0] }) }).addTo(layer);
+      L.marker([x.lat, x.lon], { pane: "huntLabels", interactive: false, keyboard: false, icon: L.divIcon({ className: "", html: window.tfPin ? window.tfPin(k.ic, { c: k.c, size: "sm", cls: "ht-pin" }) : `<div class="ht-mk" style="--k:${k.c}" title="${esc(k.label)}"><i></i></div>`, iconSize: window.tfPin ? [28, 28] : [0, 0] }) }).addTo(layer);
     }
   }
   function extraPts(t) { return logOf(t).filter((x) => x.lat != null).map((x) => [x.lat, x.lon]); }
