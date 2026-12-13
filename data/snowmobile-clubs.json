@@ -1271,5 +1271,109 @@
       "maps": [],
       "check": []
     }
-  ]
+  ],
+  "permits": {
+    "on": {
+      "title": "Ontario trail permit (OFSC)",
+      "note": "One permit for the Ontario Federation of Snowmobile Clubs' trails, per sled.",
+      "src": "OFSC's page",
+      "passUrl": "https://ofsc.on.ca/permits",
+      "passAt": "2026-12-13",
+      "pass": "2026-27: Full Season $294 (sleds 2000 and newer), Classic $201.20 (1999 and older), each + $7.50 processing; Multi-Day $45 a day, 2 days or more, from Dec 2. Online only.",
+      "buy": [
+        {
+          "url": "https://permits.ofsc.on.ca/",
+          "label": "Buy a permit"
+        }
+      ]
+    },
+    "qc": {
+      "title": "Quebec trail permit (FCMQ)",
+      "note": "One trail permit (droit d'accès) for the Fédération des clubs de motoneigistes du Québec trails, per sled.",
+      "src": "FCMQ's page",
+      "passUrl": "https://fcmq.qc.ca/en/trail-permit/rates/",
+      "passAt": "2026-12-13",
+      "pass": "2026-27 annual: $440 in October, $465 Nov 1 to Dec 15, $575 after Dec 15, $900 if bought on the trail; vintage $335, rental $750. 1 day $90, 2 days $150, 3 days $190, 5 days $240, 7 days $300. Online only.",
+      "buy": [
+        {
+          "url": "https://membre.fcmq.qc.ca/",
+          "label": "Buy a permit"
+        }
+      ]
+    },
+    "nb": {
+      "title": "New Brunswick trail permit (Snowmobile NB)",
+      "note": "One permit for the New Brunswick Federation of Snowmobile Clubs' trails, per sled.",
+      "src": "Snowmobile NB's page",
+      "passUrl": "https://www.snowmobilenb.com/permits/",
+      "passAt": "2026-12-13",
+      "pass": "Seasonal $330 + HST ($250 before Dec 15, 2026); Classic $275 + HST ($225 before Dec 15); Antique and 200 cc $125 + HST; 3rd family sled $175 + HST. Day permits, HST included: 1 day $70 up to 7 days $310.",
+      "buy": [
+        {
+          "url": "https://www.pxw1.snb.ca/SNB9000/product.aspx?ProductID=A001PSNBCatNBFSC&l=e",
+          "label": "Buy a permit (Service New Brunswick)"
+        }
+      ]
+    },
+    "ns": {
+      "title": "Nova Scotia trail permit (SANS)",
+      "note": "One permit for the Snowmobilers Association of Nova Scotia trails, per sled.",
+      "src": "SANS's page",
+      "passUrl": "https://snowmobilersns.com/nova-scotia/permits/permit-types",
+      "passAt": "2026-12-13",
+      "pass": "Early Bird $200 (clubs by Dec 15, online to Dec 31); Full Season $300; Classic $150 (2007 and older, to Dec 31); Vintage $50 (25 years or older); 1 day $50, 3 days $90, 7 days $150. Season not named on the page.",
+      "buy": [
+        {
+          "url": "https://botrow.com/sans-shop",
+          "label": "Buy a permit"
+        }
+      ]
+    },
+    "pe": {
+      "title": "PEI trail permit (PEISA)",
+      "note": "One permit for the PEI Snowmobile Association trails, per sled.",
+      "src": "PEISA's page",
+      "passUrl": "https://peisa.ca/",
+      "passAt": "2026-12-13",
+      "pass": "2026-27 seasonal $200 + HST until Dec 31, 2026, then $325 + HST; vintage (2007 and older) $100 + HST; 3-day $100 + HST; 1-day $50 + HST.",
+      "buy": [
+        {
+          "url": "https://permits.peisa.ca/",
+          "label": "Buy a permit"
+        }
+      ]
+    },
+    "nl": {
+      "title": "Newfoundland trail pass (NLSF)",
+      "note": "For the Newfoundland and Labrador Snowmobile Federation's groomed trails, per sled.",
+      "src": "NLSF's page",
+      "passUrl": "https://nlsf.org/trails-and-passes/cost-structure.aspx",
+      "passAt": "2026-12-13",
+      "pass": "Season pass $162 (early bird $105; family rebate $150, early bird $93); 1 day $25, 3 days $45, 7 days $75; HST and groomer fund included. Season not named on the page.",
+      "buy": []
+    },
+    "mb": {
+      "title": "Manitoba Snopass (Snoman)",
+      "note": "Needed on Snoman trails from Dec 1 to Apr 30, per sled. Riders with a Saskatchewan registration and insurance ride without one.",
+      "src": "Snoman's page",
+      "passUrl": "https://snoman.mb.ca/snopass/",
+      "passAt": "2026-12-13",
+      "pass": "Annual $150 (with the sled's registration at an MPI broker); 3 days $49.50, 7 days $75.50 online.",
+      "buy": [
+        {
+          "url": "https://www.manitobaelicensing.ca/",
+          "label": "Buy a 3- or 7-day pass"
+        }
+      ]
+    },
+    "sk": {
+      "title": "Saskatchewan trails (SSA)",
+      "note": "No separate trail permit: the Saskatchewan Snowmobile Association's trails come with a Saskatchewan snowmobile registration. Riders from elsewhere need valid insurance and registration from home.",
+      "src": "SSA's page",
+      "passUrl": "https://www.sasksnow.com/",
+      "passAt": "2026-12-13",
+      "pass": "Included with registration.",
+      "buy": []
+    }
+  }
 }

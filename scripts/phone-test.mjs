@@ -3251,8 +3251,14 @@ async function sportRun(sport, dev) {
           const old = [...document.querySelectorAll(".sk-pin")].filter((e) => /\u2744/.test(e.textContent)).length;
           // 2026-12-13 (alex): Mount Sproatt's provincial trail fee, with Recreation Sites and Trails BC as its source.
           const sp = ((document.getElementById("sb-sproatt") || {}).textContent || "").replace(/\s+/g, " ");
-          return el ? { text: el.textContent, buy: el.querySelectorAll(".sb-buy a").length, pins, old, sp } : { text: "", buy: 0, pins, old, sp };
+          // 2026-12-13 (alex "Yes"): outside BC the card leads with that province's trail permit, BC's clubs folded.
+          window.tfLeaflet.setView([46.09, -64.78], 10, { animate: false });
+          const card = document.getElementById("sbCard"); card.open = false; await W(50); card.open = true;
+          for (let i = 0; i < 20 && !document.getElementById("sb-permit-nb"); i++) await W(150);
+          const nb = ((document.getElementById("sb-permit-nb") || {}).textContent || "").replace(/\s+/g, " "), first = (document.querySelector("#sbBody > *") || {}).id || "";
+          return el ? { text: el.textContent, buy: el.querySelectorAll(".sb-buy a").length, pins, old, sp, nb, first } : { text: "", buy: 0, pins, old, sp, nb, first };
         });
+        if (t.first !== "sb-permit-nb" || !/Seasonal \$330/.test(t.nb) || !/\(Snowmobile NB's page, prices checked/.test(t.nb)) throw new Error(`Moncton: first block ${t.first}, permit reads: ${t.nb.slice(0, 200)}`);
         if (!/\$30 per snowmobile/.test(t.sp) || !/\(Recreation Sites and Trails BC, prices checked/.test(t.sp)) throw new Error(`Mount Sproatt's card reads: ${t.sp.slice(0, 240)}`);
         if (t.pins < 20 || t.old) throw new Error(`club staging pins: ${t.pins} sled pins (20 or more expected), ${t.old} old snowflake squares`);
         const s = t.text.replace(/\s+/g, " ");
