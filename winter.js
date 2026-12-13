@@ -5025,10 +5025,14 @@ body:not(.sport-ski) details.legend.sk-key { display: none !important; }
   // A staging area inside a closure in effect today leads its line with the closure, its rule and source (closed means
   // closed; alex 2026-12-13: "Is that normal?", a pin north of Pemberton inside the South Creek zone). The closures load
   // once with the card, then it draws again.
-  let zonesAsked = false;
+  let zonesAsked = false, zonesWait = 0;
   function zoneLead(c) {
     const sz = window.tfSledZones;
-    if (!sz || !sz.closedAt) return "";
+    // sled-zones.js can come in after the card first draws (the computer check, 2026-12-13): wait for it, then draw again.
+    if (!sz || !sz.closedAt) {
+      if (!zonesWait) { let n = 0; zonesWait = setInterval(() => { if (window.tfSledZones || ++n > 40) { clearInterval(zonesWait); if (window.tfSledZones && sport === "ski" && !$("sbCard").hidden) renderClubs(); } }, 500); }
+      return "";
+    }
     if (sz.ready ? !sz.ready() : !sz.data()) { if (!zonesAsked) { zonesAsked = true; (sz.loadAll || sz.load)().then(() => { if (sport === "ski" && !$("sbCard").hidden) renderClubs(); }); } return ""; }
     // One block per club: each staging area inside a zone with the zone's name, each rule and source once (no doubles).
     const hits = (c.areas || []).filter((a) => a.lat != null).map((a) => [a, sz.closedAt(a.lat, a.lon)]).filter(([, z]) => z.length);
