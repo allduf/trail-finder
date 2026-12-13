@@ -64,9 +64,18 @@
       bw: parseFloat(cs.borderTopWidth) || 0, bc: cs.borderTopColor, fg: cs.color, font: cs.font,
       text: chip ? (cs.textTransform === "uppercase" ? box.textContent.trim().toUpperCase() : box.textContent.trim()) : text,
       svg: svg ? svg.outerHTML : "", sw: svg ? svg.getBoundingClientRect().width || 16 : 0, sh: svg ? svg.getBoundingClientRect().height || 16 : 0 };
+    // A chip with a line icon and words (a resort's slackcountry chip, "Whistler Blackcomb · 25 lines", whose skier emoji
+    // the page draws as a line icon): its words are drawn too, in a pill, not an empty stretched oval (alex 2026-12-13,
+    // iPhone native 3D over Whistler: "Peak to Peak look weird").
+    const words = svg ? box.textContent.replace(/\s+/g, " ").trim() : "";
+    if (words) {
+      const b = box.getBoundingClientRect(), r = svg.getBoundingClientRect();
+      Object.assign(o, { label: words, round: false, br: Math.min(br, h / 2), sx: r.left - b.left, tx: r.right - b.left + (parseFloat(cs.columnGap) || 4) });
+    }
     o.key = "tfpic2:" + hash(JSON.stringify(o));   // (2: the dark ring, 2026-12-13: a new name so no phone keeps the old picture)
     return o;
   }
+  window.tfNativePinLook = (el) => look(el);   // (the phone test reads a chip's look: phone-test.mjs nativeChipCheck)
   function draw(o) {
     pics.set(o.key, "");
     const S = 2, pad = 5, c = document.createElement("canvas");
@@ -94,7 +103,11 @@
       if (!/xmlns=/.test(src)) src = src.replace(/^<svg/, '<svg xmlns="http://www.w3.org/2000/svg"');
       src = src.replace(/^<svg/, `<svg width="${o.sw}" height="${o.sh}" color="${o.fg}"`);
       const img = new Image();
-      img.onload = () => { g.drawImage(img, pad + (o.w - o.sw) / 2, pad + (o.h - o.sh) / 2, o.sw, o.sh); done(); };
+      img.onload = () => {
+        g.drawImage(img, o.label ? pad + o.sx : pad + (o.w - o.sw) / 2, pad + (o.h - o.sh) / 2, o.sw, o.sh);
+        if (o.label) { g.font = o.font; g.fillStyle = o.fg; g.textAlign = "left"; g.textBaseline = "middle"; g.fillText(o.label, pad + o.tx, pad + o.h / 2 + 0.5); }
+        done();
+      };
       img.onerror = () => pics.set(o.key, null);
       img.src = "data:image/svg+xml;charset=utf-8," + encodeURIComponent(src);
       return;
