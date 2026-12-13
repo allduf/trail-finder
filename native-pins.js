@@ -82,7 +82,8 @@
     };
     // The dark ring and shadow round the white edge, as on the page's pins (pin-spread.js; alex 2026-12-13, native 3D on
     // Satellite at Brandywine: "Icon is not visible enough").
-    g.save(); g.shadowColor = "rgba(0,0,0,.6)"; g.shadowBlur = 5; g.shadowOffsetY = 1.5; g.translate(pad + o.w / 2, pad + o.h / 2); g.scale((o.w + 3) / o.w, (o.h + 3) / o.h); g.translate(-(pad + o.w / 2), -(pad + o.h / 2));
+    g.save(); g.shadowColor = "rgba(0,0,0,.6)"; g.shadowBlur = 3; g.shadowOffsetY = 1;   // (inside the 5-point margin)
+    g.translate(pad + o.w / 2, pad + o.h / 2); g.scale((o.w + 3) / o.w, (o.h + 3) / o.h); g.translate(-(pad + o.w / 2), -(pad + o.h / 2));
     shape(); g.fillStyle = "rgba(0,0,0,.65)"; g.fill(); g.restore();
     shape(); g.fillStyle = o.bg; g.fill();
     if (o.bw > 0 && !clear(o.bc)) { shape(); g.save(); g.clip(); shape(); g.lineWidth = o.bw * 2; g.strokeStyle = o.bc; g.stroke(); g.restore(); }   // the edge, inside the box as in CSS
@@ -234,6 +235,8 @@
   const go = () => {
     later = 0;
     if (!N.isOpen() || (N.draws && !N.draws("pins"))) return;   // nothing would be sent: not worked out either
+    // (native 3D just opened: pin-spread.js lays the pins out with its room first; guarded for an older cached copy)
+    if (window.tfPinSpread && window.tfPinSpread.fresh) window.tfPinSpread.fresh();
     const d = pins();
     if (d === sentPins) return;
     nextPins = d; N.send("pins"); nextPins = null; sentAt = performance.now();

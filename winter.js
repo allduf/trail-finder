@@ -1469,7 +1469,7 @@ body:not(.sport-ski) details.legend.sk-key { display: none !important; }
     drawHutPins();
     drawParking();
     if (shown.has("tour")) for (const h of ski.starts || []) {
-      const m = L.marker([h.lat, h.lon], { icon: L.divIcon({ className: "", html: `<span class="sk-pin tour${selected === h ? " on" : ""}" style="background:${START.color}">⛷</span>`, iconSize: [26, 26], iconAnchor: [13, 13] }) });
+      const m = L.marker([h.lat, h.lon], { icon: L.divIcon({ className: "", html: `<span class="sk-pin tour${selected === h ? " on" : ""}" style="background:${START.color}">⛷</span>`, iconSize: [28, 28], iconAnchor: [14, 14] }) });
       m.bindTooltip(esc(h.name || "camptocamp route"));
       m.on("click", (e) => tap(e, h));
       hutLayer.addLayer(m);
@@ -1552,7 +1552,7 @@ body:not(.sport-ski) details.legend.sk-key { display: none !important; }
     const gl = window.trailMap3d;
     for (const h of ski.parking || []) {
       const label = h.name || PARK.label;
-      const m = L.marker([h.lat, h.lon], { icon: L.divIcon({ className: "", html: parkPin(h), iconSize: [26, 26], iconAnchor: [13, 13] }), title: label });
+      const m = L.marker([h.lat, h.lon], { icon: L.divIcon({ className: "", html: parkPin(h), iconSize: [28, 28], iconAnchor: [14, 14] }), title: label });
       m.bindTooltip(esc(label));
       m.on("click", (e) => tap(e, h));
       parkLayer.addLayer(m);

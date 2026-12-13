@@ -294,7 +294,7 @@
       const im = f.properties.im;
       if (gl.hasImage(im)) continue;
       const [, i, c, side, on] = im.split(":"), cv = window.tfPinPic ? window.tfPinPic(i, c, +side, on === "1") : null;
-      if (cv) try { gl.addImage(im, cv.getContext("2d").getImageData(0, 0, cv.width, cv.height), { pixelRatio: cv.width / (+side + 10) }); } catch {}   // (tfPinCanvas: a 5-point margin on each side)
+      if (cv) try { gl.addImage(im, cv.getContext("2d").getImageData(0, 0, cv.width, cv.height), { pixelRatio: cv.width / (+side + 2 * (window.tfPinPad || 3)) }); } catch {}   // (tfPinCanvas's margin on each side: 3 on an older cached line-icons.js)
     }
   }
 

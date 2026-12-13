@@ -20,6 +20,7 @@
   const GAP = 4;   // room between two pins put side by side (screen pixels)
   const GROUP = 34;   // a group's pin (the "big" pin)
   const NATIVE_ROOM = 1.45;   // pins' room under native 3D (2^0.5 between whole zooms, and a little for the tilt)
+  const nativeOpen = () => !!(window.tfNative && window.tfNative.isOpen && window.tfNative.isOpen());
   const t = (s) => (window.tfLang && window.tfLang.t ? window.tfLang.t(s) : s);
 
   // ---------- which pins touch, and where they go (also used by map3d.js for the website's 3D map) ----------
@@ -57,7 +58,7 @@
       for (const [r, m] of comps) {
         if (m.length === 1) { const it = items[m[0]]; boxes.push({ x: it.x, y: it.y, w: it.w, h: it.h, r }); }
         else if (m.length === 2) { pairs.push(m); for (const [i, p] of pairOf(m)) boxes.push({ x: p.x, y: p.y, w: items[i].w, h: items[i].h, r }); }
-        else { many.push(m); boxes.push({ x: m.reduce((t, i) => t + items[i].x, 0) / m.length, y: m.reduce((t, i) => t + items[i].y, 0) / m.length, w: GROUP, h: GROUP, r }); }
+        else { many.push(m); boxes.push({ x: m.reduce((t, i) => t + items[i].x, 0) / m.length, y: m.reduce((t, i) => t + items[i].y, 0) / m.length, w: GROUP * (items.room || 1), h: GROUP * (items.room || 1), r }); }
       }
       let joined = false;
       if (pairs.length || many.length) {
@@ -198,7 +199,7 @@
       const open = g.members.filter((i) => items[i].on), rest = g.members.filter((i) => !items[i].on);
       for (const i of rest) want[i] = { hide: true };
       if (open.length) {
-        const half = (items[open[0]].w + GROUP) / 4 + GAP / 2;
+        const half = (items[open[0]].w + GROUP * (items.room || 1)) / 4 + GAP / 2;
         open.forEach((i) => { want[i] = { shift: { dx: g.x - half - items[i].x, dy: g.y - items[i].y }, near: true }; });
         if (rest.length < 2) { rest.forEach((i) => { want[i] = { shift: { dx: g.x + half - items[i].x, dy: g.y - items[i].y }, near: true }; }); continue; }
         g.x += half; g.n = rest.length; g.members = rest;
@@ -229,7 +230,9 @@
     // Under the phones' native 3D the pins are laid out on the flat map, at the whole zoom nearest the native map's (which
     // shows them up to 1.4x closer together between whole zooms, and tilted): room for that, or the native map hid one
     // of two pins put side by side (alex 2026-12-13, iPhone at Brandywine: the club's pin went as he zoomed in).
-    if (window.tfNative && window.tfNative.isOpen && window.tfNative.isOpen()) for (const it of items) { it.w *= NATIVE_ROOM; it.h *= NATIVE_ROOM; }
+    // (the group's pin too: items.room)
+    laidNative = nativeOpen();
+    if (laidNative) { items.room = NATIVE_ROOM; for (const it of items) { it.w *= NATIVE_ROOM; it.h *= NATIVE_ROOM; } }
     const { want: w, shown: sh } = layout(items, fan, (m) => sigOf(items, m));
     const want = new Map();
     w.forEach((x, i) => { if (x) want.set(items[i].l, x); });
@@ -259,14 +262,14 @@
     }
   }
   function open(g, key, at) {
-    const native = window.tfNative && window.tfNative.isOpen && window.tfNative.isOpen();
+    const native = nativeOpen();
     const z = map.getZoom(), to = Math.min(map.getMaxZoom(), Math.ceil(z + g.zoom + 0.25));
     // (the phones' native 3D map moves itself: there the ring opens on the flat map's pins it shows)
     if (native || !isFinite(g.zoom) || to <= z) { fan.add(key); run(); return; }
     map.flyTo(at, to, { duration: 0.5 });
   }
 
-  let timer = 0;
+  let timer = 0, laidNative = false;
   const soon = () => { if (!timer) timer = setTimeout(run, 30); };
   map.on("zoomstart", () => { fan = new Set(); });
   map.on("zoomend viewreset moveend resize", soon);
@@ -288,6 +291,9 @@
       return map.containerPointToLatLng(map.latLngToContainerPoint(a).add(s));
     },
     hidden: (l) => !!(l && l._tfHide),
+    // Laid out again now if native 3D opened or closed since the last layout (native-pins.js, before it sends the pins;
+    // and a move of the flat map after native 3D closes), so the first pins sent get native 3D's room.
+    fresh() { if (nativeOpen() !== laidNative) { clearTimeout(timer); run(); } },
   };
   soon();
 })();

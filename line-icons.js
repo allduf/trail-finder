@@ -210,8 +210,9 @@
       const rad = Math.min(8, side * 0.3);
       const box = (dy, grow) => { g.beginPath(); if (g.roundRect) g.roundRect(pad - grow, pad - grow + dy, side + grow * 2, side + grow * 2, rad + grow); else g.rect(pad - grow, pad - grow + dy, side + grow * 2, side + grow * 2); };
       // A dark ring and a shadow round the white edge, so the pin reads on snow as well as on dark forest (alex 2026-12-13,
-      // native 3D on Satellite at Brandywine: "Icon is not visible enough"). Same as the html pins' box-shadow.
-      g.save(); g.shadowColor = "rgba(0,0,0,.6)"; g.shadowBlur = 5; g.shadowOffsetY = 1.5; box(0, 1.5); g.fillStyle = "rgba(0,0,0,.65)"; g.fill(); g.restore();
+      // native 3D on Satellite at Brandywine: "Icon is not visible enough"). Same as the html pins' box-shadow (outside the
+      // yellow ring on the open pin); blur and offset kept inside the 5-point margin, so the shadow is not cut off.
+      g.save(); g.shadowColor = "rgba(0,0,0,.6)"; g.shadowBlur = 3; g.shadowOffsetY = 1; box(0, on ? 3 : 1.5); g.fillStyle = "rgba(0,0,0,.65)"; g.fill(); g.restore();
       box(0, 0); g.fillStyle = c || "#1c1c1e"; g.fill();
       box(0, -1); g.lineWidth = 2; g.strokeStyle = "#fff"; g.stroke();   // the white edge, inside the box as in CSS
       if (on) { box(0, 1); g.lineWidth = 2.5; g.strokeStyle = "#ffe14d"; g.stroke(); }   // the open pin's yellow ring (.tf-pin.on)
@@ -234,6 +235,7 @@
   let PinDot = null;
   const PIN_MIN = 28;   // the smallest pin on any map (the html pins' "sm" size; 24 until alex 2026-12-13: "Icon is not visible enough"): scripts/pins-overlap-check.mjs holds it
   window.tfPinMin = PIN_MIN;
+  window.tfPinPad = 5;   // tfPinCanvas's margin on each side (map3d.js sizes the 3D map's pin pictures by it)
   // The shared canvas for pins with no renderer of their own: in its own pane over the lines (a day loop's stops sat
   // under their loop's line in the overlay pane), taken off the map once its last pin goes, and a tap or hover that
   // misses every pin goes on to what is under it (a canvas catches every pointer event over the map: index.html
