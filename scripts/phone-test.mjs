@@ -6034,10 +6034,15 @@ async function nativeChipCheck() {
       document.body.append(box);
       await new Promise((ok) => setTimeout(ok, 400));   // (the page draws the emoji as a line icon)
       const o = window.tfNativePinLook(box);
+      // Pins with a badge (a webcam count, a tag, a saved point's "+2") stay plain icon pins: their badge is no chip's words
+      // (Fable's second look at this fix, 2026-12-13: they were drawn with the badge as words spilling out of the pin).
+      const badges = [window.tfPin && window.tfPin("camera", { n: 3 }), window.tfPin && window.tfPin("camera", { tag: "Book" }), '<div class="sp-pin"><span>' + '<svg width="16" height="16" viewBox="0 0 24 24"><circle cx="12" cy="12" r="5"/></svg>' + "</span><i>+2</i></div>"]
+        .filter(Boolean).map((html) => { box.innerHTML = html; const b = window.tfNativePinLook(box); return b && b.label ? `"${b.label}"` : ""; }).filter(Boolean);
       box.remove();
-      return o ? { svg: !!o.svg, label: o.label || "", text: o.text || "", round: o.round, w: o.w, h: o.h } : null;
+      return o ? { svg: !!o.svg, label: o.label || "", text: o.text || "", round: o.round, w: o.w, h: o.h, badges } : null;
     });
     if (!r) note = "the chip had no picture of its own";
+    else if (r.badges.length) note = `a pin's badge was drawn as words in native 3D: ${r.badges.join(", ")}`;
     else if (!/Whistler Blackcomb/.test(r.label || r.text)) note = `the chip's picture dropped its words (icon: ${r.svg}, words: "${r.label || r.text}", ${r.w} x ${r.h} px, ${r.round ? "an oval" : "a box"})`;
     else if (r.round) note = "the chip is drawn as an oval, not a pill";
   } catch (e) { note = String(e.message || e).split("\n")[0].slice(0, 160); }

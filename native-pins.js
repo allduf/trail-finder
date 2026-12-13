@@ -67,10 +67,15 @@
     // A chip with a line icon and words (a resort's slackcountry chip, "Whistler Blackcomb · 25 lines", whose skier emoji
     // the page draws as a line icon): its words are drawn too, in a pill, not an empty stretched oval (alex 2026-12-13,
     // iPhone native 3D over Whistler: "Peak to Peak look weird").
-    const words = svg ? box.textContent.replace(/\s+/g, " ").trim() : "";
+    // Only the box's own words count: a pin's badge (a count, "+2", a tag in <b>/<i>) stays on the app's plain icon pin.
+    const own = svg && !box.matches(".tf-pin,.sp-pin") ? [...box.childNodes].filter((n) => n.nodeType === 3 && n.textContent.trim()) : [];
+    const words = own.map((n) => n.textContent).join(" ").replace(/\s+/g, " ").trim();
     if (words) {
-      const b = box.getBoundingClientRect(), r = svg.getBoundingClientRect();
-      Object.assign(o, { label: words, round: false, br: Math.min(br, h / 2), sx: r.left - b.left, tx: r.right - b.left + (parseFloat(cs.columnGap) || 4) });
+      const b = box.getBoundingClientRect(), r = svg.getBoundingClientRect(), rg = document.createRange();
+      const at = own[0].textContent.search(/\S/);
+      rg.setStart(own[0], at); rg.setEnd(own[0], at + 1);
+      const t = [...rg.getClientRects()].find((q) => q.width > 0) || r;   // where the words really start (no guessed gap)
+      Object.assign(o, { label: words, round: false, br: Math.min(br, h / 2), sx: r.left - b.left, tx: Math.max(r.right - b.left, t.left - b.left) });
     }
     o.key = "tfpic2:" + hash(JSON.stringify(o));   // (2: the dark ring, 2026-12-13: a new name so no phone keeps the old picture)
     return o;
