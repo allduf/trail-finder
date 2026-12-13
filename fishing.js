@@ -697,7 +697,7 @@ html body #fishPane #fsToday #fsNow:not([hidden])::before { content: none; }
       return Math.abs(q.x - this._point.x) <= h && Math.abs(q.y - this._point.y) <= h;
     },
     _updateBounds() {
-      const h = side(this._radius) / 2 + 3, p = [h, h];   // the square's corners and its shadow, past the round dot's edge
+      const h = side(this._radius) / 2 + 4, p = [h, h];   // the square's corners, dark ring and shadow, past the round dot's edge
       this._pxBounds = new L.Bounds(this._point.subtract(p), this._point.add(p));
     },
     _updatePath() {
@@ -706,7 +706,10 @@ html body #fishPane #fsToday #fsNow:not([hidden])::before { content: none; }
       const s = side(this._radius), x = p.x - s / 2, y = p.y - s / 2, rad = Math.min(7, s * 0.3);
       const box = (dx, dy, grow) => { ctx.beginPath(); if (ctx.roundRect) ctx.roundRect(x + dx - grow, y + dy - grow, s + grow * 2, s + grow * 2, rad + grow); else ctx.rect(x + dx - grow, y + dy - grow, s + grow * 2, s + grow * 2); };
       ctx.save();
-      box(0, 1, 1); ctx.fillStyle = "rgba(0,0,0,.3)"; ctx.fill();   // a soft shadow under it, cheaper than a blur
+      // A dark ring and a soft shadow round the white edge, as every other pin (line-icons.js tfPinCanvas, alex 2026-12-13:
+      // "Icon is not visible enough"), cheaper than a blur.
+      box(0, 1.5, 1.5); ctx.fillStyle = "rgba(0,0,0,.3)"; ctx.fill();
+      box(0, 0, 1.5); ctx.fillStyle = "rgba(0,0,0,.65)"; ctx.fill();
       box(0, 0, 0); ctx.fillStyle = o.fillColor; ctx.fill();
       ctx.lineWidth = 2; ctx.strokeStyle = "#fff"; ctx.stroke();
       if (g && s >= 18) {
@@ -2803,7 +2806,7 @@ html body #fishPane #fsToday #fsNow:not([hidden])::before { content: none; }
       for (const p of pts3d) {
         const im = imOf(p);
         if (gl.hasImage(im)) continue;
-        const cv = window.tfPinCanvas(p.g ? glyphSvg(p.g) : "", p.color, 24);
+        const cv = window.tfPinCanvas(p.g ? glyphSvg(p.g) : "", p.color, window.tfPinMin || 28);
         if (!cv) return false;
         gl.addImage(im, cv.getContext("2d").getImageData(0, 0, cv.width, cv.height), { pixelRatio: 2 });
       }

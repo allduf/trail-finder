@@ -643,7 +643,7 @@ body:not(.sport-ski) .lm-ski { display: none !important; }
 #skiPane details summary { cursor: pointer; font-weight: 600; font-size: .85rem; }
 #skiPane details p { white-space: pre-line; }
 /* Skiing's pins in the app's one pin look (line-icons.js tfPin, alex 2026-12-02): a rounded square, white edge, white line icon. */
-.sk-pin { box-sizing: border-box; display: grid; place-items: center; width: 26px; height: 26px; border-radius: 8px; border: 2px solid #fff; box-shadow: 0 1px 4px #0008; color: #fff; font-size: 13px; line-height: 1; cursor: pointer; }
+.sk-pin { box-sizing: border-box; display: grid; place-items: center; width: 28px; height: 28px; border-radius: 8px; border: 2px solid #fff; box-shadow: 0 1px 4px #0008; color: #fff; font-size: 13px; line-height: 1; cursor: pointer; }
 .sk-pin > svg { width: 15px; height: 15px; }
 .sk-pin.on { border-color: #ffe14d; box-shadow: 0 0 0 3px #ffe14d, 0 1px 4px #0008; }
 /* Hut pins (zoomed in): a brown house above the spot, drawn over webcams so a hut with a camera beside it still shows. */
@@ -1458,7 +1458,7 @@ body:not(.sport-ski) details.legend.sk-key { display: none !important; }
     // see dot?", "it is not clear what it is"); the nearest get the big house pin instead (drawHutPins).
     if (shown.has("hut")) for (const h of ski.huts || []) {
       const ll = [h.lat, h.lon], o = { renderer: skiRenderer, label: h.name || "", labelZoom: 12.5, title: h.name || KIND[h.kind] || "Hut", tfSub: "Hut or cabin" };
-      const m = window.tfPinDot ? window.tfPinDot(ll, Object.assign(o, { icon: "hut", c: HUT.color, side: selected === h ? 28 : 24, on: selected === h }))
+      const m = window.tfPinDot ? window.tfPinDot(ll, Object.assign(o, { icon: "hut", c: HUT.color, side: selected === h ? 32 : 28, on: selected === h }))
         : L.circleMarker(ll, Object.assign(o, { radius: selected === h ? 9 : 6, color: "#fff", weight: 2, fillColor: HUT.color, fillOpacity: 1 }));
       hutDots.set(h, m);
       m.bindTooltip(esc(h.name || "Hut"));
@@ -1469,7 +1469,7 @@ body:not(.sport-ski) details.legend.sk-key { display: none !important; }
     drawHutPins();
     drawParking();
     if (shown.has("tour")) for (const h of ski.starts || []) {
-      const m = L.marker([h.lat, h.lon], { icon: L.divIcon({ className: "", html: `<span class="sk-pin tour${selected === h ? " on" : ""}" style="background:${START.color}">⛷</span>`, iconSize: [26, 26], iconAnchor: [13, 13] }) });
+      const m = L.marker([h.lat, h.lon], { icon: L.divIcon({ className: "", html: `<span class="sk-pin tour${selected === h ? " on" : ""}" style="background:${START.color}">⛷</span>`, iconSize: [28, 28], iconAnchor: [14, 14] }) });
       m.bindTooltip(esc(h.name || "camptocamp route"));
       m.on("click", (e) => tap(e, h));
       hutLayer.addLayer(m);
@@ -1552,7 +1552,7 @@ body:not(.sport-ski) details.legend.sk-key { display: none !important; }
     const gl = window.trailMap3d;
     for (const h of ski.parking || []) {
       const label = h.name || PARK.label;
-      const m = L.marker([h.lat, h.lon], { icon: L.divIcon({ className: "", html: parkPin(h), iconSize: [26, 26], iconAnchor: [13, 13] }), title: label });
+      const m = L.marker([h.lat, h.lon], { icon: L.divIcon({ className: "", html: parkPin(h), iconSize: [28, 28], iconAnchor: [14, 14] }), title: label });
       m.bindTooltip(esc(label));
       m.on("click", (e) => tap(e, h));
       parkLayer.addLayer(m);
@@ -4985,7 +4985,7 @@ body:not(.sport-ski) details.legend.sk-key { display: none !important; }
       if (a.lat == null) continue;
       // The app's pin with a sled (2026-12-13, all BC clubs' paid staging areas: was a square with a snowflake emoji).
       const ll = [a.lat, a.lon], o = { title: a.name, tfSub: c.name };
-      const m = window.tfPinDot ? window.tfPinDot(ll, Object.assign(o, { icon: "sled", c: CLUB.color, side: clubOn === c ? 28 : 24, on: clubOn === c }))
+      const m = window.tfPinDot ? window.tfPinDot(ll, Object.assign(o, { icon: "sled", c: CLUB.color, side: clubOn === c ? 32 : 28, on: clubOn === c }))
         : L.circleMarker(ll, Object.assign(o, { radius: 8, color: "#fff", weight: 2, fillColor: CLUB.color, fillOpacity: 1 }));   // pins-ok: only if line-icons.js failed to load
       m.bindTooltip(`${esc(a.name)} · ${esc(c.name)}`);
       m.on("click", (e) => { L.DomEvent.stopPropagation(e); if (plan.on) planAdd(e.latlng); else showClub(c, a); });
