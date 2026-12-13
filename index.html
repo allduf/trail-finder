@@ -1842,6 +1842,8 @@ body.sport-alt #rideMapBtn { display: none !important; }
     areas: store.get("areas", false),         // "Logging areas": cut blocks and motor vehicle closures, their own button (alex)
     // "Forest roads": dirt and Forest Service roads, coloured by their status. Adventure moto keeps its own on/off, on at
     // first (alex 2026-12-08, his ADV setup); the other sports share one, off at first.
+    // Skiing with the snowmobile trails on keeps its own too, on at first (alex 2026-12-13: "show all the frs when you
+    // select snowmobile. Because sometime we take those to access a spot"): roadsKey() below.
     roads: store.get("sport", "") === "moto" ? store.get("roadsMoto", true) : store.get("roads", false),
     prime: store.get("prime", false),   // "Prime loam now" (time row): every named trail in the area with Loam index 40-59 now
     trails: [],          // all candidates from last search (2-year window), with .created
@@ -8437,8 +8439,13 @@ out body;`;
     b.classList.toggle("on", state.roads);
     b.title = state.roads ? "Hide the road status and details (roads stay on the map as plain lines)" : "Colour the forest and dirt roads by condition, with gates, bridges and fords";
   }
+  // Which on/off Forest roads follows: Adventure moto's, Skiing's Snowmobile view's (winter.js tfSki.sledOn), or the
+  // one the other sports share. The first two are on until turned off.
+  const roadsKey = (sp) => (sp === "moto" ? "roadsMoto" : sp === "ski" && window.tfSki && window.tfSki.sledOn && window.tfSki.sledOn() ? "roadsSled" : "roads");
+  const roadsWant = (sp) => { const k = roadsKey(sp); return store.get(k, k !== "roads"); };
+  const curSport = () => ($("sport") || {}).value || store.get("sport", "");
   $("roadsBtn").addEventListener("click", () => {
-    state.roads = !state.roads; store.set(document.body.classList.contains("sport-moto") ? "roadsMoto" : "roads", state.roads);
+    state.roads = !state.roads; store.set(roadsKey(curSport()), state.roads);
     syncRoadsBtn(); loadRoads(); drawRoads(); renderKey(); layerStats();
     if (state.roads && map.getZoom() < ROAD_LOAD_ZOOM) setStatus("Zoom in to see the forest roads.");
     drawRoadExtras();
@@ -8446,8 +8453,8 @@ out body;`;
   map.on("moveend", () => { loadRoads(); drawRoads(); });
   syncRoadsBtn();
   // Into or out of Adventure moto: its own Forest roads on/off (state.roads above).
-  window.addEventListener("tf:sport", (e) => {
-    const sp = e.detail || store.get("sport", ""), want = sp === "moto" ? store.get("roadsMoto", true) : store.get("roads", false);
+  const roadsFollow = (sp) => {
+    const want = roadsWant(sp);
     if (want === state.roads) return;
     state.roads = want;
     // Phones load no roads with Forest roads and Logging areas off: the ones Adventure moto loaded don't stay behind as
@@ -8455,7 +8462,10 @@ out body;`;
     if (!want && !state.areas && phoneMQ.matches) roadData.forEach((z, id) => { if (z) { roadData.delete(id); roadLoads.delete(id); } });
     keyWas["Forest roads"] = want;   // the sport's own setting, not the rider turning it on: the Key doesn't pop open (conditions test 2026-12-08)
     syncRoadsBtn(); loadRoads(); drawRoads(); renderKey(); layerStats(); drawRoadExtras();
-  });
+  };
+  window.addEventListener("tf:sport", (e) => roadsFollow(e.detail || store.get("sport", "")));
+  // Skiing's Snowmobile trails turned on or off (winter.js applySwitches)
+  window.addEventListener("tf:ski-layers", () => { if (curSport() === "ski") roadsFollow("ski"); });
   // "Logging areas" button: cut blocks and motor vehicle closures, on or off by themselves (they come with the road files).
   function syncAreasBtn() {
     const b = $("areasBtn");

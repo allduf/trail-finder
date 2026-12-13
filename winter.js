@@ -7004,6 +7004,7 @@ body:not(.sport-ski) details.legend.sk-key { display: none !important; }
   const OFFLINE_DEM_Z = 12;
   window.tfSki = {
     layerOn: (k) => sport === "ski" && shown.has(k),   // sled-zones.js
+    sledOn: () => sport === "ski" && shown.has("snowmobile"),   // index.html: Forest roads' own on/off with the snowmobile trails
     hutPhotosOf: hutPhotos,   // the phone test reads it (wrong photos by name, 2026-12-06)
     // index.html's Saved tab (Skiing): the saved tours.
     tours: () => {
@@ -7114,6 +7115,8 @@ body:not(.sport-ski) details.legend.sk-key { display: none !important; }
       if (r) select(r, true); else if (c) map.setView(c, Math.max(map.getZoom(), k ? 13 : 10));
     },
   };
+  // Forest roads (index.html) follows the snowmobile trails from the start, not only after a switch is touched.
+  window.dispatchEvent(new Event("tf:ski-layers"));
   // Plan a cabin trip (cabin-trip.js): the parts of Skiing a trip is built from.
   window.tfSki.trip = {
     loadSki: () => Promise.resolve(loadSki()).then(() => loadCanIdx()).then(() => ski),

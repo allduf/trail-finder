@@ -1,0 +1,2 @@
+# What's new: forest roads with the snowmobile trails (2026-12-13)
+Skiing: with the snowmobile trails on, forest service roads show with their status too (Forest roads in Layers turns them off) ||| Ski : avec les sentiers de motoneige affichés, les chemins forestiers s'affichent aussi avec leur état (Chemins forestiers dans Couches les masque)
