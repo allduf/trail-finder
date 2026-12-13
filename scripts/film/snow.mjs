@@ -91,7 +91,7 @@ createServer(async (req, res) => {
   catch { res.writeHead(400).end(); return; }
   // Data files: the live site's (the data jobs keep them on the site-data branch; main's copies can be old, e.g.
   // data/app-build.json said build 32 and showed "New version of the app" on the iPhone simulator).
-  if (/^data\//.test(path)) {
+  if (/^data\//.test(path) && !(process.env.LOCAL_DATA || "").split(",").includes(path)) {
     try {
       const r = await fetch(LIVE + path + (u.search || ""));
       if (r.ok) { res.writeHead(200, { "content-type": r.headers.get("content-type") || "application/octet-stream" }).end(Buffer.from(await r.arrayBuffer())); return; }
@@ -350,7 +350,7 @@ const tapMarker = (title) => jsq(`(() => { let hit = null; window.tfLeaflet.each
   const PART = process.env.PART || "ui";
   // Snowmobile view off for the start of the walk (the tap turns it on on film); on for the fly-in. Touring off: one idea.
   if (await pressed("tour")) { await click(viewBtn("tour")); await sleep(1500); }
-  const want = PART === "fly";
+  const want = PART !== "ui";
   if ((await pressed("sled")) !== want) { await click(viewBtn("sled")); await sleep(2500); }
   log("views: " + (await TEXT("#skViews")) + " sled on: " + (await pressed("sled")));
   await jsq(`window.tfLeaflet.setView([${CLUB[0]}, ${CLUB[1]}], 13, { animate: false })`); await sleep(6000);
@@ -370,6 +370,7 @@ const tapMarker = (title) => jsq(`(() => { let hit = null; window.tfLeaflet.each
     await camSeq("fly", NF, (u) => { const e = ease(u); return { lat: lerp(A.lat, B.lat, e), lon: lerp(A.lon, B.lon, e), zoom: lerp(A.zoom, B.zoom, e), bearing: lerp(A.bearing, B.bearing, e) }; }, Number(process.env.FSET || 1100), Number(process.env.FROM || 0), Number(process.env.TO || NF));
     mark("END"); log("done, frames " + fi); process.exit(0);
   }
+  if (PART !== "cams") {
   // 1. The map at Brandywine, Snowmobile view off.
   C0 = { lat: 50.068, lon: -123.14, zoom: 12.6, bearing: -25 };
   await look(C0); await sleep(10000);
@@ -399,6 +400,8 @@ const tapMarker = (title) => jsq(`(() => { let hit = null; window.tfLeaflet.each
   await rectMark("club_card", "#sb-pmsc");
   for (const [n, sel] of [["groom", "#sb-pmsc .sb-z, #sb-pmsc .sb-rep"], ["pass", "#sb-pmsc .sb-buy"]]) { await scrollToEl(sel.split(",")[0], 160, 20); await hold(5); await rectMark(n, sel.split(",")[0]); mark(n); }
   await closeAll("club"); await click("#tabbar [data-nav=map]"); await sleep(2000); await snap();
+  }
+  if (PART === "cams") { await look({ lat: CLUB[0], lon: CLUB[1], zoom: 14.2, bearing: -10 }); await sleep(8000); }
   // 6. The club's webcams.
   for (const id of ["pmsc-brandywine-bowl", "pmsc-parking-lot"]) {
     L.taps.push({ f: fi, x: null, y: null, name: id }); await snap();
