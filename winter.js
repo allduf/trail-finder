@@ -1686,7 +1686,7 @@ body:not(.sport-ski) details.legend.sk-key { display: none !important; }
     const b = e.target.closest("[data-view]"); if (!b) return;
     const view = VIEWS[b.dataset.view], v = view.layers, on = v.some((k) => shown.has(k));
     v.forEach((k) => (on ? shown.delete(k) : (view.quiet || []).includes(k) || shown.add(k)));
-    if (!on && b.dataset.view === "sled") loadClubs();
+    if (!on && b.dataset.view === "sled") { loadClubs(); window.dispatchEvent(new Event("tf:sled-view")); }   // index.html: its forest roads
     applySwitches();
   });
   lm.addEventListener("change", (e) => {
@@ -7115,8 +7115,6 @@ body:not(.sport-ski) details.legend.sk-key { display: none !important; }
       if (r) select(r, true); else if (c) map.setView(c, Math.max(map.getZoom(), k ? 13 : 10));
     },
   };
-  // Forest roads (index.html) follows the snowmobile trails from the start, not only after a switch is touched.
-  window.dispatchEvent(new Event("tf:ski-layers"));
   // Plan a cabin trip (cabin-trip.js): the parts of Skiing a trip is built from.
   window.tfSki.trip = {
     loadSki: () => Promise.resolve(loadSki()).then(() => loadCanIdx()).then(() => ski),

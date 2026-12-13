@@ -3255,10 +3255,10 @@ async function sportRun(sport, dev) {
   }
 
   // alex 2026-12-13: "show all the frs when you select snowmobile. Because sometime we take those to access a spot".
-  // Skiing with the snowmobile trails on turns Forest roads on (its own setting); off again with them, and MTB keeps
-  // its own (off at first).
+  // Tapping Skiing's Snowmobile view turns Forest roads on (Skiing's own setting with the snowmobile trails on); a new
+  // device's Skiing loads none; turned off with Forest roads, they stay off; MTB keeps its own (off at first).
   if (sport === "ski") {
-    await step(p, sport, "Snowmobile trails bring the forest roads", async () => {
+    await step(p, sport, "Snowmobile view brings the forest roads", async () => {
       const pg = await p.ctx.newPage();
       try {
         await pg.addInitScript(() => { localStorage.removeItem("tf:roads"); localStorage.removeItem("tf:roadsSled"); });
@@ -3266,16 +3266,20 @@ async function sportRun(sport, dev) {
         await pg.waitForFunction(() => window.tfSki && window.tfSki.sledOn && document.body.classList.contains("sport-ski"), null, { timeout: 30_000 });
         const r = await pg.evaluate(async () => {
           const W = (ms) => new Promise((res) => setTimeout(res, ms)), on = () => document.getElementById("roadsBtn").getAttribute("aria-pressed") === "true";
-          const sw = () => document.querySelector('#layersMenu input.sk-sw[data-k="snowmobile"]');
-          const set = async (v) => { const x = sw(); if (x && x.checked !== v) x.click(); await W(300); };
-          await set(true); const withSled = on();
-          await set(false); const without = on();
-          await set(true); document.getElementById("roadsBtn").click(); await W(200); const turnedOff = on();
-          await set(false); await set(true); const stays = on();
-          return { sw: !!sw(), withSled, without, turnedOff, stays };
+          const view = () => document.querySelector('#skViews [data-view="sled"]'), sw = () => document.querySelector('#layersMenu input.sk-sw[data-k="snowmobile"]');
+          const tapView = async (v) => { const b = view(); if (b && (b.getAttribute("aria-pressed") === "true") !== v) b.click(); await W(300); };
+          const setSw = async (v) => { const x = sw(); if (x && x.checked !== v) x.click(); await W(300); };
+          const atStart = on();
+          await tapView(false); await tapView(true); const viewOn = on();
+          const key = /Forest and dirt roads/.test((document.getElementById("skKeyList") || {}).textContent || "");
+          await tapView(false); const viewOff = on();
+          await tapView(true); document.getElementById("roadsBtn").click(); await W(200); const turnedOff = on();
+          await setSw(false); await setSw(true); const stays = on();
+          return { view: !!view(), sw: !!sw(), atStart, viewOn, key, viewOff, turnedOff, stays };
         });
-        if (!r.sw) throw new Error("no snowmobile trails switch in Layers");
-        if (!r.withSled || r.without || r.turnedOff || r.stays) throw new Error(`Forest roads: with the snowmobile trails ${r.withSled}, without ${r.without}, after turning it off ${r.turnedOff}, and later ${r.stays} (expected true, false, false, false)`);
+        if (!r.view || !r.sw) throw new Error("no Snowmobile view button or snowmobile trails switch");
+        if (r.atStart || !r.viewOn || !r.key || r.viewOff || r.turnedOff || r.stays)
+          throw new Error(`Forest roads: at first ${r.atStart}, Snowmobile view on ${r.viewOn} (Key line ${r.key}), view off ${r.viewOff}, turned off ${r.turnedOff}, trails off and on again ${r.stays} (expected false, true (true), false, false, false)`);
       } finally {
         await pg.evaluate(() => localStorage.removeItem("tf:roadsSled")).catch(() => {});   // the steps after it start as before
         await pg.close().catch(() => {});
