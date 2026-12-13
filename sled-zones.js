@@ -1,0 +1,220 @@
+// Snowmobile closures and community watersheds in Skiing (a tester via alex 2026-12-13: a snowmobile overlay with
+// "watershed boundaries (Sproatt specifically)"; project rule "closed means closed").
+// From data/sled-zones.json (scripts/build-sled-zones.mjs, BC's open map data, nightly with the closures job):
+//  - the Sea to Sky Land and Resource Management Plan's non-motorized winter zones (RA1, RA1-A), which the Province
+//    closes to motorized recreation every year from December 1 to May 31 (Notice of Rescission, December 19, 2023):
+//    red while the closure is in effect, grey outside those dates. Whistler's 21 Mile Creek and the north side of
+//    Sproatt are in the Callaghan zone.
+//  - BC's community watersheds (drinking water sources), blue outlines: a designation, not a closure, and said so.
+// Tapping a spot opens a box that leads with the closure and its source, then any watershed there. A snowmobile
+// trail's card leads with the closure when the trail goes into a closed zone. Drawn on the flat map; the web 3D map
+// and native 3D copy the filled areas from it (map3d.js fill3d, native-map.js), so every device shows them.
+// The "Snowmobile closures and watersheds" switch is winter.js's (key "sledzone", part of the Snowmobile view).
+(() => {
+  "use strict";
+  const map = window.tfLeaflet;
+  if (!map || !window.L) return;
+  const $ = (id) => document.getElementById(id);
+  const esc = (s) => String(s == null ? "" : s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
+  const isSki = () => document.body.classList.contains("sport-ski");
+  const on = () => isSki() && !!(window.tfSki && window.tfSki.layerOn && window.tfSki.layerOn("sledzone"));
+  const MIN_Z = 8;
+
+  // The order's words (Ministry of Water, Land and Resource Stewardship, Notice of Rescission, December 19, 2023).
+  const ORDER = {
+    url: "https://www2.gov.bc.ca/assets/gov/farming-natural-resources-and-industry/natural-resource-use/land-water-use/crown-land/notice_of_permission_rescission.pdf",
+    name: "BC Ministry of Water, Land and Resource Stewardship, Notice of Rescission (December 19, 2023, Land Act)",
+    rule: "Closed to snowmobiles and all other motorized recreation from December 1 to May 31 every year.",
+    small: "All motorized recreation, every year from December 1 to May 31.",
+    small1a: "All motorized recreation except aircraft drop-off and pick-up, every year from December 1 to May 31.",
+    note: "The order does not apply to motorized access in exercise of an Aboriginal right.",
+    mamquam: "The order makes an exception for motorized travel on this zone's roads (its Schedule C map).",
+  };
+  const PLAN = "https://catalogue.data.gov.bc.ca/dataset/5d859a89-f173-4006-82f9-16254de2c1fc";
+  const CW = "https://catalogue.data.gov.bc.ca/dataset/bc57faf7-23e4-43fe-918a-e999936dbafa";
+  const CW_INFO = "https://www2.gov.bc.ca/gov/content/environment/air-land-water/water/drinking-water/source-water/source-water-protection/community-watersheds";
+  const C = { closed: "#e03131", off: "#868e96", ws: "#0b7285" };   // dark cyan: not the ski touring blue
+  // Dec 1 to May 31, by the phone's calendar.
+  const inEffect = (d = new Date()) => d.getMonth() === 11 || d.getMonth() <= 4;
+
+  let data = null, loading = null;
+  function load() {
+    if (data || loading) return loading || Promise.resolve(data);
+    const v = window.tfVer && window.tfVer["data/sled-zones.json"];
+    return (loading = fetch(`data/sled-zones.json${v ? `?v=${v}` : ""}`, { cache: "no-cache" }).then((r) => (r.ok ? r.json() : null)).catch(() => null)
+      .then((d) => { data = d && (d.closed || d.ws) ? d : { closed: [], ws: [], err: 1 }; loading = null; draw(); keyRender(); return data; }));
+  }
+
+  // ---------- where a spot is ----------
+  const inRing = (la, lo, r) => {
+    let c = false;
+    for (let i = 0, j = r.length - 1; i < r.length; j = i++) {
+      const [ya, xa] = r[i], [yb, xb] = r[j];
+      if ((ya > la) !== (yb > la) && lo < ((xb - xa) * (la - ya)) / (yb - ya) + xa) c = !c;
+    }
+    return c;
+  };
+  const inShape = (la, lo, x) => la >= x.b[0] && la <= x.b[2] && lo >= x.b[1] && lo <= x.b[3] && x.s.some((p) => inRing(la, lo, p[0]) && !p.slice(1).some((h) => inRing(la, lo, h)));
+  const at = (la, lo) => (data ? { closed: (data.closed || []).filter((x) => inShape(la, lo, x)), ws: (data.ws || []).filter((x) => inShape(la, lo, x)) } : { closed: [], ws: [] });
+
+  // ---------- drawing ----------
+  // Each area's shapes are made once and kept (by id): a pan only adds the ones coming into view and takes out the ones
+  // leaving it, so the 3D maps (map3d.js, native-map.js) aren't sent every big outline again after each move.
+  map.createPane("sledZones").style.zIndex = 414;   // under the ski runs and uphill areas (415)
+  const R = L.canvas({ pane: "sledZones", padding: 0.3, tolerance: 0 });
+  // Watersheds take a tap only on their edge (wider for a finger): a tap inside one keeps the map's own tap.
+  const RE = L.canvas({ pane: "sledZones", padding: 0.3, tolerance: 10 });
+  const planning = () => !!document.querySelector(".sk-planbar:not([hidden])");
+  if (window.tfSkiTapThrough) { window.tfSkiTapThrough(R, { under: true, skip: planning }); window.tfSkiTapThrough(RE, { under: true, skip: planning }); }
+  const layer = L.layerGroup();
+  let picked = "", made = new Map(), madeFor = "";   // id -> its layers; madeFor: the season the styles were made for
+  const boxIn = (b, v) => b[0] <= v.getNorth() && b[2] >= v.getSouth() && b[1] <= v.getEast() && b[3] >= v.getWest();
+  const tap = (e) => { if (planning()) return; L.DomEvent.stopPropagation(e); openBox(e.latlng.lat, e.latlng.lng); };
+  const wsStyle = (sel) => ({ color: sel ? "#ffe14d" : C.ws, weight: sel ? 3 : 1.6 });
+  const clStyle = (sel, now) => ({ color: sel ? "#ffe14d" : now ? C.closed : C.off, weight: sel ? 3 : 2.2 });
+  function make(x, ws, now) {
+    if (ws) {
+      const fill = L.polygon(x.s, { renderer: R, interactive: false, stroke: false, fillColor: C.ws, fillOpacity: 0.06, fill3d: true });
+      const edge = L.polyline(x.s.map((p) => p[0]), { renderer: RE, ...wsStyle(false), opacity: 0.9, dashArray: "6 5" });
+      edge.bindTooltip(`${esc(x.n)}: drinking water source`, { sticky: true });
+      edge.on("click", tap);
+      return [fill, edge];
+    }
+    const c = now ? C.closed : C.off;
+    const pg = L.polygon(x.s, { renderer: R, ...clStyle(false, now), opacity: 0.95, dashArray: now ? null : "6 4", fillColor: c, fillOpacity: now ? 0.24 : 0.08, fill3d: true });
+    pg.bindTooltip(`${esc(x.n)}: ${now ? "closed to snowmobiles until May 31" : "closed to snowmobiles Dec 1 to May 31"}`, { sticky: true });
+    pg.on("click", tap);
+    return [pg];
+  }
+  function clear() { layer.clearLayers(); made = new Map(); }
+  function draw() {
+    const want = on() && map.getZoom() >= MIN_Z;
+    if (!want) { if (map.hasLayer(layer)) map.removeLayer(layer); clear(); return; }
+    if (!data) { load(); return; }
+    if (!map.hasLayer(layer)) layer.addTo(map);
+    const v = map.getBounds().pad(0.3), now = inEffect(), season = String(now);
+    if (madeFor !== season) { clear(); madeFor = season; }
+    const keep = new Set();
+    for (const [list, ws] of [[data.ws || [], true], [data.closed || [], false]]) for (const x of list) {
+      if (!boxIn(x.b, v)) continue;
+      keep.add(x.id);
+      if (!made.has(x.id)) { const ls = make(x, ws, now); ls.forEach((l) => layer.addLayer(l)); made.set(x.id, { ls, ws, sel: false }); }
+      const m = made.get(x.id), sel = picked === x.id;
+      if (m.sel !== sel) { m.sel = sel; m.ls[m.ls.length - 1].setStyle(ws ? wsStyle(sel) : clStyle(sel, now)); }
+    }
+    for (const [id, m] of made) if (!keep.has(id)) { m.ls.forEach((l) => layer.removeLayer(l)); made.delete(id); }
+  }
+  let lastKey = "";
+  const keySig = () => (on() && data && map.getZoom() >= MIN_Z ? [(data.closed || []).some((x) => boxIn(x.b, map.getBounds())), (data.ws || []).some((x) => boxIn(x.b, map.getBounds()))].join() : "");
+  map.on("moveend", () => {
+    if (on()) draw(); else if (made.size) draw();
+    const k = keySig(); if (k !== lastKey) { lastKey = k; keyRender(); }   // the Key's lines follow what's in view
+  });
+  window.addEventListener("tf:ski-layers", () => { draw(); lastKey = keySig(); keyRender(); });
+  window.addEventListener("tf:sport", () => setTimeout(() => { draw(); lastKey = keySig(); keyRender(); if (!isSki() && dlg.open) dlg.close(); }, 0));
+
+  // ---------- the map key ----------
+  const keyRender = () => { if (window.tfSkiKeyRender) window.tfSkiKeyRender(); };
+  (window.tfSkiKeyExtra = window.tfSkiKeyExtra || []).push(() => {
+    if (!on() || !data || map.getZoom() < MIN_Z) return "";
+    const v = map.getBounds(), now = inEffect();
+    const cl = (data.closed || []).some((x) => boxIn(x.b, v)), ws = (data.ws || []).some((x) => boxIn(x.b, v));
+    const area = (c, a, t, dash) => `<li><span class="sk-kic"><i class="uh-karea" style="background:color-mix(in srgb, ${c} ${a}%, transparent);border:2px ${dash ? "dashed" : "solid"} ${c}"></i></span>${t}</li>`;
+    return (cl ? area(now ? C.closed : C.off, now ? 30 : 10, now ? "Closed to snowmobiles (Dec 1 to May 31)" : "Closed to snowmobiles Dec 1 to May 31 (not in effect today)", !now) : "")
+      + (ws ? area(C.ws, 10, "Community watershed (drinking water source)", true) : "")
+      + (cl || ws ? `<li class="lg-note" style="list-style:none">Closures and watersheds: BC Data Catalogue${data.builtAt ? `, read ${esc(readOn(data.builtAt))}` : ""}</li>` : "");
+  });
+
+  // ---------- the box ----------
+  const dlg = document.createElement("dialog");
+  dlg.className = "uh-dlg sz-dlg";
+  dlg.setAttribute("aria-label", "Snowmobile closure details");
+  document.body.appendChild(dlg);
+  const css = document.createElement("style");
+  css.textContent = `
+dialog.sz-dlg h3.sz-h { margin: 14px 0 4px; font-size: .95rem; }
+dialog.sz-dlg .sz-ws { margin-top: 8px; }
+#skDetail .sz-lead { margin: 6px 0 0; }
+`;
+  document.head.appendChild(css);
+  const linkA = (u, t) => `<a href="${esc(u)}" target="_blank" rel="noopener"><span>${esc(t)}</span> ↗</a>`;
+  const fmtDay = (iso) => { const t = Date.parse(iso); return t ? new Date(t).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" }) : ""; };
+  const readOn = (iso) => { const t = Date.parse(iso); return t ? new Date(t).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" }) : ""; };
+  function closedHtml(x, now, many) {
+    const c = now ? C.closed : C.off;
+    return `<div class="uh-state" style="--c:${c}"><i></i><div><small class="uh-who">Provincial closure</small><b>${now ? "Closed to snowmobiles now" : "Closed to snowmobiles from December 1"}</b><small>${esc(x.z === "RA1-A" ? ORDER.small1a : ORDER.small)}</small></div></div>
+      <dl>${many ? `<dt>Zone</dt><dd>${esc(x.n)}</dd>` : ""}<dt>Type</dt><dd>${esc(x.z === "RA1-A" ? "RA1-A: non-motorized, aircraft access" : "RA1: non-motorized only")}</dd><dt>Plan</dt><dd>Sea to Sky Land and Resource Management Plan</dd></dl>
+      <p class="uh-rule">${/mamquam lake south/i.test(x.n) ? `${esc(ORDER.mamquam)} ` : ""}${esc(ORDER.note)}</p>`;
+  }
+  // Whole sentences, each with its French (scripts/i18n/rules.d/sled-zones.js).
+  const wsLine = (x, titled) => {
+    const src = x.src ? ` (${esc(x.src)})` : "";
+    const t = x.org ? `${titled ? "Supplies" : "Drinking water source for"} ${esc(x.org)}${src}.` : titled ? (x.src ? `Water from ${esc(x.src)}.` : "") : `Drinking water source${src}.`;
+    return t ? `<small>${t}</small>` : "";
+  };
+  function wsHtml(x, titled) {
+    return `<div class="uh-state sz-ws" style="--c:${C.ws}"><i></i><div><small class="uh-who">Community watershed</small><b>${esc(titled ? "Drinking water source" : x.n)}</b>${wsLine(x, titled)}</div></div>
+      <p class="uh-rule">A community watershed designation on its own is not a closure. Other rules can apply to it; a closure order is shown above when there is one here.</p>
+      <dl>${x.d ? `<dt>Designated</dt><dd>${esc(fmtDay(x.d))}</dd>` : ""}${x.law ? `<dt>Under</dt><dd>${esc(x.law)}</dd>` : ""}</dl>`;
+  }
+  function openBox(la, lo) {
+    const h = at(la, lo);
+    if (!h.closed.length && !h.ws.length) return;
+    const now = inEffect(), first = h.closed[0] || h.ws[0];
+    picked = first.id;
+    // The title names the area when there is one of its kind; several get a plain title and each its own name (names once).
+    const nc = h.closed.length, title = nc === 1 ? h.closed[0].n : nc > 1 ? "No-snowmobile zones" : h.ws.length === 1 ? first.n : "Community watersheds";
+    dlg.innerHTML = `<button type="button" class="uh-x" aria-label="Close">✕</button>
+      <h2>${esc(title)}</h2>
+      ${nc ? `<p class="uh-sub">${esc(nc > 1 ? "Provincial closures" : "No-snowmobile zone")}</p>` : ""}
+      ${h.closed.map((x) => closedHtml(x, now, nc > 1)).join("")}
+      ${h.closed.length && h.ws.length ? `<h3 class="sz-h">Also here</h3>` : ""}
+      ${h.ws.map((x) => wsHtml(x, !nc && h.ws.length === 1)).join("")}
+      <p class="uh-foot">${h.closed.length ? `<span>Closure: ${esc(ORDER.name)}.</span> <span>Zone outline from the Sea to Sky plan's map in the BC Data Catalogue${data.closedAt ? `, read ${esc(readOn(data.closedAt))}` : ""}.</span> ` : ""}${h.ws.length ? `<span>Watershed outline from the BC Data Catalogue (Community Watersheds)${data.wsAt ? `, read ${esc(readOn(data.wsAt))}` : ""}.</span> ` : ""}<span>Outlines are simplified and can be off by tens of metres: the order's maps and the signs on the ground are the reference.</span><br>${h.closed.length ? `${linkA(ORDER.url, "The order and its maps")} · ${linkA(PLAN, "Sea to Sky plan zones")}` : ""}${h.closed.length && h.ws.length ? " · " : ""}${h.ws.length ? `${linkA(CW_INFO, "About community watersheds")} · ${linkA(CW, "Watershed data")}` : ""}</p>`;
+    dlg.querySelector(".uh-x").onclick = () => dlg.close();
+    if (!dlg.open) dlg.showModal();
+    draw();
+  }
+  dlg.addEventListener("click", (e) => { if (e.target === dlg) dlg.close(); });
+  dlg.addEventListener("close", () => { picked = ""; draw(); });
+
+  // ---------- a snowmobile trail's card leads with a closure it goes into ----------
+  // (closed-lead rule: the rule and its source first, under the trail's name and type)
+  // Every point of the trail, and every piece of it that crosses a zone's edge (a long straight piece can cut a corner).
+  const cross = (a, b, c, d) => {
+    const o = (p, q, r) => Math.sign((q[1] - p[1]) * (r[0] - p[0]) - (q[0] - p[0]) * (r[1] - p[1]));
+    return o(a, b, c) !== o(a, b, d) && o(c, d, a) !== o(c, d, b);
+  };
+  const segIn = (p, q, x) => {
+    if (Math.max(p[0], q[0]) < x.b[0] || Math.min(p[0], q[0]) > x.b[2] || Math.max(p[1], q[1]) < x.b[1] || Math.min(p[1], q[1]) > x.b[3]) return false;
+    if (inShape(p[0], p[1], x) || inShape(q[0], q[1], x)) return true;
+    return x.s.some((poly) => poly.some((r) => r.some((c, i) => i > 0 && cross(p, q, r[i - 1], c))));
+  };
+  function zonesOn(lines) {
+    const hit = new Map();
+    for (const ln of lines || []) for (let i = 0; i < ln.length; i++) {
+      const p = ln[i], q = ln[i + 1] || p;
+      for (const x of data.closed || []) if (!hit.has(x.id) && segIn(p, q, x)) hit.set(x.id, x);
+    }
+    return [...hit.values()];
+  }
+  window.addEventListener("tf:ski-select", (e) => {
+    const old = $("szLead"); if (old) old.remove();
+    const r = e.detail && e.detail.item;
+    if (!r || r.type !== "snowmobile" || !r.lines) return;
+    load().then(() => {
+      const tag = $("skRcTag");
+      if (!tag || $("szLead") || !data) return;
+      const z = zonesOn(r.lines);
+      if (!z.length) return;
+      const now = inEffect();
+      const el = document.createElement("p");
+      el.id = "szLead"; el.className = "sk-wbst closed sz-lead"; el.setAttribute("role", "note");
+      el.innerHTML = `<span>${now ? "Goes into a no-snowmobile zone" : "Goes into a no-snowmobile zone (not in effect today)"}</span> <b>${esc(z.map((x) => x.n).join(", "))}</b><small class="sk-note"> <span>${esc(ORDER.rule)}</span> <span>Source: ${esc(ORDER.name)}.</span> ${linkA(ORDER.url, "The order")}</small>`;
+      tag.after(el);
+    });
+  });
+
+  window.tfSledZones = { load, reload: () => { data = null; loading = null; return load(); }, at, inEffect, open: openBox, data: () => data };   // reload: the phone test's stand-in data
+  draw();
+})();

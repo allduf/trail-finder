@@ -1,0 +1,42 @@
+# Skiing: snowmobile closures and community watersheds (sled-zones.js, 2026-12-13)
+Snowmobile closures and watersheds ||| Fermetures aux motoneiges et bassins versants
+Areas closed to snowmobiles by a government order (the Sea to Sky non-motorized winter zones, Dec 1 to May 31), and BC's community watersheds (drinking water sources), from BC's open map data ||| Secteurs fermés aux motoneiges par un arrêté du gouvernement (zones hivernales non motorisées de Sea to Sky, du 1er décembre au 31 mai) et bassins versants communautaires de la C.-B. (sources d'eau potable), selon les données cartographiques ouvertes de la C.-B.
+No-snowmobile zone ||| Zone interdite aux motoneiges
+Community watershed ||| Bassin versant communautaire
+Provincial closure ||| Fermeture provinciale
+Closed to snowmobiles now ||| Fermé aux motoneiges en ce moment
+Closed to snowmobiles from December 1 ||| Fermé aux motoneiges à partir du 1er décembre
+All motorized recreation, every year from December 1 to May 31. ||| Toute activité récréative motorisée, chaque année du 1er décembre au 31 mai.
+All motorized recreation except aircraft drop-off and pick-up, every year from December 1 to May 31. ||| Toute activité récréative motorisée sauf le dépôt et la reprise par aéronef, chaque année du 1er décembre au 31 mai.
+The order does not apply to motorized access in exercise of an Aboriginal right. ||| L'arrêté ne s'applique pas à l'accès motorisé dans l'exercice d'un droit ancestral.
+The order makes an exception for motorized travel on this zone's roads (its Schedule C map). ||| L'arrêté prévoit une exception pour la circulation motorisée sur les chemins de cette zone (carte de l'annexe C).
+RA1: non-motorized only ||| RA1 : non motorisé seulement
+RA1-A: non-motorized, aircraft access ||| RA1-A : non motorisé, accès par aéronef
+Sea to Sky Land and Resource Management Plan ||| Plan d'aménagement du territoire et des ressources de Sea to Sky
+Also here ||| Aussi à cet endroit
+Drinking water source ||| Source d'eau potable
+A community watershed designation on its own is not a closure. Other rules can apply to it; a closure order is shown above when there is one here. ||| La désignation de bassin versant communautaire n'est pas une fermeture en soi. D'autres règles peuvent s'y appliquer; un arrêté de fermeture est indiqué plus haut quand il y en a un ici.
+Designated ||| Désigné
+Under ||| En vertu de
+Forest Practices Code ||| Code des pratiques forestières
+Forest and Range Practices Act ||| Loi sur les pratiques forestières et de gestion des parcours naturels
+Closure: BC Ministry of Water, Land and Resource Stewardship, Notice of Rescission (December 19, 2023, Land Act). ||| Fermeture : ministère de l'Eau, des Terres et de la Gestion des ressources de la C.-B., avis de révocation (19 décembre 2023, Land Act).
+Outlines are simplified and can be off by tens of metres: the order's maps and the signs on the ground are the reference. ||| Les contours sont simplifiés et peuvent être décalés de quelques dizaines de mètres : les cartes de l'arrêté et les panneaux sur le terrain font foi.
+The order and its maps ||| L'arrêté et ses cartes
+Sea to Sky plan zones ||| Zones du plan Sea to Sky
+About community watersheds ||| À propos des bassins versants communautaires
+Watershed data ||| Données des bassins versants
+The order ||| L'arrêté
+Goes into a no-snowmobile zone ||| Entre dans une zone interdite aux motoneiges
+Goes into a no-snowmobile zone (not in effect today) ||| Entre dans une zone interdite aux motoneiges (pas en vigueur aujourd'hui)
+Closed to snowmobiles and all other motorized recreation from December 1 to May 31 every year. ||| Fermé aux motoneiges et à toute autre activité récréative motorisée du 1er décembre au 31 mai, chaque année.
+Source: BC Ministry of Water, Land and Resource Stewardship, Notice of Rescission (December 19, 2023, Land Act). ||| Source : ministère de l'Eau, des Terres et de la Gestion des ressources de la C.-B., avis de révocation (19 décembre 2023, Land Act).
+Closed to snowmobiles (Dec 1 to May 31) ||| Fermé aux motoneiges (du 1er décembre au 31 mai)
+Closed to snowmobiles Dec 1 to May 31 (not in effect today) ||| Fermé aux motoneiges du 1er décembre au 31 mai (pas en vigueur aujourd'hui)
+Community watershed (drinking water source) ||| Bassin versant communautaire (source d'eau potable)
+Closures and watersheds: BC Data Catalogue ||| Fermetures et bassins versants : catalogue de données de la C.-B.
+Snowmobile closure details ||| Détails de la fermeture aux motoneiges
+Snowmobile closures and watersheds now show in Skiing's Snowmobile view: the Sea to Sky zones closed to snowmobiles from December 1 to May 31, and BC's drinking water watersheds, each with its source. ||| Les fermetures aux motoneiges et les bassins versants s'affichent maintenant dans la vue Motoneige du ski : les zones de Sea to Sky fermées aux motoneiges du 1er décembre au 31 mai et les bassins versants d'eau potable de la C.-B., chacun avec sa source.
+No-snowmobile zones ||| Zones interdites aux motoneiges
+Community watersheds ||| Bassins versants communautaires
+Provincial closures ||| Fermetures provinciales
