@@ -87,3 +87,22 @@ export function errorWords(g, devs) {
   const more = g.phones && g.phones.size > 1 ? ` and ${g.phones.size - 1} other phone${g.phones.size > 2 ? "s" : ""}` : "";
   return `New error on ${who(ph)}${more}${times}: ${msg}`;
 }
+
+// The phone's own crash records arrive as "Crash details 1/2: ..." error lines (usage.js, 100 characters each): put the
+// parts of one record back together, per phone, in order. → [{ device, at, ms, text }]
+export function joinDetails(rows) {
+  const out = [];
+  for (const e of [...rows].sort((a, b) => a.device.localeCompare(b.device) || String(a.at).localeCompare(String(b.at)) || (a.id || 0) - (b.id || 0))) {
+    const m = String(e.what || "").match(/^Crash details(?: (\d+)\/(\d+))?: ([\s\S]*)$/);
+    if (!m) continue;
+    const part = m[1] ? +m[1] : 1, prev = out[out.length - 1];
+    if (part > 1 && prev && prev.device === e.device && prev.next === part) { prev.text += m[3]; prev.next = part + 1; continue; }
+    if (part > 1) continue;   // a later part whose start came in an earlier run: not shown cut in two
+    out.push({ device: e.device, at: e.at, ms: e.ms, text: m[3], next: part + 1 });
+  }
+  return out.map(({ next, ...d }) => d);
+}
+// "What crashed on your iPhone 15 Pro Max: EXC_BAD_ACCESS SIGSEGV · MapLibre+0x7a9f0 < App+0x1234"
+export function detailWords(d, devs) {
+  return `What crashed on ${who(phoneOf(devs.get(d.device)))}: ${String(d.text).replace(/[`|>@#]/g, " ").trim()}`;
+}
