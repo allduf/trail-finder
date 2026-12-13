@@ -103,8 +103,8 @@
       L.polyline(parts, { ...o, color: "#fff", weight: 13, opacity: 1, lineJoin: "round", lineCap: "round" }),
       L.polyline(parts, { ...o, color: TRACK, weight: 8, opacity: 1, lineJoin: "round", lineCap: "round" }),
       ...arrows(parts).map((a) => L.polyline(a, { ...o, color: INK, weight: 3.5, opacity: 1, lineJoin: "round", lineCap: "round" })),
-      L.circleMarker(ll[0], { ...o, radius: 10, color: "#fff", weight: 3, fillColor: START, fillOpacity: 1 }),
-      L.circleMarker(ll[ll.length - 1], { ...o, radius: 10, color: "#fff", weight: 3, fillColor: FINISH, fillOpacity: 1 }),
+      L.circleMarker(ll[0], { ...o, radius: 10, color: "#fff", weight: 3, fillColor: START, fillOpacity: 1 }),   // pins-ok: a ride's start (o holds interactive: false)
+      L.circleMarker(ll[ll.length - 1], { ...o, radius: 10, color: "#fff", weight: 3, fillColor: FINISH, fillOpacity: 1 }),   // pins-ok: a ride's finish (o holds interactive: false)
     ]).addTo(map);
     const st = r.stats || {};
     const meta = [r.start ? fmtDay(r.start) : "", km(st.dist)].filter(Boolean).join(" · ");

@@ -230,6 +230,7 @@
   // and labelZoom: its name beside it in 3D from that zoom, as the huts' names. The phone test fails on a plain dot in
   // the layers that use it (scripts/phone-test.mjs japanPinsCheck).
   let PinDot = null;
+  const pinCanvases = new Map();
   const pinPics = new Map();
   // (drawn at the screen's own sharpness, 2x at least: a 3x iPhone showed a stretched 2x picture)
   const pinScale = () => Math.min(4, Math.max(2, Math.ceil(window.devicePixelRatio || 1)));
@@ -265,6 +266,8 @@
       },
     });
     const side = o.side || 22, c = o.c || "#1c1c1e";
+    // A pin draws on a canvas: one without its own renderer gets a shared canvas in its pane (the map's own is SVG).
+    if (!o.renderer) { const pn = o.pane || "overlayPane"; if (!pinCanvases.has(pn)) pinCanvases.set(pn, L.canvas({ pane: pn })); o = Object.assign({}, o, { renderer: pinCanvases.get(pn) }); }
     const opts = Object.assign({}, o, { radius: side / 2, side, color: "#fff", weight: 2, fillColor: c, fillOpacity: 1, pinIcon: o.icon,
       // (native 3D draws its pin from this box: the same size as here)
       tfPin: window.tfPin(o.icon, { c, size: "sm", on: !!o.on }).replace(/^<div class="([^"]*)" style="/, `<div class="$1" style="width:${side}px;height:${side}px;border-radius:${Math.round(side * 0.3)}px;`)
