@@ -4058,17 +4058,20 @@
     // A pin's kind never changes (only whether it is the tapped one), so it is looked up once per pin: looking up all
     // eleven kinds for every pin, 4 times a second while the map turns, was part of 40 to 80 ms each time in Skiing.
     const pinKind = new WeakMap();
+    const PINSEL = (window.tfPinSel || ".tf-pin") + ", .sp-gl, .sk-hutgl, .wc-gl";
     const pinRank = (el) => {
       if (el.matches(".on") || el.querySelector(".on")) return 99;
       const first = el.firstElementChild;
       let k = pinKind.get(el);
       if (!k || k.first !== first) {   // (looked up again if the pin's content was put in or swapped since)
-        k = { n: 0, first };
+        k = { n: 0, first, pin: null };
         for (const [q, n] of PIN_RANK) if (n < 99 && (el.matches(q) || el.querySelector(q))) { k.n = n; break; }
+        k.pin = el.matches(PINSEL) ? el : el.querySelector(PINSEL);   // its pin box (pins come together, names give way)
         pinKind.set(el, k);
       }
       return k.n;
     };
+    const pinBox = (el) => { pinRank(el); const k = pinKind.get(el); return k ? k.pin : null; };
     let unclutterAt = 0, unclutterT = 0;
     // Pins that would touch (alex 2026-12-13: "When only two icons at almost same location put it side by side if their
     // is more you can separate them when we zoom closer"), as on the flat map (pin-spread.js): two side by side, three or
@@ -4076,7 +4079,6 @@
     // The html pins (each sport's 3D markers) move with a CSS translate; the flat map's canvas pins ("pindots") with
     // their icon offset. Names (slackcountry lines and gates, Japan's resorts) still give way as before: left out where
     // they would sit on a pin or a bigger name.
-    const PINSEL = (window.tfPinSel || ".tf-pin") + ", .sp-gl, .sk-hutgl, .wc-gl";
     const groups3d = [];   // the groups' pins (maplibregl markers), reused
     let fan3d = new Set(), glSig = "";
     gl.on("zoomstart", () => { fan3d = new Set(); });
@@ -4094,7 +4096,7 @@
       const labels = [], items = [], cr = box.getBoundingClientRect(), W = cr.width, H = cr.height;
       for (const el of box.querySelectorAll(".maplibregl-marker:not(.tf-off)")) {   // (tf-off: far off the screen, nearView)
         if (el.classList.contains("tf-grp3d")) continue;
-        const pin = el.matches(PINSEL) ? el : el.querySelector(PINSEL), n = pinRank(el);
+        const n = pinRank(el), pin = pinBox(el);
         if (!pin && !n) continue;
         // A pin in the sky (pinInSky) is hidden already and keeps no room.
         if (el.style.visibility === "hidden") { el.classList.remove("tf-crowd"); continue; }

@@ -59,9 +59,17 @@
         else { many.push(m); boxes.push({ x: m.reduce((t, i) => t + items[i].x, 0) / m.length, y: m.reduce((t, i) => t + items[i].y, 0) / m.length, w: GROUP, h: GROUP, r }); }
       }
       let joined = false;
-      if (pairs.length || many.length) for (let a = 0; a < boxes.length; a++) for (let c = a + 1; c < boxes.length; c++) {
-        const A = boxes[a], C = boxes[c];
-        if (A.r !== C.r && find(A.r) !== find(C.r) && touch(A, C)) { parent[find(C.r)] = find(A.r); joined = true; }
+      if (pairs.length || many.length) {
+        // (the same 64 px grid: hundreds of pins stay a few ms)
+        const bg = new Map();
+        for (const A of boxes) {
+          const cx = Math.floor(A.x / cell), cy = Math.floor(A.y / cell);
+          for (let ax = cx - 1; ax <= cx + 1; ax++) for (let ay = cy - 1; ay <= cy + 1; ay++)
+            for (const C of bg.get(key(ax, ay)) || []) if (A.r !== C.r && touch(A, C) && find(A.r) !== find(C.r)) { parent[find(C.r)] = find(A.r); joined = true; }
+          const k = key(cx, cy);
+          if (!bg.has(k)) bg.set(k, []);
+          bg.get(k).push(A);
+        }
       }
       if (!joined) break;
     }
@@ -160,7 +168,8 @@
   let groupSig = "", fan = new Set();   // groups opened in a ring (by their members), until the next zoom
   const sigOf = (items, m) => m.map((i) => { const a = items[i].l.getLatLng(); return a.lat.toFixed(6) + "," + a.lng.toFixed(6); }).sort().join(";");
   function place(l, shift, hide, near) {
-    const s = shift && (Math.abs(shift.dx) > 0.5 || Math.abs(shift.dy) > 0.5) ? L.point(shift.dx, shift.dy) : null;
+    const r2 = (v) => Math.round(v * 2) / 2;   // (half pixels: no resend to native 3D for rounding noise)
+    const s = shift && (Math.abs(shift.dx) > 0.5 || Math.abs(shift.dy) > 0.5) ? L.point(r2(shift.dx), r2(shift.dy)) : null;
     const same = (l._tfShift ? s && s.x === l._tfShift.x && s.y === l._tfShift.y : !s) && !!l._tfHide === !!hide && !!l._tfNear === !!near;
     if (s || hide || near) touched.add(l); else touched.delete(l);
     if (same) return false;
@@ -211,7 +220,9 @@
   }
   // One pin with the count for each group, where its pins are; a tap zooms in until they come apart.
   function drawGroups(shown) {
-    const sig = shown.map((s) => s.sig).join("|");
+    // Made again when anything about a group changes: its pins, its count (an open pin beside it), where it sits, the zoom.
+    const sig = map.getZoom() + "#" + shown.map((s) => `${s.sig}:${s.g.n}:${Math.round(s.g.x)},${Math.round(s.g.y)}`).join("|");
+    if (shown.length && !map.hasLayer(groupLayer)) groupLayer.addTo(map);
     if (sig === groupSig) return;
     groupSig = sig;
     groupLayer.clearLayers();
@@ -224,7 +235,6 @@
       m.on("click", (e) => { L.DomEvent.stopPropagation(e); open(g, key, at); });
       groupLayer.addLayer(m);
     }
-    if (shown.length && !map.hasLayer(groupLayer)) groupLayer.addTo(map);
   }
   function open(g, key, at) {
     const native = window.tfNative && window.tfNative.isOpen && window.tfNative.isOpen();
@@ -238,9 +248,14 @@
   const soon = () => { if (!timer) timer = setTimeout(run, 30); };
   map.on("zoomstart", () => { fan = new Set(); });
   map.on("zoomend viewreset moveend resize", soon);
-  map.on("layeradd layerremove", (e) => { const l = e.layer; if (l && l.options && !l.options.tfGroupPin && (l instanceof L.Marker || isDot(l))) soon(); });
+  map.on("layeradd layerremove", (e) => {
+    const l = e.layer;
+    if (!l || !l.options || l.options.tfGroupPin || !(l instanceof L.Marker || isDot(l))) return;
+    soon();
+    if (e.type === "layeradd" && !l._tfMoveOn) { l._tfMoveOn = true; l.on("move", soon); }   // a pin moved in place (setLatLng)
+  });
   // A sport picked or a Layers switch (panes shown or hidden with no layer change).
-  ["tf:sport", "tf:ski-layers", "tf:layers"].forEach((ev) => window.addEventListener(ev, soon));
+  ["tf:sport", "tf:ski-layers"].forEach((ev) => window.addEventListener(ev, soon));
 
   window.tfPinSpread = {
     run,

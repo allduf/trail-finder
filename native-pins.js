@@ -197,6 +197,7 @@
       }
       out.push({ type: "Feature", geometry: { type: "Point", coordinates: [Math.round(at.lng * 1e5) / 1e5, Math.round(at.lat * 1e5) / 1e5] }, properties: props });
       hits.push(l);
+      l._tfSent = at;   // where native 3D shows it: its Details finds it there, even if the flat map moved it since
     });
     return JSON.stringify({ type: "FeatureCollection", features: out });
   }
@@ -213,8 +214,8 @@
     let best = null, bd = 3e-5;
     map.eachLayer((l) => {
       if (!tappable(l) && !canvasPin(l)) return;
-      if (window.tfPinSpread && window.tfPinSpread.hidden(l)) return;
-      const p = window.tfPinSpread ? window.tfPinSpread.spot(l) : l.getLatLng(), d = Math.abs(p.lat - latlng.lat) + Math.abs(p.lng - latlng.lng);
+      if (!l._tfSent && window.tfPinSpread && window.tfPinSpread.hidden(l)) return;
+      const p = l._tfSent || (window.tfPinSpread ? window.tfPinSpread.spot(l) : l.getLatLng()), d = Math.abs(p.lat - latlng.lat) + Math.abs(p.lng - latlng.lng);
       const io = canvasPin(l) ? {} : l.options.icon.options || {}, h = io.html;
       if (d < bd && !/\bps-pin\b/.test(h && h.outerHTML != null ? h.outerHTML : String(h || ""))) { best = l; bd = d; }
     });

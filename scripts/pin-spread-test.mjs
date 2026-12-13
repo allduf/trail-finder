@@ -27,7 +27,9 @@ export async function pinSpreadProbe() {
   PS.run(); await wait(120); PS.run();
   const cp = (l) => map.latLngToContainerPoint(PS.spot(l));
   const pa = cp(A), pb = cp(B), groups = [];
-  map.eachLayer((l) => { if (l.options && l.options.tfGroupPin) groups.push(l); });
+  // (only the stand-ins' groups: real pins around them may group too)
+  const ours = (l) => { const b = l.options.tfGroup, a = sameAt, z = at(90, 20); return b && [a, z].some((q) => q.lat >= b[0] - 1e-4 && q.lat <= b[2] + 1e-4 && q.lng >= b[1] - 1e-4 && q.lng <= b[3] + 1e-4); };
+  map.eachLayer((l) => { if (l.options && l.options.tfGroupPin && ours(l)) groups.push(l); });
   const label = (g) => (g._icon ? g._icon.textContent.trim() : "");
   const out = {
     side: lone.options.side, hitOk: !!(lone._point && lone._containsPoint(lone._point.add([19, 19]))),
@@ -44,7 +46,7 @@ export async function pinSpreadProbe() {
   out.ringGap = closest;
   // Pins a few px apart: a tap on their group's pin zooms in until they come apart.
   let g3 = null;
-  map.eachLayer((l) => { if (l.options && l.options.tfGroupPin && label(l) === "3") g3 = l; });   // (made again when the ring opened)
+  map.eachLayer((l) => { if (l.options && l.options.tfGroupPin && ours(l) && label(l) === "3") g3 = l; });   // (made again when the ring opened)
   const z0 = map.getZoom();
   if (g3) {
     g3.fire("click", { latlng: g3.getLatLng() });
