@@ -103,13 +103,13 @@ Each is spelled out in its own section below.
   marker) says why on its line with `// pins-ok`.
 - Pins never sit on top of each other, and every pin is easy to see and tap (alex 2026-12-13, Brandywine snowmobile pin:
   "hard to see it from far", "When only two icons at almost same location put it side by side if their is more you can
-  separate them when we zoom closer. Make sure it is the same in all sports"): every map pin is at least 24 px with a
+  separate them when we zoom closer. Make sure it is the same in all sports"): every map pin is at least 28 px (alex 2026-12-13: "Icon is not visible enough"), with a dark ring round its white edge so it reads on snow and dark forest alike, and a
   40 px tap area; two pins that would touch sit side by side, three or more show as one pin with their count that zooms
   in when tapped (or opens them in a ring when they share one spot), on the flat map, the web 3D map and native 3D, in
   every sport and region (`pin-spread.js`, which `map3d.js` and `native-pins.js` use). A new kind of pin uses the app's
   pin look (`tfPin`, `tfPinDot`) or adds its class to `PIN` in `pin-spread.js`. The phone test's pins check
   (`scripts/pins-overlap-check.mjs`, after every phone and computer step) fails on two pins covering each other or a pin
-  under 24 px. A tap on a pin always shows its card in view: on a phone, bring the sheet up to it (Skiing's
+  under 28 px. A tap on a pin always shows its card in view: on a phone, bring the sheet up to it (Skiing's
   `cardInView`), never open it under the sheet left down.
 - Keep it organized: menus, panels, settings and buttons grouped the same way in every sport and on every device, with
   no clutter or duplicate controls. A regrouping is a taste call: show alex before and after screenshots and ask first.

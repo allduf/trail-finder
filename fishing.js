@@ -2803,7 +2803,7 @@ html body #fishPane #fsToday #fsNow:not([hidden])::before { content: none; }
       for (const p of pts3d) {
         const im = imOf(p);
         if (gl.hasImage(im)) continue;
-        const cv = window.tfPinCanvas(p.g ? glyphSvg(p.g) : "", p.color, 24);
+        const cv = window.tfPinCanvas(p.g ? glyphSvg(p.g) : "", p.color, window.tfPinMin || 28);
         if (!cv) return false;
         gl.addImage(im, cv.getContext("2d").getImageData(0, 0, cv.width, cv.height), { pixelRatio: 2 });
       }

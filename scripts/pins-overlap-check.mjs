@@ -3,14 +3,14 @@
 // see it from far", "When only two icons at almost same location put it side by side if their is more you can separate
 // them when we zoom closer. Make sure it is the same in all sports"). pin-spread.js puts two pins that would touch side
 // by side and three or more in one pin with their count, on the flat map, the website's 3D map and (through
-// native-pins.js) native 3D; line-icons.js keeps every canvas pin at least 24 px (window.tfPinMin).
+// native-pins.js) native 3D; line-icons.js keeps every canvas pin at least 28 px (window.tfPinMin).
 // This reads the map after each phone and computer step (as the "twice on screen" check) and lists every two pins people
 // can tap that cover each other by more than SHARE of the smaller one, and every pin smaller than MIN px. The pins are
 // the flat map's (html pins and tfPinDot canvas pins) when it shows, else the website 3D map's (html markers and its
 // "pindots" layer). Names on the map (slackcountry lines, gates, resort names) are words, not pins, and are left out.
 // A pin the map fades on purpose (the other pins while a route is open, at 0.75) is left out of the size rule.
 
-export const PIN_OVERLAP_ARGS = { min: 24, share: 0.25 };
+export const PIN_OVERLAP_ARGS = { min: 28, share: 0.25 };   // (24 until alex 2026-12-13: "Icon is not visible enough")
 
 // Runs in the page: returns a list of problems (plain sentences, at most a few).
 export function pinOverlapProblems({ min, share }) {

@@ -4151,7 +4151,7 @@
           if (!isFinite(g.zoom) || to <= z) { fan3d.add(key); unclutter(); return; }
           gl.easeTo({ center: at, zoom: to, duration: 500 });
         };
-        kept.push({ r: { left: cr.left + g.x - 16, right: cr.left + g.x + 16, top: cr.top + g.y - 16, bottom: cr.top + g.y + 16 } });
+        kept.push({ r: { left: cr.left + g.x - 17, right: cr.left + g.x + 17, top: cr.top + g.y - 17, bottom: cr.top + g.y + 17 } });
       });
       for (let k = shown.length; k < groups3d.length; k++) if (groups3d[k]._map) groups3d[k].remove();
       // Names: bigger kinds win, then the nearer one (lower on the screen); a little room between them, not only no

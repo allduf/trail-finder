@@ -117,7 +117,7 @@ dialog.cv-dlg .cv-small { font-size: .78rem; color: var(--muted); }
       const big = p.c === "m" || p.c === "rv" || p.c === "fe";
       // Each stop is its kind's pin (line icon in the kind's colour; alex 2026-12-12: "why in japan i still see dot?",
       // "it is not clear what it is"), with its name beside it in 3D once zoomed in.
-      const side = (big ? 26 : 24) + (z >= 13 ? 2 : 0);
+      const side = (big ? 30 : 28) + (z >= 13 ? 2 : 0);
       const m = window.tfPinDot
         ? window.tfPinDot([p.lat, p.lon], { renderer, icon: k.i, c: k.c, side, on: selected === p, title: p.n || k.n, tfSub: k.n, label: p.n || "", labelZoom: 13 })
         : L.circleMarker([p.lat, p.lon], { renderer, radius: (big ? 7 : 5) + (z >= 13 ? 1 : 0), color: selected === p ? "#ffe14d" : "#fff", weight: selected === p ? 3 : 2, fillColor: k.c, fillOpacity: 1 });

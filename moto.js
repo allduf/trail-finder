@@ -344,7 +344,7 @@ dialog.mt-dlg .mt-xb { font: inherit; border: 0; background: var(--chip); color:
 .mt-mapkey .mt-keybox .tf-pin.mt-kpin > svg { width: 11px; height: 11px; }
 .mapwrap.is3d .mt-mapkey { margin-bottom: 46px; }
 /* The stops in the app's one pin look (line-icons.js tfPin, alex 2026-12-02): a rounded square, white edge, white line icon. */
-.mt-pin { position: relative; box-sizing: border-box; width: 26px; height: 26px; margin: -13px 0 0 -13px; border-radius: 8px; border: 2px solid #fff; display: grid; place-items: center; color: #fff; font: 800 13px/1 system-ui, sans-serif; box-shadow: 0 1px 4px #0008; cursor: pointer; }
+.mt-pin { position: relative; box-sizing: border-box; width: 28px; height: 28px; margin: -14px 0 0 -14px; border-radius: 8px; border: 2px solid #fff; display: grid; place-items: center; color: #fff; font: 800 13px/1 system-ui, sans-serif; box-shadow: 0 1px 4px #0008; cursor: pointer; }
 .mt-pin::before { content: ""; position: absolute; inset: -9px; border-radius: 50%; }
 #motoPane .mt-facts { list-style: none; margin: 6px 0; padding: 0; display: flex; flex-wrap: wrap; gap: 5px; }
 #motoPane .mt-facts li { font-size: .78rem; font-weight: 700; padding: 3px 8px; border-radius: 999px; background: color-mix(in srgb, var(--c, #2b8a3e) 12%, var(--panel)); color: var(--ink, inherit); }
@@ -2775,7 +2775,7 @@ ${route.line.map((p) => `<trkpt lat="${p[0].toFixed(6)}" lon="${p[1].toFixed(6)}
     else if (!wait3d) { wait3d = true; const go = () => { if (!wait3d) return; wait3d = false; apply(); }; g.once("style.load", go); g.once("load", go); g.once("idle", go); }
   }
   // The stops' pin pictures on a 3D map (once per map): true when every kind has one.
-  const pinPic = (k) => (window.tfPinCanvas && window.tfLine ? window.tfPinCanvas(window.tfLine(PT[k].t, 16), PT[k].c, 24) : null);
+  const pinPic = (k) => (window.tfPinCanvas && window.tfLine ? window.tfPinCanvas(window.tfLine(PT[k].t, 16), PT[k].c, window.tfPinMin || 28) : null);
   function pinPics(g) {
     try {
       for (const k of Object.keys(PT)) {
