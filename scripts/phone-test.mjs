@@ -3196,6 +3196,29 @@ async function sportRun(sport, dev) {
     }, 500);
     await page.keyboard.press("Escape").catch(() => {});
     await page.unroute(/sunpeaksresort\.com\/.*\.jpg/);
+    // alex 2026-12-13: the Brandywine webcams said "hasn't sent a new picture" while the club's site showed one (their
+    // camera now names pictures by its own clock, BB1_20261213110544.jpg, so guessing the name found nothing), and
+    // "Open their webcam page" showed twice at once (in the black box and as the button under it). The lift-status
+    // function now reads the newest name off the club's site.
+    await page.route(/pmsccams\.com\/Images\/.*\.jpg/, (r) => r.fulfill({ contentType: "image/png", body: camPng }));
+    const pmscAt = new Date(Date.now() - 20 * 60000).toISOString();
+    await page.route(/\/functions\/v1\/super-service\?cams=pmsc/, (r) => r.fulfill({ contentType: "application/json", headers: { "access-control-allow-origin": "*" },
+      body: JSON.stringify({ cams: { pmsc: { BB1: { src: "https://pmsccams.com/Images/BB1/BB1_20261213110544.jpg", at: pmscAt } } } }) }));
+    await step(p, sport, "Webcams: the club's newest Brandywine picture, their page linked once", async () => {
+      const read = () => page.evaluate(() => { const d = document.querySelector("dialog.wc-dlg[open]"); return d ? { img: (d.querySelector(".wc-feed img") || {}).src || "", at: (d.querySelector(".wc-at") || {}).textContent || "", links: [...d.querySelectorAll("a")].filter((a) => /webcam page/i.test(a.textContent)).length, box: (d.querySelector(".wc-feed") || {}).textContent || "" } : null; });
+      await page.evaluate(() => window.tfWebcams && window.tfWebcams.open("pmsc-brandywine-bowl"));
+      await page.waitForFunction(() => /BB1_20261213110544\.jpg/.test((document.querySelector("dialog.wc-dlg[open] .wc-feed img") || {}).src || ""), null, { timeout: 10000 }).catch(() => {});
+      const a = await read();
+      if (!a || !/BB1_20261213110544\.jpg/.test(a.img)) throw new Error("the club's newest picture isn't shown: " + JSON.stringify(a));
+      if (!/^Picture from /.test(a.at)) throw new Error("no picture time: " + a.at);
+      if (a.links !== 1) throw new Error(`"Open their webcam page" shows ${a.links} times`);
+      await page.evaluate(() => window.tfWebcams.open("pmsc-parking-lot"));   // the function has no picture for this one
+      await page.waitForFunction(() => /hasn't sent a new picture/.test((document.querySelector("dialog.wc-dlg[open] .wc-feed") || {}).textContent || ""), null, { timeout: 10000 });
+      const b = await read();
+      if (b.links !== 1) throw new Error(`with no picture, "Open their webcam page" shows ${b.links} times`);
+    }, 500);
+    await page.keyboard.press("Escape").catch(() => {});
+    await page.unroute(/pmsccams\.com\/Images\/.*\.jpg/); await page.unroute(/\/functions\/v1\/super-service\?cams=pmsc/);
     // C13: a 3-day-old snow station reading (Crocker Creek) said "now" and "air now" and its pin gave no age, a station
     // with no height said "0 m", and a club page the nightly job can't read any more (pmsc, HTTP 404 since Dec 3) showed
     // its old report as current. On a page of its own (winter.js reads each file once), with stand-in files.
