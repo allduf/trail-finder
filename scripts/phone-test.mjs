@@ -6824,6 +6824,15 @@ async function fishShutCheck() {
     if (r.old !== "true,false") throw new Error(`a 3-day-old and a 1-hour-old gauge reading read as old: ${r.old}; wanted true,false`);
     if (r.sea !== "false,true,true") throw new Error(`sea numbers at 271 m, at 0 m and with no height: ${r.sea}; wanted false,true,true`);
   }, 300);
+  // C10: tide times were written in the time zone of the spot's weather, so a Halifax station tapped from Whistler showed
+  // Pacific time (4 hours off) until Halifax's weather came, and for good when it didn't. Each place now gets its own clock offset.
+  await step(p, "cards", "Fishing: tide times use the station's own time zone", async () => {
+    const TZ = /api\.open-meteo\.com\/v1\/forecast\?latitude=44\.6/;
+    await page.route(TZ, (rt) => rt.fulfill({ contentType: "application/json", headers: { "access-control-allow-origin": "*" }, body: JSON.stringify({ utc_offset_seconds: -14400, current: { weather_code: 0 } }) }));
+    const off = await page.evaluate(async () => (window.tfFish.trip.offAt ? window.tfFish.trip.offAt(44.65, -63.57) : "missing"));
+    await page.unroute(TZ);
+    if (off !== -14400e3) throw new Error(`a Halifax tide station's clock offset reads ${off} ms from Whistler; wanted -14400000 (Atlantic time)`);
+  }, 300);
   // B1: far out (zoom 7, where the gauges layer starts) no readings were asked for at all, so every gauge was grey; and a
   // busy view has more readings than one answer holds (10,000), which left some gauges without theirs.
   await step(p, "cards", "Fishing: river gauges get readings far out, page by page", async () => {
