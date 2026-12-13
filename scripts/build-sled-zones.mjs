@@ -1,7 +1,7 @@
 // Snowmobile closures and community watersheds for Skiing's Snowmobile view (sled-zones.js). A tester asked
 // (alex 2026-12-13) for "watershed boundaries (Sproatt specifically)" next to the sled trails, grooming and clubs.
 //
-// Writes data/sled-zones.json from BC's open map data (openmaps.gov.bc.ca, the BC Data Catalogue's public WFS, no key):
+// Writes data/sled-zones.json (and data/sled-parks.json, the parks part) from BC's open map data (openmaps.gov.bc.ca, the BC Data Catalogue's public WFS, no key):
 //  - closed: the Sea to Sky Land and Resource Management Plan's non-motorized winter zones, RA1 (non-motorized only) and
 //    RA1-A (non-motorized, with aircraft drop-off and pick-up), from "Resource Management Plan non-legal planning
 //    features" (WHSE_LAND_USE_PLANNING.RMP_PLAN_NON_LEGAL_POLY_SVW). The Ministry of Water, Land and Resource
@@ -12,6 +12,12 @@
 //    sources. A designation on its own is not a closure: the app says so and shows a closure only where an order makes one.
 //  - mv: BC's legal snowmobile closures, Wildlife Act Motor Vehicle Prohibition Regulation (WHSE_WILDLIFE_MANAGEMENT.WAA_MVPR_AREAS_SP),
 //    each checked against the regulation's own text on BC Laws (see below).
+//  - parks: BC's provincial parks and recreation areas (WHSE_TANTALIS.TA_PARK_ECORES_PA_SVW), conservancies
+//    (WHSE_TANTALIS.TA_CONSERVANCY_AREAS_SVW), where snowmobiles may ride only where a sign allows or a park officer
+//    authorizes (Park, Conservancy and Recreation Area Regulation, B.C. Reg. 180/90, s. 24(3)), and the national parks in
+//    BC (WHSE_ADMIN_BOUNDARIES.CLAB_NATIONAL_PARKS), where an over-snow vehicle needs the superintendent's written
+//    permission (National Parks Highway Traffic Regulations, s. 41(1)). alex 2026-12-13: "check with all provincial and
+//    federal parks too". t: "pp" provincial park, "ra" recreation area, "cons" conservancy, "np" national park.
 //  - cw on a closed zone: the community watersheds lying mostly inside it.
 // Shapes are simplified (zones about 25 m and 5 decimals, watersheds about 70 m and 4 decimals, regulation areas 40 to 150 m by size), in [lat, lon].
 //
@@ -25,19 +31,21 @@ const UA = "Mozilla/5.0 (compatible; trail-finder sled zones data; https://githu
 const WFS = "https://openmaps.gov.bc.ca/geo/pub/wfs?service=WFS&version=2.0.0&request=GetFeature&outputFormat=json&srsName=EPSG:4326";
 const log = (...a) => console.log(...a);
 if (!existsSync(DATA)) mkdirSync(DATA);
-const old = (() => { try { return JSON.parse(readFileSync(OUT, "utf8")); } catch { return {}; } })();
+const OUT_PARKS = new URL("sled-parks.json", DATA);   // parks in their own file: the closures draw first, parks follow
+const readOld = (u) => { try { return JSON.parse(readFileSync(u, "utf8")); } catch { return {}; } };
+const old = { ...readOld(OUT), ...readOld(OUT_PARKS) };
 
 async function wfs(typeName, filter, props, geom) {
-  const url = `${WFS}&typeName=${typeName}&CQL_FILTER=${encodeURIComponent(filter)}&propertyName=${props.join(",")},${geom}`;
+  const url = `${WFS}&typeName=${typeName}${filter ? `&CQL_FILTER=${encodeURIComponent(filter)}` : ""}${props ? `&propertyName=${props.join(",")},${geom}` : ""}`;
   let last;
-  for (let i = 0; i < 3; i++) {
+  for (let i = 0; i < 4; i++) {
     try {
       const r = await fetch(url, { headers: { "User-Agent": UA }, signal: AbortSignal.timeout(120000) });
       if (!r.ok) throw new Error(`HTTP ${r.status}`);
       const d = await r.json();
       if (!Array.isArray(d.features)) throw new Error("no features in the answer");
       return d.features;
-    } catch (e) { last = e; if (i < 2) await new Promise((ok) => setTimeout(ok, 5000 * (i + 1))); }
+    } catch (e) { last = e; if (i < 3) await new Promise((ok) => setTimeout(ok, 5000 * (i + 1))); }
   }
   throw new Error(`${typeName}: ${last.message}`);
 }
@@ -220,6 +228,39 @@ try {
   out.ws = old.ws || []; out.wsAt = old.wsAt || "";
 }
 
+// Parks (see the top). One entry per park, its pieces together; outlines 35 to 200 m by size, 4 decimals.
+try {
+  const tolOf = (m2) => (m2 > 1e9 ? 200 : m2 > 1e8 ? 120 : m2 > 1e7 ? 70 : 35);
+  const title = (n) => tidy(n).toLowerCase().replace(/(^|[\s\-(./])([a-z])/g, (m, a, b) => a + b.toUpperCase()).replace(/\b(And|Of|The|At|De|Du|La|Le)\b/g, (w) => w.toLowerCase()).replace(/^./, (c) => c.toUpperCase());
+  const [pp, cons, np] = await Promise.all([
+    wfs("WHSE_TANTALIS.TA_PARK_ECORES_PA_SVW", "PROTECTED_LANDS_DESIGNATION IN ('PROVINCIAL PARK','RECREATION AREA')", null),
+    wfs("WHSE_TANTALIS.TA_CONSERVANCY_AREAS_SVW", "", null),
+    wfs("WHSE_ADMIN_BOUNDARIES.CLAB_NATIONAL_PARKS", "", null)]);
+  const byName = new Map();
+  // Islets and holes under a quarter of a square kilometre are left out of a park with bigger pieces (Gwaii Haanas alone
+  // has about 1,900 islands): no snowmobile goes there, and they would make the file several times bigger.
+  const km2 = (r) => { const k = 111.32 * Math.cos(r[0][0] * Math.PI / 180); let a = 0; for (let i = 0, j = r.length - 1; i < r.length; j = i++) a += (r[j][1] * k + r[i][1] * k) * (r[j][0] - r[i][0]) * 110.54; return Math.abs(a / 2); };
+  const add = (t, n, f, m2) => {
+    if (!f.geometry || !n) return;
+    let shape = shapeOf(f.geometry, tolOf(m2 || 0), r4).map((p) => [p[0], ...p.slice(1).filter((h) => km2(h) >= 0.25)]);
+    if (shape.some((p) => km2(p[0]) >= 0.25)) shape = shape.filter((p) => km2(p[0]) >= 0.25);
+    const k = t + "|" + n;
+    if (!shape.length) return;
+    if (!byName.has(k)) byName.set(k, { t, n, s: [] });
+    byName.get(k).s.push(...shape);
+  };
+  for (const f of pp) { const p = f.properties; add(p.PROTECTED_LANDS_DESIGNATION === "RECREATION AREA" ? "ra" : "pp", title(p.PROTECTED_LANDS_NAME), f, p.FEATURE_AREA_SQM); }
+  for (const f of cons) { const p = f.properties; add("cons", title(p.CONSERVANCY_AREA_NAME), f, p.FEATURE_AREA_SQM); }
+  for (const f of np) { const p = f.properties; add("np", tidy(p.ENGLISH_NAME).replace(/ of Canada$/, ""), f, p.FEATURE_AREA_SQM); }
+  out.parks = [...byName.values()].map((x, i) => ({ id: `pk-${x.t}-${i}`, t: x.t, n: x.n, b: boxOf(x.s), s: x.s })).sort((a, b) => a.n.localeCompare(b.n));
+  if (out.parks.filter((x) => x.t === "pp").length < 500 || !out.parks.some((x) => x.t === "np")) throw new Error(`only ${out.parks.length} parks`);
+  out.parksAt = out.builtAt;
+  log(`Parks: ${out.parks.length} (${["pp", "ra", "cons", "np"].map((t) => `${out.parks.filter((x) => x.t === t).length} ${t}`).join(", ")}), ${(JSON.stringify(out.parks).length / 1024).toFixed(0)} KB`);
+} catch (e) {
+  failed++; log(`Parks failed (${e.message}), keeping last good data`);
+  out.parks = old.parks || []; out.parksAt = old.parksAt || "";
+}
+
 // Each closure names the community watersheds that lie mostly inside it (half or more of a grid of points over the
 // watershed), so the box can say "Includes Twentyone Mile Community Watershed": the tester didn't see Sproatt's watershed
 // closure because the Callaghan zone that holds it carries only its plan name.
@@ -258,15 +299,20 @@ const KNOWN = [
   ["Central Kootenay closures (Schedule 5)", () => (out.mv || []).some((x) => x.g === "Central Kootenay")],
   ["Peace Alpine, with its November 1 to April 30 snowmobile exception", () => (out.mv || []).some((x) => x.n === "Peace Alpine" && x.x.some((w) => w[0] === 1101 && w[1] === 430))],
   ["the Twentyone Mile Community Watershed", () => (out.ws || []).some((w) => /Twentyone Mile/.test(w.n))],
+  ["Garibaldi Park", () => (out.parks || []).some((x) => x.t === "pp" && /^Garibaldi Park$/.test(x.n))],
+  ["Mount Revelstoke National Park", () => (out.parks || []).some((x) => x.t === "np" && /Mount Revelstoke/.test(x.n))],
 ];
 // Each check belongs to a part; a part kept from before (its source didn't answer) isn't checked again, so the parts
 // that did build are still saved.
-const fresh = { closed: !!out.closedAt && out.closedAt === out.builtAt, mv: !!out.mvAt && out.mvAt === out.builtAt, ws: !!out.wsAt && out.wsAt === out.builtAt };
-const part = (n) => (/Callaghan/.test(n) ? out.closed && fresh.closed && fresh.ws : /zone/.test(n) ? fresh.closed : /watershed$/i.test(n) ? fresh.ws : fresh.mv);
+const fresh = { closed: !!out.closedAt && out.closedAt === out.builtAt, mv: !!out.mvAt && out.mvAt === out.builtAt, ws: !!out.wsAt && out.wsAt === out.builtAt, parks: !!out.parksAt && out.parksAt === out.builtAt };
+const part = (n) => (/Callaghan/.test(n) ? out.closed && fresh.closed && fresh.ws : /Park$/.test(n) ? fresh.parks : /zone/.test(n) ? fresh.closed : /watershed$/i.test(n) ? fresh.ws : fresh.mv);
 const missing = KNOWN.filter(([n, ok]) => part(n) && !ok()).map(([n]) => n);
 if (missing.length) { console.error(`Known closures missing: ${missing.join("; ")}. Not saved.`); process.exit(1); }
-if (failed === 3 && !old.closed) process.exit(1);
+if (failed === 4 && !old.closed) process.exit(1);
 log(`Known closures all present (${KNOWN.length} checks)`);
 
-writeFileSync(OUT, JSON.stringify(out));
-log(`Wrote data/sled-zones.json (${(JSON.stringify(out).length / 1024).toFixed(0)} KB)${failed ? `, ${failed} part(s) kept from before` : ""}`);
+const { parks, parksAt, ...zones } = out;
+writeFileSync(OUT, JSON.stringify(zones));
+writeFileSync(OUT_PARKS, JSON.stringify({ v: 1, builtAt: out.builtAt, parksAt, parks }));
+log(`Wrote data/sled-parks.json (${(JSON.stringify(parks).length / 1024).toFixed(0)} KB)`);
+log(`Wrote data/sled-zones.json (${(JSON.stringify(zones).length / 1024).toFixed(0)} KB)${failed ? `, ${failed} part(s) kept from before` : ""}`);

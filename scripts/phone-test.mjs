@@ -3389,6 +3389,11 @@ async function sportRun(sport, dev) {
         { id: "mv-2", n: "Test Limits Area", g: "", sch: "1", eff: "Closed Year Round", k: "part", w: [[101, 1231]], x: [], r: "1:part", b: [51.2, -119.0, 51.3, -118.9], s: [sq(51.2, -119.0, 51.3, -118.9)] }],
       ws: [{ id: "cw-1", n: "Test Community Watershed", src: "Test Creek", org: "Test Town", d: "1995-06-15", law: "Forest Practices Code", b: [50.12, -123.08, 50.14, -123.04], s: [sq(50.12, -123.08, 50.14, -123.04)] }] };
     await page.route(/\/data\/sled-zones\.json(\?|$)/, (r) => r.fulfill({ contentType: "application/json", body: JSON.stringify(sz) }));
+    // alex 2026-12-13 "check with all provincial and federal parks too": a provincial park and a national park.
+    const sp = { v: 1, builtAt: new Date().toISOString(), parksAt: new Date().toISOString(), parks: [
+      { id: "pk-pp-1", t: "pp", n: "Test Park", b: [52.0, -120.0, 52.1, -119.9], s: [sq(52.0, -120.0, 52.1, -119.9)] },
+      { id: "pk-np-2", t: "np", n: "Test National Park", b: [52.2, -120.0, 52.3, -119.9], s: [sq(52.2, -120.0, 52.3, -119.9)] }] };
+    await page.route(/\/data\/sled-parks\.json(\?|$)/, (r) => r.fulfill({ contentType: "application/json", body: JSON.stringify(sp) }));
     await step(p, sport, "Snowmobile closures: the box leads with the closure, then the watershed", async () => {
       await page.waitForFunction(() => !!window.tfSledZones, null, { timeout: 15000 });
       await page.evaluate(() => window.tfSledZones.reload());
@@ -3408,6 +3413,23 @@ async function sportRun(sport, dev) {
         throw new Error(`a Wildlife Act closure's box reads: ${tc.replace(/\s+/g, " ").slice(0, 300)}`);
       const tp = await mvBox(51.25, -118.95);
       if (!/Snowmobiles only where the regulation allows/.test(tp) || /Closed to snowmobiles now/.test(tp)) throw new Error(`a limits-only area's box reads: ${tp.replace(/\s+/g, " ").slice(0, 300)}`);
+      // Parks: BC's rule quoted with its regulation; a national park names Parks Canada's written permission. Neither is
+      // called a closure.
+      await page.evaluate(() => window.tfSledZones.loadAll && window.tfSledZones.loadAll());
+      const tk = await mvBox(52.05, -119.95), tn = await mvBox(52.25, -119.95);
+      if (!/Test Park/.test(tk) || !/Snowmobiles only where a sign allows/.test(tk) || !/B\.C\. Reg\. 180\/90/.test(tk) || !/as authorized by a park officer/.test(tk) || /Closed to snowmobiles/.test(tk) || /\b(undefined|NaN|null)\b/.test(tk))
+        throw new Error(`a provincial park's box reads: ${tk.replace(/\s+/g, " ").slice(0, 300)}`);
+      if (!/Test National Park/.test(tn) || !/superintendent's written permission/.test(tn) || !/National Parks Highway Traffic Regulations/.test(tn) || /Closed to snowmobiles/.test(tn))
+        throw new Error(`a national park's box reads: ${tn.replace(/\s+/g, " ").slice(0, 300)}`);
+      const pkLead = await page.evaluate(async () => {
+        const mine = !document.getElementById("skRcTag"), tag = document.getElementById("skRcTag") || document.body.appendChild(Object.assign(document.createElement("div"), { id: "skRcTag" }));
+        window.dispatchEvent(new CustomEvent("tf:ski-select", { detail: { item: { type: "snowmobile", lines: [[[51.95, -119.95], [52.05, -119.95]]] } } }));
+        for (let i = 0; i < 50 && !document.getElementById("szLead"); i++) await new Promise((ok) => setTimeout(ok, 50));
+        const el = document.getElementById("szLead"), out = el ? el.textContent : "";
+        if (mine) tag.remove(); if (el) el.remove();
+        return out;
+      });
+      if (!/Goes into a park\s*Test Park/.test(pkLead) || !/park officer authorizes/.test(pkLead) || !/180\/90/.test(pkLead)) throw new Error(`a trail into a park leads with: ${pkLead.replace(/\s+/g, " ").slice(0, 300)}`);
       await page.evaluate(() => document.querySelector("dialog.sz-dlg").close());
       // A trail's card (stand-in tag line): the closure line comes right under it.
       const lead = await page.evaluate(async () => {

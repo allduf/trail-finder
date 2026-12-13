@@ -5029,12 +5029,12 @@ body:not(.sport-ski) details.legend.sk-key { display: none !important; }
   function zoneLead(c) {
     const sz = window.tfSledZones;
     if (!sz || !sz.closedAt) return "";
-    if (!sz.data()) { if (!zonesAsked) { zonesAsked = true; sz.load().then(() => { if (sport === "ski" && !$("sbCard").hidden) renderClubs(); }); } return ""; }
+    if (sz.ready ? !sz.ready() : !sz.data()) { if (!zonesAsked) { zonesAsked = true; (sz.loadAll || sz.load)().then(() => { if (sport === "ski" && !$("sbCard").hidden) renderClubs(); }); } return ""; }
     // One block per club: each staging area inside a zone with the zone's name, each rule and source once (no doubles).
     const hits = (c.areas || []).filter((a) => a.lat != null).map((a) => [a, sz.closedAt(a.lat, a.lon)]).filter(([, z]) => z.length);
     if (!hits.length) return "";
     const all = hits.flatMap(([, z]) => z);
-    return `<p class="sk-wbst closed sb-zone" role="note"><span>${hits.length > 1 ? "Staging areas inside a no-snowmobile zone:" : "Staging area inside a no-snowmobile zone:"}</span> <b>${esc(hits.map(([a, z]) => `${a.name} (${z.map((x) => x.n).join(", ")})`).join("; "))}</b><small class="sk-note">${[...new Set(all.map((x) => x.rule))].map((r) => ` <span>${esc(r)}</span>`).join("")}${[...new Set(all.map((x) => x.src))].map((r) => ` <span>Source: ${esc(r)}.</span>`).join("")}</small></p>`;
+    return `<p class="sk-wbst closed sb-zone" role="note"><span>${all.some((x) => x.park) ? (all.every((x) => x.park) ? (hits.length > 1 ? "Staging areas inside a park:" : "Staging area inside a park:") : hits.length > 1 ? "Staging areas inside a closure or park:" : "Staging area inside a closure or park:") : hits.length > 1 ? "Staging areas inside a no-snowmobile zone:" : "Staging area inside a no-snowmobile zone:"}</span> <b>${esc(hits.map(([a, z]) => `${a.name} (${z.map((x) => x.n).join(", ")})`).join("; "))}</b><small class="sk-note">${[...new Set(all.map((x) => x.rule))].map((r) => ` <span>${esc(r)}</span>`).join("")}${[...new Set(all.map((x) => x.src))].map((r) => ` <span>Source: ${esc(r)}.</span>`).join("")}</small></p>`;
   }
   function renderClubs() {
     const card = $("sbCard");

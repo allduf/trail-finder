@@ -1,0 +1,8 @@
+  // Skiing: parks' snowmobile rules (sled-zones.js, 2026-12-13). Helpers are named szp* so they never clash.
+  var SZP_M = { Jan: "janv.", Feb: "févr.", Mar: "mars", Apr: "avr.", May: "mai", Jun: "juin", Jul: "juill.", Aug: "août", Sep: "sept.", Oct: "oct.", Nov: "nov.", Dec: "déc." };
+  R.push([/^Closures, parks and watersheds: BC Data Catalogue and BC Laws, read (Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec) (\d{1,2}), (\d{4})$/, function (m, mo, d, y) { return "Fermetures, parcs et bassins versants : catalogue de données de la C.-B. et BC Laws, lu le " + (d === "1" ? "1er" : d) + " " + SZP_M[mo] + " " + y; }]);
+  R.push([/^Closures, parks and watersheds: BC Data Catalogue and BC Laws$/, function () { return "Fermetures, parcs et bassins versants : catalogue de données de la C.-B. et BC Laws"; }]);
+  R.push([/^Park outlines from the BC Data Catalogue, read (Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec) (\d{1,2}), (\d{4})\.$/, function (m, mo, d, y) { return "Contours des parcs selon le catalogue de données de la C.-B., lus le " + (d === "1" ? "1er" : d) + " " + SZP_M[mo] + " " + y + "."; }]);
+  R.push([/^Park outlines from the BC Data Catalogue\.$/, function () { return "Contours des parcs selon le catalogue de données de la C.-B."; }]);
+  R.push([/^(.+): snowmobiles only where a sign allows or a park officer authorizes$/, function (m, n) { return n + " : motoneiges seulement là où un panneau le permet ou avec l'autorisation d'un agent du parc"; }]);
+  R.push([/^(.+): over-snow vehicles need Parks Canada's written permission$/, function (m, n) { return n + " : les véhicules sur neige doivent avoir la permission écrite de Parcs Canada"; }]);
