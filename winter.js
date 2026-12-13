@@ -1613,7 +1613,7 @@ body:not(.sport-ski) details.legend.sk-key { display: none !important; }
     return `<span class="sk-lic" style="${st}" aria-hidden="true">${SW_SYM[k] || ""}</span>`;
   };
   const SW_TITLE = {
-    sledzone: "Areas closed to snowmobiles by a government order (the Sea to Sky non-motorized winter zones, Dec 1 to May 31), and BC's community watersheds (drinking water sources), from BC's open map data",
+    sledzone: "Areas closed to snowmobiles by BC government orders and regulations (the Sea to Sky non-motorized winter zones, Wildlife Act closures such as mountain caribou areas), and BC's community watersheds (drinking water sources), from BC's open map data and BC Laws",
     tour: "Backcountry ski routes, with the trails that lead to them (dashed), like the Elfin Lakes Trail",
     park: "Where to leave the car for a ski tour. Village and ski resort lots aren't shown",
     heat: "Public OpenStreetMap GPS traces from December to April, roads and lifts left out",
@@ -5063,6 +5063,24 @@ body:not(.sport-ski) details.legend.sk-key { display: none !important; }
     return `<div class="sb-z">${z.today ? `<span class="sb-today">${esc(z.today)}</span>` : ""}${nums ? `<div class="sb-nums">${nums}</div>` : ""}
       ${(z.zones || []).map((x) => `<details><summary><span>${esc(x.n)}</span>: <span>${x.open} of ${x.total} open</span>${x.km != null ? ` <span class="sb-when">(${esc(kmTxt(x.km))})</span>` : ""}</summary><table>${(x.trails || []).map((t) => `<tr><td>${esc(t.n)}</td><td>${esc(kmTxt(t.km))}</td><td>${esc(t.st)}</td><td>${esc(t.last)}</td></tr>`).join("")}</table></details>`).join("")}</div>`;
   }
+  // A staging area inside a closure in effect today leads its line with the closure, its rule and source (closed means
+  // closed; alex 2026-12-13: "Is that normal?", a pin north of Pemberton inside the South Creek zone). The closures load
+  // once with the card, then it draws again.
+  let zonesAsked = false, zonesWait = 0;
+  function zoneLead(c) {
+    const sz = window.tfSledZones;
+    // sled-zones.js can come in after the card first draws (the computer check, 2026-12-13): wait for it, then draw again.
+    if (!sz || !sz.closedAt) {
+      if (!zonesWait) { let n = 0; zonesWait = setInterval(() => { if (window.tfSledZones || ++n > 40) { clearInterval(zonesWait); if (window.tfSledZones && sport === "ski" && !$("sbCard").hidden) renderClubs(); } }, 500); }
+      return "";
+    }
+    if (!sz.data()) { if (!zonesAsked) { zonesAsked = true; sz.load().then(() => { if (sport === "ski" && !$("sbCard").hidden) renderClubs(); }); } return ""; }
+    // One block per club: each staging area inside a zone with the zone's name, each rule and source once (no doubles).
+    const hits = (c.areas || []).filter((a) => a.lat != null).map((a) => [a, sz.closedAt(a.lat, a.lon)]).filter(([, z]) => z.length);
+    if (!hits.length) return "";
+    const all = hits.flatMap(([, z]) => z);
+    return `<p class="sk-wbst closed sb-zone" role="note"><span>${hits.length > 1 ? "Staging areas inside a no-snowmobile zone:" : "Staging area inside a no-snowmobile zone:"}</span> <b>${esc(hits.map(([a, z]) => `${a.name} (${z.map((x) => x.n).join(", ")})`).join("; "))}</b><small class="sk-note">${[...new Set(all.map((x) => x.rule))].map((r) => ` <span>${esc(r)}</span>`).join("")}${[...new Set(all.map((x) => x.src))].map((r) => ` <span>Source: ${esc(r)}.</span>`).join("")}</small></p>`;
+  }
   function renderClubs() {
     const card = $("sbCard");
     card.hidden = !(clubs && clubs.length && shown.has("club"));
@@ -5081,6 +5099,7 @@ body:not(.sport-ski) details.legend.sk-key { display: none !important; }
         : `<span class="sb-when">${esc(r.note || "The club's grooming updates aren't on a page this site can read: open the link.")}</span>`;
       return `<div class="sb-club${clubOn === c ? " on" : ""}" id="sb-${esc(c.id)}"><b>${esc(c.name)}</b>
         ${c.town ? `<span class="sb-areas">${esc(c.town)}</span>` : ""}
+        ${zoneLead(c)}
         ${(c.areas || []).map((a) => `<span><a href="#" class="sb-area" data-c="${esc(c.id)}" data-lat="${a.lat}" data-lon="${a.lon}">${esc(a.name)}</a>${a.note ? `: <span>${esc(a.note)}</span>` : ""}${a.approx ? ` <span class="sb-when">(pin placed roughly)</span>` : ""}</span>`).join("")}
         ${status}
         ${c.pass ? `<span>Trail pass: <span>${esc(c.pass)}</span>${c.passAt && c.passUrl ? ` <span class="sb-when">(${c.passUrl ? link(c.passUrl, c.passSrc || "club's page") : "club's page"}, <span>prices checked ${esc(checked(c.passAt))}</span>)</span>` : ""}</span>` : ""}
