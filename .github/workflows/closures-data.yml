@@ -2,7 +2,7 @@ name: Closures and warnings data
 
 # Every 6 hours, collect closures and warnings from Alberta Parks (Kananaskis trail reports), BC Parks (advisories) and
 # Parks Canada (bulletins) into data/closures.json, for the "Closures and warnings" layer and the trail details
-# (closures.js), and BC's snowmobile closures and community watersheds into data/sled-zones.json (sled-zones.js,
+# (closures.js), and BC's snowmobile closures and community watersheds into data/sled-zones.json and parks into data/sled-parks.json (sled-zones.js,
 # scripts/build-sled-zones.mjs). On a pull request that changes the script it only does a test run, without saving anything.
 on:
   schedule:
@@ -38,10 +38,10 @@ jobs:
       - name: Snowmobile closures and community watersheds (BC open map data)
         run: node scripts/build-sled-zones.mjs
       - name: File size
-        run: ls -l data/closures.json data/sled-zones.json
+        run: ls -l data/closures.json data/sled-zones.json data/sled-parks.json
       - name: Save the new data
         if: github.event_name != 'pull_request' && github.ref_name == 'main'
-        run: bash scripts/site-data.sh save "Closures and warnings data" data/closures.json data/sled-zones.json
+        run: bash scripts/site-data.sh save "Closures and warnings data" data/closures.json data/sled-zones.json data/sled-parks.json
       - name: Publish the website
         if: github.event_name != 'pull_request'
         env:
