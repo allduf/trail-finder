@@ -4786,7 +4786,7 @@ async function appBuild(kind, desk = false) {
           if (!window.tfSnapTo) return "no sheet";
           window.tfSnapTo("full"); await W(700);
           const q = panel.getBoundingClientRect(), x = q.left + q.width / 2, y = q.top + Math.min(q.height - 10, 160);
-          if (!panel.contains(document.elementFromPoint(x, y)) && !document.querySelector("dialog[open]")) return "the sheet isn't on top where the test taps";
+          if (!panel.contains(document.elementFromPoint(x, y)) && !document.querySelector("dialog[open]")) { window.tfSnapTo("peek"); return "the sheet isn't on top where the test taps"; }
           const n0 = (window.__tm.layers || []).filter((l) => l.key === "under" && /"m"/.test(l.data)).length, c = window.tfLeaflet.getCenter();
           let clicks = 0; const one = () => clicks++; window.tfLeaflet.on("click", one);
           window.__tm.fire("tap", { open: -1, tapLat: c.lat, tapLon: c.lng, x, y }); await W(600);
