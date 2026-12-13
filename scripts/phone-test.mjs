@@ -4778,6 +4778,25 @@ async function appBuild(kind, desk = false) {
         if (g.m[Math.floor(g.r / 2) * g.c + Math.floor(g.c / 2)] !== "1") throw new Error("the grid keeps the middle of the map from the native map");
         await ev(() => { const c = window.tfLeaflet.getCenter(); window.__tm.fire("tap", { open: -1, tapLat: c.lat, tapLon: c.lng }); });
         await wait(500);
+        // alex 2026-12-13 (iPhone, a snowmobile club's card with the sheet pulled up: "It's hard to click on buying a [pass]
+        // because it lag and close the tab"): a native tap that reaches the map where the page now shows its sheet (the
+        // grid the page sent was out of date) must not count as a tap on the map: the sheet stays up, a fresh grid goes.
+        const sheetTap = await ev(async () => {
+          const W = (ms) => new Promise((r) => setTimeout(r, ms)), panel = document.getElementById("panel");
+          if (!window.tfSnapTo) return "no sheet";
+          window.tfSnapTo("full"); await W(700);
+          const q = panel.getBoundingClientRect(), x = q.left + q.width / 2, y = q.top + Math.min(q.height - 10, 160);
+          if (!panel.contains(document.elementFromPoint(x, y)) && !document.querySelector("dialog[open]")) return "the sheet isn't on top where the test taps";
+          const n0 = (window.__tm.layers || []).filter((l) => l.key === "under" && /"m"/.test(l.data)).length, c = window.tfLeaflet.getCenter();
+          let clicks = 0; const one = () => clicks++; window.tfLeaflet.on("click", one);
+          window.__tm.fire("tap", { open: -1, tapLat: c.lat, tapLon: c.lng, x, y }); await W(600);
+          window.tfLeaflet.off("click", one);
+          const n1 = (window.__tm.layers || []).filter((l) => l.key === "under" && /"m"/.test(l.data)).length, top1 = panel.getBoundingClientRect().top;
+          const out = clicks || top1 > q.top + 20 ? `a tap on the sheet passed to the map as a map tap (${clicks}) and the sheet went from ${Math.round(q.top)} to ${Math.round(top1)} px` : n1 > n0 ? "" : "no fresh grid went after a tap on the sheet";
+          window.tfSnapTo("peek"); await W(500);
+          return out;
+        });
+        if (sheetTap) throw new Error(sheetTap);
         await tap3d(); await wait(400);
         if ((await lastTilt()) !== false) throw new Error("2D map didn't tip the native map back down");
         if (/2D/.test(await b3Text())) throw new Error("the 3D button didn't come back");

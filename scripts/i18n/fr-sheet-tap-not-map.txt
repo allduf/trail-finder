@@ -1,0 +1,1 @@
+iPhone and Android: a tap on a card just after pulling the sheet up (a club's Buy a day pass) no longer lands on the map and drops the sheet. ||| iPhone et Android : un toucher sur une fiche juste après avoir remonté le panneau (Acheter un droit d'accès d'un jour d'un club) ne tombe plus sur la carte et ne fait plus redescendre le panneau.
