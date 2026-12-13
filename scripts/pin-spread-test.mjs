@@ -52,9 +52,11 @@ export async function pinSpreadProbe() {
   N.isOpen = () => true; PS.run(); await wait(60);
   out.nativeDx = cp(B).x - cp(A).x;
   N.isOpen = was; if (!had) delete window.tfNative;
-  PS.run();
+  PS.run(); await wait(60);
   // Pins on one spot can't come apart by zooming: a tap on their group's pin opens them in a ring, none touching.
-  const g4 = groups.find((g) => label(g) === "4");
+  // (found again: the runs above can make the group pins anew, and a tap on an old one does nothing)
+  let g4 = null;
+  map.eachLayer((l) => { if (l.options && l.options.tfGroupPin && ours(l) && label(l) === "4") g4 = l; });
   if (g4) { g4.fire("click", { latlng: g4.getLatLng() }); await wait(150); }
   out.ringHidden = four.filter((l) => PS.hidden(l)).length;
   const pts = four.map(cp);
