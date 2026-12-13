@@ -138,6 +138,15 @@ async function step(p, sport, name, fn, settle = 1500) {
   let note = "";
   try { await fn(); } catch (e) { note = String(e.message || e).split("\n")[0].replace(/\s+/g, " ").slice(0, 160); }
   await wait(settle);
+  // The layout is read at rest: buttons that are still sliding (the sheet, the 3D buttons and My location each move for
+  // .28 s, and My location moves once more after the 3D buttons stop) can cross for a moment on the way. Waits for no
+  // moving element twice in a row, at most 2 s (PR 1299: "Go asks where you start" read My location over the Winter
+  // switch mid-slide, 2026-12-13).
+  if (!p.desk) await p.page.evaluate(async () => {
+    const moving = () => document.getAnimations().some((a) => a.playState === "running" && typeof CSSTransition !== "undefined" && a instanceof CSSTransition);
+    const frame = () => new Promise((r) => requestAnimationFrame(() => r()));
+    for (let i = 0, still = 0; i < 40 && still < 2; i++) { await new Promise((r) => setTimeout(r, 50)); await frame(); still = moving() ? 0 : still + 1; }
+  }).catch(() => {});
   const wide = await p.page.evaluate(() => {
     const w = document.documentElement.scrollWidth, v = innerWidth;
     return w > v + 2 ? w - v : 0;
@@ -5242,6 +5251,47 @@ async function seasonCheck() {
 // and a way back in You > Settings. Checks: the usable map (Sport button) comes first and the row follows within 2 s,
 // recent sports first; one tap switches; the Sport menu then lists Recent first; "Don't show again" keeps it away on
 // the next start; a brand-new device gets the welcome, not the row. Tests see the row only with ?sportrow.
+// ---------- My location never sits on Skiing's 3D Winter switch (Screens check 2026-12-13) ----------
+// The round My location button rides above the 3D map's bottom-right buttons (--locate-clear, index.html). On a slow
+// phone those buttons came after every measure, so the button sat on the Winter switch while the mountains loaded. Here
+// the buttons are taken away, the layout is read with none, and a new copy comes back late: the button must move up.
+async function locateClearCheck() {
+  // Reduce Motion on (as the Screens check and phones with that setting): no slide ends to measure again on.
+  const p = await phone({ ...PHONE, reducedMotion: "reduce" }), { page } = p;
+  let note = "";
+  try {
+    await p.ctx.addInitScript(() => {
+      if (localStorage.getItem("tf:welcomed")) return;
+      localStorage.setItem("tf:welcomed", "true"); localStorage.setItem("tf:sport", JSON.stringify("ski"));
+      localStorage.setItem("tf:termsOk", JSON.stringify({ v: 99 }));
+    });
+    await page.goto(SITE + "index.html?nowelcome", { waitUntil: "domcontentloaded", timeout: 60_000 });
+    await page.locator("dialog.tf-terms [data-terms=ok]").click({ timeout: 3000 }).catch(() => {});
+    await page.waitForSelector(".mapwrap.is3d #map3d .maplibregl-ctrl-bottom-right", { timeout: 30_000 });
+    const overlap = () => page.evaluate(() => {
+      const l = document.getElementById("locate"), br = document.querySelector(".mapwrap.is3d #map3d .maplibregl-ctrl-bottom-right");
+      if (!l || !br || !l.getBoundingClientRect().width) return "no My location or 3D buttons";
+      const a = l.getBoundingClientRect();
+      for (const el of br.querySelectorAll("*")) { const b = el.getBoundingClientRect(); if (b.width && b.height && a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom && b.right > innerWidth - 80) return `My location covers "${(el.textContent || el.className || el.tagName).trim().slice(0, 30)}"`; }
+      return "";
+    });
+    await wait(1500);
+    const first = await overlap();
+    if (first) throw new Error(`${first} once 3D is up`);
+    // Late buttons: none while the layout is read, then a new copy (not the one already watched).
+    await page.evaluate(() => { const br = document.querySelector("#map3d .maplibregl-ctrl-bottom-right"); window.__brCopy = br.cloneNode(true); window.__brCopy.style.transition = "none"; window.__brParent = br.parentElement; window.__br = br; br.remove(); dispatchEvent(new Event("resize")); });
+    await wait(800);
+    await page.evaluate(() => window.__brParent.append(window.__brCopy));
+    await wait(2500);
+    const late = await overlap();
+    await page.evaluate(() => { window.__brCopy.remove(); window.__brParent.append(window.__br); });
+    if (late) throw new Error(`${late} when the 3D buttons came late`);
+  } catch (e) { note = String(e.message || e).split("\n")[0].slice(0, 200); }
+  note = [note, ...p.errors].filter(Boolean).join(" · ");
+  await p.ctx.close().catch(() => {});
+  results.push({ sport: "ski", step: "My location stays off the 3D Winter switch", ok: !note, note, shot: "" });
+  console.log(`${note ? "✗" : "✓"} Skiing: My location stays off the 3D Winter switch${note ? "\n    " + note : ""}`);
+}
 async function sportRowCheck() {
   const cases = [
     ["Row shows recent sports and switches in one tap", async (page) => {
@@ -6107,6 +6157,7 @@ async function nearbyCheck() {
 async function appBuilds() {
 await nearbyCheck().catch((e) => results.push({ sport: "app", step: "Group with no signal", ok: false, note: String(e.message || e).slice(0, 200), shot: "" }));
 await seasonCheck().catch((e) => results.push({ sport: "app", step: "Season sport", ok: false, note: String(e.message || e).slice(0, 200), shot: "" }));
+await locateClearCheck().catch((e) => results.push({ sport: "ski", step: "My location stays off the 3D Winter switch", ok: false, note: String(e.message || e).slice(0, 200), shot: "" }));
 await sportRowCheck().catch((e) => results.push({ sport: "app", step: "Sport row", ok: false, note: String(e.message || e).slice(0, 200), shot: "" }));
 await fontsCheck().catch((e) => results.push({ sport: "app", step: "Fonts come from the site", ok: false, note: String(e.message || e).slice(0, 200), shot: "" }));
 await namesCheck().catch((e) => results.push({ sport: "app", step: "Names show without emoji", ok: false, note: String(e.message || e).slice(0, 200), shot: "" }));

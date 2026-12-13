@@ -6747,12 +6747,18 @@ out body;`;
   (() => {
     const app = document.querySelector(".app");
     if (!app) return;
-    let raf = 0, later = 0, last = "", watched = null;
+    let raf = 0, later = 0, last = "", watched = null, retry = 0, tries = 0;
     const measure = () => {
       raf = 0;
       const br = phoneMQ.matches ? document.querySelector(".mapwrap.is3d #map3d .maplibregl-ctrl-bottom-right") : null;
+      // 3D on but its buttons not drawn yet (a slow phone): look again shortly, a few times (Screens check 2026-12-13:
+      // My location sat on the Winter switch while "Loading the mountains..." showed, the buttons came after every look).
+      clearTimeout(retry);
+      if (!br && phoneMQ.matches && document.querySelector(".mapwrap.is3d") && tries < 12) { tries++; retry = setTimeout(fit2, 400); } else if (br) tries = 0;
       let top = Infinity;
-      if (br && br !== watched && window.ResizeObserver) { watched = br; new ResizeObserver(fit2).observe(br); }   // a button added or taken away
+      // a button added or taken away, and the 3D map's own box: the buttons' cap (map3d.js: 330 px below the map's top)
+      // moves with its height, which can change with no sheet move (phone test "Go asks where you start", 2026-12-13)
+      if (br && br !== watched && window.ResizeObserver) { watched = br; const ro = new ResizeObserver(fit2); ro.observe(br); const m3 = br.closest("#map3d"); if (m3) ro.observe(m3); }
       if (br) for (const el of br.children) {
         const r = el.getBoundingClientRect();
         // the photo switch has a one-line note above it (map3d.js noWinter) that comes and goes as the map moves
@@ -6767,7 +6773,7 @@ out body;`;
     const fit = () => { if (!raf) raf = requestAnimationFrame(measure); clearTimeout(later); clearTimeout(later2); later = setTimeout(fit2, 350); later2 = setTimeout(fit2, 900); };
     const fit2 = () => { if (!raf) raf = requestAnimationFrame(measure); };
     new MutationObserver(fit).observe(app, { attributes: true, attributeFilter: ["style", "class"] });
-    window.addEventListener("tf:3d", () => setTimeout(fit, 600));
+    window.addEventListener("tf:3d", () => { tries = 0; setTimeout(fit, 600); });
     document.addEventListener("transitionend", (e) => { if (e.target.closest && e.target.closest(".maplibregl-ctrl-bottom-right, #panel")) fit2(); });   // the 3D buttons' own slide, the sheet's
     window.addEventListener("resize", fit);
   })();
