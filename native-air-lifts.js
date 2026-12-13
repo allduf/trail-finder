@@ -22,17 +22,20 @@
     const ox = dx / kx, oy = dy / ky;
     return [r(a[0] + ox, a[1] + oy), r(b[0] + ox, b[1] + oy), r(b[0] - ox, b[1] - oy), r(a[0] - ox, a[1] - oy), r(a[0] + ox, a[1] + oy)];
   }
-  const feat = (ring, b, h, c) => ({ type: "Feature", geometry: { type: "Polygon", coordinates: [ring] }, properties: { b: Math.max(0, Math.round(b * EX * 10) / 10), h: Math.max(0.5, Math.round(h * EX * 10) / 10), c } });
+  // i, n: the lift's own tap and name, as its line on the ground has them (native-map.js), so a tap on the cable, a
+  // tower or a cabin opens the lift's card.
+  const feat = (ring, b, h, c, i, n) => ({ type: "Feature", geometry: { type: "Polygon", coordinates: [ring] }, properties: { b: Math.max(0, Math.round(b * EX * 10) / 10), h: Math.max(0.5, Math.round(h * EX * 10) / 10), c, i, n } });
   function data() {
     const all = window.tfLiftAir ? window.tfLiftAir() : [], out = [];
-    for (const { c, a } of all) {
+    for (const { c, a, k, n } of all) {
       const g = a.g, up = a.up;
       for (let i = 1; i < g.length; i++) {
-        const p = [g[i - 1][1], g[i - 1][0]], q = [g[i][1], g[i][0]], m = (up[i - 1] + up[i]) / 2;
-        out.push(feat(box(p, q, CABLE), m - THICK / 2, m + THICK / 2, c));
+        // (from the lower end's height to the higher's, so the pieces meet without steps or gaps)
+        const p = [g[i - 1][1], g[i - 1][0]], q = [g[i][1], g[i][0]];
+        out.push(feat(box(p, q, CABLE), Math.min(up[i - 1], up[i]) - THICK / 2, Math.max(up[i - 1], up[i]) + THICK / 2, c, k, n));
       }
-      for (const t of a.t) out.push(feat(box([t[0], t[1]], null, TOWER), 0, t[2] - t[3], "#2f363c"));
-      for (const k of a.c) out.push(feat(box([k[0], k[1]], null, CABIN), k[3] - 11.5, k[3] - 6, "#e9ecef"));
+      for (const t of a.t) out.push(feat(box([t[0], t[1]], null, TOWER), 0, t[2] - t[3], "#2f363c", k, n));
+      for (const q of a.c) out.push(feat(box([q[0], q[1]], null, CABIN), q[3] - 11.5, q[3] - 6, "#e9ecef", k, n));
     }
     return JSON.stringify({ type: "FeatureCollection", features: out });
   }

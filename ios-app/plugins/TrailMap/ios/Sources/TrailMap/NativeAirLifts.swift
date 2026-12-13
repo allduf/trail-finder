@@ -40,6 +40,8 @@ final class NativeAirLifts: NativeLayer {
         l.fillExtrusionHeight = FishStyle.json(["get", "h"])
         l.fillExtrusionOpacity = NSExpression(forConstantValue: 1)
         l.minimumZoomLevel = 10
-        style.addLayer(l)   // over everything: blocks in the air
+        // Under the dots and pins (they stay easy to see and tap); the trail-tap code looks here too (TrailMapPlugin.swift),
+        // so a tap on the cable, a tower or a cabin opens the lift's card ("i", "n" as its line on the ground).
+        if let d = style.layer(withIdentifier: "tf-dots") { style.insertLayer(l, below: d) } else { style.addLayer(l) }
     }
 }

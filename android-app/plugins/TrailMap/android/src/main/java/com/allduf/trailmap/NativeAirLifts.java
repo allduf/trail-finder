@@ -43,6 +43,8 @@ final class NativeAirLifts implements NativeLayer {
             PropertyFactory.fillExtrusionHeight(raw("[\"get\", \"h\"]")),
             PropertyFactory.fillExtrusionOpacity(1f));
         l.setMinZoom(10);
-        style.addLayer(l);   // over everything: blocks in the air
+        // Under the dots and pins (they stay easy to see and tap); the trail-tap code looks here too (TrailMapScreen.java),
+        // so a tap on the cable, a tower or a cabin opens the lift's card ("i", "n" as its line on the ground).
+        if (style.getLayer("tf-dots") != null) style.addLayerBelow(l, "tf-dots"); else style.addLayer(l);
     }
 }

@@ -696,6 +696,7 @@ final class TrailMapScreen extends FrameLayout {
         }
         List<String> ids = new ArrayList<>(trailIds);
         ids.add("tf-dots");
+        if (map.getStyle() != null && map.getStyle().getLayer("tf-air") != null) ids.add("tf-air");   // lifts in the air (NativeAirLifts.java)
         Feature dot = null, numbered = null, any = null;
         for (Feature f : map.queryRenderedFeatures(box, ids.toArray(new String[0]))) {
             boolean named = num(f, "i") >= 0 || !str(f, "n").isEmpty();

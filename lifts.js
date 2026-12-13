@@ -87,7 +87,7 @@ dialog.lf-dlg .lf-today dd { font-weight: 400; overflow-wrap: anywhere; }
   // point, airTowers), native-air-lifts.js sends it to native 3D.
   let air = null;
   const airOn = () => { try { return localStorage.getItem("tf:liftAir") !== "0"; } catch { return true; } };
-  const loadAir = () => (air = air || fetch("data/lift-air.json" + (window.tfVer && window.tfVer["data/lift-air.json"] ? "?v=" + window.tfVer["data/lift-air.json"] : "")).then((r) => (r.ok ? r.json() : null)).then((d) => {
+  const loadAir = () => (air = air || fetch("data/lift-air.json?v=1").then((r) => (r.ok ? r.json() : null)).then((d) => {
     const out = {};
     for (const [id, a] of Object.entries((d && d.lifts) || {})) {
       if (!Array.isArray(a.p) || a.p.length < 2) continue;
@@ -293,7 +293,7 @@ dialog.lf-dlg .lf-today dd { font-weight: 400; overflow-wrap: anywhere; }
   let selected = null;
   const colorOf = (l) => C[statusOf(l).s] || C.none;
   let airDrawn = [];
-  // The lifts drawn in the air now, for native 3D (native-air-lifts.js): [{ id, c (colour), a: { g, z, up, t } }].
+  // The lifts drawn in the air now, for native 3D (native-air-lifts.js): [{ id, c (colour), a: { g, z, up, t, c }, k, n }].
   window.tfLiftAir = () => airDrawn;
   function draw() {
     layer.clearLayers();
@@ -317,10 +317,10 @@ dialog.lf-dlg .lf-today dd { font-weight: 400; overflow-wrap: anywhere; }
       const sched = st.s === "scheduled", a = airOf(l), g = a ? a.g : l.g;
       layer.addLayer(L.polyline(g, { renderer, color: "#fff", weight: sel ? 10 : 7, opacity: 0.95, interactive: false, air3d: a && a.z }));
       const ln = L.polyline(g, { renderer, color: sel ? "#ffe14d" : c, weight: sel ? 6 : 4, opacity: 1, dashArray: sched ? "8 6" : null, air3d: a && a.z, airTowers: a && a.t, airCabins: a && a.c });
-      if (a) airDrawn.push({ id: l.id, c: sel ? "#ffe14d" : c, a });
       ln.bindTooltip(`${esc(l.n || KIND[l.k] || "Lift")}: ${esc(WORD[st.s])}${st.w > 0 && st.s === "open" ? `, ${st.w} min wait` : ""}`, { sticky: true });
       ln.on("click", (e) => { if (document.querySelector(".sk-planbar:not([hidden])")) return; L.DomEvent.stopPropagation(e); open(l); });   // planning a tour: a point there
       layer.addLayer(ln);
+      if (a) airDrawn.push({ id: l.id, c: sel ? "#ffe14d" : c, a, k: L.stamp(ln), n: l.n || KIND[l.k] || "Lift" });   // k: its tap on native 3D (native-map.js hits)
       if (!small) for (const p of [g[0], g[g.length - 1]]) layer.addLayer(L.circleMarker(p, { renderer, radius: 3.5, color: "#fff", weight: 1.5, fillColor: c, fillOpacity: 1, interactive: false }));
     }
   }

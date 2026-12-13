@@ -249,14 +249,15 @@
         parts = [parts[0].map((c, i) => [c[0], c[1], +o.air3d[i] || 0])];
         // Towers from their foot (or the ground drawn, if higher) to the cable, and cabins hanging under it: drawn as
         // short upright lines, a light edge under a dark middle (the lifts' own look), at their real heights.
-        const up = (x, y, z0, z1, c, w, kk) => towers.push({ type: "Feature", geometry: { type: "MultiLineString", coordinates: [[[x, y, z0], [x + 1e-7, y, z1]]] },
-          properties: { c, w: w * LINE_SCALE, o: 1, k: kk, d: "" } });
+        // mz: from that zoom only (the cabins, 157 m apart, would run together farther out).
+        const up = (x, y, z0, z1, c, w, kk, mz) => towers.push({ type: "Feature", geometry: { type: "MultiLineString", coordinates: [[[x, y, z0], [x + 1e-7, y, z1]]] },
+          properties: { c, w: w * LINE_SCALE, o: faded(o) ? 0.6 : 1, k: kk, d: "", mz } });
         if (o.stroke && o.opacity > 0) {
-          for (const t of o.airTowers || []) { up(t[0], t[1], t[3], t[2] + 2, "#fff", 6, order - 0.6); up(t[0], t[1], t[3], t[2], "#2f363c", 3.5, order - 0.5); }
+          for (const t of o.airTowers || []) { up(t[0], t[1], t[3], t[2] + 2, "#fff", 6, order - 0.6, 11.5); up(t[0], t[1], t[3], t[2], "#2f363c", 3.5, order - 0.5, 11.5); }
           for (const c of o.airCabins || []) {
-            up(c[0], c[1], c[2] - 6, c[2], "#2f363c", 1.5, order + 0.1);                 // the hanger
-            up(c[0], c[1], c[2] - 12, c[2] - 5.5, "#2f363c", 9, order + 0.2);          // the cabin, its dark edge
-            up(c[0], c[1], c[2] - 11.2, c[2] - 6.3, "#e9ecef", 6.5, order + 0.3);      // and light sides
+            up(c[0], c[1], c[2] - 6, c[2], "#2f363c", 1.5, order + 0.1, 13);                 // the hanger
+            up(c[0], c[1], c[2] - 12, c[2] - 5.5, "#2f363c", 9, order + 0.2, 13);          // the cabin, its dark edge
+            up(c[0], c[1], c[2] - 11.2, c[2] - 6.3, "#e9ecef", 6.5, order + 0.3, 13);      // and light sides
           }
         }
       }
@@ -265,8 +266,9 @@
       const geometry = { type: "MultiLineString", coordinates: parts };
       if (o.interactive !== false && l.listens("click")) {
         hits.push(l); hitParts.push(parts);
+        // A line in the air takes its taps where it's drawn (nearestHit airOnly), never on the ground under it.
         if (parts[0][0][2] != null) airHits = true;
-        hitLines.push({ type: "Feature", geometry, properties: { i: hits.length - 1, w: Math.max(o.weight || 3, TOUCH ? 24 : 14) } });
+        else hitLines.push({ type: "Feature", geometry, properties: { i: hits.length - 1, w: Math.max(o.weight || 3, TOUCH ? 24 : 14) } });
       }
       if (!o.stroke || !(o.opacity > 0)) return;
       lines.push({ type: "Feature", geometry, properties: { c: o.color, w: o.weight * LINE_SCALE, o: faded(o) ? o.opacity * 0.6 : o.opacity, k: order + (o.z3d || 0) * 1e6,   /* z3d: a line drawn under or over the rest (hike edges, the open hike) */ d: o.dashArray ? (o.lineCap === "round" && dotKey(o.dashArray, o.weight)) || dashKey(o.dashArray, o.weight) : "",
@@ -434,7 +436,7 @@
       } else if (p.d) {
         const d = String(p.d).split(",").map(Number);
         out.push({ parts, bb, c: [col[0], col[1], col[2], col[3] * o], w: p.w, dash: d[0] || 1, gap: d[1] || 1, kind: 1 });
-      } else out.push({ parts, bb, c: [col[0], col[1], col[2], col[3] * o], w: p.w, dash: 0, gap: 0, kind: 0 });
+      } else out.push({ parts, bb, c: [col[0], col[1], col[2], col[3] * o], w: p.w, dash: 0, gap: 0, kind: 0, mz: p.mz || 0 });
     }
     return out;
   }
@@ -593,8 +595,10 @@
     const feats = [];
     let total = 0;
     let n0 = 0;
+    const zNow = gl.getZoom();
     for (const f of crispFeats) {
       if (++n0 % 64 === 0) yield;
+      if (f.mz && zNow < f.mz) continue;   // a lift's towers and cabins, only up close
       if (!(f.bb[0] <= box[2] && f.bb[2] >= box[0] && f.bb[1] <= box[3] && f.bb[3] >= box[1]) || boxM(f.bb) > R) continue;
       const runs = [];
       for (const q of f.parts) {
@@ -4616,7 +4620,7 @@
       hits.forEach((l, i) => {
         if (airOnly && !hitParts[i].some((part) => part[0][2] != null)) return;
         const bb = l.getBounds && l.getBounds();
-        if (!bb || !bb.isValid() || bb.getWest() > e || bb.getEast() < w || bb.getSouth() > n || bb.getNorth() < s) return;
+        if (!bb || !bb.isValid() || (!airOnly && (bb.getWest() > e || bb.getEast() < w || bb.getSouth() > n || bb.getNorth() < s))) return;   // (high up, a cable can show with the ground under it off screen)
         // Placing a point at its height takes time: first skip lines whose box is nowhere near the tap (its corners
         // can sit at other heights than the line, hence the margin). A line in the air is measured whole (a few lifts).
         if (!airOnly) {
@@ -4631,6 +4635,7 @@
             const t = len ? Math.max(0, Math.min(1, ((p.x - a.x) * dx + (p.y - a.y) * dy) / len)) : 0;
             const ex = a.x + t * dx - p.x, ey = a.y + t * dy - p.y, d = ex * ex + ey * ey;
             if (d < bestD) { bestD = d; best = i; }
+            nearestHit.d = Math.sqrt(bestD);
             a = b;
           }
         }
@@ -4670,6 +4675,7 @@
       if (!(w > 0)) return { x: -1e6, y: -1e6 };
       return { x: ((x / w + 1) / 2) * cv.clientWidth, y: ((1 - y / w) / 2) * cv.clientHeight };
     }
+    window.tf3dAirAt = (c) => airPoint(c);   // for tests: where a point in the air shows on the 3D map
     const skiPlanning = () => map.getContainer().classList.contains("sk-planning");
     gl.on("click", (e) => {
       // Planning a route: every tap is for the planner (a trail to pick or take out, or where you start), as in 2D.
@@ -4690,9 +4696,12 @@
       }
       const dot = nearestDot(e.point, TAP);
       if (dot) { dot.l.fire("click", { latlng: dot.l.getLatLng(), originalEvent: e.originalEvent }); return; }
-      const inAir = airHits ? hits[nearestHit(e.point, TAP, true)] : null;
-      const f = !inAir && near(e.point, TAP)[0], latlng = toLL(e.lngLat);
-      const layer = inAir || (f ? hits[f.properties.i] : hits[nearestHit(e.point, TAP + 4)]);
+      // A lift drawn in the air (lifts.js air3d) takes a tap on its cable, unless a line on the ground is under the
+      // finger and the cable only passes near it.
+      nearestHit.d = Infinity;
+      const inAir = airHits ? hits[nearestHit(e.point, TAP, true)] : null, airD = nearestHit.d;
+      const f = near(e.point, TAP)[0], latlng = toLL(e.lngLat);
+      const layer = inAir && (!f || airD <= 8) ? inAir : f ? hits[f.properties.i] : inAir || hits[nearestHit(e.point, TAP + 4)];
       const area = !layer && areaAt(e.lngLat);
       if (layer) layer.fire("click", { latlng, originalEvent: e.originalEvent });
       else if (area) area.fire("click", { latlng, originalEvent: e.originalEvent });   // a tap inside a filled area (a closed zone), as on the flat map
@@ -4706,7 +4715,8 @@
     gl.on("mousemove", (e) => {
       if (gl.isMoving() || (e.originalEvent && e.originalEvent.buttons)) return;   // turning or tilting: no trail names under the mouse
       if (skiPlanning()) { tip.remove(); gl.getCanvas().style.cursor = "crosshair"; return; }   // a tap there is a point of the tour
-      const dot = nearestDot(e.point, 2), f = !dot && near(e.point, 6)[0], layer = dot ? dot.l : f && hits[f.properties.i], t = layer && layer.getTooltip && layer.getTooltip();
+      const dot = nearestDot(e.point, 2), f = !dot && near(e.point, 6)[0], air = !dot && !f && airHits ? hits[nearestHit(e.point, 6, true)] : null;
+      const layer = dot ? dot.l : f ? hits[f.properties.i] : air, t = layer && layer.getTooltip && layer.getTooltip();
       gl.getCanvas().style.cursor = layer ? "pointer" : "";
       if (t) tip.setLngLat(e.lngLat).setHTML(String(t.getContent())).addTo(gl); else tip.remove();
     });
