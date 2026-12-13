@@ -185,6 +185,7 @@
 
   function snapshot() {
     const lines = [], dots = [], hitLines = [], names = [], fills = [], pinDots = [];
+    pinLayers = [];
     hits = []; hitParts = []; hitDots = []; hitAreas = [];
     let k = 0, pinOrder = 0;   // (pins: their own count, as tf3dPins, so the same pin stays on top either way)
     // A trail's details are open: the other trail lines fade, as in 2D.
@@ -214,7 +215,7 @@
         if (o.label) { const p = ll(l.getLatLng()); names.push({ n: o.label, c: o.fillColor || o.color, o: 1, s: -1e9, z: o.labelZoom || 12, p, dot: o.pin3d ? (o.pin3d.i === "hut" ? 3 : 2) : 1, id: o.pin3d ? o.label + "@" + p : "" }); }
         // A point the flat map draws as its pin (line-icons.js tfPinDot: Japan's camper stops, snow stations, huts) is the
         // same pin here, not a round dot (alex 2026-12-12: "why in japan i still see dot?").
-        if (o.pin3d && o.pin3d.i) { const f = pinFeat(l, pinOrder++); if (f) pinDots.push(f); return; }
+        if (o.pin3d && o.pin3d.i) { pinLayers.push(l); const f = pinFeat(l, pinOrder++); if (f) pinDots.push(f); return; }
         dots.push({ type: "Feature", geometry: { type: "Point", coordinates: ll(l.getLatLng()) },
           properties: { r: l.getRadius(), c: o.color, w: o.stroke === false ? 0 : o.weight,   /* no outline on a shadow dot */ f: o.fillColor || o.color, fo: o.fillOpacity, k: order } });
         return;
@@ -259,23 +260,29 @@
     return { lines, dots, hitLines, names, fills, pinDots };
   }
   // A point drawn as its pin (tfPinDot), as the 3D map's pin; null while it's hidden (a hut under its big pin).
+  // Put beside another pin (o: its move on the screen, in pixels) or left out in a group (pinSpread3d below).
   function pinFeat(l, order) {
-    const o = l.options, q = o.pin3d;
-    if (!o.fillOpacity) return null;
-    return { type: "Feature", geometry: { type: "Point", coordinates: ll(l.getLatLng()) },
-      properties: { im: `tfpd:${q.i}:${q.c}:${q.s}:${q.on ? 1 : 0}`, k: order + (q.on ? 1e6 : 0) } };
+    const o = l.options, q = o.pin3d, st = pinState.get(l);
+    if (!o.fillOpacity || (st && st.hide)) return null;
+    const properties = { im: `tfpd:${q.i}:${q.c}:${q.s}:${q.on ? 1 : 0}`, k: order + (q.on ? 1e6 : 0) };
+    if (st && st.shift) properties.o = [Math.round(st.shift.dx), Math.round(st.shift.dy)];
+    return { type: "Feature", geometry: { type: "Point", coordinates: ll(l.getLatLng()) }, properties };
   }
+  let pinLayers = [];               // the flat map's pins drawn in "pindots" (tfPinDot), as last copied
+  let pinState = new WeakMap();     // pin -> { shift, hide } on the 3D map's screen (pinSpread3d)
   // Only the pins sent again (winter.js: a hut's small pin hidden or shown again under its big one), without copying
   // every line as a full sync does.
   window.tf3dPins = () => {
     if (!on || !gl || !gl.getSource("pindots")) return;
     const out = [], panes = new Map(), near = PHONE && copiedNear;
     let k = 0;
+    pinLayers = [];
     map.eachLayer((l) => {
       if (!(l instanceof L.CircleMarker) || !l.options.pin3d) return;
       const name = (l.options.renderer && l.options.renderer.options.pane) || l.options.pane || "overlayPane";
       if (!panes.has(name)) { const el = map.getPane(name); panes.set(name, !!el && getComputedStyle(el).display === "none"); }
       if (panes.get(name) || (near && !near.contains(l.getLatLng()))) return;
+      pinLayers.push(l);
       const f = pinFeat(l, k++);
       if (f) out.push(f);
     });
@@ -3524,6 +3531,7 @@
     const add = M.addTo;
     if (add && !add.culled) {
       M.addTo = function (m) {
+        if (this._element) this._element.tfMk = this;   // (unclutter: a count pin stands at a member's own spot)
         if (!this._tfCull && typeof this._update === "function") {
           this._tfCull = true;
           const place = this._update;
@@ -3903,6 +3911,7 @@
           // Points drawn as their pins on the flat map (tfPinDot), upright, every one shown (as the flat map does).
           { id: "pindots", type: "symbol", source: "pindots",
             layout: { "icon-image": ["get", "im"], "icon-allow-overlap": true, "icon-ignore-placement": true, "symbol-sort-key": ["get", "k"],
+              "icon-offset": ["coalesce", ["get", "o"], ["literal", [0, 0]]],   // beside another pin (pinSpread3d)
               "icon-rotation-alignment": "viewport", "icon-pitch-alignment": "viewport" } },
           // Trail and route names along their lines, in the line's colour, as on the flat map (alex 2026-10-26: "can we
           // see the name like that on the 3d map"), from the same zoom (flat 13 = 3D 12). The lines' "label" option
@@ -4050,38 +4059,112 @@
     // A pin's kind never changes (only whether it is the tapped one), so it is looked up once per pin: looking up all
     // eleven kinds for every pin, 4 times a second while the map turns, was part of 40 to 80 ms each time in Skiing.
     const pinKind = new WeakMap();
+    const PINSEL = (window.tfPinSel || ".tf-pin") + ", .sp-gl, .sk-hutgl, .wc-gl";
     const pinRank = (el) => {
       if (el.matches(".on") || el.querySelector(".on")) return 99;
       const first = el.firstElementChild;
       let k = pinKind.get(el);
       if (!k || k.first !== first) {   // (looked up again if the pin's content was put in or swapped since)
-        k = { n: 0, first };
+        k = { n: 0, first, pin: null };
         for (const [q, n] of PIN_RANK) if (n < 99 && (el.matches(q) || el.querySelector(q))) { k.n = n; break; }
+        k.pin = el.matches(PINSEL) ? el : el.querySelector(PINSEL);   // its pin box (pins come together, names give way)
         pinKind.set(el, k);
       }
       return k.n;
     };
+    const pinBox = (el) => { pinRank(el); const k = pinKind.get(el); return k ? k.pin : null; };
     let unclutterAt = 0, unclutterT = 0;
+    // Pins that would touch (alex 2026-12-13: "When only two icons at almost same location put it side by side if their
+    // is more you can separate them when we zoom closer"), as on the flat map (pin-spread.js): two side by side, three or
+    // more one pin with their count (a tap zooms in until they come apart, or opens them in a ring at the closest zoom).
+    // The html pins (each sport's 3D markers) move with a CSS translate; the flat map's canvas pins ("pindots") with
+    // their icon offset. Names (slackcountry lines and gates, Japan's resorts) still give way as before: left out where
+    // they would sit on a pin or a bigger name.
+    const groups3d = [];   // the groups' pins (maplibregl markers), reused
+    let fan3d = new Set(), glSig = "";
+    gl.on("zoomstart", () => { fan3d = new Set(); });
+    const groupPin = (k) => {
+      if (groups3d[k]) return groups3d[k];
+      const el = document.createElement("div");
+      el.className = "tf-grp3d";
+      // (fully shown behind ridges, as the pins: MapLibre's covered check reads depth back from the graphics card)
+      const mk = new maplibregl.Marker({ element: el, opacity: "1", opacityWhenCovered: "1" });
+      mk.tfOpen = null;
+      el.addEventListener("click", (e) => { e.stopPropagation(); if (mk.tfOpen) mk.tfOpen(); });
+      return (groups3d[k] = mk);
+    };
     const unclutter = () => {
       unclutterT = 0; unclutterAt = performance.now();
-      const pins = [];
+      const labels = [], items = [], cr = box.getBoundingClientRect(), W = cr.width, H = cr.height;
       for (const el of box.querySelectorAll(".maplibregl-marker:not(.tf-off)")) {   // (tf-off: far off the screen, nearView)
-        const n = pinRank(el);
-        if (!n) continue;
+        if (el.classList.contains("tf-grp3d")) continue;
+        const n = pinRank(el), pin = pinBox(el);
+        if (!pin && !n) continue;
         // A pin in the sky (pinInSky) is hidden already and keeps no room.
         if (el.style.visibility === "hidden") { el.classList.remove("tf-crowd"); continue; }
-        const q = el.getBoundingClientRect();
-        if (q.width) pins.push({ el, n, r: { left: q.left, right: q.right, top: q.top, bottom: q.bottom } });   // (plain numbers: compared pin against pin below)
+        const q = (pin || el).getBoundingClientRect();
+        if (!q.width) continue;
+        if (pin && window.tfPinLayout) { const t = el.tfT || [0, 0]; items.push({ el, x: (q.left + q.right) / 2 - cr.left - t[0], y: (q.top + q.bottom) / 2 - cr.top - t[1], w: q.width, h: q.height, on: n === 99 }); }
+        else labels.push({ el, n: n || 1, r: { left: q.left, right: q.right, top: q.top, bottom: q.bottom } });   // (plain numbers: compared pin against pin below)
       }
-      pins.sort((a, b) => b.n - a.n || b.r.bottom - a.r.bottom);
-      // A little room between pins, not only no overlap (alex 2026-11-05: the slackcountry names touching at the Spearhead).
-      const kept = [], gap = 5;
-      for (const p of pins) {
+      for (const l of pinLayers) {
+        const o = l.options;
+        if (!l._map || !o.fillOpacity) continue;
+        const p = gl.project(ll(l.getLatLng()));
+        if (p.x < -40 || p.y < -40 || p.x > W + 40 || p.y > H + 40) continue;
+        items.push({ l, x: p.x, y: p.y, w: o.side || 24, h: o.side || 24, on: !!o.on });
+      }
+      const sig = (m) => m.map((i) => { const it = items[i]; return it.l ? "l" + L.stamp(it.l) : "e" + (it.el.tfId || (it.el.tfId = ++pinIds)); }).sort().join(";");
+      const PL = window.tfPinLayout, { want, shown } = PL ? PL(items, fan3d, sig) : { want: [], shown: [] };
+      const next = new WeakMap(), kept = [];
+      let gs = "";
+      items.forEach((it, i) => {
+        const w = want[i], d = w && w.shift ? [Math.round(w.shift.dx), Math.round(w.shift.dy)] : [0, 0];
+        if (it.el) {
+          const t = it.el.tfT || [0, 0];
+          if (t[0] !== d[0] || t[1] !== d[1]) { it.el.style.translate = d[0] || d[1] ? `${d[0]}px ${d[1]}px` : ""; it.el.tfT = d; }
+          it.el.classList.toggle("tf-crowd", !!(w && w.hide));
+        } else if (w) {
+          // (sent again only when a pin is hidden, shown or moved by 3 px or more: not at every step of a tilt)
+          const was = pinState.get(it.l), wd = was && was.shift ? [Math.round(was.shift.dx), Math.round(was.shift.dy)] : null;
+          const keep = wd && !w.hide && !was.hide && Math.abs(wd[0] - d[0]) < 3 && Math.abs(wd[1] - d[1]) < 3;
+          next.set(it.l, keep ? was : w); gs += L.stamp(it.l) + (w.hide ? "h" : keep ? wd.join(",") : d.join(",")) + ";";
+        }
+        if (!(w && w.hide)) kept.push({ r: { left: cr.left + it.x + d[0] - it.w / 2, right: cr.left + it.x + d[0] + it.w / 2, top: cr.top + it.y + d[1] - it.h / 2, bottom: cr.top + it.y + d[1] + it.h / 2 } });
+      });
+      pinState = next;
+      if (gs !== glSig) { glSig = gs; if (window.tf3dPins) window.tf3dPins(); }
+      // The groups' pins.
+      shown.forEach(({ g, sig: key }, k) => {
+        const mk = groupPin(k), el = mk.getElement(), html = window.tfPinGroupHtml ? window.tfPinGroupHtml(g.n) : String(g.n);
+        if (el.tfHtml !== html) { el.innerHTML = html; el.tfHtml = html; el.title = window.tfLang && window.tfLang.t ? window.tfLang.t(`${g.n} places close together`) : `${g.n} places close together`; }
+        // Placed at one member's own spot, moved over by pixels: unproject would read the ground back from the
+        // graphics card (on phones, and on computers wherever cpuGround finds no ground), 4 times a second while moving.
+        const m0 = items[g.members[0]], mm = m0 && (m0.l || m0.el.tfMk);
+        const at = mm ? (m0.l ? ll(mm.getLatLng()) : mm.getLngLat()) : gl.unproject([g.x, g.y]);
+        const p0 = mm ? gl.project(at) : null;   // (heights from the processor's copy: no read-back)
+        mk.setOffset(p0 ? [Math.round(g.x - p0.x), Math.round(g.y - p0.y)] : [0, 0]);
+        mk.setLngLat(at);
+        if (!mk._map) mk.addTo(gl);
+        mk.tfOpen = () => {
+          const z = gl.getZoom(), to = Math.min(gl.getMaxZoom(), Math.ceil(z + g.zoom + 0.25));
+          if (!isFinite(g.zoom) || to <= z) { fan3d.add(key); unclutter(); return; }
+          gl.easeTo({ center: at, zoom: to, duration: 500 });
+        };
+        kept.push({ r: { left: cr.left + g.x - 16, right: cr.left + g.x + 16, top: cr.top + g.y - 16, bottom: cr.top + g.y + 16 } });
+      });
+      for (let k = shown.length; k < groups3d.length; k++) if (groups3d[k]._map) groups3d[k].remove();
+      // Names: bigger kinds win, then the nearer one (lower on the screen); a little room between them, not only no
+      // overlap (alex 2026-11-05: the slackcountry names touching at the Spearhead).
+      labels.sort((a, b) => b.n - a.n || b.r.bottom - a.r.bottom);
+      const gap = 5;
+      for (const p of labels) {
         const hit = p.n < 99 && kept.some((k) => p.r.left < k.r.right + gap && k.r.left < p.r.right + gap && p.r.top < k.r.bottom + gap && k.r.top < p.r.bottom + gap);
         p.el.classList.toggle("tf-crowd", hit);
         if (!hit) kept.push(p);
       }
     };
+    let pinIds = 0;
     // While the map moves, about 4 times a second (pins move with it); once more when it stops.
     gl.on("render", () => { if (!unclutterT) unclutterT = setTimeout(unclutter, Math.max(0, 250 - (performance.now() - unclutterAt))); });
     gl.on("idle", () => { clearTimeout(unclutterT); unclutter(); });
@@ -4528,7 +4611,11 @@
       let best = null, bestD = Infinity;
       for (const d of hitDots) {
         if (!v.contains(d.c)) continue;
-        const q = gl.project(d.c), dd = Math.hypot(q.x - p.x, q.y - p.y);
+        const st = pinState.get(d.l);
+        if (st && st.hide) continue;   // in a group: its group's pin takes the tap
+        const q = gl.project(d.c);
+        if (st && st.shift) { q.x += st.shift.dx; q.y += st.shift.dy; }
+        const dd = Math.hypot(q.x - p.x, q.y - p.y);
         if (dd <= d.r + pad && dd < bestD) { bestD = dd; best = d; }
       }
       return best;

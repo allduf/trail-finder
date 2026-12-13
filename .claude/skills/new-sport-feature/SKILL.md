@@ -16,6 +16,7 @@ description: Use when adding or changing a Trail Finder feature that exists, or 
 6. Wording is liability-safe in English and French for every sport.
 6b. No screen shows the same information twice (the phone test's "twice on screen" check); each sport's most used
    feature stays one tap from the map; a new look (pins, icons, colours, cards) reaches every sport and every region
-   (Canada, Japan, later ones) at once.
+   (Canada, Japan, later ones) at once; new map pins use the app's pin (`tfPin`, `tfPinDot`), never sit on top of each
+   other (`pin-spread.js`: side by side, or one pin with the count) and open their card in view.
 7. Take phone screenshots for each sport that changed (`phone-screenshots`).
 8. Ship with `ship-change`. Tell alex which sports got it, which didn't, and why.

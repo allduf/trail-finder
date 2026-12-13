@@ -1,0 +1,282 @@
+// Pins never sit on top of each other (alex 2026-12-13, iPhone native 3D in Skiing at the Brandywine staging area: the
+// snowmobile club's pin sat over the trail next to the parking webcam, small and hard to tap: "When only two icons at
+// almost same location put it side by side if their is more you can separate them when we zoom closer. Make sure it is
+// the same in all sports").
+// After each zoom and each time pins come or go, the pins people can tap on the flat map (the app's pin: line-icons.js
+// tfPin html markers and tfPinDot canvas pins, in every sport and region) are looked at on the screen:
+//  - two that would touch are put side by side, level, a little apart, around the middle of the two;
+//  - three or more that would touch become one pin with their count where they are. A tap on it zooms in until they
+//    come apart (each zoom works it out again); at the map's closest zoom, or when they share one spot, they open in a
+//    ring around it instead. On the phones' native 3D map a tap there opens the ring (older app builds), or flies in.
+// The open pin (yellow ring) is never hidden in a group: it stays, with the group's pin beside it. Nothing moves on the ground: a pin's own spot stays where
+// it is (its card, its distance, a route to it); only where its picture sits on the screen changes, by a few pixels.
+// Native 3D (native-pins.js) sends each pin where it is shown here and the groups as their own pins, so the phones show
+// the same; the website's 3D map does the same with its own pins (map3d.js, with tfPinClusters below).
+// The phone test fails if two pins touch on the screen in any sport step (scripts/pins-overlap-check.mjs).
+(() => {
+  "use strict";
+  const map = window.tfLeaflet, L = window.L;
+  if (!map || !L || window.tfPinSpread) return;
+  const GAP = 4;   // room between two pins put side by side (screen pixels)
+  const GROUP = 32;   // a group's pin (the "big" pin)
+  const t = (s) => (window.tfLang && window.tfLang.t ? window.tfLang.t(s) : s);
+
+  // ---------- which pins touch, and where they go (also used by map3d.js for the website's 3D map) ----------
+  // items: [{ x, y, w, h, on }] (centre and size on the screen). Returns, for each item, null (stays) or { dx, dy }
+  // (moved by that much), or { g } (in group g); groups: [{ x, y, n, members, zoom }] where zoom is how many zoom levels
+  // in they come apart (Infinity: on the same spot).
+  function clusters(items, gap = GAP) {
+    const parent = items.map((_, i) => i);
+    const find = (i) => { while (parent[i] !== i) i = parent[i] = parent[parent[i]]; return i; };
+    const touch = (a, b) => Math.abs(a.x - b.x) < (a.w + b.w) / 2 + gap && Math.abs(a.y - b.y) < (a.h + b.h) / 2 + gap;
+    // A grid of 64 px cells: only pins in the same or next cells are compared (hundreds of pins, a few ms).
+    const cell = 64, grid = new Map(), key = (cx, cy) => cx * 100003 + cy;
+    items.forEach((it, i) => {
+      const cx = Math.floor(it.x / cell), cy = Math.floor(it.y / cell);
+      for (let ax = cx - 1; ax <= cx + 1; ax++) for (let ay = cy - 1; ay <= cy + 1; ay++)
+        for (const j of grid.get(key(ax, ay)) || []) if (touch(it, items[j])) parent[find(i)] = find(j);
+      const k = key(cx, cy);
+      if (!grid.has(k)) grid.set(k, []);
+      grid.get(k).push(i);
+    });
+    // Two side by side, level, around the middle of the two (the left one stays on the left).
+    const pairOf = (m) => {
+      const [a, b] = items[m[0]].x <= items[m[1]].x ? m : [m[1], m[0]];
+      const A = items[a], B = items[b], mx = (A.x + B.x) / 2, my = (A.y + B.y) / 2, half = ((A.w + B.w) / 2 + gap) / 2;
+      return [[a, { x: mx - half, y: my }], [b, { x: mx + half, y: my }]];
+    };
+    // A pair put side by side, or a group's pin, that then touches another pin or group joins it (where everything ends
+    // up), until none does.
+    let comps, pairs, many;
+    for (let round = 0; round < 6; round++) {
+      comps = new Map();
+      items.forEach((it, i) => { const r = find(i); if (!comps.has(r)) comps.set(r, []); comps.get(r).push(i); });
+      pairs = []; many = [];
+      const boxes = [];   // what shows: { x, y, w, h, r (its group) }
+      for (const [r, m] of comps) {
+        if (m.length === 1) { const it = items[m[0]]; boxes.push({ x: it.x, y: it.y, w: it.w, h: it.h, r }); }
+        else if (m.length === 2) { pairs.push(m); for (const [i, p] of pairOf(m)) boxes.push({ x: p.x, y: p.y, w: items[i].w, h: items[i].h, r }); }
+        else { many.push(m); boxes.push({ x: m.reduce((t, i) => t + items[i].x, 0) / m.length, y: m.reduce((t, i) => t + items[i].y, 0) / m.length, w: GROUP, h: GROUP, r }); }
+      }
+      let joined = false;
+      if (pairs.length || many.length) {
+        // (the same 64 px grid: hundreds of pins stay a few ms)
+        const bg = new Map();
+        for (const A of boxes) {
+          const cx = Math.floor(A.x / cell), cy = Math.floor(A.y / cell);
+          for (let ax = cx - 1; ax <= cx + 1; ax++) for (let ay = cy - 1; ay <= cy + 1; ay++)
+            for (const C of bg.get(key(ax, ay)) || []) if (A.r !== C.r && touch(A, C) && find(A.r) !== find(C.r)) { parent[find(C.r)] = find(A.r); joined = true; }
+          const k = key(cx, cy);
+          if (!bg.has(k)) bg.set(k, []);
+          bg.get(k).push(A);
+        }
+      }
+      if (!joined) break;
+    }
+    const out = items.map(() => null), groups = [];
+    for (const m of pairs) for (const [i, p] of pairOf(m)) out[i] = { dx: p.x - items[i].x, dy: p.y - items[i].y };
+    for (const m of many) {
+      const g = groups.length;
+      let sx = 0, sy = 0, zoom = 0;
+      for (const i of m) { sx += items[i].x; sy += items[i].y; out[i] = { g }; }
+      // How far in they come apart: the pair that touches most needs the most.
+      for (const i of m) for (const j of m) {
+        if (j <= i) continue;
+        const A = items[i], B = items[j];
+        if (!touch(A, B)) continue;
+        const kx = Math.abs(A.x - B.x) > 0.5 ? ((A.w + B.w) / 2 + gap) / Math.abs(A.x - B.x) : Infinity;
+        const ky = Math.abs(A.y - B.y) > 0.5 ? ((A.h + B.h) / 2 + gap) / Math.abs(A.y - B.y) : Infinity;
+        zoom = Math.max(zoom, Math.log2(Math.min(kx, ky)));
+      }
+      groups.push({ x: sx / m.length, y: sy / m.length, n: m.length, members: m, zoom });
+    }
+    return { moves: out, groups };
+  }
+  window.tfPinClusters = clusters;
+  // A ring of n pins around a spot, the first at the top (when they can't come apart by zooming).
+  function ring(items, members, x, y, gap = GAP) {
+    const w = Math.max(...members.map((i) => Math.max(items[i].w, items[i].h)));
+    const r = Math.max(w + gap, (members.length * (w + gap)) / (2 * Math.PI));
+    return members.map((i, k) => { const a = -Math.PI / 2 + (k * 2 * Math.PI) / members.length; return [i, { dx: x + r * Math.cos(a) - items[i].x, dy: y + r * Math.sin(a) - items[i].y }]; });
+  }
+  window.tfPinRing = ring;
+
+  // ---------- the flat map ----------
+  // A marker shown a few pixels off its spot (_tfShift) or hidden in a group (_tfHide): kept when Leaflet makes its icon
+  // again (a pin picked or let go) and through zooms.
+  const setPos = L.Marker.prototype._setPos;
+  L.Marker.prototype._setPos = function (pos) { setPos.call(this, this._tfShift ? pos.add(this._tfShift) : pos); };
+  const initIcon = L.Marker.prototype._initIcon;
+  L.Marker.prototype._initIcon = function () {
+    initIcon.call(this);
+    if (this._icon && (this._tfHide || this._tfNear)) { this._icon.classList.toggle("tf-grouped", !!this._tfHide); this._icon.classList.toggle("tf-near", !!this._tfNear); }
+  };
+  const SIZE = { sm: 24, big: 32 };   // (an html pin's usual size, when the flat map is out of sight)
+  // The pins: the app's pin (tfPin) and the sports' own pin boxes of the same look (saved spots, Skiing's tour starts,
+  // parking and huts, webcams, Rogers Pass parking, ADV stops, heli and cat skiing, ski areas, friends' live spots).
+  // Names on the map (slackcountry lines and gates, Japan's resorts) are words, not pins: they keep their own declutter.
+  const PIN = ".tf-pin, .sp-pin, .sk-pin, .sk-hutpin, .wc-pin, .rp-pin, .mt-pin, .hc-pin, .sa-pin, .lv-pin";
+  window.tfPinSel = PIN;
+  const css = document.createElement("style");
+  // Hidden in a group: no picture and no tap. A wider tap area around every pin (40 px: Apple's 44 pt less the pin's
+  // own edge), but only to the pin's edge when another sits beside it, so a tap goes to the one under the finger.
+  css.textContent = `.leaflet-marker-icon.tf-grouped { visibility: hidden !important; pointer-events: none !important; }
+.leaflet-marker-icon :is(${PIN})::before { content: ""; position: absolute; inset: -8px; border-radius: 12px; }
+.leaflet-marker-icon.tf-near :is(${PIN})::before { inset: -2px; }
+.tf-pin.tf-pin-group { font-size: 14px; }`;
+  document.head.append(css);
+
+  const panes = new Map();
+  const paneShown = (name) => {
+    if (!panes.has(name)) { const el = map.getPane(name); panes.set(name, !!el && getComputedStyle(el).display !== "none"); }
+    return panes.get(name);
+  };
+  const isDot = (l) => l instanceof L.CircleMarker && l.options.pin3d && typeof l.options.tfPin === "string";
+  const tapsTo = (l) => l.options.interactive !== false && (l.listens("click") || (l.getPopup && l.getPopup()));
+  // The pins on the screen now, with where they are shown and how big.
+  function onScreen() {
+    const out = [], size = map.getSize(), box = map.getContainer().getBoundingClientRect(), pad = 40;
+    panes.clear();
+    map.eachLayer((l) => {
+      const o = l.options;
+      if (o.tfGroupPin || !tapsTo(l)) return;
+      let x, y, w, h, on;
+      if (isDot(l)) {
+        if (!o.fillOpacity || !l._map || !paneShown((o.renderer && o.renderer.options.pane) || o.pane || "overlayPane")) return;
+        const p = map.latLngToContainerPoint(l.getLatLng());
+        x = p.x; y = p.y; w = h = o.side || 22; on = !!o.on;
+      } else if (l instanceof L.Marker) {
+        if (!l._icon || o.tfYou || o.draggable || o.opacity === 0 || !paneShown(o.pane || "markerPane")) return;
+        const el = l._icon.matches(PIN) ? l._icon : l._icon.querySelector(PIN);
+        if (!el || l._icon.querySelector(".ps-pin")) return;   // (the searched place's pin: on top, as it is)
+        on = el.classList.contains("on") || !!el.closest(".on");
+        const r = el.getBoundingClientRect(), s = l._tfShift;
+        if (r.width) { x = (r.left + r.right) / 2 - box.left - (s ? s.x : 0); y = (r.top + r.bottom) / 2 - box.top - (s ? s.y : 0); w = r.width; h = r.height; }
+        else {   // the flat map out of sight (under native 3D): its spot and the pin's usual size
+          const p = map.latLngToContainerPoint(l.getLatLng());
+          x = p.x; y = p.y; w = h = SIZE[["sm", "big"].find((c) => el.classList.contains(c))] || 28;
+        }
+      } else return;
+      if (x < -pad || y < -pad || x > size.x + pad || y > size.y + pad) return;
+      out.push({ l, x, y, w, h, on });
+    });
+    return out;
+  }
+
+  const touched = new Set();   // layers moved or hidden now
+  const groupLayer = L.layerGroup();
+  let groupSig = "", fan = new Set();   // groups opened in a ring (by their members), until the next zoom
+  const sigOf = (items, m) => m.map((i) => { const a = items[i].l.getLatLng(); return a.lat.toFixed(6) + "," + a.lng.toFixed(6); }).sort().join(";");
+  function place(l, shift, hide, near) {
+    const r2 = (v) => Math.round(v * 2) / 2;   // (half pixels: no resend to native 3D for rounding noise)
+    const s = shift && (Math.abs(shift.dx) > 0.5 || Math.abs(shift.dy) > 0.5) ? L.point(r2(shift.dx), r2(shift.dy)) : null;
+    const same = (l._tfShift ? s && s.x === l._tfShift.x && s.y === l._tfShift.y : !s) && !!l._tfHide === !!hide && !!l._tfNear === !!near;
+    if (s || hide || near) touched.add(l); else touched.delete(l);
+    if (same) return false;
+    l._tfShift = s; l._tfHide = !!hide; l._tfNear = !!near;
+    if (l instanceof L.Marker) {
+      if (l._icon) { l._icon.classList.toggle("tf-grouped", !!hide); l._icon.classList.toggle("tf-near", !!near); }
+      if (l._map) l.update();
+    } else if (l._map) l.redraw();
+    return true;
+  }
+  // Where each pin goes: items as for clusters; fan: the groups opened in a ring (by sig), sig(members) names a group.
+  // Returns want[i] (null, { shift: { dx, dy }, near } or { hide }) and the groups' pins to show ({ g, sig }).
+  function layout(items, fan, sig) {
+    const { moves, groups } = clusters(items), want = items.map(() => null), shown = [];
+    items.forEach((it, i) => { const m = moves[i]; if (m && m.g == null) want[i] = { shift: m, near: true }; });
+    for (const g of groups) {
+      const key = sig(g.members);
+      if (fan.has(key)) { for (const [i, s] of ring(items, g.members, g.x, g.y)) want[i] = { shift: s, near: true }; continue; }
+      // The open pin stays shown, the group's pin (the others) beside it.
+      const open = g.members.filter((i) => items[i].on), rest = g.members.filter((i) => !items[i].on);
+      for (const i of rest) want[i] = { hide: true };
+      if (open.length) {
+        const half = (items[open[0]].w + GROUP) / 4 + GAP / 2;
+        open.forEach((i) => { want[i] = { shift: { dx: g.x - half - items[i].x, dy: g.y - items[i].y }, near: true }; });
+        if (rest.length < 2) { rest.forEach((i) => { want[i] = { shift: { dx: g.x + half - items[i].x, dy: g.y - items[i].y }, near: true }; }); continue; }
+        g.x += half; g.n = rest.length; g.members = rest;
+      }
+      shown.push({ g, sig: key });
+    }
+    // Pins that don't touch but whose 40 px tap areas would: each taps only to its own edge, so a tap on one pin's
+    // picture never opens the other (drawn later, on top).
+    const TAP = 40;
+    items.forEach((a, i) => {
+      if (want[i]) return;
+      for (let j = 0; j < items.length; j++) {
+        if (j === i || (want[j] && want[j].hide)) continue;
+        const b = items[j];
+        if (Math.abs(a.x - b.x) < TAP && Math.abs(a.y - b.y) < TAP) { want[i] = { near: true }; break; }
+      }
+    });
+    return { want, shown };
+  }
+  window.tfPinLayout = layout;
+  // The group's pin (the count), its html.
+  const groupHtml = (n) => { const t = n > 99 ? "99+" : String(n); return window.tfPin ? window.tfPin(t, { c: "#1c1c1e", size: "big", cls: "tf-pin-group" }) : `<div class="tf-pin big tx tf-pin-group">${t}</div>`; };
+  window.tfPinGroupHtml = groupHtml;
+  function run() {
+    timer = 0;
+    if (!map._loaded) return;
+    const items = onScreen(), { want: w, shown: sh } = layout(items, fan, (m) => sigOf(items, m));
+    const want = new Map();
+    w.forEach((x, i) => { if (x) want.set(items[i].l, x); });
+    const shown = sh.map((s) => ({ ...s, items }));
+    let changed = false;
+    for (const l of [...touched]) if (!want.has(l) || !l._map) changed = place(l, null, false, false) || changed;
+    for (const [l, w] of want) changed = place(l, w.shift, w.hide, w.near) || changed;
+    drawGroups(shown);
+    if (changed) window.dispatchEvent(new Event("tf:pins-spread"));   // native-pins.js sends them again
+  }
+  // One pin with the count for each group, where its pins are; a tap zooms in until they come apart.
+  function drawGroups(shown) {
+    // Made again when anything about a group changes: its pins, its count (an open pin beside it), where it sits, the zoom.
+    const sig = map.getZoom() + "#" + shown.map((s) => `${s.sig}:${s.g.n}:${Math.round(s.g.x)},${Math.round(s.g.y)}`).join("|");
+    if (shown.length && !map.hasLayer(groupLayer)) groupLayer.addTo(map);
+    if (sig === groupSig) return;
+    groupSig = sig;
+    groupLayer.clearLayers();
+    for (const { g, sig: key, items } of shown) {
+      const lls = g.members.map((i) => items[i].l.getLatLng()), b = L.latLngBounds(lls), at = map.containerPointToLatLng([g.x, g.y]);
+      const html = groupHtml(g.n);
+      const m = L.marker(at, { icon: L.divIcon({ className: "", html, iconSize: [32, 32], iconAnchor: [16, 16] }), keyboard: true, zIndexOffset: 700,
+        title: t(`${g.n} places close together`), tfSub: "Zoom in to see each one", tfGroupPin: true,
+        tfGroup: [b.getSouth(), b.getWest(), b.getNorth(), b.getEast()].map((v) => Math.round(v * 1e5) / 1e5) });
+      m.on("click", (e) => { L.DomEvent.stopPropagation(e); open(g, key, at); });
+      groupLayer.addLayer(m);
+    }
+  }
+  function open(g, key, at) {
+    const native = window.tfNative && window.tfNative.isOpen && window.tfNative.isOpen();
+    const z = map.getZoom(), to = Math.min(map.getMaxZoom(), Math.ceil(z + g.zoom + 0.25));
+    // (the phones' native 3D map moves itself: there the ring opens on the flat map's pins it shows)
+    if (native || !isFinite(g.zoom) || to <= z) { fan.add(key); run(); return; }
+    map.flyTo(at, to, { duration: 0.5 });
+  }
+
+  let timer = 0;
+  const soon = () => { if (!timer) timer = setTimeout(run, 30); };
+  map.on("zoomstart", () => { fan = new Set(); });
+  map.on("zoomend viewreset moveend resize", soon);
+  map.on("layeradd layerremove", (e) => {
+    const l = e.layer;
+    if (!l || !l.options || l.options.tfGroupPin || !(l instanceof L.Marker || isDot(l))) return;
+    soon();
+    if (e.type === "layeradd" && !l._tfMoveOn) { l._tfMoveOn = true; l.on("move", soon); }   // a pin moved in place (setLatLng)
+  });
+  // A sport picked or a Layers switch (panes shown or hidden with no layer change).
+  ["tf:sport", "tf:ski-layers"].forEach((ev) => window.addEventListener(ev, soon));
+
+  window.tfPinSpread = {
+    run,
+    // Where a pin is shown (its spot a few pixels over when it sits beside another), for native 3D.
+    spot(l) {
+      const s = l && l._tfShift, a = l.getLatLng();
+      if (!s || !map._loaded) return a;
+      return map.containerPointToLatLng(map.latLngToContainerPoint(a).add(s));
+    },
+    hidden: (l) => !!(l && l._tfHide),
+  };
+  soon();
+})();
