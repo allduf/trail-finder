@@ -68,6 +68,58 @@
       "passUrl": "https://www.sledwhistler.com/tickets-passes"
     },
     {
+      "id": "sproatt",
+      "name": "Mount Sproatt Snowmobile Trail",
+      "town": "Whistler (provincial trail, run by Canadian Wilderness Adventures)",
+      "web": "https://www.sitesandtrailsbc.ca/resource/REC190994",
+      "areas": [
+        {
+          "name": "Mount Sproatt snowmobile trailhead",
+          "lat": 50.07011,
+          "lon": -123.09719,
+          "radiusKm": 20,
+          "note": "On the Callaghan Forest Service Road, the next left after the Callaghan Valley turn-off on Hwy 99. Parking along the dirt road, 25 vehicles at most (no parking in the plow turnaround). The trail keeps out of the Rainbow watershed's non-motorized area."
+        }
+      ],
+      "pass": "Trail use fee $30 per snowmobile, every day, set to Apr 30, 2027. No club discount. Local riders report paying it yourself at the trailhead (self-serve, 2026-12).",
+      "passAt": "2026-12-13",
+      "passUrl": "https://www.sitesandtrailsbc.ca/resource/REC190994",
+      "passSrc": "Recreation Sites and Trails BC",
+      "report": {
+        "url": "",
+        "auto": false,
+        "note": "No grooming report online for this trail."
+      },
+      "maps": [],
+      "check": []
+    },
+    {
+      "id": "roecreek",
+      "name": "Roe Creek Snowmobile Trail",
+      "town": "Whistler (provincial trail, run by Powder Mountain Catskiing)",
+      "web": "https://www.sitesandtrailsbc.ca/resource/REC169687",
+      "areas": [
+        {
+          "name": "Roe Creek trailhead",
+          "lat": 49.96941,
+          "lon": -123.16659,
+          "radiusKm": 15,
+          "note": "Chance Creek Forest Service Road, about 2.5 km in, south of Daisy Lake and the Rubble Creek park entrance. Parking is at the 400 m lot: below it is the Rubble Creek landslide hazard zone, where cars can be fined or towed. Limited capacity; groomed daily, per the province's page."
+        }
+      ],
+      "pass": "User fee per snowmobile. The province's page lists $30 for a fee period that ended May 1, 2025, and doesn't post a newer amount.",
+      "passAt": "2026-12-13",
+      "passUrl": "https://www.sitesandtrailsbc.ca/resource/REC169687",
+      "passSrc": "Recreation Sites and Trails BC",
+      "report": {
+        "url": "",
+        "auto": false,
+        "note": "No grooming report online found: see the trail's page."
+      },
+      "maps": [],
+      "check": []
+    },
+    {
       "id": "btsc",
       "name": "Black Tusk Snowmobile Club",
       "town": "Squamish",
@@ -250,6 +302,33 @@
           "label": "Webcam (0-K lot)"
         }
       ],
+      "check": []
+    },
+    {
+      "id": "ksa",
+      "name": "Kamloops Snowmobile Association",
+      "town": "Kamloops",
+      "web": "https://www.sitesandtrailsbc.ca/resource/REC6931",
+      "areas": [
+        {
+          "name": "Tod Mountain: Sun Peaks snowmobile parking",
+          "lat": 50.88525,
+          "lon": -119.86225,
+          "radiusKm": 20,
+          "approx": true,
+          "note": "Through Sun Peaks village, following the signs to the snowmobile parking. The approved trail runs through the resort (Recreation Sites and Trails BC)."
+        }
+      ],
+      "pass": "Trail use fee $25, set to Apr 1, 2026 on the province's page; no newer amount posted.",
+      "passAt": "2026-12-13",
+      "passUrl": "https://www.sitesandtrailsbc.ca/resource/REC6931",
+      "passSrc": "Recreation Sites and Trails BC",
+      "report": {
+        "url": "",
+        "auto": false,
+        "note": "No grooming report online found: see the trail's page."
+      },
+      "maps": [],
       "check": []
     },
     {
@@ -630,6 +709,33 @@
       "check": []
     },
     {
+      "id": "crowfoot",
+      "name": "Crowfoot Mountain Snowmobile Club",
+      "town": "Celista",
+      "web": "https://www.sitesandtrailsbc.ca/resource/REC1980",
+      "areas": [
+        {
+          "name": "Crowfoot trailhead (Garland Road)",
+          "lat": 50.9862,
+          "lon": -119.31749,
+          "radiusKm": 20,
+          "approx": true,
+          "note": "From Celista: Beguelin Road (sled sign), Line 17, then Garland Road to its end. Club-groomed roads to the semi-alpine of Crowfoot and Mobley mountains, with a club chalet (Recreation Sites and Trails BC)."
+        }
+      ],
+      "pass": "Trail use fee $30 (province's page).",
+      "passAt": "2026-12-13",
+      "passUrl": "https://www.sitesandtrailsbc.ca/resource/REC1980",
+      "passSrc": "Recreation Sites and Trails BC",
+      "report": {
+        "url": "",
+        "auto": false,
+        "note": "No grooming report online found: see the trail's page."
+      },
+      "maps": [],
+      "check": []
+    },
+    {
       "id": "varda",
       "name": "Valemount Area Recreation Development Association",
       "town": "Valemount",
@@ -806,6 +912,48 @@
       "check": []
     },
     {
+      "id": "wells",
+      "name": "Wells Snowmobile Club",
+      "town": "Wells",
+      "web": "https://www.sitesandtrailsbc.ca/resource/REC2889",
+      "areas": [
+        {
+          "name": "Barkerville parking (Groundhog Lake and Proserpine trails)",
+          "lat": 53.06635,
+          "lon": -121.53663,
+          "radiusKm": 20,
+          "note": "Main Barkerville parking; the trail follows the road along Williams Creek. Barkerville Historic Townsite is a non-motorized area (province's page)."
+        },
+        {
+          "name": "1 Mile Bridge (Sugar Creek loop)",
+          "lat": 53.1037,
+          "lon": -121.56606,
+          "radiusKm": 15,
+          "note": "Just east of Wells; a family loop around Cornish Mountain on industrial roads."
+        }
+      ],
+      "pass": "Trail use fee $30 per day, 7 days a week from Oct 15 to May 15 (province's pages, fee set to Dec 2028 or Apr 2029 by trail).",
+      "passAt": "2026-12-13",
+      "passUrl": "https://www.sitesandtrailsbc.ca/resource/REC2889",
+      "passSrc": "Recreation Sites and Trails BC",
+      "report": {
+        "url": "",
+        "auto": false,
+        "note": "No grooming report online found: see the trail's page."
+      },
+      "maps": [
+        {
+          "url": "https://www.sitesandtrailsbc.ca/resource/REC106734",
+          "label": "Proserpine trail page"
+        },
+        {
+          "url": "https://www.sitesandtrailsbc.ca/resource/REC6917",
+          "label": "Sugar Creek loop page"
+        }
+      ],
+      "check": []
+    },
+    {
       "id": "mmra",
       "name": "Mica Mountain Riders Association",
       "town": "Canim Lake",
@@ -920,6 +1068,14 @@
           "lon": -114.67177,
           "radiusKm": 20,
           "note": "About 23 km down Corbin Rd from Hwy 3, just before the mine gate; small lot."
+        },
+        {
+          "name": "Hartley Lake / Sulphur staging",
+          "lat": 49.56581,
+          "lon": -115.01892,
+          "radiusKm": 20,
+          "approx": true,
+          "note": "Hwy 3 east of Fernie, Dicken Road, then about 4 km on Hartley Lake Road; trails to the Ram and Cabin Pass warming shelter. Trail fees apply while groomed (Recreation Sites and Trails BC)."
         }
       ],
       "pass": "Day ticket per person: adult $35, youth under 16 $15 (cash at trailhead kiosks or online). Annual membership for all 5 areas: early bird $275 primary, regular $355 primary; BCSF fee included. Area pages still list $30 / $10 (2026/27).",
@@ -976,6 +1132,37 @@
         "note": "The club posts grooming on its own page: open the link."
       },
       "maps": [],
+      "check": []
+    },
+    {
+      "id": "elkford",
+      "name": "Elkford Snowmobile Association",
+      "town": "Elkford",
+      "web": "https://www.sitesandtrailsbc.ca/resource/REC6876",
+      "areas": [
+        {
+          "name": "Trail Seven (Natal Road)",
+          "lat": 50.02441,
+          "lon": -114.93334,
+          "radiusKm": 20,
+          "note": "On Natal Road in Elkford, north of the Community Garden; heads north to the Crossing Creek trail, which links the Elk and Bull River valleys (Recreation Sites and Trails BC)."
+        }
+      ],
+      "pass": "$20 fee on the province's pages for Trail Seven and Crossing Creek (it doesn't say per what), set to Nov 30, 2028.",
+      "passAt": "2026-12-13",
+      "passUrl": "https://www.sitesandtrailsbc.ca/resource/REC6876",
+      "passSrc": "Recreation Sites and Trails BC",
+      "report": {
+        "url": "",
+        "auto": false,
+        "note": "No grooming report online found: see the trail's page."
+      },
+      "maps": [
+        {
+          "url": "https://www.sitesandtrailsbc.ca/resource/REC32881",
+          "label": "Crossing Creek page"
+        }
+      ],
       "check": []
     },
     {
@@ -1056,6 +1243,22 @@
           "lon": -127.38114,
           "radiusKm": 20,
           "note": "Snowmobile parking for the Microwave area near Smithers; the club runs five areas and seven cabins."
+        },
+        {
+          "name": "Dome Mountain lot",
+          "lat": 54.78739,
+          "lon": -126.87753,
+          "radiusKm": 20,
+          "approx": true,
+          "note": "Babine Lake Road, 19.5 km from Hwy 16 north of Smithers; big lot with a loading ramp, groomed trails 8 km to a shelter (Recreation Sites and Trails BC)."
+        },
+        {
+          "name": "Harold Price staging (Blunt FSR)",
+          "lat": 55.05103,
+          "lon": -127.08566,
+          "radiusKm": 20,
+          "approx": true,
+          "note": "North from Moricetown across the Bulkley River on the Blunt FSR; active logging may be on the road (Recreation Sites and Trails BC)."
         }
       ],
       "pass": "Trail fee charged; the club's site doesn't post the price: see the club's store.",
@@ -1068,5 +1271,109 @@
       "maps": [],
       "check": []
     }
-  ]
+  ],
+  "permits": {
+    "on": {
+      "title": "Ontario trail permit (OFSC)",
+      "note": "One permit for the Ontario Federation of Snowmobile Clubs' trails, per sled.",
+      "src": "OFSC's page",
+      "passUrl": "https://ofsc.on.ca/permits",
+      "passAt": "2026-12-13",
+      "pass": "2026-27: Full Season $294 (sleds 2000 and newer), Classic $201.20 (1999 and older), each + $7.50 processing; Multi-Day $45 a day, 2 days or more, from Dec 2. Online only.",
+      "buy": [
+        {
+          "url": "https://permits.ofsc.on.ca/",
+          "label": "Buy a permit"
+        }
+      ]
+    },
+    "qc": {
+      "title": "Quebec trail permit (FCMQ)",
+      "note": "One trail permit (droit d'accès) for the Fédération des clubs de motoneigistes du Québec trails, per sled.",
+      "src": "FCMQ's page",
+      "passUrl": "https://fcmq.qc.ca/en/trail-permit/rates/",
+      "passAt": "2026-12-13",
+      "pass": "2026-27 annual: $440 in October, $465 Nov 1 to Dec 15, $575 after Dec 15, $900 if bought on the trail; vintage $335, rental $750. 1 day $90, 2 days $150, 3 days $190, 5 days $240, 7 days $300. Online only.",
+      "buy": [
+        {
+          "url": "https://membre.fcmq.qc.ca/",
+          "label": "Buy a permit"
+        }
+      ]
+    },
+    "nb": {
+      "title": "New Brunswick trail permit (Snowmobile NB)",
+      "note": "One permit for the New Brunswick Federation of Snowmobile Clubs' trails, per sled.",
+      "src": "Snowmobile NB's page",
+      "passUrl": "https://www.snowmobilenb.com/permits/",
+      "passAt": "2026-12-13",
+      "pass": "Seasonal $330 + HST ($250 before Dec 15, 2026); Classic $275 + HST ($225 before Dec 15); Antique and 200 cc $125 + HST; 3rd family sled $175 + HST. Day permits, HST included: 1 day $70 up to 7 days $310.",
+      "buy": [
+        {
+          "url": "https://www.pxw1.snb.ca/SNB9000/product.aspx?ProductID=A001PSNBCatNBFSC&l=e",
+          "label": "Buy a permit (Service New Brunswick)"
+        }
+      ]
+    },
+    "ns": {
+      "title": "Nova Scotia trail permit (SANS)",
+      "note": "One permit for the Snowmobilers Association of Nova Scotia trails, per sled.",
+      "src": "SANS's page",
+      "passUrl": "https://snowmobilersns.com/nova-scotia/permits/permit-types",
+      "passAt": "2026-12-13",
+      "pass": "Early Bird $200 (clubs by Dec 15, online to Dec 31); Full Season $300; Classic $150 (2007 and older, to Dec 31); Vintage $50 (25 years or older); 1 day $50, 3 days $90, 7 days $150. Season not named on the page.",
+      "buy": [
+        {
+          "url": "https://botrow.com/sans-shop",
+          "label": "Buy a permit"
+        }
+      ]
+    },
+    "pe": {
+      "title": "PEI trail permit (PEISA)",
+      "note": "One permit for the PEI Snowmobile Association trails, per sled.",
+      "src": "PEISA's page",
+      "passUrl": "https://peisa.ca/",
+      "passAt": "2026-12-13",
+      "pass": "2026-27 seasonal $200 + HST until Dec 31, 2026, then $325 + HST; vintage (2007 and older) $100 + HST; 3-day $100 + HST; 1-day $50 + HST.",
+      "buy": [
+        {
+          "url": "https://permits.peisa.ca/",
+          "label": "Buy a permit"
+        }
+      ]
+    },
+    "nl": {
+      "title": "Newfoundland trail pass (NLSF)",
+      "note": "For the Newfoundland and Labrador Snowmobile Federation's groomed trails, per sled.",
+      "src": "NLSF's page",
+      "passUrl": "https://nlsf.org/trails-and-passes/cost-structure.aspx",
+      "passAt": "2026-12-13",
+      "pass": "Season pass $162 (early bird $105; family rebate $150, early bird $93); 1 day $25, 3 days $45, 7 days $75; HST and groomer fund included. Season not named on the page.",
+      "buy": []
+    },
+    "mb": {
+      "title": "Manitoba Snopass (Snoman)",
+      "note": "Needed on Snoman trails from Dec 1 to Apr 30, per sled. Snoman says riders with a Saskatchewan registration and insurance don't need one.",
+      "src": "Snoman's page",
+      "passUrl": "https://snoman.mb.ca/snopass/",
+      "passAt": "2026-12-13",
+      "pass": "Annual $150 (with the sled's registration at an MPI broker); 3 days $49.50, 7 days $75.50 online.",
+      "buy": [
+        {
+          "url": "https://www.manitobaelicensing.ca/",
+          "label": "Buy a 3- or 7-day pass"
+        }
+      ]
+    },
+    "sk": {
+      "title": "Saskatchewan trails (SSA)",
+      "note": "The Saskatchewan Snowmobile Association says there is no separate trail permit: its trails come with a Saskatchewan snowmobile registration, and riders from elsewhere need valid insurance and registration from home.",
+      "src": "SSA's page",
+      "passUrl": "https://www.sasksnow.com/",
+      "passAt": "2026-12-13",
+      "pass": "Included with registration.",
+      "buy": []
+    }
+  }
 }

@@ -4950,13 +4950,13 @@ body:not(.sport-ski) details.legend.sk-key { display: none !important; }
   // Pins at each club's staging areas; the card lists every club with its latest grooming report when the nightly
   // job could read it (data/grooming.json), or a link to where the club posts it (often Facebook, which can't be read).
   const clubLayer = L.layerGroup();
-  let clubs = null, clubLinks = [], grooming = null, clubOn = null, clubOrder = "";
+  let clubs = null, clubLinks = [], grooming = null, clubOn = null, clubOrder = "", permits = {};
   function loadClubs() {
     if (clubs) return;
     clubs = [];
     const get = (u) => fetch(u, { cache: "no-cache" }).then((r) => (r.ok ? r.json() : null)).catch(() => null);
     Promise.all([get("data/snowmobile-clubs.json"), get("data/grooming.json")]).then(([c, g]) => {
-      clubs = (c && c.clubs) || []; clubLinks = (c && c.links) || []; grooming = g;
+      clubs = (c && c.clubs) || []; clubLinks = (c && c.links) || []; permits = (c && c.permits) || {}; grooming = g;
       renderSwitches(); drawClubs(); renderClubs();
     });
   }
@@ -4992,6 +4992,44 @@ body:not(.sport-ski) details.legend.sk-key { display: none !important; }
       clubLayer.addLayer(m);
     }
   }
+  // The province under the map's centre, roughly (only to pick which trail permit to show; alex 2026-12-13: "Yes" to the
+  // other provinces' snowmobile trail permits). Outside Canada (the US, Japan): none. Ontario and Quebec split along the
+  // Ottawa River (river latitude by longitude), then the 79.5° W line; BC and Alberta along the Rockies' divide.
+  const ONQC = [[-79.52, 47.0], [-79.4, 46.7], [-78.9, 46.4], [-78.7, 46.36], [-77.6, 46.18], [-76.9, 45.85], [-76.2, 45.52], [-75.7, 45.44], [-75.4, 45.58], [-74.9, 45.64], [-74.6, 45.63], [-74.38, 45.56]];
+  const DIVIDE = [[49.0, -114.06], [49.63, -114.69], [50.0, -114.75], [50.5, -115.1], [51.0, -115.65], [51.4, -116.3], [52.2, -117.5], [52.9, -118.45], [53.8, -120.0]];
+  const MAINE = [[-71.08, 43], [-71.08, 45.3], [-70.6, 45.6], [-70.25, 46.1], [-70.0, 46.7], [-69.23, 47.45], [-68.3, 47.36], [-67.8, 47.07], [-67.8, 45.7], [-67.45, 45.6], [-67.0, 44.8], [-67.0, 43]];
+  const pLerp = (t, x, a, b) => { for (let i = 1; i < t.length; i++) if (x <= t[i][a]) { const p = t[i - 1], q = t[i]; return p[b] + (q[b] - p[b]) * (x - p[a]) / (q[a] - p[a]); } return t[t.length - 1][b]; };
+  const pPoly = (lon, lat, P) => { let k = false; for (let i = 0, j = P.length - 1; i < P.length; j = i++) if ((P[i][1] > lat) !== (P[j][1] > lat) && lon < P[j][0] + (P[i][0] - P[j][0]) * (lat - P[j][1]) / (P[i][1] - P[j][1])) k = !k; return k; };
+  function inCanada(lat, lon) {
+    if (lat < 41.6 || lat > 84 || lon > -52 || lon < -141) return false;
+    if (lat < 49 && lon < -95.15) return lon < -123 && lat > 48.25;   // the 49th parallel, Vancouver Island below it
+    if (lon < -89.5) return lat > 48;   // Minnesota
+    if (lon < -83.15) return lat > 46.3;   // Michigan (Windsor kept)
+    if (lon < -79) return lat > 41.9;   // Ohio and Pennsylvania, under Lake Erie
+    if (lon < -76.3) return lat > 43.6;   // New York, under Lake Ontario
+    if (lon < -74.7) return lat > 44.2 + (lon + 76.3) * 0.5;   // the St. Lawrence
+    if (lon < -71.08) return lat > 45;
+    return !pPoly(lon, lat, MAINE);
+  }
+  function provAt(lat, lon) {
+    if (!inCanada(lat, lon)) return null;
+    if (lat > 60) return lon < -124 ? "yt" : lon < -102 ? "nt" : "nu";
+    if (lon < -120 || (lat < 53.8 && lon < pLerp(DIVIDE, lat, 0, 1))) return "bc";
+    if (lon < -110) return "ab";
+    if (lon < -102) return "sk";
+    if (lon < -95.15 || (lat > 52.8 && lon < -88.9)) return "mb";
+    if (lat > 45.9 && lat < 47.1 && lon > -64.5 && lon < -61.9) return "pe";
+    // Nova Scotia: south-east of the Bay of Fundy (Saint John is New Brunswick), east of the Chignecto isthmus.
+    if (lat < 47.1 && lon > -66.4 && lon < -59.6 && (lon < -64.3 ? lat < 44.5 + (lon + 66.5) * 0.59 : !(lat > 45.6 && lon < -64.3))) return "ns";
+    if (lon > -69.1 && lon < -63.7 && lat > 44.5 && lat < (lon < -67.8 ? 47.8 : 48.08)) return "nb";
+    if (lon > -67.9 && lat > 46.5 && (lon > -59.5 || lat > 51.6)) return "nl";
+    if (lon < -79.52) return "on";
+    if (lon > -74.38 || lat >= 47.0) return "qc";
+    return lat < pLerp(ONQC, lon, 0, 1) ? "on" : "qc";
+  }
+  const permitHere = () => { const c = map.getCenter(), k = provAt(c.lat, c.lng); return permits[k] ? Object.assign({ k }, permits[k]) : null; };
+  const checked = (at) => (/^\d+ days ago$|^today$|^yesterday$/.test(when(at)) ? when(at) : new Date(at + "T12:00").toLocaleDateString("en-US", { year: "numeric", month: "short", day: "numeric" }));
+  const clubKey = () => clubsByNear().map((c) => c.id).join() + ((permitHere() || {}).k || "");
   const clubsByNear = () => {
     const ctr = map.getCenter(), d = new Map((clubs || []).map((c) => [c, c === clubOn ? -1 : Math.min(1e12, ...(c.areas || []).filter((a) => a.lat != null).map((a) => map.distance(ctr, [a.lat, a.lon])))]));
     return (clubs || []).slice().sort((a, b) => d.get(a) - d.get(b));
@@ -5001,8 +5039,11 @@ body:not(.sport-ski) details.legend.sk-key { display: none !important; }
     const card = $("sbCard");
     // (not while the person has a fold open: the redraw would close it and lose their place)
     if (sport !== "ski" || !shown.has("club") || !clubs || !clubs.length || !card || card.hidden || !card.open || card.querySelector("#sbBody details[open]")) return;
-    if (clubsByNear().map((c) => c.id).join() !== clubOrder) renderClubs();
+    if (clubKey() !== clubOrder) renderClubs();
   });
+  // Opened after the map moved while it was closed: brought up to where the map is now (the province's permit too).
+  const sbCardEl = $("sbCard");
+  if (sbCardEl) sbCardEl.addEventListener("toggle", (e) => { if (e.target === sbCardEl && sbCardEl.open && clubs && clubs.length && clubKey() !== clubOrder) renderClubs(); });
   // alex 2026-12-13, iPhone native 3D at the Brandywine staging area: a tap on the club's pin seemed to do nothing. The
   // card opened inside the sheet left down at the bottom of the screen: the sheet now comes up to it (cardInView).
   function showClub(c, a) {
@@ -5029,7 +5070,8 @@ body:not(.sport-ski) details.legend.sk-key { display: none !important; }
     $("sbSum").textContent = `Snowmobile clubs and grooming (${clubs.length})`;
     // Nearest to the map's centre first (the tapped club on top); past the nearest 4, folded under "More clubs".
     const order = clubsByNear();
-    clubOrder = order.map((c) => c.id).join();
+    const pm = permitHere();
+    clubOrder = clubKey();
     const one = (c) => {
       const rep = grooming?.reports?.[c.id], r = c.report || {};
       const got = rep && rep.text;
@@ -5041,11 +5083,18 @@ body:not(.sport-ski) details.legend.sk-key { display: none !important; }
         ${c.town ? `<span class="sb-areas">${esc(c.town)}</span>` : ""}
         ${(c.areas || []).map((a) => `<span><a href="#" class="sb-area" data-c="${esc(c.id)}" data-lat="${a.lat}" data-lon="${a.lon}">${esc(a.name)}</a>${a.note ? `: <span>${esc(a.note)}</span>` : ""}${a.approx ? ` <span class="sb-when">(pin placed roughly)</span>` : ""}</span>`).join("")}
         ${status}
-        ${c.pass ? `<span>Trail pass: <span>${esc(c.pass)}</span>${c.passAt && c.passUrl ? ` <span class="sb-when">(${c.passUrl ? link(c.passUrl, "club's page") : "club's page"}, <span>prices checked ${esc(/^\d+ days ago$|^today$|^yesterday$/.test(when(c.passAt)) ? when(c.passAt) : new Date(c.passAt + "T12:00").toLocaleDateString("en-US", { year: "numeric", month: "short", day: "numeric" }))}</span>)</span>` : ""}</span>` : ""}
+        ${c.pass ? `<span>Trail pass: <span>${esc(c.pass)}</span>${c.passAt && c.passUrl ? ` <span class="sb-when">(${c.passUrl ? link(c.passUrl, c.passSrc || "club's page") : "club's page"}, <span>prices checked ${esc(checked(c.passAt))}</span>)</span>` : ""}</span>` : ""}
         ${(c.buy || []).length ? `<div class="sb-buy">${c.buy.map((b) => link(b.url, b.label)).join("")}</div>` : ""}
         <div class="sb-links">${link(r.url, r.label || "Grooming report")}${(c.maps || []).map((m) => link(m.url, m.label || "Trail map")).join("")}${link(c.web, "Website")}</div></div>`;
     };
-    $("sbBody").innerHTML = order.slice(0, 4).map(one).join("") + (order.length > 4 ? `<details class="sb-more"><summary>More clubs (${order.length - 4})</summary>${order.slice(4).map(one).join("")}</details>` : "") + (clubLinks.length ? `<div class="sb-club"><b>For the whole region</b><div class="sb-links">${clubLinks.map((l) => link(l.url, l.label)).join("")}</div></div>` : "") + `<p class="sk-fine">Pins are the clubs' staging areas, from BC Recreation Sites and Trails, OpenStreetMap or the club's map. Prices and reports are the clubs' own; the club's page has the latest.</p>`;
+    // Outside BC: the province's own trail permit on top (one permit for its whole trail network), BC's clubs folded.
+    const permit = pm ? `<div class="sb-club sb-permit" id="sb-permit-${esc(pm.k)}"><b>${esc(pm.title)}</b>${pm.note ? `<span>${esc(pm.note)}</span>` : ""}
+        <span>Trail permit: <span>${esc(pm.pass)}</span> <span class="sb-when">(${link(pm.passUrl, pm.src)}, <span>prices checked ${esc(checked(pm.passAt))}</span>)</span></span>
+        ${(pm.buy || []).length ? `<div class="sb-buy">${pm.buy.map((b) => link(b.url, b.label)).join("")}</div>` : ""}</div>` : "";
+    // A tapped club stays in view on top; the rest fold (their count is in the card's title already).
+    const top = pm && clubOn && order[0] === clubOn ? one(clubOn) : "", rest = top ? order.slice(1) : order;
+    $("sbBody").innerHTML = permit + top + (pm ? `<details class="sb-more"><summary>${top ? "Other BC snowmobile clubs" : "BC snowmobile clubs"}</summary>${rest.map(one).join("")}</details>`
+      : order.slice(0, 4).map(one).join("") + (order.length > 4 ? `<details class="sb-more"><summary>More clubs (${order.length - 4})</summary>${order.slice(4).map(one).join("")}</details>` : "")) + (clubLinks.length && !pm ? `<div class="sb-club"><b>For the whole region</b><div class="sb-links">${clubLinks.map((l) => link(l.url, l.label)).join("")}</div></div>` : "") + (pm ? `<p class="sk-fine">The permit and its prices are the provincial snowmobile federation's own; their page has the latest. Pins are BC clubs' staging areas.</p>` : `<p class="sk-fine">Pins are the clubs' staging areas, from BC Recreation Sites and Trails, OpenStreetMap or the club's map. Prices and reports are the clubs' own (a provincial trail's from Recreation Sites and Trails BC); their page has the latest.</p>`);
     $("sbBody").querySelectorAll(".sb-area").forEach((el) => el.addEventListener("click", (e) => {
       e.preventDefault();
       if (el.dataset.lat !== "undefined") map.setView([+el.dataset.lat, +el.dataset.lon], Math.max(map.getZoom(), 11));

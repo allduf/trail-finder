@@ -1,0 +1,42 @@
+# Skiing: other provinces' snowmobile trail permits on the Snowmobile card (data/snowmobile-clubs.json permits, 2026-12-13)
+Trail pass: ||| Droit d'accès :
+Trail permit: ||| Droit d'accès :
+Buy a permit ||| Acheter un droit d'accès
+Buy a permit (Service New Brunswick) ||| Acheter un droit d'accès (Service Nouveau-Brunswick)
+Buy a 3- or 7-day pass ||| Acheter un droit d'accès de 3 ou 7 jours
+Included with registration. ||| Inclus avec l'immatriculation.
+Ontario trail permit (OFSC) ||| Droit d'accès aux sentiers de l'Ontario (OFSC)
+One permit for the Ontario Federation of Snowmobile Clubs' trails, per sled. ||| Un droit d'accès pour les sentiers de l'Ontario Federation of Snowmobile Clubs, par motoneige.
+OFSC's page ||| page de l'OFSC
+2026-27: Full Season $294 (sleds 2000 and newer), Classic $201.20 (1999 and older), each + $7.50 processing; Multi-Day $45 a day, 2 days or more, from Dec 2. Online only. ||| 2026-2027 : saison complète 294 $ (motoneiges 2000 et plus récentes), Classic 201,20 $ (1999 et plus anciennes), plus 7,50 $ de frais chacun; plusieurs jours 45 $ par jour, 2 jours ou plus, à partir du 2 décembre. En ligne seulement.
+Quebec trail permit (FCMQ) ||| Droit d'accès aux sentiers du Québec (FCMQ)
+One trail permit (droit d'accès) for the Fédération des clubs de motoneigistes du Québec trails, per sled. ||| Un droit d'accès pour les sentiers de la Fédération des clubs de motoneigistes du Québec, par motoneige.
+FCMQ's page ||| page de la FCMQ
+2026-27 annual: $440 in October, $465 Nov 1 to Dec 15, $575 after Dec 15, $900 if bought on the trail; vintage $335, rental $750. 1 day $90, 2 days $150, 3 days $190, 5 days $240, 7 days $300. Online only. ||| Annuel 2026-2027 : 440 $ en octobre, 465 $ du 1er novembre au 15 décembre, 575 $ après le 15 décembre, 900 $ si acheté en sentier; motoneige antique 335 $, location 750 $. 1 jour 90 $, 2 jours 150 $, 3 jours 190 $, 5 jours 240 $, 7 jours 300 $. En ligne seulement.
+New Brunswick trail permit (Snowmobile NB) ||| Droit d'accès aux sentiers du Nouveau-Brunswick (Motoneige NB)
+One permit for the New Brunswick Federation of Snowmobile Clubs' trails, per sled. ||| Un droit d'accès pour les sentiers de la Fédération des clubs de motoneige du Nouveau-Brunswick, par motoneige.
+Snowmobile NB's page ||| page de Motoneige NB
+Seasonal $330 + HST ($250 before Dec 15, 2026); Classic $275 + HST ($225 before Dec 15); Antique and 200 cc $125 + HST; 3rd family sled $175 + HST. Day permits, HST included: 1 day $70 up to 7 days $310. ||| Saisonnier 330 $ + TVH (250 $ avant le 15 décembre 2026); Classic 275 $ + TVH (225 $ avant le 15 décembre); antique et 200 cc 125 $ + TVH; 3e motoneige de la famille 175 $ + TVH. Droits à la journée, TVH incluse : 1 jour 70 $ jusqu'à 7 jours 310 $.
+Nova Scotia trail permit (SANS) ||| Droit d'accès aux sentiers de la Nouvelle-Écosse (SANS)
+One permit for the Snowmobilers Association of Nova Scotia trails, per sled. ||| Un droit d'accès pour les sentiers de la Snowmobilers Association of Nova Scotia, par motoneige.
+SANS's page ||| page de la SANS
+Early Bird $200 (clubs by Dec 15, online to Dec 31); Full Season $300; Classic $150 (2007 and older, to Dec 31); Vintage $50 (25 years or older); 1 day $50, 3 days $90, 7 days $150. Season not named on the page. ||| Prévente 200 $ (clubs jusqu'au 15 décembre, en ligne jusqu'au 31 décembre); saison complète 300 $; Classic 150 $ (2007 et plus anciennes, jusqu'au 31 décembre); antique 50 $ (25 ans ou plus); 1 jour 50 $, 3 jours 90 $, 7 jours 150 $. Saison non précisée sur la page.
+PEI trail permit (PEISA) ||| Droit d'accès aux sentiers de l'Î.-P.-É. (PEISA)
+One permit for the PEI Snowmobile Association trails, per sled. ||| Un droit d'accès pour les sentiers de la PEI Snowmobile Association, par motoneige.
+PEISA's page ||| page de la PEISA
+2026-27 seasonal $200 + HST until Dec 31, 2026, then $325 + HST; vintage (2007 and older) $100 + HST; 3-day $100 + HST; 1-day $50 + HST. ||| Saisonnier 2026-2027 : 200 $ + TVH jusqu'au 31 décembre 2026, puis 325 $ + TVH; antique (2007 et plus anciennes) 100 $ + TVH; 3 jours 100 $ + TVH; 1 jour 50 $ + TVH.
+Newfoundland trail pass (NLSF) ||| Droit d'accès aux sentiers de Terre-Neuve (NLSF)
+For the Newfoundland and Labrador Snowmobile Federation's groomed trails, per sled. ||| Pour les sentiers damés de la Newfoundland and Labrador Snowmobile Federation, par motoneige.
+NLSF's page ||| page de la NLSF
+Season pass $162 (early bird $105; family rebate $150, early bird $93); 1 day $25, 3 days $45, 7 days $75; HST and groomer fund included. Season not named on the page. ||| Saison 162 $ (prévente 105 $; rabais familial 150 $, en prévente 93 $); 1 jour 25 $, 3 jours 45 $, 7 jours 75 $; TVH et fonds des surfaceuses inclus. Saison non précisée sur la page.
+Manitoba Snopass (Snoman) ||| Snopass du Manitoba (Snoman)
+Needed on Snoman trails from Dec 1 to Apr 30, per sled. Snoman says riders with a Saskatchewan registration and insurance don't need one. ||| Exigé sur les sentiers de Snoman du 1er décembre au 30 avril, par motoneige. Selon Snoman, les motoneigistes avec immatriculation et assurance de la Saskatchewan n'en ont pas besoin.
+Snoman's page ||| page de Snoman
+Annual $150 (with the sled's registration at an MPI broker); 3 days $49.50, 7 days $75.50 online. ||| Annuel 150 $ (avec l'immatriculation de la motoneige chez un courtier de la SAPM); 3 jours 49,50 $, 7 jours 75,50 $ en ligne.
+Saskatchewan trails (SSA) ||| Sentiers de la Saskatchewan (SSA)
+The Saskatchewan Snowmobile Association says there is no separate trail permit: its trails come with a Saskatchewan snowmobile registration, and riders from elsewhere need valid insurance and registration from home. ||| Selon la Saskatchewan Snowmobile Association, il n'y a pas de droit d'accès distinct : ses sentiers sont inclus avec l'immatriculation d'une motoneige en Saskatchewan, et les motoneigistes d'ailleurs doivent avoir une assurance et une immatriculation valides de chez eux.
+SSA's page ||| page de la SSA
+Skiing: outside BC, the Snowmobile card shows that province's trail permit with its prices and where to buy it ||| Ski : hors de la C.-B., la carte Motoneige montre le droit d'accès aux sentiers de la province, avec ses prix et où l'acheter
+BC snowmobile clubs ||| Clubs de motoneige de la C.-B.
+Other BC snowmobile clubs ||| Autres clubs de motoneige de la C.-B.
+The permit and its prices are the provincial snowmobile federation's own; their page has the latest. Pins are BC clubs' staging areas. ||| Le droit d'accès et ses prix sont ceux de la fédération provinciale de motoneige; leur page a les plus récents. Les repères sont les aires de départ des clubs de la C.-B.
