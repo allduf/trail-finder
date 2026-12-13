@@ -1,0 +1,1 @@
+Map pins are a little bigger with a dark edge, so they stand out on snow and satellite photos, and two pins side by side keep more room on the phone's 3D map. ||| Les épingles de la carte sont un peu plus grandes, avec un contour foncé : elles ressortent mieux sur la neige et les photos satellites, et deux épingles côte à côte ont plus d'espace sur la carte 3D du téléphone.

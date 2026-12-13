@@ -275,7 +275,7 @@ dialog.uh-dlg .uh-none { margin: 6px 0 0; font-size: .8rem; color: var(--muted);
       if (x.kind === "list") {   // a resort with its uphill status on its own page: a dot at the resort
         // (the app's pin, as every tappable point: alex 2026-12-12 "change it everywhere"; a plain dot only on old cached line-icons.js)
         const ll = flip(x.g.coordinates), c = C[x.s] || "#868e96";
-        const dot = window.tfPinDot ? window.tfPinDot(ll, { renderer: lineR, icon: "boot", c, side: sel ? 28 : 24, on: sel, title: label(x), tfSub: "Uphill routes" })
+        const dot = window.tfPinDot ? window.tfPinDot(ll, { renderer: lineR, icon: "boot", c, side: sel ? 32 : 28, on: sel, title: label(x), tfSub: "Uphill routes" })
           : L.circleMarker(ll, { renderer: lineR, radius: sel ? 11 : 9, color: sel ? "#ffe14d" : "#fff", weight: 3, fillColor: c, fillOpacity: 1 });
         dot.bindTooltip(esc(label(x)), { sticky: true });
         dot.on("click", tap);

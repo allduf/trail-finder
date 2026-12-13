@@ -64,12 +64,12 @@
       bw: parseFloat(cs.borderTopWidth) || 0, bc: cs.borderTopColor, fg: cs.color, font: cs.font,
       text: chip ? (cs.textTransform === "uppercase" ? box.textContent.trim().toUpperCase() : box.textContent.trim()) : text,
       svg: svg ? svg.outerHTML : "", sw: svg ? svg.getBoundingClientRect().width || 16 : 0, sh: svg ? svg.getBoundingClientRect().height || 16 : 0 };
-    o.key = "tfpic:" + hash(JSON.stringify(o));
+    o.key = "tfpic2:" + hash(JSON.stringify(o));   // (2: the dark ring, 2026-12-13: a new name so no phone keeps the old picture)
     return o;
   }
   function draw(o) {
     pics.set(o.key, "");
-    const S = 2, pad = 2, c = document.createElement("canvas");
+    const S = 2, pad = 5, c = document.createElement("canvas");
     c.width = (o.w + pad * 2) * S; c.height = (o.h + pad * 2) * S;
     const g = c.getContext("2d");
     g.scale(S, S);
@@ -80,6 +80,11 @@
       else if (g.roundRect) g.roundRect(pad, pad, o.w, o.h, Math.min(o.br, o.w / 2));
       else g.rect(pad, pad, o.w, o.h);
     };
+    // The dark ring and shadow round the white edge, as on the page's pins (pin-spread.js; alex 2026-12-13, native 3D on
+    // Satellite at Brandywine: "Icon is not visible enough").
+    g.save(); g.shadowColor = "rgba(0,0,0,.6)"; g.shadowBlur = 3; g.shadowOffsetY = 1;   // (inside the 5-point margin)
+    g.translate(pad + o.w / 2, pad + o.h / 2); g.scale((o.w + 3) / o.w, (o.h + 3) / o.h); g.translate(-(pad + o.w / 2), -(pad + o.h / 2));
+    shape(); g.fillStyle = "rgba(0,0,0,.65)"; g.fill(); g.restore();
     shape(); g.fillStyle = o.bg; g.fill();
     if (o.bw > 0 && !clear(o.bc)) { shape(); g.save(); g.clip(); shape(); g.lineWidth = o.bw * 2; g.strokeStyle = o.bc; g.stroke(); g.restore(); }   // the edge, inside the box as in CSS
     // Sent again once drawn (never from inside pins() itself).
@@ -230,6 +235,8 @@
   const go = () => {
     later = 0;
     if (!N.isOpen() || (N.draws && !N.draws("pins"))) return;   // nothing would be sent: not worked out either
+    // (native 3D just opened: pin-spread.js lays the pins out with its room first; guarded for an older cached copy)
+    if (window.tfPinSpread && window.tfPinSpread.fresh) window.tfPinSpread.fresh();
     const d = pins();
     if (d === sentPins) return;
     nextPins = d; N.send("pins"); nextPins = null; sentAt = performance.now();
