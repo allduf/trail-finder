@@ -4086,7 +4086,8 @@
       if (groups3d[k]) return groups3d[k];
       const el = document.createElement("div");
       el.className = "tf-grp3d";
-      const mk = new maplibregl.Marker({ element: el });
+      // (fully shown behind ridges, as the pins: MapLibre's covered check reads depth back from the graphics card)
+      const mk = new maplibregl.Marker({ element: el, opacity: "1", opacityWhenCovered: "1" });
       mk.tfOpen = null;
       el.addEventListener("click", (e) => { e.stopPropagation(); if (mk.tfOpen) mk.tfOpen(); });
       return (groups3d[k] = mk);
@@ -4136,7 +4137,12 @@
       shown.forEach(({ g, sig: key }, k) => {
         const mk = groupPin(k), el = mk.getElement(), html = window.tfPinGroupHtml ? window.tfPinGroupHtml(g.n) : String(g.n);
         if (el.tfHtml !== html) { el.innerHTML = html; el.tfHtml = html; el.title = window.tfLang && window.tfLang.t ? window.tfLang.t(`${g.n} places close together`) : `${g.n} places close together`; }
-        const at = gl.unproject([g.x, g.y]);
+        // Placed at one member's own spot, moved over by pixels: unproject would read the ground back from the
+        // graphics card (on phones, and on computers wherever cpuGround finds no ground), 4 times a second while moving.
+        const m0 = items[g.members[0]], mm = m0 && (m0.l ? m0.l : (gl._markers || []).find((x) => x.getElement() === m0.el));
+        const at = mm ? (m0.l ? ll(mm.getLatLng()) : mm.getLngLat()) : gl.unproject([g.x, g.y]);
+        const p0 = mm ? gl.project(at) : null;   // (heights from the processor's copy: no read-back)
+        mk.setOffset(p0 ? [Math.round(g.x - p0.x), Math.round(g.y - p0.y)] : [0, 0]);
         mk.setLngLat(at);
         if (!mk._map) mk.addTo(gl);
         mk.tfOpen = () => {
