@@ -18,7 +18,9 @@
   const map = window.tfLeaflet, L = window.L;
   if (!map || !L || window.tfPinSpread) return;
   const GAP = 4;   // room between two pins put side by side (screen pixels)
-  const GROUP = 32;   // a group's pin (the "big" pin)
+  const GROUP = 34;   // a group's pin (the "big" pin)
+  const NATIVE_ROOM = 1.45;   // pins' room under native 3D (2^0.5 between whole zooms, and a little for the tilt)
+  const nativeOpen = () => !!(window.tfNative && window.tfNative.isOpen && window.tfNative.isOpen());
   const t = (s) => (window.tfLang && window.tfLang.t ? window.tfLang.t(s) : s);
 
   // ---------- which pins touch, and where they go (also used by map3d.js for the website's 3D map) ----------
@@ -56,7 +58,7 @@
       for (const [r, m] of comps) {
         if (m.length === 1) { const it = items[m[0]]; boxes.push({ x: it.x, y: it.y, w: it.w, h: it.h, r }); }
         else if (m.length === 2) { pairs.push(m); for (const [i, p] of pairOf(m)) boxes.push({ x: p.x, y: p.y, w: items[i].w, h: items[i].h, r }); }
-        else { many.push(m); boxes.push({ x: m.reduce((t, i) => t + items[i].x, 0) / m.length, y: m.reduce((t, i) => t + items[i].y, 0) / m.length, w: GROUP, h: GROUP, r }); }
+        else { many.push(m); boxes.push({ x: m.reduce((t, i) => t + items[i].x, 0) / m.length, y: m.reduce((t, i) => t + items[i].y, 0) / m.length, w: GROUP * (items.room || 1), h: GROUP * (items.room || 1), r }); }
       }
       let joined = false;
       if (pairs.length || many.length) {
@@ -111,19 +113,24 @@
     initIcon.call(this);
     if (this._icon && (this._tfHide || this._tfNear)) { this._icon.classList.toggle("tf-grouped", !!this._tfHide); this._icon.classList.toggle("tf-near", !!this._tfNear); }
   };
-  const SIZE = { sm: 24, big: 32 };   // (an html pin's usual size, when the flat map is out of sight)
+  const SIZE = { sm: 28, big: 34 };   // (an html pin's usual size, when the flat map is out of sight)
   // The pins: the app's pin (tfPin) and the sports' own pin boxes of the same look (saved spots, Skiing's tour starts,
   // parking and huts, webcams, Rogers Pass parking, ADV stops, heli and cat skiing, ski areas, friends' live spots).
   // Names on the map (slackcountry lines and gates, Japan's resorts) are words, not pins: they keep their own declutter.
   const PIN = ".tf-pin, .sp-pin, .sk-pin, .sk-hutpin, .wc-pin, .rp-pin, .mt-pin, .hc-pin, .sa-pin, .lv-pin";
   window.tfPinSel = PIN;
   const css = document.createElement("style");
+  // Every pin on a map has a dark ring and a shadow round its white edge, so it reads on snow (Winter, Satellite) as well
+  // as on dark forest (alex 2026-12-13, native 3D on Satellite at Brandywine: "Icon is not visible enough"): the html
+  // pins here, the canvas pins in line-icons.js (tfPinCanvas), native 3D's pictures in native-pins.js.
   // Hidden in a group: no picture and no tap. A wider tap area around every pin (40 px: Apple's 44 pt less the pin's
   // own edge), but only to the pin's edge when another sits beside it, so a tap goes to the one under the finger.
   css.textContent = `.leaflet-marker-icon.tf-grouped { visibility: hidden !important; pointer-events: none !important; }
 .leaflet-marker-icon :is(${PIN})::before { content: ""; position: absolute; inset: -8px; border-radius: 12px; }
 .leaflet-marker-icon.tf-near :is(${PIN})::before { inset: -2px; }
-.tf-pin.tf-pin-group { font-size: 14px; }`;
+.tf-pin.tf-pin-group { font-size: 14px; }
+:is(.leaflet-marker-icon, .maplibregl-marker) :is(${PIN}):not(.on, .late) { box-shadow: 0 0 0 1.5px #000a, 0 2px 6px #0009 !important; }
+:is(.leaflet-marker-icon, .maplibregl-marker) :is(${PIN}).on { box-shadow: 0 0 0 3px #ffe14d, 0 0 0 4.5px #000a, 0 2px 6px #0009 !important; }`;
   document.head.append(css);
 
   const panes = new Map();
@@ -154,7 +161,7 @@
         if (r.width) { x = (r.left + r.right) / 2 - box.left - (s ? s.x : 0); y = (r.top + r.bottom) / 2 - box.top - (s ? s.y : 0); w = r.width; h = r.height; }
         else {   // the flat map out of sight (under native 3D): its spot and the pin's usual size
           const p = map.latLngToContainerPoint(l.getLatLng());
-          x = p.x; y = p.y; w = h = SIZE[["sm", "big"].find((c) => el.classList.contains(c))] || 28;
+          x = p.x; y = p.y; w = h = SIZE[["sm", "big"].find((c) => el.classList.contains(c))] || 30;
         }
       } else return;
       if (x < -pad || y < -pad || x > size.x + pad || y > size.y + pad) return;
@@ -192,8 +199,10 @@
       const open = g.members.filter((i) => items[i].on), rest = g.members.filter((i) => !items[i].on);
       for (const i of rest) want[i] = { hide: true };
       if (open.length) {
-        const half = (items[open[0]].w + GROUP) / 4 + GAP / 2;
-        open.forEach((i) => { want[i] = { shift: { dx: g.x - half - items[i].x, dy: g.y - items[i].y }, near: true }; });
+        const half = (items[open[0]].w + GROUP * (items.room || 1)) / 4 + GAP / 2;
+        // (two or more open pins, as a saved tour's lifts: in a row to the left, none on top of another)
+        let edge = g.x - half + items[open[0]].w / 2;
+        open.forEach((i) => { const w = items[i].w; edge -= w; want[i] = { shift: { dx: edge + w / 2 - items[i].x, dy: g.y - items[i].y }, near: true }; edge -= GAP; });
         if (rest.length < 2) { rest.forEach((i) => { want[i] = { shift: { dx: g.x + half - items[i].x, dy: g.y - items[i].y }, near: true }; }); continue; }
         g.x += half; g.n = rest.length; g.members = rest;
       }
@@ -219,7 +228,14 @@
   function run() {
     timer = 0;
     if (!map._loaded) return;
-    const items = onScreen(), { want: w, shown: sh } = layout(items, fan, (m) => sigOf(items, m));
+    const items = onScreen();
+    // Under the phones' native 3D the pins are laid out on the flat map, at the whole zoom nearest the native map's (which
+    // shows them up to 1.4x closer together between whole zooms, and tilted): room for that, or the native map hid one
+    // of two pins put side by side (alex 2026-12-13, iPhone at Brandywine: the club's pin went as he zoomed in).
+    // (the group's pin too: items.room)
+    laidNative = nativeOpen();
+    if (laidNative) { items.room = NATIVE_ROOM; for (const it of items) { it.w *= NATIVE_ROOM; it.h *= NATIVE_ROOM; } }
+    const { want: w, shown: sh } = layout(items, fan, (m) => sigOf(items, m));
     const want = new Map();
     w.forEach((x, i) => { if (x) want.set(items[i].l, x); });
     const shown = sh.map((s) => ({ ...s, items }));
@@ -240,7 +256,7 @@
     for (const { g, sig: key, items } of shown) {
       const lls = g.members.map((i) => items[i].l.getLatLng()), b = L.latLngBounds(lls), at = map.containerPointToLatLng([g.x, g.y]);
       const html = groupHtml(g.n);
-      const m = L.marker(at, { icon: L.divIcon({ className: "", html, iconSize: [32, 32], iconAnchor: [16, 16] }), keyboard: true, zIndexOffset: 700,
+      const m = L.marker(at, { icon: L.divIcon({ className: "", html, iconSize: [34, 34], iconAnchor: [17, 17] }), keyboard: true, zIndexOffset: 700,
         title: t(`${g.n} places close together`), tfSub: "Zoom in to see each one", tfGroupPin: true,
         tfGroup: [b.getSouth(), b.getWest(), b.getNorth(), b.getEast()].map((v) => Math.round(v * 1e5) / 1e5) });
       m.on("click", (e) => { L.DomEvent.stopPropagation(e); open(g, key, at); });
@@ -248,14 +264,14 @@
     }
   }
   function open(g, key, at) {
-    const native = window.tfNative && window.tfNative.isOpen && window.tfNative.isOpen();
+    const native = nativeOpen();
     const z = map.getZoom(), to = Math.min(map.getMaxZoom(), Math.ceil(z + g.zoom + 0.25));
     // (the phones' native 3D map moves itself: there the ring opens on the flat map's pins it shows)
     if (native || !isFinite(g.zoom) || to <= z) { fan.add(key); run(); return; }
     map.flyTo(at, to, { duration: 0.5 });
   }
 
-  let timer = 0;
+  let timer = 0, laidNative = false;
   const soon = () => { if (!timer) timer = setTimeout(run, 30); };
   map.on("zoomstart", () => { fan = new Set(); });
   map.on("zoomend viewreset moveend resize", soon);
@@ -277,6 +293,9 @@
       return map.containerPointToLatLng(map.latLngToContainerPoint(a).add(s));
     },
     hidden: (l) => !!(l && l._tfHide),
+    // Laid out again now if native 3D opened or closed since the last layout (native-pins.js, before it sends the pins;
+    // and a move of the flat map after native 3D closes), so the first pins sent get native 3D's room.
+    fresh() { if (nativeOpen() !== laidNative) { clearTimeout(timer); run(); } },
   };
   soon();
 })();

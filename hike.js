@@ -781,7 +781,7 @@ out center tags qt;`;
     for (const p of list) {
       if (!keep.has(p)) continue;
       if (++n > 400) break;
-      const k = PLACES[p.k], html = pinOf(p), big = p.k === "hut" || p.k === "th", sz = window.tfPin ? (big ? 28 : 24) : 14;
+      const k = PLACES[p.k], html = pinOf(p), big = p.k === "hut" || p.k === "th", sz = window.tfPin ? (big ? 30 : 28) : 14;
       const label = p.n && p.k !== "park" && p.k !== "wc" && p.k !== "water" ? p.n : undefined;
       want.add(p.id);
       const had = placePins.get(p.id);
