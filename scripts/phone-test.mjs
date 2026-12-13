@@ -3286,6 +3286,38 @@ async function sportRun(sport, dev) {
     }, 120);
   }
 
+  // Snowmobile closures and watersheds (sled-zones.js, a tester via alex 2026-12-13: "watershed boundaries (Sproatt
+  // specifically)"; closed means closed). Stand-in data: one RA1 zone over one community watershed. The box leads with the
+  // closure, its dates and the order, then the watershed said to be no closure on its own; a snowmobile trail going into
+  // the zone leads its card with the closure; no raw values.
+  if (sport === "ski") {
+    const sq = (s, w, n, e) => [[[s, w], [s, e], [n, e], [n, w], [s, w]]];
+    const sz = { v: 1, builtAt: new Date().toISOString(), closedAt: new Date().toISOString(), wsAt: new Date().toISOString(),
+      closed: [{ id: "s2s-1", n: "Test Zone", z: "RA1", b: [50.10, -123.10, 50.16, -123.00], s: [sq(50.10, -123.10, 50.16, -123.00)] }],
+      ws: [{ id: "cw-1", n: "Test Community Watershed", src: "Test Creek", org: "Test Town", d: "1995-06-15", law: "Forest Practices Code", b: [50.12, -123.08, 50.14, -123.04], s: [sq(50.12, -123.08, 50.14, -123.04)] }] };
+    await page.route(/\/data\/sled-zones\.json(\?|$)/, (r) => r.fulfill({ contentType: "application/json", body: JSON.stringify(sz) }));
+    await step(p, sport, "Snowmobile closures: the box leads with the closure, then the watershed", async () => {
+      await page.waitForFunction(() => !!window.tfSledZones, null, { timeout: 15000 });
+      await page.evaluate(() => window.tfSledZones.reload());
+      await page.evaluate(() => { const d = document.querySelector("dialog[open]"); if (d) d.close(); window.tfSledZones.open(50.13, -123.06); });
+      const t = await page.evaluate(() => (document.querySelector("dialog.sz-dlg[open]") || {}).textContent || "");
+      const iClosed = t.indexOf("Provincial closure"), iWs = t.indexOf("Community watershed");
+      if (iClosed < 0 || iWs < iClosed || !/December 1 to May 31/.test(t) || !/Notice of Rescission/.test(t) || !/not a closure/.test(t) || /\b(undefined|NaN|null)\b/.test(t))
+        throw new Error(`the box reads: ${t.replace(/\s+/g, " ").slice(0, 240)}`);
+      await page.evaluate(() => document.querySelector("dialog.sz-dlg").close());
+      // A trail's card (stand-in tag line): the closure line comes right under it.
+      const lead = await page.evaluate(async () => {
+        const mine = !document.getElementById("skRcTag"), tag = document.getElementById("skRcTag") || document.body.appendChild(Object.assign(document.createElement("div"), { id: "skRcTag" }));
+        window.dispatchEvent(new CustomEvent("tf:ski-select", { detail: { item: { type: "snowmobile", lines: [[[50.09, -123.2], [50.12, -123.05]]] } } }));
+        for (let i = 0; i < 50 && !document.getElementById("szLead"); i++) await new Promise((ok) => setTimeout(ok, 50));
+        const el = document.getElementById("szLead"), out = el && tag.nextElementSibling === el ? el.textContent : el ? "(not right under the trail's type line)" : "";
+        if (mine) tag.remove(); if (el) el.remove();
+        return out;
+      });
+      if (!/no-snowmobile zone/.test(lead) || !/Test Zone/.test(lead) || !/Notice of Rescission/.test(lead)) throw new Error(`a trail into the zone leads with: "${lead}"`);
+    }, 300);
+  }
+
   // Uphill routes and closed areas (uphill.js, alex 2026-12-02): read live from Whistler Blackcomb's terrain status map
   // (its public ArcGIS layers); stand-in answers here, one route and one permanently closed area, so the box is checked
   // for its status, the resort's name and no raw values (undefined, NaN, null).
