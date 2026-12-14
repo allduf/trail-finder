@@ -383,8 +383,19 @@ const tapMarker = (title) => jsq(`(() => { let hit = null; window.tfLeaflet.each
   const PARKPT = [50.05, -123.1129];
   // Up the trail from the staging area toward 4 Corners and the Brandywine bowls, the alpine at the top of the screen.
   // The biggest glacier on the Brandywine Mountain side (RGI 6.0, 1.56 km2, 1,569 to 2,158 m): a point inside it.
+  const BOWL = (() => { try { const w = JSON.parse(readFileSync(join(process.cwd(), "data/webcams.json"), "utf8")); const L0 = Array.isArray(w) ? w : (w.cams || w.list || Object.values(w).find(Array.isArray) || []); const c = L0.find((x) => x && x.id === "pmsc-brandywine-bowl"); if (c) return [c.lat, c.lon]; } catch {} return [50.08987, -123.18129]; })();
   const GLAC = [50.1209, -123.216], GLAC_CAM = { lat: 50.1209, lon: -123.216, zoom: 13.6, bearing: -40 };
   const ROADS = { lat: 50.075, lon: -123.155, zoom: 12.8, bearing: -35 };
+  async function camShot() {
+    // 9. The club's webcam in the Brandywine Bowl (alex 2026-12-14: the bowl's cam, up in the riding zone).
+    await move("to_cam", { lat: BOWL[0], lon: BOWL[1], zoom: 14.0, bearing: -60 }, 30); await hold(3, 500);
+    await centerTap("cam");
+    log("cam: " + (await jsq(`window.tfWebcams ? window.tfWebcams.open("pmsc-brandywine-bowl").then(() => 1) : "no tfWebcams"`, "no answer")));
+    await sleep(8000); await snap(); mark("cam1"); await hold(12);
+    log("cam1 box: " + (await DLG()));
+    await jsq(`(() => { const im = document.querySelector("dialog[open] img"); return im ? { src: im.src.slice(0, 120), ok: im.complete && im.naturalWidth > 0 } : null; })()`).then((r) => log("cam1 picture: " + JSON.stringify(r)));
+    await closeAll("cams"); await sleep(1500); await snap();
+  }
   async function alpEnd() {
     // 11. Avalanche risk on (Layers), then the alpine on the 3D map, zoomed out a bit (alex 2026-12-14).
     await ptap("#layersBtn", 2500, "layers"); mark("layers");
@@ -413,8 +424,10 @@ const tapMarker = (title) => jsq(`(() => { let hit = null; window.tfLeaflet.each
     await move("to_roads", ROADS, 36); await sleep(15000); await snap(); mark("roads"); await hold(8, 500);
     await move("to_zone", { lat: ZONE[0], lon: ZONE[1], zoom: 12.8, bearing: -25 }, 24); await hold(3, 500); mark("zone_at");
     if (process.env.ONLY === "roads") { mark("END"); log("done, frames " + fi); process.exit(0); }
-    // From where step 9 (the Bowl cam) left the camera: the glaciers above the bowls (alex 2026-12-14), then 10 and 11.
-    await look({ lat: 50.08987, lon: -123.18129, zoom: 14.0, bearing: -60 }); await sleep(12000); mark("cam_end"); await hold(3);
+    // Step 9 again (the Bowl cam, where data/webcams.json has it now), from where step 8 (the park) left the camera.
+    await look({ lat: PARKPT[0], lon: PARKPT[1], zoom: 13.6, bearing: -25 }); await sleep(12000); mark("park_cam"); await hold(3);
+    await camShot();
+    // Then the glaciers above the bowls (alex 2026-12-14), then 10 and 11.
     log("glacier layer on: " + (await jsq(`!!(window.tfSki && window.tfSki.layerOn && window.tfSki.layerOn("glacier"))`, null)));
     await move("to_glac", GLAC_CAM, 36); await sleep(15000); await snap(); mark("glac"); await hold(8, 500);
     await centerTap("glac");
@@ -463,14 +476,7 @@ const tapMarker = (title) => jsq(`(() => { let hit = null; window.tfLeaflet.each
   await sleep(2500); await snap(); mark("park_box"); await hold(10);
   log("park box: " + (await DLG()));
   await closeAll("park"); await sleep(1500); await snap();
-  // 9. The club's webcam in the Brandywine Bowl (alex 2026-12-14: the bowl's cam, up in the riding zone).
-  await move("to_cam", { lat: 50.08987, lon: -123.18129, zoom: 14.0, bearing: -60 }, 30); await hold(3, 500);
-  await centerTap("cam");
-  log("cam: " + (await jsq(`window.tfWebcams ? window.tfWebcams.open("pmsc-brandywine-bowl").then(() => 1) : "no tfWebcams"`, "no answer")));
-  await sleep(8000); await snap(); mark("cam1"); await hold(12);
-  log("cam1 box: " + (await DLG()));
-  await jsq(`(() => { const im = document.querySelector("dialog[open] img"); return im ? { src: im.src.slice(0, 120), ok: im.complete && im.naturalWidth > 0 } : null; })()`).then((r) => log("cam1 picture: " + JSON.stringify(r)));
-  await closeAll("cams"); await sleep(1500); await snap();
+  await camShot();
   // 10. Avalanche Canada's forecast in the Ski tab.
   await ptap("#tabbar [data-nav=ski]", 3000, "ski_tab2"); await scrollToEl("#avCard", 110, 16); mark("avy"); await hold(12);
   log("avy: " + (await TEXT("#avCard")));

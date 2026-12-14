@@ -1591,8 +1591,6 @@
    "season": "Runs in winter; the club turns it off in summer."
   },
   {
-<<<<<<< HEAD
-=======
    "id": "pmsc-cb-lookout",
    "owner": "pmsc",
    "resort": "Brandywine",
@@ -1607,7 +1605,6 @@
    "season": "Runs in winter; the club turns it off in summer."
   },
   {
->>>>>>> origin/main
    "id": "pmsc-parking-lot",
    "owner": "pmsc",
    "resort": "Brandywine",

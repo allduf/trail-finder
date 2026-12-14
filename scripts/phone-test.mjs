@@ -3329,12 +3329,6 @@ async function sportRun(sport, dev) {
           await permitAt([46.09, -64.78], "sb-permit-nb"); const monAt = ctr();
           const nb = ((document.getElementById("sb-permit-nb") || {}).textContent || "").replace(/\s+/g, " "), first = (document.querySelector("#sbBody > *") || {}).id || "";
           // Saint John is New Brunswick (it came out as Nova Scotia), and the US has no Canadian permit (Seattle showed one).
-<<<<<<< HEAD
-          // (Up to 2 s for the card to draw again: with the real parks file it can draw a second time once that's in.)
-          const permitAt = async (ll, want) => { window.tfLeaflet.setView(ll, 10, { animate: false }); card.open = false; await W(50); card.open = true;
-            let id = ""; for (let i = 0; i < 20; i++) { await W(100); id = (document.querySelector("#sbBody .sb-permit") || {}).id || ""; if (id === want && i >= 2) break; } return id; };
-          const sj = await permitAt([45.27, -66.06], "sb-permit-nb"), sea = await permitAt([47.6, -122.3], "");
-=======
           const sj = await permitAt([45.27, -66.06], "sb-permit-nb"), sjAt = ctr(), sea = await permitAt([47.6, -122.3], "");
           // alex 2026-12-14 (Pemberton): the Rutherford pin's card also listed the Hurley FSR ("It not at the Hurley trail
           // head"), with "(pin placed roughly)" and "which other sites aren't allowed to read". A staging area's pin shows
@@ -3346,7 +3340,6 @@ async function sportRun(sport, dev) {
           // (moved away from the tapped pin, the club lists all its areas again)
           window.tfLeaflet.setView([49.9, -119.4], 10, { animate: false }); await W(400);
           const away = ((document.getElementById("sb-pvsc") || {}).textContent || "").replace(/\s+/g, " "), back = /Rutherford trail/.test(away) && /Hurley FSR to/.test(away);
->>>>>>> origin/main
           if (el) window.tfLeaflet.setView([46.09, -64.78], 10, { animate: false });
           return el ? { text: el.textContent, buy: el.querySelectorAll(".sb-buy a").length, pins, old, sp, nb, first, sj, sea, ruth, hur, back, monAt, sjAt } : { text: "", buy: 0, pins, old, sp, nb, first, sj, sea, ruth, hur, back, monAt, sjAt };
         });
