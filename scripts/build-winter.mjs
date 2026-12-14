@@ -1003,7 +1003,7 @@ async function buildAvalanche() {
   for (const { p, aid } of byArea.values()) {
     const bb = p.area?.bbox;
     const rings = Array.isArray(bb) && bb.length === 4 ? [boxRing(bb)] : [];
-    if (!rings.length && !p._point) continue;
+    if (!rings.length && !p._point && areasOk) continue;   // outlines not read: kept, to go on the last file's outline (avyMerge)
     out.push({ id: aid, name: areaName(p.area?.name) || shortTitle(text(p.report?.title), p), rings, forecast: normalizeForecast(p) });
   }
   for (let i = out.length - 1; i >= 0; i--) if (!out[i].rings.length && !out[i].forecast?.days.length) out.splice(i, 1);   // nothing to draw
