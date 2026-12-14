@@ -382,7 +382,7 @@ const tapMarker = (title) => jsq(`(() => { let hit = null; window.tfLeaflet.each
   const centerTap = async (name) => { L.taps.push({ f: fi, x: null, y: null, name, center: true }); await snap(); };
   const PARKPT = [50.05, -123.1129];
   // Up the trail from the staging area toward 4 Corners and the Brandywine bowls, the alpine at the top of the screen.
-  const ROADS = { lat: 50.070, lon: -123.145, zoom: 12.8, bearing: -60 };
+  const ROADS = { lat: 50.075, lon: -123.155, zoom: 12.8, bearing: -35 };
   async function alpEnd() {
     // 11. Avalanche risk on (Layers), then the alpine on the 3D map, zoomed out a bit (alex 2026-12-14).
     await ptap("#layersBtn", 2500, "layers"); mark("layers");
@@ -406,9 +406,11 @@ const tapMarker = (title) => jsq(`(() => { let hit = null; window.tfLeaflet.each
   if (PART === "alp") {
     // Step 6 again (alex 2026-12-14: look up the trail toward the alpine), from where step 5 left the camera, then the
     // move to step 7's zone; the edit puts these in place of the walk's.
+    await click("#tabbar [data-nav=map]"); await sleep(3000);   // the sheet down, as in the walk
     await look({ lat: CLUB[0], lon: CLUB[1], zoom: 14.2, bearing: -10 }); await sleep(12000); mark("club_cam"); await hold(3);
     await move("to_roads", ROADS, 36); await sleep(15000); await snap(); mark("roads"); await hold(8, 500);
     await move("to_zone", { lat: ZONE[0], lon: ZONE[1], zoom: 12.8, bearing: -25 }, 24); await hold(3, 500); mark("zone_at");
+    if (process.env.ONLY === "roads") { mark("END"); log("done, frames " + fi); process.exit(0); }
     await look({ lat: 50.08987, lon: -123.18129, zoom: 14.0, bearing: -60 }); await sleep(12000);
     await ptap("#tabbar [data-nav=ski]", 3000, "ski_tab2"); mark("avy");
     await alpEnd();
