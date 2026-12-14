@@ -4391,6 +4391,11 @@ async function emptyTileCheck() {
   if (nullAt < 0 || proceedAt < nullAt) problems.push("Android TileRewriter: a Winter square with no photo is no longer answered on the phone before the request goes out");
   if (/WinterTiles\.NONE/.test(arw)) problems.push("Android TileRewriter sends a missing photo out to the network (WinterTiles.NONE)");
   if (!/return TileRewriter\.png\(chain, png, keep\)/.test(ag)) problems.push("Android ground tiles with nothing on them no longer answer the see-through tile (NativeGround.java)");
+  // Zooming in (alex 2026-12-14 11:59 AM PT, build 348, twice): squares still loading take the same search; tilted 3D
+  // keeps far squares fewer and coarser on both phones.
+  const plug = await read(iosDir, "TrailMapPlugin.swift"), scr = await read(andDir, "TrailMapScreen.java");
+  if (!/map\.tileLodPitchThreshold = 40 \* \.pi \/ 180/.test(plug) || !/map\.tileLodMinRadius = 2\b/.test(plug) || !/map\.tileLodScale = 1\.5\b/.test(plug)) problems.push("iPhone 3D no longer keeps far squares fewer when tilted (TrailMapPlugin.swift tileLod*)");
+  if (!/setTileLodPitchThreshold\(Math\.toRadians\(40\)\)/.test(scr) || !/setTileLodMinRadius\(2\)/.test(scr) || !/setTileLodScale\(1\.5\)/.test(scr)) problems.push("Android 3D no longer keeps far squares fewer when tilted (TrailMapScreen.java setTileLod*)");
   results.push({ sport: "app", step: "A missing map picture never makes 3D search on every frame", ok: !problems.length, note: problems.join(" · "), shot: "" });
   console.log(`${problems.length ? "✗" : "✓"} App builds: a missing map picture is a see-through tile, never "not found"${problems.length ? "\n    " + problems.join("\n    ") : ""}`);
 }
