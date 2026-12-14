@@ -7289,7 +7289,10 @@ out body;`;
   // A new sport goes back to the map, unless a page was opened since the switch: the sport's own page opened at once
   // (its Today card, Saved tab > Skiing tours) was sent back to the map a moment later, leaving an empty sheet over it
   // (2026-12-14, the conditions test's Skiing Today card missing on PRs 1313, 1316, 1318 and 1323).
-  $("sport").addEventListener("change", () => { const seq = navSeq; setTimeout(() => { if (navSeq !== seq) syncTabbar(); else if (navTop() === "more") showNav("keep"); else if (navStack.length && navStack[0] !== "more") { navStack.length = 0; showNav("peek"); } else syncTabbar(); }); });
+  // A page put on top of the old sport's pages in between keeps only itself.
+  $("sport").addEventListener("change", () => { const seq = navSeq, below = navStack.slice(); setTimeout(() => {
+    if (navSeq !== seq) { if (below.length && navStack.length > below.length && below.every((x, i) => navStack[i] === x)) { navStack.splice(0, below.length); showNav("keep"); } else syncTabbar(); }
+    else if (navTop() === "more") showNav("keep"); else if (navStack.length && navStack[0] !== "more") { navStack.length = 0; showNav("peek"); } else syncTabbar(); }); });
   phoneMQ.addEventListener("change", () => { if (!phoneMQ.matches) { navStack.length = 0; } showNav(phoneMQ.matches ? "peek" : null); });
   // Computer: the Trails page when MTB is the sport (also when the sport is set without a change event, at opening) (U7).
   { let wasAlt = null; const deskSync = () => { if (phoneMQ.matches || isAlt() === wasAlt) return; wasAlt = isAlt(); navStack.length = 0; showNav(null); };

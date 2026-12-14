@@ -1149,6 +1149,9 @@ async function sportRun(sport, dev) {
       });
       if (r.tab !== "ski" || !r.card) throw new Error(`after picking Skiing and opening Today: the ${r.tab} tab shows, the Today card ${r.card ? "shows" : "doesn't show"}`);
     });
+    // Skiing settled again before the next steps (Winter map, its layers).
+    await page.waitForFunction(() => document.body.classList.contains("sport-ski") && document.getElementById("sport").value === "ski", null, { timeout: 30_000 }).catch(() => {});
+    await wait(1500);
     await page.keyboard.press("Escape").catch(() => {});
     await wait(300);
   }
