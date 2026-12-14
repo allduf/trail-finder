@@ -6030,9 +6030,12 @@ async function nativeChipCheck() {
     const r = await page.evaluate(async () => {
       const box = document.createElement("div");
       box.className = "leaflet-marker-icon"; box.style.cssText = "position:absolute;left:10px;top:200px";
-      box.innerHTML = '<span class="sc-resort">⛷ Whistler Blackcomb · 25 lines</span>';
+      // The chip as the flat map shows it: the skier emoji already drawn as a line icon, and the chip's own look written on it
+      // (slackcountry.js adds its style only once Skiing's slackcountry layer loads, which the CI run may not have reached).
+      box.innerHTML = '<span class="sc-resort" style="display:inline-flex;align-items:center;gap:4px;padding:2px 7px;border-radius:999px;background:#2f6fb5;color:#fff;border:1.5px solid #fff;font:700 10px/1.2 system-ui,sans-serif;white-space:nowrap">'
+        + '<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="5" r="2"/><path d="M4 20l16-6M9 9l4 3-2 5"/></svg> Whistler Blackcomb · 25 lines</span>';
       document.body.append(box);
-      for (let i = 0; i < 40 && !box.querySelector("svg"); i++) await new Promise((ok) => setTimeout(ok, 50));   // (the page draws the emoji as a line icon)
+      await new Promise((ok) => setTimeout(ok, 50));
       const o = window.tfNativePinLook(box);
       // Pins with a badge (a webcam count, a tag, a saved point's "+2") stay plain icon pins: their badge is no chip's words
       // (Fable's second look at this fix, 2026-12-13: they were drawn with the badge as words spilling out of the pin).
