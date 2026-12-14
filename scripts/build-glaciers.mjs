@@ -75,23 +75,22 @@ function shapeOf(g, tol) {
   })).filter((p) => p[0]).map((p) => p.filter(Boolean));
 }
 
-// The Alaska panhandle's border with BC and the Yukon, [lat, lon] from south to north (about, a few km): a glacier
-// whose middle is more than about 5 km west of it is in Alaska. North of Mount St. Elias the border is 141° W.
+// Alaska's panhandle as an area ([lat, lon], about, a few km): the border with BC and the Yukon from Portland Canal
+// north past Haines, round the Tatshenshini-Alsek corner (BC's own, reaching Mount Fairweather) and on to Mount St.
+// Elias, then out to sea. A glacier whose middle is in it is in Alaska; north of Mount St. Elias the border is 141° W.
 const PANHANDLE = [[54.66, -130.62], [55.30, -129.98], [55.92, -130.00], [56.10, -130.10], [56.70, -131.85], [57.10, -132.20], [57.70, -133.10],
-  [58.20, -133.40], [58.90, -134.30], [59.35, -135.10], [59.62, -135.15], [59.80, -135.50], [59.75, -136.50], [59.20, -137.50], [60.00, -139.10], [60.33, -141.00]];
-function borderLon(lat) {
-  for (let i = 1; i < PANHANDLE.length; i++) {
-    const [a, alo] = PANHANDLE[i - 1], [b, blo] = PANHANDLE[i];
-    if (lat >= Math.min(a, b) && lat <= Math.max(a, b)) return alo + ((blo - alo) * (lat - a)) / (b - a || 1);
+  [58.20, -133.40], [58.90, -134.30], [59.35, -135.10], [59.62, -135.15], [59.80, -135.50], [59.75, -136.50], [59.45, -136.90], [59.25, -137.35],
+  [58.906, -137.527], [59.25, -138.60], [59.65, -139.05], [60.00, -139.07], [60.31, -140.52], [60.33, -141.00], [60.33, -142.00], [54.00, -142.00], [54.00, -131.20]];
+const inRing = (la, lo, r) => {
+  let c = false;
+  for (let i = 0, j = r.length - 1; i < r.length; j = i++) {
+    const [ya, xa] = r[i], [yb, xb] = r[j];
+    if ((ya > la) !== (yb > la) && lo < ((xb - xa) * (la - ya)) / (yb - ya) + xa) c = !c;
   }
-  return null;
-}
-const inCanada = (la, lo) => {
-  if (lo < -141 || la < 48.99) return false;
-  if (la >= 60.33) return true;
-  const bl = borderLon(la);
-  return bl == null ? la > 54.66 || lo > -130.62 : lo > bl - 0.08;
+  return c;
 };
+// The 49th parallel from the coast to the Rockies (regions 2): a glacier whose middle is south of it is in the US.
+const inCanada = (la, lo) => !(lo < -141 || la < 49 || (la < 60.33 && inRing(la, lo, PANHANDLE)));
 
 const REGIONS = [
   ["RGI_Alaska", "1"], ["RGI_WesternCanadaUS", "2"], ["RGI_ArcticCanadaNorth", "3"], ["RGI_ArcticCanadaSouth", "4"],
@@ -110,7 +109,9 @@ for (const [t, reg] of REGIONS) {
     if (!s.length) continue;
     const y0 = yr(p.BGNDATE), y1 = yr(p.ENDDATE), y = y0 && y1 && y0 !== y1 ? `${y0}-${y1}` : y0 || y1;
     if (y) years[y] = (years[y] || 0) + 1;
-    glaciers.push({ id: String(p.RGIID || "").replace(/^RGI60-/, ""), n: (p.NAME || "").trim(), a: Math.round(a * 100) / 100,
+    // RGI names some border glaciers by their US state ("WA", "MT"): not a name.
+    const nm = (p.NAME || "").trim();
+    glaciers.push({ id: String(p.RGIID || "").replace(/^RGI60-/, ""), n: /^[A-Z]{2}$/.test(nm) ? "" : nm, a: Math.round(a * 100) / 100,
       z: +p.ZMIN > 0 && +p.ZMAX > 0 ? [Math.round(+p.ZMIN), Math.round(+p.ZMAX)] : undefined, y, src: "rgi", s });
     kept++;
   }
@@ -134,7 +135,7 @@ for (const [t, reg] of REGIONS) {
   if (seen.size < 3) throw new Error("Japan: fewer than 3 glaciers (Tateyama's should be there)");
 }
 // Known glaciers that must be there (a build that lost them is wrong).
-const must = [["Wapta Icefield area (Peyto Glacier)", 51.67, -116.55], ["Whistler (Overlord Glacier)", 50.0, -122.83], ["Columbia Icefield (Athabasca Glacier)", 52.19, -117.25], ["Tateyama (Gozenzawa Glacier)", 36.575, 137.626]];
+const must = [["Wapta Icefield area (Peyto Glacier)", 51.67, -116.55], ["Tatshenshini-Alsek, BC (Melbern Glacier)", 59.0, -137.9], ["Whistler (Overlord Glacier)", 50.0, -122.83], ["Columbia Icefield (Athabasca Glacier)", 52.19, -117.25], ["Tateyama (Gozenzawa Glacier)", 36.575, 137.626]];
 const near = (g, la, lo) => { const [s, w, n, e] = g.b; return la > s - 0.05 && la < n + 0.05 && lo > w - 0.05 && lo < e + 0.05; };
 for (const g of glaciers) {
   let s = 90, w = 180, n = -90, e = -180;

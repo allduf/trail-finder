@@ -5,4 +5,4 @@
   R.push([/^Glacier outlines: (.+)\.$/, function (m, s) { return "Contours des glaciers : " + s.replace(/ and /g, " et ") + "."; }]);
   R.push([/^Outline: (.+), from images of (\d{4})(?: to (\d{4}))?\.$/, function (m, s, a, b) { return "Contour : " + s + ", d'après des images " + glY(a, b) + "."; }]);
   R.push([/^Outline: (.+)\.$/, function (m, s) { return "Contour : " + s + "."; }]);
-  R.push([/^From ([\d,]+ (?:m|ft)) to ([\d,]+ (?:m|ft)) high\.$/, function (m, a, b) { return "De " + glN(a) + " à " + glN(b) + " d'altitude."; }]);
+  R.push([/^From ([\d,  ]+ (?:m|ft)) to ([\d,  ]+ (?:m|ft)) high\.$/, function (m, a, b) { return "De " + glN(a) + " à " + glN(b) + " d'altitude."; }]);

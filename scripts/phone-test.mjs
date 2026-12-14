@@ -3596,13 +3596,18 @@ async function sportRun(sport, dev) {
         window.dispatchEvent(new CustomEvent("tf:ski-select", { detail: { item: { type: "resort", lines: [[[50.18, -122.55], [50.30, -122.55]]] } } }));
         await new Promise((ok) => setTimeout(ok, 300));
         const resort = !!document.getElementById("glLead");
-        return { on: (new DOMParser().parseFromString(on, "text/html").body.textContent || ""), off, lead, resort };
+        // The glaciers' canvas lets taps through to the areas under it (Fable review 2026-12-14: Rogers Pass areas).
+        window.tfLeaflet.setView([50.23, -122.55], 12, { animate: false });
+        for (let i = 0; i < 60 && !window.tfLeaflet.getPane("glaciers").querySelector("canvas"); i++) await new Promise((ok) => setTimeout(ok, 100));
+        const cv = window.tfLeaflet.getPane("glaciers").querySelector("canvas"), through = !cv || getComputedStyle(cv).pointerEvents === "none";
+        return { on: (new DOMParser().parseFromString(on, "text/html").body.textContent || ""), off, lead, resort, through };
       });
       if (!/On a glacier: crevasses possible/.test(r.on) || !/Test Glacier/.test(r.on) || !/Randolph Glacier Inventory 6\.0/.test(r.on) || !/from images of 2004 to 2006/.test(r.on) || !/1,650 m to 2,480 m/.test(r.on) || /\b(undefined|NaN|null)\b/.test(r.on))
         throw new Error(`This spot on a glacier reads: ${r.on.replace(/\s+/g, " ").slice(0, 300)}`);
       if (r.off) throw new Error("This spot off the glacier still says it is on one");
       if (!/Crosses a glacier: crevasses possible/.test(r.lead) || !/Test Glacier/.test(r.lead) || !/Randolph/.test(r.lead)) throw new Error(`a tour crossing the glacier leads with: "${r.lead}"`);
       if (r.resort) throw new Error("a resort run on a glacier got the glacier line");
+      if (!r.through) throw new Error("the glaciers' canvas takes taps (the layers under it can't be tapped)");
       if (/\b(safe|safer|safest)\b/i.test(r.on + r.lead)) throw new Error("the glacier lines use safe/safer/safest");
     }, 300);
   }

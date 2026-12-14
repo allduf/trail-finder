@@ -5,7 +5,7 @@
 // where a glacier is or isn't safe, and gives no travel advice.
 // From data/glaciers/ (scripts/build-glaciers.mjs, the "Glacier data" workflow): one file per 1° square, loaded only
 // for the squares in view. Canada: the Randolph Glacier Inventory 6.0; Japan: the GLIMS glacier database (Tateyama).
-//  - The "Glaciers" switch (winter.js key "glacier", in Backcountry; Touring and Snowmobile turn it on) draws them as
+//  - The "Glaciers" switch (winter.js key "glacier", in Backcountry; on with a first Ski touring or Snowmobile trails) draws them as
 //    light blue areas on the flat map; the web 3D map and native 3D copy the filled areas from it (map3d.js fill3d,
 //    native-map.js), so every device shows them. The areas take no taps: a tap on one opens This spot as anywhere.
 //  - This spot (winter.js #skSpotGlac, and the native 3D slope card through tfSkiAvySpot) says when the spot is on a
@@ -19,7 +19,7 @@
   const esc = (s) => String(s == null ? "" : s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
   const isSki = () => document.body.classList.contains("sport-ski");
   const on = () => isSki() && !!(window.tfSki && window.tfSki.layerOn && window.tfSki.layerOn("glacier"));
-  const MIN_Z = 9;
+  const MIN_Z = 10;   // at 9 a computer's view over the Coast Mountains holds over 4,000 glaciers
   const C = { edge: "#1c6fb8", fill: "#74c0fc" };   // ice blue: not the tour line's blue (#1c9be6), nor a danger colour
   const RGI = { name: "Randolph Glacier Inventory 6.0 (RGI Consortium, 2017)", url: "https://doi.org/10.7265/4m1f-gd79" };
   const GLIMS = { name: "GLIMS Glacier Database (Niigata University outlines)", url: "https://www.glims.org/" };
@@ -28,25 +28,34 @@
   const inJapan = (la, lo) => la > 24 && la < 46.5 && lo > 122 && lo < 146.5;
 
   // ---------- data ----------
-  let index = null, indexP = null;
+  let index = null, indexP = null, gen = 0;   // gen: reload() drops answers asked for before it
   const sqs = new Map();   // "lat_lon" -> glaciers (null while loading)
   const waits = new Map();
   const file = (f) => { const v = window.tfVer && window.tfVer[f]; return `${f}${v ? `?v=${v}` : ""}`; };
-  const getJson = (f) => fetch(file(f), { cache: "no-cache" }).then((r) => (r.ok ? r.json() : null)).catch(() => null);
-  const loadIndex = () => indexP || (indexP = getJson("data/glaciers/index.json").then((d) => {
-    index = d && Array.isArray(d.squares) ? { ...d, has: new Set(d.squares) } : { squares: [], has: new Set(), err: 1 };
-    return index;
-  }));
+  // A file, or null when it isn't there (404); a failed download (no signal, a server error) is thrown, so it's asked again later.
+  const getJson = (f) => fetch(file(f), { cache: "no-cache" }).then((r) => (r.ok ? r.json() : r.status === 404 ? null : Promise.reject(new Error(`HTTP ${r.status}`))));
+  const NONE = { squares: [], has: new Set() };
+  const loadIndex = () => {
+    if (index) return Promise.resolve(index);
+    if (indexP) return indexP;
+    const g = gen;
+    return (indexP = getJson("data/glaciers/index.json").then((d) => {
+      if (g !== gen) return index || NONE;
+      index = d && Array.isArray(d.squares) ? { ...d, has: new Set(d.squares) } : { squares: [], has: new Set() };
+      return index;
+    }, () => { if (g === gen) indexP = null; return NONE; }));   // not kept: the next look asks again
+  };
   // A ring of whole-number steps (build-glaciers.mjs pack) back to [lat, lon] points.
   const unpack = (r) => { const o = []; let a = 0, b = 0; for (let i = 0; i + 1 < r.length; i += 2) { a += r[i]; b += r[i + 1]; o.push([a / 1e4, b / 1e4]); } return o; };
   function square(k) {
     if (sqs.has(k)) return waits.get(k) || Promise.resolve(sqs.get(k));
     sqs.set(k, null);
+    const g0 = gen;
     const p = getJson(`data/glaciers/${k}.json`).then((d) => {
       const gs = d && Array.isArray(d.g) ? d.g.map((g) => ({ ...g, s: g.s.map((pg) => pg.map(unpack)) })) : [];
-      sqs.set(k, gs); waits.delete(k);
+      if (g0 === gen) { sqs.set(k, gs); waits.delete(k); }
       return gs;
-    });
+    }, () => { if (g0 === gen) { sqs.delete(k); waits.delete(k); } return []; });   // failed: asked again next time
     waits.set(k, p);
     return p;
   }
@@ -80,22 +89,25 @@
   // ---------- drawing ----------
   map.createPane("glaciers").style.zIndex = 413;   // under the snowmobile closures (414) and the ski runs (415)
   const R = L.canvas({ pane: "glaciers", padding: 0.3, tolerance: 0 });
+  // The areas take no taps, and their canvas lets every tap through to what's under it (Rogers Pass areas...; winter.js).
+  if (window.tfSkiTapThrough) window.tfSkiTapThrough(R, { under: true });
   const layer = L.layerGroup();
   const made = new Map();   // id -> its polygon: a pan only adds the ones coming into view and takes out the ones leaving
   const boxIn = (b, v) => b[0] <= v.getNorth() && b[2] >= v.getSouth() && b[1] <= v.getEast() && b[3] >= v.getWest();
   const make = (g) => L.polygon(g.s, { renderer: R, interactive: false, color: C.edge, weight: 1.3, opacity: 0.85, dashArray: "5 3", fillColor: C.fill, fillOpacity: 0.28, fill3d: true });
   function clear() { layer.clearLayers(); made.clear(); }
   let drawSeq = 0;
-  function draw() {
-    const want = on() && map.getZoom() >= MIN_Z;
-    if (!want) { if (map.hasLayer(layer)) map.removeLayer(layer); if (made.size) clear(); return; }
+  const want = () => on() && map.getZoom() >= MIN_Z;
+  function draw(again) {
     const seq = ++drawSeq;
+    if (!want()) { if (map.hasLayer(layer)) map.removeLayer(layer); if (made.size) clear(); return; }
     loadIndex().then(() => {
-      if (seq !== drawSeq || !on()) return;
+      if (seq !== drawSeq || !want()) return;
       const v = map.getBounds().pad(0.2);
       const ks = keysIn(v.getSouth(), v.getWest(), v.getNorth(), v.getEast());
       const missing = ks.filter((k) => !Array.isArray(sqs.get(k)));
-      if (missing.length) Promise.all(missing.map(square)).then(() => { if (seq === drawSeq) draw(); });
+      // Squares still coming are drawn when they're in; one that failed is asked once more on the next move, not in a loop.
+      if (missing.length && !again) Promise.all(missing.map(square)).then(() => { if (seq === drawSeq) draw(true); });
       if (!map.hasLayer(layer)) layer.addTo(map);
       const keep = new Set();
       for (const k of ks) for (const g of sqs.get(k) || []) {
@@ -109,7 +121,7 @@
   }
   map.on("moveend", () => { if (on() || made.size) draw(); });
   window.addEventListener("tf:ski-layers", () => { draw(); keyCheck(); });
-  window.addEventListener("tf:sport", () => setTimeout(() => { draw(); keyCheck(); }, 0));
+  window.addEventListener("tf:sport", () => setTimeout(() => { if (isSki()) loadIndex(); draw(); keyCheck(); }, 0));
 
   // ---------- the map key ----------
   // The glaciers drawn now: which sources and image years the Key's source line names.
@@ -164,7 +176,8 @@
     const z = g.z ? ` <span>${esc(`From ${fmtM(g.z[0])} to ${fmtM(g.z[1])} high.`)}</span>` : "";
     return `<p class="sk-glac" role="note"><span>On a glacier: crevasses possible</span>${g.n ? ` <b>${esc(g.n)}</b>` : ""}<small><span>Crevasses can be hidden under snow, and the snow over them can be thin.</span>${z} ${srcLine(g)}${reports(g, la, lo)}</small></p>`;
   }
-  const fmtM = (m) => (window.tfUnits && window.tfUnits.imp && window.tfUnits.imp() ? window.tfUnits.ele(m) : `${Math.round(m).toLocaleString()} m`);   // as winter.js
+  // Always "1,650 m" (scripts/i18n/rules.d/glaciers.js puts it in French), whatever the phone's language.
+  const fmtM = (m) => (window.tfUnits && window.tfUnits.imp && window.tfUnits.imp() ? window.tfUnits.ele(m) : `${Math.round(m).toLocaleString("en-US")} m`);
 
   // A route's points, and the middle of each piece (a long straight piece can cross a small glacier).
   function glaciersOn(lines) {
@@ -177,7 +190,9 @@
     return [...hit.values()];
   }
   const KINDS = new Set(["tour", "snowmobile", "other"]);
+  let selSeq = 0;   // only the route picked last writes its line (a slower answer for an earlier one is dropped)
   window.addEventListener("tf:ski-select", (e) => {
+    const seq = ++selSeq;
     const old = $("glLead"); if (old) old.remove();
     const r = e.detail && e.detail.item;
     if (!r || !KINDS.has(r.type) || !Array.isArray(r.lines) || !r.lines.length) return;
@@ -185,7 +200,7 @@
     for (const ln of r.lines) for (const [la, lo] of ln) { s = Math.min(s, la); n = Math.max(n, la); w = Math.min(w, lo); ea = Math.max(ea, lo); }
     loadIndex().then(() => Promise.all(keysIn(s, w, n, ea).map(square))).then(() => {
       const tag = $("skRcTag");
-      if (!tag || $("glLead")) return;
+      if (seq !== selSeq || !tag || $("glLead")) return;
       const gs = glaciersOn(r.lines);
       if (!gs.length) return;
       const names = [...new Set(gs.map((g) => g.n).filter(Boolean))];
@@ -201,6 +216,6 @@
   // An offline save's files for its box ([south, west, north, east], winter.js tfSkiOffline): the index and the squares in it.
   const files = (box) => ["data/glaciers/index", ...(index ? keysIn(box[0], box[1], box[2], box[3]).map((k) => `data/glaciers/${k}`) : [])];
   if (isSki()) loadIndex();   // small: the squares that have glaciers, so This spot and offline saves know them
-  window.tfGlaciers = { ensure, at, spotHtml, files, reload: () => { indexP = null; index = null; sqs.clear(); waits.clear(); clear(); draw(); } };
+  window.tfGlaciers = { ensure, at, spotHtml, files, reload: () => { gen++; indexP = null; index = null; sqs.clear(); waits.clear(); clear(); draw(); } };
   draw();
 })();

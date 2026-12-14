@@ -4909,7 +4909,8 @@ body:not(.sport-ski) details.legend.sk-key { display: none !important; }
   // the same functions, so the native card can never say anything else. ground(lat, lon) reads the terrain once;
   // html(lat, lon, s) writes the parts for the day shown now (again after a new day is picked).
   window.tfSkiAvySpot = {
-    ground: (lat, lon) => Promise.all([spotGround(lat, lon), window.tfGlaciers && window.tfGlaciers.ensure ? window.tfGlaciers.ensure(lat, lon).catch(() => null) : null]).then(([g]) => ({ g, cls: spotTerrain(g) })),
+    // (the glacier's square waits at most 1.2 s: on a weak signal the card comes without its glacier line rather than late)
+    ground: (lat, lon) => Promise.all([spotGround(lat, lon), window.tfGlaciers && window.tfGlaciers.ensure ? Promise.race([window.tfGlaciers.ensure(lat, lon).catch(() => null), new Promise((ok) => setTimeout(ok, 1200))]) : null]).then(([g]) => ({ g, cls: spotTerrain(g) })),
     html: (lat, lon, s) => ({ ground: spotStripeHtml(lat, lon, s.g) + (window.tfGlaciers && window.tfGlaciers.spotHtml ? window.tfGlaciers.spotHtml(lat, lon) : "") + spotGroundHtml(s.g, s.cls), avy: spotAvyHtml(lat, lon, s.g, s.cls) }),
   };
   // Japan's advisories and volcano levels came in (japan-snow.js): the cards that show them, again.
