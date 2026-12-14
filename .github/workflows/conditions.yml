@@ -143,6 +143,8 @@ jobs:
             fs.writeFileSync("capacitor.config.json", JSON.stringify(c, null, 2));
             fs.writeFileSync("www/offline.html", fs.readFileSync("www/offline.html", "utf8").replace("https://trailfinderapp.ca/", "http://localhost:8080/"));'
           npx cap sync android
+          # A tester's build number (versionCode 1 otherwise: the page then takes it for a build before 293).
+          export ANDROID_VERSION_CODE=$(GH_TOKEN="${{ github.token }}" bash "$GITHUB_WORKSPACE/scripts/ci/android-test-code.sh") && echo "Test build number: $ANDROID_VERSION_CODE"
           cd android && ./gradlew assembleDebug --no-daemon -q -Dorg.gradle.internal.repository.max.retries=6 -Dorg.gradle.internal.repository.initial.backoff=2000   # retries Maven Central's 429s with a pause (as android-app.yml)
       - name: Turn on the simulator's speed-up (KVM)
         run: |
