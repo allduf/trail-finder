@@ -4034,6 +4034,28 @@ async function androidFullCheck() {
     } catch (e) { problems.push(`build ${build}: ${String(e.message || e).split("\n")[0].slice(0, 160)}`); }
     await p.ctx.close().catch(() => {});
   }
+  // A slow answer is not an old build (Signal test, 2026-12-14, "Signal dropping in and out": on a cold start the App
+  // plugin answered after 2 s, the page took the build for an old one and opened the web 3D map). With the answer 4 s
+  // late, the 3D Skiing opens on at 3 s must wait (claim true), never go to the web 3D map.
+  for (const c of [{ slowInfo: 4000, label: "the App plugin answering 4 s late" }]) {
+    const p = await phone(), { page } = p;
+    try {
+      await p.ctx.addInitScript(appStandIn, { platform: "android", keys, admin: false, photos: "sharp", build: FIRST_ANDROID_FULL + 100, slowInfo: c.slowInfo });
+      await page.goto(SITE + "index.html", { waitUntil: "domcontentloaded", timeout: 60_000 });
+      await page.waitForFunction(() => !!(window.tfNative3d && window.tfNative && window.tfNative.full), null, { timeout: 30_000 });
+      await wait(2600);   // past the old 2 s from when native-map.js ran (tfNative3d appears with it)
+      const claim = await page.evaluate(() => window.tfNative3d.claim(true, () => {}));
+      if (claim === false) problems.push(`with ${c.label}, the page gave the 3D to the web 3D map at 3 s`);
+      await wait(2500);
+      if (!(await page.evaluate(() => window.tfNative.full()))) problems.push(`with ${c.label}, an Android build ${FIRST_ANDROID_FULL + 100} isn't treated as native 3D only`);
+      // Closed and opened again quickly (Signal test, PR 1289, 2026-12-14): the page loads again with the same slow answer.
+      await page.reload({ waitUntil: "domcontentloaded", timeout: 60_000 });
+      await page.waitForFunction(() => !!(window.tfNative3d && window.tfNative && window.tfNative.full), null, { timeout: 30_000 });
+      await wait(2600);
+      if ((await page.evaluate(() => window.tfNative3d.claim(true, () => {}))) === false) problems.push(`with ${c.label}, opened again quickly, the page gave the 3D to the web 3D map`);
+    } catch (e) { problems.push(`${c.label}: ${String(e.message || e).split("\n")[0].slice(0, 160)}`); }
+    await p.ctx.close().catch(() => {});
+  }
   results.push({ sport: "app", step: `Android builds ${FIRST_ANDROID_FULL}+ get native 3D, older ones the web 3D map`, ok: !problems.length, note: problems.join(" · "), shot: "" });
   console.log(`${problems.length ? "✗" : "✓"} App builds: Android builds ${FIRST_ANDROID_FULL}+ get native 3D, older ones the web 3D map${problems.length ? "\n    " + problems.join("\n    ") : ""}`);
 }
@@ -4281,12 +4303,19 @@ async function lateCrashCheck() {
   // records (AppHealth diags: MetricKit on iPhone, exit reasons on Android); each must reach the usage queue as
   // "Crash details" error lines of at most 120 characters, the long one in parts.
   {
-    const long = "EXC_BAD_ACCESS SIGSEGV · KERN_INVALID_ADDRESS at 0x10 · " + Array.from({ length: 6 }, (_, i) => `MapLibre+0x${(0x7a9f0 + i).toString(16)}`).join(" < ");
+    // Ten frames (alex 2026-12-14 8:31 PM: six MapLibre frames left out who asked MapLibre to draw), so up to 500 characters.
+    const long = "EXC_CRASH SIGKILL · <RBSTerminateContext| domain:10 code:0x8BADF00D explanation:scene-update watchdo · " + Array.from({ length: 10 }, (_, i) => `${i < 4 ? "MapLibre" : "FrontBoardServices"}+0x${(0x2a4eb0 + i).toString(16)}`).join(" < ") + " < UIKitCore+0x1a3c30aa4 < App+0x1025983dc < dyld+0x19f8ac524";
     const q = await run(120e3, { started: now - 1000, warnings: 0, lastWarning: 0, freeAtWarning: 0, lastCrash: now - 125e3, diags: [{ at: now - 125e3, text: long }] }, true);
     const lines = [...q.matchAll(/"k":"error","w":"(Crash details[^"]*)"/g)].map((m) => m[1]);
     if (!lines.length) problems.push("the phone's own crash record (health().diags) isn't sent");
     else if (lines.some((l) => l.length > 120)) problems.push("a crash details line is longer than the 120 characters the server keeps");
-    else if (lines.map((l) => l.replace(/^Crash details(?: \d+\/\d+)?: /, "")).join("") !== long.slice(0, 300)) problems.push(`the crash details parts don't add up to the record: ${lines.join(" | ")}`);
+    else if (lines.map((l) => l.replace(/^Crash details(?: \d+\/\d+)?: /, "")).join("") !== long.slice(0, 500)) problems.push(`the crash details parts don't add up to the record: ${lines.join(" | ")}`);
+    // The iPhone's record keeps the frame where each library starts (QuartzCore's frame clock, FrontBoardServices moving
+    // the app on or off screen), not only the first frames inside MapLibre, and up to ten of them.
+    const ah = (await readFile(join(root, APP_DIRS.ios, "AppHealth.swift"), "utf8").catch(() => "")).replace(/\/\/[^\n]*/g, "");
+    const pickBody = (ah.match(/static func pick\([\s\S]*?\n {4}\}/) || [""])[0];
+    if (!/topFrames\(c\.callStackTree\.jsonRepresentation\(\),\s*10\)/.test(ah)) problems.push("the iPhone crash record no longer keeps ten frames");
+    if (!/let changed = i == 0 \|\| all\[i - 1\]\.0 != f\.0/.test(pickBody) || !/if \(changed && !\(system && keptSystem\)\) \|\|/.test(pickBody)) problems.push("the iPhone crash record no longer keeps the first frame of each library (who started the work)");
     // With sharing off, the records stay on the phone (asked without diags) for when the person taps Share.
     await run(120e3, { started: now - 1000, lastCrash: now - 125e3, diags: [{ at: now - 125e3, text: long }] }, true, true);
     if (asks.some((o) => o && o.diags)) problems.push("the phone's crash records are asked for (and so dropped from the phone) while usage sharing is off");
@@ -4333,6 +4362,35 @@ async function lateCrashCheck() {
   if (!/"lastCrash"/.test(and)) problems.push("the Android app (AppHealth.java) no longer gives lastCrash");
   results.push({ sport: "app", step: "A crash reopened late is still reported", ok: !problems.length, note: problems.join(" · "), shot: "" });
   console.log(`${problems.length ? "✗" : "✓"} App builds: a crash reopened late is still reported${problems.length ? "\n    " + problems.join("\n    ") : ""}`);
+}
+// alex's iPhone, build 332, 2026-12-13 3:57 PM: the app was ended on leaving the screen (the phone's own record, sent by the
+// new crash details: 0x8BADF00D scene-update watchdog in -[MLNOfflineStorage pauseFileSource:] <
+// Thread<DatabaseFileSourceThread>::pause). MapLibre pauses its map store on the main thread when the app leaves the screen
+// and waits for the store's thread, which can be busy for seconds. The store must never be paused that way: the iPhone
+// removes MapLibre's background observers before any use of the store (MapMemory.store, the only way to it), and Android
+// never pauses (its FileSource starts in use and our code never takes a use away). Fails without the iPhone fix.
+async function storeNoPauseCheck() {
+  const problems = [], iosDir = join(root, APP_DIRS.ios), andDir = join(root, APP_DIRS.android);
+  const mem = (await readFile(join(iosDir, "MapMemory.swift"), "utf8").catch(() => "")).replace(/\/\/.*$/gm, "");
+  // The observer removed must be MapLibre's own map store (a let given MLNOfflineStorage.shared), and the store returns it.
+  const sv = (mem.match(/let\s+(\w+)\s*=\s*MLNOfflineStorage\.shared\b/) || [])[1] || "\\b(?!)";
+  if (!/static\s+var\s+store\s*:\s*MLNOfflineStorage\s*\{\s*unpaused\s*\}/.test(mem) || !new RegExp(`return\\s+${sv}\\s*\\n`).test(mem)) problems.push("MapMemory.store no longer hands out the map store whose pause was turned off (MapMemory.swift)");
+  for (const n of ["didEnterBackground", "willEnterForeground"]) if (!new RegExp(`removeObserver\\(\\s*${sv}\\s*,\\s*name:\\s*UIApplication\\.${n}Notification`).test(mem)) problems.push(`the iPhone app no longer removes MapLibre's ${n} observer from its map store (MapMemory.swift)`);
+  const plug = (await readFile(join(iosDir, "TrailMapPlugin.swift"), "utf8").catch(() => "")).replace(/\/\/.*$/gm, "");
+  const setUpAt = plug.search(/MapMemory\.(setUp\(\)|store)/), mapAt = plug.search(/MLNMapView\(/);
+  if (setUpAt < 0 || (mapAt >= 0 && setUpAt > mapAt)) problems.push("the iPhone map is built before MapMemory turns MapLibre's background pause off (TrailMapPlugin.swift)");
+  for (const f of (await readdir(iosDir)).filter((f) => f.endsWith(".swift") && f !== "MapMemory.swift")) {
+    const t = (await readFile(join(iosDir, f), "utf8")).replace(/\/\/.*$/gm, "");
+    if (/MLNOfflineStorage\.shared/.test(t)) problems.push(`${f} uses MLNOfflineStorage.shared directly: use MapMemory.store, so the background pause is off first`);
+  }
+  // Android: MapLibre's FileSource starts in use (its count is 1) and each MapView adds one while it shows, so the store
+  // never pauses there, as long as our own code never takes a use away (FileSource.deactivate).
+  for (const f of (await readdir(andDir)).filter((f) => f.endsWith(".java"))) {
+    const t = (await readFile(join(andDir, f), "utf8")).replace(/\/\/.*$/gm, "");
+    if (/FileSource\.getInstance\([^)]*\)\s*\.deactivate\(|\.deactivate\(\s*\)/.test(t)) problems.push(`${f} takes a use away from MapLibre's map store (FileSource.deactivate): it could pause on the main thread`);
+  }
+  results.push({ sport: "app", step: "Leaving the app never waits on the map store", ok: !problems.length, note: problems.join(" · "), shot: "" });
+  console.log(`${problems.length ? "✗" : "✓"} App builds: leaving the app never waits on the map store${problems.length ? "\n    " + problems.join("\n    ") : ""}`);
 }
 // alex's ski day at Whistler, 2026-12-05: the ride lost 101 min. The iPhone app (build 274) stopped in his pocket at about
 // 11:25 AM when the phone lost signal: the native map's "no signal" ground gave the hill shading one colour where this
@@ -4518,7 +4576,7 @@ async function usagePrivateCheck() {
 // In the page before its own scripts: Satellite picked before (in Skiing, the other sports and the Satellite button's
 // "back to"), Summer or Live for Skiing's 3D photos, and (platform) the app's stand-in.
 // window.__tm: what the page asked of TrailMap (opens), fail = open() refuses, fire(name, e) = an event from the app.
-function appStandIn({ platform, keys, admin, photos, build }) {
+function appStandIn({ platform, keys, admin, photos, build, slowInfo }) {
   try {
     localStorage.setItem("tf:sport", JSON.stringify("ski"));
     for (const k of ["basemapSki", "basemap4", "basemapPrev"]) localStorage.setItem("tf:" + k, JSON.stringify("sat"));
@@ -4573,7 +4631,7 @@ function appStandIn({ platform, keys, admin, photos, build }) {
   const App = new Proxy({}, { get: (_, k) => (k === "then" ? undefined
     : k === "addListener" ? (name, fn) => { if (name === "backButton" && typeof fn === "function") app.fns.push(fn); return ok({ remove() {} }); }
     : k === "minimizeApp" ? () => { app.minimized++; return ok(); }
-    : k === "getInfo" ? () => ok(build ? { build: String(build), version: "1.0" } : {}) : () => ok({})) });
+    : k === "getInfo" ? () => (slowInfo === Infinity ? new Promise(() => {}) : slowInfo > 0 ? new Promise((r) => setTimeout(() => r(build ? { build: String(build), version: "1.0" } : {}), slowInfo)) : ok(build ? { build: String(build), version: "1.0" } : {})) : () => ok({})) });
   // The launch screen: when the page hid it (window.__splash, ms from the page's start).
   const Splash = { hide: () => { if (window.__splash == null) window.__splash = performance.now(); return ok(); } };
   window.Capacitor = { isNativePlatform: () => true, getPlatform: () => platform, isPluginAvailable: (n) => n === "TrailMap",
@@ -6614,6 +6672,7 @@ await folderMapToggleCheck().catch((e) => results.push({ sport: "app", step: "A 
 await rideMapCheck().catch((e) => results.push({ sport: "app", step: "A saved ride's map opens the ride on the app's map", ok: false, note: String(e.message || e).slice(0, 200), shot: "" }));
 await findsCheck().catch((e) => results.push({ sport: "app", step: "Possible new trails check works when Overpass is busy", ok: false, note: String(e.message || e).slice(0, 200), shot: "" }));
 await alertsBoxCheck().catch((e) => results.push({ sport: "app", step: "Notifications: each sport counts its own, a new trail opens in Mountain biking", ok: false, note: String(e.message || e).slice(0, 200), shot: "" }));
+await storeNoPauseCheck().catch((e) => results.push({ sport: "app", step: "Leaving the app never waits on the map store", ok: false, note: String(e.message || e).slice(0, 200), shot: "" }));
 await rideSurvivesCheck().catch((e) => results.push({ sport: "app", step: "A ride keeps recording if the app closes (no-signal map crash)", ok: false, note: String(e.message || e).slice(0, 200), shot: "" }));
 await usagePrivateCheck().catch((e) => results.push({ sport: "app", step: "Usage holds nothing personal", ok: false, note: String(e.message || e).slice(0, 200), shot: "" }));
 await sentryPrivateCheck().catch((e) => results.push({ sport: "app", step: "Crash reports (Sentry) only after Share, nothing personal", ok: false, note: String(e.message || e).slice(0, 200), shot: "" }));

@@ -1,0 +1,1 @@
+iPhone: the app no longer closes by itself when you switch to another app while a map is open. ||| iPhone : l’appli ne se ferme plus d’elle-même quand vous passez à une autre appli pendant qu’une carte est ouverte.

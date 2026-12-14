@@ -12,6 +12,7 @@ if [ "$TF_LANG" = fr ]; then   # a phone set to French (Canada), as a Quebec tes
   sleep 15
 fi
 adb install -r android-app/android/app/build/outputs/apk/debug/app-debug.apk
+APP=$APP bash scripts/ci/android-build-check.sh || exit 1   # a tester's build number (293 and later), never versionCode 1
 # Location allowed, as after "Allow location"; notifications NOT allowed, so the phone's own prompt shows like on the iPhone.
 for p in ACCESS_FINE_LOCATION ACCESS_COARSE_LOCATION; do adb shell pm grant $APP android.permission.$p || true; done
 adb reverse tcp:8080 tcp:8080
