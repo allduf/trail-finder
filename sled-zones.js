@@ -12,6 +12,10 @@
 //    "double-check everywhere"), each checked against the regulation's own words: red while closed to snowmobiles
 //    (by the dates in w, minus the snowmobile exceptions in x), grey at other times of year, purple dashes where the
 //    regulation lets snowmobiles in only on some trails or corridors (k "part"). The box quotes the regulation.
+//  - BC's provincial parks, recreation areas and conservancies, and the national parks in BC (parks, from
+//    data/sled-parks.json; alex 2026-12-13 "check with all provincial and federal parks too"): magenta dashes. BC's park
+//    regulation lets a snowmobile in only where a sign allows or a park officer authorizes; a national park needs the
+//    superintendent's written permission. The box quotes the rule.
 // Tapping a spot opens a box that leads with the closure and its source, then any watershed there. A snowmobile
 // trail's card leads with the closure when the trail goes into a closed zone. Drawn on the flat map; the web 3D map
 // and native 3D copy the filled areas from it (map3d.js fill3d, native-map.js), so every device shows them.
@@ -39,10 +43,25 @@
   const PLAN = "https://catalogue.data.gov.bc.ca/dataset/5d859a89-f173-4006-82f9-16254de2c1fc";
   const CW = "https://catalogue.data.gov.bc.ca/dataset/bc57faf7-23e4-43fe-918a-e999936dbafa";
   const CW_INFO = "https://www2.gov.bc.ca/gov/content/environment/air-land-water/water/drinking-water/source-water/source-water-protection/community-watersheds";
-  const C = { closed: "#e03131", off: "#868e96", ws: "#0b7285", part: "#7048e8" };   // dark cyan: not the ski touring blue
+  const C = { closed: "#e03131", off: "#868e96", ws: "#0b7285", part: "#7048e8", park: "#c2255c" };   // dark cyan: not the ski touring blue
   const REG = "https://www.bclaws.gov.bc.ca/civix/document/id/complete/statreg/18_2024";
   const REG_MAPS = "https://www2.gov.bc.ca/gov/content/sports-culture/recreation/motor-vehicle-prohibitions/snowmobiling-in-bc/snowmobile-closures";
   const REG_NAME = "Wildlife Act, Motor Vehicle Prohibition Regulation (B.C. Reg. 18/2024)";
+  // Parks' own rules, word for word.
+  const PARK = {
+    url: "https://www.bclaws.gov.bc.ca/civix/document/id/complete/statreg/180_90_01",
+    name: "Park, Conservancy and Recreation Area Regulation (B.C. Reg. 180/90), section 24(3)",
+    words: "A person must not use or operate a snowmobile in a park, conservancy or recreation area except (a) in an area or on a trail as permitted by a sign or other device, or (b) as authorized by a park officer.",
+    rule: "Snowmobiles only in an area or on a trail a sign allows, or as a park officer authorizes.",
+    data: "https://catalogue.data.gov.bc.ca/dataset/1130248f-f1a3-4956-8b2e-38d29d3e4af7",
+  };
+  const NP = {
+    url: "https://laws-lois.justice.gc.ca/eng/regulations/C.R.C.,_c._1126/",
+    name: "National Parks Highway Traffic Regulations, section 41(1)",
+    rule: "An over-snow vehicle needs the park superintendent's written permission (Parks Canada).",
+    info: "https://parks.canada.ca/",
+  };
+  const PK_TYPE = { pp: "Provincial park", ra: "Recreation area", cons: "Conservancy", np: "National park" };
   // A regulation area's dates, as MMDD windows that can run over New Year.
   const mmdd = (d = new Date()) => (d.getMonth() + 1) * 100 + d.getDate();
   const inWin = (t, [a, b]) => (a <= b ? t >= a && t <= b : t >= a || t <= b);
@@ -51,13 +70,18 @@
   // Dec 1 to May 31, by the phone's calendar.
   const inEffect = (d = new Date()) => d.getMonth() === 11 || d.getMonth() <= 4;
 
-  let data = null, loading = null;
+  let data = null, loading = null, parks = null, parksP = null;
+  const getJson = (f) => { const v = window.tfVer && window.tfVer[f]; return fetch(`${f}${v ? `?v=${v}` : ""}`, { cache: "no-cache" }).then((r) => (r.ok ? r.json() : null)).catch(() => null); };
   function load() {
     if (data || loading) return loading || Promise.resolve(data);
-    const v = window.tfVer && window.tfVer["data/sled-zones.json"];
-    return (loading = fetch(`data/sled-zones.json${v ? `?v=${v}` : ""}`, { cache: "no-cache" }).then((r) => (r.ok ? r.json() : null)).catch(() => null)
+    // Parks come in their own file, asked at the same time; the closures draw as soon as theirs is in.
+    parksP = getJson("data/sled-parks.json").then((d) => { parks = d && Array.isArray(d.parks) ? d : { parks: [] }; if (data) { draw(); keyRender(); } });
+    return (loading = getJson("data/sled-zones.json")
       .then((d) => { data = d && (d.closed || d.ws || d.mv) ? d : { closed: [], ws: [], mv: [], err: 1 }; loading = null; draw(); keyRender(); return data; }));
   }
+  const pk = () => (parks && parks.parks) || [];
+  // Both files (a staging area's lead needs the parks too).
+  const loadAll = () => load().then(() => parksP).then(() => data);
 
   // ---------- where a spot is ----------
   const inRing = (la, lo, r) => {
@@ -69,7 +93,7 @@
     return c;
   };
   const inShape = (la, lo, x) => la >= x.b[0] && la <= x.b[2] && lo >= x.b[1] && lo <= x.b[3] && x.s.some((p) => inRing(la, lo, p[0]) && !p.slice(1).some((h) => inRing(la, lo, h)));
-  const at = (la, lo) => (data ? { closed: (data.closed || []).filter((x) => inShape(la, lo, x)), mv: (data.mv || []).filter((x) => inShape(la, lo, x)), ws: (data.ws || []).filter((x) => inShape(la, lo, x)) } : { closed: [], mv: [], ws: [] });
+  const at = (la, lo) => (data ? { closed: (data.closed || []).filter((x) => inShape(la, lo, x)), mv: (data.mv || []).filter((x) => inShape(la, lo, x)), pk: pk().filter((x) => inShape(la, lo, x)), ws: (data.ws || []).filter((x) => inShape(la, lo, x)) } : { closed: [], mv: [], pk: [], ws: [] });
 
   // ---------- drawing ----------
   // Each area's shapes are made once and kept (by id): a pan only adds the ones coming into view and takes out the ones
@@ -88,7 +112,15 @@
   const clStyle = (sel, now, part) => ({ color: sel ? "#ffe14d" : part ? C.part : now ? C.closed : C.off, weight: sel ? 3 : 2.2 });
   // The zone's name with the watersheds inside it, for its tooltip.
   const wsTip = (x) => (x.cw && x.cw.length ? `<br><span>${x.cw.length > 1 ? "Community watersheds in this zone:" : "Community watershed in this zone:"}</span> <span>${esc(x.cw.join(", "))}</span>` : "");
-  function make(x, ws, now) {
+  const pkTip = (x) => (x.t === "np" ? "over-snow vehicles need Parks Canada's written permission" : "snowmobiles only where a sign allows or a park officer authorizes");
+  function make(x, ws, now, park) {
+    if (park) {
+      const pg = L.polygon(x.s, { renderer: R, color: C.park, weight: 2, opacity: 0.9, dashArray: "8 5", fillColor: C.park, fillOpacity: 0.06, fill3d: true });
+      pg.once("add", () => pg.bringToBack());   // under the closures even when the parks file comes in after theirs
+      pg.bindTooltip(`<span>${esc(x.n)}: ${pkTip(x)}</span>`, { sticky: true });
+      pg.on("click", tap);
+      return [pg];
+    }
     if (ws) {
       const fill = L.polygon(x.s, { renderer: R, interactive: false, stroke: false, fillColor: C.ws, fillOpacity: 0.1, fill3d: true });
       const edge = L.polyline(x.s.map((p) => p[0]), { renderer: RE, ...wsStyle(false), opacity: 0.9, dashArray: "6 5" });
@@ -114,12 +146,13 @@
     if (madeFor !== season) { clear(); madeFor = season; }
     const keep = new Set();
     // Closures first, watersheds after: their edges draw on top (the 3D maps copy the layers in this order).
-    for (const [list, ws] of [[data.mv || [], false], [data.closed || [], false], [data.ws || [], true]]) for (const x of list) {
+    // Parks under the closures (a closure inside a park shows on top of it).
+    for (const [list, ws, park] of [[pk(), false, true], [data.mv || [], false], [data.closed || [], false], [data.ws || [], true]]) for (const x of list) {
       if (!boxIn(x.b, v)) continue;
       keep.add(x.id);
-      if (!made.has(x.id)) { const ls = make(x, ws, now); ls.forEach((l) => layer.addLayer(l)); made.set(x.id, { ls, ws, sel: false }); }
+      if (!made.has(x.id)) { const ls = make(x, ws, now, park); ls.forEach((l) => layer.addLayer(l)); made.set(x.id, { ls, ws, sel: false }); }
       const m = made.get(x.id), sel = picked === x.id;
-      if (m.sel !== sel) { m.sel = sel; m.ls[m.ls.length - 1].setStyle(ws ? wsStyle(sel) : clStyle(sel, isNow(x, now), x.k === "part")); }
+      if (m.sel !== sel) { m.sel = sel; m.ls[m.ls.length - 1].setStyle(park ? { color: sel ? "#ffe14d" : C.park, weight: sel ? 3 : 2 } : ws ? wsStyle(sel) : clStyle(sel, isNow(x, now), x.k === "part")); }
     }
     for (const [id, m] of made) if (!keep.has(id)) { m.ls.forEach((l) => layer.removeLayer(l)); made.delete(id); }
   }
@@ -128,7 +161,7 @@
   // What the Key needs lines for in view: closed now, closed at other times, limits only, watersheds.
   function keyHas(v) {
     const now = inEffect(), cl = [...(data.closed || []), ...(data.mv || [])].filter((x) => boxIn(x.b, v));
-    return [cl.some((x) => !x.k && isNow(x, now)), cl.some((x) => !x.k && !isNow(x, now)), cl.some((x) => x.k === "part"), (data.ws || []).some((x) => boxIn(x.b, v))];
+    return [cl.some((x) => !x.k && isNow(x, now)), cl.some((x) => !x.k && !isNow(x, now)), cl.some((x) => x.k === "part"), (data.ws || []).some((x) => boxIn(x.b, v)), pk().some((x) => boxIn(x.b, v))];
   }
   map.on("moveend", () => {
     if (on()) draw(); else if (made.size) draw();
@@ -141,13 +174,15 @@
   const keyRender = () => { if (window.tfSkiKeyRender) window.tfSkiKeyRender(); };
   (window.tfSkiKeyExtra = window.tfSkiKeyExtra || []).push(() => {
     if (!on() || !data || map.getZoom() < MIN_Z) return "";
-    const [cn, co, cp, ws] = keyHas(map.getBounds());
+    const [cn, co, cp, ws, pa] = keyHas(map.getBounds());
     const area = (c, a, t, dash) => `<li><span class="sk-kic"><i class="uh-karea" style="background:color-mix(in srgb, ${c} ${a}%, transparent);border:2px ${dash ? "dashed" : "solid"} ${c}"></i></span>${t}</li>`;
     return (cn ? area(C.closed, 30, "Closed to snowmobiles now") : "")
       + (co ? area(C.off, 10, "Closed to snowmobiles at other times of year", true) : "")
       + (cp ? area(C.part, 8, "Snowmobiles only on the trails or corridors a regulation allows", true) : "")
+      + (pa ? area(C.park, 8, "Park: snowmobiles only where its rules allow", true) : "")
       + (ws ? area(C.ws, 10, "Community watershed (drinking water source)", true) : "")
-      + (cn || co || cp || ws ? `<li class="lg-note" style="list-style:none">Closures and watersheds: BC Data Catalogue and BC Laws${data.builtAt ? `, read ${esc(readOn(data.builtAt))}` : ""}</li>` : "");
+      + (cn || co || cp || ws ? `<li class="lg-note" style="list-style:none">Closures and watersheds: BC Data Catalogue and BC Laws${data.builtAt ? `, read ${esc(readOn(data.builtAt))}` : ""}</li>` : "")
+      + (pa ? `<li class="lg-note" style="list-style:none">Parks: BC Data Catalogue, BC Laws and Justice Laws${parks && parks.parksAt ? `, read ${esc(readOn(parks.parksAt))}` : ""}</li>` : "");
   });
 
   // ---------- the box ----------
@@ -194,6 +229,17 @@ dialog.sz-dlg blockquote.sz-q { margin: 4px 0 8px; padding: 6px 10px; border-lef
       <dl>${many ? `<dt>${names.length > 1 ? "Areas" : "Area"}</dt><dd>${esc(x.g ? `${x.g}: ${names.join(", ")}` : names.join(", "))}</dd>` : x.g ? `<dt>Region</dt><dd>${esc(x.g)}</dd>` : ""}<dt>Under</dt><dd><span>Motor Vehicle Prohibition Regulation, Schedule</span> ${esc(x.sch)}</dd></dl>
       ${words ? `<p class="uh-rule"><span>${part ? "The regulation lets snowmobiles in only as its words and map say:" : "The regulation's words:"}</span></p><blockquote class="sz-q" lang="en">${esc(words)}</blockquote>` : ""}`;
   }
+  // One block per kind of rule (BC's parks together, national parks together), each park named once (no doubles where
+  // two parks' simplified outlines overlap at a shared border).
+  const pkGroups = (list, many) => [list.filter((x) => x.t !== "np"), list.filter((x) => x.t === "np")].filter((g) => g.length)
+    .map((g) => pkHtml(g.length > 1 ? Object.assign({}, g[0], { n: g.map((x) => x.n).join(", "), multi: true }) : g[0], many || g.length > 1)).join("");
+  function pkHtml(x, many) {
+    const np = x.t === "np";
+    // The rule once: BC's in the regulation's own words, the national parks' in one line (its source under "Under").
+    return `<div class="uh-state" style="--c:${C.park}"><i></i><div><small class="uh-who">${np ? "Parks Canada" : "BC Parks"}</small><b>${np ? "Over-snow vehicles only with written permission" : "Snowmobiles only where a sign allows"}</b>${np ? `<small>${esc(NP.rule)}</small>` : ""}</div></div>
+      <dl>${many ? `<dt>${x.multi ? "Parks" : "Park"}</dt><dd>${esc(x.n)}</dd>${x.multi ? "" : `<dt>Type</dt><dd>${esc(PK_TYPE[x.t] || "Park")}</dd>`}` : ""}<dt>Under</dt><dd>${esc(np ? NP.name : PARK.name)}</dd></dl>
+      ${np ? "" : `<p class="uh-rule"><span>The regulation's words:</span></p><blockquote class="sz-q" lang="en">${esc(PARK.words)}</blockquote>`}`;
+  }
   // Whole sentences, each with its French (scripts/i18n/rules.d/sled-zones.js).
   const wsLine = (x, titled) => {
     const src = x.src ? ` (${esc(x.src)})` : "";
@@ -207,10 +253,10 @@ dialog.sz-dlg blockquote.sz-q { margin: 4px 0 8px; padding: 6px 10px; border-lef
   }
   function openBox(la, lo) {
     const h = at(la, lo);
-    if (!h.closed.length && !h.mv.length && !h.ws.length) return;
+    if (!h.closed.length && !h.mv.length && !h.pk.length && !h.ws.length) return;
     // Closed today first, then the rest.
     h.mv.sort((a, b) => isNow(b) - isNow(a));
-    const now = inEffect(), first = h.closed[0] || h.mv[0] || h.ws[0];
+    const now = inEffect(), first = h.closed[0] || h.mv[0] || h.pk[0] || h.ws[0];
     wsShown = new Set(h.ws.map((x) => x.n));
     picked = first.id;
     // The title names the area when there is one of its kind; several get a plain title and each its own name (names once).
@@ -219,17 +265,22 @@ dialog.sz-dlg blockquote.sz-q { margin: 4px 0 8px; padding: 6px 10px; border-lef
     for (const x of h.mv) { const k = [x.r, x.k || "", isNow(x), JSON.stringify(x.w), JSON.stringify(x.x), x.g].join("|"); if (!groups.has(k)) groups.set(k, [x, []]); groups.get(k)[1].push(x.n); }
     const mvGroups = [...groups.values()];
     const nc = h.closed.length + mvGroups.length, one = h.closed[0] || h.mv[0];
-    const title = nc === 1 ? (h.closed.length ? one.n : mvGroups[0][1].length > 1 ? mvGroups[0][1].join(", ") : one.n) : nc > 1 ? "No-snowmobile zones" : h.ws.length === 1 ? first.n : "Community watersheds";
+    const np = h.pk.length, pkOnly = !nc && np;
+    const title = nc === 1 && !np ? (h.closed.length ? one.n : mvGroups[0][1].length > 1 ? mvGroups[0][1].join(", ") : one.n) : nc > 1 && !np ? "No-snowmobile zones" : nc && np ? "Closures and parks" : pkOnly ? (np === 1 ? h.pk[0].n : "Parks") : h.ws.length === 1 ? first.n : "Community watersheds";
     dlg.innerHTML = `<button type="button" class="uh-x" aria-label="Close">✕</button>
       <h2>${esc(title)}</h2>
-      ${nc ? `<p class="uh-sub">${esc(nc > 1 ? "Provincial closures" : !h.mv.length ? "No-snowmobile zone" : h.mv[0].k === "part" ? "Snowmobile limits" : isNow(h.mv[0]) ? "No-snowmobile zone" : "Seasonal closure")}</p>` : ""}
-      ${h.closed.map((x) => closedHtml(x, now, nc > 1)).join("")}
-      ${mvGroups.map(([x, names]) => mvHtml(x, nc > 1, names)).join("")}
-      ${nc && h.ws.length ? `<h3 class="sz-h">Also here</h3>` : ""}
-      ${h.ws.map((x) => wsHtml(x, !nc && h.ws.length === 1)).join("")}
-      <p class="uh-foot">${h.closed.length ? `<span>Closure: ${esc(ORDER.name)}.</span> <span>Zone outline from the Sea to Sky plan's map in the BC Data Catalogue${data.closedAt ? `, read ${esc(readOn(data.closedAt))}` : ""}.</span> ` : ""}${h.mv.length ? `<span>Closure: ${esc(REG_NAME)}, BC Laws${data.mvAt ? `, read ${esc(readOn(data.mvAt))}` : ""}.</span> <span>Area outline from the BC Data Catalogue (Motor Vehicle Prohibition Regulation areas).</span> <span>The regulation lists other exceptions (highways, trapping, some commercial use).</span> ` : ""}${h.ws.length ? `<span>Watershed outline from the BC Data Catalogue (Community Watersheds)${data.wsAt ? `, read ${esc(readOn(data.wsAt))}` : ""}.</span> ` : ""}<span>Outlines are simplified and can be off by tens of metres: the official maps and the signs on the ground are the reference.</span><br>${[
+      ${nc && !np ? `<p class="uh-sub">${esc(nc > 1 ? "Provincial closures" : !h.mv.length ? "No-snowmobile zone" : h.mv[0].k === "part" ? "Snowmobile limits" : isNow(h.mv[0]) ? "No-snowmobile zone" : "Seasonal closure")}</p>` : pkOnly ? `<p class="uh-sub">${esc(np === 1 ? PK_TYPE[h.pk[0].t] || "Park" : "Park rules for snowmobiles")}</p>` : ""}
+      ${h.closed.map((x) => closedHtml(x, now, nc + np > 1)).join("")}
+      ${mvGroups.map(([x, names]) => mvHtml(x, nc + np > 1, names)).join("")}
+      ${pkGroups(h.pk, nc + np > 1)}
+      ${(nc || np) && h.ws.length ? `<h3 class="sz-h">Also here</h3>` : ""}
+      ${h.ws.map((x) => wsHtml(x, !nc && !np && h.ws.length === 1)).join("")}
+      <p class="uh-foot">${h.closed.length ? `<span>Closure: ${esc(ORDER.name)}.</span> <span>Zone outline from the Sea to Sky plan's map in the BC Data Catalogue${data.closedAt ? `, read ${esc(readOn(data.closedAt))}` : ""}.</span> ` : ""}${h.mv.length ? `<span>Closure: ${esc(REG_NAME)}, BC Laws${data.mvAt ? `, read ${esc(readOn(data.mvAt))}` : ""}.</span> <span>Area outline from the BC Data Catalogue (Motor Vehicle Prohibition Regulation areas).</span> <span>The regulation lists other exceptions (highways, trapping, some commercial use).</span> ` : ""}${np ? `<span>Park outlines from the BC Data Catalogue${parks && parks.parksAt ? `, read ${esc(readOn(parks.parksAt))}` : ""}.</span> ` : ""}${h.ws.length ? `<span>Watershed outline from the BC Data Catalogue (Community Watersheds)${data.wsAt ? `, read ${esc(readOn(data.wsAt))}` : ""}.</span> ` : ""}<span>Outlines are simplified and can be off by tens of metres: the official maps and the signs on the ground are the reference.</span><br>${[
         ...(h.closed.length ? [linkA(ORDER.url, "The order and its maps"), linkA(PLAN, "Sea to Sky plan zones")] : []),
         ...(h.mv.length ? [linkA(REG, "The regulation"), linkA(REG_MAPS, "Snowmobile closure maps")] : []),
+        ...(h.pk.some((x) => x.t !== "np") ? [linkA(PARK.url, "The park regulation")] : []),
+        ...(h.pk.length ? [linkA(PARK.data, "Park data")] : []),
+        ...(h.pk.some((x) => x.t === "np") ? [linkA(NP.url, "The national park regulation")] : []),
         ...(h.ws.length ? [linkA(CW_INFO, "About community watersheds"), linkA(CW, "Watershed data")] : [])].join(" · ")}</p>`;
     dlg.querySelector(".uh-x").onclick = () => dlg.close();
     if (!dlg.open) dlg.showModal();
@@ -259,14 +310,30 @@ dialog.sz-dlg blockquote.sz-q { margin: 4px 0 8px; padding: 6px 10px; border-lef
     }
     return [...hit.values()];
   }
+  function parksOn(lines) {
+    const hit = new Map();
+    for (const ln of lines || []) for (let i = 0; i < ln.length; i++) { const p = ln[i], q = ln[i + 1] || p; for (const x of pk()) if (!hit.has(x.id) && segIn(p, q, x)) hit.set(x.id, x); }
+    return [...hit.values()];
+  }
   window.addEventListener("tf:ski-select", (e) => {
     const old = $("szLead"); if (old) old.remove();
     const r = e.detail && e.detail.item;
     if (!r || r.type !== "snowmobile" || !r.lines) return;
-    load().then(() => {
+    loadAll().then(() => {
       const tag = $("skRcTag");
       if (!tag || $("szLead") || !data) return;
       let z = zonesOn(r.lines);
+      const pz = parksOn(r.lines);
+      // A park's rule and source (closed-lead rule), never called a closure; under a closure line when there is one too.
+      const pp = pz.filter((x) => x.t !== "np"), nps = pz.filter((x) => x.t === "np");
+      const pkNote = `${pp.length ? ` <span>${esc(PARK.rule)}</span> <span>Source: ${esc(PARK.name)}.</span> ${linkA(PARK.url, "The park regulation")}` : ""}${nps.length ? ` <span>${esc(NP.rule)}</span> <span>Source: ${esc(NP.name)}.</span>` : ""}`;
+      if (!z.length && pz.length) {
+        const el = document.createElement("p");
+        el.id = "szLead"; el.className = "sk-wbst closed sz-lead"; el.setAttribute("role", "note");
+        el.innerHTML = `<span>Goes into a park</span> <b>${esc(pz.map((x) => x.n).join(", "))}</b><small class="sk-note">${pkNote}</small>`;
+        tag.after(el);
+        return;
+      }
       if (!z.length) return;
       // Only zones closed today are named when there are any; otherwise all, said to be not in effect today.
       const now = inEffect(), zt = z.filter((x) => isNow(x, now)), today = zt.length > 0;
@@ -274,7 +341,7 @@ dialog.sz-dlg blockquote.sz-q { margin: 4px 0 8px; padding: 6px 10px; border-lef
       const s2s = z.filter((x) => !x.sch), mv = z.filter((x) => x.sch);
       const el = document.createElement("p");
       el.id = "szLead"; el.className = "sk-wbst closed sz-lead"; el.setAttribute("role", "note");
-      el.innerHTML = `<span>${today ? "Goes into a no-snowmobile zone" : "Goes into a no-snowmobile zone (not in effect today)"}</span> <b>${esc(z.map((x) => x.n).join(", "))}</b><small class="sk-note">${s2s.length ? ` <span>${esc(ORDER.rule)}</span> <span>Source: ${esc(ORDER.name)}.</span> ${linkA(ORDER.url, "The order")}` : ""}${mv.length ? ` <span>Source: ${esc(REG_NAME)}.</span> ${linkA(REG, "The regulation")}` : ""}</small>`;
+      el.innerHTML = `<span>${today ? "Goes into a no-snowmobile zone" : "Goes into a no-snowmobile zone (not in effect today)"}</span> <b>${esc(z.map((x) => x.n).join(", "))}</b><small class="sk-note">${s2s.length ? ` <span>${esc(ORDER.rule)}</span> <span>Source: ${esc(ORDER.name)}.</span> ${linkA(ORDER.url, "The order")}` : ""}${mv.length ? ` <span>Source: ${esc(REG_NAME)}.</span> ${linkA(REG, "The regulation")}` : ""}${pz.length ? ` <span>Also goes into a park:</span> <b>${esc(pz.map((x) => x.n).join(", "))}</b>${pkNote}` : ""}</small>`;
       tag.after(el);
     });
   });
@@ -287,8 +354,9 @@ dialog.sz-dlg blockquote.sz-q { margin: 4px 0 8px; padding: 6px 10px; border-lef
     return [
       ...(now ? h.closed.map((x) => ({ n: x.n, rule: ORDER.rule, src: ORDER.name })) : []),
       ...h.mv.filter((x) => !x.k && isNow(x)).map((x) => ({ n: x.g ? `${x.g}: ${x.n}` : x.n, rule: "Closed to snowmobiles now, except where the regulation allows (its words and map are in the zone's box on the map).", src: REG_NAME })),
+      ...h.pk.map((x) => ({ n: x.n, park: true, rule: x.t === "np" ? NP.rule : PARK.rule, src: x.t === "np" ? NP.name : PARK.name })),
     ];
   }
-  window.tfSledZones = { load, reload: () => { data = null; loading = null; return load(); }, at, closedAt, inEffect, open: openBox, data: () => data };   // reload: the phone test's stand-in data
+  window.tfSledZones = { load, loadAll, reload: () => { data = null; loading = null; parks = null; return load(); }, at, closedAt, inEffect, open: openBox, data: () => data, ready: () => !!(data && parks) };   // reload: the phone test's stand-in data
   draw();
 })();
