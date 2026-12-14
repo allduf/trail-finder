@@ -393,10 +393,10 @@ final class TrailMapScreen extends FrameLayout {
             // New ground fills in over a few frames instead of all in one (which can stall a frame while turning).
             map.setTerrainLoadMode(TerrainLoadMode.BALANCED);
             map.setCenterClampedToGround(true);
-            // Fewer, coarser squares far from the camera once tilted past 40°, as TrailMapPlugin.swift (the 3D freeze
+            // Fewer, coarser squares far from the camera once tilted past 20°, as TrailMapPlugin.swift (the 3D freeze
             // zooming in, alex's iPhone build 348, 2026-12-14: same MapLibre code here).
-            map.setTileLodPitchThreshold(Math.toRadians(40));
-            map.setTileLodMinRadius(2);
+            map.setTileLodPitchThreshold(Math.toRadians(20));
+            map.setTileLodMinRadius(3);
             map.setTileLodScale(1.5);
         } else {
             map.getUiSettings().setTiltGesturesEnabled(false);
