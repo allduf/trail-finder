@@ -363,7 +363,8 @@ const tapMarker = (title) => jsq(`(() => { let hit = null; window.tfLeaflet.each
   await jsq(`(() => { const s = document.createElement("style"); s.textContent = "*, *::before, *::after { transition: none !important; animation: none !important; caret-color: transparent !important; }"; document.head.append(s); return 1; })()`);
   if (PART === "fly") {
     await jsq(`(() => { const s = document.createElement("style"); s.id = "__clean"; s.textContent = "body > *:not(#map) { visibility: hidden !important; } #map .leaflet-control-container { visibility: hidden !important; }"; document.head.append(s); return 1; })()`);
-    // alex 2026-12-14: the camera stays at one height above sea level (4,000 m; his own recorded path and angles: down the
+    // alex 2026-12-14: the screen's centre follows the valley floor (Hwy 99, then the Brandywine trail), the camera stays
+    // at one height above sea level (4,000 m; his own recorded path: down the
     // valley from Cheakamus, past the staging area, then up to the Brandywine bowls, the riding zone, at the end), and
     // facing forward. The native camera has no height setting (its centre sits on the ground), so scripts/film/flycam.json
     // (worked out from the same elevation tiles as the map) gives, for every frame, the spot where the 25-degree-down view
@@ -401,7 +402,8 @@ const tapMarker = (title) => jsq(`(() => { let hit = null; window.tfLeaflet.each
   await scrollToEl("#sb-pmsc .sb-z", 160, 20); mark("groom"); await hold(8); await rectMark("groom", "#sb-pmsc .sb-z");
   await closeAll("club"); await click("#tabbar [data-nav=map]"); await sleep(2500); await snap();
   // 6. Sled trails with the forest roads under them.
-  await move("to_roads", { lat: 50.064, lon: -123.125, zoom: 13.8, bearing: -10 }, 24); await hold(8, 500); mark("roads");
+  // alex 2026-12-14: look up the trail toward the alpine (the riders here are mountain riders going to the alpine).
+  await move("to_roads", { lat: 50.064, lon: -123.135, zoom: 13.2, bearing: -75 }, 30); await hold(8, 500); mark("roads");
   // 7. A closed zone.
   await move("to_zone", { lat: ZONE[0], lon: ZONE[1], zoom: 12.8, bearing: -25 }, 24); await hold(3, 500);
   await centerTap("zone");
@@ -416,16 +418,13 @@ const tapMarker = (title) => jsq(`(() => { let hit = null; window.tfLeaflet.each
   await sleep(2500); await snap(); mark("park_box"); await hold(10);
   log("park box: " + (await DLG()));
   await closeAll("park"); await sleep(1500); await snap();
-  // 9. The club's webcams: 4 Corners, then the Brandywine Bowl (its button in the same box).
-  await move("to_cam", { lat: 50.06868, lon: -123.16091, zoom: 14.2, bearing: -25 }, 24); await hold(3, 500);
+  // 9. The club's webcam in the Brandywine Bowl (alex 2026-12-14: the bowl's cam, up in the riding zone).
+  await move("to_cam", { lat: 50.08987, lon: -123.18129, zoom: 14.0, bearing: -60 }, 30); await hold(3, 500);
   await centerTap("cam");
-  log("cam: " + (await jsq(`window.tfWebcams ? window.tfWebcams.open("pmsc-4-corners").then(() => 1) : "no tfWebcams"`, "no answer")));
-  await sleep(8000); await snap(); mark("cam1"); await hold(10);
+  log("cam: " + (await jsq(`window.tfWebcams ? window.tfWebcams.open("pmsc-brandywine-bowl").then(() => 1) : "no tfWebcams"`, "no answer")));
+  await sleep(8000); await snap(); mark("cam1"); await hold(12);
   log("cam1 box: " + (await DLG()));
   await jsq(`(() => { const im = document.querySelector("dialog[open] img"); return im ? { src: im.src.slice(0, 120), ok: im.complete && im.naturalWidth > 0 } : null; })()`).then((r) => log("cam1 picture: " + JSON.stringify(r)));
-  const chip = await jsq(`(() => { const d = [...document.querySelectorAll("dialog[open]")].pop(); if (!d) return null; const b = [...d.querySelectorAll("button")].find((x) => x.textContent.trim() === "Brandywine Bowl"); if (!b) return null; b.id = "__bowl"; return 1; })()`, null);
-  if (chip) { await ptap("#__bowl", 7000, "bowl"); mark("cam2"); await hold(10); log("cam2 box: " + (await DLG())); }
-  else log("no Brandywine Bowl button");
   await closeAll("cams"); await sleep(1500); await snap();
   // 10. Avalanche Canada's forecast in the Ski tab.
   await ptap("#tabbar [data-nav=ski]", 3000, "ski_tab2"); await scrollToEl("#avCard", 110, 16); mark("avy"); await hold(12);
