@@ -5040,6 +5040,8 @@ body:not(.sport-ski) details.legend.sk-key { display: none !important; }
   // The card keeps the nearest clubs on top as the map moves (only redrawn when the order changes).
   map.on("moveend", () => {
     const card = $("sbCard");
+    // A tapped staging area shows alone only while its pin is on screen: moved away, the club lists all its areas again.
+    if (areaOn && sport === "ski" && !map.getBounds().contains([areaOn.lat, areaOn.lon])) { areaOn = null; drawClubs(); if (card && !card.hidden) renderClubs(); return; }
     // (not while the person has a fold open: the redraw would close it and lose their place)
     if (sport !== "ski" || !shown.has("club") || !clubs || !clubs.length || !card || card.hidden || !card.open || card.querySelector("#sbBody details[open]")) return;
     if (clubKey() !== clubOrder) renderClubs();

@@ -25,7 +25,7 @@ const GENERIC = new Set(["staging", "parking", "trailhead", "upper", "lower", "m
 const areaKey = (n) => (String(n).toLowerCase().match(/[a-z]{4,}/g) || []).find((w) => !GENERIC.has(w)) || "";
 for (const c of J("snowmobile-clubs.json").clubs || []) {
   const txt = JSON.stringify({ ...c, areas: (c.areas || []).map(({ approx, ...a }) => a) });
-  for (const re of [/pin placed/i, /\bpin (?:and trail )?from\b/i, /allowed to read/i, /\bapprox/i]) {
+  for (const re of [/pin placed/i, /placed roughly/i, /\bpin (?:and trail )?from\b/i, /allowed to read/i]) {
     if (re.test(txt)) textBad.push(`${c.id}: "${(txt.match(re) || [""])[0]}" in the card's text`);
   }
   const areas = c.areas || [];
