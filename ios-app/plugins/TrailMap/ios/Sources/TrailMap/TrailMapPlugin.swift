@@ -302,6 +302,8 @@ final class TrailMapScreen: UIViewController, MLNMapViewDelegate, UIGestureRecog
         return false
         #endif
     }
+    private var listsObs: NSObjectProtocol?   // WinterTiles.changed (fresh photo lists after the kept ones)
+    deinit { if let o = listsObs { NotificationCenter.default.removeObserver(o) } }
     private var waitWinter = false   // Skiing's Winter asked for but its lists still coming: not ready on Satellite
     // False from the moment a new map style is asked for until it has loaded. Meanwhile MapLibre swaps the old layers
     // out from under their objects, so a feature touching the style then can crash the app (alex's crash 2026-11-21:
@@ -344,7 +346,14 @@ final class TrailMapScreen: UIViewController, MLNMapViewDelegate, UIGestureRecog
         super.init(nibName: nil, bundle: nil)
         // Skiing: the photo lists kept from the last time, read now, so Winter is asked for from the start (WinterTiles
         // loadQuick: a cold start waited 2-3 s for them over the network, Sentry 2026-12-14).
-        if ski { WinterTiles.shared.loadQuick { _ in } }
+        if ski {
+            WinterTiles.shared.loadQuick { _ in }
+            // Fresh lists unlike the kept ones: Winter's style again, so new or moved squares come from their right site.
+            listsObs = NotificationCenter.default.addObserver(forName: WinterTiles.changed, object: nil, queue: .main) { [weak self] _ in
+                guard let self = self, !self.left, self.base == "winter", self.styleReady else { return }
+                self.showStyle()
+            }
+        }
         waitWinter = self.base == "winter" && !WinterTiles.shared.ready
         if threeD { WinterTiles.shared.install() }   // the photo address rewriter (Winter photos, late-summer mountains)
         // Names and dots near the camera stay near their size (NativeNearNames.swift). Before the map is made, as MapLibre

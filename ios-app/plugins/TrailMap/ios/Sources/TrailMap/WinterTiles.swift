@@ -186,17 +186,20 @@ final class WinterTiles: NSObject {
             // The two photo lists are needed; a missing sharpened list only leaves those photos out.
             let ok = got[0] != nil || got[1] != nil
             self.lock.lock()
-            if ok { self.apply(got, stale: kept) }
+            let wasKept = self.loaded && self.stale
+            let moved = ok && self.apply(got, stale: kept) && wasKept
             let calls = self.waiting
             self.waiting = []
             self.lock.unlock()
             calls.forEach { $0(ok) }
+            if moved { NotificationCenter.default.post(name: Self.changed, object: nil) }
         }
     }
 
     // The lists into the squares the rewriter reads (called with the lock held). A second load (the first came from the
     // kept copy) starts over.
-    private func apply(_ got: [[[Int]]?], stale old: Bool) {
+    @discardableResult private func apply(_ got: [[[Int]]?], stale old: Bool) -> Bool {
+        let was = (have, sharpWest, sharpCa, sharpR2)
         have = [:]
         some = [:]
         for (site, list) in [got[0] ?? [], got[1] ?? []].enumerated() {
@@ -218,7 +221,11 @@ final class WinterTiles: NSObject {
         sharpR2 = Set((got[4] ?? []).filter { $0.count == 2 }.map { $0[0] * 4096 + $0[1] })
         loaded = true
         stale = old
+        return was.0 != have || was.1 != sharpWest || was.2 != sharpCa || was.3 != sharpR2
     }
+    // Fresh lists that differ from the kept ones drawn at start: open Winter maps load their style again, so squares added
+    // or moved since come from their right site (TrailMapScreen listens).
+    static let changed = Notification.Name("tfWinterListsChanged")
 
     // For the map: Winter shows at once from the lists kept from the last time (each ~2-20 KB, read from the phone in a
     // few ms) while the fresh ones come and replace them. Skiing's native map waited for all five lists from four sites
@@ -234,15 +241,22 @@ final class WinterTiles: NSObject {
         load(done)
     }
     // true once lists are in memory, from the kept copy if none were yet.
+    // A first load still under way (nothing kept before it): false, so the caller waits for it (its files are being
+    // written one by one). Files are read outside the lock (the tile rewriter takes it for every download).
     @discardableResult func useKept() -> Bool {
         lock.lock()
-        defer { lock.unlock() }
-        if loaded { return true }
+        let skip = loaded || !waiting.isEmpty, had = loaded
+        lock.unlock()
+        if skip { return had }
         let got: [[[Int]]?] = Self.lists.indices.map { i in
             guard let f = Self.kept(i), let d = try? Data(contentsOf: f) else { return nil }
             return (try? JSONSerialization.jsonObject(with: d)) as? [[Int]]
         }
         guard got[0] != nil || got[1] != nil else { return false }
+        lock.lock()
+        defer { lock.unlock() }
+        if loaded { return true }
+        if !waiting.isEmpty { return false }
         apply(got, stale: true)
         return true
     }

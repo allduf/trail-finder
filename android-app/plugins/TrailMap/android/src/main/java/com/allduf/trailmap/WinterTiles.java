@@ -231,8 +231,10 @@ final class WinterTiles {
                     String t = get(LISTS[n]);
                     List<int[]> list = t == null ? null : pairs(t);
                     File f = kept(n);
-                    if (list != null && f != null) {
-                        try (FileOutputStream out = new FileOutputStream(f)) { out.write(t.getBytes(StandardCharsets.UTF_8)); } catch (IOException ignored) {}
+                    if (list != null && f != null) {   // whole or not at all (useKept may read it at the same time)
+                        File tmp = new File(f.getPath() + ".tmp");
+                        try (FileOutputStream out = new FileOutputStream(tmp)) { out.write(t.getBytes(StandardCharsets.UTF_8)); } catch (IOException ignored) {}
+                        if (!tmp.renameTo(f)) tmp.delete();
                     }
                     // No signal: the copy from the last time, so Winter still opens.
                     if (list == null && f != null && f.exists()) {
@@ -248,7 +250,13 @@ final class WinterTiles {
             boolean ok;
             synchronized (got) { ok = got.get(0) != null || got.get(1) != null; }
             synchronized (lock) {
-                if (ok) { boolean old; synchronized (kept) { old = kept[0]; } synchronized (got) { apply(got, old); } }
+                if (ok) {
+                    boolean old, wasKept = loaded && stale;
+                    synchronized (kept) { old = kept[0]; }
+                    boolean diff;
+                    synchronized (got) { diff = apply(got, old); }
+                    if (diff && wasKept) { List<Runnable> rs = new ArrayList<>(changed); main.post(() -> { for (Runnable r : rs) r.run(); }); }
+                }
                 calls = new ArrayList<>(waiting);
                 waiting.clear();
             }
@@ -259,7 +267,9 @@ final class WinterTiles {
 
     // The lists into the squares the rewriter reads (called with the lock held). A second load (the first came from the
     // kept copy) starts over. As WinterTiles.swift apply.
-    private void apply(List<List<int[]>> got, boolean old) {
+    private boolean apply(List<List<int[]>> got, boolean old) {
+        Map<Integer, Integer> wasHave = new HashMap<>(have);
+        Set<Integer> wasWest = sharpWest, wasCa = sharpCa, wasR2 = sharpR2;
         have.clear();
         some.clear();
         for (int site = 0; site < 2; site++) {
@@ -287,7 +297,13 @@ final class WinterTiles {
         sharpR2 = r2;
         loaded = true;
         stale = old;
+        return !wasHave.equals(have) || !wasWest.equals(sharpWest) || !wasCa.equals(sharpCa) || !wasR2.equals(sharpR2);
     }
+    // Fresh lists that differ from the kept ones drawn at start: open Winter maps load their style again, so squares added
+    // or moved since come from their right site (TrailMapScreen listens, on the main thread).
+    private final List<Runnable> changed = new ArrayList<>();
+    void onChanged(Runnable r) { synchronized (lock) { changed.add(r); } }
+    void offChanged(Runnable r) { synchronized (lock) { changed.remove(r); } }
 
     // For the map: Winter shows at once from the lists kept from the last time (read from the phone in a few ms) while the
     // fresh ones come and replace them. Skiing's native map waited for all five lists from four sites on every app start
@@ -303,20 +319,24 @@ final class WinterTiles {
         load(ctx, done);
     }
     // true once lists are in memory, from the kept copy if none were yet.
+    // A first load still under way (nothing kept before it): false, so the caller waits for it (its files are being
+    // written). Files are read outside the lock (the tile rewriter takes it for every download).
     boolean useKept(Context ctx) {
         install(ctx);
+        synchronized (lock) { if (loaded) return true; if (!waiting.isEmpty()) return false; }
+        List<List<int[]>> got = new ArrayList<>();
+        for (int i = 0; i < LISTS.length; i++) {
+            File f = kept(i);
+            List<int[]> list = null;
+            if (f != null && f.exists()) {
+                try { list = pairs(new String(Files.readAllBytes(f.toPath()), StandardCharsets.UTF_8)); } catch (IOException ignored) {}
+            }
+            got.add(list);
+        }
+        if (got.get(0) == null && got.get(1) == null) return false;
         synchronized (lock) {
             if (loaded) return true;
-            List<List<int[]>> got = new ArrayList<>();
-            for (int i = 0; i < LISTS.length; i++) {
-                File f = kept(i);
-                List<int[]> list = null;
-                if (f != null && f.exists()) {
-                    try { list = pairs(new String(Files.readAllBytes(f.toPath()), StandardCharsets.UTF_8)); } catch (IOException ignored) {}
-                }
-                got.add(list);
-            }
-            if (got.get(0) == null && got.get(1) == null) return false;
+            if (!waiting.isEmpty()) return false;
             apply(got, true);
             return true;
         }
