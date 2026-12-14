@@ -678,7 +678,9 @@ async function sportRun(sport, dev) {
         if ((a.rings || []).some((r) => inside(r, W[0], W[1]))) { home++;
           a.forecast = fc(a.name, [{ date: days[0].date, label: days[0].label, alp: 4, tln: 3, btl: 2 }, { date: days[1].date, label: days[1].label, alp: 3, tln: 2, btl: 1 }],
             [{ type: "Wind Slab", aspects: ["n", "e"], elevations: ["alp", "tln"], ae: ["n_alp", "e_tln"], likelihood: "Likely", size: "1-2", comment: "Test." }]);
-        } else if (!bare && a.name === "Waterton" && (a.rings || []).length) { bare = a; a.forecast = fc("Waterton", [{ date: days[0].date, label: days[0].label, ...none }], []); }
+        // The unrated area is the one round Waterton (B11 goes there), whatever its name: the bulletin of 2026-12-14 gave
+        // 15 areas no name, Waterton's among them, and the test stopped finding it.
+        } else if (!bare && (a.rings || []).some((r) => inside(r, 49.08, -113.92))) { bare = a; a.forecast = fc("Waterton", [{ date: days[0].date, label: days[0].label, ...none }], []); }
         else a.forecast = null;
       }
       if (!home || !bare) throw new Error(`the stand-in couldn't be made (Whistler's area: ${home}, Waterton: ${bare ? 1 : 0})`);
@@ -3963,6 +3965,34 @@ async function sharpListsCheck() {
   results.push({ sport: "app", step: "Sharpened Winter photo lists the same on web, iPhone and Android", ok: !problems.length, note: problems.join(" · "), shot: "" });
   console.log(`${problems.length ? "✗" : "✓"} App builds: sharpened Winter photo lists the same on web, iPhone and Android${problems.length ? "\n    " + problems.join("\n    ") : ""}`);
 }
+// Sentry "Slow native: 3.0 s" (TRAIL-FINDER-APP-2, 25 times 2026-12-11..14, a tester's iPhone, Skiing native 3D): on every
+// app start the native map waited for Winter's five photo lists from four sites before it asked for one photo (2-3 s;
+// a reopen with the lists in memory took 0.7 s). Both apps must show Winter from the lists kept from the last time
+// (loadQuick) and fetch fresh ones after, while saving a map for no signal still waits for fresh lists. Fails without
+// the fix (no loadQuick, the screen calls load).
+async function winterListsQuickCheck() {
+  const problems = [];
+  const files = [["iPhone", "WinterTiles.swift", "TrailMapPlugin.swift", APP_DIRS.ios], ["Android", "WinterTiles.java", "TrailMapScreen.java", APP_DIRS.android]];
+  for (const [n, wf, sf, dir] of files) {
+    const w = await readFile(join(root, dir, wf), "utf8"), s = await readFile(join(root, dir, sf), "utf8");
+    const quick = (w.match(/(?:func|void) loadQuick\([\s\S]*?\n    \}\n/) || [""])[0];
+    if (!quick) { problems.push(`${n}: no loadQuick in ${wf}`); continue; }
+    if (!/useKept\(/.test(quick) || quick.indexOf("useKept(") > quick.indexOf("load(")) problems.push(`${n}: loadQuick must use the kept lists before waiting on the network`);
+    const keptFn = (w.match(/(?:func|boolean) useKept\([\s\S]*?\n    \}\n/) || [""])[0];
+    if (!/kept\(i\)/.test(keptFn)) problems.push(`${n}: useKept doesn't read the kept lists`);
+    if (!/waiting\.isEmpty/.test(keptFn)) problems.push(`${n}: useKept must not use half-written lists while a first load runs`);
+    if (!/changed/.test(w) || !/(?:WinterTiles\.changed|onChanged)/.test(s)) problems.push(`${n}: fresh lists unlike the kept ones must redraw an open Winter map`);
+    if (/WinterTiles\.shared\.load\(/.test(s) || /WinterTiles\.shared\.load \{/.test(s)) problems.push(`${n}: the map screen waits for fresh Winter lists (load) instead of loadQuick`);
+    if (!/WinterTiles\.shared\.loadQuick/.test(s)) problems.push(`${n}: the map screen doesn't use loadQuick`);
+  }
+  // Saving a map for no signal keeps waiting for fresh lists (the kept copy may lack newer squares).
+  for (const [n, f, dir] of [["iPhone", "NativeOffline.swift", APP_DIRS.ios], ["Android", "OfflinePacks.java", APP_DIRS.android]]) {
+    const o = await readFile(join(root, dir, f), "utf8");
+    if (/loadQuick/.test(o) || !/WinterTiles\.shared\.load\b[^\n]*WinterTiles\.shared\.fresh/.test(o)) problems.push(`${n}: saving a map for no signal must wait for fresh Winter lists (load + fresh)`);
+  }
+  results.push({ sport: "app", step: "Skiing's native map opens from the kept Winter lists (no wait on the network)", ok: !problems.length, note: problems.join(" · "), shot: "" });
+  console.log(`${problems.length ? "✗" : "✓"} App builds: Skiing's native map opens from the kept Winter lists${problems.length ? "\n    " + problems.join("\n    ") : ""}`);
+}
 // alex's iPhone on LTE, 2026-12-01 4:24 and 4:36 PM: Skiing opened on a white map (the Winter style's pale background).
 // The native map said it had drawn in 1.6 s because MapLibre counts a photo whose download failed as done, so the page
 // hid its own flat map over a map with no photo. Both apps must watch the photo downloads, not call the map drawn while
@@ -4141,6 +4171,14 @@ async function sentryPrivateCheck() {
   // A Don't share tapped while sentry.js was still loading: it must not start.
   vm.runInNewContext(src, page(new Map([["tf:useOff", "1"]]), { Sentry }).w);
   if (opts) problems.push("sentry.js started Sentry on a device that said Don't share");
+  // Google Play's review phones (435x725) and an Android emulator: no reports (their errors buried the testers' own, week of
+  // 2026-12-07), as the usage page leaves them out.
+  for (const [what, extra] of [["Google Play's review phone", { screen: { width: 435, height: 725 } }],
+    ["an Android emulator", { navigator: { webdriver: false, userAgent: "Mozilla/5.0 (Linux; Android 14; sdk_gphone64_x86_64 Build/UE1A) Chrome/120 Mobile", onLine: false, maxTouchPoints: 5 } }]]) {
+    opts = null;
+    vm.runInNewContext(src, page(new Map([["tf:useOn", "1"]]), { Sentry, ...extra }).w);
+    if (opts) problems.push(`sentry.js started Sentry on ${what}`);
+  }
   opts = null;
   const store = new Map([["tf:useOn", "1"]]);
   const { w } = page(store, { Sentry });
@@ -4427,6 +4465,49 @@ async function storeNoPauseCheck() {
   }
   results.push({ sport: "app", step: "Leaving the app never waits on the map store", ok: !problems.length, note: problems.join(" · "), shot: "" });
   console.log(`${problems.length ? "✗" : "✓"} App builds: leaving the app never waits on the map store${problems.length ? "\n    " + problems.join("\n    ") : ""}`);
+}
+// alex's iPhone, build 348, 2026-12-14 9:31 AM PT (and 12-13 8:31 PM): Skiing native 3D froze and iOS closed the app
+// (scene-update watchdog), main thread in MapLibre's TilePyramid::update, in the loop that looks through all of a layer's
+// tiles for a stand-in. MapLibre runs it on every frame for each raster tile that isn't drawn, and a tile that came back
+// "not found" is never drawn: every empty Winter photo square (and every painted ground tile with nothing on it) cost a
+// search on every frame. "No picture here" is now a 1x1 see-through PNG answered on the phone (EmptyTile /
+// TileRewriter.EMPTY), on the iPhone and Android. Fails without the fix (none.webp "not found", 404 answers).
+async function emptyTileCheck() {
+  const problems = [], iosDir = join(root, APP_DIRS.ios), andDir = join(root, APP_DIRS.android);
+  const strip = (t) => t.replace(/(^|[^:])\/\/.*$/gm, "$1");   // comments, not the // of an address
+  const read = async (d, f) => strip(await readFile(join(d, f), "utf8").catch(() => ""));
+  const isEmptyPng = (b64) => {
+    const b = Buffer.from(b64 || "", "base64");
+    return b.length > 33 && b.subarray(1, 4).toString() === "PNG" && b.readUInt32BE(16) === 1 && b.readUInt32BE(20) === 1 && b[25] === 6;
+  };
+  for (const [dir, ext, os] of [[iosDir, ".swift", "iPhone"], [andDir, ".java", "Android"]]) {
+    for (const f of (await readdir(dir)).filter((f) => f.endsWith(ext))) {
+      const t = await read(dir, f);
+      if (/none\.webp/.test(t)) problems.push(`${os} ${f}: a missing photo goes to none.webp ("not found"): use the see-through tile`);
+      if (/statusCode:\s*[^,]*\b404\b|\.code\(\s*404\s*\)/.test(t)) problems.push(`${os} ${f}: a tile answered "not found" (404): answer the see-through tile, MapLibre searches for a stand-in on every frame otherwise`);
+    }
+  }
+  const ground = await read(iosDir, "NativeGround.swift"), winter = await read(iosDir, "WinterTiles.swift"), rw = await read(iosDir, "TileRewriter.swift");
+  if (!isEmptyPng((ground.match(/static let png = Data\(base64Encoded: "([^"]+)"\)/) || [])[1])) problems.push("iPhone EmptyTile.png is not a 1x1 see-through PNG (NativeGround.swift)");
+  if (!/h == EmptyTile\.host/.test(ground) || !/host == EmptyTile\.host\s*\{\s*deliver\(NSNull\(\)\)/.test(ground)) problems.push("iPhone GroundTileProtocol no longer answers EmptyTile's address on the phone (NativeGround.swift)");
+  if (!/client\?\.urlProtocol\(self, didLoad: data\.map \{ \$0 as Data \} \?\? EmptyTile\.png\)/.test(ground)) problems.push("iPhone ground tiles with nothing on them no longer answer the see-through tile (NativeGround.swift)");
+  if (!/static let none = EmptyTile\.url/.test(winter)) problems.push("iPhone Winter photos: a missing square no longer goes to EmptyTile (WinterTiles.swift)");
+  if (!/GroundTiles\.shared\.start\(\)/.test(rw)) problems.push("iPhone TileRewriter no longer makes sure the session that answers EmptyTile is in use (TileRewriter.swift)");
+  const arw = await read(andDir, "TileRewriter.java"), ag = await read(andDir, "NativeGround.java");
+  if (!isEmptyPng((arw.match(/EMPTY = android\.util\.Base64\.decode\(\s*"([^"]+)"/) || [])[1])) problems.push("Android TileRewriter.EMPTY is not a 1x1 see-through PNG");
+  // Fable review 2026-12-14: a rewrite to the see-through address then chain.proceed() went out to the network (the
+  // interceptor isn't asked again): the Winter host's "no photo" must be answered before chain.proceed.
+  const nullAt = arw.search(/if \(u == null && WinterTiles\.HOST\.equals\(r\.url\(\)\.host\(\)\)\) return png\(chain, null, false\);/), proceedAt = arw.indexOf("chain.proceed(");
+  if (nullAt < 0 || proceedAt < nullAt) problems.push("Android TileRewriter: a Winter square with no photo is no longer answered on the phone before the request goes out");
+  if (/WinterTiles\.NONE/.test(arw)) problems.push("Android TileRewriter sends a missing photo out to the network (WinterTiles.NONE)");
+  if (!/return TileRewriter\.png\(chain, png, keep\)/.test(ag)) problems.push("Android ground tiles with nothing on them no longer answer the see-through tile (NativeGround.java)");
+  // Zooming in (alex 2026-12-14 11:59 AM PT, build 348, twice): squares still loading take the same search; tilted 3D
+  // keeps far squares fewer and coarser on both phones.
+  const plug = await read(iosDir, "TrailMapPlugin.swift"), scr = await read(andDir, "TrailMapScreen.java");
+  if (!/map\.tileLodPitchThreshold = 20 \* \.pi \/ 180/.test(plug) || !/map\.tileLodMinRadius = 3\b/.test(plug) || !/map\.tileLodScale = 1\.5\b/.test(plug)) problems.push("iPhone 3D no longer keeps far squares fewer when tilted (TrailMapPlugin.swift tileLod*)");
+  if (!/setTileLodPitchThreshold\(Math\.toRadians\(20\)\)/.test(scr) || !/setTileLodMinRadius\(3\)/.test(scr) || !/setTileLodScale\(1\.5\)/.test(scr)) problems.push("Android 3D no longer keeps far squares fewer when tilted (TrailMapScreen.java setTileLod*)");
+  results.push({ sport: "app", step: "A missing map picture never makes 3D search on every frame", ok: !problems.length, note: problems.join(" · "), shot: "" });
+  console.log(`${problems.length ? "✗" : "✓"} App builds: a missing map picture is a see-through tile, never "not found"${problems.length ? "\n    " + problems.join("\n    ") : ""}`);
 }
 // alex's ski day at Whistler, 2026-12-05: the ride lost 101 min. The iPhone app (build 274) stopped in his pocket at about
 // 11:25 AM when the phone lost signal: the native map's "no signal" ground gave the hill shading one colour where this
@@ -4813,13 +4894,25 @@ async function appBuild(kind, desk = false) {
     const back = () => ev(() => { const c = window.tfLeaflet.getCenter(); window.__tm.fire("closed", { lat: c.lat, lon: c.lng, zoom: 12, bearing: 0, details: false, layers: false, open: -1 }); });
     // act() must open native 3D, in 3D, on Winter, and not the web 3D map; Back after it either way, so one failure
     // doesn't fail the next checks too.
-    const nativeOpen = async (what, act, stay = false) => {
-      const before = await opens();
+    // tipOk: the one map (native seen from above, alex's devices) may already be open again after the last Back (it comes
+    // back on its own a moment later, PR 1325 run 2026-12-14): then the tap tips that open map into 3D (a "tilt" to
+    // the screen already open) instead of opening a new one, which is native 3D all the same.
+    const nativeOpen = async (what, act, stay = false, tipOk = false) => {
+      if (tipOk) await wait(1500);   // let the one map come back first, so both runs check the same thing
+      const before = await opens(), was = tipOk && await ev(() => window.__tm.screen), tilts = await ev(() => (window.__tm.layers || []).length);
       try {
         await act();
+        if (was) {
+          await until((t) => (window.__tm.layers || []).slice(t).some((l) => l.key === "under" && /"tilt":true/.test(l.data || "")), tilts, 5000).catch(() => {});
+          if (await opens() === before && await ev((t) => (window.__tm.layers || []).slice(t).some((l) => l.key === "under" && /"tilt":true/.test(l.data || "")), tilts)) {
+            if (await base() !== "winter") throw new Error(`${what} tipped native 3D on "${await base()}", not Winter`);
+            await noWeb3d(what);
+            return;
+          }
+        }
         await until((c) => window.__tm.opens.length > c, before, 5000).catch(() => {});
         const o = await ev((c) => window.__tm.opens[c] || null, before);
-        if (!o) throw new Error(`${what} didn't open native 3D`);
+        if (!o) throw new Error(`${what} didn't open native 3D${was ? " (nor tipped the one map open into 3D)" : ""}`);
         if (!o.threeD || o.base !== "winter" || !o.winter) throw new Error(`${what} opened native 3D on "${o.base}"${o.threeD ? "" : " (flat)"}, not Winter`);
         await noWeb3d(what);
       } finally { if (!stay) await back(); }
@@ -5715,7 +5808,7 @@ async function appBuild(kind, desk = false) {
       await check("alex's native 3D opens with avalanche on, on a fresh install", () => nativeOpen("the 3D button with avalanche on", async () => {
         await ev(() => { localStorage.setItem("tf-admin", "1"); localStorage.removeItem("tf-native-ground"); localStorage.removeItem("tf-native-avy"); localStorage.setItem("tf:avy", "true"); });
         await tap3d();
-      }).finally(() => ev(() => localStorage.removeItem("tf:avy")).catch(() => {})));
+      }, false, true).finally(() => ev(() => localStorage.removeItem("tf:avy")).catch(() => {})));
       await check("native map draws nothing (Battery Saver), every sport: flat map back with a note", () => notDrawn(ALL, true));
       // The phone's Back button closes a spot card that shows (Fishing: a tapped spot, a river gauge, a tide station)
       // before it puts the app away (native.js data-back-close; side-by-side test 2026-11-27: Back left the app with
@@ -6797,6 +6890,7 @@ await backOnScreenCheck().catch((e) => results.push({ sport: "app", step: "iPhon
 await photoFailCheck().catch((e) => results.push({ sport: "app", step: "Native map never stays blank (photos failed, memory warning)", ok: false, note: String(e.message || e).slice(0, 200), shot: "" }));
 await airLiftsCheck().catch((e) => results.push({ sport: "app", step: "Lifts in the air on web 3D, iPhone and Android", ok: false, note: String(e.message || e).slice(0, 200), shot: "" }));
 await sharpListsCheck().catch((e) => results.push({ sport: "app", step: "Sharpened Winter photo lists the same on web, iPhone and Android", ok: false, note: String(e.message || e).slice(0, 200), shot: "" }));
+await winterListsQuickCheck().catch((e) => results.push({ sport: "app", step: "Skiing's native map opens from the kept Winter lists (no wait on the network)", ok: false, note: String(e.message || e).slice(0, 200), shot: "" }));
 await photoWaitCheck().catch((e) => results.push({ sport: "app", step: "3D photo downloads never left unhandled", ok: false, note: String(e.message || e).slice(0, 200), shot: "" }));
 await hikeBackCheck().catch((e) => results.push({ sport: "app", step: "Plan a hike: out and back to a point put in isn't an error", ok: false, note: String(e.message || e).slice(0, 200), shot: "" }));
 await seeThroughCheck().catch((e) => results.push({ sport: "app", step: "Page stays see-through over the phone's map (quick reopen)", ok: false, note: String(e.message || e).slice(0, 200), shot: "" }));
@@ -6811,6 +6905,7 @@ await rideMapCheck().catch((e) => results.push({ sport: "app", step: "A saved ri
 await findsCheck().catch((e) => results.push({ sport: "app", step: "Possible new trails check works when Overpass is busy", ok: false, note: String(e.message || e).slice(0, 200), shot: "" }));
 await alertsBoxCheck().catch((e) => results.push({ sport: "app", step: "Notifications: each sport counts its own, a new trail opens in Mountain biking", ok: false, note: String(e.message || e).slice(0, 200), shot: "" }));
 await storeNoPauseCheck().catch((e) => results.push({ sport: "app", step: "Leaving the app never waits on the map store", ok: false, note: String(e.message || e).slice(0, 200), shot: "" }));
+await emptyTileCheck().catch((e) => results.push({ sport: "app", step: "A missing map picture never makes 3D search on every frame", ok: false, note: String(e.message || e).slice(0, 200), shot: "" }));
 await rideSurvivesCheck().catch((e) => results.push({ sport: "app", step: "A ride keeps recording if the app closes (no-signal map crash)", ok: false, note: String(e.message || e).slice(0, 200), shot: "" }));
 await usagePrivateCheck().catch((e) => results.push({ sport: "app", step: "Usage holds nothing personal", ok: false, note: String(e.message || e).slice(0, 200), shot: "" }));
 await usagePageCheck().catch((e) => results.push({ sport: "app", step: "Usage page: every Overview section shows its numbers", ok: false, note: String(e.message || e).slice(0, 200), shot: "" }));

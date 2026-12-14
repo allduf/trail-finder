@@ -27,10 +27,7 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 import okhttp3.Interceptor;
-import okhttp3.MediaType;
-import okhttp3.Protocol;
 import okhttp3.Response;
-import okhttp3.ResponseBody;
 import org.json.JSONArray;
 import org.json.JSONObject;
 import org.maplibre.android.maps.Style;
@@ -242,8 +239,8 @@ final class NativeGround implements NativeLayer {
 
     // ---------- the pictures: MapLibre's download threads ask, the page paints ----------
     // "/<layer id>/<z>/<x>/<y>.png?v=<version>&k=<1: keep a day>". A download thread waits for the page's answer (30 s
-    // at most); a picture comes back as a PNG, nothing there as a real "not found" (MapLibre doesn't retry that and
-    // shows the ground under it), and one that couldn't be painted now as an error, so MapLibre asks again later.
+    // at most); a picture comes back as a PNG, nothing there as the see-through tile (the ground shows under it, never
+    // a "not found": see TileRewriter.EMPTY), and one that couldn't be painted now as an error, so MapLibre asks again later.
     static final class Tiles {
         static volatile TrailMapScreen screen;   // set and used on the main thread
         private static final Handler MAIN = new Handler(Looper.getMainLooper());
@@ -251,7 +248,6 @@ final class NativeGround implements NativeLayer {
         private static final AtomicInteger next = new AtomicInteger();
         private static final Map<Integer, Waiting> waiting = new ConcurrentHashMap<>();
         private static boolean started = false;
-        private static final MediaType PNG = MediaType.get("image/png");
 
         private static final class Waiting {
             final CountDownLatch done = new CountDownLatch(1);
@@ -307,11 +303,9 @@ final class NativeGround implements NativeLayer {
             return reply(chain, w.picture, "1".equals(chain.request().url().queryParameter("k")));
         }
 
+        // Nothing there: the see-through tile (TileRewriter.EMPTY), never a "not found" (see TileRewriter).
         private static Response reply(Interceptor.Chain chain, byte[] png, boolean keep) {
-            Response.Builder b = new Response.Builder().request(chain.request()).protocol(Protocol.HTTP_1_1);
-            if (png == null) return b.code(404).message("Not Found").header("Cache-Control", "no-cache").body(ResponseBody.create(new byte[0], PNG)).build();
-            return b.code(200).message("OK").header("Content-Type", "image/png")
-                .header("Cache-Control", keep ? "max-age=86400" : "no-cache").body(ResponseBody.create(png, PNG)).build();
+            return TileRewriter.png(chain, png, keep);
         }
 
         // "T|<request>|<base64 PNG>" from the page; read off the main thread.

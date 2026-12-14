@@ -250,12 +250,16 @@ final class GroundTileProtocol: URLProtocol {
     private var modes: [String] = [RunLoop.Mode.default.rawValue]
     private var stopped = false
 
-    override class func canInit(with request: URLRequest) -> Bool { request.url?.host == GroundTiles.host }
+    override class func canInit(with request: URLRequest) -> Bool {
+        let h = request.url?.host
+        return h == GroundTiles.host || h == EmptyTile.host
+    }
     override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
 
     override func startLoading() {
         thread = Thread.current
         if let m = RunLoop.current.currentMode { modes = [m.rawValue] }
+        if request.url?.host == EmptyTile.host { deliver(NSNull()); return }   // "no picture here", answered at once
         let p = (request.url?.path ?? "").split(separator: "/").map(String.init)
         guard p.count == 4, let z = Int(p[1]), let x = Int(p[2]), let y = Int(p[3].replacingOccurrences(of: ".png", with: "")) else {
             reply(.nothing)
@@ -289,13 +293,25 @@ final class GroundTileProtocol: URLProtocol {
             return
         }
         let data = arg as? NSData
-        // A picture: kept a day when it only depends on the terrain; nothing there: a real "not found" (MapLibre doesn't
-        // retry that, and the map shows the ground under it), never kept.
+        // A picture: kept a day when it only depends on the terrain. Nothing there: the see-through EmptyTile (the map
+        // shows what's under it), never kept, and never a "not found" (see EmptyTile).
         let keep = data != nil && url.query?.contains("k=1") == true
         let headers = ["Content-Type": "image/png", "Cache-Control": keep ? "max-age=86400" : "no-cache"]
-        let res = HTTPURLResponse(url: url, statusCode: data == nil ? 404 : 200, httpVersion: "HTTP/1.1", headerFields: headers)!
+        let res = HTTPURLResponse(url: url, statusCode: 200, httpVersion: "HTTP/1.1", headerFields: headers)!
         client?.urlProtocol(self, didReceive: res, cacheStoragePolicy: .notAllowed)
-        if let d = data { client?.urlProtocol(self, didLoad: d as Data) }
+        client?.urlProtocol(self, didLoad: data.map { $0 as Data } ?? EmptyTile.png)
         client?.urlProtocolDidFinishLoading(self)
     }
+}
+
+// "No picture here" for a photo or painted tile: a 1x1 see-through PNG, answered on the phone (GroundTileProtocol), never
+// a "not found". MapLibre never counts a raster tile that came back "not found" as drawn, so on every frame it looked
+// through all of that layer's tiles for something to show in its place, once per missing square: with the Winter
+// photos' many empty squares in tilted 3D, one frame took seconds and iOS closed the app (alex's iPhone, build 348,
+// 2026-12-14 9:31 AM PT, and 12-13 8:31 PM: main thread in TilePyramid::update's prefetched-tiles loop). A see-through
+// tile counts as drawn, so that search never runs for it.
+enum EmptyTile {
+    static let host = "none.trailfinder.invalid"
+    static let url = URL(string: "https://\(host)/none.png")!
+    static let png = Data(base64Encoded: "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAAC0lEQVR4nGNgAAIAAAUAAXpeqz8AAAAASUVORK5CYII=")!
 }

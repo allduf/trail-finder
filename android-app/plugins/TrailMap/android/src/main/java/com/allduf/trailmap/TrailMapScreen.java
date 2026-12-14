@@ -116,6 +116,8 @@ final class TrailMapScreen extends FrameLayout {
     private LatLng pickedAt = new LatLng(0, 0);
     private String pickedFeature;
     private boolean left = false, tilted = false, located = false;
+    // Fresh Winter photo lists unlike the kept ones drawn at start: Winter's style again (WinterTiles.onChanged).
+    private final Runnable listsChanged = () -> { if (!left && map != null && "winter".equals(base)) setStyle("winter"); };
     // ---------- under the page (alex 2026-11-22: "i want to keep the same interface for both i never want the map to
     // switch from web to native map"), as on the iPhone (TrailMapScreen.under in TrailMapPlugin.swift) ----------
     // The page's own buttons, menus, bottom bar and cards stay on top, as on the flat map; this map sits behind the web
@@ -164,7 +166,9 @@ final class TrailMapScreen extends FrameLayout {
         MapLibre.getInstance(activity);
         MapMemory.setUp(activity);   // up to 500 MB of map kept after it's seen (MapMemory.java)
         if (threeD) WinterTiles.shared.install(activity);           // the photo address rewriter (Winter, late-summer mountains)
-        if (this.winter) WinterTiles.shared.load(activity, (ok) -> {}); // the lists of photo squares, ready by the time Winter is picked
+        // The lists of photo squares: the copy kept from the last time is read now, so Winter shows from the start (WinterTiles
+        // loadQuick: a cold start waited 2-3 s for them over the network, Sentry 2026-12-14); fresh ones come after.
+        if (this.winter) { WinterTiles.shared.loadQuick(activity, (ok) -> {}); WinterTiles.shared.onChanged(listsChanged); }
 
         MapLibreMapOptions opts = MapLibreMapOptions.createFromAttributes(activity)
             .logoEnabled(false)
@@ -393,6 +397,11 @@ final class TrailMapScreen extends FrameLayout {
             // New ground fills in over a few frames instead of all in one (which can stall a frame while turning).
             map.setTerrainLoadMode(TerrainLoadMode.BALANCED);
             map.setCenterClampedToGround(true);
+            // Fewer, coarser squares far from the camera once tilted past 20°, as TrailMapPlugin.swift (the 3D freeze
+            // zooming in, alex's iPhone build 348, 2026-12-14: same MapLibre code here).
+            map.setTileLodPitchThreshold(Math.toRadians(20));
+            map.setTileLodMinRadius(3);
+            map.setTileLodScale(1.5);
         } else {
             map.getUiSettings().setTiltGesturesEnabled(false);
         }
@@ -433,7 +442,7 @@ final class TrailMapScreen extends FrameLayout {
 
     private void showStyle() {
         if (!"winter".equals(base) || WinterTiles.shared.ready()) { setStyle(base); return; }
-        WinterTiles.shared.load(activity, (ok) -> {
+        WinterTiles.shared.loadQuick(activity, (ok) -> {
             if (left || !"winter".equals(base)) return;
             if (ok) { setStyle("winter"); return; }
             // The lists couldn't come (no connection, no copy kept): back to Satellite.
@@ -862,6 +871,7 @@ final class TrailMapScreen extends FrameLayout {
             return;
         }
         left = true;
+        WinterTiles.shared.offChanged(listsChanged);
         JSObject e = camera();
         e.put("details", details && card.getVisibility() == VISIBLE && cardDetails.getVisibility() == VISIBLE);
         e.put("layers", layers);
