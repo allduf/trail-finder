@@ -184,7 +184,7 @@
     const [hot, sights, camps] = await Promise.all([H.ptsOf("hot").catch(() => []), sightsNear(S, R).catch(() => []), st === "dirt" && H.campsOf ? H.campsOf().catch(() => []) : []]);
     // Campsites and rec sites (not RV parks: they're in towns), named ones only.
     const cs = (camps || []).filter((p) => H.realName(p[2]) && !/^rv\b/.test(String(p[3] || ""))).map((p) => ({ ll: [p[0], p[1]], n: H.realName(p[2]), k: p.rec ? "rec" : "camp", id: "c" + (p[4] || `${p[0]},${p[1]}`) }));
-    const out = (hot || []).filter((p) => H.realName(p[2])).map((p) => ({ ll: [p[0], p[1]], n: H.realName(p[2]), k: "hot", id: "h" + (p[4] || `${p[0]},${p[1]}`) })).concat(cs).filter((p) => kmB(S, p.ll) <= R).concat(sights);
+    const out = (hot || []).filter((p) => H.realName(p[2])).map((p) => ({ ll: [p[0], p[1]], n: H.realName(p[2]), k: "hot", id: "h" + (p[4] || `${p[0]},${p[1]}`) })).concat(cs).filter((p) => kmB(S, p.ll) <= R).concat(sights.map((p) => ({ ...p })));   // copies: measure() writes riding times on them, for this start and style only
     // The same name within 1 km is one place (a viewpoint mapped as a point and as an area).
     const keep = [];
     for (const p of out) if (!keep.some((q) => q.n === p.n && kmB(q.ll, p.ll) < 1)) keep.push(p);
@@ -379,6 +379,7 @@
     // compared with their guesses (dirt roads here wind and climb more or less than the rough speed says), twice at most.
     await tryList(list, Math.ceil(MAXT / 2));
     if (my !== seq) return;
+    if (!speeds.length && tried.length < MAXT) { await tryList(list, MAXT); if (my !== seq) return; }   // no route came back yet: the rest of the ideas as they are
     let Tn = T;
     for (let pass = 0; pass < 2 && got.length < WANT && tried.length < MAXT && speeds.length; pass++) {
       const k = speeds.slice().sort((a, b) => a - b)[speeds.length >> 1], T2 = T / k;

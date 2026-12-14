@@ -1059,9 +1059,11 @@ body:not(.sport-moto) .mt-flybar { display: none !important; }
     if (a.k !== "mvpr" || !t0mv(a)) return ruleOf(a.k);
     const m = mvprFor(a, now);
     if (!m) return null;
-    const src = "BC Motor Vehicle Prohibition Regulation";
+    const src = "BC Motor Vehicle Prohibition Regulation: check it and the signs on site";
     if (m.stop) return { ...ruleOf("mvpr"), text: `${m.label}. ${src}.` };
-    return { g: m.on ? "roads" : "open", color: m.on ? RULES.roads.color : RULES.open.color, label: m.on ? RULES.roads.label : RULES.open.label, text: `${m.label}${m.on ? "" : ", not in effect today"}. ${src}.`, mvWarn: 1 };
+    // A hunting or ATV closure, or one outside its dates today (by our reading of the regulation's dates): a warning, never
+    // a green all-clear.
+    return { g: "roads", color: RULES.roads.color, label: RULES.roads.label, text: `${m.label}${m.on ? "" : "; outside these dates today"}. ${src}.`, mvWarn: 1 };
   };
   const t0mv = (a) => a.t != null || a.d != null;   // older outline files carry no type or dates: read as before
   let rulesKey = "";
@@ -2018,7 +2020,17 @@ body:not(.sport-moto) .mt-flybar { display: none !important; }
       const rings = a.g.map((g) => { const o = []; for (let i = 0; i < g.length; i += 2) o.push([g[i], g[i + 1]]); return o; });
       areaList.push({ rings, n: a.n, label: m ? m.label : AREA_STOP[a.k], warn: m ? !m.stop : false });
     });
-    zones.forEach((z) => (z.areas || []).filter((a) => a.type === "mv").forEach((a) => areaList.push({ rings: a.rings, n: (a.m && (a.m.n || a.m.name)) || "", label: AREA_STOP.mvpr })));
+    // The same DataBC closures again in the forest road files (motor-closures.json): one the Hunting outlines already have
+    // (same name, read above with its type and dates) is left out; the others by their type when the file has it
+    // (build-roads.mjs, from 2026-12-14) and their dates (code review 2026-12-14: these still closed Elephant Hills).
+    const mvNames = new Set((d.areas.ok ? d.areas.v || [] : []).filter((a) => a.k === "mvpr" && t0mv(a)).map((a) => String(a.n || "").toLowerCase()));
+    zones.forEach((z) => (z.areas || []).filter((a) => a.type === "mv").forEach((a) => {
+      const m0 = a.m || {}, n = m0.n || m0.name || "";
+      if (n && mvNames.has(n.toLowerCase())) return;
+      const m = mvprFor({ t: m0.t || "", d: m0.d || "" });
+      if (!m || !m.on) return;
+      areaList.push({ rings: a.rings, n, label: m.label, warn: !m.stop });
+    }));
     areaList.forEach((a) => {
       const box = L.latLngBounds(a.rings[0]);
       if (!box.intersects(L.latLngBounds(r.line))) return;
