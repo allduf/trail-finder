@@ -86,7 +86,7 @@ dialog.live label.lv-check input { width: 20px; height: 20px; flex: none; margin
 dialog.live .lv-pin { flex: none; }
 .leaflet-tooltip.lv-name { font-weight: 800; padding: 1px 6px; border-radius: 8px; }
 @keyframes lvPulse { 50% { opacity: .35; } }
-@keyframes lvRing { 50% { box-shadow: 0 0 0 6px rgba(224,49,49,.35); } }
+@keyframes lvRing { 0%, 100% { box-shadow: 0 0 0 1.5px #000a, 0 2px 6px #0009; } 50% { box-shadow: 0 0 0 6px rgba(224,49,49,.35), 0 2px 6px #0009; } }
 @media (prefers-reduced-motion: reduce) { dialog.live .lv-on::before, .lv-pin.late { animation: none; } }
 .lv-bar { position: absolute; z-index: 560; top: 12px; left: 60px; max-width: min(620px, calc(100% - 260px)); display: flex; align-items: center; gap: 6px; padding: 6px; box-sizing: border-box;
   border-radius: 14px; border: 1px solid var(--line); background: var(--panel); color: var(--fg); box-shadow: 0 2px 10px rgba(0,0,0,.2); font-size: .82rem; }

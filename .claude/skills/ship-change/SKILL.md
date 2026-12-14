@@ -12,6 +12,8 @@ description: Use when making any user-facing change to the Trail Finder app and 
 3. Wording is liability-safe: never promise safety, accuracy, access, legality or conditions. State facts and their
    source, and say "estimate" where it is one. No travel advice, no terrain traps, runouts or "what is above you".
    No emoji in the interface (line icons in `line-icons.js`). Never mention Trailforks.
+   Never the same information twice on one screen (the phone test's "twice on screen" check); every condition shows
+   its source and how old it is; a change of look reaches every sport, region and layer at once.
    Keep it professional and organized: consistent wording, capitals, icons and colours; no debug, test or placeholder
    text; clean empty, loading and error states; controls grouped the same way in every sport. Ask alex before any
    regrouping or change of look (before and after screenshots).

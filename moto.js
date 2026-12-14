@@ -344,7 +344,7 @@ dialog.mt-dlg .mt-xb { font: inherit; border: 0; background: var(--chip); color:
 .mt-mapkey .mt-keybox .tf-pin.mt-kpin > svg { width: 11px; height: 11px; }
 .mapwrap.is3d .mt-mapkey { margin-bottom: 46px; }
 /* The stops in the app's one pin look (line-icons.js tfPin, alex 2026-12-02): a rounded square, white edge, white line icon. */
-.mt-pin { position: relative; box-sizing: border-box; width: 26px; height: 26px; margin: -13px 0 0 -13px; border-radius: 8px; border: 2px solid #fff; display: grid; place-items: center; color: #fff; font: 800 13px/1 system-ui, sans-serif; box-shadow: 0 1px 4px #0008; cursor: pointer; }
+.mt-pin { position: relative; box-sizing: border-box; width: 28px; height: 28px; margin: -14px 0 0 -14px; border-radius: 8px; border: 2px solid #fff; display: grid; place-items: center; color: #fff; font: 800 13px/1 system-ui, sans-serif; box-shadow: 0 1px 4px #0008; cursor: pointer; }
 .mt-pin::before { content: ""; position: absolute; inset: -9px; border-radius: 50%; }
 #motoPane .mt-facts { list-style: none; margin: 6px 0; padding: 0; display: flex; flex-wrap: wrap; gap: 5px; }
 #motoPane .mt-facts li { font-size: .78rem; font-weight: 700; padding: 3px 8px; border-radius: 999px; background: color-mix(in srgb, var(--c, #2b8a3e) 12%, var(--panel)); color: var(--ink, inherit); }
@@ -1782,10 +1782,8 @@ body:not(.sport-moto) .mt-flybar { display: none !important; }
   // (cloudflare/road-events/worker.js), which reads each of their 511 sites about every 18 minutes. They load in the background as
   // soon as you plan, are kept 5 minutes, and are read again every 10 minutes while a route is open.
   // The other provinces' 511 list: read on Cloudflare every 2 minutes, one province a run (cloudflare/road-events/worker.js,
-  // alex 2026-12-11), with the older GitHub job's copy (scripts/build-road-events.mjs) as a backup, read only when the first
-  // can't be reached within 4 seconds, while the new one proves itself.
+  // alex 2026-12-11). The older GitHub job and its copy were removed on 2026-12-12, after a day of fresh reads.
   const ROAD_EVENTS = "https://photos.trailfinderapp.ca/live/road-events.json";
-  const ROAD_EVENTS_OLD = "https://fohdmserpbkurcvcrbbb.supabase.co/storage/v1/object/public/live/road-events.json";
   const QC_WFS = "https://ws.mapserver.transports.gouv.qc.ca/swtq";
   const liveCache = new Map();
   function liveGet(key, fn) {
@@ -1820,7 +1818,7 @@ body:not(.sport-moto) .mt-flybar { display: none !important; }
     const [s, w, n, e] = cell(b), out = [], failed = [];
     let old = 0;
     const missed = [];   // provinces the job itself couldn't read: no retry on the phone helps
-    const jobs = [liveGet("ca", () => getJ(ROAD_EVENTS, 4000).catch(() => getJ(ROAD_EVENTS_OLD, 12000))).then((j) => {
+    const jobs = [liveGet("ca", () => getJ(ROAD_EVENTS, 8000)).then((j) => {
       // The job's file says when it was read and which provinces it couldn't read (pre-launch check 2026-12-10: the
       // file was 28 hours old, the 511 sites had turned the job down for days, and the route card still said every
       // province's 511 was checked). A read over an hour old is said with its time, where the route leaves BC and Quebec.
@@ -2777,7 +2775,7 @@ ${route.line.map((p) => `<trkpt lat="${p[0].toFixed(6)}" lon="${p[1].toFixed(6)}
     else if (!wait3d) { wait3d = true; const go = () => { if (!wait3d) return; wait3d = false; apply(); }; g.once("style.load", go); g.once("load", go); g.once("idle", go); }
   }
   // The stops' pin pictures on a 3D map (once per map): true when every kind has one.
-  const pinPic = (k) => (window.tfPinCanvas && window.tfLine ? window.tfPinCanvas(window.tfLine(PT[k].t, 16), PT[k].c, 24) : null);
+  const pinPic = (k) => (window.tfPinCanvas && window.tfLine ? window.tfPinCanvas(window.tfLine(PT[k].t, 16), PT[k].c, window.tfPinMin || 28) : null);
   function pinPics(g) {
     try {
       for (const k of Object.keys(PT)) {
@@ -2792,7 +2790,7 @@ ${route.line.map((p) => `<trkpt lat="${p[0].toFixed(6)}" lon="${p[1].toFixed(6)}
   // The stops on the 3D map, one dot per spot of the screen: tilted, the far ground holds many dots in little room (alex
   // 2026-11-05, "see if anything else is too crowded": green campsite dots all over the mountains past Squamish).
   function pts3dData(g, on) {
-    const room = [], GAP = 28, feats = [];   // 28: room for the pins (24 px) that replaced the 18 px dots
+    const room = [], GAP = 34, feats = [];   // 34: room for the pins (28 px and their dark ring) that replaced the 18 px dots
     if (on) pts3d.forEach((x, n) => {
       const q = g.project([x.p[1], x.p[0]]);
       if (room.some((o) => Math.abs(o.x - q.x) < GAP && Math.abs(o.y - q.y) < GAP)) return;

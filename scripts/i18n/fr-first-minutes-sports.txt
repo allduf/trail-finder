@@ -1,0 +1,7 @@
+What do you do? ||| Que faites-vous?
+Pick every sport you do. The app opens on your main one, near you. Change it any time with the sport button on the map. ||| Choisissez tous les sports que vous pratiquez. L’application s’ouvre sur votre sport principal, près de vous. Changez-le en tout temps avec le bouton du sport sur la carte.
+Tap a picked sport again to make it your main one. ||| Touchez de nouveau un sport choisi pour en faire votre sport principal.
+Pick one or more. ||| Choisissez-en un ou plusieurs.
+Main ||| Principal
+Sports ||| Sports
+Welcome: tell the app every sport you do. It opens on your main one, and the others come first in the sport button. ||| Accueil : indiquez à l’application tous les sports que vous pratiquez. Elle s’ouvre sur votre sport principal, et les autres viennent en premier dans le bouton du sport.

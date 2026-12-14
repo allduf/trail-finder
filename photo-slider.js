@@ -31,7 +31,6 @@
   font-size: 15px; font-weight: 700; box-shadow: 0 1px 6px rgba(0,0,0,.5); }
 .ps-handle:focus-visible span { outline: 3px solid #2b7de9; }
 .ps-tag { position: absolute; z-index: 590; top: calc(50% - 52px); padding: 3px 8px; border-radius: 6px; background: rgba(0,0,0,.65); color: #fff; font-size: .78rem; font-weight: 700; pointer-events: none; white-space: nowrap; }
-.mapwrap.ps-on .first-tip { display: none; }
 .mapwrap.is3d .ps-bar, .mapwrap.is3d .ps-handle, .mapwrap.is3d .ps-tag { display: none; }
 @media (max-width: 760px) { .ps-bar { left: 12px; right: 12px; transform: none; max-width: none; grid-template-columns: 1fr 1fr auto; bottom: calc(var(--sheet-vis, 0px) + 44px); } }
 `;

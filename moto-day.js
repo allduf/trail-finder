@@ -43,6 +43,7 @@
     light: { n: "Lighthouse", w: 2, d: '<path d="M9 21l1.5-13h3L15 21zM8 21h8M10 8l2-4 2 4M5 6l3 1M19 6l-3 1"/>' },
     view: { n: "Viewpoint", w: 1.5, d: '<path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/>' },
   };
+  const PIN = { hot: "spring", fall: "waterfall", light: "pin", view: "binoculars" };   // line-icons.js names for the map pins
   const FROM = { road: "the app's list of scenic roads", osm: "OpenStreetMap" };
   // The loops' lines on the map: not a road grade colour, an avalanche danger colour or the route's orange.
   const COLS = ["#5f3dc4", "#1098ad", "#a61e4d"];
@@ -342,7 +343,13 @@
       const pl = L.polyline(x.r.line, { color: x.col, weight: 6, opacity: 0.9 });
       pl.on("click", () => { const el = document.querySelector(`#mtDay [data-loop="${i}"]`); if (el && H.showCard) H.showCard(el); });
       layer.addLayer(pl);
-      x.stops.forEach((s) => { if (s.k !== "road") layer.addLayer(L.circleMarker(s.ll, { radius: 6, color: "#fff", weight: 2, fillColor: x.col, fillOpacity: 1 }).bindTooltip(s.n)); });
+      // Each stop is the app's pin for its kind, in its loop's colour (alex 2026-12-12 "change it everywhere"; Hiking's icons).
+      x.stops.forEach((s) => {
+        if (s.k === "road") return;
+        const m = window.tfPinDot ? window.tfPinDot(s.ll, { icon: PIN[s.k] || "binoculars", c: x.col, side: 28, title: s.n, tfSub: (KIND[s.k] || KIND.view).n })
+          : L.circleMarker(s.ll, { radius: 6, color: "#fff", weight: 2, fillColor: x.col, fillOpacity: 1 });
+        layer.addLayer(m.bindTooltip(esc(s.n)));
+      });
     });
     layer.addTo(map);
   }

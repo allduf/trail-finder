@@ -51,7 +51,9 @@ def composite(bx, by):
     w, h = int((x1 - x0) / 10), int((y1 - y0) / 10)
     grid = from_origin(x0, y1, 10, 10)
     passes = []
-    for s in mine:
+    cap = int(os.environ.get("MAXPASS", 0))   # Japan 2026-12-12: up to ~100 passes where two satellite grids meet ran a 16 GB runner out of memory
+    for s in mine:                             # scenes are clearest first, so the cap keeps the clearest
+        if cap and len(passes) >= cap: break
         try:
             bands = []
             for name in ("B04", "B03", "B02", "B08", "SCL", "B11"):

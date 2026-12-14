@@ -1059,6 +1059,46 @@ async function probe(url) {
     log(`    probe ${url}: HTTP ${res.status}, ${body.length} bytes, robots ${ok ? "ok" : "DISALLOWED"}, ${hits.length ? "mentions: " + hits.join(" | ") : "no grooming mentions"}; text: ${JSON.stringify(htmlText(body).slice(0, 600))}`);
   } catch (e) { log(`    probe ${url}: ${e.message}`); }
 }
+// A club page laid out by trail (r.layout "zones": Powder Mountain's sledwhistler.com since its new site, 2026-12): the
+// club's "Today" line, open trails, km groomed in 24 h, last groomed, and each zone with its trails (distance, status,
+// last groomed), as the club gives them (live from its groomers' reports on SledPulse). One line per text piece.
+function zonesReport(body) {
+  // Each trail row is an <li> (name, distance, status, last groomed): a "\u0001" line marks where one starts and "\u0002" where
+  // a list ends, so a row with an empty cell still reads right.
+  const L = body.replace(/<(script|style|noscript|svg)\b[\s\S]*?<\/\1>/gi, " ").replace(/<li\b[^>]*>/gi, "\n\u0001\n").replace(/<\/ul>/gi, "\n\u0002\n")
+    .replace(/<[^>]+>/g, "\n").replace(/&nbsp;/g, " ").replace(/&#x([0-9a-f]+);/gi, (_, h) => String.fromCodePoint(parseInt(h, 16)))
+    .replace(/&#(\d+);/g, (_, n) => String.fromCodePoint(+n)).replace(/&rsquo;/g, "'").replace(/&quot;/g, '"').replace(/&amp;/g, "&")
+    .split("\n").map((x) => x.replace(/\s+/g, " ").trim()).filter(Boolean);
+  const after = (k, n = 1, from = 0) => { const i = L.indexOf(k, from); return i < 0 ? "" : L[i + n] || ""; };
+  const num = (x) => (/^-?[\d.]+$/.test(x) ? +x : null);
+  const start = L.indexOf("Zone by zone");
+  const out = { today: after("Today:"), open: num(after("Open trails")), total: num((after("Open trails", 2).match(/of (\d+)/) || [])[1] || ""),
+    groomed24km: num(after("Groomed, 24 h")), last: "", zones: [] };
+  // "Last groomed": the top box ("--" when none), else the line under the trail list's title (before any table head).
+  for (const v of [after("Last groomed"), start < 0 ? "" : after("Last groomed", 1, start)]) if (v && v !== "--" && v !== "\u0001" && v !== "Trail" && !out.last) out.last = v;
+  // Zones: a name, then "<n>", "trail(s)", "·", "<km>", "km", "·", "<a> of <b> open", then the table head and its rows.
+  for (let i = Math.max(0, start); i < L.length - 8; i++) {
+    if (!/^trails?$/.test(L[i + 2]) || !/^\d+$/.test(L[i + 1])) continue;
+    const m = /^(\d+) of (\d+) open$/.exec(L[i + 7] || "");
+    if (!m) continue;
+    const z = { n: L[i], km: num(L[i + 4]), open: +m[1], total: +m[2], trails: [] };
+    let j = i + 8;
+    while (j < L.length && L[j] !== "\u0001" && L[j] !== "\u0002") j++;
+    while (L[j] === "\u0001") {
+      const c = [];
+      for (j++; j < L.length && L[j] !== "\u0001" && L[j] !== "\u0002"; j++) c.push(L[j]);
+      const k = c.findIndex((x, q) => q > 0 && num(x) != null && c[q + 1] === "km");
+      if (c[0]) z.trails.push({ n: c[0], km: k > 0 ? num(c[k]) : null, st: (k > 0 ? c[k + 2] : c[1]) || "", last: (k > 0 ? c[k + 3] : c[2]) || "" });
+    }
+    out.zones.push(z);
+    i = j;
+  }
+  if (!out.zones.length && out.open == null) return null;
+  const lines = [out.today && `Today: ${out.today}`, out.open != null && `Open trails: ${out.open}${out.total != null ? ` of ${out.total}` : ""}`,
+    out.groomed24km != null && `Groomed in the last 24 h: ${out.groomed24km} km`, `Last groomed: ${out.last || "not given"}`,
+    ...out.zones.map((z) => `${z.n}: ${z.open} of ${z.total} trails open${z.km != null ? ` (${z.km} km)` : ""}`)].filter(Boolean);
+  return { z: out, text: lines.join("\n") };
+}
 async function buildGrooming() {
   const list = readJson("snowmobile-clubs.json")?.clubs || [];
   const old = readJson("grooming.json")?.reports || {};
@@ -1078,10 +1118,12 @@ async function buildGrooming() {
       const res = await fetch(r.url, { headers: { "User-Agent": UA, Accept: "text/html,application/json,*/*" }, signal: AbortSignal.timeout(60000) });
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
       const body = await res.text();
-      const part = reportPart(htmlText(body), r);
+      const zr = r.layout === "zones" ? zonesReport(body) : null;
+      if (r.layout === "zones" && !zr) throw new Error(`the club's trail table wasn't found on the page (${body.length} bytes)`);
+      const part = zr ? zr.text : reportPart(htmlText(body), r);
       if (!part) throw new Error(`no grooming report found on the page (${body.length} bytes)`);
-      const date = (part.match(DATE_RE) || [])[0] || "";
-      reports[c.id] = { url: r.url, fetchedAt: builtAt, text: part, date, changedAt: prev.text === part ? prev.changedAt || builtAt : builtAt };
+      const date = zr ? "" : (part.match(DATE_RE) || [])[0] || "";
+      reports[c.id] = { url: r.url, fetchedAt: builtAt, text: part, date, changedAt: prev.text === part ? prev.changedAt || builtAt : builtAt, ...(zr ? { z: zr.z } : {}) };
       log(`  ${c.name}: ${part.length} characters${date ? `, dated ${date}` : ""}: ${JSON.stringify(part.slice(0, 200))}`);
     } catch (e) {
       log(`  ${c.name}: ${e.message}${prev.text ? "; keeping the last report" : ""}`);

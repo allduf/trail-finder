@@ -1,6 +1,7 @@
 // First-open welcome (alex, 2026-10-27: testers stay a minute or two and never search or save). A brand-new device gets
-// three short screens before anything else: pick your sport, allow location, and what the map's words mean for that
-// sport (each sport its own wording, nothing about bikes outside MTB and Adventure moto). Skip closes it at any step.
+// two short screens before anything else (alex 2026-12-12, simpler first minutes): "What do you do?" (pick your sports,
+// main first) and allow location, in the main sport's own words. What the map shows comes after, once, in place (tips.js);
+// notifications are offered later (after a save, in each sport's Get notified, You > Alerts). Skip closes it at any step.
 //  - Loaded before the app's main script, so "brand new" is read before the app saves its first settings, and the app
 //    waits for step 2 to ask for location (window.tfWelcome.pending) instead of asking the moment it opens.
 //  - tf:welcomed = true once it's closed; devices that used the app before never see it.
@@ -39,62 +40,14 @@
     ["moto", "🏍", "Adventure moto (ADV)", "Gravel and back roads graded for your bike"],
     ["hike", "🥾", "Hiking", "Hikes by grade, likely snow on the trail, park passes"],
   ];
-  // Step 2 (why location helps) and step 3 (what you'll see), in each sport's own words.
-  const WORDS = {
-    mtb: {
-      here: "The map opens where you are and lists the trails around you, starting with the ones you probably haven't ridden yet.",
-      lines: [
-        ["New", "new", "Trails added to the map in the last 6 months: the ones you likely don't know yet. Pick how new in Find."],
-        ["Loam", "loam", "An estimate of how damp the dirt is, from Open-Meteo soil moisture. <b>Prime loam</b> (teal dots) is likely the best riding, <b>Tacky</b> is good, low moisture or wet less so."],
-        ["Tap", "tap", "Tap any trail for its level, weather and loam. Colours: green, blue, black, red."],
-      ],
-      go: "Find new trails",
-    },
-    ski: {
-      here: "The map opens on the mountains around you, with today's avalanche danger for that area.",
-      lines: [
-        ["Danger", "avy", "Today's avalanche forecast from Avalanche Canada, from Low (green) to Extreme (black). Always read the full forecast."],
-        ["Tours", "tour", "Ski tours, huts and trailhead parking. Tap a tour for its climb, steep parts and today's light: Normal, Extra caution or Not recommended."],
-        ["Tap", "tap", "Tap anywhere on the mountain for its slope, aspect, height and snow."],
-      ],
-      go: "Start skiing",
-    },
-    hunt: {
-      here: "The map opens where you are, with the hunting zone you're in and its open seasons.",
-      lines: [
-        ["Zones", "zone", "Hunting zones with their numbers. Tap the map for that zone's open seasons (● Open today) and rules, from the province's regulations."],
-        ["Red", "red", "Red marks no-shooting areas on the map: towns, parks and closures. Some may be missing: the regulations decide."],
-        ["Wind", "wind", "The orange cone shows where the wind likely takes your scent now (a weather model's estimate)."],
-      ],
-      go: "Start hunting",
-    },
-    fish: {
-      here: "The map opens where you are, with the lakes and rivers nearby and when they were last stocked.",
-      lines: [
-        ["Today", "new", "Where to fish today: stocked lakes and rivers near you, best first."],
-        ["Tap", "tap", "Tap a lake, river or the sea for its rules, its fish and the last stocking."],
-        ["Private", "priv", "Your catches and spots stay yours: there's no public catch map."],
-      ],
-      go: "Start fishing",
-    },
-    hike: {
-      here: "The map opens where you are, with the hiking trails around you coloured by grade.",
-      lines: [
-        ["Colours", "road", "The mountain bike colours: <b style=\"color:#2f9e44\">green</b> easy, <b style=\"color:#1c6fe0\">blue</b> moderate, <b>black</b> hard, <b style=\"color:#d6202a\">red</b> expert."],
-        ["Tap", "tap", "Tap a hike for its time, the likely snow at the top today, the park pass and closures."],
-        ["Snow", "new", "Snow line: a forecast of how low the snow comes in the next 3 days."],
-      ],
-      go: "Start hiking",
-    },
-    moto: {
-      here: "The map opens where you are, with the roads around you coloured for your bike.",
-      lines: [
-        ["Bike", "tour", "Set up your bike first (in the panel): every road is graded for it and your fuel range."],
-        ["Colours", "road", "<b style=\"color:#2f9e44\">Green</b> likely fine for your bike, <b style=\"color:#f08c00\">orange</b> hard, <b style=\"color:#e03131\">red</b> not for it."],
-        ["Tap", "tap", "Tap a road for its surface, closures and what's on the way."],
-      ],
-      go: "Start riding",
-    },
+  // Step 2: why location helps, in each sport's own words.
+  const HERE = {
+    mtb: "The map opens where you are, with the trails around you and today's ground estimate.",
+    ski: "The map opens on the mountains around you, with today's avalanche danger for that area.",
+    hunt: "The map opens where you are, with the hunting zone you're in and its open seasons.",
+    fish: "The map opens where you are, with the lakes and rivers nearby and when they were last stocked.",
+    hike: "The map opens where you are, with the hiking trails around you coloured by grade.",
+    moto: "The map opens where you are, with the roads around you coloured for your bike.",
   };
 
   window.tfWelcome = { pending, open: () => open(true) };
@@ -115,44 +68,36 @@ dialog.welc .welc-sports { display: flex; flex-direction: column; gap: 8px; }
 dialog.welc .welc-sports button { display: grid; grid-template-columns: 40px 1fr; align-items: center; column-gap: 10px; text-align: left; font: inherit; color: var(--fg); background: var(--chip); border: 1px solid var(--line); border-radius: 14px; padding: 10px 12px; cursor: pointer; min-height: 58px; }
 dialog.welc .welc-sports button:active { transform: scale(.98); }
 dialog.welc .welc-sports .i { grid-row: span 2; font-size: 1.7rem; text-align: center; display: flex; justify-content: center; }
-dialog.welc h2 .welc-h-i { display: inline-flex; vertical-align: -3px; }
 dialog.welc .welc-sports b { font-size: 1.02rem; }
+dialog.welc .welc-sports button { grid-template-columns: 40px 1fr auto; min-height: 52px; }
+dialog.welc .welc-sports .i { grid-row: auto; }
+dialog.welc .welc-sports button[aria-pressed="true"] { border: 2px solid var(--accent); padding: 9px 11px; }
+dialog.welc .welc-mark { font-size: .75rem; font-weight: 800; background: var(--accent); color: #fff; border-radius: 8px; padding: 4px 8px; display: inline-flex; align-items: center; }
+dialog.welc .welc-mark.tick { padding: 4px 5px; }
+dialog.welc .welc-go:disabled { opacity: .45; cursor: default; }
 dialog.welc .welc-sports small { color: var(--muted); font-size: .82rem; line-height: 1.25; }
 dialog.welc .welc-pin { text-align: center; margin: 0 0 6px; line-height: 0; }
 dialog.welc:focus { outline: none; }
 dialog.welc .welc-note { color: var(--muted); font-size: .82rem; margin: 10px 0 0; text-align: center; }
-dialog.welc .welc-lines { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 10px; }
-dialog.welc .welc-lines li { display: grid; grid-template-columns: 64px 1fr; gap: 10px; align-items: start; font-size: .93rem; line-height: 1.35; }
-dialog.welc .welc-tag { display: inline-block; text-align: center; font-size: .72rem; font-weight: 800; letter-spacing: .04em; text-transform: uppercase; border-radius: 8px; padding: 5px 2px; background: var(--chip); color: var(--fg); border: 1px solid var(--line); }
-dialog.welc .welc-tag.new { background: #1f7a4d; color: #fff; border-color: #1f7a4d; }
-dialog.welc .welc-tag.loam { background: #14b8a6; color: #04201c; border-color: #14b8a6; }
-dialog.welc .welc-tag.avy { background: linear-gradient(90deg, #52b947 0 33%, #fff200 33% 66%, #f7941e 66%); color: #111; border-color: transparent; }
-dialog.welc .welc-tag.red { background: #e03131; color: #fff; border-color: #e03131; }
-dialog.welc .welc-tag.wind { background: #f08c00; color: #111; border-color: #f08c00; }
-dialog.welc .welc-tag.zone { background: #222; color: #fff; border-color: #fff; box-shadow: 0 0 0 1px #222; }
-dialog.welc .welc-tag.tour { background: #2b7de9; color: #fff; border-color: #2b7de9; }
-dialog.welc .welc-tag.road { background: linear-gradient(90deg, #2f9e44 0 33%, #f08c00 33% 66%, #e03131 66%); color: #fff; border-color: transparent; }
-dialog.welc .welc-tag.priv { background: #555; color: #fff; border-color: #555; }
 dialog.welc .welc-go { display: block; width: 100%; margin-top: 16px; font: inherit; font-weight: 800; font-size: 1.02rem; padding: 13px; border-radius: 14px; border: 0; background: var(--cta); color: var(--cta-fg); cursor: pointer; }
 dialog.welc .welc-later { display: block; width: 100%; margin-top: 6px; font: inherit; padding: 10px; background: none; border: 0; color: var(--muted); cursor: pointer; }`;
   document.head.append(css);
 
-  let dlg = null, sport = window.tfFirstSport || "mtb", step = 0;
+  let dlg = null, sport = window.tfFirstSport || "mtb", step = 0, forced = false;
+  const picks = [];   // step 0: the sports picked, main first
+  const tick = `<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>`;
   const lead = window.tfFirstSport;   // the season's sport is listed first on a new device; reopened, the usual order
   const canLocate = () => !!navigator.geolocation && !!document.getElementById("locate");
-  // Last step, only for a sport with phone notifications on a device that can get them (notify.js, guarded: a stale
-  // cached notify.js just skips it). alex 2026-11-21: "Offer it in the first welcome".
-  // Fishing watches lakes near the rider, so only after Allow location (step 2).
-  let located = false, pushDone = false;
-  const offer = () => !!(window.tfPushAsk && window.tfPushAsk.can && window.tfPushAsk.can(sport)) && (sport !== "fish" || located);
-  // Where the rider is, for Fishing's stocking alerts: asked after the Allow box, location already allowed at step 2.
-  const spot = () => new Promise((ok, no) => navigator.geolocation.getCurrentPosition(
-    (p) => ok([Math.round(p.coords.latitude * 100) / 100, Math.round(p.coords.longitude * 100) / 100]), no, { maximumAge: 600000, timeout: 10000 }));
-  const steps = () => (canLocate() ? 3 : 2) + (offer() ? 1 : 0);
+  const steps = () => (canLocate() ? 2 : 1);
   function close() {
-    if (step === 3 && !pushDone && window.tfPushAsk && window.tfPushAsk.later) window.tfPushAsk.later();   // Skip or Not now on the notifications step
-    set(KEY, true); set("tf:tipSeen", true);   // the small "New here?" tip says the same as step 3
-    const tip = document.getElementById("firstTip"); if (tip) tip.hidden = true;
+    set(KEY, true);
+    // A new device: the first answer card (first-win.js) shows on its first 3 opens, then the one-time tips (tips.js).
+    // Devices that used the app before never get them.
+    try {
+      if (!forced && localStorage.getItem("tf:fw") == null) set("tf:fw", { n: 0 });   // not the welcome opened again
+      if (!forced && localStorage.getItem("tf:tips") == null) set("tf:tips", { seen: [] });
+      if (!forced && localStorage.getItem("tf:lmFold") == null) set("tf:lmFold", {});   // Layers: Weather and Show on the map folded (tips.js)
+    } catch {}
     window.tfWelcome.pending = false;
     picked();   // Skip: the sport already showing
     if (dlg && dlg.open) dlg.close();
@@ -162,47 +107,22 @@ dialog.welc .welc-later { display: block; width: 100%; margin-top: 6px; font: in
   // Line drawings, never emoji, in the interface (line-icons.js loads before this file; alex 2026-12-09 plan check).
   const ln = (e, n) => (window.tfLine ? window.tfLine(e, n) : "");
   function render() {
-    const n = steps(), at = !canLocate() && step >= 2 ? step - 1 : step;
+    const n = steps(), at = step;
     const top = `<div class="welc-top"><div class="welc-dots" aria-hidden="true">${Array.from({ length: n }, (_, i) => `<i class="${i <= at ? "on" : ""}"></i>`).join("")}</div><button type="button" class="welc-skip" data-skip>Skip</button></div>`;
-    const w = WORDS[sport];
     if (step === 0) {
-      dlg.innerHTML = `${top}<h2>Welcome to Trail Finder</h2><p class="welc-lead">What are you out for? You can switch any time with the sport button on the map.</p>
-        <div class="welc-sports" role="list">${[...SPORTS].sort((a, b) => (b[0] === lead) - (a[0] === lead)).map(([id, icon, name, sub]) => `<button type="button" role="listitem" data-sport="${id}"><span class="i" aria-hidden="true">${ln(icon, 30)}</span><b>${name}</b><small>${sub}</small></button>`).join("")}</div>`;
-    } else if (step === 1) {
-      dlg.innerHTML = `${top}<div class="welc-pin" aria-hidden="true"><svg viewBox="0 0 24 24" width="52" height="52"><path d="M12 2a7 7 0 0 0-7 7c0 5.2 7 13 7 13s7-7.8 7-13a7 7 0 0 0-7-7z" fill="#e03131"/><circle cx="12" cy="9" r="2.6" fill="#fff"/></svg></div><h2>See what's around you</h2><p class="welc-lead">${w.here}</p>
+      // "What do you do?" (alex 2026-12-12, simpler first minutes): pick every sport you do; the first one picked is the
+      // main one, which the app opens on. The picks go first in the Sport menu and the sport row (tf:sportRecent).
+      dlg.innerHTML = `${top}<h2>What do you do?</h2><p class="welc-lead">Pick every sport you do. The app opens on your main one, near you. Change it any time with the sport button on the map.</p>
+        <div class="welc-sports" role="group" aria-label="Sports">${[...SPORTS].sort((a, b) => (b[0] === lead) - (a[0] === lead)).map(([id, icon, name]) => { const at = picks.indexOf(id); return `<button type="button" data-sport="${id}" aria-pressed="${at >= 0}" class="${at === 0 ? "main" : ""}"><span class="i" aria-hidden="true">${ln(icon, 28)}</span><b>${name}</b>${at === 0 ? `<span class="welc-mark">Main</span>` : at > 0 ? `<span class="welc-mark tick" aria-hidden="true">${tick}</span>` : ""}</button>`; }).join("")}</div>
+        <p class="welc-note">${picks.length > 1 ? "Tap a picked sport again to make it your main one." : "Pick one or more."}</p>
+        <button type="button" class="welc-go" data-cont ${picks.length ? "" : "disabled"}>Continue</button>`;
+    } else {
+      dlg.innerHTML = `${top}<div class="welc-pin" aria-hidden="true"><svg viewBox="0 0 24 24" width="52" height="52"><path d="M12 2a7 7 0 0 0-7 7c0 5.2 7 13 7 13s7-7.8 7-13a7 7 0 0 0-7-7z" fill="#e03131"/><circle cx="12" cy="9" r="2.6" fill="#fff"/></svg></div><h2>See what's around you</h2><p class="welc-lead">${HERE[sport]}</p>
         <button type="button" class="welc-go" data-loc>Allow location</button><button type="button" class="welc-later" data-next>Not now</button>
         <p class="welc-note">Only used to show you on the map and find what's close. Turn it off any time in your phone's settings.</p>`;
-    } else if (step === 2) {
-      const icon = SPORTS.find((s) => s[0] === sport)[1];
-      dlg.innerHTML = `${top}<h2><span class="welc-h-i" aria-hidden="true">${ln(icon, 26)}</span> What you'll see</h2><p class="welc-lead">Three things to know, then you're set.</p>
-        <ul class="welc-lines">${w.lines.map(([tag, cls, text]) => `<li><span class="welc-tag ${cls}">${tag}</span><span>${text}</span></li>`).join("")}</ul>
-        <button type="button" class="welc-go" ${offer() ? "data-next2" : "data-done"}>${offer() ? "Next" : w.go}</button>`;
-    } else {
-      const bell = window.tfLine ? window.tfLine("🔔", 44) : "";
-      dlg.innerHTML = `${top}<div class="welc-pin" aria-hidden="true">${bell && bell !== "🔔" ? bell : ""}</div><h2>Hear when it matters</h2><p class="welc-lead"></p>
-        <button type="button" class="welc-go" data-push>Turn on notifications</button><button type="button" class="welc-later" data-done>Not now</button>
-        <p class="welc-note">Checked a few times a day. Notifications can be late or missed, so check the source before you go. ${matchMedia("(max-width: 760px)").matches ? "Change it any time in You, Alerts." : "Change it any time with the bell."}</p>`;
-      dlg.querySelector(".welc-lead").textContent = window.tfPushAsk.why(sport);
     }
     dlg.scrollTop = 0;
     if (dlg.open) dlg.focus({ preventScroll: true });
-  }
-  // Turn on from the tap (iPhone asks right then), then say what it watches; with no regions yet, offer to pick them.
-  async function pushOn(b) {
-    dlg.querySelectorAll("button").forEach((x) => { x.disabled = true; });
-    const r = await window.tfPushAsk.turnOn(sport, sport === "fish" ? spot : undefined);
-    pushDone = r.ok;
-    const w = WORDS[sport];
-    dlg.querySelector("h2").textContent = r.ok ? "Notifications are on" : "Notifications aren't on";
-    dlg.querySelector(".welc-lead").textContent = !r.ok ? r.text : r.none ? (sport === "fish" ? "Your location didn't come through. Open Alerts with the map on your area to pick where they watch." : "Pick the regions they watch, so they know where to look.") : r.text;
-    const note = dlg.querySelector(".welc-note"); if (note) note.remove();
-    b.remove();
-    const later = dlg.querySelector(".welc-later");
-    if (r.ok && r.none) {
-      later.insertAdjacentHTML("beforebegin", `<button type="button" class="welc-go" data-pick>${sport === "fish" ? "Open Alerts" : "Pick regions"}</button>`);
-      later.textContent = "Later";
-    } else { later.className = "welc-go"; later.textContent = w.go; }
-    dlg.querySelectorAll("button").forEach((x) => { x.disabled = false; });
   }
   function pickSport(s) {
     sport = s;
@@ -223,22 +143,34 @@ dialog.welc .welc-later { display: block; width: 100%; margin-top: 6px; font: in
         const b = e.target.closest("button");
         if (!b) return;
         if (b.dataset.skip != null) { close(); return; }
-        if (b.dataset.next2 != null) { step = 3; render(); return; }
-        if (b.dataset.push != null) { pushOn(b); return; }
-        if (b.dataset.pick != null) { close(); setTimeout(() => window.tfPushAsk && window.tfPushAsk.pickRegions && window.tfPushAsk.pickRegions(), 400); return; }
-        if (b.dataset.done != null) {
-          close();
-          // MTB's button says "Find new trails": show them (the New trails chip runs the search and shows the list).
-          if (sport === "mtb") setTimeout(() => document.querySelector('#peekQuick [data-q="new"]')?.click(), 400);
+        if (b.dataset.sport) {
+          // Not picked: add it (the first is the main one). Picked, not main: it becomes the main one. Main: unpicked.
+          const id = b.dataset.sport, at = picks.indexOf(id);
+          if (at < 0) picks.push(id); else if (at > 0) picks.splice(0, 0, ...picks.splice(at, 1)); else picks.shift();
+          render(); dlg.querySelector(`[data-sport="${id}"]`)?.focus({ preventScroll: true });
           return;
         }
-        if (b.dataset.sport) { pickSport(b.dataset.sport); step = canLocate() ? 1 : 2; render(); return; }
-        if (b.dataset.loc != null) { located = true; set("tf:track", true); document.getElementById("locate").click(); step = 2; render(); return; }
-        if (b.dataset.next != null) { set("tf:track", false); step = 2; render(); }
+        if (b.dataset.cont != null && picks.length) {
+          // Every pick, main first, before the switch (winter.js adds the main one on top and redraws the Sport menu), kept
+          // with the account too.
+          set("tf:sportRecent", picks.slice()); window.dispatchEvent(new Event("tf:setting"));
+          pickSport(picks[0]);
+          if (canLocate()) { step = 1; render(); } else close();
+          return;
+        }
+        // Location is the last screen: the map, near the rider, with the first answer card (first-win.js).
+        if (b.dataset.loc != null) { set("tf:track", true); document.getElementById("locate").click(); close(); return; }
+        if (b.dataset.next != null) { set("tf:track", false); close(); }
       });
       document.body.append(dlg);
     }
-    if (force) { const sel = document.getElementById("sport"); sport = (sel && sel.value) || "mtb"; }
+    forced = !!force;
+    if (force) {
+      const sel = document.getElementById("sport"); sport = (sel && sel.value) || "mtb";
+      // Opened again (How it works): the sports picked before, the one open now as the main one.
+      let r = []; try { r = JSON.parse(localStorage.getItem("tf:sportRecent")) || []; } catch {}
+      picks.length = 0; picks.push(...[sport, ...(Array.isArray(r) ? r : [])].filter((x, i, l) => SPORTS.some((p) => p[0] === x) && l.indexOf(x) === i));
+    }
     step = 0; render();
     if (!dlg.open) dlg.showModal();
     dlg.focus({ preventScroll: true });   // not on Skip, which would show its focus ring

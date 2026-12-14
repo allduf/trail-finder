@@ -34,6 +34,10 @@
       try {
         if (off) { localStorage.setItem("tf:useOff", "1"); localStorage.removeItem("tf:useOn"); localStorage.removeItem("tf:useQueue"); queue = []; }
         else { localStorage.setItem("tf:useOn", "1"); localStorage.removeItem("tf:useOff"); }
+        // The first visit's steps, kept on this phone only until now (see firstVisit below): Share sends them with
+        // the rest, Don't share deletes them.
+        if (!off && first && first.e.length) { queue = queue.concat(first.e).slice(-MAX_QUEUE); localStorage.setItem("tf:useQueue", JSON.stringify(queue)); }
+        localStorage.removeItem(FKEY); first = null;
       } catch {}
       document.dispatchEvent(new CustomEvent("tf:usage", { detail: { on: !off } }));
       if (off) { if (window.tfSentry && window.tfSentry.stop) window.tfSentry.stop(); } else sentryLoad();
@@ -66,7 +70,7 @@
       const d = document.createElement("dialog");
       d.className = "use-ok"; d.tabIndex = -1; d.setAttribute("aria-labelledby", "useOkH");
       d.innerHTML = `<h2 id="useOkH">Help make Trail Finder better?</h2>
-        <p>Share which screens and buttons you use, what you type in search and Ask, and errors, so we can fix bugs and make the app easier to use.</p>
+        <p>Share which screens and buttons you use (your first visit included), what you type in search and Ask, and errors, so we can fix bugs and make the app easier to use.</p>
         <p class="use-ok-muted"><span>No name, email, location or photo is sent.</span> <span>Change it any time in You, How the app is used (☰ Menu on a computer).</span> <a href="privacy.html" target="_blank" rel="noopener">Privacy</a></p>
         <div class="use-ok-btns"><button type="button" data-use-ok="false">Don't share</button><button type="button" data-use-ok="true">Share</button></div>`;
       const st = document.createElement("style");
@@ -128,7 +132,8 @@
   const PREV_VER = Number(lsGet("tf:useVer")) || VER;
   if (VER) lsSet("tf:useVer", String(VER));
 
-  const QKEY = "tf:useQueue", MAX_QUEUE = 400;
+  const QKEY = "tf:useQueue", MAX_QUEUE = 400, FKEY = "tf:useFirst";
+  let first = null;
   let queue = [];
   try { queue = JSON.parse(lsGet(QKEY) || "[]"); } catch {}
   // Not shared on this device (not chosen yet, or Don't share): events an older copy kept while sharing was on by
@@ -151,16 +156,51 @@
   };
   const oldViewer = typeof Object.hasOwn !== "function";
   queue = queue.map((e) => (e && e.w ? { ...e, w: scrub(e.k === "tap" ? oldTap(e.w) : e.w, e.k !== "error").slice(0, 120) } : e));
+  // The first visit (alex 2026-12-12, "measure how long new users take to get their first answer"): the sharing question
+  // comes only after the first visit (Law 25: nothing is sent before a yes), so a new person's first minutes were never
+  // seen. Its steps are kept on this phone only (tf:useFirst: the same scrubbed events, the first visit only, at most
+  // 300, deleted after 30 days unanswered), sent only if the person later says Share, deleted at Don't share. The
+  // question and privacy.html say so. tf:useT0 = when this device's first visit started, for the first answer below.
+  const firstVisit = !!(window.tfWelcome && window.tfWelcome.pending) && !window.tfUsage.chosen();
+  // Written at most every 2 s (and when the page is hidden), not on every tap: up to 300 events.
+  let firstT = 0;
+  const saveFirstNow = () => { clearTimeout(firstT); firstT = 0; if (first) lsSet(FKEY, JSON.stringify(first)); };
+  const saveFirst = () => { if (!firstT) firstT = setTimeout(saveFirstNow, 2000); };
+  addEventListener("pagehide", saveFirstNow);
+  document.addEventListener("visibilitychange", () => { if (document.visibilityState === "hidden") saveFirstNow(); });
+  try { first = JSON.parse(lsGet(FKEY) || "null"); } catch { first = null; }
+  if (!first && firstVisit) { first = { s: session, at: Date.now(), e: [] }; lsSet("tf:useT0", String(first.at)); }
+  if (first && (window.tfUsage.chosen() || !(first.at > Date.now() - 30 * 864e5) || !Array.isArray(first.e))) { first = null; try { localStorage.removeItem(FKEY); } catch {} }
+  // The first answer this device got (a trail card, a pin, a forecast, a list, a Today card): sent once, as a "view"
+  // with the seconds since its first visit started, so the usage page's First minute table can tell how long it took.
+  const ANSWER = /Map marker|^view=|^#trailGo$|^#detailBack$|in #skSpot\)|in #skDetail\)|^list:|in #peekQuick\)|^#nearBtn$|in #avCard\)|^#peekToday$|^#(sk|hn|fs|mt|hk)Now$|^#fwGo$/;
+  const answered = (k, w) => {
+    if (lsGet("tf:useFirstAns")) return;
+    if (!((k === "view" && (w === "Trail card" || /^First answer card: /.test(String(w)))) || k === "pick" || (k === "tap" && ANSWER.test(String(w || ""))))) return;
+    const t0 = Number(lsGet("tf:useT0") || 0);
+    lsSet("tf:useFirstAns", "1");
+    if (!t0) return;   // a device that used the app before this was measured
+    add("view", `First answer: ${String(w).slice(0, 80)}${first && first.s === session ? "" : " (later visit)"}`, Math.round((Date.now() - t0) / 1000));
+  };
   const add = (k, w, ms) => {
-    if (off) return;
+    if (off) {
+      if (!first || first.s !== session || first.e.length >= 300) return;
+      if (k === "crash" || k === "error" || k === "speed") return;
+      first.e.push({ s: session, t: new Date().toISOString(), p: page, k, w: w == null ? null : scrub(w, true).slice(0, 120), ms });
+      saveFirst();
+      answered(k, w);
+      return;
+    }
     if (oldViewer && (k === "error" || k === "crash")) return;
-    if (k === "crash") ms = PREV_VER; else if (k === "error") ms = VER;
+    if (k === "crash") ms = PREV_VER; else if (k === "error") ms = ms === PREV_VER ? ms : VER;
     // A load time over the 2-second rule also goes to Sentry, with where in the app it happened.
     else if (k === "speed" && ms > 2000 && w !== "ride battery") window.tfSentry ? window.tfSentry.slow(w, ms) : (window.tfSlowQ = window.tfSlowQ || []).push([w, ms]);
-    queue.push({ s: session, t: new Date().toISOString(), p: page, k, w: w == null ? null : scrub(w, k !== "error").slice(0, 120), ms });
+    // The phone's crash records can hold the system's own message: cleaned fully, like every other event.
+    queue.push({ s: session, t: new Date().toISOString(), p: page, k, w: w == null ? null : scrub(w, k !== "error" || /^Crash details/.test(w)).slice(0, 120), ms });
     if (queue.length > MAX_QUEUE) queue = queue.slice(-MAX_QUEUE);
     lsSet(QKEY, JSON.stringify(queue));
     seen();
+    answered(k, w);
   };
 
   // What the app itself reports (window.tfUse below): searches, results, picks, trail cards, load times, crashes, area.
@@ -300,7 +340,20 @@
     if (!tm || typeof tm.health !== "function") { if (quick) add("crash", line); }
     else {
       // The app gives lastCrash once: a slow answer (a busy start) is still waited for, the quick line only 1.5 s.
-      const asked = Promise.resolve().then(() => tm.health()).catch(() => null);
+      // diags: the phone's crash records, asked for only when they can be sent (sharing on): the app keeps them till then.
+      const asked = Promise.resolve().then(() => tm.health({ diags: !off })).catch(() => null);
+      // What crashed, from the phone's own records (alex 2026-12-13, after 3 Skiing 3D crashes with no report from Apple):
+      // app builds since then give diags (iPhone: Apple's crash diagnostic, exception and first frames; Android: the exit
+      // reason). One error line each, in parts of up to 100 characters (a line holds 120), so the alert and the usage
+      // page show it. iOS can hand them over a few seconds after opening: asked again 20 s later.
+      const diags = (h) => (h && Array.isArray(h.diags) ? h.diags : []).forEach((d) => {
+        // Cleaned whole before it is cut, so nothing personal can hide across a cut.
+        const t = scrub(String((d && d.text) || "crash").replace(/\s+/g, " "), true).slice(0, 300), n = Math.ceil(t.length / 100);
+        // With the site version that crashed (PREV_VER), not the one running now.
+        for (let i = 0; i < n; i++) add("error", `Crash details${n > 1 ? ` ${i + 1}/${n}` : ""}: ${t.slice(i * 100, i * 100 + 100)}`, PREV_VER);
+      });
+      asked.then(diags);
+      setTimeout(() => { if (!off) Promise.resolve().then(() => tm.health({ diags: true })).then(diags, () => {}); }, 20000);
       (quick ? Promise.race([asked, new Promise((ok) => setTimeout(() => ok(null), 1500))]) : asked).then((h) => {
       if (quick && (!h || !(h.started > 0))) { add("crash", line); return; }
       if (!h) return;

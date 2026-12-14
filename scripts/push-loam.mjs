@@ -301,7 +301,7 @@ for (const s of subs) {
         return [list(named, 4), ...[...per].map(([z, n]) => `${n} unnamed in ${zoneName(z)}`)].filter(Boolean).join("; ");
       };
       msgs.push({ title: fresh.length === 1 ? `New trail: ${fresh[0].name || "Unnamed trail"}` : `${fresh.length} new trails`,
-        body: fresh.length === 1 ? `Just mapped in ${zoneName(fresh[0].z)}${fresh[0].u ? ` by ${fresh[0].u}` : ""}.` : unnamed(fresh),
+        body: fresh.length === 1 ? `Just mapped on OpenStreetMap in ${zoneName(fresh[0].z)}.` : unnamed(fresh),
         keys: fresh.map((it) => "n:" + it.ids[0]) });
     }
     // Forget new trails that left the feed window, so the row doesn't grow forever.

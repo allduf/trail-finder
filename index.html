@@ -981,7 +981,7 @@ button.btn.box-btn[aria-pressed="true"] { background: var(--accent); color: var(
 .box-bar .box-tip { flex-basis: 100%; font-size: .9rem; color: var(--muted); text-align: center; }
 .box-bar .btn { flex: 1; min-height: 46px; font-size: 1rem; }
 .box-bar #boxGo { flex: 1.8; }
-body.box-on .map-actions, body.box-on .first-tip { display: none !important; }
+body.box-on .map-actions { display: none !important; }
 body.box-on .leaflet-bottom.leaflet-left { visibility: hidden; }   /* the Key button would cover Cancel on a phone */
 @media (max-width: 760px) { .box-bar { bottom: calc(var(--sheet-vis) + 10px); } }
 .status { padding: 10px 16px; font-size: .9rem; color: var(--muted); border-bottom: 1px solid var(--line); }
@@ -1431,7 +1431,7 @@ body.sport-alt #rideMapBtn { display: none !important; }
   body .map-tools #locate::before { content: "◎"; font-size: 1.5rem; line-height: 1; }
   body .map-tools #locate::after { content: none !important; }   /* also over the French "Moi" (i18n engine.js) */
   /* hidden while Layers, the first tip, or the cloud or photo sliders (full-width bars at the same height) are open */
-  body .map-tools:has(#layersMenu:not([hidden])) #locate, body:has(#firstTip:not([hidden]), .cl-bar:not([hidden])) .map-tools #locate, .mapwrap.ps-on .map-tools #locate { display: none; }
+  body .map-tools:has(#layersMenu:not([hidden])) #locate, body:has(.cl-bar:not([hidden])) .map-tools #locate, .mapwrap.ps-on .map-tools #locate { display: none; }
 }
 </style>
 
@@ -1516,7 +1516,6 @@ body.sport-alt #rideMapBtn { display: none !important; }
       <button id="satBtn" type="button" aria-pressed="false" title="Aerial and satellite photos, as sharp as they come for each area">🛰 Satellite</button>
       <div class="map-note" id="mapNote" hidden></div>
     </div>
-    <div class="first-tip" id="firstTip" role="note" hidden><strong>New here?</strong> <span class="tip-wide">Search a trail by name, or pick an area and how new.</span><span class="tip-phone">Tap <b>Trails</b> below to find trails, new or old.</span> Tap any trail on the map for its details, weather and loam. <button type="button" class="linkish" id="firstTipOk">Got it</button></div>
   </div>
   <aside class="panel" id="panel">
     <div class="sheet-nav" id="navBar" hidden><button type="button" class="nav-back" id="navBack" hidden>← <span>Back</span></button><h2 id="navTitle"></h2><button type="button" class="nav-bell" id="navBell" hidden aria-label="Notifications">🔔</button></div>
@@ -1730,7 +1729,7 @@ body.sport-alt #rideMapBtn { display: none !important; }
     <p class="src">Canada: Canadian Wildland Fire Information System (Natural Resources Canada, Canadian Forest Service, Northern Forestry Centre, Edmonton), Canada Lands Survey System, Environment and Climate Change Canada hydrometric data, Fisheries and Oceans Canada tides, ISED National Broadband Data (Open Government Licence - Canada). Avalanche forecasts: Avalanche Canada. Rogers Pass: Parks Canada. Stocking: Freshwater Fisheries Society of BC. Logging outside BC and Quebec: Global Forest Watch. Ski routes: camptocamp.org. Bike tank and fuel numbers are approximate makers' figures.</p>
     <p class="src"><a href="credits.html">Every source and its licence</a></p>
     </details>
-    <p><button class="btn primary" id="aboutClose" type="button">Got it</button></p>
+    <p><button class="btn primary" id="aboutClose" type="button">Got it</button> <button class="linkish" id="tipsAgain" type="button">Show tips again</button></p>
     <p class="muted"><a href="support.html">Help and support</a> · <a href="privacy.html">Privacy</a> · <a href="terms.html">Terms and safety</a> · <a href="credits.html">Data credits</a></p>
   </div>
 </div>
@@ -3904,7 +3903,7 @@ out body;`;
   const parkUrl = (name) => `https://bcparks.ca/${name.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "")}/`;
   // The name drawn along the line on the 3D map (map3d.js reads the "label" option); none for unnamed trails.
   const labelOf = (t) => (t.ghost ? "" : (t.tags.name || t.tags["mtb:name"] || t.tfName || "").trim());
-  function trailName(t) { if (t.ghost) return "Possible unmapped trail"; return t.tags.name || t.tags["mtb:name"] || t.tfName || "Unnamed " + t.tags.highway; }
+  function trailName(t) { if (t.ghost) return "Possible unmapped trail"; return t.tags.name || t.tags["mtb:name"] || t.tfName || "Unnamed " + (t.tags.highway || "trail"); }
   const CAT_LABEL = { mtb: "MTB tagged", looks: "Likely MTB", other: "Other new path", ghost: "Possible unmapped trail" };
 
   // One short reason for the list, in plain words (the trail details keep the map tags).
@@ -4140,7 +4139,7 @@ out body;`;
 
     trailLayer.clearLayers(); drawn.key = "";
     drawAllTrails();
-    shown.forEach((e) => trailLayer.addLayer(L.circleMarker(dotOn(e.g), { radius: 7, color: "#fff", weight: 2, fillColor: state.colorBy === "diff" ? diffColor(difficulty(e.g.tags)) : state.colorBy === "loam" ? loamColor(e.g) : css("--prime"), fillOpacity: 0.95 })
+    shown.forEach((e) => trailLayer.addLayer(L.circleMarker(dotOn(e.g), { radius: 7, color: "#fff", weight: 2, fillColor: state.colorBy === "diff" ? diffColor(difficulty(e.g.tags)) : state.colorBy === "loam" ? loamColor(e.g) : css("--prime"), fillOpacity: 0.95 })   // pins-ok: a trail's marker on its own line, coloured by grade or loam (a trail, not a place)
       .bindTooltip(esc(e.g.name), { direction: "top", offset: [0, -6] })
       .on("click", (ev) => { L.DomEvent.stopPropagation(ev); showFound(e.g, true); })));
     renderStatus();
@@ -6543,7 +6542,7 @@ out body;`;
   }
   function setSheetH(h, snap) {
     sheet.h = h;
-    if (snap) sheet.snap = snap;
+    if (snap && snap !== sheet.snap) { sheet.snap = snap; if (window.tfPeekTodaySync) window.tfPeekTodaySync(); }
     const s = snapHeights();
     appEl.style.setProperty("--sheet-h", h + "px");
     appEl.style.setProperty("--sheet-vis", Math.min(h, s.half) + navH() + "px");
@@ -6748,12 +6747,18 @@ out body;`;
   (() => {
     const app = document.querySelector(".app");
     if (!app) return;
-    let raf = 0, later = 0, last = "", watched = null;
+    let raf = 0, later = 0, last = "", watched = null, retry = 0, tries = 0;
     const measure = () => {
       raf = 0;
       const br = phoneMQ.matches ? document.querySelector(".mapwrap.is3d #map3d .maplibregl-ctrl-bottom-right") : null;
+      // 3D on but its buttons not drawn yet (a slow phone): look again shortly, a few times (Screens check 2026-12-13:
+      // My location sat on the Winter switch while "Loading the mountains..." showed, the buttons came after every look).
+      clearTimeout(retry);
+      if (!br && phoneMQ.matches && document.querySelector(".mapwrap.is3d") && tries < 12) { tries++; retry = setTimeout(fit2, 400); } else if (br) tries = 0;
       let top = Infinity;
-      if (br && br !== watched && window.ResizeObserver) { watched = br; new ResizeObserver(fit2).observe(br); }   // a button added or taken away
+      // a button added or taken away, and the 3D map's own box: the buttons' cap (map3d.js: 330 px below the map's top)
+      // moves with its height, which can change with no sheet move (phone test "Go asks where you start", 2026-12-13)
+      if (br && br !== watched && window.ResizeObserver) { watched = br; const ro = new ResizeObserver(fit2); ro.observe(br); const m3 = br.closest("#map3d"); if (m3) ro.observe(m3); }
       if (br) for (const el of br.children) {
         const r = el.getBoundingClientRect();
         // the photo switch has a one-line note above it (map3d.js noWinter) that comes and goes as the map moves
@@ -6762,11 +6767,24 @@ out body;`;
       const v = top < innerHeight ? Math.round(innerHeight - top + 8) + "px" : "0px";
       if (v !== last) { last = v; app.style.setProperty("--locate-clear", v); }
     };
-    const fit = () => { if (!raf) raf = requestAnimationFrame(measure); clearTimeout(later); later = setTimeout(fit2, 350); };   // again once the sheet's slide (.28 s) is over
+    // again once the sheet's slide (.28 s) is over, and once more for a slow phone (phone test 2026-12-12: with the
+    // "New here?" box gone, My location showed over Skiing's Winter switch after Go raised the sheet halfway)
+    let later2 = 0;
+    const fit = () => { if (!raf) raf = requestAnimationFrame(measure); clearTimeout(later); clearTimeout(later2); later = setTimeout(fit2, 350); later2 = setTimeout(fit2, 900); };
     const fit2 = () => { if (!raf) raf = requestAnimationFrame(measure); };
     new MutationObserver(fit).observe(app, { attributes: true, attributeFilter: ["style", "class"] });
-    window.addEventListener("tf:3d", () => setTimeout(fit, 600));
-    document.addEventListener("transitionend", (e) => { if (e.target.classList && e.target.classList.contains("maplibregl-ctrl-bottom-right")) fit2(); });   // the 3D buttons' own slide
+    // The 3D buttons can come after every timed look (Screens check 2026-12-13, Skiing with the snowmobile layers on, a
+    // slow browser): once 3D opens, measure again the moment they are added, then stop watching.
+    const mw = document.querySelector(".mapwrap");
+    let mo = null;
+    const watch3d = () => {
+      if (!mw || mo || watched) return;
+      mo = new MutationObserver(() => { const br = mw.querySelector("#map3d .maplibregl-ctrl-bottom-right"); if (watched || br) { if (br) fit2(); mo.disconnect(); } });
+      mo.observe(mw, { childList: true, subtree: true });
+    };
+    window.addEventListener("tf:3d", () => { tries = 0; setTimeout(fit, 600); watch3d(); });
+    if (mw && mw.classList.contains("is3d")) watch3d();
+    document.addEventListener("transitionend", (e) => { if (e.target.closest && e.target.closest(".maplibregl-ctrl-bottom-right, #panel")) fit2(); });   // the 3D buttons' own slide, the sheet's
     window.addEventListener("resize", fit);
   })();
   // Every sport's Record page laid out like MTB's Ride (alex 2026-12-06, "make all sport record page like mtb"): the big
@@ -7074,13 +7092,21 @@ out body;`;
   // A sport's Today line changes many times while it fills in: copied once per frame, as each copy measures the sheet.
   let nowQ = 0;
   const peekTodaySoon = () => { if (!nowQ) nowQ = requestAnimationFrame(() => { nowQ = 0; syncPeekToday(); }); };
+  window.tfPeekTodaySync = peekTodaySoon;   // setSheetH: the sheet's snap changed
   function syncPeekToday() {
     const sp = sportOf(), el = sp === "mtb" ? null : $(NOW_ID[sp]), pt = $("peekToday");
     if (el && !nowSeen.has(el)) { nowSeen.add(el); new MutationObserver(peekTodaySoon).observe(el, { childList: true, subtree: true, characterData: true, attributes: true, attributeFilter: ["hidden"] }); }
     // The app opened in this sport: its own file (which makes the Today line) isn't there yet. Once it is, look again,
     // or the line stayed off the map's sheet until another sport was picked and back (sport switch test 2026-11-22).
     if (!el && sp !== "mtb" && window.tfLoadSport && !nowWait.has(sp)) { nowWait.add(sp); window.tfLoadSport(sp).then(() => setTimeout(syncPeekToday, 0), () => nowWait.delete(sp)); }   // once per sport (again after a failed load)
-    const html = sp === "mtb" ? mtbNowHtml : el && !el.hidden ? el.innerHTML : "", was = pt.hidden;
+    // Skiing's line is the Avalanche card in one line: with the sheet pulled up past the peek, the full card shows at the
+    // top of the panel just under it, so the line goes (alex 2026-12-12: "we see avalache twice").
+    // Only while the card really shows: a tapped spot's card hides the rest of the Ski page (winter.js, one card at a
+    // time), and then this line is the only place the forecast area's ratings are (Fable review 2026-12-12).
+    const av = sp === "ski" ? $("avCard") : null, spot = sp === "ski" ? $("skSpot") : null;
+    if (spot && !nowSeen.has(spot)) { nowSeen.add(spot); new MutationObserver(peekTodaySoon).observe(spot, { attributes: true, attributeFilter: ["hidden"] }); }
+    const skiOpen = !!av && phoneMQ.matches && sheet.snap !== "peek" && !av.hidden && (!spot || spot.hidden);
+    const html = skiOpen ? "" : sp === "mtb" ? mtbNowHtml : el && !el.hidden ? el.innerHTML : "", was = pt.hidden;
     // Compared with what was written last, not read back: the browser writes a drawing (svg) or a French line back
     // differently, and the line was rewritten on every map move.
     if (pt.tfHtml !== html) { pt.innerHTML = html; pt.tfHtml = html; }
@@ -7715,11 +7741,18 @@ out body;`;
   const roadData = new Map();                       // zone id -> { at, list: [{ src, id, name, tags|r, st, why, geom, bounds }] }, null while loading
   let roadKey = "", roadW = 0;
   const roadGeom = (g) => { const geom = []; for (let i = 0; i < g.length; i += 2) geom.push([g[i], g[i + 1]]); return geom; };
+  // Skiing after tapping the Snowmobile view (alex 2026-12-13: "show all the frs when you select snowmobile. Because
+  // sometime we take those to access a spot"): every forest road as the plain one-colour line, under the snowmobile
+  // trails, on phones too. No status colours: those are for cars and trucks, and say nothing about snow (alex, same day).
+  const sledRoads = () => document.body.classList.contains("sport-ski") && !!(window.tfSki && window.tfSki.sledOn && window.tfSki.sledOn()) && store.get("sledRoads", false);
+  // Phone Skiing draws the plain roads only while something asks for them (as a new phone loads none): Forest roads,
+  // Logging areas or the Snowmobile view, so tapping Snowmobile off takes them away again. Other sports as before.
+  const skiHidesRoads = () => phoneMQ.matches && document.body.classList.contains("sport-ski") && !state.roads && !state.areas && !sledRoads();
   function loadRoads() {
     if (map.getZoom() < ROAD_LOAD_ZOOM) return;
     // Desktop loads them with the button off too, for the plain lines. Phones skip the download unless Forest roads
     // or Logging areas is on (the files are big); Plan a route and Getting there still load the zones they need.
-    if (phoneMQ.matches && !state.roads && !state.areas) return;
+    if (phoneMQ.matches && !state.roads && !state.areas && !sledRoads()) return;
     // At zoom 10 only the zones under the middle half of the screen: the roads of the place looked at, without
     // every zone a wide view touches (each is 0.2-4 MB and goes to the 3D map with every copy).
     const view = map.getZoom() < ROAD_MIN_ZOOM ? map.getBounds().pad(-0.25) : map.getBounds();
@@ -7860,7 +7893,7 @@ out body;`;
     layerStats();
     const zoomed = map.getZoom() >= ROAD_DRAW_ZOOM, on = state.roads && zoomed;
     const loaded = [...roadData.values()].filter(Boolean);
-    const w = roadWidth(), key = [state.roads, zoomed, loaded.length].join("/");
+    const w = roadWidth(), hide = skiHidesRoads(), key = [state.roads, zoomed, loaded.length, hide].join("/");
     drawRoadExtras();
     // Zooming in only widens the roads: the same lines take the new width, instead of all of them being taken off and
     // made again (and the 3D map getting them as new), which held the roads back at every zoom step.
@@ -7882,7 +7915,7 @@ out body;`;
       cells.forEach((geoms) => roadLayer.addLayer(L.polyline(geoms, { renderer: roadRenderer, interactive: false, lineCap: "butt", ...o })));
     };
     // Button off: every forest road still shows, as a plain thin line with no status (alex), never as a trail.
-    if (!on) { line(all, { color: css("--road-plain"), weight: 2.5, opacity: 0.8 }); return; }
+    if (!on) { if (!hide) line(all, { color: css("--road-plain"), weight: 2.5, opacity: 0.8 }); return; }
     // A faint thin white edge under every road so it stands out from the base map, then the roads by status, the
     // worst last: where the two sources overlap, a washout or gate wins over "good".
     line(all, { color: "#fff", weight: w + 1.5, opacity: 0.5, tfSt: "edge" });
@@ -8418,6 +8451,14 @@ out body;`;
     drawRoadExtras();
   });
   map.on("moveend", () => { loadRoads(); drawRoads(); });
+  // The Snowmobile view tapped on or off (winter.js), or its trails turned on or off: the plain roads follow.
+  window.addEventListener("tf:sled-view", (e) => { store.set("sledRoads", !!e.detail); loadRoads(); drawRoads(); });
+  // Snowmobile trails turned off anywhere (Layers too): the roads go with them until the view is tapped again.
+  window.addEventListener("tf:ski-layers", () => { if (store.get("sledRoads", false) && document.body.classList.contains("sport-ski") && window.tfSki && window.tfSki.sledOn && !window.tfSki.sledOn()) store.set("sledRoads", false); loadRoads(); drawRoads(); });
+  window.addEventListener("tf:sport", () => setTimeout(() => { loadRoads(); drawRoads(); }, 0));
+  // In Skiing's own Key (its main Key is hidden there)
+  (window.tfSkiKeyExtra = window.tfSkiKeyExtra || []).push(() => (sledRoads() && !state.roads
+    ? `<li><span class="sk-kic"><i style="background:var(--road-plain)"></i></span>Forest and dirt roads (BC government and OpenStreetMap). Snow on them isn't shown</li>` : ""));
   syncRoadsBtn();
   // Into or out of Adventure moto: its own Forest roads on/off (state.roads above).
   window.addEventListener("tf:sport", (e) => {
@@ -8439,7 +8480,7 @@ out body;`;
   }
   $("areasBtn").addEventListener("click", () => {
     state.areas = !state.areas; store.set("areas", state.areas);
-    syncAreasBtn(); mvLoad(); loadRoads(); drawRoadExtras(); renderKey();
+    syncAreasBtn(); mvLoad(); loadRoads(); drawRoads(); renderKey();
     if (state.areas && map.getZoom() < ROAD_MIN_ZOOM) setStatus("Zoom in to see the logging areas.");
   });
   syncAreasBtn();
@@ -8623,7 +8664,7 @@ out body;`;
         // under the pin: the 3D map copies tappable dots (map3d.js), not pins, so the point is there and tappable in 3D too.
         const open = (e) => { if (e) L.DomEvent.stopPropagation(e); openAccessPoint(x); };
         const m = L.marker(ll, { icon: pinIcon(k), keyboard: false, title: `${k.label}: ${accessName(x)}` }).on("click", open);
-        m.dot = L.circleMarker(ll, { radius: 6, color: "#fff", weight: 2, fillColor: k.bg, fillOpacity: 1 }).on("click", open);
+        m.dot = L.circleMarker(ll, { radius: 6, color: "#fff", weight: 2, fillColor: k.bg, fillOpacity: 1 }).on("click", open);   // pins-ok: the far-zoom form of the access point's own pin just above
         accessPins.set(x.id, m);
         accessLayer.addLayer(m.dot); accessLayer.addLayer(m);
       });
@@ -8850,20 +8891,6 @@ out body;`;
   });
   new MutationObserver(syncLooks).observe(layersMenu.querySelector(".lm-overlays"), { subtree: true, attributes: true, attributeFilter: ["aria-pressed"] });
   syncLooks();
-
-  // ---------- First visit: one short tip, until it's dismissed or the rider gets going ----------
-  if (!store.get("tipSeen", false) && !(window.tfWelcome && window.tfWelcome.pending)) {
-    $("firstTip").hidden = false;
-    const done = () => { $("firstTip").hidden = true; store.set("tipSeen", true); };
-    $("firstTipOk").addEventListener("click", done);
-    $("findBtn").addEventListener("click", done);
-    $("list").addEventListener("click", done);
-    document.querySelector('[data-nav="new"]').addEventListener("click", done);
-    // Any first step counts as getting going (interface review 2026-11-02: the tip stayed over the trail just tapped):
-    // the search bar, a quick chip or tab, or a tap on the map.
-    document.addEventListener("click", (e) => { if (e.target.closest && e.target.closest("#peekSearch, #peekQuick, nav")) done(); }, true);
-    map.on("click", done);
-  }
 
   // ---------- Full map: the panel hides and the map fills the screen ----------
   // Where the browser allows it (computers, Android) the page also goes full screen, hiding the
@@ -9715,7 +9742,7 @@ out tags center qt;`;
         .on("click", (e) => { L.DomEvent.stopPropagation(e); openDetail(t); }));
     });
     addLoamRuns(foundLayer, sp, { weight: 6, opacity: 1, lineCap: "round", dashArray: isUnoff(t) ? UNOFF_DASH : null });
-    foundLayer.addLayer(L.circleMarker(t.geom[0], { radius: 7, color: "#fff", weight: 3, fillColor: color, fillOpacity: 1 }).bindTooltip(t.chainAll ? "Start" : "Start of its longest connected stretch"));
+    foundLayer.addLayer(L.circleMarker(t.geom[0], { radius: 7, color: "#fff", weight: 3, fillColor: color, fillOpacity: 1 }).bindTooltip(t.chainAll ? "Start" : "Start of its longest connected stretch"));   // pins-ok: a found trail's start, an end of a line
   }
 
   // ---- click anywhere near a trail on the map (loaded or not): show it like a search result ----
@@ -10453,6 +10480,7 @@ out tags center qt;`;
 })();
 </script>
 
+<script src="pin-spread.js?v=__V__"></script>
 <script src="map3d.js?v=__V__"></script>
 <script src="native-map.js?v=__V__"></script>
 <script src="native-ground.js?v=__V__"></script>
@@ -10509,6 +10537,8 @@ out tags center qt;`;
 <script src="layers-default.js?v=__V__"></script>
 <script src="status.js?v=__V__"></script>
 <script src="today.js?v=__V__"></script>
+<script src="first-win.js?v=__V__"></script>
+<script src="tips.js?v=__V__"></script>
 <script src="ask.js?v=__V__"></script>
 <script src="areas.js?v=__V__"></script>
 <script src="alpine.js?v=__V__"></script>
@@ -10520,6 +10550,15 @@ out tags center qt;`;
 <script src="tutorials.js?v=__V__"></script>
 <script src="app-update.js?v=__V__"></script>
 <script src="rate.js?v=__V__"></script>
-<script>if ("serviceWorker" in navigator) addEventListener("load", () => navigator.serviceWorker.register("sw.js").catch(() => {}));</script>
+<script>
+// The offline helper (sw.js), and a check for a newer website version (alex 2026-12-12: a computer still ran the
+// 2026-12-10 version two days and many publishes later, so the 3D turning fixes since never reached it). The browser's
+// own check waits until the helper has a quiet moment, and a map streaming pictures never has one: it is asked here,
+// once, 5 s after the page is ready. Only once per open: a page left open through two new versions would lose its own
+// saved scripts (sw.js keeps this version's and the one before).
+if ("serviceWorker" in navigator) addEventListener("load", () => navigator.serviceWorker.register("sw.js").then((reg) => {
+  setTimeout(() => { if (reg && reg.update) reg.update().catch(() => {}); }, 5000);
+}).catch(() => {}));
+</script>
 </body>
 </html>

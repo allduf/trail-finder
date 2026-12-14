@@ -9,9 +9,9 @@
   if (window.tfLayersDefault) return;
   const FIRST = {
     mtb: { base: "osm", on: ["allBtn", "parkBtn"] },
-    ski: { base: "winter", on: ["k=tour", "camsBtn", "k=snowmobile", "liftsBtn", "uphillBtn", "slackBtn"] },
+    ski: { base: "winter", on: ["k=tour", "camsBtn", "k=snowmobile", "k=sledzone", "liftsBtn", "uphillBtn", "slackBtn"] },
     hike: { base: "sat", on: ["satNamesBtn", "layer=trails", "layer=start", "layer=sleep", "layer=see"] },
-    fish: { base: "sat", on: ["satNamesBtn", "k=gauges", "k=stocked", "k=hidden", "k=access", "k=launch", "k=tides", "k=areas"] },
+    fish: { base: "sat", on: ["satNamesBtn", "k=stocked", "k=access", "k=launch", "k=areas"] },
     hunt: { base: "sat", on: ["satNamesBtn", "k=zones", "k=rules", "k=wind"] },
     moto: { base: "advtopo", on: ["layer=reports", "layer=ferry", "roadsBtn", "closeBtn"] },
   };
@@ -22,7 +22,8 @@
   const menu = () => document.getElementById("layersMenu");
   const keyOf = (x) => x.id || Object.entries(x.dataset).map(([k, v]) => `${k}=${v}`).join(",");
   const isOn = (x) => (x.tagName === "INPUT" ? x.checked : x.getAttribute("aria-pressed") === "true");
-  const shown = (x, m) => { for (let s = x; s && s !== m; s = s.parentElement) if (s.hidden || getComputedStyle(s).display === "none") return false; return true; };
+  // A group folded under its heading (tips.js, a new device's Layers) still counts: it's only tucked away.
+  const shown = (x, m) => { for (let s = x; s && s !== m; s = s.parentElement) if (s.hidden || (getComputedStyle(s).display === "none" && !s.classList.contains("lm-folded"))) return false; return true; };
   // The switches this sport shows in Layers (hidden ones belong to other sports or seasons).
   function switches() {
     const m = menu();
