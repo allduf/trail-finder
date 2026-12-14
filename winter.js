@@ -371,7 +371,7 @@ html body #skiPane #skNow { display: none !important; }
 #skiPane .sk-explore > button::after { content: none !important; }
 #skiPane .sk-explore > .sa-open { order: 1 !important; } #skiPane .sk-explore > .hc-open { order: 2 !important; } #skiPane .sk-explore > .sc-open { order: 3 !important; } #skiPane .sk-explore > .fr-open { order: 4 !important; }
 #skiPane details.av-wxd > summary { cursor: pointer; font-weight: 700; font-size: .86rem; margin: 6px 0 2px; }
-#skiPane .av-wxn { display: inline-block; min-width: 18px; padding: 0 5px; margin-left: 6px; border-radius: 9px; background: #f08c00; color: #fff; font-size: .72rem; text-align: center; }
+#skiPane .av-wxn { display: inline-block; min-width: 18px; padding: 0 5px; margin-left: 6px; border-radius: 9px; background: #b45309; color: #fff; font-size: .72rem; text-align: center; }
 #skiPane details.sk-est-why > summary { cursor: pointer; font-weight: 700; margin-top: 6px; }
 #skiPane details.sk-est-why > p { margin: 4px 0 0; }
 @media (max-width: 760px) {
