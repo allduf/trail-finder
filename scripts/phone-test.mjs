@@ -4292,7 +4292,7 @@ async function lateCrashCheck() {
 // Thread<DatabaseFileSourceThread>::pause). MapLibre pauses its map store on the main thread when the app leaves the screen
 // and waits for the store's thread, which can be busy for seconds. The store must never be paused that way: the iPhone
 // removes MapLibre's background observers before any use of the store (MapMemory.store, the only way to it), and Android
-// keeps one use of FileSource open (MapMemory.keepRunning after each MapLibre.getInstance). Fails without the fix.
+// never pauses (its FileSource starts in use and our code never takes a use away). Fails without the iPhone fix.
 async function storeNoPauseCheck() {
   const problems = [], iosDir = join(root, APP_DIRS.ios), andDir = join(root, APP_DIRS.android);
   const mem = (await readFile(join(iosDir, "MapMemory.swift"), "utf8").catch(() => "")).replace(/\/\/.*$/gm, "");
@@ -4307,13 +4307,11 @@ async function storeNoPauseCheck() {
     const t = (await readFile(join(iosDir, f), "utf8")).replace(/\/\/.*$/gm, "");
     if (/MLNOfflineStorage\.shared/.test(t)) problems.push(`${f} uses MLNOfflineStorage.shared directly: use MapMemory.store, so the background pause is off first`);
   }
-  const jm = (await readFile(join(andDir, "MapMemory.java"), "utf8").catch(() => "")).replace(/\/\/.*$/gm, "");
-  if (!/FileSource\.getInstance\(.*\)\.activate\(\)/.test(jm)) problems.push("the Android app no longer keeps MapLibre's map store in use (MapMemory.java keepRunning)");
+  // Android: MapLibre's FileSource starts in use (its count is 1) and each MapView adds one while it shows, so the store
+  // never pauses there, as long as our own code never takes a use away (FileSource.deactivate).
   for (const f of (await readdir(andDir)).filter((f) => f.endsWith(".java"))) {
     const t = (await readFile(join(andDir, f), "utf8")).replace(/\/\/.*$/gm, "");
-    // keepRunning on the line right after each MapLibre.getInstance (not just somewhere in the file).
-    const inits = (t.match(/MapLibre\.getInstance\(/g) || []).length, keeps = (t.match(/MapLibre\.getInstance\([^)]*\);[^\n]*\n\s*MapMemory\.keepRunning\(/g) || []).length;
-    if (inits > keeps) problems.push(`${f} starts MapLibre without MapMemory.keepRunning right after`);
+    if (/FileSource\.getInstance\([^)]*\)\s*\.deactivate\(|\.deactivate\(\s*\)/.test(t)) problems.push(`${f} takes a use away from MapLibre's map store (FileSource.deactivate): it could pause on the main thread`);
   }
   results.push({ sport: "app", step: "Leaving the app never waits on the map store", ok: !problems.length, note: problems.join(" · "), shot: "" });
   console.log(`${problems.length ? "✗" : "✓"} App builds: leaving the app never waits on the map store${problems.length ? "\n    " + problems.join("\n    ") : ""}`);

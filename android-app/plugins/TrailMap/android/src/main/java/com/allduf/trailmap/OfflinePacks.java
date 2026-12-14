@@ -70,7 +70,6 @@ final class OfflinePacks {
         if (ctx != null) return;
         ctx = c.getApplicationContext();
         MapLibre.getInstance(ctx);   // before MapLibre's offline store or download client is touched
-        MapMemory.keepRunning(ctx);   // the map store never paused on the main thread (MapMemory.java)
     }
 
     // The list of MapLibre's regions (ours only), read once.
