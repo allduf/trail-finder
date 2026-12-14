@@ -1133,6 +1133,35 @@ async function sportRun(sport, dev) {
   await page.keyboard.press("Escape").catch(() => {});
   await wait(300);
 
+  // Skiing picked and its Today card opened at once (2026-12-14: the conditions test's Skiing Today card was missing on
+  // PRs 1313, 1316, 1318 and 1323): the sport switch's own "back to the map" came a moment after the card's page had
+  // opened and sent it away, leaving the Map tab under an empty sheet. Fails without index.html's navSeq.
+  if (sport === "ski" && !desk) {
+    const was3d = await page.evaluate(() => !!document.querySelector("#btn3d.on"));
+    await step(p, sport, "Today card opened right after picking Skiing stays on the Ski page", async () => {
+      await page.evaluate(() => document.querySelector('#sportMenu [data-sport="hunt"]').click());
+      await page.waitForFunction(() => document.body.classList.contains("sport-hunt"), null, { timeout: 30_000 });
+      await wait(1500);
+      await page.evaluate(() => { document.querySelector('#sportMenu [data-sport="ski"]').click(); window.tfTodayOpen && window.tfTodayOpen(); });
+      await wait(2500);
+      const r = await page.evaluate(() => {
+        const tab = document.querySelector("#tabbar [aria-current=true]"), c = document.querySelector(".tdy.open[data-sp=ski]");
+        return { tab: tab ? tab.dataset.nav : "none", card: !!(c && c.getClientRects().length && c.innerText.trim()) };
+      });
+      if (r.tab !== "ski" || !r.card) throw new Error(`after picking Skiing and opening Today: the ${r.tab} tab shows, the Today card ${r.card ? "shows" : "doesn't show"}`);
+    });
+    // Skiing settled again before the next steps (Winter map, its layers).
+    await page.waitForFunction(() => document.body.classList.contains("sport-ski") && document.getElementById("sport").value === "ski", null, { timeout: 30_000 }).catch(() => {});
+    // The 3D map as before the switch (Hunting turned it off): the later 3D steps start from it.
+    if (was3d && !(await page.evaluate(() => !!document.querySelector("#btn3d.on")))) {
+      await page.evaluate(() => document.getElementById("btn3d").click());
+      await page.waitForFunction(() => window.trailMap3d && document.querySelector("#btn3d.on"), null, { timeout: 30_000 }).catch(() => {});
+    }
+    await wait(1500);
+    await page.keyboard.press("Escape").catch(() => {});
+    await wait(300);
+  }
+
   // An area all under snow doesn't read "Prime · Loam 56" (Fable MTB review 2026-12-04: the headline said Prime above
   // "126 of 132 trails likely under snow"). The readings are stand-ins: soil 56 (prime) and 60 cm of snow everywhere.
   if (sport === "mtb") {

@@ -102,6 +102,22 @@ async function phone({ opts = {}, net = null, init = null, on = browser } = {}) 
     return local || map ? route.continue().catch(() => {}) : route.abort().catch(() => {});
   });
   await ctx.addInitScript(() => { try { localStorage.setItem("tf:todayAuto", "false"); } catch {} });
+  // What moved the phone's tab bar, and the browser history the app keeps for Back (the last 40): read when a Today card
+  // isn't showing, so a failure says what sent the page away from the card.
+  await ctx.addInitScript(() => {
+    const t0 = performance.now(), log = (window.__tfNavLog = []);
+    const add = (s) => { log.push(`${((performance.now() - t0) / 1000).toFixed(1)} s ${s}`); if (log.length > 40) log.shift(); };
+    const from = () => new Error().stack.split("\n").slice(2, 7).map((s) => s.trim().replace(/^at /, "").replace(/https?:\/\/[^/]+\//, "").replace(/\?[^:]*/, "")).join(" < ");
+    const sa = Element.prototype.setAttribute;
+    Element.prototype.setAttribute = function (n, v) {
+      if (n === "aria-current" && String(v) === "true" && this.dataset && this.dataset.nav && this.getAttribute("aria-current") !== "true") add(`tab ${this.dataset.nav} from ${from()}`);
+      return sa.call(this, n, v);
+    };
+    const ps = history.pushState, bk = history.back;
+    history.pushState = function (...a) { add(`history push ${JSON.stringify(a[0])}`); return ps.apply(this, a); };
+    history.back = function () { add(`history back from ${from()}`); return bk.call(this); };
+    addEventListener("popstate", (e) => add(`popstate ${JSON.stringify(e.state)}`));
+  });
   if (init) await ctx.addInitScript(init);
   const page = await ctx.newPage();
   const errors = [];
@@ -177,6 +193,10 @@ async function stillWaiting(p, sport, ms) {
     if (!left.length) return [];
     await wait(1000);
   } while (Date.now() - t < ms);
+  if (left.includes("the card isn't showing yet")) {
+    const nav = await p.page.evaluate(() => (window.__tfNavLog || []).join("\n      ")).catch(() => "");
+    if (nav) console.log(`    what moved the tab bar (${sport}):\n      ${nav}`);
+  }
   return [...new Set(left)];
 }
 const closeToday = (p) => p.page.keyboard.press("Escape").catch(() => {});
