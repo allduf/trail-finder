@@ -4,7 +4,7 @@
 // where to film. PART=ui: the walk. PART=fly: the native 3D orbit over the loam-coloured trails.
 import { createServer } from "node:http";
 import { readFile } from "node:fs/promises";
-import { writeFileSync, mkdirSync, appendFileSync } from "node:fs";
+import { writeFileSync, mkdirSync, appendFileSync, readFileSync } from "node:fs";
 import { join, extname, normalize, relative } from "node:path";
 import { fileURLToPath } from "node:url";
 import { execSync } from "node:child_process";
@@ -363,19 +363,16 @@ const tapMarker = (title) => jsq(`(() => { let hit = null; window.tfLeaflet.each
   await jsq(`(() => { const s = document.createElement("style"); s.textContent = "*, *::before, *::after { transition: none !important; animation: none !important; caret-color: transparent !important; }"; document.head.append(s); return 1; })()`);
   if (PART === "fly") {
     await jsq(`(() => { const s = document.createElement("style"); s.id = "__clean"; s.textContent = "body > *:not(#map) { visibility: hidden !important; } #map .leaflet-control-container { visibility: hidden !important; }"; document.head.append(s); return 1; })()`);
-    // alex 2026-12-13: a fly-over never follows the ground: one zoom the whole way (the camera stays at one height) and
-    // the path keeps to the valley floor (Highway 99, 670 m to about 500 m), so the camera never rises or dips.
-    const P = [[50.1163, -122.9574], [50.095, -122.99], [50.077, -123.03], [50.068, -123.07], [50.064, -123.10], [50.068, -123.14]];
-    const seg = P.slice(1).map((q, i) => Math.hypot(q[0] - P[i][0], (q[1] - P[i][1]) * Math.cos(50.1 * Math.PI / 180)));
-    const tot = seg.reduce((x, y) => x + y, 0);
-    const at = (u) => { let d = u * tot; for (let i = 0; i < seg.length; i++) { if (d <= seg[i] || i === seg.length - 1) { const k = Math.min(1, d / seg[i]); return [P[i][0] + (P[i + 1][0] - P[i][0]) * k, P[i][1] + (P[i + 1][1] - P[i][1]) * k]; } d -= seg[i]; } };
-    const ZF = Number(process.env.FZ || 12.6), B0 = 225, B1 = 335, NF = Number(process.env.NF || 330);
-    // a smooth path: each point is the average of the polyline around it (no corners)
-    const pos = (u) => { let la = 0, lo = 0, n = 0; for (let k = -6; k <= 6; k++) { const v = Math.min(1, Math.max(0, u + k * 0.012)); const q = at(v); la += q[0]; lo += q[1]; n++; } return [la / n, lo / n]; };
-    const c0 = pos(0);
-    await cam({ lat: c0[0], lon: c0[1], zoom: ZF, bearing: B0 }); await sleep(15000);
-    await camSeq("fly", NF, (u) => { const e = ease(u), q = pos(e); return { lat: q[0], lon: q[1], zoom: ZF, bearing: B0 + (B1 - B0) * e }; }, Number(process.env.FSET || 1100), Number(process.env.FROM || 0), Number(process.env.TO || NF));
-    log("fly end " + JSON.stringify(pos(1)));
+    // alex 2026-12-14: the camera stays at one height above sea level (2,800 m), flying along the Hwy 99 valley and
+    // facing forward. The native camera has no height setting (its centre sits on the ground), so scripts/film/flycam.json
+    // (worked out from the same elevation tiles as the map) gives, for every frame, the spot where the 25-degree-down view
+    // meets the ground and the zoom that puts the camera at that height.
+    const FC = JSON.parse(readFileSync(join(process.cwd(), "scripts/film/flycam.json"), "utf8")), NF = FC.length;
+    const atF = (u) => FC[Math.min(NF - 1, Math.round(u * (NF - 1)))];
+    await cam(FC[0]); await sleep(15000);
+    await camSeq("fly", NF, atF, Number(process.env.FSET || 1100), Number(process.env.FROM || 0), Number(process.env.TO || NF));
+    const pos = () => [FC[NF - 1].lat, FC[NF - 1].lon];
+    log("fly end " + JSON.stringify(pos()));
     mark("END"); log("done, frames " + fi); process.exit(0);
   }
   // ---- the walk, in the order of a day out: park, pay, ride (alex 2026-12-13) ----
@@ -383,7 +380,7 @@ const tapMarker = (title) => jsq(`(() => { let hit = null; window.tfLeaflet.each
   const centerTap = async (name) => { L.taps.push({ f: fi, x: null, y: null, name, center: true }); await snap(); };
   const PARKPT = [50.05, -123.1129];
   // 1. The map at Brandywine, Snowmobile view off (the end of the fly-in).
-  C0 = { lat: 50.068, lon: -123.14, zoom: 12.6, bearing: -25 };
+  { const FC = JSON.parse(readFileSync(join(process.cwd(), "scripts/film/flycam.json"), "utf8")), e = FC[FC.length - 1]; C0 = { lat: e.lat, lon: e.lon, zoom: e.zoom, bearing: e.bearing > 180 ? e.bearing - 360 : e.bearing }; }
   await look(C0); await sleep(10000);
   mark("map"); await hold(4);
   // 2. Skiing, Snowmobile.
@@ -397,10 +394,8 @@ const tapMarker = (title) => jsq(`(() => { let hit = null; window.tfLeaflet.each
   await sleep(4000); await snap(); mark("club_card"); await hold(8);
   await rectMark("park", "#sb-pmsc .sb-area");
   log("club card: " + (await TEXT("#sb-pmsc")));
-  // 4. PAY: the pass prices and buy links, then a provincial trail fee (Mount Sproatt).
+  // 4. PAY: the pass prices and buy links (alex 2026-12-14: Brandywine only, no other areas).
   await scrollToEl("#sb-pmsc .sb-buy", 260, 20); mark("pay"); await hold(8); await rectMark("buy", "#sb-pmsc .sb-buy");
-  await scrollToEl("#sb-sproatt", 120, 20); mark("fee"); await hold(8); await rectMark("fee", "#sb-sproatt");
-  log("fee card: " + (await TEXT("#sb-sproatt")));
   // 5. RIDE: the grooming report.
   await scrollToEl("#sb-pmsc .sb-z", 160, 20); mark("groom"); await hold(8); await rectMark("groom", "#sb-pmsc .sb-z");
   await closeAll("club"); await click("#tabbar [data-nav=map]"); await sleep(2500); await snap();
@@ -434,6 +429,15 @@ const tapMarker = (title) => jsq(`(() => { let hit = null; window.tfLeaflet.each
   // 10. Avalanche Canada's forecast in the Ski tab.
   await ptap("#tabbar [data-nav=ski]", 3000, "ski_tab2"); await scrollToEl("#avCard", 110, 16); mark("avy"); await hold(12);
   log("avy: " + (await TEXT("#avCard")));
+  // 11. Avalanche risk on (Layers), then the alpine on the 3D map, zoomed out a bit (alex 2026-12-14).
+  await ptap("#layersBtn", 2500, "layers"); mark("layers");
+  await scrollToEl("#avyBtn", 160, 16); await rectMark("avy_btn", "#avyBtn");
+  await ptap("#avyBtn", 2500, "avy_btn"); mark("avy_on"); await hold(3);
+  log("avy on: " + (await jsq(`document.getElementById("avyBtn").getAttribute("aria-pressed")`, null)));
+  await click("#layersBtn"); await sleep(1500); await snap();
+  await ptap("#tabbar [data-nav=map]", 4000, "map_tab2");
+  await move("to_alp", { lat: 50.083, lon: -123.172, zoom: 12.0, bearing: -40 }, 30); await sleep(20000); await snap(); mark("alp"); await hold(14, 500);
+  log("alp native card: " + (await jsq(`(() => { const c = document.getElementById("avCard"); return c ? (c.hidden ? "hidden" : c.innerText.slice(0, 300)) : null; })()`, null)));
   mark("END"); log("done, frames " + fi);
   process.exit(0);
 })().catch((e) => { log("stopped: " + (e.stack || e)); process.exit(0); });
