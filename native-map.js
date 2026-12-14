@@ -404,6 +404,15 @@
   let quietUntil = 0;
   TrailMap.addListener("tap", (e) => {
     if (!open || !e || justMoved()) return;
+    // alex 2026-12-13 (iPhone, a snowmobile club's card with the sheet pulled up: "It's hard to click on buying a [pass]
+    // because it lag and close the tab"): the native side picks map or page from the last grid the page sent, and a busy
+    // page sends it late, so a tap on the card right after the sheet went up reached the native map: Skiing took it as a
+    // tap on the map and lowered the sheet. A tap where the page now shows something of its own isn't the map's: it's
+    // dropped and a fresh grid goes, so the next tap there reaches the page.
+    if (under && isFinite(e.x) && isFinite(e.y)) {
+      seen = new Map();
+      if (!isMap(document.elementFromPoint(e.x, e.y))) { clearTimeout(gridT); gridKey = ""; sendGrid(); return; }
+    }
     handMove(true);   // as a tap on the flat map: Ride mode stops following you (alex 2026-10-30)
     const latlng = L.latLng(e.tapLat, e.tapLon), l = e.open >= 0 && hits.get(e.open);
     // A popup opens where the finger is: the flat map (hidden) is moved so that spot is under it, and its own moves

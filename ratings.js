@@ -709,6 +709,8 @@
     { nh: "1o63tmc", c: [49.9132, -119.5489], r: 1500, src: "Mountain Bikers of the Central Okanagan, Rose Valley (2026)", url: "https://www.mtbco.ca/rosevalley", unoff: "The Mountain Bikers of the Central Okanagan (MTBCO) call the Rose Valley trails multi-use and unsanctioned.", note: "an unsanctioned trail, Rose Valley, West Kelowna" },
     { ids: [449741177], c: [49.8874, -119.5791], r: 1500, d: "dbl", src: "Tourism Kelowna, Kelowna's gnarliest trails (Sonya Looney)", url: "https://www.tourismkelowna.com/blog/post/kelownas-gnarliest-mountain-biking-trails/", unoff: "The Mountain Bikers of the Central Okanagan (MTBCO) call the Rose Valley trails multi-use and unsanctioned.", note: "an unsanctioned trail, Rose Valley, West Kelowna" },
     { nh: "1xjhfmd", c: [49.8874, -119.5791], r: 1500, d: "dbl", src: "Tourism Kelowna, Kelowna's gnarliest trails (Sonya Looney)", url: "https://www.tourismkelowna.com/blog/post/kelownas-gnarliest-mountain-biking-trails/", unoff: "The Mountain Bikers of the Central Okanagan (MTBCO) call the Rose Valley trails multi-use and unsanctioned.", note: "an unsanctioned trail, Rose Valley, West Kelowna" },
+    // Pemberton, Sunday data check 2026-12-13 (no grade in OpenStreetMap)
+    { name: "Cream Puff", c: [50.3178, -122.7391], r: 1500, d: "black", src: "Village of Pemberton, Trail Standard (November 2014)", url: "https://www.pemberton.ca/public/download/files/323526" },
     // Roberts Creek (Sunshine Coast)
     { name: "Mach Chicken", c: [49.4475, -123.603], r: 1500, d: "black", src: "MTB Project, Roberts Creek trails (rated Difficult)", url: "https://www.mtbproject.com/directory/8020882/roberts-creek-gibson" },
     // Sea to Sky check against club and guide maps, 2026-11-04: trails with only a slope estimate
