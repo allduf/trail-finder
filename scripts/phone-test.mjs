@@ -1137,6 +1137,7 @@ async function sportRun(sport, dev) {
   // PRs 1313, 1316, 1318 and 1323): the sport switch's own "back to the map" came a moment after the card's page had
   // opened and sent it away, leaving the Map tab under an empty sheet. Fails without index.html's navSeq.
   if (sport === "ski" && !desk) {
+    const was3d = await page.evaluate(() => !!document.querySelector("#btn3d.on"));
     await step(p, sport, "Today card opened right after picking Skiing stays on the Ski page", async () => {
       await page.evaluate(() => document.querySelector('#sportMenu [data-sport="hunt"]').click());
       await page.waitForFunction(() => document.body.classList.contains("sport-hunt"), null, { timeout: 30_000 });
@@ -1151,6 +1152,11 @@ async function sportRun(sport, dev) {
     });
     // Skiing settled again before the next steps (Winter map, its layers).
     await page.waitForFunction(() => document.body.classList.contains("sport-ski") && document.getElementById("sport").value === "ski", null, { timeout: 30_000 }).catch(() => {});
+    // The 3D map as before the switch (Hunting turned it off): the later 3D steps start from it.
+    if (was3d && !(await page.evaluate(() => !!document.querySelector("#btn3d.on")))) {
+      await page.evaluate(() => document.getElementById("btn3d").click());
+      await page.waitForFunction(() => window.trailMap3d && document.querySelector("#btn3d.on"), null, { timeout: 30_000 }).catch(() => {});
+    }
     await wait(1500);
     await page.keyboard.press("Escape").catch(() => {});
     await wait(300);
