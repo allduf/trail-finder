@@ -4676,13 +4676,25 @@ async function appBuild(kind, desk = false) {
     const back = () => ev(() => { const c = window.tfLeaflet.getCenter(); window.__tm.fire("closed", { lat: c.lat, lon: c.lng, zoom: 12, bearing: 0, details: false, layers: false, open: -1 }); });
     // act() must open native 3D, in 3D, on Winter, and not the web 3D map; Back after it either way, so one failure
     // doesn't fail the next checks too.
-    const nativeOpen = async (what, act, stay = false) => {
-      const before = await opens();
+    // tipOk: the one map (native seen from above, alex's devices) may already be open again after the last Back (it comes
+    // back on its own a moment later, PR 1325 run 2026-12-14): then the tap tips that open map into 3D (a "tilt" to
+    // the screen already open) instead of opening a new one, which is native 3D all the same.
+    const nativeOpen = async (what, act, stay = false, tipOk = false) => {
+      if (tipOk) await wait(1500);   // let the one map come back first, so both runs check the same thing
+      const before = await opens(), was = tipOk && await ev(() => window.__tm.screen), tilts = await ev(() => (window.__tm.layers || []).length);
       try {
         await act();
+        if (was) {
+          await until((t) => (window.__tm.layers || []).slice(t).some((l) => l.key === "under" && /"tilt":true/.test(l.data || "")), tilts, 5000).catch(() => {});
+          if (await opens() === before && await ev((t) => (window.__tm.layers || []).slice(t).some((l) => l.key === "under" && /"tilt":true/.test(l.data || "")), tilts)) {
+            if (await base() !== "winter") throw new Error(`${what} tipped native 3D on "${await base()}", not Winter`);
+            await noWeb3d(what);
+            return;
+          }
+        }
         await until((c) => window.__tm.opens.length > c, before, 5000).catch(() => {});
         const o = await ev((c) => window.__tm.opens[c] || null, before);
-        if (!o) throw new Error(`${what} didn't open native 3D`);
+        if (!o) throw new Error(`${what} didn't open native 3D${was ? " (nor tipped the one map open into 3D)" : ""}`);
         if (!o.threeD || o.base !== "winter" || !o.winter) throw new Error(`${what} opened native 3D on "${o.base}"${o.threeD ? "" : " (flat)"}, not Winter`);
         await noWeb3d(what);
       } finally { if (!stay) await back(); }
@@ -5578,7 +5590,7 @@ async function appBuild(kind, desk = false) {
       await check("alex's native 3D opens with avalanche on, on a fresh install", () => nativeOpen("the 3D button with avalanche on", async () => {
         await ev(() => { localStorage.setItem("tf-admin", "1"); localStorage.removeItem("tf-native-ground"); localStorage.removeItem("tf-native-avy"); localStorage.setItem("tf:avy", "true"); });
         await tap3d();
-      }).finally(() => ev(() => localStorage.removeItem("tf:avy")).catch(() => {})));
+      }, false, true).finally(() => ev(() => localStorage.removeItem("tf:avy")).catch(() => {})));
       await check("native map draws nothing (Battery Saver), every sport: flat map back with a note", () => notDrawn(ALL, true));
       // The phone's Back button closes a spot card that shows (Fishing: a tapped spot, a river gauge, a tide station)
       // before it puts the app away (native.js data-back-close; side-by-side test 2026-11-27: Back left the app with
