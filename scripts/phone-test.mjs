@@ -3966,6 +3966,25 @@ async function androidFullCheck() {
     } catch (e) { problems.push(`build ${build}: ${String(e.message || e).split("\n")[0].slice(0, 160)}`); }
     await p.ctx.close().catch(() => {});
   }
+  // A slow answer is not an old build (Signal test, 2026-12-14, "Signal dropping in and out": on a cold start the App
+  // plugin answered after 2 s, the page took the build for an old one and opened the web 3D map). With the answer 4 s
+  // late, the 3D Skiing opens on at 3 s must wait (claim true), never go to the web 3D map; and a build that gives its
+  // number with the keys (TrailMap.features) needs no App plugin answer at all.
+  for (const c of [{ slowInfo: 4000, label: "the App plugin answering 4 s late" }, { slowInfo: Infinity, featBuild: FIRST_ANDROID_FULL + 100, label: "the build number given with the keys" }]) {
+    const p = await phone(), { page } = p;
+    try {
+      await p.ctx.addInitScript(appStandIn, { platform: "android", keys, admin: false, photos: "sharp", build: FIRST_ANDROID_FULL + 100, slowInfo: c.slowInfo, featBuild: c.featBuild });
+      await page.goto(SITE + "index.html", { waitUntil: "domcontentloaded", timeout: 60_000 });
+      await page.waitForFunction(() => !!(window.tfNative3d && window.tfNative && window.tfNative.full), null, { timeout: 30_000 });
+      const t0 = await page.evaluate(() => performance.now());
+      await wait(Math.max(0, 3000 - t0));
+      const claim = await page.evaluate(() => window.tfNative3d.claim(true, () => {}));
+      if (claim === false) problems.push(`with ${c.label}, the page gave the 3D to the web 3D map at 3 s`);
+      await wait(2500);
+      if (!(await page.evaluate(() => window.tfNative.full()))) problems.push(`with ${c.label}, an Android build ${FIRST_ANDROID_FULL + 100} isn't treated as native 3D only`);
+    } catch (e) { problems.push(`${c.label}: ${String(e.message || e).split("\n")[0].slice(0, 160)}`); }
+    await p.ctx.close().catch(() => {});
+  }
   results.push({ sport: "app", step: `Android builds ${FIRST_ANDROID_FULL}+ get native 3D, older ones the web 3D map`, ok: !problems.length, note: problems.join(" · "), shot: "" });
   console.log(`${problems.length ? "✗" : "✓"} App builds: Android builds ${FIRST_ANDROID_FULL}+ get native 3D, older ones the web 3D map${problems.length ? "\n    " + problems.join("\n    ") : ""}`);
 }
@@ -4480,7 +4499,7 @@ async function usagePrivateCheck() {
 // In the page before its own scripts: Satellite picked before (in Skiing, the other sports and the Satellite button's
 // "back to"), Summer or Live for Skiing's 3D photos, and (platform) the app's stand-in.
 // window.__tm: what the page asked of TrailMap (opens), fail = open() refuses, fire(name, e) = an event from the app.
-function appStandIn({ platform, keys, admin, photos, build }) {
+function appStandIn({ platform, keys, admin, photos, build, slowInfo, featBuild }) {
   try {
     localStorage.setItem("tf:sport", JSON.stringify("ski"));
     for (const k of ["basemapSki", "basemap4", "basemapPrev"]) localStorage.setItem("tf:" + k, JSON.stringify("sat"));
@@ -4508,7 +4527,7 @@ function appStandIn({ platform, keys, admin, photos, build }) {
   };
   const ok = (v) => Promise.resolve(v);
   const TrailMap = {
-    features: () => ok({ keys }),
+    features: () => ok(featBuild ? { keys, build: featBuild } : { keys }),
     // A build that reports "under" opens under the page when asked (and says so), as TrailMapPlugin does.
     // A screen already open only takes the new data and answers with nothing, as TrailMapPlugin does.
     open: (o) => {
@@ -4535,7 +4554,7 @@ function appStandIn({ platform, keys, admin, photos, build }) {
   const App = new Proxy({}, { get: (_, k) => (k === "then" ? undefined
     : k === "addListener" ? (name, fn) => { if (name === "backButton" && typeof fn === "function") app.fns.push(fn); return ok({ remove() {} }); }
     : k === "minimizeApp" ? () => { app.minimized++; return ok(); }
-    : k === "getInfo" ? () => ok(build ? { build: String(build), version: "1.0" } : {}) : () => ok({})) });
+    : k === "getInfo" ? () => (slowInfo === Infinity ? new Promise(() => {}) : slowInfo > 0 ? new Promise((r) => setTimeout(() => r(build ? { build: String(build), version: "1.0" } : {}), slowInfo)) : ok(build ? { build: String(build), version: "1.0" } : {})) : () => ok({})) });
   // The launch screen: when the page hid it (window.__splash, ms from the page's start).
   const Splash = { hide: () => { if (window.__splash == null) window.__splash = performance.now(); return ok(); } };
   window.Capacitor = { isNativePlatform: () => true, getPlatform: () => platform, isPluginAvailable: (n) => n === "TrailMap",

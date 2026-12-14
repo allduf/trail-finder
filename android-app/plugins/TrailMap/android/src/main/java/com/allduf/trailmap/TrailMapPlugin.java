@@ -262,6 +262,12 @@ public class TrailMapPlugin extends Plugin {
     public void features(PluginCall call) {
         JSObject r = new JSObject();
         r.put("keys", new JSArray(TrailMapScreen.featureKeys()));
+        // This app's build number with the keys (native-map.js): a slow answer from the App plugin on a cold start
+        // was taken for an old build and opened the web 3D map (Signal test, 2026-12-14).
+        try {
+            android.content.pm.PackageInfo pi = getContext().getPackageManager().getPackageInfo(getContext().getPackageName(), 0);
+            r.put("build", android.os.Build.VERSION.SDK_INT >= 28 ? pi.getLongVersionCode() : pi.versionCode);
+        } catch (Exception ignored) {}
         call.resolve(r);
     }
 

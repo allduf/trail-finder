@@ -165,12 +165,24 @@
   const flush = () => { if (!ready()) return; const w = keysWait; keysWait = []; w.forEach((f) => { try { f(); } catch {} }); };
   const keysIn = (k) => { nativeKeys = k; flush(); };
   const buildIn = (b) => { appBuild = b > 0 ? b : 0; flush(); };
-  try { Promise.resolve(TrailMap.features()).then((r) => keysIn(new Set((r && r.keys) || [])), () => keysIn(new Set())); } catch { keysIn(new Set()); }
+  // Android builds from 2026-12-14 give their build number with the keys, so the page doesn't wait on another plugin.
+  try {
+    Promise.resolve(TrailMap.features()).then((r) => {
+      const b = android && r ? parseInt(r.build, 10) : 0;
+      if (b > 0 && appBuild === null) appBuild = b;
+      keysIn(new Set((r && r.keys) || []));
+    }, () => keysIn(new Set()));
+  } catch { keysIn(new Set()); }
   if (android) {
     try {
       const A = C.registerPlugin ? C.registerPlugin("App") : (C.Plugins || {}).App;
-      Promise.resolve(A && A.getInfo ? A.getInfo() : null).then((i) => buildIn(parseInt(i && i.build, 10) || 0), () => buildIn(0));
-      setTimeout(() => { if (appBuild === null) buildIn(0); }, 2000);   // no answer: an older build's web 3D map, never a dead 3D button
+      const ask = () => Promise.resolve(A && A.getInfo ? A.getInfo() : null).then((i) => { if (appBuild === null) buildIn(parseInt(i && i.build, 10) || 0); }, () => { if (appBuild === null) buildIn(0); });
+      ask();
+      // A slow answer is not an old build. The Signal test, 2026-12-14: on a cold start the app's answer came after 2 s,
+      // the page took it for an old build and opened the web 3D map. Asked again at 2 s; only after 15 s with no answer
+      // at all does the page go the old builds' way (never a dead 3D button). Meanwhile 3D waits (claim() below).
+      setTimeout(() => { if (appBuild === null) ask(); }, 2000);
+      setTimeout(() => { if (appBuild === null) buildIn(0); }, 15000);
     } catch { buildIn(0); }
   }
   // Native 3D for every iPhone tester, and no web 3D map on the iPhone (alex 2026-11-21, the last step of the native 3D
