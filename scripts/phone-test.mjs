@@ -3434,6 +3434,40 @@ async function sportRun(sport, dev) {
       } finally { await pg.close().catch(() => {}); }
       if (r) throw new Error(r);
     }, 120);
+    // 2026-12-14 (the computer check on PR 1316): with a bulletin of two avalanche problems, This spot on gentle ground
+    // (under 20°) printed "Gentle ground here, but on the slopes around it" in each problem row: twice on one screen.
+    // Stand-in bulletin with two problems on every aspect and band: the gentle-ground line shows once, above the rows;
+    // a steep north slope still names "On this slope" in each row; the ratings and problem names stay as given.
+    await step(p, sport, "This spot on gentle ground says it once over two problems", async () => {
+      const today = new Date().toLocaleDateString("en-CA"), ring = [47, -128, 47, -114, 53, -114, 53, -128, 47, -128];
+      const all = ["n", "ne", "e", "se", "s", "sw", "w", "nw"], els = ["alp", "tln", "btl"];
+      const avy = { builtAt: new Date().toISOString(), source: "test", season: "test", areas: [{ id: "t1", name: "Test area", rings: [ring], forecast: {
+        id: "t1", title: "Test area", url: "https://avalanche.ca/map", owner: "Avalanche Canada", issued: new Date(Date.now() - 3600e3).toISOString(), validUntil: new Date(Date.now() + 86400e3).toISOString(),
+        days: [{ date: today, label: "Today", alp: 3, tln: 3, btl: 2 }],
+        problems: [{ type: "Wind Slab", aspects: all, elevations: els, likelihood: "likely", size: "2" }, { type: "Persistent Slab", aspects: all, elevations: els, likelihood: "possible", size: "2.5" }] } }] };
+      const pg = await p.ctx.newPage();
+      await pg.addInitScript(() => { localStorage.setItem("tf:sport", JSON.stringify("ski")); });
+      await pg.route(/\/data\/avalanche\.json/, (r) => r.fulfill({ contentType: "application/json", body: JSON.stringify(avy) }));
+      await pg.route(/api\.avalanche\.ca/, (r) => r.fulfill({ contentType: "application/json", headers: { "access-control-allow-origin": "*" }, body: "[]" }));
+      let r = null;
+      try {
+        await pg.goto(SITE + "index.html", { waitUntil: "domcontentloaded", timeout: 60_000 });
+        await pg.waitForFunction(() => window.tfSkiAvySpot && document.querySelectorAll("#avCard .av-band").length === 3, null, { timeout: 30_000 }).catch(() => {});
+        r = await pg.evaluate(() => {
+          if (!window.tfSkiAvySpot) return null;
+          const cls = { c: 1, label: "Simple", color: "#3a8f3a", why: [] };
+          const card = (slope) => window.tfSkiAvySpot.html(50.1, -122.95, { g: { e: 1500, slope, asp: 0, max: slope }, cls }).avy;
+          return { gentle: card(12), steep: card(32) };
+        });
+      } finally { await pg.close().catch(() => {}); }
+      if (!r) throw new Error("no This spot avalanche part to check (window.tfSkiAvySpot)");
+      const n = (t, re) => (t.match(re) || []).length;
+      if (!/Wind Slab/.test(r.gentle) || !/Persistent Slab/.test(r.gentle)) throw new Error("the gentle spot's card lacks the bulletin's two problems");
+      if (n(r.gentle, /Gentle ground here/g) !== 1) throw new Error(`the gentle-ground line shows ${n(r.gentle, /Gentle ground here/g)} times over two problems (expected once)`);
+      if (r.gentle.indexOf("Gentle ground here") > r.gentle.indexOf("Wind Slab")) throw new Error("the gentle-ground line is not above the problem rows");
+      if (n(r.steep, /Gentle ground here/g)) throw new Error("a 32° slope says gentle ground");
+      if (n(r.steep, /On this slope:/g) !== 2) throw new Error(`a 32° north slope names "On this slope" ${n(r.steep, /On this slope:/g)} times over two problems on every aspect (expected 2)`);
+    }, 120);
   }
 
   // Snowmobile closures and watersheds (sled-zones.js, a tester via alex 2026-12-13: "watershed boundaries (Sproatt
