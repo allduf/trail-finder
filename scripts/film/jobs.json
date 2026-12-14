@@ -1,3 +1,4 @@
 [
-  { "os": "ios", "name": "cams", "env": "LOCAL_DATA=data/webcams.json PART=cams GEO=50.0615,-123.1120 SETTLE=900" }
+  { "os": "ios", "name": "ui", "env": "LOCAL_DATA=data/webcams.json,data/snowmobile-clubs.json PART=ui GEO=50.0615,-123.1120 SETTLE=900" },
+  { "os": "ios", "name": "fly", "env": "PART=fly GEO=50.0615,-123.1120 NF=330 FZ=12.6 FSET=1100" }
 ]

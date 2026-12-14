@@ -363,54 +363,77 @@ const tapMarker = (title) => jsq(`(() => { let hit = null; window.tfLeaflet.each
   await jsq(`(() => { const s = document.createElement("style"); s.textContent = "*, *::before, *::after { transition: none !important; animation: none !important; caret-color: transparent !important; }"; document.head.append(s); return 1; })()`);
   if (PART === "fly") {
     await jsq(`(() => { const s = document.createElement("style"); s.id = "__clean"; s.textContent = "body > *:not(#map) { visibility: hidden !important; } #map .leaflet-control-container { visibility: hidden !important; }"; document.head.append(s); return 1; })()`);
-    const A = { lat: 50.105, lon: -122.985, zoom: 11.6, bearing: 40 }, B = { lat: 50.075, lon: -123.14, zoom: 13.1, bearing: -25 };
-    const NF = Number(process.env.NF || 240);
-    await cam(A); await sleep(15000);
-    const lerp = (a, b, u) => a + (b - a) * u;
-    await camSeq("fly", NF, (u) => { const e = ease(u); return { lat: lerp(A.lat, B.lat, e), lon: lerp(A.lon, B.lon, e), zoom: lerp(A.zoom, B.zoom, e), bearing: lerp(A.bearing, B.bearing, e) }; }, Number(process.env.FSET || 1100), Number(process.env.FROM || 0), Number(process.env.TO || NF));
+    // alex 2026-12-13: a fly-over never follows the ground: one zoom the whole way (the camera stays at one height) and
+    // the path keeps to the valley floor (Highway 99, 670 m to about 500 m), so the camera never rises or dips.
+    const P = [[50.1163, -122.9574], [50.095, -122.99], [50.077, -123.03], [50.068, -123.07], [50.064, -123.10], [50.068, -123.14]];
+    const seg = P.slice(1).map((q, i) => Math.hypot(q[0] - P[i][0], (q[1] - P[i][1]) * Math.cos(50.1 * Math.PI / 180)));
+    const tot = seg.reduce((x, y) => x + y, 0);
+    const at = (u) => { let d = u * tot; for (let i = 0; i < seg.length; i++) { if (d <= seg[i] || i === seg.length - 1) { const k = Math.min(1, d / seg[i]); return [P[i][0] + (P[i + 1][0] - P[i][0]) * k, P[i][1] + (P[i + 1][1] - P[i][1]) * k]; } d -= seg[i]; } };
+    const ZF = Number(process.env.FZ || 12.6), B0 = 225, B1 = 335, NF = Number(process.env.NF || 330);
+    // a smooth path: each point is the average of the polyline around it (no corners)
+    const pos = (u) => { let la = 0, lo = 0, n = 0; for (let k = -6; k <= 6; k++) { const v = Math.min(1, Math.max(0, u + k * 0.012)); const q = at(v); la += q[0]; lo += q[1]; n++; } return [la / n, lo / n]; };
+    const c0 = pos(0);
+    await cam({ lat: c0[0], lon: c0[1], zoom: ZF, bearing: B0 }); await sleep(15000);
+    await camSeq("fly", NF, (u) => { const e = ease(u), q = pos(e); return { lat: q[0], lon: q[1], zoom: ZF, bearing: B0 + (B1 - B0) * e }; }, Number(process.env.FSET || 1100), Number(process.env.FROM || 0), Number(process.env.TO || NF));
+    log("fly end " + JSON.stringify(pos(1)));
     mark("END"); log("done, frames " + fi); process.exit(0);
   }
-  if (PART !== "cams") {
-  // 1. The map at Brandywine, Snowmobile view off.
+  // ---- the walk, in the order of a day out: park, pay, ride (alex 2026-12-13) ----
+  const tapClub = () => jsq(`(() => { let hit = null; window.tfLeaflet.eachLayer((l) => { if (!hit && l.options && l.options.tfSub === "Powder Mountain Snowmobile Club" && l.fire) hit = l; }); if (!hit) return "no marker"; hit.fire("click", { latlng: hit.getLatLng(), originalEvent: new MouseEvent("click") }); return "ok"; })()`, "no answer");
+  const centerTap = async (name) => { L.taps.push({ f: fi, x: null, y: null, name, center: true }); await snap(); };
+  const PARKPT = [50.05, -123.1129];
+  // 1. The map at Brandywine, Snowmobile view off (the end of the fly-in).
   C0 = { lat: 50.068, lon: -123.14, zoom: 12.6, bearing: -25 };
   await look(C0); await sleep(10000);
   mark("map"); await hold(4);
-  // 2. The Snowmobile button: sled trails, club pins, closed zones, plain forest roads.
-  await ptap("#tabbar [data-nav=ski]", 2500, "ski_tab"); mark("ski_tab"); await hold(3);
+  // 2. Skiing, Snowmobile.
+  await ptap("#tabbar [data-nav=ski]", 2500, "ski_tab"); mark("ski_tab"); await hold(2);
   await scrollToEl("#skViews", 120, 12); await rectMark("sled_btn", viewBtn("sled"));
-  await ptap(viewBtn("sled"), 6000, "sled"); mark("sled_pressed"); await hold(4);
-  await ptap("#tabbar [data-nav=map]", 6000, "map_tab"); mark("sled_on"); await hold(8);
-  log("sled on: " + (await pressed("sled")));
-  // 3. A closed zone (Mount Brew, west of the staging area): its box leads with the rule and its source.
-  await move("to_zone", { lat: ZONE[0], lon: ZONE[1], zoom: 12.8, bearing: -25 }, 24); await hold(4, 500);
-  L.taps.push({ f: fi, x: null, y: null, name: "zone", center: true }); await snap();
-  log("zone: " + (await jsq(`window.tfSledZones ? (window.tfSledZones.load().then(() => (window.tfSledZones.open(${ZONE[0]}, ${ZONE[1]}), 1))) : "no tfSledZones"`, "no answer")));
+  await ptap(viewBtn("sled"), 6000, "sled"); mark("sled_pressed"); await hold(3);
+  await ptap("#tabbar [data-nav=map]", 6000, "map_tab"); mark("sled_on"); await hold(6);
+  // 3. PARK: the club's staging pin and its card (where to park, the booth).
+  await move("to_club", { lat: CLUB[0], lon: CLUB[1], zoom: 14.2, bearing: -10 }, 24); await hold(3, 500);
+  await centerTap("club"); log("club tap: " + (await tapClub()));
+  await sleep(4000); await snap(); mark("club_card"); await hold(8);
+  await rectMark("park", "#sb-pmsc .sb-area");
+  log("club card: " + (await TEXT("#sb-pmsc")));
+  // 4. PAY: the pass prices and buy links, then a provincial trail fee (Mount Sproatt).
+  await scrollToEl("#sb-pmsc .sb-buy", 260, 20); mark("pay"); await hold(8); await rectMark("buy", "#sb-pmsc .sb-buy");
+  await scrollToEl("#sb-sproatt", 120, 20); mark("fee"); await hold(8); await rectMark("fee", "#sb-sproatt");
+  log("fee card: " + (await TEXT("#sb-sproatt")));
+  // 5. RIDE: the grooming report.
+  await scrollToEl("#sb-pmsc .sb-z", 160, 20); mark("groom"); await hold(8); await rectMark("groom", "#sb-pmsc .sb-z");
+  await closeAll("club"); await click("#tabbar [data-nav=map]"); await sleep(2500); await snap();
+  // 6. Sled trails with the forest roads under them.
+  await move("to_roads", { lat: 50.064, lon: -123.125, zoom: 13.8, bearing: -10 }, 24); await hold(8, 500); mark("roads");
+  // 7. A closed zone.
+  await move("to_zone", { lat: ZONE[0], lon: ZONE[1], zoom: 12.8, bearing: -25 }, 24); await hold(3, 500);
+  await centerTap("zone");
+  log("zone: " + (await jsq(`window.tfSledZones ? window.tfSledZones.load().then(() => (window.tfSledZones.open(${ZONE[0]}, ${ZONE[1]}), 1)) : "no tfSledZones"`, "no answer")));
   await sleep(2500); await snap(); mark("zone_box"); await hold(10);
   log("zone box: " + (await DLG()));
-  await rectMark("zone_title", "dialog[open] h2"); await rectMark("zone_rule", "dialog[open] h2 ~ *");
   await closeAll("zone"); await sleep(1500); await snap();
-  // 4. Forest roads in one plain colour under the sled trails.
-  await move("to_roads", { lat: 50.062, lon: -123.125, zoom: 14.0, bearing: -10 }, 30); await hold(8, 500); mark("roads");
-  // 5. The Powder Mountain club pin: its card comes up with the grooming report, pass and buy links.
-  await move("to_club", { lat: CLUB[0], lon: CLUB[1], zoom: 14.2, bearing: -10 }, 18); await hold(3, 500);
-  L.taps.push({ f: fi, x: null, y: null, name: "club", center: true }); await snap();
-  log("club tap: " + (await tapMarker("Brandywine snowmobile trail and bowls")));
-  await sleep(4000); await snap(); mark("club_card"); await hold(6);
-  log("club card: " + (await TEXT("#sb-pmsc")));
-  await rectMark("club_card", "#sb-pmsc");
-  for (const [n, sel] of [["groom", "#sb-pmsc .sb-z, #sb-pmsc .sb-rep"], ["pass", "#sb-pmsc .sb-buy"]]) { await scrollToEl(sel.split(",")[0], 160, 20); await hold(5); await rectMark(n, sel.split(",")[0]); mark(n); }
-  await closeAll("club"); await click("#tabbar [data-nav=map]"); await sleep(2000); await snap();
-  }
-  if (PART === "cams") { await look({ lat: CLUB[0], lon: CLUB[1], zoom: 14.2, bearing: -10 }); await sleep(8000); }
-  // 6. The club's webcams.
-  for (const id of (process.env.CAMS || "pmsc-brandywine-bowl").split(",")) {
-    L.taps.push({ f: fi, x: null, y: null, name: id }); await snap();
-    log(id + ": " + (await jsq(`window.tfWebcams ? window.tfWebcams.open(${JSON.stringify(id)}).then(() => 1) : "no tfWebcams"`, "no answer")));
-    await sleep(8000); await snap(); mark(id); await hold(14);
-    log(id + " box: " + (await DLG()));
-    await jsq(`(() => { const im = document.querySelector("dialog[open] img"); return im ? { src: im.src.slice(0, 120), ok: im.complete && im.naturalWidth > 0 } : null; })()`).then((r) => log(id + " picture: " + JSON.stringify(r)));
-    await closeAll(id); await sleep(1500); await snap();
-  }
+  // 8. A park and its snowmobile rule (Brandywine Falls Park).
+  await move("to_park", { lat: PARKPT[0], lon: PARKPT[1], zoom: 13.6, bearing: -25 }, 24); await hold(3, 500);
+  await centerTap("park");
+  log("park: " + (await jsq(`window.tfSledZones ? ((window.tfSledZones.loadAll || window.tfSledZones.load)().then(() => (window.tfSledZones.open(${PARKPT[0]}, ${PARKPT[1]}), 1))) : "no tfSledZones"`, "no answer")));
+  await sleep(2500); await snap(); mark("park_box"); await hold(10);
+  log("park box: " + (await DLG()));
+  await closeAll("park"); await sleep(1500); await snap();
+  // 9. The club's webcams: 4 Corners, then the Brandywine Bowl (its button in the same box).
+  await move("to_cam", { lat: 50.06868, lon: -123.16091, zoom: 14.2, bearing: -25 }, 24); await hold(3, 500);
+  await centerTap("cam");
+  log("cam: " + (await jsq(`window.tfWebcams ? window.tfWebcams.open("pmsc-4-corners").then(() => 1) : "no tfWebcams"`, "no answer")));
+  await sleep(8000); await snap(); mark("cam1"); await hold(10);
+  log("cam1 box: " + (await DLG()));
+  await jsq(`(() => { const im = document.querySelector("dialog[open] img"); return im ? { src: im.src.slice(0, 120), ok: im.complete && im.naturalWidth > 0 } : null; })()`).then((r) => log("cam1 picture: " + JSON.stringify(r)));
+  const chip = await jsq(`(() => { const d = [...document.querySelectorAll("dialog[open]")].pop(); if (!d) return null; const b = [...d.querySelectorAll("button")].find((x) => x.textContent.trim() === "Brandywine Bowl"); if (!b) return null; b.id = "__bowl"; return 1; })()`, null);
+  if (chip) { await ptap("#__bowl", 7000, "bowl"); mark("cam2"); await hold(10); log("cam2 box: " + (await DLG())); }
+  else log("no Brandywine Bowl button");
+  await closeAll("cams"); await sleep(1500); await snap();
+  // 10. Avalanche Canada's forecast in the Ski tab.
+  await ptap("#tabbar [data-nav=ski]", 3000, "ski_tab2"); await scrollToEl("#avCard", 110, 16); mark("avy"); await hold(12);
+  log("avy: " + (await TEXT("#avCard")));
   mark("END"); log("done, frames " + fi);
   process.exit(0);
 })().catch((e) => { log("stopped: " + (e.stack || e)); process.exit(0); });
