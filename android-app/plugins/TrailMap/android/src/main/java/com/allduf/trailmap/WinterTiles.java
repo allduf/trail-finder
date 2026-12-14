@@ -248,44 +248,78 @@ final class WinterTiles {
             boolean ok;
             synchronized (got) { ok = got.get(0) != null || got.get(1) != null; }
             synchronized (lock) {
-                if (ok) {
-                    have.clear();
-                    some.clear();
-                    for (int site = 0; site < 2; site++) {
-                        List<int[]> list;
-                        synchronized (got) { list = got.get(site); }
-                        if (list == null) continue;
-                        for (int[] p : list) {
-                            int k = p[0] * 4096 + p[1];
-                            if (have.containsKey(k)) continue;
-                            have.put(k, site);
-                            for (int z = 6; z < 11; z++) {
-                                String t = z + "/" + (p[0] >> (11 - z)) + "/" + (p[1] >> (11 - z));
-                                int[] c = some.get(t);
-                                if (c == null) { c = new int[2]; some.put(t, c); }
-                                c[site]++;
-                            }
-                        }
-                    }
-                    Set<Integer> west = new HashSet<>(), ca = new HashSet<>();
-                    Set<Integer> r2 = new HashSet<>();
-                    List<int[]> w, c, r;
-                    synchronized (got) { w = got.get(2); c = got.get(3); r = got.get(4); }
-                    if (r != null) for (int[] p : r) r2.add(p[0] * 4096 + p[1]);
-                    if (w != null) for (int[] p : w) west.add(p[0] * 4096 + p[1]);
-                    if (c != null) for (int[] p : c) { int k = p[0] * 4096 + p[1]; if (!west.contains(k)) ca.add(k); }
-                    sharpWest = west;
-                    sharpCa = ca;
-                    sharpR2 = r2;
-                    loaded = true;
-                    synchronized (kept) { stale = kept[0]; }
-                }
+                if (ok) { boolean old; synchronized (kept) { old = kept[0]; } synchronized (got) { apply(got, old); } }
                 calls = new ArrayList<>(waiting);
                 waiting.clear();
             }
             final boolean res = ok;
             main.post(() -> { for (Consumer<Boolean> f : calls) f.accept(res); });
         });
+    }
+
+    // The lists into the squares the rewriter reads (called with the lock held). A second load (the first came from the
+    // kept copy) starts over. As WinterTiles.swift apply.
+    private void apply(List<List<int[]>> got, boolean old) {
+        have.clear();
+        some.clear();
+        for (int site = 0; site < 2; site++) {
+            List<int[]> list = got.get(site);
+            if (list == null) continue;
+            for (int[] p : list) {
+                int k = p[0] * 4096 + p[1];
+                if (have.containsKey(k)) continue;
+                have.put(k, site);
+                for (int z = 6; z < 11; z++) {
+                    String t = z + "/" + (p[0] >> (11 - z)) + "/" + (p[1] >> (11 - z));
+                    int[] c = some.get(t);
+                    if (c == null) { c = new int[2]; some.put(t, c); }
+                    c[site]++;
+                }
+            }
+        }
+        Set<Integer> west = new HashSet<>(), ca = new HashSet<>(), r2 = new HashSet<>();
+        List<int[]> w = got.get(2), c = got.get(3), r = got.get(4);
+        if (r != null) for (int[] p : r) r2.add(p[0] * 4096 + p[1]);
+        if (w != null) for (int[] p : w) west.add(p[0] * 4096 + p[1]);
+        if (c != null) for (int[] p : c) { int k = p[0] * 4096 + p[1]; if (!west.contains(k)) ca.add(k); }
+        sharpWest = west;
+        sharpCa = ca;
+        sharpR2 = r2;
+        loaded = true;
+        stale = old;
+    }
+
+    // For the map: Winter shows at once from the lists kept from the last time (read from the phone in a few ms) while the
+    // fresh ones come and replace them. Skiing's native map waited for all five lists from four sites on every app start
+    // before it could ask for one photo: 2-3 s on a tester's iPhone (Sentry "Slow native: 3.0 s", 25 times 2026-12-11..14;
+    // a reopen with the lists in memory took 0.7 s). First start (nothing kept): waits as before. Saving a map for no
+    // signal still waits for fresh lists (load, fresh). As WinterTiles.swift loadQuick.
+    void loadQuick(Context ctx, Consumer<Boolean> done) {
+        if (useKept(ctx)) {
+            main.post(() -> done.accept(true));
+            if (!fresh()) load(ctx, (ok) -> {});   // fresh lists in the background (no signal: asked again next time)
+            return;
+        }
+        load(ctx, done);
+    }
+    // true once lists are in memory, from the kept copy if none were yet.
+    boolean useKept(Context ctx) {
+        install(ctx);
+        synchronized (lock) {
+            if (loaded) return true;
+            List<List<int[]>> got = new ArrayList<>();
+            for (int i = 0; i < LISTS.length; i++) {
+                File f = kept(i);
+                List<int[]> list = null;
+                if (f != null && f.exists()) {
+                    try { list = pairs(new String(Files.readAllBytes(f.toPath()), StandardCharsets.UTF_8)); } catch (IOException ignored) {}
+                }
+                got.add(list);
+            }
+            if (got.get(0) == null && got.get(1) == null) return false;
+            apply(got, true);
+            return true;
+        }
     }
 
     private File kept(int i) {

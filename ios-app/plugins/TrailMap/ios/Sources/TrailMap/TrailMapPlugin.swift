@@ -342,12 +342,14 @@ final class TrailMapScreen: UIViewController, MLNMapViewDelegate, UIGestureRecog
         // 3D opens in the flat map's style where it has it (Topo, Map), so the change to 3D shows no other map.
         self.base = threeD ? (ski && b == "winter" ? "winter" : list.contains { $0.key == b } ? b : "sat") : (list.contains { $0.key == b } ? b : "osm")
         super.init(nibName: nil, bundle: nil)
+        // Skiing: the photo lists kept from the last time, read now, so Winter is asked for from the start (WinterTiles
+        // loadQuick: a cold start waited 2-3 s for them over the network, Sentry 2026-12-14).
+        if ski { WinterTiles.shared.loadQuick { _ in } }
         waitWinter = self.base == "winter" && !WinterTiles.shared.ready
         if threeD { WinterTiles.shared.install() }   // the photo address rewriter (Winter photos, late-summer mountains)
         // Names and dots near the camera stay near their size (NativeNearNames.swift). Before the map is made, as MapLibre
         // compiles its shaders when a map first draws; on the flat map too, where nothing changes (no tilt).
         NativeNearNames.install()
-        if ski { WinterTiles.shared.load { _ in } }   // the lists of photo squares, ready by the time Winter is picked
     }
     required init?(coder: NSCoder) { fatalError("init(coder:) is not used") }
 
@@ -613,7 +615,7 @@ final class TrailMapScreen: UIViewController, MLNMapViewDelegate, UIGestureRecog
     }
     private func showStyle() {
         guard base == "winter", !WinterTiles.shared.ready else { if base == "winter" { waitWinter = false }; styleReady = false; map.styleURL = styleURL(base); return }
-        WinterTiles.shared.load { [weak self] ok in
+        WinterTiles.shared.loadQuick { [weak self] ok in
             guard let self = self, !self.left, self.base == "winter" else { return }
             self.waitWinter = false
             self.styleReady = false

@@ -164,7 +164,9 @@ final class TrailMapScreen extends FrameLayout {
         MapLibre.getInstance(activity);
         MapMemory.setUp(activity);   // up to 500 MB of map kept after it's seen (MapMemory.java)
         if (threeD) WinterTiles.shared.install(activity);           // the photo address rewriter (Winter, late-summer mountains)
-        if (this.winter) WinterTiles.shared.load(activity, (ok) -> {}); // the lists of photo squares, ready by the time Winter is picked
+        // The lists of photo squares: the copy kept from the last time is read now, so Winter shows from the start (WinterTiles
+        // loadQuick: a cold start waited 2-3 s for them over the network, Sentry 2026-12-14); fresh ones come after.
+        if (this.winter) WinterTiles.shared.loadQuick(activity, (ok) -> {});
 
         MapLibreMapOptions opts = MapLibreMapOptions.createFromAttributes(activity)
             .logoEnabled(false)
@@ -433,7 +435,7 @@ final class TrailMapScreen extends FrameLayout {
 
     private void showStyle() {
         if (!"winter".equals(base) || WinterTiles.shared.ready()) { setStyle(base); return; }
-        WinterTiles.shared.load(activity, (ok) -> {
+        WinterTiles.shared.loadQuick(activity, (ok) -> {
             if (left || !"winter".equals(base)) return;
             if (ok) { setStyle("winter"); return; }
             // The lists couldn't come (no connection, no copy kept): back to Satellite.

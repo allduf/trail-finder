@@ -3891,6 +3891,31 @@ async function sharpListsCheck() {
   results.push({ sport: "app", step: "Sharpened Winter photo lists the same on web, iPhone and Android", ok: !problems.length, note: problems.join(" · "), shot: "" });
   console.log(`${problems.length ? "✗" : "✓"} App builds: sharpened Winter photo lists the same on web, iPhone and Android${problems.length ? "\n    " + problems.join("\n    ") : ""}`);
 }
+// Sentry "Slow native: 3.0 s" (TRAIL-FINDER-APP-2, 25 times 2026-12-11..14, a tester's iPhone, Skiing native 3D): on every
+// app start the native map waited for Winter's five photo lists from four sites before it asked for one photo (2-3 s;
+// a reopen with the lists in memory took 0.7 s). Both apps must show Winter from the lists kept from the last time
+// (loadQuick) and fetch fresh ones after, while saving a map for no signal still waits for fresh lists. Fails without
+// the fix (no loadQuick, the screen calls load).
+async function winterListsQuickCheck() {
+  const problems = [];
+  const files = [["iPhone", "WinterTiles.swift", "TrailMapPlugin.swift", APP_DIRS.ios], ["Android", "WinterTiles.java", "TrailMapScreen.java", APP_DIRS.android]];
+  for (const [n, wf, sf, dir] of files) {
+    const w = await readFile(join(root, dir, wf), "utf8"), s = await readFile(join(root, dir, sf), "utf8");
+    const quick = (w.match(/(?:func|void) loadQuick\([\s\S]*?\n    \}\n/) || [""])[0];
+    if (!quick) { problems.push(`${n}: no loadQuick in ${wf}`); continue; }
+    if (!/useKept\(/.test(quick) || quick.indexOf("useKept(") > quick.indexOf("load(")) problems.push(`${n}: loadQuick must use the kept lists before waiting on the network`);
+    if (!/(?:func useKept|boolean useKept)[\s\S]*?kept\(/.test(w)) problems.push(`${n}: useKept doesn't read the kept lists`);
+    if (/WinterTiles\.shared\.load\(/.test(s) || /WinterTiles\.shared\.load \{/.test(s)) problems.push(`${n}: the map screen waits for fresh Winter lists (load) instead of loadQuick`);
+    if (!/WinterTiles\.shared\.loadQuick/.test(s)) problems.push(`${n}: the map screen doesn't use loadQuick`);
+  }
+  // Saving a map for no signal keeps waiting for fresh lists (the kept copy may lack newer squares).
+  for (const [n, f, dir] of [["iPhone", "NativeOffline.swift", APP_DIRS.ios], ["Android", "OfflinePacks.java", APP_DIRS.android]]) {
+    const o = await readFile(join(root, dir, f), "utf8");
+    if (/loadQuick/.test(o) || !/fresh/.test(o)) problems.push(`${n}: saving a map for no signal must wait for fresh Winter lists (load + fresh)`);
+  }
+  results.push({ sport: "app", step: "Skiing's native map opens from the kept Winter lists (no wait on the network)", ok: !problems.length, note: problems.join(" · "), shot: "" });
+  console.log(`${problems.length ? "✗" : "✓"} App builds: Skiing's native map opens from the kept Winter lists${problems.length ? "\n    " + problems.join("\n    ") : ""}`);
+}
 // alex's iPhone on LTE, 2026-12-01 4:24 and 4:36 PM: Skiing opened on a white map (the Winter style's pale background).
 // The native map said it had drawn in 1.6 s because MapLibre counts a photo whose download failed as done, so the page
 // hid its own flat map over a map with no photo. Both apps must watch the photo downloads, not call the map drawn while
@@ -4047,6 +4072,14 @@ async function sentryPrivateCheck() {
   // A Don't share tapped while sentry.js was still loading: it must not start.
   vm.runInNewContext(src, page(new Map([["tf:useOff", "1"]]), { Sentry }).w);
   if (opts) problems.push("sentry.js started Sentry on a device that said Don't share");
+  // Google Play's review phones (435x725) and an Android emulator: no reports (their errors buried the testers' own, week of
+  // 2026-12-07), as the usage page leaves them out.
+  for (const [what, extra] of [["Google Play's review phone", { screen: { width: 435, height: 725 } }],
+    ["an Android emulator", { navigator: { webdriver: false, userAgent: "Mozilla/5.0 (Linux; Android 14; sdk_gphone64_x86_64 Build/UE1A) Chrome/120 Mobile", onLine: false, maxTouchPoints: 5 } }]]) {
+    opts = null;
+    vm.runInNewContext(src, page(new Map([["tf:useOn", "1"]]), { Sentry, ...extra }).w);
+    if (opts) problems.push(`sentry.js started Sentry on ${what}`);
+  }
   opts = null;
   const store = new Map([["tf:useOn", "1"]]);
   const { w } = page(store, { Sentry });
@@ -6564,6 +6597,7 @@ await backOnScreenCheck().catch((e) => results.push({ sport: "app", step: "iPhon
 await photoFailCheck().catch((e) => results.push({ sport: "app", step: "Native map never stays blank (photos failed, memory warning)", ok: false, note: String(e.message || e).slice(0, 200), shot: "" }));
 await airLiftsCheck().catch((e) => results.push({ sport: "app", step: "Lifts in the air on web 3D, iPhone and Android", ok: false, note: String(e.message || e).slice(0, 200), shot: "" }));
 await sharpListsCheck().catch((e) => results.push({ sport: "app", step: "Sharpened Winter photo lists the same on web, iPhone and Android", ok: false, note: String(e.message || e).slice(0, 200), shot: "" }));
+await winterListsQuickCheck().catch((e) => results.push({ sport: "app", step: "Skiing's native map opens from the kept Winter lists (no wait on the network)", ok: false, note: String(e.message || e).slice(0, 200), shot: "" }));
 await photoWaitCheck().catch((e) => results.push({ sport: "app", step: "3D photo downloads never left unhandled", ok: false, note: String(e.message || e).slice(0, 200), shot: "" }));
 await hikeBackCheck().catch((e) => results.push({ sport: "app", step: "Plan a hike: out and back to a point put in isn't an error", ok: false, note: String(e.message || e).slice(0, 200), shot: "" }));
 await seeThroughCheck().catch((e) => results.push({ sport: "app", step: "Page stays see-through over the phone's map (quick reopen)", ok: false, note: String(e.message || e).slice(0, 200), shot: "" }));
