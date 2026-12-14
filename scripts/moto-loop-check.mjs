@@ -7,7 +7,12 @@
 // didn't answer says so in its result line: run it again (Actions > Loop check > Run workflow).
 //
 // Run: node scripts/moto-loop-check.mjs   (needs the playwright package and its Chromium, or BROWSER=webkit)
-// Optional: PLACES ("Whistler,Kamloops,Kelowna"), HOURS ("2,4"), OUT (moto-loop-check-out), BROWSER (chromium).
+// Optional: PLACES ("Whistler,Kamloops,Kelowna"), HOURS ("2,4"), OUT (moto-loop-check-out), BROWSER (chromium),
+// DAY ("Pavilion:3,Pavilion:6,Squamish:3", Day ride with Most dirt; "" for none).
+// Day ride (moto-day.js), ADV video filming 2026-12-14: a 3 h Most dirt Day ride from Pavilion came back 3 h 56 min,
+// 29% dirt, through Elephant Hills (closed to motor vehicles); from Squamish it gave the paved Sea to Sky Highway. Each
+// DAY ride fails when no loop is listed, a loop is longer than the time asked, a loop's card says "Closed on this loop",
+// or the first loop has less dirt than another one listed.
 
 import { createServer } from "node:http";
 import { readFile, mkdir, appendFile } from "node:fs/promises";
@@ -18,9 +23,10 @@ import { fetchRetry } from "./ci/fetch-retry.mjs";
 const LIVE = "https://trailfinderapp.ca/";   // the points of interest (ca/moto/*.json) are only on the website
 const BROWSER = process.env.BROWSER || "chromium", OUT = process.env.OUT || "moto-loop-check-out";
 const LONG = 1.4, SHORT = 0.6, ASK_S = 150;
-const TOWNS = { Whistler: [50.1163, -122.9574], Kamloops: [50.6745, -120.3273], Kelowna: [49.888, -119.496], Revelstoke: [50.998, -118.196], Squamish: [49.7016, -123.1558] };
+const TOWNS = { Pavilion: [50.8685, -121.8335], Whistler: [50.1163, -122.9574], Kamloops: [50.6745, -120.3273], Kelowna: [49.888, -119.496], Revelstoke: [50.998, -118.196], Squamish: [49.7016, -123.1558] };
 const PLACES = (process.env.PLACES || "Whistler,Kamloops,Kelowna").split(",").map((s) => s.trim()).filter((s) => TOWNS[s]);
 const HOURS = (process.env.HOURS || "2,4").split(",").map(Number).filter((h) => h > 0);
+const DAY = (process.env.DAY == null ? "Pavilion:3,Pavilion:6,Squamish:3" : process.env.DAY).split(",").map((s) => s.trim().split(":")).filter(([t, h]) => TOWNS[t] && +h > 0).map(([t, h]) => [t, +h]);
 // Only these hosts outside: code libraries, map pictures, and the route server.
 const ALLOWED = new Set(["unpkg.com", "cdn.jsdelivr.net", "tile.openstreetmap.org", "tiles.openfreemap.org", "server.arcgisonline.com", "valhalla1.openstreetmap.de"]);
 
@@ -104,12 +110,48 @@ for (const town of PLACES) for (const h of HOURS) {
   console.log(`${ok ? "✓" : "✗"} ${what}: ${note}`);
   await page.close();
 }
+
+for (const [town, h] of DAY) {
+  const what = `${h} h Most dirt Day ride from ${town}`, [lat, lon] = TOWNS[town];
+  let page;
+  try { ({ page } = await fresh()); } catch (e) { results.push({ what, ok: false, note: `the app didn't open: ${String(e.message || e).split("\n")[0].slice(0, 120)}` }); continue; }
+  const down0 = routerDown, t0 = Date.now();
+  try {
+    await page.waitForFunction(() => window.tfMotoDay, null, { timeout: 30_000 });
+    await page.evaluate(([n, a, o]) => window.tfMotoDay.open({ from: { ll: [a, o], name: n } }), [town, lat, lon]);
+    await page.locator(`#mtDay [data-h="${h}"]`).click({ timeout: 8000 });
+    await page.locator('#mtDay [data-st="dirt"]').click({ timeout: 8000 });
+    await page.locator("#mtDay [data-d=find]").click({ timeout: 8000 });
+  } catch (e) { results.push({ what, ok: false, note: `Day ride didn't open: ${String(e.message || e).split("\n")[0].slice(0, 120)}` }); await page.close(); continue; }
+  let asking = true;
+  (async () => { while (asking) { await page.locator("#tfRisk [data-rk=ok]").click({ timeout: 1000 }).catch(() => {}); await wait(500); } })();
+  const done = await page.waitForFunction(() => !document.querySelector("#mtDay [data-d=find][disabled]") && document.getElementById("mdOut") && document.getElementById("mdOut").textContent.trim() && !document.querySelector("#mdOut .md-wait"), null, { timeout: ASK_S * 1000 }).then(() => true, () => false);
+  asking = false;
+  const s = Math.round((Date.now() - t0) / 1000);
+  const got = await page.evaluate(() => ({ text: (document.getElementById("mdOut") || {}).textContent || "", loops: [...document.querySelectorAll("#mdOut .md-loop")].map((el) => {
+    const b = el.querySelector(".mt-stats b"), t = b ? b.textContent : "", m = t.match(/^(\d+) h (\d+)/) || [0, 0, (t.match(/(\d+) min/) || [0, 0])[1]], dirt = [...el.querySelectorAll(".md-kv")].find((k) => /^Dirt/.test(k.textContent));
+    return { title: el.querySelector("h4").textContent.trim(), h: (+(m && m[1]) || 0) + (+(m && m[2]) || 0) / 60, dirt: dirt ? parseInt(dirt.querySelector("b").textContent, 10) : null, closed: /Closed on this loop/.test(el.textContent), same: +((el.textContent.match(/both ways for about\s*(\d+)%/) || [0, 0])[1]) };
+  }) })).catch(() => ({ text: "", loops: [] }));
+  await page.screenshot({ path: join(OUT, `day-${town.toLowerCase()}-${h}h.png`) }).catch(() => {});
+  const down = routerDown > down0 ? " (the route server didn't answer: a hiccup, not the app)" : "";
+  const L = got.loops, list = L.map((x) => `${x.title.replace(/\s+/g, " ")} ${x.h.toFixed(1)} h ${x.dirt == null ? "?" : x.dirt}%`).join("; ");
+  let ok = true, note = `${list} (${s} s)`;
+  if (!done) { ok = false; note = `no answer after ${ASK_S} s${down}`; }
+  else if (!L.length) { ok = false; note = `no loop listed: "${got.text.replace(/\s+/g, " ").trim().slice(0, 140)}"${down}`; }
+  else if (L.some((x) => x.same >= 50)) { ok = false; note = `a loop half or more on the same road both ways: ${list}`; }
+  else if (L.some((x) => x.closed)) { ok = false; note = `a loop through a closure: ${list}`; }
+  else if (L.some((x) => x.h > h + 0.02)) { ok = false; note = `a loop over ${h} h: ${list}`; }
+  else if (L[0].dirt != null && L.some((x) => x.dirt != null && x.dirt > L[0].dirt)) { ok = false; note = `the dirtiest loop isn't first: ${list}`; }
+  results.push({ what, ok, note });
+  console.log(`${ok ? "✓" : "✗"} ${what}: ${note}`);
+  await page.close();
+}
 await browser.close();
 server.close();
 
 const bad = results.filter((r) => !r.ok);
 const md = ["## Moto loop check (route server: valhalla1.openstreetmap.de)", "",
-  bad.length ? `**${bad.length} problem${bad.length > 1 ? "s" : ""}** in ${results.length} loops.` : `**All ${results.length} loops** within ${SHORT}x to ${LONG}x of the riding time asked.`, "",
+  bad.length ? `**${bad.length} problem${bad.length > 1 ? "s" : ""}** in ${results.length} loops.` : `**All ${results.length} loops** within ${SHORT}x to ${LONG}x of the riding time asked (Day ride: within it, no closure, the dirtiest first).`, "",
   "| Loop | Result |", "|---|---|", ...results.map((r) => `| ${r.what} | ${r.ok ? "✓ " : "✗ "}${r.note.replace(/\|/g, "\\|")} |`), "",
   `Screenshots: the **moto-loop-check** download.`].join("\n");
 if (process.env.GITHUB_STEP_SUMMARY) await appendFile(process.env.GITHUB_STEP_SUMMARY, md + "\n");

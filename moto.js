@@ -1027,6 +1027,43 @@ body:not(.sport-moto) .mt-flybar { display: none !important; }
     } },
   };
   const ruleOf = (k) => { for (const [g, r] of Object.entries(RULES)) if (r.kinds[k]) return { g, color: r.color, label: r.label, text: r.kinds[k] }; return null; };
+  // BC Motor Vehicle Prohibition Regulation areas (DataBC WAA_MVPR_AREAS_SP, built by build-hunting.mjs: t = its type,
+  // d = its dates) read for a plated motorcycle on a given day. ADV video filming 2026-12-14: every route from Pavilion led
+  // with "Closed to motor vehicles: Elephant Hills", even on Highway 99, on December 14; that area is an "ATV and Electric
+  // Bicycle Hunting Closed Area", "Closed September 1 to December 10". So: snowmobile closures don't apply to a
+  // motorcycle; a closure counts only on its dates ("Closed Year Round", "Closed April 1 to June 30 and September 1 to
+  // February 28", "Seasonal Closure Jan 1 to April 15", "Open December 1 to May 31"; dates it can't read count as
+  // closed); a Motor Vehicle Closed Area closes the roads it covers ("stop"); a hunting closure (no vehicle use for
+  // hunting) and an ATV and e-bike closure are warnings with their rule. Returns null (doesn't apply to a motorcycle),
+  // or { on, stop, label }.
+  const MV_MON = ["jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"];
+  function mvprOnDate(d, now = new Date()) {
+    const s = String(d || "").toLowerCase().trim();
+    if (!s || /year round|road closure/.test(s)) return true;
+    const rx = /\b(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\.? (\d{1,2}) to (jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\.? (\d{1,2})/g;
+    const ranges = [...s.matchAll(rx)];
+    if (!ranges.length) return true;
+    const md = (m, day) => MV_MON.indexOf(m) * 100 + +day, k = now.getMonth() * 100 + now.getDate();
+    const inside = ranges.some((r) => { const a = md(r[1], r[2]), z = r[3] === "feb" && +r[4] === 28 ? 129 : md(r[3], r[4]); return a <= z ? k >= a && k <= z : k >= a || k <= z; });
+    return /^open\b/.test(s) ? !inside : inside;
+  }
+  function mvprFor(a, now = new Date()) {
+    const t = String(a.t || "");
+    if (/^snowmobile/i.test(t)) return null;
+    const on = mvprOnDate(a.d, now), hunt = /hunting/i.test(t), atv = /^atv/i.test(t) && !/motor vehicle/i.test(t), when = a.d ? ` (${String(a.d).trim().replace(/^closed\s+/i, "").replace(/^year round/i, "year round")})` : "";
+    const label = hunt ? `${atv ? "ATV and e-bike hunting closure" : "Motor vehicle hunting closure"}${when}: no vehicle use for hunting` : atv ? `ATV and e-bike closure${when}: check whether it covers your bike` : `Closed to motor vehicles${when}`;
+    return { on, stop: on && !hunt && !atv, label };
+  }
+  // A restricted area's rule for this bike: BC motor vehicle closures by their type and dates (mvprFor), the rest by kind.
+  const ruleFor = (a, now = new Date()) => {
+    if (a.k !== "mvpr" || !t0mv(a)) return ruleOf(a.k);
+    const m = mvprFor(a, now);
+    if (!m) return null;
+    const src = "BC Motor Vehicle Prohibition Regulation";
+    if (m.stop) return { ...ruleOf("mvpr"), text: `${m.label}. ${src}.` };
+    return { g: m.on ? "roads" : "open", color: m.on ? RULES.roads.color : RULES.open.color, label: m.on ? RULES.roads.label : RULES.open.label, text: `${m.label}${m.on ? "" : ", not in effect today"}. ${src}.`, mvWarn: 1 };
+  };
+  const t0mv = (a) => a.t != null || a.d != null;   // older outline files carry no type or dates: read as before
   let rulesKey = "";
   async function drawRules() {
     if (!isMoto() || !shown.has("rules") || map.getZoom() < 7 || !window.tfHunt || !window.tfHunt.areasIn) { rulesLayer.clearLayers(); rulesKey = ""; return; }
@@ -1039,8 +1076,8 @@ body:not(.sport-moto) .mt-flybar { display: none !important; }
     rulesLayer.clearLayers();
     const d = z >= 13 ? 0.0003 : z >= 11 ? 0.001 : z >= 9 ? 0.003 : 0.008;
     for (const a of list) {
-      const r = ruleOf(a.k);
-      if (!r || r.g === "open") continue;
+      const r = ruleFor(a);
+      if (!r || r.g === "open" || r.mvWarn) continue;   // a motor vehicle hunting or ATV closure, or one not in effect today: on the spot card, not drawn as closed
       const rings = a.g.map((g) => { const out = []; let lp = null; for (let i = 0; i < g.length; i += 2) { const p = [g[i], g[i + 1]]; if (!lp || Math.abs(p[0] - lp[0]) + Math.abs(p[1] - lp[1]) > d || i === g.length - 2) { out.push(p); lp = p; } } return out; }).filter((x) => x.length > 2);
       if (!rings.length) continue;
       const line = a.k === "mvpr";
@@ -1240,7 +1277,7 @@ body:not(.sport-moto) .mt-flybar { display: none !important; }
     const pv = provOf(s.lat, s.lon);
     const areas = window.tfHunt && window.tfHunt.areasAt ? await window.tfHunt.areasAt(s.lat, s.lon).catch(() => Object.assign([], { failed: true })) : Object.assign([], { failed: true });
     if (my !== spotSeq) return;
-    const rs = areas.map((a) => ({ a, r: ruleOf(a.k) })).filter((x) => x.r).sort((x, y) => Object.keys(RULES).indexOf(x.r.g) - Object.keys(RULES).indexOf(y.r.g));
+    const rs = areas.map((a) => ({ a, r: ruleFor(a) })).filter((x) => x.r).sort((x, y) => Object.keys(RULES).indexOf(x.r.g) - Object.keys(RULES).indexOf(y.r.g));
     const P = PROV[pv];
     // A spot in a place closed to riding off public roads leads the card with it, its rule and its source (alex 2026-11-30).
     const no = rs.filter((x) => x.r.g === "no");
@@ -1480,11 +1517,13 @@ body:not(.sport-moto) .mt-flybar { display: none !important; }
   };
   // One ask to the router, then the surfaces along it. excl: points whose roads it must not use (Valhalla's
   // exclude_locations: the road a point sits on is left out).
-  async function routeOnce(locs, excl, cx) {
+  async function routeOnce(locs, excl, cx, o = {}) {
     // A point on the way is "via": the route may turn round there. "through" forbids turning at it, so a point at the end of
     // a side road sent the route on past it to the next place it could turn, and back: a hook of about 1 km (alex's
     // error alert 2026-12-07, "Route doubles back (Moto route, back, 976 m)" on a Whistler, Gold Bridge, Lillooet loop).
-    const body = { locations: locs.map((p, i) => ({ lat: p[0], lon: p[1], type: i === 0 || i === locs.length - 1 ? "break" : "via" })),
+    // o.mainEnds (Day ride): the start and end on the nearest bigger road (tertiary or more), not a side road a closure
+    // covers (Pavilion, 2026-12-14: the start sat on a gravel village road inside a motor vehicle closure).
+    const body = { locations: locs.map((p, i) => ({ lat: p[0], lon: p[1], type: i === 0 || i === locs.length - 1 ? "break" : "via", ...(o.mainEnds && (i === 0 || i === locs.length - 1) ? { search_filter: { min_road_class: "tertiary" } } : {}) })),
       costing: "motorcycle", costing_options: { motorcycle: { ...costing(), ...cx } }, directions_options: { units: "kilometers", language: "en-US" } };
     if (excl.length) body.exclude_locations = excl.map((p) => ({ lat: p[0], lon: p[1] }));
     const r = await postJ(`${VALHALLA}/route`, body, 40000);
@@ -1970,12 +2009,20 @@ body:not(.sport-moto) .mt-flybar { display: none !important; }
       }
     };
     const areaList = [];
-    (d.areas.ok ? d.areas.v || [] : []).forEach((a) => { if (AREA_STOP[a.k]) { const rings = a.g.map((g) => { const o = []; for (let i = 0; i < g.length; i += 2) o.push([g[i], g[i + 1]]); return o; }); areaList.push({ rings, n: a.n, label: AREA_STOP[a.k] }); } });
+    (d.areas.ok ? d.areas.v || [] : []).forEach((a) => {
+      if (!AREA_STOP[a.k]) return;
+      // A BC motor vehicle closure by its type and dates (mvprFor): a closure in effect stops the route, a hunting or ATV
+      // closure in effect is a warning, one out of season or for snowmobiles only is left out.
+      const m = a.k === "mvpr" && t0mv(a) ? mvprFor(a) : null;
+      if (a.k === "mvpr" && t0mv(a) && (!m || !m.on)) return;
+      const rings = a.g.map((g) => { const o = []; for (let i = 0; i < g.length; i += 2) o.push([g[i], g[i + 1]]); return o; });
+      areaList.push({ rings, n: a.n, label: m ? m.label : AREA_STOP[a.k], warn: m ? !m.stop : false });
+    });
     zones.forEach((z) => (z.areas || []).filter((a) => a.type === "mv").forEach((a) => areaList.push({ rings: a.rings, n: (a.m && (a.m.n || a.m.name)) || "", label: AREA_STOP.mvpr })));
     areaList.forEach((a) => {
       const box = L.latLngBounds(a.rings[0]);
       if (!box.intersects(L.latLngBounds(r.line))) return;
-      areaHit(a.rings, box, (s, q) => { if (!s.dirt && !q.dirt) return; add({ type: "area", stop: true, label: `${a.label}${a.n ? `: ${a.n}` : ""}`, p: q.p, a: s.i, b: q.i }); });
+      areaHit(a.rings, box, (s, q) => { if (!s.dirt && !q.dirt) return; add({ type: "area", stop: !a.warn, label: `${a.label}${a.n ? `: ${a.n}` : ""}`, p: q.p, a: s.i, b: q.i }); });
     });
     // Wildfires.
     (d.fires.ok ? d.fires.v || [] : []).forEach((a) => {
@@ -3686,7 +3733,25 @@ ${route.line.map((p) => `<trkpt lat="${p[0].toFixed(6)}" lon="${p[1].toFixed(6)}
     planAsk,   // Ask (ask.js): { pts: [{ ll, name }], style, loop, km }; Day ride (moto-day.js) adds stops and title
     // For Day ride (moto-day.js): the points lists, the router with a given style, surfaces, closures and heights.
     ptsOf: async (k) => { await Promise.resolve(loadPts(k)).catch(() => {}); return listOf(k); },
-    routeStyled: async (locs, style) => { const was = planStyle; planStyle = STYLES[style] ? style : was; try { return await routeOnce(locs, [], null); } finally { planStyle = was; } },
+    routeStyled: async (locs, style, excl, o) => { const was = planStyle; planStyle = STYLES[style] ? style : was; try { return await routeOnce(locs, excl || [], null, o || {}); } finally { planStyle = was; } },   // excl: closures to go around, o.mainEnds (Day ride)
+    // The router's riding time (s) from S to each point for a style, 25 at a time (null: no answer for that part), and how
+    // far from the point its road ends (km): Day ride sizes its loops with these.
+    timesTo: async (S, list, style) => {
+      const was = planStyle; planStyle = STYLES[style] ? style : was;
+      let co; try { co = costing(); } finally { planStyle = was; }
+      const out = [];
+      for (let i = 0; i < list.length; i += 25) {
+        const part = list.slice(i, i + 25);
+        const r = await postJ(`${VALHALLA}/sources_to_targets`, { sources: [{ lat: S[0], lon: S[1] }], targets: part.map((p) => ({ lat: p[0], lon: p[1] })), costing: "motorcycle", costing_options: { motorcycle: co } }, 20000).catch(() => null);
+        const row = r && r.sources_to_targets && r.sources_to_targets[0];
+        part.forEach((p, j) => { const x = row && row[j]; out.push(!row ? null : !x || x.time == null ? { t: null } : { t: x.time, off: Number.isFinite(x.end_lat) ? kmBetween(p, [x.end_lat, x.end_lon]) : 0 }); });
+      }
+      return out;
+    },
+    // Day ride (Most dirt and Mix): the app's ADV routes this bike fits, with their lines.
+    advFor: async () => (((await loadTrips()) || []).filter((t) => tripFits(t, cur())).map((t) => ({ id: t.id, n: t.n, pts: tripLine(t), dirtPct: t.dirtPct, src: t.src, season: t.season, desc: t.desc, ferry: !!(t.ferries && t.ferries.length) || !!t.ferry }))),
+    mvprFor, mvprOnDate,   // the phone test: BC motor vehicle closures by type and date
+    campsOf: async () => { await Promise.resolve(loadPts("camp")).catch(() => {}); return campsAll(); },   // campsites and rec sites (Day ride's Most dirt)
     // Surfaces (OpenStreetMap through Valhalla) and closures along a routed loop: { pct (dirt %), longest, closures }.
     checkLoop: async (r, locs) => {
       const ed = await edgesOf(r.line, r.legAt, locs).catch(() => ({ edges: null, line: r.line }));
