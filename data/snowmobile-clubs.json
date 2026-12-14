@@ -114,7 +114,7 @@
       "report": {
         "url": "",
         "auto": false,
-        "note": "No grooming report online found: see the trail's page."
+        "note": "No grooming report found online: see the trail's page."
       },
       "maps": [],
       "check": []
@@ -130,7 +130,7 @@
           "lat": 49.81438,
           "lon": -123.11973,
           "radiusKm": 15,
-          "note": "Parking at the start of the Cheekye FSR, off Hwy 99 at the Cat Lake turn-off about 3 km north of Alice Lake Park; no left turn back onto the highway. Groomed fee trail about 21 km up to the alpine; club chalet about 1720 m (reserve ahead). Pin and trail from Recreation Sites and Trails BC."
+          "note": "Parking at the start of the Cheekye FSR, off Hwy 99 at the Cat Lake turn-off about 3 km north of Alice Lake Park; no left turn back onto the highway. Groomed fee trail about 21 km up to the alpine; club chalet about 1720 m (reserve ahead) (Recreation Sites and Trails BC)."
         }
       ],
       "pass": "Day pass $30. Season trail pass $195. Club memberships sold separately (individual $500, family $580) (2026/27).",
@@ -138,7 +138,7 @@
         "url": "https://www.facebook.com/blacktusksnowmobileclub/",
         "label": "Updates on Facebook",
         "auto": false,
-        "note": "Posts trail and grooming updates on Facebook, which other sites aren't allowed to read."
+        "note": "The club posts trail and grooming updates on Facebook: open the link."
       },
       "maps": [
         {
@@ -173,15 +173,17 @@
           "lat": 50.27276,
           "lon": -122.86791,
           "radiusKm": 25,
-          "note": "Trailhead on Hwy 99 just south of Pemberton, across the highway from the Rutherford power station; day passes sold at the gate. Groomed trail about 22 km to an emergency-only club cabin. Pin from Recreation Sites and Trails BC."
+          "note": "Rutherford FSR off Hwy 99 just south of Pemberton; day passes sold at the gate. Groomed trail about 22 km to an emergency-only club cabin."
         },
         {
           "name": "Hurley FSR to Bralorne and Gold Bridge",
           "lat": 50.53265,
           "lon": -123.04972,
           "radiusKm": 25,
-          "note": "Pin at the foot of the Hurley FSR by the Lillooet River (BC forest road data). Groomed and managed by the club in winter.",
-          "approx": true
+          "note": "Starts at the foot of the Hurley FSR by the Lillooet River, north of Pemberton Meadows. Groomed by the club in winter.",
+          "approx": true,
+          "pass": "The club's site posts no trail fee for the Hurley; club memberships help pay for its grooming.",
+          "buy": []
         }
       ],
       "pass": "Rutherford day pass $35, GST included, at the gate or online ($30 at the gate with another BCSF club's card). Club membership $190 + $40 BCSF + GST covers Rutherford for the season. Online day passes from Dec 15, 2026 (2026/27).",
@@ -189,7 +191,7 @@
         "url": "https://www.instagram.com/pembertonsnowmobileclub/",
         "label": "Updates on Instagram",
         "auto": false,
-        "note": "Posts updates on Instagram, which other sites aren't allowed to read."
+        "note": "The club posts updates on Instagram: open the link."
       },
       "maps": [],
       "check": [
@@ -324,7 +326,7 @@
       "report": {
         "url": "",
         "auto": false,
-        "note": "No grooming report online found: see the trail's page."
+        "note": "No grooming report found online: see the trail's page."
       },
       "maps": [],
       "check": []
@@ -399,7 +401,7 @@
           "lat": 49.90381,
           "lon": -119.05661,
           "radiusKm": 20,
-          "note": "Three Forks Road about 28 km to Graystoke Lake; lot past the snowmobile chalet by Long Lake; proof of a pass needed before going in. Pin from Recreation Sites and Trails BC."
+          "note": "Three Forks Road about 28 km to Graystoke Lake; lot past the snowmobile chalet by Long Lake; proof of a pass needed before going in (Recreation Sites and Trails BC)."
         },
         {
           "name": "201 staging",
@@ -433,7 +435,7 @@
         "url": "https://www.facebook.com/kelownasnowmobileclub",
         "label": "Updates on Facebook",
         "auto": false,
-        "note": "Posts trail and grooming updates on Facebook, which other sites aren't allowed to read."
+        "note": "The club posts trail and grooming updates on Facebook: open the link."
       },
       "maps": [
         {
@@ -502,7 +504,7 @@
           "lat": 51.05129,
           "lon": -118.21847,
           "radiusKm": 20,
-          "note": "Westside Road about 7 km, then Glacier Lane about 0.4 km to the lot under the power lines; ticket booth; Frisby Cabin on the ridge. Pin from Recreation Sites and Trails BC."
+          "note": "Westside Road about 7 km, then Glacier Lane about 0.4 km to the lot under the power lines; ticket booth; Frisby Cabin on the ridge (Recreation Sites and Trails BC)."
         }
       ],
       "pass": "Day pass $35 per sled (up to 2 riders); per person for skiers, snowboarders and tracked side-by-sides; 10 and under free. Area pages still say $30. Membership for Boulder and Frisby: adult $320 early or locals rate, $415 regular; senior $160; youth free with registration; + 4.5% fee and GST, club and BCSF needed (2026/27).",
@@ -547,7 +549,7 @@
           "lat": 50.83782,
           "lon": -118.9561,
           "radiusKm": 20,
-          "note": "End of McLean-McPherson Road at the start of the Owlhead FSR, about 3 minutes from Sicamous; passes sold by staff at the trailhead; log cabin on the hill. Pin from Recreation Sites and Trails BC."
+          "note": "End of McLean-McPherson Road at the start of the Owlhead FSR, about 3 minutes from Sicamous; passes sold by staff at the trailhead; log cabin on the hill (Recreation Sites and Trails BC)."
         },
         {
           "name": "Queest staging",
@@ -561,7 +563,7 @@
           "lat": 50.85754,
           "lon": -118.74562,
           "radiusKm": 20,
-          "note": "Off the Yard Creek FSR just off Yard Creek Loop Road, about 17 km east of Sicamous; pass booth a short way up the trail; cabin with a beginner hill. Pin from Recreation Sites and Trails BC."
+          "note": "Off the Yard Creek FSR just off Yard Creek Loop Road, about 17 km east of Sicamous; pass booth a short way up the trail; cabin with a beginner hill (Recreation Sites and Trails BC)."
         },
         {
           "name": "Eagle Pass staging (lower lot)",
@@ -652,7 +654,7 @@
           "lat": 50.45248,
           "lon": -118.73383,
           "radiusKm": 20,
-          "note": "Trail network starts by the Mabel Lake Marina, south of Mabel Lake Park (Lumby-Mabel Lake Road); club chalet on Park Mountain up the trail; the Nelson Mountain trailhead is separate. Pin from Recreation Sites and Trails BC."
+          "note": "Trail network starts by the Mabel Lake Marina, south of Mabel Lake Park (Lumby-Mabel Lake Road); club chalet on Park Mountain up the trail; the Nelson Mountain trailhead is separate (Recreation Sites and Trails BC)."
         }
       ],
       "pass": "Daily trail permits sold for a set date and rider (price not posted on the club's store page). Membership $185 + $40 BCSF (2026/27).",
@@ -727,7 +729,7 @@
       "report": {
         "url": "",
         "auto": false,
-        "note": "No grooming report online found: see the trail's page."
+        "note": "No grooming report found online: see the trail's page."
       },
       "maps": [],
       "check": []
@@ -743,7 +745,7 @@
           "lat": 52.6087,
           "lon": -119.12054,
           "radiusKm": 20,
-          "note": "Large lot about 30 km south of Valemount on the east side of Hwy 5; fee shack; Clemina cabin about 17 km up the trail. Pin from Recreation Sites and Trails BC (Keyhole trail).",
+          "note": "Large lot about 30 km south of Valemount on the east side of Hwy 5; fee shack; Clemina cabin about 17 km up the trail (Recreation Sites and Trails BC).",
           "approx": true
         },
         {
@@ -833,7 +835,7 @@
         "url": "https://www.facebook.com/SledMcBride/",
         "label": "Updates on Facebook",
         "auto": false,
-        "note": "Posts trail and grooming updates on Facebook, which other sites aren't allowed to read."
+        "note": "The club posts trail and grooming updates on Facebook: open the link."
       },
       "maps": [],
       "check": []
@@ -936,7 +938,7 @@
       "report": {
         "url": "",
         "auto": false,
-        "note": "No grooming report online found: see the trail's page."
+        "note": "No grooming report found online: see the trail's page."
       },
       "maps": [
         {
@@ -1152,7 +1154,7 @@
       "report": {
         "url": "",
         "auto": false,
-        "note": "No grooming report online found: see the trail's page."
+        "note": "No grooming report found online: see the trail's page."
       },
       "maps": [
         {
@@ -1218,7 +1220,7 @@
         "url": "https://www.instagram.com/nelson_snogoers/",
         "label": "Updates on Instagram",
         "auto": false,
-        "note": "Posts updates on Instagram, which other sites aren't allowed to read."
+        "note": "The club posts updates on Instagram: open the link."
       },
       "maps": [
         {
@@ -1255,7 +1257,7 @@
           "lon": -127.27122,
           "radiusKm": 20,
           "approx": true,
-          "note": "North from Moricetown across the Bulkley River, staging about 4 km up the Blunt FSR (pin placed on the road from OpenStreetMap); groomed trail to km 22 and the Harold Price cabin; active logging may be on the road (Recreation Sites and Trails BC)."
+          "note": "North from Moricetown across the Bulkley River, staging about 4 km up the Blunt FSR; groomed trail to km 22 and the Harold Price cabin; active logging may be on the road (Recreation Sites and Trails BC)."
         }
       ],
       "pass": "Trail fee charged; the club's site doesn't post the price: see the club's store.",
