@@ -76,6 +76,8 @@ const front = () => /mResumedActivity|topResumedActivity/.test(adb("shell dumpsy
 (async () => {
   sh("mkdir -p shots");
   await connect();
+  // No "New version of the app" card over the checks (app-update.js, Android too since 2026-12-13): the test switch.
+  await js(`localStorage.setItem("tf:appUpdateSeen", "99999:" + Date.now())`).catch(() => {});
   await sleep(4000);
   shot("1-first-open");
 
