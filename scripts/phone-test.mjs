@@ -678,7 +678,9 @@ async function sportRun(sport, dev) {
         if ((a.rings || []).some((r) => inside(r, W[0], W[1]))) { home++;
           a.forecast = fc(a.name, [{ date: days[0].date, label: days[0].label, alp: 4, tln: 3, btl: 2 }, { date: days[1].date, label: days[1].label, alp: 3, tln: 2, btl: 1 }],
             [{ type: "Wind Slab", aspects: ["n", "e"], elevations: ["alp", "tln"], ae: ["n_alp", "e_tln"], likelihood: "Likely", size: "1-2", comment: "Test." }]);
-        } else if (!bare && a.name === "Waterton" && (a.rings || []).length) { bare = a; a.forecast = fc("Waterton", [{ date: days[0].date, label: days[0].label, ...none }], []); }
+        // The unrated area is the one round Waterton (B11 goes there), whatever its name: the bulletin of 2026-12-14 gave
+        // 15 areas no name, Waterton's among them, and the test stopped finding it.
+        } else if (!bare && (a.rings || []).some((r) => inside(r, 49.08, -113.92))) { bare = a; a.forecast = fc("Waterton", [{ date: days[0].date, label: days[0].label, ...none }], []); }
         else a.forecast = null;
       }
       if (!home || !bare) throw new Error(`the stand-in couldn't be made (Whistler's area: ${home}, Waterton: ${bare ? 1 : 0})`);
