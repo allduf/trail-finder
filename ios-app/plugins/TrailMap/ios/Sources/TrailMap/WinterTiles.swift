@@ -230,9 +230,10 @@ final class WinterTiles: NSObject {
         guard p.count == 4, let z = Int(p[1]), let x = Int(p[2]), let y = Int(p[3]) else { return Self.none }
         return real(p[0], z, x, y) ?? Self.none
     }
-    // No photo there: a real "not found" (tiny, and MapLibre doesn't ask again), not the made-up address (that
-    // would fail to connect, and MapLibre keeps retrying failed downloads).
-    private static let none = URL(string: "https://trailfinder-w1-0.pages.dev/none.webp")!
+    // No photo there: the see-through tile answered on the phone (EmptyTile in NativeGround.swift), never a "not found"
+    // (MapLibre then searched all tiles for a stand-in on every frame: the 3D freeze that closed the app) and never the
+    // made-up address (that would fail to connect, and MapLibre keeps retrying failed downloads).
+    private static let none = EmptyTile.url
 
     private func real(_ kind: String, _ z: Int, _ x: Int, _ y: Int) -> URL? {
         let bx = z >= 11 ? x >> (z - 11) : 0, by = z >= 11 ? y >> (z - 11) : 0, sq = bx * 4096 + by

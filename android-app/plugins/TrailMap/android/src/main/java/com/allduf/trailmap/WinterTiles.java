@@ -37,8 +37,6 @@ import org.json.JSONObject;
 final class WinterTiles {
     static final String HOST = "winter.trailfinder.invalid";
     static final String CREDIT = "Winter: Copernicus Sentinel-2 data 2025-2026 (ESA), via AWS Open Data";
-    // No photo there: a real "not found" (tiny, and MapLibre doesn't ask again), not the made-up address.
-    static final String NONE = "https://trailfinder-w1-0.pages.dev/none.webp";
     private static final String[] LISTS = {
         "https://trailfinder-w1-0.pages.dev/trail-finder-winter/blocks.json",
         "https://trailfinder-w2-0.pages.dev/trail-finder-winter2/blocks.json",
