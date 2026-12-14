@@ -3299,9 +3299,22 @@ async function sportRun(sport, dev) {
           const nb = ((document.getElementById("sb-permit-nb") || {}).textContent || "").replace(/\s+/g, " "), first = (document.querySelector("#sbBody > *") || {}).id || "";
           // Saint John is New Brunswick (it came out as Nova Scotia), and the US has no Canadian permit (Seattle showed one).
           const sj = await permitAt([45.27, -66.06], "sb-permit-nb"), sjAt = ctr(), sea = await permitAt([47.6, -122.3], "");
+          // alex 2026-12-14 (Pemberton): the Rutherford pin's card also listed the Hurley FSR ("It not at the Hurley trail
+          // head"), with "(pin placed roughly)" and "which other sites aren't allowed to read". A staging area's pin shows
+          // that area only, with its own pass line, in every club.
+          window.tfLeaflet.setView([50.4, -122.95], 10, { animate: false }); await W(300);
+          const tapArea = async (re) => { let m = null; window.tfLeaflet.eachLayer((l) => { if (!m && l.options && l.options.pinIcon === "sled" && re.test(l.options.title || "")) m = l; });
+            if (!m) return "no pin"; m.fire("click", { latlng: m.getLatLng() }); let s = ""; for (let i = 0; i < 20; i++) { await W(100); s = ((document.getElementById("sb-pvsc") || {}).textContent || "").replace(/\s+/g, " "); if (s) break; } return s; };
+          const ruth = await tapArea(/^Rutherford/), hur = await tapArea(/^Hurley FSR to/);
+          // (moved away from the tapped pin, the club lists all its areas again)
+          window.tfLeaflet.setView([49.9, -119.4], 10, { animate: false }); await W(400);
+          const away = ((document.getElementById("sb-pvsc") || {}).textContent || "").replace(/\s+/g, " "), back = /Rutherford trail/.test(away) && /Hurley FSR to/.test(away);
           if (el) window.tfLeaflet.setView([46.09, -64.78], 10, { animate: false });
-          return el ? { text: el.textContent, buy: el.querySelectorAll(".sb-buy a").length, pins, old, sp, nb, first, sj, sea, monAt, sjAt } : { text: "", buy: 0, pins, old, sp, nb, first, sj, sea, monAt, sjAt };
+          return el ? { text: el.textContent, buy: el.querySelectorAll(".sb-buy a").length, pins, old, sp, nb, first, sj, sea, ruth, hur, back, monAt, sjAt } : { text: "", buy: 0, pins, old, sp, nb, first, sj, sea, ruth, hur, back, monAt, sjAt };
         });
+        if (!/Rutherford/.test(t.ruth) || /Hurley|roughly|allowed to read/.test(t.ruth)) throw new Error(`Rutherford pin's card: ${t.ruth.slice(0, 300)}`);
+        if (!/Hurley/.test(t.hur) || /Rutherford|roughly|allowed to read|Buy a/.test(t.hur) || !/no trail fee for the Hurley/.test(t.hur)) throw new Error(`Hurley pin's card: ${t.hur.slice(0, 300)}`);
+        if (!t.back) throw new Error("moved away from the Hurley pin, the Pemberton club still shows the Hurley only");
         if (t.first !== "sb-permit-nb" || !/Seasonal \$330/.test(t.nb) || !/\(Snowmobile NB's page, prices checked/.test(t.nb)) throw new Error(`Moncton (map at ${t.monAt}): first block ${t.first}, permit reads: ${t.nb.slice(0, 200)}`);
         if (t.sj !== "sb-permit-nb" || t.sea) throw new Error(`permit under the map: Saint John "${t.sj}" (map at ${t.sjAt}; New Brunswick expected), Seattle "${t.sea}" (none expected)`);
         if (!/\$30 per snowmobile/.test(t.sp) || !/\(Recreation Sites and Trails BC, prices checked/.test(t.sp)) throw new Error(`Mount Sproatt's card reads: ${t.sp.slice(0, 240)}`);
@@ -3831,6 +3844,33 @@ async function backOnScreenCheck() {
 // Sharpened Winter photos come from three places (Pages sites around ski spots, the R2 photo site for the mountains
 // between them, 2026-12-10): the web map and both apps must read the same lists, check R2 first and use the same SHARP_REV,
 // or a phone shows a square's photo from last year or not at all.
+// Lifts hanging in the air (alex 2026-12-13: Peak 2 Peak, to try it): the cable is drawn at its own height on the web 3D
+// map (lifts.js air3d -> map3d.js) and on both phones' native 3D (native-air-lifts.js -> NativeAirLifts on iPhone and
+// Android, together), from data/lift-air.json. Fails when one side loses it or the heights stop making sense.
+async function airLiftsCheck() {
+  const problems = [];
+  const read = (f) => readFile(join(root, f), "utf8").catch(() => "");
+  const [lifts, m3, nat, idx, sw, sl, jl, sf, jf] = await Promise.all(["lifts.js", "map3d.js", "native-air-lifts.js", "index.html", "sw.js",
+    join(APP_DIRS.ios, "NativeLayers.swift"), join(APP_DIRS.android, "NativeLayers.java"), join(APP_DIRS.ios, "NativeAirLifts.swift"), join(APP_DIRS.android, "NativeAirLifts.java")].map(read));
+  if (!/data\/lift-air\.json/.test(lifts) || !/air3d:/.test(lifts)) problems.push("lifts.js no longer reads data/lift-air.json or passes air3d");
+  if (!/o\.air3d/.test(m3) || !/z\s*\*\s*airEx/.test(m3)) problems.push("map3d.js no longer draws air3d heights (stretched like the mountains)");
+  if (!/addLayer\("airlifts"/.test(nat) || !/native-air-lifts\.js\?v=/.test(idx) || !/native-air-lifts\.js\?v=/.test(sw)) problems.push("native-air-lifts.js missing or not loaded by index.html and sw.js");
+  if (!/NativeAirLifts\(\)/.test(sl) || !/NativeAirLifts::new/.test(jl)) problems.push("NativeAirLifts not in both NativeLayers lists (iPhone and Android get it together)");
+  if (!/key = "airlifts"/.test(sf) || !/return "airlifts"/.test(jf)) problems.push("NativeAirLifts key isn't \"airlifts\" on both phones");
+  try {
+    const d = JSON.parse(await read("data/lift-air.json"));
+    const p2p = d.lifts && d.lifts["32774598"];
+    if (!p2p || !Array.isArray(p2p.p) || p2p.p.length < 50) problems.push("data/lift-air.json has no Peak 2 Peak cable");
+    else {
+      const top = Math.max(...p2p.p.map((q) => q[3]));
+      if (top < 300 || top > 500) problems.push(`Peak 2 Peak's highest point is ${top} m above the ground (published: 436 m)`);
+      if (p2p.p.some((q) => q.length !== 4 || q.some((v) => !Number.isFinite(v)) || q[3] < 0)) problems.push("a Peak 2 Peak cable point isn't [lng, lat, height, above ground]");
+      if (!Array.isArray(p2p.t) || p2p.t.length !== 4) problems.push("Peak 2 Peak should have its 4 towers");
+    }
+  } catch (e) { problems.push("data/lift-air.json: " + e.message); }
+  results.push({ sport: "app", step: "Lifts in the air on web 3D, iPhone and Android", ok: !problems.length, note: problems.join(" · "), shot: "" });
+  console.log(`${problems.length ? "✗" : "✓"} App builds: lifts in the air on web 3D, iPhone and Android${problems.length ? "\n    " + problems.join("\n    ") : ""}`);
+}
 async function sharpListsCheck() {
   const problems = [];
   const m = await readFile(join(root, "map3d.js"), "utf8");
@@ -3964,6 +4004,28 @@ async function androidFullCheck() {
       if (build >= FIRST_ANDROID_FULL && !full) problems.push(`Android build ${build} isn't treated as native 3D only (a tester would get the web 3D map)`);
       if (build < FIRST_ANDROID_FULL && full) problems.push(`Android build ${build} is treated as native 3D only, before alex's switch`);
     } catch (e) { problems.push(`build ${build}: ${String(e.message || e).split("\n")[0].slice(0, 160)}`); }
+    await p.ctx.close().catch(() => {});
+  }
+  // A slow answer is not an old build (Signal test, 2026-12-14, "Signal dropping in and out": on a cold start the App
+  // plugin answered after 2 s, the page took the build for an old one and opened the web 3D map). With the answer 4 s
+  // late, the 3D Skiing opens on at 3 s must wait (claim true), never go to the web 3D map.
+  for (const c of [{ slowInfo: 4000, label: "the App plugin answering 4 s late" }]) {
+    const p = await phone(), { page } = p;
+    try {
+      await p.ctx.addInitScript(appStandIn, { platform: "android", keys, admin: false, photos: "sharp", build: FIRST_ANDROID_FULL + 100, slowInfo: c.slowInfo });
+      await page.goto(SITE + "index.html", { waitUntil: "domcontentloaded", timeout: 60_000 });
+      await page.waitForFunction(() => !!(window.tfNative3d && window.tfNative && window.tfNative.full), null, { timeout: 30_000 });
+      await wait(2600);   // past the old 2 s from when native-map.js ran (tfNative3d appears with it)
+      const claim = await page.evaluate(() => window.tfNative3d.claim(true, () => {}));
+      if (claim === false) problems.push(`with ${c.label}, the page gave the 3D to the web 3D map at 3 s`);
+      await wait(2500);
+      if (!(await page.evaluate(() => window.tfNative.full()))) problems.push(`with ${c.label}, an Android build ${FIRST_ANDROID_FULL + 100} isn't treated as native 3D only`);
+      // Closed and opened again quickly (Signal test, PR 1289, 2026-12-14): the page loads again with the same slow answer.
+      await page.reload({ waitUntil: "domcontentloaded", timeout: 60_000 });
+      await page.waitForFunction(() => !!(window.tfNative3d && window.tfNative && window.tfNative.full), null, { timeout: 30_000 });
+      await wait(2600);
+      if ((await page.evaluate(() => window.tfNative3d.claim(true, () => {}))) === false) problems.push(`with ${c.label}, opened again quickly, the page gave the 3D to the web 3D map`);
+    } catch (e) { problems.push(`${c.label}: ${String(e.message || e).split("\n")[0].slice(0, 160)}`); }
     await p.ctx.close().catch(() => {});
   }
   results.push({ sport: "app", step: `Android builds ${FIRST_ANDROID_FULL}+ get native 3D, older ones the web 3D map`, ok: !problems.length, note: problems.join(" · "), shot: "" });
@@ -4205,12 +4267,19 @@ async function lateCrashCheck() {
   // records (AppHealth diags: MetricKit on iPhone, exit reasons on Android); each must reach the usage queue as
   // "Crash details" error lines of at most 120 characters, the long one in parts.
   {
-    const long = "EXC_BAD_ACCESS SIGSEGV · KERN_INVALID_ADDRESS at 0x10 · " + Array.from({ length: 6 }, (_, i) => `MapLibre+0x${(0x7a9f0 + i).toString(16)}`).join(" < ");
+    // Ten frames (alex 2026-12-14 8:31 PM: six MapLibre frames left out who asked MapLibre to draw), so up to 500 characters.
+    const long = "EXC_CRASH SIGKILL · <RBSTerminateContext| domain:10 code:0x8BADF00D explanation:scene-update watchdo · " + Array.from({ length: 10 }, (_, i) => `${i < 4 ? "MapLibre" : "FrontBoardServices"}+0x${(0x2a4eb0 + i).toString(16)}`).join(" < ") + " < UIKitCore+0x1a3c30aa4 < App+0x1025983dc < dyld+0x19f8ac524";
     const q = await run(120e3, { started: now - 1000, warnings: 0, lastWarning: 0, freeAtWarning: 0, lastCrash: now - 125e3, diags: [{ at: now - 125e3, text: long }] }, true);
     const lines = [...q.matchAll(/"k":"error","w":"(Crash details[^"]*)"/g)].map((m) => m[1]);
     if (!lines.length) problems.push("the phone's own crash record (health().diags) isn't sent");
     else if (lines.some((l) => l.length > 120)) problems.push("a crash details line is longer than the 120 characters the server keeps");
-    else if (lines.map((l) => l.replace(/^Crash details(?: \d+\/\d+)?: /, "")).join("") !== long.slice(0, 300)) problems.push(`the crash details parts don't add up to the record: ${lines.join(" | ")}`);
+    else if (lines.map((l) => l.replace(/^Crash details(?: \d+\/\d+)?: /, "")).join("") !== long.slice(0, 500)) problems.push(`the crash details parts don't add up to the record: ${lines.join(" | ")}`);
+    // The iPhone's record keeps the frame where each library starts (QuartzCore's frame clock, FrontBoardServices moving
+    // the app on or off screen), not only the first frames inside MapLibre, and up to ten of them.
+    const ah = (await readFile(join(root, APP_DIRS.ios, "AppHealth.swift"), "utf8").catch(() => "")).replace(/\/\/[^\n]*/g, "");
+    const pickBody = (ah.match(/static func pick\([\s\S]*?\n {4}\}/) || [""])[0];
+    if (!/topFrames\(c\.callStackTree\.jsonRepresentation\(\),\s*10\)/.test(ah)) problems.push("the iPhone crash record no longer keeps ten frames");
+    if (!/let changed = i == 0 \|\| all\[i - 1\]\.0 != f\.0/.test(pickBody) || !/if \(changed && !\(system && keptSystem\)\) \|\|/.test(pickBody)) problems.push("the iPhone crash record no longer keeps the first frame of each library (who started the work)");
     // With sharing off, the records stay on the phone (asked without diags) for when the person taps Share.
     await run(120e3, { started: now - 1000, lastCrash: now - 125e3, diags: [{ at: now - 125e3, text: long }] }, true, true);
     if (asks.some((o) => o && o.diags)) problems.push("the phone's crash records are asked for (and so dropped from the phone) while usage sharing is off");
@@ -4257,6 +4326,35 @@ async function lateCrashCheck() {
   if (!/"lastCrash"/.test(and)) problems.push("the Android app (AppHealth.java) no longer gives lastCrash");
   results.push({ sport: "app", step: "A crash reopened late is still reported", ok: !problems.length, note: problems.join(" · "), shot: "" });
   console.log(`${problems.length ? "✗" : "✓"} App builds: a crash reopened late is still reported${problems.length ? "\n    " + problems.join("\n    ") : ""}`);
+}
+// alex's iPhone, build 332, 2026-12-13 3:57 PM: the app was ended on leaving the screen (the phone's own record, sent by the
+// new crash details: 0x8BADF00D scene-update watchdog in -[MLNOfflineStorage pauseFileSource:] <
+// Thread<DatabaseFileSourceThread>::pause). MapLibre pauses its map store on the main thread when the app leaves the screen
+// and waits for the store's thread, which can be busy for seconds. The store must never be paused that way: the iPhone
+// removes MapLibre's background observers before any use of the store (MapMemory.store, the only way to it), and Android
+// never pauses (its FileSource starts in use and our code never takes a use away). Fails without the iPhone fix.
+async function storeNoPauseCheck() {
+  const problems = [], iosDir = join(root, APP_DIRS.ios), andDir = join(root, APP_DIRS.android);
+  const mem = (await readFile(join(iosDir, "MapMemory.swift"), "utf8").catch(() => "")).replace(/\/\/.*$/gm, "");
+  // The observer removed must be MapLibre's own map store (a let given MLNOfflineStorage.shared), and the store returns it.
+  const sv = (mem.match(/let\s+(\w+)\s*=\s*MLNOfflineStorage\.shared\b/) || [])[1] || "\\b(?!)";
+  if (!/static\s+var\s+store\s*:\s*MLNOfflineStorage\s*\{\s*unpaused\s*\}/.test(mem) || !new RegExp(`return\\s+${sv}\\s*\\n`).test(mem)) problems.push("MapMemory.store no longer hands out the map store whose pause was turned off (MapMemory.swift)");
+  for (const n of ["didEnterBackground", "willEnterForeground"]) if (!new RegExp(`removeObserver\\(\\s*${sv}\\s*,\\s*name:\\s*UIApplication\\.${n}Notification`).test(mem)) problems.push(`the iPhone app no longer removes MapLibre's ${n} observer from its map store (MapMemory.swift)`);
+  const plug = (await readFile(join(iosDir, "TrailMapPlugin.swift"), "utf8").catch(() => "")).replace(/\/\/.*$/gm, "");
+  const setUpAt = plug.search(/MapMemory\.(setUp\(\)|store)/), mapAt = plug.search(/MLNMapView\(/);
+  if (setUpAt < 0 || (mapAt >= 0 && setUpAt > mapAt)) problems.push("the iPhone map is built before MapMemory turns MapLibre's background pause off (TrailMapPlugin.swift)");
+  for (const f of (await readdir(iosDir)).filter((f) => f.endsWith(".swift") && f !== "MapMemory.swift")) {
+    const t = (await readFile(join(iosDir, f), "utf8")).replace(/\/\/.*$/gm, "");
+    if (/MLNOfflineStorage\.shared/.test(t)) problems.push(`${f} uses MLNOfflineStorage.shared directly: use MapMemory.store, so the background pause is off first`);
+  }
+  // Android: MapLibre's FileSource starts in use (its count is 1) and each MapView adds one while it shows, so the store
+  // never pauses there, as long as our own code never takes a use away (FileSource.deactivate).
+  for (const f of (await readdir(andDir)).filter((f) => f.endsWith(".java"))) {
+    const t = (await readFile(join(andDir, f), "utf8")).replace(/\/\/.*$/gm, "");
+    if (/FileSource\.getInstance\([^)]*\)\s*\.deactivate\(|\.deactivate\(\s*\)/.test(t)) problems.push(`${f} takes a use away from MapLibre's map store (FileSource.deactivate): it could pause on the main thread`);
+  }
+  results.push({ sport: "app", step: "Leaving the app never waits on the map store", ok: !problems.length, note: problems.join(" · "), shot: "" });
+  console.log(`${problems.length ? "✗" : "✓"} App builds: leaving the app never waits on the map store${problems.length ? "\n    " + problems.join("\n    ") : ""}`);
 }
 // alex's ski day at Whistler, 2026-12-05: the ride lost 101 min. The iPhone app (build 274) stopped in his pocket at about
 // 11:25 AM when the phone lost signal: the native map's "no signal" ground gave the hill shading one colour where this
@@ -4442,7 +4540,7 @@ async function usagePrivateCheck() {
 // In the page before its own scripts: Satellite picked before (in Skiing, the other sports and the Satellite button's
 // "back to"), Summer or Live for Skiing's 3D photos, and (platform) the app's stand-in.
 // window.__tm: what the page asked of TrailMap (opens), fail = open() refuses, fire(name, e) = an event from the app.
-function appStandIn({ platform, keys, admin, photos, build }) {
+function appStandIn({ platform, keys, admin, photos, build, slowInfo }) {
   try {
     localStorage.setItem("tf:sport", JSON.stringify("ski"));
     for (const k of ["basemapSki", "basemap4", "basemapPrev"]) localStorage.setItem("tf:" + k, JSON.stringify("sat"));
@@ -4497,7 +4595,7 @@ function appStandIn({ platform, keys, admin, photos, build }) {
   const App = new Proxy({}, { get: (_, k) => (k === "then" ? undefined
     : k === "addListener" ? (name, fn) => { if (name === "backButton" && typeof fn === "function") app.fns.push(fn); return ok({ remove() {} }); }
     : k === "minimizeApp" ? () => { app.minimized++; return ok(); }
-    : k === "getInfo" ? () => ok(build ? { build: String(build), version: "1.0" } : {}) : () => ok({})) });
+    : k === "getInfo" ? () => (slowInfo === Infinity ? new Promise(() => {}) : slowInfo > 0 ? new Promise((r) => setTimeout(() => r(build ? { build: String(build), version: "1.0" } : {}), slowInfo)) : ok(build ? { build: String(build), version: "1.0" } : {})) : () => ok({})) });
   // The launch screen: when the page hid it (window.__splash, ms from the page's start).
   const Splash = { hide: () => { if (window.__splash == null) window.__splash = performance.now(); return ok(); } };
   window.Capacitor = { isNativePlatform: () => true, getPlatform: () => platform, isPluginAvailable: (n) => n === "TrailMap",
@@ -4824,6 +4922,25 @@ async function appBuild(kind, desk = false) {
         if (g.m[Math.floor(g.r / 2) * g.c + Math.floor(g.c / 2)] !== "1") throw new Error("the grid keeps the middle of the map from the native map");
         await ev(() => { const c = window.tfLeaflet.getCenter(); window.__tm.fire("tap", { open: -1, tapLat: c.lat, tapLon: c.lng }); });
         await wait(500);
+        // alex 2026-12-13 (iPhone, a snowmobile club's card with the sheet pulled up: "It's hard to click on buying a [pass]
+        // because it lag and close the tab"): a native tap that reaches the map where the page now shows its sheet (the
+        // grid the page sent was out of date) must not count as a tap on the map: the sheet stays up, a fresh grid goes.
+        const sheetTap = await ev(async () => {
+          const W = (ms) => new Promise((r) => setTimeout(r, ms)), panel = document.getElementById("panel");
+          if (!window.tfSnapTo) return "no sheet";
+          window.tfSnapTo("full"); await W(700);
+          const q = panel.getBoundingClientRect(), x = q.left + q.width / 2, y = q.top + Math.min(q.height - 10, 160);
+          if (!panel.contains(document.elementFromPoint(x, y)) && !document.querySelector("dialog[open]")) { window.tfSnapTo("peek"); return "the sheet isn't on top where the test taps"; }
+          const n0 = (window.__tm.layers || []).filter((l) => l.key === "under" && /"m"/.test(l.data)).length, c = window.tfLeaflet.getCenter();
+          let clicks = 0; const one = () => clicks++; window.tfLeaflet.on("click", one);
+          window.__tm.fire("tap", { open: -1, tapLat: c.lat, tapLon: c.lng, x, y }); await W(600);
+          window.tfLeaflet.off("click", one);
+          const n1 = (window.__tm.layers || []).filter((l) => l.key === "under" && /"m"/.test(l.data)).length, top1 = panel.getBoundingClientRect().top;
+          const out = clicks || top1 > q.top + 20 ? `a tap on the sheet passed to the map as a map tap (${clicks}) and the sheet went from ${Math.round(q.top)} to ${Math.round(top1)} px` : n1 > n0 ? "" : "no fresh grid went after a tap on the sheet";
+          window.tfSnapTo("peek"); await W(500);
+          return out;
+        });
+        if (sheetTap) throw new Error(sheetTap);
         await tap3d(); await wait(400);
         if ((await lastTilt()) !== false) throw new Error("2D map didn't tip the native map back down");
         if (/2D/.test(await b3Text())) throw new Error("the 3D button didn't come back");
@@ -6060,6 +6177,45 @@ async function hutParityCheck() {
   results.push({ sport: "app", step, ok: !problems.length, note: problems.join(" · "), shot: "app-huts-web.png" });
   console.log(`${problems.length ? "✗" : "✓"} App builds: ${step}${problems.length ? "\n    " + problems.join("\n    ") : ` (${(want.web || []).length} huts)`}`);
 }
+// A chip with a line icon and words on native 3D (alex 2026-12-13, iPhone native 3D over Whistler: "Peak to Peak look
+// weird"): a resort's slackcountry chip ("⛷ Whistler Blackcomb · 25 lines", its skier emoji drawn as a line icon) went to
+// the phone as an empty pink oval as wide as the chip, with only the skier in it (native-pins.js look() kept the icon and
+// dropped the words). Its picture must carry its words, in a pill.
+async function nativeChipCheck() {
+  const step = "iPhone app: a pin chip with words (a resort's slackcountry chip) keeps its words in native 3D";
+  const p = await phone(PHONE), { page } = p;
+  let note = "";
+  try {
+    await p.ctx.addInitScript(appStandIn, { platform: "ios", keys: [...(await iosKeys())], admin: false, photos: "sharp" });
+    await p.ctx.addInitScript(() => { try { localStorage.setItem("tf:sport", JSON.stringify("ski")); localStorage.setItem("tf:termsOk", JSON.stringify({ v: 99, at: Date.now() })); } catch {} });
+    await page.goto(SITE + "index.html", { waitUntil: "domcontentloaded", timeout: 60_000 });
+    await page.waitForFunction(() => window.tfNativePinLook, null, { timeout: 30_000 });
+    const r = await page.evaluate(async () => {
+      const box = document.createElement("div");
+      box.className = "leaflet-marker-icon"; box.style.cssText = "position:absolute;left:10px;top:200px";
+      // The chip as the flat map shows it: the skier emoji already drawn as a line icon, and the chip's own look written on it
+      // (slackcountry.js adds its style only once Skiing's slackcountry layer loads, which the CI run may not have reached).
+      box.innerHTML = '<span class="sc-resort" style="display:inline-flex;align-items:center;gap:4px;padding:2px 7px;border-radius:999px;background:#2f6fb5;color:#fff;border:1.5px solid #fff;font:700 10px/1.2 system-ui,sans-serif;white-space:nowrap">'
+        + '<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="5" r="2"/><path d="M4 20l16-6M9 9l4 3-2 5"/></svg> Whistler Blackcomb · 25 lines</span>';
+      document.body.append(box);
+      await new Promise((ok) => setTimeout(ok, 50));
+      const o = window.tfNativePinLook(box);
+      // Pins with a badge (a webcam count, a tag, a saved point's "+2") stay plain icon pins: their badge is no chip's words
+      // (Fable's second look at this fix, 2026-12-13: they were drawn with the badge as words spilling out of the pin).
+      const badges = [window.tfPin && window.tfPin("camera", { n: 3 }), window.tfPin && window.tfPin("camera", { tag: "Book" }), '<div class="sp-pin"><span>' + '<svg width="16" height="16" viewBox="0 0 24 24"><circle cx="12" cy="12" r="5"/></svg>' + "</span><i>+2</i></div>"]
+        .filter(Boolean).map((html) => { box.innerHTML = html; const b = window.tfNativePinLook(box); return b && b.label ? `"${b.label}"` : ""; }).filter(Boolean);
+      box.remove();
+      return o ? { svg: !!o.svg, label: o.label || "", text: o.text || "", round: o.round, w: o.w, h: o.h, badges } : null;
+    });
+    if (!r) note = "the chip had no picture of its own";
+    else if (r.badges.length) note = `a pin's badge was drawn as words in native 3D: ${r.badges.join(", ")}`;
+    else if (!/Whistler Blackcomb/.test(r.label || r.text)) note = `the chip's picture dropped its words (icon: ${r.svg}, words: "${r.label || r.text}", ${r.w} x ${r.h} px, ${r.round ? "an oval" : "a box"})`;
+    else if (r.round) note = "the chip is drawn as an oval, not a pill";
+  } catch (e) { note = String(e.message || e).split("\n")[0].slice(0, 160); }
+  finally { await p.ctx.close(); }
+  results.push({ sport: "app", step, ok: !note, note, shot: "" });
+  console.log(`${note ? "✗" : "✓"} App builds: ${step}${note ? "\n    " + note : ""}`);
+}
 // Fable's Hunting bug hunt (2026-12-10). A1: once Find me had saved a place, the phone alarms stayed on it for good: a
 // hunter at another spot got that place's light times (Vancouver's at Fort St. John, 28 min early). A2: the alarm text was
 // written with today's clock offset, so after the Nov 1 clock change "Legal light ends at 6:33 p.m." meant 5:33. Here a
@@ -6464,6 +6620,7 @@ await fontsCheck().catch((e) => results.push({ sport: "app", step: "Fonts come f
 await namesCheck().catch((e) => results.push({ sport: "app", step: "Names show without emoji", ok: false, note: String(e.message || e).slice(0, 200), shot: "" }));
 await backOnScreenCheck().catch((e) => results.push({ sport: "app", step: "iPhone map draws again back on screen", ok: false, note: String(e.message || e).slice(0, 200), shot: "" }));
 await photoFailCheck().catch((e) => results.push({ sport: "app", step: "Native map never stays blank (photos failed, memory warning)", ok: false, note: String(e.message || e).slice(0, 200), shot: "" }));
+await airLiftsCheck().catch((e) => results.push({ sport: "app", step: "Lifts in the air on web 3D, iPhone and Android", ok: false, note: String(e.message || e).slice(0, 200), shot: "" }));
 await sharpListsCheck().catch((e) => results.push({ sport: "app", step: "Sharpened Winter photo lists the same on web, iPhone and Android", ok: false, note: String(e.message || e).slice(0, 200), shot: "" }));
 await photoWaitCheck().catch((e) => results.push({ sport: "app", step: "3D photo downloads never left unhandled", ok: false, note: String(e.message || e).slice(0, 200), shot: "" }));
 await hikeBackCheck().catch((e) => results.push({ sport: "app", step: "Plan a hike: out and back to a point put in isn't an error", ok: false, note: String(e.message || e).slice(0, 200), shot: "" }));
@@ -6478,6 +6635,7 @@ await folderMapToggleCheck().catch((e) => results.push({ sport: "app", step: "A 
 await rideMapCheck().catch((e) => results.push({ sport: "app", step: "A saved ride's map opens the ride on the app's map", ok: false, note: String(e.message || e).slice(0, 200), shot: "" }));
 await findsCheck().catch((e) => results.push({ sport: "app", step: "Possible new trails check works when Overpass is busy", ok: false, note: String(e.message || e).slice(0, 200), shot: "" }));
 await alertsBoxCheck().catch((e) => results.push({ sport: "app", step: "Notifications: each sport counts its own, a new trail opens in Mountain biking", ok: false, note: String(e.message || e).slice(0, 200), shot: "" }));
+await storeNoPauseCheck().catch((e) => results.push({ sport: "app", step: "Leaving the app never waits on the map store", ok: false, note: String(e.message || e).slice(0, 200), shot: "" }));
 await rideSurvivesCheck().catch((e) => results.push({ sport: "app", step: "A ride keeps recording if the app closes (no-signal map crash)", ok: false, note: String(e.message || e).slice(0, 200), shot: "" }));
 await usagePrivateCheck().catch((e) => results.push({ sport: "app", step: "Usage holds nothing personal", ok: false, note: String(e.message || e).slice(0, 200), shot: "" }));
 await sentryPrivateCheck().catch((e) => results.push({ sport: "app", step: "Crash reports (Sentry) only after Share, nothing personal", ok: false, note: String(e.message || e).slice(0, 200), shot: "" }));
@@ -6487,6 +6645,7 @@ for (const pf of ["ios", "android"]) await huntAlarmsCheck(pf).catch((e) => resu
 await japanPinsCheck().catch((e) => results.push({ sport: "ski", step: "Skiing in Japan: camper stops, snow stations and huts are pins, never plain dots", ok: false, note: String(e.message || e).slice(0, 200), shot: "" }));
 await pinSpreadCheck().catch((e) => results.push({ sport: "ski", step: "Pins close together: side by side, three or more as one pin, a tap splits them; the club's card comes up", ok: false, note: String(e.message || e).slice(0, 200), shot: "" }));
 await hutParityCheck().catch((e) => results.push({ sport: "app", step: "Website and iPhone app: the same hut pins on the 3D map, all the way to the far ground", ok: false, note: String(e.message || e).slice(0, 200), shot: "" }));
+await nativeChipCheck().catch((e) => results.push({ sport: "app", step: "iPhone app: a pin chip with words (a resort's slackcountry chip) keeps its words in native 3D", ok: false, note: String(e.message || e).slice(0, 200), shot: "" }));
 for (const kind of ["ios", "iosu", "android", "web"]) await appBuild(kind);
 }
 
@@ -6529,6 +6688,31 @@ async function deskTurn() {
     const still = await page.waitForFunction(sharpDone, null, { timeout: 30_000 })
       .then(() => 0, () => page.evaluate(() => window.tf3dGl().painter.renderToTexture.pool._tileSize));
     if (still) throw new Error(`the still ground is painted at ${still} px (sharper expected)`);
+  }, 0);
+  // Peak 2 Peak hangs in the air (alex 2026-12-13, lifts.js air3d): a tap on its cable over the valley opens the lift,
+  // and a tap on the valley floor right under it doesn't (its tap line used to stay on the ground, where nothing shows).
+  await step(p, "desk", "Peak 2 Peak cable in the air takes its taps", async () => {
+    await page.evaluate(() => window.tf3dGl().jumpTo({ center: [-122.9235, 50.0815], zoom: 13.5, pitch: 72, bearing: 320 }));
+    await page.waitForFunction(() => { const g = window.tf3dGl(); return g.loaded() && !g.isMoving() && g.areTilesLoaded(); }, null, { timeout: 60_000 }).catch(() => {});
+    await wait(3000);
+    const at = await page.evaluate(async () => {
+      if (!window.tf3dAirAt) return { err: "map3d.js has no tf3dAirAt" };
+      const d = await (await fetch("data/lift-air.json")).json(), p = d.lifts["32774598"].p, q = p[Math.round(p.length * 0.45)];
+      const g = window.tf3dGl(), r = g.getCanvas().getBoundingClientRect(), a = window.tf3dAirAt([q[0], q[1], q[2]]), b = g.project([q[0], q[1]]);
+      return { air: [r.left + a.x, r.top + a.y], ground: [r.left + b.x, r.top + b.y] };
+    });
+    if (at.err) throw new Error(at.err);
+    if (Math.abs(at.air[1] - at.ground[1]) < 20) throw new Error("the cable isn't drawn above the valley (same spot as the ground under it)");
+    const lift = async ([x, y]) => {
+      await page.evaluate(() => document.querySelectorAll("dialog[open]").forEach((d) => d.close()));
+      await page.mouse.click(x, y); await wait(1200);
+      const t = await page.evaluate(() => { const d = document.querySelector("dialog.lf-dlg"); return d && d.open ? d.querySelector("h2").textContent : ""; });
+      await page.evaluate(() => document.querySelectorAll("dialog[open]").forEach((d) => d.close()));
+      return t;
+    };
+    const onCable = await lift(at.air), under = await lift(at.ground);
+    if (!/Peak 2 Peak/.test(onCable)) throw new Error(`a tap on the cable opened ${onCable ? `"${onCable}"` : "nothing"}`);
+    if (/Peak 2 Peak/.test(under)) throw new Error("a tap on the valley floor under the cable opened the lift");
   }, 0);
   // The 3D map's photo switch (Summer / Latest / Topo, Winter in Skiing) read as an empty white box above the zoom
   // buttons with the computer in dark mode (alex's screenshot 2026-12-08): its words took the page's white text on

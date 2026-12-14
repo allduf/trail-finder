@@ -1150,7 +1150,7 @@ final class TrailMapScreen: UIViewController, MLNMapViewDelegate, UIGestureRecog
         for f in features where !f.tapLayers.isEmpty {
             if let hit = map.visibleFeatures(in: box, styleLayerIdentifiers: Set(f.tapLayers)).first, f.tapped(hit, screen: self) { return }
         }
-        let layers = Set(["tf-line", "tf-dots"] + dashLayers)
+        let layers = Set(["tf-line", "tf-dots", "tf-air"] + dashLayers)   // tf-air: lifts in the air (NativeAirLifts.swift)
         let named = { (f: MLNFeature) -> Bool in f.attribute(forKey: "i") != nil || !((f.attribute(forKey: "n") as? String) ?? "").isEmpty }
         let found = map.visibleFeatures(in: box, styleLayerIdentifiers: layers).filter(named)
         // Beside every trail and dot: a feature's own card for that spot (a slope's avalanche card, NativeAvalanche).

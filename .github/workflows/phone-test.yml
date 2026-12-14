@@ -45,6 +45,8 @@ jobs:
         run: node scripts/wording-check.mjs
       - name: Every point people tap is the app's pin, in every sport and region (scripts/pins-check.mjs)
         run: node scripts/pins-check.mjs
+      - name: Snowmobile club pins sit on a trail or forest road (scripts/sled-pins-check.mjs)
+        run: node scripts/sled-pins-check.mjs
       - name: Trip planner light reads the chart as Avalanche Canada's does (scripts/avy-chart-test.mjs)
         run: node scripts/avy-chart-test.mjs
       - name: Japan avalanche bulletins read as the Japan Avalanche Network wrote them (scripts/jan-test.mjs)
