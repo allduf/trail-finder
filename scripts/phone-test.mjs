@@ -3571,6 +3571,49 @@ async function sportRun(sport, dev) {
     }, 300);
   }
 
+  // Glaciers (glaciers.js, alex 2026-12-14: "is there a source that is publishing the latest crevasse hazard? for skiing
+  // and snowmobile"). Stand-in data: one glacier in one square. This spot on it says "crevasses possible" with its source
+  // and image years; a tour crossing it says so on its card under any closure line; the map draws it with the switch on
+  // and the Key names the source; no raw values.
+  if (sport === "ski") {
+    // A ring as build-glaciers.mjs packs it: the first point in 1/10000 degrees, then steps.
+    const pack = (r) => { const o = []; let a = 0, b = 0; for (const [la, lo] of r) { const x = Math.round(la * 1e4), y = Math.round(lo * 1e4); o.push(x - a, y - b); a = x; b = y; } return o; };
+    const ring = [[50.20, -122.60], [50.20, -122.50], [50.26, -122.50], [50.26, -122.60], [50.20, -122.60]];
+    const gl = { v: 1, g: [{ id: "02.99999", n: "Test Glacier", a: 12.3, z: [1650, 2480], y: "2004-2006", b: [50.20, -122.60, 50.26, -122.50], s: [[pack(ring)]] }] };
+    await page.route(/\/data\/glaciers\/index\.json(\?|$)/, (r) => r.fulfill({ contentType: "application/json", body: JSON.stringify({ v: 1, builtAt: new Date().toISOString(), squares: ["50_-123"], count: 1 }) }));
+    await page.route(/\/data\/glaciers\/50_-123\.json(\?|$)/, (r) => r.fulfill({ contentType: "application/json", body: JSON.stringify(gl) }));
+    await page.route(/\/data\/glaciers\/(?!index|50_-123)[^/]+\.json(\?|$)/, (r) => r.fulfill({ status: 404, body: "" }));
+    await step(p, sport, "Glaciers: This spot and a tour's card say crevasses possible, with the source", async () => {
+      await page.waitForFunction(() => !!window.tfGlaciers, null, { timeout: 15000 });
+      const r = await page.evaluate(async () => {
+        window.tfGlaciers.reload();
+        await window.tfGlaciers.ensure(50.23, -122.55);
+        const on = window.tfGlaciers.spotHtml(50.23, -122.55), off = window.tfGlaciers.spotHtml(50.30, -122.55);
+        const mine = !document.getElementById("skRcTag"), tag = document.getElementById("skRcTag") || document.body.appendChild(Object.assign(document.createElement("div"), { id: "skRcTag" }));
+        window.dispatchEvent(new CustomEvent("tf:ski-select", { detail: { item: { type: "tour", lines: [[[50.18, -122.55], [50.30, -122.55]]] } } }));
+        for (let i = 0; i < 50 && !document.getElementById("glLead"); i++) await new Promise((ok) => setTimeout(ok, 50));
+        const el = document.getElementById("glLead"), lead = el ? el.textContent : "";
+        if (mine) tag.remove(); if (el) el.remove();
+        // A resort run on a glacier gets no line (the resort's own terrain).
+        window.dispatchEvent(new CustomEvent("tf:ski-select", { detail: { item: { type: "resort", lines: [[[50.18, -122.55], [50.30, -122.55]]] } } }));
+        await new Promise((ok) => setTimeout(ok, 300));
+        const resort = !!document.getElementById("glLead");
+        // The glaciers' canvas lets taps through to the areas under it (Fable review 2026-12-14: Rogers Pass areas).
+        window.tfLeaflet.setView([50.23, -122.55], 12, { animate: false });
+        for (let i = 0; i < 60 && !window.tfLeaflet.getPane("glaciers").querySelector("canvas"); i++) await new Promise((ok) => setTimeout(ok, 100));
+        const cv = window.tfLeaflet.getPane("glaciers").querySelector("canvas"), through = !cv || getComputedStyle(cv).pointerEvents === "none";
+        return { on: (new DOMParser().parseFromString(on, "text/html").body.textContent || ""), off, lead, resort, through };
+      });
+      if (!/On a glacier: crevasses possible/.test(r.on) || !/Test Glacier/.test(r.on) || !/Randolph Glacier Inventory 6\.0/.test(r.on) || !/from images of 2004 to 2006/.test(r.on) || !/1,650 m to 2,480 m/.test(r.on) || /\b(undefined|NaN|null)\b/.test(r.on))
+        throw new Error(`This spot on a glacier reads: ${r.on.replace(/\s+/g, " ").slice(0, 300)}`);
+      if (r.off) throw new Error("This spot off the glacier still says it is on one");
+      if (!/Crosses a glacier: crevasses possible/.test(r.lead) || !/Test Glacier/.test(r.lead) || !/Randolph/.test(r.lead)) throw new Error(`a tour crossing the glacier leads with: "${r.lead}"`);
+      if (r.resort) throw new Error("a resort run on a glacier got the glacier line");
+      if (!r.through) throw new Error("the glaciers' canvas takes taps (the layers under it can't be tapped)");
+      if (/\b(safe|safer|safest)\b/i.test(r.on + r.lead)) throw new Error("the glacier lines use safe/safer/safest");
+    }, 300);
+  }
+
   // Uphill routes and closed areas (uphill.js, alex 2026-12-02): read live from Whistler Blackcomb's terrain status map
   // (its public ArcGIS layers); stand-in answers here, one route and one permanently closed area, so the box is checked
   // for its status, the resort's name and no raw values (undefined, NaN, null).
