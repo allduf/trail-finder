@@ -30,7 +30,7 @@ final class NativeOffline: NativeLayer {
         self.style = style
         apply(style)
         // Right after the app starts, MapLibre may still be reading its list of saved packs: draw again once it's in.
-        if !online && MLNOfflineStorage.shared.packs == nil {
+        if !online && MapMemory.store.packs == nil {
             OfflinePacks.shared.withPacks { [weak self, weak style] _ in
                 // Only the style still showing (a new base map may have come meanwhile; it draws this again itself).
                 if let s = style, s === self?.screen?.readyStyle { self?.apply(s) }
@@ -201,7 +201,7 @@ final class OfflinePacks: NSObject {
     struct Area { let id: String; let boxes: [[Double]]; let ski: Bool; let sharp: Bool; let photos: Bool }
 
     func withPacks(_ fn: @escaping ([MLNOfflinePack]) -> Void) {
-        let st = MLNOfflineStorage.shared
+        let st = MapMemory.store
         if let p = st.packs { fn(p); return }
         waiting.append(fn)
         if packsObs != nil { return }
@@ -222,7 +222,7 @@ final class OfflinePacks: NSObject {
         return o
     }
     private var ours: [(pack: MLNOfflinePack, ctx: [String: Any])] {
-        (MLNOfflineStorage.shared.packs ?? []).compactMap { p in OfflinePacks.ctx(p).map { (p, $0) } }
+        (MapMemory.store.packs ?? []).compactMap { p in OfflinePacks.ctx(p).map { (p, $0) } }
     }
 
     // The OpenFreeMap tile addresses the saved copies use (for the no-signal ground).
@@ -252,7 +252,7 @@ final class OfflinePacks: NSObject {
                 let id = (c["id"] as? String) ?? "", a = byId[id]
                 let same = a != nil && OfflinePacks.sameBoxes(OfflinePacks.boxes(c["boxes"]), a!.boxes) && ((c["ski"] as? Bool) ?? false) == a!.ski && ((c["sharp"] as? Bool) ?? false) == a!.sharp
                 let part = (c["part"] as? String) ?? ""
-                if !same || (part == "back" && !a!.photos) { self.firstLook.remove(ObjectIdentifier(p)); MLNOfflineStorage.shared.removePack(p, withCompletionHandler: nil); continue }
+                if !same || (part == "back" && !a!.photos) { self.firstLook.remove(ObjectIdentifier(p)); MapMemory.store.removePack(p, withCompletionHandler: nil); continue }
                 have[id, default: []].insert(part)
                 p.requestProgress()
                 // Unfinished copies carry on. One MapLibre hasn't reported on yet (every copy, just after the app starts)
@@ -310,11 +310,11 @@ final class OfflinePacks: NSObject {
                           let ctxData = try? JSONSerialization.data(withJSONObject: c) else { self.creating.remove(key); continue }
                     self.putStyle(style, region.styleURL) { ok in
                         guard ok else { self.creating.remove(key); return }
-                        MLNOfflineStorage.shared.addPack(for: region, withContext: ctxData) { pack, _ in
+                        MapMemory.store.addPack(for: region, withContext: ctxData) { pack, _ in
                             self.creating.remove(key)
                             guard let pack = pack else { return }
                             // Deleted on the page while this was being set up: no copy for it.
-                            if !self.wanted.contains(a.id) { MLNOfflineStorage.shared.removePack(pack, withCompletionHandler: nil); return }
+                            if !self.wanted.contains(a.id) { MapMemory.store.removePack(pack, withCompletionHandler: nil); return }
                             pack.resume()
                         }
                     }
@@ -330,7 +330,7 @@ final class OfflinePacks: NSObject {
     // The pack's own style, put in MapLibre's store just before it's needed (the store may let an old copy go).
     private func putStyle(_ style: [String: Any], _ url: URL, then: @escaping (Bool) -> Void) {
         guard let data = try? JSONSerialization.data(withJSONObject: style) else { then(false); return }
-        MLNOfflineStorage.shared.preload(data, for: url, modifiedOn: Date(), expiresOn: Date.distantFuture, eTag: nil, mustRevalidate: false)
+        MapMemory.store.preload(data, for: url, modifiedOn: Date(), expiresOn: Date.distantFuture, eTag: nil, mustRevalidate: false)
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { then(true) }
     }
 

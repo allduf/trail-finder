@@ -4212,6 +4212,33 @@ async function lateCrashCheck() {
   results.push({ sport: "app", step: "A crash reopened late is still reported", ok: !problems.length, note: problems.join(" · "), shot: "" });
   console.log(`${problems.length ? "✗" : "✓"} App builds: a crash reopened late is still reported${problems.length ? "\n    " + problems.join("\n    ") : ""}`);
 }
+// alex's iPhone, build 332, 2026-12-13 3:57 PM: the app was ended on leaving the screen (the phone's own record, sent by the
+// new crash details: 0x8BADF00D scene-update watchdog in -[MLNOfflineStorage pauseFileSource:] <
+// Thread<DatabaseFileSourceThread>::pause). MapLibre pauses its map store on the main thread when the app leaves the screen
+// and waits for the store's thread, which can be busy for seconds. The store must never be paused that way: the iPhone
+// removes MapLibre's background observers before any use of the store (MapMemory.store, the only way to it), and Android
+// keeps one use of FileSource open (MapMemory.keepRunning after each MapLibre.getInstance). Fails without the fix.
+async function storeNoPauseCheck() {
+  const problems = [], iosDir = join(root, APP_DIRS.ios), andDir = join(root, APP_DIRS.android);
+  const mem = (await readFile(join(iosDir, "MapMemory.swift"), "utf8").catch(() => "")).replace(/\/\/.*$/gm, "");
+  for (const n of ["didEnterBackground", "willEnterForeground"]) if (!new RegExp(`removeObserver\\(\\s*\\w+\\s*,\\s*name:\\s*UIApplication\\.${n}Notification`).test(mem)) problems.push(`the iPhone app no longer removes MapLibre's ${n} observer from its map store (MapMemory.swift)`);
+  const plug = (await readFile(join(iosDir, "TrailMapPlugin.swift"), "utf8").catch(() => "")).replace(/\/\/.*$/gm, "");
+  const setUpAt = plug.search(/MapMemory\.(setUp\(\)|store)/), mapAt = plug.search(/MLNMapView\(/);
+  if (setUpAt < 0 || (mapAt >= 0 && setUpAt > mapAt)) problems.push("the iPhone map is built before MapMemory turns MapLibre's background pause off (TrailMapPlugin.swift)");
+  for (const f of (await readdir(iosDir)).filter((f) => f.endsWith(".swift") && f !== "MapMemory.swift")) {
+    const t = (await readFile(join(iosDir, f), "utf8")).replace(/\/\/.*$/gm, "");
+    if (/MLNOfflineStorage\.shared/.test(t)) problems.push(`${f} uses MLNOfflineStorage.shared directly: use MapMemory.store, so the background pause is off first`);
+  }
+  const jm = (await readFile(join(andDir, "MapMemory.java"), "utf8").catch(() => "")).replace(/\/\/.*$/gm, "");
+  if (!/FileSource\.getInstance\(.*\)\.activate\(\)/.test(jm)) problems.push("the Android app no longer keeps MapLibre's map store in use (MapMemory.java keepRunning)");
+  for (const f of (await readdir(andDir)).filter((f) => f.endsWith(".java"))) {
+    const t = (await readFile(join(andDir, f), "utf8")).replace(/\/\/.*$/gm, "");
+    const inits = (t.match(/MapLibre\.getInstance\(/g) || []).length, keeps = (t.match(/MapMemory\.keepRunning\(/g) || []).length;
+    if (inits > keeps) problems.push(`${f} starts MapLibre without MapMemory.keepRunning right after`);
+  }
+  results.push({ sport: "app", step: "Leaving the app never waits on the map store", ok: !problems.length, note: problems.join(" · "), shot: "" });
+  console.log(`${problems.length ? "✗" : "✓"} App builds: leaving the app never waits on the map store${problems.length ? "\n    " + problems.join("\n    ") : ""}`);
+}
 // alex's ski day at Whistler, 2026-12-05: the ride lost 101 min. The iPhone app (build 274) stopped in his pocket at about
 // 11:25 AM when the phone lost signal: the native map's "no signal" ground gave the hill shading one colour where this
 // MapLibre wants a list (NativeOffline.swift), and with the app closed nothing recorded until he opened it at 1:06 PM.
@@ -6432,6 +6459,7 @@ await folderMapToggleCheck().catch((e) => results.push({ sport: "app", step: "A 
 await rideMapCheck().catch((e) => results.push({ sport: "app", step: "A saved ride's map opens the ride on the app's map", ok: false, note: String(e.message || e).slice(0, 200), shot: "" }));
 await findsCheck().catch((e) => results.push({ sport: "app", step: "Possible new trails check works when Overpass is busy", ok: false, note: String(e.message || e).slice(0, 200), shot: "" }));
 await alertsBoxCheck().catch((e) => results.push({ sport: "app", step: "Notifications: each sport counts its own, a new trail opens in Mountain biking", ok: false, note: String(e.message || e).slice(0, 200), shot: "" }));
+await storeNoPauseCheck().catch((e) => results.push({ sport: "app", step: "Leaving the app never waits on the map store", ok: false, note: String(e.message || e).slice(0, 200), shot: "" }));
 await rideSurvivesCheck().catch((e) => results.push({ sport: "app", step: "A ride keeps recording if the app closes (no-signal map crash)", ok: false, note: String(e.message || e).slice(0, 200), shot: "" }));
 await usagePrivateCheck().catch((e) => results.push({ sport: "app", step: "Usage holds nothing personal", ok: false, note: String(e.message || e).slice(0, 200), shot: "" }));
 await sentryPrivateCheck().catch((e) => results.push({ sport: "app", step: "Crash reports (Sentry) only after Share, nothing personal", ok: false, note: String(e.message || e).slice(0, 200), shot: "" }));
