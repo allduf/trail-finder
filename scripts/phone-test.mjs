@@ -3968,12 +3968,11 @@ async function androidFullCheck() {
   }
   // A slow answer is not an old build (Signal test, 2026-12-14, "Signal dropping in and out": on a cold start the App
   // plugin answered after 2 s, the page took the build for an old one and opened the web 3D map). With the answer 4 s
-  // late, the 3D Skiing opens on at 3 s must wait (claim true), never go to the web 3D map; and a build that gives its
-  // number with the keys (TrailMap.features) needs no App plugin answer at all.
-  for (const c of [{ slowInfo: 4000, label: "the App plugin answering 4 s late" }, { slowInfo: Infinity, featBuild: FIRST_ANDROID_FULL + 100, label: "the build number given with the keys" }]) {
+  // late, the 3D Skiing opens on at 3 s must wait (claim true), never go to the web 3D map.
+  for (const c of [{ slowInfo: 4000, label: "the App plugin answering 4 s late" }]) {
     const p = await phone(), { page } = p;
     try {
-      await p.ctx.addInitScript(appStandIn, { platform: "android", keys, admin: false, photos: "sharp", build: FIRST_ANDROID_FULL + 100, slowInfo: c.slowInfo, featBuild: c.featBuild });
+      await p.ctx.addInitScript(appStandIn, { platform: "android", keys, admin: false, photos: "sharp", build: FIRST_ANDROID_FULL + 100, slowInfo: c.slowInfo });
       await page.goto(SITE + "index.html", { waitUntil: "domcontentloaded", timeout: 60_000 });
       await page.waitForFunction(() => !!(window.tfNative3d && window.tfNative && window.tfNative.full), null, { timeout: 30_000 });
       await wait(2600);   // past the old 2 s from when native-map.js ran (tfNative3d appears with it)
@@ -4503,7 +4502,7 @@ async function usagePrivateCheck() {
 // In the page before its own scripts: Satellite picked before (in Skiing, the other sports and the Satellite button's
 // "back to"), Summer or Live for Skiing's 3D photos, and (platform) the app's stand-in.
 // window.__tm: what the page asked of TrailMap (opens), fail = open() refuses, fire(name, e) = an event from the app.
-function appStandIn({ platform, keys, admin, photos, build, slowInfo, featBuild }) {
+function appStandIn({ platform, keys, admin, photos, build, slowInfo }) {
   try {
     localStorage.setItem("tf:sport", JSON.stringify("ski"));
     for (const k of ["basemapSki", "basemap4", "basemapPrev"]) localStorage.setItem("tf:" + k, JSON.stringify("sat"));
@@ -4531,7 +4530,7 @@ function appStandIn({ platform, keys, admin, photos, build, slowInfo, featBuild 
   };
   const ok = (v) => Promise.resolve(v);
   const TrailMap = {
-    features: () => ok(featBuild ? { keys, build: featBuild } : { keys }),
+    features: () => ok({ keys }),
     // A build that reports "under" opens under the page when asked (and says so), as TrailMapPlugin does.
     // A screen already open only takes the new data and answers with nothing, as TrailMapPlugin does.
     open: (o) => {

@@ -165,14 +165,7 @@
   const flush = () => { if (!ready()) return; const w = keysWait; keysWait = []; w.forEach((f) => { try { f(); } catch {} }); };
   const keysIn = (k) => { nativeKeys = k; flush(); };
   const buildIn = (b) => { appBuild = b > 0 ? b : 0; flush(); };
-  // Android builds from 2026-12-14 give their build number with the keys, so the page doesn't wait on another plugin.
-  try {
-    Promise.resolve(TrailMap.features()).then((r) => {
-      const b = android && r ? parseInt(r.build, 10) : 0;
-      if (b > 0) appBuild = b;   // a real number always wins, even over a 0 from no answer
-      keysIn(new Set((r && r.keys) || []));
-    }, () => keysIn(new Set()));
-  } catch { keysIn(new Set()); }
+  try { Promise.resolve(TrailMap.features()).then((r) => keysIn(new Set((r && r.keys) || [])), () => keysIn(new Set())); } catch { keysIn(new Set()); }
   if (android) {
     try {
       const A = C.registerPlugin ? C.registerPlugin("App") : (C.Plugins || {}).App;
