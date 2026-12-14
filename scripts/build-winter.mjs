@@ -973,7 +973,7 @@ async function buildAvalanche() {
   const sample = products.find((p) => p._point && p.report) || products[0];
   if (sample) log(`  sample (${text(sample.report?.title).slice(0, 80)}): dangerRatings[0] ${JSON.stringify(sample.report?.dangerRatings?.[0] || null).slice(0, 900)}; problems[0] ${JSON.stringify(sample.report?.problems?.[0] || null).slice(0, 900)}; message ${JSON.stringify(sample.report?.message || "").slice(0, 300)}`);
 
-  let areas = [];
+  let areas = [], areasOk = false;
   try {
     const fc = await getJson(`${AVCAN}/forecasts/en/areas`);
     const feats = fc.features || [];
@@ -981,6 +981,7 @@ async function buildAvalanche() {
     // Every area in Canada (the Chic-Chocs, Newfoundland, Jasper...), so Skiing anywhere shows its own forecast, not
     // the nearest home region's; outlines away from the home region are kept coarser to keep the file small.
     areas = feats.map((f) => { const rings = areaRings(f.geometry); return { id: String(f.id ?? f.properties?.id ?? ""), name: text(f.properties?.name), rings: touches(rings) ? rings : areaRings(f.geometry, 600) }; }).filter((a) => a.rings.length);
+    areasOk = areas.length > 0;
   } catch (e) { log(`  areas failed: ${e.message}`); }
 
   // Join forecasts to the area outlines (by area id).
@@ -1009,7 +1010,7 @@ async function buildAvalanche() {
   const withForecast = out.filter((a) => a.forecast && a.forecast.days.length);
   log(`  ${out.length} areas in the region, ${withForecast.length} with a forecast:`);
   out.forEach((a) => log(`    ${a.name || a.id}: ${a.rings.length} outline(s); ${a.forecast ? `${a.forecast.days.length} days ${JSON.stringify(a.forecast.days)}, ${a.forecast.problems.length} problems ${JSON.stringify(a.forecast.problems.map((p) => [p.type, p.aspects.join(""), p.elevations.join("")]))}` : "no forecast"}`));
-  return { areas: out, products: products.length, list };
+  return { areas: out, products: products.length, list: { ...list, areasOk } };
 }
 
 // ---------- snowmobile club grooming reports ----------
@@ -1325,15 +1326,11 @@ if (runs("avy")) {
     if (!areas.length && !products && old) throw new Error("no answer from Avalanche Canada");
     // Only part of Avalanche Canada read (2026-12-14: its list wasn't read, 15 of 24 areas saved blank): each area it
     // couldn't read keeps the last file's bulletin while that is in date, and its name (scripts/avy-saved-check.mjs).
-    const merged = avyMerge(areas, list, old);
+    const merged = avyMerge(areas, list, old);   // list.areasOk: Avalanche Canada's outlines were read
     if (!list.ok) { failed++; log(`  ::warning::Avalanche Canada's forecast list wasn't read: only the riding zones' points were`); }
     if (merged.kept.length) log(`  ::warning::kept the last saved bulletin (still in date) for ${merged.kept.length} area(s) not read this time: ${merged.kept.join("; ")}`);
-    let ca = merged.areas;
-    if (merged.problems.length) {
-      failed++; log(`  ::warning::${merged.problems.join("; ")}: ${old ? "keeping the last file's areas" : "no earlier file to keep"}`);
-      if (old) ca = (old.areas || []).filter((a) => !/^jan-/.test(a.id || ""));
-    }
-    areas.length = 0; areas.push(...ca);
+    if (merged.problems.length) { failed++; log(`  ::warning::${merged.problems.join("; ")}`); }
+    areas.length = 0; areas.push(...merged.areas);
     // Japan (Skiing only; alex 2026-10-30, a winter trip to Hakuba and Hokkaido): the Japan Avalanche Network's bulletins.
     log("Japan Avalanche Network bulletins");
     let jan;

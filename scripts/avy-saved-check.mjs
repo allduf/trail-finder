@@ -12,8 +12,9 @@
 // list: { ok, ids } - whether Avalanche Canada's full forecast list (forecasts/en/products) was read, and the area ids
 //   it gave a bulletin with danger days for.
 // old: the last data/avalanche.json (or null).
+// list.areasOk: whether Avalanche Canada's area outlines were read.
 // Returns { areas, kept, problems }: the areas to save, the names of areas whose last bulletin was kept, and what still
-// isn't right (a forecast with no name: build-winter.mjs then keeps the last file's Canadian areas).
+// isn't right (an area with a forecast but no name anywhere: saved with no forecast, and said in the run's log).
 const isJan = (a) => /^jan-/.test(a?.id || "");
 const has = (a) => !!(a && a.forecast && a.forecast.days && a.forecast.days.length);
 // A missing valid-until counts as expired: never kept for ever.
@@ -27,28 +28,34 @@ export function avyMerge(areas, list, old, now = Date.now()) {
   const oldById = new Map(oldCa.map((a) => [a.id, a]));
   let ca = (areas || []).filter((a) => !isJan(a));
   const jan = (areas || []).filter(isJan);
-  // No outlines came back (Avalanche Canada's areas didn't answer): the last file's outlines, with any bulletin just
-  // read put on its own area.
-  if (oldCa.length && !ca.some((a) => a.rings && a.rings.length)) {
-    const fresh = new Map(ca.filter(has).map((a) => [a.id, a]));
-    ca = oldCa.map((o) => (fresh.has(o.id) ? { ...o, name: fresh.get(o.id).name || o.name, forecast: fresh.get(o.id).forecast } : { ...o }));
+  // Avalanche Canada's outlines weren't read (list.areasOk false): the last file's outlines, each with no bulletin of its
+  // own yet, and every bulletin just read put on its area (one not in the last file is added as it came).
+  if (oldCa.length && list && list.areasOk === false) {
+    const fresh = new Map(ca.map((a) => [a.id, a]));
+    ca = oldCa.map((o) => { const f = fresh.get(o.id); return f ? { ...o, name: f.name || o.name, forecast: f.forecast } : { ...o, forecast: null }; })
+      .concat(ca.filter((a) => !oldById.has(a.id)));
   }
   // An empty list while saved bulletins are still in date counts as not read (a bad answer, not the end of the season:
   // at the season's end the saved bulletins expire first).
   const listOk = !!(list && list.ok) && (ids.size > 0 || !oldCa.some((o) => has(o) && inDate(o.forecast, now)));
-  const kept = [];
+  const kept = [], problems = [];
   const out = ca.map((a) => {
     const o = oldById.get(a.id), oldName = o && o.name && !GENERIC.test(o.name) ? o.name : "";
-    const missed = !has(a) && (!listOk || ids.has(a.id));
+    // Not read this time: no bulletin at all came back for it (one that came back with no danger days is Avalanche
+    // Canada's latest word and stands), and the list wasn't read or does name it.
+    const missed = !a.forecast && (!listOk || ids.has(a.id));
+    let b = a;
     // liveAt: when it was last read from Avalanche Canada (the last file's build), so after 12 hours the app's cards say
     // it is a saved copy and a newer forecast may be out (winter.js avyStale), as for any copy not read live.
     if (missed && has(o) && inDate(o.forecast, now)) {
-      kept.push(o.name || a.id.slice(0, 10));
-      return { ...a, name: a.name || o.name, forecast: { ...o.forecast, liveAt: o.forecast.liveAt || Date.parse(old.builtAt || "") || undefined } };
+      kept.push(oldName || a.id.slice(0, 10));
+      // A kept bulletin keeps the name it was saved with (even the stand-in label, which belongs to that bulletin).
+      b = { ...a, name: a.name || o.name, forecast: { ...o.forecast, liveAt: o.forecast.liveAt || Date.parse(old.builtAt || "") || undefined } };
     }
-    return a.name || !oldName ? a : { ...a, name: oldName };
+    if (!b.name) b = { ...b, name: oldName || (b.forecast && !GENERIC.test(b.forecast.title || "") ? b.forecast.title || "" : "") };
+    // Never an area with a forecast and no name (2026-12-14): its forecast is left out and the run says so.
+    if (has(b) && !String(b.name || "").trim()) { problems.push(`area ${a.id.slice(0, 10)} has a forecast but no name: left out`); b = { ...b, forecast: null }; }
+    return b;
   });
-  const nameless = out.filter((a) => has(a) && !String(a.name || "").trim());
-  const problems = nameless.length ? [`${nameless.length} area(s) with a forecast but no name (${nameless.map((a) => a.id.slice(0, 10)).join(", ")})`] : [];
   return { areas: out.concat(jan), kept, problems };
 }

@@ -5421,7 +5421,11 @@ body:not(.sport-ski) details.legend.sk-key { display: none !important; }
           const had = new Map((avy?.areas || []).map((a) => [a.id, a.forecast]));
           for (const a of d.areas || []) {
             const o = had.get(a.id), n = a.forecast;
-            if (o && o.issued && (!n || !n.issued || Date.parse(o.issued) >= Date.parse(n.issued))) a.forecast = o;
+            if (o && o.issued && (!n || !n.issued || Date.parse(o.issued) >= Date.parse(n.issued))) {
+              // The same bulletin, kept in the file from an earlier read (scripts/avy-saved-check.mjs): its read time too.
+              if (n && n.liveAt && !o.liveAt && o.issued === n.issued) o.liveAt = n.liveAt;
+              a.forecast = o;
+            }
           }
           avy = prepAreas(d); avyAt = Date.now(); refreshAvy();
         }, () => {})

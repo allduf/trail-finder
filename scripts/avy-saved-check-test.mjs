@@ -34,12 +34,23 @@ ok(avyMerge(partial, { ok: false, ids: [] }, noDate, now).kept.length === 0, "a 
 r = avyMerge(ids.map((id) => ({ id, name: "", rings, forecast: null })), { ok: true, ids: [] }, expired, now);
 ok(full(r) === 0 && r.areas.every((a) => a.name), "off season (empty list): no bulletins, names kept");
 ok(full(avyMerge(ids.map((id) => ({ id, name: "", rings, forecast: null })), { ok: true, ids: [] }, good, now)) === 24, "empty list while saved bulletins are in date: they are kept");
-r = avyMerge(partial.map((a, i) => (i === 3 ? { ...a, name: "" } : a)), { ok: true, ids }, null, now);
-ok(r.problems.length === 1, "a forecast with no name and no earlier file to take it from: reported");
-const early = { builtAt: good.builtAt, areas: good.areas.map((a, i) => (i === 20 ? { ...a, name: "Avalanche Canada early season bulletin", forecast: fc("e", "2026-12-14T10:00:00Z") } : a)) };
+r = avyMerge(partial.map((a, i) => (i === 3 ? { ...a, name: "", forecast: { ...a.forecast, title: "" } } : a)), { ok: true, ids }, null, now);
+ok(r.problems.length === 1 && r.areas[3].forecast === null, "a forecast with no name anywhere: left out and reported, never saved nameless");
+r = avyMerge(partial.map((a, i) => (i === 3 ? { ...a, name: "", forecast: { ...a.forecast, title: "Glacier" } } : a)), { ok: true, ids }, null, now);
+ok(r.areas[3].name === "Glacier" && r.problems.length === 0, "a nameless area takes its bulletin's title");
+const early = { builtAt: good.builtAt, areas: good.areas.map((a, i) => (i === 20 ? { ...a, name: "Avalanche Canada early season bulletin", forecast: { ...fc("e", "2026-12-14T10:00:00Z"), title: "Avalanche Canada early season bulletin" } } : a)) };
 ok(avyMerge(partial, { ok: false, ids: [] }, early, now).areas[20].name === "", "a stand-in title (early season bulletin) is never carried as an area's name");
-r = avyMerge([{ id: ids[0], name: "Area 0", rings: [], forecast: fc("p0") }], { ok: false, ids: [] }, good, now);
-ok(r.areas.length === 24 && r.areas[0].forecast.id === "p0" && r.areas[0].rings.length && full(r) === 24, "no outlines came back: the last file's outlines, with the fresh bulletin on its area");
+const earlyIn = { builtAt: good.builtAt, areas: early.areas.map((a, i) => (i === 20 ? { ...a, forecast: { ...a.forecast, validUntil: "2026-12-15T23:00:00Z" } } : a)) };
+r = avyMerge(partial, { ok: false, ids: [] }, earlyIn, now);
+ok(r.areas[20].forecast.id === "e" && r.areas[20].name === "Avalanche Canada early season bulletin", "  a kept in-date early season bulletin keeps the label it was saved with");
+const noDays = partial.map((a, i) => (i === 0 ? { ...a, forecast: { ...a.forecast, id: "nodays", days: [] } } : a));
+ok(avyMerge(noDays, { ok: false, ids: [] }, good, now).areas[0].forecast.id === "nodays", "a fresh bulletin with no danger days stands (never replaced by an older rated one)");
+r = avyMerge([{ id: ids[0], name: "Area 0", rings: [], forecast: fc("p0") }, { id: "brandnew", name: "New", rings: [], forecast: fc("pn") }], { ok: false, ids: [], areasOk: false }, good, now);
+ok(r.areas[0].forecast.id === "p0" && r.areas[0].rings.length && full(r) === 25 && r.areas.some((a) => a.id === "brandnew"), "no outlines came back: the last file's outlines, fresh bulletins on their areas, a new area kept");
+r = avyMerge([{ id: ids[0], name: "Area 0", rings: [[1, 2]], forecast: fc("p0") }], { ok: true, ids: [ids[0]], areasOk: false }, good, now);
+ok(full(r) === 1, "no outlines, list read and it forecasts one area: the old bulletins of the others are not kept");
+r = avyMerge([], { ok: false, ids: [], areasOk: false }, expired, now);
+ok(full(r) === 0 && r.areas.length === 24, "no outlines and expired old bulletins: outlines kept, no bulletins");
 ok(avyMerge(partial.concat([{ id: "jan-1", name: "Tateyama (Japan)", forecast: null }]), { ok: true, ids }, good, now).areas.some((a) => a.id === "jan-1"), "Japan's areas are left alone");
 
 // build-winter.mjs merges before it writes data/avalanche.json.
