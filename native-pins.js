@@ -64,9 +64,24 @@
       bw: parseFloat(cs.borderTopWidth) || 0, bc: cs.borderTopColor, fg: cs.color, font: cs.font,
       text: chip ? (cs.textTransform === "uppercase" ? box.textContent.trim().toUpperCase() : box.textContent.trim()) : text,
       svg: svg ? svg.outerHTML : "", sw: svg ? svg.getBoundingClientRect().width || 16 : 0, sh: svg ? svg.getBoundingClientRect().height || 16 : 0 };
+    // A chip with a line icon and words (a resort's slackcountry chip, "Whistler Blackcomb · 25 lines", whose skier emoji
+    // the page draws as a line icon): its words are drawn too, in a pill, not an empty stretched oval (alex 2026-12-13,
+    // iPhone native 3D over Whistler: "Peak to Peak look weird").
+    // Only the box's own words count: a pin's badge (a count, "+2", a tag in <b>/<i>) stays on the app's plain icon pin.
+    const own = svg && !box.matches(".tf-pin,.sp-pin") ? [...box.childNodes].filter((n) => n.nodeType === 3 && n.textContent.trim()) : [];
+    const words = own.map((n) => n.textContent).join(" ").replace(/\s+/g, " ").trim();
+    if (words) {
+      const b = box.getBoundingClientRect(), r = svg.getBoundingClientRect(), rg = document.createRange();
+      const at = own[0].textContent.search(/\S/);
+      rg.setStart(own[0], at); rg.setEnd(own[0], at + 1);
+      const at0 = [...rg.getClientRects()].find((q) => q.width > 0) || r;   // where the words really start (no guessed gap)
+      const k = b.width ? w / b.width : 1;   // screen rects back to the box's own size (a scaled map pane)
+      Object.assign(o, { label: words, round: false, br: Math.min(br, h / 2), sx: (r.left - b.left) * k, tx: Math.max(r.right - b.left, at0.left - b.left) * k });
+    }
     o.key = "tfpic2:" + hash(JSON.stringify(o));   // (2: the dark ring, 2026-12-13: a new name so no phone keeps the old picture)
     return o;
   }
+  window.tfNativePinLook = (el) => look(el);   // (the phone test reads a chip's look: phone-test.mjs nativeChipCheck)
   function draw(o) {
     pics.set(o.key, "");
     const S = 2, pad = 5, c = document.createElement("canvas");
@@ -94,7 +109,11 @@
       if (!/xmlns=/.test(src)) src = src.replace(/^<svg/, '<svg xmlns="http://www.w3.org/2000/svg"');
       src = src.replace(/^<svg/, `<svg width="${o.sw}" height="${o.sh}" color="${o.fg}"`);
       const img = new Image();
-      img.onload = () => { g.drawImage(img, pad + (o.w - o.sw) / 2, pad + (o.h - o.sh) / 2, o.sw, o.sh); done(); };
+      img.onload = () => {
+        g.drawImage(img, o.label ? pad + o.sx : pad + (o.w - o.sw) / 2, pad + (o.h - o.sh) / 2, o.sw, o.sh);
+        if (o.label) { g.font = o.font; g.fillStyle = o.fg; g.textAlign = "left"; g.textBaseline = "middle"; g.fillText(o.label, pad + o.tx, pad + o.h / 2 + 0.5, Math.max(1, o.w - o.tx - o.bw - 1)); }   // (never past the pill's edge)
+        done();
+      };
       img.onerror = () => pics.set(o.key, null);
       img.src = "data:image/svg+xml;charset=utf-8," + encodeURIComponent(src);
       return;

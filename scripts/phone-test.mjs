@@ -3299,9 +3299,22 @@ async function sportRun(sport, dev) {
           const nb = ((document.getElementById("sb-permit-nb") || {}).textContent || "").replace(/\s+/g, " "), first = (document.querySelector("#sbBody > *") || {}).id || "";
           // Saint John is New Brunswick (it came out as Nova Scotia), and the US has no Canadian permit (Seattle showed one).
           const sj = await permitAt([45.27, -66.06], "sb-permit-nb"), sjAt = ctr(), sea = await permitAt([47.6, -122.3], "");
+          // alex 2026-12-14 (Pemberton): the Rutherford pin's card also listed the Hurley FSR ("It not at the Hurley trail
+          // head"), with "(pin placed roughly)" and "which other sites aren't allowed to read". A staging area's pin shows
+          // that area only, with its own pass line, in every club.
+          window.tfLeaflet.setView([50.4, -122.95], 10, { animate: false }); await W(300);
+          const tapArea = async (re) => { let m = null; window.tfLeaflet.eachLayer((l) => { if (!m && l.options && l.options.pinIcon === "sled" && re.test(l.options.title || "")) m = l; });
+            if (!m) return "no pin"; m.fire("click", { latlng: m.getLatLng() }); let s = ""; for (let i = 0; i < 20; i++) { await W(100); s = ((document.getElementById("sb-pvsc") || {}).textContent || "").replace(/\s+/g, " "); if (s) break; } return s; };
+          const ruth = await tapArea(/^Rutherford/), hur = await tapArea(/^Hurley FSR to/);
+          // (moved away from the tapped pin, the club lists all its areas again)
+          window.tfLeaflet.setView([49.9, -119.4], 10, { animate: false }); await W(400);
+          const away = ((document.getElementById("sb-pvsc") || {}).textContent || "").replace(/\s+/g, " "), back = /Rutherford trail/.test(away) && /Hurley FSR to/.test(away);
           if (el) window.tfLeaflet.setView([46.09, -64.78], 10, { animate: false });
-          return el ? { text: el.textContent, buy: el.querySelectorAll(".sb-buy a").length, pins, old, sp, nb, first, sj, sea, monAt, sjAt } : { text: "", buy: 0, pins, old, sp, nb, first, sj, sea, monAt, sjAt };
+          return el ? { text: el.textContent, buy: el.querySelectorAll(".sb-buy a").length, pins, old, sp, nb, first, sj, sea, ruth, hur, back, monAt, sjAt } : { text: "", buy: 0, pins, old, sp, nb, first, sj, sea, ruth, hur, back, monAt, sjAt };
         });
+        if (!/Rutherford/.test(t.ruth) || /Hurley|roughly|allowed to read/.test(t.ruth)) throw new Error(`Rutherford pin's card: ${t.ruth.slice(0, 300)}`);
+        if (!/Hurley/.test(t.hur) || /Rutherford|roughly|allowed to read|Buy a/.test(t.hur) || !/no trail fee for the Hurley/.test(t.hur)) throw new Error(`Hurley pin's card: ${t.hur.slice(0, 300)}`);
+        if (!t.back) throw new Error("moved away from the Hurley pin, the Pemberton club still shows the Hurley only");
         if (t.first !== "sb-permit-nb" || !/Seasonal \$330/.test(t.nb) || !/\(Snowmobile NB's page, prices checked/.test(t.nb)) throw new Error(`Moncton (map at ${t.monAt}): first block ${t.first}, permit reads: ${t.nb.slice(0, 200)}`);
         if (t.sj !== "sb-permit-nb" || t.sea) throw new Error(`permit under the map: Saint John "${t.sj}" (map at ${t.sjAt}; New Brunswick expected), Seattle "${t.sea}" (none expected)`);
         if (!/\$30 per snowmobile/.test(t.sp) || !/\(Recreation Sites and Trails BC, prices checked/.test(t.sp)) throw new Error(`Mount Sproatt's card reads: ${t.sp.slice(0, 240)}`);
@@ -3831,6 +3844,33 @@ async function backOnScreenCheck() {
 // Sharpened Winter photos come from three places (Pages sites around ski spots, the R2 photo site for the mountains
 // between them, 2026-12-10): the web map and both apps must read the same lists, check R2 first and use the same SHARP_REV,
 // or a phone shows a square's photo from last year or not at all.
+// Lifts hanging in the air (alex 2026-12-13: Peak 2 Peak, to try it): the cable is drawn at its own height on the web 3D
+// map (lifts.js air3d -> map3d.js) and on both phones' native 3D (native-air-lifts.js -> NativeAirLifts on iPhone and
+// Android, together), from data/lift-air.json. Fails when one side loses it or the heights stop making sense.
+async function airLiftsCheck() {
+  const problems = [];
+  const read = (f) => readFile(join(root, f), "utf8").catch(() => "");
+  const [lifts, m3, nat, idx, sw, sl, jl, sf, jf] = await Promise.all(["lifts.js", "map3d.js", "native-air-lifts.js", "index.html", "sw.js",
+    join(APP_DIRS.ios, "NativeLayers.swift"), join(APP_DIRS.android, "NativeLayers.java"), join(APP_DIRS.ios, "NativeAirLifts.swift"), join(APP_DIRS.android, "NativeAirLifts.java")].map(read));
+  if (!/data\/lift-air\.json/.test(lifts) || !/air3d:/.test(lifts)) problems.push("lifts.js no longer reads data/lift-air.json or passes air3d");
+  if (!/o\.air3d/.test(m3) || !/z\s*\*\s*airEx/.test(m3)) problems.push("map3d.js no longer draws air3d heights (stretched like the mountains)");
+  if (!/addLayer\("airlifts"/.test(nat) || !/native-air-lifts\.js\?v=/.test(idx) || !/native-air-lifts\.js\?v=/.test(sw)) problems.push("native-air-lifts.js missing or not loaded by index.html and sw.js");
+  if (!/NativeAirLifts\(\)/.test(sl) || !/NativeAirLifts::new/.test(jl)) problems.push("NativeAirLifts not in both NativeLayers lists (iPhone and Android get it together)");
+  if (!/key = "airlifts"/.test(sf) || !/return "airlifts"/.test(jf)) problems.push("NativeAirLifts key isn't \"airlifts\" on both phones");
+  try {
+    const d = JSON.parse(await read("data/lift-air.json"));
+    const p2p = d.lifts && d.lifts["32774598"];
+    if (!p2p || !Array.isArray(p2p.p) || p2p.p.length < 50) problems.push("data/lift-air.json has no Peak 2 Peak cable");
+    else {
+      const top = Math.max(...p2p.p.map((q) => q[3]));
+      if (top < 300 || top > 500) problems.push(`Peak 2 Peak's highest point is ${top} m above the ground (published: 436 m)`);
+      if (p2p.p.some((q) => q.length !== 4 || q.some((v) => !Number.isFinite(v)) || q[3] < 0)) problems.push("a Peak 2 Peak cable point isn't [lng, lat, height, above ground]");
+      if (!Array.isArray(p2p.t) || p2p.t.length !== 4) problems.push("Peak 2 Peak should have its 4 towers");
+    }
+  } catch (e) { problems.push("data/lift-air.json: " + e.message); }
+  results.push({ sport: "app", step: "Lifts in the air on web 3D, iPhone and Android", ok: !problems.length, note: problems.join(" · "), shot: "" });
+  console.log(`${problems.length ? "✗" : "✓"} App builds: lifts in the air on web 3D, iPhone and Android${problems.length ? "\n    " + problems.join("\n    ") : ""}`);
+}
 async function sharpListsCheck() {
   const problems = [];
   const m = await readFile(join(root, "map3d.js"), "utf8");
@@ -6079,6 +6119,45 @@ async function hutParityCheck() {
   results.push({ sport: "app", step, ok: !problems.length, note: problems.join(" · "), shot: "app-huts-web.png" });
   console.log(`${problems.length ? "✗" : "✓"} App builds: ${step}${problems.length ? "\n    " + problems.join("\n    ") : ` (${(want.web || []).length} huts)`}`);
 }
+// A chip with a line icon and words on native 3D (alex 2026-12-13, iPhone native 3D over Whistler: "Peak to Peak look
+// weird"): a resort's slackcountry chip ("⛷ Whistler Blackcomb · 25 lines", its skier emoji drawn as a line icon) went to
+// the phone as an empty pink oval as wide as the chip, with only the skier in it (native-pins.js look() kept the icon and
+// dropped the words). Its picture must carry its words, in a pill.
+async function nativeChipCheck() {
+  const step = "iPhone app: a pin chip with words (a resort's slackcountry chip) keeps its words in native 3D";
+  const p = await phone(PHONE), { page } = p;
+  let note = "";
+  try {
+    await p.ctx.addInitScript(appStandIn, { platform: "ios", keys: [...(await iosKeys())], admin: false, photos: "sharp" });
+    await p.ctx.addInitScript(() => { try { localStorage.setItem("tf:sport", JSON.stringify("ski")); localStorage.setItem("tf:termsOk", JSON.stringify({ v: 99, at: Date.now() })); } catch {} });
+    await page.goto(SITE + "index.html", { waitUntil: "domcontentloaded", timeout: 60_000 });
+    await page.waitForFunction(() => window.tfNativePinLook, null, { timeout: 30_000 });
+    const r = await page.evaluate(async () => {
+      const box = document.createElement("div");
+      box.className = "leaflet-marker-icon"; box.style.cssText = "position:absolute;left:10px;top:200px";
+      // The chip as the flat map shows it: the skier emoji already drawn as a line icon, and the chip's own look written on it
+      // (slackcountry.js adds its style only once Skiing's slackcountry layer loads, which the CI run may not have reached).
+      box.innerHTML = '<span class="sc-resort" style="display:inline-flex;align-items:center;gap:4px;padding:2px 7px;border-radius:999px;background:#2f6fb5;color:#fff;border:1.5px solid #fff;font:700 10px/1.2 system-ui,sans-serif;white-space:nowrap">'
+        + '<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="5" r="2"/><path d="M4 20l16-6M9 9l4 3-2 5"/></svg> Whistler Blackcomb · 25 lines</span>';
+      document.body.append(box);
+      await new Promise((ok) => setTimeout(ok, 50));
+      const o = window.tfNativePinLook(box);
+      // Pins with a badge (a webcam count, a tag, a saved point's "+2") stay plain icon pins: their badge is no chip's words
+      // (Fable's second look at this fix, 2026-12-13: they were drawn with the badge as words spilling out of the pin).
+      const badges = [window.tfPin && window.tfPin("camera", { n: 3 }), window.tfPin && window.tfPin("camera", { tag: "Book" }), '<div class="sp-pin"><span>' + '<svg width="16" height="16" viewBox="0 0 24 24"><circle cx="12" cy="12" r="5"/></svg>' + "</span><i>+2</i></div>"]
+        .filter(Boolean).map((html) => { box.innerHTML = html; const b = window.tfNativePinLook(box); return b && b.label ? `"${b.label}"` : ""; }).filter(Boolean);
+      box.remove();
+      return o ? { svg: !!o.svg, label: o.label || "", text: o.text || "", round: o.round, w: o.w, h: o.h, badges } : null;
+    });
+    if (!r) note = "the chip had no picture of its own";
+    else if (r.badges.length) note = `a pin's badge was drawn as words in native 3D: ${r.badges.join(", ")}`;
+    else if (!/Whistler Blackcomb/.test(r.label || r.text)) note = `the chip's picture dropped its words (icon: ${r.svg}, words: "${r.label || r.text}", ${r.w} x ${r.h} px, ${r.round ? "an oval" : "a box"})`;
+    else if (r.round) note = "the chip is drawn as an oval, not a pill";
+  } catch (e) { note = String(e.message || e).split("\n")[0].slice(0, 160); }
+  finally { await p.ctx.close(); }
+  results.push({ sport: "app", step, ok: !note, note, shot: "" });
+  console.log(`${note ? "✗" : "✓"} App builds: ${step}${note ? "\n    " + note : ""}`);
+}
 // Fable's Hunting bug hunt (2026-12-10). A1: once Find me had saved a place, the phone alarms stayed on it for good: a
 // hunter at another spot got that place's light times (Vancouver's at Fort St. John, 28 min early). A2: the alarm text was
 // written with today's clock offset, so after the Nov 1 clock change "Legal light ends at 6:33 p.m." meant 5:33. Here a
@@ -6483,6 +6562,7 @@ await fontsCheck().catch((e) => results.push({ sport: "app", step: "Fonts come f
 await namesCheck().catch((e) => results.push({ sport: "app", step: "Names show without emoji", ok: false, note: String(e.message || e).slice(0, 200), shot: "" }));
 await backOnScreenCheck().catch((e) => results.push({ sport: "app", step: "iPhone map draws again back on screen", ok: false, note: String(e.message || e).slice(0, 200), shot: "" }));
 await photoFailCheck().catch((e) => results.push({ sport: "app", step: "Native map never stays blank (photos failed, memory warning)", ok: false, note: String(e.message || e).slice(0, 200), shot: "" }));
+await airLiftsCheck().catch((e) => results.push({ sport: "app", step: "Lifts in the air on web 3D, iPhone and Android", ok: false, note: String(e.message || e).slice(0, 200), shot: "" }));
 await sharpListsCheck().catch((e) => results.push({ sport: "app", step: "Sharpened Winter photo lists the same on web, iPhone and Android", ok: false, note: String(e.message || e).slice(0, 200), shot: "" }));
 await photoWaitCheck().catch((e) => results.push({ sport: "app", step: "3D photo downloads never left unhandled", ok: false, note: String(e.message || e).slice(0, 200), shot: "" }));
 await hikeBackCheck().catch((e) => results.push({ sport: "app", step: "Plan a hike: out and back to a point put in isn't an error", ok: false, note: String(e.message || e).slice(0, 200), shot: "" }));
@@ -6506,6 +6586,7 @@ for (const pf of ["ios", "android"]) await huntAlarmsCheck(pf).catch((e) => resu
 await japanPinsCheck().catch((e) => results.push({ sport: "ski", step: "Skiing in Japan: camper stops, snow stations and huts are pins, never plain dots", ok: false, note: String(e.message || e).slice(0, 200), shot: "" }));
 await pinSpreadCheck().catch((e) => results.push({ sport: "ski", step: "Pins close together: side by side, three or more as one pin, a tap splits them; the club's card comes up", ok: false, note: String(e.message || e).slice(0, 200), shot: "" }));
 await hutParityCheck().catch((e) => results.push({ sport: "app", step: "Website and iPhone app: the same hut pins on the 3D map, all the way to the far ground", ok: false, note: String(e.message || e).slice(0, 200), shot: "" }));
+await nativeChipCheck().catch((e) => results.push({ sport: "app", step: "iPhone app: a pin chip with words (a resort's slackcountry chip) keeps its words in native 3D", ok: false, note: String(e.message || e).slice(0, 200), shot: "" }));
 for (const kind of ["ios", "iosu", "android", "web"]) await appBuild(kind);
 }
 
@@ -6548,6 +6629,31 @@ async function deskTurn() {
     const still = await page.waitForFunction(sharpDone, null, { timeout: 30_000 })
       .then(() => 0, () => page.evaluate(() => window.tf3dGl().painter.renderToTexture.pool._tileSize));
     if (still) throw new Error(`the still ground is painted at ${still} px (sharper expected)`);
+  }, 0);
+  // Peak 2 Peak hangs in the air (alex 2026-12-13, lifts.js air3d): a tap on its cable over the valley opens the lift,
+  // and a tap on the valley floor right under it doesn't (its tap line used to stay on the ground, where nothing shows).
+  await step(p, "desk", "Peak 2 Peak cable in the air takes its taps", async () => {
+    await page.evaluate(() => window.tf3dGl().jumpTo({ center: [-122.9235, 50.0815], zoom: 13.5, pitch: 72, bearing: 320 }));
+    await page.waitForFunction(() => { const g = window.tf3dGl(); return g.loaded() && !g.isMoving() && g.areTilesLoaded(); }, null, { timeout: 60_000 }).catch(() => {});
+    await wait(3000);
+    const at = await page.evaluate(async () => {
+      if (!window.tf3dAirAt) return { err: "map3d.js has no tf3dAirAt" };
+      const d = await (await fetch("data/lift-air.json")).json(), p = d.lifts["32774598"].p, q = p[Math.round(p.length * 0.45)];
+      const g = window.tf3dGl(), r = g.getCanvas().getBoundingClientRect(), a = window.tf3dAirAt([q[0], q[1], q[2]]), b = g.project([q[0], q[1]]);
+      return { air: [r.left + a.x, r.top + a.y], ground: [r.left + b.x, r.top + b.y] };
+    });
+    if (at.err) throw new Error(at.err);
+    if (Math.abs(at.air[1] - at.ground[1]) < 20) throw new Error("the cable isn't drawn above the valley (same spot as the ground under it)");
+    const lift = async ([x, y]) => {
+      await page.evaluate(() => document.querySelectorAll("dialog[open]").forEach((d) => d.close()));
+      await page.mouse.click(x, y); await wait(1200);
+      const t = await page.evaluate(() => { const d = document.querySelector("dialog.lf-dlg"); return d && d.open ? d.querySelector("h2").textContent : ""; });
+      await page.evaluate(() => document.querySelectorAll("dialog[open]").forEach((d) => d.close()));
+      return t;
+    };
+    const onCable = await lift(at.air), under = await lift(at.ground);
+    if (!/Peak 2 Peak/.test(onCable)) throw new Error(`a tap on the cable opened ${onCable ? `"${onCable}"` : "nothing"}`);
+    if (/Peak 2 Peak/.test(under)) throw new Error("a tap on the valley floor under the cable opened the lift");
   }, 0);
   // The 3D map's photo switch (Summer / Latest / Topo, Winter in Skiing) read as an empty white box above the zoom
   // buttons with the computer in dark mode (alex's screenshot 2026-12-08): its words took the page's white text on
