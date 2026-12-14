@@ -9,9 +9,10 @@
 //      exactly, or nothing when Avalanche Canada has none for today. Never an expired bulletin while a new one is out.
 //   3. Avalanche Canada's list and shape of areas: compared with the last run's. A change is written in the run's
 //      summary, with whether the app followed it.
-//   4. The saved copy (data/avalanche.json, the backup with no signal): how old it is.
+//   4. The saved copy (data/avalanche.json, the backup with no signal): how old it is, and that every area Avalanche
+//      Canada gives a bulletin for is saved with its name and a forecast.
 // Anything the app shows differently (1, 2), the app not reading Avalanche Canada at all, a rating word this check
-// doesn't know, or a saved copy over 12 hours old in season counts as a difference. alex gets a push on their own
+// doesn't know, a saved copy over 12 hours old in season, or one with an area saved blank counts as a difference. alex gets a push on their own
 // phone (no email, alex 2026-11-27: "i dont want to receive email"): when differences start, every 6 hours while they
 // last, and once when all is back in step. The job itself stays green (a failed scheduled job emails), and its
 // summary and out/avy-watch/result.json say what was found.
@@ -305,6 +306,12 @@ if (saved) {
   const line = `Saved copy: built ${saved.builtAt || "?"} (${age.toFixed(1)} h ago)${off ? `, ${off} of Avalanche Canada's areas not in it yet` : ", same areas as Avalanche Canada"}.`;
   if (inSeason && age > 12) wrong.push(line + " Over 12 hours old: the 2-hourly rebuild (Avalanche and snow data) may have stopped, and phones with no signal show it.");
   else notes.push(line);
+  // An area Avalanche Canada gives a bulletin for, saved with no name or no forecast (2026-12-14: 15 of 24 saved blank
+  // when the rebuild didn't get Avalanche Canada's full list; the app online filled them in live, so step 1 missed it,
+  // but phones with no signal showed nothing there). scripts/build-winter.mjs keeps the last file in that case now.
+  const byId = new Map((saved.areas || []).map((a) => [a.id, a]));
+  const blank = av.products.filter((p) => { const a = byId.get(p.areaId); return a && (!String(a.name || "").trim() || !a.forecast || !(a.forecast.days || []).length); });
+  if (blank.length) wrong.push(`Saved copy: ${blank.length} of Avalanche Canada's areas with a bulletin saved with no name or no forecast (${blank.slice(0, 6).map((p) => short(p.title)).join("; ")}${blank.length > 6 ? "; ..." : ""}). Phones with no signal show nothing there.`);
 }
 if (app.errors.length) notes.push(`Page errors: ${[...new Set(app.errors)].slice(0, 5).join(" | ")}`);
 

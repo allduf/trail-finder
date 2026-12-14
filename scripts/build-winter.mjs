@@ -32,6 +32,7 @@ import { readFileSync, writeFileSync, mkdirSync, existsSync, rmSync } from "node
 import { writeHome } from "./ski-home.mjs";
 import { buildJapanAvalanche } from "./japan-avalanche.mjs";
 import { buildNisekoAvalanche } from "./niseko-avalanche.mjs";
+import { avySavedProblems } from "./avy-saved-check.mjs";
 import { createRequire } from "node:module";
 // Places taken off the app by hand (hidden-places.js: Tom's Hut) are left out of the data too.
 const hiddenPlace = createRequire(import.meta.url)("../hidden-places.js");
@@ -947,11 +948,17 @@ const boxRing = ([w, s, e, n]) => [s, w, s, e, n, e, n, w, s, w].map(round);
 async function buildAvalanche() {
   log("Avalanche Canada forecasts");
   const products = [];
+  // Whether the full list was read, and how many areas it forecasts (scripts/avy-saved-check.mjs: without it, only the
+  // points below are read, and the file must not be saved with the other areas left nameless and blank).
+  const list = { ok: false, forecasts: 0 };
   try {
     const all = await getJson(`${AVCAN}/forecasts/en/products`);
-    const list = Array.isArray(all) ? all : all.products || all.data || [];
-    log(`  ${list.length} products; first keys: ${Object.keys(list[0] || {}).join(", ")}; report keys: ${Object.keys(list[0]?.report || {}).join(", ")}`);
-    products.push(...list);
+    const got = Array.isArray(all) ? all : all.products || all.data;
+    if (!Array.isArray(got)) throw new Error(`not a list (${JSON.stringify(all).slice(0, 200)})`);
+    log(`  ${got.length} products; first keys: ${Object.keys(got[0] || {}).join(", ")}; report keys: ${Object.keys(got[0]?.report || {}).join(", ")}`);
+    products.push(...got);
+    list.ok = true;
+    list.forecasts = new Set(got.filter((p) => p && (p.report || p.dangerRatings) && /forecast/.test(val(p.type).toLowerCase() || "forecast")).map((p) => String(p.area?.id ?? ""))).size;
   } catch (e) { log(`  products list failed: ${e.message}`); }
   // Also ask by point (one per riding zone), which works even if the list format changes.
   for (const z of ZONES) {
@@ -1001,7 +1008,7 @@ async function buildAvalanche() {
   const withForecast = out.filter((a) => a.forecast && a.forecast.days.length);
   log(`  ${out.length} areas in the region, ${withForecast.length} with a forecast:`);
   out.forEach((a) => log(`    ${a.name || a.id}: ${a.rings.length} outline(s); ${a.forecast ? `${a.forecast.days.length} days ${JSON.stringify(a.forecast.days)}, ${a.forecast.problems.length} problems ${JSON.stringify(a.forecast.problems.map((p) => [p.type, p.aspects.join(""), p.elevations.join("")]))}` : "no forecast"}`));
-  return { areas: out, products: products.length };
+  return { areas: out, products: products.length, list };
 }
 
 // ---------- snowmobile club grooming reports ----------
@@ -1311,10 +1318,17 @@ if (runs("canada")) {
 
 if (runs("avy")) {
   try {
-    const { areas, products } = await buildAvalanche();
+    const { areas, products, list } = await buildAvalanche();
     const old = readJson("avalanche.json");
     // Nothing back at all (API down): keep the last file rather than saying there's no forecast.
     if (!areas.length && !products && old) throw new Error("no answer from Avalanche Canada");
+    // An area with no forecast now keeps its name from the last file (the outlines come without names).
+    const oldName = new Map((old?.areas || []).map((a) => [a.id, a.name]));
+    for (const a of areas) if (!a.name && oldName.get(a.id)) a.name = oldName.get(a.id);
+    // Only part of Avalanche Canada read (2026-12-14: its list failed, 15 of 24 areas saved blank): keep the last file.
+    const why = avySavedProblems(areas, list, old);
+    if (why.length && old) throw new Error(`incomplete answer from Avalanche Canada: ${why.join("; ")}`);
+    if (why.length) log(`  ::warning::${why.join("; ")} (no earlier file to keep)`);
     // Japan (Skiing only; alex 2026-10-30, a winter trip to Hakuba and Hokkaido): the Japan Avalanche Network's bulletins.
     log("Japan Avalanche Network bulletins");
     let jan;
