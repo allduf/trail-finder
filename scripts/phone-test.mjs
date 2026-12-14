@@ -4592,6 +4592,54 @@ async function usagePageCheck() {
   results.push({ sport: "app", step: "Usage page: every Overview section shows its numbers", ok: !problems.length, note: problems.join(" · "), shot: "" });
   console.log(`${problems.length ? "✗" : "✓"} App builds: usage page shows every Overview section${problems.length ? "\n    " + problems.join("\n    ") : ""}`);
 }
+// Fixed marks on the usage page's Problems (alex 2026-12-14: "add a mark fixed when the problem got fix ... right
+// beside the problem"). data/problem-fixes.json must read (each match a working pattern, a pull request, a time it went
+// out or "waiting"), and with a stand-in list each problem gets its mark: fixed before the fix went out, back after it,
+// a fix on the way (a crash takes its crash details' mark), a crash details line on an older app build than the fixed
+// one, and nothing on a problem with no fix.
+async function usageFixesCheck() {
+  const problems = [];
+  const real = JSON.parse(await readFile(join(root, "data/problem-fixes.json"), "utf8"));
+  for (const [i, f] of (real.fixes || []).entries()) {
+    const bad = [];
+    try { new RegExp(f.match); } catch { bad.push("its match isn't a working pattern"); }
+    if (!["crash", "error"].includes(f.kind)) bad.push(`kind "${f.kind}"`);
+    if (!Number.isInteger(f.pr)) bad.push("no pull request");
+    if (!f.waiting && !(Date.parse(f.live) > 0) && !f.ios && !f.android) bad.push("no time it went out, no build and not waiting");
+    if (bad.length) problems.push(`data/problem-fixes.json fix ${i + 1}: ${bad.join(", ")}`);
+  }
+  if (!(real.fixes || []).length) problems.push("data/problem-fixes.json has no fixes");
+  const at = (h) => new Date(Date.now() - h * 36e5).toISOString();
+  const row = (h, kind, what, ms = 11000) => ({ device: "dev-aaaa-1", label: "Tester one", os: "iOS 18.5 · iPhone16,2", screen: "430x932", session: `s-${Math.round(h)}`, at: at(h), page: "index", kind, what, ms });
+  const report = [row(300, "open", "ski"), row(300, "error", "Old error fixed"), row(300, "error", "Old error back"), row(10, "error", "Old error back"),
+    row(300, "error", "Crash details: build 39 · 0x8BADF00D · Lib+0x2"), row(5, "open", "ski"), row(5, "crash", "app · ski · native 3D · Map tab · whole app"),
+    row(5, "error", "Crash details: build 40 · 0x8BADF00D · Lib+0x1"), row(4, "error", "Nobody fixed this one")].sort((a, b) => (a.at < b.at ? -1 : 1));
+  const FIX = { fixes: [{ kind: "error", match: "Old error fixed", pr: 11, live: at(200) }, { kind: "error", match: "Old error back", pr: 12, live: at(200) },
+    { kind: "error", match: "Lib\\+0x1", pr: 13, waiting: true }, { kind: "error", match: "Lib\\+0x2", pr: 14, ios: 40, live: at(1) }] };
+  for (const opts of [PHONE, DESK]) {
+    const p = await phone(opts), { page } = p, size = opts === DESK ? "computer" : "phone";
+    try {
+      await page.route("**/data/problem-fixes.json*", (r) => r.fulfill({ contentType: "application/json", body: JSON.stringify(FIX) }));
+      await page.route("**/account.js*", (r) => r.fulfill({ contentType: "text/javascript", body: `window.tfAccount = (() => { const R = ${JSON.stringify(report)};
+        const res = (data) => Promise.resolve({ data, error: null });
+        const rpc = (name) => { if (name === "tf_use_report") { const p = res(R); p.range = (a, b) => res(R.slice(a, b + 1)); return p; } return res(name === "tf_use_limits" ? null : []); };
+        const user = { id: "admin" };
+        return { enabled: true, url: "https://x", key: "k", user, load: async () => user, open() {}, client: { rpc, storage: { from: () => ({ getPublicUrl: () => ({ data: { publicUrl: "" } }) }) } } };
+      })();` }));
+      await page.addInitScript(() => { try { localStorage.setItem("tf:usageWho", "all"); localStorage.setItem("tf:usageTab", "problems"); } catch {} });
+      await page.goto(SITE + "usage.html#problems", { waitUntil: "domcontentloaded", timeout: 60_000 });
+      await page.waitForFunction(() => document.querySelectorAll("#errors tr").length > 1, null, { timeout: 15_000 }).catch(() => {});
+      const got = await page.evaluate(() => [...document.querySelectorAll("#crashes tr, #errors tr")].slice(0).map((tr) => [tr.cells[0].innerText.split("\n")[0], [...tr.querySelectorAll("[data-fix]")].map((t) => t.dataset.fix).join(","), !!tr.querySelector(".fix svg")]));
+      const mark = (text) => (got.find(([t]) => t.includes(text)) || [, "(row missing)"])[1];
+      for (const [text, want] of [["Old error fixed", "fixed"], ["Old error back", "again"], ["Lib+0x2", "fixed"], ["Lib+0x1", "wait"], ["Skiing · Map tab · whole app", "wait"], ["Nobody fixed this one", ""]])
+        if (mark(text) !== want) problems.push(`${size}: "${text}" shows "${mark(text)}", not "${want || "no mark"}"`);
+      if (!got.some(([t, m, icon]) => t.includes("Old error fixed") && icon)) problems.push(`${size}: the Fixed mark has no line icon`);
+      if (p.errors.length) problems.push(`${size}: ${p.errors.slice(0, 2).join(" · ")}`);
+    } finally { await p.ctx.close().catch(() => {}); }
+  }
+  results.push({ sport: "app", step: "Usage page: fixed problems marked beside each problem", ok: !problems.length, note: problems.join(" · "), shot: "" });
+  console.log(`${problems.length ? "✗" : "✓"} App builds: usage page marks fixed problems${problems.length ? "\n    " + problems.join("\n    ") : ""}`);
+}
 // In the page before its own scripts: Satellite picked before (in Skiing, the other sports and the Satellite button's
 // "back to"), Summer or Live for Skiing's 3D photos, and (platform) the app's stand-in.
 // window.__tm: what the page asked of TrailMap (opens), fail = open() refuses, fire(name, e) = an event from the app.
@@ -6694,6 +6742,7 @@ await storeNoPauseCheck().catch((e) => results.push({ sport: "app", step: "Leavi
 await rideSurvivesCheck().catch((e) => results.push({ sport: "app", step: "A ride keeps recording if the app closes (no-signal map crash)", ok: false, note: String(e.message || e).slice(0, 200), shot: "" }));
 await usagePrivateCheck().catch((e) => results.push({ sport: "app", step: "Usage holds nothing personal", ok: false, note: String(e.message || e).slice(0, 200), shot: "" }));
 await usagePageCheck().catch((e) => results.push({ sport: "app", step: "Usage page: every Overview section shows its numbers", ok: false, note: String(e.message || e).slice(0, 200), shot: "" }));
+await usageFixesCheck().catch((e) => results.push({ sport: "app", step: "Usage page: fixed problems marked beside each problem", ok: false, note: String(e.message || e).slice(0, 200), shot: "" }));
 await sentryPrivateCheck().catch((e) => results.push({ sport: "app", step: "Crash reports (Sentry) only after Share, nothing personal", ok: false, note: String(e.message || e).slice(0, 200), shot: "" }));
 await frenchTurnsCheck().catch((e) => results.push({ sport: "moto", step: "French: turns, the voice, decimals and colons", ok: false, note: String(e.message || e).slice(0, 200), shot: "" }));
 await huntAlarmClockCheck().catch((e) => results.push({ sport: "app", step: "iPhone app: Hunting alarms follow the spot and the clock change", ok: false, note: String(e.message || e).slice(0, 200), shot: "" }));
