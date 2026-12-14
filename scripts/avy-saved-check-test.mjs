@@ -1,38 +1,52 @@
-// The saved avalanche copy is never replaced by a partial one (2026-12-14, reported by the "Skiing Today card" thread:
-// data/avalanche.json built 16:25 UTC had 30 areas, 15 of Avalanche Canada's 24 with no name and no forecast, because
-// its full forecast list wasn't read and only the per-point answers were; the phone and computer checks went red on every
-// pull request, and phones with no signal showed nothing in Waterton, Glacier, Jasper, the Chic-Chocs...).
-// Checks scripts/avy-saved-check.mjs on that case and its neighbours, and that scripts/build-winter.mjs uses it before
-// writing the file. Run: node scripts/avy-saved-check-test.mjs (phone test).
+// The saved avalanche copy never drops a bulletin Avalanche Canada still gives (2026-12-14, reported by the "Skiing
+// Today card" thread: data/avalanche.json built 16:25 UTC had 15 of Avalanche Canada's 24 areas with no name and no
+// forecast, because its full forecast list wasn't read and only the per-point answers were; the phone and computer
+// checks went red on every pull request, and phones with no signal showed nothing in Waterton, Glacier, Jasper, the
+// Chic-Chocs...). Checks scripts/avy-saved-check.mjs on that case and its neighbours, and that scripts/build-winter.mjs
+// uses it before writing the file. Run: node scripts/avy-saved-check-test.mjs (phone test).
 import { readFileSync } from "node:fs";
-import { avySavedProblems } from "./avy-saved-check.mjs";
+import { avyMerge } from "./avy-saved-check.mjs";
 
 let bad = 0;
 const ok = (cond, what) => { console.log(`${cond ? "ok  " : "FAIL"} ${what}`); if (!cond) bad++; };
 const now = Date.parse("2026-12-14T16:25:00Z");
-const fc = (until = "2026-12-14T23:00:00Z") => ({ id: "b", validUntil: until, days: [{ date: "2026-12-14", alp: 2, tln: 2, btl: 1 }], problems: [] });
+const fc = (id, until = "2026-12-14T23:00:00Z", days = [{ date: "2026-12-14", alp: 2, tln: 2, btl: 1 }]) => ({ id, issued: "2026-12-13T23:00:00Z", validUntil: until, days, problems: [] });
 const ids = Array.from({ length: 24 }, (_, i) => `a${String(i).padStart(23, "0")}`);
-const good = { areas: ids.map((id, i) => ({ id, name: `Area ${i}`, forecast: fc() })) };
+const rings = [[49, -123, 49, -122, 50, -122, 50, -123]];
+const good = { builtAt: "2026-12-14T14:25:04Z", areas: ids.map((id, i) => ({ id, name: `Area ${i}`, rings, forecast: fc(`old${i}`) })) };
 // 2026-12-14 16:25: only the 9 areas the per-point answers covered came back named, with a forecast.
-const partial = ids.map((id, i) => (i < 9 ? { id, name: `Area ${i}`, forecast: fc() } : { id, name: "", forecast: null }));
+const partial = ids.map((id, i) => (i < 9 ? { id, name: `Area ${i}`, rings, forecast: fc(`new${i}`) } : { id, name: "", rings, forecast: null }));
+const full = (r) => r.areas.filter((a) => a.name && a.forecast && a.forecast.days.length).length;
 
-ok(avySavedProblems(partial, { ok: false, forecasts: 0 }, good, now).length > 0, "list not read, last copy still in date: keep the last copy (the 2026-12-14 case)");
-ok(avySavedProblems(partial, { ok: true, forecasts: 24 }, good, now).length > 0, "list read with 24 forecasts but only 9 joined: keep the last copy");
-ok(avySavedProblems(good.areas.map((a, i) => (i === 3 ? { ...a, name: "" } : a)), { ok: true, forecasts: 24 }, good, now).length > 0, "an area with a forecast but no name: keep the last copy");
-ok(avySavedProblems(ids.map((id, i) => ({ id, name: `Area ${i}`, forecast: null })), { ok: true, forecasts: 0 }, good, now).length > 0, "empty list while saved bulletins are in date: keep the last copy");
-ok(avySavedProblems(good.areas, { ok: true, forecasts: 24 }, good, now).length === 0, "full answer: saved");
-ok(avySavedProblems(good.areas.slice(0, 20), { ok: true, forecasts: 20 }, good, now).length === 0, "Avalanche Canada forecasts fewer areas (20 of 24) and all 20 joined: saved");
-const expired = { areas: ids.map((id, i) => ({ id, name: `Area ${i}`, forecast: fc("2026-04-30T23:00:00Z") })) };
-ok(avySavedProblems(ids.map((id, i) => ({ id, name: `Area ${i}`, forecast: null })), { ok: true, forecasts: 0 }, expired, now).length === 0, "off season (empty list, last bulletins expired): saved");
-ok(avySavedProblems(partial, { ok: false, forecasts: 0 }, expired, now).length === 0, "list not read but every saved bulletin expired: the fresh points are better, saved");
-ok(avySavedProblems(partial.concat([{ id: "jan-1", name: "Tateyama (Japan)", forecast: null }]), { ok: true, forecasts: 9 }, good, now).length === 0, "Japan's areas don't count");
+let r = avyMerge(partial, { ok: false, ids: [] }, good, now);
+ok(full(r) === 24 && r.kept.length === 15 && r.problems.length === 0, "list not read (the 2026-12-14 case): all 24 areas named with a bulletin");
+ok(r.areas[0].forecast.id === "new0" && r.areas[20].forecast.id === "old20", "  fresh bulletins where read, the last saved one elsewhere");
+ok(r.areas[20].forecast.liveAt === Date.parse(good.builtAt), "  a kept bulletin says when it was last read (the app's saved-copy warning after 12 h)");
+r = avyMerge(partial, { ok: true, ids }, good, now);
+ok(full(r) === 24, "list read with 24 bulletins but only 9 joined: the other 15 keep their last saved bulletin");
+r = avyMerge(partial, { ok: true, ids: ids.slice(0, 9) }, good, now);
+ok(full(r) === 9 && r.areas[20].name === "Area 20" && r.areas[20].forecast === null, "Avalanche Canada forecasts only 9 areas now: the others have none (names kept)");
+const expired = { builtAt: good.builtAt, areas: good.areas.map((a) => ({ ...a, forecast: fc(a.forecast.id, "2026-12-14T10:00:00Z") })) };
+r = avyMerge(partial, { ok: false, ids: [] }, expired, now);
+ok(full(r) === 9 && r.kept.length === 0 && r.areas[20].name === "Area 20", "list not read, last bulletins expired: never kept (names kept)");
+const noDate = { builtAt: good.builtAt, areas: good.areas.map((a) => ({ ...a, forecast: { ...a.forecast, validUntil: "" } })) };
+ok(avyMerge(partial, { ok: false, ids: [] }, noDate, now).kept.length === 0, "a saved bulletin with no valid-until is never kept");
+r = avyMerge(ids.map((id) => ({ id, name: "", rings, forecast: null })), { ok: true, ids: [] }, expired, now);
+ok(full(r) === 0 && r.areas.every((a) => a.name), "off season (empty list): no bulletins, names kept");
+ok(full(avyMerge(ids.map((id) => ({ id, name: "", rings, forecast: null })), { ok: true, ids: [] }, good, now)) === 24, "empty list while saved bulletins are in date: they are kept");
+r = avyMerge(partial.map((a, i) => (i === 3 ? { ...a, name: "" } : a)), { ok: true, ids }, null, now);
+ok(r.problems.length === 1, "a forecast with no name and no earlier file to take it from: reported");
+const early = { builtAt: good.builtAt, areas: good.areas.map((a, i) => (i === 20 ? { ...a, name: "Avalanche Canada early season bulletin", forecast: fc("e", "2026-12-14T10:00:00Z") } : a)) };
+ok(avyMerge(partial, { ok: false, ids: [] }, early, now).areas[20].name === "", "a stand-in title (early season bulletin) is never carried as an area's name");
+r = avyMerge([{ id: ids[0], name: "Area 0", rings: [], forecast: fc("p0") }], { ok: false, ids: [] }, good, now);
+ok(r.areas.length === 24 && r.areas[0].forecast.id === "p0" && r.areas[0].rings.length && full(r) === 24, "no outlines came back: the last file's outlines, with the fresh bulletin on its area");
+ok(avyMerge(partial.concat([{ id: "jan-1", name: "Tateyama (Japan)", forecast: null }]), { ok: true, ids }, good, now).areas.some((a) => a.id === "jan-1"), "Japan's areas are left alone");
 
-// build-winter.mjs checks before it writes data/avalanche.json, and keeps the last file when the check says no.
+// build-winter.mjs merges before it writes data/avalanche.json.
 const src = readFileSync(new URL("./build-winter.mjs", import.meta.url), "utf8");
-const at = src.indexOf("avySavedProblems(areas, list, old)"), write = src.indexOf('writeFileSync(new URL("avalanche.json"');
-ok(at > 0 && write > at, "build-winter.mjs checks the new copy before writing data/avalanche.json");
-ok(/if \(why\.length && old\) throw/.test(src), "build-winter.mjs keeps the last file when the copy is incomplete");
-ok(/list\.ok = true/.test(src), "build-winter.mjs says whether Avalanche Canada's full forecast list was read");
+const at = src.indexOf("avyMerge(areas, list, old)"), write = src.indexOf('writeFileSync(new URL("avalanche.json"');
+ok(at > 0 && write > at, "build-winter.mjs merges the new copy with the last one before writing data/avalanche.json");
+ok(/list\.ok = true/.test(src) && /list\.ids\.add/.test(src), "build-winter.mjs says whether Avalanche Canada's full list was read and what it forecasts");
 
 if (bad) { console.log(`${bad} failed`); process.exit(1); }
 console.log("All saved avalanche copy checks passed");

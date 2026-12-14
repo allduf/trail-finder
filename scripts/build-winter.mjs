@@ -32,7 +32,7 @@ import { readFileSync, writeFileSync, mkdirSync, existsSync, rmSync } from "node
 import { writeHome } from "./ski-home.mjs";
 import { buildJapanAvalanche } from "./japan-avalanche.mjs";
 import { buildNisekoAvalanche } from "./niseko-avalanche.mjs";
-import { avySavedProblems } from "./avy-saved-check.mjs";
+import { avyMerge } from "./avy-saved-check.mjs";
 import { createRequire } from "node:module";
 // Places taken off the app by hand (hidden-places.js: Tom's Hut) are left out of the data too.
 const hiddenPlace = createRequire(import.meta.url)("../hidden-places.js");
@@ -950,7 +950,7 @@ async function buildAvalanche() {
   const products = [];
   // Whether the full list was read, and how many areas it forecasts (scripts/avy-saved-check.mjs: without it, only the
   // points below are read, and the file must not be saved with the other areas left nameless and blank).
-  const list = { ok: false, forecasts: 0 };
+  const list = { ok: false, ids: new Set() };
   try {
     const all = await getJson(`${AVCAN}/forecasts/en/products`);
     const got = Array.isArray(all) ? all : all.products || all.data;
@@ -958,7 +958,8 @@ async function buildAvalanche() {
     log(`  ${got.length} products; first keys: ${Object.keys(got[0] || {}).join(", ")}; report keys: ${Object.keys(got[0]?.report || {}).join(", ")}`);
     products.push(...got);
     list.ok = true;
-    list.forecasts = new Set(got.filter((p) => p && (p.report || p.dangerRatings) && /forecast/.test(val(p.type).toLowerCase() || "forecast")).map((p) => String(p.area?.id ?? ""))).size;
+    // The areas it gives a bulletin with danger days for (the ones that must reach the file).
+    for (const p of got) if (p && p.area?.id != null && ((p.report || p).dangerRatings || []).length && /forecast/.test(val(p.type).toLowerCase() || "forecast")) list.ids.add(String(p.area.id));
   } catch (e) { log(`  products list failed: ${e.message}`); }
   // Also ask by point (one per riding zone), which works even if the list format changes.
   for (const z of ZONES) {
@@ -1322,13 +1323,17 @@ if (runs("avy")) {
     const old = readJson("avalanche.json");
     // Nothing back at all (API down): keep the last file rather than saying there's no forecast.
     if (!areas.length && !products && old) throw new Error("no answer from Avalanche Canada");
-    // An area with no forecast now keeps its name from the last file (the outlines come without names).
-    const oldName = new Map((old?.areas || []).map((a) => [a.id, a.name]));
-    for (const a of areas) if (!a.name && oldName.get(a.id)) a.name = oldName.get(a.id);
-    // Only part of Avalanche Canada read (2026-12-14: its list failed, 15 of 24 areas saved blank): keep the last file.
-    const why = avySavedProblems(areas, list, old);
-    if (why.length && old) throw new Error(`incomplete answer from Avalanche Canada: ${why.join("; ")}`);
-    if (why.length) log(`  ::warning::${why.join("; ")} (no earlier file to keep)`);
+    // Only part of Avalanche Canada read (2026-12-14: its list wasn't read, 15 of 24 areas saved blank): each area it
+    // couldn't read keeps the last file's bulletin while that is in date, and its name (scripts/avy-saved-check.mjs).
+    const merged = avyMerge(areas, list, old);
+    if (!list.ok) { failed++; log(`  ::warning::Avalanche Canada's forecast list wasn't read: only the riding zones' points were`); }
+    if (merged.kept.length) log(`  ::warning::kept the last saved bulletin (still in date) for ${merged.kept.length} area(s) not read this time: ${merged.kept.join("; ")}`);
+    let ca = merged.areas;
+    if (merged.problems.length) {
+      failed++; log(`  ::warning::${merged.problems.join("; ")}: ${old ? "keeping the last file's areas" : "no earlier file to keep"}`);
+      if (old) ca = (old.areas || []).filter((a) => !/^jan-/.test(a.id || ""));
+    }
+    areas.length = 0; areas.push(...ca);
     // Japan (Skiing only; alex 2026-10-30, a winter trip to Hakuba and Hokkaido): the Japan Avalanche Network's bulletins.
     log("Japan Avalanche Network bulletins");
     let jan;

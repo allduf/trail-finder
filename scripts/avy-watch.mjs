@@ -310,7 +310,9 @@ if (saved) {
   // when the rebuild didn't get Avalanche Canada's full list; the app online filled them in live, so step 1 missed it,
   // but phones with no signal showed nothing there). scripts/build-winter.mjs keeps the last file in that case now.
   const byId = new Map((saved.areas || []).map((a) => [a.id, a]));
-  const blank = av.products.filter((p) => { const a = byId.get(p.areaId); return a && (!String(a.name || "").trim() || !a.forecast || !(a.forecast.days || []).length); });
+  // Only bulletins with danger days issued before the copy was built (one issued since waits for the next rebuild).
+  const builtMs = Date.parse(saved.builtAt || 0) || 0;
+  const blank = av.products.filter((p) => { const a = byId.get(p.areaId); return a && p.days.length && Date.parse(p.issued || 0) < builtMs && (!String(a.name || "").trim() || !a.forecast || !(a.forecast.days || []).length); });
   if (blank.length) wrong.push(`Saved copy: ${blank.length} of Avalanche Canada's areas with a bulletin saved with no name or no forecast (${blank.slice(0, 6).map((p) => short(p.title)).join("; ")}${blank.length > 6 ? "; ..." : ""}). Phones with no signal show nothing there.`);
 }
 if (app.errors.length) notes.push(`Page errors: ${[...new Set(app.errors)].slice(0, 5).join(" | ")}`);
