@@ -169,14 +169,14 @@
   try {
     Promise.resolve(TrailMap.features()).then((r) => {
       const b = android && r ? parseInt(r.build, 10) : 0;
-      if (b > 0 && appBuild === null) appBuild = b;
+      if (b > 0) appBuild = b;   // a real number always wins, even over a 0 from no answer
       keysIn(new Set((r && r.keys) || []));
     }, () => keysIn(new Set()));
   } catch { keysIn(new Set()); }
   if (android) {
     try {
       const A = C.registerPlugin ? C.registerPlugin("App") : (C.Plugins || {}).App;
-      const ask = () => Promise.resolve(A && A.getInfo ? A.getInfo() : null).then((i) => { if (appBuild === null) buildIn(parseInt(i && i.build, 10) || 0); }, () => { if (appBuild === null) buildIn(0); });
+      const ask = () => Promise.resolve(A && A.getInfo ? A.getInfo() : null).then((i) => { const n = parseInt(i && i.build, 10) || 0; if (n > 0 || appBuild === null) buildIn(n); }, () => { if (appBuild === null) buildIn(0); });
       ask();
       // A slow answer is not an old build. The Signal test, 2026-12-14: on a cold start the app's answer came after 2 s,
       // the page took it for an old build and opened the web 3D map. Asked again at 2 s; only after 15 s with no answer

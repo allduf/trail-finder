@@ -3976,8 +3976,7 @@ async function androidFullCheck() {
       await p.ctx.addInitScript(appStandIn, { platform: "android", keys, admin: false, photos: "sharp", build: FIRST_ANDROID_FULL + 100, slowInfo: c.slowInfo, featBuild: c.featBuild });
       await page.goto(SITE + "index.html", { waitUntil: "domcontentloaded", timeout: 60_000 });
       await page.waitForFunction(() => !!(window.tfNative3d && window.tfNative && window.tfNative.full), null, { timeout: 30_000 });
-      const t0 = await page.evaluate(() => performance.now());
-      await wait(Math.max(0, 3000 - t0));
+      await wait(2600);   // past the old 2 s from when native-map.js ran (tfNative3d appears with it)
       const claim = await page.evaluate(() => window.tfNative3d.claim(true, () => {}));
       if (claim === false) problems.push(`with ${c.label}, the page gave the 3D to the web 3D map at 3 s`);
       await wait(2500);
