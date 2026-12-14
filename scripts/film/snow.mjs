@@ -381,6 +381,31 @@ const tapMarker = (title) => jsq(`(() => { let hit = null; window.tfLeaflet.each
   const tapClub = () => jsq(`(() => { let hit = null; window.tfLeaflet.eachLayer((l) => { if (!hit && l.options && l.options.tfSub === "Powder Mountain Snowmobile Club" && l.fire) hit = l; }); if (!hit) return "no marker"; hit.fire("click", { latlng: hit.getLatLng(), originalEvent: new MouseEvent("click") }); return "ok"; })()`, "no answer");
   const centerTap = async (name) => { L.taps.push({ f: fi, x: null, y: null, name, center: true }); await snap(); };
   const PARKPT = [50.05, -123.1129];
+  async function alpEnd() {
+    // 11. Avalanche risk on (Layers), then the alpine on the 3D map, zoomed out a bit (alex 2026-12-14).
+    await ptap("#layersBtn", 2500, "layers"); mark("layers");
+    await scrollToEl("#avyBtn", 160, 16); await rectMark("avy_btn", "#avyBtn");
+    await ptap("#avyBtn", 2500, "avy_btn"); mark("avy_on"); await hold(3);
+    log("avy on: " + (await jsq(`document.getElementById("avyBtn").getAttribute("aria-pressed")`, null)));
+    await click("#layersBtn"); await sleep(1500); await snap();
+    await ptap("#tabbar [data-nav=map]", 4000, "map_tab2");
+    // alex 2026-12-14: Brandywine Meadows, looking up at the alpine.
+    // His screenshot 12-14: Brandywine Mountain left, Metal Dome right, Calpow and Ring Mountain on top, zoomed out.
+    await move("to_alp", { lat: 50.100, lon: -123.200, zoom: 12.2, bearing: -35 }, 40);
+    await sleep(20000); await snap(); mark("alp"); await hold(14, 500);
+    if (PART === "alp") {   // a second, wider framing to pick from in the edit
+      await move("to_alp2", { lat: 50.103, lon: -123.205, zoom: 11.9, bearing: -35 }, 30);
+      await sleep(20000); await snap(); mark("alp2"); await hold(14, 500);
+    }
+    log("alp native card: " + (await jsq(`(() => { const c = document.getElementById("avCard"); return c ? (c.hidden ? "hidden" : c.innerText.slice(0, 300)) : null; })()`, null)));
+    mark("END"); log("done, frames " + fi); process.exit(0);
+  }
+  // PART=alp: only the ending (step 11), from where step 9 left the camera, to film it again on its own.
+  if (PART === "alp") {
+    await look({ lat: 50.08987, lon: -123.18129, zoom: 14.0, bearing: -60 }); await sleep(12000);
+    await ptap("#tabbar [data-nav=ski]", 3000, "ski_tab2"); mark("avy");
+    await alpEnd();
+  }
   // 1. The map at Brandywine, Snowmobile view off (the end of the fly-in).
   { const FC = JSON.parse(readFileSync(join(process.cwd(), "scripts/film/flycam.json"), "utf8")), e = FC[FC.length - 1]; C0 = { lat: e.lat, lon: e.lon, zoom: e.zoom, bearing: e.bearing > 180 ? e.bearing - 360 : e.bearing }; }
   await look(C0); await sleep(10000);
@@ -429,16 +454,7 @@ const tapMarker = (title) => jsq(`(() => { let hit = null; window.tfLeaflet.each
   // 10. Avalanche Canada's forecast in the Ski tab.
   await ptap("#tabbar [data-nav=ski]", 3000, "ski_tab2"); await scrollToEl("#avCard", 110, 16); mark("avy"); await hold(12);
   log("avy: " + (await TEXT("#avCard")));
-  // 11. Avalanche risk on (Layers), then the alpine on the 3D map, zoomed out a bit (alex 2026-12-14).
-  await ptap("#layersBtn", 2500, "layers"); mark("layers");
-  await scrollToEl("#avyBtn", 160, 16); await rectMark("avy_btn", "#avyBtn");
-  await ptap("#avyBtn", 2500, "avy_btn"); mark("avy_on"); await hold(3);
-  log("avy on: " + (await jsq(`document.getElementById("avyBtn").getAttribute("aria-pressed")`, null)));
-  await click("#layersBtn"); await sleep(1500); await snap();
-  await ptap("#tabbar [data-nav=map]", 4000, "map_tab2");
-  // alex 2026-12-14: Brandywine Meadows, looking up at the alpine.
-  await move("to_alp", { lat: 50.103, lon: -123.192, zoom: 12.9, bearing: -32 }, 36);   // his screenshot 12-14: Brandywine Mtn left, Metal Dome right, Calpow on top await sleep(20000); await snap(); mark("alp"); await hold(14, 500);
-  log("alp native card: " + (await jsq(`(() => { const c = document.getElementById("avCard"); return c ? (c.hidden ? "hidden" : c.innerText.slice(0, 300)) : null; })()`, null)));
+  await alpEnd();
   mark("END"); log("done, frames " + fi);
   process.exit(0);
 })().catch((e) => { log("stopped: " + (e.stack || e)); process.exit(0); });
