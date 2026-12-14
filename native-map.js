@@ -169,8 +169,13 @@
   if (android) {
     try {
       const A = C.registerPlugin ? C.registerPlugin("App") : (C.Plugins || {}).App;
-      Promise.resolve(A && A.getInfo ? A.getInfo() : null).then((i) => buildIn(parseInt(i && i.build, 10) || 0), () => buildIn(0));
-      setTimeout(() => { if (appBuild === null) buildIn(0); }, 2000);   // no answer: an older build's web 3D map, never a dead 3D button
+      const ask = () => Promise.resolve(A && A.getInfo ? A.getInfo() : null).then((i) => { const n = parseInt(i && i.build, 10) || 0; if (n > 0 || appBuild === null) buildIn(n); }, () => { if (appBuild === null) buildIn(0); });
+      ask();
+      // A slow answer is not an old build. The Signal test, 2026-12-14: on a cold start the app's answer came after 2 s,
+      // the page took it for an old build and opened the web 3D map. Asked again at 2 s; only after 15 s with no answer
+      // at all does the page go the old builds' way (never a dead 3D button). Meanwhile 3D waits (claim() below).
+      setTimeout(() => { if (appBuild === null) ask(); }, 2000);
+      setTimeout(() => { if (appBuild === null) buildIn(0); }, 15000);
     } catch { buildIn(0); }
   }
   // Native 3D for every iPhone tester, and no web 3D map on the iPhone (alex 2026-11-21, the last step of the native 3D
@@ -404,6 +409,15 @@
   let quietUntil = 0;
   TrailMap.addListener("tap", (e) => {
     if (!open || !e || justMoved()) return;
+    // alex 2026-12-13 (iPhone, a snowmobile club's card with the sheet pulled up: "It's hard to click on buying a [pass]
+    // because it lag and close the tab"): the native side picks map or page from the last grid the page sent, and a busy
+    // page sends it late, so a tap on the card right after the sheet went up reached the native map: Skiing took it as a
+    // tap on the map and lowered the sheet. A tap where the page now shows something of its own isn't the map's: it's
+    // dropped and a fresh grid goes, so the next tap there reaches the page.
+    if (under && isFinite(e.x) && isFinite(e.y)) {
+      seen = new Map();
+      if (!isMap(document.elementFromPoint(e.x, e.y))) { clearTimeout(gridT); gridKey = ""; sendGrid(); return; }
+    }
     handMove(true);   // as a tap on the flat map: Ride mode stops following you (alex 2026-10-30)
     const latlng = L.latLng(e.tapLat, e.tapLon), l = e.open >= 0 && hits.get(e.open);
     // A popup opens where the finger is: the flat map (hidden) is moved so that spot is under it, and its own moves

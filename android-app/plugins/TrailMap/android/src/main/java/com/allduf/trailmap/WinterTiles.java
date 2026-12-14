@@ -37,8 +37,6 @@ import org.json.JSONObject;
 final class WinterTiles {
     static final String HOST = "winter.trailfinder.invalid";
     static final String CREDIT = "Winter: Copernicus Sentinel-2 data 2025-2026 (ESA), via AWS Open Data";
-    // No photo there: a real "not found" (tiny, and MapLibre doesn't ask again), not the made-up address.
-    static final String NONE = "https://trailfinder-w1-0.pages.dev/none.webp";
     private static final String[] LISTS = {
         "https://trailfinder-w1-0.pages.dev/trail-finder-winter/blocks.json",
         "https://trailfinder-w2-0.pages.dev/trail-finder-winter2/blocks.json",
@@ -231,8 +229,10 @@ final class WinterTiles {
                     String t = get(LISTS[n]);
                     List<int[]> list = t == null ? null : pairs(t);
                     File f = kept(n);
-                    if (list != null && f != null) {
-                        try (FileOutputStream out = new FileOutputStream(f)) { out.write(t.getBytes(StandardCharsets.UTF_8)); } catch (IOException ignored) {}
+                    if (list != null && f != null) {   // whole or not at all (useKept may read it at the same time)
+                        File tmp = new File(f.getPath() + ".tmp");
+                        try (FileOutputStream out = new FileOutputStream(tmp)) { out.write(t.getBytes(StandardCharsets.UTF_8)); } catch (IOException ignored) {}
+                        if (!tmp.renameTo(f)) tmp.delete();
                     }
                     // No signal: the copy from the last time, so Winter still opens.
                     if (list == null && f != null && f.exists()) {
@@ -249,36 +249,11 @@ final class WinterTiles {
             synchronized (got) { ok = got.get(0) != null || got.get(1) != null; }
             synchronized (lock) {
                 if (ok) {
-                    have.clear();
-                    some.clear();
-                    for (int site = 0; site < 2; site++) {
-                        List<int[]> list;
-                        synchronized (got) { list = got.get(site); }
-                        if (list == null) continue;
-                        for (int[] p : list) {
-                            int k = p[0] * 4096 + p[1];
-                            if (have.containsKey(k)) continue;
-                            have.put(k, site);
-                            for (int z = 6; z < 11; z++) {
-                                String t = z + "/" + (p[0] >> (11 - z)) + "/" + (p[1] >> (11 - z));
-                                int[] c = some.get(t);
-                                if (c == null) { c = new int[2]; some.put(t, c); }
-                                c[site]++;
-                            }
-                        }
-                    }
-                    Set<Integer> west = new HashSet<>(), ca = new HashSet<>();
-                    Set<Integer> r2 = new HashSet<>();
-                    List<int[]> w, c, r;
-                    synchronized (got) { w = got.get(2); c = got.get(3); r = got.get(4); }
-                    if (r != null) for (int[] p : r) r2.add(p[0] * 4096 + p[1]);
-                    if (w != null) for (int[] p : w) west.add(p[0] * 4096 + p[1]);
-                    if (c != null) for (int[] p : c) { int k = p[0] * 4096 + p[1]; if (!west.contains(k)) ca.add(k); }
-                    sharpWest = west;
-                    sharpCa = ca;
-                    sharpR2 = r2;
-                    loaded = true;
-                    synchronized (kept) { stale = kept[0]; }
+                    boolean old, wasKept = loaded && stale;
+                    synchronized (kept) { old = kept[0]; }
+                    boolean diff;
+                    synchronized (got) { diff = apply(got, old); }
+                    if (diff && wasKept) { List<Runnable> rs = new ArrayList<>(changed); main.post(() -> { for (Runnable r : rs) r.run(); }); }
                 }
                 calls = new ArrayList<>(waiting);
                 waiting.clear();
@@ -286,6 +261,83 @@ final class WinterTiles {
             final boolean res = ok;
             main.post(() -> { for (Consumer<Boolean> f : calls) f.accept(res); });
         });
+    }
+
+    // The lists into the squares the rewriter reads (called with the lock held). A second load (the first came from the
+    // kept copy) starts over. As WinterTiles.swift apply.
+    private boolean apply(List<List<int[]>> got, boolean old) {
+        Map<Integer, Integer> wasHave = new HashMap<>(have);
+        Set<Integer> wasWest = sharpWest, wasCa = sharpCa, wasR2 = sharpR2;
+        have.clear();
+        some.clear();
+        for (int site = 0; site < 2; site++) {
+            List<int[]> list = got.get(site);
+            if (list == null) continue;
+            for (int[] p : list) {
+                int k = p[0] * 4096 + p[1];
+                if (have.containsKey(k)) continue;
+                have.put(k, site);
+                for (int z = 6; z < 11; z++) {
+                    String t = z + "/" + (p[0] >> (11 - z)) + "/" + (p[1] >> (11 - z));
+                    int[] c = some.get(t);
+                    if (c == null) { c = new int[2]; some.put(t, c); }
+                    c[site]++;
+                }
+            }
+        }
+        Set<Integer> west = new HashSet<>(), ca = new HashSet<>(), r2 = new HashSet<>();
+        List<int[]> w = got.get(2), c = got.get(3), r = got.get(4);
+        if (r != null) for (int[] p : r) r2.add(p[0] * 4096 + p[1]);
+        if (w != null) for (int[] p : w) west.add(p[0] * 4096 + p[1]);
+        if (c != null) for (int[] p : c) { int k = p[0] * 4096 + p[1]; if (!west.contains(k)) ca.add(k); }
+        sharpWest = west;
+        sharpCa = ca;
+        sharpR2 = r2;
+        loaded = true;
+        stale = old;
+        return !wasHave.equals(have) || !wasWest.equals(sharpWest) || !wasCa.equals(sharpCa) || !wasR2.equals(sharpR2);
+    }
+    // Fresh lists that differ from the kept ones drawn at start: open Winter maps load their style again, so squares added
+    // or moved since come from their right site (TrailMapScreen listens, on the main thread).
+    private final List<Runnable> changed = new ArrayList<>();
+    void onChanged(Runnable r) { synchronized (lock) { changed.add(r); } }
+    void offChanged(Runnable r) { synchronized (lock) { changed.remove(r); } }
+
+    // For the map: Winter shows at once from the lists kept from the last time (read from the phone in a few ms) while the
+    // fresh ones come and replace them. Skiing's native map waited for all five lists from four sites on every app start
+    // before it could ask for one photo: 2-3 s on a tester's iPhone (Sentry "Slow native: 3.0 s", 25 times 2026-12-11..14;
+    // a reopen with the lists in memory took 0.7 s). First start (nothing kept): waits as before. Saving a map for no
+    // signal still waits for fresh lists (load, fresh). As WinterTiles.swift loadQuick.
+    void loadQuick(Context ctx, Consumer<Boolean> done) {
+        if (useKept(ctx)) {
+            main.post(() -> done.accept(true));
+            if (!fresh()) load(ctx, (ok) -> {});   // fresh lists in the background (no signal: asked again next time)
+            return;
+        }
+        load(ctx, done);
+    }
+    // true once lists are in memory, from the kept copy if none were yet.
+    // A first load still under way (nothing kept before it): false, so the caller waits for it (its files are being
+    // written). Files are read outside the lock (the tile rewriter takes it for every download).
+    boolean useKept(Context ctx) {
+        install(ctx);
+        synchronized (lock) { if (loaded) return true; if (!waiting.isEmpty()) return false; }
+        List<List<int[]>> got = new ArrayList<>();
+        for (int i = 0; i < LISTS.length; i++) {
+            File f = kept(i);
+            List<int[]> list = null;
+            if (f != null && f.exists()) {
+                try { list = pairs(new String(Files.readAllBytes(f.toPath()), StandardCharsets.UTF_8)); } catch (IOException ignored) {}
+            }
+            got.add(list);
+        }
+        if (got.get(0) == null && got.get(1) == null) return false;
+        synchronized (lock) {
+            if (loaded) return true;
+            if (!waiting.isEmpty()) return false;
+            apply(got, true);
+            return true;
+        }
     }
 
     private File kept(int i) {

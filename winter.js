@@ -159,7 +159,7 @@ window.tfDragSort = (root, o) => {
   // in hunting or set. can we do the same for skiing"). A group's slot holds switches other files own (Avalanche risk,
   // Webcams, Rogers Pass, Ski areas, Slackcountry, Lift status: window.tfSkiSlot); "routes" groups are what the four panel buttons turn on.
   const GROUPS = [
-    { g: "Backcountry", keys: ["tour", "park", "other", "hut"], routes: true },
+    { g: "Backcountry", keys: ["tour", "park", "other", "hut", "glacier"], routes: true },
     // Picture tiles, 3 to a row, like FATMAP's terrain layers: what each one looks like on the mountains.
     // tut: the short videos for the group, a ▶ by its heading (tutorials.js fills it once one of them is in the app).
     { g: "Avalanche and terrain", slot: "avy", keys: ["slope", "aspect", "flats", "elev"], tiles: true, tut: "terrain-layers,terrain-slopes,terrain-bands" },
@@ -171,7 +171,7 @@ window.tfDragSort = (root, o) => {
   const SNOW = { label: "Snow stations", color: "#0b7285" };
   const LABEL = (k) => (TYPES[k] || { hut: HUT, park: PARK, heat: HEAT, mine: MINE, club: CLUB, snow: SNOW, slope: { label: "Slope angle" }, aspect: { label: "Slope direction" },
     flats: { label: "Flats" }, elev: { label: "Elevation bands" }, fresh: { label: "New snow and rain (24 h)" }, snowfc1: { label: "Snow and rain forecast (24 h)" }, snowfc2: { label: "Snow and rain forecast (2 days)" }, snowfc: { label: "Snow and rain forecast (3 days)" },
-    sledzone: { label: "Snowmobile closures and watersheds" } }[k]).label;   // sled-zones.js draws it
+    sledzone: { label: "Snowmobile closures and watersheds" }, glacier: { label: "Glaciers" } }[k]).label;   // sled-zones.js and glaciers.js draw them
   // Avalanche Canada's danger scale colours.
   const DANGER = [
     { label: "No rating", color: "#9aa3ad" }, { label: "1 Low", color: "#52ba4a" }, { label: "2 Moderate", color: "#fff300" },
@@ -371,7 +371,7 @@ html body #skiPane #skNow { display: none !important; }
 #skiPane .sk-explore > button::after { content: none !important; }
 #skiPane .sk-explore > .sa-open { order: 1 !important; } #skiPane .sk-explore > .hc-open { order: 2 !important; } #skiPane .sk-explore > .sc-open { order: 3 !important; } #skiPane .sk-explore > .fr-open { order: 4 !important; }
 #skiPane details.av-wxd > summary { cursor: pointer; font-weight: 700; font-size: .86rem; margin: 6px 0 2px; }
-#skiPane .av-wxn { display: inline-block; min-width: 18px; padding: 0 5px; margin-left: 6px; border-radius: 9px; background: #f08c00; color: #fff; font-size: .72rem; text-align: center; }
+#skiPane .av-wxn { display: inline-block; min-width: 18px; padding: 0 5px; margin-left: 6px; border-radius: 9px; background: #b45309; color: #fff; font-size: .72rem; text-align: center; }
 #skiPane details.sk-est-why > summary { cursor: pointer; font-weight: 700; margin-top: 6px; }
 #skiPane details.sk-est-why > p { margin: 4px 0 0; }
 @media (max-width: 760px) {
@@ -946,7 +946,7 @@ body:not(.sport-ski) details.legend.sk-key { display: none !important; }
   // parking and every ground colour start off. Signed-out devices get it once ("skiGuest"); after that their own choice
   // stays. Signed-in devices keep their own layers.
   const signedIn = (() => { try { return Object.keys(localStorage).some((k) => /^sb-.+-auth-token$/.test(k)); } catch { return false; } })();
-  const GUEST_START = ["tour", "snowmobile", "sledzone"];
+  const GUEST_START = ["tour", "snowmobile", "sledzone", "glacier"];
   // alex 2026-11-22 (one starting set, "yes"): a device signed in before its first Skiing visit gets the same set too.
   // Layers already saved on a signed-in device stay.
   const SKI_START = GUEST_START;
@@ -980,6 +980,8 @@ body:not(.sport-ski) details.legend.sk-key { display: none !important; }
   if (shown.delete("access")) store.set("skiLayers2", [...shown]);
   // Snowmobile closures come with Snowmobile trails (a tester via alex 2026-12-13, "closed means closed"): once.
   if (!store.get("skiSledZone", false)) { if (shown.has("snowmobile") || shown.has("club")) shown.add("sledzone"); store.set("skiSledZone", true); store.set("skiLayers2", [...shown]); }
+  // Glaciers come with Ski touring and Snowmobile trails (alex 2026-12-14, crevasses for skiing and sleds): once.
+  if (!store.get("skiGlacier", false)) { if (shown.has("tour") || shown.has("snowmobile")) shown.add("glacier"); store.set("skiGlacier", true); store.set("skiLayers2", [...shown]); }
   const typeOn = (t) => shown.has(t === "access" ? "tour" : t);
   // The ground colours (Avalanche risk and the shaded terrain and snow layers): one at a time (window.tfOneGround).
   const GROUND = ["avy", "slope", "aspect", "flats", "elev", "fresh", "snowfc1", "snowfc2", "snowfc"];
@@ -1592,6 +1594,7 @@ body:not(.sport-ski) details.legend.sk-key { display: none !important; }
     park: `background:${PARK.color};border-radius:6px;color:#fff;font-weight:800;font-size:13px;display:grid;place-items:center`,
     club: `background:${CLUB.color};border-radius:50%`,
     sledzone: "background:linear-gradient(135deg, color-mix(in srgb, #e03131 35%, transparent) 50%, color-mix(in srgb, #0b7285 25%, transparent) 50%);border:2px solid #e03131;border-radius:4px",   // closures (red) and watersheds (cyan), sled-zones.js
+    glacier: "background:color-mix(in srgb, #74c0fc 45%, #fff);border:2px dashed #1c6fb8;border-radius:4px",   // glaciers.js
     snow: `background:${SNOW.color}`,
     slope: "background:linear-gradient(135deg, #f2e14c, #f59f00 35%, #e8392f 60%, #9c36b5 80%, #1c3faa)",
     aspect: "background:conic-gradient(#1c7ed6, #0ca678, #74b816, #fab005, #f76707, #e03131, #ae3ec9, #5c5fd6, #1c7ed6)",
@@ -1613,6 +1616,7 @@ body:not(.sport-ski) details.legend.sk-key { display: none !important; }
     return `<span class="sk-lic" style="${st}" aria-hidden="true">${SW_SYM[k] || ""}</span>`;
   };
   const SW_TITLE = {
+    glacier: "Where glaciers are, from glacier inventories (Randolph Glacier Inventory in Canada, GLIMS in Japan): crevasses are possible on any glacier. The outlines are from older images, so edges can be off",
     sledzone: "Areas closed to snowmobiles by BC government orders and regulations (the Sea to Sky non-motorized winter zones, Wildlife Act closures such as mountain caribou areas), and BC's community watersheds (drinking water sources), from BC's open map data and BC Laws",
     tour: "Backcountry ski routes, with the trails that lead to them (dashed), like the Elfin Lakes Trail",
     park: "Where to leave the car for a ski tour. Village and ski resort lots aren't shown",
@@ -4718,9 +4722,12 @@ body:not(.sport-ski) details.legend.sk-key { display: none !important; }
     html += `<p class="sk-note"><span>${where}.</span> <span>Band heights are an estimate.</span></p>
       <div class="sk-spotdays">${f.days.map((x) => { const v = x[band] || 0; return `<div><span>${esc((x.label || x.date || "").slice(0, 3))}</span><span class="av-chip" style="background:${DANGER[v].color};color:${v >= 4 ? "#fff" : "#1a1a1a"}">${esc(bandLabel(x, band))}</span></div>`; }).join("")}</div>`;
     const asp = ASPECTS[g.asp], probs = (f.problems || []).filter((p) => probAsp(p, band).length);
+    // Gentle ground (under 20°): said once above the problems, not again on each one (two problems printed it twice
+    // on one screen, the phone test's doubles check, 2026-12-14 bulletin).
+    if (probs.length && g.slope < 20) html += `<p class="sk-note">Gentle ground here, but the problems below can be on the slopes around it.</p>`;
     if (probs.length) html += probs.map((p) => {
       const on = g.slope >= 20 && probAsp(p, band).includes(asp);
-      return `<div class="av-prob${on ? "" : " off"}">${rose(p)}<div><b>${esc(p.type)}</b><p>${on ? `<b>On this slope:</b> ${esc(ASPECT_NAME[g.asp])}-facing ${inBand(band)}` : g.slope < 20 ? "Gentle ground here, but on the slopes around it" : `On other aspects (${esc(probAsp(p, band).map(aspUp).join(" "))}), not this ${esc(ASPECT_NAME[g.asp])}-facing slope`}</p><p>${p.likelihood ? "Likelihood: " + esc(likely(p.likelihood)) : ""}${p.size ? ` · size ${esc(p.size)}` : ""}</p>${on ? probNotes(p) : ""}</div></div>`;
+      return `<div class="av-prob${on ? "" : " off"}">${rose(p)}<div><b>${esc(p.type)}</b>${g.slope < 20 ? "" : `<p>${on ? `<b>On this slope:</b> ${esc(ASPECT_NAME[g.asp])}-facing ${inBand(band)}` : `On other aspects (${esc(probAsp(p, band).map(aspUp).join(" "))}), not this ${esc(ASPECT_NAME[g.asp])}-facing slope`}</p>`}<p>${p.likelihood ? "Likelihood: " + esc(likely(p.likelihood)) : ""}${p.size ? ` · size ${esc(p.size)}` : ""}</p>${on ? probNotes(p) : ""}</div></div>`;
     }).join("");
     else if ((f.problems || []).length) html += `<p class="sk-note">None of this bulletin's avalanche problems are ${inBand(band)}.</p>`;
     if (f.highlights) html += `<p><strong>${esc(f.highlights)}</strong></p>`;
@@ -4851,7 +4858,7 @@ body:not(.sport-ski) details.legend.sk-key { display: none !important; }
     el.hidden = false;
     el.innerHTML = `<div><button type="button" class="sk-x" data-back-close aria-label="Close">✕</button>${window.tfShareBtn ? window.tfShareBtn(lat, lon, { sport: "ski" }) : ""}<h3>📍 This spot</h3></div>
       <p class="sk-hint">${lat.toFixed(4)}, ${lon.toFixed(4)}</p>
-      <div id="skSpotWhy"></div><div id="skSpotGround"><p class="sk-note">Reading the terrain…</p></div><div id="skSpotAvy"></div><div id="skSpotSnow"></div><div id="skSpotNear"></div><div id="skSpotMin"></div>
+      <div id="skSpotWhy"></div><div id="skSpotGlac"></div><div id="skSpotGround"><p class="sk-note">Reading the terrain…</p></div><div id="skSpotAvy"></div><div id="skSpotSnow"></div><div id="skSpotNear"></div><div id="skSpotMin"></div>
       <div class="sk-acts sk-spotacts"><button type="button" class="sk-act" data-act="safe">Less exposed way here</button><button type="button" class="sk-act" data-act="plan">✎ Plan a tour from here</button>${shown.has("slope") ? "" : `<button type="button" class="sk-act" data-act="slope">Show slope angles</button>`}</div>`;
     el.querySelector(".sk-x").addEventListener("click", closeSpot);
     el.querySelector("[data-act=plan]").addEventListener("click", () => riskThen(() => { closeSpot(); setPlanning(true); planAdd(L.latLng(lat, lon)); }));   // (B4: Cancel leaves the card open)
@@ -4863,6 +4870,9 @@ body:not(.sport-ski) details.legend.sk-key { display: none !important; }
     const fill = (id, html) => { if (live() && $(id)) $(id).innerHTML = html; };
     if (!avy && !example) loadAvy();
     if (!snow && !snowErr) loadSnow();
+    // On a glacier (glaciers.js, guarded: it loads with Skiing's extras): its line as soon as its square is in.
+    const gl = window.tfGlaciers;
+    if (gl && gl.ensure) gl.ensure(lat, lon).then(() => fill("skSpotGlac", gl.spotHtml(lat, lon)), () => {});
     let g;
     try { g = await spotGround(lat, lon); } catch { fill("skSpotGround", `<p class="sk-note">Couldn't read the terrain here (no connection?).</p>`); return; }
     if (!live()) return;
@@ -4899,8 +4909,9 @@ body:not(.sport-ski) details.legend.sk-key { display: none !important; }
   // the same functions, so the native card can never say anything else. ground(lat, lon) reads the terrain once;
   // html(lat, lon, s) writes the parts for the day shown now (again after a new day is picked).
   window.tfSkiAvySpot = {
-    ground: (lat, lon) => spotGround(lat, lon).then((g) => ({ g, cls: spotTerrain(g) })),
-    html: (lat, lon, s) => ({ ground: spotStripeHtml(lat, lon, s.g) + spotGroundHtml(s.g, s.cls), avy: spotAvyHtml(lat, lon, s.g, s.cls) }),
+    // (the glacier's square waits at most 1.2 s: on a weak signal the card comes without its glacier line rather than late)
+    ground: (lat, lon) => Promise.all([spotGround(lat, lon), window.tfGlaciers && window.tfGlaciers.ensure ? Promise.race([window.tfGlaciers.ensure(lat, lon).catch(() => null), new Promise((ok) => setTimeout(ok, 1200))]) : null]).then(([g]) => ({ g, cls: spotTerrain(g) })),
+    html: (lat, lon, s) => ({ ground: spotStripeHtml(lat, lon, s.g) + (window.tfGlaciers && window.tfGlaciers.spotHtml ? window.tfGlaciers.spotHtml(lat, lon) : "") + spotGroundHtml(s.g, s.cls), avy: spotAvyHtml(lat, lon, s.g, s.cls) }),
   };
   // Japan's advisories and volcano levels came in (japan-snow.js): the cards that show them, again.
   window.addEventListener("tf:jp-alerts", () => { if (sport !== "ski") return; if ($("avCard") && !$("avCard").hidden) renderForecast(); fillSpotAvy(); });
@@ -4950,7 +4961,7 @@ body:not(.sport-ski) details.legend.sk-key { display: none !important; }
   // Pins at each club's staging areas; the card lists every club with its latest grooming report when the nightly
   // job could read it (data/grooming.json), or a link to where the club posts it (often Facebook, which can't be read).
   const clubLayer = L.layerGroup();
-  let clubs = null, clubLinks = [], grooming = null, clubOn = null, clubOrder = "", permits = {};
+  let clubs = null, clubLinks = [], grooming = null, clubOn = null, areaOn = null, clubOrder = "", permits = {};
   function loadClubs() {
     if (clubs) return;
     clubs = [];
@@ -4984,8 +4995,8 @@ body:not(.sport-ski) details.legend.sk-key { display: none !important; }
     for (const c of clubs || []) for (const a of c.areas || []) {
       if (a.lat == null) continue;
       // The app's pin with a sled (2026-12-13, all BC clubs' paid staging areas: was a square with a snowflake emoji).
-      const ll = [a.lat, a.lon], o = { title: a.name, tfSub: c.name };
-      const m = window.tfPinDot ? window.tfPinDot(ll, Object.assign(o, { icon: "sled", c: CLUB.color, side: clubOn === c ? 32 : 28, on: clubOn === c }))
+      const ll = [a.lat, a.lon], o = { title: a.name, tfSub: c.name }, on = clubOn === c && (!areaOn || areaOn === a);
+      const m = window.tfPinDot ? window.tfPinDot(ll, Object.assign(o, { icon: "sled", c: CLUB.color, side: on ? 32 : 28, on }))
         : L.circleMarker(ll, Object.assign(o, { radius: 8, color: "#fff", weight: 2, fillColor: CLUB.color, fillOpacity: 1 }));   // pins-ok: only if line-icons.js failed to load
       m.bindTooltip(`${esc(a.name)} · ${esc(c.name)}`);
       m.on("click", (e) => { L.DomEvent.stopPropagation(e); if (plan.on) planAdd(e.latlng); else showClub(c, a); });
@@ -5037,6 +5048,8 @@ body:not(.sport-ski) details.legend.sk-key { display: none !important; }
   // The card keeps the nearest clubs on top as the map moves (only redrawn when the order changes).
   map.on("moveend", () => {
     const card = $("sbCard");
+    // A tapped staging area shows alone only while its pin is on screen: moved away, the club lists all its areas again.
+    if (areaOn && sport === "ski" && !map.getBounds().contains([areaOn.lat, areaOn.lon])) { areaOn = null; drawClubs(); if (card && !card.hidden) renderClubs(); return; }
     // (not while the person has a fold open: the redraw would close it and lose their place)
     if (sport !== "ski" || !shown.has("club") || !clubs || !clubs.length || !card || card.hidden || !card.open || card.querySelector("#sbBody details[open]")) return;
     if (clubKey() !== clubOrder) renderClubs();
@@ -5046,8 +5059,10 @@ body:not(.sport-ski) details.legend.sk-key { display: none !important; }
   if (sbCardEl) sbCardEl.addEventListener("toggle", (e) => { if (e.target === sbCardEl && sbCardEl.open && clubs && clubs.length && clubKey() !== clubOrder) renderClubs(); });
   // alex 2026-12-13, iPhone native 3D at the Brandywine staging area: a tap on the club's pin seemed to do nothing. The
   // card opened inside the sheet left down at the bottom of the screen: the sheet now comes up to it (cardInView).
+  // alex 2026-12-14 (Pemberton, Rutherford pin): the card listed the Hurley too, "It not at the Hurley trail head". A
+  // tap on a staging area's pin shows only that area, with its own pass line where it has one (a.pass, a.buy).
   function showClub(c, a) {
-    clubOn = c;
+    clubOn = c; areaOn = a || null;
     const card = $("sbCard");
     card.open = true;
     renderClubs(); drawClubs();
@@ -5067,7 +5082,7 @@ body:not(.sport-ski) details.legend.sk-key { display: none !important; }
   // closed; alex 2026-12-13: "Is that normal?", a pin north of Pemberton inside the South Creek zone). The closures load
   // once with the card, then it draws again.
   let zonesAsked = false, zonesWait = 0;
-  function zoneLead(c) {
+  function zoneLead(c, areas) {
     const sz = window.tfSledZones;
     // sled-zones.js can come in after the card first draws (the computer check, 2026-12-13): wait for it, then draw again.
     if (!sz || !sz.closedAt) {
@@ -5076,7 +5091,7 @@ body:not(.sport-ski) details.legend.sk-key { display: none !important; }
     }
     if (sz.ready ? !sz.ready() : !sz.data()) { if (!zonesAsked) { zonesAsked = true; (sz.loadAll || sz.load)().then(() => { if (sport === "ski" && !$("sbCard").hidden) renderClubs(); }); } return ""; }
     // One block per club: each staging area inside a zone with the zone's name, each rule and source once (no doubles).
-    const hits = (c.areas || []).filter((a) => a.lat != null).map((a) => [a, sz.closedAt(a.lat, a.lon)]).filter(([, z]) => z.length);
+    const hits = (areas || c.areas || []).filter((a) => a.lat != null).map((a) => [a, sz.closedAt(a.lat, a.lon)]).filter(([, z]) => z.length);
     if (!hits.length) return "";
     const all = hits.flatMap(([, z]) => z);
     return `<p class="sk-wbst closed sb-zone" role="note"><span>${all.some((x) => x.park) ? (all.every((x) => x.park) ? (hits.length > 1 ? "Staging areas inside a park:" : "Staging area inside a park:") : hits.length > 1 ? "Staging areas inside a closure or park:" : "Staging area inside a closure or park:") : hits.length > 1 ? "Staging areas inside a no-snowmobile zone:" : "Staging area inside a no-snowmobile zone:"}</span> <b>${esc(hits.map(([a, z]) => `${a.name} (${z.map((x) => x.n).join(", ")})`).join("; "))}</b><small class="sk-note">${[...new Set(all.map((x) => x.rule))].map((r) => ` <span>${esc(r)}</span>`).join("")}${[...new Set(all.map((x) => x.src))].map((r) => ` <span>Source: ${esc(r)}.</span>`).join("")}</small></p>`;
@@ -5092,6 +5107,8 @@ body:not(.sport-ski) details.legend.sk-key { display: none !important; }
     clubOrder = clubKey();
     const one = (c) => {
       const rep = grooming?.reports?.[c.id], r = c.report || {};
+      const only = clubOn === c && areaOn && (c.areas || []).includes(areaOn) ? areaOn : null, areas = only ? [only] : c.areas || [];
+      const pass = only && only.pass != null ? only.pass : c.pass, buy = only && only.buy ? only.buy : c.buy || [];
       const got = rep && rep.text;
       // Skiing bug hunt 2026-12-10: a club page the nightly job can no longer read (rep.error) kept its old report as if current.
       const status = got
@@ -5099,11 +5116,11 @@ body:not(.sport-ski) details.legend.sk-key { display: none !important; }
         : `<span class="sb-when">${esc(r.note || "The club's grooming updates aren't on a page this site can read: open the link.")}</span>`;
       return `<div class="sb-club${clubOn === c ? " on" : ""}" id="sb-${esc(c.id)}"><b>${esc(c.name)}</b>
         ${c.town ? `<span class="sb-areas">${esc(c.town)}</span>` : ""}
-        ${zoneLead(c)}
-        ${(c.areas || []).map((a) => `<span><a href="#" class="sb-area" data-c="${esc(c.id)}" data-lat="${a.lat}" data-lon="${a.lon}">${esc(a.name)}</a>${a.note ? `: <span>${esc(a.note)}</span>` : ""}${a.approx ? ` <span class="sb-when">(pin placed roughly)</span>` : ""}</span>`).join("")}
+        ${zoneLead(c, areas)}
+        ${areas.map((a) => `<span class="sb-arow"><a href="#" class="sb-area" data-c="${esc(c.id)}" data-lat="${a.lat}" data-lon="${a.lon}">${esc(a.name)}</a>${a.note ? `: <span>${esc(a.note)}</span>` : ""}${a.pass && !only ? ` <span>${esc(a.pass)}</span>` : ""}</span>`).join("")}
         ${status}
-        ${c.pass ? `<span>Trail pass: <span>${esc(c.pass)}</span>${c.passAt && c.passUrl ? ` <span class="sb-when">(${c.passUrl ? link(c.passUrl, c.passSrc || "club's page") : "club's page"}, <span>prices checked ${esc(checked(c.passAt))}</span>)</span>` : ""}</span>` : ""}
-        ${(c.buy || []).length ? `<div class="sb-buy">${c.buy.map((b) => link(b.url, b.label)).join("")}</div>` : ""}
+        ${pass ? `<span>Trail pass: <span>${esc(pass)}</span>${c.passAt && c.passUrl ? ` <span class="sb-when">(${c.passUrl ? link(c.passUrl, c.passSrc || "club's page") : "club's page"}, <span>prices checked ${esc(checked(c.passAt))}</span>)</span>` : ""}</span>` : ""}
+        ${buy.length ? `<div class="sb-buy">${buy.map((b) => link(b.url, b.label)).join("")}</div>` : ""}
         <div class="sb-links">${link(r.url, r.label || "Grooming report")}${(c.maps || []).map((m) => link(m.url, m.label || "Trail map")).join("")}${link(c.web, "Website")}</div></div>`;
     };
     // Outside BC: the province's own trail permit on top (one permit for its whole trail network), BC's clubs folded.
@@ -5412,7 +5429,11 @@ body:not(.sport-ski) details.legend.sk-key { display: none !important; }
           const had = new Map((avy?.areas || []).map((a) => [a.id, a.forecast]));
           for (const a of d.areas || []) {
             const o = had.get(a.id), n = a.forecast;
-            if (o && o.issued && (!n || !n.issued || Date.parse(o.issued) >= Date.parse(n.issued))) a.forecast = o;
+            if (o && o.issued && (!n || !n.issued || Date.parse(o.issued) >= Date.parse(n.issued))) {
+              // The same bulletin, kept in the file from an earlier read (scripts/avy-saved-check.mjs): its read time too.
+              if (n && n.liveAt && !o.liveAt && o.issued === n.issued) o.liveAt = n.liveAt;
+              a.forecast = o;
+            }
           }
           avy = prepAreas(d); avyAt = Date.now(); refreshAvy();
         }, () => {})
@@ -7279,7 +7300,9 @@ body:not(.sport-ski) details.legend.sk-key { display: none !important; }
     const can = Object.entries(canIdx?.tiles || {}).filter(([, t]) => t.box[0] <= box[2] && t.box[2] >= box[0] && t.box[1] <= box[3] && t.box[3] >= box[1]).map(([k]) => k);
     // The whole data/ski.json only while the home regions aren't in squares yet (they come with can, above).
     const whole = Object.keys(canIdx?.tiles || {}).some((k) => k.startsWith(HOME_DIR)) ? [] : ["ski"];
-    const data = [...[...whole, "ski-terrain", "avalanche", "avalanche-reports", "snow-stations", "snowmobile-clubs", "grooming", "sled-zones", "sled-parks", "ski-heat", "rogers-pass", "rogers-status", "freeride-lines", "slackcountry"].map((n) => "data/" + n), ...CAN_DIRS.map((d) => d + "index"), ...can,
+    const data = [...[...whole, "ski-terrain", "avalanche", "avalanche-reports", "snow-stations", "snowmobile-clubs", "grooming", "sled-zones", "sled-parks", "ski-heat", "rogers-pass", "rogers-status", "freeride-lines", "slackcountry"].map((n) => "data/" + n), ...CAN_DIRS.map((d) => d + "index"),
+      // The glaciers of the saved area's squares (glaciers.js, guarded).
+      ...(window.tfGlaciers && window.tfGlaciers.files ? window.tfGlaciers.files(box) : []), ...can,
       // The heatmap's sharp files for the squares in the saved area (only once the heatmap has loaded: it's a switch).
       ...(heat ? heat.squares.filter((t) => t.f && t.box[0] <= box[2] && t.box[2] >= box[0] && t.box[1] <= box[3] && t.box[3] >= box[1]).map((t) => "data/ski-heat/" + t.key) : [])].map((n) => new URL(`${n}.json`, location.href).href);
     return { data, tiles };
@@ -7291,11 +7314,11 @@ body:not(.sport-ski) details.legend.sk-key { display: none !important; }
   // in this order (the order they used to have in index.html), after the page's own scripts, and each one draws
   // itself for the sport that's on when it arrives. Same ?v= as this script, for the same cache rule.
   const jsVer = (document.currentScript && new URL(document.currentScript.src).search) || "";
-  const SPORT_JS = ["crownland", "hunting", "fish-bait", "fish-route", "fishing", "compass", "webcams", "lifts", "uphill", "sled-zones", "rogers", "slackcountry", "freeride", "ski-areas", "helicat", "trip-core", "cabin-trip", "camper", "japanese", "japan-snow", "jp-resorts", "moto", "moto-trip", "moto-day", "hike", "hike-trip", "fishing-trip", "hunting-trip", "bike-trip"];
+  const SPORT_JS = ["crownland", "hunting", "fish-bait", "fish-route", "fishing", "compass", "webcams", "lifts", "uphill", "sled-zones", "glaciers", "rogers", "slackcountry", "freeride", "ski-areas", "helicat", "trip-core", "cabin-trip", "camper", "japanese", "japan-snow", "jp-resorts", "moto", "moto-trip", "moto-day", "hike", "hike-trip", "fishing-trip", "hunting-trip", "bike-trip"];
   const NEEDS = {
     hunt: ["crownland", "hunting", "compass", "trip-core", "hunting-trip"],
     fish: ["crownland", "fish-bait", "fish-route", "fishing", "trip-core", "fishing-trip"],
-    ski: ["webcams", "lifts", "uphill", "sled-zones", "rogers", "slackcountry", "freeride", "ski-areas", "helicat", "trip-core", "cabin-trip", "camper", "japanese", "japan-snow", "jp-resorts"],
+    ski: ["webcams", "lifts", "uphill", "sled-zones", "glaciers", "rogers", "slackcountry", "freeride", "ski-areas", "helicat", "trip-core", "cabin-trip", "camper", "japanese", "japan-snow", "jp-resorts"],
     hike: ["trip-core", "hike", "hike-trip"],
     moto: ["crownland", "hunting", "trip-core", "moto", "moto-trip", "moto-day"],   // Moto's "Can I ride here" reads Hunting's parks and closures (window.tfHunt)
     mtb: ["trip-core", "bike-trip"],   // MTB's own scripts are in index.html; its Bike trips (bike-trip.js) come with it

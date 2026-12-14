@@ -14,6 +14,29 @@ const ON = 150, NEAR = 3000;
 const J = (f) => JSON.parse(fs.readFileSync(path.join(D, f), "utf8"));
 const has = (f) => fs.existsSync(path.join(D, f));
 
+// Each staging area's card is about that trailhead only, in plain words (alex 2026-12-14, Pemberton: the Rutherford pin's
+// card also listed the Hurley FSR, "It not at the Hurley trail head", and "(pin placed roughly)" and "which other sites
+// aren't allowed to read" read like notes for us; "Make sure it the same way at every place"). Fails on:
+// - words about our own pins or what we can't read, anywhere in a club's text;
+// - a club pass that names one of its staging areas but not another, when that other area has no pass line of its own
+//   (a.pass): its pin would show the first area's price.
+const textBad = [];
+const GENERIC = new Set(["staging", "parking", "trailhead", "upper", "lower", "main", "mountain", "creek", "lake", "road", "trail"]);   // wording-ok
+const areaKey = (n) => (String(n).toLowerCase().match(/[a-z]{4,}/g) || []).find((w) => !GENERIC.has(w)) || "";
+for (const c of J("snowmobile-clubs.json").clubs || []) {
+  const txt = JSON.stringify({ ...c, areas: (c.areas || []).map(({ approx, ...a }) => a) });
+  for (const re of [/pin placed/i, /placed roughly/i, /\bpin (?:and trail )?from\b/i, /allowed to read/i]) {
+    if (re.test(txt)) textBad.push(`${c.id}: "${(txt.match(re) || [""])[0]}" in the card's text`);
+  }
+  const areas = c.areas || [];
+  if (areas.length > 1 && c.pass) {
+    const pass = c.pass.toLowerCase(), keys = areas.map((a) => areaKey(a.name));
+    const named = areas.filter((a, i) => keys[i] && pass.includes(keys[i]));
+    if (named.length) for (const [i, a] of areas.entries()) if (!named.includes(a) && a.pass == null && keys[i]) textBad.push(`${c.id}: the pass names ${named.map((x) => x.name).join(", ")} but not "${a.name}", which has no pass line of its own`);
+  }
+}
+if (textBad.length) { console.error(`Sled pins: ${textBad.length} staging area card(s) mix areas or use our own notes:\n  ${textBad.join("\n  ")}`); process.exit(1); }
+
 if (!has("ski.json")) {
   if (process.env.CI) { console.error("Sled pins: data/ski.json is missing (bash scripts/site-data.sh get)"); process.exit(1); }
   console.log("Sled pins: data/ski.json not here (bash scripts/site-data.sh get), not checked");

@@ -382,6 +382,8 @@ const tapMarker = (title) => jsq(`(() => { let hit = null; window.tfLeaflet.each
   const centerTap = async (name) => { L.taps.push({ f: fi, x: null, y: null, name, center: true }); await snap(); };
   const PARKPT = [50.05, -123.1129];
   // Up the trail from the staging area toward 4 Corners and the Brandywine bowls, the alpine at the top of the screen.
+  // The biggest glacier on the Brandywine Mountain side (RGI 6.0, 1.56 km2, 1,569 to 2,158 m): a point inside it.
+  const GLAC = [50.1209, -123.216], GLAC_CAM = { lat: 50.1209, lon: -123.216, zoom: 13.6, bearing: -40 };
   const ROADS = { lat: 50.075, lon: -123.155, zoom: 12.8, bearing: -35 };
   async function alpEnd() {
     // 11. Avalanche risk on (Layers), then the alpine on the 3D map, zoomed out a bit (alex 2026-12-14).
@@ -411,8 +413,17 @@ const tapMarker = (title) => jsq(`(() => { let hit = null; window.tfLeaflet.each
     await move("to_roads", ROADS, 36); await sleep(15000); await snap(); mark("roads"); await hold(8, 500);
     await move("to_zone", { lat: ZONE[0], lon: ZONE[1], zoom: 12.8, bearing: -25 }, 24); await hold(3, 500); mark("zone_at");
     if (process.env.ONLY === "roads") { mark("END"); log("done, frames " + fi); process.exit(0); }
-    await look({ lat: 50.08987, lon: -123.18129, zoom: 14.0, bearing: -60 }); await sleep(12000);
-    await ptap("#tabbar [data-nav=ski]", 3000, "ski_tab2"); mark("avy");
+    // From where step 9 (the Bowl cam) left the camera: the glaciers above the bowls (alex 2026-12-14), then 10 and 11.
+    await look({ lat: 50.08987, lon: -123.18129, zoom: 14.0, bearing: -60 }); await sleep(12000); mark("cam_end"); await hold(3);
+    log("glacier layer on: " + (await jsq(`!!(window.tfSki && window.tfSki.layerOn && window.tfSki.layerOn("glacier"))`, null)));
+    await move("to_glac", GLAC_CAM, 36); await sleep(15000); await snap(); mark("glac"); await hold(8, 500);
+    await centerTap("glac");
+    log("glacier spot: " + (await jsq(`window.tfGlaciers ? window.tfGlaciers.ensure(${GLAC[0]}, ${GLAC[1]}).then(() => (window.tfSkiSpot(${GLAC[0]}, ${GLAC[1]}), !!window.tfGlaciers.at(${GLAC[0]}, ${GLAC[1]}))) : "no tfGlaciers"`, "no answer")));
+    await sleep(4000); await snap();
+    await scrollToEl("#skSpotGlac", 140, 16); await sleep(1500); await snap(); mark("glac_card"); await hold(10); await rectMark("glac_card", "#skSpotGlac");
+    log("glacier card: " + (await TEXT("#skSpotGlac")));
+    await closeAll("spot"); await click("#tabbar [data-nav=map]"); await sleep(2500); await snap(); mark("glac_end"); await hold(2);
+    await ptap("#tabbar [data-nav=ski]", 3000, "ski_tab2"); await scrollToEl("#avCard", 110, 16); mark("avy"); await hold(12);
     await alpEnd();
   }
   // 1. The map at Brandywine, Snowmobile view off (the end of the fly-in).

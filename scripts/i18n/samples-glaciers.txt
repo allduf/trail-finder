@@ -1,0 +1,3 @@
+Glacier outlines: Randolph Glacier Inventory 6.0 (RGI Consortium, 2017), from images of 2004 to 2006. ||| Contours des glaciers : Randolph Glacier Inventory 6.0 (RGI Consortium, 2017), d'après des images de 2004 à 2006.
+Outline: GLIMS Glacier Database (Niigata University outlines), from images of 2019. ||| Contour : GLIMS Glacier Database (Niigata University outlines), d'après des images de 2019.
+From 1,938 m to 2,135 m high. ||| De 1 938 m à 2 135 m d'altitude.

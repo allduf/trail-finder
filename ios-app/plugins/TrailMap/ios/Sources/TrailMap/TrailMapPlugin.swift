@@ -302,6 +302,8 @@ final class TrailMapScreen: UIViewController, MLNMapViewDelegate, UIGestureRecog
         return false
         #endif
     }
+    private var listsObs: NSObjectProtocol?   // WinterTiles.changed (fresh photo lists after the kept ones)
+    deinit { if let o = listsObs { NotificationCenter.default.removeObserver(o) } }
     private var waitWinter = false   // Skiing's Winter asked for but its lists still coming: not ready on Satellite
     // False from the moment a new map style is asked for until it has loaded. Meanwhile MapLibre swaps the old layers
     // out from under their objects, so a feature touching the style then can crash the app (alex's crash 2026-11-21:
@@ -342,12 +344,21 @@ final class TrailMapScreen: UIViewController, MLNMapViewDelegate, UIGestureRecog
         // 3D opens in the flat map's style where it has it (Topo, Map), so the change to 3D shows no other map.
         self.base = threeD ? (ski && b == "winter" ? "winter" : list.contains { $0.key == b } ? b : "sat") : (list.contains { $0.key == b } ? b : "osm")
         super.init(nibName: nil, bundle: nil)
+        // Skiing: the photo lists kept from the last time, read now, so Winter is asked for from the start (WinterTiles
+        // loadQuick: a cold start waited 2-3 s for them over the network, Sentry 2026-12-14).
+        if ski {
+            WinterTiles.shared.loadQuick { _ in }
+            // Fresh lists unlike the kept ones: Winter's style again, so new or moved squares come from their right site.
+            listsObs = NotificationCenter.default.addObserver(forName: WinterTiles.changed, object: nil, queue: .main) { [weak self] _ in
+                guard let self = self, !self.left, self.base == "winter", self.styleReady else { return }
+                self.showStyle()
+            }
+        }
         waitWinter = self.base == "winter" && !WinterTiles.shared.ready
         if threeD { WinterTiles.shared.install() }   // the photo address rewriter (Winter photos, late-summer mountains)
         // Names and dots near the camera stay near their size (NativeNearNames.swift). Before the map is made, as MapLibre
         // compiles its shaders when a map first draws; on the flat map too, where nothing changes (no tilt).
         NativeNearNames.install()
-        if ski { WinterTiles.shared.load { _ in } }   // the lists of photo squares, ready by the time Winter is picked
     }
     required init?(coder: NSCoder) { fatalError("init(coder:) is not used") }
 
@@ -417,6 +428,13 @@ final class TrailMapScreen: UIViewController, MLNMapViewDelegate, UIGestureRecog
             // New ground fills in over a few frames instead of all in one (which can stall a frame while turning).
             map.terrainLoadMode = .balanced
             map.isCenterClampedToGround = true
+            // Fewer, coarser squares far from the camera once the map is tilted past 20° (MapLibre: from 60°, distance
+            // x1; 3 squares round the centre stay at full detail): alex's iPhone froze and was closed zooming in Skiing 3D (build
+            // 348, 2026-12-14 11:59 AM PT), MapLibre comparing each square still loading with every square it holds, on
+            // every frame. Same on Android (TrailMapScreen.java); phone test checks both.
+            map.tileLodPitchThreshold = 20 * .pi / 180
+            map.tileLodMinRadius = 3
+            map.tileLodScale = 1.5
         }
         map.logoView.isHidden = true
         // Low Power Mode: at most 30 frames a second, asked for plainly (2026-11-27: with it on, alex's iPhone drew no
@@ -613,7 +631,7 @@ final class TrailMapScreen: UIViewController, MLNMapViewDelegate, UIGestureRecog
     }
     private func showStyle() {
         guard base == "winter", !WinterTiles.shared.ready else { if base == "winter" { waitWinter = false }; styleReady = false; map.styleURL = styleURL(base); return }
-        WinterTiles.shared.load { [weak self] ok in
+        WinterTiles.shared.loadQuick { [weak self] ok in
             guard let self = self, !self.left, self.base == "winter" else { return }
             self.waitWinter = false
             self.styleReady = false
@@ -1150,7 +1168,7 @@ final class TrailMapScreen: UIViewController, MLNMapViewDelegate, UIGestureRecog
         for f in features where !f.tapLayers.isEmpty {
             if let hit = map.visibleFeatures(in: box, styleLayerIdentifiers: Set(f.tapLayers)).first, f.tapped(hit, screen: self) { return }
         }
-        let layers = Set(["tf-line", "tf-dots"] + dashLayers)
+        let layers = Set(["tf-line", "tf-dots", "tf-air"] + dashLayers)   // tf-air: lifts in the air (NativeAirLifts.swift)
         let named = { (f: MLNFeature) -> Bool in f.attribute(forKey: "i") != nil || !((f.attribute(forKey: "n") as? String) ?? "").isEmpty }
         let found = map.visibleFeatures(in: box, styleLayerIdentifiers: layers).filter(named)
         // Beside every trail and dot: a feature's own card for that spot (a slope's avalanche card, NativeAvalanche).

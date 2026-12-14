@@ -9,7 +9,7 @@
   if (window.tfLayersDefault) return;
   const FIRST = {
     mtb: { base: "osm", on: ["allBtn", "parkBtn"] },
-    ski: { base: "winter", on: ["k=tour", "camsBtn", "k=snowmobile", "k=sledzone", "liftsBtn", "uphillBtn", "slackBtn"] },
+    ski: { base: "winter", on: ["k=tour", "camsBtn", "k=snowmobile", "k=sledzone", "k=glacier", "liftsBtn", "uphillBtn", "slackBtn"] },
     hike: { base: "sat", on: ["satNamesBtn", "layer=trails", "layer=start", "layer=sleep", "layer=see"] },
     fish: { base: "sat", on: ["satNamesBtn", "k=stocked", "k=access", "k=launch", "k=areas"] },
     hunt: { base: "sat", on: ["satNamesBtn", "k=zones", "k=rules", "k=wind"] },

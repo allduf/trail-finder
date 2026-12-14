@@ -23,6 +23,8 @@
 //  - Small screens: iPhone SE size (375 x 667) and a zoomed display (320 x 568): every tab of every sport fits, no
 //    sideways scrolling, no button cut off at the screen's edge (except in rows that scroll sideways on purpose).
 //  - Phone sideways (the website; the apps stay upright): every map button on the screen.
+//  - Newer app build: the iPhone and Android apps tell the phone, on every open and when it comes back, that a newer
+//    build is ready (app-update.js), even behind a first-open screen, and the build numbers are kept up to date.
 //
 // Run: node scripts/conditions-test.mjs   (needs the playwright package and its WebKit, or BROWSER=chromium)
 // Optional: BROWSER (webkit), OUT (conditions-shots), SPORTS (mtb,ski,hunt,fish,moto,hike), ONLY (a comma list of
@@ -100,6 +102,22 @@ async function phone({ opts = {}, net = null, init = null, on = browser } = {}) 
     return local || map ? route.continue().catch(() => {}) : route.abort().catch(() => {});
   });
   await ctx.addInitScript(() => { try { localStorage.setItem("tf:todayAuto", "false"); } catch {} });
+  // What moved the phone's tab bar, and the browser history the app keeps for Back (the last 40): read when a Today card
+  // isn't showing, so a failure says what sent the page away from the card.
+  await ctx.addInitScript(() => {
+    const t0 = performance.now(), log = (window.__tfNavLog = []);
+    const add = (s) => { log.push(`${((performance.now() - t0) / 1000).toFixed(1)} s ${s}`); if (log.length > 40) log.shift(); };
+    const from = () => new Error().stack.split("\n").slice(2, 7).map((s) => s.trim().replace(/^at /, "").replace(/https?:\/\/[^/]+\//, "").replace(/\?[^:]*/, "")).join(" < ");
+    const sa = Element.prototype.setAttribute;
+    Element.prototype.setAttribute = function (n, v) {
+      if (n === "aria-current" && String(v) === "true" && this.dataset && this.dataset.nav && this.getAttribute("aria-current") !== "true") add(`tab ${this.dataset.nav} from ${from()}`);
+      return sa.call(this, n, v);
+    };
+    const ps = history.pushState, bk = history.back;
+    history.pushState = function (...a) { add(`history push ${JSON.stringify(a[0])}`); return ps.apply(this, a); };
+    history.back = function () { add(`history back from ${from()}`); return bk.call(this); };
+    addEventListener("popstate", (e) => add(`popstate ${JSON.stringify(e.state)}`));
+  });
   if (init) await ctx.addInitScript(init);
   const page = await ctx.newPage();
   const errors = [];
@@ -175,6 +193,10 @@ async function stillWaiting(p, sport, ms) {
     if (!left.length) return [];
     await wait(1000);
   } while (Date.now() - t < ms);
+  if (left.includes("the card isn't showing yet")) {
+    const nav = await p.page.evaluate(() => (window.__tfNavLog || []).join("\n      ")).catch(() => "");
+    if (nav) console.log(`    what moved the tab bar (${sport}):\n      ${nav}`);
+  }
   return [...new Set(left)];
 }
 const closeToday = (p) => p.page.keyboard.press("Escape").catch(() => {});
@@ -199,6 +221,7 @@ const TITLES = {
   reopen: "Opened again with no signal", overnight: "Overnight, no signal", location: "Location off", background: "Background and back",
   memory: "3D map memory dropped", dark: "Dark mode", small: "Small screens", sideways: "Phone sideways (website)",
   update: "New version while away (computer)",
+  appbuild: "Newer app build (iPhone and Android)",
 };
 // One overnight run (CONDS.overnight), its phone's clock at that hour of the day, Pacific.
 async function nightAt(hour, when) {
@@ -566,6 +589,30 @@ const CONDS = {
         return low.length ? `text too faint to read: ${low.join(", ")}` : "";
       });
       await closeToday(p);
+      // 2026-12-14: the phone apps' "Tough conditions" check (live data) found the count on Skiing's "Avalanche
+      // weather" line faint in dark mode (white on orange, 2.5). The fixed data here has no weather signs, so the
+      // count never showed: show one as the card draws it and read it.
+      if (sp === "ski") {
+        await step(p, "Skiing: the avalanche weather count readable", async () => {
+          return p.page.evaluate(() => {
+            const pane = document.getElementById("skiPane");
+            if (!pane) return "Skiing's panel is missing";
+            const d = document.createElement("details"); d.className = "av-wxd";
+            d.innerHTML = '<summary>Avalanche weather at 1,900 m<span class="av-wxn">1</span></summary>';
+            pane.prepend(d);
+            try {
+              const s = getComputedStyle(d.querySelector(".av-wxn"));
+              const parse = (c) => { const m = String(c).match(/[\d.]+/g); if (!m) return null; const [r, g, b, a = 1] = m.map(Number); return { r, g, b, a }; };
+              const lum = ({ r, g, b }) => { const f = (v) => { v /= 255; return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; }; return 0.2126 * f(r) + 0.7152 * f(g) + 0.0722 * f(b); };
+              const fg = parse(s.color), bg = parse(s.backgroundColor);
+              if (!fg || !bg || bg.a < 0.6) return `the count has no badge colour of its own (${s.backgroundColor})`;
+              const a = lum(fg), b = lum(bg), k = (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05);
+              // 4.5: small bold-less text (WCAG AA), stricter than the 2.5 the faint check allows everywhere.
+              return k < 4.5 ? `the count "1" is too faint on its badge (${k.toFixed(1)}:1, ${s.color} on ${s.backgroundColor})` : "";
+            } finally { d.remove(); }
+          });
+        });
+      }
       if (sp !== "mtb") {
         await step(p, `${NAMES[sp]}: sport's tab readable`, async () => {
           await p.page.locator(`#tabbar [data-nav=${sp}]`).click({ timeout: 8000 }).catch(() => {});
@@ -603,6 +650,123 @@ const CONDS = {
       }
       await p.ctx.close();
     }
+  },
+  // Newer app build (alex 2026-12-13, with build 322 open while TestFlight showed 332, and no card): app-update.js in
+  // a fake iPhone or Android app shell (window.Capacitor), on a bare page so no other native script runs. The data
+  // files' freshness is checked in the workflows: data/app-build.json must be asked again right after each TestFlight
+  // build, and Android's number saved after each Google Play upload (before 2026-12-13 it sat on 322 for hours after
+  // 332 was out, and Android had no card at all).
+  async appbuild() {
+    const flows = {
+      ios: await readFile(join(root, ".github/workflows/app-build.yml"), "utf8").catch(() => ""),
+      android: await readFile(join(root, ".github/workflows/android-app.yml"), "utf8").catch(() => ""),
+    };
+    const served = { ios: { build: 332, newest: 332 }, android: { build: 391 } };
+    const shell = async (os, have) => {
+      const p = await phone({ net: async (route, u, local) => {
+        if (local && u.pathname === "/shell.html") return route.fulfill({ contentType: "text/html", body:
+          `<!doctype html><html><head><link rel="stylesheet" href="theme.css"></head><body><dialog id="first">First-open screen</dialog>
+          <script>window.Capacitor = { isNativePlatform: () => true, getPlatform: () => ${JSON.stringify(os)}, isPluginAvailable: (n) => n === "App",
+            Plugins: { App: { getInfo: () => Promise.resolve({ build: String(window.__have) }) } } }; window.__have = ${have};</script>
+          <script src="line-icons.js"></script><script src="app-update.js"></script></body></html>` });
+        if (local && /\/data\/(app|android)-build\.json$/.test(u.pathname)) return route.fulfill({ contentType: "application/json", body: JSON.stringify(served[os]) });
+        return local ? route.continue().catch(() => {}) : route.abort().catch(() => {});
+      } });
+      await p.page.clock.install();
+      await p.page.goto(SITE + "shell.html", { waitUntil: "load" });
+      return p;
+    };
+    const card = (p) => p.page.evaluate(() => { const d = document.querySelector("dialog.appupd[open]"); return d ? d.innerText.replace(/\s+/g, " ").trim() : ""; });
+    const tick = async (p, ms) => { await p.page.clock.runFor(ms); await wait(300); };
+    {
+      results.push({ cond, step: "iPhone: asked again right after each TestFlight build", ok: /workflow_run:[\s\S]*?workflows:\s*\["TestFlight Friends"\]/.test(flows.ios), note: /TestFlight Friends/.test(flows.ios) ? "" : "app-build.yml only runs on its timer (GitHub ran it about twice a day): add workflow_run on \"TestFlight Friends\"", shot: "" });
+      results.push({ cond, step: "Android: build number saved after each Google Play upload", ok: /site-data\.sh save[^\n]*data\/android-build\.json/.test(flows.android), note: /android-build\.json/.test(flows.android) ? "" : "android-app.yml never saves data/android-build.json", shot: "" });
+      for (const r of results.slice(-2)) console.log(`${r.ok ? "✓" : "✗"} ${TITLES[cond]}: ${r.step}${r.ok ? "" : "\n    " + r.note}`);
+    }
+    // iPhone on 322, TestFlight has 332: the first-open screen stays up for a minute; the card shows once it's gone.
+    let p = await shell("ios", 322);
+    await step(p, "iPhone: card after a long first-open screen", async () => {
+      await p.page.evaluate(() => document.getElementById("first").showModal());
+      await tick(p, 60_000);
+      if (await card(p)) return "the card showed on top of another popup";
+      await p.page.evaluate(() => document.getElementById("first").close());
+      await tick(p, 4000);
+      const t = await card(p);
+      return /Build 332/.test(t) && /You have build 322/.test(t) && /Open TestFlight/.test(t) ? "" : `no card for build 332 a minute after the first-open screen closed: "${t}"`;
+    });
+    await step(p, "iPhone: line icon, no emoji", async () => {
+      const r = await p.page.evaluate(() => { const d = document.querySelector("dialog.appupd[open]"); return d ? { svg: !!d.querySelector(".au-icon svg"), emoji: /\p{Extended_Pictographic}/u.test(d.textContent) } : null; });
+      return !r ? "no card" : r.emoji ? "an emoji in the card" : r.svg ? "" : "no line icon";
+    });
+    await step(p, "iPhone: Later, then back a few minutes later: quiet", async () => {
+      await p.page.locator("dialog.appupd .au-later").click();
+      await away(p); await tick(p, 5 * 60_000); await back(p); await tick(p, 4000);
+      const t = await card(p);
+      return t ? `the card came back right after Later: "${t}"` : "";
+    });
+    // Later was for 332: a newer build out while the app stays in the background still shows (code review, 12-13).
+    await step(p, "iPhone: after Later, a newer build still shows", async () => {
+      served.ios = { build: 333, newest: 333 };
+      await away(p); await tick(p, 10 * 60_000); await back(p); await tick(p, 4000);
+      const t = await card(p);
+      served.ios = { build: 332, newest: 332 };
+      return /Build 333/.test(t) ? "" : `no card for build 333 after Later on 332: "${t}"`;
+    });
+    await p.ctx.close();
+    // Put away for a moment while the card waits behind a first-open screen: it still shows once back and free.
+    p = await shell("ios", 322);
+    await step(p, "iPhone: put away while waiting, card on return", async () => {
+      await p.page.evaluate(() => document.getElementById("first").showModal());
+      await tick(p, 5000);
+      await away(p); await tick(p, 5000);
+      await p.page.evaluate(() => document.getElementById("first").close());
+      await back(p); await tick(p, 6000);
+      const t = await card(p);
+      return /Build 332/.test(t) ? "" : `the card was lost after the app was put away while it waited: "${t}"`;
+    });
+    await p.ctx.close();
+    // Test runs keep the card away (tf:appUpdateSeen = "99999:...", phone-test, layer-audit, the Real iPhone run).
+    p = await shell("ios", 322);
+    await step(p, "Test runs' switch keeps the card away", async () => {
+      await p.page.evaluate(() => { localStorage.setItem("tf:appUpdateSeen", "99999:" + Date.now()); document.getElementById("first").remove(); });
+      await p.page.evaluate(() => window.tfAppUpdate.check());
+      await tick(p, 4000);
+      const t = await card(p);
+      await p.page.evaluate(() => localStorage.removeItem("tf:appUpdateSeen"));
+      return t ? `the card showed with the test switch on: "${t}"` : "";
+    });
+    await p.ctx.close();
+    // Opened again (a new open of the app): the card shows on every open while the phone is behind.
+    p = await shell("ios", 322);
+    await step(p, "iPhone: shows again on the next open, within 2 s", async () => {
+      await p.page.evaluate(() => document.getElementById("first").remove());
+      await tick(p, 2000);
+      const t = await card(p);
+      return /Build 332/.test(t) ? "" : `no card 2 s after opening: "${t}"`;
+    });
+    await p.ctx.close();
+    // Up to date: nothing shows. Then a new build comes out while the app sits in the background for 10 minutes.
+    p = await shell("ios", 332);
+    await step(p, "iPhone: up to date: no card; new build while away: card on return", async () => {
+      await p.page.evaluate(() => document.getElementById("first").remove());
+      await tick(p, 5000);
+      if (await card(p)) return `a card on the latest build: "${await card(p)}"`;
+      served.ios = { build: 333, newest: 333 };
+      await away(p); await tick(p, 10 * 60_000); await back(p); await tick(p, 4000);
+      const t = await card(p);
+      served.ios = { build: 332, newest: 332 };
+      return /Build 333/.test(t) ? "" : `no card for build 333 after coming back: "${t}"`;
+    });
+    await p.ctx.close();
+    // Android on 389, Google Play has 391.
+    p = await shell("android", 389);
+    await step(p, "Android: card with Google Play", async () => {
+      await p.page.evaluate(() => document.getElementById("first").remove());
+      await tick(p, 2000);
+      const t = await card(p);
+      return /Build 391/.test(t) && /Google Play/.test(t) && !/TestFlight/.test(t) ? "" : `no Google Play card for build 391: "${t}"`;
+    });
+    await p.ctx.close();
   },
   // The website on a phone turned sideways (the apps stay upright, alex 2026-11-27): the computer layout, with every
   // map button on the screen (they wrap into a second column), in each sport.
