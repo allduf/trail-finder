@@ -105,25 +105,36 @@ enum AppHealth {
             let t = [why.exceptionName, why.composedMessage].filter { !$0.isEmpty }.joined(separator: ": ")
             if !t.isEmpty { parts.append(String(t.prefix(80))) }
         } else if let why = c.terminationReason, !why.isEmpty { parts.append(String(why.prefix(80))) }
-        let frames = topFrames(c.callStackTree.jsonRepresentation(), 6)
+        let frames = topFrames(c.callStackTree.jsonRepresentation(), 10)
         if !frames.isEmpty { parts.append(frames.joined(separator: " < ")) }
         return parts.joined(separator: " · ")
     }
     // System libraries a crash usually passes through (abort, a Swift trap, an uncaught exception) before our code.
     private static let SYSTEM = ["libsystem_", "libc++", "libobjc", "libdispatch", "CoreFoundation", "Foundation", "libswiftCore", "libdyld", "dyld", "UIKitCore", "GraphicsServices"]
-    // The crashed thread's first frame, then the next frames that aren't system libraries, innermost first: "MapLibre+0x7a9f0".
+    // The crashed thread's frames, innermost first ("MapLibre+0x7a9f0"): the first frame; in each run of frames from one
+    // library that isn't a system one, its first three and its last (where that library was entered); and the first frame
+    // of every library after a change, system ones too, so the record shows what started the work (QuartzCore: the screen's
+    // frame clock; FrontBoardServices: iOS moving the app on or off screen). alex's iPhone, 2026-12-14 8:31 PM: a watchdog
+    // with six frames inside MapLibre's drawing and nothing about who asked it to draw.
     private static func topFrames(_ json: Data, _ n: Int) -> [String] {
         guard let o = try? JSONSerialization.jsonObject(with: json) as? [String: Any],
               let stacks = o["callStacks"] as? [[String: Any]] else { return [] }
         let st = stacks.first { ($0["threadAttributed"] as? Bool) == true } ?? stacks.first
-        var frame = (st?["callStackRootFrames"] as? [[String: Any]])?.first, out: [String] = []
-        var depth = 0
-        while let f = frame, out.count < n, depth < 200 {
-            let bin = (f["binaryName"] as? String) ?? "?"
-            let off = (f["offsetIntoBinaryTextSegment"] as? NSNumber)?.uint64Value ?? 0
-            if depth == 0 || !SYSTEM.contains(where: { bin.hasPrefix($0) }) { out.append("\(bin)+0x\(String(off, radix: 16))") }
+        var frame = (st?["callStackRootFrames"] as? [[String: Any]])?.first, all: [(String, UInt64)] = []
+        while let f = frame, all.count < 200 {
+            all.append(((f["binaryName"] as? String) ?? "?", (f["offsetIntoBinaryTextSegment"] as? NSNumber)?.uint64Value ?? 0))
             frame = (f["subFrames"] as? [[String: Any]])?.first
-            depth += 1
+        }
+        return pick(all, n).map { "\($0.0)+0x\(String($0.1, radix: 16))" }
+    }
+    static func pick(_ all: [(String, UInt64)], _ n: Int) -> [(String, UInt64)] {
+        var out: [(String, UInt64)] = [], run = 0
+        for (i, f) in all.enumerated() where out.count < n {
+            let system = SYSTEM.contains { f.0.hasPrefix($0) }
+            let changed = i == 0 || all[i - 1].0 != f.0
+            run = changed ? 0 : run + 1
+            let lastOfRun = i + 1 == all.count || all[i + 1].0 != f.0
+            if changed || (!system && (run < 3 || lastOfRun)) { out.append(f) }
         }
         return out
     }
