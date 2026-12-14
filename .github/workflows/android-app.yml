@@ -280,6 +280,8 @@ jobs:
     needs: slot
     if: github.event_name != 'pull_request' && !inputs.deep && !inputs.lag
     runs-on: ubuntu-latest
+    outputs:
+      played: ${{ steps.play.outputs.ok }}
     timeout-minutes: 30
     defaults:
       run:
@@ -390,3 +392,27 @@ jobs:
           whatsNewDirectory: ${{ runner.temp }}/whatsnew
           track: alpha
           status: completed
+
+  # The app's "New version" card (app-update.js) reads data/android-build.json to tell Android testers on an older build
+  # (alex 2026-12-13: "The app should notify the user when they are not using the latest build"): saved to the
+  # site-data branch and the website published once Google Play took the build. Its own job, so only these few lines
+  # get a token that can write (the build's Gradle and npm steps keep read-only).
+  play-number:
+    needs: play-build
+    if: needs.play-build.outputs.played == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write   # data/android-build.json on the site-data branch
+      actions: write    # start the website publish
+    steps:
+      - uses: actions/checkout@v4
+      - name: Tell the app about this build
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BUILD: ${{ github.run_number }}
+        run: |
+          printf '{\n  "about": "Written by android-app.yml when a build is sent to the Google Play closed test (do not edit). app-update.js tells Android testers on an older build.",\n  "build": %s\n}\n' "$BUILD" > data/android-build.json
+          out=$(bash scripts/site-data.sh save "Android build number" data/android-build.json)
+          echo "$out"
+          if ! echo "$out" | grep -q "No changes"; then gh workflow run pages.yml --ref main; fi

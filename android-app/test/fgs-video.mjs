@@ -104,7 +104,7 @@ async function move(seconds) {
   await connect();
   await js(`(() => { const b = [...document.querySelectorAll("button")].find((x) => /^\\s*I agree\\s*$/.test(x.textContent) && x.offsetParent); if (b) b.click(); })()`);
   await js(`document.querySelectorAll("dialog[open]").forEach((d) => d.close())`);
-  await js(`try { localStorage.removeItem("tf:lockTip"); } catch {}`);   // the "you can lock your phone" tip shows in the video
+  await js(`try { localStorage.removeItem("tf:lockTip"); localStorage.setItem("tf:appUpdateSeen", "99999:" + Date.now()); } catch {}`);   // the "you can lock your phone" tip shows in the video; no new-build card
   try { adb("shell am broadcast -a android.intent.action.CLOSE_SYSTEM_DIALOGS"); } catch {}
   await move(4);
 

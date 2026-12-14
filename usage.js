@@ -148,8 +148,8 @@
   // signed-in person's email): an email, a phone number or a map point in any event becomes a plain word. The same
   // rule runs on the server (supabase/usage-scrub.sql) for copies of this script still cached on phones. Error
   // messages keep their numbers (times, sizes, versions), only emails go. Long text is cut first, so this stays quick.
-  const scrub = (t, all = true) => {
-    t = String(t).slice(0, 400).replace(/[\w.%+#-]+@[\w#-]+(?:\.[\w#-]+)+/g, "[email]");
+  const scrub = (t, all = true, max = 400) => {
+    t = String(t).slice(0, max).replace(/[\w.%+#-]+@[\w#-]+(?:\.[\w#-]+)+/g, "[email]");
     return !all ? t : t.replace(/-?\d{1,3}\.\d{3,}\s*[,; ]\s*-?\d{1,3}\.\d{3,}/g, "[point]")
       .replace(/-?\b\d{1,3}\.\d{4,}\b/g, "[point]")
       .replace(/\+?\d(?:[\s().-]*\d){8,14}/g, "[phone]");
@@ -348,7 +348,7 @@
       // page show it. iOS can hand them over a few seconds after opening: asked again 20 s later.
       const diags = (h) => (h && Array.isArray(h.diags) ? h.diags : []).forEach((d) => {
         // Cleaned whole before it is cut, so nothing personal can hide across a cut.
-        const t = scrub(String((d && d.text) || "crash").replace(/\s+/g, " "), true).slice(0, 300), n = Math.ceil(t.length / 100);
+        const t = scrub(String((d && d.text) || "crash").replace(/\s+/g, " "), true, 500).slice(0, 500), n = Math.ceil(t.length / 100);
         // With the site version that crashed (PREV_VER), not the one running now.
         for (let i = 0; i < n; i++) add("error", `Crash details${n > 1 ? ` ${i + 1}/${n}` : ""}: ${t.slice(i * 100, i * 100 + 100)}`, PREV_VER);
       });
