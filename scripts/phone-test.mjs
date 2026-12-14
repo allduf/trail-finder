@@ -3280,18 +3280,30 @@ async function sportRun(sport, dev) {
           // 2026-12-13 (alex): Mount Sproatt's provincial trail fee, with Recreation Sites and Trails BC as its source.
           const sp = ((document.getElementById("sb-sproatt") || {}).textContent || "").replace(/\s+/g, " ");
           // 2026-12-13 (alex "Yes"): outside BC the card leads with that province's trail permit, BC's clubs folded.
-          window.tfLeaflet.setView([46.09, -64.78], 10, { animate: false });
-          const card = document.getElementById("sbCard"); card.open = false; await W(50); card.open = true;
-          for (let i = 0; i < 20 && !document.getElementById("sb-permit-nb"); i++) await W(150);
+          const card = document.getElementById("sbCard");
+          // Moncton, Saint John and Seattle: up to 3 s each for the card to draw again under the map. CI runs showed the
+          // card still on the last place (Moncton: first block sb-btsc; Saint John ""), so the map is put back on the
+          // place if something else moved it, and the place where it ended up is reported.
+          const ctr = () => { const c = window.tfLeaflet.getCenter(); return `${c.lat.toFixed(2)},${c.lng.toFixed(2)}`; };
+          const permitAt = async (ll, want) => {
+            let id = "";
+            for (let i = 0; i < 30; i++) {
+              const c = window.tfLeaflet.getCenter();
+              if (i % 5 === 0 || Math.abs(c.lat - ll[0]) > 0.05 || Math.abs(c.lng - ll[1]) > 0.05) { window.tfLeaflet.setView(ll, 10, { animate: false }); card.open = false; await W(50); card.open = true; }
+              await W(100); id = (document.querySelector("#sbBody .sb-permit") || {}).id || "";
+              if (id === want && i >= 2) break;
+            }
+            return id;
+          };
+          await permitAt([46.09, -64.78], "sb-permit-nb"); const monAt = ctr();
           const nb = ((document.getElementById("sb-permit-nb") || {}).textContent || "").replace(/\s+/g, " "), first = (document.querySelector("#sbBody > *") || {}).id || "";
           // Saint John is New Brunswick (it came out as Nova Scotia), and the US has no Canadian permit (Seattle showed one).
-          const permitAt = async (ll) => { window.tfLeaflet.setView(ll, 10, { animate: false }); card.open = false; await W(50); card.open = true; await W(300); return ((document.querySelector("#sbBody .sb-permit") || {}).id || ""); };
-          const sj = await permitAt([45.27, -66.06]), sea = await permitAt([47.6, -122.3]);
+          const sj = await permitAt([45.27, -66.06], "sb-permit-nb"), sjAt = ctr(), sea = await permitAt([47.6, -122.3], "");
           if (el) window.tfLeaflet.setView([46.09, -64.78], 10, { animate: false });
-          return el ? { text: el.textContent, buy: el.querySelectorAll(".sb-buy a").length, pins, old, sp, nb, first, sj, sea } : { text: "", buy: 0, pins, old, sp, nb, first, sj, sea };
+          return el ? { text: el.textContent, buy: el.querySelectorAll(".sb-buy a").length, pins, old, sp, nb, first, sj, sea, monAt, sjAt } : { text: "", buy: 0, pins, old, sp, nb, first, sj, sea, monAt, sjAt };
         });
-        if (t.first !== "sb-permit-nb" || !/Seasonal \$330/.test(t.nb) || !/\(Snowmobile NB's page, prices checked/.test(t.nb)) throw new Error(`Moncton: first block ${t.first}, permit reads: ${t.nb.slice(0, 200)}`);
-        if (t.sj !== "sb-permit-nb" || t.sea) throw new Error(`permit under the map: Saint John "${t.sj}" (New Brunswick expected), Seattle "${t.sea}" (none expected)`);
+        if (t.first !== "sb-permit-nb" || !/Seasonal \$330/.test(t.nb) || !/\(Snowmobile NB's page, prices checked/.test(t.nb)) throw new Error(`Moncton (map at ${t.monAt}): first block ${t.first}, permit reads: ${t.nb.slice(0, 200)}`);
+        if (t.sj !== "sb-permit-nb" || t.sea) throw new Error(`permit under the map: Saint John "${t.sj}" (map at ${t.sjAt}; New Brunswick expected), Seattle "${t.sea}" (none expected)`);
         if (!/\$30 per snowmobile/.test(t.sp) || !/\(Recreation Sites and Trails BC, prices checked/.test(t.sp)) throw new Error(`Mount Sproatt's card reads: ${t.sp.slice(0, 240)}`);
         if (t.pins < 20 || t.old) throw new Error(`club staging pins: ${t.pins} sled pins (20 or more expected), ${t.old} old snowflake squares`);
         const s = t.text.replace(/\s+/g, " ");
