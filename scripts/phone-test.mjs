@@ -4356,6 +4356,44 @@ async function storeNoPauseCheck() {
   results.push({ sport: "app", step: "Leaving the app never waits on the map store", ok: !problems.length, note: problems.join(" · "), shot: "" });
   console.log(`${problems.length ? "✗" : "✓"} App builds: leaving the app never waits on the map store${problems.length ? "\n    " + problems.join("\n    ") : ""}`);
 }
+// alex's iPhone, build 348, 2026-12-14 9:31 AM PT (and 12-13 8:31 PM): Skiing native 3D froze and iOS closed the app
+// (scene-update watchdog), main thread in MapLibre's TilePyramid::update, in the loop that looks through all of a layer's
+// tiles for a stand-in. MapLibre runs it on every frame for each raster tile that isn't drawn, and a tile that came back
+// "not found" is never drawn: every empty Winter photo square (and every painted ground tile with nothing on it) cost a
+// search on every frame. "No picture here" is now a 1x1 see-through PNG answered on the phone (EmptyTile /
+// TileRewriter.EMPTY), on the iPhone and Android. Fails without the fix (none.webp "not found", 404 answers).
+async function emptyTileCheck() {
+  const problems = [], iosDir = join(root, APP_DIRS.ios), andDir = join(root, APP_DIRS.android);
+  const strip = (t) => t.replace(/(^|[^:])\/\/.*$/gm, "$1");   // comments, not the // of an address
+  const read = async (d, f) => strip(await readFile(join(d, f), "utf8").catch(() => ""));
+  const isEmptyPng = (b64) => {
+    const b = Buffer.from(b64 || "", "base64");
+    return b.length > 33 && b.subarray(1, 4).toString() === "PNG" && b.readUInt32BE(16) === 1 && b.readUInt32BE(20) === 1 && b[25] === 6;
+  };
+  for (const [dir, ext, os] of [[iosDir, ".swift", "iPhone"], [andDir, ".java", "Android"]]) {
+    for (const f of (await readdir(dir)).filter((f) => f.endsWith(ext))) {
+      const t = await read(dir, f);
+      if (/none\.webp/.test(t)) problems.push(`${os} ${f}: a missing photo goes to none.webp ("not found"): use the see-through tile`);
+      if (/statusCode:\s*[^,]*\b404\b|\.code\(\s*404\s*\)/.test(t)) problems.push(`${os} ${f}: a tile answered "not found" (404): answer the see-through tile, MapLibre searches for a stand-in on every frame otherwise`);
+    }
+  }
+  const ground = await read(iosDir, "NativeGround.swift"), winter = await read(iosDir, "WinterTiles.swift"), rw = await read(iosDir, "TileRewriter.swift");
+  if (!isEmptyPng((ground.match(/static let png = Data\(base64Encoded: "([^"]+)"\)/) || [])[1])) problems.push("iPhone EmptyTile.png is not a 1x1 see-through PNG (NativeGround.swift)");
+  if (!/h == EmptyTile\.host/.test(ground) || !/host == EmptyTile\.host\s*\{\s*deliver\(NSNull\(\)\)/.test(ground)) problems.push("iPhone GroundTileProtocol no longer answers EmptyTile's address on the phone (NativeGround.swift)");
+  if (!/client\?\.urlProtocol\(self, didLoad: data\.map \{ \$0 as Data \} \?\? EmptyTile\.png\)/.test(ground)) problems.push("iPhone ground tiles with nothing on them no longer answer the see-through tile (NativeGround.swift)");
+  if (!/static let none = EmptyTile\.url/.test(winter)) problems.push("iPhone Winter photos: a missing square no longer goes to EmptyTile (WinterTiles.swift)");
+  if (!/GroundTiles\.shared\.start\(\)/.test(rw)) problems.push("iPhone TileRewriter no longer makes sure the session that answers EmptyTile is in use (TileRewriter.swift)");
+  const arw = await read(andDir, "TileRewriter.java"), ag = await read(andDir, "NativeGround.java");
+  if (!isEmptyPng((arw.match(/EMPTY = android\.util\.Base64\.decode\(\s*"([^"]+)"/) || [])[1])) problems.push("Android TileRewriter.EMPTY is not a 1x1 see-through PNG");
+  // Fable review 2026-12-14: a rewrite to the see-through address then chain.proceed() went out to the network (the
+  // interceptor isn't asked again): the Winter host's "no photo" must be answered before chain.proceed.
+  const nullAt = arw.search(/if \(u == null && WinterTiles\.HOST\.equals\(r\.url\(\)\.host\(\)\)\) return png\(chain, null, false\);/), proceedAt = arw.indexOf("chain.proceed(");
+  if (nullAt < 0 || proceedAt < nullAt) problems.push("Android TileRewriter: a Winter square with no photo is no longer answered on the phone before the request goes out");
+  if (/WinterTiles\.NONE/.test(arw)) problems.push("Android TileRewriter sends a missing photo out to the network (WinterTiles.NONE)");
+  if (!/return TileRewriter\.png\(chain, png, keep\)/.test(ag)) problems.push("Android ground tiles with nothing on them no longer answer the see-through tile (NativeGround.java)");
+  results.push({ sport: "app", step: "A missing map picture never makes 3D search on every frame", ok: !problems.length, note: problems.join(" · "), shot: "" });
+  console.log(`${problems.length ? "✗" : "✓"} App builds: a missing map picture is a see-through tile, never "not found"${problems.length ? "\n    " + problems.join("\n    ") : ""}`);
+}
 // alex's ski day at Whistler, 2026-12-05: the ride lost 101 min. The iPhone app (build 274) stopped in his pocket at about
 // 11:25 AM when the phone lost signal: the native map's "no signal" ground gave the hill shading one colour where this
 // MapLibre wants a list (NativeOffline.swift), and with the app closed nothing recorded until he opened it at 1:06 PM.
@@ -6636,6 +6674,7 @@ await rideMapCheck().catch((e) => results.push({ sport: "app", step: "A saved ri
 await findsCheck().catch((e) => results.push({ sport: "app", step: "Possible new trails check works when Overpass is busy", ok: false, note: String(e.message || e).slice(0, 200), shot: "" }));
 await alertsBoxCheck().catch((e) => results.push({ sport: "app", step: "Notifications: each sport counts its own, a new trail opens in Mountain biking", ok: false, note: String(e.message || e).slice(0, 200), shot: "" }));
 await storeNoPauseCheck().catch((e) => results.push({ sport: "app", step: "Leaving the app never waits on the map store", ok: false, note: String(e.message || e).slice(0, 200), shot: "" }));
+await emptyTileCheck().catch((e) => results.push({ sport: "app", step: "A missing map picture never makes 3D search on every frame", ok: false, note: String(e.message || e).slice(0, 200), shot: "" }));
 await rideSurvivesCheck().catch((e) => results.push({ sport: "app", step: "A ride keeps recording if the app closes (no-signal map crash)", ok: false, note: String(e.message || e).slice(0, 200), shot: "" }));
 await usagePrivateCheck().catch((e) => results.push({ sport: "app", step: "Usage holds nothing personal", ok: false, note: String(e.message || e).slice(0, 200), shot: "" }));
 await sentryPrivateCheck().catch((e) => results.push({ sport: "app", step: "Crash reports (Sentry) only after Share, nothing personal", ok: false, note: String(e.message || e).slice(0, 200), shot: "" }));
