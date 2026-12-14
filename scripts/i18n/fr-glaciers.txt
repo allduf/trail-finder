@@ -1,0 +1,14 @@
+# Skiing: Glaciers layer, This spot and route cards (glaciers.js, 2026-12-14)
+Glaciers ||| Glaciers
+Where glaciers are, from glacier inventories (Randolph Glacier Inventory in Canada, GLIMS in Japan): crevasses are possible on any glacier. The outlines are from older images, so edges can be off ||| L'emplacement des glaciers, selon les inventaires de glaciers (Randolph Glacier Inventory au Canada, GLIMS au Japon) : des crevasses sont possibles sur tout glacier. Les contours viennent d'images plus anciennes, alors les limites peuvent être décalées
+Glacier: crevasses possible ||| Glacier : crevasses possibles
+On a glacier: crevasses possible ||| Sur un glacier : crevasses possibles
+Crosses a glacier: crevasses possible ||| Traverse un glacier : crevasses possibles
+Goes onto a glacier: crevasses possible ||| Passe sur un glacier : crevasses possibles
+Crevasses can be hidden under snow, and the snow over them can be thin. ||| Des crevasses peuvent être cachées sous la neige, et la neige qui les recouvre peut être mince.
+Glaciers have changed since: the edge can be off by tens of metres or more. ||| Les glaciers ont changé depuis : la limite peut être décalée de dizaines de mètres ou plus.
+No agency publishes a crevasse rating. Recent trip reports can mention crevasses. ||| Aucun organisme ne publie de cote pour les crevasses. Les comptes rendus de sortie récents peuvent en mentionner.
+Mountain Conditions Report (ACMG) ||| Mountain Conditions Report (AGMC)
+Avalanche Canada riders' reports ||| Rapports des usagers d'Avalanche Canada
+Glacier data ||| Données sur les glaciers
+Skiing: a new Glaciers layer shows where glaciers are in Canada and Japan, with "crevasses possible" on This spot and on tours and snowmobile trails that cross one, each with its source and the year of its images. ||| Ski : une nouvelle couche Glaciers montre où sont les glaciers au Canada et au Japon, avec « crevasses possibles » dans Cet endroit et sur les sorties et sentiers de motoneige qui en traversent un, chacun avec sa source et l'année de ses images.
