@@ -49,6 +49,8 @@ jobs:
         run: node scripts/sled-pins-check.mjs
       - name: Trip planner light reads the chart as Avalanche Canada's does (scripts/avy-chart-test.mjs)
         run: node scripts/avy-chart-test.mjs
+      - name: The saved avalanche copy is never replaced by a partial one (scripts/avy-saved-check-test.mjs)
+        run: node scripts/avy-saved-check-test.mjs
       - name: Japan avalanche bulletins read as the Japan Avalanche Network wrote them (scripts/jan-test.mjs)
         run: node scripts/jan-test.mjs
       - name: Crash alert on alex's phone reads in plain words (scripts/alert-words-test.mjs)
