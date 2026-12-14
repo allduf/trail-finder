@@ -3299,9 +3299,22 @@ async function sportRun(sport, dev) {
           const nb = ((document.getElementById("sb-permit-nb") || {}).textContent || "").replace(/\s+/g, " "), first = (document.querySelector("#sbBody > *") || {}).id || "";
           // Saint John is New Brunswick (it came out as Nova Scotia), and the US has no Canadian permit (Seattle showed one).
           const sj = await permitAt([45.27, -66.06], "sb-permit-nb"), sjAt = ctr(), sea = await permitAt([47.6, -122.3], "");
+          // alex 2026-12-14 (Pemberton): the Rutherford pin's card also listed the Hurley FSR ("It not at the Hurley trail
+          // head"), with "(pin placed roughly)" and "which other sites aren't allowed to read". A staging area's pin shows
+          // that area only, with its own pass line, in every club.
+          window.tfLeaflet.setView([50.4, -122.95], 10, { animate: false }); await W(300);
+          const tapArea = async (re) => { let m = null; window.tfLeaflet.eachLayer((l) => { if (!m && l.options && l.options.pinIcon === "sled" && re.test(l.options.title || "")) m = l; });
+            if (!m) return "no pin"; m.fire("click", { latlng: m.getLatLng() }); let s = ""; for (let i = 0; i < 20; i++) { await W(100); s = ((document.getElementById("sb-pvsc") || {}).textContent || "").replace(/\s+/g, " "); if (s) break; } return s; };
+          const ruth = await tapArea(/^Rutherford/), hur = await tapArea(/^Hurley FSR to/);
+          // (moved away from the tapped pin, the club lists all its areas again)
+          window.tfLeaflet.setView([49.9, -119.4], 10, { animate: false }); await W(400);
+          const away = ((document.getElementById("sb-pvsc") || {}).textContent || "").replace(/\s+/g, " "), back = /Rutherford trail/.test(away) && /Hurley FSR to/.test(away);
           if (el) window.tfLeaflet.setView([46.09, -64.78], 10, { animate: false });
-          return el ? { text: el.textContent, buy: el.querySelectorAll(".sb-buy a").length, pins, old, sp, nb, first, sj, sea, monAt, sjAt } : { text: "", buy: 0, pins, old, sp, nb, first, sj, sea, monAt, sjAt };
+          return el ? { text: el.textContent, buy: el.querySelectorAll(".sb-buy a").length, pins, old, sp, nb, first, sj, sea, ruth, hur, back, monAt, sjAt } : { text: "", buy: 0, pins, old, sp, nb, first, sj, sea, ruth, hur, back, monAt, sjAt };
         });
+        if (!/Rutherford/.test(t.ruth) || /Hurley|roughly|allowed to read/.test(t.ruth)) throw new Error(`Rutherford pin's card: ${t.ruth.slice(0, 300)}`);
+        if (!/Hurley/.test(t.hur) || /Rutherford|roughly|allowed to read|Buy a/.test(t.hur) || !/no trail fee for the Hurley/.test(t.hur)) throw new Error(`Hurley pin's card: ${t.hur.slice(0, 300)}`);
+        if (!t.back) throw new Error("moved away from the Hurley pin, the Pemberton club still shows the Hurley only");
         if (t.first !== "sb-permit-nb" || !/Seasonal \$330/.test(t.nb) || !/\(Snowmobile NB's page, prices checked/.test(t.nb)) throw new Error(`Moncton (map at ${t.monAt}): first block ${t.first}, permit reads: ${t.nb.slice(0, 200)}`);
         if (t.sj !== "sb-permit-nb" || t.sea) throw new Error(`permit under the map: Saint John "${t.sj}" (map at ${t.sjAt}; New Brunswick expected), Seattle "${t.sea}" (none expected)`);
         if (!/\$30 per snowmobile/.test(t.sp) || !/\(Recreation Sites and Trails BC, prices checked/.test(t.sp)) throw new Error(`Mount Sproatt's card reads: ${t.sp.slice(0, 240)}`);
