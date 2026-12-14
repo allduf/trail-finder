@@ -569,6 +569,30 @@ const CONDS = {
         return low.length ? `text too faint to read: ${low.join(", ")}` : "";
       });
       await closeToday(p);
+      // 2026-12-14: the phone apps' "Tough conditions" check (live data) found the count on Skiing's "Avalanche
+      // weather" line faint in dark mode (white on orange, 2.5). The fixed data here has no weather signs, so the
+      // count never showed: show one as the card draws it and read it.
+      if (sp === "ski") {
+        await step(p, "Skiing: the avalanche weather count readable", async () => {
+          return p.page.evaluate(() => {
+            const pane = document.getElementById("skiPane");
+            if (!pane) return "Skiing's panel is missing";
+            const d = document.createElement("details"); d.className = "av-wxd";
+            d.innerHTML = '<summary>Avalanche weather at 1,900 m<span class="av-wxn">1</span></summary>';
+            pane.prepend(d);
+            try {
+              const s = getComputedStyle(d.querySelector(".av-wxn"));
+              const parse = (c) => { const m = String(c).match(/[\d.]+/g); if (!m) return null; const [r, g, b, a = 1] = m.map(Number); return { r, g, b, a }; };
+              const lum = ({ r, g, b }) => { const f = (v) => { v /= 255; return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; }; return 0.2126 * f(r) + 0.7152 * f(g) + 0.0722 * f(b); };
+              const fg = parse(s.color), bg = parse(s.backgroundColor);
+              if (!fg || !bg || bg.a < 0.6) return `the count has no badge colour of its own (${s.backgroundColor})`;
+              const a = lum(fg), b = lum(bg), k = (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05);
+              // 4.5: small bold-less text (WCAG AA), stricter than the 2.5 the faint check allows everywhere.
+              return k < 4.5 ? `the count "1" is too faint on its badge (${k.toFixed(1)}:1, ${s.color} on ${s.backgroundColor})` : "";
+            } finally { d.remove(); }
+          });
+        });
+      }
       if (sp !== "mtb") {
         await step(p, `${NAMES[sp]}: sport's tab readable`, async () => {
           await p.page.locator(`#tabbar [data-nav=${sp}]`).click({ timeout: 8000 }).catch(() => {});
