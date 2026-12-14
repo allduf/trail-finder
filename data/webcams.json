@@ -1591,6 +1591,20 @@
    "season": "Runs in winter; the club turns it off in summer."
   },
   {
+   "id": "pmsc-cb-lookout",
+   "owner": "pmsc",
+   "resort": "Brandywine",
+   "kind": "backcountry",
+   "name": "CB Lookout",
+   "view": "The club's lookout camera on the Chocolate Bowl (CB) trails, about 1,310 m. New pictures in daylight",
+   "lat": 50.09471,
+   "lon": -123.21928,
+   "ele": 1312,
+   "where": "CB Lookout on the Chocolate Bowl trails, Powder Mountain Snowmobile Club (spot from a club member)",
+   "feed": "pmsc:CB2",
+   "season": "Runs in winter; the club turns it off in summer."
+  },
+  {
    "id": "pmsc-parking-lot",
    "owner": "pmsc",
    "resort": "Brandywine",
