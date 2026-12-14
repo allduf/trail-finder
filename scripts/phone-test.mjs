@@ -4159,19 +4159,19 @@ async function lateCrashCheck() {
   // records (AppHealth diags: MetricKit on iPhone, exit reasons on Android); each must reach the usage queue as
   // "Crash details" error lines of at most 120 characters, the long one in parts.
   {
-    // Ten frames (alex 2026-12-14 8:31 PM: six MapLibre frames left out who asked MapLibre to draw), so up to 400 characters.
-    const long = "EXC_CRASH SIGKILL · <RBSTerminateContext| domain:10 code:0x8BADF00D explanation:scene-update watchdo · " + Array.from({ length: 10 }, (_, i) => `${i < 4 ? "MapLibre" : "FrontBoardServices"}+0x${(0x2a4eb0 + i).toString(16)}`).join(" < ");
+    // Ten frames (alex 2026-12-14 8:31 PM: six MapLibre frames left out who asked MapLibre to draw), so up to 500 characters.
+    const long = "EXC_CRASH SIGKILL · <RBSTerminateContext| domain:10 code:0x8BADF00D explanation:scene-update watchdo · " + Array.from({ length: 10 }, (_, i) => `${i < 4 ? "MapLibre" : "FrontBoardServices"}+0x${(0x2a4eb0 + i).toString(16)}`).join(" < ") + " < UIKitCore+0x1a3c30aa4 < App+0x1025983dc < dyld+0x19f8ac524";
     const q = await run(120e3, { started: now - 1000, warnings: 0, lastWarning: 0, freeAtWarning: 0, lastCrash: now - 125e3, diags: [{ at: now - 125e3, text: long }] }, true);
     const lines = [...q.matchAll(/"k":"error","w":"(Crash details[^"]*)"/g)].map((m) => m[1]);
     if (!lines.length) problems.push("the phone's own crash record (health().diags) isn't sent");
     else if (lines.some((l) => l.length > 120)) problems.push("a crash details line is longer than the 120 characters the server keeps");
-    else if (lines.map((l) => l.replace(/^Crash details(?: \d+\/\d+)?: /, "")).join("") !== long.slice(0, 400)) problems.push(`the crash details parts don't add up to the record: ${lines.join(" | ")}`);
+    else if (lines.map((l) => l.replace(/^Crash details(?: \d+\/\d+)?: /, "")).join("") !== long.slice(0, 500)) problems.push(`the crash details parts don't add up to the record: ${lines.join(" | ")}`);
     // The iPhone's record keeps the frame where each library starts (QuartzCore's frame clock, FrontBoardServices moving
     // the app on or off screen), not only the first frames inside MapLibre, and up to ten of them.
     const ah = (await readFile(join(root, APP_DIRS.ios, "AppHealth.swift"), "utf8").catch(() => "")).replace(/\/\/[^\n]*/g, "");
     const pickBody = (ah.match(/static func pick\([\s\S]*?\n {4}\}/) || [""])[0];
     if (!/topFrames\(c\.callStackTree\.jsonRepresentation\(\),\s*10\)/.test(ah)) problems.push("the iPhone crash record no longer keeps ten frames");
-    if (!/let changed = i == 0 \|\| all\[i - 1\]\.0 != f\.0/.test(pickBody) || !/if changed \|\|/.test(pickBody)) problems.push("the iPhone crash record no longer keeps the first frame of each library (who started the work)");
+    if (!/let changed = i == 0 \|\| all\[i - 1\]\.0 != f\.0/.test(pickBody) || !/if \(changed && !\(system && keptSystem\)\) \|\|/.test(pickBody)) problems.push("the iPhone crash record no longer keeps the first frame of each library (who started the work)");
     // With sharing off, the records stay on the phone (asked without diags) for when the person taps Share.
     await run(120e3, { started: now - 1000, lastCrash: now - 125e3, diags: [{ at: now - 125e3, text: long }] }, true, true);
     if (asks.some((o) => o && o.diags)) problems.push("the phone's crash records are asked for (and so dropped from the phone) while usage sharing is off");
@@ -4228,7 +4228,10 @@ async function lateCrashCheck() {
 async function storeNoPauseCheck() {
   const problems = [], iosDir = join(root, APP_DIRS.ios), andDir = join(root, APP_DIRS.android);
   const mem = (await readFile(join(iosDir, "MapMemory.swift"), "utf8").catch(() => "")).replace(/\/\/.*$/gm, "");
-  for (const n of ["didEnterBackground", "willEnterForeground"]) if (!new RegExp(`removeObserver\\(\\s*\\w+\\s*,\\s*name:\\s*UIApplication\\.${n}Notification`).test(mem)) problems.push(`the iPhone app no longer removes MapLibre's ${n} observer from its map store (MapMemory.swift)`);
+  // The observer removed must be MapLibre's own map store (a let given MLNOfflineStorage.shared), and the store returns it.
+  const sv = (mem.match(/let\s+(\w+)\s*=\s*MLNOfflineStorage\.shared\b/) || [])[1] || "\\b(?!)";
+  if (!/static\s+var\s+store\s*:\s*MLNOfflineStorage\s*\{\s*unpaused\s*\}/.test(mem) || !new RegExp(`return\\s+${sv}\\s*\\n`).test(mem)) problems.push("MapMemory.store no longer hands out the map store whose pause was turned off (MapMemory.swift)");
+  for (const n of ["didEnterBackground", "willEnterForeground"]) if (!new RegExp(`removeObserver\\(\\s*${sv}\\s*,\\s*name:\\s*UIApplication\\.${n}Notification`).test(mem)) problems.push(`the iPhone app no longer removes MapLibre's ${n} observer from its map store (MapMemory.swift)`);
   const plug = (await readFile(join(iosDir, "TrailMapPlugin.swift"), "utf8").catch(() => "")).replace(/\/\/.*$/gm, "");
   const setUpAt = plug.search(/MapMemory\.(setUp\(\)|store)/), mapAt = plug.search(/MLNMapView\(/);
   if (setUpAt < 0 || (mapAt >= 0 && setUpAt > mapAt)) problems.push("the iPhone map is built before MapMemory turns MapLibre's background pause off (TrailMapPlugin.swift)");
@@ -4240,7 +4243,8 @@ async function storeNoPauseCheck() {
   if (!/FileSource\.getInstance\(.*\)\.activate\(\)/.test(jm)) problems.push("the Android app no longer keeps MapLibre's map store in use (MapMemory.java keepRunning)");
   for (const f of (await readdir(andDir)).filter((f) => f.endsWith(".java"))) {
     const t = (await readFile(join(andDir, f), "utf8")).replace(/\/\/.*$/gm, "");
-    const inits = (t.match(/MapLibre\.getInstance\(/g) || []).length, keeps = (t.match(/MapMemory\.keepRunning\(/g) || []).length;
+    // keepRunning on the line right after each MapLibre.getInstance (not just somewhere in the file).
+    const inits = (t.match(/MapLibre\.getInstance\(/g) || []).length, keeps = (t.match(/MapLibre\.getInstance\([^)]*\);[^\n]*\n\s*MapMemory\.keepRunning\(/g) || []).length;
     if (inits > keeps) problems.push(`${f} starts MapLibre without MapMemory.keepRunning right after`);
   }
   results.push({ sport: "app", step: "Leaving the app never waits on the map store", ok: !problems.length, note: problems.join(" · "), shot: "" });

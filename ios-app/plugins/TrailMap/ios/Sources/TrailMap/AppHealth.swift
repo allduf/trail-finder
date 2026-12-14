@@ -134,7 +134,9 @@ enum AppHealth {
             let changed = i == 0 || all[i - 1].0 != f.0
             run = changed ? 0 : run + 1
             let lastOfRun = i + 1 == all.count || all[i + 1].0 != f.0
-            if changed || (!system && (run < 3 || lastOfRun)) { out.append(f) }
+            // System libraries one after another take one place between them (an abort passes through six or more).
+            let keptSystem = out.last.map { o in SYSTEM.contains { o.0.hasPrefix($0) } } ?? false
+            if (changed && !(system && keptSystem)) || (!system && (run < 3 || lastOfRun)) { out.append(f) }
         }
         return out
     }
