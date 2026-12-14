@@ -1,0 +1,1 @@
+Opening a sport's page right after picking that sport no longer leaves an empty sheet over the map. ||| Ouvrir la page d'un sport juste après l'avoir choisi ne laisse plus un panneau vide par-dessus la carte.
