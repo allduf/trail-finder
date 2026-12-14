@@ -308,7 +308,7 @@ section[data-panel] > h2:first-child { margin-top: 18px; }
     near: "Near me", photo: "Which trail? (photo)", search: "New trails", start: "Start", layer: "A layer chip", layers: "All layers",
   };
   const MAIN = Object.keys(NAMES).filter((k) => k.startsWith("#"));
-  const SPORTS = { mtb: "🚵 MTB", ski: "⛷ Skiing", hunt: "🦌 Hunting", fish: "🎣 Fishing", moto: "🏍 Adventure moto (ADV)" };
+  const SPORTS = { mtb: "MTB", ski: "Skiing", hunt: "Hunting", fish: "Fishing", moto: "Adventure moto (ADV)" };
   const $ = (id) => document.getElementById(id);
   const esc = (s) => String(s == null ? "" : s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
   // Where a tap happened, in plain words ("Close (in #mtSpot)" → "Adventure moto spot › Close").
@@ -336,7 +336,7 @@ section[data-panel] > h2:first-child { margin-top: 18px; }
     const d = /^(\w+)=(.*)$/.exec(w || "");
     if (d) {
       if (d[1] === "hub") return `Home › ${HUB[d[2]] || d[2]}`;
-      if (d[1] === "sport") return `Sport: ${(SPORTS[d[2]] || d[2]).replace(/^\S+ /, "")}`;
+      if (d[1] === "sport") return `Sport: ${SPORTS[d[2]] || d[2]}`;
       const kinds = { layer: "Layer", tab: "Tab", mode: "Mode", act: "Action", action: "Action", view: "View", sheet: "Sheet" };
       return `${kinds[d[1]] || d[1]}: ${d[2].replace(/[-_]/g, " ")}`;
     }
@@ -415,7 +415,7 @@ section[data-panel] > h2:first-child { margin-top: 18px; }
     items.push(...need.data);
     $("todo").innerHTML = items.length
       ? items.map(([go, text, soft]) => `<button type="button" data-go="${go}"><span class="dot${soft ? " soft" : ""}"></span>${esc(text)}</button>`).join("")
-      : `<p class="ok">Nothing needs you right now. 👍</p>`;
+      : `<p class="ok">Nothing needs you right now.</p>`;
     badge("manage", need.flags + need.joins + need.fbs);
   };
 
@@ -545,7 +545,7 @@ section[data-panel] > h2:first-child { margin-top: 18px; }
         : `<p class="muted" style="padding:10px">Couldn't load: ${esc(error.message)}</p>`;
       return;
     }
-    if (!data.length) { box.innerHTML = `<p class="muted" style="padding:10px">Nothing reported. 👍</p>`; return; }
+    if (!data.length) { box.innerHTML = `<p class="muted" style="padding:10px">Nothing reported.</p>`; return; }
     const pic = (path) => path ? `<img alt="" loading="lazy" style="width:72px;height:54px;object-fit:cover;border-radius:6px;vertical-align:middle" src="${esc(acct.client.storage.from("trail-photos").getPublicUrl(path).data.publicUrl)}">` : "";
     const KIND = { report: "Trail report", photo: "Photo", grade: "Rider grades", road: "Road report (ADV)" };
     box.innerHTML = data.map((f, i) => `<div class="flag">
@@ -812,7 +812,7 @@ section[data-panel] > h2:first-child { margin-top: 18px; }
   const RIDE_TEXT = /^(▶ )?(record|follow|go|start|navigate|ride|track|plan a (route|tour|moto route))\b/i;
   // A spot, route or hut card being opened (other sports don't send "view" like the MTB trail card does).
   const CARD = /^(#(fsSpot|mtSpot|mtRoute)|list:#(results|list|trailHits|wantList))|\(in #(fsSpot|mtSpot|mtRoute|detail)\)$/;
-  const BOX = { "Trail name": "🔎 Trail name", Place: "📍 Place", Ask: "💬 Ask", Area: "🗺️ Where to look", "Ski find": "⛷ Skiing search", "Heli cat": "🚁 Heli and cat skiing", "Ski areas": "⛰ Ski areas" };
+  const BOX = { "Trail name": "Trail name", Place: "Place", Ask: "Ask", Area: "Where to look", "Ski find": "Skiing search", "Heli cat": "Heli and cat skiing", "Ski areas": "Ski areas" };
   // Where a search was made, from the phone's os line (usage.js).
   const fromOf = (os) => (/^Web\b/.test(os || "") ? "Website" : /^Android\b/.test(os || "") ? "Android app" : "iPhone app");
   const SPEED = [["sw", "Saved-copy helper started"], ["first", "Page first bytes"], ["html", "Page arrived"], ["dcl", "Scripts started"], ["page", "App ready"], ["map", "Map pictures"], ["native", "Phone map drawn"], ["list", "New trails list"], ["3dshape", "3D mountains shown"], ["3d", "3D sharp photos all in"]];
@@ -893,7 +893,7 @@ section[data-panel] > h2:first-child { margin-top: 18px; }
     badge("searches", nothing);
 
     // ---- app or website (visitors.js): people and days used, for each way of opening Trail Finder.
-    const KIND = [["app", "📱 iPhone app"], ["phone", "🌐 Website, phone"], ["computer", "💻 Website, computer"]];
+    const KIND = [["app", "iPhone app"], ["phone", "Website, phone"], ["computer", "Website, computer"]];
     const kg = new Map(KIND.map(([k]) => [k, { people: 0, days: 0, last: null }]));
     for (const v of kinds || []) {
       const g = kg.get(v.kind);
@@ -906,8 +906,8 @@ section[data-panel] > h2:first-child { margin-top: 18px; }
         KIND.map(([k, name]) => { const g = kg.get(k); return `<tr><td>${name}</td><td class="n">${g.people}</td><td class="n">${g.days}</td><td class="n">${g.last ? dayAgo(g.last) : "–"}</td></tr>`; }).join("");
 
     // ---- costs and limits (usage-limits.sql): photo find and Ask against their daily limits, and the free database.
-    const CAPS = [["vision", "📷 Photo find: Google reverse searches", 30, "1,000 a month free, then Google bills"], ["ai", "📷 Photo find: Gemini looks", 200, "free Gemini allowance"],
-      ["compare", "📷 Photo find: Gemini online checks", 100, "free Gemini allowance"], ["ask", "💬 Ask in plain words", 300, "free Gemini allowance"]];
+    const CAPS = [["vision", "Photo find: Google reverse searches", 30, "1,000 a month free, then Google bills"], ["ai", "Photo find: Gemini looks", 200, "free Gemini allowance"],
+      ["compare", "Photo find: Gemini online checks", 100, "free Gemini allowance"], ["ask", "Ask in plain words", 300, "free Gemini allowance"]];
     const mb = (b) => `${(b / 1048576).toFixed(b < 10485760 ? 1 : 0)} MB`;
     if (!limits) $("limits").innerHTML = none(1, "One step left: paste supabase/usage-limits.sql into the Supabase SQL Editor and run it.");
     else {
@@ -915,11 +915,11 @@ section[data-panel] > h2:first-child { margin-top: 18px; }
       const lim = CAPS.map(([k, l, cap, why]) => {
         const days7 = use.filter((u) => u.kind === k), now = (days7.find((u) => u.day === today) || {}).n || 0;
         const top = Math.max(0, ...days7.map((u) => u.n)), full = days7.filter((u) => u.n >= cap).length;
-        if (full) need.data.push(["overview", `${l.replace(/^\S+ /, "")} hit its daily limit on ${full} day${full === 1 ? "" : "s"}`, ""]);
+        if (full) need.data.push(["overview", `${l} hit its daily limit on ${full} day${full === 1 ? "" : "s"}`, ""]);
         return `<tr><td>${l}<br><span class="muted">${esc(why)}</span>${bar(now, cap)}</td><td class="n">${now} of ${cap}<br><span class="muted">busiest ${top}</span>${full ? `<br><span class="err">full ${full} day${full === 1 ? "" : "s"}</span>` : ""}</td></tr>`;
       });
       const db = Number(limits.db_bytes) || 0, FREE = 500 * 1048576;
-      lim.push(`<tr><td>🗄 Supabase database<br><span class="muted">500 MB free; usage events ${esc(Number(limits.events || 0).toLocaleString())} (${mb(Number(limits.events_bytes) || 0)}), older than a year are cleared</span>${bar(db, FREE)}</td><td class="n">${mb(db)}<br><span class="muted">${pct(db, FREE)} of 500 MB</span></td></tr>`);
+      lim.push(`<tr><td>Supabase database<br><span class="muted">500 MB free; usage events ${esc(Number(limits.events || 0).toLocaleString())} (${mb(Number(limits.events_bytes) || 0)}), older than a year are cleared</span>${bar(db, FREE)}</td><td class="n">${mb(db)}<br><span class="muted">${pct(db, FREE)} of 500 MB</span></td></tr>`);
       lim.push(`<tr><td colspan="2" class="muted">Open-Meteo (loam, snow, weather) is asked straight from each phone, so its free limit (10,000 a day per phone) can't be counted here.</td></tr>`);
       $("limits").innerHTML = `<tr><th>What</th><th class="n">Today</th></tr>` + lim.join("");
     }
@@ -957,7 +957,7 @@ section[data-panel] > h2:first-child { margin-top: 18px; }
       for (const k of used) { if (!bySport.has(k)) bySport.set(k, []); bySport.get(k).push(s); }
     }
     const fsp = [...bySport.entries()].sort((a, b) => b[1].length - a[1].length);
-    $("funnel").innerHTML = `<tr><th>Step</th>${fsp.map(([k]) => `<th class="n">${esc((SPORTS[k] || k).replace(" ", "<br>")).replace("&lt;br&gt;", "<br>")}</th>`).join("")}</tr>` +
+    $("funnel").innerHTML = `<tr><th>Step</th>${fsp.map(([k]) => `<th class="n">${esc(SPORTS[k] || k)}</th>`).join("")}</tr>` +
       steps.map(([l, f]) => `<tr><td>${esc(l)}</td>${fsp.map(([, list]) => { const n = list.filter(f).length; return `<td class="n">${n}${l === steps[0][0] ? "" : `<br><span class="muted">${pct(n, list.length)}</span>`}</td>`; }).join("")}</tr>`).join("");
 
     // ---- the first minute (alex 2026-12-12: "how long new users take to get their first answer and where they stop"):
@@ -1030,9 +1030,9 @@ section[data-panel] > h2:first-child { margin-top: 18px; }
     const platOf = (os) => (/^iOS\b/.test(os || "") ? "iPhone app" : /^Android\b/.test(os || "") ? "Android app" : "Website");
     const bat = new Map();
     for (const r of shown) if (r.kind === "speed" && r.what === "ride battery" && r.ms != null) { const p = platOf(r.os); bat.set(p, [...(bat.get(p) || []), r.ms / 10]); }
-    const pct = (v) => (v == null ? "–" : `${v.toFixed(1)}%`);
+    const perHour = (v) => (v == null ? "–" : `${v.toFixed(1)}%`);
     $("battery").innerHTML = `<tr><th>Where</th><th class="n">Usual per hour</th><th class="n">High (1 in 10)</th><th class="n">Rides</th></tr>` +
-      ([...bat.entries()].map(([p, v]) => `<tr><td>${p}</td><td class="n">${pct(quantile(v, 0.5))}</td><td class="n">${pct(quantile(v, 0.9))}</td><td class="n">${v.length}</td></tr>`).join("") || none(4, "No saved rides with a battery reading yet"));
+      ([...bat.entries()].map(([p, v]) => `<tr><td>${p}</td><td class="n">${perHour(quantile(v, 0.5))}</td><td class="n">${perHour(quantile(v, 0.9))}</td><td class="n">${v.length}</td></tr>`).join("") || none(4, "No saved rides with a battery reading yet"));
 
     const cg = new Map();
     // Since 2 Nov 2026 a crash carries where the app was: "3d · ski · Winter · skisnowfc · 4 min · back 1x" or
