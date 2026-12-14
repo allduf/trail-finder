@@ -436,7 +436,8 @@ const tapMarker = (title) => jsq(`(() => { let hit = null; window.tfLeaflet.each
   log("avy on: " + (await jsq(`document.getElementById("avyBtn").getAttribute("aria-pressed")`, null)));
   await click("#layersBtn"); await sleep(1500); await snap();
   await ptap("#tabbar [data-nav=map]", 4000, "map_tab2");
-  await move("to_alp", { lat: 50.083, lon: -123.172, zoom: 12.0, bearing: -40 }, 30); await sleep(20000); await snap(); mark("alp"); await hold(14, 500);
+  // alex 2026-12-14: Brandywine Meadows, looking up at the alpine.
+  await move("to_alp", { lat: 50.0978, lon: -123.1908, zoom: 12.6, bearing: -45 }, 36); await sleep(20000); await snap(); mark("alp"); await hold(14, 500);
   log("alp native card: " + (await jsq(`(() => { const c = document.getElementById("avCard"); return c ? (c.hidden ? "hidden" : c.innerText.slice(0, 300)) : null; })()`, null)));
   mark("END"); log("done, frames " + fi);
   process.exit(0);
