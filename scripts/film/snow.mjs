@@ -363,7 +363,8 @@ const tapMarker = (title) => jsq(`(() => { let hit = null; window.tfLeaflet.each
   await jsq(`(() => { const s = document.createElement("style"); s.textContent = "*, *::before, *::after { transition: none !important; animation: none !important; caret-color: transparent !important; }"; document.head.append(s); return 1; })()`);
   if (PART === "fly") {
     await jsq(`(() => { const s = document.createElement("style"); s.id = "__clean"; s.textContent = "body > *:not(#map) { visibility: hidden !important; } #map .leaflet-control-container { visibility: hidden !important; }"; document.head.append(s); return 1; })()`);
-    // alex 2026-12-14: the camera stays at one height above sea level (2,800 m), flying along the Hwy 99 valley and
+    // alex 2026-12-14: the camera stays at one height above sea level (4,000 m; his own recorded path and angles: down the
+    // valley from Cheakamus, past the staging area, then up to the Brandywine bowls, the riding zone, at the end), and
     // facing forward. The native camera has no height setting (its centre sits on the ground), so scripts/film/flycam.json
     // (worked out from the same elevation tiles as the map) gives, for every frame, the spot where the 25-degree-down view
     // meets the ground and the zoom that puts the camera at that height.
