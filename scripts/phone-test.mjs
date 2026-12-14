@@ -4537,6 +4537,61 @@ async function usagePrivateCheck() {
   results.push({ sport: "app", step: "Usage holds nothing personal", ok: !problems.length, note: problems.join(" · "), shot: "" });
   console.log(`${problems.length ? "✗" : "✓"} App builds: usage holds nothing personal${problems.length ? "\n    " + problems.join("\n    ") : ""}`);
 }
+// The usage page (alex 2026-12-14, on a computer: "App or website", "Coming back", "Came back later" and "Costs and
+// limits" showed only empty boxes, and the counts at the top were gone). A second `pct` declared further down paint()
+// threw "Cannot access 'pct' before initialization" before anything was filled. The page opens with a stand-in admin
+// account and a week of made-up usage (a ride's battery reading, the row kind that came with that `pct`, included), at
+// phone and computer size: no script error, and every Overview section shows its numbers.
+async function usagePageCheck() {
+  const now = Date.now(), at = (h) => new Date(now - h * 36e5).toISOString(), day = (h) => at(h).slice(0, 10);
+  const devs = [["dev-aaaa-1", "Tester one", "iOS 18.5 · iPhone16,2", "430x932"], ["dev-bbbb-2", "", "Android 14 · Pixel 8", "412x915"], ["dev-cccc-3", "", "Web · Chrome on Windows", "1440x900"]];
+  const report = [];
+  devs.forEach(([device, label, os, screen], i) => {
+    for (const h of [150 - i * 10, 30 + i]) {
+      const session = `${device}-${h}`, row = (dh, kind, what, ms = 0) => report.push({ device, label, os, screen, session, at: at(h - dh), page: "index", kind, what, ms });
+      row(0, "open", "mtb"); row(0.01, "speed", "map", 900); row(0.02, "tap", "#layersBtn"); row(0.03, "search", "Trail name:half nelson", i);
+      row(0.04, "pick", "Trail name"); row(0.05, "speed", "ride battery", 85); row(0.06, "error", "Something went wrong"); row(0.1, "end", "", 300e3);
+    }
+  });
+  report.sort((a, b) => (a.at < b.at ? -1 : 1));
+  const F = {
+    report, roster: [],
+    devices: devs.map(([device, label, os, screen], i) => ({ device, label, os, screen, first_seen: at(150 - i * 10), last_seen: at(30) })),
+    kinds: [{ device: "dev-aaaa-1", kind: "app", days_used: 2, last_day: day(30) }, { device: "dev-bbbb-2", kind: "phone", days_used: 2, last_day: day(31) }, { device: "dev-cccc-3", kind: "computer", days_used: 2, last_day: day(32) }],
+    limits: { db_bytes: 30e6, events: 5000, events_bytes: 2e6, photo: [{ day: day(0), kind: "ask", n: 3 }, { day: day(0), kind: "vision", n: 30 }, { day: day(30), kind: "ai", n: 10 }] },   // Google searches at their limit: a "Needs you" line
+  };
+  const problems = [];
+  for (const opts of [PHONE, DESK]) {
+    const p = await phone(opts), { page } = p, size = opts === DESK ? "computer" : "phone";
+    try {
+      await page.route("**/account.js*", (r) => r.fulfill({ contentType: "text/javascript", body: `window.tfAccount = (() => { const F = ${JSON.stringify(F)};
+        const res = (data) => Promise.resolve({ data, error: null });
+        const rpc = (name) => {
+          if (name === "tf_use_report") { const p = res(F.report); p.range = (a, b) => res(F.report.slice(a, b + 1)); return p; }
+          return res({ tf_use_devices_all: F.devices, tf_use_roster_get: F.roster, tf_visits_by_kind: F.kinds, tf_use_limits: F.limits }[name] || []);
+        };
+        const user = { id: "admin" };
+        return { enabled: true, url: "https://x", key: "k", user, load: async () => user, open() {}, client: { rpc, storage: { from: () => ({ getPublicUrl: () => ({ data: { publicUrl: "" } }) }) } } };
+      })();` }));
+      await page.addInitScript(() => { try { localStorage.setItem("tf:usageWho", "all"); localStorage.setItem("tf:usageTab", "overview"); } catch {} });
+      await page.goto(SITE + "usage.html#overview", { waitUntil: "domcontentloaded", timeout: 60_000 });
+      await page.waitForFunction(() => !document.getElementById("out").hidden && document.getElementById("stats").children.length, null, { timeout: 15_000 }).catch(() => {});
+      await page.waitForTimeout(500);
+      const got = await page.evaluate(() => Object.fromEntries(["stats", "kinds", "weeks", "returns", "limits", "todo"].map((id) => [id, (document.getElementById(id).innerText || "").replace(/\s+/g, " ").trim()])
+        .concat([["overview", document.querySelector('[data-panel="overview"]').innerText]])));
+      // What the made-up week must give: 3 phones, each way of opening used by 1 person on 2 days, 3 new in a week, 3 of 300 Asks.
+      for (const [id, name, want] of [["stats", "the counts at the top", /\b3 testers\b/i], ["kinds", "App or website", /iPhone app 1 2 .*Website, phone 1 2 .*Website, computer 1 2/],
+        ["weeks", "Coming back", /\d+ \d+ \d+/], ["returns", "Came back later", /Week of .+ 3 /], ["limits", "Costs and limits", /3 of 300/]])
+        if (!want.test(got[id])) problems.push(`${size}: ${name} doesn't show the week's numbers: ${got[id].slice(0, 120) || "empty"}`);
+      if (!/daily limit/.test(got.todo)) problems.push(`${size}: Needs you doesn't show the Google searches at their limit: ${got.todo.slice(0, 120)}`);
+      const emo = got.overview.match(/\p{Extended_Pictographic}/gu);
+      if (emo) problems.push(`${size}: the Overview shows emoji (${[...new Set(emo)].join(" ")}): use words or line icons`);
+      if (p.errors.length) problems.push(`${size}: ${p.errors.slice(0, 2).join(" · ")}`);
+    } finally { await p.ctx.close().catch(() => {}); }
+  }
+  results.push({ sport: "app", step: "Usage page: every Overview section shows its numbers", ok: !problems.length, note: problems.join(" · "), shot: "" });
+  console.log(`${problems.length ? "✗" : "✓"} App builds: usage page shows every Overview section${problems.length ? "\n    " + problems.join("\n    ") : ""}`);
+}
 // In the page before its own scripts: Satellite picked before (in Skiing, the other sports and the Satellite button's
 // "back to"), Summer or Live for Skiing's 3D photos, and (platform) the app's stand-in.
 // window.__tm: what the page asked of TrailMap (opens), fail = open() refuses, fire(name, e) = an event from the app.
@@ -6638,6 +6693,7 @@ await alertsBoxCheck().catch((e) => results.push({ sport: "app", step: "Notifica
 await storeNoPauseCheck().catch((e) => results.push({ sport: "app", step: "Leaving the app never waits on the map store", ok: false, note: String(e.message || e).slice(0, 200), shot: "" }));
 await rideSurvivesCheck().catch((e) => results.push({ sport: "app", step: "A ride keeps recording if the app closes (no-signal map crash)", ok: false, note: String(e.message || e).slice(0, 200), shot: "" }));
 await usagePrivateCheck().catch((e) => results.push({ sport: "app", step: "Usage holds nothing personal", ok: false, note: String(e.message || e).slice(0, 200), shot: "" }));
+await usagePageCheck().catch((e) => results.push({ sport: "app", step: "Usage page: every Overview section shows its numbers", ok: false, note: String(e.message || e).slice(0, 200), shot: "" }));
 await sentryPrivateCheck().catch((e) => results.push({ sport: "app", step: "Crash reports (Sentry) only after Share, nothing personal", ok: false, note: String(e.message || e).slice(0, 200), shot: "" }));
 await frenchTurnsCheck().catch((e) => results.push({ sport: "moto", step: "French: turns, the voice, decimals and colons", ok: false, note: String(e.message || e).slice(0, 200), shot: "" }));
 await huntAlarmClockCheck().catch((e) => results.push({ sport: "app", step: "iPhone app: Hunting alarms follow the spot and the clock change", ok: false, note: String(e.message || e).slice(0, 200), shot: "" }));
