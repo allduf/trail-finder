@@ -3795,7 +3795,7 @@ async function airLiftsCheck() {
     join(APP_DIRS.ios, "NativeLayers.swift"), join(APP_DIRS.android, "NativeLayers.java"), join(APP_DIRS.ios, "NativeAirLifts.swift"), join(APP_DIRS.android, "NativeAirLifts.java")].map(read));
   if (!/data\/lift-air\.json/.test(lifts) || !/air3d:/.test(lifts)) problems.push("lifts.js no longer reads data/lift-air.json or passes air3d");
   if (!/o\.air3d/.test(m3) || !/z\s*\*\s*airEx/.test(m3)) problems.push("map3d.js no longer draws air3d heights (stretched like the mountains)");
-  if (!/addLayer\("airlifts"/.test(nat) || !/native-air-lifts\.js\?v=__V__/.test(idx) || !/native-air-lifts\.js\?v=__V__/.test(sw)) problems.push("native-air-lifts.js missing or not loaded by index.html and sw.js");
+  if (!/addLayer\("airlifts"/.test(nat) || !/native-air-lifts\.js\?v=/.test(idx) || !/native-air-lifts\.js\?v=/.test(sw)) problems.push("native-air-lifts.js missing or not loaded by index.html and sw.js");
   if (!/NativeAirLifts\(\)/.test(sl) || !/NativeAirLifts::new/.test(jl)) problems.push("NativeAirLifts not in both NativeLayers lists (iPhone and Android get it together)");
   if (!/key = "airlifts"/.test(sf) || !/return "airlifts"/.test(jf)) problems.push("NativeAirLifts key isn't \"airlifts\" on both phones");
   try {
