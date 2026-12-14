@@ -81,6 +81,8 @@ jobs:
           npm ci
           npm uninstall --no-save @capacitor/push-notifications   # no phone notifications in this test build
           npx cap sync android
+          # A tester's build number (versionCode 1 otherwise: the page then takes it for a build before 293).
+          export ANDROID_VERSION_CODE=$(GH_TOKEN="${{ github.token }}" bash "$GITHUB_WORKSPACE/scripts/ci/android-test-code.sh") && echo "Test build number: $ANDROID_VERSION_CODE"
           cd android && ./gradlew assembleDebug :app:assembleDebugAndroidTest --no-daemon -q $GRADLE_RETRY   # the app's test only (not the plugins')
       - name: Sign in to Test Lab
         id: key

@@ -122,6 +122,8 @@ jobs:
             c.server.url = "http://localhost:8080/"; c.server.cleartext = true; c.server.allowNavigation.push("localhost");
             fs.writeFileSync("capacitor.config.json", JSON.stringify(c, null, 2));'
           npx cap sync android
+          # A tester's build number (versionCode 1 otherwise: the page then takes it for a build before 293).
+          export ANDROID_VERSION_CODE=$(GH_TOKEN="${{ github.token }}" bash "$GITHUB_WORKSPACE/scripts/ci/android-test-code.sh") && echo "Test build number: $ANDROID_VERSION_CODE"
           cd android && ./gradlew assembleDebug --no-daemon -q $GRADLE_RETRY
       - name: Turn on the simulator's speed-up (KVM)
         run: |
