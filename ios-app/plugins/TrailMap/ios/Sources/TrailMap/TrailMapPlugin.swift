@@ -405,6 +405,15 @@ final class TrailMapScreen: UIViewController, MLNMapViewDelegate, UIGestureRecog
             map.userTrackingMode = .none
             let to = CLLocationCoordinate2D(latitude: lat, longitude: lon)
             let dir = (cam["bearing"] as? NSNumber)?.doubleValue ?? map.direction
+            if let alt = (cam["alt"] as? NSNumber)?.doubleValue, let p = (cam["pitch"] as? NSNumber)?.doubleValue {
+                // Film branch only (never merged): a camera at one height above sea level, looking at a sea-level centre,
+                // no animation, so a fly-over stays level whatever the ground below does.
+                map.isCenterClampedToGround = false
+                map.tileLodPitchThreshold = 80 * .pi / 180
+                map.setCamera(MLNMapCamera(lookingAtCenter: to, altitude: alt, pitch: CGFloat(p), heading: dir), animated: false)
+                return
+            }
+            map.isCenterClampedToGround = true
             map.setCenter(to, zoomLevel: z, direction: dir, animated: true)
         }
         if isViewLoaded, o["me"] as? Bool == true { locateTapped() }
