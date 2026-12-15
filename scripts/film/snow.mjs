@@ -379,7 +379,8 @@ const tapMarker = (title) => jsq(`(() => { let hit = null; window.tfLeaflet.each
     // meets the ground and the zoom that puts the camera at that height.
     const FC = JSON.parse(readFileSync(join(process.cwd(), "scripts/film/flycam.json"), "utf8")), NF = FC.length;
     const atF = (u) => FC[Math.min(NF - 1, Math.round(u * (NF - 1)))];
-    await cam(FC[0]); await sleep(15000);
+    for (let i = 0; i < 12 && (await jsq("1", null)) !== 1; i++) await sleep(5000);   // the page answers first (2026-12-15)
+    log("cam first: " + (await cam(FC[0]))); await sleep(15000);
     await camSeq("fly", NF, atF, Number(process.env.FSET || 1100), Number(process.env.FROM || 0), Number(process.env.TO || NF));
     const pos = () => [FC[NF - 1].lat, FC[NF - 1].lon];
     log("fly end " + JSON.stringify(pos()));
