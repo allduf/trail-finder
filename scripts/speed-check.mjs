@@ -414,7 +414,9 @@ async function photos(site) {
       const done = (e) => { if ((e.layer.options || {}).pane === "psNew") { m.off("layeradd", done); ok(performance.now() - t0); } };
       m.on("layeradd", done);
       setTimeout(() => ok(30000), 30000);
-      [...document.querySelectorAll("#layersMenu button")].find((b) => /Old vs new/.test(b.textContent)).click();
+      // In each sport page's Plan and tools since layout step 3 (tfPhotoSlider.open); in Layers on main before it.
+      if (window.tfPhotoSlider && window.tfPhotoSlider.open) window.tfPhotoSlider.open();
+      else [...document.querySelectorAll("#layersMenu button")].find((b) => /Old vs new/.test(b.textContent)).click();
     })));
   } finally { await ctx.close(); }
 }

@@ -100,8 +100,7 @@
 .tdy .tdy-wait { color: var(--muted); font-size: .9rem; }
 .tdy a { color: inherit; }
 .tdy [hidden] { display: none !important; }
-/* phones: the sport panels are ordered (theme.css); the card sits with the sport's buttons, after its tool row */
-@media (max-width: 760px) { html body :is(#skiPane, #huntPane, #fishPane, #motoPane, #hikePane) > .tdy { order: 4; } }`;
+/* the sport panels are ordered (theme.css): the card sits in the page's Today part */`;
   document.head.append(css);
 
   const CHEV = `<svg class="tdy-chev" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg>`;

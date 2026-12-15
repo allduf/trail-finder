@@ -282,13 +282,16 @@ html body #fishPane #fsToday #fsNow:not([hidden])::before { content: none; }
   pane.id = "fishPane";
   pane.setAttribute("aria-label", "Fishing");
   pane.innerHTML = `
-    <div class="fs-actions" role="toolbar" aria-label="Fishing tools">
+    <div class="fs-actions sp-find" role="toolbar" aria-label="Find">
       <button type="button" class="fs-act" data-act="me">${svg(IC.me)}My spot</button>
-      <button type="button" class="fs-act" data-act="catch">${svg(IC.fish)}Save a catch</button>
       <button type="button" class="fs-act" data-act="truck">${svg(IC.truck)}Truck</button>
+    </div>
+    <div class="fs-actions sp-plan" role="toolbar" aria-label="Fishing tools">
+      <button type="button" class="fs-act" data-act="catch">${svg(IC.fish)}Save a catch</button>
       <button type="button" class="fs-act" data-act="log">${svg(IC.log)}Fishing log</button>
       <button type="button" class="fs-act tf-phone" data-act="bait">${svg(IC.bug)}Hatches</button>
     </div>
+    ${window.tfPartsHtml ? window.tfPartsHtml() : ""}${window.tfPhotosRow ? window.tfPhotosRow() : ""}
     <button type="button" class="fs-now" id="fsNow" hidden></button>
     <div class="fs-card" id="fsSpot" hidden></div>
     <div class="fs-card" id="fsToday"></div>
@@ -2619,7 +2622,7 @@ html body #fishPane #fsToday #fsNow:not([hidden])::before { content: none; }
   }
 
   // ---------- quick actions ----------
-  pane.querySelector(".fs-actions").addEventListener("click", (e) => {
+  pane.querySelectorAll(".fs-actions").forEach((row) => row.addEventListener("click", (e) => {
     const b = e.target.closest("[data-act]"); if (!b) return;
     const act = b.dataset.act, P = window.tfPoints;
     if (act === "me") locate(b);
@@ -2628,7 +2631,7 @@ html body #fishPane #fsToday #fsNow:not([hidden])::before { content: none; }
     else if (act === "catch") { if (P.addCatch) P.addCatch(); else P.add(); }
     else if (act === "truck") truckMenu(b);
     else if (act === "log") P.openLog();
-  });
+  }));
   function truckMenu(b) {
     const P = window.tfPoints, old = $("fsTruck");
     if (old) { old.remove(); return; }

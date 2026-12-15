@@ -1035,13 +1035,42 @@ async function sportRun(sport, dev) {
     await page.keyboard.press("Escape").catch(() => {});
   }
 
+  // Every sport page in the same four parts, in the same order (layout plan "Where every feature goes", step 3, alex
+  // approved 2026-11-29): Today, Find, Plan and tools, Rules and guides, each with something under it; Old vs new photos in
+  // Plan and tools, not in Layers; Hunting's quick sets in Layers, not on the page. Fails without the change (no parts).
+  if (!p.desk || sport !== "mtb") {
+    await step(p, sport, "Sport page: Today, Find, Plan and tools, Rules and guides", async () => {
+      const nav = sport === "mtb" ? "new" : sport;
+      if (!p.desk) await page.evaluate((n) => document.querySelector(`#tabbar [data-nav=${n}]`).click(), nav);
+      const root = sport === "mtb" ? "#hub" : `#${{ ski: "skiPane", hike: "hikePane", fish: "fishPane", hunt: "huntPane", moto: "motoPane" }[sport]}`;
+      await page.waitForFunction((r) => document.querySelectorAll(`${r} .sp-part`).length === 4 && [...document.querySelectorAll(`${r} .sp-part`)].every((e) => e.offsetParent), root, { timeout: 8000 });
+      const r = await page.evaluate((root) => {
+        const top = (e) => e.getBoundingClientRect().top;
+        const parts = [...document.querySelectorAll(`${root} .sp-part`)].sort((a, b) => top(a) - top(b));
+        const kids = [...document.querySelector(root).querySelectorAll(":scope > *, :scope > .sk-listwrap > *")].filter((e) => e.offsetParent && !e.matches(".sp-part"));
+        // what shows between each heading and the next (the last part: down to the end of its small print)
+        const under = parts.map((h, i) => kids.filter((k) => top(k) > top(h) && (i === parts.length - 1 || top(k) < top(parts[i + 1]))).length);
+        const photos = document.querySelector(`${root} .sp-photos`), plan = parts[2], rules = parts[3];
+        return { names: parts.map((e) => e.dataset.part), under,
+          photos: !!photos && !!photos.offsetParent && top(photos) > top(plan) && top(photos) < top(rules),
+          inLayers: [...document.querySelectorAll("#layersMenu button")].some((b) => /Old vs new/.test(b.textContent)),
+          views: [document.querySelectorAll("#layersMenu .lm-hunt [data-view]").length, document.querySelectorAll("#huntPane [data-view]").length] };
+      }, root);
+      if (r.names.join() !== "today,find,plan,rules") throw new Error(`the parts read ${r.names.join(", ")}`);
+      if (r.under.some((n) => !n)) throw new Error(`a part shows nothing under its heading (${r.names.map((n, i) => `${n}: ${r.under[i]}`).join(", ")})`);
+      if (!r.photos) throw new Error("Old vs new photos isn't in Plan and tools");
+      if (r.inLayers) throw new Error("Old vs new photos is still in Layers too");
+      if (sport === "hunt" && (r.views[0] !== 3 || r.views[1])) throw new Error(`Hunting's quick sets: ${r.views[0]} in Layers, ${r.views[1]} on the page`);
+    }, 300);
+    await page.keyboard.press("Escape").catch(() => {});
+  }
   // The MTB Trails page has no "On the map" chips: they repeated Layers (alex picked "Yes, remove them" 2026-12-09, MTB
   // review U1, as for ADV's Roads page on Dec 8). Fails without the change.
   if (sport === "mtb" && !p.desk) {
     await step(p, sport, "Trails page: no On the map chips (Layers has them)", async () => {
       await page.evaluate(() => document.querySelector("#tabbar [data-nav=new]").click());
-      await page.waitForFunction(() => [...document.querySelectorAll(".hub-sec")].some((e) => e.offsetParent), null, { timeout: 8000 });
-      const r = await page.evaluate(() => ({ secs: [...document.querySelectorAll(".hub-sec")].filter((e) => e.offsetParent).map((e) => e.textContent.trim()), chips: document.querySelectorAll('[data-hub="layer"], [data-hub="layers"]').length }));
+      await page.waitForFunction(() => [...document.querySelectorAll("#hub .hub-sec, #hub .sp-part")].some((e) => e.offsetParent), null, { timeout: 8000 });
+      const r = await page.evaluate(() => ({ secs: [...document.querySelectorAll(".hub-sec, #hub .sp-part")].filter((e) => e.offsetParent).map((e) => e.textContent.trim()), chips: document.querySelectorAll('[data-hub="layer"], [data-hub="layers"]').length }));
       if (r.chips || r.secs.some((t) => /on the map/i.test(t))) throw new Error(`the Trails page still has ${r.chips} layer chip(s) (${r.secs.join(" / ")})`);
     }, 300);
     // Today's loam is the grey line of Where to ride today, not a box above it that pushed the page down (alex picked

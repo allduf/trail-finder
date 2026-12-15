@@ -261,10 +261,14 @@ body.sport-hike .leaflet-bottom.leaflet-right { max-width: calc(100% - 120px); }
   pane.id = "hikePane";
   pane.setAttribute("aria-label", "Hiking");
   pane.innerHTML = `
-    <div class="hk-actions five" role="toolbar" aria-label="Hiking tools">
-      <button type="button" class="hk-act" data-act="today">${svg(IC.today)}Today</button>
+    <div class="hk-actions sp-find" role="toolbar" aria-label="Find">
       <button type="button" class="hk-act" data-act="list">${svg(IC.boot)}Hikes here</button>
       <button type="button" class="hk-act" data-act="snow">${svg(IC.snow)}Snow line</button>
+    </div>
+    <div class="hk-actions sp-today" role="group" aria-label="Today">
+      <button type="button" class="hub-card" data-act="today"><span class="ic" aria-hidden="true">${svg(IC.today)}</span><span class="tx"><b>Where to hike today</b><small>Snow and weather at the top of the hikes near here</small></span><span class="go" aria-hidden="true">›</span></button>
+    </div>
+    <div class="hk-actions five sp-plan" role="toolbar" aria-label="Hiking tools">
       <button type="button" class="hk-act" data-act="plan">${svg(IC.plan)}Plan</button>
       <button type="button" class="hk-act" data-act="saved">${svg(IC.star)}Saved</button>
     </div>
@@ -282,7 +286,9 @@ body.sport-hike .leaflet-bottom.leaflet-right { max-width: calc(100% - 120px); }
       <p class="hk-note" id="hkMsg" role="status"></p>
       <ul class="hk-list" id="hkList"></ul>
       <div class="hk-key">${GRADES.map((g) => `<span><span class="hk-dot" style="--c:${g.c}"></span>${esc(g.label)}</span>`).join("")}</div>
-      <div class="hk-row"><button type="button" class="hk-pill" id="hkPassBtn">${svg(IC.pass, 16)}Parks and passes</button></div></div>
+</div>
+    ${window.tfPartsHtml ? window.tfPartsHtml() : ""}${window.tfPhotosRow ? window.tfPhotosRow() : ""}
+    <div class="hk-row sp-rules"><button type="button" class="hk-pill" id="hkPassBtn">${svg(IC.pass, 16)}Parks and passes</button></div>
     <details class="hk-safe"><summary>A guide, not a guarantee</summary>Trails, grades and heights come from OpenStreetMap and Open-Meteo and can be wrong or out of date. Snow amounts are a weather model's guess. Parks change their passes and closures often: check the park's own page. AdventureSmart lists what to bring and how to leave a trip plan: <a href="https://www.adventuresmart.ca/the-essentials/" target="_blank" rel="noopener">The essentials (AdventureSmart)</a></details>`;
   if (window.tfPlaceSearch) pane.querySelector(".hk-actions").after(window.tfPlaceSearch.box({ placeholder: "Town, park or mountain", local: (q) => localHits(q),
     onPick: (p) => { if (p.hike && hikes.has(p.hike)) openHike(p.hike, true); else window.tfPlaceSearch.go(p); } }));
@@ -2500,7 +2506,7 @@ out center tags qt;`;
   }
 
   // ---------- buttons ----------
-  pane.querySelector(".hk-actions").addEventListener("click", (e) => {
+  pane.querySelectorAll(".hk-actions").forEach((row) => row.addEventListener("click", (e) => {
     const b = e.target.closest("[data-act]"); if (!b) return;
     const a = b.dataset.act;
     if (a === "today") { if (!wx) loadWx(); openToday(); }
@@ -2509,7 +2515,7 @@ out center tags qt;`;
     else if (a === "pass") { renderPasses(); showCard($("hkPasses")); }
     else if (a === "plan") { setPlanning(!plan.on || $("hkPlan").hidden); }
     else if (a === "saved") renderSaved();
-  });
+  }));
   $("hkNow").addEventListener("click", () => { renderSnow(); showCard($("hkSnow")); });
   $("hkPassBtn").addEventListener("click", () => { renderPasses(); showCard($("hkPasses")); });
 
