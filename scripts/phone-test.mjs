@@ -5115,6 +5115,22 @@ async function rideSurvivesCheck() {
     // T18: a route past the last day makes the trip longer, never a "Day 4" of a 3-day trip.
     need(tc, "trip-core.js", ["if (K.lineAdded) K.lineAdded(t)"], "addLine must call lineAdded (T18)");
     need(mtr, "moto-trip.js", ["if (n > t.nights && n <= 10) t.nights = n"], "a moto trip must grow by a day when a route is added past its last day (T18)");
+    // T18 part 2 (alex 2026-12-15, "yes"): "Start a moto trip with this route" put a whole multi-day route on day 1. It is
+    // now cut into one stage a day, each ending at a mapped campsite near the even cut when there is one.
+    {
+      const src = await readFile(join(root, "moto-trip.js"), "utf8"), a = src.indexOf("function stagesOf(");
+      let i = src.indexOf("{", a), depth = 0;
+      for (; i < src.length; i++) { if (src[i] === "{") depth++; else if (src[i] === "}" && !--depth) break; }
+      const km = (p, q) => { const r = Math.PI / 180, x = Math.sin(((q[0] - p[0]) * r) / 2) ** 2 + Math.cos(p[0] * r) * Math.cos(q[0] * r) * Math.sin(((q[1] - p[1]) * r) / 2) ** 2; return 12742 * Math.asin(Math.sqrt(x)); };
+      let got = null;
+      try {
+        const stagesOf = new Function("H", src.slice(a, i + 1) + "\nreturn stagesOf;")({ kmBetween: km });
+        const line = Array.from({ length: 901 }, (_, j) => [50 + j * 0.01, -122]);
+        got = stagesOf(line, 3, [[52.9, -121.99, "Camp A"], [56.1, -122.02, "Camp B"], [54, -121, "Far off the route"]]).map((d) => `${d.pts.length}:${d.camp ? d.camp[2] : "-"}`).join(",");
+      } catch (e) { got = String(e); }
+      if (got !== "291:Camp A,321:Camp B,291:-") problems.push(`moto-trip.js: a long ADV route must start a trip as one stage a day, ending at the campsites near the cuts (got ${got}) (T18)`);
+      need(mtr, "moto-trip.js", ["stagesOf(x.ls[0], t.nights + 1"], "Start a moto trip with this route must cut the route into days (T18)");
+    }
     // R12: a GPX track in pieces (<trkseg>) is never one line with straight jumps across the gaps.
     {
       const vmm = await import("node:vm"), w = {};
