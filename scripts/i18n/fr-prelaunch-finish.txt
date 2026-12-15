@@ -1,0 +1,46 @@
+# Pre-launch check, last app texts still in English on the live site (French crawl of 2026-12-15, every sport).
+# Slackcountry (slackcountry.js)
+⚠ Outside the ski area: no ski patrol, no avalanche control ||| ⚠ Hors du domaine skiable : aucune patrouille de ski, aucun contrôle des avalanches
+Terrain classes are estimated from the terrain (like ATES), not official ratings. Gate spots are placed roughly from the resort's maps and descriptions. ||| Les classes de terrain sont estimées selon le relief (style ATES), ce ne sont pas des cotes officielles. Les barrières sont placées approximativement d'après les cartes et les descriptions de la station.
+The backcountry gates. No lines drawn yet: we found no reliable description of where they go. ||| Les barrières hors-piste. Aucune ligne tracée pour l'instant : nous n'avons trouvé aucune description fiable de leur parcours.
+ski tour ||| sortie de ski de randonnée
+placed roughly ||| placée approximativement
+# Heli and cat skiing (helicat.js)
+No heli-skiing is allowed in Alberta, and Castle Mountain's cat skiing ended in 2025. From HeliCat Canada, catskiing.ca and each operator's website, checked October 2026. ||| L'héliski n'est pas permis en Alberta, et le ski en chenillette de Castle Mountain a pris fin en 2025. Selon HeliCat Canada, catskiing.ca et le site Web de chaque entreprise, vérifié en octobre 2026.
+Coast Mountains, Whistler and Pemberton ||| Chaîne Côtière, Whistler et Pemberton
+Coast Mountains, Sea to Sky ||| Chaîne Côtière, Sea to Sky
+Cariboo Mountains, Quesnel Lake ||| Monts Cariboo, lac Quesnel
+Cariboo, Monashee and Rocky Mountains ||| Monts Cariboo et Monashee et montagnes Rocheuses
+Monashee Mountains, north-west of Revelstoke ||| Monts Monashee, au nord-ouest de Revelstoke
+Selkirk and Monashee Mountains ||| Monts Selkirk et Monashee
+Monashee and Selkirk Mountains ||| Monts Monashee et Selkirk
+Selkirk and Monashee Mountains, Nakusp ||| Monts Selkirk et Monashee, Nakusp
+Monashee (Gold and Pinnacle ranges) and Valhalla Range ||| Monts Monashee (chaînons Gold et Pinnacle) et chaînon Valhalla
+Selkirk and Monashee Mountains, Revelstoke ||| Monts Selkirk et Monashee, Revelstoke
+Rocky and Cariboo Mountains ||| Montagnes Rocheuses et monts Cariboo
+Selkirk, Monashee and Rocky Mountains, Kinbasket Lake ||| Monts Selkirk et Monashee et montagnes Rocheuses, lac Kinbasket
+Selkirk Mountains, Trout Lake ||| Monts Selkirk, Trout Lake
+Purcell and Selkirk Mountains ||| Monts Purcell et Selkirk
+Selkirk and Purcell Mountains, Kaslo ||| Monts Selkirk et Purcell, Kaslo
+Selkirk Mountains, between New Denver and Kaslo ||| Monts Selkirk, entre New Denver et Kaslo
+Selkirk Mountains, Meadow Creek ||| Monts Selkirk, Meadow Creek
+Northern Rockies, McGregor and Dezaiko ranges ||| Rocheuses du Nord, chaînons McGregor et Dezaiko
+Nass and Hazelton Mountains, Terrace ||| Monts Nass et Hazelton, Terrace
+Coast and Skeena Mountains, Terrace ||| Chaîne Côtière et monts Skeena, Terrace
+Skeena and Coast Mountains ||| Monts Skeena et chaîne Côtière
+Coast Mountains, Atlin and the Juneau Icefield ||| Chaîne Côtière, Atlin et le champ de glace Juneau
+White Pass (BC, by the Yukon and Alaska borders) ||| Col White (C.-B., près des frontières du Yukon et de l'Alaska)
+# Hiking
+, or plan your own with Draw a hike. ||| , ou planifiez la vôtre avec Tracer une rando.
+(parking) ||| (stationnement)
+Easy to moderate ||| Facile à modéré
+Moderate to difficult ||| Modéré à difficile
+# Hunting: the forest at a spot
+Forest ||| Forêt
+Douglas-fir ||| Douglas taxifolié
+Douglas-fir (coast) ||| Douglas taxifolié (côte)
+Douglas-fir (interior) ||| Douglas taxifolié (intérieur)
+Yellow-cedar ||| Cyprès jaune
+Cottonwood ||| Peuplier
+# What's new
+French: the last app texts that still showed in English now read in French (slackcountry and heli-skiing lists, forest notes in Hunting, stream rules in Fishing, the snow note on a trail), and the trail card's Save button shows its whole word. ||| Français : les derniers textes de l'appli encore en anglais s'affichent maintenant en français (listes de slackcountry et d'héliski, notes de forêt en Chasse, règles des cours d'eau en Pêche, note de neige d'un sentier), et le bouton Enregistrer de la fiche de sentier affiche son mot au complet.
