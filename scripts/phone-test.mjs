@@ -2360,7 +2360,7 @@ async function sportRun(sport, dev) {
       // downloads every pin the device doesn't have). A stand-in account whose delete fails once.
       await step(p, sport, "A pin deleted with no signal stays deleted", async () => {
         need();
-        const TOKEN_KEY = `sb-${new URL(/SUPABASE_URL = "([^"]+)"/.exec(await readFile(join(root, "account.js"), "utf8"))[1]).hostname.split(".")[0]}-auth-token`;
+        const TOKEN_KEY = `sb-${new URL(/SUPABASE_URL\s*=\s*"([^"]+)"/.exec(await readFile(join(root, "account.js"), "utf8"))[1]).hostname.split(".")[0]}-auth-token`;
         const r = await pg.evaluate(async (TOKEN) => {
           const nap = (ms) => new Promise((ok) => setTimeout(ok, ms)), A = window.tfAccount, P = window.tfPoints;
           if (!A || !P.sync) return { skip: !A ? "no account script" : "" , noSync: !P.sync };
