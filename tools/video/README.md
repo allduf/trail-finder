@@ -54,7 +54,7 @@ Actions: `view` [lat, lon, zoom], `fit` [[s, w], [n, e]], `tap` selector (+ `tex
 iPhone app footage (native 3D, filmed in the iPhone simulator by the film workflow on a branch) goes through
 `native.py` instead of `film.mjs` when the shot list has a `native` block: `{"film": log.json, "crop_top": 60,
 "moves": [[mark, frames], ...]}`. The log is `{"F": [frame paths], "marks": {name: frame}, "taps": [{"f", "x", "y"}]}`
-(points; a tap with no x is the middle of the screen). Each line picks its frames by mark,
+(points; a tap with no x is the middle of the screen), plus the scrolls it filmed, `"moves": [{"from", "to", "scroll": true}]`, shown one sharp picture per 1/60 s. A frame can be an in-between `{"a", "b", "t"}` of two files. Each line picks its frames by mark,
 `"native": {"from", "to", "hold"}`, with `"rings": [{"at": mark, "rect": [x, y, w, h]}]` in points after the crop,
 or `"native_frames": folder` for a fly-over shown one frame per 1/60 s. `crop_top` cuts the phone's top bar off.
 

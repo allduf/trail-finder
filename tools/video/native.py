@@ -17,10 +17,10 @@ NV = SPEC["native"]; LOG = json.load(open(NV["film"])); M = LOG["marks"]
 D = NV.get("dsf", 3); TOP = NV.get("crop_top", 60)
 os.makedirs(f"{OUT}/film/f", exist_ok=True)
 
-def src(e):   # an in-between of two frames in the log: the nearer one (plan.py makes its own dissolves)
-    return e if isinstance(e, str) else (e["a"] if e["t"] < 0.5 else e["b"])
+def src(e):   # a frame in the log: a file, or an in-between of two files ({"a", "b", "t"}) standing in for a repeat
+    return e
 def crop(a, b):
-    im = Image.open(a).convert("RGB")
+    im = Image.open(a).convert("RGB") if isinstance(a, str) else Image.blend(Image.open(a["a"]).convert("RGB"), Image.open(a["b"]).convert("RGB"), a["t"])
     im.crop((0, TOP * D, im.width, im.height - (im.height - TOP * D) % 2)).save(b, quality=93)
     return im.size
 
@@ -50,6 +50,8 @@ for ln in SPEC["lines"]:
 for t in LOG["taps"]:
     if t["f"] in idx:
         film["taps"].append({"f": idx[t["f"]], "x": t["x"] if t.get("x") is not None else VW / 2, "y": (t["y"] if t.get("y") is not None else VH / 2 + TOP) - TOP})
+for m in LOG.get("moves", []):   # scrolls the film run logged: each picture sharp, one per 1/60 s (as film.mjs does)
+    if m["from"] in idx and m["to"] - 1 in idx: film["moves"].append({"from": idx[m["from"]], "to": idx[m["to"] - 1] + 1, "each": 1, "scroll": True} if m.get("scroll") else {"from": idx[m["from"]], "to": idx[m["to"] - 1] + 1, "each": 2})
 for name, k in NV.get("moves", []):
     if M[name] in idx: film["moves"].append({"from": idx[M[name]], "to": idx[M[name]] + k, "each": 2})
 json.dump(film, open(f"{OUT}/film/film.json", "w"), indent=1)
