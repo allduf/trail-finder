@@ -8744,7 +8744,9 @@ async function french() {
   // line went live unseen (about 1,100 on the live site that day). Each sport is opened in French here, with its own
   // page and Layers, and a sentence the app wrote that is still English fails the step. Names (trails, places, parks,
   // sources) and other people's own words stay as they are: only a text of three words or more made of plain English
-  // words, with no French one in it, counts.
+  // words, with no French one in it, counts, and only when the app's own pages and scripts hold it word for word (APP_SRC).
+  // So a trail called "Top of the World" or a lake's name from the data files can never fail it (code review).
+  const APP_SRC = ready ? (await Promise.all((await readdir(root)).filter((f) => /\.(js|html)$/.test(f) && f !== "i18n-fr.js").map((f) => readFile(join(root, f), "utf8")))).join("\n") : "";
   if (ready) for (const sport of SPORTS) {
     await step(p, "fr", `${NAMES[sport]} in French: its page and Layers have no sentence left in English`, async () => {
       await page.keyboard.press("Escape").catch(() => {});
@@ -8763,7 +8765,7 @@ async function french() {
           if ((t.match(EN) || []).length < 2) continue;
           if (!el || !el.closest("#panel, #layersMenu, dialog[open]") || !el.checkVisibility || !el.checkVisibility({ checkOpacity: true, checkVisibilityCSS: true })) continue;
           if (el.closest('[translate="no"], .notranslate, a[href^="http"], blockquote, #frTest')) continue;   // a source's own title or words
-          out.push(`${where}: "${t.slice(0, 90)}"`);
+          out.push([where, t]);
         }
         return out;
       }, where);
@@ -8780,7 +8782,7 @@ async function french() {
       await page.waitForTimeout(800);
       left.push(...await read("Layers"));
       await page.locator("#lmClose").click({ timeout: 2000 }).catch(() => page.keyboard.press("Escape"));
-      const uniq = [...new Set(left)];
+      const uniq = [...new Set(left.filter(([, t]) => APP_SRC.includes(t)).map(([w, t]) => `${w}: "${t.slice(0, 90)}"`))];
       if (uniq.length) throw new Error(`${uniq.length} still in English: ${uniq.slice(0, 6).join(" · ")}`);
     }, 300);
   }
