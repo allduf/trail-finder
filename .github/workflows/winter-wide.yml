@@ -80,7 +80,7 @@ jobs:
           print(len(have), "of", len(todo), "zoom-7 tiles have photos")
           for k in range(3):
               os.makedirs(f"site{k}/trail-finder-wide", exist_ok=True)
-              open(f"site{k}/_headers", "w").write("/*\n  Access-Control-Allow-Origin: *\n")
+              open(f"site{k}/_headers", "w").write("/*\n  Access-Control-Allow-Origin: *\n/*.webp\n  Cache-Control: public, max-age=604800, stale-while-revalidate=2592000\n")
               open(f"site{k}/404.html", "w").write("Not found")
           json.dump(have, open("site0/trail-finder-wide/wide.json", "w"), separators=(",", ":"))
           for z in os.listdir("out"):
