@@ -1,0 +1,66 @@
+# Launch French pass, batch 2 (2026-12-15): Hiking and Adventure moto.
+no drinking water ||| pas d'eau potable
+(the weather service is busy): close and open the hike again in a minute ||| (le service météo est occupé) : fermez et rouvrez la rando dans une minute
+from the low end ||| à partir du bas
+, ice likely in the shade ||| , glace probable à l'ombre
+(the hardest part) ||| (la partie la plus difficile)
+huts or shelters ||| refuges ou abris
+drinking water points ||| points d'eau potable
+a hiking trip ||| une sortie de randonnée
+the map, hiking trails and places ||| la carte, les sentiers de randonnée et les lieux
+a hike or a camp added since ||| une rando ou un camping ajouté depuis
+the weather service is busy ||| le service météo est occupé
+High point: the highest spot on that day's hikes (pick a day beside each hike in Your hikes; hikes with no day count for every day without one), its height from the map's height data, the same models at that height. ||| Point haut : l'endroit le plus haut des randos de ce jour (choisissez un jour à côté de chaque rando dans Vos randos; une rando sans jour compte pour chaque jour sans rando), son altitude selon les données d'altitude de la carte, les mêmes modèles à cette altitude.
+hut-to-hut hiking trip ||| randonnée de refuge en refuge
+of trail ||| de sentier
+mapped as disused or abandoned ||| cartographié comme inutilisé ou abandonné
+a note says it's deactivated or washed out ||| une note indique qu'il est désaffecté ou emporté par l'eau
+rain or snow (as water) ||| pluie ou neige (en eau)
+ATV and e-bike hunting closure ||| fermeture de chasse aux VTT et vélos électriques
+Motor vehicle hunting closure ||| fermeture de chasse aux véhicules à moteur
+BC Motor Vehicle Prohibition Regulation: check it and the signs on site ||| BC Motor Vehicle Prohibition Regulation : vérifiez-la ainsi que les panneaux sur place
+; outside these dates today ||| ; hors de ces dates aujourd'hui
+a ford (water crossing) ||| un gué (traversée d'eau)
+seasonal road ||| route saisonnière
+From OpenStreetMap: ||| Selon OpenStreetMap :
+listed as ||| indiqué comme
+, likely no longer maintained, often deactivated ||| , probablement plus entretenu, souvent désaffecté
+listed as active (held under a permit, so likely maintained; its condition isn't recorded) ||| indiqué comme actif (détenu sous permis, donc probablement entretenu; son état n'est pas noté)
+no status listed ||| aucun statut indiqué
+Plan again when you can stop. ||| Replanifiez quand vous pourrez vous arrêter.
+you have arrived ||| vous êtes arrivé
+(the highway through it may stay open: check DriveBC) ||| (l'autoroute qui la traverse peut rester ouverte : vérifiez DriveBC)
+(your route only crosses or turns where it is: check) ||| (votre itinéraire ne fait que la croiser ou y tourner : vérifiez)
+(on a road beside yours: check it isn't your road) ||| (sur une route à côté de la vôtre : vérifiez que ce n'est pas votre route)
+The route goes around washouts, locked gates and snow reported in the last 7 days. ||| L'itinéraire contourne les routes emportées, les barrières verrouillées et la neige signalées dans les 7 derniers jours.
+a gas station ||| une station-service
+Type the ride you want above, like “Squamish to Pemberton, mostly dirt” or “200 km dirt loop from Kamloops”. Or tap the map where you start, or use From where I am. ||| Tapez la sortie voulue ci-dessus, comme « Squamish à Pemberton, surtout de la terre » ou « boucle de 200 km de terre à partir de Kamloops ». Ou touchez la carte là où vous partez, ou utilisez À partir d'où je suis.
+your estimated range ||| votre autonomie estimée
+: no bike is set up yet, so these numbers are for a typical one ||| : aucune moto n'est encore configurée, donc ces chiffres sont pour une moto typique
+zoom in ||| zoomez
+each point's ||| de chaque point
+(they are off in this phone's settings now) ||| (elles sont désactivées dans les réglages de ce téléphone en ce moment)
+(not allowed yet: the phone asks when you tap the button below) ||| (pas encore autorisées : le téléphone le demande quand vous touchez le bouton ci-dessous)
+the map's centre ||| le centre de la carte
+campsites or rec sites ||| campings ou sites récréatifs
+gas stations or campsites ||| stations-service ou campings
+a gas station or a campsite ||| une station-service ou un camping
+mapped campsites and rec sites ||| campings et sites récréatifs cartographiés
+mapped gas stations ||| stations-service cartographiées
+mapped gas stations and campsites ||| stations-service et campings cartographiés
+a motorcycle trip ||| un voyage à moto
+the map, roads, gas and campsites ||| la carte, les routes, l'essence et les campings
+a route or a stop added since ||| un itinéraire ou un arrêt ajouté depuis
+, from My bike ||| , selon Ma moto
+Red: a stretch longer than that bike's range with 20% of the tank left. ||| Rouge : un bout plus long que l'autonomie de cette moto avec 20 % du réservoir restant.
+the map server is busy ||| le serveur de cartes est occupé
+(no signal to look again). ||| (pas de signal pour vérifier de nouveau).
+a gravel road ||| un chemin de gravier
+an unnamed road ||| une route sans nom
+no road there ||| pas de route là
+some rider road reports ||| certains rapports de route des motocyclistes
+when you're back online ||| quand vous aurez de nouveau Internet
+Reported by riders, may be out of date ||| Signalé par des motocyclistes, peut-être pas à jour
+winter ||| hiver
+summer ||| été
+autumn ||| automne
