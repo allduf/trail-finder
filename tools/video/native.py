@@ -8,6 +8,7 @@
 # [{"at": mark, "rect": [x, y, w, h]}] in points, after the crop), and "moves" lists [mark, frames] camera moves.
 # crop_top cuts the phone's top bar (time, signal, battery) off every frame (alex 2026-11-30).
 import json, os, sys
+import numpy as np
 from concurrent.futures import ThreadPoolExecutor
 from PIL import Image
 
@@ -25,7 +26,20 @@ def crop(a, b):
     return im.size
 
 used = sorted({i for ln in SPEC["lines"] if ln.get("native") for i in range(M[ln["native"]["from"]], M[ln["native"]["to"]])})
+# A picture the simulator took twice in a row while the screen was moving (a card closing, the map settling) would
+# show as a frozen frame inside the movement: leave it out, unless a line, mark, tap, ring or move starts on it.
+def _th(e):
+    im = Image.open(e if isinstance(e, str) else e["a"]).convert("L")
+    return np.asarray(im.resize((im.width // 16, im.height // 16)), dtype=np.int16)
+pinned = set(M.values()) | {t["f"] for t in LOG["taps"]} | {m["from"] for m in LOG.get("moves", [])} | {m["to"] for m in LOG.get("moves", [])}
+for ln in SPEC["lines"]:
+    if ln.get("native"): pinned |= {M[v] for v in ln["native"].values()} | {M[r["at"]] for r in ln.get("rings", [])}
+th = {i: _th(LOG["F"][i]) for i in used}
+dd = lambda i, j: float(np.abs(th[i] - th[j]).mean())
+drop = {i for p, i, q in zip(used, used[1:], used[2:]) if i == p + 1 and q == i + 1 and i not in pinned and dd(p, i) < 0.05 and dd(i, q) > 0.6 and (p - 1 not in th or dd(p - 1, p) > 0.6)}
+used = [i for i in used if i not in drop]
 idx = {i: k for k, i in enumerate(used)}
+for i in sorted(drop, reverse=True): idx[i] = idx.get(i + 1, len(used) - 1)   # a mark on a dropped picture: the next one
 frames = [f"{OUT}/film/f/{k:05d}.jpg" for k in range(len(used))]
 with ThreadPoolExecutor(4) as ex: sizes = list(ex.map(lambda k: crop(src(LOG["F"][used[k]]), frames[k]), range(len(used))))
 if not sizes: sys.exit("native: no line in the shot list uses the phone film (\"native\": {from, to})")
@@ -60,4 +74,4 @@ for ln in SPEC["lines"] + ([SPEC["end"]] if SPEC.get("end") else []):
     if ln.get("voice"): ln["voice"] = os.path.join(here, ln["voice"])
 if SPEC.get("hooks"): SPEC["hooks"] = os.path.join(here, SPEC["hooks"])
 json.dump(SPEC, open(f"{OUT}/spec.native.json", "w"), indent=1)   # the shot list with the frame folders filled in
-print(f"native: {len(frames)} frames, {len(film['taps'])} taps, {len(film['rings'])} rings, {len(film['moves'])} moves, {VW}x{VH} points")
+print(f"native: {len(frames)} frames ({len(drop)} repeats left out), {len(film['taps'])} taps, {len(film['rings'])} rings, {len(film['moves'])} moves, {VW}x{VH} points")
