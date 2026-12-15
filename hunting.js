@@ -1740,7 +1740,9 @@ body.sport-hunt .leaflet-container .leaflet-control-attribution:not(.open) { max
         : x.k === "town" ? ` <a href="https://www.google.com/search?q=${encodeURIComponent(`${x.n} ${x.p === "ab" ? "Alberta" : "BC"} firearm discharge bylaw`)}" target="_blank" rel="noopener">Find ${esc(x.n)}'s firearm bylaw</a>` : "";
       const extra = x.k === "mvpr" ? `${x.t ? esc(x.t) + ": " : ""}${esc(x.d || "")}${x.x ? ` Exempt: ${esc(x.x)}.` : ""}${x.mu ? ` (MU ${esc(x.mu)})` : ""}`
         : x.k === "closed" || (x.k === "refuge" && x.d) ? esc(x.d || "") : x.k === "zec" && x.t ? `Rights: ${esc(/chasse et pêche/i.test(x.t) ? "hunting and fishing" : /^chasse/i.test(x.t) ? "hunting" : x.t)}.` : "";
-      rules.push(`<li style="border-color:${k.color}"><b>${esc(k.label)}: ${esc(x.n || "")}</b>${extra ? extra + " " : ""}${esc(ruleOf(x, k))}${link}</li>`);
+      // Under a lead of rank 4 or more, no line saying hunting is usually allowed on the land around it: Peter Lougheed
+      // Provincial Park led with "Hunting closed or limited here" and still listed the Green Area's "usually allowed".
+      if (!(shut && (k.color === C.open || x.k === "green" || x.k === "provforest"))) rules.push(`<li style="border-color:${k.color}"><b>${esc(k.label)}: ${esc(x.n || "")}</b>${extra ? extra + " " : ""}${esc(ruleOf(x, k))}${link}</li>`);
       const rank = areaRank(x);
       if (rank && (!stop || rank > stop.rank)) stop = { rank, x, k, link, upd: updLine(x.p && x.p !== "ab" ? `areas-${x.p}` : "areas", "Outlines") };
       if (x.k === "green" || x.k === "provforest") continue;
