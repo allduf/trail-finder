@@ -90,10 +90,10 @@ jobs:
             timeout 5m bash scripts/site-data.sh get || { echo "::warning::Couldn't get the data files; the next refresh tries again."; return 0; }
             ONLY=avy,groom timeout 20m node scripts/build-winter.mjs || echo "::warning::The avalanche data stopped early; what it couldn't read keeps its last data."
             timeout 10m node scripts/build-snow-stations.mjs || echo "::warning::Snow stations failed; keeping the last file"
-            ls -l data/avalanche.json data/avalanche-reports.json data/grooming.json data/snow-stations.json || true
+            ls -l data/avalanche.json data/avalanche-reports.json data/crevasse-reports.json data/grooming.json data/snow-stations.json || true
             [ -n "$SAVE" ] || return 0
             local out
-            out=$(timeout 10m bash scripts/site-data.sh save "Avalanche and snow data" data/avalanche.json data/avalanche-reports.json data/grooming.json data/snow-stations.json 2>&1) \
+            out=$(timeout 10m bash scripts/site-data.sh save "Avalanche and snow data" data/avalanche.json data/avalanche-reports.json data/crevasse-reports.json data/grooming.json data/snow-stations.json 2>&1) \
               || echo "::warning::Couldn't save the data; the next refresh tries again."
             echo "$out"
             if grep -q "^Saved" <<< "$out"; then

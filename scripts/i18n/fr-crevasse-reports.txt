@@ -1,0 +1,16 @@
+# Skiing: crevasse reports on the Glaciers layer, This spot and route cards (glaciers.js, 2026-12-15)
+Crevasse report ||| Rapport de crevasse
+Avalanche Canada riders' report ||| Rapport d'usager d'Avalanche Canada
+ACMG Mountain Conditions Report ||| Mountain Conditions Report de l'ACGM
+From Avalanche Canada's Mountain Information Network, written by the person who was there. ||| Du Réseau d'information de la montagne d'Avalanche Canada, rédigé par la personne qui était sur place.
+From the ACMG's Mountain Conditions Report, written by the guide who was there. ||| Du Mountain Conditions Report de l'ACGM, rédigé par le guide qui était sur place.
+In the reporter's words ||| Dans les mots de l'auteur du rapport
+Trip day ||| Jour de la sortie
+Spot ||| Endroit
+Where the reporter put it on their map ||| Là où l'auteur l'a placé sur sa carte
+Crevasses, sags and snow bridges change through the season, and most are never reported. Crevasses are possible on any glacier. ||| Les crevasses, les affaissements et les ponts de neige changent au fil de la saison, et la plupart ne sont jamais signalés. Des crevasses sont possibles sur tout glacier.
+Crevasses reported nearby ||| Crevasses signalées à proximité
+Crevasses reported near this route ||| Crevasses signalées près de cet itinéraire
+Glaciers' edges have changed since their outlines were drawn. ||| Les limites des glaciers ont changé depuis que leurs contours ont été tracés.
+Crevasse report: a trip report that mentions crevasses there (tap for the report) ||| Rapport de crevasse : un compte rendu de sortie qui mentionne des crevasses à cet endroit (touchez pour voir le rapport)
+Skiing: trip reports that mention crevasses now show as pins with the Glaciers layer, each with the reporter's words, the day, the source and a link to the full report. This spot and route cards name the ones nearby. ||| Ski : les comptes rendus de sortie qui mentionnent des crevasses s'affichent maintenant en repères avec la couche Glaciers, chacun avec les mots de l'auteur, le jour, la source et un lien vers le rapport complet. Cet endroit et les fiches d'itinéraire nomment ceux qui sont à proximité.
