@@ -6750,7 +6750,10 @@ async function rideMapCheck() {
     const was = await at();
     await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2); await page.mouse.down();
     await page.mouse.move(box.x + box.width / 2 - 80, box.y + box.height / 2 - 60, { steps: 6 }); await page.mouse.up();
-    await page.waitForTimeout(300);
+    // The drag ends on the "Open on the map" button, so it may open the map: on a busy runner that took more than the
+    // 300 ms waited here, and the click below then waited on a page already leaving (2026-12-14, PR 1329: "page.click:
+    // Timeout 30000ms exceeded"). Wait for that move first; the ride's map must still not pan.
+    await page.waitForURL(/index\.html/, { timeout: 3000 }).catch(() => {});
     if (!/index\.html/.test(page.url()) && (await at()) !== was) bad.push("the ride's map still pans");
     if (!/index\.html/.test(page.url())) await page.click("#rideMap");
     await page.waitForURL(/index\.html/, { timeout: 15_000 });
