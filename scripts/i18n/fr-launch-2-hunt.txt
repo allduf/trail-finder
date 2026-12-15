@@ -1,0 +1,51 @@
+# Launch French pass, batch 2 (2026-12-15): Hunting (land, zones, trip planner, hunting log) and closures.
+BC: hunting is allowed in season in many provincial parks, but not in some parks or near campgrounds and trails, so check the park's page. Alberta: hunting isn't allowed in most provincial parks; the Alberta Guide to Hunting Regulations lists the exceptions (and a firearm discharge permit is needed where it is). ||| C.-B. : la chasse est permise en saison dans plusieurs parcs provinciaux, mais pas dans certains parcs ni près des terrains de camping et des sentiers : vérifiez la page du parc. Alberta : la chasse n'est pas permise dans la plupart des parcs provinciaux; l'Alberta Guide to Hunting Regulations donne les exceptions (et un permis de décharge d'arme à feu est requis là où elle l'est).
+Big game hunting in wildlife reserves is mostly by Sépaq draw or hunting package; small game with a Sépaq day pass. Check the reserve's page on sepaq.com. ||| La chasse au gros gibier dans les réserves fauniques se fait surtout par tirage au sort ou forfait de la Sépaq; le petit gibier avec un droit d'accès quotidien de la Sépaq. Vérifiez la page de la réserve sur sepaq.com.
+45° and up ||| 45° et plus
+0.5 to 1.5 km from a road ||| de 0,5 à 1,5 km d'une route
+no open map for this province ||| aucune carte ouverte pour cette province
+BC and Alberta ||| C.-B. et Alberta
+50 to 400 m around the spot ||| de 50 à 400 m autour de l'endroit
+no sunrise or sunset today ||| pas de lever ni de coucher du soleil aujourd'hui
+Android can ring them a few minutes late while the phone sleeps. ||| Android peut les faire sonner quelques minutes en retard quand le téléphone est en veille.
+Hunting light ||| Heures légales de chasse
+the free weather service is busy, try again in a minute ||| le service météo gratuit est occupé, réessayez dans une minute
+check the connection and try again ||| vérifiez la connexion et réessayez
+Read by the app from ||| Lu par l'appli à partir de
+Typed in from ||| Saisi à partir de
+Bag limits are for the whole Yukon, not per subzone. † part of the subzone only. ||| Les limites de prises valent pour tout le Yukon, pas par sous-zone. † une partie de la sous-zone seulement.
+the last season ||| la dernière saison
+Chronic wasting disease surveillance: deer and moose taken here must be registered and tested, and some parts can't leave the zone. ||| Surveillance de la maladie débilitante chronique : les cerfs et orignaux abattus ici doivent être enregistrés et testés, et certaines parties ne peuvent pas quitter la zone.
+hunting and fishing ||| chasse et pêche
+CWD surveillance zone ||| zone de surveillance de la MDC
+The province's land map didn't answer (no signal, or their map server is down): try again later. ||| La carte des terres de la province n'a pas répondu (pas de signal, ou leur serveur de cartes est en panne) : réessayez plus tard.
+The app has no land owner map here. ||| L'appli n'a pas de carte des propriétaires ici.
+Trees on record: ||| Arbres inventoriés :
+Young burns grow back as browse and berries that draw deer, elk, moose and bears. ||| Les jeunes brûlis repoussent en ramilles et en petits fruits qui attirent cerfs, wapitis, orignaux et ours.
+Agricultural lease ||| Bail agricole
+the square you drew ||| le carré que vous avez tracé
+the area on screen, or a square you draw ||| la zone à l'écran, ou un carré que vous tracez
+Layers menu ||| menu Couches
+Wetland (BC) ||| Milieu humide (C.-B.)
+Québec.ca hunting periods ||| Québec.ca : périodes de chasse
+a hunting trip ||| un voyage de chasse
+the map and hunting zones ||| la carte et les zones de chasse
+a walk or a log entry added since ||| une marche ou une entrée de journal ajoutée depuis
+no camp yet ||| pas encore de camp
+all your days ||| tous vos jours
+no season read on your dates ||| aucune saison lue pour vos dates
+middle of the map ||| centre de la carte
+where I was ||| où j'étais
+for the whole group ||| pour tout le groupe
+(6 or more for a moose or elk) ||| (6 ou plus pour un orignal ou un wapiti)
+, satellite messenger ||| , messager satellite
+Name, like: Way in to the meadow ||| Nom, comme : Accès au pré
+no data yet ||| pas encore de données
+all your tracks ||| toutes vos traces
+status not given ||| statut non indiqué
+(not e-bikes) ||| (pas les vélos électriques)
+closed on the map ||| fermé sur la carte
+closed for the winter (RMOW) ||| fermé pour l'hiver (RMOW)
+closed (Alberta Parks) ||| fermé (Alberta Parks)
+closed (Parks Canada) ||| fermé (Parcs Canada)
+trees down ||| arbres tombés
