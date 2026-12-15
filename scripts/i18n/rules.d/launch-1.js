@@ -215,8 +215,12 @@
   R.push([/^Cars park at: (.+)$/, "Les autos se stationnent à : $1"]);
   R.push([/^At the end: (.+)$/, "À la fin : $1"]);
   R.push([/^Other rides we may do: (.+)$/, "Autres sorties possibles : $1"]);
-  R.push([/^If you haven't heard from us by (.+): call 110 \(police, who run mountain rescue in Japan\) and say we're overdue on a mountain bike trip\. Read them this plan\.$/, function (m, w) { return "Si vous n'avez pas eu de nouvelles de nous avant " + tt(w) + " : appelez le 110 (la police, qui gère le sauvetage en montagne au Japon) et dites que nous sommes en retard sur un voyage de vélo de montagne. Lisez-leur ce plan."; }]);
-  R.push([/^If you haven't heard from us by (.+): call 911 \(or the RCMP\) and say we're overdue on a mountain bike trip\. They call Search and Rescue\. Read them this plan\.$/, function (m, w) { return "Si vous n'avez pas eu de nouvelles de nous avant " + tt(w) + " : appelez le 911 (ou la GRC) et dites que nous sommes en retard sur un voyage de vélo de montagne. Ils appellent la recherche et sauvetage. Lisez-leur ce plan."; }]);
+  // A trip plan's last line, every sport (Japan: 110; elsewhere 911)
+  var OVERDUE = { "mountain bike trip": "un voyage de vélo de montagne", "fishing trip": "un voyage de pêche", "fishing trip on the water": "un voyage de pêche sur l'eau", "fishing trip on the ice": "un voyage de pêche sur la glace",
+    "hiking trip": "une sortie de randonnée", "hunting trip": "un voyage de chasse", "motorcycle trip": "un voyage à moto", "backcountry ski trip": "une sortie de ski hors-piste" };
+  R.push([/^If you haven't heard from us by (.+): call (110 \(police, who run mountain rescue in Japan\)|911 \(or the RCMP\)) and say we're overdue on a (.+?)\.( They call Search and Rescue\.)? Read them this plan\.$/, function (m, w, c, k, sar) {
+    if (!OVERDUE[k]) return m;
+    return "Si vous n'avez pas eu de nouvelles de nous avant " + tt(w) + " : appelez le " + (/^110/.test(c) ? "110 (la police, qui gère le sauvetage en montagne au Japon)" : "911 (ou la GRC)") + " et dites que nous sommes en retard sur " + OVERDUE[k] + "." + (sar ? " Ils appellent la recherche et sauvetage." : "") + " Lisez-leur ce plan."; }]);
   R.push([/^(.+) bike lift$/, "Remontée vélo $1"]);
   R.push([/^Lifts mapped for bikes: (.+)$/, "Remontées cartographiées pour les vélos : $1"]);
   R.push([/^(\d+) MTB trails? mapped on the hill$/, function (m, n) { return n + (n === "1" ? " sentier de vélo de montagne cartographié" : " sentiers de vélo de montagne cartographiés") + " sur la montagne"; }]);
