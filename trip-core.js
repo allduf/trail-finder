@@ -331,6 +331,8 @@ ${P} .tp-photoadd { display: flex; justify-content: center; margin-top: 6px; pad
   const ridBase = (r) => String(r || "").replace(/:d\d+$/, "");
   const sameLine = (a, b) => (a.rid ? a.rid === b.rid || (a.rid === ridBase(a.rid) || b.rid === ridBase(b.rid)) && ridBase(a.rid) === ridBase(b.rid) : a.tour ? a.tour === b.tour : !b.rid && !b.tour && a.name === b.name && !(a.km > 0 && b.km > 0 && Math.abs(a.km - b.km) > Math.max(1, 0.03 * Math.max(a.km, b.km))));   // 3%: a stored line is thinned, the offered one is the router's length
   function addLine(t, x) {
+    // A whole route whose day stages are already in the trip stays as those days (code review 2026-12-15).
+    if (x.rid && x.rid === ridBase(x.rid) && linesOf(t).some((z) => z.rid && z.rid !== ridBase(z.rid) && ridBase(z.rid) === x.rid)) return;
     const ls = x.ls.map(thin).filter((l) => l.length > 1);
     if (!ls.length) return;
     const y = { id: x.rid || x.tour || "l" + Date.now().toString(36), rid: x.rid || "", tour: x.tour || "", name: String(x.name || K.w.line).slice(0, 80), label: x.label || "", ls, km: +lineKm(ls).toFixed(1), c: x.c ? r5(x.c) : ls[0][0] }, old = linesOf(t).find((z) => sameLine(z, y)), ab = (old && old.ab) || meOf(t);
