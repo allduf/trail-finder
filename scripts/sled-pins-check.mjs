@@ -37,6 +37,24 @@ for (const c of J("snowmobile-clubs.json").clubs || []) {
 }
 if (textBad.length) { console.error(`Sled pins: ${textBad.length} staging area card(s) mix areas or use our own notes:\n  ${textBad.join("\n  ")}`); process.exit(1); }
 
+// Club webcams whose spot alex gave us: they stay there. alex 2026-12-14, 3D screenshot at Brandywine: the Brandywine
+// Bowl cam sat about 900 m down BB1 Main at the club map's rescue cache; it is at the top of BB1 Main, just below where
+// Big Rock (BB2) splits off. alex 2026-12-14: the CB Lookout cam is at his dropped pin.
+{
+  const m = (a, b) => Math.hypot((a[0] - b[0]) * 111195, (a[1] - b[1]) * 111195 * Math.cos((a[0] * Math.PI) / 180));
+  const hand = J("ski-hand/bc.json"), bb1 = (Array.isArray(hand) ? hand : hand.routes || []).find((r) => r.id === "hand-pmsc-bb1");
+  const g = bb1 && (Array.isArray(bb1.g[0]) ? bb1.g[bb1.g.length - 1] : bb1.g), bb1Top = g ? [g[g.length - 2], g[g.length - 1]] : null;
+  const KNOWN = [["pmsc-brandywine-bowl", bb1Top, 150, "the top of BB1 Main, where Big Rock (BB2) splits off"], ["pmsc-cb-lookout", [50.09471, -123.21928], 50, "alex's CB Lookout pin"]];
+  const cams = J("webcams.json").cams || [], bad = [];
+  for (const [id, at, max, what] of KNOWN) {
+    const c = cams.find((x) => x.id === id);
+    if (!c || !at) { bad.push(`${id}: ${c ? "BB1 Main line missing" : "cam missing"}`); continue; }
+    const d = m([c.lat, c.lon], at);
+    if (d > max) bad.push(`${id} is ${Math.round(d)} m from ${what} (${max} m at most)`);
+  }
+  if (bad.length) { console.error(`Sled pins: club webcams off their known spot:\n  ${bad.join("\n  ")}`); process.exit(1); }
+}
+
 if (!has("ski.json")) {
   if (process.env.CI) { console.error("Sled pins: data/ski.json is missing (bash scripts/site-data.sh get)"); process.exit(1); }
   console.log("Sled pins: data/ski.json not here (bash scripts/site-data.sh get), not checked");

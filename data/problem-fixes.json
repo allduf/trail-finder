@@ -1,0 +1,13 @@
+{
+  "about": "Fixes shown beside the usage page's Problems (usage.html#problems). kind: crash (the Where line) or error (the Error line, crash details included). match: a regular expression on that line. pr: the pull request with the fix. live: when the fix reached phones and computers (UTC); a problem seen after it counts as back after the fix. ios / android: the first app build with the fix (a crash details line says its build). waiting: true while the fix isn't out yet. Kept by the crash watcher. A pull request that changes only this file skips the phone test (which checks it): start Phone test on its branch by hand.",
+  "fixes": [
+    { "kind": "error", "match": "Cannot read properties of undefined \\(reading 'bind'\\) @maplibre-gl", "pr": 935, "live": "2026-11-24T18:17:49Z", "what": "Web 3D map: a Topo picture asked for again no longer breaks the drawing" },
+    { "kind": "error", "match": "promise: HTTP 404 @map3d\\.js", "pr": 1115, "live": "2026-12-03T01:40:39Z", "what": "3D photos: a missing photo is no longer reported as an error" },
+    { "kind": "error", "match": "Route doubles back \\(Plan a hike", "pr": 1115, "live": "2026-12-03T01:40:39Z", "what": "Plan a hike: out and back to a point put in is not an error" },
+    { "kind": "error", "match": "Route doubles back \\(Moto route", "pr": 1053, "live": "2026-11-30T04:25:40Z", "what": "Moto loops: stops matched to the line in order" },
+    { "kind": "error", "match": "Route doubles back \\(Moto route", "pr": 1189, "live": "2026-12-08T04:52:55Z", "what": "Moto Plan a route: no hooks where a route turns round on a road" },
+    { "kind": "error", "match": "Crash details: .*8BADF00D.*libsystem_kernel\\.dylib\\+0x65f8 < MapLibre\\+0xe3bd0 < MapLibre\\+0x2d890", "pr": 1318, "ios": 348, "live": "2026-12-14T15:04:38Z", "what": "Leaving the app: the map store no longer holds the app up (iOS closed it)" },
+    { "kind": "error", "match": "Crash details: .*8BADF00D.*MapLibre\\+0x2a4e[0-9a-f]{2} < MapLibre\\+0x2a4a18 < MapLibre\\+0x29325c", "pr": 1325, "ios": 358, "android": 434, "live": "2026-12-14T21:44:02Z", "what": "Skiing native 3D: map squares with no photo, and zooming in, no longer freeze the map" },
+    { "kind": "crash", "match": "whole app$", "pr": 1177, "live": "2026-12-07T22:38:37Z", "not": true, "what": "Not a crash: the app was swiped away and opened again (no crash report on the phone); no longer counted" }
+  ]
+}

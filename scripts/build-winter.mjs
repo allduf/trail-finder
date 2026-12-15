@@ -32,6 +32,8 @@ import { readFileSync, writeFileSync, mkdirSync, existsSync, rmSync } from "node
 import { writeHome } from "./ski-home.mjs";
 import { buildJapanAvalanche } from "./japan-avalanche.mjs";
 import { buildNisekoAvalanche } from "./niseko-avalanche.mjs";
+import { avyMerge } from "./avy-saved-check.mjs";
+import { buildCrevasses } from "./crevasse-reports.mjs";
 import { createRequire } from "node:module";
 // Places taken off the app by hand (hidden-places.js: Tom's Hut) are left out of the data too.
 const hiddenPlace = createRequire(import.meta.url)("../hidden-places.js");
@@ -185,6 +187,9 @@ function skiType(t) {
   const groom = t["piste:grooming"] || "";
   // Freeride downhill with no grooming tag is backcountry too (most Rogers Pass runs are mapped that way).
   if (pt === "skitour" || (pt === "downhill" && (/backcountry|no/.test(groom) || (!groom && t["piste:difficulty"] === "freeride"))) || (t.route === "ski" && !pt)) return "tour";
+  // A backcountry sled route mapped as an ungroomed "nordic" piste with snowmobile=designated (the Powder Mountain
+  // Snowmobile Club's routes to the Sea of White, 2026-12-15: shown as "Nordic trail", with no glacier line on its card).
+  if (pt === "nordic" && /backcountry/.test(groom) && /^designated$/.test(t.snowmobile || "")) return "snowmobile";
   if (pt === "nordic") return "nordic";
   if (pt === "hike") return "snowshoe";
   if (pt === "downhill") return "resort";
@@ -947,11 +952,18 @@ const boxRing = ([w, s, e, n]) => [s, w, s, e, n, e, n, w, s, w].map(round);
 async function buildAvalanche() {
   log("Avalanche Canada forecasts");
   const products = [];
+  // Whether the full list was read, and how many areas it forecasts (scripts/avy-saved-check.mjs: without it, only the
+  // points below are read, and the file must not be saved with the other areas left nameless and blank).
+  const list = { ok: false, ids: new Set() };
   try {
     const all = await getJson(`${AVCAN}/forecasts/en/products`);
-    const list = Array.isArray(all) ? all : all.products || all.data || [];
-    log(`  ${list.length} products; first keys: ${Object.keys(list[0] || {}).join(", ")}; report keys: ${Object.keys(list[0]?.report || {}).join(", ")}`);
-    products.push(...list);
+    const got = Array.isArray(all) ? all : all.products || all.data;
+    if (!Array.isArray(got)) throw new Error(`not a list (${JSON.stringify(all).slice(0, 200)})`);
+    log(`  ${got.length} products; first keys: ${Object.keys(got[0] || {}).join(", ")}; report keys: ${Object.keys(got[0]?.report || {}).join(", ")}`);
+    products.push(...got);
+    list.ok = true;
+    // The areas it gives a bulletin with danger days for (the ones that must reach the file).
+    for (const p of got) if (p && p.area?.id != null && ((p.report || p).dangerRatings || []).length && /forecast/.test(val(p.type).toLowerCase() || "forecast")) list.ids.add(String(p.area.id));
   } catch (e) { log(`  products list failed: ${e.message}`); }
   // Also ask by point (one per riding zone), which works even if the list format changes.
   for (const z of ZONES) {
@@ -965,7 +977,7 @@ async function buildAvalanche() {
   const sample = products.find((p) => p._point && p.report) || products[0];
   if (sample) log(`  sample (${text(sample.report?.title).slice(0, 80)}): dangerRatings[0] ${JSON.stringify(sample.report?.dangerRatings?.[0] || null).slice(0, 900)}; problems[0] ${JSON.stringify(sample.report?.problems?.[0] || null).slice(0, 900)}; message ${JSON.stringify(sample.report?.message || "").slice(0, 300)}`);
 
-  let areas = [];
+  let areas = [], areasOk = false;
   try {
     const fc = await getJson(`${AVCAN}/forecasts/en/areas`);
     const feats = fc.features || [];
@@ -973,6 +985,7 @@ async function buildAvalanche() {
     // Every area in Canada (the Chic-Chocs, Newfoundland, Jasper...), so Skiing anywhere shows its own forecast, not
     // the nearest home region's; outlines away from the home region are kept coarser to keep the file small.
     areas = feats.map((f) => { const rings = areaRings(f.geometry); return { id: String(f.id ?? f.properties?.id ?? ""), name: text(f.properties?.name), rings: touches(rings) ? rings : areaRings(f.geometry, 600) }; }).filter((a) => a.rings.length);
+    areasOk = areas.length > 0;
   } catch (e) { log(`  areas failed: ${e.message}`); }
 
   // Join forecasts to the area outlines (by area id).
@@ -994,14 +1007,14 @@ async function buildAvalanche() {
   for (const { p, aid } of byArea.values()) {
     const bb = p.area?.bbox;
     const rings = Array.isArray(bb) && bb.length === 4 ? [boxRing(bb)] : [];
-    if (!rings.length && !p._point) continue;
+    if (!rings.length && !p._point && areasOk) continue;   // outlines not read: kept, to go on the last file's outline (avyMerge)
     out.push({ id: aid, name: areaName(p.area?.name) || shortTitle(text(p.report?.title), p), rings, forecast: normalizeForecast(p) });
   }
   for (let i = out.length - 1; i >= 0; i--) if (!out[i].rings.length && !out[i].forecast?.days.length) out.splice(i, 1);   // nothing to draw
   const withForecast = out.filter((a) => a.forecast && a.forecast.days.length);
   log(`  ${out.length} areas in the region, ${withForecast.length} with a forecast:`);
   out.forEach((a) => log(`    ${a.name || a.id}: ${a.rings.length} outline(s); ${a.forecast ? `${a.forecast.days.length} days ${JSON.stringify(a.forecast.days)}, ${a.forecast.problems.length} problems ${JSON.stringify(a.forecast.problems.map((p) => [p.type, p.aspects.join(""), p.elevations.join("")]))}` : "no forecast"}`));
-  return { areas: out, products: products.length };
+  return { areas: out, products: products.length, list: { ...list, areasOk } };
 }
 
 // ---------- snowmobile club grooming reports ----------
@@ -1311,10 +1324,17 @@ if (runs("canada")) {
 
 if (runs("avy")) {
   try {
-    const { areas, products } = await buildAvalanche();
+    const { areas, products, list } = await buildAvalanche();
     const old = readJson("avalanche.json");
     // Nothing back at all (API down): keep the last file rather than saying there's no forecast.
     if (!areas.length && !products && old) throw new Error("no answer from Avalanche Canada");
+    // Only part of Avalanche Canada read (2026-12-14: its list wasn't read, 15 of 24 areas saved blank): each area it
+    // couldn't read keeps the last file's bulletin while that is in date, and its name (scripts/avy-saved-check.mjs).
+    const merged = avyMerge(areas, list, old);   // list.areasOk: Avalanche Canada's outlines were read
+    if (!list.ok) { failed++; log(`  ::warning::Avalanche Canada's forecast list wasn't read: only the riding zones' points were`); }
+    if (merged.kept.length) log(`  ::warning::kept the last saved bulletin (still in date) for ${merged.kept.length} area(s) not read this time: ${merged.kept.join("; ")}`);
+    if (merged.problems.length) { failed++; log(`  ::warning::${merged.problems.join("; ")}`); }
+    areas.length = 0; areas.push(...merged.areas);
     // Japan (Skiing only; alex 2026-10-30, a winter trip to Hakuba and Hokkaido): the Japan Avalanche Network's bulletins.
     log("Japan Avalanche Network bulletins");
     let jan;
@@ -1346,5 +1366,15 @@ if (runs("groom")) {
     writeFileSync(new URL("grooming.json", DATA), JSON.stringify({ builtAt, reports }, null, 1));
     log(`data/grooming.json: ${Object.keys(reports).length} reports`);
   } catch (e) { failed++; log(`Grooming reports failed: ${e.message}; keeping the last data`); }
+}
+// After the grooming reports, so a slow read never holds them up (at most 6 minutes).
+if (runs("avy")) {
+  // Reports that mention crevasses, from last season on (scripts/crevasse-reports.mjs, glaciers.js pins).
+  try {
+    log("Crevasse reports");
+    const c = await buildCrevasses({ getJson, findList, log, sleep, minLatLon, isTrip, minObs, flatText, text, val, apis: MIN_APIS }, readJson("crevasse-reports.json"));
+    writeFileSync(new URL("crevasse-reports.json", DATA), JSON.stringify({ builtAt, source: "Avalanche Canada Mountain Information Network; ACMG Mountain Conditions Report", ...c }));
+    log(`data/crevasse-reports.json: ${c.reports.length} reports`);
+  } catch (e) { failed++; log(`Crevasse reports failed: ${e.message}; keeping the last data`); }
 }
 if (failed && process.env.STRICT) process.exit(1);

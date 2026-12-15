@@ -13,6 +13,11 @@
   // Only while this device says Share (usage.js tf:useOn): a Don't share tapped while this file was still loading wins.
   const shared = () => { try { return localStorage.getItem("tf:useOn") === "1"; } catch { return false; } };
   if (!shared()) return;
+  // Not on Google Play's review phones (screen 435x725, an old Android web viewer the map can't run on) or an Android
+  // emulator, as the usage page leaves them out (usage.html reviewDevices): every Sentry report of the week of
+  // 2026-12-07 came from them (OnePlus8Pro, Android 11) and buried the testers' own.
+  const size = `${Math.min(screen.width, screen.height)}x${Math.max(screen.width, screen.height)}`;
+  if (size === "435x725" || /sdk_gphone|emulator/i.test(navigator.userAgent || "")) return;
   const DSN = "https://d705013a3fc9a1f68d32711cebee72f3@o4512578258337792.ingest.de.sentry.io/4512578279768144";
   const LIB = "vendor/sentry-browser-11.25.0.min.js";
   const C = window.Capacitor;

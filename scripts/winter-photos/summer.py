@@ -130,7 +130,7 @@ def tiles(src, site, quality=72):
             if t.getextrema()[3][1] == 0: continue
             os.makedirs(f"{site}/{z}/{px}", exist_ok=True)
             t.save(f"{site}/{z}/{px}/{py}.webp", "WEBP", quality=quality, method=6)
-    open(os.path.join(os.path.dirname(os.path.abspath(site)), "_headers"), "w").write("/*\n  Access-Control-Allow-Origin: *\n")
+    open(os.path.join(os.path.dirname(os.path.abspath(site)), "_headers"), "w").write("/*\n  Access-Control-Allow-Origin: *\n/*.webp\n  Cache-Control: public, max-age=604800, stale-while-revalidate=2592000\n")
     json.dump(sorted(done), open(os.path.join(site, "summer.json"), "w"), separators=(",", ":"))
     print(len(done), "blocks")
 
