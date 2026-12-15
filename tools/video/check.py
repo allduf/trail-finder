@@ -63,10 +63,18 @@ for l in SPEC["lines"]:
     if l.get("do") and not any("ring" in a or "tap" in a or "tapMap" in a or "type" in a for a in l["do"]):
         warns.append(f"{l['id']}: nothing ringed or tapped while the voice talks; check the voice names nothing it doesn't show")
 
+# Only captions or rings fading over a picture that doesn't move (same picture shown, no fade or zoom): a 1/60 s
+# pause in an overlay's fade is not lag (snowmobile remake 2026-12-15).
+PLAN = json.load(open(f"{OUT}/plan.json")); SH = PLAN["shots"]
+def shot_at(f): return next((s for s in reversed(SH) if s["from"] <= f), SH[0])
+def still_picture(i):
+    ss = [shot_at(f) for f in range(i - 1, i + 3)]
+    if len({s["src"] for s in ss}) > 1 or any(s["fadeIn"] and f - s["from"] < s["fadeIn"] for f, s in zip(range(i - 1, i + 3), ss)): return False
+    return not any(z["from"] <= i + 2 and z["to"] >= i - 1 for z in PLAN.get("zooms", []))
 # 4. Lag: a frozen frame inside a movement, or one frame that jumps far more than those around it.
 fr = gray(0, TL["T"], None, 20).astype(np.float32); d = np.abs(np.diff(fr, axis=0)).mean(axis=(1, 2)); lag = []
 for i in range(2, len(d) - 2):
-    if d[i] < 0.05 and d[i - 1] > 0.6 and d[i + 1] > 0.6: lag.append(f"frozen frame at {i / 60:.2f} s")   # inside a clear movement
+    if d[i] < 0.05 and d[i - 1] > 0.6 and d[i + 1] > 0.6 and not still_picture(i): lag.append(f"frozen frame at {i / 60:.2f} s")   # inside a clear movement
     if d[i] > 6 and d[i] > 2.5 * max(d[i - 2], d[i - 1], d[i + 1], d[i + 2]) + 1.5 and not any(abs(c - (i + 1) / 60) < 0.03 for c in TL.get("cuts", [])): lag.append(f"jump at {i / 60:.2f} s")
 for x in lag: fails.append("Lag: " + x)
 if not lag: oks.append("No lag: no frozen frame or jump")
