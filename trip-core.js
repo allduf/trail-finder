@@ -203,9 +203,11 @@ ${P} .tp-photoadd { display: flex; justify-content: center; margin-top: 6px; pad
   const trips = () => store.get(K.key, []);
   const putTrip = (t, snapOnly) => {   // without what's only for now (a way in being worked out)
     if (!snapOnly) t.ed = Date.now();   // the newer edit wins when two devices' trips merge (account.js); a new forecast isn't an edit
+    const moved = planFollow(t);   // the plan you told someone follows the trip's dates (every way the dates can change ends here)
     const { wayWait, ...keep } = t, l = trips().filter((x) => x.id !== t.id);
     l.unshift(keep); store.set(K.key, l.slice(0, 20));
     if (!snapOnly && t.share) pushSoon(t);   // a shared trip: the change goes to the group
+    if (moved) { remindSet(t, false); backSync(); if (cur && cur.id === t.id) renderPlan(); }
   };
   const tripById = (id) => (cur && cur.id === id ? cur : trips().find((x) => x.id === id));
   const title = (t) => K.title(t);
@@ -390,7 +392,7 @@ ${P} .tp-photoadd { display: flex; justify-content: center; margin-top: 6px; pad
 
   // ---------- packing list ----------
   // The kit builds it from the trip ([[heading, [[key, label]...]]...]); ticks stay with the trip on this phone (t.packed).
-  const packDone = (t) => ({ ...(t.packed || {}), ...(t.offAt ? { offline: 1 } : {}), ...(t.plan && t.plan.sent ? { plan: 1 } : {}) });
+  const packDone = (t) => ({ ...(t.packed || {}), ...(t.offAt ? { offline: 1 } : {}), ...(t.plan && t.plan.sent && !t.plan.moved ? { plan: 1 } : {}) });
   // Your own items, and the ones you never bring, carry over to your next trips of that sport (K.packKey, on the
   // account when signed in). Own items' keys start with "my_" (their ticks are in t.packed like the others).
   const packTpl = () => { const v = store.get(K.packKey, {}); return { own: (v.own || []).map((x) => ({ ...x })), hide: (v.hide || []).slice() }; };
@@ -429,7 +431,7 @@ ${P} .tp-photoadd { display: flex; justify-content: center; margin-top: 6px; pad
   const whoPick = (t) => { const v = addDraft.who;
     return `<select data-pkwho="1" class="tp-who${v ? " set" : ""}" aria-label="Who brings it">${[`<option value="">Who?</option>`, ...names(t).map((n) => `<option ${n === v ? "selected" : ""}>${esc(n)}</option>`), ...(v && !names(t).includes(v) ? [`<option selected>${esc(v)}</option>`] : []), `<option value="+add">Add a name…</option>`].join("")}</select>`; };
   function packHtml(t) {
-    const G = packList(t), done = packDone(t), auto = { offline: !!t.offAt, plan: !!(t.plan && t.plan.sent) }, all = G.flatMap((x) => x[1]), n = all.filter((x) => done[x[0]]).length;
+    const G = packList(t), done = packDone(t), auto = { offline: !!t.offAt, plan: !!(t.plan && t.plan.sent && !t.plan.moved) }, all = G.flatMap((x) => x[1]), n = all.filter((x) => done[x[0]]).length;
     // Every row: tick it, ✕ to take it off, hold ☰ and drag it up or down, or into another section (alex 2026-11-11).
     const body = G.map(([h, items]) => `<h5 data-h="${esc(h)}">${esc(h)}</h5>${items.map(([k, label, home]) => `<div class="tp-pkrow" data-k="${esc(k)}" data-home="${esc(home)}" data-sec="${esc(h)}"><label class="tp-check"><input type="checkbox" data-pk="${k}" ${done[k] ? "checked" : ""} ${auto[k] ? "disabled" : ""}> <span>${esc(label)}${home === "Your own items" ? byHtml(t, (t.own || []).find((y) => y.k === k)) : ""}</span></label>${isGroupGear(k) ? gearSel(t, k) : ""}<button type="button" class="tp-pkx" data-pkrm="${esc(k)}" aria-label="Take ${esc(label)} off the list">✕</button>${window.tfGrip || ""}</div>`).join("")}`).join("");
     const pct = all.length ? Math.round((n / all.length) * 100) : 0;
@@ -467,8 +469,27 @@ ${P} .tp-photoadd { display: flex; justify-content: center; margin-top: 6px; pad
   const planOf = (t) => {
     const m = me(), pl = t.plan || {};
     return { who: pl.who != null ? pl.who : m.who || "", car: pl.car != null ? pl.car : m.car || "", friend: pl.friend != null ? pl.friend : m.friend || "",
-      out: pl.out || `${outDay(t)}T16:00`, help: pl.help || `${outDay(t)}T20:00`, sent: pl.sent || 0, safe: pl.safe || 0 };
+      out: pl.out || `${outDay(t)}T16:00`, help: pl.help || `${outDay(t)}T20:00`, sent: pl.sent || 0, safe: pl.safe || 0, moved: pl.sent && !pl.safe && pl.moved ? 1 : 0 };
   };
+  // The plan follows the trip's dates (Fable Hunting bug hunt pass 2, 2026-12-14, M6, every sport's trips: a plan sent
+  // for Nov 3 stayed on Nov 3 after the trip moved to Nov 20, so the red "Back from your trip?" bar showed on Nov 4 and
+  // no reminder was set for the real return). The plan remembers the trip's last day it was made for (plan.day); when
+  // that day changes, the return and "call for help" times move by the same number of days (same clock times, so "call
+  // for help" stays as long after the return as it was), and a plan already sent is marked to be sent again
+  // (plan.moved): the friend still has the old times. putTrip does this, then sets the phone's reminder again.
+  const dayShift = (s, n) => { const m = /^(\d{4}-\d{2}-\d{2})(T.*)$/.exec(s || ""); return m ? addDays(m[1], n) + m[2] : s; };
+  function planFollow(t) {
+    const pl = t && t.plan;
+    if (!pl || !t.date || !Number.isFinite(t.nights)) return false;
+    const day = outDay(t);
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(day)) return false;
+    if (!pl.day) { pl.day = day; return false; }   // a plan from before this (or just started): it is for these dates
+    if (pl.day === day) return false;
+    const n = Math.round((Date.parse(day + "T12:00Z") - Date.parse(pl.day + "T12:00Z")) / 864e5);
+    if (!Number.isFinite(n)) { pl.day = day; return false; }
+    t.plan = { ...pl, day, ...(pl.out ? { out: dayShift(pl.out, n) } : {}), ...(pl.help ? { help: dayShift(pl.help, n) } : {}), ...(pl.sent && !pl.safe ? { moved: 1 } : {}) };
+    return true;
+  }
   const late = (t) => { const pl = t.plan; return !!(pl && pl.sent && !pl.safe && Date.now() > new Date(pl.out || `${outDay(t)}T16:00`).getTime()); };
   const icsEsc = (s) => String(s).replace(/[\\;,]/g, (c) => "\\" + c).replace(/\n/g, "\\n");
   const stamp = (d) => d.toISOString().replace(/[-:]/g, "").replace(/\.\d+Z$/, "Z");
@@ -526,7 +547,12 @@ ${P} .tp-photoadd { display: flex; justify-content: center; margin-top: 6px; pad
   const askHtml = (t) => (askFor === t.id ? `<div class="tp-iam"><h4>Reminder at your return time?</h4>
       <p class="sk-note">Trail Finder can show a notification on this phone at your return time if you haven't tapped I'm back, so you remember to tell your contact. It never contacts anyone for you.</p>
       <div class="tp-btns"><button type="button" class="go" data-tp="backon">Turn on</button><button type="button" data-tp="backno">Not now</button></div></div>` : "");
-  async function remindOff(id) { if (LN) try { await LN.cancel({ notifications: [{ id: nid(id) }] }); } catch {} }
+  // The trips with a reminder set on this phone (tf:backSet:<sport>, this phone only), so a trip deleted on another
+  // device has its reminder taken off here too (before, it stayed set: the start-up pass only saw the trips still there).
+  const setKey = () => `backSet:${K.id}`;
+  const setMark = (id, on) => { const l = store.get(setKey(), []).filter((x) => x !== id); if (on) l.push(id); store.set(setKey(), l.slice(-40)); };
+  async function remindOff(id) { if (LN) try { await LN.cancel({ notifications: [{ id: nid(id) }] }); setMark(id, false); } catch {} }
+  function remindSweep() { if (!LN) return; const have = new Set(trips().map((t) => t.id)); for (const id of store.get(setKey(), [])) if (!have.has(id)) remindOff(id); }
   async function remindSet(t, ask) {
     if (!LN) return;
     try {
@@ -541,6 +567,7 @@ ${P} .tp-photoadd { display: flex; justify-content: center; margin-top: 6px; pad
       if (p.display !== "granted") { if (ask === "go") { store.set("backAsk", 1); toast("Notifications are off for Trail Finder: the reminder shows only when the app is open."); } return; }
       await LN.schedule({ notifications: [{ id: nid(t.id), title: tr("Back from your trip?"), body: `${title(t)}: ${tr("your return time has passed. Tap I'm back in Trail Finder and tell your contact.")}`,
         schedule: { at, allowWhileIdle: true }, extra: { tfTrip: t.id, sport: K.id } }] });
+      setMark(t.id, true);
     } catch {}
   }
   // The bar: one for every sport (each sport's trips add their own rows), at the top of whatever screen is open.
@@ -590,8 +617,9 @@ ${P} .tp-photoadd { display: flex; justify-content: center; margin-top: 6px; pad
     const pl = planOf(t), isLate = late(t);
     const status = pl.safe ? `<p class="sk-note">✅ <span>You tapped I'm back:</span> <span>${esc(when(pl.safe))}</span></p>`
       : isLate ? `<p class="tp-late"><span>Past your return time:</span> <span>${esc(when(pl.out))}</span><br><span>Back? Tap I'm back and tell your contact.</span>${Date.now() > new Date(pl.help).getTime() ? ` <span>Their calendar alert has gone off.</span>` : ""}</p>`
+      : pl.moved ? `<p class="tp-late"><span>Your dates changed: send the plan again.</span><br><span>Your contact still has the old times, and a late alert already in their calendar rings at the old time.</span><br><span>Your reminder:</span> <span>${esc(when(pl.out))}</span></p>`
       : pl.sent ? `<p class="sk-note"><span>Sent:</span> <span>${esc(when(pl.sent))}</span><br><span>Your reminder:</span> <span>${esc(when(pl.out))}</span><br><span>Their calendar alert:</span> <span>${esc(when(pl.help))}</span></p>` : "";
-    return `<details class="tp-plan" ${t.planOpen || isLate ? "open" : ""}><summary>🛟 Tell someone your plan${isLate ? ` <small class="tp-late-tag">Overdue</small>` : pl.sent ? " <small>sent</small>" : ""}</summary>
+    return `<details class="tp-plan" ${t.planOpen || isLate || pl.moved ? "open" : ""}><summary>🛟 Tell someone your plan${isLate ? ` <small class="tp-late-tag">Overdue</small>` : pl.moved ? ` <small class="tp-late-tag">Send again</small>` : pl.sent ? " <small>sent</small>" : ""}</summary>
       <p class="sk-note">Leave it with someone at home: if you don't check in, they call for help.</p>
       <div class="tp-plan-form">
         <label>Who's going<input type="text" data-pl="who" value="${esc(pl.who)}" placeholder="Your names" autocomplete="off"></label>
@@ -1177,6 +1205,7 @@ ${P} .tp-photoadd { display: flex; justify-content: center; margin-top: 6px; pad
       cur.plan = { ...(cur.plan || {}), [k]: el.value.trim() };
       if (k === "out" && el.value && !(cur.plan.helpSet)) { const d = new Date(el.value); d.setHours(d.getHours() + 4); cur.plan.help = `${localDate(d)}T${d.toTimeString().slice(0, 5)}`; }
       if (k === "help") cur.plan.helpSet = 1;
+      if ((k === "out" || k === "help") && cur.plan.sent && !cur.plan.safe) cur.plan.moved = 1;   // your contact has the old times: send it again
       if (/^(who|car|friend)$/.test(k)) store.set("tripMe", { ...me(), [k]: el.value.trim() });   // the next trip starts with them
       putTrip(cur); if (k === "out" || k === "help") renderPlan(); if (k === "out") { remindSet(cur, false); backSync(); } return;
     }
@@ -1214,7 +1243,7 @@ ${P} .tp-photoadd { display: flex; justify-content: center; margin-top: 6px; pad
       if (new Date(pl.help) <= new Date(pl.out)) { toast("Call for help at must be after your out time."); return; }
       const go = k === "plansend" ? shareText(`Trip plan: ${title(t)}`, K.planText(t, pl))
         : shareFile(alertIcs(t), `trip-alert-${slug(t)}.ics`, "text/calendar", `Add this to your calendar: it rings at ${when(pl.help)} if you haven't heard from ${pl.who || "me"}.`);
-      go.then((ok) => { if (!ok) return; t.plan = { ...(t.plan || {}), who: pl.who, car: pl.car, friend: pl.friend, out: pl.out, help: pl.help, sent: t.plan && t.plan.sent || Date.now(), safe: 0 }; putTrip(t); renderPlan(); renderPack(); remindSet(t, true); backSync(); });
+      go.then((ok) => { if (!ok) return; t.plan = { ...(t.plan || {}), who: pl.who, car: pl.car, friend: pl.friend, out: pl.out, help: pl.help, sent: t.plan && t.plan.sent || Date.now(), safe: 0, moved: 0, day: outDay(t) }; putTrip(t); renderPlan(); renderPack(); remindSet(t, true); backSync(); });
     } else if (k === "safe") {
       // I'm back: the trip is marked back (the reminder is cancelled) and the message to your contact is ready to send.
       const pl = planOf(t);
@@ -1289,12 +1318,27 @@ ${P} .tp-photoadd { display: flex; justify-content: center; margin-top: 6px; pad
   window.addEventListener("tf:sport", () => { if (!K.isOn()) close(); else if (cur) drawMap(); });
   // The I'm back reminders: the phone's own reminders brought in line with the trips (made on another device, back,
   // deleted), and the bar on the screen once a return time has passed.
-  setTimeout(() => { for (const t of trips()) remindSet(t, false); backSync(); }, 2500);
+  // Plans from before plan.day get it now, while nothing has moved; a trip whose dates another device moved (an older
+  // copy of the app there, or a shared trip's group) has its plan follow here (planFollow, through putTrip).
+  // (Written back in place: the trips keep their order in the list, and it isn't an edit.)
+  const plansFollow = () => {
+    const l = trips(), moved = [];
+    let ch = false;
+    for (const t of l) if (t.plan && (!t.plan.day || t.plan.day !== outDay(t))) { ch = true; if (planFollow(t)) moved.push(t); }
+    if (!ch) return;
+    store.set(K.key, l);
+    for (const t of l) if (cur && cur.id === t.id && t.plan && cur.date === t.date && cur.nights === t.nights) cur.plan = t.plan;
+    for (const t of moved) remindSet(t, false);
+    if (moved.length) { backSync(); if (cur && moved.some((t) => t.id === cur.id)) renderPlan(); }
+  };
+  plansFollow();
+  setTimeout(() => { remindSweep(); for (const t of trips()) remindSet(t, false); backSync(); }, 2500);
   setInterval(() => { if (document.visibilityState === "visible") backSync(); }, 60000);
   document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") backSync(); });
   // Trips from the rider's other devices (account.js): the list shows them, and an open trip changed or deleted there follows.
   window.addEventListener("tf:settings-synced", (e) => {
     if (!e.detail.includes(K.key)) return;
+    plansFollow(); remindSweep();
     for (const t of trips()) remindSet(t, false);
     backSync();
     if (card.hidden) return;
