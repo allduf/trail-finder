@@ -2,7 +2,6 @@
 # Slackcountry (slackcountry.js)
 ⚠ Outside the ski area: no ski patrol, no avalanche control ||| ⚠ Hors du domaine skiable : aucune patrouille de ski, aucun contrôle des avalanches
 Terrain classes are estimated from the terrain (like ATES), not official ratings. Gate spots are placed roughly from the resort's maps and descriptions. ||| Les classes de terrain sont estimées selon le relief (style ATES), ce ne sont pas des cotes officielles. Les barrières sont placées approximativement d'après les cartes et les descriptions de la station.
-The backcountry gates. No lines drawn yet: we found no reliable description of where they go. ||| Les barrières hors-piste. Aucune ligne tracée pour l'instant : nous n'avons trouvé aucune description fiable de leur parcours.
 ski tour ||| sortie de ski de randonnée
 placed roughly ||| placée approximativement
 # Heli and cat skiing (helicat.js)
