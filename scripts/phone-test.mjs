@@ -5176,6 +5176,10 @@ async function rideSurvivesCheck() {
         const stagesOf = new Function("H", src.slice(a, i + 1) + "\nreturn stagesOf;")({ kmBetween: km });
         const line = Array.from({ length: 901 }, (_, j) => [50 + j * 0.01, -122]);
         got = stagesOf(line, 3, [[52.9, -121.99, "Camp A"], [56.1, -122.02, "Camp B"], [54, -121, "Far off the route"]]).map((d) => `${d.pts.length}:${d.camp ? d.camp[2] : "-"}`).join(",");
+        // A coarse line (3 points 500 km apart) still gives 3 days, and finds a campsite beside a long straight stretch
+        // (code review 2026-12-15: it gave fewer days than nights).
+        const coarse = stagesOf([[50, -122], [54.5, -122], [59, -122]], 3, [[53, -122.01, "Camp C"]]).map((d) => d.camp ? d.camp[2] : "-").join(",");
+        if (coarse !== "Camp C,-,-") got += ` | coarse line: ${coarse}`;
       } catch (e) { got = String(e); }
       if (got !== "291:Camp A,321:Camp B,291:-") problems.push(`moto-trip.js: a long ADV route must start a trip as one stage a day, ending at the campsites near the cuts (got ${got}) (T18)`);
       need(mtr, "moto-trip.js", ["stagesOf(x.ls[0], t.nights + 1"], "Start a moto trip with this route must cut the route into days (T18)");
@@ -5183,6 +5187,8 @@ async function rideSurvivesCheck() {
       // are in the trip (no second copy of the whole route).
       need(mtr, "moto-trip.js", ['H.openAdv(x.rid.slice(4).replace(/:d\\d+$/, ""))'], "a day stage must open its ADV route (T18)");
       need(tc, "trip-core.js", ["ridBase(a.rid) === ridBase(b.rid)"], "a route and its day stages must count as the same line, two days never (T18)");
+      need(tc, "trip-core.js", ["linesOf(t).some((z) => z.rid && z.rid !== ridBase(z.rid) && ridBase(z.rid) === x.rid)) return;"], "adding a whole route whose day stages are in the trip must keep the days (code review 2026-12-15)");
+      need(mtr, "moto-trip.js", ["if (days.length - 1 < t.nights)", "} finally { go.disabled = false; }"], "a trip from a route never has more nights than days, and its button comes back (code review 2026-12-15)");
     }
     // R12: a GPX track in pieces (<trkseg>) is never one line with straight jumps across the gaps.
     {

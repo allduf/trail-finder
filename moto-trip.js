@@ -603,7 +603,16 @@
   // A route cut into n stages of about the same length, each cut moved to a campsite within 3 km of the route when one is
   // mapped within a quarter of a stage from it (the closest to the even cut, then to the route). [{ pts, camp }].
   function stagesOf(line, n, camps) {
-    if (!line || line.length < 3 || n < 2) return [{ pts: line, camp: null }];
+    if (!line || line.length < 2 || n < 2) return [{ pts: line, camp: null }];
+    // A coarse line (a few points far apart) gets a point at least every km first, so it can always be cut into n days
+    // and a campsite beside a long straight stretch is found (code review 2026-12-15).
+    const dense = [line[0]];
+    for (let i = 1; i < line.length; i++) {
+      const a = line[i - 1], b = line[i], k = Math.min(500, Math.floor(H.kmBetween(a, b)));
+      for (let j = 1; j < k; j++) dense.push([a[0] + ((b[0] - a[0]) * j) / k, a[1] + ((b[1] - a[1]) * j) / k]);
+      dense.push(b);
+    }
+    line = dense;
     const at = [0];
     for (let i = 1; i < line.length; i++) at.push(at[i - 1] + H.kmBetween(line[i - 1], line[i]));
     const total = at[at.length - 1], stage = total / n;
@@ -666,19 +675,22 @@
         go.addEventListener("click", async () => {
           const x = H.advItem(item); if (!x || go.disabled) return;
           go.disabled = true;   // one trip for one tap, while the campsites are read
-          const t = E.newTrip(); t.name = item.n; t.nights = Math.max(1, Math.min(10, Math.round((item.km || 300) / 300)));
-          // One stage a day, each ending near a campsite where one is mapped (alex 2026-12-15, "yes": the whole route used to
-          // sit on day 1). The campsites wait 1.5 s at most; without them the days are cut by distance.
-          const camps = H.campsOf ? await Promise.race([H.campsOf().catch(() => []), new Promise((ok) => setTimeout(() => ok([]), 1500))]) : [];
-          const days = stagesOf(x.ls[0], t.nights + 1, camps || []);
-          // Built before it opens, so it draws and asks for its weather and places once.
-          days.forEach((d, i) => {
-            E.addLine(t, { ...x, rid: `${x.rid}:d${i + 1}`, name: `${item.n}, day ${i + 1}`, ls: [d.pts] });
-            if (d.camp && i < t.nights) setStop(t, i, placeFromPin({ k: d.camp.rec ? "rec" : "camp", p: d.camp }));
-          });
-          E.start(t);
-          const at = days.filter((d, i) => d.camp && i < t.nights).length;
-          toast(days.length > 1 ? (at ? `Split into ${days.length} days, ${at === t.nights ? "every night" : `${at} of ${t.nights} nights`} at a mapped campsite: change any night under Where you sleep.` : `Split into ${days.length} days by distance (no campsite mapped near the route).`) : "Added to your trip.");
+          try {
+            const t = E.newTrip(); t.name = item.n; t.nights = Math.max(1, Math.min(10, Math.round((item.km || 300) / 300)));
+            // One stage a day, each ending near a campsite where one is mapped (alex 2026-12-15, "yes": the whole route used to
+            // sit on day 1). The campsites wait 1.5 s at most; without them the days are cut by distance.
+            const camps = H.campsOf ? await Promise.race([H.campsOf().catch(() => []), new Promise((ok) => setTimeout(() => ok([]), 1500))]) : [];
+            const days = stagesOf(x.ls[0], t.nights + 1, camps || []);
+            if (days.length - 1 < t.nights) t.nights = Math.max(1, days.length - 1);   // never a night with no day before it
+            // Built before it opens, so it draws and asks for its weather and places once.
+            days.forEach((d, i) => {
+              E.addLine(t, { ...x, rid: `${x.rid}:d${i + 1}`, name: `${item.n}, day ${i + 1}`, ls: [d.pts] });
+              if (d.camp && i < t.nights) setStop(t, i, placeFromPin({ k: d.camp.rec ? "rec" : "camp", p: d.camp }));
+            });
+            E.start(t);
+            const at = days.filter((d, i) => d.camp && i < t.nights).length;
+            toast(days.length > 1 ? (at ? `Split into ${days.length} days, ${at === t.nights ? "every night" : `${at} of ${t.nights} nights`} at a mapped campsite: change any night under Where you sleep.` : `Split into ${days.length} days by distance (no campsite mapped near the route).`) : "Added to your trip.");
+          } finally { go.disabled = false; }   // a second tap later starts another trip, as before (code review 2026-12-15)
         });
         after.after(box);
       }
