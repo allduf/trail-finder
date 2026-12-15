@@ -8727,7 +8727,81 @@ async function french() {
     if (!/^(""|none|normal)$/.test(got.switch)) bad.push(`a Layers switch has the word ${got.switch} written over it`);
     if (bad.length) throw new Error(bad.join("; "));
   }, 300);
+  // Pre-launch check 2026-12-11 (B1): on the MTB trail card in French, "Enregistrer" was cut to "Enregis…" (four equal
+  // boxes). The four buttons, in every state, must show their whole French word at iPhone size and on a narrower phone.
+  if (ready) await step(p, "fr", "trail card: Save, To ride, Ridden and Share show their whole French word", async () => {
+    const cut = await page.evaluate(async () => {
+      const panel = document.getElementById("panel"), full = Math.min(panel ? panel.clientWidth : innerWidth, innerWidth) - 36, out = [];
+      for (const [w, labels] of [[full, ["☆ To ride", "+ Ridden", "📁 Save", "↗ Share"]], [full, ["★ To ride", "✓ Ridden", "📁 Saved", "↗ Share"]], [full - 40, ["☆ To ride", "+ Ridden", "📁 Save", "↗ Share"]], [full - 40, ["★ To ride", "✓ Ridden", "📁 Saved", "↗ Share"]]]) {
+        const d = document.createElement("div");
+        d.className = "d-saves"; d.style.cssText = `position:fixed;left:0;top:0;width:${w}px;visibility:hidden`;
+        d.innerHTML = labels.map((l) => `<button type="button" class="want-btn${/Share/.test(l) ? " share-btn" : ""}" aria-pressed="false">${l}</button>`).join("");
+        document.body.append(d);
+        await new Promise((ok) => setTimeout(ok, 500));   // the French, and the line icon in place of the folder
+        for (const b of d.children) if (b.scrollWidth > b.clientWidth + 1) out.push(`"${b.textContent.trim()}" needs ${b.scrollWidth} px, has ${b.clientWidth} (row ${Math.round(w)} px)`);
+        if (!/Enregistr/.test(d.textContent)) out.push(`Save isn't in French: ${d.textContent.trim()}`);
+        d.remove();
+      }
+      return out;
+    });
+    if (cut.length) throw new Error(cut.join("; "));
+  }, 300);
+  // Pre-launch check 2026-12-11 (B3): the phone test opened every sport in English only, so a new text with no French
+  // line went live unseen (about 1,100 on the live site that day). Each sport is opened in French here, with its own
+  // page and Layers, and a sentence the app wrote that is still English fails the step. Names (trails, places, parks,
+  // sources) and other people's own words stay as they are: only a text of three words or more made of plain English
+  // words, with no French one in it, counts, and only when the app's own pages and scripts hold it word for word (APP_SRC).
+  // So a trail called "Top of the World" or a lake's name from the data files can never fail it (code review).
+  const APP_SRC = ready ? (await Promise.all((await readdir(root)).filter((f) => /\.(js|html)$/.test(f) && f !== "i18n-fr.js").map((f) => readFile(join(root, f), "utf8")))).join("\n") : "";
+  if (ready) for (const sport of SPORTS) {
+    await step(p, "fr", `${NAMES[sport]} in French: its page and Layers have no sentence left in English`, async () => {
+      await page.keyboard.press("Escape").catch(() => {});
+      await tap(page, "#tabbar [data-nav=map]").catch(() => {});
+      await tap(page, "#sportMapBtn");
+      await tap(page, `#sportMenu [data-sport=${sport}]`);
+      await page.waitForFunction((s) => (document.getElementById("sport") || {}).value === s, sport, { timeout: 8000 });
+      await page.waitForTimeout(sport === "ski" ? 4000 : 2500);
+      const read = (where) => page.evaluate((where) => {
+        const EN = /\b(the|and|your|you|with|from|this|that|these|are|is|was|will|can|may|not|for|of|to|on|in|at|by|or|it|its|when|where|what|how|here|there|each|every|more|only|also|before|after|tap|see|show|open|pick|check)\b/gi;
+        const FR = /[àâçéèêëîïôûùœ«»]|\b(le|la|les|des|du|une|un|est|vous|pour|dans|avec|sur|et|au|aux|ce|cette|ces|qui|que|pas|par|ou|en|de|se|sa|son|ses|vos|votre|il|elle|ne|plus|sont)\b/i;
+        const out = [], tw = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+        while (tw.nextNode()) {
+          const n = tw.currentNode, t = n.nodeValue.replace(/\s+/g, " ").trim(), el = n.parentElement;
+          if (t.length < 14 || t.split(" ").length < 3 || FR.test(t)) continue;
+          if ((t.match(EN) || []).length < 2) continue;
+          if (!el || !el.closest("#panel, #layersMenu, dialog[open]") || !el.checkVisibility || !el.checkVisibility({ checkOpacity: true, checkVisibilityCSS: true })) continue;
+          if (el.closest('[translate="no"], .notranslate, a[href^="http"], blockquote, #frTest')) continue;   // a source's own title or words
+          out.push([where, t]);
+        }
+        return out;
+      }, where);
+      const left = [];
+      await tap(page, `#tabbar [data-nav=${sport === "mtb" ? "new" : sport}]`);
+      await page.waitForTimeout(1500);
+      left.push(...await read("its page"));
+      await tap(page, "#tabbar [data-nav=more]");
+      await page.waitForTimeout(800);
+      left.push(...await read("More"));
+      await tap(page, "#tabbar [data-nav=map]").catch(() => {});
+      await tap(page, "#layersBtn");
+      await page.waitForSelector("#layersMenu:not([hidden])", { timeout: 5000 });
+      await page.waitForTimeout(800);
+      left.push(...await read("Layers"));
+      await page.locator("#lmClose").click({ timeout: 2000 }).catch(() => page.keyboard.press("Escape"));
+      const uniq = [...new Set(left.filter(([, t]) => APP_SRC.includes(t)).map(([w, t]) => `${w}: "${t.slice(0, 90)}"`))];
+      if (uniq.length) throw new Error(`${uniq.length} still in English: ${uniq.slice(0, 6).join(" · ")}`);
+    }, 300);
+  }
   await p.ctx.close();
+  // Pre-launch check 2026-12-11 (C5): the My rides page's browser tab said "Record Ride" in both languages.
+  const r = await phone({ ...PHONE, locale: "fr-CA" });
+  await step(r, "fr", "My rides: the browser tab's title is My rides, in French", async () => {
+    await r.page.goto(SITE + "ride.html", { waitUntil: "domcontentloaded", timeout: 60_000 });
+    await r.page.waitForFunction(() => /^Mes sorties · Trail Finder$/.test(document.title), null, { timeout: 10_000 }).catch(() => {});
+    const t = await r.page.title();
+    if (t !== "Mes sorties · Trail Finder") throw new Error(`the tab's title is "${t}"`);
+  }, 300);
+  await r.ctx.close();
 }
 
 // The run: the phone, then the computer, each in the same order (every sport, the website's own checks, My rides, the
