@@ -62,10 +62,12 @@
   }
   // Height function for a box [s, w, n, e]: metres, or null where there's no tile (offline).
   async function terrain(box) {
+    // The tile numbers are always worked out at the zoom used (MTB bug hunt L6: a route over about 150 km left the loop
+    // at zoom 9 with zoom 10's numbers, so it read the wrong tiles and showed no climb).
     let z = 13, a, b;
-    for (; z > 9; z--) {
+    for (;; z--) {
       a = tileXY([box[2], box[1]], z).map(Math.floor); b = tileXY([box[0], box[3]], z).map(Math.floor);
-      if ((b[0] - a[0] + 1) * (b[1] - a[1] + 1) <= 36) break;
+      if (z <= 9 || (b[0] - a[0] + 1) * (b[1] - a[1] + 1) <= 36) break;
     }
     const jobs = [];
     for (let x = a[0]; x <= b[0]; x++) for (let y = a[1]; y <= b[1]; y++) jobs.push(loadTile(z, x, y));
@@ -840,6 +842,7 @@
   // Build the ride: every picked trail in the order and direction that cost the least effort in all, from the start
   // and (if asked) back to it. Exact (Held-Karp) for up to 12 trails.
   async function buildRide(retried) {
+    if (mode !== "pick") return;   // a timer or a retry from Pick trails that fires after switching to Tap points
     const my = ++gen;
     if (!picks.length) { legs = []; elev = null; autoLot = null; draw(); return; }
     busy++; render();
@@ -1506,6 +1509,8 @@ body.sport-alt #planBtn, body.sport-alt #planMapBtn, .app.riding #planMapBtn, .a
 
   function setMode(m) {
     if (m === mode) return;
+    // A Pick trails ride still being built belongs to the old mode (MTB bug hunt L7): it must not land in Tap points.
+    clearTimeout(buildTimer); gen++; rootGen = -1;
     mode = m; settingStart = false; note = "";
     try { localStorage.setItem("tf:planMode", m); } catch {}
     legs = []; elev = null;

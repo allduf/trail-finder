@@ -1,0 +1,2 @@
+Weather from Open-Meteo's automatic model choice for now: checking it against other models. An estimate. ||| Météo du choix automatique de modèle d'Open-Meteo pour l'instant : vérification avec d'autres modèles en cours. Une estimation.
+Mountain biking: a trail's weather shows within 2 seconds, and wildfires, evacuations, snow and loam say where they come from and when they were read. ||| Vélo de montagne : la météo d'un sentier s'affiche en moins de 2 secondes, et les feux de forêt, les évacuations, la neige et le loam indiquent leur source et l'heure de leur lecture.

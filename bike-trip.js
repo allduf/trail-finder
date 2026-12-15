@@ -200,7 +200,7 @@ body.sport-alt #bkTripBtn { display: none; }
       openLine, drawExtra, extraPts,
       gpxExtra: (t, trk, wpt) => uniq(nightCamps(t)).filter((c) => !t.hut || c.id !== t.hut.id).map((c) => wpt(c.lat, c.lon, c.name)).join(""),
       offBase: (t) => (t.hut && t.hut.name) || t.name || t.id,
-      onTp, nearList, datesChanged: (t) => E.render(),
+      onTp, nearList, datesChanged,
       listNote: () => `Or start from a campsite near the middle of the map (zoom in on where you're going):`,
     };
   }
@@ -299,15 +299,16 @@ body.sport-alt #bkTripBtn { display: none; }
     const locs = dates.map((d, j) => locOf(j)), kOf = (ll) => ll.map((v) => v.toFixed(3)).join(","), keys = [...new Set(locs.map((l) => kOf(l.ll)))];
     const got = {}, soil = {};
     let err = "";
-    if (Lm) await Lm.ready();
-    for (const k of keys) {
+    // Every camp's weather and soil at once, and the loam model's ready wait alongside (MTB bug hunt L10, 2-second
+    // rule: one camp after another took 2 s a camp on a 4-camp bikepacking trip).
+    await Promise.all([Lm ? Lm.ready() : null, ...keys.map(async (k) => {
       const [lat, lon] = k.split(",");
       const q = new URLSearchParams({ latitude: lat, longitude: lon, daily: "weather_code,temperature_2m_max,temperature_2m_min,precipitation_sum,precipitation_probability_max,wind_speed_10m_max,wind_gusts_10m_max,sunset", forecast_days: "16", timezone: "auto" });
       const url = `https://api.open-meteo.com/v1/forecast?${q}`;
-      try { got[k] = await (window.tfWx ? window.tfWx.getChecked(url) : getJ(url)); } catch { err = "no signal or the weather service is busy"; }
       const qs = new URLSearchParams({ latitude: lat, longitude: lon, hourly: "soil_moisture_0_to_1cm,soil_moisture_1_to_3cm,soil_moisture_3_to_9cm,snow_depth,soil_temperature_0cm", forecast_days: "16", timezone: "auto" });
-      try { soil[k] = await getJ(`https://api.open-meteo.com/v1/forecast?${qs}`); } catch {}
-    }
+      await Promise.all([(window.tfWx ? window.tfWx.getChecked(url) : getJ(url)).then((v) => { got[k] = v; }, () => { err = "no signal or the weather service is busy"; }),
+        getJ(`https://api.open-meteo.com/v1/forecast?${qs}`).then((v) => { soil[k] = v; }, () => {})]);
+    })]);
     if (!Object.keys(got).length) return { err: err || "no signal" };
     // Snow is checked against Environment Canada's snow analysis where it has one (index.html snowAt): read it first.
     if (Lm && Lm.snowReady) await Lm.snowReady(locs.map((l) => Lm.cell(l.ll[0], l.ll[1])));
@@ -377,6 +378,24 @@ body.sport-alt #bkTripBtn { display: none; }
     const w = (s.warn || []).slice(0, 10).map((x) => `<div class="tp-warn ${x.bad ? "bad" : ""}"><b>${esc(x.text)}</b><small>${[x.sub, x.src].filter(Boolean).map(esc).join(" · ")}${x.url ? ` · <a href="${esc(x.url)}" target="_blank" rel="noopener">More</a>` : ""}</small></div>`).join("");
     return `${w || `<p class="sk-note">Nothing posted near the trip in the land managers' lists we read. They post new ones often, and many trails have none: check with the land manager or trail club before you go.</p>`}
       <p class="sk-note">${s.err ? "Couldn't check right now (no signal or the server is busy). " : ""}From Alberta Parks, BC Parks, Parks Canada and Ontario Parks, checked ${esc(when(s.at || Date.now()).replace(/\.$/, ""))}. The land manager's own page is the final word on closures and fire bans.</p>`;
+  }
+
+  // More or fewer nights (MTB bug hunt L5): a base camp covers the new nights too, camps past the last night go, and a
+  // ride set on a day that no longer exists goes back to "not set", so the plan you leave with someone still lists it.
+  function datesChanged(t) {
+    const days = E.tripDates(t).length;
+    let changed = false;
+    if (t.camps) {
+      const base = styleOf(t) === "base" && campOn(t, 0);
+      const next = base ? Object.fromEntries(Array.from({ length: t.nights }, (_, i) => [i, base])) : Object.fromEntries(Object.entries(t.camps).filter(([i]) => +i < t.nights));
+      if (JSON.stringify(next) !== JSON.stringify(t.camps)) { t.camps = next; changed = true; }
+    }
+    if (t.dayOf) {
+      const next = Object.fromEntries(Object.entries(t.dayOf).filter(([, j]) => j < days));
+      if (Object.keys(next).length !== Object.keys(t.dayOf).length) { t.dayOf = next; changed = true; }
+    }
+    if (changed) { E.putTrip(t); E.drawMap(); }
+    E.render();
   }
 
   // ---------- which day you ride each one ----------

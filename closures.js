@@ -36,7 +36,9 @@
   };
   // Ontario Parks alerts (data.on), grouped by park.
   const onParks = () => { const m = new Map(); ((data && data.on) || []).forEach((a) => { if (!m.has(a.park)) m.set(a.park, { c: a.c, list: [] }); m.get(a.park).list.push(a); }); return m; };
-  const ago = (d) => { if (!d) return ""; const n = Math.round((Date.now() - Date.parse(d)) / 864e5); return n < 1 ? "today" : n === 1 ? "yesterday" : n < 60 ? `${n} days ago` : new Date(d).toLocaleDateString(undefined, { month: "short", year: "numeric" }); };
+  // By calendar day (MTB bug hunt L4): a notice from 11 PM yesterday reads "yesterday" the next morning. A bare date
+  // (BC Parks, Parks Canada) is that local day, not UTC midnight (yesterday evening in Canada).
+  const ago = (d) => { if (!d) return ""; const a = new Date(/^\d{4}-\d\d-\d\d$/.test(d) ? d + "T00:00" : d), b = new Date(); if (isNaN(a)) return ""; a.setHours(0, 0, 0, 0); b.setHours(0, 0, 0, 0); const n = Math.max(0, Math.round((b - a) / 864e5)); return n < 1 ? "today" : n === 1 ? "yesterday" : n < 60 ? `${n} days ago` : new Date(d).toLocaleDateString(undefined, { month: "short", year: "numeric" }); };
 
   const css = document.createElement("style");
   css.textContent = `
@@ -231,7 +233,7 @@
   }
 
   // ---------- map layer ----------
-  if (!btn) { window.tfClosures = { show, forget, near, load, apRow, mapped, closedNow, closedSync }; return; }
+  if (!btn) { window.tfClosures = { show, forget, near, load, apRow, mapped, closedNow, closedSync, ago }; return; }
   map.createPane("closures").style.zIndex = 616;
   const layer = L.layerGroup(), pins = new Map();
   // Adventure moto keeps its own on/off, on at first (alex 2026-12-08, his ADV setup); the other sports share one, off at first.
@@ -307,5 +309,5 @@
   window.addEventListener("tf:sport", (e) => { const want = saved(e.detail || sportNow()); if (want !== on) { on = want; sync(); draw(); } });
   sync();
   if (on) draw();
-  window.tfClosures = { show, forget, near, load, apRow, mapped, closedNow, closedSync, on: () => on };
+  window.tfClosures = { show, forget, near, load, apRow, mapped, closedNow, closedSync, ago, on: () => on };
 })();
