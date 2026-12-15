@@ -1,2 +1,1 @@
-[{ "os": "ios", "name": "ui3", "env": "LOCAL_DATA=data/webcams.json,data/snowmobile-clubs.json PART=ui GEO=50.0615,-123.1120 SETTLE=900" },
- { "os": "ios", "name": "glac3", "env": "LOCAL_DATA=data/webcams.json,data/snowmobile-clubs.json PART=alp GEO=50.0615,-123.1120 SETTLE=900" }]
+[{ "os": "ios", "name": "advfly1", "env": "PART=fly GEO=50.6865,-121.937 FSET=1300" }]

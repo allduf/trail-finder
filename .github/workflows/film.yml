@@ -1,10 +1,10 @@
-name: Film (snowmobile clip, branch only)
+name: Film (ADV moto video, branch only)
 
 # Branch-only (not for main): films the Loam moisture index tutorial. Jobs to run are listed in scripts/film/jobs.json
 # (os "web" = Chromium at iPhone size on ubuntu, "ios" = the iPhone simulator on macOS). Results: artifacts film-<name>.
 on:
   push:
-    branches: [claude/project-thread-doakci]
+    branches: [claude/project-thread-4cib7n]
     paths: ["scripts/film/**", ".github/workflows/film.yml"]
   workflow_dispatch:
 
@@ -42,7 +42,7 @@ jobs:
           npm install --no-save --no-package-lock playwright@1.48.2
           npx playwright install --with-deps chromium
       - name: Film
-        run: env ${{ matrix.env }} PLATFORM=web node scripts/film/snow.mjs
+        run: env ${{ matrix.env }} PLATFORM=web node scripts/film/adv.mjs
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -114,11 +114,11 @@ jobs:
           xcrun simctl bootstatus "$DEV" -b
           xcrun simctl install booted "$RUNNER_TEMP/dd/Build/Products/Debug-iphonesimulator/App.app"
           xcrun simctl privacy booted grant location-always com.allduf.trailfinder || true
-          xcrun simctl location booted set 50.0615,-123.1120 || true
+          xcrun simctl location booted set 50.6865,-121.937 || true
           xcrun simctl status_bar booted override --time 9:41 --batteryState charged --batteryLevel 100 --cellularBars 4 --wifiBars 3 || true
           system_profiler SPDisplaysDataType | head -20 || true
       - name: Film
-        run: env ${{ matrix.env }} PLATFORM=ios node scripts/film/snow.mjs
+        run: env ${{ matrix.env }} PLATFORM=ios node scripts/film/adv.mjs
       - uses: actions/upload-artifact@v4
         if: always()
         with:
