@@ -44,7 +44,7 @@ window.tfErrText = window.tfErrText || function (e) {
   //   window.tfFrDesc ? window.tfFrDesc("slackcountry", promiseOfJson) : promiseOfJson
   // and gets the same JSON back, with each English text that has a French one swapped for it. In English it's the
   // promise itself. The French file loads beside the data file; if it's still on its way 1 s after the data, the data
-  // goes on in English (2-second rule), and the French is there for the next card. Riders' reports, park notices and
+  // goes on in English (2-second rule), and the French is swapped into it when it comes, for the next card. Riders' reports, park notices and
   // names are never in these files. scripts/fr-desc.mjs builds and checks them (a new description with no French fails).
   var FR_DESC = {
     "trail-info": "data/fr/trail-info.json?v=__V__", "trail-info-hikes": "data/fr/trail-info-hikes.json?v=__V__",
@@ -72,8 +72,11 @@ window.tfErrText = window.tfErrText || function (e) {
     var fr = frDescLoad(name);
     return Promise.resolve(p).then(function (j) {
       if (!j || typeof j !== "object") return j;
+      var done = false;
+      // Late French still goes into the same data (the scripts keep it), so the next card reads it.
+      fr.then(function (t) { if (t && !done) { done = true; frDescSwap(j, t); } });
       return Promise.race([fr, new Promise(function (ok) { setTimeout(ok, 1000, null); })]).then(function (t) {
-        if (t) frDescSwap(j, t);
+        if (t && !done) { done = true; frDescSwap(j, t); }
         return j;
       });
     });
