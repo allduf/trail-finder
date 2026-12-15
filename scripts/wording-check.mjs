@@ -25,7 +25,10 @@ catch { console.log("Wording check: git ls-files failed, so the data files and t
 // Data the app shows as is (the big built lists on the site-data branch aren't in git here, so aren't read).
 const data = tracked.filter((f) => /^data\/([^/]+|changelog\.d\/[^/]+|ski-hand\/[^/]+)\.json$/.test(f) && f !== "data/changelog.json" && existsSync(new URL(f, root)));
 const native = tracked.filter((f) => /^(ios-app|android-app)\/.*\.(swift|java)$|^android-app\/.*\/res\/values\/strings\.xml$|^ios-app\/.*\/Info\.plist$/.test(f) && !/[Tt]est/.test(f));
-const files = [...pages, ...data, ...native];
+// The video maker's shot lists (tools/video/videos): their voice lines and captions are words people hear and read.
+// A shot list not in git yet can be named on the command line: node scripts/wording-check.mjs tools/video/videos/x.json
+const videos = [...new Set([...tracked.filter((f) => /^tools\/video\/videos\/[^/]+\.json$/.test(f)), ...process.argv.slice(2)])].filter((f) => existsSync(new URL(f, root)));
+const files = [...pages, ...data, ...native, ...videos];
 // Names that hold a risky word (a ski run called Safe Route): the name is fine, it isn't a promise.
 // Only in the data files: the app's own pages and scripts stay held to every word.
 const NAMES = [/\bSafe Route\b/g, /"name":"Don't Stop"/g, /"name":"[^"]*\bSlide Paths?\b[^"]*"/gi, /"Emerald Peak\/Slide Path"/g];   // wording-ok (an OpenStreetMap name, Parks Canada's ATES name)
