@@ -4867,17 +4867,26 @@ async function testSwitchTimed() {
       setTimeout: (f, ms) => { if (!ms) later.push(f); }, clearTimeout: noop, requestAnimationFrame: (f) => later.push(f), screen: { width: 440, height: 956 },
       crypto: { randomUUID: () => "00000000-0000-0000-0000-000000000000" }, performance: { now: () => now, getEntriesByType: () => [] },
       fetch: () => Promise.resolve({ ok: true }), tfAccount: { enabled: true, url: "https://x", key: "k" } };
-    if (map3d) w.trailMap3d = { isMoving: () => moving, getLayer: () => null, getLayoutProperty: () => "visible", getSource: () => ({}), isSourceLoaded: () => !moving };
+    // Adventure moto's 3D map: its photos are the "names" source (adv-bg), still loading while the hidden "sat" is not.
+    if (map3d) w.trailMap3d = { isMoving: () => false, loaded: () => true, getLayer: (id) => (id === "adv-bg" ? {} : null), getLayoutProperty: () => "visible", getSource: () => ({}), isSourceLoaded: (id) => (id === "names" ? !moving : true) };
+    let loaded = null;
+    w.tfLoadSport = () => new Promise((r) => { loaded = r; });
     w.window = w;
     vm.runInNewContext(src, w);
     later.length = 0;
     now = 1000;
     if (pick) for (const f of sportOn.change || []) f({});
     for (const f of winOn["tf:sport"] || []) f({ detail: "ski" });
-    now = 1400;
-    for (let i = 0; i < 6 && later.length; i++) later.shift()();
-    now = 3000; for (const f of [...every]) f();        // the 3D map still moving: nothing yet
-    moving = false; now = 4200; for (const f of [...every]) f();
+    // The sport's own scripts arrive 300 ms after the pick (its first pick on a device): timed from then, not before.
+    const frames = () => { for (let i = 0; i < 6 && later.length; i++) later.shift()(); };
+    now = 1200; frames();
+    now = 1300; if (loaded) loaded();
+    await new Promise((r) => setImmediate(r));
+    now = 1400; frames();
+    const look = () => { for (const f of [...every]) f(); };
+    now = 3000; look();        // the 3D map still moving: nothing yet
+    moving = false; now = 4200; look();   // still: timed here, sent once it stayed still for 3 looks
+    now = 4300; look(); now = 4400; look();
     const q = String(store.get("tf:useQueue") || "");
     return { sw: (q.match(/"w":"switch","ms":(\d+)/) || [])[1], sw3: (q.match(/"w":"switch3d","ms":(\d+)/) || [])[1] };
   };
