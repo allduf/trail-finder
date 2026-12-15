@@ -106,5 +106,22 @@ ok(parsePost({ ...JSON.parse(F("niseko-115.json"))[0], title: { rendered: "Seaso
   ok(threw, "an empty file is refused (the saved copy stays)");
 }
 
+// JMA's town of a camper stop (japan-snow.js tfJpInShape + data/jma-towns.json; Japan report B7, 2026-12-15: warnings
+// for the places on the drive, not only the ski towns). Kutchan's and Niseko's boxes overlap; JMA's own outlines
+// (fixtures of 2026-12-15) settle Hirafu (Kutchan) and Niseko village (Niseko).
+{
+  const w = {};
+  try { new Function("window", "document", readFileSync(new URL("../japan-snow.js", import.meta.url), "utf8"))(w, {}); } catch {}
+  const T = JSON.parse(readFileSync(new URL("../data/jma-towns.json", import.meta.url), "utf8")).towns;
+  ok(Object.keys(T).length > 1500, `JMA towns: ${Object.keys(T).length}`);
+  ok(T["0140000"] && T["0140000"][0] === "016000" && T["0140000"][1] === "Kutchan Town", `Kutchan: ${JSON.stringify(T["0140000"])}`);
+  ok(T["2048500"] && T["2048500"][0] === "200000", `Hakuba's office: ${JSON.stringify(T["2048500"])}`);
+  const inBox = (la, lo) => Object.keys(T).filter((k) => la >= T[k][2] && la <= T[k][4] && lo >= T[k][3] && lo <= T[k][5]);
+  ok(inBox(42.86, 140.69).includes("0140000") && inBox(42.86, 140.69).includes("0139500"), "Hirafu sits in both Kutchan's and Niseko's boxes");
+  const S = w.tfJpInShape, g = (c) => JSON.parse(F(`../jma/class20-${c}.json`)).features[0].geometry;
+  ok(S && S(g("0140000"), 140.69, 42.86) && !S(g("0139500"), 140.69, 42.86), "Hirafu is in Kutchan's outline, not Niseko's");
+  ok(S && S(g("0139500"), 140.6875, 42.805) && !S(g("0140000"), 140.6875, 42.805), "Niseko village is in Niseko's outline");
+}
+
 console.log(bad ? `${bad} failed` : "Japan avalanche readers: all checks passed");
 process.exit(bad ? 1 : 0);

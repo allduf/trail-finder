@@ -229,8 +229,8 @@
     st = { on: true, grp, saver: !!st.saver, seen: Date.now(), auto: !!auto };
     ls.set("nearby", st);
     // the same group as live location, so it shows over the internet too when there is signal
-    const groups = (ls.get("liveGroups", []) || []).filter((g) => g && g.grp !== grp);
-    ls.set("liveGroups", [{ grp, at: Date.now() }, ...groups].slice(0, 5));
+    const all = ls.get("liveGroups", []) || [], old = all.find((g) => g && g.grp === grp), groups = all.filter((g) => g && g.grp !== grp);
+    ls.set("liveGroups", [{ grp, at: Date.now(), ...(old && old.own ? { own: true } : {}) }, ...groups].slice(0, 5));   // keeps live.js's "own"
     try {
       const r = await call("start", { grp, id: myId(), name, saver: st.saver });
       status = Object.assign(status, r || {});

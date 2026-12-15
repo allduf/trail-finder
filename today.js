@@ -296,13 +296,20 @@
     if (window.tfLoadSport) await Promise.race([window.tfLoadSport("hunt").catch(() => {}), wait(8000)]);   // a weak signal: on with what came
     const H = await until(() => (window.tfHunt && window.tfHunt.trip ? window.tfHunt.trip : null), 6000);
     let zones = [];
+    // Asked together with the seasons, and "couldn't tell" is not "nothing closed here" (code review of PR 1344).
+    const stopP = H && H.stopAt ? Promise.race([H.stopAt(from.ll[0], from.ll[1]), wait(6000).then(() => ({ unknown: 1 }))]).catch(() => ({ unknown: 1 })) : null;
     if (H && H.seasonsAt) try { zones = (await Promise.race([H.seasonsAt(from.ll[0], from.ll[1]), wait(8000).then(() => null)])) || []; } catch {}
     const KEEP = ["truck", "harvest", "camp", "other"];
     const pts = window.tfPoints && window.tfPoints.list ? window.tfPoints.list("hunt").filter((p) => !KEEP.includes(p.kind)) : [];
     const saved = pts.map((p) => ({ p, d: kmTo(from.ll, [p.lat, p.lon]) })).sort((a, b) => a.d - b.d).slice(0, 5)
       .map(({ p, d }) => ({ ll: [p.lat, p.lon], name: p.name || "Hunting spot", d, open: () => { map.setView([p.lat, p.lon], 15); if (window.tfHunt && window.tfHunt.spot) window.tfHunt.spot(p.lat, p.lon); } }));
-    // The zone's seasons open today, by species (the same reading as the spot card).
-    const near = zones.filter((z) => z.rows).map((z) => {
+    // Where hunting is off or by permission (a national park, an ecological reserve, a refuge, a reserve), the card leads
+    // with that rule and its source and lists no season: in Pacific Rim National Park it said "Your zone today, MU 1-8,
+    // In season today: Wolf, Cougar…" with no rule at all (Fable Hunting bug hunt pass 2, H1, 2026-12-14).
+    const stop = stopP ? await stopP : null;
+    const near = stop && stop.unknown ? zones.filter((z) => z.rows).map((z) => ({ ll: null, name: z.label, why0: "Seasons not listed here: the parks and reserves map didn't load. Open the spot for its rules.", open: () => { if (H.openAt) H.openAt(from.ll[0], from.ll[1]); } }))
+      : stop ? [{ ll: null, name: `${stop.head}: ${stop.label}${stop.name ? ` (${stop.name})` : ""}`, why0: [stop.rule, `Source: ${stop.src}`], open: () => { if (H.openAt) H.openAt(from.ll[0], from.ll[1]); } }]
+      : zones.filter((z) => z.rows).map((z) => {
       const open = H.openNames ? H.openNames(z.rows) : [...new Set(z.rows.filter((r) => H.openNow && H.openNow(r[3])).map((r) => r[0]))];
       return { ll: null, name: z.label, why0: open.length ? `In season today (from ${z.src}): ${open.slice(0, 6).join(", ")}${open.length > 6 ? ` +${open.length - 6} more` : ""}` : `Nothing in season today (from ${z.src})`, open: () => { if (H.openAt) H.openAt(from.ll[0], from.ll[1]); } };
     });

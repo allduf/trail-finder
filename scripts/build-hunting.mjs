@@ -360,7 +360,8 @@ const zones = [...(bcZ || (old.zones?.zones || []).filter((z) => z.p === "bc")),
 const leh = (await part("LEH zones", lehZones)) || old.leh?.zones || [];
 const bcA = await part("BC areas", bcAreas), abA = await part("Alberta areas", abAreas);
 const areas = [...(bcA || (old.areas?.areas || []).filter((a) => a.p !== "ab")), ...(abA || (old.areas?.areas || []).filter((a) => a.p === "ab"))];
-if (zones.length) write("zones.json", { updated: now, zones });
+const { realZone } = await import("./hunting-parse.mjs");   // no "WMU 0": holes in the province's map are not zones
+if (zones.length) write("zones.json", { updated: now, zones: zones.filter(realZone) });
 if (leh.length) write("leh.json", { updated: now, zones: leh });
 if (areas.length) write("areas.json", { updated: now, areas });
 }

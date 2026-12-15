@@ -1,0 +1,14 @@
+# Hunting trips and "Tell someone your plan" (Fable Hunting bug hunt pass 2, 2026-12-14: H3, M6, M13)
+Your dates or times changed: send the plan again. ||| Vos dates ou vos heures ont changé : envoyez le plan de nouveau.
+Your contact still has the old times, and a late alert already in their calendar rings at the old time. ||| Votre contact a encore les anciennes heures, et une alerte de retard déjà dans son calendrier sonnera à l'ancienne heure.
+Send again ||| À renvoyer
+Wind mostly from ||| Vent surtout du
+(all your days) ||| (tous vos jours)
+Read by the app from the ||| Lu par l'appli dans le
+No walks yet. Draw the way in with ||| Aucune marche pour l'instant. Tracez le chemin d'accès avec
+No walks recorded on this phone on the trip's days or near camp. Record your walks in Hunting (Record) and they show here. Add one to put it with the trip's walks (map, offline, GPX). ||| Aucune marche enregistrée sur ce téléphone aux jours du voyage ou près du camp. Enregistrez vos marches dans Chasse (Enregistrer) et elles s'affichent ici. Ajoutez-en une pour la mettre avec les marches du voyage (carte, hors ligne, GPX).
+Tent or wall tent ||| Tente ou tente de prospecteur
+below with signal. ||| ci-dessous quand vous aurez du signal.
+sent ||| envoyé
+Car ||| Véhicule
+Trips: legal light follows clock changes, and a moved trip moves its return time and reminder and asks you to send the plan again. ||| Séjours : les heures légales de chasse suivent les changements d'heure, et un séjour déplacé déplace son heure de retour et son rappel, puis vous demande de renvoyer le plan.

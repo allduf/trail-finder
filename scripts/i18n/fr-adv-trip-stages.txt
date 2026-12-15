@@ -1,0 +1,2 @@
+Adventure moto: a trip started from a long ADV route is now split into one stage a day, each ending at a mapped campsite near the route when there is one. ||| Moto d'aventure : un voyage commencé à partir d'un long itinéraire ADV est maintenant divisé en une étape par jour, chacune se terminant à un camping cartographié près de l'itinéraire quand il y en a un.
+Added to your trip. ||| Ajouté à votre voyage.

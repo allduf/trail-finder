@@ -129,6 +129,8 @@
   // "your Tenere 700's" with a bike set up, "a Mid ADV's" without one (ADV review 2026-12-08: cards said "your Mid ADV"
   // for a bike nobody had entered).
   const whose = (b) => `${bike() ? "your" : "a"} ${esc(b.name || TYPES[b.type].label)}'s`;
+  // The same for the fuel range lines and the map key: "your estimated" only once a bike is set up (ADV bug hunt M11).
+  const yourEst = () => (bike() ? "your estimated" : "a typical bike's estimated");
   const capOf = (b) => Math.max(1, Math.min(5, TYPES[b.type].base + SKILL[b.skill][0] + TIRES[b.tires][0]));
   const rangeOf = (b) => (b.range ? +b.range : Math.round(((+b.tank || 0) / (+b.l100 || TYPES[b.type].l100)) * 100));
   const RESERVE = 0.2;   // plan to have this much of the tank left when you reach gas
@@ -1090,7 +1092,36 @@ body:not(.sport-moto) .mt-flybar { display: none !important; }
   // ---------- province rules for a plated bike ----------
   const inAlberta = (lat, lon) => lat > 49 && lat < 60 && lon <= -110 && lon > -120 && (lat >= 53.8 || lon > -114.07 - (lat - 49) * 0.7);
   const PROV_BOX = { qc: [44.9, -79.8, 62.7, -57.1], on: [41.6, -95.2, 56.9, -74.3], mb: [48.9, -102.1, 60.1, -88.9], sk: [48.9, -110.1, 60.1, -101.3], nb: [44.5, -69.1, 48.1, -63.7], ns: [43.3, -66.5, 47.1, -59.6], pe: [45.9, -64.5, 47.1, -61.9], nl: [46.6, -67.9, 60.5, -52.5], yt: [59.9, -141.1, 69.7, -123.7], nt: [59.9, -136.5, 78.9, -101.9], nu: [51.6, -121.1, 83.2, -61.1] };
+  // Real outlines (data/provinces.json, Natural Earth, simplified) once read; the boxes until then, or for a spot outside
+  // every outline (a small island). US ground has no Canadian rules (ADV bug hunt M3: Jasper read as BC, Gatineau as
+  // Ontario, Gaspé as Newfoundland, BC's rules south of the border).
+  let provPolys = null, provLoading = null;
+  const loadProvs = () => provLoading || (provLoading = getJ("data/provinces.json", 20000).then((j) => {
+    provPolys = Object.entries(j.p || {}).map(([k, rs]) => rs.map((r) => {
+      let s = 90, w = 180, n = -90, e = -180;
+      for (let i = 0; i < r.length; i += 2) { w = Math.min(w, r[i]); e = Math.max(e, r[i]); s = Math.min(s, r[i + 1]); n = Math.max(n, r[i + 1]); }
+      return { k, r, b: [s, w, n, e] };
+    })).flat();
+  }).catch(() => { provLoading = null; }));
+  const inFlat = (r, x, y) => { let c = false; for (let i = 0, j = r.length - 2; i < r.length; j = i, i += 2) if ((r[i + 1] > y) !== (r[j + 1] > y) && x < ((r[j] - r[i]) * (y - r[i + 1])) / (r[j + 1] - r[i + 1]) + r[i]) c = !c; return c; };
   function provOf(lat, lon) {
+    if (provPolys) {
+      const ins = (q) => lat >= q.b[0] && lat <= q.b[2] && lon >= q.b[1] && lon <= q.b[3] && inFlat(q.r, lon, lat);
+      const hit = provPolys.find((q) => q.k !== "us" && ins(q)) || provPolys.find((q) => q.k === "us" && ins(q));   // Canada's finer outline wins at the border
+      if (hit) return hit.k === "us" ? "" : hit.k;
+      // On a coast the simplified outline can miss the spot by a few km (Gaspé, Tofino): the nearest outline within 0.2°.
+      const c = Math.cos((lat * Math.PI) / 180);
+      let best = null, bd = 0.04;
+      for (const q of provPolys) {
+        if (lat < q.b[0] - 0.2 || lat > q.b[2] + 0.2 || lon < q.b[1] - 0.3 || lon > q.b[3] + 0.3) continue;
+        for (let i = 0; i < q.r.length - 2; i += 2) {
+          const x1 = (q.r[i] - lon) * c, y1 = q.r[i + 1] - lat, dx = (q.r[i + 2] - q.r[i]) * c, dy = q.r[i + 3] - q.r[i + 1], L = dx * dx + dy * dy;
+          const t = L ? Math.max(0, Math.min(1, -(x1 * dx + y1 * dy) / L)) : 0, d = (x1 + t * dx) ** 2 + (y1 + t * dy) ** 2;
+          if (d < bd) { bd = d; best = q.k; }
+        }
+      }
+      return best && best !== "us" ? best : "";   // out at sea or abroad: no province (the boxes only until the outlines are read)
+    }
     if (inAlberta(lat, lon)) return "ab";
     if (lat > 48.2 && lat < 60 && lon > -139.1 && lon < -114) return "bc";
     const hit = Object.entries(PROV_BOX).filter(([, b]) => lat >= b[0] && lat <= b[2] && lon >= b[1] && lon <= b[3]).sort((a, b) => (a[1][2] - a[1][0]) * (a[1][3] - a[1][1]) - (b[1][2] - b[1][0]) * (b[1][3] - b[1][1]));
@@ -1143,7 +1174,7 @@ body:not(.sport-moto) .mt-flybar { display: none !important; }
   // The top of a dot's card: what it is, and how far it is from you (and, for gas, whether a tank gets you there).
   function pinHead(k, p) {
     const d = you ? kmBetween([you.lat, you.lon], [p[0], p[1]]) : null, b = cur();
-    const far = d == null ? "" : `${fmtKm(d)} from you as the crow flies${k === "fuel" && b ? (d > usable(b) ? `: <b style="color:#e03131">past your estimated ${usable(b)} km range</b>` : `, within your estimated ${usable(b)} km range`) : ""}`;
+    const far = d == null ? "" : `${fmtKm(d)} from you as the crow flies${k === "fuel" && b ? (d > usable(b) ? `: <b style="color:#e03131">past ${yourEst()} ${usable(b)} km range</b>` : `, within ${yourEst()} ${usable(b)} km range`) : ""}`;
     return `<p><b style="color:${PT[k].c}">${PT[k].t} ${esc(kindLine(k, p))}</b>${far ? `<br><span class="mt-note">${far}</span>` : ""}</p>`;
   }
   // The rest from OpenStreetMap (the id is in the nightly file: "n", "w" or "r" and the number in base 36) and the
@@ -1276,8 +1307,10 @@ body:not(.sport-moto) .mt-flybar { display: none !important; }
       if (d.ften) box.insertAdjacentHTML("afterend", `<p class="mt-note"><b>BC ${esc(d.ften.FILE_TYPE_DESCRIPTION || "road")}</b> ${esc(d.ften.MAP_LABEL || "")}${d.ften.ROAD_SECTION_NAME ? ` (${esc(titleCase(d.ften.ROAD_SECTION_NAME))})` : ""}: ${d.ften.LIFE_CYCLE_STATUS_CODE === "RETIRED" ? "listed as <b>retired</b>, likely no longer maintained, often deactivated" : d.ften.LIFE_CYCLE_STATUS_CODE === "ACTIVE" ? "listed as active (held under a permit, so likely maintained; its condition isn't recorded)" : d.ften.LIFE_CYCLE_STATUS_CODE ? `listed as ${esc(d.ften.LIFE_CYCLE_STATUS_CODE.toLowerCase())}` : "no status listed"}${d.ften.CLIENT_NAME ? `, ${esc(titleCase(d.ften.CLIENT_NAME))}` : ""}. From BC's forest tenure road data (DataBC), which may be out of date.</p>`);
     });
     // Can I ride here: the land at the spot and the province's rules.
+    // The outlines (at most 1.5 s on a weak signal) are read alongside the areas, never one after the other.
+    const [, areas] = await Promise.all([provPolys ? null : Promise.race([loadProvs(), new Promise((ok) => setTimeout(ok, 1500))]),
+      window.tfHunt && window.tfHunt.areasAt ? window.tfHunt.areasAt(s.lat, s.lon).catch(() => Object.assign([], { failed: true })) : Object.assign([], { failed: true })]);
     const pv = provOf(s.lat, s.lon);
-    const areas = window.tfHunt && window.tfHunt.areasAt ? await window.tfHunt.areasAt(s.lat, s.lon).catch(() => Object.assign([], { failed: true })) : Object.assign([], { failed: true });
     if (my !== spotSeq) return;
     const rs = areas.map((a) => ({ a, r: ruleFor(a) })).filter((x) => x.r).sort((x, y) => Object.keys(RULES).indexOf(x.r.g) - Object.keys(RULES).indexOf(y.r.g));
     const P = PROV[pv];
@@ -1344,7 +1377,7 @@ body:not(.sport-moto) .mt-flybar { display: none !important; }
     if (!f.length && !c.length) { el.hidden = true; return; }
     el.hidden = false;
     el.innerHTML = `<header>${svg(IC.fuel)}<h3>Near you</h3></header>
-      ${f.length ? `<p>${f[0][0] > usable(cur()) ? `<b style="color:#e03131">The nearest gas is ${fmtKm(f[0][0])} away as the crow flies: past your estimated range.</b>` : `Nearest gas ${fmtKm(f[0][0])} away as the crow flies. A tank takes you about ${usable(cur())} km with 20% left (estimate).`}</p>` : `<p class="mt-note">Gas stations are loading…</p>`}
+      ${f.length ? `<p>${f[0][0] > usable(cur()) ? `<b style="color:#e03131">The nearest gas is ${fmtKm(f[0][0])} away as the crow flies: past ${yourEst()} range.</b>` : `Nearest gas ${fmtKm(f[0][0])} away as the crow flies. A tank takes you about ${usable(cur())} km with 20% left (estimate).`}</p>` : `<p class="mt-note">Gas stations are loading…</p>`}
       <ul class="mt-list">${[...f.map((x) => ["fuel", x]), ...c.map((x) => [x[1].rec ? "rec" : "camp", x])].map(([k, [d, p]]) =>
         `<li style="--c:${PT[k].c}"><button type="button" class="mt-go" data-ll="${p[0]},${p[1]}"><b>${PT[k].t} ${esc(p[2] || PT[k].name)}</b><small>${esc(kindLine(k, p))}</small><em>${fmtKm(d)}</em></button></li>`).join("")}</ul>`;
     el.querySelectorAll("[data-ll]").forEach((x) => (x.onclick = () => { const [la, lo] = x.dataset.ll.split(",").map(Number); if (phone() && window.tfSnapTo) window.tfSnapTo("peek"); map.setView([la, lo], Math.max(map.getZoom(), 12)); }));
@@ -1497,11 +1530,12 @@ body:not(.sport-moto) .mt-flybar { display: none !important; }
     return `<details class="mt-fold mt-wps"${planning || planPts.length <= 4 ? " open" : ""}><summary>Route points (${planPts.length})</summary><ol>${planPts.map((p, i) => `<li><button type="button" class="${i === planPts.length - 1 && i > 0 ? "mt-wp end" : "mt-wp"}" data-wp="go:${i}" aria-label="Show point ${wpLabel(i)}">${wpLabel(i)}</button><span>${esc(wpName(p) || `${p[0].toFixed(4)}, ${p[1].toFixed(4)}`)}</span>${btn("up", i, "↑", "Move up", i === 0)}${btn("down", i, "↓", "Move down", i === planPts.length - 1)}${btn("del", i, "✕", "Remove")}</li>`).join("")}</ol></details>`;
   }
   // Router settings for the style and the bike: use_trails is Valhalla's taste for unpaved roads and tracks (0 to 1).
-  function costing() {
+  // st: a style other than Plan a route's own (Day ride), never by changing planStyle while a search runs (ADV bug hunt T15).
+  function costing(st = planStyle) {
     const b = cur(), cap = capOf(b);
-    const trails = { dirt: cap >= 4 ? 1 : cap === 3 ? 0.85 : 0.6, mix: cap >= 3 ? 0.5 : 0.35, paved: 0 }[planStyle];
-    const o = { use_trails: trails, use_highways: planStyle === "paved" ? 0.15 : 0.05, use_tolls: 0.2, use_ferry: 0.6, top_speed: 110 };
-    if (planStyle === "paved" || b.type === "street" && planStyle !== "dirt") o.exclude_unpaved = true;
+    const trails = { dirt: cap >= 4 ? 1 : cap === 3 ? 0.85 : 0.6, mix: cap >= 3 ? 0.5 : 0.35, paved: 0 }[st];
+    const o = { use_trails: trails, use_highways: st === "paved" ? 0.15 : 0.05, use_tolls: 0.2, use_ferry: 0.6, top_speed: 110 };
+    if (st === "paved" || b.type === "street" && st !== "dirt") o.exclude_unpaved = true;
     return o;
   }
   const decode6 = (str) => {
@@ -1526,7 +1560,7 @@ body:not(.sport-moto) .mt-flybar { display: none !important; }
     // o.mainEnds (Day ride): the start and end on the nearest bigger road (tertiary or more), not a side road a closure
     // covers (Pavilion, 2026-12-14: the start sat on a gravel village road inside a motor vehicle closure).
     const body = { locations: locs.map((p, i) => ({ lat: p[0], lon: p[1], type: i === 0 || i === locs.length - 1 ? "break" : "via", ...(o.mainEnds && (i === 0 || i === locs.length - 1) ? { search_filter: { min_road_class: "tertiary" } } : {}) })),
-      costing: "motorcycle", costing_options: { motorcycle: { ...costing(), ...cx } }, directions_options: { units: "kilometers", language: "en-US" } };
+      costing: "motorcycle", costing_options: { motorcycle: { ...costing(o.style || planStyle), ...cx } }, directions_options: { units: "kilometers", language: "en-US" } };
     if (excl.length) body.exclude_locations = excl.map((p) => ({ lat: p[0], lon: p[1] }));
     const r = await postJ(`${VALHALLA}/route`, body, 40000);
     const legs = r.trip.legs, line = [], parts = [], legAt = [];
@@ -1542,7 +1576,7 @@ body:not(.sport-moto) .mt-flybar { display: none !important; }
       }
     }
     parts.forEach((x) => { x.pts = line.slice(x.a, Math.max(x.a + 2, x.b + 1)); });
-    return { pts: locs, line, parts: parts.filter((x) => x.pts.length > 1), km: r.trip.summary.length, time: r.trip.summary.time, ferry: r.trip.summary.has_ferry, style: planStyle, edges: null, name: "",
+    return { pts: locs, line, parts: parts.filter((x) => x.pts.length > 1), km: r.trip.summary.length, time: r.trip.summary.time, ferry: r.trip.summary.has_ferry, style: o.style || planStyle, edges: null, name: "",
       closures: null, avoided: [], excl: excl.slice(), legAt };
   }
   // The route server, or with no signal (or no answer from it) the roads of the saved offline maps (moto-roads.js,
@@ -2334,7 +2368,7 @@ body:not(.sport-moto) .mt-flybar { display: none !important; }
       if (!fp) fuel = `<p class="mt-note">Gas stations are still loading.</p>`;
       else {
         const over = fp.gaps.filter((g) => g.km > usable(b));
-        fuel = over.length ? over.map((g) => `<div class="mt-warn"><b>${svg(IC.fuel, 14)} ${fmtKm(g.km)} with no mapped gas</b> from ${esc(g.from.name)} to ${esc(g.to.name)}: more than your estimated ${usable(b)} km range.</div>`).join("")
+        fuel = over.length ? over.map((g) => `<div class="mt-warn"><b>${svg(IC.fuel, 14)} ${fmtKm(g.km)} with no mapped gas</b> from ${esc(g.from.name)} to ${esc(g.to.name)}: more than ${yourEst()} ${usable(b)} km range.</div>`).join("")
           : `<div class="mt-warn info">${svg(IC.fuel, 14)} Mapped gas stations are at most ${fmtKm(fp.longest)} apart (${bike() ? "your estimated range" : "estimated range of " + whose(b).replace(/'s$/, "")}: ${usable(b)} km with 20% left). ${fp.stops.length} station${fp.stops.length === 1 ? "" : "s"} on the way.</div>`;
       }
       const end = r.line[r.line.length - 1], camps = nearest(campsAll(), end[0], end[1], 3, 25);
@@ -2590,10 +2624,11 @@ ${route.line.map((p) => `<trkpt lat="${p[0].toFixed(6)}" lon="${p[1].toFixed(6)}
     let got;
     try {
       if (!(window.tfRideFiles && window.tfRideFiles.lineFile)) throw new Error("bad");
-      got = await window.tfRideFiles.lineFile(file);   // GPX, KML, KMZ or GeoJSON (ride-files.js, shared with Skiing)
+      got = await window.tfRideFiles.lineFile(file, { pieces: true });   // GPX, KML, KMZ or GeoJSON (ride-files.js, shared with Skiing); a GPX track's pieces apart
     } catch (e) { hint(e.message === "big" ? "This file is too big to open (over 25 MB)." : "This file couldn't be read as a GPX, KML or GeoJSON file."); return; }
     if (!got.lines.length) { hint("No track or route in this file."); return; }
     const base = file.name.replace(/\.(gpx|kmz|kml|geojson|json)$/i, "").replace(/[_]+/g, " ").trim().slice(0, 80);
+    got.lines.forEach((l) => { if (l.part) l.name = `${l.name || base || "GPX file"} (part ${l.part})`; });   // a track's pieces (ADV bug hunt R12)
     if (got.lines.length === 1) { openGpxLine(got.lines[0], got.wpts, base); return; }
     // Several lines (a route with its options, a trip day by day): pick one.
     const el = $("mtRoute");
@@ -2744,7 +2779,9 @@ ${route.line.map((p) => `<trkpt lat="${p[0].toFixed(6)}" lon="${p[1].toFixed(6)}
     if (stops && liveMode && liveState === "loading") { el.textContent = "Loading gas, camping and shops from OpenStreetMap…"; return; }
     if (stops && liveMode && liveState === "fail") { el.textContent = "Couldn't reach OpenStreetMap for gas and camping: move the map to try again."; return; }
     if (stops && liveMode && z < 8) { el.textContent = "Zoom in to see gas stations, camping and shops."; return; }
-    el.textContent = shown.has("roads") && z < (inBCbox(map.getCenter().lat, map.getCenter().lng) ? 9 : 13) ? (inBCbox(map.getCenter().lat, map.getCenter().lng) ? "Zoom in to see the forest roads." : "Zoom in to see the dirt roads.") : "";
+    // Our far dirt-road tiles draw from zoom 7 (ADV bug hunt M17: the note asked to zoom in over roads already drawn).
+    const bc = inBCbox(map.getCenter().lat, map.getCenter().lng), min = dirtOk() ? 7 : bc ? 9 : 13;
+    el.textContent = shown.has("roads") && z < min ? (bc && !dirtOk() ? "Zoom in to see the forest roads." : "Zoom in to see the dirt roads.") : "";
   }
   $("mtLayerList").addEventListener("change", (e) => {
     const k = e.target.dataset.layer; if (!k) return;
@@ -2780,7 +2817,7 @@ ${route.line.map((p) => `<trkpt lat="${p[0].toFixed(6)}" lon="${p[1].toFixed(6)}
     const box = document.querySelector(".mt-mapkey .mt-keybox");
     if (!box || box.hidden) return;
     const i = (c, dot) => `<i class="${dot ? "d" : ""}" style="background:${c}"></i>`, cap = capOf(cur());
-    box.innerHTML = (shown.has("roads") ? `<b>Dirt roads for your ${esc(cur().name || TYPES[cur().type].label)}</b>${Object.entries(FIT).map(([, [l, c]]) => `<div>${i(c)}${esc(l)}</div>`).join("")}<div style="color:#666">Dashed: a track (two-track). Solid: a gravel road. Your bike rides grade ${cap} well.</div>` : "")
+    box.innerHTML = (shown.has("roads") ? `<b>${bike() ? `Dirt roads for your ${esc(cur().name || TYPES[cur().type].label)}` : `Dirt roads for a typical ${esc(TYPES[cur().type].label)}`}</b>${Object.entries(FIT).map(([, [l, c]]) => `<div>${i(c)}${esc(l)}</div>`).join("")}<div style="color:#666">Dashed: a track (two-track). Solid: a gravel road. ${bike() ? "Your bike rides" : "A typical one rides"} grade ${cap} well.</div>` : "")
       + (shown.has("rules") ? `<b>Land</b>${["no", "roads", "fee", "ask"].map((k) => `<div>${i(RULES[k].color)}${esc(RULES[k].label)}</div>`).join("")}` : "")
       + (shown.has("crown") && window.tfCrown ? `<b>Crown land</b><div>${i(window.tfCrown.COL.crown)}Crown land: public</div><div>${i(window.tfCrown.COL.private)}Private land</div><div>${i(window.tfCrown.COL.lease)}Crown lease (SK farm land)</div>` : "")
       + (["fuel", "camp", "hot", "shop", "ferry"].some((k) => shown.has(k)) ? `<b>Stops</b>${["fuel", "camp", "hot", "shop", "ferry"].filter((k) => shown.has(k)).map((k) => `<div>${window.tfPin && window.tfLine ? window.tfPin(window.tfLine(PT[k].t, 11), { c: PT[k].c, size: "sm", cls: "mt-kpin" }) : i(PT[k].c, 1)}${esc(PT[k].name)}</div>`).join("")}` : "")
@@ -2978,6 +3015,7 @@ ${route.line.map((p) => `<trkpt lat="${p[0].toFixed(6)}" lon="${p[1].toFixed(6)}
     pe: [["Northumberland Ferries", "https://www.ferries.ca/"]], nb: [["Bay Ferries", "https://www.ferries.ca/"]], nl: [["NL ferry services", "https://www.gov.nl.ca/ti/ferryservices/"], ["Marine Atlantic", "https://www.marineatlantic.ca/"]],
     yt: [["511 Yukon (ferry)", "https://511yukon.ca/"]], nt: [["Drive NWT (ferry status)", "https://drivenwt.ca/"]] };
   function provsOf(r) {
+    if (!provPolys) loadProvs().then(() => { if (provPolys && route === r) renderRoute(); });   // the card again, with the outlines
     const out = [];
     for (let i = 0; i < r.line.length; i += Math.max(1, Math.floor(r.line.length / 40))) { const p = provOf(r.line[i][0], r.line[i][1]); if (p && !out.includes(p)) out.push(p); }
     const e = r.line[r.line.length - 1], pe = provOf(e[0], e[1]); if (pe && !out.includes(pe)) out.push(pe);
@@ -3248,7 +3286,24 @@ ${route.line.map((p) => `<trkpt lat="${p[0].toFixed(6)}" lon="${p[1].toFixed(6)}
     if (safe.phone) location.href = smsHref(safe.phone, body);
     else { try { await navigator.clipboard.writeText(body); hint("Copied your location: paste it in a message."); } catch { hint(body); } }
   }
+  // The page back on screen (unlocked): the first new fix is waited for, up to 30 s, before the alarm can ring, since the
+  // last fix is from before the lock (ADV bug hunt R14: it rang on unlock though the rider had ridden on).
+  // Hidden (locked, another app), the page rings only if fixes still come in after it was hidden (a computer); a phone's
+  // page that kept its timers but no GPS waits until it is back on screen (code review 2026-12-15). A tick long after the
+  // last one (a frozen page, a sleeping laptop: no visibilitychange comes) counts as coming back.
+  let fixAt = 0, backAt = 0, hiddenAt = 0, lastTick = 0;
+  const back = () => { backAt = Date.now(); };
+  document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") back(); else hiddenAt = Date.now(); });
+  window.addEventListener("pageshow", back);
+  const waitingFix = () => {
+    const now = Date.now();
+    if (lastTick && now - lastTick > 45e3) backAt = now;
+    lastTick = now;
+    if (document.hidden && fixAt < hiddenAt) return true;
+    return backAt > fixAt && now - backAt < 30e3;
+  };
   function noteMove(p) {
+    fixAt = Date.now();
     if (!moveP || kmBetween(moveP, p) > 0.08) { moveP = p; moveAt = Date.now(); if (alarm && alarmEnd && !alarmNative) alarmEnd(true); }   // riding again: the page's own alarm stops, counting or past an unanswered no-connection screen, as the phone's engine does (R4)
     else moveP = moveP || p;
   }
@@ -3329,7 +3384,7 @@ ${route.line.map((p) => `<trkpt lat="${p[0].toFixed(6)}" lon="${p[1].toFixed(6)}
       nativeSafe();
       if (!riding) { moveAt = Date.now(); phoneSafe(); if (alarm === -1 && alarmEnd) alarmEnd(); return; }
       phoneSafe();
-      if (!naOf() && !alarm && Date.now() - moveAt > safe.mins * 60e3) ring();
+      if (!naOf() && !alarm && !waitingFix() && Date.now() - moveAt > safe.mins * 60e3) ring();
     };
     safeTimer = setInterval(tick, 15000);
     tick();
@@ -3446,7 +3501,7 @@ ${route.line.map((p) => `<trkpt lat="${p[0].toFixed(6)}" lon="${p[1].toFixed(6)}
     return `${photo}<p><b>${esc(t.n)}</b></p>
       <div class="mt-stats"><div><b>${fmtKm(t.km || 0)}</b><span>${t.loop ? "loop" : "distance"}</span></div><div><b>${t.dirtPct != null ? t.dirtPct + "%" : "…"}</b><span>dirt</span></div><div><b style="color:${(t.grade || 2) === 1 || (off && f === "ok") ? "#495057" : FIT[f][1]}">${t.grade || 2} of 5</b><span>grade</span></div><div><b>${gap ? fmtKm(gap) : "…"}</b><span>longest no gas</span></div></div>
       ${off ? `<div class="mt-warn hard" data-offseason><b>Outside this route's usual season (${esc(t.season)}).</b> Snow or a seasonal closure is likely on it now. An estimate from the route's notes, not a live report.</div>` : ""}
-      <div class="mt-warn ${f === "ok" ? (off ? "info" : "ok") : f === "hard" ? "hard" : ""}"><b>${esc(FIT[f][0])}</b> (${esc(GRADES[t.grade || 2][0].toLowerCase())}).${gap && gap > use ? ` <b>${fmtKm(gap)} with no mapped gas</b> is more than your estimated ${use} km range.` : ""}</div>
+      <div class="mt-warn ${f === "ok" ? (off ? "info" : "ok") : f === "hard" ? "hard" : ""}"><b>${esc(FIT[f][0])}</b> (${esc(GRADES[t.grade || 2][0].toLowerCase())}).${gap && gap > use ? ` <b>${fmtKm(gap)} with no mapped gas</b> is more than ${yourEst()} ${use} km range.` : ""}</div>
       ${t.desc ? `<p style="font-size:.86rem;margin:2px 0">${esc(t.desc)}</p>` : ""}
       ${sec("Best months", t.best || t.season ? `<p>${esc(t.best || t.season)}${t.season && t.best && t.season !== t.best ? ` (usually open ${esc(t.season)})` : ""}</p>` : "")}
       ${sec("Highlights", ul((t.hi || []).map(esc)))}
@@ -3745,7 +3800,7 @@ ${route.line.map((p) => `<trkpt lat="${p[0].toFixed(6)}" lon="${p[1].toFixed(6)}
     planAsk,   // Ask (ask.js): { pts: [{ ll, name }], style, loop, km }; Day ride (moto-day.js) adds stops and title
     // For Day ride (moto-day.js): the points lists, the router with a given style, surfaces, closures and heights.
     ptsOf: async (k) => { await Promise.resolve(loadPts(k)).catch(() => {}); return listOf(k); },
-    routeStyled: async (locs, style, excl, o) => { const was = planStyle; planStyle = STYLES[style] ? style : was; try { return await routeOnce(locs, excl || [], null, o || {}); } finally { planStyle = was; } },   // excl: closures to go around, o.mainEnds (Day ride)
+    routeStyled: (locs, style, excl, o) => routeOnce(locs, excl || [], null, { ...(o || {}), style: STYLES[style] ? style : planStyle }),   // excl: closures to go around, o.mainEnds (Day ride)
     // The router's riding time (s) from S to each point for a style, 25 at a time (null: no answer for that part), and how
     // far from the point its road ends (km): Day ride sizes its loops with these.
     timesTo: async (S, list, style) => {
