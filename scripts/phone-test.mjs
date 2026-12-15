@@ -2245,6 +2245,206 @@ async function sportRun(sport, dev) {
       if (!r) throw new Error("Trail cam showed no tap-the-map banner");
       if (/\p{Extended_Pictographic}/u.test(r)) throw new Error(`the pin banner shows an emoji: "${r}"`);
     }, 300);
+
+    // ---- Fable Hunting bug hunt pass 2, 2026-12-14: saved pins, My hunts and the compass (ski-points.js, hunts.js,
+    // compass.js). A phone of its own, so its pins and hunts stay out of the other steps. ----
+    {
+      const q = await phone(p.desk ? DESK : PHONE), pg = q.page;
+      const boot = async () => {
+        await pg.waitForSelector("#sportMapBtn", { timeout: 30_000 });
+        if (await pg.locator("dialog.tf-terms [data-terms=ok]").click({ timeout: 4000 }).then(() => true, () => false)) await wait(400);
+        await pg.keyboard.press("Escape").catch(() => {});
+        await pg.evaluate(() => { const el = document.getElementById("sport"); if (el.value !== "hunt") { el.value = "hunt"; el.dispatchEvent(new Event("change")); } });
+        await pg.waitForFunction(() => document.body.classList.contains("sport-hunt") && window.tfPoints && window.tfPoints.openLog && window.tfHunts, null, { timeout: 20_000 });
+        await wait(800);
+      };
+      const cut = (a, b) => a && b && a.left < b.right - 1 && b.left < a.right - 1 && a.top < b.bottom - 1 && b.top < a.bottom - 1;
+      let up = "";
+      try {
+        await pg.route(/open-meteo\.com/, (r) => r.abort());   // the hunts' weather lookup fails (M16)
+        await pg.addInitScript(() => { try { if (!localStorage.getItem("tf:p2seed")) { localStorage.setItem("tf:p2seed", "1"); localStorage.setItem("tf:welcomed", "true");
+          localStorage.setItem("tf:huntCond", JSON.stringify({ w1: { temp: 2, kmh: 12, wind: "SE", trend: "Rising" }, w2: { temp: 2, kmh: 12, wind: "SE", trend: "Rising" }, w3: { temp: 2, kmh: 3, wind: "N", trend: "Steady" } })); } } catch {} });
+        await pg.goto(SITE + "index.html#13/50.32/-122.80", { waitUntil: "domcontentloaded", timeout: 60_000 });
+        await boot();
+        // Four hunting pins (none on top of another), a Fishing one, and two hunts: one 20 minutes old with no distance,
+        // one from three days ago.
+        await pg.evaluate(async () => {
+          const n = Date.now();
+          const put = (name, store, rows, up) => new Promise((res, rej) => { const r = indexedDB.open(name, 1); r.onupgradeneeded = () => up(r.result); r.onerror = () => rej(r.error);
+            r.onsuccess = () => { const tx = r.result.transaction(store, "readwrite"); rows.forEach((x) => tx.objectStore(store).put(x)); tx.oncomplete = () => { r.result.close(); res(); }; tx.onerror = () => rej(tx.error); }; });
+          const pin = (id, lat, lon, kind, name, more = {}) => ({ id, created: n - 5e6, lat, lon, sport: "hunt", kind, name, note: "", photo: null, thumb: null, ...more });
+          await put("trail-finder-points", "points", [pin("p2cam", 50.322, -122.803, "cam", "Trail camera"), pin("p2buck", 50.335, -122.785, "sighting", "Big buck", { tags: ["sighting", "rub"] }),
+            pin("p2truck", 50.305, -122.815, "truck", "Truck"), pin("p2stand", 50.312, -122.775, "stand", "North stand"), { ...pin("p2fish", 50.318, -122.8, "spot", "Tailout"), sport: "fish" }],
+            (db) => db.createObjectStore("points", { keyPath: "id" }));
+          const walk = [[50.32, -122.8, 300, 0], [50.325, -122.795, 340, 0], [50.33, -122.79, 400, 0]];
+          await put("trail-finder-rides", "rides", [{ id: "h2new", sport: "hunt", title: "", start: n - 20 * 6e4, end: n - 16 * 6e4, points: walk, stats: {} },
+            { id: "h2old", sport: "hunt", title: "", start: n - 3 * 864e5, end: n - 3 * 864e5 + 72e5, points: walk, stats: { dist: 2700, climb: 120 } }],
+            (db) => { db.createObjectStore("rides", { keyPath: "id" }); db.createObjectStore("photos", { keyPath: "id" }).createIndex("rideId", "rideId"); db.createObjectStore("current", { keyPath: "id" }); });
+        });
+        await pg.reload({ waitUntil: "domcontentloaded", timeout: 60_000 });
+        await boot();
+      } catch (e) { up = String(e.message || e).split("\n")[0].slice(0, 140); }
+      const need = () => { if (up) throw new Error(`the test phone didn't open: ${up}`); };
+
+      // M2: on a new phone (the pins switch never used) four saved pins were in the list and none on the map, with no
+      // switch on a phone to show them. M12: with the Trail camera filter on, a Sighting saved then left the list and map
+      // unchanged, as if the save had failed. L1: the tag hint showed a raw camera emoji. L8: the form's buttons were
+      // Skiing's teal in Hunting.
+      await step(p, sport, "Saved pins show on a new phone, and a new pin shows under a tag filter", async () => {
+        need();
+        const r = await pg.evaluate(async () => {
+          const nap = (ms) => new Promise((ok) => setTimeout(ok, ms)), pins = () => document.querySelectorAll(".leaflet-marker-pane .sp-pin").length;
+          const o = { key: localStorage.getItem("tf:skiPoints"), pins: pins() };
+          const f = document.querySelector('#spFilt button[data-f="cam"]'); if (!f) return { ...o, noFilter: true };
+          f.click(); await nap(300);
+          o.filtered = document.querySelectorAll("#spList button").length;
+          window.tfPoints.addAt(50.328, -122.812, { kind: "sighting" }); await nap(400);
+          document.querySelector('#spfTags [data-k="rub"]').click(); await nap(100);
+          o.hint = document.getElementById("spfTagHint").textContent;
+          o.go = getComputedStyle(document.getElementById("spfSave")).backgroundColor;
+          document.getElementById("spfName").value = "Doe at dusk"; document.getElementById("spfSave").click(); await nap(1200);
+          o.list = [...document.querySelectorAll("#spList .nm")].map((x) => x.textContent); o.after = pins();
+          return o;
+        });
+        if (r.key != null) throw new Error(`the test phone is not new: the pins switch says "${r.key}"`);
+        if (r.pins < 4) throw new Error(`a new phone with 4 saved hunting pins shows ${r.pins} on the map`);
+        if (r.noFilter) throw new Error("no Trail camera filter chip over the pin list");
+        if (r.filtered !== 1) throw new Error(`the Trail camera filter lists ${r.filtered} pins, expected 1`);
+        if (/\p{Extended_Pictographic}/u.test(r.hint)) throw new Error(`the tag hint shows an emoji: "${r.hint}"`);
+        if (!/163, 79, 0/.test(r.go)) throw new Error(`Save point is ${r.go} in Hunting (Hunting's own colour is rgb(163, 79, 0))`);
+        if (!r.list.includes("Doe at dusk")) throw new Error(`a Sighting saved with the Trail camera filter on isn't in the list (${r.list.join(", ")})`);
+        if (r.after < 5) throw new Error(`a Sighting saved with the Trail camera filter on isn't on the map (${r.after} pins)`);
+      }, 100);
+
+      // L2: Guide me here and "Tap the map to place it" sat on top of each other. M1: the compass card covered the Sport,
+      // Layers and 3D buttons on an iPhone. M11: the guide's bar and line stayed on in MTB. L8: a pin named like its kind
+      // said it twice, and a camera check took a date in 2031.
+      await step(p, sport, "Bars over the map don't cover each other or the map buttons; the guide ends with the sport", async () => {
+        need();
+        const r = await pg.evaluate(async () => {
+          const nap = (ms) => new Promise((ok) => setTimeout(ok, ms)), box = (el) => { const b = el.getBoundingClientRect(); return { left: b.left, right: b.right, top: b.top, bottom: b.bottom }; };
+          const seen = (sel) => [...document.querySelectorAll(sel)].filter((e) => e.getClientRects().length);
+          const o = {};
+          [...document.querySelectorAll("#spList button")].find((b) => /Trail camera/.test(b.textContent)).click(); await nap(900);
+          const v = [...document.querySelectorAll("dialog.sp-dlg[open]")].pop();
+          o.twice = (v.textContent.match(/Trail camera/g) || []).length;
+          v.querySelector('[data-a="check"]').click(); await nap(400);
+          document.getElementById("spcDate").value = "2031-01-01"; document.getElementById("spcSave").click(); await nap(600);
+          o.future = !document.getElementById("spcDate").closest("dialog").open;
+          document.getElementById("spcCancel").click(); await nap(200);
+          [...document.querySelectorAll("#spList button")].find((b) => /Truck/.test(b.textContent)).click(); await nap(900);
+          [...document.querySelectorAll("dialog.sp-dlg[open]")].pop().querySelector('[data-a="guide"]').click(); await nap(500);
+          window.tfPoints.addKind("cam"); await nap(600);
+          o.bars = seen(".sp-banner").map(box);
+          const x = document.querySelector('.sp-banner:not(.sp-guide) [data-a="x"]'); if (x) x.click();
+          const cb = document.getElementById("compassBtn"); if (cb) cb.click(); await nap(1200);
+          o.card = seen(".cp-card").map(box)[0] || null; o.guide = seen(".sp-guide").map(box)[0] || null;
+          o.btns = seen("#sportMapBtn, #layersBtn, #btn3d").map(box);
+          const ex = document.querySelector('.cp-card [data-c="exit"]'); if (ex && o.card) ex.click(); await nap(300);
+          const el = document.getElementById("sport"); el.value = "mtb"; el.dispatchEvent(new Event("change")); await nap(1200);
+          o.inMtb = document.querySelectorAll(".sp-guide").length;
+          el.value = "hunt"; el.dispatchEvent(new Event("change")); await nap(1500);
+          return o;
+        });
+        if (r.twice !== 1) throw new Error(`a pin named "Trail camera" says Trail camera ${r.twice} times on its card`);
+        if (r.future) throw new Error("a camera check dated 2031 was saved");
+        if (r.bars.length < 2) throw new Error(`expected the guide bar and the tap-the-map bar, saw ${r.bars.length}`);
+        if (cut(r.bars[0], r.bars[1])) throw new Error("Guide me here and the tap-the-map bar sit on top of each other");
+        if (!r.card) throw new Error("the compass card didn't open");
+        if (r.btns.some((b) => cut(r.card, b))) throw new Error(`the compass card (top ${Math.round(r.card.top)}) covers a map button (top ${Math.round(r.btns[0].top)})`);
+        if (cut(r.card, r.guide)) throw new Error("the compass card and the guide bar sit on top of each other");
+        if (r.inMtb) throw new Error("Guide me here (a Hunting pin) is still on after switching to MTB");
+      }, 100);
+
+      // H5: a pin deleted with no signal came back at the next sync (the account's delete failed quietly and the sync
+      // downloads every pin the device doesn't have). A stand-in account whose delete fails once.
+      await step(p, sport, "A pin deleted with no signal stays deleted", async () => {
+        need();
+        const r = await pg.evaluate(async () => {
+          const nap = (ms) => new Promise((ok) => setTimeout(ok, ms)), A = window.tfAccount, P = window.tfPoints;
+          if (!A || !P.sync) return { skip: !A ? "no account script" : "" , noSync: !P.sync };
+          const rows = new Map(), S = { failDelete: 1, deletes: 0 };
+          const ok = (data) => Promise.resolve({ data, error: null });
+          const table = () => { const q = { op: "select", f: {} };
+            const run = () => { const id = q.f.id;
+              if (q.op === "delete") { S.deletes++; if (S.failDelete-- > 0) return Promise.resolve({ data: null, error: new Error("offline") }); rows.delete(id); return ok(null); }
+              if (q.op === "upsert") { rows.set(q.row.id, q.row); return ok(null); }
+              if (id) return ok(rows.has(id) ? { data: rows.get(id).data } : null);
+              return ok([...rows.values()].map((x) => ({ id: x.id, updated_at: x.updated_at }))); };
+            const b = { select: () => b, eq: (k, v) => { q.f[k] = v; return b; }, delete: () => { q.op = "delete"; return b; }, upsert: (row) => { q.op = "upsert"; q.row = row; return run(); },
+              maybeSingle: run, single: run, then: (a, c) => run().then(a, c) };
+            return b; };
+          const was = { user: A.user, client: A.client };
+          A.user = { id: "p2user" };
+          A.client = { from: table, storage: { from: () => ({ upload: () => ok(null), remove: () => ok(null), list: () => ok([]), download: () => ok(new Blob(["x"])) }) } };
+          const has = () => [...document.querySelectorAll("#spList .nm")].some((x) => x.textContent === "North stand");
+          try {
+            await P.sync(); await nap(300);   // the pins go to the account
+            const o = { up: rows.has("p2stand") };
+            [...document.querySelectorAll("#spList button")].find((b) => /North stand/.test(b.textContent)).click(); await nap(900);
+            const del = [...document.querySelectorAll("dialog.sp-dlg[open]")].pop().querySelector('[data-a="del"]');
+            del.click(); await nap(100); del.click(); await nap(900);
+            o.gone1 = !has(); o.stillThere = rows.has("p2stand");
+            await P.sync(); await nap(600);
+            o.gone2 = !has(); o.account = rows.has("p2stand"); o.list = localStorage.getItem("tf:pointsGone");
+            return o;
+          } finally { A.user = was.user; A.client = was.client; }
+        });
+        if (r.skip) return;
+        if (r.noSync) throw new Error("ski-points.js has no sync to call");
+        if (!r.up) throw new Error("the stand-in account didn't get the pins");
+        if (!r.gone1) throw new Error("the pin is still listed after Delete");
+        if (!r.stillThere) throw new Error("the stand-in account's delete didn't fail (the test needs it to)");
+        if (!r.gone2) throw new Error("a pin deleted while the account couldn't be reached came back at the next sync");
+        if (r.account) throw new Error("the next sync didn't delete the pin from the account");
+        if (r.list) throw new Error(`the deleted pin is still on the to-delete list after the account took it (${r.list})`);
+      }, 100);
+
+      // M16: a hunt whose weather lookup failed said "Weather loading…" for good. L8: "4 min ·" with nothing after the
+      // dot on a hunt with no distance, and "Best so far: wind from se".
+      await step(p, sport, "My hunts: weather that didn't load says so, and lines read right", async () => {
+        need();
+        const r = await pg.evaluate(async () => {
+          const nap = (ms) => new Promise((ok) => setTimeout(ok, ms));
+          await window.tfPoints.openLog("hunts"); await nap(2500);
+          const d = document.querySelector("dialog.sp-log"), o = { wx: [...d.querySelectorAll(".hh-wx")].map((x) => x.textContent), nums: [...d.querySelectorAll(".hh-nums")].map((x) => x.textContent.trim()) };
+          d.close();
+          const n = Date.now(), walk = [[50.32, -122.8, 0, 0], [50.33, -122.79, 0, 0]], hs = ["w1", "w2", "w3"].map((id, i) => ({ id, start: n - (i + 2) * 864e5, end: n - (i + 2) * 864e5 + 36e5, points: walk }));
+          o.works = window.tfHunts.worksHtml(hs, hs.slice(0, 2).map((h) => ({ created: h.start + 6e5, kind: "sighting" }))).replace(/<[^>]+>/g, " ");
+          return o;
+        });
+        if (r.wx.length !== 2) throw new Error(`expected 2 hunts in My hunts, saw ${r.wx.length}`);
+        if (r.wx.some((t) => /loading/i.test(t))) throw new Error(`a hunt still says "${r.wx.find((t) => /loading/i.test(t))}" after its weather lookup failed`);
+        if (!r.wx.some((t) => /about an hour after/.test(t))) throw new Error(`a hunt 20 minutes old doesn't say when its weather comes in (${r.wx.join(" | ")})`);
+        if (!r.wx.some((t) => /didn't load/.test(t))) throw new Error(`a failed weather lookup isn't said (${r.wx.join(" | ")})`);
+        const bad = r.nums.find((t) => /·$/.test(t) || /·\s*·/.test(t));
+        if (bad) throw new Error(`a hunt's line ends with a dot and nothing after: "${bad}"`);
+        if (!/Best so far: wind from SE/.test(r.works)) throw new Error(`What works writes the wind direction another way: "${(r.works.match(/Best so far[^.]*\./) || [r.works.slice(0, 80)])[0]}"`);
+      }, 100);
+      await q.ctx.close().catch(() => {});
+    }
+    // M13: in French, My hunts, What works, the pin lists and cards, camera checks and the compass stayed largely
+    // English, and an untitled hunt read "Chasser" (the verb).
+    await step(p, sport, "Hunting pins and My hunts read in French", async () => {
+      const pg = await p.ctx.newPage();
+      await pg.addInitScript(() => localStorage.setItem("tf:lang", "fr"));
+      let r = [], hunt = "";
+      try {
+        await pg.goto(SITE + "index.html", { waitUntil: "domcontentloaded", timeout: 60_000 });
+        await pg.waitForFunction(() => window.tfLang && window.tfLang.lang === "fr" && window.tfLang.t("Today") !== "Today", null, { timeout: 20_000 });
+        r = await pg.evaluate(() => ["Hunts (4)", "Harvests (0)", "Cameras (1)", "2026-27 season", "4 hunts", "6 h 04 out", "animals on 1", "lun. 14 déc., 23 h 49 to 23 h 53", "2 sightings", "tree stand",
+          "Wind SE 12 km/h", "pressure rising", "1.2 mm rain", "waxing crescent", "You found animals on 1 of 4 hunts.", "Best so far: wind from SW, rising pressure, night.", "From SE", "Rising pressure", "Night", "Below -10°",
+          "A hunt counts when you saved a sighting, tracks, a rub, scrape, bed or harvest point while you were out. Weather is in for 0 of 4. More hunts make the patterns surer.",
+          "Weather comes in about an hour after the start", "Weather didn't load. It's tried again next time", "1 check, last 14 déc. 2026", "3 animals seen", "3 seen", "Camera checks", "Add the best photo",
+          "Saved 15 déc. 2026", "on this device", "Guide me here", "Sighting", "Rub", "Scrape", "Other", "Pin shows Sighting, with +1.", "true north", "magnetic north", "locked", "straight ahead", "turn 147° left",
+          "Pick today or an earlier day."]
+          .map((t) => [t, window.tfLang.t(t)]).filter(([a, b]) => a === b || /\b(to|out|on|of|seen|last|hunts?|wind|from|with)\b/.test(b)));
+        hunt = await pg.evaluate(() => { const b = document.createElement("div"); b.className = "hh-bar"; b.hidden = true; b.innerHTML = "<b>Hunt</b>"; document.body.append(b);
+          return new Promise((ok) => setTimeout(() => { const t = b.textContent; b.remove(); ok(t); }, 300)); });
+      } finally { await pg.close().catch(() => {}); }
+      if (r.length) throw new Error(`${r.length} Hunting pin and My hunts texts stay English in French, e.g. "${r[0][1]}"`);
+      if (hunt !== "Chasse") throw new Error(`an untitled hunt reads "${hunt}" in French (expected "Chasse")`);
+    }, 100);
   }
 
   // Adventure moto's Day ride (moto-day.js): the card opens, and Find loops answers with the route server cut off.

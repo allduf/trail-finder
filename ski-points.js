@@ -52,14 +52,18 @@
   readFilt();
   const visible = () => (filt && hasKinds(sportNow()) ? points.filter((p) => tagsOf(p).includes(filt)) : points);
   // The map's "📍 Save point" button is also the on/off switch for the pins: on shows them, off hides them.
-  let pinsOn = false;
-  try { pinsOn = localStorage.getItem("tf:skiPoints") === "true"; } catch {}
+  let pinsOn = false, pinsUnset = true;   // unset: the switch was never used on this device
+  try { const v = localStorage.getItem("tf:skiPoints"); pinsOn = v === "true"; pinsUnset = v == null; } catch {}
   const isMtb = () => sportNow() === "mtb";
   // Adventure moto has its own spots (deep phone test 2026-11-21: it showed MTB's, with "a jump, a hidden entrance"),
   // called spots and shown whenever there are some, like MTB's. Spots saved in ADV before stay with MTB.
   const isMoto = () => sportNow() === "moto";
   const spotWords = () => isMtb() || isMoto();
-  const shown = () => isSki() && (pinsOn || spotWords());
+  // Hunting, Fishing and Hiking pins also show whenever there are some, until the switch is turned off: a new phone, or
+  // one that just signed in, kept its pins in the list and off the map, and a phone has no switch to bring them back
+  // (Fable Hunting bug hunt pass 2, 2026-12-14, M2). Skiing keeps its own switch as it was.
+  const autoPins = () => pinsUnset && (isHunt() || isFish() || sportNow() === "hike") && points.length > 0;
+  const shown = () => isSki() && (pinsOn || spotWords() || autoPins());
 
   // ---------- storage ----------
   const dbP = new Promise((resolve, reject) => {
@@ -77,6 +81,8 @@
   const dbPut = async (p) => done((await os("readwrite")).put(p));
   const dbDel = async (id) => done((await os("readwrite")).delete(id));
   const pointAt = (p) => p.edited || p.created;
+  // Dates in the app's language, not the device's (a French app on an English phone wrote "Dec 14").
+  const LOC = () => (window.tfLang && window.tfLang.lang === "fr" ? "fr-CA" : "en-CA");
 
   // Shrink a photo so many points fit in the browser's storage (same as ride.html). null if it can't be read.
   async function shrink(blob, max, quality) {
@@ -109,6 +115,7 @@ body.sport-hunt .sp-pin { background: ${HUNT_COLOR}; }
 body.sport-fish .sp-pin { background: ${FISH_COLOR}; }
 body.sport-hunt #spBox .sp-new { display: none; }   /* Hunting has its own Save a point button */
 body:not(.sport-hunt):not(.sport-fish) dialog.sp-dlg .sp-kind, dialog.sp-dlg .sp-harvest[hidden], dialog.sp-dlg .sp-catch[hidden] { display: none; }
+body.sport-hunt dialog.sp-dlg button.go { background: ${HUNT_COLOR}; }
 body.sport-fish dialog.sp-dlg button.go, body.sport-fish dialog.sp-log .sp-tabs button[aria-selected="true"], body.sport-fish #spBox .sp-new { background: ${FISH_COLOR}; }
 dialog.sp-dlg .sp-id { margin: -2px 0 10px; display: flex; flex-direction: column; gap: 6px; }
 dialog.sp-dlg .sp-id button.pick { display: flex; justify-content: space-between; gap: 8px; text-align: left; font-weight: 600; }
@@ -240,6 +247,12 @@ dialog.sp-dlg .sp-msg { min-height: 1.1em; font-size: .85rem; color: var(--muted
   let glMarkers = [];
   function draw() {
     urls.forEach((u) => URL.revokeObjectURL(u)); urls = [];
+    const on = shown();   // the pins' layer follows the list too (pins that came down from the account show at once)
+    if (on && !map.hasLayer(layer)) layer.addTo(map);
+    if (!on && map.hasLayer(layer)) map.removeLayer(layer);
+    addBtn.classList.toggle("on", on);
+    addBtn.setAttribute("aria-pressed", String(on));
+    addBtn.title = on ? "Your saved points are on the map. Tap to hide them" : "Show your saved points and add a new one";
     layer.clearLayers();
     glMarkers.forEach((m) => m.remove()); glMarkers = [];
     const gl = window.trailMap3d;
@@ -269,7 +282,7 @@ dialog.sp-dlg .sp-msg { min-height: 1.1em; font-size: .85rem; color: var(--muted
     const sorted = [...visible()].sort((a, b) => b.created - a.created);
     list.innerHTML = sorted.map((p, i) => {
       const u = p.thumb || p.photo ? thumbUrl(p) : "";
-      return `<li><button type="button" data-i="${i}"${selected === p.id ? ' aria-current="true"' : ""}>${u ? `<img class="sp-th" alt="" src="${u}">` : `<span class="sp-th" data-pin-line>${iconOf(p)}</span>`}<span class="nm">${esc(p.name)}</span><span class="meta">${esc(new Date(p.created).toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" }))}</span></button></li>`;
+      return `<li><button type="button" data-i="${i}"${selected === p.id ? ' aria-current="true"' : ""}>${u ? `<img class="sp-th" alt="" src="${u}">` : `<span class="sp-th" data-pin-line>${iconOf(p)}</span>`}<span class="nm">${esc(p.name)}</span><span class="meta">${esc(new Date(p.created).toLocaleDateString(LOC(), { month: "short", day: "numeric", year: "numeric" }))}</span></button></li>`;
     }).join("");
     list.querySelectorAll("button[data-i]").forEach((b) => b.addEventListener("click", () => {
       const p = sorted[+b.dataset.i];
@@ -287,8 +300,9 @@ dialog.sp-dlg .sp-msg { min-height: 1.1em; font-size: .85rem; color: var(--muted
     const have = kinds ? kinds.filter((k) => n[k[0]]) : [];
     el.hidden = have.length < 2 && !filt;
     if (el.hidden) { el.innerHTML = ""; return; }
-    el.innerHTML = `<button type="button" data-f="" aria-pressed="${!filt}">All ${points.length}</button>`
-      + have.map(([k, nm, e]) => `<button type="button" data-f="${k}" aria-pressed="${filt === k}">${e} ${esc(nm.replace(/ \(.*\)$/, ""))} ${n[k]}</button>`).join("");
+    // The name is a piece of its own, so it reads in French too ("Trail camera 1" stayed English; M13).
+    el.innerHTML = `<button type="button" data-f="" aria-pressed="${!filt}"><span>All</span> ${points.length}</button>`
+      + have.map(([k, nm, e]) => `<button type="button" data-f="${k}" aria-pressed="${filt === k}">${e} <span>${esc(nm.replace(/ \(.*\)$/, ""))}</span> ${n[k]}</button>`).join("");
   }
   $("spFilt").addEventListener("click", (e) => {
     const b = e.target.closest("button[data-f]"); if (!b) return;
@@ -302,6 +316,25 @@ dialog.sp-dlg .sp-msg { min-height: 1.1em; font-size: .85rem; color: var(--muted
     draw();
     window.dispatchEvent(new Event("tf:points"));   // the fishing trip's catch list (fishing-trip.js) follows
   }
+
+  // ---------- bars over the map, one under the other ----------
+  // Guide me here, "Tap the map to place it", a hunt's bar and the compass card all sit at the top of the map: two at once
+  // lay on top of each other (Fable Hunting bug hunt pass 2, 2026-12-14, L2). Each one showing goes under the one before.
+  const BARS = ".cp-card, .hh-bar, .sp-banner.sp-guide, .sp-banner:not(.sp-guide):not(.hn-meas)";
+  function stack() {
+    const els = [...document.querySelectorAll(BARS)];
+    for (const el of els) el.style.top = "";
+    let floor = -1;
+    for (const el of els) {
+      if (el.hidden || !el.getClientRects().length) continue;
+      let r = el.getBoundingClientRect();
+      if (r.top < floor) { el.style.top = `${Math.round(parseFloat(getComputedStyle(el).top) + floor - r.top)}px`; r = el.getBoundingClientRect(); }
+      floor = r.bottom + 6;
+    }
+  }
+  const stackSoon = () => requestAnimationFrame(stack);
+  window.addEventListener("tf:bars", stackSoon);   // hunts.js and compass.js say when their bar shows or goes
+  window.addEventListener("resize", stackSoon);
 
   // ---------- choosing where ----------
   let picking = false, banner = null, pickPreset = null;
@@ -318,6 +351,7 @@ dialog.sp-dlg .sp-msg { min-height: 1.1em; font-size: .85rem; color: var(--muted
     banner.innerHTML = `<span>${pickPreset && pickPreset.kind === "catch" ? "Tap the map where you caught it" : pk ? `Tap the map to place it: ${esc(pk[1])}` : "Tap the map where the point goes"}</span><button type="button" data-a="me">◎ Use my location</button><button type="button" data-a="x">Cancel</button>`;
     L.DomEvent.disableClickPropagation(banner);
     map.getContainer().append(banner);
+    stack();
     banner.querySelector('[data-a="x"]').addEventListener("click", stopPick);
     banner.querySelector('[data-a="me"]').addEventListener("click", (e) => {
       const b = e.currentTarget;
@@ -332,9 +366,9 @@ dialog.sp-dlg .sp-msg { min-height: 1.1em; font-size: .85rem; color: var(--muted
   function stopPick() {
     picking = false;
     document.body.classList.remove("sp-picking");
-    if (banner) { banner.remove(); banner = null; }
+    if (banner) { banner.remove(); banner = null; stack(); }
   }
-  addBtn.addEventListener("click", () => { if (pinsOn) setPins(false); else startPick(); });
+  addBtn.addEventListener("click", () => { if (shown()) setPins(false); else startPick(); });
   $("spNew").addEventListener("click", () => startPick());
   // While choosing, a tap anywhere places the point, even on a ski route or hut (their own click handlers would
   // otherwise take it), so listen on the map container before Leaflet does. A drag to pan doesn't count.
@@ -444,7 +478,7 @@ dialog.sp-dlg .sp-msg { min-height: 1.1em; font-size: .85rem; color: var(--muted
     $("spfKind").value = mainOf(tags, tagSport);
     $("spfTags").querySelectorAll("button[data-k]").forEach((b) => b.setAttribute("aria-pressed", String(tags.includes(b.dataset.k))));
     const k = kindOf({ kind: $("spfKind").value }, tagSport);
-    $("spfTagHint").textContent = !tags.length ? `Tap one or more. Saved as “${k ? k[1] : "Other"}” if none.` : tags.length > 1 && k ? `Pin shows ${k[2]} ${k[1].replace(/ \(.*\)$/, "")}, with +${tags.length - 1}.` : "Tap more if they're here too.";
+    $("spfTagHint").textContent = !tags.length ? `Tap one or more. Saved as “${k ? k[1] : "Other"}” if none.` : tags.length > 1 && k ? `Pin shows ${k[1].replace(/ \(.*\)$/, "")}, with +${tags.length - 1}.` : "Tap more if they're here too.";
   }
   $("spfTags").addEventListener("click", (e) => {
     const b = e.target.closest("button[data-k]"); if (!b) return;
@@ -510,6 +544,9 @@ dialog.sp-dlg .sp-msg { min-height: 1.1em; font-size: .85rem; color: var(--muted
       }
       await dbPut(p);
       try { navigator.storage && navigator.storage.persist && navigator.storage.persist(); } catch {}
+      // A pin saved while another tag's filter is on left the map and list unchanged, as if the save had failed (Fable
+      // Hunting bug hunt pass 2, 2026-12-14, M12): the filter goes back to All so the pin shows.
+      if (filt && sportOf(p) === sportNow() && !tagsOf(p).includes(filt)) { filt = ""; try { localStorage.removeItem(filtKey()); } catch {} }
       form.close();
       await reload();
       uploadSoon(p.id);
@@ -599,7 +636,7 @@ dialog.sp-dlg .sp-msg { min-height: 1.1em; font-size: .85rem; color: var(--muted
     if (selected) { selected = null; draw(); }
   });
   viewer.addEventListener("click", (e) => { if (e.target === viewer) viewer.close(); });
-  const fmtDay = (d) => { const m = String(d || "").match(/^(\d{4})-(\d\d)-(\d\d)/); return m ? new Date(+m[1], +m[2] - 1, +m[3]).toLocaleDateString(undefined, { year: "numeric", month: "short", day: "numeric" }) : String(d || ""); };
+  const fmtDay = (d) => { const m = String(d || "").match(/^(\d{4})-(\d\d)-(\d\d)/); return m ? new Date(+m[1], +m[2] - 1, +m[3]).toLocaleDateString(LOC(), { year: "numeric", month: "short", day: "numeric" }) : String(d || ""); };
   let chkUrls = [];
   const chkUrl = (c) => { const b = c.thumb || c.photo; if (!b) return ""; const u = URL.createObjectURL(b); chkUrls.push(u); return u; };
   function checksHtml(p) {
@@ -636,7 +673,7 @@ dialog.sp-dlg .sp-msg { min-height: 1.1em; font-size: .85rem; color: var(--muted
   }
   function addCheck(id) {
     chkFor = id; chkPhoto = null;
-    $("spcDate").value = localDay(new Date()); $("spcCount").value = ""; $("spcNote").value = ""; $("spcMsg").textContent = ""; $("spcSave").disabled = false;
+    $("spcDate").value = localDay(new Date()); $("spcDate").max = localDay(new Date()); $("spcCount").value = ""; $("spcNote").value = ""; $("spcMsg").textContent = ""; $("spcSave").disabled = false;
     paintChk();
     chkForm.showModal();
   }
@@ -647,6 +684,8 @@ dialog.sp-dlg .sp-msg { min-height: 1.1em; font-size: .85rem; color: var(--muted
     $("spcSave").disabled = true; $("spcMsg").textContent = "Saving…";
     try {
       const p = await dbGet(chkFor); if (!p) throw new Error("the camera point is gone");
+      // A check dated after today (2031) was taken as it was (Fable Hunting bug hunt pass 2, 2026-12-14, L8).
+      if ($("spcDate").value > localDay(new Date())) { $("spcSave").disabled = false; $("spcMsg").textContent = "Pick today or an earlier day."; return; }
       const [y, m, d] = ($("spcDate").value || localDay(new Date())).split("-").map(Number);
       const now = Date.now(), c = { id: `c${now.toString(36)}`, at: new Date(y, m - 1, d, 12).valueOf(), count: Math.max(0, Math.min(999, +$("spcCount").value || 0)), note: $("spcNote").value.trim().slice(0, 300) };
       if (chkPhoto) { c.photo = (await shrink(chkPhoto, 1600, 0.82)) || chkPhoto; c.thumb = await shrink(chkPhoto, 240, 0.75); }
@@ -658,6 +697,7 @@ dialog.sp-dlg .sp-msg { min-height: 1.1em; font-size: .85rem; color: var(--muted
     } catch (err) { $("spcSave").disabled = false; console.warn("Couldn't save the check:", err); $("spcMsg").textContent = "Couldn't save the check. Try again."; }
   });
 
+  const sameWords = (t) => String(t || "").replace(/ \(.*\)$/, "").trim().toLowerCase();   // a pin named like its kind says it once
   async function view(id) {
     const p = await dbGet(id).catch(() => null);
     if (!p) return;
@@ -665,11 +705,11 @@ dialog.sp-dlg .sp-msg { min-height: 1.1em; font-size: .85rem; color: var(--muted
     if (viewUrl) { URL.revokeObjectURL(viewUrl); viewUrl = ""; }
     const blob = p.photo || p.thumb;
     if (blob) viewUrl = URL.createObjectURL(blob);
-    const when = new Date(p.created).toLocaleDateString(undefined, { year: "numeric", month: "short", day: "numeric" });
+    const when = new Date(p.created).toLocaleDateString(LOC(), { year: "numeric", month: "short", day: "numeric" });
     viewer.innerHTML = `${viewUrl ? `<div class="sp-photo"><img alt="${esc(p.name)}" src="${viewUrl}"></div>` : ""}
       <h2 ${hasKinds(sportOf(p)) ? "data-pin-line" : "data-no-line"}>${hasKinds(sportOf(p)) ? iconOf(p) + " " : ""}${esc(p.name)}</h2>
       ${hasKinds(sportOf(p)) && tagsOf(p).length > 1 ? `<div class="sp-tagline" data-pin-line>${tagsOf(p).map((k) => kindOf({ kind: k }, sportOf(p))).filter(Boolean).map((d) => `<span>${d[2]} ${esc(d[1])}</span>`).join("")}</div>`
-        : hasKinds(sportOf(p)) && kindOf(p) ? `<p class="sp-meta">${esc(kindOf(p)[1])}</p>` : ""}
+        : hasKinds(sportOf(p)) && kindOf(p) && sameWords(kindOf(p)[1]) !== sameWords(p.name) ? `<p class="sp-meta">${esc(kindOf(p)[1])}</p>` : ""}
       ${p.kind === "catch" && p.catch ? catchFacts(p.catch) : ""}
       ${p.kind === "harvest" && p.harvest ? `<dl class="sp-facts">${p.harvest.species ? `<dt>Species</dt><dd>${esc(p.harvest.species)}</dd>` : ""}${p.harvest.sex ? `<dt>Animal</dt><dd>${esc(p.harvest.sex)}</dd>` : ""}${p.harvest.date ? `<dt>Date</dt><dd>${esc(fmtDay(p.harvest.date))}</dd>` : ""}${p.harvest.zone ? `<dt>Zone</dt><dd>${esc(p.harvest.zone)}</dd>` : ""}</dl>` : ""}
       ${p.note ? `<p class="sp-desc">${esc(p.note)}</p>` : ""}
@@ -695,7 +735,12 @@ dialog.sp-dlg .sp-msg { min-height: 1.1em; font-size: .85rem; color: var(--muted
       del.disabled = true;
       try {
         await dbDel(p.id);
-        if (p.owner && acct.user && p.owner === acct.user.id) deleteRemote(p.id).catch((e) => console.warn("Couldn't delete the point from your account:", e));
+        // Kept on a list until the account confirms: with no signal the delete failed quietly and the next sync brought
+        // the pin back (Fable Hunting bug hunt pass 2, 2026-12-14, H5).
+        if (p.owner) {
+          goneAdd(p.owner, p.id);
+          if (acct.user && p.owner === acct.user.id) deleteRemote(p.id).then(() => goneDrop(p.owner, p.id), (e) => console.warn("Couldn't delete the point from your account yet; it goes at the next sync:", e));
+        }
         viewer.close();
         await reload();
       } catch (err) { del.disabled = false; console.warn("Couldn't delete the point:", err); viewer.querySelector(".sp-msg").textContent = "Couldn't delete the point. Try again."; }
@@ -705,10 +750,12 @@ dialog.sp-dlg .sp-msg { min-height: 1.1em; font-size: .85rem; color: var(--muted
 
   // ---------- guide me here (and back to the truck) ----------
   // Follows your location: a dashed line from you to the point, and how far and which way it is. In Hunting the
-  // line and banner stay until you stop them or switch sport.
+  // line and banner stay until you stop them or switch to another sport than the point's (it stayed on in MTB: the
+  // "no saved points in this sport" test it relied on is true in every sport; Fable Hunting bug hunt pass 2, 2026-12-14, M11).
   const guideLayer = L.layerGroup().addTo(map);
   let guideWatch = null, guideBanner = null, guideTo = null;
   const DIRS = ["N", "NE", "E", "SE", "S", "SW", "W", "NW"];
+  const dirWord = (d) => (LOC() === "fr-CA" ? { SW: "SO", W: "O", NW: "NO" }[d] || d : d);   // west is "ouest"
   const bearing = (a, b) => {
     const r = Math.PI / 180, y = Math.sin((b.lon - a.lon) * r) * Math.cos(b.lat * r);
     const x = Math.cos(a.lat * r) * Math.sin(b.lat * r) - Math.sin(a.lat * r) * Math.cos(b.lat * r) * Math.cos((b.lon - a.lon) * r);
@@ -724,6 +771,7 @@ dialog.sp-dlg .sp-msg { min-height: 1.1em; font-size: .85rem; color: var(--muted
     guideBanner.innerHTML = `<span id="spgText">Finding you… (to ${esc(p.name)})</span><button type="button" data-a="x">Stop</button>`;
     L.DomEvent.disableClickPropagation(guideBanner);
     map.getContainer().parentNode.append(guideBanner);
+    stack();
     guideBanner.querySelector('[data-a="x"]').addEventListener("click", stopGuide);
     let first = true;
     const onPos = (pos) => {
@@ -732,7 +780,8 @@ dialog.sp-dlg .sp-msg { min-height: 1.1em; font-size: .85rem; color: var(--muted
       L.polyline([[me.lat, me.lon], [p.lat, p.lon]], { color: "#1c7ed6", weight: 4, dashArray: "8 8", interactive: false }).addTo(guideLayer);
       L.circleMarker([me.lat, me.lon], { radius: 7, color: "#fff", weight: 2, fillColor: "#1c7ed6", fillOpacity: 1, interactive: false }).addTo(guideLayer);
       const t = document.getElementById("spgText");
-      if (t) t.textContent = d < 15 ? `You're at ${p.name}` : `${p.name}: ${fmtDist(d)} ${DIRS[Math.round(b / 45) % 8]} (${Math.round(b)}°)${pos.coords.accuracy > 50 ? ` · GPS ±${Math.round(pos.coords.accuracy)} m` : ""}`;
+      if (t) t.textContent = d < 15 ? `You're at ${p.name}` : `${p.name}: ${fmtDist(d)} ${dirWord(DIRS[Math.round(b / 45) % 8])} (${Math.round(b)}°)${pos.coords.accuracy > 50 ? ` · GPS ±${Math.round(pos.coords.accuracy)} m` : ""}`;
+      stackSoon();   // the line can wrap to a second row
       if (first) { first = false; map.fitBounds(L.latLngBounds([[me.lat, me.lon], [p.lat, p.lon]]).pad(0.25), { maxZoom: 16 }); }
     };
     const onErr = (e) => { const t = document.getElementById("spgText"); if (t) t.textContent = e.code === 1 ? "Location is blocked for this site" : "Can't find you yet…"; };
@@ -744,7 +793,7 @@ dialog.sp-dlg .sp-msg { min-height: 1.1em; font-size: .85rem; color: var(--muted
     if (guideWatch != null) navigator.geolocation.clearWatch(guideWatch);
     guideWatch = null; guideTo = null;
     guideLayer.clearLayers();
-    if (guideBanner) { guideBanner.remove(); guideBanner = null; }
+    if (guideBanner) { guideBanner.remove(); guideBanner = null; stack(); }
   }
   // The Hunting panel's quick action buttons (an icon, then their label) say what's happening for a moment.
   function say(b, text, ms = 0) {
@@ -762,7 +811,7 @@ dialog.sp-dlg .sp-msg { min-height: 1.1em; font-size: .85rem; color: var(--muted
       if (b) b.disabled = false;
       const now = Date.now();
       const p = { id: `p${now.toString(36)}${Math.random().toString(36).slice(2, 6)}`, created: now, lat: pos.coords.latitude, lon: pos.coords.longitude,
-        photo: null, thumb: null, sport: isFish() ? "fish" : "hunt", kind: "truck", name: `Truck, ${new Date(now).toLocaleDateString(undefined, { month: "short", day: "numeric" })}`, note: "" };
+        photo: null, thumb: null, sport: isFish() ? "fish" : "hunt", kind: "truck", name: `Truck, ${new Date(now).toLocaleDateString("en-CA", { month: "short", day: "numeric" })}`, note: "" };
       try { await dbPut(p); setPins(true); await reload(); uploadSoon(p.id); map.setView([p.lat, p.lon], Math.max(map.getZoom(), 15)); say(b, "Truck saved ✓", 3000); }
       catch { say(b, "Couldn't save", 3000); }
     }, () => { if (b) b.disabled = false; say(b, "Can't find you", 3000); }, { enableHighAccuracy: true, timeout: 20000, maximumAge: 10000 });
@@ -915,7 +964,7 @@ dialog.sp-dlg .sp-msg { min-height: 1.1em; font-size: .85rem; color: var(--muted
   // Compass mode (compass.js): a new point at a place it worked out (the rangefinder's target), and the point being guided to.
   const addAt = (lat, lon, preset) => { stopPick(); setPins(true); edit(null, { lat, lon }, preset); };
   const guiding = () => (guideTo ? { lat: guideTo.lat, lon: guideTo.lon, name: guideTo.name } : null);
-  window.tfPoints = { add: () => startPick(), addCatch: () => startPick({ kind: "catch" }), addKind: (kind) => startPick({ kind }), addAt, guiding, markTruck, backToTruck, openLog,
+  window.tfPoints = { sync: () => sync(), add: () => startPick(), addCatch: () => startPick({ kind: "catch" }), addKind: (kind) => startPick({ kind }), addAt, guiding, markTruck, backToTruck, openLog,
     // The Today card (today.js): this sport's saved points, without their photos.
     list: (sp) => all.filter((p) => sportOf(p) === sp && p.lat != null).map((p) => ({ id: p.id, lat: p.lat, lon: p.lon, name: p.name || "", kind: p.kind || "" })),
     hasTruck: () => all.some((p) => sportOf(p) === (isFish() ? "fish" : "hunt") && p.kind === "truck"),
@@ -1034,7 +1083,11 @@ dialog.sp-dlg .sp-msg { min-height: 1.1em; font-size: .85rem; color: var(--muted
   // IndexedDB stays the copy the map shows. Signed in, each point is also kept in the account; points saved
   // before signing in move into it at the next sync. Signed out, points that belong to an account leave this
   // device (they stay in the account), the same as rides.
-  const acct = window.tfAccount || { enabled: false };
+  // account.js loads after this script (index.html), so the account is looked up each time it's used: read once here it
+  // was never there, and saved points never went to the account or came down on another device (found with the deleted
+  // pin test, Fable Hunting bug hunt pass 2, 2026-12-14).
+  const NO_ACCT = { enabled: false };
+  const acct = new Proxy({}, { get: (_, k) => (window.tfAccount || NO_ACCT)[k] });
   const BUCKET = "point-photos";
   const photoPath = (uid, id, thumb) => `${uid}/${id}${thumb ? "-t" : ""}.jpg`;
   async function uploadPoint(p) {
@@ -1098,6 +1151,13 @@ dialog.sp-dlg .sp-msg { min-height: 1.1em; font-size: .85rem; color: var(--muted
     const { data: files } = await c.storage.from(BUCKET).list(uid, { search: `${id}-c` });   // trail camera check photos
     if (files && files.length) await c.storage.from(BUCKET).remove(files.map((f) => `${uid}/${f.name}`));
   }
+  // Pins deleted here that the account may still hold: [account id, pin id], the newest 300, on this device only (the
+  // other devices drop a pin once the account no longer has it).
+  const GONE_KEY = "tf:pointsGone";
+  const goneAll = () => { try { const a = JSON.parse(localStorage.getItem(GONE_KEY) || "[]"); return Array.isArray(a) ? a.filter((x) => Array.isArray(x) && x.length === 2) : []; } catch { return []; } };
+  const goneSave = (a) => { try { a.length ? localStorage.setItem(GONE_KEY, JSON.stringify(a.slice(-300))) : localStorage.removeItem(GONE_KEY); } catch {} };
+  const goneAdd = (uid, id) => goneSave([...goneAll().filter((x) => !(x[0] === uid && x[1] === id)), [uid, id]]);
+  const goneDrop = (uid, id) => goneSave(goneAll().filter((x) => !(x[0] === uid && x[1] === id)));
   let syncing = null;
   function uploadSoon(id) {
     if (!acct.user) return;
@@ -1120,6 +1180,12 @@ dialog.sp-dlg .sp-msg { min-height: 1.1em; font-size: .85rem; color: var(--muted
         const { data: rows, error } = await acct.client.from("ski_points").select("id, updated_at").eq("user_id", uid);
         if (error) throw error;
         const remote = new Map(rows.map((r) => [r.id, Date.parse(r.updated_at)]));
+        // Deleted here while the account couldn't be reached: delete there now, and never download again meanwhile.
+        for (const [u, id] of goneAll()) {
+          if (u !== uid) continue;
+          if (remote.has(id)) { remote.delete(id); try { await deleteRemote(id); } catch (e) { console.warn("Couldn't delete the point from your account yet:", e); continue; } }
+          goneDrop(u, id);
+        }
         for (const p of local) {
           if (p.owner && p.owner !== uid) continue;
           const at = remote.get(p.id);
@@ -1135,32 +1201,25 @@ dialog.sp-dlg .sp-msg { min-height: 1.1em; font-size: .85rem; color: var(--muted
     }
     if (changed) await reload();
   }
-  if (acct.enabled) {
-    acct.ready.then(sync);
-    window.addEventListener("tf:account", () => sync());
-    document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible" && acct.user && isSki()) sync(); });
-  }
+  const firstSync = () => { if (acct.enabled && acct.ready) acct.ready.then(sync); };
+  if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", firstSync); else setTimeout(firstSync, 0);
+  window.addEventListener("tf:account", () => sync());
+  document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible" && acct.user && isSki()) sync(); });
 
   // ---------- only in Skiing ----------
   function setPins(on) {
-    if (on === pinsOn) return;
-    pinsOn = on;
+    if (on === pinsOn && !pinsUnset) return;
+    pinsOn = on; pinsUnset = false;
     try { localStorage.setItem("tf:skiPoints", String(on)); } catch {}
     if (!on) stopPick();
     onSport();
   }
   function onSport() {
-    const on = shown();
-    if (on && !map.hasLayer(layer)) layer.addTo(map);
-    if (!on && map.hasLayer(layer)) map.removeLayer(layer);
     if (!isSki()) stopPick();
-    addBtn.classList.toggle("on", pinsOn);
-    addBtn.setAttribute("aria-pressed", String(pinsOn));
-    addBtn.title = pinsOn ? "Your saved points are on the map. Tap to hide them" : "Show your saved points and add a new one";
     draw();
   }
   let lastSport = sportNow();   // winter.js sets body.sport-ski / sport-hunt when the sport menu changes
-  new MutationObserver(() => { if (sportNow() !== lastSport) { lastSport = sportNow(); readFilt(); placeBox(); points = all.filter((p) => sportOf(p) === sportNow()); if (!isSki()) stopGuide(); onSport(); } })
+  new MutationObserver(() => { if (sportNow() !== lastSport) { lastSport = sportNow(); readFilt(); placeBox(); points = all.filter((p) => sportOf(p) === sportNow()); if (guideTo && sportOf(guideTo) !== sportNow()) stopGuide(); onSport(); } })
     .observe(document.body, { attributes: true, attributeFilter: ["class"] });
   reload().then(() => { onSport(); openShared(); openTripLink(); });
   window.addEventListener("hashchange", () => { if (/^#trip=/.test(location.hash)) openTripLink(); });   // a trip link opened in the tab that's already on the app
