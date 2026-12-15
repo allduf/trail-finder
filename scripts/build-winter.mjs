@@ -33,6 +33,7 @@ import { writeHome } from "./ski-home.mjs";
 import { buildJapanAvalanche } from "./japan-avalanche.mjs";
 import { buildNisekoAvalanche } from "./niseko-avalanche.mjs";
 import { avyMerge } from "./avy-saved-check.mjs";
+import { buildCrevasses } from "./crevasse-reports.mjs";
 import { createRequire } from "node:module";
 // Places taken off the app by hand (hidden-places.js: Tom's Hut) are left out of the data too.
 const hiddenPlace = createRequire(import.meta.url)("../hidden-places.js");
@@ -186,6 +187,9 @@ function skiType(t) {
   const groom = t["piste:grooming"] || "";
   // Freeride downhill with no grooming tag is backcountry too (most Rogers Pass runs are mapped that way).
   if (pt === "skitour" || (pt === "downhill" && (/backcountry|no/.test(groom) || (!groom && t["piste:difficulty"] === "freeride"))) || (t.route === "ski" && !pt)) return "tour";
+  // A backcountry sled route mapped as an ungroomed "nordic" piste with snowmobile=designated (the Powder Mountain
+  // Snowmobile Club's routes to the Sea of White, 2026-12-15: shown as "Nordic trail", with no glacier line on its card).
+  if (pt === "nordic" && /backcountry/.test(groom) && /^designated$/.test(t.snowmobile || "")) return "snowmobile";
   if (pt === "nordic") return "nordic";
   if (pt === "hike") return "snowshoe";
   if (pt === "downhill") return "resort";
@@ -1362,5 +1366,15 @@ if (runs("groom")) {
     writeFileSync(new URL("grooming.json", DATA), JSON.stringify({ builtAt, reports }, null, 1));
     log(`data/grooming.json: ${Object.keys(reports).length} reports`);
   } catch (e) { failed++; log(`Grooming reports failed: ${e.message}; keeping the last data`); }
+}
+// After the grooming reports, so a slow read never holds them up (at most 6 minutes).
+if (runs("avy")) {
+  // Reports that mention crevasses, from last season on (scripts/crevasse-reports.mjs, glaciers.js pins).
+  try {
+    log("Crevasse reports");
+    const c = await buildCrevasses({ getJson, findList, log, sleep, minLatLon, isTrip, minObs, flatText, text, val, apis: MIN_APIS }, readJson("crevasse-reports.json"));
+    writeFileSync(new URL("crevasse-reports.json", DATA), JSON.stringify({ builtAt, source: "Avalanche Canada Mountain Information Network; ACMG Mountain Conditions Report", ...c }));
+    log(`data/crevasse-reports.json: ${c.reports.length} reports`);
+  } catch (e) { failed++; log(`Crevasse reports failed: ${e.message}; keeping the last data`); }
 }
 if (failed && process.env.STRICT) process.exit(1);

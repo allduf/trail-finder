@@ -31,7 +31,7 @@ if __name__ == "__main__":
     put(f"{w2}/sharp.json", out, "sharp.json", 0)
     for k in range(SITES):
         os.makedirs(f"{out}/sharp-{k}", exist_ok=True)
-        open(f"{out}/sharp-{k}/_headers", "w").write("/*\n  Access-Control-Allow-Origin: *\n")
+        open(f"{out}/sharp-{k}/_headers", "w").write("/*\n  Access-Control-Allow-Origin: *\n/*.webp\n  Cache-Control: public, max-age=604800, stale-while-revalidate=2592000\n")
         open(f"{out}/sharp-{k}/404.html", "w").write("Not found\n")
     print("tiles a site:", count)
     if max(count) > 19900: sys.exit("a site has more than Cloudflare Pages' 20,000 files: raise SITES (and tfSharpSite in the app)")
