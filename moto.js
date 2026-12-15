@@ -3430,7 +3430,7 @@ ${route.line.map((p) => `<trkpt lat="${p[0].toFixed(6)}" lon="${p[1].toFixed(6)}
   // order, and on each route its region, desc, hi[], hard, water, ferries[], permits, best, stops[], camps[], photo, links[].
   let trips = null, tripsLoading = null, tripRegions = [], tripFit = true, tripOpen = null, tripFolders = null;
   const tripLayer = L.layerGroup(); allMoto.push(tripLayer);
-  const loadTrips = () => tripsLoading || (tripsLoading = getJ("data/moto-routes.json", 20000).then((j) => { tripRegions = j.regions || []; return (trips = (j.routes || []).filter((t) => t && t.n && t.start)); }).catch(() => { tripsLoading = null; trips = null; return null; }));
+  const loadTrips = () => tripsLoading || (tripsLoading = (window.tfFrDesc || ((n, p) => p))("moto-routes", getJ("data/moto-routes.json", 20000)).then((j) => { tripRegions = j.regions || []; return (trips = (j.routes || []).filter((t) => t && t.n && t.start)); }).catch(() => { tripsLoading = null; trips = null; return null; }));
   const tripFits = (t, b) => (t.grade || 2) <= capOf(b) && (!t.bikes || !t.bikes.length || t.bikes.includes(b.type) || (t.grade || 2) <= capOf(b) - 1);
   const tripLine = (t) => (typeof t.line === "string" ? decode6(t.line) : Array.isArray(t.line) ? t.line : [t.start, t.end].filter(Boolean));
   async function openTrips() {

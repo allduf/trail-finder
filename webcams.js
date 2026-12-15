@@ -52,7 +52,7 @@ dialog.wc-dlg .wc-foot a { color: var(--accent); font-weight: 600; }
 
   // ---------- data ----------
   let data = null, cams = [], owners = {};
-  const load = () => (data = data || fetch("data/webcams.json?v=4230").then((r) => r.json()).then((d) => {
+  const load = () => (data = data || (window.tfFrDesc || ((n, p) => p))("webcams", fetch("data/webcams.json?v=4230").then((r) => r.json())).then((d) => {   // French notes (i18n.js)
     owners = d.owners || {};
     cams = (d.cams || []).filter((c) => isFinite(c.lat) && isFinite(c.lon));
     return d;

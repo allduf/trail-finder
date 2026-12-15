@@ -37,6 +37,47 @@ window.tfErrText = window.tfErrText || function (e) {
     set: function (l) { try { localStorage.setItem(KEY, l); } catch (e) {} if (l !== lang) window.tfReload(); },
     t: function (s) { return s; },   // i18n-fr.js replaces it: a script's own text in the user's language
   };
+  // French descriptions (alex 2026-12-15, "translate them all"): the notes the app wrote from club, park and resort
+  // sources (data/trail-info.json, slackcountry, ski areas, heli, ADV routes, huts, webcams, fishing spots) have their
+  // French in data/fr/<name>.json, keyed by a short code of the English text (fh below). Not in i18n-fr.js: they load
+  // only in French, and only with the data file that needs them. A script hands its data file's JSON over as it loads:
+  //   window.tfFrDesc ? window.tfFrDesc("slackcountry", promiseOfJson) : promiseOfJson
+  // and gets the same JSON back, with each English text that has a French one swapped for it. In English it's the
+  // promise itself. The French file loads beside the data file; if it's still on its way 1 s after the data, the data
+  // goes on in English (2-second rule), and the French is there for the next card. Riders' reports, park notices and
+  // names are never in these files. scripts/fr-desc.mjs builds and checks them (a new description with no French fails).
+  var FR_DESC = {
+    "trail-info": "data/fr/trail-info.json?v=__V__", "trail-info-hikes": "data/fr/trail-info-hikes.json?v=__V__",
+    "slackcountry": "data/fr/slackcountry.json?v=__V__", "ski-areas": "data/fr/ski-areas.json?v=__V__",
+    "helicat": "data/fr/helicat.json?v=__V__", "moto-routes": "data/fr/moto-routes.json?v=__V__",
+    "huts": "data/fr/huts.json?v=__V__", "webcams": "data/fr/webcams.json?v=__V__", "fishing-hidden": "data/fr/fishing-hidden.json?v=__V__",
+  }, frDescP = {};
+  // FNV-1a, 32 bits, base 36: the same code in scripts/fr-desc.mjs.
+  var fh = function (s) { var h = 0x811c9dc5; for (var i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 0x01000193); } return (h >>> 0).toString(36); };
+  var frDescLoad = function (n) {
+    return frDescP[n] || (frDescP[n] = fetch(FR_DESC[n]).then(function (r) { if (!r.ok) throw 0; return r.json(); })
+      .then(function (j) { return (j && j.t) || null; }).catch(function () { delete frDescP[n]; return null; }));
+  };
+  var frDescSwap = function (o, t) {
+    if (!o || typeof o !== "object") return;
+    for (var k in o) {
+      if (!Object.prototype.hasOwnProperty.call(o, k)) continue;
+      var v = o[k];
+      if (typeof v === "string") { if (v.length > 11 && v.indexOf(" ") > 0) { var f = t[fh(v)]; if (f) o[k] = f; } }
+      else if (v && typeof v === "object") frDescSwap(v, t);
+    }
+  };
+  window.tfFrDesc = function (name, p) {
+    if (lang !== "fr" || !FR_DESC[name] || typeof fetch !== "function") return p;
+    var fr = frDescLoad(name);
+    return Promise.resolve(p).then(function (j) {
+      if (!j || typeof j !== "object") return j;
+      return Promise.race([fr, new Promise(function (ok) { setTimeout(ok, 1000, null); })]).then(function (t) {
+        if (t) frDescSwap(j, t);
+        return j;
+      });
+    });
+  };
   if (lang !== "fr") return;
   document.documentElement.lang = "fr-CA";
   // Its own tag from the page's list (scripts/stamp.mjs, since 2026-11-30), else this script's number.

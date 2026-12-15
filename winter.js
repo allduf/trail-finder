@@ -1169,8 +1169,8 @@ body:not(.sport-ski) details.legend.sk-key { display: none !important; }
   // 5 km (or any hut within 250 m); an entry with no hut on the map is added as its own hut. Huts of a club or park
   // with no entry get the club's own rules (operators). The cabin trip planner reads the same tags off each hut.
   let hutInfo = null, hutInfoLoading = null;
-  const loadHutInfo = () => hutInfo ? Promise.resolve(hutInfo) : hutInfoLoading || (hutInfoLoading = fetch("data/huts.json", { cache: "no-cache" })
-    .then((r) => (r.ok ? r.json() : null)).catch(() => null)
+  const loadHutInfo = () => hutInfo ? Promise.resolve(hutInfo) : hutInfoLoading || (hutInfoLoading = (window.tfFrDesc || ((n, p) => p))("huts", fetch("data/huts.json", { cache: "no-cache" })
+    .then((r) => (r.ok ? r.json() : null))).catch(() => null)   // French notes (i18n.js)
     .then((d) => {
       hutInfo = { huts: (d && d.huts) || [], checked: d && d.checked, ops: ((d && d.operators) || []).map((o) => ({ ...o, re: new RegExp(o.op, "i") })) };
       hutInfo.huts.forEach((e) => { e.keys = [e.name, ...(e.aka || [])].map(hutKey).filter(Boolean); });
