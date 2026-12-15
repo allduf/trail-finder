@@ -58,6 +58,13 @@ iPhone app footage (native 3D, filmed in the iPhone simulator by the film workfl
 `"native": {"from", "to", "hold"}`, with `"rings": [{"at": mark, "rect": [x, y, w, h]}]` in points after the crop,
 or `"native_frames": folder` for a fly-over shown one frame per 1/60 s. `crop_top` cuts the phone's top bar off.
 
+Web 3D fly-overs: `fly` [[lat, lon], ...] (+ `alt` metres above sea level, default 3000; `pitch`, default 72; `sec`;
+`fps`, default 30) flies the app's 3D map along the smoothed line at an even speed, the camera at that one height the
+whole way (never following the ground) and level. Each frame waits until the map has drawn everything, at the full
+phone sharpness (DSF 3, ground painted at 2048 px), and is read off the map itself (no buttons). The filming fails a
+frame whose camera isn't at the height, tilt and level asked. `tools/video/videos/test-fly.json` is the test line
+(6 s near Lillooet: about 4 min to film in the cloud container, 1.3 s a frame, mostly waiting for map tiles).
+
 Native 3D fly-overs are filmed on the iPhone simulator (fixed height above sea level, alex 2026-12-15) and come
 in as a `frames` folder. Answers made up for a video (simulated riders) go in `answers` and must be captioned as such.
 
