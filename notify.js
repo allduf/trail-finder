@@ -248,7 +248,10 @@ dialog.notify .nt-row { position: sticky; bottom: -18px; z-index: 1; margin: 10p
       const snow = window.tfSnowAt ? await window.tfSnowAt(pts).catch(() => pts.map(() => null)) : pts.map(() => null);
       // Frozen ground (soil surface at or below 0°C): frozen water reads as moisture, so it isn't prime either.
       const frozen = window.tfFrozenAt ? await window.tfFrozenAt(pts).catch(() => pts.map(() => false)) : pts.map(() => false);
-      const primeAt = (i) => isPrime(vals[i]) && !(snow[i] >= (window.tfSnowCm || 5)) && !frozen[i];
+      // Closed now (mapped, RMOW winter, park reports): no "prime loam" alert (MTB bug hunt 2026-12-15, H1).
+      const CN = window.tfClosures && window.tfClosures.closedNow, all = ride.concat(region);
+      const closed = CN ? await Promise.all(all.map((t) => CN(t, 600).catch(() => null))) : all.map(() => null);
+      const primeAt = (i) => isPrime(vals[i]) && !(snow[i] >= (window.tfSnowCm || 5)) && !frozen[i] && !closed[i];
       const now = [], areas = new Map(), seen = new Set();
       const mark = (key, prime) => { const was = alertState[key]; if (prime) { if (!was || !was.p) alertState[key] = { p: 1, r: 0 }; } else if (was) alertState[key] = { p: 0, r: 1 }; };
       ride.forEach((t, i) => {
@@ -257,7 +260,7 @@ dialog.notify .nt-row { position: sticky; bottom: -18px; z-index: 1; margin: 10p
         seen.add(t.key);
         if (primeAt(i)) now.push({ ...t, v });
         mark(t.key, primeAt(i));
-        const s = !primeAt(i) && soon[i];
+        const s = !primeAt(i) && !closed[i] && soon[i];
         seen.add("s:" + t.key);
         if (s) now.push({ ...t, key: "s:" + t.key, v: s.v, soon: s, why: "On your To ride list" });
         mark("s:" + t.key, !!s);
@@ -270,7 +273,7 @@ dialog.notify .nt-row { position: sticky; bottom: -18px; z-index: 1; margin: 10p
         const a = areas.get(key);
         a.known = true;
         if (primeAt(ride.length + i)) a.trails.push({ ...t, v });
-        else if (soon[ride.length + i]) a.soonTrails.push({ ...t, v: soon[ride.length + i].v, soon: soon[ride.length + i] });
+        else if (soon[ride.length + i] && !closed[ride.length + i]) a.soonTrails.push({ ...t, v: soon[ride.length + i].v, soon: soon[ride.length + i] });
       });
       areas.forEach((a) => {
         if (!a.known) return;

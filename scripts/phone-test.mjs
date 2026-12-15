@@ -8747,6 +8747,107 @@ async function loopCheck() {
   await p.ctx.close();
 }
 
+// MTB bug hunt (2026-12-15): closed trails offered as "Go ride" and picked in Plan a route, model snow called
+// Environment Canada's, a failed file download hiding every parking lot until the app closed, a mapped "no bikes when
+// wet" read as a season. Each step fails without its fix.
+async function mtbHuntCheck() {
+  if (!SPORTS.includes("mtb")) return;
+  const p = await phone(), { page } = p;
+  let ready = false;
+  // A ready-made loam file (2 h old) saying 40 cm of snow at Whistler; Environment Canada's analysis answers 0 cm after
+  // 2.5 s, past the file's 1.5 s wait. Open-Meteo is cut off here, so the file's cell stays.
+  // A square nothing else on the page reads (Lillooet Lake, away from the map's middle and Where to ride today's first
+  // look), so the file's reading is always taken before the analysis answers.
+  const K = "50.62,-122.40";
+  {
+    const day = new Date().toISOString().slice(0, 10);
+    await page.route("**/data/loam-now.json", (r) => r.fulfill({ contentType: "application/json",
+      body: JSON.stringify({ v: 1, at: new Date(Date.now() - 2 * 3600e3).toISOString(), cells: { [K]: [day, `${day}T08:00`, [0.26, 0.40, 2, 1], []] } }) }));
+    const row = Array(23).fill("0").join(" ");
+    await page.route("https://geo.weather.gc.ca/**", async (r) => {
+      const u = decodeURIComponent(r.request().url()), la = +(/lat\((-?[\d.]+),/.exec(u) || [])[1], lo = +(/long\((-?[\d.]+),/.exec(u) || [])[1];
+      await wait(2500);
+      await r.fulfill({ contentType: "text/plain", headers: { "access-control-allow-origin": "*" }, body: `ncols 23\nnrows 23\nxllcorner ${lo}\nyllcorner ${la}\ncellsize 0.0225\nNODATA_value -999\n${Array(23).fill(row).join("\n")}\n` }).catch(() => {});
+    });
+  }
+  await step(p, "mtbhunt", "MTB: open", async () => {
+    await page.goto(SITE + "index.html", { waitUntil: "domcontentloaded", timeout: 60_000 });
+    await page.waitForSelector("#sportMapBtn", { timeout: 30_000 });
+    await page.locator("dialog.tf-terms [data-terms=ok]").click({ timeout: 6000 }).catch(() => {});
+    await page.waitForFunction(() => window.tfSnowAt && window.tfZoneTrails && window.tfClosures && window.tfTodayOpen && window.tfPlan, null, { timeout: 20_000 });
+    ready = true;
+  }, 300);
+  if (!ready) { await p.ctx.close(); return; }
+  // H6: Where to ride today, Loops, Ask and the alerts read tfSnowAt, which kept the file's model snow (40 cm) next to an
+  // "Environment Canada snow analysis" label once the analysis (0 cm) was in.
+  await step(p, "mtbhunt", "MTB: snow numbers are Environment Canada's once its analysis is in", async () => {
+    const r = await page.evaluate(async (K) => {
+      const pt = K.split(",").map(Number);
+      await window.tfSnowAt([pt]);
+      for (let i = 0; i < 40 && window.tfSnowSrcAt([pt])[0] !== "ec"; i++) await new Promise((ok) => setTimeout(ok, 250));
+      return { src: window.tfSnowSrcAt([pt])[0], snow: (await window.tfSnowAt([pt]))[0], day: (await window.tfLoamDay([pt]))[0].snow };
+    }, K);
+    if (r.src !== "ec") throw new Error("Environment Canada's analysis never came in");
+    if (r.snow !== 0 || r.day !== 0) throw new Error(`snow read ${r.snow} cm (Ask: ${r.day} cm) under the Environment Canada label, which says 0 cm`);
+  }, 0);
+  await page.unroute("**/data/loam-now.json");
+  // L3: "no @ (wet)" is when, not a season.
+  await step(p, "mtbhunt", "MTB: a mapped no-bikes-when rule isn't read as a season", async () => {
+    const t = await page.evaluate(() => window.tfClosures.mapped({ "bicycle:conditional": "no @ (wet)" })[0].text);
+    if (!/^Closed to bikes when: wet/.test(t)) throw new Error(`reads "${t}"`);
+  }, 0);
+  // H1: every trail around Whistler mapped closed all year, every loam reading prime: Where to ride today must list none
+  // of them under Go ride.
+  await step(p, "mtbhunt", "MTB: Where to ride today offers no trail closed now", async () => {
+    const r = await page.evaluate(async () => {
+      const W = window, keep = { z: W.tfZoneTrails, a: W.tfLoamAt, s: W.tfLoamSoon, n: W.tfSnowAt, f: W.tfFrostAt };
+      W.tfZoneTrails = async (...a) => (await keep.z(...a)).map((t) => ({ ...t, lift: false, tags: { ...t.tags, "bicycle:conditional": "no @ (Jan-Dec)" } }));
+      W.tfLoamAt = async (pts) => pts.map(() => 50); W.tfLoamSoon = async (pts) => pts.map(() => null);
+      W.tfSnowAt = async (pts) => pts.map(() => 0); W.tfFrostAt = async (pts) => pts.map(() => 0);
+      try {
+        W.tfLeaflet.setView([50.115, -122.96], 13, { animate: false });
+        W.tfTodayOpen();
+        const go = () => document.getElementById("tdGo");
+        for (let i = 0; i < 120 && (!go() || /Checking|Loading|Finding/.test(go().textContent)); i++) await new Promise((ok) => setTimeout(ok, 250));
+        return { text: go() ? go().textContent.trim().slice(0, 80) : "no list", n: go() ? go().querySelectorAll("button[data-i]").length : -1,
+          names: go() ? [...go().querySelectorAll("button[data-i] b")].map((b) => b.textContent).slice(0, 3) : [] };
+      } finally { Object.assign(W, { tfZoneTrails: keep.z, tfLoamAt: keep.a, tfLoamSoon: keep.s, tfSnowAt: keep.n, tfFrostAt: keep.f }); }
+    });
+    if (r.n !== 0) throw new Error(r.n < 0 ? r.text : `Go ride lists ${r.n} closed trail(s): ${r.names.join(", ")}`);
+  }, 0);
+  await page.keyboard.press("Escape").catch(() => {});
+  // H2: Plan a route added a trail closed now (and offered Ride it). Whistler's alpine network is closed from November to
+  // May (RMOW); outside those months there is nothing closed to try, so the step only checks the rule is wired.
+  await step(p, "mtbhunt", "MTB: Plan a route doesn't add a trail closed now", async () => {
+    const r = await page.evaluate(async () => {
+      const m = new Date().getMonth();
+      if (!(m >= 10 || m <= 4)) return "";
+      const zs = await window.tfToday.zonesNear([50.11, -122.99], 5), list = (await Promise.all(zs.map((z) => window.tfZoneTrails(z.id)))).flat();
+      const t = list.find((x) => /^Lord of the Squirrels/i.test(x.name));
+      if (!t) return "Lord of the Squirrels isn't in the trail lists";
+      window.tfPlan.pick(t.ids, t.name);
+      await new Promise((ok) => setTimeout(ok, 300));
+      const has = window.tfPlan.has(t.ids);
+      window.tfPlan.close();
+      return has ? "Lord of the Squirrels was added to the ride in winter" : "";
+    });
+    if (r) throw new Error(r);
+  }, 300);
+  // M10: one failed download (the parking file's, here a stand-in file) hid every lot until the app was closed: the
+  // failure was kept for the whole visit. It is asked again 10 s later; a file that isn't there (404) stays as it is.
+  await step(p, "mtbhunt", "MTB: a failed file download is tried again", async () => {
+    let n = 0;
+    await page.route("**/data/zz-retry-test.json", (r) => (++n === 1 ? r.abort() : r.fulfill({ contentType: "application/json", body: '{"v":1}' })));
+    const first = await page.evaluate(() => window.tfToday.nightly("zz-retry-test.json"));
+    await wait(11_000);
+    const again = await page.evaluate(() => window.tfToday.nightly("zz-retry-test.json"));
+    await page.unroute("**/data/zz-retry-test.json");
+    if (first) throw new Error("the cut-off download still answered (the test didn't cut it off)");
+    if (!again) throw new Error(`still nothing after the file came back (${n} download${n === 1 ? "" : "s"})`);
+  }, 0);
+  await p.ctx.close();
+}
+
 // French (pre-launch check 2026-12-10): with the app in French, the weather's "Clear" read "Effacer" (the button's word),
 // Sunday read "Soleil", the ski day table's High / Low read "Haut" / "Faible", and the Layers switches had "Non" / "Oui"
 // written over them. One English word can need two French ones: the place it sits in picks (AMB in scripts/i18n/rules.js).
@@ -8869,6 +8970,7 @@ for (const dev of DEVICES) {
     // A failure outside their steps (the browser closing...) is a result, not the end of the run.
     await closedCards().catch((e) => results.push({ sport: "cards", step: "Card rules", ok: false, note: String(e.message || e).split("\n")[0].slice(0, 160), shot: "" }));
     await loopCheck().catch((e) => results.push({ sport: "loops", step: "Loops", ok: false, note: String(e.message || e).split("\n")[0].slice(0, 160), shot: "" }));
+    await mtbHuntCheck().catch((e) => results.push({ sport: "mtbhunt", step: "MTB bug hunt", ok: false, note: String(e.message || e).split("\n")[0].slice(0, 160), shot: "" }));
   }
   else await appBuild("web", true);
   if (dev === "desk") await deskTurn();   // in Skiing, whatever SPORTS has

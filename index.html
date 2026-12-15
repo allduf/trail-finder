@@ -3403,7 +3403,13 @@ out body;`;
       return { v: 1, builtAt: c.builtAt, ways };
     });
     if (/-ca_/.test(name)) return Promise.resolve(null);   // roads, access, GPS traces...: home zones only
-    if (!nightlyFiles.has(name)) nightlyFiles.set(name, fetch("data/" + name, { cache: "no-cache" }).then((r) => (r.ok ? r.json() : null)).catch(() => null));
+    // A file that isn't there (404) stays null for the visit; a failed download (no signal, a server hiccup) is asked
+    // again 10 s later: one blip hid every parking lot until the app was closed (MTB bug hunt 2026-12-15, M10).
+    if (!nightlyFiles.has(name)) {
+      const p = fetch("data/" + name, { cache: "no-cache" }).then((r) => (r.ok ? r.json() : r.status === 404 ? null : Promise.reject(new Error(r.status))))
+        .catch(() => { setTimeout(() => { if (nightlyFiles.get(name) === p) nightlyFiles.delete(name); }, 10000); return null; });
+      nightlyFiles.set(name, p);
+    }
     return nightlyFiles.get(name);
   }
   // One square of a nightly file, as the elements Overpass would have sent, plus the first-version dates.
@@ -4088,26 +4094,33 @@ out body;`;
     dotKeep.set(g, at);
     return at;
   }
+  // Closed now per trail (closures.js), kept until the park reports file comes in or the day changes.
+  let closedKeep = new WeakMap(), closedDay = new Date().getDate();
+  addEventListener("tf:closures", () => { closedKeep = new WeakMap(); });
   function renderPrime() {
+    if (new Date().getDate() !== closedDay) { closedKeep = new WeakMap(); closedDay = new Date().getDate(); }
     if (names.dirty || names.trailCount !== state.trails.length) buildGroups();
     const inside = (ll) => (near ? near.ll.distanceTo(ll) <= near.km * 1000 : state.searchedBounds.some((b) => b.contains(ll)));
     const pool = state.waiting ? [] : names.groups.filter((g) => inside(g.center)).map(primeEntry).filter(Boolean);
     const typed = pool.filter((e) => wanted(e.cat, e.unoff.length, e.official));
     if (typed.length) loadLoam(typed);
     const offGround = (e) => isSnowy(snowOf(e)) || isFrozen(frostOf(e));   // snow or frozen ground: never prime
-    const isPrime = (e) => { const v = loamOf(e); return v != null && v >= 40 && v < 60 && !offGround(e); };
+    // A trail closed now (mapped, RMOW winter, park reports) is never listed as prime (MTB bug hunt 2026-12-15, H1).
+    const CS = window.tfClosures && window.tfClosures.closedSync;
+    const closedE = (e) => { if (!CS) return false; if (!closedKeep.has(e.g)) closedKeep.set(e.g, !!CS({ center: e.center, tags: e.g.tags, name: e.g.name })); return closedKeep.get(e.g); };
+    const isPrime = (e) => { const v = loamOf(e); return v != null && v >= 40 && v < 60 && !offGround(e) && !closedE(e); };
     const prime = pool.filter(isPrime);
     // The range said under "No trails in prime loam": trails under snow left out of it, and counted apart (deep test
     // 2026-11-16: "Right now it's 26 to 69 here" read as if some trails were 40 to 59 and still not listed).
-    const vals = typed.filter((e) => !offGround(e)).map(loamOf).filter((v) => v != null);
+    const vals = typed.filter((e) => !offGround(e) && !closedE(e)).map(loamOf).filter((v) => v != null);
     state.primeRange = vals.length ? [Math.min(...vals), Math.max(...vals)] : null;
-    state.primeSnowy = typed.filter((e) => { const v = loamOf(e); return v != null && v >= 40 && v < 60 && isSnowy(snowOf(e)); }).length;
-    state.primeFrozen = typed.filter((e) => { const v = loamOf(e); return v != null && v >= 40 && v < 60 && !isSnowy(snowOf(e)) && isFrozen(frostOf(e)); }).length;
+    state.primeSnowy = typed.filter((e) => { const v = loamOf(e); return v != null && v >= 40 && v < 60 && isSnowy(snowOf(e)) && !closedE(e); }).length;
+    state.primeFrozen = typed.filter((e) => { const v = loamOf(e); return v != null && v >= 40 && v < 60 && !isSnowy(snowOf(e)) && isFrozen(frostOf(e)) && !closedE(e); }).length;
     // Nothing prime now: the first coming day the forecast has prime loam on these trails, so the answer isn't a dead end.
     state.primeSoon = null;
     if (!prime.length) typed.forEach((e) => {
       const c = loamCells.get(cellOf(e)), x = c && c.days && c.days.find((y) => y.d > c.today && primeDay(y));
-      if (!x) return;
+      if (!x || closedE(e)) return;
       if (!state.primeSoon || x.d < state.primeSoon.d) state.primeSoon = { d: x.d, day: dayName(x.d, c.today), n: 0 };
       if (state.primeSoon.d === x.d) state.primeSoon.n++;
     });
@@ -4128,7 +4141,7 @@ out body;`;
     state.primeClose = 0;
     // While the rest are still being read, the closest so far (filled in as more come), not an empty list.
     if (!shown.length) {
-      shown = typed.filter((e) => { const v = loamOf(e); return v != null && offBy(v) <= 20 && !offGround(e) && picked(e.cat, e.unoff.length, e.official, e.g.tags, llOf(e)); })
+      shown = typed.filter((e) => { const v = loamOf(e); return v != null && offBy(v) <= 20 && !offGround(e) && !closedE(e) && picked(e.cat, e.unoff.length, e.official, e.g.tags, llOf(e)); })
         .sort((a, b) => offBy(loamOf(a)) - offBy(loamOf(b)) || dist(a) - dist(b));
       // One row per trail: the pieces a road splits ("Insomnia, North part" and "Middle part") took two of the 25 slots
       // (MTB review 2026-12-09, C7). The first (closest to prime, then nearest) stays.
@@ -4686,6 +4699,11 @@ out body;`;
   function snowOf(t) {
     const k = cellOf(t), c = loamCells.get(k);
     if (!c) return undefined;
+    return snowIn(k, c);
+  }
+  // The same for a cell key (the lists, Where to ride today, Loops, Ask, alerts, the Today line): they read c.snow, which
+  // could be the model's depth next to an "Environment Canada snow analysis" label (MTB bug hunt 2026-12-15, H6).
+  function snowIn(k, c) {
     const ec = ecSnowAt(k);
     return ec != null ? ec : c.snow;
   }
@@ -4696,6 +4714,9 @@ out body;`;
   function frostOf(t) {
     const k = cellOf(t), c = loamCells.get(k);
     if (!c) return undefined;
+    return frostIn(k, c);
+  }
+  function frostIn(k, c) {
     const fz = Number.isFinite(c.el) ? fzNowOf(k) : null;
     return fz ? (c.el >= fz.m ? 2 : c.el >= fz.min12 ? 1 : 0) : c.frost;
   }
@@ -4998,7 +5019,7 @@ out body;`;
     const keys = pts.map((p) => cellOf({ center: L.latLng(p[0], p[1]) }));
     const need = staleCells(keys);
     if (need.length) await fetchLoamCells(need);
-    return keys.map((k) => { const c = loamCells.get(k); return c && c.snow != null ? c.snow : null; });
+    return keys.map((k) => { const c = loamCells.get(k), v = c ? snowIn(k, c) : null; return v != null ? v : null; });
   };
   window.tfSnowCm = SNOW_CM;
   // Frozen ground (notify.js, status.js): true where the soil surface is at or below 0°C now (frostAt), from the same readings.
@@ -5007,7 +5028,7 @@ out body;`;
     const keys = pts.map((p) => cellOf({ center: L.latLng(p[0], p[1]) }));
     const need = staleCells(keys);
     if (need.length) await fetchLoamCells(need);
-    return keys.map((k) => { const c = loamCells.get(k); return c && c.frost != null ? c.frost : null; });
+    return keys.map((k) => { const c = loamCells.get(k), v = c ? frostIn(k, c) : null; return v != null ? v : null; });
   };
   // Where the snow at each [lat, lon] comes from (status.js): "ec" Environment Canada's snow analysis, "om" Open-Meteo.
   window.tfSnowSrcAt = (pts) => pts.map((p) => (ecSnowOn(cellOf({ center: L.latLng(p[0], p[1]) })) ? "ec" : "om"));
@@ -5015,7 +5036,7 @@ out body;`;
     const keys = pts.map((p) => cellOf({ center: L.latLng(p[0], p[1]) }));
     const need = staleCells(keys);
     if (need.length) await fetchLoamCells(need);
-    return keys.map((k) => { const c = loamCells.get(k); return !!c && isFrozen(c.frost); });
+    return keys.map((k) => { const c = loamCells.get(k); return !!c && isFrozen(frostIn(k, c)); });
   };
   // Loam forecast (notify.js): the first coming day in prime loam at each [lat, lon], { d, day, v } or null.
   // Ask in plain words (ask.js): the reading on one day ("YYYY-MM-DD", today or the forecast days) at each [lat, lon]:
@@ -5027,7 +5048,7 @@ out body;`;
     return keys.map((k) => {
       const c = loamCells.get(k);
       if (!c) return { v: null, snow: null, frozen: false, days: 0 };
-      if (!d || d <= c.today) return { v: c.lmi, snow: c.snow, frozen: isFrozen(c.frost), days: (c.days || []).length };
+      if (!d || d <= c.today) return { v: c.lmi, snow: snowIn(k, c), frozen: isFrozen(frostIn(k, c)), days: (c.days || []).length };
       const x = (c.days || []).find((y) => y.d === d);
       return { v: x ? x.v : null, snow: x ? x.s : null, frozen: !!x && isFrozen(x.f), days: (c.days || []).length };
     });
@@ -5622,11 +5643,14 @@ out body;`;
     if (el && dirOpen && !dirOpen.ghost) el.outerHTML = ebikeNote(dirOpen);
     const ch = $("ebikeChip");
     if (ch && dirOpen && !dirOpen.ghost) ch.outerHTML = ebikeChip(dirOpen);
-    if (state.newPick.includes("ebike")) render();
+    if (state.newPick.includes("ebike") || state.prime) render();   // Prime loam leaves out closed trails (H1)
   });
   function openDetail(t) {
     dirOpen = t;
     logUse("view", "Trail card");
+    // The last card's "closed" mark (closures.js) would hide this card's Go to trail and Ride it (MTB bug hunt 2026-12-15, M6).
+    $("detail").classList.remove("cl-closed");
+    if (window.tfClosures && window.tfClosures.forget) window.tfClosures.forget();
     if (t.ghost) { openGhostDetail(t); return; }
     const d = $("detail");
     const real = t.id > 0;
@@ -6156,7 +6180,9 @@ out body;`;
     document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible" && on) refresh(); });
     // Trails with a known spot (loam alerts in notify.js watch the to-ride ones).
     const known = () => trails().map((w) => ({ w, s: shapeOf(w) })).filter((x) => x.s)
-      .map(({ w, s }) => ({ key: w.key, name: w.name, type: w.type, ids: w.ids, kind: w.kind, c: s.c }));
+      .map(({ w, s }) => ({ key: w.key, name: w.name, type: w.type, ids: w.ids, kind: w.kind, c: s.c, tags: tagsOfIds(w.ids) }));
+    // The map tags of a saved trail's first loaded piece, so the loam alerts see a closure mapped on it (bug hunt H1).
+    const tagsOfIds = (ids) => { const want = new Set(ids || []); for (const list of allData.values()) { const w = (list || []).find((x) => want.has(x.id)); if (w) return w.tags; } return undefined; };
     return { refresh, show, hide, isOn: () => on, key: o.key, paintMapBtn, loamPill, draw, known };
   }
   const toRide = savedLayer({ pane: "toRide", z: 455, btnId: "rideMapBtn", key: "toride", label: "★ To ride", mark: "★", halo: "#ffc61a",
@@ -7126,27 +7152,32 @@ out body;`;
     if (m && m.tfHtml !== mtbNowSub) { m.innerHTML = mtbNowSub || "The best areas for today's weather and dirt"; m.tfHtml = mtbNowSub; }
   }
   let mtbNowHtml = "", mtbNowSub = "", mtbNowT = 0;
+  let mtbNowN = 0;
   async function mtbNow() {
+    const my = ++mtbNowN;   // a slower answer for where the map was before never replaces this one (bug hunt L1)
     // The computer too, while its Trails page shows: the same Where to ride today line (U7). No loam reads behind a list.
     if (isAlt() || !phoneMQ.matches && hubEl.dataset.page !== "find") return;
     const c = map.getCenter(), k = `${(Math.round(c.lat * 50) / 50).toFixed(2)},${(Math.round(c.lng * 50) / 50).toFixed(2)}`;
     if (staleCells([k]).length) { try { await fetchLoamCells([k]); } catch {} }
+    if (my !== mtbNowN) return;
     const cell = loamCells.get(k), v = cell && cell.lmi;
     if (isAlt()) return;
+    // Environment Canada's snow analysis once its square is here, as the trail colours (bug hunt H6).
+    const snow = cell ? snowIn(k, cell) : null, frost = cell ? frostIn(k, cell) : null;
     if (v == null) mtbNowHtml = mtbNowSub = "";
     else {
       const lv = lmiLevel(v), col = LMI_RIDE[LMI_LEVELS.indexOf(lv)][0];
       // The sun as its line drawing here: #mtbNow is data-no-line, and Android's web view draws a bare ☀ in colour.
       const go = `<span>${window.tfLine ? window.tfLine("☀", 15) + " " : ""}Where to ride today ›</span>`;
-      mtbNowHtml = isSnowy(cell.snow) ? `<span>${snowIc(15)} <b>Snow likely on the trails</b></span><span>About ${Math.round(cell.snow)} cm here (estimate)</span>`
-        : isFrozen(cell.frost) ? `<span><span class="dot" style="background:${FROZEN_COLOR}"></span><b>Ground likely frozen here</b> (estimate)</span>${go}`
+      mtbNowHtml = isSnowy(snow) ? `<span>${snowIc(15)} <b>Snow likely on the trails</b></span><span>About ${Math.round(snow)} cm here (estimate)</span>`
+        : isFrozen(frost) ? `<span><span class="dot" style="background:${FROZEN_COLOR}"></span><b>Ground likely frozen here</b> (estimate)</span>${go}`
         : `<span><span class="dot" style="background:${col}"></span><b>Loam here: ${esc(lv[1])}</b> (${v}, estimate)</span>${go}`;
       // The freeze line (middle of 3 models) when the ground freezes somewhere below 3,000 m around here.
-      const fz = cell.fzNow != null && cell.fzNow !== Infinity && !isSnowy(cell.snow) ? (cell.fzNow === 0 ? "Ground likely frozen down to the valley" : `Ground likely frozen above ${esc(fzWord(cell.fzNow))}`) : "";
+      const fz = cell.fzNow != null && cell.fzNow !== Infinity && !isSnowy(snow) ? (cell.fzNow === 0 ? "Ground likely frozen down to the valley" : `Ground likely frozen above ${esc(fzWord(cell.fzNow))}`) : "";
       if (fz) mtbNowHtml = mtbNowHtml.replace(go, () => `<span>${fz}</span>${go}`);
       // The same, short, for the Trails page row (each part its own text, so the French reads each).
-      mtbNowSub = isSnowy(cell.snow) ? `<span>Snow likely on the trails</span> · <span>About ${Math.round(cell.snow)} cm here (estimate)</span>`
-        : isFrozen(cell.frost) ? `<span>Ground likely frozen here</span> (estimate)`
+      mtbNowSub = isSnowy(snow) ? `<span>Snow likely on the trails</span> · <span>About ${Math.round(snow)} cm here (estimate)</span>`
+        : isFrozen(frost) ? `<span>Ground likely frozen here</span> (estimate)`
         : `<span>Loam here: ${esc(lv[1])} (${v}, estimate)</span>${fz ? ` · <span>${fz}</span>` : ""}`;
     }
     syncPeekToday();
@@ -7776,7 +7807,7 @@ out body;`;
   // Outside the home zones: the Canada map chunks' roads (ca/r/<chunk>.json, OpenStreetMap roads near MTB trails,
   // scripts/build-canada-roads.mjs), for the chunks ca/r/index.json lists.
   let caRoadIdx = null;
-  const caRoads = (chunk) => (caRoadIdx || (caRoadIdx = fetch("ca/r/index.json", { cache: "no-cache" }).then((r) => (r.ok ? r.json() : null)).then((f) => new Set((f && f.chunks) || [])).catch(() => new Set())))
+  const caRoads = (chunk) => (caRoadIdx || (caRoadIdx = fetch("ca/r/index.json", { cache: "no-cache" }).then((r) => (r.ok ? r.json() : null)).then((f) => new Set((f && f.chunks) || [])).catch(() => { setTimeout(() => { caRoadIdx = null; }, 30000); return new Set(); })))
     .then((have) => (have.has(chunk) ? fetch(`ca/r/${chunk}.json`, { cache: "no-cache" }).then((r) => (r.ok ? r.json() : null)).catch(() => null) : null));
   // One zone's roads, loaded once (also for "Getting there", which may need a zone the map hasn't shown yet).
   const roadLoads = new Map();
@@ -8523,12 +8554,17 @@ out body;`;
   // Outside the home zones: the Canada map chunks' files (ca/a/<chunk>.json, scripts/build-canada-access.mjs), only for
   // the chunks ca/a/index.json lists (most of the north has none).
   let caAccessIdx = null;
-  const caAccess = (chunk) => (caAccessIdx || (caAccessIdx = fetch("ca/a/index.json", { cache: "no-cache" }).then((r) => (r.ok ? r.json() : null)).then((f) => new Set((f && f.chunks) || [])).catch(() => new Set())))
+  const caAccess = (chunk) => (caAccessIdx || (caAccessIdx = fetch("ca/a/index.json", { cache: "no-cache" }).then((r) => (r.ok ? r.json() : null)).then((f) => new Set((f && f.chunks) || [])).catch(() => { setTimeout(() => { caAccessIdx = null; }, 30000); return new Set(); })))
     .then((have) => (have.has(chunk) ? fetch(`ca/a/${chunk}.json`, { cache: "no-cache" }).then((r) => (r.ok ? r.json() : null)).catch(() => null) : null));
   // The home zones in a box, plus the Canada chunks there (once the Canada index is in).
   const accessZonesIn = (b) => caIndexLoad().then(() => ZONES.filter((z) => z.bounds.intersects(b)).concat(caZonesIn([b])));
   function accessZone(z) {
-    if (!accessLoads.has(z.id)) accessLoads.set(z.id, (z.chunk ? caAccess(z.chunk) : nightly(`access-${z.id}.json`)).then((f) => (f && f.v === 1 ? [...(f.osm || []), ...(f.rec || [])].map((x) => ({ ...x, z: z.id })) : [])));
+    // No file (or a failed download): not kept, so the next ask reads again (nightly retries a failed one; M10).
+    if (!accessLoads.has(z.id)) accessLoads.set(z.id, (z.chunk ? caAccess(z.chunk) : nightly(`access-${z.id}.json`)).then((f) => {
+      if (f && f.v === 1) return [...(f.osm || []), ...(f.rec || [])].map((x) => ({ ...x, z: z.id }));
+      accessLoads.delete(z.id);
+      return [];
+    }));
     return accessLoads.get(z.id);
   }
   // The parking lot to start and end a loop at (alex, 2026-10-26: "always start from a parking lot close to those

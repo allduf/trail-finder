@@ -74,7 +74,7 @@
   // Alberta: start loading soon after opening if the map is there, so the e-bike chip can use the trail table.
   setTimeout(() => { const c = T.center(); if (ALBERTA([c.lat, c.lng])) load(); }, 4000);
 
-  const llOf = (t) => { const m = t.center || (t.geom && t.geom[Math.floor(t.geom.length / 2)]); return !m ? null : Array.isArray(m) ? m : [m.lat, m.lng]; };
+  const llOf = (t) => { const m = t.center || t.c || (t.geom && t.geom[Math.floor(t.geom.length / 2)]); return !m ? null : Array.isArray(m) ? m : [m.lat, m.lng]; };
   const nameOf = (t) => (t.tags && (t.tags.name || t.tags["mtb:name"])) || t.name || "";
   // The Alberta Parks trail table row for a trail (nearest report area when two share the name), or null.
   function apRow(name, ll) {
@@ -101,7 +101,9 @@
       const v = tags[k];
       if (!v || !/^\s*no\b/.test(v)) continue;
       const now = inMonths(v);
-      out.push({ bad: now === true, text: `${now ? "Closed now" : "Closed part of the year"}${k.startsWith("bicycle") || k.startsWith("mtb") ? " to bikes" : ""}: ${v.replace(/^\s*no\s*@\s*/, "").replace(/[()]/g, "")} (mapped as ${k}=${v})` });
+      // A condition that isn't months ("no @ (wet)") is when, not a season (MTB bug hunt 2026-12-15, L3).
+      const bikes = k.startsWith("bicycle") || k.startsWith("mtb") ? " to bikes" : "";
+      out.push({ bad: now === true, text: `${now ? "Closed now" : now === false ? "Closed part of the year" : "Closed"}${bikes}${now == null ? " when" : ""}: ${v.replace(/^\s*no\s*@\s*/, "").replace(/[()]/g, "")} (mapped as ${k}=${v})` });
     }
     if (tags.seasonal && tags.seasonal !== "no") out.push({ text: `Seasonal trail${tags.seasonal === "yes" ? "" : `: ${tags.seasonal}`} (map tag)` });
     if (tags.access === "no" && !/^(yes|designated|permissive)$/.test(tags.bicycle || "")) out.push({ bad: true, text: "Mapped as closed to everyone (access=no)." });
@@ -117,6 +119,9 @@
 
   // ---------- trail details ----------
   let current = null;
+  // A card with no closure check (a possible unmapped trail, a rider-added one): a check still running for the last card
+  // writes nothing into it (MTB bug hunt 2026-12-15, M6).
+  function forget() { current = null; }
   async function show(t) {
     current = t;
     const box = () => (current === t ? document.getElementById("closures") : null);
@@ -204,11 +209,20 @@
   // MTB review 2026-12-09, A1: Westside's Technical loop and Big day used Lord of the Squirrels in December.
   // wait: at most this many ms for the park reports file the first time (the map tags and RMOW rule need no file).
   async function closedNow(t, wait) {
+    const quick = closedSync(t);
+    if (quick || data) return quick;
+    await (wait ? Promise.race([load(), new Promise((ok) => setTimeout(ok, wait))]) : load());
+    return data ? closedSync(t) : null;
+  }
+  // The same answer at once, from what is already read (the map tags, the RMOW rule, the park reports file once loaded):
+  // for lists drawn without waiting (Prime loam). Starts the file loading for the next draw.
+  // MTB bug hunt 2026-12-15, H1: closed trails were listed as "Likely prime now" and "Go ride".
+  function closedSync(t) {
     const ll = llOf(t), name = nameOf(t), tags = t.tags || {};
     if (mapped(tags).some((x) => x.bad)) return "closed on the map";
     if (whAlpine(name, ll)) { const m = new Date().getMonth(); if (m >= 10 || m <= 4) return "closed for the winter (RMOW)"; }
-    if (!data) await (wait ? Promise.race([load(), new Promise((ok) => setTimeout(ok, wait))]) : load());
-    if (!data || !ll) return null;
+    if (!data) { load().catch(() => {}); return null; }
+    if (!ll || !name) return null;
     const hit = apRow(name, ll);
     if (hit && stClass(hit.row.st) === "bad") return "closed (Alberta Parks)";
     const park = pcParkAt(ll);
@@ -217,7 +231,7 @@
   }
 
   // ---------- map layer ----------
-  if (!btn) { window.tfClosures = { show, near, load, apRow, mapped, closedNow }; return; }
+  if (!btn) { window.tfClosures = { show, forget, near, load, apRow, mapped, closedNow, closedSync }; return; }
   map.createPane("closures").style.zIndex = 616;
   const layer = L.layerGroup(), pins = new Map();
   // Adventure moto keeps its own on/off, on at first (alex 2026-12-08, his ADV setup); the other sports share one, off at first.
@@ -293,5 +307,5 @@
   window.addEventListener("tf:sport", (e) => { const want = saved(e.detail || sportNow()); if (want !== on) { on = want; sync(); draw(); } });
   sync();
   if (on) draw();
-  window.tfClosures = { show, near, load, apRow, mapped, closedNow, on: () => on };
+  window.tfClosures = { show, forget, near, load, apRow, mapped, closedNow, closedSync, on: () => on };
 })();
