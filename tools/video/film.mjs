@@ -59,16 +59,16 @@ const pt = (ll) => ev((ll) => { const m = window.tfLeaflet, q = m.latLngToContai
 function scroller(sel, text) {   // the scrolling box an element sits in, kept as window.__sc
   return ev(([sel, text, F]) => { let e = eval(F)(sel, text); if (!e) return null; let s = e.parentElement; while (s && !(s.scrollHeight > s.clientHeight + 4 && /(auto|scroll)/.test(getComputedStyle(s).overflowY))) s = s.parentElement; if (!s) return "fits"; window.__sc = s; return [s.scrollTop, e.getBoundingClientRect().top - s.getBoundingClientRect().top, s.clientHeight]; }, [sel, text, FIND]);
 }
-// A scroll is filmed in small steps (at most 28 px, about 0.9 screen heights a second) and shown as a real movement,
+// A scroll is filmed in small steps (at most 14 px, one per 1/60 s: about 0.9 screen heights a second) and shown as a real movement,
 // each picture sharp, never dissolved into the next (alex 2026-12-15: "the image are flou when you scroll").
 async function smoothScroll(from, to, steps = 0) {
   const max = await ev(() => window.__sc.scrollHeight - window.__sc.clientHeight);
   to = Math.max(0, Math.min(typeof max === "number" ? max : to, to));
-  steps = Math.max(steps, Math.ceil(Math.abs(to - from) / 28));
+  steps = Math.max(steps, Math.ceil(Math.abs(to - from) / 14));
   if (!steps) return snap();
   const start = LOG.frames.length;
   for (let i = 1; i <= steps; i++) { await ev((y) => (window.__sc.scrollTop = y), Math.round(from + (to - from) * ease(i / steps))); await sleep(120); await snap(); }
-  LOG.moves.push({ from: start, to: LOG.frames.length, each: 2, scroll: true }); save();
+  LOG.moves.push({ from: start, to: LOG.frames.length, each: 1, scroll: true }); save();
 }
 
 

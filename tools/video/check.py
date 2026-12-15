@@ -67,7 +67,7 @@ for l in SPEC["lines"]:
 fr = gray(0, TL["T"], None, 20).astype(np.float32); d = np.abs(np.diff(fr, axis=0)).mean(axis=(1, 2)); lag = []
 for i in range(2, len(d) - 2):
     if d[i] < 0.05 and d[i - 1] > 0.6 and d[i + 1] > 0.6: lag.append(f"frozen frame at {i / 60:.2f} s")   # inside a clear movement
-    if d[i] > 6 and d[i] > 2.5 * max(d[i - 2], d[i - 1], d[i + 1], d[i + 2]) + 1.5: lag.append(f"jump at {i / 60:.2f} s")
+    if d[i] > 6 and d[i] > 2.5 * max(d[i - 2], d[i - 1], d[i + 1], d[i + 2]) + 1.5 and not any(abs(c - (i + 1) / 60) < 0.03 for c in TL.get("cuts", [])): lag.append(f"jump at {i / 60:.2f} s")
 for x in lag: fails.append("Lag: " + x)
 if not lag: oks.append("No lag: no frozen frame or jump")
 

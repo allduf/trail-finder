@@ -38,7 +38,7 @@ def scrolled(a, b):   # rows the changed part of the screen slid up or down betw
     return best if 2 <= abs(best) <= 60 and diff(best) < 0.3 * d0 else 0   # bigger slides are a sheet opening
 changed = lambda a, b, box=None: np.abs(thumb(a, box) - thumb(b, box)).mean() > (6 if box else 4)
 
-shots, taps, rings, caps, vo, lines_t, zooms, problems = [], [], [], [], [], [], [], list(FILM.get("problems", []))
+shots, taps, rings, caps, vo, lines_t, zooms, problems, cuts = [], [], [], [], [], [], [], list(FILM.get("problems", [])), []
 n = 0   # frames so far
 def shot(src, dur, fade=0):
     global n
@@ -63,6 +63,7 @@ for ln in SPEC["lines"]:
         TAPF = {t["f"]: t for t in FILM["taps"] if a <= t["f"] < b}
         # How long each filmed frame shows. A frame after a big change fades in over 7 frames instead of popping;
         # a tap holds 0.4 s while the finger lands, and the next frame 0.3 s while it lifts.
+        slides = set()
         MOVE = {i: m for m in FILM.get("moves", []) for i in range(m["from"], m["to"])}
         plan = []
         for i in range(a, b):
@@ -75,10 +76,6 @@ for ln in SPEC["lines"]:
             if i in TAPF: dur = 24
             if i - 1 in TAPF: dur = max(dur, 18)
             plan.append([i, max(dur, fi), fi])
-        # A picture that only slid up or down from the one before (the app moved its sheet or list by itself) cuts
-        # straight to it: a dissolve would show both at once and look blurry (alex 2026-12-15).
-        for q, pp in zip(plan, plan[1:]):
-            if pp[2] and pp[0] not in MOVE and scrolled(F[q[0]], F[pp[0]]): pp[2] = 0
         # More film than words would leave a silent stretch: tighten step by step until the film fits the voice
         # (+0.8 s): quicker steps, shorter finger holds, shorter fades, then frames that show nothing new left out.
         fit = need + round(0.8 * FPS); total = lambda: sum(p[1] for p in plan)
@@ -92,9 +89,10 @@ for ln in SPEC["lines"]:
         if total() > fit:
             for p in plan:
                 if p[2] == 7: p[2] = 5; p[1] = max(p[1] if p[1] != 7 else 5, 5)
-        if total() > fit:   # scrolls twice as quick (each picture still sharp)
-            for pp in plan:
-                if pp[0] in MOVE and MOVE[pp[0]].get("scroll"): pp[1] = 1
+        if total() > fit:   # scrolls twice as quick: every other picture (each one still sharp)
+            sc = [pp for pp in plan if pp[0] in MOVE and MOVE[pp[0]].get("scroll")]
+            for pp in sc[1::2]: plan.remove(pp)
+            for pp in sc[::2]: pp[1] = 1
         if total() > fit:   # leave out pictures identical to the one before (waits while something loaded)
             keep = [plan[0]] + [p for q, p in zip(plan, plan[1:]) if p[0] in TAPF or q[0] in TAPF or p[0] in MOVE or (fl.get("marks") or {}).get("hold") == p[0] or changed(F[q[0]], F[p[0]]) or any(r["f"] == p[0] for r in FILM["rings"])]
             while total() > fit and len(keep) < len(plan):
@@ -102,6 +100,13 @@ for ln in SPEC["lines"]:
                 if drop is None: break
                 plan.remove(drop)
         if total() > fit: problems.append(f"{ln['id']}: {(total() - need) / FPS:.1f} s more film than voice even at full speed: add words or cut steps")
+        # A picture that only slid up or down from the one before (the app moved its sheet or list by itself) cuts
+        # straight to it: a dissolve would show both at once and look blurry (alex 2026-12-15).
+        for q, pp in zip(plan, plan[1:]):
+            if pp[0] in MOVE: continue
+            sh = scrolled(F[q[0]], F[pp[0]])
+            if sh and pp[2]: pp[2] = 0
+            if sh and abs(sh) <= 12: slides.add(pp[0])   # a small slide: a cut the lag check accepts (a big one it fails)
         # A dissolve between two pictures of a scroll shows both at once (blurry text): scrolls must be filmed smooth.
         for q, p in zip(plan, plan[1:]):
             if p[2] and p[0] not in MOVE and scrolled(F[q[0]], F[p[0]]):
@@ -117,6 +122,7 @@ for ln in SPEC["lines"]:
                 taps.append({"x": TAPF[i]["x"] * D, "y": TAPF[i]["y"] * D, "from": n + fi})
                 # Punch-in: the picture zooms in a little on the finger while it taps, and back out after the screen answers.
                 if ln.get("zoom", SPEC.get("zoom", 1.12)): zooms.append({"x": TAPF[i]["x"] * D, "y": TAPF[i]["y"] * D, "from": n + fi - 6, "to": n + fi + dur + 30, "s": ln.get("zoom", SPEC.get("zoom", 1.12))})
+            if i in slides: cuts.append(n)   # the check knows this jump is a cut on purpose
             shot(rel(F[i]), dur, fi)
         for r in FILM["rings"]:
             if r["line"] != ln["id"]: continue
@@ -215,7 +221,7 @@ json.dump({"width": W, "height": H, "fps": FPS, "durationInFrames": n, "shots": 
 s = lambda f: f / FPS
 json.dump({"T": T, "fps": FPS, "size": [W, H], "vo": [(k, s(f)) for k, f in vo], "lines": [(k, s(a), s(b)) for k, a, b in lines_t],
            "rings": [(s(r["from"]), s(r["to"]), r["line"], [v / D for v in (r.get("rect") or r.get("dot"))]) for r in rings if not r.get("track")],
-           "caps": [(s(c["from"]), s(c["to"]), c["title"], c["sub"]) for c in caps], "zooms": [(s(z["from"]), s(z["to"])) for z in zooms], "tracked": [(s(r["from"]), s(r["to"])) for r in rings if r.get("track")], "problems": problems}, open(f"{OUT}/timeline.json", "w"), indent=1)
+           "caps": [(s(c["from"]), s(c["to"]), c["title"], c["sub"]) for c in caps], "zooms": [(s(z["from"]), s(z["to"])) for z in zooms], "tracked": [(s(r["from"]), s(r["to"])) for r in rings if r.get("track")], "problems": problems, "cuts": [s(c) for c in cuts]}, open(f"{OUT}/timeline.json", "w"), indent=1)
 print(f"plan: {T:.1f} s, {len(shots)} pictures, {len(rings)} rings, {len(taps)} taps")
 
 # Sound: each voice clip at its time, the beat under it (quieter while someone speaks), -14 LUFS like phone videos.
