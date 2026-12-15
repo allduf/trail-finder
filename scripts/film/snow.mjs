@@ -442,6 +442,16 @@ const tapMarker = (title) => jsq(`(() => { let hit = null; window.tfLeaflet.each
     mark("END"); log("done, frames " + fi); process.exit(0);
   }
   // PART=alp: only the ending (step 11), from where step 9 left the camera, to film it again on its own.
+  if (PART === "alp" && process.env.ONLY === "crev") {   // only the crevasse report shot, from the same view
+    await click("#tabbar [data-nav=map]"); await sleep(3000);
+    await look(CREV_CAM); await sleep(20000); await snap(); mark("crev"); await hold(8, 500);
+    await centerTap("crev");
+    log("crev: " + (await jsq(`fetch("data/crevasse-reports.json").then((r) => r.json()).then((d) => { const x = (d.reports || d.list || []).find((r) => Math.abs(r.lat - ${CREV[0]}) < 1e-4 && Math.abs(r.lon - ${CREV[1]}) < 1e-4); if (!x || !window.tfGlaciers || !window.tfGlaciers.openReport) return "no report"; window.tfGlaciers.openReport(x); return x.title; })`, "no answer")));
+    await sleep(2500); await snap(); mark("crev_box"); await hold(10);
+    log("crev box: " + (await DLG()));
+    await closeAll("crev"); await sleep(1500); await snap(); await hold(3);
+    mark("END"); log("done, frames " + fi); process.exit(0);
+  }
   if (PART === "alp") {
     // Step 6 again (alex 2026-12-14: look up the trail toward the alpine), from where step 5 left the camera, then the
     // move to step 7's zone; the edit puts these in place of the walk's.
@@ -467,7 +477,7 @@ const tapMarker = (title) => jsq(`(() => { let hit = null; window.tfLeaflet.each
     await move("to_crev", CREV_CAM, 36); await sleep(15000); await snap(); mark("crev"); await hold(8, 500);
     log("crevasse pins: " + (await jsq(`document.querySelectorAll(".leaflet-marker-icon[title*='Calpow'], [title*='Calpow']").length`, null)));
     await centerTap("crev");
-    log("crev: " + (await jsq(`fetch("data/crevasse-reports.json").then((r) => r.json()).then((d) => { const x = (d.list || []).find((r) => Math.abs(r.lat - ${CREV[0]}) < 1e-4 && Math.abs(r.lon - ${CREV[1]}) < 1e-4); if (!x || !window.tfGlaciers || !window.tfGlaciers.openReport) return "no report"; window.tfGlaciers.openReport(x); return x.title; })`, "no answer")));
+    log("crev: " + (await jsq(`fetch("data/crevasse-reports.json").then((r) => r.json()).then((d) => { const x = (d.reports || d.list || []).find((r) => Math.abs(r.lat - ${CREV[0]}) < 1e-4 && Math.abs(r.lon - ${CREV[1]}) < 1e-4); if (!x || !window.tfGlaciers || !window.tfGlaciers.openReport) return "no report"; window.tfGlaciers.openReport(x); return x.title; })`, "no answer")));
     await sleep(2500); await snap(); mark("crev_box"); await hold(10);
     log("crev box: " + (await DLG()));
     await closeAll("crev"); await sleep(1500); await snap();
