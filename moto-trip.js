@@ -586,7 +586,7 @@
 
   // ---------- your routes ----------
   function openLine(t, x) {
-    if (x.rid && x.rid.startsWith("adv:")) { H.openAdv(x.rid.slice(4)); return; }
+    if (x.rid && x.rid.startsWith("adv:")) { H.openAdv(x.rid.slice(4).replace(/:d\d+$/, "")); return; }   // a day stage opens its route
     H.planLine(x.ls.reduce((a, l) => (l.length > a.length ? l : a), []), x.name);   // planned again: turns, surfaces, closures, Ride it
   }
   // Plan a route: Moto's Plan a route, from the end of the last route (or a stop, or the start); its card then offers
@@ -662,20 +662,23 @@
         const box = document.createElement("div");
         box.className = "tp-place-go";
         box.innerHTML = `<button type="button" class="sk-tripgo">Start a moto trip with this route</button>`;
-        box.querySelector("button").addEventListener("click", async () => {
-          const x = H.advItem(item); if (!x) return;
+        const go = box.querySelector("button");
+        go.addEventListener("click", async () => {
+          const x = H.advItem(item); if (!x || go.disabled) return;
+          go.disabled = true;   // one trip for one tap, while the campsites are read
           const t = E.newTrip(); t.name = item.n; t.nights = Math.max(1, Math.min(10, Math.round((item.km || 300) / 300)));
           // One stage a day, each ending near a campsite where one is mapped (alex 2026-12-15, "yes": the whole route used to
           // sit on day 1). The campsites wait 1.5 s at most; without them the days are cut by distance.
           const camps = H.campsOf ? await Promise.race([H.campsOf().catch(() => []), new Promise((ok) => setTimeout(() => ok([]), 1500))]) : [];
           const days = stagesOf(x.ls[0], t.nights + 1, camps || []);
-          E.start(t);
+          // Built before it opens, so it draws and asks for its weather and places once.
           days.forEach((d, i) => {
             E.addLine(t, { ...x, rid: `${x.rid}:d${i + 1}`, name: `${item.n}, day ${i + 1}`, ls: [d.pts] });
             if (d.camp && i < t.nights) setStop(t, i, placeFromPin({ k: d.camp.rec ? "rec" : "camp", p: d.camp }));
           });
+          E.start(t);
           const at = days.filter((d, i) => d.camp && i < t.nights).length;
-          toast(days.length > 1 ? (at ? `Split into ${days.length} days, ${at === t.nights ? "each" : `${at} of ${t.nights} nights`} ending at a mapped campsite: change any night under Where you sleep.` : `Split into ${days.length} days by distance (no campsite mapped near the route).`) : "Added to your trip.");
+          toast(days.length > 1 ? (at ? `Split into ${days.length} days, ${at === t.nights ? "every night" : `${at} of ${t.nights} nights`} at a mapped campsite: change any night under Where you sleep.` : `Split into ${days.length} days by distance (no campsite mapped near the route).`) : "Added to your trip.");
         });
         after.after(box);
       }

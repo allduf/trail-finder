@@ -5130,6 +5130,10 @@ async function rideSurvivesCheck() {
       } catch (e) { got = String(e); }
       if (got !== "291:Camp A,321:Camp B,291:-") problems.push(`moto-trip.js: a long ADV route must start a trip as one stage a day, ending at the campsites near the cuts (got ${got}) (T18)`);
       need(mtr, "moto-trip.js", ["stagesOf(x.ls[0], t.nights + 1"], "Start a moto trip with this route must cut the route into days (T18)");
+      // Code review 2026-12-15: a day stage tapped in the trip opens its ADV route, and the route's card knows its days
+      // are in the trip (no second copy of the whole route).
+      need(mtr, "moto-trip.js", ['H.openAdv(x.rid.slice(4).replace(/:d\\d+$/, ""))'], "a day stage must open its ADV route (T18)");
+      need(tc, "trip-core.js", ["ridBase(a.rid) === ridBase(b.rid)"], "a route and its day stages must count as the same line, two days never (T18)");
     }
     // R12: a GPX track in pieces (<trkseg>) is never one line with straight jumps across the gaps.
     {
