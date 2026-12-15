@@ -419,6 +419,40 @@
   };
   if (document.readyState === "complete") timePage(); else addEventListener("load", timePage);
 
+  // How long a sport switch takes on real devices (alex 2026-12-15: "Measure it on real phones"; the nightly stay-open
+  // test's computer draws 3D with no graphics chip, so its 3D switch times say little about phones). "switch": from
+  // the pick to the first frame drawn after every script answered the switch. "switch3d", only with the website's
+  // 3D map open: until that map stopped moving with its heights and photos in (30 s or more counts as 30 s).
+  // The phones' own map (native 3D) has no "drawn after a switch" signal yet: only "switch" is timed there.
+  let swAt = 0, swRun = 0;
+  if (sport) sport.addEventListener("change", () => { swAt = performance.now(); }, true);
+  window.addEventListener("tf:sport", () => {
+    const t0 = swAt, run = ++swRun;
+    swAt = 0;
+    if (!t0 || document.visibilityState !== "visible") return;
+    const seen = () => run === swRun && document.visibilityState === "visible";
+    requestAnimationFrame(() => setTimeout(() => requestAnimationFrame(() => {
+      if (!seen()) return;
+      add("speed", "switch", Math.round(performance.now() - t0));
+      const g = window.trailMap3d;
+      if (!g || !document.querySelector("#map.is3d")) return;
+      const ready = () => {
+        if (g.isMoving()) return false;
+        const photo = ["winter", "live", "sat"].find((id) => g.getLayer(id) && g.getLayoutProperty(id, "visibility") !== "none") || "sat";
+        return ["dem", photo].every((id) => !g.getSource(id) || g.isSourceLoaded(id));
+      };
+      const poll = setInterval(() => {
+        try {
+          const ms = performance.now() - t0;
+          if (!seen() || window.trailMap3d !== g || !document.querySelector("#map.is3d")) return clearInterval(poll);
+          if (ms < 30000 && !ready()) return;
+          clearInterval(poll);
+          add("speed", "switch3d", Math.round(Math.min(ms, 30000)));
+        } catch { clearInterval(poll); }
+      }, 100);
+    }), 0));
+  });
+
   // A visit's length counts only time on screen.
   let shownAt = Date.now();
   const opened = () => { shownAt = Date.now(); add("open", sport ? sport.value : null); flush(); };

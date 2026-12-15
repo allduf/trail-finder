@@ -4844,6 +4844,52 @@ async function testPhonesCheck() {
   results.push({ sport: "app", step: "Test phones send no usage", ok: !problems.length, note: problems.join(" · "), shot: "" });
   console.log(`${problems.length ? "✗" : "✓"} App builds: test phones send no usage${problems.length ? "\n    " + problems.join("\n    ") : ""}`);
 }
+// Sport switches are timed on real devices (alex 2026-12-15, "Measure it on real phones": the nightly stay-open test's
+// computer has no graphics chip and failed about every second night on 3D switches of 10-11.5 s that say little about
+// phones). usage.js runs with a stand-in page: a sport picked must send "switch", with the website's 3D map open also
+// "switch3d" once that map is still with its heights and photos in, and nothing when no sport was picked (first open).
+async function testSwitchTimed() {
+  const vm = await import("node:vm");
+  const src = await readFile(join(root, "usage.js"), "utf8");
+  const run = async ({ pick = true, map3d = false } = {}) => {
+    const store = new Map([["tf:useOn", "1"]]);
+    const st = { getItem: (k) => (store.has(k) ? store.get(k) : null), setItem: (k, v) => store.set(k, String(v)), removeItem: (k) => store.delete(k) };
+    const noop = () => {};
+    let now = 0, moving = true;
+    const winOn = {}, sportOn = {}, later = [], every = [];
+    const sport = { value: "mtb", addEventListener: (t, f) => { (sportOn[t] = sportOn[t] || []).push(f); } };
+    const w = { localStorage: st, sessionStorage: { getItem: () => null, setItem: noop, removeItem: noop },
+      navigator: { webdriver: false, userAgent: "Mozilla/5.0 (iPhone; CPU iPhone OS 18_5 like Mac OS X)", onLine: false, maxTouchPoints: 5 },
+      location: { protocol: "https:", hostname: "trailfinderapp.ca", pathname: "/", href: "https://trailfinderapp.ca/", search: "" },
+      document: { currentScript: null, visibilityState: "visible", readyState: "loading", addEventListener: noop, getElementById: (id) => (id === "sport" ? sport : null),
+        querySelector: (q) => (map3d && q === "#map.is3d" ? {} : null), body: { classList: { contains: () => false } } },
+      addEventListener: (t, f) => { (winOn[t] = winOn[t] || []).push(f); }, setInterval: (f, ms) => (ms === 100 ? every.push(f) : 0), clearInterval: () => { every.length = 0; },
+      setTimeout: (f, ms) => { if (!ms) later.push(f); }, clearTimeout: noop, requestAnimationFrame: (f) => later.push(f), screen: { width: 440, height: 956 },
+      crypto: { randomUUID: () => "00000000-0000-0000-0000-000000000000" }, performance: { now: () => now, getEntriesByType: () => [] },
+      fetch: () => Promise.resolve({ ok: true }), tfAccount: { enabled: true, url: "https://x", key: "k" } };
+    if (map3d) w.trailMap3d = { isMoving: () => moving, getLayer: () => null, getLayoutProperty: () => "visible", getSource: () => ({}), isSourceLoaded: () => !moving };
+    w.window = w;
+    vm.runInNewContext(src, w);
+    later.length = 0;
+    now = 1000;
+    if (pick) for (const f of sportOn.change || []) f({});
+    for (const f of winOn["tf:sport"] || []) f({ detail: "ski" });
+    now = 1400;
+    for (let i = 0; i < 6 && later.length; i++) later.shift()();
+    now = 3000; for (const f of [...every]) f();        // the 3D map still moving: nothing yet
+    moving = false; now = 4200; for (const f of [...every]) f();
+    const q = String(store.get("tf:useQueue") || "");
+    return { sw: (q.match(/"w":"switch","ms":(\d+)/) || [])[1], sw3: (q.match(/"w":"switch3d","ms":(\d+)/) || [])[1] };
+  };
+  const problems = [];
+  const flat = await run(), in3d = await run({ map3d: true }), first = await run({ pick: false, map3d: true });
+  if (flat.sw !== "400") problems.push(`a sport picked on the flat map sent ${flat.sw == null ? "no time" : flat.sw + " ms"} (expected 400 ms from the pick)`);
+  if (flat.sw3 != null) problems.push("a switch on the flat map sent a 3D time");
+  if (in3d.sw3 !== "3200") problems.push(`a sport picked with the website's 3D map open sent ${in3d.sw3 == null ? "no 3D time" : in3d.sw3 + " ms"} (expected 3200 ms, when the map was still with its photos in)`);
+  if (first.sw != null || first.sw3 != null) problems.push("the sport set as the page opens (nobody picked one) was timed as a switch");
+  results.push({ sport: "app", step: "Sport switches are timed on real devices", ok: !problems.length, note: problems.join(" · "), shot: "" });
+  console.log(`${problems.length ? "✗" : "✓"} App builds: sport switches are timed on real devices${problems.length ? "\n    " + problems.join("\n    ") : ""}`);
+}
 // The first visit (alex 2026-12-12, simpler first minutes: "measure how long new users take to get their first
 // answer"). The sharing question comes after the first visit, so its steps stay on the phone (tf:useFirst) and nothing
 // is sent; Share sends them with the first answer, Don't share deletes them. usage.js runs with a stand-in page.
@@ -7725,6 +7771,7 @@ await fullKeysCheck().catch((e) => results.push({ sport: "app", step: `iPhone bu
 await androidFullCheck().catch((e) => results.push({ sport: "app", step: `Android builds ${FIRST_ANDROID_FULL}+ get native 3D, older ones the web 3D map`, ok: false, note: String(e.message || e).slice(0, 200), shot: "" }));
 await firstVisitCheck().catch((e) => results.push({ sport: "app", step: "First visit kept until Share", ok: false, note: String(e.message || e).slice(0, 200), shot: "" }));
 await testPhonesCheck().catch((e) => results.push({ sport: "app", step: "Test phones send no usage", ok: false, note: String(e.message || e).slice(0, 200), shot: "" }));
+await testSwitchTimed().catch((e) => results.push({ sport: "app", step: "Sport switches are timed on real devices", ok: false, note: String(e.message || e).slice(0, 200), shot: "" }));
 await lateCrashCheck().catch((e) => results.push({ sport: "app", step: "A crash reopened late is still reported", ok: false, note: String(e.message || e).slice(0, 200), shot: "" }));
 await gpsGapCheck().catch((e) => results.push({ sport: "app", step: "A GPS gap on a ski tour is explained under the map", ok: false, note: String(e.message || e).slice(0, 200), shot: "" }));
 await folderMapToggleCheck().catch((e) => results.push({ sport: "app", step: "A second tap on Show them on the map hides the trails", ok: false, note: String(e.message || e).slice(0, 200), shot: "" }));
