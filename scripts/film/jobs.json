@@ -1,1 +1,1 @@
-[{ "os": "ios", "name": "glac4", "env": "LOCAL_DATA=data/webcams.json,data/snowmobile-clubs.json PART=alp GEO=50.0615,-123.1120 SETTLE=900" }]
+[{ "os": "ios", "name": "glac5", "env": "LOCAL_DATA=data/webcams.json,data/snowmobile-clubs.json PART=alp GEO=50.0615,-123.1120 SETTLE=900" }]

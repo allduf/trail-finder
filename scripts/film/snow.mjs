@@ -394,7 +394,24 @@ const tapMarker = (title) => jsq(`(() => { let hit = null; window.tfLeaflet.each
   // The biggest glacier on the Brandywine Mountain side (RGI 6.0, 1.56 km2, 1,569 to 2,158 m): a point inside it.
   const BOWL = (() => { try { const w = JSON.parse(readFileSync(join(process.cwd(), "data/webcams.json"), "utf8")); const L0 = Array.isArray(w) ? w : (w.cams || w.list || Object.values(w).find(Array.isArray) || []); const c = L0.find((x) => x && x.id === "pmsc-brandywine-bowl"); if (c) return [c.lat, c.lon]; } catch {} return [50.08987, -123.18129]; })();
   const GLAC = [50.1209, -123.216], GLAC_CAM = { v: "GLACV", lat: 50.1209, lon: -123.216, zoom: 13.2, bearing: -40 };
+  const CREV = [50.18208, -123.29275], CREV_CAM = { v: "CREVV", lat: CREV[0], lon: CREV[1], zoom: 13.0, bearing: -40 };
   const ROADS = { v: "ROADSV", lat: 50.075, lon: -123.155, zoom: 12.8, bearing: -35 };
+  async function zonePark() {
+    // 7. A closed zone.
+    await move("to_zone", { v: "ZONEV", lat: ZONE[0], lon: ZONE[1], zoom: 12.8, bearing: -25 }, 24); await hold(3, 500);
+    await centerTap("zone");
+    log("zone: " + (await jsq(`window.tfSledZones ? window.tfSledZones.load().then(() => (window.tfSledZones.open(${ZONE[0]}, ${ZONE[1]}), 1)) : "no tfSledZones"`, "no answer")));
+    await sleep(2500); await snap(); mark("zone_box"); await hold(10);
+    log("zone box: " + (await DLG()));
+    await closeAll("zone"); await sleep(1500); await snap();
+    // 8. A park and its snowmobile rule (Brandywine Falls Park).
+    await move("to_park", { v: "PARKV", lat: PARKPT[0], lon: PARKPT[1], zoom: 13.6, bearing: -25 }, 24); await hold(3, 500);
+    await centerTap("park");
+    log("park: " + (await jsq(`window.tfSledZones ? ((window.tfSledZones.loadAll || window.tfSledZones.load)().then(() => (window.tfSledZones.open(${PARKPT[0]}, ${PARKPT[1]}), 1))) : "no tfSledZones"`, "no answer")));
+    await sleep(2500); await snap(); mark("park_box"); await hold(10);
+    log("park box: " + (await DLG()));
+    await closeAll("park"); await sleep(1500); await snap();
+  }
   async function camShot() {
     // 9. The club's webcam in the Brandywine Bowl (alex 2026-12-14: the bowl's cam, up in the riding zone).
     await move("to_cam", { v: "BOWLV", lat: BOWL[0], lon: BOWL[1], zoom: 14.0, bearing: -60 }, 30); await hold(3, 500);
@@ -431,10 +448,9 @@ const tapMarker = (title) => jsq(`(() => { let hit = null; window.tfLeaflet.each
     await click("#tabbar [data-nav=map]"); await sleep(3000);   // the sheet down, as in the walk
     await look({ v: "CLUBV", lat: CLUB[0], lon: CLUB[1], zoom: 14.2, bearing: -10 }); await sleep(12000); mark("club_cam"); await hold(3);
     await move("to_roads", ROADS, 36); await sleep(15000); await snap(); mark("roads"); await hold(8, 500);
-    await move("to_zone", { v: "ZONEV", lat: ZONE[0], lon: ZONE[1], zoom: 12.8, bearing: -25 }, 24); await hold(3, 500); mark("zone_at");
-    if (process.env.ONLY === "roads") { mark("END"); log("done, frames " + fi); process.exit(0); }
-    // Step 9 again (the Bowl cam, where data/webcams.json has it now), from where step 8 (the park) left the camera.
-    await look({ v: "PARKV", lat: PARKPT[0], lon: PARKPT[1], zoom: 13.6, bearing: -25 }); await sleep(12000); mark("park_cam"); await hold(3);
+    // Steps 7 and 8 again (alex 2026-12-15: Mount Brew named while it wasn't on screen): the zone tapped from the view
+    // that shows it, then the park.
+    await zonePark();
     await camShot();
     // Then the glaciers above the bowls (alex 2026-12-14), then 10 and 11.
     log("glacier layer on: " + (await jsq(`!!(window.tfSki && window.tfSki.layerOn && window.tfSki.layerOn("glacier"))`, null)));
@@ -445,6 +461,16 @@ const tapMarker = (title) => jsq(`(() => { let hit = null; window.tfLeaflet.each
     await scrollToEl("#skSpotGlac", 140, 16); await sleep(1500); await snap(); mark("glac_card"); await hold(10); await rectMark("glac_card", "#skSpotGlac");
     log("glacier card: " + (await TEXT("#skSpotGlac")));
     await closeAll("spot"); await click("#tabbar [data-nav=map]"); await sleep(2500); await snap(); mark("glac_end"); await hold(2);
+    // The tap moved the map to the spot: back to the glacier view first, so the next move starts where it left off.
+    await look(GLAC_CAM); await sleep(10000); await snap(); mark("glac_back"); await hold(2);
+    // Reported crevasses (alex 2026-12-15, PR 1336): the report pin north of Mount Cayley and its box.
+    await move("to_crev", CREV_CAM, 36); await sleep(15000); await snap(); mark("crev"); await hold(8, 500);
+    log("crevasse pins: " + (await jsq(`document.querySelectorAll(".leaflet-marker-icon[title*='Calpow'], [title*='Calpow']").length`, null)));
+    await centerTap("crev");
+    log("crev: " + (await jsq(`fetch("data/crevasse-reports.json").then((r) => r.json()).then((d) => { const x = (d.list || []).find((r) => Math.abs(r.lat - ${CREV[0]}) < 1e-4 && Math.abs(r.lon - ${CREV[1]}) < 1e-4); if (!x || !window.tfGlaciers || !window.tfGlaciers.openReport) return "no report"; window.tfGlaciers.openReport(x); return x.title; })`, "no answer")));
+    await sleep(2500); await snap(); mark("crev_box"); await hold(10);
+    log("crev box: " + (await DLG()));
+    await closeAll("crev"); await sleep(1500); await snap();
     await ptap("#tabbar [data-nav=ski]", 3000, "ski_tab2"); await scrollToEl("#avCard", 110, 16); mark("avy"); await hold(12);
     await alpEnd();
   }
@@ -478,20 +504,7 @@ const tapMarker = (title) => jsq(`(() => { let hit = null; window.tfLeaflet.each
   // 6. Sled trails with the forest roads under them.
   // alex 2026-12-14: look up the trail toward the alpine (the riders here are mountain riders going to the alpine).
   await move("to_roads", ROADS, 30); await hold(8, 500); mark("roads");
-  // 7. A closed zone.
-  await move("to_zone", { v: "ZONEV", lat: ZONE[0], lon: ZONE[1], zoom: 12.8, bearing: -25 }, 24); await hold(3, 500);
-  await centerTap("zone");
-  log("zone: " + (await jsq(`window.tfSledZones ? window.tfSledZones.load().then(() => (window.tfSledZones.open(${ZONE[0]}, ${ZONE[1]}), 1)) : "no tfSledZones"`, "no answer")));
-  await sleep(2500); await snap(); mark("zone_box"); await hold(10);
-  log("zone box: " + (await DLG()));
-  await closeAll("zone"); await sleep(1500); await snap();
-  // 8. A park and its snowmobile rule (Brandywine Falls Park).
-  await move("to_park", { v: "PARKV", lat: PARKPT[0], lon: PARKPT[1], zoom: 13.6, bearing: -25 }, 24); await hold(3, 500);
-  await centerTap("park");
-  log("park: " + (await jsq(`window.tfSledZones ? ((window.tfSledZones.loadAll || window.tfSledZones.load)().then(() => (window.tfSledZones.open(${PARKPT[0]}, ${PARKPT[1]}), 1))) : "no tfSledZones"`, "no answer")));
-  await sleep(2500); await snap(); mark("park_box"); await hold(10);
-  log("park box: " + (await DLG()));
-  await closeAll("park"); await sleep(1500); await snap();
+  await zonePark();
   await camShot();
   // 10. Avalanche Canada's forecast in the Ski tab.
   await ptap("#tabbar [data-nav=ski]", 3000, "ski_tab2"); await scrollToEl("#avCard", 110, 16); mark("avy"); await hold(12);
