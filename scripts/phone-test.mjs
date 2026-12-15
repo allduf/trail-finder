@@ -2096,7 +2096,12 @@ async function sportRun(sport, dev) {
         m = await pg.evaluate(() => ({ at: window.tfHunt.trip.alarmPlace ? window.tfHunt.trip.alarmPlace() : null, spot: window.tfHunt.trip.spot(), note: window.tfHunt.trip.alarmNote ? window.tfHunt.trip.alarmNote() : "" }));
         await pg.evaluate(() => window.tfHunt.spot(69.2, -138.5)); await wait(500);
         n = await pg.evaluate(() => (window.tfHunt.trip.alarmNote ? window.tfHunt.trip.alarmNote() : document.getElementById("hnAlarmNote").textContent));
-      } finally { await pg.close().catch(() => {}); }
+      } finally {
+        // The alarm ticked here goes with this page: left on, the main page's next spot change saved its place and the
+        // "Keep your alerts" sign-in card came up over the map buttons two steps later.
+        await pg.evaluate(() => { localStorage.removeItem("tf:huntAlarms"); localStorage.removeItem("tf:huntAlarmIds"); }).catch(() => {});
+        await pg.close().catch(() => {});
+      }
       if (!/GMT-7/.test(a)) throw new Error("Pemberton's light didn't show on the spot's clock (the stand-in weather didn't load)");
       if (!/Couldn't load the weather/.test(b.wx)) throw new Error(`with the weather cut off, a new spot far away still shows "${b.wx}"`);
       if (/GMT-7/.test(b.sky) || !/this device's clock/.test(b.sky)) throw new Error("with its weather cut off, an Ontario spot still shows times on Pemberton's clock (GMT-7)");
