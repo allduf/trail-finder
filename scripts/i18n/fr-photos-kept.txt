@@ -1,0 +1,1 @@
+The phone apps keep map photos they already have, so the map shows sooner when the app starts. ||| Les applis mobiles gardent les photos de carte déjà téléchargées, alors la carte s'affiche plus vite au démarrage.

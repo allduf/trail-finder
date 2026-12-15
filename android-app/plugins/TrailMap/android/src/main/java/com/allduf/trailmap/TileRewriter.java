@@ -43,6 +43,22 @@ final class TileRewriter {
             .body(ResponseBody.create(png != null ? png : EMPTY, PNG)).build();
     }
 
+    // Trail Finder's own map photos (Winter, sharpened, far-view, late-summer: the trailfinder-*.pages.dev sites) kept on
+    // the phone for a week. Cloudflare Pages answers every file "max-age=0, must-revalidate", so on each app start MapLibre
+    // asked the network again for every photo it already had before it called the map drawn: alex's iPhone drew Skiing's
+    // map in 2.4-3.1 s on a cold start and 0.9 s on a reopen (usage, 2026-12-05..15; the 2-second rule). The photos never
+    // change at the same address (sharpened ones carry ?r=), so MapLibre keeps them 7 days, a "not changed" (304) too.
+    // Lists (.json), the dirt roads and "not found" answers pass as they come. As PhotoKeep.swift on the iPhone.
+    static final String KEEP = "public, max-age=604800";
+    static boolean mine(HttpUrl u) {
+        String h = u.host();
+        return h.startsWith("trailfinder-") && h.endsWith(".pages.dev") && !h.startsWith("trailfinder-dirt") && u.encodedPath().endsWith(".webp");
+    }
+    static Response keep(Request r, Response res) {
+        if (!mine(r.url()) || (res.code() != 200 && res.code() != 304)) return res;
+        return res.newBuilder().removeHeader("Expires").removeHeader("Cache-Control").header("Cache-Control", KEEP).build();
+    }
+
     static synchronized void add(String host, Rewrite rewrite) {
         hosts.put(host, rewrite);
         install();
@@ -75,7 +91,7 @@ final class TileRewriter {
                         .header("Cache-Control", "no-cache").body(ResponseBody.create(new byte[0], null)).build();
                     r = r.newBuilder().url(u).build();
                 }
-                return chain.proceed(r);
+                return keep(r, chain.proceed(r));
             })
             .build());
     }
