@@ -327,7 +327,9 @@ ${P} .tp-photoadd { display: flex; justify-content: center; margin-top: 6px; pad
   // With no id, the same name AND the same length: two planned Moto routes both called "Whistler to Pemberton" (or "My
   // adventure route") but ridden different ways are two lines, the second no longer replacing the first (ADV bug hunt
   // T1, 2026-12-11).
-  const sameLine = (a, b) => (a.rid ? a.rid === b.rid : a.tour ? a.tour === b.tour : !b.rid && !b.tour && a.name === b.name && !(a.km > 0 && b.km > 0 && Math.abs(a.km - b.km) > Math.max(1, 0.03 * Math.max(a.km, b.km))));   // 3%: a stored line is thinned, the offered one is the router's length
+  // A route's day stages ("adv:x:d1", "adv:x:d2": a moto trip started from an ADV route) are that route, but never each other.
+  const ridBase = (r) => String(r || "").replace(/:d\d+$/, "");
+  const sameLine = (a, b) => (a.rid ? a.rid === b.rid || (a.rid === ridBase(a.rid) || b.rid === ridBase(b.rid)) && ridBase(a.rid) === ridBase(b.rid) : a.tour ? a.tour === b.tour : !b.rid && !b.tour && a.name === b.name && !(a.km > 0 && b.km > 0 && Math.abs(a.km - b.km) > Math.max(1, 0.03 * Math.max(a.km, b.km))));   // 3%: a stored line is thinned, the offered one is the router's length
   function addLine(t, x) {
     const ls = x.ls.map(thin).filter((l) => l.length > 1);
     if (!ls.length) return;
@@ -370,7 +372,7 @@ ${P} .tp-photoadd { display: flex; justify-content: center; margin-top: 6px; pad
       if (!x) return;
       e.stopPropagation();
       const into = (id) => { const t = tripById(id); if (!t) return; addLine(t, x); toast(`Added to your trip to ${title(t)}.`); window.tfHappy && window.tfHappy("trip line"); draw(); };
-      if (b.dataset.addrm) { const t = tripById(b.dataset.addrm), y = t && linesOf(t).find((z) => sameLine(z, x)); if (y) dropLine(t, y.id); draw(); }
+      if (b.dataset.addrm) { const t = tripById(b.dataset.addrm); if (t) linesOf(t).filter((z) => sameLine(z, x)).forEach((y) => dropLine(t, y.id)); draw(); }   // every day stage of it
       else if (b.dataset.addto) into(b.dataset.addto);
       else if (b.dataset.addgo) {
         const free = trips().filter((t) => !linesOf(t).some((y) => sameLine(y, x)));
