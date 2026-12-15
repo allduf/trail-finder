@@ -241,7 +241,7 @@ The AI needs a small update first. ||| L'IA a d'abord besoin d'une petite mise �
 The AI's questions for today are used up. ||| Les questions à l'IA pour aujourd'hui sont épuisées.
 The Emerald Forest Conservation Area: no e-bikes, except on the access road between Lorimer and Alta Lake roads. ||| Aire de conservation Emerald Forest : pas de vélos électriques, sauf sur le chemin d'accès entre les routes Lorimer et Alta Lake.
 The app chose the best order. ▲ ▼ to change it. ||| L'appli a choisi le meilleur ordre. ▲ ▼ pour le changer.
-The backcountry gates. No lines drawn yet: we found no reliable description of where they go. ||| Les portes d'accès à l'arrière-pays. Aucune ligne tracée pour l'instant : nous n'avons trouvé aucune description fiable de l'endroit où elles mènent.
+The backcountry gates. No lines drawn yet: we found no reliable description of where they go. ||| Les barrières hors-piste. Aucune ligne tracée pour l'instant : nous n'avons trouvé aucune description fiable de leur parcours.
 The cabin sits on the water on the map. ||| Le chalet est sur l'eau sur la carte.
 The club's grooming updates aren't on a page this site can read: open the link. ||| Les mises à jour de damage du club ne sont pas sur une page que ce site peut lire : ouvrez le lien.
 The forecast isn't on the site yet. ||| La prévision n'est pas encore sur le site.
