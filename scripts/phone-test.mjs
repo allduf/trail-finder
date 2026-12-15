@@ -4695,12 +4695,21 @@ async function rideSurvivesCheck() {
     const mt = await flat("moto.js"), lv = await flat("live.js"), rr = await flat("road-reports.js"), am = await flat("adv-map.js"), tc = await flat("trip-core.js"), mtr = await flat("moto-trip.js");
     // M3: the province's riding rules from real outlines (Jasper read as BC, Gatineau as Ontario, Gaspé as
     // Newfoundland, BC's rules south of the border).
-    need(mt, "moto.js", ['getJ("data/provinces.json"', 'hit.k === "us" ? "" : hit.k'], "provOf must read the province outlines (data/provinces.json) and give no province on US ground (M3)");
+    need(mt, "moto.js", ['getJ("data/provinces.json"', 'hit.k === "us" ? "" : hit.k', 'return best && best !== "us" ? best : ""'], "provOf must read the province outlines (data/provinces.json) and give no province on US ground (M3)");
     {
       const P = JSON.parse(await readFile(join(root, "data/provinces.json"), "utf8")).p;
       const inR = (r, x, y) => { let c = false; for (let i = 0, j = r.length - 2; i < r.length; j = i, i += 2) if ((r[i + 1] > y) !== (r[j + 1] > y) && x < ((r[j] - r[i]) * (y - r[i + 1])) / (r[j + 1] - r[i + 1]) + r[i]) c = !c; return c; };
-      const at = (lat, lon) => (Object.entries(P).find(([, rs]) => rs.some((r) => inR(r, lon, lat))) || [""])[0];
-      for (const [n, lat, lon, want] of [["Jasper", 52.87, -118.08, "ab"], ["Gatineau", 45.48, -75.7, "qc"], ["Golden", 51.3, -116.97, "bc"], ["Edmundston", 47.37, -68.33, "nb"], ["Bellingham", 48.75, -122.48, "us"], ["Labrador City", 52.94, -66.91, "nl"]])
+      // As moto.js provOf: inside an outline (Canada's first), else the nearest within 0.2°, else none.
+      const E = Object.entries(P).sort(([a], [b]) => (a === "us") - (b === "us"));
+      const near = (lat, lon) => { const c = Math.cos((lat * Math.PI) / 180); let best = "", bd = 0.04;
+        for (const [k, rs] of E) for (const r of rs) for (let i = 0; i < r.length - 2; i += 2) {
+          const x1 = (r[i] - lon) * c, y1 = r[i + 1] - lat, dx = (r[i + 2] - r[i]) * c, dy = r[i + 3] - r[i + 1], L = dx * dx + dy * dy;
+          const t = L ? Math.max(0, Math.min(1, -(x1 * dx + y1 * dy) / L)) : 0, d = (x1 + t * dx) ** 2 + (y1 + t * dy) ** 2;
+          if (d < bd) { bd = d; best = k; } }
+        return best; };
+      const at = (lat, lon) => (E.find(([, rs]) => rs.some((r) => inR(r, lon, lat))) || [near(lat, lon)])[0] || "none";
+      for (const [n, lat, lon, want] of [["Jasper", 52.87, -118.08, "ab"], ["Gatineau", 45.48, -75.7, "qc"], ["Golden", 51.3, -116.97, "bc"], ["Edmundston", 47.37, -68.33, "nb"], ["Bellingham", 48.75, -122.48, "us"], ["Labrador City", 52.94, -66.91, "nl"],
+        ["Gaspé", 48.83, -64.48, "qc"], ["Îles de la Madeleine", 47.4, -61.85, "qc"], ["Chicago", 41.88, -87.63, "us"], ["Friday Harbor", 48.53, -123.01, "us"], ["Osoyoos", 49.03, -119.47, "bc"], ["Tofino", 49.15, -125.9, "bc"]])
         if (at(lat, lon) !== want) problems.push(`data/provinces.json: ${n} must be in ${want}, not ${at(lat, lon) || "none"} (M3)`);
     }
     // M11: with no bike set up, no "your estimated" range.
@@ -4715,7 +4724,7 @@ async function rideSurvivesCheck() {
     // R14: unlocking the website waits for a new fix before the check-in alarm can ring.
     need(mt, "moto.js", ["!waitingFix() && Date.now() - moveAt"], "the page's check-in alarm must wait for the first fix after the phone is unlocked (R14)");
     // T2, T9, T19: group ride.
-    need(lv, "live.js", ["groups.find((g) => !g.own)"], "a friend's group link opened while nobody sends must still offer Join (T2)");
+    need(lv, "live.js", ["!g.own && g.grp !== lastOwn"], "a friend's group link opened while nobody sends must still offer Join (T2)");
     need(lv, "live.js", ['ls.get("liveStops"', 'addEventListener("online", flushStops)'], "a stop with no signal must be sent once there is signal (T9)");
     need(lv, "live.js", ["meetDirty ? Infinity : myMeetAt || me.meet.at"], "my meeting spot must be compared on the server's clock (T19)");
     // T11: a report kept with no signal posts only under the rider who made it, and is never dropped without a word.
@@ -4728,9 +4737,9 @@ async function rideSurvivesCheck() {
       const vmm = await import("node:vm"), w = {};
       vmm.runInNewContext(await readFile(join(root, "ride-files.js"), "utf8"), Object.assign(w, { window: w, document: {}, Blob, TextDecoder, Uint8Array, Response, DecompressionStream: globalThis.DecompressionStream }));
       const g = `<?xml version="1.0"?><gpx><trk><name>Day</name><trkseg><trkpt lat="50" lon="-122"/><trkpt lat="50.01" lon="-122"/></trkseg><trkseg><trkpt lat="50.0105" lon="-122"/><trkpt lat="50.02" lon="-122"/></trkseg><trkseg><trkpt lat="51" lon="-122"/><trkpt lat="51.01" lon="-122"/></trkseg></trk></gpx>`;
-      const got = await w.tfRideFiles.lineFile(new Blob([g])).catch((e) => ({ lines: [], e }));
-      const names = got.lines.map((l) => `${l.name}:${l.pts.length}`).join(",");
-      if (names !== "Day (part 1):4,Day (part 2):2") problems.push(`ride-files.js: a GPX track's far pieces must be separate lines and close ones joined (got ${names || got.e}) (R12)`);
+      const got = await w.tfRideFiles.lineFile(new Blob([g]), { pieces: true }).catch((e) => ({ lines: [], e }));
+      const names = got.lines.map((l) => `${l.name}${l.part ? "#" + l.part : ""}:${l.pts.length}`).join(",");
+      if (names !== "Day#1:4,Day#2:2") problems.push(`ride-files.js: a GPX track's far pieces must be separate lines and close ones joined (got ${names || got.e}) (R12)`);
     }
   }
   // native-gps.js: release() stops the app's GPS only when it still runs and no ride is recording on the page.

@@ -294,7 +294,12 @@
   // null when posted, "queued" when kept for later, or the error message.
   // A kept report remembers who made it (uid), so it never posts under another account signed in later (ADV bug hunt T11).
   const uidNow = () => (acct && acct.user && acct.user.id) || null;
-  const keep = (row) => { putQueue([...queue(), { ...row, made: Date.now(), uid: uidNow() }]); return "queued"; };
+  // On a cold start with no signal the account may not be read yet: up to 1.5 s for it (from the phone's saved session).
+  const keep = async (row) => {
+    if (!uidNow() && acct && acct.load) await Promise.race([Promise.resolve().then(() => acct.load()).catch(() => {}), new Promise((ok) => setTimeout(ok, 1500))]);
+    putQueue([...queue(), { ...row, made: Date.now(), uid: uidNow() }]);
+    return "queued";
+  };
   async function post(row) {
     if (!navigator.onLine) return keep(row);
     try {

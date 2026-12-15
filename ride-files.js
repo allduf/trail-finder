@@ -219,7 +219,7 @@
   const okLL = (p) => Number.isFinite(p[0]) && Number.isFinite(p[1]) && Math.abs(p[0]) <= 90 && Math.abs(p[1]) <= 180;
   // Read with one pass over the text, not DOMParser: a 5 MB file took 2.7 s to parse on a slowed phone.
   const unXml = (t) => t.replace(/^\s*<!\[CDATA\[([\s\S]*?)\]\]>\s*$/, "$1").replace(/&(lt|gt|quot|apos|amp|#\d+|#x[\da-f]+);/gi, (m, e) => ({ lt: "<", gt: ">", quot: '"', apos: "'", amp: "&" })[e.toLowerCase()] || (() => { const n = e[1].toLowerCase() === "x" ? parseInt(e.slice(2), 16) : +e.slice(1); return n > 0 && n <= 0x10ffff ? String.fromCodePoint(n) : ""; })()).trim();
-  function gpxLines(text) {
+  function gpxLines(text, pieces) {
     const RX = { lat: /\blat\s*=\s*["']\s*([-+.\de]+)/i, lon: /\blon\s*=\s*["']\s*([-+.\de]+)/i };
     const at = (attrs, k) => { const m = RX[k].exec(attrs); return m ? parseFloat(m[1]) : NaN; };
     const lines = [], wpts = [], tag = /<(\/?)(?:[\w-]+:)?(trk|rte|wpt|trkseg|trkpt|rtept|name)\b([^>]*?)(\/?)>|<!--[\s\S]*?-->/g;
@@ -232,10 +232,10 @@
         const e = text.indexOf("</", tag.lastIndex), name = unXml(text.slice(tag.lastIndex, e < 0 ? tag.lastIndex : e)).slice(0, 80);
         if (wpt) wpt.name = wpt.name || name; else if (line) line.name = line.name || name;
       } else if (k === "trk" || k === "rte") {
-        if (close) { if (line) lines.push(...segLines(line)); line = null; } else if (!self) line = { name: "", pts: [], segs: [] };
+        if (close) { if (line) lines.push(...(pieces ? segLines(line) : [{ name: line.name, pts: line.segs.flat().concat(line.pts) }])); line = null; } else if (!self) line = { name: "", pts: [], segs: [] };
       } else if (k === "trkseg") {
-        // Each <trkseg> is its own piece (a pause, a lost signal, a ferry): joined only where one ends close to where
-        // the next starts, never with a straight jump across a gap (ADV bug hunt R12).
+        // Each <trkseg> is its own piece (a pause, a lost signal, a ferry). With o.pieces (Adventure moto) they are joined
+        // only where one ends close to where the next starts, never with a straight jump across a gap (ADV bug hunt R12).
         if (!close && !self && line && line.pts.length) { line.segs.push(line.pts); line.pts = []; }
       } else if (k === "wpt") {
         if (close) { if (wpt) wpts.push(wpt); wpt = null; }
@@ -254,10 +254,10 @@
     const segs = [...l.segs, l.pts].filter((p) => p.length), out = [];
     for (const p of segs) {
       const last = out[out.length - 1];
-      if (last && nearKm(last[last.length - 1], p[0]) <= SEG_JOIN_KM) last.push(...p); else out.push(p.slice());
+      if (last && nearKm(last[last.length - 1], p[0]) <= SEG_JOIN_KM) for (const q of p) last.push(q); else out.push(p.slice());   // a loop, not push(...p): a 100,000-point piece
     }
     if (out.length <= 1) return [{ name: l.name, pts: out[0] || [] }];
-    return out.map((pts, i) => ({ name: l.name ? `${l.name} (part ${i + 1})` : `Part ${i + 1}`, pts }));
+    return out.map((pts, i) => ({ name: l.name, part: i + 1, pts }));   // the caller names a part (a track with no name takes the file's)
   }
   // KML (Google Earth, CalTopo, Avenza): each Placemark's LineString or gx:Track is a line, its Point a waypoint.
   // Coordinates are "lon,lat[,height]" (gx:coord "lon lat height").
@@ -300,9 +300,9 @@
     walk(g);
     return { lines, wpts };
   }
-  function linesOf(text) {
+  function linesOf(text, pieces) {
     const head = text.slice(0, 4000);
-    if (/<(?:[\w-]+:)?gpx[\s>]/.test(head)) return gpxLines(text);
+    if (/<(?:[\w-]+:)?gpx[\s>]/.test(head)) return gpxLines(text, pieces);
     if (/<(?:[\w-]+:)?kml[\s>]/.test(head)) return kmlLines(text);
     if (/^\s*\{/.test(head) && /"type"\s*:/.test(text)) return geoLines(text);
     throw new Error("bad");
@@ -325,7 +325,7 @@
       if (buf.length > 25e6) throw new Error("big");   // a .gpx.gz unpacked
       text = new TextDecoder().decode(buf);
     }
-    const got = linesOf(text);
+    const got = linesOf(text, o.pieces);
     const thin = (pts) => {
       const gap = Math.max(o.gap, lenKm(pts) / o.most), out = [pts[0]];
       for (let i = 1; i < pts.length - 1; i++) if (nearKm(out[out.length - 1], pts[i]) >= gap) out.push(pts[i]);
@@ -333,7 +333,7 @@
       return out;
     };
     return {
-      lines: got.lines.filter((l) => l.pts.length > 1).map((l) => { const pts = thin(l.pts); return { name: l.name, pts, km: lenKm(pts) }; }).filter((l) => l.km >= 0.2),
+      lines: got.lines.filter((l) => l.pts.length > 1).map((l) => { const pts = thin(l.pts); return { name: l.name, ...(l.part ? { part: l.part } : {}), pts, km: lenKm(pts) }; }).filter((l) => l.km >= 0.2),
       wpts: got.wpts.filter((w) => okLL(w.ll)).slice(0, 200),
     };
   }

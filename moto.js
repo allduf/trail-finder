@@ -1106,7 +1106,8 @@ body:not(.sport-moto) .mt-flybar { display: none !important; }
   const inFlat = (r, x, y) => { let c = false; for (let i = 0, j = r.length - 2; i < r.length; j = i, i += 2) if ((r[i + 1] > y) !== (r[j + 1] > y) && x < ((r[j] - r[i]) * (y - r[i + 1])) / (r[j + 1] - r[i + 1]) + r[i]) c = !c; return c; };
   function provOf(lat, lon) {
     if (provPolys) {
-      const hit = provPolys.find((q) => lat >= q.b[0] && lat <= q.b[2] && lon >= q.b[1] && lon <= q.b[3] && inFlat(q.r, lon, lat));
+      const ins = (q) => lat >= q.b[0] && lat <= q.b[2] && lon >= q.b[1] && lon <= q.b[3] && inFlat(q.r, lon, lat);
+      const hit = provPolys.find((q) => q.k !== "us" && ins(q)) || provPolys.find((q) => q.k === "us" && ins(q));   // Canada's finer outline wins at the border
       if (hit) return hit.k === "us" ? "" : hit.k;
       // On a coast the simplified outline can miss the spot by a few km (Gaspé, Tofino): the nearest outline within 0.2°.
       const c = Math.cos((lat * Math.PI) / 180);
@@ -1119,7 +1120,7 @@ body:not(.sport-moto) .mt-flybar { display: none !important; }
           if (d < bd) { bd = d; best = q.k; }
         }
       }
-      if (best) return best === "us" ? "" : best;
+      return best && best !== "us" ? best : "";   // out at sea or abroad: no province (the boxes only until the outlines are read)
     }
     if (inAlberta(lat, lon)) return "ab";
     if (lat > 48.2 && lat < 60 && lon > -139.1 && lon < -114) return "bc";
@@ -1306,10 +1307,10 @@ body:not(.sport-moto) .mt-flybar { display: none !important; }
       if (d.ften) box.insertAdjacentHTML("afterend", `<p class="mt-note"><b>BC ${esc(d.ften.FILE_TYPE_DESCRIPTION || "road")}</b> ${esc(d.ften.MAP_LABEL || "")}${d.ften.ROAD_SECTION_NAME ? ` (${esc(titleCase(d.ften.ROAD_SECTION_NAME))})` : ""}: ${d.ften.LIFE_CYCLE_STATUS_CODE === "RETIRED" ? "listed as <b>retired</b>, likely no longer maintained, often deactivated" : d.ften.LIFE_CYCLE_STATUS_CODE === "ACTIVE" ? "listed as active (held under a permit, so likely maintained; its condition isn't recorded)" : d.ften.LIFE_CYCLE_STATUS_CODE ? `listed as ${esc(d.ften.LIFE_CYCLE_STATUS_CODE.toLowerCase())}` : "no status listed"}${d.ften.CLIENT_NAME ? `, ${esc(titleCase(d.ften.CLIENT_NAME))}` : ""}. From BC's forest tenure road data (DataBC), which may be out of date.</p>`);
     });
     // Can I ride here: the land at the spot and the province's rules.
-    if (!provPolys) await Promise.race([loadProvs(), new Promise((ok) => setTimeout(ok, 1500))]);   // never more than 1.5 s on a weak signal
-    if (my !== spotSeq) return;
+    // The outlines (at most 1.5 s on a weak signal) are read alongside the areas, never one after the other.
+    const [, areas] = await Promise.all([provPolys ? null : Promise.race([loadProvs(), new Promise((ok) => setTimeout(ok, 1500))]),
+      window.tfHunt && window.tfHunt.areasAt ? window.tfHunt.areasAt(s.lat, s.lon).catch(() => Object.assign([], { failed: true })) : Object.assign([], { failed: true })]);
     const pv = provOf(s.lat, s.lon);
-    const areas = window.tfHunt && window.tfHunt.areasAt ? await window.tfHunt.areasAt(s.lat, s.lon).catch(() => Object.assign([], { failed: true })) : Object.assign([], { failed: true });
     if (my !== spotSeq) return;
     const rs = areas.map((a) => ({ a, r: ruleFor(a) })).filter((x) => x.r).sort((x, y) => Object.keys(RULES).indexOf(x.r.g) - Object.keys(RULES).indexOf(y.r.g));
     const P = PROV[pv];
@@ -2623,10 +2624,11 @@ ${route.line.map((p) => `<trkpt lat="${p[0].toFixed(6)}" lon="${p[1].toFixed(6)}
     let got;
     try {
       if (!(window.tfRideFiles && window.tfRideFiles.lineFile)) throw new Error("bad");
-      got = await window.tfRideFiles.lineFile(file);   // GPX, KML, KMZ or GeoJSON (ride-files.js, shared with Skiing)
+      got = await window.tfRideFiles.lineFile(file, { pieces: true });   // GPX, KML, KMZ or GeoJSON (ride-files.js, shared with Skiing); a GPX track's pieces apart
     } catch (e) { hint(e.message === "big" ? "This file is too big to open (over 25 MB)." : "This file couldn't be read as a GPX, KML or GeoJSON file."); return; }
     if (!got.lines.length) { hint("No track or route in this file."); return; }
     const base = file.name.replace(/\.(gpx|kmz|kml|geojson|json)$/i, "").replace(/[_]+/g, " ").trim().slice(0, 80);
+    got.lines.forEach((l) => { if (l.part) l.name = `${l.name || base || "GPX file"} (part ${l.part})`; });   // a track's pieces (ADV bug hunt R12)
     if (got.lines.length === 1) { openGpxLine(got.lines[0], got.wpts, base); return; }
     // Several lines (a route with its options, a trip day by day): pick one.
     const el = $("mtRoute");
@@ -3013,7 +3015,7 @@ ${route.line.map((p) => `<trkpt lat="${p[0].toFixed(6)}" lon="${p[1].toFixed(6)}
     pe: [["Northumberland Ferries", "https://www.ferries.ca/"]], nb: [["Bay Ferries", "https://www.ferries.ca/"]], nl: [["NL ferry services", "https://www.gov.nl.ca/ti/ferryservices/"], ["Marine Atlantic", "https://www.marineatlantic.ca/"]],
     yt: [["511 Yukon (ferry)", "https://511yukon.ca/"]], nt: [["Drive NWT (ferry status)", "https://drivenwt.ca/"]] };
   function provsOf(r) {
-    if (!provPolys) loadProvs();   // the next paint of the card has the outlines
+    if (!provPolys) loadProvs().then(() => { if (provPolys && route === r) renderRoute(); });   // the card again, with the outlines
     const out = [];
     for (let i = 0; i < r.line.length; i += Math.max(1, Math.floor(r.line.length / 40))) { const p = provOf(r.line[i][0], r.line[i][1]); if (p && !out.includes(p)) out.push(p); }
     const e = r.line[r.line.length - 1], pe = provOf(e[0], e[1]); if (pe && !out.includes(pe)) out.push(pe);
@@ -3286,9 +3288,20 @@ ${route.line.map((p) => `<trkpt lat="${p[0].toFixed(6)}" lon="${p[1].toFixed(6)}
   }
   // The page back on screen (unlocked): the first new fix is waited for, up to 30 s, before the alarm can ring, since the
   // last fix is from before the lock (ADV bug hunt R14: it rang on unlock though the rider had ridden on).
-  let fixAt = 0, backAt = 0;
-  document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") backAt = Date.now(); });
-  const waitingFix = () => backAt > fixAt && Date.now() - backAt < 30e3;
+  // Hidden (locked, another app), the page rings only if fixes still come in after it was hidden (a computer); a phone's
+  // page that kept its timers but no GPS waits until it is back on screen (code review 2026-12-15). A tick long after the
+  // last one (a frozen page, a sleeping laptop: no visibilitychange comes) counts as coming back.
+  let fixAt = 0, backAt = 0, hiddenAt = 0, lastTick = 0;
+  const back = () => { backAt = Date.now(); };
+  document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") back(); else hiddenAt = Date.now(); });
+  window.addEventListener("pageshow", back);
+  const waitingFix = () => {
+    const now = Date.now();
+    if (lastTick && now - lastTick > 45e3) backAt = now;
+    lastTick = now;
+    if (document.hidden && fixAt < hiddenAt) return true;
+    return backAt > fixAt && now - backAt < 30e3;
+  };
   function noteMove(p) {
     fixAt = Date.now();
     if (!moveP || kmBetween(moveP, p) > 0.08) { moveP = p; moveAt = Date.now(); if (alarm && alarmEnd && !alarmNative) alarmEnd(true); }   // riding again: the page's own alarm stops, counting or past an unanswered no-connection screen, as the phone's engine does (R4)

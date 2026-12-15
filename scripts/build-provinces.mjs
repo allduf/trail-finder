@@ -1,14 +1,14 @@
-// Builds data/provinces.json: simplified outlines of Canada's provinces and territories, and of the US states along the
-// border (as one "us"), for Adventure moto's "which province's riding rules" (moto.js provOf; ADV bug hunt M3,
+// Builds data/provinces.json: simplified outlines of Canada's provinces and territories, and of the US states (as one "us"), for Adventure moto's "which province's riding rules" (moto.js provOf; ADV bug hunt M3,
 // 2026-12-15: boxes read Jasper as BC, Gatineau as Ontario and BC's rules on US ground).
 // Source: Natural Earth 1:10m admin 1 (public domain), https://www.naturalearthdata.com
 //   curl -L -o /tmp/a1.geojson https://raw.githubusercontent.com/nvkelso/natural-earth-vector/master/geojson/ne_10m_admin_1_states_provinces.geojson
 //   node scripts/build-provinces.mjs /tmp/a1.geojson
-// Outlines are simplified to about 3 km and islands under about 800 km² are left out: a point outside every outline
-// falls back to moto.js's boxes, unless it is on US ground.
+// Outlines are simplified to about 3 km (US ones to about 8 km; a Canadian outline wins where they overlap) and islands
+// under about 60 km² are left out: moto.js takes the nearest outline within about 20 km, else no province.
 import { readFileSync, writeFileSync } from "node:fs";
-const TOL = 0.03, MIN_AREA = 0.1;
-const US = new Set(["WA", "ID", "MT", "ND", "MN", "WI", "MI", "OH", "PA", "NY", "VT", "NH", "ME", "AK"]);
+const TOL = 0.03, MIN_AREA = 0.008;
+// Every US state but Hawaii: a spot anywhere in the US gets no Canadian rules.
+const US = { has: (s) => s !== "HI" };
 const g = JSON.parse(readFileSync(process.argv[2], "utf8"));
 function dp(pts, tol) {   // Douglas-Peucker on [lon, lat]
   if (pts.length < 4) return pts;
@@ -37,7 +37,7 @@ for (const f of g.features) {
   for (const poly of polys) {
     const r = poly[0];   // outer ring only: lakes inside a province are still that province
     if (area(r) < MIN_AREA) continue;
-    const s = dp(r, TOL).map(([x, y]) => [+x.toFixed(3), +y.toFixed(3)]);
+    const s = dp(r, ca ? TOL : TOL * 2.5).map(([x, y]) => [+x.toFixed(3), +y.toFixed(3)]);
     if (s.length < 4) continue;
     (out[key] = out[key] || []).push(s.flat());
   }

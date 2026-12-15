@@ -10,4 +10,3 @@
   R.push([/^(\d+) road reports saved with no signal couldn't be posted\.$/, "$1 signalements de route gardés sans signal n'ont pas pu être publiés."]);
   // A GPX track in several pieces (ride-files.js segLines)
   R.push([/^(.+) \(part (\d+)\)$/, "$1 (partie $2)"]);
-  R.push([/^Part (\d+)$/, "Partie $1"]);
