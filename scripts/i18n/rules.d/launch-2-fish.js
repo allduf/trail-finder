@@ -1,5 +1,5 @@
   // Launch French pass, batch 2 (2026-12-15): Fishing texts with a number or a name in them.
-  function l2sents(s) { var ps = s.split(/(?<=[.!?]) (?=[A-Z0-9])/), hit = false; var out = ps.map(function (p) { var f = tt(p); if (f !== p) hit = true; return f; }); return hit ? out.join(" ") : s; }
+  function l2sents(s) { var ps = s.replace(/([.!?]) (?=[A-Z0-9])/g, "$1\u0000").split("\u0000"), hit = false; var out = ps.map(function (p) { var f = tt(p); if (f !== p) hit = true; return f; }); return hit ? out.join(" ") : s; }
   R.push([/^Needed in (.+) instead of the provincial licence\.$/, "Requis dans $1 au lieu du permis provincial."]);
   R.push([/^(.+) in parts$/, function (m, s) { var f = tt(s); return f === s ? m : f + " par endroits"; }]);
   R.push([/^You're in the (.+)$/, function (m, z) { return "Vous êtes dans : " + tt(z); }]);
@@ -9,7 +9,7 @@
   R.push([/^No fishing here: (.+) is an ecological reserve$/, "Pêche interdite ici : $1 est une réserve écologique"]);
   R.push([/^Rest of (.+)$/, "Reste de : $1"]);
   R.push([/^(.+) follows the rules of (.+)\.$/, function (m, a, b) { return (a === "This water" ? "Ce plan d'eau" : a) + " suit les règles de : " + b + "."; }]);
-  R.push([/^what (.+) is known for$/, function (m, r) { return "ce que " + tt(r) + " est connue pour offrir"; }]);
+  R.push([/^what (.+) is known for$/, function (m, r) { return "ce qui fait la réputation de : " + tt(r.replace(/^the /, "")); }]);
   R.push([/^Nova Scotia's survey of (.+)$/, "l'inventaire de la Nouvelle-Écosse pour $1"]);
   R.push([/^Rules for (.+)$/, function (m, w) { return "Règles pour " + (w === "this water" ? "ce plan d'eau" : w); }]);
   R.push([/^New Brunswick Recreational Fishing Area (\w+): (.+)$/, "Zone de pêche récréative du Nouveau-Brunswick $1 : $2"]);
@@ -23,13 +23,15 @@
   R.push([/^no road within ([\d.]+) km$/, "aucune route à moins de $1 km"]);
   R.push([/^(Rising|Falling), ([\d.]+) h after (low|high)$/, function (m, r, h, l) { return (r === "Rising" ? "Montante" : "Descendante") + ", " + h.replace(".", ",") + " h après la marée " + (l === "low" ? "basse" : "haute"); }]);
   R.push([/^Near (you|the spot|the map): (.+)\.$/, function (m, w, r) { return "Près " + { you: "de vous", "the spot": "de l'endroit choisi", "the map": "du centre de la carte" }[w] + " : " + tt(r) + "."; }]);
-  R.push([/^Park at (the parking for )?(.+)$/, function (m, f, n) { return n === "the parking lot" ? "Stationnez au stationnement" : "Stationnez " + (f ? "au stationnement de " : "à ") + n; }]);
   R.push([/^Park at the parking lot on (.+)$/, "Stationnez au stationnement sur $1"]);
+  R.push([/^Park at the parking lot$/, "Stationnez au stationnement"]);
+  R.push([/^Park at the parking for (.+)$/, "Stationnez au stationnement de $1"]);
+  R.push([/^Park at ((?!the )[^.:]{1,60})$/, "Stationnez à $1"]);
   R.push([/^Park on (.+)$/, function (m, r) { return "Stationnez sur " + tt(r); }]);
   R.push([/^through (.+)$/, function (m, g) { return "à travers " + tt(g); }]);
   // the note under a walk in: several short sentences in one text
   R.push([/^((?:You're more than 5 km away|One creek to cross|\d+ creeks to cross|Crosses a? ?rivers?|Heights didn't load|Steepest bit off trail).*?\. [A-Z0-9].*)$/, function (m) {   // two sentences or more (a lone one would call itself)
-    return m.split(/(?<=\.) (?=[A-Z0-9])/).map(function (p) {
+    return m.replace(/\. (?=[A-Z0-9])/g, ".\u0000").split("\u0000").map(function (p) {
       if (p === "One creek to cross.") return "Un ruisseau à traverser.";
       var c = /^(\d+) creeks to cross\.$/.exec(p); if (c) return c[1] + " ruisseaux à traverser.";
       c = /^Steepest bit off trail about (\d+)°\.$/.exec(p); if (c) return "Passage le plus raide hors sentier : environ " + c[1] + "°.";

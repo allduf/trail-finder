@@ -6,7 +6,7 @@
   R.push([/^about (\d+) years old$/, "environ $1 ans"]);
   R.push([/^(\d+) m tall$/, "$1 m de haut"]);
   R.push([/^Burned in (\d{4})$/, "Brûlé en $1"]);
-  R.push([/^Fire (.*?)(?:, ([\d, ]+) ha)?\.( Young burns grow back as browse and berries that draw deer, elk, moose and bears\.)?$/, function (m, l, ha, y) {
+  R.push([/^Fire ((?:[A-Z0-9][^.,]{0,39})?)(?:, ([\d, ]+) ha)?\.( Young burns grow back as browse and berries that draw deer, elk, moose and bears\.)?$/, function (m, l, ha, y) {
     return "Feu " + l + (ha ? ", " + ha.replace(/,/g, " ") + " ha" : "") + "." + (y ? " Les jeunes brûlis repoussent en ramilles et en petits fruits qui attirent cerfs, wapitis, orignaux et ours." : ""); }]);
   R.push([/^(.+) \(Alberta Wildfire fuel map\)\.$/, function (m, f) { return tt(f) + " (carte des combustibles d'Alberta Wildfire)."; }]);
   R.push([/^Area at (-?[\d.]+°? ?[NS]?,? -?[\d.]+°? ?[EWO]?)$/, "Zone à $1"]);
@@ -33,5 +33,5 @@
   R.unshift([/^(Closed now|Closed part of the year)( to bikes)?: (.+) \(mapped as (.+)\)$/, function (m, n, b, w, t) { return (n === "Closed now" ? "Fermé maintenant" : "Fermé une partie de l'année") + (b ? " aux vélos" : "") + " : " + dt(w) + " (cartographié comme " + t + ")"; }]);
   R.push([/^Map note: “(.+)”$/, "Note de la carte : « $1 »"]);
   R.push([/^Conditions in (.+)$/, "Conditions : $1"]);
-  R.push([/^(Alberta Parks|BC Parks|Ontario Parks): (.+)$/, "$1 : $2"]);
-  R.push([/^(.+) \((BC Parks|Alberta Parks|Ontario Parks)\)$/, "$1 ($2)"]);
+  R.push([/^(Alberta Parks|BC Parks|Ontario Parks): (.+)$/, function (m, p, r) { var f = tt(r); return f === r ? m : p + " : " + f; }]);
+  R.push([/^(.+) \((BC Parks|Alberta Parks|Ontario Parks)\)$/, function (m, r, p) { var f = tt(r); return f === r ? m : f + " (" + p + ")"; }]);

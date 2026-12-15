@@ -2,16 +2,15 @@
   R.push([/^Seasonal \((.+)\)$/, function (m, s) { return "Saisonnier (" + tt(s) + ")"; }]);
   R.push([/^(.+) of trail$/, function (m, d) { return d.replace(/(\d)\.(\d)/, "$1,$2") + " de sentier"; }]);
   R.push([/^Alberta Parks, (.+)$/, "Alberta Parks, $1"]);
-  R.push([/^(.+) trail report$/, "Rapport de sentier : $1"]);
-  R.push([/^Updated (.+)$/, function (m, d) { return "Mis à jour le " + dt(d); }]);
+  R.push([/^([^,.:]{1,60}) trail report$/, "Rapport de sentier : $1"]);
+  R.push([/^Updated ([A-Z][a-z]{2,8}\.? \d{1,2}(?:, \d{4})?)$/, function (m, d) { return "Mis à jour le " + dt(d); }]);
   R.push([/^Taken near this point: it may not show the (.+) itself\.$/, function (m, w) { return "Prise près de ce point : elle peut ne pas montrer l'endroit lui-même (" + tt(w) + ")."; }]);
-  R.push([/^(.+) lists (.+) as closed (.+)$/, function (m, by, w, s) { return by + " indique " + tt(w) + " comme fermé " + tt(s); }]);
+  R.push([/^([^.:]{1,60}) lists ([^.:]{1,80}) as closed ([^.]+)$/, function (m, by, w, s) { return by + " indique " + tt(w) + " comme fermé " + tt(s); }]);
   R.push([/^The top \((.+)\) is likely (below treeline|at treeline|in the alpine): an estimate of where treeline is here\.$/, function (m, h, b) {
     return "Le sommet (" + h.replace(/(\d)\.(\d)/, "$1,$2") + ") est probablement " + { "below treeline": "sous la limite forestière", "at treeline": "à la limite forestière", "in the alpine": "dans l'alpin" }[b] + " : une estimation de la limite forestière ici."; }]);
   R.push([/^snow above about (.+)$/, "neige au-dessus d'environ $1"]);
   R.push([/^Hike of (.+)$/, function (m, d) { return "Rando de " + d.replace(/(\d)\.(\d)/, "$1,$2"); }]);
   R.push([/^Checking the snow and weather at the top of (\d+) hikes near here…$/, "Vérification de la neige et de la météo au sommet de $1 randos près d'ici…"]);
-  R.push([/^High point of (.+) \(([\d,]+) m\): (.+), low (.+)$/, "Point haut de $1 ($2 m) : $3, min. $4"]);
   R.push([/^(\d+) cm of snow$/, "$1 cm de neige"]);
   R.push([/^(\d+) mm of rain$/, "$1 mm de pluie"]);
   R.push([/^(.+) \(see Parks, passes and warnings\)$/, "$1 (voir Parcs, laissez-passer et avertissements)"]);

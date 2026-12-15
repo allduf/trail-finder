@@ -138,13 +138,13 @@ pay its access fee and follow its own rules. ||| payez son droit d'accès et sui
 Its own fishing rules: ||| Ses propres règles de pêche :
 check the zone's exceptions before you fish. ||| vérifiez les exceptions de la zone avant de pêcher.
 (part of the water) ||| (une partie du plan d'eau)
-rising fast ||| monte vite
-rising ||| monte
+rising fast ||| en hausse rapide
+rising ||| en hausse
 steady ||| stable
-dropping ||| baisse
-dropping slowly ||| baisse lentement
-falling ||| baisse
-falling fast ||| baisse vite
+dropping ||| en baisse
+dropping slowly ||| en baisse lente
+falling ||| en baisse
+falling fast ||| en baisse rapide
 largemouth bass ||| achigan à grande bouche
 yellow perch ||| perchaude
 bull trout ||| omble à tête plate
