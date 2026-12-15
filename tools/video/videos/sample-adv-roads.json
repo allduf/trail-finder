@@ -1,0 +1,25 @@
+{
+  "name": "sample-adv-roads",
+  "about": "Test of the video maker: a short Adventure moto clip from Lillooet (map, Roads planners, Fuel and camp).",
+  "sport": "moto",
+  "you": [50.6865, -121.937],
+  "clock": "2026-12-14T12:00:00-08:00",
+  "storage": { "tf:motoStyle": "dirt" },
+  "lines": [
+    { "id": "map", "say": "Adventure moto colours every road by how rough it is for your bike.",
+      "cap": "Adventure moto", "sub": "Roads by how rough they are",
+      "do": [ { "view": [50.696, -121.967, 12] }, { "ring": "you" }, { "hold": 1.5 } ] },
+    { "id": "roads", "say": "Under Roads, each planner says what it does.",
+      "cap": "Roads", "sub": "A planner for every kind of ride",
+      "do": [ { "tap": "#tabbar [data-nav=moto]", "settle": 3000 }, { "sheet": "full" },
+              { "scrollTo": "#motoPane .mt-actions", "off": 140, "steps": 10 },
+              { "ring": "#motoPane .mt-actions" }, { "mark": "hold" }, { "hold": 1 } ] },
+    { "id": "fuel", "say": "Fuel and camp shows gas stations and campsites on the map.",
+      "cap": "Fuel & camp", "sub": "Gas stations and campsites", "fade": 0.4,
+      "do": [ { "tap": "#motoPane [data-act=stops]", "settle": 5000 }, { "sheet": "peek", "settle": 4000 }, { "hold": 2 } ] }
+  ],
+  "end": { "say": "That's Adventure moto in Trail Finder.", "title": "Adventure moto",
+           "sub": "Dirt roads, routes, gas and camping, made for your bike",
+           "small": "Routes and times are estimates. Roads can change.",
+           "sources": ["Gas and camping: OpenStreetMap and BC rec sites."] }
+}

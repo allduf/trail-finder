@@ -1,0 +1,127 @@
+# Video maker, step 3: work out the timing of every picture, caption, ring and tap, and make the soundtrack.
+#   python plan.py tools/video/videos/<name>.json <out dir>
+# Writes <out>/plan.json (what Remotion draws, frame by frame: remotion/src), <out>/soundtrack.wav (voice + beat) and
+# <out>/timeline.json (when each line, voice clip and ring shows, for check.py). Every line lasts as long as its voice
+# needs: the picture holds on the line's "hold" mark (or its last frame) while the voice finishes, so voice and picture
+# never drift apart. Rings end 0.1 s before the picture under them changes (alex 2026-12-15).
+import json, os, shutil, subprocess, sys
+import numpy as np
+from PIL import Image
+
+SPEC = json.load(open(sys.argv[1]))
+OUT = os.path.abspath(sys.argv[2] if len(sys.argv) > 2 else f"out/video/{SPEC['name']}")
+FILM = json.load(open(f"{OUT}/film/film.json"))
+HERE = os.path.dirname(os.path.abspath(__file__)); ROOT = os.path.dirname(os.path.dirname(HERE))
+VW, VH = FILM["size"]; D = FILM["dsf"]; W, H = VW * D, VH * D; W, H = W - W % 2, H - H % 2
+FPS = 60
+F = FILM["frames"]; LN = {l["id"]: l for l in FILM["lines"]}
+rel = lambda p: os.path.relpath(os.path.abspath(p), OUT)   # Remotion reads files from the out folder
+
+def vlen(n):
+    p = f"{OUT}/vo/{n}.wav"
+    if not os.path.exists(p): return 0.0
+    return float(subprocess.check_output(["ffprobe", "-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0", p]).decode())
+_th = {}
+def thumb(path, box=None):   # small grey picture, to tell when the screen (or a ringed part of it) changes
+    k = (path, box)
+    if k not in _th:
+        im = Image.open(path).convert("L")
+        if box: im = im.crop(tuple(int(v) for v in box))
+        _th[k] = np.asarray(im.resize((max(4, im.width // 8), max(4, im.height // 8))), dtype=np.int16)
+    return _th[k]
+changed = lambda a, b, box=None: np.abs(thumb(a, box) - thumb(b, box)).mean() > (6 if box else 4)
+
+shots, taps, rings, caps, vo, lines_t, problems = [], [], [], [], [], [], list(FILM.get("problems", []))
+n = 0   # frames so far
+def shot(src, dur, fade=0):
+    global n
+    if shots and shots[-1]["src"] == src and not fade: shots[-1]["dur"] += dur
+    else: shots.append({"src": src, "from": n, "dur": dur, "fadeIn": fade})
+    n += dur
+
+for ln in SPEC["lines"]:
+    t0 = n; vat = ln.get("vo_at", 0.3); fade = int(ln.get("fade", 0) * FPS)
+    need = round((vlen(ln["id"]) + vat + ln.get("pad", 0.35)) * FPS) if ln.get("say") else 0
+    if ln.get("say"): vo.append((ln["id"], t0 + round(vat * FPS)))
+    if ln.get("clip") or ln.get("frames"):   # real footage (made by clip.py) or a folder of fly-over frames, 60 a second
+        d = f"{OUT}/clips/{ln['id']}" if ln.get("clip") else ln["frames"]
+        if ln.get("frames"):   # outside frames are copied in, so Remotion can read them
+            dst = f"{OUT}/frames/{ln['id']}"; shutil.rmtree(dst, ignore_errors=True); shutil.copytree(d, dst); d = dst
+        for i, f in enumerate(sorted(x for x in os.listdir(d) if x.endswith((".jpg", ".png")))): shot(rel(f"{d}/{f}"), 1, fade if i == 0 else 0)
+        if n - t0 < need: problems.append(f"{ln['id']}: the footage ({(n - t0) / FPS:.1f} s) is shorter than its voice ({need / FPS:.1f} s)")
+    else:
+        fl = LN[ln["id"]]; a, b = fl["start"], fl["end"]; rep = ln.get("rep", 2)
+        TAPF = {t["f"]: t for t in FILM["taps"] if a <= t["f"] < b}
+        # How long each filmed frame shows. A frame after a big change fades in over 7 frames instead of popping;
+        # a tap holds 0.4 s while the finger lands, and the next frame 0.3 s while it lifts.
+        plan = []
+        for i in range(a, b):
+            big = i > a and changed(F[i - 1], F[i])
+            dur, fi = rep, (fade if i == a else (7 if big else rep))
+            if i in TAPF: dur = 24
+            if i - 1 in TAPF: dur = max(dur, 18)
+            plan.append([i, max(dur, fi), fi])
+        if sum(p[1] for p in plan) > need + 1.5 * FPS and rep > 1:   # more film than words: play it quicker
+            for p in plan:
+                if p[1] == rep: p[1] = p[2] = 1
+        extra = max(0, need - sum(p[1] for p in plan))
+        hm = (fl.get("marks") or {}).get("hold")
+        hold_i = hm if hm is not None and a <= hm < b else b - 1
+        start = {}
+        for i, dur, fi in plan:
+            if i == hold_i: dur += extra   # hold the picture while the voice finishes
+            start[i] = n
+            if i in TAPF: taps.append({"x": TAPF[i]["x"] * D, "y": TAPF[i]["y"] * D, "from": n + fi})
+            shot(rel(F[i]), dur, fi)
+        for r in FILM["rings"]:
+            if r["line"] != ln["id"]: continue
+            f0 = max(r["f"], a)
+            if r["dot"]: x, y, rad = (v * D for v in r["dot"]); box = (x - rad * 3, y - rad * 3, x + rad * 3, y + rad * 3)
+            else: x, y, w, h = (v * D for v in r["rect"]); box = (x, y, x + w, y + h)
+            end = n
+            for i in range(f0 + 1, b):
+                tp = TAPF.get(i)   # a finger landing inside the ring counts as a change too
+                if (tp and box[0] <= tp["x"] * D <= box[2] and box[1] <= tp["y"] * D <= box[3]) or changed(F[f0], F[i], box): end = start[i]; break
+            if r.get("until") in (fl.get("marks") or {}): end = min(end, start[fl["marks"][r["until"]]])
+            ring = {"from": start[f0] + 9, "to": end - 6, "line": ln["id"]}
+            if r["dot"]: ring["dot"] = [v * D for v in r["dot"]]
+            else: ring["rect"] = [v * D for v in r["rect"]]
+            if ring["to"] - ring["from"] >= 12: rings.append(ring)
+    if ln.get("cap"): caps.append({"from": t0, "to": min(n, t0 + round(ln.get("caps", 3.4) * FPS)), "title": ln["cap"], "sub": ln.get("sub")})
+    lines_t.append((ln["id"], t0, n))
+
+end = None
+if SPEC.get("end"):
+    e = SPEC["end"]; t0 = n
+    if e.get("say"): vo.append(("end", t0 + 24))
+    dur = round(max(e.get("sec", 4.0), vlen("end") + 1.2) * FPS)
+    end = {"from": t0, "dur": dur, "title": e.get("title"), "sub": e.get("sub"), "small": e.get("small"), "sources": e.get("sources", []), "icon": "icon.png"}
+    shutil.copy(f"{ROOT}/icons/icon-512.png", f"{OUT}/icon.png"); n += dur; lines_t.append(("end", t0, n))
+
+# The app's own fonts (vendor/fonts-5.3.0), never Google Fonts.
+os.makedirs(f"{OUT}/fonts", exist_ok=True)
+for f in ("inter-latin-wght-normal.woff2", "inter-latin-ext-wght-normal.woff2"): shutil.copy(f"{ROOT}/vendor/fonts-5.3.0/{f}", f"{OUT}/fonts/{f}")
+
+T = n / FPS
+json.dump({"width": W, "height": H, "fps": FPS, "durationInFrames": n, "shots": shots, "taps": taps, "rings": rings, "caps": caps, "end": end, "audio": "soundtrack.wav"}, open(f"{OUT}/plan.json", "w"))
+s = lambda f: f / FPS
+json.dump({"T": T, "fps": FPS, "size": [W, H], "vo": [(k, s(f)) for k, f in vo], "lines": [(k, s(a), s(b)) for k, a, b in lines_t],
+           "rings": [(s(r["from"]), s(r["to"]), r["line"], [v / D for v in (r.get("rect") or r.get("dot"))]) for r in rings],
+           "caps": [(s(c["from"]), s(c["to"]), c["title"], c["sub"]) for c in caps], "problems": problems}, open(f"{OUT}/timeline.json", "w"), indent=1)
+print(f"plan: {T:.1f} s, {len(shots)} pictures, {len(rings)} rings, {len(taps)} taps")
+
+# Sound: each voice clip at its time, the beat under it (quieter while someone speaks), -14 LUFS like phone videos.
+def ff(*a): subprocess.run(["ffmpeg", "-v", "error", "-y", *a], check=True)
+ins, fc = [], ""
+for k, (name, f) in enumerate(vo):
+    ins += ["-i", f"{OUT}/vo/{name}.wav"]; ms = round(f / FPS * 1000)
+    fc += f"[{k}:a]aresample=48000,aformat=channel_layouts=stereo,adelay={ms}|{ms}[a{k}];"
+fc += "".join(f"[a{k}]" for k in range(len(vo))) + f"amix=inputs={len(vo)}:normalize=0,apad=whole_dur={T}[out]"
+ff(*ins, "-filter_complex", fc, "-map", "[out]", "-t", str(T), f"{OUT}/voice.wav")
+if SPEC.get("music", True):
+    subprocess.run([sys.executable, f"{HERE}/music.py", f"{T:.2f}", f"{OUT}/music.wav"], check=True)
+    ff("-i", f"{OUT}/music.wav", "-i", f"{OUT}/voice.wav", "-filter_complex",
+       f"[0:a]aresample=48000,volume=0.26,afade=t=out:st={max(0, T - 2.0)}:d=2.0[m];[1:a]volume=1.6,asplit=2[v1][v2];[m][v1]sidechaincompress=threshold=0.03:ratio=6:attack=20:release=300[md];[md][v2]amix=inputs=2:normalize=0,loudnorm=I=-14,aresample=48000[a]",
+       "-map", "[a]", "-t", str(T), f"{OUT}/soundtrack.wav")
+else:
+    ff("-i", f"{OUT}/voice.wav", "-af", "loudnorm=I=-14,aresample=48000", "-t", str(T), f"{OUT}/soundtrack.wav")
