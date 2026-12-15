@@ -393,7 +393,7 @@ const tapMarker = (title) => jsq(`(() => { let hit = null; window.tfLeaflet.each
   // Up the trail from the staging area toward 4 Corners and the Brandywine bowls, the alpine at the top of the screen.
   // The biggest glacier on the Brandywine Mountain side (RGI 6.0, 1.56 km2, 1,569 to 2,158 m): a point inside it.
   const BOWL = (() => { try { const w = JSON.parse(readFileSync(join(process.cwd(), "data/webcams.json"), "utf8")); const L0 = Array.isArray(w) ? w : (w.cams || w.list || Object.values(w).find(Array.isArray) || []); const c = L0.find((x) => x && x.id === "pmsc-brandywine-bowl"); if (c) return [c.lat, c.lon]; } catch {} return [50.08987, -123.18129]; })();
-  const GLAC = [50.1209, -123.216], GLAC_CAM = { v: "GLACV", lat: 50.1209, lon: -123.216, zoom: 13.6, bearing: -40 };
+  const GLAC = [50.1209, -123.216], GLAC_CAM = { v: "GLACV", lat: 50.1209, lon: -123.216, zoom: 13.2, bearing: -40 };
   const ROADS = { v: "ROADSV", lat: 50.075, lon: -123.155, zoom: 12.8, bearing: -35 };
   async function camShot() {
     // 9. The club's webcam in the Brandywine Bowl (alex 2026-12-14: the bowl's cam, up in the riding zone).
