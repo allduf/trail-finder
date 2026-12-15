@@ -81,7 +81,7 @@ dialog.sc-dlg .sc-list button small { display: block; color: var(--muted); font-
   const pairs = (flat) => { const l = []; for (let i = 0; i + 1 < (flat || []).length; i += 2) l.push([flat[i], flat[i + 1]]); return l; };
   function load() {
     if (doc || loading) return loading || Promise.resolve(doc);
-    loading = fetch("data/slackcountry.json", { cache: "no-cache" }).then((r) => { if (!r.ok) throw new Error(`HTTP ${r.status}`); return r.json(); })
+    loading = (window.tfFrDesc || ((n, p) => p))("slackcountry", fetch("data/slackcountry.json", { cache: "no-cache" }).then((r) => { if (!r.ok) throw new Error(`HTTP ${r.status}`); return r.json(); }))   // French notes (i18n.js)
       .then((d) => {
         for (const rs of d.resorts || []) {
           rs.bounds = L.latLngBounds([rs.box[0], rs.box[1]], [rs.box[2], rs.box[3]]);

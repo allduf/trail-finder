@@ -76,7 +76,7 @@ dialog.hc-dlg .hc-near button { font: inherit; font-size: .84rem; font-weight: 7
 
   // ---------- data ----------
   let loading = null, areasLoading = null, ops = [], areas = [], byId = new Map();
-  const load = () => (loading = loading || fetch("data/helicat.json?v=1").then((r) => r.json()).then((d) => {
+  const load = () => (loading = loading || (window.tfFrDesc || ((n, p) => p))("helicat", fetch("data/helicat.json?v=1").then((r) => r.json())).then((d) => {   // French notes (i18n.js)
     ops = (d.ops || []).filter((o) => isFinite(o.lat) && isFinite(o.lon));
     byId = new Map(ops.map((o) => [o.id, o]));
     return d;

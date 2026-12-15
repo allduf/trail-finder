@@ -160,6 +160,18 @@ for (const f of readdirSync(new URL("scripts/i18n/", root)).filter((f) => /^fr-.
       frRisk++;
     }
   });
+// The French descriptions (data/fr/*.json, scripts/fr-desc.mjs, 2026-12-15): Québec words, and no more promise than the
+// English data file they come from (that one is read above).
+if (existsSync(new URL("data/fr/", root))) for (const f of readdirSync(new URL("data/fr/", root)).filter((f) => /\.json$/.test(f)))
+  Object.entries(JSON.parse(readFileSync(new URL("data/fr/" + f, root), "utf8")).t || {}).forEach(([h, fr]) => {
+    for (const [re, use] of FRANCE_FR) if (re.test(fr)) { console.log(`data/fr/${f} ${h}: France French "${fr.match(re)[0]}": Québec says "${use}"`); frBad++; }
+    for (const [re, why] of FR_BAD) {
+      const m = re.exec(fr);
+      if (!m || FR_NEG.test(fr.slice(Math.max(0, m.index - 60), m.index))) continue;
+      console.log(`data/fr/${f} ${h}: French promises more than the English (${why}): “${fr.slice(Math.max(0, m.index - 50), m.index + m[0].length + 50).trim()}”`);
+      frRisk++;
+    }
+  });
 bad += frRisk;
 
 let hidden = 0;
