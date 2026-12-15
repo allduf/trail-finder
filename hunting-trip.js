@@ -132,7 +132,7 @@
       groupGear: new Set(["sat", "aid", "tent", "stove", "pot", "filter", "saw", "tarp", "cart", "cooler", "scope", "food", "trash", "booking", "heater", "rope"]),
       isOn: isHunt,
       mount(card, btn) {
-        const pane = $("huntPane"), acts = pane && pane.querySelector(".hn-actions");
+        const pane = $("huntPane"), acts = pane && (pane.querySelector(".hn-actions.sp-plan") || pane.querySelector(".hn-actions"));   // Plan and tools
         if (!pane || !acts) return false;
         btn.className = "hn-act"; btn.dataset.act = "trip"; btn.id = "hnTripBtn";
         btn.innerHTML = `${svg(I.trip)}Trips`;

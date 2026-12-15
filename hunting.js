@@ -340,11 +340,14 @@ body:not(.sport-hunt) #huntPane, body:not(.sport-hunt) .lm-hunt { display: none 
 #huntPane .hn-stars { color: #f59f00; letter-spacing: 1px; }
 #huntPane .hn-stars i { color: var(--line); font-style: normal; }
 #huntPane .hn-tmenu { display: flex; gap: 6px; flex-wrap: wrap; }
-#huntPane .hn-views { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
-#huntPane .hn-view { font: inherit; font-size: .8rem; font-weight: 700; padding: 8px 4px; border-radius: 10px; border: 1px solid var(--line); background: var(--panel); color: var(--fg); cursor: pointer; display: flex; flex-direction: column; align-items: center; gap: 1px; }
-#huntPane .hn-view small { font-weight: 500; font-size: .68rem; color: var(--muted); }
-#huntPane .hn-view.on { background: ${ORANGE}; border-color: ${ORANGE}; color: #fff; }
-#huntPane .hn-view.on small { color: #fff; }
+/* The quick sets sit at the top of Hunting layers in Layers (layout plan step 3): only map things live in Layers. */
+:is(#huntPane, .lm-hunt) .hn-views { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; margin: 4px 0 8px; }
+:is(#huntPane, .lm-hunt) .hn-view { font: inherit; font-size: .8rem; font-weight: 700; padding: 8px 4px; border-radius: 10px; border: 1px solid var(--line); background: var(--panel); color: var(--fg); cursor: pointer; display: flex; flex-direction: column; align-items: center; gap: 1px; }
+:is(#huntPane, .lm-hunt) .hn-view small { font-weight: 500; font-size: .68rem; color: var(--muted); }
+:is(#huntPane, .lm-hunt) .hn-view.on { background: var(--accent); border-color: var(--accent); color: var(--accent-fg, #fff); }   /* as every sport's "on": readable in dark mode */
+:is(#huntPane, .lm-hunt) .hn-view.on small { color: var(--accent-fg, #fff); }
+:is(#huntPane, .lm-hunt) .hn-view { justify-content: center; text-align: center; }
+@media (max-width: 760px) { html body #huntPane #hnLayers { display: none; } }   /* phones: Measure and Compass are tiles in Plan and tools */
 #huntPane details > summary { cursor: pointer; font-weight: 700; font-size: .84rem; padding: 2px 0; }
 #huntPane .hn-fold { border-top: 1px solid var(--line); padding-top: 6px; }
 #huntPane .hn-zone { font-size: 1rem; font-weight: 800; margin: 0; }
@@ -465,9 +468,11 @@ body.sport-hunt .leaflet-container .leaflet-control-attribution:not(.open) { max
   pane.id = "huntPane";
   pane.setAttribute("aria-label", "Hunting");
   pane.innerHTML = `
-    <div class="hn-actions" role="toolbar" aria-label="Hunting tools">
+    <div class="hn-actions sp-find" role="toolbar" aria-label="Find">
       <button type="button" class="hn-act" data-act="me">${svg(IC.me)}My spot</button>
       <button type="button" class="hn-act" data-act="truck">${svg(IC.truck)}Truck</button>
+    </div>
+    <div class="hn-actions sp-plan" role="toolbar" aria-label="Hunting tools">
       <button type="button" class="hn-act" data-act="log">${svg(IC.log)}My hunts</button>
       <button type="button" class="hn-act tf-phone" data-act="measure">${svg(IC.ruler)}Measure</button>
       <button type="button" class="hn-act tf-phone" data-act="compass">${svg(IC.compass)}Compass</button>
@@ -478,11 +483,12 @@ body.sport-hunt .leaflet-container .leaflet-control-attribution:not(.open) { max
     </div>
     <button type="button" class="hn-now" id="hnNow" hidden></button>
     <div class="hn-card" id="hnSpot" hidden></div>
-    <div class="hn-card" id="hnLayers"><header>${svg(IC.layers)}<h3>On the map</h3></header>
-      <div class="hn-views" role="group" aria-label="Map views">${Object.entries(VIEWS).map(([k, v]) => `<button type="button" class="hn-view" data-view="${k}">${esc(v.label)}<small>${esc(v.sub)}</small></button>`).join("")}</div>
-      <div class="hn-row"><button type="button" class="hn-pill" id="hnAll">${svg(IC.layers, 16)}All hunting layers</button><button type="button" class="hn-pill" id="hnMeasure">${svg(IC.ruler, 16)}Measure</button><button type="button" class="hn-pill" id="hnCompass">${svg(IC.compass, 16)}Compass</button></div></div>
+    <div class="hn-card" id="hnLayers">
+      <div class="hn-views" role="group" aria-label="Quick sets">${Object.entries(VIEWS).map(([k, v]) => `<button type="button" class="hn-view" data-view="${k}">${esc(v.label)}<small>${esc(v.sub)}</small></button>`).join("")}</div>
+      <div class="hn-row"><button type="button" class="hn-pill" id="hnMeasure">${svg(IC.ruler, 16)}Measure</button><button type="button" class="hn-pill" id="hnCompass">${svg(IC.compass, 16)}Compass</button></div></div>
     <div class="hn-card" id="hnCond"><div id="hnWx"></div><div id="hnCast"></div><div id="hnSky"></div></div>
     <details class="hn-card" id="hnOffBox"><summary>${svg(IC.down, 16)} Hunting maps offline</summary><div id="hnOff"></div></details>
+    ${window.tfPartsHtml ? window.tfPartsHtml() : ""}${window.tfPhotosRow ? window.tfPhotosRow() : ""}
     <details class="hn-safe"><summary>A guide, not the law</summary>Zones, parks, seasons and draw odds come from each province's open data and regulation pages (and the federal protected areas database), read by the app each month, and can be out of date or simplified. Always check the regulations where you hunt (the spot card links them: <a href="${BC_SYNOPSIS}" target="_blank" rel="noopener">BC</a>, <a href="${AB_REGS}" target="_blank" rel="noopener">Alberta</a>, <a href="${QC_REGS}" target="_blank" rel="noopener">Quebec</a>, <a href="${PV.on.regs}" target="_blank" rel="noopener">Ontario</a>...), and get permission before hunting private land, a lease or an outfitter's territory.</details>`;
   // Go to a place (place-search.js): a town, mountain, lake or region, and the map jumps there (alex 2026-10-26).
   if (window.tfPlaceSearch) pane.querySelector(".hn-actions").after(window.tfPlaceSearch.box({ placeholder: "Search or ask a question", label: "Go to a town, mountain, lake or region, or ask in plain words" }));
@@ -492,6 +498,10 @@ body.sport-hunt .leaflet-container .leaflet-control-attribution:not(.open) { max
   lmHunt.innerHTML = `<div class="lm-head">Hunting layers</div><div id="hnLayerList"></div><p class="hn-note">What the colours mean: tap Key on the map.</p>`;
   const lmStyle = document.querySelector("#layersMenu .lm-style");
   if (lmStyle) lmStyle.after(lmHunt); else pane.append(lmHunt);
+  // The quick sets (Rules, Scouting, On the hunt) head Hunting layers, in Layers, not on the page (layout plan step 3:
+  // Layers holds what is drawn on the map; the page's "On the map" card repeated it).
+  const views = pane.querySelector(".hn-views");
+  lmHunt.insertBefore(views, lmHunt.querySelector("#hnLayerList"));
   const head = document.querySelector(".panel-head");
   const skiPane = $("skiPane"), modes = head && head.querySelector(".modes");
   if (skiPane) skiPane.after(pane); else if (modes) modes.after(pane); else if (head) head.append(pane);
@@ -891,7 +901,7 @@ body.sport-hunt .leaflet-container .leaflet-control-attribution:not(.open) { max
       return `<label class="hn-layer">${icon(l.sw)}<span><b>${esc(l.label)}</b>${none ? `<small class="z">Not mapped here yet (${esc(l.where || "")})</small>` : far ? '<small class="z">Zoom in closer to see it</small>' : ""}</span><input type="checkbox" class="hn-sw-input" role="switch" data-k="${k}"${on ? " checked" : ""} aria-label="${esc(l.label)}"></label>`;
     }).join("")).join("");
     // the view whose layers are exactly the ones on lights up
-    pane.querySelectorAll("[data-view]").forEach((b) => { const v = VIEWS[b.dataset.view].layers; b.classList.toggle("on", v.length === shown.size && v.every((k) => shown.has(k))); });
+    views.querySelectorAll("[data-view]").forEach((b) => { const v = VIEWS[b.dataset.view].layers; b.classList.toggle("on", v.length === shown.size && v.every((k) => shown.has(k))); });
   }
   // Map key: what the colours on the map mean, for the layers that are on (handy on a phone with the sheet down).
   const keyCtl = L.control({ position: "bottomleft" });
@@ -915,13 +925,7 @@ body.sport-hunt .leaflet-container .leaflet-control-attribution:not(.open) { max
     if (b.checked) shown.add(k); else shown.delete(k);
     applyLayers([k, ...(b.checked ? window.tfOneGround(shown, k, GROUND) : [])]);   // one ground colour at a time
   });
-  $("hnAll").addEventListener("click", (e) => {
-    e.stopPropagation();   // or the page's click-outside closes the menu again at once
-    const b = $("layersBtn"); if (!b) return;
-    if ($("layersMenu").hidden) b.click();
-    lmHunt.scrollIntoView({ block: "nearest" });
-  });
-  pane.querySelector(".hn-views").addEventListener("click", (e) => {
+  views.addEventListener("click", (e) => {
     const b = e.target.closest("[data-view]"); if (!b) return;
     const before = new Set(shown);
     shown = new Set(VIEWS[b.dataset.view].layers);
@@ -2048,7 +2052,7 @@ body.sport-hunt .leaflet-container .leaflet-control-attribution:not(.open) { max
     if (b.dataset.pin && P.addKind) P.addKind(b.dataset.pin); else P.add();
   });
   // ---------- quick actions ----------
-  pane.querySelector(".hn-actions").addEventListener("click", (e) => {
+  pane.querySelectorAll(".hn-actions").forEach((row) => row.addEventListener("click", (e) => {
     const b = e.target.closest("[data-act]"); if (!b) return;
     const act = b.dataset.act, P = window.tfPoints;
     if (act === "me") locate(b);
@@ -2057,7 +2061,7 @@ body.sport-hunt .leaflet-container .leaflet-control-attribution:not(.open) { max
     else if (act === "point") P.add();
     else if (act === "truck") truckMenu(b);
     else if (act === "log") P.openLog();
-  });
+  }));
   // One Truck button: marks the truck the first time, then offers the way back (or moving it).
   function truckMenu(b) {
     const P = window.tfPoints, old = $("hnTruck");

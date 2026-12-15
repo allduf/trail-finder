@@ -51,6 +51,11 @@ if (typeof Object.hasOwn !== "function") addEventListener("DOMContentLoaded", ()
 <script src="place-site.js?v=__V__"></script>
 <script src="line-icons.js?v=__V__"></script>
 <!-- Unofficial trails are for alex and friends only (friends.js): everyone else gets the public map, class tf-pub. -->
+<!-- The four parts of every sport page (layout plan step 3, alex approved 2026-11-29): one heading each, the same words
+     and look in every sport. Each sport file puts them in its page; theme.css sets where each block sits. -->
+<script>window.tfPartsHtml = function () { return [["today", "Today"], ["find", "Find"], ["plan", "Plan and tools"], ["rules", "Rules and guides"]].map(function (p) { return '<div class="sp-part" role="heading" aria-level="3" data-part="' + p[0] + '">' + p[1] + "</div>"; }).join(""); };
+// Old vs new photos (photo-slider.js) in each sport's Plan and tools, out of Layers (only things drawn on the map stay there).
+window.tfPhotosRow = function () { return '<button type="button" class="hub-card sp-photos" data-ps-open><span class="ic" aria-hidden="true">\u21c6</span><span class="tx"><b>Old vs new photos</b><small>Drag between an older and a newer satellite photo of this spot</small></span><span class="go" aria-hidden="true">\u203a</span></button>'; };</script>
 <script>try { if (localStorage.getItem("tf-friend") !== "1") document.documentElement.classList.add("tf-pub"); } catch (e) { document.documentElement.classList.add("tf-pub"); }</script>
 <!-- Photo find (photo-find.js) is for alex and friends only until it works better (alex, 2026-11-20): the same friends list
      as unofficial trails. THE ONE SWITCH: set PF_PUBLIC to true to give photo find back to everyone. Class tf-nopf hides it. -->
@@ -6844,11 +6849,19 @@ out body;`;
     // big buttons, then a list. The "On the map" chips are gone: they repeated Layers (alex picked "Yes, remove them"
     // 2026-12-09, MTB review U1, as for ADV on Dec 8).
     if (page === "find") return `<div class="hub-slot" data-slot="find"></div>${window.tfAsk ? window.tfAsk.html("mtb") : ""}
-      <div class="hub-tiles">${tile("search", "✨", "New trails", "how new you pick")}${tile("near", "◎", "New near me", `new trails, ${$("nearKm").value} km`)}${tile("prime", '<span class="dot"></span>', "Prime loam", "damp dirt now")}${tile("photo", "📷", "Which trail?", "from a photo")}</div>
-      ${window.tfTutorials && window.tfTutorials.has ? window.tfTutorials.button("new-trails") : ""}
-      <div class="hub-sec">What are you looking for?</div>
+      <div class="sp-part" role="heading" aria-level="3" data-part="today">Today</div>
       ${card("today", "☀", "Where to ride today", mtbNowSub || "The best areas for today's weather and dirt")}
-      ${card("screen", "▭", "Every trail on screen", "The trails you can see, nearest the middle first. Zoomed far out, draw a square")}`;
+      <div class="sp-part" role="heading" aria-level="3" data-part="find">Find</div>
+      <div class="hub-tiles">${tile("search", "✨", "New trails", "how new you pick")}${tile("near", "◎", "New near me", `new trails, ${$("nearKm").value} km`)}${tile("prime", '<span class="dot"></span>', "Prime loam", "damp dirt now")}${tile("photo", "📷", "Which trail?", "from a photo")}</div>
+      ${card("screen", "▭", "Every trail on screen", "The trails you can see, nearest the middle first. Zoomed far out, draw a square")}
+      <div class="sp-part" role="heading" aria-level="3" data-part="plan">Plan and tools</div>
+      ${card("plan", "✎", "Plan a route", "Tap points, or pick the trails you want")}
+      ${window.tfLoops && window.tfLoops.near ? card("loops", "🔁", "Suggested loops", "From parking near you: Easy, Classic, Technical, Big day") : ""}
+      ${card("biketrip", "🏕", "Bike trips", "Bikepacking or a base camp: camps, rides, loam each day")}
+      ${window.tfPhotosRow ? window.tfPhotosRow() : ""}
+      <div class="sp-part" role="heading" aria-level="3" data-part="rules">Rules and guides</div>
+      ${window.tfTutorials && window.tfTutorials.has ? window.tfTutorials.button("new-trails") : ""}
+      <details class="hub-safe"><summary>A guide, not a guarantee</summary>Trails, grades and directions come from OpenStreetMap and local clubs and can be wrong or out of date. Loam and snow are estimates from weather models. Closures and land rules change often: check the club's or the land manager's own page before you ride.</details>`;
     const w = words();
     if (page === "ride") return `<button type="button" class="hub-start" data-hub="start">${w.start}</button>
       <p class="hub-note">${w.note}</p>
@@ -7092,7 +7105,7 @@ out body;`;
   const mtbQuick = $("peekQuick").innerHTML;
   const PEEKQ = {   // [label, selector of the button it presses, open the sport's tab first]
     ski: [["⚠ Avalanche", "#skNow", true], ["⛷ Touring", '#skViews [data-view="tour"]'], ["🚡 Resorts", '#skViews [data-view="resort"]'], ["✎ Plan a tour", "#skPlanBtn"], ["🏕 Cabin trip", "#skTripBtn"]],
-    hunt: [["📍 Drop a pin", '#hnPins [data-pin=""]'], ["◎ My spot", '#huntPane [data-act="me"]', true], ["📜 Rules", '#huntPane [data-view="rules"]'], ["🛻 Truck", '#huntPane [data-act="truck"]', true], ["🧭 Compass", "#hnCompass", true]],
+    hunt: [["📍 Drop a pin", '#hnPins [data-pin=""]'], ["◎ My spot", '#huntPane [data-act="me"]', true], ["📜 Rules", '.lm-hunt [data-view="rules"]'], ["🛻 Truck", '#huntPane [data-act="truck"]', true], ["🧭 Compass", "#hnCompass", true]],
     fish: [["◎ My spot", '#fishPane [data-act="me"]', true], ["🐟 Save a catch", '#fishPane [data-act="catch"]', true], ["📜 Rules", '.lm-fish [data-view="rules"]'], ["🛻 Truck", '#fishPane [data-act="truck"]', true]],
     moto: [["➚ Plan a route", '#motoPane [data-act="plan"]'], ["⛽ Fuel & camp", '#motoPane [data-act="stops"]'], ["🔁 Day ride", '#motoPane [data-act="day"]', true], ["🗺 ADV routes", '#motoPane [data-act="trips"]', true]],
     hike: [["📅 Today", '#hikePane [data-act="today"]', true], ["🥾 Hikes here", '#hikePane [data-act="list"]', true], ["❄ Snow line", '#hikePane [data-act="snow"]', true], ["✎ Plan a hike", '#hikePane [data-act="plan"]', true], ["🎫 Passes", '#hkPassBtn', true]],

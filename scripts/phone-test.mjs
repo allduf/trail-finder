@@ -1035,13 +1035,57 @@ async function sportRun(sport, dev) {
     await page.keyboard.press("Escape").catch(() => {});
   }
 
+  // Every sport page in the same four parts, in the same order (layout plan "Where every feature goes", step 3, alex
+  // approved 2026-11-29): Today, Find, Plan and tools, Rules and guides, each with something under it; Old vs new photos in
+  // Plan and tools, not in Layers; Hunting's quick sets in Layers, not on the page. Fails without the change (no parts).
+  if (!p.desk || sport !== "mtb") {
+    await step(p, sport, "Sport page: Today, Find, Plan and tools, Rules and guides", async () => {
+      const nav = sport === "mtb" ? "new" : sport;
+      if (!p.desk) await page.evaluate((n) => document.querySelector(`#tabbar [data-nav=${n}]`).click(), nav);
+      const root = sport === "mtb" ? "#hub" : `#${{ ski: "skiPane", hike: "hikePane", fish: "fishPane", hunt: "huntPane", moto: "motoPane" }[sport]}`;
+      await page.waitForFunction((r) => document.querySelectorAll(`${r} .sp-part`).length === 4 && [...document.querySelectorAll(`${r} .sp-part`)].every((e) => e.offsetParent), root, { timeout: 8000 });
+      const r = await page.evaluate((root) => {
+        const top = (e) => e.getBoundingClientRect().top;
+        const parts = [...document.querySelectorAll(`${root} .sp-part`)].sort((a, b) => top(a) - top(b));
+        // the long lists of what's in view (Hiking's hikes, Skiing's routes) sit after the four parts: not counted in any
+        const kids = [...document.querySelector(root).querySelectorAll(":scope > *, :scope > .sk-listwrap > *")].filter((e) => e.offsetParent && !e.matches(".sp-part, #hkListCard") && !e.closest(".sk-listwrap"));
+        // what shows between each heading and the next (the last part: down to the end of its small print)
+        const under = parts.map((h, i) => kids.filter((k) => top(k) > top(h) && (i === parts.length - 1 || top(k) < top(parts[i + 1]))).length);
+        const photos = document.querySelector(`${root} .sp-photos`), plan = parts[2], rules = parts[3];
+        return { names: parts.map((e) => e.dataset.part), under,
+          photos: !!photos && !!photos.offsetParent && top(photos) > top(plan) && top(photos) < top(rules),
+          inLayers: [...document.querySelectorAll("#layersMenu button")].some((b) => /Old vs new/.test(b.textContent)),
+          views: [document.querySelectorAll("#layersMenu .lm-hunt [data-view]").length, document.querySelectorAll("#huntPane [data-view]").length] };
+      }, root);
+      if (r.names.join() !== "today,find,plan,rules") throw new Error(`the parts read ${r.names.join(", ")}`);
+      if (r.under.some((n) => !n)) throw new Error(`a part shows nothing under its heading (${r.names.map((n, i) => `${n}: ${r.under[i]}`).join(", ")})`);
+      if (!r.photos) throw new Error("Old vs new photos isn't in Plan and tools");
+      if (r.inLayers) throw new Error("Old vs new photos is still in Layers too");
+      if (sport === "hunt" && (r.views[0] !== 3 || r.views[1])) throw new Error(`Hunting's quick sets: ${r.views[0]} in Layers, ${r.views[1]} on the page`);
+      // The map sheet's Rules quick button still turns Rules on once the quick sets moved to Layers (code review of
+      // PR 1359: it pressed '#huntPane [data-view="rules"]', gone from the page, and did nothing).
+      if (sport === "hunt" && !p.desk) {
+        await page.evaluate(() => document.querySelector("#tabbar [data-nav=map]").click());
+        await page.waitForTimeout(300);
+        const on = await page.evaluate(async () => {
+          const b = [...document.querySelectorAll("#peekQuick button")].find((x) => /Rules/.test(x.textContent));
+          if (!b) return "no Rules button on the map sheet";
+          b.click(); await new Promise((ok) => setTimeout(ok, 400));
+          const v = document.querySelector('.lm-hunt [data-view="rules"]');
+          return v && v.classList.contains("on") ? "" : "Rules on the map sheet turned nothing on";
+        });
+        if (on) throw new Error(on);
+      }
+    }, 300);
+    await page.keyboard.press("Escape").catch(() => {});
+  }
   // The MTB Trails page has no "On the map" chips: they repeated Layers (alex picked "Yes, remove them" 2026-12-09, MTB
   // review U1, as for ADV's Roads page on Dec 8). Fails without the change.
   if (sport === "mtb" && !p.desk) {
     await step(p, sport, "Trails page: no On the map chips (Layers has them)", async () => {
       await page.evaluate(() => document.querySelector("#tabbar [data-nav=new]").click());
-      await page.waitForFunction(() => [...document.querySelectorAll(".hub-sec")].some((e) => e.offsetParent), null, { timeout: 8000 });
-      const r = await page.evaluate(() => ({ secs: [...document.querySelectorAll(".hub-sec")].filter((e) => e.offsetParent).map((e) => e.textContent.trim()), chips: document.querySelectorAll('[data-hub="layer"], [data-hub="layers"]').length }));
+      await page.waitForFunction(() => [...document.querySelectorAll("#hub .hub-sec, #hub .sp-part")].some((e) => e.offsetParent), null, { timeout: 8000 });
+      const r = await page.evaluate(() => ({ secs: [...document.querySelectorAll(".hub-sec, #hub .sp-part")].filter((e) => e.offsetParent).map((e) => e.textContent.trim()), chips: document.querySelectorAll('[data-hub="layer"], [data-hub="layers"]').length }));
       if (r.chips || r.secs.some((t) => /on the map/i.test(t))) throw new Error(`the Trails page still has ${r.chips} layer chip(s) (${r.secs.join(" / ")})`);
     }, 300);
     // Today's loam is the grey line of Where to ride today, not a box above it that pushed the page down (alex picked
@@ -2820,7 +2864,8 @@ async function sportRun(sport, dev) {
         const vis = (e) => !!(e && e.offsetParent), q = (s) => document.querySelector(s);
         return { acts: [...document.querySelectorAll("#motoPane .mt-actions .mt-act")].map((b) => (b.querySelector("span") || b).textContent.trim()), subs: [...document.querySelectorAll("#motoPane .mt-actions .mt-act small")].filter((e) => e.textContent.trim() && e.offsetParent).length, mud: !!q('#motoPane [data-act="mud"]'), map: !!q("#mtMap"), safe: vis(q("#mtSafeRow")), saved: vis(q("#mtRoutesBtn")) };
       });
-      if (r.acts.join("|") !== "Plan a route|Day ride|ADV routes|Trips|Fuel & camp|Open a GPX or KML file") throw new Error(`the Roads buttons are ${r.acts.join(", ")}`);
+      // Layout step 3 (alex approved 2026-11-29): the finding buttons under Find, the planners under Plan and tools.
+      if (r.acts.join("|") !== "Day ride|ADV routes|Fuel & camp|Plan a route|Trips|Open a GPX or KML file") throw new Error(`the Roads buttons are ${r.acts.join(", ")}`);
       // alex's pick 2026-12-08 ("Yes, add the words"): each planner button says in a few words what it is for.
       if (r.subs !== 6) throw new Error(`${r.subs} of the 6 Roads buttons have their few words under the name`);
       if (r.mud || r.map || r.safe || r.saved) throw new Error(`still on the Roads page: ${JSON.stringify(r)}`);

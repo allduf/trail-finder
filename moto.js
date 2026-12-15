@@ -421,11 +421,13 @@ body:not(.sport-moto) .mt-flybar { display: none !important; }
   pane.id = "motoPane";
   pane.setAttribute("aria-label", "Adventure moto");
   pane.innerHTML = `
-    <div class="mt-actions" role="toolbar" aria-label="Adventure moto tools">
-      <button type="button" class="mt-act" data-act="plan">${svg(IC.plan)}<span>Plan a route</span><small>A to B, your way</small></button>
+    <div class="mt-actions sp-find" role="toolbar" aria-label="Find">
       <button type="button" class="mt-act" data-act="day">${svg(IC.loop)}<span>Day ride</span><small>A loop from here</small></button>
       <button type="button" class="mt-act" data-act="trips">${svg(IC.trips)}<span>ADV routes</span><small>Known routes</small></button>
       <button type="button" class="mt-act" data-act="stops">${svg(IC.fuel)}<span>Fuel &amp; camp</span><small>Gas and camping</small></button>
+    </div>
+    <div class="mt-actions sp-plan" role="toolbar" aria-label="Adventure moto tools">
+      <button type="button" class="mt-act" data-act="plan">${svg(IC.plan)}<span>Plan a route</span><small>A to B, your way</small></button>
       <label class="mt-act mt-file" data-act="gpx">${svg(IC.file)}<span>Open a GPX or KML file</span><small>Your own line</small><input type="file" id="mtGpxIn" accept=".gpx,.kml,.kmz,.geojson,.json,application/gpx+xml" hidden></label>
     </div>
     <button type="button" class="mt-bike" id="mtBike"></button>
@@ -439,6 +441,7 @@ body:not(.sport-moto) .mt-flybar { display: none !important; }
     <div class="mt-card" id="mtNear" hidden></div>
     <p class="mt-note" id="mtZoomNote"></p>
     <div class="mt-row" id="mtDesk"><button type="button" class="mt-pill" id="mtRoutesBtn">${svg(IC.save, 16)}Saved routes</button><button type="button" class="mt-pill" id="mtLogBtn">${svg(IC.log, 16)}My adventure rides</button></div>
+    ${window.tfPartsHtml ? window.tfPartsHtml() : ""}${window.tfPhotosRow ? window.tfPhotosRow() : ""}
     <details class="mt-safe"><summary>A guide, not the law</summary>Road surfaces and grades come from OpenStreetMap and can be out of date: a road can wash out or be deactivated any day. Closures, parks and land rules come from the provinces' and Canada's open data and are simplified. Check posted signs, BC's resource road notices, Alberta's Public Land Use Zones, your province's off-highway vehicle rules, and ride to the conditions.</details>`;
   // Go to a place (place-search.js): a town, mountain, lake or region, and the map jumps there (alex 2026-10-26).
   if (window.tfPlaceSearch) pane.querySelector(".mt-actions").after(window.tfPlaceSearch.box({ placeholder: "Search or ask a question", label: "Go to a town, region or mountain, or ask in plain words" }));
@@ -2704,7 +2707,7 @@ ${route.line.map((p) => `<trkpt lat="${p[0].toFixed(6)}" lon="${p[1].toFixed(6)}
   function filledUp() { fill = { km: 0, at: Date.now() }; store.set("motoFill", fill); hint(`Tank full: about ${rangeOf(cur())} km to go. The ride bar counts it down.`); }
 
   // ---------- quick actions, views, layers ----------
-  pane.querySelector(".mt-actions").addEventListener("click", (e) => {
+  pane.querySelectorAll(".mt-actions").forEach((row) => row.addEventListener("click", (e) => {
     const b = e.target.closest("[data-act]"); if (!b) return;
     const act = b.dataset.act;
     if (act === "plan") { if (planning) setPlanning(false); else { setPlanning(true); if (route) renderRoute(); } }
@@ -2712,7 +2715,7 @@ ${route.line.map((p) => `<trkpt lat="${p[0].toFixed(6)}" lon="${p[1].toFixed(6)}
 
     else if (act === "trips") openTrips();
     else if (act === "day") { if (window.tfMotoDay && window.tfMotoDay.open) window.tfMotoDay.open(); else hint("Day ride is still loading: try again in a moment."); }
-  });
+  }));
   function renderStops(quiet) {
     const el = $("mtNear"), at = you ? [you.lat, you.lon] : (() => { const c = map.getCenter(); return [c.lat, c.lng]; })();
     const fold = quiet && el.querySelector(".mt-fold"), wasOpen = !!(fold && fold.open), top = el.scrollTop;   // a redraw on a GPS fix keeps Camping rules open

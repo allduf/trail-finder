@@ -87,7 +87,7 @@
       groupGear: new Set(["sat", "aid", "repair", "tent", "stove", "pot", "filter", "food", "trash", "booking", "fee", "pass", "cooler", "chairs", "trowel", "lantern"]),
       isOn: isHike,
       mount(card, btn) {
-        const pane = $("hikePane"), acts = pane && pane.querySelector(".hk-actions");
+        const pane = $("hikePane"), acts = pane && (pane.querySelector(".hk-actions.sp-plan") || pane.querySelector(".hk-actions"));   // Plan and tools
         if (!pane || !acts) return false;
         btn.className = "hk-act"; btn.dataset.act = "trip"; btn.id = "hkTripBtn";
         btn.innerHTML = `${H.svg('<path d="M3 20 12 4l9 16z"/><path d="M12 4v16M9 20l3-5 3 5"/>')}Trips`;

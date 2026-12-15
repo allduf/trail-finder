@@ -1,0 +1,7 @@
+Plan and tools ||| Planifier et outils
+Rules and guides ||| Règles et guides
+Snow and weather at the top of the hikes near here ||| Neige et météo au sommet des randonnées près d'ici
+Drag between an older and a newer satellite photo of this spot ||| Glissez entre une photo satellite plus ancienne et une plus récente de cet endroit
+Quick sets ||| Ensembles rapides
+Trails, grades and directions come from OpenStreetMap and local clubs and can be wrong or out of date. Loam and snow are estimates from weather models. Closures and land rules change often: check the club's or the land manager's own page before you ride. ||| Les sentiers, leurs niveaux et leurs sens viennent d'OpenStreetMap et des clubs locaux et peuvent être erronés ou périmés. Le loam et la neige sont des estimations de modèles météo. Les fermetures et les règles d'accès changent souvent : consultez la page du club ou du gestionnaire du territoire avant de rouler.
+Every sport page now has the same four parts: Today, Find, Plan and tools, then Rules and guides. Old vs new photos moved from Layers to Plan and tools. ||| Chaque page de sport a maintenant les mêmes quatre parties : Aujourd'hui, Trouver, Planifier et outils, puis Règles et guides. Anciennes vs nouvelles photos passe des Couches à Planifier et outils.
