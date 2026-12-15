@@ -2111,6 +2111,87 @@ async function sportRun(sport, dev) {
       await page.waitForFunction(() => { const o = document.getElementById("mdOut"); return o && o.textContent.trim() && !document.querySelector("#mdOut .md-wait"); }, null, { timeout: 60_000 });
     }, 1000);
     await page.evaluate(() => window.tfMotoDay && window.tfMotoDay.close());
+    // ADV video filming 2026-12-14 (live site): a 3 h Most dirt Day ride from Pavilion came back 3 h 56 min, 29% dirt,
+    // through Elephant Hills (closed to motor vehicles, its card said so), and from Squamish 3 h Most dirt gave the paved
+    // Sea to Sky Highway. With a stand-in route server: four out-and-back ideas from a start, north (2 h 30, 10% dirt),
+    // east (2 h 40, 60% dirt), south (crosses a motor vehicle closure, even after going around it) and west (3 h 55):
+    // only east and north may be listed, east first, every loop starting and ending at the start, none over 3 h.
+    await step(p, sport, "Day ride: no loop through a closure, none over the time asked, Most dirt lists the dirtiest first", async () => {
+      const r = await page.evaluate(async () => {
+        const t = window.tfMoto.trip, D = window.tfMotoDay;
+        const keep = { ptsOf: t.ptsOf, getJ: t.getJ, routeStyled: t.routeStyled, checkLoop: t.checkLoop, heightsOf: t.heightsOf, campsOf: t.campsOf, timesTo: t.timesTo };
+        const S = [57.5, -125.5], off = (dn, de) => [S[0] + dn / 111.2, S[1] + de / (111.2 * Math.cos((S[0] * Math.PI) / 180))];
+        const W = { N: off(40, 0), E: off(0, 40), Sx: off(-40, 0), Wx: off(0, -40) };
+        const name = { N: "Spring one", E: "Spring two", Sx: "Spring three", Wx: "Spring four" };
+        const how = { N: { h: 2.5, pct: 10 }, E: { h: 2.67, pct: 60 }, Sx: { h: 2.8, pct: 40, closed: 1 }, Wx: { h: 3.92, pct: 70 } };
+        const which = (locs) => Object.keys(W).find((k) => locs.some((p) => Math.abs(p[0] - W[k][0]) < 1e-6 && Math.abs(p[1] - W[k][1]) < 1e-6));
+        const asked = [];
+        try {
+          t.ptsOf = async (k) => (k === "hot" ? Object.keys(W).map((k2, i) => [W[k2][0], W[k2][1], name[k2], "", "t" + i]) : []);
+          t.campsOf = async () => [];
+          t.timesTo = async (S0, l) => l.map(() => null);   // no answer: the stops stay, sized from their distance
+          t.getJ = async (u) => { if (/moto-scenic/.test(u)) return { roads: [] }; if (/sight\.json/.test(u)) return { list: [] }; throw new Error("HTTP 503"); };
+          t.routeStyled = async (locs, st, excl) => {
+            const k = which(locs); asked.push({ k, st, first: locs[0], last: locs[locs.length - 1], excl: (excl || []).length });
+            if (!k) throw new Error("HTTP 400");
+            const side = [W[k][0] + (W[k][1] - S[1]) * 0.3, W[k][1] + (S[0] - W[k][0]) * 0.6];   // back another way: a loop, not an out and back
+            return { pts: locs, line: [locs[0], W[k], side, locs[locs.length - 1]], parts: [], km: how[k].h * 45, time: how[k].h * 3600, ferry: false, legAt: [[0, 4]], k };
+          };
+          t.checkLoop = async (rt) => ({ pct: how[rt.k].pct, longest: 0, closures: { items: how[rt.k].closed ? [{ type: "area", stop: true, label: "Motor vehicle closure", p: W[rt.k], atPoint: false }] : [], failed: [] } });
+          t.heightsOf = async () => [];
+          D.close();
+          D.open({ from: { ll: S, name: "Test start" } });
+          await new Promise((ok) => setTimeout(ok, 50));
+          document.querySelector('#mtDay [data-h="3"]').click();
+          document.querySelector('#mtDay [data-st="dirt"]').click();
+          document.querySelector("#mtDay [data-d=find]").click();
+          const t0 = Date.now();
+          for (;;) {
+            const rk = document.querySelector("#tfRisk [data-rk=ok]"); if (rk) rk.click();
+            const o = document.getElementById("mdOut");
+            if (o && o.querySelector(".md-loop") && !document.querySelector("#mtDay [data-d=find][disabled]")) break;
+            if (o && !o.querySelector(".md-wait") && /None of|didn't answer|No hot springs/.test(o.textContent)) break;
+            if (Date.now() - t0 > 45000) break;
+            await new Promise((ok) => setTimeout(ok, 200));
+          }
+          const cards = [...document.querySelectorAll("#mdOut .md-loop")].map((el) => ({ title: el.querySelector("h4").textContent.trim(), time: el.querySelector(".mt-stats b").textContent.trim(), closed: /Closed on this loop/.test(el.textContent) }));
+          return { cards, asked, text: (document.getElementById("mdOut") || {}).textContent || "" };
+        } finally { Object.assign(t, keep); D.close(); }
+      });
+      const titles = r.cards.map((c) => c.title).join(" | ");
+      if (!r.cards.length) throw new Error(`Day ride listed no loop: "${r.text.slice(0, 160)}"`);
+      if (r.cards.some((c) => /Spring three/.test(c.title) || c.closed)) throw new Error(`Day ride listed a loop through a motor vehicle closure: ${titles}`);
+      if (r.cards.some((c) => /Spring four/.test(c.title))) throw new Error(`Day ride listed a 3 h 55 loop for 3 h of riding: ${titles}`);
+      if (r.cards.length !== 2 || !/Spring two/.test(r.cards[0].title) || !/Spring one/.test(r.cards[1].title)) throw new Error(`Most dirt should list the 60% dirt loop, then the 10% one: ${titles}`);
+      if (!r.asked.some((a) => a.k === "Sx" && a.excl)) throw new Error("Day ride didn't try to go around the closure");
+      if (r.asked.some((a) => a.first[0] !== a.last[0] || a.first[1] !== a.last[1])) throw new Error("a Day ride loop doesn't end where it starts");
+      if (r.asked.some((a) => a.st !== "dirt")) throw new Error("Day ride asked the router for other roads than Most dirt");
+    }, 300);
+    // ADV video filming 2026-12-14: every route from Pavilion led with "Closed to motor vehicles: Elephant Hills", even on
+    // Highway 99, on December 14. That area is an "ATV and Electric Bicycle Hunting Closed Area", "Closed September 1 to
+    // December 10" (BC Motor Vehicle Prohibition Regulation, DataBC). BC closures are read by their type and dates.
+    await step(p, sport, "BC motor vehicle closures: by their type and dates (Elephant Hills is not a motorcycle closure on Dec 14)", async () => {
+      const r = await page.evaluate(() => {
+        const f = window.tfMoto.trip.mvprFor, d = (s) => new Date(s + "T12:00:00");
+        const eh = { t: "ATV and Electric Bicycle Hunting Closed Areas", d: "Closed September 1 to December 10" };
+        const mv = (dd) => ({ t: "Motor Vehicle Closed Areas", d: dd });
+        const out = (x, day) => { const m = f(x, d(day)); return m ? `${m.on ? "on" : "off"}${m.stop ? "+stop" : ""}` : "none"; };
+        return {
+          ehDec14: out(eh, "2026-12-14"), ehSep15: out(eh, "2026-09-15"),
+          year: out(mv("Closed Year Round"), "2026-12-14"), road: out(mv("Road Closure"), "2026-07-01"),
+          two: out(mv("Closed April 1 to June 30 and September 1 to February 28 (February 29 in a leap year)"), "2026-12-14"),
+          twoOff: out(mv("Closed April 1 to June 30 and September 1 to February 28 (February 29 in a leap year)"), "2026-07-15"),
+          seas: out(mv("Seasonal Closure Jan 1 to April 15"), "2027-02-01"), openIn: out(mv("Open December 1 to May 31"), "2027-01-10"),
+          openOut: out(mv("Open December 1 to May 31"), "2026-08-10"),
+          sled: out({ t: "Snowmobile Closed Areas", d: "Closed Year Round" }, "2026-12-14"),
+          huntMv: out({ t: "Motor Vehicle Hunting Closed Areas", d: "Closed September 1 to November 30" }, "2026-10-01"),
+          odd: out(mv("Closed when posted"), "2026-12-14"),
+        };
+      });
+      const want = { ehDec14: "off", ehSep15: "on", year: "on+stop", road: "on+stop", two: "on+stop", twoOff: "off", seas: "on+stop", openIn: "off", openOut: "on+stop", sled: "none", huntMv: "on", odd: "on+stop" };
+      const bad = Object.keys(want).filter((k) => r[k] !== want[k]);
+      if (bad.length) throw new Error(`closures read wrong: ${bad.map((k) => `${k} ${r[k]} (want ${want[k]})`).join(", ")}`);
+    }, 300);
   }
 
   // An old 511 file says so (pre-launch check 2026-12-10: the road events job reads nine provinces' 511 sites for Plan a
