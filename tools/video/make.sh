@@ -8,7 +8,8 @@ SPEC="$(realpath "$1")"; NAME="$(basename "$SPEC" .json)"
 OUT="$(realpath -m "${2:-out/video/$NAME}")"; mkdir -p "$OUT"
 PY="${PY:-python3}"   # a Python with chatterbox-tts, faster-whisper, scipy, numpy, pillow
 CHROME="${CHROME:-$(ls -d /opt/pw-browsers/chromium_headless_shell-*/chrome-headless-shell-linux64/chrome-headless-shell 2>/dev/null | tail -1)}"
-[ "${SKIP_FILM:-}" ] || node "$HERE/film.mjs" "$SPEC" "$OUT"
+# film.mjs exits 2 when something couldn't be filmed: carry on, so check.py lists every problem in check.md
+[ "${SKIP_FILM:-}" ] || node "$HERE/film.mjs" "$SPEC" "$OUT" || [ $? -eq 2 ]
 "$PY" "$HERE/voice.py" "$SPEC" "$OUT"
 "$PY" "$HERE/clip.py" "$SPEC" "$OUT"
 "$PY" "$HERE/plan.py" "$SPEC" "$OUT"

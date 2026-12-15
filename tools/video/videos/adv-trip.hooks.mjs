@@ -27,7 +27,7 @@ export async function setup({ ctx }) {
   road = { line, cum };
   await ctx.route(/\/rest\/v1\/rpc\/live_get/, (r) => r.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(rows()) }));
   await ctx.route(/\/rest\/v1\/rpc\/live_(put|stop)/, (r) => r.fulfill({ status: 200, contentType: "application/json", body: "true" }));
-  await ctx.addInitScript(() => { const st = window.setTimeout; window.setTimeout = (f, d, ...a) => st(f, d === 15000 || d === 30000 ? 300 : d, ...a); });   // group polls every 0.3 s while filming
+  await ctx.addInitScript(() => { const st = window.setTimeout; window.setTimeout = (f, d, ...a) => st(f, (d === 15000 || d === 30000) && /live\.js/.test(new Error().stack) ? 300 : d, ...a); });   // only the group ride's polls (live.js) run every 0.3 s while filming
 }
 
 export const actions = {

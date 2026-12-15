@@ -106,13 +106,14 @@ for ln in SPEC["lines"]:
             if r["dot"]: x, y, rad = (v * D for v in r["dot"]); box = (x - rad * 3, y - rad * 3, x + rad * 3, y + rad * 3)
             else: x, y, w, h = (v * D for v in r["rect"]); box = (x, y, x + w, y + h)
             end = n
+            at = lambda i: start.get(i, next((start[j] for j in sorted(start) if j > i), n))   # a frame left out: the next one kept
             for i in range(f0 + 1, b):
                 tp = TAPF.get(i)   # a finger landing inside the ring counts as a change too
-                if (tp and box[0] <= tp["x"] * D <= box[2] and box[1] <= tp["y"] * D <= box[3]) or changed(F[f0], F[i], box): end = start[i]; break
-            if r.get("until") in (fl.get("marks") or {}): end = min(end, start[fl["marks"][r["until"]]])
+                if (tp and box[0] <= tp["x"] * D <= box[2] and box[1] <= tp["y"] * D <= box[3]) or changed(F[f0], F[i], box): end = at(i); break
+            if r.get("until") in (fl.get("marks") or {}): end = min(end, at(fl["marks"][r["until"]]))
             if r.get("track"):   # a ring that follows something moving (a simulated rider): it stays for r.sec or the line
-                end = min(n, start[f0] + round((r.get("sec") or 99) * FPS))
-            ring = {"from": start[f0] + 9, "to": end - 6, "line": ln["id"]}
+                end = min(n, at(f0) + round((r.get("sec") or 99) * FPS))
+            ring = {"from": at(f0) + 9, "to": end - 6, "line": ln["id"]}
             if r.get("track"): ring["track"] = [[start[f] , x * D, y * D] for f, x, y in r["track"] if f in start]
             if r["dot"]: ring["dot"] = [v * D for v in r["dot"]]
             else: ring["rect"] = [v * D for v in r["rect"]]

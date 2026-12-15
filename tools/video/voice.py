@@ -21,11 +21,16 @@ SAY = SPEC.get("pronounce", {})
 def spoken(t):
     for a, b in SAY.items(): t = re.sub(r"\b%s\b" % re.escape(a), b, t)
     return t
-key = lambda t: hashlib.sha1(f"{t}|{REF}|v1".encode()).hexdigest()[:12]   # a given clip: see GIVEN below
+GIVEN = {l["id"]: l["voice"] for l in SPEC["lines"] if l.get("voice")}   # a clip recorded before (or alex's own voice)
+if SPEC.get("end", {}).get("voice"): GIVEN["end"] = SPEC["end"]["voice"]
+given = lambda n: os.path.join(os.path.dirname(os.path.abspath(sys.argv[1])), GIVEN[n])
+def key(t, n):   # a given clip counts by its file and when it was saved, so a new recording is picked up
+    g = f"{given(n)}|{os.path.getmtime(given(n))}" if n in GIVEN else REF
+    return hashlib.sha1(f"{t}|{g}|v1".encode()).hexdigest()[:12]
 def done(n, t):
     k = f"{OUT}/{n}.key"
     j = f"{OUT}/{n}.json"
-    return os.path.exists(f"{OUT}/{n}.wav") and os.path.exists(k) and open(k).read() == key(spoken(t)) and os.path.exists(j) and "words" in json.load(open(j))
+    return os.path.exists(f"{OUT}/{n}.wav") and os.path.exists(k) and open(k).read() == key(spoken(t), n) and os.path.exists(j) and "words" in json.load(open(j))
 todo = [(n, t) for n, t in lines if not done(n, t)]
 if not todo: print("voice: every line already done"); sys.exit()
 
@@ -33,7 +38,7 @@ import torch, torchaudio as ta, perth
 if perth.PerthImplicitWatermarker is None: perth.PerthImplicitWatermarker = perth.DummyWatermarker
 from chatterbox.tts import ChatterboxTTS
 from faster_whisper import WhisperModel
-tts = ChatterboxTTS.from_pretrained(device="cpu") if any(l[0] not in [x["id"] for x in SPEC["lines"] if x.get("voice")] for l in todo) else None; asr = WhisperModel("small.en", device="cpu", compute_type="int8")
+tts = ChatterboxTTS.from_pretrained(device="cpu") if any(l[0] not in GIVEN for l in todo) else None; asr = WhisperModel("small.en", device="cpu", compute_type="int8")
 US = {"color": "colour", "colors": "colours", "colored": "coloured", "center": "centre", "meters": "metres", "kilometers": "kilometres"}   # Whisper writes US spelling
 norm = lambda s: [US.get(w, w) for w in re.sub(r"[^a-z0-9 ]", "", s.lower().replace("-", " ")).split()]
 
@@ -63,13 +68,11 @@ def word_times(t, hw):
             at[i] = [a + (b - a) * 0 / gap, a + (b - a) / gap]
     return [[w, round(a, 3), round(b, 3)] for w, (a, b) in zip(shown, at)]
 
-GIVEN = {l["id"]: l["voice"] for l in SPEC["lines"] if l.get("voice")}   # a clip recorded before (or alex's own voice)
-if SPEC.get("end", {}).get("voice"): GIVEN["end"] = SPEC["end"]["voice"]
 for n, t in todo:
     text = spoken(t); best = None
     for k in range(1 if n in GIVEN else TAKES):
         if n in GIVEN:   # still listened to: the check needs to know it says the line
-            f = f"{OUT}/{n}_take0.wav"; subprocess.run(["ffmpeg", "-v", "error", "-y", "-i", os.path.join(os.path.dirname(os.path.abspath(sys.argv[1])), GIVEN[n]), f], check=True)
+            f = f"{OUT}/{n}_take0.wav"; subprocess.run(["ffmpeg", "-v", "error", "-y", "-i", given(n), f], check=True)
         else:
             torch.manual_seed(100 + k)
             w = tts.generate(text, audio_prompt_path=REF, exaggeration=0.7, cfg_weight=0.4)
@@ -82,7 +85,7 @@ for n, t in todo:
         print(f"{n} take {k}: {score:.3f} | {heard}", flush=True)
         if best is None or score > best[0]: best = (score, f, heard, hw)
         if score >= 0.97: break
-    os.replace(best[1], f"{OUT}/{n}.wav"); open(f"{OUT}/{n}.key", "w").write(key(text))
+    os.replace(best[1], f"{OUT}/{n}.wav"); open(f"{OUT}/{n}.key", "w").write(key(text, n))
     json.dump({"said": t, "heard": best[2], "score": round(best[0], 3), "words": word_times(t, best[3])}, open(f"{OUT}/{n}.json", "w"))
     for x in os.listdir(OUT):
         if x.startswith(n + "_take"): os.remove(f"{OUT}/{x}")

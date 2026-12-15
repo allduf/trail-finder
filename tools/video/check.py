@@ -66,7 +66,7 @@ for l in SPEC["lines"]:
 # 4. Lag: a frozen frame inside a movement, or one frame that jumps far more than those around it.
 fr = gray(0, TL["T"], None, 20).astype(np.float32); d = np.abs(np.diff(fr, axis=0)).mean(axis=(1, 2)); lag = []
 for i in range(2, len(d) - 2):
-    if d[i] < 0.05 and d[i - 1] > 0.6 and d[i + 1] > 0.6:   # inside a clear movement lag.append(f"frozen frame at {i / 60:.2f} s")
+    if d[i] < 0.05 and d[i - 1] > 0.6 and d[i + 1] > 0.6: lag.append(f"frozen frame at {i / 60:.2f} s")   # inside a clear movement
     if d[i] > 6 and d[i] > 2.5 * max(d[i - 2], d[i - 1], d[i + 1], d[i + 2]) + 1.5: lag.append(f"jump at {i / 60:.2f} s")
 for x in lag: fails.append("Lag: " + x)
 if not lag: oks.append("No lag: no frozen frame or jump")
@@ -104,8 +104,9 @@ if still[0] > 4.0: fails.append(f"{still[0]:.1f} s with no new picture, ring, zo
 else: oks.append(f"Something new on screen at least every {still[0]:.1f} s")
 
 # 8. Wording, and what the filming couldn't find.
-r = subprocess.run(["node", f"{ROOT}/scripts/wording-check.mjs", os.path.relpath(os.path.abspath(sys.argv[1]), ROOT)], capture_output=True, text=True, cwd=ROOT)
-mine = [l for l in (r.stdout + r.stderr).splitlines() if "tools/video" in l]
+me = os.path.relpath(os.path.abspath(sys.argv[1]), ROOT)
+r = subprocess.run(["node", f"{ROOT}/scripts/wording-check.mjs", me], capture_output=True, text=True, cwd=ROOT)
+mine = [l for l in (r.stdout + r.stderr).splitlines() if me in l]
 for l in mine: fails.append("Wording: " + l.strip())
 if not mine: oks.append("Wording check passed for the voice and captions")
 for p in TL.get("problems", []): fails.append("Filming: " + p)

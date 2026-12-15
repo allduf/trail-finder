@@ -150,8 +150,10 @@ const ACT = {
   async fly(a) {   // a fly-over in the 3D map, camera at one fixed height above sea level (alex 2026-12-15), even speed
     const fps = a.fps || 30, n = Math.round((a.sec || 6) * fps), alt = a.alt || 3000, pitch = a.pitch || 72;
     const path = smoothPath(a.fly), L = path.at(-1)[2], ahead = a.ahead || 1200;
-    const on = await ev(() => !!(window.tf3dGl && window.tf3dGl()));
-    if (on !== true) { await ev(() => document.getElementById("btn3d").click()); }
+    // Is 3D showing now? (tf3dGl() stays set after 3D closes, so look at the canvas itself.)
+    const on = await ev(() => { const g = window.tf3dGl && window.tf3dGl(); return !!(g && g.getCanvas().offsetParent !== null); });
+    const opened = on !== true;
+    if (opened) await ev(() => document.getElementById("btn3d").click());
     let ok = false;
     for (let i = 0; i < 40 && !ok; i++) { await sleep(1500); ok = (await ev(() => { const g = window.tf3dGl && window.tf3dGl(); return !!(g && g.loaded()); })) === true; }
     if (!ok) return problem("the 3D map didn't open for the fly-over");
@@ -163,15 +165,18 @@ const ACT = {
       const url = await ev(([lat, lon, alt, bearing, pitch]) => new Promise((res) => {
         const g = window.tf3dGl(), o = g.calculateCameraOptionsFromCameraLngLatAltRotation([lon, lat], alt, bearing, pitch);
         g.jumpTo(o);
-        const grab = () => g.once("render", () => { if (!g.areTilesLoaded() || g.isMoving()) return grab(), g.triggerRepaint(); res(g.getCanvas().toDataURL("image/jpeg", 0.95)); });
-        setTimeout(() => res(g.getCanvas().toDataURL("image/jpeg", 0.95)), 30000); grab(); g.triggerRepaint();
+        let late = 0;
+        const grab = () => g.once("render", () => { if (late) return; if (!g.areTilesLoaded() || g.isMoving()) return grab(), g.triggerRepaint(); clearTimeout(t); res(g.getCanvas().toDataURL("image/jpeg", 0.95)); });
+        const t = setTimeout(() => { late = 1; res({ late: g.getCanvas().toDataURL("image/jpeg", 0.95) }); }, 30000); grab(); g.triggerRepaint();
       }), [q[0], q[1], alt, bearing, pitch]);
-      if (typeof url !== "string") { problem("fly-over picture failed: " + JSON.stringify(url)); break; }
-      await snap(Buffer.from(url.split(",")[1], "base64"));
+      if (url && url.late) problem(`fly-over frame ${i}: the map was still loading after 30 s (frame may be soft)`);
+      const jpg = url && (url.late || url);
+      if (typeof jpg !== "string") { problem("fly-over picture failed: " + JSON.stringify(url)); break; }
+      await snap(Buffer.from(jpg.split(",")[1], "base64"));
       if (i % 10 === 0) console.log(`fly ${i}/${n}`);
     }
     LOG.moves.push({ from, to: LOG.frames.length, each: Math.round(60 / fps), full: true }); save();
-    if (a.close !== false) { await ev(() => document.getElementById("btn3d").click()); await sleep(3000); }
+    if (opened && a.close !== false) { await ev(() => document.getElementById("btn3d").click()); await sleep(3000); }
   },
   async call(a) {   // a step written for one video (its "hooks" file): a.call is its name
     const f = HOOKS.actions && HOOKS.actions[a.call];

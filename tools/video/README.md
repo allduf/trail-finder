@@ -15,6 +15,9 @@ writes the shot list (`videos/<name>.json`) and runs:
 | Edit | `remotion/` | Remotion draws each frame: pictures, captions, rings, the finger and the end card, in the app's own Inter font. `npm run studio` in `remotion/` opens a preview with a timeline. |
 | Check | `check.py` | Fails the video on: a shot with no voice, more than 2 s without voice, a voice line not said clearly, a ring still on while its picture changes, lag (frozen frame or jump), a soft frame, under 1080 wide or 60 fps, risky wording (`scripts/wording-check.mjs` reads the shot lists), or anything the filming couldn't find. |
 
+Remotion and React here are tools for making videos only: they are never shipped in the app or loaded by the
+website, so they come from npm with `remotion/package-lock.json` (pinned versions and hashes) instead of `vendor/`.
+
 ## Shot list
 
 ```jsonc
