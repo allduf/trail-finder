@@ -3664,6 +3664,12 @@ async function sportRun(sport, dev) {
     await page.route(/\/data\/glaciers\/index\.json(\?|$)/, (r) => r.fulfill({ contentType: "application/json", body: JSON.stringify({ v: 1, builtAt: new Date().toISOString(), squares: ["50_-123"], count: 1 }) }));
     await page.route(/\/data\/glaciers\/50_-123\.json(\?|$)/, (r) => r.fulfill({ contentType: "application/json", body: JSON.stringify(gl) }));
     await page.route(/\/data\/glaciers\/(?!index|50_-123)[^/]+\.json(\?|$)/, (r) => r.fulfill({ status: 404, body: "" }));
+    // Crevasse reports (alex 2026-12-15, by Mount Cayley: "if there is the gps location show it on the map"): one on the
+    // glacier, one 11 km off it (a spot off the outlines still names it), none near the "off" spot above.
+    const crv = { builtAt: new Date(Date.now() - 2 * 3600e3).toISOString(), from: "2025-10-01", reports: [
+      { id: "min:test-1", src: "min", lat: 50.235, lon: -122.545, date: "2025-10-30", title: "Test Icefield Tour", quote: "Slots still open, check your bridges!", url: "https://avalanche.ca/mountain-information-network/submissions/test-1" },
+      { id: "mcr:/reports/test-2", src: "mcr", lat: 50.40, lon: -122.55, date: "2026-12-09", title: "Test Col", quote: "Newly covered glacier crevasses on the approach.", url: "https://mountainconditions.ca/reports/test-2" }] };
+    await page.route(/\/data\/crevasse-reports\.json(\?|$)/, (r) => r.fulfill({ contentType: "application/json", body: JSON.stringify(crv) }));
     await step(p, sport, "Glaciers: This spot and a tour's card say crevasses possible, with the source", async () => {
       await page.waitForFunction(() => !!window.tfGlaciers, null, { timeout: 15000 });
       const r = await page.evaluate(async () => {
@@ -3692,6 +3698,43 @@ async function sportRun(sport, dev) {
       if (r.resort) throw new Error("a resort run on a glacier got the glacier line");
       if (!r.through) throw new Error("the glaciers' canvas takes taps (the layers under it can't be tapped)");
       if (/\b(safe|safer|safest)\b/i.test(r.on + r.lead)) throw new Error("the glacier lines use safe/safer/safest");
+    }, 300);
+    await step(p, sport, "Glaciers: reported crevasses show as pins with their report, and on This spot and a tour's card", async () => {
+      const r = await page.evaluate(async () => {
+        const G = window.tfGlaciers, S = window.tfSki, txt = (h) => new DOMParser().parseFromString(h, "text/html").body.textContent.replace(/\s+/g, " ");
+        G.reload();
+        await G.ensure(50.23, -122.55); await G.ensure(50.40, -122.55);
+        const on = txt(G.spotHtml(50.23, -122.55)), offOutline = txt(G.spotHtml(50.40, -122.55)), none = G.spotHtml(50.30, -122.55);
+        const mine = !document.getElementById("skRcTag"), tag = document.getElementById("skRcTag") || document.body.appendChild(Object.assign(document.createElement("div"), { id: "skRcTag" }));
+        window.dispatchEvent(new CustomEvent("tf:ski-select", { detail: { item: { type: "snowmobile", lines: [[[50.18, -122.545], [50.30, -122.545]]] } } }));
+        for (let i = 0; i < 50 && !document.getElementById("glLead"); i++) await new Promise((ok) => setTimeout(ok, 50));
+        const el = document.getElementById("glLead"), lead = el ? el.textContent.replace(/\s+/g, " ") : "", btn = !!(el && el.querySelector("button.gl-cr"));
+        if (mine) tag.remove(); if (el) el.remove();
+        // The pins, with the Glaciers switch on.
+        const was = S.layerOn; S.layerOn = (k) => k === "glacier" || was(k);
+        const map = window.tfLeaflet;
+        let pins = 0, box = "", boxOpen = false;
+        try {
+          map.setView([50.235, -122.545], 12, { animate: false });
+          window.dispatchEvent(new Event("tf:ski-layers"));
+          for (let i = 0; i < 60 && !pins; i++) { await new Promise((ok) => setTimeout(ok, 100)); pins = 0; map.eachLayer((l) => { if (l.options && l.options.pin3d && l.options.pin3d.i === "crevasse") pins++; }); }
+          let pin = null; map.eachLayer((l) => { if (!pin && l.options && l.options.pin3d && l.options.pin3d.i === "crevasse") pin = l; });
+          if (pin) pin.fire("click");
+          const d = document.querySelector("dialog.gl-dlg");
+          boxOpen = !!(d && d.open); box = d ? d.textContent.replace(/\s+/g, " ") : "";
+          if (d && d.open) d.close();
+        } finally { S.layerOn = was; window.dispatchEvent(new Event("tf:ski-layers")); }
+        return { on, offOutline, none, lead, btn, pins, box, boxOpen };
+      });
+      if (!/Crevasse reports within 2 km: 1\./.test(r.on) || !/Test Icefield Tour/.test(r.on) || !/Oct 30, 2025/.test(r.on)) throw new Error(`This spot on the glacier doesn't name the crevasse report: ${r.on.slice(0, 300)}`);
+      if (!/Crevasses reported nearby/.test(r.offOutline) || !/Test Col/.test(r.offOutline)) throw new Error(`This spot off the outlines doesn't name the crevasse report by it: ${r.offOutline.slice(0, 300)}`);
+      if (r.none) throw new Error("This spot with no glacier and no report near still shows a glacier line");
+      if (!/Goes onto a glacier/.test(r.lead) || !/Crevasse reports within 500 m: 1\./.test(r.lead) || !r.btn) throw new Error(`a snowmobile trail by a crevasse report leads with: "${r.lead}"`);
+      if (r.pins !== 1) throw new Error(`${r.pins} crevasse report pins in view (1 expected)`);
+      if (!r.boxOpen || !/Slots still open, check your bridges!/.test(r.box) || !/Oct 30, 2025/.test(r.box) || !/Avalanche Canada riders' report/.test(r.box) || !/Report list updated 2 h ago/.test(r.box) || !/Full report/.test(r.box))
+        throw new Error(`a tap on the crevasse pin shows: ${r.box.slice(0, 400)}`);
+      if (/\b(undefined|NaN|null)\b/.test(r.on + r.offOutline + r.lead + r.box)) throw new Error("a raw value shows on a crevasse report");
+      if (/\b(safe|safer|safest)\b/i.test(r.on + r.offOutline + r.lead + r.box)) throw new Error("the crevasse reports use safe/safer/safest");
     }, 300);
   }
 

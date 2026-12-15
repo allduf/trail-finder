@@ -22,6 +22,8 @@
     // Skiing's Nordic and Snowmobile buttons, so the four Skiing buttons are all line drawings (2026-11-08).
     nordic: '<circle cx="13.5" cy="4" r="1.6"/><path d="M13 7.5 10.5 13l3 2-1.5 4.5M10.5 13 7 16.5M13 7.5l3 3 3-1M5 9.5l-1.5 9.5M19 9.5 18 19M2 20.5h11M14 20.5h8"/>',
     sled: '<path d="M2 19.5h14.5c2 0 3.5-1 4.5-2.5"/><path d="M4 16.5h13.5l3-3h-6L13 10H8.5L6 13.5H4z"/><path d="M13 10l1.5-3.5H18M7 19.5v-3M15 19.5v-3"/>',
+    // A crevasse seen from the side: the glacier's surface and the crack going down (glaciers.js crevasse reports, 2026-12-15).
+    crevasse: '<path d="M2 7h6.5L12 20l3.5-13H22"/><path d="M4 11.5h2.5M17.5 11.5H20"/>',
     boot: '<path d="M7 3h5v8l6 3c1.5.7 2 1.8 2 3v2H4V3z"/><path d="M4 19h16M7 7h3M7 11h4"/>',
     sparkle: '<path d="M10 3l1.8 5.2L17 10l-5.2 1.8L10 17l-1.8-5.2L3 10l5.2-1.8z"/><path d="M18 15l.8 2.2L21 18l-2.2.8L18 21l-.8-2.2L15 18l2.2-.8z"/>',
     target: '<circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="3"/>',
