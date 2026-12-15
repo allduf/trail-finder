@@ -458,10 +458,13 @@ const tapMarker = (title) => jsq(`(() => { let hit = null; window.tfLeaflet.each
   // 2. Skiing, Snowmobile.
   await ptap("#tabbar [data-nav=ski]", 2500, "ski_tab"); mark("ski_tab"); await hold(2);
   await scrollToEl("#skViews", 120, 12); await rectMark("sled_btn", viewBtn("sled"));
-  await ptap(viewBtn("sled"), 6000, "sled"); mark("sled_pressed"); await hold(3);
+  await ptap(viewBtn("sled"), 6000, "sled"); mark("sled_pressed");
+  { const t0 = T(); let ok = false; for (let i = 0; i < 24 && !(ok = (await jsq("1", null)) === 1); i++) await sleep(5000); log(`page answered after the Snowmobile tap: ${ok} in ${Math.round((T() - t0) / 1000)} s`); }
+  await hold(3);
   await ptap("#tabbar [data-nav=map]", 6000, "map_tab"); mark("sled_on"); await hold(6);
   // 3. PARK: the club's staging pin and its card (where to park, the booth).
   await move("to_club", { v: "CLUBV", lat: CLUB[0], lon: CLUB[1], zoom: 14.2, bearing: -10 }, 24); await hold(3, 500);
+  for (let i = 0; i < 24 && (await jsq("1", null)) !== 1; i++) await sleep(5000);
   await centerTap("club"); log("club tap: " + (await tapClub()));
   await sleep(4000); await snap(); mark("club_card"); await hold(8);
   await rectMark("park", "#sb-pmsc .sb-area");
