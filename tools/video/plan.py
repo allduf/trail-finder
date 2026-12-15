@@ -75,6 +75,10 @@ for ln in SPEC["lines"]:
             if i in TAPF: dur = 24
             if i - 1 in TAPF: dur = max(dur, 18)
             plan.append([i, max(dur, fi), fi])
+        # A picture that only slid up or down from the one before (the app moved its sheet or list by itself) cuts
+        # straight to it: a dissolve would show both at once and look blurry (alex 2026-12-15).
+        for q, pp in zip(plan, plan[1:]):
+            if pp[2] and pp[0] not in MOVE and scrolled(F[q[0]], F[pp[0]]): pp[2] = 0
         # More film than words would leave a silent stretch: tighten step by step until the film fits the voice
         # (+0.8 s): quicker steps, shorter finger holds, shorter fades, then frames that show nothing new left out.
         fit = need + round(0.8 * FPS); total = lambda: sum(p[1] for p in plan)
@@ -88,6 +92,9 @@ for ln in SPEC["lines"]:
         if total() > fit:
             for p in plan:
                 if p[2] == 7: p[2] = 5; p[1] = max(p[1] if p[1] != 7 else 5, 5)
+        if total() > fit:   # scrolls twice as quick (each picture still sharp)
+            for pp in plan:
+                if pp[0] in MOVE and MOVE[pp[0]].get("scroll"): pp[1] = 1
         if total() > fit:   # leave out pictures identical to the one before (waits while something loaded)
             keep = [plan[0]] + [p for q, p in zip(plan, plan[1:]) if p[0] in TAPF or q[0] in TAPF or p[0] in MOVE or (fl.get("marks") or {}).get("hold") == p[0] or changed(F[q[0]], F[p[0]]) or any(r["f"] == p[0] for r in FILM["rings"])]
             while total() > fit and len(keep) < len(plan):
@@ -148,7 +155,12 @@ def ring_box(r):   # the rows a ring covers, all the way along its path when it 
     else: x, y, rad = r["dot"]; y0, y1 = y - rad - 40, y + rad + 40
     for f, tx, ty in r.get("track") or []: y0, y1 = min(y0, ty - (y - y0)), max(y1, ty + (y1 - y))
     return (y0, y1)
-def covered(a, b, y0, y1): return any(r["from"] < b and r["to"] > a and ring_box(r)[0] < y1 and ring_box(r)[1] > y0 for r in rings)
+def ring_rows(r, a, b):   # rows a ring covers between frames a and b (a moving ring only where it is then)
+    y0, y1 = ring_box({**r, "track": None})
+    tr = [t for t in r.get("track") or [] if a - 30 <= t[0] <= b + 30]
+    if not tr: return (y0, y1)
+    cy = (y0 + y1) / 2; return (min(t[2] for t in tr) - (cy - y0), max(t[2] for t in tr) + (y1 - cy))
+def covered(a, b, y0, y1): return any(r["from"] < b and r["to"] > a and ring_rows(r, a, b)[0] < y1 and ring_rows(r, a, b)[1] > y0 for r in rings)
 K = W / 1080
 for c in caps:
     c["y"] = 200 * K
