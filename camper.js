@@ -108,7 +108,7 @@ dialog.cv-dlg .cv-small { font-size: .78rem; color: var(--muted); }
       if (!b.intersects(L.latLngBounds(c.ll))) continue;
       const ln = L.polyline(c.ll, { renderer, color: "#e03131", weight: z >= 11 ? 4 : 3, opacity: 0.9, dashArray: "6 5" });
       ln.bindTooltip(`Closed in winter${c.n ? `: ${esc(c.n)}` : ""}`, { sticky: true });
-      ln.on("click", (e) => { L.DomEvent.stopPropagation(e); openRoad(c); });
+      ln.on("click", (e) => { L.DomEvent.stopPropagation(e); openRoad(c, e.latlng); });
       layer.addLayer(ln);
     }
     for (const p of points) {
@@ -151,6 +151,8 @@ dialog.cv-dlg .cv-small { font-size: .78rem; color: var(--muted); }
     if (jp) jp.onclick = (e) => { e.preventDefault(); dlg.close(); window.tfJapanese.open(); };
     if (!dlg.open) dlg.showModal();
   }
+  // JMA's warnings for the town a stop or road is in (japan-snow.js, guarded: it loads with Skiing's extras).
+  const townWarn = (lat, lon) => { const el = dlg.querySelector("[data-jp-town]"); try { if (el && window.tfJpAlerts && window.tfJpAlerts.town) window.tfJpAlerts.town(lat, lon, el); } catch {} };
   function open(p) {
     selected = p; draw();
     const k = KIND[p.c], t = p.t || {}, ll = `${p.lat},${p.lon}`;
@@ -180,15 +182,19 @@ dialog.cv-dlg .cv-small { font-size: .78rem; color: var(--muted); }
         ${window.tfJapanese ? `<a href="#" data-jp="1">🗣 Japanese help</a>` : ""}
         ${t["name:ja"] || /[\u3040-\u30ff\u4e00-\u9fff]/.test(p.n || "") ? `<a href="${window.tfJapanese ? window.tfJapanese.url(t["name:ja"] || p.n) : "#"}" target="_blank" rel="noopener">Translate the name ↗</a>` : ""}
       </div>
+      <div data-jp-town></div>
       ${ferries}
       <p class="cv-small">From OpenStreetMap, updated weekly. Hours and winter closing change: check before you count on it.</p>`);
+    townWarn(p.lat, p.lon);
   }
-  function openRoad(c) {
+  function openRoad(c, at) {
     show(`<h2>${esc(c.n || "Road")}${c.ref && c.ref !== c.n ? ` (${esc(c.ref)})` : ""}</h2>
       <div class="cv-sub" style="--c:#e03131"><i></i>Closed in winter</div>
       <p>Mapped as closed to cars in winter.</p>
       ${c.why ? `<p class="cv-small">As mapped: ${esc(c.why)}</p>` : ""}
-      <p class="cv-small">From OpenStreetMap. Not every winter closure is mapped: mountain passes like this are often shut from about November to late April or May. Today's closures: the road authority, JARTIC (jartic.or.jp) or, in Hokkaido, Hokkaido's road information (info-road.hdb.hkd.mlit.go.jp).</p>`);
+      <p class="cv-small">From OpenStreetMap. Not every winter closure is mapped: mountain passes like this are often shut from about November to late April or May. Today's closures: the road authority, JARTIC (jartic.or.jp) or, in Hokkaido, Hokkaido's road information (info-road.hdb.hkd.mlit.go.jp).</p>
+      <div data-jp-town></div>`);
+    if (at) townWarn(at.lat, at.lng);
   }
 
   // ---------- the map key ----------
@@ -209,7 +215,7 @@ dialog.cv-dlg .cv-small { font-size: .78rem; color: var(--muted); }
     if (!(box[2] > 24 && box[0] < 46.5 && box[3] > 122 && box[1] < 146.5)) return { data: [], tiles: [] };
     const d = await loadIdx();
     const keys = Object.entries((d && d.tiles) || {}).filter(([, t]) => t.box[0] <= box[2] && t.box[2] >= box[0] && t.box[1] <= box[3] && t.box[3] >= box[1]).map(([k]) => k);
-    return { data: ["jp/c/index", ...keys.map((k) => "jp/c/" + k)].map((n) => new URL(`${n}.json`, location.href).href), tiles: [] };
+    return { data: ["jp/c/index", ...keys.map((k) => "jp/c/" + k), "data/jma-towns"].map((n) => new URL(`${n}.json`, location.href).href), tiles: [] };
   };
   sync();
 })();
