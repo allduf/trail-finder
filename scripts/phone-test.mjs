@@ -2072,6 +2072,46 @@ async function sportRun(sport, dev) {
     // M9 (Fable Hunting bug hunt pass 2; alex 2026-12-15 "Yes, lead with the rule"): in an Alberta provincial park or
     // recreation area the card showed a green "In season today" and "Plan a hunting trip here" above a rule saying
     // hunting isn't allowed in most of them. They lead with "Hunting closed or limited here" and its source.
+    // Saskatchewan was the one province whose zones showed with no seasons at all (alex 2026-12-15: "add it"). Its seasons
+    // are typed in from the Hunters' Guide (scripts/hunting-sk.mjs), per wildlife management zone, and the card shows them
+    // with their source. The page reads a stand-in seasons-sk.json built from the script itself, so the step doesn't wait
+    // on the monthly data build.
+    await step(p, sport, "Saskatchewan seasons show on the card, with their source", async () => {
+      const { SK_ROWS, SK_ZONES, Z, skSeasons } = await import("./hunting-sk.mjs");
+      const DATES = /^(?:[A-Z][a-z]{2,4} \d{1,2} - [A-Z][a-z]{2,4} \d{1,2})(?:, [A-Z][a-z]{2,4} \d{1,2} - [A-Z][a-z]{2,4} \d{1,2})*$/;
+      const bad = SK_ROWS.filter((r) => !(DATES.test(r[3]) || r[3] === "Closed") || !r[4].length);
+      if (bad.length) throw new Error(`hand rows with dates the app can't read: ${bad.map((r) => `${r[0]} "${r[3]}"`).join(", ")}`);
+      // The guide's own example: "WMZ 1-10 includes zones 1, 2E, 2W, 3, 4, 5, 6, 7E, 7W, 8, 9 and 10".
+      if (Z("1-10").join() !== "1,2E,2W,3,4,5,6,7E,7W,8,9,10") throw new Error(`"WMZs 1-10" reads as ${Z("1-10").join()}`);
+      const file = skSeasons(), of = (id) => (file.wmu[id] || []).map((i) => file.rows[i]), has = (id, sp) => of(id).some((r) => r[0] === sp);
+      const none = SK_ZONES.filter((id) => !of(id).length);
+      if (none.length) throw new Error(`zones with no seasons: ${none.join(", ")}`);
+      if (has("3", "Moose") || has("7W", "Moose")) throw new Error("zones 3 and 7W got a moose season (the guide lists none)");
+      if (has("14E", "Mule deer") || !has("15", "Mule deer")) throw new Error("mule deer: none in 14E, archery and draw in 15");
+      if (of("PWMZ").filter((r) => /grouse|geese|Ducks|Game birds/.test(r[0])).map((r) => r[3]).join() !== "Closed") throw new Error("the Prince Albert zone is closed to game bird hunting");
+      if (of("47").filter((r) => r[0] === "Elk" && !/draw/.test(r[1])).some((r) => !/north of Highway 3/.test(r[2]))) throw new Error("zone 47's elk season is only north of Highway 3");
+      // The zones the map has are the zones the rows are typed for (a renumbered zone would lose its seasons).
+      const map = await fetch(SITE + "data/hunting/zones-sk.json").then((r) => (r.ok ? r.json() : null), () => null);
+      if (map && map.zones) { const lost = map.zones.map((z) => z.id).filter((id) => !SK_ZONES.includes(id)); if (lost.length) throw new Error(`zones on the map with no typed seasons: ${lost.join(", ")}`); }
+      const pg = await huntPage();
+      await pg.route("**/data/hunting/seasons-sk.json*", (rt) => rt.fulfill({ contentType: "application/json", body: JSON.stringify({ updated: "2026-12-15T12:00:00.000Z", ...file }) }));
+      await pg.clock.setFixedTime(new Date("2026-11-25T18:00:00Z"));
+      let r, t;
+      try {
+        await huntOpen(pg);
+        t = await pg.evaluate(async () => (await window.tfHunt.trip.seasonsAt(50.95, -107.15)).concat(await window.tfHunt.trip.seasonsAt(52.13, -106.67)).filter((u) => u.p === "sk"));
+        await pg.evaluate(() => window.tfHunt.spot(50.95, -107.15));   // farmland north of Lake Diefenbaker
+        await huntCard(pg); await wait(1200);
+        r = await pg.evaluate(() => { const sp = document.getElementById("hnSpot"), f = sp.querySelector(".hn-seasons");
+          return { fold: f ? f.textContent.replace(/\s+/g, " ") : "", chip: ([...sp.querySelectorAll(".hn-chip")].find((c) => /season/i.test(c.textContent)) || {}).textContent || "" }; });
+      } finally { await pg.close().catch(() => {}); }
+      if (!t.length || !t[0].rows || !/Saskatchewan Hunters' Guide/.test(t[0].src)) throw new Error(`the trip planner has no Saskatchewan seasons (${JSON.stringify(t).slice(0, 100)})`);
+      if (!t.some((u) => /Saskatoon WMZ/.test(u.label))) throw new Error(`Saskatoon's zone reads "${t.map((u) => u.label).join(" / ")}"`);
+      if (!/^Seasons in WMZ \d+[EW]?: \d+ in season today/.test(r.fold)) throw new Error(`the card's seasons read "${r.fold.slice(0, 70)}"`);
+      if (!/White-tailed deer.*In season · Rifle: one buck, Nov 20 - Nov 30/.test(r.fold)) throw new Error("on Nov 25 the rifle white-tailed deer season doesn't show as in season");
+      if (!/Typed in from the Saskatchewan Hunters' Guide 2026-27, for Saskatchewan residents/.test(r.fold) || !/List: file built/.test(r.fold)) throw new Error("the seasons don't name their source and its date");
+      if (!/In season today: .*White-tailed deer/.test(r.chip) || /Moose/.test(r.chip)) throw new Error(`the chip reads "${r.chip}"`);
+    }, 100);
     await step(p, sport, "Alberta parks and recreation areas lead with the hunting rule", async () => {
       const pg = await huntPage();
       const out = [];

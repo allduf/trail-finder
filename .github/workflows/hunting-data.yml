@@ -12,6 +12,7 @@ on:
     paths:
       - scripts/build-hunting.mjs
       - scripts/hunting-canada.mjs
+      - scripts/hunting-sk.mjs
       - .github/workflows/hunting-data.yml
 
 permissions:

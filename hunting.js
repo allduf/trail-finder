@@ -95,7 +95,7 @@
     consarea: { label: "Conservation area", color: C.vary, rule: "Conservation authority land: hunting only where the authority allows it, often with a permit." },
     wild: { label: "Wilderness area", color: C.open, rule: "Hunting is usually allowed in season in wilderness areas and biodiversity reserves (vehicles only on open roads)." },
     pasture: { label: "Provincial pasture (Saskatchewan)", color: C.vary, rule: "Grazing land: ask the pasture manager before you hunt." },
-    rcgp: { label: "Road corridor game preserve (Saskatchewan)", color: C.vary, rule: "Big game hunting is limited along this road: check the Saskatchewan Hunters' and Trappers' Guide." },
+    rcgp: { label: "Road corridor game preserve (Saskatchewan)", color: C.vary, rule: "Big game hunting is limited along this road: check the Saskatchewan Hunters' Guide." },
   };
   // The same kind of place reads differently outside BC and Alberta.
   const RULE_PV = {
@@ -139,7 +139,7 @@
     qc: { box: [44.9, -79.8, 62.7, -57.1], name: "Quebec", unit: "Zone", zones: 1, regs: QC_REGS, regsName: "Québec.ca: chasse sportive" },
     on: { box: [41.6, -95.2, 56.9, -74.3], name: "Ontario", unit: "WMU", zones: 1, regs: "https://www.ontario.ca/document/ontario-hunting-regulations-summary", regsName: "Ontario Hunting Regulations Summary" },
     mb: { box: [48.9, -102.1, 60.1, -88.9], name: "Manitoba", unit: "GHA", zones: 1, regs: "https://www.gov.mb.ca/nrnd/fish-wildlife/hunting/guide.html", regsName: "Manitoba Hunting Guide" },
-    sk: { box: [48.9, -110.1, 60.1, -101.3], name: "Saskatchewan", unit: "WMZ", zones: 1, regs: "https://www.saskatchewan.ca/hunting", regsName: "Saskatchewan Hunters' and Trappers' Guide" },
+    sk: { box: [48.9, -110.1, 60.1, -101.3], name: "Saskatchewan", unit: "WMZ", zones: 1, regs: "https://www.saskatchewan.ca/hunting", regsName: "Saskatchewan Hunters' Guide" },
     nb: { box: [44.5, -69.1, 48.1, -63.7], name: "New Brunswick", unit: "WMZ", zones: 1, regs: "https://www2.gnb.ca/content/gnb/en/services/services_renderer.201244.Hunting_and_Trapping_Guide.html", regsName: "New Brunswick Hunting and Trapping Guide" },
     ns: { box: [43.3, -66.5, 47.1, -59.6], name: "Nova Scotia", unit: "Deer zone", zones: 1, regs: "https://novascotia.ca/natr/hunt/", regsName: "Nova Scotia Hunting and Trapping Guide" },
     pe: { box: [45.9, -64.5, 47.1, -61.9], name: "Prince Edward Island", unit: "", regs: "https://www.princeedwardisland.ca/en/topic/hunting-angling-and-trapping", regsName: "PEI Hunting Summary" },
@@ -149,6 +149,7 @@
     nu: { box: [51.6, -121.1, 83.2, -61.1], name: "Nunavut", unit: "", regs: "https://www.gov.nu.ca/en/environment-and-wildlife/wildlife-regulations", regsName: "Nunavut Hunting Regulations" },
   };
   // A zone's name: short on the map ("WMU 65"), long in the spot card ("Ontario WMU 65").
+  const SK_CITY = { SWMZ: "Saskatoon", RWMZ: "Regina/Moose Jaw", PWMZ: "Prince Albert" };
   const zoneName = (u, long) => {
     if (u.p === "ab") return `${long ? "Alberta " : ""}WMU ${u.id}`;
     if (u.p === "bc") return long ? `BC MU ${u.id}` : u.id;
@@ -156,6 +157,8 @@
     // Quebec on the map: the official short code ("27O" = 27 ouest, "8N" = 8 nord), the full name under it zoomed in
     if (u.p === "qc" && !long) return String(u.id).replace(/^0/, "").replace(/(Z|I|MR|SB)$/, "");
     if (u.p === "on" && !long) return u.id;   // southern Ontario's WMUs are small: the number alone, like BC's
+    // Saskatchewan's three city zones have names, not numbers ("WMZ SWMZ" read as a code).
+    if (u.p === "sk" && SK_CITY[u.id]) return `${SK_CITY[u.id]} WMZ`;
     return `${long ? `${pv.name} ` : ""}${long ? pv.unit.toLowerCase().replace(/^(wmu|gha|wmz|gma|gms)$/, (m) => m.toUpperCase()) : pv.unit} ${id}`.replace(/^ +/, "");
   };
   const zoneSub = (u) => (u.p === "ab" || u.p === "nl" ? u.n : u.p === "bc" ? u.zn : u.p === "qc" ? `Zone ${u.n}` : "") || "";
@@ -1574,13 +1577,14 @@ body.sport-hunt .leaflet-container .leaflet-control-attribution:not(.open) { max
     return `<details class="hn-seasons" data-zl="${esc(label)}"><summary>Seasons in ${esc(label)}: ${now.length ? `<span class="hn-open">${now.length} in season today</span>` : "none in season today"}</summary>
       <ul class="hn-list">${list}</ul>${note}</details>`;
   }
-  const seasonFoot = (u, link, sf) => sf ? `${u.p === "nl" ? "Read by the app from" : "Typed in from"} the <a href="${esc(link)}" target="_blank" rel="noopener">${esc(sf.src)}</a>. ${u.p === "yt" ? " Bag limits are for the whole Yukon, not per subzone. † part of the subzone only." : ""} Licences, tags and the exact rules are in the summary: always check it before you hunt.`
+  const seasonFoot = (u, link, sf) => u.p === "sk" && sf ? `Typed in from the <a href="${esc(link)}" target="_blank" rel="noopener">${esc(sf.src)}</a>, for Saskatchewan residents (Canadian residents and non-residents have other seasons, some only with an outfitter). In provincial parks and recreation sites, only the ones the guide lists have seasons, and September seasons start there on Sept 10 or later. Licences, seals and the exact rules are in the guide: always check it before you hunt.`
+    : sf ? `${u.p === "nl" ? "Read by the app from" : "Typed in from"} the <a href="${esc(link)}" target="_blank" rel="noopener">${esc(sf.src)}</a>. ${u.p === "yt" ? " Bag limits are for the whole Yukon, not per subzone. † part of the subzone only." : ""} Licences, tags and the exact rules are in the summary: always check it before you hunt.`
     : u.p === "ab" ? `Read by the app from the Alberta Guide to Hunting Regulations. “Special licence (draw)” seasons need a drawn licence. † has a footnote: always check <a href="${link}" target="_blank" rel="noopener">the guide</a> before you hunt.`
     : u.p === "bc" ? `General open seasons, read by the app from the BC Hunting and Trapping Regulations Synopsis (limited entry hunts are listed below). † has footnotes or applies to part of the unit only: always check <a href="${link}" target="_blank" rel="noopener">the region's synopsis</a> before you hunt.`
     : u.p === "qc" ? `Read by the app from the hunting periods on <a href="${link}" target="_blank" rel="noopener">Québec.ca</a> (this year's dates). † applies to part of the zone only or has an exception, and ZEC seasons can differ: always check the official periods and your zone's map before you hunt.`
     : `Resident seasons, read by the app from the <a href="${link}" target="_blank" rel="noopener">Ontario Hunting Regulations Summary</a>. † applies to part of the WMU only: always check the summary (and your tags) before you hunt.`;
   // Quebec: a zone part reads the whole zone's rows and its own ("8", "8 nord"; "19 sud" for 19 sud-est...).
-  const EAST = ["nb", "ns", "nl", "yt"];   // season tables like Ontario's: seasons-nb.json, seasons-ns.json, seasons-nl.json, seasons-yt.json
+  const EAST = ["nb", "ns", "nl", "yt", "sk"];   // season tables like Ontario's: seasons-nb.json, seasons-ns.json, seasons-nl.json, seasons-yt.json, seasons-sk.json
   const qcKeys = (u) => { const k = [u.no]; if (u.part) { k.push(`${u.no} ${u.part}`); if (/^sud-/.test(u.part)) k.push(`${u.no} sud`); if (u.isl) k.push(`${u.no} ${u.part} île`); if (u.sp) k.push(`${u.no} ${u.part} ${u.sp}`); } return k; };
   // seasons-yt.json lists each row once (rows) and each subzone its row numbers, negative for part of the subzone only.
   const ytRows = (j) => {
