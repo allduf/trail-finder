@@ -409,6 +409,10 @@ final class TrailMapScreen: UIViewController, MLNMapViewDelegate, UIGestureRecog
                 // Film branch only (never merged): a camera at one height above sea level, looking at a sea-level centre,
                 // no animation, so a fly-over stays level whatever the ground below does.
                 map.isCenterClampedToGround = false
+                // The centre sent is a sea-level point far ahead: keep full detail over a wider ring round it, so the
+                // ground near the camera isn't drawn coarse (snowmobile film thread fix, fad965a).
+                map.tileLodMinRadius = 10
+                map.tileLodScale = 1.0
                 map.setCamera(MLNMapCamera(lookingAtCenter: to, altitude: alt, pitch: CGFloat(p), heading: dir), animated: false)
                 return
             }
