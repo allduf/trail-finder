@@ -31,7 +31,7 @@ def thumb(path, box=None):   # small grey picture, to tell when the screen (or a
     return _th[k]
 changed = lambda a, b, box=None: np.abs(thumb(a, box) - thumb(b, box)).mean() > (6 if box else 4)
 
-shots, taps, rings, caps, vo, lines_t, problems = [], [], [], [], [], [], list(FILM.get("problems", []))
+shots, taps, rings, caps, vo, lines_t, zooms, problems = [], [], [], [], [], [], [], list(FILM.get("problems", []))
 n = 0   # frames so far
 def shot(src, dur, fade=0):
     global n
@@ -54,8 +54,11 @@ for ln in SPEC["lines"]:
         TAPF = {t["f"]: t for t in FILM["taps"] if a <= t["f"] < b}
         # How long each filmed frame shows. A frame after a big change fades in over 7 frames instead of popping;
         # a tap holds 0.4 s while the finger lands, and the next frame 0.3 s while it lifts.
+        MOVE = {i: m for m in FILM.get("moves", []) for i in range(m["from"], m["to"])}
         plan = []
         for i in range(a, b):
+            if i in MOVE and i != a:   # a smooth camera move: even steps, each dissolving into the next
+                e = MOVE[i]["each"]; plan.append([i, e, e]); continue
             big = i > a and changed(F[i - 1], F[i])
             dur, fi = rep, (fade if i == a else (7 if big else rep))
             if i in TAPF: dur = 24
@@ -63,7 +66,7 @@ for ln in SPEC["lines"]:
             plan.append([i, max(dur, fi), fi])
         if sum(p[1] for p in plan) > need + 1.5 * FPS and rep > 1:   # more film than words: play it quicker
             for p in plan:
-                if p[1] == rep: p[1] = p[2] = 1
+                if p[1] == rep and p[0] not in MOVE: p[1] = p[2] = 1
         extra = max(0, need - sum(p[1] for p in plan))
         hm = (fl.get("marks") or {}).get("hold")
         hold_i = hm if hm is not None and a <= hm < b else b - 1
@@ -71,7 +74,10 @@ for ln in SPEC["lines"]:
         for i, dur, fi in plan:
             if i == hold_i: dur += extra   # hold the picture while the voice finishes
             start[i] = n
-            if i in TAPF: taps.append({"x": TAPF[i]["x"] * D, "y": TAPF[i]["y"] * D, "from": n + fi})
+            if i in TAPF:
+                taps.append({"x": TAPF[i]["x"] * D, "y": TAPF[i]["y"] * D, "from": n + fi})
+                # Punch-in: the picture zooms in a little on the finger while it taps, and back out after the screen answers.
+                if ln.get("zoom", SPEC.get("zoom", 1.12)): zooms.append({"x": TAPF[i]["x"] * D, "y": TAPF[i]["y"] * D, "from": n + fi - 6, "to": n + fi + dur + 30, "s": ln.get("zoom", SPEC.get("zoom", 1.12))})
             shot(rel(F[i]), dur, fi)
         for r in FILM["rings"]:
             if r["line"] != ln["id"]: continue
@@ -83,12 +89,33 @@ for ln in SPEC["lines"]:
                 tp = TAPF.get(i)   # a finger landing inside the ring counts as a change too
                 if (tp and box[0] <= tp["x"] * D <= box[2] and box[1] <= tp["y"] * D <= box[3]) or changed(F[f0], F[i], box): end = start[i]; break
             if r.get("until") in (fl.get("marks") or {}): end = min(end, start[fl["marks"][r["until"]]])
+            if r.get("track"):   # a ring that follows something moving (a simulated rider): it stays for r.sec or the line
+                end = min(n, start[f0] + round((r.get("sec") or 99) * FPS))
             ring = {"from": start[f0] + 9, "to": end - 6, "line": ln["id"]}
+            if r.get("track"): ring["track"] = [[start[f] , x * D, y * D] for f, x, y in r["track"] if f in start]
             if r["dot"]: ring["dot"] = [v * D for v in r["dot"]]
             else: ring["rect"] = [v * D for v in r["rect"]]
             if ring["to"] - ring["from"] >= 12: rings.append(ring)
     if ln.get("cap"): caps.append({"from": t0, "to": min(n, t0 + round(ln.get("caps", 3.4) * FPS)), "title": ln["cap"], "sub": ln.get("sub")})
     lines_t.append((ln["id"], t0, n))
+
+# Word-by-word captions of the voice (most people watch muted): short phrases of up to 4 words, broken after
+# punctuation, each word lit as it is said. Off with "subtitles": false on the video or a line.
+subs = []
+for name, f0 in vo:
+    ln = next((l for l in SPEC["lines"] if l["id"] == name), SPEC.get("end") or {})
+    j = f"{OUT}/vo/{name}.json"
+    if not os.path.exists(j) or not SPEC.get("subtitles", True) or ln.get("subtitles") is False: continue
+    words = json.load(open(j)).get("words") or []; chunk = []
+    def flush():
+        if chunk: subs.append({"from": f0 + round(chunk[0][1] * FPS), "words": [{"w": w, "at": f0 + round(a * FPS)} for w, a, b in chunk], "y": ln.get("subs_y", SPEC.get("subs_y", 0.66))})
+    for w in words:
+        chunk.append(w)
+        if len(chunk) == 4 or w[0][-1] in ".,:;!?": flush(); chunk = []
+    flush()
+for a, b in zip(subs, subs[1:] + [None]):   # each phrase stays until the next one starts (or 0.4 s after its last word)
+    last = a["words"][-1]["at"] + 24
+    a["to"] = min(b["from"], last + 12) if b and b["from"] - last < 30 else last + 12
 
 end = None
 if SPEC.get("end"):
@@ -103,11 +130,11 @@ os.makedirs(f"{OUT}/fonts", exist_ok=True)
 for f in ("inter-latin-wght-normal.woff2", "inter-latin-ext-wght-normal.woff2"): shutil.copy(f"{ROOT}/vendor/fonts-5.3.0/{f}", f"{OUT}/fonts/{f}")
 
 T = n / FPS
-json.dump({"width": W, "height": H, "fps": FPS, "durationInFrames": n, "shots": shots, "taps": taps, "rings": rings, "caps": caps, "end": end, "audio": "soundtrack.wav"}, open(f"{OUT}/plan.json", "w"))
+json.dump({"width": W, "height": H, "fps": FPS, "durationInFrames": n, "shots": shots, "taps": taps, "rings": rings, "caps": caps, "zooms": zooms, "subs": [x for x in subs if x["from"] < (end or {"from": 10**9})["from"]], "end": end, "audio": "soundtrack.wav"}, open(f"{OUT}/plan.json", "w"))
 s = lambda f: f / FPS
 json.dump({"T": T, "fps": FPS, "size": [W, H], "vo": [(k, s(f)) for k, f in vo], "lines": [(k, s(a), s(b)) for k, a, b in lines_t],
-           "rings": [(s(r["from"]), s(r["to"]), r["line"], [v / D for v in (r.get("rect") or r.get("dot"))]) for r in rings],
-           "caps": [(s(c["from"]), s(c["to"]), c["title"], c["sub"]) for c in caps], "problems": problems}, open(f"{OUT}/timeline.json", "w"), indent=1)
+           "rings": [(s(r["from"]), s(r["to"]), r["line"], [v / D for v in (r.get("rect") or r.get("dot"))]) for r in rings if not r.get("track")],
+           "caps": [(s(c["from"]), s(c["to"]), c["title"], c["sub"]) for c in caps], "zooms": [(s(z["from"]), s(z["to"])) for z in zooms], "tracked": [(s(r["from"]), s(r["to"])) for r in rings if r.get("track")], "problems": problems}, open(f"{OUT}/timeline.json", "w"), indent=1)
 print(f"plan: {T:.1f} s, {len(shots)} pictures, {len(rings)} rings, {len(taps)} taps")
 
 # Sound: each voice clip at its time, the beat under it (quieter while someone speaks), -14 LUFS like phone videos.

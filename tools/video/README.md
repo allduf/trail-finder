@@ -52,3 +52,18 @@ Native 3D fly-overs are filmed on the iPhone simulator (fixed height above sea l
 in as a `frames` folder. Answers made up for a video (simulated riders) go in `answers` and must be captioned as such.
 
 Videos never merge into the app until alex has watched the exact file and said yes.
+
+## Holding attention (research 2026-12-15)
+
+What current short videos that hold people do, and how the maker follows it (`check.py` fails or flags the rest):
+- **The first second is the payoff.** Open mid-action on the most striking picture (a fly-over, the finished
+  route, real footage), never a logo or an intro; the voice starts in the first half second (checked).
+- **Show first, explain after.** Each line shows the result happening, then says what it is.
+- **Something new every 3 to 4 seconds.** A new picture, a tap with its zoom-in, a ring or a caption at least every
+  4 s (checked), and a bigger change (fly-over, real footage) around the middle.
+- **Works with the sound off.** Every line has a caption (checked); captions say the result, not the button.
+- **Short lines.** One idea per voice line, under about 6 s (flagged).
+- **A story, not a list.** A problem the rider or skier knows, then the app solving it (the ADV two-day trip).
+- **A clear end.** The end card: Trail Finder, the sport, the site, and the small print in writing.
+Sources: Terra Market Group's 2026 retention hooks, Komet Media's pacing guide, Vidico's app promo examples
+(marketing blogs: the ideas agree, their numbers are unverified).

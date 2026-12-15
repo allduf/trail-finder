@@ -5,7 +5,7 @@
 // Shot list format: tools/video/README.md.
 import { createRequire } from "node:module";
 import { mkdirSync, writeFileSync, readFileSync, rmSync } from "node:fs";
-import { resolve } from "node:path";
+import { resolve, dirname } from "node:path";
 
 const require = createRequire(import.meta.url);
 const { chromium } = require("playwright");
@@ -18,14 +18,15 @@ rmSync(OUT, { recursive: true, force: true }); mkdirSync(OUT + "/f", { recursive
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const ease = (u) => (u < 0.5 ? 2 * u * u : 1 - Math.pow(-2 * u + 2, 2) / 2);
-const LOG = { size: [VW, VH], dsf: DSF, frames: [], lines: [], taps: [], rings: [], problems: [] };
+const LOG = { size: [VW, VH], dsf: DSF, frames: [], lines: [], taps: [], rings: [], moves: [], problems: [] };   // moves: frames of a smooth camera move, shown evenly with in-betweens
 let p, line = null;
 const save = () => writeFileSync(OUT + "/film.json", JSON.stringify(LOG, null, 1));
 const ev = (f, a) => p.evaluate(f, a).catch((e) => ({ err: e.message }));
 const problem = (msg) => { console.log("PROBLEM", msg); LOG.problems.push(`${line ? line.id + ": " : ""}${msg}`); save(); };
 
 // One frame: wait until every map has drawn all its tiles, then take the picture.
-async function snap() {
+async function snap(jpeg) {
+  if (jpeg) { const f = `${OUT}/f/${String(LOG.frames.length).padStart(5, "0")}.jpg`; writeFileSync(f, jpeg); LOG.frames.push(f); save(); return; }
   await ev(() => {
     document.querySelectorAll("dialog.wnew[open]").forEach((d) => d.close());
     const ms = [];
@@ -51,6 +52,26 @@ function scroller(sel, text) {   // the scrolling box an element sits in, kept a
 async function smoothScroll(from, to, steps) {
   for (let i = 1; i <= steps; i++) { await ev((y) => (window.__sc.scrollTop = y), Math.round(from + (to - from) * ease(i / steps))); await sleep(120); await snap(); }
 }
+
+
+// Fly-over path: the points given, smoothed (Catmull-Rom) and measured, so the camera moves at an even speed.
+function smoothPath(pts) {
+  const P = pts.map(([la, lo]) => [la, lo]), out = [];
+  for (let i = 0; i < P.length - 1; i++) {
+    const p0 = P[Math.max(0, i - 1)], p1 = P[i], p2 = P[i + 1], p3 = P[Math.min(P.length - 1, i + 2)];
+    for (let k = 0; k < 20; k++) { const t = k / 20, t2 = t * t, t3 = t2 * t; out.push([0, 1].map((j) => 0.5 * (2 * p1[j] + (-p0[j] + p2[j]) * t + (2 * p0[j] - 5 * p1[j] + 4 * p2[j] - p3[j]) * t2 + (-p0[j] + 3 * p1[j] - 3 * p2[j] + p3[j]) * t3))); }
+  }
+  out.push(P.at(-1)); let d = 0;
+  return out.map((q, i) => { if (i) { const a = out[i - 1]; d += Math.hypot((q[1] - a[1]) * Math.cos((q[0] * Math.PI) / 180) * 111320, (q[0] - a[0]) * 110540); } return [q[0], q[1], d]; });
+}
+function along(path, d) {
+  let i = path.findIndex((q) => q[2] >= d); if (i <= 0) return path[Math.max(0, i)];
+  const a = path[i - 1], b = path[i], u = (d - a[2]) / Math.max(1e-9, b[2] - a[2]);
+  return [a[0] + (b[0] - a[0]) * u, a[1] + (b[1] - a[1]) * u];
+}
+// A video's own steps and set-up (made-up answers that change while filming, like simulated riders moving).
+const HOOKS = SPEC.hooks ? await import(resolve(dirname(resolve(process.argv[2])), SPEC.hooks)) : {};
+const API = { get page() { return p; }, snap, sleep, ev, pt, problem, log: LOG, spec: SPEC, ring: (a) => ACT.ring(a), ringTrack(id, x, y) { const r = LOG.rings.find((r) => r.id === id); if (r) (r.track = r.track || []).push([LOG.frames.length - 1, x, y]); } };
 
 // Every action a line can do. Each returns nothing; frames are taken inside.
 const ACT = {
@@ -94,7 +115,7 @@ const ACT = {
     else rect = await rectOf(a.ring, a.text);
     if (!rect && !dot) return problem(`nothing to ring: ${JSON.stringify(a.ring)} ${a.text || ""}`);
     if (!LOG.frames.length) await snap();
-    LOG.rings.push({ line: line.id, f: LOG.frames.length - 1, rect, dot, until: a.until || null }); save();
+    LOG.rings.push({ line: line.id, f: LOG.frames.length - 1, rect, dot, until: a.until || null, id: a.id || null, sec: a.sec || null }); save();
   },
   async hold(a) { const n = Math.max(1, Math.round((a.hold || 1) / 0.5)); for (let i = 0; i < n; i++) { await sleep(500); await snap(); } },
   async wait(a) {   // wait (off camera) until an element's text matches, e.g. a route that takes a while
@@ -104,6 +125,52 @@ const ACT = {
   },
   async js(a) { const r = await ev(a.js); if (r && r.err) problem(`js failed: ${r.err}`); await sleep(a.settle || 800); },
   async close() { await ev(() => document.querySelectorAll("dialog[open]").forEach((d) => d.close())); await sleep(800); await snap(); },
+  async glide(a) {   // a smooth camera move on the map to [lat, lon, zoom] over a.sec seconds (30 pictures a second)
+    const [lat, lon, z] = a.glide, n = Math.max(2, Math.round((a.sec || 1.5) * 30)), from = LOG.frames.length;
+    const c0 = await ev(() => { const m = window.tfLeaflet; m.options.zoomSnap = 0; const c = m.getCenter(); return [c.lat, c.lng, m.getZoom()]; });
+    const merc = (la) => Math.log(Math.tan(Math.PI / 4 + (la * Math.PI) / 360));
+    const unmerc = (y) => (Math.atan(Math.exp(y)) * 360) / Math.PI - 90;
+    for (let i = 1; i <= n; i++) {
+      const u = ease(i / n), zz = c0[2] + (z - c0[2]) * u, k = Math.pow(2, c0[2] - zz);
+      // move the centre in step with the zoom, so the path looks straight on screen (no swing as it zooms)
+      const w = k === 1 || Math.abs(z - c0[2]) < 1e-3 ? u : (1 - Math.pow(2, -(zz - c0[2]))) / (1 - Math.pow(2, -(z - c0[2])));
+      const y = merc(c0[0]) + (merc(lat) - merc(c0[0])) * w, x = c0[1] + (lon - c0[1]) * w;
+      await ev(([a, b, z]) => window.tfLeaflet.setView([a, b], z, { animate: false }), [unmerc(y), x, zz]); await snap();
+    }
+    await ev(() => (window.tfLeaflet.options.zoomSnap = 1));
+    LOG.moves.push({ from, to: LOG.frames.length, each: 2 }); save();
+  },
+  async fly(a) {   // a fly-over in the 3D map, camera at one fixed height above sea level (alex 2026-12-15), even speed
+    const fps = a.fps || 30, n = Math.round((a.sec || 6) * fps), alt = a.alt || 3000, pitch = a.pitch || 72;
+    const path = smoothPath(a.fly), L = path.at(-1)[2], ahead = a.ahead || 1200;
+    const on = await ev(() => !!(window.tf3dGl && window.tf3dGl()));
+    if (on !== true) { await ev(() => document.getElementById("btn3d").click()); }
+    let ok = false;
+    for (let i = 0; i < 40 && !ok; i++) { await sleep(1500); ok = (await ev(() => { const g = window.tf3dGl && window.tf3dGl(); return !!(g && g.loaded()); })) === true; }
+    if (!ok) return problem("the 3D map didn't open for the fly-over");
+    const from = LOG.frames.length;
+    for (let i = 0; i < n; i++) {
+      const d = (L * i) / Math.max(1, n - 1), q = along(path, d), t = along(path, Math.min(L, d + ahead)), b = along(path, Math.max(0, d - ahead));
+      const bearing = (Math.atan2((t[1] - b[1]) * Math.cos((q[0] * Math.PI) / 180), t[0] - b[0]) * 180) / Math.PI;
+      // The picture is read off the map's own canvas right after it draws, so no buttons or sheets are in it.
+      const url = await ev(([lat, lon, alt, bearing, pitch]) => new Promise((res) => {
+        const g = window.tf3dGl(), o = g.calculateCameraOptionsFromCameraLngLatAltRotation([lon, lat], alt, bearing, pitch);
+        g.jumpTo(o);
+        const grab = () => g.once("render", () => { if (!g.areTilesLoaded() || g.isMoving()) return grab(), g.triggerRepaint(); res(g.getCanvas().toDataURL("image/jpeg", 0.95)); });
+        setTimeout(() => res(g.getCanvas().toDataURL("image/jpeg", 0.95)), 30000); grab(); g.triggerRepaint();
+      }), [q[0], q[1], alt, bearing, pitch]);
+      if (typeof url !== "string") { problem("fly-over picture failed: " + JSON.stringify(url)); break; }
+      await snap(Buffer.from(url.split(",")[1], "base64"));
+      if (i % 10 === 0) console.log(`fly ${i}/${n}`);
+    }
+    LOG.moves.push({ from, to: LOG.frames.length, each: Math.round(60 / fps), full: true }); save();
+    if (a.close !== false) { await ev(() => document.getElementById("btn3d").click()); await sleep(3000); }
+  },
+  async call(a) {   // a step written for one video (its "hooks" file): a.call is its name
+    const f = HOOKS.actions && HOOKS.actions[a.call];
+    if (!f) return problem(`no hook called ${a.call}`);
+    await f(API, a);
+  },
   async mark(a) { line.marks = line.marks || {}; line.marks[a.mark] = LOG.frames.length - 1; save(); },
 };
 
@@ -120,6 +187,7 @@ const ACT = {
   const clock = Date.parse(SPEC.clock || "2026-12-14T12:00:00-08:00");
   await ctx.addInitScript((at) => { const RD = Date, off = at - RD.now(); class FD extends RD { constructor(...a) { if (a.length === 0) super(RD.now() + off); else super(...a); } static now() { return RD.now() + off; } } window.Date = FD; }, clock);
   for (const [pat, body] of Object.entries(SPEC.answers || {})) await ctx.route(pat, (r) => r.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(body) }));   // made-up answers (e.g. simulated riders), always captioned as such
+  if (HOOKS.setup) await HOOKS.setup({ ctx, spec: SPEC, api: API });
   p = await ctx.newPage(); p.on("dialog", (d) => d.accept()); p.on("pageerror", (e) => console.log("page error:", e.message.slice(0, 140)));
   await p.goto(SITE, { waitUntil: "load" }); await sleep(10000);
   // No animations or see-through blur: each frame shows the finished state, and the editor makes the motion.

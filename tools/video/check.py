@@ -52,6 +52,7 @@ for a, b, line, g in TL["rings"]:
     else: x, y, bw, bh = (v * s for v in g); box = (x + bw * 0.15, y + bh * 0.15, bw * 0.7, bh * 0.7)   # inside the ring, not its line
     box = (max(0, box[0]), max(0, box[1]), min(box[2], w - box[0]), min(box[3], h - box[1]))
     if box[2] < 16 or box[3] < 16 or b - a < 0.3: continue
+    if any(za < b and zb > a for za, zb in TL.get("zooms", [])): continue   # a punch-in zoom moves the picture on purpose
     fr = gray(a + 0.25, b - a - 0.25, box, 4)
     if len(fr) > 1:
         d = np.abs(fr - fr[0]).mean(axis=(1, 2))
@@ -87,13 +88,39 @@ aud = probe("-select_streams", "a", "-show_entries", "stream=codec_name", "-of",
 if int(vw) < 1080 or eval(rate) < 59 or not aud: fails.append(f"Video is {vw}x{vh} at {rate} fps, sound: {aud or 'none'} (needs 1080 wide, 60 fps, sound)")
 else: oks.append(f"{vw}x{vh}, {eval(rate):g} fps, with sound, {TL['T']:.1f} s")
 
-# 7. Wording, and what the filming couldn't find.
+# 7. Holding attention (research 2026-12-15, README "Holding attention"): the first second is already the payoff, a
+# new picture at least every 4 s, every line readable with the sound off, short lines.
+first = spans[0][0] if spans else 99
+if first > 0.6: fails.append(f"The voice starts at {first:.1f} s: start talking in the first half second")
+if not SPEC["lines"][0].get("frames") and not SPEC["lines"][0].get("clip"): warns.append("The video opens on an app screen: a fly-over or real footage first usually holds people better")
+nocap = [l["id"] for l in SPEC["lines"] if not l.get("cap")]
+if nocap: fails.append(f"Lines with no caption (most people watch with the sound off): {', '.join(nocap)}")
+longv = [f"{n} ({b - a:.1f} s)" for a, b, n in spans if b - a > 6.5]
+if longv: warns.append(f"Long voice lines (keep each under ~6 s): {', '.join(longv)}")
+small_all = gray(0, TL["T"], None, 40).astype(np.float32); dd = np.abs(np.diff(small_all, axis=0)).mean(axis=(1, 2))
+events = sorted([0.0, TL["T"]] + [i / 60 for i in np.nonzero(dd > 2.5)[0]] + [a for a, *_ in TL["rings"]] + [c[0] for c in TL["caps"]] + [z[0] for z in TL.get("zooms", [])])
+still = max(((b - a), a) for a, b in zip(events, events[1:]))
+if still[0] > 4.0: fails.append(f"{still[0]:.1f} s with no new picture, ring, zoom or caption at {still[1]:.1f} s (a change at least every 4 s)")
+else: oks.append(f"Something new on screen at least every {still[0]:.1f} s")
+
+# 8. Wording, and what the filming couldn't find.
 r = subprocess.run(["node", f"{ROOT}/scripts/wording-check.mjs", os.path.relpath(os.path.abspath(sys.argv[1]), ROOT)], capture_output=True, text=True, cwd=ROOT)
 mine = [l for l in (r.stdout + r.stderr).splitlines() if "tools/video" in l]
 for l in mine: fails.append("Wording: " + l.strip())
 if not mine: oks.append("Wording check passed for the voice and captions")
 for p in TL.get("problems", []): fails.append("Filming: " + p)
 
+# A contact sheet: one picture from the middle of every line, to look over before anyone watches the video.
+from PIL import Image
+pics = []
+for n, a, b in TL["lines"]:
+    raw = subprocess.run(["ffmpeg", "-v", "error", "-ss", f"{(a + b) / 2:.2f}", "-i", VIDEO, "-frames:v", "1", "-vf", "scale=270:-2", "-f", "image2pipe", "-vcodec", "png", "-"], capture_output=True).stdout
+    if raw:
+        import io; pics.append(Image.open(io.BytesIO(raw)).convert("RGB"))
+if pics:
+    w, h = pics[0].size; cols = min(8, len(pics)); sheet = Image.new("RGB", (w * cols, h * ((len(pics) + cols - 1) // cols)), (14, 24, 19))
+    for i, im in enumerate(pics): sheet.paste(im, ((i % cols) * w, (i // cols) * h))
+    sheet.save(f"{OUT}/sheet.jpg", quality=88)
 rep = [f"# Video check: {SPEC['name']}", "", "**FAILED**" if fails else "**Passed**", ""]
 rep += [f"- FAIL: {x}" for x in fails] + [f"- Look: {x}" for x in warns] + [f"- OK: {x}" for x in oks]
 open(f"{OUT}/check.md", "w").write("\n".join(rep) + "\n"); print("\n".join(rep))

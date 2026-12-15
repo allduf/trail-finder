@@ -6,10 +6,12 @@ import { AbsoluteFill, Audio, Img, continueRender, delayRender, interpolate, spr
 
 type Shot = { src: string; from: number; dur: number; fadeIn: number };
 type Tap = { x: number; y: number; from: number };
-type Ring = { from: number; to: number; rect?: number[]; dot?: number[] };
+type Ring = { from: number; to: number; rect?: number[]; dot?: number[]; track?: number[][] };
+type Zoom = { from: number; to: number; x: number; y: number; s: number };
+type Sub = { from: number; to: number; y: number; words: { w: string; at: number }[] };
 type Cap = { from: number; to: number; title: string; sub?: string | null };
 type End = { from: number; dur: number; title?: string; sub?: string; small?: string; sources: string[]; icon: string } | null;
-export type Plan = { width: number; height: number; fps: number; durationInFrames: number; shots: Shot[]; taps: Tap[]; rings: Ring[]; caps: Cap[]; end: End; audio: string | null };
+export type Plan = { width: number; height: number; fps: number; durationInFrames: number; shots: Shot[]; taps: Tap[]; rings: Ring[]; caps: Cap[]; zooms?: Zoom[]; subs?: Sub[]; end: End; layout?: "phone" | "instagram"; audio: string | null };
 
 const LIME = "#c6f26b", DARK = "rgba(14,24,19,0.9)";
 const FONT = "Inter, system-ui, sans-serif";
@@ -39,15 +41,28 @@ function Pictures({ shots, frame }: { shots: Shot[]; frame: number }) {
   );
 }
 
-function Caption({ c, frame, fps, k }: { c: Cap; frame: number; fps: number; k: number }) {
+function Caption({ c, frame, fps, k, top }: { c: Cap; frame: number; fps: number; k: number; top: number }) {
   if (frame < c.from || frame > c.to) return null;
   const s = spring({ frame: frame - c.from, fps, config: { damping: 16, stiffness: 140 } });
   const o = Math.min(s, fadeOut(frame, c.to, 12));
   return (
-    <div style={{ position: "absolute", top: 200 * k, left: 0, right: 0, display: "flex", justifyContent: "center", opacity: o, transform: `translateY(${(1 - s) * -30 * k}px)` }}>
+    <div style={{ position: "absolute", top, left: 0, right: 0, display: "flex", justifyContent: "center", opacity: o, transform: `translateY(${(1 - s) * -30 * k}px)` }}>
       <div style={{ background: DARK, borderRadius: 34 * k, padding: `${36 * k}px ${60 * k}px`, maxWidth: 780 * k, textAlign: "center", boxShadow: `0 ${12 * k}px ${40 * k}px rgba(0,0,0,0.45)` }}>
         <div style={{ fontFamily: FONT, fontWeight: 700, fontSize: 58 * k, lineHeight: 1.2, color: "#fff" }}>{c.title}</div>
         {c.sub ? <div style={{ fontFamily: FONT, fontWeight: 500, fontSize: 32 * k, lineHeight: 1.35, color: "#e1ebe4", marginTop: 14 * k }}>{c.sub}</div> : null}
+      </div>
+    </div>
+  );
+}
+
+function Subtitle({ s, frame, fps, k, top }: { s: Sub; frame: number; fps: number; k: number; top: number }) {
+  if (frame < s.from || frame > s.to) return null;
+  const p = spring({ frame: frame - s.from, fps, config: { damping: 14, stiffness: 180 } });
+  const o = Math.min(p, fadeOut(frame, s.to, 6));
+  return (
+    <div style={{ position: "absolute", top, left: 0, right: 0, display: "flex", justifyContent: "center", opacity: o, transform: `scale(${0.92 + 0.08 * p})` }}>
+      <div style={{ background: "rgba(14,24,19,0.78)", borderRadius: 26 * k, padding: `${16 * k}px ${30 * k}px`, maxWidth: 900 * k, textAlign: "center", fontFamily: FONT, fontWeight: 800, fontSize: 52 * k, lineHeight: 1.25, color: "#fff" }}>
+        {s.words.map((w, i) => <span key={i} style={{ color: frame >= w.at && (i === s.words.length - 1 || frame < s.words[i + 1].at) ? LIME : frame >= w.at ? "#fff" : "rgba(255,255,255,0.55)" }}>{w.w}{i < s.words.length - 1 ? " " : ""}</span>)}
       </div>
     </div>
   );
@@ -60,7 +75,11 @@ function RingMark({ r, frame, fps, k }: { r: Ring; frame: number; fps: number; k
   const scale = 1.25 - 0.25 * s, line = 6 * k;
   const base = { position: "absolute" as const, border: `${line}px solid ${LIME}`, boxShadow: `0 0 0 ${4 * k}px rgba(0,0,0,0.45), inset 0 0 0 ${3 * k}px rgba(0,0,0,0.25)`, opacity: o, transform: `scale(${scale})` };
   if (r.dot) {
-    const [x, y, rad] = r.dot, R = rad + 8 * k;
+    let [x, y, rad] = r.dot; const R = rad + 8 * k;
+    if (r.track && r.track.length) {   // follows something moving: its place at this frame, between the two nearest
+      const t = r.track; let j = t.findIndex((q) => q[0] > frame); if (j === -1) j = t.length; const a = t[Math.max(0, j - 1)], b = t[Math.min(t.length - 1, j)];
+      const u = b[0] === a[0] ? 0 : (frame - a[0]) / (b[0] - a[0]); x = a[1] + (b[1] - a[1]) * u; y = a[2] + (b[2] - a[2]) * u;
+    }
     return <div style={{ ...base, left: x - R, top: y - R, width: 2 * R, height: 2 * R, borderRadius: "50%", boxSizing: "border-box" }} />;
   }
   const [x, y, w, h] = r.rect!, p = 18;
@@ -101,15 +120,50 @@ function EndCard({ e, frame, fps, k }: { e: NonNullable<End>; frame: number; fps
   );
 }
 
-export const Video: React.FC<Plan> = (p) => {
-  useFonts();
-  const frame = useCurrentFrame(); const { fps, width } = useVideoConfig(); const k = width / 1080;
+// Punch-in: while a tap happens the screen zooms in a little around the finger, then back out (ease in and out).
+function zoomNow(zooms: Zoom[], frame: number) {
+  const z = zooms.find((q) => frame >= q.from && frame <= q.to);
+  if (!z) return { transform: "none", transformOrigin: "50% 50%" };
+  const e = (u: number) => u * u * (3 - 2 * u);
+  const k = Math.min(1, e(Math.min(1, (frame - z.from) / 14)), e(Math.min(1, (z.to - frame) / 18)));
+  return { transform: `scale(${1 + (z.s - 1) * k})`, transformOrigin: `${z.x}px ${z.y}px` };
+}
+
+// The phone's screen: the pictures with the rings and the finger on them, zooming in on taps.
+function Screen({ p, frame, fps, k }: { p: Plan; frame: number; fps: number; k: number }) {
   return (
-    <AbsoluteFill style={{ background: "#0e1813" }}>
+    <AbsoluteFill style={zoomNow(p.zooms || [], frame)}>
       <Pictures shots={p.shots} frame={frame} />
       {p.rings.map((r, i) => <RingMark key={i} r={r} frame={frame} fps={fps} k={k} />)}
       {p.taps.map((t, i) => <Finger key={i} t={t} frame={frame} k={k} />)}
-      {p.caps.map((c, i) => <Caption key={i} c={c} frame={frame} fps={fps} k={k} />)}
+    </AbsoluteFill>
+  );
+}
+
+// Two layouts from one plan: "phone" = the phone's own screen size (app previews, the in-app video); "instagram" =
+// 1080 x 1920 with the screen in the middle over a blurred copy of itself, and captions kept out of the top 250 px and
+// the bottom 25% where Instagram puts its own name, buttons and text.
+export const Video: React.FC<Plan> = (p) => {
+  useFonts();
+  const frame = useCurrentFrame(); const { fps, width, height } = useVideoConfig(); const k = width / 1080;
+  const ig = p.layout === "instagram";
+  const s = ig ? height / p.height : 1, sw = p.width * s;
+  const screen = ig ? (
+    <>
+      <AbsoluteFill style={{ filter: `blur(${40 * k}px) brightness(0.55)`, transform: "scale(1.2)" }}>
+        <div style={{ width: p.width, height: p.height, transform: `scale(${width / p.width})`, transformOrigin: "0 0" }}><Screen p={p} frame={frame} fps={fps} k={p.width / 1080} /></div>
+      </AbsoluteFill>
+      <div style={{ position: "absolute", left: (width - sw) / 2, top: 0, width: p.width, height: p.height, transform: `scale(${s})`, transformOrigin: "0 0", boxShadow: "0 0 60px rgba(0,0,0,0.5)" }}>
+        <Screen p={p} frame={frame} fps={fps} k={p.width / 1080} />
+      </div>
+    </>
+  ) : <Screen p={p} frame={frame} fps={fps} k={k} />;
+  const capTop = ig ? 250 : 200 * k;
+  return (
+    <AbsoluteFill style={{ background: "#0e1813" }}>
+      {screen}
+      {p.caps.map((c, i) => <Caption key={i} c={c} frame={frame} fps={fps} k={k} top={capTop} />)}
+      {(p.subs || []).map((x, i) => <Subtitle key={i} s={x} frame={frame} fps={fps} k={k} top={ig ? Math.min(x.y, 0.68) * height : x.y * height} />)}
       {p.end ? <EndCard e={p.end} frame={frame} fps={fps} k={k} /> : null}
       {p.audio ? <Audio src={staticFile(p.audio)} /> : null}
     </AbsoluteFill>
