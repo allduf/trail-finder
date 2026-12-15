@@ -128,7 +128,7 @@ dialog.live .lv-pin { flex: none; }
   // Group ride extras (supabase/live-share-2.sql): the phone's battery level and a meeting spot go with the position.
   // ext: whether the server takes them (null until known). A server without them yet answers that it has no such
   // function: the position goes again without them, and the meeting spot waits.
-  let ext = null, meetDirty = false, bat = null;   // bat: { v (0-100), at (ms) }
+  let ext = null, meetDirty = false, bat = null, myMeetAt = null;   // myMeetAt: my meeting spot's time on the server's clock (T19)   // bat: { v (0-100), at (ms) }
   const sendMs = () => (me && me.saver ? SAVER_MS : SEND_MS);
   const noExt = (e) => e && (e.status === 404 || /PGRST202|Could not find the function|p_battery|p_meet/i.test(e.raw || ""));
   async function readBattery() {
@@ -158,7 +158,7 @@ dialog.live .lv-pin { flex: none; }
     if (meetNow) extra.p_meet = me.meet ? { lat: me.meet.lat, lon: me.meet.lon } : {};
     try {
       if (ext !== false && Object.keys(extra).length) {
-        try { await rpc("live_put", { ...args, ...extra }); ext = true; if (meetNow) meetDirty = false; }
+        try { await rpc("live_put", { ...args, ...extra }); ext = true; if (meetNow) { meetDirty = false; myMeetAt = Infinity; } }
         catch (e) { if (ext === true || !noExt(e)) throw e; ext = false; await rpc("live_put", args); }
       } else await rpc("live_put", args);
       lastSent = Date.now(); sendErr = ext === false && meetDirty ? "The meeting spot couldn't be shared: the server doesn't take it yet." : "";
@@ -180,6 +180,8 @@ dialog.live .lv-pin { flex: none; }
   }
   window.addEventListener("tf:sport", () => { if (me) { nativeLive(); send(true); } });
 
+  // The last group this phone started, for groups saved before "own" was kept.
+  let lastOwn = ls.get("liveLastOwn", "");
   function start({ name, dueMin, hours, grp }) {
     const now = Date.now();
     // The no-signal sharing's id when it has one (nearby.js, tf:nearbyId), so a rider who started there keeps one dot.
@@ -188,7 +190,8 @@ dialog.live .lv-pin { flex: none; }
     me = { grp: grp && CODE_RE.test(grp) ? grp : rand(16), id: useNid ? nid : rand(12), nid: useNid, secret: rand(32), name: (name || "").trim().slice(0, 40) || "Me",
       due: dueMin ? now + dueMin * 60000 : null, until: now + hours * 3600000, since: now };
     ls.set("liveShare", me); ls.set("liveName", me.name);
-    addGroup(me.grp);
+    addGroup(me.grp, !(grp && CODE_RE.test(grp)));
+    if (!(grp && CODE_RE.test(grp))) { lastOwn = me.grp; ls.set("liveLastOwn", lastOwn); }
     lastSent = 0; sendErr = "";
     startGps(); nativeLive();
     if (lastFix) send(true);
@@ -200,10 +203,31 @@ dialog.live .lv-pin { flex: none; }
     me = null; ls.set("liveShare", null);
     stopGps(); nativeLive();
     syncCards();
-    if (was) rpc("live_stop", { p_grp: was.grp, p_id: was.id, p_secret: was.secret }).catch(() => {});
+    if (was) sendStop({ p_grp: was.grp, p_id: was.id, p_secret: was.secret });
     if (!quiet && window.tfToast) window.tfToast("Stopped sharing your location");
     render(); poll();
   }
+  // A stop with no signal is kept and sent once there is, so the dot doesn't stay on friends' maps for up to 2 hours
+  // (ADV bug hunt T9). Kept 2 hours at most: the server drops a share by then anyway.
+  // Each stop is kept (by its secret: one per share) until the server took it, and sent again at the next answer from
+  // the server or when signal comes back.
+  const stopsQ = () => (ls.get("liveStops", []) || []).filter((x) => x && x.p_secret && Date.now() - x.at < 2 * 3600000);
+  function sendStop(a) {
+    ls.set("liveStops", [...stopsQ().filter((x) => x.p_secret !== a.p_secret), { ...a, at: Date.now() }].slice(-5));
+    flushStops();
+  }
+  let stopping = false;
+  async function flushStops() {
+    if (stopping || navigator.onLine === false) return;
+    stopping = true;
+    try {
+      for (const { at, ...a } of stopsQ()) {
+        try { await rpc("live_stop", a); ls.set("liveStops", stopsQ().filter((x) => x.p_secret !== a.p_secret)); } catch { break; }
+      }
+    } finally { stopping = false; }
+  }
+  window.addEventListener("online", flushStops);
+  setTimeout(flushStops, 3000);
   if (me) { startGps(); nativeLive(); }
   // Battery saver (a group ride): sends every 30 s instead of 15 s; the no-signal sharing follows it (nearby.js).
   function saver(on) {
@@ -227,9 +251,11 @@ dialog.live .lv-pin { flex: none; }
   // ---------- the people I can see ----------
   // groups: [{ grp, at }] links I opened (and my own group); dropped a day after the last time I looked
   let groups = (ls.get("liveGroups", []) || []).filter((g) => g && CODE_RE.test(g.grp) && Date.now() - g.at < 24 * 3600000);
-  function addGroup(grp) {
+  // own: the group this phone started (Start a group ride), so a friend's link is the one offered to join.
+  function addGroup(grp, own) {
+    const old = groups.find((g) => g.grp === grp);
     groups = groups.filter((g) => g.grp !== grp);
-    groups.unshift({ grp, at: Date.now() });
+    groups.unshift({ grp, at: Date.now(), ...(own || (old && old.own) ? { own: true } : {}) });
     groups = groups.slice(0, 5);
     ls.set("liveGroups", groups);
   }
@@ -269,10 +295,16 @@ dialog.live .lv-pin { flex: none; }
     polling = true;
     const got = [];
     await Promise.all(groups.map(async (g) => {
-      try { const rows = await rpc("live_get", { p_grp: g.grp }); (rows || []).forEach((r) => got.push({ ...r, grp: g.grp })); g.ok = true; }
+      try { const rows = await rpc("live_get", { p_grp: g.grp }); (rows || []).forEach((r) => got.push({ ...r, grp: g.grp })); g.ok = true; g.err = ""; }
       catch (e) { g.err = e.message; people.filter((p) => p.grp === g.grp).forEach((p) => got.push(p)); }
     }));
     polling = false;
+    // My own row's meeting spot time is the server's clock, as everyone else's (ADV bug hunt T19: my phone's clock
+    // was compared with the server's, so a phone a few minutes off picked the wrong spot as the newest).
+    // Only from a good answer for my group (an error keeps the last one); a spot just sent stays the newest until then.
+    const myG = me && groups.find((g) => g.grp === me.grp);
+    if (myG && !myG.err) { const mine = got.find((p) => p.grp === me.grp && p.id === me.id); myMeetAt = mine && mine.meet && isFinite(+mine.meet.at) ? +mine.meet.at : null; }
+    if (groups.some((g) => !g.err) && stopsQ().length) flushStops();
     people = got.filter((p) => !(me && p.grp === me.grp && p.id === me.id));
     draw(); render();
     pollT = setTimeout(poll, POLL_MS);
@@ -395,7 +427,8 @@ dialog.live .lv-pin { flex: none; }
     bar();
   }
   function meetOf(all) {
-    let best = me && me.meet ? { ...me.meet, mine: true } : null;
+    // Mine: just moved and not sent yet = the newest; sent = the server's time for it.
+    let best = me && me.meet ? { ...me.meet, at: meetDirty ? Infinity : myMeetAt || me.meet.at, mine: true } : null;
     for (const p of all) if (p.meet && typeof p.meet.lat === "number" && typeof p.meet.lon === "number" && isFinite(p.meet.lat) && isFinite(p.meet.lon) && (!best || +p.meet.at > +best.at)) best = { lat: +p.meet.lat, lon: +p.meet.lon, at: +p.meet.at || 0, name: p.name };
     return best;
   }
@@ -487,7 +520,9 @@ dialog.live .lv-pin { flex: none; }
   function render(full) {
     if (!dlg || !dlg.open && !full) return;
     if (!full && document.activeElement && document.activeElement.closest && document.activeElement.closest("dialog.live select, dialog.live input:not([type=checkbox])")) return;
-    const friendGrp = !me && groups.find((g) => people.some((p) => p.grp === g.grp));
+    // A friend's group with riders in it, else a friend's link opened in the last 2 hours (ADV bug hunt T2: a link opened while
+    // nobody was sending had no Join button, so a rider could only start a group of their own).
+    const friendGrp = !me && (groups.find((g) => people.some((p) => p.grp === g.grp)) || groups.find((g) => !g.own && g.grp !== lastOwn && Date.now() - g.at < 2 * 3600000));
     const R = ride();
     let h = `<button type="button" class="lv-x" data-a="close" aria-label="Close">✕</button><h2>${R ? "Group ride" : "Live location"}</h2>`;
     if (me) {

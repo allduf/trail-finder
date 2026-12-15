@@ -333,6 +333,7 @@ ${P} .tp-photoadd { display: flex; justify-content: center; margin-top: 6px; pad
     if (ab) y.ab = ab;
     if (old && old.day != null) y.day = old.day;   // the day it's planned for (Hike trips) stays when it's added again
     t.lines = [...linesOf(t).filter((z) => !sameLine(z, y)), y];
+    if (K.lineAdded) K.lineAdded(t);
     putTrip(t);
     if (cur === t) { renderLines(); if (K.linesChanged) K.linesChanged(t); drawMap(); }
   }
@@ -1267,7 +1268,7 @@ ${P} .tp-photoadd { display: flex; justify-content: center; margin-top: 6px; pad
   //  isOn(), mount(card, btn), title(t), namePh(t), start(t), hasDays(t), snapOf(t), daysHtml(t, view),
   //  packItems(t, view), planText(t, pl), bookTop(t), bookSite(t), bookWhat(t), costHint(t), baseHtml(t), midHtml(t),
   //  linesEmpty(t), drawLabel(t), openLine(t, x), listNote(), offBase(t); and if it has them: shared (more fields for
-  //  the group), newTrip(), close(), afterLinesHtml(t), afterRender(t), baseBtn(t), linesTop(t), linesChanged(t),
+  //  the group), newTrip(), close(), afterLinesHtml(t), afterRender(t), baseBtn(t), linesTop(t), linesChanged(t), lineAdded(t) (before it is saved),
   //  canEdit, editLine(t, id), openWay(t), linesFirst (the lines right under the dates), drawGo (the draw button big), drawExtra(t, layer), extraPts(t), gpxExtra(t, trk, wpt), keyOf(t) (what
   //  makes the forecast change), offUrls(box), onTp(k, t, button), datesChanged(t), nearList(), tutorial, minNights (0 lets
   //  a trip be one day), listInfo(t) (more words on the trip's row in the list).
