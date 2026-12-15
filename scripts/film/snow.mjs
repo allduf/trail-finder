@@ -358,7 +358,7 @@ const tapMarker = (title) => jsq(`(() => { let hit = null; window.tfLeaflet.each
   const PART = process.env.PART || "ui";
   // Snowmobile view off for the start of the walk (the tap turns it on on film); on for the fly-in. Touring off: one idea.
   if (await pressed("tour")) { await click(viewBtn("tour")); await sleep(1500); }
-  const want = PART !== "ui";
+  const want = PART !== "ui" && PART !== "start";
   if ((await pressed("sled")) !== want) { await click(viewBtn("sled")); await sleep(2500); }
   log("views: " + (await TEXT("#skViews")) + " sled on: " + (await pressed("sled")));
   await jsq(`window.tfLeaflet.setView([${CLUB[0]}, ${CLUB[1]}], 13, { animate: false })`); await sleep(6000);
@@ -450,6 +450,9 @@ const tapMarker = (title) => jsq(`(() => { let hit = null; window.tfLeaflet.each
   // 1. The map at Brandywine, Snowmobile view off (the end of the fly-in).
   { const FC = JSON.parse(readFileSync(join(process.cwd(), "scripts/film/flycam.json"), "utf8")), e = FC[FC.length - 1]; C0 = { v: "FLYEND", lat: e.lat, lon: e.lon, zoom: e.zoom, bearing: e.bearing > 180 ? e.bearing - 360 : e.bearing }; }
   await look(C0); await sleep(10000);
+  // The page can be busy for a while after native 3D opens (2026-12-15 run: the first taps got no answer).
+  for (let i = 0; i < 12 && (await jsq("1", null)) !== 1; i++) await sleep(5000);
+  await sleep(PART === "start" ? 15000 : 0);
   mark("map"); await hold(4);
   // 2. Skiing, Snowmobile.
   await ptap("#tabbar [data-nav=ski]", 2500, "ski_tab"); mark("ski_tab"); await hold(2);
@@ -467,6 +470,7 @@ const tapMarker = (title) => jsq(`(() => { let hit = null; window.tfLeaflet.each
   // 5. RIDE: the grooming report.
   await scrollToEl("#sb-pmsc .sb-z", 160, 20); mark("groom"); await hold(8); await rectMark("groom", "#sb-pmsc .sb-z");
   await closeAll("club"); await click("#tabbar [data-nav=map]"); await sleep(2500); await snap();
+  if (PART === "start") { mark("to_roads"); mark("END"); log("done, frames " + fi); process.exit(0); }
   // 6. Sled trails with the forest roads under them.
   // alex 2026-12-14: look up the trail toward the alpine (the riders here are mountain riders going to the alpine).
   await move("to_roads", ROADS, 30); await hold(8, 500); mark("roads");
