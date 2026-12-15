@@ -138,6 +138,7 @@ for ln in SPEC["lines"]:
             if r.get("track"):   # a ring that follows something moving (a simulated rider): it stays for r.sec or the line
                 end = min(n, at(f0) + round((r.get("sec") or 99) * FPS))
             ring = {"from": at(f0) + 9, "to": end - 6, "line": ln["id"]}
+            if r.get("track"): ring["keep_to"] = n   # what it follows stays on screen: no caption over it all line
             if r.get("track"): ring["track"] = [[start[f] , x * D, y * D] for f, x, y in r["track"] if f in start]
             if r["dot"]: ring["dot"] = [v * D for v in r["dot"]]
             else: ring["rect"] = [v * D for v in r["rect"]]
@@ -164,9 +165,10 @@ def ring_box(r):   # the rows a ring covers, all the way along its path when it 
 def ring_rows(r, a, b):   # rows a ring covers between frames a and b (a moving ring only where it is then)
     y0, y1 = ring_box({**r, "track": None})
     tr = [t for t in r.get("track") or [] if a - 30 <= t[0] <= b + 30]
+    if not tr and r.get("track"): tr = [min(r["track"], key=lambda t: min(abs(t[0] - a), abs(t[0] - b)))]   # after the ring: where it was last
     if not tr: return (y0, y1)
     cy = (y0 + y1) / 2; return (min(t[2] for t in tr) - (cy - y0), max(t[2] for t in tr) + (y1 - cy))
-def covered(a, b, y0, y1): return any(r["from"] < b and r["to"] > a and ring_rows(r, a, b)[0] < y1 and ring_rows(r, a, b)[1] > y0 for r in rings)
+def covered(a, b, y0, y1): return any(r["from"] < b and r.get("keep_to", r["to"]) > a and ring_rows(r, a, b)[0] < y1 and ring_rows(r, a, b)[1] > y0 for r in rings)
 K = W / 1080
 for c in caps:
     c["y"] = 200 * K

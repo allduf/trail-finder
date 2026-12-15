@@ -24,6 +24,6 @@ fi
   ${CHROME:+--browser-executable="$CHROME"} --codec=h264 --crf=17 --concurrency=4 --log=warn
   # the same video for Instagram (1080 x 1920, captions clear of Instagram's own buttons)
   npx remotion render src/index.ts Instagram "$OUT/instagram.mp4" --props="$OUT/plan.json" --public-dir="$OUT" \
-  ${CHROME:+--browser-executable="$CHROME"} --codec=h264 --crf=18 --concurrency=4 --log=warn)
+  ${CHROME:+--browser-executable="$CHROME"} --codec=h264 --crf=18 --concurrency=2 --log=warn)   # 4 at once crashed the browser on long videos
 "$PY" "$HERE/check.py" "$SPEC" "$OUT"
 echo "Video: $OUT/video.mp4 (check: $OUT/check.md)"
