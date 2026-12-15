@@ -344,8 +344,8 @@ body:not(.sport-hunt) #huntPane, body:not(.sport-hunt) .lm-hunt { display: none 
 :is(#huntPane, .lm-hunt) .hn-views { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; margin: 4px 0 8px; }
 :is(#huntPane, .lm-hunt) .hn-view { font: inherit; font-size: .8rem; font-weight: 700; padding: 8px 4px; border-radius: 10px; border: 1px solid var(--line); background: var(--panel); color: var(--fg); cursor: pointer; display: flex; flex-direction: column; align-items: center; gap: 1px; }
 :is(#huntPane, .lm-hunt) .hn-view small { font-weight: 500; font-size: .68rem; color: var(--muted); }
-:is(#huntPane, .lm-hunt) .hn-view.on { background: var(--forest, #2f8a3e); border-color: var(--forest, #2f8a3e); color: #fff; }
-:is(#huntPane, .lm-hunt) .hn-view.on small { color: #fff; }
+:is(#huntPane, .lm-hunt) .hn-view.on { background: var(--accent); border-color: var(--accent); color: var(--accent-fg, #fff); }   /* as every sport's "on": readable in dark mode */
+:is(#huntPane, .lm-hunt) .hn-view.on small { color: var(--accent-fg, #fff); }
 :is(#huntPane, .lm-hunt) .hn-view { justify-content: center; text-align: center; }
 @media (max-width: 760px) { html body #huntPane #hnLayers { display: none; } }   /* phones: Measure and Compass are tiles in Plan and tools */
 #huntPane details > summary { cursor: pointer; font-weight: 700; font-size: .84rem; padding: 2px 0; }
