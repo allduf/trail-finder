@@ -3,6 +3,7 @@
 // ("no visible sags") must never become a crevasse pin (that would read as an all-clear), and a snow bridge over a creek,
 // a slot canyon or a sagging cornice is not a glacier's crevasse.
 // Run: node scripts/crevasse-reports-test.mjs (phone-test.yml).
+import { readFileSync } from "node:fs";
 import { mentionsCrevasse, crevasseQuote, windowStart, mcrFeatures } from "./crevasse-reports.mjs";
 const yes = [
   "Slots still open, check your bridges!",   // Calpow(der), 2025-10-30, north of Mount Cayley: the one alex's spot needed
@@ -35,5 +36,17 @@ if (windowStart(new Date("2026-12-15T00:00:00Z")) !== "2025-10-01" || windowStar
 const page = `"lat":50.3,"lon":-116.6,"feature_id":"6170","popup":${JSON.stringify('<h2><a href="/reports/test-a">Test A </a></h2><div class="submitted--author">A Guide</div><p class="submitted--date">\n Nov 19, 2026 </p>')}`;
 const f = mcrFeatures(page)[0];
 if (!f || f.path !== "/reports/test-a" || f.title !== "Test A" || f.date !== "2026-11-19" || JSON.stringify(f).includes("Guide")) bad.push(`ACMG map page read as ${JSON.stringify(f)}`);
+// The Powder Mountain Snowmobile Club's routes to the Sea of White are mapped as ungroomed "nordic" pistes with
+// snowmobile=designated: they were "Nordic trail", with no glacier line on their cards (2026-12-15). build-winter.mjs
+// skiType, read from the script (it runs the whole build when imported).
+const src = readFileSync(new URL("./build-winter.mjs", import.meta.url), "utf8");
+const fn = /^function skiType\(t\) \{[\s\S]*?^\}$/m.exec(src), ok = /^const SNOWMOBILE_OK = .*$/m.exec(src);
+const skiType = fn && ok ? new Function(`${ok[0]}\n${fn[0]}\nreturn skiType;`)() : null;
+if (!skiType) bad.push("skiType not found in build-winter.mjs");
+else {
+  if (skiType({ "piste:type": "nordic", "piste:grooming": "backcountry", snowmobile: "designated" }) !== "snowmobile") bad.push("a backcountry sled route mapped as nordic + snowmobile=designated isn't a snowmobile route");
+  if (skiType({ "piste:type": "nordic", "piste:grooming": "classic", snowmobile: "designated" }) !== "nordic") bad.push("a groomed nordic trail became a snowmobile route");
+  if (skiType({ "piste:type": "nordic" }) !== "nordic") bad.push("a nordic trail isn't nordic");
+}
 if (bad.length) { console.error("Crevasse reports:\n  " + bad.join("\n  ")); process.exit(1); }
-console.log(`Crevasse reports: ${yes.length + no.length} sentences read as expected, the window and the ACMG map page too.`);
+console.log(`Crevasse reports: ${yes.length + no.length} sentences read as expected, the window, the ACMG map page and sled routes mapped as nordic too.`);

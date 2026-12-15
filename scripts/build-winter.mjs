@@ -1359,13 +1359,6 @@ if (runs("avy")) {
     writeFileSync(new URL("avalanche-reports.json", DATA), JSON.stringify({ builtAt, days: MIN_DAYS, source: "Avalanche Canada Mountain Information Network", reports }));
     log(`data/avalanche-reports.json: ${reports.length} reports`);
   } catch (e) { failed++; log(`Mountain Information Network failed: ${e.message}; keeping the last data`); }
-  // Reports that mention crevasses, from last season on (scripts/crevasse-reports.mjs, glaciers.js pins).
-  try {
-    log("Crevasse reports");
-    const c = await buildCrevasses({ getJson, log, sleep, minLatLon, isTrip, minObs, flatText, text, val, apis: MIN_APIS }, readJson("crevasse-reports.json"));
-    writeFileSync(new URL("crevasse-reports.json", DATA), JSON.stringify({ builtAt, source: "Avalanche Canada Mountain Information Network; ACMG Mountain Conditions Report", ...c }));
-    log(`data/crevasse-reports.json: ${c.reports.length} reports`);
-  } catch (e) { failed++; log(`Crevasse reports failed: ${e.message}; keeping the last data`); }
 }
 if (runs("groom")) {
   try {
@@ -1373,5 +1366,15 @@ if (runs("groom")) {
     writeFileSync(new URL("grooming.json", DATA), JSON.stringify({ builtAt, reports }, null, 1));
     log(`data/grooming.json: ${Object.keys(reports).length} reports`);
   } catch (e) { failed++; log(`Grooming reports failed: ${e.message}; keeping the last data`); }
+}
+// After the grooming reports, so a slow read never holds them up (at most 6 minutes).
+if (runs("avy")) {
+  // Reports that mention crevasses, from last season on (scripts/crevasse-reports.mjs, glaciers.js pins).
+  try {
+    log("Crevasse reports");
+    const c = await buildCrevasses({ getJson, findList, log, sleep, minLatLon, isTrip, minObs, flatText, text, val, apis: MIN_APIS }, readJson("crevasse-reports.json"));
+    writeFileSync(new URL("crevasse-reports.json", DATA), JSON.stringify({ builtAt, source: "Avalanche Canada Mountain Information Network; ACMG Mountain Conditions Report", ...c }));
+    log(`data/crevasse-reports.json: ${c.reports.length} reports`);
+  } catch (e) { failed++; log(`Crevasse reports failed: ${e.message}; keeping the last data`); }
 }
 if (failed && process.env.STRICT) process.exit(1);

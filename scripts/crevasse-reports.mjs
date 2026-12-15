@@ -63,23 +63,27 @@ export function windowStart(now) {
 // minObs, flatText, text, val, apis }); old: the last data/crevasse-reports.json.
 export async function buildCrevasses(h, old, now = new Date()) {
   const from = windowStart(now);
-  const full = !old || old.from !== from || !old.fullAt || now - Date.parse(old.fullAt) > 7 * 86400e3;
+  // At most 6 minutes (the job's grooming reports come after it): a read cut short keeps the last file's reports.
+  const deadline = Date.now() + (h.maxMs || 6 * 60e3);
+  let full = !old || old.from !== from || !old.fullAt || now - Date.parse(old.fullAt) > 7 * 86400e3;
   const start = full ? new Date(`${from}T00:00:00Z`) : new Date(now - 31 * 86400e3);
-  const found = new Map(), seen = new Set();
-  let minOk = 0;
+  const found = new Map(), read = new Set(), seen = new Set();
+  let minOk = 0, cut = false;
   // Avalanche Canada: 31 days at most per ask.
   for (let a = start; a < now; a = new Date(+a + 30 * 86400e3)) {
+    if (Date.now() > deadline) { cut = true; break; }
     const b = new Date(Math.min(+a + 30 * 86400e3, +now));
     let list = null;
     for (const base of h.apis) {
-      try { const j = await h.getJson(`${base}/min/submissions?fromdate=${day(a)}&todate=${day(b)}`); list = Array.isArray(j) ? j : j && (j.items || j.submissions || j.data); if (Array.isArray(list)) break; } catch {}
+      try { list = h.findList(await h.getJson(`${base}/min/submissions?fromdate=${day(a)}&todate=${day(b)}`)); if (Array.isArray(list)) break; } catch {}
     }
     if (!Array.isArray(list)) throw new Error(`no answer for ${day(a)} to ${day(b)}`);
     minOk++;
     for (const s of list) {
-      const id = String(s.submissionID || s.subid || s.id || "");
+      const id = String(s.submissionID || s.subid || s.id || s.submissionId || "");
       if (!id || seen.has(id)) continue;
       seen.add(id);
+      read.add(`min:${id}`);
       const [lat, lon] = h.minLatLon(s);
       if (!isFinite(lat) || !isFinite(lon) || !inCanada(lat, lon)) continue;
       const trip = h.isTrip(s);
@@ -97,27 +101,37 @@ export async function buildCrevasses(h, old, now = new Date()) {
     }
     await h.sleep(800);
   }
-  // The ACMG's Mountain Conditions Report: its map page lists the current reports (spot, title, day); each page has the text.
+  if (cut) full = false;
+  // The ACMG's Mountain Conditions Report: its map page lists the current reports (spot, title, day); each page has the
+  // text. A page read in an earlier run isn't read again (at most 25 new ones a run).
+  const had = new Set((old && Array.isArray(old.reports) ? old.reports : []).map((r) => r.id).concat(old && Array.isArray(old.mcrRead) ? old.mcrRead : []));
+  const mcrRead = [];
   let mcrOk = false;
   try {
     const page = await getText("https://mountainconditions.ca/reports/map");
+    let n = 0;
     for (const f of mcrFeatures(page)) {
       if (!inCanada(f.lat, f.lon) || !f.date || f.date < from) continue;
+      const id = `mcr:${f.path}`;
+      mcrRead.push(id);
+      if (had.has(id) || n >= 25 || Date.now() > deadline) continue;
+      n++;
       let body = "";
-      try { body = mcrBody(await getText(`https://mountainconditions.ca${f.path}`)); } catch (e) { h.log(`    ${f.path}: ${e.message}`); continue; }
+      try { body = mcrBody(await getText(`https://mountainconditions.ca${f.path}`)); } catch (e) { h.log(`    ${f.path}: ${e.message}`); mcrRead.pop(); continue; }
+      read.add(id);
       const quote = crevasseQuote([f.title, body]);
-      if (quote) found.set(`mcr:${f.path}`, { id: `mcr:${f.path}`, src: "mcr", lat: round(f.lat), lon: round(f.lon), date: f.date, title: f.title.slice(0, 100), quote, url: `https://mountainconditions.ca${f.path}` });
+      if (quote) found.set(id, { id, src: "mcr", lat: round(f.lat), lon: round(f.lon), date: f.date, title: f.title.slice(0, 100), quote, url: `https://mountainconditions.ca${f.path}` });
       await h.sleep(500);
     }
     mcrOk = true;
   } catch (e) { h.log(`  Mountain Conditions Report: ${e.message}; its reports kept from the last file`); }
-  // Not a full read: the last file's reports stay (inside the window), with this read's copies of any read again. The
-  // ACMG's are kept from the last file when its page didn't answer, and when it no longer lists them (its map shows
-  // only recent ones).
-  const keep = (old && Array.isArray(old.reports) ? old.reports : []).filter((r) => r && r.date >= from && !found.has(r.id) && (!full || r.src === "mcr"));
+  // The last file's reports stay (inside the window), less any read again now (an edited report that no longer
+  // mentions a crevasse drops out) and, after a whole read of Avalanche Canada's, its ones not there any more. The
+  // ACMG's stay when its map no longer lists them (it shows only recent ones).
+  const keep = (old && Array.isArray(old.reports) ? old.reports : []).filter((r) => r && r.date >= from && !read.has(r.id) && !found.has(r.id) && (!full || r.src === "mcr"));
   const reports = [...keep, ...found.values()].sort((a, b) => (a.date < b.date ? 1 : a.date > b.date ? -1 : a.id < b.id ? -1 : 1));
-  h.log(`  crevasse reports: ${reports.length} (${found.size} read now, ${minOk} Avalanche Canada reads${full ? ", whole window" : ""}${mcrOk ? ", ACMG read" : ""})`);
-  return { from, fullAt: full ? now.toISOString().slice(0, 19) + "Z" : old.fullAt, reports };
+  h.log(`  crevasse reports: ${reports.length} (${found.size} read now, ${minOk} Avalanche Canada reads${full ? ", whole window" : cut ? ", cut short at the time limit" : ""}${mcrOk ? ", ACMG read" : ""})`);
+  return { from, fullAt: full ? now.toISOString().slice(0, 19) + "Z" : (old && old.fullAt) || "", mcrRead: mcrOk ? mcrRead : (old && old.mcrRead) || [], reports };
 }
 
 async function getText(url) {

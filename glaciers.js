@@ -75,7 +75,9 @@
     return out;
   };
   // The glaciers of the squares around a spot (loaded first if needed).
-  const ensure = (la, lo) => Promise.all([loadIndex().then(() => Promise.all(keysIn(la, lo, la, lo).map(square))), loadReports()]);
+  // The glacier line never waits long on the reports (a slow file on weak signal): at most 0.8 s more.
+  const reportsSoon = () => Promise.race([loadReports(), new Promise((ok) => setTimeout(ok, 800))]);
+  const ensure = (la, lo) => loadIndex().then(() => Promise.all(keysIn(la, lo, la, lo).map(square))).then(reportsSoon);
 
   // ---------- crevasse reports ----------
   let reportsD = null, reportsP = null;
@@ -107,7 +109,7 @@
     return reportsD.list.filter((x) => lines.some((ln) => ln.length === 1 ? km(ln[0][0], ln[0][1], x.lat, x.lon) <= r : ln.some((p, i) => i && segKm(x, ln[i - 1], p) <= r)));
   };
   // The reports named on a card: a button each (its box), with its day.
-  const reportBtns = (rs) => `<span class="gl-crl">${rs.slice(0, 3).map((x) => `<button type="button" class="gl-cr" data-cr="${esc(x.id)}"><span translate="no">${esc(x.title || SRC[x.src])}</span> <span>${esc(fmtDay(x.date))}</span></button>`).join("")}${rs.length > 3 ? `<span>${esc(`and ${rs.length - 3} more`)}</span>` : ""}</span>`;
+  const reportBtns = (rs) => `<span class="gl-crl">${rs.slice(0, 3).map((x) => `<button type="button" class="gl-cr" data-cr="${esc(x.id)}"><span translate="no">${esc(x.title || SRC[x.src])}</span> <span>${esc(fmtDay(x.date))}</span></button>`).join(" ")}${rs.length > 3 ? ` <span>${esc(`and ${rs.length - 3} more`)}</span>` : ""}</span> `;
   document.addEventListener("click", (e) => {
     const b = e.target.closest && e.target.closest("button.gl-cr");
     if (!b || !reportsD) return;
@@ -145,7 +147,7 @@
   const want = () => on() && map.getZoom() >= MIN_Z;
   function draw(again) {
     const seq = ++drawSeq;
-    if (!want()) { if (map.hasLayer(layer)) map.removeLayer(layer); if (made.size) clear(); return; }
+    if (!want()) { if (map.hasLayer(layer)) map.removeLayer(layer); if (made.size) clear(); keyCheck(); return; }
     loadIndex().then(() => {
       if (seq !== drawSeq || !want()) return;
       const v = map.getBounds().pad(0.2);
@@ -177,7 +179,7 @@
   let openId = null, pinSig = "";
   function drawPins() {
     const want = on() && map.getZoom() >= PIN_Z;
-    if (!want) { if (map.hasLayer(pins)) { map.removeLayer(pins); pins.clearLayers(); pinSig = ""; } return; }
+    if (!want) { if (map.hasLayer(pins)) { map.removeLayer(pins); pins.clearLayers(); pinSig = ""; keyCheck(); } return; }
     loadReports().then((d) => {
       if (!(on() && map.getZoom() >= PIN_Z)) return;
       const v = map.getBounds().pad(0.3), shown = d.list.filter((x) => v.contains([x.lat, x.lon]));
@@ -220,7 +222,7 @@
     drawPins();
   }
   window.addEventListener("tf:ski-layers", () => { draw(); drawPins(); keyCheck(); });
-  window.addEventListener("tf:sport", () => setTimeout(() => { if (isSki()) loadIndex(); draw(); drawPins(); keyCheck(); }, 0));
+  window.addEventListener("tf:sport", () => setTimeout(() => { if (isSki()) { loadIndex(); loadReports(); } draw(); drawPins(); keyCheck(); }, 0));
 
   // ---------- the map key ----------
   // The glaciers drawn now: which sources and image years the Key's source line names.
@@ -277,10 +279,12 @@ dialog.gl-dlg q { display: block; margin-top: 2px; font-size: .95rem; line-heigh
   // The facts on one glacier (This spot).
   // Trip reports that mention crevasses within 2 km also show off the outlines (alex's spot by Mount Cayley sat in a
   // gap between two 2004-2006 outlines, where the ice has moved since).
-  const crLine = (rs, where) => (rs.length ? `<span>${esc(`Crevasse reports ${where}: ${rs.length}.`)}</span>${reportBtns(rs)}` : "");
+  // With where they come from and how old the list is (every condition says so, next to it).
+  const listAge = () => { const t = reportsD && Date.parse(reportsD.builtAt || ""); return t ? ` <span>${esc(`Report list updated ${ago(t)}.`)}</span>` : ""; };
+  const crLine = (rs, where) => (rs.length ? `<span>${esc(`Crevasse reports ${where}: ${rs.length}.`)}</span> ${reportBtns(rs)}<span>Trip reports from Avalanche Canada and the ACMG.</span>${listAge()} ` : "");
   function spotHtml(la, lo) {
     const g = at(la, lo), near = reportsNear([[la, lo]], 2);
-    if (!g) return near.length ? `<p class="sk-glac" role="note"><span>Crevasses reported nearby</span><small>${crLine(near, "within 2 km")}<span>Glaciers' edges have changed since their outlines were drawn.</span></small></p>` : "";
+    if (!g) return near.length ? `<p class="sk-glac" role="note"><span>Crevasses reported nearby</span><small>${crLine(near, "within 2 km")} <span>Glaciers' edges have changed since their outlines were drawn.</span></small></p>` : "";
     const z = g.z ? ` <span>${esc(`From ${fmtM(g.z[0])} to ${fmtM(g.z[1])} high.`)}</span>` : "";
     return `<p class="sk-glac" role="note"><span>On a glacier: crevasses possible</span>${g.n ? ` <b>${esc(g.n)}</b>` : ""}<small><span>Crevasses can be hidden under snow, and the snow over them can be thin.</span>${z} ${crLine(near, "within 2 km")}${srcLine(g)}${reports(g, la, lo)}</small></p>`;
   }
@@ -306,7 +310,7 @@ dialog.gl-dlg q { display: block; margin-top: 2px; font-size: .95rem; line-heigh
     if (!r || !KINDS.has(r.type) || !Array.isArray(r.lines) || !r.lines.length) return;
     let s = 90, w = 180, n = -90, ea = -180;
     for (const ln of r.lines) for (const [la, lo] of ln) { s = Math.min(s, la); n = Math.max(n, la); w = Math.min(w, lo); ea = Math.max(ea, lo); }
-    Promise.all([loadIndex().then(() => Promise.all(keysIn(s, w, n, ea).map(square))), loadReports()]).then(() => {
+    loadIndex().then(() => Promise.all(keysIn(s, w, n, ea).map(square))).then(reportsSoon).then(() => {
       const tag = $("skRcTag");
       if (seq !== selSeq || !tag || $("glLead")) return;
       const gs = glaciersOn(r.lines), near = reportsNear(r.lines, 0.5);
@@ -316,7 +320,7 @@ dialog.gl-dlg q { display: block; margin-top: 2px; font-size: .95rem; line-heigh
       el.id = "glLead"; el.className = "sk-wbst glacier"; el.setAttribute("role", "note");
       el.innerHTML = gs.length
         ? `<span>${r.type === "snowmobile" ? "Goes onto a glacier: crevasses possible" : "Crosses a glacier: crevasses possible"}</span>${names.length ? ` <b>${esc(names.join(", "))}</b>` : ""}<small class="sk-note"><span>Crevasses can be hidden under snow, and the snow over them can be thin.</span> ${crLine(near, "within 500 m")}${srcLine(gs[0])}${reports(gs[0], s, w)}</small>`
-        : `<span>Crevasses reported near this route</span><small class="sk-note">${crLine(near, "within 500 m")}<span>Glaciers' edges have changed since their outlines were drawn.</span></small>`;
+        : `<span>Crevasses reported near this route</span><small class="sk-note">${crLine(near, "within 500 m")} <span>Glaciers' edges have changed since their outlines were drawn.</span></small>`;
       // Under the closure line when there is one (closed means closed: the rule leads the card).
       const sz = $("szLead");
       (sz || tag).after(el);
@@ -325,7 +329,7 @@ dialog.gl-dlg q { display: block; margin-top: 2px; font-size: .95rem; line-heigh
 
   // An offline save's files for its box ([south, west, north, east], winter.js tfSkiOffline): the index and the squares in it.
   const files = (box) => ["data/glaciers/index", "data/crevasse-reports", ...(index ? keysIn(box[0], box[1], box[2], box[3]).map((k) => `data/glaciers/${k}`) : [])];
-  if (isSki()) loadIndex();   // small: the squares that have glaciers, so This spot and offline saves know them
+  if (isSki()) { loadIndex(); loadReports(); }   // small: the squares that have glaciers and the reports, so This spot and offline saves know them
   window.tfGlaciers = { ensure, at, spotHtml, files, openReport, reload: () => { gen++; indexP = null; index = null; reportsP = null; reportsD = null; sqs.clear(); waits.clear(); clear(); draw(); pinSig = ""; drawPins(); } };
   draw();
   drawPins();
