@@ -104,7 +104,7 @@ dialog.tp-view footer button { font: inherit; font-weight: 600; padding: 6px 12p
       msg.textContent = "Uploading…";
       const path = `${me}/${t.id}-${Date.now().toString(36)}.jpg`;
       const up = await acct.client.storage.from(BUCKET).upload(path, blob, { contentType: "image/jpeg" });
-      if (up.error) { msg.textContent = "Couldn't upload: " + up.error.message; return; }
+      if (up.error) { msg.textContent = "Couldn't upload: " + (window.tfErrText ? window.tfErrText(up.error) : "no answer from the server") + "."; return; }   // not the server's own words (L13)
       const mid = t.geom[Math.floor(t.geom.length / 2)], at = Array.isArray(mid) ? mid : [mid.lat, mid.lng];
       const name = t.tags && (t.tags.name || t.tags["mtb:name"]);
       const { error: e } = await acct.client.from("trail_photos").insert({ osm_type: type, osm_id: t.id, trail_name: name ? String(name).slice(0, 120) : null, lat: at[0], lon: at[1], path, caption: caption || null });

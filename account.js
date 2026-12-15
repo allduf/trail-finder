@@ -15,7 +15,7 @@
     // What each sport saves (alex 2026-10-30: trips, spots and pins on the account in every sport). Pins and tracks have
     // their own tables (ski-points.js, ride.html); these are the lists kept in localStorage. listGone comes first: the
     // lists' merges read it.
-    "listGone", "skiTrips", "skiTours", "tripPack", "skiWatch", "avyAlert", "fishAlert", "huntAlarms", "motoRoutes", "motoBikes", "motoBike", "hikeSaved", "hikePlans", "hikeTrips", "hikePack", "fishingTrips", "fishingPack", "huntTrips", "huntPack", "motoTrips", "motoPack", "bikeTrips", "bikePack", "seasonGoals", "riddenFirst"];
+    "listGone", "skiTrips", "skiTours", "tripPack", "skiWatch", "avyAlert", "fishAlert", "huntAlarms", "motoRoutes", "motoBikes", "motoBike", "hikeSaved", "hikePlans", "hikeTrips", "hikePack", "fishingTrips", "fishingPack", "huntTrips", "huntPack", "motoTrips", "motoPack", "bikeTrips", "bikePack", "seasonGoals", "riddenFirst", "stravaGone"];
   const STAMP = "tf:settingsAt";   // when this device last changed a setting (ms)
 
   const api = window.tfAccount = { enabled: !!(SUPABASE_URL && SUPABASE_ANON_KEY), url: SUPABASE_URL, key: SUPABASE_ANON_KEY, client: null, user: null, ready: null };
@@ -802,6 +802,12 @@ dialog.acct .acct-out-row { justify-content: space-between; align-items: center;
       const x = jparse(a, null), y = jparse(b, null);
       if (!x || !y) return a || b || null;
       return x.date > y.date || (x.date === y.date && x.n >= y.n) ? a : b;
+    },
+    // Strava activities deleted from My rides on any device (ride.html, strava.js): every device's, never only the newest
+    // list (MTB bug hunt 2026-12-15, H5).
+    stravaGone: (a, b) => {
+      const all = [...new Set([...jparse(a, []), ...jparse(b, [])].map(String))].slice(0, 2000);
+      return all.length ? JSON.stringify(all) : null;
     },
     planGone: (a, b) => {
       const all = {};

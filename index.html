@@ -7807,7 +7807,7 @@ out body;`;
   // Outside the home zones: the Canada map chunks' roads (ca/r/<chunk>.json, OpenStreetMap roads near MTB trails,
   // scripts/build-canada-roads.mjs), for the chunks ca/r/index.json lists.
   let caRoadIdx = null;
-  const caRoads = (chunk) => (caRoadIdx || (caRoadIdx = fetch("ca/r/index.json", { cache: "no-cache" }).then((r) => (r.ok ? r.json() : null)).then((f) => new Set((f && f.chunks) || [])).catch(() => { setTimeout(() => { caRoadIdx = null; }, 30000); return new Set(); })))
+  const caRoads = (chunk) => (caRoadIdx || (caRoadIdx = fetch("ca/r/index.json", { cache: "no-cache" }).then((r) => (r.ok ? r.json() : r.status === 404 ? null : Promise.reject(new Error(r.status)))).then((f) => new Set((f && f.chunks) || [])).catch(() => { setTimeout(() => { caRoadIdx = null; }, 30000); return new Set(); })))
     .then((have) => (have.has(chunk) ? fetch(`ca/r/${chunk}.json`, { cache: "no-cache" }).then((r) => (r.ok ? r.json() : null)).catch(() => null) : null));
   // One zone's roads, loaded once (also for "Getting there", which may need a zone the map hasn't shown yet).
   const roadLoads = new Map();
@@ -8554,7 +8554,7 @@ out body;`;
   // Outside the home zones: the Canada map chunks' files (ca/a/<chunk>.json, scripts/build-canada-access.mjs), only for
   // the chunks ca/a/index.json lists (most of the north has none).
   let caAccessIdx = null;
-  const caAccess = (chunk) => (caAccessIdx || (caAccessIdx = fetch("ca/a/index.json", { cache: "no-cache" }).then((r) => (r.ok ? r.json() : null)).then((f) => new Set((f && f.chunks) || [])).catch(() => { setTimeout(() => { caAccessIdx = null; }, 30000); return new Set(); })))
+  const caAccess = (chunk) => (caAccessIdx || (caAccessIdx = fetch("ca/a/index.json", { cache: "no-cache" }).then((r) => (r.ok ? r.json() : r.status === 404 ? null : Promise.reject(new Error(r.status)))).then((f) => new Set((f && f.chunks) || [])).catch(() => { setTimeout(() => { caAccessIdx = null; }, 30000); return new Set(); })))
     .then((have) => (have.has(chunk) ? fetch(`ca/a/${chunk}.json`, { cache: "no-cache" }).then((r) => (r.ok ? r.json() : null)).catch(() => null) : null));
   // The home zones in a box, plus the Canada chunks there (once the Canada index is in).
   const accessZonesIn = (b) => caIndexLoad().then(() => ZONES.filter((z) => z.bounds.intersects(b)).concat(caZonesIn([b])));
