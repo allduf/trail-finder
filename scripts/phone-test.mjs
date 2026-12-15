@@ -2069,6 +2069,29 @@ async function sportRun(sport, dev) {
       if (/Nunavut/.test(j) || !/Alberta: no hunting zone here/.test(j)) throw new Error(`Jasper's card reads "${j.slice(0, 90)}"`);
       if (/WMU 0\b/.test(e)) throw new Error('Elk Island\'s card names "Alberta WMU 0"');
     }, 100);
+    // M9 (Fable Hunting bug hunt pass 2; alex 2026-12-15 "Yes, lead with the rule"): in an Alberta provincial park or
+    // recreation area the card showed a green "In season today" and "Plan a hunting trip here" above a rule saying
+    // hunting isn't allowed in most of them. They lead with "Hunting closed or limited here" and its source.
+    await step(p, sport, "Alberta parks and recreation areas lead with the hunting rule", async () => {
+      const pg = await huntPage();
+      const out = [];
+      try {
+        await huntOpen(pg);
+        for (const [name, lat, lon] of [["Peter Lougheed Provincial Park", 50.68095, -115.16165], ["Lakeland Provincial Recreation Area", 54.72595, -111.39855]]) {
+          await pg.evaluate(([a, o]) => window.tfHunt.spot(a, o), [lat, lon]);
+          await huntCard(pg); await wait(1200);
+          out.push([name, await pg.evaluate(() => { const sp = document.getElementById("hnSpot"), st = sp.querySelector(".hn-stop");
+            return { stop: st ? st.textContent : "", first: !!st && !st.previousElementSibling?.matches?.(".hn-chips, .hn-seasons"), green: sp.querySelectorAll(".hn-open").length, season: [...sp.querySelectorAll(".hn-chip")].some((c) => /In season/.test(c.textContent)),
+              trip: !!sp.querySelector(".tp-addto"), now: document.getElementById("hnNow").textContent }; })]);
+        }
+      } finally { await pg.close().catch(() => {}); }
+      for (const [name, r] of out) {
+        if (!/^Hunting closed or limited here/.test(r.stop)) throw new Error(`${name}: the card doesn't lead with the rule (lead: "${r.stop.slice(0, 60)}")`);
+        if (!/Source: /.test(r.stop)) throw new Error(`${name}: the lead names no source`);
+        if (r.season || r.green || /In season/.test(r.now)) throw new Error(`${name}: "In season" still shows with the rule lead`);
+        if (r.trip) throw new Error(`${name}: "Plan a hunting trip here" still shows`);
+      }
+    }, 100);
     // H2: after Pemberton, an Ontario spot whose weather failed kept Pemberton's wind and clock ("Local time at the spot
     // (GMT-7)", legal light three hours off). M7: with the card closed, looking around the map moved the phone alarms to
     // the place on screen. L4: at 69° N in December the note said the phone "rings these alarms" with none to ring.
