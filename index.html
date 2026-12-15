@@ -4972,7 +4972,7 @@ out body;`;
       const col = (n) => rows.map((r) => r[n]), mm = col(1);
       const h = { time: col(0), soil_moisture_0_to_1cm: mm, soil_moisture_1_to_3cm: mm, soil_moisture_3_to_9cm: mm, snow_depth: col(2), soil_temperature_0cm: col(3) };
       const j = stMin == null ? 0 : 1;
-      loamCells.set(k, { at: Date.now() - WX_FRESH_MS + (age < LOAM_FILE_OLD ? 10 * 60000 : -1), lmi: lmiAt(h, j, k), today, days: lmiDays(h, today, k, null, NaN, j), snow: snowAt(h, j, k), frost: frostAt(h, j, null, NaN), fzNow: null, el: Number.isFinite(el) ? el : null });
+      loamCells.set(k, { at: Date.now() - WX_FRESH_MS + (age < LOAM_FILE_OLD ? 10 * 60000 : -1), file: Date.parse(f.at), lmi: lmiAt(h, j, k), today, days: lmiDays(h, today, k, null, NaN, j), snow: snowAt(h, j, k), frost: frostAt(h, j, null, NaN), fzNow: null, el: Number.isFinite(el) ? el : null });
       loamFromFile.add(k); done.add(k);
     });
     return need.filter((k) => !done.has(k));
@@ -5067,13 +5067,22 @@ out body;`;
       return x ? { d: x.d, day: dayName(x.d, c.today), v: x.v } : null;
     });
   };
+  // A Loam number still from the ready-made file (data/loam-now.json, up to 26 h old) says when that reading was taken,
+  // once it is over an hour old (MTB bug hunt M4, rule 9): live readings replace it, but they can fail on a weak signal.
+  const loamFileAt = (k) => { const c = loamCells.get(k); return c && c.file && Date.now() - c.file > 3600e3 ? c.file : null; };
+  window.tfLoamAsOf = (pts) => pts.map((p) => loamFileAt(cellOf({ center: L.latLng(p[0], p[1]) })));
+  // A time in the page's language: today's as the hour, an earlier one with its day.
+  window.tfAsOf = (ts) => {
+    const d = new Date(ts), fr = !!(window.tfLang && window.tfLang.lang === "fr"), today = d.toDateString() === new Date().toDateString();
+    return d.toLocaleString(fr ? "fr-CA" : "en-CA", today ? { hour: "numeric", minute: "2-digit" } : { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
+  };
   function loamBadge(t) {
     const v = loamOf(t), sn = snowOf(t);
     if (isSnowy(sn)) return `<br><span class="loam snow" title="About ${sn} cm of snow likely on the ground here (${snowSrc(cellOf(t))})"><i style="background:${SNOW_COLOR}"></i>${snowIc(13)} Snow ${sn} cm</span>`;
     if (isFrozen(frostOf(t))) return `<br><span class="loam" title="The soil surface is at or below 0°C here now (soil temperature estimate)"><i style="background:${FROZEN_COLOR}"></i>Frozen</span>`;
     if (v == null) return "";
     const k = LMI_LEVELS.indexOf(lmiLevel(v));
-    return `<br><span class="loam" title="Loam moisture index now: ${esc(LMI_LEVELS[k][1])} (${LMI_RIDE[k][1]})"><i style="background:${LMI_RIDE[k][0]}"></i>Loam ${v}</span>`;
+    return `<br><span class="loam" title="Loam moisture index now: ${esc(LMI_LEVELS[k][1])} (${LMI_RIDE[k][1]})"><i style="background:${LMI_RIDE[k][0]}"></i>Loam ${v}${(() => { const f = loamFileAt(cellOf(t)); return f ? ` <small class="lm-asof">as of ${esc(window.tfAsOf(f))}</small>` : ""; })()}</span>`;
   }
   const fmtMm = (v) => (!v || v < 0.05 ? "0" : v < 10 ? v.toFixed(1) : Math.round(v)) + " mm";
   async function loadWeather(t) {
@@ -5098,41 +5107,59 @@ out body;`;
           const gemP = fetch(`${WX_API}?latitude=${mid[0]}&longitude=${mid[1]}&timezone=auto&forecast_days=1&models=gem_seamless&hourly=soil_moisture_0_to_10cm`)
             .then((r) => (r.ok ? r.json() : null)).catch(() => null);
           const checkedP = window.tfWx && window.tfWx.getChecked ? window.tfWx.getChecked(wxUrl).catch(() => null) : Promise.resolve(null);
-          const res = await fetch(url);
+          // The freeze line and Environment Canada's snow start now too, beside the weather (they waited for it and for
+          // the 3-model check before: up to about 30 s; MTB bug hunt 2026-12-15, M1).
+          const extras = Promise.all([loadFreeze([cellOf(t)]).catch(() => {}), loadEcSnow([cellOf(t)]).catch(() => {})]);
+          const res = await fetch(url, window.AbortSignal && AbortSignal.timeout ? { signal: AbortSignal.timeout(12000) } : {});
           if (!res.ok) throw await meteoErr(res);
           const json = await res.json();
           if (!json.current || !json.hourly || !json.daily) throw new Error("unexpected answer");
-          const chk = await checkedP;
-          if (chk && chk.current && chk.daily && chk.check && chk.check.models.length) {
-            ["temperature_2m", "apparent_temperature", "weather_code", "wind_speed_10m", "wind_gusts_10m", "is_day"].forEach((k) => { if (chk.current[k] != null) json.current[k] = chk.current[k]; });
-            ["weather_code", "temperature_2m_max", "temperature_2m_min", "precipitation_sum", "precipitation_probability_max"].forEach((k) => {
-              const a = chk.daily[k];
-              if (Array.isArray(a)) json.daily[k] = json.daily.time.map((d, n) => { const j = chk.daily.time.indexOf(d); return j >= 0 && a[j] != null ? a[j] : json.daily[k][n]; });
-            });
-            json.check = chk.check;
-          } else json.check = { models: [], splits: [] };
-          const gem = await gemP, gh = gem && gem.hourly;
-          if (gh && Array.isArray(gh.time)) {
+          const merge = (chk) => {
+            if (chk && chk.current && chk.daily && chk.check && chk.check.models.length) {
+              ["temperature_2m", "apparent_temperature", "weather_code", "wind_speed_10m", "wind_gusts_10m", "is_day"].forEach((k) => { if (chk.current[k] != null) json.current[k] = chk.current[k]; });
+              ["weather_code", "temperature_2m_max", "temperature_2m_min", "precipitation_sum", "precipitation_probability_max"].forEach((k) => {
+                const a = chk.daily[k];
+                if (Array.isArray(a)) json.daily[k] = json.daily.time.map((d, n) => { const j = chk.daily.time.indexOf(d); return j >= 0 && a[j] != null ? a[j] : json.daily[k][n]; });
+              });
+              json.check = chk.check;
+            } else json.check = { models: [], splits: [] };
+          };
+          // The 3-model check gets 1.5 s; later, the card shows the weather and says it is still checking, then draws
+          // again when the check comes (wxcheck.js can take 15 s and retry).
+          // One shared 1.5 s after the forecast for the check, GEM's soil, the freeze line and Environment
+          // Canada's snow together (code review: one after another they could add 4 s). What comes later draws the card
+          // again (Fable MTB review 2026-12-04, live pass: Last Call and Rush Hour stayed on "Loading weather…" over 15 s).
+          const run = t.wxRun = (t.wxRun || 0) + 1, SLOW = {}, until = Date.now() + 1500;
+          const by = (pr) => Promise.race([pr, new Promise((ok) => setTimeout(() => ok(SLOW), Math.max(0, until - Date.now())))]);
+          const redraw = () => { if (t.wxRun !== run || !t.wx || t.wx.json !== json) return; const el = box(); if (el) renderWeather(el, json, cellOf(t), t); };
+          const gemIn = (gem) => {
+            const gh = gem && gem.hourly;
+            if (!gh || !Array.isArray(gh.time)) return;
             const f = gh.time.findIndex((x) => x > json.current.time), v = gh.soil_moisture_0_to_10cm && gh.soil_moisture_0_to_10cm[f === -1 ? gh.time.length - 1 : Math.max(0, f - 1)];
             if (v != null) json.gemLmi = Math.round(Math.max(0, Math.min(100, soilScale(v, soilAt(cellOf(t))))));
+          };
+          const [chk, gem, , all] = await Promise.all([by(checkedP), by(gemP), loamTuneReady, by(extras.then(() => true))]);
+          if (chk !== SLOW) merge(chk);
+          else {
+            // Merged into this answer whenever it comes, even before the card has it (then the card draws it at once).
+            json.check = { models: [], splits: [], pending: true };
+            checkedP.then((c) => { if (t.wxRun !== run) return; merge(c); redraw(); });
           }
-          await loamTuneReady;
-          // The freeze line and Environment Canada's snow wait 2 s at most: then the card shows the weather, and draws
-          // again when they come (Fable MTB review 2026-12-04, live pass: Last Call and Rush Hour stayed on "Loading
-          // weather…" over 15 s while the other cards had filled in).
-          const extras = Promise.all([loadFreeze([cellOf(t)]).catch(() => {}), loadEcSnow([cellOf(t)]).catch(() => {})]);
-          const all = await Promise.race([extras.then(() => true), new Promise((ok) => setTimeout(() => ok(false), 2000))]);
+          if (gem !== SLOW) gemIn(gem); else gemP.then((g) => { if (t.wxRun !== run || !g) return; gemIn(g); redraw(); });
           t.wx = { at: Date.now(), json };
-          json.snowPending = !all;   // the card says it's still checking for snow, and lists keep their reading until then
+          json.snowPending = all !== true;   // the card says it's still checking for snow, and lists keep their reading until then
           const keep = () => {
             const h = json.hourly;
             let i = h.time.findIndex((x) => x > json.current.time) - 1;
             if (i < 0) i = h.time.length - 1;
             const key = cellOf(t), was = loamCells.get(key), lmi = lmiAt(h, i, key), today = json.current.time.slice(0, 10), snow = snowAt(h, i, key), frost = frostAt(h, i, fzOf(key), json.elevation);
-            loamCells.set(key, { at: Date.now(), lmi, today, days: lmiDays(h, today, key, fzOf(key), json.elevation, i), snow, frost });   // a fresher reading: the list shows it too
+            // A fresher reading: the list shows it too. Its height and freeze level stay (bug hunt L2: trail colours split by
+            // height and the Today line's freeze phrase changed after a card opened).
+            loamCells.set(key, { at: Date.now(), lmi, today, days: lmiDays(h, today, key, fzOf(key), json.elevation, i), snow, frost,
+              el: Number.isFinite(json.elevation) ? json.elevation : was && Number.isFinite(was.el) ? was.el : null, fzNow: (() => { const f = fzOf(key), x = f && f.t.get(h.time[i]); return x ? x.m : was ? was.fzNow : null; })() });
             if (!was || was.lmi !== lmi || was.snow !== snow || was.frost !== frost) render();
           };
-          if (all) keep();
+          if (all === true) keep();
           else extras.then(() => { if (!t.wx || t.wx.json !== json) return; json.snowPending = false; keep(); const el = box(); if (el) renderWeather(el, json, cellOf(t), t); paintFacts(t); });
         }
       }
@@ -5167,6 +5194,7 @@ out body;`;
       if (ps.length > 1) loadEcSnow(ps.map((p) => `${p.lat},${p.lon}`)).then(() => { if (state.selected === t.id && el.isConnected && snowEnds(t.elev.pts)) renderWeather(el, w, key, t); });
     }
     const snowy = isSnowy(snow) || !!(ends && (isSnowy(ends.a) || isSnowy(ends.b)));
+    if (t) t.wxSnowy = snowy;   // the Loam tile at the top says the same (MTB bug hunt 2026-12-15, M2: "Prime loam" over snow)
     const frost = frostAt(h, i, fz, w.elevation), frozen = isFrozen(frost) && !snowy;
     // The freeze line now and each day at 7 am and 1 pm, with the trail's own heights to hold it against.
     const fzNow = fz && fz.t.get(h.time[i]), es = t && t.elev && t.elev.stats ? `${Math.round(t.elev.stats.min).toLocaleString("en-CA")} to ${Math.round(t.elev.stats.max).toLocaleString("en-CA")} m` : "";
@@ -5203,6 +5231,7 @@ out body;`;
         <div><span>Loam moisture index</span>${lmi == null ? `<strong>–</strong><em>Not available here</em>` : `<strong>${lmi}</strong><em>${snowAll ? "Likely under snow" : snowy ? "Snow likely on part" : frozen ? "Frozen" : w.snowPending ? "Checking for snow…" : esc(lvl[1])}</em>`}</div>
         <div><span>Now</span><strong>${icon} ${Math.round(c.temperature_2m)}°C</strong><em>${esc(sky)}${Math.round(c.apparent_temperature) !== Math.round(c.temperature_2m) ? ` · feels ${Math.round(c.apparent_temperature)}°` : ""}</em></div>
       </div>
+      ${t && t.wx && t.wx.at ? `<p class="muted wx-src"><span>Open-Meteo weather models, read at ${esc(window.tfAsOf(t.wx.at))}</span></p>` : ""}
       ${lmi == null ? "" : `<div class="lmi-scale" role="img" aria-label="Loam moisture index ${lmi} out of 100"><i style="left:${lmi}%"></i></div>
       <div class="lmi-ends">${["Low", "Tacky", "Damp", "Wet", "Saturated"].map((x, k) => `<span style="left:${10 + 20 * k}%">${x}</span>`).join("")}</div>
       ${lmiKey(frozen || snowy || w.snowPending ? null : lvl)}
@@ -5601,7 +5630,7 @@ out body;`;
     if (dirOpen !== t || !$("fLoam")) return;
     const c = loamCells.get(cellOf(t));
     if (c && c.lmi != null) {
-      const snowy = isSnowy(c.snow), frozen = !snowy && isFrozen(c.frost), k = LMI_LEVELS.indexOf(lmiLevel(c.lmi));
+      const snowy = isSnowy(snowIn(cellOf(t), c)) || !!t.wxSnowy, frozen = !snowy && isFrozen(c.frost), k = LMI_LEVELS.indexOf(lmiLevel(c.lmi));
       $("fLoam").innerHTML = snowy ? snowIc(14) : frozen ? `<i class="lmi-dot" style="background:${FROZEN_COLOR}"></i>${c.lmi}` : `${lmiDot(c.lmi)}${c.lmi}`;
       $("fLoamL").textContent = snowy ? "Snow" : frozen ? "Frozen" : (isPrimeLoam(c.lmi) ? "Prime loam" : LMI_RIDE[k][1]);
     } else if (t.wx && t.wx.json && t.wx.json.hourly) {
@@ -5611,7 +5640,7 @@ out body;`;
       if (i < 0) i = h.time.length - 1;
       const v = lmiAt(h, i, cellOf(t)), k = v == null ? -1 : LMI_LEVELS.indexOf(lmiLevel(v));
       // Snow and frozen ground from the same hours first, as the cell's reading above (never "Prime loam" on snow).
-      const snowy = v != null && isSnowy(snowAt(h, i, cellOf(t))), frozen = v != null && !snowy && isFrozen(frostAt(h, i, null, NaN));
+      const snowy = v != null && (isSnowy(snowAt(h, i, cellOf(t))) || !!t.wxSnowy), frozen = v != null && !snowy && isFrozen(frostAt(h, i, null, NaN));
       $("fLoam").innerHTML = v == null ? "–" : snowy ? snowIc(14) : frozen ? `<i class="lmi-dot" style="background:${FROZEN_COLOR}"></i>${v}` : `${lmiDot(v)}${v}`;
       if (k >= 0) $("fLoamL").textContent = snowy ? "Snow" : frozen ? "Frozen" : isPrimeLoam(v) ? "Prime loam" : LMI_RIDE[k][1];
     }
@@ -7820,7 +7849,7 @@ out body;`;
   // Outside the home zones: the Canada map chunks' roads (ca/r/<chunk>.json, OpenStreetMap roads near MTB trails,
   // scripts/build-canada-roads.mjs), for the chunks ca/r/index.json lists.
   let caRoadIdx = null;
-  const caRoads = (chunk) => (caRoadIdx || (caRoadIdx = fetch("ca/r/index.json", { cache: "no-cache" }).then((r) => (r.ok ? r.json() : null)).then((f) => new Set((f && f.chunks) || [])).catch(() => { setTimeout(() => { caRoadIdx = null; }, 30000); return new Set(); })))
+  const caRoads = (chunk) => (caRoadIdx || (caRoadIdx = fetch("ca/r/index.json", { cache: "no-cache" }).then((r) => (r.ok ? r.json() : r.status === 404 ? null : Promise.reject(new Error(r.status)))).then((f) => new Set((f && f.chunks) || [])).catch(() => { setTimeout(() => { caRoadIdx = null; }, 30000); return new Set(); })))
     .then((have) => (have.has(chunk) ? fetch(`ca/r/${chunk}.json`, { cache: "no-cache" }).then((r) => (r.ok ? r.json() : null)).catch(() => null) : null));
   // One zone's roads, loaded once (also for "Getting there", which may need a zone the map hasn't shown yet).
   const roadLoads = new Map();
@@ -8567,7 +8596,7 @@ out body;`;
   // Outside the home zones: the Canada map chunks' files (ca/a/<chunk>.json, scripts/build-canada-access.mjs), only for
   // the chunks ca/a/index.json lists (most of the north has none).
   let caAccessIdx = null;
-  const caAccess = (chunk) => (caAccessIdx || (caAccessIdx = fetch("ca/a/index.json", { cache: "no-cache" }).then((r) => (r.ok ? r.json() : null)).then((f) => new Set((f && f.chunks) || [])).catch(() => { setTimeout(() => { caAccessIdx = null; }, 30000); return new Set(); })))
+  const caAccess = (chunk) => (caAccessIdx || (caAccessIdx = fetch("ca/a/index.json", { cache: "no-cache" }).then((r) => (r.ok ? r.json() : r.status === 404 ? null : Promise.reject(new Error(r.status)))).then((f) => new Set((f && f.chunks) || [])).catch(() => { setTimeout(() => { caAccessIdx = null; }, 30000); return new Set(); })))
     .then((have) => (have.has(chunk) ? fetch(`ca/a/${chunk}.json`, { cache: "no-cache" }).then((r) => (r.ok ? r.json() : null)).catch(() => null) : null));
   // The home zones in a box, plus the Canada chunks there (once the Canada index is in).
   const accessZonesIn = (b) => caIndexLoad().then(() => ZONES.filter((z) => z.bounds.intersects(b)).concat(caZonesIn([b])));
@@ -10536,7 +10565,7 @@ out tags center qt;`;
     return zs.concat([...ca.zones.values()].filter((z) => zoneKmTo(z.bounds, c) <= km));
   };
   window.tfToday = { zones: ZONES, zonesNear, nightly, firstMappedIn, nameKey, you: () => you.ll || null, center: () => map.getCenter(),
-    ridden: () => new Set(riddenTrails().map((w) => nameKey(w.name))) };
+    ridden: () => new Set(riddenTrails().map((w) => nameKey(w.name))), fireAgency: (ag) => FIRE_AGENCY[ag] || "" };
   window.tfTrails = () => ({ shown: state.merged ? [...state.merged.values()] : [], all: [...allData.values()].filter(Boolean), selected: state.selected });   // for My rides (rides.js)
   render();
   if (state.zone === "home") caIndexLoad().then(() => searchZones(true, true)); else searchZones(true, true);

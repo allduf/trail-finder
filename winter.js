@@ -7062,6 +7062,7 @@ body:not(.sport-ski) details.legend.sk-key { display: none !important; }
   const SKI_SPORT = /ski|snow|board/i, SKI_NAME = /\b(ski\w*|skin\w*|splitboard\w*|snowshoe\w*|backcountry|pow(der)?)\b/i;
   function isSkiTour(r) {
     if (!r || !Array.isArray(r.points) || r.points.length < 2 || r.sport === "hunt" || r.sport === "fish" || r.sport === "moto") return false;
+    if (window.tfRideFiles && window.tfRideFiles.kindOf) return window.tfRideFiles.kindOf(r) === "ski";   // My rides' own rule (H3)
     if (SKI_SPORT.test(r.sport || "") || SKI_NAME.test(r.title || "")) return true;
     const m = new Date(r.start).getMonth();
     if (!(m >= 10 || m <= 4)) return false;

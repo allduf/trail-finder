@@ -1,0 +1,1 @@
+My rides: a ride you delete stays deleted (also a Strava ride), bike rides are never filed as ski tours, and trail reports made with no signal go up once. ||| Mes sorties : une sortie supprimée le reste (aussi une sortie Strava), les sorties à vélo ne sont plus classées comme sorties de ski, et les rapports de sentier faits sans signal sont envoyés une seule fois.

@@ -504,6 +504,7 @@
         + ` <span>Still an estimate.</span></p>`;
       return h + splitList(c, cls);
     }
+    if (c.pending) return `<p class="${cls}"><span>Weather from Open-Meteo's automatic model choice for now: checking it against other models. An estimate.</span></p>`;
     if (!c.models.length) return `<p class="${cls}"><span>Weather from Open-Meteo's automatic model choice, not checked against other models this time. An estimate.</span></p>`;
     let h = `<p class="${cls}"><span>Middle value of ${c.models.length} weather models checked against each other:</span> <span>${c.models.map(esc).join(", ")}</span><span>. Still an estimate.</span></p>`;
     return h + splitList(c, cls);

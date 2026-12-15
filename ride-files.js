@@ -338,5 +338,20 @@
     };
   }
 
-  window.tfRideFiles = { read, openZip, stravaCsv, isBike, lineFile };
+  // A saved ride's sport, for My rides (ride.html) and the Skiing map's own tours (winter.js isSkiTour): one rule for both.
+  // Our own key first (Ride mode saves "mtb" in MTB now); a bike ride by its type (Strava's MountainBikeRide, EBikeRide...)
+  // is MTB whatever its name or height; else a ski tour by type or name, or above 1,300 m from November to May (rides
+  // saved before they carried a key: older ski tours too). MTB bug hunt 2026-12-15, H3: "Skinny bridges", "Backcountry ride, Chilcotins" and a May
+  // ride at Canmore (1,390 m) were filed as ski tours and left My rides. "ski" as a word, not inside "skinny".
+  const OWN = ["mtb", "ski", "hunt", "fish", "moto", "hike"];
+  const SKI_SPORT = /ski|snow|board/i, SKI_NAME = /\b(ski(s|ing|er|ers|ed|tour\w*)?|skin(s|ning|ned|track\w*)?|splitboard\w*|snowshoe\w*|backcountry ski\w*|pow(der)? (day|run|ski\w*))\b/i;
+  function kindOf(r) {
+    const t = String((r && r.sport) || "").trim();
+    if (OWN.includes(t)) return t;
+    if (isBike(t) === true) return "mtb";
+    if (SKI_SPORT.test(t) || SKI_NAME.test((r && r.title) || "")) return "ski";
+    const m = new Date(r.start).getMonth();
+    return (m >= 10 || m <= 4) && Array.isArray(r.points) && r.points.some((p) => p[2] != null && p[2] >= 1300) ? "ski" : "mtb";
+  }
+  window.tfRideFiles = { read, openZip, stravaCsv, isBike, lineFile, kindOf };
 })();

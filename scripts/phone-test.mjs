@@ -8795,6 +8795,135 @@ async function loopCheck() {
 // MTB bug hunt (2026-12-15): closed trails offered as "Go ride" and picked in Plan a route, model snow called
 // Environment Canada's, a failed file download hiding every parking lot until the app closed, a mapped "no bikes when
 // wet" read as a season. Each step fails without its fix.
+// MTB bug hunt round 3 (2026-12-15): every condition says its source and age, a trail's weather in 2 s, the loops box
+// shows the area last tapped, "yesterday" by calendar day.
+async function ageHuntCheck() {
+  if (!SPORTS.includes("mtb")) return;
+  const p = await phone(), { page } = p;
+  let ready = false;
+  const json = (r, body) => r.fulfill({ contentType: "application/json", headers: { "access-control-allow-origin": "*" }, body: JSON.stringify(body) });
+  const fileAt = Date.now() - 3 * 3600e3, built = new Date(Date.now() - 2 * 3600e3).toISOString().slice(0, 19) + "Z";
+  // M4: a ready-made loam file 3 hours old, for a square nothing else reads (Open-Meteo is cut off here, so it stays).
+  const K = "50.66,-122.42";
+  {
+    const day = new Date().toISOString().slice(0, 10);
+    await page.route("**/data/loam-now.json", (r) => json(r, { v: 1, at: new Date(fileAt).toISOString(), cells: { [K]: [day, `${day}T08:00`, [0.26, 0.0, 2, 1], []] } }));
+    // M5: a wildfire at Whistler on BC Wildfire Service's list, read by the nightly build 2 hours ago.
+    await page.route("**/data/fires.json", (r) => json(r, { v: 1, builtAt: built, fires: [{ n: "V10000", name: "Test fire", st: "Out of Control", ha: 5, d: "2026-07-01", lat: 50.12, lon: -122.95 }], perims: [], restr: [], evac: [] }));
+    await page.route("**/data/fires-ca.json", (r) => r.fulfill({ status: 404, body: "" }));
+  }
+  await step(p, "mtbhunt", "MTB ages: open", async () => {
+    await page.goto(SITE + "index.html", { waitUntil: "domcontentloaded", timeout: 60_000 });
+    await page.waitForSelector("#sportMapBtn", { timeout: 30_000 });
+    await page.locator("dialog.tf-terms [data-terms=ok]").click({ timeout: 6000 }).catch(() => {});
+    await page.waitForFunction(() => window.tfLoamAt && window.tfZoneTrails && window.tfClosures && window.tfTodayOpen && window.tfLoops && window.tfOpenWay, null, { timeout: 20_000 });
+    ready = true;
+  }, 300);
+  if (!ready) { await p.ctx.close(); return; }
+  // L4: a notice from 11:59 PM yesterday read "today" until midnight came round again.
+  await step(p, "mtbhunt", "MTB ages: yesterday late reads yesterday", async () => {
+    const r = await page.evaluate(() => {
+      const d = new Date(); d.setDate(d.getDate() - 1); d.setHours(23, 59, 0, 0);
+      const n = new Date(), ymd = `${n.getFullYear()}-${String(n.getMonth() + 1).padStart(2, "0")}-${String(n.getDate()).padStart(2, "0")}`;
+      return window.tfClosures.ago ? { late: window.tfClosures.ago(d.toISOString()), bare: window.tfClosures.ago(ymd) } : {};
+    });
+    if (r.late !== "yesterday") throw new Error(`a notice from 11:59 PM yesterday reads "${r.late}"`);
+    // BC Parks and Parks Canada give a bare date: today's is today, not UTC midnight (yesterday evening here).
+    if (r.bare !== "today") throw new Error(`a notice dated today reads "${r.bare}"`);
+  }, 0);
+  // M4: a Loam number from the 3-hour-old file says when it was read.
+  await step(p, "mtbhunt", "MTB ages: a loam reading from the ready-made file says its time", async () => {
+    const r = await page.evaluate(async ({ K, fileAt }) => {
+      const pt = K.split(",").map(Number), v = (await window.tfLoamAt([pt]))[0];
+      return { v, asOf: window.tfLoamAsOf ? window.tfLoamAsOf([pt])[0] : undefined, fileAt };
+    }, { K, fileAt });
+    if (r.v == null) throw new Error("the file's reading wasn't used");
+    if (r.asOf !== r.fileAt) throw new Error(`the reading's time is ${r.asOf}, not the file's`);
+  }, 0);
+  // M4 + M5: Where to ride today says how old a file loam reading is, and who listed a wildfire and when.
+  await step(p, "mtbhunt", "MTB ages: Where to ride today names its fire source and loam time", async () => {
+    const r = await page.evaluate(async (fileAt) => {
+      const W = window, keep = { a: W.tfLoamAt, s: W.tfLoamSoon, n: W.tfSnowAt, f: W.tfFrostAt, o: W.tfLoamAsOf };
+      // Readings that differ trail to trail, so two areas never read the same line.
+      W.tfLoamAt = async (pts) => pts.map((_, i) => 40 + (i * 7) % 19); W.tfLoamSoon = async (pts) => pts.map(() => null);
+      W.tfSnowAt = async (pts) => pts.map(() => 0); W.tfFrostAt = async (pts) => pts.map(() => 0); W.tfLoamAsOf = (pts) => pts.map(() => fileAt);
+      try {
+        W.tfLeaflet.setView([50.115, -122.96], 13, { animate: false });
+        W.tfTodayOpen();
+        const go = () => document.getElementById("tdGo"), fire = () => [...document.querySelectorAll("dialog.today .td-fire")].find((x) => !x.hidden);
+        for (let i = 0; i < 120 && (!go() || /Checking|Loading|Finding/.test(go().textContent) || !fire()); i++) await new Promise((ok) => setTimeout(ok, 250));
+        const loam = [...document.querySelectorAll("dialog.today .td-loam")].find((x) => !x.hidden);
+        return { go: go() ? go().textContent : "", fire: fire() ? fire().textContent : "", loam: loam ? loam.textContent : "" };
+      } finally {
+        Object.assign(W, { tfLoamAt: keep.a, tfLoamSoon: keep.s, tfSnowAt: keep.n, tfFrostAt: keep.f, tfLoamAsOf: keep.o });
+        // Closed before the screen checks: with every trail prime, two areas of the same size read the same line.
+        const d = document.querySelector("dialog.today"); if (d && d.open) d.close();
+      }
+    }, fileAt);
+    if (!/BC Wildfire Service list, read /.test(r.fire)) throw new Error(`the wildfire line reads "${r.fire.slice(0, 120)}"`);
+    if (!/loam as of /.test(r.go)) throw new Error(`Go ride doesn't say how old the loam is: "${r.go.slice(0, 120)}"`);
+    if (!/loam as of /.test(r.loam)) throw new Error(`the area's loam line doesn't say how old it is: "${r.loam.slice(0, 120)}"`);
+  }, 0);
+  await page.keyboard.press("Escape").catch(() => {});
+  // M8: tapping a second area while the first is still building showed the first area's loops.
+  await step(p, "mtbhunt", "MTB ages: the loops box shows the area tapped last", async () => {
+    const r = await page.evaluate(async () => {
+      const all = await (await fetch("data/riding-areas.json")).json(), list = all.areas || all;
+      const a = list.find((x) => x.name === "Lost Lake"), b = list.find((x) => x.name === "Westside");
+      if (!a || !b) return { err: "Lost Lake or Westside isn't in data/riding-areas.json" };
+      const W = window, s = W.tfSnowAt, el = document.createElement("div"), ref = document.createElement("div");
+      document.body.append(el, ref);
+      try {
+        await W.tfLoops.show(ref, b);
+        for (let i = 0; i < 60 && /Building/.test(ref.textContent); i++) await new Promise((ok) => setTimeout(ok, 250));
+        // The first area's snow readings come late (3 s), so its loops are drawn again then: into the box, which now
+        // holds the second area.
+        let first = true;
+        W.tfSnowAt = async (...x) => { if (first) { first = false; await new Promise((ok) => setTimeout(ok, 3000)); } return s(...x); };
+        W.tfLoops.show(el, a); await new Promise((ok) => setTimeout(ok, 50)); W.tfLoops.show(el, b);
+        await new Promise((ok) => setTimeout(ok, 5000));   // past the first area's late answer
+        for (let i = 0; i < 60 && /Building/.test(el.textContent); i++) await new Promise((ok) => setTimeout(ok, 250));
+        return { got: el.textContent.trim().slice(0, 200), want: ref.textContent.trim().slice(0, 200) };
+      } finally { W.tfSnowAt = s; el.remove(); ref.remove(); }
+    });
+    if (r.err) throw new Error(r.err);
+    if (r.got !== r.want) throw new Error(`after tapping Westside the box shows "${r.got.slice(0, 90)}"`);
+  }, 0);
+  // M1 + M3: a trail card's weather shows in 2 s while the 3-model check takes 8 s, says it is still checking, and
+  // names its source and time.
+  await step(p, "mtbhunt", "MTB ages: trail weather shows before a slow 3-model check", async () => {
+    const EC = /geo\.weather\.gc\.ca/, OM = /api\.open-meteo\.com\/v1\/forecast/, WAY = /api\.openstreetmap\.org\/api\/0\.6\/way\/\d+\/full\.json/;
+    await page.route(EC, (r) => r.fulfill({ status: 503, headers: { "access-control-allow-origin": "*" }, body: "" }));
+    await page.route(OM, async (r) => {
+      const u = new URL(r.request().url());
+      if (!/^57\./.test(u.searchParams.get("latitude") || "")) return r.continue();
+      if ((u.searchParams.get("models") || "").includes(",")) await wait(8000);
+      const d0 = Date.now() - 2 * 864e5, days = Array.from({ length: 7 }, (_, i) => new Date(d0 + i * 864e5).toISOString().slice(0, 10)), hrs = days.flatMap((d) => Array.from({ length: 24 }, (_, h) => `${d}T${String(h).padStart(2, "0")}:00`));
+      const n = (k, v) => Array(k).fill(v), H = hrs.length;
+      json(r, { latitude: 57.12, longitude: -126.95, elevation: 900, utc_offset_seconds: -28800, timezone: "America/Vancouver",
+        current: { time: hrs[24 * 2 + 10], temperature_2m: 1, apparent_temperature: -1, precipitation: 0, weather_code: 3, wind_speed_10m: 5, wind_gusts_10m: 10, is_day: 1 },
+        daily: { time: days, weather_code: n(7, 3), temperature_2m_max: n(7, 3), temperature_2m_min: n(7, -2), precipitation_sum: n(7, 1), precipitation_probability_max: n(7, 40) },
+        hourly: { time: hrs, precipitation: n(H, 0), soil_moisture_0_to_1cm: n(H, 0.3), soil_moisture_1_to_3cm: n(H, 0.3), soil_moisture_3_to_9cm: n(H, 0.3), soil_moisture_0_to_10cm: n(H, 0.3), snow_depth: n(H, 0), soil_temperature_0cm: n(H, 4) } });
+    });
+    await page.route(WAY, (r) => json(r, { elements: [{ type: "node", id: 1, lat: 57.12, lon: -126.95 }, { type: "node", id: 2, lat: 57.125, lon: -126.94 },
+      { type: "way", id: 990000002, nodes: [1, 2], tags: { highway: "path", name: "Test Climb Two", mtb: "designated" } }] }));
+    try {
+      const t0 = Date.now();
+      await page.evaluate(() => window.tfOpenWay(990000002, window.L.latLng(57.12, -126.95)));
+      await page.waitForFunction(() => { const w = document.getElementById("wx"); return w && !/Loading weather/.test(w.textContent); }, null, { timeout: 15000 });
+      const s = (Date.now() - t0) / 1000, txt = await page.evaluate(() => document.getElementById("wx").textContent);
+      if (/Couldn't load the weather/.test(txt)) throw new Error("the card says it couldn't load the weather");
+      if (s > 2.5) throw new Error(`the weather showed after ${s.toFixed(1)} s (it waited for the 3-model check)`);
+      if (!/Open-Meteo weather models, read at /.test(txt)) throw new Error("the weather doesn't say where it comes from and when it was read");
+      if (!/checking it against other models/.test(txt)) throw new Error("the weather doesn't say the 3-model check is still coming");
+    } finally {
+      await page.unroute(EC); await page.unroute(OM); await page.unroute(WAY);
+      await page.evaluate(() => { const b = document.getElementById("detailBack"); if (b) b.click(); });
+    }
+  }, 0);
+  await p.ctx.close();
+}
+
 async function mtbHuntCheck() {
   if (!SPORTS.includes("mtb")) return;
   const p = await phone(), { page } = p;
@@ -8889,6 +9018,164 @@ async function mtbHuntCheck() {
     await page.unroute("**/data/zz-retry-test.json");
     if (first) throw new Error("the cut-off download still answered (the test didn't cut it off)");
     if (!again) throw new Error(`still nothing after the file came back (${n} download${n === 1 ? "" : "s"})`);
+  }, 0);
+  await p.ctx.close();
+}
+
+// MTB bug hunt (2026-12-15), rides: a deleted ride came back at the next sync (H4), a deleted Strava ride was brought in
+// again (H5), past 1,000 rides in the account the rest left the phone (M12), and bike rides were filed as ski tours (H3).
+// A stand-in account keeps its rows in localStorage (as the server would) and answers at most 1,000 rows at a time.
+const FAKE_ACCOUNT = `window.tfAccount = (() => {
+  const user = { id: "u1" }, L = (k, d) => { try { return JSON.parse(localStorage.getItem(k)) || d; } catch { return d; } }, S = (k, v) => localStorage.setItem(k, JSON.stringify(v));
+  function run(t, f) {
+    if (t === "trail_reports" && f.op === "insert") { S("zz:reports", L("zz:reports", []).concat([f.row.note || ""])); return Promise.resolve({ data: null, error: null }); }
+    if (t !== "rides") return Promise.resolve({ data: f.op === "select" ? [] : null, error: null });
+    let rows = L("zz:rows", []);
+    const hit = (r) => !f.eq || !f.eq.id || r.id === f.eq.id;
+    if (f.op === "delete") {
+      const n = L("zz:failDelete", 0);
+      if (n > 0) { S("zz:failDelete", n - 1); return Promise.resolve({ data: null, error: { message: "Failed to fetch" } }); }
+      S("zz:rows", rows.filter((r) => !hit(r))); S("zz:deletes", L("zz:deletes", 0) + 1);
+      return Promise.resolve({ data: null, error: null });
+    }
+    if (f.op === "upsert") { rows = rows.filter((r) => r.id !== f.row.id); rows.push({ id: f.row.id, updated_at: f.row.updated_at, data: f.row.data }); S("zz:rows", rows); return Promise.resolve({ data: null, error: null }); }
+    let out = rows.filter(hit).sort((a, b) => (a.id < b.id ? -1 : 1));
+    out = f.range ? out.slice(f.range[0], f.range[1] + 1) : out.slice(0, 1000);
+    out = out.map((r) => (/data/.test(f.cols || "") ? { data: r.data } : { id: r.id, updated_at: r.updated_at }));
+    if (f.one) return Promise.resolve(out[0] || f.one === "maybe" ? { data: out[0] || null, error: null } : { data: null, error: { message: "none" } });
+    return Promise.resolve({ data: out, error: null });
+  }
+  const from = (t) => { const f = { op: "select" }, b = {
+    select(c) { f.cols = c; return b; }, eq(k, v) { (f.eq = f.eq || {})[k] = v; return b; }, order() { return b; }, range(a, z) { f.range = [a, z]; return b; },
+    maybeSingle() { f.one = "maybe"; return b; }, single() { f.one = "single"; return b; }, upsert(row) { f.op = "upsert"; f.row = row; return b; },
+    insert(row) { f.op = "insert"; f.row = row; return b; }, delete() { f.op = "delete"; return b; }, then(ok, no) { return run(t, f).then(ok, no); } }; return b; };
+  const invoke = (fn, o) => {
+    const a = o.body.action;
+    if (a === "list") return Promise.resolve({ data: { rides: L("zz:strava", []) }, error: null });
+    if (a === "streams") { S("zz:streams", L("zz:streams", 0) + 1); return Promise.resolve({ data: { latlng: [[50.1, -122.9], [50.101, -122.9], [50.102, -122.9]], time: [0, 60, 120], altitude: [700, 705, 710] }, error: null }); }
+    return Promise.resolve({ data: {}, error: null });
+  };
+  const store = { upload: async () => ({ error: null }), remove: async () => ({ error: null }), download: async () => ({ data: new Blob(), error: null }) };
+  return { enabled: true, url: "https://x", key: "k", user, ready: Promise.resolve(user), load: () => new Promise((ok) => setTimeout(() => ok(user), +(localStorage.getItem("zz:loadMs") || 0))), open() {}, setSyncNote() {}, personalKeys: () => [],
+    client: { from, storage: { from: () => store }, functions: { invoke } } };
+})();`;
+async function rideHuntCheck() {
+  if (!SPORTS.includes("mtb")) return;
+  // H3: one rule for My rides and the Skiing map (ride-files.js kindOf). Every bike ride below was filed as a ski tour.
+  {
+    const p = await phone(), { page } = p;
+    await step(p, "mtbhunt", "My rides: bike rides are never filed as ski tours", async () => {
+      await page.goto(SITE + "ride.html", { waitUntil: "domcontentloaded", timeout: 60_000 });
+      await page.waitForFunction(() => window.tfRideFiles, null, { timeout: 20_000 });
+      const bad = await page.evaluate(() => {
+        const at = (y, m, d) => new Date(y, m, d, 10).getTime(), pts = (h) => [[51.08, -115.39, h, 0], [51.09, -115.39, h + 5, 1]];
+        const k = window.tfRideFiles.kindOf || ((r) => "missing kindOf");
+        const cases = [
+          [{ title: "Morning ride", sport: "mtb", start: at(2026, 4, 20), points: pts(1390) }, "mtb", "a Ride-mode MTB ride in May at 1,390 m"],
+          [{ title: "Morning ride", start: at(2026, 11, 20), points: pts(1600) }, "ski", "an older untagged ride in December at 1,600 m (older ski tours stay)"],
+          [{ title: "Afternoon ride", sport: "MountainBikeRide", imported: { strava: 1 }, start: at(2026, 10, 2), points: pts(1390) }, "mtb", "Strava MountainBikeRide on Nov 2 at 1,390 m"],
+          [{ title: "Backcountry ride, Chilcotins", sport: "Ride", imported: { strava: 2 }, start: at(2026, 7, 10), points: pts(1800) }, "mtb", "\"Backcountry ride\" in August"],
+          [{ title: "Skinny bridges", sport: "EBikeRide", imported: { strava: 3 }, start: at(2026, 6, 10), points: pts(600) }, "mtb", "\"Skinny bridges\" e-bike ride"],
+          [{ title: "Skin up Rainbow", sport: "BackcountrySki", imported: { strava: 4 }, start: at(2026, 11, 10), points: pts(1500) }, "ski", "a Strava backcountry ski tour"],
+          [{ title: "Tour", imported: { file: 1 }, start: at(2026, 11, 10), points: pts(1600) }, "ski", "an imported December track at 1,600 m with no type"],
+          [{ title: "Morning ride", sport: "mtb", start: at(2026, 11, 10), points: pts(1500) }, "mtb", "an MTB ride in December at 1,500 m"]];
+        return cases.filter(([r, want]) => k(r) !== want).map(([r, want, what]) => `${what}: ${k(r)}`);
+      });
+      if (bad.length) throw new Error(bad.join("; "));
+    }, 0);
+    await p.ctx.close();
+  }
+  const p = await phone(), { page } = p;
+  await page.route("**/account.js*", (r) => r.fulfill({ contentType: "text/javascript", body: FAKE_ACCOUNT }));
+  const idb = (fn, arg) => page.evaluate(async ([src, arg]) => {
+    const db = await new Promise((ok, no) => { const r = indexedDB.open("trail-finder-rides", 1); r.onsuccess = () => ok(r.result); r.onerror = () => no(r.error); });
+    const run = new Function("db", "arg", `return (${src})(db, arg);`);
+    try { return await run(db, arg); } finally { db.close(); }
+  }, [fn.toString(), arg]);
+  const put = (db, rides) => new Promise((ok) => { const t = db.transaction("rides", "readwrite"); rides.forEach((r) => t.objectStore("rides").put(r)); t.oncomplete = ok; });
+  const ids = (db) => new Promise((ok) => { const q = db.transaction("rides").objectStore("rides").getAllKeys(); q.onsuccess = () => ok(q.result); });
+  const ride = (id, extra) => ({ id, start: 1765000000000 + id.length, end: 1765000600000, saved: 1765000600000, title: "Afternoon ride", sport: "mtb",
+    points: [[50.1, -122.9, 700, 1765000000000], [50.101, -122.9, 705, 1765000300000]], stats: { dist: 120, moving: 300, climb: 5 }, photoCount: 0, ...extra });
+  const open = async (hash) => { await page.goto(SITE + "ride.html?n=" + Date.now() + hash, { waitUntil: "domcontentloaded", timeout: 60_000 }); await page.waitForFunction(() => window.tfAccount && window.tfAccount.user, null, { timeout: 20_000 }); await wait(1500); };
+  const del = async (id) => {
+    await open("#ride/" + encodeURIComponent(id));
+    await page.click("#deleteBtn", { timeout: 10_000 });
+    await page.click("dialog.sure button[value=yes]", { timeout: 5000 });
+    await page.waitForFunction(() => location.hash === "#rides", null, { timeout: 10_000 });
+    await wait(800);
+  };
+  // A ride saved here before signing in goes up to the account at the next visit (the round 2 code review found the
+  // upload throwing at its first line in a draft of this fix).
+  await step(p, "mtbhunt", "My rides: a ride saved here goes up to the account", async () => {
+    await open("#rides");
+    const r = ride("ride-up1");
+    await page.evaluate(() => localStorage.setItem("zz:rows", "[]"));
+    await idb(put, [r]);
+    await open("#rides");
+    const up = await page.evaluate(() => JSON.parse(localStorage.getItem("zz:rows") || "[]").map((x) => x.id));
+    if (!up.includes(r.id)) throw new Error("the ride didn't go up to the account");
+  }, 0);
+  await step(p, "mtbhunt", "My rides: a ride deleted right after saving doesn't come back", async () => {
+    await open("#rides");
+    // Saved here and already in the account, but this copy doesn't know it yet (its upload hasn't come back).
+    const r = ride("ride-h4a");
+    await page.evaluate((r) => localStorage.setItem("zz:rows", JSON.stringify([{ id: r.id, updated_at: new Date(r.saved).toISOString(), data: r }])), r);
+    await idb(put, [r]);
+    await del(r.id);
+    await open("#rides");   // the next visit syncs
+    if ((await idb(ids)).includes(r.id)) throw new Error("the deleted ride is back on the phone after the sync");
+  }, 0);
+  await step(p, "mtbhunt", "My rides: a ride deleted with no signal is deleted from the account later", async () => {
+    const r = ride("ride-h4b", { owner: "u1" });
+    await page.evaluate((r) => { localStorage.setItem("zz:rows", JSON.stringify([{ id: r.id, updated_at: new Date(r.saved).toISOString(), data: r }])); localStorage.setItem("zz:failDelete", "1"); }, r);
+    await idb(put, [r]);
+    await del(r.id);
+    await open("#rides");
+    const left = await page.evaluate(() => JSON.parse(localStorage.getItem("zz:rows") || "[]").length);
+    if ((await idb(ids)).includes(r.id)) throw new Error("the ride deleted with no signal came back");
+    if (left) throw new Error("the account still has the ride deleted with no signal");
+  }, 0);
+  await step(p, "mtbhunt", "My rides: a deleted Strava ride isn't brought in again", async () => {
+    const start = "2026-12-01T18:00:00Z", r = ride("ride-h5", { owner: "u1", sport: "MountainBikeRide", imported: { strava: 777, at: 1 }, start: Date.parse(start), end: Date.parse(start) + 120000 });
+    await page.evaluate(([r, start]) => {
+      localStorage.setItem("zz:rows", JSON.stringify([{ id: r.id, updated_at: new Date(r.saved).toISOString(), data: r }]));
+      localStorage.setItem("zz:strava", JSON.stringify([{ id: 777, name: "Afternoon ride", start, elapsed: 120, moving: 120, sport: "MountainBikeRide" }]));
+      localStorage.setItem("tf:strava", JSON.stringify({ uid: "u1", newest: Date.parse(start) / 1000 }));
+      localStorage.setItem("zz:streams", "0");
+    }, [r, start]);
+    await idb(put, [r]);
+    await del(r.id);
+    await page.evaluate(() => window.tfStrava.sync());
+    const n = await page.evaluate(() => +localStorage.getItem("zz:streams"));
+    if (n) throw new Error("the deleted Strava ride was brought in again");
+  }, 0);
+  await step(p, "mtbhunt", "My rides: over 1,000 rides in the account all stay on the phone", async () => {
+    const many = Array.from({ length: 1005 }, (_, i) => ride(`ride-m${String(i).padStart(4, "0")}`, { owner: "u1" }));
+    await page.evaluate((rows) => localStorage.setItem("zz:rows", JSON.stringify(rows)), many.map((r) => ({ id: r.id, updated_at: new Date(r.saved).toISOString(), data: {} })));
+    await idb(put, many);
+    await open("#rides");
+    const have = (await idb(ids)).filter((id) => id.startsWith("ride-m")).length;
+    await page.goto("about:blank");   // a 1,005-row list isn't a screen to check the layout of
+    if (have !== 1005) throw new Error(`${1005 - have} of 1,005 rides left the phone`);
+  }, 0);
+  // M14 + M15: trail reports made with no signal. One from 3 days ago went up as today's; the sign-in library loading
+  // slowly let two flushes in at once, and each report went up twice.
+  await step(p, "mtbhunt", "Trail reports made with no signal go up once, and not days later", async () => {
+    await page.goto(SITE + "privacy.html", { waitUntil: "domcontentloaded", timeout: 60_000 });
+    const got = await page.evaluate(async (fake) => {
+      localStorage.setItem("zz:loadMs", "600"); localStorage.removeItem("zz:reports");
+      const row = (note, ago) => ({ osm_type: "w", osm_id: 1, trail_name: "Test", condition: "closed", note, made: Date.now() - ago });
+      localStorage.setItem("tf:repQueue", JSON.stringify([row("now", 60000), row("old", 3 * 864e5)]));
+      eval(fake);
+      await new Promise((ok, no) => { const sc = document.createElement("script"); sc.src = "reports.js?t=" + Date.now(); sc.onload = ok; sc.onerror = no; document.head.appendChild(sc); });
+      dispatchEvent(new Event("online")); dispatchEvent(new Event("online"));
+      await new Promise((ok) => setTimeout(ok, 4500));
+      localStorage.removeItem("zz:loadMs");
+      return JSON.parse(localStorage.getItem("zz:reports") || "[]");
+    }, FAKE_ACCOUNT);
+    await page.goto("about:blank");   // the stand-in page's own layout isn't what is checked here
+    const now = got.filter((n) => /now/.test(n)).length, old = got.filter((n) => /old/.test(n)).length;
+    if (now !== 1 || old) throw new Error(`the report from a minute ago went up ${now} time(s), the one from 3 days ago ${old} time(s)`);
   }, 0);
   await p.ctx.close();
 }
@@ -9015,7 +9302,9 @@ for (const dev of DEVICES) {
     // A failure outside their steps (the browser closing...) is a result, not the end of the run.
     await closedCards().catch((e) => results.push({ sport: "cards", step: "Card rules", ok: false, note: String(e.message || e).split("\n")[0].slice(0, 160), shot: "" }));
     await loopCheck().catch((e) => results.push({ sport: "loops", step: "Loops", ok: false, note: String(e.message || e).split("\n")[0].slice(0, 160), shot: "" }));
+    await rideHuntCheck().catch((e) => results.push({ sport: "mtbhunt", step: "MTB bug hunt: rides", ok: false, note: String(e.message || e).split("\n")[0].slice(0, 160), shot: "" }));
     await mtbHuntCheck().catch((e) => results.push({ sport: "mtbhunt", step: "MTB bug hunt", ok: false, note: String(e.message || e).split("\n")[0].slice(0, 160), shot: "" }));
+    await ageHuntCheck().catch((e) => results.push({ sport: "mtbhunt", step: "MTB bug hunt: ages", ok: false, note: String(e.message || e).split("\n")[0].slice(0, 160), shot: "" }));
   }
   else await appBuild("web", true);
   if (dev === "desk") await deskTurn();   // in Skiing, whatever SPORTS has
