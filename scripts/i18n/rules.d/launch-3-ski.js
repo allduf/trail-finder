@@ -8,7 +8,7 @@
     var ASP = { north: "nord", northeast: "nord-est", east: "est", southeast: "sud-est", south: "sud", southwest: "sud-ouest", west: "ouest", northwest: "nord-ouest" };
     var TER = { Simple: "simple", Challenging: "exigeant", Complex: "complexe" };
     var nb = function (x) { return String(x).replace(/(\d),(\d{3})/g, "$1 $2"); };
-    var hr = function (x) { return x.replace(/(\d+) (am|pm)/g, function (q, n, a) { return (+n % 12 + (a === "pm" ? 12 : 0)) + " h"; }); };
+    var hr = function (x) { return x.replace(/(\d+) ([ap]m)/gi, function (q, n, a) { return (+n % 12 + (a.toLowerCase() === "pm" ? 12 : 0)) + " h"; }); };
     var span = function (w) { return w === "all day" ? "toute la journée" : w === "part of the day" ? "une partie de la journée" : "de " + hr(w).replace(" to ", " à "); };
     var c8 = function (x) { return x.replace(/W/g, "O"); };
     var who = function (w) { return /Japan/.test(w) ? (/^[Tt]he /.test(w) ? "le Japan Avalanche Network" : "Japan Avalanche Network") : w; };
@@ -32,7 +32,7 @@
   R.push([/^(.+); wet or crusty low down$/, function (m, s) { return tt(s) + "; mouillée ou croûtée plus bas"; }]);
   R.push([/^(\S+ (?:cm|in)) (new|that day|in 3 days|in the 3 days before|more in the next day)$/, function (m, n, w) { return n + " " + { "new": "de neige fraîche", "that day": "ce jour-là", "in 3 days": "en 3 jours", "in the 3 days before": "dans les 3 jours avant", "more in the next day": "de plus dans la prochaine journée" }[w]; }]);
   R.push([/^last 24 h at the top, (\S+ (?:cm|in)) in 3 days$/, "dernières 24 h au sommet, $1 en 3 jours"]);
-  R.push([/^Station (.+), (\S+ (?:m|ft)): (.+) \((.+) in 24 h\)$/, function (m, n, e, d, p) { return "Station " + n + ", " + S3.nb(e) + " : " + d + " (" + p + " en 24 h)"; }]);
+  R.push([/^Station (.+), (\d{1,3}(?:[, ]\d{3})*(?:\.\d+)? (?:m|ft)): (.+) \((.+) in 24 h\)$/, function (m, n, e, d, p) { return "Station " + n + ", " + S3.nb(e) + " : " + d + " (" + p + " en 24 h)"; }]);
   R.push([/^(.+), 8 am to 4 pm\. Model forecasts \(Open-Meteo\) and (Avalanche Canada|the Japan Avalanche Network); the snow surface is a guess from the last 3 days' weather\. Tap a box for the details\.$/, function (m, d, w) {
     return S3.day(d) + ", de 8 h à 16 h. Prévisions des modèles (Open-Meteo) et " + S3.who(w) + "; l'état de la surface de la neige est une supposition d'après la météo des 3 derniers jours. Touchez une case pour les détails."; }]);
   R.unshift([/^Rain on snow: about (\S+ (?:mm|in)) of rain at (.+)\. Wet slides get more likely, and a crust can form after\.?$/, function (m, r, h) { return "Pluie sur la neige : environ " + r + " de pluie à " + S3.nb(h) + ". Les coulées humides deviennent plus probables, et une croûte peut se former ensuite."; }]);
@@ -57,7 +57,7 @@
     var ps = p.split("; ").map(function (x) {
       return x.replace(/\(([^()]+)\)$/, function (q, n) { return "(" + tt(n) + ")"; })
         .replace(/([NESW]+(?: [NESW]+)*) (in the (?:alpine|treeline|below treeline)(?:, (?:alpine|treeline|below treeline))+|in the alpine|in the treeline|below treeline)/g, function (q, a, b) {
-          return S3.c8(a) + " " + (S3.IB[b] || "en " + b.slice(7).split(", ").map(function (y) { return S3.BN[y] || y; }).join(", ")); }); });
+          return S3.c8(a) + " " + (S3.IB[b] || b.slice(7).split(", ").map(function (y) { return S3.IB[(y === "below treeline" ? "" : "in the ") + y]; }).join(", ")); }); });
     return "Évite les orientations des problèmes d'avalanche " + S3.whose(w) + " quand c'est possible : " + ps.join("; ") + "." + (s ? " Encore " + S3.nb(h) + " sur celles-ci." : ""); }]);
   R.push([/^(.+) on slopes up to (\d+)°$/, function (m, d, s) { return S3.nb(d) + " sur des pentes jusqu'à " + s + "°"; }]);
   R.push([/^, (north|northeast|east|southeast|south|southwest|west|northwest)-facing \((alpine|treeline|below treeline)\)[.,]?$/, function (m, a, b) { return ", orientée " + S3.ASP[a] + " (" + S3.BN[b] + ")" + (/[.,]$/.test(m) ? m.slice(-1) : ""); }]);
@@ -69,7 +69,7 @@
   R.push([/^this slope faces (north|northeast|east|southeast|south|southwest|west|northwest), downwind of the (\S+ (?:km\/h|mph)) wind with snow to move\. Wind slabs may have formed \(weather model estimate\)\.$/, function (m, a, s) {
     return "cette pente est orientée " + S3.ASP[a] + ", sous le vent (vent de " + s + ") avec de la neige à déplacer. Des plaques à vent ont pu se former (estimation d'un modèle météo)."; }]);
   R.push([/^Avalanche danger: (.+)$/, "Danger d'avalanche : $1"]);
-  R.push([/^Avalanche: (.+)$/, function (m, w) { return "Avalanche : " + (/^[a-z]/.test(w) ? tt(w) : w); }]);
+  R.unshift([/^Avalanche: (Low|Moderate|Considerable|High|Extreme)$/, function (m, w) { return "Avalanche : " + S3.RATE[w]; }]);
   // Lists, route facts, sources, clubs and snow stations
   var wh3 = function (x) { var m = /^(\d+) days ago$/.exec(x); return x === "today" ? "aujourd'hui" : x === "yesterday" ? "hier" : m ? "il y a " + m[1] + " jours" : dt(x); };
   R.push([/^rated (\S+)$/, "cotation $1"]);
@@ -81,7 +81,7 @@
   R.push([/^; the line follows trails on$/, "; le tracé suit des sentiers sur"]);
   R.push([/^\((.+), (\S+ (?:km|mi)) away\): grooming report and trail pass$/, "($1, à $2) : rapport de damage et droit d'accès aux sentiers"]);
   R.push([/^Grooming report(?: dated (.+?))?, read (.+?)(?:, last changed (.+))?$/, function (m, d, r, c) { return "Rapport de damage" + (d ? " du " + dt(d) : "") + ", lu " + wh3(r) + (c ? ", modifié " + wh3(c) : ""); }]);
-  R.push([/^Snow station at (\S+ (?:m|ft))$/, function (m, h) { return "Station de neige à " + S3.nb(h); }]);
+  R.push([/^Snow station at (\d{1,3}(?:[, ]\d{3})*(?:\.\d+)? (?:m|ft))$/, function (m, h) { return "Station de neige à " + S3.nb(h); }]);
   R.push([/^read (today|yesterday|\d+ days ago|.*\d{4})$/, function (m, d) { return "lu " + wh3(d); }]);
   R.unshift([/^last reading (.+): the figures are from then$/, function (m, d) { return "dernière lecture " + wh3(d) + " : les valeurs datent de ce moment"; }]);
   R.push([/^(?:Last 24 h: low (.+?), high (.+?)\. )?(?:Water in the snow: (.+?)\. )?Measured by (Environment Canada, at the station \(often a valley or airport, not the mountain\)|Quebec's climate network \(Ministère de l'Environnement\), at the station|BC's River Forecast Centre)\. The snow on the slopes around can be quite different\.$/, function (m, lo, hi, w, by) {
@@ -92,7 +92,7 @@
   R.push([/^under (\d+)°$/, "moins de $1°"]);
   R.unshift([/^Avalanche weather at (.+)$/, function (m, h) { return "Météo avalanche à " + S3.nb(h); }]);
   // Cabin trip (cabin-trip.js)
-  R.push([/^Book the cabin for (\d+) people\.$/, "Réservez le refuge pour $1 personnes."]);
+  R.push([/^Book the cabin for (\d+) people\.$/, function (m, n) { return "Réservez le refuge pour " + n + (n === "1" ? " personne." : " personnes."); }]);
   R.push([/^Way in to (.+)$/, "Accès à $1"]);
   R.push([/^(.+) is the cabin for this trip\.$/, "$1 est le refuge de ce voyage."]);
   R.push([/^low (-?−?\d+°[CF]?)$/, "min. $1"]);
@@ -109,11 +109,11 @@
   R.unshift([/^(.+?) · (ski in|ski out)$/, function (m, d, w) { return tt(d) + " · " + (w === "ski in" ? "entrée en ski" : "sortie en ski"); }]);
   // Heli and cat skiing (helicat.js), lifts (lifts.js), Rogers Pass (rogers.js)
   var km2 = function (x) { return S3.nb(x); };
-  R.push([/^(?:(\d+) tenure areas, )?([\d,]+ km²) in all( \(some still applied for\))?: shaded on the map\. Tap "Show its terrain" to see it\.$/, function (m, n, k, a) {
+  R.push([/^(?:(\d+) tenure areas, )?(\d{1,3}(?:[, ]\d{3})*(?:\.\d+)? km²) in all( \(some still applied for\))?: shaded on the map\. Tap "Show its terrain" to see it\.$/, function (m, n, k, a) {
     return (n ? n + " secteurs de tenure, " : "") + km2(k) + " en tout" + (a ? " (certains encore en demande)" : "") + " : ombré sur la carte. Touchez « Montrer son terrain » pour le voir."; }]);
   R.push([/^(?:(The pin is placed roughly \(the town or lodge area\)\.) )?(?:(Member of HeliCat Canada\.) )?Prices, dates and trips change every season: check the operator's website before you book\.$/, function (m, a, b) {
     return (a ? "L'épingle est placée approximativement (secteur de la ville ou du pavillon). " : "") + (b ? "Membre de HeliCat Canada. " : "") + "Les prix, les dates et les sorties changent chaque saison : vérifiez le site de l'entreprise avant de réserver."; }]);
-  R.push([/^Crown land where the province allows a commercial (heli|cat)-skiing operation: about ([\d,]+ km²)\.( Granted\.)?$/, function (m, k, a, g) { return "Terre publique où la province permet une entreprise commerciale " + (k === "heli" ? "d'héliski" : "de ski en dameuse") + " : environ " + km2(a) + "." + (g ? " Accordée." : ""); }]);
+  R.push([/^Crown land where the province allows a commercial (heli|cat)-skiing operation: about (\d{1,3}(?:[, ]\d{3})*(?:\.\d+)? km²)\.( Granted\.)?$/, function (m, k, a, g) { return "Terre publique où la province permet une entreprise commerciale " + (k === "heli" ? "d'héliski" : "de ski en dameuse") + " : environ " + km2(a) + "." + (g ? " Accordée." : ""); }]);
   R.push([/^A tenure usually doesn't close the area to public skiing, but the operator's helicopters or cats may be working there\. From DataBC Crown land tenures \(file (.+)\)\.$/, "Une tenure ne ferme habituellement pas le secteur au ski public, mais les hélicoptères ou les dameuses de l'entreprise peuvent y être au travail. Source : tenures des terres publiques de DataBC (dossier $1)."]);
   var ago3 = function (x) { var m = /^(\d+) (min|h|days?) ago$/.exec(x); return x === "just now" ? "à l'instant" : m ? "il y a " + m[1] + " " + (m[2] === "min" || m[2] === "h" ? m[2] : m[1] === "1" ? "jour" : "jours") : tt(x); };
   R.push([/^(\d+) h ago$/, "il y a $1 h"]);
@@ -136,19 +136,19 @@
   R.push([/^Back in through: (.+)\.$/, "Retour par : $1."]);
   R.push([/^Reached from (.+) through the (.+?)( gate)?\.$/, function (m, r, g, x) { return "Accès depuis " + r + " par " + (g === "backcountry" && x ? "la barrière hors-piste" : "la barrière " + g) + "."; }]);
   R.push([/^up to (\d+)°$/, "jusqu'à $1°"]);
-  R.push([/^Couldn't tell: (the photo AI didn't answer|no connection|.+)\. Try again later\.$/, function (m, w) { return "Impossible de savoir : " + (w === "the photo AI didn't answer" ? "l'IA photo n'a pas répondu" : w === "no connection" ? "pas de connexion" : w) + ". Réessayez plus tard."; }]);
+  R.push([/^Couldn't tell: (the photo AI didn't answer|no connection|.+)\. Try again later\.$/, function (m, w) { return "Impossible de savoir : " + (w === "the photo AI didn't answer" ? "l'IA photo n'a pas répondu" : w === "no connection" ? "pas de connexion" : "le service n'a pas répondu") + ". Réessayez plus tard."; }]);
   R.push([/^Finding you… \(to (.+)\)$/, "Recherche de votre position… (vers $1)"]);
   R.push([/^(\d+) checks?, last (.+?)(?: · (\d+) animals seen)?$/, function (m, n, d, a) { return n + (n === "1" ? " vérification" : " vérifications") + ", dernière : " + dt(d) + (a ? " · " + a + " animaux vus" : ""); }]);
   // Cloud chart words (clouds.js): "The top now: in the clouds. Likely views in daylight (forecast): clear Tue 7 pm to 11 pm; ..."
   R.push([/^(The top|Here|The summit|The lake|The hut) now:$/, function (m, w) { return { "The top": "Le sommet", Here: "Ici", "The summit": "Le sommet", "The lake": "Le lac", "The hut": "Le refuge" }[w] + " maintenant :"; }]);
-  R.push([/^Top ([\d,.]+ (?:m|ft))$/, function (m, h) { return "Sommet " + S3.nb(h); }]);
+  R.push([/^Top (\d{1,3}(?:[, ]\d{3})*(?:\.\d+)? (?:m|ft))$/, function (m, h) { return "Sommet " + S3.nb(h); }]);
   R.push([/^Show all (\d+) photos$/, "Afficher les $1 photos"]);
   var views = function (s) {
     return s.replace(/^\. Likely views in daylight \(forecast\): ?/, ". Vues probables de jour (prévision) : ")
       .replace(/\bclear (?=now|Mon|Tue|Wed|Thu|Fri|Sat|Sun)/g, "dégagé ")
-      .replace(/\b(now|Mon|Tue|Wed|Thu|Fri|Sat|Sun) (\d+ [ap]m) to (\d+ [ap]m)/g, function (m, d, a, b) { return (d === "now" ? "maintenant" : S3.day(d)) + " de " + S3.hr(a) + " à " + S3.hr(b); });
+      .replace(/\b(now|Mon|Tue|Wed|Thu|Fri|Sat|Sun) (\d+ [ap]m) to (\d+ [ap]m)/gi, function (m, d, a, b) { return (d === "now" ? "maintenant" : S3.day(d)) + " de " + S3.hr(a) + " à " + S3.hr(b); });
   };
-  R.push([/^(?:\. Likely views in daylight \(forecast\): ?)?(?:; )?(?:clear )?(?:now|Mon|Tue|Wed|Thu|Fri|Sat|Sun) \d+ [ap]m to \d+ [ap]m(?:(?:; (?:clear )?(?:now|Mon|Tue|Wed|Thu|Fri|Sat|Sun) \d+ [ap]m to \d+ [ap]m)*)(?:;|\.)?$/, views]);
+  R.push([/^(?:\. Likely views in daylight \(forecast\): ?)?(?:; )?(?:clear )?(?:now|Mon|Tue|Wed|Thu|Fri|Sat|Sun) \d+ [ap]m to \d+ [ap]m(?:(?:; (?:clear )?(?:now|Mon|Tue|Wed|Thu|Fri|Sat|Sun) \d+ [ap]m to \d+ [ap]m)*)(?:;|\.)?$/i, views]);
   R.push([/^\. Likely views in daylight \(forecast\):$/, ". Vues probables de jour (prévision) :"]);
   R.unshift([/^\. No clear daylight hours (here|at .+) in the forecast for the next 3 days\.$/, function (m, w) { return ". Aucune heure de jour dégagée " + (w === "here" ? "ici" : w === "at the top" ? "au sommet" : "à " + tt(w.slice(3))) + " dans la prévision des 3 prochains jours."; }]);
-  R.push([/^Run by (.+?)\.?$/, "Géré par $1"]);
+  R.push([/^Run by (.+?)(\.?)$/, "Géré par $1$2"]);
