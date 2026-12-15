@@ -2072,6 +2072,54 @@ async function sportRun(sport, dev) {
     // M9 (Fable Hunting bug hunt pass 2; alex 2026-12-15 "Yes, lead with the rule"): in an Alberta provincial park or
     // recreation area the card showed a green "In season today" and "Plan a hunting trip here" above a rule saying
     // hunting isn't allowed in most of them. They lead with "Hunting closed or limited here" and its source.
+    // Saskatchewan was the one province whose zones showed with no seasons at all (alex 2026-12-15: "add it"). Its seasons
+    // are typed in from the Hunters' Guide (scripts/hunting-sk.mjs), per wildlife management zone, and the card shows them
+    // with their source. The page reads a stand-in seasons-sk.json built from the script itself, so the step doesn't wait
+    // on the monthly data build.
+    await step(p, sport, "Saskatchewan seasons show on the card, with their source", async () => {
+      const { SK_ROWS, SK_ZONES, Z, skSeasons } = await import("./hunting-sk.mjs");
+      const DATES = /^(?:[A-Z][a-z]{2,4} \d{1,2} - [A-Z][a-z]{2,4} \d{1,2})(?:, [A-Z][a-z]{2,4} \d{1,2} - [A-Z][a-z]{2,4} \d{1,2})*$/;
+      const bad = SK_ROWS.filter((r) => !(DATES.test(r[3]) || r[3] === "Closed") || !r[4].length);
+      if (bad.length) throw new Error(`hand rows with dates the app can't read: ${bad.map((r) => `${r[0]} "${r[3]}"`).join(", ")}`);
+      // The guide's own example: "WMZ 1-10 includes zones 1, 2E, 2W, 3, 4, 5, 6, 7E, 7W, 8, 9 and 10".
+      if (Z("1-10").join() !== "1,2E,2W,3,4,5,6,7E,7W,8,9,10") throw new Error(`"WMZs 1-10" reads as ${Z("1-10").join()}`);
+      const file = skSeasons(), of = (id) => (file.wmu[id] || []).map((i) => file.rows[i]), has = (id, sp) => of(id).some((r) => r[0] === sp);
+      const none = SK_ZONES.filter((id) => !of(id).length);
+      if (none.length) throw new Error(`zones with no seasons: ${none.join(", ")}`);
+      if (has("3", "Moose") || has("7W", "Moose")) throw new Error("zones 3 and 7W got a moose season (the guide lists none)");
+      if (has("14E", "Mule deer") || !has("15", "Mule deer")) throw new Error("mule deer: none in 14E, archery and draw in 15");
+      if (of("PWMZ").filter((r) => /grouse|geese|Ducks|Game birds/.test(r[0])).map((r) => r[3]).join() !== "Closed") throw new Error("the Prince Albert zone is closed to game bird hunting");
+      if (of("47").filter((r) => r[0] === "Elk" && !/draw/.test(r[1])).some((r) => !/north of Highway 3/.test(r[2]))) throw new Error("zone 47's elk season is only north of Highway 3");
+      // The zones the map has are the zones the rows are typed for (a renumbered zone would lose its seasons).
+      const map = await fetch(SITE + "data/hunting/zones-sk.json").then((r) => (r.ok ? r.json() : null), () => null);
+      if (map && map.zones) { const lost = map.zones.map((z) => z.id).filter((id) => !SK_ZONES.includes(id)); if (lost.length) throw new Error(`zones on the map with no typed seasons: ${lost.join(", ")}`); }
+      const pg = await huntPage();
+      await pg.route("**/data/hunting/seasons-sk.json*", (rt) => rt.fulfill({ contentType: "application/json", body: JSON.stringify({ updated: "2026-12-15T12:00:00.000Z", ...file }) }));
+      await pg.clock.setFixedTime(new Date("2026-11-25T18:00:00Z"));
+      let r, t, park;
+      try {
+        await huntOpen(pg);
+        t = await pg.evaluate(async () => (await window.tfHunt.trip.seasonsAt(50.95, -107.15)).concat(await window.tfHunt.trip.seasonsAt(52.13, -106.67)).filter((u) => u.p === "sk"));
+        await pg.evaluate(() => window.tfHunt.spot(50.95, -107.15));   // farmland north of Lake Diefenbaker
+        await huntCard(pg); await wait(1200);
+        r = await pg.evaluate(() => { const sp = document.getElementById("hnSpot"), f = sp.querySelector(".hn-seasons");
+          return { fold: f ? f.textContent.replace(/\s+/g, " ") : "", chip: ([...sp.querySelectorAll(".hn-chip")].find((c) => /season/i.test(c.textContent)) || {}).textContent || "" }; });
+        // A provincial park: the guide gives seasons only in the parks it lists, so the zone's seasons must not read as the
+        // park's (code review of this change: Duck Mountain showed a green "In season today").
+        await pg.evaluate(() => window.tfHunt.spot(51.66, -101.68));
+        await pg.waitForFunction(() => /Duck Mountain/.test(document.getElementById("hnSpot").textContent), null, { timeout: 20_000 });
+        await huntCard(pg); await wait(1200);
+        park = await pg.evaluate(() => { const sp = document.getElementById("hnSpot"), st = sp.querySelector(".hn-stop");
+          return { stop: st ? st.textContent : "", green: sp.querySelectorAll(".hn-open").length, season: [...sp.querySelectorAll(".hn-chip")].some((c) => /In season/.test(c.textContent)) }; });
+      } finally { await pg.close().catch(() => {}); }
+      if (!t.length || !t[0].rows || !/Saskatchewan Hunters' Guide/.test(t[0].src)) throw new Error(`the trip planner has no Saskatchewan seasons (${JSON.stringify(t).slice(0, 100)})`);
+      if (!t.some((u) => /Saskatoon WMZ/.test(u.label))) throw new Error(`Saskatoon's zone reads "${t.map((u) => u.label).join(" / ")}"`);
+      if (!/^Seasons in WMZ \d+[EW]?: \d+ in season today/.test(r.fold)) throw new Error(`the card's seasons read "${r.fold.slice(0, 70)}"`);
+      if (!/White-tailed deer.*In season · Rifle: one buck, Nov 20 - Nov 30/.test(r.fold)) throw new Error("on Nov 25 the rifle white-tailed deer season doesn't show as in season");
+      if (!/Typed in from the Saskatchewan Hunters' Guide 2026-27, for Saskatchewan residents/.test(r.fold) || !/List: file built/.test(r.fold)) throw new Error("the seasons don't name their source and its date");
+      if (!/In season today: .*White-tailed deer/.test(r.chip) || /Moose/.test(r.chip)) throw new Error(`the chip reads "${r.chip}"`);
+      if (!/^Hunting closed or limited here/.test(park.stop) || !/Saskatchewan Hunters' Guide/.test(park.stop) || park.green || park.season) throw new Error(`Duck Mountain Provincial Park: the card doesn't lead with the park rule, or still shows "In season" (lead: "${park.stop.slice(0, 60)}")`);
+    }, 100);
     await step(p, sport, "Alberta parks and recreation areas lead with the hunting rule", async () => {
       const pg = await huntPage();
       const out = [];
@@ -5128,6 +5176,10 @@ async function rideSurvivesCheck() {
         const stagesOf = new Function("H", src.slice(a, i + 1) + "\nreturn stagesOf;")({ kmBetween: km });
         const line = Array.from({ length: 901 }, (_, j) => [50 + j * 0.01, -122]);
         got = stagesOf(line, 3, [[52.9, -121.99, "Camp A"], [56.1, -122.02, "Camp B"], [54, -121, "Far off the route"]]).map((d) => `${d.pts.length}:${d.camp ? d.camp[2] : "-"}`).join(",");
+        // A coarse line (3 points 500 km apart) still gives 3 days, and finds a campsite beside a long straight stretch
+        // (code review 2026-12-15: it gave fewer days than nights).
+        const coarse = stagesOf([[50, -122], [54.5, -122], [59, -122]], 3, [[53, -122.01, "Camp C"]]).map((d) => d.camp ? d.camp[2] : "-").join(",");
+        if (coarse !== "Camp C,-,-") got += ` | coarse line: ${coarse}`;
       } catch (e) { got = String(e); }
       if (got !== "291:Camp A,321:Camp B,291:-") problems.push(`moto-trip.js: a long ADV route must start a trip as one stage a day, ending at the campsites near the cuts (got ${got}) (T18)`);
       need(mtr, "moto-trip.js", ["stagesOf(x.ls[0], t.nights + 1"], "Start a moto trip with this route must cut the route into days (T18)");
@@ -5135,6 +5187,8 @@ async function rideSurvivesCheck() {
       // are in the trip (no second copy of the whole route).
       need(mtr, "moto-trip.js", ['H.openAdv(x.rid.slice(4).replace(/:d\\d+$/, ""))'], "a day stage must open its ADV route (T18)");
       need(tc, "trip-core.js", ["ridBase(a.rid) === ridBase(b.rid)"], "a route and its day stages must count as the same line, two days never (T18)");
+      need(tc, "trip-core.js", ["linesOf(t).some((z) => z.rid && z.rid !== ridBase(z.rid) && ridBase(z.rid) === x.rid)) return;"], "adding a whole route whose day stages are in the trip must keep the days (code review 2026-12-15)");
+      need(mtr, "moto-trip.js", ["if (days.length - 1 < t.nights)", "} finally { go.disabled = false; }"], "a trip from a route never has more nights than days, and its button comes back (code review 2026-12-15)");
     }
     // R12: a GPX track in pieces (<trkseg>) is never one line with straight jumps across the gaps.
     {
@@ -8673,7 +8727,81 @@ async function french() {
     if (!/^(""|none|normal)$/.test(got.switch)) bad.push(`a Layers switch has the word ${got.switch} written over it`);
     if (bad.length) throw new Error(bad.join("; "));
   }, 300);
+  // Pre-launch check 2026-12-11 (B1): on the MTB trail card in French, "Enregistrer" was cut to "Enregis…" (four equal
+  // boxes). The four buttons, in every state, must show their whole French word at iPhone size and on a narrower phone.
+  if (ready) await step(p, "fr", "trail card: Save, To ride, Ridden and Share show their whole French word", async () => {
+    const cut = await page.evaluate(async () => {
+      const panel = document.getElementById("panel"), full = Math.min(panel ? panel.clientWidth : innerWidth, innerWidth) - 36, out = [];
+      for (const [w, labels] of [[full, ["☆ To ride", "+ Ridden", "📁 Save", "↗ Share"]], [full, ["★ To ride", "✓ Ridden", "📁 Saved", "↗ Share"]], [full - 40, ["☆ To ride", "+ Ridden", "📁 Save", "↗ Share"]], [full - 40, ["★ To ride", "✓ Ridden", "📁 Saved", "↗ Share"]]]) {
+        const d = document.createElement("div");
+        d.className = "d-saves"; d.style.cssText = `position:fixed;left:0;top:0;width:${w}px;visibility:hidden`;
+        d.innerHTML = labels.map((l) => `<button type="button" class="want-btn${/Share/.test(l) ? " share-btn" : ""}" aria-pressed="false">${l}</button>`).join("");
+        document.body.append(d);
+        await new Promise((ok) => setTimeout(ok, 500));   // the French, and the line icon in place of the folder
+        for (const b of d.children) if (b.scrollWidth > b.clientWidth + 1) out.push(`"${b.textContent.trim()}" needs ${b.scrollWidth} px, has ${b.clientWidth} (row ${Math.round(w)} px)`);
+        if (!/Enregistr/.test(d.textContent)) out.push(`Save isn't in French: ${d.textContent.trim()}`);
+        d.remove();
+      }
+      return out;
+    });
+    if (cut.length) throw new Error(cut.join("; "));
+  }, 300);
+  // Pre-launch check 2026-12-11 (B3): the phone test opened every sport in English only, so a new text with no French
+  // line went live unseen (about 1,100 on the live site that day). Each sport is opened in French here, with its own
+  // page and Layers, and a sentence the app wrote that is still English fails the step. Names (trails, places, parks,
+  // sources) and other people's own words stay as they are: only a text of three words or more made of plain English
+  // words, with no French one in it, counts, and only when the app's own pages and scripts hold it word for word (APP_SRC).
+  // So a trail called "Top of the World" or a lake's name from the data files can never fail it (code review).
+  const APP_SRC = ready ? (await Promise.all((await readdir(root)).filter((f) => /\.(js|html)$/.test(f) && f !== "i18n-fr.js").map((f) => readFile(join(root, f), "utf8")))).join("\n") : "";
+  if (ready) for (const sport of SPORTS) {
+    await step(p, "fr", `${NAMES[sport]} in French: its page and Layers have no sentence left in English`, async () => {
+      await page.keyboard.press("Escape").catch(() => {});
+      await tap(page, "#tabbar [data-nav=map]").catch(() => {});
+      await tap(page, "#sportMapBtn");
+      await tap(page, `#sportMenu [data-sport=${sport}]`);
+      await page.waitForFunction((s) => (document.getElementById("sport") || {}).value === s, sport, { timeout: 8000 });
+      await page.waitForTimeout(sport === "ski" ? 4000 : 2500);
+      const read = (where) => page.evaluate((where) => {
+        const EN = /\b(the|and|your|you|with|from|this|that|these|are|is|was|will|can|may|not|for|of|to|on|in|at|by|or|it|its|when|where|what|how|here|there|each|every|more|only|also|before|after|tap|see|show|open|pick|check)\b/gi;
+        const FR = /[àâçéèêëîïôûùœ«»]|\b(le|la|les|des|du|une|un|est|vous|pour|dans|avec|sur|et|au|aux|ce|cette|ces|qui|que|pas|par|ou|en|de|se|sa|son|ses|vos|votre|il|elle|ne|plus|sont)\b/i;
+        const out = [], tw = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+        while (tw.nextNode()) {
+          const n = tw.currentNode, t = n.nodeValue.replace(/\s+/g, " ").trim(), el = n.parentElement;
+          if (t.length < 14 || t.split(" ").length < 3 || FR.test(t)) continue;
+          if ((t.match(EN) || []).length < 2) continue;
+          if (!el || !el.closest("#panel, #layersMenu, dialog[open]") || !el.checkVisibility || !el.checkVisibility({ checkOpacity: true, checkVisibilityCSS: true })) continue;
+          if (el.closest('[translate="no"], .notranslate, a[href^="http"], blockquote, #frTest')) continue;   // a source's own title or words
+          out.push([where, t]);
+        }
+        return out;
+      }, where);
+      const left = [];
+      await tap(page, `#tabbar [data-nav=${sport === "mtb" ? "new" : sport}]`);
+      await page.waitForTimeout(1500);
+      left.push(...await read("its page"));
+      await tap(page, "#tabbar [data-nav=more]");
+      await page.waitForTimeout(800);
+      left.push(...await read("More"));
+      await tap(page, "#tabbar [data-nav=map]").catch(() => {});
+      await tap(page, "#layersBtn");
+      await page.waitForSelector("#layersMenu:not([hidden])", { timeout: 5000 });
+      await page.waitForTimeout(800);
+      left.push(...await read("Layers"));
+      await page.locator("#lmClose").click({ timeout: 2000 }).catch(() => page.keyboard.press("Escape"));
+      const uniq = [...new Set(left.filter(([, t]) => APP_SRC.includes(t)).map(([w, t]) => `${w}: "${t.slice(0, 90)}"`))];
+      if (uniq.length) throw new Error(`${uniq.length} still in English: ${uniq.slice(0, 6).join(" · ")}`);
+    }, 300);
+  }
   await p.ctx.close();
+  // Pre-launch check 2026-12-11 (C5): the My rides page's browser tab said "Record Ride" in both languages.
+  const r = await phone({ ...PHONE, locale: "fr-CA" });
+  await step(r, "fr", "My rides: the browser tab's title is My rides, in French", async () => {
+    await r.page.goto(SITE + "ride.html", { waitUntil: "domcontentloaded", timeout: 60_000 });
+    await r.page.waitForFunction(() => /^Mes sorties · Trail Finder$/.test(document.title), null, { timeout: 10_000 }).catch(() => {});
+    const t = await r.page.title();
+    if (t !== "Mes sorties · Trail Finder") throw new Error(`the tab's title is "${t}"`);
+  }, 300);
+  await r.ctx.close();
 }
 
 // The run: the phone, then the computer, each in the same order (every sport, the website's own checks, My rides, the

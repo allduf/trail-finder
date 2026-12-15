@@ -224,6 +224,11 @@
   R.push([/^(.+) bike lift$/, "Remontée vélo $1"]);
   R.push([/^Lifts mapped for bikes: (.+)$/, "Remontées cartographiées pour les vélos : $1"]);
   R.push([/^(\d+) MTB trails? mapped on the hill$/, function (m, n) { return n + (n === "1" ? " sentier de vélo de montagne cartographié" : " sentiers de vélo de montagne cartographiés") + " sur la montagne"; }]);
-  R.push([/^Unnamed (.+)$/, function (m, k) { var K = k.replace(/^./, function (c) { return c.toUpperCase(); }), f = tt(K); return f === K ? m : f + " sans nom"; }]);   // a kind with no French stays English
+  R.push([/^Unnamed (.+)$/, function (m, k) {
+    // "Unnamed lake (Lost Lake, near Alta Lake)": the fishing data's note on where a lake with no name sits keeps its names.
+    var w = / \((.+), near (.+)\)$/.exec(k), tail = w ? " (" + w[1] + ", près de " + w[2] + ")" : "";
+    if (w) k = k.slice(0, w.index);
+    var K = k.replace(/^./, function (c) { return c.toUpperCase(); }), f = tt(K); return f === K ? m : f + " sans nom" + tail;
+  }]);   // a kind with no French stays English
   R.push([/^Alberta Parks trail report, (.+)$/, "Rapport de sentiers d'Alberta Parks, $1"]);
   R.push([/^(.+) \(Metro Vancouver\): e-bikes only on roads and parking lots, or where a posted sign allows them\.$/, "$1 (Metro Vancouver) : vélos électriques seulement sur les routes et les stationnements, ou là où un panneau les permet."]);

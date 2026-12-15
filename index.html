@@ -1052,6 +1052,10 @@ body.box-on .leaflet-bottom.leaflet-left { visibility: hidden; }   /* the Key bu
 /* The save row in one quiet style (interface review 2026-11-02: four buttons in four colours); a list the trail is on
    still lights up in its own colour. Ride it stays the one bright button on the card. */
 .d-saves .want-btn[aria-pressed="false"] { border-color: var(--line); color: var(--fg); background: transparent; }
+/* French (pre-launch check B1, 2026-12-11): "Enregistrer" was cut to "Enregis…" in four equal boxes. The four share the row by the length of their words instead. */
+html[lang="fr-CA"] .d-saves { display: flex; }
+html[lang="fr-CA"] .d-saves .want-btn { flex: 1 1 auto; min-width: 0; padding-left: 3px; padding-right: 3px; }
+@media (max-width: 400px) { html[lang="fr-CA"] .d-saves .want-btn { font-size: .8rem; } }
 /* Trail details head (alex, 2026-10-24): name row, short chips, the 4 numbers, two big buttons */
 .d-top { justify-content: flex-start; }
 .d-top h2 { margin: 0; min-width: 0; overflow-wrap: anywhere; }
@@ -5382,7 +5386,7 @@ out body;`;
       return e.n.some((n) => names.has(foldName(n))) && near(e.c || s.c, e.r || s.r);
     });
   }
-  const loadTrailInfo = () => (trailInfo = trailInfo || fetch("data/trail-info.json?v=__V__").then((r) => r.json()).catch(() => { trailInfo = null; return null; }));
+  const loadTrailInfo = () => (trailInfo = trailInfo || (window.tfFrDesc || ((n, p) => p))("trail-info", fetch("data/trail-info.json?v=__V__").then((r) => r.json())).catch(() => { trailInfo = null; return null; }));
   // alex: bike parks' own photos of a trail. Only photos the park's page labels with the trail's name; they stay on
   // the park's site (we link to them, never copy them) and are credited to the park and photographer.
   async function officialPhotos(t) {
@@ -5397,9 +5401,11 @@ out body;`;
     const j = await loadTrailInfo(); if (!j) return [];
     return infoFor(t, j, j.trails).map((e) => {
       const s = j.src[e.s], facts = [e.no && `#${e.no} on the official map`, e.where, e.level && `${s.rating || "Park rating"}: ${e.level}`,
-        e.kind && `${e.kind} trail`, e.km && `${e.km} km`].filter(Boolean).join(" · ");
+        e.kind && (/ (trail|line|zone)$/.test(e.kind) ? e.kind : `${e.kind} trail`), e.km && `${e.km} km`].filter(Boolean).join(" · ");
       const kind = j.kinds && j.kinds[e.s] && j.kinds[e.s][e.kind];
-      return { text: [facts && facts + ".", e.text, kind].filter(Boolean).join(" "), src: s.name, url: s.url, licence: "summarised" };
+      // The facts get their French on their own (a fact at a time), the description from data/fr/trail-info.json (i18n.js).
+      const T = (x) => (window.tfLang && window.tfLang.t ? window.tfLang.t(x) : x);
+      return { text: [facts && T(facts + "."), e.text, kind].filter(Boolean).join(" "), src: s.name, url: s.url, licence: "summarised" };
     });
   }
   async function wikipediaAbout(t) {

@@ -347,7 +347,7 @@ html body #fishPane #fsToday #fsNow:not([hidden])::before { content: none; }
   let hidden = [];
   const hiddenReady = Promise.all([
     load("walkin").then((j) => j.w.map(([lat, lon, n, p, km, ha]) => ({ lat, lon, n, p, km, ha, walk: true }))).catch(() => []),
-    fetch("data/fishing-hidden.json", { cache: "no-cache" }).then((r) => (r.ok ? r.json() : { spots: [] })).then((j) => j.spots.map((x) => ({ ...x, lat: x.c[0], lon: x.c[1] }))).catch(() => []),
+    (window.tfFrDesc || ((n, p) => p))("fishing-hidden", fetch("data/fishing-hidden.json", { cache: "no-cache" }).then((r) => (r.ok ? r.json() : { spots: [] }))).then((j) => j.spots.map((x) => ({ ...x, lat: x.c[0], lon: x.c[1] }))).catch(() => []),
   ]).then(([w, h]) => { hidden = [...h, ...w.filter((x) => !h.some((y) => Math.abs(y.lat - x.lat) < 0.01 && Math.abs(y.lon - x.lon) < 0.015))]; drawPoints(); });
   const loadZones = () => (zones ? Promise.resolve(zones) : load("zones").then((j) => (zones = j.zones)).catch(() => []));
 
