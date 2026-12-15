@@ -2082,7 +2082,7 @@ async function sportRun(sport, dev) {
           await huntCard(pg); await wait(1200);
           out.push([name, await pg.evaluate(() => { const sp = document.getElementById("hnSpot"), st = sp.querySelector(".hn-stop");
             return { stop: st ? st.textContent : "", first: !!st && !st.previousElementSibling?.matches?.(".hn-chips, .hn-seasons"), green: sp.querySelectorAll(".hn-open").length, season: [...sp.querySelectorAll(".hn-chip")].some((c) => /In season/.test(c.textContent)),
-              trip: !!sp.querySelector(".tp-addto"), now: document.getElementById("hnNow").textContent }; })]);
+              trip: !!sp.querySelector(".tp-addto"), now: document.getElementById("hnNow").textContent, ok: (sp.textContent.match(/[^.]*(often|usually|generally) allowed[^.]*/) || [""])[0].trim() }; })]);
         }
       } finally { await pg.close().catch(() => {}); }
       for (const [name, r] of out) {
@@ -2090,6 +2090,7 @@ async function sportRun(sport, dev) {
         if (!/Source: /.test(r.stop)) throw new Error(`${name}: the lead names no source`);
         if (r.season || r.green || /In season/.test(r.now)) throw new Error(`${name}: "In season" still shows with the rule lead`);
         if (r.trip) throw new Error(`${name}: "Plan a hunting trip here" still shows`);
+        if (r.ok) throw new Error(`${name}: under the rule lead the card still says "${r.ok.slice(0, 90)}"`);
       }
     }, 100);
     // H2: after Pemberton, an Ontario spot whose weather failed kept Pemberton's wind and clock ("Local time at the spot
