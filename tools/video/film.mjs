@@ -22,6 +22,7 @@ const LOG = { size: [VW, VH], dsf: DSF, frames: [], lines: [], taps: [], rings: 
 let p, line = null;
 const save = () => writeFileSync(OUT + "/film.json", JSON.stringify(LOG, null, 1));
 const ev = (f, a) => p.evaluate(f, a).catch((e) => ({ err: e.message }));
+const must = (r, what) => { if (r && r.err) problem(`${what} failed: ${r.err.slice(0, 120)}`); return r; };   // a step that failed in the page
 const problem = (msg) => { console.log("PROBLEM", msg); LOG.problems.push(`${line ? line.id + ": " : ""}${msg}`); save(); };
 
 // One frame: wait until every map has drawn all its tiles, then take the picture.
@@ -47,17 +48,28 @@ const rectOf = async (sel, text) => {
   const get = () => ev(([sel, text, F]) => { const e = eval(F)(sel, text); if (!e) return null; const b = e.getBoundingClientRect(); return [b.left, b.top, b.width, b.height]; }, [sel, text, FIND]);
   let r = await get(); if (!Array.isArray(r)) return null;
   if (r[1] < 0 || r[1] + Math.min(r[3], 120) > VH - 90) {
-    await ev(([sel, text, F]) => eval(F)(sel, text).scrollIntoView({ block: "center" }), [sel, text, FIND]); await sleep(800); await snap();
+    // scrolled there smoothly on camera (a jump that the edit then dissolved looked blurry, alex 2026-12-15)
+    const d = await scroller(sel, text);
+    if (Array.isArray(d)) await smoothScroll(d[0], d[0] + d[1] - d[2] / 2 + Math.min(r[3], 120) / 2);
+    else { await ev(([sel, text, F]) => eval(F)(sel, text).scrollIntoView({ block: "center" }), [sel, text, FIND]); await sleep(800); await snap(); }
     r = await get(); if (!Array.isArray(r)) return null;
   }
   return r;
 };
 const pt = (ll) => ev((ll) => { const m = window.tfLeaflet, q = m.latLngToContainerPoint(ll), r = m.getContainer().getBoundingClientRect(); return [r.left + q.x, r.top + q.y]; }, ll);
 function scroller(sel, text) {   // the scrolling box an element sits in, kept as window.__sc
-  return ev(([sel, text, F]) => { let e = eval(F)(sel, text); if (!e) return null; let s = e.parentElement; while (s && !(s.scrollHeight > s.clientHeight + 4 && /(auto|scroll)/.test(getComputedStyle(s).overflowY))) s = s.parentElement; if (!s) return "fits"; window.__sc = s; return [s.scrollTop, e.getBoundingClientRect().top - s.getBoundingClientRect().top]; }, [sel, text, FIND]);
+  return ev(([sel, text, F]) => { let e = eval(F)(sel, text); if (!e) return null; let s = e.parentElement; while (s && !(s.scrollHeight > s.clientHeight + 4 && /(auto|scroll)/.test(getComputedStyle(s).overflowY))) s = s.parentElement; if (!s) return "fits"; window.__sc = s; return [s.scrollTop, e.getBoundingClientRect().top - s.getBoundingClientRect().top, s.clientHeight]; }, [sel, text, FIND]);
 }
-async function smoothScroll(from, to, steps) {
+// A scroll is filmed in small steps (at most 14 px, one per 1/60 s: about 0.9 screen heights a second) and shown as a real movement,
+// each picture sharp, never dissolved into the next (alex 2026-12-15: "the image are flou when you scroll").
+async function smoothScroll(from, to, steps = 0) {
+  const max = await ev(() => window.__sc.scrollHeight - window.__sc.clientHeight);
+  to = Math.max(0, Math.min(typeof max === "number" ? max : to, to));
+  steps = Math.max(steps, Math.ceil(Math.abs(to - from) / 14));
+  if (!steps) return snap();
+  const start = LOG.frames.length;
   for (let i = 1; i <= steps; i++) { await ev((y) => (window.__sc.scrollTop = y), Math.round(from + (to - from) * ease(i / steps))); await sleep(120); await snap(); }
+  LOG.moves.push({ from: start, to: LOG.frames.length, each: 1, scroll: true }); save();
 }
 
 
@@ -82,14 +94,14 @@ const API = { get page() { return p; }, snap, sleep, ev, pt, problem, log: LOG, 
 
 // Every action a line can do. Each returns nothing; frames are taken inside.
 const ACT = {
-  async view(a) { const [lat, lon, z] = a.view; await ev(([lat, lon, z]) => window.tfLeaflet.setView([lat, lon], z, { animate: false }), [lat, lon, z]); await sleep(a.settle || 6000); await snap(); },
-  async fit(a) { await ev((b) => window.tfLeaflet.fitBounds(b, { paddingTopLeft: [30, 230], paddingBottomRight: [30, 170], animate: false }), a.fit); await sleep(a.settle || 6000); await snap(); },
-  async sheet(a) { await ev((w) => window.tfSnapTo && window.tfSnapTo(w), a.sheet); await sleep(a.settle || 1800); await snap(); },
+  async view(a) { const [lat, lon, z] = a.view; must(await ev(([lat, lon, z]) => window.tfLeaflet.setView([lat, lon], z, { animate: false }), [lat, lon, z]), "view"); await sleep(a.settle || 6000); await snap(); },
+  async fit(a) { must(await ev((b) => window.tfLeaflet.fitBounds(b, { paddingTopLeft: [30, 230], paddingBottomRight: [30, 170], animate: false }), a.fit), "fit"); await sleep(a.settle || 6000); await snap(); },
+  async sheet(a) { must(await ev((w) => { if (!window.tfSnapTo) throw new Error("no tfSnapTo on the page"); window.tfSnapTo(w); }, a.sheet), "sheet"); await sleep(a.settle || 1800); await snap(); },
   async tap(a) {
     const r = await rectOf(a.tap, a.text);
     if (!r) return problem(`nothing to tap: ${a.tap} ${a.text || ""}`);
     await snap(); LOG.taps.push({ f: LOG.frames.length - 1, x: r[0] + r[2] / 2, y: r[1] + r[3] / 2 });
-    await ev(([sel, text, F]) => eval(F)(sel, text).click(), [a.tap, a.text, FIND]);
+    must(await ev(([sel, text, F]) => eval(F)(sel, text).click(), [a.tap, a.text, FIND]), `tap ${a.tap}`);
     await sleep(a.settle || 2000); await snap();
   },
   async tapMap(a) {
@@ -108,12 +120,12 @@ const ACT = {
     const d = await scroller(a.scrollTo, a.text);
     if (d === "fits") return snap();   // already on screen with nothing to scroll
     if (!Array.isArray(d)) return problem(`nothing to scroll to: ${a.scrollTo} ${a.text || ""}`);
-    await smoothScroll(d[0], d[0] + d[1] - (a.off ?? 90), a.steps || 12);
+    await smoothScroll(d[0], d[0] + d[1] - (a.off ?? 90), a.steps);
   },
   async scroll(a) {
     const d = await scroller(a.scroll); if (d === "fits") return snap();
     if (!Array.isArray(d)) return problem(`no scrolling box: ${a.scroll}`);
-    await smoothScroll(d[0], d[0] + a.by, a.steps || 14);
+    await smoothScroll(d[0], d[0] + a.by, a.steps);
   },
   async ring(a) {   // point out what the voice names: an element, "you" (the location dot) or a place [lat, lon]
     let rect = null, dot = null;
@@ -131,7 +143,7 @@ const ACT = {
     problem(`waited ${a.max || 120} s and never saw ${a.wait} ${a.text || ""}`);
   },
   async js(a) { const r = await ev(a.js); if (r && r.err) problem(`js failed: ${r.err}`); await sleep(a.settle || 800); },
-  async close() { await ev(() => document.querySelectorAll("dialog[open]").forEach((d) => d.close())); await sleep(800); await snap(); },
+  async close() { must(await ev(() => document.querySelectorAll("dialog[open]").forEach((d) => d.close())), "close"); await sleep(800); await snap(); },
   async glide(a) {   // a smooth camera move on the map to [lat, lon, zoom] over a.sec seconds (30 pictures a second)
     const [lat, lon, z] = a.glide, n = Math.max(2, Math.round((a.sec || 1.5) * 30)), from = LOG.frames.length;
     const c0 = await ev(() => { const m = window.tfLeaflet; m.options.zoomSnap = 0; const c = m.getCenter(); return [c.lat, c.lng, m.getZoom()]; });
@@ -157,24 +169,80 @@ const ACT = {
     let ok = false;
     for (let i = 0; i < 40 && !ok; i++) { await sleep(1500); ok = (await ev(() => { const g = window.tf3dGl && window.tf3dGl(); return !!(g && g.loaded()); })) === true; }
     if (!ok) return problem("the 3D map didn't open for the fly-over");
-    const from = LOG.frames.length;
-    for (let i = 0; i < n; i++) {
+    // Filming set-up (put back after): pictures at the phone's full sharpness (DSF 3, not the app's 2), every piece of
+    // ground painted at 2048 px (the app paints at 1024 px on phones to save memory, soft under a 72° tilt), labels
+    // shown at once instead of fading in, and the app's own buffer resizing paused so every frame is painted the same.
+    const keep = await ev((dsf) => {
+      const g = window.tf3dGl(), L = g._listeners || {}, k = { pr: g.getPixelRatio(), fade: g._fadeDuration, clamp: g.getCenterClampedToGround(), off: [] };
+      for (const [type, names] of [["render", ["phoneBuffers", "deskBuffers"]], ["idle", ["sharpenWhenStill", "deskStill", "warmPaintBuffers", "groundCenter"]], ["moveend", ["deskStill"]], ["movestart", ["deskMoving"]]])
+        for (const f of (L[type] || []).slice()) if (names.includes(f.name)) { g.off(type, f); k.off.push([type, f]); }
+      window.__flyKeep = k;
+      g.setPixelRatio(dsf); g._fadeDuration = 0;
+      // The camera stays where it is put: MapLibre otherwise moves the map's centre onto the ground under it as finer
+      // heights load, and the app aims at the ground once still (groundCenter): both lift or drop the camera.
+      g.setCenterClampedToGround(false);
+      const rtt = g.painter.renderToTexture, pool = rtt && rtt.pool;
+      if (pool) {
+        k.pool = [pool._tileSize, pool._size];
+        if (g.terrain) g.terrain.tileManager.freeRtt();
+        pool.freeAllObjects(); for (const o of pool._objects) o.fbo.destroy();
+        pool._objects = []; pool._recentlyUsed = []; pool._tileSize = 2048; pool._size = 24;
+      }
+      g.triggerRepaint();
+      return { pr: k.pr, pool: k.pool || null, paused: k.off.map((x) => x[1].name) };
+    }, DSF);
+    if (!keep || keep.err) return problem("fly-over set-up failed: " + JSON.stringify(keep));
+    // One picture: move the camera, wait until the map is completely drawn (MapLibre's "idle": every tile in, every
+    // piece of ground painted, labels placed), then copy the map's own canvas (no buttons or sheets in it). The copy is
+    // turned into a JPEG in the background (toBlob) and fetched while the next frame draws: about a third quicker.
+    const shot = (o, max, key) => ev(([lat, lon, alt, bearing, pitch, max, key]) => new Promise((res) => {
+      const g = window.tf3dGl(), Q = (window.__flyQ = window.__flyQ || {});
+      g.jumpTo(g.calculateCameraOptionsFromCameraLngLatAltRotation([lon, lat], alt, bearing, pitch, 0));
+      let draws = 0; const drew = () => draws++;
+      const done = (late) => {
+        clearTimeout(t); g.off("idle", idle); g.off("render", drew);
+        if (key != null) g.getCanvas().toBlob((b) => (Q[key] = b || "failed"), "image/jpeg", 0.95);   // reads the picture now
+        res({ late, draws, alt: g.transform.getCameraAltitude(), pitch: g.getPitch(), roll: g.getRoll ? g.getRoll() : 0 });
+      };
+      const idle = () => done(false);
+      const t = setTimeout(() => { g.triggerRepaint(); g.once("render", () => done(true)); }, max);
+      g.on("idle", idle); g.on("render", drew); g.triggerRepaint();
+    }), [o[0], o[1], alt, o[2], pitch, max, key]);
+    const jpeg = (key) => ev((key) => new Promise((res) => {
+      const go = () => { const b = window.__flyQ[key]; if (!b) return setTimeout(go, 15); delete window.__flyQ[key]; if (b === "failed") return res(null); const r = new FileReader(); r.onload = () => res(r.result); r.readAsDataURL(b); };
+      go();
+    }), key);
+    const cam = (i) => {
       const d = (L * i) / Math.max(1, n - 1), q = along(path, d), t = along(path, Math.min(L, d + ahead)), b = along(path, Math.max(0, d - ahead));
-      const bearing = (Math.atan2((t[1] - b[1]) * Math.cos((q[0] * Math.PI) / 180), t[0] - b[0]) * 180) / Math.PI;
-      // The picture is read off the map's own canvas right after it draws, so no buttons or sheets are in it.
-      const url = await ev(([lat, lon, alt, bearing, pitch]) => new Promise((res) => {
-        const g = window.tf3dGl(), o = g.calculateCameraOptionsFromCameraLngLatAltRotation([lon, lat], alt, bearing, pitch);
-        g.jumpTo(o);
-        let late = 0;
-        const grab = () => g.once("render", () => { if (late) return; if (!g.areTilesLoaded() || g.isMoving()) return grab(), g.triggerRepaint(); clearTimeout(t); res(g.getCanvas().toDataURL("image/jpeg", 0.95)); });
-        const t = setTimeout(() => { late = 1; res({ late: g.getCanvas().toDataURL("image/jpeg", 0.95) }); }, 30000); grab(); g.triggerRepaint();
-      }), [q[0], q[1], alt, bearing, pitch]);
-      if (url && url.late) problem(`fly-over frame ${i}: the map was still loading after 30 s (frame may be soft)`);
-      const jpg = url && (url.late || url);
-      if (typeof jpg !== "string") { problem("fly-over picture failed: " + JSON.stringify(url)); break; }
-      await snap(Buffer.from(jpg.split(",")[1], "base64"));
-      if (i % 10 === 0) console.log(`fly ${i}/${n}`);
+      return [q[0], q[1], (Math.atan2((t[1] - b[1]) * Math.cos((q[0] * Math.PI) / 180), t[0] - b[0]) * 180) / Math.PI];
+    };
+    // Off camera first: the first view of a new place needs every tile from the network, up to a minute on slow links.
+    const w = await shot(cam(0), 90000, null);
+    if (!w || w.late) problem("fly-over: the first view was still loading after 90 s");
+    const from = LOG.frames.length, t0 = Date.now();
+    let saving = Promise.resolve(), failed = false;
+    for (let i = 0; i < n && !failed; i++) {
+      const r = await shot(cam(i), 30000, i);
+      if (!r || r.err) { problem("fly-over picture failed: " + JSON.stringify(r)); break; }
+      if (r.late) problem(`fly-over frame ${i}: the map was still loading after 30 s (frame may be soft)`);
+      if (Math.abs(r.alt - alt) > 2 || Math.abs(r.pitch - pitch) > 0.1 || Math.abs(r.roll) > 0.1) problem(`fly-over frame ${i}: camera at ${Math.round(r.alt)} m, pitch ${r.pitch.toFixed(1)}, roll ${r.roll.toFixed(1)} (wanted ${alt} m, ${pitch}, level)`);
+      const got = jpeg(i);   // fetched while the next frame draws, saved in order
+      saving = saving.then(() => got).then(async (url) => {
+        if (typeof url !== "string") { failed = true; return problem(`fly-over picture ${i} failed: ` + JSON.stringify(url)); }
+        await snap(Buffer.from(url.split(",")[1], "base64"));
+      });
+      if (i % 10 === 0 || process.env.FLYDBG) console.log(`fly ${i}/${n}`, `${((Date.now() - t0) / 1000).toFixed(1)} s`, `${r.draws} draws`, Math.round(r.alt) + " m");
     }
+    await saving;
+    console.log(`fly-over: ${n} frames in ${((Date.now() - t0) / 1000).toFixed(0)} s`);
+    await ev(() => {
+      const g = window.tf3dGl(), k = window.__flyKeep; if (!k) return;
+      g._fadeDuration = k.fade; g.setPixelRatio(k.pr); g.setCenterClampedToGround(k.clamp);
+      const pool = g.painter.renderToTexture && g.painter.renderToTexture.pool;
+      if (pool && k.pool) { if (g.terrain) g.terrain.tileManager.freeRtt(); pool.freeAllObjects(); for (const o of pool._objects) o.fbo.destroy(); pool._objects = []; pool._recentlyUsed = []; [pool._tileSize, pool._size] = k.pool; }
+      for (const [type, f] of k.off) g.on(type, f);
+      delete window.__flyKeep; g.triggerRepaint();
+    });
     LOG.moves.push({ from, to: LOG.frames.length, each: Math.round(60 / fps), full: true }); save();
     if (opened && a.close !== false) { await ev(() => document.getElementById("btn3d").click()); await sleep(3000); }
   },
@@ -201,7 +269,7 @@ const ACT = {
   for (const [pat, body] of Object.entries(SPEC.answers || {})) await ctx.route(pat, (r) => r.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(body) }));   // made-up answers (e.g. simulated riders), always captioned as such
   if (HOOKS.setup) await HOOKS.setup({ ctx, spec: SPEC, api: API });
   p = await ctx.newPage(); p.on("dialog", (d) => d.accept()); p.on("pageerror", (e) => console.log("page error:", e.message.slice(0, 140)));
-  await p.goto(SITE, { waitUntil: "load" }); await sleep(10000);
+  await p.goto(SITE, { waitUntil: "load", timeout: 120000 }); await sleep(10000);
   // No animations or see-through blur: each frame shows the finished state, and the editor makes the motion.
   await p.addStyleTag({ content: "*,*::before,*::after{transition:none!important;animation:none!important;caret-color:transparent!important;scroll-behavior:auto!important;-webkit-backdrop-filter:none!important;backdrop-filter:none!important}" });
   await ev(([a, b]) => window.tfLeaflet && window.tfLeaflet.setView([a, b], 12, { animate: false }), you); await sleep(6000);
@@ -210,7 +278,7 @@ const ACT = {
     line = { id: ln.id, start: LOG.frames.length }; LOG.lines.push(line);
     console.log("line", ln.id);
     for (const a of ln.do || []) {
-      const k = Object.keys(ACT).find((x) => x in a);
+      const ks = Object.keys(ACT).filter((x) => x in a), k = ks.find((x) => x !== "close") || ks[0];   // "close" is also an option of fly
       if (!k) { problem(`unknown action ${JSON.stringify(a)}`); continue; }
       await ACT[k](a);
     }

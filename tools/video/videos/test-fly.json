@@ -1,0 +1,64 @@
+{
+  "name": "test-fly",
+  "about": "Test of the video maker's web 3D fly-over: one 6 s line over ADV country near Lillooet, camera at a fixed 3000 m above sea level, pitch 72, 30 fps, even speed. Not an app video.",
+  "sport": "moto",
+  "you": [
+    50.6865,
+    -121.937
+  ],
+  "clock": "2026-12-14T12:00:00-08:00",
+  "storage": {
+    "tf:motoStyle": "dirt"
+  },
+  "lines": [
+    {
+      "id": "fly",
+      "say": "Test fly-over near Lillooet.",
+      "do": [
+        {
+          "view": [
+            50.72,
+            -121.97,
+            12
+          ]
+        },
+        {
+          "fly": [
+            [
+              50.7,
+              -121.945
+            ],
+            [
+              50.722,
+              -121.972
+            ],
+            [
+              50.742,
+              -122.004
+            ]
+          ],
+          "alt": 3000,
+          "pitch": 72,
+          "fps": 30,
+          "sec": 6
+        }
+      ]
+    },
+    {
+      "id": "after",
+      "say": "Back on the flat map.",
+      "do": [
+        {
+          "view": [
+            50.6865,
+            -121.937,
+            12
+          ]
+        },
+        {
+          "hold": 0.5
+        }
+      ]
+    }
+  ]
+}
