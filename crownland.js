@@ -102,6 +102,14 @@
   const crown = (t, d = OPEN) => ({ k: "crown", t, d });
   const priv = (t, d = ASK) => ({ k: "private", t, d });
   const unknown = (t, d) => ({ k: "unknown", t, d });
+  // The land map answered Crown but the lease layer didn't: a lease can't be ruled out, so it isn't plain "Crown land"
+  // (BC's tenure request failing gave the green "Crown land (BC)" chip; Fable Hunting bug hunt pass 2, M4, 2026-12-14).
+  const NO_LEASE = "The lease records didn't answer, so a lease or permit here can't be ruled out: try again later.";
+  const noLease = (d) => ({ k: "unknown", t: "Crown land (lease records not checked)", chip: "Crown land: leases not checked", d: `${d} ${NO_LEASE}`, note: NO_LEASE });
+  // Not on the Crown land map is not "private": a reserve, a nature reserve and a national wildlife area all got the
+  // "Private land: ask" chip and "Ask the owner" in Quebec, New Brunswick and Nova Scotia (pass 2, M3, 2026-12-14).
+  const offMap = (t, d, chip = "Not on the Crown land map: ask") => ({ k: "unknown", t, d, chip });
+  const ASK_WHO = "Ask who holds the land before you hunt, camp or ride off the road here.";
   const AT = {
     // ParcelMap BC is DataBC's "current, complete" map of BC's titled and Crown land parcels: land with no titled parcel
     // is Crown land (Land Act: land the Crown never granted). Crown tenures (leases, licences, rights of way) come from
@@ -140,6 +148,7 @@
       if (!p && (ir === undefined || np === undefined)) return null;
       const d0 = p ? `Provincial Crown parcel on ParcelMap BC (${own.toLowerCase()}). Parks, reserves and closures have their own rules: check the regulations.`
         : "No titled parcel here on ParcelMap BC, the province's complete map of titled land, so this is Crown land. Parks, reserves and closures have their own rules: check the regulations.";
+      if (tens === undefined) return out({ ...noLease(d0), d0 });
       return out({ ...(lease ? { k: "lease", t: "Crown land with a lease" } : crown("Crown land (BC)")), d: `${d0}${tenSay}`, d0 });
     },
     async ab(lat, lon) {
@@ -151,6 +160,7 @@
     async on(lat, lon) {
       const [c, l, p] = await Promise.all([q(`${LIO}/34`, lat, lon, "OBJECTID"), q(`${LIO}/33`, lat, lon, "PURPOSE_OF_DISPOSITION,LEASE_TYPE,LICENCE_OF_OCCUPATION_TYPE,CLASS_SUBTYPE"), q(`${LIO}/35`, lat, lon, "TITLE_HOLDER_TYPE")]);
       if (l) return { k: "lease", t: "Crown land with a lease or permit", d: `${l.PURPOSE_OF_DISPOSITION ? `${cap(l.PURPOSE_OF_DISPOSITION)}. ` : ""}Someone holds rights here (a camp, cottage, trapline cabin or works): keep clear of buildings and ask before you set up.` };
+      if (c && l === undefined) return noLease("Crown land on Land Information Ontario's map.");
       if (c) return crown("Crown land (Ontario)");
       if (p) return /private/i.test(p.TITLE_HOLDER_TYPE || "") ? priv("Private land") : { k: "public", t: `${p.TITLE_HOLDER_TYPE || "Government"} land`, d: "Owned by a government or agency, not general Crown land: its own rules apply, ask the owner first." };
       // The Crown land or lease layer didn't answer: nothing to say about Crown land (it read "Not Crown land" when only the
@@ -162,26 +172,29 @@
       const a = await q(`${PATP}/1`, lat, lon, "NOM_ZONE,NOM_SZONE,VOCATION");
       if (a === undefined) return null;
       if (a) return crown("Public land (terres du domaine de l'État)", `${OPEN}${a.NOM_SZONE || a.NOM_ZONE ? ` Planning zone: ${a.NOM_SZONE || a.NOM_ZONE}.` : ""}`);
-      return priv("Not Quebec public land", "Outside the province's public land plan (PATP, MERN): private, municipal or federal land. " + ASK);
+      return offMap("Not Quebec public land", "Outside the province's public land plan (PATP, MERN): private, municipal, federal or First Nations land. " + ASK_WHO, "Not on the public land map: ask");
     },
     async nb(lat, lon) {
       const a = await q(`${NB}/0`, lat, lon, "HOLDER");
       if (a === undefined) return null;
       if (a) return +a.HOLDER <= 10 ? crown("Crown land (New Brunswick)") : { k: "public", t: "Public land (government)", d: "Government land outside the Crown forest (often a federal or provincial park or site): check its own rules." };
-      return priv("Not Crown land on New Brunswick's map", "Outside NB Natural Resources' Crown lands: private or other government land. " + ASK);
+      return offMap("Not Crown land on New Brunswick's map", "Outside NB Natural Resources' Crown lands: private, First Nations or other government land. " + ASK_WHO);
     },
     async ns(lat, lon) {
       const a = await q(`${NS}/0`, lat, lon, "OBJECTID");
       if (a === undefined) return null;
       if (a) return crown("Crown land (Nova Scotia)");
-      return priv("Not Crown land on Nova Scotia's map", "Outside Nova Scotia Natural Resources' Crown lands: private or other government land. " + ASK);
+      return offMap("Not Crown land on Nova Scotia's map", "Outside Nova Scotia Natural Resources' Crown lands: private, First Nations or other government land. " + ASK_WHO);
     },
     async sk(lat, lon) {
       const [pf, fw, ag] = await Promise.all([q(`${SK}/Forestry/MapServer/0`, lat, lon, "*"), q(`${SK}/Planning/MapServer/7`, lat, lon, "*"), q(`${SK}/Agriculture/CrownLand_AG/MapServer/2`, lat, lon, "LLD")]);
       if (fw) return crown("Fish and Wildlife Development Fund land", "Public land bought for wildlife: hunting and walking are often allowed in season, and vehicles may be limited to trails. Check the current rules.");
       if (ag) return { k: "lease", t: "Agricultural Crown land (leased)", d: "Crown pasture or hay land rented to a farmer or rancher: hunting on foot is often allowed, but contact the leaseholder first and leave gates as you find them." };
+      // The forest layer down read "in farm country most land is private" inside a provincial forest, and the lease
+      // layers down read plain Crown (pass 2, M4).
+      if (pf && (ag === undefined || fw === undefined)) return noLease("Provincial forest on Saskatchewan's map.");
       if (pf) return crown("Crown land (Saskatchewan provincial forest)");
-      if (pf === undefined && ag === undefined) return null;
+      if (pf === undefined || ag === undefined) return null;
       return unknown("Land owner not mapped here", lat > 55 ? "Northern Saskatchewan is mostly Crown land, but leases, reserves and camps aren't all on this map." : "In farm country most land is private: ask the owner first.");
     },
     async mb(lat, lon) {

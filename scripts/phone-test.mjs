@@ -1999,6 +1999,152 @@ async function sportRun(sport, dev) {
       if (out.on) throw new Error(`Ontario with the Crown land layer down reads "${out.on.t}"`);
       if (out.bc) throw new Error(`BC with the reserve lookup down reads "${out.bc.t}"`);
     }, 100);
+    // ---- Fable Hunting bug hunt, pass 2 (2026-12-14) ----
+    // The weather stand-in for these steps: the place's own clock (Eastern east of 100° W, else Pacific), a 12 km/h wind.
+    const huntWx = (url) => {
+      const q = new URL(url).searchParams, lon = +q.get("longitude"), east = lon > -100, off = east ? -18000 : -25200;
+      const t0 = new Date(Date.now() + off * 1000).toISOString().slice(0, 13) + ":00", hrs = Array.from({ length: 13 }, (_, i) => new Date(Date.parse(t0 + "Z") + i * 3600000).toISOString().slice(0, 16)), h = (v) => hrs.map(() => v);
+      return JSON.stringify({ latitude: +q.get("latitude"), longitude: lon, utc_offset_seconds: off, timezone: east ? "America/Toronto" : "America/Vancouver", timezone_abbreviation: east ? "GMT-5" : "GMT-7",
+        current: { time: t0, temperature_2m: 2, apparent_temperature: 0, precipitation: 0, weather_code: 3, wind_speed_10m: 12, wind_direction_10m: 200, wind_gusts_10m: 20, cloud_cover: 80 },
+        hourly: { time: hrs, temperature_2m: h(2), precipitation_probability: h(10), wind_speed_10m: h(12), wind_direction_10m: h(200), wind_gusts_10m: h(20), weather_code: h(3) } });
+    };
+    const JSONH = { contentType: "application/json", headers: { "access-control-allow-origin": "*" } };
+    const huntPage = async (wxOn = () => true) => {
+      const pg = await p.ctx.newPage();
+      await pg.route(/api\.open-meteo\.com/, (r) => (wxOn() ? r.fulfill({ ...JSONH, body: huntWx(r.request().url()) }) : r.abort()));
+      return pg;
+    };
+    const huntOpen = async (pg) => {
+      await pg.goto(SITE + "index.html", { waitUntil: "domcontentloaded", timeout: 60_000 });
+      await pg.waitForSelector("#sportMapBtn", { timeout: 30_000 });
+      if (await pg.locator("dialog.tf-terms [data-terms=ok]").click({ timeout: 6000 }).then(() => true, () => false)) await wait(500);
+      await pg.keyboard.press("Escape").catch(() => {});
+      await pg.evaluate(() => { const el = document.getElementById("sport"); el.value = "hunt"; el.dispatchEvent(new Event("change")); });
+      await pg.waitForFunction(() => window.tfHunt && window.tfHunt.spot && window.tfLeaflet, null, { timeout: 15_000 });
+    };
+    const huntCard = (pg) => pg.waitForFunction(() => { const el = document.getElementById("hnSpot"); return el && !el.hidden && !/Looking up/.test(el.textContent); }, null, { timeout: 20_000 });
+    // H1: under "No hunting here" (Pacific Rim National Park, Oka, ecological reserves) the TODAY line said "In season:
+    // Wolf, Cougar…", the fold "8 in season today" in green, the land chip a green "Crown land", and the Hunting today card
+    // listed the zone's seasons with no rule. H4: on a phone the tapped spot's card opened under the sheet left down (its
+    // top at y=1093 of 932). M15: the lead named its source but not how old the outlines are. M14: Jasper read "Nunavut"
+    // and Elk Island "Alberta WMU 0".
+    await step(p, sport, "No hunting here: nothing on the card invites, and a map tap shows the card", async () => {
+      const pg = await huntPage();
+      // BC's land map answers "no titled parcel" (Crown land); the other land servers stay cut off.
+      await pg.route(/openmaps\.gov\.bc\.ca/, (r) => r.fulfill({ ...JSONH, body: JSON.stringify({ type: "FeatureCollection", features: [] }) }));
+      let r, j, e, t;
+      try {
+        await huntOpen(pg);
+        await pg.evaluate(() => window.tfLeaflet.setView([49.03, -125.7], 12, { animate: false }));
+        await wait(1200);
+        const box = await pg.evaluate(() => { const b = window.tfLeaflet.getContainer().getBoundingClientRect(); return { x: b.left + b.width / 2, y: b.top + Math.min(b.height / 2, 330) }; });
+        if (p.desk) await pg.mouse.click(box.x, box.y); else await pg.touchscreen.tap(box.x, box.y);
+        await huntCard(pg);
+        await pg.waitForFunction(() => [...document.querySelectorAll("#hnSpot .hn-chips .hn-chip")].some((c) => /Crown land/.test(c.textContent)), null, { timeout: 15_000 }).catch(() => {});
+        await wait(1200);
+        r = await pg.evaluate(() => { const sp = document.getElementById("hnSpot"), chip = [...sp.querySelectorAll(".hn-chips .hn-chip")].find((c) => /Crown land/.test(c.textContent));
+          return { stop: (sp.querySelector(".hn-stop") || {}).textContent || "", now: document.getElementById("hnNow").textContent, green: sp.querySelectorAll(".hn-open").length,
+            fold: ((sp.querySelector(".hn-seasons summary") || {}).textContent || "").trim(), chip: chip ? chip.style.getPropertyValue("--c").trim() : "none", often: /often allowed|usually allowed/.test(sp.textContent),
+            top: Math.round(sp.getBoundingClientRect().top), h: innerHeight }; });
+        // The Hunting today card, read for the middle of the map (the same place)
+        await pg.evaluate(() => window.tfLeaflet.setView([49.03, -125.7], 12, { animate: false }));
+        await pg.evaluate(() => { if (window.tfToday) window.tfToday.you = () => null; return window.tfTodaySport && window.tfTodaySport.open("hunt"); });
+        await pg.waitForFunction(() => { const n = document.querySelector(".tdy[data-sp=hunt] .tdy-near"); return n && !/Loading/.test(n.textContent); }, null, { timeout: 30_000 }).catch(() => {});
+        t = await pg.evaluate(() => { const c = document.querySelector(".tdy[data-sp=hunt]"); return { from: ((c && c.querySelector(".tdy-from")) || {}).textContent || "", near: ((c && c.querySelector(".tdy-near")) || {}).textContent || "" }; });
+        await pg.evaluate(() => window.tfHunt.spot(52.9, -118.0)); await wait(300); await huntCard(pg);
+        j = await pg.evaluate(() => document.getElementById("hnSpot").textContent.replace(/\s+/g, " "));
+        await pg.evaluate(() => window.tfHunt.spot(53.6, -112.86)); await wait(300); await huntCard(pg);
+        e = await pg.evaluate(() => document.getElementById("hnSpot").textContent.replace(/\s+/g, " "));
+      } finally { await pg.close().catch(() => {}); }
+      if (!/No hunting here/.test(r.stop)) throw new Error(`a tap in Pacific Rim National Park doesn't lead with "No hunting here" (${r.stop.slice(0, 60) || "no lead"})`);
+      if (!p.desk && !(r.top < r.h - 150)) throw new Error(`the tapped spot's card opened under the sheet: its top is at y=${r.top} on a ${r.h} px screen`);
+      if (/In season/.test(r.now) || !/No hunting here/.test(r.now)) throw new Error(`the TODAY line in a national park reads "${r.now.slice(-70)}"`);
+      if (r.green) throw new Error(`${r.green} green "in season" marks under "No hunting here"`);
+      if (!/^Seasons in the unit around it/.test(r.fold)) throw new Error(`the seasons fold under "No hunting here" reads "${r.fold.slice(0, 70)}"`);
+      if (r.chip !== "none" && r.chip !== "#868e96") throw new Error(`the Crown land chip under "No hunting here" is coloured ${r.chip}, not grey`);
+      if (r.often) throw new Error('the card says hunting is "often allowed" under "No hunting here"');
+      if (!/Outlines updated \d{4}-\d\d-\d\d/.test(r.stop)) throw new Error("the closed-area lead doesn't say when its outlines were updated");
+      if (/Where you are/.test(t.from)) throw new Error("the Hunting today card read where the test phone is, not the middle of the map (the check can't tell)");
+      if (/In season today/.test(t.near) || !/No hunting here/.test(t.near)) throw new Error(`the Hunting today card in a national park reads "${t.near.slice(0, 80)}"`);
+      if (/Nunavut/.test(j) || !/Alberta: no hunting zone here/.test(j)) throw new Error(`Jasper's card reads "${j.slice(0, 90)}"`);
+      if (/WMU 0\b/.test(e)) throw new Error('Elk Island\'s card names "Alberta WMU 0"');
+    }, 100);
+    // H2: after Pemberton, an Ontario spot whose weather failed kept Pemberton's wind and clock ("Local time at the spot
+    // (GMT-7)", legal light three hours off). M7: with the card closed, looking around the map moved the phone alarms to
+    // the place on screen. L4: at 69° N in December the note said the phone "rings these alarms" with none to ring.
+    await step(p, sport, "Failed weather isn't the last spot's; alarms stay at the picked spot", async () => {
+      let on = true;
+      const pg = await huntPage(() => on);
+      await pg.clock.setFixedTime(new Date("2026-12-14T20:00:00Z"));
+      let a, b, m, n;
+      try {
+        await huntOpen(pg);
+        await pg.evaluate(() => window.tfHunt.spot(50.32, -122.8));
+        await pg.waitForFunction(() => /12 km\/h/.test((document.getElementById("hnWindBig") || {}).textContent || ""), null, { timeout: 15_000 }).catch(() => { throw new Error("the stand-in wind didn't show at Pemberton"); });
+        a = await pg.evaluate(() => document.getElementById("hnSky").textContent);
+        on = false;
+        await pg.evaluate(() => window.tfHunt.spot(45.3, -77.5));
+        await pg.waitForFunction(() => /Couldn't load the weather/.test(document.getElementById("hnWx").textContent), null, { timeout: 15_000 }).catch(() => {});
+        b = await pg.evaluate(() => ({ wx: document.getElementById("hnWx").textContent.replace(/\s+/g, " ").slice(0, 120), sky: document.getElementById("hnSky").textContent }));
+        on = true;
+        await pg.evaluate(() => window.tfHunt.spot(50.32, -122.8)); await huntCard(pg);
+        await pg.evaluate(() => { const c = document.querySelector("#hnAlarms [data-al=legalStart]"); if (!c.checked) c.click(); });
+        await wait(300);
+        await pg.evaluate(() => document.querySelector("#hnSpot .hn-x").click());
+        await pg.evaluate(() => window.tfLeaflet.setView([53.92, -122.75], 11, { animate: false }));
+        await wait(1500);
+        m = await pg.evaluate(() => ({ at: window.tfHunt.trip.alarmPlace ? window.tfHunt.trip.alarmPlace() : null, spot: window.tfHunt.trip.spot(), note: window.tfHunt.trip.alarmNote ? window.tfHunt.trip.alarmNote() : "" }));
+        await pg.evaluate(() => window.tfHunt.spot(69.2, -138.5)); await wait(500);
+        n = await pg.evaluate(() => (window.tfHunt.trip.alarmNote ? window.tfHunt.trip.alarmNote() : document.getElementById("hnAlarmNote").textContent));
+      } finally { await pg.close().catch(() => {}); }
+      if (!/GMT-7/.test(a)) throw new Error("Pemberton's light didn't show on the spot's clock (the stand-in weather didn't load)");
+      if (!/Couldn't load the weather/.test(b.wx)) throw new Error(`with the weather cut off, a new spot far away still shows "${b.wx}"`);
+      if (/GMT-7/.test(b.sky) || !/this device's clock/.test(b.sky)) throw new Error("with its weather cut off, an Ontario spot still shows times on Pemberton's clock (GMT-7)");
+      if (!m.spot || m.spot.how !== "centre") throw new Error("the spot didn't go back to the map's middle after the card was closed (the check can't tell)");
+      if (!m.at || Math.abs(m.at.lat - 50.32) > 0.01) throw new Error(`looking around the map moved the alarms to ${m.at ? m.at.lat.toFixed(2) + ", " + m.at.lon.toFixed(2) : "nowhere"} (ticked at 50.32, -122.80)`);
+      if (!/Next alarm: Legal light starts at .+ · 50\.32/.test(m.note)) throw new Error(`the alarm note doesn't name the next alarm and its place: "${m.note.slice(-80)}"`);
+      if (!/no alarm is set/.test(n)) throw new Error(`at 69° N in December the alarm note reads "${n.slice(0, 90)}"`);
+    }, 100);
+    // C3: Alberta elk rows "(Monday to Saturday only)" read in season on a Sunday, and WMUs 116, 118 and 119 showed WMU 624's
+    // own weekday limit. H6: Ontario WMU 15B showed deer only (moose and grouse are filed under "15").
+    await step(p, sport, "Season rows: weekday limits, Ontario's plain-number units, no placeholder zones", async () => {
+      const r = await page.evaluate(async () => {
+        const T = window.tfHunt.trip, f = T.openNow, sun = new Date(2026, 9, 11, 12), mon = new Date(2026, 9, 12, 12);
+        const zs = (await (await fetch("data/hunting/zones.json")).json()).zones, c = (id) => (zs.find((u) => u.p === "ab" && String(u.id) === id) || {}).c;
+        const rows = async (at, label) => (at ? ((await T.seasonsAt(at[0], at[1])).find((z) => z.label === label) || {}).rows || [] : null);
+        const on = await T.seasonsAt(49.4187, -89.7141), ab116 = await rows(c("116"), "WMU 116"), ab624 = await rows(c("624"), "WMU 624"), ab408 = await rows(c("408"), "WMU 408");
+        const lab = await T.seasonsAt(53.5, -60.5);
+        return { days: [f("Sept 1 - Oct 31 (Monday to Saturday only)", sun), f("Sept 1 - Oct 31 (Monday to Saturday only)", mon), f("Sept 1 - Oct 31", sun), f("Nov 4 - Nov 7 (Wed – Sat only)", new Date(2026, 10, 5, 12))].join(),
+          on: on.map((z) => `${z.label}: ${[...new Set((z.rows || []).map((x) => x[0]))].join(", ")}`).join(" / "),
+          ab116: ab116 && ab116.some((x) => /WMU 624/.test(x[3])), ab624: ab624 && ab624.filter((x) => /only\)/.test(x[3])).map((x) => x[3]).join(" | "),
+          ab408: ab408 && ab408.filter((x) => /Highway/.test(x[3])).map((x) => x[4]).join(), lab: lab.map((z) => z.label).join(" / ") };
+      });
+      if (r.days !== "false,true,true,true") throw new Error(`weekday-only season rows read ${r.days}, expected false,true,true,true (a Sunday, a Monday, no note, a Thursday)`);
+      if (!/15B/.test(r.on) || !/Moose/.test(r.on)) throw new Error(`Ontario WMU 15B's seasons read "${r.on.slice(0, 100)}" (moose is filed under 15)`);
+      if (r.ab116) throw new Error("Alberta WMU 116 still shows WMU 624's own weekday limit");
+      if (r.ab624 != null && !/\(Monday to Friday only\)/.test(r.ab624)) throw new Error(`Alberta WMU 624's elk row lost its weekday limit: "${r.ab624}"`);
+      if (r.ab408 != null && /0/.test(r.ab408)) throw new Error("Alberta WMU 408's \"(west of Highway 40)\" row has no part-only mark");
+      if (/7777|9998|\b0\b/.test(r.lab)) throw new Error(`a placeholder zone shows as a hunting zone: "${r.lab}"`);
+    }, 100);
+    // M3: off the Crown land map read "Private land: ask" with "Ask the owner" (a reserve, a nature reserve and a national
+    // wildlife area in Quebec, New Brunswick and Nova Scotia). M4: a lease layer that didn't answer read as plain "Crown
+    // land" (BC, Ontario, Saskatchewan), and Saskatchewan's forest layer down read "most land is private".
+    await step(p, sport, "Land lookups: off the Crown map isn't private, a failed lease lookup isn't plain Crown", async () => {
+      const pg = await p.ctx.newPage(), out = {};
+      const none = (r) => r.fulfill({ ...JSONH, body: JSON.stringify({ features: [], type: "FeatureCollection" }) });
+      const some = (r) => r.fulfill({ ...JSONH, body: JSON.stringify({ features: [{ attributes: { OBJECTID: 1 }, properties: {} }] }) });
+      const fail = (r) => r.fulfill({ status: 503, headers: { "access-control-allow-origin": "*" }, body: "Service Unavailable" });
+      await pg.route(/servicescarto\.mern\.gouv\.qc\.ca|gnb\.ca|novascotia\.ca|geonb|nsgi/i, none);
+      await pg.route(/openmaps\.gov\.bc\.ca/, (r) => (/TA_CROWN_TENURES|TANTALIS/i.test(decodeURIComponent(r.request().url())) ? fail(r) : none(r)));
+      await pg.route(/lioservices\.lrc\.gov\.on\.ca/, (r) => (/\/34\/query/.test(r.request().url()) ? some(r) : /\/33\/query/.test(r.request().url()) ? fail(r) : none(r)));
+      try {
+        await pg.goto(SITE + "index.html", { waitUntil: "domcontentloaded", timeout: 60_000 });
+        await pg.waitForFunction(() => window.tfCrown && window.tfCrown.at, null, { timeout: 20_000 });
+        for (const [k, lat, lon] of [["qc", 45.4, -73.68], ["nb", 46.5, -66.5], ["ns", 45.0, -63.5], ["bc", 50.68, -121.93], ["on", 48.5, -81.3]]) out[k] = await pg.evaluate(([a, o, pv]) => window.tfCrown.at(a, o, pv), [lat, lon, k]);
+      } finally { await pg.close().catch(() => {}); }
+      for (const k of ["qc", "nb", "ns"]) { if (!out[k]) throw new Error(`${k}: the stand-in land server didn't answer (the check can't tell)`); if (out[k].k === "private" || /Ask the owner/.test(out[k].d)) throw new Error(`${k}: off the Crown land map reads as "${out[k].k}" land ("${out[k].t}")`); }
+      for (const k of ["bc", "on"]) if (!out[k] || out[k].k === "crown") throw new Error(`${k}: with the lease records down the land reads "${out[k] ? out[k].t : "no answer"}"`);
+    }, 100);
     // C6: an Alberta spot's card had no land chip (Crown or private) unless a grazing lease was there, and "no grazing
     // lease here" had a green edge. Alberta's servers stand in: Green Area, no lease.
     await step(p, sport, "Alberta spot card shows its Green or White Area land chip", async () => {
