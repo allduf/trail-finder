@@ -49,14 +49,19 @@ final class TileRewriter {
     // map in 2.4-3.1 s on a cold start and 0.9 s on a reopen (usage, 2026-12-05..15; the 2-second rule). The photos never
     // change at the same address (sharpened ones carry ?r=), so MapLibre keeps them 7 days, a "not changed" (304) too.
     // Lists (.json), the dirt roads and "not found" answers pass as they come. As PhotoKeep.swift on the iPhone.
-    static final String KEEP = "public, max-age=604800";
+    // Last winter's Winter and far-view photos (w1, w2, wide) a week; the sharpened and late-summer ones, rebuilt with a
+    // new ?r= that MapLibre's kept copy (under the made-up address) doesn't carry, a day (PhotoKeep.swift on iPhone).
+    static final String WEEK = "public, max-age=604800", DAY = "public, max-age=86400";
+    static String keepFor(String h) {
+        return h.startsWith("trailfinder-w1-") || h.startsWith("trailfinder-w2-") || h.startsWith("trailfinder-wide-") ? WEEK : DAY;
+    }
     static boolean mine(HttpUrl u) {
         String h = u.host();
         return h.startsWith("trailfinder-") && h.endsWith(".pages.dev") && !h.startsWith("trailfinder-dirt") && u.encodedPath().endsWith(".webp");
     }
     static Response keep(Request r, Response res) {
         if (!mine(r.url()) || (res.code() != 200 && res.code() != 304)) return res;
-        return res.newBuilder().removeHeader("Expires").removeHeader("Cache-Control").header("Cache-Control", KEEP).build();
+        return res.newBuilder().removeHeader("Expires").removeHeader("Cache-Control").header("Cache-Control", keepFor(r.url().host())).build();
     }
 
     static synchronized void add(String host, Rewrite rewrite) {

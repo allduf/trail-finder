@@ -4524,7 +4524,9 @@ async function sharpListsCheck() {
 // Real phones 2026-12-05..15 (pre-launch check B5): the phone's map drew Skiing in 2.4-3.1 s on a cold start and 0.9 s on
 // a reopen. Cloudflare Pages tells phones to ask again for every photo ("max-age=0, must-revalidate"), so each start waited
 // on the network for photos the phone already had. Both apps keep Trail Finder's own photos (trailfinder-*.pages.dev
-// .webp) a week, a "not changed" answer too, and leave lists and the dirt roads alone. Fails without the fix.
+// .webp), a "not changed" answer too, and leave lists and the dirt roads alone. MapLibre keeps a photo under the map's
+// made-up address with no ?r=, so only last winter's photos (w1, w2, wide) get a week; the sharpened and late-summer ones,
+// rebuilt with a new ?r=, get a day so a rebuild shows by the next day. Fails without the fix.
 async function photoKeepCheck() {
   const problems = [];
   const sw = await readFile(join(root, APP_DIRS.ios, "PhotoKeep.swift"), "utf8").catch(() => "");
@@ -4537,6 +4539,9 @@ async function photoKeepCheck() {
     if (!/max-age=604800/.test(src)) problems.push(`${n}: photos not kept a week`);
     if (!/\.pages\.dev/.test(src) || !/\.webp/.test(src) || !/trailfinder-dirt/.test(src)) problems.push(`${n}: which addresses are kept is not limited to our photo sites' .webp files`);
     if (!/304/.test(src)) problems.push(`${n}: a "not changed" answer must be kept a week too`);
+    if (!/max-age=86400/.test(src)) problems.push(`${n}: sharpened and late-summer photos (rebuilt with a new ?r=) must be kept only a day`);
+    for (const w of ["trailfinder-w1-", "trailfinder-w2-", "trailfinder-wide-"]) if (!src.includes(`"${w}"`)) problems.push(`${n}: ${w} photos not on the week list`);
+    if (/"trailfinder-(sharp|summer)/.test(src)) problems.push(`${n}: sharpened or late-summer photos must not be kept a week`);
   }
   results.push({ sport: "app", step: "Our map photos stay on the phone a week (no re-check on every start)", ok: !problems.length, note: problems.join(" · "), shot: "" });
   console.log(`${problems.length ? "✗" : "✓"} App builds: our map photos stay on the phone a week${problems.length ? "\n    " + problems.join("\n    ") : ""}`);

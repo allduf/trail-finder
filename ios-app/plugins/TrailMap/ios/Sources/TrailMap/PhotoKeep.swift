@@ -4,13 +4,20 @@ import MapLibre
 // Trail Finder's own map photos (Winter, sharpened, far-view, late-summer: the trailfinder-*.pages.dev sites) kept on the
 // phone for a week. Cloudflare Pages answers every file "max-age=0, must-revalidate", so on each app start MapLibre asked
 // the network again for every photo it already had before it called the map drawn: alex's iPhone drew Skiing's map in
-// 2.4-3.1 s on a cold start and 0.9 s on a reopen a few seconds later (usage, 2026-12-05..15; the 2-second rule). The
-// photos never change at the same address (sharpened ones carry ?r=, the others are last winter's or last summer's), so
-// MapLibre is told to keep them 7 days. Lists (.json), the dirt roads and "not found" answers pass as they come.
+// 2.4-3.1 s on a cold start and 0.9 s on a reopen a few seconds later (usage, 2026-12-05..15; the 2-second rule).
+// MapLibre keeps a photo under the map's own made-up address (winter.trailfinder.invalid/s/..., no ?r=), so a rebuilt
+// photo shows only once the kept one runs out: last winter's Winter and far-view photos (w1, w2, wide: not rebuilt in
+// the season) are kept 7 days, the sharpened and late-summer ones (rebuilt with a new ?r=) 1 day. Saved offline areas
+// use the same made-up addresses, so those stay as they are. Lists (.json), the dirt roads and "not found" pass as they come.
 // One of the protocols of GroundTiles' URL session (MLNNetworkConfiguration's delegate), so every MapLibre download sees it.
 // Android does the same in TileRewriter.java (PhotoKeep there).
 final class PhotoKeepProtocol: URLProtocol {
-    static let keep = "public, max-age=604800"
+    static let week = "public, max-age=604800", day = "public, max-age=86400"
+    static func keep(_ host: String) -> String {
+        ["trailfinder-w1-", "trailfinder-w2-", "trailfinder-wide-"].contains { host.hasPrefix($0) } ? week : day
+    }
+    // One spelling for the headers MapLibre reads back (an HTTP/2 answer has them in small letters).
+    private static let spell = ["etag": "ETag", "last-modified": "Last-Modified", "content-type": "Content-Type"]
     static func mine(_ u: URL?) -> Bool {
         guard let u = u, let h = u.host, h.hasPrefix("trailfinder-"), h.hasSuffix(".pages.dev"), !h.hasPrefix("trailfinder-dirt"),
               u.path.hasSuffix(".webp") else { return false }
@@ -61,9 +68,9 @@ final class PhotoKeepProtocol: URLProtocol {
             // The body is already unpacked here: its packing and length would no longer match it.
             if ["content-encoding", "content-length"].contains(k.lowercased()) { continue }
             if (h.statusCode == 200 || h.statusCode == 304), ["cache-control", "expires"].contains(k.lowercased()) { continue }
-            f[k] = "\(v)"
+            f[Self.spell[k.lowercased()] ?? k] = "\(v)"
         }
-        if h.statusCode == 200 || h.statusCode == 304 { f["Cache-Control"] = Self.keep }
+        if h.statusCode == 200 || h.statusCode == 304 { f["Cache-Control"] = Self.keep(url.host ?? "") }
         let out = HTTPURLResponse(url: url, statusCode: h.statusCode, httpVersion: "HTTP/1.1", headerFields: f) ?? h
         client?.urlProtocol(self, didReceive: out, cacheStoragePolicy: .notAllowed)
         if let d = data, !d.isEmpty { client?.urlProtocol(self, didLoad: d) }
