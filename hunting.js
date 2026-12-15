@@ -500,7 +500,7 @@ body.sport-hunt .leaflet-container .leaflet-control-attribution:not(.open) { max
   // area 7777 · Not a Labrador Moose Hunting Zone" (Fable Hunting bug hunt pass 2, M14, 2026-12-14).
   const realZone = (u) => !/^(0|7777|9998|NT)$/.test(String(u.id));
   const fileDate = {};   // when each file was built ("2026-12-10"), shown beside what is read from it (M15)
-  const updLine = (name, what) => (fileDate[name] ? `${what} updated ${fileDate[name]}.` : "");
+  const updLine = (name, what) => (fileDate[name] ? `${what}: file built ${fileDate[name]}.` : "");
   function load(name) {
     if (!files[name]) files[name] = fetch(`data/hunting/${name}.json`, { cache: "no-cache" }).then((r) => { if (!r.ok) throw new Error(`HTTP ${r.status}`); return r.json(); })
       .then((j) => { if (j.zones) j.zones = j.zones.filter(realZone); if (/^\d{4}-\d\d-\d\d/.test(j.updated || "")) fileDate[name] = j.updated.slice(0, 10); for (const f of j.zones || j.areas || []) f.g = decode(f.g); return j; })
@@ -940,6 +940,7 @@ body.sport-hunt .leaflet-container .leaflet-control-attribution:not(.open) { max
     if (how === "centre" || auto) windLayer.removeLayer(spotMarker); else { spotMarker.setLatLng([lat, lon]); windLayer.addLayer(spotMarker); }
     loadWeather(true); drawRings(); sync3d();
     // Walking with the map following you: the light times barely change, so they're redone every 2 km, not every step.
+    if (how !== "centre") keepAlarmPlace();   // every picked or followed spot (it has its own 500 m gate), not only each 2 km
     if (!moving || !skyAt || map.distance(skyAt, [lat, lon]) > 2000) { skyAt = [lat, lon]; keepAlarmPlace(); renderSky(); if (how !== "centre") phoneSoon(); }
   }
   // "My location" following you (alex: "I want the circle and the scent cone following me"): the spot, the scent
@@ -1558,14 +1559,14 @@ body.sport-hunt .leaflet-container .leaflet-control-attribution:not(.open) { max
   function seasonsHtml(label, rows, foot, plain, upd) {
     if (!rows || !rows.length) return "";
     const note = `<p class="hn-note" style="margin-top:6px">${foot}${upd ? ` <span class="hn-upd">${esc(upd)}</span>` : ""}</p>`;
-    if (plain) return `<details class="hn-seasons"><summary>Seasons in the unit around it: ${esc(label)}</summary>
+    if (plain) return `<details class="hn-seasons" data-zl="${esc(label)}" data-plain="1"><summary>Seasons in the unit around it: ${esc(label)}</summary>
       <ul class="hn-list">${[...new Set(rows.map((r) => r[0]))].map((sp) => `<li style="border-color:var(--line)"><b>${esc(sp)}</b>${rows.filter((r) => r[0] === sp).map((r) => `${r[1] ? esc(r[1]) + ": " : ""}${r[2] ? esc(r[2]) + ", " : ""}${esc(r[3])}${r[4] ? " †" : ""}`).join("<br>")}</li>`).join("")}</ul>${note}</details>`;
     const by = new Map();
     for (const r of rows) (by.get(r[0]) || by.set(r[0], []).get(r[0])).push(r);
     const now = [...by.keys()].filter((sp) => by.get(sp).some((r) => openNow(r[3])));
     const list = [...by.entries()].map(([sp, rs]) => `<li style="border-color:${rs.some((r) => openNow(r[3])) ? "#2f9e44" : "var(--line)"}"><b>${esc(sp)}</b>${rs.map((r) =>
       `${openNow(r[3]) ? '<span class="hn-open">● In season · </span>' : ""}${r[1] ? esc(r[1]) + ": " : ""}${r[2] ? esc(r[2]) + ", " : ""}${esc(r[3])}${r[4] ? " †" : ""}`).join("<br>")}</li>`).join("");
-    return `<details class="hn-seasons"><summary>Seasons in ${esc(label)}: ${now.length ? `<span class="hn-open">${now.length} in season today</span>` : "none in season today"}</summary>
+    return `<details class="hn-seasons" data-zl="${esc(label)}"><summary>Seasons in ${esc(label)}: ${now.length ? `<span class="hn-open">${now.length} in season today</span>` : "none in season today"}</summary>
       <ul class="hn-list">${list}</ul>${note}</details>`;
   }
   const seasonFoot = (u, link, sf) => sf ? `${u.p === "nl" ? "Read by the app from" : "Typed in from"} the <a href="${esc(link)}" target="_blank" rel="noopener">${esc(sf.src)}</a>. ${u.p === "yt" ? " Bag limits are for the whole Yukon, not per subzone. † part of the subzone only." : ""} Licences, tags and the exact rules are in the summary: always check it before you hunt.`
@@ -1658,7 +1659,7 @@ body.sport-hunt .leaflet-container .leaflet-control-attribution:not(.open) { max
     const seq = spotSeq;
     filled.then(() => setTimeout(() => { if (seq === spotSeq && !el.hidden && p && el.getBoundingClientRect().top < p.getBoundingClientRect().top - 4) toCard(); }, 400), () => {});
     setTimeout(() => {
-      if (el.hidden) return;
+      if (el.hidden || seq !== spotSeq) return;   // a later tap has its own move
       toCard();
       const box = map.getContainer().getBoundingClientRect();
       if (!low || !p || map.getContainer().closest(".is3d")) return;
@@ -1845,7 +1846,7 @@ body.sport-hunt .leaflet-container .leaflet-control-attribution:not(.open) { max
       if (had) had.remove();
       sp.querySelectorAll(".hn-chip.hn-season").forEach((x) => x.remove());
       // As where the outlines lead the card: no green "in season" under "Ask first" (H1).
-      sp.querySelectorAll(".hn-seasons").forEach((d) => { const m = /^Seasons in (.+?):/.exec(d.querySelector("summary").textContent); if (m && !/the unit around it/.test(m[1])) d.querySelector("summary").textContent = `Seasons in the unit around it: ${m[1]}`;
+      sp.querySelectorAll(".hn-seasons").forEach((d) => { if (d.dataset.zl && !d.dataset.plain) d.querySelector("summary").textContent = `Seasons in the unit around it: ${d.dataset.zl}`;
         d.querySelectorAll(".hn-open").forEach((x) => x.remove()); d.querySelectorAll(".hn-list li").forEach((x) => { x.style.borderColor = "var(--line)"; }); });
       spotStop = STOP_HEAD[4]; renderNow();
       zl.insertAdjacentHTML("beforebegin", stopHtml({ rank: 4, x: { n: "" }, k: { color: C.reserve, label: land.t, rule: land.d0 || land.d }, link: "", src: land.src || "ParcelMap BC, via DataBC" }));
@@ -2564,7 +2565,7 @@ body.sport-hunt .leaflet-container .leaflet-control-attribution:not(.open) { max
       // today.js: the place that leads a card here where hunting is off or by permission (national park, ecological
       // reserve, refuge, reserve), with its rule and source; null elsewhere (H1).
       async stopAt(lat, lon) {
-        try { areas = areas || (await load("areas")).areas; } catch {}
+        try { areas = areas || (await load("areas")).areas; } catch { return { unknown: 1 }; }   // not "nothing closed here"
         await loadPv(pvsAt(lat, lon));
         let stop = null;
         for (const x of at(A(), lat, lon)) { const k = AREA_KINDS[x.k], rank = (k && STOP_RANK[x.k]) || 0; if (rank >= 4 && (!stop || rank > stop.rank)) stop = { rank, x, k }; }

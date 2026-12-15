@@ -617,7 +617,7 @@ ${P} .tp-photoadd { display: flex; justify-content: center; margin-top: 6px; pad
     const pl = planOf(t), isLate = late(t);
     const status = pl.safe ? `<p class="sk-note">✅ <span>You tapped I'm back:</span> <span>${esc(when(pl.safe))}</span></p>`
       : isLate ? `<p class="tp-late"><span>Past your return time:</span> <span>${esc(when(pl.out))}</span><br><span>Back? Tap I'm back and tell your contact.</span>${Date.now() > new Date(pl.help).getTime() ? ` <span>Their calendar alert has gone off.</span>` : ""}</p>`
-      : pl.moved ? `<p class="tp-late"><span>Your dates changed: send the plan again.</span><br><span>Your contact still has the old times, and a late alert already in their calendar rings at the old time.</span><br><span>Your reminder:</span> <span>${esc(when(pl.out))}</span></p>`
+      : pl.moved ? `<p class="tp-late"><span>Your dates or times changed: send the plan again.</span><br><span>Your contact still has the old times, and a late alert already in their calendar rings at the old time.</span><br><span>Your reminder:</span> <span>${esc(when(pl.out))}</span></p>`
       : pl.sent ? `<p class="sk-note"><span>Sent:</span> <span>${esc(when(pl.sent))}</span><br><span>Your reminder:</span> <span>${esc(when(pl.out))}</span><br><span>Their calendar alert:</span> <span>${esc(when(pl.help))}</span></p>` : "";
     return `<details class="tp-plan" ${t.planOpen || isLate || pl.moved ? "open" : ""}><summary>🛟 Tell someone your plan${isLate ? ` <small class="tp-late-tag">Overdue</small>` : pl.moved ? ` <small class="tp-late-tag">Send again</small>` : pl.sent ? " <small>sent</small>" : ""}</summary>
       <p class="sk-note">Leave it with someone at home: if you don't check in, they call for help.</p>

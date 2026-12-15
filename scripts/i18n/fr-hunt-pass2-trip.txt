@@ -1,5 +1,5 @@
 # Hunting trips and "Tell someone your plan" (Fable Hunting bug hunt pass 2, 2026-12-14: H3, M6, M13)
-Your dates changed: send the plan again. ||| Vos dates ont changé : envoyez le plan de nouveau.
+Your dates or times changed: send the plan again. ||| Vos dates ou vos heures ont changé : envoyez le plan de nouveau.
 Your contact still has the old times, and a late alert already in their calendar rings at the old time. ||| Votre contact a encore les anciennes heures, et une alerte de retard déjà dans son calendrier sonnera à l'ancienne heure.
 Send again ||| À renvoyer
 Wind mostly from ||| Vent surtout du

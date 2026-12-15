@@ -2063,7 +2063,7 @@ async function sportRun(sport, dev) {
       if (!/^Seasons in the unit around it/.test(r.fold)) throw new Error(`the seasons fold under "No hunting here" reads "${r.fold.slice(0, 70)}"`);
       if (r.chip !== "none" && r.chip !== "#868e96") throw new Error(`the Crown land chip under "No hunting here" is coloured ${r.chip}, not grey`);
       if (r.often) throw new Error('the card says hunting is "often allowed" under "No hunting here"');
-      if (!/Outlines updated \d{4}-\d\d-\d\d/.test(r.stop)) throw new Error("the closed-area lead doesn't say when its outlines were updated");
+      if (!/Outlines: file built \d{4}-\d\d-\d\d/.test(r.stop)) throw new Error("the closed-area lead doesn't say when its outlines file was built");
       if (/Where you are/.test(t.from)) throw new Error("the Hunting today card read where the test phone is, not the middle of the map (the check can't tell)");
       if (/In season today/.test(t.near) || !/No hunting here/.test(t.near)) throw new Error(`the Hunting today card in a national park reads "${t.near.slice(0, 80)}"`);
       if (/Nunavut/.test(j) || !/Alberta: no hunting zone here/.test(j)) throw new Error(`Jasper's card reads "${j.slice(0, 90)}"`);
@@ -2360,7 +2360,8 @@ async function sportRun(sport, dev) {
       // downloads every pin the device doesn't have). A stand-in account whose delete fails once.
       await step(p, sport, "A pin deleted with no signal stays deleted", async () => {
         need();
-        const r = await pg.evaluate(async () => {
+        const TOKEN_KEY = `sb-${new URL(/SUPABASE_URL = "([^"]+)"/.exec(await readFile(join(root, "account.js"), "utf8"))[1]).hostname.split(".")[0]}-auth-token`;
+        const r = await pg.evaluate(async (TOKEN) => {
           const nap = (ms) => new Promise((ok) => setTimeout(ok, ms)), A = window.tfAccount, P = window.tfPoints;
           if (!A || !P.sync) return { skip: !A ? "no account script" : "" , noSync: !P.sync };
           const rows = new Map(), S = { failDelete: 1, deletes: 0 };
@@ -2387,9 +2388,16 @@ async function sportRun(sport, dev) {
             o.gone1 = !has(); o.stillThere = rows.has("p2stand");
             await P.sync(); await nap(600);
             o.gone2 = !has(); o.account = rows.has("p2stand"); o.list = localStorage.getItem("tf:pointsGone");
+            // Code review of PR 1344: opened with no signal, a saved sign-in can't be refreshed (no user yet): the
+            // account's pins must stay on the phone, not be cleared as after a sign-out.
+            const n0 = document.querySelectorAll("#spList .nm").length;
+            if (!A.savedSession) { localStorage.setItem(TOKEN, "{}"); o.tok = 1; }
+            A.user = null; await P.sync(); await nap(500);
+            o.n0 = n0; o.n1 = document.querySelectorAll("#spList .nm").length; o.saved = !!A.savedSession;
+            if (o.tok) localStorage.removeItem(TOKEN);
             return o;
           } finally { A.user = was.user; A.client = was.client; }
-        });
+        }, TOKEN_KEY);
         if (r.skip) return;
         if (r.noSync) throw new Error("ski-points.js has no sync to call");
         if (!r.up) throw new Error("the stand-in account didn't get the pins");
@@ -2398,6 +2406,7 @@ async function sportRun(sport, dev) {
         if (!r.gone2) throw new Error("a pin deleted while the account couldn't be reached came back at the next sync");
         if (r.account) throw new Error("the next sync didn't delete the pin from the account");
         if (r.list) throw new Error(`the deleted pin is still on the to-delete list after the account took it (${r.list})`);
+        if (r.saved && r.n0 && r.n1 < r.n0) throw new Error(`opened with no signal (saved sign-in, no user yet), ${r.n0 - r.n1} of ${r.n0} account pins left the phone`);
       }, 100);
 
       // M16: a hunt whose weather lookup failed said "Weather loading…" for good. L8: "4 min ·" with nothing after the
@@ -7154,7 +7163,7 @@ async function tripMovedCheck() {
       if (b.out !== "2026-11-20T16:00" || b.help !== "2026-11-20T20:00") throw new Error(`${sport}: the trip moved to Nov 18-20 but the plan still says return ${b.out}, call for help ${b.help}`);
       if (!r.last || r.last.at !== "2026-11-20T16:00") throw new Error(`${sport}: the phone's reminder wasn't set again for the new return time (last one: ${r.last ? r.last.at : "none"})`);
       if (!r.cancel.includes(first.id) || r.last.id !== first.id) throw new Error(`${sport}: the reminder for the old return time was left set`);
-      if (!b.moved || !/Your dates changed: send the plan again\./.test(b.text) || !/Send again/.test(b.text)) throw new Error(`${sport}: after the dates moved, the plan doesn't say to send it again`);
+      if (!b.moved || !/Your dates or times changed: send the plan again\./.test(b.text) || !/Send again/.test(b.text)) throw new Error(`${sport}: after the dates moved, the plan doesn't say to send it again`);
       // One night longer: the return day moves one more day, "call for help" never before the return time.
       await page.evaluate(() => window.__planEl().closest(".tp-card").querySelector('button[data-tp="n+"]').click());
       await wait(300);
@@ -7220,7 +7229,7 @@ async function huntTripFrenchCheck() {
       [", checked Wed, Oct 28, 6:05 p.m. † part of the zone only or has a footnote. Licences, tags, weapons, bag limits and closures are in the regulations: always check them before you hunt.", ", vérifié mer. 28 oct., 18 h 05. † une partie de la zone seulement ou avec une note. Les permis, étiquettes, armes, limites de prises et fermetures sont dans la réglementation : vérifiez-la toujours avant de chasser."],
       ["Tents for 4 or wall tent", "Tentes pour 4 ou tente de prospecteur"],
       ["Dry socks for 4 days", "Bas secs pour 4 jours"],
-      ["Your dates changed: send the plan again.", "Vos dates ont changé : envoyez le plan de nouveau."],
+      ["Your dates or times changed: send the plan again.", "Vos dates ou vos heures ont changé : envoyez le plan de nouveau."],
       ["Send again", "À renvoyer"],
       ["Tue, Nov 3, 4:00 p.m.", "mar. 3 nov., 16 h"],
       // Every sport's trip dates: a Sunday read "Soleil, 1er nov." and a range kept its second day in English.

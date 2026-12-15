@@ -737,9 +737,11 @@ dialog.sp-dlg .sp-msg { min-height: 1.1em; font-size: .85rem; color: var(--muted
         await dbDel(p.id);
         // Kept on a list until the account confirms: with no signal the delete failed quietly and the next sync brought
         // the pin back (Fable Hunting bug hunt pass 2, 2026-12-14, H5).
-        if (p.owner) {
-          goneAdd(p.owner, p.id);
-          if (acct.user && p.owner === acct.user.id) deleteRemote(p.id).then(() => goneDrop(p.owner, p.id), (e) => console.warn("Couldn't delete the point from your account yet; it goes at the next sync:", e));
+        // Signed in, a pin still on its way up has no owner yet: it goes on the list too, so the upload can't bring it back.
+        const uid = p.owner || (acct.user && acct.user.id);
+        if (uid) {
+          goneAdd(uid, p.id);
+          if (acct.user && uid === acct.user.id) (syncing || Promise.resolve()).then(() => deleteRemote(p.id)).then(() => goneDrop(uid, p.id), (e) => console.warn("Couldn't delete the point from your account yet; it goes at the next sync:", e));
         }
         viewer.close();
         await reload();
@@ -1119,8 +1121,10 @@ dialog.sp-dlg .sp-msg { min-height: 1.1em; font-size: .85rem; color: var(--muted
     if (checks.length) data.checks = checks.map(({ photo: ph, thumb: th, sent, ...k }) => ({ ...k, hasPhoto: !!ph, hasThumb: !!th }));
     data.photoAt = p.photo ? p.photoAt || 1 : null;
     data.hasThumb = !!p.thumb;
+    if (!(await dbGet(p.id))) return;   // deleted while its photo went up: nothing to keep
     const { error } = await c.from("ski_points").upsert({ user_id: uid, id: p.id, data, updated_at: new Date(pointAt(p)).toISOString() });
     if (error) throw error;
+    if (!(await dbGet(p.id))) { goneAdd(uid, p.id); await deleteRemote(p.id); goneDrop(uid, p.id); return; }   // deleted meanwhile
     await dbPut({ ...p, photoAt: data.photoAt, owner: uid });
   }
   async function downloadPoint(id) {
@@ -1174,6 +1178,8 @@ dialog.sp-dlg .sp-msg { min-height: 1.1em; font-size: .85rem; color: var(--muted
     let local = [];
     try { local = await dbAll(); } catch { return; }
     let changed = false;
+    // A saved sign-in that couldn't be refreshed (opened with no signal) is not a sign-out: the account's pins stay here.
+    if (!uid && acct.savedSession) return;
     for (const p of local) if (p.owner && p.owner !== uid) { await dbDel(p.id); changed = true; }
     if (uid) {
       try {

@@ -1,6 +1,6 @@
   // Hunting trips and "Tell someone your plan" (Fable Hunting bug hunt pass 2, 2026-12-14: H3, M13). The trip card's own
   // lines stayed in English in French. Helpers are named hp2* so they never clash.
-  var HP2_DIR = "(N|NE|E|SE|S|SW|W|NW)";
+  var HP2T_DIRS = "(N|NE|E|SE|S|SW|W|NW)";
   var HP2_WD = { Mon: "lun.", Tue: "mar.", Wed: "mer.", Thu: "jeu.", Fri: "ven.", Sat: "sam.", Sun: "dim." };
   var HP2_MOON = { "new moon": "nouvelle lune", "waxing crescent": "premier croissant", "first quarter": "premier quartier", "waxing gibbous": "gibbeuse croissante",
     "full moon": "pleine lune", "waning gibbous": "gibbeuse décroissante", "last quarter": "dernier quartier", "waning crescent": "dernier croissant" };
@@ -16,7 +16,7 @@
   R.unshift([new RegExp("^" + HP2_DAY + "(?: to " + HP2_DAY + ")?((?: · [^·]+)*?)( ·)?$"), function (m, a, b, rest, e) {
     return hp2day(a) + (b ? " au " + hp2day(b) : "") + (rest ? rest.split(" · ").map(function (x) { return x ? tt(x) : x; }).join(" · ") : "") + (e || ""); }]);
   R.unshift([/^(Mon|Tue|Wed|Thu|Fri|Sat|Sun), ([A-Z][a-z]{2,3}) (\d{1,2}), (\d{1,2}:\d\d [ap]\.m\.)$/, function (m) { return hp2when(m); }]);
-  R.push([new RegExp("^(\\d+) km/h(?:, gusts (\\d+))?: your scent drifts " + HP2_DIR + "$"), function (m, v, g, d) { return v + " km/h" + (g ? ", rafales " + g : "") + " : votre odeur dérive vers le " + hp2o(d); }]);
+  R.push([new RegExp("^(\\d+) km/h(?:, gusts (\\d+))?: your scent drifts " + HP2T_DIRS + "$"), function (m, v, g, d) { return v + " km/h" + (g ? ", rafales " + g : "") + " : votre odeur dérive vers le " + hp2o(d); }]);
   R.push([/^Legal light ([^·]+) to ([^·]+)$/, function (m, a, b) { return "Heures légales de chasse : de " + a + " à " + b; }]);
   R.push([/^moon ([a-z ]+), (\d+)%$/, function (m, p, n) { return "lune : " + (HP2_MOON[p] || p) + ", " + n + " %"; }]);
   R.unshift([/^(?:\(no signal now\)\. |Checked (.+?)( \(updated by itself\))?\. )?Wind and weather at camp: a weather model's estimate \(Open-Meteo, the middle of three models\), up to about two weeks ahead\. Wind turns with the hills and the hour\. Legal light: the usual hours, 30 min before sunrise to 30 min after sunset; some provinces and hunts differ, the regulations decide\. Times on (the camp's|this device's) clock\.$/,
