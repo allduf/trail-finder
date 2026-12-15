@@ -413,6 +413,8 @@ final class TrailMapScreen: UIViewController, MLNMapViewDelegate, UIGestureRecog
                 // ground near the camera isn't drawn coarse (snowmobile film thread fix, fad965a).
                 map.tileLodMinRadius = 10
                 map.tileLodScale = 1.0
+                // alex 2026-12-15 ("doesn't look fully loaded"): film-only extra detail, one or two zoom levels sharper everywhere.
+                if let s = (cam["lodShift"] as? NSNumber)?.doubleValue { map.tileLodZoomShift = s }
                 map.setCamera(MLNMapCamera(lookingAtCenter: to, altitude: alt, pitch: CGFloat(p), heading: dir), animated: false)
                 return
             }

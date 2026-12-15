@@ -274,7 +274,7 @@ let fi = 0;
 const saveL = () => writeFileSync(join(OUT, "avy-log.json"), JSON.stringify(L, null, 1));
 const snap = async () => { const f = join(FD, String(fi).padStart(5, "0") + ".png"); if (web) await web.page.screenshot({ path: f }).catch(() => {}); else tryp(`xcrun simctl io booted screenshot --type=png "${f}"`, 30000); fi++; saveL(); };
 const mark = (n) => { L.marks[n] = fi; saveL(); log(`mark ${n} ${fi}`); };
-const cam = (c) => jsq(`Capacitor.Plugins.TrailMap.layer({ key: "under", data: ${JSON.stringify(JSON.stringify({ cam: c }))} }).then(() => true, (e) => String(e))`, "no answer");
+const cam = (c) => jsq(`Capacitor.Plugins.TrailMap.layer({ key: "under", data: ${JSON.stringify(JSON.stringify({ cam: c && c.alt != null && process.env.LODS ? { ...c, lodShift: Number(process.env.LODS) } : c }))} }).then(() => true, (e) => String(e))`, "no answer");
 const film = (o) => jsq(`Capacitor.Plugins.TrailMap.layer({ key: "avy", data: ${JSON.stringify(JSON.stringify({ film: o }))} }).then(() => true, (e) => String(e))`, "no answer");
 const rect = (sel) => jsq(`(() => { const e = document.querySelector(${JSON.stringify(sel)}); if (!e) return null; const r = e.getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2, w: r.width, h: r.height, t: r.top, b: r.bottom }; })()`);
 const ease = (u) => (u < 0.5 ? 2 * u * u : 1 - Math.pow(-2 * u + 2, 2) / 2);
