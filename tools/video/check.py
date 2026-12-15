@@ -67,9 +67,21 @@ for l in SPEC["lines"]:
 # pause in an overlay's fade is not lag (snowmobile remake 2026-12-15).
 PLAN = json.load(open(f"{OUT}/plan.json")); SH = PLAN["shots"]
 def shot_at(f): return next((s for s in reversed(SH) if s["from"] <= f), SH[0])
+_px = {}
+def _small(src):   # a filmed picture, small and grey, to tell two takes of the same still screen apart from a real change
+    if src not in _px:
+        from PIL import Image
+        try: _px[src] = np.asarray(Image.open(os.path.join(OUT, src)).convert("L").resize((66, 134)), np.float32)
+        except Exception: _px[src] = None
+    return _px[src]
+def same_pixels(srcs):
+    ims = [_small(s) for s in srcs]
+    return all(a is not None for a in ims) and all(np.abs(a - ims[0]).mean() < 0.05 for a in ims[1:])
 def still_picture(i):
     ss = [shot_at(f) for f in range(i - 1, i + 3)]
-    if len({s["src"] for s in ss}) > 1 or any(s["fadeIn"] and f - s["from"] < s["fadeIn"] for f, s in zip(range(i - 1, i + 3), ss)): return False
+    srcs = sorted({s["src"] for s in ss})
+    if len(srcs) > 1 and same_pixels(srcs): return not any(z["from"] <= i + 2 and z["to"] >= i - 1 for z in PLAN.get("zooms", []))   # the same still screen filmed twice: a fade between them changes nothing
+    if len(srcs) > 1 or any(s["fadeIn"] and f - s["from"] < s["fadeIn"] for f, s in zip(range(i - 1, i + 3), ss)): return False
     return not any(z["from"] <= i + 2 and z["to"] >= i - 1 for z in PLAN.get("zooms", []))
 # 4. Lag: a frozen frame inside a movement, or one frame that jumps far more than those around it.
 fr = gray(0, TL["T"], None, 20).astype(np.float32); d = np.abs(np.diff(fr, axis=0)).mean(axis=(1, 2)); lag = []
