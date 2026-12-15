@@ -47,7 +47,9 @@ for ln in SPEC["lines"]:
         d = f"{OUT}/clips/{ln['id']}" if ln.get("clip") else ln["frames"]
         if ln.get("frames"):   # outside frames are copied in, so Remotion can read them
             dst = f"{OUT}/frames/{ln['id']}"; shutil.rmtree(dst, ignore_errors=True); shutil.copytree(d, dst); d = dst
-        for i, f in enumerate(sorted(x for x in os.listdir(d) if x.endswith((".jpg", ".png")))): shot(rel(f"{d}/{f}"), 1, fade if i == 0 else 0)
+        fr = sorted(x for x in os.listdir(d) if x.endswith((".jpg", ".png")))
+        if not ln.get("keep") and need and len(fr) > need + 30: fr = fr[:need + 30]   # no silent tail: cut to the voice (+0.5 s)
+        for i, f in enumerate(fr): shot(rel(f"{d}/{f}"), 1, fade if i == 0 else 0)
         if n - t0 < need: problems.append(f"{ln['id']}: the footage ({(n - t0) / FPS:.1f} s) is shorter than its voice ({need / FPS:.1f} s)")
     else:
         fl = LN[ln["id"]]; a, b = fl["start"], fl["end"]; rep = ln.get("rep", 2)
@@ -60,13 +62,32 @@ for ln in SPEC["lines"]:
             if i in MOVE and i != a:   # a smooth camera move: even steps, each dissolving into the next
                 e = MOVE[i]["each"]; plan.append([i, e, e]); continue
             big = i > a and changed(F[i - 1], F[i])
+            prevf = shots and shots[-1]["src"]   # a new line that starts on a different picture fades in too (no hard jump)
+            if i == a and not fade and prevf and changed(os.path.join(OUT, prevf), F[i]): fade = 7
             dur, fi = rep, (fade if i == a else (7 if big else rep))
             if i in TAPF: dur = 24
             if i - 1 in TAPF: dur = max(dur, 18)
             plan.append([i, max(dur, fi), fi])
-        if sum(p[1] for p in plan) > need + 1.5 * FPS and rep > 1:   # more film than words: play it quicker
+        # More film than words would leave a silent stretch: tighten step by step until the film fits the voice
+        # (+0.8 s): quicker steps, shorter finger holds, shorter fades, then frames that show nothing new left out.
+        fit = need + round(0.8 * FPS); total = lambda: sum(p[1] for p in plan)
+        if total() > fit:
             for p in plan:
                 if p[1] == rep and p[0] not in MOVE: p[1] = p[2] = 1
+        if total() > fit:
+            for p in plan:
+                if p[0] in TAPF: p[1] = max(p[2], 14)
+                elif p[0] - 1 in TAPF: p[1] = max(p[2], 10)
+        if total() > fit:
+            for p in plan:
+                if p[2] == 7: p[2] = 5; p[1] = max(p[1] if p[1] != 7 else 5, 5)
+        if total() > fit:   # leave out pictures identical to the one before (waits while something loaded)
+            keep = [plan[0]] + [p for q, p in zip(plan, plan[1:]) if p[0] in TAPF or q[0] in TAPF or p[0] in MOVE or (fl.get("marks") or {}).get("hold") == p[0] or changed(F[q[0]], F[p[0]]) or any(r["f"] == p[0] for r in FILM["rings"])]
+            while total() > fit and len(keep) < len(plan):
+                drop = next((p for p in plan if p not in keep), None)
+                if drop is None: break
+                plan.remove(drop)
+        if total() > fit: problems.append(f"{ln['id']}: {(total() - need) / FPS:.1f} s more film than voice even at full speed: add words or cut steps")
         extra = max(0, need - sum(p[1] for p in plan))
         hm = (fl.get("marks") or {}).get("hold")
         hold_i = hm if hm is not None and a <= hm < b else b - 1
@@ -99,6 +120,26 @@ for ln in SPEC["lines"]:
     if ln.get("cap"): caps.append({"from": t0, "to": min(n, t0 + round(ln.get("caps", 3.4) * FPS)), "title": ln["cap"], "sub": ln.get("sub")})
     lines_t.append((ln["id"], t0, n))
 
+# Taps close together share one punch-in: the zoom stays in and its centre glides from one finger to the next
+# (two separate zooms overlapping made the picture jump when the first one ended).
+merged = []
+for z in sorted(zooms, key=lambda z: z["from"]):
+    if merged and z["from"] <= merged[-1]["to"] + 20:
+        m = merged[-1]; m["to"] = max(m["to"], z["to"]); m["pts"].append([z["from"] + 6, z["x"], z["y"]])
+    else: merged.append({"from": z["from"], "to": z["to"], "s": z["s"], "pts": [[z["from"] + 6, z["x"], z["y"]]]})
+zooms = merged
+
+# Captions and voice captions never cover what is ringed: a caption over a ring moves to the lower part of the
+# screen, a voice caption over a ring moves up or down to a free band.
+def ring_box(r):
+    if r.get("rect"): x, y, w, h = r["rect"]; return (y - 30, y + h + 30)
+    x, y, rad = r["dot"]; return (y - rad - 40, y + rad + 40)
+def covered(a, b, y0, y1): return any(r["from"] < b and r["to"] > a and ring_box(r)[0] < y1 and ring_box(r)[1] > y0 for r in rings)
+K = W / 1080
+for c in caps:
+    c["y"] = 200 * K
+    if covered(c["from"], c["to"], c["y"], c["y"] + 300 * K): c["y"] = 0.70 * H
+
 # Word-by-word captions of the voice (most people watch muted): short phrases of up to 4 words, broken after
 # punctuation, each word lit as it is said. Off with "subtitles": false on the video or a line.
 subs = []
@@ -116,6 +157,9 @@ for name, f0 in vo:
 for a, b in zip(subs, subs[1:] + [None]):   # each phrase stays until the next one starts (or 0.4 s after its last word)
     last = a["words"][-1]["at"] + 24
     a["to"] = min(b["from"], last + 12) if b and b["from"] - last < 30 else last + 12
+for x in subs:
+    for y in (x["y"], 0.80, 0.50, 0.36):
+        if not covered(x["from"], x["to"], y * H - 20, y * H + 130 * K) and not any(c["from"] < x["to"] and c["to"] > x["from"] and abs(c["y"] - y * H) < 320 * K for c in caps): x["y"] = y; break
 
 end = None
 if SPEC.get("end"):

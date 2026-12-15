@@ -41,9 +41,16 @@ async function snap(jpeg) {
 
 // Find an element by CSS selector and, if given, a pattern its text must match.
 const FIND = `(sel,text)=>[...document.querySelectorAll(sel)].find((x)=>x.getClientRects().length&&(!text||new RegExp(text,"i").test(x.innerText.trim())))`;
+// Where an element is on screen. If it is off screen (or under the tab bar) it is scrolled into view first and a new
+// picture is taken, so the picture always shows the element where the ring or finger is drawn.
 const rectOf = async (sel, text) => {
-  const r = await ev(([sel, text, F]) => { const e = eval(F)(sel, text); if (!e) return null; e.scrollIntoView({ block: "nearest" }); const b = e.getBoundingClientRect(); return [b.left, b.top, b.width, b.height]; }, [sel, text, FIND]);
-  return Array.isArray(r) ? r : null;
+  const get = () => ev(([sel, text, F]) => { const e = eval(F)(sel, text); if (!e) return null; const b = e.getBoundingClientRect(); return [b.left, b.top, b.width, b.height]; }, [sel, text, FIND]);
+  let r = await get(); if (!Array.isArray(r)) return null;
+  if (r[1] < 0 || r[1] + Math.min(r[3], 120) > VH - 90) {
+    await ev(([sel, text, F]) => eval(F)(sel, text).scrollIntoView({ block: "center" }), [sel, text, FIND]); await sleep(800); await snap();
+    r = await get(); if (!Array.isArray(r)) return null;
+  }
+  return r;
 };
 const pt = (ll) => ev((ll) => { const m = window.tfLeaflet, q = m.latLngToContainerPoint(ll), r = m.getContainer().getBoundingClientRect(); return [r.left + q.x, r.top + q.y]; }, ll);
 function scroller(sel, text) {   // the scrolling box an element sits in, kept as window.__sc
@@ -112,7 +119,7 @@ const ACT = {
     let rect = null, dot = null;
     if (a.ring === "you") { const q = await pt(SPEC.you); if (Array.isArray(q)) dot = [q[0], q[1], a.r || 18]; }
     else if (Array.isArray(a.ring)) { const q = await pt(a.ring); if (Array.isArray(q)) dot = [q[0], q[1], a.r || 22]; }
-    else rect = await rectOf(a.ring, a.text);
+    else { await snap(); rect = await rectOf(a.ring, a.text); }   // a fresh picture: a js step may have changed the screen
     if (!rect && !dot) return problem(`nothing to ring: ${JSON.stringify(a.ring)} ${a.text || ""}`);
     if (!LOG.frames.length) await snap();
     LOG.rings.push({ line: line.id, f: LOG.frames.length - 1, rect, dot, until: a.until || null, id: a.id || null, sec: a.sec || null }); save();

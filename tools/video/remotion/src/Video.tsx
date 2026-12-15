@@ -7,9 +7,9 @@ import { AbsoluteFill, Audio, Img, continueRender, delayRender, interpolate, spr
 type Shot = { src: string; from: number; dur: number; fadeIn: number };
 type Tap = { x: number; y: number; from: number };
 type Ring = { from: number; to: number; rect?: number[]; dot?: number[]; track?: number[][] };
-type Zoom = { from: number; to: number; x: number; y: number; s: number };
+type Zoom = { from: number; to: number; s: number; pts: number[][] };   // pts: [frame, x, y], the centre glides between them
 type Sub = { from: number; to: number; y: number; words: { w: string; at: number }[] };
-type Cap = { from: number; to: number; title: string; sub?: string | null };
+type Cap = { from: number; to: number; title: string; sub?: string | null; y?: number };
 type End = { from: number; dur: number; title?: string; sub?: string; small?: string; sources: string[]; icon: string } | null;
 export type Plan = { width: number; height: number; fps: number; durationInFrames: number; shots: Shot[]; taps: Tap[]; rings: Ring[]; caps: Cap[]; zooms?: Zoom[]; subs?: Sub[]; end: End; layout?: "phone" | "instagram"; audio: string | null };
 
@@ -31,7 +31,7 @@ function Pictures({ shots, frame }: { shots: Shot[]; frame: number }) {
   while (lo < hi) { const mid = (lo + hi + 1) >> 1; if (shots[mid].from <= frame) lo = mid; else hi = mid - 1; }
   const cur = shots[lo], prev = lo > 0 ? shots[lo - 1] : null;
   if (!cur) return null;
-  const a = cur.fadeIn > 0 ? interpolate(frame - cur.from, [0, cur.fadeIn], [0, 1], { extrapolateLeft: "clamp", extrapolateRight: "clamp" }) : 1;
+  const a = cur.fadeIn > 0 ? interpolate(frame - cur.from, [-1, cur.fadeIn - 1], [0, 1], { extrapolateLeft: "clamp", extrapolateRight: "clamp" }) : 1;
   const style = { position: "absolute" as const, width: "100%", height: "100%", objectFit: "cover" as const };
   return (
     <AbsoluteFill>
@@ -126,7 +126,9 @@ function zoomNow(zooms: Zoom[], frame: number) {
   if (!z) return { transform: "none", transformOrigin: "50% 50%" };
   const e = (u: number) => u * u * (3 - 2 * u);
   const k = Math.min(1, e(Math.min(1, (frame - z.from) / 14)), e(Math.min(1, (z.to - frame) / 18)));
-  return { transform: `scale(${1 + (z.s - 1) * k})`, transformOrigin: `${z.x}px ${z.y}px` };
+  const P = z.pts; let j = P.findIndex((q) => q[0] > frame); if (j === -1) j = P.length;
+  const a = P[Math.max(0, j - 1)], b = P[Math.min(P.length - 1, j)], u = b[0] === a[0] ? 0 : e(Math.min(1, Math.max(0, (frame - a[0]) / Math.min(24, b[0] - a[0]))));
+  return { transform: `scale(${1 + (z.s - 1) * k})`, transformOrigin: `${a[1] + (b[1] - a[1]) * u}px ${a[2] + (b[2] - a[2]) * u}px` };
 }
 
 // The phone's screen: the pictures with the rings and the finger on them, zooming in on taps.
@@ -150,8 +152,11 @@ export const Video: React.FC<Plan> = (p) => {
   const s = ig ? height / p.height : 1, sw = p.width * s;
   const screen = ig ? (
     <>
-      <AbsoluteFill style={{ filter: `blur(${40 * k}px) brightness(0.55)`, transform: "scale(1.2)" }}>
-        <div style={{ width: p.width, height: p.height, transform: `scale(${width / p.width})`, transformOrigin: "0 0" }}><Screen p={p} frame={frame} fps={fps} k={p.width / 1080} /></div>
+      <AbsoluteFill style={{ transform: "scale(10)", transformOrigin: "0 0" }}>
+        {/* the blurred sides: a tenth-size copy of the picture, blurred, then scaled up (much quicker than blurring full size) */}
+        <div style={{ width: width / 10, height: height / 10, overflow: "hidden", filter: `blur(${4 * k}px) brightness(0.55)` }}>
+          <Pictures shots={p.shots} frame={frame} />
+        </div>
       </AbsoluteFill>
       <div style={{ position: "absolute", left: (width - sw) / 2, top: 0, width: p.width, height: p.height, transform: `scale(${s})`, transformOrigin: "0 0", boxShadow: "0 0 60px rgba(0,0,0,0.5)" }}>
         <Screen p={p} frame={frame} fps={fps} k={p.width / 1080} />
@@ -162,7 +167,7 @@ export const Video: React.FC<Plan> = (p) => {
   return (
     <AbsoluteFill style={{ background: "#0e1813" }}>
       {screen}
-      {p.caps.map((c, i) => <Caption key={i} c={c} frame={frame} fps={fps} k={k} top={capTop} />)}
+      {p.caps.map((c, i) => <Caption key={i} c={c} frame={frame} fps={fps} k={k} top={c.y && c.y > p.height * 0.5 ? (ig ? 0.56 * height : c.y) : capTop} />)}
       {(p.subs || []).map((x, i) => <Subtitle key={i} s={x} frame={frame} fps={fps} k={k} top={ig ? Math.min(x.y, 0.68) * height : x.y * height} />)}
       {p.end ? <EndCard e={p.end} frame={frame} fps={fps} k={k} /> : null}
       {p.audio ? <Audio src={staticFile(p.audio)} /> : null}

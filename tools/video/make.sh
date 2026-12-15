@@ -14,9 +14,9 @@ CHROME="${CHROME:-$(ls -d /opt/pw-browsers/chromium_headless_shell-*/chrome-head
 "$PY" "$HERE/plan.py" "$SPEC" "$OUT"
 [ -d "$HERE/remotion/node_modules" ] || (cd "$HERE/remotion" && npm ci --no-audit --no-fund)
 (cd "$HERE/remotion" && npx remotion render src/index.ts Video "$OUT/video.mp4" --props="$OUT/plan.json" --public-dir="$OUT" \
-  ${CHROME:+--browser-executable="$CHROME"} --codec=h264 --crf=17 --log=warn
+  ${CHROME:+--browser-executable="$CHROME"} --codec=h264 --crf=17 --concurrency=4 --log=warn
   # the same video for Instagram (1080 x 1920, captions clear of Instagram's own buttons)
   npx remotion render src/index.ts Instagram "$OUT/instagram.mp4" --props="$OUT/plan.json" --public-dir="$OUT" \
-  ${CHROME:+--browser-executable="$CHROME"} --codec=h264 --crf=18 --log=warn)
+  ${CHROME:+--browser-executable="$CHROME"} --codec=h264 --crf=18 --concurrency=4 --log=warn)
 "$PY" "$HERE/check.py" "$SPEC" "$OUT"
 echo "Video: $OUT/video.mp4 (check: $OUT/check.md)"

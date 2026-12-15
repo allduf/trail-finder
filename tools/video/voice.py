@@ -77,7 +77,7 @@ for n, t in todo:
         a = np.frombuffer(subprocess.check_output(["ffmpeg", "-v", "error", "-i", f, "-ac", "1", "-ar", "16000", "-f", "f32le", "-"]), np.float32)
         segs = list(asr.transcribe(a, word_timestamps=True)[0])
         heard = " ".join(s.text.strip() for s in segs); hw = [(w.word, w.start, w.end) for s in segs for w in (s.words or [])]
-        for x, y in SPEC.get("heard", {}).items(): heard = re.sub(r"\b%s\b" % re.escape(x), y, heard, flags=re.I)   # names Whisper spells its own way ("Laluit")
+        for x, y in SPEC.get("heard", {}).items(): heard = re.sub(r"(?<!\w)%s(?!\w)" % re.escape(x), y, heard, flags=re.I)   # names Whisper spells its own way ("Laluit")
         score = difflib.SequenceMatcher(None, norm(text), norm(heard)).ratio()
         print(f"{n} take {k}: {score:.3f} | {heard}", flush=True)
         if best is None or score > best[0]: best = (score, f, heard, hw)

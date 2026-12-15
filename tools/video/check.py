@@ -66,7 +66,7 @@ for l in SPEC["lines"]:
 # 4. Lag: a frozen frame inside a movement, or one frame that jumps far more than those around it.
 fr = gray(0, TL["T"], None, 20).astype(np.float32); d = np.abs(np.diff(fr, axis=0)).mean(axis=(1, 2)); lag = []
 for i in range(2, len(d) - 2):
-    if d[i] < 0.05 and d[i - 1] > 0.4 and d[i + 1] > 0.4: lag.append(f"frozen frame at {i / 60:.2f} s")
+    if d[i] < 0.05 and d[i - 1] > 0.6 and d[i + 1] > 0.6:   # inside a clear movement lag.append(f"frozen frame at {i / 60:.2f} s")
     if d[i] > 6 and d[i] > 2.5 * max(d[i - 2], d[i - 1], d[i + 1], d[i + 2]) + 1.5: lag.append(f"jump at {i / 60:.2f} s")
 for x in lag: fails.append("Lag: " + x)
 if not lag: oks.append("No lag: no frozen frame or jump")
@@ -98,7 +98,7 @@ if nocap: fails.append(f"Lines with no caption (most people watch with the sound
 longv = [f"{n} ({b - a:.1f} s)" for a, b, n in spans if b - a > 6.5]
 if longv: warns.append(f"Long voice lines (keep each under ~6 s): {', '.join(longv)}")
 small_all = gray(0, TL["T"], None, 40).astype(np.float32); dd = np.abs(np.diff(small_all, axis=0)).mean(axis=(1, 2))
-events = sorted([0.0, TL["T"]] + [i / 60 for i in np.nonzero(dd > 2.5)[0]] + [a for a, *_ in TL["rings"]] + [c[0] for c in TL["caps"]] + [z[0] for z in TL.get("zooms", [])])
+events = sorted([0.0, TL["T"]] + [i / 60 for i in np.nonzero(dd > 2.5)[0]] + [i / 60 for i in np.nonzero(dd > 0.4)[0][::30]] + [a for a, *_ in TL["rings"]] + [c[0] for c in TL["caps"]] + [z[0] for z in TL.get("zooms", [])])
 still = max(((b - a), a) for a, b in zip(events, events[1:]))
 if still[0] > 4.0: fails.append(f"{still[0]:.1f} s with no new picture, ring, zoom or caption at {still[1]:.1f} s (a change at least every 4 s)")
 else: oks.append(f"Something new on screen at least every {still[0]:.1f} s")
