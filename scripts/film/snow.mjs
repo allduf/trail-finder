@@ -269,7 +269,7 @@ const T = () => Date.now();
 const note = [];
 const log = (s) => { console.log(s); note.push(s); writeFileSync(join(OUT, "notes.txt"), note.join("\n") + "\n"); };
 const FD = join(OUT, "f"); mkdirSync(FD, { recursive: true });
-const L = { marks: {}, taps: [], rects: {}, drags: [] };
+const L = { marks: {}, taps: [], rects: {}, drags: [], moves: [] };
 let fi = 0;
 const saveL = () => writeFileSync(join(OUT, "avy-log.json"), JSON.stringify(L, null, 1));
 const snap = async () => { const f = join(FD, String(fi).padStart(5, "0") + ".png"); if (web) await web.page.screenshot({ path: f }).catch(() => {}); else tryp(`xcrun simctl io booted screenshot --type=png "${f}"`, 30000); fi++; saveL(); };
@@ -317,7 +317,8 @@ async function scrollIn(sel, dy, k = 30) {
 async function scrollToEl(sel, off = 60, k = 30) {
   const dy = await jsq(`(() => { const e = document.querySelector(${JSON.stringify(sel)}); if (!e) return null; let s = e.parentElement; while (s && !(s.scrollHeight > s.clientHeight + 4 && /(auto|scroll)/.test(getComputedStyle(s).overflowY))) s = s.parentElement; if (!s) return null; return Math.round(e.getBoundingClientRect().top - s.getBoundingClientRect().top - ${off}); })()`, null);
   if (dy == null) { log("can't scroll to " + sel); return; }
-  if (Math.abs(dy) > 6) await scrollIn(sel, dy, k);
+  // Small steps (at most about 12 px a picture, alex 2026-12-15: blurry or jumpy scrolls), logged as a scroll for the video maker.
+  if (Math.abs(dy) > 6) { const f0 = fi; await scrollIn(sel, dy, Math.max(k, Math.ceil(Math.abs(dy) * 1.5 / 12))); L.moves.push({ from: f0, to: fi, scroll: true }); saveL(); }
 }
 let C0 = null;
 // The camera: native 3D on the phone, the flat map in the web try-out.
