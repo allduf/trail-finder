@@ -47,17 +47,28 @@ const rectOf = async (sel, text) => {
   const get = () => ev(([sel, text, F]) => { const e = eval(F)(sel, text); if (!e) return null; const b = e.getBoundingClientRect(); return [b.left, b.top, b.width, b.height]; }, [sel, text, FIND]);
   let r = await get(); if (!Array.isArray(r)) return null;
   if (r[1] < 0 || r[1] + Math.min(r[3], 120) > VH - 90) {
-    await ev(([sel, text, F]) => eval(F)(sel, text).scrollIntoView({ block: "center" }), [sel, text, FIND]); await sleep(800); await snap();
+    // scrolled there smoothly on camera (a jump that the edit then dissolved looked blurry, alex 2026-12-15)
+    const d = await scroller(sel, text);
+    if (Array.isArray(d)) await smoothScroll(d[0], d[0] + d[1] - d[2] / 2 + Math.min(r[3], 120) / 2);
+    else { await ev(([sel, text, F]) => eval(F)(sel, text).scrollIntoView({ block: "center" }), [sel, text, FIND]); await sleep(800); await snap(); }
     r = await get(); if (!Array.isArray(r)) return null;
   }
   return r;
 };
 const pt = (ll) => ev((ll) => { const m = window.tfLeaflet, q = m.latLngToContainerPoint(ll), r = m.getContainer().getBoundingClientRect(); return [r.left + q.x, r.top + q.y]; }, ll);
 function scroller(sel, text) {   // the scrolling box an element sits in, kept as window.__sc
-  return ev(([sel, text, F]) => { let e = eval(F)(sel, text); if (!e) return null; let s = e.parentElement; while (s && !(s.scrollHeight > s.clientHeight + 4 && /(auto|scroll)/.test(getComputedStyle(s).overflowY))) s = s.parentElement; if (!s) return "fits"; window.__sc = s; return [s.scrollTop, e.getBoundingClientRect().top - s.getBoundingClientRect().top]; }, [sel, text, FIND]);
+  return ev(([sel, text, F]) => { let e = eval(F)(sel, text); if (!e) return null; let s = e.parentElement; while (s && !(s.scrollHeight > s.clientHeight + 4 && /(auto|scroll)/.test(getComputedStyle(s).overflowY))) s = s.parentElement; if (!s) return "fits"; window.__sc = s; return [s.scrollTop, e.getBoundingClientRect().top - s.getBoundingClientRect().top, s.clientHeight]; }, [sel, text, FIND]);
 }
-async function smoothScroll(from, to, steps) {
+// A scroll is filmed in small steps (at most 28 px, about 0.9 screen heights a second) and shown as a real movement,
+// each picture sharp, never dissolved into the next (alex 2026-12-15: "the image are flou when you scroll").
+async function smoothScroll(from, to, steps = 0) {
+  const max = await ev(() => window.__sc.scrollHeight - window.__sc.clientHeight);
+  to = Math.max(0, Math.min(typeof max === "number" ? max : to, to));
+  steps = Math.max(steps, Math.ceil(Math.abs(to - from) / 28));
+  if (!steps) return snap();
+  const start = LOG.frames.length;
   for (let i = 1; i <= steps; i++) { await ev((y) => (window.__sc.scrollTop = y), Math.round(from + (to - from) * ease(i / steps))); await sleep(120); await snap(); }
+  LOG.moves.push({ from: start, to: LOG.frames.length, each: 2, scroll: true }); save();
 }
 
 
@@ -108,12 +119,12 @@ const ACT = {
     const d = await scroller(a.scrollTo, a.text);
     if (d === "fits") return snap();   // already on screen with nothing to scroll
     if (!Array.isArray(d)) return problem(`nothing to scroll to: ${a.scrollTo} ${a.text || ""}`);
-    await smoothScroll(d[0], d[0] + d[1] - (a.off ?? 90), a.steps || 12);
+    await smoothScroll(d[0], d[0] + d[1] - (a.off ?? 90), a.steps);
   },
   async scroll(a) {
     const d = await scroller(a.scroll); if (d === "fits") return snap();
     if (!Array.isArray(d)) return problem(`no scrolling box: ${a.scroll}`);
-    await smoothScroll(d[0], d[0] + a.by, a.steps || 14);
+    await smoothScroll(d[0], d[0] + a.by, a.steps);
   },
   async ring(a) {   // point out what the voice names: an element, "you" (the location dot) or a place [lat, lon]
     let rect = null, dot = null;

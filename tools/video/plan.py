@@ -29,6 +29,13 @@ def thumb(path, box=None):   # small grey picture, to tell when the screen (or a
         if box: im = im.crop(tuple(int(v) for v in box))
         _th[k] = np.asarray(im.resize((max(4, im.width // 8), max(4, im.height // 8))), dtype=np.int16)
     return _th[k]
+def scrolled(a, b):   # rows the changed part of the screen slid up or down between two pictures (0: not a scroll)
+    x, y = thumb(a), thumb(b); rows = np.nonzero(np.abs(x - y).mean(axis=1) > 4)[0]
+    if len(rows) < 6: return 0
+    x, y = x[rows[0]:rows[-1] + 1], y[rows[0]:rows[-1] + 1]; h = len(x); d0 = np.abs(x - y).mean()
+    diff = lambda s: np.abs(x[max(0, s):h + min(0, s)] - y[max(0, -s):h - max(0, s)]).mean()
+    best = min((s for s in range(-h // 2, h // 2 + 1) if s), key=diff)
+    return best if 2 <= abs(best) <= 60 and diff(best) < 0.3 * d0 else 0   # bigger slides are a sheet opening
 changed = lambda a, b, box=None: np.abs(thumb(a, box) - thumb(b, box)).mean() > (6 if box else 4)
 
 shots, taps, rings, caps, vo, lines_t, zooms, problems = [], [], [], [], [], [], [], list(FILM.get("problems", []))
@@ -60,7 +67,7 @@ for ln in SPEC["lines"]:
         plan = []
         for i in range(a, b):
             if i in MOVE and i != a:   # a smooth camera move: even steps, each dissolving into the next
-                e = MOVE[i]["each"]; plan.append([i, e, e]); continue
+                e = MOVE[i]["each"]; plan.append([i, e, 0 if MOVE[i].get("scroll") else e]); continue   # a scroll cuts: every picture sharp
             big = i > a and changed(F[i - 1], F[i])
             prevf = shots and shots[-1]["src"]   # a new line that starts on a different picture fades in too (no hard jump)
             if i == a and not fade and prevf and changed(os.path.join(OUT, prevf), F[i]): fade = 7
@@ -88,6 +95,10 @@ for ln in SPEC["lines"]:
                 if drop is None: break
                 plan.remove(drop)
         if total() > fit: problems.append(f"{ln['id']}: {(total() - need) / FPS:.1f} s more film than voice even at full speed: add words or cut steps")
+        # A dissolve between two pictures of a scroll shows both at once (blurry text): scrolls must be filmed smooth.
+        for q, p in zip(plan, plan[1:]):
+            if p[2] and p[0] not in MOVE and scrolled(F[q[0]], F[p[0]]):
+                problems.append(f"{ln['id']}: the screen jumps by a scroll at film frame {p[0]} and would show blurry: scroll with scrollTo/scroll so it is filmed smooth")
         extra = max(0, need - sum(p[1] for p in plan))
         hm = (fl.get("marks") or {}).get("hold")
         hold_i = hm if hm is not None and a <= hm < b else b - 1
@@ -132,14 +143,23 @@ zooms = merged
 
 # Captions and voice captions never cover what is ringed: a caption over a ring moves to the lower part of the
 # screen, a voice caption over a ring moves up or down to a free band.
-def ring_box(r):
-    if r.get("rect"): x, y, w, h = r["rect"]; return (y - 30, y + h + 30)
-    x, y, rad = r["dot"]; return (y - rad - 40, y + rad + 40)
+def ring_box(r):   # the rows a ring covers, all the way along its path when it follows something moving
+    if r.get("rect"): x, y, w, h = r["rect"]; y0, y1 = y - 30, y + h + 30
+    else: x, y, rad = r["dot"]; y0, y1 = y - rad - 40, y + rad + 40
+    for f, tx, ty in r.get("track") or []: y0, y1 = min(y0, ty - (y - y0)), max(y1, ty + (y1 - y))
+    return (y0, y1)
 def covered(a, b, y0, y1): return any(r["from"] < b and r["to"] > a and ring_box(r)[0] < y1 and ring_box(r)[1] > y0 for r in rings)
 K = W / 1080
 for c in caps:
     c["y"] = 200 * K
     if covered(c["from"], c["to"], c["y"], c["y"] + 300 * K): c["y"] = 0.70 * H
+# The Instagram copy shows the whole screen at full height, so a place on it is the same fraction of the height; its
+# captions stay between 13% and 75% of the height (Instagram's own name, buttons and text sit above and below) and
+# never cover anything ringed (alex 2026-12-15: a voice caption sat on a rider's pin).
+IG = {"cap": 0.16, "sub": 0.075, "top": 250 / 1920, "low": 0.75}
+for c in caps:
+    c["igy"] = next((y for y in (IG["top"], 0.40, IG["low"] - IG["cap"]) if not covered(c["from"], c["to"], y * H, (y + IG["cap"]) * H)), None)
+    if c["igy"] is None: problems.append(f"Instagram copy: no free place for the caption \"{c['title']}\" (something ringed everywhere)"); c["igy"] = IG["top"]
 
 # Word-by-word captions of the voice (most people watch muted): short phrases of up to 4 words, broken after
 # punctuation, each word lit as it is said. Off with "subtitles": false on the video or a line.
@@ -159,8 +179,12 @@ for a, b in zip(subs, subs[1:] + [None]):   # each phrase stays until the next o
     last = a["words"][-1]["at"] + 24
     a["to"] = min(b["from"], last + 12) if b and b["from"] - last < 30 else last + 12
 for x in subs:
-    for y in (x["y"], 0.80, 0.50, 0.36):
-        if not covered(x["from"], x["to"], y * H - 20, y * H + 130 * K) and not any(c["from"] < x["to"] and c["to"] > x["from"] and abs(c["y"] - y * H) < 320 * K for c in caps): x["y"] = y; break
+    ok = lambda y: not covered(x["from"], x["to"], y * H - 20, y * H + 130 * K) and not any(c["from"] < x["to"] and c["to"] > x["from"] and abs(c["y"] - y * H) < 320 * K for c in caps)
+    x["y"] = next((y for y in (x["y"], 0.80, 0.50, 0.36, 0.22) if ok(y)), None)
+    if x["y"] is None: problems.append(f"No free place for the voice caption at {x['from'] / FPS:.1f} s (it would cover something ringed)"); x["y"] = 0.66
+    iok = lambda y: not covered(x["from"], x["to"], y * H - 0.01 * H, (y + IG["sub"]) * H) and not any(c["from"] < x["to"] and c["to"] > x["from"] and y < c["igy"] + IG["cap"] + 0.01 and y + IG["sub"] > c["igy"] - 0.01 for c in caps)
+    x["igy"] = next((y for y in (min(x["y"], 0.66), 0.66, 0.50, 0.36, 0.22) if iok(y)), None)
+    if x["igy"] is None: problems.append(f"Instagram copy: no free place for the voice caption at {x['from'] / FPS:.1f} s"); x["igy"] = 0.66
 
 end = None
 if SPEC.get("end"):

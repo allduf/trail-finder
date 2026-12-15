@@ -8,8 +8,8 @@ type Shot = { src: string; from: number; dur: number; fadeIn: number };
 type Tap = { x: number; y: number; from: number };
 type Ring = { from: number; to: number; rect?: number[]; dot?: number[]; track?: number[][] };
 type Zoom = { from: number; to: number; s: number; pts: number[][] };   // pts: [frame, x, y], the centre glides between them
-type Sub = { from: number; to: number; y: number; words: { w: string; at: number }[] };
-type Cap = { from: number; to: number; title: string; sub?: string | null; y?: number };
+type Sub = { from: number; to: number; y: number; igy?: number; words: { w: string; at: number }[] };
+type Cap = { from: number; to: number; title: string; sub?: string | null; y?: number; igy?: number };
 type End = { from: number; dur: number; title?: string; sub?: string; small?: string; sources: string[]; icon: string } | null;
 export type Plan = { width: number; height: number; fps: number; durationInFrames: number; shots: Shot[]; taps: Tap[]; rings: Ring[]; caps: Cap[]; zooms?: Zoom[]; subs?: Sub[]; end: End; layout?: "phone" | "instagram"; audio: string | null };
 
@@ -167,8 +167,9 @@ export const Video: React.FC<Plan> = (p) => {
   return (
     <AbsoluteFill style={{ background: "#0e1813" }}>
       {screen}
-      {p.caps.map((c, i) => <Caption key={i} c={c} frame={frame} fps={fps} k={k} top={c.y && c.y > p.height * 0.5 ? (ig ? 0.56 * height : c.y) : capTop} />)}
-      {(p.subs || []).map((x, i) => <Subtitle key={i} s={x} frame={frame} fps={fps} k={k} top={ig ? Math.min(x.y, 0.68) * height : x.y * height} />)}
+      {/* places chosen by plan.py so no caption covers anything ringed, in either layout */}
+      {p.caps.map((c, i) => <Caption key={i} c={c} frame={frame} fps={fps} k={k} top={ig ? (c.igy ?? 0.13) * height : c.y ?? capTop} />)}
+      {(p.subs || []).map((x, i) => <Subtitle key={i} s={x} frame={frame} fps={fps} k={k} top={(ig ? x.igy ?? Math.min(x.y, 0.66) : x.y) * height} />)}
       {p.end ? <EndCard e={p.end} frame={frame} fps={fps} k={k} /> : null}
       {p.audio ? <Audio src={staticFile(p.audio)} /> : null}
     </AbsoluteFill>
