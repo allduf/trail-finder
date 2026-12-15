@@ -1,0 +1,44 @@
+# Hunting pins, My hunts, What works, camera checks and the compass card (Fable Hunting bug hunt pass 2, 2026-12-14, M13)
+Sighting ||| Observation
+Rub ||| Frottis
+Scrape ||| Grattage
+Other ||| Autre
+Cache (blind) ||| Cache
+Night ||| Nuit
+Calm ||| Calme
+Sure? ||| Sûr?
+Unlock ||| Déverrouiller
+in your account ||| dans votre compte
+on this device ||| sur cet appareil
+Camera checks ||| Vérifications de la caméra
+Add the best photo ||| Ajouter la meilleure photo
+Guide me here ||| Me guider ici
+Camera photo ||| Photo de la caméra
+Point photo ||| Photo du point
+true north ||| nord vrai
+magnetic north ||| nord magnétique
+locked ||| verrouillé
+straight ahead ||| droit devant
+waxing crescent ||| premier croissant
+first quarter ||| premier quartier
+waxing gibbous ||| gibbeuse croissante
+full moon ||| pleine lune
+waning gibbous ||| gibbeuse décroissante
+last quarter ||| dernier quartier
+waning crescent ||| dernier croissant
+pressure rising ||| pression en hausse
+pressure steady ||| pression stable
+Rising pressure ||| Pression en hausse
+Falling pressure ||| Pression en baisse
+Steady pressure ||| Pression stable
+Below -10° ||| Sous -10°
+-10° to 0° ||| De -10° à 0°
+0° to 10° ||| De 0° à 10°
+Above 10° ||| Plus de 10°
+Weather comes in about an hour after the start ||| La météo arrive environ une heure après le départ
+Weather didn't load. It's tried again next time ||| La météo ne s'est pas chargée. Nouvel essai la prochaine fois
+Weather at each start: Open-Meteo, a weather model's estimate. Tap a hunt to see your walk on the map. Photos, notes and GPX are in ||| Météo à chaque départ : Open-Meteo, l'estimation d'un modèle météo. Touchez une chasse pour voir votre marche sur la carte. Les photos, les notes et le GPX sont dans
+all your tracks ||| toutes vos traces
+Pick today or an earlier day. ||| Choisissez aujourd'hui ou un jour avant.
+Tap more if they're here too. ||| Touchez-en d'autres s'ils sont ici aussi.
+Hunting pins, My hunts and the compass: saved pins show on a new phone, a deleted pin stays deleted, and more of it reads in French. ||| Épingles de chasse, Mes chasses et la boussole : les épingles enregistrées s'affichent sur un nouveau téléphone, une épingle supprimée le reste, et plus de textes se lisent en français.

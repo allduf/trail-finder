@@ -859,7 +859,10 @@ dialog.acct .acct-out-row { justify-content: space-between; align-items: center;
     notifyNew: [on, "your alerts"],
     avyAlert: [on, "your alerts"],
     fishAlert: [on, "your alerts"],
-    huntAlarms: [(v) => { const x = jparse(v, null); return x && x.on ? Object.values(x.on).filter(Boolean).length : 0; }, "your alerts"],
+    // Third: "nothing the person saved changed". The alarms' place now follows the picked spot (hunting.js keepAlarmPlace),
+    // which is not a save: tapping a spot within 4 s of any Save button put "Keep your alerts" over the map's buttons.
+    huntAlarms: [(v) => { const x = jparse(v, null); return x && x.on ? Object.values(x.on).filter(Boolean).length : 0; }, "your alerts",
+      (a, b) => { const on = (v) => { const o = (jparse(v, null) || {}).on || {}; return Object.keys(o).filter((k) => o[k]).sort().join(); }; return on(a) === on(b); }],
   };
   const NUDGE_KEY = "tf:signNudge", DAY = 864e5;
   // Only right after a tap on a Save button (alex 2026-11-11: "i want it to pop just if a user that is not already
@@ -876,7 +879,8 @@ dialog.acct .acct-out-row { justify-content: space-between; align-items: center;
     let what = "";
     for (const k in NUDGE) {
       if (cur[k] === prev[k]) continue;
-      const [count, name] = NUDGE[k];
+      const [count, name, same] = NUDGE[k];
+      try { if (same && same(prev[k], cur[k])) continue; } catch {}
       try { if (count(cur[k]) >= count(prev[k])) { what = name; break; } } catch {}   // added or saved again (a trip saved offline)
     }
     if (!what) return;

@@ -58,6 +58,7 @@ const CPCAD_KIND = [
 ];
 const cpcadKind = (t) => (CPCAD_KIND.find(([re]) => re.test(t || "")) || [])[1];
 
+import { realZone } from "./hunting-parse.mjs";
 export async function canada(h) {
   const { log, arcgis, getJson, rings, bbox, labelPoint, title, write, readOld, now, curlText } = h;
   const zoneOf = (p, id, g, extra = {}) => (g.length ? { p, id: String(id), ...extra, b: bbox(g), c: labelPoint(g), g } : null);
@@ -235,7 +236,7 @@ export async function canada(h) {
     log(`${PROV[pv].name}`);
     if (ZONES[pv]) {
       try {
-        const z = await ZONES[pv]();
+        const z = (await ZONES[pv]()).filter(realZone);   // no "moose area 7777 · Not a Labrador Moose Hunting Zone"
         if (z.length < 5) throw new Error(`only ${z.length} zones`);
         write(`zones-${pv}.json`, { updated: now, zones: z });
       } catch (e) { log(`  ${pv} zones failed: ${e.message}`); }
