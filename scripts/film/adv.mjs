@@ -377,7 +377,7 @@ const tapMarker = (title) => jsq(`(() => { let hit = null; window.tfLeaflet.each
     // facing forward. The native camera has no height setting (its centre sits on the ground), so scripts/film/flycam.json
     // (worked out from the same elevation tiles as the map) gives, for every frame, the spot where the 25-degree-down view
     // meets the ground and the zoom that puts the camera at that height.
-    const FC = JSON.parse(readFileSync(join(process.cwd(), "scripts/film/flycam-adv.json"), "utf8")), NF = FC.length;
+    const FC = JSON.parse(readFileSync(join(process.cwd(), process.env.FCF || "scripts/film/flycam-adv.json"), "utf8")), NF = FC.length;
     const atF = (u) => FC[Math.min(NF - 1, Math.round(u * (NF - 1)))];
     for (let i = 0; i < 12 && (await jsq("1", null)) !== 1; i++) await sleep(5000);   // the page answers first
     log("cam first: " + (await cam(FC[0]))); await sleep(15000);
@@ -449,7 +449,7 @@ const tapMarker = (title) => jsq(`(() => { let hit = null; window.tfLeaflet.each
     await alpEnd();
   }
   // 1. The map at Brandywine, Snowmobile view off (the end of the fly-in).
-  { const FC = JSON.parse(readFileSync(join(process.cwd(), "scripts/film/flycam-adv.json"), "utf8")), e = FC[FC.length - 1]; C0 = { v: "FLYEND", lat: e.lat, lon: e.lon, zoom: e.zoom, bearing: e.bearing > 180 ? e.bearing - 360 : e.bearing }; }
+  { const FC = JSON.parse(readFileSync(join(process.cwd(), process.env.FCF || "scripts/film/flycam-adv.json"), "utf8")), e = FC[FC.length - 1]; C0 = { v: "FLYEND", lat: e.lat, lon: e.lon, zoom: e.zoom, bearing: e.bearing > 180 ? e.bearing - 360 : e.bearing }; }
   await look(C0); await sleep(10000);
   mark("map"); await hold(4);
   // 2. Skiing, Snowmobile.
