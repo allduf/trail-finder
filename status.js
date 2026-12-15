@@ -130,15 +130,18 @@ button.btn.today-btn { width: 100%; margin: 4px 0 8px; }`;
     addFires(areas, my);
     addClosures(areas, my);
     const pts = trails.map((t) => t.c);
-    const [vals, soon, snow, frozen] = await Promise.all([window.tfLoamAt ? window.tfLoamAt(pts).catch(() => pts.map(() => null)) : pts.map(() => null),
+    // Closed now (mapped, RMOW winter, park reports): never "Go ride" or prime (MTB bug hunt 2026-12-15, H1).
+    const CN = window.tfClosures && window.tfClosures.closedNow;
+    const closedP = CN ? Promise.all(trails.map((t) => CN(t, 600).catch(() => null))) : Promise.resolve(trails.map(() => null));
+    const [vals, soon, snow, frozen, closed] = await Promise.all([window.tfLoamAt ? window.tfLoamAt(pts).catch(() => pts.map(() => null)) : pts.map(() => null),
       window.tfLoamSoon ? window.tfLoamSoon(pts).catch(() => pts.map(() => null)) : pts.map(() => null),
       window.tfSnowAt ? window.tfSnowAt(pts).catch(() => pts.map(() => null)) : pts.map(() => null),
       window.tfFrostAt ? window.tfFrostAt(pts).catch(() => pts.map(() => null))
-        : window.tfFrozenAt ? window.tfFrozenAt(pts).then((a) => a.map((x) => (x ? 2 : 0))).catch(() => pts.map(() => null)) : pts.map(() => null)]);
+        : window.tfFrozenAt ? window.tfFrozenAt(pts).then((a) => a.map((x) => (x ? 2 : 0))).catch(() => pts.map(() => null)) : pts.map(() => null), closedP]);
     if (my !== token) return;
     // Snow on the ground (5 cm or more): not prime loam, whatever the soil under it reads.
     // Frozen ground (soil surface at or below 0°C, an estimate): not prime loam either.
-    trails.forEach((t, i) => { t.snow = snow[i] >= (window.tfSnowCm || 5) ? snow[i] : 0; t.frozen = !t.snow && frozen[i] === 2; t.icy = !t.snow && frozen[i] === 1; t.v = vals[i]; t.prime = isPrime(t.v) && !t.snow && !t.frozen; t.soon = t.prime ? null : soon[i]; });
+    trails.forEach((t, i) => { t.snow = snow[i] >= (window.tfSnowCm || 5) ? snow[i] : 0; t.frozen = !t.snow && frozen[i] === 2; t.icy = !t.snow && frozen[i] === 1; t.v = vals[i]; t.closed = closed[i] || null; t.prime = isPrime(t.v) && !t.snow && !t.frozen && !t.closed; t.soon = t.prime || t.closed ? null : soon[i]; });
     const newSince = Date.now() - NEW_DAYS * 864e5;
     trails.forEach((t) => { const ts = born ? t.ids.map((id) => born.get(id)).filter(Boolean) : []; t.born = ts.length === t.ids.length && ts.length ? Math.min(...ts) : null; t.isNew = !!t.born && t.born >= newSince; });
     const src = window.tfSnowSrcAt ? window.tfSnowSrcAt(pts) : pts.map(() => "om");
@@ -157,7 +160,7 @@ button.btn.today-btn { width: 100%; margin: 4px 0 8px; }`;
     // and "Emerald Forest 2" took two each (Fable MTB review 2026-12-04).
     const base = (n) => T.nameKey(n).replace(/\s+(\d+|upper|middle|lower|north|south|east|west|part \d+|extension|ext)$/i, "");
     const seen = new Set();
-    const pick = trails.filter((t) => !t.lift && !ridden.has(T.nameKey(t.name)) && (t.prime || t.soon))
+    const pick = trails.filter((t) => !t.lift && !t.closed && !ridden.has(T.nameKey(t.name)) && (t.prime || t.soon))
       .sort((a, b) => (b.prime - a.prime) || (b.isNew - a.isNew) || (a.soon && b.soon ? a.soon.d.localeCompare(b.soon.d) : 0) || a.km - b.km)
       .filter((t) => { const k = base(t.name); if (seen.has(k)) return false; seen.add(k); return true; })
       .slice(0, GO_MAX);

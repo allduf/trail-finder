@@ -76,6 +76,10 @@
     const name = String(tags.name || tags["mtb:name"] || "").trim(), [lat, lon] = ll || [NaN, NaN];
     if (/^(no|dismount)$/.test(tags.bicycle || "") || tags.mtb === "no")
       return r("no", "No bikes", "Closed to bikes on the map, so to e-bikes too.");
+    // Closed now on the map (access=no, a seasonal bicycle or mtb closure in force): not "likely OK" under the card's
+    // "Closed now" lead (MTB bug hunt 2026-12-15, L8).
+    const shut = window.tfClosures && window.tfClosures.mapped ? window.tfClosures.mapped(tags).find((x) => x.bad) : null;
+    if (shut) return r("no", "Closed now", "Closed now on the map, so to e-bikes too.");
     const tag = ["emtb", "bicycle:electric", "electric_bicycle", "ebike", "e_bike"].find((k) => tags[k]);
     if (tag && tags[tag] === "no") return r("no", "No e-bikes", `Mapped as closed to e-bikes (${tag}=no).`);
     if (tag && OPEN.test(tags[tag])) return r("class1", "E-bikes likely OK", `Mapped as open to e-bikes (${tag}=${tags[tag]}). ${CLASS1}`);

@@ -185,7 +185,10 @@ dialog.lp-dlg h2 button { font: inherit; border: 0; background: none; color: var
         const at = set.map((t) => ({ t, d: Math.min(...t.geom.map((q) => kmTo(q, o.ll))) })).sort((a, b) => a.d - b.d)[0];
         return { ...o, name: `Parking lot by ${at.t.name}` };
       };
-      lots.set(k, !find ? Promise.resolve(null) : find(lines, 3000).then((o) => o || find(lines, 8000)).then(named).catch(() => null));
+      // No lot found is not kept: it can be a failed download, read again next time (MTB bug hunt 2026-12-15, M10).
+      const p = !find ? Promise.resolve(null) : find(lines, 3000).then((o) => o || find(lines, 8000)).then(named).catch(() => null);
+      const q = p.then((o) => { if (!o && lots.get(k) === q) lots.delete(k); return o; });
+      lots.set(k, q);
     }
     return lots.get(k);
   }

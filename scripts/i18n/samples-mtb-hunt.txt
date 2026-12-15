@@ -1,0 +1,4 @@
+Lord of the Squirrels: closed for the winter (RMOW). Not added. ||| Lord of the Squirrels : fermé pour l'hiver (RMOW). Pas ajouté.
+Left out, closed on the map: Rainbow. Left out, closed for the winter (RMOW): Lord of the Squirrels. ||| Laissé de côté, fermé sur la carte : Rainbow. Laissé de côté, fermé pour l'hiver (RMOW) : Lord of the Squirrels.
+Closed to bikes when: wet (mapped as bicycle:conditional=no @ (wet)) ||| Fermé aux vélos quand : wet (cartographié comme bicycle:conditional=no @ (wet))
+Closed now on the map, so to e-bikes too. ||| Fermé maintenant sur la carte, donc aux vélos électriques aussi.

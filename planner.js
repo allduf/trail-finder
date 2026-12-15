@@ -729,7 +729,10 @@
   async function legOn(a, b) {
     if (!a.snap || !b.snap) return { pts: [a.ll, b.ll], ways: [], gap: true, pick: -1 };
     const box = boxOf([a.ll, b.ll], PAD_DEG), ht = await terrainOr(box);
-    const G = graph(allWays().filter((w) => inBox(w, box)), ht);
+    // No lift-only bike park trail and no trail closed now on the way, only the ones the taps are on (MTB bug hunt
+    // 2026-12-15, M9 and H2).
+    const tapped = new Set([a.snap.w, b.snap.w]);
+    const G = graph(allWays().filter((w) => inBox(w, box) && (tapped.has(w) || (!liftOnly(w) && !shutOf(w)))), ht);
     addPoint(G, "A", a.snap); addPoint(G, "B", b.snap);
     G.carFrom = stops[0] ? stops[0].ll : a.ll; G.carStrict = true;
     if (a.snap.w === b.snap.w && a.snap.i === b.snap.i) {   // both on one stretch
@@ -739,6 +742,17 @@
     const p = pathTo(G, dijkstra(G, "A", "B", effort(G)), "B");
     if (!p) return { pts: [a.ll, b.ll], ways: [], gap: true, pick: -1 };
     return { pts: clean([a.ll, ...p.pts, b.ll]), raw: p.pts, segs: p.segs, ways: p.ways, gap: false, pick: -1, runs: runsOf(G, p), gate: G.gate };
+  }
+  // A way only reached by the lifts (index.html tfLiftOnly), and a way closed now (closures.js closedSync: mapped, RMOW
+  // winter, park reports; kept per way until the park reports file comes in).
+  const liftOnly = (w) => !!(window.tfLiftOnly && window.tfLiftOnly(w.tags));
+  let shutKeep = new WeakMap();
+  addEventListener("tf:closures", () => { shutKeep = new WeakMap(); });
+  function shutOf(w) {
+    const C = window.tfClosures && window.tfClosures.closedSync;
+    if (!C || w.conn) return null;
+    if (!shutKeep.has(w)) shutKeep.set(w, C({ tags: w.tags || {}, geom: w.geom, name: nameOf(w) || "" }));
+    return shutKeep.get(w);
   }
   const makeStop = (ll) => { const sn = snap(ll); return { ll: sn ? sn.q : ll, tap: ll, snap: sn }; };
   let queue = Promise.resolve();
@@ -795,7 +809,12 @@
     const ids = new Set(t.ways.map((w) => w.id)), at = picks.findIndex((p) => p.ways.some((w) => ids.has(w.id)));
     if (at >= 0) { picks.splice(at, 1); flash(`Took out ${t.name}`, false); }
     else if (picks.length >= MAX_PICKS) { flash(`Up to ${MAX_PICKS} trails in one ride.`); return; }
-    else { picks.push(t); flash(`Added ${t.name}`, false); }
+    else {
+      // A trail closed now is never added to a ride (closed-lead rule; MTB bug hunt 2026-12-15, H2).
+      const why = t.ways.map(shutOf).find(Boolean);
+      if (why) { flash(`${t.name}: ${why}. Not added.`); return; }
+      picks.push(t); flash(`Added ${t.name}`, false);
+    }
     changedPicks();
   }
   let flashTimer = 0;
@@ -846,7 +865,7 @@
       // Bike park trails are only reached by the lifts (alex): never a climb or a link between your trails, only
       // ridden when you pick one.
       const mine = new Set(picks.flatMap((p) => p.ways.map((w) => w.id)));
-      const G = graph(allWays().filter((w) => inBox(w, box) && (mine.has(w.id) || !window.tfLiftOnly || !window.tfLiftOnly(w.tags))), ht);
+      const G = graph(allWays().filter((w) => inBox(w, box) && (mine.has(w.id) || (!liftOnly(w) && !shutOf(w)))), ht);
       // How each trail can be ridden: o = 0 from a to b, 1 from b to a. Infinity: not that way.
       const tc = T.map((t, j) => {
         let len = 0; const byKind = {};
@@ -1314,6 +1333,15 @@
       .map((p) => ({ name: p.name, ways: p.ids.map((id) => cache.byId.get(id)).filter(Boolean), pedal: !!p.pedal }));
     if (got.every((p) => p.ways.length) || ++pendingTries > 15) {
       picks = got.filter((p) => p.ways.length); pending = null;
+      // A saved ride with a trail that has closed since (a summer ride opened in December): that trail is left out,
+      // and the bar says which and why (MTB bug hunt 2026-12-15, H2).
+      const shut = picks.map((p) => [p, p.ways.map(shutOf).find(Boolean)]).filter((x) => x[1]);
+      if (shut.length) {
+        picks = picks.filter((p) => !shut.some((x) => x[0] === p));
+        const by = new Map();
+        shut.forEach(([p, why]) => (by.get(why) || by.set(why, []).get(why)).push(p.name));
+        flash([...by].map(([why, names]) => `Left out, ${why}: ${names.join(", ")}.`).join(" "));
+      }
       if (mode === "pick") changedPicks();
     } else setTimeout(() => { if (planning) resolvePicks(); }, 1500);
   }
@@ -1766,7 +1794,9 @@ body.sport-alt #planBtn, body.sport-alt #planMapBtn, .app.riding #planMapBtn, .a
       const ways = ids.map((id) => cache.byId.get(id)).filter(Boolean);
       if (!ways.length) return;
       setPlanning(true); setMode("pick");
-      if (!picks.some((p) => p.ways.some((w) => ids.includes(w.id)))) { picks.push({ name: name || nameOf(ways[0]) || "Unnamed trail", ways }); changedPicks(); }
+      const nm = name || nameOf(ways[0]) || "Unnamed trail", why = ways.map(shutOf).find(Boolean);   // closed now: not added (H2)
+      if (why) flash(`${nm}: ${why}. Not added.`);
+      else if (!picks.some((p) => p.ways.some((w) => ids.includes(w.id)))) { picks.push({ name: nm, ways }); changedPicks(); }
       setFind(false);
     },
     has: (ids) => picks.some((p) => p.ways.some((w) => ids.includes(w.id))),
