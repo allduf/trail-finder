@@ -292,17 +292,20 @@
   const putQueue = (q) => { try { if (q.length) localStorage.setItem(QKEY, JSON.stringify(q.slice(-30))); else localStorage.removeItem(QKEY); } catch {} };
   const offlineErr = (e) => !navigator.onLine || /fetch|network|load failed/i.test(String(e && (e.message || e)));
   // null when posted, "queued" when kept for later, or the error message.
+  // A kept report remembers who made it (uid), so it never posts under another account signed in later (ADV bug hunt T11).
+  const uidNow = () => (acct && acct.user && acct.user.id) || null;
+  const keep = (row) => { putQueue([...queue(), { ...row, made: Date.now(), uid: uidNow() }]); return "queued"; };
   async function post(row) {
-    if (!navigator.onLine) { putQueue([...queue(), { ...row, made: Date.now() }]); return "queued"; }
+    if (!navigator.onLine) return keep(row);
     try {
       await acct.load();
       if (!acct.client || !acct.user) return "Sign in first.";
       const { error } = await acct.client.from("road_reports").insert(row);
       if (!error) return null;
-      if (offlineErr(error)) { putQueue([...queue(), { ...row, made: Date.now() }]); return "queued"; }
+      if (offlineErr(error)) return keep(row);
       return error.message || "error";
     } catch (e) {
-      if (offlineErr(e)) { putQueue([...queue(), { ...row, made: Date.now() }]); return "queued"; }
+      if (offlineErr(e)) return keep(row);
       return (e && e.message) || "error";
     }
   }
@@ -314,21 +317,26 @@
     try {
       await acct.load();
       if (!acct.client || !acct.user) return;
-      const left = [], tried = new Set(q.map((x) => x.made));
-      for (const { made, tries = 0, ...row } of q) {
+      const left = [], tried = new Set(q.map((x) => x.made)), me = acct.user.id;
+      let lost = 0;
+      for (const { made, tries = 0, uid, ...row } of q) {
         // A report older than its kind's days is dropped; one made a while ago says when it was seen.
         // The server dates a report when it arrives, so one seen days ago would show as today's and send routes around
         // it for 7 more days: after 2 days with no signal it is dropped (ADV bug hunt M8, 2026-12-11).
         const k = kindOf(row.kind);
         if (!k || Date.now() - made > Math.min(k.days, 2) * DAY) continue;
+        if (uid && uid !== me) { left.push({ made, tries, uid, ...row }); continue; }   // waits for its own rider
         const late = Date.now() - made > 30 * 60000 ? `(${new Date(made).toLocaleString(window.tfLang && window.tfLang.lang === "fr" ? "fr-CA" : "en-CA", { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" })}) ` : "";
         try {
           const { error } = await acct.client.from("road_reports").insert({ ...row, note: late || row.note ? (late + (row.note || "")).trim().slice(0, 280) : null });
           // Kept for the next try unless the report itself can't be taken (outside Canada, a bad kind): a busy server or
           // an old sign-in gets more tries (5).
-          if (error && !/check constraint|23514/i.test(`${error.message} ${error.code}`) && (offlineErr(error) || tries < 4)) left.push({ made, tries: offlineErr(error) ? tries : tries + 1, ...row });
-        } catch { left.push({ made, tries, ...row }); }
+          if (error && !/check constraint|23514/i.test(`${error.message} ${error.code}`) && (offlineErr(error) || tries < 4)) left.push({ made, tries: offlineErr(error) ? tries : tries + 1, uid, ...row });
+          else if (error) lost++;
+        } catch { left.push({ made, tries, uid, ...row }); }
       }
+      // Never dropped without a word (ADV bug hunt T11).
+      if (lost && window.tfToast) window.tfToast(lost === 1 ? "A road report saved with no signal couldn't be posted." : `${lost} road reports saved with no signal couldn't be posted.`);
       putQueue([...left, ...queue().filter((x) => !tried.has(x.made))]);   // and any made while this ran
       boxes.clear();
       changed();

@@ -222,7 +222,7 @@
   function gpxLines(text) {
     const RX = { lat: /\blat\s*=\s*["']\s*([-+.\de]+)/i, lon: /\blon\s*=\s*["']\s*([-+.\de]+)/i };
     const at = (attrs, k) => { const m = RX[k].exec(attrs); return m ? parseFloat(m[1]) : NaN; };
-    const lines = [], wpts = [], tag = /<(\/?)(?:[\w-]+:)?(trk|rte|wpt|trkpt|rtept|name)\b([^>]*?)(\/?)>|<!--[\s\S]*?-->/g;
+    const lines = [], wpts = [], tag = /<(\/?)(?:[\w-]+:)?(trk|rte|wpt|trkseg|trkpt|rtept|name)\b([^>]*?)(\/?)>|<!--[\s\S]*?-->/g;
     let line = null, wpt = null, inPt = false, m;
     while ((m = tag.exec(text))) {
       const [, close, k, attrs, self] = m;
@@ -232,7 +232,11 @@
         const e = text.indexOf("</", tag.lastIndex), name = unXml(text.slice(tag.lastIndex, e < 0 ? tag.lastIndex : e)).slice(0, 80);
         if (wpt) wpt.name = wpt.name || name; else if (line) line.name = line.name || name;
       } else if (k === "trk" || k === "rte") {
-        if (close) { if (line) lines.push(line); line = null; } else if (!self) line = { name: "", pts: [] };
+        if (close) { if (line) lines.push(...segLines(line)); line = null; } else if (!self) line = { name: "", pts: [], segs: [] };
+      } else if (k === "trkseg") {
+        // Each <trkseg> is its own piece (a pause, a lost signal, a ferry): joined only where one ends close to where
+        // the next starts, never with a straight jump across a gap (ADV bug hunt R12).
+        if (!close && !self && line && line.pts.length) { line.segs.push(line.pts); line.pts = []; }
       } else if (k === "wpt") {
         if (close) { if (wpt) wpts.push(wpt); wpt = null; }
         else { const w = { ll: [at(attrs, "lat"), at(attrs, "lon")], name: "" }; if (self) wpts.push(w); else wpt = w; }
@@ -244,6 +248,16 @@
       }
     }
     return { lines, wpts };
+  }
+  const SEG_JOIN_KM = 0.3;
+  function segLines(l) {
+    const segs = [...l.segs, l.pts].filter((p) => p.length), out = [];
+    for (const p of segs) {
+      const last = out[out.length - 1];
+      if (last && nearKm(last[last.length - 1], p[0]) <= SEG_JOIN_KM) last.push(...p); else out.push(p.slice());
+    }
+    if (out.length <= 1) return [{ name: l.name, pts: out[0] || [] }];
+    return out.map((pts, i) => ({ name: l.name ? `${l.name} (part ${i + 1})` : `Part ${i + 1}`, pts }));
   }
   // KML (Google Earth, CalTopo, Avenza): each Placemark's LineString or gx:Track is a line, its Point a waypoint.
   // Coordinates are "lon,lat[,height]" (gx:coord "lon lat height").

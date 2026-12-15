@@ -150,6 +150,9 @@
       linesEmpty: () => `No routes yet. Tap <b>Plan a route</b>: type the ride you want, like "Squamish to Pemberton, mostly dirt", or tap the map. Or open an ADV route or a saved route and tap <b>+ Add to moto trip</b>. Add them in the order you ride them: the first is day 1.`,
       drawLabel: () => "Plan a route",
       linesFirst: true, drawGo: true,   // alex 2026-11-17: Plan a route more visible, higher up, easier to use
+      // One route a day: a route added past the last day makes the trip a day longer, never a "Day 4" of a 3-day trip
+      // (ADV bug hunt T18). Ten nights at most, as the Nights buttons.
+      lineAdded: (t) => { const n = E.linesOf(t).length - 1; if (n > t.nights && n <= 10) t.nights = n; },
       linesChanged: (t) => { t.sights = null; E.render(); E.drawMap(); loadSights(t); E.loadDays(t); },
       openLine, drawExtra, extraPts,
       gpxExtra: (t, trk, wpt) => uniq(nightStops(t)).map((c) => wpt(c.lat, c.lon, c.name)).join("") + (t.start ? wpt(t.start.lat, t.start.lon, `Start: ${t.start.name}`) : "")

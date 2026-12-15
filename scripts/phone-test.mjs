@@ -4687,6 +4687,52 @@ async function rideSurvivesCheck() {
     if (!/const whereText[^]{0,900}?const p ?= ?riding ?&& ?moveP ?\? ?moveP ?: ?you ?\?/.test(mt)) problems.push("moto.js: Send my location must use the live position (the ride's own fix while riding, else the map dot)");
     if (!/st\.here ?= ?null;[^]{0,200}st\.stops ?= ?\[\{ ?me: ?true, ?ll: ?null/.test(gt)) problems.push("go-there.js: Directions must clear the old position before making the start stop");
   }
+  // ADV review fixes 2026-12-15 (the open items of the ADV bug hunt of 2026-12-11; each failed on main before its fix).
+  // Code is compared with every space taken out, so the checks pass on the publish's trimmed copy too.
+  {
+    const flat = async (f) => (await readFile(join(root, f), "utf8")).replace(/\s+/g, "");
+    const need = (src, f, bits, why) => { if (!bits.every((b) => src.includes(b.replace(/\s+/g, "")))) problems.push(`${f}: ${why}`); };
+    const mt = await flat("moto.js"), lv = await flat("live.js"), rr = await flat("road-reports.js"), am = await flat("adv-map.js"), tc = await flat("trip-core.js"), mtr = await flat("moto-trip.js");
+    // M3: the province's riding rules from real outlines (Jasper read as BC, Gatineau as Ontario, Gaspé as
+    // Newfoundland, BC's rules south of the border).
+    need(mt, "moto.js", ['getJ("data/provinces.json"', 'hit.k === "us" ? "" : hit.k'], "provOf must read the province outlines (data/provinces.json) and give no province on US ground (M3)");
+    {
+      const P = JSON.parse(await readFile(join(root, "data/provinces.json"), "utf8")).p;
+      const inR = (r, x, y) => { let c = false; for (let i = 0, j = r.length - 2; i < r.length; j = i, i += 2) if ((r[i + 1] > y) !== (r[j + 1] > y) && x < ((r[j] - r[i]) * (y - r[i + 1])) / (r[j + 1] - r[i + 1]) + r[i]) c = !c; return c; };
+      const at = (lat, lon) => (Object.entries(P).find(([, rs]) => rs.some((r) => inR(r, lon, lat))) || [""])[0];
+      for (const [n, lat, lon, want] of [["Jasper", 52.87, -118.08, "ab"], ["Gatineau", 45.48, -75.7, "qc"], ["Golden", 51.3, -116.97, "bc"], ["Edmundston", 47.37, -68.33, "nb"], ["Bellingham", 48.75, -122.48, "us"], ["Labrador City", 52.94, -66.91, "nl"]])
+        if (at(lat, lon) !== want) problems.push(`data/provinces.json: ${n} must be in ${want}, not ${at(lat, lon) || "none"} (M3)`);
+    }
+    // M11: with no bike set up, no "your estimated" range.
+    if (/yourestimated(\$\{|range\.<)/.test(mt)) problems.push("moto.js: a range line says \"your estimated\" with no bike set up: use yourEst() (M11)");
+    // M17: the far dirt-road tiles draw from zoom 7, so no "Zoom in to see the dirt roads" over them.
+    need(mt, "moto.js", ["min = dirtOk() ? 7"], "the zoom note must know the far dirt roads draw from zoom 7 (M17)");
+    // M18: ADV topo names in French: the French name first.
+    need(am, "adv-map.js", ['["get", "name:fr"]'], "ADV topo must show the French name first in French (M18)");
+    // T15: Day ride's search never switches Plan a route's style while it runs.
+    if (/routeStyled:[^}]*planStyle=/.test(mt)) problems.push("moto.js: routeStyled must pass its style, not change planStyle while it runs (T15)");
+    need(mt, "moto.js", ["costing(o.style || planStyle)"], "routeOnce must use the asked style (T15)");
+    // R14: unlocking the website waits for a new fix before the check-in alarm can ring.
+    need(mt, "moto.js", ["!waitingFix() && Date.now() - moveAt"], "the page's check-in alarm must wait for the first fix after the phone is unlocked (R14)");
+    // T2, T9, T19: group ride.
+    need(lv, "live.js", ["groups.find((g) => !g.own)"], "a friend's group link opened while nobody sends must still offer Join (T2)");
+    need(lv, "live.js", ['ls.get("liveStops"', 'addEventListener("online", flushStops)'], "a stop with no signal must be sent once there is signal (T9)");
+    need(lv, "live.js", ["meetDirty ? Infinity : myMeetAt || me.meet.at"], "my meeting spot must be compared on the server's clock (T19)");
+    // T11: a report kept with no signal posts only under the rider who made it, and is never dropped without a word.
+    need(rr, "road-reports.js", ["uid: uidNow()", "if (uid && uid !== me)", "couldn't be posted"], "a kept road report must post only under its own rider and say when it is dropped (T11)");
+    // T18: a route past the last day makes the trip longer, never a "Day 4" of a 3-day trip.
+    need(tc, "trip-core.js", ["if (K.lineAdded) K.lineAdded(t)"], "addLine must call lineAdded (T18)");
+    need(mtr, "moto-trip.js", ["if (n > t.nights && n <= 10) t.nights = n"], "a moto trip must grow by a day when a route is added past its last day (T18)");
+    // R12: a GPX track in pieces (<trkseg>) is never one line with straight jumps across the gaps.
+    {
+      const vmm = await import("node:vm"), w = {};
+      vmm.runInNewContext(await readFile(join(root, "ride-files.js"), "utf8"), Object.assign(w, { window: w, document: {}, Blob, TextDecoder, Uint8Array, Response, DecompressionStream: globalThis.DecompressionStream }));
+      const g = `<?xml version="1.0"?><gpx><trk><name>Day</name><trkseg><trkpt lat="50" lon="-122"/><trkpt lat="50.01" lon="-122"/></trkseg><trkseg><trkpt lat="50.0105" lon="-122"/><trkpt lat="50.02" lon="-122"/></trkseg><trkseg><trkpt lat="51" lon="-122"/><trkpt lat="51.01" lon="-122"/></trkseg></trk></gpx>`;
+      const got = await w.tfRideFiles.lineFile(new Blob([g])).catch((e) => ({ lines: [], e }));
+      const names = got.lines.map((l) => `${l.name}:${l.pts.length}`).join(",");
+      if (names !== "Day (part 1):4,Day (part 2):2") problems.push(`ride-files.js: a GPX track's far pieces must be separate lines and close ones joined (got ${names || got.e}) (R12)`);
+    }
+  }
   // native-gps.js: release() stops the app's GPS only when it still runs and no ride is recording on the page.
   const vm = await import("node:vm");
   const src = await readFile(join(root, "native-gps.js"), "utf8");

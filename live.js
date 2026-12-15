@@ -188,7 +188,7 @@ dialog.live .lv-pin { flex: none; }
     me = { grp: grp && CODE_RE.test(grp) ? grp : rand(16), id: useNid ? nid : rand(12), nid: useNid, secret: rand(32), name: (name || "").trim().slice(0, 40) || "Me",
       due: dueMin ? now + dueMin * 60000 : null, until: now + hours * 3600000, since: now };
     ls.set("liveShare", me); ls.set("liveName", me.name);
-    addGroup(me.grp);
+    addGroup(me.grp, !(grp && CODE_RE.test(grp)));
     lastSent = 0; sendErr = "";
     startGps(); nativeLive();
     if (lastFix) send(true);
@@ -200,10 +200,24 @@ dialog.live .lv-pin { flex: none; }
     me = null; ls.set("liveShare", null);
     stopGps(); nativeLive();
     syncCards();
-    if (was) rpc("live_stop", { p_grp: was.grp, p_id: was.id, p_secret: was.secret }).catch(() => {});
+    if (was) sendStop({ p_grp: was.grp, p_id: was.id, p_secret: was.secret });
     if (!quiet && window.tfToast) window.tfToast("Stopped sharing your location");
     render(); poll();
   }
+  // A stop with no signal is kept and sent once there is, so the dot doesn't stay on friends' maps for up to 2 hours
+  // (ADV bug hunt T9). Kept 2 hours at most: the server drops a share by then anyway.
+  function sendStop(a, at = Date.now()) {
+    const keep = () => { const q = (ls.get("liveStops", []) || []).filter((x) => x && x.p_id !== a.p_id); q.push({ ...a, at }); ls.set("liveStops", q.slice(-5)); };
+    if (navigator.onLine === false) { keep(); return; }
+    rpc("live_stop", a).catch(() => keep());
+  }
+  function flushStops() {
+    const q = (ls.get("liveStops", []) || []).filter((x) => x && Date.now() - x.at < 2 * 3600000);
+    ls.set("liveStops", []);
+    q.forEach(({ at, ...a }) => sendStop(a, at));
+  }
+  window.addEventListener("online", flushStops);
+  setTimeout(flushStops, 3000);
   if (me) { startGps(); nativeLive(); }
   // Battery saver (a group ride): sends every 30 s instead of 15 s; the no-signal sharing follows it (nearby.js).
   function saver(on) {
@@ -227,9 +241,11 @@ dialog.live .lv-pin { flex: none; }
   // ---------- the people I can see ----------
   // groups: [{ grp, at }] links I opened (and my own group); dropped a day after the last time I looked
   let groups = (ls.get("liveGroups", []) || []).filter((g) => g && CODE_RE.test(g.grp) && Date.now() - g.at < 24 * 3600000);
-  function addGroup(grp) {
+  // own: the group this phone started (Start a group ride), so a friend's link is the one offered to join.
+  function addGroup(grp, own) {
+    const old = groups.find((g) => g.grp === grp);
     groups = groups.filter((g) => g.grp !== grp);
-    groups.unshift({ grp, at: Date.now() });
+    groups.unshift({ grp, at: Date.now(), ...(own || (old && old.own) ? { own: true } : {}) });
     groups = groups.slice(0, 5);
     ls.set("liveGroups", groups);
   }
@@ -261,7 +277,7 @@ dialog.live .lv-pin { flex: none; }
     return out;
   }
   window.addEventListener("tf:nearby", () => draw());
-  let pollT = 0, polling = false;
+  let pollT = 0, polling = false, myMeetAt = null;
   async function poll() {
     clearTimeout(pollT);
     if (!groups.length) { people = []; draw(); return; }
@@ -273,6 +289,10 @@ dialog.live .lv-pin { flex: none; }
       catch (e) { g.err = e.message; people.filter((p) => p.grp === g.grp).forEach((p) => got.push(p)); }
     }));
     polling = false;
+    // My own row's meeting spot time is the server's clock, as everyone else's (ADV bug hunt T19: my phone's clock
+    // was compared with the server's, so a phone a few minutes off picked the wrong spot as the newest).
+    const mine = me && got.find((p) => p.grp === me.grp && p.id === me.id);
+    myMeetAt = mine && mine.meet && isFinite(+mine.meet.at) ? +mine.meet.at : null;
     people = got.filter((p) => !(me && p.grp === me.grp && p.id === me.id));
     draw(); render();
     pollT = setTimeout(poll, POLL_MS);
@@ -395,7 +415,8 @@ dialog.live .lv-pin { flex: none; }
     bar();
   }
   function meetOf(all) {
-    let best = me && me.meet ? { ...me.meet, mine: true } : null;
+    // Mine: just moved and not sent yet = the newest; sent = the server's time for it.
+    let best = me && me.meet ? { ...me.meet, at: meetDirty ? Infinity : myMeetAt || me.meet.at, mine: true } : null;
     for (const p of all) if (p.meet && typeof p.meet.lat === "number" && typeof p.meet.lon === "number" && isFinite(p.meet.lat) && isFinite(p.meet.lon) && (!best || +p.meet.at > +best.at)) best = { lat: +p.meet.lat, lon: +p.meet.lon, at: +p.meet.at || 0, name: p.name };
     return best;
   }
@@ -487,7 +508,9 @@ dialog.live .lv-pin { flex: none; }
   function render(full) {
     if (!dlg || !dlg.open && !full) return;
     if (!full && document.activeElement && document.activeElement.closest && document.activeElement.closest("dialog.live select, dialog.live input:not([type=checkbox])")) return;
-    const friendGrp = !me && groups.find((g) => people.some((p) => p.grp === g.grp));
+    // A friend's group with riders in it, else the newest friend's link opened (ADV bug hunt T2: a link opened while
+    // nobody was sending had no Join button, so a rider could only start a group of their own).
+    const friendGrp = !me && (groups.find((g) => people.some((p) => p.grp === g.grp)) || groups.find((g) => !g.own));
     const R = ride();
     let h = `<button type="button" class="lv-x" data-a="close" aria-label="Close">✕</button><h2>${R ? "Group ride" : "Live location"}</h2>`;
     if (me) {

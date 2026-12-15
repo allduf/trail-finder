@@ -48,7 +48,10 @@
     const cls = (...c) => ["match", ["get", "class"], c, true, false];
     const unpaved = ["any", ["==", ["get", "class"], "track"], ["==", ["get", "surface"], "unpaved"]];
     const paved = ["!", unpaved], notTunnel = ["!=", ["get", "brunnel"], "tunnel"];
-    const name = ["coalesce", ["get", "name_en"], ["get", "name"]];
+    // In French the French name first, then the local one (ADV bug hunt M18: "Quebec" over "Québec"); switching the
+    // language reloads the page, so the style is built in the right one.
+    const fr = !!(window.tfLang && window.tfLang.lang === "fr");
+    const name = fr ? ["coalesce", ["get", "name:fr"], ["get", "name"], ["get", "name_en"]] : ["coalesce", ["get", "name_en"], ["get", "name"]];
     const sources = {
       omt: { type: "vector", url: "https://tiles.openfreemap.org/planet" },
       dem: { type: "raster-dem", encoding: "terrarium", tileSize: 512, maxzoom: 14, tiles: [DEM] },
