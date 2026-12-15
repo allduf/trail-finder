@@ -91,10 +91,12 @@ for ln in SPEC["lines"]:
                 if p[2] == 7: p[2] = 5; p[1] = max(p[1] if p[1] != 7 else 5, 5)
         if total() > fit:   # scrolls twice as quick: every other picture (each one still sharp)
             sc = [pp for pp in plan if pp[0] in MOVE and MOVE[pp[0]].get("scroll")]
-            for pp in sc[1::2]: plan.remove(pp)
+            keepi = {(fl.get("marks") or {}).get("hold"), b - 1} | {r["f"] for r in FILM["rings"]}
+            for pp in sc[1::2]:
+                if pp[0] not in keepi: plan.remove(pp)
             for pp in sc[::2]: pp[1] = 1
         if total() > fit:   # leave out pictures identical to the one before (waits while something loaded)
-            keep = [plan[0]] + [p for q, p in zip(plan, plan[1:]) if p[0] in TAPF or q[0] in TAPF or p[0] in MOVE or (fl.get("marks") or {}).get("hold") == p[0] or changed(F[q[0]], F[p[0]]) or any(r["f"] == p[0] for r in FILM["rings"])]
+            keep = [plan[0]] + [p for q, p in zip(plan, plan[1:]) if p[0] in TAPF or q[0] in TAPF or p[0] in MOVE or (fl.get("marks") or {}).get("hold") == p[0] or p[0] == b - 1 or changed(F[q[0]], F[p[0]]) or any(r["f"] == p[0] for r in FILM["rings"])]
             while total() > fit and len(keep) < len(plan):
                 drop = next((p for p in plan if p not in keep), None)
                 if drop is None: break
@@ -114,6 +116,8 @@ for ln in SPEC["lines"]:
         extra = max(0, need - sum(p[1] for p in plan))
         hm = (fl.get("marks") or {}).get("hold")
         hold_i = hm if hm is not None and a <= hm < b else b - 1
+        kept = [q[0] for q in plan]
+        if hold_i not in kept: hold_i = max([i for i in kept if i <= hold_i] or kept[-1:])   # never lose the voice's hold
         start = {}
         for i, dur, fi in plan:
             if i == hold_i: dur += extra   # hold the picture while the voice finishes

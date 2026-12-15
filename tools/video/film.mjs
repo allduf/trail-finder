@@ -22,6 +22,7 @@ const LOG = { size: [VW, VH], dsf: DSF, frames: [], lines: [], taps: [], rings: 
 let p, line = null;
 const save = () => writeFileSync(OUT + "/film.json", JSON.stringify(LOG, null, 1));
 const ev = (f, a) => p.evaluate(f, a).catch((e) => ({ err: e.message }));
+const must = (r, what) => { if (r && r.err) problem(`${what} failed: ${r.err.slice(0, 120)}`); return r; };   // a step that failed in the page
 const problem = (msg) => { console.log("PROBLEM", msg); LOG.problems.push(`${line ? line.id + ": " : ""}${msg}`); save(); };
 
 // One frame: wait until every map has drawn all its tiles, then take the picture.
@@ -93,14 +94,14 @@ const API = { get page() { return p; }, snap, sleep, ev, pt, problem, log: LOG, 
 
 // Every action a line can do. Each returns nothing; frames are taken inside.
 const ACT = {
-  async view(a) { const [lat, lon, z] = a.view; await ev(([lat, lon, z]) => window.tfLeaflet.setView([lat, lon], z, { animate: false }), [lat, lon, z]); await sleep(a.settle || 6000); await snap(); },
-  async fit(a) { await ev((b) => window.tfLeaflet.fitBounds(b, { paddingTopLeft: [30, 230], paddingBottomRight: [30, 170], animate: false }), a.fit); await sleep(a.settle || 6000); await snap(); },
-  async sheet(a) { await ev((w) => window.tfSnapTo && window.tfSnapTo(w), a.sheet); await sleep(a.settle || 1800); await snap(); },
+  async view(a) { const [lat, lon, z] = a.view; must(await ev(([lat, lon, z]) => window.tfLeaflet.setView([lat, lon], z, { animate: false }), [lat, lon, z]), "view"); await sleep(a.settle || 6000); await snap(); },
+  async fit(a) { must(await ev((b) => window.tfLeaflet.fitBounds(b, { paddingTopLeft: [30, 230], paddingBottomRight: [30, 170], animate: false }), a.fit), "fit"); await sleep(a.settle || 6000); await snap(); },
+  async sheet(a) { must(await ev((w) => { if (!window.tfSnapTo) throw new Error("no tfSnapTo on the page"); window.tfSnapTo(w); }, a.sheet), "sheet"); await sleep(a.settle || 1800); await snap(); },
   async tap(a) {
     const r = await rectOf(a.tap, a.text);
     if (!r) return problem(`nothing to tap: ${a.tap} ${a.text || ""}`);
     await snap(); LOG.taps.push({ f: LOG.frames.length - 1, x: r[0] + r[2] / 2, y: r[1] + r[3] / 2 });
-    await ev(([sel, text, F]) => eval(F)(sel, text).click(), [a.tap, a.text, FIND]);
+    must(await ev(([sel, text, F]) => eval(F)(sel, text).click(), [a.tap, a.text, FIND]), `tap ${a.tap}`);
     await sleep(a.settle || 2000); await snap();
   },
   async tapMap(a) {
@@ -142,7 +143,7 @@ const ACT = {
     problem(`waited ${a.max || 120} s and never saw ${a.wait} ${a.text || ""}`);
   },
   async js(a) { const r = await ev(a.js); if (r && r.err) problem(`js failed: ${r.err}`); await sleep(a.settle || 800); },
-  async close() { await ev(() => document.querySelectorAll("dialog[open]").forEach((d) => d.close())); await sleep(800); await snap(); },
+  async close() { must(await ev(() => document.querySelectorAll("dialog[open]").forEach((d) => d.close())), "close"); await sleep(800); await snap(); },
   async glide(a) {   // a smooth camera move on the map to [lat, lon, zoom] over a.sec seconds (30 pictures a second)
     const [lat, lon, z] = a.glide, n = Math.max(2, Math.round((a.sec || 1.5) * 30)), from = LOG.frames.length;
     const c0 = await ev(() => { const m = window.tfLeaflet; m.options.zoomSnap = 0; const c = m.getCenter(); return [c.lat, c.lng, m.getZoom()]; });
@@ -277,7 +278,7 @@ const ACT = {
     line = { id: ln.id, start: LOG.frames.length }; LOG.lines.push(line);
     console.log("line", ln.id);
     for (const a of ln.do || []) {
-      const k = Object.keys(ACT).find((x) => x in a);
+      const ks = Object.keys(ACT).filter((x) => x in a), k = ks.find((x) => x !== "close") || ks[0];   // "close" is also an option of fly
       if (!k) { problem(`unknown action ${JSON.stringify(a)}`); continue; }
       await ACT[k](a);
     }

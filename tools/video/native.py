@@ -28,6 +28,7 @@ used = sorted({i for ln in SPEC["lines"] if ln.get("native") for i in range(M[ln
 idx = {i: k for k, i in enumerate(used)}
 frames = [f"{OUT}/film/f/{k:05d}.jpg" for k in range(len(used))]
 with ThreadPoolExecutor(4) as ex: sizes = list(ex.map(lambda k: crop(src(LOG["F"][used[k]]), frames[k]), range(len(used))))
+if not sizes: sys.exit("native: no line in the shot list uses the phone film (\"native\": {from, to})")
 W, H = sizes[0]; VW, VH = W // D, (H - TOP * D) // D
 
 # Folders of frames shown one per 1/60 s (the fly-in): cropped the same way.
@@ -40,7 +41,7 @@ for ln in SPEC["lines"]:
 
 film = {"size": [VW, VH], "dsf": D, "frames": frames, "lines": [], "taps": [], "rings": [], "moves": [], "problems": []}
 for ln in SPEC["lines"]:
-    if ln.get("frames"): film["lines"].append({"id": ln["id"], "frames": ln["frames"]}); continue
+    if ln.get("frames") or ln.get("clip"): film["lines"].append({"id": ln["id"], "clip": ln.get("clip"), "frames": ln.get("frames")}); continue   # real footage or a frames folder
     n = ln["native"]; a, b = idx[M[n["from"]]], idx[M[n["to"]] - 1] + 1
     marks = {"hold": idx[M[n["hold"]]]} if n.get("hold") else {}
     film["lines"].append({"id": ln["id"], "start": a, "end": b, "marks": marks})
