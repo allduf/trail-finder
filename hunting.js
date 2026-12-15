@@ -104,14 +104,17 @@
     national: "No hunting in national parks (land claim beneficiaries may harvest in some northern parks).",
   };
   const AB_PARK = "Hunting isn't allowed in most of Alberta's provincial parks; the Alberta Guide to Hunting Regulations lists the exceptions (and a firearm discharge permit is needed where it is).";
-  const ruleOf = (x, k) => (x.p && x.p !== "ab" && x.p !== "bc" && RULE_PV[x.k]) || (x.k === "park" && x.p === "ab" ? AB_PARK : k.rule);
+  // Saskatchewan Hunters' Guide: "Only the provincial parks and recreation sites listed below are open to hunting", with
+  // later starts there. So a Saskatchewan park leads its card like Alberta's (the zone's seasons would read as the park's).
+  const SK_PARK = "In Saskatchewan's provincial parks and recreation sites, there are hunting seasons only where the Saskatchewan Hunters' Guide lists the park, and September seasons start later there.";
+  const ruleOf = (x, k) => (x.k === "park" && x.p === "sk" ? SK_PARK : x.p && x.p !== "ab" && x.p !== "bc" && RULE_PV[x.k]) || (x.k === "park" && x.p === "ab" ? AB_PARK : k.rule);
   // A spot inside one of these leads its card with it, its rule and its source (alex 2026-11-30: "is it supposed to tell
   // you the reason why"). The highest rank wins: no hunting, then closed or limited, then ask first, then no shooting.
   const STOP_RANK = { national: 6, eco: 6, wilderness: 6, military: 6, qcpark: 6, preserve: 6, refuge: 5, qcclosed: 5, closed: 5, reserve: 4, metis: 4, town: 1 };
   // Alberta's provincial parks and recreation areas, migratory bird sanctuaries and national wildlife areas lead too
   // (alex 2026-12-15, "Yes, lead with the rule"): Little Fish Lake Provincial Park showed a green "In season today" and
   // "Plan a hunting trip here" above a rule saying hunting isn't allowed in most of them (Fable Hunting bug hunt pass 2, M9).
-  const areaRank = (x) => STOP_RANK[x.k] || (x.k === "pra" || (x.k === "park" && x.p === "ab") || x.k === "mbs" || x.k === "nwa" ? 5 : 0);
+  const areaRank = (x) => STOP_RANK[x.k] || (x.k === "pra" || (x.k === "park" && (x.p === "ab" || x.p === "sk")) || x.k === "mbs" || x.k === "nwa" ? 5 : 0);
   const STOP_HEAD = { 6: "No hunting here", 5: "Hunting closed or limited here", 4: "Ask first", 1: "Shooting is often banned here" };
   const stopSrc = (x) => (x.p === "ab" ? "Alberta's open data (parks, reserves, Metis settlements, towns, military land)"
     : !x.p || x.p === "bc" ? (["reserve", "national"].includes(x.k) ? "Canada Lands Survey, via DataBC" : "DataBC (BC's parks, protected areas and town boundaries)")

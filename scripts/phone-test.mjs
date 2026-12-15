@@ -2096,7 +2096,7 @@ async function sportRun(sport, dev) {
       const pg = await huntPage();
       await pg.route("**/data/hunting/seasons-sk.json*", (rt) => rt.fulfill({ contentType: "application/json", body: JSON.stringify({ updated: "2026-12-15T12:00:00.000Z", ...file }) }));
       await pg.clock.setFixedTime(new Date("2026-11-25T18:00:00Z"));
-      let r, t;
+      let r, t, park;
       try {
         await huntOpen(pg);
         t = await pg.evaluate(async () => (await window.tfHunt.trip.seasonsAt(50.95, -107.15)).concat(await window.tfHunt.trip.seasonsAt(52.13, -106.67)).filter((u) => u.p === "sk"));
@@ -2104,6 +2104,13 @@ async function sportRun(sport, dev) {
         await huntCard(pg); await wait(1200);
         r = await pg.evaluate(() => { const sp = document.getElementById("hnSpot"), f = sp.querySelector(".hn-seasons");
           return { fold: f ? f.textContent.replace(/\s+/g, " ") : "", chip: ([...sp.querySelectorAll(".hn-chip")].find((c) => /season/i.test(c.textContent)) || {}).textContent || "" }; });
+        // A provincial park: the guide gives seasons only in the parks it lists, so the zone's seasons must not read as the
+        // park's (code review of this change: Duck Mountain showed a green "In season today").
+        await pg.evaluate(() => window.tfHunt.spot(51.66, -101.68));
+        await pg.waitForFunction(() => /Duck Mountain/.test(document.getElementById("hnSpot").textContent), null, { timeout: 20_000 });
+        await huntCard(pg); await wait(1200);
+        park = await pg.evaluate(() => { const sp = document.getElementById("hnSpot"), st = sp.querySelector(".hn-stop");
+          return { stop: st ? st.textContent : "", green: sp.querySelectorAll(".hn-open").length, season: [...sp.querySelectorAll(".hn-chip")].some((c) => /In season/.test(c.textContent)) }; });
       } finally { await pg.close().catch(() => {}); }
       if (!t.length || !t[0].rows || !/Saskatchewan Hunters' Guide/.test(t[0].src)) throw new Error(`the trip planner has no Saskatchewan seasons (${JSON.stringify(t).slice(0, 100)})`);
       if (!t.some((u) => /Saskatoon WMZ/.test(u.label))) throw new Error(`Saskatoon's zone reads "${t.map((u) => u.label).join(" / ")}"`);
@@ -2111,6 +2118,7 @@ async function sportRun(sport, dev) {
       if (!/White-tailed deer.*In season · Rifle: one buck, Nov 20 - Nov 30/.test(r.fold)) throw new Error("on Nov 25 the rifle white-tailed deer season doesn't show as in season");
       if (!/Typed in from the Saskatchewan Hunters' Guide 2026-27, for Saskatchewan residents/.test(r.fold) || !/List: file built/.test(r.fold)) throw new Error("the seasons don't name their source and its date");
       if (!/In season today: .*White-tailed deer/.test(r.chip) || /Moose/.test(r.chip)) throw new Error(`the chip reads "${r.chip}"`);
+      if (!/^Hunting closed or limited here/.test(park.stop) || !/Saskatchewan Hunters' Guide/.test(park.stop) || park.green || park.season) throw new Error(`Duck Mountain Provincial Park: the card doesn't lead with the park rule, or still shows "In season" (lead: "${park.stop.slice(0, 60)}")`);
     }, 100);
     await step(p, sport, "Alberta parks and recreation areas lead with the hunting rule", async () => {
       const pg = await huntPage();
