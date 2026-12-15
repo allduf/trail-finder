@@ -8,8 +8,14 @@ SPEC="$(realpath "$1")"; NAME="$(basename "$SPEC" .json)"
 OUT="$(realpath -m "${2:-out/video/$NAME}")"; mkdir -p "$OUT"
 PY="${PY:-python3}"   # a Python with chatterbox-tts, faster-whisper, scipy, numpy, pillow
 CHROME="${CHROME:-$(ls -d /opt/pw-browsers/chromium_headless_shell-*/chrome-headless-shell-linux64/chrome-headless-shell 2>/dev/null | tail -1)}"
-# film.mjs exits 2 when something couldn't be filmed: carry on, so check.py lists every problem in check.md
-[ "${SKIP_FILM:-}" ] || node "$HERE/film.mjs" "$SPEC" "$OUT" || [ $? -eq 2 ]
+if grep -q '"native"' "$SPEC"; then
+  # frames filmed in the iPhone simulator (native 3D): native.py writes the same film.json, and a copy of the shot
+  # list with the frame folders filled in, which every later step reads
+  "$PY" "$HERE/native.py" "$SPEC" "$OUT"; SPEC="$OUT/spec.native.json"
+else
+  # film.mjs exits 2 when something couldn't be filmed: carry on, so check.py lists every problem in check.md
+  [ "${SKIP_FILM:-}" ] || node "$HERE/film.mjs" "$SPEC" "$OUT" || [ $? -eq 2 ]
+fi
 "$PY" "$HERE/voice.py" "$SPEC" "$OUT"
 "$PY" "$HERE/clip.py" "$SPEC" "$OUT"
 "$PY" "$HERE/plan.py" "$SPEC" "$OUT"

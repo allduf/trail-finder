@@ -51,6 +51,13 @@ Actions: `view` [lat, lon, zoom], `fit` [[s, w], [n, e]], `tap` selector (+ `tex
 `close` (open dialogs), `js` (anything else, off camera). Line options: `fade` (seconds of dissolve into it),
 `rep` (2 = smooth, 1 = quicker), `caps` (seconds the caption shows), `vo_at`, `pad`.
 
+iPhone app footage (native 3D, filmed in the iPhone simulator by the film workflow on a branch) goes through
+`native.py` instead of `film.mjs` when the shot list has a `native` block: `{"film": log.json, "crop_top": 60,
+"moves": [[mark, frames], ...]}`. The log is `{"F": [frame paths], "marks": {name: frame}, "taps": [{"f", "x", "y"}]}`
+(points; a tap with no x is the middle of the screen). Each line picks its frames by mark,
+`"native": {"from", "to", "hold"}`, with `"rings": [{"at": mark, "rect": [x, y, w, h]}]` in points after the crop,
+or `"native_frames": folder` for a fly-over shown one frame per 1/60 s. `crop_top` cuts the phone's top bar off.
+
 Native 3D fly-overs are filmed on the iPhone simulator (fixed height above sea level, alex 2026-12-15) and come
 in as a `frames` folder. Answers made up for a video (simulated riders) go in `answers` and must be captioned as such.
 
