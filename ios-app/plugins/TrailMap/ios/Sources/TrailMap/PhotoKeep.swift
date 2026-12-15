@@ -32,7 +32,7 @@ final class PhotoKeepProtocol: URLProtocol {
         return URLSession(configuration: c)
     }()
 
-    private var task: URLSessionDataTask?
+    private var dl: URLSessionDataTask?
     private var thread: Thread?
     private var modes: [String] = [RunLoop.Mode.default.rawValue]
     private var stopped = false
@@ -45,14 +45,14 @@ final class PhotoKeepProtocol: URLProtocol {
         if let m = RunLoop.current.currentMode { modes = [m.rawValue] }
         // MapLibre's own request, as it is: a photo it has comes with If-None-Match, and the site's "not changed" (304)
         // goes back with the week's keeping too.
-        task = Self.session.dataTask(with: request) { [weak self] data, res, err in
+        dl = Self.session.dataTask(with: request) { [weak self] data, res, err in
             self?.back { s in s.answer(data, res, err) }
         }
-        task?.resume()
+        dl?.resume()
     }
     override func stopLoading() {
         stopped = true
-        task?.cancel()
+        dl?.cancel()
     }
 
     private func answer(_ data: Data?, _ res: URLResponse?, _ err: Error?) {
