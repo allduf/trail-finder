@@ -206,3 +206,8 @@ BC Parks, South Chilcotin Mountains Park trail map ||| BC Parks, carte des senti
 Sépaq, bike trails in the national parks ||| Sépaq, sentiers de vélo dans les parcs nationaux
 City of Toronto, e-bikes ||| Ville de Toronto, vélos électriques
 In French: about 380 more texts on the map, in Mountain biking, rides, your account, alerts and trip planners now read in French. ||| En français : environ 380 textes de plus sur la carte, en vélo de montagne, dans les sorties, votre compte, les alertes et les planificateurs de voyage sont maintenant en français.
+to-ride trails ||| sentiers À rouler
+You were recording a ride ||| Vous enregistriez une sortie
+pump ||| pompe
+tools ||| outils
+stand ||| support de réparation

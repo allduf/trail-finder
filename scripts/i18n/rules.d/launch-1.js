@@ -10,9 +10,8 @@
   R.push([/^Below: the (\d+) trails? closest to prime (so far|right now)\.$/, function (m, n, w) { return "Ci-dessous : " + (n === "1" ? "le sentier le plus proche" : "les " + n + " sentiers les plus proches") + " du loam parfait " + (w === "so far" ? "jusqu'ici" : "en ce moment") + "."; }]);
   R.push([/^Showing (\d+) saved trails? from the last (.+)\. Click Find new trails to check for newer ones\.$/, function (m, n, l) { return n + (n === "1" ? " sentier enregistré" : " sentiers enregistrés") + " " + lastP(l, "des") + ". Touchez Trouver de nouveaux sentiers pour en chercher de plus récents."; }]);
   R.push([/^Click Find new trails to search (.+)\.$/, function (m, w) { return "Touchez Trouver de nouveaux sentiers pour chercher dans " + tt(w) + "."; }]);
-  R.push([/^Moved (\d+) (up|down) from rider reports in this region\.$/, function (m, n, d) { return (d === "up" ? "Monté de " : "Descendu de ") + n + " d'après les rapports des cyclistes de cette région."; }]);
   R.push([/^#(\d+) on the official map$/, "no $1 sur la carte officielle"]);
-  R.push([/^([\d.,]+ k?m) from the (.+)$/, function (m, d, f) { return "à " + d.replace(".", ",") + " " + (f === "trail" ? "du sentier" : "de " + tt(f)); }]);
+  R.push([/^([\d.,]+ k?m) from the (.+)$/, function (m, d, f) { var F = { trail: "du sentier", route: "de l'itinéraire", hut: "du refuge", lift: "de la remontée", run: "de la piste" }[f]; return F ? "à " + d.replace(".", ",") + " " + F : m; }]);
   R.push([/^From the map: (.+)\.$/, function (m, w) { return "D'après la carte : " + tt(w) + "."; }]);
   R.push([/^typical bike speed (\d+) km\/h$/, "vitesse à vélo typique de $1 km/h"]);
   R.push([/^The traces: (.+)$/, "Les traces : $1"]);
@@ -23,11 +22,11 @@
   R.push([/^tracktype=(\w+) \(part soft ground\)$/, "tracktype=$1 (sol mou par endroits)"]);
   R.push([/^tenure status (.+)$/, function (m, s) { return "statut de tenure " + (s === "unknown" ? "inconnu" : s); }]);
   R.push([/^(.+) and the local fire agency$/, "$1 et l'agence locale des feux"]);
-  R.push([/^Logging planned (.+)$/, function (m, y) { return "Coupe prévue " + tt(y); }]);
+  R.push([/^(Logging planned|Logged) April (\d{4}) to March (\d{4})$/, function (m, k, a, b) { return (k === "Logged" ? "Coupé" : "Coupe prévue") + " d'avril " + a + " à mars " + b; }]);
   R.push([/^Ontario MNR (Annual Work Schedule|Annual Report), (.+) Forest(, block (.+))?$/, function (m, k, u, b, id) { return (k === "Annual Report" ? "Rapport annuel" : "Calendrier annuel des travaux") + " du MRN de l'Ontario, forêt " + u + (b ? ", bloc " + id : ""); }]);
   R.push([/^No active fires listed within (\d+) km$/, "Aucun feu actif signalé dans un rayon de $1 km"]);
   R.push([/^Driving directions: (.+)$/, "Pour s'y rendre en auto : $1"]);
-  R.push([/^has a (.+)$/, function (m, l) { return "a : " + l.split(", ").map(tt).join(", "); }]);
+  R.push([/^has a (.+)$/, function (m, l) { var x = l.split(", ").map(tt); return x.join(", ") === l ? m : "a : " + x.join(", "); }]);
   R.push([/^Snow \((\d+) cm or more, estimate\)$/, "Neige ($1 cm ou plus, estimation)"]);
   R.push([/^Quebec: logged (\d{4}) to (\d{4})$/, "Québec : coupé de $1 à $2"]);
   R.push([/^(.+) is in the middle of the map\.$/, "$1 est au centre de la carte."]);
@@ -42,7 +41,6 @@
   R.push([/^Couldn't check this spot \((.+)\)$/, function (m, e) { return "Impossible de vérifier cet endroit (" + tt(e) + ")"; }]);
   R.push([/^No MTB trails are mapped within (\d+) km\. Pick a bigger distance\.$/, "Aucun sentier de vélo de montagne n'est cartographié dans un rayon de $1 km. Choisissez une plus grande distance."]);
   R.push([/^No place called (.+) found in Canada\. Try the nearest town\.$/, "Aucun lieu nommé $1 au Canada. Essayez la ville la plus proche."]);
-  R.push([/^All of (.+)$/, function (m, w) { return tt(w) + " (toute la région)"; }]);
   R.push([/^(\d+) traces by (\d+) (person|different people)$/, function (m, t, r) { return t + " traces par " + r + (r === "1" ? " personne" : " personnes différentes"); }]);
   R.push([/^No trails (.+?) are rated (.+?)( and open to e-bikes)? in OpenStreetMap\. Only trails with a difficulty rating show up here\.$/, function (m, w, l, e) {
     return "Aucun sentier " + tt(w) + " n'a le niveau " + tt(l) + (e ? " et n'est ouvert aux vélos électriques" : "") + " dans OpenStreetMap. Seuls les sentiers avec un niveau de difficulté s'affichent ici."; }]);
@@ -59,10 +57,8 @@
   R.push([new RegExp("^(?:Ride|Tour|Hunt|Fishing trip|Adventure ride|Hike) saved\\. Press Start for the next one\\.$"), function (m) { return rw(m.split(" saved")[0].toLowerCase()).replace(/^./, function (c) { return c.toUpperCase(); }) + " enregistrée. Touchez Commencer pour la prochaine."; }]);
   R.push([new RegExp("^Imported (\\d+) " + RW + "s?\\.$"), function (m, n, w) { return n + " " + RIDEW[w][n === "1" ? 0 : 1] + (n === "1" ? " importée." : " importées."); }]);
   R.push([/^No new (rides|tours|hunts|fishing trips|adventure rides|hikes) imported\.$/, function (m, w) { return "Aucune nouvelle " + RIDEW[w.replace(/s$/, "")][0] + " importée."; }]);
-  R.push([/^Couldn't read (.+)\.$/, "Impossible de lire $1."]);
+  R.push([/^Couldn't read ([^ ,]+\.\w{2,4}(?:, [^ ,]+\.\w{2,4})*)\.$/, "Impossible de lire $1."]);   // the files an import couldn't read
   R.push([/^Height along the ride, from (\d+) to (\d+) m$/, "Altitude le long de la sortie, de $1 à $2 m"]);
-  R.push([/^No GPS position for (\d+) min(?: \((\d+) stretches\))?, likely (with no GPS signal or while the app was closed|while the phone was locked)\.$/, function (m, n, s, w) {
-    return "Aucune position GPS pendant " + n + " min" + (s ? " (" + s + " périodes)" : "") + ", probablement " + (/locked/.test(w) ? "pendant que le téléphone était verrouillé" : "sans signal GPS ou pendant que l'appli était fermée") + "."; }]);
   R.push([/^Weak GPS signal \(±(\d+) m\)\. Waiting for a better fix…$/, "Signal GPS faible (±$1 m). En attente d'une meilleure position…"]);
   R.push([/^Recording · GPS ±(\d+) m$/, "Enregistrement · GPS ±$1 m"]);
   R.push([/^GPS ready \(±(\d+) m\)$/, "GPS prêt (±$1 m)"]);
@@ -71,8 +67,8 @@
   R.push([/^(.+): (\d+) possible new trails?$/, function (m, d, n) { return tt(d) + " : " + n + (n === "1" ? " nouveau sentier possible" : " nouveaux sentiers possibles"); }]);
   R.push([/^Checking ride (\d+) of (\d+) \((.+)\)… (\d+) possible new trails? so far\.$/, function (m, a, b, t, n) { return "Vérification de la sortie " + a + " sur " + b + " (" + t + ")… " + n + (n === "1" ? " nouveau sentier possible" : " nouveaux sentiers possibles") + " jusqu'ici."; }]);
   R.push([/^Moved (\d+) rides? from this device into your account\.$/, function (m, n) { return n + (n === "1" ? " sortie déplacée" : " sorties déplacées") + " de cet appareil vers votre compte."; }]);
+  R.push([/^\(started (.+), ([\d.]+) km so far\) when the page closed\.$/, function (m, t, k) { return "(commencée " + t + ", " + k.replace(".", ",") + " km jusqu'ici) quand la page s'est fermée."; }]);   // after <b>You were recording a ride</b>
   R.push([/^You stopped a ride \((.+), ([\d.]+) km\) but didn't save it yet\.$/, function (m, t, k) { return "Vous avez arrêté une sortie (" + tt(t) + ", " + k.replace(".", ",") + " km) sans l'enregistrer encore."; }]);
-  R.push([/^You were recording a ride \(started (.+), ([\d.]+) km so far\) when the page closed\.$/, function (m, t, k) { return "Vous enregistriez une sortie (commencée " + tt(t) + ", " + k.replace(".", ",") + " km jusqu'ici) quand la page s'est fermée."; }]);
   // account.js
   R.push([/^Almost done: we emailed a code to (.+)\. Type it below \(or tap the link in the email\)\.$/, "Presque fini : nous avons envoyé un code par courriel à $1. Entrez-le ci-dessous (ou touchez le lien dans le courriel)."]);
   R.push([/^We emailed a code to (.+)\. Type it below\. Once you're in, you can set a new password under Account → Settings\.$/, "Nous avons envoyé un code par courriel à $1. Entrez-le ci-dessous. Une fois connecté, vous pourrez choisir un nouveau mot de passe dans Compte → Réglages."]);
@@ -115,7 +111,7 @@
   R.push([/^Following (.+)$/, "Suivi : $1"]);
   R.push([/^The phone stopped the GPS for (\d+) min while the screen was off\. It's back on now\.( Next time tap Pocket instead of locking the phone\.)?$/, function (m, n, p) {
     return "Le téléphone a arrêté le GPS pendant " + n + " min pendant que l'écran était éteint. Il est revenu." + (p ? " La prochaine fois, touchez Poche au lieu de verrouiller le téléphone." : ""); }]);
-  R.push([/^Your ride from (.+) isn't saved yet$/, function (m, d) { return "Votre sortie du " + dt(d).replace(/ at /, " à ") + " n'est pas encore enregistrée"; }]);
+  R.unshift([/^Your ride from (.+) isn't saved yet$/, "Votre sortie ($1) n'est pas encore enregistrée"]);   // before rules.js's general "<day>, <date>" rule
   R.push([/^End of (.+)\.$/, "Fin de $1."]);
   // trip-core.js (trip planners, every sport)
   R.push([/^(\d+) days to go$/, "encore $1 jours"]);
@@ -132,10 +128,11 @@
   R.push([/^Take the (.+) trip off your phone\? The rest of the group keeps it\.$/, "Retirer le voyage $1 de votre téléphone? Le reste du groupe le garde."]);
   R.unshift([/^Delete your trip to (.+)\?$/, "Supprimer votre voyage : $1?"]);   // before rules.js's general "Delete …?"
   // planner.js, rider-trails.js, offline.js, clouds.js, radar.js, friends.js, share.js, strava.js and other shared screens
-  var GATEW = { "mapped as open": "cartographiée ouverte", "probably open": "probablement ouverte", "not known": "inconnue", "open or locked not known": "ouverte ou verrouillée : inconnu" };
+  var GATEW = { "mapped as open": ["cartographiée ouverte", "cartographiées ouvertes"], "probably open": ["probablement ouverte", "probablement ouvertes"], "open or locked not known": ["ouverte ou verrouillée : inconnu", "ouvertes ou verrouillées : inconnu"] };
   R.push([/^(🚧 )?Drives through (a gate|\d+ gates)(.*?) \((.+)\)\. Check (it's|they're) open before you go\.$/, function (m, ic, g, on, why, it) {
-    var w = GATEW[why] || why.replace(/^(\d+) not known if open or locked$/, "$1 : ouverture inconnue");
-    return (ic || "") + "Passe par " + (g === "a gate" ? "une barrière" : g.replace("gates", "barrières")) + on.replace(/^ on /, " sur ") + " (" + w + "). Vérifiez " + (it === "it's" ? "qu'elle est ouverte" : "qu'elles sont ouvertes") + " avant de partir."; }]);
+    var k = g === "a gate" ? 0 : 1, p = /^probably open: (.+)$/.exec(why);
+    var w = p ? GATEW["probably open"][k] + " : " + tt(p[1]) : GATEW[why] ? GATEW[why][k] : why.replace(/^(\d+) not known if open or locked$/, "$1 : ouverture inconnue");
+    return (ic || "") + "Passe par " + (k ? g.replace("gates", "barrières") : "une barrière") + on.replace(/^ on /, " sur ") + " (" + w + "). Vérifiez " + (k ? "qu'elles sont ouvertes" : "qu'elle est ouverte") + " avant de partir."; }]);
   R.push([/^Up to (\d+) trails in one ride\.$/, "Jusqu'à $1 sentiers par sortie."]);
   R.push([/^road ahead (.+), ride from here$/, function (m, s) { return "route devant " + tt(s) + ", roulez à partir d'ici"; }]);
   R.push([/^Saved "(.+)"\. Find it again in Saved\.$/, "« $1 » enregistré. Retrouvez-le dans Enregistrés."]);
@@ -176,7 +173,7 @@
   R.push([/^No trail you haven't ridden within (\d+) km is likely in prime loam now or in the next 3 days\.$/, "Aucun sentier non roulé dans un rayon de $1 km ne sera probablement en loam parfait maintenant ou dans les 3 prochains jours."]);
   R.push([/^(.+) of rain or snow$/, "$1 de pluie ou de neige"]);
   R.push([/^(.+) new snow$/, "$1 de neige fraîche"]);
-  R.push([/^Picture from (.+)$/, function (m, w) { return "Photo du " + dt(w); }]);
+  R.unshift([/^Picture from (.+)$/, function (m, w) { return "Photo : " + dt(w); }]);
   R.push([/^You have build (\d+)\.$/, "Vous avez la version $1."]);
   R.push([/^You're at (.+)$/, "Vous êtes à $1"]);
   R.push([/^(.+) lists this trail(?: \((.+)\))? for (.+), not for bikes\.$/, function (m, s, n, u) { return s + " répertorie ce sentier" + (n ? " (" + n + ")" : "") + " pour " + (u === "other uses" ? "d'autres usages" : tt(u)) + ", pas pour les vélos."; }]);
@@ -211,7 +208,7 @@
   R.push([/^ ?\(under the forecast snow line, about ([\d,]+) m\)$/, "(sous la limite de neige prévue, environ $1 m)"]);
   R.push([/^No rides yet\. Tap a trail on the map and then 🏕 Add to bike trip on its card, or tap Plan a ride to plan a route and add it from there\.$/, "Aucune sortie pour l'instant. Touchez un sentier sur la carte, puis 🏕 Ajouter au voyage vélo sur sa fiche, ou touchez Planifier une sortie pour planifier un trajet et l'ajouter de là."]);
   R.push([/^(\d+) seats? and (\d+) bike spots? for (\d+) (?:people|person)(.*)$/, function (m, s, b, p, r) {
-    return s + (s === "1" ? " place" : " places") + " et " + b + (b === "1" ? " place vélo" : " places vélo") + " pour " + p + (p === "1" ? " personne" : " personnes") + (r ? r.replace(/^: (\d+) more seats? needed/, function (x, n) { return " : il manque " + n + (n === "1" ? " place" : " places"); }).replace(/(\d+) more bike spots? needed/, function (x, n) { return "il manque " + n + (n === "1" ? " place vélo" : " places vélo"); }) : ""); }]);
+    return s + (s === "1" ? " place" : " places") + " et " + b + (b === "1" ? " place vélo" : " places vélo") + " pour " + p + (p === "1" ? " personne" : " personnes") + (r ? r.replace(/^: (\d+) more seats? needed/, function (x, n) { return " : il manque " + n + (n === "1" ? " place" : " places"); }).replace(/^: (\d+) more bike/, " : $1 more bike").replace(/(\d+) more bike spots? needed/, function (x, n) { return "il manque " + n + (n === "1" ? " place vélo" : " places vélo"); }) : ""); }]);
   R.push([/^Bear spray( each)?, where you can reach it on the bike$/, function (m, e) { return "Chasse-ours" + (e ? " (un chacun)" : "") + ", à portée de main sur le vélo"; }]);
   R.push([/^Chain lube( \(wet lube: damp or wet days in the forecast\))? and a rag$/, function (m, w) { return "Lubrifiant à chaîne" + (w ? " (lubrifiant humide : jours humides ou mouillés dans la prévision)" : "") + " et un chiffon"; }]);
   R.push([/^Ride snacks for (\d+) days$/, "Collations de route pour $1 jours"]);
@@ -223,6 +220,6 @@
   R.push([/^(.+) bike lift$/, "Remontée vélo $1"]);
   R.push([/^Lifts mapped for bikes: (.+)$/, "Remontées cartographiées pour les vélos : $1"]);
   R.push([/^(\d+) MTB trails? mapped on the hill$/, function (m, n) { return n + (n === "1" ? " sentier de vélo de montagne cartographié" : " sentiers de vélo de montagne cartographiés") + " sur la montagne"; }]);
-  R.push([/^Unnamed (.+)$/, function (m, k) { return tt(k.replace(/^./, function (c) { return c.toUpperCase(); })) + " sans nom"; }]);
+  R.push([/^Unnamed (.+)$/, function (m, k) { var K = k.replace(/^./, function (c) { return c.toUpperCase(); }), f = tt(K); return f === K ? m : f + " sans nom"; }]);   // a kind with no French stays English
   R.push([/^Alberta Parks trail report, (.+)$/, "Rapport de sentiers d'Alberta Parks, $1"]);
   R.push([/^(.+) \(Metro Vancouver\): e-bikes only on roads and parking lots, or where a posted sign allows them\.$/, "$1 (Metro Vancouver) : vélos électriques seulement sur les routes et les stationnements, ou là où un panneau les permet."]);
