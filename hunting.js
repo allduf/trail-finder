@@ -103,14 +103,19 @@
     protected: "Hunting rules depend on the area's class: some ban it, many allow it in season. Check the province's rules for it.",
     national: "No hunting in national parks (land claim beneficiaries may harvest in some northern parks).",
   };
-  const ruleOf = (x, k) => (x.p && x.p !== "ab" && x.p !== "bc" && RULE_PV[x.k]) || k.rule;
+  const AB_PARK = "Hunting isn't allowed in most of Alberta's provincial parks; the Alberta Guide to Hunting Regulations lists the exceptions (and a firearm discharge permit is needed where it is).";
+  const ruleOf = (x, k) => (x.p && x.p !== "ab" && x.p !== "bc" && RULE_PV[x.k]) || (x.k === "park" && x.p === "ab" ? AB_PARK : k.rule);
   // A spot inside one of these leads its card with it, its rule and its source (alex 2026-11-30: "is it supposed to tell
   // you the reason why"). The highest rank wins: no hunting, then closed or limited, then ask first, then no shooting.
   const STOP_RANK = { national: 6, eco: 6, wilderness: 6, military: 6, qcpark: 6, preserve: 6, refuge: 5, qcclosed: 5, closed: 5, reserve: 4, metis: 4, town: 1 };
+  // Alberta's provincial parks and recreation areas, migratory bird sanctuaries and national wildlife areas lead too
+  // (alex 2026-12-15, "Yes, lead with the rule"): Little Fish Lake Provincial Park showed a green "In season today" and
+  // "Plan a hunting trip here" above a rule saying hunting isn't allowed in most of them (Fable Hunting bug hunt pass 2, M9).
+  const areaRank = (x) => STOP_RANK[x.k] || (x.k === "pra" || (x.k === "park" && x.p === "ab") || x.k === "mbs" || x.k === "nwa" ? 5 : 0);
   const STOP_HEAD = { 6: "No hunting here", 5: "Hunting closed or limited here", 4: "Ask first", 1: "Shooting is often banned here" };
   const stopSrc = (x) => (x.p === "ab" ? "Alberta's open data (parks, reserves, Metis settlements, towns, military land)"
     : !x.p || x.p === "bc" ? (["reserve", "national"].includes(x.k) ? "Canada Lands Survey, via DataBC" : "DataBC (BC's parks, protected areas and town boundaries)")
-    : x.k === "reserve" ? "Canada Lands Survey" : x.k === "national" ? "the Canadian Protected and Conserved Areas Database or the province's data" : "the province's open data");
+    : x.k === "reserve" ? "Canada Lands Survey" : ["national", "mbs", "nwa"].includes(x.k) ? "the Canadian Protected and Conserved Areas Database or the province's data" : "the province's open data");
   const stopHtml = ({ rank, x, k, link, src, upd }) => `<div class="hn-stop" role="note" data-rank="${rank}" style="--c:${k.color}"><b>${STOP_HEAD[rank]}</b><span>${esc(k.label)}</span>${x.n && x.n !== k.label ? `<span>${esc(x.n)}</span>` : ""}
     <p>${esc(ruleOf(x, k))}</p><small><span>Source:</span> <span>${esc(src || stopSrc(x))}</span>${upd ? ` · <span>${esc(upd)}</span>` : ""}</small><small>The outline may be off by a few metres; the regulations and signs on site decide.</small>${link ? `<p>${link.trim()}</p>` : ""}</div>`;
   const BC_REGION_PDF = {
@@ -1681,7 +1686,7 @@ body.sport-hunt .leaflet-container .leaflet-control-attribution:not(.open) { max
     a = at(A(), lat, lon);
     const has = (p) => z.some((u) => u.p === p), bcab = z.some((u) => u.p === "bc" || u.p === "ab");
     // Hunting off or by permission here (national park, ecological reserve, refuge, reserve): nothing on the card invites (H1).
-    const shut = a.some((x) => AREA_KINDS[x.k] && (STOP_RANK[x.k] || 0) >= 4);
+    const shut = a.some((x) => AREA_KINDS[x.k] && areaRank(x) >= 4);
     // No zone at the spot (a national park): Alberta by its own outlines first, the rough border line only after
     // (Jasper is west of that line and read as BC, with a "Crown land (BC)" chip; M14).
     const abHere = has("ab") || (!z.length && (a.some((x) => x.p === "ab") || (inAlberta(lat, lon) && !a.some((x) => !x.p || x.p === "bc"))));
@@ -1736,7 +1741,7 @@ body.sport-hunt .leaflet-container .leaflet-control-attribution:not(.open) { max
       const extra = x.k === "mvpr" ? `${x.t ? esc(x.t) + ": " : ""}${esc(x.d || "")}${x.x ? ` Exempt: ${esc(x.x)}.` : ""}${x.mu ? ` (MU ${esc(x.mu)})` : ""}`
         : x.k === "closed" || (x.k === "refuge" && x.d) ? esc(x.d || "") : x.k === "zec" && x.t ? `Rights: ${esc(/chasse et pêche/i.test(x.t) ? "hunting and fishing" : /^chasse/i.test(x.t) ? "hunting" : x.t)}.` : "";
       rules.push(`<li style="border-color:${k.color}"><b>${esc(k.label)}: ${esc(x.n || "")}</b>${extra ? extra + " " : ""}${esc(ruleOf(x, k))}${link}</li>`);
-      const rank = STOP_RANK[x.k] || 0;
+      const rank = areaRank(x);
       if (rank && (!stop || rank > stop.rank)) stop = { rank, x, k, link, upd: updLine(x.p && x.p !== "ab" ? `areas-${x.p}` : "areas", "Outlines") };
       if (x.k === "green" || x.k === "provforest") continue;
       const say = k.no ? `${x.k === "reserve" || x.k === "metis" ? "Ask first" : "No hunting"}: ${k.label}` : x.k === "town" ? `No shooting: ${x.n || "town"}` : x.k === "mvpr" ? "No motor vehicles"
@@ -2568,7 +2573,7 @@ body.sport-hunt .leaflet-container .leaflet-control-attribution:not(.open) { max
         try { areas = areas || (await load("areas")).areas; } catch { return { unknown: 1 }; }   // not "nothing closed here"
         await loadPv(pvsAt(lat, lon));
         let stop = null;
-        for (const x of at(A(), lat, lon)) { const k = AREA_KINDS[x.k], rank = (k && STOP_RANK[x.k]) || 0; if (rank >= 4 && (!stop || rank > stop.rank)) stop = { rank, x, k }; }
+        for (const x of at(A(), lat, lon)) { const k = AREA_KINDS[x.k], rank = k ? areaRank(x) : 0; if (rank >= 4 && (!stop || rank > stop.rank)) stop = { rank, x, k }; }
         return stop && { head: STOP_HEAD[stop.rank], label: stop.k.label, name: stop.x.n && stop.x.n !== stop.k.label ? stop.x.n : "", rule: ruleOf(stop.x, stop.k), src: stopSrc(stop.x) };
       },
       alarmPlace: () => alarmPlace(), alarmNote: () => `${alarmNote()} ${alarmNext()}`.trim(),
