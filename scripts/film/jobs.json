@@ -1,2 +1,0 @@
-[{ "os": "ios", "name": "advhi-l1", "env": "PART=fly GEO=50.6865,-121.937 FSET=2500 LODS=1 FCF=scripts/film/flycam-adv-hi.json" },
- { "os": "ios", "name": "advhi-l2", "env": "PART=fly GEO=50.6865,-121.937 FSET=3000 LODS=2 FCF=scripts/film/flycam-adv-hi.json" }]
