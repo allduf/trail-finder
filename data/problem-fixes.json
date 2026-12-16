@@ -8,7 +8,7 @@
     { "kind": "error", "match": "Route doubles back \\(Moto route", "pr": 1189, "live": "2026-12-08T04:52:55Z", "what": "Moto Plan a route: no hooks where a route turns round on a road" },
     { "kind": "error", "match": "Crash details: .*8BADF00D.*libsystem_kernel\\.dylib\\+0x65f8 < MapLibre\\+0xe3bd0 < MapLibre\\+0x2d890", "pr": 1318, "ios": 348, "live": "2026-12-14T15:04:38Z", "what": "Leaving the app: the map store no longer holds the app up (iOS closed it)" },
     { "kind": "error", "match": "Crash details: .*8BADF00D.*MapLibre\\+0x2a4e[0-9a-f]{2} < MapLibre\\+0x2a4a18 < MapLibre\\+0x29325c", "pr": 1325, "ios": 358, "android": 434, "live": "2026-12-14T21:44:02Z", "what": "Skiing native 3D: map squares with no photo, and zooming in, no longer freeze the map" },
-    { "kind": "error", "match": "Crash details: .*8BADF00D.*MapLibre\\+0x2a4[de][0-9a-f]{2} < MapLibre\\+0x2a4a18 < MapLibre\\+0x29325c", "pr": 1372, "waiting": true, "what": "Skiing native 3D: a photo missing on our side, and squares fetched ahead, no longer freeze the map" },
+    { "kind": "error", "match": "Crash details: .*8BADF00D.*MapLibre\\+0x2a4[de][0-9a-f]{2} < MapLibre\\+0x2a4a18 < MapLibre\\+0x29325c", "pr": 1372, "ios": 373, "android": 456, "live": "2026-12-16T16:16:29Z", "what": "Skiing native 3D: a photo missing on our side, and squares fetched ahead, no longer freeze the map" },
     { "kind": "crash", "match": "whole app$", "pr": 1177, "live": "2026-12-07T22:38:37Z", "not": true, "what": "Not a crash: the app was swiped away and opened again (no crash report on the phone); no longer counted" }
   ]
 }
