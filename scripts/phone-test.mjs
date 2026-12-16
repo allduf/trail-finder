@@ -9050,6 +9050,35 @@ async function mtbHuntCheck() {
     if (first) throw new Error("the cut-off download still answered (the test didn't cut it off)");
     if (!again) throw new Error(`still nothing after the file came back (${n} download${n === 1 ? "" : "s"})`);
   }, 0);
+  // L11 (MTB bug hunt 2026-12-16): opening a suggested loop wrote over a Pick trails / Tap points plan that wasn't saved,
+  // with no word. It is now kept in Saved first; a loop opened and left as it was isn't added when the next one opens.
+  await step(p, "mtbhunt", "MTB: a plan not saved yet is kept when a loop opens over it", async () => {
+    const r = await page.evaluate(async () => {
+      const mine = [[50.1162, -122.9535], [50.1201, -122.9482], [50.1236, -122.9561]];
+      // a plan changed by hand on an earlier visit (tf:planEdited), not opened since the app started
+      localStorage.setItem("tf:planMode", "tap"); localStorage.setItem("tf:plan", JSON.stringify(mine)); localStorage.setItem("tf:planEdited", "1"); localStorage.setItem("tf:planSaved", "[]");
+      const loop = (n) => ({ id: "zz" + n, name: "Test loop " + n, mode: "tap", how: "pedal", stops: [[50.1, -122.95 - n / 100], [50.105, -122.955 - n / 100]] });
+      window.tfPlan.openRoute(loop(1));
+      const after1 = JSON.parse(localStorage.getItem("tf:planSaved") || "[]");
+      await new Promise((ok) => setTimeout(ok, 1500));
+      window.tfPlan.openRoute(loop(2));
+      const after2 = JSON.parse(localStorage.getItem("tf:planSaved") || "[]");
+      window.tfPlan.close && window.tfPlan.close();
+      localStorage.setItem("tf:planSaved", "[]");
+      const kept = after1.find((e) => e.mode === "tap" && Array.isArray(e.stops) && e.stops.length === 3);
+      if (!kept) return "the plan that wasn't saved was written over by the loop, and isn't in Saved";
+      if (!Array.isArray(kept.box) || kept.box.some((x) => !Number.isFinite(x))) return "the kept plan has no box to bring the map back to it";
+      if (after2.length !== 1) return `opening a second loop added ${after2.length - 1} more to Saved (the first loop wasn't changed)`;
+      return "";
+    });
+    if (r) throw new Error(r);
+  }, 300);
+  // L15: the trail photo's caption was asked in the browser's own pop-up box, not in the app's look.
+  await step(p, "mtbhunt", "MTB: a trail photo's caption is asked in the card, not a browser box", async () => {
+    const src = await page.evaluate(() => fetch("trail-photos.js").then((r) => r.text()));
+    if (/\bprompt\s*\(/.test(src)) throw new Error("trail-photos.js still asks with prompt()");
+    if (!/tp-cap/.test(src)) throw new Error("no caption field in the card");
+  }, 0);
   await p.ctx.close();
 }
 
