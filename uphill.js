@@ -307,7 +307,7 @@ dialog.uh-dlg .uh-none { margin: 6px 0 0; font-size: .8rem; color: var(--muted);
       // close area"). Both ways, never one-way diagonal stripes: those mean an avalanche problem aspect in Skiing. Drawn as
       // plain lines, so web 3D and native 3D copy them as they are.
       if (perm) for (const seg of x._hatch || (x._hatch = hatch(polys(x.g), HATCH_M)))
-        layer.addLayer(L.polyline(seg, { renderer: areaR, color: c, weight: 1.6, opacity: 0.85, interactive: false }));
+        layer.addLayer(L.polyline(seg, { renderer: areaR, color: c, weight: 1.6, opacity: 0.85, interactive: false, closure: true }));   // (moves with its area: area-order.js)
     }
   }
   // Crosshatch inside an area: lines every m metres at +45° and -45°, cut to the area (holes left out). polysLL: Leaflet

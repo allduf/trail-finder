@@ -2795,8 +2795,10 @@ html body #fishPane #fsToday #fsNow:not([hidden])::before { content: none; }
   function fillsAndNames() {
     const fills = [], names = [];
     if (isFish()) {
-      [zoneLayer, boatLayer].forEach((g) => g.eachLayer((l) => fills.push({ type: "Feature", properties: { c: l.options.fillColor, o: Math.min(0.35, l.options.fillOpacity * 1.6) },
-        geometry: { type: "MultiPolygon", coordinates: ((r) => (Array.isArray(r[0]) ? r : [r]))(l.getLatLngs()).filter((r) => r.length > 2).map((r) => [[...r, r[0]].map((q) => [q.lng, q.lat])]) } })));
+      // No-fishing reserves (closure) last, over the boating zones and the rest (alex 2026-12-16: a closure is never covered).
+      const ls = []; [zoneLayer, boatLayer].forEach((g) => g.eachLayer((l) => ls.push(l)));
+      ls.sort((a, b) => !!a.options.closure - !!b.options.closure).forEach((l) => fills.push({ type: "Feature", properties: { c: l.options.fillColor, o: Math.min(0.35, l.options.fillOpacity * 1.6) },
+        geometry: { type: "MultiPolygon", coordinates: ((r) => (Array.isArray(r[0]) ? r : [r]))(l.getLatLngs()).filter((r) => r.length > 2).map((r) => [[...r, r[0]].map((q) => [q.lng, q.lat])]) } }));
       [labelLayer, boatLabels].forEach((g) => g.eachLayer((m) => { const sp = m.options.icon.options.html.match(/--c:([^"]+)">([^<]*)</); if (sp) names.push({ type: "Feature", properties: { c: sp[1], t: sp[2].replace(/&amp;/g, "&") }, geometry: { type: "Point", coordinates: [m.getLatLng().lng, m.getLatLng().lat] } }); }));
     }
     return { fills, names };
