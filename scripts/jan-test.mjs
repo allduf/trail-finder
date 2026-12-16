@@ -42,6 +42,10 @@ ok(swapped.problems.every((p) => p.likelihood === "possible"), "likelihood with 
 const inRing = (lat, lon, pts) => { let c = false; for (let i = 0, j = pts.length - 1; i < pts.length; j = i++) { const [yi, xi] = pts[i], [yj, xj] = pts[j]; if ((yi > lat) !== (yj > lat) && lon < ((xj - xi) * (lat - yi)) / (yj - yi) + xi) c = !c; } return c; };
 const sw = JAN_AREAS.find((a) => a[0] === 6)[2];
 for (const [n, la, lo] of [["Kiroro", 43.08, 140.985], ["Mt Yoichi", 43.08, 141.02], ["Niseko Annupuri", 42.86, 140.66], ["Rusutsu", 42.75, 140.89]]) ok(inRing(la, lo, sw), `${n} inside SW Hokkaido`);
+// Central Hokkaido is Mt. Tokachi only (alex's trip, 2026-12-16): Asahidake, Kurodake and Furano resort got its rating before.
+const ch = JAN_AREAS.find((a) => a[0] === 7)[2];
+for (const [n, la, lo] of [["Tokachidake", 43.418, 142.686], ["Sandan-yama", 43.39, 142.63], ["Kamihoro", 43.43, 142.68]]) ok(inRing(la, lo, ch), `${n} inside Central Hokkaido (Mt. Tokachi)`);
+for (const [n, la, lo] of [["Asahidake", 43.66, 142.85], ["Kurodake", 43.70, 142.92], ["Furano resort", 43.333, 142.33]]) ok(!JAN_AREAS.some((a) => inRing(la, lo, a[2])), `${n} outside every area (the bulletin is for Mt. Tokachi)`);
 for (const [n, la, lo] of [["Sapporo", 43.06, 141.35], ["Sapporo Kokusai", 43.075, 141.095], ["Asarigawa", 43.15, 141.07], ["Otaru Tenguyama", 43.185, 140.98]]) ok(!JAN_AREAS.some((a) => inRing(la, lo, a[2])), `${n} outside every area (the bulletin doesn't name it)`);
 
 const n = parsePost(JSON.parse(F("niseko-115.json"))[0], Date.parse("2026-03-31T12:00:00Z"));
@@ -104,6 +108,40 @@ ok(parsePost({ ...JSON.parse(F("niseko-115.json"))[0], title: { rendered: "Seaso
   ok(P && !P(two).towns["0140000"].length, "a newer report's lift wins over an older issue");
   let threw = false; try { P([]); } catch { threw = true; }
   ok(threw, "an empty file is refused (the saved copy stays)");
+}
+
+// Snow depth file (Japan report E1, 2026-12-16): snow is only in JMA's on-the-hour AMeDAS file, so the layer was empty
+// 50 minutes of every hour when it read the newest 10-minute one.
+{
+  const w = {};
+  try { new Function("window", "document", readFileSync(new URL("../japan-snow.js", import.meta.url), "utf8"))(w, {}); } catch {}
+  const S = w.tfJpSnowFile;
+  ok(S && S("2026-12-16T05:10:00+09:00").name === "20261216050000", `10 past -> on-the-hour file: ${S && JSON.stringify(S("2026-12-16T05:10:00+09:00"))}`);
+  ok(S && S("2026-12-16T05:00:00+09:00").name === "20261216050000", "on the hour stays");
+  ok(S && S("2026-12-17T00:50:00+09:00").name === "20261217000000" && S("2026-12-17T00:50:00+09:00").at === "2026-12-16T15:00:00.000Z", "Japan midnight, time shown is the file's");
+  ok(S && S("") === null, "no time, no file");
+}
+
+// Volcano level on hut and tour cards (Japan report E4, 2026-12-16: Tokachidake's Level 2 showed on the spot and avalanche
+// cards only, not on the huts and tours beside the crater; seen working in a browser on Kamihorokamettoku Refuge Hut).
+{
+  const W = readFileSync(new URL("../winter.js", import.meta.url), "utf8"), J = readFileSync(new URL("../japan-snow.js", import.meta.url), "utf8");
+  ok(/volcano: volcNear/.test(J), "tfJpAlerts.volcano exists");
+  ok(/\$\{closeLead\(r\)\}\s*\$\{jpVolc\(pt\[0\], pt\[1\]\)\}/.test(W), "route card leads with the volcano level");
+  ok(/\$\{isRoute \? "" : jpVolc\(pt\[0\], pt\[1\]\)\}/.test(W), "hut card shows it once (not twice on a route)");
+  ok(/querySelectorAll\("\[data-jp-volc\]"\)/.test(W), "cards refill when JMA answers");
+}
+
+// Each Japan ski spot card names a bulletin only where a JAN ring paints one (Japan report E5, 2026-12-16: Kiroro's card said
+// "no bulletin" while its avalanche card showed SW Hokkaido's; Asahidake's named Central Hokkaido, which is Mt. Tokachi only).
+{
+  const SA = JSON.parse(readFileSync(new URL("../data/ski-areas.json", import.meta.url), "utf8"));
+  for (const a of SA.areas.filter((x) => /^jp-/.test(x.id))) {
+    const inside = JAN_AREAS.some((r) => inRing(a.lat, a.lon, r[2]));
+    ok(inside === (a.forecast === "jan" || a.forecast === "niseko"), `${a.id}: card says ${a.forecast}, ${inside ? "inside" : "outside"} a JAN area`);
+  }
+  // The Ski sheet's fine print names JAN in Japan, not Avalanche Canada (Japan report E3).
+  ok(/fineJp = `[^`]*Japan Avalanche Network/.test(readFileSync(new URL("../winter.js", import.meta.url), "utf8")), "fine print names JAN in Japan");
 }
 
 // JMA's town of a camper stop (japan-snow.js tfJpInShape + data/jma-towns.json; Japan report B7, 2026-12-15: warnings

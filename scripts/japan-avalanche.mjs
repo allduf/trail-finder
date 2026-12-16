@@ -17,7 +17,9 @@ export const JAN_AREAS = [
   [3, "Myoko (Japan)", [[37.03, 137.98], [37.03, 138.35], [36.76, 138.35], [36.76, 137.98]]],
   [4, "Kagura Tanigawa Hotaka (Japan)", [[37.00, 138.62], [37.00, 139.20], [36.68, 139.20], [36.68, 138.62]]],
   [1, "Tateyama (Japan)", [[36.68, 137.50], [36.68, 137.70], [36.45, 137.70], [36.45, 137.50]]],
-  [7, "Central Hokkaido (Japan)", [[43.82, 142.30], [43.82, 143.05], [43.22, 143.05], [43.22, 142.30]]],
+  // Central Hokkaido: JAN's bulletin is "for Mt. Tokachi in the Daisetsuzan Range" (2026-12-15, observed at Tokachidake
+  // Onsen). Until 2026-12-16 the ring also took in Asahidake, Kurodake and Furano resort, which got a rating it doesn't give.
+  [7, "Central Hokkaido: Mt. Tokachi (Japan)", [[43.52, 142.55], [43.52, 142.80], [43.30, 142.80], [43.30, 142.55]]],
   // SW Hokkaido: JAN's bulletin names the Niseko, Shiribetsu (Rusutsu) and Yoichi (Kiroro, Mt Yoichi) areas; the ring
   // stopped at 43.00 N until 2026-12-10, leaving Kiroro (43.08 N) without the rating its bulletin gives.
   [6, "SW Hokkaido (Japan)", [[43.15, 140.40], [43.15, 141.04], [42.68, 141.04], [42.68, 140.40]]],
