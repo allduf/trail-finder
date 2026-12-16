@@ -9104,6 +9104,16 @@ async function mtbHuntCheck() {
       await page.evaluate(() => { const b = document.getElementById("detailBack"); if (b) b.click(); });
     }
   }, 300);
+  // M16 (2026-12-16, found by the CVCS ratings thread): Autobahn on Mount Swansea, Invermere, listed 8 Kootenay
+  // National Park closures: the spot is 17 km from the park's middle (within 20 km) but outside the park's outline.
+  await step(p, "mtbhunt", "MTB: a trail outside a national park doesn't list the park's closures", async () => {
+    const r = await page.evaluate(async () => {
+      await window.tfClosures.load().catch(() => {});
+      return { swansea: window.tfClosures.parkAt([50.497, -115.995]), inside: window.tfClosures.parkAt([50.90, -116.05]), radium: window.tfClosures.parkAt([50.62, -116.07]) };
+    });
+    if (r.swansea) throw new Error(`Mount Swansea (Invermere) reads as in ${r.swansea}`);
+    if (r.inside !== "Kootenay National Park") throw new Error(`a spot inside Kootenay National Park reads ${r.inside || "no park"}`);
+  }, 0);
   // L15: the trail photo's caption was asked in the browser's own pop-up box, not in the app's look.
   await step(p, "mtbhunt", "MTB: a trail photo's caption is asked in the card, not a browser box", async () => {
     const src = await page.evaluate(() => fetch("trail-photos.js").then((r) => r.text()));
