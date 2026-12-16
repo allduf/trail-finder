@@ -9073,6 +9073,37 @@ async function mtbHuntCheck() {
     });
     if (r) throw new Error(r);
   }, 300);
+  // Q1 (alex 2026-12-16, "Yes, as in the picture"): the trail card showed the loam number in its top row, in a big Loam
+  // box and in Today's line, and length, climb and descent in the top row and again in Elevation. The top row keeps them.
+  await step(p, "mtbhunt", "MTB: the trail card shows loam, length and climb once", async () => {
+    const WAY = /api\.openstreetmap\.org\/api\/0\.6\/way\/\d+\/full\.json/, OM = /api\.open-meteo\.com\/v1\/forecast/, EL = /api\.open-meteo\.com\/v1\/elevation/;
+    const json = (r, body) => r.fulfill({ contentType: "application/json", headers: { "access-control-allow-origin": "*" }, body: JSON.stringify(body) });
+    await page.route(WAY, (r) => {
+      const nodes = Array.from({ length: 20 }, (_, i) => ({ type: "node", id: i + 1, lat: 50.1 + i * 0.0008, lon: -122.95 }));
+      return json(r, { elements: [...nodes, { type: "way", id: 990000002, nodes: nodes.map((n) => n.id), tags: { highway: "path", name: "Test Once", mtb: "designated" } }] });
+    });
+    await page.route(EL, (r) => { const k = (new URL(r.request().url()).searchParams.get("latitude") || "").split(",").length; return json(r, { elevation: Array.from({ length: k }, (_, i) => 1000 - i * 3) }); });
+    await page.route(OM, (r) => {
+      const d0 = Date.now() - 2 * 864e5, days = Array.from({ length: 7 }, (_, i) => new Date(d0 + i * 864e5).toISOString().slice(0, 10)), hrs = days.flatMap((d) => Array.from({ length: 24 }, (_, h) => `${d}T${String(h).padStart(2, "0")}:00`));
+      const n = (k, v) => Array(k).fill(v), H = hrs.length, k = (new URL(r.request().url()).searchParams.get("latitude") || "").split(",").length;
+      const one = { latitude: 50.1, longitude: -122.95, elevation: 900, utc_offset_seconds: -28800, timezone: "America/Vancouver",
+        current: { time: hrs[58], temperature_2m: 8, apparent_temperature: 7, precipitation: 0, weather_code: 3, wind_speed_10m: 5, wind_gusts_10m: 10, is_day: 1 },
+        daily: { time: days, weather_code: n(7, 3), temperature_2m_max: n(7, 10), temperature_2m_min: n(7, 3), precipitation_sum: n(7, 1), precipitation_probability_max: n(7, 40) },
+        hourly: { time: hrs, temperature_2m: n(H, 8), precipitation: n(H, 0), soil_moisture_0_to_1cm: n(H, 0.3), soil_moisture_1_to_3cm: n(H, 0.3), soil_moisture_3_to_9cm: n(H, 0.3), soil_moisture_0_to_10cm: n(H, 0.3), soil_temperature_0cm: n(H, 6), soil_temperature_6cm: n(H, 6), snow_depth: n(H, 0), snowfall: n(H, 0) } };
+      return json(r, k > 1 ? Array(k).fill(one) : one);
+    });
+    try {
+      await page.evaluate(() => window.tfOpenWay(990000002, window.L.latLng(50.105, -122.95)));
+      await page.waitForFunction(() => { const w = document.getElementById("wx"), e = document.getElementById("elev"); return w && w.querySelector(".wx-now") && e && e.querySelector(".estats"); }, null, { timeout: 20000 });
+      const r = await page.evaluate(() => ({ box: [...document.querySelectorAll("#wx .wx-now > div")].map((d) => d.textContent), el: document.querySelector("#elev .estats").textContent, top: !!document.getElementById("fLoam") }));
+      if (!r.top) throw new Error("the card's top row isn't there");
+      if (r.box.some((t) => /Loam moisture index/.test(t))) throw new Error("the Loam box still shows the number the top row has");
+      if (/Length|Climb|Descent/.test(r.el)) throw new Error(`Elevation repeats the top row: ${r.el.replace(/\s+/g, " ").trim()}`);
+    } finally {
+      await page.unroute(WAY); await page.unroute(OM); await page.unroute(EL);
+      await page.evaluate(() => { const b = document.getElementById("detailBack"); if (b) b.click(); });
+    }
+  }, 300);
   // L15: the trail photo's caption was asked in the browser's own pop-up box, not in the app's look.
   await step(p, "mtbhunt", "MTB: a trail photo's caption is asked in the card, not a browser box", async () => {
     const src = await page.evaluate(() => fetch("trail-photos.js").then((r) => r.text()));
