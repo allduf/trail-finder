@@ -319,6 +319,7 @@ dialog.jps-dlg a { color: var(--accent); font-weight: 600; }`;
   window.dispatchEvent(new CustomEvent("tf:jp-alerts"));
 
   map.on("moveend zoomend", sync);
+  window.addEventListener("tf:seen", sync);   // the 3D map moved by itself (a tilt, a flight): stations on the far ground (map3d.js)
   new MutationObserver(sync).observe(document.body, { attributes: true, attributeFilter: ["class"] });
   setInterval(() => { if (map.hasLayer(layer)) load().then(draw); }, 10 * 60e3);
   sync();

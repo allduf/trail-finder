@@ -69,9 +69,11 @@ dialog.cv-dlg .cv-small { font-size: .78rem; color: var(--muted); }
     if (!shownZone()) return;
     loadIdx().then((d) => {
       if (!d) return;
-      const b = map.getBounds().pad(0.3);
+      // (and the tiles under the far ground a tilted 3D map shows: a corner or the middle of the tile in view)
+      const b = map.getBounds().pad(0.3), seen = window.tfSeen ? window.tfSeen(0.3) : b;
+      const far = (x) => [[x[0], x[1]], [x[0], x[3]], [x[2], x[1]], [x[2], x[3]], [(x[0] + x[2]) / 2, (x[1] + x[3]) / 2]].some((pt) => seen.contains(pt));
       for (const [k, t] of Object.entries(d.tiles || {})) {
-        if (got.has(k) || !b.intersects(L.latLngBounds([t.box[0], t.box[1]], [t.box[2], t.box[3]]))) continue;
+        if (got.has(k) || !(b.intersects(L.latLngBounds([t.box[0], t.box[1]], [t.box[2], t.box[3]])) || far(t.box))) continue;
         got.set(k, fetch(`jp/c/${k}.json`, { cache: "no-cache" }).then((r) => { if (!r.ok) throw new Error(r.status); return r.json(); }).then((t2) => {
           points.push(...(t2.points || []));
           for (const c of t2.closed || []) { c.ll = []; for (let i = 0; i < c.g.length; i += 2) c.ll.push([c.g[i], c.g[i + 1]]); closed.push(c); }
@@ -137,6 +139,7 @@ dialog.cv-dlg .cv-small { font-size: .78rem; color: var(--muted); }
     if (want) loadView();
   }
   map.on("moveend", sync);
+  window.addEventListener("tf:seen", sync);   // the 3D map moved by itself (a tilt, a flight): stops on the far ground (map3d.js)
 
   // ---------- the stop's box ----------
   const dlg = document.createElement("dialog");

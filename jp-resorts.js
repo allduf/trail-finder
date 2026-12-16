@@ -149,10 +149,14 @@ dialog.jr-dlg .jr-foot { margin: 6px 0 0; font-size: .8rem; color: var(--muted);
       p.s.classList.toggle("jr-crowd", hit);
       if (!hit) kept.push(p);
     }
+    // Native 3D sends its pins again now the hidden ones are marked (a class change fires no layeradd: it could have sent
+    // them all just before this frame, as stacked dark squares; Japan report N1).
+    window.dispatchEvent(new Event("tf:sc-declutter"));
   }
   let drawT = 0;
   const later = () => { clearTimeout(drawT); drawT = setTimeout(() => { build(); draw(); }, 60); };
   map.on("moveend zoomend", later);
+  window.addEventListener("tf:seen", later);   // the 3D map moved by itself (a tilt, a flight): chips on the far ground (map3d.js)
   window.addEventListener("tf:jp-lifts", later);
   window.addEventListener("tf:sport", later);
   // Skiing's files often load after the 3D map was built: draw on that one too.

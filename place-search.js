@@ -110,12 +110,17 @@ ul.ps-hits:empty { display: none; }
     if (!q) return Promise.resolve([]);
     const gps = parseGps(q);
     if (gps) return Promise.resolve([{ name: `${gps[0].toFixed(5)}, ${gps[1].toFixed(5)}`, sub: "GPS point", ic: "📍", lat: gps[0], lon: gps[1], bb: null }]);
-    const k = q.toLowerCase();
-    if (cache.has(k)) return cache.get(k);
     const c = map.getCenter(), b = map.getBounds().pad(1);
+    // The map's own country first (Canada; Japan while the map is in Japan, Japan report N7, 2026-12-16: "Niseko"
+    // searched from Hokkaido listed Canadian places first). Cached per country, so a search kept from Canada isn't
+    // reused in Japan.
+    const inJp = (la, lo) => la > 24 && la < 46.5 && lo > 122 && lo < 146.5, mapJp = inJp(c.lat, c.lng);
+    const home = (x) => +(mapJp ? inJp(x.lat, x.lon) : !!x.ca);
+    const k = (mapJp ? "jp:" : "") + q.toLowerCase();
+    if (cache.has(k)) return cache.get(k);
     const p = (async () => {
       let hits = await nominatim(q, b).catch(() => null);
-      if (!hits || !hits.some((h) => h.ca)) {
+      if (!hits || !hits.some((h) => home(h))) {
         const more = await photon(q, c).catch(() => null);
         if (!hits && !more) throw new Error("offline");
         hits = [...(hits || []), ...(more || [])];
@@ -123,15 +128,12 @@ ul.ps-hits:empty { display: none; }
       const kept = [];
       // Places taken off by hand (hidden-places.js: Tom's Hut) aren't found either.
       if (window.tfHiddenPlace) hits = hits.filter((h) => !window.tfHiddenPlace(h));
-      const inJp = (la, lo) => la > 24 && la < 46.5 && lo > 122 && lo < 146.5, mapJp = inJp(c.lat, c.lng);
-      const home = (x) => +(mapJp ? inJp(x.lat, x.lon) : !!x.ca);
       return hits.map((h, i) => {
         const far = Math.hypot(h.lat - c.lat, (h.lon - c.lng) * Math.cos((c.lat * Math.PI) / 180));
         const where = h.where.filter((x) => x && x !== h.name).slice(-2);
         return { name: h.name, sub: [h.kind[0], ...where].join(" · "), kind: h.kind[0], ic: h.kind[1], lat: h.lat, lon: h.lon, bb: h.bb, ca: h.ca, far, i };
       })
-        // The map's own country first (Canada; Japan while the map is in Japan, Japan report N7, 2026-12-16: "Niseko" searched
-        // from Hokkaido listed Canadian places first); then the service's own order, except that a place much closer to the
+        // The map's own country first (home, above); then the service's own order, except that a place much closer to the
         // map goes up.
         .sort((x, y) => (home(y) - home(x)) || (x.far < y.far / 4 && x.far < 3 ? -1 : y.far < x.far / 4 && y.far < 3 ? 1 : x.i - y.i))
         // The same name and kind close together once (a range is often mapped as several peaks, "Monts Chic-Chocs").
