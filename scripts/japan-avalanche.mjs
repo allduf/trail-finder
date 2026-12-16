@@ -19,7 +19,8 @@ export const JAN_AREAS = [
   [1, "Tateyama (Japan)", [[36.68, 137.50], [36.68, 137.70], [36.45, 137.70], [36.45, 137.50]]],
   // Central Hokkaido: JAN's bulletin is "for Mt. Tokachi in the Daisetsuzan Range" (2026-12-15, observed at Tokachidake
   // Onsen). Until 2026-12-16 the ring also took in Asahidake, Kurodake and Furano resort, which got a rating it doesn't give.
-  [7, "Central Hokkaido: Mt. Tokachi (Japan)", [[43.52, 142.55], [43.52, 142.80], [43.30, 142.80], [43.30, 142.55]]],
+  // The name stays JAN's own list text: buildJapanAvalanche keeps a bulletin only when the two match (jan-test checks it).
+  [7, "Central Hokkaido (Japan)", [[43.52, 142.55], [43.52, 142.80], [43.30, 142.80], [43.30, 142.55]]],
   // SW Hokkaido: JAN's bulletin names the Niseko, Shiribetsu (Rusutsu) and Yoichi (Kiroro, Mt Yoichi) areas; the ring
   // stopped at 43.00 N until 2026-12-10, leaving Kiroro (43.08 N) without the rating its bulletin gives.
   [6, "SW Hokkaido (Japan)", [[43.15, 140.40], [43.15, 141.04], [42.68, 141.04], [42.68, 140.40]]],

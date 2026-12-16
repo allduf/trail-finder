@@ -42,6 +42,15 @@ ok(swapped.problems.every((p) => p.likelihood === "possible"), "likelihood with 
 const inRing = (lat, lon, pts) => { let c = false; for (let i = 0, j = pts.length - 1; i < pts.length; j = i++) { const [yi, xi] = pts[i], [yj, xj] = pts[j]; if ((yi > lat) !== (yj > lat) && lon < ((xj - xi) * (lat - yi)) / (yj - yi) + xi) c = !c; } return c; };
 const sw = JAN_AREAS.find((a) => a[0] === 6)[2];
 for (const [n, la, lo] of [["Kiroro", 43.08, 140.985], ["Mt Yoichi", 43.08, 141.02], ["Niseko Annupuri", 42.86, 140.66], ["Rusutsu", 42.75, 140.89]]) ok(inRing(la, lo, sw), `${n} inside SW Hokkaido`);
+// Each area's name matches JAN's own list text, or the build drops its bulletin (code review of the ring fix, 2026-12-16:
+// renaming area 7 "Central Hokkaido: Mt. Tokachi" would have left Tokachidake with no rating). list-7 saved 2026-12-16.
+{
+  const norm = (x) => String(x || "").toLowerCase().replace(/\(japan\)|[^a-z]/g, "");
+  for (const [aid, file] of [[6, "list-6.html"], [7, "list-7.html"]]) {
+    const row = parseList(F(file)), a = JAN_AREAS.find((x) => x[0] === aid);
+    ok(row && norm(row.area) === norm(a[1]), `area ${aid} name "${a[1]}" matches JAN's list "${row && row.area}"`);
+  }
+}
 // Central Hokkaido is Mt. Tokachi only (alex's trip, 2026-12-16): Asahidake, Kurodake and Furano resort got its rating before.
 const ch = JAN_AREAS.find((a) => a[0] === 7)[2];
 for (const [n, la, lo] of [["Tokachidake", 43.418, 142.686], ["Sandan-yama", 43.39, 142.63], ["Kamihoro", 43.43, 142.68]]) ok(inRing(la, lo, ch), `${n} inside Central Hokkaido (Mt. Tokachi)`);
