@@ -150,9 +150,7 @@
     if (!want()) { if (map.hasLayer(layer)) map.removeLayer(layer); if (made.size) clear(); keyCheck(); return; }
     loadIndex().then(() => {
       if (seq !== drawSeq || !want()) return;
-      // (and all the ground a tilted 3D map shows, as sled-zones.js: index.html tfSeenOf)
-      const v0 = map.getBounds().pad(0.2), s = (window.tf3dSeen && window.tf3dSeen()) || (window.tfNativeSeen && window.tfNativeSeen());
-      const v = s && s.bounds ? L.latLngBounds(v0.getSouthWest(), v0.getNorthEast()).extend(s.bounds) : v0;
+      const v = map.getBounds().pad(0.2);
       const ks = keysIn(v.getSouth(), v.getWest(), v.getNorth(), v.getEast());
       const missing = ks.filter((k) => !Array.isArray(sqs.get(k)));
       // Squares still coming are drawn when they're in; one that failed is asked once more on the next move, not in a loop.

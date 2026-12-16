@@ -108,12 +108,6 @@
   let picked = "", made = new Map(), madeFor = "";   // id -> its layers; madeFor: the season the styles were made for
   const boxIn = (b, v) => b[0] <= v.getNorth() && b[2] >= v.getSouth() && b[1] <= v.getEast() && b[3] >= v.getWest();
   const boxMeet = (a, b) => a[0] <= b[2] && a[2] >= b[0] && a[1] <= b[3] && a[3] >= b[1];
-  // The flat map's box and, while a 3D map is on screen, all the ground it shows (tilted, far past the flat map: index.html
-  // tfSeenOf), so the 3D maps get every area in their view.
-  const viewBox = (pad) => {
-    const v = map.getBounds().pad(pad), s = (window.tf3dSeen && window.tf3dSeen()) || (window.tfNativeSeen && window.tfNativeSeen());
-    return s && s.bounds ? L.latLngBounds(v.getSouthWest(), v.getNorthEast()).extend(s.bounds) : v;
-  };
   const tap = (e) => { if (planning()) return; L.DomEvent.stopPropagation(e); openBox(e.latlng.lat, e.latlng.lng); };
   const wsStyle = (sel) => ({ color: sel ? "#ffe14d" : C.ws, weight: sel ? 3 : 1.6 });
   const clStyle = (sel, now, part) => ({ color: sel ? "#ffe14d" : part ? C.part : now ? C.closed : C.off, weight: sel ? 3 : 2.2 });
@@ -148,7 +142,7 @@
     if (!want) { if (map.hasLayer(layer)) map.removeLayer(layer); clear(); return; }
     if (!data) { load(); return; }
     if (!map.hasLayer(layer)) layer.addTo(map);
-    const v = viewBox(0.3), now = inEffect(), season = `${now}${mmdd()}`;
+    const v = map.getBounds().pad(0.3), now = inEffect(), season = `${now}${mmdd()}`;
     if (madeFor !== season) { clear(); madeFor = season; }
     const keep = new Set();
     // Watersheds first, then parks, then closures: a closure's red is never under a watershed's or a park's colour (alex
@@ -158,7 +152,9 @@
     // A watershed or park is never drawn without the closures it overlaps (the film thread 2026-12-16: in a tilted 3D
     // fly-over the Brew watershed came into view before the Mount Brew closure and showed alone over closed ground).
     const wsIn = (data.ws || []).filter((x) => boxIn(x.b, v)), pkIn = pk().filter((x) => boxIn(x.b, v)), soft = wsIn.concat(pkIn);
-    const clIn = (list) => list.filter((x) => boxIn(x.b, v) || soft.some((y) => boxMeet(x.b, y.b)));
+    // (only within the ground the 3D maps copy, 2 screens each way: native-map.js, map3d.js on phones)
+    const v2 = map.getBounds().pad(2);
+    const clIn = (list) => list.filter((x) => boxIn(x.b, v) || (boxIn(x.b, v2) && soft.some((y) => boxMeet(x.b, y.b))));
     for (const [list, ws, park] of [[wsIn, true], [pkIn, false, true], [clIn(data.mv || []), false], [clIn(data.closed || []), false]]) for (const x of list) {
       keep.add(x.id);
       if (!made.has(x.id)) { const ls = make(x, ws, now, park); ls.forEach((l) => layer.addLayer(l)); made.set(x.id, { ls, ws, sel: false }); }
