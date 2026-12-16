@@ -365,7 +365,7 @@ dialog.sz-dlg blockquote.sz-q { margin: 4px 0 8px; padding: 6px 10px; border-lef
         const el = document.createElement("p");
         el.id = "szLead"; el.className = "sk-wbst sz-lead"; el.setAttribute("role", "note");
         el.dataset.miss = "not checked"; el.innerHTML = `<span>Closures not checked</span><small class="sk-note"><span>${esc(FAIL)}</span></small>`;
-        tag.after(el);
+        ($("sbTrail") || tag).after(el);
         return;
       }
       let z = zonesOn(r.lines);
@@ -379,14 +379,14 @@ dialog.sz-dlg blockquote.sz-q { margin: 4px 0 8px; padding: 6px 10px; border-lef
         const el = document.createElement("p");
         el.id = "szLead"; el.className = "sk-wbst sz-lead"; el.setAttribute("role", "note");
         el.dataset.miss = "not checked"; el.innerHTML = `<span>Parks not checked</span><small class="sk-note">${pkMiss}</small>`;
-        tag.after(el);
+        ($("sbTrail") || tag).after(el);
         return;
       }
       if (!z.length && pz.length) {
         const el = document.createElement("p");
         el.id = "szLead"; el.className = "sk-wbst sz-park sz-lead"; el.setAttribute("role", "note");
         el.innerHTML = `<span>Goes into a park</span> <b>${esc(pz.map((x) => x.n).join(", "))}</b><small class="sk-note">${pkNote}</small>`;
-        tag.after(el);
+        ($("sbTrail") || tag).after(el);
         return;
       }
       if (!z.length) return;
@@ -398,7 +398,7 @@ dialog.sz-dlg blockquote.sz-q { margin: 4px 0 8px; padding: 6px 10px; border-lef
       el.id = "szLead"; el.className = "sk-wbst closed sz-lead"; el.setAttribute("role", "note");
       el.innerHTML = `<span>${today ? "Goes into a no-snowmobile zone" : "Goes into a no-snowmobile zone (not in effect today)"}</span> <b>${esc(z.map((x) => x.n).join(", "))}</b><small class="sk-note">${s2s.length ? ` <span>${esc(ORDER.rule)}</span> <span>Source: ${esc(ORDER.name)}.</span> ${linkA(ORDER.url, "The order")}` : ""}${mv.length ? ` <span>Source: ${esc(REG_NAME)}.</span> ${linkA(REG, "The regulation")}` : ""}${pz.length ? ` <span>Also goes into a park:</span> <b>${esc(pz.map((x) => x.n).join(", "))}</b>${pkNote}` : ""}${pkMiss}</small>`;
       if (pkMiss) el.dataset.miss = "not checked";
-      tag.after(el);
+      ($("sbTrail") || tag).after(el);
     });
   }
 

@@ -3164,6 +3164,7 @@ body:not(.sport-ski) details.legend.sk-key { display: none !important; }
         <div class="sk-rc-tag" id="skRcTag">${[esc(kindLabel(r, t)), diffPill(r.diff)].filter(Boolean).join(" · ")}</div>
         ${r.wb ? `<p class="sk-wbst" id="skWbSt"><span>Whistler Blackcomb's status today</span> <b>…</b></p>` : ""}
         ${closeLead(r)}
+        ${club ? clubLead(club.c) : ""}
         ${place && place.lns && place.lns.length > 1 ? `<p class="sk-hint sk-lines">One of ${place.lns.length} lines with this name here: this card is for the one you picked.</p>` : ""}
         ${isUphill(r) ? `<p class="sk-hint sk-up">⬆ ${esc(UP_ABOUT)}</p>` : r.walk ? `<p class="sk-hint">${esc(WALK_ABOUT)}</p>` : ""}
         <div class="sk-rc-elev" id="skRcStats"${isRun(r) ? " data-run" : ""}>${rcGrid(isRun(r) ? [[uKm(len), "Length"], ["…", "Descent"], ["…", "Steepest"], ["…", "Average slope"], ["…", "Top"], ["…", "Bottom"]] : [[uKm(len), "Length"], ["…", "Climb"], ["…", "Descent"], ["…", noTrip(r) ? "Steepest" : "Est. time"], ["…", "Top"], ["…", "Bottom"]])}<p class="sk-note">Loading heights…</p></div>
@@ -5129,6 +5130,17 @@ body:not(.sport-ski) details.legend.sk-key { display: none !important; }
     if (!hits.length) return "";
     const all = hits.flatMap(([, z]) => z);
     return `<p class="sk-wbst ${all.every((x) => x.park) ? "sz-park" : "closed"} sb-zone" role="note"><span>${all.some((x) => x.park) ? (all.every((x) => x.park) ? (hits.length > 1 ? "Staging areas inside a park:" : "Staging area inside a park:") : hits.length > 1 ? "Staging areas inside a closure or park:" : "Staging area inside a closure or park:") : hits.length > 1 ? "Staging areas inside a no-snowmobile zone:" : "Staging area inside a no-snowmobile zone:"}</span> <b>${esc(hits.map(([a, z]) => `${a.name} (${z.map((x) => x.n).join(", ")})`).join("; "))}</b><small class="sk-note">${[...new Set(all.map((x) => x.rule))].map((r) => ` <span>${esc(r)}</span>`).join("")}${[...new Set(all.map((x) => x.src))].map((r) => ` <span>Source: ${esc(r)}.</span>`).join("")}</small></p>`;
+  }
+  // A club trail's card: the club's own count of open trails from its grooming report (alex 2026-12-16 "Yes, as in the
+  // picture": Powder Mountain listed 0 of 13 open while its trails' cards said nothing). Only from a report read by trail,
+  // with the club's name, when it was read and its link; none open is red (closed means closed), some open is plain
+  // (the club's word, never a promise).
+  function clubLead(c) {
+    const rep = grooming?.reports?.[c.id], z = rep && rep.z, r = c.report || {};
+    if (!z || z.open == null || !z.total || !rep.fetchedAt) return "";
+    const none = z.open === 0, read = when(rep.fetchedAt);
+    const head = none ? `Club lists 0 of ${z.total} trails open` : `Club lists ${z.open} of ${z.total} trails open`;
+    return `<p class="sk-wbst ${none ? "closed" : ""} sb-trail" id="sbTrail" role="note"><span>${esc(head)}</span><small class="sk-note"> <span>${esc(`${c.name}'s grooming report, read ${read}.`)}</span>${z.last ? ` <span>${esc(`Last groomed: ${z.last}.`)}</span>` : ""} ${link(rep.url || r.url, "Grooming report")}</small></p>`;
   }
   function renderClubs() {
     const card = $("sbCard");
