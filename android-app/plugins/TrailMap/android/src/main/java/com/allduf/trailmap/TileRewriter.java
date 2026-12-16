@@ -68,10 +68,14 @@ final class TileRewriter {
         return u.encodedPath().endsWith(".webp") && (mine(u) || "photos.trailfinderapp.ca".equals(u.host()));
     }
     static Response keep(Request r, Response res) {
-        if (photo(r.url()) && (res.code() == 404 || res.code() == 410)) {
+        // Not there, or not ours to have (400-499 but a timeout or "too many"): kept 5 minutes (a photo still being published
+        // shows soon). A server error or no signal stays an error: MapLibre asks again and never saves a blank square
+        // into a map kept for no signal. As PhotoKeep.swift.
+        int c = res.code();
+        if (photo(r.url()) && c >= 400 && c < 500 && c != 408 && c != 429) {
             res.close();
             return new Response.Builder().request(r).protocol(Protocol.HTTP_1_1).code(200).message("OK")
-                .header("Content-Type", "image/png").header("Cache-Control", DAY).body(ResponseBody.create(EMPTY, PNG)).build();
+                .header("Content-Type", "image/png").header("Cache-Control", "max-age=300").body(ResponseBody.create(EMPTY, PNG)).build();
         }
         if (!mine(r.url()) || (res.code() != 200 && res.code() != 304)) return res;
         return res.newBuilder().removeHeader("Expires").removeHeader("Cache-Control").header("Cache-Control", keepFor(r.url().host())).build();

@@ -33,7 +33,11 @@ final class PhotoKeepProtocol: URLProtocol {
         guard let u = u, u.path.hasSuffix(".webp") else { return false }
         return mine(u) || u.host == "photos.trailfinderapp.ca"
     }
-    static let missing: Set<Int> = [404, 410]
+    // Not there, or not ours to have (400-499 but a timeout or "too many"): kept 5 minutes, so a photo still being
+    // published shows soon. A server error or no signal stays an error: MapLibre asks again, and never saves a blank
+    // square into a map kept for no signal.
+    static func missing(_ c: Int) -> Bool { c >= 400 && c < 500 && c != 408 && c != 429 }
+    static let brief = "max-age=300"
     // The real download, with MapLibre's own settings (its app name) and no page cache: MapLibre keeps the photos itself.
     private static let session: URLSession = {
         let c = (MLNNetworkConfiguration.sharedManager.sessionConfiguration.copy() as? URLSessionConfiguration) ?? .default
@@ -73,8 +77,8 @@ final class PhotoKeepProtocol: URLProtocol {
             client?.urlProtocol(self, didFailWithError: URLError(.badServerResponse))
             return
         }
-        if Self.missing.contains(h.statusCode), let empty = HTTPURLResponse(url: url, statusCode: 200, httpVersion: "HTTP/1.1",
-                headerFields: ["Content-Type": "image/png", "Cache-Control": Self.day]) {
+        if Self.missing(h.statusCode), let empty = HTTPURLResponse(url: url, statusCode: 200, httpVersion: "HTTP/1.1",
+                headerFields: ["Content-Type": "image/png", "Cache-Control": Self.brief]) {
             client?.urlProtocol(self, didReceive: empty, cacheStoragePolicy: .notAllowed)
             client?.urlProtocol(self, didLoad: EmptyTile.png)
             client?.urlProtocolDidFinishLoading(self)
