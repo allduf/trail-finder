@@ -150,7 +150,10 @@
     if (!want()) { if (map.hasLayer(layer)) map.removeLayer(layer); if (made.size) clear(); keyCheck(); return; }
     loadIndex().then(() => {
       if (seq !== drawSeq || !want()) return;
-      const v = map.getBounds().pad(0.2);
+      // Glaciers come in a third of a screen around the view and leave only past most of a screen (alex 2026-12-16, Winter map lag on his
+      // iPhone): with 0.2 almost every pan added or took out a few, and each change is sent to the phone's own map,
+      // which rebuilds its shapes. A short pan back and forth now changes nothing.
+      const b = map.getBounds(), v = b.pad(0.3), out = b.pad(0.8);
       const ks = keysIn(v.getSouth(), v.getWest(), v.getNorth(), v.getEast());
       const missing = ks.filter((k) => !Array.isArray(sqs.get(k)));
       // Squares still coming are drawn when they're in; one that failed is asked once more on the next move, not in a loop.
@@ -160,9 +163,9 @@
       for (const k of ks) for (const g of sqs.get(k) || []) {
         if (keep.has(g.id) || !boxIn(g.b, v)) continue;
         keep.add(g.id);
-        if (!made.has(g.id)) { const pg = make(g); layer.addLayer(pg); made.set(g.id, pg); }
+        if (!made.has(g.id)) { const pg = make(g); pg.tfBox = g.b; layer.addLayer(pg); made.set(g.id, pg); }
       }
-      for (const [id, pg] of made) if (!keep.has(id)) { layer.removeLayer(pg); made.delete(id); }
+      for (const [id, pg] of made) if (!keep.has(id) && !boxIn(pg.tfBox, out)) { layer.removeLayer(pg); made.delete(id); }
       keyCheck();
     });
   }

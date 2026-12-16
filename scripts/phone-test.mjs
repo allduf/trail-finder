@@ -4227,6 +4227,42 @@ async function sportRun(sport, dev) {
       if (/\b(undefined|NaN|null)\b/.test(r.on + r.offOutline + r.lead + r.box)) throw new Error("a raw value shows on a crevasse report");
       if (/\b(safe|safer|safest)\b/i.test(r.on + r.offOutline + r.lead + r.box)) throw new Error("the crevasse reports use safe/safer/safest");
     }, 300);
+    // alex 2026-12-16 ("I feel like the winter map lag more than before", iPhone): glaciers came and went within a fifth
+    // of a screen of the view, so almost every pan added or took out some, and each change went to the phone's own map
+    // (which rebuilds its shapes): 409 adds and 406 removals over 10 pans at Whistler. A pan that takes a glacier just
+    // past the view and back now changes nothing; one far away still takes it out (memory). Fails without the fix
+    // (1 removal + 1 add on the short pan).
+    await step(p, sport, "Glaciers: a short pan back and forth adds or takes out none (no resend to the phone's map)", async () => {
+      const r = await page.evaluate(async () => {
+        const G = window.tfGlaciers, S = window.tfSki, map = window.tfLeaflet;
+        const gl = (l) => l && l.options && l.options.renderer && l.options.renderer.options && l.options.renderer.options.pane === "glaciers";
+        const count = () => { let n = 0; map.eachLayer((l) => { if (gl(l)) n++; }); return n; };
+        const settle = () => new Promise((ok) => setTimeout(ok, 400));
+        const was = S.layerOn; S.layerOn = (k) => k === "glacier" || was(k);
+        let changes = 0, first = 0, far = -1;
+        const on = (e) => { if (gl(e.layer)) changes++; };
+        try {
+          G.reload(); await G.ensure(50.23, -122.55);
+          map.setView([50.23, -122.55], 12, { animate: false });
+          window.dispatchEvent(new Event("tf:ski-layers"));
+          for (let i = 0; i < 40 && !count(); i++) await settle();
+          first = count();
+          // The view's west edge a quarter of a view past the glacier's east edge (-122.50), then back.
+          const b = map.getBounds(), w = b.getEast() - b.getWest(), px = map.getSize().x;
+          const dx = Math.round(((-122.50 + 0.25 * w - b.getWest()) / w) * px);
+          map.on("layeradd", on); map.on("layerremove", on);
+          map.panBy([dx, 0], { animate: false }); await settle();
+          map.panBy([-dx, 0], { animate: false }); await settle();
+          map.off("layeradd", on); map.off("layerremove", on);
+          map.panBy([px * 3, 0], { animate: false }); await settle();
+          far = count();
+        } finally { S.layerOn = was; window.dispatchEvent(new Event("tf:ski-layers")); }
+        return { first, changes, far };
+      });
+      if (r.first !== 1) throw new Error(`${r.first} glaciers drawn at the stand-in glacier (1 expected)`);
+      if (r.changes) throw new Error(`a short pan past the glacier and back added or took out a glacier ${r.changes} time(s): each is sent again to the phone's own map`);
+      if (r.far !== 0) throw new Error(`3 screens away the glacier is still kept (${r.far})`);
+    }, 300);
   }
 
   // Uphill routes and closed areas (uphill.js, alex 2026-12-02): read live from Whistler Blackcomb's terrain status map
