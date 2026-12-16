@@ -1,0 +1,1 @@
+In a tilted 3D view, snowmobile closures now come into view together with the watersheds and parks they overlap, and glaciers show as far as the 3D map does. ||| En vue 3D inclinée, les zones fermées aux motoneiges apparaissent maintenant en même temps que les bassins versants et les parcs qu'elles chevauchent, et les glaciers s'affichent aussi loin que la carte 3D.
