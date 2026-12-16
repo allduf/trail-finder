@@ -33,7 +33,8 @@ template <class NS> std::vector<std::pair<UnwrappedTileID,int>> run(Map& tiles, 
   return out;
 }
 int stress();
-int main() { if (stress()) return 1;
+int edges();
+int main() { if (stress() || edges()) return 1;
   std::mt19937 rng(7);
   int fails = 0; double worstO = 0, worstP = 0;
   for (int round = 0; round < 300; ++round) {
@@ -81,4 +82,38 @@ int stress() {
   if (a != b) return 1;
   if (mp > 5.0) { printf("FAIL: the patched search still takes %.2f ms per frame (over 5 ms)\n", mp); return 1; }
   return 0;
+}
+// Edges (Fable review 2026-12-16): ideal tiles in the world's last column and row, at zoom 0-2, with wraps -1, 0 and 1,
+// overscaled ideal tiles, and zoomRange.max under the ideal tile's zoom. Built with asserts on, so an id outside the
+// world aborts here. Counts the rounds where the stand-in search itself drew something.
+int edges() {
+  std::mt19937 rng(11); int fails = 0, searched = 0;
+  for (int round = 0; round < 400; ++round) {
+    Range<uint8_t> zr{0, (uint8_t)(1 + rng() % 6)};
+    Map tiles;
+    auto add = [&](uint8_t oz, int16_t w, uint8_t cz, uint32_t x, uint32_t y, bool r) {
+      OverscaledTileID id(oz, w, cz, x, y); tiles.emplace(id, std::make_unique<T>(T{id, r, true})); };
+    for (int i = 0; i < 300; ++i) {
+      uint8_t oz = rng() % 9; uint8_t cz = std::min<uint8_t>(oz, zr.max); uint32_t n = 1u << cz;
+      // half the held tiles crowd the last column and row
+      uint32_t x = rng() % 2 ? n - 1 - rng() % std::min<uint32_t>(n, 2) : rng() % n;
+      uint32_t y = rng() % 2 ? n - 1 - rng() % std::min<uint32_t>(n, 2) : rng() % n;
+      add(oz, (int16_t)((int)(rng() % 3) - 1), cz, x, y, rng() % 2);
+    }
+    std::vector<OverscaledTileID> ideal; std::set<OverscaledTileID> seen;
+    for (int i = 0; i < 12; ++i) {
+      uint8_t oz = rng() % 5; uint8_t cz = std::min<uint8_t>(oz, (uint8_t)(rng() % 2 ? zr.max : std::min<uint8_t>(oz, zr.max))); uint32_t n = 1u << cz;
+      OverscaledTileID id(oz, (int16_t)((int)(rng() % 3) - 1), cz, rng() % 2 ? n - 1 : rng() % n, rng() % 2 ? n - 1 : rng() % n);
+      if (seen.insert(id).second) { ideal.push_back(id); auto it = tiles.find(id); if (it != tiles.end()) it->second->r = false; }
+    }
+    double mo, mp;
+    auto a = run<O>(tiles, ideal, zr, mo);
+    auto b = run<P>(tiles, ideal, zr, mp);
+    if (a != b) ++fails;
+    // the stand-in search ran and drew: some render deeper than any ideal tile and no renders of their parents
+    for (auto& r : a) { bool deeper = true; for (auto& i : ideal) if (r.second <= i.overscaledZ) deeper = false; if (deeper) { ++searched; break; } }
+  }
+  printf("%s: 400 edge tile sets (last column, zoom 0-2, wraps -1..1, overscaled): %d differ; %d drew deeper tiles\n",
+         fails || searched < 20 ? "FAIL" : "OK", fails, searched);
+  return fails || searched < 20 ? 1 : 0;
 }

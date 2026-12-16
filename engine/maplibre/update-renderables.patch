@@ -32,9 +32,9 @@
 +            const auto key = [&](uint32_t x, uint32_t y) {
 +                return OverscaledTileID(static_cast<uint8_t>(oz), parent.wrap, static_cast<uint8_t>(cz), x, y);
 +            };
-+            // (past the last column of the world: the first id of the next canonical zoom, a valid id)
-+            const auto end = x1 < (uint32_t{1} << cz) ? tiles.lower_bound(key(x1, 0))
-+                                                      : tiles.lower_bound(OverscaledTileID(static_cast<uint8_t>(oz), parent.wrap, static_cast<uint8_t>(cz + 1), 0, 0));
++            // (in the world's last column: just past its last id, so no id outside the world is ever built)
++            const uint32_t last = (uint32_t{1} << cz) - 1;
++            const auto end = x1 <= last ? tiles.lower_bound(key(x1, 0)) : tiles.upper_bound(key(last, last));
 +            auto it = tiles.lower_bound(key(x0, y0));
 +            while (it != end) {
 +                const CanonicalTileID& c = it->first.canonical;
