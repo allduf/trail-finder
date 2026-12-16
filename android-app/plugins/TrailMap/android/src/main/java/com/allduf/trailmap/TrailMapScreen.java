@@ -708,7 +708,7 @@ final class TrailMapScreen extends FrameLayout {
         if (map.getStyle() != null && map.getStyle().getLayer("tf-air") != null) ids.add("tf-air");   // lifts in the air (NativeAirLifts.java)
         Feature dot = null, numbered = null, any = null;
         for (Feature f : map.queryRenderedFeatures(box, ids.toArray(new String[0]))) {
-            boolean named = num(f, "i") >= 0 || !str(f, "n").isEmpty();
+            boolean named = num(f, "i") >= 0 || !noEmoji(str(f, "n")).isEmpty();
             if (!named) continue;
             if (dot == null && f.geometry() instanceof Point) dot = f;
             if (numbered == null && num(f, "i") >= 0) numbered = f;
@@ -740,8 +740,8 @@ final class TrailMapScreen extends FrameLayout {
         cardDetails.setVisibility(VISIBLE);
         if (f == null) { picked = -1; card.setVisibility(GONE); cardSaid(false); return; }
         picked = num(f, "i");
-        String name = str(f, "n");
-        cardName.setText(name.isEmpty() ? "Unnamed trail" : name);
+        String name = noEmoji(str(f, "n"));
+        cardName.setText(name.isEmpty() ? tr("Unnamed trail") : name);
         String c = f.geometry() instanceof Point ? str(f, "f") : str(f, "c");
         cardSwatch.setBackground(round(colour(c, Color.GRAY), 4));
         card.setVisibility(VISIBLE);
@@ -779,8 +779,8 @@ final class TrailMapScreen extends FrameLayout {
 
     // ---------- buttons ----------
     private String styleTitle() {
-        for (String[] s : styles()) if (s[0].equals(base)) return "▦ " + s[1];
-        return "▦ Map";
+        for (String[] s : styles()) if (s[0].equals(base)) return "▦ " + tr(s[1]);
+        return "▦ " + tr("Map");
     }
     private List<String[]> styles() {
         List<String[]> out = new ArrayList<>();
@@ -1014,7 +1014,23 @@ final class TrailMapScreen extends FrameLayout {
         g.setCornerRadius(dp(radiusDp));
         return g;
     }
+    // The screen's own words in Canadian French when the app is in French (MTB bug hunt 2026-12-15, N1: French phones
+    // saw "← Back", "Details ›", "Unnamed trail" and the style names in English). The same words as the page's French.
+    private static final java.util.Map<String, String> FR_WORDS = new java.util.HashMap<>();
+    static {
+        String[][] w = { { "← Back", "← Retour" }, { "◎ Me", "◎ Moi" }, { "☰ Layers", "☰ Couches" }, { "Details ›", "Détails ›" },
+            { "Unnamed trail", "Sentier sans nom" }, { "Map", "Carte" }, { "Topo", "Topo" }, { "Satellite", "Satellite" }, { "Sharp", "Nette" }, { "Winter", "Hiver" } };
+        for (String[] x : w) FR_WORDS.put(x[0], x[1]);
+    }
+    private String tr(String s) { if (!fr) return s; String f = FR_WORDS.get(s); return f != null ? f : s; }
+    // A name without emoji (a grade mark in a map name; the app shows line icons, never emoji). The same rule as
+    // TrailMapPlugin.swift: pictographs, the symbol blocks except ★ ☆ ✓ ✔ (a ridden trail's mark, Japanese names), and
+    // the joiners and keycaps that go with emoji.
+    private static String noEmoji(String s) {
+        return s == null ? "" : s.replaceAll("[\\x{1F000}-\\x{1FAFF}\\x{2600}-\\x{2604}\\x{2607}-\\x{2712}\\x{2715}-\\x{27BF}\\x{2B00}-\\x{2BFF}\\x{E0020}-\\x{E007F}\\x{FE0F}\\x{200D}\\x{20E3}]", "").trim();
+    }
     private TextView pill(String title, View.OnClickListener tap) {
+        title = tr(title);
         TextView b = new TextView(activity);
         b.setText(title);
         b.setTextColor(INK);
