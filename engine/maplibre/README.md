@@ -23,7 +23,8 @@ strip of columns and rows under it. Same tiles, same order, same calls: 0.25 s b
 ## Checks
 
 - `test/run.sh` builds `test/harness.cpp` against the engine's own headers and runs the original and the patched code
-  side by side: 300 random tile sets must give the same tiles in the same order, and the freeze case must take under
+  side by side: 300 random tile sets and 400 edge sets (the world's last column, zoom 0-2, wraps -1 to 1, overscaled
+  tiles; asserts on) must give the same tiles in the same order, and the freeze case must take under
   5 ms (it fails on the original). The "Map engine" workflow runs it on both engines' source.
 - The apps check each engine file's sha256 before every build (Package.swift checksum, `checkMapLibre` in
   android-app/plugins/TrailMap/android/build.gradle), as before.
