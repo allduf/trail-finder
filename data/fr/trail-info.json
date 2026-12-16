@@ -1,6 +1,16 @@
 {
   "about": "French (Canadian, Québec) for the descriptions in data/trail-info.json, keyed by fh(English text) (scripts/fr-desc.mjs). i18n.js swaps them in on French screens.",
   "t": {
+    "178mvzh": "Mont Swansea. La liste du club indique un pont au-dessus d'un ravin.",
+    "1eer85y": "Mont Swansea. La liste du club indique un pont au-dessus d'un ravin et un saut en bois d'environ 1,5 m de haut sur 2 m de long.",
+    "1vwnil6": "Mont Swansea. La liste du club indique un saut par-dessus un chemin, d'environ 1 m de haut sur 4 m de long.",
+    "aqk036": "Mont Swansea. Le club l'inscrit sous le nom Upper Booty Call.",
+    "t8ef8r": "Mont Swansea. Le club l'inscrit sous le nom Hiking/Uptrack, en deux parties d'environ 2,9 km chacune : la partie basse cotée bleu (Plus difficile) et la partie haute noir (Très difficile). La carte en fait un seul sentier : l'application montre donc le noir de la partie haute pour tout le sentier.",
+    "1nry59r": "Sentiers du lac Lillian. La liste du club indique une rampe en bois d'environ 2 m de haut sur 4 m de long.",
+    "1ca0l7z": "Sentiers du lac Lillian. Le club l'inscrit sous le nom The Johnson, environ 10,1 km, avec deux ponts au-dessus de ruisseaux.",
+    "n99xwf": "Sentiers du lac Lillian. Le club l'inscrit sous le nom Junior Johnson, environ 3,2 km.",
+    "iir5yi": "Sentiers du lac Lillian. Le club l'inscrit sous le nom The Kloosifier, environ 8,2 km.",
+    "1kww6u7": "Sentiers du lac Lillian. Le club l'inscrit sous le nom Johnson-Kloosifier Connector.",
     "11anyon": "L'un des sentiers les plus connus du secteur (P9). Tourism Fernie indique que la descente P9 est désignée en descente seulement en raison de sa construction raide et technique. Fait partie du secteur de vélo du Mount Fernie et du Mount Fernie Provincial Park, géré par la Fernie Trails Alliance (laissez-passer de sentiers). Tourism Fernie souligne que les sentiers du secteur, surtout orientés au nord, peuvent se libérer de la neige plus tard au printemps.",
     "nasowi": "Tourism Fernie indique qu'il est désigné en descente seulement en raison de sa construction raide et technique. Fait partie du secteur de vélo du Mount Fernie et du Mount Fernie Provincial Park, géré par la Fernie Trails Alliance (laissez-passer de sentiers). Tourism Fernie souligne que les sentiers du secteur, surtout orientés au nord, peuvent se libérer de la neige plus tard au printemps.",
     "185krnd": "Un sentier bleu très populaire qui mène à Island Lake Lodge, emprunté par tous les usagers, dont de nombreux randonneurs et familles. Fait partie du secteur de vélo du Mount Fernie et du Mount Fernie Provincial Park, géré par la Fernie Trails Alliance (laissez-passer de sentiers). Tourism Fernie souligne que les sentiers du secteur, surtout orientés au nord, peuvent se libérer de la neige plus tard au printemps.",
