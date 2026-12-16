@@ -7267,8 +7267,28 @@ async function closureTopCheck() {
       o.addLayer(L.polygon(box(-8, -4, -4, -3), { fillOpacity: 0.1 })); await tick();
       if (L.stamp(big) < L.stamp(o.getLayers()[0])) out.push("a closure stayed under an area made after it");
       if (L.stamp(small) < L.stamp(big)) out.push("a small closure inside a big one went under it when the big one was put on top");
-      map.removeLayer(g); o.addLayer(L.polygon(box(-3, -3, 3, 3), { fillOpacity: 0.1 })); await tick(); g.addTo(map); await tick();
-      if (L.stamp(big) < L.stamp(o.getLayers()[1])) out.push("a closure turned back on stayed under an area made while it was off");
+      // A closure already over every area is never taken off and put back again as more areas come into view (alex
+      // 2026-12-16, build 369: "the winter map lag more than before"; glaciers, parks and watersheds arriving on most pans
+      // in Skiing moved every closure they overlapped, 148 moves in 10 pans at Whistler, and each went to native 3D again).
+      // One sharing its canvas with a newer area is only brought to the front there (the flat map).
+      let readds = 0; const cnt = (e) => { if (e.layer === big) readds++; }; map.on("layeradd", cnt);
+      for (let i = 0; i < 5; i++) { o.addLayer(L.polygon(box(-8 + i, -4, -4 + i, -3), { fillOpacity: 0.1 })); await tick(); }
+      map.off("layeradd", cnt);
+      if (readds) out.push(`a closure already over every area was taken off and put back ${readds}x as areas came into view`);
+      const r = L.canvas().addTo(map), shared = L.polygon(box(-4, 2, 4, 4), { renderer: r, fillOpacity: 0.2, closure: true });
+      g.addLayer(shared); o.addLayer(L.polygon(box(-8, -8, 8, 8), { fillOpacity: 0.1 })); await tick();
+      const k0 = L.stamp(shared); readds = 0;
+      const cnt2 = (e) => { if (e.layer === shared) readds++; }; map.on("layeradd", cnt2);
+      const area = L.polygon(box(-6, 1, 6, 5), { renderer: r, fillOpacity: 0.1 }); o.addLayer(area); await tick();
+      map.off("layeradd", cnt2);
+      if (readds) out.push(`a closure sharing its canvas with a new area was taken off and put back (${readds}x) instead of brought to the front`);
+      if (L.stamp(shared) !== k0) out.push("a closure already over every area got a new number when an area came into its canvas");
+      let first = null; for (let x = r._drawFirst; x; x = x.next) if (x.layer === shared || x.layer === area) { first = x.layer; break; }
+      if (first !== area) out.push("an area added to a closure's own canvas is drawn over the closure on the flat map");
+      g.removeLayer(shared); map.removeLayer(r);
+      const late = L.polygon(box(-3, -3, 3, 3), { fillOpacity: 0.1 });
+      map.removeLayer(g); o.addLayer(late); await tick(); g.addTo(map); await tick();
+      if (L.stamp(big) < L.stamp(late)) out.push("a closure turned back on stayed under an area made while it was off");
       g.removeLayer(big); if (map.hasLayer(big)) out.push("a closure put back on top can't be taken off by its own group");
       map.removeLayer(g); map.removeLayer(o);
       return out;
