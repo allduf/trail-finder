@@ -5,7 +5,9 @@
 #   - iPhone: kaiuhl's terrain build (the one the app used before), same Bazel command as its own release workflow.
 #   - Android: WxByte's SatSquatch globe-terrain build ss.13 (the one the app used before), OpenGL ES, every ABI, same
 #     make + Gradle steps as its own release workflow, published as a Maven repository.
-# Runs on pull requests that touch engine/ or this file, and by hand. Nothing here changes the apps: they move to a new
+# On pull requests that touch engine/ or this file only the patch check runs; the builds run by hand (Actions > Map
+# engine > Run workflow, after a new patch is on main and TF_REV raised), so a push never rebuilds the engines or adds
+# another copy to engine-builds (code review 2026-12-16). Nothing here changes the apps: they move to a new
 # engine only in a pull request that changes their pins (ios-app/plugins/TrailMap/Package.swift, the Android
 # build.gradle files and vendor/SOURCES.md).
 name: Map engine
@@ -51,6 +53,8 @@ jobs:
 
   slot:
     # At most 2 heavy test runs at once (scripts/ci/heavy-slot.sh, alex 2026-11-27): the builds below wait here.
+    # Builds by hand only (see the top).
+    if: github.event_name == 'workflow_dispatch'
     needs: check
     runs-on: ubuntu-latest
     timeout-minutes: 65
@@ -178,7 +182,7 @@ jobs:
     # Puts both engines on the engine-builds branch (raw files at a commit never change), and writes the lines to paste
     # into the apps' pins in the run's summary.
     needs: [ios, android]
-    if: github.event_name == 'workflow_dispatch' || github.event.pull_request.head.repo.full_name == github.repository
+    if: github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
     timeout-minutes: 20
     permissions:

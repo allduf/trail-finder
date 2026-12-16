@@ -31,7 +31,7 @@ strip of columns and rows under it. Same tiles, same order, same calls: 0.25 s b
 
 ## Building
 
-`.github/workflows/engine.yml` ("Map engine") clones each source at its fixed commit, applies the patch, builds with the
+`.github/workflows/engine.yml` ("Map engine", run by hand; pull requests run only the check) clones each source at its fixed commit, applies the patch, builds with the
 same commands as the source's own release workflow (Bazel for iPhone, make + Gradle for Android), and commits the
 results to the `engine-builds` branch with their debug symbols. The run's summary has the lines for the apps' pins.
 Raise `TF_REV` there for any new patch. Both engines are BSD-2-Clause; the licence goes inside each file.
