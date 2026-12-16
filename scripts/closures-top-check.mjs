@@ -39,8 +39,10 @@ export function closureCoverProblems() {
   const out = [];
   for (const c of closures) {
     const k = L.stamp(c), b = c.getBounds(), co = canvasOrder(c._renderer);
+    if (!b.isValid()) continue;
     for (const a of others) {
-      if (!a.getBounds().intersects(b)) continue;
+      const ab = a.getBounds();
+      if (!ab.isValid() || !ab.intersects(b)) continue;
       const in3d = L.stamp(a) > k;
       const ao = co && a._renderer === c._renderer ? co : null;
       const flat = !!ao && ao.get(a) > ao.get(c);

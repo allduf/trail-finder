@@ -8053,8 +8053,8 @@ out body;`;
     bh: { svg: ICON.flame, bg: "#e85d04", fg: "#fff", round: true, label: "Wildfire being held" },
     uc: { svg: ICON.flame, bg: "#f2b705", fg: "#1a1a1a", round: true, label: "Wildfire under control" },
     perim: { label: "Fire perimeter", color: "#ff6d00", fillOpacity: 0.2 },
-    restr: { label: "Area closed because of fire", color: "#b5179e", fillOpacity: 0.14, dashArray: "8 5" },
-    order: { label: "Evacuation order (leave now)", color: "#c1121f", fillOpacity: 0.22 },
+    restr: { label: "Area closed because of fire", color: "#b5179e", fillOpacity: 0.14, dashArray: "8 5", closure: true },
+    order: { label: "Evacuation order (leave now)", color: "#c1121f", fillOpacity: 0.22, closure: true },
     alert: { label: "Evacuation alert (be ready)", color: "#f4a261", fillOpacity: 0.18, dashArray: "4 4" },
     m3: { label: "Fire area seen by satellite (rough)", color: "#ff9e00", fillOpacity: 0.14, dashArray: "3 4" },
     ban: { label: "Fire ban (Alberta)", color: "#9d0208", fillOpacity: 0.07, dashArray: "2 6" },
@@ -8249,13 +8249,14 @@ out body;`;
     fireLayer.clearLayers();
     if (!firesOn() || !fires) return;
     const poly = (rs, st) => fireLayer.addLayer(L.polygon(rs, { renderer: fireRenderer, interactive: false, weight: 2, fillColor: st.color, ...st }));
-    // Mildest first, so evacuations and fires sit on top.
+    // Mildest first, so evacuations and fires sit on top; the closures last (areas closed because of fire, then evacuation
+    // orders), as area-order.js keeps them over every other area (alex 2026-12-16: a closure is never covered).
     ["frestr", "ohv", "ban"].forEach((kind) => fires.restr.filter((a) => a.kind === kind).forEach((a) => poly(a.rings, { ...FIRE_STYLE[kind], weight: 1.5 })));
-    fires.restr.filter((a) => !FIRE_STYLE[a.kind]).forEach((a) => poly(a.rings, FIRE_STYLE.restr));
     fires.evac.filter((a) => a.kind === "alert").forEach((a) => poly(a.rings, FIRE_STYLE.alert));
-    fires.evac.filter((a) => a.kind !== "alert").forEach((a) => poly(a.rings, FIRE_STYLE.order));
     fires.perims.filter((p) => p.src === "m3").forEach((p) => poly(p.rings, FIRE_STYLE.m3));
     fires.perims.filter((p) => p.src !== "m3").forEach((p) => poly(p.rings, { ...FIRE_STYLE.perim, weight: 2.5 }));
+    fires.restr.filter((a) => !FIRE_STYLE[a.kind]).forEach((a) => poly(a.rings, FIRE_STYLE.restr));
+    fires.evac.filter((a) => a.kind !== "alert").forEach((a) => poly(a.rings, FIRE_STYLE.order));
     // Fire pins are small and sit under the other pins, so they don't take over the map; coloured by stage of control.
     const fireIcons = {};
     const fireIcon = (g) => fireIcons[g] || (fireIcons[g] = L.divIcon({ className: "", html: mapPin(FIRE_STYLE[g] || FIRE_STYLE.fire, "sm", "fire-pin"), iconSize: [28, 28] }));

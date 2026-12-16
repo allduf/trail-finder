@@ -6,7 +6,7 @@
 // closure (a watershed or park coming into view on a move, a layer whose file came in later, glaciers turned on after
 // the uphill closures, a sport's closures put back on the map after other areas were made) was drawn over it there.
 // A closure says so with the option `closure: true` (sled-zones.js, uphill.js with its crosshatch, rogers.js, hunting.js,
-// fishing.js, moto.js and index.html's motor vehicle closures). After areas or closures come onto the map, every closure
+// fishing.js, moto.js and index.html's motor vehicle and fire closures). After areas or closures come onto the map, every closure
 // that a filled area made after it overlaps is taken off and put back at once (in its own layer group), so it gets a
 // newer number and draws over the area: on the flat map (last in its canvas), on the website's 3D map and in native 3D,
 // on every app build (nothing new needed on the phones). The closures over a moved one that overlap it (Rogers Pass's
@@ -33,10 +33,11 @@
     soon = false;
     if (!closures.size || !areas.size) return;
     const cl = [...closures].sort((a, b) => L.stamp(a) - L.stamp(b));
-    const ab = [...areas].map((a) => [L.stamp(a), a.getBounds()]);
+    const ab = [...areas].map((a) => [L.stamp(a), a.getBounds()]).filter((x) => x[1].isValid());   // (a shape with no points covers nothing)
     const move = [];
     for (const c of cl) {
       const k = L.stamp(c), b = c.getBounds();
+      if (!b.isValid()) continue;
       // Under an area made after it, or over a closure that moves (and overlapping it): moves too, in its order.
       if (ab.some(([n, bb]) => n > k && bb.intersects(b)) || move.some((m) => m[1].intersects(b))) move.push([c, b]);
     }
@@ -53,6 +54,5 @@
       }
     } finally { moving = false; }
   }
-  // For the phone test: lay them out now.
-  window.tfAreaOrder = { lift: () => { if (soon) lift(); } };
+  window.tfAreaOrder = { lift };   // (loaded once)
 })();
