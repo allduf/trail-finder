@@ -6,8 +6,9 @@
 #   - Android: WxByte's SatSquatch globe-terrain build ss.13 (the one the app used before), OpenGL ES, every ABI, same
 #     make + Gradle steps as its own release workflow, published as a Maven repository.
 # On pull requests that touch engine/ or this file only the patch check runs; the builds run by hand (Actions > Map
-# engine > Run workflow, after a new patch is on main and TF_REV raised), so a push never rebuilds the engines or adds
-# another copy to engine-builds (code review 2026-12-16). Nothing here changes the apps: they move to a new
+# engine > Run workflow, after a new patch is on main and TF_REV raised) or on a pull request labelled "engine-build"
+# (take the label off once built), so a push never rebuilds the engines or adds another copy to engine-builds unasked
+# (code review 2026-12-16). Nothing here changes the apps: they move to a new
 # engine only in a pull request that changes their pins (ios-app/plugins/TrailMap/Package.swift, the Android
 # build.gradle files and vendor/SOURCES.md).
 name: Map engine
@@ -15,6 +16,7 @@ name: Map engine
 on:
   workflow_dispatch:
   pull_request:
+    types: [opened, synchronize, reopened, labeled]
     paths:
       - "engine/**"
       - ".github/workflows/engine.yml"
@@ -35,7 +37,7 @@ env:
   ANDROID_SHA: 13bf4ec42606751eaa615c4fb8a0557fd2496a39
   ANDROID_VERSION: 2026.10.19-globe-terrain-ss.13
   # Raise for every new build of the same engines with another patch: tf1, tf2...
-  TF_REV: tf1
+  TF_REV: tf2
   PATCH_FILE: engine/maplibre/update-renderables.patch
 
 jobs:
@@ -54,7 +56,7 @@ jobs:
   slot:
     # At most 2 heavy test runs at once (scripts/ci/heavy-slot.sh, alex 2026-11-27): the builds below wait here.
     # Builds by hand only (see the top).
-    if: github.event_name == 'workflow_dispatch'
+    if: github.event_name == 'workflow_dispatch' || contains(github.event.pull_request.labels.*.name, 'engine-build')
     needs: check
     runs-on: ubuntu-latest
     timeout-minutes: 65
@@ -104,6 +106,12 @@ jobs:
           o="$GITHUB_WORKSPACE/out"; mkdir -p "$o/fw" "$o/sym"
           (cd "$o/fw" && unzip -q "$bin/platform/ios/MapLibre.dynamic.xcframework.zip")
           for d in "$o"/fw/MapLibre.xcframework/*/dSYMs; do mv "$d"/* "$o/sym/"; rmdir "$d"; done
+          # ...and Xcode stops on a framework whose Info.plist names symbols that aren't there (iPhone app build check,
+          # 2026-12-16: "Missing path ... DebugSymbolsPath"), so those lines go too.
+          p="$o/fw/MapLibre.xcframework/Info.plist"
+          n=$(/usr/libexec/PlistBuddy -c "Print :AvailableLibraries" "$p" | grep -c "LibraryIdentifier")
+          for i in $(seq 0 $((n - 1))); do /usr/libexec/PlistBuddy -c "Delete :AvailableLibraries:$i:DebugSymbolsPath" "$p" 2>/dev/null || true; done
+          if grep -q DebugSymbolsPath "$p"; then echo "::error::DebugSymbolsPath still in the framework's Info.plist"; exit 1; fi
           cp "$GITHUB_WORKSPACE/src/LICENSE.md" "$o/fw/"
           (cd "$o/fw" && zip -qry -X "$o/MapLibre.dynamic.xcframework.zip" MapLibre.xcframework LICENSE.md)
           (cd "$o/sym" && zip -qry -X "$o/MapLibre.dynamic.dSYM.zip" MapLibre_ios_device.framework.dSYM)
@@ -182,7 +190,7 @@ jobs:
     # Puts both engines on the engine-builds branch (raw files at a commit never change), and writes the lines to paste
     # into the apps' pins in the run's summary.
     needs: [ios, android]
-    if: github.event_name == 'workflow_dispatch'
+    if: github.event_name == 'workflow_dispatch' || (contains(github.event.pull_request.labels.*.name, 'engine-build') && github.event.pull_request.head.repo.full_name == github.repository)
     runs-on: ubuntu-latest
     timeout-minutes: 20
     permissions:
