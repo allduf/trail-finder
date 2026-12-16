@@ -9109,8 +9109,10 @@ async function mtbHuntCheck() {
   await step(p, "mtbhunt", "MTB: a trail outside a national park doesn't list the park's closures", async () => {
     const r = await page.evaluate(async () => {
       await window.tfClosures.load().catch(() => {});
-      return { swansea: window.tfClosures.parkAt([50.497, -115.995]), inside: window.tfClosures.parkAt([50.90, -116.05]), radium: window.tfClosures.parkAt([50.62, -116.07]) };
+      // a spot 500 m outside the outline's south-west edge still counts (the outlines are simplified)
+      return { swansea: window.tfClosures.parkAt([50.497, -115.995]), inside: window.tfClosures.parkAt([50.90, -116.05]), edge: window.tfClosures.parkAt([50.6344, -116.064]) };
     });
+    if (r.edge !== "Kootenay National Park") throw new Error(`a spot at Kootenay National Park's edge reads ${r.edge || "no park"}`);
     if (r.swansea) throw new Error(`Mount Swansea (Invermere) reads as in ${r.swansea}`);
     if (r.inside !== "Kootenay National Park") throw new Error(`a spot inside Kootenay National Park reads ${r.inside || "no park"}`);
   }, 0);

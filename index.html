@@ -5278,8 +5278,8 @@ out body;`;
     el.classList.remove("muted");
     el.innerHTML = `
       <div class="estats">
-        ${document.getElementById("fUp") ? "" : `<div><span>Length</span><strong>${fmtLen(t.km || s.total / 1000)}</strong></div>
-        <div><span>Climb</span><strong>↑ ${Math.round(s.gain)} m</strong></div>
+        ${document.getElementById("fUp") && t.km ? "" : `<div><span>Length</span><strong>${fmtLen(t.km || s.total / 1000)}</strong></div>`}
+        ${document.getElementById("fUp") ? "" : `<div><span>Climb</span><strong>↑ ${Math.round(s.gain)} m</strong></div>
         <div><span>Descent</span><strong>↓ ${Math.round(s.loss)} m</strong></div>`}
         <div><span>Low to high</span><strong>${Math.round(s.min)}–${Math.round(s.max)} m</strong></div>
       </div>

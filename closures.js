@@ -33,7 +33,10 @@
     const at = window.tfEbike && window.tfEbike.areaAt, p = at && at(ll[0], ll[1]);
     if (p && /National/.test(p)) return p;
     let best = null, d = 20;
-    pcPins().forEach(([park, c]) => { const k = kmTo(c, ll); if (k < d && !(at && at(c[0], c[1]) === park)) { d = k; best = park; } });
+    // within about 1.5 km of an outlined park's edge (the outlines are simplified) still counts as the park
+    const edge = (park) => [0, 45, 90, 135, 180, 225, 270, 315].some((a) => { const r = a * Math.PI / 180;
+      return at(ll[0] + 1.5 * Math.cos(r) / 110.57, ll[1] + 1.5 * Math.sin(r) / (111.32 * Math.cos(ll[0] * Math.PI / 180))) === park; });
+    pcPins().forEach(([park, c]) => { const k = kmTo(c, ll); if (k < d && (!(at && at(c[0], c[1]) === park) || edge(park))) { d = k; best = park; } });
     return best || p;
   };
   // Ontario Parks alerts (data.on), grouped by park.
