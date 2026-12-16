@@ -110,7 +110,7 @@ ok(parsePost({ ...JSON.parse(F("niseko-115.json"))[0], title: { rendered: "Seaso
 // 2026-12-16), on iPhone and Android alike.
 {
   const R = (f) => readFileSync(new URL("../" + f, import.meta.url), "utf8");
-  ok(/if \(pic && lk\.label\) props\.tl = "";/.test(R("native-pins.js")), "page sends no name for a chip with its own words");
+  ok(/if \(pic && lk\.label && name && lk\.label\.toLowerCase\(\)\.includes\(name\.toLowerCase\(\)/.test(R("native-pins.js")), "page sends no name for a chip whose words are its name (a snow chip's reading isn't)");
   ok(/\[13: NSExpression\(format: "mgl_coalesce\(\{tl, n\}\)"\)\]/.test(R("ios-app/plugins/TrailMap/ios/Sources/TrailMap/NativePins.swift")), "iPhone draws tl first");
   ok(/stop\(13, coalesce\(get\("tl"\), get\("n"\)\)\)/.test(R("android-app/plugins/TrailMap/android/src/main/java/com/allduf/trailmap/NativePins.java")), "Android draws tl first");
 }
