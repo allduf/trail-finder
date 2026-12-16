@@ -414,17 +414,10 @@ const tapMarker = (title) => jsq(`(() => { let hit = null; window.tfLeaflet.each
     await closeAll("park"); await sleep(1500); await snap();
   }
 const CREVDIAG = () => jsq(`(() => { const m = window.tfLeaflet; if (!m) return "no map"; const c = m.getCenter(); let pin = null; m.eachLayer((l) => { if (l.options && /Calpow/.test(l.options.title || "")) pin = l; }); const at = [${CREV[0]}, ${CREV[1]}]; const seen = window.tfSeen ? window.tfSeen(2) : null; return JSON.stringify({ c: [+c.lat.toFixed(4), +c.lng.toFixed(4)], z: +m.getZoom().toFixed(2), pin: !!pin, hidden: !!(pin && window.tfPinSpread && window.tfPinSpread.hidden(pin)), inBounds: m.getBounds().pad(0.3).contains(at), inSeen: seen ? seen.contains(at) : null }); })()`, "no answer");
-  // Film camera (branch only): the native map tells the page its sea-level centre, km past what is on screen. If the
-  // page dropped the report pin for that, put the page's flat map on the report and show the film view again.
-  async function crevPin() {
-    log("crev diag: " + (await CREVDIAG()));
-    const d = JSON.parse((await CREVDIAG()) || "{}");
-    if (!d.pin || d.hidden || d.inSeen === false) {
-      log("crev fix: " + (await jsq(`(window.tfLeaflet.setView([${CREV[0]}, ${CREV[1]}], 13, { animate: false }), 1)`, null)));
-      await sleep(4000); await look(CREV_CAM); await sleep(15000);
-      log("crev diag after: " + (await CREVDIAG()));
-    }
-  }
+  // Film camera (branch only): the native map tells the page its sea-level centre, km past what is on screen, and the
+  // page leaves out a report pin outside its own view (alex 2026-12-15: the pin vanished as the voice named it). The
+  // crevasse view (CREVV, walkcam.py) is framed so that centre stays near enough: this logs whether the pin is there.
+  async function crevPin() { log("crev diag: " + (await CREVDIAG())); }
   async function camShot() {
     // 9. The club's webcam in the Brandywine Bowl (alex 2026-12-14: the bowl's cam, up in the riding zone).
     await move("to_cam", { v: "BOWLV", lat: BOWL[0], lon: BOWL[1], zoom: 14.0, bearing: -60 }, 30); await hold(3, 500);
