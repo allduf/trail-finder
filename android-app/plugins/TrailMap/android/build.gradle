@@ -34,12 +34,14 @@ android {
 // MapLibre Native for Android (free, open, no key) WITH 3D mountains. The official release has none yet (maplibre-native
 // issue #252), so, as on the iPhone (ios-app/plugins/TrailMap/Package.swift), this is a community build of MapLibre's
 // terrain work, NOT an official MapLibre release: SatSquatch's globe-terrain build, published by WxByte
-// (github.com/WxByte/maplibre-native-maven, OpenGL ES, every ABI, BSD-2-Clause). It's read from one fixed commit of that
-// repository (raw files never change at a commit; the repository is in android/build.gradle, as the app needs it too)
-// and its sha256 is checked below before every build; both also in vendor/SOURCES.md. Only the alex-only native map
+// (github.com/WxByte/maplibre-native-maven, OpenGL ES, every ABI, BSD-2-Clause). Since 2026-12-16 it is OUR build of
+// that same source (WxByte/maplibre-native 13bf4ec = ss.13) with one fix (engine/maplibre: the Skiing 3D freeze in
+// TilePyramid::update), made by the "Map engine" workflow: version "-tf1". It's read from one fixed commit of this
+// repository's engine-builds branch (raw files never change at a commit; the address is in android/build.gradle, as the
+// app needs it too) and its sha256 is checked below before every build; both also in vendor/SOURCES.md. Only the alex-only native map
 // screens use it.
-def MAPLIBRE = "org.maplibre.gl:android-sdk-opengl:2026.10.19-globe-terrain-ss.13"
-def MAPLIBRE_SHA256 = "bdcdfda7b646a2a96659ddb5de34fca53c741d3221fe79c980ed6908ab4bfce1"
+def MAPLIBRE = "org.maplibre.gl:android-sdk-opengl:2026.10.19-globe-terrain-ss.13-tf1"
+def MAPLIBRE_SHA256 = "4be0cfb6586a2079b1ce68825e24c75defbc866053730f1a61e873d830bc2953"
 
 
 dependencies {

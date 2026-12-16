@@ -5203,6 +5203,26 @@ async function storeNoPauseCheck() {
 // "not found" is never drawn: every empty Winter photo square (and every painted ground tile with nothing on it) cost a
 // search on every frame. "No picture here" is now a 1x1 see-through PNG answered on the phone (EmptyTile /
 // TileRewriter.EMPTY), on the iPhone and Android. Fails without the fix (none.webp "not found", 404 answers).
+// alex's iPhone froze in Skiing native 3D (2026-12-14 x3, 2026-12-16; 0x8BADF00D in MapLibre's TilePyramid::update):
+// the fix is inside the engine (engine/maplibre/update-renderables.patch, checked by engine/maplibre/test/run.sh), so
+// both apps must keep reading OUR patched builds from the engine-builds branch, never the unpatched community files.
+async function enginePinCheck() {
+  const problems = [];
+  const rd = async (f) => (await readFile(join(root, f), "utf8").catch(() => "")).replace(/(^|[^:])\/\/.*$/gm, "$1");
+  const pkg = await rd("ios-app/plugins/TrailMap/Package.swift");
+  const repo = await rd("android-app/android/build.gradle"), plug = await rd("android-app/plugins/TrailMap/android/build.gradle");
+  const ours = /https:\/\/raw\.githubusercontent\.com\/allduf\/trail-finder\/[0-9a-f]{40}/;
+  const iosUrl = (pkg.match(/url:\s*"([^"]+MapLibre[^"]*\.zip)"/) || [])[1] || "";
+  if (!ours.test(iosUrl) || !/-tf\d+\//.test(iosUrl)) problems.push(`iPhone MapLibre is not our patched build (Package.swift: ${iosUrl || "no url"})`);
+  if (!/checksum:\s*"[0-9a-f]{64}"/.test(pkg)) problems.push("iPhone MapLibre has no sha256 checksum");
+  const mvn = (repo.match(/url = "([^"]+)"[^}]*\}\s*\}\s*filter \{ includeModule\("org\.maplibre\.gl", "android-sdk-opengl"\)/) || [])[1] || "";
+  if (!ours.test(mvn)) problems.push(`Android MapLibre is not read from our engine-builds commit (android/build.gradle: ${mvn || "not found"})`);
+  if (!/def MAPLIBRE = "org\.maplibre\.gl:android-sdk-opengl:[^"]+-tf\d+"/.test(plug)) problems.push("Android MapLibre is not our patched build (no -tfN version in plugins/TrailMap/android/build.gradle)");
+  if (!/def MAPLIBRE_SHA256 = "[0-9a-f]{64}"/.test(plug)) problems.push("Android MapLibre has no sha256 check");
+  const patch = await rd("engine/maplibre/update-renderables.patch");
+  if (!/forEachHeldChild/.test(patch)) problems.push("engine/maplibre/update-renderables.patch lost the fix");
+  results.push({ sport: "app", step: "Both apps use our map engine with the Skiing 3D freeze fix", ok: !problems.length, note: problems.join(" · "), shot: "" });
+}
 async function emptyTileCheck() {
   const problems = [], iosDir = join(root, APP_DIRS.ios), andDir = join(root, APP_DIRS.android);
   const strip = (t) => t.replace(/(^|[^:])\/\/.*$/gm, "$1");   // comments, not the // of an address
@@ -8093,6 +8113,7 @@ await rideMapCheck().catch((e) => results.push({ sport: "app", step: "A saved ri
 await findsCheck().catch((e) => results.push({ sport: "app", step: "Possible new trails check works when Overpass is busy", ok: false, note: String(e.message || e).slice(0, 200), shot: "" }));
 await alertsBoxCheck().catch((e) => results.push({ sport: "app", step: "Notifications: each sport counts its own, a new trail opens in Mountain biking", ok: false, note: String(e.message || e).slice(0, 200), shot: "" }));
 await storeNoPauseCheck().catch((e) => results.push({ sport: "app", step: "Leaving the app never waits on the map store", ok: false, note: String(e.message || e).slice(0, 200), shot: "" }));
+await enginePinCheck().catch((e) => results.push({ sport: "app", step: "Both apps use our map engine with the Skiing 3D freeze fix", ok: false, note: String(e.message || e).slice(0, 200), shot: "" }));
 await emptyTileCheck().catch((e) => results.push({ sport: "app", step: "A missing map picture never makes 3D search on every frame", ok: false, note: String(e.message || e).slice(0, 200), shot: "" }));
 await rideSurvivesCheck().catch((e) => results.push({ sport: "app", step: "A ride keeps recording if the app closes (no-signal map crash)", ok: false, note: String(e.message || e).slice(0, 200), shot: "" }));
 await usagePrivateCheck().catch((e) => results.push({ sport: "app", step: "Usage holds nothing personal", ok: false, note: String(e.message || e).slice(0, 200), shot: "" }));

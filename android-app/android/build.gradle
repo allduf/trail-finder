@@ -19,11 +19,12 @@ apply from: "variables.gradle"
 
 allprojects {
     repositories {
-        // MapLibre Native with 3D mountains for the TrailMap plugin (plugins/TrailMap/android/build.gradle): a community
-        // build read from one fixed commit, for that one library only; its sha256 is checked before every build.
+        // MapLibre Native with 3D mountains for the TrailMap plugin (plugins/TrailMap/android/build.gradle): our own build
+        // of a community engine (engine/maplibre, "Map engine" workflow), read from one fixed commit of this repository's
+        // engine-builds branch, for that one library only; its sha256 is checked before every build.
         exclusiveContent {
             forRepository {
-                maven { url = "https://raw.githubusercontent.com/WxByte/maplibre-native-maven/ff565a677d6f3ba8e7e0af4b1ceb3c53d3e9025a" }
+                maven { url = "https://raw.githubusercontent.com/allduf/trail-finder/ce846c3861f0c32662afad61cc5a8645c68495eb" }
             }
             filter { includeModule("org.maplibre.gl", "android-sdk-opengl") }
         }

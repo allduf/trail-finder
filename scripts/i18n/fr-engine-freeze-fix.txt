@@ -1,0 +1,1 @@
+iPhone and Android: the 3D map no longer freezes while map squares load (fix inside the map engine). ||| iPhone et Android : la carte 3D ne fige plus pendant le chargement des tuiles (correctif dans le moteur de carte).

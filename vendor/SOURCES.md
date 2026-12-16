@@ -49,11 +49,11 @@ Loaded from challenges.cloudflare.com on purpose: Cloudflare Turnstile's api.js 
 
 ## iPhone app (ios-app/), not served by the site
 
-The iPhone app's TrailMap plugin (ios-app/plugins/TrailMap) gets MapLibre Native as a ready-built framework that Xcode downloads and checks against this sha256 (Swift Package Manager refuses it if one byte differs). Since 2026-11-16 it is a community build with 3D mountains, because the official MapLibre Native has none yet (maplibre-native issue #252). It is **not an official MapLibre release**. Only the alex-only "Native map (test)" and "Native 3D (test)" screens use it.
+The iPhone app's TrailMap plugin (ios-app/plugins/TrailMap) gets MapLibre Native as a ready-built framework that Xcode downloads and checks against this sha256 (Swift Package Manager refuses it if one byte differs). Since 2026-11-16 it is a community build with 3D mountains, because the official MapLibre Native has none yet (maplibre-native issue #252). It is **not an official MapLibre release**. Since 2026-12-16 both apps use our own builds of the same two community engines with one fix (engine/maplibre/README.md). Only the alex-only "Native map (test)" and "Native 3D (test)" screens use it.
 
 | File | From | sha256 |
 |---|---|---|
-| MapLibre.dynamic.xcframework.zip | github.com/kaiuhl/maplibre-native release `glassing-terrain-20261109-337f1b4ba8a3` (feature/terrain-3d branch, 2026-11-09) | `49fcee33e83d69d87b525f28ab7025727f70affbf17a6afa67cf6d2ff0395bf9` |
+| MapLibre.dynamic.xcframework.zip | Our build ("Map engine" workflow, engine/maplibre patch) of github.com/kaiuhl/maplibre-native `337f1b4ba8a3` (release `glassing-terrain-20261109-337f1b4ba8a3`, feature/terrain-3d branch, 2026-11-09), from this repository's engine-builds branch, commit `ce846c3861f0c32662afad61cc5a8645c68495eb` | `dd8d36694ec27a34707fb7f135bac063bab28a774c959f0b360a531a26126ec4` |
 
 ## Android app (android-app/), not served by the site
 
@@ -74,7 +74,7 @@ official MapLibre release**; only the alex-only native map screens use it (since
 | File | From | sha256 |
 |---|---|---|
 | okhttp-4.12.0.jar | com.squareup.okhttp3:okhttp:4.12.0 (Maven Central, Apache-2.0; MapLibre's own download library, named by TrailMap to rewrite tile addresses) | `b1050081b14bb7a3a7e55a4d3ef01b5dcfabc453b4573a4fc019767191d5f4e0` |
-| android-sdk-opengl-2026.10.19-globe-terrain-ss.13.aar | org.maplibre.gl:android-sdk-opengl:2026.10.19-globe-terrain-ss.13 (raw.githubusercontent.com/WxByte/maplibre-native-maven, commit `ff565a677d6f3ba8e7e0af4b1ceb3c53d3e9025a`) | `bdcdfda7b646a2a96659ddb5de34fca53c741d3221fe79c980ed6908ab4bfce1` |
+| android-sdk-opengl-2026.10.19-globe-terrain-ss.13-tf1.aar | org.maplibre.gl:android-sdk-opengl:2026.10.19-globe-terrain-ss.13-tf1: our build ("Map engine" workflow, engine/maplibre patch) of github.com/WxByte/maplibre-native `13bf4ec` (ss.13), from this repository's engine-builds branch, commit `ce846c3861f0c32662afad61cc5a8645c68495eb` | `4be0cfb6586a2079b1ce68825e24c75defbc866053730f1a61e873d830bc2953` |
 
 Sentry (crash and lag reports, sentry.js, 2026-12-10) is loaded from the site, only on a device that said Share in How the app is used, a few seconds after the map is ready. It sends to Sentry's servers in the EU (ingest.de.sentry.io); nothing is loaded from Sentry's CDN.
 
