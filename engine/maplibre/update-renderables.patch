@@ -1,0 +1,85 @@
+--- a/src/mln/algorithm/update_renderables.hpp
++++ b/src/mln/algorithm/update_renderables.hpp
+@@ -5,11 +5,54 @@
+ #include <mln/util/range.hpp>
+ 
+ #include <unordered_set>
++#include <algorithm>
++#include <cstdint>
+ #include <optional>
+ 
+ namespace mln {
+ namespace algorithm {
+ 
++// Trail Finder patch: calls fn(entry) for every entry of the sorted tile map whose id is a child of `parent`
++// (OverscaledTileID::isChildOf) with canonical z <= zoomRange.max, in the map's own order, without visiting the
++// others. The map is ordered by (overscaledZ, wrap, canonical z, x, y), so the children at one overscaled zoom and one
++// canonical zoom are the x columns [x0, x1) of it, each limited to rows [y0, y1).
++template <typename TileMap, typename Fn>
++void forEachHeldChild(const TileMap& tiles,
++                      const OverscaledTileID& parent,
++                      const Range<uint8_t>& zoomRange,
++                      Fn&& fn) {
++    if (tiles.empty()) return;
++    const CanonicalTileID& pc = parent.canonical;
++    const uint32_t topZ = tiles.rbegin()->first.overscaledZ;
++    for (uint32_t oz = static_cast<uint32_t>(parent.overscaledZ) + 1; oz <= topZ; ++oz) {
++        const uint32_t czMax = std::min<uint32_t>(oz, zoomRange.max);
++        for (uint32_t cz = pc.z; cz <= czMax; ++cz) {
++            const uint32_t s = cz - pc.z;
++            if (s >= 32) break;
++            const uint32_t x0 = pc.x << s, x1 = (pc.x + 1) << s, y0 = pc.y << s, y1 = (pc.y + 1) << s;
++            const auto key = [&](uint32_t x, uint32_t y) {
++                return OverscaledTileID(static_cast<uint8_t>(oz), parent.wrap, static_cast<uint8_t>(cz), x, y);
++            };
++            // (past the last column of the world: the first id of the next canonical zoom, a valid id)
++            const auto end = x1 < (uint32_t{1} << cz) ? tiles.lower_bound(key(x1, 0))
++                                                      : tiles.lower_bound(OverscaledTileID(static_cast<uint8_t>(oz), parent.wrap, static_cast<uint8_t>(cz + 1), 0, 0));
++            auto it = tiles.lower_bound(key(x0, y0));
++            while (it != end) {
++                const CanonicalTileID& c = it->first.canonical;
++                if (c.y < y0) {
++                    it = tiles.lower_bound(key(c.x, y0));
++                } else if (c.y >= y1) {
++                    if (c.x + 1 >= x1) break;
++                    it = tiles.lower_bound(key(c.x + 1, y0));
++                } else {
++                    fn(*it);
++                    ++it;
++                }
++            }
++        }
++    }
++}
++
+ template <typename GetTileFn,
+           typename CreateTileFn,
+           typename RetainTileFn,
+@@ -142,17 +185,18 @@
+                 }
+ 
+                 if (!parentOrChildTileFound) {
+-                    // Reuse prefetched tiles in order to avoid empty screen
+-                    for (auto& prefetchedTileEntry : prefetchedTiles) {
+-                        const auto& prefetchedDataTileID = prefetchedTileEntry.first;
+-                        const UnwrappedTileID prefetchedRenderTileID = prefetchedDataTileID.toUnwrapped();
+-                        auto* prefetchedTile = prefetchedTileEntry.second.get();
+-                        if (prefetchedTile->isRenderable() && prefetchedDataTileID.canonical.z <= zoomRange.max &&
+-                            prefetchedDataTileID.isChildOf(idealDataTileID)) {
++                    // Reuse prefetched tiles in order to avoid empty screen.
++                    // Trail Finder patch: the same tiles, in the same order, found with range lookups in the sorted
++                    // tile map (each level's strip under the ideal tile) instead of a scan of every held tile for every
++                    // ideal tile that has no stand-in. That scan, run on every frame while tiles load, held the iOS main
++                    // thread long enough for the watchdog to close the app (0x8BADF00D in TilePyramid::update).
++                    forEachHeldChild(prefetchedTiles, idealDataTileID, zoomRange, [&](const auto& entry) {
++                        auto* prefetchedTile = entry.second.get();
++                        if (prefetchedTile->isRenderable()) {
+                             retainTile(*prefetchedTile, TileNecessity::Optional);
+-                            renderTile(prefetchedRenderTileID, *prefetchedTile);
++                            renderTile(entry.first.toUnwrapped(), *prefetchedTile);
+                         }
+-                    }
++                    });
+                 }
+             }
+         }
