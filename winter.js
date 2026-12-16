@@ -7507,10 +7507,11 @@ body:not(.sport-ski) details.legend.sk-key { display: none !important; }
   // Each time the app starts (not when it comes back from the background), the map opens straight on the last sport and a
   // small row of sports, recent first, shows over it for about 6 seconds: one tap switches, More opens the sport menu.
   // Never a window: a tap anywhere else or the time running out takes it away, and nothing waits for it. Not on a new
-  // device (the welcome asks the sport) or before the terms are agreed, not for a shared link (it opens its own sport), not while a window is open.
+  // device (the welcome asks the sport) or before the terms are agreed, not for a shared link (it opens its own sport; a
+  // #sport= link is already off the address, index.html), not while a window is open.
   // "Don't show again" (tf:sportRow = false) can be undone in You > Settings (index.html, "When the app opens").
   const sportRowStart = sportBtn && store.get("sportRow", true) !== false && !(window.tfWelcome && window.tfWelcome.pending) && !(window.tfTerms && window.tfTerms.pending)
-    && !/^#\w+=/.test(location.hash) && (!navigator.webdriver || /[?&]sportrow\b/.test(location.search));   // tests: only the sport row's own check
+    && !/^#\w+=/.test(location.hash) && !window.tfSportLink && (!navigator.webdriver || /[?&]sportrow\b/.test(location.search));   // tests: only the sport row's own check
   function showSportRow() {
     if (document.querySelector("dialog[open]") || document.getElementById("sportRow")) return;
     const host = document.querySelector(".mapwrap") || document.body;   // centred on the map, not the computer's side panel

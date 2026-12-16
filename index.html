@@ -1748,6 +1748,55 @@ body.sport-alt #rideMapBtn { display: none !important; }
 <script src="hidden-places.js?v=__V__"></script>
 <script src="noback.js?v=__V__"></script>
 <script src="risk.js?v=__V__"></script>
+<!-- A link that opens the app in one sport: trailfinderapp.ca/#sport=moto (alex 2026-12-15: a rider from the ADV post on
+     Facebook opened the app and saw mountain bike trails, not Adventure moto). For posts and messages about one sport.
+     Runs before welcome.js and winter.js, which read the sport at load.
+     - A device that used the app before: the sport is saved as its choice (tf:sport) and goes first in its recent sports.
+     - A brand-new device: the welcome still shows, with this sport listed first and open behind it (window.tfFirstSport,
+       which welcome.js keeps instead of the season's sport); the welcome saves it like any pick.
+     - The app already open in this tab (a second link tapped): it switches sport, like a pick in the Sport menu.
+     The #sport= part is taken off the address right away, so a reload or a shared address doesn't force it again.
+     The iPhone and Android apps open these links themselves (.well-known/apple-app-site-association, assetlinks.json;
+     native.js reloads the app's page on the link's address). -->
+<script>(function () {
+  var ALIAS = { mtb: "mtb", bike: "mtb", mountainbike: "mtb", ski: "ski", skiing: "ski", hunt: "hunt", hunting: "hunt",
+    fish: "fish", fishing: "fish", moto: "moto", adv: "moto", hike: "hike", hiking: "hike" };
+  var read = function () {
+    var m = /^#sport=([A-Za-z-]+)\/?$/.exec(location.hash || "");
+    return m ? { id: ALIAS[m[1].toLowerCase().replace(/-/g, "")] || null } : null;
+  };
+  var drop = function () { try { history.replaceState(history.state, "", location.pathname + location.search); } catch (e) {} };
+  var get = function (k) { try { return JSON.parse(localStorage.getItem(k)); } catch (e) { return null; } };
+  var put = function (k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} };
+  var remember = function (id) {
+    put("tf:sport", id);
+    var r = get("tf:sportRecent");
+    put("tf:sportRecent", [id].concat(Array.isArray(r) ? r.filter(function (x) { return x !== id; }) : []));
+  };
+  var used = function () {
+    try { for (var i = 0; i < localStorage.length; i++) { var k = localStorage.key(i); if (k && k.indexOf("tf:") === 0) return true; } } catch (e) { return true; }
+    return false;
+  };
+
+  var at = read();
+  if (at) {
+    drop();
+    if (at.id) {
+      if (used()) remember(at.id);
+      else window.tfFirstSport = at.id;   // welcome.js: listed first and open behind the welcome
+      window.tfSportLink = at.id;
+    }
+  }
+  // A link opened in the tab that already shows the app: switch through the Sport menu (winter.js saves it there).
+  window.addEventListener("hashchange", function () {
+    var now = read();
+    if (!now) return;
+    drop();
+    var sel = document.getElementById("sport");
+    if (!now.id || !sel) return;
+    if (sel.value !== now.id) { sel.value = now.id; sel.dispatchEvent(new Event("change")); }
+  });
+})();</script>
 <script src="welcome.js?v=__V__"></script>
 <script src="feedback.js?v=__V__"></script>
 <script src="native.js?v=__V__"></script>
