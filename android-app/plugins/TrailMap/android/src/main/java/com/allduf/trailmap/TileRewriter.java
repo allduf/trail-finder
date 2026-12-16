@@ -59,7 +59,20 @@ final class TileRewriter {
         String h = u.host();
         return h.startsWith("trailfinder-") && h.endsWith(".pages.dev") && !h.startsWith("trailfinder-dirt") && u.encodedPath().endsWith(".webp");
     }
+    // Every map photo of ours, the sharpened ones on photos.trailfinderapp.ca too: one that isn't there ("not found") is
+    // answered as the see-through tile, never a "not found" (EMPTY above: MapLibre searched all tiles for a stand-in on
+    // every frame; alex's iPhone froze and was closed again on build 369, 2026-12-16 9:25 PM PT, Skiing native 3D, the
+    // same MapLibre code as here). The lists answer most empty squares on the phone (WinterTiles), but the far-view photos
+    // have no list and a listed square can still miss a photo at a closer zoom. As PhotoKeep.swift on the iPhone.
+    static boolean photo(HttpUrl u) {
+        return u.encodedPath().endsWith(".webp") && (mine(u) || "photos.trailfinderapp.ca".equals(u.host()));
+    }
     static Response keep(Request r, Response res) {
+        if (photo(r.url()) && (res.code() == 404 || res.code() == 410)) {
+            res.close();
+            return new Response.Builder().request(r).protocol(Protocol.HTTP_1_1).code(200).message("OK")
+                .header("Content-Type", "image/png").header("Cache-Control", DAY).body(ResponseBody.create(EMPTY, PNG)).build();
+        }
         if (!mine(r.url()) || (res.code() != 200 && res.code() != 304)) return res;
         return res.newBuilder().removeHeader("Expires").removeHeader("Cache-Control").header("Cache-Control", keepFor(r.url().host())).build();
     }

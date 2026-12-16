@@ -23,6 +23,17 @@ final class PhotoKeepProtocol: URLProtocol {
               u.path.hasSuffix(".webp") else { return false }
         return true
     }
+    // Every map photo of ours, the sharpened ones on photos.trailfinderapp.ca too: one that isn't there ("not found") is
+    // answered as the see-through tile (EmptyTile), never a "not found". MapLibre never counts a "not found" raster tile
+    // as drawn, so on every frame it searched all tiles for a stand-in, once per missing square: alex's iPhone froze and
+    // iOS closed it again on build 369 (2026-12-16 9:25 PM PT, Skiing native 3D; the watchdog in TilePyramid::update, as
+    // on 2026-12-14). The lists answer most empty squares on the phone (WinterTiles), but the far-view photos have no list
+    // and a listed square can still miss a photo at a closer zoom. Same on Android (TileRewriter.java).
+    static func photo(_ u: URL?) -> Bool {
+        guard let u = u, u.path.hasSuffix(".webp") else { return false }
+        return mine(u) || u.host == "photos.trailfinderapp.ca"
+    }
+    static let missing: Set<Int> = [404, 410]
     // The real download, with MapLibre's own settings (its app name) and no page cache: MapLibre keeps the photos itself.
     private static let session: URLSession = {
         let c = (MLNNetworkConfiguration.sharedManager.sessionConfiguration.copy() as? URLSessionConfiguration) ?? .default
@@ -37,7 +48,7 @@ final class PhotoKeepProtocol: URLProtocol {
     private var modes: [String] = [RunLoop.Mode.default.rawValue]
     private var stopped = false
 
-    override class func canInit(with request: URLRequest) -> Bool { mine(request.url) }
+    override class func canInit(with request: URLRequest) -> Bool { photo(request.url) }
     override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
 
     override func startLoading() {
@@ -62,15 +73,24 @@ final class PhotoKeepProtocol: URLProtocol {
             client?.urlProtocol(self, didFailWithError: URLError(.badServerResponse))
             return
         }
+        if Self.missing.contains(h.statusCode), let empty = HTTPURLResponse(url: url, statusCode: 200, httpVersion: "HTTP/1.1",
+                headerFields: ["Content-Type": "image/png", "Cache-Control": Self.day]) {
+            client?.urlProtocol(self, didReceive: empty, cacheStoragePolicy: .notAllowed)
+            client?.urlProtocol(self, didLoad: EmptyTile.png)
+            client?.urlProtocolDidFinishLoading(self)
+            return
+        }
+        // (photos.trailfinderapp.ca's answers otherwise pass as they come: kept as MapLibre would)
+        let keepIt = Self.mine(url)
         var f: [String: String] = [:]
         for (k, v) in h.allHeaderFields {
             guard let k = k as? String else { continue }
             // The body is already unpacked here: its packing and length would no longer match it.
             if ["content-encoding", "content-length"].contains(k.lowercased()) { continue }
-            if (h.statusCode == 200 || h.statusCode == 304), ["cache-control", "expires"].contains(k.lowercased()) { continue }
+            if keepIt, (h.statusCode == 200 || h.statusCode == 304), ["cache-control", "expires"].contains(k.lowercased()) { continue }
             f[Self.spell[k.lowercased()] ?? k] = "\(v)"
         }
-        if h.statusCode == 200 || h.statusCode == 304 { f["Cache-Control"] = Self.keep(url.host ?? "") }
+        if keepIt, h.statusCode == 200 || h.statusCode == 304 { f["Cache-Control"] = Self.keep(url.host ?? "") }
         let out = HTTPURLResponse(url: url, statusCode: h.statusCode, httpVersion: "HTTP/1.1", headerFields: f) ?? h
         client?.urlProtocol(self, didReceive: out, cacheStoragePolicy: .notAllowed)
         if let d = data, !d.isEmpty { client?.urlProtocol(self, didLoad: d) }
