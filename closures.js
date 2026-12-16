@@ -26,12 +26,17 @@
   // Every national park with bulletins: the pins above, or the park's middle saved with its bulletins (the parks from
   // Pacific Rim to Gros Morne, scripts/build-closures.mjs).
   const pcPins = () => { const m = new Map(Object.entries(PC_PIN)); ((data && data.pc) || []).forEach((b) => { if (!m.has(b.park) && b.c) m.set(b.park, b.c); }); return [...m]; };
-  // The national park a spot is in: from the park outlines (ebike.js), else the nearest park middle within 20 km.
+  // The national park a spot is in: from the park outlines (ebike.js), else the nearest park middle within 20 km, but
+  // never a park that has an outline (its middle's own outline answers): Mount Swansea, Invermere, is 17 km from
+  // Kootenay's middle and outside the park, and its trail cards listed the park's closures (MTB bug hunt M16, 2026-12-16).
   const pcParkAt = (ll) => {
-    const p = window.tfEbike && window.tfEbike.areaAt(ll[0], ll[1]);
+    const at = window.tfEbike && window.tfEbike.areaAt, p = at && at(ll[0], ll[1]);
     if (p && /National/.test(p)) return p;
     let best = null, d = 20;
-    pcPins().forEach(([park, c]) => { const k = kmTo(c, ll); if (k < d) { d = k; best = park; } });
+    // within about 1.5 km of an outlined park's edge (the outlines are simplified) still counts as the park
+    const edge = (park) => [0, 45, 90, 135, 180, 225, 270, 315].some((a) => { const r = a * Math.PI / 180;
+      return at(ll[0] + 1.5 * Math.cos(r) / 110.57, ll[1] + 1.5 * Math.sin(r) / (111.32 * Math.cos(ll[0] * Math.PI / 180))) === park; });
+    pcPins().forEach(([park, c]) => { const k = kmTo(c, ll); if (k < d && (!(at && at(c[0], c[1]) === park) || edge(park))) { d = k; best = park; } });
     return best || p;
   };
   // Ontario Parks alerts (data.on), grouped by park.
@@ -232,7 +237,7 @@
   }
 
   // ---------- map layer ----------
-  if (!btn) { window.tfClosures = { show, forget, near, load, apRow, mapped, closedNow, closedSync, ago }; return; }
+  if (!btn) { window.tfClosures = { show, forget, near, load, apRow, mapped, closedNow, closedSync, ago, parkAt: pcParkAt }; return; }
   map.createPane("closures").style.zIndex = 616;
   const layer = L.layerGroup(), pins = new Map();
   // Adventure moto keeps its own on/off, on at first (alex 2026-12-08, his ADV setup); the other sports share one, off at first.
@@ -312,5 +317,5 @@
   window.addEventListener("tf:sport", (e) => { const want = saved(e.detail || sportNow()); if (want !== on) { on = want; sync(); draw(); } });
   sync();
   if (on) draw();
-  window.tfClosures = { show, forget, near, load, apRow, mapped, closedNow, closedSync, ago, on: () => on };
+  window.tfClosures = { show, forget, near, load, apRow, mapped, closedNow, closedSync, ago, parkAt: pcParkAt, on: () => on };
 })();

@@ -787,7 +787,7 @@ html body #fishPane #fsToday #fsNow:not([hidden])::before { content: none; }
         if (!view.intersects([[z.b[0], z.b[1]], [z.b[2], z.b[3]]])) return;
         const c = area ? AREA_COLOR(z) : z.k === "pfma" ? C.tide : ZONE_TINT[i % ZONE_TINT.length];
         L.polygon(ll(z), { pane: "fishLines", color: area ? c : z.k === "pfma" ? C.tide : C.zone, weight: z.k === "noer" ? 3 : area ? 2 : 1.6, opacity: 0.8, dashArray: area ? null : "6 5",
-          fill: true, fillColor: c, fillOpacity: z.k === "noer" ? 0.38 : area ? 0.22 : z.k === "pfma" ? 0.04 : 0.1, interactive: false, smoothFactor: 1.5 }).addTo(zoneLayer);
+          fill: true, fillColor: c, fillOpacity: z.k === "noer" ? 0.38 : area ? 0.22 : z.k === "pfma" ? 0.04 : 0.1, interactive: false, smoothFactor: 1.5, closure: z.k === "noer" }).addTo(zoneLayer);
         // Names: zones from zoom 5, parks and zecs once they're big enough on screen, Pacific areas from zoom 9.
         const big = (z.b[2] - z.b[0]) * 2 ** z0 > 6;
         if ((z.k === "pfma" && z0 < 9) || (area && !big)) return;
@@ -2795,8 +2795,10 @@ html body #fishPane #fsToday #fsNow:not([hidden])::before { content: none; }
   function fillsAndNames() {
     const fills = [], names = [];
     if (isFish()) {
-      [zoneLayer, boatLayer].forEach((g) => g.eachLayer((l) => fills.push({ type: "Feature", properties: { c: l.options.fillColor, o: Math.min(0.35, l.options.fillOpacity * 1.6) },
-        geometry: { type: "MultiPolygon", coordinates: ((r) => (Array.isArray(r[0]) ? r : [r]))(l.getLatLngs()).filter((r) => r.length > 2).map((r) => [[...r, r[0]].map((q) => [q.lng, q.lat])]) } })));
+      // No-fishing reserves (closure) last, over the boating zones and the rest (alex 2026-12-16: a closure is never covered).
+      const ls = []; [zoneLayer, boatLayer].forEach((g) => g.eachLayer((l) => ls.push(l)));
+      ls.sort((a, b) => !!a.options.closure - !!b.options.closure).forEach((l) => fills.push({ type: "Feature", properties: { c: l.options.fillColor, o: Math.min(0.35, l.options.fillOpacity * 1.6) },
+        geometry: { type: "MultiPolygon", coordinates: ((r) => (Array.isArray(r[0]) ? r : [r]))(l.getLatLngs()).filter((r) => r.length > 2).map((r) => [[...r, r[0]].map((q) => [q.lng, q.lat])]) } }));
       [labelLayer, boatLabels].forEach((g) => g.eachLayer((m) => { const sp = m.options.icon.options.html.match(/--c:([^"]+)">([^<]*)</); if (sp) names.push({ type: "Feature", properties: { c: sp[1], t: sp[2].replace(/&amp;/g, "&") }, geometry: { type: "Point", coordinates: [m.getLatLng().lng, m.getLatLng().lat] } }); }));
     }
     return { fills, names };

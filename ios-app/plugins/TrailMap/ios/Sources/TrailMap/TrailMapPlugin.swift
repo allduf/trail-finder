@@ -583,13 +583,29 @@ final class TrailMapScreen: UIViewController, MLNMapViewDelegate, UIGestureRecog
         b.addTarget(self, action: action, for: .touchUpInside)
         b.translatesAutoresizingMaskIntoConstraints = false
     }
+    // The screen's own words in Canadian French when the app is in French (MTB bug hunt 2026-12-15, N1: French phones
+    // saw "← Back", "Details ›", "Unnamed trail" and the style names in English). The same words as the page's French.
+    private static let frWords: [String: String] = ["← Back": "← Retour", "◎ Me": "◎ Moi", "☰ Layers": "☰ Couches", "Details ›": "Détails ›",
+        "Unnamed trail": "Sentier sans nom", "Map": "Carte", "Topo": "Topo", "Satellite": "Satellite", "Sharp": "Nette", "Winter": "Hiver"]
+    private func tr(_ s: String) -> String { fr ? (TrailMapScreen.frWords[s] ?? s) : s }
+    // A name without emoji (a grade mark in a map name; the app shows line icons, never emoji). The same rule as
+    // TrailMapScreen.java: pictographs, the symbol blocks except ★ ☆ ✓ ✔ (a ridden trail's mark, Japanese names), and
+    // the joiners and keycaps that go with emoji.
+    private static func isEmojiPart(_ v: UInt32) -> Bool {
+        if v == 0x2605 || v == 0x2606 || v == 0x2713 || v == 0x2714 { return false }
+        return (0x1F000...0x1FAFF).contains(v) || (0x2600...0x27BF).contains(v) || (0x2B00...0x2BFF).contains(v) || (0xE0020...0xE007F).contains(v)
+            || v == 0xFE0F || v == 0x200D || v == 0x20E3
+    }
+    private static func noEmoji(_ s: String) -> String {
+        String(String.UnicodeScalarView(s.unicodeScalars.filter { !isEmojiPart($0.value) })).trimmingCharacters(in: .whitespaces)
+    }
     private func pill(_ title: String, _ action: Selector) -> UIButton {
         let b = UIButton(type: .system)
-        styled(b, title, action)
+        styled(b, tr(title), action)
         return b
     }
     private func styleTitle() -> String {
-        "▦ " + (styles.first { $0.key == base }?.name ?? "Map")
+        "▦ " + tr(styles.first { $0.key == base }?.name ?? "Map")
     }
 
     @objc private func backTapped() { leave(details: false) }
@@ -1193,8 +1209,8 @@ final class TrailMapScreen: UIViewController, MLNMapViewDelegate, UIGestureRecog
             return
         }
         picked = (f.attribute(forKey: "i") as? NSNumber)?.intValue ?? -1
-        let name = (f.attribute(forKey: "n") as? String) ?? ""
-        cardName.text = name.isEmpty ? "Unnamed trail" : name
+        let name = TrailMapScreen.noEmoji((f.attribute(forKey: "n") as? String) ?? "")
+        cardName.text = name.isEmpty ? tr("Unnamed trail") : name
         let colour = (f is MLNPointFeature ? f.attribute(forKey: "f") : f.attribute(forKey: "c")) as? String
         cardSwatch.backgroundColor = TrailMapScreen.color(colour) ?? .gray
         card.isHidden = false

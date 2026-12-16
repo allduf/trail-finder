@@ -1204,6 +1204,7 @@ body.sport-alt #rideMapBtn { display: none !important; }
 .etable td { padding: 3px 6px; border-bottom: 1px solid var(--line); }
 .etable td:not(:first-child), .etable th:not(:first-child) { text-align: right; }
 .wx-now { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 10px; }
+.wx-now.one { grid-template-columns: 1fr; }
 .wx-now > div { display: flex; flex-direction: column; min-width: 0; padding: 10px 12px; border-radius: 10px; background: var(--chip); }
 .wx-now span { font-size: .75rem; color: var(--muted); }
 .wx-now strong { font-family: var(--font-display); font-size: 1.5rem; line-height: 1.1; font-variant-numeric: tabular-nums; }
@@ -1747,6 +1748,55 @@ body.sport-alt #rideMapBtn { display: none !important; }
 <script src="hidden-places.js?v=__V__"></script>
 <script src="noback.js?v=__V__"></script>
 <script src="risk.js?v=__V__"></script>
+<!-- A link that opens the app in one sport: trailfinderapp.ca/#sport=moto (alex 2026-12-15: a rider from the ADV post on
+     Facebook opened the app and saw mountain bike trails, not Adventure moto). For posts and messages about one sport.
+     Runs before welcome.js and winter.js, which read the sport at load.
+     - A device that used the app before: the sport is saved as its choice (tf:sport) and goes first in its recent sports.
+     - A brand-new device: the welcome still shows, with this sport listed first and open behind it (window.tfFirstSport,
+       which welcome.js keeps instead of the season's sport); the welcome saves it like any pick.
+     - The app already open in this tab (a second link tapped): it switches sport, like a pick in the Sport menu.
+     The #sport= part is taken off the address right away, so a reload or a shared address doesn't force it again.
+     The iPhone and Android apps open these links themselves (.well-known/apple-app-site-association, assetlinks.json;
+     native.js reloads the app's page on the link's address). -->
+<script>(function () {
+  var ALIAS = { mtb: "mtb", bike: "mtb", mountainbike: "mtb", ski: "ski", skiing: "ski", hunt: "hunt", hunting: "hunt",
+    fish: "fish", fishing: "fish", moto: "moto", adv: "moto", hike: "hike", hiking: "hike" };
+  var read = function () {
+    var m = /^#sport=([A-Za-z-]+)\/?$/.exec(location.hash || "");
+    return m ? { id: ALIAS[m[1].toLowerCase().replace(/-/g, "")] || null } : null;
+  };
+  var drop = function () { try { history.replaceState(history.state, "", location.pathname + location.search); } catch (e) {} };
+  var get = function (k) { try { return JSON.parse(localStorage.getItem(k)); } catch (e) { return null; } };
+  var put = function (k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} };
+  var remember = function (id) {
+    put("tf:sport", id);
+    var r = get("tf:sportRecent");
+    put("tf:sportRecent", [id].concat(Array.isArray(r) ? r.filter(function (x) { return x !== id; }) : []));
+  };
+  var used = function () {
+    try { for (var i = 0; i < localStorage.length; i++) { var k = localStorage.key(i); if (k && k.indexOf("tf:") === 0) return true; } } catch (e) { return true; }
+    return false;
+  };
+
+  var at = read();
+  if (at) {
+    drop();
+    if (at.id) {
+      if (used()) remember(at.id);
+      else window.tfFirstSport = at.id;   // welcome.js: listed first and open behind the welcome
+      window.tfSportLink = at.id;
+    }
+  }
+  // A link opened in the tab that already shows the app: switch through the Sport menu (winter.js saves it there).
+  window.addEventListener("hashchange", function () {
+    var now = read();
+    if (!now) return;
+    drop();
+    var sel = document.getElementById("sport");
+    if (!now.id || !sel) return;
+    if (sel.value !== now.id) { sel.value = now.id; sel.dispatchEvent(new Event("change")); }
+  });
+})();</script>
 <script src="welcome.js?v=__V__"></script>
 <script src="feedback.js?v=__V__"></script>
 <script src="native.js?v=__V__"></script>
@@ -5222,9 +5272,12 @@ out body;`;
       return `<tr><td>${name}</td><td>${ic} ${esc(txt)}</td><td>${Math.round(d.temperature_2m_max[k])}° / ${Math.round(d.temperature_2m_min[k])}°</td><td>${fmtMm(d.precipitation_sum[k])}${pop}</td>${day === today ? loamCell(lmi, snow, frost) : loamCell(ahead.get(day), aheadSnow.get(day), aheadFrost.get(day))}</tr>`;
     }).join("");
     el.classList.remove("muted");
+    // The card's top row already shows the loam number (alex 2026-12-16, MTB bug hunt Q1: "Yes, as in the picture"):
+    // no second Loam box here. A card with no top row (a possible new trail) keeps it.
+    const facts = !!document.getElementById("fLoam");
     el.innerHTML = `
-      <div class="wx-now">
-        <div><span>Loam moisture index</span>${lmi == null ? `<strong>–</strong><em>Not available here</em>` : `<strong>${lmi}</strong><em>${snowAll ? "Likely under snow" : snowy ? "Snow likely on part" : frozen ? "Frozen" : w.snowPending ? "Checking for snow…" : esc(lvl[1])}</em>`}</div>
+      <div class="wx-now${facts ? " one" : ""}">
+        ${facts ? "" : `<div><span>Loam moisture index</span>${lmi == null ? `<strong>–</strong><em>Not available here</em>` : `<strong>${lmi}</strong><em>${snowAll ? "Likely under snow" : snowy ? "Snow likely on part" : frozen ? "Frozen" : w.snowPending ? "Checking for snow…" : esc(lvl[1])}</em>`}</div>`}
         <div><span>Now</span><strong>${icon} ${Math.round(c.temperature_2m)}°C</strong><em>${esc(sky)}${Math.round(c.apparent_temperature) !== Math.round(c.temperature_2m) ? ` · feels ${Math.round(c.apparent_temperature)}°` : ""}</em></div>
       </div>
       ${t && t.wx && t.wx.at ? `<p class="muted wx-src"><span>Open-Meteo weather models, read at ${esc(window.tfAsOf(t.wx.at))}</span></p>` : ""}
@@ -5274,9 +5327,9 @@ out body;`;
     el.classList.remove("muted");
     el.innerHTML = `
       <div class="estats">
-        <div><span>Length</span><strong>${fmtLen(t.km || s.total / 1000)}</strong></div>
-        <div><span>Climb</span><strong>↑ ${Math.round(s.gain)} m</strong></div>
-        <div><span>Descent</span><strong>↓ ${Math.round(s.loss)} m</strong></div>
+        ${document.getElementById("fUp") && t.km ? "" : `<div><span>Length</span><strong>${fmtLen(t.km || s.total / 1000)}</strong></div>`}
+        ${document.getElementById("fUp") ? "" : `<div><span>Climb</span><strong>↑ ${Math.round(s.gain)} m</strong></div>
+        <div><span>Descent</span><strong>↓ ${Math.round(s.loss)} m</strong></div>`}
         <div><span>Low to high</span><strong>${Math.round(s.min)}–${Math.round(s.max)} m</strong></div>
       </div>
       ${t.chainAll === false && t.km && s.total / 1000 < t.km * 0.95 ? `<p class="muted epart">The profile, climb and descent cover the longest joined stretch, ${fmtLen(s.total / 1000)} of ${fmtLen(t.km)}: the trail's mapped pieces don't all join.</p>` : ""}
@@ -8043,7 +8096,7 @@ out body;`;
     PENDING: { label: "Pending logging", color: "#7b2cbf", fillOpacity: 0.3 },
     ACTIVE: { label: "Active or recently logged", color: "#8b4513", fillOpacity: 0.38 },
     RETIRED: { label: "Retired logging area", color: "#2d8a57", fillOpacity: 0.28 },
-    mv: { label: "Closed to motor vehicles", color: "#c1121f", fillOpacity: 0.16, dashArray: "8 5" },
+    mv: { label: "Closed to motor vehicles", color: "#c1121f", fillOpacity: 0.16, dashArray: "8 5", closure: true },   // closure: over other areas (area-order.js)
   };
   // Wildfires, their own button: fires, perimeters, areas closed because of fire, evacuation orders and alerts.
   const FIRE_STYLE = {
@@ -8053,8 +8106,8 @@ out body;`;
     bh: { svg: ICON.flame, bg: "#e85d04", fg: "#fff", round: true, label: "Wildfire being held" },
     uc: { svg: ICON.flame, bg: "#f2b705", fg: "#1a1a1a", round: true, label: "Wildfire under control" },
     perim: { label: "Fire perimeter", color: "#ff6d00", fillOpacity: 0.2 },
-    restr: { label: "Area closed because of fire", color: "#b5179e", fillOpacity: 0.14, dashArray: "8 5" },
-    order: { label: "Evacuation order (leave now)", color: "#c1121f", fillOpacity: 0.22 },
+    restr: { label: "Area closed because of fire", color: "#b5179e", fillOpacity: 0.14, dashArray: "8 5", closure: true },
+    order: { label: "Evacuation order (leave now)", color: "#c1121f", fillOpacity: 0.22, closure: true },
     alert: { label: "Evacuation alert (be ready)", color: "#f4a261", fillOpacity: 0.18, dashArray: "4 4" },
     m3: { label: "Fire area seen by satellite (rough)", color: "#ff9e00", fillOpacity: 0.14, dashArray: "3 4" },
     ban: { label: "Fire ban (Alberta)", color: "#9d0208", fillOpacity: 0.07, dashArray: "2 6" },
@@ -8249,13 +8302,14 @@ out body;`;
     fireLayer.clearLayers();
     if (!firesOn() || !fires) return;
     const poly = (rs, st) => fireLayer.addLayer(L.polygon(rs, { renderer: fireRenderer, interactive: false, weight: 2, fillColor: st.color, ...st }));
-    // Mildest first, so evacuations and fires sit on top.
+    // Mildest first, so evacuations and fires sit on top; the closures last (areas closed because of fire, then evacuation
+    // orders), as area-order.js keeps them over every other area (alex 2026-12-16: a closure is never covered).
     ["frestr", "ohv", "ban"].forEach((kind) => fires.restr.filter((a) => a.kind === kind).forEach((a) => poly(a.rings, { ...FIRE_STYLE[kind], weight: 1.5 })));
-    fires.restr.filter((a) => !FIRE_STYLE[a.kind]).forEach((a) => poly(a.rings, FIRE_STYLE.restr));
     fires.evac.filter((a) => a.kind === "alert").forEach((a) => poly(a.rings, FIRE_STYLE.alert));
-    fires.evac.filter((a) => a.kind !== "alert").forEach((a) => poly(a.rings, FIRE_STYLE.order));
     fires.perims.filter((p) => p.src === "m3").forEach((p) => poly(p.rings, FIRE_STYLE.m3));
     fires.perims.filter((p) => p.src !== "m3").forEach((p) => poly(p.rings, { ...FIRE_STYLE.perim, weight: 2.5 }));
+    fires.restr.filter((a) => !FIRE_STYLE[a.kind]).forEach((a) => poly(a.rings, FIRE_STYLE.restr));
+    fires.evac.filter((a) => a.kind !== "alert").forEach((a) => poly(a.rings, FIRE_STYLE.order));
     // Fire pins are small and sit under the other pins, so they don't take over the map; coloured by stage of control.
     const fireIcons = {};
     const fireIcon = (g) => fireIcons[g] || (fireIcons[g] = L.divIcon({ className: "", html: mapPin(FIRE_STYLE[g] || FIRE_STYLE.fire, "sm", "fire-pin"), iconSize: [28, 28] }));
@@ -10572,6 +10626,7 @@ out tags center qt;`;
 </script>
 
 <script src="pin-spread.js?v=__V__"></script>
+<script src="area-order.js?v=__V__"></script>
 <script src="map3d.js?v=__V__"></script>
 <script src="native-map.js?v=__V__"></script>
 <script src="native-ground.js?v=__V__"></script>

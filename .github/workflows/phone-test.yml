@@ -45,6 +45,8 @@ jobs:
         run: node scripts/wording-check.mjs
       - name: Every point people tap is the app's pin, in every sport and region (scripts/pins-check.mjs)
         run: node scripts/pins-check.mjs
+      - name: Webcam owners who allow a link only never show a picture (scripts/webcam-link-only-check.mjs)
+        run: node scripts/webcam-link-only-check.mjs
       - name: Every club, park and resort description has its French (scripts/fr-desc.mjs)
         run: node scripts/fr-desc.mjs
       - name: Snowmobile club pins sit on a trail or forest road (scripts/sled-pins-check.mjs)
@@ -129,6 +131,8 @@ jobs:
         run: node scripts/wording-check.mjs
       - name: Every point people tap is the app's pin, in every sport and region (scripts/pins-check.mjs)
         run: node scripts/pins-check.mjs
+      - name: Webcam owners who allow a link only never show a picture (scripts/webcam-link-only-check.mjs)
+        run: node scripts/webcam-link-only-check.mjs
       - name: Version number, What's new and French as the website gets them (scripts/stamp.mjs)
         run: node scripts/stamp.mjs --test
       - name: Trim the scripts as the website gets them (scripts/trim-site.mjs)
