@@ -54,10 +54,16 @@ dialog.wc-dlg .wc-foot a { color: var(--accent); font-weight: 600; }
   let data = null, cams = [], owners = {};
   const load = () => (data = data || (window.tfFrDesc || ((n, p) => p))("webcams", fetch("data/webcams.json?v=4230").then((r) => r.json())).then((d) => {   // French notes (i18n.js)
     owners = d.owners || {};
-    cams = (d.cams || []).filter((c) => isFinite(c.lat) && isFinite(c.lon));
+    cams = (d.cams || []).filter((c) => isFinite(c.lat) && isFinite(c.lon)).map((c) => (linkOnly(c) ? { ...c, img: "", embed: "", feed: "", linkOnly: true } : c));
     return d;
   }).catch(() => { data = null; return null; }));
   const owner = (c) => owners[c.owner] || {};
+  // Owners who allow a link to their cameras and never their pictures (written answer kept in the project's permissions
+  // list; Nova Scotia Webcams for Ski Wentworth 2026-12-15: "Please do not embed any images directly"). Their cams lose
+  // every picture, video and feed when the list loads, so no path below can show one, even with an older webcams.json
+  // still cached on the phone. scripts/webcam-link-only-check.mjs fails if one of them gets a picture back.
+  const LINK_ONLY = ["wentworth"];
+  const linkOnly = (c) => LINK_ONLY.includes(c.owner) || !!owner(c).linkOnly;
   const pageOf = (c) => c.page || owner(c).page || "";
   const groupOf = (c) => c.resort || c.name;
 
@@ -170,14 +176,15 @@ dialog.wc-dlg .wc-foot a { color: var(--accent); font-weight: 600; }
   const stillOf = (c) => (briOf(c) ? `https://player.brownrice.com/snapshot/${briOf(c)}` : c.img || "");
   // Where "Open the live stream" goes: the camera's own player on its own page (YouTube opens in the YouTube app).
   const liveOf = (c) => (ytOf(c) ? `https://www.youtube.com/watch?v=${ytOf(c)}` : c.embed || "");
-  const frame = (c, src) => `<iframe src="${esc(src)}" title="${esc(c.name)} live webcam" allow="autoplay; fullscreen; picture-in-picture" allowfullscreen referrerpolicy="origin" loading="eager"></iframe>`;
-  const imgTag = (c, src, alt = "latest picture") => `<img alt="${esc(c.name)}, ${alt}" referrerpolicy="no-referrer" src="${esc(src)}">`;
+  const frame = (c, src) => (c.linkOnly ? "" : `<iframe src="${esc(src)}" title="${esc(c.name)} live webcam" allow="autoplay; fullscreen; picture-in-picture" allowfullscreen referrerpolicy="origin" loading="eager"></iframe>`);
+  const imgTag = (c, src, alt = "latest picture") => (c.linkOnly ? "" : `<img alt="${esc(c.name)}, ${alt}" referrerpolicy="no-referrer" src="${esc(src)}">`);
   function feedHtml(c) {
     if (briOf(c)) return `<p class="wc-wait">Starting the live video…</p>`;
     if (c.embed) return frame(c, ytOf(c) ? c.embed + (c.embed.includes("?") ? "&" : "?") + "enablejsapi=1&playsinline=1&origin=" + encodeURIComponent(location.origin) : c.embed);
     if (c.img && !c.feed) return imgTag(c, bust(c.img));
     if (c.feed) return `<p>Finding the latest picture…</p>`;
-    return `<p>This camera's picture can only be seen on its own page.<br><a href="${esc(pageOf(c))}" target="_blank" rel="noopener" style="color:#fff">Open the live webcam ↗</a></p>`;
+    // Only the owner's page shows it: the page's own button is just below, so no second link here (one link, not two).
+    return c.linkOnly ? `<p>The owner shares these cameras on their own page only.</p>` : `<p>This camera's picture can only be seen on its own page.</p>`;
   }
   const boxFor = (c, seq) => (selected === c && seq === feedSeq && dlg.open ? dlg.querySelector(".wc-feed") : null);
   // The camera is off or its video won't start: show its last picture (kept fresh) with a plain note, or just the note.
@@ -355,7 +362,7 @@ dialog.wc-dlg .wc-foot a { color: var(--accent); font-weight: 600; }
       <p class="wc-at"></p>
       ${live || page ? `<div class="wc-links">${live ? `<a class="wc-live" href="${esc(live)}" target="_blank" rel="noopener">▶ Open the live stream ↗</a>` : ""}${page ? `<a href="${esc(page)}" target="_blank" rel="noopener">${live ? "Their webcam page ↗" : "Open their webcam page ↗"}</a>` : ""}</div>` : ""}
       ${same.length > 1 ? `<div class="wc-more" role="group" aria-label="Other webcams at ${esc(groupOf(c))}">${same.map((x) => `<button type="button" data-id="${esc(x.id)}" aria-current="${x === c}">${esc(x.name.replace(/,\s*(Whistler|Blackcomb) Mountain$/, ""))}</button>`).join("")}</div>` : ""}
-      <p class="wc-foot">From ${esc(o.credit || o.name || c.resort || "the camera's owner")}, shown from their own feed.</p>`;
+      <p class="wc-foot">From ${esc(o.credit || o.name || c.resort || "the camera's owner")}${c.img || c.embed || c.feed ? ", shown from their own feed." : ", on their own page."}</p>`;
     dlg.querySelector(".wc-x").onclick = () => dlg.close();
     dlg.querySelectorAll(".wc-more [data-id]").forEach((b) => (b.onclick = () => { const x = cams.find((k) => k.id === b.dataset.id); if (x) open(x); }));
     if (!dlg.open) dlg.showModal();

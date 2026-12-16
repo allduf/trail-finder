@@ -3807,6 +3807,17 @@ async function sportRun(sport, dev) {
       if (b.links !== 1) throw new Error(`with no picture, "Open their webcam page" shows ${b.links} times`);
     }, 500);
     await page.keyboard.press("Escape").catch(() => {});
+    // 2026-12-15: Nova Scotia Webcams allows a link to the Ski Wentworth cameras, never their pictures ("Please do not
+    // embed any images directly"). Its card must hold no picture, frame or video, and link to their page once.
+    await step(p, sport, "Webcams: a link-only owner's card shows no picture, only their page", async () => {
+      await page.evaluate(() => window.tfWebcams && window.tfWebcams.open("wentworth-cams"));
+      await page.waitForFunction(() => document.querySelector("dialog.wc-dlg[open] .wc-feed"), null, { timeout: 10000 });
+      await wait(500);
+      const w = await page.evaluate(() => { const d = document.querySelector("dialog.wc-dlg[open]"); return { media: d.querySelectorAll("img, iframe, video").length, pages: [...d.querySelectorAll("a")].filter((a) => /novascotiawebcams\.com/.test(a.href)).length, all: d.querySelectorAll("a").length }; });
+      if (w.media) throw new Error(`the Ski Wentworth card shows ${w.media} picture(s), frame(s) or video(s)`);
+      if (w.pages !== 1 || w.all !== 1) throw new Error(`the Ski Wentworth card links their page ${w.pages} time(s) (${w.all} links in all)`);
+    }, 500);
+    await page.keyboard.press("Escape").catch(() => {});
     await page.unroute(/pmsccams\.com\/Images\/.*\.jpg/); await page.unroute(/\/functions\/v1\/super-service\?cams=pmsc/);
     // C13: a 3-day-old snow station reading (Crocker Creek) said "now" and "air now" and its pin gave no age, a station
     // with no height said "0 m", and a club page the nightly job can't read any more (pmsc, HTTP 404 since Dec 3) showed
