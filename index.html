@@ -1204,6 +1204,7 @@ body.sport-alt #rideMapBtn { display: none !important; }
 .etable td { padding: 3px 6px; border-bottom: 1px solid var(--line); }
 .etable td:not(:first-child), .etable th:not(:first-child) { text-align: right; }
 .wx-now { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 10px; }
+.wx-now.one { grid-template-columns: 1fr; }
 .wx-now > div { display: flex; flex-direction: column; min-width: 0; padding: 10px 12px; border-radius: 10px; background: var(--chip); }
 .wx-now span { font-size: .75rem; color: var(--muted); }
 .wx-now strong { font-family: var(--font-display); font-size: 1.5rem; line-height: 1.1; font-variant-numeric: tabular-nums; }
@@ -5222,9 +5223,12 @@ out body;`;
       return `<tr><td>${name}</td><td>${ic} ${esc(txt)}</td><td>${Math.round(d.temperature_2m_max[k])}° / ${Math.round(d.temperature_2m_min[k])}°</td><td>${fmtMm(d.precipitation_sum[k])}${pop}</td>${day === today ? loamCell(lmi, snow, frost) : loamCell(ahead.get(day), aheadSnow.get(day), aheadFrost.get(day))}</tr>`;
     }).join("");
     el.classList.remove("muted");
+    // The card's top row already shows the loam number (alex 2026-12-16, MTB bug hunt Q1: "Yes, as in the picture"):
+    // no second Loam box here. A card with no top row (a possible new trail) keeps it.
+    const facts = !!document.getElementById("fLoam");
     el.innerHTML = `
-      <div class="wx-now">
-        <div><span>Loam moisture index</span>${lmi == null ? `<strong>–</strong><em>Not available here</em>` : `<strong>${lmi}</strong><em>${snowAll ? "Likely under snow" : snowy ? "Snow likely on part" : frozen ? "Frozen" : w.snowPending ? "Checking for snow…" : esc(lvl[1])}</em>`}</div>
+      <div class="wx-now${facts ? " one" : ""}">
+        ${facts ? "" : `<div><span>Loam moisture index</span>${lmi == null ? `<strong>–</strong><em>Not available here</em>` : `<strong>${lmi}</strong><em>${snowAll ? "Likely under snow" : snowy ? "Snow likely on part" : frozen ? "Frozen" : w.snowPending ? "Checking for snow…" : esc(lvl[1])}</em>`}</div>`}
         <div><span>Now</span><strong>${icon} ${Math.round(c.temperature_2m)}°C</strong><em>${esc(sky)}${Math.round(c.apparent_temperature) !== Math.round(c.temperature_2m) ? ` · feels ${Math.round(c.apparent_temperature)}°` : ""}</em></div>
       </div>
       ${t && t.wx && t.wx.at ? `<p class="muted wx-src"><span>Open-Meteo weather models, read at ${esc(window.tfAsOf(t.wx.at))}</span></p>` : ""}
@@ -5274,9 +5278,9 @@ out body;`;
     el.classList.remove("muted");
     el.innerHTML = `
       <div class="estats">
-        <div><span>Length</span><strong>${fmtLen(t.km || s.total / 1000)}</strong></div>
-        <div><span>Climb</span><strong>↑ ${Math.round(s.gain)} m</strong></div>
-        <div><span>Descent</span><strong>↓ ${Math.round(s.loss)} m</strong></div>
+        ${document.getElementById("fUp") && t.km ? "" : `<div><span>Length</span><strong>${fmtLen(t.km || s.total / 1000)}</strong></div>`}
+        ${document.getElementById("fUp") ? "" : `<div><span>Climb</span><strong>↑ ${Math.round(s.gain)} m</strong></div>
+        <div><span>Descent</span><strong>↓ ${Math.round(s.loss)} m</strong></div>`}
         <div><span>Low to high</span><strong>${Math.round(s.min)}–${Math.round(s.max)} m</strong></div>
       </div>
       ${t.chainAll === false && t.km && s.total / 1000 < t.km * 0.95 ? `<p class="muted epart">The profile, climb and descent cover the longest joined stretch, ${fmtLen(s.total / 1000)} of ${fmtLen(t.km)}: the trail's mapped pieces don't all join.</p>` : ""}
