@@ -43,7 +43,9 @@
   const PLAN = "https://catalogue.data.gov.bc.ca/dataset/5d859a89-f173-4006-82f9-16254de2c1fc";
   const CW = "https://catalogue.data.gov.bc.ca/dataset/bc57faf7-23e4-43fe-918a-e999936dbafa";
   const CW_INFO = "https://www2.gov.bc.ca/gov/content/environment/air-land-water/water/drinking-water/source-water/source-water-protection/community-watersheds";
-  const C = { closed: "#e03131", off: "#868e96", ws: "#0b7285", part: "#7048e8", park: "#c2255c" };   // dark cyan: not the ski touring blue
+  const C = { closed: "#e03131", off: "#868e96", ws: "#0b7285", part: "#7048e8", park: "#862e9c" };   // dark cyan: not the ski touring blue
+  // Parks: dark purple, never the snowmobile trails' and clubs' magenta (#c2255c, winter.js): a park's dashed edge read
+  // like a sled trail (2026-12-16 hunt Q1, alex chose "own colour (dark purple)"). The phone test checks they differ.
   const REG = "https://www.bclaws.gov.bc.ca/civix/document/id/complete/statreg/18_2024";
   const REG_MAPS = "https://www2.gov.bc.ca/gov/content/sports-culture/recreation/motor-vehicle-prohibitions/snowmobiling-in-bc/snowmobile-closures";
   const REG_NAME = "Wildlife Act, Motor Vehicle Prohibition Regulation (B.C. Reg. 18/2024)";
@@ -70,18 +72,28 @@
   // Dec 1 to May 31, by the phone's calendar.
   const inEffect = (d = new Date()) => d.getMonth() === 11 || d.getMonth() <= 4;
 
-  let data = null, loading = null, parks = null, parksP = null;
-  const getJson = (f) => { const v = window.tfVer && window.tfVer[f]; return fetch(`${f}${v ? `?v=${v}` : ""}`, { cache: "no-cache" }).then((r) => (r.ok ? r.json() : null)).catch(() => null); };
+  let data = null, loading = null, parks = null, parksP = null, zFail = false, pFail = false, lastTry = 0;   // *Fail: the last download of that file failed
+  // A file, or null when it isn't there (404). A failed download (no signal, a server error) is thrown and never kept:
+  // the next move or tap asks again (2026-12-16 hunt H1: one failed download on a weak signal hid every closure until
+  // the app was opened again, with nothing saying so).
+  const getJson = (f) => { const v = window.tfVer && window.tfVer[f]; return fetch(`${f}${v ? `?v=${v}` : ""}`, { cache: "no-cache" }).then((r) => (r.ok ? r.json() : r.status === 404 ? null : Promise.reject(new Error(`HTTP ${r.status}`)))); };
+  function loadParks() {
+    if (parks || parksP) return parksP || Promise.resolve(parks);
+    return (parksP = getJson("data/sled-parks.json").then((d) => { parks = d && Array.isArray(d.parks) ? d : { parks: [] }; parksP = null; pFail = false; if (data) { draw(); keyRender(); } window.dispatchEvent(new Event("tf:sled-zones")); return parks; },
+      () => { parksP = null; pFail = true; keyRender(); return null; }));
+  }
   function load() {
-    if (data || loading) return loading || Promise.resolve(data);
     // Parks come in their own file, asked at the same time; the closures draw as soon as theirs is in.
-    parksP = getJson("data/sled-parks.json").then((d) => { parks = d && Array.isArray(d.parks) ? d : { parks: [] }; if (data) { draw(); keyRender(); } });
+    loadParks();
+    if (data || loading) return loading || Promise.resolve(data);
     return (loading = getJson("data/sled-zones.json")
-      .then((d) => { data = d && (d.closed || d.ws || d.mv) ? d : { closed: [], ws: [], mv: [], err: 1 }; loading = null; draw(); keyRender(); return data; }));
+      .then((d) => { data = d && (d.closed || d.ws || d.mv) ? d : { closed: [], ws: [], mv: [] }; loading = null; zFail = false; draw(); keyRender(); window.dispatchEvent(new Event("tf:sled-zones")); return data; },
+        () => { loading = null; zFail = true; keyRender(); return null; }));
   }
   const pk = () => (parks && parks.parks) || [];
-  // Both files (a staging area's lead needs the parks too).
-  const loadAll = () => load().then(() => parksP).then(() => data);
+  // Both files (a staging area's lead needs the parks too): the closures, or null when they couldn't be downloaded (the
+  // parks may still be missing then: parksOk()).
+  const loadAll = () => Promise.all([load(), loadParks()]).then(() => data);
 
   // ---------- where a spot is ----------
   const inRing = (la, lo, r) => {
@@ -140,7 +152,10 @@
   function draw() {
     const want = on() && map.getZoom() >= MIN_Z;
     if (!want) { if (map.hasLayer(layer)) map.removeLayer(layer); clear(); return; }
-    if (!data) { load(); return; }
+    // Asked again after a failed download, at most every 15 s while the map moves (a tap on a trail asks at once).
+    const again = () => { if (Date.now() - lastTry < 15e3) return false; lastTry = Date.now(); return true; };
+    if (!data) { if (!loading && again()) load(); return; }
+    if (!parks && !parksP && (!pFail || again())) loadParks();
     if (!map.hasLayer(layer)) layer.addTo(map);
     const v = map.getBounds().pad(0.3), now = inEffect(), season = `${now}${mmdd()}`;
     if (madeFor !== season) { clear(); madeFor = season; }
@@ -179,8 +194,16 @@
 
   // ---------- the map key ----------
   const keyRender = () => { if (window.tfSkiKeyRender) window.tfSkiKeyRender(); };
+  // Said in the Key while a file couldn't be downloaded (closed means closed: never a map that only looks free of closures).
+  const FAIL = "Snowmobile closures couldn't be downloaded (no connection?): they show once the connection is back.";
+  const PFAIL = "Parks' snowmobile rules couldn't be downloaded (no connection?): they show once the connection is back.";
+  const failNote = (t) => `<li class="lg-note" style="list-style:none" role="note"><span>${esc(t)}</span></li>`;
   (window.tfSkiKeyExtra = window.tfSkiKeyExtra || []).push(() => {
-    if (!on() || !data || map.getZoom() < MIN_Z) return "";
+    if (!on() || map.getZoom() < MIN_Z) return "";
+    if (!data) return zFail ? failNote(FAIL) : "";
+    return keyLines() + (pFail && !parks ? failNote(PFAIL) : "");
+  });
+  const keyLines = () => {
     const [cn, co, cp, ws, pa] = keyHas(map.getBounds());
     const area = (c, a, t, dash) => `<li><span class="sk-kic"><i class="uh-karea" style="background:color-mix(in srgb, ${c} ${a}%, transparent);border:2px ${dash ? "dashed" : "solid"} ${c}"></i></span>${t}</li>`;
     return (cn ? area(C.closed, 30, "Closed to snowmobiles now") : "")
@@ -190,7 +213,7 @@
       + (ws ? area(C.ws, 10, "Community watershed (drinking water source)", true) : "")
       + (cn || co || cp || ws ? `<li class="lg-note" style="list-style:none">Closures and watersheds: BC Data Catalogue and BC Laws${data.builtAt ? `, read ${esc(readOn(data.builtAt))}` : ""}</li>` : "")
       + (pa ? `<li class="lg-note" style="list-style:none">Parks: BC Data Catalogue, BC Laws and Justice Laws${parks && parks.parksAt ? `, read ${esc(readOn(parks.parksAt))}` : ""}</li>` : "");
-  });
+  };
 
   // ---------- the box ----------
   const dlg = document.createElement("dialog");
@@ -203,6 +226,7 @@ dialog.sz-dlg h3.sz-h { margin: 14px 0 4px; font-size: .95rem; }
 dialog.sz-dlg .sz-ws { margin-top: 8px; }
 dialog.sz-dlg blockquote.sz-q { margin: 4px 0 8px; padding: 6px 10px; border-left: 3px solid var(--line, #ccc); font-size: .85rem; opacity: .9; }
 #skDetail .sz-lead { margin: 6px 0 0; }
+#skiPane .sk-wbst.sz-park, #skDetail .sk-wbst.sz-park { background: #f8f0fc; color: #5f1d6e; }
 `;
   document.head.appendChild(css);
   const linkA = (u, t) => `<a href="${esc(u)}" target="_blank" rel="noopener"><span>${esc(t)}</span> ↗</a>`;
@@ -322,21 +346,45 @@ dialog.sz-dlg blockquote.sz-q { margin: 4px 0 8px; padding: 6px 10px; border-lef
     for (const ln of lines || []) for (let i = 0; i < ln.length; i++) { const p = ln[i], q = ln[i + 1] || p; for (const x of pk()) if (!hit.has(x.id) && segIn(p, q, x)) hit.set(x.id, x); }
     return [...hit.values()];
   }
-  window.addEventListener("tf:ski-select", (e) => {
+  // Only the trail picked last writes its line: a slower answer for one picked before is dropped (2026-12-16 hunt H2:
+  // before the files were in, a first trail's closure could land on the card of a second one tapped right after).
+  let selSeq = 0, selItem = null;
+  window.addEventListener("tf:ski-select", (e) => lead(e.detail && e.detail.item));
+  // A card that said the closures or parks weren't checked gets its line again once they come in.
+  window.addEventListener("tf:sled-zones", () => { const el = $("szLead"); if (selItem && el && /not checked|couldn/.test(el.dataset.miss || "")) lead(selItem); });
+  function lead(r) {
+    const seq = ++selSeq;
     const old = $("szLead"); if (old) old.remove();
-    const r = e.detail && e.detail.item;
-    if (!r || r.type !== "snowmobile" || !r.lines) return;
-    loadAll().then(() => {
+    selItem = r && r.type === "snowmobile" && r.lines ? r : null;
+    if (!selItem) return;
+    loadAll().then((ok) => {
       const tag = $("skRcTag");
-      if (!tag || $("szLead") || !data) return;
+      if (seq !== selSeq || !tag || $("szLead")) return;
+      if (!ok) {   // (the parks alone missing: the closures lead as usual, with a line saying the parks weren't checked)
+        // Couldn't be checked: said so, under the trail's name (never a card that only looks free of closures).
+        const el = document.createElement("p");
+        el.id = "szLead"; el.className = "sk-wbst sz-lead"; el.setAttribute("role", "note");
+        el.dataset.miss = "not checked"; el.innerHTML = `<span>Closures not checked</span><small class="sk-note"><span>${esc(FAIL)}</span></small>`;
+        tag.after(el);
+        return;
+      }
       let z = zonesOn(r.lines);
       const pz = parksOn(r.lines);
       // A park's rule and source (closed-lead rule), never called a closure; under a closure line when there is one too.
       const pp = pz.filter((x) => x.t !== "np"), nps = pz.filter((x) => x.t === "np");
       const pkNote = `${pp.length ? ` <span>${esc(PARK.rule)}</span> <span>Source: ${esc(PARK.name)}.</span> ${linkA(PARK.url, "The park regulation")}` : ""}${nps.length ? ` <span>${esc(NP.rule)}</span> <span>Source: ${esc(NP.name)}.</span>` : ""}`;
+      // The parks' file missing (its download failed): said under the trail's name, or after its closure line.
+      const pkMiss = !parks ? ` <span>${esc(PFAIL)}</span>` : "";
+      if (!z.length && !pz.length && pkMiss) {
+        const el = document.createElement("p");
+        el.id = "szLead"; el.className = "sk-wbst sz-lead"; el.setAttribute("role", "note");
+        el.dataset.miss = "not checked"; el.innerHTML = `<span>Parks not checked</span><small class="sk-note">${pkMiss}</small>`;
+        tag.after(el);
+        return;
+      }
       if (!z.length && pz.length) {
         const el = document.createElement("p");
-        el.id = "szLead"; el.className = "sk-wbst closed sz-lead"; el.setAttribute("role", "note");
+        el.id = "szLead"; el.className = "sk-wbst sz-park sz-lead"; el.setAttribute("role", "note");
         el.innerHTML = `<span>Goes into a park</span> <b>${esc(pz.map((x) => x.n).join(", "))}</b><small class="sk-note">${pkNote}</small>`;
         tag.after(el);
         return;
@@ -348,10 +396,11 @@ dialog.sz-dlg blockquote.sz-q { margin: 4px 0 8px; padding: 6px 10px; border-lef
       const s2s = z.filter((x) => !x.sch), mv = z.filter((x) => x.sch);
       const el = document.createElement("p");
       el.id = "szLead"; el.className = "sk-wbst closed sz-lead"; el.setAttribute("role", "note");
-      el.innerHTML = `<span>${today ? "Goes into a no-snowmobile zone" : "Goes into a no-snowmobile zone (not in effect today)"}</span> <b>${esc(z.map((x) => x.n).join(", "))}</b><small class="sk-note">${s2s.length ? ` <span>${esc(ORDER.rule)}</span> <span>Source: ${esc(ORDER.name)}.</span> ${linkA(ORDER.url, "The order")}` : ""}${mv.length ? ` <span>Source: ${esc(REG_NAME)}.</span> ${linkA(REG, "The regulation")}` : ""}${pz.length ? ` <span>Also goes into a park:</span> <b>${esc(pz.map((x) => x.n).join(", "))}</b>${pkNote}` : ""}</small>`;
+      el.innerHTML = `<span>${today ? "Goes into a no-snowmobile zone" : "Goes into a no-snowmobile zone (not in effect today)"}</span> <b>${esc(z.map((x) => x.n).join(", "))}</b><small class="sk-note">${s2s.length ? ` <span>${esc(ORDER.rule)}</span> <span>Source: ${esc(ORDER.name)}.</span> ${linkA(ORDER.url, "The order")}` : ""}${mv.length ? ` <span>Source: ${esc(REG_NAME)}.</span> ${linkA(REG, "The regulation")}` : ""}${pz.length ? ` <span>Also goes into a park:</span> <b>${esc(pz.map((x) => x.n).join(", "))}</b>${pkNote}` : ""}${pkMiss}</small>`;
+      if (pkMiss) el.dataset.miss = "not checked";
       tag.after(el);
     });
-  });
+  }
 
   // The closures in effect today at a spot, each with its rule and source in whole sentences (winter.js: a club's staging
   // area inside one leads its line with it; alex 2026-12-13, a pin north of Pemberton sat inside the South Creek zone).
@@ -364,6 +413,6 @@ dialog.sz-dlg blockquote.sz-q { margin: 4px 0 8px; padding: 6px 10px; border-lef
       ...h.pk.map((x) => ({ n: x.n, park: true, rule: x.t === "np" ? NP.rule : PARK.rule, src: x.t === "np" ? NP.name : PARK.name })),
     ];
   }
-  window.tfSledZones = { load, loadAll, reload: () => { data = null; loading = null; parks = null; return load(); }, at, closedAt, inEffect, open: openBox, data: () => data, ready: () => !!(data && parks) };   // reload: the phone test's stand-in data
+  window.tfSledZones = { colors: C, parksOk: () => !!parks, load, loadAll, reload: () => { data = null; loading = null; parks = null; parksP = null; zFail = pFail = false; return load(); }, at, closedAt, inEffect, open: openBox, data: () => data, ready: () => !!(data && parks) };   // reload: the phone test's stand-in data
   draw();
 })();

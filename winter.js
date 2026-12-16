@@ -1090,7 +1090,9 @@ body:not(.sport-ski) details.legend.sk-key { display: none !important; }
       .then((d) => { terrain = (d && d.routes) || {}; renderList(); if (selected && !$("skDetail").hidden) showCheck(); }).catch(() => {});
   }
   // Spelling slips in mapped names (alex 2026-11-04: "Steep Creek Forest Serivce Road" on the Duffey).
-  const NAME_FIX = [[/\bSerivce\b/g, "Service"], [/\bSevice\b/g, "Service"], [/\bFores\b(?= Service)/g, "Forest"]];
+  // A map file's number left in a club trail's name (2026-12-16 hunt L2, OSM way 1288174341): the Powder Mountain
+  // Snowmobile Club's own name for it.
+  const NAME_FIX = [[/\bSerivce\b/g, "Service"], [/\bSevice\b/g, "Service"], [/\bFores\b(?= Service)/g, "Forest"], [/^Sea of White to Ring 001$/, "Sea of White to Ring Mountain"]];
   function fixName(r) { if (r.name) NAME_FIX.forEach(([re, to]) => { r.name = r.name.replace(re, to); }); }
   // The home regions come in 1° squares (data/ski-home/, scripts/ski-home.mjs; 2026-12-07, alex's 2-second rule): its
   // index holds the huts, tour starts and parking of the whole region, and the routes come square by square with the
@@ -4968,10 +4970,15 @@ body:not(.sport-ski) details.legend.sk-key { display: none !important; }
     clubs = [];
     const get = (u) => fetch(u, { cache: "no-cache" }).then((r) => (r.ok ? r.json() : null)).catch(() => null);
     Promise.all([get("data/snowmobile-clubs.json"), get("data/grooming.json")]).then(([c, g]) => {
-      clubs = (c && c.clubs) || []; clubLinks = (c && c.links) || []; permits = (c && c.permits) || {}; grooming = g;
+      // The club list couldn't be downloaded (no signal): not kept as "no clubs", asked again on the next move or
+      // Layers change (2026-12-16 hunt M2: one failed download hid the clubs card and pins until the app was reopened).
+      if (!c) { clubs = null; return; }
+      clubs = c.clubs || []; clubLinks = c.links || []; permits = c.permits || {}; grooming = g;
       renderSwitches(); drawClubs(); renderClubs();
     });
   }
+  let clubsTry = 0;   // after a failed download (M2), asked again at most every 15 s while the map moves
+  map.on("moveend", () => { if (sport === "ski" && clubs === null && shown.has("club") && Date.now() - clubsTry > 15e3) { clubsTry = Date.now(); loadClubs(); } });
   const when = (iso) => {
     if (!iso) return "";
     const t = Date.parse(iso);
@@ -5082,7 +5089,31 @@ body:not(.sport-ski) details.legend.sk-key { display: none !important; }
   // A staging area inside a closure in effect today leads its line with the closure, its rule and source (closed means
   // closed; alex 2026-12-13: "Is that normal?", a pin north of Pemberton inside the South Creek zone). The closures load
   // once with the card, then it draws again.
-  let zonesAsked = false, zonesWait = 0;
+  let zonesAsked = false, zonesWait = 0, zonesFail = false, parksFail = false;
+  // A failed download is asked again 30 s later at most (no loop while offline), and the card draws again with the answer.
+  function askZones(sz) {
+    if (zonesAsked) return;
+    zonesAsked = true;
+    (sz.loadAll || sz.load)().then((d) => {
+      zonesFail = !d; parksFail = !!d && !!sz.parksOk && !sz.parksOk();
+      if (zonesFail || parksFail) setTimeout(() => { zonesAsked = false; }, 30e3); else zonesAsked = false;
+      if (sport === "ski" && !$("sbCard").hidden) renderClubs();
+    });
+  }
+  window.addEventListener("tf:sled-zones", () => {
+    const sz = window.tfSledZones; if (!sz) return;
+    zonesFail = !sz.data(); parksFail = !!sz.data() && !!sz.parksOk && !sz.parksOk();
+    if (sport === "ski" && !$("sbCard").hidden) renderClubs();
+  });
+  // Said once at the top of the clubs card (closed means closed: never staging areas that only look free of closures;
+  // 2026-12-16 hunt H1).
+  const zonesNote = () => {
+    const sz = window.tfSledZones;
+    if (!sz || !sz.closedAt) return "";
+    const t = zonesFail && !sz.data() ? ["Closures not checked", "Snowmobile closures couldn't be downloaded (no connection?): they show once the connection is back."]
+      : parksFail && sz.parksOk && !sz.parksOk() ? ["Parks not checked", "Parks' snowmobile rules couldn't be downloaded (no connection?): they show once the connection is back."] : null;
+    return t ? `<p class="sk-wbst sb-zone" role="note"><span>${esc(t[0])}</span><small class="sk-note"> <span>${esc(t[1])}</span></small></p>` : "";
+  };
   function zoneLead(c, areas) {
     const sz = window.tfSledZones;
     // sled-zones.js can come in after the card first draws (the computer check, 2026-12-13): wait for it, then draw again.
@@ -5090,12 +5121,14 @@ body:not(.sport-ski) details.legend.sk-key { display: none !important; }
       if (!zonesWait) { let n = 0; zonesWait = setInterval(() => { if (window.tfSledZones || ++n > 40) { clearInterval(zonesWait); if (window.tfSledZones && sport === "ski" && !$("sbCard").hidden) renderClubs(); } }, 500); }
       return "";
     }
-    if (sz.ready ? !sz.ready() : !sz.data()) { if (!zonesAsked) { zonesAsked = true; (sz.loadAll || sz.load)().then(() => { if (sport === "ski" && !$("sbCard").hidden) renderClubs(); }); } return ""; }
+    // The closures first; the parks may still be missing (said once at the top, zonesNote).
+    if (!sz.data() || (sz.parksOk && !sz.parksOk())) askZones(sz);
+    if (!sz.data()) return "";
     // One block per club: each staging area inside a zone with the zone's name, each rule and source once (no doubles).
     const hits = (areas || c.areas || []).filter((a) => a.lat != null).map((a) => [a, sz.closedAt(a.lat, a.lon)]).filter(([, z]) => z.length);
     if (!hits.length) return "";
     const all = hits.flatMap(([, z]) => z);
-    return `<p class="sk-wbst closed sb-zone" role="note"><span>${all.some((x) => x.park) ? (all.every((x) => x.park) ? (hits.length > 1 ? "Staging areas inside a park:" : "Staging area inside a park:") : hits.length > 1 ? "Staging areas inside a closure or park:" : "Staging area inside a closure or park:") : hits.length > 1 ? "Staging areas inside a no-snowmobile zone:" : "Staging area inside a no-snowmobile zone:"}</span> <b>${esc(hits.map(([a, z]) => `${a.name} (${z.map((x) => x.n).join(", ")})`).join("; "))}</b><small class="sk-note">${[...new Set(all.map((x) => x.rule))].map((r) => ` <span>${esc(r)}</span>`).join("")}${[...new Set(all.map((x) => x.src))].map((r) => ` <span>Source: ${esc(r)}.</span>`).join("")}</small></p>`;
+    return `<p class="sk-wbst ${all.every((x) => x.park) ? "sz-park" : "closed"} sb-zone" role="note"><span>${all.some((x) => x.park) ? (all.every((x) => x.park) ? (hits.length > 1 ? "Staging areas inside a park:" : "Staging area inside a park:") : hits.length > 1 ? "Staging areas inside a closure or park:" : "Staging area inside a closure or park:") : hits.length > 1 ? "Staging areas inside a no-snowmobile zone:" : "Staging area inside a no-snowmobile zone:"}</span> <b>${esc(hits.map(([a, z]) => `${a.name} (${z.map((x) => x.n).join(", ")})`).join("; "))}</b><small class="sk-note">${[...new Set(all.map((x) => x.rule))].map((r) => ` <span>${esc(r)}</span>`).join("")}${[...new Set(all.map((x) => x.src))].map((r) => ` <span>Source: ${esc(r)}.</span>`).join("")}</small></p>`;
   }
   function renderClubs() {
     const card = $("sbCard");
@@ -5130,7 +5163,7 @@ body:not(.sport-ski) details.legend.sk-key { display: none !important; }
         ${(pm.buy || []).length ? `<div class="sb-buy">${pm.buy.map((b) => link(b.url, b.label)).join("")}</div>` : ""}</div>` : "";
     // A tapped club stays in view on top; the rest fold (their count is in the card's title already).
     const top = pm && clubOn && order[0] === clubOn ? one(clubOn) : "", rest = top ? order.slice(1) : order;
-    $("sbBody").innerHTML = permit + top + (pm ? `<details class="sb-more"><summary>${top ? "Other BC snowmobile clubs" : "BC snowmobile clubs"}</summary>${rest.map(one).join("")}</details>`
+    $("sbBody").innerHTML = zonesNote() + permit + top + (pm ? `<details class="sb-more"><summary>${top ? "Other BC snowmobile clubs" : "BC snowmobile clubs"}</summary>${rest.map(one).join("")}</details>`
       : order.slice(0, 4).map(one).join("") + (order.length > 4 ? `<details class="sb-more"><summary>More clubs (${order.length - 4})</summary>${order.slice(4).map(one).join("")}</details>` : "")) + (clubLinks.length && !pm ? `<div class="sb-club"><b>For the whole region</b><div class="sb-links">${clubLinks.map((l) => link(l.url, l.label)).join("")}</div></div>` : "") + (pm ? `<p class="sk-fine">The permit and its prices are the provincial snowmobile federation's own; their page has the latest. Pins are BC clubs' staging areas.</p>` : `<p class="sk-fine">Pins are the clubs' staging areas, from BC Recreation Sites and Trails, OpenStreetMap or the club's map. Prices and reports are the clubs' own (a provincial trail's from Recreation Sites and Trails BC); their page has the latest.</p>`);
     $("sbBody").querySelectorAll(".sb-area").forEach((el) => el.addEventListener("click", (e) => {
       e.preventDefault();
