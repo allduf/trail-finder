@@ -6,7 +6,7 @@
 //    red while the closure is in effect, grey outside those dates. Whistler's 21 Mile Creek and the north side of
 //    Sproatt are in the Callaghan zone.
 //  - BC's community watersheds (drinking water sources), blue outlines: a designation, not a closure, and said so. A
-//    closed zone names the watersheds lying mostly inside it (cw), and watershed edges draw over the closures: the
+//    closed zone names the watersheds lying mostly inside it (cw); watershed fills draw under the closures and only their dashed edges over them: the
 //    tester "didn't see the Sproatt watershed closure area" because the Callaghan zone that holds it showed only its name.
 //  - BC's legal snowmobile closures under the Wildlife Act's Motor Vehicle Prohibition Regulation (mv; alex 2026-12-13
 //    "double-check everywhere"), each checked against the regulation's own words: red while closed to snowmobiles
@@ -116,7 +116,6 @@
   function make(x, ws, now, park) {
     if (park) {
       const pg = L.polygon(x.s, { renderer: R, color: C.park, weight: 2, opacity: 0.9, dashArray: "8 5", fillColor: C.park, fillOpacity: 0.06, fill3d: true });
-      pg.once("add", () => pg.bringToBack());   // under the closures even when the parks file comes in after theirs
       pg.bindTooltip(`<span>${esc(x.n)}: ${pkTip(x)}</span>`, { sticky: true });
       pg.on("click", tap);
       return [pg];
@@ -129,7 +128,7 @@
       return [fill, edge];
     }
     const part = x.k === "part", cnow = isNow(x, now), c = part ? C.part : cnow ? C.closed : C.off;
-    const pg = L.polygon(x.s, { renderer: R, ...clStyle(false, cnow, part), opacity: 0.95, dashArray: cnow ? null : "6 4", fillColor: c, fillOpacity: cnow ? 0.24 : part ? 0.05 : 0.08, fill3d: true });
+    const pg = L.polygon(x.s, { renderer: R, ...clStyle(false, cnow, part), opacity: 0.95, dashArray: cnow ? null : "6 4", fillColor: c, fillOpacity: cnow ? 0.24 : part ? 0.05 : 0.08, fill3d: true, closure: true });   // closure: over every other area (area-order.js)
     const tip = x.sch ? (part ? "snowmobiles only where the regulation allows" : cnow ? "closed to snowmobiles now" : "closed to snowmobiles at other times of year")
       : now ? "closed to snowmobiles until May 31" : "closed to snowmobiles Dec 1 to May 31";
     pg.bindTooltip(`<span>${esc(x.n)}: ${tip}</span>${wsTip(x)}`, { sticky: true });
@@ -145,9 +144,11 @@
     const v = map.getBounds().pad(0.3), now = inEffect(), season = `${now}${mmdd()}`;
     if (madeFor !== season) { clear(); madeFor = season; }
     const keep = new Set();
-    // Closures first, watersheds after: their edges draw on top (the 3D maps copy the layers in this order).
-    // Parks under the closures (a closure inside a park shows on top of it).
-    for (const [list, ws, park] of [[pk(), false, true], [data.mv || [], false], [data.closed || [], false], [data.ws || [], true]]) for (const x of list) {
+    // Watersheds first, then parks, then closures: a closure's red is never under a watershed's or a park's colour (alex
+    // 2026-12-16, 3D at Mount Brew: the Brew watershed's cyan covered the closure). The 3D maps draw areas in the order
+    // they were made; one coming into view later (after a move) goes under the closures too (area-order.js).
+    // The watersheds' dashed edges draw over everything (their own canvas, and lines over fills in 3D).
+    for (const [list, ws, park] of [[data.ws || [], true], [pk(), false, true], [data.mv || [], false], [data.closed || [], false]]) for (const x of list) {
       if (!boxIn(x.b, v)) continue;
       keep.add(x.id);
       if (!made.has(x.id)) { const ls = make(x, ws, now, park); ls.forEach((l) => layer.addLayer(l)); made.set(x.id, { ls, ws, sel: false }); }

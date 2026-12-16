@@ -31,6 +31,7 @@ import { fetchRetry } from "./ci/fetch-retry.mjs";
 import { safeAreaCss, layoutProblems, LAYOUT_ARGS } from "./layout-check.mjs";
 import { doubleProblems, DOUBLES_ARGS } from "./doubles-check.mjs";
 import { pinOverlapProblems, PIN_OVERLAP_ARGS } from "./pins-overlap-check.mjs";
+import { closureCoverProblems } from "./closures-top-check.mjs";
 import { pinSpreadProbe, pinSpreadProblems } from "./pin-spread-test.mjs";
 
 const LIVE = "https://trailfinderapp.ca/";   // the live site (the old github.io address no longer serves the data files: ADV fuel and camps answered "not found", review C11)
@@ -160,10 +161,12 @@ async function step(p, sport, name, fn, settle = 1500) {
   // Pins on top of each other or too small to see or tap, on the map (alex 2026-12-13: "hard to see it from far", "put it
   // side by side").
   const pinsOver = await p.page.evaluate(pinOverlapProblems, PIN_OVERLAP_ARGS).catch((e) => /closed|navigat|destroyed/i.test(String(e)) ? [] : [`the check couldn't run: ${String(e.message || e).split("\n")[0].slice(0, 120)}`]);
+  // A closure's colour covered by another area's (alex 2026-12-16, 3D at Mount Brew: a watershed's cyan over the closure).
+  const covered = await p.page.evaluate(closureCoverProblems).catch((e) => /closed|navigat|destroyed/i.test(String(e)) ? [] : [`the check couldn't run: ${String(e.message || e).split("\n")[0].slice(0, 120)}`]);
   const shot = `${sport}-${String(results.filter((r) => r.sport === sport).length + 1).padStart(2, "0")}-${name.toLowerCase().replace(/[^a-z0-9]+/g, "-").slice(0, 80)}.png`;
   await p.page.screenshot({ path: join(OUT, shot) }).catch(() => {});
   const errs = p.errors.slice(before);
-  const problems = [note, ...errs, wide ? `page is ${wide} px wider than the ${p.desk ? "window" : "phone"} (sideways scrolling)` : "", ...layout.map((l) => "layout: " + l), ...doubles.map((d) => "twice on screen: " + d), ...pinsOver.map((d) => "pins: " + d)].filter(Boolean);
+  const problems = [note, ...errs, wide ? `page is ${wide} px wider than the ${p.desk ? "window" : "phone"} (sideways scrolling)` : "", ...layout.map((l) => "layout: " + l), ...doubles.map((d) => "twice on screen: " + d), ...pinsOver.map((d) => "pins: " + d), ...covered.map((d) => "closure covered: " + d)].filter(Boolean);
   results.push({ sport, step: name, ok: !problems.length, note: problems.join(" · "), shot });
   console.log(`${problems.length ? "✗" : "✓"} ${NAMES[sport] || sport}: ${name}${problems.length ? "\n    " + problems.join("\n    ") : ""}`);
 }
@@ -7120,6 +7123,83 @@ async function pinSpreadCheck() {
   results.push({ sport: "ski", step, ok: !problems.length, note: problems.join(" · "), shot: "ski-pins-close.png" });
   console.log(`${problems.length ? "✗" : "✓"} Skiing: ${step}${problems.length ? "\n    " + problems.join("\n    ") : ""}`);
 }
+// A closure is never under another area's colour (alex 2026-12-16, iPhone native 3D in Skiing's Snowmobile view at Mount
+// Brew: "where is there blue there? it is not a glacier", "and if it right the red lag over it": the Brew community
+// watershed, made after the Mount Brew closure, was drawn over it on the 3D maps). The map comes from the west, so the
+// closure is drawn first and the watershed comes into view on a move, as it did for alex; then the closure must be drawn
+// after the watershed (3D maps: Leaflet's number; flat map: its canvas), and the Snowmobile closures switch must still
+// take every closure off (a closure put back over an area stays in its own layer group).
+const BREW = { lat: 50.03, lon: -123.18, west: -123.33 };   // (west: the watershed well out of the padded view, the closure in it)
+async function closureTopCheck() {
+  const step = "Snowmobile closures: the Mount Brew closure's red is drawn over the Brew watershed, on the flat and 3D maps";
+  const p = await phone(PHONE), { page } = p, problems = [];
+  try {
+    await p.ctx.addInitScript(() => { try { localStorage.setItem("tf:sport", JSON.stringify("ski")); localStorage.setItem("tf:skiLayers2", JSON.stringify(["snowmobile", "sledzone"])); ["skiShort", "skiMineOff", "skiSnowAdded", "skiParkAdded", "skiGuest", "skiSledZone"].forEach((k) => localStorage.setItem("tf:" + k, "true")); localStorage.setItem("tf:termsOk", JSON.stringify({ v: 99, at: Date.now() })); } catch {} });
+    await page.goto(SITE + "index.html", { waitUntil: "domcontentloaded", timeout: 60_000 });
+    await page.waitForFunction(() => document.body.classList.contains("sport-ski") && window.tfLeaflet, null, { timeout: 30_000 });
+    await page.keyboard.press("Escape").catch(() => {});
+    await page.waitForFunction(() => !!document.querySelector(".is3d"), null, { timeout: 15_000 }).catch(() => {});
+    if (await page.evaluate(() => !!document.querySelector(".is3d"))) {
+      await page.locator("#btn3d").first().click({ timeout: 8000 });
+      await page.waitForFunction(() => !document.querySelector(".is3d"), null, { timeout: 15_000 });
+    }
+    if (!(await page.evaluate(() => !!(window.tfSki && window.tfSki.layerOn && window.tfSki.layerOn("sledzone"))))) problems.push("the Snowmobile closures and watersheds switch didn't come on");
+    await page.evaluate((v) => { window.tfLeaflet.setView([v.lat, v.west], 12, { animate: false }); }, BREW);
+    await page.waitForFunction(() => { let n = 0; window.tfLeaflet.eachLayer((l) => { if (l instanceof L.Polygon && /Mount Brew.*snowmobiles/.test(String(l.getTooltip && l.getTooltip() ? l.getTooltip().getContent() : ""))) n++; }); return n > 0; }, null, { timeout: 20_000 }).catch(() => problems.push("the Mount Brew closure never showed"));
+    // The watershed isn't made yet (else this step can't show the order after a move).
+    if (await page.evaluate(() => { let n = 0; window.tfLeaflet.eachLayer((l) => { if (l instanceof L.Polygon && /^#0b7285$/i.test(l.options.fillColor || "") && l.getBounds().contains([50.03, -123.16])) n++; }); return n; })) problems.push("the Brew watershed was on the map before the move: this step must start with it out of view");
+    await page.evaluate((v) => { window.tfLeaflet.setView([v.lat, v.lon], 12, { animate: false }); }, BREW);
+    await wait(600);
+    // The watershed's fill: the cyan area with no tooltip of its own (its edge has the tooltip), over the Brew area.
+    const order = await page.evaluate(() => {
+      const map = window.tfLeaflet, out = { ws: [], brew: null, eachOrder: [] };
+      map.eachLayer((l) => {
+        if (!(l instanceof L.Polygon) || l.options.fill === false || !(+l.options.fillOpacity > 0)) return;
+        const t = String(l.getTooltip && l.getTooltip() ? l.getTooltip().getContent() : "");
+        if (/Mount Brew.*snowmobiles/.test(t)) out.brew = L.stamp(l);
+        else if (/^#0b7285$/i.test(l.options.fillColor || "") && l.getBounds().contains([50.03, -123.16])) out.ws.push(L.stamp(l));
+        out.eachOrder.push(L.stamp(l));
+      });
+      return out;
+    });
+    if (!order.brew) problems.push("no Mount Brew closure area on the map");
+    else if (!order.ws.length) problems.push("no Brew watershed area on the map");
+    else if (order.ws.some((k) => k > order.brew)) problems.push("the Brew watershed's colour is drawn over the Mount Brew closure on the 3D maps (made after it)");
+    problems.push(...(await page.evaluate(closureCoverProblems)));
+    // Stand-ins (reviews 2026-12-16): a small closure inside a big one stays over it when an area comes in over the big
+    // one only (Rogers Pass's special closures); a closure group put back on the map goes over areas made meanwhile.
+    problems.push(...(await page.evaluate(async () => {
+      const map = window.tfLeaflet, c = map.getCenter(), d = 0.01, box = (x0, y0, x1, y1) => [[c.lat + y0 * d, c.lng + x0 * d], [c.lat + y0 * d, c.lng + x1 * d], [c.lat + y1 * d, c.lng + x1 * d], [c.lat + y1 * d, c.lng + x0 * d]];
+      const tick = () => new Promise((r) => setTimeout(r, 30)), out = [], g = L.layerGroup().addTo(map), o = L.layerGroup().addTo(map);
+      const big = L.polygon(box(-5, -5, 5, 5), { fillOpacity: 0.2, closure: true }), small = L.polygon(box(1, 1, 2, 2), { fillOpacity: 0.2, closure: true });
+      g.addLayer(big); g.addLayer(small); await tick();
+      o.addLayer(L.polygon(box(-8, -4, -4, -3), { fillOpacity: 0.1 })); await tick();
+      if (L.stamp(big) < L.stamp(o.getLayers()[0])) out.push("a closure stayed under an area made after it");
+      if (L.stamp(small) < L.stamp(big)) out.push("a small closure inside a big one went under it when the big one was put on top");
+      map.removeLayer(g); o.addLayer(L.polygon(box(-3, -3, 3, 3), { fillOpacity: 0.1 })); await tick(); g.addTo(map); await tick();
+      if (L.stamp(big) < L.stamp(o.getLayers()[1])) out.push("a closure turned back on stayed under an area made while it was off");
+      g.removeLayer(big); if (map.hasLayer(big)) out.push("a closure put back on top can't be taken off by its own group");
+      map.removeLayer(g); map.removeLayer(o);
+      return out;
+    })));
+    // The switch still takes every closure off, the ones put back over an area included.
+    const left = await page.evaluate(async () => {
+      const sw = document.querySelector('input.sk-sw[data-k="sledzone"]');
+      if (!sw) return -2;
+      sw.checked = false; sw.dispatchEvent(new Event("change", { bubbles: true }));
+      await new Promise((r) => setTimeout(r, 400));
+      if (window.tfSki && window.tfSki.layerOn && window.tfSki.layerOn("sledzone")) return -1;
+      let n = 0; window.tfLeaflet.eachLayer((l) => { if (l instanceof L.Polygon && /closed to snowmobiles|snowmobiles only/i.test(String(l.getTooltip && l.getTooltip() ? l.getTooltip().getContent() : ""))) n++; });
+      return n;
+    });
+    if (left === -2) problems.push("no Snowmobile closures switch in Layers");
+    else if (left === -1) problems.push("the Snowmobile closures switch didn't go off");
+    else if (left > 0) problems.push(`with the Snowmobile closures switch off, ${left} closure areas stayed on the map`);
+  } catch (e) { problems.push(String(e.message || e).split("\n")[0].slice(0, 160)); }
+  finally { await page.screenshot({ path: join(OUT, "ski-closure-top.png") }).catch(() => {}); await p.ctx.close(); }
+  results.push({ sport: "ski", step, ok: !problems.length, note: problems.join(" · "), shot: "ski-closure-top.png" });
+  console.log(`${problems.length ? "✗" : "✓"} Skiing: ${step}${problems.length ? "\n    " + problems.join("\n    ") : ""}`);
+}
 // The same huts on the computer and the phones (alex 2026-12-10, Skiing 3D at Rogers Pass: "some cabin dont show on my
 // computer but on my phone yes", then "Make sure we see the same info on both all the time"). The house pins were drawn
 // for the flat map's box under the 3D map, which follows only the middle of a tilted view: Sorcerer, Sunrise and Vista
@@ -7860,6 +7940,7 @@ await huntTripFrenchCheck().catch((e) => results.push({ sport: "fr", step: "Fren
 await huntZoneHolesCheck().catch((e) => results.push({ sport: "app", step: "Hunting data: holes in a zone map are not written as zones", ok: false, note: String(e.message || e).slice(0, 200), shot: "" }));
 for (const pf of ["ios", "android"]) await huntAlarmsCheck(pf).catch((e) => results.push({ sport: "app", step: `${pf === "ios" ? "iPhone" : "Android"} app: Hunting alarms ring with the app closed`, ok: false, note: String(e.message || e).slice(0, 200), shot: "" }));
 await japanPinsCheck().catch((e) => results.push({ sport: "ski", step: "Skiing in Japan: camper stops, snow stations and huts are pins, never plain dots", ok: false, note: String(e.message || e).slice(0, 200), shot: "" }));
+await closureTopCheck().catch((e) => results.push({ sport: "ski", step: "Snowmobile closures: the Mount Brew closure's red is drawn over the Brew watershed, on the flat and 3D maps", ok: false, note: String(e.message || e).slice(0, 200), shot: "" }));
 await pinSpreadCheck().catch((e) => results.push({ sport: "ski", step: "Pins close together: side by side, three or more as one pin, a tap splits them; the club's card comes up", ok: false, note: String(e.message || e).slice(0, 200), shot: "" }));
 await hutParityCheck().catch((e) => results.push({ sport: "app", step: "Website and iPhone app: the same hut pins on the 3D map, all the way to the far ground", ok: false, note: String(e.message || e).slice(0, 200), shot: "" }));
 await nativeChipCheck().catch((e) => results.push({ sport: "app", step: "iPhone app: a pin chip with words (a resort's slackcountry chip) keeps its words in native 3D", ok: false, note: String(e.message || e).slice(0, 200), shot: "" }));

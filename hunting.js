@@ -688,7 +688,7 @@ body.sport-hunt .leaflet-container .leaflet-control-attribution:not(.open) { max
       const want = a.k === "green" || a.k === "provforest" ? shown.has("land") : shown.has("rules");
       if (!want) continue;
       items.push({ f: a, make: (ll) => [L.polygon(ll, { renderer, interactive: false, color: k.color, weight: k.line || k.color === C.vary || k.color === C.reserve ? 2 : hatched(k) || a.k === "town" ? 1.5 : 1, dashArray: k.dash || null, lineCap: k.dash ? "round" : "butt",
-        opacity: 0.85, fill: !k.line, fillColor: hatched(k) ? HATCH : k.color, fillOpacity: fillOp(a.k, k) })] });
+        opacity: 0.85, fill: !k.line, fillColor: hatched(k) ? HATCH : k.color, fillOpacity: fillOp(a.k, k), closure: !!k.no })] });
     }
     cull(); sync3d();
   }
