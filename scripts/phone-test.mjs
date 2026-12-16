@@ -6347,7 +6347,9 @@ async function appBuild(kind, desk = false) {
           // every build), and Moto's own layer sends none.
           if (safe && JSON.parse(o.moto).pts.length) throw new Error("Moto's stops went to native 3D's Moto layer, which draws them as plain dots, not pins");
           if (pins) {
-            const want = await ev(() => [...document.querySelectorAll(".mt-pin")].map((e) => e.closest(".leaflet-marker-icon")).filter(Boolean).map((e) => { const p = window.tfLeaflet.layerPointToLatLng(L.DomUtil.getPosition(e)); return [Math.round(p.lng * 1e5) / 1e5, Math.round(p.lat * 1e5) / 1e5]; }));
+            // Where each stop is shown (tfPinSpread.spot: a few pixels over when it sits beside another pin, as native 3D
+            // gets it; MTB bug hunt M7 put closure pins in the layout too, which moved stops beside them).
+            const want = await ev(() => { const out = [], S = window.tfPinSpread; window.tfLeaflet.eachLayer((l) => { if (!l._icon || !l._icon.querySelector(".mt-pin") || (S && S.hidden(l))) return; const p = S ? S.spot(l) : l.getLatLng(); out.push([Math.round(p.lng * 1e5) / 1e5, Math.round(p.lat * 1e5) / 1e5]); }); return out; });
             await wait(1500);   // the pins' pictures are drawn, then the pins sent again
             const got = await ev(([c, a]) => { const t = window.__tm, sent = (t.layers || []).slice(a).filter((x) => x.key === "pins"), last = sent.length ? sent[sent.length - 1].data : ((t.opens[c] || {}).layers || {}).pins; try { return JSON.parse(last || "{}").features || []; } catch { return []; } }, [n0, l0]);
             const near = (a, b) => Math.abs(a[0] - b[0]) < 2e-4 && Math.abs(a[1] - b[1]) < 2e-4;
@@ -8969,6 +8971,24 @@ async function ageHuntCheck() {
     });
     if (r.err) throw new Error(r.err);
     if (r.got !== r.want) throw new Error(`after tapping Westside the box shows "${r.got.slice(0, 90)}"`);
+  }, 0);
+  // M7: closures, bike parks, trailheads, parking and gates had pin boxes of their own (never spread, no dark ring,
+  // rider-added trails 22 px) that the pins checks couldn't see. Here they show at Whistler: each must be the app's pin
+  // (the step's pins check also fails on a tappable "…-pin" marker that isn't).
+  await step(p, "mtbhunt", "MTB ages: closures, bike parks and trailhead pins are the app's pin", async () => {
+    const r = await page.evaluate(async () => {
+      const W = window, close = document.getElementById("closeBtn");
+      if (close && close.getAttribute("aria-pressed") !== "true") close.click();
+      W.tfLeaflet.setView([50.1145, -122.9545], 14, { animate: false });
+      const icons = () => [...document.querySelectorAll(".leaflet-marker-icon")];
+      const own = (sel) => icons().filter((i) => i.matches(sel) || i.querySelector(sel));
+      for (let i = 0; i < 40 && !own(".bp-pin").length; i++) await new Promise((ok) => setTimeout(ok, 250));
+      await new Promise((ok) => setTimeout(ok, 1500));
+      const kinds = [".cl-pin", ".bp-pin", ".rf-pin", ".rt-badge, .rt-pin"];
+      return { seen: kinds.map((k) => own(k).length), odd: kinds.flatMap((k) => own(k).filter((i) => !i.querySelector(".tf-pin")).map((i) => (i.className.match(/\b\w+-(pin|badge)\b/) || [k])[0])) };
+    });
+    if (!r.seen[1]) throw new Error("no bike park pin showed at Whistler");
+    if (r.odd.length) throw new Error(`${r.odd.length} pin(s) not drawn as the app's pin: ${[...new Set(r.odd)].join(", ")}`);
   }, 0);
   // M1 + M3: a trail card's weather shows in 2 s while the 3-model check takes 8 s, says it is still checking, and
   // names its source and time.

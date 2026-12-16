@@ -50,9 +50,8 @@
 .cl-box ul { margin: 4px 0 0; padding-left: 18px; } .cl-box li { margin: 2px 0; }
 .cl-box details { margin-top: 4px; } .cl-box summary { cursor: pointer; color: var(--muted); font-size: .85rem; }
 .cl-st { font-weight: 700; } .cl-st.bad { color: #c22; } .cl-st.warn { color: #b26a00; } .cl-st.ok { color: #2f7d32; }
-.cl-pin span { display: grid; place-items: center; width: 28px; height: 28px; border-radius: 8px; border: 2px solid #fff; box-sizing: border-box; font-size: 14px;
+.cl-pin-old { display: grid; place-items: center; width: 28px; height: 28px; border-radius: 8px; border: 2px solid #fff; box-sizing: border-box; font-size: 14px;
   box-shadow: 0 1px 4px #0008; cursor: pointer; background: #f5a524; color: #1d2420; }
-.cl-pin.bad span { background: #e5484d; color: #fff; } .cl-pin.rider span { background: #fff; color: #1d2420; }
 .map-tools #closeBtn.on { background: #e5484d; border-color: #e5484d; color: #fff; }
 .cl-pop ul { margin: 4px 0; padding-left: 16px; } .cl-pop li { margin: 2px 0; }`;
   document.head.append(css);
@@ -241,7 +240,11 @@
   const sportNow = () => { try { return JSON.parse(localStorage.getItem("tf:sport") || "null"); } catch { return null; } };
   const saved = (sp) => { try { const v = localStorage.getItem(key(sp)); return v == null ? sp === "moto" : JSON.parse(v) === true; } catch { return false; } };
   let on = saved(sportNow());
-  const pinIcon = (cls, txt) => L.divIcon({ className: `cl-pin ${cls}`, html: `<span>${txt}</span>`, iconSize: [28, 28] });
+  // The app's pin (tfPin: dark ring, 40 px tap area, spread when two would touch; MTB bug hunt M7): red when closed,
+  // amber for a warning, slate for a rider's report, with the sign's line drawing.
+  const PIN_C = { bad: "#e5484d", rider: "#5c677d", "": "#f5a524" };
+  const pinIcon = (cls, txt) => L.divIcon({ className: "", iconSize: [28, 28],
+    html: window.tfPin ? window.tfPin(window.tfLine ? window.tfLine(txt, 16) : txt, { c: PIN_C[cls] || PIN_C[""], fg: cls ? "" : "#1d2420", size: "sm", cls: `cl-pin ${cls}` }) : `<span class="cl-pin-old">${txt}</span>` });
   function add(id, ll, cls, txt, title, html) {
     if (pins.has(id)) return;
     const m = L.marker(ll, { pane: "closures", icon: pinIcon(cls, txt), title, keyboard: false }).bindPopup(`<div class="road-pop cl-pop">${html}</div>`, { maxWidth: 300 });
