@@ -114,7 +114,7 @@ window.tfJmaParse = (list) => {
   function draw() {
     layer.clearLayers();
     if (!stations || !obs) return;
-    const b = map.getBounds().pad(0.2), z = map.getZoom();
+    const b = window.tfSeen ? window.tfSeen(0.2) : map.getBounds().pad(0.2), z = map.getZoom();   // the ground a tilted 3D map shows too (Japan report N4)
     for (const [id, o] of Object.entries(obs)) {
       const cm = val(o, "snow"), s = stations[id];
       if (cm == null || !s) continue;
@@ -333,6 +333,7 @@ dialog.jps-dlg a { color: var(--accent); font-weight: 600; }`;
   window.dispatchEvent(new CustomEvent("tf:jp-alerts"));
 
   map.on("moveend zoomend", sync);
+  window.addEventListener("tf:seen", sync);   // the 3D map moved by itself (a tilt, a flight): stations on the far ground (map3d.js)
   new MutationObserver(sync).observe(document.body, { attributes: true, attributeFilter: ["class"] });
   setInterval(() => { if (map.hasLayer(layer)) load().then(draw); }, 10 * 60e3);
   sync();
