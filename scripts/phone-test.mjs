@@ -7267,8 +7267,38 @@ async function closureTopCheck() {
       o.addLayer(L.polygon(box(-8, -4, -4, -3), { fillOpacity: 0.1 })); await tick();
       if (L.stamp(big) < L.stamp(o.getLayers()[0])) out.push("a closure stayed under an area made after it");
       if (L.stamp(small) < L.stamp(big)) out.push("a small closure inside a big one went under it when the big one was put on top");
-      map.removeLayer(g); o.addLayer(L.polygon(box(-3, -3, 3, 3), { fillOpacity: 0.1 })); await tick(); g.addTo(map); await tick();
-      if (L.stamp(big) < L.stamp(o.getLayers()[1])) out.push("a closure turned back on stayed under an area made while it was off");
+      // A closure already over every area is never taken off and put back again as more areas come into view (alex
+      // 2026-12-16, build 369: "the winter map lag more than before"; glaciers, parks and watersheds arriving on most pans
+      // in Skiing moved every closure they overlapped, 148 moves in 10 pans at Whistler, and each went to native 3D again).
+      // One sharing its canvas with a newer area is only brought to the front there (the flat map).
+      let readds = 0; const cnt = (e) => { if (e.layer === big) readds++; }; map.on("layeradd", cnt);
+      for (let i = 0; i < 5; i++) { o.addLayer(L.polygon(box(-8 + i, -4, -4 + i, -3), { fillOpacity: 0.1 })); await tick(); }
+      map.off("layeradd", cnt);
+      if (readds) out.push(`a closure already over every area was taken off and put back ${readds}x as areas came into view`);
+      const r = L.canvas().addTo(map), shared = L.polygon(box(-4, 2, 4, 4), { renderer: r, fillOpacity: 0.2, closure: true });
+      g.addLayer(shared); o.addLayer(L.polygon(box(-8, -8, 8, 8), { fillOpacity: 0.1 })); await tick();
+      const k0 = L.stamp(shared); readds = 0;
+      const cnt2 = (e) => { if (e.layer === shared) readds++; }; map.on("layeradd", cnt2);
+      const area = L.polygon(box(-6, 1, 6, 5), { renderer: r, fillOpacity: 0.1 }); o.addLayer(area); await tick();
+      map.off("layeradd", cnt2);
+      if (readds) out.push(`a closure sharing its canvas with a new area was taken off and put back (${readds}x) instead of brought to the front`);
+      if (L.stamp(shared) !== k0) out.push("a closure already over every area got a new number when an area came into its canvas");
+      let first = null; for (let x = r._drawFirst; x; x = x.next) if (x.layer === shared || x.layer === area) { first = x.layer; break; }
+      if (first !== area) out.push("an area added to a closure's own canvas is drawn over the closure on the flat map");
+      g.removeLayer(shared); o.removeLayer(area); map.removeLayer(r);
+      // Closures keep their order among themselves (Fable review 2026-12-16): one that comes after a closure already moved
+      // over the areas still draws over it, and a closure moved over a newer area takes the closures over it along.
+      const z = L.polygon(box(-2, -2, 0, 0), { fillOpacity: 0.2, closure: true }); g.addLayer(z); await tick();
+      if (L.stamp(z) < L.stamp(big)) out.push("a closure that came after one already moved over the areas is drawn under it in 3D");
+      const lo = L.polygon(box(10, 10, 14, 14), { fillOpacity: 0.2, closure: true }); g.addLayer(lo); await tick();
+      const hi = L.polygon(box(11, 11, 13, 13), { fillOpacity: 0.2, closure: true }); g.addLayer(hi);
+      o.addLayer(L.polygon(box(12, 12, 16, 16), { fillOpacity: 0.1 })); await tick();   // over hi only: hi goes over it
+      o.addLayer(L.polygon(box(9, 9, 10.5, 10.5), { fillOpacity: 0.1 })); await tick();   // over lo only: lo goes over it, hi with it
+      if (!(L.stamp(hi) > L.stamp(lo))) out.push("a closure moved over a new area went over the closure that was drawn over it (their order turned around in 3D)");
+      g.removeLayer(z); g.removeLayer(lo); g.removeLayer(hi);
+      const late = L.polygon(box(-3, -3, 3, 3), { fillOpacity: 0.1 });
+      map.removeLayer(g); o.addLayer(late); await tick(); g.addTo(map); await tick();
+      if (L.stamp(big) < L.stamp(late)) out.push("a closure turned back on stayed under an area made while it was off");
       g.removeLayer(big); if (map.hasLayer(big)) out.push("a closure put back on top can't be taken off by its own group");
       map.removeLayer(g); map.removeLayer(o);
       return out;
