@@ -402,6 +402,9 @@ final class TrailMapScreen extends FrameLayout {
             map.setTileLodPitchThreshold(Math.toRadians(20));
             map.setTileLodMinRadius(3);
             map.setTileLodScale(1.5);
+            // No second, coarser set of squares held per map layer (prefetch): a shorter search, as TrailMapPlugin.swift
+            // (alex's iPhone closed again in Skiing 3D, build 369, 2026-12-16).
+            map.setPrefetchZoomDelta(0);
         } else {
             map.getUiSettings().setTiltGesturesEnabled(false);
         }

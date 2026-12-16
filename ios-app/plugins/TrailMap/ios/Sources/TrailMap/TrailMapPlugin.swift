@@ -435,6 +435,10 @@ final class TrailMapScreen: UIViewController, MLNMapViewDelegate, UIGestureRecog
             map.tileLodPitchThreshold = 20 * .pi / 180
             map.tileLodMinRadius = 3
             map.tileLodScale = 1.5
+            // No second, coarser set of squares held for each map layer (MapLibre's prefetch, 4 zoom levels out): that
+            // search also goes through every square held, so fewer held means a shorter search (alex's iPhone closed
+            // again in Skiing 3D, build 369, 2026-12-16 9:25 PM PT). Same on Android (setPrefetchZoomDelta(0)).
+            map.prefetchesTiles = false
         }
         map.logoView.isHidden = true
         // Low Power Mode: at most 30 frames a second, asked for plainly (2026-11-27: with it on, alex's iPhone drew no
