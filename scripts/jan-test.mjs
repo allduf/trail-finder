@@ -115,7 +115,7 @@ ok(parsePost({ ...JSON.parse(F("niseko-115.json"))[0], title: { rendered: "Seaso
   ok(S && S(set, [36.68, 137.80, 36.72, 137.86]), "Hakuba area saves the sharpened photos");
   ok(S && S(set, [42.82, 140.62, 42.88, 140.72]), "Niseko area saves the sharpened photos");
   ok(S && !S(set, [41.0, 144.5, 41.05, 144.6]), "an area with no sharpened square doesn't");
-  ok(S && !S(set, [36, 137, 38, 140]), "a huge area doesn't (keeps copies small)");
+  ok(S && !S(set, [35.5, 136.5, 38.5, 140.5]), "an area over more than 40 sharpened squares doesn't (keeps copies small)");
 }
 // Native 3D snow stations show their depth (Japan report N5, 2026-12-16: the name only).
 ok(/if \(circ && o\.label && String\(o\.label\) !== name\) name = `\$\{name\} · \$\{String\(o\.label\)\}`/.test(readFileSync(new URL("../native-pins.js", import.meta.url), "utf8")), "native 3D snow station name carries its depth");
