@@ -106,6 +106,20 @@ ok(parsePost({ ...JSON.parse(F("niseko-115.json"))[0], title: { rendered: "Seaso
   ok(threw, "an empty file is refused (the saved copy stays)");
 }
 
+// Offline in native 3D: an area over a sharpened-only square (Japan's ski mountains) saves the sharpened Winter photos at
+// any detail (Japan report N6, 2026-12-16: 593 of 693 Japan squares were grey with no signal below full detail).
+{
+  const w = { Capacitor: { isNativePlatform: () => true, isPluginAvailable: () => true, registerPlugin: () => ({ offline: () => Promise.resolve({}), addListener: () => {} }) }, addEventListener: () => {} };
+  try { new Function("window", "document", "setTimeout", "clearTimeout", "navigator", "fetch", readFileSync(new URL("../native-offline.js", import.meta.url), "utf8"))(w, {}, () => 0, () => {}, { onLine: true }, () => Promise.reject(new Error("no"))); } catch {}
+  const S = w.tfOfflineSharpOnly, set = new Set(JSON.parse(readFileSync(new URL("../data/sharp-r2.json", import.meta.url), "utf8")).map(([x, y]) => x + "/" + y));
+  ok(S && S(set, [36.68, 137.80, 36.72, 137.86]), "Hakuba area saves the sharpened photos");
+  ok(S && S(set, [42.82, 140.62, 42.88, 140.72]), "Niseko area saves the sharpened photos");
+  ok(S && !S(set, [41.0, 144.5, 41.05, 144.6]), "an area with no sharpened square doesn't");
+  ok(S && !S(set, [36, 137, 38, 140]), "a huge area doesn't (keeps copies small)");
+}
+// Native 3D snow stations show their depth (Japan report N5, 2026-12-16: the name only).
+ok(/if \(circ && o\.label && String\(o\.label\) !== name\) name = `\$\{name\} · \$\{String\(o\.label\)\}`/.test(readFileSync(new URL("../native-pins.js", import.meta.url), "utf8")), "native 3D snow station name carries its depth");
+
 // JMA's town of a camper stop (japan-snow.js tfJpInShape + data/jma-towns.json; Japan report B7, 2026-12-15: warnings
 // for the places on the drive, not only the ski towns). Kutchan's and Niseko's boxes overlap; JMA's own outlines
 // (fixtures of 2026-12-15) settle Hirafu (Kutchan) and Niseko village (Niseko).
