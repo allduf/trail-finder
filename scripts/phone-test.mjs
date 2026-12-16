@@ -6673,10 +6673,11 @@ async function seasonCheck() {
 // A rider from alex's ADV post on Facebook opened the app and saw mountain bike trails, not Adventure moto: there was no
 // link that opens a sport. A device that used the app saves the link's sport; a brand-new one gets the welcome with it
 // first and open behind; a second link in the open tab switches; an unknown sport changes nothing; the address loses
-// #sport= so a reload doesn't force it again; the iPhone claims the link (apple-app-site-association).
+// #sport= so a reload doesn't force it again; the quick sport row stays away (it asks to switch, like no other link
+// does; code review 2026-12-16); the iPhone claims the link (apple-app-site-association).
 async function sportLinkCheck() {
   const cases = [
-    ["Used phone in MTB opens #sport=adv in Adventure moto", "mtb", "#sport=adv", "moto"],
+    ["Used phone in MTB opens #sport=adv in Adventure moto, with no sport row", "mtb", "?sportrow#sport=adv", "moto"],
     ["New phone in ski season opens #sport=moto in Adventure moto", null, "#sport=moto", "moto"],
     ["Used phone in Skiing: an unknown #sport= changes nothing", "ski", "#sport=golf", "ski"],
   ];
@@ -6703,6 +6704,8 @@ async function sportLinkCheck() {
       if (got.saved !== want) throw new Error(`saved "${got.saved}" as the sport, not "${want}"`);
       if (got.hash) throw new Error(`the address still ends in "${got.hash}"`);
       if (before === "mtb") {
+        await wait(1500);   // the row shows within 2 s of opening when it shows
+        if (await page.locator("#sportRow").count()) throw new Error("the quick sport row showed over the linked sport");
         // A second link tapped while the app is open in this tab: it switches sport without a reload.
         await page.evaluate(() => { location.hash = "#sport=hiking"; });
         await page.waitForFunction(() => document.body.classList.contains("sport-hike"), null, { timeout: 8000 }).catch(() => {});
