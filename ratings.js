@@ -779,9 +779,10 @@
     { name: "Wolf Skat Alley", c: [51.185, -115.501], r: 2000, d: "black", src: "Parks Canada, mountain biking trails in the Banff area (part of The Toe)", url: "https://parks.canada.ca/pn-np/ab/banff/activ/cyclisme-biking/velomontagne-mountainbiking/banff" },
     { name: "Goat Creek Tr (TCT)", c: [51.154, -115.551], r: 2000, d: "green", src: "Parks Canada, mountain biking trails in the Banff area (part of Spray River and Goat Creek)", url: "https://parks.canada.ca/pn-np/ab/banff/activ/cyclisme-biking/velomontagne-mountainbiking/banff" },
     // Invermere, 2026-12-16: the Columbia Valley Cycling Society sent its trail names and ratings (Schedule A of its Recreation
-    // Sites and Trails BC partnership agreement PA23DRM-001: Swansea Mountain Bike Trails and Lillian Lake Trails). Names are
-    // OpenStreetMap's (the club's own names are on the trail in data/trail-info.json). Mt Swansea Uptrack is one way on the map
-    // for the club's Hiking/Uptrack, lower part blue and upper part black: shown black. BSP and Upper Dirty Monkey are not mapped yet.
+    // Sites and Trails BC partnership: Swansea Mountain Bike Trails and Lillian Lake Trails). Names are OpenStreetMap's (the
+    // club's own names are on the trail in data/trail-info.json). Mt Swansea Uptrack is one way on the map for the club's
+    // Hiking/Uptrack, rated in two parts (lower blue, upper black), so it keeps its map level and its card gives both parts.
+    // BSP and Upper Dirty Monkey are not mapped yet.
     { name: "Autobahn", c: [50.4975, -115.9516], r: 1500, d: "blue", src: "Columbia Valley Cycling Society (Recreation Sites and Trails BC rating, 2026)", url: "https://cvcs.ca/" },
     { name: "Gravy Train", c: [50.4875, -115.9523], r: 1500, d: "black", src: "Columbia Valley Cycling Society (Recreation Sites and Trails BC rating, 2026)", url: "https://cvcs.ca/" },
     { name: "Hula Girl", c: [50.4939, -115.9531], r: 1500, d: "blue", src: "Columbia Valley Cycling Society (Recreation Sites and Trails BC rating, 2026)", url: "https://cvcs.ca/" },
@@ -790,7 +791,6 @@
     { name: "South Park", c: [50.4977, -115.945], r: 1500, d: "blue", src: "Columbia Valley Cycling Society (Recreation Sites and Trails BC rating, 2026)", url: "https://cvcs.ca/" },
     { name: "Steeps", c: [50.4991, -115.952], r: 1500, d: "black", src: "Columbia Valley Cycling Society (Recreation Sites and Trails BC rating, 2026)", url: "https://cvcs.ca/" },
     { name: "Booty Call", c: [50.505, -115.9514], r: 1500, d: "black", src: "Columbia Valley Cycling Society (Recreation Sites and Trails BC rating, 2026)", url: "https://cvcs.ca/" },
-    { name: "Mt Swansea Uptrack", c: [50.4955, -115.9553], r: 2000, d: "black", src: "Columbia Valley Cycling Society (Recreation Sites and Trails BC rating, 2026)", url: "https://cvcs.ca/" },
     { name: "Apple Pie", c: [50.5029, -116.0841], r: 800, d: "blue", src: "Columbia Valley Cycling Society (Recreation Sites and Trails BC rating, 2026)", url: "https://cvcs.ca/" },
     { name: "Arch Potential", c: [50.4999, -116.0903], r: 800, d: "blue", src: "Columbia Valley Cycling Society (Recreation Sites and Trails BC rating, 2026)", url: "https://cvcs.ca/" },
     { name: "Connector", c: [50.5144, -116.0759], r: 600, d: "blue", src: "Columbia Valley Cycling Society (Recreation Sites and Trails BC rating, 2026)", url: "https://cvcs.ca/" },
