@@ -1,1 +1,3 @@
-[{ "os": "ios", "name": "crev2", "env": "LOCAL_DATA=data/webcams.json,data/snowmobile-clubs.json PART=alp ONLY=crev GEO=50.0615,-123.1120 SETTLE=900" }]
+[{ "os": "ios", "name": "fly10", "env": "PART=fly GEO=50.0615,-123.1120 FSET=1800" },
+ { "os": "ios", "name": "start5", "env": "LOCAL_DATA=data/webcams.json,data/snowmobile-clubs.json PART=start GEO=50.0615,-123.1120 SETTLE=900" },
+ { "os": "ios", "name": "glac7", "env": "LOCAL_DATA=data/webcams.json,data/snowmobile-clubs.json PART=alp GEO=50.0615,-123.1120 SETTLE=900" }]
