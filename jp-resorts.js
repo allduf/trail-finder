@@ -118,7 +118,7 @@ dialog.jr-dlg .jr-foot { margin: 6px 0 0; font-size: .8rem; color: var(--muted);
     glMarkers.forEach((m) => m.remove()); glMarkers = [];
     if (!shown()) { if (map.hasLayer(pins)) map.removeLayer(pins); return; }
     if (!map.hasLayer(pins)) pins.addTo(map);
-    const z = map.getZoom(), view = map.getBounds().pad(0.2);
+    const z = map.getZoom(), view = window.tfSeen ? window.tfSeen(0.2) : map.getBounds().pad(0.2);   // the ground a tilted 3D map shows too (Japan report N4)
     const gl = window.trailMap3d && window.maplibregl ? window.trailMap3d : null;
     for (const r of list) {
       if (z < ALL_Z && r.n < BIG) continue;
@@ -139,8 +139,11 @@ dialog.jr-dlg .jr-foot { margin: 6px 0 0; font-size: .8rem; color: var(--muted);
   // The flat map: a name that would touch one already placed waits for a closer zoom, the bigger resorts first (the
   // 3D map does its own, map3d.js unclutter).
   function declutter() {
+    // Native 3D draws the chips with no room of their own (it lets pins overlap and leans on the page): give them pin-spread.js's
+    // native room, so chips that just clear each other here don't touch there (Fable review, 2026-12-16).
+    const nat = !!(window.tfNative && window.tfNative.isOpen && window.tfNative.isOpen()), grow = nat ? 0.45 : 0;
     const all = [];
-    pins.eachLayer((m) => { const el = m.getElement && m.getElement(); const s = el && el.firstElementChild; if (!s) return; s.classList.remove("jr-crowd"); all.push({ s, n: m.options.n || 0, r: s.getBoundingClientRect() }); });
+    pins.eachLayer((m) => { const el = m.getElement && m.getElement(); const s = el && el.firstElementChild; if (!s) return; s.classList.remove("jr-crowd"); const b = s.getBoundingClientRect(), dx = (b.width * grow) / 2, dy = (b.height * grow) / 2; all.push({ s, n: m.options.n || 0, r: { left: b.left - dx, right: b.right + dx, top: b.top - dy, bottom: b.bottom + dy, width: b.width } }); });
     all.sort((a, b) => b.n - a.n);
     const kept = [], gap = 4;
     for (const p of all) {
@@ -149,10 +152,14 @@ dialog.jr-dlg .jr-foot { margin: 6px 0 0; font-size: .8rem; color: var(--muted);
       p.s.classList.toggle("jr-crowd", hit);
       if (!hit) kept.push(p);
     }
+    // Native 3D sends its pins again now the hidden ones are marked (a class change fires no layeradd: it could have sent
+    // them all just before this frame, as stacked dark squares; Japan report N1).
+    window.dispatchEvent(new Event("tf:sc-declutter"));
   }
   let drawT = 0;
   const later = () => { clearTimeout(drawT); drawT = setTimeout(() => { build(); draw(); }, 60); };
   map.on("moveend zoomend", later);
+  window.addEventListener("tf:seen", later);   // the 3D map moved by itself (a tilt, a flight): chips on the far ground (map3d.js)
   window.addEventListener("tf:jp-lifts", later);
   window.addEventListener("tf:sport", later);
   // Skiing's files often load after the 3D map was built: draw on that one too.
