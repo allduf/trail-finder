@@ -22,7 +22,8 @@ permissions:
 
 concurrency:
   group: engine-${{ github.ref }}
-  cancel-in-progress: true
+  # An engine build takes hours: a new push waits for the one going instead of throwing it away.
+  cancel-in-progress: false
 
 env:
   IOS_REPO: https://github.com/kaiuhl/maplibre-native.git
@@ -107,6 +108,7 @@ jobs:
           name: engine-ios
           path: out/
           if-no-files-found: error
+          retention-days: 90
 
   android:
     needs: slot
@@ -166,6 +168,7 @@ jobs:
           name: engine-android
           path: out/
           if-no-files-found: error
+          retention-days: 90
 
   publish:
     # Puts both engines on the engine-builds branch (raw files at a commit never change), and writes the lines to paste
@@ -193,14 +196,24 @@ jobs:
           if git fetch -q --depth 1 origin engine-builds; then git checkout -q -b engine-builds FETCH_HEAD; else git checkout -q --orphan engine-builds; fi
           ios="ios/$IOS_NAME-$TF_REV"
           mkdir -p "$ios"
-          cp ../art/engine-ios/* "$ios/"
           cp -r ../art/engine-android/maven/. .
-          mkdir -p "android-symbols/$ANDROID_VERSION-$TF_REV"
-          cp ../art/engine-android/*.tar.gz "android-symbols/$ANDROID_VERSION-$TF_REV/" 2>/dev/null || true
+          # Debug symbols go on the branch only when small enough for git (GitHub refuses files over 100 MB); the
+          # run's artifacts keep them all for 90 days.
+          small() { [ "$(stat -c %s "$1")" -lt 50000000 ]; }
+          for f in ../art/engine-ios/*; do
+            case "$f" in *.dSYM.zip) small "$f" || { echo "::notice::$(basename "$f") kept in the run's artifacts only"; continue; } ;; esac
+            cp "$f" "$ios/"
+          done
+          for f in ../art/engine-android/*.tar.gz; do
+            [ -e "$f" ] || continue
+            if small "$f"; then mkdir -p "android-symbols/$ANDROID_VERSION-$TF_REV" && cp "$f" "android-symbols/$ANDROID_VERSION-$TF_REV/"
+            else echo "::notice::$(basename "$f") kept in the run's artifacts only"; fi
+          done
           cat > README.md <<'TXT'
           Trail Finder's own builds of MapLibre Native (BSD-2-Clause) with the patch in engine/maplibre on main, made by
           the "Map engine" workflow. The apps read them from one fixed commit of this branch and check their sha256.
-          ios/: MapLibre.dynamic.xcframework.zip (+ debug symbols). org/: Maven repository for Android.
+          ios/: MapLibre.dynamic.xcframework.zip (+ debug symbols when under 50 MB). org/: Maven repository for
+          Android. Larger debug symbols stay in the run's artifacts (90 days).
           TXT
           sed -i 's/^          //' README.md
           git add -A
