@@ -787,7 +787,7 @@ html body #fishPane #fsToday #fsNow:not([hidden])::before { content: none; }
         if (!view.intersects([[z.b[0], z.b[1]], [z.b[2], z.b[3]]])) return;
         const c = area ? AREA_COLOR(z) : z.k === "pfma" ? C.tide : ZONE_TINT[i % ZONE_TINT.length];
         L.polygon(ll(z), { pane: "fishLines", color: area ? c : z.k === "pfma" ? C.tide : C.zone, weight: z.k === "noer" ? 3 : area ? 2 : 1.6, opacity: 0.8, dashArray: area ? null : "6 5",
-          fill: true, fillColor: c, fillOpacity: z.k === "noer" ? 0.38 : area ? 0.22 : z.k === "pfma" ? 0.04 : 0.1, interactive: false, smoothFactor: 1.5 }).addTo(zoneLayer);
+          fill: true, fillColor: c, fillOpacity: z.k === "noer" ? 0.38 : area ? 0.22 : z.k === "pfma" ? 0.04 : 0.1, interactive: false, smoothFactor: 1.5, closure: z.k === "noer" }).addTo(zoneLayer);
         // Names: zones from zoom 5, parks and zecs once they're big enough on screen, Pacific areas from zoom 9.
         const big = (z.b[2] - z.b[0]) * 2 ** z0 > 6;
         if ((z.k === "pfma" && z0 < 9) || (area && !big)) return;

@@ -299,7 +299,7 @@ dialog.uh-dlg .uh-none { margin: 6px 0 0; font-size: .8rem; color: var(--muted);
       // what is permanently close should we fill it with red?"): closed today = bright red, dashed edge; permanently
       // closed = dark red, solid edge, a stronger fill.
       const pg = L.polygon(polys(x.g), { renderer: areaR, color: sel ? "#ffe14d" : c, weight: sel ? 3 : 2.5, opacity: 0.95, dashArray: perm ? null : "6 4",
-        fillColor: c, fillOpacity: perm ? 0.42 : 0.3, fill3d: true });
+        fillColor: c, fillOpacity: perm ? 0.42 : 0.3, fill3d: true, closure: true });
       pg.bindTooltip(esc(label(x)), { sticky: true });
       pg.on("click", tap);
       layer.addLayer(pg);

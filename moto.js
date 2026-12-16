@@ -1088,7 +1088,7 @@ body:not(.sport-moto) .mt-flybar { display: none !important; }
       const rings = a.g.map((g) => { const out = []; let lp = null; for (let i = 0; i < g.length; i += 2) { const p = [g[i], g[i + 1]]; if (!lp || Math.abs(p[0] - lp[0]) + Math.abs(p[1] - lp[1]) > d || i === g.length - 2) { out.push(p); lp = p; } } return out; }).filter((x) => x.length > 2);
       if (!rings.length) continue;
       const line = a.k === "mvpr";
-      rulesLayer.addLayer(L.polygon(rings, { renderer: rulesRenderer, color: r.color, weight: r.g === "no" ? 2 : 1.5, dashArray: r.g === "no" ? null : "6 5", fillColor: r.color, fillOpacity: r.g === "no" && !line ? 0.12 : line ? 0.18 : 0.04, interactive: false }));
+      rulesLayer.addLayer(L.polygon(rings, { renderer: rulesRenderer, color: r.color, weight: r.g === "no" ? 2 : 1.5, dashArray: r.g === "no" ? null : "6 5", fillColor: r.color, fillOpacity: r.g === "no" && !line ? 0.12 : line ? 0.18 : 0.04, interactive: false, closure: r.g === "no" }));
     }
   }
 

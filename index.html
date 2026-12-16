@@ -8044,7 +8044,7 @@ out body;`;
     PENDING: { label: "Pending logging", color: "#7b2cbf", fillOpacity: 0.3 },
     ACTIVE: { label: "Active or recently logged", color: "#8b4513", fillOpacity: 0.38 },
     RETIRED: { label: "Retired logging area", color: "#2d8a57", fillOpacity: 0.28 },
-    mv: { label: "Closed to motor vehicles", color: "#c1121f", fillOpacity: 0.16, dashArray: "8 5" },
+    mv: { label: "Closed to motor vehicles", color: "#c1121f", fillOpacity: 0.16, dashArray: "8 5", closure: true },   // closure: over other areas (area-order.js)
   };
   // Wildfires, their own button: fires, perimeters, areas closed because of fire, evacuation orders and alerts.
   const FIRE_STYLE = {
@@ -8054,8 +8054,8 @@ out body;`;
     bh: { svg: ICON.flame, bg: "#e85d04", fg: "#fff", round: true, label: "Wildfire being held" },
     uc: { svg: ICON.flame, bg: "#f2b705", fg: "#1a1a1a", round: true, label: "Wildfire under control" },
     perim: { label: "Fire perimeter", color: "#ff6d00", fillOpacity: 0.2 },
-    restr: { label: "Area closed because of fire", color: "#b5179e", fillOpacity: 0.14, dashArray: "8 5" },
-    order: { label: "Evacuation order (leave now)", color: "#c1121f", fillOpacity: 0.22 },
+    restr: { label: "Area closed because of fire", color: "#b5179e", fillOpacity: 0.14, dashArray: "8 5", closure: true },
+    order: { label: "Evacuation order (leave now)", color: "#c1121f", fillOpacity: 0.22, closure: true },
     alert: { label: "Evacuation alert (be ready)", color: "#f4a261", fillOpacity: 0.18, dashArray: "4 4" },
     m3: { label: "Fire area seen by satellite (rough)", color: "#ff9e00", fillOpacity: 0.14, dashArray: "3 4" },
     ban: { label: "Fire ban (Alberta)", color: "#9d0208", fillOpacity: 0.07, dashArray: "2 6" },
@@ -10573,6 +10573,7 @@ out tags center qt;`;
 </script>
 
 <script src="pin-spread.js?v=__V__"></script>
+<script src="area-order.js?v=__V__"></script>
 <script src="map3d.js?v=__V__"></script>
 <script src="native-map.js?v=__V__"></script>
 <script src="native-ground.js?v=__V__"></script>
