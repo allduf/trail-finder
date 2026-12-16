@@ -6669,6 +6669,62 @@ async function seasonCheck() {
     console.log(`${note ? "✗" : "✓"} App builds: Season: ${name}${note ? "\n    " + note : ""}`);
   }
 }
+// ---------- A link that opens one sport: trailfinderapp.ca/#sport=moto (alex 2026-12-15) ----------
+// A rider from alex's ADV post on Facebook opened the app and saw mountain bike trails, not Adventure moto: there was no
+// link that opens a sport. A device that used the app saves the link's sport; a brand-new one gets the welcome with it
+// first and open behind; a second link in the open tab switches; an unknown sport changes nothing; the address loses
+// #sport= so a reload doesn't force it again; the iPhone claims the link (apple-app-site-association).
+async function sportLinkCheck() {
+  const cases = [
+    ["Used phone in MTB opens #sport=adv in Adventure moto", "mtb", "#sport=adv", "moto"],
+    ["New phone in ski season opens #sport=moto in Adventure moto", null, "#sport=moto", "moto"],
+    ["Used phone in Skiing: an unknown #sport= changes nothing", "ski", "#sport=golf", "ski"],
+  ];
+  for (const [name, before, hash, want] of cases) {
+    const p = await phone(), { page } = p;
+    let note = "";
+    try {
+      await p.ctx.addInitScript((b) => {
+        window.tfSeasonDate = "2026-12-16";
+        if (!b && !localStorage.getItem("tf:welcomed")) localStorage.removeItem("tf:todayAuto");   // phone()'s own key would make it a used device
+        if (b && !localStorage.getItem("tf:welcomed")) { localStorage.setItem("tf:sport", JSON.stringify(b)); localStorage.setItem("tf:welcomed", "true"); }
+      }, before);
+      await page.goto(SITE + "index.html" + hash, { waitUntil: "domcontentloaded", timeout: 60_000 });
+      await page.waitForSelector("#sportMapBtn", { timeout: 30_000 });
+      if (await page.locator("dialog.tf-terms [data-terms=ok]").click({ timeout: 6000 }).then(() => true, () => false) && !before) {
+        await page.waitForSelector("dialog.welc[open]", { timeout: 6000 });
+        const first = await page.evaluate(() => (document.querySelector("dialog.welc .welc-sports button") || {}).dataset?.sport);
+        if (first !== want) throw new Error(`the welcome lists "${first}" first, not "${want}"`);
+        await page.locator("dialog.welc [data-skip]").first().click({ timeout: 4000 });
+      }
+      await wait(1500);
+      const got = await page.evaluate(() => ({ sport: (document.getElementById("sport") || {}).value, saved: JSON.parse(localStorage.getItem("tf:sport") || "null"), hash: location.hash }));
+      if (got.sport !== want || !(await page.evaluate((s) => document.body.classList.contains("sport-" + s), want))) throw new Error(`opened in "${got.sport}", not "${want}"`);
+      if (got.saved !== want) throw new Error(`saved "${got.saved}" as the sport, not "${want}"`);
+      if (got.hash) throw new Error(`the address still ends in "${got.hash}"`);
+      if (before === "mtb") {
+        // A second link tapped while the app is open in this tab: it switches sport without a reload.
+        await page.evaluate(() => { location.hash = "#sport=hiking"; });
+        await page.waitForFunction(() => document.body.classList.contains("sport-hike"), null, { timeout: 8000 }).catch(() => {});
+        const now = await page.evaluate(() => ({ sport: (document.getElementById("sport") || {}).value, saved: JSON.parse(localStorage.getItem("tf:sport") || "null"), hash: location.hash }));
+        if (now.sport !== "hike" || now.saved !== "hike" || now.hash) throw new Error(`a second link (#sport=hiking) in the open app gave "${now.sport}", saved "${now.saved}", address "${now.hash}"`);
+      }
+    } catch (e) { note = String(e.message || e).split("\n")[0].slice(0, 200); }
+    note = [note, ...p.errors].filter(Boolean).join(" · ");
+    const shot = `app-sport-link-${(before || "new")}-${want}.png`;
+    await page.screenshot({ path: join(OUT, shot) }).catch(() => {});
+    await p.ctx.close().catch(() => {});
+    results.push({ sport: "app", step: `Sport link: ${name}`, ok: !note, note, shot });
+    console.log(`${note ? "✗" : "✓"} App builds: Sport link: ${name}${note ? "\n    " + note : ""}`);
+  }
+  // The iPhone app opens #sport= links (Android's App Links already take any home page link).
+  let aasa = null;
+  try { aasa = JSON.parse(await readFile(new URL("../.well-known/apple-app-site-association", import.meta.url), "utf8")); } catch {}
+  const comps = (aasa && aasa.applinks && aasa.applinks.details && aasa.applinks.details[0] && aasa.applinks.details[0].components) || [];
+  const claimed = ["/", "/index.html"].every((pth) => comps.some((c) => c["/"] === pth && c["#"] === "sport=*"));
+  results.push({ sport: "app", step: "Sport link: the iPhone app claims #sport= links", ok: claimed, note: claimed ? "" : "apple-app-site-association has no \"sport=*\" for / and /index.html", shot: "" });
+  console.log(`${claimed ? "✓" : "✗"} App builds: Sport link: the iPhone app claims #sport= links`);
+}
 // ---------- Quick sport row at open (alex 2026-12-09: "for someone like me that could do different activity every day") ----------
 // alex picked a small row of recent sports over the map when the app starts, never a window, with "Don't show again"
 // and a way back in You > Settings. Checks: the usable map (Sport button) comes first and the row follows within 2 s,
@@ -7927,6 +7983,7 @@ async function nearbyCheck() {
 async function appBuilds() {
 await nearbyCheck().catch((e) => results.push({ sport: "app", step: "Group with no signal", ok: false, note: String(e.message || e).slice(0, 200), shot: "" }));
 await seasonCheck().catch((e) => results.push({ sport: "app", step: "Season sport", ok: false, note: String(e.message || e).slice(0, 200), shot: "" }));
+await sportLinkCheck().catch((e) => results.push({ sport: "app", step: "Sport link", ok: false, note: String(e.message || e).slice(0, 200), shot: "" }));
 await locateClearCheck().catch((e) => results.push({ sport: "ski", step: "My location stays off the 3D Winter switch", ok: false, note: String(e.message || e).slice(0, 200), shot: "" }));
 await sportRowCheck().catch((e) => results.push({ sport: "app", step: "Sport row", ok: false, note: String(e.message || e).slice(0, 200), shot: "" }));
 await fontsCheck().catch((e) => results.push({ sport: "app", step: "Fonts come from the site", ok: false, note: String(e.message || e).slice(0, 200), shot: "" }));
