@@ -105,7 +105,7 @@ window.tfJmaParse = (list) => {
   function draw() {
     layer.clearLayers();
     if (!stations || !obs) return;
-    const b = map.getBounds().pad(0.2), z = map.getZoom();
+    const b = window.tfSeen ? window.tfSeen(0.2) : map.getBounds().pad(0.2), z = map.getZoom();   // the ground a tilted 3D map shows too (Japan report N4)
     for (const [id, o] of Object.entries(obs)) {
       const cm = val(o, "snow"), s = stations[id];
       if (cm == null || !s) continue;

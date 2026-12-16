@@ -166,7 +166,7 @@
       if (!near.contains(at)) return;
       // A pin the flat map hides because it would sit on another (slackcountry.js declutter: names around the Spearhead)
       // stays off here too: the phone map showed them all, as dark squares (alex 2026-11-30, "There is too many point").
-      if (l._icon && l._icon.querySelector(".sc-crowd")) return;
+      if (l._icon && l._icon.querySelector(".sc-crowd, .jr-crowd")) return;   // and Japan resort chips hidden the same way (jp-resorts.js; Japan report N1)
       const io = circ ? { html: o.tfPin } : o.icon.options || {}, h = io.html, html = (io.className || "") + " " + (h && h.outerHTML != null ? h.outerHTML : String(h || ""));
       const kind = KINDS.find((x) => x.re.test(html));
       // tfSub: what the pin is, from its own sport (Adventure moto's stops: "Gas station", moto.js), in the app's language.

@@ -103,7 +103,9 @@ dialog.cv-dlg .cv-small { font-size: .78rem; color: var(--muted); }
   function draw() {
     layer.clearLayers();
     if (!shownZone()) return;
-    const z = map.getZoom(), b = map.getBounds().pad(0.2);
+    // Stops: all the ground a tilted 3D map shows (index.html tfSeen), as huts do; the flat box missed the far ones in
+    // web and native 3D (Japan report N4, 2026-12-16). Closed roads keep the flat box (a line, not a pin).
+    const z = map.getZoom(), b = map.getBounds().pad(0.2), seen = window.tfSeen ? window.tfSeen(0.2) : b;
     for (const c of closed) {
       if (!b.intersects(L.latLngBounds(c.ll))) continue;
       const ln = L.polyline(c.ll, { renderer, color: "#e03131", weight: z >= 11 ? 4 : 3, opacity: 0.9, dashArray: "6 5" });
@@ -113,7 +115,7 @@ dialog.cv-dlg .cv-small { font-size: .78rem; color: var(--muted); }
     }
     for (const p of points) {
       const k = KIND[p.c];
-      if (!k || z < k.z || !b.contains([p.lat, p.lon])) continue;
+      if (!k || z < k.z || !seen.contains([p.lat, p.lon])) continue;
       const big = p.c === "m" || p.c === "rv" || p.c === "fe";
       // Each stop is its kind's pin (line icon in the kind's colour; alex 2026-12-12: "why in japan i still see dot?",
       // "it is not clear what it is"), with its name beside it in 3D once zoomed in.

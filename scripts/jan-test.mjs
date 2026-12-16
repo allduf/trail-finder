@@ -106,6 +106,21 @@ ok(parsePost({ ...JSON.parse(F("niseko-115.json"))[0], title: { rendered: "Seaso
   ok(threw, "an empty file is refused (the saved copy stays)");
 }
 
+// Native 3D and search in Japan (Japan report pass 2, 2026-12-16, read in code; these lines fail if the fix is undone).
+{
+  const R = (f) => readFileSync(new URL("../" + f, import.meta.url), "utf8");
+  // N1: resort chips the flat map hides (jr-crowd) became dark squares stacked on the shown ones in native 3D.
+  ok(/querySelector\("\.sc-crowd, \.jr-crowd"\)/.test(R("native-pins.js")), "native 3D skips hidden resort chips");
+  // N3: native 3D's avalanche card sends only #avMore > p.av-native: JAN's "not a forecast" note and the issue date.
+  const W = R("winter.js");
+  ok(/const janNote = [^\n]*class="sk-note av-native">Japan Avalanche Network/.test(W), "JAN note goes to native 3D");
+  ok(/\$\{janNote\(f\)\}<p class="sk-note av-native">\$\{f\.issued/.test(W), "issue date goes to native 3D");
+  // N4: pins over all the ground a tilted 3D map shows (tfSeen), not just the flat map's box.
+  for (const f of ["camper.js", "japan-snow.js", "jp-resorts.js"]) ok(/window\.tfSeen \? window\.tfSeen\(0\.2\)/.test(R(f)), `${f} pins use tfSeen`);
+  // N7: search ranks the map's own country first (Japan while the map is in Japan).
+  ok(/\.sort\(\(x, y\) => \(home\(y\) - home\(x\)\)/.test(R("place-search.js")) && /mapJp \? inJp\(x\.lat, x\.lon\)/.test(R("place-search.js")), "search: Japan first in Japan");
+}
+
 // JMA's town of a camper stop (japan-snow.js tfJpInShape + data/jma-towns.json; Japan report B7, 2026-12-15: warnings
 // for the places on the drive, not only the ski towns). Kutchan's and Niseko's boxes overlap; JMA's own outlines
 // (fixtures of 2026-12-15) settle Hirafu (Kutchan) and Niseko village (Niseko).

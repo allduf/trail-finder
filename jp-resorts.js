@@ -118,7 +118,7 @@ dialog.jr-dlg .jr-foot { margin: 6px 0 0; font-size: .8rem; color: var(--muted);
     glMarkers.forEach((m) => m.remove()); glMarkers = [];
     if (!shown()) { if (map.hasLayer(pins)) map.removeLayer(pins); return; }
     if (!map.hasLayer(pins)) pins.addTo(map);
-    const z = map.getZoom(), view = map.getBounds().pad(0.2);
+    const z = map.getZoom(), view = window.tfSeen ? window.tfSeen(0.2) : map.getBounds().pad(0.2);   // the ground a tilted 3D map shows too (Japan report N4)
     const gl = window.trailMap3d && window.maplibregl ? window.trailMap3d : null;
     for (const r of list) {
       if (z < ALL_Z && r.n < BIG) continue;
