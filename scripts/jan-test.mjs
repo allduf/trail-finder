@@ -123,13 +123,13 @@ ok(parsePost({ ...JSON.parse(F("niseko-115.json"))[0], title: { rendered: "Seaso
   const bad = hw.filter((h) => h.tags["hw:about"] && !/^[A-Z0-9"“‘'(\[]/.test(h.tags["hw:about"]));
   ok(!bad.length, `hut notes start at a whole sentence: ${bad.map((h) => h.name).join(", ")}`);
   const closed = hw.filter((h) => h.tags["hw:closed"]).map((h) => h.name);
-  ok(closed.includes("Hütte Muine") && closed.includes("Haruka-yama Ginreiso Hut"), `closed huts marked: ${closed.join(", ")}`);
-  ok(!hw.some((h) => /\(CLOSED\)/i.test(h.name)), "no (CLOSED) left in names (the card leads with it)");
+  ok(closed.includes("Hütte Muine (closed)") && closed.includes("Haruka-yama Ginreiso Hut (closed)"), `closed huts marked, and named so wherever listed: ${closed.join(", ")}`);
+  ok(!hw.some((h) => /^\(CLOSED\)|\(closed\).*\(closed\)/i.test(h.name)), "one (closed), at the end of the name");
   ok(/if \(h\.tags && h\.tags\["hw:closed"\]\) return;/.test(R("cabin-trip.js")), "closed hut offers no cabin trip");
   ok(/r\.src === "hw" \? HW_HUT/.test(R("winter.js")), "Hokkaido Wilds huts not called staffed or bookable");
   ok(/let nearKey = null;/.test(R("slackcountry.js")) && /nearKey = nr\.map/.test(R("slackcountry.js")), "slackcountry button follows the map (no Cypress in Japan)");
   ok(/c\.how !== "map"[^\n]*\n[^\n]*\n\s*if \(kmTo\(c\.from, \[m\.lat, m\.lng\]\) > 25\) fill\(sp, true\)/.test(R("today.js")), "Skiing today reads again after a long move");
-  ok(/l\.s === "TODAY_CLOSED" && u && jpDay\(u\) !== jpDay\(Date\.now\(\)\) \? `Closed on/.test(R("jp-resorts.js")), "yesterday's Closed today says its day");
+  ok(/l\.s === "TODAY_CLOSED" && u && jpDay\(u\) !== jpDay\(Date\.now\(\)\) \? `Closed \(status set/.test(R("jp-resorts.js")), "yesterday's Closed today says the day it was set");
 }
 
 // JMA's town of a camper stop (japan-snow.js tfJpInShape + data/jma-towns.json; Japan report B7, 2026-12-15: warnings

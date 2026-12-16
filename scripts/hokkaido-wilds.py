@@ -132,7 +132,7 @@ CLOSED = re.compile(r"\bclosed indefinitely\b|\bburned to the ground on\b|\bis l
 def tidy_hut(h):
     """The page's first paragraph often starts inside a link's brackets ("). It is locked...", Japan report E7,
     2026-12-16): start at its first whole sentence. A hut the page says is closed or gone gets hw:closed (its card leads
-    with it and offers no cabin trip, Japan report E8); "(CLOSED)" leaves the name, as the card says it."""
+    with it and offers no cabin trip, Japan report E8); its name ends in "(closed)" wherever it's listed."""
     a = h["tags"].get("hw:about", "").strip()
     if a and not re.match(r"[A-Z0-9\"“‘'(\[]", a):
         m = re.search(r"[.!?]\s+(?=[A-Z])", a)
@@ -141,7 +141,8 @@ def tidy_hut(h):
     h["tags"]["hw:about"] = a
     if CLOSED.search(a) or re.search(r"\(CLOSED\)", h["name"], re.I):
         h["tags"]["hw:closed"] = "1"
-    h["name"] = re.sub(r"^\s*\(CLOSED\)\s*", "", h["name"], flags=re.I)
+    # The name says it too, wherever huts are listed (nearby lists, map names, search, native 3D): "<name> (closed)".
+    if h["tags"].get("hw:closed"): h["name"] = re.sub(r"\s*\(closed\)\s*$", "", re.sub(r"^\s*\(CLOSED\)\s*", "", h["name"], flags=re.I), flags=re.I) + " (closed)"
     return h
 
 def hut(url):

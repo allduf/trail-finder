@@ -194,11 +194,13 @@ dialog.jr-dlg .jr-foot { margin: 6px 0 0; font-size: .8rem; color: var(--muted);
   }
   // Japan time, like the lift hours the resorts give; the year once it isn't this one.
   const when = (t) => { const d = new Date(t); return d.toLocaleString(window.tfLang && window.tfLang.lang === "fr" ? "fr-CA" : "en-CA", { timeZone: "Asia/Tokyo", month: "short", day: "numeric", hour: "numeric", minute: "2-digit", ...(Date.now() - d > 300 * 864e5 ? { year: "numeric" } : {}) }); };
-  // "Closed today" only when the resort set it today, Japan time; from an earlier day it says which (Japan report E12,
-  // 2026-12-16: yesterday's "Closed today" read as today's).
+  // "Closed today" only when the resort set it today, Japan time; from an earlier day it says the day it was set (Japan
+  // report E12, 2026-12-16: yesterday's "Closed today" read as today's).
   const jpDay = (t) => new Date(t).toLocaleDateString("en-CA", { timeZone: "Asia/Tokyo" });
   const dayOnly = (t) => new Date(t).toLocaleDateString(window.tfLang && window.tfLang.lang === "fr" ? "fr-CA" : "en-CA", { timeZone: "Asia/Tokyo", month: "short", day: "numeric" });
-  const word = (l) => { const u = Date.parse(l.u) || 0; return l.s === "TODAY_CLOSED" && u && jpDay(u) !== jpDay(Date.now()) ? `Closed on ${dayOnly(u)}` : WORD[l.s] || "Status not given"; };
+  // The status as last set: a closure set on an earlier day says so, never as if the lift might run today. (The feed's
+  // times have 6 decimals, 2026-12-12T08:25:00.000000Z: cut to 3 for Safari's Date.parse.)
+  const word = (l) => { const u = Date.parse(String(l.u || "").replace(/(\.\d{3})\d+/, "$1")) || 0; return l.s === "TODAY_CLOSED" && u && jpDay(u) !== jpDay(Date.now()) ? `Closed (status set ${dayOnly(u)})` : WORD[l.s] || "Status not given"; };
   // saved: a copy kept on the device (shown with its time while reading, or when the reading failed).
   function liftsHtml(v, failed, saved, kagura) {
     if (!v) return `<p class="jr-sub">${failed ? "Lift status couldn't be read (no connection, or the resort's system didn't answer)." : "Reading the lift status…"}</p>`;
