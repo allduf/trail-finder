@@ -203,7 +203,10 @@ dialog.sc-dlg .sc-list button small { display: block; color: var(--muted); font-
   let zBand = 0;
   const bandOf = (z) => (z < RESORT_Z ? -1 : z < LINES_Z ? 0 : z < NAMES_Z ? 1 : 2);
   map.on("zoomend", () => { const b = bandOf(map.getZoom()); if (b !== zBand) { zBand = b; if (shown()) draw(); } });
-  let nearKey = "";
+  // The resorts in view when the button was last placed (placeList sets it): a move to where no resort is (Japan) clears
+  // a button placed after the lines loaded (Japan report E2, 2026-12-16: "Slackcountry at Cypress Mountain" stayed in the
+  // Japan Ski sheet, as the key was still "" from before they loaded).
+  let nearKey = null;
   map.on("moveend", () => {
     if (!isSki() || !on) return;
     if (!doc && !loading) load();
@@ -377,7 +380,8 @@ dialog.sc-dlg .sc-list button small { display: block; color: var(--muted); font-
     if (!btn.isConnected && window.tfSkiSlot) window.tfSkiSlot("resort", btn, { label: "Slackcountry (gates out of the resort)", sym: "⛷", bg: C.ski });
   }
   function placeList() {
-    const rs = on && isSki() ? near()[0] : null;
+    const nr = near(), rs = on && isSki() ? nr[0] : null;
+    nearKey = nr.map((r) => r.id).join();
     listBtn.hidden = !rs;
     if (rs) listBtn.textContent = `⛷ Slackcountry at ${rs.name}`;
     if (!listBtn.isConnected) { const ex = document.getElementById("skExplore"), acts = document.querySelector("#skiPane .sk-acts"); if (ex) ex.append(listBtn); else if (acts) acts.after(listBtn); }

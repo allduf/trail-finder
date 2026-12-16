@@ -194,13 +194,18 @@ dialog.jr-dlg .jr-foot { margin: 6px 0 0; font-size: .8rem; color: var(--muted);
   }
   // Japan time, like the lift hours the resorts give; the year once it isn't this one.
   const when = (t) => { const d = new Date(t); return d.toLocaleString(window.tfLang && window.tfLang.lang === "fr" ? "fr-CA" : "en-CA", { timeZone: "Asia/Tokyo", month: "short", day: "numeric", hour: "numeric", minute: "2-digit", ...(Date.now() - d > 300 * 864e5 ? { year: "numeric" } : {}) }); };
+  // "Closed today" only when the resort set it today, Japan time; from an earlier day it says which (Japan report E12,
+  // 2026-12-16: yesterday's "Closed today" read as today's).
+  const jpDay = (t) => new Date(t).toLocaleDateString("en-CA", { timeZone: "Asia/Tokyo" });
+  const dayOnly = (t) => new Date(t).toLocaleDateString(window.tfLang && window.tfLang.lang === "fr" ? "fr-CA" : "en-CA", { timeZone: "Asia/Tokyo", month: "short", day: "numeric" });
+  const word = (l) => { const u = Date.parse(l.u) || 0; return l.s === "TODAY_CLOSED" && u && jpDay(u) !== jpDay(Date.now()) ? `Closed on ${dayOnly(u)}` : WORD[l.s] || "Status not given"; };
   // saved: a copy kept on the device (shown with its time while reading, or when the reading failed).
   function liftsHtml(v, failed, saved, kagura) {
     if (!v) return `<p class="jr-sub">${failed ? "Lift status couldn't be read (no connection, or the resort's system didn't answer)." : "Reading the lift status…"}</p>`;
     if (!v.lifts.length) return `<p class="jr-sub">The resort's status system lists no lifts just now.</p>`;
     const newest = v.lifts.map((l) => Date.parse(l.u) || 0).reduce((a, b) => Math.max(a, b), 0);
     if (newest && Date.now() - newest > STALE_H * 3600e3) return `<p class="jr-sub"><span>The resort's status system has no recent status</span> (<span>last change</span> ${esc(when(newest))} <span>Japan time</span>).</p>`;
-    return `${kagura ? `<p class="jr-sub">All three Kagura areas (Mitsumata, Kagura, Tashiro).</p>` : ""}<ul class="jr-lifts">${v.lifts.map((l) => `<li><b>${esc(l.n)}</b> <span class="jr-st">${esc(WORD[l.s] || "Status not given")}</span>${l.from && l.to ? ` <span class="jr-h">${esc(l.from)}-${esc(l.to)}</span>` : ""}${l.c ? `<br><span class="jr-c">${esc(l.c)}</span>` : ""}</li>`).join("")}</ul>
+    return `${kagura ? `<p class="jr-sub">All three Kagura areas (Mitsumata, Kagura, Tashiro).</p>` : ""}<ul class="jr-lifts">${v.lifts.map((l) => `<li><b>${esc(l.n)}</b> <span class="jr-st">${esc(word(l))}</span>${l.from && l.to ? ` <span class="jr-h">${esc(l.from)}-${esc(l.to)}</span>` : ""}${l.c ? `<br><span class="jr-c">${esc(l.c)}</span>` : ""}</li>`).join("")}</ul>
       <p class="jr-foot">${saved ? `<span>Saved copy from</span> ${esc(when(v.at))} <span>Japan time</span>${failed ? "" : " (<span>reading the latest…</span>)"}. ` : ""}<span>As the resort's status system gives it</span>${newest ? ` (<span>last change</span> ${esc(when(newest))} <span>Japan time</span>)` : ""}. <span>It can be late or wrong: check at the resort.</span></p>`;
   }
 

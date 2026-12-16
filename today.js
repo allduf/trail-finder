@@ -495,6 +495,18 @@
       || (e && e.type === "online" && !c.at)) fill(sp, true);
   }
   document.addEventListener("visibilitychange", refreshIfOld);
+  // Read for the middle of the map: a move far away reads again (Japan report E6, 2026-12-16: the Skiing card kept
+  // Whistler's numbers after the map moved to Niseko). Not while it's for where you are, nor for small moves.
+  let movedT = 0;
+  map.on("moveend", () => {
+    clearTimeout(movedT);
+    movedT = setTimeout(() => {
+      const sp = sportNow(), c = cards[sp];
+      if (!c || !c.seq || !c.el.isConnected || c.how !== "map" || !c.from) return;
+      const m = map.getCenter();
+      if (kmTo(c.from, [m.lat, m.lng]) > 25) fill(sp, true);
+    }, 1500);
+  });
   window.addEventListener("online", refreshIfOld);
   setInterval(refreshIfOld, 60000);
 

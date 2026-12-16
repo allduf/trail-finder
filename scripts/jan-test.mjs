@@ -106,6 +106,32 @@ ok(parsePost({ ...JSON.parse(F("niseko-115.json"))[0], title: { rendered: "Seaso
   ok(threw, "an empty file is refused (the saved copy stays)");
 }
 
+// Camper stops mapped twice (point + building) show once; an id isn't a name (Japan report E9, E10, 2026-12-16).
+{
+  const { campDedupe, idLikeName } = await import("./build-japan.mjs");
+  const a = { c: "m", n: "Michi-no-eki Rusutsu", lat: 42.74, lon: 140.9, t: {} }, b = { c: "m", n: "Michi-no-eki Rusutsu", lat: 42.741, lon: 140.901, t: { opening_hours: "9-17" } };
+  const far = { c: "m", n: "Michi-no-eki Rusutsu", lat: 42.8, lon: 140.9, t: {} }, gas = { c: "f", n: "Michi-no-eki Rusutsu", lat: 42.74, lon: 140.9, t: {} };
+  const r = typeof campDedupe === "function" ? campDedupe([a, b, far, gas]) : [];
+  ok(r.length === 3 && r[0].t.opening_hours === "9-17" && r[0].lat === 42.74, `twice-mapped stop once, with the fuller facts: ${JSON.stringify(r.map((x) => x.lat))}`);
+  ok(typeof idLikeName === "function" && idLikeName("michinoeki230rusutsu") && !idLikeName("Rusutsu") && !idLikeName("Route 230"), "an id isn't a name");
+}
+
+// Hokkaido Wilds huts, Ski sheet and lift status (Japan report E2, E6, E7, E8, E12, 2026-12-16).
+{
+  const R = (f) => readFileSync(new URL("../" + f, import.meta.url), "utf8");
+  const hw = JSON.parse(R("data/ski-japan-hw/hw.json")).huts;
+  const bad = hw.filter((h) => h.tags["hw:about"] && !/^[A-Z0-9"“‘'(\[]/.test(h.tags["hw:about"]));
+  ok(!bad.length, `hut notes start at a whole sentence: ${bad.map((h) => h.name).join(", ")}`);
+  const closed = hw.filter((h) => h.tags["hw:closed"]).map((h) => h.name);
+  ok(closed.includes("Hütte Muine") && closed.includes("Haruka-yama Ginreiso Hut"), `closed huts marked: ${closed.join(", ")}`);
+  ok(!hw.some((h) => /\(CLOSED\)/i.test(h.name)), "no (CLOSED) left in names (the card leads with it)");
+  ok(/if \(h\.tags && h\.tags\["hw:closed"\]\) return;/.test(R("cabin-trip.js")), "closed hut offers no cabin trip");
+  ok(/r\.src === "hw" \? HW_HUT/.test(R("winter.js")), "Hokkaido Wilds huts not called staffed or bookable");
+  ok(/let nearKey = null;/.test(R("slackcountry.js")) && /nearKey = nr\.map/.test(R("slackcountry.js")), "slackcountry button follows the map (no Cypress in Japan)");
+  ok(/c\.how !== "map"[^\n]*\n[^\n]*\n\s*if \(kmTo\(c\.from, \[m\.lat, m\.lng\]\) > 25\) fill\(sp, true\)/.test(R("today.js")), "Skiing today reads again after a long move");
+  ok(/l\.s === "TODAY_CLOSED" && u && jpDay\(u\) !== jpDay\(Date\.now\(\)\) \? `Closed on/.test(R("jp-resorts.js")), "yesterday's Closed today says its day");
+}
+
 // JMA's town of a camper stop (japan-snow.js tfJpInShape + data/jma-towns.json; Japan report B7, 2026-12-15: warnings
 // for the places on the drive, not only the ski towns). Kutchan's and Niseko's boxes overlap; JMA's own outlines
 // (fixtures of 2026-12-15) settle Hirafu (Kutchan) and Niseko village (Niseko).

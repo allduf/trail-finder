@@ -127,6 +127,23 @@ def route(url):
     if head: r["start"] = [round(float(head.group(1)), 5), round(float(head.group(2)), 5)]
     return r
 
+CLOSED = re.compile(r"\bclosed indefinitely\b|\bburned to the ground on\b|\bis locked and not accessible\b|\bno longer (open|in use|available)\b|\bdemolished\b", re.I)
+
+def tidy_hut(h):
+    """The page's first paragraph often starts inside a link's brackets ("). It is locked...", Japan report E7,
+    2026-12-16): start at its first whole sentence. A hut the page says is closed or gone gets hw:closed (its card leads
+    with it and offers no cabin trip, Japan report E8); "(CLOSED)" leaves the name, as the card says it."""
+    a = h["tags"].get("hw:about", "").strip()
+    if a and not re.match(r"[A-Z0-9\"“‘'(\[]", a):
+        m = re.search(r"[.!?]\s+(?=[A-Z])", a)
+        a = a[m.end():] if m and m.end() < len(a) - 20 else re.sub(r"^[^A-Za-z0-9]+", "", a)
+        a = a[:1].upper() + a[1:]
+    h["tags"]["hw:about"] = a
+    if CLOSED.search(a) or re.search(r"\(CLOSED\)", h["name"], re.I):
+        h["tags"]["hw:closed"] = "1"
+    h["name"] = re.sub(r"^\s*\(CLOSED\)\s*", "", h["name"], flags=re.I)
+    return h
+
 def hut(url):
     """A mountain hut page: its name, where it is (the page's Google Maps link) and its first paragraph (free or not,
     booking, stove, how many it sleeps)."""
@@ -145,6 +162,10 @@ def hut(url):
             "tags": {"hw:about": about, "hw:by": by.group(1).strip() if by else "Rob Thomson"}, "url": url}
 
 if __name__ == "__main__":
+    if sys.argv[1:] == ["--tidy"]:   # tidy the saved file's huts without reading the site again
+        f = os.path.join(OUT, "hw.json"); d = json.load(open(f))
+        d["huts"] = [tidy_hut(h) for h in d["huts"]]
+        json.dump(d, open(f, "w"), ensure_ascii=False, separators=(",", ":")); print(sum(1 for h in d["huts"] if h["tags"].get("hw:closed")), "closed"); sys.exit()
     xml = get(SITE + "/wp-sitemap-posts-ski_touring-1.xml")
     urls = re.findall(r"<loc>([^<]+)</loc>", xml)
     print(len(urls), "routes listed")
@@ -162,7 +183,7 @@ if __name__ == "__main__":
         time.sleep(1.5)
         try:
             x = hut(u)
-            if x: huts.append(x); print("hut", x["name"], flush=True)
+            if x: huts.append(tidy_hut(x)); print("hut", x["name"], flush=True)
         except Exception as e:
             print("hut failed", u, e, file=sys.stderr)
     os.makedirs(OUT, exist_ok=True)
