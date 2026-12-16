@@ -170,6 +170,7 @@
   // icon is a drawing's name above, a whole <svg> (a sport's own drawing) or up to 3 letters; c the box colour (the
   // colour the sport's Layers and Key already give that kind, so they still match); n a count (2 or more shows);
   // cls more classes (each sport's own pin classes stay, for its taps, 3D ranks and native pins); size "sm" or "big";
+  // fg the drawing's colour when the box is light (white by default); "round" in cls for the kinds the Key shows round;
   // on the yellow ring of the pin that's open; tag a short word on the corner ("Book"). Native 3D (native-pins.js)
   // draws its picture from this box as it is, so the phones show the same pins with no new build.
   const escP = (s) => String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
@@ -177,7 +178,7 @@
     const k = String(icon == null ? "" : icon);
     const inner = P[k] ? draw(k, 16) : /^<svg\b/.test(k) ? k : escP(k.slice(0, 3));
     const cls = ["tf-pin", o.size === "sm" || o.size === "big" ? o.size : "", /^<svg|^$/.test(k) || P[k] ? "" : "tx", o.on ? "on" : "", o.cls || ""].filter(Boolean).join(" ");
-    const bg = o.c ? ` style="background:${escP(o.c)}"` : "";
+    const bg = o.c || o.fg ? ` style="${o.c ? `background:${escP(o.c)};` : ""}${o.fg ? `color:${escP(o.fg)}` : ""}"` : "";   // fg: the drawing's colour on a light box
     const corner = o.n > 1 ? `<b>${o.n > 99 ? "99+" : o.n}</b>` : o.tag ? `<b class="tag">${escP(o.tag)}</b>` : "";
     return `<div class="${cls}"${bg}>${inner}${corner}</div>`;
   };

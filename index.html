@@ -1297,10 +1297,6 @@ body.sport-alt #rideMapBtn { display: none !important; }
 .road-pop p { margin: 4px 0 !important; }
 .road-pop .st { font-weight: 700; }
 .road-pop .src { color: #5c6862; font-size: .78rem; }
-.rf-pin span { display: grid; place-items: center; width: 30px; height: 30px; border-radius: 8px; border: 2.5px solid #fff; box-shadow: 0 0 0 1.5px rgba(0,0,0,.6), 0 2px 6px rgba(0,0,0,.5); box-sizing: border-box; }
-.rf-pin span svg { width: 19px; height: 19px; }
-.fire-pin span { width: 18px; height: 18px; border-width: 1.5px; box-shadow: 0 0 0 1px rgba(0,0,0,.45); opacity: .9; }
-.fire-pin span svg { width: 12px; height: 12px; }
 .acc-list li, .acc-ends li { margin: 0 0 8px; }
 .acc-row { display: flex; gap: 8px; align-items: flex-start; }
 .acc-row .lg-ico { width: 22px; height: 22px; border-radius: 6px; display: grid; place-items: center; flex: none; margin-top: 2px; box-shadow: 0 0 0 1px rgba(0,0,0,.35); }
@@ -1310,7 +1306,7 @@ body.sport-alt #rideMapBtn { display: none !important; }
 .acc-needs .lg-ico { margin-top: 0; }
 .acc-row .lg-ico.round { border-radius: 50%; }
 .acc-sw { display: inline-block; width: 18px; height: 5px; border-radius: 2px; vertical-align: middle; margin-right: 6px; box-shadow: 0 0 0 1px rgba(0,0,0,.25); }
-.rf-pin span.round, .legend .lg-ico.round { border-radius: 50%; }
+.rf-pin span.round, .legend .lg-ico.round, .tf-pin.rf-pin.round { border-radius: 50%; }
 .legend .lg-ico { width: 20px; height: 20px; border-radius: 5px; display: grid; place-items: center; flex: none; box-shadow: 0 0 0 1px rgba(0,0,0,.35); }
 .legend .lg-ico svg { width: 14px; height: 14px; }
 .legend .lg-area { width: 18px; height: 12px; border-radius: 2px; flex: none; }
@@ -8028,7 +8024,10 @@ out body;`;
     flame: svg(`<path d="M12 2c1 4 6.5 6 6.5 12.5a6.5 6.5 0 0 1-13 0c0-3.2 2-5.4 3.2-6.4 0 2.2 1 3.4 2.3 3.4C11 8.5 10 6 12 2z"/>`, true),
   };
   const pinHtml = (k, cls = "") => `<span class="${cls}${k.round ? " round" : ""}" style="background:${k.bg};color:${k.fg || "#fff"}">${k.svg}</span>`;
-  const pinIcon = (k) => L.divIcon({ className: "rf-pin", html: pinHtml(k), iconSize: [30, 30] });
+  // On the map, the app's pin (tfPin: dark ring, 40 px tap area, spread when two would touch; MTB bug hunt M7), round
+  // where the Key shows the kind round. pinHtml stays for the Key and the cards' small icons.
+  const mapPin = (k, size, cls = "") => (window.tfPin ? window.tfPin(k.svg, { c: k.bg, fg: k.fg && k.fg !== "#fff" ? k.fg : "", size, cls: `rf-pin ${cls}${k.round ? " round" : ""}` }) : pinHtml(k));
+  const pinIcon = (k) => L.divIcon({ className: "", html: mapPin(k, ""), iconSize: [30, 30] });
   const FEAT = {
     gate_open: { svg: ICON.gateOpen, bg: "#1f8a4c", label: "Gate mapped as open" },
     gate_locked: { svg: ICON.lock, bg: "#c1121f", label: "Locked gate" },
@@ -8259,7 +8258,7 @@ out body;`;
     fires.perims.filter((p) => p.src !== "m3").forEach((p) => poly(p.rings, { ...FIRE_STYLE.perim, weight: 2.5 }));
     // Fire pins are small and sit under the other pins, so they don't take over the map; coloured by stage of control.
     const fireIcons = {};
-    const fireIcon = (g) => fireIcons[g] || (fireIcons[g] = L.divIcon({ className: "rf-pin fire-pin", html: pinHtml(FIRE_STYLE[g] || FIRE_STYLE.fire), iconSize: [18, 18] }));
+    const fireIcon = (g) => fireIcons[g] || (fireIcons[g] = L.divIcon({ className: "", html: mapPin(FIRE_STYLE[g] || FIRE_STYLE.fire, "sm", "fire-pin"), iconSize: [28, 28] }));
     fires.fires.forEach((x) => { const g = fireStage(x.st), k = FIRE_STYLE[g] || FIRE_STYLE.fire; fireLayer.addLayer(L.marker([x.lat, x.lon], { icon: fireIcon(g), keyboard: false, title: k.label, zIndexOffset: g === "oc" ? -900 : -1000 })
       .bindPopup(`<div class="road-pop"><h4>${esc(k.label)}</h4><p><span class="st" style="color:${g === "uc" ? "#8a6d00" : (FIRE_STYLE[g] || FIRE_STYLE.fire).bg}">${esc(x.st || "Burning")}</span>${x.name ? " · " + esc(x.name) : ""}</p>
       <p class="src">${esc(fireWho(x))} ${esc(x.n)}${x.ha ? ` · ${esc(x.ha)} ha` : ""}${x.d ? ` · ${x.src === "cwfis" ? "updated" : "started"} ${esc(x.d)}` : ""}${x.cause ? ` · ${esc(x.cause)}` : ""}${x.src === "cwfis" ? `, via ${CWFIS_CITE}` : ""}.

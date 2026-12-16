@@ -125,7 +125,8 @@ body.sport-alt #parkBtn, body.sport-alt .leaflet-bikeParks-pane, body.sport-alt 
       if (!pins.has(x.id)) {
         const k = KIND[x.kind], big = x.kind === "lift";
         const m = L.marker(x.c, { pane: "bikeParks", keyboard: false, title: `${what(x)}: ${nameOf(x)}`,
-          icon: L.divIcon({ className: `bp-pin${big ? " big" : ""}`, html: pin(k), iconSize: big ? [32, 32] : [28, 28] }) })
+          // The app's pin (tfPin; MTB bug hunt M7: these weren't spread or ringed like every other pin).
+          icon: L.divIcon({ className: "", html: window.tfPin ? window.tfPin(k.svg, { c: k.bg, size: big ? "big" : "sm", cls: "bp-pin" }) : `<span class="bp-pin">${pin(k)}</span>`, iconSize: big ? [34, 34] : [28, 28] }) })
           .bindPopup(() => popup(x), { maxWidth: 290 });
         pins.set(x.id, m); layer.addLayer(m);
       }

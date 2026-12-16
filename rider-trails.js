@@ -197,7 +197,8 @@ body.rt-drawing:has(.app:not(.fullmap)) .rt-bar { left: 396px; }
       const hit = L.polyline(t.line, { renderer, pane: "riderTrails", color: "#000", weight: 22, opacity: 0.001 }).addTo(layer);
       const tip = `➕ ${esc(t.name)} · ${fmtM(t.length_m)} · added by a rider`;
       [line, hit].forEach((l) => { l.bindTooltip(tip, { sticky: true, direction: "top", offset: [0, -8] }); l.on("click", (e) => { L.DomEvent.stop(e); openTrail(t, e.latlng); }); });
-      L.marker(middle(t.line), { pane: "riderTrails", icon: L.divIcon({ className: "", html: `<div class="rt-badge" aria-hidden="true">+</div>`, iconSize: [22, 22], iconAnchor: [11, 11] }) })
+      // The app's pin, 28 px (MTB bug hunt M7: a 22 px badge, never spread from the pins beside it).
+      L.marker(middle(t.line), { pane: "riderTrails", title: t.name, icon: L.divIcon({ className: "", html: window.tfPin ? window.tfPin("+", { c: EDGE, fg: "#14211a", size: "sm", cls: "rt-pin" }) : `<div class="rt-badge" aria-hidden="true">+</div>`, iconSize: [28, 28], iconAnchor: [14, 14] }) })
         .on("click", (e) => { L.DomEvent.stop(e); openTrail(t); }).addTo(layer);
       lines.set(t.id, line);
     });
