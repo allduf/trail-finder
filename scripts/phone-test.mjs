@@ -7285,7 +7285,17 @@ async function closureTopCheck() {
       if (L.stamp(shared) !== k0) out.push("a closure already over every area got a new number when an area came into its canvas");
       let first = null; for (let x = r._drawFirst; x; x = x.next) if (x.layer === shared || x.layer === area) { first = x.layer; break; }
       if (first !== area) out.push("an area added to a closure's own canvas is drawn over the closure on the flat map");
-      g.removeLayer(shared); map.removeLayer(r);
+      g.removeLayer(shared); o.removeLayer(area); map.removeLayer(r);
+      // Closures keep their order among themselves (Fable review 2026-12-16): one that comes after a closure already moved
+      // over the areas still draws over it, and a closure moved over a newer area takes the closures over it along.
+      const z = L.polygon(box(-2, -2, 0, 0), { fillOpacity: 0.2, closure: true }); g.addLayer(z); await tick();
+      if (L.stamp(z) < L.stamp(big)) out.push("a closure that came after one already moved over the areas is drawn under it in 3D");
+      const lo = L.polygon(box(10, 10, 14, 14), { fillOpacity: 0.2, closure: true }); g.addLayer(lo); await tick();
+      const hi = L.polygon(box(11, 11, 13, 13), { fillOpacity: 0.2, closure: true }); g.addLayer(hi);
+      o.addLayer(L.polygon(box(12, 12, 16, 16), { fillOpacity: 0.1 })); await tick();   // over hi only: hi goes over it
+      o.addLayer(L.polygon(box(9, 9, 10.5, 10.5), { fillOpacity: 0.1 })); await tick();   // over lo only: lo goes over it, hi with it
+      if (!(L.stamp(hi) > L.stamp(lo))) out.push("a closure moved over a new area went over the closure that was drawn over it (their order turned around in 3D)");
+      g.removeLayer(z); g.removeLayer(lo); g.removeLayer(hi);
       const late = L.polygon(box(-3, -3, 3, 3), { fillOpacity: 0.1 });
       map.removeLayer(g); o.addLayer(late); await tick(); g.addTo(map); await tick();
       if (L.stamp(big) < L.stamp(late)) out.push("a closure turned back on stayed under an area made while it was off");
