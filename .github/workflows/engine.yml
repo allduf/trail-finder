@@ -163,6 +163,18 @@ jobs:
       - name: npm install
         working-directory: src
         run: npm install --ignore-scripts
+      - name: Gradle plugins
+        # The engine's settings file needs a plugin from plugins.gradle.org; on 2026-12-16 that lookup failed for two
+        # runs in a row (18:59 and 20:19 UTC) after working at 16:21. Load it up front, trying a few times.
+        working-directory: src/platform/android
+        run: |
+          for i in 1 2 3 4; do
+            curl -s -o /dev/null -w "plugins.gradle.org: %{http_code}\n" -L https://plugins.gradle.org/m2/org/gradle/toolchains/foojay-resolver-convention/org.gradle.toolchains.foojay-resolver-convention.gradle.plugin/1.0.0/org.gradle.toolchains.foojay-resolver-convention.gradle.plugin-1.0.0.pom || true
+            if ./gradlew --info help > "$RUNNER_TEMP/gradle-help.log" 2>&1; then echo "Gradle ready (try $i)"; exit 0; fi
+            grep -iE "Could not|status code|timed out|refused" "$RUNNER_TEMP/gradle-help.log" | head -20
+            sleep $((i * 60))
+          done
+          tail -60 "$RUNNER_TEMP/gradle-help.log"; exit 1
       - name: Build the library (OpenGL ES, every ABI)
         working-directory: src/platform/android
         env:
