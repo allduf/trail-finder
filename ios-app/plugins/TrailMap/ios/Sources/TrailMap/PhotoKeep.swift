@@ -33,10 +33,10 @@ final class PhotoKeepProtocol: URLProtocol {
         guard let u = u, u.path.hasSuffix(".webp") else { return false }
         return mine(u) || u.host == "photos.trailfinderapp.ca"
     }
-    // Not there, or not ours to have (400-499 but a timeout or "too many"): kept 5 minutes, so a photo still being
-    // published shows soon. A server error or no signal stays an error: MapLibre asks again, and never saves a blank
-    // square into a map kept for no signal.
-    static func missing(_ c: Int) -> Bool { c >= 400 && c < 500 && c != 408 && c != 429 }
+    // Not there ("not found", "gone"): kept 5 minutes, so a photo still being published shows soon. Any other refusal (a
+    // block, an access error), a server error or no signal stays an error: MapLibre asks again, never saves a blank
+    // square into a map kept for no signal, and the blank-map guard (TrailMapScreen's noPhoto) still sees it.
+    static func missing(_ c: Int) -> Bool { c == 404 || c == 410 }
     static let brief = "max-age=300"
     // The real download, with MapLibre's own settings (its app name) and no page cache: MapLibre keeps the photos itself.
     private static let session: URLSession = {
