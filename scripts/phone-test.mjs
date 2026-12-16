@@ -7213,7 +7213,7 @@ async function pinSpreadCheck() {
 // closure is drawn first and the watershed comes into view on a move, as it did for alex; then the closure must be drawn
 // after the watershed (3D maps: Leaflet's number; flat map: its canvas), and the Snowmobile closures switch must still
 // take every closure off (a closure put back over an area stays in its own layer group).
-const BREW = { lat: 50.03, lon: -123.18, west: -123.33 };   // (west: the watershed well out of the padded view, the closure in it)
+const BREW = { lat: 50.03, lon: -123.18, west: -123.33, east: -123.02 };   // (west: the watershed well out of the padded view, the closure in it)
 async function closureTopCheck() {
   const step = "Snowmobile closures: the Mount Brew closure's red is drawn over the Brew watershed, on the flat and 3D maps";
   const p = await phone(PHONE), { page } = p, problems = [];
@@ -7250,6 +7250,13 @@ async function closureTopCheck() {
     else if (!order.ws.length) problems.push("no Brew watershed area on the map");
     else if (order.ws.some((k) => k > order.brew)) problems.push("the Brew watershed's colour is drawn over the Mount Brew closure on the 3D maps (made after it)");
     problems.push(...(await page.evaluate(closureCoverProblems)));
+    // From the east the Brew watershed's box is in view and the Mount Brew closure's isn't: the closure must come with it
+    // (the snowmobile film 2026-12-16: in a tilted 3D fly-over the watershed showed alone, teal over closed ground).
+    await page.evaluate((v) => { window.tfLeaflet.setView([v.lat, v.east], 12, { animate: false }); }, BREW);
+    await wait(600);
+    const east = await page.evaluate(() => { const o = { ws: 0, brew: 0 }; window.tfLeaflet.eachLayer((l) => { if (!(l instanceof L.Polygon)) return; const t = String(l.getTooltip && l.getTooltip() ? l.getTooltip().getContent() : ""); if (/Mount Brew.*snowmobiles/.test(t)) o.brew++; else if (/^#0b7285$/i.test(l.options.fillColor || "") && l.getBounds().contains([50.03, -123.13])) o.ws++; }); return o; });
+    if (!east.ws) problems.push("from the east, the Brew watershed wasn't on the map (this check needs it)");
+    else if (!east.brew) problems.push("the Brew watershed was drawn without the Mount Brew closure it overlaps (its colour alone over closed ground)");
     // Stand-ins (reviews 2026-12-16): a small closure inside a big one stays over it when an area comes in over the big
     // one only (Rogers Pass's special closures); a closure group put back on the map goes over areas made meanwhile.
     problems.push(...(await page.evaluate(async () => {
