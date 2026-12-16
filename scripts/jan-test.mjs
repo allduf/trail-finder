@@ -106,6 +106,15 @@ ok(parsePost({ ...JSON.parse(F("niseko-115.json"))[0], title: { rendered: "Seaso
   ok(threw, "an empty file is refused (the saved copy stays)");
 }
 
+// Native 3D: a pin whose picture holds its name (a Japan resort chip) doesn't draw the name under it too (Japan report N2,
+// 2026-12-16), on iPhone and Android alike.
+{
+  const R = (f) => readFileSync(new URL("../" + f, import.meta.url), "utf8");
+  ok(/if \(pic && lk\.label\) props\.tl = "";/.test(R("native-pins.js")), "page sends no name for a chip with its own words");
+  ok(/\[13: NSExpression\(format: "mgl_coalesce\(\{tl, n\}\)"\)\]/.test(R("ios-app/plugins/TrailMap/ios/Sources/TrailMap/NativePins.swift")), "iPhone draws tl first");
+  ok(/stop\(13, coalesce\(get\("tl"\), get\("n"\)\)\)/.test(R("android-app/plugins/TrailMap/android/src/main/java/com/allduf/trailmap/NativePins.java")), "Android draws tl first");
+}
+
 // JMA's town of a camper stop (japan-snow.js tfJpInShape + data/jma-towns.json; Japan report B7, 2026-12-15: warnings
 // for the places on the drive, not only the ski towns). Kutchan's and Niseko's boxes overlap; JMA's own outlines
 // (fixtures of 2026-12-15) settle Hirafu (Kutchan) and Niseko village (Niseko).
