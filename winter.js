@@ -253,9 +253,9 @@ window.tfDragSort = (root, o) => {
   const NO_AREA = "No avalanche forecast covers this spot, so no danger rating is shown. That says nothing about the avalanche danger here.";
   const avySite = (lat, lon) => AVY_SITE[lat != null && inJapan(lat, lon) ? "jp" : "ca"];
   const siteLink = (x) => `<a href="${x.url}" target="_blank" rel="noopener">${x.name}</a>`;
-  // JAN rates the conditions this morning, not a forecast: said on every card that shows one, native 3D's too (av-native:
-  // native-avalanche.js sends those lines; Japan report N3, 2026-12-16, the note and the issue date were left out there).
-  const janNote = (f) => f && /^jan-/.test(f.id || "") ? `<p class="sk-note av-native">Japan Avalanche Network: the conditions on the morning it came out (not a forecast). Elevation bands here are estimates.</p>` : "";
+  // JAN rates the conditions this morning, not a forecast: said on every card that shows one (native 3D's slope card has it
+  // as a row, so it isn't av-native: that would show it twice there).
+  const janNote = (f) => f && /^jan-/.test(f.id || "") ? `<p class="sk-note">Japan Avalanche Network: the conditions on the morning it came out (not a forecast). Elevation bands here are estimates.</p>` : "";
   // Whose rating a card shows: the bulletin's own source (before 2026-12-10, cards in Japan said Avalanche Canada).
   const isJan = (f, lat, lon) => (f ? /^jan-/.test(f.id || "") : lat != null && inJapan(lat, lon));
   const avyWho = (f, lat, lon) => (isJan(f, lat, lon) ? "the Japan Avalanche Network" : "Avalanche Canada");
@@ -5723,7 +5723,7 @@ body:not(.sport-ski) details.legend.sk-key { display: none !important; }
         ${allWays(f).length ? `<p class="sk-note av-native"><span>This bulletin's problems face every direction in these bands, so every shaded slope there is striped:</span> ${allWays(f).map((b) => `<b>${esc(b)}</b>`).join(", ")}</p>` : ""}
         <p class="sk-note av-native">Slopes of 25° and more, in the colour of ${esc(avyWhose(f))} rating for their band, never changed by the app. Treeline is about ${IMP() ? `${fmtM(area.bands.lo).replace(" ft", "")}-${fmtM(area.bands.hi)}` : `${area.bands.lo}-${area.bands.hi} m`} here (an estimate, so check both ratings near a band edge). Where you go is your decision and your risk.</p>
         <p class="sk-note av-native">Zoomed far out, this shading is coarse: it can colour ground that is not steep and miss small steep slopes. Zoom in to see a slope.</p>` : ""}
-        ${janNote(f)}<p class="sk-note av-native">${f.issued ? "Issued " + esc(new Date(f.issued).toLocaleDateString()) + ", for" : "For"} the middle of the map.</p>
+        ${janNote(f)}<p class="sk-note av-native" data-issued>${f.issued ? "Issued " + esc(new Date(f.issued).toLocaleDateString()) + ", for" : "For"} the middle of the map.</p>
       </details>
       <div class="av-foot">${shade}${example ? `<button type="button" class="av-pill" id="avExOff">Hide example</button>` : rated ? "" : `<button type="button" class="av-pill" id="avEx">Example</button>`}<a class="av-pill" href="${esc(f.url || site.url)}" target="_blank" rel="noopener">${site.host} ↗</a></div>`;
     card.querySelectorAll(".av-days button").forEach((b) => b.addEventListener("click", () => { const x = f.days[+b.dataset.d]; if (x && x.date) pickDate = x.date; else day = +b.dataset.d; refreshAvy(); }));

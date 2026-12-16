@@ -69,11 +69,13 @@ dialog.cv-dlg .cv-small { font-size: .78rem; color: var(--muted); }
     if (!shownZone()) return;
     loadIdx().then((d) => {
       if (!d) return;
-      // (and the tiles under the far ground a tilted 3D map shows: a corner or the middle of the tile in view)
-      const b = map.getBounds().pad(0.3), seen = window.tfSeen ? window.tfSeen(0.3) : b;
-      const far = (x) => [[x[0], x[1]], [x[0], x[3]], [x[2], x[1]], [x[2], x[3]], [(x[0] + x[2]) / 2, (x[1] + x[3]) / 2]].some((pt) => seen.contains(pt));
-      for (const [k, t] of Object.entries(d.tiles || {})) {
-        if (got.has(k) || !(b.intersects(L.latLngBounds([t.box[0], t.box[1]], [t.box[2], t.box[3]])) || far(t.box))) continue;
+      // While a 3D map shows (tilted: far ground past the flat map's box), a wider box, so the stops drawn over that ground
+      // have their squares (Japan report N4); in 3D at most 6 new squares per move, nearest first.
+      const in3d = !!((window.tf3dSeen && window.tf3dSeen()) || (window.tfNativeSeen && window.tfNativeSeen()));
+      const b = map.getBounds().pad(in3d ? 1 : 0.3), mid = map.getCenter();
+      const todo = Object.entries(d.tiles || {}).filter(([k, t]) => !got.has(k) && b.intersects(L.latLngBounds([t.box[0], t.box[1]], [t.box[2], t.box[3]])))
+        .sort((x, y) => Math.hypot((x[1].box[0] + x[1].box[2]) / 2 - mid.lat, (x[1].box[1] + x[1].box[3]) / 2 - mid.lng) - Math.hypot((y[1].box[0] + y[1].box[2]) / 2 - mid.lat, (y[1].box[1] + y[1].box[3]) / 2 - mid.lng)).slice(0, in3d ? 6 : 99);
+      for (const [k] of todo) {
         got.set(k, fetch(`jp/c/${k}.json`, { cache: "no-cache" }).then((r) => { if (!r.ok) throw new Error(r.status); return r.json(); }).then((t2) => {
           points.push(...(t2.points || []));
           for (const c of t2.closed || []) { c.ll = []; for (let i = 0; i < c.g.length; i += 2) c.ll.push([c.g[i], c.g[i + 1]]); closed.push(c); }

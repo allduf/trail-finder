@@ -111,10 +111,10 @@ ok(parsePost({ ...JSON.parse(F("niseko-115.json"))[0], title: { rendered: "Seaso
   const R = (f) => readFileSync(new URL("../" + f, import.meta.url), "utf8");
   // N1: resort chips the flat map hides (jr-crowd) became dark squares stacked on the shown ones in native 3D.
   ok(/querySelector\("\.sc-crowd, \.jr-crowd"\)/.test(R("native-pins.js")), "native 3D skips hidden resort chips");
-  // N3: native 3D's avalanche card sends only #avMore > p.av-native: JAN's "not a forecast" note and the issue date.
+  // N3: native 3D's avalanche card sends only #avMore > p.av-native: the issue date was left out.
   const W = R("winter.js");
-  ok(/const janNote = [^\n]*class="sk-note av-native">Japan Avalanche Network/.test(W), "JAN note goes to native 3D");
-  ok(/\$\{janNote\(f\)\}<p class="sk-note av-native">\$\{f\.issued/.test(W), "issue date goes to native 3D");
+  ok(!/const janNote = [^\n]*av-native/.test(W), "JAN note not sent twice (native's slope card has it as a row)");
+  ok(/\$\{janNote\(f\)\}<p class="sk-note av-native" data-issued>\$\{f\.issued/.test(W), "issue date goes to native 3D");
   // N4: pins over all the ground a tilted 3D map shows (tfSeen), not just the flat map's box.
   for (const f of ["camper.js", "japan-snow.js", "jp-resorts.js"]) ok(/window\.tfSeen \? window\.tfSeen\(0\.2\)/.test(R(f)), `${f} pins use tfSeen`);
   // N7: search ranks the map's own country first (Japan while the map is in Japan).
