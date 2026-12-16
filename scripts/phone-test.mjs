@@ -4580,6 +4580,31 @@ async function sharpListsCheck() {
   results.push({ sport: "app", step: "Sharpened Winter photo lists the same on web, iPhone and Android", ok: !problems.length, note: problems.join(" · "), shot: "" });
   console.log(`${problems.length ? "✗" : "✓"} App builds: sharpened Winter photo lists the same on web, iPhone and Android${problems.length ? "\n    " + problems.join("\n    ") : ""}`);
 }
+// Real phones 2026-12-05..15 (pre-launch check B5): the phone's map drew Skiing in 2.4-3.1 s on a cold start and 0.9 s on
+// a reopen. Cloudflare Pages tells phones to ask again for every photo ("max-age=0, must-revalidate"), so each start waited
+// on the network for photos the phone already had. Both apps keep Trail Finder's own photos (trailfinder-*.pages.dev
+// .webp), a "not changed" answer too, and leave lists and the dirt roads alone. MapLibre keeps a photo under the map's
+// made-up address with no ?r=, so only last winter's photos (w1, w2, wide) get a week; the sharpened and late-summer ones,
+// rebuilt with a new ?r=, get a day so a rebuild shows by the next day. Fails without the fix.
+async function photoKeepCheck() {
+  const problems = [];
+  const sw = await readFile(join(root, APP_DIRS.ios, "PhotoKeep.swift"), "utf8").catch(() => "");
+  const ground = await readFile(join(root, APP_DIRS.ios, "NativeGround.swift"), "utf8");
+  const tr = await readFile(join(root, APP_DIRS.android, "TileRewriter.java"), "utf8");
+  if (!/class PhotoKeepProtocol: URLProtocol/.test(sw)) problems.push("iPhone: no PhotoKeepProtocol (PhotoKeep.swift)");
+  if (!/protocolClasses = \[[^\]]*PhotoKeepProtocol\.self/.test(ground)) problems.push("iPhone: MapLibre's URL session doesn't use PhotoKeepProtocol");
+  if (!/keep\(r, chain\.proceed\(r\)\)/.test(tr)) problems.push("Android: MapLibre's downloads don't go through TileRewriter.keep");
+  for (const [n, src] of [["iPhone", sw], ["Android", tr]]) {
+    if (!/max-age=604800/.test(src)) problems.push(`${n}: photos not kept a week`);
+    if (!/\.pages\.dev/.test(src) || !/\.webp/.test(src) || !/trailfinder-dirt/.test(src)) problems.push(`${n}: which addresses are kept is not limited to our photo sites' .webp files`);
+    if (!/304/.test(src)) problems.push(`${n}: a "not changed" answer must be kept a week too`);
+    if (!/max-age=86400/.test(src)) problems.push(`${n}: sharpened and late-summer photos (rebuilt with a new ?r=) must be kept only a day`);
+    for (const w of ["trailfinder-w1-", "trailfinder-w2-", "trailfinder-wide-"]) if (!src.includes(`"${w}"`)) problems.push(`${n}: ${w} photos not on the week list`);
+    if (/"trailfinder-(sharp|summer)/.test(src)) problems.push(`${n}: sharpened or late-summer photos must not be kept a week`);
+  }
+  results.push({ sport: "app", step: "Our map photos stay on the phone a week (no re-check on every start)", ok: !problems.length, note: problems.join(" · "), shot: "" });
+  console.log(`${problems.length ? "✗" : "✓"} App builds: our map photos stay on the phone a week${problems.length ? "\n    " + problems.join("\n    ") : ""}`);
+}
 // Sentry "Slow native: 3.0 s" (TRAIL-FINDER-APP-2, 25 times 2026-12-11..14, a tester's iPhone, Skiing native 3D): on every
 // app start the native map waited for Winter's five photo lists from four sites before it asked for one photo (2-3 s;
 // a reopen with the lists in memory took 0.7 s). Both apps must show Winter from the lists kept from the last time
@@ -7911,6 +7936,7 @@ await photoFailCheck().catch((e) => results.push({ sport: "app", step: "Native m
 await airLiftsCheck().catch((e) => results.push({ sport: "app", step: "Lifts in the air on web 3D, iPhone and Android", ok: false, note: String(e.message || e).slice(0, 200), shot: "" }));
 await sharpListsCheck().catch((e) => results.push({ sport: "app", step: "Sharpened Winter photo lists the same on web, iPhone and Android", ok: false, note: String(e.message || e).slice(0, 200), shot: "" }));
 await winterListsQuickCheck().catch((e) => results.push({ sport: "app", step: "Skiing's native map opens from the kept Winter lists (no wait on the network)", ok: false, note: String(e.message || e).slice(0, 200), shot: "" }));
+await photoKeepCheck().catch((e) => results.push({ sport: "app", step: "Our map photos stay on the phone a week (no re-check on every start)", ok: false, note: String(e.message || e).slice(0, 200), shot: "" }));
 await photoWaitCheck().catch((e) => results.push({ sport: "app", step: "3D photo downloads never left unhandled", ok: false, note: String(e.message || e).slice(0, 200), shot: "" }));
 await hikeBackCheck().catch((e) => results.push({ sport: "app", step: "Plan a hike: out and back to a point put in isn't an error", ok: false, note: String(e.message || e).slice(0, 200), shot: "" }));
 await seeThroughCheck().catch((e) => results.push({ sport: "app", step: "Page stays see-through over the phone's map (quick reopen)", ok: false, note: String(e.message || e).slice(0, 200), shot: "" }));
