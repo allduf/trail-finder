@@ -46,6 +46,7 @@ enum NativeLayers {
     static let groundCeiling = ["hn-bottom"]
     // One line per feature (keep in alphabetical order: parallel pull requests then add different lines).
     static let all: [() -> NativeLayer] = [
+        { NativeAirLifts() },                       // NativeAirLifts.swift: lifts hanging in the air (Peak 2 Peak, to try it)
         { NativeAvalanche() },                     // NativeAvalanche.swift: the avalanche card (its colours come through NativeGround)
         { NativeContours() },       // NativeContours.swift: Topo's elevation lines, Map's little trees
         { NativeFingers() },        // NativeFingers.swift: two-finger measure
@@ -64,6 +65,7 @@ enum NativeLayers {
         { NativePins() },
         { NativeSearch() },
         { NativeTools() },
+        { NativeTrailDiff() },   // NativeTrailDiff.swift: only the trails that changed come from the page
         { NativeUnder() },       // NativeUnder.swift: the page's own buttons over native 3D (this build can)
     ]
 }

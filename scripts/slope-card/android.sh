@@ -11,6 +11,7 @@ adb root >/dev/null 2>&1 || echo "adb root refused: no /data/anr reports this ru
 sleep 3; adb wait-for-device
 adb shell 'rm -rf /data/anr/*' >/dev/null 2>&1 || true
 adb install -r android-app/android/app/build/outputs/apk/debug/app-debug.apk
+APP=$APP bash scripts/ci/android-build-check.sh || exit 1   # a tester's build number (293 and later), never versionCode 1
 # The app's main thread writes down every message that holds it 200 ms or more ("Slow dispatch ... h= c= m=" in logcat).
 U=$(adb shell pm list packages -U $APP | sed -n 's/.*uid:\([0-9]*\).*/\1/p' | tr -d '\r' | head -1)
 [ -n "$U" ] && adb shell setprop "log.looper.$U.main.slow" 200 || true

@@ -43,10 +43,24 @@ jobs:
           node-version: 20
       - name: Wording check (nothing that promises safety or conditions)
         run: node scripts/wording-check.mjs
+      - name: Every point people tap is the app's pin, in every sport and region (scripts/pins-check.mjs)
+        run: node scripts/pins-check.mjs
+      - name: Webcam owners who allow a link only never show a picture (scripts/webcam-link-only-check.mjs)
+        run: node scripts/webcam-link-only-check.mjs
+      - name: Every club, park and resort description has its French (scripts/fr-desc.mjs)
+        run: node scripts/fr-desc.mjs
+      - name: Snowmobile club pins sit on a trail or forest road (scripts/sled-pins-check.mjs)
+        run: node scripts/sled-pins-check.mjs
       - name: Trip planner light reads the chart as Avalanche Canada's does (scripts/avy-chart-test.mjs)
         run: node scripts/avy-chart-test.mjs
+      - name: The saved avalanche copy is never replaced by a partial one (scripts/avy-saved-check-test.mjs)
+        run: node scripts/avy-saved-check-test.mjs
       - name: Japan avalanche bulletins read as the Japan Avalanche Network wrote them (scripts/jan-test.mjs)
         run: node scripts/jan-test.mjs
+      - name: Crevasse reports count only sentences that report one (scripts/crevasse-reports-test.mjs)
+        run: node scripts/crevasse-reports-test.mjs
+      - name: Crash alert on alex's phone reads in plain words (scripts/alert-words-test.mjs)
+        run: node scripts/alert-words-test.mjs
       - name: Skiing bug hunt, avalanche core, every area name has its own band height rule (scripts/ski-hunt-g1-test.mjs)
         run: node scripts/ski-hunt-g1-test.mjs
       - name: Version number, What's new and French as the website gets them (scripts/stamp.mjs)
@@ -115,6 +129,10 @@ jobs:
           node-version: 20
       - name: Wording check (nothing that promises safety or conditions)
         run: node scripts/wording-check.mjs
+      - name: Every point people tap is the app's pin, in every sport and region (scripts/pins-check.mjs)
+        run: node scripts/pins-check.mjs
+      - name: Webcam owners who allow a link only never show a picture (scripts/webcam-link-only-check.mjs)
+        run: node scripts/webcam-link-only-check.mjs
       - name: Version number, What's new and French as the website gets them (scripts/stamp.mjs)
         run: node scripts/stamp.mjs --test
       - name: Trim the scripts as the website gets them (scripts/trim-site.mjs)

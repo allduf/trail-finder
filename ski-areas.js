@@ -60,7 +60,7 @@ dialog.sa-dlg .sa-list button small { display: block; color: var(--muted); font-
 
   // ---------- data ----------
   let loading = null, doc = {}, areas = [];
-  const load = () => (loading = loading || fetch("data/ski-areas.json?v=4230").then((r) => r.json()).then((d) => {
+  const load = () => (loading = loading || (window.tfFrDesc || ((n, p) => p))("ski-areas", fetch("data/ski-areas.json?v=4230").then((r) => r.json())).then((d) => {   // French notes (i18n.js)
     doc = d;
     areas = (d.areas || []).filter((a) => isFinite(a.lat) && isFinite(a.lon));
     return d;
@@ -192,10 +192,12 @@ dialog.sa-dlg .sa-list button small { display: block; color: var(--muted); font-
       const hit = (a) => (a.prov === "JP") === jp && (!q || [a.name, a.region, PROV[a.prov], a.about, ...(a.huts || []).map((h) => h.name)].join(" ").toLowerCase().includes(q));
       const c = map.getCenter();
       const away = (a) => Math.round(map.distance([a.lat, a.lon], c) / 1000);
+      // In the picked units (Skiing bug hunt 2026-12-10, C15: miles were picked, this stayed in km).
+      const U = window.tfUnits, awayTxt = (a) => (U && U.imp && U.imp() && U.dist ? U.dist(map.distance([a.lat, a.lon], c)) : away(a).toLocaleString() + " km");
       let html = "";
       for (const p of Object.keys(PROV)) {
         const rows = areas.filter((a) => a.prov === p && hit(a)).sort((x, y) => away(x) - away(y));
-        if (rows.length) html += `<h4>${esc(PROV[p])}</h4>${rows.map((a) => `<button type="button" data-id="${esc(a.id)}">${esc(a.name)}<small>${esc(a.region)}${KIND[a.kind] ? " · " + KIND[a.kind] : ""} · ${away(a).toLocaleString()} km away</small></button>`).join("")}`;
+        if (rows.length) html += `<h4>${esc(PROV[p])}</h4>${rows.map((a) => `<button type="button" data-id="${esc(a.id)}">${esc(a.name)}<small>${esc(a.region)}${KIND[a.kind] ? " · " + KIND[a.kind] : ""} · ${awayTxt(a)} away</small></button>`).join("")}`;
       }
       list.innerHTML = html || `<p class="sa-small">No area matches.</p>`;
       list.querySelectorAll("[data-id]").forEach((b) => (b.onclick = () => open(areas.find((a) => a.id === b.dataset.id))));

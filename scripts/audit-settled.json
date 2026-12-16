@@ -237,9 +237,9 @@
    "note": "10 rated from Parks Canada's Banff-area bike trails (Tunnel Bench Loop, Hoodoos, The Toe, Goat Creek). Minnewanka and Stoney left out: Parks Canada and Banff & Lake Louise Tourism disagree. The rest (Spray Quarry, Valleyview, Sulphur, Shoulder...) are not on Parks Canada's list."
   },
   "ratings:inv": {
-   "date": "2026-10-31",
-   "who": "Claude (weekly audit)",
-   "note": "5 Mount Swansea trails rated from Columbia Valley Tourism. Meat Grinder left out (sources disagree). Lake Lillian, Johnson, Juniper Heights and Radium have levels only on Trailforks; the Columbia Valley Cycling Society site could not be read."
+   "date": "2026-12-16",
+   "who": "Claude (CVCS ratings)",
+   "note": "23 Mount Swansea and Lillian Lake trails rated from the Columbia Valley Cycling Society's trail list (Recreation Sites and Trails BC partnership); Mt Swansea Uptrack is rated in two parts, so it keeps its map level. BSP and Upper Dirty Monkey are not on OpenStreetMap yet. Other Lake Lillian trails, Juniper Heights and Radium are not on the club's list."
   },
   "network:fv:Vedder Mountain Ridge Trail": {
    "date": "2026-11-14",
@@ -640,6 +640,11 @@
    "date": "2026-12-05",
    "who": "Claude (weekly audit)",
    "note": "A numbered gravel road on Red Mountain in Mission's Municipal Forest (Tree Farm Licence 26), next to the Mastadon trails; its neighbours are numbered the same way (RW100, RE100). No open source names it or says riders use it. Checked 2026-12-05."
+  },
+  "area-new:fv:49.06,-121.83": {
+   "date": "2026-12-12",
+   "who": "Claude (weekly audit)",
+   "note": "Labelled Tamihi (data/riding-areas.json): the Fraser Valley Mountain Biking Association's trail page calls the network Tamihi (Chilliwack River), https://www.fvmba.com/trails/tamihi-chilliwack-river/."
   }
  }
 }

@@ -58,6 +58,8 @@ td.n { text-align: right; white-space: nowrap; width: 1%; }
 .tag.bad { color: var(--err); }
 #speed .over { color: var(--err); font-weight: 600; }
 .tag.good { color: var(--accent); }
+.fix { margin-top: 4px; font-size: .8rem; white-space: normal; }
+.fix a { color: inherit; }
 td .q { word-break: break-word; }
 textarea { width: 100%; min-height: 120px; font: inherit; padding: 8px; border: 1px solid var(--line); border-radius: 8px; background: var(--bg); color: var(--fg); }
 .list { margin: 0; padding-left: 18px; }
@@ -209,6 +211,10 @@ section[data-panel] > h2:first-child { margin-top: 18px; }
       <p class="muted">Out of the visits in each sport, how many reached each step. A big drop is where people stop.</p>
       <div class="card" style="overflow-x:auto"><table id="funnel" class="funnel"></table></div>
 
+      <h2>First minute</h2>
+      <p class="muted">New phones in this period: how many got a first answer (a trail card, a pin, a forecast, a list, a Today card), how many within a minute, and the last tap of those that got none.</p>
+      <div class="card" style="overflow-x:auto"><table id="firstMin"></table></div>
+
       <h2>Most used</h2>
       <p class="muted">Each button, and how many testers used it.</p>
       <div class="card"><table id="features"></table></div>
@@ -231,7 +237,7 @@ section[data-panel] > h2:first-child { margin-top: 18px; }
       <p class="muted" id="reviewLine" hidden></p>
       <h2>Crashes</h2>
       <p class="muted">Times the app died and iOS opened it again (usually out of memory). Newest first; Version is the app version it happened on (shown since 13 Nov).</p>
-      <div class="card"><table id="crashes"></table></div>
+      <div class="card" style="overflow-x:auto"><table id="crashes"></table></div>
 
       <h2>Speed</h2>
       <p class="muted">“Usual” is what half the visits beat; “Slow” is what 1 visit in 10 waits or longer. The 3D clock stops at 30 s: “30 s+” means the 3D map wasn't in yet by then, and the last column says how many times that happened. Target: every wait under 2 s, the slow one too; times over it are in red.</p>
@@ -289,7 +295,7 @@ section[data-panel] > h2:first-child { margin-top: 18px; }
     "#newFolderBtn": "New folder", "#primeGo": "Prime loam", "#fLoam": "Loam filter", "#ebikeChip": "E-bike chip",
     "#dirChip": "Direction chip", "#alpChip": "Alpine chip", "#onlyUnoff": "Unofficial only", "#onlyOff": "Official only",
     "#nameNearBtn": "Trails near a name", "#savePick": "Save", "#resetBtn": "Reset", "#screenBtn": "Screen", "#hub": "Hub",
-    "#ridden": "Ridden", "#accessBtn": "Access", "#allBtn": "All trails", "#firstTipOk": "Got it (first-open tip)", "#aboutClose": "Got it (How it works)",
+    "#ridden": "Ridden", "#accessBtn": "Access", "#allBtn": "All trails", "#aboutClose": "Got it (How it works)",
     "#lmClose": "Close the Layers menu", "#sportMapBtn": "Sport button (on the map)", "list:ul": "An item in a list",
     "view=river": "Fishing view: River", "view=ocean": "Fishing view: Ocean", "view=lake": "Fishing view: Lake",
     "sport=mtb": "Sport: MTB", "sport=ski": "Sport: Skiing", "sport=hunt": "Sport: Hunting", "sport=fish": "Sport: Fishing", "sport=moto": "Sport: Adventure moto (ADV)",
@@ -304,7 +310,7 @@ section[data-panel] > h2:first-child { margin-top: 18px; }
     near: "Near me", photo: "Which trail? (photo)", search: "New trails", start: "Start", layer: "A layer chip", layers: "All layers",
   };
   const MAIN = Object.keys(NAMES).filter((k) => k.startsWith("#"));
-  const SPORTS = { mtb: "🚵 MTB", ski: "⛷ Skiing", hunt: "🦌 Hunting", fish: "🎣 Fishing", moto: "🏍 Adventure moto (ADV)" };
+  const SPORTS = { mtb: "MTB", ski: "Skiing", hunt: "Hunting", fish: "Fishing", hike: "Hiking", moto: "Adventure moto (ADV)" };
   const $ = (id) => document.getElementById(id);
   const esc = (s) => String(s == null ? "" : s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
   // Where a tap happened, in plain words ("Close (in #mtSpot)" → "Adventure moto spot › Close").
@@ -332,7 +338,7 @@ section[data-panel] > h2:first-child { margin-top: 18px; }
     const d = /^(\w+)=(.*)$/.exec(w || "");
     if (d) {
       if (d[1] === "hub") return `Home › ${HUB[d[2]] || d[2]}`;
-      if (d[1] === "sport") return `Sport: ${(SPORTS[d[2]] || d[2]).replace(/^\S+ /, "")}`;
+      if (d[1] === "sport") return `Sport: ${SPORTS[d[2]] || d[2]}`;
       const kinds = { layer: "Layer", tab: "Tab", mode: "Mode", act: "Action", action: "Action", view: "View", sheet: "Sheet" };
       return `${kinds[d[1]] || d[1]}: ${d[2].replace(/[-_]/g, " ")}`;
     }
@@ -368,7 +374,7 @@ section[data-panel] > h2:first-child { margin-top: 18px; }
   // Monday of the event's week, as "Oct 27".
   const weekOf = (at) => { const d = new Date(at); d.setUTCHours(0, 0, 0, 0); d.setUTCDate(d.getUTCDate() - ((d.getUTCDay() + 6) % 7)); return d.toISOString().slice(0, 10); };
   const weekName = (k) => new Date(k + "T12:00:00Z").toLocaleDateString(undefined, { month: "short", day: "numeric" });
-  let days = 30, rows = [], all = null, roster = null, who = null, kinds = null, limits = null;
+  let days = 30, rows = [], all = null, roster = null, who = null, kinds = null, limits = null, fixes = [];
   try { who = localStorage.getItem("tf:usageWho"); } catch {}
   let searchSort = "new";
   try { searchSort = localStorage.getItem("tf:usageSearchSort") || "new"; } catch {}
@@ -411,7 +417,7 @@ section[data-panel] > h2:first-child { margin-top: 18px; }
     items.push(...need.data);
     $("todo").innerHTML = items.length
       ? items.map(([go, text, soft]) => `<button type="button" data-go="${go}"><span class="dot${soft ? " soft" : ""}"></span>${esc(text)}</button>`).join("")
-      : `<p class="ok">Nothing needs you right now. 👍</p>`;
+      : `<p class="ok">Nothing needs you right now.</p>`;
     badge("manage", need.flags + need.joins + need.fbs);
   };
 
@@ -495,14 +501,16 @@ section[data-panel] > h2:first-child { margin-top: 18px; }
       }
       return { data: got, error: null };
     };
+    loadFixes();
     loadFlags();
     loadFriends();
     loadJoins();
     loadFeedback();
-    const [rep, dev, ros, kin, lim] = await Promise.all([
+    const fx = await Promise.all([
       report(), acct.client.rpc("tf_use_devices_all"), acct.client.rpc("tf_use_roster_get"),
       acct.client.rpc("tf_visits_by_kind", { days }), acct.client.rpc("tf_use_limits"),
     ]);
+    const [rep, dev, ros, kin, lim] = fx;
     if (want !== days) return;   // another period was picked while this one loaded
     limits = lim.error ? null : lim.data;   // null until usage-limits.sql is run
     const { data, error } = rep;
@@ -527,6 +535,14 @@ section[data-panel] > h2:first-child { margin-top: 18px; }
     await autoName();
     paint();
   }
+  // The fixes beside the Problems (data/problem-fixes.json): never waited on, the page paints again when they come.
+  // A failed read keeps the last list, so the marks don't vanish on a short drop in signal.
+  async function loadFixes() {
+    const j = await fetch(`data/problem-fixes.json?t=${Date.now()}`).then((r) => (r.ok ? r.json() : null)).catch(() => null);
+    if (!j || !Array.isArray(j.fixes)) return;
+    fixes = j.fixes.filter((f) => { try { f.re = new RegExp(f.match); return true; } catch { return false; } });
+    if (rows.length && !$("out").hidden) paint();
+  }
   // Reported posts (supabase/moderation.sql, go-public checklist item 3): keep or remove each one.
   const REASON = { rude: "rude", spam: "spam", wrong: "wrong", unsafe: "dangerous", private: "private info", other: "other" };
   async function loadFlags() {
@@ -541,7 +557,7 @@ section[data-panel] > h2:first-child { margin-top: 18px; }
         : `<p class="muted" style="padding:10px">Couldn't load: ${esc(error.message)}</p>`;
       return;
     }
-    if (!data.length) { box.innerHTML = `<p class="muted" style="padding:10px">Nothing reported. 👍</p>`; return; }
+    if (!data.length) { box.innerHTML = `<p class="muted" style="padding:10px">Nothing reported.</p>`; return; }
     const pic = (path) => path ? `<img alt="" loading="lazy" style="width:72px;height:54px;object-fit:cover;border-radius:6px;vertical-align:middle" src="${esc(acct.client.storage.from("trail-photos").getPublicUrl(path).data.publicUrl)}">` : "";
     const KIND = { report: "Trail report", photo: "Photo", grade: "Rider grades", road: "Road report (ADV)" };
     box.innerHTML = data.map((f, i) => `<div class="flag">
@@ -808,10 +824,46 @@ section[data-panel] > h2:first-child { margin-top: 18px; }
   const RIDE_TEXT = /^(▶ )?(record|follow|go|start|navigate|ride|track|plan a (route|tour|moto route))\b/i;
   // A spot, route or hut card being opened (other sports don't send "view" like the MTB trail card does).
   const CARD = /^(#(fsSpot|mtSpot|mtRoute)|list:#(results|list|trailHits|wantList))|\(in #(fsSpot|mtSpot|mtRoute|detail)\)$/;
-  const BOX = { "Trail name": "🔎 Trail name", Place: "📍 Place", Ask: "💬 Ask", Area: "🗺️ Where to look", "Ski find": "⛷ Skiing search", "Heli cat": "🚁 Heli and cat skiing", "Ski areas": "⛰ Ski areas" };
+  const BOX = { "Trail name": "Trail name", Place: "Place", Ask: "Ask", Area: "Where to look", "Ski find": "Skiing search", "Heli cat": "Heli and cat skiing", "Ski areas": "Ski areas" };
   // Where a search was made, from the phone's os line (usage.js).
   const fromOf = (os) => (/^Web\b/.test(os || "") ? "Website" : /^Android\b/.test(os || "") ? "Android app" : "iPhone app");
-  const SPEED = [["sw", "Saved-copy helper started"], ["first", "Page first bytes"], ["html", "Page arrived"], ["dcl", "Scripts started"], ["page", "App ready"], ["map", "Map pictures"], ["native", "Phone map drawn"], ["list", "New trails list"], ["3dshape", "3D mountains shown"], ["3d", "3D sharp photos all in"]];
+  const SPEED = [["sw", "Saved-copy helper started"], ["first", "Page first bytes"], ["html", "Page arrived"], ["dcl", "Scripts started"], ["page", "App ready"], ["map", "Map pictures"], ["native", "Phone map drawn"], ["list", "New trails list"], ["3dshape", "3D mountains shown"], ["3d", "3D sharp photos all in"], ["switch", "Sport switch"], ["switch3d", "Sport switch, website 3D map all in"]];
+  // ---- fixed problems (data/problem-fixes.json, alex 2026-12-14: "add a mark fixed when the problem got fixed right
+  // beside the problem"): each time a problem happened is covered by a fix when it came before the fix went out (or,
+  // for a crash details line, on an app build older than the fixed one). Seen after it: back after the fix. A fix
+  // not out yet: on the way. A "not" fix says the line wasn't a real problem (only up to when it went out).
+  const fixOf = (kind, text, at, os) => {
+    const build = +((String(text).match(/\bbuild (\d+)\b/) || [])[1] || 0);
+    let wait = null, again = null;
+    for (const f of fixes) {
+      if (f.kind !== kind || !f.re.test(text)) continue;
+      if (f.waiting) { wait = wait || { f, s: "wait" }; continue; }
+      // The app build of the line's own phone (iPhone and Android builds are numbered apart), else the time it went out.
+      const fb = /^iOS\b/.test(os || "") ? f.ios : /^Android\b/.test(os || "") ? f.android : null;
+      const before = build && fb ? build < fb : f.live ? Date.parse(at) <= Date.parse(f.live) : null;
+      if (before == null) continue;   // nothing to compare with: no mark rather than a wrong one
+      if (before) return { f, s: f.not ? "not" : "fixed" };
+      if (!f.not) again = { f, s: "again" };
+    }
+    return wait || again;
+  };
+  const TICK = `<svg viewBox="0 0 16 16" width="12" height="12" aria-hidden="true" style="vertical-align:-1px;margin-right:3px"><path d="M3 8.5l3 3 7-7" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
+  const FIXTAG = { fixed: ["good", TICK + "Fixed"], not: ["good", TICK + "Not a crash"], wait: ["", "Fix on the way"], again: ["bad", "Back after the fix"] };
+  const fixMark = (st) => {
+    const n = st.length, by = new Map();
+    for (const x of st) if (x) by.set(x.s, [...(by.get(x.s) || []), x.f]);
+    if (!by.size) return "";
+    // Seen again after a fix: that is the news, the times it covered before don't read as fixed.
+    if (by.has("again")) { by.delete("fixed"); by.delete("not"); }
+    const tags = ["again", "wait", "fixed", "not"].filter((k) => by.has(k)).map((k) => {
+      const c = by.get(k).length, [cls, label] = FIXTAG[k];
+      return `<span class="tag ${cls}" data-fix="${k}">${label}${c < n ? ` (${c} of ${n})` : ""}</span>`;
+    });
+    const fs = [...new Set([...by.values()].flat())];
+    // Short beside the problem: the pull request (its own words when the pointer rests on it) and the app build.
+    const prs = fs.map((f) => `<a href="https://github.com/allduf/trail-finder/pull/${Number(f.pr)}"${f.what ? ` title="${esc(f.what)}"` : ""}>PR ${Number(f.pr)}</a>${f.ios ? `, iPhone ${Number(f.ios)}` : ""}${f.android ? `, Android ${Number(f.android)}` : ""}`);
+    return `<div class="fix">${tags.join(" ")} <span class="muted">${[...new Set(prs)].join(" · ")}</span></div>`;
+  };
   function paint() {
     // alex's own phone is the one named "Me". Once one is, the page starts on "Everyone but me".
     const labels = new Map((all || []).map((d) => [d.device, d.label]));
@@ -823,7 +875,11 @@ section[data-panel] > h2:first-child { margin-top: 18px; }
     const keep = (device) => (showBlank || !blank.has(device)) && (showReview || !review.has(device)) && (view === "all" || (view === "me") === meSet.has(device));
     document.querySelectorAll("[data-who]").forEach((x) => x.setAttribute("aria-pressed", String(x.dataset.who === view)));
     $("whoHint").textContent = meSet.size ? (view === "others" ? "Your own phone and computer (named Me) are left out. Pick Everyone or Only me to see what you did." : "") : "Tip: in Testers, tap “This is me” on your own phone to leave it out.";
-    const shown = rows.filter((r) => realError(r) && keep(r.device));
+    // "First answer: ..." (usage.js, sent once per new phone) is only for the First minute table: the card counts,
+    // the funnel and where visits end read every other "view" as an opened card.
+    const shownAll = rows.filter((r) => realError(r) && keep(r.device));
+    const isFirstAns = (r) => r.kind === "view" && /^First answer: /.test(r.what || "");
+    const shown = shownAll.filter((r) => !isFirstAns(r));
     const devices = new Map(), sessions = new Map();
     for (const r of shown) {
       if (!devices.has(r.device)) devices.set(r.device, { ...r, taps: new Map(), sport: new Map(), sessions: new Set(), days: new Set(), ms: 0, errors: 0, crashes: 0, maps: [], last: r.at, first: r.at });
@@ -885,7 +941,7 @@ section[data-panel] > h2:first-child { margin-top: 18px; }
     badge("searches", nothing);
 
     // ---- app or website (visitors.js): people and days used, for each way of opening Trail Finder.
-    const KIND = [["app", "📱 iPhone app"], ["phone", "🌐 Website, phone"], ["computer", "💻 Website, computer"]];
+    const KIND = [["app", "iPhone app"], ["phone", "Website, phone"], ["computer", "Website, computer"]];
     const kg = new Map(KIND.map(([k]) => [k, { people: 0, days: 0, last: null }]));
     for (const v of kinds || []) {
       const g = kg.get(v.kind);
@@ -898,8 +954,8 @@ section[data-panel] > h2:first-child { margin-top: 18px; }
         KIND.map(([k, name]) => { const g = kg.get(k); return `<tr><td>${name}</td><td class="n">${g.people}</td><td class="n">${g.days}</td><td class="n">${g.last ? dayAgo(g.last) : "–"}</td></tr>`; }).join("");
 
     // ---- costs and limits (usage-limits.sql): photo find and Ask against their daily limits, and the free database.
-    const CAPS = [["vision", "📷 Photo find: Google reverse searches", 30, "1,000 a month free, then Google bills"], ["ai", "📷 Photo find: Gemini looks", 200, "free Gemini allowance"],
-      ["compare", "📷 Photo find: Gemini online checks", 100, "free Gemini allowance"], ["ask", "💬 Ask in plain words", 300, "free Gemini allowance"]];
+    const CAPS = [["vision", "Photo find: Google reverse searches", 30, "1,000 a month free, then Google bills"], ["ai", "Photo find: Gemini looks", 200, "free Gemini allowance"],
+      ["compare", "Photo find: Gemini online checks", 100, "free Gemini allowance"], ["ask", "Ask in plain words", 300, "free Gemini allowance"]];
     const mb = (b) => `${(b / 1048576).toFixed(b < 10485760 ? 1 : 0)} MB`;
     if (!limits) $("limits").innerHTML = none(1, "One step left: paste supabase/usage-limits.sql into the Supabase SQL Editor and run it.");
     else {
@@ -907,11 +963,11 @@ section[data-panel] > h2:first-child { margin-top: 18px; }
       const lim = CAPS.map(([k, l, cap, why]) => {
         const days7 = use.filter((u) => u.kind === k), now = (days7.find((u) => u.day === today) || {}).n || 0;
         const top = Math.max(0, ...days7.map((u) => u.n)), full = days7.filter((u) => u.n >= cap).length;
-        if (full) need.data.push(["overview", `${l.replace(/^\S+ /, "")} hit its daily limit on ${full} day${full === 1 ? "" : "s"}`, ""]);
+        if (full) need.data.push(["overview", `${l} hit its daily limit on ${full} day${full === 1 ? "" : "s"}`, ""]);
         return `<tr><td>${l}<br><span class="muted">${esc(why)}</span>${bar(now, cap)}</td><td class="n">${now} of ${cap}<br><span class="muted">busiest ${top}</span>${full ? `<br><span class="err">full ${full} day${full === 1 ? "" : "s"}</span>` : ""}</td></tr>`;
       });
       const db = Number(limits.db_bytes) || 0, FREE = 500 * 1048576;
-      lim.push(`<tr><td>🗄 Supabase database<br><span class="muted">500 MB free; usage events ${esc(Number(limits.events || 0).toLocaleString())} (${mb(Number(limits.events_bytes) || 0)}), older than a year are cleared</span>${bar(db, FREE)}</td><td class="n">${mb(db)}<br><span class="muted">${pct(db, FREE)} of 500 MB</span></td></tr>`);
+      lim.push(`<tr><td>Supabase database<br><span class="muted">500 MB free; usage events ${esc(Number(limits.events || 0).toLocaleString())} (${mb(Number(limits.events_bytes) || 0)}), older than a year are cleared</span>${bar(db, FREE)}</td><td class="n">${mb(db)}<br><span class="muted">${pct(db, FREE)} of 500 MB</span></td></tr>`);
       lim.push(`<tr><td colspan="2" class="muted">Open-Meteo (loam, snow, weather) is asked straight from each phone, so its free limit (10,000 a day per phone) can't be counted here.</td></tr>`);
       $("limits").innerHTML = `<tr><th>What</th><th class="n">Today</th></tr>` + lim.join("");
     }
@@ -949,8 +1005,44 @@ section[data-panel] > h2:first-child { margin-top: 18px; }
       for (const k of used) { if (!bySport.has(k)) bySport.set(k, []); bySport.get(k).push(s); }
     }
     const fsp = [...bySport.entries()].sort((a, b) => b[1].length - a[1].length);
-    $("funnel").innerHTML = `<tr><th>Step</th>${fsp.map(([k]) => `<th class="n">${esc((SPORTS[k] || k).replace(" ", "<br>")).replace("&lt;br&gt;", "<br>")}</th>`).join("")}</tr>` +
+    $("funnel").innerHTML = `<tr><th>Step</th>${fsp.map(([k]) => `<th class="n">${esc(SPORTS[k] || k)}</th>`).join("")}</tr>` +
       steps.map(([l, f]) => `<tr><td>${esc(l)}</td>${fsp.map(([, list]) => { const n = list.filter(f).length; return `<td class="n">${n}${l === steps[0][0] ? "" : `<br><span class="muted">${pct(n, list.length)}</span>`}</td>`; }).join("")}</tr>`).join("");
+
+    // ---- the first minute (alex 2026-12-12: "how long new users take to get their first answer and where they stop"):
+    // phones first seen in this period, by the sport of their first visit. usage.js sends "First answer: ..." once per
+    // phone (a "view" whose ms is the seconds since its first visit started); a first visit's steps reach here once
+    // the person says Share.
+    {
+      // first_seen is when the phone first sent (its Share), up to 30 days after its first visit, whose steps keep
+      // their own time: a phone counts when its first visit (its earliest event here) is inside the period, not cut
+      // off at its start.
+      const since = Date.now() - days * 864e5, newDev = new Set(), early = new Map();
+      for (const r of shownAll) if (!early.has(r.device) || r.at < early.get(r.device)) early.set(r.device, r.at);
+      for (const d of all || []) if (d.first_seen && new Date(d.first_seen) >= since - 30 * 864e5 && keep(d.device) && early.has(d.device) && new Date(early.get(d.device)) >= since + 36e5) newDev.add(d.device);
+      const fm = new Map();
+      for (const dev of newDev) {
+        const firstS = sv.filter((x) => x.device === dev).sort((a, b) => (a.ev[0].at < b.ev[0].at ? -1 : 1))[0];
+        if (!firstS) continue;
+        const ans = shownAll.find((r) => r.device === dev && isFirstAns(r));
+        const k = firstS.sport || "mtb";
+        if (!fm.has(k)) fm.set(k, { n: 0, ans: [], later: 0, stop: new Map() });
+        const g = fm.get(k);
+        g.n++;
+        // An answer only on a later visit is counted apart: its time runs from the first visit, days before.
+        if (ans && / \(later visit\)$/.test(ans.what)) g.later++;
+        if (ans && !/ \(later visit\)$/.test(ans.what)) g.ans.push(ans.ms);
+        else {
+          const lastTap = firstS.ev.filter((r) => r.kind === "tap").pop();
+          const w = lastTap ? nice(lastTap.what) : "No tap";
+          g.stop.set(w, (g.stop.get(w) || 0) + 1);
+        }
+      }
+      const fl = [...fm.entries()].sort((a, b) => b[1].n - a[1].n);
+      const sec = (v) => (v == null ? "–" : v < 90 ? `${Math.round(v)} s` : `${Math.round(v / 60)} min`);
+      $("firstMin").innerHTML = !fl.length ? none(7, "No new phones in this period yet.")
+        : `<tr><th>Sport of the first visit</th><th class="n">New phones</th><th class="n">Got a first answer</th><th class="n">Within 1 min</th><th class="n">Middle time</th><th class="n">Only on a later visit</th><th>Last tap of those with none on the first visit</th></tr>` +
+          fl.map(([k, g]) => { const top = [...g.stop.entries()].sort((a, b) => b[1] - a[1])[0]; return `<tr><td>${esc(SPORTS[k] || k)}</td><td class="n">${g.n}</td><td class="n">${g.ans.length}<br><span class="muted">${pct(g.ans.length, g.n)}</span></td><td class="n">${g.ans.filter((v) => v <= 60).length}<br><span class="muted">${pct(g.ans.filter((v) => v <= 60).length, g.n)}</span></td><td class="n">${sec(quantile(g.ans, 0.5))}</td><td class="n">${g.later}</td><td>${top ? `${esc(top[0])} (${top[1]})` : "–"}</td></tr>`; }).join("");
+    }
 
     // ---- where visits end: the last thing done, and visits under 30 seconds
     const ends = new Map();
@@ -972,7 +1064,7 @@ section[data-panel] > h2:first-child { margin-top: 18px; }
     $("areas").innerHTML = `<tr><th>Area</th><th class="n">Testers</th></tr>` + (al.map(([w, g]) => `<tr><td>${esc(w)}</td><td class="n">${g.who.size}</td></tr>`).join("") || none(2, "None yet"));
 
     // 3D times stop at 30 s (map3d.js): that value is "30 s or more", not a time, so it says so and is counted.
-    const CAP = 30000, capped = (k) => k === "3d" || k === "3dshape";
+    const CAP = 30000, capped = (k) => k === "3d" || k === "3dshape" || k === "switch3d";
     // alex 2026-11-30: nothing should take more than 2 s.
     const TARGET = 2000;
     const speedCell = (k, ms) => { const t = capped(k) && ms != null && ms >= CAP ? "30 s+" : secs(ms); return ms != null && ms > TARGET ? `<span class="over">${t}</span>` : t; };
@@ -986,9 +1078,9 @@ section[data-panel] > h2:first-child { margin-top: 18px; }
     const platOf = (os) => (/^iOS\b/.test(os || "") ? "iPhone app" : /^Android\b/.test(os || "") ? "Android app" : "Website");
     const bat = new Map();
     for (const r of shown) if (r.kind === "speed" && r.what === "ride battery" && r.ms != null) { const p = platOf(r.os); bat.set(p, [...(bat.get(p) || []), r.ms / 10]); }
-    const pct = (v) => (v == null ? "–" : `${v.toFixed(1)}%`);
+    const perHour = (v) => (v == null ? "–" : `${v.toFixed(1)}%`);
     $("battery").innerHTML = `<tr><th>Where</th><th class="n">Usual per hour</th><th class="n">High (1 in 10)</th><th class="n">Rides</th></tr>` +
-      ([...bat.entries()].map(([p, v]) => `<tr><td>${p}</td><td class="n">${pct(quantile(v, 0.5))}</td><td class="n">${pct(quantile(v, 0.9))}</td><td class="n">${v.length}</td></tr>`).join("") || none(4, "No saved rides with a battery reading yet"));
+      ([...bat.entries()].map(([p, v]) => `<tr><td>${p}</td><td class="n">${perHour(quantile(v, 0.5))}</td><td class="n">${perHour(quantile(v, 0.9))}</td><td class="n">${v.length}</td></tr>`).join("") || none(4, "No saved rides with a battery reading yet"));
 
     const cg = new Map();
     // Since 2 Nov 2026 a crash carries where the app was: "3d · ski · Winter · skisnowfc · 4 min · back 1x" or
@@ -999,16 +1091,14 @@ section[data-panel] > h2:first-child { margin-top: 18px; }
       if (!parts.length) return kind === "3d" ? "In the 3D map (no details: before 2 Nov)" : "Somewhere else (no details: before 2 Nov)";
       const back = parts.some((x) => /^back \d+x$/.test(x));
       const rest = parts.filter((x) => !/^\d+ min$|^back \d+x$/.test(x)).map((x) => SPORTS[x] || x.replace(/^ski(?=[a-z])/, "").replace(/\+/g, ", "));
-      return `${kind === "3d" ? "In the 3D map" : "Not in 3D"} · ${rest.join(" · ")}${back ? " · after coming back to the app" : ""}`;
+      return `${kind === "3d" ? "In the 3D map" : rest.includes("native 3D") ? "In the phone's 3D map" : "Not in 3D"} · ${rest.filter((x) => x !== "native 3D").join(" · ")}${back ? " · after coming back to the app" : ""}`;
     };
     // When it last happened and on which app version (sent since 2026-11-13, "–" before): a crash fix that went out
     // shows as the row stopping at an older version.
     for (const c of crashes) {
-      const k = crashWhere(c.what); const g = cg.get(k) || { n: 0, who: new Set(), last: c.at, v: null };
-      g.n++; g.who.add(c.label || c.device.slice(0, 6)); if (c.at > g.last) g.last = c.at; if (c.ms > (g.v || 0)) g.v = c.ms; cg.set(k, g);
+      const k = crashWhere(c.what); const g = cg.get(k) || { n: 0, who: new Set(), last: c.at, v: null, list: [] };
+      g.n++; g.list.push(c); g.who.add(c.label || c.device.slice(0, 6)); if (c.at > g.last) g.last = c.at; if (c.ms > (g.v || 0)) g.v = c.ms; cg.set(k, g);
     }
-    $("crashes").innerHTML = cg.size ? `<tr><th>Where</th><th class="n">Times</th><th>Who</th><th class="n">Last</th><th class="n">Version</th></tr>` + [...cg.entries()].sort((a, b) => (a[1].last < b[1].last ? 1 : -1)).map(([k, g]) => `<tr><td>${k}</td><td class="n">${g.n}</td><td>${esc([...g.who].join(", "))}</td><td class="n">${ago(g.last)}</td><td class="n">${g.v || "–"}</td></tr>`).join("")
-      : none(5, "No crashes");
 
     // ---- weeks: testers each week, and how many had used it in an earlier week
     const firstWeek = new Map();
@@ -1135,15 +1225,45 @@ section[data-panel] > h2:first-child { margin-top: 18px; }
       if (!(await setLabel(b.dataset.me, "Me"))) { who = null; try { localStorage.removeItem("tf:usageWho"); } catch {} paint(); }
     }));
 
-    const eg = new Map();
+    // The phone's crash records come in parts ("Crash details 1/3: ..."): shown as one line each, joined per device.
+    // Parts of one record come from one device within a moment, in any row order: sorted by device, time and part
+    // number, then joined; a record is shown only whole.
+    const errRows = [], cd = [];
     for (const r of shown) if (r.kind === "error") {
-      const k = `${r.page}: ${r.what}`, g = eg.get(k) || { n: 0, who: new Set(), last: r.at, v: null };
-      g.n++; g.who.add(r.label || r.device.slice(0, 6)); g.last = r.at; if (r.ms > (g.v || 0)) g.v = r.ms; eg.set(k, g);
+      const m = String(r.what || "").match(/^Crash details(?: (\d+)\/(\d+))?: ([\s\S]*)$/);
+      if (m) cd.push({ r, part: m[1] ? +m[1] : 1, n: m[2] ? +m[2] : 1, text: m[3] }); else errRows.push(r);
+    }
+    cd.sort((a, b) => (a.r.device < b.r.device ? -1 : a.r.device > b.r.device ? 1 : Date.parse(a.r.at) - Date.parse(b.r.at) || a.part - b.part));
+    let rec = null;
+    for (const c of cd) {
+      if (c.part > 1) { if (rec && rec.device === c.r.device && rec.next === c.part) { rec.text += c.text; rec.next++; } continue; }
+      rec = { row: c.r, device: c.r.device, n: c.n, next: 2, text: c.text };
+      errRows.push(rec);
+    }
+    for (let i = 0; i < errRows.length; i++) if (errRows[i].row) { const o = errRows[i]; errRows[i] = o.next > o.n ? { ...o.row, what: `Crash details: ${o.text}` } : null; }
+    const eg = new Map(), details = [];
+    for (const r of errRows) if (r) {
+      const k = `${r.page}: ${r.what}`, g = eg.get(k) || { n: 0, who: new Set(), last: r.at, v: null, st: [] };
+      const st = fixOf("error", k, r.at, r.os); g.st.push(st);
+      if (/^Crash details: /.test(r.what)) details.push({ r, st });
+      g.n++; g.who.add(r.label || r.device.slice(0, 6)); if (r.at > g.last) g.last = r.at; if (r.ms > (g.v || 0)) g.v = r.ms; eg.set(k, g);
     }
     // Newest first: an error that stopped weeks ago was most likely fixed by an update.
     const el = [...eg.entries()].sort((a, b) => (a[1].last < b[1].last ? 1 : -1)).slice(0, 30);
+    // A crash takes the fix of its phone's own crash details (sent from the same phone when the app opens again,
+    // within 10 minutes), or else a fix for its Where line.
+    // Each details line goes to one crash only: the nearest one in time.
+    const used = new Set();
+    for (const g of cg.values()) g.st = g.list.map((c) => {
+      let d = null, gap = 600e3;
+      for (const x of details) { const t = Math.abs(Date.parse(x.r.at) - Date.parse(c.at)); if (x.r.device === c.device && !used.has(x) && t < gap) { d = x; gap = t; } }
+      if (d) used.add(d);
+      return (d && d.st) || fixOf("crash", crashWhere(c.what), c.at, c.os);
+    });
+    $("crashes").innerHTML = cg.size ? `<tr><th>Where</th><th class="n">Times</th><th>Who</th><th class="n">Last</th><th class="n">Version</th></tr>` + [...cg.entries()].sort((a, b) => (a[1].last < b[1].last ? 1 : -1)).map(([k, g]) => `<tr><td>${k}${fixMark(g.st)}</td><td class="n">${g.n}</td><td>${esc([...g.who].join(", "))}</td><td class="n">${ago(g.last)}</td><td class="n">${g.v || "–"}</td></tr>`).join("")
+      : none(5, "No crashes");
     $("errors").innerHTML = el.length
-      ? `<tr><th>Error</th><th class="n">Times</th><th>Who</th><th class="n">Last</th><th class="n">Version</th></tr>` + el.map(([k, g]) => `<tr><td class="raw">${esc(k)}</td><td class="n">${g.n}</td><td>${esc([...g.who].join(", "))}</td><td class="n">${ago(g.last)}</td><td class="n">${g.v || "–"}</td></tr>`).join("")
+      ? `<tr><th>Error</th><th class="n">Times</th><th>Who</th><th class="n">Last</th><th class="n">Version</th></tr>` + el.map(([k, g]) => `<tr><td class="raw">${esc(k)}${fixMark(g.st)}</td><td class="n">${g.n}</td><td>${esc([...g.who].join(", "))}</td><td class="n">${ago(g.last)}</td><td class="n">${g.v || "–"}</td></tr>`).join("")
       : none(1, "No errors");
     paintTodo();
   }

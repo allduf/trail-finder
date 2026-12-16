@@ -120,9 +120,11 @@ createServer(async (req, res) => {
     res.writeHead(200, { "content-type": TYPES[extname(file)] || "application/octet-stream", "cache-control": "no-store" }).end(data);
   } catch {
     try {
-      const r = await fetch(LIVE + path + (u.search || ""));
-      res.writeHead(r.status, { "content-type": r.headers.get("content-type") || "application/octet-stream" }).end(Buffer.from(await r.arrayBuffer()));
-    } catch { res.writeHead(502).end(); }
+      // The body read whole before the answer starts: read after writeHead, a body cut off on a slow link threw into the
+      // catch below, which wrote a second head and closed the test server (ERR_HTTP_HEADERS_SENT, Signal test 2026-12-11).
+      const r = await fetch(LIVE + path + (u.search || "")), b = Buffer.from(await r.arrayBuffer());
+      res.writeHead(r.status, { "content-type": r.headers.get("content-type") || "application/octet-stream" }).end(b);
+    } catch { if (!res.headersSent) res.writeHead(502); res.end(); }
   }
 }).listen(8080, "127.0.0.1");   // the iPhone simulator and adb reverse both come in on the runner's own loopback
 const dataKept = new Map();
@@ -310,7 +312,7 @@ const closeNative = () => jsq(`(() => { const C = window.Capacitor, T = C && (C.
   console.log(`side by side: ${PLATFORM}, ${LANG}`);
   // A cold simulator can take the first launch away (seen on Android): open the app again until the page answers.
   for (let i = 0; i < 4 && !(await pageUp(i ? 60000 : 120000)); i++) { console.log("  (the app's page didn't answer: opening it again)"); phone.kill(); await sleep(2000); phone.launch(); }
-  // A brand-new phone: the terms, then the welcome (sport, location, notifications), as a new tester sees them.
+  // A brand-new phone: the terms, then the welcome (sports, location), as a new tester sees them.
   // The app was just installed: a brand-new phone, set to the language itself (workflow), no tf:lang yet (any tf: key
   // means "used before" to the welcome).
   await sleep(4000);
@@ -318,17 +320,16 @@ const closeNative = () => jsq(`(() => { const C = window.Capacitor, T = C && (C.
   await step("First open: terms", () => "", 2500);
   await jsq(`(() => { const b = document.querySelector("dialog.tf-terms [data-terms=ok]"); if (b) b.click(); })()`);
   await step("Welcome 1: pick a sport", () => "", 2000);
-  await jsq(`(() => { const b = document.querySelector("dialog.welc [data-sport=mtb]"); if (b) b.click(); })()`);
+  await jsq(`(() => { const b = document.querySelector("dialog.welc [data-sport=mtb]"); if (b) b.click(); const c = document.querySelector("dialog.welc [data-cont]"); if (c) c.click(); })()`);
   await step("Welcome 2: location", () => "", 2000);
   await jsq(`(() => { const b = document.querySelector("dialog.welc [data-next]"); if (b) b.click(); })()`);
-  await step("Welcome 3: what you'll see", () => "", 2000);
-  await jsq(`(() => { const b = document.querySelector("dialog.welc [data-next2]"); if (b) { b.click(); return; } const d = document.querySelector("dialog.welc [data-done]"); if (d) d.click(); })()`);
-  await step("Welcome 4: notifications offer", () => "", 2500);
+  // Two screens since 2026-12-12 (simpler first minutes): the map next, with the first answer card.
+  await step("After the welcome: map and first answer card", () => "", 3000);
   // Start again as alex's devices are (tf-admin: native 3D, native offline copies), with the Today card off (it opens
   // by itself once a day). The welcome's "Turn on notifications" is tapped at the very end (the phone's own prompt
   // can't be answered from the page, and on the iPhone it stays over every later screenshot).
   phone.kill(); await sleep(2000); phone.launch(); await pageUp();
-  await jsq(`(() => { localStorage.setItem("tf-admin", "1"); localStorage.setItem("tf:welcomed", "true"); localStorage.setItem("tf:todayAuto", "false"); localStorage.setItem("tf:lang", ${JSON.stringify(LANG)}); location.reload(); })()`);
+  await jsq(`(() => { localStorage.setItem("tf-admin", "1"); localStorage.setItem("tf:welcomed", "true"); localStorage.setItem("tf:todayAuto", "false"); localStorage.setItem("tf:appUpdateSeen", "99999:" + Date.now()); localStorage.setItem("tf:lang", ${JSON.stringify(LANG)}); location.reload(); })()`);
   await sleep(4000); await pageUp();
   await jsq(`(() => { const b = document.querySelector("dialog.tf-terms [data-terms=ok]"); if (b) b.click(); })()`);
   await closeAll("start");
@@ -341,7 +342,7 @@ const closeNative = () => jsq(`(() => { const C = window.Capacitor, T = C && (C.
   });
   await closeAll("sign-in");
   } else {
-    await jsq(`(() => { localStorage.setItem("tf-admin", "1"); localStorage.setItem("tf:welcomed", "true"); localStorage.setItem("tf:todayAuto", "false"); localStorage.setItem("tf:lang", ${JSON.stringify(LANG)}); location.reload(); })()`);
+    await jsq(`(() => { localStorage.setItem("tf-admin", "1"); localStorage.setItem("tf:welcomed", "true"); localStorage.setItem("tf:todayAuto", "false"); localStorage.setItem("tf:appUpdateSeen", "99999:" + Date.now()); localStorage.setItem("tf:lang", ${JSON.stringify(LANG)}); location.reload(); })()`);
     await sleep(4000); await pageUp();
     await jsq(`(() => { const b = document.querySelector("dialog.tf-terms [data-terms=ok]"); if (b) b.click(); })()`);
     await closeAll("start");
@@ -488,11 +489,11 @@ const closeNative = () => jsq(`(() => { const C = window.Capacitor, T = C && (C.
     await jsq(`(() => { localStorage.removeItem("tf:welcomed"); localStorage.removeItem("tf:notifyVisit"); Object.keys(localStorage).filter((k) => k.startsWith("tf:")).forEach((k) => localStorage.removeItem(k)); location.reload(); })()`);
     await sleep(5000); await pageUp();
     await jsq(`(() => { const b = document.querySelector("dialog.tf-terms [data-terms=ok]"); if (b) b.click(); })()`);
-    await jsq(`(() => { const b = document.querySelector("dialog.welc [data-sport=mtb]"); if (b) b.click(); })()`); await sleep(1500);
+    await jsq(`(() => { const b = document.querySelector("dialog.welc [data-sport=mtb]"); if (b) b.click(); const c = document.querySelector("dialog.welc [data-cont]"); if (c) c.click(); })()`); await sleep(1500);
     await jsq(`(() => { const b = document.querySelector("dialog.welc [data-next]"); if (b) b.click(); })()`); await sleep(1500);
-    await jsq(`(() => { const b = document.querySelector("dialog.welc [data-next2]"); if (b) b.click(); })()`); await sleep(1500);
+    // Notifications left the welcome (2026-12-12): turned on the way a sport's Get notified does (notify.js tfPushAsk).
     await step("Notifications: Turn on (phone's own prompt)", async () => {
-      const r = await jsq(`(() => { const b = document.querySelector("dialog.welc [data-push]"); if (!b) return "no notifications step in the welcome"; b.click(); return ""; })()`, "page didn't answer");
+      const r = await jsq(`(() => { if (!window.tfPushAsk || !window.tfPushAsk.turnOn) return "no notifications on this page"; window.tfPushAsk.turnOn("mtb"); return ""; })()`, "page didn't answer");
       await sleep(3000);
       return r || "";
     }, 1500);

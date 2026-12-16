@@ -1,4 +1,4 @@
-// Photo time slider for the trail finder: "Old vs new photos" in Layers shows two dated satellite photos of the
+// Photo time slider for the trail finder: "Old vs new photos" (each sport page's Plan and tools) shows two dated satellite photos of the
 // same spot, split by a handle you drag across the map. The older photo is on the left, the newer one on the
 // right, so a freshly cut trail shows up as a line that appears when the handle passes over it.
 // The photos are Esri World Imagery Wayback, free and keyless: every release of Esri's photo map since 2014 is
@@ -31,7 +31,6 @@
   font-size: 15px; font-weight: 700; box-shadow: 0 1px 6px rgba(0,0,0,.5); }
 .ps-handle:focus-visible span { outline: 3px solid #2b7de9; }
 .ps-tag { position: absolute; z-index: 590; top: calc(50% - 52px); padding: 3px 8px; border-radius: 6px; background: rgba(0,0,0,.65); color: #fff; font-size: .78rem; font-weight: 700; pointer-events: none; white-space: nowrap; }
-.mapwrap.ps-on .first-tip { display: none; }
 .mapwrap.is3d .ps-bar, .mapwrap.is3d .ps-handle, .mapwrap.is3d .ps-tag { display: none; }
 @media (max-width: 760px) { .ps-bar { left: 12px; right: 12px; transform: none; max-width: none; grid-template-columns: 1fr 1fr auto; bottom: calc(var(--sheet-vis, 0px) + 44px); } }
 `;
@@ -42,9 +41,9 @@
   btn.id = "photoBtn"; btn.type = "button"; btn.setAttribute("aria-pressed", "false");
   btn.title = "Drag between an older and a newer satellite photo of this spot to spot freshly cut trails";
   btn.textContent = "⇆ Old vs new photos";
-  const tools = $("offlineBtn")?.parentElement;
-  if (!tools) return;
-  tools.prepend(btn);
+  // Not in Layers any more (layout plan step 3, alex approved 2026-11-29: Layers holds only what is drawn on the map):
+  // each sport page's Plan and tools has the row (window.tfPhotosRow, [data-ps-open]); the button stays as the switch.
+  document.documentElement.classList.add("tf-ps");
 
   const wrap = map.getContainer().parentElement;
   const bar = document.createElement("div");
@@ -296,11 +295,19 @@
     if (map.getZoom() < 13) map.setZoom(13);   // fresh trails only show up close in
     clip(); lookHere(true);
   }
-  btn.addEventListener("click", () => { setOn(!on); $("layersBtn")?.click(); });
+  btn.addEventListener("click", () => setOn(!on));
+  // From a sport page: the flat map (the 3D view has its own photos), the sheet down so the map shows, then the photos.
+  function open() {
+    if (!releases && !(navigator.connection && navigator.connection.saveData)) loadReleases().catch(() => {});
+    if (window.tfLowerSheet) try { window.tfLowerSheet(); } catch {}
+    const go = () => { if (!on) setOn(true); };
+    if (wrap.classList.contains("is3d") && $("btn3d")) { $("btn3d").click(); setTimeout(go, 400); } else go();
+  }
+  document.addEventListener("click", (e) => { if (e.target.closest && e.target.closest("[data-ps-open]")) open(); });
   // The archive's list of photos, read when Layers opens, so Old vs new photos starts with it (not with Data Saver on).
   $("layersBtn")?.addEventListener("click", () => { if (!releases && !(navigator.connection && navigator.connection.saveData)) loadReleases().catch(() => {}); });
   $("psClose").addEventListener("click", () => setOn(false));
   // The 3D view has its own photos: leave the slider when it opens.
   new MutationObserver(() => { if (on && wrap.classList.contains("is3d")) setOn(false); }).observe(wrap, { attributes: true, attributeFilter: ["class"] });
-  window.tfPhotoSlider = { setOn, get on() { return on; } };
+  window.tfPhotoSlider = { setOn, open, get on() { return on; } };
 })();

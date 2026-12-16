@@ -273,17 +273,28 @@ async function appKeys(kind) {
 function nativeStandIn({ platform, keys }) {
   const tm = (window.__tm = { on: {}, opens: 0, now: null });
   tm.fire = (name, e) => (tm.on[name] || []).forEach((fn) => fn(e));
+  // As the app keeps the trails it's sent (NativeTrailDiff.swift / .java): the whole text, or changes on top of what it has.
+  const kept = { lines: new Map(), dots: new Map() };
+  const keep = (o) => {
+    if (!o.diff) return { lines: o.lines, dots: o.dots };
+    if (o.reset) { kept.lines.clear(); kept.dots.clear(); }
+    for (const k of String(o.gone || "").split(",")) if (k) { kept.lines.delete(+k); kept.dots.delete(+k); }
+    for (const [m, t] of [[kept.lines, o.addLines], [kept.dots, o.addDots]]) for (const row of String(t || "").split("\n")) { const i = row.indexOf("\t"); if (i > 0) m.set(+row.slice(0, i), row.slice(i + 1)); }
+    const fc = (m) => '{"type":"FeatureCollection","features":[' + [...m.keys()].sort((a, b) => a - b).map((k) => m.get(k)).join(",") + "]}";
+    return { lines: fc(kept.lines), dots: fc(kept.dots) };
+  };
   const ok = (v) => Promise.resolve(v);
   const TrailMap = {
     features: () => ok({ keys }),
     open: (o) => {
       tm.opens++;
-      if (!tm.now) tm.now = { base: o.base, lines: o.lines, dots: o.dots, layers: { ...(o.layers || {}) } };
-      else Object.assign(tm.now, { base: o.base, lines: o.lines, dots: o.dots }, { layers: { ...tm.now.layers, ...(o.layers || {}) } });
+      const t = keep(o);
+      if (!tm.now) tm.now = { base: o.base, lines: t.lines, dots: t.dots, layers: { ...(o.layers || {}) } };
+      else Object.assign(tm.now, { base: o.base, lines: t.lines, dots: t.dots }, { layers: { ...tm.now.layers, ...(o.layers || {}) } });
       tm.now.tilt = !!o.threeD && !o.flat;   // the one map opens seen from above (flat), native 3D tipped up
       return ok(o.under && keys.includes("under") ? { under: true } : undefined);
     },
-    update: (o) => { if (tm.now) Object.assign(tm.now, { lines: o.lines, dots: o.dots }); return ok(); },
+    update: (o) => { const t = keep(o); if (tm.now) Object.assign(tm.now, { lines: t.lines, dots: t.dots }); return ok(); },
     layer: (o) => {
       if (tm.now) {
         if (o.key === "base") tm.now.base = o.data;

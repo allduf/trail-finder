@@ -273,7 +273,10 @@ dialog.uh-dlg .uh-none { margin: 6px 0 0; font-size: .8rem; color: var(--muted);
     for (const x of items) {
       const sel = selected === keyOf(x), tap = (e) => { if (planning()) return; L.DomEvent.stopPropagation(e); openBox(x); };   // planning a tour: a point there
       if (x.kind === "list") {   // a resort with its uphill status on its own page: a dot at the resort
-        const dot = L.circleMarker(flip(x.g.coordinates), { renderer: lineR, radius: sel ? 11 : 9, color: sel ? "#ffe14d" : "#fff", weight: 3, fillColor: C[x.s] || "#868e96", fillOpacity: 1 });
+        // (the app's pin, as every tappable point: alex 2026-12-12 "change it everywhere"; a plain dot only on old cached line-icons.js)
+        const ll = flip(x.g.coordinates), c = C[x.s] || "#868e96";
+        const dot = window.tfPinDot ? window.tfPinDot(ll, { renderer: lineR, icon: "boot", c, side: sel ? 32 : 28, on: sel, title: label(x), tfSub: "Uphill routes" })
+          : L.circleMarker(ll, { renderer: lineR, radius: sel ? 11 : 9, color: sel ? "#ffe14d" : "#fff", weight: 3, fillColor: c, fillOpacity: 1 });
         dot.bindTooltip(esc(label(x)), { sticky: true });
         dot.on("click", tap);
         layer.addLayer(dot);
@@ -296,7 +299,7 @@ dialog.uh-dlg .uh-none { margin: 6px 0 0; font-size: .8rem; color: var(--muted);
       // what is permanently close should we fill it with red?"): closed today = bright red, dashed edge; permanently
       // closed = dark red, solid edge, a stronger fill.
       const pg = L.polygon(polys(x.g), { renderer: areaR, color: sel ? "#ffe14d" : c, weight: sel ? 3 : 2.5, opacity: 0.95, dashArray: perm ? null : "6 4",
-        fillColor: c, fillOpacity: perm ? 0.42 : 0.3, fill3d: true });
+        fillColor: c, fillOpacity: perm ? 0.42 : 0.3, fill3d: true, closure: true });
       pg.bindTooltip(esc(label(x)), { sticky: true });
       pg.on("click", tap);
       layer.addLayer(pg);
@@ -304,7 +307,7 @@ dialog.uh-dlg .uh-none { margin: 6px 0 0; font-size: .8rem; color: var(--muted);
       // close area"). Both ways, never one-way diagonal stripes: those mean an avalanche problem aspect in Skiing. Drawn as
       // plain lines, so web 3D and native 3D copy them as they are.
       if (perm) for (const seg of x._hatch || (x._hatch = hatch(polys(x.g), HATCH_M)))
-        layer.addLayer(L.polyline(seg, { renderer: areaR, color: c, weight: 1.6, opacity: 0.85, interactive: false }));
+        layer.addLayer(L.polyline(seg, { renderer: areaR, color: c, weight: 1.6, opacity: 0.85, interactive: false, closure: true }));   // (moves with its area: area-order.js)
     }
   }
   // Crosshatch inside an area: lines every m metres at +45° and -45°, cut to the area (holes left out). polysLL: Leaflet

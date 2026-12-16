@@ -52,7 +52,9 @@ final class CheckInAlarm {
     func fix(_ l: CLLocation) {
         guard mins > 0, l.horizontalAccuracy >= 0, l.horizontalAccuracy < 100 else { return }
         guard let s = spot else { spot = l; return }
-        if l.distance(from: s) <= CheckInAlarm.moveM { return }
+        // A move counts only past both fixes' own error: two fixes 90 m apart, each up to 60 m off, could be the
+        // rider lying still, and that drift kept the alarm from ever ringing (ADV bug hunt R13, 2026-12-11).
+        if l.distance(from: s) <= max(CheckInAlarm.moveM, l.horizontalAccuracy + s.horizontalAccuracy) { return }
         spot = l
         movedAt = Date()
         quiet()
@@ -60,27 +62,53 @@ final class CheckInAlarm {
 
     private func tick() {
         guard mins > 0 else { return }
-        if ringing { AudioServicesPlaySystemSound(kSystemSoundID_Vibrate); return }
+        if ringing {
+            AudioServicesPlaySystemSound(kSystemSoundID_Vibrate)
+            // The tone stopped or never started (a call, Siri, the spoken directions ending): start it again; while
+            // it can't play, the lock screen notification comes again with its sound every 10 s.
+            if player?.isPlaying != true, !startTone(), Date().timeIntervalSince1970 * 1000 - noteAt >= 10000 { note() }
+            return
+        }
         if Date().timeIntervalSince(movedAt) >= mins * 60 { ring() }
     }
 
     private func ring() {
         ringing = true
         rangAt = Date().timeIntervalSince1970 * 1000
-        let session = AVAudioSession.sharedInstance()
-        try? session.setCategory(.playback, mode: .default, options: [])
-        try? session.setActive(true)
-        player = try? AVAudioPlayer(data: CheckInAlarm.tone)
-        player?.numberOfLoops = -1
-        player?.volume = 1
-        player?.play()
+        // Mixable (ducks other sound): iOS refuses to start a non-mixable session from the background, and the
+        // alarm almost always starts with the phone locked, so with options [] the tone likely never played there
+        // (ADV bug hunt R2, 2026-12-11). The spoken directions use the same kind of session.
+        _ = startTone()
         AudioServicesPlaySystemSound(kSystemSoundID_Vibrate)
-        // The words on the lock screen (shown only if the rider allowed notifications; the tone doesn't need them).
+        note()
+        onChange?(true)
+    }
+
+    private func startTone() -> Bool {
+        let session = AVAudioSession.sharedInstance()
+        try? session.setCategory(.playback, mode: .default, options: [.duckOthers])
+        try? session.setActive(true)
+        if player == nil {
+            player = try? AVAudioPlayer(data: CheckInAlarm.tone)
+            player?.numberOfLoops = -1
+            player?.volume = 1
+        }
+        return player?.play() == true
+    }
+
+    private var noteAt: Double = 0
+    // The words on the lock screen (shown only if the rider allowed notifications), with the phone's notification
+    // sound as a second way to be heard if the tone could not start.
+    private func note() {
+        noteAt = Date().timeIntervalSince1970 * 1000
         let c = UNMutableNotificationContent()
         c.title = title
         c.body = body
-        UNUserNotificationCenter.current().add(UNNotificationRequest(identifier: CheckInAlarm.noteId, content: c, trigger: nil))
-        onChange?(true)
+        c.sound = .default
+        UNUserNotificationCenter.current().add(UNNotificationRequest(identifier: CheckInAlarm.noteId, content: c, trigger: nil)) { _ in
+            // Answered while it was being added: take it off again, so no stale "Are you OK?" stays on the lock screen.
+            DispatchQueue.main.async { if !self.ringing { UNUserNotificationCenter.current().removeDeliveredNotifications(withIdentifiers: [CheckInAlarm.noteId]) } }
+        }
     }
 
     private func quiet() {
@@ -89,6 +117,7 @@ final class CheckInAlarm {
         player?.stop()
         player = nil
         try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
+        UNUserNotificationCenter.current().removePendingNotificationRequests(withIdentifiers: [CheckInAlarm.noteId])
         UNUserNotificationCenter.current().removeDeliveredNotifications(withIdentifiers: [CheckInAlarm.noteId])
         onChange?(false)
     }

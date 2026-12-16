@@ -120,7 +120,7 @@ dialog.rt-dlg .rt-reasons input { width: 18px; height: 18px; margin: 0; }
 .rt-bar .rt-btns button { font: inherit; font-weight: 700; min-height: 44px; padding: 8px 12px; border-radius: 11px; border: 1px solid var(--line); background: var(--chip); color: var(--fg); cursor: pointer; flex: 1 1 0; }
 .rt-bar .rt-btns button.go { background: ${EDGE}; color: #14211a; border-color: transparent; flex: 1.4 1 0; }
 .rt-bar .rt-btns button:disabled { opacity: .5; cursor: default; }
-.app.rt-drawing .map-actions, .app.rt-drawing .first-tip, body.rt-drawing .leaflet-tooltip { display: none !important; }
+.app.rt-drawing .map-actions, body.rt-drawing .leaflet-tooltip { display: none !important; }
 .leaflet-riderTrails-pane path:focus { outline: none; }
 .app.rt-drawing #map, .app.rt-drawing #map .leaflet-interactive { cursor: crosshair !important; }
 body.rt-drawing:has(.app:not(.fullmap)) .rt-bar { left: 396px; }
@@ -197,7 +197,8 @@ body.rt-drawing:has(.app:not(.fullmap)) .rt-bar { left: 396px; }
       const hit = L.polyline(t.line, { renderer, pane: "riderTrails", color: "#000", weight: 22, opacity: 0.001 }).addTo(layer);
       const tip = `➕ ${esc(t.name)} · ${fmtM(t.length_m)} · added by a rider`;
       [line, hit].forEach((l) => { l.bindTooltip(tip, { sticky: true, direction: "top", offset: [0, -8] }); l.on("click", (e) => { L.DomEvent.stop(e); openTrail(t, e.latlng); }); });
-      L.marker(middle(t.line), { pane: "riderTrails", icon: L.divIcon({ className: "", html: `<div class="rt-badge" aria-hidden="true">+</div>`, iconSize: [22, 22], iconAnchor: [11, 11] }) })
+      // The app's pin, 28 px (MTB bug hunt M7: a 22 px badge, never spread from the pins beside it).
+      L.marker(middle(t.line), { pane: "riderTrails", title: t.name, icon: L.divIcon({ className: "", html: window.tfPin ? window.tfPin("plus", { c: EDGE, fg: "#14211a", size: "sm", cls: "rt-pin" }) : `<div class="rt-badge" aria-hidden="true">+</div>`, iconSize: [28, 28], iconAnchor: [14, 14] }) })
         .on("click", (e) => { L.DomEvent.stop(e); openTrail(t); }).addTo(layer);
       lines.set(t.id, line);
     });

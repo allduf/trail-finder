@@ -13,8 +13,11 @@ final class TileRewriter: NSObject, MLNOfflineStorageDelegate {
         shared.lock.lock()
         shared.hosts[host] = rewrite
         shared.lock.unlock()
-        if Thread.isMainThread { MLNOfflineStorage.shared.delegate = shared }
-        else { DispatchQueue.main.async { MLNOfflineStorage.shared.delegate = shared } }
+        // GroundTiles' session answers EmptyTile's address (a rewritten "no picture here") on the phone: in place before
+        // any rewrite can hand that address out (MapLibre reads the delegate on its download threads).
+        GroundTiles.shared.start()
+        if Thread.isMainThread { MapMemory.store.delegate = shared }
+        else { DispatchQueue.main.async { MapMemory.store.delegate = shared } }
     }
 
     func offlineStorage(_ storage: MLNOfflineStorage, urlForResourceOf kind: MLNResourceKind, with url: URL) -> URL {

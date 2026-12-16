@@ -72,7 +72,7 @@
     const end = r.end || (r.points.length ? r.points[r.points.length - 1][3] : Date.now());
     const ride = { id: "ride-" + r.start, start: r.start, end, points: r.points, stats: STATS.statsOf(r.points, r.start, end, r.breaks), saved: Date.now() };
     if (r.breaks && r.breaks.length) ride.breaks = r.breaks;
-    if (r.sport in NOUN) ride.sport = r.sport;
+    if (r.sport in NOUN || r.sport === "mtb") ride.sport = r.sport;   // MTB too: never read as a ski tour (bug hunt H3)
     ride.title = rideTitle(r.start, ride.sport);
     ride.description = "";
     ride.photoCount = 0;
@@ -280,7 +280,7 @@
   const css = document.createElement("style");
   css.textContent = `
 .app.riding { grid-template-columns: 1fr !important; grid-template-rows: 1fr !important; }
-.app.riding .panel, .app.riding .tabbar, .app.riding .map-actions, .app.riding #locate, .app.riding #fullBtn, .app.riding #navRideBtn, .app.riding .first-tip { display: none !important; }
+.app.riding .panel, .app.riding .tabbar, .app.riding .map-actions, .app.riding #locate, .app.riding #fullBtn, .app.riding #navRideBtn { display: none !important; }
 .app.riding .mapwrap { grid-column: 1; grid-row: 1; }
 .nav-strip { position: fixed; z-index: 1200; left: 8px; right: 8px; bottom: calc(8px + env(safe-area-inset-bottom, 0px)); max-width: 560px; margin: 0 auto; background: var(--panel, #fff); color: var(--fg, #14211a); border-radius: 18px; box-shadow: 0 6px 24px rgba(0,0,0,.28); padding: 12px 14px; font-size: 1rem; }
 .nav-strip[hidden] { display: none; }
@@ -1355,7 +1355,7 @@ body.nav-night:not(.base-adv) .leaflet-tile-pane { filter: invert(1) hue-rotate(
     }
     rec = cur && !cur.end ? cur : { id: "current", start: Date.now(), points: [], from: "ride" };
     if (drive && !rec.points.length) rec.drive = true;   // directions to a place: End just ends it, nothing to save
-    if (!rec.points.length) { const b = document.body.classList; const sp = b.contains("sport-ski") ? "ski" : b.contains("sport-hunt") ? "hunt" : b.contains("sport-fish") ? "fish" : b.contains("sport-moto") ? "moto" : b.contains("sport-hike") ? "hike" : ""; if (sp) rec.sport = sp; }   // a ski tour, a hunt (My hunts), a day fishing or a moto ride
+    if (!rec.points.length) { const b = document.body.classList; const sp = b.contains("sport-ski") ? "ski" : b.contains("sport-hunt") ? "hunt" : b.contains("sport-fish") ? "fish" : b.contains("sport-moto") ? "moto" : b.contains("sport-hike") ? "hike" : "mtb"; rec.sport = sp; }   // a ski tour, a hunt (My hunts), a day fishing or a moto ride
     rec.from = "ride";             // ride.html's Keep riding sends it back here
     resumeBox.hidden = true;
     drawTrack();

@@ -15,7 +15,7 @@
     // What each sport saves (alex 2026-10-30: trips, spots and pins on the account in every sport). Pins and tracks have
     // their own tables (ski-points.js, ride.html); these are the lists kept in localStorage. listGone comes first: the
     // lists' merges read it.
-    "listGone", "skiTrips", "skiTours", "tripPack", "skiWatch", "avyAlert", "fishAlert", "huntAlarms", "motoRoutes", "motoBikes", "motoBike", "hikeSaved", "hikePlans", "hikeTrips", "hikePack", "fishingTrips", "fishingPack", "huntTrips", "huntPack", "motoTrips", "motoPack", "bikeTrips", "bikePack", "seasonGoals", "riddenFirst"];
+    "listGone", "skiTrips", "skiTours", "tripPack", "skiWatch", "avyAlert", "fishAlert", "huntAlarms", "motoRoutes", "motoBikes", "motoBike", "hikeSaved", "hikePlans", "hikeTrips", "hikePack", "fishingTrips", "fishingPack", "huntTrips", "huntPack", "motoTrips", "motoPack", "bikeTrips", "bikePack", "seasonGoals", "riddenFirst", "stravaGone"];
   const STAMP = "tf:settingsAt";   // when this device last changed a setting (ms)
 
   const api = window.tfAccount = { enabled: !!(SUPABASE_URL && SUPABASE_ANON_KEY), url: SUPABASE_URL, key: SUPABASE_ANON_KEY, client: null, user: null, ready: null };
@@ -803,6 +803,12 @@ dialog.acct .acct-out-row { justify-content: space-between; align-items: center;
       if (!x || !y) return a || b || null;
       return x.date > y.date || (x.date === y.date && x.n >= y.n) ? a : b;
     },
+    // Strava activities deleted from My rides on any device (ride.html, strava.js): every device's, never only the newest
+    // list (MTB bug hunt 2026-12-15, H5).
+    stravaGone: (a, b) => {
+      const all = [...new Set([...jparse(a, []), ...jparse(b, [])].map(String))].slice(0, 2000);
+      return all.length ? JSON.stringify(all) : null;
+    },
     planGone: (a, b) => {
       const all = {};
       [...jparse(a, []), ...jparse(b, [])].forEach((g) => { if (g && g.id && !(all[g.id] >= g.at)) all[g.id] = g.at || 0; });
@@ -859,7 +865,10 @@ dialog.acct .acct-out-row { justify-content: space-between; align-items: center;
     notifyNew: [on, "your alerts"],
     avyAlert: [on, "your alerts"],
     fishAlert: [on, "your alerts"],
-    huntAlarms: [(v) => { const x = jparse(v, null); return x && x.on ? Object.values(x.on).filter(Boolean).length : 0; }, "your alerts"],
+    // Third: "nothing the person saved changed". The alarms' place now follows the picked spot (hunting.js keepAlarmPlace),
+    // which is not a save: tapping a spot within 4 s of any Save button put "Keep your alerts" over the map's buttons.
+    huntAlarms: [(v) => { const x = jparse(v, null); return x && x.on ? Object.values(x.on).filter(Boolean).length : 0; }, "your alerts",
+      (a, b) => { const on = (v) => { const o = (jparse(v, null) || {}).on || {}; return Object.keys(o).filter((k) => o[k]).sort().join(); }; return on(a) === on(b); }],
   };
   const NUDGE_KEY = "tf:signNudge", DAY = 864e5;
   // Only right after a tap on a Save button (alex 2026-11-11: "i want it to pop just if a user that is not already
@@ -876,7 +885,8 @@ dialog.acct .acct-out-row { justify-content: space-between; align-items: center;
     let what = "";
     for (const k in NUDGE) {
       if (cur[k] === prev[k]) continue;
-      const [count, name] = NUDGE[k];
+      const [count, name, same] = NUDGE[k];
+      try { if (same && same(prev[k], cur[k])) continue; } catch {}
       try { if (count(cur[k]) >= count(prev[k])) { what = name; break; } } catch {}   // added or saved again (a trip saved offline)
     }
     if (!what) return;

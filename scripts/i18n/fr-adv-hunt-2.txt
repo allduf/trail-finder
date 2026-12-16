@@ -1,0 +1,227 @@
+Slick ||| Glissant
+Dirt today ||| Terre aujourd'hui
+No rain in 3 days ||| Pas de pluie depuis 3 jours
+No riding off public roads ||| Aucune conduite hors des routes publiques
+Park roads and marked trails only ||| Routes du parc et sentiers balisés seulement
+Gate, fee or pass ||| Barrière, frais ou laissez-passer
+Public land ||| Terres publiques
+National park: ride only the public roads. No off-road riding, and park passes apply. ||| Parc national : roulez seulement sur les routes publiques. Aucune conduite hors route, et les laissez-passer du parc s'appliquent.
+Quebec national park (Sépaq): park roads only, with a day pass. ||| Parc national du Québec (Sépaq) : routes du parc seulement, avec un droit d'accès quotidien.
+Alberta wilderness area: no motor vehicles at all. ||| Aire de nature sauvage de l'Alberta : aucun véhicule à moteur.
+Military land: closed to the public. ||| Terrain militaire : fermé au public.
+Closed to motor vehicles (BC Motor Vehicle Prohibition Regulation): check the season and the vehicles it covers. ||| Fermé aux véhicules à moteur (règlement de la C.-B. sur l'interdiction des véhicules à moteur) : vérifiez la saison et les véhicules visés.
+Provincial park: stay on park roads; off-highway riding only where the park marks a trail for it. ||| Parc provincial : restez sur les routes du parc; conduite hors route seulement là où le parc balise un sentier pour ça.
+Protected area: roads and marked trails only. ||| Aire protégée : routes et sentiers balisés seulement.
+Conservancy: roads and marked trails only. ||| Aire de conservation : routes et sentiers balisés seulement.
+Recreation area: roads and marked trails only. ||| Aire récréative : routes et sentiers balisés seulement.
+Alberta provincial recreation area: roads and designated trails only. ||| Aire récréative provinciale de l'Alberta : routes et sentiers désignés seulement.
+Alberta wildland park: off-highway vehicles only on designated trails. ||| Parc sauvage de l'Alberta : véhicules hors route seulement sur les sentiers désignés.
+Alberta natural area: no off-highway vehicles off the roads. ||| Aire naturelle de l'Alberta : aucun véhicule hors route en dehors des routes.
+National wildlife area: roads open to the public only. ||| Réserve nationale de faune : routes ouvertes au public seulement.
+Migratory bird sanctuary: public roads only. ||| Refuge d'oiseaux migrateurs : routes publiques seulement.
+Wildlife refuge: public roads only. ||| Refuge faunique : routes publiques seulement.
+Ontario conservation reserve: roads and trails open to vehicles only. ||| Réserve de conservation de l'Ontario : routes et sentiers ouverts aux véhicules seulement.
+Conservation area: the authority's roads only. ||| Aire de conservation : routes de l'office de conservation seulement.
+Crown game preserve: public roads only. ||| Réserve de chasse de la Couronne : routes publiques seulement.
+ZEC: register at the entry station and pay the day fee for the roads. ||| Zec : inscrivez-vous au poste d'accueil et payez le droit d'accès quotidien pour les routes.
+Quebec wildlife reserve (Sépaq): access fee at the gate, roads only. ||| Réserve faunique du Québec (Sépaq) : droit d'accès à la barrière, routes seulement.
+Outfitter's territory: the roads may be gated, ask the outfitter. ||| Territoire de pourvoirie : les routes peuvent avoir une barrière, demandez à la pourvoirie.
+First Nation reserve: ride through only on public roads unless you have permission. ||| Réserve des Premières Nations : traversez seulement par les routes publiques, sauf si vous avez la permission.
+Metis settlement: ask the settlement before riding its roads. ||| Établissement métis : demandez à l'établissement avant de rouler sur ses routes.
+Grazing land: ask the leaseholder. ||| Terre de pâturage : demandez au locataire.
+Provincial pasture: ask the pasture manager. ||| Pâturage provincial : demandez au gestionnaire du pâturage.
+Wilderness area or biodiversity reserve: vehicles only on open roads. ||| Aire de nature sauvage ou réserve de biodiversité : véhicules seulement sur les routes ouvertes.
+Alberta Public Land Use Zones ||| Public Land Use Zones de l'Alberta
+Ontario off-road vehicle rules ||| Règles des véhicules hors route de l'Ontario
+Basic campsite ||| Camping rudimentaire
+Moto shop ||| Boutique de moto
+repairs ||| réparations
+BC rec site ||| Site récréatif de la C.-B.
+Rec site ||| Site récréatif
+Ferry ||| Traversier
+Booking required ||| Réservation obligatoire
+Can book ||| Réservation possible
+Flush toilets ||| Toilettes à chasse d'eau
+Pit toilets ||| Toilettes sèches
+No toilets ||| Pas de toilettes
+Power ||| Électricité
+Fire pits ||| Foyers
+No fires ||| Pas de feux
+No tents ||| Pas de tentes
+Diesel ||| Diésel
+Premium ||| Super
+Regular ||| Ordinaire
+Self serve ||| Libre-service
+No cash ||| Pas d'argent comptant
+Repairs ||| Réparations
+Sales ||| Ventes
+BC rec site page ||| Page du site récréatif de la C.-B.
+fees, access, closures ||| frais, accès, fermetures
+Brand ||| Bannière
+Run by ||| Exploité par
+Open 24 hours ||| Ouvert 24 heures
+Max stay ||| Séjour maximal
+Phone ||| Téléphone
+No more details mapped for it. ||| Aucun autre détail cartographié.
+Unnamed gravel road ||| Chemin de gravier sans nom
+Looking up its details… ||| Recherche de ses détails…
+Looking up this road's details… ||| Recherche des détails de cette route…
+Checking where you can ride… ||| Vérification des endroits où vous pouvez rouler…
+Add to my route ||| Ajouter à mon trajet
+OpenStreetMap has no surface details for it. ||| OpenStreetMap n'a aucun détail de surface pour cette route.
+Grade from the map's road type only (no details for this road). ||| Cote d'après le type de route de la carte seulement (aucun détail pour cette route).
+See it on OpenStreetMap ||| La voir sur OpenStreetMap
+retired ||| retiré
+Likely no cell signal ||| Probablement pas de réseau cellulaire
+on the roads here (ISED's coverage data). ||| sur les routes ici (données de couverture d'ISDE).
+Gas stations are loading… ||| Les stations-service se chargent…
+Gas stations are still loading. ||| Les stations-service se chargent encore.
+Zoom in to load the gas stations. ||| Zoomez pour charger les stations-service.
+Loading gas, camping and shops from OpenStreetMap… ||| Chargement de l'essence, du camping et des boutiques d'OpenStreetMap…
+Couldn't reach OpenStreetMap for gas and camping: move the map to try again. ||| Impossible de joindre OpenStreetMap pour l'essence et le camping : déplacez la carte pour réessayer.
+Zoom in to see gas stations, camping and shops. ||| Zoomez pour voir les stations-service, le camping et les boutiques.
+Zoom in to see the forest roads. ||| Zoomez pour voir les chemins forestiers.
+Zoom in to see the dirt roads. ||| Zoomez pour voir les chemins de terre.
+Crown land: public ||| Terres de la Couronne : publiques
+Crown lease (SK farm land) ||| Bail de la Couronne (terre agricole de la Sask.)
+Dirt in the colours above ||| Terre dans les couleurs ci-dessus
+Ask isn't loaded yet: try again in a moment. ||| Demander n'est pas encore chargé : réessayez dans un instant.
+No signal, and a point is outside your saved offline maps. Save the area in Offline maps (with Adventure moto on) before you ride out of signal, then plan inside it. ||| Pas de réseau, et un point est hors de vos cartes hors ligne enregistrées. Enregistrez la zone dans Cartes hors ligne (avec Moto d'aventure activé) avant de rouler hors réseau, puis planifiez à l'intérieur.
+No signal: too much saved map around these points to plan in one go. Plan it in shorter pieces. ||| Pas de réseau : trop de carte enregistrée autour de ces points pour planifier d'un coup. Planifiez-le en morceaux plus courts.
+No signal, and the saved map tiles here couldn't be read. Save the area again in Offline maps when you have signal. ||| Pas de réseau, et les tuiles de carte enregistrées ici n'ont pas pu être lues. Enregistrez la zone de nouveau dans Cartes hors ligne quand vous aurez du réseau.
+No signal: no road joins those points in your saved maps for this style and bike. Try another style or move a point. ||| Pas de réseau : aucune route ne relie ces points dans vos cartes enregistrées pour ce style et cette moto. Essayez un autre style ou déplacez un point.
+No road found between those points for this style: move a point onto a road, or try another style. ||| Aucune route trouvée entre ces points pour ce style : déplacez un point sur une route, ou essayez un autre style.
+The route server didn't answer. Check your signal and try again. ||| Le serveur d'itinéraires n'a pas répondu. Vérifiez votre réseau et réessayez.
+A forest road ||| Un chemin forestier
+impassable (washed out, deactivated or abandoned) ||| impraticable (emporté, désaffecté ou abandonné)
+Barrier across the road ||| Barrière en travers de la route
+Bridge out ||| Pont hors service
+Closed to motor vehicles ||| Fermé aux véhicules à moteur
+Ecological reserve: no motor vehicles ||| Réserve écologique : aucun véhicule à moteur
+Wilderness area: no motor vehicles ||| Aire de nature sauvage : aucun véhicule à moteur
+Military land: closed ||| Terrain militaire : fermé
+Usual traffic for the day and hour: there's no free live traffic feed in Canada. ||| Circulation habituelle pour le jour et l'heure : il n'existe pas de flux de circulation en direct gratuit au Canada.
+Closed on this route ||| Fermé sur ce parcours
+Checking closures, gates and forest road status along it… ||| Vérification des fermetures, des barrières et de l'état des chemins forestiers le long du parcours…
+Couldn't check the closures on this route. Check the province's road reports before you go. ||| Impossible de vérifier les fermetures sur ce parcours. Consultez l'état des routes de la province avant de partir.
+Changed since you planned it ||| Modifié depuis la planification
+One of your points is right there: move it to go around. ||| Un de vos points est juste là : déplacez-le pour contourner.
+No way around it was found for this style. ||| Aucun contournement n'a été trouvé pour ce style.
+No closures, locked gates, washouts, bad forest roads or fire closures mapped on this route. ||| Aucune fermeture, barrière verrouillée, route emportée, chemin forestier en mauvais état ou fermeture pour feux cartographié sur ce parcours.
+No other closures, locked gates, washouts, bad forest roads or fire closures mapped on this route. ||| Aucune autre fermeture, barrière verrouillée, route emportée, chemin forestier en mauvais état ou fermeture pour feux cartographié sur ce parcours.
+Stop going around them ||| Ne plus les contourner
+Tap where you want to go, or type it above. Points can be dragged; tap one to remove it. ||| Touchez où vous voulez aller, ou écrivez-le ci-dessus. Les points peuvent être glissés; touchez-en un pour le retirer.
+Reading the surfaces… ||| Lecture des surfaces…
+Planned with no signal, from the roads in your saved offline maps. Closures and road reports from today weren't checked: plan again when you have signal. ||| Planifié sans réseau, à partir des routes de vos cartes hors ligne enregistrées. Les fermetures et les signalements de route d'aujourd'hui n'ont pas été vérifiés : planifiez de nouveau quand vous aurez du réseau.
+Offline maps aren't available in this browser. ||| Les cartes hors ligne ne sont pas offertes dans ce navigateur.
+This route is too long to save in one go: save it in two halves (plan each half). ||| Ce trajet est trop long pour être enregistré d'un coup : enregistrez-le en deux moitiés (planifiez chaque moitié).
+My adventure route ||| Mon trajet d'aventure
+your route ||| votre trajet
+Gravel road ||| Chemin de gravier
+gas ||| essence
+on the route ||| sur le trajet
+Low fuel ||| Niveau d'essence bas
+It takes a ferry ||| Il faut prendre un traversier
+It takes a ferry. ||| Il faut prendre un traversier.
+Check the sailings and if bikes need a booking. ||| Vérifiez les départs et si les motos doivent réserver.
+BC Ferries (coast) ||| BC Ferries (côte)
+BC inland ferries ||| Traversiers intérieurs de la C.-B.
+Ontario ferries ||| Traversiers de l'Ontario
+Northumberland and Bay ferries ||| Traversiers Northumberland et Bay
+NL ferry services ||| Traversiers de T.-N.-L.
+511 Yukon (ferry) ||| 511 Yukon (traversier)
+Drive NWT (ferry status) ||| Drive NWT (état des traversiers)
+Copied your location: paste it in a message. ||| Votre position est copiée : collez-la dans un message.
+Keep Trail Finder open on the screen: phones pause web apps when they lock. ||| Gardez Trail Finder ouvert à l'écran : les téléphones mettent les applis web en pause quand ils se verrouillent.
+Gas ||| Essence
+loop ||| boucle
+grade ||| cote
+longest no gas ||| plus long sans essence
+Best months ||| Meilleurs mois
+Highlights ||| Points forts
+Hardest part ||| Passage le plus difficile
+Water crossings ||| Traversées de cours d'eau
+None known. ||| Aucune connue.
+None. ||| Aucun.
+Permits and passes ||| Permis et laissez-passer
+Road notes ||| Notes sur la route
+Trip reports and guides ||| Récits de voyage et guides
+Plan it for my bike ||| Le planifier pour ma moto
+All routes ||| Tous les itinéraires
+Type where you want to go ||| Écrivez où vous voulez aller
+The 3D map isn't available here. ||| La carte 3D n'est pas offerte ici.
+The route list isn't here yet: it comes with the next update. ||| La liste des itinéraires n'est pas encore ici : elle arrive avec la prochaine mise à jour.
+Knobby tires ||| Pneus à crampons
+50/50 tires ||| Pneus 50/50
+Street tires ||| Pneus de route
+Add stop ||| Ajouter un arrêt
+Swap ||| Inverser
+Drive ||| Auto
+Walk ||| À pied
+Other maps ||| Autres cartes
+your destination ||| votre destination
+from your saved offline maps ||| d'après vos cartes hors ligne enregistrées
+My moto trip ||| Mon voyage moto
+Moto trip ||| Voyage moto
+No tank size or fuel use: tap Change. ||| Aucune taille de réservoir ni consommation : touchez Changer.
+Riding with friends? Add their names in Your group (above) and each gets a bike here. ||| Vous roulez avec des amis? Ajoutez leurs noms dans Votre groupe (plus haut) et chacun aura une moto ici.
+Shortest range in the group ||| Plus courte autonomie du groupe
+Like: Ténéré 700 ||| Par exemple : Ténéré 700
+Add the tank and fuel use, or the range you get. ||| Ajoutez le réservoir et la consommation, ou votre autonomie.
+Gas stations as mapped on OpenStreetMap, within 1.5 km of the route: a station can be closed, seasonal, card-only or out of fuel. Ranges and litres are estimates. ||| Stations-service telles que cartographiées dans OpenStreetMap, à moins de 1,5 km de l'itinéraire : une station peut être fermée, saisonnière, n'accepter que la carte ou être à court d'essence. Les autonomies et les litres sont des estimations.
+Red: a stretch longer than that bike's range with 20% of the tank left. Gas stations as mapped on OpenStreetMap, within 1.5 km of the route: a station can be closed, seasonal, card-only or out of fuel. Ranges and litres are estimates. ||| En rouge : un tronçon plus long que l'autonomie de cette moto avec 20 % du réservoir restant. Stations-service telles que cartographiées dans OpenStreetMap, à moins de 1,5 km de l'itinéraire : une station peut être fermée, saisonnière, n'accepter que la carte ou être à court d'essence. Les autonomies et les litres sont des estimations.
+none mapped ||| aucun cartographié
+From before your last change to the routes ||| D'avant votre dernière modification des itinéraires
+campground ||| terrain de camping
+hotel ||| hôtel
+guest house ||| gîte
+hostel ||| auberge de jeunesse
+cabin ||| chalet
+place ||| endroit
+Sharing your location ||| Partage de votre position
+Send this link to the people who should see you ||| Envoyez ce lien aux personnes qui devraient vous voir
+Send the link ||| Envoyer le lien
+It keeps sending with the phone locked. ||| Elle continue d'envoyer avec le téléphone verrouillé.
+Nobody else is sharing in this group right now. ||| Personne d'autre ne partage dans ce groupe en ce moment.
+Nobody else is sharing in these groups right now. ||| Personne d'autre ne partage dans ces groupes en ce moment.
+2 hours ||| 2 heures
+4 hours ||| 4 heures
+8 hours ||| 8 heures
+12 hours ||| 12 heures
+All day (24 h) ||| Toute la journée (24 h)
+Share mine with them too ||| Partager la mienne avec eux aussi
+Start my own share ||| Lancer mon propre partage
+Stop showing friends' locations ||| Ne plus afficher la position des amis
+This browser can't share its location. ||| Ce navigateur ne peut pas partager sa position.
+Link copied ||| Lien copié
+Stopped sharing your location ||| Partage de votre position arrêté
+Too many people sharing right now, try again later. ||| Trop de personnes partagent en ce moment, réessayez plus tard.
+This share belongs to another phone. ||| Ce partage appartient à un autre téléphone.
+Location is turned off for Trail Finder, so nothing is sent. ||| La localisation est désactivée pour Trail Finder, alors rien n'est envoyé.
+No signal: it sends again as soon as there is. ||| Pas de réseau : l'envoi reprend dès qu'il y en a.
+Someone ||| Quelqu'un
+A rider shared a meeting spot ||| Un motocycliste a partagé un point de rencontre
+My live location ||| Ma position en direct
+Showing their live location ||| Affichage de sa position en direct
+Gas and camping near Lillooet ||| Essence et camping près de Lillooet
+Open this spot: gas, camping, riding access ||| Ouvrir cet endroit : essence, camping, accès pour rouler
+Your start ||| Votre départ
+Reading your ride… ||| Lecture de votre balade…
+Say where you start, like “from Squamish”, or turn on your location (◎ on the map) and say “from here”. ||| Dites d'où vous partez, comme « from Squamish », ou activez votre position (◎ sur la carte) et dites « from here ».
+Paved back roads ||| Petites routes asphaltées
+What's there ||| Ce qu'il y a
+Grade 1 is paved, 5 is the roughest. Tap one for its gas stops, camps and Plan it for my bike. ||| La cote 1 est asphaltée, la 5 est la plus rude. Touchez-en un pour ses arrêts d'essence, ses campings et Le planifier pour ma moto.
+Grade 1 is paved, 5 is the roughest. Tap one for its gas stops, camps and Plan it for my bike, and + Add to moto trip. ||| La cote 1 est asphaltée, la 5 est la plus rude. Touchez-en un pour ses arrêts d'essence, ses campings et Le planifier pour ma moto, et + Ajouter au voyage moto.
+Near the end of each day's route (the routes in order are the days). Or tap a campsite on the map, then ||| Près de la fin de l'itinéraire de chaque jour (les itinéraires, dans l'ordre, sont les jours). Ou touchez un camping sur la carte, puis
+Add your routes above for places near the end of each day. Or tap a campsite on the map, then ||| Ajoutez vos itinéraires plus haut pour des endroits près de la fin de chaque jour. Ou touchez un camping sur la carte, puis
+Campsites from OpenStreetMap and BC Recreation Sites, motels and hotels from OpenStreetMap: check with them before you go. ||| Campings d'OpenStreetMap et des sites récréatifs de la C.-B., motels et hôtels d'OpenStreetMap : vérifiez auprès d'eux avant de partir.
+tomorrow ||| demain
+it isn't plowed, so snow usually closes it from about November to June; Highway 99 by Duffey Lake and Highway 40 by Lillooet are usually maintained in winter (check DriveBC) ||| il n'est pas déneigé, alors la neige le ferme habituellement d'environ novembre à juin; la route 99 par le lac Duffey et la route 40 par Lillooet sont habituellement entretenues en hiver (vérifiez DriveBC)
+the other provinces' 511 ||| le 511 des autres provinces
+Québec 511 road conditions ||| les conditions routières de Québec 511
+Québec 511 roadwork ||| les travaux routiers de Québec 511
+Rides well ||| Roule bien
+Any bike ||| Toutes les motos
+Moto route ||| Trajet moto
+Tip: tap a campsite on the map for ||| Astuce : touchez un camping sur la carte pour
+or add your first route below. ||| ou ajoutez votre premier itinéraire plus bas.

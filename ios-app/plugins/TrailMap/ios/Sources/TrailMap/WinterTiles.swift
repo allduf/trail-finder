@@ -144,7 +144,9 @@ final class WinterTiles: NSObject {
             "esri": ["type": "raster", "tileSize": 256, "maxzoom": 12, "attribution": credit, "tiles": [esri]],
             "wide": ["type": "raster", "tileSize": 256, "minzoom": 3, "maxzoom": 10, "bounds": canada, "tiles": at("wide"), "attribution": WinterTiles.credit],
             "winter": ["type": "raster", "tileSize": 256, "minzoom": 6, "maxzoom": 14, "bounds": [-141, 24, 146.5, 70], "tiles": at("w")],
-            "sharp": ["type": "raster", "tileSize": 256, "minzoom": 11, "maxzoom": 15, "bounds": canada, "tiles": at("s")]
+            // Canada and Japan's ski mountains (R2 since 2026-12-12, alex: "is all japan can have the winter image?"), the
+            // same box as "winter": a tile in no list goes to the tiny "not found" (none), which MapLibre doesn't ask again.
+            "sharp": ["type": "raster", "tileSize": 256, "minzoom": 11, "maxzoom": 15, "bounds": [-141.1, 24, 146.5, 70], "tiles": at("s")]
         ]
         let layers: [[String: Any]] = [["id": "background", "type": "background", "paint": ["background-color": "#e8ebee"]]]
             + ["esri", "wide", "winter", "sharp"].map { ["id": $0, "type": "raster", "source": $0] as [String: Any] }
@@ -186,34 +188,79 @@ final class WinterTiles: NSObject {
             // The two photo lists are needed; a missing sharpened list only leaves those photos out.
             let ok = got[0] != nil || got[1] != nil
             self.lock.lock()
-            if ok {
-                self.have = [:]   // a second load (the first came from the kept copy) starts over
-                self.some = [:]
-                for (site, list) in [got[0] ?? [], got[1] ?? []].enumerated() {
-                    for p in list where p.count == 2 {
-                        let k = p[0] * 4096 + p[1]
-                        if self.have[k] != nil { continue }
-                        self.have[k] = site
-                        for z in 6..<11 {
-                            let t = "\(z)/\(p[0] >> (11 - z))/\(p[1] >> (11 - z))"
-                            var n = self.some[t] ?? (0, 0)
-                            if site == 0 { n.0 += 1 } else { n.1 += 1 }
-                            self.some[t] = n
-                        }
-                    }
-                }
-                let west = (got[2] ?? []).filter { $0.count == 2 }.map { $0[0] * 4096 + $0[1] }
-                self.sharpWest = Set(west)
-                self.sharpCa = Set((got[3] ?? []).filter { $0.count == 2 }.map { $0[0] * 4096 + $0[1] }).subtracting(self.sharpWest)
-                self.sharpR2 = Set((got[4] ?? []).filter { $0.count == 2 }.map { $0[0] * 4096 + $0[1] })
-                self.loaded = true
-                self.stale = kept
-            }
+            let wasKept = self.loaded && self.stale
+            let moved = ok && self.apply(got, stale: kept) && wasKept
             let calls = self.waiting
             self.waiting = []
             self.lock.unlock()
             calls.forEach { $0(ok) }
+            if moved { NotificationCenter.default.post(name: Self.changed, object: nil) }
         }
+    }
+
+    // The lists into the squares the rewriter reads (called with the lock held). A second load (the first came from the
+    // kept copy) starts over.
+    @discardableResult private func apply(_ got: [[[Int]]?], stale old: Bool) -> Bool {
+        let was = (have, sharpWest, sharpCa, sharpR2)
+        have = [:]
+        some = [:]
+        for (site, list) in [got[0] ?? [], got[1] ?? []].enumerated() {
+            for p in list where p.count == 2 {
+                let k = p[0] * 4096 + p[1]
+                if have[k] != nil { continue }
+                have[k] = site
+                for z in 6..<11 {
+                    let t = "\(z)/\(p[0] >> (11 - z))/\(p[1] >> (11 - z))"
+                    var n = some[t] ?? (0, 0)
+                    if site == 0 { n.0 += 1 } else { n.1 += 1 }
+                    some[t] = n
+                }
+            }
+        }
+        let west = (got[2] ?? []).filter { $0.count == 2 }.map { $0[0] * 4096 + $0[1] }
+        sharpWest = Set(west)
+        sharpCa = Set((got[3] ?? []).filter { $0.count == 2 }.map { $0[0] * 4096 + $0[1] }).subtracting(sharpWest)
+        sharpR2 = Set((got[4] ?? []).filter { $0.count == 2 }.map { $0[0] * 4096 + $0[1] })
+        loaded = true
+        stale = old
+        return was.0 != have || was.1 != sharpWest || was.2 != sharpCa || was.3 != sharpR2
+    }
+    // Fresh lists that differ from the kept ones drawn at start: open Winter maps load their style again, so squares added
+    // or moved since come from their right site (TrailMapScreen listens).
+    static let changed = Notification.Name("tfWinterListsChanged")
+
+    // For the map: Winter shows at once from the lists kept from the last time (each ~2-20 KB, read from the phone in a
+    // few ms) while the fresh ones come and replace them. Skiing's native map waited for all five lists from four sites
+    // on every app start before it could ask for one photo: 2-3 s on a tester's iPhone (Sentry "Slow native: 3.0 s",
+    // 25 times 2026-12-11..14; a reopen with the lists in memory took 0.7 s). First start (nothing kept): waits as before.
+    // Saving a map for no signal still waits for fresh lists (load, fresh).
+    func loadQuick(_ done: @escaping (Bool) -> Void) {
+        if useKept() {
+            DispatchQueue.main.async { done(true) }
+            if !fresh { load { _ in } }   // fresh lists in the background (no signal: asked again next time)
+            return
+        }
+        load(done)
+    }
+    // true once lists are in memory, from the kept copy if none were yet.
+    // A first load still under way (nothing kept before it): false, so the caller waits for it (its files are being
+    // written one by one). Files are read outside the lock (the tile rewriter takes it for every download).
+    @discardableResult func useKept() -> Bool {
+        lock.lock()
+        let skip = loaded || !waiting.isEmpty, had = loaded
+        lock.unlock()
+        if skip { return had }
+        let got: [[[Int]]?] = Self.lists.indices.map { i in
+            guard let f = Self.kept(i), let d = try? Data(contentsOf: f) else { return nil }
+            return (try? JSONSerialization.jsonObject(with: d)) as? [[Int]]
+        }
+        guard got[0] != nil || got[1] != nil else { return false }
+        lock.lock()
+        defer { lock.unlock() }
+        if loaded { return true }
+        if !waiting.isEmpty { return false }
+        apply(got, stale: true)
+        return true
     }
 
     // Where each list's last copy is kept on the phone.
@@ -230,9 +277,10 @@ final class WinterTiles: NSObject {
         guard p.count == 4, let z = Int(p[1]), let x = Int(p[2]), let y = Int(p[3]) else { return Self.none }
         return real(p[0], z, x, y) ?? Self.none
     }
-    // No photo there: a real "not found" (tiny, and MapLibre doesn't ask again), not the made-up address (that
-    // would fail to connect, and MapLibre keeps retrying failed downloads).
-    private static let none = URL(string: "https://trailfinder-w1-0.pages.dev/none.webp")!
+    // No photo there: the see-through tile answered on the phone (EmptyTile in NativeGround.swift), never a "not found"
+    // (MapLibre then searched all tiles for a stand-in on every frame: the 3D freeze that closed the app) and never the
+    // made-up address (that would fail to connect, and MapLibre keeps retrying failed downloads).
+    private static let none = EmptyTile.url
 
     private func real(_ kind: String, _ z: Int, _ x: Int, _ y: Int) -> URL? {
         let bx = z >= 11 ? x >> (z - 11) : 0, by = z >= 11 ? y >> (z - 11) : 0, sq = bx * 4096 + by

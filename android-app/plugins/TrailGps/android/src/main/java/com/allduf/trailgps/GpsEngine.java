@@ -593,7 +593,9 @@ final class GpsEngine {
     private void checkinFix(Location l) {
         if (ckMins <= 0 || l.getAccuracy() >= 100) return;
         if (ckSpot == null) { ckSpot = l; return; }
-        if (l.distanceTo(ckSpot) <= CK_MOVE_M) return;
+        // A move counts only past both fixes' own error (GPS drift while lying still kept the alarm from ringing:
+        // ADV bug hunt R13, 2026-12-11), the same as CheckInAlarm.swift.
+        if (l.distanceTo(ckSpot) <= Math.max(CK_MOVE_M, l.getAccuracy() + ckSpot.getAccuracy())) return;
         ckSpot = l;
         ckMovedAt = now();
         checkinQuiet();

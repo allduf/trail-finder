@@ -483,7 +483,8 @@ public class TrailGpsPlugin: CAPPlugin, CAPBridgedPlugin, CLLocationManagerDeleg
     }
 
     public func speechSynthesizer(_ s: AVSpeechSynthesizer, didFinish utterance: AVSpeechUtterance) {
-        if !s.isSpeaking { try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation) }
+        // Not while the check-in alarm rings: switching the shared session off would stop its tone.
+        if !s.isSpeaking && !CheckInAlarm.shared.ringing { try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation) }
     }
 
     // With the app in the background (phone locked), the page can't speak: say the turns it handed over here.

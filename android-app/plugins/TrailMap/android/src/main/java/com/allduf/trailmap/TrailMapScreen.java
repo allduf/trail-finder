@@ -116,6 +116,8 @@ final class TrailMapScreen extends FrameLayout {
     private LatLng pickedAt = new LatLng(0, 0);
     private String pickedFeature;
     private boolean left = false, tilted = false, located = false;
+    // Fresh Winter photo lists unlike the kept ones drawn at start: Winter's style again (WinterTiles.onChanged).
+    private final Runnable listsChanged = () -> { if (!left && map != null && "winter".equals(base)) setStyle("winter"); };
     // ---------- under the page (alex 2026-11-22: "i want to keep the same interface for both i never want the map to
     // switch from web to native map"), as on the iPhone (TrailMapScreen.under in TrailMapPlugin.swift) ----------
     // The page's own buttons, menus, bottom bar and cards stay on top, as on the flat map; this map sits behind the web
@@ -164,7 +166,9 @@ final class TrailMapScreen extends FrameLayout {
         MapLibre.getInstance(activity);
         MapMemory.setUp(activity);   // up to 500 MB of map kept after it's seen (MapMemory.java)
         if (threeD) WinterTiles.shared.install(activity);           // the photo address rewriter (Winter, late-summer mountains)
-        if (this.winter) WinterTiles.shared.load(activity, (ok) -> {}); // the lists of photo squares, ready by the time Winter is picked
+        // The lists of photo squares: the copy kept from the last time is read now, so Winter shows from the start (WinterTiles
+        // loadQuick: a cold start waited 2-3 s for them over the network, Sentry 2026-12-14); fresh ones come after.
+        if (this.winter) { WinterTiles.shared.loadQuick(activity, (ok) -> {}); WinterTiles.shared.onChanged(listsChanged); }
 
         MapLibreMapOptions opts = MapLibreMapOptions.createFromAttributes(activity)
             .logoEnabled(false)
@@ -393,6 +397,14 @@ final class TrailMapScreen extends FrameLayout {
             // New ground fills in over a few frames instead of all in one (which can stall a frame while turning).
             map.setTerrainLoadMode(TerrainLoadMode.BALANCED);
             map.setCenterClampedToGround(true);
+            // Fewer, coarser squares far from the camera once tilted past 20°, as TrailMapPlugin.swift (the 3D freeze
+            // zooming in, alex's iPhone build 348, 2026-12-14: same MapLibre code here).
+            map.setTileLodPitchThreshold(Math.toRadians(20));
+            map.setTileLodMinRadius(3);
+            map.setTileLodScale(1.5);
+            // No second, coarser set of squares held per map layer (prefetch): a shorter search, as TrailMapPlugin.swift
+            // (alex's iPhone closed again in Skiing 3D, build 369, 2026-12-16).
+            map.setPrefetchZoomDelta(0);
         } else {
             map.getUiSettings().setTiltGesturesEnabled(false);
         }
@@ -433,7 +445,7 @@ final class TrailMapScreen extends FrameLayout {
 
     private void showStyle() {
         if (!"winter".equals(base) || WinterTiles.shared.ready()) { setStyle(base); return; }
-        WinterTiles.shared.load(activity, (ok) -> {
+        WinterTiles.shared.loadQuick(activity, (ok) -> {
             if (left || !"winter".equals(base)) return;
             if (ok) { setStyle("winter"); return; }
             // The lists couldn't come (no connection, no copy kept): back to Satellite.
@@ -563,7 +575,17 @@ final class TrailMapScreen extends FrameLayout {
     }
 
     // ---------- the trails ----------
-    void setData(String lines, String dots, String dashes) {
+    // The whole text (older pages), or only what changed on top of what this screen has (NativeTrailDiff.java).
+    // The changes and the whole text they make are worked out on the store's own thread (one at a time, in the order
+    // sent), so a small change never copies the whole of it on the screen's thread; only the newest is shown.
+    private final NativeTrailDiff.Store store = new NativeTrailDiff.Store();
+    private int trailRound = 0;
+    void setTrails(NativeTrailDiff.Sent t) {
+        if (!t.diff) { store.forget(); trailRound++; setData(t.lines, t.dots, t.dashes); return; }
+        int round = ++trailRound;
+        store.apply(t, (lines, dots) -> activity.runOnUiThread(() -> { if (round == trailRound && !left) setData(lines, dots, t.dashes); }));
+    }
+    private void setData(String lines, String dots, String dashes) {
         this.lines = lines == null || lines.isEmpty() ? EMPTY : lines;
         this.dots = dots == null || dots.isEmpty() ? EMPTY : dots;
         dashKeys = new ArrayList<>();
@@ -686,6 +708,7 @@ final class TrailMapScreen extends FrameLayout {
         }
         List<String> ids = new ArrayList<>(trailIds);
         ids.add("tf-dots");
+        if (map.getStyle() != null && map.getStyle().getLayer("tf-air") != null) ids.add("tf-air");   // lifts in the air (NativeAirLifts.java)
         Feature dot = null, numbered = null, any = null;
         for (Feature f : map.queryRenderedFeatures(box, ids.toArray(new String[0]))) {
             boolean named = num(f, "i") >= 0 || !str(f, "n").isEmpty();
@@ -720,8 +743,8 @@ final class TrailMapScreen extends FrameLayout {
         cardDetails.setVisibility(VISIBLE);
         if (f == null) { picked = -1; card.setVisibility(GONE); cardSaid(false); return; }
         picked = num(f, "i");
-        String name = str(f, "n");
-        cardName.setText(name.isEmpty() ? "Unnamed trail" : name);
+        String name = noEmoji(str(f, "n"));
+        cardName.setText(name.isEmpty() ? tr("Unnamed trail") : name);
         String c = f.geometry() instanceof Point ? str(f, "f") : str(f, "c");
         cardSwatch.setBackground(round(colour(c, Color.GRAY), 4));
         card.setVisibility(VISIBLE);
@@ -759,8 +782,8 @@ final class TrailMapScreen extends FrameLayout {
 
     // ---------- buttons ----------
     private String styleTitle() {
-        for (String[] s : styles()) if (s[0].equals(base)) return "▦ " + s[1];
-        return "▦ Map";
+        for (String[] s : styles()) if (s[0].equals(base)) return "▦ " + tr(s[1]);
+        return "▦ " + tr("Map");
     }
     private List<String[]> styles() {
         List<String[]> out = new ArrayList<>();
@@ -851,6 +874,7 @@ final class TrailMapScreen extends FrameLayout {
             return;
         }
         left = true;
+        WinterTiles.shared.offChanged(listsChanged);
         JSObject e = camera();
         e.put("details", details && card.getVisibility() == VISIBLE && cardDetails.getVisibility() == VISIBLE);
         e.put("layers", layers);
@@ -993,7 +1017,23 @@ final class TrailMapScreen extends FrameLayout {
         g.setCornerRadius(dp(radiusDp));
         return g;
     }
+    // The screen's own words in Canadian French when the app is in French (MTB bug hunt 2026-12-15, N1: French phones
+    // saw "← Back", "Details ›", "Unnamed trail" and the style names in English). The same words as the page's French.
+    private static final java.util.Map<String, String> FR_WORDS = new java.util.HashMap<>();
+    static {
+        String[][] w = { { "← Back", "← Retour" }, { "◎ Me", "◎ Moi" }, { "☰ Layers", "☰ Couches" }, { "Details ›", "Détails ›" },
+            { "Unnamed trail", "Sentier sans nom" }, { "Map", "Carte" }, { "Topo", "Topo" }, { "Satellite", "Satellite" }, { "Sharp", "Nette" }, { "Winter", "Hiver" } };
+        for (String[] x : w) FR_WORDS.put(x[0], x[1]);
+    }
+    private String tr(String s) { if (!fr) return s; String f = FR_WORDS.get(s); return f != null ? f : s; }
+    // A name without emoji (a grade mark in a map name; the app shows line icons, never emoji). The same rule as
+    // TrailMapPlugin.swift: pictographs, the symbol blocks except ★ ☆ ✓ ✔ (a ridden trail's mark, Japanese names), and
+    // the joiners and keycaps that go with emoji.
+    private static String noEmoji(String s) {
+        return s == null ? "" : s.replaceAll("[\\x{1F000}-\\x{1FAFF}\\x{2600}-\\x{2604}\\x{2607}-\\x{2712}\\x{2715}-\\x{27BF}\\x{2B00}-\\x{2BFF}\\x{E0020}-\\x{E007F}\\x{FE0F}\\x{200D}\\x{20E3}]", "").trim();
+    }
     private TextView pill(String title, View.OnClickListener tap) {
+        title = tr(title);
         TextView b = new TextView(activity);
         b.setText(title);
         b.setTextColor(INK);

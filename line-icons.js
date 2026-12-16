@@ -22,6 +22,8 @@
     // Skiing's Nordic and Snowmobile buttons, so the four Skiing buttons are all line drawings (2026-11-08).
     nordic: '<circle cx="13.5" cy="4" r="1.6"/><path d="M13 7.5 10.5 13l3 2-1.5 4.5M10.5 13 7 16.5M13 7.5l3 3 3-1M5 9.5l-1.5 9.5M19 9.5 18 19M2 20.5h11M14 20.5h8"/>',
     sled: '<path d="M2 19.5h14.5c2 0 3.5-1 4.5-2.5"/><path d="M4 16.5h13.5l3-3h-6L13 10H8.5L6 13.5H4z"/><path d="M13 10l1.5-3.5H18M7 19.5v-3M15 19.5v-3"/>',
+    // A crevasse seen from the side: the glacier's surface and the crack going down (glaciers.js crevasse reports, 2026-12-15).
+    crevasse: '<path d="M2 7h6.5L12 20l3.5-13H22"/><path d="M4 11.5h2.5M17.5 11.5H20"/>',
     boot: '<path d="M7 3h5v8l6 3c1.5.7 2 1.8 2 3v2H4V3z"/><path d="M4 19h16M7 7h3M7 11h4"/>',
     sparkle: '<path d="M10 3l1.8 5.2L17 10l-5.2 1.8L10 17l-1.8-5.2L3 10l5.2-1.8z"/><path d="M18 15l.8 2.2L21 18l-2.2.8L18 21l-.8-2.2L15 18l2.2-.8z"/>',
     target: '<circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="3"/>',
@@ -168,6 +170,7 @@
   // icon is a drawing's name above, a whole <svg> (a sport's own drawing) or up to 3 letters; c the box colour (the
   // colour the sport's Layers and Key already give that kind, so they still match); n a count (2 or more shows);
   // cls more classes (each sport's own pin classes stay, for its taps, 3D ranks and native pins); size "sm" or "big";
+  // fg the drawing's colour when the box is light (white by default); "round" in cls for the kinds the Key shows round;
   // on the yellow ring of the pin that's open; tag a short word on the corner ("Book"). Native 3D (native-pins.js)
   // draws its picture from this box as it is, so the phones show the same pins with no new build.
   const escP = (s) => String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
@@ -175,7 +178,7 @@
     const k = String(icon == null ? "" : icon);
     const inner = P[k] ? draw(k, 16) : /^<svg\b/.test(k) ? k : escP(k.slice(0, 3));
     const cls = ["tf-pin", o.size === "sm" || o.size === "big" ? o.size : "", /^<svg|^$/.test(k) || P[k] ? "" : "tx", o.on ? "on" : "", o.cls || ""].filter(Boolean).join(" ");
-    const bg = o.c ? ` style="background:${escP(o.c)}"` : "";
+    const bg = o.c || o.fg ? ` style="${o.c ? `background:${escP(o.c)};` : ""}${o.fg ? `color:${escP(o.fg)}` : ""}"` : "";   // fg: the drawing's colour on a light box
     const corner = o.n > 1 ? `<b>${o.n > 99 ? "99+" : o.n}</b>` : o.tag ? `<b class="tag">${escP(o.tag)}</b>` : "";
     return `<div class="${cls}"${bg}>${inner}${corner}</div>`;
   };
@@ -196,22 +199,26 @@
     return p;
   };
   const pathCache = new Map();
-  window.tfPinCanvas = (icon, c, side = 26, scale = 2) => {
+  window.tfPinCanvas = (icon, c, side = 26, scale = 2, on = false) => {
     try {
       const k = String(icon || "");
       const inner = P[k] || (/^<svg\b/.test(k) ? k.replace(/^<svg\b[^>]*>/, "").replace(/<\/svg>\s*$/, "") : "");
       const sw = /^<svg\b/.test(k) ? +(attr(" " + k.slice(4, k.indexOf(">")), "stroke-width") || 2) : 2;
       if (!pathCache.has(inner)) { if (pathCache.size > 60) pathCache.clear(); pathCache.set(inner, inner ? pathsOf(inner) : null); }
-      const path = pathCache.get(inner), pad = 3, full = side + pad * 2;
+      const path = pathCache.get(inner), pad = 5, full = side + pad * 2;
       const cv = document.createElement("canvas");
       cv.width = cv.height = Math.round(full * scale);
       const g = cv.getContext("2d");
       g.scale(scale, scale);
       const rad = Math.min(8, side * 0.3);
       const box = (dy, grow) => { g.beginPath(); if (g.roundRect) g.roundRect(pad - grow, pad - grow + dy, side + grow * 2, side + grow * 2, rad + grow); else g.rect(pad - grow, pad - grow + dy, side + grow * 2, side + grow * 2); };
-      box(1, 1); g.fillStyle = "rgba(0,0,0,.3)"; g.fill();   // a soft shadow under it
+      // A dark ring and a shadow round the white edge, so the pin reads on snow as well as on dark forest (alex 2026-12-13,
+      // native 3D on Satellite at Brandywine: "Icon is not visible enough"). Same as the html pins' box-shadow (outside the
+      // yellow ring on the open pin); blur and offset kept inside the 5-point margin, so the shadow is not cut off.
+      g.save(); g.shadowColor = "rgba(0,0,0,.6)"; g.shadowBlur = 3; g.shadowOffsetY = 1; box(0, on ? 3 : 1.5); g.fillStyle = "rgba(0,0,0,.65)"; g.fill(); g.restore();
       box(0, 0); g.fillStyle = c || "#1c1c1e"; g.fill();
       box(0, -1); g.lineWidth = 2; g.strokeStyle = "#fff"; g.stroke();   // the white edge, inside the box as in CSS
+      if (on) { box(0, 1); g.lineWidth = 2.5; g.strokeStyle = "#ffe14d"; g.stroke(); }   // the open pin's yellow ring (.tf-pin.on)
       if (path) {
         const ic = side * 0.6, k2 = ic / 24;
         g.translate(pad + (side - ic) / 2, pad + (side - ic) / 2); g.scale(k2, k2);
@@ -220,6 +227,101 @@
       return cv;
     } catch { return null; }
   };
+  // ---------- a map point drawn as its pin on a canvas layer (alex 2026-12-12, Japan in Skiing 3D: "why in japan i still
+  // see dot?", "it is not clear what it is") ----------
+  // tfPinDot(latlng, { icon, c, side, on, label, labelZoom, renderer, ... }) gives a Leaflet CircleMarker that draws the
+  // app's pin (tfPinCanvas: the kind's line icon in its colour) instead of a round dot, so hundreds of them cost no more
+  // than dots. It carries its pin for the other maps: tfPin (html) for native 3D (native-pins.js sends it as a pin with
+  // that picture) and pin3d ({ i, c, s, on }) for the web 3D map (map3d.js draws it as the same pin, not a dot). label
+  // and labelZoom: its name beside it in 3D from that zoom, as the huts' names. The phone test fails on a plain dot in
+  // the layers that use it (scripts/phone-test.mjs japanPinsCheck).
+  let PinDot = null;
+  const PIN_MIN = 28;   // the smallest pin on any map (the html pins' "sm" size; 24 until alex 2026-12-13: "Icon is not visible enough"): scripts/pins-overlap-check.mjs holds it
+  window.tfPinMin = PIN_MIN;
+  window.tfPinPad = 5;   // tfPinCanvas's margin on each side (map3d.js sizes the 3D map's pin pictures by it)
+  // The shared canvas for pins with no renderer of their own: in its own pane over the lines (a day loop's stops sat
+  // under their loop's line in the overlay pane), taken off the map once its last pin goes, and a tap or hover that
+  // misses every pin goes on to what is under it (a canvas catches every pointer event over the map: index.html
+  // passThrough), so the lines and trails below stay tappable.
+  const pinCanvases = new Map();
+  const sharedPins = (pane) => {
+    const L = window.L, map = window.tfLeaflet, pn = pane || "tfPins";
+    if (pinCanvases.has(pn)) return pinCanvases.get(pn);
+    if (!pane && map && !map.getPane(pn)) map.createPane(pn).style.zIndex = 450;   // over the overlay pane (400), under the markers (600)
+    const r = L.canvas({ pane: pn, padding: 0.3 }), click = r._onClick, move = r._onMouseMove;
+    const hit = (e) => { const m = r._map, q = m && m.mouseEventToLayerPoint(e); for (let x = r._drawFirst; x; x = x.next) if (x.layer.options.interactive !== false && x.layer._containsPoint(q)) return true; return false; };
+    const under = (e) => { const c = r._container; c.style.pointerEvents = "none"; const el = document.elementFromPoint(e.clientX, e.clientY); c.style.pointerEvents = ""; return el !== c ? el : null; };
+    r._onClick = function (e) {
+      if (e.type !== "click" || hit(e)) return click.call(this, e);
+      const el = under(e);
+      if (el) { L.DomEvent.stop(e); el.dispatchEvent(new MouseEvent("click", e)); }
+    };
+    r._onMouseMove = function (e) {
+      move.call(this, e);
+      if (this._hoveredLayer) return;
+      const el = under(e);
+      if (el) { el.dispatchEvent(new MouseEvent("mousemove", e)); this._container.style.cursor = getComputedStyle(el).cursor; }
+    };
+    const off = () => setTimeout(() => { if (r._map && !r._drawFirst) r._map.removeLayer(r); }, 0);
+    r._pinGone = off;
+    pinCanvases.set(pn, r);
+    return r;
+  };
+  const pinPics = new Map();
+  // (drawn at the screen's own sharpness, 2x at least: a 3x iPhone showed a stretched 2x picture)
+  const pinScale = () => Math.min(4, Math.max(2, Math.ceil(window.devicePixelRatio || 1)));
+  const pinPic = (icon, c, side, on) => {
+    const sc = pinScale(), key = icon + "|" + c + "|" + side + "|" + (on ? 1 : 0) + "|" + sc;
+    if (!pinPics.has(key)) { if (pinPics.size > 120) pinPics.clear(); pinPics.set(key, window.tfPinCanvas(icon, c, side, sc, on)); }
+    return pinPics.get(key);
+  };
+  window.tfPinDot = (latlng, o = {}) => {
+    const L = window.L;
+    if (!L) return null;
+    if (!PinDot) PinDot = L.CircleMarker.extend({
+      // A tap anywhere on the square (its corners too), with the canvas's tap tolerance, and at least 40 px across
+      // (alex 2026-12-13: a small pin was hard to tap), only to its edge when another pin sits beside it (pin-spread.js).
+      _containsPoint(q) {
+        if (!this.options.fillOpacity || this._tfHide) return false;   // hidden (a hut under its big pin: winter.js; in a group: pin-spread.js)
+        const s = this.options.side / 2, h = this._tfNear ? s + 2 : Math.max(20, s + this._clickTolerance());
+        return Math.abs(q.x - this._point.x) <= h && Math.abs(q.y - this._point.y) <= h;
+      },
+      // Shown a few pixels off its spot when it sits beside another pin (pin-spread.js _tfShift): its picture and its
+      // tap move together; its spot on the ground (getLatLng) stays.
+      _project() {
+        L.CircleMarker.prototype._project.call(this);
+        if (this._tfShift) { this._point = this._point.add(this._tfShift); this._updateBounds(); }
+      },
+      _updateBounds() {
+        const h = this.options.side / 2 + 6, p = [h, h];   // the square's corners, shadow and ring, past the round dot's edge
+        this._pxBounds = new L.Bounds(this._point.subtract(p), this._point.add(p));
+      },
+      _updatePath() {
+        const r = this._renderer, ctx = r && r._ctx, p = this._point, o = this.options;
+        if (!ctx || !p || !r._drawing || this._empty() || !o.fillOpacity || this._tfHide) return;   // only inside the canvas's own redraw, as Leaflet's dots
+        const cv = pinPic(o.pinIcon, o.fillColor, o.side, o.on);
+        if (!cv) return;
+        const full = o.side + 10;   // tfPinCanvas's 5-point margin on each side (room for the dark ring and shadow)
+        // (fully opaque: Leaflet leaves the last path's opacity on the canvas, a closed road's 0.9 faded the stops)
+        ctx.save(); ctx.globalAlpha = 1;
+        ctx.drawImage(cv, p.x - full / 2, p.y - full / 2, full, full);
+        ctx.restore();
+      },
+    });
+    // Never smaller than PIN_MIN (alex 2026-12-13, "hard to see it from far": the snowmobile clubs' pins were 18 px).
+    const side = Math.max(PIN_MIN, o.side || PIN_MIN), c = o.c || "#1c1c1e";
+    // A pin draws on a canvas: one without its own renderer gets a shared one (the map's own renderer is SVG).
+    if (!o.renderer) o = Object.assign({}, o, { renderer: sharedPins(o.pane) });
+    const opts = Object.assign({}, o, { radius: side / 2, side, color: "#fff", weight: 2, fillColor: c, fillOpacity: 1, pinIcon: o.icon,
+      // (native 3D draws its pin from this box: the same size as here)
+      tfPin: window.tfPin(o.icon, { c, size: "sm", on: !!o.on }).replace(/^<div class="([^"]*)" style="/, `<div class="$1" style="width:${side}px;height:${side}px;border-radius:${Math.round(side * 0.3)}px;`)
+        .replace(/<svg /, `<svg style="width:${Math.round(side * 0.6)}px;height:${Math.round(side * 0.6)}px" `), pin3d: { i: o.icon, c, s: side, on: o.on ? 1 : 0 } });
+    delete opts.icon; delete opts.c;
+    const pin = new PinDot(latlng, opts);
+    if (opts.renderer && opts.renderer._pinGone) pin.on("remove", opts.renderer._pinGone);   // (the shared canvas leaves with its last pin)
+    return pin;
+  };
+  window.tfPinPic = pinPic;   // (map3d.js: the same picture for the 3D map's pins)
   const SKIP = /^(SCRIPT|STYLE|TEXTAREA|INPUT|SELECT|OPTION|svg)$/i;
   // One text node: the drawing goes in front of it and the emoji leaves the text. In two passes over all the text nodes
   // found (plan, then do): every parent's style is read before anything changes, so the browser works out the page's
@@ -352,12 +454,12 @@
 svg.tf-line.tf-pin-line { vertical-align: -.2em; }
 .spb-i > svg.tf-line, .sport-menu button > span > svg.tf-line { display: block; margin: 0 auto; }
 .hub-card .ic svg.tf-line, .hub-tile .ic svg.tf-line { color: var(--accent, #2f9e5b); }
-.tf-pin { position: relative; box-sizing: border-box; width: 28px; height: 28px; border-radius: 8px; display: grid; place-items: center; background: #1c1c1e;
-  color: #fff; border: 2px solid #fff; box-shadow: 0 1px 4px #0008; cursor: pointer; line-height: 1; font: 800 12px/1 system-ui, sans-serif; }
-.tf-pin > svg { display: block; width: 16px; height: 16px; }
-.tf-pin.sm { width: 24px; height: 24px; border-radius: 7px; font-size: 11px; } .tf-pin.sm > svg { width: 14px; height: 14px; }
-.tf-pin.big { width: 32px; height: 32px; border-radius: 9px; font-size: 13px; } .tf-pin.big > svg { width: 19px; height: 19px; }
-.tf-pin.on { border-color: #ffe14d; box-shadow: 0 0 0 3px #ffe14d, 0 1px 4px #0008; }
+.tf-pin { position: relative; box-sizing: border-box; width: 30px; height: 30px; border-radius: 8px; display: grid; place-items: center; background: #1c1c1e;
+  color: #fff; border: 2px solid #fff; box-shadow: 0 0 0 1.5px #000a, 0 2px 6px #0009; cursor: pointer; line-height: 1; font: 800 12px/1 system-ui, sans-serif; }
+.tf-pin > svg { display: block; width: 17px; height: 17px; }
+.tf-pin.sm { width: 28px; height: 28px; border-radius: 8px; font-size: 12px; } .tf-pin.sm > svg { width: 16px; height: 16px; }
+.tf-pin.big { width: 34px; height: 34px; border-radius: 9px; font-size: 13px; } .tf-pin.big > svg { width: 20px; height: 20px; }
+.tf-pin.on { border-color: #ffe14d; box-shadow: 0 0 0 3px #ffe14d, 0 0 0 4.5px #000a, 0 2px 6px #0009; }
 .tf-pin > b { position: absolute; top: -7px; right: -9px; min-width: 16px; height: 16px; padding: 0 3px; box-sizing: border-box; border-radius: 8px; background: #e03131;
   color: #fff; font: 700 10px/16px system-ui, sans-serif; text-align: center; }
 .tf-pin > b.tag { background: #0b7a3e; border: 1.5px solid #fff; font: 800 9px/13px system-ui, sans-serif; height: auto; right: -12px; }`;

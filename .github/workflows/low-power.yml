@@ -153,6 +153,8 @@ jobs:
             fs.writeFileSync("capacitor.config.json", JSON.stringify(c, null, 2));'
           npx cap sync android
           # Up to 3 tries: Maven Central answered "429 Too Many Requests" when many Android builds started at once (2026-11-27).
+          # A tester's build number (versionCode 1 otherwise: the page then takes it for a build before 293).
+          export ANDROID_VERSION_CODE=$(GH_TOKEN="${{ github.token }}" bash "$GITHUB_WORKSPACE/scripts/ci/android-test-code.sh") && echo "Test build number: $ANDROID_VERSION_CODE"
           cd android && for i in 1 2 3; do ./gradlew assembleDebug --no-daemon -q -Dorg.gradle.internal.repository.max.retries=6 -Dorg.gradle.internal.repository.initial.backoff=2000 && break; [ "$i" = 3 ] && exit 1; echo "::warning::The Android build failed (try $i of 3): trying again"; sleep $((60 * i)); done
       - name: Turn on the simulator's speed-up (KVM)
         run: |

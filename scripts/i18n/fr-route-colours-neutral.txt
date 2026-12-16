@@ -1,0 +1,1 @@
+Ski route lines and route modes now use greys and blues, so they're never mistaken for avalanche danger colours. ||| Les tracés et les modes d'itinéraire de ski utilisent maintenant des gris et des bleus, pour ne jamais être confondus avec les couleurs des indices de danger d'avalanche.

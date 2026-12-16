@@ -32,6 +32,8 @@ import { readFileSync, writeFileSync, mkdirSync, existsSync, rmSync } from "node
 import { writeHome } from "./ski-home.mjs";
 import { buildJapanAvalanche } from "./japan-avalanche.mjs";
 import { buildNisekoAvalanche } from "./niseko-avalanche.mjs";
+import { avyMerge } from "./avy-saved-check.mjs";
+import { buildCrevasses } from "./crevasse-reports.mjs";
 import { createRequire } from "node:module";
 // Places taken off the app by hand (hidden-places.js: Tom's Hut) are left out of the data too.
 const hiddenPlace = createRequire(import.meta.url)("../hidden-places.js");
@@ -185,6 +187,9 @@ function skiType(t) {
   const groom = t["piste:grooming"] || "";
   // Freeride downhill with no grooming tag is backcountry too (most Rogers Pass runs are mapped that way).
   if (pt === "skitour" || (pt === "downhill" && (/backcountry|no/.test(groom) || (!groom && t["piste:difficulty"] === "freeride"))) || (t.route === "ski" && !pt)) return "tour";
+  // A backcountry sled route mapped as an ungroomed "nordic" piste with snowmobile=designated (the Powder Mountain
+  // Snowmobile Club's routes to the Sea of White, 2026-12-15: shown as "Nordic trail", with no glacier line on its card).
+  if (pt === "nordic" && /backcountry/.test(groom) && /^designated$/.test(t.snowmobile || "")) return "snowmobile";
   if (pt === "nordic") return "nordic";
   if (pt === "hike") return "snowshoe";
   if (pt === "downhill") return "resort";
@@ -933,8 +938,11 @@ function normalizeForecast(p) {
 }
 // The API sometimes gives an area's id as its name.
 const areaName = (v) => { const s = text(v); return /^[0-9a-f]{24,}$/i.test(s) ? "" : s; };
-// Area outlines: GeoJSON (Multi)Polygons -> rings of [lat, lon, ...] simplified to ~150 m (~600 m outside the region).
-function areaRings(geom, tol = 150) {
+// Area outlines: GeoJSON (Multi)Polygons -> rings of [lat, lon, ...] simplified to ~25 m (~600 m outside the region).
+// 25 m since the Skiing bug hunt 2026-12-10 (C4; was 150 m: up to 150 m of ground beside an area line was painted with
+// the neighbour's rating). Must stay the same number as winter.js acSimplify(), which says what it costs (the file
+// goes from 156 to 182 KB, 47.5 to 55.2 KB as sent; painting is no slower).
+function areaRings(geom, tol = 25) {
   const polys = geom?.type === "MultiPolygon" ? geom.coordinates : geom?.type === "Polygon" ? [geom.coordinates] : [];
   return polys.map((poly) => flat(poly[0].map(([x, y]) => ({ lat: y, lon: x })), tol)).filter((r) => r.length >= 8);
 }
@@ -944,11 +952,18 @@ const boxRing = ([w, s, e, n]) => [s, w, s, e, n, e, n, w, s, w].map(round);
 async function buildAvalanche() {
   log("Avalanche Canada forecasts");
   const products = [];
+  // Whether the full list was read, and how many areas it forecasts (scripts/avy-saved-check.mjs: without it, only the
+  // points below are read, and the file must not be saved with the other areas left nameless and blank).
+  const list = { ok: false, ids: new Set() };
   try {
     const all = await getJson(`${AVCAN}/forecasts/en/products`);
-    const list = Array.isArray(all) ? all : all.products || all.data || [];
-    log(`  ${list.length} products; first keys: ${Object.keys(list[0] || {}).join(", ")}; report keys: ${Object.keys(list[0]?.report || {}).join(", ")}`);
-    products.push(...list);
+    const got = Array.isArray(all) ? all : all.products || all.data;
+    if (!Array.isArray(got)) throw new Error(`not a list (${JSON.stringify(all).slice(0, 200)})`);
+    log(`  ${got.length} products; first keys: ${Object.keys(got[0] || {}).join(", ")}; report keys: ${Object.keys(got[0]?.report || {}).join(", ")}`);
+    products.push(...got);
+    list.ok = true;
+    // The areas it gives a bulletin with danger days for (the ones that must reach the file).
+    for (const p of got) if (p && p.area?.id != null && ((p.report || p).dangerRatings || []).length && /forecast/.test(val(p.type).toLowerCase() || "forecast")) list.ids.add(String(p.area.id));
   } catch (e) { log(`  products list failed: ${e.message}`); }
   // Also ask by point (one per riding zone), which works even if the list format changes.
   for (const z of ZONES) {
@@ -962,7 +977,7 @@ async function buildAvalanche() {
   const sample = products.find((p) => p._point && p.report) || products[0];
   if (sample) log(`  sample (${text(sample.report?.title).slice(0, 80)}): dangerRatings[0] ${JSON.stringify(sample.report?.dangerRatings?.[0] || null).slice(0, 900)}; problems[0] ${JSON.stringify(sample.report?.problems?.[0] || null).slice(0, 900)}; message ${JSON.stringify(sample.report?.message || "").slice(0, 300)}`);
 
-  let areas = [];
+  let areas = [], areasOk = false;
   try {
     const fc = await getJson(`${AVCAN}/forecasts/en/areas`);
     const feats = fc.features || [];
@@ -970,6 +985,7 @@ async function buildAvalanche() {
     // Every area in Canada (the Chic-Chocs, Newfoundland, Jasper...), so Skiing anywhere shows its own forecast, not
     // the nearest home region's; outlines away from the home region are kept coarser to keep the file small.
     areas = feats.map((f) => { const rings = areaRings(f.geometry); return { id: String(f.id ?? f.properties?.id ?? ""), name: text(f.properties?.name), rings: touches(rings) ? rings : areaRings(f.geometry, 600) }; }).filter((a) => a.rings.length);
+    areasOk = areas.length > 0;
   } catch (e) { log(`  areas failed: ${e.message}`); }
 
   // Join forecasts to the area outlines (by area id).
@@ -991,14 +1007,14 @@ async function buildAvalanche() {
   for (const { p, aid } of byArea.values()) {
     const bb = p.area?.bbox;
     const rings = Array.isArray(bb) && bb.length === 4 ? [boxRing(bb)] : [];
-    if (!rings.length && !p._point) continue;
+    if (!rings.length && !p._point && areasOk) continue;   // outlines not read: kept, to go on the last file's outline (avyMerge)
     out.push({ id: aid, name: areaName(p.area?.name) || shortTitle(text(p.report?.title), p), rings, forecast: normalizeForecast(p) });
   }
   for (let i = out.length - 1; i >= 0; i--) if (!out[i].rings.length && !out[i].forecast?.days.length) out.splice(i, 1);   // nothing to draw
   const withForecast = out.filter((a) => a.forecast && a.forecast.days.length);
   log(`  ${out.length} areas in the region, ${withForecast.length} with a forecast:`);
   out.forEach((a) => log(`    ${a.name || a.id}: ${a.rings.length} outline(s); ${a.forecast ? `${a.forecast.days.length} days ${JSON.stringify(a.forecast.days)}, ${a.forecast.problems.length} problems ${JSON.stringify(a.forecast.problems.map((p) => [p.type, p.aspects.join(""), p.elevations.join("")]))}` : "no forecast"}`));
-  return { areas: out, products: products.length };
+  return { areas: out, products: products.length, list: { ...list, areasOk } };
 }
 
 // ---------- snowmobile club grooming reports ----------
@@ -1056,6 +1072,46 @@ async function probe(url) {
     log(`    probe ${url}: HTTP ${res.status}, ${body.length} bytes, robots ${ok ? "ok" : "DISALLOWED"}, ${hits.length ? "mentions: " + hits.join(" | ") : "no grooming mentions"}; text: ${JSON.stringify(htmlText(body).slice(0, 600))}`);
   } catch (e) { log(`    probe ${url}: ${e.message}`); }
 }
+// A club page laid out by trail (r.layout "zones": Powder Mountain's sledwhistler.com since its new site, 2026-12): the
+// club's "Today" line, open trails, km groomed in 24 h, last groomed, and each zone with its trails (distance, status,
+// last groomed), as the club gives them (live from its groomers' reports on SledPulse). One line per text piece.
+function zonesReport(body) {
+  // Each trail row is an <li> (name, distance, status, last groomed): a "\u0001" line marks where one starts and "\u0002" where
+  // a list ends, so a row with an empty cell still reads right.
+  const L = body.replace(/<(script|style|noscript|svg)\b[\s\S]*?<\/\1>/gi, " ").replace(/<li\b[^>]*>/gi, "\n\u0001\n").replace(/<\/ul>/gi, "\n\u0002\n")
+    .replace(/<[^>]+>/g, "\n").replace(/&nbsp;/g, " ").replace(/&#x([0-9a-f]+);/gi, (_, h) => String.fromCodePoint(parseInt(h, 16)))
+    .replace(/&#(\d+);/g, (_, n) => String.fromCodePoint(+n)).replace(/&rsquo;/g, "'").replace(/&quot;/g, '"').replace(/&amp;/g, "&")
+    .split("\n").map((x) => x.replace(/\s+/g, " ").trim()).filter(Boolean);
+  const after = (k, n = 1, from = 0) => { const i = L.indexOf(k, from); return i < 0 ? "" : L[i + n] || ""; };
+  const num = (x) => (/^-?[\d.]+$/.test(x) ? +x : null);
+  const start = L.indexOf("Zone by zone");
+  const out = { today: after("Today:"), open: num(after("Open trails")), total: num((after("Open trails", 2).match(/of (\d+)/) || [])[1] || ""),
+    groomed24km: num(after("Groomed, 24 h")), last: "", zones: [] };
+  // "Last groomed": the top box ("--" when none), else the line under the trail list's title (before any table head).
+  for (const v of [after("Last groomed"), start < 0 ? "" : after("Last groomed", 1, start)]) if (v && v !== "--" && v !== "\u0001" && v !== "Trail" && !out.last) out.last = v;
+  // Zones: a name, then "<n>", "trail(s)", "·", "<km>", "km", "·", "<a> of <b> open", then the table head and its rows.
+  for (let i = Math.max(0, start); i < L.length - 8; i++) {
+    if (!/^trails?$/.test(L[i + 2]) || !/^\d+$/.test(L[i + 1])) continue;
+    const m = /^(\d+) of (\d+) open$/.exec(L[i + 7] || "");
+    if (!m) continue;
+    const z = { n: L[i], km: num(L[i + 4]), open: +m[1], total: +m[2], trails: [] };
+    let j = i + 8;
+    while (j < L.length && L[j] !== "\u0001" && L[j] !== "\u0002") j++;
+    while (L[j] === "\u0001") {
+      const c = [];
+      for (j++; j < L.length && L[j] !== "\u0001" && L[j] !== "\u0002"; j++) c.push(L[j]);
+      const k = c.findIndex((x, q) => q > 0 && num(x) != null && c[q + 1] === "km");
+      if (c[0]) z.trails.push({ n: c[0], km: k > 0 ? num(c[k]) : null, st: (k > 0 ? c[k + 2] : c[1]) || "", last: (k > 0 ? c[k + 3] : c[2]) || "" });
+    }
+    out.zones.push(z);
+    i = j;
+  }
+  if (!out.zones.length && out.open == null) return null;
+  const lines = [out.today && `Today: ${out.today}`, out.open != null && `Open trails: ${out.open}${out.total != null ? ` of ${out.total}` : ""}`,
+    out.groomed24km != null && `Groomed in the last 24 h: ${out.groomed24km} km`, `Last groomed: ${out.last || "not given"}`,
+    ...out.zones.map((z) => `${z.n}: ${z.open} of ${z.total} trails open${z.km != null ? ` (${z.km} km)` : ""}`)].filter(Boolean);
+  return { z: out, text: lines.join("\n") };
+}
 async function buildGrooming() {
   const list = readJson("snowmobile-clubs.json")?.clubs || [];
   const old = readJson("grooming.json")?.reports || {};
@@ -1075,10 +1131,12 @@ async function buildGrooming() {
       const res = await fetch(r.url, { headers: { "User-Agent": UA, Accept: "text/html,application/json,*/*" }, signal: AbortSignal.timeout(60000) });
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
       const body = await res.text();
-      const part = reportPart(htmlText(body), r);
+      const zr = r.layout === "zones" ? zonesReport(body) : null;
+      if (r.layout === "zones" && !zr) throw new Error(`the club's trail table wasn't found on the page (${body.length} bytes)`);
+      const part = zr ? zr.text : reportPart(htmlText(body), r);
       if (!part) throw new Error(`no grooming report found on the page (${body.length} bytes)`);
-      const date = (part.match(DATE_RE) || [])[0] || "";
-      reports[c.id] = { url: r.url, fetchedAt: builtAt, text: part, date, changedAt: prev.text === part ? prev.changedAt || builtAt : builtAt };
+      const date = zr ? "" : (part.match(DATE_RE) || [])[0] || "";
+      reports[c.id] = { url: r.url, fetchedAt: builtAt, text: part, date, changedAt: prev.text === part ? prev.changedAt || builtAt : builtAt, ...(zr ? { z: zr.z } : {}) };
       log(`  ${c.name}: ${part.length} characters${date ? `, dated ${date}` : ""}: ${JSON.stringify(part.slice(0, 200))}`);
     } catch (e) {
       log(`  ${c.name}: ${e.message}${prev.text ? "; keeping the last report" : ""}`);
@@ -1266,10 +1324,17 @@ if (runs("canada")) {
 
 if (runs("avy")) {
   try {
-    const { areas, products } = await buildAvalanche();
+    const { areas, products, list } = await buildAvalanche();
     const old = readJson("avalanche.json");
     // Nothing back at all (API down): keep the last file rather than saying there's no forecast.
     if (!areas.length && !products && old) throw new Error("no answer from Avalanche Canada");
+    // Only part of Avalanche Canada read (2026-12-14: its list wasn't read, 15 of 24 areas saved blank): each area it
+    // couldn't read keeps the last file's bulletin while that is in date, and its name (scripts/avy-saved-check.mjs).
+    const merged = avyMerge(areas, list, old);   // list.areasOk: Avalanche Canada's outlines were read
+    if (!list.ok) { failed++; log(`  ::warning::Avalanche Canada's forecast list wasn't read: only the riding zones' points were`); }
+    if (merged.kept.length) log(`  ::warning::kept the last saved bulletin (still in date) for ${merged.kept.length} area(s) not read this time: ${merged.kept.join("; ")}`);
+    if (merged.problems.length) { failed++; log(`  ::warning::${merged.problems.join("; ")}`); }
+    areas.length = 0; areas.push(...merged.areas);
     // Japan (Skiing only; alex 2026-10-30, a winter trip to Hakuba and Hokkaido): the Japan Avalanche Network's bulletins.
     log("Japan Avalanche Network bulletins");
     let jan;
@@ -1301,5 +1366,15 @@ if (runs("groom")) {
     writeFileSync(new URL("grooming.json", DATA), JSON.stringify({ builtAt, reports }, null, 1));
     log(`data/grooming.json: ${Object.keys(reports).length} reports`);
   } catch (e) { failed++; log(`Grooming reports failed: ${e.message}; keeping the last data`); }
+}
+// After the grooming reports, so a slow read never holds them up (at most 6 minutes).
+if (runs("avy")) {
+  // Reports that mention crevasses, from last season on (scripts/crevasse-reports.mjs, glaciers.js pins).
+  try {
+    log("Crevasse reports");
+    const c = await buildCrevasses({ getJson, findList, log, sleep, minLatLon, isTrip, minObs, flatText, text, val, apis: MIN_APIS }, readJson("crevasse-reports.json"));
+    writeFileSync(new URL("crevasse-reports.json", DATA), JSON.stringify({ builtAt, source: "Avalanche Canada Mountain Information Network; ACMG Mountain Conditions Report", ...c }));
+    log(`data/crevasse-reports.json: ${c.reports.length} reports`);
+  } catch (e) { failed++; log(`Crevasse reports failed: ${e.message}; keeping the last data`); }
 }
 if (failed && process.env.STRICT) process.exit(1);

@@ -1,0 +1,1 @@
+Skiing's 3D map shows sooner when the app starts. ||| La carte 3D du ski s'affiche plus vite au démarrage de l'appli.

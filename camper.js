@@ -18,15 +18,15 @@
 
   // Kinds (build-japan.mjs campKind): colour, name, from which zoom, and what it means for a van.
   const KIND = {
-    m: { c: "#2f9e44", n: "Michi-no-eki (roadside station)", z: 8, what: "Free parking and 24 h toilets. They're rest stops: a rest or one night's sleep in the van is what most van travellers do, but camping isn't allowed (no chairs, tables, cooking or idling outside), and some stations forbid overnight stays or have a paid RV park." },
-    sa: { c: "#1971c2", n: "Expressway service or parking area", z: 9, what: "Only reachable from the expressway. Toilets 24 h; service areas also have food and often gas. Commonly used for a rest stop in the van." },
-    rv: { c: "#e8590c", n: "RV park", z: 8, what: "A paid overnight spot made for campervans (RVパーク), often with power and toilets. Usually booked ahead." },
-    cs: { c: "#a9743b", n: "Campsite", z: 10, what: "Many campsites close for the winter: check before you go." },
-    o: { c: "#c2255c", n: "Onsen or public bath", z: 10, what: "A hot spring or bath house: the van life shower. Usually ¥500 to ¥1,500; some don't allow tattoos." },
-    f: { c: "#495057", n: "Gas station", z: 12, what: "Many in the countryside close in the evening and on some holidays." },
-    l: { c: "#7048e8", n: "Coin laundry", z: 12, what: "" },
-    d: { c: "#5c940d", n: "Dump station", z: 10, what: "To empty a van's toilet or grey water." },
-    fe: { c: "#0c8599", n: "Ferry terminal", z: 8, what: "" },
+    m: { i: "pletter", c: "#2f9e44", n: "Michi-no-eki (roadside station)", z: 8, what: "Free parking and 24 h toilets. They're rest stops: a rest or one night's sleep in the van is what most van travellers do, but camping isn't allowed (no chairs, tables, cooking or idling outside), and some stations forbid overnight stays or have a paid RV park." },
+    sa: { i: "car", c: "#1971c2", n: "Expressway service or parking area", z: 9, what: "Only reachable from the expressway. Toilets 24 h; service areas also have food and often gas. Commonly used for a rest stop in the van." },
+    rv: { i: "truck", c: "#e8590c", n: "RV park", z: 8, what: "A paid overnight spot made for campervans (RVパーク), often with power and toilets. Usually booked ahead." },
+    cs: { i: "tent", c: "#a9743b", n: "Campsite", z: 10, what: "Many campsites close for the winter: check before you go." },
+    o: { i: "spring", c: "#c2255c", n: "Onsen or public bath", z: 10, what: "A hot spring or bath house: the van life shower. Usually ¥500 to ¥1,500; some don't allow tattoos." },
+    f: { i: "fuel", c: "#495057", n: "Gas station", z: 12, what: "Many in the countryside close in the evening and on some holidays." },
+    l: { i: "drop", c: "#7048e8", n: "Coin laundry", z: 12, what: "" },
+    d: { i: "trash", c: "#5c940d", n: "Dump station", z: 10, what: "To empty a van's toilet or grey water." },
+    fe: { i: "boat", c: "#0c8599", n: "Ferry terminal", z: 8, what: "" },
   };
   // The car ferries between Hokkaido and Honshu (operator sites checked 2026-10-30). Niigata–Otaru is the one for Hakuba.
   const FERRIES = [
@@ -108,15 +108,20 @@ dialog.cv-dlg .cv-small { font-size: .78rem; color: var(--muted); }
       if (!b.intersects(L.latLngBounds(c.ll))) continue;
       const ln = L.polyline(c.ll, { renderer, color: "#e03131", weight: z >= 11 ? 4 : 3, opacity: 0.9, dashArray: "6 5" });
       ln.bindTooltip(`Closed in winter${c.n ? `: ${esc(c.n)}` : ""}`, { sticky: true });
-      ln.on("click", (e) => { L.DomEvent.stopPropagation(e); openRoad(c); });
+      ln.on("click", (e) => { L.DomEvent.stopPropagation(e); openRoad(c, e.latlng); });
       layer.addLayer(ln);
     }
     for (const p of points) {
       const k = KIND[p.c];
       if (!k || z < k.z || !b.contains([p.lat, p.lon])) continue;
       const big = p.c === "m" || p.c === "rv" || p.c === "fe";
-      const m = L.circleMarker([p.lat, p.lon], { renderer, radius: (big ? 7 : 5) + (z >= 13 ? 1 : 0), color: selected === p ? "#ffe14d" : "#fff", weight: selected === p ? 3 : 2, fillColor: k.c, fillOpacity: 1 });
-      m.bindTooltip(esc(p.n || k.n), { direction: "top" });
+      // Each stop is its kind's pin (line icon in the kind's colour; alex 2026-12-12: "why in japan i still see dot?",
+      // "it is not clear what it is"), with its name beside it in 3D once zoomed in.
+      const side = (big ? 30 : 28) + (z >= 13 ? 2 : 0);
+      const m = window.tfPinDot
+        ? window.tfPinDot([p.lat, p.lon], { renderer, icon: k.i, c: k.c, side, on: selected === p, title: p.n || k.n, tfSub: k.n, label: p.n || "", labelZoom: 13 })
+        : L.circleMarker([p.lat, p.lon], { renderer, radius: (big ? 7 : 5) + (z >= 13 ? 1 : 0), color: selected === p ? "#ffe14d" : "#fff", weight: selected === p ? 3 : 2, fillColor: k.c, fillOpacity: 1 });
+      m.bindTooltip(esc(p.n || k.n), { direction: "top", offset: [0, -side / 2] });
       m.on("click", (e) => { L.DomEvent.stopPropagation(e); open(p); });
       layer.addLayer(m);
     }
@@ -146,6 +151,8 @@ dialog.cv-dlg .cv-small { font-size: .78rem; color: var(--muted); }
     if (jp) jp.onclick = (e) => { e.preventDefault(); dlg.close(); window.tfJapanese.open(); };
     if (!dlg.open) dlg.showModal();
   }
+  // JMA's warnings for the town a stop or road is in (japan-snow.js, guarded: it loads with Skiing's extras).
+  const townWarn = (lat, lon) => { const el = dlg.querySelector("[data-jp-town]"); try { if (el && window.tfJpAlerts && window.tfJpAlerts.town) window.tfJpAlerts.town(lat, lon, el); } catch {} };
   function open(p) {
     selected = p; draw();
     const k = KIND[p.c], t = p.t || {}, ll = `${p.lat},${p.lon}`;
@@ -165,7 +172,7 @@ dialog.cv-dlg .cv-small { font-size: .78rem; color: var(--muted); }
     ].filter(Boolean);
     const ferries = p.c === "fe" ? `<h3 style="margin:12px 0 4px;font-size:.9rem">Car ferries between Hokkaido and Honshu</h3><ul>${FERRIES.map(([n, r, u]) => `<li><a href="${u}" target="_blank" rel="noopener">${esc(n)} ↗</a>: ${esc(r)}</li>`).join("")}</ul><p class="cv-small">Book a camper van spot ahead in winter; times change with the season.</p>` : "";
     show(`<h2>${esc(p.n || k.n)}</h2>
-      <div class="cv-sub" style="--c:${k.c}"><i></i>${esc(k.n)}</div>
+      <div class="cv-sub" style="--c:${k.c}">${window.tfPin ? window.tfPin(k.i, { c: k.c, size: "sm" }) : "<i></i>"}${esc(k.n)}</div>
       ${k.what ? `<p>${esc(k.what)}</p>` : ""}
       ${rows.length ? `<dl>${rows.map(([a, b]) => `<dt>${esc(a)}</dt><dd>${esc(b)}</dd>`).join("")}</dl>` : ""}
       <div class="cv-acts">
@@ -175,22 +182,26 @@ dialog.cv-dlg .cv-small { font-size: .78rem; color: var(--muted); }
         ${window.tfJapanese ? `<a href="#" data-jp="1">🗣 Japanese help</a>` : ""}
         ${t["name:ja"] || /[\u3040-\u30ff\u4e00-\u9fff]/.test(p.n || "") ? `<a href="${window.tfJapanese ? window.tfJapanese.url(t["name:ja"] || p.n) : "#"}" target="_blank" rel="noopener">Translate the name ↗</a>` : ""}
       </div>
+      <div data-jp-town></div>
       ${ferries}
       <p class="cv-small">From OpenStreetMap, updated weekly. Hours and winter closing change: check before you count on it.</p>`);
+    townWarn(p.lat, p.lon);
   }
-  function openRoad(c) {
+  function openRoad(c, at) {
     show(`<h2>${esc(c.n || "Road")}${c.ref && c.ref !== c.n ? ` (${esc(c.ref)})` : ""}</h2>
       <div class="cv-sub" style="--c:#e03131"><i></i>Closed in winter</div>
       <p>Mapped as closed to cars in winter.</p>
       ${c.why ? `<p class="cv-small">As mapped: ${esc(c.why)}</p>` : ""}
-      <p class="cv-small">From OpenStreetMap. Not every winter closure is mapped: mountain passes like this are often shut from about November to late April or May. Today's closures: the road authority, JARTIC (jartic.or.jp) or, in Hokkaido, Hokkaido's road information (info-road.hdb.hkd.mlit.go.jp).</p>`);
+      <p class="cv-small">From OpenStreetMap. Not every winter closure is mapped: mountain passes like this are often shut from about November to late April or May. Today's closures: the road authority, JARTIC (jartic.or.jp) or, in Hokkaido, Hokkaido's road information (info-road.hdb.hkd.mlit.go.jp).</p>
+      <div data-jp-town></div>`);
+    if (at) townWarn(at.lat, at.lng);
   }
 
   // ---------- the map key ----------
   (window.tfSkiKeyExtra = window.tfSkiKeyExtra || []).push(() => {
     if (!shownZone()) return "";
     const z = map.getZoom();
-    return Object.values(KIND).filter((k) => z >= k.z).map((k) => `<li><span class="sk-kic"><i style="display:inline-block;width:12px;height:12px;border-radius:50%;background:${k.c};box-shadow:0 0 0 2px #fff,0 0 0 3px #0003"></i></span>${esc(k.n)}</li>`).join("")
+    return Object.values(KIND).filter((k) => z >= k.z).map((k) => `<li><span class="sk-kic">${window.tfPin ? window.tfPin(k.i, { c: k.c, size: "sm" }) : `<i style="display:inline-block;width:12px;height:12px;border-radius:50%;background:${k.c}"></i>`}</span>${esc(k.n)}</li>`).join("")
       + `<li><span class="sk-kic"><i style="display:inline-block;width:22px;border-top:3px dashed #e03131;vertical-align:middle"></i></span>Road closed in winter</li>`;
   });
 
@@ -204,7 +215,7 @@ dialog.cv-dlg .cv-small { font-size: .78rem; color: var(--muted); }
     if (!(box[2] > 24 && box[0] < 46.5 && box[3] > 122 && box[1] < 146.5)) return { data: [], tiles: [] };
     const d = await loadIdx();
     const keys = Object.entries((d && d.tiles) || {}).filter(([, t]) => t.box[0] <= box[2] && t.box[2] >= box[0] && t.box[1] <= box[3] && t.box[3] >= box[1]).map(([k]) => k);
-    return { data: ["jp/c/index", ...keys.map((k) => "jp/c/" + k)].map((n) => new URL(`${n}.json`, location.href).href), tiles: [] };
+    return { data: ["jp/c/index", ...keys.map((k) => "jp/c/" + k), "data/jma-towns"].map((n) => new URL(`${n}.json`, location.href).href), tiles: [] };
   };
   sync();
 })();

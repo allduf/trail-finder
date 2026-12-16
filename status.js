@@ -21,7 +21,11 @@
   const LEVELS = [[20, "Low moisture", "#d9a35a"], [40, "Tacky", "#5aa86a"], [60, "Prime", "#3f8f8c"], [80, "Wet", "#3b6fb0"], [101, "Saturated", "#33468f"]];
   const level = (v) => LEVELS.find((l) => v < l[0]);
   const dot = (v) => `<i class="td-dot" style="background:${v == null ? "#8a8f98" : level(v)[2]}"></i>`;
-  const ago = (t) => { const d = Math.floor((Date.now() - t) / 864e5); return d < 1 ? "today" : d === 1 ? "yesterday" : d < 30 ? `${d} days ago` : d < 60 ? "a month ago" : `${Math.round(d / 30)} months ago`; };
+  // By calendar day (MTB bug hunt L4): a report from 11 PM yesterday reads "yesterday" the next morning, not "today".
+  const ago = (t) => { const a = new Date(t), b = new Date(); a.setHours(0, 0, 0, 0); b.setHours(0, 0, 0, 0); const d = Math.max(0, Math.round((b - a) / 864e5)); return d < 1 ? "today" : d === 1 ? "yesterday" : d < 30 ? `${d} days ago` : d < 60 ? "a month ago" : `${Math.round(d / 30)} months ago`; };
+  // Who listed a fire (the same names as the wildfire card in index.html), and when our nightly list read it.
+  const fireBy = (x) => (x.src === "ab" ? "Alberta Wildfire" : x.src === "cwfis" ? (T.fireAgency && T.fireAgency(x.ag)) || "CWFIS" : "BC Wildfire Service");
+  const readAt = (t) => (t && window.tfAsOf ? window.tfAsOf(t) : "");
   // Mid-sentence ("latest: Dry") the word is shown without its emoji: only an emoji that starts a text becomes a line drawing.
   const REPORT = { dry: "☀️ Dry", tacky: "🤎 Tacky, loamy", muddy: "💧 Muddy", trees_down: "🌲 Trees down", snow: "❄️ Snow", closed: "🚧 Closed" };
 
@@ -77,7 +81,8 @@ button.btn.today-btn { width: 100%; margin: 4px 0 8px; }`;
   let firesP = null;
   const fireData = () => firesP || (firesP = Promise.all(["fires.json", "fires-ca.json"].map((f) => T.nightly(f).catch(() => null))).then((fs) => {
     const out = { fires: [], evac: [] };
-    fs.forEach((f) => { if (f && f.v === 1) { out.fires.push(...(f.fires || [])); out.evac.push(...(f.evac || [])); } });
+    // Each fire and evacuation keeps when our nightly list read it (rule 9: every condition says its source and age).
+    fs.forEach((f) => { if (f && f.v === 1) { const at = Date.parse(f.builtAt) || null; out.fires.push(...(f.fires || []).map((x) => ({ ...x, at }))); out.evac.push(...(f.evac || []).map((x) => ({ ...x, at }))); } });
     return out;
   }));
   // Your location: the dot on the map if it's there, a quick fix, else the middle of the map.
@@ -130,41 +135,49 @@ button.btn.today-btn { width: 100%; margin: 4px 0 8px; }`;
     addFires(areas, my);
     addClosures(areas, my);
     const pts = trails.map((t) => t.c);
-    const [vals, soon, snow, frozen] = await Promise.all([window.tfLoamAt ? window.tfLoamAt(pts).catch(() => pts.map(() => null)) : pts.map(() => null),
+    // Closed now (mapped, RMOW winter, park reports): never "Go ride" or prime (MTB bug hunt 2026-12-15, H1).
+    const CN = window.tfClosures && window.tfClosures.closedNow;
+    const closedP = CN ? Promise.all(trails.map((t) => CN(t, 600).catch(() => null))) : Promise.resolve(trails.map(() => null));
+    const [vals, soon, snow, frozen, closed] = await Promise.all([window.tfLoamAt ? window.tfLoamAt(pts).catch(() => pts.map(() => null)) : pts.map(() => null),
       window.tfLoamSoon ? window.tfLoamSoon(pts).catch(() => pts.map(() => null)) : pts.map(() => null),
       window.tfSnowAt ? window.tfSnowAt(pts).catch(() => pts.map(() => null)) : pts.map(() => null),
       window.tfFrostAt ? window.tfFrostAt(pts).catch(() => pts.map(() => null))
-        : window.tfFrozenAt ? window.tfFrozenAt(pts).then((a) => a.map((x) => (x ? 2 : 0))).catch(() => pts.map(() => null)) : pts.map(() => null)]);
+        : window.tfFrozenAt ? window.tfFrozenAt(pts).then((a) => a.map((x) => (x ? 2 : 0))).catch(() => pts.map(() => null)) : pts.map(() => null), closedP]);
     if (my !== token) return;
     // Snow on the ground (5 cm or more): not prime loam, whatever the soil under it reads.
     // Frozen ground (soil surface at or below 0°C, an estimate): not prime loam either.
-    trails.forEach((t, i) => { t.snow = snow[i] >= (window.tfSnowCm || 5) ? snow[i] : 0; t.frozen = !t.snow && frozen[i] === 2; t.icy = !t.snow && frozen[i] === 1; t.v = vals[i]; t.prime = isPrime(t.v) && !t.snow && !t.frozen; t.soon = t.prime ? null : soon[i]; });
+    trails.forEach((t, i) => { t.snow = snow[i] >= (window.tfSnowCm || 5) ? snow[i] : 0; t.frozen = !t.snow && frozen[i] === 2; t.icy = !t.snow && frozen[i] === 1; t.v = vals[i]; t.closed = closed[i] || null; t.prime = isPrime(t.v) && !t.snow && !t.frozen && !t.closed; t.soon = t.prime || t.closed ? null : soon[i]; });
     const newSince = Date.now() - NEW_DAYS * 864e5;
     trails.forEach((t) => { const ts = born ? t.ids.map((id) => born.get(id)).filter(Boolean) : []; t.born = ts.length === t.ids.length && ts.length ? Math.min(...ts) : null; t.isNew = !!t.born && t.born >= newSince; });
-    const src = window.tfSnowSrcAt ? window.tfSnowSrcAt(pts) : pts.map(() => "om");
-    trails.forEach((t, i) => { t.snowSrc = src[i]; });
+    const src = window.tfSnowSrcAt ? window.tfSnowSrcAt(pts) : pts.map(() => "om"), asOf = window.tfLoamAsOf ? window.tfLoamAsOf(pts) : [];
+    trails.forEach((t, i) => { t.snowSrc = src[i]; t.asOf = asOf[i] || null; });
     renderGo(trails);
-    areas.filter((a) => a.el).forEach(fillLoam);
+    // No loam read anywhere: "Couldn't read the loam" above says it once, not "Loam not available" on every area too
+    // (alex 2026-12-12: never the same information twice on one screen).
+    const noneRead = goNoLoam;   // renderGo said the loam couldn't be read
+    areas.filter((a) => a.el).forEach((a) => fillLoam(a, noneRead));
   }
 
+  let goNoLoam = false;   // the Go list says "Couldn't read the loam" (each area then doesn't say it again)
   function renderGo(trails) {
     const ridden = T.ridden();
     // No lift-only bike park trails, and one slot per trail: "Cut Yer Bars" and "Cut Yer Bars Middle", "Emerald Forest"
     // and "Emerald Forest 2" took two each (Fable MTB review 2026-12-04).
     const base = (n) => T.nameKey(n).replace(/\s+(\d+|upper|middle|lower|north|south|east|west|part \d+|extension|ext)$/i, "");
     const seen = new Set();
-    const pick = trails.filter((t) => !t.lift && !ridden.has(T.nameKey(t.name)) && (t.prime || t.soon))
+    const pick = trails.filter((t) => !t.lift && !t.closed && !ridden.has(T.nameKey(t.name)) && (t.prime || t.soon))
       .sort((a, b) => (b.prime - a.prime) || (b.isNew - a.isNew) || (a.soon && b.soon ? a.soon.d.localeCompare(b.soon.d) : 0) || a.km - b.km)
       .filter((t) => { const k = base(t.name); if (seen.has(k)) return false; seen.add(k); return true; })
       .slice(0, GO_MAX);
     const el = $("tdGo");
+    goNoLoam = !pick.length && !trails.some((t) => t.v != null);
     if (!pick.length) {
       const read = trails.some((t) => t.v != null);
       el.innerHTML = `<li class="td-wait">${read ? `No trail you haven't ridden within ${lastKm} km is likely in prime loam now or in the next 3 days.` : navigator.onLine ? "Couldn't read the loam right now. Try again in a few minutes." : "No signal: the loam estimate needs a connection."}</li>`;
       return;
     }
     el.innerHTML = pick.map((t, i) => `<li><button type="button" data-i="${i}"><b>${esc(t.name)}${t.isNew ? `<span class="td-new">New</span>` : ""}</b>
-      <small>${dot(t.prime ? t.v : t.soon.v)}${t.prime ? `Likely prime now · Loam ${t.v}` : `Likely prime ${esc(t.soon.day)} · Loam ${t.soon.v}`}${t.area ? ` · ${esc(t.area.name)}` : ""} · ${t.km < 1 ? "under 1" : Math.round(t.km)} km away${t.isNew ? ` · added ${ago(t.born)}` : ""}</small></button></li>`).join("");
+      <small>${dot(t.prime ? t.v : t.soon.v)}${t.prime ? `Likely prime now · Loam ${t.v}` : `Likely prime ${esc(t.soon.day)} · Loam ${t.soon.v}`}${t.area ? ` · ${esc(t.area.name)}` : ""} · ${t.km < 1 ? "under 1" : Math.round(t.km)} km away${t.isNew ? ` · added ${ago(t.born)}` : ""}${t.prime && t.asOf ? `<span class="td-asof"> · loam as of ${esc(readAt(t.asOf))}</span>` : ""}</small></button></li>`).join("");
     el.querySelectorAll("button[data-i]").forEach((b) => b.addEventListener("click", () => {
       const t = pick[+b.dataset.i];
       dlg.close();
@@ -204,7 +217,7 @@ button.btn.today-btn { width: 100%; margin: 4px 0 8px; }`;
   }
 
   // An area's loam, snow and frozen ground, once the readings are in.
-  function fillLoam(a) {
+  function fillLoam(a, noneRead) {
     const snowed = a.trails.filter((t) => t.snow), frozen = a.trails.filter((t) => t.frozen);
     // The headline reads only trails not under snow or frozen: an area all under snow said "Prime · Loam 56" above
     // "126 of 132 trails likely under snow" (Fable MTB review, 2026-12-04).
@@ -215,7 +228,11 @@ button.btn.today-btn { width: 100%; margin: 4px 0 8px; }`;
     const loam = blocked ? `${blocked}${soonDay ? ` · <b>likely prime ${esc(soonDay.day)}</b>` : ""}` : mid == null ? "Loam not available" : prime.length ? `<b>${prime.length} of ${all.length} trails likely in prime loam</b> · middle ${mid}`
       : `${level(mid)[1]} · Loam ${mid}${soonDay ? ` · <b>likely prime ${esc(soonDay.day)}</b>` : ""}`;
     const n = a.trails.length, s = n > 1 ? "s" : "";
-    a.el.querySelector(".td-loam").innerHTML = `${dot(prime.length ? prime[0].v : mid)}${loam}`;
+    const lo = a.el.querySelector(".td-loam");
+    // Readings still from the ready-made file say how old they are (MTB bug hunt M4): the oldest one in the area.
+    const asOf = !blocked && mid != null ? Math.min(...read.map((t) => t.asOf || Infinity)) : Infinity;
+    lo.innerHTML = `${dot(prime.length ? prime[0].v : mid)}${loam}${asOf < Infinity ? `<span class="td-asof"> · loam as of ${esc(readAt(asOf))}</span>` : ""}`;
+    lo.hidden = !!noneRead && !all.length;
     a.el.dataset.loam = blocked ? "blocked" : mid == null ? "" : String(mid);
     const sn = a.el.querySelector(".td-snow"), fr = a.el.querySelector(".td-frozen"), icy = a.el.querySelector(".td-icy"), icyN = a.trails.filter((t) => t.icy).length;
     sn.hidden = !snowed.length;
@@ -284,9 +301,9 @@ button.btn.today-btn { width: 100%; margin: 4px 0 8px; }`;
       const evac = f.evac.filter((e) => (e.g || []).some((ring) => { for (let i = 0; i + 1 < ring.length; i += 2) if (kmTo([ring[i], ring[i + 1]], a.c) <= AREA_KM) return true; return false; }));
       const p = a.el.querySelector(".td-fire");
       const parts = [];
-      if (near.length) parts.push(`🔥 ${near.length > 1 ? `${near.length} wildfires, nearest` : "Wildfire"} ${Math.round(near[0].km)} km away (${esc(near[0].st || "active")})`);
-      if (evac.length) parts.push(`⚠ Evacuation ${evac.some((e) => e.kind !== "alert") ? "order" : "alert"} nearby: ${esc(evac[0].n || evac[0].st || "")}`);
-      p.innerHTML = parts.length ? `<span class="td-warn">${parts.map((x) => `<span>${x}</span>`).join(" · ")}</span>` : "";
+      if (near.length) parts.push([`🔥 ${near.length > 1 ? `${near.length} wildfires, nearest` : "Wildfire"} ${Math.round(near[0].km)} km away (${esc(near[0].st || "active")})`, fireBy(near[0]), near[0].at]);
+      if (evac.length) parts.push([`⚠ Evacuation ${evac.some((e) => e.kind !== "alert") ? "order" : "alert"} nearby: ${esc(evac[0].n || evac[0].st || "")}`, evac[0].src === "ab" ? "Alberta Emergency Alert" : "Emergency Management BC", evac[0].at]);
+      p.innerHTML = parts.length ? `<span class="td-warn">${parts.map(([x, by, at]) => `<span>${x}</span> <small class="td-src">${esc(by)} list${at ? `, read ${esc(readAt(at))}` : ""}</small>`).join(" · ")}</span>` : "";
       p.hidden = !parts.length;
     });
   }

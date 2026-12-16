@@ -111,11 +111,11 @@
       groupGear: new Set(["tools", "pump", "tube", "strap", "aid", "sat", "tent", "stove", "pot", "filter", "fuelcan", "booking"]),
       isOn: isMoto,
       mount(card, btn) {
-        const pane = $("motoPane"), acts = pane && pane.querySelector(".mt-actions");
+        const pane = $("motoPane"), acts = pane && (pane.querySelector(".mt-actions.sp-plan") || pane.querySelector(".mt-actions"));   // Plan and tools
         if (!pane || !acts) return false;
         btn.className = "mt-act"; btn.dataset.act = "trip"; btn.id = "mtTripBtn";
         btn.innerHTML = `${svg('<path d="M3 20h18M5 20V9l7-5 7 5v11"/><path d="M9 20v-6h6v6"/>')}<span>Trips</span><small>Several days</small>`;
-        const st = acts.querySelector('[data-act="stops"]');   // Plan a route, Day ride, ADV routes, Trips, then Fuel & camp and Open a GPX or KML file
+        const st = acts.querySelector('[data-act="gpx"]');   // Plan and tools: Plan a route, Trips, then Open a GPX or KML file
         if (st) st.before(btn); else acts.append(btn);
         acts.classList.add("five");
         const at = $("mtTrips");
@@ -150,6 +150,9 @@
       linesEmpty: () => `No routes yet. Tap <b>Plan a route</b>: type the ride you want, like "Squamish to Pemberton, mostly dirt", or tap the map. Or open an ADV route or a saved route and tap <b>+ Add to moto trip</b>. Add them in the order you ride them: the first is day 1.`,
       drawLabel: () => "Plan a route",
       linesFirst: true, drawGo: true,   // alex 2026-11-17: Plan a route more visible, higher up, easier to use
+      // One route a day: a route added past the last day makes the trip a day longer, never a "Day 4" of a 3-day trip
+      // (ADV bug hunt T18). Ten nights at most, as the Nights buttons.
+      lineAdded: (t) => { const n = E.linesOf(t).length - 1; if (n > t.nights && n <= 10) t.nights = n; },
       linesChanged: (t) => { t.sights = null; E.render(); E.drawMap(); loadSights(t); E.loadDays(t); },
       openLine, drawExtra, extraPts,
       gpxExtra: (t, trk, wpt) => uniq(nightStops(t)).map((c) => wpt(c.lat, c.lon, c.name)).join("") + (t.start ? wpt(t.start.lat, t.start.lon, `Start: ${t.start.name}`) : "")
@@ -173,7 +176,9 @@
   const specOf = (b) => ({ n: String(b.name || (H.TYPES[b.type] || {}).label || "Bike").slice(0, 60), type: H.TYPES[b.type] ? b.type : "mid", tank: +b.tank || 0, l100: +b.l100 || 0, ...(b.range ? { range: +b.range } : {}) });
   const rangeKm = (s) => (s.range ? Math.round(+s.range) : s.tank > 0 && s.l100 > 0 ? Math.round((s.tank / s.l100) * 100) : 0);
   const usableKm = (s) => Math.round(rangeKm(s) * (1 - H.RESERVE));
-  const bikeOf = (t, k) => { const b = (t.bikes || {})[k]; if (b) return b; if (k === "me" || riders(t)[0].k === k && riders(t).length === 1) { const m = H.myBike(); return m ? specOf(m) : null; } return null; };
+  // The bike picked before the group had names was kept under "me": it stays the rider's own once names are added
+  // (ADV bug hunt T16, 2026-12-11: it showed "No bike picked").
+  const bikeOf = (t, k) => { const b = (t.bikes || {})[k]; if (b) return b; const me = (t.bikes || {}).me, r = riders(t).find((x) => x.k === k); if (me && r && E.meOf(t) && r.n === E.meOf(t)) return me; if (k === "me" || riders(t)[0].k === k && riders(t).length === 1) { const m = H.myBike(); return m ? specOf(m) : null; } return null; };
   let editing = "", draft = null, makes = null;   // the rider whose bike is being picked, and the form so far
   // Optional (alex 2026-11-17: "add that as an option in the planning but not required"): folded until opened, and the
   // trip works the same without it (Gas for every bike then shows the gaps alone).
@@ -278,7 +283,7 @@
     }).join("");
     return `${days}
       ${none.length ? `<p class="sk-note">${gas.length || ev.length ? `<b>${none.map((r) => esc(r.n)).join(", ")}</b>: no bike picked, so not checked against a range.` : "Add your bikes under Riders and bikes (optional) to check these gaps against each bike's range."}</p>` : ""}
-      ${ev.length ? `<p class="sk-note">${ev.map((r) => esc(r.n)).join(", ")}: electric, and chargers aren't mapped here: check them yourself.</p>` : ""}
+      ${ev.length ? `<p class="sk-note">${ev.map((r) => esc(r.n)).join(", ")}: electric, and chargers aren't mapped here.</p>` : ""}
       <p class="sk-note">${over ? "Red: a stretch longer than that bike's range with 20% of the tank left. " : ""}Gas stations as mapped on OpenStreetMap, within 1.5 km of the route: a station can be closed, seasonal, card-only or out of fuel. Ranges and litres are estimates.</p>`;
   }
   // The gas stations come with Moto's data (ca/moto/fuel.json): the check redraws once they're in.
@@ -334,7 +339,7 @@
     const lines = E.linesOf(t), key = linesKey(t);
     if (!lines.length) return;
     if (t.sights && t.sights.key === key && t.sights.list) return;
-    if (!navigator.onLine) { renderSights(); return; }
+    if (!navigator.onLine) { t.sightWait = 0; renderSights(); return; }   // a search cut off before is not "still looking" (T17)
     const my = ++sightSeq;
     t.sightWait = 1; renderSights();
     const all = lines.map((x) => x.ls.flatMap((l) => thinLine(l, 3)));
@@ -444,7 +449,7 @@
   function optionsFor(t, i) {
     const at = dayEnd(t, i) || stopOn(t, i - 1) && [stopOn(t, i - 1).lat, stopOn(t, i - 1).lon] || centre(t);
     if (!at) return [];
-    const camps = H.campsNear(at, 40, 10).map(({ p }) => placeFromPin({ k: p.rec ? "rec" : "camp", p }));
+    const camps = oneEach(H.campsNear(at, 40, 14)).slice(0, 10).map(({ p }) => placeFromPin({ k: p.rec ? "rec" : "camp", p }));
     const lodges = ((t.sights && t.sights.lodge) || []).filter((x) => H.kmBetween(at, [x.lat, x.lon]) <= 6);
     return uniq([...lodges, ...camps]).map((p) => ({ ...p, away: H.kmBetween(at, [p.lat, p.lon]) })).sort((a, b) => a.away - b.away).slice(0, 14);
   }
@@ -581,7 +586,7 @@
 
   // ---------- your routes ----------
   function openLine(t, x) {
-    if (x.rid && x.rid.startsWith("adv:")) { H.openAdv(x.rid.slice(4)); return; }
+    if (x.rid && x.rid.startsWith("adv:")) { H.openAdv(x.rid.slice(4).replace(/:d\d+$/, "")); return; }   // a day stage opens its route
     H.planLine(x.ls.reduce((a, l) => (l.length > a.length ? l : a), []), x.name);   // planned again: turns, surfaces, closures, Ride it
   }
   // Plan a route: Moto's Plan a route, from the end of the last route (or a stop, or the start); its card then offers
@@ -593,6 +598,46 @@
     const last = E.linesOf(t).length ? dayEnd(t, E.linesOf(t).length - 1) : null, c = last || (t.start ? [t.start.lat, t.start.lon] : null);
     H.planFrom(c);
     toast("Tap the map where you're going, or type the ride you want. Then tap + Add to the trip on the route's card.");
+  }
+
+  // A route cut into n stages of about the same length, each cut moved to a campsite within 3 km of the route when one is
+  // mapped within a quarter of a stage from it (the closest to the even cut, then to the route). [{ pts, camp }].
+  function stagesOf(line, n, camps) {
+    if (!line || line.length < 2 || n < 2) return [{ pts: line, camp: null }];
+    // A coarse line (a few points far apart) gets a point at least every km first, so it can always be cut into n days
+    // and a campsite beside a long straight stretch is found (code review 2026-12-15).
+    const dense = [line[0]];
+    for (let i = 1; i < line.length; i++) {
+      const a = line[i - 1], b = line[i], k = Math.min(500, Math.floor(H.kmBetween(a, b)));
+      for (let j = 1; j < k; j++) dense.push([a[0] + ((b[0] - a[0]) * j) / k, a[1] + ((b[1] - a[1]) * j) / k]);
+      dense.push(b);
+    }
+    line = dense;
+    const at = [0];
+    for (let i = 1; i < line.length; i++) at.push(at[i - 1] + H.kmBetween(line[i - 1], line[i]));
+    const total = at[at.length - 1], stage = total / n;
+    let s = 90, w = 180, nn = -90, e = -180;
+    for (const p of line) { s = Math.min(s, p[0]); nn = Math.max(nn, p[0]); w = Math.min(w, p[1]); e = Math.max(e, p[1]); }
+    // each nearby campsite: where along the route it is, and how far off it
+    const step = Math.max(1, Math.floor(line.length / 2000));
+    const near = camps.filter((p) => p[0] > s - 0.05 && p[0] < nn + 0.05 && p[1] > w - 0.07 && p[1] < e + 0.07).map((p) => {
+      let bi = 0, bd = Infinity;
+      for (let i = 0; i < line.length; i += step) { const d = H.kmBetween(line[i], p); if (d < bd) { bd = d; bi = i; } }
+      return { p, i: bi, off: bd };
+    }).filter((c) => c.off <= 3);
+    const cuts = [];
+    for (let k = 1; k < n; k++) {
+      const want = k * stage, prev = cuts.length ? cuts[cuts.length - 1].i : 0;
+      const best = near.filter((c) => c.i > prev && Math.abs(at[c.i] - want) <= stage / 4).sort((a, b) => Math.abs(at[a.i] - want) + a.off * 2 - (Math.abs(at[b.i] - want) + b.off * 2))[0];
+      let i = best ? best.i : at.findIndex((v) => v >= want);
+      if (i <= prev) i = Math.min(line.length - 2, prev + 1);
+      cuts.push({ i, camp: best ? best.p : null });
+    }
+    const out = [];
+    let from = 0;
+    for (const c of cuts) { out.push({ pts: line.slice(from, c.i + 1), camp: c.camp }); from = c.i; }
+    out.push({ pts: line.slice(from), camp: null });
+    return out.filter((d) => d.pts.length > 1);
   }
 
   // ---------- the cards: a planned route, an ADV route, a campsite ----------
@@ -626,10 +671,26 @@
         const box = document.createElement("div");
         box.className = "tp-place-go";
         box.innerHTML = `<button type="button" class="sk-tripgo">Start a moto trip with this route</button>`;
-        box.querySelector("button").addEventListener("click", () => {
-          const x = H.advItem(item); if (!x) return;
-          const t = E.newTrip(); t.name = item.n; t.nights = Math.max(1, Math.min(10, Math.round((item.km || 300) / 300)));
-          E.start(t); E.addLine(t, x);
+        const go = box.querySelector("button");
+        go.addEventListener("click", async () => {
+          const x = H.advItem(item); if (!x || go.disabled) return;
+          go.disabled = true;   // one trip for one tap, while the campsites are read
+          try {
+            const t = E.newTrip(); t.name = item.n; t.nights = Math.max(1, Math.min(10, Math.round((item.km || 300) / 300)));
+            // One stage a day, each ending near a campsite where one is mapped (alex 2026-12-15, "yes": the whole route used to
+            // sit on day 1). The campsites wait 1.5 s at most; without them the days are cut by distance.
+            const camps = H.campsOf ? await Promise.race([H.campsOf().catch(() => []), new Promise((ok) => setTimeout(() => ok([]), 1500))]) : [];
+            const days = stagesOf(x.ls[0], t.nights + 1, camps || []);
+            if (days.length - 1 < t.nights) t.nights = Math.max(1, days.length - 1);   // never a night with no day before it
+            // Built before it opens, so it draws and asks for its weather and places once.
+            days.forEach((d, i) => {
+              E.addLine(t, { ...x, rid: `${x.rid}:d${i + 1}`, name: `${item.n}, day ${i + 1}`, ls: [d.pts] });
+              if (d.camp && i < t.nights) setStop(t, i, placeFromPin({ k: d.camp.rec ? "rec" : "camp", p: d.camp }));
+            });
+            E.start(t);
+            const at = days.filter((d, i) => d.camp && i < t.nights).length;
+            toast(days.length > 1 ? (at ? `Split into ${days.length} days, ${at === t.nights ? "every night" : `${at} of ${t.nights} nights`} at a mapped campsite: change any night under Where you sleep.` : `Split into ${days.length} days by distance (no campsite mapped near the route).`) : "Added to your trip.");
+          } finally { go.disabled = false; }   // a second tap later starts another trip, as before (code review 2026-12-15)
         });
         after.after(box);
       }
@@ -656,10 +717,22 @@
   // ---------- the trips list: campsites near the middle of the map ----------
   // The kind word is left out when the name already says it (ADV review 2026-12-08: "Campsite campsite").
   const kindSaid = (p) => { const n = H.realName(p[2]); return !n || /\b(camp(site|ground|ing)?|rec(reation)? site)\b/i.test(n); };
+  // One row per campsite: the map data can hold the same camp twice (a point and an area, a few hundred metres apart),
+  // and Moto trips listed "Elfin Lakes camp site" twice (alex 2026-12-12: never the same information twice on one
+  // screen). Same name within 2 km = the same camp; two camps with one name farther apart both stay.
+  function oneEach(list) {
+    const kept = [];
+    return list.filter(({ p }) => {
+      const k = (H.realName(p[2]) || "").toLowerCase();
+      if (k && kept.some((o) => o.k === k && Math.hypot((o.p[0] - p[0]) * 111, (o.p[1] - p[1]) * 111 * Math.cos(p[0] * Math.PI / 180)) < 2)) return false;
+      kept.push({ k, p });
+      return true;
+    });
+  }
   function nearList() {
     const c = map.getCenter(), el = E.part("tpNear");
     if (!el) return;
-    const near = H.campsNear([c.lat, c.lng], 40, 6);
+    const near = oneEach(H.campsNear([c.lat, c.lng], 40, 12)).slice(0, 6);
     el.innerHTML = near.length ? near.map(({ p, d }) => `<li><button type="button" data-mtnear="${p[0]},${p[1]}"><span>${esc(H.realName(p[2]) || (p.rec ? "BC rec site" : "Campsite"))}${kindSaid(p) ? "" : ` <small>${esc(p.rec ? "BC rec site" : "campsite")}</small>`}</span><small>${d < 9.5 ? d.toFixed(1) : Math.round(d)} km</small></button></li>`).join("")
       : `<li class="sk-note">No campsites loaded near here: zoom the map in on where you're going.</li>`;
   }

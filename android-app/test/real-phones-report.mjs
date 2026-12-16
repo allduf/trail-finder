@@ -19,14 +19,15 @@ for (const f of files.filter((p) => /(^|\/)logcat$/.test(p))) {
 }
 const cell = (t) => String(t).replace(/\|/g, "\\|").replace(/\s*\n\s*/g, " ");
 const mb = (m, g, gl) => (m > 0 ? `${m} MB` + (g > 0 ? ` (pictures ${g} MB${gl > 0 ? `, graphics chip ${gl} MB` : ""})` : "") : "-");
+const pc = (x) => (x >= 0 ? Math.round(x * 100) + "%" : "-");   // MTB review 2 P1: the pale ground right after the 3D button
 const fr = (f) => (!f ? "-" : !f.frames ? "0" : `${f.frames} (median gap ${f.median} ms, ${f.over50} over 50 ms)`);
 const md = ["## Native 3D on real Android phones (Firebase Test Lab)", ""];
 if (!phones.length) md.push("No results came back from the phones: see the run's log.");
 for (const p of phones) {
   const ph = p.phone;
   md.push(`### ${ph.maker || "?"} ${ph.model || p.folder} · Android ${ph.android || "?"} · ${ph.gpu || "graphics chip not read"}`, "",
-    "| Sport | Opened | Black share of the map | New pictures while moving | Map moves | Memory | Memory once closed | Isn't responding |", "|---|---|---|---|---|---|---|---|");
-  for (const s of p.sports) md.push(`| ${NAMES[s.sport] || s.sport}${s.round > 1 ? ` (round ${s.round})` : ""}${s.batterySaver ? " (Battery Saver on)" : ""} | ${cell(s.error ? "✗ " + s.error : s.opened + (s.toast ? ` · note: "${s.toast}"` : "") + (s.popups ? ` · closed first: ${s.popups.join(", ")}` : ""))} | ${s.black >= 0 ? Math.round(s.black * 100) + "%" : "-"} | ${fr(s.frames)} | ${s.moves ?? "-"} | ${mb(s.memMB, s.gfxMB, s.glMB)} | ${mb(s.memAfterMB, s.gfxAfterMB, s.glAfterMB)} | ${s.notResponding ? "yes" : "no"} |`);
+    "| Sport | Opened | Black share of the map | Blank pale ground (right after the 3D button / at 20 s) | New pictures while moving | Map moves | Memory | Memory once closed | Isn't responding |", "|---|---|---|---|---|---|---|---|---|");
+  for (const s of p.sports) md.push(`| ${NAMES[s.sport] || s.sport}${s.round > 1 ? ` (round ${s.round})` : ""}${s.batterySaver ? " (Battery Saver on)" : ""} | ${cell(s.error ? "✗ " + s.error : s.opened + (s.toast ? ` · note: "${s.toast}"` : "") + (s.popups ? ` · closed first: ${s.popups.join(", ")}` : "") + (s.colours ? ` · trail colours: ${s.colours}` : ""))} | ${s.black >= 0 ? Math.round(s.black * 100) + "%" : "-"} | ${pc(s.paleEarly)} / ${pc(s.pale)}${s.recording != null ? ` · ride recording ${s.recording ? "started" : "didn't start"}` : ""} | ${fr(s.frames)} | ${s.moves ?? "-"} | ${mb(s.memMB, s.gfxMB, s.glMB)} | ${mb(s.memAfterMB, s.gfxAfterMB, s.glAfterMB)} | ${s.notResponding ? "yes" : "no"} |`);
   // Memory over the session, to tell a leak (keeps climbing round after round) from a cache (levels off).
   const seq = p.sports.filter((s) => s.memMB > 0).map((s) => `${NAMES[s.sport] || s.sport}${s.round > 1 ? " " + s.round : ""} ${s.memMB}${s.memAfterMB > 0 ? "/" + s.memAfterMB : ""}`);
   if (seq.length) md.push("", `Memory over the session, MB open/closed (start ${ph.memStartMB > 0 ? ph.memStartMB : "?"}): ${seq.join(", ")}`);

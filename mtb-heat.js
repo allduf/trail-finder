@@ -229,6 +229,8 @@
   // For index.html's map key.
   window.tfRiderHeat = {
     on: () => want() && !!heat && heat.squares.length > 0,
+    // Fetch the file again (a long-open app after the nightly update; the phone test's stand-in file). Draws only if on.
+    reload: () => { heat = null; failed = false; return (loading || Promise.resolve()).then(() => { heat = null; return load(); }); },
     keyItems: () => RAMP.map((c, i) => `<li><i style="background: ${c}"></i>${LABELS[i]}</li>`).join("")
       + `<li>Where Trail Finder riders who share their rides went (Help improve Trail Finder, in My rides). Only spots 3 or more different riders passed show. Not a list of open or allowed trails.</li>`,
   };

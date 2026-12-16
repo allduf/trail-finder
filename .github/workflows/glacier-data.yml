@@ -1,0 +1,49 @@
+name: Glacier data
+
+# Glacier outlines for Skiing's Glaciers layer (glaciers.js, scripts/build-glaciers.mjs): Canada's from the Randolph
+# Glacier Inventory 6.0 and Japan's from the GLIMS glacier database, into data/glaciers/ on the site-data branch. The
+# outlines don't change, so it runs when the script changes on main, by hand, and once a month in case the source
+# moved. On a pull request that changes the script it only does a test run, without saving anything.
+on:
+  schedule:
+    - cron: "41 9 3 * *"
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - scripts/build-glaciers.mjs
+      - .github/workflows/glacier-data.yml
+  pull_request:
+    paths:
+      - scripts/build-glaciers.mjs
+      - .github/workflows/glacier-data.yml
+
+permissions:
+  contents: write
+  pages: write
+
+concurrency:
+  group: glacier-data-${{ github.event_name }}
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - name: Glacier outlines (GLIMS glacier database)
+        run: node scripts/build-glaciers.mjs
+      - name: File size
+        run: du -sh data/glaciers && ls data/glaciers | wc -l
+      - name: Save the new data
+        if: github.event_name != 'pull_request' && github.ref_name == 'main'
+        run: bash scripts/site-data.sh save "Glacier data" "data/glaciers"
+      - name: Publish the website
+        if: github.event_name != 'pull_request' && github.ref_name == 'main'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh api -X POST "repos/${GITHUB_REPOSITORY}/pages/builds" --silent || echo "Pages will publish on its own."

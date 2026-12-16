@@ -62,10 +62,12 @@
   }
   // Height function for a box [s, w, n, e]: metres, or null where there's no tile (offline).
   async function terrain(box) {
+    // The tile numbers are always worked out at the zoom used (MTB bug hunt L6: a route over about 150 km left the loop
+    // at zoom 9 with zoom 10's numbers, so it read the wrong tiles and showed no climb).
     let z = 13, a, b;
-    for (; z > 9; z--) {
+    for (;; z--) {
       a = tileXY([box[2], box[1]], z).map(Math.floor); b = tileXY([box[0], box[3]], z).map(Math.floor);
-      if ((b[0] - a[0] + 1) * (b[1] - a[1] + 1) <= 36) break;
+      if (z <= 9 || (b[0] - a[0] + 1) * (b[1] - a[1] + 1) <= 36) break;
     }
     const jobs = [];
     for (let x = a[0]; x <= b[0]; x++) for (let y = a[1]; y <= b[1]; y++) jobs.push(loadTile(z, x, y));
@@ -729,7 +731,10 @@
   async function legOn(a, b) {
     if (!a.snap || !b.snap) return { pts: [a.ll, b.ll], ways: [], gap: true, pick: -1 };
     const box = boxOf([a.ll, b.ll], PAD_DEG), ht = await terrainOr(box);
-    const G = graph(allWays().filter((w) => inBox(w, box)), ht);
+    // No lift-only bike park trail and no trail closed now on the way, only the ones the taps are on (MTB bug hunt
+    // 2026-12-15, M9 and H2).
+    const tapped = new Set([a.snap.w, b.snap.w]);
+    const G = graph(allWays().filter((w) => inBox(w, box) && (tapped.has(w) || (!liftOnly(w) && !shutOf(w)))), ht);
     addPoint(G, "A", a.snap); addPoint(G, "B", b.snap);
     G.carFrom = stops[0] ? stops[0].ll : a.ll; G.carStrict = true;
     if (a.snap.w === b.snap.w && a.snap.i === b.snap.i) {   // both on one stretch
@@ -740,11 +745,31 @@
     if (!p) return { pts: [a.ll, b.ll], ways: [], gap: true, pick: -1 };
     return { pts: clean([a.ll, ...p.pts, b.ll]), raw: p.pts, segs: p.segs, ways: p.ways, gap: false, pick: -1, runs: runsOf(G, p), gate: G.gate };
   }
+  // A way only reached by the lifts (index.html tfLiftOnly), and a way closed now (closures.js closedSync: mapped, RMOW
+  // winter, park reports; kept per way until the park reports file comes in).
+  const liftOnly = (w) => !!(window.tfLiftOnly && window.tfLiftOnly(w.tags));
+  let shutKeep = new WeakMap();
+  addEventListener("tf:closures", () => { shutKeep = new WeakMap(); });
+  function shutOf(w) {
+    const C = window.tfClosures && window.tfClosures.closedSync;
+    if (!C || w.conn) return null;
+    if (!shutKeep.has(w)) shutKeep.set(w, C({ tags: w.tags || {}, geom: w.geom, name: nameOf(w) || "" }));
+    return shutKeep.get(w);
+  }
   const makeStop = (ll) => { const sn = snap(ll); return { ll: sn ? sn.q : ll, tap: ll, snap: sn }; };
   let queue = Promise.resolve();
   const later = (fn) => (queue = queue.then(fn).catch((e) => console.warn("planner", e)));
+  // Taps still being routed (kept with a plan, keepUnsaved), and which plan they belong to: a route opened since
+  // takes their place, so they're dropped.
+  let pendingTaps = [], tapGen = 0;
   function addStop(ll) {
+    edited(true);
+    const g = tapGen;
+    pendingTaps.push(ll);
     later(async () => {
+      const k = pendingTaps.indexOf(ll);
+      if (k >= 0) pendingTaps.splice(k, 1);
+      if (g !== tapGen) return;
       const stop = makeStop(ll);
       busy++; render();
       try { if (stops.length) legs.push(await legFor(stops[stops.length - 1], stop)); } finally { busy--; }
@@ -753,16 +778,18 @@
     });
   }
   function undo() {
+    if (mode === "pick" ? picks.length : stops.length || pendingTaps.length) edited(true);
     if (mode === "pick") { picks.pop(); changedPicks(); return; }
     later(() => { stops.pop(); legs.pop(); draw(); save(); });
   }
   function clear() {
+    edited(false);
     readyGpx = null;
     if (mode === "pick") { picks = []; pickStart = null; pickStartName = null; pickManual = true; pickHomePedal = false; changedPicks(); return; }
     later(() => { stops = []; legs = []; elev = null; draw(); save(); });
   }
   function closeLoop() {
-    if (mode === "pick") { pickBack = !pickBack; changedPicks(); return; }
+    if (mode === "pick") { pickBack = !pickBack; edited(true); changedPicks(); return; }
     if (stops.length >= 2) addStop(stops[0].ll);
   }
 
@@ -795,7 +822,13 @@
     const ids = new Set(t.ways.map((w) => w.id)), at = picks.findIndex((p) => p.ways.some((w) => ids.has(w.id)));
     if (at >= 0) { picks.splice(at, 1); flash(`Took out ${t.name}`, false); }
     else if (picks.length >= MAX_PICKS) { flash(`Up to ${MAX_PICKS} trails in one ride.`); return; }
-    else { picks.push(t); flash(`Added ${t.name}`, false); }
+    else {
+      // A trail closed now is never added to a ride (closed-lead rule; MTB bug hunt 2026-12-15, H2).
+      const why = t.ways.map(shutOf).find(Boolean);
+      if (why) { flash(`${t.name}: ${why}. Not added.`); return; }
+      picks.push(t); flash(`Added ${t.name}`, false);
+    }
+    edited(true);
     changedPicks();
   }
   let flashTimer = 0;
@@ -821,6 +854,7 @@
   // Build the ride: every picked trail in the order and direction that cost the least effort in all, from the start
   // and (if asked) back to it. Exact (Held-Karp) for up to 12 trails.
   async function buildRide(retried) {
+    if (mode !== "pick") return;   // a timer or a retry from Pick trails that fires after switching to Tap points
     const my = ++gen;
     if (!picks.length) { legs = []; elev = null; autoLot = null; draw(); return; }
     busy++; render();
@@ -846,7 +880,7 @@
       // Bike park trails are only reached by the lifts (alex): never a climb or a link between your trails, only
       // ridden when you pick one.
       const mine = new Set(picks.flatMap((p) => p.ways.map((w) => w.id)));
-      const G = graph(allWays().filter((w) => inBox(w, box) && (mine.has(w.id) || !window.tfLiftOnly || !window.tfLiftOnly(w.tags))), ht);
+      const G = graph(allWays().filter((w) => inBox(w, box) && (mine.has(w.id) || (!liftOnly(w) && !shutOf(w)))), ht);
       // How each trail can be ridden: o = 0 from a to b, 1 from b to a. Infinity: not that way.
       const tc = T.map((t, j) => {
         let len = 0; const byKind = {};
@@ -1259,9 +1293,16 @@
     });
   }
   function save() { try { localStorage.setItem("tf:plan", JSON.stringify(stops.map((s) => s.ll))); } catch {} }
+  // [south, west, north, east] around points ([lat, lng] or {lat, lng}), or undefined with none
+  const planBox = (pts) => {
+    const g = pts.map((q) => (q && q.lat != null ? [q.lat, q.lng] : q)).filter((q) => Array.isArray(q) && Number.isFinite(q[0]) && Number.isFinite(q[1]));
+    return g.length ? g.reduce((b, q) => [Math.min(b[0], q[0]), Math.min(b[1], q[1]), Math.max(b[2], q[0]), Math.max(b[3], q[1])], [90, 180, -90, -180]).map((x) => +x.toFixed(5)) : undefined;
+  };
   function savePicks() {
     if (pending) return;   // still waiting for the saved picks' trails to load
-    try { localStorage.setItem("tf:planPicks", JSON.stringify({ picks: picks.map((p) => ({ name: p.name, ids: p.ways.map((w) => w.id), pedal: !!p.pedal })), start: pickStart, startName: pickStart ? pickStartName : null, back: pickBack, order: pickManual ? "tap" : "auto", homePedal: pickHomePedal })); } catch {}
+    // the box around the trails, so a plan kept from here alone (keepUnsaved) can bring the map back to them
+    const box = planBox(picks.flatMap((p) => p.ways.flatMap((w) => w.geom || [])));
+    try { localStorage.setItem("tf:planPicks", JSON.stringify({ box, picks: picks.map((p) => ({ name: p.name, ids: p.ways.map((w) => w.id), pedal: !!p.pedal })), start: pickStart, startName: pickStart ? pickStartName : null, back: pickBack, order: pickManual ? "tap" : "auto", homePedal: pickHomePedal })); } catch {}
   }
   function restore() {
     let saved = [];
@@ -1314,6 +1355,15 @@
       .map((p) => ({ name: p.name, ways: p.ids.map((id) => cache.byId.get(id)).filter(Boolean), pedal: !!p.pedal }));
     if (got.every((p) => p.ways.length) || ++pendingTries > 15) {
       picks = got.filter((p) => p.ways.length); pending = null;
+      // A saved ride with a trail that has closed since (a summer ride opened in December): that trail is left out,
+      // and the bar says which and why (MTB bug hunt 2026-12-15, H2).
+      const shut = picks.map((p) => [p, p.ways.map(shutOf).find(Boolean)]).filter((x) => x[1]);
+      if (shut.length) {
+        picks = picks.filter((p) => !shut.some((x) => x[0] === p));
+        const by = new Map();
+        shut.forEach(([p, why]) => (by.get(why) || by.set(why, []).get(why)).push(p.name));
+        flash([...by].map(([why, names]) => `Left out, ${why}: ${names.join(", ")}.`).join(" "));
+      }
       if (mode === "pick") changedPicks();
     } else setTimeout(() => { if (planning) resolvePicks(); }, 1500);
   }
@@ -1359,7 +1409,7 @@
   css.textContent = `
 /* The side panel stays while planning, so you can still look for trails (alex). On phones the bar takes the screen
    and 🔍 Find trails swaps it for the panel (plan-find) until ✎ Back to my route. */
-.app.planning .map-actions, .app.planning .first-tip { display: none !important; }
+.app.planning .map-actions { display: none !important; }
 .app.planning #map { cursor: crosshair; }
 body.planning:has(.app:not(.fullmap)) .plan-bar { left: 396px; }
 #planFind, #planBack { display: none; }
@@ -1478,6 +1528,8 @@ body.sport-alt #planBtn, body.sport-alt #planMapBtn, .app.riding #planMapBtn, .a
 
   function setMode(m) {
     if (m === mode) return;
+    // A Pick trails ride still being built belongs to the old mode (MTB bug hunt L7): it must not land in Tap points.
+    clearTimeout(buildTimer); gen++; rootGen = -1;
     mode = m; settingStart = false; note = "";
     try { localStorage.setItem("tf:planMode", m); } catch {}
     legs = []; elev = null;
@@ -1514,7 +1566,7 @@ body.sport-alt #planBtn, body.sport-alt #planMapBtn, .app.riding #planMapBtn, .a
   function onTap(latlng) {
     const ll = [latlng.lat, latlng.lng];
     if (mode === "tap") addStop(ll);
-    else if (settingStart) { settingStart = false; pickStart = ll; pickStartName = null; changedPicks(); }
+    else if (settingStart) { settingStart = false; pickStart = ll; pickStartName = null; edited(true); changedPicks(); }
     else togglePick(ll);
   }
   // Taps on the map come here before any map layer sees them: search results, Near me and New trails lines open
@@ -1541,10 +1593,10 @@ body.sport-alt #planBtn, body.sport-alt #planMapBtn, .app.riding #planMapBtn, .a
     if (i === j || j < 0 || j >= picks.length) return;
     const [p] = picks.splice(i, 1);
     picks.splice(j, 0, p);
-    pickManual = true; changedPicks();
+    pickManual = true; edited(true); changedPicks();
   }
   $("planTrails").addEventListener("click", (e) => {
-    if (e.target.closest('[data-act="auto"]')) { pickManual = false; changedPicks(); }
+    if (e.target.closest('[data-act="auto"]')) { pickManual = false; edited(true); changedPicks(); }
     else if (e.target.closest('[data-act="mode"]')) setMode(mode === "tap" ? "pick" : "tap");
   });
   // The options under ⋯ stay as you left them (alex wants them showing): open by default on a computer, where there's
@@ -1562,9 +1614,9 @@ body.sport-alt #planBtn, body.sport-alt #planMapBtn, .app.riding #planMapBtn, .a
       const ride = b.dataset.act === "nocar";
       if (i < 0) pickHomePedal = ride; else if (picks[i]) picks[i].pedal = ride;
       if (ride && picks.length > 1) pickManual = true;   // keep the order you see, so the trails stay back to back
-      changedPicks();
+      edited(true); changedPicks();
     }
-    else if (b.dataset.act === "x") { picks.splice(i, 1); changedPicks(); }
+    else if (b.dataset.act === "x") { picks.splice(i, 1); edited(true); changedPicks(); }
   });
   let dragI = -1;
   $("planSteps").addEventListener("dragstart", (e) => { const li = e.target.closest(".ps-trail"); if (li) { dragI = +li.dataset.i; e.dataTransfer.effectAllowed = "move"; } });
@@ -1631,8 +1683,9 @@ body.sport-alt #planBtn, body.sport-alt #planMapBtn, .app.riding #planMapBtn, .a
   // tf:planGone so another device's copy doesn't bring them back).
   const savedList = () => { try { const v = JSON.parse(localStorage.getItem("tf:planSaved") || "[]"); return Array.isArray(v) ? v : []; } catch { return []; } };
   function setSaved(list) {
-    try { localStorage.setItem("tf:planSaved", JSON.stringify(list)); window.dispatchEvent(new Event("tf:setting")); } catch { flash("Couldn't save on this device (storage full?)."); }
+    try { localStorage.setItem("tf:planSaved", JSON.stringify(list)); window.dispatchEvent(new Event("tf:setting")); } catch { flash("Couldn't save on this device (storage full?)."); return false; }
     renderSaved();
+    return true;
   }
   function routeGuess() {
     const names = mode === "pick" ? picks.map((p) => p.name) : namesOf(legs.flatMap((l) => l.ways)).map((t) => t.name);
@@ -1651,17 +1704,44 @@ body.sport-alt #planBtn, body.sport-alt #planMapBtn, .app.riding #planMapBtn, .a
     const guess = routeGuess(), name = prompt("Name this ride", guess);
     if (name == null) return;
     const e = routeEntry(name.trim() || guess);
-    setSaved([e, ...savedList()]);
+    if (setSaved([e, ...savedList()])) edited(false);
     window.tfHappy && window.tfHappy("mtb route"); flash(`Saved "${e.name}". Find it again in Saved.`, false);
   }
   // A loop opened from a loop list (loops.js) keeps a way back to that list, so another loop is one tap away.
   let toList = null;
   function setToList(fn) { toList = fn || null; $("planToLoops").hidden = !toList; }
+  // A plan changed by hand and not saved yet is kept in Saved before another route (a loop, a shared link, a saved
+  // route) takes its place, so it's never lost without a word (MTB bug hunt L11, 2026-12-16). tf:planEdited says the
+  // plan on the device was changed by a tap since it was opened, saved or cleared: a loop only looked at isn't kept.
+  const edited = (on) => { try { if (on) localStorage.setItem("tf:planEdited", "1"); else localStorage.removeItem("tf:planEdited"); } catch {} };
+  function keepUnsaved() {
+    let on = false;
+    try { on = localStorage.getItem("tf:planEdited") === "1"; } catch {}
+    if (!on) return null;
+    const entry = (m, v, names, box) => ({ id: Date.now().toString(36), name: names.length ? names.slice(0, 3).join(" + ") + (names.length > 3 ? ` +${names.length - 3}` : "") : "Earlier plan",
+      at: new Date().toISOString(), mode: m, how, ...(box ? { box } : {}), ...(m === "tap" ? { stops: v } : { pick: v }) });
+    let e = null;
+    if (mode === "tap" && pendingTaps.length) {   // taps still being routed: kept as tapped
+      const pts = stops.map((st) => st.tap || st.ll).concat(pendingTaps);
+      if (pts.length >= 2) e = entry("tap", pts, [], planBox(pts));
+    }
+    else if (allPts().length >= 2) e = routeEntry(routeGuess());
+    else try {   // not opened since the app started: the plan is only in the device's storage
+      const m = localStorage.getItem("tf:planMode") === "tap" ? "tap" : "pick", v = JSON.parse(localStorage.getItem(m === "tap" ? "tf:plan" : "tf:planPicks") || "null");
+      if (m === "tap" ? Array.isArray(v) && v.length >= 2 : v && Array.isArray(v.picks) && v.picks.length)
+        e = entry(m, v, m === "pick" ? v.picks.map((p) => p.name).filter(Boolean) : [], m === "tap" ? planBox(v) : v.box);
+    } catch {}
+    if (!e) return null;
+    return setSaved([e, ...savedList()]) ? e : false;
+  }
   function openSaved(e, back) {
+    const kept = keepUnsaved();
+    edited(false);
+    tapGen++; pendingTaps = [];
     setToList(back);
     try {
       localStorage.setItem("tf:planMode", e.mode); localStorage.setItem("tf:planHow", e.how);
-      if (e.mode === "pick") localStorage.setItem("tf:planPicks", JSON.stringify(e.pick)); else localStorage.setItem("tf:plan", JSON.stringify(e.stops || []));
+      if (e.mode === "pick") localStorage.setItem("tf:planPicks", JSON.stringify(e.box ? { ...e.pick, box: e.box } : e.pick)); else localStorage.setItem("tf:plan", JSON.stringify(e.stops || []));
     } catch {}
     how = e.how === "shuttle" ? "shuttle" : "pedal";
     picks = []; stops = []; legs = []; elev = null; pending = null; settingStart = false; note = "";
@@ -1670,6 +1750,8 @@ body.sport-alt #planBtn, body.sport-alt #planMapBtn, .app.riding #planMapBtn, .a
     if (e.box) map.fitBounds([[e.box[0], e.box[1]], [e.box[2], e.box[3]]], { paddingTopLeft: [30, 60], paddingBottomRight: [30, bar.offsetHeight + 24], maxZoom: 16, animate: false });
     if (!planning) setPlanning(true);
     else { mode = e.mode === "pick" ? "pick" : "tap"; nav.load(); if (mode === "pick") restorePicks(); else restore(); draw(); }
+    if (kept) flash(`Your earlier plan is kept in Saved as "${kept.name}".`, false);
+    else if (kept === false) flash("Couldn't keep your earlier plan: this device's storage is full.");   // the plan bar is open by now
   }
   let savedOpen = false;
   let tripSaved = null;   // the route last saved for a bike trip ({ sig, id }): adding it again reuses it
@@ -1766,7 +1848,9 @@ body.sport-alt #planBtn, body.sport-alt #planMapBtn, .app.riding #planMapBtn, .a
       const ways = ids.map((id) => cache.byId.get(id)).filter(Boolean);
       if (!ways.length) return;
       setPlanning(true); setMode("pick");
-      if (!picks.some((p) => p.ways.some((w) => ids.includes(w.id)))) { picks.push({ name: name || nameOf(ways[0]) || "Unnamed trail", ways }); changedPicks(); }
+      const nm = name || nameOf(ways[0]) || "Unnamed trail", why = ways.map(shutOf).find(Boolean);   // closed now: not added (H2)
+      if (why) flash(`${nm}: ${why}. Not added.`);
+      else if (!picks.some((p) => p.ways.some((w) => ids.includes(w.id)))) { picks.push({ name: nm, ways }); edited(true); changedPicks(); }
       setFind(false);
     },
     has: (ids) => picks.some((p) => p.ways.some((w) => ids.includes(w.id))),

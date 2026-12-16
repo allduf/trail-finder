@@ -261,10 +261,14 @@ body.sport-hike .leaflet-bottom.leaflet-right { max-width: calc(100% - 120px); }
   pane.id = "hikePane";
   pane.setAttribute("aria-label", "Hiking");
   pane.innerHTML = `
-    <div class="hk-actions five" role="toolbar" aria-label="Hiking tools">
-      <button type="button" class="hk-act" data-act="today">${svg(IC.today)}Today</button>
+    <div class="hk-actions sp-find" role="toolbar" aria-label="Find">
       <button type="button" class="hk-act" data-act="list">${svg(IC.boot)}Hikes here</button>
       <button type="button" class="hk-act" data-act="snow">${svg(IC.snow)}Snow line</button>
+    </div>
+    <div class="hk-actions sp-today" role="group" aria-label="Today">
+      <button type="button" class="hub-card" data-act="today"><span class="ic" aria-hidden="true">${svg(IC.today)}</span><span class="tx"><b>Where to hike today</b><small>Snow and weather at the top of the hikes near here</small></span><span class="go" aria-hidden="true">›</span></button>
+    </div>
+    <div class="hk-actions five sp-plan" role="toolbar" aria-label="Hiking tools">
       <button type="button" class="hk-act" data-act="plan">${svg(IC.plan)}Plan</button>
       <button type="button" class="hk-act" data-act="saved">${svg(IC.star)}Saved</button>
     </div>
@@ -282,7 +286,9 @@ body.sport-hike .leaflet-bottom.leaflet-right { max-width: calc(100% - 120px); }
       <p class="hk-note" id="hkMsg" role="status"></p>
       <ul class="hk-list" id="hkList"></ul>
       <div class="hk-key">${GRADES.map((g) => `<span><span class="hk-dot" style="--c:${g.c}"></span>${esc(g.label)}</span>`).join("")}</div>
-      <div class="hk-row"><button type="button" class="hk-pill" id="hkPassBtn">${svg(IC.pass, 16)}Parks and passes</button></div></div>
+</div>
+    ${window.tfPartsHtml ? window.tfPartsHtml() : ""}${window.tfPhotosRow ? window.tfPhotosRow() : ""}
+    <div class="hk-row sp-rules"><button type="button" class="hk-pill" id="hkPassBtn">${svg(IC.pass, 16)}Parks and passes</button></div>
     <details class="hk-safe"><summary>A guide, not a guarantee</summary>Trails, grades and heights come from OpenStreetMap and Open-Meteo and can be wrong or out of date. Snow amounts are a weather model's guess. Parks change their passes and closures often: check the park's own page. AdventureSmart lists what to bring and how to leave a trip plan: <a href="https://www.adventuresmart.ca/the-essentials/" target="_blank" rel="noopener">The essentials (AdventureSmart)</a></details>`;
   if (window.tfPlaceSearch) pane.querySelector(".hk-actions").after(window.tfPlaceSearch.box({ placeholder: "Town, park or mountain", local: (q) => localHits(q),
     onPick: (p) => { if (p.hike && hikes.has(p.hike)) openHike(p.hike, true); else window.tfPlaceSearch.go(p); } }));
@@ -585,7 +591,7 @@ out center tags qt;`;
   }
   // Trail facts by hand (data/trail-info.json), loaded once: for grades here and for the hike card.
   let tInfo = null;
-  const loadTInfo = () => (tInfo = tInfo || fetch("data/trail-info.json?v=__V__").then((r) => r.json()).catch(() => { tInfo = null; return null; }));
+  const loadTInfo = () => (tInfo = tInfo || (window.tfFrDesc || ((n, p) => p))("trail-info-hikes", fetch("data/trail-info.json?v=__V__").then((r) => r.json())).catch(() => { tInfo = null; return null; }));
   const fold = (x) => String(x || "").toLowerCase().replace(/[’']/g, "").replace(/[^a-z0-9]+/g, " ").trim();
   // The park's or resort's own grade wins over the map's (alex 2026-12-01, call A of the Hiking review: Garibaldi Lake
   // Trail showed "Easy" while BC Parks calls it strenuous with 900 m of climbing). From data/trail-info.json, only an entry
@@ -781,7 +787,7 @@ out center tags qt;`;
     for (const p of list) {
       if (!keep.has(p)) continue;
       if (++n > 400) break;
-      const k = PLACES[p.k], html = pinOf(p), big = p.k === "hut" || p.k === "th", sz = window.tfPin ? (big ? 28 : 24) : 14;
+      const k = PLACES[p.k], html = pinOf(p), big = p.k === "hut" || p.k === "th", sz = window.tfPin ? (big ? 30 : 28) : 14;
       const label = p.n && p.k !== "park" && p.k !== "wc" && p.k !== "water" ? p.n : undefined;
       want.add(p.id);
       const had = placePins.get(p.id);
@@ -819,7 +825,7 @@ out center tags qt;`;
   let hutsP = null, clubHuts = [];
   const hutKey = (s) => String(s || "").toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "").replace(/\b(the|and|hut|huts|cabin|lodge|shelter|refuge|chalet)\b/g, "").replace(/[^a-z0-9]+/g, "");
   function loadHuts() {
-    if (!hutsP) hutsP = getJ("data/huts.json").then((d) => {
+    if (!hutsP) hutsP = (window.tfFrDesc || ((n, p) => p))("huts", getJ("data/huts.json")).then((d) => {   // French notes (i18n.js)
       const list = (d && d.huts) || [];
       list.forEach((e) => { e.keys = [e.name, ...(e.aka || [])].map(hutKey).filter(Boolean); });
       clubHuts = list.filter((e) => e.lat != null && !(window.tfHiddenPlace && window.tfHiddenPlace(e))).map((e) => ({ id: "j" + hutKey(e.name), k: "hut", ll: [e.lat, e.lon], n: e.name, x: { ...(e.tags || {}) }, club: e }));
@@ -2179,14 +2185,14 @@ out center tags qt;`;
       // The search stops within 30 m of the start: the first piece starts at it, so the two lines meet.
       const runs = d.runs.map((x) => ({ kind: x.kind, pts: x.pts }));
       if (runs.length && runs[0].pts.length) runs[0].pts = [from, ...runs[0].pts];
-      return { runs, m: d.total, offM: d.offM, up: d.up, down: d.down, h: d.time / 3600, steep: d.steep, creeks: d.creeks, what, el };
+      return { runs, m: d.total, offM: d.offM, up: d.up, down: d.down, h: d.time / 3600, steep: d.steep, creeks: d.creeks, rivers: d.rivers || 0, noH: !!d.noH, what, el };
     } catch {
       return { fail: "net" };
     }
   }
   const fmt10 = (m) => (m < 1000 ? `${Math.max(10, Math.round(m / 10) * 10)} m` : fmtKm(m / 1000));
   // An off-trail piece's facts, for a card: steepest ground, creeks (terrain facts only, no advice).
-  const offFacts = (o) => `${o.steep >= 25 ? ` <span>Steepest ground on it about ${o.steep}°.</span>` : ""}${o.creeks ? ` <span>${o.creeks === 1 ? "One creek" : `${o.creeks} creeks`} on it.</span>` : ""}`;
+  const offFacts = (o) => `${o.steep >= 25 ? ` <span>Steepest ground on it about ${o.steep}°.</span>` : ""}${o.creeks ? ` <span>${o.creeks === 1 ? "One creek" : `${o.creeks} creeks`} on it.</span>` : ""}${o.rivers ? ` <span>${o.rivers === 1 ? "Crosses a river with no bridge on the map." : "Crosses rivers with no bridge on the map."}</span>` : ""}${o.noH ? " <span>Heights didn't load, so the climb and steepness aren't shown.</span>" : ""}`;
   // What the dashed part is: o.offM against o.m says whether the way also found paths or roads on the map (drawn solid).
   const offWhy = (o, solid) => `${o.offM < o.m * 0.9 ? `${solid}: paths and roads on the map. Dashed: no trail on the map` : "Dashed on the map: no trail on the map there"}, an estimate from terrain heights and OpenStreetMap's ground cover, not a known way. It can cross private land, cliffs, high water or closed areas the map doesn't show.`;
   const offFail = (f) => (f === "far" ? "Too far from the trails for an off-trail estimate." : f === "no" ? "No trail on the map reaches it." : f === "water" ? "It's on open water on the map." : f === "noway" ? "No way over the ground found on the map (open water or cliffs)." : "The terrain didn't load: try again with signal.");
@@ -2500,7 +2506,7 @@ out center tags qt;`;
   }
 
   // ---------- buttons ----------
-  pane.querySelector(".hk-actions").addEventListener("click", (e) => {
+  pane.querySelectorAll(".hk-actions").forEach((row) => row.addEventListener("click", (e) => {
     const b = e.target.closest("[data-act]"); if (!b) return;
     const a = b.dataset.act;
     if (a === "today") { if (!wx) loadWx(); openToday(); }
@@ -2509,7 +2515,7 @@ out center tags qt;`;
     else if (a === "pass") { renderPasses(); showCard($("hkPasses")); }
     else if (a === "plan") { setPlanning(!plan.on || $("hkPlan").hidden); }
     else if (a === "saved") renderSaved();
-  });
+  }));
   $("hkNow").addEventListener("click", () => { renderSnow(); showCard($("hkSnow")); });
   $("hkPassBtn").addEventListener("click", () => { renderPasses(); showCard($("hkPasses")); });
 

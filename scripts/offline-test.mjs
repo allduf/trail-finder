@@ -85,7 +85,6 @@ async function open() {
   await page.waitForSelector("#sportMapBtn", { timeout: 60_000 });
   if (await page.locator("dialog.tf-terms [data-terms=ok]").click({ timeout: 6000 }).then(() => true, () => false)) await page.waitForSelector("dialog.welc[open]", { timeout: 4000 }).catch(() => {});
   await page.keyboard.press("Escape").catch(() => {});
-  await page.locator("#firstTip a, #firstTip button").first().click({ timeout: 2000 }).catch(() => {});
 }
 const fit = () => ev((b) => { window.tfLeaflet.fitBounds([[b[0], b[1]], [b[2], b[3]]], { animate: false }); }, BOX);
 // Tiles the 3D map's own OpenFreeMap source (its ground with no signal) has drawn.

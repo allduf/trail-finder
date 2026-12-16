@@ -59,6 +59,7 @@ const HAND = (() => {
   const m = readFileSync(new URL("ratings.js", root), "utf8").match(/const HAND = (\[[\s\S]*?\n  \]);/);
   try { return m ? Function(`return ${m[1]}`)() : []; } catch { return []; }
 })();
+HAND.filter((h) => !Array.isArray(h.c)).forEach((h) => console.log(`::warning::ratings.js HAND entry ${h.name || h.nh || (h.ids || []).slice(0, 3).join(",")} has no c: it matches by way id only and rebuilds no zone when edited`));
 
 // Zones where the Recreation Sites and Trails BC trails (DataBC layer WHSE_FOREST_TENURE.FTEN_RECREATION_LINES_SVW, Open
 // Government Licence - British Columbia) count as MTB trails.
@@ -175,7 +176,7 @@ if (!existsSync(DATA)) mkdirSync(DATA);
 const builtAt = new Date().toISOString().slice(0, 19) + "Z";
 const lastBuilt = (z) => Date.parse((readJson(`mtb-${z.id}.json`) || {}).builtAt) || 0;
 const areasOf = (z) => AREAS.filter((a) => a.zone === z.id && !a.label);   // label: names the map only (data/riding-areas.json)
-const inBox = (c, [s, w, n, e]) => c[0] >= s && c[0] <= n && c[1] >= w && c[1] <= e;
+const inBox = (c, [s, w, n, e]) => Array.isArray(c) && c[0] >= s && c[0] <= n && c[1] >= w && c[1] <= e;   // a hand entry with no c (by way ids only) must not stop every zone (2026-12-12)
 const handNames = (z) => HAND.filter((h) => inBox(h.c, z.box)).map((h) => (h.name || h.nh || h.ids.join(",")) + (h.named ? "=" + h.named : ""));   // editing the list rebuilds the zone
 const zoneRules = (z) => (REC_ZONES[z.id] ? [["rec", REC_M, REC_SHARE].concat(REC_ZONES[z.id] === "all" ? [] : [REC_ZONES[z.id]])] : []).concat(OFFICIAL_ZONES[z.id] ? [["official", OFFICIAL_ZONES[z.id]]] : [])
   .concat(handNames(z).length ? [["hand"].concat(handNames(z))] : []);

@@ -921,12 +921,19 @@ ol.ask-plan small { color: var(--muted); font-size: .78rem; flex-basis: 100%; }`
       // The loam that day, the same reading as everywhere in the app (snow on the ground is never prime).
       // The loam waits 8 s at most; then the trails show without it (Fable MTB review 2026-12-04, live pass: "easy loop
       // under 10 km at lost lake" stayed on "Reading the trails and the loam…" over 45 s).
+      // A trail closed now (mapped, RMOW winter, park reports) is left out of the answer (MTB bug hunt 2026-12-15, H1).
+      const CN = window.tfClosures && window.tfClosures.closedNow;
+      const shutP = CN ? Promise.all(trails.map((t) => CN(t, 600).catch(() => null))) : Promise.resolve([]);
       let slow = false;
       const day = p.date, read = window.tfLoamDay ? await Promise.race([window.tfLoamDay(trails.map((t) => t.c), day).catch(() => null),
         new Promise((ok) => setTimeout(() => { slow = true; ok(null); }, 8000))]) : null;
       if (stale()) return;
       const fdays = read ? Math.max(0, ...read.map((x) => x.days)) : 0, far = !slow && day > addDays(localDay(), fdays);
-      trails.forEach((t, i) => { const x = read && read[i]; t.v = x ? x.v : null; t.snow = x && x.snow >= (window.tfSnowCm || 5); t.frozen = !!(x && x.frozen); t.prime = isPrime(t.v) && !t.snow && !t.frozen; });
+      const shut = await shutP;
+      if (stale()) return;
+      trails.forEach((t, i) => { const x = read && read[i]; t.v = x ? x.v : null; t.snow = x && x.snow >= (window.tfSnowCm || 5); t.frozen = !!(x && x.frozen); t.prime = isPrime(t.v) && !t.snow && !t.frozen; t.shut = !!shut[i]; });
+      trails = trails.filter((t) => !t.shut);
+      areas.forEach((a) => { a.trails = a.trails.filter((t) => !t.shut); });
       const newSince = Date.now() - 183 * 864e5;
       trails.forEach((t) => { const ts = born ? t.ids.map((id) => born.get(id)).filter(Boolean) : []; t.isNew = ts.length === t.ids.length && ts.length > 0 && Math.min(...ts) >= newSince; });
       const ridden = T.ridden();
@@ -1344,7 +1351,7 @@ ol.ask-plan small { color: var(--muted); font-size: .78rem; flex-basis: 100%; }`
     out.innerHTML = `<h3>Your ride</h3><ol class="ask-plan">${rows.join("")}</ol>
       ${miss.length ? `<p class="ask-note ask-warn">Couldn't find ${miss.map((x) => `“${esc(x)}”`).join(", ")} on the map: left out. Tap the map to add it once the route is drawn.</p>` : ""}
       <button type="button" class="ask-act" data-mplan>${one ? "Start here, then tap where you want to go" : "Plan this route on the map"}</button>
-      <p class="ask-note">${esc(SL[style] || "Most dirt")}, for your bike, on OpenStreetMap roads (Valhalla). Its card shows the surfaces, closures and gas on the way. Roads and conditions change: check before you go and decide on the ground.</p>`;
+      <p class="ask-note">${esc(SL[style] || "Most dirt")}, for your bike, on OpenStreetMap roads (Valhalla). Its card shows the surfaces, closures and gas on the way. Roads and conditions change faster than any map.</p>`;
     out.querySelector("[data-mplan]").addEventListener("click", () => {
       logUse("pick", "Ask moto plan"); close();
       // km too, for a cached moto.js that only reads km (it ignores h; a new one sizes by h first).
@@ -1361,6 +1368,7 @@ ol.ask-plan small { color: var(--muted); font-size: .78rem; flex-basis: 100%; }`
     if (m && /night/.test(m[2])) return Math.min(10, Math.max(1, n));
     if (m && n > 1 && /\btrip|\btour|\bride|\badventure|\bloop|\broute/.test(s)) return Math.min(10, n - 1);
     if (/\bweekend\b/.test(s) && /\btrip\b/.test(s)) return 2;
+    if (/\bovernight\b/.test(s)) return 1;   // one night, not the 2 of a plain "trip" (ADV bug hunt T12, 2026-12-11)
     if (/\bmulti[- ]?day\b|\bovernight\b|\b(moto|motorcycle|bike|adv|dirt) trip\b|\btrip\b/.test(s) && !/\bday trip\b/.test(s)) return 2;
     return 0;
   }

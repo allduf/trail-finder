@@ -6,6 +6,25 @@ apps are Capacitor shells around it (`ios-app/`, `android-app/`). The owner is a
 
 These are alex's standing rules. Follow them in every session, every sport, every pull request.
 
+## The 13 project rules (alex 2026-12-12)
+Each is spelled out in its own section below.
+1. Trail facts from other sources (club, resort, official, local) go on that trail in the app.
+2. Wording is liability-safe, and routes describe terrain only: no travel advice.
+3. Never the same information twice on one screen.
+4. Every change reaches every device (website, iPhone with native 3D, Android) in the same round.
+5. Nothing takes more than 2 seconds, and everything is as fast as it can be.
+6. Avalanche ratings exactly as Avalanche Canada gives them.
+7. The same look and layout in every sport: line icons, no emoji, no debug text; a regrouping needs alex's OK. When a
+   look changes (pins, icons, colours, cards), it changes everywhere at once: every sport, every region (Canada, Japan
+   and any later one) and every layer, with a check so the old look can't come back. Pins never sit on top of each other.
+8. Each sport's most used feature is one tap from the map.
+9. Every condition shows its source and how old it is.
+10. All French is Canadian French, and avalanche French is Avalanche Canada's own.
+11. Every bug alex or a tester finds gets a test.
+12. Never copy competitors: our own design, names, text and features.
+13. Closed means closed: a spot or trail inside a closure, reserve or no-activity zone leads its card with the rule
+    and its source, and never invites people to do the activity there.
+
 ## Ask when unsure
 - If you are unsure what alex wants, or unsure whether an idea is good, ask alex one clear question with a
   recommended answer. Do not guess and build it in.
@@ -60,6 +79,10 @@ These are alex's standing rules. Follow them in every session, every sport, ever
 - When you find trail facts from another source (resort or club maps, official data, trail reports, local
   sources), add them to that trail: grade, name, direction, description, anything useful. Hand-edited facts go
   in `data/trail-info.json` (short summaries in our own words, each linked to its source).
+- Every description written from those sources (trail-info, slackcountry, ski areas, heli, ADV routes, huts, webcams,
+  hike-in fishing spots) has its Canadian French in `data/fr/` (alex 2026-12-15), loaded only in French with its data
+  file (`window.tfFrDesc` in `i18n.js`), never in `i18n-fr.js`. `node scripts/fr-desc.mjs` (phone test) fails on one
+  with no French; `todo` and `add` write them.
 
 ## Each sport has its own features
 - Every sport mode gets features and wording made for that sport. Nothing MTB-only shows in skiing, hunting,
@@ -75,9 +98,44 @@ These are alex's standing rules. Follow them in every session, every sport, ever
   colours; clean empty, loading and error states; no typos.
 - Nothing meant for us shows to users or testers: no debug, test or placeholder text, no dev-only labels, no raw
   error codes or `undefined`/`NaN`/`null` in the interface.
+- One look everywhere (alex 2026-12-12: "make sure when we change things like that that it change it everywhere"):
+  a change of look (pins, icons, colours, cards) reaches every sport, every region (Canada, Japan, later ones) and
+  every layer in the same pull request, on the flat map, the web 3D map and native 3D, with a test that fails if the
+  old look shows anywhere (Japan Skiing 3D still had plain coloured dots after every other pin became a `tfPin`).
+  Every point people can tap on the map is the app's pin (`window.tfPinDot`), never a plain round dot:
+  `scripts/pins-check.mjs` (run with the wording check) fails on one; a real exception (a line's end, a trail's own
+  marker) says why on its line with `// pins-ok`.
+- Pins never sit on top of each other, and every pin is easy to see and tap (alex 2026-12-13, Brandywine snowmobile pin:
+  "hard to see it from far", "When only two icons at almost same location put it side by side if their is more you can
+  separate them when we zoom closer. Make sure it is the same in all sports"): every map pin is at least 28 px (alex 2026-12-13: "Icon is not visible enough"), with a dark ring round its white edge so it reads on snow and dark forest alike, and a
+  40 px tap area; two pins that would touch sit side by side, three or more show as one pin with their count that zooms
+  in when tapped (or opens them in a ring when they share one spot), on the flat map, the web 3D map and native 3D, in
+  every sport and region (`pin-spread.js`, which `map3d.js` and `native-pins.js` use). A new kind of pin uses the app's
+  pin look (`tfPin`, `tfPinDot`) or adds its class to `PIN` in `pin-spread.js`. The phone test's pins check
+  (`scripts/pins-overlap-check.mjs`, after every phone and computer step) fails on two pins covering each other or a pin
+  under 28 px. A tap on a pin always shows its card in view: on a phone, bring the sheet up to it (Skiing's
+  `cardInView`), never open it under the sheet left down.
 - Keep it organized: menus, panels, settings and buttons grouped the same way in every sport and on every device, with
   no clutter or duplicate controls. A regrouping is a taste call: show alex before and after screenshots and ask first.
 - Check every changed screen at phone size before calling it done (see "Phone first").
+
+## Never the same information twice on one screen (alex 2026-12-12)
+- Never show the same information twice at the same time on one screen: every sport, every panel, card, sheet,
+  Layers and Key, on the website, iPhone (including native 3D) and Android, now and in every future feature (alex saw
+  Skiing's avalanche ratings in a small box and again in the full Avalanche card).
+- Keep the one place that fits best and take the other out. Taking out or moving a section is a regrouping: show alex
+  before and after screenshots and ask first. A plain duplicate (the same line printed twice) is fixed directly.
+- The phone test's "twice on screen" check (`scripts/doubles-check.mjs`, run after every phone and computer step)
+  fails when a block of text shows twice at once. Mark a real exception with `data-same-ok`; never use it to get a
+  double through.
+
+## Each sport's most used feature is one tap from the map (alex 2026-12-12)
+- In every sport, on every device, the feature people use most in that sport opens with one tap from the map.
+  Moving a feature to get there is a regrouping: ask alex first with before and after screenshots.
+
+## Every condition shows its source and when it was updated (alex 2026-12-12)
+- Every condition (weather, snow, avalanche, soil and loam, roads, fires, closures, lift and trail status, water,
+  smoke...) says where it comes from and when it was last updated (or when the forecast was issued), next to the value.
 
 ## Phone first
 - Every feature is designed and tested at iPhone size first. Check it at phone size before calling it done.
@@ -142,6 +200,17 @@ These are alex's standing rules. Follow them in every session, every sport, ever
   branch, add a timed check, and put the times in the pull request text. The "computer" check's
   `scripts/speed-check.mjs` fails a change that makes opening, Hunting to MTB or a Layers switch slower than main or
   over 2 s.
+
+## French is Canadian French (alex 2026-11-29)
+- All French in the app is Canadian (Québec, OQLF) French, never France French. Avalanche wording in French is
+  Avalanche Canada's own French wording.
+
+## Never copy competitors (alex 2026-12-10)
+- Our own design, names, text and features, built our own way. Notes on other apps are for learning only.
+
+## Closed means closed (alex 2026-12-01)
+- A spot or trail inside a closure, reserve or no-activity zone leads its card with the rule and its source, and
+  never invites people to do the activity there, in every sport.
 
 ## Never mention Trailforks
 - Do not name Trailforks anywhere in the app.

@@ -99,7 +99,7 @@ jobs:
           python3 scripts/winter-photos/sharp-mid.py w2 site
           cp -r w2/15 site/trail-finder-winter2/15
           cp w2/sharp.json site/trail-finder-winter2/sharp.json
-          printf '/*\n  Access-Control-Allow-Origin: *\n' > site/_headers
+          printf '/*\n  Access-Control-Allow-Origin: *\n/*.webp\n  Cache-Control: public, max-age=604800, stale-while-revalidate=2592000\n' > site/_headers
           echo "Not found" > site/404.html
           du -sh site && find site -type f | wc -l
           if [ "$(find site -type f | wc -l)" -gt 19900 ]; then echo "::error::more than Cloudflare Pages' 20,000 files"; exit 1; fi

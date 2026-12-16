@@ -55,6 +55,7 @@
   {"name": "Thornhill", "zone": "fv", "c": [49.1956, -122.5174], "tier": 2},
   {"name": "Ledgeview", "zone": "fv", "c": [49.0628, -122.2233], "tier": 2},
   {"name": "Chilliwack Community Forest", "zone": "fv", "c": [49.1484, -121.7895], "tier": 2},
+  {"name": "Tamihi", "zone": "fv", "c": [49.0622, -121.8259], "tier": 2},
   {"name": "Princeton", "zone": "pri", "c": [49.4775, -120.4962], "tier": 2},
   {"name": "China Ridge", "zone": "pri", "c": [49.5, -120.605], "tier": 2, "r": 4000, "summer": true},
   {"name": "Merritt", "zone": "mer", "c": [50.11, -120.79], "tier": 2},

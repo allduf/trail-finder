@@ -52,7 +52,7 @@
 #rpCard .rp-links a { font-size: .76rem; font-weight: 700; padding: 5px 10px; border-radius: 999px; border: 1px solid var(--line); background: var(--chip); color: var(--fg); text-decoration: none; }
 #rpCard .rp-key { display: grid; grid-template-columns: 1fr 1fr; gap: 3px 10px; font-size: .78rem; list-style: none; padding: 0; }
 #rpCard .rp-key i { display: inline-block; width: 14px; height: 10px; border-radius: 2px; margin-right: 6px; vertical-align: -1px; border: 2px solid var(--c); background: color-mix(in srgb, var(--c) 30%, transparent); }
-.rp-pin { box-sizing: border-box; display: grid; place-items: center; min-width: 24px; height: 24px; padding: 0 4px; border-radius: 7px; border: 2px solid #fff; box-shadow: 0 1px 4px #0008; color: #fff; font: 700 11px/1 system-ui, sans-serif; cursor: pointer; white-space: nowrap; }
+.rp-pin { box-sizing: border-box; display: grid; place-items: center; min-width: 28px; height: 28px; padding: 0 4px; border-radius: 7px; border: 2px solid #fff; box-shadow: 0 1px 4px #0008; color: #fff; font: 700 11px/1 system-ui, sans-serif; cursor: pointer; white-space: nowrap; }
 .rp-pin.p { background: var(--c); } .rp-pin > svg { width: 14px; height: 14px; }
 .rp-pin.run { background: var(--c); }
 .rp-pin.on { border-color: #ffe14d; box-shadow: 0 0 0 3px #ffe14d, 0 1px 4px #0008; }
@@ -168,7 +168,7 @@
     for (const a of areas.sort((x, y) => (x.group === "S") - (y.group === "S") || (x.group === "U") - (y.group === "U"))) {
       const c = colorOf(a), on1 = sel && sel.area === a;
       const pg = L.polygon(a.lines, { renderer, color: on1 ? "#ffe14d" : c, weight: on1 ? 4 : a.group === "S" ? 2.5 : 2, opacity: 0.95,
-        dashArray: a.group === "U" ? "6 5" : a.group === "S" ? "3 4" : null, fillColor: c, fillOpacity: a.group === "U" ? 0.05 : a.group === "P" ? 0.22 : 0.14 });
+        dashArray: a.group === "U" ? "6 5" : a.group === "S" ? "3 4" : null, fillColor: c, fillOpacity: a.group === "U" ? 0.05 : a.group === "P" ? 0.22 : 0.14, closure: a.group !== "U" });   // closure: over other areas (area-order.js)
       pg.bindTooltip(`${esc(a.name)}: ${esc(stateOf(a))}`, { sticky: true });
       pg.on("click", (e) => { if (planning()) return; L.DomEvent.stopPropagation(e); pick({ area: a }); });   // while planning a tour, the tap is the plan's next point
       layer.addLayer(pg);
@@ -243,9 +243,10 @@
   card.className = "sk-card"; card.id = "rpCard"; card.hidden = true; card.open = true;
   function placeCard() {
     if (card.isConnected) return true;
-    const pane = $("skiPane"), av = $("avCard");
+    const pane = $("skiPane"), sb = $("sbCard");
     if (!pane) return false;
-    if (av) av.before(card); else pane.prepend(card);
+    // Where it stood before the Avalanche card moved to the top of the pane (alex 2026-12-12): down with the area cards.
+    if (sb) sb.before(card); else pane.append(card);
     return true;
   }
   const fmtT = (iso) => { try { return new Date(iso).toLocaleString([], { weekday: "short", hour: "numeric", minute: "2-digit" }); } catch { return ""; } };

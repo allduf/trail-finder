@@ -117,7 +117,7 @@ export async function signalWalk(h) {
   clearNet();
   phone.test = {};
   phone.kill(); await sleep(2000); phone.launch(); await pageUp(120000);
-  await jsq(`(() => { const b = document.querySelector("dialog.tf-terms [data-terms=ok]"); if (b) b.click(); })()`);
+  await jsq(`(() => { localStorage.setItem("tf:appUpdateSeen", "99999:" + Date.now()); const b = document.querySelector("dialog.tf-terms [data-terms=ok]"); if (b) b.click(); })()`);   // no new-build card (app-update.js)
   await closeAll("start");
   if (await jsq(`document.getElementById("sport").value`, "") !== "ski") {
     await click("#sportMapBtn"); await sleep(700); await click("#sportMenu [data-sport=ski]");

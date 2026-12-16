@@ -3075,7 +3075,7 @@
      "by": "Gros Morne Cooperating Association with Parks Canada"
     }
    ],
-   "rules": "Gros Morne National Park.",
+   "rules": "Gros Morne National Park: a park pass is needed.",
    "forecast": "ac",
    "links": [
     {
@@ -3085,8 +3085,13 @@
     {
      "t": "Parks Canada: Gros Morne ski huts",
      "u": "https://parks.canada.ca/pn-np/nl/grosmorne/activ/experiences/bc-ski-ap/vi"
+    },
+    {
+     "t": "Parks Canada: Gros Morne National Park",
+     "u": "https://parks.canada.ca/pn-np/nl/grosmorne"
     }
-   ]
+   ],
+   "sub": "Corner Brook-Gros Morne-Northern Peninsula"
   },
   {
    "id": "bonne-bay",
@@ -3167,25 +3172,6 @@
    ]
   },
   {
-   "id": "tablelands",
-   "name": "Tablelands (Gros Morne)",
-   "prov": "NL",
-   "region": "Newfoundland",
-   "lat": 49.4377,
-   "lon": -57.9864,
-   "about": "A bare, flat-topped plateau of orange rock above Bonne Bay in Gros Morne National Park, with bowls and gullies off its edges: the best-known backcountry skiing in Newfoundland, about an hour north of Marble Mountain.",
-   "access": "Route 431 from Wiltondale toward Trout River; park at the Tablelands trailhead.",
-   "rules": "Gros Morne National Park: a park pass is needed. Avalanche terrain on the plateau's edges.",
-   "forecast": "ac",
-   "sub": "Corner Brook-Gros Morne-Northern Peninsula",
-   "links": [
-    {
-     "t": "Parks Canada: Gros Morne National Park",
-     "u": "https://parks.canada.ca/pn-np/nl/grosmorne"
-    }
-   ]
-  },
-  {
    "id": "auyuittuq",
    "name": "Akshayuk Pass (Auyuittuq)",
    "prov": "NU",
@@ -3213,7 +3199,7 @@
    "kind": "traverse",
    "about": "Hakuba's busiest tour: from the top of Tsugaike's ropeway, skin up to the Tenguhara plateau and on to Norikura-dake (2,436 m). Big open alpine bowls back down to the resort, or long runs down the Tsugaike or Kazafuki side.",
    "access": "Tsugaike Kogen ski resort (Otari). Gondola and ropeway to the top station, then the backcountry gate.",
-   "rules": "Hakuba Valley: file a mountain-climbing registration form at the resort's ticket window before going through a gate. Backcountry only through the official gates (ABLE Hakuba Goryu, Happo-one, Tsugaike, Hakuba Norikura, Hakuba Cortina); going out from Jigatake, Kashimayari, Sanosaka, Hakuba47 or Iwatake is not allowed. Rescues are charged.",
+   "rules": "Hakuba Valley rules: backcountry only through the official gates (ABLE Hakuba Goryu, Happo-one, Tsugaike, Hakuba Norikura, Hakuba Cortina); going out from Jigatake, Kashimayari, Sanosaka, Hakuba47 or Iwatake is not allowed. A mountain-climbing registration form is required before buying a lift ticket (at a designated ticket window or online), and so are an avalanche transceiver, probe and shovel. Some areas next to the resorts are closed by agreement with local authorities: watch for the boundary and closed area signs. Patrol does not control the terrain outside the resort boundary. A rescue by a private team is charged to the person rescued.",
    "forecast": "jan",
    "sub": "Hakuba",
    "links": [
@@ -3245,7 +3231,7 @@
      "note": "Closed in winter"
     }
    ],
-   "rules": "Hakuba Valley: file a mountain-climbing registration form at the resort's ticket window before going through a gate. Backcountry only through the official gates (ABLE Hakuba Goryu, Happo-one, Tsugaike, Hakuba Norikura, Hakuba Cortina); going out from Jigatake, Kashimayari, Sanosaka, Hakuba47 or Iwatake is not allowed. Rescues are charged.",
+   "rules": "Hakuba Valley rules: backcountry only through the official gates (ABLE Hakuba Goryu, Happo-one, Tsugaike, Hakuba Norikura, Hakuba Cortina); going out from Jigatake, Kashimayari, Sanosaka, Hakuba47 or Iwatake is not allowed. A mountain-climbing registration form is required before buying a lift ticket (at a designated ticket window or online), and so are an avalanche transceiver, probe and shovel. Some areas next to the resorts are closed by agreement with local authorities: watch for the boundary and closed area signs. Patrol does not control the terrain outside the resort boundary. A rescue by a private team is charged to the person rescued.",
    "forecast": "jan",
    "sub": "Hakuba",
    "links": [
@@ -3269,7 +3255,7 @@
    "kind": "traverse",
    "about": "Above Hakuba Goryu's Toomi area: the Jizo-no-atama shoulder and the ridge toward Shirodake and Kakunezato. Gullies on both sides that slide.",
    "access": "ABLE Hakuba Goryu (Hakuba village). Telecabin and Alps-daira lifts, then the gate.",
-   "rules": "Hakuba Valley: file a mountain-climbing registration form at the resort's ticket window before going through a gate. Backcountry only through the official gates (ABLE Hakuba Goryu, Happo-one, Tsugaike, Hakuba Norikura, Hakuba Cortina); going out from Jigatake, Kashimayari, Sanosaka, Hakuba47 or Iwatake is not allowed. Rescues are charged.",
+   "rules": "Hakuba Valley rules: backcountry only through the official gates (ABLE Hakuba Goryu, Happo-one, Tsugaike, Hakuba Norikura, Hakuba Cortina); going out from Jigatake, Kashimayari, Sanosaka, Hakuba47 or Iwatake is not allowed. A mountain-climbing registration form is required before buying a lift ticket (at a designated ticket window or online), and so are an avalanche transceiver, probe and shovel. Some areas next to the resorts are closed by agreement with local authorities: watch for the boundary and closed area signs. Patrol does not control the terrain outside the resort boundary. A rescue by a private team is charged to the person rescued.",
    "forecast": "jan",
    "sub": "Hakuba",
    "links": [
@@ -3295,7 +3281,7 @@
    "kind": "traverse",
    "about": "The deep-snow tree skiing of the valley's north end: gates from Hakuba Cortina and Hakuba Norikura lead into steep trees and gullies around the two resorts.",
    "access": "Hakuba Cortina or Hakuba Norikura ski resorts (Otari).",
-   "rules": "Hakuba Valley: file a mountain-climbing registration form at the resort's ticket window before going through a gate. Backcountry only through the official gates (ABLE Hakuba Goryu, Happo-one, Tsugaike, Hakuba Norikura, Hakuba Cortina); going out from Jigatake, Kashimayari, Sanosaka, Hakuba47 or Iwatake is not allowed. Rescues are charged.",
+   "rules": "Hakuba Valley rules: backcountry only through the official gates (ABLE Hakuba Goryu, Happo-one, Tsugaike, Hakuba Norikura, Hakuba Cortina); going out from Jigatake, Kashimayari, Sanosaka, Hakuba47 or Iwatake is not allowed. A mountain-climbing registration form is required before buying a lift ticket (at a designated ticket window or online), and so are an avalanche transceiver, probe and shovel. Some areas next to the resorts are closed by agreement with local authorities: watch for the boundary and closed area signs. Patrol does not control the terrain outside the resort boundary. A rescue by a private team is charged to the person rescued.",
    "forecast": "jan",
    "sub": "Hakuba",
    "links": [

@@ -58,13 +58,16 @@
   // tell before they turn.
   let timerAt = 0, probe = 0, fast = false;
   const ids = (s) => { try { return JSON.parse(s).layers.map((l) => l.id).join(); } catch { return ""; } };
+  const avyV = (s) => { try { const l = JSON.parse(s).layers.find((x) => x.id === "avy"); return l ? l.v : ""; } catch { return ""; } };
   window.addEventListener("tf:ground", (e) => {
     if (!N.isOpen()) return;
     fast = fast || !!(e && e.detail && e.detail.fast);
     if (probe) return;
     probe = setTimeout(() => {
       probe = 0;
-      const at = ids(state()) !== ids(sent) ? Date.now() : last + (fast ? 1000 : 4000);
+      // A new avalanche picture (a new day, bulletin or problem list): at once too, so the stripes never lag the card that
+      // native-avalanche.js sends with it (2026-12-11 audit, N4).
+      const now = state(), at = ids(now) !== ids(sent) || avyV(now) !== avyV(sent) ? Date.now() : last + (fast ? 1000 : 4000);
       fast = false;
       if (timer && timerAt <= at) return;
       clearTimeout(timer);

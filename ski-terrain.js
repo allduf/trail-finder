@@ -20,8 +20,10 @@
   };
   const ASPECTS = ["n", "ne", "e", "se", "s", "sw", "w", "nw"];
   const SAMPLE_M = 25;   // a height every 25 m along the route
-  // Pixels at low zoom are hundreds of metres wide, which flattens slopes: ask for less steepness there.
-  const minSlope = (z) => (z >= 12 ? 25 : z === 11 ? 21 : z === 10 ? 17 : z === 9 ? 13 : 10);
+  // Pixels at low zoom are hundreds of metres wide, which flattens slopes: ask for a little less steepness there.
+  // Skiing bug hunt 2026-12-10 (B1): the same measured numbers as winter.js (see there): x1.03 at zoom 11, 1.1 at 10,
+  // 1.25 at 9, 1.3 at 8 keep each angle class's share of the ground the same as at zoom 12 (the old x1.19 to 2.5 did not).
+  const minSlope = (z) => (z >= 12 ? 25 : 25 / (z === 11 ? 1.03 : z === 10 ? 1.1 : z === 9 ? 1.25 : 1.3));
 
   // The route's pieces as one line, each piece joined to the end of the last at its nearer end.
   function chain(lines) {
@@ -186,8 +188,10 @@
   function terrainClass(i) {
     if (!i) return null;
     const above = i.above || 0, traps = i.traps || 0, why = [];
-    if (i.km35 >= 0.05) why.push(`${i.km35.toFixed(1)} km on slopes of 35° or more`);
-    else if (i.km30 >= 0.05) why.push(`${i.km30.toFixed(1)} km on slopes of 30° or more`);
+    // In the picked units on the site (Skiing bug hunt 2026-12-10, C15: miles were picked, this stayed in km); km in the nightly job.
+    const U = root.tfUnits, len = (k) => (U && U.imp && U.imp() && U.dist ? U.dist(k * 1000) : `${k.toFixed(1)} km`);
+    if (i.km35 >= 0.05) why.push(`${len(i.km35)} on slopes of 35° or more`);
+    else if (i.km30 >= 0.05) why.push(`${len(i.km30)} on slopes of 30° or more`);
     const c = i.km35 >= 0.25 || i.km30 >= 1 || above >= 1 || (above >= 0.3 && traps >= 0.2) ? 3
       : i.km30 >= 0.1 || above >= 0.1 || traps >= 0.1 ? 2 : 1;
     // Steep slopes above and terrain traps still count (the class never reads lower for leaving them out), but they're

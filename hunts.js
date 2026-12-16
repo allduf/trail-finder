@@ -74,18 +74,22 @@
     try { c.zone = window.tfHunt ? await Promise.race([window.tfHunt.zoneAt(lat, lon), new Promise((r) => setTimeout(() => r(""), 4000))]) : ""; } catch {}
     return c;
   }
+  // Hunts whose weather lookup failed since the app opened: they said "Weather loading…" for good (no signal, or the
+  // weather service turning the request away; Fable Hunting bug hunt pass 2, 2026-12-14, M16). Tried again at the next opening.
+  const failed = new Set();
   let filling = null;
   // Looks up the hunts with no weather yet (newest first, a few at a time); then() when something new came in.
+  const tooNew = (h) => Date.now() - h.start <= 36e5;   // the hour's weather isn't in yet
   function fill(hunts) {
     if (filling) return filling;
-    const todo = hunts.filter((h) => !conds[h.id] && Date.now() - h.start > 36e5).slice(0, 12);
+    const todo = hunts.filter((h) => !conds[h.id] && !tooNew(h)).slice(0, 12);
     if (!todo.length) return Promise.resolve(false);
     filling = (async () => {
       let got = false;
       for (let i = 0; i < todo.length; i += 4) {   // four at a time
-        await Promise.all(todo.slice(i, i + 4).map((h) => lookUp(h).then((c) => { conds[h.id] = c; got = true; }, () => {})));
+        await Promise.all(todo.slice(i, i + 4).map((h) => lookUp(h).then((c) => { conds[h.id] = c; failed.delete(h.id); got = true; }, () => { failed.add(h.id); got = true; })));
       }
-      if (got) saveConds();
+      saveConds();
       filling = null;
       return got;
     })();
@@ -93,8 +97,12 @@
   }
 
   // ---------- drawing ----------
-  const fmtDay = (t) => new Date(t).toLocaleDateString(undefined, { weekday: "short", month: "short", day: "numeric" });
-  const fmtTime = (t) => new Date(t).toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" });
+  // In the app's language, not the device's: a French app wrote "23 h 51 to 0 h 21" on a French phone and "Dec 14" on an
+  // English one (Fable Hunting bug hunt pass 2, 2026-12-14, M13).
+  const LOC = () => (window.tfLang && window.tfLang.lang === "fr" ? "fr-CA" : "en-CA");
+  const fmtDay = (t) => new Date(t).toLocaleDateString(LOC(), { weekday: "short", month: "short", day: "numeric" });
+  const fmtTime = (t) => new Date(t).toLocaleTimeString(LOC(), { hour: "numeric", minute: "2-digit" });
+  const dots = (...a) => a.filter(Boolean).join(" · ");   // "4 min ·" with nothing after it when a hunt has no distance
   const dur = (ms) => { const m = Math.round(ms / 6e4); return m < 60 ? `${m} min` : `${Math.floor(m / 60)} h${m % 60 ? ` ${String(m % 60).padStart(2, "0")}` : ""}`; };
   const km = (m) => (m == null ? "" : m < 1000 ? `${Math.round(m)} m` : `${(m / 1000).toFixed(1)} km`);
   const endOf = (h) => h.end || h.points[h.points.length - 1][3] || h.start;
@@ -115,8 +123,8 @@
       + seen.map((p) => { const b = xy(p.lat, p.lon); return `<circle cx="${b[0]}" cy="${b[1]}" r="3.2" fill="${p.kind === "harvest" ? "#c92a2a" : "#f08c00"}" stroke="#fff" stroke-width="1.2"/>`; }).join("")
       + `<circle cx="${a[0]}" cy="${a[1]}" r="3.4" fill="#2b8a3e" stroke="#fff" stroke-width="1.2"/></svg>`;
   }
-  function condLine(c) {
-    if (!c) return `<span class="hh-wx muted">Weather loading…</span>`;
+  function condLine(c, h) {
+    if (!c) return `<span class="hh-wx muted">${h && tooNew(h) ? "Weather comes in about an hour after the start" : h && failed.has(h.id) ? "Weather didn't load. It's tried again next time" : "Weather loading…"}</span>`;
     return `<span class="hh-wx">${[c.wind && (c.kmh < 5 ? "Calm" : `Wind ${c.wind} ${c.kmh} km/h`), `${c.temp}°`, c.trend && `pressure ${c.trend.toLowerCase()}`, c.rain >= 0.5 ? `${c.rain} mm rain` : "", c.moon && c.moon.toLowerCase()].filter(Boolean).map(esc).join(" · ")}</span>`;
   }
   const kindsLine = (seen, kinds) => {
@@ -134,15 +142,15 @@
     return [...by.entries()].map(([season, hs]) => {
       const dist = hs.reduce((n, h) => n + ((h.stats && h.stats.dist) || 0), 0), time = hs.reduce((n, h) => n + (endOf(h) - h.start), 0);
       const saw = hs.filter((h) => pointsOf(h, pts).some(sawAnimal)).length;
-      return `<div class="sp-season"><h3>${season} season</h3><span class="sp-meta">${hs.length} hunt${hs.length > 1 ? "s" : ""} · ${km(dist)} · ${dur(time)} out${saw ? ` · animals on ${saw}` : ""}</span></div>
+      return `<div class="sp-season"><h3>${season} season</h3><span class="sp-meta">${dots(`${hs.length} hunt${hs.length > 1 ? "s" : ""}`, dist ? km(dist) : "", `${dur(time)} out`, saw ? `animals on ${saw}` : "")}</span></div>
         <ul class="hh-list">${hs.map((h) => {
           const mine = pointsOf(h, pts), seen = mine.filter((p) => p.kind !== "truck"), c = conds[h.id], st = h.stats || {};
           return `<li><button type="button" class="hh" data-hunt="${esc(h.id)}">${thumb(h, seen)}<span class="hh-tx">
             <b>${esc(h.title || "Hunt")}</b>
             <span class="sp-meta">${esc(fmtDay(h.start))}, ${esc(fmtTime(h.start))} to ${esc(fmtTime(endOf(h)))}${c && c.zone ? ` · ${esc(c.zone)}` : ""}</span>
-            <span class="hh-nums">${esc(dur(endOf(h) - h.start))} · ${esc(km(st.dist))}${st.climb != null ? ` · ↑ ${Math.round(st.climb)} m` : ""}</span>
+            <span class="hh-nums">${esc(dots(dur(endOf(h) - h.start), km(st.dist), st.climb != null ? `↑ ${Math.round(st.climb)} m` : ""))}</span>
             ${seen.length ? `<span class="hh-seen" data-pin-line>${kindsLine(seen, kinds)}</span>` : `<span class="hh-seen none">Nothing saved on the way</span>`}
-            ${condLine(c && { ...c, moon: moonName(h.start) })}</span></button></li>`;
+            ${condLine(c && { ...c, moon: moonName(h.start) }, h)}</span></button></li>`;
         }).join("")}</ul>`;
     }).join("") + `<p class="sp-meta">Weather at each start: Open-Meteo, a weather model's estimate. Tap a hunt to see your walk on the map. Photos, notes and GPX are in <a href="ride.html#rides">all your tracks</a>.</p>`;
   }
@@ -167,7 +175,8 @@
     }
     const all = hunts.filter((h) => pointsOf(h, pts).some(sawAnimal)).length;
     const best = (g) => { const e = Object.entries(groups[g]).filter(([, r]) => r.n >= 2).sort((a, b) => b[1].saw / b[1].n - a[1].saw / a[1].n)[0]; return e && e[1].saw ? e[0] : ""; };
-    const tops = [best("wind") && `wind ${best("wind").toLowerCase()}`, best("trend").toLowerCase(), best("time").toLowerCase(), best("moon").toLowerCase()].filter(Boolean);
+    // "wind from se" (Fable Hunting bug hunt pass 2, 2026-12-14, L8): a direction keeps its capitals.
+    const bw = best("wind"), tops = [bw && (bw === "Calm" ? "calm wind" : `wind ${bw.replace(/^From/, "from")}`), best("trend").toLowerCase(), best("time").toLowerCase(), best("moon").toLowerCase()].filter(Boolean);
     return `<p class="sp-best"><b>You found animals on ${all} of ${hunts.length} hunts.</b>${tops.length ? ` Best so far: ${esc(tops.join(", "))}.` : ""}</p>
       ${bars("Wind", groups.wind)}${bars("Pressure", groups.trend)}${bars("Time you set out", groups.time)}${bars("Moon", groups.moon)}${bars("Temperature", groups.temp)}
       <p class="sp-meta">A hunt counts when you saved a sighting, tracks, a rub, scrape, bed or harvest point while you were out. ${withC < hunts.length ? `Weather is in for ${withC} of ${hunts.length}. ` : ""}More hunts make the patterns surer.</p>`;
@@ -179,7 +188,8 @@
   bar.className = "hh-bar"; bar.hidden = true;
   map.getContainer().append(bar);
   L.DomEvent.disableClickPropagation(bar);
-  function hide() { if (shown) { map.removeLayer(shown); shown = null; } bar.hidden = true; }
+  const bars2 = () => window.dispatchEvent(new Event("tf:bars"));   // ski-points.js keeps the bars over the map apart
+  function hide() { if (shown) { map.removeLayer(shown); shown = null; } bar.hidden = true; bars2(); }
   function show(h, pts, kinds) {
     hide();
     const ll = h.points.map((p) => [p[0], p[1]]), seen = pointsOf(h, pts).filter((p) => p.kind !== "truck");
@@ -191,9 +201,9 @@
       ...seen.map((p) => { const d = kinds.find((x) => x[0] === p.kind); return L.marker([p.lat, p.lon], { interactive: false, icon: L.divIcon({ className: "hh-pin", html: d ? d[2] : "📍", iconSize: [26, 26], iconAnchor: [13, 13] }) }); }),
     ]).addTo(map);
     const st = h.stats || {};
-    bar.innerHTML = `<span><b>${esc(h.title || "Hunt")}</b><small>${esc(fmtDay(h.start))} · ${esc(dur(endOf(h) - h.start))} · ${esc(km(st.dist))}</small></span><button type="button" aria-label="Close the hunt">✕</button>`;
+    bar.innerHTML = `<span><b>${esc(h.title || "Hunt")}</b><small>${esc(dots(fmtDay(h.start), dur(endOf(h) - h.start), km(st.dist)))}</small></span><button type="button" aria-label="Close the hunt">✕</button>`;
     bar.querySelector("button").addEventListener("click", hide);
-    bar.hidden = false;
+    bar.hidden = false; bars2();
     if (phone()) { const b = document.querySelector('#tabbar [data-nav="map"]'); if (b) b.click(); }
     // Framed by hand above the phone's sheet: Leaflet's fitBounds padding is off on the rotatable map (as fish-route.js).
     const b = L.latLngBounds(ll), [tl, br] = phone() ? [[30, 130], [30, 150]] : [[60, 90], [60, 60]];
@@ -244,6 +254,9 @@ body.sport-hunt dialog.sp-log .sp-bars i { background: ${COLOR}; }
     if (!link) return;
     const [text, title] = LINK[sportNow()];
     link.textContent = text; link.title = title;
+    // Adventure moto has My adventure rides in its own panel, next to Saved routes: not a second time in the header
+    // (alex 2026-12-12 picked the panel's button: never the same thing twice on one screen).
+    link.style.display = sportNow() === "moto" ? "none" : "";
   }
   if (link) link.addEventListener("click", (e) => {
     const sp = sportNow();

@@ -156,7 +156,7 @@ async function motorClosures(box) {
     const p = f.properties || {};
     const txt = (re) => Object.entries(p).filter(([k, v]) => re.test(k) && v && typeof v === "string").map(([, v]) => v.trim().slice(0, 200));
     const g = polyRings(f.geometry, 20);
-    return g.length ? { n: txt(/NAME/)[0] || "", d: p.EFFECTIVE_DESCRIPTION || txt(/DESC/)[0] || "", x: txt(/VEHICLE|EXEMPT|PERIOD|DATE|SCHEDULE/).join(" · ").slice(0, 300), g } : null;
+    return g.length ? { n: txt(/NAME/)[0] || "", t: p.PROHIBITION_TYPE || "", d: p.EFFECTIVE_DESCRIPTION || txt(/DESC/)[0] || "", x: txt(/VEHICLE|EXEMPT|PERIOD|DATE|SCHEDULE/).join(" · ").slice(0, 300), g } : null;
   }).filter(Boolean);
 }
 // Each section as { n: name, t: type, s: status, p: permit holder, f: file id, d: retired date, g: [lat, lon, ...] }.

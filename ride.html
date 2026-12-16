@@ -6,7 +6,7 @@
 <meta name="robots" content="noindex, nofollow, noarchive">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#1f6f4a">
-<title>Record Ride · Trail Finder</title>
+<title>My rides · Trail Finder</title>
 <link rel="stylesheet" href="vendor/fonts-5.3.0/ride-fonts.css">
 <link rel="stylesheet" href="vendor/leaflet-1.9.4.css">
 <style>
@@ -400,6 +400,7 @@ body.sport-other .mtb-only, body.sport-other #stravaBox, body.sport-other #share
   // or the name says ski, or it went above 1,300 m in winter), else MTB's My rides (every other imported kind, as before).
   const SKI_SPORT = /ski|snow|board/i, SKI_NAME = /\b(ski\w*|skin\w*|splitboard\w*|snowshoe\w*|backcountry|pow(der)?)\b/i;
   const kindOf = (r) => {
+    if (window.tfRideFiles && window.tfRideFiles.kindOf) return window.tfRideFiles.kindOf(r);   // one rule with the Skiing map (H3)
     const t = String((r && r.sport) || "");
     if (t in NOUN) return t;
     if (SKI_SPORT.test(t) || SKI_NAME.test((r && r.title) || "")) return "ski";
@@ -571,7 +572,7 @@ body.sport-other .mtb-only, body.sport-other #stravaBox, body.sport-other #share
   }
   function beginRecording(existing) {
     if (!navigator.geolocation) { showGps("This browser can't share your location, so it can't record a ride.", true); return; }
-    rec = existing || { id: "current", start: Date.now(), points: [], ...(SP !== "mtb" ? { sport: SP } : {}) };
+    rec = existing || { id: "current", start: Date.now(), points: [], sport: SP };   // MTB too: never read as a ski tour (H3)
     $("resumeBox").hidden = true;
     recLine.setLatLngs(rec.points.map((p) => [p[0], p[1]]));
     if (rec.points.length) recMap.fitBounds(recLine.getBounds(), { padding: [20, 20], maxZoom: 16 });
@@ -663,10 +664,14 @@ body.sport-other .mtb-only, body.sport-other #stravaBox, body.sport-other #share
     const n = Math.min(100, pts.length), sample = [];
     for (let k = 0; k < n; k++) sample.push(pts[Math.round(k * (pts.length - 1) / Math.max(1, n - 1))]);
     const url = `${ELEV_API}?latitude=${sample.map((p) => p[0].toFixed(5)).join(",")}&longitude=${sample.map((p) => p[1].toFixed(5)).join(",")}`;
-    const res = await fetch(url);
-    if (!res.ok) throw new Error("HTTP " + res.status);
-    const json = await res.json();
-    return upDown(json.elevation || []);
+    // 5 s at most, as Ride mode (navigate.js): with a weak signal Save stayed on "Saving…" (MTB bug hunt 2026-12-15, L12).
+    const ctl = new AbortController(), t = setTimeout(() => ctl.abort(), 5000);
+    try {
+      const res = await fetch(url, { signal: ctl.signal });
+      if (!res.ok) throw new Error("HTTP " + res.status);
+      const json = await res.json();
+      return upDown(json.elevation || []);
+    } finally { clearTimeout(t); }
   }
   $("fSport").addEventListener("change", () => sayWords($("fSport").value, editing));
   $("saveBtn").addEventListener("click", async () => {
@@ -846,8 +851,8 @@ body.sport-other .mtb-only, body.sport-other #stravaBox, body.sport-other #share
       const line = L.polyline(parts, { color: getComputedStyle(document.documentElement).getPropertyValue("--track").trim(), weight: 5 }).addTo(rideLayer);
       // stretches with no GPS (phone locked): dashed, filled along trails or straight
       gapsOf(r.points, r.breaks).forEach((g) => L.polyline(ll.slice(g.from, g.to + 1), { color: "#fff", weight: 2.5, dashArray: "4 7", interactive: false }).addTo(rideLayer));
-      L.circleMarker(ll[0], { radius: 7, color: "#fff", weight: 2, fillColor: "#1f9d55", fillOpacity: 1 }).bindTooltip("Start").addTo(rideLayer);
-      L.circleMarker(ll[ll.length - 1], { radius: 7, color: "#fff", weight: 2, fillColor: "#d92b2b", fillOpacity: 1 }).bindTooltip("Finish").addTo(rideLayer);
+      L.circleMarker(ll[0], { radius: 7, color: "#fff", weight: 2, fillColor: "#1f9d55", fillOpacity: 1 }).bindTooltip("Start").addTo(rideLayer);   // pins-ok: a ride's start, an end of a line
+      L.circleMarker(ll[ll.length - 1], { radius: 7, color: "#fff", weight: 2, fillColor: "#d92b2b", fillOpacity: 1 }).bindTooltip("Finish").addTo(rideLayer);   // pins-ok: a ride's finish, an end of a line
       rideMap.fitBounds(line.getBounds(), { padding: [20, 20], maxZoom: 17 });
     }
     // Stretches with no trail on the map: offered as possible new trails (ride-finds.js).
@@ -860,10 +865,15 @@ body.sport-other .mtb-only, body.sport-other #stravaBox, body.sport-other #share
   $("editBtn").addEventListener("click", () => openSave(shown));
   $("deleteBtn").addEventListener("click", async () => {
     if (!(await sure(`Delete “${shown.title}”? This can't be undone.`, "Delete"))) return;
-    const photos = await photosOf(shown.id);
+    // The ride as it is now (an upload may have set its owner since it opened), remembered as deleted until the account
+    // has dropped it too: a delete right after saving, or with no signal, came back at the next sync (MTB bug hunt
+    // 2026-12-15, H4). A Strava ride's id is kept so the next Strava sync doesn't bring it in again (H5).
+    const id = shown.id, now = (await dbGet("rides", id)) || shown, photos = await photosOf(id);
+    goneAdd(id);
+    if (now.imported && now.imported.strava) stravaGoneAdd(now.imported.strava);
     for (const p of photos) await dbDel("photos", p.id);
-    await dbDel("rides", shown.id);
-    if (shown.owner && acct.user && shown.owner === acct.user.id) deleteRemote(shown.id, photos).catch((e) => console.warn("Couldn't delete the ride from your account:", e));
+    await dbDel("rides", id);
+    if (acct.user && (!now.owner || now.owner === acct.user.id)) deleteRemote(id, photos).then(() => goneDrop(id)).catch((e) => console.warn("Couldn't delete the ride from your account yet:", e));
     await countRides();
     location.hash = "#rides";
   });
@@ -1130,7 +1140,21 @@ ${hits.length ? `<p>${hits.length} ride${hits.length > 1 ? "s have" : " has"} st
   const BUCKET = "ride-photos";
   const photoPath = (uid, rideId, id, thumb) => `${uid}/${rideId}/${id}${thumb ? "-t" : ""}.jpg`;
   const rideAt = (r) => r.edited || r.saved || r.start;
+  // Rides deleted on this device whose account copy may still be there (tf:ridesGone, ids): sync deletes them there
+  // first and never brings them back (H4). Strava activities deleted here (tf:stravaGone, Strava ids, on the account):
+  // strava.js skips them (H5).
+  const lsList = (k) => { try { return JSON.parse(localStorage.getItem(k) || "[]") || []; } catch { return []; } };
+  const gone = () => new Set(lsList("tf:ridesGone"));
+  const goneAdd = (id) => { const l = lsList("tf:ridesGone"); if (!l.includes(id)) { l.unshift(id); try { localStorage.setItem("tf:ridesGone", JSON.stringify(l.slice(0, 500))); } catch {} } };
+  const goneDrop = (id) => { try { localStorage.setItem("tf:ridesGone", JSON.stringify(lsList("tf:ridesGone").filter((x) => x !== id))); } catch {} };
+  const stravaGoneAdd = (sid) => {
+    const l = lsList("tf:stravaGone"), k = String(sid);
+    if (l.includes(k)) return;
+    try { localStorage.setItem("tf:stravaGone", JSON.stringify([k, ...l].slice(0, 2000))); } catch {}
+    window.dispatchEvent(new Event("tf:setting"));   // to the account (account.js)
+  };
   async function uploadRide(ride) {
+    if (gone().has(ride.id)) return;   // deleted here meanwhile
     const c = acct.client, uid = acct.user.id;
     const photos = (await photosOf(ride.id)).sort((a, b) => a.order - b.order);
     const { data: old, error: e1 } = await c.from("rides").select("data").eq("user_id", uid).eq("id", ride.id).maybeSingle();
@@ -1145,13 +1169,19 @@ ${hits.length ? `<p>${hits.length} ride${hits.length > 1 ? "s have" : " has"} st
       }
     }
     const keep = new Set(photos.map((p) => p.id));
-    const gone = [...had].filter((id) => !keep.has(id));
-    if (gone.length) await c.storage.from(BUCKET).remove(gone.flatMap((id) => [photoPath(uid, ride.id, id, false), photoPath(uid, ride.id, id, true)]));
+    const dropped = [...had].filter((id) => !keep.has(id));
+    if (dropped.length) await c.storage.from(BUCKET).remove(dropped.flatMap((id) => [photoPath(uid, ride.id, id, false), photoPath(uid, ride.id, id, true)]));
     const { cover, owner, ...data } = ride;
     data.photos = photos.map((p) => ({ id: p.id, order: p.order, thumb: !!p.thumb, added: p.added }));
+    if (gone().has(ride.id)) return;
     const { error } = await c.from("rides").upsert({ user_id: uid, id: ride.id, data, updated_at: new Date(rideAt(ride)).toISOString() });
     if (error) throw error;
-    await dbPut("rides", { ...ride, owner: uid });
+    // The ride as it is now: deleted meanwhile, it isn't written back; edited meanwhile (a title typed while photos went
+    // up), the edit is kept and goes up next (H4, M13).
+    const now = await dbGet("rides", ride.id);
+    if (!now || gone().has(ride.id)) { deleteRemote(ride.id, []).catch(() => {}); return; }
+    await dbPut("rides", { ...now, owner: uid });
+    if (rideAt(now) !== rideAt(ride)) uploadSoon(ride.id);
   }
   async function downloadRide(id) {
     const c = acct.client, uid = acct.user.id;
@@ -1185,12 +1215,16 @@ ${hits.length ? `<p>${hits.length} ride${hits.length > 1 ? "s have" : " has"} st
     await dbDel("rides", r.id);
   }
   let syncing = null;
+  // One upload at a time per ride: two side by side wrote the older one last (H4, M13).
+  const uploading = new Map();
   function uploadSoon(id) {
     if (!acct.user) return;
-    (syncing || Promise.resolve()).then(async () => {
+    const p = Promise.all([syncing, uploading.get(id)]).catch(() => {}).then(async () => {
       const r = await dbGet("rides", id);
       if (r && !(r.localOnly && !r.owner)) await uploadRide(r);
-    }).catch((e) => console.warn("Ride saved on this device; it will go to your account next time:", e));
+    }).catch((e) => console.warn("Ride saved on this device; it will go to your account next time:", e))
+      .finally(() => { if (uploading.get(id) === p) uploading.delete(id); });
+    uploading.set(id, p);
   }
   function syncRides() {
     if (!syncing) syncing = doSync().finally(() => { syncing = null; });
@@ -1207,9 +1241,24 @@ ${hits.length ? `<p>${hits.length} ride${hits.length > 1 ? "s have" : " has"} st
     if (uid) {
       acct.setSyncNote("Syncing your rides…");
       try {
-        const { data: rows, error } = await acct.client.from("rides").select("id, updated_at").eq("user_id", uid);
-        if (error) throw error;
-        const remote = new Map(rows.map((r) => [r.id, Date.parse(r.updated_at)]));
+        // Every row, 1,000 at a time (the server's most per answer): past 1,000 rides, the rest read as deleted on
+        // another device and left this one (MTB bug hunt 2026-12-15, M12).
+        const rows = [];
+        for (let from = 0; ; from += 1000) {
+          const { data, error } = await acct.client.from("rides").select("id, updated_at").eq("user_id", uid).order("id").range(from, from + 999);
+          if (error) throw error;
+          rows.push(...(data || []));
+          if (!data || data.length < 1000) break;
+        }
+        // Deleted here with no signal or before its upload had finished: deleted from the account now (H4).
+        const del = gone();
+        for (const id of del) {
+          if (!rows.some((r) => r.id === id)) { goneDrop(id); continue; }
+          const { data: row } = await acct.client.from("rides").select("data").eq("user_id", uid).eq("id", id).maybeSingle();
+          await deleteRemote(id, ((row && row.data && row.data.photos) || []));
+          goneDrop(id);
+        }
+        const remote = new Map(rows.filter((r) => !del.has(r.id)).map((r) => [r.id, Date.parse(r.updated_at)]));
         let up = 0;
         for (const r of local) {
           if (r.owner && r.owner !== uid) continue;
@@ -1276,6 +1325,15 @@ ${hits.length ? `<p>${hits.length} ride${hits.length > 1 ? "s have" : " has"} st
   })();
 })();
 </script>
-<script>if ("serviceWorker" in navigator) addEventListener("load", () => navigator.serviceWorker.register("sw.js").catch(() => {}));</script>
+<script>
+// The offline helper (sw.js), and a check for a newer website version (alex 2026-12-12: a computer still ran the
+// 2026-12-10 version two days and many publishes later, so the 3D turning fixes since never reached it). The browser's
+// own check waits until the helper has a quiet moment, and a map streaming pictures never has one: it is asked here,
+// once, 5 s after the page is ready. Only once per open: a page left open through two new versions would lose its own
+// saved scripts (sw.js keeps this version's and the one before).
+if ("serviceWorker" in navigator) addEventListener("load", () => navigator.serviceWorker.register("sw.js").then((reg) => {
+  setTimeout(() => { if (reg && reg.update) reg.update().catch(() => {}); }, 5000);
+}).catch(() => {}));
+</script>
 </body>
 </html>

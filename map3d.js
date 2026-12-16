@@ -92,6 +92,7 @@
   // long to load"). Zoomed in as usual, the usual tilt.
   const WIDE_Z = 9, WIDE_TILT = 50;
   const tiltUp = () => { if (!gl) return; tiltEnd = Date.now() + TILT_MS + 100; let p = searchTilt ? Math.min(tilt, 55) : tilt; if (gl.getZoom() < WIDE_Z) p = Math.min(p, WIDE_TILT); searchTilt = false; gl.easeTo({ pitch: p, duration: TILT_MS, easing: (t) => 1 - (1 - t) ** 3 }); };
+  let airHits = false;        // a line in hits is drawn in the air (lifts.js air3d)
   let hits = [];              // Leaflet layers that react to clicks, by index (the "id" of the 3D hit lines)
   let hitParts = [];          // their lines as [lng, lat] points, same index (nearestHit)
   let hitAreas = [];          // filled areas (fill3d) that react to clicks: { l, polys } ([lng, lat] rings), tapped anywhere inside
@@ -184,9 +185,10 @@
   const dotKey = (d, w) => { const n = String(d).trim().split(/[\s,]+/).map(Number); return n.length === 2 && n[0] <= 1 ? "dot:" + (n[0] + n[1]) + ":" + w : ""; };
 
   function snapshot() {
-    const lines = [], dots = [], hitLines = [], names = [], fills = [];
-    hits = []; hitParts = []; hitDots = []; hitAreas = [];
-    let k = 0;
+    const lines = [], dots = [], hitLines = [], names = [], fills = [], pinDots = [], towers = [];
+    pinLayers = [];
+    hits = []; hitParts = []; hitDots = []; hitAreas = []; airHits = false;
+    let k = 0, pinOrder = 0;   // (pins: their own count, as tf3dPins, so the same pin stays on top either way)
     // A trail's details are open: the other trail lines fade, as in 2D.
     const focus = map.getContainer().classList.contains("trail-focus");
     const faded = (o) => focus && o.renderer && /^(allTrails|boxTrails)$/.test(o.renderer.options.pane);
@@ -209,7 +211,12 @@
         // A dot that opens something when tapped in 2D (a hut in Skiing) opens it in 3D too (alex 2026-10-24).
         if (o.interactive !== false && l.listens("click")) hitDots.push({ l, c: ll(l.getLatLng()), r: l.getRadius() + (o.weight || 0) });
         // A named dot (a hut) gets its name beside it once zoomed in to its labelZoom, like the trail names.
-        if (o.label) names.push({ n: o.label, c: o.fillColor || o.color, o: 1, s: -1e9, z: o.labelZoom || 12, p: ll(l.getLatLng()), dot: 1 });
+        // A pin's (tfPinDot) name sits farther from its point, clear of the bigger square, and each pin keeps its own even
+        // when another has the same words (two snow stations at "120 cm").
+        if (o.label) { const p = ll(l.getLatLng()); names.push({ n: o.label, c: o.fillColor || o.color, o: 1, s: -1e9, z: o.labelZoom || 12, p, dot: o.pin3d ? (o.pin3d.i === "hut" ? 3 : 2) : 1, id: o.pin3d ? o.label + "@" + p : "" }); }
+        // A point the flat map draws as its pin (line-icons.js tfPinDot: Japan's camper stops, snow stations, huts) is the
+        // same pin here, not a round dot (alex 2026-12-12: "why in japan i still see dot?").
+        if (o.pin3d && o.pin3d.i) { pinLayers.push(l); const f = pinFeat(l, pinOrder++); if (f) pinDots.push(f); return; }
         dots.push({ type: "Feature", geometry: { type: "Point", coordinates: ll(l.getLatLng()) },
           properties: { r: l.getRadius(), c: o.color, w: o.stroke === false ? 0 : o.weight,   /* no outline on a shadow dot */ f: o.fillColor || o.color, fo: o.fillOpacity, k: order } });
         return;
@@ -236,12 +243,32 @@
           }
         }
       }
+      // A lift drawn in the air (lifts.js air3d, alex 2026-12-13: Peak 2 Peak): each point carries its height above sea
+      // as a third number, which the crisp lines draw at (never under the ground), and its towers stand up to it.
+      if (Array.isArray(o.air3d) && parts.length === 1 && parts[0].length === o.air3d.length) {
+        parts = [parts[0].map((c, i) => [c[0], c[1], +o.air3d[i] || 0])];
+        // Towers from their foot (or the ground drawn, if higher) to the cable, and cabins hanging under it: drawn as
+        // short upright lines, a light edge under a dark middle (the lifts' own look), at their real heights.
+        // mz: from that zoom only (the cabins, 157 m apart, would run together farther out).
+        const up = (x, y, z0, z1, c, w, kk, mz) => towers.push({ type: "Feature", geometry: { type: "MultiLineString", coordinates: [[[x, y, z0], [x + 1e-7, y, z1]]] },
+          properties: { c, w: w * LINE_SCALE, o: faded(o) ? 0.6 : 1, k: kk, d: "", mz } });
+        if (o.stroke && o.opacity > 0) {
+          for (const t of o.airTowers || []) { up(t[0], t[1], t[3], t[2] + 2, "#fff", 6, order - 0.6, 11.5); up(t[0], t[1], t[3], t[2], "#2f363c", 3.5, order - 0.5, 11.5); }
+          for (const c of o.airCabins || []) {
+            up(c[0], c[1], c[2] - 6, c[2], "#2f363c", 1.5, order + 0.1, 13);                 // the hanger
+            up(c[0], c[1], c[2] - 12, c[2] - 5.5, "#2f363c", 9, order + 0.2, 13);          // the cabin, its dark edge
+            up(c[0], c[1], c[2] - 11.2, c[2] - 6.3, "#e9ecef", 6.5, order + 0.3, 13);      // and light sides
+          }
+        }
+      }
       parts = parts.filter((p) => p.length > 1);
       if (!parts.length) return;
       const geometry = { type: "MultiLineString", coordinates: parts };
       if (o.interactive !== false && l.listens("click")) {
         hits.push(l); hitParts.push(parts);
-        hitLines.push({ type: "Feature", geometry, properties: { i: hits.length - 1, w: Math.max(o.weight || 3, TOUCH ? 24 : 14) } });
+        // A line in the air takes its taps where it's drawn (nearestHit airOnly), never on the ground under it.
+        if (parts[0][0][2] != null) airHits = true;
+        else hitLines.push({ type: "Feature", geometry, properties: { i: hits.length - 1, w: Math.max(o.weight || 3, TOUCH ? 24 : 14) } });
       }
       if (!o.stroke || !(o.opacity > 0)) return;
       lines.push({ type: "Feature", geometry, properties: { c: o.color, w: o.weight * LINE_SCALE, o: faded(o) ? o.opacity * 0.6 : o.opacity, k: order + (o.z3d || 0) * 1e6,   /* z3d: a line drawn under or over the rest (hike edges, the open hike) */ d: o.dashArray ? (o.lineCap === "round" && dotKey(o.dashArray, o.weight)) || dashKey(o.dashArray, o.weight) : "",
@@ -251,7 +278,45 @@
       if (o.label && !(altSport && o.renderer && /^(allTrails|boxTrails|newTrails)$/.test(o.renderer.options.pane)))
         nameSpots(o.label, parts, o.color, faded(o) ? o.opacity * 0.6 : o.opacity, names);
     });
-    return { lines, dots, hitLines, names, fills };
+    return { lines, dots, hitLines, names, fills, pinDots, towers };
+  }
+  // A point drawn as its pin (tfPinDot), as the 3D map's pin; null while it's hidden (a hut under its big pin).
+  // Put beside another pin (o: its move on the screen, in pixels) or left out in a group (pinSpread3d below).
+  function pinFeat(l, order) {
+    const o = l.options, q = o.pin3d, st = pinState.get(l);
+    if (!o.fillOpacity || (st && st.hide)) return null;
+    const properties = { im: `tfpd:${q.i}:${q.c}:${q.s}:${q.on ? 1 : 0}`, k: order + (q.on ? 1e6 : 0) };
+    if (st && st.shift) properties.o = [Math.round(st.shift.dx), Math.round(st.shift.dy)];
+    return { type: "Feature", geometry: { type: "Point", coordinates: ll(l.getLatLng()) }, properties };
+  }
+  let pinLayers = [];               // the flat map's pins drawn in "pindots" (tfPinDot), as last copied
+  let pinState = new WeakMap();     // pin -> { shift, hide } on the 3D map's screen (pinSpread3d)
+  // Only the pins sent again (winter.js: a hut's small pin hidden or shown again under its big one), without copying
+  // every line as a full sync does.
+  window.tf3dPins = () => {
+    if (!on || !gl || !gl.getSource("pindots")) return;
+    const out = [], panes = new Map(), near = PHONE && copiedNear;
+    let k = 0;
+    pinLayers = [];
+    map.eachLayer((l) => {
+      if (!(l instanceof L.CircleMarker) || !l.options.pin3d) return;
+      const name = (l.options.renderer && l.options.renderer.options.pane) || l.options.pane || "overlayPane";
+      if (!panes.has(name)) { const el = map.getPane(name); panes.set(name, !!el && getComputedStyle(el).display === "none"); }
+      if (panes.get(name) || (near && !near.contains(l.getLatLng()))) return;
+      pinLayers.push(l);
+      const f = pinFeat(l, k++);
+      if (f) out.push(f);
+    });
+    pinImages(out); sendData("pindots", out);
+  };
+  // Each pin's picture, made once per look (line-icons.js tfPinPic) before its pins are sent.
+  function pinImages(feats) {
+    for (const f of feats) {
+      const im = f.properties.im;
+      if (gl.hasImage(im)) continue;
+      const [, i, c, side, on] = im.split(":"), cv = window.tfPinPic ? window.tfPinPic(i, c, +side, on === "1") : null;
+      if (cv) try { gl.addImage(im, cv.getContext("2d").getImageData(0, 0, cv.width, cv.height), { pixelRatio: cv.width / (+side + 2 * (window.tfPinPad || 3)) }); } catch {}   // (tfPinCanvas's margin on each side: 3 on an older cached line-icons.js)
+    }
   }
 
   // Trail names (layer "trail-names"), each name once on the screen, as on the flat map (alex 2026-10-26: "I want
@@ -290,20 +355,20 @@
       if (!box.contains(k.p) || (k.z && gl.getZoom() < k.z) || dup(k.n)) continue;
       const q = gl.project(k.p);
       if (!(q.x > w * m && q.x < w * (1 - m) && q.y > h * m && q.y < h * (1 - m))) continue;
-      const dd = (q.x - w / 2) ** 2 + (q.y - h / 2) ** 2, b = best.get(k.n);
-      if (!b || dd < b.dd) best.set(k.n, { k, dd });
+      const key = k.id || k.n, dd = (q.x - w / 2) ** 2 + (q.y - h / 2) ** 2, b = best.get(key);
+      if (!b || dd < b.dd) best.set(key, { k, dd });
     }
     // At most about as many names as the flat map shows, with room around each, longest trails first (alex 2026-11-05,
     // "see if anything else is too crowded": MTB 3D over Whistler wrote ~45 trail names, the far ones in a pile).
     const cap = Math.round(20 * Math.max(1, (w * h) / (390 * 650))), put = [];
     for (const v of [...best.values()].sort((a, b) => a.k.s - b.k.s)) {
-      if (put.length >= cap) { best.delete(v.k.n); continue; }
+      if (put.length >= cap) { best.delete(v.k.id || v.k.n); continue; }
       const q = gl.project(v.k.p), half = String(v.k.n).length * 3.4 + 8;
-      if (put.some((o) => Math.abs(o.x - q.x) < half + o.half && Math.abs(o.y - q.y) < 24)) { best.delete(v.k.n); continue; }
+      if (put.some((o) => Math.abs(o.x - q.x) < half + o.half && Math.abs(o.y - q.y) < 24)) { best.delete(v.k.id || v.k.n); continue; }
       put.push({ x: q.x, y: q.y, half });
     }
     src.setData({ type: "FeatureCollection", features: [...best.values()].map(({ k }) =>
-      ({ type: "Feature", geometry: { type: "Point", coordinates: k.p }, properties: { n: k.n, c: k.c, o: k.o, s: k.s, dot: k.dot ? 1 : 0 } })) });
+      ({ type: "Feature", geometry: { type: "Point", coordinates: k.p }, properties: { n: k.n, c: k.c, o: k.o, s: k.s, dot: k.dot || 0 } })) });
   }
 
   function ensureDashLayer(d) {
@@ -371,7 +436,7 @@
       } else if (p.d) {
         const d = String(p.d).split(",").map(Number);
         out.push({ parts, bb, c: [col[0], col[1], col[2], col[3] * o], w: p.w, dash: d[0] || 1, gap: d[1] || 1, kind: 1 });
-      } else out.push({ parts, bb, c: [col[0], col[1], col[2], col[3] * o], w: p.w, dash: 0, gap: 0, kind: 0 });
+      } else out.push({ parts, bb, c: [col[0], col[1], col[2], col[3] * o], w: p.w, dash: 0, gap: 0, kind: 0, mz: p.mz || 0 });
     }
     return out;
   }
@@ -530,8 +595,10 @@
     const feats = [];
     let total = 0;
     let n0 = 0;
+    const zNow = gl.getZoom();
     for (const f of crispFeats) {
       if (++n0 % 64 === 0) yield;
+      if (f.mz && zNow < f.mz) continue;   // a lift's towers and cabins, only up close
       if (!(f.bb[0] <= box[2] && f.bb[2] >= box[0] && f.bb[1] <= box[3] && f.bb[3] >= box[1]) || boxM(f.bb) > R) continue;
       const runs = [];
       for (const q of f.parts) {
@@ -555,6 +622,7 @@
       if ((nv + v) * CRISP_FLOATS > verts.length) { const a = new Float32Array(Math.max(verts.length * 2, (nv + v) * CRISP_FLOATS)); a.set(verts.subarray(0, nv * CRISP_FLOATS)); verts = a; }
       if (ni + i > idx.length) { const a = new Uint32Array(Math.max(idx.length * 2, ni + i)); a.set(idx.subarray(0, ni)); idx = a; }
     };
+    const airEx = (gl.terrain && gl.terrain.exaggeration) || 1;   // the mountains' stretch (1.15): heights in the air get the same
     const zPerM = (lat) => 1 / (2 * Math.PI * 6371008.8 * Math.cos((lat * Math.PI) / 180));   // mercator units per metre up (MapLibre's)
     for (const { f, runs } of feats) {
       const [r, g, bl, a] = f.c, kind = f.kind;
@@ -568,14 +636,18 @@
         if (!crispPts || crispPts.length < n * 4) crispPts = new Float64Array(Math.max(n * 4, crispPts ? crispPts.length * 2 : 16384));
         const P = crispPts;
         let k = 0, dist = d0;
-        const put = (lng, lat, d) => {
+        // z: metres above sea for a point in the air (a lift's cable, lifts.js air3d), stretched like the mountains
+        // (airEx) and never under the ground drawn.
+        const put = (lng, lat, d, z) => {
           const mx = (lng + 180) / 360, my = (1 - Math.log(Math.tan(Math.PI / 4 + (lat * Math.PI) / 360)) / Math.PI) / 2;
-          P[k] = mx - origin[0]; P[k + 1] = my - origin[1]; P[k + 2] = ((height(mx, my, lng, lat) || 0) + 1.5) * zPerM(lat); P[k + 3] = d; k += 4;
+          const gz = (height(mx, my, lng, lat) || 0) + 1.5;
+          P[k] = mx - origin[0]; P[k + 1] = my - origin[1]; P[k + 2] = (z != null && z * airEx > gz ? z * airEx : gz) * zPerM(lat); P[k + 3] = d; k += 4;
         };
-        put(q[0][0], q[0][1], d0);
+        put(q[0][0], q[0][1], d0, q[0][2]);
         for (let i = 1; i < q.length; i++) {
           const segM = Math.hypot((q[i][0] - q[i - 1][0]) * kx, (q[i][1] - q[i - 1][1]) * 110540), m = Math.max(1, Math.ceil(segM / step));
-          for (let j = 1; j <= m; j++) { const t = j / m; put(q[i - 1][0] + (q[i][0] - q[i - 1][0]) * t, q[i - 1][1] + (q[i][1] - q[i - 1][1]) * t, dist + segM * t); }
+          const za = q[i - 1][2], zb = q[i][2], both = za != null && zb != null;
+          for (let j = 1; j <= m; j++) { const t = j / m; put(q[i - 1][0] + (q[i][0] - q[i - 1][0]) * t, q[i - 1][1] + (q[i][1] - q[i - 1][1]) * t, dist + segM * t, both ? za + (zb - za) * t : t === 1 ? zb : za); }
           dist += segM;
         }
         const first = nv;
@@ -714,6 +786,7 @@
       if (!pd || (pd.fallbackMatrix && pd.fallbackMatrix !== pd.mainMatrix)) return;   // globe: not handled
       // The view's matrix moved to the build's origin in 64-bit, so the points (small numbers near 0) stay exact.
       const M = pd.mainMatrix, ox = this.origin[0], oy = this.origin[1], m = new Float32Array(16);
+      (this.lastM = this.lastM || new Float64Array(16)).set(M);   // for taps on a lift drawn in the air (airPoint)
       for (let r = 0; r < 4; r++) { m[r] = M[r]; m[4 + r] = M[4 + r]; m[8 + r] = M[8 + r]; m[12 + r] = M[0 + r] * ox + M[4 + r] * oy + M[12 + r]; }
       // Distance to the middle of the view, to size the lines by distance like the ground does.
       const c = gl.getCenter(), mc = maplibregl.MercatorCoordinate.fromLngLat(c, gl.transform.elevation || 0);
@@ -840,9 +913,10 @@
     // lines, 1.8 MB, to the 3D map again).
     if (crispOn && !crispShown) linesLater = s.lines; else { linesLater = null; sendData("lines", s.lines); }
     sendData("fills", s.fills);
-    crispFeats = crispPrep(s.lines);
+    crispFeats = crispPrep(s.towers.length ? s.lines.concat(s.towers) : s.lines);   // towers: crisp lines only (on the ground they'd be specks)
     if (crispOn) { if (!crispShown) crispDraped(false, true); crispSoon(0); } else crispStart();
     sendData("dots", s.dots);
+    if (gl.getSource("pindots")) { pinImages(s.pinDots); sendData("pindots", s.pinDots); }
     sendHits(s.hitLines);
     nameCands = s.names; placeNames();
     drawn = true;
@@ -1887,7 +1961,8 @@
   // own list of zoom-11 squares (sharp.json). SHARP_BOUNDS: since 2026-11-10 all of Canada (see sharpCaSite); it was the box of (Sea to Sky; Revelstoke, Rogers Pass and
   // Kicking Horse), so nothing is asked for elsewhere; squares in the box but not in sharp.json are never fetched.
   // SHARP_REV: bumped when sharpened squares are rebuilt, so phones don't keep last month's copies (kept 30 days, sw.js).
-  const SHARP = WINTERS[1], SHARP_REV = "?r=3", SHARP_BOUNDS = [-141, 41.6, -52, 70];
+  // (and Japan's ski mountains since 2026-12-12, on R2: alex "is all japan can have the winter image?", data/sharp-r2.json)
+  const SHARP = WINTERS[1], SHARP_REV = "?r=3", SHARP_BOUNDS = [-141, 24, 146.5, 70];
   // The rest of Canada (alex 2026-11-10: "After you can do all of Canada"): every other Winter photo square, listed in
   // data/sharp-canada.json and built by .github/workflows/sharp-canada.yml onto 48 sites, k = (x * 31 + y) % 48 of the
   // zoom-11 square. A square that came out empty (all cloud) just 404s: the plain Winter photo shows there.
@@ -3485,6 +3560,7 @@
     const add = M.addTo;
     if (add && !add.culled) {
       M.addTo = function (m) {
+        if (this._element) this._element.tfMk = this;   // (unclutter: a count pin stands at a member's own spot)
         if (!this._tfCull && typeof this._update === "function") {
           this._tfCull = true;
           const place = this._update;
@@ -3803,6 +3879,7 @@
           fills: { type: "geojson", data: { type: "FeatureCollection", features: [] } },
           lines: { type: "geojson", data: { type: "FeatureCollection", features: [] }, attribution: "Trails © <a href=\"https://www.openstreetmap.org/copyright\">OpenStreetMap</a> contributors" },
           dots: { type: "geojson", data: { type: "FeatureCollection", features: [] } },
+          pindots: { type: "geojson", data: { type: "FeatureCollection", features: [] } },
           hits: { type: "geojson", data: { type: "FeatureCollection", features: [] } },
           trailNames: { type: "geojson", data: { type: "FeatureCollection", features: [] } },
         },
@@ -3860,6 +3937,11 @@
           { id: "hits", type: "line", source: "hits", paint: { "line-color": "#000", "line-opacity": 0, "line-width": ["get", "w"] } },
           { id: "dots", type: "circle", source: "dots",
             paint: { "circle-radius": ["get", "r"], "circle-color": ["get", "f"], "circle-opacity": ["get", "fo"], "circle-stroke-color": ["get", "c"], "circle-stroke-width": ["get", "w"], "circle-pitch-alignment": "viewport" } },
+          // Points drawn as their pins on the flat map (tfPinDot), upright, every one shown (as the flat map does).
+          { id: "pindots", type: "symbol", source: "pindots",
+            layout: { "icon-image": ["get", "im"], "icon-allow-overlap": true, "icon-ignore-placement": true, "symbol-sort-key": ["get", "k"],
+              "icon-offset": ["coalesce", ["get", "o"], ["literal", [0, 0]]],   // beside another pin (pinSpread3d)
+              "icon-rotation-alignment": "viewport", "icon-pitch-alignment": "viewport" } },
           // Trail and route names along their lines, in the line's colour, as on the flat map (alex 2026-10-26: "can we
           // see the name like that on the 3d map"), from the same zoom (flat 13 = 3D 12). The lines' "label" option
           // (index.html, winter.js, rider-trails.js; slackcountry lines have their own name pins) is the name. One symbol layer on the lines already
@@ -3871,7 +3953,13 @@
               "text-size": ["interpolate", ["linear"], ["zoom"], 12, 11.5, 15, 13.5], "text-padding": 2, "text-max-width": 16,
               // A hut's name goes under or beside its pin, never behind it ("Soo🏠bin" for Sootip Cabin, alex's recording
               // 2026-11-05): its dot gets a house pin 36 px tall on top.
-              "text-variable-anchor-offset": ["case", ["==", ["get", "dot"], 1],
+              // A pin's (dot 2: a square of 28 px or more, centred on its point) name goes clear of the square.
+              // A hut's (dot 3): under its small pin, and above clear of the big house pin it may have (36 px tall).
+              "text-variable-anchor-offset": ["case", ["==", ["get", "dot"], 2],
+                ["literal", ["top", [0, 1.4], "left", [1.6, 0], "right", [-1.6, 0], "bottom", [0, -1.4]]],
+                ["==", ["get", "dot"], 3],
+                ["literal", ["top", [0, 1.0], "left", [1.4, -1.5], "right", [-1.4, -1.5], "bottom", [0, -3.4]]],
+                ["==", ["get", "dot"], 1],
                 ["literal", ["top", [0, 0.6], "left", [1.4, -1.5], "right", [-1.4, -1.5], "bottom", [0, -3.4]]],
                 ["literal", ["bottom", [0, -0.4], "top", [0, 0.4], "left", [0.4, 0], "right", [-0.4, 0]]]],
               "text-rotation-alignment": "viewport", "text-pitch-alignment": "viewport" },
@@ -4000,38 +4088,113 @@
     // A pin's kind never changes (only whether it is the tapped one), so it is looked up once per pin: looking up all
     // eleven kinds for every pin, 4 times a second while the map turns, was part of 40 to 80 ms each time in Skiing.
     const pinKind = new WeakMap();
+    const PINSEL = (window.tfPinSel || ".tf-pin") + ", .sp-gl, .sk-hutgl, .wc-gl";
     const pinRank = (el) => {
       if (el.matches(".on") || el.querySelector(".on")) return 99;
       const first = el.firstElementChild;
       let k = pinKind.get(el);
       if (!k || k.first !== first) {   // (looked up again if the pin's content was put in or swapped since)
-        k = { n: 0, first };
+        k = { n: 0, first, pin: null };
         for (const [q, n] of PIN_RANK) if (n < 99 && (el.matches(q) || el.querySelector(q))) { k.n = n; break; }
+        k.pin = el.matches(PINSEL) ? el : el.querySelector(PINSEL);   // its pin box (pins come together, names give way)
         pinKind.set(el, k);
       }
       return k.n;
     };
+    const pinBox = (el) => { pinRank(el); const k = pinKind.get(el); return k ? k.pin : null; };
     let unclutterAt = 0, unclutterT = 0;
+    // Pins that would touch (alex 2026-12-13: "When only two icons at almost same location put it side by side if their
+    // is more you can separate them when we zoom closer"), as on the flat map (pin-spread.js): two side by side, three or
+    // more one pin with their count (a tap zooms in until they come apart, or opens them in a ring at the closest zoom).
+    // The html pins (each sport's 3D markers) move with a CSS translate; the flat map's canvas pins ("pindots") with
+    // their icon offset. Names (slackcountry lines and gates, Japan's resorts) still give way as before: left out where
+    // they would sit on a pin or a bigger name.
+    const groups3d = [];   // the groups' pins (maplibregl markers), reused
+    let fan3d = new Set(), glSig = "";
+    gl.on("zoomstart", () => { fan3d = new Set(); });
+    const groupPin = (k) => {
+      if (groups3d[k]) return groups3d[k];
+      const el = document.createElement("div");
+      el.className = "tf-grp3d";
+      // (fully shown behind ridges, as the pins: MapLibre's covered check reads depth back from the graphics card)
+      const mk = new maplibregl.Marker({ element: el, opacity: "1", opacityWhenCovered: "1" });
+      mk.tfOpen = null;
+      el.addEventListener("click", (e) => { e.stopPropagation(); if (mk.tfOpen) mk.tfOpen(); });
+      return (groups3d[k] = mk);
+    };
     const unclutter = () => {
       unclutterT = 0; unclutterAt = performance.now();
-      const pins = [];
+      const labels = [], items = [], cr = box.getBoundingClientRect(), W = cr.width, H = cr.height;
       for (const el of box.querySelectorAll(".maplibregl-marker:not(.tf-off)")) {   // (tf-off: far off the screen, nearView)
-        const n = pinRank(el);
-        if (!n) continue;
+        if (el.classList.contains("tf-grp3d")) continue;
+        const n = pinRank(el), pin = pinBox(el);
+        if (!pin && !n) continue;
         // A pin in the sky (pinInSky) is hidden already and keeps no room.
         if (el.style.visibility === "hidden") { el.classList.remove("tf-crowd"); continue; }
-        const q = el.getBoundingClientRect();
-        if (q.width) pins.push({ el, n, r: { left: q.left, right: q.right, top: q.top, bottom: q.bottom } });   // (plain numbers: compared pin against pin below)
+        const q = (pin || el).getBoundingClientRect();
+        if (!q.width) continue;
+        if (pin && window.tfPinLayout) { const t = el.tfT || [0, 0]; items.push({ el, x: (q.left + q.right) / 2 - cr.left - t[0], y: (q.top + q.bottom) / 2 - cr.top - t[1], w: q.width, h: q.height, on: n === 99 }); }
+        else labels.push({ el, n: n || 1, r: { left: q.left, right: q.right, top: q.top, bottom: q.bottom } });   // (plain numbers: compared pin against pin below)
       }
-      pins.sort((a, b) => b.n - a.n || b.r.bottom - a.r.bottom);
-      // A little room between pins, not only no overlap (alex 2026-11-05: the slackcountry names touching at the Spearhead).
-      const kept = [], gap = 5;
-      for (const p of pins) {
+      for (const l of pinLayers) {
+        const o = l.options;
+        if (!l._map || !o.fillOpacity) continue;
+        const p = gl.project(ll(l.getLatLng()));
+        if (p.x < -40 || p.y < -40 || p.x > W + 40 || p.y > H + 40) continue;
+        items.push({ l, x: p.x, y: p.y, w: o.side || 28, h: o.side || 28, on: !!o.on });
+      }
+      const sig = (m) => m.map((i) => { const it = items[i]; return it.l ? "l" + L.stamp(it.l) : "e" + (it.el.tfId || (it.el.tfId = ++pinIds)); }).sort().join(";");
+      const PL = window.tfPinLayout, { want, shown } = PL ? PL(items, fan3d, sig) : { want: [], shown: [] };
+      const next = new WeakMap(), kept = [];
+      let gs = "";
+      items.forEach((it, i) => {
+        const w = want[i], d = w && w.shift ? [Math.round(w.shift.dx), Math.round(w.shift.dy)] : [0, 0];
+        if (it.el) {
+          const t = it.el.tfT || [0, 0];
+          if (t[0] !== d[0] || t[1] !== d[1]) { it.el.style.translate = d[0] || d[1] ? `${d[0]}px ${d[1]}px` : ""; it.el.tfT = d; }
+          it.el.classList.toggle("tf-crowd", !!(w && w.hide));
+        } else if (w) {
+          // (sent again only when a pin is hidden, shown or moved by 3 px or more: not at every step of a tilt)
+          const was = pinState.get(it.l), wd = was && was.shift ? [Math.round(was.shift.dx), Math.round(was.shift.dy)] : null;
+          const keep = wd && !w.hide && !was.hide && Math.abs(wd[0] - d[0]) < 3 && Math.abs(wd[1] - d[1]) < 3;
+          next.set(it.l, keep ? was : w); gs += L.stamp(it.l) + (w.hide ? "h" : keep ? wd.join(",") : d.join(",")) + ";";
+        }
+        if (!(w && w.hide)) kept.push({ r: { left: cr.left + it.x + d[0] - it.w / 2, right: cr.left + it.x + d[0] + it.w / 2, top: cr.top + it.y + d[1] - it.h / 2, bottom: cr.top + it.y + d[1] + it.h / 2 } });
+      });
+      pinState = next;
+      if (gs !== glSig) { glSig = gs; if (window.tf3dPins) window.tf3dPins(); }
+      // The groups' pins.
+      shown.forEach(({ g, sig: key }, k) => {
+        const mk = groupPin(k), el = mk.getElement(), html = window.tfPinGroupHtml ? window.tfPinGroupHtml(g.n) : String(g.n);
+        if (el.tfHtml !== html) { el.innerHTML = html; el.tfHtml = html; el.title = window.tfLang && window.tfLang.t ? window.tfLang.t(`${g.n} places close together`) : `${g.n} places close together`; }
+        // Placed at one member's own spot, moved over by pixels: unproject would read the ground back from the
+        // graphics card (on phones, and on computers wherever cpuGround finds no ground), 4 times a second while moving.
+        const m0 = items[g.members[0]], mm = m0 && (m0.l || m0.el.tfMk);
+        const at = mm ? (m0.l ? ll(mm.getLatLng()) : mm.getLngLat()) : gl.unproject([g.x, g.y]);
+        const p0 = mm ? gl.project(at) : null;   // (heights from the processor's copy: no read-back)
+        mk.setOffset(p0 ? [Math.round(g.x - p0.x), Math.round(g.y - p0.y)] : [0, 0]);
+        mk.setLngLat(at);
+        if (!mk._map) mk.addTo(gl);
+        mk.tfOpen = () => {
+          const z = gl.getZoom(), to = Math.min(gl.getMaxZoom(), Math.ceil(z + g.zoom + 0.25));
+          if (!isFinite(g.zoom) || to <= z) { fan3d.add(key); unclutter(); return; }
+          gl.easeTo({ center: at, zoom: to, duration: 500 });
+        };
+        kept.push({ r: { left: cr.left + g.x - 17, right: cr.left + g.x + 17, top: cr.top + g.y - 17, bottom: cr.top + g.y + 17 } });
+      });
+      for (let k = shown.length; k < groups3d.length; k++) if (groups3d[k]._map) groups3d[k].remove();
+      // Names: bigger kinds win, then the nearer one (lower on the screen); a little room between them, not only no
+      // overlap (alex 2026-11-05: the slackcountry names touching at the Spearhead).
+      labels.sort((a, b) => b.n - a.n || b.r.bottom - a.r.bottom);
+      const gap = 5;
+      for (const p of labels) {
         const hit = p.n < 99 && kept.some((k) => p.r.left < k.r.right + gap && k.r.left < p.r.right + gap && p.r.top < k.r.bottom + gap && k.r.top < p.r.bottom + gap);
         p.el.classList.toggle("tf-crowd", hit);
         if (!hit) kept.push(p);
       }
     };
+    let pinIds = 0;
+    window.tf3dUnclutter = unclutter;   // (the phone test's pins check lays the pins out once more before it reads them)
     // While the map moves, about 4 times a second (pins move with it); once more when it stops.
     gl.on("render", () => { if (!unclutterT) unclutterT = setTimeout(unclutter, Math.max(0, 250 - (performance.now() - unclutterAt))); });
     gl.on("idle", () => { clearTimeout(unclutterT); unclutter(); });
@@ -4419,6 +4582,7 @@
     // "load" waits for every first tile, and imagery that fails to load can hold it back, so the
     // trails go on as soon as the style itself is ready.
     gl.on("styledata", () => { if (!drawn && gl.getSource("lines")) scheduleSync(); });
+    gl.on("styleimagemissing", (e) => { if (/^tfpd:/.test(e.id)) pinImages([{ properties: { im: e.id } }]); });   // a pin's picture asked before it was made
     gl.on("moveend", (e) => { if (e.originalEvent) to2d(); else seenMoved(); });   // the person moved the 3D map
     // A turn or tilt stops where the finger lets go. MapLibre otherwise keeps turning the map (up to 179°)
     // and tilting it after release; a slide still glides on.
@@ -4446,24 +4610,32 @@
     // card, and on some screens that comes back empty (alex 2026-10-24: ski routes drawn on Blackcomb in 3D, taps did
     // nothing). So when it finds no line, the tap is checked against the lines themselves, put on the screen at their
     // heights: the closest one within TAP px. Only lines whose box is in view are measured.
-    function nearestHit(p, pad) {
+    // airOnly: only lines drawn in the air (a lift's cable, lifts.js air3d), placed on the screen at their own height:
+    // a tap on the cable over the valley finds the lift, ahead of what's on the ground under it.
+    function nearestHit(p, pad, airOnly) {
       const v = gl.getBounds(), w = v.getWest(), e = v.getEast(), s = v.getSouth(), n = v.getNorth();
       let best = -1, bestD = pad * pad;
       const dist = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
+      const at = (c) => (c[2] != null ? airPoint(c) : gl.project(c));
       hits.forEach((l, i) => {
+        if (airOnly && !hitParts[i].some((part) => part[0][2] != null)) return;
         const bb = l.getBounds && l.getBounds();
-        if (!bb || !bb.isValid() || bb.getWest() > e || bb.getEast() < w || bb.getSouth() > n || bb.getNorth() < s) return;
+        if (!bb || !bb.isValid() || (!airOnly && (bb.getWest() > e || bb.getEast() < w || bb.getSouth() > n || bb.getNorth() < s))) return;   // (high up, a cable can show with the ground under it off screen)
         // Placing a point at its height takes time: first skip lines whose box is nowhere near the tap (its corners
-        // can sit at other heights than the line, hence the margin).
-        const c = gl.project(bb.getCenter()), half = Math.max(...[bb.getSouthWest(), bb.getNorthEast(), bb.getNorthWest(), bb.getSouthEast()].map((q) => dist(c, gl.project(q))));
-        if (dist(c, p) > half + pad + 150) return;
+        // can sit at other heights than the line, hence the margin). A line in the air is measured whole (a few lifts).
+        if (!airOnly) {
+          const c = gl.project(bb.getCenter()), half = Math.max(...[bb.getSouthWest(), bb.getNorthEast(), bb.getNorthWest(), bb.getSouthEast()].map((q) => dist(c, gl.project(q))));
+          if (dist(c, p) > half + pad + 150) return;
+        }
         for (const part of hitParts[i]) {
-          let a = gl.project(part[0]);
+          if (!part.length || (part[0][2] != null) !== !!airOnly) continue;
+          let a = at(part[0]);
           for (let j = 1; j < part.length; j++) {
-            const b = gl.project(part[j]), dx = b.x - a.x, dy = b.y - a.y, len = dx * dx + dy * dy;
+            const b = at(part[j]), dx = b.x - a.x, dy = b.y - a.y, len = dx * dx + dy * dy;
             const t = len ? Math.max(0, Math.min(1, ((p.x - a.x) * dx + (p.y - a.y) * dy) / len)) : 0;
             const ex = a.x + t * dx - p.x, ey = a.y + t * dy - p.y, d = ex * ex + ey * ey;
             if (d < bestD) { bestD = d; best = i; }
+            nearestHit.d = Math.sqrt(bestD);
             a = b;
           }
         }
@@ -4477,7 +4649,11 @@
       let best = null, bestD = Infinity;
       for (const d of hitDots) {
         if (!v.contains(d.c)) continue;
-        const q = gl.project(d.c), dd = Math.hypot(q.x - p.x, q.y - p.y);
+        const st = pinState.get(d.l);
+        if (st && st.hide) continue;   // in a group: its group's pin takes the tap
+        const q = gl.project(d.c);
+        if (st && st.shift) { q.x += st.shift.dx; q.y += st.shift.dy; }
+        const dd = Math.hypot(q.x - p.x, q.y - p.y);
         if (dd <= d.r + pad && dd < bestD) { bestD = dd; best = d; }
       }
       return best;
@@ -4489,6 +4665,17 @@
       return null;
     }
     const toLL = (lngLat) => L.latLng(lngLat.lat, lngLat.lng);
+    // A point at its own height (metres above sea) on the screen, with the matrix the crisp lines were last drawn with.
+    function airPoint(c) {
+      const M = crispLayer.lastM, cv = gl.getCanvas();
+      if (!M || !crispOn || crispShown) return gl.project(c);   // the crisp lines aren't drawing: the lift is on the ground
+      const mx = (c[0] + 180) / 360, my = (1 - Math.log(Math.tan(Math.PI / 4 + (c[1] * Math.PI) / 360)) / Math.PI) / 2;
+      const mz = (c[2] * ((gl.terrain && gl.terrain.exaggeration) || 1)) / (2 * Math.PI * 6371008.8 * Math.cos((c[1] * Math.PI) / 180));
+      const x = M[0] * mx + M[4] * my + M[8] * mz + M[12], y = M[1] * mx + M[5] * my + M[9] * mz + M[13], w = M[3] * mx + M[7] * my + M[11] * mz + M[15];
+      if (!(w > 0)) return { x: -1e6, y: -1e6 };
+      return { x: ((x / w + 1) / 2) * cv.clientWidth, y: ((1 - y / w) / 2) * cv.clientHeight };
+    }
+    window.tf3dAirAt = (c) => airPoint(c);   // for tests: where a point in the air shows on the 3D map
     const skiPlanning = () => map.getContainer().classList.contains("sk-planning");
     gl.on("click", (e) => {
       // Planning a route: every tap is for the planner (a trail to pick or take out, or where you start), as in 2D.
@@ -4509,8 +4696,12 @@
       }
       const dot = nearestDot(e.point, TAP);
       if (dot) { dot.l.fire("click", { latlng: dot.l.getLatLng(), originalEvent: e.originalEvent }); return; }
+      // A lift drawn in the air (lifts.js air3d) takes a tap on its cable, unless a line on the ground is under the
+      // finger and the cable only passes near it.
+      nearestHit.d = Infinity;
+      const inAir = airHits ? hits[nearestHit(e.point, TAP, true)] : null, airD = nearestHit.d;
       const f = near(e.point, TAP)[0], latlng = toLL(e.lngLat);
-      const layer = f ? hits[f.properties.i] : hits[nearestHit(e.point, TAP + 4)];
+      const layer = inAir && (!f || airD <= 8) ? inAir : f ? hits[f.properties.i] : inAir || hits[nearestHit(e.point, TAP + 4)];
       const area = !layer && areaAt(e.lngLat);
       if (layer) layer.fire("click", { latlng, originalEvent: e.originalEvent });
       else if (area) area.fire("click", { latlng, originalEvent: e.originalEvent });   // a tap inside a filled area (a closed zone), as on the flat map
@@ -4524,7 +4715,8 @@
     gl.on("mousemove", (e) => {
       if (gl.isMoving() || (e.originalEvent && e.originalEvent.buttons)) return;   // turning or tilting: no trail names under the mouse
       if (skiPlanning()) { tip.remove(); gl.getCanvas().style.cursor = "crosshair"; return; }   // a tap there is a point of the tour
-      const dot = nearestDot(e.point, 2), f = !dot && near(e.point, 6)[0], layer = dot ? dot.l : f && hits[f.properties.i], t = layer && layer.getTooltip && layer.getTooltip();
+      const dot = nearestDot(e.point, 2), f = !dot && near(e.point, 6)[0], air = !dot && !f && airHits ? hits[nearestHit(e.point, 6, true)] : null;
+      const layer = dot ? dot.l : f ? hits[f.properties.i] : air, t = layer && layer.getTooltip && layer.getTooltip();
       gl.getCanvas().style.cursor = layer ? "pointer" : "";
       if (t) tip.setLngLat(e.lngLat).setHTML(String(t.getContent())).addTo(gl); else tip.remove();
     });

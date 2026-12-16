@@ -76,6 +76,7 @@
 .tdy .tdy-hd > b { font-size: 1rem; }
 .tdy .tdy-sum { color: var(--muted); font-size: .82rem; line-height: 1.35; }
 .tdy .tdy-sum b { color: var(--fg); font-weight: 700; }
+.tdy.open:not(.sum-only) .tdy-sum { display: none; }
 .tdy .tdy-chev { flex: none; transition: transform .15s; color: var(--muted); }
 .tdy.open .tdy-chev { transform: rotate(180deg); }
 .tdy .tdy-body { padding: 0 12px 12px; }
@@ -99,8 +100,7 @@
 .tdy .tdy-wait { color: var(--muted); font-size: .9rem; }
 .tdy a { color: inherit; }
 .tdy [hidden] { display: none !important; }
-/* phones: the sport panels are ordered (theme.css); the card sits with the sport's buttons, after its tool row */
-@media (max-width: 760px) { html body :is(#skiPane, #huntPane, #fishPane, #motoPane, #hikePane) > .tdy { order: 4; } }`;
+/* the sport panels are ordered (theme.css): the card sits in the page's Today part */`;
   document.head.append(css);
 
   const CHEV = `<svg class="tdy-chev" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg>`;
@@ -179,9 +179,11 @@
       hi: day("temperature_2m_max"), lo: day("temperature_2m_min"), pop: day("precipitation_probability_max"), wet: day("precipitation_sum"), wind: day("wind_speed_10m_max"), gust: day("wind_gusts_10m_max"),
       dir: day("wind_direction_10m_dominant"), rise: day("sunrise") ? at(day("sunrise")) : null, set: day("sunset") ? at(day("sunset")) : null };
   }
-  const cm = (v) => (v == null ? "–" : v < 0.5 ? "0 cm" : `${Math.round(v)} cm`);
-  const mm = (v) => (v == null ? "–" : v < 0.5 ? "0 mm" : `${Math.round(v)} mm`);
-  const deg = (v) => (v == null ? "–" : `${Math.round(v)}°C`);
+  // Skiing bug hunt 2026-12-10: inches, °F and feet when imperial is on (units.js); metric text as before otherwise.
+  const U = () => (window.tfUnits && window.tfUnits.imp() ? window.tfUnits : null);
+  const cm = (v) => (v == null ? "–" : U() ? (v < 0.5 ? "0 in" : U().snow(v)) : v < 0.5 ? "0 cm" : `${Math.round(v)} cm`);
+  const mm = (v) => (v == null ? "–" : U() ? (v < 0.5 ? "0 in" : U().rain(v)) : v < 0.5 ? "0 mm" : `${Math.round(v)} mm`);
+  const deg = (v) => (v == null ? "–" : U() ? `${Math.round(U().temp(v))}${U().tempUnit()}` : `${Math.round(v)}°C`);
   const kv = (k, v) => `<div class="tdy-kv"><span>${esc(k)}</span><b>${[].concat(v).map((x) => `<span>${esc(x)}</span>`).join("")}</b></div>`;   // v: text, or pieces that translate on their own
   const windWord = (s) => (s.wind == null ? "" : s.wind < 5 ? "Wind light" : `Wind from ${compass(s.dir)}, up to ${Math.round(s.wind)} km/h${s.gust >= 40 ? `, gusts ${Math.round(s.gust)}` : ""}`);
   const row = (i, name, why, d, extra = "") => `<li><button type="button" data-go="${i}"><span class="tdy-top"><b>${esc(name)}</b>${d != null ? `<em>${esc(fmtKm(d))}</em>` : ""}</span>${[].concat(why || []).filter(Boolean).map((w) => `<small>${esc(w)}</small>`).join("")}${extra}</button></li>`;
@@ -233,27 +235,29 @@
       .map((x) => ({ ...x, d: kmTo(from.ll, x.ll) })).sort((a, b) => a.d - b.d).slice(0, 5)
       .map(({ t, ll, d }) => ({ ll, name: t.n || "Tour", d, open: () => { if (t.bb) map.fitBounds([[t.bb[0], t.bb[1]], [t.bb[2], t.bb[3]]]); else map.setView(ll, 13); if (window.tfSki && window.tfSki.tours) window.tfSki.tours(); } }));
     const all = [from.ll, ...near.map((x) => x.ll), ...saved.map((x) => x.ll)];
+    const same = [];   // places in the same forecast area as here (named once under the top ratings)
     const avys = lite ? [] : await Promise.all(all.map(avyAt));   // the short line has no ratings: read them when the card opens
     // Up high only when it is above where you are (the ground under the main call, from Open-Meteo's terrain).
     const upOf = (s, u) => (u && u.s && !(s && s.w && Number.isFinite(s.w.elevation) && s.w.elevation >= u.hiM - 50) ? u : null);
     const snow = (s) => (s ? `New snow ${cm(s.snowPast)} in the last 24 h, ${cm(s.snowNext)} forecast in the next 24 h` : "");
     return {
-      near, saved, fish: false, up: upP,
+      near, saved, same, fish: false, up: upP,
       // The first bulletin on the card to run out: its ratings come off then (refreshIfOld).
       until: Math.min(Infinity, ...avys.filter((a) => a && a.bands && a.until).map((a) => a.until)),
       brief: (s, u) => ((u = upOf(s, u)) ? [["New snow up high, last 24 h", cm(u.s.snowPast)], ["Snow forecast up high, next 24 h", cm(u.s.snowNext)], ["High and low up high", `${deg(u.s.hi)} / ${deg(u.s.lo)}`]]
         : [["New snow, last 24 h", cm(s.snowPast)], ["Snow forecast, next 24 h", cm(s.snowNext)], ["High and low", `${deg(s.hi)} / ${deg(s.lo)}`]]),
       here: (s, u) => (u = upOf(s, u), `${s ? kv("New snow, last 24 h", cm(s.snowPast)) + kv("Snow forecast, next 24 h", cm(s.snowNext)) + kv("High and low", `${deg(s.hi)} / ${deg(s.lo)}`) : ""}`
-        + (u ? `<p class="tdy-up"><span>Up high, at ${esc(`${Math.round(u.hiM).toLocaleString("en-CA")} m`)}</span> <span>(where the alpine starts in this avalanche forecast area, an estimate)</span></p>`
+        + (u ? `<p class="tdy-up"><span>Up high, at ${esc(U() ? U().ele(u.hiM) : `${Math.round(u.hiM).toLocaleString("en-CA")} m`)}</span> <span>(where the alpine starts in this avalanche forecast area, an estimate)</span></p>`
           + kv("New snow, last 24 h", cm(u.s.snowPast)) + kv("Snow forecast, next 24 h", cm(u.s.snowNext)) + kv("High and low", `${deg(u.s.hi)} / ${deg(u.s.lo)}`) : "")
         + avyLine(avys[0])),
       why: (x, s, k) => snow(s),
       // A place with the same "no rating" reason as where you are: said once, at the top.
-      // Or in the same forecast area as where you are: one short line, the ratings are the ones at the top.
+      // Or in the same forecast area as where you are: nothing on its row; its name goes in "same", said once under the
+      // ratings at the top (2026-12-12: a line on every row was the same information again).
       extra: (x, s, k) => {
         const a = avys[k], h = avys[0];
         if (a && h && a.none && a.none === h.none) return "";
-        if (a && h && a.bands && h.bands && a.area === h.area && a.url === h.url) return `<small>Avalanche ratings: the same forecast area as at the top.</small>`;
+        if (a && h && a.bands && h.bands && a.area === h.area && a.url === h.url) { same.push(x.name); return ""; }
         return avyLine(a);
       },
       note: `New snow: a weather model's estimate where you are, up high and at the area or the tour's start, not a snow report. Avalanche ratings: ${(avys[0] && typeof avys[0].jp === "boolean" ? avys[0].jp : jpAt(from.ll)) ? "the Japan Avalanche Network" : "Avalanche Canada"}, exactly as given for today, by elevation band.`,
@@ -291,13 +295,20 @@
     if (window.tfLoadSport) await Promise.race([window.tfLoadSport("hunt").catch(() => {}), wait(8000)]);   // a weak signal: on with what came
     const H = await until(() => (window.tfHunt && window.tfHunt.trip ? window.tfHunt.trip : null), 6000);
     let zones = [];
+    // Asked together with the seasons, and "couldn't tell" is not "nothing closed here" (code review of PR 1344).
+    const stopP = H && H.stopAt ? Promise.race([H.stopAt(from.ll[0], from.ll[1]), wait(6000).then(() => ({ unknown: 1 }))]).catch(() => ({ unknown: 1 })) : null;
     if (H && H.seasonsAt) try { zones = (await Promise.race([H.seasonsAt(from.ll[0], from.ll[1]), wait(8000).then(() => null)])) || []; } catch {}
     const KEEP = ["truck", "harvest", "camp", "other"];
     const pts = window.tfPoints && window.tfPoints.list ? window.tfPoints.list("hunt").filter((p) => !KEEP.includes(p.kind)) : [];
     const saved = pts.map((p) => ({ p, d: kmTo(from.ll, [p.lat, p.lon]) })).sort((a, b) => a.d - b.d).slice(0, 5)
       .map(({ p, d }) => ({ ll: [p.lat, p.lon], name: p.name || "Hunting spot", d, open: () => { map.setView([p.lat, p.lon], 15); if (window.tfHunt && window.tfHunt.spot) window.tfHunt.spot(p.lat, p.lon); } }));
-    // The zone's seasons open today, by species (the same reading as the spot card).
-    const near = zones.filter((z) => z.rows).map((z) => {
+    // Where hunting is off or by permission (a national park, an ecological reserve, a refuge, a reserve), the card leads
+    // with that rule and its source and lists no season: in Pacific Rim National Park it said "Your zone today, MU 1-8,
+    // In season today: Wolf, Cougar…" with no rule at all (Fable Hunting bug hunt pass 2, H1, 2026-12-14).
+    const stop = stopP ? await stopP : null;
+    const near = stop && stop.unknown ? zones.filter((z) => z.rows).map((z) => ({ ll: null, name: z.label, why0: "Seasons not listed here: the parks and reserves map didn't load. Open the spot for its rules.", open: () => { if (H.openAt) H.openAt(from.ll[0], from.ll[1]); } }))
+      : stop ? [{ ll: null, name: `${stop.head}: ${stop.label}${stop.name ? ` (${stop.name})` : ""}`, why0: [stop.rule, `Source: ${stop.src}`], open: () => { if (H.openAt) H.openAt(from.ll[0], from.ll[1]); } }]
+      : zones.filter((z) => z.rows).map((z) => {
       const open = H.openNames ? H.openNames(z.rows) : [...new Set(z.rows.filter((r) => H.openNow && H.openNow(r[3])).map((r) => r[0]))];
       return { ll: null, name: z.label, why0: open.length ? `In season today (from ${z.src}): ${open.slice(0, 6).join(", ")}${open.length > 6 ? ` +${open.length - 6} more` : ""}` : `Nothing in season today (from ${z.src})`, open: () => { if (H.openAt) H.openAt(from.ll[0], from.ll[1]); } };
     });
@@ -380,6 +391,9 @@
     const my = ++c.seq, el = c.el, q = (s) => el.querySelector(s);
     const go = (f) => { c.acts.push(f); return c.acts.length - 1; };
     q(".tdy-from").textContent = from.how === "you" ? "Where you are, and your saved places" : "The middle of the map, and your saved places";
+    // Open, the short line under the title is hidden: the top of the card shows the same numbers (alex 2026-12-12:
+    // never the same information twice on one screen). It shows when it is the only place a message is (sum-only).
+    el.classList.remove("sum-only"); q(".tdy-here").hidden = false;
     q(".tdy-sum").innerHTML = q(".tdy-here").innerHTML = `<span class="tdy-wait">Checking today's weather…</span>`;
     q(".tdy-near").innerHTML = q(".tdy-saved").innerHTML = `<li class="tdy-wait">Loading…</li>`;
     q(".tdy-notes").innerHTML = "";
@@ -390,7 +404,7 @@
     // sport is still the one picked.
     const retry = () => { if (!c.retried) { c.retried = true; setTimeout(() => { if (my === c.seq && sportNow() === sp) fill(sp, true); }, 45000); } };
     c.until = (S && S.until) || Infinity;
-    if (!S) { retry(); c.at = 0; q(".tdy-sum").innerHTML = q(".tdy-here").innerHTML = `<span class="tdy-wait">Today couldn't load. Try again in a minute.</span>`; q(".tdy-near").innerHTML = q(".tdy-saved").innerHTML = ""; return; }
+    if (!S) { retry(); c.at = 0; q(".tdy-sum").innerHTML = `<span class="tdy-wait">Today couldn't load. Try again in a minute.</span>`; q(".tdy-here").innerHTML = ""; q(".tdy-here").hidden = true; el.classList.add("sum-only"); q(".tdy-near").innerHTML = q(".tdy-saved").innerHTML = ""; return; }
     const places = full ? [from.ll, ...S.near.filter((x) => x.ll).map((x) => x.ll), ...S.saved.map((x) => x.ll)] : [from.ll];
     let wx = [], err = "", up = null;
     try { [wx, up] = await Promise.all([weather(places, S.fish, sp === "hike"), S.up || null]); } catch (e) { c.at = 0; err = navigator.onLine ? "The weather service is busy: try again in a minute." : "No signal: the weather needs a connection."; }
@@ -398,15 +412,19 @@
     if (err) retry(); else c.retried = false;
     // The short line under the title: two or three of the same numbers as the top of the card, each with its name
     // (a number the weather didn't give is left out).
-    const brief = wx[0] && S.brief ? S.brief(wx[0], up).filter((p) => p && p[1] != null && p[1] !== "" && !/^[–\s/°C]*$/.test(p[1])) : [];
+    const brief = wx[0] && S.brief ? S.brief(wx[0], up).filter((p) => p && p[1] != null && p[1] !== "" && !/^[–\s/°CF]*$/.test(p[1])) : [];
     q(".tdy-sum").innerHTML = err ? `<span>${esc(err)}</span>` : brief.length ? brief.map(([k2, v]) => `<span><span>${esc(k2)}</span>: <b>${esc(v)}</b></span>`).join(" · ") : `<span>${esc(W.near)}</span>`;
     if (!full) return;   // the lists fill when the card opens
     let k = 1;
     const nearS = S.near.map((x) => (x.ll ? wx[k++] : null)), savedS = S.saved.map(() => wx[k++]);
     const here = S.here(wx[0], up) || "";
     // A weather error already shows in the line under the title: not a second time just below it.
+    // Places in the same avalanche forecast area as here: named once, under the ratings at the top, not a line on each
+    // place (2026-12-12: "Avalanche ratings: the same forecast area as at the top." showed on every row).
+    const same = S.same || [];
     q(".tdy-here").innerHTML = here;
     q(".tdy-here").hidden = !here;
+    el.classList.toggle("sum-only", !!err || !here);   // with no numbers, the line holds the list's heading, shown below
     // The avalanche line's index: 0 is here, then the near places, then the saved ones (ski only uses it).
     let ai = 1;
     const nearAi = S.near.map((x) => (x.ll ? ai++ : -1)), savedAi = S.saved.map(() => ai++);
@@ -414,6 +432,7 @@
       : `<li class="tdy-wait">${esc(S.nearEmpty || "Nothing found near here.")}</li>`;
     q(".tdy-saved").innerHTML = S.saved.length ? S.saved.map((x, i) => row(go(x.open), x.name, S.why(x, savedS[i], savedAi[i]), x.d, S.extra(x, savedS[i], savedAi[i]))).join("")
       : `<li class="tdy-wait">${esc(W.none)}</li>`;
+    if (same.length && here) q(".tdy-here").insertAdjacentHTML("beforeend", `<small class="tdy-same">The same forecast area covers ${esc([...new Set(same)].join(", "))}.</small>`);
     // The up-high call's own model check, only where it says something the main one doesn't (models that disagree).
     const wxNote = wx[0] && window.tfWx ? window.tfWx.noteHtml(wx[0].w, { cls: "tdy-note" }) : "";
     const upNote = up && up.s && window.tfWx ? window.tfWx.noteHtml(up.s.w, { cls: "tdy-note" }) : "";

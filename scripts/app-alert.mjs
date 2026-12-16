@@ -19,6 +19,7 @@
 import { appendFile } from "node:fs/promises";
 import { isTestDevice } from "./test-devices.mjs";
 import { adminPush } from "./admin-push.mjs";
+import { crashPush, errorWords, joinDetails, detailWords } from "./alert-words.mjs";
 
 const SUPABASE_URL = process.env.SUPABASE_URL || "https://fohdmserpbkurcvcrbbb.supabase.co";
 const KEY = process.env.SUPABASE_SECRET_KEY;
@@ -66,7 +67,7 @@ const fresh = lastId != null
 const devs = new Map();
 const devList = [...new Set(fresh.map((e) => e.device))];
 for (let i = 0; i < devList.length; i += 50)
-  for (const d of await rows(`tf_use_devices?select=device,os,screen&device=in.${inList(devList.slice(i, i + 50))}`)) devs.set(d.device, d);
+  for (const d of await rows(`tf_use_devices?select=device,os,screen,label&device=in.${inList(devList.slice(i, i + 50))}`)) devs.set(d.device, d);
 const people = fresh.filter((e) => real(e) && !isTestDevice(devs.get(e.device) || {}, e.at));
 
 // ---------- crashes: every restart ----------
@@ -74,8 +75,8 @@ const people = fresh.filter((e) => real(e) && !isTestDevice(devs.get(e.device) |
 const restarts = [];
 for (const c of people.filter((e) => e.kind === "crash").sort((a, b) => a.device.localeCompare(b.device) || a.at.localeCompare(b.at))) {
   const prev = restarts[restarts.length - 1];
-  if (prev && prev.device === c.device && Date.parse(c.at) - Date.parse(prev.at) < 30e3) { if (/^3d/.test(c.what || "")) prev.what = c.what; continue; }
-  restarts.push({ ...c });
+  if (prev && prev.device === c.device && Date.parse(c.at) - Date.parse(prev.at) < 30e3) { if (/^3d/.test(c.what || "")) prev.what = c.what; else if (!prev.app) prev.app = c.what; continue; }
+  restarts.push({ ...c, app: /^3d/.test(c.what || "") ? "" : c.what });   // app: the app's own line (whole app, low memory), for the push
 }
 // The app and the 3D map can send the two notices of one restart in different checks: drop a restart already seen.
 if (restarts.length && lastId != null) {
@@ -98,14 +99,18 @@ const time = (at) => `${String(at).slice(0, 16).replace("T", " ")} UTC`;
 const crashLines = restarts.map((c) => `- ${time(c.at)}: crash, ${cell(where(c.what))} · ${model(c)}${version(c)}`);
 
 // ---------- errors: only kinds not seen in the 14 days before ----------
-const errs = people.filter((e) => e.kind === "error");
-let newErrLines = [];
+// "Crash details[ i/n]: ..." lines (usage.js, the phone's own crash records, alex 2026-12-13) are told as what crashed,
+// joined per phone, never as new kinds of error.
+const DETAIL = /^Crash details(?: \d+\/\d+)?: /;
+const details = joinDetails(people.filter((e) => e.kind === "error" && DETAIL.test(e.what || "")));
+const errs = people.filter((e) => e.kind === "error" && !DETAIL.test(e.what || ""));
+let newErrLines = [], errGroups = [];
 if (errs.length) {
   const firstId = Math.min(...errs.map((e) => e.id));
   const before = await rows(`tf_use_events?select=device,at,what&kind=eq.error&at=gte.${ago(KNOWN_DAYS * 24 + HOURS)}&id=lt.${firstId}&order=id`);
   const beforeDevs = [...new Set(before.map((e) => e.device))].filter((d) => !devs.has(d));
   for (let i = 0; i < beforeDevs.length; i += 50)
-    for (const d of await rows(`tf_use_devices?select=device,os,screen&device=in.${inList(beforeDevs.slice(i, i + 50))}`)) devs.set(d.device, d);
+    for (const d of await rows(`tf_use_devices?select=device,os,screen,label&device=in.${inList(beforeDevs.slice(i, i + 50))}`)) devs.set(d.device, d);
   const known = new Set(before.filter((e) => real({ kind: "error", what: e.what }) && !isTestDevice(devs.get(e.device) || {}, e.at)).map((e) => key(e.what)));
   const groups = new Map();
   for (const e of errs) {
@@ -114,7 +119,8 @@ if (errs.length) {
     if (!groups.has(k)) groups.set(k, { e, n: 0, phones: new Set() });
     const g = groups.get(k); g.n++; g.phones.add(e.device);
   }
-  newErrLines = [...groups.values()].map((g) => `- ${time(g.e.at)}: new error \`${cell(g.e.what)}\` · ${g.n} time${g.n > 1 ? "s" : ""} on ${g.phones.size} phone${g.phones.size > 1 ? "s" : ""} · ${model(g.e)}${version(g.e)}`);
+  errGroups = [...groups.values()];
+  newErrLines = errGroups.map((g) => `- ${time(g.e.at)}: new error \`${cell(g.e.what)}\` · ${g.n} time${g.n > 1 ? "s" : ""} on ${g.phones.size} phone${g.phones.size > 1 ? "s" : ""} · ${model(g.e)}${version(g.e)}`);
 }
 
 // At most 30 lines each, so a crash wave stays under GitHub's comment size limit.
@@ -122,6 +128,7 @@ const MAX = 30;
 const some = (xs) => (xs.length > MAX ? [...xs.slice(0, MAX), `- and ${xs.length - MAX} more on usage.html`] : xs);
 const parts = [];
 if (crashLines.length) parts.push(`**${crashLines.length} crash restart${crashLines.length > 1 ? "s" : ""}**`, ...some(crashLines), "");
+if (details.length) parts.push(`**What crashed** (from the phone's own records)`, ...some(details.map((d) => `- ${time(d.at)}: ${cell(d.text)} · ${model(d)}${version(d)}`)), "");
 if (newErrLines.length) parts.push(`**${newErrLines.length} new kind${newErrLines.length > 1 ? "s" : ""} of error** (not seen in the ${KNOWN_DAYS} days before)`, ...some(newErrLines), "");
 const md = parts.join("\n").trim();
 console.log(`Checked ${fresh.length} crash and error events${lastId != null ? ` after id ${lastId}` : DRY ? ` from the last ${HOURS} h` : " (first run: starting from now)"}, ` +
@@ -137,10 +144,16 @@ async function db(path, opts = {}) {
   return r.status === 204 || r.status === 201 ? null : r.json().catch(() => null);
 }
 if (md) {
-  const what = [restarts.length && `${restarts.length} crash${restarts.length > 1 ? "es" : ""}`, newErrLines.length && `${newErrLines.length} new error${newErrLines.length > 1 ? "s" : ""}`].filter(Boolean).join(" and ");
-  // The first line of each kind, short: the full list is on the usage page.
-  const first = [crashLines[0], newErrLines[0]].filter(Boolean).map((l) => l.replace(/^- .+? UTC: /, "").replace(/`/g, "")).join("\n");
-  const r = await adminPush({ title: `Trail Finder: ${what}`, body: `${first}\nMore on the usage page, Problems tab.`, tag: `tf-alert-${top}`, url: "https://trailfinderapp.ca/usage.html" });
+  // In plain words (alex 2026-12-12: the codes list was hard to read on the phone): the first crash as a sentence,
+  // the first new error after it. The codes and the full list stay on the usage page.
+  const cp = crashPush(restarts, devs);
+  const errWhat = newErrLines.length ? `${newErrLines.length} new error${newErrLines.length > 1 ? "s" : ""}` : "";
+  const title = cp.title ? cp.title + (errWhat ? `, and ${errWhat}` : "") : errWhat ? `Trail Finder: ${errWhat}` : "Trail Finder: what crashed";
+  const errFirst = errGroups.length ? errorWords(errGroups[0], devs) : "";
+  // The record from the phone the first restart names, when it sent one.
+  const d0 = (restarts[0] && details.find((d) => d.device === restarts[0].device)) || details[0];
+  const what = d0 ? detailWords(d0, devs) + (details.length > 1 ? ` (and ${details.length - 1} more)` : "") : "";
+  const r = await adminPush({ title, body: [cp.body, what, errFirst, "More on the usage page, Problems tab."].filter(Boolean).join("\n"), tag: `tf-alert-${top}`, url: "https://trailfinderapp.ca/usage.html" });
   // Nothing got through because of a passing problem (network, Apple or Google busy): keep the mark, so the next check
   // tries again (the 30-line cap keeps it short). A phone that can't get them at all doesn't hold the mark back.
   if (!r.sent && r.retry) process.exit(0);

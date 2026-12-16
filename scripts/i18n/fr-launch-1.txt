@@ -1,0 +1,213 @@
+# Launch French pass, batch 1 (2026-12-15): map, Mountain biking, rides, account, alerts and shared screens.
+the area around you ||| la région autour de vous
+The official OpenStreetMap map only loads on a website, not in a file opened from your computer. Showing the closest copy that works. ||| La carte officielle d'OpenStreetMap ne se charge que sur un site Web, pas dans un fichier ouvert depuis votre ordinateur. Voici la copie la plus proche qui fonctionne.
+This browser can't share your location. Pick an area instead. ||| Ce navigateur ne peut pas partager votre position. Choisissez plutôt une région.
+Location wasn't shared. Allow location for this site in your browser settings, or pick an area instead. ||| La position n'a pas été partagée. Autorisez la localisation pour ce site dans les réglages de votre navigateur, ou choisissez plutôt une région.
+Couldn't get your location. Try again, or pick an area instead. ||| Impossible d'obtenir votre position. Réessayez, ou choisissez plutôt une région.
+The description ||| La description
+part of a motorbike route ||| fait partie d'un itinéraire de moto
+name sounds like a moto trail ||| le nom évoque un sentier de moto
+signed for walkers and part of a hiking route ||| balisé pour la marche et fait partie d'un itinéraire de randonnée
+Hiking only ||| Randonnée seulement
+name sounds like a bike trail ||| le nom évoque un sentier de vélo
+OpenStreetMap's trail server is overloaded right now. Try again in a few minutes. ||| Le serveur de sentiers d'OpenStreetMap est surchargé en ce moment. Réessayez dans quelques minutes.
+OpenStreetMap is getting too many requests right now. Try again in a few minutes. ||| OpenStreetMap reçoit trop de demandes en ce moment. Réessayez dans quelques minutes.
+OpenStreetMap took too long to answer. ||| OpenStreetMap a mis trop de temps à répondre.
+Couldn't connect to OpenStreetMap. Check your internet connection. ||| Impossible de joindre OpenStreetMap. Vérifiez votre connexion Internet.
+this part of the map ||| cette partie de la carte
+Short bit ||| Petit bout
+Re-drawn old trail ||| Ancien sentier retracé
+trail details mapped ||| détails du sentier cartographiés
+this area ||| cette région
+None look prime in the next few days either. ||| Aucun ne semble en loam parfait dans les prochains jours non plus.
+Pick Month, Year… to see new trails instead. ||| Choisissez plutôt Mois, Année… pour voir les nouveaux sentiers.
+almost done ||| presque fini
+unexpected answer ||| réponse inattendue
+too many requests this minute, try again in a minute ||| trop de demandes cette minute, réessayez dans une minute
+too many requests this hour, try later ||| trop de demandes cette heure-ci, réessayez plus tard
+too many requests today, try later ||| trop de demandes aujourd'hui, réessayez plus tard
+down to the valley ||| jusqu'au fond de la vallée
+too low ||| trop bas
+too high ||| trop haut
+Street-level photo ||| Photo au niveau de la rue
+OpenStreetMap mappers ||| les cartographes d'OpenStreetMap
+Trail photo ||| Photo du sentier
+S0, easy: no obstacles, firm surface ||| S0, facile : aucun obstacle, surface ferme
+S1, small obstacles like roots and loose rock ||| S1, petits obstacles comme des racines et des roches instables
+S2, bigger roots and rocks, low steps, tight turns ||| S2, racines et roches plus grosses, petites marches, virages serrés
+S3, big rocks, steps, slippery sections, hairpins ||| S3, grosses roches, marches, sections glissantes, épingles
+S4, very steep, big steps and drops, trials skills ||| S4, très raide, grosses marches et sauts, habiletés de trial
+S5, extreme: blocked, very steep, hardly rideable ||| S5, extrême : bloqué, très raide, à peine roulable
+S6, not rideable ||| S6, non roulable
+T1 hiking ||| T1 randonnée
+T2 mountain hiking ||| T2 randonnée en montagne
+T3 demanding mountain hiking ||| T3 randonnée en montagne exigeante
+T4 alpine hiking ||| T4 randonnée alpine
+T5 demanding alpine hiking ||| T5 randonnée alpine exigeante
+T6 difficult alpine hiking ||| T6 randonnée alpine difficile
+MTB difficulty (singletrail scale) ||| Difficulté vélo de montagne (échelle singletrail)
+Climbing difficulty ||| Difficulté d'escalade
+MTB trail type ||| Type de sentier de vélo de montagne
+MTB name ||| Nom vélo de montagne
+Trail visibility ||| Visibilité du sentier
+Hiking difficulty ||| Difficulté de randonnée
+One-way for bikes ||| Sens unique pour les vélos
+Motor vehicles ||| Véhicules à moteur
+Managed by ||| Géré par
+Mapper's note ||| Note du cartographe
+Trail card ||| Fiche du sentier
+Dirt-bike, ATV and 4x4 trails ||| Sentiers de moto hors route, de VTT et de 4x4
+Hiking-only trails ||| Sentiers de randonnée seulement
+Not rated on OpenStreetMap. Estimating the level from the slope… ||| Pas de niveau sur OpenStreetMap. Estimation du niveau d'après la pente…
+Not rated on OpenStreetMap. The elevation needed for an estimate didn't load. ||| Pas de niveau sur OpenStreetMap. L'altitude nécessaire à une estimation ne s'est pas chargée.
+different people ||| personnes différentes
+On your to-ride list. Tap to take it off. ||| Dans votre liste À rouler. Touchez pour l'enlever.
+On your Ridden list. Tap to take it off. ||| Dans votre liste Roulé. Touchez pour l'enlever.
+ridden trails ||| sentiers roulés
+Place search can't reach OpenStreetMap from here. Pan and zoom the map instead. ||| La recherche de lieux ne peut pas joindre OpenStreetMap d'ici. Déplacez et zoomez plutôt la carte.
+Heavily degraded ||| Très dégradé
+no condition mapped ||| aucun état cartographié
+Pending logging ||| Coupe à venir
+Active wildfire ||| Feu de forêt actif
+Off-highway vehicles banned for fire (Alberta) ||| Véhicules hors route interdits à cause des feux (Alberta)
+Alberta Wildfire fire ||| Feu d'Alberta Wildfire
+BC Wildfire Service fire ||| Feu du BC Wildfire Service
+Forest roads: Ontario MNRF, Land Information Ontario (OGL-Ontario) ||| Chemins forestiers : MRNF de l'Ontario, Land Information Ontario (OGL-Ontario)
+Forest loss: Hansen/UMD/Google/USGS/NASA, Global Forest Watch (CC BY 4.0) ||| Perte de forêt : Hansen/UMD/Google/USGS/NASA, Global Forest Watch (CC BY 4.0)
+very rough ||| très cahoteux
+out of control ||| hors de contrôle
+being held ||| contenu
+under control ||| maîtrisé
+the road through it is mapped as open to public vehicles ||| le chemin qui le traverse est cartographié comme ouvert aux véhicules du public
+see or fix it ||| voir ou corriger
+the alert ||| l'alerte
+BC recreation site or trail ||| Site ou sentier récréatif de la C.-B.
+forest road ||| chemin forestier
+chain tool ||| dérive-chaîne
+not drinking water ||| eau non potable
+Trailheads, parking, water (zoom in) ||| Départs de sentier, stationnements, eau (zoomez)
+Dashed: likely MTB (no bike tags). ||| Pointillé : probablement vélo de montagne (pas d'étiquette vélo).
+in view ||| en vue
+OpenStreetMap is busy, so this can take a minute. ||| OpenStreetMap est occupé, ça peut prendre une minute.
+and every rider will find it. ||| et chaque cycliste le trouvera.
+Shared trail ||| Sentier partagé
+Trail name ||| Nom du sentier
+A forest or logging road, not a trail, so it's left out of the MTB trails. Turn on “Forest roads” to see roads on the map. ||| Un chemin forestier, pas un sentier : il est donc exclu des sentiers de vélo de montagne. Activez « Chemins forestiers » pour voir les chemins sur la carte.
+on screen ||| à l'écran
+in your square ||| dans votre carré
+OpenStreetMap has no trails tagged for mountain biking here: the lines on the map are hiking trails or forest roads, or nothing is mapped yet. Try a bigger square, or tap a line to see what it is. ||| OpenStreetMap n'a aucun sentier étiqueté pour le vélo de montagne ici : les lignes sur la carte sont des sentiers de randonnée ou des chemins forestiers, ou rien n'est encore cartographié. Essayez un plus grand carré, ou touchez une ligne pour voir ce que c'est.
+Couldn't reach the place search. Pick an area from the list instead. ||| Impossible de joindre la recherche de lieux. Choisissez plutôt une région dans la liste.
+What did you see? Wind, sign, animals, who you hunted with… ||| Qu'avez-vous vu? Vent, indices, animaux, avec qui vous avez chassé…
+Where, what was biting, on what… ||| Où, ce qui mordait, sur quoi…
+How was it? Trail conditions, snow, views, who you hiked with… ||| Comment c'était? État du sentier, neige, vues, avec qui vous avez marché…
+Save changes ||| Enregistrer les changements
+Ride discarded. Press Start when you're ready. ||| Sortie supprimée. Touchez Commencer quand vous êtes prêt.
+Strava archive: ||| Archive Strava :
+New-trail check: ||| Vérification des nouveaux sentiers :
+Couldn't reach your account just now. Rides are still saved on this device. ||| Impossible de joindre votre compte en ce moment. Les sorties restent enregistrées sur cet appareil.
+Sign-in unavailable: ||| Connexion non disponible :
+This account isn’t confirmed yet. Tap “Forgot password? Email me a code” to get in. ||| Ce compte n'est pas encore confirmé. Touchez « Mot de passe oublié? Envoyez-moi un code » pour entrer.
+That code didn't work or is too old. Check the newest email, or tap “Email me a code” again. ||| Ce code n'a pas fonctionné ou est trop vieux. Vérifiez le courriel le plus récent, ou touchez de nouveau « M'envoyer un code ».
+Your account didn't answer (no signal?). Changes made on this device since the last save will be lost if you sign out now. Sign out anyway? ||| Votre compte n'a pas répondu (pas de signal?). Les changements faits sur cet appareil depuis le dernier enregistrement seront perdus si vous vous déconnectez maintenant. Se déconnecter quand même?
+all regions ||| toutes les régions
+your regions ||| vos régions
+the trails in your regions ||| les sentiers de vos régions
+prime loam ||| loam parfait
+new trails ||| nouveaux sentiers
+no answer from the push service ||| aucune réponse du service de notifications
+notifications not allowed ||| notifications non autorisées
+not allowed ||| non autorisé
+On iPhone, this works from the Home Screen: in Safari tap Share, then Add to Home Screen. Open Trail Finder from that icon and turn this on there. ||| Sur iPhone, ça fonctionne depuis l'écran d'accueil : dans Safari, touchez Partager, puis Sur l'écran d'accueil. Ouvrez Trail Finder depuis cette icône et activez ceci là.
+Next junction in ||| Prochaine intersection dans
+unnamed trail ||| sentier sans nom
+Stop following ||| Arrêter le suivi
+Untick all ||| Tout décocher
+Copy this: ||| Copiez ceci :
+Colour, make, plate ||| Couleur, marque, plaque
+Call for help at ||| Appeler les secours à
+(add names in Your group to split it) ||| (ajoutez des noms dans Votre groupe pour le partager)
+the trip is too big to share ||| le voyage est trop gros pour être partagé
+the server is busy, try again later ||| le serveur est occupé, réessayez plus tard
+the trip was deleted ||| le voyage a été supprimé
+the shared trip isn't there any more ||| le voyage partagé n'existe plus
+this trip can't be shared ||| ce voyage ne peut pas être partagé
+mapped as open ||| cartographiée ouverte
+probably open ||| probablement ouverte
+off mapped trails ||| hors des sentiers cartographiés
+no other mapped way up ||| aucune autre montée cartographiée
+(looking for streets and paths…) ||| (recherche de rues et de chemins…)
+drawn on the map ||| tracé sur la carte
+from a GPS file ||| à partir d'un fichier GPS
+from a ride ||| à partir d'une sortie
+no track in it ||| aucun tracé dedans
+Edit trail ||| Modifier le sentier
+the way you drew it ||| dans le sens où vous l'avez tracé
+the way you rode it ||| dans le sens où vous l'avez roulé
+Share it ||| Le partager
+winter photos ||| photos d'hiver
+map tiles ||| tuiles de carte
+trail data ||| données des sentiers
+map style ||| style de carte
+other files ||| autres fichiers
+3D heights ||| altitudes 3D
+too many weather requests for now, try again in a minute ||| trop de demandes météo pour l'instant, réessayez dans une minute
+the weather server is slow, try again soon ||| le serveur météo est lent, réessayez bientôt
+no signal or the weather server is busy, try again soon ||| pas de signal ou le serveur météo est occupé, réessayez bientôt
+Satellite clouds: ||| Nuages par satellite :
+cloud down to the valleys ||| nuages jusque dans les vallées
+above the clouds ||| au-dessus des nuages
+(with Clouds on) ||| (avec Nuages activé)
+a minute ago ||| il y a une minute
+light snow ||| neige faible
+Sign in first (More, Account). ||| Connectez-vous d'abord (Plus, Compte).
+Friend's name ||| Nom de l'ami
+Friend's email ||| Courriel de l'ami
+Nothing shared yet. ||| Rien de partagé pour l'instant.
+Private place ||| Lieu privé
+no signal or the server is busy ||| pas de signal ou le serveur est occupé
+the Strava link isn't set up yet ||| le lien Strava n'est pas encore configuré
+the server couldn't do that right now, try again in a moment ||| le serveur n'a pas pu le faire pour l'instant, réessayez dans un moment
+Strava sync: ||| Synchronisation Strava :
+Strava isn't sharing your rides: disconnect, connect again and leave "View data about your activities" ticked. ||| Strava ne partage pas vos sorties : déconnectez-vous, reconnectez-vous et laissez « View data about your activities » coché.
+no internet connection ||| pas de connexion Internet
+OpenStreetMap was too busy ||| OpenStreetMap était trop occupé
+this photo ||| cette photo
+these rider grades ||| ces niveaux de cyclistes
+this road report ||| ce rapport de route
+this trail report ||| ce rapport de sentier
+The site ||| Le site
+Your grade ||| Votre niveau
+latest picture ||| photo la plus récente
+older picture ||| photo plus ancienne
+too big ||| trop gros
+not a picture ||| pas une photo
+Optional note first, like “big cedar down below the bridge” ||| Note facultative d'abord, comme « gros cèdre tombé sous le pont »
+Sun and shade: an estimate from ||| Soleil et ombre : une estimation à partir de
+straight ahead ||| tout droit
+(tap to take the pin away) ||| (touchez pour enlever l'épingle)
+Cross ||| Traverser
+the middle of the map ||| le centre de la carte
+the forest road ||| le chemin forestier
+trailhead parking ||| stationnement du départ de sentier
+(when the forecast covers that day) ||| (quand la prévision couvre ce jour-là)
+a bikepacking trip ||| un voyage de bikepacking
+a ride or a camp added since ||| une sortie ou un camping ajouté depuis
+Campsites in busy parks often need booking months ahead: check the park ||| Les campings des parcs achalandés se réservent souvent des mois d'avance : vérifiez auprès du parc
+no signal or the weather service is busy ||| pas de signal ou le service météo est occupé
+Couldn't check right now (no signal or the server is busy). ||| Impossible de vérifier en ce moment (pas de signal ou le serveur est occupé).
+Fernie Alpine Resort's 2026 bike park trail list ||| Liste 2026 des sentiers du parc de vélo de Fernie Alpine Resort
+Panorama's 2024 DH trail map ||| Carte 2024 des sentiers de descente de Panorama
+Revelstoke Mountain Resort's bike trail report ||| Rapport des sentiers de vélo de Revelstoke Mountain Resort
+WinSport's 2026 summer trail map ||| Carte 2026 des sentiers d'été de WinSport
+Resort Municipality of Whistler, e-bikes ||| Resort Municipality of Whistler, vélos électriques
+Resort Municipality of Whistler, alpine trail network ||| Resort Municipality of Whistler, réseau de sentiers alpins
+City of Calgary, parks and pathways bylaw ||| Ville de Calgary, règlement sur les parcs et les sentiers
+BC Parks, South Chilcotin Mountains Park trail map ||| BC Parks, carte des sentiers du parc South Chilcotin Mountains
+Sépaq, bike trails in the national parks ||| Sépaq, sentiers de vélo dans les parcs nationaux
+City of Toronto, e-bikes ||| Ville de Toronto, vélos électriques
+In French: about 380 more texts on the map, in Mountain biking, rides, your account, alerts and trip planners now read in French. ||| En français : environ 380 textes de plus sur la carte, en vélo de montagne, dans les sorties, votre compte, les alertes et les planificateurs de voyage sont maintenant en français.
+to-ride trails ||| sentiers À rouler
+You were recording a ride ||| Vous enregistriez une sortie
+pump ||| pompe
+tools ||| outils
+stand ||| support de réparation

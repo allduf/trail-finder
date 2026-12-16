@@ -52,7 +52,7 @@ public class TrailMapPlugin: CAPPlugin, CAPBridgedPlugin {
 
     // health(): whether this app process outlived the page, and iOS's memory warnings (AppHealth.swift), for usage.js's crash line.
     @objc func health(_ call: CAPPluginCall) {
-        call.resolve(AppHealth.now())
+        call.resolve(AppHealth.now(withDiags: call.getBool("diags") ?? false))
     }
 
     override public func load() {
@@ -67,7 +67,7 @@ public class TrailMapPlugin: CAPPlugin, CAPBridgedPlugin {
         let esri = call.getString("esri"), fr = call.getString("lang") == "fr"
         // drawn: the page's Map and Topo, drawn by the phone (map-style.js), so names read the right way up at any turn.
         let drawnNew = call.getString("drawn").map { TrailMapScreen.setDrawn($0) } ?? false
-        let lines = call.getString("lines") ?? "", dots = call.getString("dots") ?? "", dashes = call.getString("dashes") ?? ""
+        let trails = NativeTrailDiff.Sent(call)
         // under: the page's buttons, menus and cards stay on top, this map under them (see TrailMapScreen.under). Only
         // with an app whose web view lets touches through to it (App/TFBridge.swift); otherwise the screen goes on top.
         let underData = call.getString("under")
@@ -78,7 +78,7 @@ public class TrailMapPlugin: CAPPlugin, CAPBridgedPlugin {
         var extra: [String: String] = [:]
         for (k, v) in call.getObject("layers") ?? [:] { if let t = v as? String { extra[k] = t } }
         DispatchQueue.main.async {
-            if let s = self.screen { s.setData(lines: lines, dots: dots, dashes: dashes); extra.forEach { s.setLayer($0.key, $0.value) }; if drawnNew { s.setLayer("drawn", "") }; call.resolve(); return }
+            if let s = self.screen { s.setTrails(trails); extra.forEach { s.setLayer($0.key, $0.value) }; if drawnNew { s.setLayer("drawn", "") }; call.resolve(); return }
             guard let host = self.bridge?.viewController else { call.reject("No screen to show the map on"); return }
             let web = self.bridge?.webView
             let under = underData != nil && threeD && web?.responds(to: NSSelectorFromString("setTfUnderlay:")) == true
@@ -94,7 +94,7 @@ public class TrailMapPlugin: CAPPlugin, CAPBridgedPlugin {
             // scroll view (what draws the page), not the web view: in Capacitor the host's view IS the web view, and
             // this screen sits inside it.
             if !under { s.showWeb = { [weak self] on in self?.bridge?.webView?.scrollView.isHidden = !on } }
-            s.setData(lines: lines, dots: dots, dashes: dashes)
+            s.setTrails(trails)
             extra.forEach { s.setLayer($0.key, $0.value) }
             self.screen = s
             // Over the page as a child screen, not a modal (native 3D parity step 4, alex 2026-11-20): a tool's bar from
@@ -175,9 +175,11 @@ public class TrailMapPlugin: CAPPlugin, CAPBridgedPlugin {
     }
 
     @objc func update(_ call: CAPPluginCall) {
-        let lines = call.getString("lines") ?? "", dots = call.getString("dots") ?? "", dashes = call.getString("dashes") ?? ""
+        let trails = NativeTrailDiff.Sent(call)
         DispatchQueue.main.async {
-            self.screen?.setData(lines: lines, dots: dots, dashes: dashes)
+            // Changes that weren't taken (no screen) are said, so the page sends all of them again next time (trailDiff).
+            guard let s = self.screen else { if trails.diff { call.reject("No map to update") } else { call.resolve() }; return }
+            s.setTrails(trails)
             call.resolve()
         }
     }
@@ -300,6 +302,8 @@ final class TrailMapScreen: UIViewController, MLNMapViewDelegate, UIGestureRecog
         return false
         #endif
     }
+    private var listsObs: NSObjectProtocol?   // WinterTiles.changed (fresh photo lists after the kept ones)
+    deinit { if let o = listsObs { NotificationCenter.default.removeObserver(o) } }
     private var waitWinter = false   // Skiing's Winter asked for but its lists still coming: not ready on Satellite
     // False from the moment a new map style is asked for until it has loaded. Meanwhile MapLibre swaps the old layers
     // out from under their objects, so a feature touching the style then can crash the app (alex's crash 2026-11-21:
@@ -340,12 +344,21 @@ final class TrailMapScreen: UIViewController, MLNMapViewDelegate, UIGestureRecog
         // 3D opens in the flat map's style where it has it (Topo, Map), so the change to 3D shows no other map.
         self.base = threeD ? (ski && b == "winter" ? "winter" : list.contains { $0.key == b } ? b : "sat") : (list.contains { $0.key == b } ? b : "osm")
         super.init(nibName: nil, bundle: nil)
+        // Skiing: the photo lists kept from the last time, read now, so Winter is asked for from the start (WinterTiles
+        // loadQuick: a cold start waited 2-3 s for them over the network, Sentry 2026-12-14).
+        if ski {
+            WinterTiles.shared.loadQuick { _ in }
+            // Fresh lists unlike the kept ones: Winter's style again, so new or moved squares come from their right site.
+            listsObs = NotificationCenter.default.addObserver(forName: WinterTiles.changed, object: nil, queue: .main) { [weak self] _ in
+                guard let self = self, !self.left, self.base == "winter", self.styleReady else { return }
+                self.showStyle()
+            }
+        }
         waitWinter = self.base == "winter" && !WinterTiles.shared.ready
         if threeD { WinterTiles.shared.install() }   // the photo address rewriter (Winter photos, late-summer mountains)
         // Names and dots near the camera stay near their size (NativeNearNames.swift). Before the map is made, as MapLibre
         // compiles its shaders when a map first draws; on the flat map too, where nothing changes (no tilt).
         NativeNearNames.install()
-        if ski { WinterTiles.shared.load { _ in } }   // the lists of photo squares, ready by the time Winter is picked
     }
     required init?(coder: NSCoder) { fatalError("init(coder:) is not used") }
 
@@ -415,6 +428,17 @@ final class TrailMapScreen: UIViewController, MLNMapViewDelegate, UIGestureRecog
             // New ground fills in over a few frames instead of all in one (which can stall a frame while turning).
             map.terrainLoadMode = .balanced
             map.isCenterClampedToGround = true
+            // Fewer, coarser squares far from the camera once the map is tilted past 20° (MapLibre: from 60°, distance
+            // x1; 3 squares round the centre stay at full detail): alex's iPhone froze and was closed zooming in Skiing 3D (build
+            // 348, 2026-12-14 11:59 AM PT), MapLibre comparing each square still loading with every square it holds, on
+            // every frame. Same on Android (TrailMapScreen.java); phone test checks both.
+            map.tileLodPitchThreshold = 20 * .pi / 180
+            map.tileLodMinRadius = 3
+            map.tileLodScale = 1.5
+            // No second, coarser set of squares held for each map layer (MapLibre's prefetch, 4 zoom levels out): that
+            // search also goes through every square held, so fewer held means a shorter search (alex's iPhone closed
+            // again in Skiing 3D, build 369, 2026-12-16 9:25 PM PT). Same on Android (setPrefetchZoomDelta(0)).
+            map.prefetchesTiles = false
         }
         map.logoView.isHidden = true
         // Low Power Mode: at most 30 frames a second, asked for plainly (2026-11-27: with it on, alex's iPhone drew no
@@ -563,13 +587,29 @@ final class TrailMapScreen: UIViewController, MLNMapViewDelegate, UIGestureRecog
         b.addTarget(self, action: action, for: .touchUpInside)
         b.translatesAutoresizingMaskIntoConstraints = false
     }
+    // The screen's own words in Canadian French when the app is in French (MTB bug hunt 2026-12-15, N1: French phones
+    // saw "← Back", "Details ›", "Unnamed trail" and the style names in English). The same words as the page's French.
+    private static let frWords: [String: String] = ["← Back": "← Retour", "◎ Me": "◎ Moi", "☰ Layers": "☰ Couches", "Details ›": "Détails ›",
+        "Unnamed trail": "Sentier sans nom", "Map": "Carte", "Topo": "Topo", "Satellite": "Satellite", "Sharp": "Nette", "Winter": "Hiver"]
+    private func tr(_ s: String) -> String { fr ? (TrailMapScreen.frWords[s] ?? s) : s }
+    // A name without emoji (a grade mark in a map name; the app shows line icons, never emoji). The same rule as
+    // TrailMapScreen.java: pictographs, the symbol blocks except ★ ☆ ✓ ✔ (a ridden trail's mark, Japanese names), and
+    // the joiners and keycaps that go with emoji.
+    private static func isEmojiPart(_ v: UInt32) -> Bool {
+        if v == 0x2605 || v == 0x2606 || v == 0x2713 || v == 0x2714 { return false }
+        return (0x1F000...0x1FAFF).contains(v) || (0x2600...0x27BF).contains(v) || (0x2B00...0x2BFF).contains(v) || (0xE0020...0xE007F).contains(v)
+            || v == 0xFE0F || v == 0x200D || v == 0x20E3
+    }
+    private static func noEmoji(_ s: String) -> String {
+        String(String.UnicodeScalarView(s.unicodeScalars.filter { !isEmojiPart($0.value) })).trimmingCharacters(in: .whitespaces)
+    }
     private func pill(_ title: String, _ action: Selector) -> UIButton {
         let b = UIButton(type: .system)
-        styled(b, title, action)
+        styled(b, tr(title), action)
         return b
     }
     private func styleTitle() -> String {
-        "▦ " + (styles.first { $0.key == base }?.name ?? "Map")
+        "▦ " + tr(styles.first { $0.key == base }?.name ?? "Map")
     }
 
     @objc private func backTapped() { leave(details: false) }
@@ -611,7 +651,7 @@ final class TrailMapScreen: UIViewController, MLNMapViewDelegate, UIGestureRecog
     }
     private func showStyle() {
         guard base == "winter", !WinterTiles.shared.ready else { if base == "winter" { waitWinter = false }; styleReady = false; map.styleURL = styleURL(base); return }
-        WinterTiles.shared.load { [weak self] ok in
+        WinterTiles.shared.loadQuick { [weak self] ok in
             guard let self = self, !self.left, self.base == "winter" else { return }
             self.waitWinter = false
             self.styleReady = false
@@ -1101,12 +1141,15 @@ final class TrailMapScreen: UIViewController, MLNMapViewDelegate, UIGestureRecog
     }
 
     // ---------- the trails ----------
-    // The text is read off the main thread (a region's trails can be a few MB), then shown.
-    func setData(lines: String, dots: String, dashes: String) {
+    // The text is read off the main thread (a region's trails can be a few MB), then shown: the whole of it (older pages)
+    // or only what changed, on top of the trails this screen has (NativeTrailDiff.swift). One at a time, in the order
+    // sent; only the newest is shown.
+    private let trailStore = NativeTrailDiff.Store()
+    func setTrails(_ t: NativeTrailDiff.Sent) {
         parseRound += 1
-        let round = parseRound
-        DispatchQueue.global(qos: .userInitiated).async {
-            let l = TrailMapScreen.shape(lines), d = TrailMapScreen.shape(dots)
+        let round = parseRound, store = trailStore, dashes = t.dashes
+        store.queue.async {
+            let (l, d) = t.diff ? store.apply(t) : store.whole(t)
             DispatchQueue.main.async {
                 guard round == self.parseRound else { return }
                 self.lineShape = l
@@ -1118,10 +1161,6 @@ final class TrailMapScreen: UIViewController, MLNMapViewDelegate, UIGestureRecog
                 self.addDashLayers()
             }
         }
-    }
-    private static func shape(_ json: String) -> MLNShape? {
-        guard !json.isEmpty, let data = json.data(using: .utf8) else { return nil }
-        return try? MLNShape(data: data, encoding: String.Encoding.utf8.rawValue)
     }
 
     // hand: the move was made with the fingers (the page stops following the rider then, alex 2026-12-05).
@@ -1149,7 +1188,7 @@ final class TrailMapScreen: UIViewController, MLNMapViewDelegate, UIGestureRecog
         for f in features where !f.tapLayers.isEmpty {
             if let hit = map.visibleFeatures(in: box, styleLayerIdentifiers: Set(f.tapLayers)).first, f.tapped(hit, screen: self) { return }
         }
-        let layers = Set(["tf-line", "tf-dots"] + dashLayers)
+        let layers = Set(["tf-line", "tf-dots", "tf-air"] + dashLayers)   // tf-air: lifts in the air (NativeAirLifts.swift)
         let named = { (f: MLNFeature) -> Bool in f.attribute(forKey: "i") != nil || !((f.attribute(forKey: "n") as? String) ?? "").isEmpty }
         let found = map.visibleFeatures(in: box, styleLayerIdentifiers: layers).filter(named)
         // Beside every trail and dot: a feature's own card for that spot (a slope's avalanche card, NativeAvalanche).
@@ -1174,8 +1213,8 @@ final class TrailMapScreen: UIViewController, MLNMapViewDelegate, UIGestureRecog
             return
         }
         picked = (f.attribute(forKey: "i") as? NSNumber)?.intValue ?? -1
-        let name = (f.attribute(forKey: "n") as? String) ?? ""
-        cardName.text = name.isEmpty ? "Unnamed trail" : name
+        let name = TrailMapScreen.noEmoji((f.attribute(forKey: "n") as? String) ?? "")
+        cardName.text = name.isEmpty ? tr("Unnamed trail") : name
         let colour = (f is MLNPointFeature ? f.attribute(forKey: "f") : f.attribute(forKey: "c")) as? String
         cardSwatch.backgroundColor = TrailMapScreen.color(colour) ?? .gray
         card.isHidden = false

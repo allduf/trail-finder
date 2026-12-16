@@ -299,7 +299,10 @@ body.sport-alt #ridesBtn { display: none !important; }
   });
 
   async function refresh() {
-    rides = (await loadRides()).filter((r) => r.points && r.points.length > 1 && r.sport !== "hunt" && r.sport !== "fish" && r.sport !== "moto");   // a hunt, a day fishing or a moto ride rides no MTB trail
+    // A hunt, a day fishing, a moto ride, a hike or a ski tour rides no MTB trail (bug hunt L14: hikes and ski tours marked
+    // MTB trails Ridden); the same rule as My rides (ride-files.js kindOf).
+    const kind = (r) => (window.tfRideFiles && window.tfRideFiles.kindOf ? window.tfRideFiles.kindOf(r) : r.sport);
+    rides = (await loadRides()).filter((r) => r.points && r.points.length > 1 && !["hunt", "fish", "moto", "hike", "ski"].includes(kind(r)));
     buildGrid();
     // The first time this browser has a saved ride, turn My rides on and bring the ride into view.
     const first = rides.length && !store.get("ridesSeen", false);

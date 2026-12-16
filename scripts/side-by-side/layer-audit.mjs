@@ -72,11 +72,21 @@ function standIn({ platform, keys, sport }) {
   } catch {}
   const tm = (window.__tm = { opens: [], updates: [], layers: {}, on: {} });
   if (platform === "web") return;   // the website itself: the reference
+  // As the app keeps the trails it's sent (NativeTrailDiff.swift / .java): the whole text, or changes on top of what it has.
+  const kept = { lines: new Map(), dots: new Map() };
+  const keep = (o) => {
+    if (!o.diff) return { lines: o.lines, dots: o.dots };
+    if (o.reset) { kept.lines.clear(); kept.dots.clear(); }
+    for (const k of String(o.gone || "").split(",")) if (k) { kept.lines.delete(+k); kept.dots.delete(+k); }
+    for (const [m, t] of [[kept.lines, o.addLines], [kept.dots, o.addDots]]) for (const row of String(t || "").split("\n")) { const i = row.indexOf("\t"); if (i > 0) m.set(+row.slice(0, i), row.slice(i + 1)); }
+    const fc = (m) => '{"type":"FeatureCollection","features":[' + [...m.keys()].sort((a, b) => a - b).map((k) => m.get(k)).join(",") + "]}";
+    return { lines: fc(kept.lines), dots: fc(kept.dots) };
+  };
   const ok = (v) => Promise.resolve(v);
   const TrailMap = {
     features: () => ok({ keys }),
-    open: (o) => { tm.opens.push(o); for (const [k, v] of Object.entries(o.layers || {})) tm.layers[k] = v; if (o.lines) tm.updates.push({ lines: o.lines, dots: o.dots }); return ok(o.under && keys.includes("under") ? { under: true } : undefined); },
-    update: (s) => { tm.updates.push(s); return ok(); },
+    open: (o) => { tm.opens.push(o); for (const [k, v] of Object.entries(o.layers || {})) tm.layers[k] = v; if (o.lines || o.diff) tm.updates.push(keep(o)); return ok(o.under && keys.includes("under") ? { under: true } : undefined); },
+    update: (s) => { tm.updates.push(keep(s)); return ok(); },
     offline: () => ok({ areas: {} }),
     layer: (o) => { tm.layers[o.key] = o.data; return ok(); },
     close: () => ok(),

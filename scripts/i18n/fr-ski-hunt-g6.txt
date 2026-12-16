@@ -1,0 +1,11 @@
+The resort last reported ||| Dernier rapport de la station
+No lift report from today yet. ||| Pas encore de rapport des remontées aujourd'hui.
+Couldn't read the resort's lift report just now. ||| Impossible de lire le rapport des remontées de la station pour le moment.
+Couldn't read the gondola's page just now. ||| Impossible de lire la page de la télécabine pour le moment.
+Skiing: lift reports that aren't from today now show who reported what and when, in grey, and webcams and snow stations say how old their pictures and readings are. ||| Ski : les rapports de remontées qui ne datent pas d'aujourd'hui indiquent maintenant qui a rapporté quoi et quand, en gris, et les webcams et stations de neige indiquent l'âge de leurs images et lectures.
+Webcam: tap for its picture or live video ||| Webcam : touchez pour son image ou sa vidéo en direct
+Snow station ||| Station de neige
+The club's page couldn't be read on the latest try: the newest report may be on their page. ||| La page du club n'a pas pu être lue au dernier essai : le rapport le plus récent est peut-être sur sa page.
+air ||| air
+air now ||| air en ce moment
+0 in ||| 0 po

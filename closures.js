@@ -26,17 +26,24 @@
   // Every national park with bulletins: the pins above, or the park's middle saved with its bulletins (the parks from
   // Pacific Rim to Gros Morne, scripts/build-closures.mjs).
   const pcPins = () => { const m = new Map(Object.entries(PC_PIN)); ((data && data.pc) || []).forEach((b) => { if (!m.has(b.park) && b.c) m.set(b.park, b.c); }); return [...m]; };
-  // The national park a spot is in: from the park outlines (ebike.js), else the nearest park middle within 20 km.
+  // The national park a spot is in: from the park outlines (ebike.js), else the nearest park middle within 20 km, but
+  // never a park that has an outline (its middle's own outline answers): Mount Swansea, Invermere, is 17 km from
+  // Kootenay's middle and outside the park, and its trail cards listed the park's closures (MTB bug hunt M16, 2026-12-16).
   const pcParkAt = (ll) => {
-    const p = window.tfEbike && window.tfEbike.areaAt(ll[0], ll[1]);
+    const at = window.tfEbike && window.tfEbike.areaAt, p = at && at(ll[0], ll[1]);
     if (p && /National/.test(p)) return p;
     let best = null, d = 20;
-    pcPins().forEach(([park, c]) => { const k = kmTo(c, ll); if (k < d) { d = k; best = park; } });
+    // within about 1.5 km of an outlined park's edge (the outlines are simplified) still counts as the park
+    const edge = (park) => [0, 45, 90, 135, 180, 225, 270, 315].some((a) => { const r = a * Math.PI / 180;
+      return at(ll[0] + 1.5 * Math.cos(r) / 110.57, ll[1] + 1.5 * Math.sin(r) / (111.32 * Math.cos(ll[0] * Math.PI / 180))) === park; });
+    pcPins().forEach(([park, c]) => { const k = kmTo(c, ll); if (k < d && (!(at && at(c[0], c[1]) === park) || edge(park))) { d = k; best = park; } });
     return best || p;
   };
   // Ontario Parks alerts (data.on), grouped by park.
   const onParks = () => { const m = new Map(); ((data && data.on) || []).forEach((a) => { if (!m.has(a.park)) m.set(a.park, { c: a.c, list: [] }); m.get(a.park).list.push(a); }); return m; };
-  const ago = (d) => { if (!d) return ""; const n = Math.round((Date.now() - Date.parse(d)) / 864e5); return n < 1 ? "today" : n === 1 ? "yesterday" : n < 60 ? `${n} days ago` : new Date(d).toLocaleDateString(undefined, { month: "short", year: "numeric" }); };
+  // By calendar day (MTB bug hunt L4): a notice from 11 PM yesterday reads "yesterday" the next morning. A bare date
+  // (BC Parks, Parks Canada) is that local day, not UTC midnight (yesterday evening in Canada).
+  const ago = (d) => { if (!d) return ""; const a = new Date(/^\d{4}-\d\d-\d\d$/.test(d) ? d + "T00:00" : d), b = new Date(); if (isNaN(a)) return ""; a.setHours(0, 0, 0, 0); b.setHours(0, 0, 0, 0); const n = Math.max(0, Math.round((b - a) / 864e5)); return n < 1 ? "today" : n === 1 ? "yesterday" : n < 60 ? `${n} days ago` : new Date(d).toLocaleDateString(undefined, { month: "short", year: "numeric" }); };
 
   const css = document.createElement("style");
   css.textContent = `
@@ -48,9 +55,8 @@
 .cl-box ul { margin: 4px 0 0; padding-left: 18px; } .cl-box li { margin: 2px 0; }
 .cl-box details { margin-top: 4px; } .cl-box summary { cursor: pointer; color: var(--muted); font-size: .85rem; }
 .cl-st { font-weight: 700; } .cl-st.bad { color: #c22; } .cl-st.warn { color: #b26a00; } .cl-st.ok { color: #2f7d32; }
-.cl-pin span { display: grid; place-items: center; width: 28px; height: 28px; border-radius: 8px; border: 2px solid #fff; box-sizing: border-box; font-size: 14px;
+.cl-pin-old { display: grid; place-items: center; width: 28px; height: 28px; border-radius: 8px; border: 2px solid #fff; box-sizing: border-box; font-size: 14px;
   box-shadow: 0 1px 4px #0008; cursor: pointer; background: #f5a524; color: #1d2420; }
-.cl-pin.bad span { background: #e5484d; color: #fff; } .cl-pin.rider span { background: #fff; color: #1d2420; }
 .map-tools #closeBtn.on { background: #e5484d; border-color: #e5484d; color: #fff; }
 .cl-pop ul { margin: 4px 0; padding-left: 16px; } .cl-pop li { margin: 2px 0; }`;
   document.head.append(css);
@@ -74,7 +80,7 @@
   // Alberta: start loading soon after opening if the map is there, so the e-bike chip can use the trail table.
   setTimeout(() => { const c = T.center(); if (ALBERTA([c.lat, c.lng])) load(); }, 4000);
 
-  const llOf = (t) => { const m = t.center || (t.geom && t.geom[Math.floor(t.geom.length / 2)]); return !m ? null : Array.isArray(m) ? m : [m.lat, m.lng]; };
+  const llOf = (t) => { const m = t.center || t.c || (t.geom && t.geom[Math.floor(t.geom.length / 2)]); return !m ? null : Array.isArray(m) ? m : [m.lat, m.lng]; };
   const nameOf = (t) => (t.tags && (t.tags.name || t.tags["mtb:name"])) || t.name || "";
   // The Alberta Parks trail table row for a trail (nearest report area when two share the name), or null.
   function apRow(name, ll) {
@@ -101,7 +107,9 @@
       const v = tags[k];
       if (!v || !/^\s*no\b/.test(v)) continue;
       const now = inMonths(v);
-      out.push({ bad: now === true, text: `${now ? "Closed now" : "Closed part of the year"}${k.startsWith("bicycle") || k.startsWith("mtb") ? " to bikes" : ""}: ${v.replace(/^\s*no\s*@\s*/, "").replace(/[()]/g, "")} (mapped as ${k}=${v})` });
+      // A condition that isn't months ("no @ (wet)") is when, not a season (MTB bug hunt 2026-12-15, L3).
+      const bikes = k.startsWith("bicycle") || k.startsWith("mtb") ? " to bikes" : "";
+      out.push({ bad: now === true, text: `${now ? "Closed now" : now === false ? "Closed part of the year" : "Closed"}${bikes}${now == null ? " when" : ""}: ${v.replace(/^\s*no\s*@\s*/, "").replace(/[()]/g, "")} (mapped as ${k}=${v})` });
     }
     if (tags.seasonal && tags.seasonal !== "no") out.push({ text: `Seasonal trail${tags.seasonal === "yes" ? "" : `: ${tags.seasonal}`} (map tag)` });
     if (tags.access === "no" && !/^(yes|designated|permissive)$/.test(tags.bicycle || "")) out.push({ bad: true, text: "Mapped as closed to everyone (access=no)." });
@@ -117,6 +125,9 @@
 
   // ---------- trail details ----------
   let current = null;
+  // A card with no closure check (a possible unmapped trail, a rider-added one): a check still running for the last card
+  // writes nothing into it (MTB bug hunt 2026-12-15, M6).
+  function forget() { current = null; }
   async function show(t) {
     current = t;
     const box = () => (current === t ? document.getElementById("closures") : null);
@@ -204,11 +215,20 @@
   // MTB review 2026-12-09, A1: Westside's Technical loop and Big day used Lord of the Squirrels in December.
   // wait: at most this many ms for the park reports file the first time (the map tags and RMOW rule need no file).
   async function closedNow(t, wait) {
+    const quick = closedSync(t);
+    if (quick || data) return quick;
+    await (wait ? Promise.race([load(), new Promise((ok) => setTimeout(ok, wait))]) : load());
+    return data ? closedSync(t) : null;
+  }
+  // The same answer at once, from what is already read (the map tags, the RMOW rule, the park reports file once loaded):
+  // for lists drawn without waiting (Prime loam). Starts the file loading for the next draw.
+  // MTB bug hunt 2026-12-15, H1: closed trails were listed as "Likely prime now" and "Go ride".
+  function closedSync(t) {
     const ll = llOf(t), name = nameOf(t), tags = t.tags || {};
     if (mapped(tags).some((x) => x.bad)) return "closed on the map";
     if (whAlpine(name, ll)) { const m = new Date().getMonth(); if (m >= 10 || m <= 4) return "closed for the winter (RMOW)"; }
-    if (!data) await (wait ? Promise.race([load(), new Promise((ok) => setTimeout(ok, wait))]) : load());
-    if (!data || !ll) return null;
+    if (!data) { load().catch(() => {}); return null; }
+    if (!ll || !name) return null;
     const hit = apRow(name, ll);
     if (hit && stClass(hit.row.st) === "bad") return "closed (Alberta Parks)";
     const park = pcParkAt(ll);
@@ -217,7 +237,7 @@
   }
 
   // ---------- map layer ----------
-  if (!btn) { window.tfClosures = { show, near, load, apRow, mapped, closedNow }; return; }
+  if (!btn) { window.tfClosures = { show, forget, near, load, apRow, mapped, closedNow, closedSync, ago, parkAt: pcParkAt }; return; }
   map.createPane("closures").style.zIndex = 616;
   const layer = L.layerGroup(), pins = new Map();
   // Adventure moto keeps its own on/off, on at first (alex 2026-12-08, his ADV setup); the other sports share one, off at first.
@@ -225,7 +245,11 @@
   const sportNow = () => { try { return JSON.parse(localStorage.getItem("tf:sport") || "null"); } catch { return null; } };
   const saved = (sp) => { try { const v = localStorage.getItem(key(sp)); return v == null ? sp === "moto" : JSON.parse(v) === true; } catch { return false; } };
   let on = saved(sportNow());
-  const pinIcon = (cls, txt) => L.divIcon({ className: `cl-pin ${cls}`, html: `<span>${txt}</span>`, iconSize: [28, 28] });
+  // The app's pin (tfPin: dark ring, 40 px tap area, spread when two would touch; MTB bug hunt M7): red when closed,
+  // amber for a warning, slate for a rider's report, with the sign's line drawing.
+  const PIN_C = { bad: "#e5484d", rider: "#5c677d", "": "#f5a524" };
+  const pinIcon = (cls, txt) => L.divIcon({ className: "", iconSize: [28, 28],
+    html: window.tfPin ? window.tfPin(window.tfLine ? window.tfLine(txt, 16) : txt, { c: PIN_C[cls] || PIN_C[""], fg: cls ? "" : "#1d2420", size: "sm", cls: `cl-pin ${cls}` }) : `<span class="cl-pin-old">${txt}</span>` });
   function add(id, ll, cls, txt, title, html) {
     if (pins.has(id)) return;
     const m = L.marker(ll, { pane: "closures", icon: pinIcon(cls, txt), title, keyboard: false }).bindPopup(`<div class="road-pop cl-pop">${html}</div>`, { maxWidth: 300 });
@@ -293,5 +317,5 @@
   window.addEventListener("tf:sport", (e) => { const want = saved(e.detail || sportNow()); if (want !== on) { on = want; sync(); draw(); } });
   sync();
   if (on) draw();
-  window.tfClosures = { show, near, load, apRow, mapped, closedNow, on: () => on };
+  window.tfClosures = { show, forget, near, load, apRow, mapped, closedNow, closedSync, ago, parkAt: pcParkAt, on: () => on };
 })();

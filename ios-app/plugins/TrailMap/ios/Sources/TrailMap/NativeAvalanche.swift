@@ -101,6 +101,31 @@ final class NativeAvalanche: NativeLayer {
         return l
     }
 
+    // A problem aspect's stripes (the page's STRIPES, winter.js): the band's own colour with diagonal stripes of its
+    // darker shade, bottom-left to top-right, as on the map and the page's chips (2026-12-11 audit, N1).
+    static func striped(_ base: UIColor, _ dark: UIColor, period: CGFloat = 6) -> UIColor {
+        let w = period * 0.45
+        let img = UIGraphicsImageRenderer(size: CGSize(width: period, height: period)).image { ctx in
+            base.setFill()
+            ctx.fill(CGRect(x: 0, y: 0, width: period, height: period))
+            let c = ctx.cgContext
+            c.setStrokeColor(dark.cgColor)
+            c.setLineWidth(w)
+            for o in [-period, 0, period] {   // the same line in the next tiles, so the pattern runs on without a seam
+                c.move(to: CGPoint(x: o - 1, y: period + 1))
+                c.addLine(to: CGPoint(x: o + period + 1, y: -1))
+            }
+            c.strokePath()
+        }
+        return UIColor(patternImage: img)
+    }
+    // A swatch: plain, or striped when the page sends the darker shade (s).
+    private func swatch(_ c: String, _ s: String) -> UIColor {
+        let base = NativeGround.colour(c) ?? .lightGray
+        guard let dark = NativeGround.colour(s) else { return base }
+        return NativeAvalanche.striped(base, dark)
+    }
+
     private func show() {
         guard let screen = screen, screen.isViewLoaded else { return }
         if box.superview == nil {
@@ -247,6 +272,38 @@ final class NativeAvalanche: NativeLayer {
         let line = (info["line"] as? String) ?? ""
         if !line.isEmpty { stack.addArrangedSubview(label(line, size: 11.5, weight: .regular, colour: ink)) }
         if open {
+            // The colour key (the page's own, rating by rating): plain colour, then striped (a problem aspect).
+            let key = (info["key"] as? [[String: Any]]) ?? []
+            if !key.isEmpty {
+                let grid = UIStackView()
+                grid.axis = .vertical
+                grid.spacing = 2
+                var row: UIStackView? = nil
+                for (i, k) in key.enumerated() {
+                    if i % 2 == 0 { let r = UIStackView(); r.spacing = 8; r.distribution = .fillEqually; grid.addArrangedSubview(r); row = r }
+                    let c = (k["c"] as? String) ?? "", st = (k["s"] as? String) ?? ""
+                    var parts: [UIView] = []
+                    for colour in [swatch(c, ""), st.isEmpty ? nil : swatch(c, st)].compactMap({ $0 }) {
+                        let sw = UIView()
+                        sw.backgroundColor = colour
+                        sw.layer.cornerRadius = 2
+                        sw.layer.borderWidth = 0.5
+                        sw.layer.borderColor = UIColor(white: 0, alpha: 0.15).cgColor
+                        sw.widthAnchor.constraint(equalToConstant: 14).isActive = true
+                        sw.heightAnchor.constraint(equalToConstant: 10).isActive = true
+                        parts.append(sw)
+                    }
+                    let l = label((k["t"] as? String) ?? "", size: 10.5, weight: .medium, colour: ink)
+                    l.numberOfLines = 1
+                    let cell = UIStackView(arrangedSubviews: parts + [l])
+                    cell.spacing = 3
+                    cell.alignment = .center
+                    cell.setCustomSpacing(6, after: parts.last ?? l)
+                    row?.addArrangedSubview(cell)
+                }
+                if key.count % 2 == 1 { row?.addArrangedSubview(UIView()) }
+                stack.addArrangedSubview(grid)
+            }
             for n in (info["notes"] as? [String]) ?? [] where !n.isEmpty {
                 stack.addArrangedSubview(label(n, size: 10.5, weight: .regular, colour: UIColor(red: 0.36, green: 0.4, blue: 0.46, alpha: 1)))
             }
@@ -345,13 +402,22 @@ final class NativeAvalanche: NativeLayer {
         return v
     }
     // Avalanche Canada's danger colour behind its own words, as the page's chips.
-    private func chip(_ text: String, bg: String, fg: String) -> UIView {
+    private func chip(_ text: String, bg: String, fg: String, stripes: String = "") -> UIView {
         let l = label(text, size: 11, weight: .bold, colour: NativeGround.colour(fg) ?? .black)
         l.textAlignment = .center
         l.numberOfLines = 1
         l.adjustsFontSizeToFitWidth = true
         l.minimumScaleFactor = 0.7
-        l.backgroundColor = NativeGround.colour(bg) ?? .lightGray
+        l.backgroundColor = swatch(bg, stripes)
+        if !stripes.isEmpty {   // readable over the stripes, as the page's chip (a soft halo of the opposite shade)
+            let f = fg.replacingOccurrences(of: " ", with: "").lowercased(), whiteText = f == "#fff" || f == "#ffffff" || f.contains("(255,255,255")
+            let halo = NSShadow()
+            halo.shadowColor = whiteText ? UIColor.black.withAlphaComponent(0.9) : UIColor.white.withAlphaComponent(0.9)
+            halo.shadowOffset = .zero
+            halo.shadowBlurRadius = 3
+            l.attributedText = NSAttributedString(string: text, attributes: [.shadow: halo, .font: l.font as Any, .foregroundColor: l.textColor as Any])
+            l.textAlignment = .center
+        }
         l.layer.cornerRadius = 5
         l.clipsToBounds = true
         l.heightAnchor.constraint(equalToConstant: 20).isActive = true
@@ -380,9 +446,9 @@ final class NativeAvalanche: NativeLayer {
                 case "note": sheetStack.addArrangedSubview(label(t, size: 11.5, weight: .regular, colour: grey))
                 case "chip":
                     let sw = UIView()
-                    sw.backgroundColor = NativeGround.colour(str(r, "c")) ?? .lightGray
+                    sw.backgroundColor = swatch(str(r, "c"), str(r, "s"))
                     sw.layer.cornerRadius = 3
-                    sw.widthAnchor.constraint(equalToConstant: 6).isActive = true
+                    sw.widthAnchor.constraint(equalToConstant: str(r, "s").isEmpty ? 6 : 12).isActive = true
                     let row = UIStackView(arrangedSubviews: [sw, label(t, size: 12.5, weight: .regular, colour: ink)])
                     row.spacing = 8
                     sheetStack.addArrangedSubview(row)
@@ -407,7 +473,7 @@ final class NativeAvalanche: NativeLayer {
                     for d in (r["d"] as? [[String: Any]]) ?? [] {
                         let n = label(str(d, "n"), size: 10.5, weight: .medium, colour: grey)
                         n.textAlignment = .center
-                        let col = UIStackView(arrangedSubviews: [n, chip(str(d, "t"), bg: str(d, "c"), fg: str(d, "f"))])
+                        let col = UIStackView(arrangedSubviews: [n, chip(str(d, "t"), bg: str(d, "c"), fg: str(d, "f"), stripes: str(d, "s"))])
                         col.axis = .vertical
                         col.spacing = 2
                         row.addArrangedSubview(col)
