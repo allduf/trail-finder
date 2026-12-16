@@ -3172,8 +3172,8 @@ body:not(.sport-ski) details.legend.sk-key { display: none !important; }
         <div class="sk-rc-tag" id="skRcTag">${[esc(kindLabel(r, t)), diffPill(r.diff)].filter(Boolean).join(" · ")}</div>
         ${r.wb ? `<p class="sk-wbst" id="skWbSt"><span>Whistler Blackcomb's status today</span> <b>…</b></p>` : ""}
         ${closeLead(r)}
-        ${club ? clubLead(club.c) : ""}
         ${jpVolc(pt[0], pt[1])}
+        ${club ? clubLead(club.c) : ""}
         ${place && place.lns && place.lns.length > 1 ? `<p class="sk-hint sk-lines">One of ${place.lns.length} lines with this name here: this card is for the one you picked.</p>` : ""}
         ${isUphill(r) ? `<p class="sk-hint sk-up">⬆ ${esc(UP_ABOUT)}</p>` : r.walk ? `<p class="sk-hint">${esc(WALK_ABOUT)}</p>` : ""}
         <div class="sk-rc-elev" id="skRcStats"${isRun(r) ? " data-run" : ""}>${rcGrid(isRun(r) ? [[uKm(len), "Length"], ["…", "Descent"], ["…", "Steepest"], ["…", "Average slope"], ["…", "Top"], ["…", "Bottom"]] : [[uKm(len), "Length"], ["…", "Climb"], ["…", "Descent"], ["…", noTrip(r) ? "Steepest" : "Est. time"], ["…", "Top"], ["…", "Bottom"]])}<p class="sk-note">Loading heights…</p></div>
