@@ -95,14 +95,18 @@ jobs:
             --features=dead_strip,thin_lto --objc_enable_binary_stripping --apple_generate_dsym \
             //platform/ios:MapLibre.dynamic --embed_label=maplibre_ios_"$(cat VERSION)"
           bin=$(bazel info --compilation_mode=opt bazel-bin)
-          mkdir -p "$GITHUB_WORKSPACE/out"
-          cp "$bin/platform/ios/MapLibre.dynamic.xcframework.zip" "$GITHUB_WORKSPACE/out/MapLibre.dynamic.xcframework.zip"
-          chmod +w "$GITHUB_WORKSPACE/out/MapLibre.dynamic.xcframework.zip"
-          (cd "$GITHUB_WORKSPACE/src" && zip -q "$GITHUB_WORKSPACE/out/MapLibre.dynamic.xcframework.zip" LICENSE.md)
-          # Debug symbols, to read crash records later (scripts that symbolize "Crash details" frames).
-          d=$(find "$bin/platform/ios" -maxdepth 4 -name "*.dSYM" -type d | head -1 || true)
-          if [ -n "$d" ]; then (cd "$(dirname "$d")" && zip -qr "$GITHUB_WORKSPACE/out/MapLibre.dynamic.dSYM.zip" "$(basename "$d")"); fi
-          cd "$GITHUB_WORKSPACE/out" && ls -la && shasum -a 256 ./*
+          # Bazel puts the debug symbols inside the framework (580 MB unpacked): the app gets the framework alone,
+          # and the iPhone symbols go in their own zip, to read crash records later (the simulator's are left out).
+          o="$GITHUB_WORKSPACE/out"; mkdir -p "$o/fw" "$o/sym"
+          (cd "$o/fw" && unzip -q "$bin/platform/ios/MapLibre.dynamic.xcframework.zip")
+          for d in "$o"/fw/MapLibre.xcframework/*/dSYMs; do mv "$d"/* "$o/sym/"; rmdir "$d"; done
+          cp "$GITHUB_WORKSPACE/src/LICENSE.md" "$o/fw/"
+          (cd "$o/fw" && zip -qry -X "$o/MapLibre.dynamic.xcframework.zip" MapLibre.xcframework LICENSE.md)
+          (cd "$o/sym" && zip -qry -X "$o/MapLibre.dynamic.dSYM.zip" MapLibre_ios_device.framework.dSYM)
+          rm -rf "$o/fw" "$o/sym"
+          cd "$o" && ls -la && shasum -a 256 ./*
+          # The app must get a framework, not symbols: kaiuhl's file was 12 MB.
+          [ "$(stat -f %z MapLibre.dynamic.xcframework.zip)" -lt 60000000 ] || { echo "::error::framework zip over 60 MB"; exit 1; }
       - uses: actions/upload-artifact@v4
         with:
           name: engine-ios
@@ -199,7 +203,7 @@ jobs:
           cp -r ../art/engine-android/maven/. .
           # Debug symbols go on the branch only when small enough for git (GitHub refuses files over 100 MB); the
           # run's artifacts keep them all for 90 days.
-          small() { [ "$(stat -c %s "$1")" -lt 50000000 ]; }
+          small() { [ "$(stat -c %s "$1")" -lt 95000000 ]; }
           for f in ../art/engine-ios/*; do
             case "$f" in *.dSYM.zip) small "$f" || { echo "::notice::$(basename "$f") kept in the run's artifacts only"; continue; } ;; esac
             cp "$f" "$ios/"
@@ -212,7 +216,7 @@ jobs:
           cat > README.md <<'TXT'
           Trail Finder's own builds of MapLibre Native (BSD-2-Clause) with the patch in engine/maplibre on main, made by
           the "Map engine" workflow. The apps read them from one fixed commit of this branch and check their sha256.
-          ios/: MapLibre.dynamic.xcframework.zip (+ debug symbols when under 50 MB). org/: Maven repository for
+          ios/: MapLibre.dynamic.xcframework.zip (+ debug symbols when under 95 MB). org/: Maven repository for
           Android. Larger debug symbols stay in the run's artifacts (90 days).
           TXT
           sed -i 's/^          //' README.md
