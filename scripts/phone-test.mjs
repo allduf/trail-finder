@@ -4284,6 +4284,55 @@ async function sportRun(sport, dev) {
       if (/\b(undefined|NaN|null)\b/.test(r.on + r.offOutline + r.lead + r.box)) throw new Error("a raw value shows on a crevasse report");
       if (/\b(safe|safer|safest)\b/i.test(r.on + r.offOutline + r.lead + r.box)) throw new Error("the crevasse reports use safe/safer/safest");
     }, 300);
+    // Crevasses and avalanches skiers and riders saw (alex 2026-12-16: "can we report a crevasse from the app?" yes, "same for
+    // avalanches", and "yes add that" to a link to Avalanche Canada's own form). This spot lists the ones within 2 km with
+    // their day and distance and offers both kinds; a 10-day-old avalanche (past its 7 days) and a skier's parking note
+    // stay out; Avalanche Canada's form is linked once on the card (never twice: the riders' avalanche reports fold above
+    // leaves it to the box); the crevasse one is a pin with the glacier layer whose box says nobody checked it; and never
+    // an all-clear. Supabase is cut off here, so the step answers the reports read itself.
+    await step(p, sport, "Crevasses and avalanches: This spot lists and offers them, with Avalanche Canada's form once", async () => {
+      const ago = (h) => new Date(Date.now() - h * 36e5).toISOString();
+      const rows = [{ id: 81, user_id: "a", kind: "crevasse", lat: 50.236, lon: -122.546, road_name: null, note: "Open slot by the col", created_at: ago(30) },
+        { id: 82, user_id: "b", kind: "avalanche", lat: 50.24, lon: -122.55, road_name: null, note: null, created_at: ago(5) },
+        { id: 83, user_id: "c", kind: "avalanche", lat: 50.236, lon: -122.546, road_name: null, note: null, created_at: ago(240) },
+        { id: 84, user_id: "d", kind: "lot_full", lat: 50.236, lon: -122.546, road_name: null, note: null, created_at: ago(1) }];
+      await page.route(/\/rest\/v1\/road_reports/, (r) => r.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(rows) }));
+      try {
+        const r = await page.evaluate(async () => {
+          const S = window.tfSki, map = window.tfLeaflet;
+          try { localStorage.removeItem("tf:roadReps"); } catch {}
+          map.setView([50.235, -122.545], 13, { animate: false });
+          window.tfSkiSpot(50.235, -122.545);
+          const box = () => document.getElementById("skSpotRep");
+          for (let i = 0; i < 100 && !(box() && box().querySelector(".rr-list")); i++) await new Promise((ok) => setTimeout(ok, 100));
+          for (let i = 0; i < 50 && /Loading riders/.test((document.getElementById("skSpotMin") || {}).textContent || ""); i++) await new Promise((ok) => setTimeout(ok, 100));
+          const b = box(), txt = b ? b.textContent.replace(/\s+/g, " ") : "(no box)";
+          const kinds = b ? [...b.querySelectorAll(".rr-pick [data-rr]")].map((x) => x.dataset.rr) : [];
+          const card = document.getElementById("skSpot") || (b && b.closest("[id]") && b.parentElement);
+          const forms = card ? card.querySelectorAll('a[href*="mountain-information-network/submit"]').length : 0;
+          const items = b ? b.querySelectorAll(".rr-list li").length : 0;
+          // The pin, with the Glaciers switch on.
+          const was = S.layerOn; S.layerOn = (k) => k === "glacier" || was(k);
+          let rider = null, dlg = "";
+          try {
+            window.dispatchEvent(new Event("tf:ski-layers"));
+            for (let i = 0; i < 80 && !rider; i++) { await new Promise((ok) => setTimeout(ok, 100)); map.eachLayer((l) => { if (!rider && l.options && l.options.pin3d && l.options.pin3d.i === "crevasse" && /Crevasse seen/.test(l.options.title || "")) rider = l; }); }
+            if (rider) { rider.fire("click"); const d = document.querySelector("dialog.gl-dlg"); dlg = d ? d.textContent.replace(/\s+/g, " ") : ""; if (d && d.open) d.close(); }
+          } finally { S.layerOn = was; window.dispatchEvent(new Event("tf:ski-layers")); }
+          return { txt, kinds, forms, items, pin: !!rider, dlg };
+        });
+        if (r.items !== 2 || !/Crevasse seen/.test(r.txt) || !/Avalanche seen/.test(r.txt) || !/Open slot by the col/.test(r.txt) || /Parking lot full/.test(r.txt))
+          throw new Error(`This spot's crevasse and avalanche reports read (${r.items} listed): ${r.txt.slice(0, 400)}`);
+        if (!/away/.test(r.txt) || !/may be out of date/.test(r.txt) || !/Not checked by Trail Finder/.test(r.txt)) throw new Error(`the reports don't say how far, how old or that nobody checked them: ${r.txt.slice(0, 300)}`);
+        if (r.forms !== 1) throw new Error(`Avalanche Canada's report form is linked ${r.forms} times on This spot (once expected)`);
+        if (r.kinds.length && r.kinds.join() !== "crevasse,avalanche") throw new Error(`This spot offers: ${r.kinds.join()}`);
+        if (!r.pin || !/Rider report/.test(r.dlg) || !/Not checked by Trail Finder/.test(r.dlg) || !/Open slot by the col/.test(r.dlg)) throw new Error(`the rider's crevasse pin (${r.pin}) shows: ${r.dlg.slice(0, 300)}`);
+        if (/\b(undefined|NaN|null)\b/.test(r.txt + r.dlg) || /\b(safe|safer|safest|no crevasses|no avalanches)\b/i.test(r.txt + r.dlg)) throw new Error("a raw value or an all-clear on the crevasse and avalanche reports");
+      } finally {
+        await page.unroute(/\/rest\/v1\/road_reports/).catch(() => {});
+        await page.evaluate(() => { try { localStorage.removeItem("tf:roadReps"); } catch {} const x = document.querySelector("#skiPane .sk-x"); x && x.click(); }).catch(() => {});
+      }
+    }, 300);
     // alex 2026-12-16 ("I feel like the winter map lag more than before", iPhone): glaciers came and went within a fifth
     // of a screen of the view, so almost every pan added or took out some, and each change went to the phone's own map
     // (which rebuilds its shapes): 409 adds and 406 removals over 10 pans at Whistler. A pan that takes a glacier just

@@ -28,6 +28,11 @@
     lot_plowed: { icon: "🛻", label: "Parking lot plowed", days: 3, sets: ["ski"] },
     lot_full: { icon: "🚗", label: "Parking lot full", days: 1, sets: ["ski"] },
     skin_track: { icon: "⛷", label: "Skin track from here", days: 5, sets: ["ski"] },
+    // "hazard" is Skiing's This spot (alex 2026-12-16: "can we report a crevasse from the app?" yes, and "same for
+    // avalanches"): a crevasse or an avalanche a skier or a rider saw at that spot. Never a rating or an all-clear: a spot
+    // with no report says most are never reported. Crevasse ones are pins with the glacier layer's (glaciers.js).
+    crevasse: { icon: "🕳", label: "Crevasse seen", days: 30, sets: ["hazard"] },
+    avalanche: { icon: "🏔", label: "Avalanche seen", days: 7, sets: ["hazard"] },
   };
   const inSet = (r, set) => { const k = KINDS[r.kind]; return !!k && k.sets.includes(set || "road"); };
   // A Skiing card's words (the road card's are the defaults).
@@ -38,7 +43,15 @@
     ski: { h: "Trailhead notes from skiers", seen: "Seen something here today?", none: "No notes from skiers here in the last few weeks.", in: "Sign in to add a note", group: "Add a trailhead note", by: "Noted by skiers",
       loading: "Loading trailhead notes…", fail: "Couldn't load trailhead notes right now (no signal or no answer).", read: "(reading notes needs no account)", undo: "Remove my note",
       one: "1 note", many: "notes", err: "Couldn't post the note. Try again in a moment.", full: "Couldn't post it: too many notes today from this account." },
+    hazard: { h: "Crevasses and avalanches seen by skiers and riders", seen: "Saw a crevasse or an avalanche here?", none: "None reported here in the app. Most crevasses and avalanches are never reported.", in: "Sign in to report one", group: "Report what you saw", by: "Reported by skiers and riders",
+      loading: "Loading reports…", fail: "Couldn't load reports right now (no signal or no answer).", read: "(reading reports needs no account)", undo: "Remove my report",
+      one: "1 report", many: "reports", err: "Couldn't post the report. Try again in a moment.", full: "Couldn't post it: too many reports today from this account." },
   };
+  const NEAR_HAZ_M = 2000;
+  // Avalanche Canada's own form (the Mountain Information Network): we never post for anyone, the person sends it there
+  // (alex 2026-12-16: "yes add that").
+  const MIN_FORM = () => `https://avalanche.ca/${window.tfLang && window.tfLang.lang === "fr" ? "fr/" : ""}mountain-information-network/submit`;
+  const minLink = (t) => `<a href="${MIN_FORM()}" target="_blank" rel="noopener"><span>${esc(t)}</span> ↗</a>`;
   const UNDO_MS = 10 * 60000, AVOIDS = new Set(["gate", "washout", "snow"]);   // "Remove my report" for 10 minutes; the kinds Plan a route goes around for 7 days
   const MAX_DAYS = 30, NEAR_M = 300, NEAR_SKI_M = 400, TTL = 5 * 60000, KEEP = "tf:roadReps", QKEY = "tf:roadRepQueue";
   const esc = (s) => String(s == null ? "" : s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
@@ -49,6 +62,8 @@
   const fade = (r) => { const k = kindOf(r.kind); return k ? Math.max(0.35, 1 - (0.65 * Math.max(0, ageDays(r))) / k.days) : 0; };
   // Calendar days on this phone, not 24 h steps: last evening's report read "today" (ADV bug hunt T10, 2026-12-11).
   const agoText = (r) => { const a = new Date(r.created_at), n = new Date(); const d = Math.max(0, Math.round((new Date(n.getFullYear(), n.getMonth(), n.getDate()) - new Date(a.getFullYear(), a.getMonth(), a.getDate())) / DAY)); return d < 1 ? "today" : d === 1 ? "yesterday" : `${d} days ago`; };
+  // How far a report is from the spot on the card ("350 m away"), in the units picked.
+  const awayText = (m) => { const r = m < 1000 ? Math.round(m / 50) * 50 : m; const d = window.tfUnits && window.tfUnits.dist ? window.tfUnits.dist(r) : r < 1000 ? `${r} m` : `${(r / 1000).toFixed(1)} km`; return r < 50 ? "at this spot" : `${d} away`; };
   const dateText = (r) => new Date(r.created_at).toLocaleDateString(window.tfLang && window.tfLang.lang === "fr" ? "fr-CA" : undefined, { month: "short", day: "numeric" });
   // One line for a route's closure list and the native map's pin name.
   const label = (r) => `Rider report: ${kindOf(r.kind).label}, ${agoText(r)} (${dateText(r)})${r.road_name ? `, ${String(r.road_name).slice(0, 60)}` : ""}. Reported by riders, may be out of date`;
@@ -122,7 +137,7 @@
     return (mod && !all ? mod.filter(rows).rows : rows).sort((a, b2) => Date.parse(b2.created_at) - Date.parse(a.created_at));
   }
   // all: riders hidden on this phone too (to count them).
-  const near = (lat, lon, m = NEAR_M, all, set) => inBox([lat - 0.01, lon - 0.015, lat + 0.01, lon + 0.015], all, set).filter((r) => metres([lat, lon], [r.lat, r.lon]) <= m);
+  const near = (lat, lon, m = NEAR_M, all, set) => { const [y, x] = mPer(lat), dy = Math.max(0.01, m / y), dx = Math.max(0.015, m / x); return inBox([lat - dy, lon - dx, lat + dy, lon + dx], all, set).filter((r) => metres([lat, lon], [r.lat, r.lon]) <= m); };
 
   // ---------- a route (moto.js closuresOf) ----------
   // A route's box (one read, even across provinces: there are few reports in 30 days). Asked as soon as a route is
@@ -199,7 +214,7 @@
   const signedIn = () => !!(acct && acct.enabled && acct.signedIn && acct.signedIn());
   async function fill(box, o) {
     if (!box) return;
-    const set = o.set === "ski" ? "ski" : "road", T = TEXT[set], R = set === "ski" ? NEAR_SKI_M : NEAR_M;
+    const set = o.set === "ski" || o.set === "hazard" ? o.set : "road", T = TEXT[set], R = set === "ski" ? NEAR_SKI_M : set === "hazard" ? NEAR_HAZ_M : NEAR_M;
     const kinds = Object.entries(KINDS).filter(([, k]) => k.sets.includes(set));
     const paint = () => {
       if (o.isCurrent && !o.isCurrent()) return;
@@ -209,7 +224,7 @@
       const rows = near(o.lat, o.lon, R, false, set), me = acct && acct.user ? acct.user.id : null, mod = window.tfMod;
       const hiddenN = mod ? near(o.lat, o.lon, R, true, set).length - rows.length : 0;
       const waiting = queue().filter((q) => inSet(q, set) && metres([o.lat, o.lon], [q.lat, q.lon]) <= R).length;
-      const list = rows.length ? `<ul class="rr-list">${rows.map((r) => { const k = kindOf(r.kind); return `<li style="opacity:${fade(r).toFixed(2)}"><span class="rr-ic" aria-hidden="true">${window.tfLine ? window.tfLine(k.icon, 18) : ""}</span><div><b>${esc(k.label)}</b> <span class="mt-note">${esc(agoText(r))}</span> <span class="mt-note">${esc(dateText(r))}</span>${r.user_id === me ? ` <span class="mt-note">(you)</span>` : ""}${r.note ? `<div class="rr-note">${esc(r.note)}</div>` : ""}${mod ? mod.buttons("road", r.id, r.user_id) : ""}</div>${r.user_id === me ? `<button type="button" class="mt-link rr-del" data-id="${r.id}">${Date.now() - Date.parse(r.created_at) < UNDO_MS ? esc(T.undo) : "Delete"}</button>` : ""}</li>`; }).join("")}</ul>`
+      const list = rows.length ? `<ul class="rr-list">${rows.map((r) => { const k = kindOf(r.kind); return `<li style="opacity:${fade(r).toFixed(2)}"><span class="rr-ic" aria-hidden="true">${window.tfLine ? window.tfLine(k.icon, 18) : ""}</span><div><b>${esc(k.label)}</b> <span class="mt-note">${esc(agoText(r))}</span> <span class="mt-note">${esc(dateText(r))}</span>${set === "hazard" ? ` <span class="mt-note">${esc(awayText(metres([o.lat, o.lon], [r.lat, r.lon])))}</span>` : ""}${r.user_id === me ? ` <span class="mt-note">(you)</span>` : ""}${r.note ? `<div class="rr-note">${esc(r.note)}</div>` : ""}${mod ? mod.buttons("road", r.id, r.user_id) : ""}</div>${r.user_id === me ? `<button type="button" class="mt-link rr-del" data-id="${r.id}">${Date.now() - Date.parse(r.created_at) < UNDO_MS ? esc(T.undo) : "Delete"}</button>` : ""}</li>`; }).join("")}</ul>`
         : st === "fail" ? `<p class="mt-note">${esc(T.fail)}</p>`
         : st === "" ? `<p class="mt-note">${esc(T.loading)}</p>`
         : `<p class="mt-note">${esc(T.none)}</p>`;
@@ -218,10 +233,11 @@
           <input type="text" maxlength="280" aria-label="Optional note" placeholder="Add a note first (optional)">
           <div class="rr-pick" role="group" aria-label="${esc(T.group)}">${kinds.map(([c, k]) => `<button type="button" data-rr="${c}">${window.tfLine ? window.tfLine(k.icon, 16) : ""}${esc(k.label)}</button>`).join("")}</div>
           <div class="rr-sure" hidden><p></p><div class="rr-pick"><button type="button" class="go" data-rr-yes>Post it</button><button type="button" data-rr-no>Cancel</button></div></div>
+          ${set === "hazard" ? `<p class="mt-note rr-min">${minLink("Also report it to Avalanche Canada")} <span>(their own form: Trail Finder never sends it for you)</span></p>` : ""}
           <p class="mt-note rr-msg" role="status">${waiting ? `${waiting === 1 ? T.one : `${waiting} ${T.many}`} waiting for signal to post.` : ""}</p></div>`
-        : `<p><button type="button" class="mt-link rr-in">${esc(T.in)}</button> <span class="mt-note">${esc(T.read)}</span></p>`;
+        : `<p><button type="button" class="mt-link rr-in">${esc(T.in)}</button> <span class="mt-note">${esc(T.read)}</span></p>${set === "hazard" ? `<p class="mt-note rr-min">${minLink("Report it to Avalanche Canada")}</p>` : ""}`;
       const road = o.road ? String(o.road() || "") : "";
-      box.innerHTML = `${road ? notesOf({ name: road, lat: o.lat, lon: o.lon }).map(noteHtml).join("") : ""}<h4>${esc(T.h)}</h4>${mod ? mod.hiddenLine(hiddenN) : ""}${list}<p class="mt-note">${esc(T.by)}, may be out of date. Not checked by Trail Finder. ${set === "ski" ? "Each note shows for 1 to 5 days, by kind." : `Each report shows for up to ${MAX_DAYS} days.`}</p>${form}`;
+      box.innerHTML = `${road ? notesOf({ name: road, lat: o.lat, lon: o.lon }).map(noteHtml).join("") : ""}<h4>${esc(T.h)}</h4>${mod ? mod.hiddenLine(hiddenN) : ""}${list}<p class="mt-note">${esc(T.by)}, may be out of date. Not checked by Trail Finder. ${set === "ski" ? "Each note shows for 1 to 5 days, by kind." : set === "hazard" ? "Avalanches show for 7 days, crevasses for 30." : `Each report shows for up to ${MAX_DAYS} days.`}</p>${form}`;
       wire();
     };
     const wire = () => {
@@ -242,7 +258,7 @@
       let picked = null;
       const ask = (b) => {
         picked = b; const k = kindOf(b.dataset.rr);
-        sure.querySelector("p").textContent = `Post “${k.label}” at this spot? ${set === "ski" ? `Everyone sees it for up to ${k.days === 1 ? "1 day" : `${k.days} days`}.` : AVOIDS.has(b.dataset.rr) ? "Other riders see it, and routes planned with Today's road conditions on go around it for 7 days." : `Other riders see it for up to ${k.days} days.`}`;
+        sure.querySelector("p").textContent = `Post “${k.label}” at this spot? ${set !== "road" ? `Everyone sees it for up to ${k.days === 1 ? "1 day" : `${k.days} days`}.` : AVOIDS.has(b.dataset.rr) ? "Other riders see it, and routes planned with Today's road conditions on go around it for 7 days." : `Other riders see it for up to ${k.days} days.`}`;
         pick.hidden = true; sure.hidden = false; msg.textContent = "";
       };
       const back = () => { picked = null; sure.hidden = true; pick.hidden = false; };
