@@ -53,7 +53,7 @@ The iPhone app's TrailMap plugin (ios-app/plugins/TrailMap) gets MapLibre Native
 
 | File | From | sha256 |
 |---|---|---|
-| MapLibre.dynamic.xcframework.zip | Our build ("Map engine" workflow, engine/maplibre patch) of github.com/kaiuhl/maplibre-native `337f1b4ba8a3` (release `glassing-terrain-20261109-337f1b4ba8a3`, feature/terrain-3d branch, 2026-11-09), from this repository's engine-builds branch, commit `ce846c3861f0c32662afad61cc5a8645c68495eb` | `dd8d36694ec27a34707fb7f135bac063bab28a774c959f0b360a531a26126ec4` |
+| MapLibre.dynamic.xcframework.zip | Our build ("Map engine" workflow, engine/maplibre patch) of github.com/kaiuhl/maplibre-native `337f1b4ba8a3` (release `glassing-terrain-20261109-337f1b4ba8a3`, feature/terrain-3d branch, 2026-11-09), from this repository's engine-builds branch, commit `a8b5e2f7a80cfb6bf96940bd3ea6604ece619423` | `d59229ecbd8d36607715e161e7657663954239c3dc736089e2e225a5472b7305` |
 
 ## Android app (android-app/), not served by the site
 
@@ -74,7 +74,7 @@ official MapLibre release**; only the alex-only native map screens use it (since
 | File | From | sha256 |
 |---|---|---|
 | okhttp-4.12.0.jar | com.squareup.okhttp3:okhttp:4.12.0 (Maven Central, Apache-2.0; MapLibre's own download library, named by TrailMap to rewrite tile addresses) | `b1050081b14bb7a3a7e55a4d3ef01b5dcfabc453b4573a4fc019767191d5f4e0` |
-| android-sdk-opengl-2026.10.19-globe-terrain-ss.13-tf1.aar | org.maplibre.gl:android-sdk-opengl:2026.10.19-globe-terrain-ss.13-tf1: our build ("Map engine" workflow, engine/maplibre patch) of github.com/WxByte/maplibre-native `13bf4ec` (ss.13), from this repository's engine-builds branch, commit `ce846c3861f0c32662afad61cc5a8645c68495eb` | `4be0cfb6586a2079b1ce68825e24c75defbc866053730f1a61e873d830bc2953` |
+| android-sdk-opengl-2026.10.19-globe-terrain-ss.13-tf2.aar | org.maplibre.gl:android-sdk-opengl:2026.10.19-globe-terrain-ss.13-tf2: our build ("Map engine" workflow, engine/maplibre patch) of github.com/WxByte/maplibre-native `13bf4ec` (ss.13), from this repository's engine-builds branch, commit `a8b5e2f7a80cfb6bf96940bd3ea6604ece619423` | `97baab527ab7b6bf9285fc3a9893160d72b0954898efa61d4ba2e640cf977a52` |
 
 Sentry (crash and lag reports, sentry.js, 2026-12-10) is loaded from the site, only on a device that said Share in How the app is used, a few seconds after the map is ready. It sends to Sentry's servers in the EU (ingest.de.sentry.io); nothing is loaded from Sentry's CDN.
 

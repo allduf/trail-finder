@@ -28,8 +28,8 @@ let package = Package(
         // vendor/SOURCES.md.
         .binaryTarget(
             name: "MapLibre",
-            url: "https://raw.githubusercontent.com/allduf/trail-finder/ce846c3861f0c32662afad61cc5a8645c68495eb/ios/glassing-terrain-20261109-337f1b4ba8a3-tf1/MapLibre.dynamic.xcframework.zip",
-            checksum: "dd8d36694ec27a34707fb7f135bac063bab28a774c959f0b360a531a26126ec4"
+            url: "https://raw.githubusercontent.com/allduf/trail-finder/a8b5e2f7a80cfb6bf96940bd3ea6604ece619423/ios/glassing-terrain-20261109-337f1b4ba8a3-tf2/MapLibre.dynamic.xcframework.zip",
+            checksum: "d59229ecbd8d36607715e161e7657663954239c3dc736089e2e225a5472b7305"
         )
     ]
 )
