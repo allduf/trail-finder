@@ -9352,18 +9352,24 @@ async function huntFishHunt3Check() {
   const q2 = await phone(), pg = q2.page;
   await pg.route(/open-meteo\.com/, (r) => r.abort());
   await step(q2, "huntfish", "Hunting: a day with no moonset says so in words", async () => {
-    await pg.clock.setFixedTime(new Date("2027-01-13T20:00:00Z"));
-    await pg.goto(SITE + "index.html", { waitUntil: "domcontentloaded", timeout: 60_000 });
-    await pg.waitForSelector("#sportMapBtn", { timeout: 30_000 });
-    if (await pg.locator("dialog.tf-terms [data-terms=ok]").click({ timeout: 6000 }).then(() => true, () => false)) await wait(500);
-    await pg.keyboard.press("Escape").catch(() => {});
-    await pg.evaluate(() => { const el = document.getElementById("sport"); el.value = "hunt"; el.dispatchEvent(new Event("change")); });
-    await pg.waitForFunction(() => window.tfHunt && window.tfHunt.spot, null, { timeout: 15_000 });
-    await pg.evaluate(() => window.tfHunt.spot(50.116, -122.957));
-    await pg.waitForFunction(() => /Moon/.test((document.getElementById("hnSky") || {}).textContent || ""), null, { timeout: 15_000 });
-    const t = await pg.evaluate(() => document.getElementById("hnSky").textContent.replace(/\s+/g, " "));
-    if (/\bnone\b/.test(t)) throw new Error(`Light and moon reads "${(/Moon.{0,80}/.exec(t) || [t])[0]}"`);
-    if (!/no moonset today/.test(t)) throw new Error(`Light and moon on Jan 13, 2027 doesn't say there is no moonset: "${(/Moon.{0,80}/.exec(t) || [t])[0]}"`);
+    // Jan 13 has no moonset at Whistler in Chromium's time zone data (UTC-7 there: BC's permanent daylight time) and
+    // Jan 14 has none in WebKit's (UTC-8): one of the two days must say so in words, and neither may say "none".
+    let said = "";
+    for (const day of ["2027-01-13", "2027-01-14"]) {
+      await pg.clock.setFixedTime(new Date(day + "T20:00:00Z"));
+      await pg.goto(SITE + "index.html", { waitUntil: "domcontentloaded", timeout: 60_000 });
+      await pg.waitForSelector("#sportMapBtn", { timeout: 30_000 });
+      if (await pg.locator("dialog.tf-terms [data-terms=ok]").click({ timeout: 6000 }).then(() => true, () => false)) await wait(500);
+      await pg.keyboard.press("Escape").catch(() => {});
+      await pg.evaluate(() => { const el = document.getElementById("sport"); el.value = "hunt"; el.dispatchEvent(new Event("change")); });
+      await pg.waitForFunction(() => window.tfHunt && window.tfHunt.spot, null, { timeout: 15_000 });
+      await pg.evaluate(() => window.tfHunt.spot(50.116, -122.957));
+      await pg.waitForFunction(() => /Moon/.test((document.getElementById("hnSky") || {}).textContent || ""), null, { timeout: 15_000 });
+      const t = await pg.evaluate(() => document.getElementById("hnSky").textContent.replace(/\s+/g, " "));
+      if (/\bnone\b/.test(t)) throw new Error(`Light and moon reads "${(/Moon.{0,80}/.exec(t) || [t])[0]}"`);
+      if (/no moonset today/.test(t)) { said = day; break; }
+    }
+    if (!said) throw new Error("Light and moon on Jan 13 and 14, 2027 never says there is no moonset");
   });
   await q2.ctx.close();
 }
