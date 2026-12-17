@@ -1,0 +1,5 @@
+Open-Meteo weather models, read at 21 h 10 ||| Modèles météo Open-Meteo, lus à 21 h 10
+BC Wildfire Service list, read 14 déc., 3 h 10 ||| Liste du Service des feux de forêt de la C.-B., lue le 14 déc., 3 h 10
+Alberta Emergency Alert list, read 9 h 05 ||| Liste de l'Alerte d'urgence de l'Alberta, lue à 9 h 05
+· loam as of 14 déc., 21 h 10 ||| · loam en date du 14 déc., 21 h 10
+Left out: 3 trails likely under snow now (estimate, Environment Canada snow analysis, read at 9 h 05). ||| Laissés de côté : 3 sentiers probablement sous la neige en ce moment (estimation, analyse de la neige d'Environnement Canada, lue à 9 h 05).

@@ -308,3 +308,12 @@ export function abHarvest(text) {
   const y = text.match(/Hunter harvest report (\d{4})/);
   return { year: y ? +y[1] : null, wmu: out };
 }
+
+// A zone that is a hole in the province's own map, not a hunting zone: Alberta's WMU "0" (Elk Island), Labrador's
+// "Not a Labrador Moose Hunting Zone" (7777, 9998), Newfoundland's "Not Applicable" (0) and "Nunavut Territory" (NT).
+// The spot card read "Alberta WMU 0" and "moose area 7777 · Not a Labrador Moose Hunting Zone" there (Fable Hunting bug
+// hunt pass 2, 2026-12-14, M14). They are left out when the zone files are written; named parks (TNNP...) stay.
+export const realZone = (z) => {
+  const id = String(z && z.id != null ? z.id : "").trim(), n = String((z && z.n) || "").trim();
+  return !!id && !/^(0+|7777|9998|NT)$/.test(id) && !/^Not Applicable$|^Not an? .*\bzone$|^Nunavut Territory$/i.test(n);
+};

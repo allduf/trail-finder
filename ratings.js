@@ -755,7 +755,6 @@
     { name: "Prairie Creek Trail", c: [50.868, -114.789], r: 3000, d: "blue", src: "MTB Project, Elbow Valley (rated Intermediate)", url: "https://www.mtbproject.com/trail/5305884/prairie-creek-trail" },
     { name: "Prairie View Trail", c: [51.05, -115.061], r: 3000, d: "black", src: "MTB Project, Barrier Lake (rated Difficult)", url: "https://www.mtbproject.com/trail/5306231/prairie-view-trail" },
     { name: "Benchlands Ridge", c: [51.091, -115.338], r: 3000, d: "green", src: "MTB Project, Canmore (rated Easy)", url: "https://www.mtbproject.com/trail/7064622/benchlands-ridge" },
-    { name: "South Park", c: [50.498, -115.945], r: 3000, d: "blue", src: "MTB Project, Invermere (rated Intermediate)", url: "https://www.mtbproject.com/trail/7065361/south-park" },
     // Okanagan local sources (2026-11-27): Greater Vernon trail map levels for trails its shapes didn't match, Visit Penticton's
     // Swagman ride guides and Summerland.com. Ward 1 and Sourkraut: Visit Penticton's Skaha Bluffs guide rides them as bike trails.
     { name: "The Baconator", c: [50.262, -119.099], r: 1500, d: "black", src: "Greater Vernon trail map (Difficult)", url: "https://trails.tourismvernon.com/" },
@@ -768,7 +767,7 @@
     { name: "Sourkraut", c: [49.437, -119.541], r: 1500, src: "Swagman ride guide on Visit Penticton, Skaha Bluffs (Gillies Creek bike area)", url: "https://visitpenticton.com/swagmans-backyard-ride-guide-skaha-bluffs/" },
     { name: "Silver Shack", c: [50.375, -119.03], r: 2000, d: "blue", src: "SilverStar 2025 Cross Country & Hiking trail map (PDF)", url: "https://cms.skisilverstar.com/sites/default/files/2025-05/2025_CrossCountryTrailMap.pdf" },
     { name: "SW Passage", c: [49.65, -116.008], r: 2000, d: "black", src: "City of Kimberley Adventure Trail Network Map (PDF): 'SW Passage Loop - Advanced'", url: "https://www.kimberley.ca/sites/default/files/Adventure%20Trail%20Network%20Map.pdf" },
-    // weekly audit, 2026-10-31: Banff levels from Parks Canada (2024 brochure; Minnewanka and Stoney left out, sources disagree), Mount Swansea levels from Columbia Valley Tourism
+    // weekly audit, 2026-10-31: Banff levels from Parks Canada (2024 brochure; Minnewanka and Stoney left out, sources disagree)
     { name: "Coastline", c: [51.197, -115.505], r: 2000, d: "blue", src: "Parks Canada, mountain biking trails in the Banff area (part of Tunnel Bench Loop)", url: "https://parks.canada.ca/pn-np/ab/banff/activ/cyclisme-biking/velomontagne-mountainbiking/banff" },
     { name: "The Spine", c: [51.196, -115.533], r: 2000, d: "blue", src: "Parks Canada, mountain biking trails in the Banff area (part of Tunnel Bench Loop)", url: "https://parks.canada.ca/pn-np/ab/banff/activ/cyclisme-biking/velomontagne-mountainbiking/banff" },
     { name: "Teddy Bear's Picnic", c: [51.188, -115.509], r: 2000, d: "blue", src: "Parks Canada, mountain biking trails in the Banff area (part of Tunnel Bench Loop)", url: "https://parks.canada.ca/pn-np/ab/banff/activ/cyclisme-biking/velomontagne-mountainbiking/banff" },
@@ -779,15 +778,39 @@
     { name: "Head-to-Toe", c: [51.183, -115.508], r: 2000, d: "black", src: "Parks Canada, mountain biking trails in the Banff area (part of The Toe)", url: "https://parks.canada.ca/pn-np/ab/banff/activ/cyclisme-biking/velomontagne-mountainbiking/banff" },
     { name: "Wolf Skat Alley", c: [51.185, -115.501], r: 2000, d: "black", src: "Parks Canada, mountain biking trails in the Banff area (part of The Toe)", url: "https://parks.canada.ca/pn-np/ab/banff/activ/cyclisme-biking/velomontagne-mountainbiking/banff" },
     { name: "Goat Creek Tr (TCT)", c: [51.154, -115.551], r: 2000, d: "green", src: "Parks Canada, mountain biking trails in the Banff area (part of Spray River and Goat Creek)", url: "https://parks.canada.ca/pn-np/ab/banff/activ/cyclisme-biking/velomontagne-mountainbiking/banff" },
-    { name: "Hula Girl", c: [50.493, -115.953], r: 2000, d: "blue", src: "Columbia Valley Tourism, Mount Swansea", url: "https://columbiavalley.com/mount-swansea/" },
-    { name: "Booty Call", c: [50.505, -115.951], r: 2000, d: "black", src: "Columbia Valley Tourism, Mount Swansea", url: "https://columbiavalley.com/mount-swansea/" },
-    { name: "Steeps", c: [50.5, -115.951], r: 2000, d: "black", src: "Columbia Valley Tourism, Mount Swansea", url: "https://columbiavalley.com/mount-swansea/" },
+    // Invermere, 2026-12-16: the Columbia Valley Cycling Society sent its trail names and ratings (Schedule A of its Recreation
+    // Sites and Trails BC partnership: Swansea Mountain Bike Trails and Lillian Lake Trails). Names are OpenStreetMap's (the
+    // club's own names are on the trail in data/trail-info.json). Mt Swansea Uptrack is one way on the map for the club's
+    // Hiking/Uptrack, rated in two parts (lower blue, upper black), so it keeps its map level and its card gives both parts.
+    // BSP and Upper Dirty Monkey are not mapped yet.
+    { name: "Autobahn", c: [50.4975, -115.9516], r: 1500, d: "blue", src: "Columbia Valley Cycling Society (Recreation Sites and Trails BC rating, 2026)", url: "https://cvcs.ca/" },
+    { name: "Gravy Train", c: [50.4875, -115.9523], r: 1500, d: "black", src: "Columbia Valley Cycling Society (Recreation Sites and Trails BC rating, 2026)", url: "https://cvcs.ca/" },
+    { name: "Hula Girl", c: [50.4939, -115.9531], r: 1500, d: "blue", src: "Columbia Valley Cycling Society (Recreation Sites and Trails BC rating, 2026)", url: "https://cvcs.ca/" },
+    { name: "Lower Dirty Monkey", c: [50.4935, -115.9515], r: 1500, d: "black", src: "Columbia Valley Cycling Society (Recreation Sites and Trails BC rating, 2026)", url: "https://cvcs.ca/" },
+    { name: "Meat Grinder", c: [50.4846, -115.9501], r: 1500, d: "black", src: "Columbia Valley Cycling Society (Recreation Sites and Trails BC rating, 2026)", url: "https://cvcs.ca/" },
+    { name: "South Park", c: [50.4977, -115.945], r: 1500, d: "blue", src: "Columbia Valley Cycling Society (Recreation Sites and Trails BC rating, 2026)", url: "https://cvcs.ca/" },
+    { name: "Steeps", c: [50.4991, -115.952], r: 1500, d: "black", src: "Columbia Valley Cycling Society (Recreation Sites and Trails BC rating, 2026)", url: "https://cvcs.ca/" },
+    { name: "Booty Call", c: [50.505, -115.9514], r: 1500, d: "black", src: "Columbia Valley Cycling Society (Recreation Sites and Trails BC rating, 2026)", url: "https://cvcs.ca/" },
+    { name: "Apple Pie", c: [50.5029, -116.0841], r: 800, d: "blue", src: "Columbia Valley Cycling Society (Recreation Sites and Trails BC rating, 2026)", url: "https://cvcs.ca/" },
+    { name: "Arch Potential", c: [50.4999, -116.0903], r: 800, d: "blue", src: "Columbia Valley Cycling Society (Recreation Sites and Trails BC rating, 2026)", url: "https://cvcs.ca/" },
+    { name: "Connector", c: [50.5144, -116.0759], r: 600, d: "blue", src: "Columbia Valley Cycling Society (Recreation Sites and Trails BC rating, 2026)", url: "https://cvcs.ca/" },
+    { name: "Double B", c: [50.5127, -116.0781], r: 800, d: "blue", src: "Columbia Valley Cycling Society (Recreation Sites and Trails BC rating, 2026)", url: "https://cvcs.ca/" },
+    { name: "Double D", c: [50.5096, -116.077], r: 800, d: "black", src: "Columbia Valley Cycling Society (Recreation Sites and Trails BC rating, 2026)", url: "https://cvcs.ca/" },
+    { name: "Elevator", c: [50.5116, -116.0769], r: 600, d: "blue", src: "Columbia Valley Cycling Society (Recreation Sites and Trails BC rating, 2026)", url: "https://cvcs.ca/" },
+    { name: "Filler Up", c: [50.5075, -116.0805], r: 800, d: "blue", src: "Columbia Valley Cycling Society (Recreation Sites and Trails BC rating, 2026)", url: "https://cvcs.ca/" },
+    { name: "Kloosifier - Johnson Connector", c: [50.5152, -116.0744], r: 800, d: "blue", src: "Columbia Valley Cycling Society (Recreation Sites and Trails BC rating, 2026)", url: "https://cvcs.ca/" },
+    { name: "Johnson Junior", c: [50.5019, -116.0866], r: 800, d: "blue", src: "Columbia Valley Cycling Society (Recreation Sites and Trails BC rating, 2026)", url: "https://cvcs.ca/" },
+    { name: "Junior Johnson", c: [50.5019, -116.0866], r: 800, d: "blue", src: "Columbia Valley Cycling Society (Recreation Sites and Trails BC rating, 2026)", url: "https://cvcs.ca/" },
+    { name: "Let it Flow", c: [50.5045, -116.078], r: 800, d: "blue", src: "Columbia Valley Cycling Society (Recreation Sites and Trails BC rating, 2026)", url: "https://cvcs.ca/" },
+    { name: "Rock'n The Flume", c: [50.5046, -116.0902], r: 800, d: "black", src: "Columbia Valley Cycling Society (Recreation Sites and Trails BC rating, 2026)", url: "https://cvcs.ca/" },
+    { name: "Along the Johnson", c: [50.5079, -116.0782], r: 1500, d: "blue", src: "Columbia Valley Cycling Society (Recreation Sites and Trails BC rating, 2026)", url: "https://cvcs.ca/" },
+    { name: "Kloosifier", c: [50.5051, -116.0512], r: 800, d: "blue", src: "Columbia Valley Cycling Society (Recreation Sites and Trails BC rating, 2026)", url: "https://cvcs.ca/" },
+    { name: "Twist And Shout", c: [50.5101, -116.0803], r: 800, d: "black", src: "Columbia Valley Cycling Society (Recreation Sites and Trails BC rating, 2026)", url: "https://cvcs.ca/" },
+    { name: "Workshop", c: [50.5042, -116.0889], r: 800, d: "black", src: "Columbia Valley Cycling Society (Recreation Sites and Trails BC rating, 2026)", url: "https://cvcs.ca/" },
     // fix list item 40 (2026-11-02): Princeton, from the China Ridge Trails Society's own trail sheet
     // fix list item 40 (2026-11-18): Smithers, from the Smithers Mountain Bike Association's own Bluff trail descriptions
     { name: "Penetralia", c: [54.768, -127.182], r: 1500, d: "blue", src: "Smithers Mountain Bike Association, Bluff trail descriptions: 'rated as a blue square'", url: "https://smithersmountainbike.ca/trails/the-bluff-recreation-site/" },
     { name: "Fireman Trail", c: [49.477, -120.568], r: 2000, d: "blue", src: "China Ridge Trails Society, Fireman's Trail sheet: 'intermediate'", url: "https://www.chinaridgetrails.com/_files/ugd/388108_3e0d995012a64b639dcafc19a315c19d.pdf" },
-    { name: "Gravy Train", c: [50.489, -115.952], r: 2000, d: "black", src: "Columbia Valley Tourism, Mount Swansea", url: "https://columbiavalley.com/mount-swansea/" },
-    { name: "Autobahn", c: [50.497, -115.953], r: 2000, d: "black", src: "Columbia Valley Tourism, Mount Swansea", url: "https://columbiavalley.com/mount-swansea/" },
     // weekly audit, 2026-11-14: left-out paths that open sources call bike trails
     { name: "Horseshoe Loop", c: [51.0807, -115.3033], r: 2000, d: "blue", src: "The Banff Blog, Canmore biking", url: "https://thebanffblog.com/canmore-biking/" },
     { name: "Horse-shoe loop", c: [51.0807, -115.3033], r: 2000, d: "blue", src: "The Banff Blog, Canmore biking (Horseshoe Loop)", url: "https://thebanffblog.com/canmore-biking/" },

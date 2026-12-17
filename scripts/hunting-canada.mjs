@@ -7,7 +7,8 @@
 //    reserves, outfitters with exclusive rights, wildlife management areas, First Nation reserves).
 //  - seasons-qc.json, seasons-on.json, seasons-nl.json: open seasons per zone, read from the regulation pages on
 //    quebec.ca, ontario.ca and gov.nl.ca; seasons-mb.json: Manitoba's season table per GHA; seasons-nb.json and
-//    seasons-ns.json: typed in from the provinces' PDF summaries (NB_SEASONS, NS_SEASONS); seasons-yt.json the same
+//    seasons-ns.json: typed in from the provinces' PDF summaries (NB_SEASONS, NS_SEASONS); seasons-sk.json the same
+//    (scripts/hunting-sk.mjs); seasons-yt.json the same
 //    from the Yukon Hunting Regulations Summary, per game management subzone (YT_SEASONS).
 // Sources (all free official data):
 //  Quebec: the wildlife ministry's public map server (servicesvecto3.mern.gouv.qc.ca SmartFaunePub: hunting zones and
@@ -58,6 +59,7 @@ const CPCAD_KIND = [
 ];
 const cpcadKind = (t) => (CPCAD_KIND.find(([re]) => re.test(t || "")) || [])[1];
 
+import { realZone } from "./hunting-parse.mjs";
 export async function canada(h) {
   const { log, arcgis, getJson, rings, bbox, labelPoint, title, write, readOld, now, curlText } = h;
   const zoneOf = (p, id, g, extra = {}) => (g.length ? { p, id: String(id), ...extra, b: bbox(g), c: labelPoint(g), g } : null);
@@ -235,7 +237,7 @@ export async function canada(h) {
     log(`${PROV[pv].name}`);
     if (ZONES[pv]) {
       try {
-        const z = await ZONES[pv]();
+        const z = (await ZONES[pv]()).filter(realZone);   // no "moose area 7777 · Not a Labrador Moose Hunting Zone"
         if (z.length < 5) throw new Error(`only ${z.length} zones`);
         write(`zones-${pv}.json`, { updated: now, zones: z });
       } catch (e) { log(`  ${pv} zones failed: ${e.message}`); }
@@ -280,6 +282,12 @@ export async function canada(h) {
   if (!ONLY_PV.length || ONLY_PV.includes("nb")) seasons.nb = handSeasons(NB_SEASONS, 27);
   if (!ONLY_PV.length || ONLY_PV.includes("ns")) seasons.ns = handSeasons(NS_SEASONS, 112, 101);
   if (!ONLY_PV.length || ONLY_PV.includes("yt")) seasons.yt = ytSeasons(log);
+  // Saskatchewan publishes its seasons only in the Hunters' Guide PDF: typed in (scripts/hunting-sk.mjs).
+  if (!ONLY_PV.length || ONLY_PV.includes("sk")) try {
+    const { skSeasons } = await import("./hunting-sk.mjs");
+    seasons.sk = skSeasons();
+    log(`  Saskatchewan seasons: ${Object.keys(seasons.sk.wmu).length} zones`);
+  } catch (e) { log(`  Saskatchewan seasons failed: ${e.message}`); }
   return seasons;
 }
 

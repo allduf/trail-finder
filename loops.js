@@ -185,7 +185,10 @@ dialog.lp-dlg h2 button { font: inherit; border: 0; background: none; color: var
         const at = set.map((t) => ({ t, d: Math.min(...t.geom.map((q) => kmTo(q, o.ll))) })).sort((a, b) => a.d - b.d)[0];
         return { ...o, name: `Parking lot by ${at.t.name}` };
       };
-      lots.set(k, !find ? Promise.resolve(null) : find(lines, 3000).then((o) => o || find(lines, 8000)).then(named).catch(() => null));
+      // No lot found is not kept: it can be a failed download, read again next time (MTB bug hunt 2026-12-15, M10).
+      const p = !find ? Promise.resolve(null) : find(lines, 3000).then((o) => o || find(lines, 8000)).then(named).catch(() => null);
+      const q = p.then((o) => { if (!o && lots.get(k) === q) lots.delete(k); return o; });
+      lots.set(k, q);
     }
     return lots.get(k);
   }
@@ -216,7 +219,10 @@ dialog.lp-dlg h2 button { font: inherit; border: 0; background: none; color: var
     // has usually read it already).
     const [closed, snow] = await Promise.all([C ? Promise.all(list.map((t) => C(t, 600).catch(() => null))) : list.map(() => null), snowP]);
     const cm = window.tfSnowCm || 5;
-    list.forEach((t, i) => { if (closed[i]) out.set(t.name, closed[i]); else if (snow && snow[i] != null && snow[i] >= cm) out.set(t.name, "snow"); });
+    const src = snow && window.tfSnowSrcAt ? window.tfSnowSrcAt(list.map((t) => t.c)) : null, srcs = new Set();
+    list.forEach((t, i) => { if (closed[i]) out.set(t.name, closed[i]); else if (snow && snow[i] != null && snow[i] >= cm) { out.set(t.name, "snow"); srcs.add(src ? src[i] : "om"); } });
+    // Where the snow figure comes from and when it was read (MTB bug hunt L9, rule 9), as Where to ride today names it.
+    if (srcs.size) out.snowBy = { src: srcs.size === 1 && srcs.has("ec") ? "Environment Canada snow analysis" : srcs.has("ec") ? "Environment Canada snow analysis and Open-Meteo snow depth" : "Open-Meteo snow depth", at: Date.now() };
     out.full = !!snow;   // false: snow not read in time, so this isn't kept for the next rebuild
     if (!snow) out.late = snowAll.then((v) => !!v);   // true once the snow readings are in: build again
     return out;
@@ -271,7 +277,7 @@ dialog.lp-dlg h2 button { font: inherit; border: 0; background: none; color: var
     }
     await Promise.all(out.map(async (l) => { l.lot = await lotFor(l.trails); l.est = estOf(l.trails, l.lot); }));
     out.lift = park;
-    out.off = new Map([...offToday].filter(([n]) => cand0.some((t) => t.name === n)));   // the area's own trails left out today
+    out.off = Object.assign(new Map([...offToday].filter(([n]) => cand0.some((t) => t.name === n))), { snowBy: offToday.snowBy || null });   // the area's own trails left out today
     out.own = cand0.length;
     out.late = offToday.late || null;
     return out;
@@ -306,13 +312,14 @@ dialog.lp-dlg h2 button { font: inherit; border: 0; background: none; color: var
   // 2026-12-04: under a Green chip it listed Technical loops too).
   async function show(el, area, onOpen, kinds) {
     const shift = {};
-    let gen = 0;
+    // The count lives on el, not in this call (MTB bug hunt M8): tapping a second area while the first is still building
+    // must not let the first area's loops land in the box.
     const draw = async () => {
-      const my = ++gen;
+      const my = el.lpGen = (el.lpGen || 0) + 1;
       const box = el.querySelector(".lp-loops") || el;
       box.innerHTML = `<p class="lp-note">Building loops…</p>`;
       const all = await build(area, shift);
-      if (my !== gen) return;
+      if (my !== el.lpGen) return;
       const only = Array.isArray(kinds) && kinds.length && !all.lift ? all.filter((l) => kinds.includes(l.k)) : [];
       const loops = only.length ? Object.assign(only, { lift: all.lift }) : all;
       const skip = skipOf(area), wantEl = el.querySelector(".lp-want");
@@ -320,10 +327,10 @@ dialog.lp-dlg h2 button { font: inherit; border: 0; background: none; color: var
       // Left out today (A1): the closed ones by name with the reason, the snowed ones counted.
       const offs = loops.off || all.off || new Map(), shut = [...offs].filter(([, r]) => r !== "snow"), snowN = [...offs.values()].filter((r) => r === "snow").length;
       const byWhy = new Map(); shut.forEach(([n, r]) => byWhy.set(r, [...(byWhy.get(r) || []), n]));
-      const today = loops.lift || !offs.size ? "" : `${[...byWhy].map(([r, ns]) => `<p class="lp-note">Left out, ${esc(r)}: ${ns.slice(0, 5).map(esc).join(", ")}${ns.length > 5 ? ` and ${ns.length - 5} more` : ""}.</p>`).join("")}${snowN ? `<p class="lp-note">Left out: ${snowN} trail${snowN > 1 ? "s" : ""} likely under snow now (estimate).</p>` : ""}`;
+      const today = loops.lift || !offs.size ? "" : `${[...byWhy].map(([r, ns]) => `<p class="lp-note">Left out, ${esc(r)}: ${ns.slice(0, 5).map(esc).join(", ")}${ns.length > 5 ? ` and ${ns.length - 5} more` : ""}.</p>`).join("")}${snowN ? `<p class="lp-note">Left out: ${snowN} trail${snowN > 1 ? "s" : ""} likely under snow now (estimate${offs.snowBy ? `, ${esc(offs.snowBy.src)}, read at ${esc(window.tfAsOf ? window.tfAsOf(offs.snowBy.at) : "")}` : ""}).</p>` : ""}`;
       const skipped = skip.size ? `<p class="lp-skip">Left out: ${[...skip].map((n) => `<button type="button" data-back="${esc(n)}" title="Put it back in the loops">${esc(n)} ↺</button>`).join(" ")}</p>` : "";
       // Snow readings that come after the list is drawn: drawn again with them (a failed read draws nothing more).
-      if (all.late) all.late.then((ok) => { if (ok && my === gen) draw(); });
+      if (all.late) all.late.then((ok) => { if (ok && my === el.lpGen) draw(); });
       if (!loops.length) { box.innerHTML = `<p class="lp-note">${loops.lift ? `${esc(area.name)} is a bike park: its trails are only reached by the lifts, so no pedal loop here.` : offs.size * 2 >= (loops.own || all.own || 0) ? `Most rated trails around ${esc(area.name)} are closed or likely under snow now (estimate), so no loop is suggested today.` : `Not enough rated trails mapped around ${esc(area.name)} to build a loop${skip.size ? " without the ones you left out" : ""}.`}</p>${today}${skipped}`; wire(box, loops); return; }
       box.innerHTML = `<ol class="lp-list">${loops.map((l, i) => {
         const e = l.est, short = hasWant() && fill(e) < 0.8, long = hasWant() && fill(e) > 1.25;

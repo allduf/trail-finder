@@ -71,7 +71,11 @@
     return 2 * R * Math.asin(Math.min(1, Math.sqrt(h)));
   }
   // The same ride already in My rides: the same Strava id, or more than half of one overlapping the other in time.
+  // Activities deleted from My rides (ride.html keeps their Strava ids in tf:stravaGone, on the account too): never
+  // brought in again (MTB bug hunt 2026-12-15, H5: the newest came back at the next sync, every one on a new phone).
+  const goneIds = () => { try { return new Set((JSON.parse(localStorage.getItem("tf:stravaGone") || "[]") || []).map(String)); } catch { return new Set(); } };
   function already(have, a) {
+    if (goneIds().has(String(a.id))) return true;
     const s = Date.parse(a.start), e = s + (a.elapsed || a.moving || 0) * 1000;
     return have.some((r) => (r.imported && r.imported.strava === a.id) || Math.abs(r.start - s) < 60000 ||
       (r.end > r.start && e > s && Math.min(r.end, e) - Math.max(r.start, s) > 0.5 * Math.min(r.end - r.start, e - s)));
@@ -145,7 +149,11 @@
   async function auto() {
     try {
       const m = await ask(false);
-      if (m && Date.now() - (m.at || 0) > AUTO_MS) await sync(false);
+      if (m && Date.now() - (m.at || 0) > AUTO_MS) {
+        // The account's settings first: the Strava rides deleted on other devices (tf:stravaGone) on a new phone (H5).
+        if (acct.sync) await Promise.race([acct.sync(), new Promise((ok) => setTimeout(ok, 20000))]).catch(() => {});
+        await sync(false);
+      }
     } catch (e) { console.warn("Strava sync:", e); }
     paint();
   }

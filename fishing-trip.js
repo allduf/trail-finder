@@ -93,7 +93,7 @@
       groupGear: new Set(["aid", "sat", "net", "cooler", "boat", "anchor", "pump", "auger", "shelter", "heater", "stove", "tent", "bait", "launchfee", "fuel"]),
       isOn: isFish,
       mount(card, btn) {
-        const pane = $("fishPane"), acts = pane && pane.querySelector(".fs-actions");
+        const pane = $("fishPane"), acts = pane && (pane.querySelector(".fs-actions.sp-plan") || pane.querySelector(".fs-actions"));   // Plan and tools
         if (!pane || !acts) return false;
         // Fishing trips open from the Record tab and the computer's Menu only, not from the Fish page's quick row
         // (alex picked "Yes, Ride only" 2026-12-10, review U3). The button stays off the page.

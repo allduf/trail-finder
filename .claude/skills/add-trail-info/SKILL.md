@@ -14,6 +14,10 @@ Trail and source: $ARGUMENTS
    `data/trail-info.json`: add the source to `src` (name, url, centre `c`, radius `r`), then the trail with its names
    `n` (OpenStreetMap spelling first). Descriptions are short summaries in our own words, never copied text.
    Ratings from local sources go where `ratings.js` and `scripts/build-ratings.mjs` already keep them.
+   Every new or changed description needs its Canadian French (alex 2026-12-15): `node scripts/fr-desc.mjs todo`
+   lists the texts without French, write `{"h","fr"}` lines (names kept as they are), `node scripts/fr-desc.mjs add
+   <file>` puts them in `data/fr/`, and `node scripts/fr-desc.mjs` (in the phone test) checks none is missing. The
+   same goes for slackcountry, ski areas, heli and cat skiing, ADV routes, huts, webcams and hike-in fishing spots.
 4. Never guess geometry. Freeride lines are drawn only from a real GPS track, and the card says when a line was added
    by hand.
 5. Unofficial trails: never write the name anywhere in the repo (code, changelog, French, commit, pull request).

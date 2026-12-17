@@ -25,7 +25,10 @@ catch { console.log("Wording check: git ls-files failed, so the data files and t
 // Data the app shows as is (the big built lists on the site-data branch aren't in git here, so aren't read).
 const data = tracked.filter((f) => /^data\/([^/]+|changelog\.d\/[^/]+|ski-hand\/[^/]+)\.json$/.test(f) && f !== "data/changelog.json" && existsSync(new URL(f, root)));
 const native = tracked.filter((f) => /^(ios-app|android-app)\/.*\.(swift|java)$|^android-app\/.*\/res\/values\/strings\.xml$|^ios-app\/.*\/Info\.plist$/.test(f) && !/[Tt]est/.test(f));
-const files = [...pages, ...data, ...native];
+// The video maker's shot lists (tools/video/videos): their voice lines and captions are words people hear and read.
+// A shot list not in git yet can be named on the command line: node scripts/wording-check.mjs tools/video/videos/x.json
+const videos = [...new Set([...tracked.filter((f) => /^tools\/video\/videos\/[^/]+\.json$/.test(f)), ...process.argv.slice(2)])].filter((f) => existsSync(new URL(f, root)));
+const files = [...pages, ...data, ...native, ...videos];
 // Names that hold a risky word (a ski run called Safe Route): the name is fine, it isn't a promise.
 // Only in the data files: the app's own pages and scripts stay held to every word.
 const NAMES = [/\bSafe Route\b/g, /"name":"Don't Stop"/g, /"name":"[^"]*\bSlide Paths?\b[^"]*"/gi, /"Emerald Peak\/Slide Path"/g];   // wording-ok (an OpenStreetMap name, Parks Canada's ATES name)
@@ -154,6 +157,18 @@ for (const f of readdirSync(new URL("scripts/i18n/", root)).filter((f) => /^fr-.
       const m = re.exec(fr);
       if (!m || FR_NEG.test(fr.slice(Math.max(0, m.index - 60), m.index))) continue;
       console.log(`scripts/i18n/${f}:${i + 1}: French promises more than the English (${why}): “${fr.slice(Math.max(0, m.index - 50), m.index + m[0].length + 50).trim()}”`);
+      frRisk++;
+    }
+  });
+// The French descriptions (data/fr/*.json, scripts/fr-desc.mjs, 2026-12-15): Québec words, and no more promise than the
+// English data file they come from (that one is read above).
+if (existsSync(new URL("data/fr/", root))) for (const f of readdirSync(new URL("data/fr/", root)).filter((f) => /\.json$/.test(f)))
+  Object.entries(JSON.parse(readFileSync(new URL("data/fr/" + f, root), "utf8")).t || {}).forEach(([h, fr]) => {
+    for (const [re, use] of FRANCE_FR) if (re.test(fr)) { console.log(`data/fr/${f} ${h}: France French "${fr.match(re)[0]}": Québec says "${use}"`); frBad++; }
+    for (const [re, why] of FR_BAD) {
+      const m = re.exec(fr);
+      if (!m || FR_NEG.test(fr.slice(Math.max(0, m.index - 60), m.index))) continue;
+      console.log(`data/fr/${f} ${h}: French promises more than the English (${why}): “${fr.slice(Math.max(0, m.index - 50), m.index + m[0].length + 50).trim()}”`);
       frRisk++;
     }
   });

@@ -300,8 +300,8 @@
     document.addEventListener("touchcancel", () => end(false), { passive: true, capture: true });
   }
 
-  // Shared links (#pin=, #trail=, #route=, #trip=, #live=) tapped in Messages, mail or a browser open the app instead
-  // of the website (iPhone: Associated Domains + .well-known/apple-app-site-association; Android: App Links +
+  // Shared links (#pin=, #trail=, #route=, #trip=, #live=, #sport=) tapped in Messages, mail or a browser open the app
+  // instead of the website (iPhone: Associated Domains + .well-known/apple-app-site-association; Android: App Links +
   // .well-known/assetlinks.json; both filled in by pages.yml). The app always starts on the home page, so go to the
   // link's own address and load it fresh, so each page's own "opened from a link" code shows the spot, trail or trip.
   const LinkApp = plugin("App"), DONE = "tf:appLink";

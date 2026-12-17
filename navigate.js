@@ -72,7 +72,7 @@
     const end = r.end || (r.points.length ? r.points[r.points.length - 1][3] : Date.now());
     const ride = { id: "ride-" + r.start, start: r.start, end, points: r.points, stats: STATS.statsOf(r.points, r.start, end, r.breaks), saved: Date.now() };
     if (r.breaks && r.breaks.length) ride.breaks = r.breaks;
-    if (r.sport in NOUN) ride.sport = r.sport;
+    if (r.sport in NOUN || r.sport === "mtb") ride.sport = r.sport;   // MTB too: never read as a ski tour (bug hunt H3)
     ride.title = rideTitle(r.start, ride.sport);
     ride.description = "";
     ride.photoCount = 0;
@@ -1355,7 +1355,7 @@ body.nav-night:not(.base-adv) .leaflet-tile-pane { filter: invert(1) hue-rotate(
     }
     rec = cur && !cur.end ? cur : { id: "current", start: Date.now(), points: [], from: "ride" };
     if (drive && !rec.points.length) rec.drive = true;   // directions to a place: End just ends it, nothing to save
-    if (!rec.points.length) { const b = document.body.classList; const sp = b.contains("sport-ski") ? "ski" : b.contains("sport-hunt") ? "hunt" : b.contains("sport-fish") ? "fish" : b.contains("sport-moto") ? "moto" : b.contains("sport-hike") ? "hike" : ""; if (sp) rec.sport = sp; }   // a ski tour, a hunt (My hunts), a day fishing or a moto ride
+    if (!rec.points.length) { const b = document.body.classList; const sp = b.contains("sport-ski") ? "ski" : b.contains("sport-hunt") ? "hunt" : b.contains("sport-fish") ? "fish" : b.contains("sport-moto") ? "moto" : b.contains("sport-hike") ? "hike" : "mtb"; rec.sport = sp; }   // a ski tour, a hunt (My hunts), a day fishing or a moto ride
     rec.from = "ride";             // ride.html's Keep riding sends it back here
     resumeBox.hidden = true;
     drawTrack();

@@ -18,6 +18,11 @@ export const TRANSIENT = [
   [/Timeout waiting for emulator to boot|emulator: ERROR|adb: device offline|device '[^']*' not found/i, "the Android simulator did not start", 60],
   [/Unable to boot (?:the )?Simulator|CoreSimulatorService connection (?:became invalid|interrupted)|simctl[^\n]*(?:timed out|failed to boot)/i, "the iPhone simulator did not start", 60],
   [/Error: Failed to download action|Unable to resolve action|Couldn't connect to server/i, "GitHub could not download a build tool", 60],
+  // A job GitHub never gave a machine to: it waits in the queue, then GitHub cancels it with no log and the annotation
+  // "The job was not acquired by Runner of type hosted even after multiple attempts" (2026-12-14, PR 1289's Signal test
+  // and Tough conditions: the iPhone jobs, "Due to capacity constraints, jobs targeting macOS arm64 runners may experience
+  // longer queue times"). The run below writes that line for each such job. A longer pause: Mac machines come back slowly.
+  [/The job was not acquired by Runner/i, "GitHub had no Mac (or Linux) machine free for a job", 600],
 ];
 // Tests seen to fail once on a cold simulator and pass on the next try (see memory: Android check "GPS keeps the ride's
 // fixes"). Re-run once only: if it fails twice it is treated as real.
@@ -61,6 +66,7 @@ export function decide(log, steps, attempt) {
   }
   if (t) {
     if (TEST_FAILED.test(log) && attempt >= 2) return { rerun: false, real: true, why: t.why, title: "Real failure: a test failed again after a re-run" };
+    if (attempt >= MAX_ATTEMPTS && /no Mac/.test(t.why)) return { rerun: false, real: false, why: `${t.why}, ${attempt} times`, title: `Not re-run: GitHub had no machine free ${attempt} times` };
     if (attempt >= MAX_ATTEMPTS) return { rerun: false, real: true, why: t.why, title: `Failed ${attempt} times: likely a real failure` };
     return { rerun: true, why: t.why, wait: t.wait * attempt, title: `Re-running: ${t.why}` };
   }
@@ -92,6 +98,8 @@ if (process.argv.includes("--test")) {
     ["✗ Dark mode | Adventure moto: readable | ✗ sport is null · APP CRASHED: Exception: The system died; earlier logs will point to the root cause", [], 1, true],
     ["✗ Dark mode | Adventure moto: readable | ✗ sport is null · APP CRASHED: Exception: The system died; earlier logs will point to the root cause", [], 2, false],
     ["", [{ name: "Install", conclusion: "failure" }], 1, false],
+    ["iphone\tSet up job\tThe job was not acquired by Runner of type hosted even after multiple attempts", [], 1, true],
+    ["iphone\tSet up job\tThe job was not acquired by Runner of type hosted even after multiple attempts", [], 2, false],
     ["j\tBuild\tRead timed out, retrying\n" + "j\tBuild\tcompiling\n".repeat(80) + "j\tBuild\te: Unresolved reference: foo", [], 1, false],
   ];
   let bad = 0;
@@ -145,6 +153,11 @@ if (process.argv.includes("--run")) {
     const steps = failed.flatMap((j) => (j.steps || []).filter((s) => s.conclusion && s.conclusion !== "success" && s.conclusion !== "skipped"));
     let log = "";
     try { log = execFileSync("gh", ["run", "view", String(RUN_ID), "-R", REPO, "--attempt", String(attempt), "--log-failed"], { maxBuffer: 256 << 20 }).toString(); } catch (e) { console.log("::warning::could not read the log: " + String(e.message).slice(0, 200)); }
+    // Jobs GitHub cancelled before any machine took them (no runner, no log): their annotation says why.
+    for (const j of jobs.filter((j) => j.conclusion === "cancelled" && !j.runner_name)) {
+      const notes = await api(`/check-runs/${j.id}/annotations`).catch(() => []);
+      for (const a of notes || []) if (/not acquired by Runner/i.test(a.message || "")) { log += `\n${j.name}\tSet up job\t${a.message}`; failed.push(j); }
+    }
     let d = decide(log, steps, attempt);
     // An app build sent to TestFlight or Google Play is never re-run by itself: its build number may already be taken.
     if (d.rerun && failed.some((j) => /testflight|play-build/i.test(j.name))) d = { rerun: false, real: false, why: d.why, title: `Not re-run (app release build): ${d.why}` };

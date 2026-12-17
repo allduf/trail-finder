@@ -472,6 +472,17 @@
   const DAY = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
   const dayName = (ymd, today) => (ymd === today ? "Today" : DAY[new Date(ymd + "T12:00:00Z").getUTCDay()]);
   const num = (v, unit) => (unit === "°C" ? Math.round(v) : unit === "mm" && v < 10 ? Math.round(v * 10) / 10 : Math.round(v));
+  // "-14 to -9 °C", in the units picked (units.js: °F, mph, in with imperial on). 2026-12-16: the phone check's imperial
+  // step failed on every pull request once the live models disagreed on a low ("Low: Fri (-14 to -9 °C)").
+  const range = (lo, hi, u) => {
+    const U = window.tfUnits, imp = !!(U && U.tempUnit && U.tempUnit() === "°F");
+    if (!imp) return `${num(lo, u)} to ${num(hi, u)} ${u}`;
+    if (u === "°C") return `${Math.round(U.temp(lo))} to ${Math.round(U.temp(hi))} ${U.tempUnit()}`;
+    const f = u === "km/h" ? U.speed : u === "cm" ? U.snow : u === "mm" ? U.rain : null;
+    if (!f) return `${num(lo, u)} to ${num(hi, u)} ${u}`;
+    const a = f(lo), b = f(hi);
+    return `${a.replace(/\s+\S+$/, "")} to ${b}`;
+  };
   // The days the models disagree on, one line per kind.
   function splitList(c, cls) {
     let h = "";
@@ -483,7 +494,7 @@
           const x = c.splits.filter((s) => s.key === key);
           if (!x.length) return "";
           const lo = Math.min(...x.map((s) => s.lo)), hi = Math.max(...x.map((s) => s.hi)), u = x[0].unit, w = x[0].what;
-          return `<li>${esc(`${w[0].toUpperCase() + w.slice(1)}: ${x.map((s) => dayName(s.date, c.today)).join(", ")} (${num(lo, u)} to ${num(hi, u)} ${u})`)}</li>`;
+          return `<li>${esc(`${w[0].toUpperCase() + w.slice(1)}: ${x.map((s) => dayName(s.date, c.today)).join(", ")} (${range(lo, hi, u)})`)}</li>`;
         }).join("") + "</ul>";
     }
     return h;
@@ -504,6 +515,7 @@
         + ` <span>Still an estimate.</span></p>`;
       return h + splitList(c, cls);
     }
+    if (c.pending) return `<p class="${cls}"><span>Weather from Open-Meteo's automatic model choice for now: checking it against other models. An estimate.</span></p>`;
     if (!c.models.length) return `<p class="${cls}"><span>Weather from Open-Meteo's automatic model choice, not checked against other models this time. An estimate.</span></p>`;
     let h = `<p class="${cls}"><span>Middle value of ${c.models.length} weather models checked against each other:</span> <span>${c.models.map(esc).join(", ")}</span><span>. Still an estimate.</span></p>`;
     return h + splitList(c, cls);

@@ -144,11 +144,20 @@
   }
   let flushing = false;
   async function flush() {
-    const q = queue();
-    if (flushing || !q.length || !navigator.onLine) return;
-    await acct.load();
-    if (!acct.client || !acct.user) return;
-    flushing = true;
+    if (flushing || !queue().length || !navigator.onLine) return;
+    flushing = true;   // before the wait: the timer and the account's ready event both got in, and posted it twice (M15)
+    try {
+      await acct.load();
+      if (!acct.client || !acct.user) return;
+      await flushNow();
+    } finally { flushing = false; }
+    if (current && document.getElementById("reports")) show(current);
+  }
+  // A report over a day old when it can go up is left out: it would show as today's (the server dates it) and a
+  // "Closed" from days ago would lead the trail's card as new (MTB bug hunt 2026-12-15, M14).
+  const QUEUE_MAX_MS = 24 * 3600e3;
+  async function flushNow() {
+    const q = queue().filter((x) => Date.now() - x.made < QUEUE_MAX_MS);
     const left = [];
     for (const { made, ...row } of q) {
       // Say how long ago it was, since the report goes up later than the ride.
@@ -159,8 +168,6 @@
       } catch { left.push({ made, ...row }); }
     }
     putQueue(left);
-    flushing = false;
-    if (current && document.getElementById("reports")) show(current);
   }
   window.addEventListener("online", flush);
   window.addEventListener("tf:account", flush);

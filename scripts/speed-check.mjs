@@ -241,7 +241,11 @@ async function laptop(site, sport, label, round) {
     const cdp = await ctx.newCDPSession(page);
     await cdp.send("Emulation.setCPUThrottlingRate", { rate: 2 });
     await firstOpen(page, site);
-    await page.waitForFunction((s) => (document.getElementById("sport") || {}).value === s, sport, { timeout: 15_000 });
+    // The app sets the sport before the page has finished loading, but Skiing opens its 3D map at once, and on this test
+    // computer (3D drawn in software, processor slowed 2x) its frames take 0.3-0.9 s back to back while the ground comes
+    // in: the test's own look at the Sport menu waited behind them over 15 s on slower runners (PRs 1350, 1351,
+    // 2026-12-15, "laptop Skiing: Timeout 15000ms" on one side only). The same 60 s as the 3D waits below.
+    await page.waitForFunction((s) => (document.getElementById("sport") || {}).value === s, sport, { timeout: 60_000 });
     await wait(5000);
     await page.keyboard.press("Escape").catch(() => {});
     const in3d = () => page.evaluate(() => !!(window.tf3dGl && window.tf3dGl() && window.tf3dGl().terrain));
@@ -410,7 +414,9 @@ async function photos(site) {
       const done = (e) => { if ((e.layer.options || {}).pane === "psNew") { m.off("layeradd", done); ok(performance.now() - t0); } };
       m.on("layeradd", done);
       setTimeout(() => ok(30000), 30000);
-      [...document.querySelectorAll("#layersMenu button")].find((b) => /Old vs new/.test(b.textContent)).click();
+      // In each sport page's Plan and tools since layout step 3 (tfPhotoSlider.open); in Layers on main before it.
+      if (window.tfPhotoSlider && window.tfPhotoSlider.open) window.tfPhotoSlider.open();
+      else [...document.querySelectorAll("#layersMenu button")].find((b) => /Old vs new/.test(b.textContent)).click();
     })));
   } finally { await ctx.close(); }
 }

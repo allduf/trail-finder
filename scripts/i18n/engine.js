@@ -91,7 +91,14 @@
     }
   });
   mo.observe(document.documentElement, { childList: true, subtree: true, characterData: true, attributes: true, attributeFilter: ATTRS });
-  document.addEventListener("DOMContentLoaded", function () { walk(document.body); });
+  // The browser tab's title the page starts with (pre-launch check 2026-12-11: My rides kept an English tab title in
+  // French): the page's own name before " · Trail Finder" takes its French. A title a script sets later is a new text
+  // in the page, which the watcher above already reads.
+  function doTitle() {
+    var t = document.title, i = t.indexOf(" \u00b7 "), head = i < 0 ? t : t.slice(0, i), f = head ? tr(head) : null;
+    if (f != null && f !== head) document.title = f + (i < 0 ? "" : t.slice(i));
+  }
+  document.addEventListener("DOMContentLoaded", function () { walk(document.body); doTitle(); });
   window.tfLang.t = function (s) { var f = tr(String(s)); return f == null ? s : f; };
   // Alerts and confirm boxes the scripts open.
   ["alert", "confirm", "prompt"].forEach(function (k) {

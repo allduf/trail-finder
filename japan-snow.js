@@ -11,6 +11,23 @@
 // time. An empty or odd file throws, so the saved copy stays (never "none" from a file that said nothing); a town the
 // file doesn't name has no entry (the card says "not in JMA's file", never "none"). Outside the page's guard so
 // scripts/jan-test.mjs can check it.
+// Is the point (x = lon, y = lat) inside a GeoJSON Polygon or MultiPolygon (holes left out)? JMA's town outlines,
+// camper stop cards (tfJpAlerts.town). Outside the page's guard so scripts/jan-test.mjs can check it.
+// JMA's newest AMeDAS time (latest_time.txt, every 10 min) -> the map file that has snow depth, and its time. Snow is only in
+// the on-the-hour file (2026-12-16: 05:00 had 336 stations with snow, 05:10 none), so the layer was empty 50 minutes of
+// every hour (Japan report E1). Named in Japan time: 2026-11-02T03:00:00+09:00 -> 20261102030000. Outside the page's
+// guard so scripts/jan-test.mjs can check it.
+window.tfJpSnowFile = (latest) => {
+  const d = new Date(String(latest || "").trim()), p = (n) => String(n).padStart(2, "0");
+  if (isNaN(d)) return null;
+  const hr = Math.floor(d.getTime() / 3600e3) * 3600e3, j = new Date(hr + 9 * 3600e3);
+  return { name: `${j.getUTCFullYear()}${p(j.getUTCMonth() + 1)}${p(j.getUTCDate())}${p(j.getUTCHours())}0000`, at: new Date(hr).toISOString() };
+};
+window.tfJpInShape = (g, x, y) => {
+  const inRing = (ring, cx, cy) => { let c = false; for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) { const [xi, yi] = ring[i], [xj, yj] = ring[j]; if ((yi > cy) !== (yj > cy) && cx < ((xj - xi) * (cy - yi)) / (yj - yi) + xi) c = !c; } return c; };
+  const polys = !g ? [] : g.type === "Polygon" ? [g.coordinates] : g.type === "MultiPolygon" ? g.coordinates : [];
+  return polys.some((pl) => inRing(pl[0], x, y) && !pl.slice(1).some((h) => inRing(h, x, y)));
+};
 window.tfJmaParse = (list) => {
   if (!Array.isArray(list) || !list.length) throw new Error("empty");
   // Oldest report first, so a newer report's word on a code (lifted 解除 included) is the one that stays.
@@ -81,12 +98,11 @@ window.tfJmaParse = (list) => {
       stations ? Promise.resolve(stations) : fetch(JMA + "const/amedastable.json").then((r) => r.json()),
       fetch(JMA + "data/latest_time.txt", { cache: "no-cache" }).then((r) => r.text()),
     ]).then(([st, t]) => {
-      stations = st; obsTime = t.trim();
-      const d = new Date(obsTime), p = (n) => String(n).padStart(2, "0");
-      // The map file is named in Japan time: 2026-11-02T03:10:00+09:00 -> 20261102031000
-      const j = new Date(d.getTime() + 9 * 3600e3);
-      const name = `${j.getUTCFullYear()}${p(j.getUTCMonth() + 1)}${p(j.getUTCDate())}${p(j.getUTCHours())}${p(j.getUTCMinutes())}00`;
-      return fetch(`${JMA}data/map/${name}.json`, { cache: "no-cache" }).then((r) => r.json());
+      stations = st;
+      const f = window.tfJpSnowFile(t);
+      if (!f) throw new Error("no time");
+      obsTime = f.at;
+      return fetch(`${JMA}data/map/${f.name}.json`, { cache: "no-cache" }).then((r) => r.json());
     }).then((o) => { obs = o; obsAt = Date.now(); }).catch(() => {}).finally(() => { loading = null; });
     return loading;
   };
@@ -98,7 +114,7 @@ window.tfJmaParse = (list) => {
   function draw() {
     layer.clearLayers();
     if (!stations || !obs) return;
-    const b = map.getBounds().pad(0.2), z = map.getZoom();
+    const b = window.tfSeen ? window.tfSeen(0.2) : map.getBounds().pad(0.2), z = map.getZoom();   // the ground a tilted 3D map shows too (Japan report N4)
     for (const [id, o] of Object.entries(obs)) {
       const cm = val(o, "snow"), s = stations[id];
       if (cm == null || !s) continue;
@@ -137,7 +153,7 @@ dialog.jps-dlg a { color: var(--accent); font-weight: 600; }`;
     selected = id; draw();
     const row = (k, n) => { const v = val(o, k); return v == null ? "" : `<dt>${n}</dt><dd>${v} cm</dd>`; };
     const temp = val(o, "temp");
-    const at = new Date(obsTime).toLocaleString([], { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" });
+    const at = new Date(obsTime).toLocaleString(window.tfLang && window.tfLang.lang === "fr" ? "fr-CA" : "en-CA", { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" });
     dlg.innerHTML = `<button type="button" class="jps-x" aria-label="Close">✕</button>
       <h2>❄ ${esc(s.enName)}</h2>
       <div class="jps-small"><span lang="ja">${esc(s.kjName)}</span> · weather station at ${esc(s.alt)} m</div>
@@ -224,7 +240,69 @@ dialog.jps-dlg a { color: var(--accent); font-weight: 600; }`;
   };
   // Times in the phone's own time (in Japan, Japan time).
   const when = (t) => new Date(t).toLocaleString(window.tfLang && window.tfLang.lang === "fr" ? "fr-CA" : "en-CA", { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
+  // ---------- The JMA town of any point in Japan (camper stops, alex's camper van trip 2026-12-10) ----------
+  // B7 of the Japan report: warnings for the places on the drive, not only the ski towns. data/jma-towns.json (built
+  // by scripts/jma-towns.mjs from JMA's own lists) gives each town's office and box; where boxes overlap, JMA's own
+  // outline of each town (common/const/geojson/class20s/<code>.json, open to other sites) settles it. Answers are kept
+  // on the device, so a stop's town is known with no signal after the first look.
+  let townIdx = null, townAsk = null;
+  const townList = () => townIdx ? Promise.resolve(townIdx) : townAsk || (townAsk = fetch(new URL("data/jma-towns.json", location.href).href).then((r) => r.json()).then((d) => (townIdx = d && d.towns) || {}).catch(() => { townAsk = null; return {}; }));
+  const inShape = window.tfJpInShape;
+  const shapes = {}, townOf = saved("tf:jpTownAt") || {};
+  const townAt = (lat, lon) => {
+    const key = lat.toFixed(3) + "," + lon.toFixed(3);
+    if (townOf[key] && townIdx && townIdx[townOf[key]]) return Promise.resolve([townOf[key]]);
+    return townList().then((idx) => {
+      const c = Object.keys(idx).filter((k) => { const t = idx[k]; return lat >= t[2] && lat <= t[4] && lon >= t[3] && lon <= t[5]; });
+      if (!c.length) return [];
+      const done = (code) => { townOf[key] = code; const ks = Object.keys(townOf); if (ks.length > 400) delete townOf[ks[0]]; keep("tf:jpTownAt", townOf); return [code]; };
+      if (c.length === 1) return done(c[0]);
+      return Promise.all(c.map((k) => shapes[k] || (shapes[k] = fetch(`https://www.jma.go.jp/bosai/common/const/geojson/class20s/${k}.json`).then((r) => r.json()).catch(() => { delete shapes[k]; return null; }))))
+        .then((gs) => {
+          const hit = c.find((k, i) => gs[i] && (gs[i].features || []).some((f) => inShape(f.geometry, lon, lat)));
+          if (hit) return done(hit);
+          // No outline to ask (no signal): every town it may be in (never a guess shown as its town), not kept, so the
+          // next look with signal settles it.
+          return c;
+        });
+    });
+  };
+  // One town's warnings line, as JMA gives them, with the report time and source.
+  const townRow = (code) => {
+    const f = townIdx && townIdx[code] && townIdx[code][0], o = f && alerts[f];
+    if (!o) return `<span>${tried[f] && !asking[f] ? "couldn't be read (no connection, or JMA didn't answer)" : "loading…"}</span>`;
+    if (!Array.isArray(o.towns[code])) return "<span>not in JMA's file</span>";
+    const codes = o.towns[code], named = codes.filter((c) => KIND[c]).map((c) => `<b>${esc(KIND[c][0])}</b> <span lang="ja">(${KIND[c][1]})</span>`), other = codes.filter((c) => !KIND[c]);
+    return named.length || other.length ? named.join(", ") + (other.length ? `${named.length ? ", " : ""}<span>JMA codes</span> ${esc(other.join(", "))}` : "") : "<span>no JMA warning or advisory listed</span>";
+  };
+  const volcHtml = (vs) => vs.map((v) => { const n = +v.code - 10; return `<div class="av-warn"><b>${esc(v.en)} (${esc(v.ja)})</b>: <b>${n >= 1 && n <= 5 ? `<span>volcanic alert level</span> ${n}` : "<span>volcanic information</span>"}</b> <span lang="ja">${esc(v.name)}</span>${n >= 1 && n <= 5 ? `<br><span>JMA's words for this level:</span> “${esc(VLEVEL[n])}”` : ""}<br><span>Japan Meteorological Agency</span> ${Date.parse(v.since) > 0 ? ` (<span>since</span> ${esc(when(v.since))})` : ""}.${volc && Date.now() - volc.at > 24 * 3600e3 ? ` <span>Saved copy from</span> ${esc(when(volc.at))}.` : ""} <a href="https://www.data.jma.go.jp/vois/data/tokyo/STOCK/activity_info/map_0.html" target="_blank" rel="noopener">JMA volcano page</a></div>`; }).join("");
+  // Volcano levels only, for hut and tour cards (Japan report E4, 2026-12-16: Tokachidake's Level 2 showed on the spot and
+  // avalanche cards but not on the huts and tours beside the crater). Same 15 km as the avalanche cards.
+  const volcNear = (lat, lon) => { if (lat == null || !(lat > 24 && lat < 46.5 && lon > 122 && lon < 146.5)) return ""; getVolc(); const vs = ((volc && volc.items) || []).filter((v) => km(lat, lon, v.lat, v.lon) <= NEAR_KM); return vs.length ? volcHtml(vs) : ""; };
   window.tfJpAlerts = {
+    volcano: volcNear,
+    // A camper stop's town: JMA's warnings and advisories there (heavy snow, blizzard, storm, icing...), with the time
+    // of JMA's report and a link. Facts as JMA gives them: no driving advice. into = the card's element to fill; it is
+    // filled again when JMA's answer comes in (only while it is still on the page).
+    town: (lat, lon, into) => {
+      if (!into || lat == null || !(lat > 24 && lat < 46.5 && lon > 122 && lon < 146.5)) return;
+      const H = `<h3 style="margin:12px 0 4px;font-size:.9rem">Weather warnings and advisories (JMA)</h3>`;
+      into.innerHTML = H + "<p><span>loading…</span></p>";
+      const fill = (codes) => {
+        if (!into.isConnected) return;
+        const ts = codes.filter((c) => townIdx && townIdx[c]);
+        if (!ts.length) { into.innerHTML = ""; return; }
+        const os = ts.map((c) => alerts[townIdx[c][0]]).filter(Boolean), at = os.length ? Math.min(...os.map((x) => x.at)) : 0;
+        const rep = os.map((x) => x.report).filter(Boolean).sort().pop(), old = at && Date.now() - at > 3 * 3600e3;
+        into.innerHTML = H + (ts.length > 1 ? "<p><span>Which town this is couldn't be checked (no connection): the towns it may be in.</span></p>" : "")
+          + ts.map((c) => `<p><b>${esc(townIdx[c][1])}</b>: ${townRow(c)}</p>`).join("")
+          + `<p class="cv-small">${rep ? `<span>JMA's latest report</span> ${esc(when(rep))} (<span>read</span> ${esc(when(at))}). ` : ""}${old ? "<span>Newer ones may be out.</span> " : ""}<span>For the whole town, as the Japan Meteorological Agency gives them.</span> <a href="https://www.jma.go.jp/bosai/warning/" target="_blank" rel="noopener">jma.go.jp</a></p>`;
+      };
+      townAt(lat, lon).then((codes) => {
+        fill(codes);
+        [...new Set(codes.filter((c) => townIdx && townIdx[c]).map((c) => townIdx[c][0]))].forEach((o) => getOffice(o).then(() => fill(codes)));
+      }).catch(() => { if (into.isConnected) into.innerHTML = ""; });
+    },
     // The cards' part for a spot: JMA's advisories in each ski town within 15 km, and any volcano above Level 1 within
     // 15 km. Empty away from those towns and volcanoes. Asks JMA in the background when the saved answer is old.
     html: (lat, lon) => {
@@ -233,7 +311,7 @@ dialog.jps-dlg a { color: var(--accent); font-weight: 600; }`;
       [...new Set(near.map((t) => t[1]))].forEach(getOffice); getVolc();
       const vs = ((volc && volc.items) || []).filter((v) => km(lat, lon, v.lat, v.lon) <= NEAR_KM);
       let html = "";
-      if (vs.length) html += vs.map((v) => { const n = +v.code - 10; return `<div class="av-warn"><b>${esc(v.en)} (${esc(v.ja)})</b>: <b>${n >= 1 && n <= 5 ? `<span>volcanic alert level</span> ${n}` : "<span>volcanic information</span>"}</b> <span lang="ja">${esc(v.name)}</span>${n >= 1 && n <= 5 ? `<br><span>JMA's words for this level:</span> “${esc(VLEVEL[n])}”` : ""}<br><span>Japan Meteorological Agency</span> ${Date.parse(v.since) > 0 ? ` (<span>since</span> ${esc(when(v.since))})` : ""}.${volc && Date.now() - volc.at > 24 * 3600e3 ? ` <span>Saved copy from</span> ${esc(when(volc.at))}.` : ""} <a href="https://www.data.jma.go.jp/vois/data/tokyo/STOCK/activity_info/map_0.html" target="_blank" rel="noopener">JMA volcano page</a></div>`; }).join("");
+      if (vs.length) html += volcHtml(vs);
       if (near.length) {
         const rows = near.map((t) => {
           const o = alerts[t[1]];
@@ -255,6 +333,7 @@ dialog.jps-dlg a { color: var(--accent); font-weight: 600; }`;
   window.dispatchEvent(new CustomEvent("tf:jp-alerts"));
 
   map.on("moveend zoomend", sync);
+  window.addEventListener("tf:seen", sync);   // the 3D map moved by itself (a tilt, a flight): stations on the far ground (map3d.js)
   new MutationObserver(sync).observe(document.body, { attributes: true, attributeFilter: ["class"] });
   setInterval(() => { if (map.hasLayer(layer)) load().then(draw); }, 10 * 60e3);
   sync();

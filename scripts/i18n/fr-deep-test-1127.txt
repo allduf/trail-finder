@@ -11,7 +11,7 @@ Import tours (GPX, FIT, TCX) ||| Importer des sorties de ski (GPX, FIT, TCX)
 ← My tours ||| ← Mes sorties de ski
 Delete tour ||| Supprimer la sortie de ski
 Save to My tours ||| Enregistrer dans Mes sorties de ski
-Tour saved. Press Start for the next one. ||| Sortie de ski enregistrée. Appuyez sur Démarrer pour la suivante.
+Tour saved. Press Start for the next one. ||| Sortie de ski enregistrée. Touchez Commencer pour la prochaine.
 Tour discarded. Press Start when you're ready. ||| Sortie de ski supprimée. Appuyez sur Démarrer quand vous êtes prêt.
 Record hike ||| Enregistrer une rando
 Import hikes (GPX, FIT, TCX) ||| Importer des randos (GPX, FIT, TCX)

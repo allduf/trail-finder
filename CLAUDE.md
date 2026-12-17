@@ -79,6 +79,10 @@ Each is spelled out in its own section below.
 - When you find trail facts from another source (resort or club maps, official data, trail reports, local
   sources), add them to that trail: grade, name, direction, description, anything useful. Hand-edited facts go
   in `data/trail-info.json` (short summaries in our own words, each linked to its source).
+- Every description written from those sources (trail-info, slackcountry, ski areas, heli, ADV routes, huts, webcams,
+  hike-in fishing spots) has its Canadian French in `data/fr/` (alex 2026-12-15), loaded only in French with its data
+  file (`window.tfFrDesc` in `i18n.js`), never in `i18n-fr.js`. `node scripts/fr-desc.mjs` (phone test) fails on one
+  with no French; `todo` and `add` write them.
 
 ## Each sport has its own features
 - Every sport mode gets features and wording made for that sport. Nothing MTB-only shows in skiing, hunting,

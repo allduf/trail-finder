@@ -21,7 +21,7 @@
 // but what climbs here climbs there.
 //
 // Run: node scripts/soak-test.mjs   (needs the playwright package and its Chromium)
-// Optional: MINUTES (30), WARM (5), TARGET_S (2), SLOW_S (10, 3D waits on this computer), MAX_MB (3000), HEAP_MB (512), GROW_MB (250), HEAP_GROW_MB (60), GROW_PCT (25),
+// Optional: MINUTES (30), WARM (5), TARGET_S (2), SLOW_S (15, 3D waits on this computer), MAX_MB (3000), HEAP_MB (512), GROW_MB (250), HEAP_GROW_MB (60), GROW_PCT (25),
 //           OUT (soak-test-out), CHROMIUM (a Chromium to use).
 
 import { createServer } from "node:http";
@@ -278,8 +278,11 @@ if (after.length >= 6) {
 // their 3D ground. alex 2026-11-30: nothing takes more than 2 s (was 10 s since 2026-11-13), the slow one in ten too,
 // so it fails when any wait's "slow" (1 in 10) is over TARGET_S (2) seconds. The 3D waits are the exception on this
 // computer: it draws 3D with no graphics chip (see below), so they are shown against the 2 s target but fail only over
-// SLOW_S (10) seconds here; a phone's real 3D times are the usage page's Speed rows, held to the same 2 s target.
-const TARGET_S = num("TARGET_S", 2), SLOW_S = num("SLOW_S", 10);
+// SLOW_S (15) seconds here; a phone's real 3D times are the usage page's Speed rows, held to the same 2 s target.
+// 15 s since alex 2026-12-15 ("Measure it on real phones"): at 10 s this test failed about every second night on sport
+// switches of 10.2-11.5 s that only this computer has; real devices now send their own switch times (usage.js
+// "switch" and "switch3d", the usage page's "Sport switch" rows).
+const TARGET_S = num("TARGET_S", 2), SLOW_S = num("SLOW_S", 15);
 const app = await Promise.resolve(appSpeed);
 const q = (a, p) => { const b = a.filter((x) => x != null).sort((x, y) => x - y); return b.length ? b[Math.min(b.length - 1, Math.floor(p * b.length))] : null; };
 // The first 3D open of each sport is reported but not held to the limit: this computer draws 3D with no graphics chip,

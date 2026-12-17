@@ -75,7 +75,9 @@ final class NativePins implements NativeLayer {
             PropertyFactory.iconRotationAlignment(Property.ICON_ROTATION_ALIGNMENT_VIEWPORT),
             PropertyFactory.symbolSortKey(get("r")),
             // The name only from zoom 13, where it shows (a see-through name still took room and pushed other pins out).
-            PropertyFactory.textField(step(zoom(), literal(""), stop(13, get("n")))),
+            // tl: the words under the pin when not its name; "" when its picture already holds the name (a Japan resort
+            // chip, a slackcountry chip): drawn twice from zoom 13 before (Japan report N2, 2026-12-16).
+            PropertyFactory.textField(step(zoom(), literal(""), stop(13, coalesce(get("tl"), get("n"))))),
             PropertyFactory.textFont(new String[] { "Noto Sans Bold" }),
             PropertyFactory.textSize(12f),
             PropertyFactory.textOptional(true),   // a name that doesn't fit is left out, the pin stays

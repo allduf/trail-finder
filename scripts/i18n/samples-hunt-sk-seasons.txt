@@ -1,0 +1,7 @@
+# Saskatchewan season lines (scripts/hunting-sk.mjs rows, rules.d/hunt-sk-seasons.js)
+Licence by draw: one moose, either-sex; archery, muzzleloader, crossbow, shotgun and rifle, Oct 1 - Oct 14, Nov 1 - Nov 14 ||| Permis par tirage : un orignal, mâle ou femelle; arc, arme à chargement par la bouche, arbalète, fusil de chasse et carabine, 1er oct. au 14 oct., 1er nov. au 14 nov.
+Rifle: one buck, Nov 20 - Nov 30 ||| Carabine : un mâle, 20 nov. au 30 nov.
+daily limit 8, Sept 15 - Dec 31 ||| limite quotidienne de 8, 15 sept. au 31 déc.
+one wolf, Oct 15 - Mar 15 ||| un loup, 15 oct. au 15 mars
+no game bird seasons in the Prince Albert zone, Closed ||| aucune saison de gibier à plumes dans la zone de Prince Albert, fermé
+All weapons: one bull; only north of Highway 3, Sept 15 - Sept 30 ||| Toutes les armes : un mâle; seulement au nord de la route 3, 15 sept. au 30 sept.

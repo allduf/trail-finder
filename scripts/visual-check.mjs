@@ -125,9 +125,22 @@ async function open(site, device) {
   };
   await page.goto(site + "index.html", { waitUntil: "domcontentloaded", timeout: 60_000 });
   await page.waitForSelector("#sportMapBtn", { timeout: 30_000 });
-  // The one-time terms sheet and the first-open welcome, closed like a rider would.
-  if (await page.locator("dialog.tf-terms [data-terms=ok]").click({ timeout: 6000 }).then(() => true, () => false))
-    await page.waitForSelector("dialog.welc[open]", { timeout: 4000 }).catch(() => {});
+  // The one-time terms sheet and the first-open welcome, closed like a rider would. Waited for by what the app itself
+  // says is still to come (tfTerms.pending, tfWelcome.pending), not by a fixed time: on a busy test machine the terms
+  // sheet or the welcome opened after the old 6 s and 4 s waits, stayed on top, and every tap of that sport then timed
+  // out ("doesn't open with this change: locator.click: Timeout", pull requests 1262 and 1292, on changes that could
+  // not cause it; pre-launch check C6).
+  const t0 = Date.now();
+  for (let calm = 0; Date.now() - t0 < 45_000 && calm < 4; ) {
+    const st = await page.evaluate(() => ({
+      terms: !!document.querySelector("dialog.tf-terms[open]"), welc: !!document.querySelector("dialog.welc[open]"),
+      coming: !!((window.tfTerms && window.tfTerms.pending) || (window.tfWelcome && window.tfWelcome.pending)),
+    })).catch(() => ({ coming: true }));
+    if (st.terms) await page.locator("dialog.tf-terms [data-terms=ok]").click({ timeout: 3000 }).catch(() => {});
+    else if (st.welc) await page.keyboard.press("Escape").catch(() => {});
+    calm = st.terms || st.welc || st.coming ? 0 : calm + 1;
+    await wait(250);
+  }
   await page.keyboard.press("Escape").catch(() => {});
   return { ctx, page };
 }
@@ -178,7 +191,11 @@ async function takeAll(site, sport, device) {
       await p.page.settle(k === "map" ? 1000 : 500, 8000);
       shots[k] = await steadyShot(p.page);
       if (process.env.KEEP) await writeFile(join(OUT, `raw-${site === HEAD_URL ? "after" : "before"}-${sport}-${device}-${k}.png`), shots[k].png);
-    } catch (e) { shots[k] = { err: msg(e) }; }
+    } catch (e) {
+      // What sat on top when a tap timed out, so a report says why (a sheet left open, not "Timeout" alone).
+      const top = await p.page.evaluate(() => { const d = document.querySelector("dialog[open]"); return d ? (d.className || d.id || "a sheet").split(" ")[0] : ""; }).catch(() => "");
+      shots[k] = { err: msg(e) + (top ? ` (still open on top: ${top})` : "") };
+    }
   }
   await p.ctx.close().catch(() => {});
   return shots;

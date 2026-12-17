@@ -4,7 +4,7 @@
 // a slot canyon or a sagging cornice is not a glacier's crevasse.
 // Run: node scripts/crevasse-reports-test.mjs (phone-test.yml).
 import { readFileSync } from "node:fs";
-import { mentionsCrevasse, crevasseQuote, windowStart, mcrFeatures } from "./crevasse-reports.mjs";
+import { mentionsCrevasse, crevasseQuote, windowStart, mcrFeatures, dedupe } from "./crevasse-reports.mjs";
 const yes = [
   "Slots still open, check your bridges!",   // Calpow(der), 2025-10-30, north of Mount Cayley: the one alex's spot needed
   "Crevasses well bridged and easy to avoid seracs skiing up to Balfour High Col.",
@@ -12,6 +12,9 @@ const yes = [
   "Also worth mentioning there were only a couple open crevasses around Rhondda and didn't come across any hidden crevasses.",
   "80cm of snow on the glacier is just enough to totally hide crevasses with week bridges.",
   "Our main concerns were early-season hazards, newly covered glacier crevasses, and steeper, unsupported alpine terrain.",
+  // A "none" about something else leaves the crevasse band reported (2026-12-16 hunt review).
+  "No sags yet, but the upper crevasse band is wide open and impassable.",
+  "Did not see any slots lower down; fell to the waist in the crevasse band at 2600 m.",
 ];
 const no = [
   "Swiss glacier is basically planar with no sags.",
@@ -26,8 +29,19 @@ const no = [
   "Exited through the slot canyon couloir feature.",
   "The road past the bridge is passable, though it definitely has the potential to eat your car.",
   "Il y a de petits ponts de neige qui permettent le retour vers le chemin des mines.",
+  // 2026-12-16 hunt H3: shown as crevasse reports on the map, though they say there were none.
+  "Didn’t find any crevasses as we wandered around a bit in the lower crevasse band.",
+  "Hector today, no signs of instability that we noted and good coverage with minimal sags on the glacier.",
 ];
 const bad = [];
+// A "none" in one sentence of a kept quote never takes out the crevasse band reported in the other (re-checked by sentence).
+if (!"No sags on the lower glacier. Open holes in the upper crevasse band.".split(/(?<=[.!?])\s+/).some(mentionsCrevasse)) bad.push("a quote's second sentence lost its crevasse band");
+// 2026-12-16 hunt M1: the same report on October 12 and 13 at one spot made two pins: kept once, the newest.
+{
+  const r = (id, date, quote) => ({ id, src: "min", lat: 50.6232, lon: -116.07071, date, quote });
+  const d = dedupe([r("a", "2026-10-12", "Snow bridges from last season."), r("b", "2026-10-13", "Snow bridges from last season."), r("c", "2026-10-13", "Other words.")]);
+  if (d.length !== 2 || d.find((x) => x.quote === "Snow bridges from last season.").id !== "b") bad.push(`twins: ${JSON.stringify(d.map((x) => x.id))}`);
+}
 for (const s of yes) if (!mentionsCrevasse(s)) bad.push(`not counted: "${s}"`);
 for (const s of no) if (mentionsCrevasse(s)) bad.push(`counted but shouldn't be: "${s}"`);
 const q = crevasseQuote(["Great day.\\nSlots still open, check your bridges!", "Swiss glacier is basically planar with no sags."]);

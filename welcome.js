@@ -28,9 +28,9 @@
   // anyone who used it before keeps their last sport (tf:sport). It's the default only; nothing is saved here, so
   // What's new and the other "used before" checks still see a new device. Readers use window.tfFirstSport || "mtb"
   // (winter.js, index.html, map3d.js). A shared link (#route=, #trail=, #pin=, #live=) opens its own sport instead, so
-  // it gets no season default. window.tfSeasonDate (a date string) pins the day for the phone test.
+  // it gets no season default, and a sport link (#sport=, index.html) opens its own sport. window.tfSeasonDate (a date string) pins the day for the phone test.
   const seasonSport = (d) => { const md = (d.getMonth() + 1) * 100 + d.getDate(); return md >= 1115 || md <= 430 ? "ski" : "mtb"; };
-  if (pending && !/^#\w+=/.test(location.hash)) { const d = window.tfSeasonDate ? new Date(window.tfSeasonDate + "T12:00") : new Date(); window.tfFirstSport = isNaN(d) ? "mtb" : seasonSport(d); }
+  if (pending && !window.tfSportLink && !/^#\w+=/.test(location.hash)) { const d = window.tfSeasonDate ? new Date(window.tfSeasonDate + "T12:00") : new Date(); window.tfFirstSport = isNaN(d) ? "mtb" : seasonSport(d); }
 
   const SPORTS = [
     ["mtb", "🚵", "Mountain biking", "Trails new to you, and where the dirt is likely best today"],

@@ -1,5 +1,5 @@
 {
- "note": "Live webcams shown in Skiing (webcams.js). Hand-edited. Feeds are never copied: 'embed' is the owner's own embeddable player (iframe), 'img' is the owner's live picture shown from their server (with a YouTube or Brownrice 'embed', 'img' is the still picture shown when the video can't play), 'feed' finds the newest picture when a cam's picture gets a new name each time (pmsc:<cam>, viu:<station> or bigwhite:<cam>, see webcams.js; 'img' is then the fallback), and 'page' is the owner's webcam page. Spots are the camera's real location, from OpenStreetMap lift stations, lodges and peaks; 'approximate spot' in where means the page doesn't say exactly where the camera is. kind: resort, backcountry (huts, lodges, remote park cameras) or road (provincial highway cameras: DriveBC, 511 Yukon, NB, NS, Ontario, Québec 511 and NL; the eastern ones near ski hills come from scripts/build-east-road-cams.mjs).",
+ "note": "Live webcams shown in Skiing (webcams.js). Hand-edited. Feeds are never copied: 'embed' is the owner's own embeddable player (iframe), 'img' is the owner's live picture shown from their server (with a YouTube or Brownrice 'embed', 'img' is the still picture shown when the video can't play), 'feed' finds the newest picture when a cam's picture gets a new name each time (pmsc:<cam>, viu:<station> or bigwhite:<cam>, see webcams.js; 'img' is then the fallback), and 'page' is the owner's webcam page. Spots are the camera's real location, from OpenStreetMap lift stations, lodges and peaks; 'approximate spot' in where means the page doesn't say exactly where the camera is. kind: resort, backcountry (huts, lodges, remote park cameras) or road (provincial highway cameras: DriveBC, 511 Yukon, NB, NS, Ontario, Québec 511 and NL; the eastern ones near ski hills come from scripts/build-east-road-cams.mjs). An owner with linkOnly true allows a link to its page only, never its pictures: its cams have no img, embed or feed (scripts/webcam-link-only-check.mjs).",
  "owners": {
   "wb": {
    "name": "Whistler Blackcomb",
@@ -159,7 +159,8 @@
   "wentworth": {
    "name": "Ski Wentworth",
    "page": "https://www.novascotiawebcams.com/webcams/ski-wentworth",
-   "credit": "Ski Wentworth, streamed by Nova Scotia Webcams"
+   "credit": "Ski Wentworth, streamed by Nova Scotia Webcams",
+   "linkOnly": true
   },
   "marble": {
    "name": "Marble Mountain Resort",
@@ -2035,7 +2036,7 @@
    "resort": "Ski Wentworth",
    "kind": "resort",
    "name": "Ski Wentworth webcams",
-   "view": "The resort's live cameras (on its own page)",
+   "view": "The resort's live cameras",
    "lat": 45.632,
    "lon": -63.555,
    "where": "Resort base, approximate spot"
@@ -2046,7 +2047,7 @@
    "resort": "Marble Mountain",
    "kind": "resort",
    "name": "Marble Mountain webcams",
-   "view": "The resort's live cameras (on its own page)",
+   "view": "The resort's live cameras",
    "lat": 48.9677,
    "lon": -57.8266,
    "where": "Resort base, approximate spot"

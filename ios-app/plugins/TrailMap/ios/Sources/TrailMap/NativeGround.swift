@@ -181,7 +181,7 @@ final class GroundTiles: NSObject, MLNNetworkConfigurationDelegate {
 
     private override init() {
         let c = (MLNNetworkConfiguration.sharedManager.sessionConfiguration.copy() as? URLSessionConfiguration) ?? .default
-        c.protocolClasses = [GroundTileProtocol.self] + (c.protocolClasses ?? [])
+        c.protocolClasses = [GroundTileProtocol.self, PhotoKeepProtocol.self] + (c.protocolClasses ?? [])   // PhotoKeep.swift: our photos kept a week
         urlSession = URLSession(configuration: c)
         super.init()
     }

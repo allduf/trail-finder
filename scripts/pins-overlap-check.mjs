@@ -24,7 +24,7 @@ export async function pinOverlapProblems(args) {
     // (pin-spread.js's list of pin kinds; the same here for a page without it)
     const L = window.L, map = window.tfLeaflet, SEL = window.tfPinSel || ".tf-pin, .sp-pin, .sk-pin, .sk-hutpin, .wc-pin, .rp-pin, .mt-pin, .hc-pin, .sa-pin, .lv-pin";
     if (!L || !map) return [];
-    const vw = innerWidth, vh = innerHeight, boxes = [];
+    const vw = innerWidth, vh = innerHeight, boxes = [], odd = [];
     const on = (r) => r.right > 0 && r.left < vw && r.bottom > 0 && r.top < vh;
     const shown = (el) => { for (let e = el; e && e.nodeType === 1; e = e.parentElement) { const s = getComputedStyle(e); if (s.display === "none" || s.visibility === "hidden") return false; } return true; };
     const faded = (el) => { for (let e = el; e && e.nodeType === 1; e = e.parentElement) if (+getComputedStyle(e).opacity < 0.98) return true; return false; };
@@ -44,6 +44,15 @@ export async function pinOverlapProblems(args) {
           boxes.push({ n: name(null, l), r: { left: box.left + p.x - s / 2, right: box.left + p.x + s / 2, top: box.top + p.y - s / 2, bottom: box.top + p.y + s / 2 }, fade: false });
         } else if (l instanceof L.Marker && l._icon && !o.tfYou && !o.draggable) {
           const el = l._icon.matches(SEL) ? l._icon : l._icon.querySelector(SEL);
+          // A tappable marker drawn as a pin or badge of its own, not the app's pin: never spread, no dark ring, often under
+          // 28 px, and this check couldn't see it (MTB bug hunt 2026-12-15, M7: closures, bike parks, trailheads, parking,
+          // gates, wildfires and rider-added trails). Its look goes through tfPin, or its class into PIN (pin-spread.js).
+          // Not pins: the searched place's own marker, names on the map (Japan's resorts, slackcountry), a route's numbered stops.
+          if (!el && !l._icon.querySelector(".ps-pin, .jr-pin, .sc-pin") && !/\b(ps-pin|jr-pin|sc-pin|go-pin)\b/.test(l._icon.className)) {
+            const own = [l._icon, l._icon.firstElementChild].filter(Boolean).map((e) => String(e.className && e.className.baseVal != null ? e.className.baseVal : e.className)).join(" ");
+            if (/(^|[\s-])(pin|badge)(\s|$)/.test(own) && shown(l._icon) && on(l._icon.getBoundingClientRect())) odd.push(`"${name(l._icon, l)}" is a map pin that isn't the app's pin (${(own.match(/\S*-(pin|badge)\b/) || [own.trim()])[0]})`);
+            return;
+          }
           if (!el || l._icon.querySelector(".ps-pin") || !shown(el)) return;
           boxes.push({ n: name(el, l), r: el.getBoundingClientRect(), fade: faded(el) });
         }
@@ -75,7 +84,7 @@ export async function pinOverlapProblems(args) {
       const small = Math.min((a.right - a.left) * (a.bottom - a.top), (b.right - b.left) * (b.bottom - b.top));
       if (x * y > share * small) out.push(`"${seen[i].n}" and "${seen[j].n}" sit on top of each other`);
     }
-    return [...new Set(out)].slice(0, 4);
+    return [...new Set(odd.concat(out))].slice(0, 4);
   }
 
   const first = pinOverlapNow(args);

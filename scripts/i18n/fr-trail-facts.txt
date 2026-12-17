@@ -1,0 +1,76 @@
+# Mountain biking: the facts line above a trail's description from its park or club (index.html officialAbout,
+# data/trail-info.json level, kind and where; French descriptions 2026-12-15). Levels are the source's own words.
+Advanced ||| Avancé
+Beginner ||| Débutant
+Black ||| Noir
+Black diamond ||| Losange noir
+Blue ||| Bleu
+Blue square ||| Carré bleu
+Difficult ||| Difficile
+Difficult (black) ||| Difficile (noir)
+Difficult (black), with Very difficult (double black) options ||| Difficile (noir), avec des options très difficiles (double noir)
+Difficult (blue) ||| Difficile (bleu)
+Double black ||| Double noir
+Easiest ||| Très facile
+Easy ||| Facile
+Easy (green) ||| Facile (vert)
+Easy, then moderate ||| Facile, puis modéré
+Expert ||| Expert
+Extreme (double black) ||| Extrême (double noir)
+Extremely Difficult ||| Extrêmement difficile
+Extremely Difficult, pro line ||| Extrêmement difficile, ligne pro
+Family friendly ||| Familial
+Green ||| Vert
+Green circle ||| Cercle vert
+Intermediate ||| Intermédiaire
+Intermediate (blue) ||| Intermédiaire (bleu)
+Intermediate/Advanced ||| Intermédiaire/avancé
+Moderate ||| Modéré
+More Difficult ||| Plus difficile
+Most Difficult ||| Très difficile
+Most difficult ||| Très difficile
+Pro line ||| Ligne pro
+Very Difficult ||| Très difficile
+Very difficult (black) ||| Très difficile (noir)
+black ||| noir
+blue ||| bleu
+green ||| vert
+Blue flow trail ||| Sentier flow bleu
+Climbing trail ||| Sentier de montée
+Climbing, multi-use trail ||| Sentier de montée, multiusage
+Cross-country trail ||| Sentier de cross-country
+Difficult trail ||| Sentier difficile
+Double-track trail ||| Sentier double
+Downhill trail ||| Sentier de descente
+Downhill-only trail ||| Sentier en descente seulement
+Easy trail ||| Sentier facile
+Family ride trail ||| Sentier familial
+Flow trail ||| Sentier flow
+Freeride trail ||| Sentier freeride
+Freeride / flow trail ||| Sentier freeride / flow
+Green flow trail ||| Sentier flow vert
+Green skills zone ||| Zone d'habiletés verte
+Intermediate trail ||| Sentier intermédiaire
+Jump trail ||| Sentier de sauts
+Jump line ||| Ligne de sauts
+Mountain biking trail ||| Sentier de vélo de montagne
+Multi-use trail ||| Sentier multiusage
+Narrow cross-country trail ||| Sentier de cross-country étroit
+Single-track trail ||| Monotrace
+Smooth, machine-built trail ||| Sentier lisse, construit à la machine
+Tech-flow trail ||| Sentier tech-flow
+Technical trail ||| Sentier technique
+Technical (upper), freeride / flow (lower) trail ||| Sentier technique (haut), freeride / flow (bas)
+Two-way trail ||| Sentier dans les deux sens
+Up track trail ||| Sentier de montée
+Alpine and sub-alpine ||| Alpin et subalpin
+Enduro sector ||| Secteur Enduro
+Gravité sector ||| Secteur Gravité
+Lower mountain ||| Bas de la montagne
+Mid mountain ||| Mi-montagne
+Neilson sector ||| Secteur Neilson
+Rivière sector ||| Secteur Rivière
+Sucré sector ||| Secteur Sucré
+Vieille école sector ||| Secteur Vieille école
+# What's new (French descriptions, 2026-12-15)
+In French, trail, hike, slackcountry, ski area, heli, ADV route, hut and webcam descriptions from clubs, parks and resorts now read in French. ||| En français, les descriptions de sentiers, de randonnées, de lignes slackcountry, de secteurs de ski, d'héliski, d'itinéraires ADV, de refuges et de webcams tirées des clubs, des parcs et des stations sont maintenant en français.

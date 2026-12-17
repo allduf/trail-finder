@@ -26,7 +26,9 @@
   const DIRS = ["N", "NE", "E", "SE", "S", "SW", "W", "NW"];
   const deg360 = (d) => ((d % 360) + 360) % 360;
   const turn = (a, b) => ((a - b + 540) % 360) - 180;   // from b to a, -180..180
-  const dirOf = (d) => DIRS[Math.round(deg360(d) / 45) % 8];
+  // In French west is "ouest": SO, O, NO (Fable Hunting bug hunt pass 2, 2026-12-14, M13).
+  const FR_DIR = { SW: "SO", W: "O", NW: "NO" };
+  const dirOf = (d) => { const w = DIRS[Math.round(deg360(d) / 45) % 8]; return window.tfLang && window.tfLang.lang === "fr" ? FR_DIR[w] || w : w; };
   const fmtM = (m) => (window.tfUnits && window.tfUnits.imp() ? window.tfUnits.dist(m) : (m < 1000 ? `${Math.round(m)} m` : `${(m / 1000).toFixed(m < 10000 ? 1 : 0)} km`));
   const YD = 0.9144;
 
@@ -179,7 +181,7 @@ body:not(.sport-hunt) .map-tools #compassBtn { display: none; }
 .cp-card[hidden], .cp-card [hidden] { display: none !important; }
 .cp-card { position: absolute; z-index: 660; top: 12px; left: 56px; right: 116px; margin-inline: auto; max-width: 440px; box-sizing: border-box; display: flex; flex-direction: column; gap: 6px;
   padding: 8px 10px; border-radius: 14px; background: var(--panel); color: var(--fg); box-shadow: 0 4px 16px #0005; font-size: .84rem; text-align: center; }
-@media (max-width: 760px) { .cp-card { top: 64px; left: 10px; right: 10px; max-width: none; } body.cp-on .rotate-ctl { display: none; } }
+@media (max-width: 760px) { .cp-card { top: calc(env(safe-area-inset-top, 0px) + 84px); left: 10px; right: 10px; max-width: none; } body.cp-on .rotate-ctl { display: none; } }
 .cp-head { font: inherit; display: flex; align-items: baseline; justify-content: center; gap: 8px; border: 0; background: none; color: inherit; cursor: pointer; padding: 0; }
 .cp-head b { font-size: 1.9rem; font-weight: 800; line-height: 1; font-variant-numeric: tabular-nums; letter-spacing: -.02em; }
 .cp-head span { font-size: 1.15rem; font-weight: 800; color: ${ORANGE}; min-width: 1.6em; text-align: left; }
@@ -237,6 +239,9 @@ body.cp-ranging { user-select: none; -webkit-user-select: none; }
     </div>`;
   L.DomEvent.disableClickPropagation(card); L.DomEvent.disableScrollPropagation(card);
   map.getContainer().append(card);
+  // The card's size changes (shown, hidden, the range row): ski-points.js keeps the bars over the map apart (guarded:
+  // an older ski-points.js just doesn't listen).
+  if (window.ResizeObserver) new ResizeObserver(() => window.dispatchEvent(new Event("tf:bars"))).observe(card);
 
   $("cpHead").addEventListener("click", () => { north = north === "true" ? "mag" : "true"; store.set("compassNorth", north); render(); });
   card.addEventListener("click", (e) => {

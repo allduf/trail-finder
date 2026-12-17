@@ -827,7 +827,7 @@ section[data-panel] > h2:first-child { margin-top: 18px; }
   const BOX = { "Trail name": "Trail name", Place: "Place", Ask: "Ask", Area: "Where to look", "Ski find": "Skiing search", "Heli cat": "Heli and cat skiing", "Ski areas": "Ski areas" };
   // Where a search was made, from the phone's os line (usage.js).
   const fromOf = (os) => (/^Web\b/.test(os || "") ? "Website" : /^Android\b/.test(os || "") ? "Android app" : "iPhone app");
-  const SPEED = [["sw", "Saved-copy helper started"], ["first", "Page first bytes"], ["html", "Page arrived"], ["dcl", "Scripts started"], ["page", "App ready"], ["map", "Map pictures"], ["native", "Phone map drawn"], ["list", "New trails list"], ["3dshape", "3D mountains shown"], ["3d", "3D sharp photos all in"]];
+  const SPEED = [["sw", "Saved-copy helper started"], ["first", "Page first bytes"], ["html", "Page arrived"], ["dcl", "Scripts started"], ["page", "App ready"], ["map", "Map pictures"], ["native", "Phone map drawn"], ["list", "New trails list"], ["3dshape", "3D mountains shown"], ["3d", "3D sharp photos all in"], ["switch", "Sport switch"], ["switch3d", "Sport switch, website 3D map all in"]];
   // ---- fixed problems (data/problem-fixes.json, alex 2026-12-14: "add a mark fixed when the problem got fixed right
   // beside the problem"): each time a problem happened is covered by a fix when it came before the fix went out (or,
   // for a crash details line, on an app build older than the fixed one). Seen after it: back after the fix. A fix
@@ -1064,7 +1064,7 @@ section[data-panel] > h2:first-child { margin-top: 18px; }
     $("areas").innerHTML = `<tr><th>Area</th><th class="n">Testers</th></tr>` + (al.map(([w, g]) => `<tr><td>${esc(w)}</td><td class="n">${g.who.size}</td></tr>`).join("") || none(2, "None yet"));
 
     // 3D times stop at 30 s (map3d.js): that value is "30 s or more", not a time, so it says so and is counted.
-    const CAP = 30000, capped = (k) => k === "3d" || k === "3dshape";
+    const CAP = 30000, capped = (k) => k === "3d" || k === "3dshape" || k === "switch3d";
     // alex 2026-11-30: nothing should take more than 2 s.
     const TARGET = 2000;
     const speedCell = (k, ms) => { const t = capped(k) && ms != null && ms >= CAP ? "30 s+" : secs(ms); return ms != null && ms > TARGET ? `<span class="over">${t}</span>` : t; };

@@ -1,0 +1,45 @@
+  // Launch French pass, batch 2 (2026-12-15): Hiking and Adventure moto texts with a number or a name in them.
+  R.push([/^Seasonal \((.+)\)$/, function (m, s) { return "Saisonnier (" + tt(s) + ")"; }]);
+  R.push([/^(.+) of trail$/, function (m, d) { return d.replace(/(\d)\.(\d)/, "$1,$2") + " de sentier"; }]);
+  R.push([/^Alberta Parks, (.+)$/, "Alberta Parks, $1"]);
+  R.push([/^([^,.:]{1,60}) trail report$/, "Rapport de sentier : $1"]);
+  R.push([/^Updated ([A-Z][a-z]{2,8}\.? \d{1,2}(?:, \d{4})?)$/, function (m, d) { return "Mis à jour le " + dt(d); }]);
+  R.push([/^Taken near this point: it may not show the (.+) itself\.$/, function (m, w) { return "Prise près de ce point : elle peut ne pas montrer l'endroit lui-même (" + tt(w) + ")."; }]);
+  R.push([/^([^.:]{1,60}) lists ([^.:]{1,80}) as closed ([^.]+)$/, function (m, by, w, s) { return by + " indique " + tt(w) + " comme fermé " + tt(s); }]);
+  R.push([/^The top \((.+)\) is likely (below treeline|at treeline|in the alpine): an estimate of where treeline is here\.$/, function (m, h, b) {
+    return "Le sommet (" + h.replace(/(\d)\.(\d)/, "$1,$2") + ") est probablement " + { "below treeline": "sous la limite forestière", "at treeline": "à la limite forestière", "in the alpine": "dans l'alpin" }[b] + " : une estimation de la limite forestière ici."; }]);
+  R.push([/^snow above about (.+)$/, "neige au-dessus d'environ $1"]);
+  R.push([/^Hike of (.+)$/, function (m, d) { return "Rando de " + d.replace(/(\d)\.(\d)/, "$1,$2"); }]);
+  R.push([/^Checking the snow and weather at the top of (\d+) hikes near here…$/, "Vérification de la neige et de la météo au sommet de $1 randos près d'ici…"]);
+  R.push([/^(\d+) cm of snow$/, "$1 cm de neige"]);
+  R.push([/^(\d+) mm of rain$/, "$1 mm de pluie"]);
+  R.push([/^(.+) \(see Parks, passes and warnings\)$/, "$1 (voir Parcs, laissez-passer et avertissements)"]);
+  R.push([/^Hikes we plan: (.+)$/, "Randos prévues : $1"]);
+  R.push([/^(.+) is where the trip starts\.$/, "Le voyage commence à : $1."]);
+  R.push([/^Where you sleep night (\d+)$/, "Où vous dormez, nuit $1"]);
+  R.push([/^track grade (\d) of 5$/, "chemin de catégorie $1 sur 5"]);
+  R.push([/^motorcycle scale (.+)$/, "échelle moto $1"]);
+  R.push([/^up to grade (\d), (.+?)(?:; grade (\d) is hard, more is too hard)?\.$/, function (m, c, w, n) { return "jusqu'au niveau " + c + ", " + tt(w) + (n ? "; le niveau " + n + " est difficile, plus est trop difficile" : "") + "."; }]);
+  R.push([/^ATV and e-bike closure(.*): check whether it covers your bike$/, function (m, w) { return "Fermeture aux VTT et vélos électriques" + tt(w) + " : vérifiez si elle s'applique à votre moto"; }]);
+  R.push([/^(ATV and e-bike hunting closure|Motor vehicle hunting closure)(.*): no vehicle use for hunting$/, function (m, k, w) { return tw(k).replace(/^./, function (c) { return c.toUpperCase(); }) + tt(w) + " : aucun véhicule pour la chasse"; }]);
+  R.push([/^steepest about (\d+)%$/, "pente max. d'environ $1 %"]);
+  R.push([/^about (\d+)% dirt$/, "environ $1 % de terre"]);
+  R.push([/^Every road on it is within (.+) grade, from the map's surface data\.$/, function (m, w) { return "Chaque route est dans le niveau de " + (w === "your bike's" ? "votre moto" : w.replace(/'s$/, "")) + ", selon les données de surface de la carte."; }]);
+  R.push([/^(.+) with no mapped gas$/, function (m, d) { return d.replace(/(\d)\.(\d)/, "$1,$2") + " sans essence cartographiée"; }]);
+  R.push([/^from (.+) to (.+): more than your estimated (\d+) km range\.$/, "de $1 à $2 : plus que votre autonomie estimée de $3 km."]);
+  R.push([/^Camping near the end \((\d+)\)$/, "Camping près de l'arrivée ($1)"]);
+  R.push([/^Points in the file \((\d+)\)$/, "Points dans le fichier ($1)"]);
+  R.push([/^Gas on the way \((\d+)\)$/, "Essence en chemin ($1)"]);
+  R.push([/^Camping on the way \((\d+)\)$/, "Camping en chemin ($1)"]);
+  R.push([/^My location \(Trail Finder, (.+)\): (https:\S+)$/, "Ma position (Trail Finder, $1) : $2"]);
+  R.push([/^I may need help: I haven't moved for (\d+) minutes on my moto ride\. ([\s\S]*)$/, function (m, n, t) { return "J'ai peut-être besoin d'aide : je n'ai pas bougé depuis " + n + " minutes pendant ma sortie à moto. " + tt(t); }]);
+  R.push([/^You asked for a loop of about (.+?)(?: from (.+?))?: this one is (.+)\.$/, function (m, a, f, g) {
+    var h = function (x) { return x.replace(/^about /, "environ ").replace(/ of riding \(estimate\)/, " de route (estimation)").replace(/ of riding$/, " de route").replace(/(\d)\.(\d)/, "$1,$2"); };
+    return "Vous avez demandé une boucle d'environ " + h(a) + (f ? " à partir de " + f : "") + " : celle-ci fait " + h(g) + "."; }]);
+  R.push([/^\((.+) L, (.+) L\/100 km\)$/, function (m, a, b) { return "(" + a.replace(".", ",") + " L, " + b.replace(".", ",") + " L/100 km)"; }]);
+  R.push([/^\((.+), about (\d+) km with 20% left\): gas mapped at least every (.+)\.$/, function (m, b, u, d) { return "(" + b + ", environ " + u + " km avec 20 % restant) : essence cartographiée au moins tous les " + d.replace(/(\d)\.(\d)/, "$1,$2") + "."; }]);
+  R.push([/^end of day (\d+)$/, "fin du jour $1"]);
+  R.push([/^TRIP PLAN: (.+) \((motorcycle trip|cabin trip|hiking trip|hunting trip|fishing trip|bike trip)\)$/, function (m, n, k) { return "PLAN DE VOYAGE : " + n + " (" + { "motorcycle trip": "voyage à moto", "cabin trip": "séjour en refuge", "hiking trip": "sortie de randonnée", "hunting trip": "voyage de chasse", "fishing trip": "voyage de pêche", "bike trip": "voyage vélo" }[k] + ")"; }]);
+  R.push([/^Plates \/ vehicle: (.+)$/, "Plaques / véhicule : $1"]);
+  R.push([/^Season in the app's ADV route list: (.+)$/, function (m, s) { return "Saison dans la liste d'itinéraires ADV de l'appli : " + tt(s); }]);
+  R.push([/^Rider report: (.+?), (.+?) \((.+?)\)(?:, (.+?))?\. Reported by riders, may be out of date$/, function (m, k, a, d, r) { return "Rapport de motocycliste : " + tt(k) + ", " + tt(a) + " (" + dt(d) + ")" + (r ? ", " + r : "") + ". Signalé par des motocyclistes, peut-être pas à jour"; }]);

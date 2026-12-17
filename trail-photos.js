@@ -18,6 +18,10 @@
 .tp-grid img { width: 100%; height: 100%; object-fit: cover; display: block; }
 .tp-add { display: inline-flex; align-items: center; gap: 6px; font: inherit; font-weight: 600; padding: 7px 12px; border-radius: 999px; border: 1px solid var(--line); background: var(--chip); color: var(--fg); cursor: pointer; }
 .tp-add input { position: absolute; opacity: 0; width: 1px; height: 1px; }
+.tp-cap { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin: 0 0 6px; }
+.tp-cap input { flex: 1 1 180px; min-width: 0; font: inherit; font-size: 16px; padding: 7px 10px; border-radius: 8px; border: 1px solid var(--line); background: var(--bg, #fff); color: var(--fg); }
+.tp-cap button { font: inherit; font-weight: 600; padding: 7px 12px; border-radius: 999px; border: 1px solid var(--line); background: var(--chip); color: var(--fg); cursor: pointer; }
+.tp-cap .tp-go { background: #2f8a3e; border-color: #2f8a3e; color: #fff; }
 dialog.tp-view { border: 0; padding: 0; background: #000; max-width: min(96vw, 1200px); max-height: calc(100dvh - 24px - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px)); border-radius: 12px; overflow: hidden; }
 dialog.tp-view::backdrop { background: rgba(0,0,0,.8); }
 dialog.tp-view img { display: block; max-width: min(96vw, 1200px); max-height: calc(100dvh - 76px - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px)); object-fit: contain; margin: 0 auto; }
@@ -100,16 +104,35 @@ dialog.tp-view footer button { font: inherit; font-weight: 600; padding: 6px 12p
       msg.textContent = "Getting it ready…";
       const blob = await shrink(file);
       if (!blob) { msg.textContent = "Couldn't read that picture."; return; }
-      const caption = (prompt("A few words about it? (optional)", "") || "").trim().slice(0, 200);
+      // The caption is asked in the card itself, in the app's look, not in the browser's pop-up box (MTB bug hunt L15).
+      msg.textContent = "";
+      const caption = await askCaption(input.closest(".tp-add"));
+      input.value = "";
+      if (caption == null) return;
       msg.textContent = "Uploading…";
       const path = `${me}/${t.id}-${Date.now().toString(36)}.jpg`;
       const up = await acct.client.storage.from(BUCKET).upload(path, blob, { contentType: "image/jpeg" });
-      if (up.error) { msg.textContent = "Couldn't upload: " + up.error.message; return; }
+      if (up.error) { msg.textContent = "Couldn't upload: " + (window.tfErrText ? window.tfErrText(up.error) : "no answer from the server") + "."; return; }   // not the server's own words (L13)
       const mid = t.geom[Math.floor(t.geom.length / 2)], at = Array.isArray(mid) ? mid : [mid.lat, mid.lng];
       const name = t.tags && (t.tags.name || t.tags["mtb:name"]);
       const { error: e } = await acct.client.from("trail_photos").insert({ osm_type: type, osm_id: t.id, trail_name: name ? String(name).slice(0, 120) : null, lat: at[0], lon: at[1], path, caption: caption || null });
       if (e) { await acct.client.storage.from(BUCKET).remove([path]); msg.textContent = "Couldn't save: " + (window.tfErrText ? window.tfErrText(e) : e.message) + "."; return; }
       show(t);
+    });
+  }
+
+  // A few words for the photo, under its Add button: Add photo uploads, Cancel drops it (null).
+  function askCaption(after) {
+    return new Promise((done) => {
+      const f = document.createElement("form");
+      f.className = "tp-cap";
+      f.innerHTML = `<input type="text" maxlength="200" enterkeyhint="done" autocomplete="off" aria-label="A few words about it (optional)" placeholder="A few words about it (optional)"><button type="submit" class="tp-go">Add photo</button><button type="button" class="tp-no">Cancel</button>`;
+      after.insertAdjacentElement("afterend", f);
+      after.hidden = true;
+      const end = (v) => { f.remove(); after.hidden = false; done(v); };
+      f.addEventListener("submit", (ev) => { ev.preventDefault(); end(f.querySelector("input").value.trim().slice(0, 200)); });
+      f.querySelector(".tp-no").addEventListener("click", () => end(null));
+      f.querySelector("input").focus({ preventScroll: true });
     });
   }
 

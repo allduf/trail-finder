@@ -446,6 +446,8 @@ body.sport-alt .layers-menu .lm-looks, body.sport-alt .layers-menu .lm-looks-hea
 .hub-card b { font-size: 1rem; }
 .hub-card small { color: var(--muted); font-size: .82rem; }
 .hub-card .go { flex: none; color: var(--muted); font-size: 1.4rem; line-height: 1; }
+.hub-safe { color: var(--muted); font-size: .76rem; }   /* MTB's small print, as the other sports' "A guide, not..." */
+.hub-safe summary { cursor: pointer; font-weight: 700; }
 .hub-start { min-height: 60px; font: inherit; font-family: var(--font-display); font-size: 1.25rem; font-weight: 800; color: var(--cta-fg); background: var(--cta); border: 0; border-radius: 16px; cursor: pointer; }
 .hub-note { margin: -4px 0 2px; text-align: center; color: var(--muted); font-size: .85rem; }
 .hub-seg { display: flex; padding: 4px; gap: 4px; border-radius: 12px; background: var(--chip); }
@@ -640,20 +642,6 @@ html body :is(#huntPane, #fishPane) .tf-phone { display: none; }
   html body #skiPane .sk-acts { display: grid; grid-template-columns: 1fr 1fr !important; gap: 8px; }
   html body #skiPane .sk-acts .sk-act { width: 100%; min-height: 48px; margin: 0; font-size: .9rem; border-radius: 14px; background: var(--bg); }
   html body #skiPane .sk-acts [hidden] { display: none !important; }
-  /* the order: search, Today, a card you tapped, 4 buttons, the list, what's on the map, the sport's own cards, the small print */
-  html body :is(#skiPane, #huntPane, #fishPane, #motoPane, #hikePane) { display: flex; flex-direction: column; gap: 10px; }
-  html body :is(#skiPane, #huntPane, #fishPane, #motoPane, #hikePane) > *, html body #skiPane .sk-listwrap > * { order: 7; margin-top: 0; margin-bottom: 0; }
-  html body :is(#skiPane, #huntPane, #fishPane, #motoPane, #hikePane) > [hidden], html body #skiPane .sk-listwrap > [hidden] { display: none; }
-  html body #skiPane .sk-listwrap { display: contents; }
-  html body :is(#huntPane, #fishPane, #motoPane, #hikePane) > .ps-box, html body #skiPane #skFindForm, html body #skiPane #skPlaceMsg, html body #skiPane #skPlaces { order: 1; }
-  html body :is(#skNow, #hnNow, #fsNow, #mtNow, #hkNow, #hikePane #hkHike, #hnSpot, #fsSpot, #skSpot, #skPlan, #skTrip, #hkTrip, #fsTrip, #skDetail, #skStation) { order: 2; }
-  html body :is(#huntPane .hn-actions, #huntPane #hnPins, #fishPane .fs-actions, #motoPane .mt-actions, #hikePane .hk-actions, #skiPane .sk-views, #hnTruck, #fsTruck, #hnHint, #fsHint, #mtHint) { order: 3; }
-  html body :is(#skiPane .sk-acts, #skiPane .sk-explore, #skiPane .sa-open, #skiPane .hc-open, #skiPane .sc-open, #motoPane #mtBike, #motoPane #mtSafeRow, #fishPane #fsToday) { order: 4; }
-  html body :is(#hnLayers, #fsMap, #mtMap) { order: 5; }
-  html body #skiPane #avCard { order: 2; }   /* at the top, under search (alex 2026-12-12) */
-  html body #skiPane :is(#skSpot, #skPlan, #skTrip, #skDetail, #skStation) { order: 1; }   /* a card you tapped still comes first, right under search */
-  html body #huntPane #hnOffBox { order: 8; }
-  html body :is(#huntPane .hn-safe, #fishPane .fs-safe, #motoPane .mt-safe, #hikePane .hk-safe, #skiPane .sk-safe) { order: 9; }
   /* one home for each tool: Record a tour is the Track tab; Save a point, My hunts and the Fishing log are in Saved */
   html body :is(#skiPane #skRecBtn, #skiPane #skSaveBtn, #huntPane .hn-act[data-act="point"], #huntPane .hn-act[data-act="log"], #fishPane .fs-act[data-act="log"], #huntPane #hnMeasure, #huntPane #hnCompass, #huntPane #spBox, #fishPane #spBox, #skiPane #spBox) { display: none !important; }
   html body.sport-hunt .hub #spBox .sp-new { display: inline-block; }
@@ -663,6 +651,47 @@ html body :is(#huntPane, #fishPane) .tf-phone { display: none; }
   .peek-today .dot, .hub-now .dot { width: 10px; height: 10px; border-radius: 50%; display: inline-block; flex: none; }
   html body :is(.hn-keybtn, .fs-keybtn, .mt-keybtn) svg { color: var(--accent); }
 }
+/* Every sport page in the same four parts (layout plan "Where every feature goes", alex approved 2026-11-29, step 3):
+   under the search box (and a card you tapped), Today, Find, Plan and tools, then Rules and guides, each under its own
+   heading (window.tfPartsHtml in index.html), on phones and computers alike. The sport files keep their own markup;
+   this is only where each block sits. A block not named here sits at the end of Find (an opened card, a list). */
+html body :is(#skiPane, #huntPane, #fishPane, #motoPane, #hikePane) { display: flex; flex-direction: column; gap: 10px; }
+html body :is(#skiPane, #huntPane, #fishPane, #motoPane, #hikePane) > *, html body #skiPane .sk-listwrap > * { order: 22; margin-top: 0; margin-bottom: 0; }
+html body :is(#skiPane, #huntPane, #fishPane, #motoPane, #hikePane) > [hidden], html body #skiPane .sk-listwrap > [hidden] { display: none; }
+html body #skiPane .sk-listwrap { display: contents; }
+.sp-part { margin: 6px 0 -4px; font-size: .75rem; font-weight: 800; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); }
+/* on top: search, then a card you tapped and the note a tool button leaves */
+html body :is(#huntPane, #fishPane, #motoPane, #hikePane) > :is(.ps-box, .ask-box), html body #skiPane :is(#skFindForm, #skPlaceMsg, #skPlaces, .ask-box) { order: 1; }
+html body :is(#hnSpot, #fsSpot, #hkHike, #hnTrip, #fsTrip, #hkTrip, #hnTruck, #fsTruck, #hnHint, #fsHint, #mtHint) { order: 2; }
+html body #skiPane :is(#skSpot, #skPlan, #skTrip, #skDetail, #skStation) { order: 2; }
+/* 1. Today: the Today line, the sport's today card, Skiing's avalanche forecast first (alex 2026-12-12) */
+html body :is(#skiPane, #huntPane, #fishPane, #motoPane, #hikePane) > .sp-part[data-part="today"] { order: 10; }
+html body #skiPane #avCard { order: 11; }
+html body :is(#skNow, #hnNow, #fsNow, #mtNow, #hkNow) { order: 12; }
+html body :is(#skiPane, #huntPane, #fishPane, #motoPane, #hikePane) > :is(.tdy, .sp-today) { order: 13; }
+html body :is(#fsToday, #fsCond, #hnCond, #hkToday) { order: 14; }
+/* The part's own heading says Today: the Today line's small "Today" and Fishing's card title would say it twice */
+html body :is(#skiPane, #huntPane, #fishPane, #motoPane, #hikePane) > :is(#skNow, #hnNow, #fsNow, #mtNow, #hkNow)::before { content: none; display: none; }
+html body #fishPane #fsToday > header:first-child { display: none; }
+/* 2. Find */
+html body :is(#skiPane, #huntPane, #fishPane, #motoPane, #hikePane) > .sp-part[data-part="find"] { order: 20; }
+html body :is(#skiPane #skViews, #skiPane #skExplore, #huntPane .hn-actions.sp-find, #fishPane .fs-actions.sp-find, #motoPane .mt-actions.sp-find, #hikePane .hk-actions.sp-find) { order: 21; }
+/* 3. Plan and tools */
+html body :is(#skiPane, #huntPane, #fishPane, #motoPane, #hikePane) > .sp-part[data-part="plan"] { order: 30; }
+html body :is(#skiPane .sk-acts, #huntPane .hn-actions.sp-plan, #fishPane .fs-actions.sp-plan, #motoPane .mt-actions.sp-plan, #hikePane .hk-actions.sp-plan, #hnPins) { order: 31; }
+html body :is(#skiPane, #huntPane, #fishPane, #motoPane, #hikePane) > .sp-photos { order: 32; }
+html body :is(#skTours, #skiPane .jp-open, #hnLayers, #hnOffBox, #fsHatch, #mtBike, #mtSafeRow, #mtDesk, #mtRoute, #mtTrips, #mtTripCard, #mtLog, #hkPlan, #hkSaved, #hkLog) { order: 33; }
+/* A sport's buttons split between Find and Plan and tools: each row as wide as the page, one column per button */
+html body :is(#huntPane, #fishPane, #motoPane, #hikePane) > :is(.sp-find, .sp-plan):not([hidden]) { display: grid; grid-template-columns: none !important; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); }
+html body #hikePane > .sp-today { display: block; }
+html body :is(#skiPane, #huntPane, #fishPane, #motoPane, #hikePane) .hub-card { width: 100%; box-sizing: border-box; }
+html:not(.tf-ps) .sp-photos { display: none !important; }   /* photo-slider.js not loaded */
+/* A long list of what's in view (Hiking's hikes, Skiing's routes) after all four parts, so they stay one short scroll away */
+html body :is(#hkListCard, #skiPane .sk-listwrap > *) { order: 50; }
+/* 4. Rules and guides: the small print last */
+html body :is(#skiPane, #huntPane, #fishPane, #motoPane, #hikePane) > .sp-part[data-part="rules"] { order: 40; }
+html body :is(#hkPasses, #hikePane .sp-rules) { order: 41; }
+html body :is(#huntPane .hn-safe, #fishPane .fs-safe, #motoPane .mt-safe, #hikePane .hk-safe, #skiPane .sk-fine) { order: 42; }
 /* Skiing's Winter map style (alex 2026-11-03): a 5th tile, only in Skiing */
 .map-tools .layers-menu .lm-tiles .t-winter { background: radial-gradient(circle at 30% 30%, #f4f8fb, #b9c9d6 60%, #5d6f7c); color: #15211a; }
 body:not(.sport-ski) .layers-menu .lm-tiles .t-winter { display: none; }

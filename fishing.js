@@ -282,13 +282,16 @@ html body #fishPane #fsToday #fsNow:not([hidden])::before { content: none; }
   pane.id = "fishPane";
   pane.setAttribute("aria-label", "Fishing");
   pane.innerHTML = `
-    <div class="fs-actions" role="toolbar" aria-label="Fishing tools">
+    <div class="fs-actions sp-find" role="toolbar" aria-label="Find">
       <button type="button" class="fs-act" data-act="me">${svg(IC.me)}My spot</button>
-      <button type="button" class="fs-act" data-act="catch">${svg(IC.fish)}Save a catch</button>
       <button type="button" class="fs-act" data-act="truck">${svg(IC.truck)}Truck</button>
+    </div>
+    <div class="fs-actions sp-plan" role="toolbar" aria-label="Fishing tools">
+      <button type="button" class="fs-act" data-act="catch">${svg(IC.fish)}Save a catch</button>
       <button type="button" class="fs-act" data-act="log">${svg(IC.log)}Fishing log</button>
       <button type="button" class="fs-act tf-phone" data-act="bait">${svg(IC.bug)}Hatches</button>
     </div>
+    ${window.tfPartsHtml ? window.tfPartsHtml() : ""}${window.tfPhotosRow ? window.tfPhotosRow() : ""}
     <button type="button" class="fs-now" id="fsNow" hidden></button>
     <div class="fs-card" id="fsSpot" hidden></div>
     <div class="fs-card" id="fsToday"></div>
@@ -347,7 +350,7 @@ html body #fishPane #fsToday #fsNow:not([hidden])::before { content: none; }
   let hidden = [];
   const hiddenReady = Promise.all([
     load("walkin").then((j) => j.w.map(([lat, lon, n, p, km, ha]) => ({ lat, lon, n, p, km, ha, walk: true }))).catch(() => []),
-    fetch("data/fishing-hidden.json", { cache: "no-cache" }).then((r) => (r.ok ? r.json() : { spots: [] })).then((j) => j.spots.map((x) => ({ ...x, lat: x.c[0], lon: x.c[1] }))).catch(() => []),
+    (window.tfFrDesc || ((n, p) => p))("fishing-hidden", fetch("data/fishing-hidden.json", { cache: "no-cache" }).then((r) => (r.ok ? r.json() : { spots: [] }))).then((j) => j.spots.map((x) => ({ ...x, lat: x.c[0], lon: x.c[1] }))).catch(() => []),
   ]).then(([w, h]) => { hidden = [...h, ...w.filter((x) => !h.some((y) => Math.abs(y.lat - x.lat) < 0.01 && Math.abs(y.lon - x.lon) < 0.015))]; drawPoints(); });
   const loadZones = () => (zones ? Promise.resolve(zones) : load("zones").then((j) => (zones = j.zones)).catch(() => []));
 
@@ -784,7 +787,7 @@ html body #fishPane #fsToday #fsNow:not([hidden])::before { content: none; }
         if (!view.intersects([[z.b[0], z.b[1]], [z.b[2], z.b[3]]])) return;
         const c = area ? AREA_COLOR(z) : z.k === "pfma" ? C.tide : ZONE_TINT[i % ZONE_TINT.length];
         L.polygon(ll(z), { pane: "fishLines", color: area ? c : z.k === "pfma" ? C.tide : C.zone, weight: z.k === "noer" ? 3 : area ? 2 : 1.6, opacity: 0.8, dashArray: area ? null : "6 5",
-          fill: true, fillColor: c, fillOpacity: z.k === "noer" ? 0.38 : area ? 0.22 : z.k === "pfma" ? 0.04 : 0.1, interactive: false, smoothFactor: 1.5 }).addTo(zoneLayer);
+          fill: true, fillColor: c, fillOpacity: z.k === "noer" ? 0.38 : area ? 0.22 : z.k === "pfma" ? 0.04 : 0.1, interactive: false, smoothFactor: 1.5, closure: z.k === "noer" }).addTo(zoneLayer);
         // Names: zones from zoom 5, parks and zecs once they're big enough on screen, Pacific areas from zoom 9.
         const big = (z.b[2] - z.b[0]) * 2 ** z0 > 6;
         if ((z.k === "pfma" && z0 < 9) || (area && !big)) return;
@@ -2619,7 +2622,7 @@ html body #fishPane #fsToday #fsNow:not([hidden])::before { content: none; }
   }
 
   // ---------- quick actions ----------
-  pane.querySelector(".fs-actions").addEventListener("click", (e) => {
+  pane.querySelectorAll(".fs-actions").forEach((row) => row.addEventListener("click", (e) => {
     const b = e.target.closest("[data-act]"); if (!b) return;
     const act = b.dataset.act, P = window.tfPoints;
     if (act === "me") locate(b);
@@ -2628,7 +2631,7 @@ html body #fishPane #fsToday #fsNow:not([hidden])::before { content: none; }
     else if (act === "catch") { if (P.addCatch) P.addCatch(); else P.add(); }
     else if (act === "truck") truckMenu(b);
     else if (act === "log") P.openLog();
-  });
+  }));
   function truckMenu(b) {
     const P = window.tfPoints, old = $("fsTruck");
     if (old) { old.remove(); return; }
@@ -2792,8 +2795,10 @@ html body #fishPane #fsToday #fsNow:not([hidden])::before { content: none; }
   function fillsAndNames() {
     const fills = [], names = [];
     if (isFish()) {
-      [zoneLayer, boatLayer].forEach((g) => g.eachLayer((l) => fills.push({ type: "Feature", properties: { c: l.options.fillColor, o: Math.min(0.35, l.options.fillOpacity * 1.6) },
-        geometry: { type: "MultiPolygon", coordinates: ((r) => (Array.isArray(r[0]) ? r : [r]))(l.getLatLngs()).filter((r) => r.length > 2).map((r) => [[...r, r[0]].map((q) => [q.lng, q.lat])]) } })));
+      // No-fishing reserves (closure) last, over the boating zones and the rest (alex 2026-12-16: a closure is never covered).
+      const ls = []; [zoneLayer, boatLayer].forEach((g) => g.eachLayer((l) => ls.push(l)));
+      ls.sort((a, b) => !!a.options.closure - !!b.options.closure).forEach((l) => fills.push({ type: "Feature", properties: { c: l.options.fillColor, o: Math.min(0.35, l.options.fillOpacity * 1.6) },
+        geometry: { type: "MultiPolygon", coordinates: ((r) => (Array.isArray(r[0]) ? r : [r]))(l.getLatLngs()).filter((r) => r.length > 2).map((r) => [[...r, r[0]].map((q) => [q.lng, q.lat])]) } }));
       [labelLayer, boatLabels].forEach((g) => g.eachLayer((m) => { const sp = m.options.icon.options.html.match(/--c:([^"]+)">([^<]*)</); if (sp) names.push({ type: "Feature", properties: { c: sp[1], t: sp[2].replace(/&amp;/g, "&") }, geometry: { type: "Point", coordinates: [m.getLatLng().lng, m.getLatLng().lat] } }); }));
     }
     return { fills, names };

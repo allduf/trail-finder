@@ -1,0 +1,110 @@
+# French for launch, batch 3 (2026-12-15): Skiing and its avalanche cards. Avalanche words as Avalanche Canada writes them in French.
+Slopes shaded ||| Pentes ombrées
+Breezy ||| Brise
+Windy ||| Venteux
+Visibility ||| Visibilité
+Wind loading ||| Transport par le vent
+Rain on snow ||| Pluie sur la neige
+at the top ||| au sommet
+at the top, none in the last day ||| au sommet, rien dans la dernière journée
+not on the route ||| pas sur le trajet
+Wind: strongest / gusts. ||| Vent : le plus fort / rafales.
+Wind km/h ||| Vent km/h
+No open photos found on this route or around its top yet. ||| Aucune photo libre trouvée sur cet itinéraire ou autour de son sommet pour l'instant.
+No open photos found here yet. ||| Aucune photo libre trouvée ici pour l'instant.
+The avalanche forecast isn't on the site yet. ||| La prévision d'avalanche n'est pas encore sur le site.
+Official ATES rating ||| Classe ATES officielle
+Because ||| Raisons
+Watch this tour ||| Suivre cette sortie
+Watching this tour ||| Sortie suivie
+Show details ||| Afficher les détails
+from the road the finder picks ||| depuis la route choisie par l'outil
+Balanced ||| Équilibré
+Reverse the tour ||| Inverser la sortie
+Wind loaded: ||| Chargée par le vent :
+Snow in cm, rain in mm, wind in km/h ||| Neige en cm, pluie en mm, vent en km/h
+No avalanche forecast here right now (the last one has expired). ||| Aucune prévision d'avalanche ici pour le moment (la dernière est expirée).
+bowl or area ||| cuvette ou secteur
+book ahead ||| réservation requise
+no booking ||| sans réservation
+Freeride (off-piste) ||| Hors-piste (freeride)
+Follows ||| Suit
+a forest road or track ||| un chemin forestier ou une piste
+a trail ||| un sentier
+a footpath ||| un sentier pédestre
+a road ||| une route
+yes, a fee to use it ||| oui, accès payant
+backcountry nordic skiing (not groomed) ||| ski nordique d'arrière-pays (non damé)
+alpine ski touring ||| randonnée alpine
+access to off-piste skiing ||| accès au ski hors-piste
+winter walking ||| marche sur neige
+fat biking ||| vélo à pneus surdimensionnés
+classic skiing ||| ski classique
+skate skiing ||| pas de patin
+snowshoeing ||| raquette
+Snowshoeing ||| Raquette
+Snowmobiles ||| Motoneiges
+Mixed ||| Polyvalent
+Beginner ||| Débutant
+the hut's club ||| le club du refuge
+the operator's pages and guide notes ||| les pages de l'exploitant et les notes de guides
+Part of ||| Fait partie de
+Trail map ||| Carte des sentiers
+Flats: zoom in ||| Plats : zoomez
+Below TL ||| Sous LF
+, ★ a tour near the cabin below, or draw your own. ||| , mettez une ★ à une sortie près du refuge ci-dessous, ou tracez la vôtre.
+, or draw your own. ||| , ou tracez la vôtre.
+Before you go in ||| Avant d'entrer
+Check who runs it and if it needs booking before you go. ||| Vérifiez qui le gère et s'il faut réserver avant de partir.
+: usually not plowed in winter, so you likely ski it (counted in the km, climb and time). ||| : habituellement pas déneigés l'hiver, vous les ferez donc probablement en ski (compris dans les km, la montée et le temps).
+past ||| passé
+not forecast yet ||| pas encore prévu
+not forecast yet (about 3 days ahead) ||| pas encore prévu (environ 3 jours à l'avance)
+no forecast here today ||| aucune prévision ici aujourd'hui
+ski in ||| entrée en ski
+ski out ||| sortie en ski
+Avalanche Québec (Chic-Chocs). ||| Avalanche Québec (Chic-Chocs).
+Avalanche Canada. ||| Avalanche Canada.
+Call before you plan a trip. ||| Appelez avant de planifier un voyage.
+Group size ||| Taille du groupe
+Skill level ||| Niveau
+Lodge ||| Pavillon
+older listing ||| ancienne annonce
+Cat-ski tenure area ||| Secteur de tenure de ski en dameuse
+Heli-ski tenure area ||| Secteur de tenure d'héliski
+Granted. ||| Accordée.
+Operation ||| Entreprise
+Skis and boards can go up today ||| Skis et planches peuvent monter aujourd'hui
+No skis or boards up today ||| Aucun ski ni planche ne monte aujourd'hui
+The gondola posts it every morning on ||| La télécabine l'affiche chaque matin sur
+. No skis or boards go up when the South Coast avalanche forecast is High or Extreme. ||| . Aucun ski ni planche ne monte quand le danger d'avalanche prévu pour la côte Sud est Élevé ou Extrême.
+Nordic Skiing ||| Ski nordique
+permit needed ||| permis requis
+closed all winter ||| fermé tout l'hiver
+open today ||| ouvert aujourd'hui
+closed today ||| fermé aujourd'hui
+(Parks Canada's official rating) ||| (classe officielle de Parcs Canada)
+Official terrain class: ||| Classe de terrain officielle :
+In ||| Dans
+Unrestricted (permit) ||| Sans restriction (permis)
+status posted daily from November 15 ||| état affiché chaque jour à partir du 15 novembre
+Watch out for ||| Attention à
+More lines and photos: ||| Plus de lignes et de photos :
+no reports ||| aucun rapport
+Optional: the fish's name fills it in ||| Facultatif : le nom du poisson le remplit
+no connection ||| pas de connexion
+the camera point is gone ||| le point de caméra n'existe plus
+Camera checks ||| Vérifications de caméra
+River flow ||| Débit de la rivière
+Air (C) ||| Air (C)
+Wind (km/h) ||| Vent (km/h)
+Pressure (hPa) ||| Pression (hPa)
+Sea (C) ||| Mer (C)
+Shared with you · ||| Partagé avec vous ·
+Cache (blind) ||| Cache (affût)
+top ||| sommet
+bottom ||| bas
+in the clouds ||| dans les nuages
+under the clouds ||| sous les nuages
+In French: many more Skiing texts now read in French, among them tour conditions, the avalanche check, the tour planner, slope cards, cabin trips, lifts, heli and cat skiing and Rogers Pass, with Avalanche Canada's own danger words. ||| En français : beaucoup d'autres textes du ski s'affichent maintenant en français, dont les conditions des sorties, la vérification avalanche, le planificateur de sortie, les fiches de pente, les séjours en refuge, les remontées, l'héliski et le ski en dameuse et le col Rogers, avec les mots de danger d'Avalanche Canada.
+Cabin fee ||| Frais du refuge

@@ -419,6 +419,50 @@
   };
   if (document.readyState === "complete") timePage(); else addEventListener("load", timePage);
 
+  // How long a sport switch takes on real devices (alex 2026-12-15: "Measure it on real phones"; the nightly stay-open
+  // test's computer draws 3D with no graphics chip, so its 3D switch times say little about phones). "switch": from
+  // the pick to the first frame drawn after every script answered the switch. "switch3d", only with the website's
+  // 3D map open: until that map stopped moving with its heights and photos in (30 s or more counts as 30 s).
+  // The phones' own map (native 3D) has no "drawn after a switch" signal yet: only "switch" is timed there.
+  let swAt = 0, swRun = 0;
+  if (sport) sport.addEventListener("change", () => { swAt = performance.now(); }, true);
+  window.addEventListener("tf:sport", (e) => {
+    const t0 = swAt, run = ++swRun;
+    swAt = 0;
+    if (!t0 || document.visibilityState !== "visible") return;
+    const seen = () => run === swRun && document.visibilityState === "visible";
+    // A sport's own scripts can still be on their way the first time it is picked (winter.js tfLoadSport): the wait
+    // people have ends when those ran, not when the switch was sent.
+    const scripts = window.tfLoadSport ? Promise.race([window.tfLoadSport(e && e.detail).catch(() => {}), new Promise((r) => setTimeout(r, 30000))]) : Promise.resolve();
+    scripts.then(() => requestAnimationFrame(() => setTimeout(() => requestAnimationFrame(() => {
+      if (!seen()) return;
+      add("speed", "switch", Math.round(performance.now() - t0));
+      const g = window.trailMap3d;
+      if (!g || !document.querySelector("#map.is3d")) return;
+      // The photos the 3D map shows now (map3d.js photoSource).
+      const ready = () => {
+        if (g.isMoving() || (g.loaded && !g.loaded())) return false;
+        const photo = g.getLayer("adv-bg") ? "names" : ["winter", "live", "topo", "osm", "sat"].find((id) => g.getLayer(id) && g.getLayoutProperty(id, "visibility") !== "none") || "sat";
+        return ["dem", photo].every((id) => !g.getSource(id) || g.isSourceLoaded(id));
+      };
+      // Still for 3 looks in a row (the 3D map redraws its ground a moment after the switch): timed at the first.
+      let stillAt = 0, looks = 0;
+      const poll = setInterval(() => {
+        try {
+          const ms = performance.now() - t0;
+          if (!seen() || window.trailMap3d !== g || !document.querySelector("#map.is3d")) return clearInterval(poll);
+          if (ms < 30000) {
+            if (!ready()) { looks = 0; return; }
+            if (!looks++) stillAt = ms;
+            if (looks < 3) return;
+          } else stillAt = 30000;
+          clearInterval(poll);
+          add("speed", "switch3d", Math.round(Math.min(stillAt, 30000)));
+        } catch { clearInterval(poll); }
+      }, 100);
+    }), 0))).catch(() => {});
+  });
+
   // A visit's length counts only time on screen.
   let shownAt = Date.now();
   const opened = () => { shownAt = Date.now(); add("open", sport ? sport.value : null); flush(); };

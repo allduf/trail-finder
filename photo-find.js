@@ -403,7 +403,9 @@ const AI_SIDE = 1024;       // the copy sent to the AI and saved with a confirme
   }
   function showPin(p) {
     if (pin) pin.remove();
-    pin = L.marker(p, { icon: L.divIcon({ className: "pf-pin", html: "📷", iconSize: [30, 30], iconAnchor: [15, 15] }), title: "Where the photo or video was taken" })
+    // The app's pin (MTB bug hunt M7: an emoji in a box of its own, never spread from the pins beside it).
+    const look = window.tfPin ? window.tfPin(window.tfLine ? window.tfLine("📷", 16) : "", { c: "#e0262b", cls: "pf-pin" }) : "📷";
+    pin = L.marker(p, { icon: L.divIcon({ className: window.tfPin ? "" : "pf-pin", html: look, iconSize: [30, 30], iconAnchor: [15, 15] }), title: "Where the photo or video was taken" })
       .bindPopup(`Where the photo or video was taken<br><button type="button" class="linkish" data-pf-unpin>Remove this pin</button>`).addTo(map);
     pin.on("popupopen", (e) => { const b = e.popup.getElement().querySelector("[data-pf-unpin]"); if (b) b.onclick = () => { pin.remove(); pin = null; }; });
   }

@@ -168,7 +168,7 @@
     for (const a of areas.sort((x, y) => (x.group === "S") - (y.group === "S") || (x.group === "U") - (y.group === "U"))) {
       const c = colorOf(a), on1 = sel && sel.area === a;
       const pg = L.polygon(a.lines, { renderer, color: on1 ? "#ffe14d" : c, weight: on1 ? 4 : a.group === "S" ? 2.5 : 2, opacity: 0.95,
-        dashArray: a.group === "U" ? "6 5" : a.group === "S" ? "3 4" : null, fillColor: c, fillOpacity: a.group === "U" ? 0.05 : a.group === "P" ? 0.22 : 0.14 });
+        dashArray: a.group === "U" ? "6 5" : a.group === "S" ? "3 4" : null, fillColor: c, fillOpacity: a.group === "U" ? 0.05 : a.group === "P" ? 0.22 : 0.14, closure: a.group !== "U" });   // closure: over other areas (area-order.js)
       pg.bindTooltip(`${esc(a.name)}: ${esc(stateOf(a))}`, { sticky: true });
       pg.on("click", (e) => { if (planning()) return; L.DomEvent.stopPropagation(e); pick({ area: a }); });   // while planning a tour, the tap is the plan's next point
       layer.addLayer(pg);
