@@ -1,0 +1,446 @@
+{
+ "name": "snowmobile-brandywine",
+ "sport": "ski",
+ "native": {
+  "film": "/tmp/sv/v3/ui8.json",
+  "crop_top": 60,
+  "moves": [
+   [
+    "to_club",
+    30
+   ],
+   [
+    "to_roads",
+    36
+   ],
+   [
+    "to_zone",
+    30
+   ],
+   [
+    "to_park",
+    30
+   ],
+   [
+    "to_cam",
+    36
+   ],
+   [
+    "to_glac",
+    40
+   ],
+   [
+    "to_crev",
+    40
+   ],
+   [
+    "to_alp",
+    44
+   ]
+  ]
+ },
+ "lines": [
+  {
+   "id": "a1",
+   "say": "Going sledding at Brandywine? Here's Trail Finder's Snowmobile view, in the order of your day: park, pay, ride!",
+   "cap": "Snowmobile view",
+   "sub": "Park · Pay · Ride",
+   "vo_at": 0.2,
+   "keep": true,
+   "native_frames": "/tmp/dl4/film-fly13/f"
+  },
+  {
+   "id": "a2",
+   "say": "In Skiing, tap Snowmobile.",
+   "cap": "Tap Snowmobile in Skiing",
+   "fade": 0.4,
+   "native": {
+    "from": "map",
+    "to": "sled_on",
+    "hold": "sled_on"
+   }
+  },
+  {
+   "id": "p1",
+   "say": "First, park. This pin is the Brandywine staging area.",
+   "cap": "Park",
+   "sub": "The Brandywine staging area",
+   "native": {
+    "from": "sled_on",
+    "to": "t_club"
+   }
+  },
+  {
+   "id": "p2",
+   "say": "Tap it for where to park, and where the booth is.",
+   "cap": "Where to park",
+   "sub": "And where the booth is",
+   "native": {
+    "from": "t_club",
+    "to": "club_end",
+    "hold": "club_h"
+   },
+   "rings": [
+    {
+     "at": "club_h",
+     "rect": [
+      20,
+      434,
+      402,
+      72
+     ]
+    }
+   ]
+  },
+  {
+   "id": "y1",
+   "say": "Next, pay. The club's day and season pass prices, checked today, with links to buy.",
+   "cap": "Pay",
+   "sub": "Pass prices and buy links, from the club",
+   "native": {
+    "from": "club_end",
+    "to": "groom",
+    "hold": "pay"
+   },
+   "rings": [
+    {
+     "at": "pay",
+     "rect": [
+      16,
+      510,
+      406,
+      164
+     ]
+    }
+   ]
+  },
+  {
+   "id": "r1",
+   "say": "Ride: the club's grooming report and trail status,",
+   "cap": "Ride",
+   "sub": "Grooming report, and how old it is",
+   "native": {
+    "from": "groom",
+    "to": "groom2",
+    "hold": "groom"
+   },
+   "rings": [
+    {
+     "at": "groom",
+     "rect": [
+      20,
+      526,
+      400,
+      200
+     ]
+    }
+   ]
+  },
+  {
+   "id": "r1b",
+   "say": "and how old it is.",
+   "cap": "Ride",
+   "sub": "Grooming report, and how old it is",
+   "native": {
+    "from": "groom2",
+    "to": "to_roads",
+    "hold": "groom2"
+   },
+   "rings": [
+    {
+     "at": "groom2",
+     "rect": [
+      22,
+      506,
+      396,
+      26
+     ]
+    }
+   ]
+  },
+  {
+   "id": "r2",
+   "say": "Sled trails show in pink, with forest roads in one plain colour underneath.",
+   "cap": "Sled trails",
+   "sub": "Forest roads underneath, in one plain colour",
+   "native": {
+    "from": "to_roads",
+    "to": "to_zone",
+    "hold": "roads"
+   }
+  },
+  {
+   "id": "r3",
+   "say": "Red areas are BC's winter closures, like Mount Brew, right next door.",
+   "cap": "BC's winter closures",
+   "sub": "Like Mount Brew, right next door",
+   "native": {
+    "from": "to_zone",
+    "to": "t_zone",
+    "hold": "zone_pre"
+   },
+   "rings": [
+    {
+     "at": "zone_pre",
+     "rect": [
+      10,
+      425,
+      300,
+      225
+     ]
+    }
+   ]
+  },
+  {
+   "id": "r3b",
+   "say": "Tap one for the rule and its source.",
+   "cap": "The rule and its source",
+   "native": {
+    "from": "t_zone",
+    "to": "to_park",
+    "hold": "zone_h"
+   },
+   "rings": [
+    {
+     "at": "zone_box",
+     "rect": [
+      12,
+      132,
+      414,
+      112
+     ]
+    }
+   ]
+  },
+  {
+   "id": "r4",
+   "say": "In a park, the card gives the park's own snowmobile rule.",
+   "cap": "Parks",
+   "sub": "The park's own snowmobile rule",
+   "native": {
+    "from": "to_park",
+    "to": "to_cam",
+    "hold": "park_h"
+   },
+   "rings": [
+    {
+     "at": "park_box",
+     "rect": [
+      12,
+      296,
+      414,
+      74
+     ]
+    }
+   ]
+  },
+  {
+   "id": "r5",
+   "say": "Club webcams show the newest picture from the trails, and when it was taken.",
+   "cap": "Club webcams",
+   "sub": "Newest picture, and when it was taken",
+   "native": {
+    "from": "to_cam",
+    "to": "to_glac",
+    "hold": "cam2_h"
+   },
+   "rings": [
+    {
+     "at": "cam1",
+     "rect": [
+      12,
+      274,
+      416,
+      262
+     ]
+    }
+   ]
+  },
+  {
+   "id": "g1",
+   "say": "Up high, glaciers show in light blue.",
+   "cap": "Glaciers",
+   "native": {
+    "from": "to_glac",
+    "to": "t_glac",
+    "hold": "glac_h"
+   },
+   "rings": [
+    {
+     "at": "glac",
+     "rect": [
+      40,
+      250,
+      340,
+      140
+     ]
+    }
+   ]
+  },
+  {
+   "id": "g2",
+   "say": "Tap one, and the card says crevasses are possible, with its height and source.",
+   "cap": "Crevasses possible",
+   "sub": "With its height and source",
+   "native": {
+    "from": "t_glac",
+    "to": "rep_mid",
+    "hold": "glac_card_h"
+   },
+   "rings": [
+    {
+     "at": "glac_card",
+     "rect": [
+      25,
+      508,
+      390,
+      190
+     ]
+    }
+   ]
+  },
+  {
+   "id": "g3",
+   "say": "Saw a crevasse or an avalanche? Report it here, with the day and the spot, and to Avalanche Canada too.",
+   "cap": "Report what you saw",
+   "sub": "Crevasses and avalanches, from skiers and riders",
+   "native": {
+    "from": "rep_mid",
+    "to": "glac_end",
+    "hold": "glac_rep_h"
+   },
+   "rings": [
+    {
+     "at": "glac_rep_h",
+     "rect": [
+      20,
+      512,
+      402,
+      170
+     ]
+    }
+   ]
+  },
+  {
+   "id": "c1",
+   "say": "Reported crevasses show as pins.",
+   "cap": "Crevasse reports",
+   "fade": 0.3,
+   "native": {
+    "from": "glac_back",
+    "to": "t_crev",
+    "hold": "crev_h"
+   },
+   "rings": [
+    {
+     "at": "crev",
+     "rect": [
+      183,
+      395,
+      73,
+      73
+     ]
+    }
+   ]
+  },
+  {
+   "id": "c2",
+   "say": "Tap one for the reporter's words, the trip day and the source.",
+   "cap": "In the reporter's words",
+   "sub": "With the trip day and source",
+   "native": {
+    "from": "t_crev",
+    "to": "t_ski_tab2",
+    "hold": "crev_box_h"
+   },
+   "rings": [
+    {
+     "at": "crev_box",
+     "rect": [
+      12,
+      332,
+      417,
+      73
+     ]
+    }
+   ]
+  },
+  {
+   "id": "r6",
+   "say": "And Avalanche Canada's forecast is one tap away, in the Ski tab.",
+   "cap": "Avalanche Canada's forecast",
+   "sub": "One tap away, in the Ski tab",
+   "fade": 0.3,
+   "native": {
+    "from": "t_ski_tab2",
+    "to": "t_layers",
+    "hold": "avy_h"
+   },
+   "rings": [
+    {
+     "at": "avy",
+     "rect": [
+      22,
+      534,
+      396,
+      98
+     ]
+    }
+   ]
+  },
+  {
+   "id": "r7",
+   "say": "Turn on Avalanche risk, and the slopes show Avalanche Canada's rating for each elevation band.",
+   "cap": "Avalanche danger on the slopes",
+   "sub": "Avalanche Canada's rating for each band",
+   "native": {
+    "from": "t_layers",
+    "to": "alp",
+    "hold": "to_alp"
+   }
+  },
+  {
+   "id": "r8",
+   "say": "Alpine included.",
+   "native": {
+    "from": "alp",
+    "to": "END",
+    "hold": "alp_h"
+   },
+   "rings": [
+    {
+     "at": "alp",
+     "rect": [
+      14,
+      178,
+      104,
+      50
+     ]
+    },
+    {
+     "at": "alp_h",
+     "rect": [
+      2,
+      272,
+      302,
+      114
+     ]
+    }
+   ],
+   "cap": "Alpine included",
+   "sub": "Avalanche Canada's alpine rating"
+  }
+ ],
+ "end": {
+  "say": "Check the avalanche forecast before you go.",
+  "title": "Snowmobile view",
+  "sub": "Brandywine trailhead",
+  "small": "Conditions, closures and forecasts can change. Check the source before you ride.",
+  "sources": [
+   "Avalanche danger: Avalanche Canada.",
+   "Closures: BC government, Sea to Sky plan.",
+   "Grooming and passes: Powder Mountain Snowmobile Club.",
+   "Glaciers: Randolph Glacier Inventory 6.0. Crevasse reports: Avalanche Canada riders' reports."
+  ]
+ }
+}
