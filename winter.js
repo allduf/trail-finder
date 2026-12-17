@@ -282,6 +282,7 @@ window.tfDragSort = (root, o) => {
 
   const css = document.createElement("style");
   css.textContent = `
+#skSpot:has(#skSpotRep:not([hidden]) .rr-min) .sk-minform { display: none; }
 .brand .sport-pick { font: inherit; font-size: .85rem; font-weight: 700; color: #fff; padding: 6px 28px 6px 12px; border-radius: 999px; cursor: pointer;
   background: rgba(255,255,255,.1) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6'%3E%3Cpath d='M1 1l4 4 4-4' fill='none' stroke='%23fff' stroke-width='1.6'/%3E%3C/svg%3E") right 11px center no-repeat;
   border: 1px solid rgba(255,255,255,.28); appearance: none; -webkit-appearance: none; }
@@ -2247,14 +2248,19 @@ body:not(.sport-ski) details.legend.sk-key { display: none !important; }
   }
   const near = (pts, lat, lon) => { let best = Infinity; for (let i = 0; i < pts.length; i += 4) best = Math.min(best, map.distance([pts[i].lat, pts[i].lon], [lat, lon])); return best / 1000; };
   const MIN_KM = 15;
-  function minHtml(pts) {
+  // Avalanche Canada's own report form (alex 2026-12-16): we never send anything for the rider. On This spot, once the
+  // report box (road-reports.js) shows its own link, this one hides (CSS below), so it shows once.
+  const MIN_FORM = () => `https://avalanche.ca/${window.tfLang && window.tfLang.lang === "fr" ? "fr/" : ""}mountain-information-network/submit`;
+  const minFormLine = () => `<p class="sk-note sk-minform"><a href="${MIN_FORM()}" target="_blank" rel="noopener"><span>Saw an avalanche? Report it to Avalanche Canada</span></a></p>`;
+  function minHtml(pts, noForm) {
+    const form = noForm || !pts.length || inJapan(pts[0].lat, pts[0].lon) ? "" : minFormLine();
     if (!minData) return minErr ? `<p class="sk-note">Riders' avalanche reports aren't on the site yet (they're collected every 2 hours).</p>` : "<p class=\"sk-note\">Loading riders' reports…</p>";
     const days = minData.days || 14;
     const list = (minData.reports || []).map((m) => ({ m, km: near(pts, m.lat, m.lon) })).filter((x) => x.km <= MIN_KM)
       .sort((a, b) => (!!b.m.av?.seen - !!a.m.av?.seen) || (b.m.date > a.m.date ? 1 : -1));
     const seen = list.filter((x) => x.m.av?.seen).length;
     const head = `<h5>Reported by riders within ${uKm(MIN_KM, 0)}, last ${days} days</h5>`;
-    if (!list.length) return `${head}<p class="sk-note">None near here (few people post, so that doesn't mean no avalanches).</p>`;
+    if (!list.length) return `${head}<p class="sk-note">None near here (few people post, so that doesn't mean no avalanches).</p>${form}`;
     return `${head}<p>${seen ? `<b>${seen} report${seen === 1 ? "" : "s"} of avalanches</b>` : "No avalanches in these reports"}, ${list.length} report${list.length === 1 ? "" : "s"} in all.</p>
       <ul class="sk-min">${list.slice(0, 8).map(({ m, km }) => {
         // Each word in its own span, so the French page can put each one in its own words. The avalanche's trigger,
@@ -2264,7 +2270,7 @@ body:not(.sport-ski) details.legend.sk-key { display: none !important; }
         const what = [a.what && `${sp(a.what)}${extra ? ` (${extra})` : ""}`, a.signs && a.signs.length && `${a.what ? `${sp("also")} ` : ""}${a.signs.map(sp).join(", ")}`].filter(Boolean).join("; ");
         return `<li class="${a.seen ? "av" : ""}"><b>${esc(when(m.date) || "")}</b>, ${uKm(km, 0)} away${m.title ? `: ${esc(m.title)}` : ""}${what ? `<br>${what}` : ""}${m.text ? `<br><span class="sk-note">${esc(m.text.slice(0, 220))}${m.text.length > 220 ? "…" : ""}</span>` : ""}
           ${m.id ? `<br><a href="https://avalanche.ca/mountain-information-network/submissions/${encodeURIComponent(m.id)}" target="_blank" rel="noopener">Full report</a>` : ""}</li>`;
-      }).join("")}</ul>${list.length > 8 ? `<p class="sk-note">…and ${list.length - 8} more on <a href="https://avalanche.ca/map" target="_blank" rel="noopener">avalanche.ca</a>.</p>` : ""}`;
+      }).join("")}</ul>${list.length > 8 ? `<p class="sk-note">…and ${list.length - 8} more on <a href="https://avalanche.ca/map" target="_blank" rel="noopener">avalanche.ca</a>.</p>` : ""}${form}`;
   }
   function avyHtml(area, info, pt) {
     const data = example ? exampleData() : avy;
@@ -4877,7 +4883,7 @@ body:not(.sport-ski) details.legend.sk-key { display: none !important; }
     el.hidden = false;
     el.innerHTML = `<div><button type="button" class="sk-x" data-back-close aria-label="Close">✕</button>${window.tfShareBtn ? window.tfShareBtn(lat, lon, { sport: "ski" }) : ""}<h3>📍 This spot</h3></div>
       <p class="sk-hint">${lat.toFixed(4)}, ${lon.toFixed(4)}</p>
-      <div id="skSpotWhy"></div><div id="skSpotGlac"></div><div id="skSpotGround"><p class="sk-note">Reading the terrain…</p></div><div id="skSpotAvy"></div><div id="skSpotSnow"></div><div id="skSpotNear"></div><div id="skSpotMin"></div>
+      <div id="skSpotWhy"></div><div id="skSpotGlac"></div><div id="skSpotGround"><p class="sk-note">Reading the terrain…</p></div><div id="skSpotAvy"></div><div id="skSpotSnow"></div><div id="skSpotNear"></div><div id="skSpotMin"></div>${inJapan(lat, lon) ? "" : `<div class="sk-sec rr-box" id="skSpotRep" hidden></div>`}
       <div class="sk-acts sk-spotacts"><button type="button" class="sk-act" data-act="safe">Less exposed way here</button><button type="button" class="sk-act" data-act="plan">✎ Plan a tour from here</button>${shown.has("slope") ? "" : `<button type="button" class="sk-act" data-act="slope">Show slope angles</button>`}</div>`;
     el.querySelector(".sk-x").addEventListener("click", closeSpot);
     el.querySelector("[data-act=plan]").addEventListener("click", () => riskThen(() => { closeSpot(); setPlanning(true); planAdd(L.latLng(lat, lon)); }));   // (B4: Cancel leaves the card open)
@@ -4892,6 +4898,11 @@ body:not(.sport-ski) details.legend.sk-key { display: none !important; }
     // On a glacier (glaciers.js, guarded: it loads with Skiing's extras): its line as soon as its square is in.
     const gl = window.tfGlaciers;
     if (gl && gl.ensure) gl.ensure(lat, lon).then(() => fill("skSpotGlac", gl.spotHtml(lat, lon)), () => {});
+    // Crevasses and avalanches seen here by skiers and riders, and the form to report one (road-reports.js, set "hazard";
+    // alex 2026-12-16). Canada only: the reports' table takes Canada, and Japan has its own avalanche network.
+    const rep = $("skSpotRep");
+    // (an older cached road-reports.js has no "hazard" kinds: it would offer road kinds here, so nothing shows then)
+    if (rep) loadJs("road-reports").then(() => { const R = window.tfRoadReports; if (R && R.fill && R.KINDS && R.KINDS.crevasse && live() && rep.isConnected) R.fill(rep, { lat, lon, set: "hazard", isCurrent: live }); }).catch(() => {});
     let g;
     try { g = await spotGround(lat, lon); } catch { fill("skSpotGround", `<p class="sk-note">Couldn't read the terrain here (no connection?).</p>`); return; }
     if (!live()) return;
@@ -7392,6 +7403,15 @@ body:not(.sport-ski) details.legend.sk-key { display: none !important; }
   const verOf = (f) => (window.tfVer && window.tfVer[f] ? `?v=${window.tfVer[f]}` : jsVer);
   const jsSrc = (n) => { const v = verOf(`${n}.js`); return `${n}.js${v}${jsFails[n] ? `${v ? "&" : "?"}r=${jsFails[n]}` : ""}`; };
   const pageReady = new Promise((ok) => (document.readyState === "loading" ? document.addEventListener("DOMContentLoaded", ok, { once: true }) : ok()));
+  // For Skiing's extras that need a script loaded later (glaciers.js: skiers' crevasse reports from road-reports.js).
+  window.tfSkiLoadJs = (n) => loadJs(n);
+  // A crevasse or avalanche report saved with no signal posts once the phone is back online, even if This spot isn't
+  // opened again (Fable review 2026-12-16): road-reports.js loads when one is waiting.
+  const repWaiting = () => { try { return (localStorage.getItem("tf:roadRepQueue") || "[]") !== "[]"; } catch { return false; } };
+  const repFlush = () => { if (navigator.onLine && repWaiting()) loadJs("road-reports").catch(() => {}); };
+  window.addEventListener("online", repFlush);
+  window.addEventListener("tf:sport", () => { if (sport === "ski") setTimeout(repFlush, 3000); });
+  setTimeout(() => { if (sport === "ski") repFlush(); }, 5000);
   function loadJs(n) {
     if (jsLoads[n]) return jsLoads[n];
     preload(n);
