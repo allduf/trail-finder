@@ -244,5 +244,17 @@ ok(/if \(circ && o\.label && String\(o\.label\) !== name\) name = `\$\{name\} ·
   ok(S && S(g("0139500"), 140.6875, 42.805) && !S(g("0140000"), 140.6875, 42.805), "Niseko village is in Niseko's outline");
 }
 
+// Layers in Japan (Japan report E12, alex's pick 2026-12-16 "Hide them, add Japan radar"): Environment Canada's radar and
+// smoke and BC's snowmobile clubs and closures showed nothing in Japan; there, Skiing shows JMA's radar instead.
+{
+  const R = (f) => { try { return readFileSync(new URL("../" + f, import.meta.url), "utf8"); } catch { return ""; } };
+  const J = R("jp-radar.js");
+  for (const sel of ["#radarBtn", "#smokeBtn", '[data-k="club"]', '[data-k="sledzone"]']) ok(J.includes(sel) && /body\.tf-in-jp/.test(J), `hidden in Japan: ${sel}`);
+  ok(J.includes("jmatile/data/nowc/") && J.includes("/surf/hrpns/{z}/{x}/{y}.png"), "Japan radar reads JMA's nowcast pictures");
+  ok(/const inJapan = \(ll\) => ll\.lat > 24/.test(J) && /isSki\(\) && inJapan\(map\.getCenter\(\)\)/.test(J), "only in Skiing, only while the map is in Japan");
+  ok(/jpR\.inJapan\(\)\) return jpR\.nativeData\(\) \|\| "\{\}"/.test(R("radar.js")), "native 3D shows Japan's radar in Japan");
+  ok(/ski: \[[^\]]*"jp-radar"/.test(R("winter.js")) && R("sw.js").includes('"jp-radar.js?v=__V__"'), "loads with Skiing, saved for offline");
+}
+
 console.log(bad ? `${bad} failed` : "Japan avalanche readers: all checks passed");
 process.exit(bad ? 1 : 0);

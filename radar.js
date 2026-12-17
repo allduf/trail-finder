@@ -341,6 +341,9 @@
   const nativeOpen = () => !!(window.tfNative && window.tfNative.isOpen && window.tfNative.isOpen());
   let nativePic = null, nativeErr = "";   // { f, pic, caption }: the forecast picture last sent, with its own caption
   const nativeData = () => {
+    // In Japan, Japan's own radar (jp-radar.js, Skiing): this one has nothing there (Japan report E12, 2026-12-16).
+    const jpR = window.tfJpRadar;
+    if (jpR && jpR.inJapan && jpR.inJapan()) return jpR.nativeData() || "{}";
     if (!on || !span) return "{}";
     const radar = secOf(frame) === "radar";
     const caption = `${T(radar ? "Radar" : "Rain and snow forecast")}: ${whenEl.textContent} · ${T(radar ? "Environment Canada" : "Environment Canada RDPS")}`;
