@@ -9368,6 +9368,10 @@ async function huntFishHunt3Check() {
       const r = [...pane.querySelectorAll("details.fs-sec > summary > span")].filter((e) => { if (!e.getClientRects().length || !e.textContent.trim()) return false; const b = e.getBoundingClientRect(), rg = document.createRange(); rg.selectNodeContents(e); const c = rg.getBoundingClientRect(); return c.left < b.left - 1 || c.right > b.right + 1; }).map((e) => e.textContent.trim().slice(0, 60));
       pane.style.width = w; return r; });
     if (cut.length) throw new Error(`a fold's summary is cut off: ${cut.join(" | ")}`);
+    // Fishing video thread (2026-12-17): the Today line's "6 km/h SE" and Conditions' wind box showed together. Too short
+    // for the twice-on-screen check (16 letters), so it is checked here: the wind once, in Conditions.
+    const winds = await page.evaluate(() => [...document.querySelectorAll("#fishPane #fsNow, #fishPane #fsCond")].filter((e) => !e.hidden && /km\/h/i.test(e.textContent)).map((e) => e.id));
+    if (winds.length > 1) throw new Error(`the wind shows twice on the Fish page: ${winds.join(" and ")}`);
     if (await page.evaluate(() => document.querySelectorAll('#fishPane [data-act="log"]').length)) throw new Error("Plan and tools still has a Fishing log button (T9: the top bar and Saved have it)");
   });
   // B3 (fishing video thread, 2026-12-17): a Squamish River tap opened its card, then the card slid up as its parts filled
