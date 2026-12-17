@@ -42,6 +42,8 @@
     { id: "cabin-trip", sport: "ski", title: "Plan a cabin trip", sub: "Pick a hut, the way in, your crew, ski lines, packing, meals and costs, then share the trip", src: "videos/cabin-trip-2.mp4", poster: "videos/cabin-trip-2.jpg", secs: 113 },
     // terrain-layers: alex 2026-11-27 ("i like it add it to the app"); replaces the older Avalanche and terrain layers video.
     { id: "terrain-layers", sport: "ski", title: "Terrain layers", sub: "Slope angle, slope direction, elevation bands and flats, turned on from Layers, over the Wedge Mountain backcountry", src: "videos/terrain-layers.mp4", poster: "videos/terrain-layers.jpg", secs: 71 },
+    // snowmobile-view: alex 2026-12-17 ("i like it", the video maker's v4). Skiing's Snowmobile view at the Brandywine trailhead, in a rider's order (park, pay, ride), filmed in the iPhone app (native 3D, fly-over at one height above sea level) on the live site's data that day.
+    { id: "snowmobile-view", sport: "ski", title: "Snowmobile view", sub: "Park, pay and ride at the Brandywine trailhead: the staging area, passes, grooming, sled trails, winter closures, parks, the club webcam, glaciers, crevasse reports, reporting what you saw and the avalanche forecast", src: "videos/snowmobile-view.mp4", poster: "videos/snowmobile-view.jpg", secs: 86 },
     // offline-maps: alex 2026-11-26 ("add it to the tutorial in the app"). Every sport saves maps, so it's in the whole app's group.
     { id: "offline-maps", sport: "all", title: "Save a map for no signal", sub: "Pick a square, see its size, save it, pick up a stopped save, then use the map with no signal", src: "videos/offline-maps-2.mp4", poster: "videos/offline-maps.jpg", secs: 44 },
   ];
