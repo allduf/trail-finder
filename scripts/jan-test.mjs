@@ -42,6 +42,19 @@ ok(swapped.problems.every((p) => p.likelihood === "possible"), "likelihood with 
 const inRing = (lat, lon, pts) => { let c = false; for (let i = 0, j = pts.length - 1; i < pts.length; j = i++) { const [yi, xi] = pts[i], [yj, xj] = pts[j]; if ((yi > lat) !== (yj > lat) && lon < ((xj - xi) * (lat - yi)) / (yj - yi) + xi) c = !c; } return c; };
 const sw = JAN_AREAS.find((a) => a[0] === 6)[2];
 for (const [n, la, lo] of [["Kiroro", 43.08, 140.985], ["Mt Yoichi", 43.08, 141.02], ["Niseko Annupuri", 42.86, 140.66], ["Rusutsu", 42.75, 140.89]]) ok(inRing(la, lo, sw), `${n} inside SW Hokkaido`);
+// Each area's name matches JAN's own list text, or the build drops its bulletin (code review of the ring fix, 2026-12-16:
+// renaming area 7 "Central Hokkaido: Mt. Tokachi" would have left Tokachidake with no rating). list-7 saved 2026-12-16.
+{
+  const norm = (x) => String(x || "").toLowerCase().replace(/\(japan\)|[^a-z]/g, "");
+  for (const [aid, file] of [[6, "list-6.html"], [7, "list-7.html"]]) {
+    const row = parseList(F(file)), a = JAN_AREAS.find((x) => x[0] === aid);
+    ok(row && norm(row.area) === norm(a[1]), `area ${aid} name "${a[1]}" matches JAN's list "${row && row.area}"`);
+  }
+}
+// Central Hokkaido is Mt. Tokachi only (alex's trip, 2026-12-16): Asahidake, Kurodake and Furano resort got its rating before.
+const ch = JAN_AREAS.find((a) => a[0] === 7)[2];
+for (const [n, la, lo] of [["Tokachidake", 43.418, 142.686], ["Sandan-yama", 43.39, 142.63], ["Kamihoro", 43.43, 142.68]]) ok(inRing(la, lo, ch), `${n} inside Central Hokkaido (Mt. Tokachi)`);
+for (const [n, la, lo] of [["Asahidake", 43.66, 142.85], ["Kurodake", 43.70, 142.92], ["Furano resort", 43.333, 142.33]]) ok(!JAN_AREAS.some((a) => inRing(la, lo, a[2])), `${n} outside every area (the bulletin is for Mt. Tokachi)`);
 for (const [n, la, lo] of [["Sapporo", 43.06, 141.35], ["Sapporo Kokusai", 43.075, 141.095], ["Asarigawa", 43.15, 141.07], ["Otaru Tenguyama", 43.185, 140.98]]) ok(!JAN_AREAS.some((a) => inRing(la, lo, a[2])), `${n} outside every area (the bulletin doesn't name it)`);
 
 const n = parsePost(JSON.parse(F("niseko-115.json"))[0], Date.parse("2026-03-31T12:00:00Z"));
@@ -104,6 +117,81 @@ ok(parsePost({ ...JSON.parse(F("niseko-115.json"))[0], title: { rendered: "Seaso
   ok(P && !P(two).towns["0140000"].length, "a newer report's lift wins over an older issue");
   let threw = false; try { P([]); } catch { threw = true; }
   ok(threw, "an empty file is refused (the saved copy stays)");
+}
+
+// Camper stops mapped twice (point + building) show once; an id isn't a name (Japan report E9, E10, 2026-12-16).
+{
+  const { campDedupe, idLikeName } = await import("./build-japan.mjs");
+  const a = { c: "m", n: "Michi-no-eki Rusutsu", lat: 42.74, lon: 140.9, t: {} }, b = { c: "m", n: "Michi-no-eki Rusutsu", lat: 42.741, lon: 140.901, t: { opening_hours: "9-17" } };
+  const far = { c: "m", n: "Michi-no-eki Rusutsu", lat: 42.8, lon: 140.9, t: {} }, gas = { c: "f", n: "Michi-no-eki Rusutsu", lat: 42.74, lon: 140.9, t: {} };
+  const r = typeof campDedupe === "function" ? campDedupe([a, b, far, gas]) : [];
+  ok(r.length === 3 && r[0].t.opening_hours === "9-17" && r[0].lat === 42.74, `twice-mapped stop once, with the fuller facts: ${JSON.stringify(r.map((x) => x.lat))}`);
+  ok(typeof idLikeName === "function" && idLikeName("michinoeki230rusutsu") && !idLikeName("Rusutsu") && !idLikeName("Route 230"), "an id isn't a name");
+}
+
+// Hokkaido Wilds huts, Ski sheet and lift status (Japan report E2, E6, E7, E8, E12, 2026-12-16).
+{
+  const R = (f) => readFileSync(new URL("../" + f, import.meta.url), "utf8");
+  const hw = JSON.parse(R("data/ski-japan-hw/hw.json")).huts;
+  const bad = hw.filter((h) => h.tags["hw:about"] && !/^[A-Z0-9"“‘'(\[]/.test(h.tags["hw:about"]));
+  ok(!bad.length, `hut notes start at a whole sentence: ${bad.map((h) => h.name).join(", ")}`);
+  const closed = hw.filter((h) => h.tags["hw:closed"]).map((h) => h.name);
+  ok(closed.includes("Hütte Muine (closed)") && closed.includes("Haruka-yama Ginreiso Hut (closed)"), `closed huts marked, and named so wherever listed: ${closed.join(", ")}`);
+  ok(!hw.some((h) => /^\(CLOSED\)|\(closed\).*\(closed\)/i.test(h.name)), "one (closed), at the end of the name");
+  ok(/if \(h\.tags && h\.tags\["hw:closed"\]\) return;/.test(R("cabin-trip.js")), "closed hut offers no cabin trip");
+  ok(/r\.src === "hw" \? HW_HUT/.test(R("winter.js")), "Hokkaido Wilds huts not called staffed or bookable");
+  ok(/let nearKey = null;/.test(R("slackcountry.js")) && /nearKey = nr\.map/.test(R("slackcountry.js")), "slackcountry button follows the map (no Cypress in Japan)");
+  ok(/c\.how !== "map"[^\n]*\n[^\n]*\n\s*if \(kmTo\(c\.from, \[m\.lat, m\.lng\]\) > 25\) fill\(sp, true\)/.test(R("today.js")), "Skiing today reads again after a long move");
+  ok(/l\.s === "TODAY_CLOSED" && u && jpDay\(u\) !== jpDay\(Date\.now\(\)\) \? `Closed \(status set/.test(R("jp-resorts.js")), "yesterday's Closed today says the day it was set");
+}
+
+// Native 3D and search in Japan (Japan report pass 2, 2026-12-16, read in code; these lines fail if the fix is undone).
+{
+  const R = (f) => readFileSync(new URL("../" + f, import.meta.url), "utf8");
+  // N1: resort chips the flat map hides (jr-crowd) became dark squares stacked on the shown ones in native 3D.
+  ok(/querySelector\("\.sc-crowd, \.jr-crowd"\)/.test(R("native-pins.js")), "native 3D skips hidden resort chips");
+  // N3: native 3D's avalanche card sends only #avMore > p.av-native: the issue date was left out.
+  const W = R("winter.js");
+  ok(!/const janNote = [^\n]*av-native/.test(W), "JAN note not sent twice (native's slope card has it as a row)");
+  ok(/\$\{janNote\(f\)\}<p class="sk-note av-native" data-issued>\$\{f\.issued/.test(W), "issue date goes to native 3D");
+  // N4: pins over all the ground a tilted 3D map shows (tfSeen), not just the flat map's box.
+  for (const f of ["camper.js", "japan-snow.js", "jp-resorts.js"]) ok(/window\.tfSeen \? window\.tfSeen\(0\.2\)/.test(R(f)), `${f} pins use tfSeen`);
+  // N7: search ranks the map's own country first (Japan while the map is in Japan).
+  ok(/\.sort\(\(x, y\) => \(home\(y\) - home\(x\)\)/.test(R("place-search.js")) && /mapJp \? inJp\(x\.lat, x\.lon\)/.test(R("place-search.js")), "search: Japan first in Japan");
+}
+
+// Snow depth file (Japan report E1, 2026-12-16): snow is only in JMA's on-the-hour AMeDAS file, so the layer was empty
+// 50 minutes of every hour when it read the newest 10-minute one.
+{
+  const w = {};
+  try { new Function("window", "document", readFileSync(new URL("../japan-snow.js", import.meta.url), "utf8"))(w, {}); } catch {}
+  const S = w.tfJpSnowFile;
+  ok(S && S("2026-12-16T05:10:00+09:00").name === "20261216050000", `10 past -> on-the-hour file: ${S && JSON.stringify(S("2026-12-16T05:10:00+09:00"))}`);
+  ok(S && S("2026-12-16T05:00:00+09:00").name === "20261216050000", "on the hour stays");
+  ok(S && S("2026-12-17T00:50:00+09:00").name === "20261217000000" && S("2026-12-17T00:50:00+09:00").at === "2026-12-16T15:00:00.000Z", "Japan midnight, time shown is the file's");
+  ok(S && S("") === null, "no time, no file");
+}
+
+// Volcano level on hut and tour cards (Japan report E4, 2026-12-16: Tokachidake's Level 2 showed on the spot and avalanche
+// cards only, not on the huts and tours beside the crater; seen working in a browser on Kamihorokamettoku Refuge Hut).
+{
+  const W = readFileSync(new URL("../winter.js", import.meta.url), "utf8"), J = readFileSync(new URL("../japan-snow.js", import.meta.url), "utf8");
+  ok(/volcano: volcNear/.test(J), "tfJpAlerts.volcano exists");
+  ok(/\$\{closeLead\(r\)\}\s*\$\{jpVolc\(pt\[0\], pt\[1\]\)\}/.test(W), "route card leads with the volcano level");
+  ok(/\$\{isRoute \? "" : jpVolc\(pt\[0\], pt\[1\]\)\}/.test(W), "hut card shows it once (not twice on a route)");
+  ok(/querySelectorAll\("\[data-jp-volc\]"\)/.test(W), "cards refill when JMA answers");
+}
+
+// Each Japan ski spot card names a bulletin only where a JAN ring paints one (Japan report E5, 2026-12-16: Kiroro's card said
+// "no bulletin" while its avalanche card showed SW Hokkaido's; Asahidake's named Central Hokkaido, which is Mt. Tokachi only).
+{
+  const SA = JSON.parse(readFileSync(new URL("../data/ski-areas.json", import.meta.url), "utf8"));
+  for (const a of SA.areas.filter((x) => /^jp-/.test(x.id))) {
+    const inside = JAN_AREAS.some((r) => inRing(a.lat, a.lon, r[2]));
+    ok(inside === (a.forecast === "jan" || a.forecast === "niseko"), `${a.id}: card says ${a.forecast}, ${inside ? "inside" : "outside"} a JAN area`);
+  }
+  // The Ski sheet's fine print names JAN in Japan, not Avalanche Canada (Japan report E3).
+  ok(/fineJp = `[^`]*Japan Avalanche Network/.test(readFileSync(new URL("../winter.js", import.meta.url), "utf8")), "fine print names JAN in Japan");
 }
 
 // JMA's town of a camper stop (japan-snow.js tfJpInShape + data/jma-towns.json; Japan report B7, 2026-12-15: warnings

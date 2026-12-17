@@ -1,0 +1,5 @@
+Snowmobile closures couldn't be downloaded (no connection?): they show once the connection is back. ||| Les fermetures pour motoneiges n'ont pas pu être téléchargées (pas de connexion?) : elles s'afficheront au retour de la connexion.
+Parks' snowmobile rules couldn't be downloaded (no connection?): they show once the connection is back. ||| Les règles des parcs pour les motoneiges n'ont pas pu être téléchargées (pas de connexion?) : elles s'afficheront au retour de la connexion.
+Closures not checked ||| Fermetures non vérifiées
+Parks not checked ||| Parcs non vérifiés
+Skiing: snowmobile closures come back after a lost connection, park outlines in their own purple, and crevasse reports that say there were none are left out. ||| Ski : les fermetures pour motoneiges reviennent après une perte de connexion, les contours des parcs ont leur propre violet, et les rapports de crevasses qui disent n'en avoir vu aucune sont retirés.

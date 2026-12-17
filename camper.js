@@ -69,9 +69,13 @@ dialog.cv-dlg .cv-small { font-size: .78rem; color: var(--muted); }
     if (!shownZone()) return;
     loadIdx().then((d) => {
       if (!d) return;
-      const b = map.getBounds().pad(0.3);
-      for (const [k, t] of Object.entries(d.tiles || {})) {
-        if (got.has(k) || !b.intersects(L.latLngBounds([t.box[0], t.box[1]], [t.box[2], t.box[3]]))) continue;
+      // While a 3D map shows (tilted: far ground past the flat map's box), a wider box, so the stops drawn over that ground
+      // have their squares (Japan report N4); in 3D at most 6 new squares per move, nearest first.
+      const in3d = !!((window.tf3dSeen && window.tf3dSeen()) || (window.tfNativeSeen && window.tfNativeSeen()));
+      const b = map.getBounds().pad(in3d ? 1 : 0.3), mid = map.getCenter();
+      const todo = Object.entries(d.tiles || {}).filter(([k, t]) => !got.has(k) && b.intersects(L.latLngBounds([t.box[0], t.box[1]], [t.box[2], t.box[3]])))
+        .sort((x, y) => Math.hypot((x[1].box[0] + x[1].box[2]) / 2 - mid.lat, (x[1].box[1] + x[1].box[3]) / 2 - mid.lng) - Math.hypot((y[1].box[0] + y[1].box[2]) / 2 - mid.lat, (y[1].box[1] + y[1].box[3]) / 2 - mid.lng)).slice(0, in3d ? 6 : 99);
+      for (const [k] of todo) {
         got.set(k, fetch(`jp/c/${k}.json`, { cache: "no-cache" }).then((r) => { if (!r.ok) throw new Error(r.status); return r.json(); }).then((t2) => {
           points.push(...(t2.points || []));
           for (const c of t2.closed || []) { c.ll = []; for (let i = 0; i < c.g.length; i += 2) c.ll.push([c.g[i], c.g[i + 1]]); closed.push(c); }
@@ -103,7 +107,9 @@ dialog.cv-dlg .cv-small { font-size: .78rem; color: var(--muted); }
   function draw() {
     layer.clearLayers();
     if (!shownZone()) return;
-    const z = map.getZoom(), b = map.getBounds().pad(0.2);
+    // Stops: all the ground a tilted 3D map shows (index.html tfSeen), as huts do; the flat box missed the far ones in
+    // web and native 3D (Japan report N4, 2026-12-16). Closed roads keep the flat box (a line, not a pin).
+    const z = map.getZoom(), b = map.getBounds().pad(0.2), seen = window.tfSeen ? window.tfSeen(0.2) : b;
     for (const c of closed) {
       if (!b.intersects(L.latLngBounds(c.ll))) continue;
       const ln = L.polyline(c.ll, { renderer, color: "#e03131", weight: z >= 11 ? 4 : 3, opacity: 0.9, dashArray: "6 5" });
@@ -113,7 +119,7 @@ dialog.cv-dlg .cv-small { font-size: .78rem; color: var(--muted); }
     }
     for (const p of points) {
       const k = KIND[p.c];
-      if (!k || z < k.z || !b.contains([p.lat, p.lon])) continue;
+      if (!k || z < k.z || !seen.contains([p.lat, p.lon])) continue;
       const big = p.c === "m" || p.c === "rv" || p.c === "fe";
       // Each stop is its kind's pin (line icon in the kind's colour; alex 2026-12-12: "why in japan i still see dot?",
       // "it is not clear what it is"), with its name beside it in 3D once zoomed in.
@@ -135,6 +141,7 @@ dialog.cv-dlg .cv-small { font-size: .78rem; color: var(--muted); }
     if (want) loadView();
   }
   map.on("moveend", sync);
+  window.addEventListener("tf:seen", sync);   // the 3D map moved by itself (a tilt, a flight): stops on the far ground (map3d.js)
 
   // ---------- the stop's box ----------
   const dlg = document.createElement("dialog");

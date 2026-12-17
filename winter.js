@@ -245,7 +245,7 @@ window.tfDragSort = (root, o) => {
   const AVY_SITE = {
     ca: { name: "Avalanche Canada map", host: "avalanche.ca", url: "https://avalanche.ca/map", season: "Avalanche Canada's daily forecasts run from about late November to April." },
     jp: { name: "Japan Avalanche Network", host: "nadare.jp", url: "https://data.nadare.jp/avalanche_informations?locale=en",
-      season: "The Japan Avalanche Network posts bulletins for Hakuba, Myoko, Kagura-Tanigawa-Hotaka, Tateyama and Central and SW Hokkaido, from about December to April. Elsewhere in Japan there's none." },
+      season: "The Japan Avalanche Network posts bulletins for Hakuba, Myoko, Kagura-Tanigawa-Hotaka, Tateyama, Mt. Tokachi (Central Hokkaido) and SW Hokkaido, from about December to April. Elsewhere in Japan there's none." },
   };
   // Outside every forecast area in Canada (Mont-Sainte-Anne, pre-launch check 2026-12-11): a map tap said forecasts "run from
   // about late November to April" in December, as if one were coming, while the Ski page said no area covers the spot.
@@ -253,7 +253,8 @@ window.tfDragSort = (root, o) => {
   const NO_AREA = "No avalanche forecast covers this spot, so no danger rating is shown. That says nothing about the avalanche danger here.";
   const avySite = (lat, lon) => AVY_SITE[lat != null && inJapan(lat, lon) ? "jp" : "ca"];
   const siteLink = (x) => `<a href="${x.url}" target="_blank" rel="noopener">${x.name}</a>`;
-  // JAN rates the conditions this morning, not a forecast: said on every card that shows one.
+  // JAN rates the conditions this morning, not a forecast: said on every card that shows one (native 3D's slope card has it
+  // as a row, so it isn't av-native: that would show it twice there).
   const janNote = (f) => f && /^jan-/.test(f.id || "") ? `<p class="sk-note">Japan Avalanche Network: the conditions on the morning it came out (not a forecast). Elevation bands here are estimates.</p>` : "";
   // Whose rating a card shows: the bulletin's own source (before 2026-12-10, cards in Japan said Avalanche Canada).
   const isJan = (f, lat, lon) => (f ? /^jan-/.test(f.id || "") : lat != null && inJapan(lat, lon));
@@ -266,6 +267,8 @@ window.tfDragSort = (root, o) => {
   // only), for a spot inside its own ring: its English text as written, with its number, date and link. Over 30 hours old
   // it says a newer one may be out; the data job drops it after 4 days.
   // Japan's weather advisories and volcano levels near a spot (japan-snow.js, guarded: it loads with Skiing's extras).
+  // A JMA volcano level near a hut or tour leads its card (rule 13; Japan report E4): refilled on "tf:jp-alerts".
+  const jpVolc = (lat, lon) => { if (example || lat == null) return ""; let h = ""; try { h = window.tfJpAlerts && window.tfJpAlerts.volcano ? window.tfJpAlerts.volcano(lat, lon) : ""; } catch { h = ""; } return `<div data-jp-volc="${lat},${lon}">${h}</div>`; };
   const jpAlerts = (lat, lon) => { if (example) return ""; try { return window.tfJpAlerts && window.tfJpAlerts.html ? window.tfJpAlerts.html(lat, lon) : ""; } catch { return ""; } };
   const localHtml = (area, lat, lon) => {
     const L = area && area.local;
@@ -883,11 +886,17 @@ body:not(.sport-ski) details.legend.sk-key { display: none !important; }
       <div class="sk-countrow"><p class="sk-count" id="skCount">Routes in view</p><button type="button" class="sk-sort" id="skSort" hidden></button></div>
       <ul class="sk-list" id="skList"></ul>
     </div>
-    <p class="sk-fine">Open maps can be wrong and no route is avalanche-safe. Trail Finder helps you plan; it doesn't replace avalanche training (<a href="https://avysavvy.avalanche.ca/" target="_blank" rel="noopener">free online course</a>, then an AST 1), a beacon, probe and shovel, <a href="https://avalanche.ca/map" target="_blank" rel="noopener">Avalanche Canada's forecast</a> or what you see on the day. Where you go is your decision and your risk.</p>`;
+    <p class="sk-fine" id="skFine">Open maps can be wrong and no route is avalanche-safe. Trail Finder helps you plan; it doesn't replace avalanche training (<a href="https://avysavvy.avalanche.ca/" target="_blank" rel="noopener">free online course</a>, then an AST 1), a beacon, probe and shovel, <a href="https://avalanche.ca/map" target="_blank" rel="noopener">Avalanche Canada's forecast</a> or what you see on the day. Where you go is your decision and your risk.</p>`;
   const head = document.querySelector(".panel-head");
   const modes = head && head.querySelector(".modes");
   if (modes) modes.after(pane); else if (head) head.append(pane);
   const $ = (id) => document.getElementById(id);
+  // The fine print names the forecast of where the map is: in Japan, the Japan Avalanche Network's bulletin, never Avalanche
+  // Canada's (Japan report E3, 2026-12-16). Changes only when the map crosses into or out of Japan.
+  const fineEl = pane.querySelector("#skFine"), fineCa = fineEl ? fineEl.innerHTML : "";
+  const fineJp = `Open maps can be wrong and no route is avalanche-safe. Trail Finder helps you plan; it doesn't replace avalanche training, a beacon, probe and shovel, <a href="https://data.nadare.jp/avalanche_informations?locale=en" target="_blank" rel="noopener">the Japan Avalanche Network's bulletin</a>, the resort's own rules or what you see on the day. Where you go is your decision and your risk.`;
+  const fineSet = () => { if (!fineEl) return; let c; try { c = map.getCenter(); } catch { return; } const jp = inJapan(c.lat, c.lng) ? "1" : ""; if (fineEl.dataset.jp === jp) return; fineEl.dataset.jp = jp; fineEl.innerHTML = jp ? fineJp : fineCa; };
+  map.on("moveend", fineSet); fineSet();
 
   // ---------- canvases over the ski routes (lifts.js, slackcountry.js) ----------
   // Leaflet sends a tap only to the canvas on top, so a canvas over the ski routes' canvas would swallow the taps on the
@@ -1090,7 +1099,9 @@ body:not(.sport-ski) details.legend.sk-key { display: none !important; }
       .then((d) => { terrain = (d && d.routes) || {}; renderList(); if (selected && !$("skDetail").hidden) showCheck(); }).catch(() => {});
   }
   // Spelling slips in mapped names (alex 2026-11-04: "Steep Creek Forest Serivce Road" on the Duffey).
-  const NAME_FIX = [[/\bSerivce\b/g, "Service"], [/\bSevice\b/g, "Service"], [/\bFores\b(?= Service)/g, "Forest"]];
+  // A map file's number left in a club trail's name (2026-12-16 hunt L2, OSM way 1288174341): the Powder Mountain
+  // Snowmobile Club's own name for it.
+  const NAME_FIX = [[/\bSerivce\b/g, "Service"], [/\bSevice\b/g, "Service"], [/\bFores\b(?= Service)/g, "Forest"], [/^Sea of White to Ring 001$/, "Sea of White to Ring Mountain"]];
   function fixName(r) { if (r.name) NAME_FIX.forEach(([re, to]) => { r.name = r.name.replace(re, to); }); }
   // The home regions come in 1° squares (data/ski-home/, scripts/ski-home.mjs; 2026-12-07, alex's 2-second rule): its
   // index holds the huts, tour starts and parking of the whole region, and the routes come square by square with the
@@ -1728,6 +1739,9 @@ body:not(.sport-ski) details.legend.sk-key { display: none !important; }
   const c2cName = (n) => { const i = (n || "").indexOf(" : "); return i > 0 ? [n.slice(0, i), n.slice(i + 3)] : [n || "camptocamp route", ""]; };
   const KIND = { alpine_hut: "Alpine hut", wilderness_hut: "Backcountry cabin", shelter: "Shelter", basic_hut: "Hut", cabin: "Cabin", parking: "Trailhead parking", trailhead: "Trailhead" };
   // One plain line at the top of a hut's details: what the brown dot on the map is.
+  // Hokkaido Wilds' huts are of every kind (free refuges, club huts, a lodge's dormitory, one closed in winter): not all
+  // "staffed or bookable" (Japan report E8, 2026-12-16), so their card says what the page is for.
+  const HW_HUT = "A mountain hut listed by Hokkaido Wilds: its page says whether it's open in winter, how to book and what it costs.";
   const HUT_ABOUT = {
     alpine_hut: "A staffed or bookable mountain hut, for staying overnight on a ski tour.",
     wilderness_hut: "A backcountry cabin you ski or hike to: an unstaffed place to warm up or spend the night.",
@@ -2263,7 +2277,7 @@ body:not(.sport-ski) details.legend.sk-key { display: none !important; }
     let html = `<h4 class="tut-h"><span>Avalanche${f ? `: ${esc(f.title || area.name)}` : ""}</span>${window.tfTutorials && window.tfTutorials.has ? window.tfTutorials.button(["avalanche-map", "avalanche-why"], "Watch how it works", { small: true }) : ""}</h4>`;
     if (example) html += `<div class="av-warn">EXAMPLE, not a real forecast.</div>`;
     else html += staleWarn(f, site);
-    if (!f || (!d && !isEarly(f))) html += (area || site !== AVY_SITE.ca ? `<p>No avalanche forecast here right now. ${site.season} ${link}</p>` : `<p>${NO_AREA} ${link}</p>`);
+    if (!f || (!d && !isEarly(f))) html += (area || site !== AVY_SITE.ca ? `<p><span>No avalanche forecast here right now.</span> <span>${site.season}</span> ${link}</p>` : `<p>${NO_AREA} ${link}</p>`);
     else {
       const expired = fcExpired(f);
       const on = info ? bandKm(info, area.bands) : null, crossed = on ? bandsOnRoute(info, area.bands, on) : null;
@@ -3162,6 +3176,8 @@ body:not(.sport-ski) details.legend.sk-key { display: none !important; }
         <div class="sk-rc-tag" id="skRcTag">${[esc(kindLabel(r, t)), diffPill(r.diff)].filter(Boolean).join(" · ")}</div>
         ${r.wb ? `<p class="sk-wbst" id="skWbSt"><span>Whistler Blackcomb's status today</span> <b>…</b></p>` : ""}
         ${closeLead(r)}
+        ${jpVolc(pt[0], pt[1])}
+        ${club ? clubLead(club.c) : ""}
         ${place && place.lns && place.lns.length > 1 ? `<p class="sk-hint sk-lines">One of ${place.lns.length} lines with this name here: this card is for the one you picked.</p>` : ""}
         ${isUphill(r) ? `<p class="sk-hint sk-up">⬆ ${esc(UP_ABOUT)}</p>` : r.walk ? `<p class="sk-hint">${esc(WALK_ABOUT)}</p>` : ""}
         <div class="sk-rc-elev" id="skRcStats"${isRun(r) ? " data-run" : ""}>${rcGrid(isRun(r) ? [[uKm(len), "Length"], ["…", "Descent"], ["…", "Steepest"], ["…", "Average slope"], ["…", "Top"], ["…", "Bottom"]] : [[uKm(len), "Length"], ["…", "Climb"], ["…", "Descent"], ["…", noTrip(r) ? "Steepest" : "Est. time"], ["…", "Top"], ["…", "Bottom"]])}<p class="sk-note">Loading heights…</p></div>
@@ -3177,7 +3193,9 @@ body:not(.sport-ski) details.legend.sk-key { display: none !important; }
         <button type="button" class="sk-more-btn" id="skMoreBtn" aria-expanded="${moreOpen}" aria-controls="skMore">${moreOpen ? "Fewer details ▴" : "More details: avalanche check, slopes, forecast, weather ▾"}</button>
       </div>` : `<div><button type="button" class="sk-x" data-back-close aria-label="Close">✕</button><h3>${esc(title)}</h3></div>${isHut && !isStart && !/^(parking|trailhead)$/.test(r.kind) ? `<div id="skHutPh" class="sk-hutphs"><p class="sk-note sk-hutph-none">Looking for photos of the hut…</p></div>` : ""}${isHut && !isStart ? bookHtml(r) : ""}`;
     d.innerHTML = `${card}<div id="skMore"${isRoute && !moreOpen ? " hidden" : ""} class="sk-morebox">
-      ${isHut && !isStart ? `<p class="sk-hint">${esc(HUT_ABOUT[r.kind] || HUT_ABOUT.basic_hut)}</p>` : ""}
+      ${r.src === "hw" && r.tags && r.tags["hw:closed"] ? `<p class="sk-wbst closed" role="note"><span>Closed or gone, as Hokkaido Wilds says on its page</span><small class="sk-note"> <span>Source:</span> <a href="${esc(r.url)}" target="_blank" rel="noopener">hokkaidowilds.org</a></small></p>` : ""}
+      ${isRoute ? "" : jpVolc(pt[0], pt[1])}
+      ${isHut && !isStart ? `<p class="sk-hint">${esc(r.src === "hw" ? HW_HUT : HUT_ABOUT[r.kind] || HUT_ABOUT.basic_hut)}</p>` : ""}
       <dl><dt>Type</dt><dd>${esc(isStart ? t.label + " (start point only; see camptocamp for the route)" : isHut ? KIND[r.kind] || (r.kind || "hut").replace(/_/g, " ") : kindLabel(r, t))}</dd>
       ${isHut ? "" : r.area ? `<dt>Size</dt><dd>${hectares(r).toFixed(0)} ha: mapped as an area (a bowl or zone), not a line to follow</dd>`
         : `<dt>Length</dt><dd>${uKm(group.reduce((s, x) => s + km(x), 0))}${group.length > 1 ? ` (${group.length} pieces)` : ""}</dd>`}
@@ -4693,7 +4711,7 @@ body:not(.sport-ski) details.legend.sk-key { display: none !important; }
     if (example) html += `<div class="av-warn">EXAMPLE, not a real forecast.</div>`;
     else html += staleWarn(f, site);
     const expired = fcExpired(f);
-    if (!f || !f.days || !f.days.length || expired) return html + `<p class="sk-note"><span>${where}.</span> <span>Band heights are an estimate.</span></p><p>${a || site !== AVY_SITE.ca ? `No avalanche forecast here right now${expired ? " (the last one has expired)" : ""}. ${site.season}` : NO_AREA} ${link}</p>${jpAlerts(lat, lon)}${localHtml(a, lat, lon)}`;
+    if (!f || !f.days || !f.days.length || expired) return html + `<p class="sk-note"><span>${where}.</span> <span>Band heights are an estimate.</span></p><p>${a || site !== AVY_SITE.ca ? `<span>No avalanche forecast here right now${expired ? " (the last one has expired)" : ""}.</span> <span>${site.season}</span>` : NO_AREA} ${link}</p>${jpAlerts(lat, lon)}${localHtml(a, lat, lon)}`;
     const d = dayOf(f), r = (d && d[band]) || 0;
     // The light: this band's rating, or on Challenging or Complex ground the day's highest (chartOf).
     const cd = r ? chartOf({ r, band, all: T.dangerIn(d, bands, g.e, g.e).all }, cls.c) : null, li = cd ? T.light(cd.r, cls.c) : -1;
@@ -4915,7 +4933,7 @@ body:not(.sport-ski) details.legend.sk-key { display: none !important; }
     html: (lat, lon, s) => ({ ground: spotStripeHtml(lat, lon, s.g) + (window.tfGlaciers && window.tfGlaciers.spotHtml ? window.tfGlaciers.spotHtml(lat, lon) : "") + spotGroundHtml(s.g, s.cls), avy: spotAvyHtml(lat, lon, s.g, s.cls) }),
   };
   // Japan's advisories and volcano levels came in (japan-snow.js): the cards that show them, again.
-  window.addEventListener("tf:jp-alerts", () => { if (sport !== "ski") return; if ($("avCard") && !$("avCard").hidden) renderForecast(); fillSpotAvy(); });
+  window.addEventListener("tf:jp-alerts", () => { if (sport !== "ski") return; document.querySelectorAll("[data-jp-volc]").forEach((el) => { const [la, lo] = el.dataset.jpVolc.split(",").map(Number); let h = ""; try { h = window.tfJpAlerts && window.tfJpAlerts.volcano ? window.tfJpAlerts.volcano(la, lo) : ""; } catch { h = ""; } if (el.innerHTML !== h) el.innerHTML = h; }); if ($("avCard") && !$("avCard").hidden) renderForecast(); fillSpotAvy(); });
   function fillSpotAvy() {
     if (!spot || !spot.g || $("skSpot").hidden) return;
     $("skSpotAvy").innerHTML = spotAvyHtml(spot.lat, spot.lon, spot.g, spot.cls);
@@ -4968,10 +4986,15 @@ body:not(.sport-ski) details.legend.sk-key { display: none !important; }
     clubs = [];
     const get = (u) => fetch(u, { cache: "no-cache" }).then((r) => (r.ok ? r.json() : null)).catch(() => null);
     Promise.all([get("data/snowmobile-clubs.json"), get("data/grooming.json")]).then(([c, g]) => {
-      clubs = (c && c.clubs) || []; clubLinks = (c && c.links) || []; permits = (c && c.permits) || {}; grooming = g;
+      // The club list couldn't be downloaded (no signal): not kept as "no clubs", asked again on the next move or
+      // Layers change (2026-12-16 hunt M2: one failed download hid the clubs card and pins until the app was reopened).
+      if (!c) { clubs = null; return; }
+      clubs = c.clubs || []; clubLinks = c.links || []; permits = c.permits || {}; grooming = g;
       renderSwitches(); drawClubs(); renderClubs();
     });
   }
+  let clubsTry = 0;   // after a failed download (M2), asked again at most every 15 s while the map moves
+  map.on("moveend", () => { if (sport === "ski" && clubs === null && shown.has("club") && Date.now() - clubsTry > 15e3) { clubsTry = Date.now(); loadClubs(); } });
   const when = (iso) => {
     if (!iso) return "";
     const t = Date.parse(iso);
@@ -5082,7 +5105,31 @@ body:not(.sport-ski) details.legend.sk-key { display: none !important; }
   // A staging area inside a closure in effect today leads its line with the closure, its rule and source (closed means
   // closed; alex 2026-12-13: "Is that normal?", a pin north of Pemberton inside the South Creek zone). The closures load
   // once with the card, then it draws again.
-  let zonesAsked = false, zonesWait = 0;
+  let zonesAsked = false, zonesWait = 0, zonesFail = false, parksFail = false;
+  // A failed download is asked again 30 s later at most (no loop while offline), and the card draws again with the answer.
+  function askZones(sz) {
+    if (zonesAsked) return;
+    zonesAsked = true;
+    (sz.loadAll || sz.load)().then((d) => {
+      zonesFail = !d; parksFail = !!d && !!sz.parksOk && !sz.parksOk();
+      if (zonesFail || parksFail) setTimeout(() => { zonesAsked = false; }, 30e3); else zonesAsked = false;
+      if (sport === "ski" && !$("sbCard").hidden) renderClubs();
+    });
+  }
+  window.addEventListener("tf:sled-zones", () => {
+    const sz = window.tfSledZones; if (!sz) return;
+    zonesFail = !sz.data(); parksFail = !!sz.data() && !!sz.parksOk && !sz.parksOk();
+    if (sport === "ski" && !$("sbCard").hidden) renderClubs();
+  });
+  // Said once at the top of the clubs card (closed means closed: never staging areas that only look free of closures;
+  // 2026-12-16 hunt H1).
+  const zonesNote = () => {
+    const sz = window.tfSledZones;
+    if (!sz || !sz.closedAt) return "";
+    const t = zonesFail && !sz.data() ? ["Closures not checked", "Snowmobile closures couldn't be downloaded (no connection?): they show once the connection is back."]
+      : parksFail && sz.parksOk && !sz.parksOk() ? ["Parks not checked", "Parks' snowmobile rules couldn't be downloaded (no connection?): they show once the connection is back."] : null;
+    return t ? `<p class="sk-wbst sb-zone" role="note"><span>${esc(t[0])}</span><small class="sk-note"> <span>${esc(t[1])}</span></small></p>` : "";
+  };
   function zoneLead(c, areas) {
     const sz = window.tfSledZones;
     // sled-zones.js can come in after the card first draws (the computer check, 2026-12-13): wait for it, then draw again.
@@ -5090,12 +5137,25 @@ body:not(.sport-ski) details.legend.sk-key { display: none !important; }
       if (!zonesWait) { let n = 0; zonesWait = setInterval(() => { if (window.tfSledZones || ++n > 40) { clearInterval(zonesWait); if (window.tfSledZones && sport === "ski" && !$("sbCard").hidden) renderClubs(); } }, 500); }
       return "";
     }
-    if (sz.ready ? !sz.ready() : !sz.data()) { if (!zonesAsked) { zonesAsked = true; (sz.loadAll || sz.load)().then(() => { if (sport === "ski" && !$("sbCard").hidden) renderClubs(); }); } return ""; }
+    // The closures first; the parks may still be missing (said once at the top, zonesNote).
+    if (!sz.data() || (sz.parksOk && !sz.parksOk())) askZones(sz);
+    if (!sz.data()) return "";
     // One block per club: each staging area inside a zone with the zone's name, each rule and source once (no doubles).
     const hits = (areas || c.areas || []).filter((a) => a.lat != null).map((a) => [a, sz.closedAt(a.lat, a.lon)]).filter(([, z]) => z.length);
     if (!hits.length) return "";
     const all = hits.flatMap(([, z]) => z);
-    return `<p class="sk-wbst closed sb-zone" role="note"><span>${all.some((x) => x.park) ? (all.every((x) => x.park) ? (hits.length > 1 ? "Staging areas inside a park:" : "Staging area inside a park:") : hits.length > 1 ? "Staging areas inside a closure or park:" : "Staging area inside a closure or park:") : hits.length > 1 ? "Staging areas inside a no-snowmobile zone:" : "Staging area inside a no-snowmobile zone:"}</span> <b>${esc(hits.map(([a, z]) => `${a.name} (${z.map((x) => x.n).join(", ")})`).join("; "))}</b><small class="sk-note">${[...new Set(all.map((x) => x.rule))].map((r) => ` <span>${esc(r)}</span>`).join("")}${[...new Set(all.map((x) => x.src))].map((r) => ` <span>Source: ${esc(r)}.</span>`).join("")}</small></p>`;
+    return `<p class="sk-wbst ${all.every((x) => x.park) ? "sz-park" : "closed"} sb-zone" role="note"><span>${all.some((x) => x.park) ? (all.every((x) => x.park) ? (hits.length > 1 ? "Staging areas inside a park:" : "Staging area inside a park:") : hits.length > 1 ? "Staging areas inside a closure or park:" : "Staging area inside a closure or park:") : hits.length > 1 ? "Staging areas inside a no-snowmobile zone:" : "Staging area inside a no-snowmobile zone:"}</span> <b>${esc(hits.map(([a, z]) => `${a.name} (${z.map((x) => x.n).join(", ")})`).join("; "))}</b><small class="sk-note">${[...new Set(all.map((x) => x.rule))].map((r) => ` <span>${esc(r)}</span>`).join("")}${[...new Set(all.map((x) => x.src))].map((r) => ` <span>Source: ${esc(r)}.</span>`).join("")}</small></p>`;
+  }
+  // A club trail's card: the club's own count of open trails from its grooming report (alex 2026-12-16 "Yes, as in the
+  // picture": Powder Mountain listed 0 of 13 open while its trails' cards said nothing). Only from a report read by trail,
+  // with the club's name, when it was read and its link; none open is red (closed means closed), some open is plain
+  // (the club's word, never a promise).
+  function clubLead(c) {
+    const rep = grooming?.reports?.[c.id], z = rep && rep.z, r = c.report || {};
+    if (!z || z.open == null || !z.total || !rep.fetchedAt) return "";
+    const none = z.open === 0, read = when(rep.fetchedAt);
+    const head = none ? `Club lists 0 of ${z.total} trails open` : `Club lists ${z.open} of ${z.total} trails open`;
+    return `<p class="sk-wbst ${none ? "closed" : ""} sb-trail" id="sbTrail" role="note"><span>${esc(head)}</span><small class="sk-note"> <span>${esc(`${c.name}'s grooming report, read ${read}.`)}</span>${z.last ? ` <span>${esc(`Last groomed: ${z.last}.`)}</span>` : ""} ${link(rep.url || r.url, "Grooming report")}</small></p>`;
   }
   function renderClubs() {
     const card = $("sbCard");
@@ -5130,7 +5190,7 @@ body:not(.sport-ski) details.legend.sk-key { display: none !important; }
         ${(pm.buy || []).length ? `<div class="sb-buy">${pm.buy.map((b) => link(b.url, b.label)).join("")}</div>` : ""}</div>` : "";
     // A tapped club stays in view on top; the rest fold (their count is in the card's title already).
     const top = pm && clubOn && order[0] === clubOn ? one(clubOn) : "", rest = top ? order.slice(1) : order;
-    $("sbBody").innerHTML = permit + top + (pm ? `<details class="sb-more"><summary>${top ? "Other BC snowmobile clubs" : "BC snowmobile clubs"}</summary>${rest.map(one).join("")}</details>`
+    $("sbBody").innerHTML = zonesNote() + permit + top + (pm ? `<details class="sb-more"><summary>${top ? "Other BC snowmobile clubs" : "BC snowmobile clubs"}</summary>${rest.map(one).join("")}</details>`
       : order.slice(0, 4).map(one).join("") + (order.length > 4 ? `<details class="sb-more"><summary>More clubs (${order.length - 4})</summary>${order.slice(4).map(one).join("")}</details>` : "")) + (clubLinks.length && !pm ? `<div class="sb-club"><b>For the whole region</b><div class="sb-links">${clubLinks.map((l) => link(l.url, l.label)).join("")}</div></div>` : "") + (pm ? `<p class="sk-fine">The permit and its prices are the provincial snowmobile federation's own; their page has the latest. Pins are BC clubs' staging areas.</p>` : `<p class="sk-fine">Pins are the clubs' staging areas, from BC Recreation Sites and Trails, OpenStreetMap or the club's map. Prices and reports are the clubs' own (a provincial trail's from Recreation Sites and Trails BC); their page has the latest.</p>`);
     $("sbBody").querySelectorAll(".sb-area").forEach((el) => el.addEventListener("click", (e) => {
       e.preventDefault();
@@ -5722,7 +5782,7 @@ body:not(.sport-ski) details.legend.sk-key { display: none !important; }
         ${allWays(f).length ? `<p class="sk-note av-native"><span>This bulletin's problems face every direction in these bands, so every shaded slope there is striped:</span> ${allWays(f).map((b) => `<b>${esc(b)}</b>`).join(", ")}</p>` : ""}
         <p class="sk-note av-native">Slopes of 25° and more, in the colour of ${esc(avyWhose(f))} rating for their band, never changed by the app. Treeline is about ${IMP() ? `${fmtM(area.bands.lo).replace(" ft", "")}-${fmtM(area.bands.hi)}` : `${area.bands.lo}-${area.bands.hi} m`} here (an estimate, so check both ratings near a band edge). Where you go is your decision and your risk.</p>
         <p class="sk-note av-native">Zoomed far out, this shading is coarse: it can colour ground that is not steep and miss small steep slopes. Zoom in to see a slope.</p>` : ""}
-        ${janNote(f)}<p class="sk-note">${f.issued ? "Issued " + esc(new Date(f.issued).toLocaleDateString()) + ", for" : "For"} the middle of the map.</p>
+        ${janNote(f)}<p class="sk-note av-native" data-issued>${f.issued ? "Issued " + esc(new Date(f.issued).toLocaleDateString()) + ", for" : "For"} the middle of the map.</p>
       </details>
       <div class="av-foot">${shade}${example ? `<button type="button" class="av-pill" id="avExOff">Hide example</button>` : rated ? "" : `<button type="button" class="av-pill" id="avEx">Example</button>`}<a class="av-pill" href="${esc(f.url || site.url)}" target="_blank" rel="noopener">${site.host} ↗</a></div>`;
     card.querySelectorAll(".av-days button").forEach((b) => b.addEventListener("click", () => { const x = f.days[+b.dataset.d]; if (x && x.date) pickDate = x.date; else day = +b.dataset.d; refreshAvy(); }));
