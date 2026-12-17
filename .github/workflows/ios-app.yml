@@ -48,9 +48,10 @@ jobs:
   build-check:
     needs: slot
     if: github.event_name == 'pull_request'
-    # macOS 26 (Apple silicon) for Xcode 27 / the iOS 27 SDK: App Store Connect needs it from April 2027 (ITMS-90725,
-    # 2026-12-16). Was macos-15-intel since 2026-10-27, when arm64 Macs were out of capacity; that was the last Intel image.
-    runs-on: macos-26
+    # GitHub's Xcode 27 image (macOS 27, Apple silicon) for the iOS 27 SDK: App Store Connect needs it from April 2027
+    # (ITMS-90725, 2026-12-16). GitHub images now follow the Xcode major (macos-26 only has Xcode 26.x). Was
+    # macos-15-intel since 2026-10-27, when arm64 Macs were out of capacity; that was the last Intel image.
+    runs-on: xcode-27
     timeout-minutes: 30
     defaults:
       run:
@@ -95,9 +96,10 @@ jobs:
   testflight:
     needs: slot
     if: github.event_name != 'pull_request'
-    # macOS 26 (Apple silicon) for Xcode 27 / the iOS 27 SDK: App Store Connect needs it from April 2027 (ITMS-90725,
-    # 2026-12-16). Was macos-15-intel since 2026-10-27, when arm64 Macs were out of capacity; that was the last Intel image.
-    runs-on: macos-26
+    # GitHub's Xcode 27 image (macOS 27, Apple silicon) for the iOS 27 SDK: App Store Connect needs it from April 2027
+    # (ITMS-90725, 2026-12-16). GitHub images now follow the Xcode major (macos-26 only has Xcode 26.x). Was
+    # macos-15-intel since 2026-10-27, when arm64 Macs were out of capacity; that was the last Intel image.
+    runs-on: xcode-27
     timeout-minutes: 45
     defaults:
       run:
