@@ -137,7 +137,9 @@
   // around ways mapped as paths or trails (closuresOf, type "narrow"), and a road's card says when its mapped width is
   // under 2 m.
   const SIDECAR_CAP = 3, SIDECAR_W = 2;
-  const NARROW_USE = new Set(["path", "footway", "cycleway", "mountain_bike", "bridleway", "steps", "sidewalk", "pedestrian"]);
+  // Not sidewalks, pedestrian streets or cycleways: those are often mapped right beside a road, and going around one there
+  // would leave out the road itself (code review 2026-12-17).
+  const NARROW_USE = new Set(["path", "footway", "mountain_bike", "bridleway", "steps"]);
   const capOf = (b) => Math.max(1, Math.min(b.sc ? SIDECAR_CAP : 5, TYPES[b.type].base + SKILL[b.skill][0] + TIRES[b.tires][0]));
   const rangeOf = (b) => (b.range ? +b.range : Math.round(((+b.tank || 0) / (+b.l100 || TYPES[b.type].l100)) * 100));
   const RESERVE = 0.2;   // plan to have this much of the tank left when you reach gas
@@ -596,6 +598,14 @@ body:not(.sport-moto) .mt-flybar { display: none !important; }
   $("mtBike").addEventListener("click", openBikes);
   function bikeChanged() {
     renderBike(); paintRoads(); drawRange(); renderKey(); renderTrips();
+    // Sidecar on or off: a planned route is planned again (around paths and trails, or back on them), a file's line checked again.
+    const sc = !!cur().sc;
+    if (route && !route.checking && !!route.sc !== sc) {
+      route.sc = sc;
+      if (!route.file && planPts.length >= 2) { buildRoute(); return; }
+      const r = route;
+      closuresOf(r, r.file ? [] : r.pts).then((c) => { if (c && route === r) { r.closures = c; renderRoute(); } }).catch(() => {});
+    }
     if (route) renderRoute();
     if (spot) renderSpot();
   }
@@ -1460,7 +1470,7 @@ body:not(.sport-moto) .mt-flybar { display: none !important; }
     // longer reads as new and re-plans the route (ADV bug hunt R16, 2026-12-11).
     const key = (x) => (x.type === "rider" && x.p ? `rider ${x.p[0].toFixed(4)},${x.p[1].toFixed(4)}` : x.label);
     const had = (x) => before && before.items.some((y) => key(y) === key(x));
-    const fresh = c.items.filter((x) => goAround(x) && !x.atPoint && !had(x));
+    const fresh = c.items.filter((x) => goAround(x) && !x.atPoint && !had(x) && x.type !== "narrow");   // narrow: the bike changed, not the roads (bikeChanged)
     r.closures = c;
     if (fresh.length && !r.file && !(window.tfRide && window.tfRide.riding && window.tfRide.riding())) {
       liveNote = `${fresh.map((x) => x.label).join("; ")}. Planned again around it.`;
@@ -1724,7 +1734,7 @@ body:not(.sport-moto) .mt-flybar { display: none !important; }
       if (my !== routeSeq) return;
       // A gate or barrier is one point a mapper put on the map, and can be wrong: when going around it alone is a long
       // way round (alex: 581 km instead of about 120), keep the shorter route and say what's on it.
-      if (best && lastAdd.every((x) => x.type === "feat" || x.type === "cond" || x.type === "rider") && r.km > best.km * 1.4 + 20) { best.longWay = Math.round(r.km - best.km); best.noWay = true; avoided.splice(avoided.length - lastAdd.length); break; }
+      if (best && lastAdd.every((x) => LONG_OK.has(x.type)) && r.km > best.km * 1.4 + 20) { best.longWay = Math.round(r.km - best.km); best.noWay = true; avoided.splice(avoided.length - lastAdd.length); break; }
       r.avoided = avoided.slice();
       r.checking = true;
       // While nothing is drawn yet: what's being done, step by step, within a moment of tapping (alex's 2-second rule),
@@ -1773,6 +1783,7 @@ body:not(.sport-moto) .mt-flybar { display: none !important; }
     offProg = ""; building = false;
     route = best;
     route.checking = false;
+    route.sc = !!cur().sc;
     route.liveNote = note;
     nameRoute(route, my);
     drawRoute(); renderRoute(); drawRange();
@@ -1799,6 +1810,9 @@ body:not(.sport-moto) .mt-flybar { display: none !important; }
   // Off: only what lasts (forest road status, gates, barriers, bridges out, no-motor areas); today's items stay listed.
   const RIDER_STOP = { washout: 1, gate: 1, snow: 1 };   // riders' reports from the last 7 days that are gone around
   const NOW_T = new Set(["511", "cond", "fire", "season", "rider"]);
+  // What may be wrong on the map, so a long way round it isn't taken (the route goes through and says so): one gate or
+  // barrier, a snow report, a rider's report, and with a sidecar a short piece mapped as a path or trail.
+  const LONG_OK = new Set(["feat", "cond", "rider", "narrow"]);
   const goAround = (x) => x.stop && (useToday || !NOW_T.has(x.type));
   let avoidMine = store.get("motoAvoid", []);   // [lat, lon, label]: what the rider chose to go around
   const inRing = (p, ring) => {
@@ -2226,7 +2240,7 @@ body:not(.sport-moto) .mt-flybar { display: none !important; }
     const sites = c.items.filter((x) => x.type === "site");
     let h = r.liveNote ? `<div class="mt-warn hard"><b>${r.file ? "Changed since you opened it" : "Changed since you planned it"}:</b> ${esc(r.liveNote)}</div>` : "";
     if (r.avoided.length) h += `<div class="mt-warn ok"><b>Went around:</b> ${r.avoided.map((x) => esc(x.label)).join("; ").replace(/([^.…])$/, "$1.")}</div>`;
-    h += stops.map((x) => `<div class="mt-warn"><b>${stopHead(x)}:</b> ${esc(dot(x.label))} ${r.file ? "" : x.atPoint ? "One of your points is right there: move it to go around." : !goAround(x) ? "Today's road conditions are off, so the route doesn't go around it." : r.longWay && (x.type === "feat" || x.type === "cond" || x.type === "rider") ? `Going around it adds ${r.longWay} km, so the route goes through: check it before you go.` : r.noWay ? "No way around it was found for this style." : ""} ${show(x)}</div>`).join("");
+    h += stops.map((x) => `<div class="mt-warn"><b>${stopHead(x)}:</b> ${esc(dot(x.label))} ${r.file ? "" : x.atPoint ? "One of your points is right there: move it to go around." : !goAround(x) ? "Today's road conditions are off, so the route doesn't go around it." : r.longWay && LONG_OK.has(x.type) ? `Going around it adds ${r.longWay} km, so the route goes through: check it before you go.` : r.noWay ? "No way around it was found for this style." : ""} ${show(x)}</div>`).join("");
     const warnHtml = (x) => `<div class="mt-warn hard">${esc(dot(x.label))} ${show(x)}${x.p && !x.atPoint && !r.file ? ` <button type="button" data-avoid="${x.p[0].toFixed(5)},${x.p[1].toFixed(5)}">Go around</button>` : ""}</div>`;
     h += warns.slice(0, 6).map(warnHtml).join("") + sites.map(warnHtml).join("") + riders.slice(0, 6).map(warnHtml).join("");
     if (riders.length > 6) h += `<p class="mt-note">${riders.length - 6} more rider road reports on this route: see the map.</p>`;
@@ -2575,7 +2589,7 @@ body:not(.sport-moto) .mt-flybar { display: none !important; }
     planPts = r.pts.slice(); planLoop = !!r.loop; planStyle = r.style || "dirt";
     store.set("motoPlan", planPts); store.set("motoLoop", planLoop); store.set("motoStyle", planStyle);
     const line = decode6(r.line);
-    route = { pts: r.file ? (r.ends || []) : planLoop ? [...planPts, planPts[0]] : planPts, line, km: r.km, time: r.time || 0, style: planStyle, edges: null, name: r.name, closures: null, avoided: [], checking: navigator.onLine, file: !!r.file, wpts: r.wpts || [],
+    route = { pts: r.file ? (r.ends || []) : planLoop ? [...planPts, planPts[0]] : planPts, line, km: r.km, time: r.time || 0, style: planStyle, edges: null, name: r.name, closures: null, avoided: [], sc: !!cur().sc, checking: navigator.onLine, file: !!r.file, wpts: r.wpts || [],
       parts: r.parts.map(([name, say, text, a, b, km]) => ({ name, say, text, a, b, km, kind: "moto", color: ACC, pts: line.slice(a, Math.max(a + 2, b + 1)) })).filter((x) => x.pts.length > 1) };
     drawWaypoints(); drawRoute(); renderRoute(); drawRange();
     map.fitBounds(L.latLngBounds(line).pad(0.1));
@@ -2674,7 +2688,7 @@ ${route.line.map((p) => `<trkpt lat="${p[0].toFixed(6)}" lon="${p[1].toFixed(6)}
     routeErr = "";
     if (planning) setPlanning(false);
     const km = lenKm(line), box = L.latLngBounds(line).pad(0.05);
-    route = { pts: [line[0], line[line.length - 1]], line, km, time: (km / 40) * 3600, style: planStyle, edges: null, name: t.name || base || "My GPX route", closures: null, avoided: [], checking: navigator.onLine,
+    route = { pts: [line[0], line[line.length - 1]], line, km, time: (km / 40) * 3600, style: planStyle, edges: null, name: t.name || base || "My GPX route", closures: null, avoided: [], sc: !!cur().sc, checking: navigator.onLine,
       parts: [], file: true, wpts: (wpts || []).filter((w) => box.contains(w.ll)).slice(0, 60) };
     drawWaypoints(); drawRoute(); renderRoute(); drawRange();
     pane.querySelector('[data-act="plan"]').classList.add("on");

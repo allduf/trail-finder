@@ -297,7 +297,7 @@
       let c = null;
       try { c = await H.checkLoop(r, locs); } catch { c = null; }
       if (stale()) return null;
-      const bad = stopsOf(c), atStart = bad.filter((i) => i.p && kmB(i.p, S) < 1.5);
+      const bad = stopsOf(c), atStart = bad.filter((i) => i.p && i.type !== "narrow" && kmB(i.p, S) < 1.5);   // a path near the start (sidecar) is gone around, never "the start is inside a closure"
       if (!bad.length) return { r, check: c };
       if (atStart.length) {
         if (mainEnds) { startIn = atStart[0].label; return null; }
