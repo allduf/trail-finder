@@ -1456,6 +1456,32 @@ async function sportRun(sport, dev) {
     }, 0);
   }
 
+  // Sidecar in the bike setup (alex 2026-12-17, after a sidecar rider's photo): a rig rides grade 3 at most, its card and
+  // list say Sidecar, and its routes go around ways mapped as paths or trails (singletrack, likely too narrow).
+  if (sport === "moto") {
+    await step(p, sport, "Sidecar bike: grade 3 at most, routes go around paths", async () => {
+      const before = await page.evaluate(() => [localStorage.getItem("tf:motoBikes"), localStorage.getItem("tf:motoBike")]);
+      try {
+        await page.evaluate(() => { document.getElementById("mtBike").click(); const e = document.querySelector("#mtBikeDlg [data-edit]"); if (e) e.click(); });
+        await page.waitForSelector("#mtBikeDlg #mtSide [data-sc='1']", { timeout: 5000 }).catch(() => { throw new Error("the bike setup has no Sidecar choice"); });
+        const sum = await page.evaluate(() => { const d = document.getElementById("mtBikeDlg"); d.querySelector("[data-type=enduro]").click(); d.querySelector("[data-skill=expert]").click(); d.querySelector("[data-tire=knobby]").click(); d.querySelector("#mtSide [data-sc='1']").click(); return d.querySelector("#mtSum").textContent; });
+        if (!/up to grade 3\b/.test(sum) || !/Sidecar: grade 3 at most/.test(sum)) throw new Error(`a plated enduro with a sidecar, knobbies and lots of dirt: ${sum}`);
+        const got = await page.evaluate(() => { document.querySelector("#mtBikeDlg [data-save]").click(); const T = window.tfMoto.trip, b = T.myBike();
+          const r = { line: Array.from({ length: 9 }, (_, i) => [49.7 + i * 0.001, -123]), edges: [{ use: "road", begin_shape_index: 0, end_shape_index: 2 }, { use: "path", names: ["Test path"], begin_shape_index: 2, end_shape_index: 4 },
+            { use: "mountain_bike", begin_shape_index: 4, end_shape_index: 6 }, { use: "track", begin_shape_index: 6, end_shape_index: 8 }] };
+          const n = T.narrowOf(r);
+          return { cap: b && T.capOf(b), sc: !!(b && b.sc), card: document.getElementById("mtBike").textContent, n: n.map((x) => [x.label, x.a, x.b, T.goesAround(x)]) }; });
+        if (!got.sc || got.cap !== 3) throw new Error(`saved bike: sidecar ${got.sc}, grade ${got.cap} (want a sidecar, grade 3)`);
+        if (!/Sidecar/.test(got.card)) throw new Error(`the bike button doesn't say Sidecar: ${got.card}`);
+        if (got.n.length !== 1 || got.n[0][0] !== "Mapped as a path or trail: Test path" || got.n[0][1] !== 2 || got.n[0][2] !== 6 || !got.n[0][3]) throw new Error(`paths along a sidecar's route: ${JSON.stringify(got.n)} (want one run from 2 to 6, gone around)`);
+      } finally {
+        await page.evaluate(([b, id]) => { const d = document.getElementById("mtBikeDlg"); if (d && d.open) d.close();
+          for (const [k, v] of [["tf:motoBikes", b], ["tf:motoBike", id]]) { if (v == null) localStorage.removeItem(k); else localStorage.setItem(k, v); }
+          window.dispatchEvent(new CustomEvent("tf:settings-synced", { detail: ["motoBikes", "motoBike"] })); }, before);
+      }
+    });
+  }
+
   // Rider road reports (road-reports.js, alex 2026-12-07, ADV upgrade 4): a locked gate, a washout, snow or trees down,
   // dated, faded by age and gone after their kind's days, on the map, on a road's card and in Plan a route's closure check.
   // Supabase is cut off here, so this step answers the reports read itself.

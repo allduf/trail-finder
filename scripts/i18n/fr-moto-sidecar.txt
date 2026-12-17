@@ -1,0 +1,8 @@
+Sidecar ||| Side-car
+Sidecar: ||| Side-car :
+No sidecar ||| Sans side-car
+With a sidecar ||| Avec side-car
+Likely too narrow for a sidecar ||| Probablement trop étroit pour un side-car
+Likely too narrow for a sidecar: ||| Probablement trop étroit pour un side-car :
+Mapped as a path or trail ||| Cartographié comme sentier
+The Adventure moto bike setup has a Sidecar choice: routes then go around ways mapped as paths or trails. ||| La configuration de la moto en Moto d'aventure offre un choix Side-car : les itinéraires contournent alors les voies cartographiées comme sentiers.
