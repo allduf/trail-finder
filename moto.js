@@ -598,16 +598,24 @@ body:not(.sport-moto) .mt-flybar { display: none !important; }
   $("mtBike").addEventListener("click", openBikes);
   function bikeChanged() {
     renderBike(); paintRoads(); drawRange(); renderKey(); renderTrips();
-    // Sidecar on or off: a planned route is planned again (around paths and trails, or back on them), a file's line checked again.
-    const sc = !!cur().sc;
-    if (route && !route.checking && !!route.sc !== sc) {
-      route.sc = sc;
-      if (!route.file && planPts.length >= 2) { buildRoute(); return; }
-      const r = route;
-      closuresOf(r, r.file ? [] : r.pts).then((c) => { if (c && route === r) { r.closures = c; renderRoute(); } }).catch(() => {});
-    }
     if (route) renderRoute();
-    if (spot) renderSpot();
+    if (spot) renderSpot();   // a road's card: "likely too narrow for a sidecar" comes and goes with the bike
+    scCheck();
+  }
+  // Sidecar on or off (r.sc = the bike closuresOf last checked the route for): a planned route is planned again, around
+  // paths and trails or back on them; a file's line, or any route while riding, only has its closures checked again (the
+  // line never moves under a rider, as the 10-minute check). While a route is still planned or checked, nothing here: the
+  // end of that check calls this again (code review 2026-12-17: a switch made then was lost).
+  const scAction = (o) => (!o.route || o.busy || !!o.route.sc === o.sc ? "" : !o.route.file && o.planN >= 2 && !o.riding ? "plan" : "check");
+  function scCheck() {
+    const riding = !!(window.tfRide && window.tfRide.riding && window.tfRide.riding());
+    const what = scAction({ route, busy: building || !!(route && route.checking), sc: !!cur().sc, planN: planPts.length, riding });
+    if (what === "plan") buildRoute();
+    else if (what === "check") {
+      const r = route;
+      r.checking = true;
+      closuresOf(r, r.file ? [] : r.pts).then((c) => { r.checking = false; if (route !== r) return; if (c) r.closures = c; renderRoute(); scCheck(); }).catch(() => { r.checking = false; });
+    }
   }
 
   // ---------- dirt roads (vector tiles) ----------
@@ -1783,11 +1791,11 @@ body:not(.sport-moto) .mt-flybar { display: none !important; }
     offProg = ""; building = false;
     route = best;
     route.checking = false;
-    route.sc = !!cur().sc;
     route.liveNote = note;
     nameRoute(route, my);
     drawRoute(); renderRoute(); drawRange();
     if (gl3) sync3d();
+    scCheck();   // the sidecar was switched while this was planned
   }
 
   // ---------- closures along a route ----------
@@ -2023,6 +2031,7 @@ body:not(.sport-moto) .mt-flybar { display: none !important; }
     return out;
   }
   async function closuresOf(r, locs) {
+    r.sc = !!cur().sc;   // the bike this check is for (scCheck)
     const liveP = roadLive(L.latLngBounds(r.line)).catch(() => ({ list: [], failed: ["road events"] }));
     loadRR().then((R) => R && R.prefetch(r.line)).catch(() => {});   // rider road reports: asked now, read while the rest is checked
     const d = await closureData(r), S = samplesOf(r), items = [], cap = capOf(cur());
@@ -2602,7 +2611,7 @@ body:not(.sport-moto) .mt-flybar { display: none !important; }
           if (rr.file) fileEdges(rr, at); else rr.edges = at.edges;
           drawRoute(); renderRoute();
           rr.closures = await closuresOf(rr, rr.file ? [] : rr.pts).catch(() => null);   // closures change: check them again for today
-          if (my === routeSeq && route === rr) { rr.checking = false; renderRoute(); }
+          if (my === routeSeq && route === rr) { rr.checking = false; renderRoute(); scCheck(); }
         }).catch(() => { rr.checking = false; if (!rr.edges) rr.noSurf = "off"; if (route === rr) renderRoute(); });
     }
   }
@@ -3857,7 +3866,7 @@ ${route.line.map((p) => `<trkpt lat="${p[0].toFixed(6)}" lon="${p[1].toFixed(6)}
     },
     // Day ride (Most dirt and Mix): the app's ADV routes this bike fits, with their lines.
     advFor: async () => (((await loadTrips()) || []).filter((t) => tripFits(t, cur())).map((t) => ({ id: t.id, n: t.n, pts: tripLine(t), dirtPct: t.dirtPct, src: t.src, season: t.season, desc: t.desc, ferry: !!(t.ferries && t.ferries.length) || !!t.ferry }))),
-    narrowOf,   // the phone test: a sidecar's routes go around paths and trails
+    narrowOf, scAction,   // the phone test: a sidecar's routes go around paths and trails
     mvprFor, mvprOnDate,   // the phone test: BC motor vehicle closures by type and date
     campsOf: async () => { await Promise.resolve(loadPts("camp")).catch(() => {}); return campsAll(); },   // campsites and rec sites (Day ride's Most dirt)
     // Surfaces (OpenStreetMap through Valhalla) and closures along a routed loop: { pct (dirt %), longest, closures }.

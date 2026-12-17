@@ -291,16 +291,21 @@
   // A closure at the start (within 1.5 km): the loop's ends go on the nearest bigger road instead (o.mainEnds, for the
   // rest of this search); still there, the start is inside it (startIn, said when no loop is found).
   let startIn = null, mainEnds = false;
+  // What stops a loop at its start: a closure within 1.5 km; with a sidecar, a way mapped as a path or trail only where the
+  // start itself is on it (within 300 m: one farther off is gone around). The start then moves to the nearest bigger road;
+  // still there, the card says why (code review 2026-12-17: a start on a path found no loop and said nothing).
+  const startHits = (bad, S) => bad.filter((i) => i.p && kmB(i.p, S) < (i.type === "narrow" ? 0.3 : 1.5));
+  const NARROW_START = "narrow";
   async function checked(r, locs, st, stale) {
     const excl = [], S = locs[0];
     for (let round = 0; round < 3; round++) {
       let c = null;
       try { c = await H.checkLoop(r, locs); } catch { c = null; }
       if (stale()) return null;
-      const bad = stopsOf(c), atStart = bad.filter((i) => i.p && i.type !== "narrow" && kmB(i.p, S) < 1.5);   // a path near the start (sidecar) is gone around, never "the start is inside a closure"
+      const bad = stopsOf(c), atStart = startHits(bad, S);
       if (!bad.length) return { r, check: c };
       if (atStart.length) {
-        if (mainEnds) { startIn = atStart[0].label; return null; }
+        if (mainEnds) { startIn = atStart[0].type === "narrow" ? NARROW_START : atStart[0].label; return null; }
         mainEnds = true;
       } else {
         if (round === 2 || bad.some((i) => i.atPoint || !i.p)) return null;
@@ -391,7 +396,7 @@
       await tryList(ideas(S, Tn, stops, roads, st), pass ? MAXT : Math.ceil((MAXT * 3) / 4));
       if (my !== seq) return;
     }
-    if (!got.length) { busy = 0; msg = !navigator.onLine ? "No signal: Day ride needs the route server." : startIn ? `The start is inside a closure: ${startIn}. Pick a start on a public road outside it.` : fails && !speeds.length ? "The route server didn't answer. Try again in a minute." : `None of the loop ideas came close to ${hours} h on the roads without a closure. Try another riding time or other roads.`; render(); return; }
+    if (!got.length) { busy = 0; msg = !navigator.onLine ? "No signal: Day ride needs the route server." : startIn === NARROW_START ? "The start is on a way mapped as a path or trail, likely too narrow for a sidecar. Pick a start on a road." : startIn ? `The start is inside a closure: ${startIn}. Pick a start on a public road outside it.` : fails && !speeds.length ? "The route server didn't answer. Try again in a minute." : `None of the loop ideas came close to ${hours} h on the roads without a closure. Try another riding time or other roads.`; render(); return; }
     loops = rank(got, st);
     loopSt = st;
     loops.forEach((x, i) => (x.col = COLS[i]));
@@ -532,5 +537,5 @@
     H.planAsk({ pts, loop: true, style: styleNow(), stops, title: names.length ? `Via ${names.join(" and ")}` : "Day ride" });
   }
 
-  window.tfMotoDay = { open, close };
+  window.tfMotoDay = { open, close, startHits };   // startHits: the phone test
 })();
