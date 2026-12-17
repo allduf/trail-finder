@@ -326,7 +326,7 @@ dialog.gl-dlg q { display: block; margin-top: 2px; font-size: .95rem; line-heigh
         : `<span>Crevasses reported near this route</span><small class="sk-note">${crLine(near, "within 500 m")} <span>Glaciers' edges have changed since their outlines were drawn.</span></small>`;
       // Under the closure line when there is one (closed means closed: the rule leads the card).
       const sz = $("szLead");
-      (sz || tag).after(el);
+      (sz || $("sbTrail") || tag).after(el);
     });
   });
 
