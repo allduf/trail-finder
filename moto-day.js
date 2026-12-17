@@ -294,7 +294,8 @@
   // What stops a loop at its start: a closure within 1.5 km; with a sidecar, a way mapped as a path or trail only where the
   // start itself is on it (within 300 m: one farther off is gone around). The start then moves to the nearest bigger road;
   // still there, the card says why (code review 2026-12-17: a start on a path found no loop and said nothing).
-  const startHits = (bad, S) => bad.filter((i) => i.p && kmB(i.p, S) < (i.type === "narrow" ? 0.3 : 1.5));
+  // A path is measured from its nearest point (i.near, narrowOf), not its middle: a long trail can pass the start.
+  const startHits = (bad, S) => bad.filter((i) => i.p && (i.type === "narrow" ? (i.near || [i.p]).some((q) => kmB(q, S) < 0.3) : kmB(i.p, S) < 1.5));
   const NARROW_START = "narrow";
   async function checked(r, locs, st, stale) {
     const excl = [], S = locs[0];
@@ -305,7 +306,7 @@
       const bad = stopsOf(c), atStart = startHits(bad, S);
       if (!bad.length) return { r, check: c };
       if (atStart.length) {
-        if (mainEnds) { startIn = atStart[0].type === "narrow" ? NARROW_START : atStart[0].label; return null; }
+        if (mainEnds) { const x = atStart.find((i) => i.type !== "narrow") || atStart[0]; startIn = x.type === "narrow" ? NARROW_START : x.label; return null; }   // a closure leads (rule 13)
         mainEnds = true;
       } else {
         if (round === 2 || bad.some((i) => i.atPoint || !i.p)) return null;

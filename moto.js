@@ -613,7 +613,7 @@ body:not(.sport-moto) .mt-flybar { display: none !important; }
     if (what === "plan") buildRoute();
     else if (what === "check") {
       const r = route;
-      r.checking = true;
+      r.checking = true; r.sc = !!cur().sc;
       closuresOf(r, r.file ? [] : r.pts).then((c) => { r.checking = false; if (route !== r) return; if (c) r.closures = c; renderRoute(); scCheck(); }).catch(() => { r.checking = false; });
     }
   }
@@ -1709,7 +1709,7 @@ body:not(.sport-moto) .mt-flybar { display: none !important; }
   async function buildRoute() {
     if (route && route.file && planPts.length < 2) { renderRoute(); return; }   // a GPX file's line is never planned again
     const locs = planLoop && planPts.length >= 2 ? [...planPts, planPts[0]] : planPts;
-    const my = ++routeSeq;
+    const my = ++routeSeq, sc0 = !!cur().sc;   // the bike the router plans for: a switch after this is applied at the end (scCheck)
     routeErr = "";
     if (locs.length < 2) { route = null; drawRoute(); renderRoute(); return; }
     if (window.tfRiskOk && !(await window.tfRiskOk("route"))) { if (my === routeSeq) { route = null; drawRoute(); renderRoute(); } return; }
@@ -1778,6 +1778,7 @@ body:not(.sport-moto) .mt-flybar { display: none !important; }
         }
       }
       r.trafficWin = win;
+      r.sc = sc0;
       r.closures = await closuresOf(r, locs).catch(() => null);
       if (my !== routeSeq) return;
       r.checking = false;
@@ -2025,13 +2026,14 @@ body:not(.sport-moto) .mt-flybar { display: none !important; }
   function narrowOf(r) {
     const out = [];
     let run = null;
-    const close = () => { if (run) { const a = run[0].begin_shape_index, b = run[run.length - 1].end_shape_index, nm = run.map((e) => (e.names || [])[0]).find(Boolean); out.push({ type: "narrow", stop: true, label: `Mapped as a path or trail${nm ? `: ${nm}` : ""}`, p: r.line[Math.min(r.line.length - 1, Math.round((a + b) / 2))], a, b }); } run = null; };
+    const close = () => { if (run) { const a = run[0].begin_shape_index, b = run[run.length - 1].end_shape_index, nm = run.map((e) => (e.names || [])[0]).find(Boolean); const st = Math.max(1, Math.ceil((b - a) / 60)), near = []; for (let i = a; i <= b && i < r.line.length; i += st) near.push(r.line[i]); if (b < r.line.length) near.push(r.line[b]);
+      out.push({ type: "narrow", stop: true, label: `Mapped as a path or trail${nm ? `: ${nm}` : ""}`, p: r.line[Math.min(r.line.length - 1, Math.round((a + b) / 2))], a, b, near }); } run = null; };
     (r.edges || []).forEach((e) => { if (NARROW_USE.has(e.use)) (run || (run = [])).push(e); else close(); });
     close();
     return out;
   }
   async function closuresOf(r, locs) {
-    r.sc = !!cur().sc;   // the bike this check is for (scCheck)
+    if (r.sc == null) r.sc = !!cur().sc;   // the bike this check is for (scCheck): set by the caller when the line was planned for it
     const liveP = roadLive(L.latLngBounds(r.line)).catch(() => ({ list: [], failed: ["road events"] }));
     loadRR().then((R) => R && R.prefetch(r.line)).catch(() => {});   // rider road reports: asked now, read while the rest is checked
     const d = await closureData(r), S = samplesOf(r), items = [], cap = capOf(cur());
@@ -2079,7 +2081,7 @@ body:not(.sport-moto) .mt-flybar { display: none !important; }
         add({ type: "feat", stop: true, label: `${FEAT_STOP[f.kind]}${n ? `: ${n.slice(0, 80)}` : ""}`, p, a: hit.s.i, b: hit.s.i });
       });
     }
-    if (cur().sc) narrowOf(r).forEach(add);
+    if (r.sc) narrowOf(r).forEach(add);
     // Roads that snow closes for months (they aren't plowed): gone around in the deep of winter, a warning either side.
     const seasonal = seasonalOn(r);
     seasonal.forEach((x) => add(x));
@@ -2606,13 +2608,15 @@ body:not(.sport-moto) .mt-flybar { display: none !important; }
     if (navigator.onLine) {   // the surfaces again (they aren't saved): km of dirt and the hard bits for the bike you have now
       const my = ++routeSeq, rr = route;
       edgesOf(line, undefined, rr.file ? [] : rr.pts).then(async (at) => {
-          if (my !== routeSeq || route !== rr) return;
+          // Another plan took over: this check ends here, never left "checking" (a sidecar switch would wait on it for good).
+          if (my !== routeSeq || route !== rr) { rr.checking = false; return; }
           if (at.line !== rr.line) { reindexParts(rr.parts, at.line); rr.line = at.line; }
           if (rr.file) fileEdges(rr, at); else rr.edges = at.edges;
           drawRoute(); renderRoute();
           rr.closures = await closuresOf(rr, rr.file ? [] : rr.pts).catch(() => null);   // closures change: check them again for today
-          if (my === routeSeq && route === rr) { rr.checking = false; renderRoute(); scCheck(); }
-        }).catch(() => { rr.checking = false; if (!rr.edges) rr.noSurf = "off"; if (route === rr) renderRoute(); });
+          rr.checking = false;
+          if (my === routeSeq && route === rr) { renderRoute(); scCheck(); }
+        }).catch(() => { rr.checking = false; if (!rr.edges) rr.noSurf = "off"; if (route === rr) { renderRoute(); scCheck(); } });
     }
   }
   // GPX: the route as a track and the gas stops as waypoints. Phones share the file (downloads don't work in the app).
