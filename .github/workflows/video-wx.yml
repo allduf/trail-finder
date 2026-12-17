@@ -1,0 +1,22 @@
+name: Video weather fetch
+# Film helper (video maker, never merged): fetches the Open-Meteo answers a video's filming needs, because Open-Meteo
+# refuses the cloud container. tools/video/wx-urls.txt lists the addresses; the answers come back as an artifact.
+on:
+  push:
+    branches: [claude/project-thread-z7gtf4]
+    paths: [tools/video/wx-urls.txt]
+jobs:
+  fetch:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          mkdir -p wx
+          sort -u tools/video/wx-urls.txt | while read -r u; do
+            [ -z "$u" ] && continue
+            h=$(printf '%s' "$u" | sha1sum | cut -d' ' -f1)
+            curl -sf --retry 3 "$u" -o "wx/$h.json" || echo "failed $u"
+          done
+          ls wx | wc -l
+      - uses: actions/upload-artifact@v4
+        with: { name: wx, path: wx, retention-days: 3 }
