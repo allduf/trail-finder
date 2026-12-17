@@ -1,0 +1,1 @@
+Phone 3D map: a resort's name chip no longer shows its name a second time under it when zoomed in. ||| Carte 3D du téléphone : l'étiquette d'une station n'affiche plus son nom une deuxième fois en dessous quand on zoome.

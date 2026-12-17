@@ -119,6 +119,48 @@ ok(parsePost({ ...JSON.parse(F("niseko-115.json"))[0], title: { rendered: "Seaso
   ok(threw, "an empty file is refused (the saved copy stays)");
 }
 
+// Native 3D: a pin whose picture holds its name (a Japan resort chip) doesn't draw the name under it too (Japan report N2,
+// 2026-12-16), on iPhone and Android alike.
+{
+  const R = (f) => readFileSync(new URL("../" + f, import.meta.url), "utf8");
+  ok(/if \(pic && lk\.label && name && lk\.label\.toLowerCase\(\)\.includes\(name\.toLowerCase\(\)/.test(R("native-pins.js")), "page sends no name for a chip whose words are its name (a snow chip's reading isn't)");
+  ok(/\[13: NSExpression\(format: "mgl_coalesce\(\{tl, n\}\)"\)\]/.test(R("ios-app/plugins/TrailMap/ios/Sources/TrailMap/NativePins.swift")), "iPhone draws tl first");
+  ok(/stop\(13, coalesce\(get\("tl"\), get\("n"\)\)\)/.test(R("android-app/plugins/TrailMap/android/src/main/java/com/allduf/trailmap/NativePins.java")), "Android draws tl first");
+}
+
+// Offline in native 3D: a Japan area over sharpened-only squares saves the sharpened Winter photos at any detail (Japan
+// report N6, 2026-12-16: most Japan squares were grey with no signal below full detail); a copy already made never changes
+// (the phone would delete it, with no signal too: Fable review), and with no list nothing is sent.
+{
+  const list = JSON.parse(readFileSync(new URL("../data/sharp-r2.json", import.meta.url), "utf8"));
+  const mk = (fetchOk) => {
+    const store = {}, ls = { getItem: (k) => (k in store ? store[k] : null), setItem: (k, v) => { store[k] = String(v); } };
+    const w = { Capacitor: { isNativePlatform: () => true, isPluginAvailable: () => true, registerPlugin: () => ({ offline: () => Promise.resolve({}), addListener: () => {} }) }, addEventListener: () => {} };
+    const f = () => (fetchOk ? Promise.resolve({ ok: true, json: () => Promise.resolve(list) }) : Promise.reject(new Error("no signal")));
+    try { new Function("window", "document", "setTimeout", "clearTimeout", "navigator", "fetch", "localStorage", readFileSync(new URL("../native-offline.js", import.meta.url), "utf8"))(w, {}, () => 0, () => {}, { onLine: true }, f, ls); } catch {}
+    return { O: w.tfOfflineSharp, store };
+  };
+  const { O } = mk(true), set = new Set(list.map(([x, y]) => x + "/" + y));
+  ok(O && O.onR2(set, [36.68, 137.80, 36.72, 137.86]), "Hakuba area saves the sharpened photos");
+  ok(O && O.onR2(set, [42.82, 140.62, 42.88, 140.72]), "Niseko area saves the sharpened photos");
+  ok(O && !O.onR2(set, [41.0, 144.5, 41.05, 144.6]), "an area with no sharpened square doesn't");
+  ok(O && !O.onR2(set, [35.5, 136.5, 38.5, 140.5]), "an area over more than 40 sharpened squares doesn't (keeps copies small)");
+  ok(O && !O.onR2(set, [50.0, -123.2, 50.1, -123.0]), "Canada keeps its rule");
+  const ski = () => true, hakuba = { id: "h", at: 1, box: [36.68, 137.80, 36.72, 137.86] };
+  if (O) {
+    const k1 = await O.choices([hakuba], ski);
+    ok(k1 && k1.a.h.v === false, "a copy saved before this keeps sharp off (never deleted and made again)");
+    const late = { id: "n", at: Date.now() + 1000, box: [42.82, 140.62, 42.88, 140.72] };
+    const k2 = await O.choices([hakuba, late], ski);
+    ok(k2 && k2.a.n.v === true && k2.a.h.v === false, "an area saved after it gets the sharpened photos");
+    const off = mk(false).O, k3 = off && (await off.choices([hakuba], ski)), k4 = off && (await off.choices([hakuba, { ...late }], ski));
+    ok(k3 && k4 === null, "no list: nothing sent for a new area");
+  }
+}
+
+// Native 3D snow stations show their depth (Japan report N5, 2026-12-16: the name only).
+ok(/if \(circ && o\.label && String\(o\.label\) !== name\) name = `\$\{name\} · \$\{String\(o\.label\)\}`/.test(readFileSync(new URL("../native-pins.js", import.meta.url), "utf8")), "native 3D snow station name carries its depth");
+
 // Camper stops mapped twice (point + building) show once; an id isn't a name (Japan report E9, E10, 2026-12-16).
 {
   const { campDedupe, idLikeName } = await import("./build-japan.mjs");
@@ -209,6 +251,24 @@ ok(parsePost({ ...JSON.parse(F("niseko-115.json"))[0], title: { rendered: "Seaso
   const S = w.tfJpInShape, g = (c) => JSON.parse(F(`../jma/class20-${c}.json`)).features[0].geometry;
   ok(S && S(g("0140000"), 140.69, 42.86) && !S(g("0139500"), 140.69, 42.86), "Hirafu is in Kutchan's outline, not Niseko's");
   ok(S && S(g("0139500"), 140.6875, 42.805) && !S(g("0140000"), 140.6875, 42.805), "Niseko village is in Niseko's outline");
+}
+
+// Layers in Japan (Japan report E12, alex's pick 2026-12-16 "Hide them, add Japan radar"): Environment Canada's radar and
+// smoke and BC's snowmobile clubs and closures showed nothing in Japan; there, Skiing shows JMA's radar instead.
+{
+  const R = (f) => { try { return readFileSync(new URL("../" + f, import.meta.url), "utf8"); } catch { return ""; } };
+  const J = R("jp-radar.js");
+  for (const sel of ["#radarBtn", "#smokeBtn", '[data-k="club"]', '[data-k="sledzone"]']) ok(J.includes(sel) && /body\.tf-in-jp/.test(J), `hidden in Japan: ${sel}`);
+  ok(J.includes("jmatile/data/nowc/") && J.includes("/surf/hrpns/{z}/{x}/{y}.png"), "Japan radar reads JMA's nowcast pictures");
+  ok(/const inJapan = \(ll\) => ll\.lat > 24/.test(J) && /isSki\(\) && inJapan\(map\.getCenter\(\)\)/.test(J), "only in Skiing, only while the map is in Japan");
+  ok(/jpR\.inJapan\(\)\) return jpR\.nativeData\(\) \|\| "\{\}"/.test(R("radar.js")), "native 3D shows Japan's radar in Japan");
+  // JMA has pictures at zooms 4, 6, 8 and 10 only (odd ones come back empty): every map asks for an even one (Fable review).
+  const lv = (J.match(/const levelOf = (\(z\) => \{[^\n]*\});/) || [])[1], levelOf = lv ? new Function(`return ${lv}`)() : null;
+  ok(levelOf && [3, 4, 5, 6, 7, 8, 9, 10, 11, 14].map(levelOf).join() === "4,4,4,6,6,8,8,10,10,10", "even zoom levels only");
+  ok(/_clampZoom\(z\) \{ return levelOf\(z\); \}/.test(J) && /minzoom: lv, maxzoom: lv/.test(J) && /maxzoom: nativeLv/.test(J), "flat, web 3D and native ask for the even level");
+  // Environment Canada's radar and smoke go quiet in Japan (their switches are hidden there, so nobody could turn them off).
+  for (const f of ["radar.js", "smoke.js"]) ok(/const away = \(\) =>/.test(R(f)) && /addEventListener\("tf:jp"/.test(R(f)) && /if \(!on \|\| away\(\)\) return;/.test(R(f)), `${f} quiet in Japan`);
+  ok(/ski: \[[^\]]*"jp-radar"/.test(R("winter.js")) && R("sw.js").includes('"jp-radar.js?v=__V__"'), "loads with Skiing, saved for offline");
 }
 
 console.log(bad ? `${bad} failed` : "Japan avalanche readers: all checks passed");
