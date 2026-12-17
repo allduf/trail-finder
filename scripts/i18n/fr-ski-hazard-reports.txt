@@ -1,14 +1,14 @@
 Crevasse seen ||| Crevasse vue
 Avalanche seen ||| Avalanche vue
-Crevasses and avalanches seen by skiers and riders ||| Crevasses et avalanches vues par des skieurs et des motoneigistes
+Crevasses and avalanches reported in Trail Finder ||| Crevasses et avalanches signalées dans Trail Finder
 Saw a crevasse or an avalanche here? ||| Vous avez vu une crevasse ou une avalanche ici?
 Saw a crevasse or an avalanche here? Pick what it is, then confirm: it posts at this spot. Everyone can read it (never your name or email). ||| Vous avez vu une crevasse ou une avalanche ici? Choisissez ce que c'est, puis confirmez : c'est publié à cet endroit. Tout le monde peut le lire (jamais votre nom ni votre courriel).
 Saw a crevasse or an avalanche here? Pick what it is, then confirm: it posts at this spot when you're back online. Everyone can read it (never your name or email). ||| Vous avez vu une crevasse ou une avalanche ici? Choisissez ce que c'est, puis confirmez : c'est publié à cet endroit dès que vous aurez du réseau. Tout le monde peut le lire (jamais votre nom ni votre courriel).
 None reported here in the app. Most crevasses and avalanches are never reported. ||| Aucun signalement ici dans l'appli. La plupart des crevasses et des avalanches ne sont jamais signalées.
 Sign in to report one ||| Connectez-vous pour en signaler une
 Report what you saw ||| Signalez ce que vous avez vu
-Reported by skiers and riders ||| Signalé par des skieurs et des motoneigistes
-Reported by skiers and riders, may be out of date. Not checked by Trail Finder. Avalanches show for 7 days, crevasses for 30. ||| Signalé par des skieurs et des motoneigistes, peut ne plus être à jour. Non vérifié par Trail Finder. Les avalanches s'affichent pendant 7 jours, les crevasses pendant 30.
+Reported by Trail Finder users ||| Signalé par des usagers de Trail Finder
+Reported by Trail Finder users, may be out of date. Not checked by Trail Finder. Avalanches show for 7 days, crevasses for 30. ||| Signalé par des usagers de Trail Finder, peut ne plus être à jour. Non vérifié par Trail Finder. Les avalanches s'affichent pendant 7 jours, les crevasses pendant 30.
 Loading reports… ||| Chargement des signalements…
 Couldn't load reports right now (no signal or no answer). ||| Impossible de charger les signalements pour le moment (pas de signal ou pas de réponse).
 (reading reports needs no account) ||| (lire les signalements ne demande pas de compte)
@@ -25,6 +25,7 @@ Rider report ||| Signalement d'un usager
 Not checked by Trail Finder ||| Non vérifié par Trail Finder
 Reported ||| Signalé
 Where the reporter put it on the map ||| Là où la personne l'a placé sur la carte
-Reported by a skier or rider in Trail Finder, may be out of date. Each one shows for 30 days. ||| Signalé par un skieur ou un motoneigiste dans Trail Finder, peut ne plus être à jour. Chacun s'affiche pendant 30 jours.
-Crevasse report: a trip report that mentions crevasses there, or a skier's or rider's report (tap for the report) ||| Rapport de crevasse : un compte rendu de sortie qui mentionne des crevasses à cet endroit, ou le signalement d'un skieur ou d'un motoneigiste (touchez pour voir le rapport)
+Reported by a skier or rider in Trail Finder, may be out of date. Each one shows for 30 days. ||| Signalé par un usager de Trail Finder, peut ne plus être à jour. Chacun s'affiche pendant 30 jours.
+Crevasse report: a trip report that mentions crevasses there, or a skier's or rider's report (tap for the report) ||| Rapport de crevasse : un compte rendu de sortie qui mentionne des crevasses à cet endroit, ou le signalement d'un usager (touchez pour voir le rapport)
 Skiing: report a crevasse or an avalanche you saw from This spot, with a link to Avalanche Canada's own report form. ||| Ski : signalez une crevasse ou une avalanche que vous avez vue à partir de Cet endroit, avec un lien vers le propre formulaire de signalement d'Avalanche Canada.
+A report saved with no signal couldn't be posted. ||| Un signalement enregistré sans réseau n'a pas pu être publié.

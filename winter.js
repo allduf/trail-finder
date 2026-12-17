@@ -282,6 +282,7 @@ window.tfDragSort = (root, o) => {
 
   const css = document.createElement("style");
   css.textContent = `
+#skSpot:has(#skSpotRep:not([hidden]) .rr-min) .sk-minform { display: none; }
 .brand .sport-pick { font: inherit; font-size: .85rem; font-weight: 700; color: #fff; padding: 6px 28px 6px 12px; border-radius: 999px; cursor: pointer;
   background: rgba(255,255,255,.1) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6'%3E%3Cpath d='M1 1l4 4 4-4' fill='none' stroke='%23fff' stroke-width='1.6'/%3E%3C/svg%3E") right 11px center no-repeat;
   border: 1px solid rgba(255,255,255,.28); appearance: none; -webkit-appearance: none; }
@@ -2247,10 +2248,10 @@ body:not(.sport-ski) details.legend.sk-key { display: none !important; }
   }
   const near = (pts, lat, lon) => { let best = Infinity; for (let i = 0; i < pts.length; i += 4) best = Math.min(best, map.distance([pts[i].lat, pts[i].lon], [lat, lon])); return best / 1000; };
   const MIN_KM = 15;
-  // Avalanche Canada's own report form (alex 2026-12-16): we never send anything for the rider. Not on This spot, where the
-  // report box (road-reports.js) carries it, so it shows once.
+  // Avalanche Canada's own report form (alex 2026-12-16): we never send anything for the rider. On This spot, once the
+  // report box (road-reports.js) shows its own link, this one hides (CSS below), so it shows once.
   const MIN_FORM = () => `https://avalanche.ca/${window.tfLang && window.tfLang.lang === "fr" ? "fr/" : ""}mountain-information-network/submit`;
-  const minFormLine = () => `<p class="sk-note sk-minform"><a href="${MIN_FORM()}" target="_blank" rel="noopener"><span>Saw an avalanche? Report it to Avalanche Canada</span> ↗</a></p>`;
+  const minFormLine = () => `<p class="sk-note sk-minform"><a href="${MIN_FORM()}" target="_blank" rel="noopener"><span>Saw an avalanche? Report it to Avalanche Canada</span></a></p>`;
   function minHtml(pts, noForm) {
     const form = noForm || !pts.length || inJapan(pts[0].lat, pts[0].lon) ? "" : minFormLine();
     if (!minData) return minErr ? `<p class="sk-note">Riders' avalanche reports aren't on the site yet (they're collected every 2 hours).</p>` : "<p class=\"sk-note\">Loading riders' reports…</p>";
@@ -4900,7 +4901,8 @@ body:not(.sport-ski) details.legend.sk-key { display: none !important; }
     // Crevasses and avalanches seen here by skiers and riders, and the form to report one (road-reports.js, set "hazard";
     // alex 2026-12-16). Canada only: the reports' table takes Canada, and Japan has its own avalanche network.
     const rep = $("skSpotRep");
-    if (rep) loadJs("road-reports").then(() => { const R = window.tfRoadReports; if (R && R.fill && live() && rep.isConnected) R.fill(rep, { lat, lon, set: "hazard", isCurrent: live }); }).catch(() => {});
+    // (an older cached road-reports.js has no "hazard" kinds: it would offer road kinds here, so nothing shows then)
+    if (rep) loadJs("road-reports").then(() => { const R = window.tfRoadReports; if (R && R.fill && R.KINDS && R.KINDS.crevasse && live() && rep.isConnected) R.fill(rep, { lat, lon, set: "hazard", isCurrent: live }); }).catch(() => {});
     let g;
     try { g = await spotGround(lat, lon); } catch { fill("skSpotGround", `<p class="sk-note">Couldn't read the terrain here (no connection?).</p>`); return; }
     if (!live()) return;
@@ -4915,7 +4917,7 @@ body:not(.sport-ski) details.legend.sk-key { display: none !important; }
     near();
     if (snow && !snow.stations.length) setTimeout(near, 1500);   // the stations file is still loading
     if (!minData) await loadMin();
-    if (live()) fill("skSpotMin", `<details class="sk-fold"><summary>Avalanches reported by riders nearby</summary>${minHtml([{ lat, lon }], !!$("skSpotRep"))}</details>`);
+    if (live()) fill("skSpotMin", `<details class="sk-fold"><summary>Avalanches reported by riders nearby</summary>${minHtml([{ lat, lon }])}</details>`);
     fill("skSpotSnow", `<p class="sk-note">Loading snow and weather…</p>`);
     // Rapid taps around the map ask Open-Meteo once, for the spot they stop on.
     await new Promise((ok) => setTimeout(ok, 400));
@@ -7403,6 +7405,13 @@ body:not(.sport-ski) details.legend.sk-key { display: none !important; }
   const pageReady = new Promise((ok) => (document.readyState === "loading" ? document.addEventListener("DOMContentLoaded", ok, { once: true }) : ok()));
   // For Skiing's extras that need a script loaded later (glaciers.js: skiers' crevasse reports from road-reports.js).
   window.tfSkiLoadJs = (n) => loadJs(n);
+  // A crevasse or avalanche report saved with no signal posts once the phone is back online, even if This spot isn't
+  // opened again (Fable review 2026-12-16): road-reports.js loads when one is waiting.
+  const repWaiting = () => { try { return (localStorage.getItem("tf:roadRepQueue") || "[]") !== "[]"; } catch { return false; } };
+  const repFlush = () => { if (navigator.onLine && repWaiting()) loadJs("road-reports").catch(() => {}); };
+  window.addEventListener("online", repFlush);
+  window.addEventListener("tf:sport", () => { if (sport === "ski") setTimeout(repFlush, 3000); });
+  setTimeout(() => { if (sport === "ski") repFlush(); }, 5000);
   function loadJs(n) {
     if (jsLoads[n]) return jsLoads[n];
     preload(n);

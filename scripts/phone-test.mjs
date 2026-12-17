@@ -4301,15 +4301,25 @@ async function sportRun(sport, dev) {
         const r = await page.evaluate(async () => {
           const S = window.tfSki, map = window.tfLeaflet;
           try { localStorage.removeItem("tf:roadReps"); } catch {}
+          // Read afresh (an earlier step may have read this area with no reports in the last 5 minutes).
+          if (window.tfRoadReports && window.tfRoadReports.load) await window.tfRoadReports.load([49.735, -123.045, 50.735, -122.045], true);
           map.setView([50.235, -122.545], 13, { animate: false });
           window.tfSkiSpot(50.235, -122.545);
           const box = () => document.getElementById("skSpotRep");
           for (let i = 0; i < 100 && !(box() && box().querySelector(".rr-list")); i++) await new Promise((ok) => setTimeout(ok, 100));
-          for (let i = 0; i < 50 && /Loading riders/.test((document.getElementById("skSpotMin") || {}).textContent || ""); i++) await new Promise((ok) => setTimeout(ok, 100));
+          // The riders' avalanche reports fold fills after the terrain is read.
+          const minIn = () => { const m = document.getElementById("skSpotMin"); return !!(m && m.querySelector("details") && !/Loading riders/.test(m.textContent)); };
+          for (let i = 0; i < 60 && !minIn(); i++) await new Promise((ok) => setTimeout(ok, 100));
+          // The terrain is cut off in the phone test, so the fold may never come: then it gets the fold's own link line,
+          // to check that only one of the two shows.
+          if (!minIn()) { const m = document.getElementById("skSpotMin"); if (m) m.innerHTML = '<details class="sk-fold" open><summary>Avalanches reported by riders nearby</summary><p class="sk-note sk-minform"><a href="https://avalanche.ca/mountain-information-network/submit">Saw an avalanche? Report it to Avalanche Canada</a></p></details>'; }
           const b = box(), txt = b ? b.textContent.replace(/\s+/g, " ") : "(no box)";
-          const kinds = b ? [...b.querySelectorAll(".rr-pick [data-rr]")].map((x) => x.dataset.rr) : [];
+          // What the form offers (the test isn't signed in, so read from the kinds' own list).
+          const kinds = Object.entries(window.tfRoadReports.KINDS).filter(([, k]) => k.sets.includes("hazard")).map(([c]) => c);
+          // The riders' reports fold open, as someone reading it: Avalanche Canada's form is still linked once (shown).
+          const fold = document.querySelector("#skSpotMin details"); if (fold) fold.open = true;
           const card = document.getElementById("skSpot") || (b && b.closest("[id]") && b.parentElement);
-          const forms = card ? card.querySelectorAll('a[href*="mountain-information-network/submit"]').length : 0;
+          const forms = card ? [...card.querySelectorAll('a[href*="mountain-information-network/submit"]')].filter((a) => a.getClientRects().length).length : 0;
           const items = b ? b.querySelectorAll(".rr-list li").length : 0;
           // The pin, with the Glaciers switch on.
           const was = S.layerOn; S.layerOn = (k) => k === "glacier" || was(k);
@@ -4325,7 +4335,7 @@ async function sportRun(sport, dev) {
           throw new Error(`This spot's crevasse and avalanche reports read (${r.items} listed): ${r.txt.slice(0, 400)}`);
         if (!/away/.test(r.txt) || !/may be out of date/.test(r.txt) || !/Not checked by Trail Finder/.test(r.txt)) throw new Error(`the reports don't say how far, how old or that nobody checked them: ${r.txt.slice(0, 300)}`);
         if (r.forms !== 1) throw new Error(`Avalanche Canada's report form is linked ${r.forms} times on This spot (once expected)`);
-        if (r.kinds.length && r.kinds.join() !== "crevasse,avalanche") throw new Error(`This spot offers: ${r.kinds.join()}`);
+        if (r.kinds.join() !== "crevasse,avalanche") throw new Error(`This spot offers: ${r.kinds.join()}`);
         if (!r.pin || !/Rider report/.test(r.dlg) || !/Not checked by Trail Finder/.test(r.dlg) || !/Open slot by the col/.test(r.dlg)) throw new Error(`the rider's crevasse pin (${r.pin}) shows: ${r.dlg.slice(0, 300)}`);
         if (/\b(undefined|NaN|null)\b/.test(r.txt + r.dlg) || /\b(safe|safer|safest|no crevasses|no avalanches)\b/i.test(r.txt + r.dlg)) throw new Error("a raw value or an all-clear on the crevasse and avalanche reports");
       } finally {

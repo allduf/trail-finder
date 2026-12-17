@@ -43,7 +43,7 @@
     ski: { h: "Trailhead notes from skiers", seen: "Seen something here today?", none: "No notes from skiers here in the last few weeks.", in: "Sign in to add a note", group: "Add a trailhead note", by: "Noted by skiers",
       loading: "Loading trailhead notes…", fail: "Couldn't load trailhead notes right now (no signal or no answer).", read: "(reading notes needs no account)", undo: "Remove my note",
       one: "1 note", many: "notes", err: "Couldn't post the note. Try again in a moment.", full: "Couldn't post it: too many notes today from this account." },
-    hazard: { h: "Crevasses and avalanches seen by skiers and riders", seen: "Saw a crevasse or an avalanche here?", none: "None reported here in the app. Most crevasses and avalanches are never reported.", in: "Sign in to report one", group: "Report what you saw", by: "Reported by skiers and riders",
+    hazard: { h: "Crevasses and avalanches reported in Trail Finder", seen: "Saw a crevasse or an avalanche here?", none: "None reported here in the app. Most crevasses and avalanches are never reported.", in: "Sign in to report one", group: "Report what you saw", by: "Reported by Trail Finder users",
       loading: "Loading reports…", fail: "Couldn't load reports right now (no signal or no answer).", read: "(reading reports needs no account)", undo: "Remove my report",
       one: "1 report", many: "reports", err: "Couldn't post the report. Try again in a moment.", full: "Couldn't post it: too many reports today from this account." },
   };
@@ -51,7 +51,7 @@
   // Avalanche Canada's own form (the Mountain Information Network): we never post for anyone, the person sends it there
   // (alex 2026-12-16: "yes add that").
   const MIN_FORM = () => `https://avalanche.ca/${window.tfLang && window.tfLang.lang === "fr" ? "fr/" : ""}mountain-information-network/submit`;
-  const minLink = (t) => `<a href="${MIN_FORM()}" target="_blank" rel="noopener"><span>${esc(t)}</span> ↗</a>`;
+  const minLink = (t) => `<a href="${MIN_FORM()}" target="_blank" rel="noopener"><span>${esc(t)}</span></a>`;
   const UNDO_MS = 10 * 60000, AVOIDS = new Set(["gate", "washout", "snow"]);   // "Remove my report" for 10 minutes; the kinds Plan a route goes around for 7 days
   const MAX_DAYS = 30, NEAR_M = 300, NEAR_SKI_M = 400, TTL = 5 * 60000, KEEP = "tf:roadReps", QKEY = "tf:roadRepQueue";
   const esc = (s) => String(s == null ? "" : s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
@@ -357,7 +357,7 @@
         } catch { left.push({ made, tries, uid, ...row }); }
       }
       // Never dropped without a word (ADV bug hunt T11).
-      if (lost && window.tfToast) window.tfToast(lost === 1 ? "A road report saved with no signal couldn't be posted." : `${lost} road reports saved with no signal couldn't be posted.`);
+      if (lost && window.tfToast) window.tfToast(lost === 1 ? "A report saved with no signal couldn't be posted." : `${lost} reports saved with no signal couldn't be posted.`);
       putQueue([...left, ...queue().filter((x) => !tried.has(x.made))]);   // and any made while this ran
       boxes.clear();
       changed();
