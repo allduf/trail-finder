@@ -9340,6 +9340,12 @@ async function huntFishHunt3Check() {
       .catch(() => { throw new Error("Sun and moon didn't show"); });
     const r = await page.evaluate(() => { const t = (document.getElementById("fishPane") || {}).textContent || ""; const m = t.match(/\d[\s\u202f](AM|PM)\b/); return m ? t.slice(Math.max(0, m.index - 40), m.index + 10) : ""; });
     if (r) throw new Error(`a time in "AM/PM" (the rest of the app says "a.m./p.m."): …${r}`);
+    // G5 (2026-12-17): the folds' one-line summaries were cut at their start ("…04 a.m.–4:09 p.m.", Sun and moon).
+    // Measured at the computer side panel's width (about 340 px of text), where it showed.
+    const cut = await page.evaluate(() => { const pane = document.getElementById("fishPane"), w = pane.style.width; pane.style.width = "340px";
+      const r = [...pane.querySelectorAll("details.fs-sec > summary > span")].filter((e) => { if (!e.getClientRects().length || !e.textContent.trim()) return false; const b = e.getBoundingClientRect(), rg = document.createRange(); rg.selectNodeContents(e); const c = rg.getBoundingClientRect(); return c.left < b.left - 1 || c.right > b.right + 1; }).map((e) => e.textContent.trim().slice(0, 60));
+      pane.style.width = w; return r; });
+    if (cut.length) throw new Error(`a fold's summary is cut off: ${cut.join(" | ")}`);
   });
   await p.ctx.close();
   // T6: a day with no moonset at Whistler (Jan 13, 2027) read "sets none" ("coucher none" in French).

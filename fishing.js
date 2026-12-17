@@ -161,7 +161,7 @@ body.sport-fish .leaflet-ridesPane-pane { display: none; }
 #fishPane details.fs-sec > summary .fs-one { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 #fishPane details.fs-sec > summary svg { color: ${ACC}; }
 #fishPane details.fs-sec > summary b { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 11em; }
-#fishPane details.fs-sec > summary span { font-weight: 600; color: var(--fg); text-align: right; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; display: flex; align-items: center; justify-content: flex-end; gap: 5px; }
+#fishPane details.fs-sec > summary span { font-weight: 600; color: var(--fg); text-align: right; display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 0 5px; min-width: 0; }
 #fishPane details.fs-sec > summary::after { content: "›"; color: var(--muted); font-size: 1.1rem; line-height: 1; transition: transform .15s; justify-self: end; }
 #fishPane details.fs-sec[open] > summary::after { transform: rotate(90deg); }
 #fishPane details.fs-sec[open] > summary { margin: 0; }
