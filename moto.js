@@ -1018,6 +1018,7 @@ body:not(.sport-moto) .mt-flybar { display: none !important; }
       <span>${m.r24 >= 0.5 ? `${m.r24.toFixed(0)} mm of ${m.t != null && m.t <= 0 ? "rain or snow (as water)" : "rain"} in 24 h` : m.r72 >= 0.5 ? `${m.r72.toFixed(0)} mm in 3 days` : "No rain in 3 days"}${m.t != null ? ` · ${Math.round(m.t)}°C` : ""}</span>
       ${t ? `<span>Tomorrow: <i class="mt-light" style="--c:${MUD[t.k][1]}"></i>${esc(MUD[t.k][0])}</span>` : ""}
       ${window.tfWx && window.tfWx.noteHtml ? window.tfWx.noteHtml(w, { cls: "mt-note" }) : ""}${w.soilOne ? `<span class="mt-note">Soil moisture: Open-Meteo's best-match model only (the three models don't give it), estimate.</span>` : ""}`;
+    if (window.tfWx && window.tfWx.dropRepeats) window.tfWx.dropRepeats($("motoPane"));   // Today card's same notes (T3)
   }
 
   // ---------- restricted riding areas (the layer once named "Where you can't ride": alex 2026-12-08) ----------

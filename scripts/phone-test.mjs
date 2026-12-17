@@ -9260,8 +9260,9 @@ async function huntFishHunt3Check() {
   const todayOpen = async (pane) => {
     await page.waitForFunction((s) => [...document.querySelectorAll(`${s} .tdy .tdy-head`)].some((h) => h.offsetParent), pane, { timeout: 15_000 });
     await page.evaluate((s) => { const h = [...document.querySelectorAll(`${s} .tdy .tdy-head`)].find((x) => x.offsetParent); if (h.getAttribute("aria-expanded") !== "true") h.click(); }, pane);
-    await page.waitForFunction((s) => /middle|models/.test((document.querySelector(`${s} .tdy .tdy-notes`) || {}).textContent || ""), pane, { timeout: 20_000 })
-      .catch(() => { throw new Error("the Today card's weather note never came"); });
+    // The weather's own rows, not its model note: Hunting's note now holds only where the models disagree, often nothing.
+    await page.waitForFunction((s) => /High and low/.test((document.querySelector(`${s} .tdy .tdy-here`) || {}).textContent || ""), pane, { timeout: 20_000 })
+      .catch(() => { throw new Error("the Today card's weather never came"); });
   };
   await step(p, "huntfish", "Hunting: open with the weather of three models", async () => {
     await page.goto(SITE + "index.html", { waitUntil: "domcontentloaded", timeout: 60_000 });

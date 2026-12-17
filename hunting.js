@@ -119,8 +119,8 @@
   const stopSrc = (x) => (x.p === "ab" ? "Alberta's open data (parks, reserves, Metis settlements, towns, military land)"
     : !x.p || x.p === "bc" ? (["reserve", "national"].includes(x.k) ? "Canada Lands Survey, via DataBC" : "DataBC (BC's parks, protected areas and town boundaries)")
     : x.k === "reserve" ? "Canada Lands Survey" : ["national", "mbs", "nwa"].includes(x.k) ? "the Canadian Protected and Conserved Areas Database or the province's data" : "the province's open data");
-  const stopHtml = ({ rank, x, k, link, src, upd }) => `<div class="hn-stop" role="note" data-rank="${rank}" style="--c:${k.color}"><b>${STOP_HEAD[rank]}</b><span>${esc(k.label)}</span>${x.n && x.n !== k.label ? `<span>${esc(x.n)}</span>` : ""}
-    <p>${esc(ruleOf(x, k))}</p><small><span>Source:</span> <span>${esc(src || stopSrc(x))}</span>${upd ? ` · <span>${esc(upd)}</span>` : ""}</small><small>The outline may be off by a few metres; the regulations and signs on site decide.</small>${link ? `<p>${link.trim()}</p>` : ""}</div>`;
+  const stopHtml = ({ rank, x, k, link, src, upd, extra }) => `<div class="hn-stop" role="note" data-rank="${rank}" style="--c:${k.color}"><b>${STOP_HEAD[rank]}</b><span>${esc(k.label)}</span>${x.n && x.n !== k.label ? `<span>${esc(x.n)}</span>` : ""}
+    ${extra ? `<p>${extra}</p>` : ""}<p>${esc(ruleOf(x, k))}</p><small><span>Source:</span> <span>${esc(src || stopSrc(x))}</span>${upd ? ` · <span>${esc(upd)}</span>` : ""}</small><small>The outline may be off by a few metres; the regulations and signs on site decide.</small>${link ? `<p>${link.trim()}</p>` : ""}</div>`;
   const BC_REGION_PDF = {
     "1": "region-1-vancouver-island", "2": "region-2-lower-mainland", "3": "region-3-thompson", "4": "region-4-kootenay", "5": "region-5-cariboo",
     "6": "region-6-skeena", "7A": "region-7a-omineca", "7B": "region-7b-peace", "8": "region-8-okanagan",
@@ -1765,7 +1765,8 @@ body.sport-hunt .leaflet-container .leaflet-control-attribution:not(.open) { max
       // Provincial Park led with "Hunting closed or limited here" and still listed the Green Area's "usually allowed".
       if (!(shut && (k.color === C.open || x.k === "green" || x.k === "provforest"))) areaRules.push([x, `<li style="border-color:${k.color}"><b>${esc(k.label)}: ${esc(x.n || "")}</b>${extra ? `<span>${extra}</span> ` : ""}<span>${esc(ruleOf(x, k))}</span>${link}</li>`]);
       const rank = areaRank(x);
-      if (rank && (!stop || rank > stop.rank)) stop = { rank, x, k, link, upd: updLine(x.p && x.p !== "ab" ? `areas-${x.p}` : "areas", "Outlines") };
+      // extra (a Manitoba closure's or a refuge's own description) goes with the lead: its Rules row, which said it, is left out.
+      if (rank && (!stop || rank > stop.rank)) stop = { rank, x, k, link, extra, upd: updLine(x.p && x.p !== "ab" ? `areas-${x.p}` : "areas", "Outlines") };
       if (x.k === "green" || x.k === "provforest") continue;
       const say = k.no ? `${x.k === "reserve" || x.k === "metis" ? "Ask first" : "No hunting"}: ${k.label}` : x.k === "town" ? `No shooting: ${x.n || "town"}` : x.k === "mvpr" ? "No motor vehicles"
         : x.k === "zec" ? `ZEC ${x.n.replace(/^Zec\s+/i, "")}: register` : x.k === "outfit" ? "Outfitter only" : k.label;

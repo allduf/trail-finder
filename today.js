@@ -368,7 +368,6 @@
       here: (s) => (s ? kv("Rain or snow, last 2 days", mm(s.wetPast2)) + kv("Rain or snow, next 24 h", mm(s.wetNext)) + kv("New snow, next 24 h", cm(s.snowNext)) + kv("High and low", `${deg(s.hi)} / ${deg(s.lo)}`) : ""),
       why: (x, s) => [x.facts, wet(s)],
       extra: () => "",
-      wxNote: "none",   // the page's Dirt today line, just above, gives the models and where they disagree (T3)
       note: "Rain and snow: a weather model's estimate at the route's start; dirt roads can stay muddy for days after rain, and passes can hold snow. Routes: the app's list of known adventure routes; check road closures before you go.",
     };
   }
@@ -431,12 +430,13 @@
     if (same.length && here) q(".tdy-here").insertAdjacentHTML("beforeend", `<small class="tdy-same">The same forecast area covers ${esc([...new Set(same)].join(", "))}.</small>`);
     // The up-high call's own model check, only where it says something the main one doesn't (models that disagree).
     // S.wxNote: the sport's own weather card on the same page already explains the models ("splits": keep only where they
-    // disagree) or says all of it ("none"): the Hunt and Adventure moto pages said it twice (bug hunt T3, 2026-12-17).
+    // disagree): the Hunt page said it twice (bug hunt T3, 2026-12-17). Adventure moto's Dirt today: dropRepeats below.
     const wxOpt = { cls: "tdy-note", noMethod: S.wxNote === "splits" };
-    const wxNote = wx[0] && window.tfWx && S.wxNote !== "none" ? window.tfWx.noteHtml(wx[0].w, wxOpt) : "";
-    const upNote = up && up.s && window.tfWx && S.wxNote !== "none" ? window.tfWx.noteHtml(up.s.w, wxOpt) : "";
+    const wxNote = wx[0] && window.tfWx ? window.tfWx.noteHtml(wx[0].w, wxOpt) : "";
+    const upNote = up && up.s && window.tfWx ? window.tfWx.noteHtml(up.s.w, wxOpt) : "";
     q(".tdy-notes").innerHTML = [].concat(S.note).filter(Boolean).map((n) => `<p class="tdy-note">${esc(n)}</p>`).join("") + wxNote
       + (upNote && upNote !== wxNote ? `<p class="tdy-note"><b>Up high:</b></p>${upNote}` : "");
+    if (window.tfWx && window.tfWx.dropRepeats) window.tfWx.dropRepeats(q(".tdy-notes").closest(".tf-pane, [id$='Pane']"));
   }
 
   // Put the card in the sport's panel when that sport is picked (the other sports' panels arrive with their files),
