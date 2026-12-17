@@ -4,19 +4,14 @@ name: Video weather fetch
 on:
   push:
     branches: [claude/project-thread-z7gtf4]
-    paths: [tools/video/wx-urls.txt]
+    paths: [tools/video/wx-urls.txt, tools/video/wx-clock.txt, tools/video/wx-fetch.mjs]
 jobs:
   fetch:
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
-      - run: |
-          mkdir -p wx
-          sort -u tools/video/wx-urls.txt | while read -r u; do
-            [ -z "$u" ] && continue
-            h=$(printf '%s' "$u" | sha1sum | cut -d' ' -f1)
-            curl -sf --retry 3 "$u" -o "wx/$h.json" || echo "failed $u"
-          done
-          ls wx | wc -l
+      - uses: actions/setup-node@v4
+        with: { node-version: 20 }
+      - run: node tools/video/wx-fetch.mjs tools/video/wx-urls.txt "$(cat tools/video/wx-clock.txt)" wx
       - uses: actions/upload-artifact@v4
         with: { name: wx, path: wx, retention-days: 3 }
