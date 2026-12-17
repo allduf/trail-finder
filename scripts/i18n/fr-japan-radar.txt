@@ -1,0 +1,8 @@
+Rain or snow falling (snow melted), in mm per hour, a new picture every 5 minutes. ||| Pluie ou neige qui tombe (neige fondue), en mm à l'heure, une nouvelle image aux 5 minutes.
+Newest: ||| La plus récente :
+(your time), from the Japan Meteorological Agency. ||| (votre heure), de l'Agence météorologique du Japon.
+Japan rain and snow radar ||| Radar de pluie et de neige du Japon
+Radar time ||| Heure du radar
+Under 1 ||| Moins de 1
+Rain and snow radar for Japan: where it's falling now and the last 3 hours, every 5 minutes (Japan Meteorological Agency), on the flat and 3D maps ||| Radar de pluie et de neige pour le Japon : où il en tombe maintenant et les 3 dernières heures, aux 5 minutes (Agence météorologique du Japon), sur la carte plane et en 3D
+Skiing in Japan: Layers now shows Japan's own rain and snow radar, and leaves out the layers that have data for Canada only. ||| Ski au Japon : les Couches montrent maintenant le radar de pluie et de neige du Japon et laissent de côté les couches qui n'ont des données que pour le Canada.

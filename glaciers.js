@@ -180,13 +180,30 @@
   if (window.tfSkiTapThrough) window.tfSkiTapThrough(PR, { skip: planning });
   const pins = L.layerGroup();
   let openId = null, pinSig = "";
+  // Crevasses skiers and riders reported in the app (road-reports.js, set "hazard", alex 2026-12-16): pins beside the
+  // trip reports', each one a rider's report not checked by Trail Finder. The script loads once the pins are wanted.
+  let rr = null, rrAsked = false;
+  const riderCrev = (v) => (rr && rr.inBox ? rr.inBox([v.getSouth(), v.getWest(), v.getNorth(), v.getEast()], false, "hazard").filter((r) => r.kind === "crevasse") : []);
+  // The phone's own day (the server's time is UTC: an evening report in BC read as the next day).
+  const localDay = (t) => { const d = new Date(t); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`; };
+  let rrAt = 0;
+  function askRiders(v) {
+    if (!rr && !rrAsked && window.tfSkiLoadJs) {
+      rrAsked = true;
+      window.tfSkiLoadJs("road-reports").then(() => { rr = window.tfRoadReports || null; if (rr && rr.onChange) rr.onChange(() => drawPins()); drawPins(); }, () => { rrAsked = false; });
+    }
+    // At most every 3 s (a box that failed with no signal is asked again on the next move otherwise).
+    if (rr && rr.load && !inJapan(v.getCenter().lat, v.getCenter().lng) && Date.now() - rrAt > 3e3) { rrAt = Date.now(); rr.load(v); }
+  }
   function drawPins() {
     const want = on() && map.getZoom() >= PIN_Z;
     if (!want) { if (map.hasLayer(pins)) { map.removeLayer(pins); pins.clearLayers(); pinSig = ""; keyCheck(); } return; }
     loadReports().then((d) => {
       if (!(on() && map.getZoom() >= PIN_Z)) return;
       const v = map.getBounds().pad(0.3), shown = d.list.filter((x) => v.contains([x.lat, x.lon]));
-      const sig = shown.map((x) => x.id).join("|") + "#" + openId;
+      askRiders(v);
+      const riders = riderCrev(v);
+      const sig = shown.map((x) => x.id).join("|") + "|r" + riders.map((r) => r.id).join("|") + "#" + openId;
       if (sig === pinSig && map.hasLayer(pins)) return;
       pinSig = sig;
       pins.clearLayers();
@@ -196,6 +213,14 @@
           : L.circleMarker([x.lat, x.lon], { renderer: PR, radius: sel ? 11 : 9, color: sel ? "#ffe14d" : "#fff", weight: 3, fillColor: CR, fillOpacity: 1 });   // pins-ok: only with an old cached line-icons.js
         dot.bindTooltip(esc(`Crevasse report, ${fmtDay(x.date)}`), { sticky: true });
         dot.on("click", (e) => { if (planning()) return; L.DomEvent.stopPropagation(e); openReport(x); });
+        pins.addLayer(dot);
+      }
+      for (const r of riders) {
+        const id = `r${r.id}`, sel = openId === id;
+        const dot = window.tfPinDot ? window.tfPinDot([r.lat, r.lon], { renderer: PR, icon: "crevasse", c: CR, side: sel ? 32 : 28, on: sel, title: "Crevasse seen", tfSub: "Rider report" })
+          : L.circleMarker([r.lat, r.lon], { renderer: PR, radius: sel ? 11 : 9, color: sel ? "#ffe14d" : "#fff", weight: 3, fillColor: CR, fillOpacity: 1 });   // pins-ok: only with an old cached line-icons.js
+        dot.bindTooltip(esc(`Crevasse seen, rider report, ${fmtDay(localDay(r.created_at))}`), { sticky: true });
+        dot.on("click", (e) => { if (planning()) return; L.DomEvent.stopPropagation(e); openRider(r); });
         pins.addLayer(dot);
       }
       if (!map.hasLayer(pins)) pins.addTo(map);
@@ -224,6 +249,21 @@
     if (!dlg.open) dlg.showModal();
     drawPins();
   }
+  // A skier's or rider's report: what they picked, their own note, the day, and that nobody checked it.
+  function openRider(r) {
+    openId = `r${r.id}`;
+    const day = localDay(r.created_at);
+    dlg.innerHTML = `<button type="button" class="uh-x" aria-label="Close">✕</button>
+      <h2>Crevasse seen</h2>
+      <p class="uh-sub"><span>Rider report</span> · <span>Not checked by Trail Finder</span></p>
+      ${r.note ? `<div class="uh-state" style="--c:${CR}"><i></i><div><small class="uh-who">In the reporter's words</small><q translate="no">${esc(r.note)}</q></div></div>` : ""}
+      <dl><dt>Reported</dt><dd>${esc(fmtDay(day))}</dd><dt>Spot</dt><dd>Where the reporter put it on the map</dd></dl>
+      <p class="uh-rule">Crevasses, sags and snow bridges change through the season, and most are never reported. Crevasses are possible on any glacier.</p>
+      <p class="uh-foot"><span>Reported by a skier or rider in Trail Finder, may be out of date. Each one shows for 30 days.</span><br>${window.tfMod && window.tfMod.buttons ? window.tfMod.buttons("road", r.id, r.user_id) : ""}</p>`;
+    dlg.querySelector(".uh-x").onclick = () => dlg.close();
+    if (!dlg.open) dlg.showModal();
+    drawPins();
+  }
   window.addEventListener("tf:ski-layers", () => { draw(); drawPins(); keyCheck(); });
   window.addEventListener("tf:sport", () => setTimeout(() => { if (isSki()) { loadIndex(); loadReports(); } draw(); drawPins(); keyCheck(); }, 0));
 
@@ -246,7 +286,7 @@
   function keyCheck() { const k = keySig(); if (k !== lastKey) { lastKey = k; if (window.tfSkiKeyRender) window.tfSkiKeyRender(); } }
   (window.tfSkiKeyExtra = window.tfSkiKeyExtra || []).push(() => {
     if (!on()) return "";
-    const cr = pinsShown() ? `<li><span class="sk-kic">${window.tfPin ? window.tfPin("crevasse", { c: CR, size: "sm" }) : ""}</span>Crevasse report: a trip report that mentions crevasses there (tap for the report)</li>` : "";
+    const cr = pinsShown() ? `<li><span class="sk-kic">${window.tfPin ? window.tfPin("crevasse", { c: CR, size: "sm" }) : ""}</span>Crevasse report: a trip report that mentions crevasses there, or a skier's or rider's report (tap for the report)</li>` : "";
     const gs = map.getZoom() < MIN_Z ? [] : drawn();
     if (!gs.length) return cr;
     const y = years(gs), jp = gs.some((g) => g.src === "glims"), ca = gs.some((g) => g.src !== "glims");
@@ -326,7 +366,7 @@ dialog.gl-dlg q { display: block; margin-top: 2px; font-size: .95rem; line-heigh
         : `<span>Crevasses reported near this route</span><small class="sk-note">${crLine(near, "within 500 m")} <span>Glaciers' edges have changed since their outlines were drawn.</span></small>`;
       // Under the closure line when there is one (closed means closed: the rule leads the card).
       const sz = $("szLead");
-      (sz || tag).after(el);
+      (sz || $("sbTrail") || tag).after(el);
     });
   });
 

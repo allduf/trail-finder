@@ -35,12 +35,52 @@
 
   // ---------- the iPhone's own copy ----------
   let packs = {}, timer = 0;
-  const sync = () => {
+  // Squares in Japan whose Winter photo is only the sharpened one (data/sharp-r2.json: Japan's ski mountains, no 10 m
+  // photo under them): a copy saved below full detail kept no Winter photo there, so most Japan squares were grey with no
+  // signal (Japan report N6, 2026-12-16). A Japan area over 1-40 of them (about 1.8 MB each) saves the sharpened photos too
+  // ("sharp"). Canada keeps its rule (more sharpened lists there: the size would grow).
+  // Never for a copy already made: a change of "sharp" makes the phone delete its copy and make it again, which with no
+  // signal (the list comes from the saved site) would leave nothing. So only areas saved (or saved again) after this
+  // started are decided, once (tf:offSharp), and with no list nothing is sent at all.
+  let r2 = null;
+  const r2Load = () => r2 || (r2 = fetch("data/sharp-r2.json").then((r) => { if (!r.ok) throw new Error(r.status); return r.json(); })
+    .then((a) => new Set(a.map(([x, y]) => x + "/" + y))).catch(() => { r2 = null; return null; }));
+  const tx = (lon) => Math.floor(((lon + 180) / 360) * 2048);
+  const ty = (lat) => { const r = (lat * Math.PI) / 180; return Math.floor(((1 - Math.log(Math.tan(r) + 1 / Math.cos(r)) / Math.PI) / 2) * 2048); };
+  const onR2 = (set, b) => {
+    if (!set || !set.size || !Array.isArray(b) || b.length !== 4) return false;
+    if (!(b[0] > 24 && b[2] < 46.5 && b[1] > 122 && b[3] < 146.5)) return false;   // Japan only
+    const x0 = tx(b[1]), x1 = tx(b[3]), y0 = ty(b[2]), y1 = ty(b[0]);
+    if ((x1 - x0 + 1) * (y1 - y0 + 1) > 2500) return false;
+    let n = 0;
+    for (let x = x0; x <= x1; x++) for (let y = y0; y <= y1; y++) if (set.has(x + "/" + y)) n++;
+    return n > 0 && n <= 40;
+  };
+  // kept: { since, a: { id: { at, v } } }. The first time, every copy already saved is written down as not sharp.
+  const sharpChoices = async (all, ski) => {
+    let k = null;
+    try { k = JSON.parse(localStorage.getItem("tf:offSharp")); } catch {}
+    if (!k || !k.a) { k = { since: Date.now(), a: {} }; for (const a of all) k.a[a.id] = { at: a.at, v: false }; }
+    const todo = all.filter((a) => ski(a) && (!k.a[a.id] || k.a[a.id].at !== a.at));
+    if (todo.length) {
+      const fresh = todo.filter((a) => +a.at >= k.since);
+      const set = fresh.length ? await r2Load() : null;
+      if (fresh.length && !set) return null;   // no list: try again at the next sync, never send a copy without it
+      for (const a of todo) k.a[a.id] = { at: a.at, v: +a.at >= k.since ? onR2(set, a.box) : !!(k.a[a.id] && k.a[a.id].v) };
+    }
+    try { localStorage.setItem("tf:offSharp", JSON.stringify(k)); } catch {}
+    return k;
+  };
+  window.tfOfflineSharp = { onR2, choices: sharpChoices };   // for scripts/jan-test.mjs
+  const sync = async () => {
     if (!admin() || !TrailMap.offline) return;
     if (N() && N().draws && !N().draws("offline")) return;   // Android: no native offline copies yet
+    const ski = (a) => (a.sport || (a.ski ? "ski" : "mtb")) === "ski";
+    const kept = await sharpChoices(load().filter((a) => a.d3), ski);
+    if (!kept) return;
     // photos: saved on Satellite: the phone also keeps our own satellite photos for it (Esri's can't be kept), once the
     // site lists them (data/photo-backup.json, WinterTiles "back"); older app builds ignore it.
-    const areas = load().filter((a) => a.d3).map((a) => ({ id: a.id, box: a.box, ...(a.boxes ? { boxes: a.boxes } : {}), ski: (a.sport || (a.ski ? "ski" : "mtb")) === "ski", sharp: +(a.dz0 || a.dz) >= 15, ...(/^sat/.test(a.base || "") && (a.sport || "mtb") !== "ski" ? { photos: true } : {}) }));   // dz0: the detail first saved: a later "Full detail" doesn't make the iPhone fetch its whole copy again
+    const areas = load().filter((a) => a.d3).map((a) => ({ id: a.id, box: a.box, ...(a.boxes ? { boxes: a.boxes } : {}), ski: (a.sport || (a.ski ? "ski" : "mtb")) === "ski", sharp: +(a.dz0 || a.dz) >= 15 || !!(kept.a[a.id] && kept.a[a.id].v), ...(/^sat/.test(a.base || "") && (a.sport || "mtb") !== "ski" ? { photos: true } : {}) }));   // dz0: the detail first saved: a later "Full detail" doesn't make the iPhone fetch its whole copy again
     TrailMap.offline({ areas }).then((r) => { packs = (r && r.areas) || {}; paint(); }).catch(() => {});
   };
   const later = (ms) => { clearTimeout(timer); timer = setTimeout(sync, ms); };

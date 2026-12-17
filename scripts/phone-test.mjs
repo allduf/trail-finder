@@ -4141,6 +4141,63 @@ async function sportRun(sport, dev) {
       });
       if (!/no-snowmobile zone/.test(lead) || !/Test Zone/.test(lead) || !/Notice of Rescission/.test(lead)) throw new Error(`a trail into the zone leads with: "${lead}"`);
     }, 300);
+    // Snowmobile and glacier bug hunt 2026-12-16 (report: feature-review/ski-new-hunt):
+    //  H1: one failed download of the closures hid every closure for the rest of the visit, with nothing saying so;
+    //  H2: a trail tapped right after another, before the files were in, got the first trail's closure on its card;
+    //  Q1: park outlines were the snowmobile trails' magenta (alex chose their own dark purple).
+    await step(p, sport, "Snowmobile closures: a failed download is asked again, and each card gets its own closures", async () => {
+      // H1: the closures file fails once (no signal): the Key and a trail's card say the closures couldn't be checked;
+      // the next move asks again and they come in.
+      let fail = true;
+      const failOnce = (r) => (fail ? r.abort() : r.fallback());
+      await page.route(/\/data\/sled-zones\.json(\?|$)/, failOnce);
+      const h1 = await page.evaluate(async () => {
+        await window.tfSledZones.reload();
+        const key = (window.tfSkiKeyExtra || []).map((f) => { try { return f(); } catch { return ""; } }).join(" ");
+        const tag = document.body.appendChild(Object.assign(document.createElement("div"), { id: "skRcTag" }));
+        window.dispatchEvent(new CustomEvent("tf:ski-select", { detail: { item: { type: "snowmobile", lines: [[[50.09, -123.2], [50.12, -123.05]]] } } }));
+        for (let i = 0; i < 60 && !document.getElementById("szLead"); i++) await new Promise((ok) => setTimeout(ok, 50));
+        const el = document.getElementById("szLead"), lead = el ? el.textContent : "";
+        tag.remove(); if (el) el.remove();
+        return { key, lead, data: !!window.tfSledZones.data() };
+      });
+      if (h1.data || !/couldn(?:'|&#39;)t be downloaded/.test(h1.key) || !/Closures not checked/.test(h1.lead)) { await page.unroute(/\/data\/sled-zones\.json(\?|$)/, failOnce); await page.evaluate(() => window.tfSledZones.reload()); throw new Error(`after a failed download: data kept ${h1.data}, Key "${h1.key.replace(/<[^>]+>/g, " ").slice(0, 160)}", card "${h1.lead}"`); }
+      fail = false;
+      const back = await page.evaluate(async () => {
+        await window.tfSledZones.loadAll();   // (the next move or tap asks the same way)
+        return !!(window.tfSledZones.data() && (window.tfSledZones.data().closed || []).length);
+      });
+      if (!back) throw new Error("the closures weren't asked again after the failed download (the next move)");
+      await page.unroute(/\/data\/sled-zones\.json(\?|$)/, failOnce);
+      // H2: the closures come in slowly; trail A (into the zone) then trail B (far away) are tapped: B's card has no closure.
+      const slow = async (r) => { await new Promise((ok) => setTimeout(ok, 700)); return r.fallback(); };
+      await page.route(/\/data\/sled-(zones|parks)\.json(\?|$)/, slow);
+      const h2 = await page.evaluate(async () => {
+        window.tfSledZones.reload();
+        const tag = document.body.appendChild(Object.assign(document.createElement("div"), { id: "skRcTag" }));
+        const sel = (lines) => window.dispatchEvent(new CustomEvent("tf:ski-select", { detail: { item: { type: "snowmobile", lines } } }));
+        sel([[[50.09, -123.2], [50.12, -123.05]]]);
+        sel([[[49.0, -121.0], [49.01, -121.0]]]);
+        await new Promise((ok) => setTimeout(ok, 2500));
+        const el = document.getElementById("szLead"), lead = el ? el.textContent : "";
+        tag.remove(); if (el) el.remove();
+        return lead;
+      });
+      await page.unroute(/\/data\/sled-(zones|parks)\.json(\?|$)/, slow);
+      if (h2) throw new Error(`a trail far from any closure, tapped right after one inside a zone, leads with: "${h2.replace(/\s+/g, " ").slice(0, 200)}"`);
+      // Q1: parks are never the snowmobile trails' magenta, on the map or on a card's line.
+      const q1 = await page.evaluate(async () => {
+        await window.tfSledZones.loadAll();
+        const park = (window.tfSledZones.colors || {}).park;
+        const tag = document.body.appendChild(Object.assign(document.createElement("div"), { id: "skRcTag" }));
+        window.dispatchEvent(new CustomEvent("tf:ski-select", { detail: { item: { type: "snowmobile", lines: [[[51.95, -119.95], [52.05, -119.95]]] } } }));
+        for (let i = 0; i < 60 && !document.getElementById("szLead"); i++) await new Promise((ok) => setTimeout(ok, 50));
+        const el = document.getElementById("szLead"), cls = el ? el.className : "";
+        tag.remove(); if (el) el.remove();
+        return { park, cls };
+      });
+      if (!q1.park || /^#c2255c$/i.test(q1.park) || !/\bsz-park\b/.test(q1.cls) || /\bclosed\b/.test(q1.cls)) throw new Error(`parks: colour ${q1.park} (the snowmobile trails' is #c2255c), the card's park line "${q1.cls}"`);
+    }, 300);
   }
 
   // Glaciers (glaciers.js, alex 2026-12-14: "is there a source that is publishing the latest crevasse hazard? for skiing
@@ -4226,6 +4283,65 @@ async function sportRun(sport, dev) {
         throw new Error(`a tap on the crevasse pin shows: ${r.box.slice(0, 400)}`);
       if (/\b(undefined|NaN|null)\b/.test(r.on + r.offOutline + r.lead + r.box)) throw new Error("a raw value shows on a crevasse report");
       if (/\b(safe|safer|safest)\b/i.test(r.on + r.offOutline + r.lead + r.box)) throw new Error("the crevasse reports use safe/safer/safest");
+    }, 300);
+    // Crevasses and avalanches skiers and riders saw (alex 2026-12-16: "can we report a crevasse from the app?" yes, "same for
+    // avalanches", and "yes add that" to a link to Avalanche Canada's own form). This spot lists the ones within 2 km with
+    // their day and distance and offers both kinds; a 10-day-old avalanche (past its 7 days) and a skier's parking note
+    // stay out; Avalanche Canada's form is linked once on the card (never twice: the riders' avalanche reports fold above
+    // leaves it to the box); the crevasse one is a pin with the glacier layer whose box says nobody checked it; and never
+    // an all-clear. Supabase is cut off here, so the step answers the reports read itself.
+    await step(p, sport, "Crevasses and avalanches: This spot lists and offers them, with Avalanche Canada's form once", async () => {
+      const ago = (h) => new Date(Date.now() - h * 36e5).toISOString();
+      const rows = [{ id: 81, user_id: "a", kind: "crevasse", lat: 50.236, lon: -122.546, road_name: null, note: "Open slot by the col", created_at: ago(30) },
+        { id: 82, user_id: "b", kind: "avalanche", lat: 50.24, lon: -122.55, road_name: null, note: null, created_at: ago(5) },
+        { id: 83, user_id: "c", kind: "avalanche", lat: 50.236, lon: -122.546, road_name: null, note: null, created_at: ago(240) },
+        { id: 84, user_id: "d", kind: "lot_full", lat: 50.236, lon: -122.546, road_name: null, note: null, created_at: ago(1) }];
+      await page.route(/\/rest\/v1\/road_reports/, (r) => r.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(rows) }));
+      try {
+        const r = await page.evaluate(async () => {
+          const S = window.tfSki, map = window.tfLeaflet;
+          try { localStorage.removeItem("tf:roadReps"); } catch {}
+          // Read afresh (an earlier step may have read this area with no reports in the last 5 minutes).
+          if (window.tfRoadReports && window.tfRoadReports.load) await window.tfRoadReports.load([49.735, -123.045, 50.735, -122.045], true);
+          map.setView([50.235, -122.545], 13, { animate: false });
+          window.tfSkiSpot(50.235, -122.545);
+          const box = () => document.getElementById("skSpotRep");
+          for (let i = 0; i < 100 && !(box() && box().querySelector(".rr-list")); i++) await new Promise((ok) => setTimeout(ok, 100));
+          // The riders' avalanche reports fold fills after the terrain is read.
+          const minIn = () => { const m = document.getElementById("skSpotMin"); return !!(m && m.querySelector("details") && !/Loading riders/.test(m.textContent)); };
+          for (let i = 0; i < 60 && !minIn(); i++) await new Promise((ok) => setTimeout(ok, 100));
+          // The terrain is cut off in the phone test, so the fold may never come: then it gets the fold's own link line,
+          // to check that only one of the two shows.
+          if (!minIn()) { const m = document.getElementById("skSpotMin"); if (m) m.innerHTML = '<details class="sk-fold" open><summary>Avalanches reported by riders nearby</summary><p class="sk-note sk-minform"><a href="https://avalanche.ca/mountain-information-network/submit">Saw an avalanche? Report it to Avalanche Canada</a></p></details>'; }
+          const b = box(), txt = b ? b.textContent.replace(/\s+/g, " ") : "(no box)";
+          // What the form offers (the test isn't signed in, so read from the kinds' own list).
+          const kinds = Object.entries(window.tfRoadReports.KINDS).filter(([, k]) => k.sets.includes("hazard")).map(([c]) => c);
+          // The riders' reports fold open, as someone reading it: Avalanche Canada's form is still linked once (shown).
+          const fold = document.querySelector("#skSpotMin details"); if (fold) fold.open = true;
+          const card = document.getElementById("skSpot") || (b && b.closest("[id]") && b.parentElement);
+          const forms = card ? [...card.querySelectorAll('a[href*="mountain-information-network/submit"]')].filter((a) => a.getClientRects().length).length : 0;
+          const items = b ? b.querySelectorAll(".rr-list li").length : 0;
+          // The pin, with the Glaciers switch on.
+          const was = S.layerOn; S.layerOn = (k) => k === "glacier" || was(k);
+          let rider = null, dlg = "";
+          try {
+            window.dispatchEvent(new Event("tf:ski-layers"));
+            for (let i = 0; i < 80 && !rider; i++) { await new Promise((ok) => setTimeout(ok, 100)); map.eachLayer((l) => { if (!rider && l.options && l.options.pin3d && l.options.pin3d.i === "crevasse" && /Crevasse seen/.test(l.options.title || "")) rider = l; }); }
+            if (rider) { rider.fire("click"); const d = document.querySelector("dialog.gl-dlg"); dlg = d ? d.textContent.replace(/\s+/g, " ") : ""; if (d && d.open) d.close(); }
+          } finally { S.layerOn = was; window.dispatchEvent(new Event("tf:ski-layers")); }
+          return { txt, kinds, forms, items, pin: !!rider, dlg };
+        });
+        if (r.items !== 2 || !/Crevasse seen/.test(r.txt) || !/Avalanche seen/.test(r.txt) || !/Open slot by the col/.test(r.txt) || /Parking lot full/.test(r.txt))
+          throw new Error(`This spot's crevasse and avalanche reports read (${r.items} listed): ${r.txt.slice(0, 400)}`);
+        if (!/away/.test(r.txt) || !/may be out of date/.test(r.txt) || !/Not checked by Trail Finder/.test(r.txt)) throw new Error(`the reports don't say how far, how old or that nobody checked them: ${r.txt.slice(0, 300)}`);
+        if (r.forms !== 1) throw new Error(`Avalanche Canada's report form is linked ${r.forms} times on This spot (once expected)`);
+        if (r.kinds.join() !== "crevasse,avalanche") throw new Error(`This spot offers: ${r.kinds.join()}`);
+        if (!r.pin || !/Rider report/.test(r.dlg) || !/Not checked by Trail Finder/.test(r.dlg) || !/Open slot by the col/.test(r.dlg)) throw new Error(`the rider's crevasse pin (${r.pin}) shows: ${r.dlg.slice(0, 300)}`);
+        if (/\b(undefined|NaN|null)\b/.test(r.txt + r.dlg) || /\b(safe|safer|safest|no crevasses|no avalanches)\b/i.test(r.txt + r.dlg)) throw new Error("a raw value or an all-clear on the crevasse and avalanche reports");
+      } finally {
+        await page.unroute(/\/rest\/v1\/road_reports/).catch(() => {});
+        await page.evaluate(() => { try { localStorage.removeItem("tf:roadReps"); } catch {} const x = document.querySelector("#skiPane .sk-x"); x && x.click(); }).catch(() => {});
+      }
     }, 300);
     // alex 2026-12-16 ("I feel like the winter map lag more than before", iPhone): glaciers came and went within a fifth
     // of a screen of the view, so almost every pan added or took out some, and each change went to the phone's own map
@@ -5203,6 +5319,26 @@ async function storeNoPauseCheck() {
 // "not found" is never drawn: every empty Winter photo square (and every painted ground tile with nothing on it) cost a
 // search on every frame. "No picture here" is now a 1x1 see-through PNG answered on the phone (EmptyTile /
 // TileRewriter.EMPTY), on the iPhone and Android. Fails without the fix (none.webp "not found", 404 answers).
+// alex's iPhone froze in Skiing native 3D (2026-12-14 x3, 2026-12-16; 0x8BADF00D in MapLibre's TilePyramid::update):
+// the fix is inside the engine (engine/maplibre/update-renderables.patch, checked by engine/maplibre/test/run.sh), so
+// both apps must keep reading OUR patched builds from the engine-builds branch, never the unpatched community files.
+async function enginePinCheck() {
+  const problems = [];
+  const rd = async (f) => (await readFile(join(root, f), "utf8").catch(() => "")).replace(/(^|[^:])\/\/.*$/gm, "$1");
+  const pkg = await rd("ios-app/plugins/TrailMap/Package.swift");
+  const repo = await rd("android-app/android/build.gradle"), plug = await rd("android-app/plugins/TrailMap/android/build.gradle");
+  const ours = /https:\/\/raw\.githubusercontent\.com\/allduf\/trail-finder\/[0-9a-f]{40}/;
+  const iosUrl = (pkg.match(/url:\s*"([^"]+MapLibre[^"]*\.zip)"/) || [])[1] || "";
+  if (!ours.test(iosUrl) || !/-tf\d+\//.test(iosUrl)) problems.push(`iPhone MapLibre is not our patched build (Package.swift: ${iosUrl || "no url"})`);
+  if (!/checksum:\s*"[0-9a-f]{64}"/.test(pkg)) problems.push("iPhone MapLibre has no sha256 checksum");
+  const mvn = (repo.match(/url = "([^"]+)"[^}]*\}\s*\}\s*filter \{ includeModule\("org\.maplibre\.gl", "android-sdk-opengl"\)/) || [])[1] || "";
+  if (!ours.test(mvn)) problems.push(`Android MapLibre is not read from our engine-builds commit (android/build.gradle: ${mvn || "not found"})`);
+  if (!/def MAPLIBRE = "org\.maplibre\.gl:android-sdk-opengl:[^"]+-tf\d+"/.test(plug)) problems.push("Android MapLibre is not our patched build (no -tfN version in plugins/TrailMap/android/build.gradle)");
+  if (!/def MAPLIBRE_SHA256 = "[0-9a-f]{64}"/.test(plug)) problems.push("Android MapLibre has no sha256 check");
+  const patch = await rd("engine/maplibre/update-renderables.patch");
+  if (!/forEachHeldChild/.test(patch)) problems.push("engine/maplibre/update-renderables.patch lost the fix");
+  results.push({ sport: "app", step: "Both apps use our map engine with the Skiing 3D freeze fix", ok: !problems.length, note: problems.join(" · "), shot: "" });
+}
 async function emptyTileCheck() {
   const problems = [], iosDir = join(root, APP_DIRS.ios), andDir = join(root, APP_DIRS.android);
   const strip = (t) => t.replace(/(^|[^:])\/\/.*$/gm, "$1");   // comments, not the // of an address
@@ -8093,6 +8229,7 @@ await rideMapCheck().catch((e) => results.push({ sport: "app", step: "A saved ri
 await findsCheck().catch((e) => results.push({ sport: "app", step: "Possible new trails check works when Overpass is busy", ok: false, note: String(e.message || e).slice(0, 200), shot: "" }));
 await alertsBoxCheck().catch((e) => results.push({ sport: "app", step: "Notifications: each sport counts its own, a new trail opens in Mountain biking", ok: false, note: String(e.message || e).slice(0, 200), shot: "" }));
 await storeNoPauseCheck().catch((e) => results.push({ sport: "app", step: "Leaving the app never waits on the map store", ok: false, note: String(e.message || e).slice(0, 200), shot: "" }));
+await enginePinCheck().catch((e) => results.push({ sport: "app", step: "Both apps use our map engine with the Skiing 3D freeze fix", ok: false, note: String(e.message || e).slice(0, 200), shot: "" }));
 await emptyTileCheck().catch((e) => results.push({ sport: "app", step: "A missing map picture never makes 3D search on every frame", ok: false, note: String(e.message || e).slice(0, 200), shot: "" }));
 await rideSurvivesCheck().catch((e) => results.push({ sport: "app", step: "A ride keeps recording if the app closes (no-signal map crash)", ok: false, note: String(e.message || e).slice(0, 200), shot: "" }));
 await usagePrivateCheck().catch((e) => results.push({ sport: "app", step: "Usage holds nothing personal", ok: false, note: String(e.message || e).slice(0, 200), shot: "" }));

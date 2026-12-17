@@ -166,7 +166,7 @@
       if (!near.contains(at)) return;
       // A pin the flat map hides because it would sit on another (slackcountry.js declutter: names around the Spearhead)
       // stays off here too: the phone map showed them all, as dark squares (alex 2026-11-30, "There is too many point").
-      if (l._icon && l._icon.querySelector(".sc-crowd")) return;
+      if (l._icon && l._icon.querySelector(".sc-crowd, .jr-crowd")) return;   // and Japan resort chips hidden the same way (jp-resorts.js; Japan report N1)
       const io = circ ? { html: o.tfPin } : o.icon.options || {}, h = io.html, html = (io.className || "") + " " + (h && h.outerHTML != null ? h.outerHTML : String(h || ""));
       const kind = KINDS.find((x) => x.re.test(html));
       // tfSub: what the pin is, from its own sport (Adventure moto's stops: "Gas station", moto.js), in the app's language.
@@ -177,6 +177,9 @@
       // The rest keep their whole title as the name ("Trailhead: Lost Lake", "Oboe, north side: slackcountry, outside
       // ski patrol"): which side of the colon is the name differs from pin to pin.
       if (!name) name = textOf(h && h.outerHTML != null ? h.outerHTML : h).slice(0, 40) || t(kind && kind.s ? kind.s : "Pin");
+      // A pin's own words beside it (tfPinDot label: a JMA snow station's depth) go with its name: native 3D draws only the
+      // name, so the station showed "Kutchan" with no depth (Japan report N5, 2026-12-16).
+      if (circ && o.label && String(o.label) !== name) name = `${name} · ${String(o.label)}`;
       const c = (kind && kind.k === "saved" && savedColour()) || (kind && kind.k !== "ski" && kind.c) || colourIn(html) || (kind && kind.c) || "#1c1c1e";
       const k = kind ? kind.k : "pin";
       const props = { i: hits.length, n: name, s: sub, k, c, nd: k === "search" ? 1 : 0, img: `tfpin:${k}:${c.toLowerCase()}`, r: -(kind ? kind.r : 10 + Math.min(9, (o.zIndexOffset || 0) / 100)) };
@@ -211,6 +214,10 @@
           if (!pics.has(lk.key)) { try { draw(lk); } catch { pics.set(lk.key, null); } }
           const pic = pics.get(lk.key);
           if (pic) { props.pk = lk.key; if (!given.has(lk.key)) { props.pic = pic; given.add(lk.key); } }
+          // Its picture holds its words (a Japan resort chip "Hakuba Happo-one"): no name under it too (tl, app builds
+          // from this round; older ones still draw n). Japan report N2.
+          // Only when its words are its name: a Skiing snow station's chip holds its reading ("120 cm +5"), not its name.
+          if (pic && lk.label && name && lk.label.toLowerCase().includes(name.toLowerCase().split(/[:·]/)[0].trim().slice(0, 12))) props.tl = "";
           if (el.querySelector(".sc-gate")) props.r = -50;   // a gate over the line names around it, as on the flat map
         } else if (/\bride-area\b/.test(el.className)) {
           const tx = el.querySelector("span") || el, cs = getComputedStyle(tx), words = textOf(tx.innerHTML);

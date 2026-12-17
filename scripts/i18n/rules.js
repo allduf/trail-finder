@@ -15,6 +15,7 @@
     Hunt: [[".hh, .hh-bar", "Chasse"]],   // an untitled hunt in My hunts (elsewhere "Hunt" is the tab: "Chasser")
     Light: [["#rdKey", "Faible"]],   // the radar key's light rain or snow (the fishing catch card's "Light" is the time of day)
     light: [["#hnNow, #peekToday", "faible"]],   // Hunting today: Wind light
+    Plan: [["dialog.sz-dlg", "Plan"]],   // a snowmobile closure box's land use plan (2026-12-16 hunt M3: read "Planifier")
   };
   var UNIT = { minute: "minute", minutes: "minutes", hour: "heure", hours: "heures", day: "jour", days: "jours", week: "semaine", weeks: "semaines", month: "mois", months: "mois", year: "an", years: "ans" };
   function tt(s) { var f = tr(s); return f == null ? s : f.trim(); }   // a piece that may itself need the rules

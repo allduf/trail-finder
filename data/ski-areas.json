@@ -3396,7 +3396,8 @@
    "about": "Kiroro's backcountry gates lead to the peaks around the resort (the 1,107 m and 992 m peaks west of it) and to Mt Yoichi (1,488 m), the area's big tour.",
    "access": "Kiroro Resort, about 40 minutes by road from Otaru.",
    "rules": "Kiroro's rules: a climbing plan filed with the Hokkaido police (online, in English, through Compass) is required before going into the backcountry, and only the designated backcountry gates may be used. Breaking the rules can cost a lift pass. The rules can change each season: check at the resort.",
-   "forecast": "jpnone",
+   "forecast": "jan",
+   "sub": "SW Hokkaido",
    "links": [
     {
      "t": "Hokkaido Wilds: Kiroro 1107 m",
@@ -3421,13 +3422,8 @@
    "about": "Hokkaido's highest peak (2,291 m), in Daisetsuzan National Park. The ropeway gives laps of open backcountry; strong skiers skin 2 to 3 hours from the top station toward the summit. Volcanic vents, warm creeks under the snow and cold, fast-changing weather.",
    "access": "Asahidake Ropeway from Asahidake Onsen, about 1 hour by road from Asahikawa.",
    "rules": "No ski patrol away from the ropeway area. A climbing registration (Hokkaido police) is asked for.",
-   "forecast": "jan",
-   "sub": "Central Hokkaido",
+   "forecast": "jpnone",
    "links": [
-    {
-     "t": "JAN Central Hokkaido bulletin",
-     "u": "https://data.nadare.jp/avalanche_informations?locale=en&area_id=7"
-    }
    ],
    "prov": "JP",
    "huts": []
@@ -3443,7 +3439,7 @@
    "access": "Tokachidake Onsen road above Kamifurano (usually open in winter as far as the onsen).",
    "rules": "No lifts, no patrol. File a climbing registration (Hokkaido police).",
    "forecast": "jan",
-   "sub": "Central Hokkaido",
+   "sub": "Central Hokkaido (Mt. Tokachi)",
    "links": [
     {
      "t": "JAN Central Hokkaido bulletin",
