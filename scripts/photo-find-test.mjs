@@ -162,7 +162,7 @@ function how(d, c) {
   // The mountain skyline (skyline.js): read in the picture or not, and where it fits the terrain best.
   if (d.skyRead != null) {
     const s = d.sky, at = s && s.at && c.lat != null ? km({ lat: s.at[0], lon: s.at[1] }, c).toFixed(1) : null;
-    out.push(!d.skyRead ? "no skyline in the picture" : s ? `skyline fits best ${at != null ? at + " km from the trail" : "somewhere"} (${s.used ? "used" : "not sure enough"}, ${s.n} spots)` : `skyline read, not matched (${d.skyWhy || "?"})`);
+    out.push(!d.skyRead ? "no skyline in the picture" : s && s.at ? `skyline fits best ${at != null ? at + " km from the trail" : "somewhere"} (${s.used ? "used" : "not sure enough"}, ${s.n} spots)` : `skyline read, not matched (${(s && s.why) || "not looked for"})`);
   }
   if (d.before) {
     const b =d.before.findIndex((n) => norm(n) === norm(c.trail_name)) + 1;

@@ -53,7 +53,9 @@ const AI_SIDE = 1024;       // the copy sent to the AI and saved with a confirme
   // that confirmed match (the test's own photo) is left out of every lookup, and each finished search is put in .result.
   const TEST = window.tfPhotoTest && Array.isArray(window.tfPhotoTest.skip) ? window.tfPhotoTest : null;
   const skipIds = TEST ? TEST.skip.filter((n) => Number.isSafeInteger(n)) : [];
-  const testDone = (rows) => { if (TEST) TEST.result = { rows: rows.map((r) => ({ name: r.name, zone: r.save ? r.save.zone : r.zone, conf: r.conf, s: Math.round(r.s * 100) / 100, why: r.meta })), ai: $("pfAi").textContent, cmp: $("pfCmp").textContent, diag: TEST.diag || null }; };
+  // The test's note on the last skyline match (skylineSpot): kept outside TEST.diag, which each new look replaces.
+  let skyDiag = null;
+  const testDone = (rows) => { if (TEST) TEST.result = { rows: rows.map((r) => ({ name: r.name, zone: r.save ? r.save.zone : r.zone, conf: r.conf, s: Math.round(r.s * 100) / 100, why: r.meta })), ai: $("pfAi").textContent, cmp: $("pfCmp").textContent, diag: TEST.diag ? { ...TEST.diag, skyRead: !!(media && media.sky), sky: skyDiag } : null }; };
   const testEnd = (my) => { if (TEST && my === job) { testDone(shown); TEST.finished = Date.now(); } };
   const DEM = (z, x, y) => `https://s3.amazonaws.com/elevation-tiles-prod/terrarium/${z}/${x}/${y}.png`;
 
@@ -262,7 +264,7 @@ const AI_SIDE = 1024;       // the copy sent to the AI and saved with a confirme
     $("pfRes").innerHTML = ""; $("pfNote").textContent = ""; $("pfAi").hidden = true; $("pfCmp").hidden = true; $("pfRead").value = ""; $("pfReadBox").hidden = true; $("pfWords").hidden = true;
     $("pfFix").hidden = true; $("pfFixQ").value = ""; $("pfFixList").innerHTML = ""; fixJob++;
     $("pfHere").hidden = true; $("pfHere").disabled = false; $("pfHere").textContent = "📍 I took it here, just now";
-    $("pfTip").hidden = true; $("pfAreas").hidden = true; gpsYou = false;
+    $("pfTip").hidden = true; $("pfAreas").hidden = true; gpsYou = false; skyDiag = null;
     shown = [];
   }
   $("pfRemove").addEventListener("click", () => { reset(); $("pfPick").focus(); });
@@ -652,8 +654,7 @@ const AI_SIDE = 1024;       // the copy sent to the AI and saved with a confirme
     if (my !== job) return;
     if (TEST) TEST.diag = { words: core(words($("pfRead").value)).length, why: aiWhy, detail: aiDetail,
       ai: seen ? { model: seen.model || "", places: seen.places, landmarks: seen.landmarks, views: seen.views || [], terrain: seen.terrain || [], guesses: seen.guesses.map((g) => g.trail), vp: seen.viewpoint || null,
-        rev: seen.online ? seen.online.error || `${(seen.online.pages || []).length} pages` : "off" } : null,
-      skyRead: !!(media && media.sky) };
+        rev: seen.online ? seen.online.error || `${(seen.online.pages || []).length} pages` : "off" } : null };
     // The pages that show the same picture online (reverse image search): their titles and addresses count like a caption.
     // Not Google's tags for the picture (its best guess and the things it links to it): they say what it shows, not what
     // it's called. 2026-10-25: "Hybrid bicycle" made Squamish's Hybrid the Best match for an Out There picture from
@@ -1427,7 +1428,7 @@ const AI_SIDE = 1024;       // the copy sent to the AI and saved with a confirme
   // the area the rider gave. Only a clear fit counts: much better than most spots looked at, and close in degrees. null
   // otherwise (no skyline in the picture, no tiles, or nothing stands out).
   async function skylineSpot(my, vp, told, outside) {
-    const S = window.tfSkyline;
+    const S = window.tfSkyline, why = (w) => { if (TEST) skyDiag = { why: w }; return null; };
     if (!S || !S.place || !media || !media.sky) return null;
     let c = null, R = 0;
     if (vp && vp.km > 0 && vp.km <= 40 && (!told.length || outside(L.latLng(vp.lat, vp.lon)) <= 20000)) { c = L.latLng(vp.lat, vp.lon); R = vpRadius(vp); }
@@ -1435,10 +1436,11 @@ const AI_SIDE = 1024;       // the copy sent to the AI and saved with a confirme
       const b = told.reduce((a, z) => a.extend(z.bounds), L.latLngBounds(told[0].bounds.getSouthWest(), told[0].bounds.getNorthEast()));
       c = b.getCenter(); R = Math.min(20000, c.distanceTo(b.getNorthEast()));
     }
-    if (!c) { if (TEST && TEST.diag) TEST.diag.skyWhy = "no area to look in"; return null; }
+    if (!c) return why("no area to look in");
     say("Matching the mountain skyline in the picture with the terrain…", 0.986);
     const { list } = await trailsNear([c], R, 3000);
-    if (my !== job || !list.length) return null;
+    if (my !== job) return null;
+    if (!list.length) return why("no trails there");
     // A point every 150 m or so along each trail, keyed by its trail; at most about 2500 (a few seconds on a phone).
     let pts = [];
     for (const g of list) for (const ge of g.geoms) {
@@ -1452,16 +1454,17 @@ const AI_SIDE = 1024;       // the copy sent to the AI and saved with a confirme
     if (pts.length > 2500) { const k = pts.length / 2500; pts = pts.filter((_, i) => Math.floor(i / k) !== Math.floor((i - 1) / k)); }
     let res = null;
     try { res = await S.place(media.sky, pts, (f) => { if (my === job) say("Matching the mountain skyline in the picture with the terrain…", 0.986 + 0.01 * f); }); } catch { res = null; }
-    if (my !== job || !res || res.length < 20) { if (TEST && TEST.diag) TEST.diag.skyWhy = res ? "too few trail spots" : "no terrain heights"; return null; }
+    if (my !== job) return null;
+    if (!res || res.length < 20) return why(res ? "too few trail spots" : "no terrain heights");
     const best = res[0], scores = res.map((r) => r.score).sort((a, b) => a - b), med = scores[scores.length >> 1];
-    if (TEST && TEST.diag) TEST.diag.sky = { n: pts.length, score: +best.score.toFixed(3), rms: +best.rms.toFixed(2), med: +med.toFixed(3), at: [best.lat, best.lon], fov: best.fov, head: best.head };
+    if (TEST) skyDiag = { n: pts.length, score: +best.score.toFixed(3), rms: +best.rms.toFixed(2), med: +med.toFixed(3), at: [best.lat, best.lon], fov: best.fov, head: best.head };
     // Tried 2026-11-19: the right spot fit within 0.3 degrees (a real picture and one drawn from the terrain); the same
     // picture mirrored, or looked for in Squamish, best fit at 0.8 to 1 degree. Those must not count.
     if (!best.fine || best.rms > 0.5 || best.score > 0.25 * med) return null;
-    if (TEST && TEST.diag) TEST.diag.sky.used = true;
+    if (TEST) skyDiag.used = true;
     const fits = new Map();
     for (const r of res) if (r.fine && !fits.has(r.k)) fits.set(r.k, r.score);
-    if (TEST && TEST.diag) TEST.diag.sky.fits = [...fits].slice(0, 12).map(([k, v]) => [k.split("|")[0], +v.toFixed(3)]);
+    if (TEST) skyDiag.fits = [...fits].slice(0, 12).map(([k, v]) => [k.split("|")[0], +v.toFixed(3)]);
     return { at: L.latLng(best.lat, best.lon), h: best.h, score: best.score, fits, where: best.zone };
   }
   // A trail group from a confirmed match (trail_matches row).
