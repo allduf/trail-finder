@@ -1,0 +1,252 @@
+# Map engine: builds our own copies of the two MapLibre Native engines the apps' native 3D map uses, with Trail
+# Finder's fix (engine/maplibre/update-renderables.patch), and keeps them on the engine-builds branch, where the apps
+# read them from one fixed commit and check their sha256 (alex 2026-12-16: "Yes, patch the map engine", after the
+# Skiing 3D freezes on his iPhone: 0x8BADF00D in TilePyramid::update). See engine/maplibre/README.md.
+#   - iPhone: kaiuhl's terrain build (the one the app used before), same Bazel command as its own release workflow.
+#   - Android: WxByte's SatSquatch globe-terrain build ss.13 (the one the app used before), OpenGL ES, every ABI, same
+#     make + Gradle steps as its own release workflow, published as a Maven repository.
+# On pull requests that touch engine/ or this file only the patch check runs; the builds run by hand (Actions > Map
+# engine > Run workflow, after a new patch is on main and TF_REV raised) or on a pull request labelled "engine-build"
+# (take the label off once built), so a push never rebuilds the engines or adds another copy to engine-builds unasked
+# (code review 2026-12-16). Nothing here changes the apps: they move to a new
+# engine only in a pull request that changes their pins (ios-app/plugins/TrailMap/Package.swift, the Android
+# build.gradle files and vendor/SOURCES.md).
+name: Map engine
+
+on:
+  workflow_dispatch:
+  pull_request:
+    types: [opened, synchronize, reopened, labeled]
+    paths:
+      - "engine/**"
+      - ".github/workflows/engine.yml"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: engine-${{ github.ref }}
+  # An engine build takes hours: a new push waits for the one going instead of throwing it away.
+  cancel-in-progress: false
+
+env:
+  IOS_REPO: https://github.com/kaiuhl/maplibre-native.git
+  IOS_SHA: 337f1b4ba8a360ed42734b73305d393e4b7732b8
+  IOS_NAME: glassing-terrain-20261109-337f1b4ba8a3
+  ANDROID_REPO: https://github.com/WxByte/maplibre-native.git
+  ANDROID_SHA: 13bf4ec42606751eaa615c4fb8a0557fd2496a39
+  ANDROID_VERSION: 2026.10.19-globe-terrain-ss.13
+  # Raise for every new build of the same engines with another patch: tf1, tf2...
+  TF_REV: tf2
+  PATCH_FILE: engine/maplibre/update-renderables.patch
+
+jobs:
+  check:
+    # The patch picks the same tiles in the same order as the original, and the freeze case is fast (test/run.sh), on
+    # both engines' own copy of the file (they are the same file today).
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Patch check (iPhone engine source)
+        run: ENGINE_SRC="https://raw.githubusercontent.com/kaiuhl/maplibre-native/$IOS_SHA" bash engine/maplibre/test/run.sh
+      - name: Patch check (Android engine source)
+        run: ENGINE_SRC="https://raw.githubusercontent.com/WxByte/maplibre-native/$ANDROID_SHA" bash engine/maplibre/test/run.sh
+
+  slot:
+    # At most 2 heavy test runs at once (scripts/ci/heavy-slot.sh, alex 2026-11-27): the builds below wait here.
+    # Builds by hand only (see the top).
+    if: github.event_name == 'workflow_dispatch' || contains(github.event.pull_request.labels.*.name, 'engine-build')
+    needs: check
+    runs-on: ubuntu-latest
+    timeout-minutes: 65
+    permissions:
+      actions: read
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: scripts/ci
+      - run: bash scripts/ci/heavy-slot.sh
+        env:
+          GH_TOKEN: ${{ github.token }}
+
+  ios:
+    needs: slot
+    runs-on: macos-26
+    timeout-minutes: 240
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: tf
+      - name: Get the engine source
+        run: |
+          git init -q src && cd src
+          git remote add origin "$IOS_REPO"
+          git fetch -q --depth 1 origin "$IOS_SHA"
+          git checkout -q FETCH_HEAD
+          git -c submodule.platform/windows/vendor/vcpkg.update=none submodule update -q --init --recursive --depth 1 --jobs 8
+      - name: Apply the patch
+        working-directory: src
+        run: |
+          git apply --check "$GITHUB_WORKSPACE/tf/$PATCH_FILE"
+          git apply "$GITHUB_WORKSPACE/tf/$PATCH_FILE"
+          git diff --stat
+          grep -q forEachHeldChild src/mln/algorithm/update_renderables.hpp
+      - name: Build the framework
+        working-directory: src/platform/ios
+        run: |
+          xcodebuild -version
+          bazel build --compilation_mode=opt --//:renderer=metal --//:plugins=false \
+            --features=dead_strip,thin_lto --objc_enable_binary_stripping --apple_generate_dsym \
+            //platform/ios:MapLibre.dynamic --embed_label=maplibre_ios_"$(cat VERSION)"
+          bin=$(bazel info --compilation_mode=opt bazel-bin)
+          # Bazel puts the debug symbols inside the framework (580 MB unpacked): the app gets the framework alone,
+          # and the iPhone symbols go in their own zip, to read crash records later (the simulator's are left out).
+          o="$GITHUB_WORKSPACE/out"; mkdir -p "$o/fw" "$o/sym"
+          (cd "$o/fw" && unzip -q "$bin/platform/ios/MapLibre.dynamic.xcframework.zip")
+          for d in "$o"/fw/MapLibre.xcframework/*/dSYMs; do mv "$d"/* "$o/sym/"; rmdir "$d"; done
+          # ...and Xcode stops on a framework whose Info.plist names symbols that aren't there (iPhone app build check,
+          # 2026-12-16: "Missing path ... DebugSymbolsPath"), so those lines go too.
+          p="$o/fw/MapLibre.xcframework/Info.plist"
+          n=$(/usr/libexec/PlistBuddy -c "Print :AvailableLibraries" "$p" | grep -c "LibraryIdentifier")
+          for i in $(seq 0 $((n - 1))); do /usr/libexec/PlistBuddy -c "Delete :AvailableLibraries:$i:DebugSymbolsPath" "$p" 2>/dev/null || true; done
+          if grep -q DebugSymbolsPath "$p"; then echo "::error::DebugSymbolsPath still in the framework's Info.plist"; exit 1; fi
+          cp "$GITHUB_WORKSPACE/src/LICENSE.md" "$o/fw/"
+          (cd "$o/fw" && zip -qry -X "$o/MapLibre.dynamic.xcframework.zip" MapLibre.xcframework LICENSE.md)
+          (cd "$o/sym" && zip -qry -X "$o/MapLibre.dynamic.dSYM.zip" MapLibre_ios_device.framework.dSYM)
+          rm -rf "$o/fw" "$o/sym"
+          cd "$o" && ls -la && shasum -a 256 ./*
+          # The app must get a framework, not symbols: kaiuhl's file was 12 MB.
+          [ "$(stat -f %z MapLibre.dynamic.xcframework.zip)" -lt 60000000 ] || { echo "::error::framework zip over 60 MB"; exit 1; }
+      - uses: actions/upload-artifact@v4
+        with:
+          name: engine-ios
+          path: out/
+          if-no-files-found: error
+          retention-days: 90
+
+  android:
+    needs: slot
+    runs-on: ubuntu-24.04
+    timeout-minutes: 350
+    steps:
+      - name: Make room
+        run: |
+          sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/share/boost /opt/hostedtoolcache/CodeQL /usr/local/.ghcup
+          df -h /
+      - uses: actions/checkout@v4
+        with:
+          path: tf
+      - name: Get the engine source
+        run: |
+          git init -q src && cd src
+          git remote add origin "$ANDROID_REPO"
+          git fetch -q --depth 1 origin "$ANDROID_SHA"
+          git checkout -q FETCH_HEAD
+          git -c submodule.platform/windows/vendor/vcpkg.update=none submodule update -q --init --recursive --depth 1 --jobs 8
+      - name: Apply the patch
+        working-directory: src
+        run: |
+          git apply --check "$GITHUB_WORKSPACE/tf/$PATCH_FILE"
+          git apply "$GITHUB_WORKSPACE/tf/$PATCH_FILE"
+          git diff --stat
+          grep -q forEachHeldChild src/mln/algorithm/update_renderables.hpp
+          echo "$ANDROID_VERSION-$TF_REV" > platform/android/VERSION
+          # The settings file asks plugins.gradle.org for the foojay plugin, which only downloads Java when none is
+          # installed (setup-java below installs 17). That lookup failed in 3 of 4 runs on 2026-12-16 while the portal
+          # answered curl fine, so the build goes without it.
+          sed -i '/org\.gradle\.toolchains\.foojay-resolver-convention/d' platform/android/settings.gradle.kts
+          if grep -q foojay platform/android/settings.gradle.kts; then echo "::error::foojay still in settings.gradle.kts"; exit 1; fi
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: src/.nvmrc
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - name: npm install
+        working-directory: src
+        run: npm install --ignore-scripts
+      - name: Build the library (OpenGL ES, every ABI)
+        working-directory: src/platform/android
+        env:
+          RENDERER: opengl
+          BUILDTYPE: Release
+          IS_LOCAL_DEVELOPMENT: "false"
+          JOBS: 4
+        run: make apackage
+      - name: Maven repository
+        working-directory: src/platform/android
+        run: |
+          ./gradlew ":MapLibreAndroid:publishOpenglReleasePublications" -PpublicationRepositoryUrl="file://$PWD/build/maven-repository"
+          mkdir -p "$GITHUB_WORKSPACE/out"
+          cp -r build/maven-repository "$GITHUB_WORKSPACE/out/maven"
+          ls build/*.tar.gz && cp build/*.tar.gz "$GITHUB_WORKSPACE/out/" || true
+          cd "$GITHUB_WORKSPACE/out" && find . -type f | sort && find . -name "*.aar" -exec sha256sum {} \;
+      - uses: actions/upload-artifact@v4
+        with:
+          name: engine-android
+          path: out/
+          if-no-files-found: error
+          retention-days: 90
+
+  publish:
+    # Puts both engines on the engine-builds branch (raw files at a commit never change), and writes the lines to paste
+    # into the apps' pins in the run's summary.
+    needs: [ios, android]
+    if: github.event_name == 'workflow_dispatch' || (contains(github.event.pull_request.labels.*.name, 'engine-build') && github.event.pull_request.head.repo.full_name == github.repository)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: art
+      - name: Commit to engine-builds
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          git init -q out && cd out
+          git remote add origin "https://github.com/$GITHUB_REPOSITORY.git"
+          git config http.https://github.com/.extraheader "AUTHORIZATION: basic $(printf 'x-access-token:%s' "$GH_TOKEN" | base64 -w0)"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          if git fetch -q --depth 1 origin engine-builds; then git checkout -q -b engine-builds FETCH_HEAD; else git checkout -q --orphan engine-builds; fi
+          ios="ios/$IOS_NAME-$TF_REV"
+          mkdir -p "$ios"
+          cp -r ../art/engine-android/maven/. .
+          # Debug symbols go on the branch only when small enough for git (GitHub refuses files over 100 MB); the
+          # run's artifacts keep them all for 90 days.
+          small() { [ "$(stat -c %s "$1")" -lt 95000000 ]; }
+          for f in ../art/engine-ios/*; do
+            case "$f" in *.dSYM.zip) small "$f" || { echo "::notice::$(basename "$f") kept in the run's artifacts only"; continue; } ;; esac
+            cp "$f" "$ios/"
+          done
+          for f in ../art/engine-android/*.tar.gz; do
+            [ -e "$f" ] || continue
+            if small "$f"; then mkdir -p "android-symbols/$ANDROID_VERSION-$TF_REV" && cp "$f" "android-symbols/$ANDROID_VERSION-$TF_REV/"
+            else echo "::notice::$(basename "$f") kept in the run's artifacts only"; fi
+          done
+          cat > README.md <<'TXT'
+          Trail Finder's own builds of MapLibre Native (BSD-2-Clause) with the patch in engine/maplibre on main, made by
+          the "Map engine" workflow. The apps read them from one fixed commit of this branch and check their sha256.
+          ios/: MapLibre.dynamic.xcframework.zip (+ debug symbols when under 95 MB). org/: Maven repository for
+          Android. Larger debug symbols stay in the run's artifacts (90 days).
+          TXT
+          sed -i 's/^          //' README.md
+          git add -A
+          git commit -q -m "Map engine: $IOS_NAME-$TF_REV and $ANDROID_VERSION-$TF_REV from ${GITHUB_SHA::7} (run $GITHUB_RUN_ID)"
+          git push -q origin engine-builds
+          sha=$(git rev-parse HEAD)
+          zip="$ios/MapLibre.dynamic.xcframework.zip"
+          aar="org/maplibre/gl/android-sdk-opengl/$ANDROID_VERSION-$TF_REV/android-sdk-opengl-$ANDROID_VERSION-$TF_REV.aar"
+          {
+            echo "### Map engine on engine-builds @ \`$sha\`"
+            echo "- iPhone: \`https://raw.githubusercontent.com/$GITHUB_REPOSITORY/$sha/$zip\`"
+            echo "  sha256 \`$(sha256sum "$zip" | cut -d' ' -f1)\`"
+            echo "- Android: maven \`https://raw.githubusercontent.com/$GITHUB_REPOSITORY/$sha\`, \`org.maplibre.gl:android-sdk-opengl:$ANDROID_VERSION-$TF_REV\`"
+            echo "  sha256 \`$(sha256sum "$aar" | cut -d' ' -f1)\`"
+          } | tee -a "$GITHUB_STEP_SUMMARY"
