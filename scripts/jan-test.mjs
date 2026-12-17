@@ -119,6 +119,15 @@ ok(parsePost({ ...JSON.parse(F("niseko-115.json"))[0], title: { rendered: "Seaso
   ok(threw, "an empty file is refused (the saved copy stays)");
 }
 
+// Native 3D: a pin whose picture holds its name (a Japan resort chip) doesn't draw the name under it too (Japan report N2,
+// 2026-12-16), on iPhone and Android alike.
+{
+  const R = (f) => readFileSync(new URL("../" + f, import.meta.url), "utf8");
+  ok(/if \(pic && lk\.label && name && lk\.label\.toLowerCase\(\)\.includes\(name\.toLowerCase\(\)/.test(R("native-pins.js")), "page sends no name for a chip whose words are its name (a snow chip's reading isn't)");
+  ok(/\[13: NSExpression\(format: "mgl_coalesce\(\{tl, n\}\)"\)\]/.test(R("ios-app/plugins/TrailMap/ios/Sources/TrailMap/NativePins.swift")), "iPhone draws tl first");
+  ok(/stop\(13, coalesce\(get\("tl"\), get\("n"\)\)\)/.test(R("android-app/plugins/TrailMap/android/src/main/java/com/allduf/trailmap/NativePins.java")), "Android draws tl first");
+}
+
 // Offline in native 3D: a Japan area over sharpened-only squares saves the sharpened Winter photos at any detail (Japan
 // report N6, 2026-12-16: most Japan squares were grey with no signal below full detail); a copy already made never changes
 // (the phone would delete it, with no signal too: Fable review), and with no list nothing is sent.

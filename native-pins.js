@@ -214,6 +214,10 @@
           if (!pics.has(lk.key)) { try { draw(lk); } catch { pics.set(lk.key, null); } }
           const pic = pics.get(lk.key);
           if (pic) { props.pk = lk.key; if (!given.has(lk.key)) { props.pic = pic; given.add(lk.key); } }
+          // Its picture holds its words (a Japan resort chip "Hakuba Happo-one"): no name under it too (tl, app builds
+          // from this round; older ones still draw n). Japan report N2.
+          // Only when its words are its name: a Skiing snow station's chip holds its reading ("120 cm +5"), not its name.
+          if (pic && lk.label && name && lk.label.toLowerCase().includes(name.toLowerCase().split(/[:·]/)[0].trim().slice(0, 12))) props.tl = "";
           if (el.querySelector(".sc-gate")) props.r = -50;   // a gate over the line names around it, as on the flat map
         } else if (/\bride-area\b/.test(el.className)) {
           const tx = el.querySelector("span") || el, cs = getComputedStyle(tx), words = textOf(tx.innerHTML);

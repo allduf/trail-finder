@@ -47,7 +47,9 @@ final class NativePins: NativeLayer {
         l.iconRotationAlignment = NSExpression(forConstantValue: "viewport")
         l.symbolSortKey = NSExpression(forKeyPath: "r")       // lower first: the page sends minus the rank
         // The name only from zoom 13, where it shows (a see-through name still took room and pushed other pins out).
-        l.text = NSExpression(format: "mgl_step:from:stops:($zoomLevel, '', %@)", [13: NSExpression(forKeyPath: "n")])
+        // tl: the words under the pin when not its name; "" when its picture already holds the name (a Japan resort chip,
+        // a slackcountry chip): drawn twice from zoom 13 before (Japan report N2, 2026-12-16).
+        l.text = NSExpression(format: "mgl_step:from:stops:($zoomLevel, '', %@)", [13: NSExpression(format: "mgl_coalesce({tl, n})")])
         l.textFontNames = NSExpression(forConstantValue: ["Noto Sans Bold"])
         l.textFontSize = NSExpression(forConstantValue: 12)
         l.textOptional = NSExpression(forConstantValue: true)  // a name that doesn't fit is left out, the pin stays
