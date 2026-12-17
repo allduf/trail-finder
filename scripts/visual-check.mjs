@@ -88,8 +88,10 @@ const COMMON = { geolocation: { latitude: 50.1163, longitude: -122.9574 }, permi
 const wait = (ms) => new Promise((ok) => setTimeout(ok, ms));
 // No animation, no blinking caret, and the 3D map's WebGL drawing hidden, with the pins placed on it: their place on the
 // screen follows the 3D camera and moved a few pixels run to run (Skiing's webcams on a computer, first CI run 2026-12-10).
+// Also the 3D map's "Loading the mountains…" note: with no map pictures it never finishes, and it was up on one side and
+// gone on the other in about 1 run in 6 (Skiing ☰ Menu on a computer, first week 2026-12-10 to 12-17).
 const STEADY_CSS = `*,*::before,*::after{animation:none!important;transition:none!important;caret-color:transparent!important}
-.maplibregl-canvas,.maplibregl-marker,.maplibregl-popup{visibility:hidden!important}`;
+.maplibregl-canvas,.maplibregl-marker,.maplibregl-popup,.g3-wait{visibility:hidden!important}`;
 
 async function open(site, device) {
   const phone = device === "phone";
@@ -266,7 +268,12 @@ let next = 0;
 await Promise.all(Array.from({ length: Math.min(JOBS, jobs.length) }, async () => {
   while (next < jobs.length) {
     const j = jobs[next++];
-    got[`${j.side}:${j.sport}:${j.device}`] = await takeAll(j.side === "base" ? b.url : h.url, j.sport, j.device);
+    const site = j.side === "base" ? b.url : h.url, errs = (r) => Object.values(r).filter((x) => x.err).length;
+    let r = await takeAll(site, j.sport, j.device);
+    // A sport that didn't open on one side (a tap that timed out on a busy runner: 3 runs in the first week, never on
+    // both sides) gets one more try; the try with fewer screens missing is kept, so a real break still shows.
+    if (errs(r)) { const again = await takeAll(site, j.sport, j.device); if (errs(again) < errs(r)) r = again; }
+    got[`${j.side}:${j.sport}:${j.device}`] = r;
     console.log(`  took ${j.side === "base" ? "main" : "change"}: ${NAMES[j.sport]}, ${j.device}`);
   }
 }));
