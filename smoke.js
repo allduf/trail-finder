@@ -95,8 +95,11 @@
     return { bbox: `${x0},${y0},${x1},${y1}`, w, h, bounds: L.latLngBounds(ll0, ll1) };
   }
   const urlFor = (v, h) => `${wmsBase()}&bbox=${v.bbox}&width=${v.w}&height=${v.h}&time=${iso(hourT(h))}`;
+  // In Japan (Skiing), Japan's own radar takes over (jp-radar.js; Japan report E12): this one has nothing there, its
+  // switch and bar are hidden, so it draws nothing and stays quiet until the map is back.
+  const away = () => !!(window.tfJpRadar && window.tfJpRadar.inJapan && window.tfJpRadar.inJapan());
   function draw2d() {
-    if (!on || is3d() || !run) { if (overlay && map.hasLayer(overlay)) map.removeLayer(overlay); shownUrl = ""; return; }
+    if (!on || away() || is3d() || !run) { if (overlay && map.hasLayer(overlay)) map.removeLayer(overlay); shownUrl = ""; return; }
     if (!covered(hour)) { if (overlay && map.hasLayer(overlay)) map.removeLayer(overlay); shownUrl = ""; return; }
     const v = viewBox(), url = urlFor(v, hour);
     if (url === shownUrl && overlay && map.hasLayer(overlay)) return;
@@ -122,7 +125,7 @@
     const gl = window.trailMap3d;
     if (!gl || !window.maplibregl) return;
     const apply = () => {
-      if (!on || !run || !covered(hour)) { if (gl.getLayer("smoke")) gl.removeLayer("smoke"); if (gl.getSource("smoke")) gl.removeSource("smoke"); return; }
+      if (!on || away() || !run || !covered(hour)) { if (gl.getLayer("smoke")) gl.removeLayer("smoke"); if (gl.getSource("smoke")) gl.removeSource("smoke"); return; }
       const src = gl.getSource("smoke"), u = tilesUrl();
       if (src) { if (src._smUrl !== u) { src._smUrl = u; src.setTiles([u]); } return; }
       gl.addSource("smoke", { type: "raster", tiles: [u], tileSize: 256, maxzoom: 4, attribution: ATTR });
@@ -140,7 +143,7 @@
   // The same tiles, the same hour, under the trails; "{}" while off. The caption says the hour and the source, as the bar.
   const T = (s) => (window.tfLang && window.tfLang.t ? window.tfLang.t(s) : s);
   const nativeData = () => {
-    if (!on || !run || !covered(hour)) return "{}";
+    if (!on || away() || !run || !covered(hour)) return "{}";
     return JSON.stringify({ tiles: tilesUrl(), maxzoom: 4, opacity: OPACITY, credit: ATTR,
       caption: `${T("Smoke forecast")}: ${whenEl.textContent} · ${T("Environment Canada FireWork")}` });
   };
@@ -359,10 +362,11 @@
   }
   btn.addEventListener("click", () => { on = !on; store.set("smoke", on); apply(); });
   let moveT = 0;
-  map.on("moveend", () => { if (!on) return; clearTimeout(moveT); moveT = setTimeout(() => { draw(); if ($("smMore").open) chartHere(); }, 400); });
+  window.addEventListener("tf:jp", () => { if (!on) return; if (away()) { stop(); draw2d(); sync3d(); sendNative(); } else draw(); });
+  map.on("moveend", () => { if (!on || away()) return; clearTimeout(moveT); moveT = setTimeout(() => { draw(); if ($("smMore").open) chartHere(); }, 400); });
   // Back after a while: the forecast moves on with the clock, and a new run may be out.
   document.addEventListener("visibilitychange", () => {
-    if (!on || document.visibilityState !== "visible") return;
+    if (!on || away() || document.visibilityState !== "visible") return;
     if (nowHour() !== baseT) baseT = nowHour();
     getRun().then(() => setHour(follow() && window.tfClouds.hour ? window.tfClouds.hour() : hour), () => {});
   });
