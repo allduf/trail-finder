@@ -43,15 +43,21 @@
     // Each pixel: how much it looks like sky. Blue sky is sky; white and light grey are clouds when the sky is overcast,
     // and count less under a blue sky (where they can be snow on the peaks).
     const N = W * H, sk = new Float32Array(N), lum = new Float32Array(N);
-    let topBlue = 0, topWhite = 0, topN = 0;
     const blueOf = (r, g, b) => b > 110 && b - r > 22 && b >= g - 18;
     const whiteOf = (r, g, b, l, s) => l > 165 && s < 0.2;
+    const rowBlue = new Float32Array(H), rowWhite = new Float32Array(H);
     for (let i = 0; i < N; i++) {
-      const r = d[i * 4], g = d[i * 4 + 1], b = d[i * 4 + 2];
+      const r = d[i * 4], g = d[i * 4 + 1], b = d[i * 4 + 2], y = (i / W) | 0;
       lum[i] = 0.3 * r + 0.59 * g + 0.11 * b;
-      if (i < W * Math.round(H * 0.08)) { topN++; const mx = Math.max(r, g, b), s = mx ? (mx - Math.min(r, g, b)) / mx : 0; if (blueOf(r, g, b)) topBlue++; else if (whiteOf(r, g, b, lum[i], s)) topWhite++; }
+      const mx = Math.max(r, g, b), s = mx ? (mx - Math.min(r, g, b)) / mx : 0;
+      if (blueOf(r, g, b)) rowBlue[y]++; else if (whiteOf(r, g, b, lum[i], s)) rowWhite[y]++;
     }
-    if ((topBlue + topWhite) / Math.max(1, topN) < 0.5) return null;      // no sky along the top of the picture
+    // The sky starts at the first row that is mostly sky: a screenshot's dark status bar and app header are above it.
+    let top = 0;
+    while (top < H * 0.3 && rowBlue[top] + rowWhite[top] < W * 0.5) top++;
+    if (top >= H * 0.3) return null;      // no sky along the top of the picture
+    let topBlue = 0, topWhite = 0;
+    for (let y = top; y < top + Math.round(H * 0.08) && y < H; y++) { topBlue += rowBlue[y]; topWhite += rowWhite[y]; }
     const over = topWhite > topBlue * 1.5, cloudW = over ? 0.9 : 0.35;
     // Down each column, the sky's own brightness so far: a far blue ridge in the haze is blue too, but darker than the
     // sky just above it.
@@ -60,19 +66,24 @@
       for (let y = 0; y < H; y++) {
         const i = y * W + x, r = d[i * 4], g = d[i * 4 + 1], b = d[i * 4 + 2], mx = Math.max(r, g, b), s = mx ? (mx - Math.min(r, g, b)) / mx : 0;
         let v = blueOf(r, g, b) ? 1 : whiteOf(r, g, b, lum[i], s) ? cloudW : lum[i] > 140 && s < 0.3 && b >= r ? 0.25 : 0;
-        if (v === 1 && ref > 0 && lum[i] < ref * DARK) v = 0.1;
-        if (v >= 0.9) ref = ref < 0 ? lum[i] : ref * 0.8 + lum[i] * 0.2;
+        if (y < top) v = 0;
+        else if (v === 1) {
+          // Compared with blue sky only: blue below a bright cloud is still sky.
+          if (ref > 0 && lum[i] < ref * DARK) v = 0.1;
+          else ref = ref < 0 ? lum[i] : ref * 0.8 + lum[i] * 0.2;
+        }
         sk[i] = v;
       }
     }
     // Column sums, for the share of sky above a row and in the band just below it.
     const cs = new Float32Array((H + 1) * W);
     for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) cs[(y + 1) * W + x] = cs[y * W + x] + sk[y * W + x];
-    const D = Math.max(4, Math.round(H * 0.12)), LOW = Math.round(H * 0.85), Y0 = 2;
+    const D = Math.max(4, Math.round(H * 0.12)), LOW = Math.round(H * 0.85), Y0 = top + 2;
+    if (LOW - Y0 < 8) return null;
     const V = new Float32Array(W * H);
     for (let x = 0; x < W; x++) {
       for (let y = Y0; y < LOW; y++) {
-        const above = cs[y * W + x] / y, y2 = Math.min(H, y + D), below = (cs[y2 * W + x] - cs[y * W + x]) / (y2 - y);
+        const above = (cs[y * W + x] - cs[top * W + x]) / (y - top), y2 = Math.min(H, y + D), below = (cs[y2 * W + x] - cs[y * W + x]) / (y2 - y);
         let e = 0;
         for (let k = 1; k <= 2; k++) { const u = (y - k) * W + x, v = (y + k - 1) * W + x; e += Math.abs(lum[u] - lum[v]) + Math.abs(d[u * 4 + 2] - d[v * 4 + 2]); }
         e = Math.min(1, e / 160);
@@ -93,7 +104,7 @@
     for (let x = W - 1; x >= 0; x--) { ys[x] = y; if (x) y = from[y * W + x]; }
     // Columns where the edge is weak, or with little sky above it (a tree or a person in front), are left out.
     let out = [];
-    for (let x = 0; x < W; x++) { const yy = ys[x], above = cs[yy * W + x] / Math.max(1, yy); if (V[yy * W + x] > 0.2 && above > 0.6) out.push([x, yy]); }
+    for (let x = 0; x < W; x++) { const yy = ys[x], above = (cs[yy * W + x] - cs[top * W + x]) / Math.max(1, yy - top); if (V[yy * W + x] > 0.2 && above > 0.6) out.push([x, yy]); }
     // Trees and poles stick up from the skyline in narrow spikes: a column far from its neighbours' middle value goes.
     for (const [half, tol] of [[4, 0.015], [12, 0.03]]) {
       out = out.filter(([x, y]) => {
@@ -225,7 +236,7 @@
     const got = await load(s - pad, w - padX, n + pad, e + padX);
     if (got < 0.8) return null;
     // First every 2nd column, every 2 degrees; then the best 120 spots finer.
-    const half = { xs: sky.xs.filter((_, i) => i % 2 === 0), ys: sky.ys.filter((_, i) => i % 2 === 0) };
+    const half = { xs: sky.xs.filter((_, i) => i % 2 === 0), ys: sky.ys.filter((_, i) => i % 2 === 0), mid: sky.mid };
     const out = [], coarseHeads = range(0, 358, 2);
     for (let i = 0; i < points.length; i++) {
       const p = points[i], H = horizon(p.lat, p.lon, 1, DS);
