@@ -159,8 +159,13 @@ function how(d, c) {
       a.guesses.length ? "guesses " + a.guesses.join(", ") : "", (a.terrain || []).length ? "terrain " + a.terrain.slice(0, 5).join(", ") : ""].filter(Boolean).join("; ") || "nothing named"}` +
       (vp ? `; placed it ${vp} km from the trail (it said ±${a.vp.km} km${a.vp.alt ? `, ${a.vp.alt} m up` : ""})` : "; no spot"), `reverse search: ${a.rev}`);
   }
+  // The mountain skyline (skyline.js): read in the picture or not, and where it fits the terrain best.
+  if (d.skyRead != null) {
+    const s = d.sky, at = s && s.at && c.lat != null ? km({ lat: s.at[0], lon: s.at[1] }, c).toFixed(1) : null;
+    out.push(!d.skyRead ? "no skyline in the picture" : s ? `skyline fits best ${at != null ? at + " km from the trail" : "somewhere"} (${s.used ? "used" : "not sure enough"}, ${s.n} spots)` : `skyline read, not matched (${d.skyWhy || "?"})`);
+  }
   if (d.before) {
-    const b = d.before.findIndex((n) => norm(n) === norm(c.trail_name)) + 1;
+    const b =d.before.findIndex((n) => norm(n) === norm(c.trail_name)) + 1;
     // The online check's fit for this trail and its best one; when it had no AI answer, why (each model's note, shortened).
     const fits = (d.cmp && d.cmp.ranks) || [], mine = fits.find(([t]) => norm(t) === norm(c.trail_name)), top = [...fits].sort((x, y) => y[1] - x[1])[0];
     const notes = d.cmp && d.cmp.detail ? ` [${d.cmp.detail.length > 220 ? d.cmp.detail.slice(0, 220) + "…" : d.cmp.detail}]` : "";
