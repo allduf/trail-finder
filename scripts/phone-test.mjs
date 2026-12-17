@@ -5167,7 +5167,8 @@ async function testSwitchTimed() {
 // its height source must ask for pictures one step coarser than they are made, so an opening asks for 2.
 async function testReliefLight() {
   const src = await readFile(join(root, "map-style.js"), "utf8");
-  const m = src.match(/sources\.dem = \{[^}]*tileSize: (\d+)[^}]*\}/);
+  // (the test runs on the trimmed copy of the site too: no spaces to rely on)
+  const m = src.match(/sources\.dem\s*=\s*\{[^}]*tileSize:\s*(\d+)/);
   const size = m ? +m[1] : 0;
   const problems = [];
   if (!m) problems.push("the flat map's height source was not found in map-style.js (update this check with it)");
