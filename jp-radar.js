@@ -15,16 +15,20 @@
   const is3d = () => map.getContainer().classList.contains("is3d");
   const T = (s) => (window.tfLang && window.tfLang.t ? window.tfLang.t(s) : s);
   const get = (k, d) => { try { const v = localStorage.getItem(k); return v == null ? d : v === "true"; } catch { return d; } };
-  const put = (k, v) => { try { localStorage.setItem(k, String(v)); } catch {} };
+  // "tf:setting" tells account.js (optional sign-in) to save it to the rider's account, as radar.js does
+  const put = (k, v) => { try { localStorage.setItem(k, String(v)); window.dispatchEvent(new Event("tf:setting")); } catch {} };
   const BASE = "https://www.jma.go.jp/bosai/jmatile/data/nowc/";
   const ATTR = 'Radar: <a href="https://www.jma.go.jp/bosai/nowc/" target="_blank" rel="noopener">Japan Meteorological Agency</a>';
-  const OPACITY = 0.7, MAXZ = 10;
+  const OPACITY = 0.7;
+  // JMA draws the nowcast at zooms 4, 6, 8 and 10 only: the odd ones come back as empty pictures (checked 2026-12-16,
+  // Fable review). Every map asks for the even zoom at or under its own and enlarges it.
+  const levelOf = (z) => { z = Math.max(4, Math.min(10, Math.floor(z))); return z - (z % 2); };
   // JMA's own colours for the nowcast, mm of rain (or melted snow) per hour
   const KEY = [["#f2f2ff", "Under 1"], ["#a0d2ff", "1"], ["#218cff", "5"], ["#0041ff", "10"], ["#faf500", "20"], ["#ff9900", "30"], ["#ff2800", "50"], ["#b40068", "80+"]];
 
   // ---------- in Japan: Canada-only switches go, this one comes ----------
   const css = document.createElement("style");
-  css.textContent = `body.tf-in-jp #radarBtn, body.tf-in-jp #smokeBtn, body.tf-in-jp #rdBar, body.tf-in-jp #smBar,
+  css.textContent = `body.tf-in-jp #radarBtn, body.tf-in-jp #smokeBtn, body.tf-in-jp #rdBar, body.tf-in-jp #smBar { display: none !important; }
 body.tf-in-jp .sk-layer:has(input[data-k="club"]), body.tf-in-jp .sk-layer:has(input[data-k="sledzone"]) { display: none !important; }
 #jrBar .cl-key i { border-color: #0002; }`;
   document.head.append(css);
@@ -34,6 +38,7 @@ body.tf-in-jp .sk-layer:has(input[data-k="club"]), body.tf-in-jp .sk-layer:has(i
     if (now === jp && btn.isConnected) return;
     jp = now;
     document.body.classList.toggle("tf-in-jp", jp);
+    window.dispatchEvent(new Event("tf:jp"));   // radar.js and smoke.js go quiet in Japan, and come back out of it
     place();
     btn.hidden = !jp;
     apply();
@@ -67,34 +72,48 @@ body.tf-in-jp .sk-layer:has(input[data-k="club"]), body.tf-in-jp .sk-layer:has(i
 
   // ---------- flat map, web 3D, native 3D ----------
   map.createPane("jpradar").style.zIndex = 379;   // where radar.js's radar goes: over the photos, under trails and pins
-  let flat = null;
+  const EvenTiles = L.TileLayer.extend({ _clampZoom(z) { return levelOf(z); } });
+  // Two layers in turn: the new frame loads under the shown one, which goes once it's in (no blink while it plays).
+  let flat = null, old = null;
+  const drop = (l) => { if (l && map.hasLayer(l)) map.removeLayer(l); };
   function draw2d() {
     const u = on && jp && !is3d() ? tilesUrl() : "";
-    if (!u) { if (flat && map.hasLayer(flat)) map.removeLayer(flat); return; }
-    if (!flat) flat = L.tileLayer(u, { pane: "jpradar", opacity: OPACITY, maxNativeZoom: MAXZ, minZoom: 4, bounds: [[20, 118], [48, 150]], attribution: ATTR });
-    else if (flat._url !== u) flat.setUrl(u, false);
-    if (!map.hasLayer(flat)) flat.addTo(map);
+    if (!u) { drop(flat); drop(old); flat = old = null; return; }
+    if (flat && flat._url === u) { if (!map.hasLayer(flat)) flat.addTo(map); return; }
+    drop(old);
+    old = flat;
+    const l = (flat = new EvenTiles(u, { pane: "jpradar", opacity: OPACITY, minZoom: 4, bounds: [[20, 118], [48, 150]], attribution: ATTR }));
+    l.once("load", () => { if (old && old !== flat) { drop(old); old = null; } });
+    l.addTo(map);
   }
   function sync3d() {
     const gl = window.trailMap3d;
     if (!gl || !window.maplibregl) return;
     const go = () => {
-      const u = on && jp ? tilesUrl() : "";
-      if (!u) { if (gl.getLayer("jpradar")) gl.removeLayer("jpradar"); if (gl.getSource("jpradar")) gl.removeSource("jpradar"); return; }
+      const u = on && jp ? tilesUrl() : "", lv = levelOf(gl.getZoom() + 1);   // MapLibre's zoom is Leaflet's minus one
       const src = gl.getSource("jpradar");
-      if (src) { if (src._u !== u) { src._u = u; src.setTiles([u]); } return; }
-      gl.addSource("jpradar", { type: "raster", tiles: [u], tileSize: 256, maxzoom: MAXZ, attribution: ATTR });
-      gl.getSource("jpradar")._u = u;
+      if (!u || (src && src._lv !== lv)) { if (gl.getLayer("jpradar")) gl.removeLayer("jpradar"); if (gl.getSource("jpradar")) gl.removeSource("jpradar"); }
+      if (!u) return;
+      if (src && src._lv === lv) { if (src._u !== u) { src._u = u; src.setTiles([u]); } return; }
+      // Only that level's pictures, enlarged closer in (MapLibre asks for no other zoom)
+      gl.addSource("jpradar", { type: "raster", tiles: [u], tileSize: 256, minzoom: lv, maxzoom: lv, attribution: ATTR });
+      Object.assign(gl.getSource("jpradar"), { _u: u, _lv: lv });
       const before = ["clouds", "osm-roads", "lines"].find((id) => gl.getLayer(id));
       gl.addLayer({ id: "jpradar", type: "raster", source: "jpradar", paint: { "raster-opacity": OPACITY, "raster-fade-duration": 0 } }, before);
     };
+    if (!gl._jrZoom) { gl._jrZoom = true; gl.on("zoomend", () => { if (on && jp) sync3d(); }); }
     try { go(); } catch { gl.once("style.load", () => { try { go(); } catch {} }); }
   }
   window.addEventListener("tf:map3d", () => setTimeout(sync3d, 0));
+  // Flat map <-> web 3D: the flat layer goes under 3D and comes back after (map3d.js "tf:3d", both ways).
+  window.addEventListener("tf:3d", () => { if (on && jp) draw(); });
   // Native 3D: radar.js's "radar" layer shows this one while the map is in Japan (its own radar has nothing there).
-  const nativeData = () => (on && jp && times.length
-    ? JSON.stringify({ tiles: tilesUrl(), maxzoom: MAXZ, opacity: OPACITY, credit: ATTR, caption: `${T("Radar")}: ${label()} · ${T("Japan Meteorological Agency")}` })
-    : null);
+  // The native map asks for the zoom it shows up to maxzoom: the even level under the page's zoom, in the address too
+  // so a new level reaches the native side (it skips a send with the same address).
+  let nativeLv = 0;
+  const nativeData = () => { nativeLv = levelOf(map.getZoom()); return on && jp && times.length
+    ? JSON.stringify({ tiles: `${tilesUrl()}?lv=${nativeLv}`, maxzoom: nativeLv, opacity: OPACITY, credit: ATTR, caption: `${T("Radar")}: ${label()} · ${T("Japan Meteorological Agency")}` })
+    : null; };
   const sendNative = () => { if (window.tfNative && window.tfNative.isOpen && window.tfNative.isOpen() && window.tfNative.send) window.tfNative.send("radar"); };
   let t3 = 0;
   function draw() { draw2d(); sendNative(); clearTimeout(t3); t3 = setTimeout(sync3d, playing ? 0 : 250); whenEl.textContent = label(); here(); }
@@ -167,14 +186,21 @@ body.tf-in-jp .sk-layer:has(input[data-k="club"]), body.tf-in-jp .sk-layer:has(i
   }
   btn.addEventListener("click", () => { on = !on; put("tf:jpRadar", on); apply(); });
   // New pictures every 5 minutes: on the latest, it moves on with them.
-  setInterval(() => {
-    if (!on || !jp || playing || document.visibilityState !== "visible") return;
-    const atEnd = frame === last();
-    getTimes(true).then(() => setFrame(atEnd ? last() : frame), () => {});
-  }, 300000);
-  map.on("moveend", where);
+  // The same picture time after new times come in (the list moves on by one every 5 minutes), or the newest.
+  function refresh() {
+    const atEnd = frame === last(), t = times[frame];
+    getTimes(true).then(() => { const i = times.indexOf(t); setFrame(atEnd || i < 0 ? last() : i); }, () => {});
+  }
+  setInterval(() => { if (on && jp && !playing && document.visibilityState === "visible") refresh(); }, 300000);
+  document.addEventListener("visibilitychange", () => { if (on && jp && document.visibilityState === "visible") refresh(); });
+  map.on("moveend", () => { where(); if (on && jp && levelOf(map.getZoom()) !== nativeLv) sendNative(); });
   new MutationObserver(where).observe(document.body, { attributes: true, attributeFilter: ["class"] });
   window.addEventListener("resize", () => { if (on && jp) placeBar(); });
+  // Clouds' bar shown or hidden: this one moves above it (as radar.js does).
+  const mo = new MutationObserver(() => { if (on && jp) placeBar(); });
+  const watch = () => wrap.querySelectorAll(".cl-bar:not(#jrBar)").forEach((b) => mo.observe(b, { attributes: true, attributeFilter: ["hidden"] }));
+  watch();
+  new MutationObserver(watch).observe(wrap, { childList: true });
   window.tfJpRadar = { nativeData, inJapan: () => jp };
   where();
 })();

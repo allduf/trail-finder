@@ -253,6 +253,12 @@ ok(/if \(circ && o\.label && String\(o\.label\) !== name\) name = `\$\{name\} ·
   ok(J.includes("jmatile/data/nowc/") && J.includes("/surf/hrpns/{z}/{x}/{y}.png"), "Japan radar reads JMA's nowcast pictures");
   ok(/const inJapan = \(ll\) => ll\.lat > 24/.test(J) && /isSki\(\) && inJapan\(map\.getCenter\(\)\)/.test(J), "only in Skiing, only while the map is in Japan");
   ok(/jpR\.inJapan\(\)\) return jpR\.nativeData\(\) \|\| "\{\}"/.test(R("radar.js")), "native 3D shows Japan's radar in Japan");
+  // JMA has pictures at zooms 4, 6, 8 and 10 only (odd ones come back empty): every map asks for an even one (Fable review).
+  const lv = (J.match(/const levelOf = (\(z\) => \{[^\n]*\});/) || [])[1], levelOf = lv ? new Function(`return ${lv}`)() : null;
+  ok(levelOf && [3, 4, 5, 6, 7, 8, 9, 10, 11, 14].map(levelOf).join() === "4,4,4,6,6,8,8,10,10,10", "even zoom levels only");
+  ok(/_clampZoom\(z\) \{ return levelOf\(z\); \}/.test(J) && /minzoom: lv, maxzoom: lv/.test(J) && /maxzoom: nativeLv/.test(J), "flat, web 3D and native ask for the even level");
+  // Environment Canada's radar and smoke go quiet in Japan (their switches are hidden there, so nobody could turn them off).
+  for (const f of ["radar.js", "smoke.js"]) ok(/const away = \(\) =>/.test(R(f)) && /addEventListener\("tf:jp"/.test(R(f)) && /if \(!on \|\| away\(\)\) return;/.test(R(f)), `${f} quiet in Japan`);
   ok(/ski: \[[^\]]*"jp-radar"/.test(R("winter.js")) && R("sw.js").includes('"jp-radar.js?v=__V__"'), "loads with Skiing, saved for offline");
 }
 

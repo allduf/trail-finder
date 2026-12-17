@@ -248,6 +248,9 @@
   map.getPane("radar").style.pointerEvents = "none";
   let overlay = null, shownUrl = "";
   const is3d = () => map.getContainer().classList.contains("is3d");
+  // In Japan (Skiing), Japan's own radar takes over (jp-radar.js; Japan report E12): this one has nothing there, its
+  // switch and bar are hidden, so it draws nothing and stays quiet until the map is back.
+  const away = () => !!(window.tfJpRadar && window.tfJpRadar.inJapan && window.tfJpRadar.inJapan());
   function viewBox(mpp = M_PER_PX) {
     const b = map.getBounds().pad(0.3), crs = L.CRS.EPSG3857;
     const sw = crs.project(L.latLng(clamp(b.getSouth(), -85, 85), clamp(b.getWest(), -180, 180)));
@@ -276,7 +279,7 @@
     }, () => { note = "Couldn't load the forecast, try again soon."; here(); });
   }
   function draw2d() {
-    if (!on || is3d() || !span) { if (overlay && map.hasLayer(overlay)) map.removeLayer(overlay); shownUrl = ""; return; }
+    if (!on || away() || is3d() || !span) { if (overlay && map.hasLayer(overlay)) map.removeLayer(overlay); shownUrl = ""; return; }
     if (secOf(frame) !== "radar") return nativeOpen() ? undefined : drawFc2d();   // hidden under native 3D: not painted
     const v = boxFor(frame), url = urlFor(v, frame);
     if (url === shownUrl && overlay && map.hasLayer(overlay)) return;
@@ -316,11 +319,11 @@
     if (!gl || !window.maplibregl) return;
     if (!gl._rdMove) { gl._rdMove = true; gl.on("moveend", () => { if (on && is3d() && span && secOf(frame) !== "radar") { clearTimeout(moveT); moveT = setTimeout(sync3d, 400); } }); }
     const apply = () => {
-      const fcNow = on && span && secOf(frame) !== "radar";
+      const live = on && !away(), fcNow = live && span && secOf(frame) !== "radar";
       if (!fcNow) { if (gl.getLayer("radarfc")) gl.removeLayer("radarfc"); if (gl.getSource("radarfc")) gl.removeSource("radarfc"); }
-      if (!on || !span || fcNow) { if (gl.getLayer("radar")) gl.removeLayer("radar"); if (gl.getSource("radar")) gl.removeSource("radar"); }
+      if (!live || !span || fcNow) { if (gl.getLayer("radar")) gl.removeLayer("radar"); if (gl.getSource("radar")) gl.removeSource("radar"); }
       if (fcNow) return fc3d(gl);
-      if (!on || !span) return;
+      if (!live || !span) return;
       const src = gl.getSource("radar"), u = tilesUrl();
       if (src) { if (src._rdUrl !== u) { src._rdUrl = u; src.setTiles([u]); } return; }
       // Zoom 7 at most (about one radar pixel per screen pixel there); closer, the browser smooths it (phone memory).
@@ -574,18 +577,20 @@
   }
   btn.addEventListener("click", () => { on = !on; store.set("radar", on); apply(); });
   let moveT = 0;
-  map.on("moveend", () => { if (!on) return; clearTimeout(moveT); moveT = setTimeout(draw, 400); });
+  map.on("moveend", () => { if (!on || away()) return; clearTimeout(moveT); moveT = setTimeout(draw, 400); });
+  // Into or out of Japan: off the map there, back as it was here.
+  window.addEventListener("tf:jp", () => { if (!on) return; if (away()) { stop(); draw2d(); sync3d(); sendNative(); } else draw(); });
   // New pictures every 6 minutes: while it shows the latest, it moves on with them. On a forecast frame it stays on
   // the same forecast time (the radar part of the slider may have grown or shrunk; new model runs every 6 hours).
   setInterval(() => {
-    if (!on || playing || document.visibilityState !== "visible") return;
+    if (!on || away() || playing || document.visibilityState !== "visible") return;
     const atEnd = frame === frames(), sec = secOf(frame), t = timeOf(frame), f = frame;
     getSpan(true).then(() => getFc().catch(() => {})).then(() => {
       if (sec !== "radar") goTo(sec, t); else setFrame(atEnd ? frames() : f);
     }, () => {});
   }, STEP_S * 1000);
   document.addEventListener("visibilitychange", () => {
-    if (on && document.visibilityState === "visible") getSpan(true).then(() => getFc(true).catch(() => {})).then(() => setFrame(frames()), () => {});
+    if (on && !away() && document.visibilityState === "visible") getSpan(true).then(() => getFc(true).catch(() => {})).then(() => setFrame(frames()), () => {});
   });
   apply();
 
