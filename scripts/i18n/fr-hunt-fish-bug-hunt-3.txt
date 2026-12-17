@@ -1,0 +1,17 @@
+This year's draw results from ||| Résultats des tirages de cette année selon
+none drawn ||| aucun tirage
+No hunting zone outlines on the map here: seasons, licences and areas are in the ||| Aucun contour de zone de chasse sur la carte ici : les saisons, les permis et les secteurs sont dans les
+Bag limits are for the whole Yukon, not per subzone. † part of the subzone only. Licences, tags and the exact rules are in the summary: always check it before you hunt. ||| Les limites de prises valent pour tout le Yukon, pas par sous-zone. † une partie de la sous-zone seulement. Les permis, les étiquettes et les règles exactes sont dans le résumé : vérifiez-le toujours avant de chasser.
+From Manitoba's GHA Hunting Season Table. Dates and licences: ||| Selon le tableau des saisons par zone de chasse du Manitoba. Dates et permis :
+Couldn't load the weather: the free weather service is busy, try again in a minute. ||| Impossible de charger la météo : le service météo gratuit est occupé, réessayez dans une minute.
+Couldn't load the weather: check the connection and try again. ||| Impossible de charger la météo : vérifiez la connexion et réessayez.
+Hours: every 3 hours from each model, filled in between. ||| Heures : aux 3 heures pour chaque modèle, complétées entre les deux.
+Environment Canada GEM (HRDPS 2.5 km, GDPS where it doesn't reach), ECMWF (9 km), NOAA (GFS) ||| GEM d'Environnement Canada (SHRPD 2,5 km, SGPD là où il ne se rend pas), ECMWF (9 km), NOAA (GFS)
+no moonrise today ||| pas de lever de lune aujourd'hui
+no moonset today ||| pas de coucher de lune aujourd'hui
+Not in Alberta's Green or White Area ||| Hors de la zone verte et de la zone blanche de l'Alberta
+Alberta's land map leaves this place out: most likely a national park or other federal land, with its own rules. Check them before you go. ||| La carte des terres de l'Alberta laisse cet endroit de côté : probablement un parc national ou une autre terre fédérale, avec ses propres règles. Vérifiez-les avant d'y aller.
+Federal land likely: its own rules ||| Terre fédérale probable : ses propres règles
+Where a row names subareas, see the ||| Quand une ligne nomme des sous-secteurs, voyez la
+From Quebec's lake bathymetry geobase (Ministère de l'Environnement). Old surveys: water levels and shorelines may have changed. Not for navigation. ||| Selon la géobase de bathymétrie des lacs du Québec (ministère de l'Environnement). Relevés anciens : le niveau de l'eau et les rives peuvent avoir changé. Pas pour la navigation.
+Hunting and Fishing: a closed place gives its rule once, the Northwest Territories and Nunavut list their own rules, Alberta's national parks no longer read as farm land, and more French. ||| Chasse et pêche : un endroit fermé donne sa règle une seule fois, les Territoires du Nord-Ouest et le Nunavut ont chacun leurs règles, les parcs nationaux de l'Alberta ne sont plus présentés comme des terres agricoles, et plus de français.

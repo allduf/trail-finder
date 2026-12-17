@@ -312,22 +312,17 @@
       const open = H.openNames ? H.openNames(z.rows) : [...new Set(z.rows.filter((r) => H.openNow && H.openNow(r[3])).map((r) => r[0]))];
       return { ll: null, name: z.label, why0: open.length ? `In season today (from ${z.src}): ${open.slice(0, 6).join(", ")}${open.length > 6 ? ` +${open.length - 6} more` : ""}` : `Nothing in season today (from ${z.src})`, open: () => { if (H.openAt) H.openAt(from.ll[0], from.ll[1]); } };
     });
-    // Light and moon on the place's own day and clock (its offset comes with the weather; without it, this device's).
-    const skies = new Map();
-    const skyOf = (s) => {
-      if (!H || !H.skyOn) return null;
-      const k = s && Number.isFinite(s.off) ? s.today + "|" + s.off : "device";
-      if (!skies.has(k)) skies.set(k, k === "device" ? H.skyOn(from.ll[0], from.ll[1], localDay()) : H.skyOn(from.ll[0], from.ll[1], s.today, s.off));
-      return skies.get(k);
-    };
     const scent = (s) => (s && s.wind != null && s.wind >= 5 ? `${windWord(s)}: your scent drifts ${compass(s.dir + 180)}` : s ? windWord(s) : "");
     return {
       near, saved, fish: false, noDist: true,
       // No legal light here (alex 2026-12-07, before/after screenshots): the Hunt panel's TODAY line and Light and moon
       // already give it, so the card showed it a third time.
       brief: (s) => [["Wind", scent(s).replace(/^Wind /, "")]],
-      here: (s) => { const sky = skyOf(s); return (sky ? kv("Moon", [sky.moon.name, `, ${sky.moon.pct}%`]) : "")
-        + (s ? kv("Wind", scent(s).replace(/^Wind /, "")) + kv("High and low", `${deg(s.hi)} / ${deg(s.lo)}`) + kv("Rain or snow today", mm(s.wet)) : ""); },
+      // No moon either: Light and moon, just below in the same Today part, gives it (and the two disagreed: tonight's moon
+      // here, 62%, and now's there, 58%; bug hunt T4, 2026-12-17).
+      here: (s) => (s ? kv("Wind", scent(s).replace(/^Wind /, "")) + kv("High and low", `${deg(s.hi)} / ${deg(s.lo)}`) + kv("Rain or snow today", mm(s.wet)) : ""),
+      // The Hunt page's Conditions card explains the weather models right below: the card keeps only where they disagree (T3).
+      wxNote: "splits",
       why: (x, s) => x.why0 || [scent(s), s && s.wet >= 1 ? `${mm(s.wet)} of rain or snow` : ""],
       extra: () => "",
       note: "Seasons: read from the regulations files; the regulations decide, so check them before you go. Wind: a weather model's estimate, it turns with the hills and the hour.",
@@ -373,6 +368,7 @@
       here: (s) => (s ? kv("Rain or snow, last 2 days", mm(s.wetPast2)) + kv("Rain or snow, next 24 h", mm(s.wetNext)) + kv("New snow, next 24 h", cm(s.snowNext)) + kv("High and low", `${deg(s.hi)} / ${deg(s.lo)}`) : ""),
       why: (x, s) => [x.facts, wet(s)],
       extra: () => "",
+      wxNote: "none",   // the page's Dirt today line, just above, gives the models and where they disagree (T3)
       note: "Rain and snow: a weather model's estimate at the route's start; dirt roads can stay muddy for days after rain, and passes can hold snow. Routes: the app's list of known adventure routes; check road closures before you go.",
     };
   }
@@ -434,8 +430,11 @@
       : `<li class="tdy-wait">${esc(W.none)}</li>`;
     if (same.length && here) q(".tdy-here").insertAdjacentHTML("beforeend", `<small class="tdy-same">The same forecast area covers ${esc([...new Set(same)].join(", "))}.</small>`);
     // The up-high call's own model check, only where it says something the main one doesn't (models that disagree).
-    const wxNote = wx[0] && window.tfWx ? window.tfWx.noteHtml(wx[0].w, { cls: "tdy-note" }) : "";
-    const upNote = up && up.s && window.tfWx ? window.tfWx.noteHtml(up.s.w, { cls: "tdy-note" }) : "";
+    // S.wxNote: the sport's own weather card on the same page already explains the models ("splits": keep only where they
+    // disagree) or says all of it ("none"): the Hunt and Adventure moto pages said it twice (bug hunt T3, 2026-12-17).
+    const wxOpt = { cls: "tdy-note", noMethod: S.wxNote === "splits" };
+    const wxNote = wx[0] && window.tfWx && S.wxNote !== "none" ? window.tfWx.noteHtml(wx[0].w, wxOpt) : "";
+    const upNote = up && up.s && window.tfWx && S.wxNote !== "none" ? window.tfWx.noteHtml(up.s.w, wxOpt) : "";
     q(".tdy-notes").innerHTML = [].concat(S.note).filter(Boolean).map((n) => `<p class="tdy-note">${esc(n)}</p>`).join("") + wxNote
       + (upNote && upNote !== wxNote ? `<p class="tdy-note"><b>Up high:</b></p>${upNote}` : "");
   }

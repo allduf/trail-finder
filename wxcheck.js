@@ -505,6 +505,8 @@
     const c = w && w.check;
     if (!c) return "";
     const cls = opts.cls || "wx-check";
+    // noMethod: another card on the same page already explains the models: only where they disagree (bug hunt T3).
+    if (opts.noMethod) return c.splits ? splitList(c, cls) : "";
     if (c.blend && c.blend.length) {
       const k = c.blendKinds || { water: true, temp: true };
       const parts = [k.water && "Rain and snow (as water)", k.temp && "temperature", k.wind && "wind"].filter(Boolean);
