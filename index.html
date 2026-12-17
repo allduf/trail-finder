@@ -2730,6 +2730,25 @@ body.sport-alt #rideMapBtn { display: none !important; }
       if (r.top > pr.top && r.height < pr.height) top = p.scrollTop + r.bottom - pr.bottom;
     }
     p.scrollTo({ top: Math.max(0, top), behavior: smooth ? "smooth" : "auto" });
+    if (how === "start" && !smooth) holdTop(p, el);
+  }
+  // A card brought to the top keeps its top there while its parts fill in, until the person touches the panel (or 5 s).
+  // The browser's scroll anchoring slid a Fishing card up as its sections loaded: Squamish River opened on Licence and
+  // Boating, its name and buttons under the map (fishing video thread, B3, 2026-12-17); and in Safari, which has no
+  // anchoring, anything filling in above a card pushes it down.
+  let unhold = null;
+  function holdTop(p, el) {
+    if (unhold) unhold();
+    if (!window.ResizeObserver) return;
+    const want = el.getBoundingClientRect().top - p.getBoundingClientRect().top;
+    const fix = () => { if (!el.isConnected || el.hidden) return; const d = el.getBoundingClientRect().top - p.getBoundingClientRect().top - want; if (Math.abs(d) > 1) p.scrollTop += d; };
+    const ro = new ResizeObserver(fix), evs = ["pointerdown", "touchstart", "wheel", "keydown"];
+    for (let x = el; x && x !== p; x = x.parentElement) { ro.observe(x); for (const s of x.parentElement ? x.parentElement.children : []) if (s !== x) ro.observe(s); }
+    p.style.overflowAnchor = "none";
+    const stop = () => { ro.disconnect(); p.style.overflowAnchor = ""; evs.forEach((t) => p.removeEventListener(t, stop)); clearTimeout(tm); if (unhold === stop) unhold = null; };
+    evs.forEach((t) => p.addEventListener(t, stop, { passive: true }));
+    const tm = setTimeout(stop, 5000);
+    unhold = stop;
   }
   window.tfPanelScrollTo = panelScrollTo;   // Skiing (winter.js): a snow station's or a planned tour's card
   // Belt and braces: a scrollIntoView elsewhere must not shift the whole app up either.

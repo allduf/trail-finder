@@ -9370,6 +9370,26 @@ async function huntFishHunt3Check() {
     if (cut.length) throw new Error(`a fold's summary is cut off: ${cut.join(" | ")}`);
     if (await page.evaluate(() => document.querySelectorAll('#fishPane [data-act="log"]').length)) throw new Error("Plan and tools still has a Fishing log button (T9: the top bar and Saved have it)");
   });
+  // B3 (fishing video thread, 2026-12-17): a Squamish River tap opened its card, then the card slid up as its parts filled
+  // in (the browser's scroll anchoring: 154, then 478 px), so the sheet showed Licence and Boating, not the name and buttons.
+  // Parts that fill in, inside the card and above it, must leave the card's top where the tap put it.
+  await step(p, "huntfish", "Fishing: a card's top stays in view while its parts fill in", async () => {
+    // Room below the card, as a full card has, so the panel can bring its top up.
+    await page.evaluate(() => { document.getElementById("fishPane").append(Object.assign(document.createElement("div"), { style: "height:1500px", className: "zz-fill" })); window.tfFish.spot(49.7568, -123.1575, "Squamish River"); });
+    await wait(800);
+    const top0 = await page.evaluate(() => document.getElementById("fsSpot").getBoundingClientRect().top);
+    await page.evaluate(() => {
+      const c = document.getElementById("fsSpot"), filler = (h) => Object.assign(document.createElement("div"), { style: `height:${h}px`, className: "zz-fill" });
+      // As Safari (no scroll anchoring) lays it out: a part filling in above the card pushed the card down.
+      const st = Object.assign(document.createElement("style"), { className: "zz-fill", textContent: "#panel, #panel * { overflow-anchor: none; }" });
+      document.head.append(st);
+      c.prepend(filler(320));
+      const up = filler(180); up.style.order = getComputedStyle(c).order; c.before(up);   // the pane is a flex column ordered by "order"
+    });
+    await wait(400);
+    const top1 = await page.evaluate(() => { const t = document.getElementById("fsSpot").getBoundingClientRect().top; document.querySelectorAll(".zz-fill").forEach((e) => e.remove()); return t; });
+    if (Math.abs(top1 - top0) > 2) throw new Error(`the card's top moved ${Math.round(top1 - top0)} px as parts filled in (it should stay where the tap put it)`);
+  });
   await p.ctx.close();
   // T6: a day with no moonset at Whistler (Jan 13, 2027) read "sets none" ("coucher none" in French).
   const q2 = await phone(), pg = q2.page;
