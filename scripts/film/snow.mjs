@@ -476,6 +476,9 @@ const CREVDIAG = () => jsq(`(() => { const m = window.tfLeaflet; if (!m) return 
     await sleep(4000); await snap();
     await scrollToEl("#skSpotGlac", 140, 16); await sleep(1500); await snap(); mark("glac_card"); await hold(10); await rectMark("glac_card", "#skSpotGlac");
     log("glacier card: " + (await TEXT("#skSpotGlac")));
+    // Report a crevasse or an avalanche from This spot (alex 2026-12-16, PR 1382): the box under the glacier line.
+    await sleep(2000); await scrollToEl("#skSpotRep", 140, 16); await sleep(1500); await snap(); mark("glac_rep"); await hold(10); await rectMark("glac_rep", "#skSpotRep");
+    log("report box: " + (await TEXT("#skSpotRep")));
     await closeAll("spot"); await click("#tabbar [data-nav=map]"); await sleep(2500); await snap(); mark("glac_end"); await hold(2);
     // The tap moved the map to the spot: back to the glacier view first, so the next move starts where it left off.
     await look(GLAC_CAM); await sleep(10000); await snap(); mark("glac_back"); await hold(2);
