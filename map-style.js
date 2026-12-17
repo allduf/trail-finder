@@ -105,7 +105,11 @@
         fill("ice", "landcover", cls("ice"), C.ice));
       // Shaded mountains on Map too (alex 2026-12-07: "We don't see the relief"): a little stronger than Topo's, which
       // has its elevation lines to show the shape.
-      sources.dem = { type: "raster-dem", encoding: "terrarium", tileSize: 512, maxzoom: 14, tiles: [DEM] };
+      // Its height pictures are asked one step coarser than they are made (tileSize 1024 for 512 px pictures): the
+      // shading is this soft anyway, and at opening the map asked for 6 of them (0.7 to 1.3 MB, next to 83 KB of map)
+      // where it now asks for 2. On real phones "Map pictures" went from 0.5 s to 1-2 s the day the relief came
+      // (2026-12-08), and the phone's own map from 1.3 s to 2.8 s (pre-launch check B5, 2026-12-17).
+      sources.dem = { type: "raster-dem", encoding: "terrarium", tileSize: 1024, maxzoom: 14, tiles: [DEM] };
       layers.push({ id: "shade", type: "hillshade", source: "dem", paint: { "hillshade-shadow-color": "#4f4636", "hillshade-highlight-color": "#ffffff", "hillshade-accent-color": "#4f4636",
         "hillshade-exaggeration": ["interpolate", ["linear"], ["zoom"], 7, topo ? 0.15 : 0.2, 12, topo ? 0.25 : 0.3], "hillshade-illumination-direction": 315, "hillshade-illumination-anchor": "map" } });
       layers.push(
