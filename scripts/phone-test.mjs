@@ -1474,6 +1474,25 @@ async function sportRun(sport, dev) {
         if (!got.sc || got.cap !== 3) throw new Error(`saved bike: sidecar ${got.sc}, grade ${got.cap} (want a sidecar, grade 3)`);
         if (!/Sidecar/.test(got.card)) throw new Error(`the bike button doesn't say Sidecar: ${got.card}`);
         if (got.n.length !== 1 || got.n[0][0] !== "Mapped as a path or trail: Test path" || got.n[0][1] !== 2 || got.n[0][2] !== 6 || !got.n[0][3]) throw new Error(`paths along a sidecar's route: ${JSON.stringify(got.n)} (want one run from 2 to 6, gone around)`);
+        // Code review 2026-12-17 (after PR 1389): a switch made while a route was planned was lost, one synced from another
+        // device re-planned the route mid-ride, an open road card kept the old bike's lines, and a Day ride starting on a
+        // path found no loop and said nothing.
+        const more = await page.evaluate(() => {
+          const A = window.tfMoto.trip.scAction, R = (o) => ({ sc: false, file: false, ...o });
+          const D = window.tfMotoDay && window.tfMotoDay.startHits, S = [49.7, -123];
+          return { busy: A({ route: R(), busy: true, sc: true, planN: 2, riding: false }), plan: A({ route: R(), busy: false, sc: true, planN: 2, riding: false }),
+            ride: A({ route: R(), busy: false, sc: true, planN: 2, riding: true }), file: A({ route: R({ file: true }), busy: false, sc: true, planN: 0, riding: false }),
+            same: A({ route: R({ sc: true }), busy: false, sc: true, planN: 2, riding: false }),
+            start: D ? D([{ type: "narrow", p: [49.701, -123], n: 1 }, { type: "narrow", p: [49.71, -123], n: 2 }, { type: "narrow", p: [49.71, -123], near: [[49.72, -123], [49.7005, -123]], n: 3 }, { type: "area", p: [49.71, -123], n: 4 }], S).map((i) => i.type + i.n).join(",") : "no Day ride" };
+        });
+        if (more.busy !== "" || more.plan !== "plan" || more.ride !== "check" || more.file !== "check" || more.same !== "") throw new Error(`sidecar switch on an open route: ${JSON.stringify(more)} (want "" while planning (the end of the planning checks again), plan, check only while riding, check a file, nothing when unchanged)`);
+        if (more.start !== "narrow1,narrow3,area4") throw new Error(`Day ride, what stops a loop at its start: ${more.start} (want the path at the start, the long trail passing the start, and the closure 1.1 km off; not the path 1.1 km off)`);
+        await page.evaluate(() => window.tfMoto.trip.openSpot(49.76, -123.05));
+        await page.waitForFunction(() => { const d = document.getElementById("mtSpot"); return d && !d.hidden && !/Looking up|Checking where/.test(d.textContent); }, null, { timeout: 8000 }).catch(() => {});
+        await page.waitForTimeout(500);   // the card settled: nothing else draws it again before the switch
+        const card = await page.evaluate(() => { const d = document.getElementById("mtSpot"); if (d.firstElementChild) d.firstElementChild.dataset.oldCard = "1"; document.getElementById("mtBike").click(); const e = document.querySelector("#mtBikeDlg [data-edit]"); if (e) e.click();
+          document.querySelector("#mtBikeDlg #mtSide [data-sc='0']").click(); document.querySelector("#mtBikeDlg [data-save]").click(); return !d.querySelector("[data-old-card]") || d.hidden; });
+        if (!card) throw new Error("the open road card wasn't drawn again after the sidecar was turned off");
       } finally {
         await page.evaluate(([b, id]) => { const d = document.getElementById("mtBikeDlg"); if (d && d.open) d.close();
           for (const [k, v] of [["tf:motoBikes", b], ["tf:motoBike", id]]) { if (v == null) localStorage.removeItem(k); else localStorage.setItem(k, v); }
