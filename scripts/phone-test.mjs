@@ -5161,6 +5161,21 @@ async function testSwitchTimed() {
   results.push({ sport: "app", step: "Sport switches are timed on real devices", ok: !problems.length, note: problems.join(" · "), shot: "" });
   console.log(`${problems.length ? "✗" : "✓"} App builds: sport switches are timed on real devices${problems.length ? "\n    " + problems.join("\n    ") : ""}`);
 }
+// The flat map's shaded relief must stay light to download (pre-launch check B5, 2026-12-17: on alex's own phone the
+// map pictures went from 0.5 s to 1-2 s and the phone's map from 1.3 s to 2.8 s after the relief came, because the
+// map asked for 6 height pictures of about 150 KB each at opening). The style is built here as the page builds it:
+// its height source must ask for pictures one step coarser than they are made, so an opening asks for 2.
+async function testReliefLight() {
+  const src = await readFile(join(root, "map-style.js"), "utf8");
+  // (the test runs on the trimmed copy of the site too: no spaces to rely on)
+  const m = src.match(/sources\.dem\s*=\s*\{[^}]*tileSize:\s*(\d+)/);
+  const size = m ? +m[1] : 0;
+  const problems = [];
+  if (!m) problems.push("the flat map's height source was not found in map-style.js (update this check with it)");
+  else if (size < 1024) problems.push(`the flat map's relief asks for height pictures at ${size} px: measured on the live site, 6 pictures (0.7 to 1.3 MB) at opening, where 1024 asks for 2`);
+  results.push({ sport: "app", step: "The flat map's relief is light to download", ok: !problems.length, note: problems.join(" · "), shot: "" });
+  console.log(`${problems.length ? "✗" : "✓"} App builds: the flat map's relief is light to download${problems.length ? "\n    " + problems.join("\n    ") : ""}`);
+}
 // The first visit (alex 2026-12-12, simpler first minutes: "measure how long new users take to get their first
 // answer"). The sharing question comes after the first visit, so its steps stay on the phone (tf:useFirst) and nothing
 // is sent; Share sends them with the first answer, Don't share deletes them. usage.js runs with a stand-in page.
@@ -8248,6 +8263,7 @@ await androidFullCheck().catch((e) => results.push({ sport: "app", step: `Androi
 await firstVisitCheck().catch((e) => results.push({ sport: "app", step: "First visit kept until Share", ok: false, note: String(e.message || e).slice(0, 200), shot: "" }));
 await testPhonesCheck().catch((e) => results.push({ sport: "app", step: "Test phones send no usage", ok: false, note: String(e.message || e).slice(0, 200), shot: "" }));
 await testSwitchTimed().catch((e) => results.push({ sport: "app", step: "Sport switches are timed on real devices", ok: false, note: String(e.message || e).slice(0, 200), shot: "" }));
+await testReliefLight().catch((e) => results.push({ sport: "app", step: "The flat map's relief is light to download", ok: false, note: String(e.message || e).slice(0, 200), shot: "" }));
 await lateCrashCheck().catch((e) => results.push({ sport: "app", step: "A crash reopened late is still reported", ok: false, note: String(e.message || e).slice(0, 200), shot: "" }));
 await gpsGapCheck().catch((e) => results.push({ sport: "app", step: "A GPS gap on a ski tour is explained under the map", ok: false, note: String(e.message || e).slice(0, 200), shot: "" }));
 await folderMapToggleCheck().catch((e) => results.push({ sport: "app", step: "A second tap on Show them on the map hides the trails", ok: false, note: String(e.message || e).slice(0, 200), shot: "" }));
