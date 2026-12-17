@@ -9280,6 +9280,12 @@ async function huntFishHunt3Check() {
     await todayOpen("#huntPane");
     const r = await page.evaluate(() => [...document.querySelectorAll("#huntPane .tdy .tdy-kv > span:first-child")].map((e) => e.textContent.trim()));
     if (r.includes("Moon")) throw new Error("Hunting today still shows a Moon row (Light and moon, just below, gives it)");
+    // T10 (alex 2026-12-17, "Yes, both"): wind for where you are lives in the Today line and Conditions, not a third time.
+    const w = await page.evaluate(() => [...document.querySelectorAll("#huntPane .tdy-here .tdy-kv > span:first-child")].map((e) => e.textContent.trim()));
+    if (w.includes("Wind")) throw new Error("Hunting today still shows a Wind row for where you are (the Today line and Conditions give it)");
+    // T9: My hunts and the Fishing log are in the top bar on a computer and in Saved on a phone, never in Plan and tools too.
+    const log = await page.evaluate(() => document.querySelectorAll('#huntPane [data-act="log"], #fishPane [data-act="log"]').length);
+    if (log) throw new Error("Plan and tools still has a My hunts or Fishing log button (the top bar has it)");
   });
   // T1: Prince Albert National Park led with its rule, then said it again in a chip and the open Rules row.
   const NP = "No hunting in national parks";
@@ -9346,6 +9352,7 @@ async function huntFishHunt3Check() {
       const r = [...pane.querySelectorAll("details.fs-sec > summary > span")].filter((e) => { if (!e.getClientRects().length || !e.textContent.trim()) return false; const b = e.getBoundingClientRect(), rg = document.createRange(); rg.selectNodeContents(e); const c = rg.getBoundingClientRect(); return c.left < b.left - 1 || c.right > b.right + 1; }).map((e) => e.textContent.trim().slice(0, 60));
       pane.style.width = w; return r; });
     if (cut.length) throw new Error(`a fold's summary is cut off: ${cut.join(" | ")}`);
+    if (await page.evaluate(() => document.querySelectorAll('#fishPane [data-act="log"]').length)) throw new Error("Plan and tools still has a Fishing log button (T9: the top bar and Saved have it)");
   });
   await p.ctx.close();
   // T6: a day with no moonset at Whistler (Jan 13, 2027) read "sets none" ("coucher none" in French).

@@ -288,7 +288,6 @@ html body #fishPane #fsToday #fsNow:not([hidden])::before { content: none; }
     </div>
     <div class="fs-actions sp-plan" role="toolbar" aria-label="Fishing tools">
       <button type="button" class="fs-act" data-act="catch">${svg(IC.fish)}Save a catch</button>
-      <button type="button" class="fs-act" data-act="log">${svg(IC.log)}Fishing log</button>
       <button type="button" class="fs-act tf-phone" data-act="bait">${svg(IC.bug)}Hatches</button>
     </div>
     ${window.tfPartsHtml ? window.tfPartsHtml() : ""}${window.tfPhotosRow ? window.tfPhotosRow() : ""}

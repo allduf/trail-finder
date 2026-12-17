@@ -320,7 +320,8 @@
       brief: (s) => [["Wind", scent(s).replace(/^Wind /, "")]],
       // No moon either: Light and moon, just below in the same Today part, gives it (and the two disagreed: tonight's moon
       // here, 62%, and now's there, 58%; bug hunt T4, 2026-12-17).
-      here: (s) => (s ? kv("Wind", scent(s).replace(/^Wind /, "")) + kv("High and low", `${deg(s.hi)} / ${deg(s.lo)}`) + kv("Rain or snow today", mm(s.wet)) : ""),
+      // No Wind row for where you are: the Today line and Conditions just below give it (alex 2026-12-17, bug hunt T10).
+      here: (s) => (s ? kv("High and low", `${deg(s.hi)} / ${deg(s.lo)}`) + kv("Rain or snow today", mm(s.wet)) : ""),
       // The Hunt page's Conditions card explains the weather models right below: the card keeps only where they disagree (T3).
       wxNote: "splits",
       why: (x, s) => x.why0 || [scent(s), s && s.wet >= 1 ? `${mm(s.wet)} of rain or snow` : ""],

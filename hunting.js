@@ -473,7 +473,6 @@ body.sport-hunt .leaflet-container .leaflet-control-attribution:not(.open) { max
       <button type="button" class="hn-act" data-act="truck">${svg(IC.truck)}Truck</button>
     </div>
     <div class="hn-actions sp-plan" role="toolbar" aria-label="Hunting tools">
-      <button type="button" class="hn-act" data-act="log">${svg(IC.log)}My hunts</button>
       <button type="button" class="hn-act tf-phone" data-act="measure">${svg(IC.ruler)}Measure</button>
       <button type="button" class="hn-act tf-phone" data-act="compass">${svg(IC.compass)}Compass</button>
     </div>
