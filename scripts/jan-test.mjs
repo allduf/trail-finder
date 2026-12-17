@@ -119,6 +119,39 @@ ok(parsePost({ ...JSON.parse(F("niseko-115.json"))[0], title: { rendered: "Seaso
   ok(threw, "an empty file is refused (the saved copy stays)");
 }
 
+// Offline in native 3D: a Japan area over sharpened-only squares saves the sharpened Winter photos at any detail (Japan
+// report N6, 2026-12-16: most Japan squares were grey with no signal below full detail); a copy already made never changes
+// (the phone would delete it, with no signal too: Fable review), and with no list nothing is sent.
+{
+  const list = JSON.parse(readFileSync(new URL("../data/sharp-r2.json", import.meta.url), "utf8"));
+  const mk = (fetchOk) => {
+    const store = {}, ls = { getItem: (k) => (k in store ? store[k] : null), setItem: (k, v) => { store[k] = String(v); } };
+    const w = { Capacitor: { isNativePlatform: () => true, isPluginAvailable: () => true, registerPlugin: () => ({ offline: () => Promise.resolve({}), addListener: () => {} }) }, addEventListener: () => {} };
+    const f = () => (fetchOk ? Promise.resolve({ ok: true, json: () => Promise.resolve(list) }) : Promise.reject(new Error("no signal")));
+    try { new Function("window", "document", "setTimeout", "clearTimeout", "navigator", "fetch", "localStorage", readFileSync(new URL("../native-offline.js", import.meta.url), "utf8"))(w, {}, () => 0, () => {}, { onLine: true }, f, ls); } catch {}
+    return { O: w.tfOfflineSharp, store };
+  };
+  const { O } = mk(true), set = new Set(list.map(([x, y]) => x + "/" + y));
+  ok(O && O.onR2(set, [36.68, 137.80, 36.72, 137.86]), "Hakuba area saves the sharpened photos");
+  ok(O && O.onR2(set, [42.82, 140.62, 42.88, 140.72]), "Niseko area saves the sharpened photos");
+  ok(O && !O.onR2(set, [41.0, 144.5, 41.05, 144.6]), "an area with no sharpened square doesn't");
+  ok(O && !O.onR2(set, [35.5, 136.5, 38.5, 140.5]), "an area over more than 40 sharpened squares doesn't (keeps copies small)");
+  ok(O && !O.onR2(set, [50.0, -123.2, 50.1, -123.0]), "Canada keeps its rule");
+  const ski = () => true, hakuba = { id: "h", at: 1, box: [36.68, 137.80, 36.72, 137.86] };
+  if (O) {
+    const k1 = await O.choices([hakuba], ski);
+    ok(k1 && k1.a.h.v === false, "a copy saved before this keeps sharp off (never deleted and made again)");
+    const late = { id: "n", at: Date.now() + 1000, box: [42.82, 140.62, 42.88, 140.72] };
+    const k2 = await O.choices([hakuba, late], ski);
+    ok(k2 && k2.a.n.v === true && k2.a.h.v === false, "an area saved after it gets the sharpened photos");
+    const off = mk(false).O, k3 = off && (await off.choices([hakuba], ski)), k4 = off && (await off.choices([hakuba, { ...late }], ski));
+    ok(k3 && k4 === null, "no list: nothing sent for a new area");
+  }
+}
+
+// Native 3D snow stations show their depth (Japan report N5, 2026-12-16: the name only).
+ok(/if \(circ && o\.label && String\(o\.label\) !== name\) name = `\$\{name\} · \$\{String\(o\.label\)\}`/.test(readFileSync(new URL("../native-pins.js", import.meta.url), "utf8")), "native 3D snow station name carries its depth");
+
 // Camper stops mapped twice (point + building) show once; an id isn't a name (Japan report E9, E10, 2026-12-16).
 {
   const { campDedupe, idLikeName } = await import("./build-japan.mjs");
