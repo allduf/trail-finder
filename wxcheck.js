@@ -505,6 +505,9 @@
     const c = w && w.check;
     if (!c) return "";
     const cls = opts.cls || "wx-check";
+    // noMethod: another card on the same page already explains the models: only where they disagree (bug hunt T3).
+    // Still says so when this weather wasn't checked against the other models: the other card can't say it for this one.
+    if (opts.noMethod && !c.pending && ((c.blend && c.blend.length) || (c.models && c.models.length))) return c.splits ? splitList(c, cls) : "";
     if (c.blend && c.blend.length) {
       const k = c.blendKinds || { water: true, temp: true };
       const parts = [k.water && "Rain and snow (as water)", k.temp && "temperature", k.wind && "wind"].filter(Boolean);
@@ -520,7 +523,24 @@
     let h = `<p class="${cls}"><span>Middle value of ${c.models.length} weather models checked against each other:</span> <span>${c.models.map(esc).join(", ")}</span><span>. Still an estimate.</span></p>`;
     return h + splitList(c, cls);
   }
-  window.tfWx = { MODELS, getChecked, blendOne, noteHtml, median, blendAt, withModels };
+  // Hide a Today card's model notes that read word for word like a weather note the sport's own card already shows in the
+  // same pane (Adventure moto's Dirt today, bug hunt T3 2026-12-17). Text match only: a note for another point stays.
+  function dropRepeats(pane) {
+    if (!pane) return;
+    const t = (e) => e.textContent.replace(/\s+/g, " ").trim().toLowerCase();
+    const seen = new Set();
+    pane.querySelectorAll(".mt-note, .mt-note li").forEach((e) => { if (!e.closest(".tdy")) seen.add(t(e)); });
+    pane.querySelectorAll(".tdy-notes > .tdy-note").forEach((e) => {
+      if (e.tagName !== "UL") { e.hidden = seen.has(t(e)); return; }
+      // A list of models that disagree: drop the lines already shown; any line left gets its own short heading.
+      let left = 0;
+      e.querySelectorAll("li").forEach((li) => { li.hidden = seen.has(t(li)); if (!li.hidden) left++; });
+      e.hidden = !left;
+      const h = e.previousElementSibling;
+      if (left && h && h.hidden && h.classList.contains("wx-split")) { h.hidden = false; h.textContent = "The models also disagree on these:"; }
+    });
+  }
+  window.tfWx = { MODELS, getChecked, blendOne, noteHtml, median, blendAt, withModels, dropRepeats };
   const st = document.createElement("style");
   st.textContent = ".wx-check{font-size:12px;color:#5d6670;margin:6px 0 0;line-height:1.35}ul.wx-check{padding-left:18px;margin:2px 0 0}.wx-split{color:#8a5a00}";
   (document.head || document.documentElement).appendChild(st);

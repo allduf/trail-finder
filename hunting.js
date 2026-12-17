@@ -119,8 +119,8 @@
   const stopSrc = (x) => (x.p === "ab" ? "Alberta's open data (parks, reserves, Metis settlements, towns, military land)"
     : !x.p || x.p === "bc" ? (["reserve", "national"].includes(x.k) ? "Canada Lands Survey, via DataBC" : "DataBC (BC's parks, protected areas and town boundaries)")
     : x.k === "reserve" ? "Canada Lands Survey" : ["national", "mbs", "nwa"].includes(x.k) ? "the Canadian Protected and Conserved Areas Database or the province's data" : "the province's open data");
-  const stopHtml = ({ rank, x, k, link, src, upd }) => `<div class="hn-stop" role="note" data-rank="${rank}" style="--c:${k.color}"><b>${STOP_HEAD[rank]}</b><span>${esc(k.label)}</span>${x.n && x.n !== k.label ? `<span>${esc(x.n)}</span>` : ""}
-    <p>${esc(ruleOf(x, k))}</p><small><span>Source:</span> <span>${esc(src || stopSrc(x))}</span>${upd ? ` · <span>${esc(upd)}</span>` : ""}</small><small>The outline may be off by a few metres; the regulations and signs on site decide.</small>${link ? `<p>${link.trim()}</p>` : ""}</div>`;
+  const stopHtml = ({ rank, x, k, link, src, upd, extra }) => `<div class="hn-stop" role="note" data-rank="${rank}" style="--c:${k.color}"><b>${STOP_HEAD[rank]}</b><span>${esc(k.label)}</span>${x.n && x.n !== k.label ? `<span>${esc(x.n)}</span>` : ""}
+    ${extra ? `<p>${extra}</p>` : ""}<p>${esc(ruleOf(x, k))}</p><small><span>Source:</span> <span>${esc(src || stopSrc(x))}</span>${upd ? ` · <span>${esc(upd)}</span>` : ""}</small><small>The outline may be off by a few metres; the regulations and signs on site decide.</small>${link ? `<p>${link.trim()}</p>` : ""}</div>`;
   const BC_REGION_PDF = {
     "1": "region-1-vancouver-island", "2": "region-2-lower-mainland", "3": "region-3-thompson", "4": "region-4-kootenay", "5": "region-5-cariboo",
     "6": "region-6-skeena", "7A": "region-7a-omineca", "7B": "region-7b-peace", "8": "region-8-okanagan",
@@ -473,7 +473,6 @@ body.sport-hunt .leaflet-container .leaflet-control-attribution:not(.open) { max
       <button type="button" class="hn-act" data-act="truck">${svg(IC.truck)}Truck</button>
     </div>
     <div class="hn-actions sp-plan" role="toolbar" aria-label="Hunting tools">
-      <button type="button" class="hn-act" data-act="log">${svg(IC.log)}My hunts</button>
       <button type="button" class="hn-act tf-phone" data-act="measure">${svg(IC.ruler)}Measure</button>
       <button type="button" class="hn-act tf-phone" data-act="compass">${svg(IC.compass)}Compass</button>
     </div>
@@ -566,7 +565,16 @@ body.sport-hunt .leaflet-container .leaflet-control-attribution:not(.open) { max
   const pvsIn = (s, w, n, e) => Object.keys(PV).filter((k) => boxHits(PV[k].box, s, w, n, e)).sort((a, b) => pvArea(a) - pvArea(b));
   // At one point: the territories' rough boxes reach far south of 60° N (Nunavut's covers Alberta and BC north of 51.6° N
   // for its Hudson Bay islands), so Jasper read "Nunavut: no hunting zone here" with Nunavut's regulations (M14).
-  const pvsAt = (lat, lon) => pvsIn(lat, lon, lat, lon).filter((k) => (k !== "nt" && k !== "nu") || lat >= 60 || (k === "nu" && lon > -95.5 && lon < -76 && !inAlberta(lat, lon) && !inBC(lat, lon)));
+  // North of 60: Nunavut or the Northwest Territories, along a rough line of the border in the Nunavut Act (102° W to 64°14' N,
+  // then north-west by 64°50' N 109°20' W and 65°30' N 110°40' W to the coast, 110° W on the islands). It only picks which
+  // territory's rules link shows: both boxes overlap, so a spot near Yellowknife listed Nunavut's too (bug hunt T2, 2026-12-17).
+  const inNunavut = (lat, lon) => {
+    const line = (a, b) => a[1] + ((lat - a[0]) / (b[0] - a[0])) * (b[1] - a[1]);
+    const w = lat < 64.233 ? -102 : lat < 64.833 ? line([64.233, -102], [64.833, -109.333]) : lat < 65.5 ? line([64.833, -109.333], [65.5, -110.667])
+      : lat < 68 ? line([65.5, -110.667], [68, -120.68]) : lat < 70 ? -120.68 : -110;
+    return lon > w;
+  };
+  const pvsAt = (lat, lon) => pvsIn(lat, lon, lat, lon).filter((k) => (k !== "nt" && k !== "nu") || (lat >= 60 ? (k === "nu") === inNunavut(lat, lon) : k === "nu" && lon > -95.5 && lon < -76 && !inAlberta(lat, lon) && !inBC(lat, lon)));
   // Loads the files of these provinces (once each); true when something new came in.
   async function loadPv(list) {
     const fresh = list.filter((k) => !pvGot[k]);
@@ -1092,7 +1100,7 @@ body.sport-hunt .leaflet-container .leaflet-control-attribution:not(.open) { max
       <dl class="hn-sun">
         <dt>Legal light (estimate)</dt><dd>${legal}</dd>
         <dt>Sunrise · sunset</dt><dd>${hm(s.rise)} · ${hm(s.set)}</dd>
-        <dt>Moon</dt><dd>${p[2]} ${p[1]}, ${Math.round(ph.fraction * 100)}% <small>· rises ${hm(s.moonRise)}, sets ${hm(s.moonSet)}</small></dd>
+        <dt>Moon</dt><dd>${p[2]} ${p[1]}, ${Math.round(ph.fraction * 100)}% <small>· ${s.moonRise ? `rises ${hm(s.moonRise)}` : "no moonrise today"}, ${s.moonSet ? `sets ${hm(s.moonSet)}` : "no moonset today"}</small></dd>
         <dt>Feeding times</dt><dd>${major || "none"}${minor ? ` <small>· minor ${minor}</small>` : ""}</dd>
       </dl>
       <details><summary>What these times mean</summary><p class="hn-note">Legal light is half an hour before sunrise to half an hour after sunset, the usual hunting hours in most provinces (some hunts and provinces differ: the regulations decide). Feeding times are solunar: the moon overhead or underfoot (major) and moonrise or moonset (minor), a traditional guide. ${wx && wx.timezone_abbreviation ? `Local time at the spot (${esc(wx.timezone_abbreviation)}).` : "Times on this device's clock."}</p></details>
@@ -1585,7 +1593,7 @@ body.sport-hunt .leaflet-container .leaflet-control-attribution:not(.open) { max
       <ul class="hn-list">${list}</ul>${note}</details>`;
   }
   const seasonFoot = (u, link, sf) => u.p === "sk" && sf ? `Typed in from the <a href="${esc(link)}" target="_blank" rel="noopener">${esc(sf.src)}</a>, for Saskatchewan residents (Canadian residents and non-residents have other seasons, some only with an outfitter). In provincial parks and recreation sites, only the ones the guide lists have seasons, and September seasons start there on Sept 10 or later. Licences, seals and the exact rules are in the guide: always check it before you hunt.`
-    : sf ? `${u.p === "nl" ? "Read by the app from" : "Typed in from"} the <a href="${esc(link)}" target="_blank" rel="noopener">${esc(sf.src)}</a>. ${u.p === "yt" ? " Bag limits are for the whole Yukon, not per subzone. † part of the subzone only." : ""} Licences, tags and the exact rules are in the summary: always check it before you hunt.`
+    : sf ? `${u.p === "nl" ? "Read by the app from" : "Typed in from"} the <a href="${esc(link)}" target="_blank" rel="noopener">${esc(sf.src)}</a>. ${u.p === "yt" ? "Bag limits are for the whole Yukon, not per subzone. † part of the subzone only." : ""} Licences, tags and the exact rules are in the summary: always check it before you hunt.`
     : u.p === "ab" ? `Read by the app from the Alberta Guide to Hunting Regulations. “Special licence (draw)” seasons need a drawn licence. † has a footnote: always check <a href="${link}" target="_blank" rel="noopener">the guide</a> before you hunt.`
     : u.p === "bc" ? `General open seasons, read by the app from the BC Hunting and Trapping Regulations Synopsis (limited entry hunts are listed below). † has footnotes or applies to part of the unit only: always check <a href="${link}" target="_blank" rel="noopener">the region's synopsis</a> before you hunt.`
     : u.p === "qc" ? `Read by the app from the hunting periods on <a href="${link}" target="_blank" rel="noopener">Québec.ca</a> (this year's dates). † applies to part of the zone only or has an exception, and ZEC seasons can differ: always check the official periods and your zone's map before you hunt.`
@@ -1726,7 +1734,7 @@ body.sport-hunt .leaflet-container .leaflet-control-attribution:not(.open) { max
       const upd = updLine(u.p === "ab" || u.p === "bc" || u.p === "qc" || u.p === "on" || u.p === "mb" ? `seasons-${u.p}` : sx[u.p] ? `seasons-${u.p}` : "", "List");
       if (rows && rows.length) { known = true; if (!rows.every((r) => datesPast(r[3]))) live = true; }
       if (u.p === "ab" || u.p === "bc") folds.push(seasonsHtml(`${u.p === "ab" ? "WMU" : "MU"} ${u.id}`, rows, seasonFoot(u, u.p === "ab" ? AB_REGS : regionPdf(u)), shut, upd), drawsHtml(u, draws, l), harvestHtml(u, harvest));
-      else if (u.p === "qc" || u.p === "on") folds.push(seasonsHtml(zoneName(u), rows, seasonFoot(u, u.p === "qc" ? (sqc && sqc.url) || QC_REGS : PV.on.regs), shut, upd));
+      else if (u.p === "qc" || u.p === "on") folds.push(seasonsHtml(u.p === "on" ? `WMU ${u.id}` : `zone ${u.n}`, rows, seasonFoot(u, u.p === "qc" ? (sqc && sqc.url) || QC_REGS : PV.on.regs), shut, upd));
       else if (u.p === "mb") folds.push(rows ? seasonsHtml(zoneName(u), rows, mbFoot(smb), shut, upd) : "", mbHtml(u, smb));
       else if (sx[u.p]) folds.push(seasonsHtml(zoneName(u), rows, seasonFoot(u, sx[u.p].url, sx[u.p]), shut, upd));
       const pv = PV[u.p];
@@ -1739,6 +1747,7 @@ body.sport-hunt .leaflet-container .leaflet-control-attribution:not(.open) { max
     for (const k of pvHere) if (!PV[k].zones && !z.length) rules.push(`<li style="border-color:${C.zone}"><b>${esc(PV[k].name)}</b>No hunting zone outlines on the map here: seasons, licences and areas are in the <a href="${PV[k].regs}" target="_blank" rel="noopener">${esc(PV[k].regsName)}</a>.</li>`);
     for (const x of l) rules.push(`<li style="border-color:${C.leh}"><b>Limited entry zone: ${esc(x.s)}</b>${esc(x.l || x.id)}${x.mu ? ` (MU ${esc(x.mu)})` : ""}. <span>Some hunts for this species here need an LEH draw (the shaded hunts in Limited entry); its general open seasons, if any, are in Seasons.</span></li>`);
     if (l.length) warn.push(`<span class="hn-chip" style="--c:${C.leh}">LEH zone: ${esc([...new Set(l.map((x) => x.s))].join(", "))}</span>`);
+    const areaRules = [], areaChips = [];
     let stop = null;   // the place that leads the card: no hunting, ask first, or no shooting (alex 2026-11-30)
     for (const x of a) {
       const k = AREA_KINDS[x.k]; if (!k) continue;
@@ -1753,14 +1762,19 @@ body.sport-hunt .leaflet-container .leaflet-control-attribution:not(.open) { max
         : x.k === "closed" || (x.k === "refuge" && x.d) ? esc(x.d || "") : x.k === "zec" && x.t ? `Rights: ${esc(/chasse et pêche/i.test(x.t) ? "hunting and fishing" : /^chasse/i.test(x.t) ? "hunting" : x.t)}.` : "";
       // Under a lead of rank 4 or more, no line saying hunting is usually allowed on the land around it: Peter Lougheed
       // Provincial Park led with "Hunting closed or limited here" and still listed the Green Area's "usually allowed".
-      if (!(shut && (k.color === C.open || x.k === "green" || x.k === "provforest"))) rules.push(`<li style="border-color:${k.color}"><b>${esc(k.label)}: ${esc(x.n || "")}</b>${extra ? extra + " " : ""}${esc(ruleOf(x, k))}${link}</li>`);
+      if (!(shut && (k.color === C.open || x.k === "green" || x.k === "provforest"))) areaRules.push([x, `<li style="border-color:${k.color}"><b>${esc(k.label)}: ${esc(x.n || "")}</b>${extra ? `<span>${extra}</span> ` : ""}<span>${esc(ruleOf(x, k))}</span>${link}</li>`]);
       const rank = areaRank(x);
-      if (rank && (!stop || rank > stop.rank)) stop = { rank, x, k, link, upd: updLine(x.p && x.p !== "ab" ? `areas-${x.p}` : "areas", "Outlines") };
+      // extra (a Manitoba closure's or a refuge's own description) goes with the lead: its Rules row, which said it, is left out.
+      if (rank && (!stop || rank > stop.rank)) stop = { rank, x, k, link, extra, upd: updLine(x.p && x.p !== "ab" ? `areas-${x.p}` : "areas", "Outlines") };
       if (x.k === "green" || x.k === "provforest") continue;
       const say = k.no ? `${x.k === "reserve" || x.k === "metis" ? "Ask first" : "No hunting"}: ${k.label}` : x.k === "town" ? `No shooting: ${x.n || "town"}` : x.k === "mvpr" ? "No motor vehicles"
         : x.k === "zec" ? `ZEC ${x.n.replace(/^Zec\s+/i, "")}: register` : x.k === "outfit" ? "Outfitter only" : k.label;
-      warn.push(`<span class="hn-chip" style="--c:${k.color}">${esc(say)}</span>`);
+      areaChips.push([x, `<span class="hn-chip" style="--c:${k.color}">${esc(say)}</span>`]);
     }
+    // The place that leads the card says its name, rule and source once: its chip and its Rules row said it again
+    // (Prince Albert National Park: lead, "No hunting: National park" chip and the open Rules row; bug hunt T1, 2026-12-17).
+    for (const [x, h] of areaRules) if (!stop || x !== stop.x) rules.push(h);
+    for (const [x, h] of areaChips) if (!stop || x !== stop.x) warn.push(h);
     for (const n of [...open]) { const m = / \((draw|permit|tag)\)$/.exec(n); if (m && open.has(n.slice(0, -m[0].length))) open.delete(n); }   // one unit general, the next by draw, permit or tag: the general one
     spotOpen = known ? [...open] : null;
     spotLive = live;
@@ -1771,7 +1785,7 @@ body.sport-hunt .leaflet-container .leaflet-control-attribution:not(.open) { max
       <div class="hn-chips">${known && !(stop && stop.rank > 2) ? `<span class="hn-chip hn-season" style="--c:${open.size ? "#2f9e44" : "var(--line)"}">${open.size ? `In season today: ${esc([...open].slice(0, 3).join(", "))}${open.size > 3 ? ` +${open.size - 3} more` : ""}` : (live ? "No general season today" : "Next season's dates aren't out yet")}</span>` : ""}<span id="hnLand"></span>${warn.join("")}</div>
       <p class="hn-lot" id="hnLot" hidden></p>
       ${folds.join("")}
-      <details${z.length ? "" : " open"}><summary>Rules here</summary><ul class="hn-list">${rules.join("") || "<li>No hunting zone found here: check the province's or territory's regulations.</li>"}</ul></details>
+      ${rules.length || !stop ? `<details${z.length ? "" : " open"}><summary>Rules here</summary><ul class="hn-list">${rules.join("") || "<li>No hunting zone found here: check the province's or territory's regulations.</li>"}</ul></details>` : ""}
       <details id="hnLiveBox" hidden><summary>Land and forest</summary><div id="hnLive"></div></details>
       <div class="hn-row" id="hnGlass" data-at="${lat},${lon}">${glassRow(`${lat},${lon}`)}</div>
       <p class="hn-note" id="hnGlassNote"${glass && glass.at === `${lat},${lon}` ? "" : " hidden"}>${GLASS_NOTE}</p>
@@ -1914,7 +1928,7 @@ body.sport-hunt .leaflet-container .leaflet-control-attribution:not(.open) { max
     if (!land) { out.unshift(`<li style="border-color:#868e96"><b>Land: owner not known here</b>Alberta's land map didn't answer (no signal, or their map server is down): try again later.</li>`); liveOut(seq, out, g ? null : ["Land owner not known", "#868e96"]); return; }
     if (noLease) out[out.indexOf(leaseLine())] = plainLease;
     out.unshift(`<li style="border-color:${land.c}"><b>Land: ${esc(land.t)}</b>${esc(land.d)}</li>`);
-    liveOut(seq, out, g ? null : [LAND_CHIP[land.k] || (land.k === "unknown" ? "Mostly private: ask" : "Land owner not mapped"), land.c]);
+    liveOut(seq, out, g ? null : [land.chip || LAND_CHIP[land.k] || (land.k === "unknown" ? "Mostly private: ask" : "Land owner not mapped"), land.c]);
   }
 
   // ---------- glassing: what you can see from a spot ----------
