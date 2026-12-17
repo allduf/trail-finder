@@ -4141,6 +4141,63 @@ async function sportRun(sport, dev) {
       });
       if (!/no-snowmobile zone/.test(lead) || !/Test Zone/.test(lead) || !/Notice of Rescission/.test(lead)) throw new Error(`a trail into the zone leads with: "${lead}"`);
     }, 300);
+    // Snowmobile and glacier bug hunt 2026-12-16 (report: feature-review/ski-new-hunt):
+    //  H1: one failed download of the closures hid every closure for the rest of the visit, with nothing saying so;
+    //  H2: a trail tapped right after another, before the files were in, got the first trail's closure on its card;
+    //  Q1: park outlines were the snowmobile trails' magenta (alex chose their own dark purple).
+    await step(p, sport, "Snowmobile closures: a failed download is asked again, and each card gets its own closures", async () => {
+      // H1: the closures file fails once (no signal): the Key and a trail's card say the closures couldn't be checked;
+      // the next move asks again and they come in.
+      let fail = true;
+      const failOnce = (r) => (fail ? r.abort() : r.fallback());
+      await page.route(/\/data\/sled-zones\.json(\?|$)/, failOnce);
+      const h1 = await page.evaluate(async () => {
+        await window.tfSledZones.reload();
+        const key = (window.tfSkiKeyExtra || []).map((f) => { try { return f(); } catch { return ""; } }).join(" ");
+        const tag = document.body.appendChild(Object.assign(document.createElement("div"), { id: "skRcTag" }));
+        window.dispatchEvent(new CustomEvent("tf:ski-select", { detail: { item: { type: "snowmobile", lines: [[[50.09, -123.2], [50.12, -123.05]]] } } }));
+        for (let i = 0; i < 60 && !document.getElementById("szLead"); i++) await new Promise((ok) => setTimeout(ok, 50));
+        const el = document.getElementById("szLead"), lead = el ? el.textContent : "";
+        tag.remove(); if (el) el.remove();
+        return { key, lead, data: !!window.tfSledZones.data() };
+      });
+      if (h1.data || !/couldn(?:'|&#39;)t be downloaded/.test(h1.key) || !/Closures not checked/.test(h1.lead)) { await page.unroute(/\/data\/sled-zones\.json(\?|$)/, failOnce); await page.evaluate(() => window.tfSledZones.reload()); throw new Error(`after a failed download: data kept ${h1.data}, Key "${h1.key.replace(/<[^>]+>/g, " ").slice(0, 160)}", card "${h1.lead}"`); }
+      fail = false;
+      const back = await page.evaluate(async () => {
+        await window.tfSledZones.loadAll();   // (the next move or tap asks the same way)
+        return !!(window.tfSledZones.data() && (window.tfSledZones.data().closed || []).length);
+      });
+      if (!back) throw new Error("the closures weren't asked again after the failed download (the next move)");
+      await page.unroute(/\/data\/sled-zones\.json(\?|$)/, failOnce);
+      // H2: the closures come in slowly; trail A (into the zone) then trail B (far away) are tapped: B's card has no closure.
+      const slow = async (r) => { await new Promise((ok) => setTimeout(ok, 700)); return r.fallback(); };
+      await page.route(/\/data\/sled-(zones|parks)\.json(\?|$)/, slow);
+      const h2 = await page.evaluate(async () => {
+        window.tfSledZones.reload();
+        const tag = document.body.appendChild(Object.assign(document.createElement("div"), { id: "skRcTag" }));
+        const sel = (lines) => window.dispatchEvent(new CustomEvent("tf:ski-select", { detail: { item: { type: "snowmobile", lines } } }));
+        sel([[[50.09, -123.2], [50.12, -123.05]]]);
+        sel([[[49.0, -121.0], [49.01, -121.0]]]);
+        await new Promise((ok) => setTimeout(ok, 2500));
+        const el = document.getElementById("szLead"), lead = el ? el.textContent : "";
+        tag.remove(); if (el) el.remove();
+        return lead;
+      });
+      await page.unroute(/\/data\/sled-(zones|parks)\.json(\?|$)/, slow);
+      if (h2) throw new Error(`a trail far from any closure, tapped right after one inside a zone, leads with: "${h2.replace(/\s+/g, " ").slice(0, 200)}"`);
+      // Q1: parks are never the snowmobile trails' magenta, on the map or on a card's line.
+      const q1 = await page.evaluate(async () => {
+        await window.tfSledZones.loadAll();
+        const park = (window.tfSledZones.colors || {}).park;
+        const tag = document.body.appendChild(Object.assign(document.createElement("div"), { id: "skRcTag" }));
+        window.dispatchEvent(new CustomEvent("tf:ski-select", { detail: { item: { type: "snowmobile", lines: [[[51.95, -119.95], [52.05, -119.95]]] } } }));
+        for (let i = 0; i < 60 && !document.getElementById("szLead"); i++) await new Promise((ok) => setTimeout(ok, 50));
+        const el = document.getElementById("szLead"), cls = el ? el.className : "";
+        tag.remove(); if (el) el.remove();
+        return { park, cls };
+      });
+      if (!q1.park || /^#c2255c$/i.test(q1.park) || !/\bsz-park\b/.test(q1.cls) || /\bclosed\b/.test(q1.cls)) throw new Error(`parks: colour ${q1.park} (the snowmobile trails' is #c2255c), the card's park line "${q1.cls}"`);
+    }, 300);
   }
 
   // Glaciers (glaciers.js, alex 2026-12-14: "is there a source that is publishing the latest crevasse hazard? for skiing

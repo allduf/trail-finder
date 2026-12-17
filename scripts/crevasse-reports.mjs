@@ -24,12 +24,17 @@ const ELSEWHERE = /\b(creeks?|streams?|rivers?|brooks?|roads?|canyons?|cornices?
 const NOT_ONE = /crevass\w*[- ]like|like a (shallow )?crevasse|resembl|crevasse rescue|rescue (practi|skills|course)/i;
 // A sentence that says there were none ("no visible sags", "didn't find any crevasses") is not a report of one: it is
 // never shown as one (an all-clear the app must not give). Those words are taken out before the sentence is looked at.
-const NONE = /\b(no|not? (see|note|find|notice|observe)d?( any)?|didn.t (see|find|notice|note|come across)( any)?|did not (see|find|notice|note|come across)( any)?|without( any)?|nor)\b(\s+(visible|obvious|open|hidden|extensive|significant|major|large|real|apparent|any))*\s+(sags?|sagging|crevass\w*|bergschrunds?|schrunds?|slots?|holes?)(\s+(or|and|nor)\s+(visible\s+|obvious\s+|open\s+)?(sags?|crevass\w*|bergschrunds?|schrunds?|slots?|holes?))*/gi;
+const NONE = /\b(no|minimal|not? (see|note|find|notice|observe)d?( any)?|didn.t (see|find|notice|note|come across)( any)?|did not (see|find|notice|note|come across)( any)?|without( any)?|nor)\b(\s+(visible|obvious|open|hidden|extensive|significant|major|large|real|apparent|any))*\s+(sags?|sagging|crevass\w*|bergschrunds?|schrunds?|slots?|holes?)(\s+(or|and|nor)\s+(visible\s+|obvious\s+|open\s+)?(sags?|crevass\w*|bergschrunds?|schrunds?|slots?|holes?))*/gi;
 // The sentences of a text (a line break ends one too; some older reports have the two characters "\n" for one).
 const sentences = (t) => String(t || "").replace(/\\n/g, "\n").replace(/\r/g, "").split(/(?<=[.!?])\s+|\n+/).map((s) => s.replace(/\s+/g, " ").trim()).filter(Boolean);
 // Whether a sentence reports a crevasse (or a sag, a slot, a snow bridge on a glacier).
 export function mentionsCrevasse(s) {
-  const t = String(s || "").replace(NONE, " ");
+  let t = String(s || "");
+  const none = t.replace(NONE, " ");
+  // Once "none" is taken out, "the crevasse band" left over is only a place's name, not a crevasse seen (2026-12-16 hunt
+  // H3: "Didn't find any crevasses as we wandered around a bit in the lower crevasse band" was shown as a report).
+  // Only when the "none" itself was about crevasses ("No sags yet, but the upper crevasse band is wide open" stays).
+  t = (t.match(NONE) || []).some((x) => /crevass/i.test(x)) ? none.replace(/\bcrevass?e bands?\b/gi, " ") : none;
   if (NOT_ONE.test(t)) return false;
   const strong = STRONG.test(t), weak = new Set((t.match(WEAK) || []).map((w) => w.toLowerCase().replace(/(s|ging)$/, "")));
   if (!strong && !(weak.size >= 2 || (weak.size && ICE.test(t)))) return false;
@@ -93,9 +98,6 @@ export async function buildCrevasses(h, old, now = new Date()) {
       if (!quote) continue;
       const d = trip ? String(h.val(s.date)).slice(0, 10) : String(h.val(s.datetime || s.dateTime || s.date || "")).slice(0, 10);
       if (!/^\d{4}-\d{2}-\d{2}$/.test(d) || d < from) continue;
-      const twin = `${d}|${round(lat)}|${round(lon)}|${quote}`;   // the same report sent twice (two ids)
-      if (seen.has(twin)) continue;
-      seen.add(twin);
       found.set(`min:${id}`, { id: `min:${id}`, src: "min", lat: round(lat), lon: round(lon), date: d, title: h.text(s.title || "").slice(0, 100), quote,
         url: `https://avalanche.ca/mountain-information-network/submissions/${encodeURIComponent(id)}` });
     }
@@ -129,9 +131,23 @@ export async function buildCrevasses(h, old, now = new Date()) {
   // mentions a crevasse drops out) and, after a whole read of Avalanche Canada's, its ones not there any more. The
   // ACMG's stay when its map no longer lists them (it shows only recent ones).
   const keep = (old && Array.isArray(old.reports) ? old.reports : []).filter((r) => r && r.date >= from && !read.has(r.id) && !found.has(r.id) && (!full || r.src === "mcr"));
-  const reports = [...keep, ...found.values()].sort((a, b) => (a.date < b.date ? 1 : a.date > b.date ? -1 : a.id < b.id ? -1 : 1));
+  const reports = dedupe([...keep, ...found.values()].filter((r) => sentences(r.quote).some(mentionsCrevasse)));
   h.log(`  crevasse reports: ${reports.length} (${found.size} read now, ${minOk} Avalanche Canada reads${full ? ", whole window" : cut ? ", cut short at the time limit" : ""}${mcrOk ? ", ACMG read" : ""})`);
   return { from, fullAt: full ? now.toISOString().slice(0, 19) + "Z" : (old && old.fullAt) || "", mcrRead: mcrOk ? mcrRead : (old && old.mcrRead) || [], reports };
+}
+
+// Newest first, each report once: the same words at the same spot sent twice, on two days or under two ids (2026-12-16
+// hunt M1: "Powder Snow Skiing over 2500m" on October 12 and 13 made two pins on one spot), keep the newest. The last
+// file's reports go through mentionsCrevasse again too (above), so a sentence a newer rule leaves out drops at once.
+export function dedupe(list) {
+  const out = [], seen = new Set();
+  for (const r of [...list].sort((a, b) => (a.date < b.date ? 1 : a.date > b.date ? -1 : a.id < b.id ? -1 : 1))) {
+    const twin = `${round(r.lat)}|${round(r.lon)}|${r.quote}`;
+    if (seen.has(twin)) continue;
+    seen.add(twin);
+    out.push(r);
+  }
+  return out;
 }
 
 async function getText(url) {

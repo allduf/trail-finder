@@ -45,8 +45,23 @@ export function enGloss(ja) {
 }
 // gloss: lifts, ski routes and huts only (camper stops, parking and roads keep their own names). made: the English name
 // is our gloss.
+// One stop once: OpenStreetMap often has a stop as a point and as its building or area too, same name and kind (37 pairs
+// in Niseko's square, Japan report E9, 2026-12-16). Within 300 m, the first stays, with the facts of the fuller one.
+export function campDedupe(camp) {
+  const out = [], byName = new Map(), m300 = (a, b) => Math.hypot((a.lat - b.lat) * 111.2, (a.lon - b.lon) * 111.2 * Math.cos((a.lat * Math.PI) / 180)) < 0.3;
+  for (const p of camp) {
+    const key = p.c + "|" + String(p.n || "").replace(/\s+/g, "").toLowerCase();
+    const same = p.n ? (byName.get(key) || []).find((q) => m300(p, q)) : null;
+    if (!same) { out.push(p); byName.set(key, [...(byName.get(key) || []), p]); continue; }
+    if (Object.keys(p.t || {}).length > Object.keys(same.t || {}).length) Object.assign(same, { ...p, lat: same.lat, lon: same.lon });
+  }
+  return out;
+}
+export const idLikeName = (s) => ID_LIKE.test(String(s || "").trim());
+// A mapped English name that is a database id, not a name ("michinoeki230rusutsu", Japan report E10, 2026-12-16): left out.
+const ID_LIKE = /^[a-z]+\d+[a-z\d]*$/;
 function nameOf(t, gloss = false) {
-  const mapped = t["name:en"] || t["name:ja-Latn"] || t["name:ja_rm"] || "", made = !mapped && gloss ? enGloss(t.name) : "";
+  const mapped = [t["name:en"], t["name:ja-Latn"], t["name:ja_rm"]].find((x) => x && !ID_LIKE.test(String(x).trim())) || "", made = !mapped && gloss ? enGloss(t.name) : "";
   const en = mapped || made;
   return { name: en || t.name || t["piste:name"] || t.ref || "", ja: en && t.name && t.name !== en ? t.name : "", made: !!made };
 }
@@ -322,7 +337,9 @@ async function finish() {
 
   // Camper squares.
   const cq = new Map(), cput = (k, key, o) => (cq.get(k) || cq.set(k, { points: [], closed: [] }).get(k))[key].push(o);
-  for (const p of camp) cput(campOf(p.lat, p.lon), "points", p);
+  const campOne = campDedupe(camp);
+  log(`jp/c: ${camp.length - campOne.length} stops mapped twice left out`);
+  for (const p of campOne) cput(campOf(p.lat, p.lon), "points", p);
   for (const c of closed) cput(campOf(c.g[0], c.g[1]), "closed", c);
   const c = write(OUT_C, cq, (k) => { const [a, b] = k.split("_").map(Number); return { box: [a, b, a + CAMP_DEG, b + CAMP_DEG] }; });
   writeFileSync(new URL("index.json", OUT_C), JSON.stringify({ builtAt, tiles: c.index }));
