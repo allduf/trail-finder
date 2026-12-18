@@ -9445,6 +9445,52 @@ async function huntFishHunt3Check() {
     await wait(500);
   });
   await p.ctx.close();
+  // The same at Alice Lake on the computer's 3D map (coordinator, 2026-12-17: rule 7, pins never overlap anywhere):
+  // Fishing draws its pins in a 3D layer of its own ("fs-pts"), which pin-spread.js never reached. The pins check after
+  // this step reads that layer too (tf3dExtPins); the step itself measures it, so it fails without the spreading.
+  const dk = await phone(DESK), dp = dk.page;
+  await dp.route(/open-meteo\.com/, (r) => r.abort());
+  await step(dk, "huntfish", "Fishing 3D map: Alice Lake pins sit side by side", async () => {
+    await dp.addInitScript(() => { try { localStorage.setItem("tf:sport", JSON.stringify("fish")); localStorage.setItem("tf:termsOk", JSON.stringify({ v: 99, at: Date.now() })); } catch {} });
+    await dp.goto(SITE + "index.html", { waitUntil: "domcontentloaded", timeout: 60_000 });
+    await dp.waitForFunction(() => document.body.classList.contains("sport-fish") && window.tfLeaflet && window.tfFish, null, { timeout: 30_000 });
+    await dp.keyboard.press("Escape").catch(() => {});
+    await dp.evaluate(() => window.tfLeaflet.setView([49.7787, -123.1214], 15, { animate: false }));
+    if (!(await dp.evaluate(() => !!document.querySelector(".is3d")))) await dp.locator("#btn3d").first().click({ timeout: 8000 });
+    await dp.waitForFunction(() => window.tf3dGl && window.tf3dGl() && window.tf3dGl().loaded() && !window.tf3dGl().isMoving(), null, { timeout: 60_000 });
+    const read = () => dp.evaluate(() => {
+      const g = window.tf3dGl(), src = g.getSource("fs-pts"), d = src && src.serialize && src.serialize().data, W = g.getContainer().clientWidth, H = g.getContainer().clientHeight;
+      if (window.tf3dUnclutter) window.tf3dUnclutter();
+      const b = ((d && d.features) || []).map((f) => { const s = +f.properties.s || +f.properties.r * 2 + 4, o = f.properties.o || [0, 0], p = g.project(f.geometry.coordinates); return { s, x: p.x + o[0], y: p.y + o[1], n: f.properties.n }; })
+        .filter((q) => q.s >= 20 && q.x > 0 && q.y > 0 && q.x < W && q.y < H);
+      const over = [];
+      for (let i = 0; i < b.length; i++) for (let j = i + 1; j < b.length; j++) {
+        const x = Math.min(b[i].x, b[j].x) + (b[i].s + b[j].s) / 2 - Math.max(b[i].x, b[j].x), y = Math.min(b[i].y, b[j].y) + (b[i].s + b[j].s) / 2 - Math.max(b[i].y, b[j].y);
+        if (x > 0 && y > 0 && x * y > 0.25 * Math.min(b[i].s, b[j].s) ** 2) over.push(`"${b[i].n}" and "${b[j].n}"`);
+      }
+      return { n: b.length, groups: document.querySelectorAll(".tf-grp3d").length, over };
+    });
+    await dp.waitForFunction(() => { const s = window.tf3dGl().getSource("fs-pts"), d = s && s.serialize && s.serialize().data; return d && d.features && d.features.filter((f) => +f.properties.r >= 10).length >= 2; }, null, { timeout: 30_000 })
+      .catch(() => { throw new Error("no Fishing pins at Alice Lake on the 3D map"); });
+    await wait(1500);
+    const r = await read();
+    if (!r.n && !r.groups) throw new Error("no Fishing pins in view at Alice Lake on the 3D map");
+    if (r.over.length) throw new Error(`on the computer's 3D map ${r.over.slice(0, 2).join(", ")} sit on top of each other`);
+    // A pin moved beside another still opens its own card where it is drawn.
+    const t = await dp.evaluate(() => {
+      const g = window.tf3dGl(), d = g.getSource("fs-pts").serialize().data, cr = g.getContainer().getBoundingClientRect();
+      const f = d.features.filter((x) => x.properties.o && (x.properties.o[0] || x.properties.o[1]) && x.properties.n).sort((a, b) => Math.abs(b.properties.o[0]) - Math.abs(a.properties.o[0]))[0];
+      if (!f) return null;
+      const p = g.project(f.geometry.coordinates);
+      return { x: cr.left + p.x + f.properties.o[0], y: cr.top + p.y + f.properties.o[1], n: f.properties.n.split(" · ")[0] };
+    });
+    if (t) {
+      await dp.mouse.click(t.x, t.y);
+      await dp.waitForFunction((n) => { const c = document.getElementById("fsSpot"); return c && !c.hidden && c.textContent.includes(n); }, t.n, { timeout: 10_000 })
+        .catch(() => { throw new Error(`a tap on the moved pin of "${t.n}" didn't open its card`); });
+    }
+  });
+  await dk.ctx.close();
   // T6: a day with no moonset at Whistler (Jan 13, 2027) read "sets none" ("coucher none" in French).
   const q2 = await phone(), pg = q2.page;
   await pg.route(/open-meteo\.com/, (r) => r.abort());

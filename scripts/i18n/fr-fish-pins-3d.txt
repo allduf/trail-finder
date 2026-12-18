@@ -1,0 +1,1 @@
+Fishing pins on the computer's 3D map now sit side by side or as one pin with their count, as on the flat map. ||| Sur la carte 3D de l'ordinateur, les épingles de pêche s'affichent maintenant côte à côte ou comme une seule épingle avec leur nombre, comme sur la carte à plat.

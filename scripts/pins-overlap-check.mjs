@@ -70,6 +70,16 @@ export async function pinOverlapProblems(args) {
         const x = cr.left + p.x + o[0], y = cr.top + p.y + o[1];
         boxes.push({ n: "a map pin", r: { left: x - s / 2, right: x + s / 2, top: y - s / 2, bottom: y + s / 2 }, fade: false });
       }
+      // A sport's own 3D pin layer (map3d.js tf3dExtPins: Fishing's "fs-pts"), unseen here until 2026-12-17 (Alice Lake).
+      for (const x of Object.values(window.tf3dExtPins || {})) {
+        const es = x.source && g3.getSource(x.source), ed = es && es.serialize && es.serialize().data;
+        for (const f of (ed && ed.features) || []) {
+          const s = +f.properties.s || 0, o = f.properties.o || [0, 0];
+          if (s < 20) continue;   // (the small dots of a zoomed-out view, as on the flat map: not pins)
+          const p = g3.project(f.geometry.coordinates), cx = cr.left + p.x + o[0], cy = cr.top + p.y + o[1];
+          boxes.push({ n: f.properties.n || "a map pin", r: { left: cx - s / 2, right: cx + s / 2, top: cy - s / 2, bottom: cy + s / 2 }, fade: false });
+        }
+      }
     }
     const seen = boxes.filter((b) => on(b.r) && b.r.right - b.r.left > 0);
     const out = [];
