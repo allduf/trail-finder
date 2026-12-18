@@ -214,7 +214,9 @@ async function height(lat, lon) {
   const n = 2 ** DEM_Z, fx = ((lon + 180) / 360) * n, r = (lat * Math.PI) / 180;
   const fy = ((1 - Math.log(Math.tan(r) + 1 / Math.cos(r)) / Math.PI) / 2) * n;
   const x = Math.floor(fx), y = Math.floor(fy), e = await tile(x, y);
-  if (!e) return null;
+  // No height is not "below the tree line": one hiccup of the tile server emptied a zone's list for up to a week (MTB bug
+  // hunt pass 5, 2026-12-18). The zone fails instead and keeps its last good file.
+  if (!e) throw new Error(`height tile ${x}/${y} not available`);
   const px = Math.min(255, Math.floor((fx - x) * 256)), py = Math.min(255, Math.floor((fy - y) * 256));
   return e[py * 256 + px];
 }
@@ -302,6 +304,11 @@ for (const z of order) {
         top: [round(pr.top[0]), round(pr.top[1])], why: goodSigns(t),
       };
     }
+    // A list that lost more than half its paths for no clear reason (same rules and box, and the paths didn't move to the
+    // MTB list) is a short answer from a server, not the map: keep the last good file (FORCE=1 writes it anyway).
+    const last = readJson(`alpine-${z.id}.json`), lastIds = last && last.rules === RULES && String(last.box) === String(z.box) ? Object.keys(last.ways || {}) : [];
+    const lost = lastIds.filter((id) => !ways[id] && !mtb.has(+id)).length;
+    if (!process.env.FORCE && lastIds.length >= 10 && lost > lastIds.length / 2) throw new Error(`${lost} of the last list's ${lastIds.length} paths are gone`);
     writeFileSync(new URL(`alpine-${z.id}.json`, DATA), JSON.stringify({ v: 1, rules: RULES, builtAt, box: z.box, treeline, ways }));
     updated++;
     log(`${z.name}: ${Object.keys(ways).length} alpine paths that look rideable (tree line ${treeline} m, ${all.size} paths, ${tiles.size} height tiles); left out: ${JSON.stringify(skipped)}`);

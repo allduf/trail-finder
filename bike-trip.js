@@ -362,8 +362,11 @@ body.sport-alt #bkTripBtn { display: none; }
     const C = window.tfClosures, c = centre(t);
     if (!c || !C || !C.near) return;
     const pts = [c, ...uniq(nightCamps(t)).map((x) => [x.lat, x.lon])], out = [], seen = new Set();
+    // A read that failed (no signal for data/closures.json: closures.js near answers a list marked "failed") keeps the
+    // list saved with the trip and its own time. It was replaced by an empty list that read "Nothing posted near the
+    // trip", checked just now (MTB bug hunt pass 5, 2026-12-18, C2; rules 13 and 9).
     try {
-      for (const p of pts.slice(0, 6)) for (const w of await C.near(p, 25)) if (!seen.has(w.text)) { seen.add(w.text); out.push(w); }
+      for (const p of pts.slice(0, 6)) { const ws = await C.near(p, 25); if (ws.failed) throw 0; for (const w of ws) if (!seen.has(w.text)) { seen.add(w.text); out.push(w); } }
       t.warnSnap = { at: Date.now(), warn: out };
     } catch { t.warnSnap = { ...(t.warnSnap || {}), err: 1 }; }
     E.putTrip(t, true);
@@ -375,9 +378,11 @@ body.sport-alt #bkTripBtn { display: none; }
     const s = t.warnSnap;
     if (!window.tfClosures) return `<p class="sk-note">Check the land manager's and the trail club's pages for closures before you go.</p>`;
     if (!s) return `<p class="tp-wait">Checking closures and warnings near the trip…</p>`;
-    const w = (s.warn || []).slice(0, 10).map((x) => `<div class="tp-warn ${x.bad ? "bad" : ""}"><b>${esc(x.text)}</b><small>${[x.sub, x.src].filter(Boolean).map(esc).join(" · ")}${x.url ? ` · <a href="${esc(x.url)}" target="_blank" rel="noopener">More</a>` : ""}</small></div>`).join("");
+    // never read yet: no list, no "nothing posted", no time
+    if (!s.at) return `<p class="sk-note">Couldn't check right now (no signal or the server is busy). Check the land manager's and the trail club's pages for closures before you go.</p>`;
+    const w = (s.warn || []).slice(0, 10).map((x) => `<div class="tp-warn ${x.bad ? "bad" : ""}"><b>${esc(x.text)}</b><small>${[x.sub, x.src, x.date].filter(Boolean).map(esc).join(" · ")}${x.url ? ` · <a href="${esc(x.url)}" target="_blank" rel="noopener">More</a>` : ""}</small></div>`).join("");
     return `${w || `<p class="sk-note">Nothing posted near the trip in the land managers' lists we read. They post new ones often, and many trails have none: check with the land manager or trail club before you go.</p>`}
-      <p class="sk-note">${s.err ? "Couldn't check right now (no signal or the server is busy). " : ""}From Alberta Parks, BC Parks, Parks Canada and Ontario Parks, checked ${esc(when(s.at || Date.now()).replace(/\.$/, ""))}. The land manager's own page is the final word on closures and fire bans.</p>`;
+      <p class="sk-note">${s.err ? "Couldn't check right now (no signal or the server is busy). " : ""}From Alberta Parks, BC Parks, Parks Canada and Ontario Parks, checked ${esc(when(s.at).replace(/\.$/, ""))}. The land manager's own page is the final word on closures and fire bans.</p>`;
   }
 
   // More or fewer nights (MTB bug hunt L5): a base camp covers the new nights too, camps past the last night go, and a

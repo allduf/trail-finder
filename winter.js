@@ -235,7 +235,10 @@ window.tfDragSort = (root, o) => {
     "Size 3: can bury and destroy a car.", "Size 4: can destroy a railway car.", "Size 5: the largest known, can gouge the landscape."];
   const probWhat = (p) => PROB_WHAT[String(p.type || "").toLowerCase()] || "";
   const sizeWhat = (p) => { const n = Math.floor(Math.max(...String(p.size || "").split(/[^\d.]+/).map(Number).filter((x) => x > 0), 0)); return SIZE_WHAT[Math.min(5, n)] || ""; };
-  const probNotes = (p) => [probWhat(p), sizeWhat(p)].filter(Boolean).map((x) => `<p class="sk-note">${esc(x)}</p>`).join("");
+  // seen: one Set per list of problems, so a note two problems share (two size 3 problems: "Size 3: can bury and destroy
+  // a car.") is printed once, under the first (alex 2026-12-12 rule: never the same information twice on one screen;
+  // phone test round 5, 2026-12-18, This spot with a Storm slab and a Persistent slab both size 3).
+  const probNotes = (p, seen) => [probWhat(p), sizeWhat(p)].filter((x) => x && (!seen || (!seen.has(x) && seen.add(x)))).map((x) => `<p class="sk-note">${esc(x)}</p>`).join("");
   // Avalanche Canada's own travel and terrain advice and the forecaster's confidence, quoted as they wrote them.
   const adviceHtml = (f) => `${(f.advice || []).length ? `<h5>${/^jan-/.test(f.id || "") ? "What the Japan Avalanche Network says" : "What Avalanche Canada says to do"}</h5><ul class="av-adv">${f.advice.map((x) => `<li>${esc(x)}</li>`).join("")}</ul>` : ""}${f.confidence ? `<p class="sk-note"><span>Forecaster confidence</span>: <b>${esc(f.confidence)}</b></p>` : ""}`;
   const bandsFor = (area) => T.bandsFor(area.name);   // where treeline and alpine start, roughly (ski-terrain.js)
@@ -4779,9 +4782,14 @@ body:not(.sport-ski) details.legend.sk-key { display: none !important; }
     // Gentle ground (under 20°): said once above the problems, not again on each one (two problems printed it twice
     // on one screen, the phone test's doubles check, 2026-12-14 bulletin).
     if (probs.length && g.slope < 20) html += `<p class="sk-note">Gentle ground here, but the problems below can be on the slopes around it.</p>`;
+    // The slope's aspect and band are named on the first problem on this slope only; the next ones say "On this slope"
+    // (two problems printed "On this slope: east-facing at treeline" twice, phone test round 5 in French, 2026-12-18).
+    const seenNotes = new Set();
+    let slopeSaid = false;
     if (probs.length) html += probs.map((p) => {
-      const on = g.slope >= 20 && probAsp(p, band).includes(asp);
-      return `<div class="av-prob${on ? "" : " off"}">${rose(p)}<div><b>${esc(p.type)}</b>${g.slope < 20 ? "" : `<p>${on ? `<b>On this slope:</b> ${esc(ASPECT_NAME[g.asp])}-facing ${inBand(band)}` : `On other aspects (${esc(probAsp(p, band).map(aspUp).join(" "))}), not this ${esc(ASPECT_NAME[g.asp])}-facing slope`}</p>`}<p>${p.likelihood ? "Likelihood: " + esc(likely(p.likelihood)) : ""}${p.size ? ` · size ${esc(p.size)}` : ""}</p>${on ? probNotes(p) : ""}</div></div>`;
+      const on = g.slope >= 20 && probAsp(p, band).includes(asp), first = on && !slopeSaid;
+      if (on) slopeSaid = true;
+      return `<div class="av-prob${on ? "" : " off"}">${rose(p)}<div><b>${esc(p.type)}</b>${g.slope < 20 ? "" : `<p>${on ? (first ? `<b>On this slope:</b> ${esc(ASPECT_NAME[g.asp])}-facing ${inBand(band)}` : `<b>On this slope</b>`) : `On other aspects (${esc(probAsp(p, band).map(aspUp).join(" "))}), not this ${esc(ASPECT_NAME[g.asp])}-facing slope`}</p>`}<p>${p.likelihood ? "Likelihood: " + esc(likely(p.likelihood)) : ""}${p.size ? ` · size ${esc(p.size)}` : ""}</p>${on ? probNotes(p, seenNotes) : ""}</div></div>`;
     }).join("");
     else if ((f.problems || []).length) html += `<p class="sk-note">None of this bulletin's avalanche problems are ${inBand(band)}.</p>`;
     if (f.highlights) html += `<p><strong>${esc(f.highlights)}</strong></p>`;
@@ -5793,7 +5801,7 @@ body:not(.sport-ski) details.legend.sk-key { display: none !important; }
       <div id="avWx">${cardWeather(c, area.bands.hi)}</div>
       <details id="avMore"${avMore ? " open" : ""}><summary>${moreIcon}<span class="av-mt">${rated ? "Problems, notes and riders' reports" : "Read the bulletin"}</span>${nProb ? `<span class="av-mn">${nProb} problem${nProb === 1 ? "" : "s"}</span>` : ""}</summary>
         ${f.highlights ? `<p><strong>${esc(f.highlights)}</strong></p>` : ""}
-        ${(f.problems || []).map((p) => `<div class="av-prob">${rose(p)}<div><b>${esc(p.type)}</b><p>${esc(p.aspects.slice().sort((x, y) => ASPECTS.indexOf(x) - ASPECTS.indexOf(y)).map(aspUp).join(" "))} · ${esc(p.elevations.map((b) => BANDS.find((x) => x[0] === b)[1]).join(", "))}</p><p>${p.likelihood ? "Likelihood: " + esc(likely(p.likelihood)) : ""}${p.size ? " · Size " + esc(p.size) : ""}</p>${probNotes(p)}${p.comment ? `<details><summary>More</summary><p>${esc(p.comment)}</p></details>` : ""}</div></div>`).join("")}
+        ${((seen) => (f.problems || []).map((p) => `<div class="av-prob">${rose(p)}<div><b>${esc(p.type)}</b><p>${esc(p.aspects.slice().sort((x, y) => ASPECTS.indexOf(x) - ASPECTS.indexOf(y)).map(aspUp).join(" "))} · ${esc(p.elevations.map((b) => BANDS.find((x) => x[0] === b)[1]).join(", "))}</p><p>${p.likelihood ? "Likelihood: " + esc(likely(p.likelihood)) : ""}${p.size ? " · Size " + esc(p.size) : ""}</p>${probNotes(p, seen)}${p.comment ? `<details><summary>More</summary><p>${esc(p.comment)}</p></details>` : ""}</div></div>`).join(""))(new Set())}
         ${(f.problems || []).length ? `<p class="sk-note">Each rose shows where a problem is: dark parts are the slopes facing that way (north at the top), the middle ring is the alpine, then treeline, then below treeline.</p>` : ""}
         ${adviceHtml(f)}
         ${localHtml(area, c.lat, c.lng)}

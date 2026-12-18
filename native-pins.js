@@ -11,6 +11,22 @@
   const N = window.tfNative, map = window.tfLeaflet, L = window.L;
   if (!N || !N.addLayer || !N.send || !map || !L) return;
   const t = (s) => (window.tfLang && window.tfLang.t ? window.tfLang.t(s) : s);
+  // A pin's title in French (MTB bug hunt E6, 2026-12-18): the whole title when it reads as words ("Locked gate": it has a
+  // word in small letters), else only its kind before a colon ("Trailhead: Lost Lake"). A place's own name ("Link",
+  // "Sunrise") is never translated. Kept per title: a move asks again for every pin on screen.
+  const titleFr = (() => {
+    const seen = new Map();
+    return (name) => {
+      if (!window.tfLang || window.tfLang.lang !== "fr") return name;
+      let fr = seen.get(name);
+      if (fr != null) return fr;
+      const m = /^([^:]{2,40}): (.+)$/.exec(name), k2 = m && t(m[1]);
+      fr = m ? (k2 !== m[1] ? `${k2}\u00a0: ${m[2]}` : name) : / [a-z]/.test(name) ? t(name) : name;
+      if (seen.size > 2000) seen.clear();
+      seen.set(name, fr);
+      return fr;
+    };
+  })();
 
   // Which pin is what, from its picture's class (the first that matches), with what the card says it is, how much it
   // matters when pins would overlap (map3d.js PIN_RANK) and its colour when the picture names none.
@@ -177,6 +193,10 @@
       // The rest keep their whole title as the name ("Trailhead: Lost Lake", "Oboe, north side: slackcountry, outside
       // ski patrol"): which side of the colon is the name differs from pin to pin.
       if (!name) name = textOf(h && h.outerHTML != null ? h.outerHTML : h).slice(0, 40) || t(kind && kind.s ? kind.s : "Pin");
+      // A title is the flat map's own English (a marker's title is not on screen, so the page's French never reached
+      // it): native 3D showed "Locked gate" and "Trailhead: Lost Lake" in French (MTB bug hunt E6, 2026-12-18). The whole
+      // title in French when the app has it, else only its kind before the colon; a place's own name stays as it is.
+      else if (o.title && name === String(o.title).trim()) name = titleFr(name);
       // A pin's own words beside it (tfPinDot label: a JMA snow station's depth) go with its name: native 3D draws only the
       // name, so the station showed "Kutchan" with no depth (Japan report N5, 2026-12-16).
       if (circ && o.label && String(o.label) !== name) name = `${name} · ${String(o.label)}`;

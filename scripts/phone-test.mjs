@@ -282,6 +282,31 @@ async function sportRun(sport, dev) {
     await page.waitForTimeout(1500);
     await page.evaluate(() => document.querySelectorAll("details.legend[open]").forEach((d) => { d.open = false; }));
   }, 0);
+  // Phone test round 5 (2026-12-18, live site, every sport): Layers' shared rows showed text symbols (◐ Sun and shade,
+  // ⛟ Forest roads, Ⓟ Trailheads, ▦ Logging areas, 〰 Elevation lines, ≋ All trails) next to the line drawings of Radar,
+  // Wildfires and Closures. Every switch row in Layers starts with a line drawing, a colour swatch or a word, never a
+  // symbol or emoji (★ To ride and ✓ Ridden are MTB's saved-list marks, kept as text on purpose; Skiing's coloured
+  // tiles keep their symbol on the colour).
+  await step(p, sport, "Layers rows: line drawings, no text symbols", async () => {
+    await page.evaluate(() => { const m = document.getElementById("layersMenu"); if (m.hidden) document.getElementById("layersBtn").click(); });
+    await page.waitForFunction(() => !document.getElementById("layersMenu").hidden, null, { timeout: 3000 });
+    await wait(400);   // line-icons.js draws on the next frame
+    const left = await page.evaluate(() => {
+      const out = [];
+      // The switch rows: not Quick looks, nor the computer's tool buttons (⤓ Offline maps, ✎ Plan a route), which stay text on purpose.
+      for (const b of document.querySelectorAll("#layersMenu .lm-list button[aria-pressed]:not(#offlineBtn, #planBtn), #layersMenu label")) {
+        if (!b.offsetParent) continue;
+        const w = document.createTreeWalker(b, NodeFilter.SHOW_TEXT);
+        let n; while ((n = w.nextNode()) && !n.data.trim());
+        const t = n ? n.data.trim() : "";
+        // Skiing's coloured tiles (.sk-lic) carry their symbol on the colour, like the other sports' swatches.
+        if (t && /^[^\p{L}\p{N}(+·]/u.test(t) && !/^[★☆✓]/.test(t) && !n.parentElement.closest(".sk-lic")) out.push(t.slice(0, 30));
+      }
+      return out;
+    });
+    await page.evaluate(() => { if (!document.getElementById("layersMenu").hidden) document.getElementById("layersBtn").click(); });
+    if (left.length) throw new Error(`Layers rows start with a text symbol, not a line drawing: ${left.join(" | ")}`);
+  }, 300);
   // Adventure moto's first-open Layers are alex's setup (2026-12-08, his computer's Layers): ADV topo, Rider road reports,
   // Ferries, Forest roads, Closures and warnings on; everything else off. Forest roads and Closures are ADV's own (MTB keeps its).
   if (sport === "moto") {
@@ -4163,7 +4188,12 @@ async function sportRun(sport, dev) {
       if (n(r.gentle, /Gentle ground here/g) !== 1) throw new Error(`the gentle-ground line shows ${n(r.gentle, /Gentle ground here/g)} times over two problems (expected once)`);
       if (r.gentle.indexOf("Gentle ground here") > r.gentle.indexOf("Wind Slab")) throw new Error("the gentle-ground line is not above the problem rows");
       if (n(r.steep, /Gentle ground here/g)) throw new Error("a 32° slope says gentle ground");
-      if (n(r.steep, /On this slope:/g) !== 2) throw new Error(`a 32° north slope names "On this slope" ${n(r.steep, /On this slope:/g)} times over two problems on every aspect (expected 2)`);
+      // Phone test round 5 (2026-12-18, live site in French): the two rows printed "On this slope: north-facing in the
+      // alpine" and "Size 2: can bury, injure or kill a person." each, twice on one screen. The slope is named on the
+      // first row (the next says "On this slope"), and a size note two problems share shows once.
+      if (n(r.steep, /On this slope\b/g) !== 2) throw new Error(`a 32° north slope says "On this slope" ${n(r.steep, /On this slope\b/g)} times over two problems on every aspect (expected 2)`);
+      if (n(r.steep, /On this slope:/g) !== 1) throw new Error(`a 32° north slope names its aspect and band ${n(r.steep, /On this slope:/g)} times over two problems (expected once, on the first)`);
+      if (n(r.steep, /Size 2: can bury/g) !== 1) throw new Error(`"Size 2: can bury, injure or kill a person." shows ${n(r.steep, /Size 2: can bury/g)} times over two size 2 problems (expected once)`);
     }, 120);
   }
 
@@ -9601,16 +9631,18 @@ async function pass4Check() {
       await page.waitForFunction(() => window.tfLeaflet && window.tfClosures, null, { timeout: 30_000 });
       await page.evaluate(() => { window.tfLeaflet.setView([50.1, -122.95], 12, { animate: false }); });
       const pins = () => page.evaluate(() => document.querySelectorAll(".cl-pin.rider").length);
-      let n = 0; for (let i = 0; i < 20 && !n; i++) { await wait(500); n = await pins(); }
-      if (!n) throw new Error("no rider report pin in MTB's closures layer");
+      // Up to 30 s (was 10) and the card's closing waited for (was a fixed 400 ms): on a busy runner this step failed
+      // twice on a text-only pull request, in a different place each time (2026-12-18).
+      await page.waitForFunction(() => document.querySelectorAll(".cl-pin.rider").length > 0, null, { timeout: 30_000 }).catch(() => {});
+      if (!(await pins())) throw new Error("no rider report pin in MTB's closures layer");
       const pop = await page.evaluate(() => { const m = document.querySelector(".cl-pin.rider"); (m.closest(".leaflet-marker-icon") || m).click(); return (document.querySelector(".cl-pop") || {}).textContent || ""; });
       if (/[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}]/u.test(pop)) throw new Error("emoji in the rider report popup: " + pop.slice(0, 60));
       // Skiing bug hunt N29: the card stayed open, half under the map buttons, once a bottom tab brought the sheet up
       await page.locator('#tabbar [data-nav]:not([data-nav="map"])').first().click({ timeout: 5000 });
-      await wait(400);
+      await page.waitForFunction(() => !document.querySelector(".cl-pop"), null, { timeout: 5000 }).catch(() => {});
       if (await page.evaluate(() => !!document.querySelector(".cl-pop"))) throw new Error("the report's card stayed open after a bottom tab was tapped");
       await page.evaluate(() => { localStorage.setItem("tf:sport", JSON.stringify("ski")); window.dispatchEvent(new CustomEvent("tf:sport", { detail: "ski" })); });
-      await wait(800);
+      await page.waitForFunction(() => !document.querySelector(".cl-pin.rider"), null, { timeout: 5000 }).catch(() => {});
       if (await pins()) throw new Error("riders' MTB reports still on the map in Skiing");
     }, 0);
     await p.ctx.close();
@@ -9755,6 +9787,37 @@ async function huntFishHunt3Check() {
     const winds = await page.evaluate(() => [...document.querySelectorAll("#fishPane #fsNow, #fishPane #fsCond")].filter((e) => !e.hidden && /km\/h/i.test(e.textContent)).map((e) => e.id));
     if (winds.length > 1) throw new Error(`the wind shows twice on the Fish page: ${winds.join(" and ")}`);
     if (await page.evaluate(() => document.querySelectorAll('#fishPane [data-act="log"]').length)) throw new Error("Plan and tools still has a Fishing log button (T9: the top bar and Saved have it)");
+    // Phone test round 5 (2026-12-18): Conditions' numbers named their source and time only inside the folded Sun and
+    // moon. They say it under the numbers, next to them (every condition shows its source and when it was updated).
+    const src = await page.evaluate(() => { const c = document.getElementById("fsCond"), st = c && c.querySelector(".fs-stats"); if (!st) return "no numbers";
+      let n = st.nextElementSibling; while (n && n.tagName === "P" && !/^(Weather from Open-Meteo|As of )/.test(n.textContent.trim())) n = n.nextElementSibling;
+      return n && n.tagName === "P" && !n.closest("details") ? "" : "no source under Conditions' numbers (only inside a fold)"; });
+    if (src) throw new Error(`Fishing Conditions: ${src}`);
+  });
+  // Phone test round 5 (2026-12-18, live site): Hunting's top line said "Wind from SW 7 km/h" and Conditions right under
+  // it "From the SW, 7 km/h": twice on one screen, and too different for the twice-on-screen check. The wind once, in
+  // Conditions (with its source and time), as Fishing.
+  await step(p, "huntfish", "Hunting: the wind once on the Hunt page, in Conditions", async () => {
+    await pick("hunt", "hunt");
+    await page.waitForFunction(() => /km\/h|variable/.test((document.getElementById("hnWindBig") || {}).textContent || ""), null, { timeout: 25_000 })
+      .catch(() => { throw new Error("Hunting Conditions didn't show the wind"); });
+    const winds = await page.evaluate(() => [...document.querySelectorAll("#huntPane #hnNow, #huntPane #hnCond")].filter((e) => !e.hidden && /km\/h/i.test(e.textContent)).map((e) => e.id));
+    await pick("fish", "fish");   // the Fishing steps below go on in Fishing
+    if (winds.length > 1) throw new Error(`the wind shows twice on the Hunt page: ${winds.join(" and ")}`);
+  });
+  // alex 2026-12-18 (decision card, round 5, rule 9): the Today lines of Fishing and Hiking showed weather with no source
+  // or time next to it. Each ends with a small grey "Open-Meteo, <time>" (on the Fish page Conditions right under it
+  // says it, so it shows on the map's peek bar there).
+  await step(p, "huntfish", "Fishing and Hiking: the Today line names its source and time", async () => {
+    const src = async (sp, id) => {
+      await pick(sp, sp);
+      await page.waitForFunction((i) => { const b = document.getElementById(i); return b && !b.hidden && b.textContent.trim(); }, id, { timeout: 25_000 })
+        .catch(() => { throw new Error(`#${id} never showed`); });
+      const t = await page.evaluate((i) => (document.querySelector(`#${i} .now-src`) || {}).textContent || "", id);
+      if (!/^Open-Meteo, \d/.test(t)) throw new Error(`#${id} has no source and time (read: "${t}")`);
+    };
+    await src("hike", "hkNow");
+    await src("fish", "fsNow");   // last: the Fishing steps below go on in Fishing
   });
   // B3 (fishing video thread, 2026-12-17): a Squamish River tap opened its card, then the card slid up as its parts filled
   // in (the browser's scroll anchoring: 154, then 478 px), so the sheet showed Licence and Boating, not the name and buttons.
@@ -10595,6 +10658,11 @@ for (const dev of DEVICES) {
     await mtbHuntCheck().catch((e) => results.push({ sport: "mtbhunt", step: "MTB bug hunt", ok: false, note: String(e.message || e).split("\n")[0].slice(0, 160), shot: "" }));
     await ageHuntCheck().catch((e) => results.push({ sport: "mtbhunt", step: "MTB bug hunt: ages", ok: false, note: String(e.message || e).split("\n")[0].slice(0, 160), shot: "" }));
     await pass4Check().catch((e) => results.push({ sport: "mtbhunt", step: "MTB bug hunt pass 4", ok: false, note: String(e.message || e).split("\n")[0].slice(0, 160), shot: "" }));
+    // MTB bug hunt pass 5 (2026-12-18): its steps live in scripts/mtb5/, one file per area.
+    for (const [file, fn] of [["closed", "pass5ClosedCheck"], ["card", "pass5CardCheck"], ["rides", "pass5RideCheck"]]) {
+      await import(`./mtb5/${file}-check.mjs`).then((m) => m[fn]({ phone, step, SITE, FAKE_ACCOUNT, wait, SPORTS, results }))
+        .catch((e) => results.push({ sport: "mtbhunt", step: "MTB bug hunt pass 5: " + file, ok: false, note: String(e.message || e).split("\n")[0].slice(0, 160), shot: "" }));
+    }
     await huntFishHunt3Check().catch((e) => results.push({ sport: "huntfish", step: "Hunting and Fishing bug hunt", ok: false, note: String(e.message || e).split("\n")[0].slice(0, 160), shot: "" }));
     await advHunt4Check().catch((e) => results.push({ sport: "advhunt", step: "Adventure moto bug hunt", ok: false, note: String(e.message || e).split("\n")[0].slice(0, 160), shot: "" }));
   }

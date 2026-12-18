@@ -931,6 +931,12 @@ label.toggle.t-off .sw { background: var(--fg); }
 .unoff-box { margin: 14px 0 0; padding: 10px 12px; border: 1px dashed var(--fg); border-radius: 8px; background: var(--chip); }
 .use-box { border: 1px solid var(--line); }
 .park-note { margin: 12px 0 0; font-size: 14px; }
+/* A path with no bike tags (plainPath): its card leads with a plain line, and never invites a ride. */
+.plain-note { margin: 8px 0 0; font-size: .9rem; }
+/* The Today line's source and time, small beside its reading. */
+.peek-today .now-src { color: var(--muted); font-size: .74rem; white-space: nowrap; }
+.hub-card small .now-src { display: block; font-size: .74rem; }   /* the Trails page row: its own short line, never cut */
+.d-plain #followBtn, .d-plain #rideBtn, .d-plain #addRideBtn { display: none !important; }
 .unoff-box strong { font-family: var(--font-display); text-transform: uppercase; letter-spacing: .04em; }
 .unoff-box ul { margin: 6px 0; padding-left: 18px; }
 .unoff-box p { margin: 6px 0 0; font-size: .85rem; }
@@ -1823,9 +1829,9 @@ body.sport-alt #rideMapBtn { display: none !important; }
     { id: "chil", name: "Gold Bridge & South Chilcotin", box: [50.62, -123.42, 51.25, -122.30] },
     { id: "sun", name: "Sunshine Coast (Gibsons to Egmont)", box: [49.38, -124.12, 49.80, -123.45] },
     { id: "pr", name: "Powell River & Lund", box: [49.75, -124.78, 50.06, -124.25] },
-    { id: "fv", name: "Fraser Valley (Coquitlam to Hope)", box: [49.00, -122.74, 49.42, -121.38] },
-    { id: "pri", name: "Princeton", box: [49.38, -120.65, 49.56, -120.40] },
-    { id: "mer", name: "Merritt", box: [50.02, -120.95, 50.22, -120.62] },
+    { id: "fv", name: "Fraser Valley (Coquitlam to Hope)", box: [49.00, -122.75, 49.42, -121.38] },
+    { id: "pri", name: "Princeton", box: [49.38, -120.66, 49.56, -120.40] },
+    { id: "mer", name: "Merritt", box: [50.02, -120.95, 50.22, -120.56] },
     { id: "kam", name: "Kamloops & Sun Peaks", box: [50.47, -120.60, 50.95, -119.80] },   // south to 50.47 for Stake Lake (alex 2026-11-27)
     { id: "wl", name: "Williams Lake", box: [52.00, -122.35, 52.25, -121.95] },
     { id: "shu", name: "Salmon Arm & Shuswap", box: [50.62, -119.45, 50.85, -119.05] },
@@ -2901,8 +2907,11 @@ body.sport-alt #rideMapBtn { display: none !important; }
   }
   function fmtLen(km) { return km < 1 ? Math.round(km * 1000) + " m" : km.toFixed(1) + " km"; }
   function fmtDate(d) { return d.toLocaleDateString(undefined, { year: "numeric", month: "short", day: "numeric" }); }
+  // Days by the calendar here, not 24-hour blocks: a trail mapped at 9 pm last night read "today" until 9 pm tonight
+  // (MTB bug hunt pass 5, 2026-12-18, A7).
   function ago(d) {
-    const days = Math.floor((Date.now() - d) / 864e5);
+    const day = (x) => { const a = new Date(x); return Date.UTC(a.getFullYear(), a.getMonth(), a.getDate()); };
+    const days = Math.round((day(Date.now()) - day(d)) / 864e5);
     if (days < 1) return "today";
     if (days < 14) return days + (days === 1 ? " day ago" : " days ago");
     if (days < 60) return Math.round(days / 7) + " weeks ago";
@@ -2985,11 +2994,25 @@ body.sport-alt #rideMapBtn { display: none !important; }
   // Chips combine: levels add up, Unofficial narrows to unofficial trails (of those levels, if any), and so does E-bikes OK.
   function picked(cat, unoff, off, tags, ll) {
     const p = state.newPick, u = p.includes("unoff"), lv = p.filter((k) => k !== "unoff" && k !== "ebike");
-    return (u ? unoffOk(cat, unoff, off) : wanted(cat, unoff, off)) && (!lv.length || levelOk(lv, tags, u)) && (!p.includes("ebike") || ebikeOk(tags, ll));
+    return (u ? unoffOk(cat, unoff, off) : wanted(cat, unoff, off)) && (!lv.length || levelOk(lv, tags, u)) && (!p.includes("ebike") || ebikeOk(tags, ll, cat === "other" && plainTags(tags)));
   }
   // E-bike rules (ebike.js): the rule for a trail's tags at its middle point, with the province from the app's zones.
   const llOf = (t) => { const m = t.center || t.loamAt || (t.geom && t.geom[Math.floor(t.geom.length / 2)]); return !m ? null : Array.isArray(m) ? m : [m.lat, m.lng]; };
-  function ebikeRule(tags, ll) {
+  // A path the map does not tag for bikes, that the app does not know as a bike trail either: no bicycle, mtb or e-bike
+  // tag, not open to motorbikes, and none of the nightly job's bike marks (riding area, Recreation Sites and Trails BC
+  // bike trail, lift park, a town's or government's bike list, MTB network, alpine rideable). With cat "other" (so not
+  // in an MTB route or network, plainPath) its card gives no e-bike answer from the province's rule and no Ride it:
+  // a hiking trail in a BC park (highway=path with ski-tour tags only) read "Class 1 likely OK" with Ride it
+  // (MTB bug hunt pass 5, 2026-12-18, A1; rule 13).
+  const BIKE_KEY = /^(mtb(:|$)|bicycle$|emtb$|bicycle:electric$|electric_bicycle$|ebike$|e_bike$|cycleway|tf:(area|rec|lift|offmtb|official|net|hand|handmtb|alpine-hi)$)/;
+  const plainTags = (tags) => /^(path|footway|bridleway|steps|pedestrian)$/.test(tags.highway || "") && !Object.keys(tags).some((k) => BIKE_KEY.test(k))
+    && !["motorcycle", "motor_vehicle", "atv", "ohv"].some((k) => MOTO_OK.test(tags[k] || ""));
+  const plainPath = (t) => !!t && !t.ghost && t.id > 0 && t.cat === "other" && !t.inNet && plainTags(t.tags);
+  // Names for the trail search: a way whose only use tags are for walkers or skiers (a hiking grade, a ski-tour or
+  // nordic piste, signed for walkers) and that carries no bike tag. Kept out of the MTB name list unless the nightly
+  // trail list knows it as a bike trail (knownBike). The same test as footOnly in scripts/build-name-index.mjs.
+  const footOnly = (tags) => plainTags(tags) && !!(tags["piste:type"] || tags.sac_scale || tags.foot === "designated" || tags.hiking || tags.snowshoe);
+  function ebikeRule(tags, ll, plain) {
     if (!window.tfEbike || !ll) return null;
     const z = ZONES.find((x) => ll[0] >= x.box[0] && ll[0] <= x.box[2] && ll[1] >= x.box[1] && ll[1] <= x.box[3]);
     // Outside the zones: the province of the Canada map chunk there (abx: Alberta outside Kananaskis and Calgary).
@@ -3000,11 +3023,11 @@ body.sport-alt #rideMapBtn { display: none !important; }
     // Alberta Parks' trail table (closures.js, once loaded) says which of its trails allow e-bikes.
     const ap = window.tfClosures && window.tfClosures.apRow(tags.name || tags["mtb:name"], ll);
     const closed = window.tfClosures && window.tfClosures.closedSync ? window.tfClosures.closedSync({ tags, center: ll }) : null;   // MTB bug hunt P3
-    return window.tfEbike.of(tags, ll, prov, { zone: z && z.id, closed, ap: ap && { ...ap.row, area: ap.area.name, url: ap.row.url || ap.area.url } });
+    return window.tfEbike.of(tags, ll, prov, { zone: z && z.id, closed, plain: !!plain, ap: ap && { ...ap.row, area: ap.area.name, url: ap.row.url || ap.area.url } });
   }
-  const ebikeOk = (tags, ll) => !!window.tfEbike && window.tfEbike.ok(ebikeRule(tags, ll));
+  const ebikeOk = (tags, ll, plain) => !!window.tfEbike && window.tfEbike.ok(ebikeRule(tags, ll, plain));
   function ebikeNote(t) {
-    const r = ebikeRule(t.tags, llOf(t));
+    const r = ebikeRule(t.tags, llOf(t), plainPath(t));
     if (!r) return "";
     const src = r.src.map((x) => `<a href="${esc(x.url)}" target="_blank" rel="noopener">${esc(x.name)}</a>`).join(" · ");
     return `<p class="ebike-note why ebike-${r.k}" id="ebikeNote"><b>🔋 ${esc(r.short)}.</b> ${esc(r.text)}${src ? ` <span class="muted">Source: ${src}.</span>` : ""}</p>`;
@@ -4635,12 +4658,12 @@ out body;`;
     const need = tiles.filter((k) => { const t = ecTiles.get(k); return !ecAsking.has(k) && (!t || Date.now() - t.at > 60 * 60000); });
     await Promise.all(busy.concat(need.map((k) => { const p = (async () => {
       const [a, b] = k.split(",").map(Number);
-      ecTiles.set(k, { at: Date.now() - 50 * 60000, g: (ecTiles.get(k) || {}).g || null });   // one try at a time; again in 10 minutes if it fails
+      ecTiles.set(k, { at: Date.now() - 50 * 60000, g: (ecTiles.get(k) || {}).g || null, got: (ecTiles.get(k) || {}).got });   // one try at a time; again in 10 minutes if it fails (got: when its grid was read)
       try {
         const res = await fetch(`${EC_SNOW}&SUBSET=lat(${a},${a + 0.5})&SUBSET=long(${b},${b + 0.5})`, window.AbortSignal && AbortSignal.timeout ? { signal: AbortSignal.timeout(20000) } : {});   // the analysis can take 10 s to answer
         if (!res.ok) throw new Error(`HTTP ${res.status}`);
         const g = ecGrid(await res.text());
-        if (g) ecTiles.set(k, { at: Date.now(), g });
+        if (g) ecTiles.set(k, { at: Date.now(), g, got: Date.now() });
       } catch (e) { log(`Environment Canada snow analysis: ${e.message}.`); }
     })().finally(() => ecAsking.delete(k)); ecAsking.set(k, p); return p; })));
   }
@@ -4757,17 +4780,19 @@ out body;`;
   // 0.05° cells put some trails' reading 3 km away, in a wetter or drier model cell.
   // Kept on this device for half an hour, so reloading the page doesn't ask Open-Meteo for every place again.
   const LOAM_STORE = "tf:loamCells2";   // 2: readings on each soil's own scale
-  const loamCells = new Map();                   // "lat,lon" (rounded to 0.02°) -> { at, lmi, today, days, snow } (days: lmiDays; snow: cm, snowAt)
+  const loamCells = new Map();                   // "lat,lon" (rounded to 0.02°) -> { at, got, lmi, today, days, snow } (days: lmiDays; snow: cm, snowAt)
+  // at: when the cell is due again (a failed refresh moves it, loamFail); got: when its reading was really read, the
+  // time shown to riders (a ready-made file's reading: file). Code review 2026-12-18.
   try {
     Object.entries(JSON.parse(localStorage.getItem(LOAM_STORE) || "{}") || {})
-      .forEach(([k, [at, lmi, today, days, snow, frost, el]]) => { if (Date.now() - at < WX_FRESH_MS) loamCells.set(k, { at, lmi, today, days, el: Number.isFinite(el) ? el : null, snow: snow == null ? null : snow, frost: frost == null ? null : frost }); });
+      .forEach(([k, [at, lmi, today, days, snow, frost, el, got]]) => { if (Date.now() - at < WX_FRESH_MS) loamCells.set(k, { at, got: got > 0 ? got : undefined, lmi, today, days, el: Number.isFinite(el) ? el : null, snow: snow == null ? null : snow, frost: frost == null ? null : frost }); });
   } catch {}
   let loamSaveT = 0;
   const saveLoamCells = () => {
     clearTimeout(loamSaveT);
     loamSaveT = setTimeout(() => {
       const o = {};
-      loamCells.forEach((c, k) => { if (c.lmi !== null && Date.now() - c.at < WX_FRESH_MS) o[k] = [c.at, c.lmi, c.today, c.days, c.snow, c.frost, c.el]; });
+      loamCells.forEach((c, k) => { if (c.lmi !== null && Date.now() - c.at < WX_FRESH_MS) o[k] = [c.at, c.lmi, c.today, c.days, c.snow, c.frost, c.el, c.file || c.got || 0]; });
       try { localStorage.setItem(LOAM_STORE, JSON.stringify(o)); } catch {}
     }, 2000);
   };
@@ -5065,7 +5090,7 @@ out body;`;
     return loamCellsFromFile(keys).catch(() => keys).then((rest) => (rest.length ? inFlight(loamFlight, rest, fetchLoamCellsNow) : undefined));
   }
   // A failed live read keeps the cell's earlier reading (a ready-made file's) and only moves its next try (code review
-  // 2026-12-09: a 429 or no signal emptied Prime loam a second after the file filled it).
+  // 2026-12-09: a 429 or no signal emptied Prime loam a second after the file filled it). Its read time (got, file) stays.
   const loamFail = (k, retry) => { const o = loamCells.get(k); loamCells.set(k, o && o.lmi != null ? { ...o, at: retry } : { at: retry, lmi: null }); };
   async function fetchLoamCellsNow(need) {
     await loamTuneReady;
@@ -5085,7 +5110,7 @@ out body;`;
           let j = w.hourly.time.findIndex((x) => x > w.current.time) - 1;
           if (j < 0) j = w.hourly.time.length - 1;
           const today = w.current.time.slice(0, 10);
-          loamCells.set(chunk[k], { at: Date.now(), lmi: lmiAt(w.hourly, j, chunk[k]), today, days: lmiDays(w.hourly, today, chunk[k], fzOf(chunk[k]), w.elevation, j), snow: snowAt(w.hourly, j, chunk[k]), frost: frostAt(w.hourly, j, fzOf(chunk[k]), w.elevation),
+          loamCells.set(chunk[k], { at: Date.now(), got: Date.now(), lmi: lmiAt(w.hourly, j, chunk[k]), today, days: lmiDays(w.hourly, today, chunk[k], fzOf(chunk[k]), w.elevation, j), snow: snowAt(w.hourly, j, chunk[k]), frost: frostAt(w.hourly, j, fzOf(chunk[k]), w.elevation),
             fzNow: (() => { const f = fzOf(chunk[k]), x = f && f.t.get(w.hourly.time[j]); return x ? x.m : null; })(), el: w.elevation });
         });
         saveLoamCells();
@@ -5238,7 +5263,7 @@ out body;`;
             const key = cellOf(t), was = loamCells.get(key), lmi = lmiAt(h, i, key), today = json.current.time.slice(0, 10), snow = snowAt(h, i, key), frost = frostAt(h, i, fzOf(key), json.elevation);
             // A fresher reading: the list shows it too. Its height and freeze level stay (bug hunt L2: trail colours split by
             // height and the Today line's freeze phrase changed after a card opened).
-            loamCells.set(key, { at: Date.now(), lmi, today, days: lmiDays(h, today, key, fzOf(key), json.elevation, i), snow, frost,
+            loamCells.set(key, { at: Date.now(), got: Date.now(), lmi, today, days: lmiDays(h, today, key, fzOf(key), json.elevation, i), snow, frost,
               el: Number.isFinite(json.elevation) ? json.elevation : was && Number.isFinite(was.el) ? was.el : null, fzNow: (() => { const f = fzOf(key), x = f && f.t.get(h.time[i]); return x ? x.m : was ? was.fzNow : null; })() });
             if (!was || was.lmi !== lmi || was.snow !== snow || was.frost !== frost) render();
           };
@@ -5708,7 +5733,7 @@ out body;`;
     return `<button type="button" class="chip why-chip" id="dirChip" data-why="dirNote">${lbl}</button>`;
   }
   function ebikeChip(t) {
-    const r = ebikeRule(t.tags, llOf(t));
+    const r = ebikeRule(t.tags, llOf(t), plainPath(t));
     return r ? `<button type="button" class="chip why-chip ebike-${r.k}" id="ebikeChip" data-why="ebikeNote">🔋 ${esc(r.short)}</button>` : "";
   }
   // The numbers under the head: loam now (from the same loam cell as the lists), length, descent and climb.
@@ -5770,6 +5795,9 @@ out body;`;
     logUse("view", "Trail card");
     // The last card's "closed" mark (closures.js) would hide this card's Go to trail and Ride it (MTB bug hunt 2026-12-15, M6).
     $("detail").classList.remove("cl-closed");
+    // A path the map does not tag for bikes (plainPath): no Ride it, To ride or Add to my ride, and a plain line saying so.
+    const plain = plainPath(t);
+    $("detail").classList.toggle("d-plain", plain);
     if (window.tfClosures && window.tfClosures.forget) window.tfClosures.forget();
     if (t.ghost) { openGhostDetail(t); return; }
     const d = $("detail");
@@ -5794,6 +5822,7 @@ out body;`;
         <div class="chips"><span class="chip ${t.cat}">${t.catLabel || CAT_LABEL[t.cat]}</span>${diffRangeBadge(t.tags, t.pieceTags)}${dirChip(t)}${t.ghost ? "" : ebikeChip(t)}${isUnoff(t) ? unoffTag(UNOFF_FLAGGED) : ""}${officialTag(t.official)}${t.use ? `<span class="use-tag">${USE_LABEL[t.use]}</span>` : ""}</div>
       </div>
       <div class="d-notes">
+        ${plain ? `<p class="plain-note">The map does not tag this path for bikes. Check the land manager's rules and signs.</p>` : ""}
         ${t.tags["tf:was"] ? `<p class="muted was-name">Was called ${t.tags["tf:was"].split(";").map((n) => `“${esc(n)}”`).join(", ")}</p>` : ""}
         <p class="diff-note muted why" id="diffNote"${t.tags["tf:diffwhy"] && difficulty(t.tags) === t.tags["tf:diff"] ? "" : " hidden"}>${esc(t.tags["tf:diffwhy"] || "")}</p>
         ${dirNote(t)}
@@ -7300,16 +7329,22 @@ out body;`;
       const lv = lmiLevel(v), col = LMI_RIDE[LMI_LEVELS.indexOf(lv)][0];
       // The sun as its line drawing here: #mtbNow is data-no-line, and Android's web view draws a bare ☀ in colour.
       const go = `<span>${window.tfLine ? window.tfLine("☀", 15) + " " : ""}Where to ride today ›</span>`;
-      mtbNowHtml = isSnowy(snow) ? `<span>${snowIc(15)} <b>Snow likely on the trails</b></span><span>About ${Math.round(snow)} cm here (estimate)</span>`
-        : isFrozen(frost) ? `<span><span class="dot" style="background:${FROZEN_COLOR}"></span><b>Ground likely frozen here</b> (estimate)</span>${go}`
-        : `<span><span class="dot" style="background:${col}"></span><b>Loam here: ${esc(lv[1])}</b> (${v}, estimate)</span>${go}`;
+      // Where the reading comes from and when it was read, short, inside its own fact (the line shows 3 facts at most):
+      // the line had no source and no time (MTB bug hunt pass 5, 2026-12-18, B12; rule 9). Snow: Environment Canada's
+      // snow analysis where its square is read, else the weather model, as the trail card says.
+      const ecT = isSnowy(snow) && ecSnowOn(k) ? ecTiles.get(ecTileOf(k)) : null, at = ecT ? ecT.got : cell.file || cell.got;   // never cell.at: a failed refresh moves it (a 4-hour-old reading read "25 minutes ago", code review 2026-12-18)
+      const src = `<small class="now-src">${ecT ? "Environment Canada" : "Open-Meteo"}${at ? `, ${esc(window.tfAsOf(at))}` : ""}</small>`;
+      mtbNowHtml = isSnowy(snow) ? `<span>${snowIc(15)} <b>Snow likely on the trails</b></span><span>About ${Math.round(snow)} cm here (estimate)${src}</span>`
+        : isFrozen(frost) ? `<span><span class="dot" style="background:${FROZEN_COLOR}"></span><b>Ground likely frozen here</b> (estimate)${src}</span>${go}`
+        : `<span><span class="dot" style="background:${col}"></span><b>Loam here: ${esc(lv[1])}</b> (${v}, estimate)${src}</span>${go}`;
       // The freeze line (middle of 3 models) when the ground freezes somewhere below 3,000 m around here.
       const fz = cell.fzNow != null && cell.fzNow !== Infinity && !isSnowy(snow) ? (cell.fzNow === 0 ? "Ground likely frozen down to the valley" : `Ground likely frozen above ${esc(fzWord(cell.fzNow))}`) : "";
       if (fz) mtbNowHtml = mtbNowHtml.replace(go, () => `<span>${fz}</span>${go}`);
       // The same, short, for the Trails page row (each part its own text, so the French reads each).
-      mtbNowSub = isSnowy(snow) ? `<span>Snow likely on the trails</span> · <span>About ${Math.round(snow)} cm here (estimate)</span>`
+      const srcSub = ` <span class="now-src">${ecT ? "Environment Canada" : "Open-Meteo"}${at ? `, ${esc(window.tfAsOf(at))}` : ""}</span>`;   // the same source and time (B12)
+      mtbNowSub = (isSnowy(snow) ? `<span>Snow likely on the trails</span> · <span>About ${Math.round(snow)} cm here (estimate)</span>`
         : isFrozen(frost) ? `<span>Ground likely frozen here</span> (estimate)`
-        : `<span>Loam here: ${esc(lv[1])} (${v}, estimate)</span>${fz ? ` · <span>${fz}</span>` : ""}`;
+        : `<span>Loam here: ${esc(lv[1])} (${v}, estimate)</span>${fz ? ` · <span>${fz}</span>` : ""}`) + srcSub;
     }
     syncPeekToday();
   }
@@ -8802,7 +8837,9 @@ out body;`;
       .filter((o) => o.d <= max).sort((a, c) => a.d - c.d)[0];
     // A trailhead only when it's close enough to be this trail's (Lost Lake's Tommy Moore got "Whistler Mountain, 2.3 km"),
     // and public parking only, as loops use (no "SPA Parking"; MTB review 2026-12-09, B5).
-    const th = near((x) => x.k === "th" || (x.k === "rec" && /trail/i.test(x.t.type || "")), TH_NEAR_M) || near((x) => x.k === "rec", TH_NEAR_M);
+    // Not a trailhead mapped as private or closed to the public (access=private, no...), as for parking (pass 5, 2026-12-18).
+    const pub = (x) => !NO_PARK.test((x.t && x.t.access) || "");
+    const th = near((x) => pub(x) && (x.k === "th" || (x.k === "rec" && /trail/i.test((x.t && x.t.type) || ""))), TH_NEAR_M) || near((x) => x.k === "rec" && pub(x), TH_NEAR_M);
     const park = near((x) => x.k === "p" && !NO_PARK.test((x.t && x.t.access) || "") && !NOT_PUBLIC_LOT(x.t || {}));
     // Water, toilets and repair stations: the nearest of each within 2 km of the trail.
     const needs = NEED_KINDS.map((k) => { const o = near((x) => x.k === k); return o && o.d <= 2000 ? { k, o } : null; }).filter(Boolean);
@@ -8936,7 +8973,7 @@ out body;`;
     L.DomEvent.disableClickPropagation(el); L.DomEvent.disableScrollPropagation(el);
     el.querySelectorAll(".lg-mode button").forEach((b) => b.addEventListener("click", () => {
       state.colorBy = b.dataset.c; store.set("colorBy", state.colorBy);
-      renderKey(); render(); loamForView();
+      renderKey(); render(); recolourPicked(); loamForView();
     }));
     return el;
   };
@@ -8945,7 +8982,7 @@ out body;`;
   document.querySelectorAll("#lmColours button").forEach((b) => b.addEventListener("click", () => {
     if (state.colorBy === b.dataset.c) return;
     state.colorBy = b.dataset.c; store.set("colorBy", state.colorBy);
-    renderKey(); render(); loamForView();
+    renderKey(); render(); recolourPicked(); loamForView();
   }));
   const areaSw = (a) => `<li><span class="lg-area" style="background:${a.color}${Math.round(a.fillOpacity * 255 + 40).toString(16)}; border: 1.5px ${a.dashArray ? "dashed" : "solid"} ${a.color}"></span>${a.label}</li>`;
   const keyOpen = new Set();   // which of the legend's map-layer sections the rider opened (closed by default to keep the key short)
@@ -9254,6 +9291,19 @@ out tags center qt;`;
   const toItems = (elements) => elements.filter((e) => e.tags && e.center && (e.tags.name || e.tags["mtb:name"]))
     .map((e) => ({ t: e.type === "relation" ? "r" : "w", id: e.id, c: [+e.center.lat.toFixed(5), +e.center.lon.toFixed(5)], tags: e.tags }));
 
+  // A way the nightly all-trails lists hold as a bike trail (MTB tagged, in an MTB route or riding area, on a bike list,
+  // in an MTB network): looked up by id, one index per zone list.
+  const bikeIdx = new WeakMap();
+  function knownBike(id) {
+    for (const list of allData.values()) {
+      if (!list) continue;
+      let m = bikeIdx.get(list);
+      if (!m) bikeIdx.set(list, m = new Map(list.map((w) => [w.id, w.c.cat])));
+      const cat = m.get(id);
+      if (cat) return cat !== "other";
+    }
+    return false;
+  }
   // Named MTB trails from the daily all-trails list that the zone's name list doesn't have (newer, or missed), as name items.
   function withMtbNames(zid, items) {
     const list = allData.get(zid);
@@ -9326,6 +9376,9 @@ out tags center qt;`;
     const list = [];
     for (const i of items.values()) {
       if (i.t === "w" && pubSecret(i.tags, i.c, i.id)) continue;   // the public map never names a hidden trail
+      // A walkers' or skiers' path with no bike tag is not an MTB search hit, unless the nightly list knows it as a bike
+      // trail: "Trail · Whistler" rows opened hiking trails in a BC park as bike trails (pass 5, 2026-12-18, A1).
+      if (i.t === "w" && footOnly(i.tags) && !knownBike(i.id)) continue;
       const pieces = i.t === "w" && roadPieces(i.id);
       if (pieces) pieces.forEach((p) => list.push({ ...i, k: p.k, c: p.mid }));
       else list.push(i);
@@ -9797,14 +9850,28 @@ out tags center qt;`;
     const lvl = DIFF[difficulty(t.tags)];
     window.tfShare({ title: name, text: `${name}${t.zone ? ` (${t.zone})` : ""}${lvl ? `, ${lvl.label}` : ""}${t.km ? `, ${fmtLen(t.km)}` : ""}`, url });
   }
-  (() => {
+  // A trail link opens its card in Mountain biking, where the card lives (as the bell does, notify.js toMtb): opened
+  // with Skiing or Hunting saved, the card was built but the page hid it (MTB bug hunt pass 5, 2026-12-18, A2). The
+  // Sport menu may not be wired yet when the page opens (winter.js), so the switch is tried again for a few seconds.
+  // Also read when the address changes in a page already open: a link pasted or tapped then did nothing (A6). Only
+  // #trail= is read here; #sport= has its own reader at the top of the page.
+  function openTrailLink(first) {
     const m = location.hash.match(/^#trail=([wr]):([\d.]+):?(.*)$/);
     if (!m) return;
-    history.replaceState(null, "", location.pathname + location.search);
+    history.replaceState(first ? null : history.state, "", location.pathname + location.search);
     let name = "Shared trail"; try { name = decodeURIComponent(m[3]).slice(0, 120) || name; } catch {}
     const ids = m[2].split(".").map(Number).filter((x) => x > 0).slice(0, 40);
-    if (ids.length) setTimeout(() => showFound({ type: m[1], items: ids.map((id) => ({ id })), name }, true), 400);
-  })();
+    if (!ids.length) return;
+    const go = (n) => {
+      const sel = $("sport");
+      if (sportOf() !== "mtb" && sel) { sel.value = "mtb"; sel.dispatchEvent(new Event("change", { bubbles: true })); }
+      if (sportOf() !== "mtb" && sel && n < 20) { setTimeout(() => go(n + 1), 150); return; }
+      showFound({ type: m[1], items: ids.map((id) => ({ id })), name }, true);
+    };
+    setTimeout(() => go(0), first ? 400 : 0);
+  }
+  openTrailLink(true);
+  addEventListener("hashchange", () => openTrailLink(false));
   // Which trail is this? (photo-find.js): the zones, the nightly name and all-trails lists, and opening a trail.
   window.tfFind = {
     zones: ZONES, regions: REGIONS, zoneById, regionHere, caIndexLoad, caZonesIn, nightly, zoneOf,
@@ -9867,38 +9934,72 @@ out tags center qt;`;
 
   // Build the full trail record (category, first-mapped date), draw it and open its panel.
   // view: "fit" zooms to the whole trail; a LatLng only makes sure that spot stays visible.
+  // What the nightly data adds to a way (MTB bug hunt pass 5, 2026-12-18, A3): its tf: tags from the zone's all-trails
+  // list (lift park, riding area, "was called", official...), and from the name lists the names the map lost
+  // (tf:was) or the name kept after it was removed there (tf:kept, scripts/keep-names.mjs). files: name files read
+  // for this card when the name lists are not loaded (a cold link).
+  function nightFacts(id, files = []) {
+    const tf = allTfOf(id);
+    let name = null;
+    const lists = [...names.zones.values()].concat(files.map((f) => (f && f.items) || []));
+    for (const list of lists) {
+      const i = list.find((i) => i.t === "w" && i.id === id);
+      if (!i) continue;
+      ["tf:was", "tf:kept"].forEach((k) => { if (i.tags[k] && !tf[k]) tf[k] = i.tags[k]; });
+      if (i.tags["tf:kept"]) name = i.tags.name || null;
+      break;
+    }
+    if (!name && tf["tf:kept"]) for (const list of allData.values()) { const w = list && list.find((w) => w.id === id); if (w) { name = w.tags.name || null; break; } }
+    return { tf, name };
+  }
   async function presentTrail({ main, segs, segIds, pieceTags, type, kind, routes = [], routeTypes = [], token, view, loamAt }) {
       const tags = main.tags || {};
       const types = routeTypes.concat(tags.route ? [tags.route] : []);
       const { line: geom, all: chainAll } = chainSegments(segs);
+      const bounds = segs.reduce((b, s) => b.extend(L.latLngBounds(s)), L.latLngBounds(segs[0]));
+      // The trail's zone lists (and, for a way with no name on the map, its zone's name file) that are not loaded yet:
+      // asked for once the card shows, never waited for, and the card fills in when they come. A card from search, a
+      // link or the bell showed a lift park trail as "Class 1 likely OK", lost "Was called" and showed "Unnamed path"
+      // for a kept name (A3).
+      const zs = type === "way" ? ZONES.filter((z) => z.bounds.intersects(bounds)).concat(caIndex.zones.size ? caZonesIn([bounds]) : []) : [];
+      const late = zs.filter((z) => !allData.get(z.id));
+      const nameZs = !tags.name && !tags["mtb:name"] ? zs.filter((z) => zoneById(z.id) && !names.zones.has(z.id)) : [];
+      let files = [];
       if (window.tfRatings) await window.tfRatings.load(L.latLngBounds(geom));   // rated trails from open data around it (ratings.js)
       rateTags(tags, geom, main.id);
-      const ctags = { ...allTfOf(main.id), ...tags };   // a named path the all-trails job added in a riding area
       if (window.tfOfficial) await window.tfOfficial.load(L.latLngBounds(geom));   // official trails around it (official.js)
-      const otags = withOfficial(ctags, geom);
-      // The public map (not alex or a friend): an unofficial, closed or no-bikes trail opens no card at all, whatever
-      // the way in (a tap in 2D or 3D, a share link, a search, an alert). The base map still draws its plain path
-      // (alex 2026-11-16: "they should see it on the map like that but not able to click on it").
-      if (globalThis.tfPub && unofficial(otags).length) {
-        if (token !== foundToken) return;
-        foundLayer.clearLayers(); setStatus("");
-        if (view && view.lat != null) pickNote(view, "No trail info here"); else setStatus("No trail info for this one.", true);
-        return;
-      }
-      const c = classify(otags, routes.map((r) => r.name).concat(tags.route === "mtb" ? [tags.name] : []), types);
-      const bounds = segs.reduce((b, s) => b.extend(L.latLngBounds(s)), L.latLngBounds(segs[0]));
-      const t = {
-        id: main.id, osmType: type, tags, pieceTags, routes, searched: true, geom, loamAt, chainAll, segments: segs, segIds, bounds,
-        km: segs.reduce((s, l) => s + lengthKm(l), 0), zone: zoneOf(bounds.getCenter()),
-        version: main.version, lastEdit: new Date(main.timestamp), lastUser: main.user || "", lastChangeset: main.changeset,
-        cat: c ? c.cat : "other", catLabel: c ? null : isRoad(tags) ? "Forest road" : kind, unoff: c ? c.unoff : FRIEND ? unofficial(ctags) : [], official: c ? c.official : officialWhy(ctags), ...useOf(tags, routes.length ? types.concat("mtb") : types),
-        ...tfInfo(ctags),
-        why: c ? c.why : isRoad(tags) ? ["A forest or logging road, not a trail, so it's left out of the MTB trails. Turn on “Forest roads” to see roads on the map."] : [`No bike tags and not trail-like enough for the MTB colours (highway=${tags.highway || "none"}, ${tags.route ? "route=" + tags.route : "no route"}).`],
+      // The record, from the map's tags and what the nightly data knows now. null: nothing to show (the public map).
+      const make = () => {
+        const nf = type === "way" ? nightFacts(main.id, files) : { tf: {}, name: null };
+        const ctags = { ...nf.tf, ...tags };   // a named path the all-trails job added in a riding area
+        if (nf.name && !ctags.name && !ctags["mtb:name"]) ctags.name = nf.name;
+        const otags = withOfficial(ctags, geom);
+        // The public map (not alex or a friend): an unofficial, closed or no-bikes trail opens no card at all, whatever
+        // the way in (a tap in 2D or 3D, a share link, a search, an alert). The base map still draws its plain path
+        // (alex 2026-11-16: "they should see it on the map like that but not able to click on it").
+        if (globalThis.tfPub && unofficial(otags).length) {
+          if (token !== foundToken) return null;
+          foundLayer.clearLayers(); setStatus("");
+          if (view && view.lat != null) pickNote(view, "No trail info here"); else setStatus("No trail info for this one.", true);
+          return null;
+        }
+        const c = classify(otags, routes.map((r) => r.name).concat(tags.route === "mtb" ? [tags.name] : []), types);
+        // A link carries no kind: the label comes from the tags ("Trail", "MTB trail"), never "Other new path" (A3).
+        const label = kind || kindOf(ctags, type === "relation");
+        const t = {
+          id: main.id, osmType: type, tags: ctags, pieceTags, routes, searched: true, geom, loamAt, chainAll, segments: segs, segIds, bounds,
+          km: segs.reduce((s, l) => s + lengthKm(l), 0), zone: zoneOf(bounds.getCenter()),
+          version: main.version, lastEdit: new Date(main.timestamp), lastUser: main.user || "", lastChangeset: main.changeset,
+          cat: c ? c.cat : "other", catLabel: c ? null : isRoad(tags) ? "Forest road" : label, unoff: c ? c.unoff : FRIEND ? unofficial(ctags) : [], official: c ? c.official : officialWhy(ctags), ...useOf(tags, routes.length ? types.concat("mtb") : types),
+          ...tfInfo(ctags),
+          why: c ? c.why : isRoad(tags) ? ["A forest or logging road, not a trail, so it's left out of the MTB trails. Turn on “Forest roads” to see roads on the map."] : [`No bike tags and not trail-like enough for the MTB colours (highway=${tags.highway || "none"}, ${tags.route ? "route=" + tags.route : "no route"}).`],
+        };
+        if (c && c.cat === "other") t.catLabel = label;
+        t.net = !!(c && c.net);
+        if (netCheck(t).inNet) t.catLabel = null;
+        if (ctags["tf:alpine-hi"] && t.cat !== "mtb") t.catLabel = "Alpine, looks rideable";
+        return t;
       };
-      if (c && c.cat === "other") t.catLabel = kind;
-      t.net = !!(c && c.net);
-      if (netCheck(t).inNet) t.catLabel = null;
-      if (ctags["tf:alpine-hi"] && t.cat !== "mtb") t.catLabel = "Alpine, looks rideable";
       // First-mapped date: version 1 of the oldest segment (or of the route).
       const v1 = segIds.length ? await fetchV1(segIds).catch(() => new Map()) : new Map();
       if (type === "relation") {
@@ -9909,14 +10010,35 @@ out tags center qt;`;
         } catch {}
       }
       const first = [...v1.values()].sort((a, b) => a.timestamp.localeCompare(b.timestamp))[0];
-      if (first) { t.created = new Date(first.timestamp); t.creator = first.user; t.firstChangeset = first.changeset; }
-      else if (main.version === 1) { t.created = t.lastEdit; t.creator = t.lastUser; t.firstChangeset = t.lastChangeset; }
+      const born = (t) => {
+        if (first) { t.created = new Date(first.timestamp); t.creator = first.user; t.firstChangeset = first.changeset; }
+        else if (main.version === 1) { t.created = t.lastEdit; t.creator = t.lastUser; t.firstChangeset = t.lastChangeset; }
+        return t;
+      };
       if (token !== foundToken) return;
-      drawFound(t);
-      state.selected = t.id;
-      render();
-      openDetail(t);
+      const show = (t) => { drawFound(t); state.selected = t.id; render(); openDetail(t); };
+      const t = make();
+      if (!t) return;
+      show(born(t));
       setTimeout(() => focusTrail(bounds, view === "fit"), 60);
+      // The nightly facts came after the card: the same card again with them, only when they change what it says.
+      const says = (x) => JSON.stringify([x.cat, x.catLabel, trailName(x), x.official, x.use, x.unoff, Object.keys(x.tags).filter((k) => k.startsWith("tf:")).sort().map((k) => k + "=" + x.tags[k])]);
+      if (late.length || nameZs.length) Promise.all([Promise.all(late.map((z) => loadZoneTrails(z).catch(() => null))),
+        Promise.all(nameZs.map((z) => nightly(`names-${z.id}.json`).catch(() => null)))]).then(([, f]) => {
+        files = f;
+        if (token !== foundToken || dirOpen !== t || $("detail").hidden) return;
+        const t2 = make();
+        if (!t2) { closeDetail(); return; }
+        if (says(t2) !== says(t)) show(born(t2));
+      });
+  }
+  // The Key's colour mode changed: the open trail's line, the Find trails lines and the card's bar take the new colours
+  // too (they stayed in the old ones until picked again; MTB bug hunt pass 5, 2026-12-18, A5; rule 7).
+  function recolourPicked() {
+    if (foundNow && foundLayer.getLayers().length) drawFound(foundNow);
+    paintBox();
+    const bar = document.querySelector("#detail .d-head .bar");
+    if (bar && dirOpen && !dirOpen.ghost && !$("detail").hidden) bar.style.background = state.colorBy === "diff" ? diffColor(difficulty(dirOpen.tags)) : "";
   }
   let foundNow = null;   // the trail drawFound shows, drawn again when its Loam colours split (loamForView)
   function drawFound(t) {
@@ -10007,7 +10129,7 @@ out tags center qt;`;
     const bbox = [ll.lng - dLon, ll.lat - dLat, ll.lng + dLon, ll.lat + dLat].map((n) => n.toFixed(6)).join(",");
     let els;
     try { els = (await getJson(`${OSM_API}/map.json?bbox=${bbox}`)).elements; }
-    catch (e) { if (token === foundToken && !showRoadAt(ll)) pickNote(ll, `Couldn't check this spot (${e.message})`); return; }
+    catch (e) { if (token === foundToken && !showRoadAt(ll)) pickNote(ll, "Couldn't check this spot. Try again in a moment."); return; }
     if (token !== foundToken) return;
     const nodes = new Map(els.filter((e) => e.type === "node").map((e) => [e.id, e]));
     const p = map.latLngToLayerPoint(ll);
@@ -10146,10 +10268,26 @@ out tags center qt;`;
     if (e.target.closest("[data-show-all]")) clearNamePick();
     else if (e.target.closest("[data-pick]") && namePick) showFound(namePick.g, true);
   });
+  // The lines of the Find trails list on the map: each way with its line and its Loam runs, so a change of the Key's
+  // colour mode repaints them (recolourPicked).
+  let boxLines = [];
+  const boxLook = (w, dotted) => {
+    const byDiff = state.colorBy === "diff", sp = w.c.cat !== "path" && state.colorBy === "loam" ? loamSplit(w, w.geom, w.id) : null;
+    const color = w.c.cat === "path" ? UNRATED : byDiff ? diffColor(difficulty(w.tags)) : sp ? sp.base : state.colorBy === "loam" ? loamColor(w) : w.c.cat === "mtb" ? css("--mtb") : css("--looks");
+    return { sp, color, dashArray: dotted ? UNOFF_DASH : byDiff && isEst(w.tags) ? EST_DASH : null };
+  };
+  function paintBox() {
+    boxLines.forEach((x) => {
+      const { sp, color, dashArray } = boxLook(x.w, x.dotted);
+      x.line.setStyle({ color, dashArray });
+      x.runs.forEach((l) => boxLayer.removeLayer(l));
+      x.runs = addLoamRuns(boxLayer, sp, { renderer: boxRenderer, weight: 4.5, opacity: 1, dashArray, lineCap: "round" });
+    });
+  }
   function clearBox() {
     boxToken++;
     boxLayer.clearLayers();
-    boxGroups = [];
+    boxGroups = []; boxLines = [];
     $("boxRes").hidden = true;
     $("boxRes").innerHTML = "";
     document.querySelectorAll(".diff-chip:not(.lvl-chip), #alpChip").forEach((c) => c.setAttribute("aria-pressed", "false"));
@@ -10238,7 +10376,7 @@ out tags center qt;`;
     const loose = [];
     lists.forEach((list) => (list || []).forEach((w) => {
       if (seen.has(w.id) || (unoffPick && !unoffOk(w.c.cat, w.c.unoff.length, w.c.official)) || (levels.length && !levelOk(levels, w.tags, unoffPick)) || !inArea(w)
-        || (ebikePick && !ebikeOk(w.tags, llOf(w)))) return;
+        || (ebikePick && !ebikeOk(w.tags, llOf(w), /^(other|path)$/.test(w.c.cat) && plainTags(w.tags)))) return;
       seen.add(w.id);
       found.extend(w.geom);
       const cut = (w.tags.name || w.tags["mtb:name"]) && roadCut(w.id), lines = cut ? cutLine(w.geom, cut[0]) : null;
@@ -10246,14 +10384,12 @@ out tags center qt;`;
       else addBoxWay(w);
     }));
     function addBoxWay(w) {
-      const byDiff = state.colorBy === "diff", d = difficulty(w.tags), unoff = w.c.unoff.length > 0;
-      const sp = w.c.cat !== "path" && state.colorBy === "loam" ? loamSplit(w, w.geom, w.id) : null;
-      const color = w.c.cat === "path" ? UNRATED : byDiff ? diffColor(d) : sp ? sp.base : state.colorBy === "loam" ? loamColor(w) : w.c.cat === "mtb" ? css("--mtb") : css("--looks");
+      const dotted = w.c.unoff.length > 0 || unoffPick, { sp, color, dashArray } = boxLook(w, dotted);
       const name = (w.tags.name || w.tags["mtb:name"] || "").trim();
       boxLayer.addLayer(L.polyline(w.geom, { renderer: boxRenderer, color: "#fff", weight: 8, opacity: 0.9, interactive: false }));
-      const line = L.polyline(w.geom, { renderer: boxRenderer, color, weight: 4.5, opacity: 1, dashArray: unoff || unoffPick ? UNOFF_DASH : byDiff && isEst(w.tags) ? EST_DASH : null, lineCap: "round", label: name });
+      const line = L.polyline(w.geom, { renderer: boxRenderer, color, weight: 4.5, opacity: 1, dashArray, lineCap: "round", label: name });
       boxLayer.addLayer(line);
-      addLoamRuns(boxLayer, sp, { renderer: boxRenderer, weight: 4.5, opacity: 1, dashArray: line.options.dashArray, lineCap: "round" });
+      boxLines.push({ w, line, dotted, runs: addLoamRuns(boxLayer, sp, { renderer: boxRenderer, weight: 4.5, opacity: 1, dashArray, lineCap: "round" }) });
       if (!name && !diff && !circle) { loose.push({ w, line }); return; }   // listed below as "Unnamed trail", joined where the pieces meet
       if (!name) { unnamed++; line.on("click", (e) => { L.DomEvent.stopPropagation(e); pickTrailAt(e.latlng); }); return; }
       const key = name.toLowerCase() + partOf(w.id, w.k, w.geom);   // pieces a forest road keeps apart are two trails

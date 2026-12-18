@@ -18,6 +18,7 @@
   if (!C || !C.isNativePlatform || !C.isNativePlatform() || !N || !N.addLayer || !N.on || !N.post) return;
   const reg = () => window.tfGround || {};
   const isOn = (g) => { try { return !!g.on(); } catch { return false; } };
+  const tr = (s) => (s && window.tfLang && window.tfLang.t ? window.tfLang.t(s) : s);
 
   // The colour keys: the same bars the page shows on its map (Skiing's, translated there) when the page's own are hidden
   // behind the native map, plus a layer's own.
@@ -30,7 +31,8 @@
       if (!c.length || c.some((x) => !/^(#|rgb)/.test(x))) continue;   // only plain colours (never the avalanche bar)
       out.push({ t: [...b.querySelectorAll(".bt")].map((e) => e.textContent.trim()).join(" · "), c, l: [...b.querySelectorAll(".bl span")].map((s) => s.textContent.trim()) });
     }
-    for (const g of Object.values(reg())) if (g.key && isOn(g)) { try { const k = g.key(); if (k) out.push(k); } catch {} }
+    // A layer's key title in the app's language: native 3D showed "Rider heatmap" in French (MTB bug hunt E7, 2026-12-18).
+    for (const g of Object.values(reg())) if (g.key && isOn(g)) { try { const k = g.key(); if (k) out.push(k.t ? { ...k, t: tr(k.t) } : k); } catch {} }
     return out;
   }
   function state() {
@@ -38,7 +40,7 @@
     for (const [id, g] of Object.entries(reg())) {
       if (!isOn(g)) continue;
       let v = "0"; try { v = String(g.ver ? g.ver() : 0); } catch {}
-      layers.push({ id, v: v.replace(/[^\w.-]/g, ""), min: g.min || 0, max: g.max || 14, op: g.opacity || 1, z: g.z || 0, credit: g.credit || "", keep: !!g.keep });
+      layers.push({ id, v: v.replace(/[^\w.-]/g, ""), min: g.min || 0, max: g.max || 14, op: g.opacity || 1, z: g.z || 0, credit: tr(g.credit || ""), keep: !!g.keep });
     }
     return JSON.stringify({ layers, keys: keys() });
   }

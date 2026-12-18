@@ -1123,7 +1123,7 @@ body.sport-hunt .leaflet-container .leaflet-control-attribution:not(.open) { max
     renderNow();
   }
 
-  // ---------- "right now": legal light, wind and what's open, on one line at the top ----------
+  // ---------- "right now": legal light, the day and what's open, on one line at the top ----------
   let spotOpen = null;   // species open today at the spot card's place, once it has loaded
   let spotLive = true;   // false: every dated season there is a year old (next season's dates not out yet)
   // The card's lead where hunting is off or by permission ("No hunting here", "Ask first"): the TODAY line says that,
@@ -1137,10 +1137,9 @@ body.sport-hunt .leaflet-container .leaflet-control-attribution:not(.open) { max
       const a = s.rise - 30 * 60000, b = s.set.valueOf() + 30 * 60000;
       parts.push([IC.sun, now < a ? `Legal light from <b>${hm(new Date(a))}</b>` : now < b ? `Legal light until <b>${hm(new Date(b))}</b>` : "Legal light over for today"]);
     }
-    if (wx && wx.current) {
-      const sp = Math.round(wx.current.wind_speed_10m ?? 0);
-      parts.push([IC.wind, sp < 4 ? "Wind <b>light</b>" : `Wind from <b>${compass(wx.current.wind_direction_10m ?? 0)} ${sp}</b> km/h`]);
-    }
+    // No wind here: Conditions, right under this line on the Hunt page, gives it with its source and time (phone test
+    // round 5, 2026-12-18: "Wind from SW 7 km/h" here and "From the SW, 7 km/h" in Conditions, twice on one screen; the
+    // same call as Fishing's Today line, PR 1394).
     const today = castDays()[0];
     if (today) parts.push([IC.star, `Today: <b>${SCORE[today.n]}</b>`]);
     if (spotStop) parts.push([IC.pin, `<b>${esc(spotStop)}</b>`]);

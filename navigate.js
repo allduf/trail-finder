@@ -58,14 +58,19 @@
     const part = h < 5 ? "Night" : h < 12 ? "Morning" : h < 17 ? "Afternoon" : h < 21 ? "Evening" : "Night";
     return `${part} ${NOUN[sport] || "ride"}`;
   }
-  async function mapClimb(pts) {      // when the phone gave no GPS height: heights from Open-Meteo's terrain model
-    const n = Math.min(100, pts.length), sample = [];
-    for (let k = 0; k < n; k++) sample.push(pts[Math.round(k * (pts.length - 1) / Math.max(1, n - 1))]);
+  // breaks: no climb across a Pause (a lift or a shuttle up is not climbing; MTB bug hunt pass 5, 2026-12-18, D6)
+  async function mapClimb(pts, breaks) {      // when the phone gave no GPS height: heights from Open-Meteo's terrain model
+    const n = Math.min(100, pts.length), sample = [], cuts = new Set();
+    for (let k = 0, was = 0; k < n; k++) {
+      const i = Math.round(k * (pts.length - 1) / Math.max(1, n - 1));
+      if (k && (breaks || []).some((b) => b > was && b <= i)) cuts.add(k);
+      sample.push(pts[i]); was = i;
+    }
     const ctl = new AbortController(), t = setTimeout(() => ctl.abort(), 5000);
     try {
       const res = await fetch(`https://api.open-meteo.com/v1/elevation?latitude=${sample.map((p) => p[0].toFixed(5)).join(",")}&longitude=${sample.map((p) => p[1].toFixed(5)).join(",")}`, { signal: ctl.signal });
       if (!res.ok) throw new Error("HTTP " + res.status);
-      return STATS.upDown((await res.json()).elevation || []);
+      return STATS.upDown((await res.json()).elevation || [], cuts);
     } finally { clearTimeout(t); }
   }
   async function saveRide(r) {
@@ -76,7 +81,7 @@
     ride.title = rideTitle(r.start, ride.sport);
     ride.description = "";
     ride.photoCount = 0;
-    if (ride.stats.climb == null && r.points.length > 1) { try { const ud = await mapClimb(r.points); ride.stats.climb = ud.up; ride.stats.descent = ud.down; ride.stats.climbFrom = "map"; } catch {} }
+    if (ride.stats.climb == null && r.points.length > 1) { try { const ud = await mapClimb(r.points, r.breaks); ride.stats.climb = ud.up; ride.stats.descent = ud.down; ride.stats.climbFrom = "map"; } catch {} }
     await addBattery(ride);
     const t = (await dbP).transaction(["rides", "current"], "readwrite");   // one step: the ride is in My rides and no longer "being recorded"
     t.objectStore("rides").put(ride);
@@ -1529,7 +1534,9 @@ body.nav-night:not(.base-adv) .leaflet-tile-pane { filter: invert(1) hue-rotate(
     if (!cur) { freeGps(); return; }
     if (cur.drive) { await delCurrent(); freeGps(); return; }   // directions to a place (go-there.js): not a ride to save
     // What the app's GPS kept after the page closed (the app closed mid-ride): part of this ride, also if it's saved now.
-    if (window.tfGps && tfGps.leftover && !cur.end && await tfGps.leftover(cur.points)) await putCurrent(cur);
+    // Not while the ride is on Pause: what the phone's GPS kept during the pause (the drive home, a shuttle) is no part
+    // of the ride, as the fixes dropped while paused with the page open (MTB bug hunt pass 5, 2026-12-18, D9).
+    if (window.tfGps && tfGps.leftover && !cur.end && !cur.paused && await tfGps.leftover(cur.points)) await putCurrent(cur);
     if (rec) return;
     const lastT = cur.points.length ? cur.points[cur.points.length - 1][3] : cur.start;
     if (!cur.points.length && !cur.end && Date.now() - lastT > RESUME_MS) { await delCurrent(); freeGps(); return; }   // nothing recorded, long ago
