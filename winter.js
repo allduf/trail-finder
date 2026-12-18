@@ -3025,7 +3025,7 @@ body:not(.sport-ski) details.legend.sk-key { display: none !important; }
     }
     const since = lastWarm < 0 ? snow72 : sumH(h.snowfall, lastWarm + 1, ref);
     let surf, sCol;
-    if (since >= 10) { surf = windy >= 3 ? "Wind-blown new snow: soft in places, slabs on lee slopes" : `Fresh powder: ${uCm(since)} since it last thawed`; sCol = windy >= 3 ? CMID : COK; }
+    if (since >= 10) { surf = windy >= 3 ? "Wind-blown new snow likely: soft in sheltered places, wind-packed in open ones" : `Fresh powder: ${uCm(since)} since it last thawed`; sCol = windy >= 3 ? CMID : COK; }
     else if (rainTop >= 2) { surf = "Rain crust likely: hard and icy until new snow covers it"; sCol = CMID; }
     else if (lastWarm >= 0) { surf = "Melt-freeze crust likely: hard in the morning, softer in the sun"; sCol = CINFO; }
     else if (snow72 >= 3) { surf = "A little new snow on older snow"; sCol = CINFO; }

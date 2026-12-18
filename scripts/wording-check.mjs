@@ -56,7 +56,9 @@ const BAD = [
   // "chutes that funnel any slide", "a slide in a narrow couloir piles up deep". Terrain facts only (angle, aspect,
   // length, shape, where it starts and ends): never what a slide would do or where it would go. Read in the data files
   // (data/*.json, data/ski-hand) too. Avalanche Canada's own words may be quoted: mark the line // wording-ok.
-  [/\b(slide paths?|slides? (can|could|may|might|will|would) (reach|run|hit|bury|carry|sweep)|funnels? (any |a |the )?(slides?|avalanches?|debris|snow)|(slides?|avalanches?|debris) (piles?|piling) up)\b/i, "slide paths, or what a slide would do (terrain facts only: angle, aspect, length, shape)"],
+  // Wording sweep 2026-12-18: Rogers Pass cards said "Skier avalanches here could reach the highway": an avalanche counts
+  // like a slide.
+  [/\b(slide paths?|(slides?|avalanches?) (here |there )?(can|could|may|might|will|would) (reach|run|hit|bury|carry|sweep)|funnels? (any |a |the )?(slides?|avalanches?|debris|snow)|(slides?|avalanches?|debris) (piles?|piling) up)\b/i, "slide paths, or what a slide would do (terrain facts only: angle, aspect, length, shape)"],
   [/\btrailforks\b/i, "never mention Trailforks in the app"],
 ];
 const NEG = /(\bnot\b|n't\b|\bno\b|\bnever\b|\bnor\b|\bwithout\b|\bpromise|\bguess)[^.]{0,40}$/i;   // "not a guarantee", "doesn't mean the slope is safe"
@@ -173,6 +175,28 @@ if (existsSync(new URL("data/fr/", root))) for (const f of readdirSync(new URL("
       frRisk++;
     }
   });
+// Wording sweep 2026-12-18: French outside scripts/i18n/fr-*.txt wasn't read for promises. The French of patterned texts
+// (scripts/i18n/rules.js and rules.d, the second string of each R.push), the French spans of the app's pages, and the
+// phone apps' own French (Swift, Java, fr.lproj/*.strings: permission prompts, the lock-screen ride card, notifications,
+// 2026-12-18) now get the same French check. Avalanche Canada's words in French (« indice de danger ») count there too.
+const frStrings = tracked.filter((f) => /^ios-app\/.*\.lproj\/[^/]+\.strings$/.test(f) && existsSync(new URL(f, root)));
+const frRules = tracked.filter((f) => /^scripts\/i18n\/rules(\.d\/[^/]+)?\.js$/.test(f) && existsSync(new URL(f, root)));
+const RULE_FR = /,\s*"((?:[^"\\]|\\.)*)"\s*\]\s*\)\s*;/;
+for (const f of [...frRules, ...frStrings, ...pages, ...native]) {
+  const rules = frRules.includes(f), strings = frStrings.includes(f);
+  readFileSync(new URL(f, root), "utf8").split("\n").forEach((raw, i) => {
+    if (/wording-ok/.test(raw)) return;
+    const fr = rules ? (RULE_FR.exec(raw) || [])[1] || "" : raw;
+    if (!fr) return;
+    if (rules || strings) for (const [re, use] of FRANCE_FR) if (re.test(fr)) { console.log(`${f}:${i + 1}: France French "${fr.match(re)[0]}": Québec says "${use}"`); frBad++; }
+    for (const [re, why] of FR_BAD) {
+      const m = re.exec(fr);
+      if (!m || FR_NEG.test(fr.slice(Math.max(0, m.index - 60), m.index))) continue;
+      console.log(`${f}:${i + 1}: French promises more than the English (${why}): “${fr.slice(Math.max(0, m.index - 50), m.index + m[0].length + 50).trim()}”`);
+      frRisk++;
+    }
+  });
+}
 bad += frRisk;
 
 let hidden = 0;
