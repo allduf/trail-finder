@@ -46,6 +46,7 @@
 //   ONLY=osm or ONLY=lines runs one part. CALIBRATE=1 fits the estimate's thresholds on the rated trails and prints its accuracy.
 import { readFileSync, writeFileSync, mkdirSync, readdirSync, unlinkSync, existsSync } from "node:fs";
 import { inflateSync } from "node:zlib";
+import { keepFailed } from "./ci/keep-failed.mjs";
 
 const OUT = "data/ratings";
 const UA = { "User-Agent": "trail-finder (github.com/allduf/trail-finder)" };
@@ -415,14 +416,14 @@ async function buildLines() {
     for (const [la, lo] of pts) { const a = Math.round(la * 1e5), o = Math.round(lo * 1e5); flat.push(a - pa, o - po); pa = a; po = o; }
     for (const k of keys) { if (!squares.has(k)) squares.set(k, []); squares.get(k).push([d, src, name, note, flat]); }
   }
-  // A source that failed keeps its lines from the published files.
+  // A source that failed keeps its lines from the last files: the ones the workflow fetched into data/ratings, else
+  // the live site's. It read the old address (allduf.github.io) until 2026-12-18, which answers "not found" for data
+  // since 2026-11-08: Kamloops failed on Dec 1, 15 and 17 and its 147 rated lines were dropped each time. If the last
+  // files can't be read either, stop: nothing is published.
   if (failed.length) {
-    const site = "https://allduf.github.io/trail-finder/data/ratings/", old = await get(site + "index.json").catch(() => null);
-    for (const k of Object.keys((old && old.squares) || {})) {
-      const f = await get(`${site}${k}.json`).catch(() => null);
-      const keep = ((f && f.lines) || []).filter((l) => failed.includes(l[1]));
-      if (keep.length) { if (!squares.has(k)) squares.set(k, []); squares.get(k).push(...keep); }
-    }
+    const kept = await keepFailed(OUT, "https://trailfinderapp.ca/data/ratings/", failed, get);
+    for (const [k, lines] of kept.squares) { if (!squares.has(k)) squares.set(k, []); squares.get(k).push(...lines); }
+    console.log(`Kept the last lines for ${failed.join(", ")}: ${kept.n} lines from ${kept.from}.`);
   }
   mkdirSync(OUT, { recursive: true });
   for (const f of readdirSync(OUT)) if (/^-?[\d.]+_-?[\d.]+\.json$/.test(f)) unlinkSync(`${OUT}/${f}`);

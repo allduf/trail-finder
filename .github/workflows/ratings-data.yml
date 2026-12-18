@@ -38,6 +38,8 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 20
+      - name: "Check: a failed source keeps its last lines"
+        run: node scripts/ci/keep-failed.test.mjs
       - name: Collect ratings
         run: node scripts/build-ratings.mjs
       - name: File sizes

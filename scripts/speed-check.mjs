@@ -31,7 +31,7 @@ import { join, extname, normalize, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { fetchRetry } from "./ci/fetch-retry.mjs";
 
-const LIVE = "https://allduf.github.io/trail-finder/";
+const LIVE = "https://trailfinderapp.ca/";   // the old address answers "not found" for data since 2026-11-08
 const HERE = fileURLToPath(new URL("../", import.meta.url));
 const BASE = process.env.BASE ? resolve(process.env.BASE) + "/" : null;
 const DATA = resolve(process.env.DATA || HERE) + "/";
@@ -58,7 +58,7 @@ function serve(root) {
       try { const body = await readFile(file); res.writeHead(200, { "content-type": TYPES[extname(file)] || "application/octet-stream" }).end(body); return; } catch {}
     }
     try {
-      const r = await fetchRetry(/^trail-finder-winter2?\//.test(path) ? new URL("../" + path, LIVE) : LIVE + path), body = Buffer.from(await r.arrayBuffer());
+      const r = await fetchRetry(/^trail-finder-winter2?\//.test(path) ? "https://allduf.github.io/" + path : LIVE + path), body = Buffer.from(await r.arrayBuffer());
       res.writeHead(r.status, { "content-type": r.headers.get("content-type") || "application/octet-stream" }).end(body);
     } catch { if (!res.headersSent) res.writeHead(502); res.end(); }
   });

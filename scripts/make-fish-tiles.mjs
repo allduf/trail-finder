@@ -11,7 +11,7 @@ import { mkdirSync } from "node:fs";
 
 const OUT = new URL("../icons/fish/", import.meta.url);
 mkdirSync(OUT, { recursive: true });
-const SITE = "https://allduf.github.io/trail-finder/";
+const SITE = "https://trailfinderapp.ca/";   // the old address answers "not found" for data since 2026-11-08
 const LIO = "https://ws.lioservices.lrc.gov.on.ca/arcgis2/rest/services/LIO_OPEN_DATA/LIO_Open08/MapServer";
 
 // [layer, centre lon/lat, zoom]
