@@ -3,7 +3,7 @@
   // The place's own name after the colon stays as it is.
   var MH_KIND = { "Trailhead": "Départ de sentier", "Parking": "Stationnement", "BC recreation site or trail": "Site ou sentier récréatif de la C.-B.",
     "Drinking water": "Eau potable", "Toilets": "Toilettes", "Bike repair station": "Station de réparation de vélo", "Shelter": "Abri" };
-  R.push([/^(Trailhead|Parking|BC recreation site or trail|Drinking water|Toilets|Bike repair station|Shelter): (.+)$/, function (m, k, n) { return MH_KIND[k] + " : " + n; }]);
+  R.push([/^(Trailhead|Parking|BC recreation site or trail|Drinking water|Toilets|Bike repair station|Shelter): (.+)$/, function (m, k, n) { return MH_KIND[k] + " : " + n.replace(/ \((open|closed)\)/g, function (x, o) { return o === "open" ? " (ouvert)" : " (fermé)"; }); }]);
   var MH_NOTE = {
     "Harper Mountain's dedicated uphill route (Kamloops)": "L'itinéraire réservé à la montée de Harper Mountain (Kamloops)",
     "Kalamalka Lake Provincial Park's classic climb to The Lookout (Vernon)": "La montée classique vers The Lookout du parc provincial Kalamalka Lake (Vernon)",
@@ -150,10 +150,10 @@
   // Which way a trail is ridden (directions.js, the trail card's direction note), from a local source:
   // "Mostly ridden downhill (Cartwright Mountain, Summerland), says Summerland.com (summerland.com)."
   // In front (R.unshift): rules.js's date rules took the lines whose source has a month ("worca.com, October 2025").
-  R.unshift([/^(.+), says (.+?)(?: \(([a-z0-9-]+(?:\.[a-z0-9-]+)+(?:, [A-Z][a-z]+ \d{4})?)\))?\.$/, function (m, note, who, where) {
-    var n = MH_NOTE[note]; if (!n) return m;   // unchanged = no French here: the engine goes on to the other rules
+  var MH_RE = new RegExp("^(" + Object.keys(MH_NOTE).map(function (k) { return k.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"); }).join("|") + "), says (.+?)(?: \\(([a-z0-9-]+(?:\\.[a-z0-9-]+)+(?:, [A-Z][a-z]+ \\d{4})?)\\))?\\.$");
+  R.unshift([MH_RE, function (m, note, who, where) {
     var w = MH_WHO[who] || who;
-    return n + ", selon " + w + (where ? " (" + where.replace(/, ([A-Z][a-z]+) (\d{4})$/, function (x, mo, y) { return ", " + (MH_MON[mo] || mo) + " " + y; }) + ")" : "") + ".";
+    return MH_NOTE[note] + ", selon " + w + (where ? " (" + where.replace(/, ([A-Z][a-z]+) (\d{4})$/, function (x, mo, y) { return ", " + (MH_MON[mo] || mo) + " " + y; }) + ")" : "") + ".";
   }]);
   // ... from OpenStreetMap or official trail data (directions.js SRC_WHY and rules).
   R.push([/^Tagged one-way and (uphill|downhill) on OpenStreetMap\.$/, function (m, d) { return "Étiqueté à sens unique et en " + (d === "uphill" ? "montée" : "descente") + " sur OpenStreetMap."; }]);
@@ -165,7 +165,11 @@
   // The trail card's Getting there (index.html endRow): "no mapped forest road within 400 m, so likely a pedal or hike out."
   R.push([/^[Nn]o mapped forest road within ([\d\s,]+) m, so likely a pedal or hike (up|out)\.$/, function (m, d, w) { return "aucun chemin forestier cartographié à moins de " + d.replace(/,/g, " ") + " m, donc probablement " + (w === "up" ? "une montée à vélo ou à pied." : "une sortie à vélo ou à pied."); }]);
   // A trail being loaded (index.html setStatus): "Loading Pleasure Trail…". The trail's own name stays as it is.
-  R.push([/^Loading (.+)…$/, "Chargement de $1…"]);
+  R.push([/^Loading (.+)…$/, function (m, n) {
+    var f = tt("Loading " + n);   // a dictionary line ("Loading 3D") first
+    if (f !== "Loading " + n) return f + "…";
+    return "Chargement " + (/^[AEIOUYHÀÂÉÈÊÎÔaeiouyh]/.test(n) ? "d'" : "de ") + n + "…";
+  }]);
   // The loam line on a trail card, beside its level: "(69, estimate)".
   R.push([/^\((\d+), estimate\)$/, "($1, estimation)"]);
   // A forest road's condition, in brackets after it (index.html roadLine, ftenRoadStatus).

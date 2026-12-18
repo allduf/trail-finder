@@ -9,3 +9,6 @@ Loading Pleasure Trail… ||| Chargement de Pleasure Trail…
 (69, estimate) ||| (69, estimation)
 Tagged one-way for bikes on OpenStreetMap, and it goes up 120 m. ||| Étiqueté à sens unique pour les vélos sur OpenStreetMap, et il va en montée sur 120 m.
 All of area 23 ||| Toute la zone 23
+Loading A-Line… ||| Chargement d'A-Line…
+Parking: Illecillewaet (open), Loop Brook (closed) ||| Stationnement : Illecillewaet (ouvert), Loop Brook (fermé)
+Lift-served, says Whistler Blackcomb. ||| Accès par remontée, selon Whistler Blackcomb.
