@@ -24,7 +24,9 @@ public class SaveService extends Service {
     private static final int ID = 4713;
     static boolean on = false;
     private static boolean wanted = false;   // a save is running: a start that arrives after its stop ends itself
-    static String title = "Saving offline map";
+    // In French on a French phone (full French check 2026-12-18); the page sends its own title, in the app's language.
+    private static final boolean FR = "fr".equals(java.util.Locale.getDefault().getLanguage());
+    static String title = FR ? "Enregistrement de la carte hors ligne" : "Saving offline map";
     static String text = "";
 
     // false when Android refused (the app wasn't on screen): the save still runs while the app is open.
@@ -55,9 +57,11 @@ public class SaveService extends Service {
     private static Notification build(Context ctx) {
         if (Build.VERSION.SDK_INT >= 26) {
             NotificationManager nm = (NotificationManager) ctx.getSystemService(Context.NOTIFICATION_SERVICE);
-            if (nm != null && nm.getNotificationChannel(CHANNEL) == null) {
-                NotificationChannel ch = new NotificationChannel(CHANNEL, "Offline map saving", NotificationManager.IMPORTANCE_LOW);
-                ch.setDescription("Shows while Trail Finder saves a map for use with no signal.");
+            // Made again when its name changed (a phone switched to French keeps the English name otherwise).
+            NotificationChannel had = nm == null ? null : nm.getNotificationChannel(CHANNEL);
+            if (nm != null && (had == null || !(FR ? "Enregistrement des cartes hors ligne" : "Offline map saving").contentEquals(had.getName()))) {
+                NotificationChannel ch = new NotificationChannel(CHANNEL, FR ? "Enregistrement des cartes hors ligne" : "Offline map saving", NotificationManager.IMPORTANCE_LOW);
+                ch.setDescription(FR ? "S'affiche pendant que Trail Finder enregistre une carte pour l'utiliser sans réseau." : "Shows while Trail Finder saves a map for use with no signal.");
                 ch.setShowBadge(false);
                 nm.createNotificationChannel(ch);
             }
