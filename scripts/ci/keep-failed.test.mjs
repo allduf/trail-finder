@@ -23,6 +23,13 @@ const site = async (url) => (/index\.json$/.test(url) ? { squares: { "50_-120.5"
 const b = await keepFailed(empty, "https://example.invalid/", ["kam"], site);
 if (b.n !== 1 || b.from !== "https://example.invalid/") problems.push(`with no files here, kept ${b.n} lines from ${b.from} (expected 1 from the site)`);
 
+// 2b. The files here are already without the source (a run dropped it): its lines come from the live site, the others' from here.
+const c = await keepFailed(dir, "https://example.invalid/", ["kam", "ott"], async (url) => (/index\.json$/.test(url) ? { squares: { "45_-76": 1 } } : { lines: [[2, "ott", "E", "", []], [2, "kam", "old copy", "", []]] }));
+if (c.n !== 3 || !c.squares.has("45_-76") || c.squares.get("45_-76").length !== 1) problems.push(`with a source missing here, kept ${c.n} lines (expected Kamloops' 2 from here and Ottawa's 1 from the site)`);
+let stopped2 = false;
+try { await keepFailed(dir, "https://example.invalid/", ["kam", "ott"], notFound); } catch { stopped2 = true; }
+if (!stopped2) problems.push("with a source missing here and the site answering \"not found\", the run went on");
+
 // 3. Nothing can be read (what the old address did): the run stops instead of publishing without the source.
 let stopped = false;
 try { await keepFailed(empty, "https://example.invalid/", ["kam"], notFound); } catch { stopped = true; }
@@ -30,4 +37,4 @@ if (!stopped) problems.push("with the last files answering \"not found\", the ru
 
 rmSync(dir, { recursive: true, force: true }); rmSync(empty, { recursive: true, force: true });
 if (problems.length) { console.error("✗ A failed source keeps its last lines\n    " + problems.join("\n    ")); process.exit(1); }
-console.log("✓ A failed source keeps its last lines (3 cases)");
+console.log("✓ A failed source keeps its last lines (5 cases)");
