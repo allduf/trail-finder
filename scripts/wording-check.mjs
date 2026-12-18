@@ -45,7 +45,8 @@ const BAD = [
   [/\bclean air\b/i, "promises clean air"],
   [/\b(good to go|all clear|no risk|risk-free|nothing to worry)\b/i, "an all-clear"],
   [/\bstill rideable\b/i, "riding advice on conditions"],
-  [/\b(one at a time|don't stop|regroup (here|at|point)|spread out|(move|cross|go|ski|travel) (quickly|fast)|avoid stopping|don't linger)\b/i, "travel advice on a route (no-route-advice rule)"],
+  // "Don't go alone" / "never go alone" on ski area and slackcountry cards (Skiing bug hunt 2026-12-17, N9).
+  [/\b(one at a time|don't stop|regroup (here|at|point)|spread out|(move|cross|go|ski|travel) (quickly|fast)|avoid stopping|don't linger|(never|don't|do not) go alone)\b/i, "travel advice on a route (no-route-advice rule)"],
   [/\b(always|definitely|certainly) (open|safe|dry|passable|rideable|allowed|legal)\b/i, "promises access or conditions"],
   [/\b(terrain traps?|run-?out zones?|bad run-?outs?|above you|slopes? above (the|this|your) (route|spot|line|trail))\b/i, "terrain traps, runouts or what is above you (CLAUDE.md: never shown; Avalanche Canada's own wording may be quoted: mark it // wording-ok)"],
   // alex's rule names "what is above you": hand-written cards said "Avalanche paths cross the Singing Pass trail on the way

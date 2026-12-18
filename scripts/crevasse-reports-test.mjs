@@ -7,8 +7,6 @@ import { readFileSync } from "node:fs";
 import { mentionsCrevasse, crevasseQuote, windowStart, mcrFeatures, dedupe } from "./crevasse-reports.mjs";
 const yes = [
   "Slots still open, check your bridges!",   // Calpow(der), 2025-10-30, north of Mount Cayley: the one alex's spot needed
-  "Crevasses well bridged and easy to avoid seracs skiing up to Balfour High Col.",
-  "Several sags in the glacier higher up and the bergschrund partially filled but easy to get around.",
   "Also worth mentioning there were only a couple open crevasses around Rhondda and didn't come across any hidden crevasses.",
   "80cm of snow on the glacier is just enough to totally hide crevasses with week bridges.",
   "Our main concerns were early-season hazards, newly covered glacier crevasses, and steeper, unsupported alpine terrain.",
@@ -17,6 +15,15 @@ const yes = [
   "Did not see any slots lower down; fell to the waist in the crevasse band at 2600 m.",
 ];
 const no = [
+  // Reassurance read as an all-clear on the map (Skiing bug hunt 2026-12-17, N7: live pins quoted these).
+  "However, it is generally easy to avoid these crevasses.",
+  "Snow bridges everywhere we needed them, didn't need to take the skis off.",
+  "Crevasses well bridged and easy to avoid on the way up.",
+  "The snow bridge over the schrund is now bomber.",
+  "Easy travel and easy to stay away from any sagging snow bridges.",
+  "There are good snow bridges, but lots of alders to contend with.",
+  "Several sags in the glacier higher up and the bergschrund partially filled but easy to get around.",   // was counted until N7: its reassuring half reads as an all-clear
+  "Crevasses well bridged and easy to avoid seracs skiing up to Balfour High Col.",   // was counted until N7: its reassuring half reads as an all-clear
   "Swiss glacier is basically planar with no sags.",
   "Travel on the Swiss glacier was simple with no visible crevasses or bergschrund.",
   "We were probing over 3m in most locations and did not note any extensive sags or open crevasses along the way aside from obvious ones.",
@@ -46,6 +53,9 @@ for (const s of yes) if (!mentionsCrevasse(s)) bad.push(`not counted: "${s}"`);
 for (const s of no) if (mentionsCrevasse(s)) bad.push(`counted but shouldn't be: "${s}"`);
 const q = crevasseQuote(["Great day.\\nSlots still open, check your bridges!", "Swiss glacier is basically planar with no sags."]);
 if (q !== "Slots still open, check your bridges!") bad.push(`quote: "${q}"`);
+// A two-sentence quote with a reassuring half keeps only the crevasse half (N7, 2026-12-17).
+const q2 = crevasseQuote(["Several open crevasses on the upper glacier. However, it is generally easy to avoid these crevasses."]);
+if (q2 !== "Several open crevasses on the upper glacier.") bad.push(`reassuring half kept: "${q2}"`);
 if (windowStart(new Date("2026-12-15T00:00:00Z")) !== "2025-10-01" || windowStart(new Date("2027-03-01T00:00:00Z")) !== "2025-10-01" || windowStart(new Date("2027-10-02T00:00:00Z")) !== "2026-10-01") bad.push("the window doesn't start on October 1 of last season");
 const page = `"lat":50.3,"lon":-116.6,"feature_id":"6170","popup":${JSON.stringify('<h2><a href="/reports/test-a">Test A </a></h2><div class="submitted--author">A Guide</div><p class="submitted--date">\n Nov 19, 2026 </p>')}`;
 const f = mcrFeatures(page)[0];
