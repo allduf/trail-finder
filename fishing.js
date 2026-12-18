@@ -2472,6 +2472,10 @@ html body #fishPane #fsToday #fsNow:not([hidden])::before { content: none; }
     return g ? lightOf(g, readings.get(g[0])) : null;
   }
   const stars = (n) => `<span class="fs-stars" data-no-line role="img" aria-label="${n} of 5">${"★".repeat(n)}<i>${"★".repeat(5 - n)}</i></span>`;
+  // The weather's own clock time ("2026-12-18T13:45" at the spot, Open-Meteo timezone=auto), as Hunting writes it.
+  const clockOf = (t) => new Date(Date.UTC(2000, 0, 1, +t.slice(11, 13), +t.slice(14, 16) || 0)).toLocaleTimeString(window.tfLang && window.tfLang.lang === "fr" ? "fr-CA" : "en-CA", { hour: "numeric", minute: "2-digit", timeZone: "UTC" });
+  // Conditions name their source and time under the numbers, next to them (alex 2026-12-12: every condition shows its
+  // source and when it was updated; phone test round 5, 2026-12-18: they were only inside the folded Sun and moon).
   function renderCond() {
     const el = $("fsCond");
     if (!spot) { el.innerHTML = ""; return; }
@@ -2482,11 +2486,12 @@ html body #fishPane #fsToday #fsNow:not([hidden])::before { content: none; }
     el.innerHTML = `<header>${svg(IC.sun)}<h3>Conditions${spot.how === "centre" ? " on the map" : " at the spot"}</h3></header>
       ${c ? `<div class="fs-stats"><div><b>${Math.round(c.temperature_2m)}°</b><span>${esc(WX[c.weather_code] || "Air")}</span></div><div><b>${Math.round(c.wind_speed_10m)}</b><span>km/h ${compass(c.wind_direction_10m)}</span></div>
         <div><b>${Math.round(c.pressure_msl)}</b><span>hPa ${pt ? esc(pt.word) : ""}</span></div><div><b>${sea && sea.sea_surface_temperature != null ? `${Math.round(sea.sea_surface_temperature)}°` : `${Math.round(c.cloud_cover)}%`}</b><span>${sea && sea.sea_surface_temperature != null ? "Sea" : "Cloud"}</span></div></div>
-        ${sea && sea.wave_height != null ? `<p class="fs-note">Waves ${sea.wave_height.toFixed(1)} m${sea.wave_period ? ` every ${Math.round(sea.wave_period)} s` : ""} offshore (Open-Meteo marine forecast).</p>` : ""}` : `<p class="fs-note">Getting the weather…</p>`}
+        ${sea && sea.wave_height != null ? `<p class="fs-note">Waves ${sea.wave_height.toFixed(1)} m${sea.wave_period ? ` every ${Math.round(sea.wave_period)} s` : ""} offshore (Open-Meteo marine forecast).</p>` : ""}
+        <p class="fs-note">Weather from Open-Meteo${c.time ? ` · as of ${esc(clockOf(c.time))}` : ""}</p>${wx && window.tfWx ? window.tfWx.noteHtml(wx, { cls: "fs-note" }) : ""}` : `<p class="fs-note">Getting the weather…</p>`}
       ${fold("days", IC.star, "Next 3 days", days.length ? days.map((d) => `<span class="fs-mini">${d.s}★</span>`).join("") : "", days.length ? `<ul class="fs-days">${days.map((d, i) => `<li><b>${i === 0 ? "Today" : esc(new Date(d.date + "T12:00:00").toLocaleDateString(undefined, { weekday: "long" }))}</b>${stars(d.s)}<span></span><small>${esc(d.why.join(", "))}</small></li>`).join("")}</ul><p class="fs-note">A 1 to 5 estimate from the weather forecast, the moon and river flow: what many anglers go by, not a promise of fish.</p>` : "")}
       ${fold("sun", IC.sun, "Sun and moon", `${hm(s.rise)}–${hm(s.set)} · ${(window.tfLineName && window.tfLineName("moon", 14)) || p[2]} ${Math.round(ph.fraction * 100)}%`, `<dl class="fs-sun"><dt>Sunrise · sunset</dt><dd>${hm(s.rise)} · ${hm(s.set)}</dd><dt>Moon</dt><dd>${p[2]} ${p[1]}, ${Math.round(ph.fraction * 100)}%</dd>
         <dt>Feeding times</dt><dd>${major || "none"}${minor ? ` <small>· minor ${minor}</small>` : ""}</dd></dl>
-      <p class="fs-note">The first and last hour of light are often best. Feeding times are solunar, a traditional guide. Weather: Open-Meteo.</p>${wx && window.tfWx ? window.tfWx.noteHtml(wx, { cls: "fs-note" }) : ""}`)}`;
+      <p class="fs-note">The first and last hour of light are often best. Feeding times are solunar, a traditional guide.</p>`)}`;
   }
   // No wind here: Conditions on the map, in the same Today card, gives it (fishing video thread, 2026-12-17: "6 km/h SE"
   // twice on one screen; the same call alex made for Hunting today's Wind row).

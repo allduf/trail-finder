@@ -282,6 +282,28 @@ async function sportRun(sport, dev) {
     await page.waitForTimeout(1500);
     await page.evaluate(() => document.querySelectorAll("details.legend[open]").forEach((d) => { d.open = false; }));
   }, 0);
+  // Phone test round 5 (2026-12-18, live site, every sport): Layers' shared rows showed text symbols (◐ Sun and shade,
+  // ⛟ Forest roads, Ⓟ Trailheads, ▦ Logging areas, 〰 Elevation lines, ≋ All trails) next to the line drawings of Radar,
+  // Wildfires and Closures. Every switch row in Layers starts with a line drawing, a colour swatch or a word, never a
+  // symbol or emoji (★ To ride and ✓ Ridden are MTB's saved-list marks, kept as text on purpose).
+  await step(p, sport, "Layers rows: line drawings, no text symbols", async () => {
+    await page.evaluate(() => { const m = document.getElementById("layersMenu"); if (m.hidden) document.getElementById("layersBtn").click(); });
+    await page.waitForFunction(() => !document.getElementById("layersMenu").hidden, null, { timeout: 3000 });
+    await wait(400);   // line-icons.js draws on the next frame
+    const left = await page.evaluate(() => {
+      const out = [];
+      for (const b of document.querySelectorAll("#layersMenu button[aria-pressed], #layersMenu label")) {
+        if (!b.offsetParent) continue;
+        const w = document.createTreeWalker(b, NodeFilter.SHOW_TEXT);
+        let n; while ((n = w.nextNode()) && !n.data.trim());
+        const t = n ? n.data.trim() : "";
+        if (t && /^[^\p{L}\p{N}(+·]/u.test(t) && !/^[★☆✓]/.test(t)) out.push(t.slice(0, 30));
+      }
+      return out;
+    });
+    await page.evaluate(() => { if (!document.getElementById("layersMenu").hidden) document.getElementById("layersBtn").click(); });
+    if (left.length) throw new Error(`Layers rows start with a text symbol, not a line drawing: ${left.join(" | ")}`);
+  }, 300);
   // Adventure moto's first-open Layers are alex's setup (2026-12-08, his computer's Layers): ADV topo, Rider road reports,
   // Ferries, Forest roads, Closures and warnings on; everything else off. Forest roads and Closures are ADV's own (MTB keeps its).
   if (sport === "moto") {
@@ -4163,7 +4185,12 @@ async function sportRun(sport, dev) {
       if (n(r.gentle, /Gentle ground here/g) !== 1) throw new Error(`the gentle-ground line shows ${n(r.gentle, /Gentle ground here/g)} times over two problems (expected once)`);
       if (r.gentle.indexOf("Gentle ground here") > r.gentle.indexOf("Wind Slab")) throw new Error("the gentle-ground line is not above the problem rows");
       if (n(r.steep, /Gentle ground here/g)) throw new Error("a 32° slope says gentle ground");
-      if (n(r.steep, /On this slope:/g) !== 2) throw new Error(`a 32° north slope names "On this slope" ${n(r.steep, /On this slope:/g)} times over two problems on every aspect (expected 2)`);
+      // Phone test round 5 (2026-12-18, live site in French): the two rows printed "On this slope: north-facing in the
+      // alpine" and "Size 2: can bury, injure or kill a person." each, twice on one screen. The slope is named on the
+      // first row (the next says "On this slope"), and a size note two problems share shows once.
+      if (n(r.steep, /On this slope\b/g) !== 2) throw new Error(`a 32° north slope says "On this slope" ${n(r.steep, /On this slope\b/g)} times over two problems on every aspect (expected 2)`);
+      if (n(r.steep, /On this slope:/g) !== 1) throw new Error(`a 32° north slope names its aspect and band ${n(r.steep, /On this slope:/g)} times over two problems (expected once, on the first)`);
+      if (n(r.steep, /Size 2: can bury/g) !== 1) throw new Error(`"Size 2: can bury, injure or kill a person." shows ${n(r.steep, /Size 2: can bury/g)} times over two size 2 problems (expected once)`);
     }, 120);
   }
 
@@ -9696,6 +9723,22 @@ async function huntFishHunt3Check() {
     const winds = await page.evaluate(() => [...document.querySelectorAll("#fishPane #fsNow, #fishPane #fsCond")].filter((e) => !e.hidden && /km\/h/i.test(e.textContent)).map((e) => e.id));
     if (winds.length > 1) throw new Error(`the wind shows twice on the Fish page: ${winds.join(" and ")}`);
     if (await page.evaluate(() => document.querySelectorAll('#fishPane [data-act="log"]').length)) throw new Error("Plan and tools still has a Fishing log button (T9: the top bar and Saved have it)");
+    // Phone test round 5 (2026-12-18): Conditions' numbers named their source and time only inside the folded Sun and
+    // moon. They say it under the numbers, next to them (every condition shows its source and when it was updated).
+    const src = await page.evaluate(() => { const c = document.getElementById("fsCond"), st = c && c.querySelector(".fs-stats"); if (!st) return "no numbers";
+      let n = st.nextElementSibling; while (n && n.tagName === "P" && !/Open-Meteo/.test(n.textContent)) n = n.nextElementSibling;
+      return n && n.tagName === "P" && !n.closest("details") ? "" : "no source under Conditions' numbers (only inside a fold)"; });
+    if (src) throw new Error(`Fishing Conditions: ${src}`);
+  });
+  // Phone test round 5 (2026-12-18, live site): Hunting's top line said "Wind from SW 7 km/h" and Conditions right under
+  // it "From the SW, 7 km/h": twice on one screen, and too different for the twice-on-screen check. The wind once, in
+  // Conditions (with its source and time), as Fishing.
+  await step(p, "huntfish", "Hunting: the wind once on the Hunt page, in Conditions", async () => {
+    await pick("hunt", "hunt");
+    await page.waitForFunction(() => /km\/h/.test((document.getElementById("hnCond") || {}).textContent || ""), null, { timeout: 25_000 })
+      .catch(() => { throw new Error("Hunting Conditions didn't show the wind"); });
+    const winds = await page.evaluate(() => [...document.querySelectorAll("#huntPane #hnNow, #huntPane #hnCond")].filter((e) => !e.hidden && /km\/h/i.test(e.textContent)).map((e) => e.id));
+    if (winds.length > 1) throw new Error(`the wind shows twice on the Hunt page: ${winds.join(" and ")}`);
   });
   // B3 (fishing video thread, 2026-12-17): a Squamish River tap opened its card, then the card slid up as its parts filled
   // in (the browser's scroll anchoring: 154, then 478 px), so the sheet showed Licence and Boating, not the name and buttons.
