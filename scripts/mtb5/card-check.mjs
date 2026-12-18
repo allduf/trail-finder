@@ -261,6 +261,8 @@ export async function pass5CardCheck(h) {
       await page.evaluate(() => { const t = document.querySelector('#tabbar [data-nav="new"]'); if (t) t.click(); });
       await page.waitForFunction(() => { const m = document.querySelector('.hub-card[data-hub="today"] small'); return m && /Loam here|Snow likely|frozen/i.test(m.textContent); }, null, { timeout: 15_000 })
         .catch(() => { throw new Error("the Trails page shows no reading under Where to ride today"); });
+      // the sheet slides up after the tab tap: wait for the row to be on screen (it failed on the test's WebKit, 2026-12-18)
+      await page.waitForFunction(() => { const s = document.querySelector('.hub-card[data-hub="today"] small .now-src'), r = s && s.getBoundingClientRect(); return !!r && r.height > 0 && r.top < innerHeight; }, null, { timeout: 8000 }).catch(() => {});
       const row = await page.evaluate(() => { const m = document.querySelector('.hub-card[data-hub="today"] small'), s = m.querySelector(".now-src"), c = m.closest(".hub-card").getBoundingClientRect(), r = s && s.getBoundingClientRect();
         return { src: s ? s.textContent : "", seen: !!r && r.height > 0 && r.top < innerHeight, out: !!r && (r.right > c.right + 1 || r.bottom > c.bottom + 1) }; });
       if (!/^(Open-Meteo|Environment Canada), .*\d/.test(row.src) || !row.seen) throw new Error(`Where to ride today's reading shows no source and time (“${row.src}”)`);

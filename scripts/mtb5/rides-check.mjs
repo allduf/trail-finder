@@ -224,7 +224,7 @@ export async function pass5RideCheck(h) {
     // account: after signing out and in (or on the rider's other phone) the ride was shared again.
     await step(p, "mtbhunt", "Pass 5: a ride kept back stays kept back after signing out and in", async () => {
       const src = readFileSync(fileURLToPath(new URL("../../account.js", import.meta.url)), "utf8");
-      const settings = [...(/const SETTINGS = \[([\s\S]*?)\];/.exec(src) || ["", ""])[1].matchAll(/"(\w+)"/g)].map((m) => m[1]);
+      const settings = [...(/const SETTINGS\s*=\s*\[([\s\S]*?)\];/.exec(src) || ["", ""])[1].matchAll(/"(\w+)"/g)].map((m) => m[1]);
       const left = await page.evaluate((settings) => {
         // The account keeps its settings; Sign out takes the rider's own things off the device (account.js clearDevice)
         const acc = {}; settings.forEach((k) => { const v = localStorage.getItem("tf:" + k); if (v != null) acc[k] = v; });
@@ -233,6 +233,7 @@ export async function pass5RideCheck(h) {
         Object.entries(acc).forEach(([k, v]) => localStorage.setItem("tf:" + k, v));   // signed in again: the account's settings
         return left;
       }, settings);
+      if (!settings.includes("shareOn")) throw new Error("the test could not read account.js's SETTINGS list");
       if (left.length) throw new Error("Sign out leaves on the phone: " + left.join(", "));
       net = true; rpcs.length = 0;
       await open(page, "#ride/" + short.id);
