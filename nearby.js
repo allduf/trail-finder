@@ -60,11 +60,14 @@
     if (!r || !r.id || !isFinite(r.lat) || !isFinite(r.lon) || !(r.at > 0) || r.at > Date.now() + 600000) return false;
     const old = riders[r.id];
     if (old && old.at >= r.at && (!r.meet || (old.meet ? old.meet.at >= r.meet.at : r.meet.clear))) return false;
+    // An older copy (passed on by another phone) that brings only a newer meeting spot keeps the newer position:
+    // never an older spot with a newer time (ADV bug hunt G8, 2026-12-17).
+    const older = !!(old && old.at >= r.at);
     const track = old ? old.track.slice() : [];
     const last = track[track.length - 1];
-    if (!last || Math.abs(last[0] - r.lat) + Math.abs(last[1] - r.lon) > 0.00015) track.push([+r.lat.toFixed(6), +r.lon.toFixed(6), r.at]);
+    if (!older && (!last || Math.abs(last[0] - r.lat) + Math.abs(last[1] - r.lon) > 0.00015)) track.push([+r.lat.toFixed(6), +r.lon.toFixed(6), r.at]);
     riders[r.id] = {
-      id: r.id, name: String(r.name || (old && old.name) || "").slice(0, 40), lat: r.lat, lon: r.lon, at: Math.max(r.at, old ? old.at : 0), via,
+      id: r.id, name: String((older ? old.name : r.name) || (old && old.name) || "").slice(0, 40), lat: older ? old.lat : r.lat, lon: older ? old.lon : r.lon, at: Math.max(r.at, old ? old.at : 0), via: older ? old.via : via,
       grp: via === "radio" ? "radio" : st.grp, hops: r.hops || 0,
       battery: r.batt != null && r.batt <= 100 ? r.batt : r.battery != null ? r.battery : old ? old.battery : null,
       // a meeting spot taken back comes as { clear, at }
@@ -254,6 +257,11 @@
     if (!st.on || !isFinite(lat) || !isFinite(lon)) return Promise.resolve(false);
     return call("meet", { lat, lon }).then(() => true, () => false);
   }
+  // The meeting spot taken back: the phones send "taken back" so the group's phones drop it too (ADV bug hunt G4, 2026-12-17).
+  function unmeet() {
+    if (!st.on) return Promise.resolve(false);
+    return call("meet", {}).then(() => true, () => false);
+  }
   function saver(on) {
     st.saver = !!on; ls.set("nearby", st);
     if (st.on) call("saver", { on: st.saver }).catch(() => {});
@@ -412,7 +420,7 @@ dialog.nb .nb-sw:checked::after { left: 21px; }`;
         <label for="nbName">Your name</label><input id="nbName" maxlength="24" autocomplete="given-name" placeholder="What your group sees" value="${esc(myName())}">`;
       if (looking) {
         h += `<h3>Groups nearby</h3>${invites.length ? `<ul>${invites.map((v) => `<li><span class="nb-tag" aria-hidden="true">${esc(initials(v.name))}</span><span><b>${esc(v.name)}</b></span><button type="button" class="nb-btn sm" data-a="join" data-peer="${esc(v.peer)}">Join</button></li>`).join("")}</ul>`
-          : `<p class="nb-note">Looking… Ask the leader to tap Start a group ${word}, and keep the phones close.</p>`}
+          : `<p class="nb-note">Looking… Ask someone in the group to tap Let others nearby join (or the leader to tap Start a group ${word}), and keep the phones close.</p>`}
           <button type="button" class="nb-btn" data-a="look-off">Cancel</button>`;
       } else {
         if (crew && CODE_RE.test(crew.grp)) h += `<button type="button" class="nb-go" data-a="crew-go">Start with my crew</button>`;
@@ -527,13 +535,17 @@ dialog.nb .nb-sw:checked::after { left: 21px; }`;
     // Live location on (with signal) turns Bluetooth on too, with the same group, so a ride that goes into a
     // no-signal zone carries on without a gap (alex 2026-12-07). It stops with live location if it started that way.
     let autoBusy = false;
+    let lastLive = null;   // the share seen at the last look: tells a stop by hand from the picked time running out
     const follow = () => {
       if (autoBusy) return;
-      const s = liveShare();
+      const s = liveShare(), seen = lastLive;
+      lastLive = s;
       if (s && !st.on && st.offGrp !== s.grp && !/^(denied|off|unsupported)$/.test(status.bt || "")) {
         autoBusy = true; begin({ grp: s.grp, lead: false, auto: true }).finally(() => { autoBusy = false; });
       } else if (st.on && st.auto && (!s || s.grp !== st.grp)) {
-        autoBusy = true; end(true).finally(() => { autoBusy = false; });
+        // The time picked for the group ride ran out: said, so it doesn't stop with no word (ADV bug hunt G5, 2026-12-17)
+        const ran = !s && seen && seen.grp === st.grp && seen.until <= Date.now() + 5000;
+        autoBusy = true; end(true).finally(() => { autoBusy = false; if (ran && window.tfToast) window.tfToast("Group ride time is up: sharing over Bluetooth stopped too"); });
       }
     };
     setInterval(follow, 3000);
@@ -542,5 +554,5 @@ dialog.nb .nb-sw:checked::after { left: 21px; }`;
   prune();
   if (list().length) setTimeout(changed, 1000);
 
-  window.tfNearby = { open, riders: list, regroup, saver, on: () => st.on, readFrame };
+  window.tfNearby = { open, riders: list, regroup, unmeet, saver, on: () => st.on, grp: () => (st.on && CODE_RE.test(st.grp || "") ? st.grp : ""), id: () => myId(), readFrame };
 })();

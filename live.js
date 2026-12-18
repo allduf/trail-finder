@@ -185,13 +185,20 @@ dialog.live .lv-pin { flex: none; }
   function start({ name, dueMin, hours, grp }) {
     const now = Date.now();
     // The no-signal sharing's id when it has one (nearby.js, tf:nearbyId), so a rider who started there keeps one dot.
-    const nid = (() => { try { return localStorage.getItem("tf:nearbyId"); } catch { return null; } })();
-    const useNid = !!(nid && /^[A-Za-z0-9]{8,16}$/.test(nid));
+    // nearby.js keeps it as JSON (with its quotes): read it the same way, or it never matched and a rider who started
+    // there showed twice, the internet copy going red with no signal (ADV bug hunt G1, 2026-12-17).
+    const nid = (() => { const N = window.tfNearby; try { return N && N.on && N.on() && N.id ? N.id() : ls.get("nearbyId", null); } catch { return null; } })();
+    const useNid = !!(nid && typeof nid === "string" && /^[A-Za-z0-9]{8,16}$/.test(nid));
+    // Group with no signal already on: the group ride uses its code, so riders who join by the link and riders on
+    // Bluetooth are one group (ADV bug hunt G3, 2026-12-17).
+    const btGrp = (() => { const N = window.tfNearby; try { return N && N.grp ? N.grp() : ""; } catch { return ""; } })();
+    const own = !(grp && CODE_RE.test(grp)) && !btGrp;
+    if (!(grp && CODE_RE.test(grp)) && btGrp && CODE_RE.test(btGrp)) grp = btGrp;
     me = { grp: grp && CODE_RE.test(grp) ? grp : rand(16), id: useNid ? nid : rand(12), nid: useNid, secret: rand(32), name: (name || "").trim().slice(0, 40) || "Me",
       due: dueMin ? now + dueMin * 60000 : null, until: now + hours * 3600000, since: now };
     ls.set("liveShare", me); ls.set("liveName", me.name);
-    addGroup(me.grp, !(grp && CODE_RE.test(grp)));
-    if (!(grp && CODE_RE.test(grp))) { lastOwn = me.grp; ls.set("liveLastOwn", lastOwn); }
+    addGroup(me.grp, own);
+    if (own) { lastOwn = me.grp; ls.set("liveLastOwn", lastOwn); }
     lastSent = 0; sendErr = "";
     startGps(); nativeLive();
     if (lastFix) send(true);
@@ -244,6 +251,7 @@ dialog.live .lv-pin { flex: none; }
     me.meet = here ? { lat: +here.lat.toFixed(5), lon: +here.lon.toFixed(5), at: Date.now() } : null;
     ls.set("liveShare", me); meetDirty = true;
     if (window.tfNearby && window.tfNearby.regroup && here) try { window.tfNearby.regroup(me.meet.lat, me.meet.lon); } catch {}
+    else if (window.tfNearby && window.tfNearby.unmeet && !here) try { window.tfNearby.unmeet(); } catch {}   // taken back reaches Bluetooth too (G4)
     send(true); draw(); render();
   }
   document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") { if (me) send(true); poll(); } });
@@ -288,7 +296,17 @@ dialog.live .lv-pin { flex: none; }
   }
   window.addEventListener("tf:nearby", () => draw());
   let pollT = 0, polling = false;
+  // Groups another script added (nearby.js's Group with no signal writes the same list): read again before each use,
+  // or a Bluetooth group started after the page opened was never polled nor offered (ADV bug hunt G3, 2026-12-17).
+  function syncGroups() {
+    try {
+      const all = (ls.get("liveGroups", []) || []).filter((g) => g && CODE_RE.test(g.grp) && Date.now() - g.at < 24 * 3600000);
+      for (const g of all) if (!groups.some((x) => x.grp === g.grp)) groups.push(g);
+      groups = groups.slice(0, 5);
+    } catch {}   // before the list is set up (page still opening)
+  }
   async function poll() {
+    syncGroups();
     clearTimeout(pollT);
     if (!groups.length) { people = []; draw(); return; }
     if (document.visibilityState !== "visible" || polling) { pollT = setTimeout(poll, POLL_MS); return; }
@@ -518,6 +536,7 @@ dialog.live .lv-pin { flex: none; }
   }
   // A full redraw while typing the name or picking a time would be annoying: the status waits until then.
   function render(full) {
+    syncGroups();
     if (!dlg || !dlg.open && !full) return;
     if (!full && document.activeElement && document.activeElement.closest && document.activeElement.closest("dialog.live select, dialog.live input:not([type=checkbox])")) return;
     // A friend's group with riders in it, else a friend's link opened in the last 2 hours (ADV bug hunt T2: a link opened while
@@ -533,7 +552,7 @@ dialog.live .lv-pin { flex: none; }
         <p>${R ? "Send this link to your group. Each rider who opens it and taps Join the group ride shows on the map too." : "Send this link to the people who should see you:"}</p>
         <div class="lv-row"><button type="button" class="lv-btn" data-a="send">↗ Send the link</button><button type="button" class="lv-btn" data-a="copy">Copy</button></div>
         <p class="lv-link">${esc(linkOf(me.grp))}</p>
-        ${NATIVE && window.tfNearby ? `<p class="lv-note">Also shares over Bluetooth with your group nearby, for places with no signal.</p>` : ""}
+        ${NATIVE && window.tfNearby ? `<p class="lv-note">Also shares over Bluetooth with your group nearby, for places with no signal, until the time below.</p>` : ""}
         <p class="lv-note">${NATIVE ? "It keeps sending with the phone locked." : "It sends while Trail Finder is open on your screen. In the iPhone and Android apps it keeps sending with the phone locked."}</p>
         ${peopleHtml()}
         ${R ? `<h3>Meeting spot</h3>${me.meet ? `<p class="lv-note">You shared one at ${clock(me.meet.at)}. It shows on everyone's map in the group.</p>

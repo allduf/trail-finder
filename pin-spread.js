@@ -184,8 +184,20 @@
     if (l instanceof L.Marker) {
       if (l._icon) { l._icon.classList.toggle("tf-grouped", !!hide); l._icon.classList.toggle("tf-near", !!near); }
       if (l._map) l.update();
+      tipFollow(l, s, hide);
     } else if (l._map) l.redraw();
     return true;
+  }
+  // A pin's name tag (a group ride's rider names) moves with its pin, and hides with it in a count pin, so names never
+  // pile up on the real spot while the pins sit side by side (ADV bug hunt G6, 2026-12-17).
+  function tipFollow(l, s, hide) {
+    const t = l.getTooltip && l.getTooltip();
+    if (!t || !t.options) return;
+    if (!l._tfTipOff) l._tfTipOff = L.point(t.options.offset || [0, 0]);
+    t.options.offset = s ? l._tfTipOff.add(s) : l._tfTipOff;
+    if (hide) { if (l.isTooltipOpen && l.isTooltipOpen()) l.closeTooltip(); }
+    else if (t.options.permanent && l._map && l.openTooltip && !(l.isTooltipOpen && l.isTooltipOpen())) l.openTooltip();
+    else if (l._map && t.update) t.update();
   }
   // Where each pin goes: items as for clusters; fan: the groups opened in a ring (by sig), sig(members) names a group.
   // Returns want[i] (null, { shift: { dx, dy }, near } or { hide }) and the groups' pins to show ({ g, sig }).
