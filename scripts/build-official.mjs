@@ -25,7 +25,7 @@
 //       district lists for mountain biking (Mount 7, Moonraker, Mt MacPherson...) and not closed to bikes -> 1 (also MTB trails);
 //   csrd2 other CSRD trails: Cycling or E-Biking "Yes" -> 1, "No" -> 3 (hiking...), else 2. Snowmobile routes and roads left out.
 import { mkdirSync, writeFileSync, readdirSync, unlinkSync } from "node:fs";
-import { keepFailed } from "./ci/keep-failed.mjs";
+import { keepFailed, sourcesOf } from "./ci/keep-failed.mjs";
 
 const OUT = "data/official";
 const UA = { "User-Agent": "trail-finder (github.com/allduf/trail-finder)" };
@@ -214,13 +214,28 @@ async function csrdTrails() {
   return out;
 }
 
-const failed = [];
+// A job that writes more than one source lists them here: when it fails, each of them keeps its last lines. The Columbia
+// Shuswap job failed with only "csrd" kept, so csrd2's 1,230 lines were dropped for the week (MTB bug hunt pass 5,
+// 2026-12-18). A job that adds a line under a source it doesn't list stops the run (below), so none can be forgotten.
+const JOB_SOURCES = { csrd: ["csrd", "csrd2"] };
+const failed = [];   // the sources of the jobs that failed
 for (const [id, job] of Object.entries(jobs)) {
-  const t0 = Date.now();
-  try { await job(); console.log(`${id}: ${JSON.stringify(counts[id] || {})} in ${((Date.now() - t0) / 1000).toFixed(0)} s`); }
-  catch (e) { failed.push(id); console.log(`${id}: FAILED ${e.message}`); }
+  const t0 = Date.now(), mine = sourcesOf([id], JOB_SOURCES), from = lines.length;
+  try {
+    await job();
+    // An answer with no error and no trails is a failed download too, not a source that emptied (it dropped the source's lines).
+    const none = mine.filter((s) => !counts[s]);
+    if (none.length) throw new Error(`no trails in the answer for ${none.join(", ")}`);
+    console.log(`${id}: ${JSON.stringify(counts[id] || {})} in ${((Date.now() - t0) / 1000).toFixed(0)} s`);
+  } catch (e) {
+    failed.push(...mine); console.log(`${id}: FAILED ${e.message}`);
+    lines.splice(from);   // what it added before failing: its last lines are kept whole instead
+    mine.forEach((s) => delete counts[s]);
+  }
+  const other = [...new Set(lines.slice(from).map((l) => l[1]))].filter((s) => !mine.includes(s));
+  if (other.length) throw new Error(`Job ${id} wrote lines for ${other.join(", ")}: list them in JOB_SOURCES`);
 }
-if (failed.length === Object.keys(jobs).length) { console.log("Every source failed; keeping the old files."); process.exit(1); }
+if (failed.length === Object.keys(SOURCES).length) { console.log("Every source failed; keeping the old files."); process.exit(1); }
 
 // Squares: a line goes in every half-degree square its points touch (and the squares next to a point near the edge).
 const sq = (v) => Math.floor(v * 2) / 2;

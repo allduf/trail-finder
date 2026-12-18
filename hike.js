@@ -1905,12 +1905,15 @@ out center tags qt;`;
   const lineWord = (m) => (m == null ? "" : m < 200 ? "snow down to the valley" : `snow above about ${fmtM(m)}`);
   // The chance of rain or snow, named for the day's warmest hour (Fable bug hunt 2026-12-10: "Rain 70%" at -8°C).
   const wetWord = (max) => (max != null && max <= 0 ? "Snow" : "Rain");
+  // The weather's own clock time at the spot (Open-Meteo timezone=auto), as Hunting and Fishing write it.
+  const clockOf = (t) => new Date(Date.UTC(2000, 0, 1, +t.slice(11, 13), +t.slice(14, 16) || 0)).toLocaleTimeString(window.tfLang && window.tfLang.lang === "fr" ? "fr-CA" : "en-CA", { hour: "numeric", minute: "2-digit", timeZone: "UTC" });
+  // The line names its source and time (alex picked "Yes, small grey source and time" 2026-12-18, rule 9).
   function renderNow() {
     const b = $("hkNow");
     if (!wx || !wx.days.length) { b.hidden = true; return; }
     const d = wx.days[0], t = wx.cur ? Math.round(wx.cur.temperature_2m) : Math.round(d.max);
     b.hidden = false;
-    b.innerHTML = `<span>${svg(IC.sun, 15)}<b>${t}°C here</b></span>${d.pop != null ? `<span>${wetWord(d.max)} ${d.pop}%</span>` : ""}${d.line != null ? `<span>${svg(IC.snow, 15)}${esc(lineWord(d.line))}</span>` : ""}${d.sunset ? `<span>Sunset ${hm(d.sunset)}</span>` : ""}`;
+    b.innerHTML = `<span>${svg(IC.sun, 15)}<b>${t}°C here</b></span>${d.pop != null ? `<span>${wetWord(d.max)} ${d.pop}%</span>` : ""}${d.line != null ? `<span>${svg(IC.snow, 15)}${esc(lineWord(d.line))}</span>` : ""}${d.sunset ? `<span>Sunset ${hm(d.sunset)}</span>` : ""}${wx.cur && wx.cur.time ? `<small class="now-src">Open-Meteo, ${esc(clockOf(wx.cur.time))}</small>` : ""}`;
     if (!$("hkSnow").hidden) renderSnow();
   }
   function renderSnow() {
