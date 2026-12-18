@@ -76,7 +76,8 @@ private func distText(_ m: Int) -> String {
     if m < 0 { return "" }
     if m < 100 { return "\(max(10, Int((Double(m) / 10).rounded()) * 10)) m" }
     if m < 1000 { return "\(Int((Double(m) / 50).rounded()) * 50) m" }
-    return String(format: m < 9950 ? "%.1f km" : "%.0f km", Double(m) / 1000)
+    let s = String(format: m < 9950 ? "%.1f km" : "%.0f km", Double(m) / 1000)
+    return FR ? s.replacingOccurrences(of: ".", with: ",") : s
 }
 
 private struct TripLine: View {
