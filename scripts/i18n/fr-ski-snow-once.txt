@@ -1,0 +1,3 @@
+The map blends forecast points 7 to 11 km apart; This spot shows the forecast for the spot itself. ||| La carte mélange des points de prévision espacés de 7 à 11 km ; Cet endroit montre la prévision pour l'endroit même.
+The map blends forecast points 4 to 7 mi apart; This spot shows the forecast for the spot itself. ||| La carte mélange des points de prévision espacés de 4 à 7 mi ; Cet endroit montre la prévision pour l'endroit même.
+Skiing: park outlines are brown, and This spot shows its new snow once, in the Snow box. ||| Ski : les contours des parcs sont bruns, et Cet endroit montre sa neige fraîche une seule fois, dans la case Neige.

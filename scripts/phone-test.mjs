@@ -4261,6 +4261,17 @@ async function sportRun(sport, dev) {
       if (!(await page.evaluate(() => !!document.querySelector("dialog.sz-dlg[open]")))) throw new Error("the park line's button didn't open the rule box");
       await page.evaluate(() => { document.querySelector("dialog.sz-dlg").close(); const x = document.querySelector("#skSpot .sk-x"); if (x) x.click(); });
     }, 300);
+    // alex 2026-12-18 (N15): This spot's new snow shows once, in its Snow box: no snow numbers in its Avalanche weather
+    // line and no map-colours line (that note is in the Key now).
+    await step(p, sport, "This spot shows its new snow once, in the Snow box", async () => {
+      await page.evaluate(() => { const x = document.querySelector("#skSpot:not([hidden]) .sk-x"); if (x) x.click(); window.tfSkiSpot(50.06, -122.96); });
+      const ok = await page.waitForFunction(() => /Avalanche weather/.test((document.getElementById("skSpotSnow") || {}).textContent || ""), null, { timeout: 20000 }).then(() => true, () => false);
+      if (!ok) return;   // no weather answer here: nothing to compare
+      const t = await page.evaluate(() => document.getElementById("skSpot").textContent.replace(/\s+/g, " "));
+      if (/cm of new snow in the last day|in of new snow in the last day/.test(t)) throw new Error("This spot's Avalanche weather repeats the Snow box's new snow");
+      if (/The map's New snow and Snow forecast colours/.test(t)) throw new Error("This spot still has the map-colours snow line");
+      await page.evaluate(() => { const x = document.querySelector("#skSpot .sk-x"); if (x) x.click(); });
+    }, 300);
     // Snowmobile and glacier bug hunt 2026-12-16 (report: feature-review/ski-new-hunt):
     //  H1: one failed download of the closures hid every closure for the rest of the visit, with nothing saying so;
     //  H2: a trail tapped right after another, before the files were in, got the first trail's closure on its card;
@@ -4317,6 +4328,8 @@ async function sportRun(sport, dev) {
         return { park, cls };
       });
       if (!q1.park || /^#c2255c$/i.test(q1.park) || !/\bsz-park\b/.test(q1.cls) || /\bclosed\b/.test(q1.cls)) throw new Error(`parks: colour ${q1.park} (the snowmobile trails' is #c2255c), the card's park line "${q1.cls}"`);
+      // alex 2026-12-18 (N14): park edges are brown, never a purple like the snowshoe trails' (#8b4fe0) or the old #862e9c.
+      if (!/^#9a5a1f$/i.test(q1.park)) throw new Error(`parks are drawn ${q1.park}, not the brown alex picked (#9a5a1f)`);
     }, 300);
   }
 
