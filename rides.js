@@ -53,8 +53,15 @@ body.sport-alt #ridesBtn { display: none !important; }
           q.onsuccess = () => {
             const c = q.result;
             if (!c) { db.close(); resolve(out); return; }
-            const r = c.value, pts = [];
-            for (const p of r.points || []) if (!pts.length || Math.abs(p[0] - pts[pts.length - 1][0]) * 111195 + Math.abs(p[1] - pts[pts.length - 1][1]) * 70000 >= 10) pts.push([p[0], p[1]]);
+            // breaks: where a new piece starts after Pause, in the light copy's own indexes (its first point is always
+            // kept). Without them the map drew a straight line across a Pause (a shuttle, a lift) and could mark the
+            // trails under it Ridden (MTB bug hunt pass 5, 2026-12-18, D8).
+            const r = c.value, pts = [], brk = new Set(r.breaks || []), breaks = [];
+            (r.points || []).forEach((p, i) => {
+              const cut = brk.has(i) && pts.length;
+              if (cut) breaks.push(pts.length);
+              if (!pts.length || cut || Math.abs(p[0] - pts[pts.length - 1][0]) * 111195 + Math.abs(p[1] - pts[pts.length - 1][1]) * 70000 >= 10) pts.push([p[0], p[1]]);
+            });
             const last = r.points && r.points[r.points.length - 1];
             if (last && pts.length && pts[pts.length - 1][0] !== last[0]) pts.push([last[0], last[1]]);
             // The kind from the full ride, heights included: the light copy has none, so an untagged ski tour above
@@ -62,7 +69,7 @@ body.sport-alt #ridesBtn { display: none !important; }
             // ride-files.js may still be on its way on a cold start: the highest height then goes with the light copy.
             const kind = window.tfRideFiles && window.tfRideFiles.kindOf ? window.tfRideFiles.kindOf(r) : null;
             let hi = null; for (const q of r.points || []) if (q[2] != null && (hi == null || q[2] > hi)) hi = q[2];
-            out.push({ id: r.id, start: r.start, title: r.title, sport: r.sport, kind, hi, points: pts });
+            out.push({ id: r.id, start: r.start, title: r.title, sport: r.sport, kind, hi, points: pts, breaks });
             c.continue();
           };
           q.onerror = () => { db.close(); resolve(out); };
@@ -90,13 +97,14 @@ body.sport-alt #ridesBtn { display: none !important; }
       set.push([lat, lon, i]);
     };
     rides.forEach((r, i) => {
+      const brk = new Set(r.breaks || []);
       for (let j = 0; j < r.points.length; j++) {
         const p = r.points[j];
         if (!box) box = [p[0], p[1], p[0], p[1]];
         box = [Math.min(box[0], p[0]), Math.min(box[1], p[1]), Math.max(box[2], p[0]), Math.max(box[3], p[1])];
         put(p[0], p[1], i);
         const q = r.points[j + 1];
-        if (!q) continue;
+        if (!q || brk.has(j + 1)) continue;   // nothing filled in across a Pause
         const d = metres(p, q), n = Math.min(200, Math.floor(d / STEP_M));   // fill gaps (sparse GPX, paused GPS)
         for (let s = 1; s < n; s++) put(p[0] + (q[0] - p[0]) * s / n, p[1] + (q[1] - p[1]) * s / n, i);
       }
@@ -196,7 +204,9 @@ body.sport-alt #ridesBtn { display: none !important; }
     syncBtn();
     if (!on || (!rides.length && !finds().length)) { tagList(); tagDetail(); return; }
     rides.forEach((r) => {
-      L.polyline(r.points.map((p) => [p[0], p[1]]), { renderer, color: TRACK, weight: 3, opacity: 0.85, interactive: false }).addTo(layer);
+      const brk = new Set(r.breaks || []), parts = [];   // one line per piece between pauses
+      r.points.forEach((p, j) => { if (!parts.length || brk.has(j)) parts.push([]); parts[parts.length - 1].push([p[0], p[1]]); });
+      L.polyline(parts, { renderer, color: TRACK, weight: 3, opacity: 0.85, interactive: false }).addTo(layer);
     });
     drawFinds();
     trails().forEach((t) => {

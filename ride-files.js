@@ -26,10 +26,16 @@
     let pts = [...doc.getElementsByTagNameNS("*", "trkpt")];
     if (!pts.length) pts = [...doc.getElementsByTagNameNS("*", "rtept")];
     const trk = doc.getElementsByTagNameNS("*", "trk")[0], meta = doc.getElementsByTagNameNS("*", "metadata")[0];
+    // breaks: the index of each later <trkseg>'s first point. A new segment is a Pause (our own export writes one at each
+    // Pause, other apps at a pause or a lost signal): no distance, time or climb across it. Read as one list, a 4.00 km
+    // ride came back as 15.57 km (MTB bug hunt pass 5, 2026-12-18, D5).
+    const breaks = [];
+    pts.forEach((p, i) => { if (i && p.parentNode !== pts[i - 1].parentNode) breaks.push(i); });
     return {
       name: text(trk, "name") || text(meta, "name"),
       sport: text(trk, "type"),
       points: pts.map((p) => [num(p.getAttribute("lat")), num(p.getAttribute("lon")), num(text(p, "ele")), when(text(p, "time")), null]),
+      breaks,
     };
   }
 
@@ -100,7 +106,9 @@
           points.push([lat * SEMI, lon * SEMI, alt, ts != null ? FIT_EPOCH + ts * 1000 : null, null]);
         }
       } else if (def.global === 18 && v[5] != null && !sport) {   // session: sport 2 cycling, 12 cross-country skiing, 13 alpine skiing, 14 snowboarding, 35 snowshoeing
-        sport = { 2: "cycling", 12: "cross_country_skiing", 13: "alpine_skiing", 14: "snowboarding", 35: "snowshoeing" }[v[5]] || "";
+        // 21 e-biking was not read, so an e-bike ride had no type; 1 running, 11 walking and 17 hiking came in as bike
+        // rides (MTB bug hunt pass 5, 2026-12-18, D4)
+        sport = { 1: "running", 2: "cycling", 11: "walking", 12: "cross_country_skiing", 13: "alpine_skiing", 14: "snowboarding", 17: "hiking", 21: "e_biking", 35: "snowshoeing" }[v[5]] || "";
       }
       return at + def.size;
     }
@@ -119,7 +127,13 @@
       else if (root.localName === "TrainingCenterDatabase") out = tcx(doc);
       else throw new Error("not a GPX, TCX or FIT file");
     }
-    out.points = out.points.filter((p) => p[0] != null && p[1] != null && Math.abs(p[0]) <= 90 && Math.abs(p[1]) <= 180);
+    const ok = (p) => p[0] != null && p[1] != null && Math.abs(p[0]) <= 90 && Math.abs(p[1]) <= 180;
+    if (out.breaks && out.breaks.length) {   // the breaks follow their points when a bad one is left out
+      const at = []; let n = 0;
+      out.points.forEach((p) => { at.push(n); if (ok(p)) n++; });
+      out.breaks = [...new Set(out.breaks.map((b) => at[b]))].filter((b) => b > 0 && b < n);
+    }
+    out.points = out.points.filter(ok);
     if (out.points.length < 2) throw new Error("no GPS track in it");
     return out;
   }
@@ -345,6 +359,7 @@
   // ride at Canmore (1,390 m) were filed as ski tours and left My rides. "ski" as a word, not inside "skinny".
   const OWN = ["mtb", "ski", "hunt", "fish", "moto", "hike"];
   const SKI_SPORT = /ski|snow|board/i, SKI_NAME = /\b(ski(s|ing|er|ers|ed|tour\w*)?|skin(s|ning|ned|track\w*)?|splitboard\w*|snowshoe\w*|backcountry ski\w*|pow(der)? (day|run|ski\w*))\b/i;
+  const FOOT_SPORT = /hik|walk|run|jog|randonn|marche|course/i;
   function kindOf(r) {
     const t = String((r && r.sport) || "").trim();
     if (OWN.includes(t)) return t;
@@ -353,7 +368,11 @@
     const own = /^(hunting|fishing|motorcycling|hiking)$/i.exec(t);
     if (own) return { hunting: "hunt", fishing: "fish", motorcycling: "moto", hiking: "hike" }[own[1].toLowerCase()];
     if (isBike(t) === true) return "mtb";
-    if (SKI_SPORT.test(t) || SKI_NAME.test((r && r.title) || "")) return "ski";
+    if (SKI_SPORT.test(t)) return "ski";
+    // On foot by its type (Strava's Hike, Run, Walk, TrailRun, a watch's running, walking): Hiking's, never a bike ride
+    // that marks trails Ridden, and one answer for My rides, Season and sharing (MTB bug hunt pass 5, 2026-12-18, D4, B7).
+    if (FOOT_SPORT.test(t)) return "hike";
+    if (SKI_NAME.test((r && r.title) || "")) return "ski";
     const m = new Date(r.start).getMonth();
     return (m >= 10 || m <= 4) && Array.isArray(r.points) && r.points.some((p) => p[2] != null && p[2] >= 1300) ? "ski" : "mtb";
   }

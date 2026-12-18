@@ -524,6 +524,12 @@
       if (sn >= 0.1) bits.push(`${amt(sn, "cm")} snow`);
       el.textContent = `Forecast, ${when}, map centre: ${bits.length ? bits.join(", ") : "little or no rain or snow"}.`;
       if (bits.length === 1 && (kind === "rain" ? sn >= 0.1 : r >= 0.1)) el.textContent += ` Tap ${kind === "rain" ? "Snow" : "Rain"} to see it on the map.`;
+      // On a line of its own: one model's estimate, whose, and when its times were read (MTB bug hunt pass 5, 2026-12-18,
+      // B13; rule 9). No new request.
+      const src = document.createElement("span");
+      src.className = "cl-src";
+      src.textContent = `Estimate: Environment Canada RDPS model${fcAt && window.tfAsOf ? `, read ${window.tfAsOf(fcAt)}` : ""}`;
+      el.append(src);
     }, () => { if (n === hereN) el.textContent = "Couldn't read the forecast at the map centre, try again soon."; });
   }
   let note = "", hereT = 0, hereN = 0;

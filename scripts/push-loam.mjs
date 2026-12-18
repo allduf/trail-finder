@@ -78,6 +78,29 @@ function areaOf(c, zone) {
   areas.forEach((a) => { const k = km(c, a.c); if (k < d) { d = k; best = a.name; } });
   return best || (isCa(zone) ? `Other trails ${zoneName(zone).replace(/^Around/, "around")}` : `Other trails in ${zoneName(zone)}`);
 }
+// ---------- trails a loam alert never counts ----------
+// As the site does (index.html tfLiftOnly; closures.js mapped and whAlpine, which Where to ride today uses): no trail only
+// the lifts reach, none mapped as closed to everyone, under construction, or inside its closed season today, and not
+// Whistler's alpine network in its winter months (RMOW). The phone's "Likely prime loam" counted all of them (MTB bug
+// hunt pass 5, 2026-12-18, B3; rule 13).
+const MON = { jan: 0, feb: 1, mar: 2, apr: 3, may: 4, jun: 5, jul: 6, aug: 7, sep: 8, oct: 9, nov: 10, dec: 11 };
+function inMonths(cond, now) {
+  const m = String(cond).match(/\(?\s*([A-Za-z]{3})[a-z]*\s*(\d{1,2})?\s*-\s*([A-Za-z]{3})[a-z]*\s*(\d{1,2})?\s*\)?/);
+  if (!m || MON[m[1].toLowerCase()] == null || MON[m[3].toLowerCase()] == null) return null;
+  const v = (mo, d) => mo * 32 + d, t = v(now.getMonth(), now.getDate());
+  const a = v(MON[m[1].toLowerCase()], +(m[2] || 1)), b = v(MON[m[3].toLowerCase()], +(m[4] || 31));
+  return a <= b ? t >= a && t <= b : t >= a || t <= b;
+}
+const liftOnly = (tags) => !!(tags["tf:lift"] || tags.bicycle === "customers" || /\bbike park\b/i.test(tags.network || ""));
+const WH_ALPINE = /^(lord of the squirrels|happy hour|into the mystic|with a twist|on the rocks|pot of gold|less|don'?t look back|rush hour|last call)\b/i;
+function closedNow(tags, name, c, now = new Date()) {
+  for (const k of ["access:conditional", "bicycle:conditional", "foot:conditional", "mtb:conditional"]) if (tags[k] && /^\s*no\b/.test(tags[k]) && inMonths(tags[k], now) === true) return true;
+  if (tags.access === "no" && !/^(yes|designated|permissive)$/.test(tags.bicycle || "")) return true;
+  if (/^(yes|construction)$/.test(tags.construction || "") || tags.highway === "construction") return true;
+  const m = now.getMonth();
+  return (m >= 10 || m <= 4) && c[0] > 49.96 && c[0] < 50.25 && c[1] > -123.25 && c[1] < -122.8 && WH_ALPINE.test(name);
+}
+// ---------- end: trails a loam alert never counts ----------
 const zoneTrails = new Map();
 function trailsOf(zone) {
   if (zoneTrails.has(zone)) return zoneTrails.get(zone);
@@ -87,11 +110,12 @@ function trailsOf(zone) {
     if (!name || w.g.length < 4) return;
     let len = 0;
     for (let i = 2; i < w.g.length; i += 2) len += Math.abs(w.g[i] - w.g[i - 2]) + Math.abs(w.g[i + 1] - w.g[i - 1]);
-    const g = by.get(name);
-    if (!g) by.set(name, { name, len, w });
-    else if (len > g.len) { g.len = len; g.w = w; }
+    const g = by.get(name), lift = liftOnly(w.tags);
+    if (!g) by.set(name, { name, len, w, lift });
+    else { g.lift = g.lift || lift; if (len > g.len) { g.len = len; g.w = w; } }
   });
-  const out = [...by.values()].map((g) => { const m = Math.floor(g.w.g.length / 4) * 2, c = [g.w.g[m], g.w.g[m + 1]]; return { name: g.name, c, area: areaOf(c, zone) }; });
+  const out = [...by.values()].map((g) => { const m = Math.floor(g.w.g.length / 4) * 2, c = [g.w.g[m], g.w.g[m + 1]]; return { name: g.name, c, lift: g.lift, tags: g.w.tags }; })
+    .filter((t) => !t.lift && !closedNow(t.tags, t.name, t.c)).map((t) => ({ name: t.name, c: t.c, area: areaOf(t.c, zone) }));
   zoneTrails.set(zone, out);
   return out;
 }
@@ -283,7 +307,7 @@ for (const s of subs) {
     if (freshSoon.length) {
       freshSoon.sort((x, y) => x.d.localeCompare(y.d) || (y.ride ? 1 : 0) - (x.ride ? 1 : 0) || y.vs.length - x.vs.length);
       const lines = freshSoon.map((p) => p.ride ? `${p.name} (To ride): ${p.day}, Loam ${p.vs[0]}` : `${p.name}: ${p.day}, ${p.vs.length} trail${p.vs.length > 1 ? "s" : ""}, ${range(p.vs)}`);
-      msgs.push({ title: `Prime loam ${freshSoon[0].day}: ${list(freshSoon.filter((p) => p.d === freshSoon[0].d).map((p) => p.name), 2)}`,
+      msgs.push({ title: `Likely prime loam ${freshSoon[0].day}: ${list(freshSoon.filter((p) => p.d === freshSoon[0].d).map((p) => p.name), 2)}`,
         body: lines.slice(0, 5).join("\n") + (lines.length > 5 ? `\nand ${lines.length - 5} more` : ""), keys: freshSoon.map((p) => p.key) });
     }
   }

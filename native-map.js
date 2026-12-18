@@ -213,7 +213,11 @@
     if (l.options.label) return String(l.options.label);
     const t = l.getTooltip && l.getTooltip();
     if (!t) return "";
-    const d = document.createElement("div"); d.innerHTML = String(t.getContent()); return d.textContent.trim();
+    const d = document.createElement("div"); d.innerHTML = String(t.getContent());
+    const n = d.textContent.trim();
+    // A trail with no name of its own ("Unnamed path", "Possible unmapped trail") in the app's language: native 3D's card
+    // showed them in English in French (MTB bug hunt E8, 2026-12-18). A trail's own name is never translated.
+    return /^(Unnamed [a-z_]+|Possible unmapped trail)$/.test(n) && window.tfLang && window.tfLang.t ? window.tfLang.t(n) : n;
   };
 
   // What the flat map shows around the view (2 screens each way), for the native map: one GeoJSON feature per layer,

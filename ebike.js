@@ -116,6 +116,11 @@
     if (area === "Kootenay National Park") return r("no", "No e-bikes", "Kootenay National Park: e-bikes only on paved roads and highways.", "kootenay");
     if (area === "South Chilcotin Mountains Park") return r("no", "No e-bikes", "South Chilcotin Mountains Park: bikes stay on the designated trails, and no e-bikes in the park.", "scmp");
     if (area) return r("no", "No e-bikes (unless signed)", `${area} (Metro Vancouver): e-bikes only on roads and parking lots, or where a posted sign allows them.`, "mv");
+    // A path the map does not tag for bikes and the app does not know as a bike trail (opts.plain, index.html): the
+    // province's rule says where e-bikes may ride "where bikes may", which nothing says of this path. A hiking trail in
+    // a BC park read "Class 1 likely OK" (MTB bug hunt pass 5, 2026-12-18, A1; rule 13). The rules above (closed, a
+    // park's own rule) still show; without one there is no e-bike answer.
+    if (opts.plain) return null;
     if (tags.bicycle === "customers" || tags["tf:lift"] || /\bbike park\b/i.test(tags.network || ""))
       return r("check", "Ask the bike park", "A bike park trail: each resort sets its own e-bike rules (and whether its lifts carry them).");
     if (prov === "bc")
