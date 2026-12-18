@@ -36,11 +36,11 @@ export async function pinOverlapProblems(args) {
       map.eachLayer((l) => {
         const o = l.options || {};
         if (o.interactive === false || !(l.listens && (l.listens("click") || (l.getPopup && l.getPopup())))) return;
-        if (l instanceof L.CircleMarker && o.pin3d && typeof o.tfPin === "string") {
+        if (l instanceof L.CircleMarker && typeof o.tfPin === "string" && (o.pin3d || o.tfSpread || l.getRadius() >= 10)) {   // (any canvas pin drawn as a pin: Fishing's own were unseen here until 2026-12-17, Alice Lake)
           if (!o.fillOpacity || l._tfHide || !l._point || !l._map) return;
           const pane = map.getPane((o.renderer && o.renderer.options.pane) || o.pane || "overlayPane");
           if (!pane || !shown(pane)) return;
-          const p = map.layerPointToContainerPoint(l._point), s = o.side || 0;
+          const p = map.layerPointToContainerPoint(l._point), s = o.side || l.getRadius() * 2 + 4;
           boxes.push({ n: name(null, l), r: { left: box.left + p.x - s / 2, right: box.left + p.x + s / 2, top: box.top + p.y - s / 2, bottom: box.top + p.y + s / 2 }, fade: false });
         } else if (l instanceof L.Marker && l._icon && !o.tfYou && !o.draggable) {
           const el = l._icon.matches(SEL) ? l._icon : l._icon.querySelector(SEL);
@@ -69,6 +69,16 @@ export async function pinOverlapProblems(args) {
         const s = +(String(f.properties.im).split(":")[3]) || 0, o = f.properties.o || [0, 0], p = g3.project(f.geometry.coordinates);
         const x = cr.left + p.x + o[0], y = cr.top + p.y + o[1];
         boxes.push({ n: "a map pin", r: { left: x - s / 2, right: x + s / 2, top: y - s / 2, bottom: y + s / 2 }, fade: false });
+      }
+      // A sport's own 3D pin layer (map3d.js tf3dExtPins: Fishing's "fs-pts"), unseen here until 2026-12-17 (Alice Lake).
+      for (const x of Object.values(window.tf3dExtPins || {})) {
+        const es = x.source && g3.getSource(x.source), ed = es && es.serialize && es.serialize().data;
+        for (const f of (ed && ed.features) || []) {
+          const s = +f.properties.s || 0, o = f.properties.o || [0, 0];
+          if (s < 20) continue;   // (the small dots of a zoomed-out view, as on the flat map: not pins)
+          const p = g3.project(f.geometry.coordinates), cx = cr.left + p.x + o[0], cy = cr.top + p.y + o[1];
+          boxes.push({ n: f.properties.n || "a map pin", r: { left: cx - s / 2, right: cx + s / 2, top: cy - s / 2, bottom: cy + s / 2 }, fade: false });
+        }
       }
     }
     const seen = boxes.filter((b) => on(b.r) && b.r.right - b.r.left > 0);

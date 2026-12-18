@@ -4111,6 +4111,7 @@
     // they would sit on a pin or a bigger name.
     const groups3d = [];   // the groups' pins (maplibregl markers), reused
     let fan3d = new Set(), glSig = "";
+    const extSig = {}, extSent = {};   // tf3dExtPins: what each sport's own layer was last sent
     gl.on("zoomstart", () => { fan3d = new Set(); });
     const groupPin = (k) => {
       if (groups3d[k]) return groups3d[k];
@@ -4143,13 +4144,32 @@
         if (p.x < -40 || p.y < -40 || p.x > W + 40 || p.y > H + 40) continue;
         items.push({ l, x: p.x, y: p.y, w: o.side || 28, h: o.side || 28, on: !!o.on });
       }
-      const sig = (m) => m.map((i) => { const it = items[i]; return it.l ? "l" + L.stamp(it.l) : "e" + (it.el.tfId || (it.el.tfId = ++pinIds)); }).sort().join(";");
+      // Pins a sport draws in a 3D layer of its own (Fishing's "fs-pts"): window.tf3dExtPins[name] = { list() -> [{ id, c:
+      // [lng, lat], s: side }], set(states) }. They come apart the same way (fishing video thread 2026-12-17: Alice Lake's
+      // pins sat on top of each other on the computer's 3D map after the flat map and native 3D spread them).
+      const ext = window.tf3dExtPins ? Object.entries(window.tf3dExtPins) : [];
+      for (const [name, src] of ext) {
+        let arr = [];
+        try { arr = src.list() || []; } catch {}
+        for (const q of arr) {
+          const p = gl.project(q.c);
+          if (p.x < -40 || p.y < -40 || p.x > W + 40 || p.y > H + 40) continue;
+          items.push({ ext: name, q, x: p.x, y: p.y, w: q.s || 28, h: q.s || 28, on: !!q.on });
+        }
+      }
+      const sig = (m) => m.map((i) => { const it = items[i]; return it.l ? "l" + L.stamp(it.l) : it.ext ? "x" + it.ext + ":" + it.q.id : "e" + (it.el.tfId || (it.el.tfId = ++pinIds)); }).sort().join(";");
       const PL = window.tfPinLayout, { want, shown } = PL ? PL(items, fan3d, sig) : { want: [], shown: [] };
-      const next = new WeakMap(), kept = [];
+      const next = new WeakMap(), kept = [], extOut = {};
       let gs = "";
       items.forEach((it, i) => {
         const w = want[i], d = w && w.shift ? [Math.round(w.shift.dx), Math.round(w.shift.dy)] : [0, 0];
-        if (it.el) {
+        if (it.ext) {
+          // (kept as sent while it moves under 3 px, as the canvas pins below: not sent again at every step of a turn)
+          const o = extOut[it.ext] || (extOut[it.ext] = { sig: "", st: {} }), hide = !!(w && w.hide), was = (extSent[it.ext] || {})[it.q.id];
+          const st = was && !hide && !was.hide && Math.abs(was.dx - d[0]) < 3 && Math.abs(was.dy - d[1]) < 3 ? was : { dx: d[0], dy: d[1], hide };
+          o.st[it.q.id] = st;
+          o.sig += it.q.id + (st.hide ? "h" : st.dx + "," + st.dy) + ";";
+        } else if (it.el) {
           const t = it.el.tfT || [0, 0];
           if (t[0] !== d[0] || t[1] !== d[1]) { it.el.style.translate = d[0] || d[1] ? `${d[0]}px ${d[1]}px` : ""; it.el.tfT = d; }
           it.el.classList.toggle("tf-crowd", !!(w && w.hide));
@@ -4163,14 +4183,19 @@
       });
       pinState = next;
       if (gs !== glSig) { glSig = gs; if (window.tf3dPins) window.tf3dPins(); }
+      for (const [name, src] of ext) {   // (sent only when a pin moved, hid or showed: not at every step of a turn)
+        const o = extOut[name] || { sig: "", st: {} };
+        extSent[name] = o.st;
+        if (extSig[name] !== o.sig) { extSig[name] = o.sig; try { src.set(o.st); } catch {} }
+      }
       // The groups' pins.
       shown.forEach(({ g, sig: key }, k) => {
         const mk = groupPin(k), el = mk.getElement(), html = window.tfPinGroupHtml ? window.tfPinGroupHtml(g.n) : String(g.n);
         if (el.tfHtml !== html) { el.innerHTML = html; el.tfHtml = html; el.title = window.tfLang && window.tfLang.t ? window.tfLang.t(`${g.n} places close together`) : `${g.n} places close together`; }
         // Placed at one member's own spot, moved over by pixels: unproject would read the ground back from the
         // graphics card (on phones, and on computers wherever cpuGround finds no ground), 4 times a second while moving.
-        const m0 = items[g.members[0]], mm = m0 && (m0.l || m0.el.tfMk);
-        const at = mm ? (m0.l ? ll(mm.getLatLng()) : mm.getLngLat()) : gl.unproject([g.x, g.y]);
+        const m0 = items[g.members[0]], mm = m0 && (m0.l || (m0.ext ? m0.q : m0.el.tfMk));
+        const at = mm ? (m0.l ? ll(mm.getLatLng()) : m0.ext ? mm.c : mm.getLngLat()) : gl.unproject([g.x, g.y]);
         const p0 = mm ? gl.project(at) : null;   // (heights from the processor's copy: no read-back)
         mk.setOffset(p0 ? [Math.round(g.x - p0.x), Math.round(g.y - p0.y)] : [0, 0]);
         mk.setLngLat(at);

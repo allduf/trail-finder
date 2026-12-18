@@ -1474,6 +1474,25 @@ async function sportRun(sport, dev) {
         if (!got.sc || got.cap !== 3) throw new Error(`saved bike: sidecar ${got.sc}, grade ${got.cap} (want a sidecar, grade 3)`);
         if (!/Sidecar/.test(got.card)) throw new Error(`the bike button doesn't say Sidecar: ${got.card}`);
         if (got.n.length !== 1 || got.n[0][0] !== "Mapped as a path or trail: Test path" || got.n[0][1] !== 2 || got.n[0][2] !== 6 || !got.n[0][3]) throw new Error(`paths along a sidecar's route: ${JSON.stringify(got.n)} (want one run from 2 to 6, gone around)`);
+        // Code review 2026-12-17 (after PR 1389): a switch made while a route was planned was lost, one synced from another
+        // device re-planned the route mid-ride, an open road card kept the old bike's lines, and a Day ride starting on a
+        // path found no loop and said nothing.
+        const more = await page.evaluate(() => {
+          const A = window.tfMoto.trip.scAction, R = (o) => ({ sc: false, file: false, ...o });
+          const D = window.tfMotoDay && window.tfMotoDay.startHits, S = [49.7, -123];
+          return { busy: A({ route: R(), busy: true, sc: true, planN: 2, riding: false }), plan: A({ route: R(), busy: false, sc: true, planN: 2, riding: false }),
+            ride: A({ route: R(), busy: false, sc: true, planN: 2, riding: true }), file: A({ route: R({ file: true }), busy: false, sc: true, planN: 0, riding: false }),
+            same: A({ route: R({ sc: true }), busy: false, sc: true, planN: 2, riding: false }),
+            start: D ? D([{ type: "narrow", p: [49.701, -123], n: 1 }, { type: "narrow", p: [49.71, -123], n: 2 }, { type: "narrow", p: [49.71, -123], near: [[49.72, -123], [49.7005, -123]], n: 3 }, { type: "area", p: [49.71, -123], n: 4 }], S).map((i) => i.type + i.n).join(",") : "no Day ride" };
+        });
+        if (more.busy !== "" || more.plan !== "plan" || more.ride !== "check" || more.file !== "check" || more.same !== "") throw new Error(`sidecar switch on an open route: ${JSON.stringify(more)} (want "" while planning (the end of the planning checks again), plan, check only while riding, check a file, nothing when unchanged)`);
+        if (more.start !== "narrow1,narrow3,area4") throw new Error(`Day ride, what stops a loop at its start: ${more.start} (want the path at the start, the long trail passing the start, and the closure 1.1 km off; not the path 1.1 km off)`);
+        await page.evaluate(() => window.tfMoto.trip.openSpot(49.76, -123.05));
+        await page.waitForFunction(() => { const d = document.getElementById("mtSpot"); return d && !d.hidden && !/Looking up|Checking where/.test(d.textContent); }, null, { timeout: 8000 }).catch(() => {});
+        await page.waitForTimeout(500);   // the card settled: nothing else draws it again before the switch
+        const card = await page.evaluate(() => { const d = document.getElementById("mtSpot"); if (d.firstElementChild) d.firstElementChild.dataset.oldCard = "1"; document.getElementById("mtBike").click(); const e = document.querySelector("#mtBikeDlg [data-edit]"); if (e) e.click();
+          document.querySelector("#mtBikeDlg #mtSide [data-sc='0']").click(); document.querySelector("#mtBikeDlg [data-save]").click(); return !d.querySelector("[data-old-card]") || d.hidden; });
+        if (!card) throw new Error("the open road card wasn't drawn again after the sidecar was turned off");
       } finally {
         await page.evaluate(([b, id]) => { const d = document.getElementById("mtBikeDlg"); if (d && d.open) d.close();
           for (const [k, v] of [["tf:motoBikes", b], ["tf:motoBike", id]]) { if (v == null) localStorage.removeItem(k); else localStorage.setItem(k, v); }
@@ -9368,9 +9387,110 @@ async function huntFishHunt3Check() {
       const r = [...pane.querySelectorAll("details.fs-sec > summary > span")].filter((e) => { if (!e.getClientRects().length || !e.textContent.trim()) return false; const b = e.getBoundingClientRect(), rg = document.createRange(); rg.selectNodeContents(e); const c = rg.getBoundingClientRect(); return c.left < b.left - 1 || c.right > b.right + 1; }).map((e) => e.textContent.trim().slice(0, 60));
       pane.style.width = w; return r; });
     if (cut.length) throw new Error(`a fold's summary is cut off: ${cut.join(" | ")}`);
+    // Fishing video thread (2026-12-17): the Today line's "6 km/h SE" and Conditions' wind box showed together. Too short
+    // for the twice-on-screen check (16 letters), so it is checked here: the wind once, in Conditions.
+    const winds = await page.evaluate(() => [...document.querySelectorAll("#fishPane #fsNow, #fishPane #fsCond")].filter((e) => !e.hidden && /km\/h/i.test(e.textContent)).map((e) => e.id));
+    if (winds.length > 1) throw new Error(`the wind shows twice on the Fish page: ${winds.join(" and ")}`);
     if (await page.evaluate(() => document.querySelectorAll('#fishPane [data-act="log"]').length)) throw new Error("Plan and tools still has a Fishing log button (T9: the top bar and Saved have it)");
   });
+  // B3 (fishing video thread, 2026-12-17): a Squamish River tap opened its card, then the card slid up as its parts filled
+  // in (the browser's scroll anchoring: 154, then 478 px), so the sheet showed Licence and Boating, not the name and buttons.
+  // Parts that fill in, inside the card and above it, must leave the card's top where the tap put it.
+  await step(p, "huntfish", "Fishing: a card's top stays in view while its parts fill in", async () => {
+    // Room below the card, as a full card has, so the panel can bring its top up.
+    await page.evaluate(() => { document.getElementById("fishPane").append(Object.assign(document.createElement("div"), { style: "height:1500px", className: "zz-fill" })); window.tfFish.spot(49.7568, -123.1575, "Squamish River"); });
+    await wait(800);
+    const top0 = await page.evaluate(() => document.getElementById("fsSpot").getBoundingClientRect().top);
+    await page.evaluate(() => {
+      const c = document.getElementById("fsSpot"), filler = (h) => Object.assign(document.createElement("div"), { style: `height:${h}px`, className: "zz-fill" });
+      // As Safari (no scroll anchoring) lays it out: a part filling in above the card pushed the card down.
+      const st = Object.assign(document.createElement("style"), { className: "zz-fill", textContent: "#panel, #panel * { overflow-anchor: none; }" });
+      document.head.append(st);
+      c.prepend(filler(320));
+      const up = filler(180); up.style.order = getComputedStyle(c).order; c.before(up);   // the pane is a flex column ordered by "order"
+    });
+    await wait(400);
+    const top1 = await page.evaluate(() => { const t = document.getElementById("fsSpot").getBoundingClientRect().top; document.querySelectorAll(".zz-fill").forEach((e) => e.remove()); return t; });
+    if (Math.abs(top1 - top0) > 2) throw new Error(`the card's top moved ${Math.round(top1 - top0)} px as parts filled in (it should stay where the tap put it)`);
+  });
+  // Fishing video thread (2026-12-17): at Alice Lake (zoom 15, Satellite) the stocked lake's pin sat half under the
+  // access pin beside it: Fishing's canvas pins were left out of pin-spread.js and out of the pins check. The pins check
+  // after this step fails on two pins touching or a pin under 28 px.
+  await step(p, "huntfish", "Fishing: stocked lake and access pins sit side by side (Alice Lake)", async () => {
+    await page.evaluate(() => { const b = document.querySelector("#fsSpot .fs-x"); if (b) b.click(); window.tfLeaflet.setView([49.7787, -123.1214], 15, { animate: false }); });
+    await page.waitForFunction(() => { let n = 0; const b = window.tfLeaflet.getBounds(); window.tfLeaflet.eachLayer((l) => { if (l.getRadius && typeof l.options.tfPin === "string" && l.getRadius() >= 10 && b.contains(l.getLatLng())) n++; }); return n >= 2; }, null, { timeout: 20_000 })
+      .catch(() => { throw new Error("no Fishing pins at Alice Lake"); });
+    await wait(1200);
+  });
+  // PR 1394's phone check (2026-12-17, Skiing "Go asks where you start" and "Less exposed way"): with the panel scrolled,
+  // the sheet's stuck handle read the scroll in its offsetTop, so "half" came out as tall as "full" and Key and My
+  // location rode up under the status bar. The layout check after this step fails on that too.
+  await step(p, "huntfish", "Phone sheet: a scrolled panel keeps its half height", async () => {
+    const r = await page.evaluate(async () => {
+      const t = document.querySelector("#tabbar [data-nav=map]"); if (t) t.click();
+      await new Promise((ok) => setTimeout(ok, 400));
+      const panel = document.getElementById("panel"), fill = Object.assign(document.createElement("div"), { style: "height:3000px", className: "zz-fill" });
+      panel.append(fill);
+      window.tfSnapTo("full");
+      panel.scrollTop = 1500;
+      window.tfSnapTo("full");   // the sheet sized again while the panel is scrolled (a page's title, Today filling in)
+      const app = document.querySelector(".app"), vis = parseFloat(app.style.getPropertyValue("--sheet-vis")) || 0;
+      const nav = document.getElementById("tabbar").offsetHeight, half = Math.round((innerHeight - nav) * 0.5) + nav;
+      const out = { vis, half, scrolled: panel.scrollTop };
+      fill.remove(); panel.scrollTop = 0; window.tfSnapTo("peek");
+      return out;
+    });
+    if (!(r.scrolled > 0)) throw new Error("the panel couldn't be scrolled for the check");
+    if (r.vis > r.half + 140) throw new Error(`with the panel scrolled the map's buttons sat ${Math.round(r.vis)} px up (half is about ${r.half} px): Key and My location went under the status bar`);
+    await wait(500);
+  });
   await p.ctx.close();
+  // The same at Alice Lake on the computer's 3D map (coordinator, 2026-12-17: rule 7, pins never overlap anywhere):
+  // Fishing draws its pins in a 3D layer of its own ("fs-pts"), which pin-spread.js never reached. The pins check after
+  // this step reads that layer too (tf3dExtPins); the step itself measures it, so it fails without the spreading.
+  const dk = await phone(DESK), dp = dk.page;
+  await dp.route(/open-meteo\.com/, (r) => r.abort());
+  await step(dk, "huntfish", "Fishing 3D map: Alice Lake pins sit side by side", async () => {
+    await dp.addInitScript(() => { try { localStorage.setItem("tf:sport", JSON.stringify("fish")); localStorage.setItem("tf:termsOk", JSON.stringify({ v: 99, at: Date.now() })); } catch {} });
+    await dp.goto(SITE + "index.html", { waitUntil: "domcontentloaded", timeout: 60_000 });
+    await dp.waitForFunction(() => document.body.classList.contains("sport-fish") && window.tfLeaflet && window.tfFish, null, { timeout: 30_000 });
+    await dp.keyboard.press("Escape").catch(() => {});
+    await dp.evaluate(() => window.tfLeaflet.setView([49.7787, -123.1214], 15, { animate: false }));
+    if (!(await dp.evaluate(() => !!document.querySelector(".is3d")))) await dp.locator("#btn3d").first().click({ timeout: 8000 });
+    await dp.waitForFunction(() => window.tf3dGl && window.tf3dGl() && window.tf3dGl().loaded() && !window.tf3dGl().isMoving(), null, { timeout: 60_000 });
+    const read = () => dp.evaluate(() => {
+      const g = window.tf3dGl(), src = g.getSource("fs-pts"), d = src && src.serialize && src.serialize().data, W = g.getContainer().clientWidth, H = g.getContainer().clientHeight;
+      if (window.tf3dUnclutter) window.tf3dUnclutter();
+      const b = ((d && d.features) || []).map((f) => { const s = +f.properties.s || +f.properties.r * 2 + 4, o = f.properties.o || [0, 0], p = g.project(f.geometry.coordinates); return { s, x: p.x + o[0], y: p.y + o[1], n: f.properties.n }; })
+        .filter((q) => q.s >= 20 && q.x > 0 && q.y > 0 && q.x < W && q.y < H);
+      const over = [];
+      for (let i = 0; i < b.length; i++) for (let j = i + 1; j < b.length; j++) {
+        const x = Math.min(b[i].x, b[j].x) + (b[i].s + b[j].s) / 2 - Math.max(b[i].x, b[j].x), y = Math.min(b[i].y, b[j].y) + (b[i].s + b[j].s) / 2 - Math.max(b[i].y, b[j].y);
+        if (x > 0 && y > 0 && x * y > 0.25 * Math.min(b[i].s, b[j].s) ** 2) over.push(`"${b[i].n}" and "${b[j].n}"`);
+      }
+      return { n: b.length, groups: document.querySelectorAll(".tf-grp3d").length, over };
+    });
+    await dp.waitForFunction(() => { const s = window.tf3dGl().getSource("fs-pts"), d = s && s.serialize && s.serialize().data; return d && d.features && d.features.filter((f) => +f.properties.r >= 10).length >= 2; }, null, { timeout: 30_000 })
+      .catch(() => { throw new Error("no Fishing pins at Alice Lake on the 3D map"); });
+    await wait(1500);
+    const r = await read();
+    if (!r.n && !r.groups) throw new Error("no Fishing pins in view at Alice Lake on the 3D map");
+    if (r.over.length) throw new Error(`on the computer's 3D map ${r.over.slice(0, 2).join(", ")} sit on top of each other`);
+    // A pin moved beside another still opens its own card where it is drawn.
+    const t = await dp.evaluate(() => {
+      const g = window.tf3dGl(), d = g.getSource("fs-pts").serialize().data, cr = g.getContainer().getBoundingClientRect();
+      const f = d.features.filter((x) => x.properties.o && (x.properties.o[0] || x.properties.o[1]) && x.properties.n).sort((a, b) => Math.abs(b.properties.o[0]) - Math.abs(a.properties.o[0]))[0];
+      if (!f) return null;
+      const p = g.project(f.geometry.coordinates);
+      return { x: cr.left + p.x + f.properties.o[0], y: cr.top + p.y + f.properties.o[1], n: f.properties.n.split(" · ")[0] };
+    });
+    if (t) {
+      await dp.mouse.click(t.x, t.y);
+      await dp.waitForFunction((n) => { const c = document.getElementById("fsSpot"); return c && !c.hidden && c.textContent.includes(n); }, t.n, { timeout: 10_000 })
+        .catch(() => { throw new Error(`a tap on the moved pin of "${t.n}" didn't open its card`); });
+    }
+  });
+  await dk.ctx.close();
   // T6: a day with no moonset at Whistler (Jan 13, 2027) read "sets none" ("coucher none" in French).
   const q2 = await phone(), pg = q2.page;
   await pg.route(/open-meteo\.com/, (r) => r.abort());

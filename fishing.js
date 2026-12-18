@@ -695,8 +695,14 @@ html body #fishPane #fsToday #fsNow:not([hidden])::before { content: none; }
   const GlyphDot = L.CircleMarker.extend({
     // A tap anywhere on the square (its corners too), with the canvas's tap tolerance.
     _containsPoint(q) {
-      const h = side(this._radius) / 2 + this._clickTolerance();
+      if (this._tfHide) return false;   // in a group's count pin (pin-spread.js)
+      const h = side(this._radius) / 2 + (this._tfNear ? 2 : this._clickTolerance());
       return Math.abs(q.x - this._point.x) <= h && Math.abs(q.y - this._point.y) <= h;
+    },
+    // Beside another pin (pin-spread.js _tfShift): its picture and its tap move a few pixels; its spot stays.
+    _project() {
+      L.CircleMarker.prototype._project.call(this);
+      if (this._tfShift) { this._point = this._point.add(this._tfShift); this._updateBounds(); }
     },
     _updateBounds() {
       const h = side(this._radius) / 2 + 4, p = [h, h];   // the square's corners, dark ring and shadow, past the round dot's edge
@@ -704,7 +710,7 @@ html body #fishPane #fsToday #fsNow:not([hidden])::before { content: none; }
     },
     _updatePath() {
       const g = this.options.glyph, ctx = this._renderer._ctx, p = this._point, o = this.options;
-      if (!ctx || !p || !this._renderer._drawing || this._empty()) return;   // only inside the canvas's own redraw, as Leaflet's dots
+      if (!ctx || !p || !this._renderer._drawing || this._empty() || this._tfHide) return;   // only inside the canvas's own redraw, as Leaflet's dots
       const s = side(this._radius), x = p.x - s / 2, y = p.y - s / 2, rad = Math.min(7, s * 0.3);
       const box = (dx, dy, grow) => { ctx.beginPath(); if (ctx.roundRect) ctx.roundRect(x + dx - grow, y + dy - grow, s + grow * 2, s + grow * 2, rad + grow); else ctx.rect(x + dx - grow, y + dy - grow, s + grow * 2, s + grow * 2); };
       ctx.save();
@@ -730,7 +736,10 @@ html body #fishPane #fsToday #fsNow:not([hidden])::before { content: none; }
     const z = map.getZoom(), b = map.getBounds().pad(0.4);
     const dot = (lat, lon, color, r, open, label, kind, glyph) => {
       const g = glyph || (kind === "gauge" ? "gauges" : kind);   // native 3D's pin always shows its picture
-      const m = new GlyphDot([lat, lon], { renderer, radius: r, color: "#fff", weight: 2, fillColor: color, fillOpacity: 1, bubblingMouseEvents: false, glyph: glyph || (kind === "gauge" && "gauges"),
+      // Zoomed in, each point is the app's pin: 28 px at least, and never on top of another (pin-spread.js puts two side by
+      // side, more as a count pin): Alice Lake's stocked pin sat half under its blue pin (fishing video thread, 2026-12-17).
+      if (r >= 10) r = (Math.max(window.tfPinMin || 28, 28) - 4) / 2;
+      const m = new GlyphDot([lat, lon], { renderer, radius: r, side: side(r), tfSpread: r >= 10, color: "#fff", weight: 2, fillColor: color, fillOpacity: 1, bubblingMouseEvents: false, glyph: glyph || (kind === "gauge" && "gauges"),
         tfPin: GLYPH[g] ? pinHtml(color, g) : undefined }).on("click", (e) => { L.DomEvent.stop(e); open(); });
       if (label) m.bindTooltip(label, { direction: "top", offset: [0, -r], opacity: 0.95 });
       ptLayer.addLayer(m);
@@ -2479,12 +2488,14 @@ html body #fishPane #fsToday #fsNow:not([hidden])::before { content: none; }
         <dt>Feeding times</dt><dd>${major || "none"}${minor ? ` <small>· minor ${minor}</small>` : ""}</dd></dl>
       <p class="fs-note">The first and last hour of light are often best. Feeding times are solunar, a traditional guide. Weather: Open-Meteo.</p>${wx && window.tfWx ? window.tfWx.noteHtml(wx, { cls: "fs-note" }) : ""}`)}`;
   }
+  // No wind here: Conditions on the map, in the same Today card, gives it (fishing video thread, 2026-12-17: "6 km/h SE"
+  // twice on one screen; the same call alex made for Hunting today's Wind row).
   function renderNow() {
     const b = $("fsNow");
     if (!spot || !wx) { b.hidden = true; return; }
-    const d = castDays()[0], pt = pressureTrend(), c = wx.current, f = nearFlowLight();
+    const d = castDays()[0], pt = pressureTrend(), f = nearFlowLight();
     b.hidden = false;
-    b.innerHTML = `${d ? `<span>${svg(IC.star, 15)}<b>Bite estimate ${d.s}/5</b></span>` : ""}${f && f !== "none" ? `<span><span class="fs-light" style="--c:${LIGHTS[f][1]}"></span>River ${esc(LIGHTS[f][0].toLowerCase())}</span>` : ""}${c ? `<span>${Math.round(c.wind_speed_10m)} km/h ${compass(c.wind_direction_10m)}</span>` : ""}${pt ? `<span>Pressure ${esc(pt.word)}</span>` : ""}${rainToday() != null ? `<span title="The middle of several weather models: an estimate">Rain or snow today: ${rainToday()} mm (estimate)</span>` : ""}`;
+    b.innerHTML = `${d ? `<span>${svg(IC.star, 15)}<b>Bite estimate ${d.s}/5</b></span>` : ""}${f && f !== "none" ? `<span><span class="fs-light" style="--c:${LIGHTS[f][1]}"></span>River ${esc(LIGHTS[f][0].toLowerCase())}</span>` : ""}${pt ? `<span>Pressure ${esc(pt.word)}</span>` : ""}${rainToday() != null ? `<span title="The middle of several weather models: an estimate">Rain or snow today: ${rainToday()} mm (estimate)</span>` : ""}`;
   }
   // Today's rain or snow at the spot, mm (the Today card's line that the old Fishing today box had).
   function rainToday() {
@@ -2817,6 +2828,28 @@ html body #fishPane #fsToday #fsNow:not([hidden])::before { content: none; }
       return true;
     } catch { return false; }
   }
+  // The 3D map's pins come apart as the flat map's (pin-spread.js through map3d.js's unclutter): two side by side, three
+  // or more one count pin (fishing video thread 2026-12-17: at Alice Lake the stocked lake's pin sat on the access pin on
+  // the computer's 3D map). Only the zoomed-in pins (r 10 and up), as on the flat map (tfSpread).
+  let spread3 = {};
+  const pin3dId = (p) => `${p.kind}@${p.lat},${p.lon}@${p.label || ""}`;
+  function pts3dData() {
+    const out = [], base = window.tfPinMin || 28;
+    if (isFish()) pts3d.forEach((p, i) => {
+      const st = p.r >= 10 ? spread3[pin3dId(p)] : null;
+      if (st && st.hide) return;   // in a count pin
+      const k = side(p.r) / base, d = st ? [st.dx, st.dy] : [0, 0];
+      out.push({ type: "Feature", properties: { i, c: p.color, r: p.r, n: p.label || "", im: imOf(p), k, s: side(p.r), o: d, io: [d[0] / k, d[1] / k] }, geometry: { type: "Point", coordinates: [p.lon, p.lat] } });
+    });
+    return { type: "FeatureCollection", features: out };
+  }
+  window.tf3dExtPins = window.tf3dExtPins || {};
+  window.tf3dExtPins.fish = {
+    source: "fs-pts",   // (the phone test's pins check reads the pins from it: s their side, o their move)
+    // (only on the pins layer: the plain-dot stand-in, with no pin pictures, can't move its dots)
+    list: () => (gl3 && isFish() && gl3.getLayer("fs-pts") && gl3.getLayer("fs-pts").type === "symbol" ? pts3d.filter((p) => p.r >= 10).map((p) => ({ id: pin3dId(p), c: [p.lon, p.lat], s: side(p.r) })) : []),
+    set: (st) => { spread3 = st || {}; const src = gl3 && gl3.getSource("fs-pts"); if (src) src.setData(pts3dData()); },
+  };
   function sync3d() {
     // The iPhone's native 3D (native-fishing.js) sends its copy again once things settle, when it's open.
     window.dispatchEvent(new Event("tf:fishnative"));
@@ -2824,11 +2857,12 @@ html body #fishPane #fsToday #fsNow:not([hidden])::before { content: none; }
     if (!gl || !window.maplibregl) return;
     const apply = () => {
       if (!gl.getStyle()) return;
-      const data = { type: "FeatureCollection", features: isFish() ? pts3d.map((p, i) => ({ type: "Feature", properties: { i, c: p.color, r: p.r, n: p.label || "", im: imOf(p) }, geometry: { type: "Point", coordinates: [p.lon, p.lat] } })) : [] };
+      const data = pts3dData();
       if (!gl.getSource("fs-pts")) {
         gl.addSource("fs-pts", { type: "geojson", data });
-        // Each point as its pin (line-icons.js tfPinCanvas, the flat map's look: alex 2026-12-02), or a dot as before.
-        if (pinPics3d(gl)) gl.addLayer({ id: "fs-pts", type: "symbol", source: "fs-pts", layout: { "icon-image": ["get", "im"], "icon-size": ["/", ["get", "r"], 10], "icon-allow-overlap": true, "icon-pitch-alignment": "viewport" } });
+        // Each point as its pin (line-icons.js tfPinCanvas, the flat map's look: alex 2026-12-02), or a dot as before;
+        // k: its size against the picture's, io: its move beside another pin (map3d.js, tf3dExtPins below).
+        if (pinPics3d(gl)) gl.addLayer({ id: "fs-pts", type: "symbol", source: "fs-pts", layout: { "icon-image": ["get", "im"], "icon-size": ["get", "k"], "icon-offset": ["get", "io"], "icon-allow-overlap": true, "icon-pitch-alignment": "viewport" } });
         else gl.addLayer({ id: "fs-pts", type: "circle", source: "fs-pts", paint: { "circle-color": ["get", "c"], "circle-radius": ["get", "r"], "circle-stroke-color": "#fff", "circle-stroke-width": 2, "circle-pitch-alignment": "viewport" } });
       } else { pinPics3d(gl); gl.getSource("fs-pts").setData(data); }
       const { fills, names } = fillsAndNames();
@@ -2960,7 +2994,14 @@ html body #fishPane #fsToday #fsNow:not([hidden])::before { content: none; }
     gl3.on("click", (ev) => {
       if (!isFish() || document.querySelector(".app.riding, .app.planning") || document.body.classList.contains("sp-picking") || document.body.classList.contains("cp-on")) return;
       const hit = gl3.getLayer("fs-pts") && gl3.queryRenderedFeatures([[ev.point.x - 8, ev.point.y - 8], [ev.point.x + 8, ev.point.y + 8]], { layers: ["fs-pts"] })[0];
-      if (hit) { const p = pts3d[hit.properties.i]; if (p) p.open(); return; }
+      if (hit) {
+        // Two pins side by side: the one whose drawn middle is nearest the tap (the tap box can reach both).
+        const hits = gl3.queryRenderedFeatures([[ev.point.x - 8, ev.point.y - 8], [ev.point.x + 8, ev.point.y + 8]], { layers: ["fs-pts"] }).map((h) => pts3d[h.properties.i]).filter(Boolean);
+        const far = (p) => { const q = gl3.project([p.lon, p.lat]), st = p.r >= 10 ? spread3[pin3dId(p)] : null; return Math.hypot(q.x + (st ? st.dx : 0) - ev.point.x, q.y + (st ? st.dy : 0) - ev.point.y); };
+        const p = hits.sort((a, b) => far(a) - far(b))[0];
+        if (p) p.open();
+        return;
+      }
       if (gl3.getLayer("hits") && gl3.queryRenderedFeatures(ev.point, { layers: ["hits"] }).length) return;
       setSpot(ev.lngLat.lat, ev.lngLat.lng, "tap");
       showSpot(ev.lngLat.lat, ev.lngLat.lng);

@@ -25,6 +25,7 @@
 //       district lists for mountain biking (Mount 7, Moonraker, Mt MacPherson...) and not closed to bikes -> 1 (also MTB trails);
 //   csrd2 other CSRD trails: Cycling or E-Biking "Yes" -> 1, "No" -> 3 (hiking...), else 2. Snowmobile routes and roads left out.
 import { mkdirSync, writeFileSync, readdirSync, unlinkSync } from "node:fs";
+import { keepFailed } from "./ci/keep-failed.mjs";
 
 const OUT = "data/official";
 const UA = { "User-Agent": "trail-finder (github.com/allduf/trail-finder)" };
@@ -233,15 +234,14 @@ for (const [status, src, name, note, pts] of lines) {
   for (const k of keys) { if (!squares.has(k)) squares.set(k, []); squares.get(k).push([status, src, name, note, flat]); }
 }
 
-// A source that failed this week keeps its lines from the published files (read back from the site).
+// A source that failed this week keeps its lines from the last files: the ones the workflow fetched into data/official
+// (site-data branch), else the live site's. It read them from the old address (allduf.github.io) until 2026-12-18,
+// which has answered "not found" for data since the move to trailfinderapp.ca (2026-11-08): a failed source would
+// have lost all its lines without a word. If the last files can't be read either, stop: nothing is published.
 if (failed.length) {
-  const old = await get("https://allduf.github.io/trail-finder/data/official/index.json").catch(() => null);
-  for (const k of Object.keys((old && old.squares) || {})) {
-    const f = await get(`https://allduf.github.io/trail-finder/data/official/${k}.json`).catch(() => null);
-    const keep = ((f && f.lines) || []).filter((l) => failed.includes(l[1]));
-    if (keep.length) { if (!squares.has(k)) squares.set(k, []); squares.get(k).push(...keep); }
-  }
-  console.log(`Kept last week's lines for ${failed.join(", ")}.`);
+  const kept = await keepFailed(OUT, "https://trailfinderapp.ca/data/official/", failed, get);
+  for (const [k, lines] of kept.squares) { if (!squares.has(k)) squares.set(k, []); squares.get(k).push(...lines); }
+  console.log(`Kept the last lines for ${failed.join(", ")}: ${kept.n} lines from ${kept.from}.`);
 }
 
 mkdirSync(OUT, { recursive: true });
