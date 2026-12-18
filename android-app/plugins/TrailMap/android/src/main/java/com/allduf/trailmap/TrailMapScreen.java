@@ -217,8 +217,8 @@ final class TrailMapScreen extends FrameLayout {
         LinearLayout row = new LinearLayout(activity);
         row.setOrientation(LinearLayout.HORIZONTAL);
         row.setGravity(Gravity.END);
-        if (threeD) row.addView(pill("☰ Layers", (v) -> layersTapped()), gap());
-        styleBtn = pill(styleTitle(), (v) -> nextStyle());
+        if (threeD) row.addView(withIcon(pill("Layers", (v) -> layersTapped()), "layers"), gap());
+        styleBtn = withIcon(pill(styleTitle(), (v) -> nextStyle()), "map");
         row.addView(styleBtn, gap());
         row.addView(pill("◎ Me", (v) -> locate()));
         LinearLayout.LayoutParams rowAt = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
@@ -784,8 +784,8 @@ final class TrailMapScreen extends FrameLayout {
 
     // ---------- buttons ----------
     private String styleTitle() {
-        for (String[] s : styles()) if (s[0].equals(base)) return "▦ " + tr(s[1]);
-        return "▦ " + tr("Map");
+        for (String[] s : styles()) if (s[0].equals(base)) return tr(s[1]);
+        return tr("Map");
     }
     private List<String[]> styles() {
         List<String[]> out = new ArrayList<>();
@@ -1039,7 +1039,7 @@ final class TrailMapScreen extends FrameLayout {
     // saw "← Back", "Details ›", "Unnamed trail" and the style names in English). The same words as the page's French.
     private static final java.util.Map<String, String> FR_WORDS = new java.util.HashMap<>();
     static {
-        String[][] w = { { "← Back", "← Retour" }, { "◎ Me", "◎ Moi" }, { "☰ Layers", "☰ Couches" }, { "Details ›", "Détails ›" },
+        String[][] w = { { "← Back", "← Retour" }, { "◎ Me", "◎ Moi" }, { "Layers", "Couches" }, { "Details ›", "Détails ›" },
             { "Unnamed trail", "Sentier sans nom" }, { "Map", "Carte" }, { "Topo", "Topo" }, { "Satellite", "Satellite" }, { "Sharp", "Nette" }, { "Winter", "Hiver" } };
         for (String[] x : w) FR_WORDS.put(x[0], x[1]);
     }
@@ -1062,6 +1062,50 @@ final class TrailMapScreen extends FrameLayout {
         b.setElevation(dp(3));
         b.setClickable(true);
         b.setOnClickListener(tap);
+        return b;
+    }
+    // The app's own line icons (line-icons.js "map", index.html's Layers button: 24 x 24, 2 px stroke, round ends), drawn
+    // in the button's text colour (phone test round 5, B3, 2026-12-18: the style button showed a square sign before
+    // its name and Layers a three-bar sign, while the page's own buttons have these drawings). The same lines as TrailMapPlugin.swift linePaths.
+    static final java.util.Map<String, float[][]> LINE_PATHS = new java.util.HashMap<>();
+    static {
+        LINE_PATHS.put("map", new float[][] { { 3, 6.5f, 9, 4, 15, 6.5f, 21, 4, 21, 17.5f, 15, 20, 9, 17.5f, 3, 20, 3, 6.5f }, { 9, 4, 9, 17.5f }, { 15, 6.5f, 15, 20 } });
+        LINE_PATHS.put("layers", new float[][] { { 12, 3, 2.5f, 8, 12, 13, 21.5f, 8, 12, 3 }, { 2.5f, 12, 12, 17, 21.5f, 12 }, { 2.5f, 16, 12, 21, 21.5f, 16 } });
+    }
+    static final class LineIcon extends android.graphics.drawable.Drawable {
+        private final float[][] lines;
+        private final android.graphics.Paint paint = new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG);
+        LineIcon(float[][] lines, int colour) {
+            this.lines = lines;
+            paint.setStyle(android.graphics.Paint.Style.STROKE);
+            paint.setStrokeCap(android.graphics.Paint.Cap.ROUND);
+            paint.setStrokeJoin(android.graphics.Paint.Join.ROUND);
+            paint.setColor(colour);
+        }
+        @Override public void draw(android.graphics.Canvas c) {
+            android.graphics.Rect b = getBounds();
+            float k = b.width() / 24f;
+            paint.setStrokeWidth(2 * k);
+            android.graphics.Path p = new android.graphics.Path();
+            for (float[] l : lines) {
+                if (l.length < 4) continue;
+                p.moveTo(b.left + l[0] * k, b.top + l[1] * k);
+                for (int i = 2; i + 1 < l.length; i += 2) p.lineTo(b.left + l[i] * k, b.top + l[i + 1] * k);
+            }
+            c.drawPath(p, paint);
+        }
+        @Override public void setAlpha(int a) { paint.setAlpha(a); }
+        @Override public void setColorFilter(android.graphics.ColorFilter f) { paint.setColorFilter(f); }
+        @Override public int getOpacity() { return android.graphics.PixelFormat.TRANSLUCENT; }
+    }
+    private TextView withIcon(TextView b, String name) {
+        float[][] lines = LINE_PATHS.get(name);
+        if (lines == null) return b;
+        LineIcon d = new LineIcon(lines, INK);
+        d.setBounds(0, 0, dp(16), dp(16));
+        b.setCompoundDrawablesRelative(d, null, null, null);
+        b.setCompoundDrawablePadding(dp(6));
+        b.setGravity(Gravity.CENTER_VERTICAL);
         return b;
     }
     private LinearLayout.LayoutParams gap() {
