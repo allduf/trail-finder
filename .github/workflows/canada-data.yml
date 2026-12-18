@@ -12,7 +12,7 @@ on:
   workflow_dispatch:
     inputs:
       provinces:
-        description: "Province ids to build (blank = all): ab bc mb nb nl ns nt nu on pe qc sk yt"
+        description: "Province ids to build as a test, nothing is published (blank = all, published): ab bc mb nb nl ns nt nu on pe qc sk yt"
         required: false
 
 permissions:
@@ -25,7 +25,7 @@ concurrency:
 jobs:
   build:
     runs-on: ubuntu-latest
-    timeout-minutes: 180
+    timeout-minutes: 240   # good nights took 2 h 02 to 2 h 44; the run of 2026-12-16 was cancelled at the old 180
     env:
       PROVINCES: ${{ github.event.inputs.provinces || 'pe nl ns nb yt nt nu sk mb ab bc on qc' }}
       NODE_OPTIONS: --max-old-space-size=12000
@@ -112,7 +112,23 @@ jobs:
           node scripts/build-new-trails.mjs ca || echo "::warning::New trails across Canada failed"
       - name: Build the bike parks list
         run: node scripts/build-bike-parks.mjs finish || echo "::warning::Bike parks list failed"
+      # A side step that failed leaves its file or folder out, and the branch is replaced whole: ca/names.json or
+      # ca/bike-parks.json then answered "not found" until the next good night (MTB bug hunt pass 5, 2026-12-18).
+      - name: Keep last night's copy of anything not built tonight
+        run: |
+          git fetch -q --depth=1 origin canada-data:refs/ca/last || echo "No canada-data branch yet"
+          git rev-parse -q --verify refs/ca/last >/dev/null || exit 0
+          for f in $(git ls-tree --name-only refs/ca/last ca/); do
+            [ -e "out/$f" ] && continue
+            git archive refs/ca/last "$f" | tar -x -C out
+            echo "::warning::$f was not built tonight: last night's is kept"
+          done
+      # A run for some provinces only is a test: publishing it would leave every other province without its map chunks.
+      - name: A test run for some provinces publishes nothing
+        if: ${{ github.event.inputs.provinces }}
+        run: echo "::notice::Built ${PROVINCES} only as a test. Nothing was published - run with no provinces to publish."
       - name: Replace the canada-data branch
+        if: ${{ !github.event.inputs.provinces }}
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
