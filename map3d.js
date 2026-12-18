@@ -4111,7 +4111,7 @@
     // they would sit on a pin or a bigger name.
     const groups3d = [];   // the groups' pins (maplibregl markers), reused
     let fan3d = new Set(), glSig = "";
-    const extSig = {};   // tf3dExtPins: what each sport's own layer was last sent
+    const extSig = {}, extSent = {};   // tf3dExtPins: what each sport's own layer was last sent
     gl.on("zoomstart", () => { fan3d = new Set(); });
     const groupPin = (k) => {
       if (groups3d[k]) return groups3d[k];
@@ -4164,9 +4164,11 @@
       items.forEach((it, i) => {
         const w = want[i], d = w && w.shift ? [Math.round(w.shift.dx), Math.round(w.shift.dy)] : [0, 0];
         if (it.ext) {
-          const o = extOut[it.ext] || (extOut[it.ext] = { sig: "", st: {} });
-          o.st[it.q.id] = { dx: d[0], dy: d[1], hide: !!(w && w.hide) };
-          o.sig += it.q.id + (w && w.hide ? "h" : d.join(",")) + ";";
+          // (kept as sent while it moves under 3 px, as the canvas pins below: not sent again at every step of a turn)
+          const o = extOut[it.ext] || (extOut[it.ext] = { sig: "", st: {} }), hide = !!(w && w.hide), was = (extSent[it.ext] || {})[it.q.id];
+          const st = was && !hide && !was.hide && Math.abs(was.dx - d[0]) < 3 && Math.abs(was.dy - d[1]) < 3 ? was : { dx: d[0], dy: d[1], hide };
+          o.st[it.q.id] = st;
+          o.sig += it.q.id + (st.hide ? "h" : st.dx + "," + st.dy) + ";";
         } else if (it.el) {
           const t = it.el.tfT || [0, 0];
           if (t[0] !== d[0] || t[1] !== d[1]) { it.el.style.translate = d[0] || d[1] ? `${d[0]}px ${d[1]}px` : ""; it.el.tfT = d; }
@@ -4183,6 +4185,7 @@
       if (gs !== glSig) { glSig = gs; if (window.tf3dPins) window.tf3dPins(); }
       for (const [name, src] of ext) {   // (sent only when a pin moved, hid or showed: not at every step of a turn)
         const o = extOut[name] || { sig: "", st: {} };
+        extSent[name] = o.st;
         if (extSig[name] !== o.sig) { extSig[name] = o.sig; try { src.set(o.st); } catch {} }
       }
       // The groups' pins.

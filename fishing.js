@@ -2846,7 +2846,8 @@ html body #fishPane #fsToday #fsNow:not([hidden])::before { content: none; }
   window.tf3dExtPins = window.tf3dExtPins || {};
   window.tf3dExtPins.fish = {
     source: "fs-pts",   // (the phone test's pins check reads the pins from it: s their side, o their move)
-    list: () => (gl3 && isFish() ? pts3d.filter((p) => p.r >= 10).map((p) => ({ id: pin3dId(p), c: [p.lon, p.lat], s: side(p.r) })) : []),
+    // (only on the pins layer: the plain-dot stand-in, with no pin pictures, can't move its dots)
+    list: () => (gl3 && isFish() && gl3.getLayer("fs-pts") && gl3.getLayer("fs-pts").type === "symbol" ? pts3d.filter((p) => p.r >= 10).map((p) => ({ id: pin3dId(p), c: [p.lon, p.lat], s: side(p.r) })) : []),
     set: (st) => { spread3 = st || {}; const src = gl3 && gl3.getSource("fs-pts"); if (src) src.setData(pts3dData()); },
   };
   function sync3d() {
@@ -2993,7 +2994,14 @@ html body #fishPane #fsToday #fsNow:not([hidden])::before { content: none; }
     gl3.on("click", (ev) => {
       if (!isFish() || document.querySelector(".app.riding, .app.planning") || document.body.classList.contains("sp-picking") || document.body.classList.contains("cp-on")) return;
       const hit = gl3.getLayer("fs-pts") && gl3.queryRenderedFeatures([[ev.point.x - 8, ev.point.y - 8], [ev.point.x + 8, ev.point.y + 8]], { layers: ["fs-pts"] })[0];
-      if (hit) { const p = pts3d[hit.properties.i]; if (p) p.open(); return; }
+      if (hit) {
+        // Two pins side by side: the one whose drawn middle is nearest the tap (the tap box can reach both).
+        const hits = gl3.queryRenderedFeatures([[ev.point.x - 8, ev.point.y - 8], [ev.point.x + 8, ev.point.y + 8]], { layers: ["fs-pts"] }).map((h) => pts3d[h.properties.i]).filter(Boolean);
+        const far = (p) => { const q = gl3.project([p.lon, p.lat]), st = p.r >= 10 ? spread3[pin3dId(p)] : null; return Math.hypot(q.x + (st ? st.dx : 0) - ev.point.x, q.y + (st ? st.dy : 0) - ev.point.y); };
+        const p = hits.sort((a, b) => far(a) - far(b))[0];
+        if (p) p.open();
+        return;
+      }
       if (gl3.getLayer("hits") && gl3.queryRenderedFeatures(ev.point, { layers: ["hits"] }).length) return;
       setSpot(ev.lngLat.lat, ev.lngLat.lng, "tap");
       showSpot(ev.lngLat.lat, ev.lngLat.lng);
